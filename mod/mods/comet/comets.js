@@ -22,27 +22,13 @@ export const DIM_HEAD = 0.3, DIM_NAME = 0.35;
 // a path, so the brightness steps from one to the next).
 export const THIN_W = 2;
 // (G1) Trail width, one choice in shared comet.try.width (the owner, Dec 10 2026: "A person can't have both at the same
-// time so the setting should be like I can only choose one ... Also for thick trails, the trail coming from comet should
-// also be thick"): "thin", the line THIN_W px on screen; "thick", the same line THICK_W px (2.5 times: the same fade by
-// stretch, its round joins as wide), every comet's; "tapered", the solid bands, held then tapered (thickAt). Anything
-// else (missing, or the old thin and thick switches) reads as WIDTH. widthOf reads comet.try's value or a tries() one;
-// lineW: the line's width on screen for it (draw.js; the layout's geometry is the same for thin and thick).
+// time so the setting should be like I can only choose one"), the tree's Cable width: "thin", the line THIN_W px on
+// screen; "thick", the same line THICK_W px (2.5 times). Anything else (missing, the boxes' old tapered, or the old thin
+// and thick switches) reads as WIDTH. widthOf reads comet.try's value or a tries() one; lineW: the line's width on screen.
 export const THICK_W = 2.5 * THIN_W;
-export const WIDTHS = ["thin", "thick", "tapered"], WIDTH = "thin";
+export const WIDTHS = ["thin", "thick"], WIDTH = "thin";
 export const widthOf = t => t && typeof t === "object" && WIDTHS.includes(t.width) ? t.width : WIDTH;
 export const lineW = t => widthOf(t) === "thick" ? THICK_W : THIN_W;
-// (FD) A trail's brightness in the order of its moves (the owner, Dec 10 2026: "brightness of comet lines should be in
-// order. The recent glows brighter in comparison. there should be visible decay difference. And obviously I can adjust
-// this in setttings"): a stretch is one move of the comet, from one of its files to the next. The newest, ending at its
-// head, is full brightness; each older one FADE dimmer than the one after it (shared comet.fade, Settings › Map's Trail
-// fade: 0 to FADE_MAX in FADE_STEP steps), never below FADE_FLOOR, so a long trail's oldest end still shows. One
-// brightness a stretch whatever its length (a long jump is one stretch), the step at the file where the comet was.
-export const FADE = 0.25, FADE_MAX = 0.5, FADE_STEP = 0.05, FADE_FLOOR = 0.1;
-/** Shared comet.fade's value V as the share: a number from 0 to FADE_MAX, at its nearest step, else (missing or bad)
- * FADE. */
-export const fadeOf = v => typeof v === "number" && v >= 0 && v <= FADE_MAX + 1e-9 ? Math.round(v * Math.round(1 / FADE_STEP)) / Math.round(1 / FADE_STEP) : FADE;
-/** The brightness of a trail's stretch K back from its head (0 the newest) at fade F. */
-export const stretchO = (k, f = FADE) => Math.max(FADE_FLOOR, (1 - fadeOf(f)) ** k);
 // (U1) The glow round a tail (mockup-comets.png's blurred copies 1.65, 2.4 and 3.4 times as wide at 0.18, 0.09 and 0.05).
 // (G1) Made visible (the owner: "it should actually make a visual difference"), for every Trail width: two layers, so
 // it reads soft rather than as a second line, each at GLOW_O of the brightness of the part it's round. The bands: each
@@ -68,15 +54,14 @@ export function isRoot(pr, byId) {
 // ---------------------------------------------------------------- the Try switches
 
 // The owner's "Try" section (Dec 10 2026, ~04:40): look choices still open, in shared comet.try (each a boolean,
-// a missing key on): arcs (launch arcs), wrappers (off: node, bun, sh get comets of their own), family (off:
-// pointing or picking dims nothing), rest (off: idle agents stay on their last file), own (part B2's), sizes
-// (off: all comets one size).
-// (A2b) lines: the lines from the Inspector's comet list to the comets (main.js linePlan; the settings window's row is part P's).
-// (U1) glow: a soft glow round each tail (GLOW_W, GLOW_W2, HALO and GLOW_O; (G1) every Trail width); the one switch off
-// at first (TRY_OFF: on f2000 at fit it took a new picture's render past 15 ms in Herdr's engine), on only once switched on.
-// (G1) Not a switch: comet.try.width, the Trail width (widthOf: thin, thick or tapered), in tries()'s `width`.
+// a missing key on): wrappers (off: node, bun, sh get comets of their own), family (off: pointing or picking dims
+// nothing), rest (off: idle agents stay on their last file), own (part B2's: programs' own files folded).
+// (U1) glow: a soft glow round each cable (GLOW_O and HALO); the one switch off at first (TRY_OFF: on f2000 at fit it
+// took a new picture's render past 15 ms in Herdr's engine), on only once switched on.
+// (G1) Not a switch: comet.try.width, the Trail width (widthOf: thin or thick), in tries()'s `width`.
 // (UX1) rings: a thick ring round every comet's head in its hue (draw.js circleEl), on at first.
-export const TRY = ["arcs", "wrappers", "family", "rest", "own", "sizes", "lines", "glow", "rings"];
+// ((B2-X) The boxes' launch arcs, sizes by generation and lines from the Inspector went with boxes mode.)
+export const TRY = ["wrappers", "family", "rest", "own", "glow", "rings"];
 export const TRY_OFF = ["glow"];
 /** Whether Try switch K is on in shared comet.try's value T: a missing key on, but TRY_OFF's off. */
 export const tryOn = (t, k) => { const v = t && typeof t === "object" ? t[k] : undefined; return TRY_OFF.includes(k) ? v === true : v !== false; };

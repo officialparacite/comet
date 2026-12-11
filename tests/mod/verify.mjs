@@ -3982,13 +3982,16 @@ if (moving("#93: (merge 4) the parts together: as the mark goes rift -> api -> r
 {
   const w = await world({ pics: [CAT] });
   Object.assign(w.core.settings, { trail_style: "dots", box_life_s: 300, places: "packed", rank: "recent", grid_motion: true });
-  S.setShared("comet.try", { arcs: false });
+  S.setShared("comet.try", { rings: false });
   const disk = mkdtempSync(join(realpathSync(process.env.TMPDIR ?? "/tmp"), "comet-home."));
   w.h.disk = disk;
-  // (Two presets of one's own with the values Default leaves when its third command is too slow, and other Try switches.)
-  const vals = { trail_style: "lines", box_life_s: 60, places: "packed", rank: "recent", grid_motion: true };
+  // (Two presets of one's own with the values Default leaves when its second command is too slow, and other Try switches.
+  // (B2-Xb) Default sends only the rows the settings show (Which comets win, Moving dots), so its second is the slow one;
+  // the presets' old boxes keys (trail style, box life, places) are read and ignored. TRYN: comet.try as written now.)
+  const vals = { trail_style: "lines", box_life_s: 60, places: "packed", rank: "busiest", grid_motion: true };
+  const tryN = off => ({ ...Object.fromEntries(w.mod.comets.TRY.map(k => [k, !off.includes(k) && k !== "glow"])), width: "thin" });
   mkdirSync(join(disk, ".config/comet"), { recursive: true });
-  writeFileSync(join(disk, ".config/comet/presets.json"), JSON.stringify({ presets: [{ name: "sizes off", settings: vals, try: { arcs: false, sizes: false } }, { name: "rest off", settings: vals, try: { arcs: false, rest: false } }] }));
+  writeFileSync(join(disk, ".config/comet/presets.json"), JSON.stringify({ presets: [{ name: "family off", settings: vals, try: { rings: false, family: false } }, { name: "rest off", settings: vals, try: { rings: false, rest: false } }] }));
   try {
     await w.frame();
     const W = await settingsWin(w);
@@ -3996,7 +3999,7 @@ if (moving("#93: (merge 4) the parts together: as the mark goes rift -> api -> r
     const exec0 = w.core.exec;
     let nth = 0;
     w.core.exec = (args, opts, rec) => {
-      if (args[0] === "settings" && args.length > 1 && ++nth === 3) { w.core.sleep.settings = 31000; try { return exec0(args, opts, rec); } finally { w.core.sleep.settings = 0; } }
+      if (args[0] === "settings" && args.length > 1 && ++nth === 2) { w.core.sleep.settings = 31000; try { return exec0(args, opts, rec); } finally { w.core.sleep.settings = 0; } }
       return exec0(args, opts, rec);
     };
     await W.click("settings-preset-default");
@@ -4008,16 +4011,16 @@ if (moving("#93: (merge 4) the parts together: as the mark goes rift -> api -> r
     await W.click("settings-preset-mine-0");
     await W.draw();
     assert.equal(cmds().length, n0, "(no comet-core command: only Try switches differ)");
-    assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["arcs", "sizes"]), "its Try switches set");
+  assert.deepEqual(w.h.shared.get("comet.try"), tryN(["rings", "family"]), "its Try switches set");
     assert(!W.sid("settings-problem"), `the words about Default gone: ${problem()}`);
     // A problem comet-core gave (missing a moment) stays through a Try-only pick: nothing asked comet-core again.
     w.core.mode = "missing";
     await W.click("settings-section-map");
-    await W.click("settings-rank-busiest");
+  await W.click("settings-rank-recent");
     assert(problem().startsWith("comet-core isn't installed"), problem());
     await W.click("settings-preset-mine-1");
     await W.draw();
-    assert.deepEqual(w.h.shared.get("comet.try"), tryOf(["arcs", "rest"]), "the other's Try switches set");
+  assert.deepEqual(w.h.shared.get("comet.try"), tryN(["rings", "rest"]), "the other's Try switches set");
     assert(problem().startsWith("comet-core isn't installed"), `comet-core's own problem kept: ${problem()}`);
     w.core.mode = "ok";
     await S.closeCopy(W.win);

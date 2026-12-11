@@ -49,10 +49,10 @@ import { endsOf, flickerMs, nextLife, lives, LATER_MS, LIFE_PAST, LEFTOVER_MS } 
 import { REST_MS } from "./comets.js";
 import { unseenAlerts } from "./view.js";
 import { Hues } from "./hues.js";
-import { tries, familyOf, tryOn, fadeOf, widthOf } from "./comets.js";
+import { tries, familyOf, tryOn, widthOf } from "./comets.js";
 import { core, trouble, hostWords } from "./engine.js";
-import { SettingsWindow, openSettings, TRY_ROWS, TRY_KEYS, VIEW_ROWS, FADE_KEY, FADES, WIDTH_ROW, trailWidth, setTrailWidth } from "./settings.js";
-import { TICKS, ticksOf, DEFAULTS, DEAD, deadOf, DEAD_CHOICES } from "./view.js";
+import { SettingsWindow, openSettings, TRY_KEYS, VIEW_ROWS, setTrailWidth } from "./settings.js";
+import { DEFAULTS, DEAD, deadOf } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters } from "./filter.js";
 import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, TRACK, MARK, OPEN, OPEN_TIMEOUT } from "./nav.js";
@@ -61,8 +61,6 @@ import { Flow } from "./flow.js";
 import { flowTails, flowCircles, flowBeams, prismIn, pillarOut } from "./flowdraw.js";
 // ((PT) Pointing: what the pointer rests on lights what's linked to it; the lists and the tree hold still under it.)
 import { Pointing, pointedOf, samePoint, linked, listHold, holdList, treeHold, heldTree, POINT_DWELL_MS, TREE_GRACE_MS } from "./point.js";
-// ((FXJ) Travelling comets and bursts: travel.js keeps each comet's places in order, the flow draws them.)
-import { Travel, SPEED_KEY, speedOf, jumpWords } from "./travel.js";
 import { ago } from "./look.js";
 import { see as lookSee, HEADER_BG } from "./look.js";
 import { BG, FG, DIM, AMBER, U, GAP, EDGE, INSP_W, INSP_LEAST, INSP_MOST, MAP_MIN, PANE_SIDE, FADE_MS, PANE_EDGE, PANE_TOP_H, PANE_HINT_H, TOP_H, HINT_H, STRIP_H, STRIP_MT, STRIP_BORDER, tilde, baseName, parentOf, num, SEE_NODES, SEE_PANELS, SEES, seeOf } from "./look.js";
@@ -76,9 +74,6 @@ import { chipCounts, chipsStack, FLASH_MS, ROWLIFE_KEY, ROWLIFE_STEPS, rowLifeOf
 // (C2) The chip flash's second draw, a frame after its rise (the fade then runs natively).
 const CHIP_FRAME_MS = 34;
 import { joinPics, joinMark, pollIds } from "./join.js";
-// ((CUR) Tree mode's Look menu: Bursts (shared comet.bursts), the presets each map shows and which values make one's own.
-// (M3) FXJ's travel reads the same key and burstsOf: one import.)
-import { BURSTS_KEY, BURSTS, burstsOf } from "./bursts.js";
 import { presetsFor, sameIn } from "./settings.js";
 // ((H2, round 2) History per view, the Inspectors' halves, the moment column, the 🧹.)
 // ((M5) Row life read once, by the tree's own rule: tree.js's rowLifeOf and ROWLIFE (the same key, comet.rowlife).)
@@ -134,51 +129,37 @@ export const KB_BACK = "comet.kb";
 // `comet-core always` again only when it changes.
 export const ALWAYS_AT = "comet.always.at";
 const kbAt = v => Number.isFinite(Number(v?.at)) ? Number(v.at) : 0;
-// (LM1) The Look menu's items, in order (the owner's "I'm good with the suggestions", Dec 10 ~19:05): (G1) the Trail
-// width and Glow, Trail style and Trail fade, Moving dots, the other Try switches, the presets. TRY: a Try switch's key
-// (shared comet.try); ENGINE: a comet-core setting (its command's name); (TR1) SEE: a see-through (shared
-// comet.see.<see>, the monitor's own). (A menu taller than its room shows the rows that fit and scrolls.)
+// (LM1) The Look menu's items (the owner's "I'm good with the suggestions", Dec 10 ~19:05), the menu's order being
+// TREE_LOOK's. TRY: a Try switch's key (shared comet.try); ENGINE: a comet-core setting (its command's name); (TR1) SEE:
+// a see-through (shared comet.see.<see>, the monitor's own). (A menu taller than its room shows the rows that fit and
+// scrolls.) ((B2-X) The boxes' Trail width (tapered), Trail style, Trail fade, Launch arcs, Lines from the Inspector,
+// Sizes by generation and Dead boxes went with boxes mode.)
 export const LOOK = [
-  // ((G1) Trail width, one choice: thin, thick or tapered (shared comet.try.width; settings.js trailWidth).)
-  { id: "width", kind: "choice", width: true, label: "Trail width" },
   { id: "glow", kind: "switch", try: "glow", label: "Glow" },
-  { id: "trail-style", kind: "choice", engine: "trail-style", label: "Trail style" },
-  { id: "trail-fade", kind: "steps", label: "Trail fade" },
   { id: "grid-motion", kind: "switch", engine: "grid-motion", label: "Moving dots" },
-  // ((TR1) The fills' see-through, shared comet.see.<see>: steps as the Trail fade's.)
+  // ((TR1) The fills' see-through, shared comet.see.<see>: steps.)
   { id: "see-nodes", kind: "steps", see: "nodes", label: "Nodes see-through" },
   { id: "see-panels", kind: "steps", see: "panels", label: "Panels see-through" },
   // ((FS) Tint beside them: a switch, shared comet.see.tint, on at first.)
   { id: "see-tint", kind: "switch", tint: true, label: "Tint" },
-  { id: "arcs", kind: "switch", try: "arcs", label: "Launch arcs" },
-  { id: "lines", kind: "switch", try: "lines", label: "Lines from the Inspector" },
-  { id: "sizes", kind: "switch", try: "sizes", label: "Sizes by generation" },
   { id: "rings", kind: "switch", try: "rings", label: "Rings" },
   { id: "family", kind: "switch", try: "family", label: "Family dimming" },
   { id: "rest", kind: "switch", try: "rest", label: "Idle agents rest" },
   { id: "wrappers", kind: "switch", try: "wrappers", label: "Wrappers in the chain" },
   { id: "own", kind: "switch", try: "own", label: "Programs' own files as +N" },
-  // ((GR1) Dead boxes: go or gray, shared comet.dead, as the top bar's whole-space button sets it.)
-  { id: "dead", kind: "choice", label: "Dead boxes" },
   { id: "presets", kind: "presets", label: "Presets" },
 ];
-// ((FT, the owner's bar, contract.md Dec 11 2026 later) The Look menu in tree mode, in his order: Map, Dead boxes, Group
-// numbered folders (the tree's switch, comet.try.group, on when absent), the width, Glow, Moving dots, the see-throughs,
-// Presets; the boxes' own items (Trail style, Trail fade, Launch arcs, Lines, Sizes, Rings, Family, Rest, Wrappers, +N)
-// hidden there. Boxes mode keeps LOOK.)
+// ((FT, the owner's bar, contract.md Dec 11 2026 later) The Look menu, in his order: Group numbered folders (the tree's
+// switch, comet.try.group, on when absent), the width, Glow, Moving dots, the see-throughs, Presets. ((B2-X) Map, Dead
+// boxes and Bursts went with boxes mode and the travel.)
 export const GROUP_ITEM = { id: "group", kind: "switch", try: "group", label: "Group numbered folders" };
 // ((M2) FS's Tint right after the see-throughs, as the contract's list has it. (CUR, the owner's bar) The width is Cable
-// width there (thin | thick: tapered stays the boxes'; comet.try.width as before), the nodes' see-through the rows', and
-// Bursts (fan | split, shared comet.bursts: bursts.js; the flow draws them) right before Presets, which offers Default
-// and Space there.)
-export const BURSTS_ITEM = { id: "bursts", kind: "choice", bursts: true, label: "Bursts" };
-export const TREE_LOOK = ["dead", "group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "see-tint", "bursts", "presets"];
-const TREE_ITEMS = { group: GROUP_ITEM, bursts: BURSTS_ITEM, width: { id: "width", kind: "choice", width: true, cable: true, label: "Cable width" },
+// width there (thin | thick; comet.try.width as before), the nodes' see-through the rows', and Presets offers Default
+// and Space.)
+export const TREE_LOOK = ["group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "see-tint", "presets"];
+const TREE_ITEMS = { group: GROUP_ITEM, width: { id: "width", kind: "choice", width: true, cable: true, label: "Cable width" },
   "see-nodes": { id: "see-nodes", kind: "steps", see: "nodes", label: "Rows see-through" } };
 export const lookList = () => TREE_LOOK.map(id => TREE_ITEMS[id] ?? LOOK.find(x => x.id === id)).filter(Boolean);
-// (FS) Tint's words (the hint line's and Settings › Map's).
-export const TINT_WORDS = "a light milky wash over the see-through fills of the map's boxes and folders and of the panels (nothing at 0% see-through)";
-const TRY_WORDS = Object.fromEntries(TRY_ROWS.map(([k, title, about]) => [k, { title, about }]));
 const objOf = v => v && typeof v === "object" && !Array.isArray(v) ? v : {};
 // (U2) A HEAP row dragged from RAM (RAM's mods/ram/comet.js TRACK_DRAG): its side column writes shared ram.track.drag
 // {at, space, terminal, label} once the press has moved, while the button is held, and clears it 60 ms after the
@@ -287,9 +268,8 @@ export class Monitor {
     this.wake = null;
     this.asks = 0;
     this.quickUntil = 0;
-    // ((FXJ) The comets' travel in tree mode (travel.js): every picture as it comes, held ones too; none in boxes mode. The
-    // folders each answer was asked for (--unfold), by its picture: an answer that is the picture shown again is let be.)
-    this.travel = null;
+    // ((FXJ) The folders each answer was asked for (--unfold), by its picture: an answer that is the picture shown again
+    // is let be.)
     this.askedFor = new WeakMap();
     this.kbAt = kbAt(shared(KB_BACK));
     const win = hostWindow();
@@ -398,18 +378,12 @@ export class Monitor {
       cx.timer.after(0, cx => this.claim(cx));
       cx.timer.after(150, cx => this.claim(cx));
     }
-    // The trail's look (settings' trail_style, the contract): "lines" until comet-core's settings say "dots" (an
-    // engine without the key: lines); read as the copy starts and again when shared comet.settings.at changes
-    // (the settings window writes it after each change): render() watches it.
-    this.trailStyle = "lines";
     // ((LM1) It carries comet-core's answer when a change wrote it: every copy takes the new values from it at once.)
     this.settingsKey = JSON.stringify(shared(SETTINGS_AT) ?? null);
     // The Try switches (shared comet.try): a change lays the map out again (render watches it).
     this.tryKey = JSON.stringify(shared("comet.try") ?? null);
     // (H1) The ticks (shared comet.ticks): a change lays the map out again, as the Try switches do.
     this.ticksKey = JSON.stringify(shared("comet.ticks") ?? null);
-    // ((FD) The Trail fade (shared comet.fade, Settings › Map): a change lays the map out again too.)
-    this.fadeKey = JSON.stringify(shared("comet.fade") ?? null);
     // ((TR1) Nodes and Panels see-through (shared comet.see.nodes, comet.see.panels, Settings › Map): read here and in
     // render only (Herdr draws only the roots on a shared write), the parts drawn again with them, nothing laid out.)
     this.seeTake();
@@ -440,12 +414,10 @@ export class Monitor {
     const before = JSON.stringify(this.filters.settings);
     this.filters.took(answer);
     this.lookPart?.set_props({ key: this.pk });
-    const style = this.filters.settings.trail_style === "dots" ? "dots" : "lines";
-    if (JSON.stringify(this.filters.settings) === before && style === this.trailStyle) return;
+    if (JSON.stringify(this.filters.settings) === before) return;
     const relay = this.pic && ["box_life_s", "places", "rank"].some(k => JSON.parse(before)[k] !== this.filters.settings[k]);
     // ((FW1) The rank, the box life and the places decide which comets show: follow takes the first of them at once.)
     if (relay) { this.canvas.reaim(JSON.parse(before).rank !== this.filters.settings.rank); this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }
-    if (style !== this.trailStyle) { this.trailStyle = style; this.canvas.redraw({ comets: true }, cx); }
     if (JSON.parse(before).grid_motion !== this.filters.settings.grid_motion) this.canvas.redraw({ canvas: true }, cx);
   }
   // The loop for the space shown, when there's one to ask for and none runs for this generation.
@@ -484,8 +456,6 @@ export class Monitor {
     this.L = null;
     this.seq = null;
     this.run = null;
-    // ((FXJ) Another space: its comets' travel afresh.)
-    this.travel = null;
     this.sel = null;
     this.always = null;
     this.marked = null;
@@ -606,9 +576,6 @@ export class Monitor {
       if (this.lag) { this.lag = null; this.showHint(true); }
       return;
     }
-    // ((FXJ) Travelling comets take every picture as it comes, one held during a gesture too (its places queued now; the
-    // loop's next call names it with --after, so the places after it come with the next): none lost.)
-    this.travelTake(pic);
     // (LAG) While a drag, a wheel or a pinch of the map goes on, a new picture waits (the newest kept, asked after all
     // the same) and is taken when it ends (gestureOver): laying a picture out and its first draw (~50 ms on a
     // 2,000-file map in Herdr's engine) never land between two steps of the view. Except one that brings a new alert,
@@ -754,7 +721,7 @@ export class Monitor {
     // ((PT) The layout before is the tree's own, not the one a hold showed; while the pointer is on the tree, it holds
     // still: treeHeldOf.)
     const t0 = clockMs();
-    const real = treeLayout(pic, { before, width: this.layWidth(), now, ...this.nav.opts(), tries: T, fade: shared("comet.fade"), visible: vis, open: this.treeOpen(),
+    const real = treeLayout(pic, { before, width: this.layWidth(), now, ...this.nav.opts(), tries: T, visible: vis, open: this.treeOpen(),
       group: groupOf(shared("comet.try")), rowlife: rowLifeOf(shared(ROWLIFE)), foldto: shared(FOLDTO), listed: this.treeLs?.get(sid) ?? null,
       busyOpen: this.busyOpen?.get(sid) ?? null, cap: this.safe?.step >= 2 ? SAFE_NEWEST : undefined });
     this.safeTook(clockMs() - t0, cx);
@@ -2490,8 +2457,8 @@ export class Monitor {
   }
   flowTake(now, vis) {
     const L = this.L;
-    // ((FXJ) Boxes mode: no travel either.)
-    if (L?.mode !== "tree") { if (this.flow) this.flow.clear(); this.travel = null; return; }
+    // (No layout: no flow.)
+    if (L?.mode !== "tree") { if (this.flow) this.flow.clear(); return; }
     // ((F2) Round 2: the rows' places from the geometry source (flowG), no travel.)
     (this.flow ??= new Flow()).take(L, this.pic, now, { visible: vis ?? null, G: this.flowG() });
   }
@@ -2510,15 +2477,6 @@ export class Monitor {
     return { geo: { tier: "wide", prism: box(L.prism), pillar: box(L.pillar), tree: { x: (L.tree?.x ?? 0) * z, y: 0, w: (L.tree?.w ?? 0) * z, h: (L.h ?? 0) * z },
       rowH: 30 * 1.25 * z, indent: 26 * 1.25 * z, text: 1, scroll: 0 }, rowBox, w: (L.w ?? 0) * z, h: (L.h ?? 0) * z, stand: true };
   }
-  // (FXJ) The comets' travel (tree mode): made with Settings › Map's Travel speed and the Look menu's Bursts (shared
-  // comet.travel, comet.bursts; Auto and fan when absent).
-  // Made afresh (the tree laid out after boxes), it takes the picture shown first.
-  // ((F2) Round 2: no travel (every comet's head stays at the root): none made.)
-  travelOf() { return null; }
-  // (FXJ) Picture PIC into the travel, at the time take() gives it (its `at`, never before the monitor's clock): in tree
-  // mode only (Map: tree, or a travel there: the tree laid out), a picture taken twice adding nothing.
-  // ((F2) Round 2: nothing to take (no travel).)
-  travelTake(_pic) { }
 
   // (FF) The Tails part: the flow at its step now; a frame later the next step while it moves (flowNext). ((F2) Round 2: placed
   // by the geometry source (flowG), the cables placed again first when what they hang on moved.)
@@ -2960,12 +2918,11 @@ export class Monitor {
     this.lookPart.set_props({ key: this.pk });
   }
   // The values the presets are compared with: comet-core's view settings as this copy has them, the Try switches ((G1)
-  // and the Trail width), the ticks.
-  // ((CUR) And the Trail fade, the see-throughs, Tint, Group numbered folders and Bursts, as presets hold them.)
+  // and the Trail width). ((CUR) And the see-throughs, Tint and Group numbered folders, as presets hold them.)
   lookCurrent() {
     const t = objOf(shared(TRY));
-    return { settings: { ...DEFAULTS, ...(this.filters.settings ?? {}) }, try: { ...Object.fromEntries(TRY_KEYS.map(k => [k, tryOn(t, k)])), width: widthOf(t) }, ticks: ticksOf(shared(TICKS)), dead: deadOf(shared(DEAD)),
-      fade: fadeOf(shared(FADE_KEY)), see: { nodes: this.see.nodes, panels: this.see.panels }, tint: this.see.tint !== false, group: groupOf(t), bursts: burstsOf(shared(BURSTS_KEY)) };
+    return { settings: { ...DEFAULTS, ...(this.filters.settings ?? {}) }, try: { ...Object.fromEntries(TRY_KEYS.map(k => [k, tryOn(t, k)])), width: widthOf(t) },
+      see: { nodes: this.see.nodes, panels: this.see.panels }, tint: this.see.tint !== false, group: groupOf(t) };
   }
   // The preset the values are now (null: custom). ((TR1) The see-throughs too. (CUR) And Tint; the map's own presets, by
   // what that map shows: settings.js sameIn.)
@@ -2975,20 +2932,15 @@ export class Monitor {
   }
   // Each item with its value now.
   lookItems() {
-    const t = objOf(shared(TRY)), s = this.filters.settings ?? DEFAULTS, f = fadeOf(shared(FADE_KEY)), fi = FADES.indexOf(f), pnow = this.lookPresetNow();
+    const t = objOf(shared(TRY)), s = this.filters.settings ?? DEFAULTS, pnow = this.lookPresetNow();
     return lookList().map(x => {
       if (x.tint) return { ...x, on: this.see.tint !== false };
-      // ((CUR) Cable width: thin or thick (tapered draws thin there); Bursts: fan or split.)
+      // ((CUR) Cable width: thin or thick (an old tapered reads thin).)
       if (x.cable) return { ...x, options: [["thin", "thin"], ["thick", "thick"]], value: widthOf(t) === "thick" ? "thick" : "thin" };
-      if (x.bursts) return { ...x, options: BURSTS.map(v => [v, v]), value: burstsOf(shared(BURSTS_KEY)) };
       if (x.try) return { ...x, on: tryOn(t, x.try) };
       if (x.id === "grid-motion") return { ...x, on: s.grid_motion === true };
-      if (x.width) return { ...x, options: WIDTH_ROW.options.map(([v, word]) => [v, word]), value: trailWidth() };
-      if (x.id === "trail-style") return { ...x, options: [["lines", "lines"], ["dots", "dots"]], value: s.trail_style === "dots" ? "dots" : "lines" };
-      if (x.id === "trail-fade") return { ...x, value: `${Math.round(f * 100)}%`, less: fi > 0, more: fi < FADES.length - 1 };
       // ((TR1) A see-through: its share now, as the settings window's row.)
       if (x.see) { const v = this.see[x.see], i = SEES.indexOf(v); return { ...x, value: `${Math.round(v * 100)}%`, less: i > 0, more: i < SEES.length - 1 }; }
-      if (x.id === "dead") return { ...x, options: DEAD_CHOICES.map(v => [v, v]), value: deadOf(shared(DEAD)) };
       return { ...x, options: presetsFor().map(p => ({ name: p.name, on: p === pnow })), custom: !pnow };
     });
   }
@@ -3008,17 +2960,11 @@ export class Monitor {
       const vs = it.options.map(o => o[0]), at = vs.indexOf(it.value);
       const v = vs.includes(how) ? how : vs[(at + 1) % vs.length];
       if (v !== it.value && it.width) { setTrailWidth(v); this.lookShown(cx); }
-      // ((CUR) Bursts: comet.bursts, the flow's to read (nothing laid out for it here).)
-      else if (v !== it.value && it.bursts) setShared(BURSTS_KEY, v);
-      // ((GR1) Dead boxes: the monitor's own, comet.dead, no comet-core command.)
-      else if (v !== it.value) { if (it.id === "dead") this.filters.setDead(v, cx); else this.lookEngine([it.engine, v], it.label, cx); }
+      else if (v !== it.value) this.lookEngine([it.engine, v], it.label, cx);
     } else if (it.kind === "steps" && it.see) {
       // ((TR1) A see-through: one write, the parts drawn again in the click.)
       const si = SEES.indexOf(this.see[it.see]), to = how === "less" ? si - 1 : how === "more" ? si + 1 : si;
       if (to >= 0 && to < SEES.length && to !== si) { setShared(it.see === "nodes" ? SEE_NODES : SEE_PANELS, SEES[to]); this.seeTake(); this.seeShown(cx); }
-    } else if (it.kind === "steps") {
-      const fi = FADES.indexOf(fadeOf(shared(FADE_KEY))), to = how === "less" ? fi - 1 : how === "more" ? fi + 1 : fi;
-      if (to >= 0 && to < FADES.length && to !== fi) { setShared(FADE_KEY, FADES[to]); this.lookShown(cx); }
     } else {
       const p = presetsFor().find(x => x.name === how);
       if (p) this.lookPreset(p, cx);
@@ -3026,16 +2972,12 @@ export class Monitor {
     this.lookPart.set_props({ key: this.pk });
     this.showHint(true);
   }
-  // A Try switch, the ticks or the Trail fade just written: this copy lays the map out again now (the keys its render
-  // watches taken as they are, so it doesn't do it twice); every other copy does on its next draw (render).
+  // A Try switch or a preset's just written: this copy lays the map out again now (comet.try, the key its render
+  // watches, taken as it is, so it doesn't do it twice); every other copy does on its next draw (render). ((B2-X) The ticks
+  // and Dead boxes are no preset's: render sees another copy's change of them.)
   lookShown(cx) {
     this.tryKey = JSON.stringify(shared(TRY) ?? null);
-    this.ticksKey = JSON.stringify(shared(TICKS) ?? null);
-    this.fadeKey = JSON.stringify(shared(FADE_KEY) ?? null);
-    // ((GR1) A preset's Dead boxes too: the top bar's whole-space button with it, follow taking the first comet shown.)
-    const deadKey = JSON.stringify(shared(DEAD) ?? null), dead = deadKey !== this.deadKey;
-    this.deadKey = deadKey;
-    if (this.pic) { if (dead) this.canvas?.reaim?.(); this.relayout(); this.refresh(dead ? { top: true, map: true, insp: true, hint: true } : { map: true, insp: true, hint: true }, cx); }
+    if (this.pic) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }
     this.lookPart.set_props({ key: this.pk });
   }
   // (TR1) The see-throughs as shared now (comet.see.nodes, comet.see.panels; a bad value 0): whether they changed.
@@ -3080,9 +3022,9 @@ export class Monitor {
     this.settingsKey = JSON.stringify(shared(SETTINGS_AT) ?? null);
     this.applySettings(answer, cx);
   }
-  // Preset P: comet-core's settings that differ, one command at a time (each drawn as it's taken), then its Try switches,
-  // ticks and Trail fade (as the settings window does: only once every command went through; a setting comet-core here
-  // doesn't have is left to its default).
+  // Preset P: comet-core's settings that differ, one command at a time (each drawn as it's taken), then its Try switches
+  // and see-throughs (as the settings window does: only once every command went through; a setting comet-core here
+  // doesn't have is left to its default). ((B2-X) No ticks, Trail fade, Bursts or Dead boxes: no preset holds them.)
   lookPreset(p, cx) {
     const c = this.lookCurrent(), cmds = VIEW_ROWS.filter(v => p.settings[v.field] !== c.settings[v.field]).map(v => [v.id, v.options.find(o => o[0] === p.settings[v.field])[1]]);
     const local = cx => {
@@ -3090,19 +3032,13 @@ export class Monitor {
       // ((CUR) Group numbered folders with them, in comet.try.)
       const t = objOf(shared(TRY)), width = widthOf(p.try), group = p.group !== false;
       if (TRY_KEYS.some(k => tryOn(t, k) !== p.try[k]) || widthOf(t) !== width || groupOf(t) !== group) setShared(TRY, { ...t, ...p.try, width, ...(groupOf(t) !== group ? { group } : {}) });
-      const want = ticksOf(p.ticks), had = ticksOf(shared(TICKS));
-      if (["start", "feed", "tick_s"].some(k => want[k] !== had[k])) setShared(TICKS, want);
-      if (fadeOf(p.fade) !== fadeOf(shared(FADE_KEY))) setShared(FADE_KEY, fadeOf(p.fade));
       // ((TR1) Its see-throughs, each written only if it changes.)
-      // ((CUR) And its Tint. Its Bursts too; never Map, Travel speed or Slide the view.)
+      // ((CUR) And its Tint; never Slide the view.)
       const sn = seeOf(p.see?.nodes), sp = seeOf(p.see?.panels), tint = tintOf(p.tint), seen = sn !== this.see.nodes || sp !== this.see.panels || tint !== (this.see.tint !== false);
       if (sn !== this.see.nodes) setShared(SEE_NODES, sn);
       if (sp !== this.see.panels) setShared(SEE_PANELS, sp);
       if (tint !== (this.see.tint !== false)) setShared(SEE_TINT, tint);
-      if (burstsOf(p.bursts) !== burstsOf(shared(BURSTS_KEY))) setShared(BURSTS_KEY, burstsOf(p.bursts));
       if (seen) { this.seeTake(); this.seeShown(cx); }
-      // ((GR1) Its Dead boxes, written only on a change.)
-      if (deadOf(p.dead) !== deadOf(shared(DEAD))) setShared(DEAD, deadOf(p.dead));
       this.lookShown(cx);
     };
     if (!cmds.length || checking()) { local(cx); return; }
@@ -3123,25 +3059,15 @@ export class Monitor {
   lookHint(id) {
     const it = this.lookItems().find(x => x.id === id);
     if (!it) return null;
-    const flip = it.on ? "switch it off" : "switch it on", tree = true;
-    // ((CUR) Tree mode's own items, and its words where they differ from the boxes'.)
+    const flip = it.on ? "switch it off" : "switch it on";
+    // ((CUR) The tree's items, in its words. (B2-X) Moving dots, the one switch of comet-core's, says its row's words.)
     if (it.cable) return { text: "Cable width: how each process's cable from the prism to its folder is drawn: thin, one bright line; thick, the same line thicker", click: it.value === "thick" ? "thin" : "thick" };
-    if (it.bursts) return { text: "Bursts, when a process touches 5 or more places in one picture: fan, small comets fly from its exit to every folder it touched at once; split, its comet flies to the first folder, then small comets from there to the others", click: it.value === "split" ? "fan" : "split" };
-    if (tree && it.try === "glow") return { text: "Glow: a soft glow round each cable", click: flip };
-    if (tree && it.tint) return { text: `Tint ${it.on ? "on" : "off"}: a light milky wash over the see-through fills of the tree's rows and of the panels (nothing at 0% see-through)`, click: flip };
-    if (tree && it.kind === "steps" && it.see === "nodes") return { text: `Rows see-through ${it.value}: how much of the dot grid and the stars shows through the rows' fills (0%: solid; their names, icons and meters stay solid)` };
-    if (tree && it.kind === "steps" && it.see) return { text: `Panels see-through ${it.value}: how much of the map shows through both Inspectors, the bars, the corner controls and the menus (0%: solid; their words and icons stay solid)` };
+    if (it.try === "glow") return { text: "Glow: a soft glow round each cable", click: flip };
+    if (it.tint) return { text: `Tint ${it.on ? "on" : "off"}: a light milky wash over the see-through fills of the tree's rows and of the panels (nothing at 0% see-through)`, click: flip };
+    if (it.kind === "steps" && it.see === "nodes") return { text: `Rows see-through ${it.value}: how much of the dot grid and the stars shows through the rows' fills (0%: solid; their names, icons and meters stay solid)` };
+    if (it.kind === "steps" && it.see) return { text: `Panels see-through ${it.value}: how much of the map shows through both Inspectors, the bars, the corner controls and the menus (0%: solid; their words and icons stay solid)` };
     if (it.id === "group") return { text: "Group numbered folders: sibling folders whose names differ only in their numbers (3 or more) share one row, prefix-\u2026 \u00d7N", click: flip };
-    if (it.try) return { text: `${TRY_WORDS[it.try].title}: ${TRY_WORDS[it.try].about}`, click: flip };
-    if (it.tint) return { text: `Tint ${it.on ? "on" : "off"}: ${TINT_WORDS}`, click: flip };
     if (it.kind === "switch") return { text: `${it.label}: ${VIEW_ROWS.find(v => v.id === it.engine)?.about ?? ""}`, click: flip };
-    if (it.kind === "choice" && it.width) { const vs = it.options.map(o => o[0]); return { text: `${WIDTH_ROW.title}: ${WIDTH_ROW.about}`, click: vs[(vs.indexOf(it.value) + 1) % vs.length] }; }
-    // ((GR1) Dead boxes: as the whole-space button says it.)
-    if (it.id === "dead") return { text: this.filters.hint({ kind: "whole" }).text, click: it.value === "gray" ? "dead boxes go" : "dead boxes gray" };
-    if (it.kind === "choice") return { text: `${it.label}: ${VIEW_ROWS.find(v => v.id === it.engine)?.about ?? ""}`, click: it.value === "lines" ? "dots" : "lines" };
-    if (it.kind === "steps" && it.see === "nodes") return { text: `Nodes see-through ${it.value}: how much of the dot grid and the stars shows through the boxes' and folders' fills (0%: solid; their names, icons and meters stay solid)` };
-    if (it.kind === "steps" && it.see) return { text: `Panels see-through ${it.value}: how much of the map shows through the Inspector, the bars, the corner controls and the menus (0%: solid; their words and icons stay solid)` };
-    if (it.kind === "steps") return { text: `Trail fade ${it.value}: how much dimmer each older stretch of a trail is than the one after it, so its newest moves stand out \u00b7 its \u2212 less, + more` };
     const now = it.options.find(o => o.on)?.name;
     return { text: `Presets: each sets the whole look at once \u00b7 ${now ? `${now} now` : "custom now: your own mix (comet's settings can save it as a preset)"} \u00b7 a click picks one` };
   }
@@ -3831,12 +3757,6 @@ export class Monitor {
     if (tryKey !== this.tryKey) { this.tryKey = tryKey; if (this.pic || this.look) cx.timer.after(0, cx => { if (this.pic) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); } this.lookPart.set_props({ key: this.pk }); }); }
     const ticksKey = JSON.stringify(shared("comet.ticks") ?? null);
     if (ticksKey !== this.ticksKey) { this.ticksKey = ticksKey; if (this.pic || this.look) cx.timer.after(0, cx => { if (this.pic) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); } this.lookPart.set_props({ key: this.pk }); }); }
-    // ((FXJ) Travel speed or Bursts changed (Settings › Map, the Look menu, another copy): the travel goes on with them from
-    // where it is (travel.js set), its frames started again.)
-    const travelKey = JSON.stringify([shared(SPEED_KEY) ?? null, shared(BURSTS_KEY) ?? null]);
-    if (travelKey !== this.travelKey) { this.travelKey = travelKey; if (this.travel) cx.timer.after(0, cx => { this.travel?.set({ speed: speedOf(shared(SPEED_KEY)), bursts: burstsOf(shared(BURSTS_KEY)) }, this.now()); this.flowNext(cx); }); }
-    const fadeKey = JSON.stringify(shared("comet.fade") ?? null);
-    if (fadeKey !== this.fadeKey) { this.fadeKey = fadeKey; if (this.pic || this.look) cx.timer.after(0, cx => { if (this.pic) { this.relayout(); this.refresh({ map: true }, cx); } this.lookPart.set_props({ key: this.pk }); }); }
     this.treeKeysSeen(cx);
     // ((TR1) See-through changed (the settings window, another copy): taken now, so what this render draws has it; the
     // parts drawn again right after it.)

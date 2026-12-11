@@ -934,8 +934,7 @@ function cometRow(p, act, inner, right = false, o = {}) {
   const id = `insp-proc:${p.id}`, it = { id: `circle:${p.id}`, kind: "circle", pid: p.id, from: "list" }, live = p.running && !p.dim;
   // (U1) The time on one line, as wide as its text ("22:22:03", "123:45:06"): the file's name after it gives way.
   // (Narrow, the name gives way too, after the file's: each keeps a letter and its "…".)
-  // ((FXJ) A "−N s" mark after the time takes its room too.)
-  const indent = p.depth * LIST_INDENT, timeW = textW(p.time, INSP_SMALL) + (p.behind ? textW(p.behind, INSP_SMALL) + 2 * BEHIND_PAD + 2 + 8 * U : 0), fixed = indent + 12 * U + timeW + INSP_ICON + 46 * U, fileMin = textW("\u2026", INSP_SMALL);
+  const indent = p.depth * LIST_INDENT, timeW = textW(p.time, INSP_SMALL), fixed = indent + 12 * U + timeW + INSP_ICON + 46 * U, fileMin = textW("\u2026", INSP_SMALL);
   // ((FW) Whole Mac: O.stop names the recorded terminal's top row under the pointer: its ✕ at the row's right end, the
   // file's room less its width.)
   const stop = o.stop && o.stop.id === String(p.id) ? o.stop : null;
@@ -950,8 +949,6 @@ function cometRow(p, act, inner, right = false, o = {}) {
       .text_color(p.dim ? DIM : o.tree && p.color ? (p.running ? p.color : mix(MUTED, p.color, 0.5)) : p.running ? FG : MUTED)
       .child(fit(p.name + (p.count > 1 ? ` \u00d7${num(p.count)}` : ""), INSP_NAME, nameW)))
     .child(div().flex_none().whitespace_nowrap().text_size(INSP_SMALL).text_color(live ? p.color : DIM).child(p.time))
-    // ((FXJ) Its travelling comet over 2 s behind real time: a small "−N s" mark after the time.)
-    .when(Boolean(p.behind), el => el.child(behindEl(p.behind, live ? p.color : DIM)))
     .child(p.did && DID_ICON[p.did] ? svg(DID_ICON[p.did]).flex_none().size(INSP_ICON).text_color(live ? p.color : DIM) : div().flex_none().w(INSP_ICON))
     // ((F3) Its current file, a place: resting the pointer on it shows it on the map, main.js placeHover.)
     .child(p.file && p.path ? div().id(`insp-procfile:${p.id}`).flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_SMALL).text_color(live ? MUTED : DIM)
@@ -989,8 +986,6 @@ function macRow(r, act, w) {
     .child(div().flex_none().whitespace_nowrap().overflow_hidden().text_size(INSP_SMALL).text_color(DIM).child(fit(r.space, INSP_SMALL, spaceW)));
 }
 
-// (FXJ) A comet row's "−N s" (its travelling comet behind real time): a small pill in its colour C, its id the row's.
-export const BEHIND_PAD = 4 * U;
 // The last 30 s: reads up, writes down, in the process's color C.
 function bars(l30, w, c) {
   const n = Math.max(l30.read.length, l30.written.length, 30), gap = 3 * U, bw = Math.max(2, (w - (n - 1) * gap) / n);

@@ -15,25 +15,18 @@ import { core, trouble, hostWords } from "./engine.js";
 import { U, FG, MUTED, DIM, AMBER, CYAN, RAISED, HOVER, POPOVER, FRAME_STROKE, CLEAR, ICON, num, alpha, SEE_NODES, SEE_PANELS, SEE_MAX, SEES, seeOf } from "./look.js";
 // (FS) Tint, the see-throughs' switch.
 import { SEE_TINT, tintOf } from "./look.js";
-import { DEFAULTS, TICKS, TICK_DEFAULTS, TICK_STEPS, START_STEPS, FEED_STEPS, ticksOf, tickWords, mostOf, SLIDE, slideOf, DEAD, deadOf, DEAD_CHOICES } from "./view.js";
+import { DEFAULTS, SLIDE, slideOf } from "./view.js";
 import { shown } from "./words.js";
 // ((FT) The tree map: Map's shared key and the group switch.)
 import { groupOf } from "./tree.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
-import { tryOn, TRY_OFF, FADE, FADE_MAX, FADE_STEP, fadeOf, WIDTHS, WIDTH, widthOf } from "./comets.js";
-// ((CUR) Tree mode's own rows: Bursts (bursts.js, shared comet.bursts) and Travel speed (travel.js, shared comet.travel),
-// read by the flow; Settings › Map holds their rows.)
-import { BURSTS_KEY, BURSTS, burstsOf } from "./bursts.js";
+import { tryOn, TRY_OFF, WIDTHS, WIDTH, widthOf } from "./comets.js";
 import { trackArgs, trackWhy } from "./tabs.js";
-import { SPEED_KEY, SPEEDS, speedOf, speedWord } from "./travel.js";
 import { ROWLIFE_KEY, ROWLIFE_STEPS, ROWLIFE, rowLifeOf, lifeWords, FOLDTO_KEY, FOLDTO_STEPS, FOLDTO, foldToOf, foldWords, HISTORY_KEY, HISTORY_STEPS, HISTORY, historyOf, historyWords, SAFETY_KEY, safetyOf, TEXT_STEPS, TEXT, textKey, textOf, textWords } from "./chips.js";
 
 export const SETTINGS_TOP = "comet.settings.top";
 // (FTop) What a Watch kind that's off says in place of its count.
 export const NOT_RECORDED = "not recorded while off";
-// (FD) The Trail fade's shared key (comets.js fadeOf reads it: the share, 0 to FADE_MAX) and its steps, as words.
-export const FADE_KEY = "comet.fade";
-export const FADES = Array.from({ length: Math.round(FADE_MAX / FADE_STEP) + 1 }, (_, i) => i / Math.round(1 / FADE_STEP));
 const pct = f => `${Math.round(f * 100)}%`;
 export const TRAIL_MIN = 2, TRAIL_MAX = 50;
 const BORDER = FRAME_STROKE, INPUT = "#3f6b52";
@@ -47,16 +40,7 @@ const ABOUT = {
 
 // (Part B2, the comets pass) The map's view settings (contract.md): each row's comet-core command, its choices (the
 // value as the settings answer gives it, the word the command takes, the word shown).
-export const LIFE = [[10, "10", "10 s"], [30, "30", "30 s"], [60, "60", "1 min"], [300, "300", "5 min"], [900, "900", "15 min"], [3600, "3600", "1 h"], [null, "never", "never"]];
-// ((CUR) The ones tree mode shows: Which comets win and Moving dots.)
-export const TREE_VIEW = ["rank", "grid_motion"];
 export const VIEW_ROWS = [
-  { id: "trail-style", field: "trail_style", title: "Trail style", about: "How a comet's trail is drawn: solid lines, or dots along the way.", type: "choice",
-    options: [["lines", "lines", "lines"], ["dots", "dots", "dots"]] },
-  { id: "box-life", field: "box_life_s", title: "Box life in comet-core (not used now)", about: "comet-core still keeps this, but it no longer decides how long a box stays: the Ticks rows do (they move into comet-core later).", type: "list",
-    options: LIFE },
-  { id: "places", field: "places", title: "Places", about: "In the touched view: fixed keeps every box where the whole space has it; packed lays out only the boxes shown.", type: "choice",
-    options: [["fixed", "fixed", "fixed"], ["packed", "packed", "packed"]] },
   { id: "rank", field: "rank", title: "Which comets win", about: "When the comet count shows fewer than all: the busiest over the last 10 s, or the most recently active.", type: "choice",
     options: [["busiest", "busiest", "busiest"], ["recent", "recent", "most recent"]] },
   { id: "grid-motion", field: "grid_motion", title: "Moving dots", about: "The dot grid twinkles slowly, like stars.", type: "switch", options: [[true, "on", "on"], [false, "off", "off"]] },
@@ -65,28 +49,19 @@ export const VIEW_ROWS = [
 // (Part B2) The Try switches (contract.md, Dec 10 ~04:40): look choices still open, each on at first, kept in shared
 // comet.try (not comet-core's settings), written only when one changes.
 export const TRY_ROWS = [
-  ["arcs", "Launch arcs", "A comet started by another flies out of it along an arc."],
   ["wrappers", "Wrappers in the chain", "node, bun and sh that only run another program fold into its chain (off: each gets a comet)."],
   ["family", "Family dimming", "Hovering or picking a comet dims everything outside its family."],
   ["rest", "Idle agents rest", "An agent doing nothing rests in the strip left of the frame (off: it stays on its last file)."],
   ["own", "Programs' own files as +N", "A program's own files (cargo's ~/.cargo, kiro's ~/.kiro) fold into a +N on its comet (off: they're boxes)."],
-  ["sizes", "Sizes by generation", "A comet's size says how far down its family it is (off: all one size)."],
   // (UX1) comet.try.rings, a missing key on.
   ["rings", "Rings", "A thick ring in its comet's hue round every head, a little out from it, dim with a dim head; the one under the pointer brighter, the picked one's white (off: only the picked one's)."],
-  // (Part P) Drawn by part A2b: comet.try.lines, a missing key on.
-  ["lines", "Lines from the Inspector", "A thin line in each comet's hue runs from its row in the Inspector's list to its head on the map (to the map's edge, pointing at it, when it's off screen)."],
   // (U1) comet.try.glow, off at first (comets.js TRY_OFF): a missing key off. (G1) With every Trail width.
   ["glow", "Glow", "A soft glow round each trail, as in the mockup."],
 ];
 export const TRY_KEYS = TRY_ROWS.map(r => r[0]);
-// (G1) The Trail width (the owner, Dec 10 2026: "we have thin trails and thick trails. A person can't have both at the
-// same time so the setting should be like I can only choose one"): one choice, shared comet.try.width (comets.js
-// widthOf), in the Try section before Glow, instead of the Thin trails and Thick tails switches. Its options: the value,
-// the word in its pills' ids, the word shown.
-export const WIDTH_ROW = { title: "Trail width", about: "How each comet's trail is drawn: thin, one bright line, each older stretch dimmer by Trail fade (Map); thick, the same line thicker, every comet's; tapered, a solid tail that keeps its width for most of its length and thins toward its end.",
-  options: WIDTHS.map(w => [w, w, w]) };
-/** (G1) The Trail width now (shared comet.try.width: comets.js WIDTHS, thin at first). */
-export const trailWidth = () => widthOf(shared(TRY));
+// (G1) The Trail width (the owner, Dec 10 2026: "A person can't have both at the same time so the setting should be
+// like I can only choose one"): one choice, shared comet.try.width (comets.js widthOf), Settings › Map's and the Look
+// menu's Cable width (thin or thick).
 /** (G1) Shared comet.try.width set to W (one of comets.js WIDTHS), written only when it changes; the map redraws at
  * once (main.js lays it out again on a change of comet.try). */
 export function setTrailWidth(w) {
@@ -98,23 +73,17 @@ export function setTrailWidth(w) {
 // their rows do) and every Try switch at once; any of them can still be changed, and the Presets row then says
 // "custom". The trail's length and the Watch kinds aren't part of one (what's watched costs CPU; a preset is a look).
 // Shipped first, then the owner's own, saved by name into ~/.config/comet/presets.json.
-// ((H1) And the ticks, shared comet.ticks: TICK_DEFAULTS but what TICKS names.)
-// ((G1) And the Trail width, comet.try.width: WIDTH but where WIDTH says.)
-const preset = (name, about, settings = {}, off = [], ticks = {}, width = WIDTH) => ({ name, about, settings: { ...DEFAULTS, ...settings },
-  try: { ...Object.fromEntries(TRY_KEYS.map(k => [k, !off.includes(k) && !TRY_OFF.includes(k)])), width }, ticks: { ...TICK_DEFAULTS, ...ticks } });
+// ((B2-X, the lead) A preset holds only what the settings show: comet-core's view rows (VIEW_ROWS), the Try switches
+// and the Trail width (WIDTH); no box life, places, trail style, ticks, Trail fade or Dead boxes (comet.ticks and
+// comet.dead stay the tree's: a preset leaves them as they are).)
+const preset = (name, about, settings = {}) => ({ name, about, settings: Object.fromEntries(VIEW_ROWS.map(v => [v.field, v.field in settings ? settings[v.field] : DEFAULTS[v.field]])),
+  try: { ...Object.fromEntries(TRY_KEYS.map(k => [k, !TRY_OFF.includes(k)])), width: WIDTH } });
 export const PRESETS = [
   preset("Default", "every setting as it comes, every Try switch on"),
-  // (Part P2) The first look had no lines from the Inspector either.
-  // ((U1) and no glow: it had dotted trails. (G1) Its Trail width tapered. (UX1) Nor rings.)
-  preset("Classic", "the first look: dotted trails, fixed places, tapered trails; no launch arcs, wrappers, family dimming, resting, +N, sizes, lines from the Inspector, glow or rings",
-    { trail_style: "dots", places: "fixed" }, ["wrappers", "sizes", "arcs", "rest", "own", "family", "lines", "glow", "rings"], {}, "tapered"),
-  preset("Calm", "ticks twice as fast (one every 0.5 s), no launch arcs, family dimming on, the grid still", { grid_motion: false }, ["arcs"], { tick_s: 0.5 }),
   preset("Space", "moving dots, nodes 40% and panels 30% see-through; everything else as Default", { grid_motion: true }),
 ];
-// ((FD) And the Trail fade, shared comet.fade: 25% in every shipped one. ((S1) Slide the view, shared comet.slide, is a
-// comfort setting as Reduce motion is, the owner's: no preset holds it, picking one leaves it as it is, and it never
-// makes the values "custom".) ((GR1) And Dead boxes, shared comet.dead: go in every shipped one; gray is "custom".)
-for (const p of PRESETS) { p.fade = FADE; p.dead = "go"; }
+// ((S1) Slide the view, shared comet.slide, is a comfort setting as Reduce motion is, the owner's: no preset holds it,
+// picking one leaves it as it is, and it never makes the values "custom".)
 // ((TR1) And the see-throughs, shared comet.see.nodes and comet.see.panels: solid in every shipped one but Space's, the
 // grid and the stars showing through its boxes (40%) and panels (30%).)
 export const SEE_ROWS = [
@@ -125,16 +94,14 @@ export const SEE_ROWS = [
 ];
 const PRESET_SEE = { Space: { nodes: 0.4, panels: 0.3 } };
 for (const p of PRESETS) p.see = { nodes: 0, panels: 0, ...PRESET_SEE[p.name] };
-// ((CUR, the owner's bar, contract.md Dec 11 2026 later) And Tint (comet.see.tint), Group numbered folders (comet.try.group)
-// and Bursts (comet.bursts): on, on and fan in every shipped one. None holds Map, Travel speed or Slide the view: picking
-// one leaves them as they are. In tree mode only Default and Space show (Classic and Calm are the boxes' looks), each with
-// its words for the tree.)
-for (const p of PRESETS) { p.tint = true; p.group = true; p.bursts = "fan"; }
-export const TREE_PRESETS = ["Default", "Space"];
+// ((CUR, the owner's bar, contract.md Dec 11 2026 later) And Tint (comet.see.tint) and Group numbered folders
+// (comet.try.group): on and on in every shipped one. None holds Slide the view: picking one leaves it as it is. Each
+// with its words for the tree.)
+for (const p of PRESETS) { p.tint = true; p.group = true; }
 const TREE_ABOUT = { Default: "every setting as it comes", Space: "moving dots, rows 40% and panels 30% see-through, Tint on; everything else as Default" };
 for (const p of PRESETS) if (TREE_ABOUT[p.name]) p.treeAbout = TREE_ABOUT[p.name];
-/** The shipped presets the tree shows (Default and Space), then SAVED (the owner's own). */
-export const presetsFor = (saved = []) => [...PRESETS.filter(p => TREE_PRESETS.includes(p.name)), ...saved];
+/** The shipped presets (Default and Space), then SAVED (the owner's own). */
+export const presetsFor = (saved = []) => [...PRESETS, ...saved];
 /** Preset P's words. */
 export const aboutOf = p => p.treeAbout ?? p.about;
 /** Preset P's see-throughs ({nodes, panels}, each a share: a missing or bad one 0). */
@@ -150,47 +117,30 @@ export const NAME_CONTEXT = "CometPresetName", UNNAME = "comet_settings.unname";
 export const BINDINGS = [{ keystroke: "escape", action: UNNAME, context: NAME_CONTEXT }];
 const reserved = name => name.toLowerCase() === "custom" || PRESETS.some(p => p.name.toLowerCase() === name.toLowerCase());
 // The same values: every view setting and every Try switch.
-// ((H1) and the ticks; (GR1) and Dead boxes.)
-const TICK_KEYS = ["start", "feed", "tick_s"];
-export const same = (p, c) => VIEW_ROWS.every(v => p.settings[v.field] === c.settings[v.field]) && TRY_KEYS.every(k => p.try[k] === c.try[k]) && widthOf(p.try) === widthOf(c.try)
-  && TICK_KEYS.every(k => ticksOf(p.ticks)[k] === ticksOf(c.ticks)[k]) && deadOf(p.dead) === deadOf(c.dead);
-// ((CUR) Whether preset P holds the values C in MAP: in tree mode the ones its settings show there (Dead boxes, Group
-// numbered folders, Cable width (thin or thick: tapered draws thin), Glow, Moving dots, the see-throughs, Tint, Bursts, the
-// ticks, Programs' own files, Which comets win, Trail fade); in boxes mode every view setting and Try switch, the ticks, Dead
-// boxes, Trail fade, the see-throughs and Tint. C: { settings, try, ticks, dead, fade, see, tint, group, bursts }.)
+export const same = (p, c) => VIEW_ROWS.every(v => p.settings[v.field] === c.settings[v.field]) && TRY_KEYS.every(k => p.try[k] === c.try[k]) && widthOf(p.try) === widthOf(c.try);
+// ((CUR) Whether preset P holds the values C as the settings show them (Group numbered folders, Cable width (thin or
+// thick), Glow, Moving dots, the see-throughs, Tint, Programs' own files, Which comets win).
+// C: { settings, try, see, tint, group }.)
 const cableOf = t => widthOf(t) === "thick" ? "thick" : "thin";
 export function sameIn(p, c) {
-  if (!(TICK_KEYS.every(k => ticksOf(p.ticks)[k] === ticksOf(c.ticks)[k]) && deadOf(p.dead) === deadOf(c.dead) && fadeOf(p.fade) === fadeOf(c.fade)
-    && seesAlike(seesOf(p), seesOf(c)) && tintOf(p.tint) === tintOf(c.tint))) return false;
+  if (!(seesAlike(seesOf(p), seesOf(c)) && tintOf(p.tint) === tintOf(c.tint))) return false;
   return p.settings.rank === c.settings.rank && p.settings.grid_motion === c.settings.grid_motion && tryOn(p.try, "glow") === tryOn(c.try, "glow")
-    && tryOn(p.try, "own") === tryOn(c.try, "own") && cableOf(p.try) === cableOf(c.try) && (p.group !== false) === (c.group !== false) && burstsOf(p.bursts) === burstsOf(c.bursts);
+    && tryOn(p.try, "own") === tryOn(c.try, "own") && cableOf(p.try) === cableOf(c.try) && (p.group !== false) === (c.group !== false);
 }
-// A saved preset in words: how it differs from Default ((CUR) in MAP: tree mode's words name what tree mode shows).
+// A saved preset in words: how it differs from Default ((CUR) the words name what the settings show).
 const differs = p => {
-  const d = [], tree = true;
-  // ((FD) The Trail fade against its 25%.)
-  if (fadeOf(p.fade) !== FADE) d.push(`trail fade ${pct(fadeOf(p.fade))}`);
+  const d = [];
   // ((TR1) The see-throughs against solid.)
-  for (const r of SEE_ROWS) if (seesOf(p)[r.key] > 0) d.push(`${(tree ? r.treeTitle ?? r.title : r.title).toLowerCase()} ${pct(seesOf(p)[r.key])}`);
-  for (const v of VIEW_ROWS) if ((!tree || TREE_VIEW.includes(v.field)) && p.settings[v.field] !== DEFAULTS[v.field]) d.push(`${v.title.toLowerCase()} ${v.options.find(o => o[0] === p.settings[v.field])?.[2]}`);
+  for (const r of SEE_ROWS) if (seesOf(p)[r.key] > 0) d.push(`${(r.treeTitle ?? r.title).toLowerCase()} ${pct(seesOf(p)[r.key])}`);
+  for (const v of VIEW_ROWS) if (p.settings[v.field] !== DEFAULTS[v.field]) d.push(`${v.title.toLowerCase()} ${v.options.find(o => o[0] === p.settings[v.field])?.[2]}`);
   // ((U1) Against each switch's own start: the glow is off at first, so a preset with it on says so.)
-  for (const [k, title] of TRY_ROWS) if ((!tree || k === "glow") && p.try[k] !== !TRY_OFF.includes(k)) d.push(`${title.toLowerCase()} ${p.try[k] ? "on" : "off"}`);
-  // ((CUR) In tree mode: Programs' own files shown, the cable thick.)
-  if (tree && !tryOn(p.try, "own")) d.push("programs' own files shown");
-  if (tree && cableOf(p.try) !== "thin") d.push("cable width thick");
-  // ((G1) The Trail width against its thin.)
-  if (!tree && widthOf(p.try) !== WIDTH) d.push(`trail width ${widthOf(p.try)}`);
-  // ((CUR) Tint against its on; in tree mode Group numbered folders and Bursts too.)
+  for (const [k, title] of TRY_ROWS) if (k === "glow" && p.try[k] !== !TRY_OFF.includes(k)) d.push(`${title.toLowerCase()} ${p.try[k] ? "on" : "off"}`);
+  // ((CUR) Programs' own files shown, the cable thick.)
+  if (!tryOn(p.try, "own")) d.push("programs' own files shown");
+  if (cableOf(p.try) !== "thin") d.push("cable width thick");
+  // ((CUR) Tint against its on, Group numbered folders too.)
   if (!tintOf(p.tint)) d.push("tint off");
-  if (tree && p.group === false) d.push("numbered folders not grouped");
-  if (tree && burstsOf(p.bursts) !== "fan") d.push(`bursts ${burstsOf(p.bursts)}`);
-  // ((H1) The ticks against theirs.)
-  const t = ticksOf(p.ticks);
-  if (t.start !== TICK_DEFAULTS.start) d.push(`${t.start} ticks to start`);
-  if (t.feed !== TICK_DEFAULTS.feed) d.push(`${t.feed} ticks a touch`);
-  if (t.tick_s !== TICK_DEFAULTS.tick_s) d.push(t.tick_s === null ? "ticks stopped" : `a tick every ${tickWords(t.tick_s)}`);
-  // ((GR1) Dead boxes against go.)
-  if (deadOf(p.dead) !== "go") d.push("dead boxes gray");
+  if (p.group === false) d.push("numbered folders not grouped");
   return d.length ? d.join(", ") : "the same as Default";
 };
 // One entry of presets.json as a preset: a value it doesn't hold (or one no row offers) is the default; a Try switch
@@ -201,16 +151,12 @@ const fromFile = e => {
   // ((Fix 2) Its length in characters, as typing counts it: an emoji is one.)
   if (!name || [...name].length > NAME_MAX || reserved(name)) return null;
   const p = { name, saved: true, settings: Object.fromEntries(VIEW_ROWS.map(v => [v.field, v.options.some(o => o[0] === s[v.field]) ? s[v.field] : DEFAULTS[v.field]])),
-    try: { ...Object.fromEntries(TRY_KEYS.map(k => [k, tryOn(t, k)])), width: widthOf(t) }, ticks: ticksOf(e.ticks) };
-  // ((FD) Its Trail fade: one it doesn't hold, or a bad one, 25%. (GR1) Its Dead boxes: none or a bad one, go.)
-  p.fade = fadeOf(e.fade);
+    try: { ...Object.fromEntries(TRY_KEYS.map(k => [k, tryOn(t, k)])), width: widthOf(t) } };
   // ((TR1) Its see-throughs: one it doesn't hold, or a bad one, solid.)
   p.see = seesOf(e);
-  p.dead = deadOf(e.dead);
-  // ((CUR) Its Tint (none or a bad one: on), Group numbered folders (none: on) and Bursts (none or a bad one: fan).)
+  // ((CUR) Its Tint (none or a bad one: on) and Group numbered folders (none: on).)
   p.tint = tintOf(e.tint);
   p.group = e.group !== false;
-  p.bursts = burstsOf(e.bursts);
   p.about = differs(p);
   return p;
 };
@@ -313,17 +259,16 @@ export class SettingsWindow {
   current() {
     const a = this.answer, t = shared(TRY), now = t && typeof t === "object" ? t : {};
     return { settings: Object.fromEntries(VIEW_ROWS.map(v => [v.field, a && v.field in a ? a[v.field] : DEFAULTS[v.field]])),
-      try: { ...Object.fromEntries(TRY_KEYS.map(k => [k, tryOn(now, k)])), width: widthOf(now) }, ticks: ticksOf(shared(TICKS)), dead: deadOf(shared(DEAD)),
-      // ((CUR) And the Trail fade, the see-throughs, Tint, Group numbered folders and Bursts, as presets hold them.)
-      fade: fadeOf(shared(FADE_KEY)), see: seesNow(), tint: tintOf(shared(SEE_TINT)), group: groupOf(now), bursts: burstsOf(shared(BURSTS_KEY)) };
+      try: { ...Object.fromEntries(TRY_KEYS.map(k => [k, tryOn(now, k)])), width: widthOf(now) },
+      // ((CUR) And the see-throughs, Tint and Group numbered folders, as presets hold them.)
+      see: seesNow(), tint: tintOf(shared(SEE_TINT)), group: groupOf(now) };
   }
   // The preset the values are (the one picked or saved last first); null: custom; undefined: comet-core not read yet.
   presetNow() {
     if (!this.answer) return undefined;
     const c = this.current(), all = this.presets(), last = all.find(p => p.name === this.picked);
-    // ((FD) The Trail fade too: another one than a preset's is "custom".)
     // ((S1) Not Slide the view: no preset holds it.)
-    // ((TR1) And the see-throughs. (CUR) And Tint; in tree mode only what tree mode shows (sameIn).)
+    // ((TR1) And the see-throughs. (CUR) And Tint; only what the settings show (sameIn).)
     const alike = p => sameIn(p, c);
     return last && alike(last) ? last : all.find(alike) ?? null;
   }
@@ -339,18 +284,15 @@ export class SettingsWindow {
       // ((CUR) Group numbered folders with them, in comet.try.)
       const t = shared(TRY), now = t && typeof t === "object" ? t : {}, group = p.group !== false;
       if (TRY_KEYS.some(k => tryOn(now, k) !== p.try[k]) || widthOf(now) !== widthOf(p.try) || groupOf(now) !== group) setShared(TRY, { ...now, ...p.try, width: widthOf(p.try), ...(groupOf(now) !== group ? { group } : {}) });
-      // ((H1) Its ticks, written only if one changes. (GR1) Its Dead boxes likewise.)
-      const want = ticksOf(p.ticks), had = ticksOf(shared(TICKS)); if (TICK_KEYS.some(k => want[k] !== had[k])) setShared(TICKS, want);
-      this.putDead(p.dead);
-      // ((CUR) Its Tint and Bursts, each only on a change. Never Map, Travel speed or Slide the view.)
-      this.putTint(p.tint); this.putBursts(p.bursts);
+      // ((CUR) Its Tint, only on a change. Never Slide the view.)
+      this.putTint(p.tint);
     };
-    const c = this.current(), cmds = [], changes = TRY_KEYS.some(k => c.try[k] !== p.try[k]) || widthOf(c.try) !== widthOf(p.try) || TICK_KEYS.some(k => ticksOf(c.ticks)[k] !== ticksOf(p.ticks)[k]) || deadOf(c.dead) !== deadOf(p.dead)
-      || c.group !== (p.group !== false) || c.tint !== tintOf(p.tint) || c.bursts !== burstsOf(p.bursts);
+    const c = this.current(), cmds = [], changes = TRY_KEYS.some(k => c.try[k] !== p.try[k]) || widthOf(c.try) !== widthOf(p.try)
+      || c.group !== (p.group !== false) || c.tint !== tintOf(p.tint);
     for (const v of VIEW_ROWS) if (p.settings[v.field] !== c.settings[v.field]) cmds.push(["settings", v.id, v.options.find(o => o[0] === p.settings[v.field])[1]]);
     // (Merge 4, review 3) Try switches alone: no command, so a preset's words from before (applied only in part) go
     // now; a problem comet-core gave stays, since nothing has asked it again.
-    if (!cmds.length) { if (this.problem?.code === "preset") this.problem = null; tries(); this.putFade(p.fade); this.putSees(p); return; }
+    if (!cmds.length) { if (this.problem?.code === "preset") this.problem = null; tries(); this.putSees(p); return; }
     this.problem = null;
     this.busy = true;
     cx.spawn(async cx => {
@@ -363,7 +305,7 @@ export class SettingsWindow {
       }
       // ((LM1) Carrying the last answer: every copy of the monitor draws it at once, asking nothing.)
       if (batch.changed) setShared(SETTINGS_AT, { at: Date.now(), answer: this.answer });
-      if (!failed) { tries(); this.putFade(p.fade); this.putSees(p); }
+      if (!failed) { tries(); this.putSees(p); }
       if (failed || refused.length) { this.problem = { code: "preset", ...partWords(p, failed, set, refused, left, changes, this.platform) }; cx.notify(); }
     });
   }
@@ -375,8 +317,8 @@ export class SettingsWindow {
     const c = this.current();
     this.busy = true;
     cx.spawn(async cx => {
-      const r = await changePresets(list => [...list.filter(e => !named(name)(e)), { name, settings: c.settings, try: c.try, ticks: c.ticks, fade: fadeOf(shared(FADE_KEY)), see: seesNow(), dead: c.dead,
-        tint: c.tint, group: c.group, bursts: c.bursts }]);
+      const r = await changePresets(list => [...list.filter(e => !named(name)(e)), { name, settings: c.settings, try: c.try, see: seesNow(),
+        tint: c.tint, group: c.group }]);
       this.busy = false; this.took(r);
       if (!r.problem) { this.naming = null; this.picked = name; this.presetWords = { text: `Saved ${shown(name)} in ~${PRESETS_FILE}.` }; }
       cx.notify();
@@ -438,42 +380,6 @@ export class SettingsWindow {
           cost: `${TRAIL_MIN} to ${TRAIL_MAX}, ${8} at first`, type: "steps", value: trail, can: true,
           less: cx => trail > TRAIL_MIN && this.change(["trail", String(trail - 1)], cx),
           more: cx => trail < TRAIL_MAX && this.change(["trail", String(trail + 1)], cx) }, ...this.viewRows(a), this.slideRow()]) },
-      // (H1) The ticks: a box's life (shared comet.ticks, written only when one changes; the map's slider is the tick).
-      { id: "ticks", name: "Ticks", icon: ICON.plus, about: "A box lives on ticks: a new one starts with some, each touch feeds it more (three times the start at most), one is taken every tick, and at 0 it dies.", local: true,
-        rows: this.tickRows() },
-      { id: "try", name: "Try", icon: ICON.plus, about: "Look choices still open: switch one off to see the map without it. Each is on at first but Glow; Trail width is thin at first.", local: true,
-        rows: this.tryRows() },
-    // ((CUR, the owner's bar) Tree mode: Watch and Map, every setting on Map's page (the ticks there too); no Try.)
-    ].filter(s => s.id === "watch" || s.id === "map");
-  }
-  // The Try rows: a switch each (comet.try.<key>), (G1) and the Trail width's choice (comet.try.width) before Glow.
-  tryRows() {
-    const t = shared(TRY), now = t && typeof t === "object" ? t : {};
-    const rows = TRY_ROWS.map(([key, title, about]) => {
-      const on = tryOn(now, key);
-      return { id: `try-${key}`, title, about, type: "switch", on, can: true, act: _cx => setShared(TRY, { ...now, [key]: !on }) };
-    });
-    const O = WIDTH_ROW.options, at = WIDTHS.indexOf(widthOf(now)), set = (i, _cx) => { if (O[i]) setTrailWidth(O[i][0]); };
-    rows.splice(rows.findIndex(r => r.id === "try-glow"), 0, { id: "try-width", title: WIDTH_ROW.title, about: WIDTH_ROW.about,
-      cost: `${O.map(o => o[2]).join(", ")} \u00b7 ${WIDTH} at first`, note: null, type: "choice", options: O, at, value: O[at][2], can: true,
-      set, act: cx => set((at + 1) % O.length, cx) });
-    return rows;
-  }
-  // (H1) The Ticks rows: start, feed and the tick, each a list of its steps (view.js), written into comet.ticks.
-  // ((CUR) TREE: the tree's words (a row, not a box), for Settings › Map in tree mode.)
-  tickRows(tree = false) {
-    const T = ticksOf(shared(TICKS)), put = (k, v) => { const t = shared(TICKS), now = t && typeof t === "object" ? t : {}; if (ticksOf(now)[k] !== v) setShared(TICKS, { ...now, [k]: v }); };
-    const row = (id, k, title, about, steps, word) => {
-      const at = Math.max(0, steps.indexOf(T[k])), set = (i, _cx) => { if (i >= 0 && i < steps.length) put(k, steps[i]); };
-      return { id, title, about, cost: `${steps.map(word).join(", ")} \u00b7 ${word(TICK_DEFAULTS[k])} at first`, note: null, type: "list",
-        options: steps.map(v => [v, v === null ? "stopped" : String(v), word(v)]), at, value: word(steps[at]), can: true,
-        set, act: cx => set((at + 1) % steps.length, cx), less: cx => at > 0 && set(at - 1, cx), more: cx => at < steps.length - 1 && set(at + 1, cx) };
-    };
-    const box = tree ? "row" : "box";
-    return [
-      row("ticks-start", "start", `Ticks a new ${box} starts with`, `An untouched new ${box} lives this many ticks; a ${box} holds ${mostOf(T)} at most (three times this).`, START_STEPS, v => `${v}`),
-      row("ticks-feed", "feed", "Ticks a touch feeds", `Each touch of a ${box} gives it this many more ticks.`, FEED_STEPS, v => `${v}`),
-      row("ticks-tick", "tick_s", "A tick every", `How often a ${box} loses a tick: the slider beside the comet count is the same (a click on one of its notches). Stopped: no ${box} dies.`, TICK_STEPS, tickWords),
     ];
   }
   // (Part B2) The view settings' rows: each value as the answer gives it (an engine without it: the default, said).
@@ -487,26 +393,23 @@ export class SettingsWindow {
       return { id: v.id, title: v.title, about: v.about, cost: `${v.options.map(o => o[2]).join(", ")} \u00b7 ${v.options.find(o => o[0] === DEFAULTS[v.field])[2]} at first`,
         note, type: v.type, options: v.options, at, value: v.options[at][2], on: v.type === "switch" ? v.options[at][0] === true : undefined, can: true,
         set, act: cx => set((at + 1) % v.options.length, cx), less: cx => at > 0 && set(at - 1, cx), more: cx => at < v.options.length - 1 && set(at + 1, cx) };
-    // ((TR1) The see-throughs right after Moving dots. (GR1) Dead boxes right after Places.)
-    }).flatMap(r => r.id === "trail-style" ? [r, this.fadeRow()] : r.id === "places" ? [r, this.deadRow()] : r.id === "grid-motion" ? [r, ...SEE_ROWS.map(x => this.seeRow(x)), this.tintRow()] : [r]);
+    });
   }
-  // ((FT, the owner's bar, contract.md Dec 11 2026 later) Settings › Map in tree mode: Map first (tree | boxes, shared
-  // comet.map), Group numbered folders right after Dead boxes (comet.try.group, on when absent); the boxes' own rows
-  // (Trail length, Trail style, Trail fade, Places) hidden there. In boxes mode the rows as before, Map before Slide the view.)
+  // ((FT, the owner's bar, contract.md Dec 11 2026 later) Settings › Map: the curated rows (treeRows); Trail length,
+  // comet-core's own, hidden.)
   mapRows(rows) {
     return this.treeRows(rows);
   }
-  // ((CUR, the owner's bar, contract.md Dec 11 2026 later) Settings › Map in tree mode, curated: the Look menu's items in
-  // its order (Map, Dead boxes, Group numbered folders, Cable width, Glow, Moving dots, Rows and Panels see-through, Tint,
-  // Bursts), then the ticks (start, feed, tick), Programs' own files, Slide the view, Which comets win, Travel speed and
-  // Trail fade. Every either/or setting one choice row. ROWS: the boxes' list (Moving dots, Which comets win and Slide the
-  // view taken from it); the rest made here with the tree's words.)
+  // ((CUR, the owner's bar, contract.md Dec 11 2026 later) Settings › Map, curated: the Look menu's items in its order
+  // (Group numbered folders, Cable width, Glow, Moving dots, Rows and Panels see-through, Tint), then Programs' own files,
+  // Slide the view and Which comets win. Every either/or setting one choice row. ROWS: comet-core's rows (Moving dots,
+  // Which comets win and Slide the view taken from it); the rest made here.)
   treeRows(rows) {
     const by = id => rows.find(r => r.id === id);
     // ((C2, round 2) The tree from /: the round 2 rows first (round2Rows); the Map choice, Dead boxes and the ticks gone from
-    // the window (row life and fold back replace them; boxes mode keeps its own rows).)
+    // the window (row life and fold back replace them).)
     return [...this.round2Rows(), this.groupRow(), this.cableRow(), this.glowRow(), by("grid-motion"), ...SEE_ROWS.map(x => this.seeRow(x, true)), this.tintRow(true),
-      this.burstsRow(), this.ownRow(), by("slide"), by("rank"), this.travelRow(), this.fadeRow(true)].filter(Boolean);
+      this.ownRow(), by("slide"), by("rank")].filter(Boolean);
   }
   // ((C2, round 2: contract.md "the tree from /") Row life (shared comet.rowlife, seconds: 10 at first; the stepper in the
   // tree's bottom-left corner is the same), Old rows fold to (comet.foldto: the top, 1, 2 or 3 levels; 1), History
@@ -543,7 +446,7 @@ export class SettingsWindow {
     return { id, title, about, cost: `${options.map(o => o[2]).join(", ")} \u00b7 ${first} at first`, note: null, type: "choice", options, at: Math.max(0, at), value: options[Math.max(0, at)][2], can: true,
       set, act: cx => set((at + 1) % options.length, cx), less: cx => set(at - 1, cx), more: cx => set(at + 1, cx) };
   }
-  // ((CUR) Cable width: thin or thick (the Trail width's two, comet.try.width; tapered stays the boxes' and draws thin).)
+  // ((CUR) Cable width: thin or thick (comet.try.width; an old tapered reads thin).)
   cableRow() {
     const now = objOf(shared(TRY)), O = [["thin", "thin", "thin"], ["thick", "thick", "thick"]];
     return this.ownChoice("width", "Cable width", "How each process's cable from the prism to its folder is drawn: thin, one bright line; thick, the same line thicker. The Look menu switches it too.",
@@ -556,58 +459,19 @@ export class SettingsWindow {
       options: [[true, "on", "on"], [false, "off", "off"]], at: on ? 0 : 1, value: on ? "on" : "off", on, can: true,
       set: (i, _cx) => { if ((i === 0) !== on) setShared(TRY, { ...now, glow: i === 0 }); }, act: _cx => setShared(TRY, { ...now, glow: !on }) };
   }
-  // ((CUR) Bursts: fan or split (shared comet.bursts, fan at first; the flow draws them).)
-  burstsRow() {
-    const v = burstsOf(shared(BURSTS_KEY));
-    return this.ownChoice("bursts", "Bursts", "When a process touches 5 or more places in one picture. Fan: small comets fly from its exit to every folder it touched at once. Split: its comet flies to the first folder, then small comets fly from there to the others. Their trails are dotted. The Look menu switches it too.",
-      BURSTS.map(x => [x, x, x]), BURSTS.indexOf(v), "fan", x => this.putBursts(x));
-  }
-  putBursts(v) { const b = burstsOf(v); if (b !== burstsOf(shared(BURSTS_KEY))) setShared(BURSTS_KEY, b); }
   // ((CUR) Programs' own files: fold (comet.try.own on, at first) or show.)
   ownRow() {
     const now = objOf(shared(TRY)), on = tryOn(now, "own");
     return this.ownChoice("own", "Programs' own files", "A program's own files (cargo's ~/.cargo, kiro's ~/.kiro and its logs) fold into a +N on its row in the process Inspector, so the tree shows what it works on. Show: they're rows of the tree too. A sensitive file is never folded.",
       [[true, "fold", "fold"], [false, "show", "show"]], on ? 0 : 1, "fold", x => { const t = objOf(shared(TRY)); if (tryOn(t, "own") !== x) setShared(TRY, { ...t, own: x }); });
   }
-  // ((CUR) Travel speed: Auto or 1, 2, 4, 8 places a second (shared comet.travel, Auto at first). Presets leave it alone.)
-  travelRow() {
-    const v = speedOf(shared(SPEED_KEY));
-    return this.ownChoice("travel", "Travel speed", "How fast a comet travels from place to place. Auto: at the places' own timing, faster while it's over a second behind, never over 2 s behind. A number: that many places a second, however fast they happened. Presets leave it as it is.",
-      SPEEDS.map(x => [x, String(x), x === "auto" ? "Auto" : String(x)]), SPEEDS.indexOf(v), "Auto", x => { if (speedOf(x) !== speedOf(shared(SPEED_KEY))) setShared(SPEED_KEY, speedOf(x)); });
-  }
   groupRow() {
     const t = shared(TRY), now = t && typeof t === "object" ? t : {}, on = groupOf(now);
     return { id: "group", title: "Group numbered folders", about: "Sibling folders whose names differ only in their numbers (3 or more alive, such as a test's temporary folders) share one row, prefix-\u2026 \u00d7N, its +N what's inside them. The Look menu switches it too.",
       type: "switch", on, can: true, act: _cx => setShared(TRY, { ...now, group: !on }) };
   }
-  // (GR1) Dead boxes (shared comet.dead, the monitor's own: no comet-core command), right after Places: go (the touched
-  // view) or gray (the whole space, dead boxes gray), as the top bar's whole-space button sets it; written only on a
-  // change, and every monitor draws it at once (its render watches comet.dead).
-  deadRow(tree = false) {
-    const v = deadOf(shared(DEAD)), at = DEAD_CHOICES.indexOf(v);
-    const set = (i, _cx) => { if (i >= 0 && i < DEAD_CHOICES.length && i !== at) this.putDead(DEAD_CHOICES[i]); };
-    // ((CUR) Its tree words.)
-    return { id: "dead", title: "Dead boxes", about: tree ? "A row lives on ticks (below). Go: a row with none left goes and the rows under it close up, so the tree shows what's alive. Gray: the whole space laid out, a row with none left (or never touched) gray. The map's whole-space button switches it too."
-      : "A box lives on ticks (Ticks). Go: a box with none left goes, so the map shows what's alive. Gray: the whole space in its places, a box with none left (or never touched) gray, a folder gray when nothing in it is alive. The map's whole-space button switches it too.",
-      cost: "go, gray \u00b7 go at first", note: null, type: "choice", options: DEAD_CHOICES.map(x => [x, x, x]), at, value: v, can: true,
-      set, act: cx => set((at + 1) % DEAD_CHOICES.length, cx), less: cx => set(at - 1, cx), more: cx => set(at + 1, cx) };
-  }
-  // (GR1) Shared comet.dead set to V (the row's, a preset's), only if it changes.
-  putDead(v) { const d = deadOf(v); if (d !== deadOf(shared(DEAD))) setShared(DEAD, d); }
-  // (FD) Trail fade (shared comet.fade, the monitor's own: no comet-core command), right after Trail style: a - +
-  // stepper as Trail length's, 0% to 50% in 5% steps; written only on a change (a shared write draws every mod again).
-  fadeRow(tree = false) {
-    const f = fadeOf(shared(FADE_KEY)), at = FADES.indexOf(f), set = (i, _cx) => { if (i >= 0 && i < FADES.length && i !== at) this.putFade(FADES[i]); };
-    // ((CUR) In tree mode only the fading trail behind a travelling comet.)
-    return { id: "trail-fade", title: "Trail fade", about: tree ? "How fast the trail behind a travelling comet fades: each older stretch of it is this much dimmer than the one after it (a stretch is one move, from one place to the next)."
-      : "How much dimmer each older stretch of a comet's trail is than the one after it, so its newest moves stand out (a stretch is one move, from one file to the next). With Trail width tapered (Try), the solid tails fade by distance instead.",
-      cost: `${pct(0)} to ${pct(FADE_MAX)}, ${pct(FADE)} at first`, type: "list", options: FADES.map(v => [v, String(Math.round(v * 100)), pct(v)]), at, value: pct(f), can: true,
-      words: ["less", "more"], set, act: cx => set((at + 1) % FADES.length, cx), less: cx => set(at - 1, cx), more: cx => set(at + 1, cx) };
-  }
-  // (FD) Shared comet.fade set to F (a preset's, the row's), only if it changes what the map reads.
-  putFade(f) { const v = fadeOf(f); if (v !== fadeOf(shared(FADE_KEY))) setShared(FADE_KEY, v); }
   // (TR1) A see-through's row (R: SEE_ROWS), the monitor's own (shared R.shared, no comet-core command): a - + stepper as
-  // Trail fade's, 0% to 80% in 10% steps, 0% at first; written only on a change.
+  // Trail length's, 0% to 80% in 10% steps, 0% at first; written only on a change.
   seeRow(R, tree = false) {
     const v = seeOf(shared(R.shared)), at = SEES.indexOf(v), set = (i, _cx) => { if (i >= 0 && i < SEES.length && i !== at) this.putSee(R, SEES[i]); };
     // ((CUR) Its tree words: the rows are the tree's nodes.)
@@ -723,11 +587,11 @@ export class SettingsWindow {
   // (Part P) The Presets row, at the top of every section's page: a pill per preset (shipped, then saved ones with
   // their ✕), the one the values are lit, else "custom"; "Save as preset", which turns the row into a name field.
   presetsEl() {
-    const now = this.presetNow(), ready = Boolean(this.answer) && !this.busy, map = "tree";
+    const now = this.presetNow(), ready = Boolean(this.answer) && !this.busy;
     const pill = (p, id, on, kids = []) => h_flex().id(id).h(24 * U).pl(10 * U).pr((kids.length ? 4 : 10) * U).gap(4 * U).flex_none().items_center().rounded(4)
       .border(1).border_color(on ? AMBER : INPUT).bg(on ? AMBER : CLEAR).opacity(ready || on ? 1 : 0.5)
       .text_size(11.5 * U).font_weight(on ? 600 : 400).text_color(on ? "#0a100d" : FG).hover(st => st.bg(on ? AMBER : RAISED))
-      .on_hover(this.said(id, `${shown(p.name)}: ${aboutOf(p)}${on ? " (the values now)" : map === "tree" ? " \u00b7 Click: set the look to it" : " \u00b7 Click: set every view setting and Try switch to it"}`, "click"))
+      .on_hover(this.said(id, `${shown(p.name)}: ${aboutOf(p)}${on ? " (the values now)" : " \u00b7 Click: set the look to it"}`, "click"))
       .on_mouse_down("left", stop)
       .on_click((_e, cx) => { cx.stop_propagation(); this.pick(p, cx); cx.notify(); })
       .child(div().whitespace_nowrap().child(shown(p.name))).children(kids);
@@ -836,9 +700,7 @@ export class SettingsWindow {
         .child(div().text_size(12 * U).text_color(this.answer ? AMBER : FG).child(t.line))
         .child(div().text_size(11 * U).text_color(DIM).child(t.hint)));
     }
-    // (Try's switches are the monitor's own: shown whatever comet-core says.)
-    if (s.local) for (const r of rows) body.push(this.rowEl(r));
-    else if (!this.answer) { if (!this.problem) body.push(div().pt(14 * U).text_size(11 * U).text_color(DIM).child("Asking comet-core\u2026")); }
+    if (!this.answer) { if (!this.problem) body.push(div().pt(14 * U).text_size(11 * U).text_color(DIM).child("Asking comet-core\u2026")); }
     else if (!rows.length) body.push(div().pt(14 * U).text_size(11 * U).text_color(DIM).child("Nothing to switch here."));
     else for (const r of rows) body.push(this.rowEl(r));
     const page = v_flex().id("settings-page").w_full().max_w(700 * U).px(24 * U).pt(18 * U).pb(12 * U)

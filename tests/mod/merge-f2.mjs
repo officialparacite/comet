@@ -8,7 +8,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
 import { world, picture, S, text, opv, loadMod, riftSpace } from "./harness.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -21,21 +20,6 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
 const mod = await loadMod(), LK = mod.look;
 const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()], map: "tree", whole: false, pin: false, ...o }); await w.frame(); return w; };
 const opOf = (n, name) => n?.ops?.filter(o => o[0] === name).at(-1)?.[1];
-
-// ---- FX's travel.js and bursts.js load with the mod (the harness, the mod's own look.js) and fx.mjs passes ----------
-{
-  assert.equal(typeof mod.travel?.Travel, "function", "travel.js loaded with the mod: Travel");
-  assert(typeof mod.bursts?.isBurst === "function" && typeof mod.bursts?.plan === "function", "bursts.js loaded with the mod: isBurst, plan");
-  const T = new mod.travel.Travel({ speed: "auto" }), t0 = 1796731741000;
-  T.take({ at: t0, procs: [{ id: "p1", name: "cargo", running: true, places: [["src/a.rs", "read", t0 - 400], ["src/b.rs", "write", t0 - 200]], skipped: 0 }], alerts: [], files: [], outside: [] }, t0);
-  const got = [];
-  for (let t = t0; t <= t0 + 3000; t += 16) got.push(...T.step(t));
-  assert.deepEqual(got.map(a => a.path), ["src/a.rs", "src/b.rs"], `the merged mod's travel reaches each place in order (${got.map(a => a.path)})`);
-  assert(mod.bursts.isBurst([1, 2, 3, 4, 5].map(i => [`d${i}/x`, "read", i]), 0) && !mod.bursts.isBurst([["a", "read", 1]], 0), "bursts: 5 places a burst, 1 not");
-  const r = spawnSync(process.execPath, [join(here, "fx.mjs")], { env: process.env, encoding: "utf8" });
-  assert.equal(r.status, 0, `fx.mjs passes on the merge: ${(r.stderr || r.stdout).slice(-300)}`);
-  pass("FX's travel.js and bursts.js load with the merged mod (its look.js) and work; fx.mjs passes (nothing wired yet: phase 2)");
-}
 
 // ---- nine hues: FK's HUES (no white) are FF's prism's spectrum, every one; the exits in that order; no process white --
 {
@@ -112,10 +96,9 @@ const opOf = (n, name) => n?.ops?.filter(o => o[0] === name).at(-1)?.[1];
 {
   const w = await treeWorld({ claim: true }), m = w.monitor();
   const ids = m.lookItems().map(x => x.id);
-  // ((CUR) Bursts before Presets.)
-  // ((B2-X) No Map item: the tree is the only map.)
-  assert.deepEqual(ids, ["dead", "group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "see-tint", "bursts", "presets"], `the Look menu in tree mode (${ids})`);
-  const BOXES_ONLY = ["trail-style", "trail-fade", "arcs", "lines", "sizes", "rings", "family", "rest", "wrappers", "own"];
+  // ((B2-X) No Map item: the tree is the only map. (B2-Xb) No Dead boxes or Bursts item (the presets hold neither).)
+  assert.deepEqual(ids, ["group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "see-tint", "presets"], `the Look menu in tree mode (${ids})`);
+  const BOXES_ONLY = ["trail-style", "trail-fade", "arcs", "lines", "sizes", "rings", "family", "rest", "wrappers", "own", "dead", "bursts"];
   assert(!ids.some(x => BOXES_ONLY.includes(x)), `no boxes-only item in tree mode (${ids})`);
   // Settings › Map in tree mode.
   const rowsOf = async (W) => {
@@ -132,10 +115,10 @@ const opOf = (n, name) => n?.ops?.filter(o => o[0] === name).at(-1)?.[1];
   const T = await rowsOf(w), j = T.ids.indexOf("see-panels");
   // ((C2, round 2: re-aimed) The round 2 rows first (Row life), no Map row any more.)
   assert(j > 0 && T.ids[j - 1] === "see-nodes" && T.ids[j + 1] === "see-tint" && T.ids[0] === "rowlife" && !T.ids.includes("map"), `Settings › Map in tree mode: the round 2 rows first, Tint right after the see-throughs (${T.ids})`);
-  // ((CUR) Trail fade is tree mode's too now: the travelling comet's trail.)
-  assert(!T.ids.some(x => ["trail", "trail-style", "places", "box-life"].includes(x)), "no boxes-only row in tree mode");
+  // ((B2-Xb) Nor the travel's rows: Travel speed, Trail fade, Bursts.)
+  assert(!T.ids.some(x => ["trail", "trail-style", "places", "box-life", "travel", "trail-fade", "bursts", "dead"].includes(x)), "no boxes-only row in tree mode");
   noErrors(w);
-  pass("the Look menu in tree mode in the contract's order with Tint right after See-through (Dead boxes, Group, Cable width, Glow, Moving dots, Nodes and Panels see-through, Tint, Presets), no boxes-only item; Settings › Map: Map first, Tint right after the see-throughs, no boxes-only row; boxes mode keeps its items and rows");
+  pass("the Look menu in tree mode in the contract's order with Tint right after See-through (Group, Cable width, Glow, Moving dots, Nodes and Panels see-through, Tint, Presets), no boxes-only item; Settings › Map: Map first, Tint right after the see-throughs, no boxes-only row; boxes mode keeps its items and rows");
 }
 
 // ---- no key words in tree mode: the rows', the files Inspector's, the Inspector's and Settings › Map's words name clicks
