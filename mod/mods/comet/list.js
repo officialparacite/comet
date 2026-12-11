@@ -18,6 +18,7 @@ import { gridEl, edgesEl, DRAG_PX } from "./canvas.js";
 import { BG, HEADER_BG, HEADER_LINE, FRAME_STROKE, RAISED, FG, MUTED, DIM, U, alpha, textW, see } from "./look.js";
 import { procColor } from "./hues.js";
 import { listRowEl, listLightEl, KIND_COLOR } from "./treedraw.js";
+import { lifeOf } from "./life.js";
 import { slotEl } from "./panel.js";
 import { ICON as ICONS, DID_ICON } from "./look.js";
 
@@ -83,6 +84,9 @@ export class List {
   }
   /** monitor.rowBox(key): the row's box on screen (the map area's px), `/` always (pinned), null when scrolled out. */
   rowBox(key) { const P = this.places(); return rowScreen(key, this.geo(), P, this.pinned(), this.pocketS); }
+  /** The row under point P (the map area's px): its key, else null; hit(P): as the free map's canvas.hit, {el: "row:<key>"}. */
+  rowAt(p) { return p ? rowAt(p, this.geo(), this.places(), this.pinned(), this.pocketS) : null; }
+  hit(p) { const k = this.rowAt(p); return k == null ? null : { el: `row:${k}` }; }
   /** monitor.followTo(key): the least scroll that shows the row (a row in a busy row's pocket: that row), at most once
    * every 0.8 s (a later call kept and tried then: one timer), none while the owner's scroll waits. */
   followTo(key, cx) {
@@ -105,7 +109,9 @@ export class List {
     const out = !B || s < B.y0 || s + G.tree.h > B.y1;
     const part = this.m.mapPart, key = { key: this.m.pk };
     this.m.map?.set_props(key);
-    if (out) { part?.world?.set_props(key); part?.meters?.set_props(key); }
+    if (out) part?.world?.set_props(key);
+    // (The meters' view every time: its layer's top, the pinned `/`'s shade.)
+    part?.meters?.set_props(key);
     part?.tails?.set_props(key); part?.circles?.set_props(key); part?.light?.set_props(key);
     this.rehit(cx);
   }
@@ -183,6 +189,15 @@ export class List {
     return p.y > G.tree.y + G.tree.h;
   }
   move(e, cx) { this.ptr = this.local(e); this.rehit(cx); }
+  /** Whether the pointer is over the list's rows (main.js inTreeBox: a gap between two rows holds the tree as a row does):
+   * inside the tree's viewport, not under a strip, a slid-out Inspector or the bottom controls, above the last row's end. */
+  overRows() {
+    const p = this.ptr;
+    if (!p || !this.on() || this.covered(p)) return false;
+    const G = this.geo(), T = G.tree, P = this.places();
+    if (!P.at.size || p.x < T.x || p.x > T.x + T.w || p.y < T.y || p.y > T.y + T.h) return false;
+    return p.y <= T.y + P.height - (G.scroll ?? 0);
+  }
   left(cx) { this.ptr = null; this.rehit(cx); }
   // The row under the pointer: its hover told to the monitor (its words on the hint line, pointing), its light and pill.
   rehit(cx) {
@@ -266,11 +281,10 @@ export class List {
     if (W > 0 && H > 0) el = el.children(edgesEl(W, H)).child(this.gridLayer(G, s));
     if (L?.mode === "tree" && part?.world) {
       const layer = div().id("list-rows").absolute().left(0).top(-s).spring("top", SCROLL_SPRING).w(W).h(Math.max(P.height, G.tree.h) + G.tree.h)
-        .child(part.world).child(part.meters ?? div());
+        .child(part.world);
       el = el.child(div().id("list-view").absolute().left(0).top(G.tree.y).w(W).h(G.tree.h).overflow_hidden().child(layer));
-      const R = pin == null ? null : L.row?.get(pin);
-      if (R) el = el.child(this.rootEl(R, G, P, s > 1));
-      el = el.child(part.tails ?? div()).child(part.light).child(part.circles);
+      // (The meters and the pinned `/` are the meters' view's (metersEl): drawn again with the rows and at every scroll.)
+      el = el.child(part.meters ?? div()).child(part.tails ?? div()).child(part.light).child(part.circles);
       const d = this.downBox();
       if (d) el = el.child(div().id("list-down").absolute().left(d.x).top(d.y).w(d.w).h(d.h).rounded(d.h / 2).bg(RAISED).border(1).border_color(FRAME_STROKE)
         .flex().items_center().justify_center().text_size(14).text_color(FG).child("\u2193"));
@@ -285,13 +299,26 @@ export class List {
     const band = div().id("list-grid-band").absolute().left(0).top(top).w(G.w).h(h);
     return div().id("list-grid").absolute().left(0).top(-s).spring("top", SCROLL_SPRING).w(G.w).h(top + h).child(Array.isArray(g) ? band.children(g) : band.child(g));
   }
-  // `/`, pinned at the tree's top, over a shade while rows scroll under it.
-  rootEl(R, G, P, shaded) {
+  /** The meters' view in tree mode (MetersPart: main.js listMetersNow): METERS (treedraw listMeters, in the list's px)
+   * in a layer riding the rows' scroll (its top on the same spring, clipped to the tree's viewport), and `/` pinned at
+   * the tree's top: drawn here, it takes the pointing part's level and its life (UI: fade, life) as every row does (the
+   * meters are drawn again with the rows: a pointing change, a life tick, a picture) and stays put while the list
+   * glides (this view is drawn again at every scroll: its few elements). */
+  metersEl(meters, ui = {}) {
+    const G = this.geo(), s = this.scroll.s, T = G.tree, P = this.places(), pin = this.pinned(), R = pin == null ? null : this.m.L?.row?.get(pin);
+    const layer = div().id("list-meters").absolute().left(0).top(-s).spring("top", SCROLL_SPRING).w(G.w).h(Math.max(P.height, T.h) + T.h).child(meters ?? div());
+    const kids = [div().id("list-meters-view").absolute().left(0).top(T.y).w(G.w).h(T.h).overflow_hidden().child(layer)];
+    if (R) kids.push(this.rootEl(R, G, P, s > 1, ui));
+    return div().id("list-over-rows").absolute().left(0).top(0).w(G.w).h(G.h).children(kids);
+  }
+  // `/`, pinned at the tree's top, over a shade while rows scroll under it: its look the tree's (rowEl), its brightness the
+  // pointing part's (UI.fade), its life div's level its life's (life.js lifeOf: a folder's end the last of what's under it).
+  rootEl(R, G, P, shaded, ui = {}) {
     const b = this.rowBox(R.key);
     if (!b) return div().id("list-root-none").size(0);
     const z = G.text / U, V = { z, names: true, small: true, springs: false, see: this.m.see?.nodes ?? 0 };
     const at = { ...R, x: 0, y: 0, w: b.w / z, h: b.h / z, cut: undefined, bold: true };
-    const row = listRowEl(at, null, V, false, this.m.fadeHook?.() ?? null, { level: 1, ms: 0, dying: null });
+    const row = listRowEl(at, null, V, R.id != null && R.id === this.m.sel, ui.fade ?? null, lifeOf(R, ui.life ?? null));
     let el = div().id("list-root").absolute().left(b.x).top(b.y).w(b.w).h(b.h);
     if (shaded) el = el.child(div().absolute().left(-4).top(-(G.rowH - G.boxH) / 2 - 2).w(b.w + 8).h(G.rowH + 2).bg(alpha(BG, 0.92)));
     return row ? el.child(row) : el;

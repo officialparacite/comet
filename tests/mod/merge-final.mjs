@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { world, S, text, op, opv, riftSpace, RIFT, loadMod } from "./harness.mjs";
+import { world, S, text, op, opv, riftSpace, RIFT, loadMod, obsolete2b } from "./harness.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
@@ -58,7 +58,8 @@ const FAST = { start: 10, feed: 5, tick_s: 0.25 };
 const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()], map: "tree", whole: false, pin: false, ...o, shared: { "comet.ticks": FAST, ...(o.shared ?? {}) } }); await w.frame(); return w; };
 const near = (a, b, d = 1e-6) => Math.abs(a - b) <= d;
 // (A row's spot on the canvas, the pointer brought there.)
-const spot = (m, k) => { const r = m.L.row.get(k), v = m.canvas.v; return { x: (r.x + Math.min(r.w / 2, 80) - v.x) * v.z, y: (r.y + r.h / 2 - v.y) * v.z }; };
+// ((L2) Round 2b: a row's spot is on the file list (monitor.rowBox, the map area's px), not the free map's view.)
+const spot = (m, k) => { const b = m.rowBox(k); return { x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 }; };
 const GROUP = "rift-many-\u2026";
 const groupRow = L => L.rows.find(r => r.name === GROUP && r.group > 0) ?? null;
 const UNWRITABLE = "track.json can't be written: if serve starts again, Whole Mac goes back to the terminals the file last kept";
@@ -334,11 +335,11 @@ if (on()) {
 const rowClick = async (w, key) => {
   const m = w.monitor(), c = w.canvasNode(), p = spot(m, key), e = w.canvasEvent(p);
   await w.pointAt(p);
-  assert.equal(m.canvas.hit(p)?.el, `row:${key}`, `${key} under the pointer`);
+  assert.equal(m.list.hit(p)?.el, `row:${key}`, `${key} under the pointer`);
   w.bubble(c, "on_mouse_down:left", { button: "left", click_count: 1, ...e }); w.bubble(c, "on_click", { click_count: 1, modifiers: {} });
   return w.frame();
 };
-if (on()) {
+if (on() && obsolete2b("merge-final.mjs 6: both Inspectors at their first places (pinned at the sides) with Fit between them as a group row opens and closes (no Fit or pinning in tree mode)")) {
   const w = await treeWorld({ first: true, view: "fit", size: [2400, 1100] }), m = w.monitor(), cv = m.canvas;
   for (let i = 0; i < 40 && (cv.glide || cv.fitWait || cv.zooming); i++) await w.frame(50);
   const F = cv.free();

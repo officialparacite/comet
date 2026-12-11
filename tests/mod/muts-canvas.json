@@ -872,7 +872,7 @@
  [
   "a new layout not placed",
   "main.js",
-  "    if (what.map) this.canvas.placed(this.L, cx);\n",
+  "    if (what.map && !this.list.on()) this.canvas.placed(this.L, cx);\n",
   ""
  ],
  [

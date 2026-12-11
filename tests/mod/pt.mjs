@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { world, S, op, opv, paintOf, loadMod } from "./harness.mjs";
+import { world, S, op, opv, paintOf, loadMod, obsolete2b } from "./harness.mjs";
 import { big } from "./pictures.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -200,7 +200,8 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   assert(drawnP.some(p => want.procs.has(String(p.id))) && drawnP.some(p => !want.procs.has(String(p.id))), "the processes that touched it lit, the others faded");
   await w.hover(`files-row:${f.path}`, false);
   // A tree row, on the canvas.
-  const spot = key => { const r = m.L.row.get(key), v = m.canvas.v; return { x: (r.x + Math.min(r.w / 2, 80) - v.x) * v.z, y: (r.y + r.h / 2 - v.y) * v.z }; };
+  // ((L2) Round 2b: a row's spot is on the file list (monitor.rowBox, the map area's px), not the free map's view.)
+  const spot = key => { const b = m.rowBox(key); return { x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 }; };
   await w.pointAt(spot("src"));
   await w.frame(POINT_DWELL_MS + 5);
   const s = naive(m.L, m.pic, { kind: "row", ref: "src" });
@@ -233,7 +234,7 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
 }
 
 // ---- far out: the tree's bands take their rows' levels ----------------------------------------------------------------
-{
+if (obsolete2b("pt.mjs: far out, the tree's bands take their rows' levels (the free map zoomed out to 0.02: no zoom in tree mode)")) {
   // (So far out its rows are under 2 px: drawn as bands. The view put there as it is, past the least zoom.)
   const w = await treeWorld(), m = w.monitor();
   S.call(w.root, "event", cx => m.canvas.jump({ x: -200, y: -10, z: 0.02 }, cx));
@@ -287,9 +288,13 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   assert.equal(paths()[0] === fb[0] || paths().includes("NOTES.md"), true, "let go: the new file listed");
   assert(paths().includes("NOTES.md"), "the new file listed");
   // The tree: its places kept, a new row waiting, a row whose file went staying in place without its light.
-  const spot = key => { const r = m.L.row.get(key), v = m.canvas.v; return { x: (r.x + Math.min(r.w / 2, 80) - v.x) * v.z, y: (r.y + r.h / 2 - v.y) * v.z }; };
+  // ((L2) Round 2b: a row's spot is on the file list (monitor.rowBox, the map area's px), not the free map's view.)
+  const spot = key => { const b = m.rowBox(key); return { x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 }; };
   await w.pointAt(spot("Cargo.toml"));
   const y0 = new Map(m.L.rows.map(r => [r.key, r.y]));
+  // ((L2) Round 2b: a row is drawn at its place in the file list (list.js places(): the list's own px), not at its layout's
+  // y at the free map's zoom.)
+  const yAt = k => m.list.places().at.get(k)?.y, y0p = new Map(m.L.rows.map(r => [r.key, yAt(r.key)])), close = (a, b) => Math.abs(a - b) < 1e-6;
   next(p => { for (const path of ["NEWS.md", "ZETA.md"]) p.files.push({ path, did: "write", last: p.at - 1, score: 1, who: [[CARGO, "write", 1, p.at - 1]] }); p.files = p.files.filter(e => e.path !== "DESIGN.md");
     const rd = p.files.find(e => e.path === "README.md"); Object.assign(rd, { did: "write", last: p.at - 1, who: [[RUSTC, "write", 1, p.at - 1]] }); });
   await w.frame(); await w.frame(20);
@@ -301,11 +306,11 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   await w.frame(); await w.frame(20);
   assert(m.L.held && m.treeReal !== real0 && m.treeReal.rows.length === real0.rows.length && m.treeReal.rows.every((r, i) => r === real0.rows[i]), "held, the tree's own layout kept from the one before it (its row objects; not from the held one)");
   assert(m.L.rows.every(r => r.y === y0.get(r.key)) && m.L.rows.length === y0.size, "every row in its place");
-  assert(opv(w.byId("row:README.md"), "top") === y0.get("README.md") * m.canvas.v.z, "README.md drawn where it was");
+  assert(close(opv(w.byId("row:README.md"), "top"), y0p.get("README.md")) && yAt("README.md") === y0p.get("README.md"), "README.md drawn where it was");
   assert(m.L.row.get("DESIGN.md").color === null && !w.byId("row:NEWS.md"), "DESIGN.md without its light, NEWS.md not drawn");
   const rr = m.L.row.get("README.md"), real = m.treeReal.row.get("README.md");
   assert(rr !== real && rr.by === RUSTC && rr.did === "write" && rr.color === real.color && rr.ticks === real.ticks, "a held row lit as the layout now says (README.md now rustc's write)");
-  assert.equal(m.canvas.hit(spot("Cargo.toml"))?.el, "row:Cargo.toml", "the row under the pointer stays under it");
+  assert.equal(m.list.hit(spot("Cargo.toml"))?.el, "row:Cargo.toml", "the row under the pointer stays under it");
   assert.equal(m.L.where("NEWS.md")?.key, "", "a new file's place: the deepest held row it sits in");
   // (The owner's own click on a folder while it's held: it opens at once, held from there.)
   const src = m.L.row.get("src");
@@ -314,7 +319,7 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   assert(m.L.rows.some(r => r.parent === "src") && m.L.row.get("src").open, "the folder clicked opens at once while the tree is held");
   assert(m.holds.tree && m.holds.tree.rows.some(r => r.parent === "src"), "held from there");
   // (And the next picture's new row waits again.)
-  const y1 = new Map(m.L.rows.map(r => [r.key, r.y]));
+  const y1 = new Map(m.L.rows.map(r => [r.key, r.y])), y1p = new Map(m.L.rows.map(r => [r.key, yAt(r.key)]));
   next(p => p.files.push({ path: "OMEGA.md", did: "write", last: p.at - 1, score: 1, who: [[CARGO, "write", 1, p.at - 1]] }));
   await w.frame(); await w.frame(20);
   assert(m.L.held && !m.L.row.has("OMEGA.md") && m.treeReal.row.has("OMEGA.md") && m.L.rows.every(r => r.y === y1.get(r.key)), "held again: OMEGA.md waits, every row in its place");
@@ -322,9 +327,9 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   await w.pointAt(spot("Cargo.lock"));
   assert(m.holds.tree && m.L.held, "still held on the next row");
   // (Resting in the gap under a row: over the tree, no row under the pointer: held.)
-  const cl = m.L.row.get("Cargo.lock"), v = m.canvas.v, gap = { x: (cl.x + 60 - v.x) * v.z, y: (cl.y + cl.h + (m.L.row.get("Cargo.toml").y - cl.y - cl.h) / 2 - v.y) * v.z };
+  const cl = m.rowBox("Cargo.lock"), ct = m.rowBox("Cargo.toml"), gap = { x: cl.x + 60, y: (cl.y + cl.h + ct.y) / 2 };
   await w.pointAt(gap);
-  assert(m.canvas.hit(gap) === null && !m.hovers.some(h => h.el.startsWith("row:")), "in the gap: no row under the pointer");
+  assert(m.list.hit(gap) === null && !m.hovers.some(h => h.el.startsWith("row:")), "in the gap: no row under the pointer");
   await w.frame(TREE_GRACE_MS + POINT_DWELL_MS + 10);
   await w.frame(TREE_GRACE_MS + 10);
   assert(m.holds.tree && m.L.held, "resting in the gap between two rows: still held");
@@ -335,13 +340,13 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   assert(m.holds.tree && m.L.held, "held a moment after leaving (the grace)");
   await w.frame(TREE_GRACE_MS);
   assert(!m.holds.tree && !m.L.held && m.L === m.treeReal && ["NEWS.md", "ZETA.md", "OMEGA.md"].every(k => m.L.row.has(k)) && !m.L.row.has("DESIGN.md"), "let go: the tree as it is now");
-  assert(m.L.row.get("$TMPDIR").y > y1.get("$TMPDIR") && opv(w.byId("row:$TMPDIR"), "top") === m.L.row.get("$TMPDIR").y * m.canvas.v.z, "the rows below moved to their new places (gliding on their springs)");
+  assert(m.L.row.get("$TMPDIR").y > y1.get("$TMPDIR") && yAt("$TMPDIR") > y1p.get("$TMPDIR") && close(opv(w.byId("row:$TMPDIR"), "top"), yAt("$TMPDIR")) && op(w.byId("row:$TMPDIR"), "spring")?.[1] === "top", "the rows below moved to their new places (gliding on their springs)");
   noErrors(w);
   pass("holds: the comet list and the files list keep their order (new rows wait), the tree its places (a new row waits, a gone row stays without its light, the hovered row stays under the pointer); leaving, each takes its new layout");
 }
 
 // ---- UX1's zoom-out to a comet's lit rows, in tree mode -------------------------------------------------------------
-{
+if (obsolete2b("pt.mjs 8: UX1's zoom-out to a comet's lit rows (no zoom in tree mode; the list scrolls: monitor.followTo)")) {
   const w = await treeWorld({ view: { x: 380, y: 0, z: 2 } }), m = w.monitor(), cv = m.canvas;
   const v0 = { ...cv.v }, lit = [...naive(m.L, m.pic, { kind: "proc", ref: KIRO }).rows].map(k => m.L.row.get(k));
   const inView = (v, r, F = cv.free()) => (r.x - v.x) * v.z >= F.x - 0.5 && (r.y - v.y) * v.z >= F.y - 0.5 && (r.x + r.w - v.x) * v.z <= F.x + F.w + 0.5 && (r.y + r.h - v.y) * v.z <= F.y + F.h + 0.5;

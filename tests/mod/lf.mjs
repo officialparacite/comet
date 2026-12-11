@@ -213,7 +213,8 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   const w = await treeWorld(), m = w.monitor(), F = LF.flickerMs(FAST.tick_s);
   const ends = m.lifeU.ends, rows = m.L.rows.filter(r => r.ticks > 0 && !r.sens && Number.isFinite(ends.get(r.key)) && w.byId(r.id)).sort((a, b) => ends.get(a.key) - ends.get(b.key));
   const r0 = rows[0], hold = m.L.rows.find(r => r.key !== r0.key && w.byId(r.id) && !Number.isFinite(ends.get(r.key))) ?? rows[rows.length - 1];
-  const spot = k => { const r = m.L.row.get(k), v = m.canvas.v; return { x: (r.x + Math.min(r.w / 2, 80) - v.x) * v.z, y: (r.y + r.h / 2 - v.y) * v.z }; };
+  // ((L2) Round 2b: a row's spot is on the file list (monitor.rowBox, the map area's px), not the free map's view.)
+  const spot = k => { const b = m.rowBox(k); return { x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 }; };
   await w.frame(Math.round(ends.get(r0.key) - F - m.now()) + 40); await w.frame(70);
   assert.equal(loopsIn(rowLife(w, r0.key)).length, 1, `${r0.key} flickering`);
   await w.pointAt(spot(hold.key));

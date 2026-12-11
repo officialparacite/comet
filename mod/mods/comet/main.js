@@ -1846,9 +1846,11 @@ export class Monitor {
       life: this.lifeUi("rows", cx), built: this.list.window(), pinned: this.list.pinned(), pocketS: this.list.pocketS });
   }
   listMetersNow(cx) {
-    const P = this.list.places();
-    return listMeters(this.L, this.list.geo(), P, { fade: this.fadeHook(), waits: this.rowWaits(), was: this.metersWas ??= new Map(), life: this.lifeUi("meters", cx),
+    const P = this.list.places(), fade = this.fadeHook(), life = this.lifeUi("meters", cx);
+    const meters = listMeters(this.L, this.list.geo(), P, { fade, waits: this.rowWaits(), was: this.metersWas ??= new Map(), life,
       built: this.list.built ?? this.list.window(), pinned: this.list.pinned(), pocketS: this.list.pocketS });
+    // (The meters in their scrolling layer, and the pinned `/` with its pointing level and life: list.js metersEl.)
+    return this.list.metersEl(meters, { fade, life });
   }
   drawCircles(_cx) {
     // ((FT, FF) In tree mode the heads are the flow's, with its ports: nothing from the boxes.)
@@ -2010,6 +2012,8 @@ export class Monitor {
   // ((PT) Whether the pointer is over the tree's rows (between the first row's top and the last's bottom, the tree's left
   // and right edges), in the canvas's own place for it.)
   inTreeBox() {
+    // ((L2) Tree mode: the pointer over the file list's rows, the gaps between them too (list.js overRows).)
+    if (this.list?.on()) return this.list.overRows();
     const p = this.canvas?.ptr, L = this.L, v = this.canvas?.v, rows = L?.rows;
     if (!p || !L?.tree || !rows?.length || !v) return false;
     const X = v.x + p.x / v.z, Y = v.y + p.y / v.z, last = rows[rows.length - 1];

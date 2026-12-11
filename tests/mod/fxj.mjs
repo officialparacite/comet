@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, writeFileSync, mkdtempSync, rmSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { world, S, MOD, HERE, builderMethods, COMMANDS, op, opv, paintOf, text } from "./harness.mjs";
+import { world, S, MOD, HERE, builderMethods, COMMANDS, op, opv, paintOf, text, obsolete2b } from "./harness.mjs";
 
 let passed = 0;
 // (FXJ_ONLY=N runs the Nth section alone: each section checked against the code before this part, one at a time.)
@@ -426,7 +426,7 @@ if (on()) {
   pass("the timer: one at most while comets fly and bursts play, none once nothing moves or is due; a comet resting till its next place's time: the one timer for that moment, no frames meanwhile");
 }
 
-if (on()) {
+if (on() && obsolete2b("fxj.mjs: follow, frame by frame, the free map's view going with the flying head (tree mode scrolls the list: monitor.followTo)")) {
   // (Follow, frame by frame: the comet followed keeps to the middle of the view while its head flies, not only as a
   // picture comes (FF's and M1's left item).)
   const w = await treeWorld(), m = w.monitor(), cv = m.canvas;
@@ -458,7 +458,7 @@ if (on()) {
   noErrors(w);
   pass("follow, frame by frame: as the followed comet's head flies the view goes with it (its goal moving each frame of the flight), the head landing in the middle; not only as a picture comes");
 }
-if (on()) {
+if (on() && obsolete2b("fxj.mjs: a row's light waiting for its comet outside the free map's region, drawn when the view comes to it (no region in tree mode: the list builds the rows around the view)")) {
   // (A row's light waiting for its comet when the row was never drawn before (outside the region): drawn as before (plain)
   // when the view comes to it, lit when the pulse arrives; one still outside then, lit when the view gets there.)
   const w = await treeWorld(), m = w.monitor(), cv = m.canvas;

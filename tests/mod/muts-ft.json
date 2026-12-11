@@ -242,13 +242,13 @@
  [
   "F41 the world drawn as boxes in tree mode",
   "main.js",
-  "    if (this.L?.mode === \"tree\") return treeContent(this.L, { sel: this.sel, view: this.canvas.view(), fade: this.fadeHook(), waits: this.rowWaits(), was: this.rowsWas ??= new Map(), see: this.see.nodes, life: this.lifeUi(\"rows\", _cx) });\n",
+  "    if (this.L?.mode === \"tree\") return this.listWorld(_cx);\n",
   ""
  ],
  [
   "F42 no meters in tree mode",
   "main.js",
-  "if (this.L?.mode === \"tree\") return treeMetersContent(this.L, { view: this.canvas.view(), fade: this.fadeHook(), waits: this.rowWaits(), was: this.metersWas ??= new Map(), life: this.lifeUi(\"meters\", _cx) }); return",
+  "if (this.L?.mode === \"tree\") return this.listMetersNow(_cx); return",
   "if (this.L?.mode === \"tree\") return div(); return"
  ],
  [
@@ -338,14 +338,14 @@
  [
   "F57 no rows drawn",
   "treedraw.js",
-  "    kids.push(rowEl(wait ? asBefore(r, ui.was) : r, above, V, r.id === sel, ui.fade, lifeOf(r, lu)));\n",
+  "    kids.push(listRowEl(row, above === null || p.pocket != null ? null : above / z, V, r.id === sel, ui.fade, lifeOf(r, lu)));\n",
   ""
  ],
  [
   "F58 a meter always full",
   "treedraw.js",
-  ".w(Math.max(hh, mw * goal * z))",
-  ".w(Math.max(hh, mw * z))"
+  ".w(Math.max(hh, mw * Math.min(1, goal))).rounded(hh / 2)",
+  ".w(Math.max(hh, mw)).rounded(hh / 2)"
  ],
  [
   "F60 rows jump to new places",

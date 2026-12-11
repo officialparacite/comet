@@ -140,8 +140,8 @@
  [
   "M25 the map's size not told to the canvas",
   "main.js",
-  "      laid = true;\n    }\n    this.canvas.sized(size, cx);",
-  "      laid = true;\n    }"
+  "      laid = true;\n    }\n    if (this.list.on()) this.list.sized(size, cx); else this.canvas.sized(size, cx);",
+  "      laid = true;\n    }\n    if (this.list.on()) this.list.sized(size, cx);"
  ],
  [
   "M26 the strip's ties off by the gap above it",

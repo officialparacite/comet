@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync, mkdtempSync, rmSync, realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { join } from "node:path";
-import { world, S, op, opv, loadMod, MOD, HERE } from "./harness.mjs";
+import { world, S, op, opv, loadMod, MOD, HERE, obsolete2b } from "./harness.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
@@ -101,10 +101,12 @@ if (on(1)) {
   await w.frame(PT.POINT_DWELL_MS + 10);
   const key = m.L.rowOf.get(e.path), r = m.L.row.get(key);
   // (The view brought to it: the row in the canvas's middle, clear of both Inspectors.)
-  S.call(w.root, "event", cx => m.canvas.set({ x: r.x + Math.min(r.w / 2, 80) - m.canvas.w / 2, y: r.y + r.h / 2 - m.canvas.h / 2, z: 1 }, cx, true));
+  // ((L2) Round 2b: the file list scrolled to show it (monitor.followTo), the pointer on its box (monitor.rowBox).)
+  S.call(w.root, "event", cx => m.followTo(key, cx));
   await w.frame(30);
-  const v = m.canvas.v;
-  await w.pointAt({ x: (r.x + Math.min(r.w / 2, 80) - v.x) * v.z, y: (r.y + r.h / 2 - v.y) * v.z });
+  const rb = m.rowBox(key);
+  assert(rb && r, `(${key} on screen)`);
+  await w.pointAt({ x: rb.x + Math.min(rb.w / 2, 80), y: rb.y + rb.h / 2 });
   await w.frame(PT.POINT_DWELL_MS + 10);
   assert(m.pointing?.P?.kind === "row" && m.pointing.lit.procs.has(B) && !m.pointing.lit.procs.has(A), `its tree row lights B alone too (${m.pointing?.P?.ref}: ${[...(m.pointing?.lit?.procs ?? [])]})`);
   await w.leaveCanvas();
@@ -148,8 +150,9 @@ if (on(2)) {
   assert.equal(m.pointing.P?.ref, g.path, "lit after its rest");
   await w.hover(`files-row:${g.path}`, false);
   // (The tree: its grace keeps the rows' places, not the dimming.)
-  const r = m.L.rows.find(x => x.depth >= 1 && w.byId(x.id) && !x.sens), v = m.canvas.v;
-  await w.pointAt({ x: (r.x + Math.min(r.w / 2, 80) - v.x) * v.z, y: (r.y + r.h / 2 - v.y) * v.z });
+  // ((L2) Round 2b: a row on screen in the file list, the pointer on its box.)
+  const r = m.L.rows.find(x => x.depth >= 1 && w.byId(x.id) && !x.sens && m.rowBox(x.key)), rb = m.rowBox(r.key);
+  await w.pointAt({ x: rb.x + Math.min(rb.w / 2, 80), y: rb.y + rb.h / 2 });
   await w.frame(PT.POINT_DWELL_MS + 10);
   assert(m.pointing?.P?.kind === "row" && m.holds?.tree, "resting on a tree row: lit, the tree held");
   await w.leaveCanvas();
@@ -211,7 +214,7 @@ if (on(3)) {
 
 // ---- 4. Fit's refit glides: the tree's size changed while the view is Fit: its rows move on their springs at the zoom
 // it had, then (FIT_WAIT_MS on) the view eases to the new Fit over about 300 ms, Fit kept; at once with Slide the view off -
-if (on(4)) {
+if (on(4) && obsolete2b("fp2.mjs 4: Fit's refit glides as the tree's size changes while the view is Fit (no Fit in tree mode)")) {
   const C = mod.canvas;
   const grow = async (w, n) => {
     const m = w.monitor(), pic = lastPic(), p0 = pic.files.find(f => Array.isArray(f.who) && f.who.length && !f.folder), t = m.now() - 5;

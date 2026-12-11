@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { world, S, text, opv, loadMod, riftSpace, MOD } from "./harness.mjs";
+import { world, S, text, opv, loadMod, riftSpace, MOD, obsolete2b } from "./harness.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
@@ -279,7 +279,7 @@ const macIds = w => w.ids(x => /^insp-mac:/.test(x)).map(x => x.slice(9));
 // ---- the Inspectors' first places in tree mode: pinned at the view's sides, the reference's widths; the tree between ------
 const view = m => m.viewWH();
 const onScreen = (m, T) => { const v = m.canvas.v; return { x0: (T.x0 - v.x) * v.z, x1: (T.x1 - v.x) * v.z, y0: (T.y0 - v.y) * v.z, y1: (T.y1 - v.y) * v.z }; };
-{
+if (obsolete2b("fw.mjs 6: the Inspectors' first places pinned at the view's sides at the reference's widths (round 2b: monitor.geo's columns, 20% / 27%: l2.mjs 1)")) {
   const w = await world({ pics: [lastPic()], map: "tree", whole: false, first: true, view: "fit", size: [1920, 1080] }), m = w.monitor();
   await w.frame(5);
   const v = view(m), Pr = m.panelAt(), F = m.filesAt(), b = m.panelBounds(v);
@@ -385,7 +385,7 @@ const onScreen = (m, T) => { const v = m.canvas.v; return { x0: (T.x0 - v.x) * v
 }
 
 // ---- Fit with a pinned files Inspector: Fit's free part between both pinned panels -----------------------------------
-{
+if (obsolete2b("fw.mjs 7: Fit with a pinned files Inspector (no Fit or pinning in tree mode)")) {
   const w = await world({ pics: [lastPic()], map: "tree", whole: false, size: [1920, 1080],
     shared: { "comet.insp.layout": { pin: true, at: "tl", x: 0, y: 0, w: 400, h: 905 }, "comet.files.layout": { pin: true, at: "tr", x: 0, y: 0, w: 500, h: 905 } } }), m = w.monitor(), cv = m.canvas;
   await w.frame(5);
