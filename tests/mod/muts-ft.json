@@ -326,8 +326,8 @@
  [
   "F55 Settings › Map: no Group row",
   "settings.js",
-  "this.deadRow(true), this.groupRow(), this.cableRow()",
-  "this.deadRow(true), this.cableRow()"
+  "return [...this.round2Rows(), this.groupRow(), this.cableRow()",
+  "return [...this.round2Rows(), this.cableRow()"
  ],
  [
   "F56 the Group row writes nothing",

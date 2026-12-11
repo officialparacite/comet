@@ -1,0 +1,114 @@
+// (C2, round 2: contract.md "Dec 11 2026, round 2", "Several spaces in one view"; the spec: manim/out/round2/28-several-
+// spaces-in-one-view.mp4) Several spaces in one view, as pure rules: a comet tab's + adds that space's processes to the
+// view on the same tree from / (both spaces' folder rows stay; the process Inspector groups processes under thin lines
+// with each space's name); the + becomes ✕ to take it out. main.js polls every tab's space in the background (one waiting
+// engine call each: their pictures go to monitor.onPicture(space, pic), H2's history) and merges the added spaces' newest
+// pictures with the shown one's before the tree is laid out (joinPics).
+//
+// The merged picture: the shown space's picture with
+// - `spaces`: [{id, name, folder, key}] every space in the view, the shown one first; KEY is where its folder sits in the
+//   picture's spelling ("" the shown one's: its files are spelled from its folder; an added one's "~/…", "$TMPDIR/…" or
+//   "/…", or from the shown folder when it's inside it); tree.js lays a folder row out for each;
+// - each added space's files re-spelled that way, in `outside` (one entry a path: a path both have keeps the shown
+//   one's entry with both's processes in its `who`), each with `space: <its space's id>`;
+// - every process once (pid@start ids are the engine's own, unique across spaces), each with `space`: the first space
+//   in the view that lists it (H2 groups the process Inspector by it);
+// - alerts of every space (once each), unseen, missed and hidden reads summed;
+// - `space.joined`: [{id, seq, run}] of the added pictures, so a new picture of an added space is a new merged picture.
+
+// An absolute folder F's spelling in a picture of the space at folder BASE (home HOME, temp TMP): "" for BASE itself, from
+// BASE (no "/" first) inside it, "~/…" under the home, "$TMPDIR/…" under the temp folder, else whole.
+const under = (p, d) => d && d !== "/" && (p === d || p.startsWith(d.endsWith("/") ? d : `${d}/`));
+const rest = (p, d) => p === d ? "" : p.slice(d.length + (d.endsWith("/") ? 0 : 1));
+export function spell(abs, base, home, tmp) {
+  const p = String(abs ?? "");
+  if (!p.startsWith("/")) return p;
+  if (base === "/") return p === "/" ? "" : p.slice(1);
+  if (under(p, base)) return rest(p, base);
+  // (The temp folder is often inside nothing else, but test it first: it's the more exact of the two on Linux's /tmp.)
+  if (under(p, tmp)) { const r = rest(p, tmp); return r ? `$TMPDIR/${r}` : "$TMPDIR"; }
+  if (under(p, home)) { const r = rest(p, home); return r ? `~/${r}` : "~"; }
+  return p;
+}
+// A path P as a picture of the space at folder FROM spells it, made absolute (HOME, TMP that picture's).
+export function absOf(p, from, home, tmp) {
+  const s = String(p ?? "");
+  if (s.startsWith("/")) return s;
+  if (s === "~" || s.startsWith("~/")) return home ? `${home}${s.slice(1)}` : null;
+  if (s === "$TMPDIR" || s.startsWith("$TMPDIR/")) return tmp ? `${tmp}${s.slice(7)}` : null;
+  if (!from) return null;
+  return s ? (from === "/" ? `/${s}` : `${from.replace(/\/$/, "")}/${s}`) : from;
+}
+const homeOf = pic => typeof pic?.space?.home === "string" ? pic.space.home : null;
+const tmpOf = pic => typeof pic?.space?.tmp === "string" ? pic.space.tmp : null;
+const whoKey = w => Array.isArray(w) ? `${w[0]}\u0000${w[1]}` : "";
+// Entry B's processes added to entry A's (a copy): who merged by process and kind (counts summed, the newest time),
+// the newest `last`, its `did`, sensitive or gone if either is.
+function mergeEntry(a, b) {
+  const out = { ...a }, who = new Map((Array.isArray(a.who) ? a.who : []).map(w => [whoKey(w), [...w]]));
+  for (const w of Array.isArray(b.who) ? b.who : []) {
+    const k = whoKey(w), had = who.get(k);
+    if (!had) who.set(k, [...w]);
+    else { had[2] = (Number(had[2]) || 0) + (Number(w[2]) || 0); had[3] = Math.max(Number(had[3]) || 0, Number(w[3]) || 0); }
+  }
+  out.who = [...who.values()];
+  if ((Number(b.last) || 0) > (Number(a.last) || 0)) { out.last = b.last; if (b.did) out.did = b.did; }
+  if (b.sensitive) out.sensitive = true;
+  if (b.gone) out.gone = true;
+  return out;
+}
+const runOf = p => p?.run ?? null;
+// The view's spaces: SHOWN (the picture shown, raw) and ADDED ([{id, name, pic}] each added space's newest picture, in the
+// order they were added; one with no picture yet is in `spaces` with no files). Returns the merged picture (a new object;
+// SHOWN itself untouched), or SHOWN when nothing is added.
+export function joinPics(shown, added = []) {
+  if (!shown || !added.length) return shown;
+  const base = shown.space?.folder ?? null, home = homeOf(shown), tmp = tmpOf(shown), id0 = shown.space?.id ?? null;
+  const spaces = [{ id: id0, name: shown.space?.name ?? id0, folder: base, key: "" }];
+  const files = [...(shown.files ?? [])], outside = [...(shown.outside ?? [])];
+  const byPath = new Map(), procs = [], seen = new Set();
+  files.forEach((e, i) => { if (e && typeof e.path === "string") byPath.set(e.path, ["files", i]); });
+  outside.forEach((e, i) => { if (e && typeof e.path === "string") byPath.set(e.path, ["outside", i]); });
+  const lists = { files, outside };
+  for (const p of shown.procs ?? []) { if (!p || seen.has(String(p.id))) continue; seen.add(String(p.id)); procs.push({ ...p, space: id0 }); }
+  const alerts = [...(shown.alerts ?? [])], alertSeen = new Set(alerts.map(a => `${a?.path}\u0000${a?.proc}\u0000${a?.at}`));
+  let unseen = Number(shown.unseen) || 0, missed = Number(shown.missed) || 0, hidden = Number(shown.hidden_reads) || 0;
+  const joined = [];
+  for (const a of added) {
+    const pic = a?.pic ?? null, sp = pic?.space ?? {}, folder = sp.folder ?? a?.folder ?? null;
+    const sid = a?.id ?? sp.id ?? null;
+    if (!sid || sid === id0 || spaces.some(s => s.id === sid)) continue;
+    spaces.push({ id: sid, name: sp.name ?? a?.name ?? sid, folder, key: folder ? spell(folder, base, home, tmp) : null });
+    if (!pic) { joined.push({ id: sid, seq: null, run: null }); continue; }
+    joined.push({ id: sid, seq: Number.isFinite(Number(pic.seq)) ? Number(pic.seq) : null, run: runOf(pic) });
+    const h = homeOf(pic) ?? home, t = tmpOf(pic) ?? tmp, respell = p => { const x = absOf(p, folder, h, t); return x === null ? null : spell(x, base, home, tmp); };
+    for (const e of [...(pic.files ?? []), ...(pic.outside ?? [])]) {
+      if (!e || typeof e.path !== "string") continue;
+      const path = respell(e.path);
+      if (path === null || path === "") continue;
+      const at = byPath.get(path);
+      if (at) { lists[at[0]][at[1]] = mergeEntry(lists[at[0]][at[1]], e); continue; }
+      // (Inside the shown space's folder: one of its own files, spelled from its folder; else outside it.)
+      const into = path.startsWith("/") || path.startsWith("~") || path.startsWith("$TMPDIR") ? outside : files;
+      into.push({ ...e, path, space: sid });
+      byPath.set(path, [into === files ? "files" : "outside", into.length - 1]);
+    }
+    for (const p of pic.procs ?? []) { if (!p || seen.has(String(p.id))) continue; seen.add(String(p.id)); procs.push({ ...p, space: sid }); }
+    for (const x of pic.alerts ?? []) {
+      const path = x && typeof x.path === "string" ? respell(x.path) : null, k = `${path}\u0000${x?.proc}\u0000${x?.at}`;
+      if (path === null || alertSeen.has(k)) continue;
+      alertSeen.add(k); alerts.push({ ...x, path });
+    }
+    unseen += Number(pic.unseen) || 0; missed += Number(pic.missed) || 0; hidden += Number(pic.hidden_reads) || 0;
+  }
+  return { ...shown, space: { ...shown.space, joined }, spaces, files, outside, procs, alerts, unseen, missed, hidden_reads: hidden };
+}
+// What a tab's + / ✕ shows: "add" (its + on hover), "added" (its ✕), or null (none: the tab shown, Whole Mac, or the
+// view shows Whole Mac). JOINED: the ids added to this view.
+export const joinMark = (tab, joined, hereMac) => !tab || tab.here || tab.mac || hereMac ? null : joined?.includes(tab.id) ? "added" : "add";
+// The spaces to poll in the background: every tab's but the one shown (the view's own loop asks for it) and those comet
+// can't ask (another machine's); added ones first, so their pictures come first.
+export function pollIds(tabs, here, joined = []) {
+  const ids = (tabs ?? []).filter(t => t && t.id && t.id !== here && !t.remote).map(t => t.id);
+  return [...joined.filter(id => ids.includes(id)), ...ids.filter(id => !joined.includes(id))];
+}

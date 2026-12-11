@@ -212,8 +212,8 @@
  [
   "an engine that started again is ignored",
   "main.js",
-  "  take(pic, cx) {\n    // ((FXJ, from the lead's CPU run)",
-  "  take(pic, cx) {\n    if (this.seq !== null && Number(pic.seq) < this.seq) return;\n    // ((FXJ, from the lead's CPU run)"
+  "    pic = this.joinPic(pic);\n    // ((FXJ, from the lead's CPU run)",
+  "    pic = this.joinPic(pic);\n    if (this.seq !== null && Number(pic.seq) < this.seq) return;\n    // ((FXJ, from the lead's CPU run)"
  ],
  [
   "no notice when the engine is down",
@@ -302,8 +302,8 @@
  [
   "the alert count not drawn",
   "draw.js",
-  "  if (T.unseen > 0) {\n    const w = pane ?",
-  "  if (T.unseen > 999) {\n    const w = pane ?"
+  "  if (T.unseen > 0 && !T.filters?.round2) {\n    const w = pane ?",
+  "  if (T.unseen > 999 && !T.filters?.round2) {\n    const w = pane ?"
  ],
  [
   "missed N not drawn",

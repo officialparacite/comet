@@ -74,8 +74,8 @@
  [
   "D1 the shown tab not lit",
   "draw.js",
-  ".bg(t.here ? RAISED : CLEAR).border(1).border_color(t.here ? alpha(CYAN, 0.7) : FRAME_STROKE)",
-  ".bg(CLEAR).border(1).border_color(t.here ? alpha(CYAN, 0.7) : FRAME_STROKE)"
+  ".bg(t.here || t.join === \"added\" ? RAISED : CLEAR)",
+  ".bg(t.join === \"added\" ? RAISED : CLEAR)"
  ],
  [
   "D2 a tab's ✕ never drawn",
@@ -194,8 +194,8 @@
  [
   "M10 the chips without their counts",
   "main.js",
-  "{ ...this.filters.bar(), counts: this.counts() }",
-  "{ ...this.filters.bar(), counts: null }"
+  "return { counts: n, flash, round2: this.treeOn()",
+  "return { counts: null, flash, round2: this.treeOn()"
  ],
  [
   "M11 Dock where? from the … at the left",

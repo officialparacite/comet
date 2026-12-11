@@ -67,6 +67,14 @@ import { ago } from "./look.js";
 import { BG, FG, DIM, AMBER, U, GAP, EDGE, INSP_W, INSP_LEAST, INSP_MOST, MAP_MIN, PANE_SIDE, FADE_MS, PANE_EDGE, PANE_TOP_H, PANE_HINT_H, TOP_H, HINT_H, STRIP_H, STRIP_MT, STRIP_BORDER, tilde, baseName, parentOf, num, SEE_NODES, SEE_PANELS, SEES, seeOf } from "./look.js";
 // (FS) Tint: a light milky wash over the see-through fills (shared comet.see.tint, on at first).
 import { SEE_TINT, tintOf, setTint } from "./look.js";
+// (C2, round 2) The kind chips coloured, the Row life stepper, the round 2 settings; several spaces in one view.
+import { alpha } from "./look.js";
+// ((M5) The stepper reads comet.rowlife by its own steps (chips.js: a value off its steps shows as 10 s); the tree and the
+// history by the tree's rule (tree.js rowLifeOf): one key, the same value for every value the settings write.)
+import { chipCounts, chipsStack, FLASH_MS, ROWLIFE_KEY, ROWLIFE_STEPS, rowLifeOf as stepLifeOf, lifeWords, stepOf, rowLifeStepper } from "./chips.js";
+// (C2) The chip flash's second draw, a frame after its rise (the fade then runs natively).
+const CHIP_FRAME_MS = 34;
+import { joinPics, joinMark, pollIds } from "./join.js";
 // ((CUR) Tree mode's Look menu: Bursts (shared comet.bursts), the presets each map shows and which values make one's own.
 // (M3) FXJ's travel reads the same key and burstsOf: one import.)
 import { BURSTS_KEY, BURSTS, burstsOf } from "./bursts.js";
@@ -331,6 +339,10 @@ export class Monitor {
       // (FTop) A tab: that space shown here; its ✕: comet stops recording it and its panes close.
       tab: (id, cx) => { cx.stop_propagation(); this.claim(cx); this.tabPick(id, cx); },
       tabClose: (id, cx) => { cx.stop_propagation(); this.claim(cx); this.tabClose(id, cx); },
+      // ((C2, round 2) A tab's + adds its space to this view, its ✕ takes it out; the Row life stepper's ‹ ›.)
+      join: (id, cx) => { cx.stop_propagation(); this.claim(cx); this.joinSpace(id, cx); },
+      unjoin: (id, cx) => { cx.stop_propagation(); this.claim(cx); this.unjoinSpace(id, cx); },
+      rowLife: (d, cx) => { cx.stop_propagation(); this.claim(cx); this.rowLifeStep(d, cx); },
       // ((FW) Whole Mac: a running command's row under the drop outline records it (a lit one: stops it); a recorded
       // terminal's top row's ✕ stops recording it.)
       macPick: (r, cx) => { cx.stop_propagation(); this.claim(cx); this.macPick(r, cx); },
@@ -586,6 +598,8 @@ export class Monitor {
   // counts from 1: its pictures are taken all the same, and asked after).
   // Laid out before anything changes, so one that can't be drawn changes nothing.
   take(pic, cx) {
+    // ((C2, round 2) Several spaces in one view: the added spaces' newest pictures merged in (joinPic).)
+    pic = this.joinPic(pic);
     // ((FXJ, from the lead's CPU run) The picture shown, answered again (a 20 s wait ran out with nothing new: the same seq,
     // asked for the same folders, its space and alerts the same): nothing laid out or drawn again; the clock follows its
     // time, a slow engine's words go. Unless its time is over SAME_SLACK_MS past this copy's clock (asleep meanwhile): then
@@ -856,6 +870,8 @@ export class Monitor {
     if (this.pic?.missed > 0) here.add("top-missed");
     if (this.tracked()) { here.add("top-track"); here.add("top-track-x"); }
     if (this.pic?.unseen > 0) here.add("top-alerts");
+    // ((C2) The ⚠ kind chip (tree mode's top bar).)
+    if (this.space && this.state !== "remote" && this.treeOn()) here.add("top-kind:alert");
     // ((FTop) The tabs drawn now, their ✕s and the "+N".)
     for (const x of this.tabsDrawn ?? []) here.add(x);
     // ((FTop2) The "…" button gone (the bar wide enough again): its words let go.)
@@ -940,7 +956,7 @@ export class Monitor {
     const over = e?.pressed_button === "left" && Boolean(heapDragOf()) && inside(e);
     // ((FTop) Whole Mac takes it on its process Inspector only: its drop outline turns amber while it's over it.)
     const ins = over && isMac(this.space?.id) && this.overInsp(e);
-    if (ins !== Boolean(this.heapInsp)) { this.heapInsp = ins; this.insp?.set_props({ key: this.pk }); if (over === Boolean(this.heapOver)) this.hint.set_props({ key: this.pk }); }
+    if (ins !== Boolean(this.heapInsp)) { this.heapInsp = ins; this.insp?.set_props({ key: this.pk }); if (over === Boolean(this.heapOver)) { this.hint.set_props({ key: this.pk }); cx.notify(); } }
     if (over === Boolean(this.heapOver)) return;
     this.heapOver = over;
     cx.notify();
@@ -1004,6 +1020,131 @@ export class Monitor {
     if (this.form !== "pane" && t.here) { this.nav.close(cx); return; }
     this.nav.stopSpace(id, shown(t.name), cx);
   }
+  // ---------------------------------------------------------------- (C2, round 2) several spaces in one view
+  // The spaces added to this view (each shown space its own list, in memory: a view's ✕ or Close every comet drops it).
+  joinedNow() { return this.joinedBy?.get(this.space?.id ?? null) ?? []; }
+  // The tabs with what their + / ✕ slot shows (join.js joinMark); an added one's stop-recording ✕ hidden meanwhile.
+  tabsJoin() {
+    const j = this.joinedNow(), mac = isMac(this.space?.id);
+    return this.tabsNow().map(t => { const join = joinMark(t, j, mac); return join === "added" ? { ...t, join, close: false } : { ...t, join }; });
+  }
+  // The tab under the pointer (its + shows): the top bar drawn again when it changes.
+  tabHotAt() {
+    const h = this.hovers.find(x => /^top-tab(-name|-join)?:/.test(x.el)), id = h ? String(h.it?.tab ?? "") || null : null;
+    if (id === (this.tabHot ?? null)) return;
+    this.tabHot = id;
+    this.top?.set_props({ key: this.pk });
+  }
+  joinSpace(id, cx) {
+    const t = this.tabsNow().find(x => x.id === id);
+    if (!t || joinMark(t, this.joinedNow(), isMac(this.space?.id)) !== "add") return;
+    (this.joinedBy ??= new Map()).set(this.space.id, [...this.joinedNow(), id]);
+    this.say(`${shown(t.name)} joins this view: its processes show here too, under its name, on the same tree from /`, cx);
+    this.bgSync(cx);
+    this.rejoin(cx);
+    this.refresh({ top: true }, cx);
+  }
+  unjoinSpace(id, cx) {
+    const j = this.joinedNow();
+    if (!j.includes(id)) return;
+    this.joinedBy.set(this.space.id, j.filter(x => x !== id));
+    const t = this.tabsNow().find(x => x.id === id);
+    this.say(`${shown(t?.name ?? id)} left this view: its processes, cables and rows are gone from here`, cx);
+    this.rejoin(cx);
+    this.refresh({ top: true }, cx);
+  }
+  joinHint(t) {
+    const name = shown(t.name), here = shown(this.space?.name ?? "this view");
+    return this.joinedNow().includes(t.id) ? { text: `${name}'s processes show in this view beside ${here}'s, grouped under each space's name`, click: `take ${name} out` }
+      : { text: `Add ${name}'s processes to this view, on the same tree from /: both spaces' folder rows stay, the process Inspector groups them under each space's name`, click: `add ${name}` };
+  }
+  // In take(): the shown space's picture PIC (raw) kept as rawPic and given to onPicture (H2's history: once a picture),
+  // then merged with the added spaces' newest pictures (join.js joinPics): what's laid out and drawn.
+  joinPic(pic) {
+    // (A merged picture taken again, as one held during a gesture is: merged afresh from the shown space's own picture.)
+    pic = this.rawOf?.get(pic) ?? pic;
+    // (Once a picture: the same one answered again, as after a wait that ran out, isn't given again.)
+    const got = `${this.space?.id}/${pic?.seq}/${runOf(pic)}`;
+    if (pic !== this.rawPic) { this.rawPic = pic; if (this.space && got !== this.rawGot) { this.rawGot = got; this.onPicture?.(this.space.id, pic); } }
+    const ids = this.joinedNow();
+    if (!ids.length || isMac(this.space?.id)) return pic;
+    const added = ids.map(id => { const s = this.nav.spaceOf(id); return { id, name: s?.name ?? id, folder: s?.folder ?? null, pic: this.bg?.get(id)?.pic ?? null }; });
+    const m = joinPics(pic, added);
+    if (m !== pic) { (this.rawOf ??= new WeakMap()).set(m, pic); if (this.askedFor.has(pic)) this.askedFor.set(m, this.askedFor.get(pic)); }
+    return m;
+  }
+  // The view's merged picture made again (a space added or taken out, an added space's new picture): the shown space's
+  // picture taken again with them (take: a picture the same as the one shown changes nothing).
+  rejoin(cx) {
+    const raw = this.rawPic;
+    if (!raw || this.closed || this.state !== "ok" || raw.space?.id !== this.space?.id) return;
+    try { this.take(raw, cx); } catch (err) { this.say(`comet couldn't draw the spaces together (${shown(`${err?.message ?? err}`)})`, cx); }
+  }
+  // What the background polls follow: the tabs, the space shown, the spaces added.
+  pollKey() { return JSON.stringify([this.space?.id ?? null, this.joinedNow(), typeof this.onPicture === "function", tabsShow(this.form, this.winW) || this.joinedNow().length ? this.tabsNow().map(t => t.id) : []]); }
+  // Every tab's space but the one shown is asked for its pictures in the background, quietly (one waiting next call
+  // each, as the view's own loop asks for the shown one): each picture to onPicture(space, pic) (H2's history), an added
+  // space's into the view (rejoin). A tab gone: its poll ends, and it leaves the view if it was added.
+  bgSync(cx) {
+    if (this.closed || checking()) return;
+    const tabs = tabsShow(this.form, this.winW) || this.joinedNow().length ? this.tabsNow() : [], here = this.space?.id ?? null;
+    // (Only while something takes them: H2's history (onPicture) every tab's, else the spaces added to this view alone.)
+    const listen = typeof this.onPicture === "function", j0 = this.joinedNow();
+    const want = new Set(pollIds(tabs.map(t => ({ ...t, remote: Boolean(this.nav.spaceOf(t.id)?.machine) })), here, j0).filter(id => listen || j0.includes(id)));
+    this.bg ??= new Map();
+    for (const [id, b] of this.bg) if (!want.has(id)) { b.stop = true; b.wake?.(); this.bg.delete(id); }
+    for (const id of want) if (!this.bg.has(id)) { const b = { id, pic: null, seq: null, run: null, stop: false, wake: null }; this.bg.set(id, b); cx.spawn(async cx => this.bgLoop(b, cx)); }
+    const j = this.joinedNow(), keep = j.filter(id => tabs.some(t => t.id === id));
+    if (keep.length !== j.length) { this.joinedBy.set(here, keep); this.rejoin(cx); }
+  }
+  async bgLoop(b, cx) {
+    for (;;) {
+      if (b.stop || this.closed) return;
+      // (A pane off screen asks nothing, as its own loop; the window hidden: slowly.)
+      if (this.form === "pane" && !this.nav.onScreen()) { await cx.sleep(2000); continue; }
+      if (b.pic && hostWindow()?.visible === false) await cx.sleep(2000);
+      const args = ["next", "--space", b.id];
+      if (b.seq !== null) args.push("--after", String(b.seq));
+      if (b.seq !== null && b.run !== null) args.push("--run", String(b.run));
+      args.push("--wait", String(b.seq === null ? 0 : WAIT));
+      const a = await Promise.race([core(args, NEXT_TIMEOUT), new Promise(r => { b.wake = r; })]);
+      b.wake = null;
+      if (b.stop || this.closed) return;
+      if (a === undefined) continue; // (woken by bgSync: asked again)
+      if (!a.ok && a.code === "bad_args" && args.includes("--run")) { b.run = null; continue; }
+      if (a.ok && a.answer?.kind === "picture") {
+        const pic = a.answer, same = b.pic && Number(pic.seq) === b.seq && runOf(pic) === b.run;
+        b.seq = Number(pic.seq) || 0;
+        b.run = runOf(pic);
+        if (same) continue;
+        b.pic = pic;
+        this.onPicture?.(b.id, pic);
+        if (this.joinedNow().includes(b.id)) this.rejoin(cx);
+        continue;
+      }
+      // (Not recorded any more, the engine away or slow: asked again later, quietly; the view's own loop says why.)
+      await cx.sleep(a?.code === "missing" ? 10000 : 3000);
+    }
+  }
+  // ---------------------------------------------------------------- (C2, round 2) the Row life stepper
+  // Its ‹ or › (D -1, +1): shared comet.rowlife a step shorter or longer (chips.js ROWLIFE_STEPS, held at the ends),
+  // written only on a change; tree.js reads it at the next layout.
+  rowLifeStep(d, cx) {
+    const now = stepLifeOf(shared(ROWLIFE_KEY)), next = stepOf(ROWLIFE_STEPS, now, d < 0 ? -1 : 1);
+    if (next === now) { this.say(`Row life: ${lifeWords(now)}, the ${d < 0 ? "shortest" : "longest"}`, cx); return; }
+    setShared(ROWLIFE_KEY, next);
+    this.relayout();
+    this.refresh({ map: true, insp: true, hint: true }, cx);
+  }
+  rowLifeHint(part) {
+    const now = stepLifeOf(shared(ROWLIFE_KEY)), i = ROWLIFE_STEPS.indexOf(now);
+    const what = `Row life: a row stays ${lifeWords(now)} after its last touch, its meter the life left`;
+    if (part === "less") return i > 0 ? { text: `${what} · shorter: ${lifeWords(ROWLIFE_STEPS[i - 1])}`, click: "shorter" } : { text: `${what}, the shortest` };
+    if (part === "more") return i < ROWLIFE_STEPS.length - 1 ? { text: `${what} · longer: ${lifeWords(ROWLIFE_STEPS[i + 1])}`, click: "longer" } : { text: `${what}, the longest` };
+    return { text: `${what} · ‹ shorter, › longer (Settings has it too)` };
+  }
+  // (For L2: the stepper, placed in the tree viewport's bottom-left group beside H2's 🧹.)
+  rowLifeEl(o = {}) { return rowLifeStepper(shared(ROWLIFE_KEY), { act: this.act, see: this.see?.panels ?? 0, pane: this.form === "pane", ...o }); }
   // ((FTop2) The "…" menu's rows: each part that gave way (draw.js topBar told which, this.overGone), with its icon, one
   // short word (its words on the hint line, as the part's own), and what its click does.)
   overItems() {
@@ -1029,12 +1170,53 @@ export class Monitor {
     if (!c || c.p !== p || c.V !== V || c.L !== L) this.countsFor = { p, V, L, n: L ? rowKindCounts(L, p) : kindCounts(p, V) };
     return this.countsFor.n;
   }
+  // ---------------------------------------------------------------- (C2, round 2) the kind chips coloured
+  // What the top bar's filters get of the chips: their counts (the kinds', and the ⚠ chip's: the alerts not seen yet),
+  // the flashes (a count higher than at the bar's draw before lights its chip at once, the next frame fades it over
+  // FLASH_MS: one timer, none when nothing rose), whether they're drawn there (wide, or no round 2 layout: L2's geo.tier;
+  // below wide L2 stacks them in the files strip: stripChips) and whether it's tree mode's look (round2).
+  chipsBar(cx) {
+    const n = chipCounts(this.counts(), this.pic?.unseen ?? 0), at = Date.now(), was = this.chipsWas ?? null;
+    this.chipsWas = n;
+    const lit = this.chipLit ??= {}, flash = {};
+    let rose = false;
+    if (was) for (const k of Object.keys(n)) if (n[k] > (was[k] ?? 0)) { lit[k] = at; rose = true; flash[k] = "lit"; }
+    for (const k of Object.keys(lit)) {
+      if (flash[k]) continue;
+      if (at - lit[k] < FLASH_MS) flash[k] = "fading"; else delete lit[k];
+    }
+    if (rose) cx?.timer?.after(CHIP_FRAME_MS, () => { if (!this.closed) { this.top?.set_props({ key: this.pk }); this.chipsDrawn?.(); } });
+    this.chipFlash = flash;
+    const tier = this.geo?.tier;
+    return { counts: n, flash, round2: this.treeOn(), chips: !tier || tier === "wide" };
+  }
+  // ((C2) For L2: the chips stacked in the files strip, as the bar has them (drawn there below wide).)
+  // (Drawn with the bar's flashes, chipFlash; L2 may define chipsDrawn() to draw its strip again with the bar.)
+  stripChips(o = {}) { return chipsStack(this.chipsWas ?? chipCounts(this.counts(), this.pic?.unseen ?? 0), this.chipFlash ?? {}, { act: this.act, ...o }); }
   // Whether pointer event E (the root's window observer: E.local_position in the root's px) is over the process Inspector.
+  // ((C2, the owner's bug: no hint over Whole Mac's process Inspector) E.local_position is in Herdr's px, which the window's
+  // zoom scales (canvas.js local()): taken back to comet's own px first; the Inspector's box is where it's drawn (dropBox).)
   overInsp(e) {
-    const l = e?.local_position, r = this.panelRect(), pane = this.form === "pane";
+    const l = e?.local_position, r = this.dropBox(), pane = this.form === "pane", z = this.zoom || 1;
     if (!l || !r || ![l.x, l.y, r.x, r.y, r.w, r.h].every(Number.isFinite)) return false;
-    const x = l.x - (pane ? PANE_EDGE : EDGE), y = l.y - (pane ? PANE_TOP_H + PANE_EDGE : TOP_H + GAP);
+    const x = l.x / z - (pane ? PANE_EDGE : EDGE), y = l.y / z - (pane ? PANE_TOP_H + PANE_EDGE : TOP_H + GAP);
     return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
+  }
+  // ((C2) The process Inspector's box in the map's px: L2's geo.procs (a column, or its strip and its slid-out box) when the
+  // round 2 layout gives one, else where the Inspector is placed (panelRect).)
+  dropBox() {
+    const g = this.geo?.procs, b = g?.box ?? (g && Number.isFinite(g.x) ? g : null), o = g?.open && g.overlay ? g.overlay : null;
+    const r = o ?? b ?? g?.strip ?? null;
+    return r && [r.x, r.y, r.w, r.h].every(Number.isFinite) ? r : this.panelRect();
+  }
+  // ((C2) While a HEAP row from RAM is over Whole Mac's process Inspector: an amber outline round the Inspector's box,
+  // whatever it shows (empty with its drop outline, its comets, a process or a file picked), over everything, taking no
+  // pointer; the hint line says what letting go does. (Another space's view outlines its whole map: heapOver.))
+  heapOutline() {
+    if (!this.heapInsp || !isMac(this.space?.id) || this.macNo) return null;
+    const r = this.dropBox();
+    if (!r || ![r.x, r.y, r.w, r.h].every(Number.isFinite)) return null;
+    return div().id("comet-drop-insp").absolute().left(r.x).top(r.y).w(r.w).h(r.h).rounded(10 * U).border(2 * U).border_color(AMBER).bg(alpha(AMBER, 0.05));
   }
   // (FTop2) The terminals comet-core records in Whole Mac (track --space mac, no change): this.macTerms, [] while it can't
   // say (an engine without Whole Mac).
@@ -1661,6 +1843,8 @@ export class Monitor {
     if (el.startsWith("insp-proc:")) this.spreadHover(on ? String(it.pid ?? "") || null : undefined, el, cx);
     // ((FW) Whole Mac: a recorded terminal's top row under the pointer shows its ✕.)
     if (el.startsWith("insp-proc:") && isMac(this.space?.id)) this.macHotAt(String(it.pid ?? ""), on, cx);
+    // ((C2) A tab under the pointer shows its + (tabHotAt).)
+    if (/^top-tab(-name|-join)?:/.test(el)) this.tabHotAt();
     const top = this.topHover(), drop = Boolean(this.note && top && this.note.on !== top.el);
     if (drop) this.note = null;
     this.showHint(drop);
@@ -1833,6 +2017,9 @@ export class Monitor {
       case "smore": return { text: `${num(it.count)} more touched elsewhere in ${space} aren't drawn here (a click on the path's first part shows them on the map)` };
       // (FTop) A tab, its ✕, the "+N" of those left out.
       case "tab": case "tab-x": { const t = this.tabsNow().find(x => x.id === it.tab); return t ? this.tabHint(t, it.kind === "tab-x") : null; }
+      // ((C2) A tab's + or ✕ for this view, the Row life stepper.)
+      case "tab-join": { const t = this.tabsNow().find(x => x.id === it.tab); return t ? this.joinHint(t) : null; }
+      case "rowlife": return this.rowLifeHint(it.part);
       case "tab-more": return { text: `${num(it.n ?? 0)} more spaces comet records don't fit here`, click: "list the spaces" };
       // (FTop2) The "…" button.
       case "overflow": return { text: `What doesn't fit in this bar: ${this.overItems().map(x => x.label).join(", ")}`, click: "the menu" };
@@ -1921,12 +2108,15 @@ export class Monitor {
       mark: this.space ? { name: shown(pic?.space?.name ?? this.space.name) } : null, menu: this.menu?.kind ?? null, follow: Boolean(this.canvas?.followOn), look: Boolean(this.look), places: p => { this.menuAt = p; },
       track: this.tracked() ? { label: shown(this.tracked().label) } : null, see: this.see.panels,
       closable: Boolean(this.space) && (pane || (!this.space.missing && this.state !== "none")), drawn: ids => { drawn = ids; },
-      filters: this.space && this.state !== "remote" ? { ...this.filters.bar(), counts: this.counts() } : null, chipsAt: right => { this.chipsRight = right; },
+      filters: this.space && this.state !== "remote" ? { ...this.filters.bar(), ...this.chipsBar(cx) } : null, chipsAt: right => { this.chipsRight = right; },
       // ((FTop) The tabs in the layout and in panes TABS_MIN wide or wider; the counts drawn, to tell when they change.)
-      tabs: tabsShow(this.form, this.winW) ? this.tabsNow() : null, tabsDrawn: ids => { this.tabsDrawn = ids; },
+      tabs: tabsShow(this.form, this.winW) ? this.tabsJoin() : null, tabsDrawn: ids => { this.tabsDrawn = ids; }, tabHot: this.tabHot ?? null,
       // ((FTop2) What gave way into the "…" menu.)
       overflow: ids => { this.overGone = ids; } }, this.act);
     if (!this.overGone?.length && this.menu?.kind === "overflow") cx?.timer?.after(0, cx => this.closeMenu(cx));
+    // ((C2) The spaces polled in the background follow the tabs (bgSync), checked as they change.)
+    const pk = this.pollKey();
+    if (pk !== this.pollWas) { this.pollWas = pk; cx?.timer?.after(0, cx => this.bgSync(cx)); }
     this.countsKey = JSON.stringify(this.counts());
     // (A part of the path under the pointer that isn't drawn now, folded into "…" or gone: its words let go.)
     if (this.hovers.some(h => /^top-path/.test(h.el) && !drawn.includes(h.el))) cx?.timer?.after(0, () => {
@@ -3724,6 +3914,9 @@ export class Monitor {
     map = map.child(this.over).child(this.lines);
     // ((U2) The drag over this pane: an amber outline round its map, over everything in it, taking no pointer.)
     if (heap && this.heapOver && !isMac(this.space?.id)) map = map.child(div().id("comet-drop").absolute().left(0).top(0).size_full().rounded(10 * U).border(2 * U).border_color(AMBER));
+    // ((C2) Whole Mac: round its process Inspector while the row is over it.)
+    const dropIn = heap && this.heapOver ? this.heapOutline() : null;
+    if (dropIn) map = map.child(dropIn);
     const col = v_flex().id("comet-mapcol").flex_1().min_w(0).h_full().overflow_hidden().child(map).child(this.strip);
     let root = v_flex().id("comet").relative().size_full().bg(BG).text_color(FG)
       .track_focus(this.kb).key_context("Comet").on_key_down((e, cx) => this.onKey(e, cx))
