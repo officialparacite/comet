@@ -729,10 +729,10 @@ impl Build<'_> {
         // touches are entries of their own (`touched_entry`), never summed
         // here too (the review of E8, its finding 2). That listing ages like
         // any touch: past ROW_LIFE_AND_HISTORY_NS it isn't sent (its count,
-        // `more`, `why` and dots are), so it names no circle, nor does a
-        // trail or a circle's files name the box for it (the review of E9,
-        // its finding 10: `git status` listing .git at 09:00 kept git's
-        // circle in every picture all day).
+        // `more`, `why` and dots are), so it names no circle (the review of
+        // E9, its finding 10: `git status` listing .git at 09:00 kept git's
+        // circle in every picture all day). A listing makes no trail step,
+        // place or box of a circle's, so nothing else names it.
         let own = l.nodes[n].state.as_deref().filter(|t| self.now - t.last <= ROW_LIFE_AND_HISTORY_NS);
         if let Some(t) = own {
             e.did = Some(t.did);
@@ -747,9 +747,7 @@ impl Build<'_> {
             }
         }
         e.cells = Some(v);
-        if own.is_some() {
-            self.paths.insert(Spot::In(n), path);
-        }
+        self.paths.insert(Spot::In(n), path);
         (e, touched)
     }
 
