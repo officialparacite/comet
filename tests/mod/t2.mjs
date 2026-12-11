@@ -278,6 +278,12 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
     assert(gr("Cargo.toml")?.gray && gr("Cargo.toml").folded === 0 && gr("src")?.live && !gr("src/lib.rs"), `a gray file shows no +N; src's dead file folded away (level 2) (${named(S2)})`);
     assert.deepEqual(S2.rows.filter(r => r.parent === "").map(r => r.key), [".git", "src", "target/debug", "Cargo.toml"], `gray rows among the live ones, folders first, by name (video 24 26 s) (${named(S2)})`);
   }
+  // (A gray folder of the tree from / holding the space's folder: its +N leaves out the space's own files (its tree shows them).)
+  for (const V of [null, { held: new Set(["\u0000none"]) }]) {
+    const H1 = lay(pic([touch("src/a.rs", AT - 100)], [touch("~/notes.md", AT - 100)]));
+    const H2 = lay(pic([touch("src/a.rs", AT - 100)], [touch("~/notes.md", AT - 100)], { at: AT + 11_000 }), { before: H1, visible: V });
+    assert(H2.row.get("~")?.gray && H2.row.get("~").folded === 1 && H2.row.get("").depth === 0 && H2.row.get("src")?.gray && H2.row.get("src").folded === 1, `~ gray +1 (notes.md, not the space's a.rs), the space alone with src +1 (${V ? "whole path" : "index"}: ${named(H2)}; ${H2.row.get("~")?.folded})`);
+  }
   pass("gray rows' +N: the touched files a gray folder folds (~/projects/testing +2, .git +6, target/debug +2; a gray file none; the index and the whole path alike); a chain split by a second thing inside it keeps its old branch gray under the new chain row (~/projects/ with testing/ +2 gray and notes.md), all dead ~/projects gray +3");
 }
 

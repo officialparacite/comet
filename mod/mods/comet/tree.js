@@ -628,17 +628,19 @@ export function treeLayout(pic, o = {}) {
   // (A live row's words, worked out for the rows shown only: a chain's from below its parent row.)
   for (const r of out) if (r.name === null) r.name = r.node === top ? "/" : !r.node.dir ? shortDigits(r.node.name) : labelOf(r.up ?? null, r.a);
   // ((T2b) A gray folder's +N (checklist 28: `.git/ +6`): the touched files it folds, the picture's entries below its
-  // place that would be rows when alive (none is: it's gray). The index counts them per node (allN); else counted here.)
+  // place that would be rows when alive (none is: it's gray), but in `/`'s tree not those of a space standing alone (its
+  // own tree shows them). The index counts them per node (allN); else counted here.)
   const grays = out.filter(r => r.gray && r.kind === "dir");
-  if (grays.length && ix) for (const r of grays) r.folded = nodes.get(r.a)?.allN ?? 0;
+  const allOf = a => nodes.get(a)?.allN ?? 0;
+  if (grays.length && ix) for (const r of grays) r.folded = allOf(r.a) - (r.tag === "/" ? alone.reduce((n, s) => n + (under(s.folder, r.a) ? allOf(s.folder) : 0), 0) : 0);
   else if (grays.length) {
-    const at = new Map(grays.map(r => [r.a, 0]));
+    const at = new Map(grays.map(r => [r.a, 0])), tagAt = new Map(grays.map(r => [r.a, r.tag]));
     for (const e of [...(pic?.files ?? []), ...(pic?.outside ?? [])]) {
       if (!e || typeof e.path !== "string" || !e.path || (e.folder && !e.folded) || (!isSens(e) && ownOut.size > 0 && ownOut.has(e.path))) continue;
       let a = ABS.get(e.path);
       if (a === undefined) { a = PL.abs(e.path); ABS.set(e.path, a); }
-      const dir = Boolean(e.folded) || placeFolded(e), w = dir ? Math.max(1, Number(e.count) || 0) : 1;
-      for (let q = dir ? a : upA(a); ; q = upA(q)) { const v = at.get(q); if (v !== undefined) at.set(q, v + w); if (q === "/") break; }
+      const dir = Boolean(e.folded) || placeFolded(e), w = dir ? Math.max(1, Number(e.count) || 0) : 1, mineOnly = insideAlone(a);
+      for (let q = dir ? a : upA(a); ; q = upA(q)) { const v = at.get(q); if (v !== undefined && !(mineOnly && tagAt.get(q) === "/")) at.set(q, v + w); if (q === "/") break; }
     }
     for (const r of grays) r.folded = at.get(r.a) ?? 0;
   }
