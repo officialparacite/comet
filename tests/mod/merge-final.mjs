@@ -375,27 +375,34 @@ if (on()) {
   pass(`(FP2 x FW x FP) both Inspectors at their first places, the view Fit between them: opening the group row keeps the zoom at the click, then ${CV.FIT_WAIT_MS} ms on the view glides to the new Fit (${k1 * 16} ms, eased, Fit kept) with the tree between both pinned panels; closing it glides back the same way (${k2 * 16} ms)`);
 }
 
-// ---- 7. (FP2's leave with the Inspectors' rows) the part pointed at gone from under the pointer with a new picture (a comet
-// ---- row whose process went, a files Inspector row whose file went): its light goes at once, as a leave (their hovers are
-// ---- dropped as the Inspectors are drawn again, after the new layout's pointing looked) --------------------------------
+// ---- 7. (FP2's leave with the Inspectors' rows) the part pointed at gone from under the pointer with a new picture (a
+// ---- picked comet's child row whose process went, a files Inspector row whose file went): its light goes at once, as a
+// ---- leave (their hovers are dropped as the Inspectors are drawn again, after the new layout's pointing looked) -------
 if (on()) {
   const w = await treeWorld(), m = w.monitor(), ents = q => [...(q.files ?? []), ...(q.outside ?? [])];
   const rows = w.ids(x => x.startsWith("insp-proc:"));
-  const leaf = rows.find(x => !m.D.procs.some(p => String(p.id).startsWith(`${x.slice(10)}/`)));
-  assert(leaf, `(a comet row with no children: ${rows.length} rows)`);
-  await w.hover(leaf);
+  const parent = rows.find(x => m.D.procs.filter(p => String(p.id).startsWith(`${x.slice(10)}/`)).length >= 2);
+  assert(parent, `(a comet with children: ${rows.length} rows)`);
+  await w.click(parent);
+  await w.frame(5);
+  const kid = w.ids(x => /^insp-child:/.test(x))[0];
+  assert(m.D?.kind === "proc" && kid, `(picked: its Inspector lists its children: ${m.D?.kind})`);
+  await w.hover(kid);
   await w.frame(PT.POINT_DWELL_MS + 10);
-  const pid = leaf.slice(10);
-  assert(m.pointing?.P?.ref === pid && m.pointing.on(), "(resting on it: lit)");
+  const pid = m.pointing?.P?.ref;
+  assert(m.pointing?.P?.kind === "proc" && pid && m.pointing.on(), "(resting on a child's row: lit)");
+  const mine = id => String(id) === pid || String(id).startsWith(`${pid}/`);
   const pic = lastPic();
   pic.seq = m.pic.seq + 1; pic.at = m.now();
-  pic.procs = pic.procs.filter(p => String(p.id) !== pid);
-  for (const e of ents(pic)) if (Array.isArray(e.who)) e.who = e.who.filter(x => x[0] !== pid);
+  pic.procs = pic.procs.filter(p => !mine(p.id));
+  for (const e of ents(pic)) if (Array.isArray(e.who)) e.who = e.who.filter(x => !mine(x[0]));
   w.core.push(pic);
   for (let i = 0; i < 8 && m.pic?.seq !== pic.seq; i++) await w.frame(60);
   await w.frame(5);
-  assert(!w.byId(leaf) && !m.hovers.some(h => h.el === leaf), "(its process gone: its row and its hover gone)");
+  assert(m.D?.kind === "proc" && !w.byId(kid) && !m.hovers.some(h => h.el === kid), "(its process gone: its row and its hover gone, the comet still picked)");
   assert(!m.pointing.P && !m.pointing.on() && m.L.rows.every(r => m.fadeAt("row", r.key) === 1), `its light gone at once, every row back to 1 (${JSON.stringify(m.pointing.P)})`);
+  S.call(w.root, "event", cx => { m.sel = null; m.refresh({ map: true, insp: true, hint: true }, cx); });
+  await w.frame(5);
   // (A files Inspector row whose file goes from the map with the next picture.)
   const f = m.F.rows.find(r => !r.sens && w.byId(`files-row:${r.path}`) && ents(m.pic).filter(e => e.path === r.path).length === 1);
   assert(f, "(a files row)");
@@ -404,14 +411,14 @@ if (on()) {
   assert(m.pointing?.P?.kind === "file" && m.pointing.P.ref === f.path, "(resting on the files row: lit)");
   const pic2 = lastPic();
   pic2.seq = m.pic.seq + 1; pic2.at = m.now();
-  pic2.procs = pic2.procs.filter(p => String(p.id) !== pid);
+  pic2.procs = pic2.procs.filter(p => !mine(p.id));
   pic2.files = pic2.files.filter(e => e.path !== f.path); pic2.outside = pic2.outside.filter(e => e.path !== f.path);
   w.core.push(pic2);
   for (let i = 0; i < 8 && m.pic?.seq !== pic2.seq; i++) await w.frame(60);
   await w.frame(5);
   assert(!w.byId(`files-row:${f.path}`) && !m.pointing.P && !m.pointing.on(), `its file gone: the light gone at once (${JSON.stringify(m.pointing.P)})`);
   noErrors(w);
-  pass("(FP2's leave with the Inspectors' rows) the part pointed at gone from under the pointer with a new picture: a comet row whose process went, a files Inspector row whose file went: the light goes at once, every row back to 1 (their hovers dropped as the Inspectors are drawn again, after the new layout's pointing looked)");
+  pass("(FP2's leave with the Inspectors' rows) the part pointed at gone from under the pointer with a new picture: a picked comet's child row whose process went, a files Inspector row whose file went: the light goes at once, every row back to 1 (their hovers dropped as the Inspectors are drawn again, after the new layout's pointing looked)");
 }
 
 console.log(`\n${passed} sections passed`);
