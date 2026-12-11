@@ -303,7 +303,11 @@ if (obsolete2b("pt.mjs: far out, the tree's bands take their rows' levels (the f
 
 // ---- holds: the comet list and the files list keep their order, the tree its places, while the pointer is on them --------
 {
-  const w = await treeWorld(), m = w.monitor();
+  // ((R2F-c) Round 2's rows: with E8's exact files and T2's row life, Cargo.toml, Cargo.lock, README.md and DESIGN.md
+  // (read 13.8 s before the scene's end) have no rows by then; touched a second before it, they're the live rows the holds
+  // keep, as the boxes were.)
+  const heldPic = () => { const p = lastPic(); for (const e of p.files) if (["Cargo.toml", "Cargo.lock", "README.md", "DESIGN.md"].includes(e.path)) { e.last = p.at - 1000; e.who = (e.who ?? []).map(x => [x[0], x[1], x[2], p.at - 1000]); } return p; };
+  const w = await treeWorld({ pics: [heldPic()] }), m = w.monitor();
   const ids = () => m.D.procs.map(p => String(p.id)), paths = () => m.F.rows.map(r => r.path);
   // (The next picture: the one taken last, a second on, changed by F.)
   const next = f => { const p = JSON.parse(JSON.stringify(m.pic)); p.seq = (m.pic.seq ?? 0) + 1; p.at = m.pic.at + 1000; f(p); w.core.push(p); };
@@ -344,13 +348,16 @@ if (obsolete2b("pt.mjs: far out, the tree's bands take their rows' levels (the f
   next(p => { for (const path of ["NEWS.md", "ZETA.md"]) p.files.push({ path, did: "write", last: p.at - 1, score: 1, who: [[CARGO, "write", 1, p.at - 1]] }); p.files = p.files.filter(e => e.path !== "DESIGN.md");
     const rd = p.files.find(e => e.path === "README.md"); Object.assign(rd, { did: "write", last: p.at - 1, who: [[RUSTC, "write", 1, p.at - 1]] }); });
   await w.frame(); await w.frame(20);
-  assert(m.treeReal?.row?.has("NEWS.md") && !m.treeReal.row.has("DESIGN.md"), "the tree laid out now has NEWS.md and not DESIGN.md");
+  // ((R2F-c) Round 2's fold back: DESIGN.md, gone from the picture, is at most a gray row of the space's first level.)
+  assert(m.treeReal?.row?.has("NEWS.md") && (!m.treeReal.row.has("DESIGN.md") || m.treeReal.row.get("DESIGN.md").gray), "the tree laid out now has NEWS.md, and DESIGN.md no live row");
   assert(m.L.held && !m.L.row.has("NEWS.md") && m.L.row.has("DESIGN.md"), "held: the new row waits, DESIGN.md stays");
   // (Meanwhile the tree's own layout goes on as it would: the next picture with the same rows keeps its rows.)
   const real0 = m.treeReal;
   next(() => {});
   await w.frame(); await w.frame(20);
-  assert(m.L.held && m.treeReal !== real0 && m.treeReal.rows.length === real0.rows.length && m.treeReal.rows.every((r, i) => r === real0.rows[i]), "held, the tree's own layout kept from the one before it (its row objects; not from the held one)");
+  // ((R2F-c) Round 2's row life ends rows within the second: the rows that live on keep their objects.)
+  const same = m.treeReal.rows.filter(r => real0.row.has(r.key));
+  assert(m.L.held && m.treeReal !== real0 && same.length > 10 && same.every(r => r === real0.row.get(r.key)), "held, the tree's own layout kept from the one before it (its row objects; not from the held one)");
   assert(m.L.rows.every(r => r.y === y0.get(r.key)) && m.L.rows.length === y0.size, "every row in its place");
   assert(close(opv(w.byId("row:README.md"), "top"), y0p.get("README.md")) && yAt("README.md") === y0p.get("README.md"), "README.md drawn where it was");
   assert(m.L.row.get("DESIGN.md").color === null && !w.byId("row:NEWS.md"), "DESIGN.md without its light, NEWS.md not drawn");
@@ -360,10 +367,15 @@ if (obsolete2b("pt.mjs: far out, the tree's bands take their rows' levels (the f
   assert.equal(m.L.where("NEWS.md")?.key, "", "a new file's place: the deepest held row it sits in");
   // (The owner's own click on a folder while it's held: it opens at once, held from there.)
   const src = m.L.row.get("src");
-  assert(src.canOpen && !src.open, "src/ closed, can open");
+  // ((R2F-c) Round 2's tree: every folder drawn is open with its live files by the scene's end (none closed to open):
+  // the owner's click closes src/ at once while the tree is held, held from there.)
+  assert(src.canOpen && src.open && m.L.rows.some(r => r.parent === "src"), "src/ open with its live files, can close");
   { const c = w.canvasNode(), e = w.canvasEvent(spot("src")); await w.pointAt(spot("src")); w.bubble(c, "on_mouse_down:left", { button: "left", click_count: 1, ...e }); w.bubble(c, "on_click", { click_count: 1, modifiers: {} }); await w.frame(); }
-  assert(m.L.rows.some(r => r.parent === "src") && m.L.row.get("src").open, "the folder clicked opens at once while the tree is held");
-  assert(m.holds.tree && m.holds.tree.rows.some(r => r.parent === "src"), "held from there");
+  assert(!m.L.rows.some(r => r.parent === "src") && !m.L.row.get("src").open, "the folder clicked closes at once while the tree is held");
+  assert(m.holds.tree && m.holds.tree.rows.some(r => r.key === "src") && !m.holds.tree.rows.some(r => r.parent === "src"), "held from there");
+  // (And a second click opens it at once again, held from there.)
+  { const c = w.canvasNode(), e = w.canvasEvent(spot("src")); await w.pointAt(spot("src")); w.bubble(c, "on_mouse_down:left", { button: "left", click_count: 1, ...e }); w.bubble(c, "on_click", { click_count: 1, modifiers: {} }); await w.frame(); }
+  assert(m.L.rows.some(r => r.parent === "src") && m.L.row.get("src").open && m.holds.tree && m.holds.tree.rows.some(r => r.parent === "src"), "the folder clicked again opens at once while the tree is held, held from there");
   // (And the next picture's new row waits again.)
   const y1 = new Map(m.L.rows.map(r => [r.key, r.y])), y1p = new Map(m.L.rows.map(r => [r.key, yAt(r.key)]));
   next(p => p.files.push({ path: "OMEGA.md", did: "write", last: p.at - 1, score: 1, who: [[CARGO, "write", 1, p.at - 1]] }));
@@ -385,8 +397,11 @@ if (obsolete2b("pt.mjs: far out, the tree's bands take their rows' levels (the f
   await w.frame(POINT_DWELL_MS + 5);
   assert(m.holds.tree && m.L.held, "held a moment after leaving (the grace)");
   await w.frame(TREE_GRACE_MS);
-  assert(!m.holds.tree && !m.L.held && m.L === m.treeReal && ["NEWS.md", "ZETA.md", "OMEGA.md"].every(k => m.L.row.has(k)) && !m.L.row.has("DESIGN.md"), "let go: the tree as it is now");
-  assert(m.L.row.get("$TMPDIR").y > y1.get("$TMPDIR") && yAt("$TMPDIR") > y1p.get("$TMPDIR") && close(opv(w.byId("row:$TMPDIR"), "top"), yAt("$TMPDIR")) && op(w.byId("row:$TMPDIR"), "spring")?.[1] === "top", "the rows below moved to their new places (gliding on their springs)");
+  assert(!m.holds.tree && !m.L.held && m.L === m.treeReal && ["NEWS.md", "ZETA.md", "OMEGA.md"].every(k => m.L.row.has(k)) && (!m.L.row.has("DESIGN.md") || m.L.row.get("DESIGN.md").gray), "let go: the tree as it is now (DESIGN.md at most gray: fold back)");
+  // ((R2F-c) In round 2's tree $TMPDIR is above the space's rows (the space sits in it): a row below the new ones moves,
+  // on the file list (L2's places: T2's own y isn't where round 2b draws a row).)
+  const iN = m.L.rows.findIndex(r => r.key === "NEWS.md"), mv = m.L.rows.slice(iN + 1).find(r => y1.has(r.key) && w.byId(`row:${r.key}`))?.key;
+  assert(mv && yAt(mv) > y1p.get(mv) && close(opv(w.byId(`row:${mv}`), "top"), yAt(mv)) && op(w.byId(`row:${mv}`), "spring")?.[1] === "top", `the rows below moved to their new places (gliding on their springs): ${mv}`);
   noErrors(w);
   pass("holds: the comet list and the files list keep their order (new rows wait), the tree its places (a new row waits, a gone row stays without its light, the hovered row stays under the pointer); leaving, each takes its new layout");
 }
