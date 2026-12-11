@@ -47,17 +47,20 @@ export function pointedOf(hovers) {
 export const samePoint = (a, b) => (a ?? null) === (b ?? null) || Boolean(a && b && a.kind === b.kind && a.ref === b.ref);
 
 /** The touches behind layout L (tree mode) of picture PIC, worked out once a layout: by each alive path the map shows
- * (L.rowOf), the processes that touched it (its entry's `who`); by process, the alive paths it touched; the sensitive
- * paths (and those an alert names); each row's place in L.rows. */
-export function touchesOf(L, pic) {
+ * (L.rowOf), the processes that touched it during its life on the map now (its entry's `who`, each process's last touch
+ * at SINCE(path) or after: the reference counts a file's touches since it last came back on the map, hover.py's alive);
+ * by process, the alive paths it touched so; the sensitive paths (and those an alert names); each row's place in L.rows.
+ * SINCE: path -> ms (main.js: view.js Health.since); absent, or a `who` without its times, every toucher counts. */
+export function touchesOf(L, pic, since = null) {
   const by = new Map(), of = new Map(), sens = new Set(), at = new Map(), rowOf = L?.rowOf instanceof Map ? L.rowOf : new Map();
   for (const a of pic?.alerts ?? []) if (typeof a?.path === "string") sens.add(a.path);
   for (const list of [pic?.files, pic?.outside]) for (const e of list ?? []) {
     if (!e || typeof e.path !== "string") continue;
     if (e.sensitive) sens.add(e.path);
     if (!rowOf.has(e.path) || !Array.isArray(e.who)) continue;
-    const ids = [];
-    for (const w of e.who) if (Array.isArray(w) && typeof w[0] === "string") {
+    const ids = [], from = typeof since === "function" ? since(e.path) : -Infinity;
+    // ((FP2) A process whose last touch here came before the path's life now: of an earlier life, not linked.)
+    for (const w of e.who) if (Array.isArray(w) && typeof w[0] === "string" && !(Number.isFinite(w[3]) && w[3] < from)) {
       ids.push(w[0]);
       const l = of.get(w[0]);
       if (l) l.push(e.path); else of.set(w[0], [e.path]);
@@ -112,9 +115,12 @@ export class Pointing {
     this.cur = new Map();
     this.changed = -Infinity;
     this.until = -Infinity;
+    // ((FP2) Since when each path lives on the map now (path -> ms; main.js gives Health.since): its touchers before then
+    // aren't linked. Null: every toucher.)
+    this.since = null;
   }
   // The touches of layout L of picture PIC (kept for that layout).
-  touches(L, pic) { if (!this.T || this.T.L !== L || this.T.pic !== pic) this.T = touchesOf(L, pic); return this.T; }
+  touches(L, pic) { if (!this.T || this.T.L !== L || this.T.pic !== pic) this.T = touchesOf(L, pic, this.since); return this.T; }
   /** Now pointed at: P ({kind, ref} or null) on layout L of picture PIC at NOW (ms). Whether any level can have changed. */
   set(P, L, pic, now) {
     const was = this.lit;

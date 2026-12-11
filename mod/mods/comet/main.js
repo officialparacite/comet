@@ -1757,7 +1757,20 @@ export class Monitor {
       // ((M3) Back on a row while the hold's leftovers flicker: held again, the flicker off at once.)
       else if (el.startsWith("row:") && H.tree?.leftover) H.tree.leftover = null;
     } else if (!on && el.startsWith("row:")) this.treeLeft = Date.now();
+    // ((FP2) Leaving eases back at once: the part pointed at no longer under the pointer, its light goes now (the rest is
+    // for arriving only; the tree's grace keeps its rows' places, not the dimming), as the reference's (hover.py: nothing
+    // lit while the pointer travels).)
+    this.pointLeft(cx);
     if (this.L?.mode === "tree" || this.pointing?.P || H.procs || H.files || H.tree) this.pointSoon(cx);
+  }
+  // ((FP2) What's pointed at let go now when the pointer no longer names it (the parts that read the levels drawn again,
+  // the flow stepped to now first so its ease starts here); what it names next is taken a rest later (pointSoon).)
+  pointLeft(cx) {
+    const pt = this.pointing;
+    if (!pt?.P || samePoint(this.L?.mode === "tree" ? pointedOf(this.hovers) : null, pt.P)) return;
+    const now = this.flowNow();
+    if (this.flow && this.L?.mode === "tree") this.flow.step(now);
+    if (pt.set(null, this.L, this.pic, now)) this.pointShown(cx);
   }
   // ((PT) What's pointed at taken POINT_DWELL_MS after the pointer's last change (one timer at a time).)
   pointSoon(cx) {
@@ -1778,11 +1791,17 @@ export class Monitor {
   // levels drawn again (pointShown), the flow stepped to now first so its ease starts here.)
   pointNow(cx) {
     this.holdsCheck(cx);
-    const pt = this.pointing ??= new Pointing(), P = this.L?.mode === "tree" ? pointedOf(this.hovers) : null;
+    const pt = this.pointing ??= this.pointingNew(), P = this.L?.mode === "tree" ? pointedOf(this.hovers) : null;
     if (samePoint(P, pt.P)) return;
     const now = this.flowNow();
     if (this.flow && this.L?.mode === "tree") this.flow.step(now);
     if (pt.set(P, this.L, this.pic, now)) this.pointShown(cx);
+  }
+  // ((FP2) The pointing part, its links by each path's life on the map now (the boxes' Health: view.js Health.since).)
+  pointingNew() {
+    const pt = new Pointing();
+    pt.since = p => this.filters?.health?.since?.(p) ?? -Infinity;
+    return pt;
   }
   // ((PT) The parts that read the levels: the tree's rows and meters, the flow's tails and heads, both Inspectors.)
   pointShown(_cx) {
@@ -1800,6 +1819,8 @@ export class Monitor {
     const pt = this.pointing;
     if (!pt) return;
     pt.take(this.L?.mode === "tree" ? this.L : null, this.pic);
+    // ((FP2) The part pointed at gone from under the pointer with the new layout: let go now, as a leave.)
+    this.pointLeft(cx);
     const H = this.holds;
     if (!samePoint(this.L?.mode === "tree" ? pointedOf(this.hovers) : null, pt.P) || (this.L?.mode !== "tree" && (H?.procs || H?.files || H?.tree))) this.pointSoon(cx);
   }
@@ -1910,7 +1931,9 @@ export class Monitor {
     let soon = false;
     const u = { now: this.now(), ends: this.lifeFn ? endsOf(L, this.lifeFn) : null, flicker: flickerMs(T.tick_s), dead: deadOf(shared(DEAD)),
       holds: layer === "files" ? held.tree || held.files : held.tree, was, put, after: this.lifeAfter ?? -Infinity, left: this.leftAt(),
-      later: () => { if (!soon && cx) { soon = true; this.lifeTimer(cx, LATER_MS, false); } } };
+      later: () => { if (!soon && cx) { soon = true; this.lifeTimer(cx, LATER_MS, false); } },
+      // ((FP2) A dying row's next loop joins at its window's middle: the rows drawn again then (the one life timer).)
+      soon: ms => { if (cx && ms > 0) this.lifeTimer(cx, ms, false); } };
     if (layer === "rows") { this.lifeHeldDrawn = held.tree; this.lifeU = u; if (cx) this.lifeNext(cx, u); }
     if (layer === "files") this.lifeFilesHeld = held.files;
     return u;

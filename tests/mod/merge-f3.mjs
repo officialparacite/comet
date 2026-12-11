@@ -98,25 +98,28 @@ if (on()) {
 if (on()) {
   for (const key of ["src/a.rs", "src", "$TMPDIR/x", "", "Cargo.toml", "rift-moved-1-2-3"]) {
     const ps = LF.loopsOf(key), lows = LF.lowsOf(key), prod = lows.reduce((a, b) => a * b, 1);
-    assert(ps.length === 3 && ps.every(p => Number.isInteger(p) && p >= 110 && p <= 330) && new Set(ps).size === 3, `${key}: three periods of 110-330 ms (${ps})`);
-    assert(Math.max(...ps) - Math.min(...ps) >= 70, `${key}: spread over the range, one in each third (${ps})`);
-    for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) {
+    assert(ps.length === LF.LOOPS && ps.every(p => Number.isInteger(p) && p >= 110 && p <= 330) && new Set(ps).size === LF.LOOPS, `${key}: ${LF.LOOPS} periods of 110-330 ms (${ps})`);
+    assert(ps.every((p, i) => p >= 110 + i * 220 / LF.LOOPS && p <= 110 + (i + 1) * 220 / LF.LOOPS), `${key}: spread over the range, one in each band (${ps})`);
+    for (let i = 0; i < LF.LOOPS; i++) for (let j = i + 1; j < LF.LOOPS; j++) {
       const r = Math.max(ps[i], ps[j]) / Math.min(ps[i], ps[j]);
       assert([1, 1.5, 2, 2.5, 3].every(k => Math.abs(r - k) > 0.04 * k), `${key}: periods unrelated (${ps[i]} and ${ps[j]}: ${r.toFixed(3)})`);
     }
-    assert(lows.length === 3 && lows.every(l => l >= 0.25 && l <= 0.47) && prod <= 0.12 && prod >= 0.05, `${key}: each loop deep, their product near 0.1 (${lows}: ${prod.toFixed(3)})`);
+    // ((FP2) Deeper (0.15-0.3, the first the deepest), their product near 0.05 once both run.)
+    assert(lows.length === LF.LOOPS && lows.every((l, i) => l >= LF.LOOP_LOWS[i][0] && l <= LF.LOOP_LOWS[i][1]) && lows[0] <= 0.2 && lows.every(l => l >= 0.15 && l <= 0.3) && prod <= 0.06 && prod >= 0.03, `${key}: each loop deep, their product near 0.05 (${lows}: ${prod.toFixed(3)})`);
     assert.deepEqual([LF.loopsOf(key), LF.lowsOf(key)], [ps, lows], `${key}: the same every time`);
   }
   assert.notDeepEqual(LF.lowsOf("src/a.rs"), LF.lowsOf("src/b.rs"), "uneven from row to row");
   const w = await treeWorld(), m = w.monitor(), F = LF.flickerMs(FAST.tick_s), r0 = dyingRows(w, m)[0], end = m.lifeU.ends.get(r0.key);
   await w.frame(Math.round(end - F - m.now()) + 40); await w.frame(70);
   const life = rowLife(w, r0.key), loops = loopsIn(life);
-  assert.equal(loops.length, 3, `${r0.key} in its window: three loops`);
-  assert.deepEqual(loops.map(l => [l.from, l.to, l.period]), LF.loopsOf(r0.key).map((p, i) => [1, LF.lowsOf(r0.key)[i], p]), "each from 1 down to its own low, at its own period");
-  const t = op(life, "transition")?.[2];
-  assert(opv(life, "opacity") === LF.DIE_END.go && t?.duration > 0 && t.duration <= F, `inside the life div going down to ${LF.DIE_END.go} over what's left (${t?.duration} ms)`);
+  assert.equal(loops.length, 1, `${r0.key} in its window's first half: one loop`);
+  assert.deepEqual(loops.map(l => [l.from, l.to, l.period, l.easing]), LF.loopsOf(r0.key).slice(0, 1).map((p, i) => [1, LF.lowsOf(r0.key)[i], p, "ease-in-out"]), "from 1 down to its own low, at its own period, eased in and out");
+  const t = op(life, "transition")?.[2], low = LF.DIE_FRAC * LF.rowLevel(m.L.row.get(r0.key));
+  assert(near(opv(life, "opacity"), low) && t?.duration > 0 && t.duration <= F, `inside the life div going down to ${LF.DIE_FRAC} of its level over what's left (${opv(life, "opacity")}, ${t?.duration} ms)`);
+  await w.frame(Math.max(0, Math.round(end - F * LF.MID - m.now())) + 30);
+  assert.deepEqual(loopsIn(rowLife(w, r0.key)).map(l => [l.to, l.period]), LF.loopsOf(r0.key).map((p, i) => [LF.lowsOf(r0.key)[i], p]), "from its middle on: both loops");
   noErrors(w);
-  pass(`the dying bulb as the reference's flick(): three loops of unrelated periods (110-330 ms, none near a small multiple of another), each deep (${LF.LOOP_LOW}-${LF.LOOP_HIGH}: their product near 0.1), drawn inside the life div going down over the time left`);
+  pass(`the dying bulb as the reference's flick(): ${LF.LOOPS} loops of unrelated periods (110-330 ms, none near a small multiple of another), each deep (${LF.LOOP_LOW}-${LF.LOOP_HIGH}) and eased in and out, the second from the window's middle, drawn inside the life div going down to ${LF.DIE_FRAC} of its level over the time left`);
 }
 
 // ---- one hold: the rows' life reads the pointing part's (holds.tree, holds.files), from the pointer on a row until it
@@ -154,16 +157,16 @@ if (on()) {
   for (let k = 0; k < 40 && m.lifeHolds().tree; k++) await w.frame(16);
   const held = m.holds.tree, life = rowLife(w, r0.key), t = op(life, "transition")?.[2];
   assert(held?.leftover?.keys?.has(r0.key) && m.L.held, "let go: its leftover bulb first, the tree still held (nothing moves meanwhile)");
-  assert.equal(loopsIn(life).length, 3, `${r0.key}: its bulb (three loops)`);
-  assert(opv(life, "opacity") === LF.DIE_END.go && near(t?.duration ?? 0, LF.LEFTOVER_MS, 40), `its life div going down to ${LF.DIE_END.go} over about ${LF.LEFTOVER_MS} ms (${t?.duration})`);
+  assert.equal(loopsIn(life).length, 1, `${r0.key}: its bulb (its first loop)`);
+  assert(near(opv(life, "opacity"), LF.DIE_FRAC * LF.rowLevel(m.L.row.get(r0.key))) && near(t?.duration ?? 0, LF.LEFTOVER_MS, 40), `its life div going down to ${LF.DIE_FRAC} of its level over about ${LF.LEFTOVER_MS} ms (${t?.duration})`);
   const before = m.L.rows.map(r => r.key);
   // (A look at the holds meanwhile (the pointer's rest, another hover): the tree still held till the bulb's end.)
   await w.frame(Math.round(LF.LEFTOVER_MS / 2));
   S.call(w.root, "event", cx => m.holdsCheck(cx));
-  assert(m.holds.tree?.leftover && m.L.row.has(r0.key) && loopsIn(rowLife(w, r0.key)).length === 3, "half way: still held, still flickering");
+  assert(m.holds.tree?.leftover && m.L.row.has(r0.key) && loopsIn(rowLife(w, r0.key)).length >= 1, "half way: still held, still flickering");
   await w.frame(Math.round(LF.LEFTOVER_MS / 2) + 40); await w.frame(50);
   assert(!m.holds.tree && !m.L.held && !m.L.row.has(r0.key) && !w.byId(`row:${r0.key}`), `then it goes, the hold let go (${m.L.rows.length} rows of ${before.length})`);
-  assert.equal(loopsIn(w.tree().root).filter(Boolean).length % 3, 0, "no loops left half");
+  assert(m.L.rows.every(r => [0, 1, LF.LOOPS].includes(loopsIn(rowLife(w, r.key)).length)), "no loops left half");
   noErrors(w);
   pass(`LF's leftovers: a row that ran out while the pointer held the tree stays in place, dimmed, unflickering; once the hold lets go it flickers about ${LF.LEFTOVER_MS} ms (its bulb, the tree still held), then goes`);
 }

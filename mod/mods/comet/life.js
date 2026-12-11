@@ -7,12 +7,14 @@
 //   own with a stable id (`life:<key>`) inside the row, holding the row's frame, fill and parts (and inside the meter,
 //   its colour), so the pointing part's level on the row's own div multiplies with it. A touch brightens it at once (a
 //   rise has no glide: the flash), a sensitive row (red), a gray one and one without ticks stay full.
-// - The dying bulb: over a row's last FLICKER (min(1.5 s, 3 ticks)) its brightness transitions down to DIE_END (Dead
-//   boxes go: 0; gray: a little, the gray look takes over) while three nested opacity loops of uneven, unrelated periods
-//   (from its key, 110-330 ms, each deep: (M3) the reference's flick(), their product dipping near 0.1) flicker it; then
-//   it goes (the layout leaves it out: the rows below close up on their
-//   springs) or turns gray. Loops only while a row dies, never left in the tree; none while held (the pointer holds the
-//   tree's rows: they stay, dimmed) or for a sensitive row.
+// - The dying bulb ((FP2) as the reference's flick(): bright "on" moments falling from the row's level to about a third
+//   of it over the window, uneven dark blinks between, more of them as it ends): over a row's last FLICKER (min(1.5 s,
+//   3 ticks)) its brightness transitions down to DIE_FRAC of its level (not 0: still lit at its end), while nested
+//   opacity loops flicker it, each deep (LOOP_LOWS) and eased in and out (dwelling near both ends: on and off, not a
+//   sine), of unrelated periods (from its key, 110-330 ms): the first from the window's start, the second from its middle
+//   (MID: more blinks as it ends); then it goes (the layout leaves it out: the rows below close up on their springs) or
+//   turns gray. Loops only while a row dies, never left in the tree; none while held (the pointer holds the tree's rows:
+//   they stay, dimmed) or for a sensitive row.
 // - A row's end (ENDS): when its last member's ticks run out (view.js Health.endsAt), a folder row's the last of
 //   everything under it; Infinity when the ticks are stopped or nothing it stands for has a known end.
 import { div } from "gpui-kit";
@@ -23,14 +25,23 @@ export const LIFE_LOW = 0.45;
 export const LIFE_MS = 1000, RISE_MS = 0, GRAY_MS = 300;
 // The dying window: the last FLICKER_TICKS ticks, FLICKER_MAX ms at the most.
 export const FLICKER_MAX = 1500, FLICKER_TICKS = 3;
-// Where the dying brightness ends: Dead boxes go (the row then leaves), gray (the gray row then shows).
-export const DIE_END = Object.freeze({ go: 0, gray: 0.25 });
-// The loops ((M3) the reference's flick(), "a bulb going to die": deep and uneven, not a shimmer): LOOPS of them, each
-// from 1 down to its own low (LOOP_LOW to LOOP_HIGH, by the key) and back, their product dipping near 0.1 at uneven
-// moments; their periods unrelated (one in each of LOOPS bands of LOOP_MIN to LOOP_MIN + LOOP_SPAN ms, by the key, none
-// near a small multiple of another: RATIOS, within RATIO_NEAR), so the dips never fall into a beat.
-export const LOOP_LOW = 0.4, LOOP_HIGH = 0.47, LOOP_MIN = 110, LOOP_SPAN = 220, LOOPS = 3;
+// ((FP2) Where the dying brightness ends, a share of the row's level (the reference's "on" falls from 0.85 to 0.35 of
+// it): the row then goes (Dead boxes go) or turns gray, never fading out first (no empty gap before it goes).)
+export const DIE_FRAC = 0.35;
+// The loops ((FP2) the reference's flick(), "a bulb going to die": deep, uneven blinks, not a shimmer nor a sine): LOOPS of
+// them, the i-th from 1 down to its own low (LOOP_LOWS[i], by the key) and back, eased in and out (LOOP_EASE: Herdr's
+// loop dwells near both ends, so each reads as on and off); their periods unrelated (one in each of LOOPS bands of
+// LOOP_MIN to LOOP_MIN + LOOP_SPAN ms, by the key, none near a small multiple of another: RATIOS, within RATIO_NEAR), so
+// the blinks never fall into a beat. The first runs the whole window; the next from its middle on (MID: more blinks as
+// it ends; a timer redraws the rows then). Measured frame by frame against flick() (30 fps, 200 runs; /tmp sim in
+// fp2-notes): mean 0.49 of the level in the first half (flick 0.49), 0.18 in the second (0.24), dark (< 0.2) 23% then 65%
+// (40%, 67%); merge-f3's three shallow linear loops going to 0: 0.28 and 0.09, dark 32% then 92% (it "stays dark").
+export const LOOP_LOWS = Object.freeze([Object.freeze([0.15, 0.2]), Object.freeze([0.25, 0.3])]), LOOP_EASE = "ease-in-out";
+export const LOOP_LOW = 0.15, LOOP_HIGH = 0.3, LOOP_MIN = 110, LOOP_SPAN = 220, LOOPS = 2;
 export const RATIOS = Object.freeze([1, 1.5, 2, 2.5, 3]), RATIO_NEAR = 0.04;
+// ((FP2) The share of the window after which the next loop joins in, and a timer's slack there (a timer firing a little
+// early still counts as the middle).)
+export const MID = 0.5, MID_SLACK = 20;
 // ((M3) A row that ran out while the pointer held the tree (it stayed, dimmed): its bulb this long once the hold lets go.)
 export const LEFTOVER_MS = 600;
 // A dying row's div drawn for the first time gets the rest of its way a render later (Herdr takes a new element's first
@@ -75,12 +86,13 @@ export function loopsOf(key) {
   }
   return out;
 }
-/** Row KEY's loops' lows (LOOP_LOW to LOOP_HIGH each, by the key: their product near 0.1), one per loopsOf period. */
+/** Row KEY's loops' lows (the i-th within LOOP_LOWS[i], by the key), one per loopsOf period. */
 export function lowsOf(key) {
   let h = Math.imul(hashOf(String(key ?? "")) ^ 0x5bd1e995, 0x01000193) >>> 0;
   const out = [];
   for (let i = 0; i < LOOPS; i++) {
-    out.push(Math.round((LOOP_LOW + ((h & 0xffff) / 0xffff) * (LOOP_HIGH - LOOP_LOW)) * 1000) / 1000);
+    const [lo, hi] = LOOP_LOWS[i];
+    out.push(Math.round((lo + ((h & 0xffff) / 0xffff) * (hi - lo)) * 1000) / 1000);
     h = Math.imul(h ^ (h >>> 13), 0x2c1b3c6d) >>> 0;
   }
   return out;
@@ -127,8 +139,12 @@ export function lifeOf(r, u = null, id = r?.key) {
   if (((lives(r) && r.ticks > 0) || (Number.isFinite(over) && !r.sens)) && !heldIn(r, u) && u?.flicker > 0 && Number.isFinite(u?.now)) {
     const end = Number.isFinite(over) ? over : u.ends?.get(r.key), F = Number.isFinite(over) ? LEFTOVER_MS : u.flicker;
     if (Number.isFinite(end) && end - u.now <= F) {
-      const left = Math.max(0, end - u.now), low = DIE_END[u.dead === "gray" ? "gray" : "go"];
-      dying = { left, loops: loopsOf(r.key), lows: lowsOf(r.key) };
+      // ((FP2) Down to DIE_FRAC of its level (still lit at its end, then it goes or turns gray); the next loop from the
+      // window's middle on, a redraw asked for then while only the first runs.)
+      const left = Math.max(0, end - u.now), low = DIE_FRAC * level, mid = left - F * (1 - MID);
+      const n = mid > MID_SLACK ? 1 : LOOPS;
+      dying = { left, loops: loopsOf(r.key).slice(0, n), lows: lowsOf(r.key).slice(0, n) };
+      if (n < LOOPS) u.soon?.(mid);
       if (prev === undefined) { target = low + (level - low) * clamp01(left / F); u.later?.(); } else target = low;
     }
   }
@@ -146,7 +162,7 @@ export function lifeEl(key, life, w, h, inner) {
   const fade = el => el.opacity(clamp01(life.level)).transition("opacity", { duration: life.ms, easing: "linear" });
   if (!life.dying) return inner(fade(at(div().id(`life:${key}`))));
   let el = inner(at(div()));
-  for (let i = life.dying.loops.length - 1; i >= 0; i--) el = at(div()).loop("opacity", { from: 1, to: life.dying.lows?.[i] ?? LOOP_LOW, period: life.dying.loops[i], easing: "linear" }).child(el);
+  for (let i = life.dying.loops.length - 1; i >= 0; i--) el = at(div()).loop("opacity", { from: 1, to: life.dying.lows?.[i] ?? LOOP_LOW, period: life.dying.loops[i], easing: LOOP_EASE }).child(el);
   return fade(at(div().id(`life:${key}`))).child(el);
 }
 

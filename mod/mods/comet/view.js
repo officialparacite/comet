@@ -131,7 +131,13 @@ export class Health {
       let n = 0;
       if (by) for (const [id, k] of by) { n += Math.max(0, k - (st.by.get(id) ?? 0)); st.by.set(id, Math.max(k, st.by.get(id) ?? 0)); }
       else if (last !== null && (st.last === null || last > st.last)) n = 1;
-      if (n > 0) { const t = Math.max(st.at, last ?? now); st.h = fed(ticksLeft(st.h, st.at, t, T.tick_s), n, T); st.at = t; }
+      if (n > 0) {
+        const t = Math.max(st.at, last ?? now), left = ticksLeft(st.h, st.at, t, T.tick_s);
+        // ((FP2) A touch that brings the box back on the map starts its life again: it lives since the moment the last one
+        // ran out, and the processes that touched it only before then aren't of this life (point.js: the reference's rule).)
+        if (left <= 0 && T.tick_s > 0) st.from = st.at + st.h * T.tick_s * 1000;
+        st.h = fed(left, n, T); st.at = t;
+      }
       if (last !== null) st.last = Math.max(st.last ?? last, last);
     }
     for (const p of this.boxes.keys()) if (!seen.has(p)) this.boxes.delete(p);
@@ -143,6 +149,9 @@ export class Health {
     if (held) { if (now > st.at) st.at = now; return st.h; }
     return ticksLeft(st.h, st.at, now, tick);
   }
+  // ((FP2) Since when PATH's life on the map runs (ms, the pictures' clock): the moment its last life ran out, the touch
+  // after it bringing it back; -Infinity for a box first seen in one picture (all its touches one life, as its ticks).)
+  since(path) { return this.boxes.get(path)?.from ?? -Infinity; }
   // ((LF) When PATH's ticks run out (ms, the pictures' clock), one taken every TICK s: Infinity while stopped (TICK null)
   // or for a path it doesn't know. Reads only.)
   endsAt(path, tick) {
