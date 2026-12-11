@@ -235,17 +235,24 @@ impl Engine {
 
     /// The terminals Whole Mac tracks now (serve's track.json, replay's
     /// `--track`): their families' later events are its; what it recorded
-    /// stays (its record, until it closes).
+    /// stays (its record, until it closes), and so do the names and command
+    /// lines of the processes it holds of a terminal no longer tracked,
+    /// whatever they run next; tracked again, they show what they run.
     pub fn set_tracked(&mut self, terminals: Vec<String>) {
         if self.tracked == terminals {
             return;
         }
-        self.tracked = terminals;
-        for w in &mut self.watched {
-            if w.whole {
-                w.changed();
+        let trail = self.settings.trail;
+        for w in self.watched.iter_mut().filter(|w| w.whole) {
+            for p in w.holds() {
+                match tracks(&terminals, &self.procs, &self.herdr, p) {
+                    false => w.keep_as_is(&self.procs, p),
+                    true => w.tracked_again(&self.procs, p, trail),
+                }
             }
+            w.changed();
         }
+        self.tracked = terminals;
     }
 
     /// Keeps memory bounded while serve runs for days: each watched space
@@ -750,7 +757,7 @@ impl Engine {
         let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
         let trail = self.settings.trail;
         for w in &mut self.watched {
-            let family = takes(w, fam, tracked).unwrap_or(false);
+            let Some(family) = takes(w, fam, tracked) else { continue };
             w.moved(&self.procs, p, family, trail);
         }
     }
@@ -828,9 +835,12 @@ impl Engine {
         (list, skipped, newest)
     }
 
+    /// Process `p` ran another program: its pictures show it (not Whole
+    /// Mac's, unless its terminal is tracked: they keep what it ran then).
     fn touched_family(&mut self, p: Pidx) {
+        let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
         for w in &mut self.watched {
-            if w.stands(p) {
+            if w.stands(p) && (tracked || !w.whole) {
                 w.changed();
             }
         }

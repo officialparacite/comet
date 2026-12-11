@@ -676,7 +676,9 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> Vec<ProcEntry> {
         let Some(rep) = group.iter().copied().max_by_key(|&p| (ps.list[p].start, p)) else { continue };
         let running = shown.iter().any(|&p| ps.list[p].ended.is_none());
         let r = &ps.list[rep];
-        let name = if circle.top { r.name.clone() } else { circle.name.clone() };
+        // Whole Mac: a process no longer tracked as it was then.
+        let (rname, rargv) = w.shown_as(ps, rep);
+        let name = if circle.top { rname.to_string() } else { circle.name.clone() };
         // A record also counts the processes let go (the circle's aggregates).
         let record = shown.is_empty();
         let ended = match running {
@@ -742,9 +744,9 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> Vec<ProcEntry> {
             id: circle.id.clone(),
             pid: r.pid,
             name,
-            argc: r.argv.len(),
+            argc: rargv.len(),
             // (The owner, Dec 10 2026: pictures hide NAME=value values too, as execs does.)
-            argv: exec_args(&r.argv),
+            argv: exec_args(rargv),
             terminal: term,
             tab,
             agent,

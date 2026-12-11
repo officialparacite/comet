@@ -198,6 +198,149 @@ fn tracking_starts_and_stops_and_no_terminal_tracked_means_no_procs() {
     assert!(t.contains(&"usr/local/c".to_string()) && !t.contains(&"usr/local/e".to_string()), "{t:?}");
 }
 
+/// The review of E7 (its issue 1): a process Whole Mac holds shows nothing
+/// it runs after its terminal stops being tracked. t1's shell (10) ran cc
+/// (11) and make (12), which touched files while t1 was tracked; t1 off,
+/// cc execs curl with a header, make execs itself again with a password,
+/// the shell execs ssh: the picture keeps the names and command lines they
+/// had (cc, make, zsh), with cc's record as cc, and no new picture comes.
+#[test]
+fn a_held_process_shows_nothing_it_runs_after_its_terminal_stops_being_tracked() {
+    let mut s = S { e: engine(&["t1"]), seq: 0 };
+    let cc = s.child(1, 10, 11, "cc");
+    let make = s.child(2, 10, 12, "make");
+    s.open(10, &cc, "/Users/o/.npm/x.json", false);
+    s.open(11, &make, "/private/tmp/build/out.o", true);
+    let before = s.pic(1, 100);
+    let mut names: Vec<&str> = before["procs"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();
+    names.sort();
+    assert_eq!(names, ["cc", "make", "zsh"], "{}", before["procs"]);
+    s.e.set_tracked(Vec::new());
+    let off = s.pic(1, 200);
+    let shell = proc(10, 1, "/bin/zsh");
+    s.at(300, &cc, What::Exec { exe: "/usr/bin/curl".into(), args: ["curl", "-H", "Authorization: Bearer abc123", "https://x.example"].map(String::from).to_vec() });
+    s.at(301, &make, What::Exec { exe: "/usr/bin/make".into(), args: ["make", "--password", "hunter2"].map(String::from).to_vec() });
+    s.at(302, &shell, What::Exec { exe: "/usr/bin/ssh".into(), args: ["ssh", "prod-db"].map(String::from).to_vec() });
+    let mac = s.pic(1, 400);
+    let procs = mac["procs"].as_array().unwrap();
+    let text = mac["procs"].to_string();
+    for not in ["curl", "ssh", "Authorization", "abc123", "prod-db", "hunter2", "--password"] {
+        assert!(!text.contains(not), "{not}: run after t1 stopped being tracked: {text}");
+    }
+    assert!(procs.iter().all(|c| c["outside"] != true && c["terminal"] == "t1"), "{text}");
+    let argv = |name: &str| procs.iter().find(|c| c["name"] == name).unwrap_or_else(|| panic!("{name}: {text}"))["argv"].clone();
+    assert_eq!((argv("cc"), argv("make"), argv("zsh")), (serde_json::json!(["cc"]), serde_json::json!(["make"]), serde_json::json!(["zsh"])));
+    let cc_files = &procs.iter().find(|c| c["name"] == "cc").unwrap()["files"];
+    assert!(cc_files.to_string().contains("Users/o/.npm/x.json"), "cc's record stays cc's: {cc_files}");
+    assert_eq!(touched(&mac), touched(&before));
+    assert_eq!(mac["seq"], off["seq"], "nothing new to picture");
+    // Tracked again: what they run now is Whole Mac's from here, each in the
+    // circle its program gives it, as an exec while tracked would have made.
+    s.e.set_tracked(vec!["t1".into()]);
+    let again = s.pic(1, 500);
+    let text = again["procs"].to_string();
+    let named = |name: &str| again["procs"].as_array().unwrap().iter().any(|c| c["name"] == name);
+    assert!(named("curl") && named("ssh") && !named("cc"), "{text}");
+    assert!(text.contains("hunter2") && text.contains("prod-db"), "{text}");
+}
+
+/// The review of E7 (its issue 2): an untracked program renaming a tracked
+/// program's file, hard linking a sensitive file, listing a folder (readdir
+/// on) and renaming a folder leaves Whole Mac as the tracked terminal left
+/// it: each engine loop's gate, the space's own behind it.
+#[test]
+fn an_untracked_programs_renames_links_and_listings_leave_whole_mac_alone() {
+    let mut s = S { e: engine(&["t1"]), seq: 0 };
+    s.e.settings.kinds.push("readdir".into());
+    let cc = s.child(1, 10, 11, "cc");
+    s.open(10, &cc, "/private/tmp/build/out.o", true);
+    let before = s.pic(1, 100);
+    assert_eq!(touched(&before), ["private/tmp/build/out.o"]);
+    // t2's mv, untracked.
+    let mv = s.child(200, 20, 21, "mv");
+    s.at(210, &mv, What::Rename { from: "/private/tmp/build/out.o".into(), to: "/private/tmp/moved.o".into(), existed: false, node: Node::File });
+    s.at(211, &mv, What::Link { from: "/Users/o/.ssh/id_ed25519".into(), to: "/private/tmp/key-copy".into() });
+    s.at(212, &mv, What::Readdir { path: "/private/tmp/build".into() });
+    s.at(213, &mv, What::Rename { from: "/private/tmp/build".into(), to: "/private/tmp/build2".into(), existed: false, node: Node::Folder });
+    let after = s.pic(1, 300);
+    let files = after["files"].to_string();
+    assert_eq!(touched(&after), ["private/tmp/build/out.o"], "{files}");
+    for not in ["moved.o", "key-copy", "build2"] {
+        assert!(!files.contains(not), "{not}: t2's: {files}");
+    }
+    let out = after["files"].as_array().unwrap().iter().find(|f| f["path"] == "private/tmp/build/out.o").unwrap();
+    assert!(out.get("gone").is_none() && out["did"] == "write", "not crossed out: {out}");
+    assert!(after["alerts"].as_array().unwrap().is_empty(), "{}", after["alerts"]);
+    assert_eq!(terminals(&after), ["t1"]);
+    assert!(!after["procs"].to_string().contains("\"mv\""), "{}", after["procs"]);
+    // The same done by t1's own program is Whole Mac's.
+    s.at(400, &cc, What::Link { from: "/Users/o/.ssh/id_ed25519".into(), to: "/private/tmp/key-copy".into() });
+    s.at(401, &cc, What::Readdir { path: "/private/tmp/build".into() });
+    let t1 = s.pic(1, 500);
+    assert!(paths(&t1, "files").iter().any(|p| p == "private/tmp/key-copy"), "{}", t1["files"]);
+    assert_eq!(t1["alerts"].as_array().unwrap().len(), 1, "{}", t1["alerts"]);
+    let build = t1["files"].as_array().unwrap().iter().find(|f| f["path"] == "private/tmp/build").unwrap();
+    assert_eq!(build["did"], "read", "{build}");
+}
+
+/// Behind the engine's gates, Whole Mac's own: its rename, link, delete,
+/// listing and move of a circle do nothing for a process it doesn't take
+/// (`family` false), whoever calls them.
+#[test]
+fn whole_macs_own_gates_refuse_a_process_it_doesnt_take() {
+    use crate::settings::Places;
+    use crate::space::Ctx;
+    let mut s = S { e: engine(&["t1"]), seq: 0 };
+    let cc = s.child(1, 10, 11, "cc");
+    s.open(10, &cc, "/private/tmp/build/out.o", true);
+    s.child(20, 20, 21, "mv");
+    let before = s.pic(1, 100);
+    let set = Settings::defaults(Platform::Mac);
+    let (library, sensitive) = (Places::new(&set.library, "/Users/o", TMP), Places::new(&set.sensitive, "/Users/o", TMP));
+    let ctx = Ctx { home: "/Users/o", tmp: TMP, library: &library, sensitive: &sensitive, half_life_ns: set.half_life_s * crate::time::NS_PER_S as f64, trail: set.trail };
+    let e = &mut s.e;
+    let (mv, held) = (e.procs.find(21, 21 * NS_PER_MS).unwrap(), e.procs.find(11, 11 * NS_PER_MS).unwrap());
+    let w = e.watched.iter_mut().find(|w| w.whole).unwrap();
+    let t = 200 * NS_PER_MS;
+    w.rename_file(&ctx, &e.procs, mv, false, "/private/tmp/build/out.o", "/private/tmp/moved.o", false, t);
+    w.link(&ctx, &e.procs, mv, false, "/Users/o/.ssh/id_ed25519", "/private/tmp/key-copy", t);
+    w.folder_listed(&ctx, &e.procs, mv, false, "private/tmp/build", t);
+    w.delete(&ctx, &e.procs, mv, false, "/private/tmp/build/out.o", t);
+    w.moved(&e.procs, held, false, set.trail);
+    // (Pictured at the same time, so nothing fades between the two.)
+    let after = s.pic(1, 100);
+    for k in ["files", "procs", "alerts", "hidden_reads"] {
+        assert_eq!(after[k], before[k], "{k}");
+    }
+}
+
+/// What Whole Mac keeps of a process no longer tracked goes with that
+/// process: once it has left its circle and its slot went to a new process
+/// (in a terminal tracked now), the picture shows the new one's own.
+#[test]
+fn a_kept_command_line_goes_with_its_process() {
+    let mut s = S { e: engine(&["t1", "t3"]), seq: 0 };
+    let a = s.child(1, 10, 11, "cc");
+    s.open(10, &a, "/private/tmp/a.o", true);
+    s.at(20, &a, What::Exit);
+    let b = s.child(30, 10, 12, "cc");
+    s.open(40, &b, "/private/tmp/b.o", true);
+    s.at(50, &b, What::Exit);
+    s.at(60, &proc(30, 1, "/bin/zsh"), What::Other("lookup".into()));
+    s.e.set_tracked(vec!["t3".into()]);
+    let slot = s.e.procs.find(11, 11 * NS_PER_MS).unwrap();
+    // The older cc leaves the circle (the newer is its record) and its slot is let go.
+    let later = 60 + crate::space::PROC_KEEP_NS / NS_PER_MS + 1_000;
+    s.e.maintain(later * NS_PER_MS);
+    assert!(s.e.procs.list[slot].free, "the older cc let go");
+    let ls = s.child(later + 10, 30, 31, "ls");
+    assert_eq!(s.e.procs.find(31, 31 * NS_PER_MS), Some(slot), "its slot taken again");
+    s.open(later + 20, &ls, "/private/tmp/c.txt", false);
+    let mac = s.pic(1, later + 100);
+    let entry = mac["procs"].as_array().unwrap().iter().find(|c| c["pid"] == 31).unwrap_or_else(|| panic!("{}", mac["procs"])).clone();
+    assert_eq!((entry["name"].as_str(), entry["argv"].clone()), (Some("ls"), serde_json::json!(["ls"])), "{entry}");
+}
+
 #[test]
 fn a_herdr_space_named_mac_wins_and_whole_mac_is_not_added() {
     let mut h = herdr();
