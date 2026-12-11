@@ -300,3 +300,52 @@ if (on()) {
   noErrors(w);
   pass(`(M6, R2F-c and R2F-d with E9b) E9b's real pictures through the merged monitor in order (${list.length}${rp ? " of the replay's peak" : " saved"}): nothing thrown, files_left and outside_left as sent, the badge only when something was left out, no files row for an engine fold without its own listing`);
 }
+
+// ---- 9. (the lead, E9b's item 2 for R2F-c's fakecore) a circle keeps its newest file only while that circle's own `who`
+// ---- time is inside the 35-minute window: a cap that bites keeps a circle's newest 34 minutes old and drops (uncounted)
+// ---- one whose newest is 36 minutes old -------------------------------------------------------------------------
+if (on()) {
+  const at = T0, MIN = 60_000, entry = (path, by, t, o = {}) => ({ path, did: "write", last: t, score: 1, who: [[by, "write", 1, t]], ...o });
+  // (npm's burst: 4,000 newer files inside the window; "young" wrote one file 34 minutes ago, "aged" one 36 minutes ago.)
+  const burst = Array.from({ length: 4000 }, (_, i) => entry(`gen/f${String(i).padStart(4, "0")}.js`, "npm1", at - 60_000 + i));
+  const procs = [proc("npm1", "npm", []), proc("young1", "young", [], { pid: 101 }), proc("aged1", "aged", [], { pid: 102 })];
+  const P = picOf(at, procs, [...burst, entry("src/young.rs", "young1", at - 34 * MIN), entry("src/aged.rs", "aged1", at - 36 * MIN)]);
+  const Q = e9Picture(JSON.parse(JSON.stringify(P))), sent = new Set(Q.files.filter(e => e.did != null).map(e => e.path));
+  assert(sent.has("src/young.rs"), "young's newest (34 minutes old, inside the window) sent whatever the cap");
+  const aged = Q.files.find(e => e.path === "src/aged.rs");
+  assert(!sent.has("src/aged.rs") && aged && !("who" in aged) && !("last" in aged), `aged's newest (36 minutes old) not sent with its touch (listed untouched, as a file of an open folder left out): a circle whose newest touch is past the window keeps nothing (${JSON.stringify(aged)})`);
+  assert(sent.has(`gen/f3999.js`) && sent.size === 4000, `(4,000 sent: npm's newest and young's firm, the newest of the burst: ${sent.size})`);
+  assert.deepEqual([Q.files_left, Q.outside_left], [1, 0], `only the cap's cut counted (the burst's oldest), not aged's file past the window (${Q.files_left})`);
+  // (The window's edge: exactly 35 minutes is inside.)
+  const R = e9Picture(JSON.parse(JSON.stringify(picOf(at, procs, [...burst, entry("src/aged.rs", "aged1", at - 35 * MIN)]))));
+  assert(R.files.some(e => e.path === "src/aged.rs" && e.did != null), "exactly 35 minutes: still its circle's newest, sent");
+  pass("(M6, the lead: fakecore as E9b) a circle keeps its newest file whatever the cap only while its own who time is inside the 35-minute window (34 and 35 minutes kept; 36 dropped, uncounted)");
+}
+
+// ---- 10. (the lead, E9b's item 6 for R2F-c's fakecore) a crossed-out folder the cap leaves out isn't sent, nor what it
+// ---- held (crossed-out files, an untouched crossed-out folder, a folded one's own entry); the sensitive .env it held
+// ---- comes at its exact path; counted: the folder once, each cut entry under it once (E9b's rules_tests
+// ---- e9b_a_crossed_out_folder_the_cap_leaves_out_isnt_sent, its scene) --------------------------------------------
+if (on()) {
+  const at = T0 + 2000, rm = (path, t, o = {}) => ({ path, did: "write", last: t, score: 1, gone: t, who: [["rm1", "write", 1, t]], ...o });
+  const gen = Array.from({ length: 5000 }, (_, i) => rm(`gen/f${String(i).padStart(4, "0")}.js`, T0 + 1000 + Math.floor(i / 10)));
+  const old = [
+    { path: "src/old", folder: true, did: "read", last: T0, score: 1, who: [["rm1", "read", 1, T0]], gone: T0 + 4 },
+    rm("src/old/f0.rs", T0 + 1), rm("src/old/.env", T0 + 2, { sensitive: true }), rm("src/old/f1.rs", T0 + 3),
+    { path: "src/old/sub", folder: true, score: 0, gone: T0 + 3 },
+    { path: "src/old/deps", folder: true, folded: true, why: ["ignored"], count: 9, cells: [9, 0], gone: T0 + 3 },
+  ];
+  const P = picOf(at, [proc("rm1", "rm", [])], [{ path: "src", folder: true, score: 0 }, { path: "src/a.rs", score: 0 }, ...old, ...gen]);
+  const Q = e9Picture(JSON.parse(JSON.stringify(P))), has = p => Q.files.some(e => e.path === p);
+  assert(!has("src/old") && !has("src/old/f0.rs") && !has("src/old/f1.rs"), "the cut crossed-out folder and its cut files not sent");
+  assert(!has("src/old/sub") && !has("src/old/deps"), "nor what else it held: an untouched crossed-out folder, a folded one's own entry");
+  const env = Q.files.find(e => e.path === "src/old/.env");
+  assert(env && env.sensitive && env.gone === T0 + 2 && env.did === "write", `its sensitive .env at its exact path, crossed out (${JSON.stringify(env)})`);
+  assert(has("src") && has("src/a.rs"), "the open folder's listing sent");
+  assert.deepEqual([Q.files_left, Q.outside_left], [1004, 0], `counted once each: src/old, f0, f1 and 1,001 of gen's deletes (${Q.files_left})`);
+  assert.equal(Q.files.filter(e => !e.folded && (e.did != null || e.gone != null) && !(e.folder && e.did == null)).length, 4000, "4,000 touched entries sent");
+  // (Not cut: an unlisted crossed-out folder is no touched entry: sent with the open listing, never counted.)
+  const S2 = e9Picture(JSON.parse(JSON.stringify(picOf(at, [proc("rm1", "rm", [])], [{ path: "src", folder: true, score: 0 }, { path: "src/gone", folder: true, score: 0, gone: T0 }, rm("src/gone/x.rs", T0 - 1)]))));
+  assert(S2.files.some(e => e.path === "src/gone" && e.gone === T0) && S2.files_left === 0, "an unlisted crossed-out folder, nothing cut: sent, uncounted");
+  pass("(M6, the lead: fakecore as E9b) a crossed-out folder the cap leaves out isn't sent, nor its crossed-out files, an untouched crossed-out folder or a folded one's own entry under it; its sensitive .env at its exact path; counted the folder once and each cut entry once (1,004, E9b's scene); an unlisted crossed-out folder is no touched entry");
+}

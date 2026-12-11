@@ -110,7 +110,8 @@ const under = (p, d) => typeof p === "string" && p.startsWith(`${d}/`);
  *   (by its `who` times; (M6) only one whose newest touch is inside the window) always, then crossed-out ones (the newest delete first), then the others whose `last` is at most
  *   WINDOW_MS before AT (the newest first; one with no `last`, a test's shorthand, after them), TOUCHED in all, ties the
  *   space's first, then PIC's order. One left out: a file inside a fold, an outside file and a crossed-out file or folder
- *   have no entry; any other file or folder of a folder shown open is sent untouched (did, last, score and who dropped);
+ *   have no entry ((M6, E9b) a crossed-out folder left out takes everything under it but the entries kept anyway; a
+ *   crossed-out folder is a touched entry only when it was listed itself); any other file or folder of a folder shown open is sent untouched (did, last, score and who dropped);
  *   (E9b) only those the cap left out are counted, once, in files_left or outside_left (a touch past the window drops
  *   uncounted). Trails, places, a circle's files and its `at` name only what's sent with its touch. */
 export function e9Picture(pic, { listed = new Set(), at = pic?.at } = {}) {
@@ -120,9 +121,12 @@ export function e9Picture(pic, { listed = new Set(), at = pic?.at } = {}) {
   for (const f of folds) if (!listed.has(f.path) && files.some(x => under(x?.path, f.path))) for (const k of ["did", "last", "score", "who"]) delete f[k];
   for (const f of folds) if (Number.isFinite(at) && Number.isFinite(f.last) && at - f.last > WINDOW_MS) for (const k of ["did", "last", "score", "who"]) delete f[k];
   const alerted = new Set((pic.alerts ?? []).map(a => a?.path).filter(p => typeof p === "string"));
+  // ((M6, E9b's item 6) A crossed-out folder is a touched entry only when it was listed itself (readdir: its own did):
+  // a folder's delete is no touch, so an unlisted deleted folder is sent with the open listing, never cut or counted.)
+  const touched = e => touchedOf(e) && !(e.folder && e.did == null);
   const all = [];
-  files.forEach((e, i) => { if (touchedOf(e)) all.push({ e, out: false, i }); });
-  outside.forEach((e, i) => { if (touchedOf(e)) all.push({ e, out: true, i }); });
+  files.forEach((e, i) => { if (touched(e)) all.push({ e, out: false, i }); });
+  outside.forEach((e, i) => { if (touched(e)) all.push({ e, out: true, i }); });
   const tie = (a, b) => Number(a.out) - Number(b.out) || a.i - b.i;
   // ((E9b) Each circle's newest touched entry, by its `who` time (else the entry's last), always sent.)
   const newest = new Map();
@@ -150,7 +154,13 @@ export function e9Picture(pic, { listed = new Set(), at = pic?.at } = {}) {
   for (const x of all) if (!kept.has(x.e)) { left.add(x.e.path); if (x.e.gone == null && old(x)) continue; if (x.out) outsideLeft++; else filesLeft++; }
   if (left.size) {
     const inFold = p => folds.some(f => under(p, f.path));
+    // ((M6, E9b's item 6) A crossed-out folder the cap left out isn't sent, nor anything under it (its crossed-out files
+    // and folders, a folded one's own entry, an untouched one) but the touched entries the picture keeps anyway
+    // (sensitive, alerted, a circle's newest, one ranked before it), each an entry of its own at its exact path.)
+    const cut = files.filter(e => e?.folder && e.gone != null && left.has(e.path)).map(e => e.path);
+    const underCut = p => cut.length > 0 && cut.some(d => under(p, d));
     pic.files = files.filter(e => {
+      if (e && underCut(e.path)) return kept.has(e);
       if (!e || !left.has(e.path) || e.folded) return true;
       if (e.gone != null || inFold(e.path)) return false;
       for (const k of ["did", "last", "score", "who"]) delete e[k];
