@@ -7,7 +7,7 @@
 // every place and size was worked out with the layout (tree.js), and only the rows in the view's region are built.
 import { div, svg } from "gpui-kit";
 import {
-  CARD_BG, CARD_STROKE, TILE_BG, FG, MUTED, DIM, RED, SENS_BG, SENS_TEXT, DID_ICON, ICON as ICONS, U, fit, mix, textW,
+  CARD_BG, CARD_STROKE, TILE_BG, FG, MUTED, DIM, RED, SENS_BG, SENS_TEXT, DID_ICON, ICON as ICONS, U, fit, mix, textW, see,
   DEAD_CARD, DEAD_CARD_LINE, DEAD_NAME, DEAD_LINE,
 } from "./look.js";
 import { shown } from "./words.js";
@@ -72,7 +72,8 @@ const asBefore = (r, was) => { const b = was?.get(r.key); return { ...r, color: 
  * picked part's id, fade: the pointing part's hook (kind "row", the row's key) or null, waits: key -> whether its pulse
  * hasn't arrived, was: the rows' last drawn lights}. */
 export function treeContent(L, ui = {}) {
-  const V = ui.view ?? AT_100, z = V.z, kids = [], sel = ui.sel ?? null;
+  // ((M2) Nodes see-through, ui.see, carried by the view to the rows' fills (as draw.js mapContent), Tint washing them.)
+  const V0 = ui.view ?? AT_100, V = ui.see > 0 ? { ...V0, see: ui.see } : V0, z = V.z, kids = [], sel = ui.sel ?? null;
   // (Far out, a row under FAR_PX tall on screen: the rows as bands, one a FAR_PX strip of the screen.)
   if (L.rows.length && L.rows[0].h * z < FAR_PX) return farEl(L, V);
   // (Each row's guide starts at the middle of the row above it in its folder, or at its folder's bottom.)
@@ -109,7 +110,7 @@ function farEl(L, V) {
 // One row, its parts inside it, at its place (gliding there on its top spring while the view isn't zooming).
 function rowEl(r, above, V, picked, fade = null) {
   const z = V.z, c = rowColors(r), h = r.h * z, w = r.w * z;
-  let el = div().id(r.id).absolute().left(r.x * z).top(r.y * z).w(w).h(h).rounded(6 * U * z).bg(c.fill)
+  let el = div().id(r.id).absolute().left(r.x * z).top(r.y * z).w(w).h(h).rounded(6 * U * z).bg(see(c.fill, V.see))
     .border(line(r.sens ? 1.6 : picked ? 1.8 : 1.2, V)).border_color(picked ? FG : c.frame);
   // ((M1) The pointing part's hook: the row's brightness (a div's opacity; 1 when absent).)
   const a = typeof fade === "function" ? fade("row", r.key) : 1;
@@ -134,7 +135,7 @@ function rowEl(r, above, V, picked, fade = null) {
     if (r.folded > 0 && V.small) {
       const label = `+${r.folded}`, bw = textW(label, 11 * U) + 10 * U;
       parts.push(div().absolute().left(w - (ROW_PAD + KIND_W + 4 * U + bw) * z).top(mid - 8 * U * z).w(bw * z).h(16 * U * z).rounded(8 * U * z)
-        .bg(r.gray ? DEAD_CARD : CARD_BG).border(line(1, V)).border_color(c.frame).flex().items_center().justify_center()
+        .bg(see(r.gray ? DEAD_CARD : CARD_BG, V.see)).border(line(1, V)).border_color(c.frame).flex().items_center().justify_center()
         .text_size(11 * U * z).text_color(r.gray ? DEAD_NAME : MUTED).child(label));
     }
   }

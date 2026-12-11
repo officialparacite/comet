@@ -25,7 +25,7 @@ import { View, div, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, spaces, panes, window as hostWindow, settings as hostSettings } from "herdr";
 import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById, layoutWord } from "./words.js";
-import { MAC, MAC_NAME, isMac, tabsOf, tabsShow, tabClick, trackArgs, trackList, kindCounts } from "./tabs.js";
+import { MAC, MAC_NAME, isMac, tabsOf, tabsShow, tabClick, trackArgs, trackList, kindCounts, rowKindCounts } from "./tabs.js";
 // ((FTop2) The "…" menu's rows carry their parts' icons.)
 import { ICON } from "./look.js";
 import { placeOf, keptOf, boundsOf, dragged, freeOf, sideFacing, under, edgeOut, offRoom, gripIds, onScreen, onGrid, chipOf, chipEl, slotEl, SLOT_DIM } from "./panel.js";
@@ -119,7 +119,8 @@ export const LOOK = [
 // Presets; the boxes' own items (Trail style, Trail fade, Launch arcs, Lines, Sizes, Rings, Family, Rest, Wrappers, +N)
 // hidden there. Boxes mode keeps LOOK.)
 export const GROUP_ITEM = { id: "group", kind: "switch", try: "group", label: "Group numbered folders" };
-export const TREE_LOOK = ["map", "dead", "group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "presets"];
+// ((M2) FS's Tint right after the see-throughs, as the contract's list has it.)
+export const TREE_LOOK = ["map", "dead", "group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "see-tint", "presets"];
 export const lookList = map => map === "tree" ? TREE_LOOK.map(id => id === "group" ? GROUP_ITEM : LOOK.find(x => x.id === id)).filter(Boolean) : LOOK;
 // (FS) Tint's words (the hint line's and Settings › Map's).
 export const TINT_WORDS = "a light milky wash over the see-through fills of the map's boxes and folders and of the panels (nothing at 0% see-through)";
@@ -796,8 +797,9 @@ export class Monitor {
   }
   // The kind chips' counts (tabs.js kindCounts) for the picture shown and its visible set, kept while they're the same.
   counts() {
-    const p = this.pic ?? null, V = this.filters?.last ?? null, c = this.countsFor;
-    if (!c || c.p !== p || c.V !== V) this.countsFor = { p, V, n: kindCounts(p, V) };
+    // ((M2) On the tree map its rows (tabs.js rowKindCounts), laid out again with each layout; boxes as FTop built it.)
+    const p = this.pic ?? null, V = this.filters?.last ?? null, L = this.L?.mode === "tree" ? this.L : null, c = this.countsFor;
+    if (!c || c.p !== p || c.V !== V || c.L !== L) this.countsFor = { p, V, L, n: L ? rowKindCounts(L, p) : kindCounts(p, V) };
     return this.countsFor.n;
   }
   // Whether pointer event E (the root's window observer: E.local_position in the root's px) is over the process Inspector.
@@ -827,7 +829,7 @@ export class Monitor {
       else this.say(`${MAC_NAME} couldn't record ${shown(d.label)}: ${a.ok ? `comet-core answered ${a.answer?.kind}` : a.code === "bad_args" ? "this comet-core has no Whole Mac yet" : hostWords(a.message ?? a.code)}`, cx);
     });
   }
-  // A narrow pane's Inspector shows when the owner clicked something, or i showed it, and its \u2715 and Esc hide it.
+  // A narrow pane's Inspector shows when the owner clicked something, and its \u2715 hides it.
   paneInsp() { return this.form === "pane" && !this.paneWide(); }
   // ((FP1) The Inspector floats over the map in every form: the map always fills the view.)
   overMap() { return true; }
@@ -1501,7 +1503,7 @@ export class Monitor {
   // The map's parts at the view's zoom, in its region (the canvas moves them): no handlers of their own, the
   // canvas finds what's under the pointer (canvas.js). Then the hover light, then the circles above them.
   drawWorld(_cx) {
-    if (this.L?.mode === "tree") return treeContent(this.L, { sel: this.sel, view: this.canvas.view(), fade: this.fadeHook(), waits: this.rowWaits(), was: this.rowsWas ??= new Map() });
+    if (this.L?.mode === "tree") return treeContent(this.L, { sel: this.sel, view: this.canvas.view(), fade: this.fadeHook(), waits: this.rowWaits(), was: this.rowsWas ??= new Map(), see: this.see.nodes });
     return this.L ? mapContent(this.L, { act: null, sel: this.sel, home: p => tilde(p, this.home), view: this.canvas.view(), see: this.see.nodes }) : div();
   }
   drawLight(cx) { this.canvas.drawn(cx); return this.canvas.lightEl(); }
@@ -2157,6 +2159,9 @@ export class Monitor {
       const n = dragged(d.kind, d.r0, dx, dy, v.w, v.h, B), w = Math.round(n.w), h = Math.round(n.h);
       r = { x: Math.max(0, Math.min(Math.round(n.x), v.w - w)), y: Math.max(0, Math.min(Math.round(n.y), v.h - h)), w, h };
     }
+    // ((M2) On the dots as the process Inspector (frameMove, FS): its corner moved, the edges it drags resized; on the grid
+    // anywhere, pinned inside the view.)
+    r = snapped(d.kind, r, this.canvas.v, { pinned: !d.grid, vw: v.w, vh: v.h, b: B });
     if (r.x === d.r.x && r.y === d.r.y && r.w === d.r.w && r.h === d.r.h) return;
     d.r = r;
     d.moved = true;

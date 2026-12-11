@@ -13,7 +13,7 @@
  ["S11 the 100% spacing at every zoom", "snap.js", "const { s } = gridOf(v), z = v.z", "const s = 26, z = v.z"],
  ["S12 whole px, off the dots", "snap.js", "const q = n => Math.round(n * 100) / 100;", "const q = n => Math.round(n);"],
  ["S13 the drag not snapped", "main.js", "    r = snapped(d.kind, r, this.canvas.v, { pinned: !d.grid, vw: v.w, vh: v.h, b: this.panelBounds(v) });\n", ""],
- ["S14 pinned taken for on the grid", "main.js", "{ pinned: !d.grid, vw: v.w", "{ pinned: d.grid, vw: v.w"],
+ ["S14 pinned taken for on the grid", "main.js", "{ pinned: !d.grid, vw: v.w, vh: v.h, b: this.panelBounds(v) }", "{ pinned: d.grid, vw: v.w, vh: v.h, b: this.panelBounds(v) }"],
  ["S15 the bounds not given", "main.js", "vh: v.h, b: this.panelBounds(v) });\n    if (r.x === d.r.x", "vh: v.h, b: null });\n    if (r.x === d.r.x"],
  ["S16 the y axis on the x offset", "snap.js", "Y = (at, a, c) => dotNear(at, a, c, v.y, z, s);", "Y = (at, a, c) => dotNear(at, a, c, v.x, z, s);"],
  ["N1 white at 10%", "look.js", "TINT_A = 0.06", "TINT_A = 0.1"],

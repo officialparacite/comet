@@ -302,7 +302,8 @@ pass("every fixture answer replays: one row per key, placed, every drawn path on
   m.relayout();
   await w.click("top-look");
   const look = w.ids(x => x.startsWith("look-row:"));
-  assert.deepEqual(look, ["map", "dead", "group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "presets"].map(x => `look-row:${x}`), `the Look menu in tree mode: ${look}`);
+  // ((M2) FS's Tint right after the see-throughs.)
+  assert.deepEqual(look, ["map", "dead", "group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "see-tint", "presets"].map(x => `look-row:${x}`), `the Look menu in tree mode: ${look}`);
   assert(text(w.byId("look-row:group")).includes("Group numbered folders"), "Group numbered folders");
   await w.click("look-opt:map:boxes");
   assert.equal(w.h.shared.get("comet.map"), "boxes", "Map: boxes written");

@@ -193,14 +193,16 @@ const FM = (await loadMod()).files;
   w.fire(ins, "on_window_mouse_move", { position: { x: 560, y: 340 }, pressed_button: "left" });
   await w.frame(20);
   assert.equal(w.h.sharedWrites.slice(before).filter(x => x[0].startsWith("comet.files")).length, 0, "nothing written while it's dragged");
-  assert(near(m.filesAt().x, P.x + 60, 1e-6) && near(m.filesAt().y, P.y + 40, 1e-6), "it follows the pointer");
+  // ((M2) Onto the dots, as the process Inspector (snap.js): the dot nearest the pointer's place.)
+  const Q = w.mod.snap.snapped("move", { x: P.x + 60, y: P.y + 40, w: P.w, h: P.h }, m.canvas.v);
+  assert(near(m.filesAt().x, Q.x, 1e-6) && near(m.filesAt().y, Q.y, 1e-6) && near(Q.x, P.x + 60, 18) && near(Q.y, P.y + 40, 18), "it follows the pointer onto the dots");
   w.fire(w.byId("comet-files-inspector"), "on_window_mouse_up:left", { position: { x: 560, y: 340 } });
   await w.frame(20);
   const writes = w.h.sharedWrites.slice(before).filter(x => x[0].startsWith("comet.files"));
   assert.equal(writes.length, 1, "written once at the release");
   assert.equal(writes[0][0], "comet.files.layout", "kept for the layout's form");
   const g = writes[0][1].grid?.[m.gridKey()];
-  assert(g && near(g.x, P.x + 60, 0.01) && near(g.y, P.y + 40, 0.01), `its place on the grid for this space: ${JSON.stringify(g)}`);
+  assert(g && near(g.x, Q.x, 0.01) && near(g.y, Q.y, 0.01), `its place on the grid for this space (on the dots): ${JSON.stringify(g)}`);
   assert(!m.filesPinned() && !w.h.shared.get("comet.insp.layout")?.grid?.[m.gridKey()], "still on the grid; the process Inspector's place untouched");
   noErrors(w);
   pass("(FI) the files Inspector on the grid: at first GRID_GAP right of the tree (its rows and pillars), level with its top; a pan moves it with the map, a zoom keeps its on-screen size; a drag of its title moves it, written once at the release as its place on the grid for this space (comet.files.layout), the process Inspector's untouched");

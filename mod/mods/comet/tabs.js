@@ -104,3 +104,19 @@ export function kindCounts(pic, V) {
   }
   return n;
 }
+// ((M2) The tree map's chips count its rows (L.rows, every row, whatever the search or the comet count shows): a row once
+// per kind any touch it stands for has (its members' boxes, kindsOf), a gray or dead row (its ticks run out) left out as
+// a box is; programs' own files aren't rows (they fold into their comet's +N). {read, write, new, gone}.
+export function rowKindCounts(L, pic) {
+  const n = { read: 0, write: 0, new: 0, gone: 0 };
+  if (!Array.isArray(L?.rows) || !pic) return n;
+  const by = new Map();
+  for (const e of [...(pic.files ?? []), ...(pic.outside ?? [])]) if (e && typeof e.path === "string") by.set(e.path, e);
+  for (const r of L.rows) {
+    if (r.gray || r.dead || !r.members?.length) continue;
+    const ks = new Set();
+    for (const p of r.members) { const e = by.get(p); if (e) for (const k of kindsOf(e)) ks.add(k); }
+    for (const k of ks) n[k] += 1;
+  }
+  return n;
+}

@@ -1,0 +1,98 @@
+[
+ [
+  "MF2-1 the files Inspector not snapped",
+  "main.js",
+  "    r = snapped(d.kind, r, this.canvas.v, { pinned: !d.grid, vw: v.w, vh: v.h, b: B });\n",
+  ""
+ ],
+ [
+  "MF2-2 the files Inspector snapped as if pinned on the grid",
+  "main.js",
+  "    r = snapped(d.kind, r, this.canvas.v, { pinned: !d.grid, vw: v.w, vh: v.h, b: B });\n",
+  "    r = snapped(d.kind, r, this.canvas.v, { pinned: true, vw: v.w, vh: v.h, b: B });\n"
+ ],
+ [
+  "MF2-3 the files Inspector's resize without its bounds",
+  "main.js",
+  "    r = snapped(d.kind, r, this.canvas.v, { pinned: !d.grid, vw: v.w, vh: v.h, b: B });\n",
+  "    r = snapped(d.kind, r, this.canvas.v, { pinned: !d.grid, vw: v.w, vh: v.h });\n"
+ ],
+ [
+  "MF2-4 the tree not given Nodes see-through",
+  "main.js",
+  "was: this.rowsWas ??= new Map(), see: this.see.nodes });",
+  "was: this.rowsWas ??= new Map() });"
+ ],
+ [
+  "MF2-5 a tree row's fill not see-through",
+  "treedraw.js",
+  "rounded(6 * U * z).bg(see(c.fill, V.see))\n",
+  "rounded(6 * U * z).bg(c.fill)\n"
+ ],
+ [
+  "MF2-6 the tree's view without the see-through",
+  "treedraw.js",
+  "V = ui.see > 0 ? { ...V0, see: ui.see } : V0",
+  "V = V0"
+ ],
+ [
+  "MF2-7 no Tint in the tree's Look menu",
+  "main.js",
+  "\"see-nodes\", \"see-panels\", \"see-tint\", \"presets\"];",
+  "\"see-nodes\", \"see-panels\", \"presets\"];"
+ ],
+ [
+  "MF2-8 Tint before the see-throughs in the tree's Look menu",
+  "main.js",
+  "\"see-nodes\", \"see-panels\", \"see-tint\", \"presets\"];",
+  "\"see-tint\", \"see-nodes\", \"see-panels\", \"presets\"];"
+ ],
+ [
+  "MF2-9 the tree's chips count the boxes",
+  "main.js",
+  "n: L ? rowKindCounts(L, p) : kindCounts(p, V) };",
+  "n: kindCounts(p, V) };"
+ ],
+ [
+  "MF2-10 the counts kept across layouts",
+  "main.js",
+  "if (!c || c.p !== p || c.V !== V || c.L !== L) this.countsFor",
+  "if (!c || c.p !== p || c.V !== V) this.countsFor"
+ ],
+ [
+  "MF2-11 gray rows counted",
+  "tabs.js",
+  "    if (r.gray || r.dead || !r.members?.length) continue;\n",
+  "    if (!r.members?.length) continue;\n"
+ ],
+ [
+  "MF2-12 a row counted once per touched file",
+  "tabs.js",
+  "    for (const p of r.members) { const e = by.get(p); if (e) for (const k of kindsOf(e)) ks.add(k); }\n    for (const k of ks) n[k] += 1;\n",
+  "    for (const p of r.members) { const e = by.get(p); if (e) for (const k of kindsOf(e)) n[k] += 1; }\n"
+ ],
+ [
+  "MF2-13 a row's kinds its first file's only",
+  "tabs.js",
+  "for (const p of r.members) { const e = by.get(p);",
+  "for (const p of r.members.slice(0, 1)) { const e = by.get(p);"
+ ],
+ [
+  "MF2-14 the outside's boxes not looked up",
+  "tabs.js",
+  "for (const e of [...(pic.files ?? []), ...(pic.outside ?? [])]) if (e && typeof e.path === \"string\") by.set(e.path, e);",
+  "for (const e of [...(pic.files ?? [])]) if (e && typeof e.path === \"string\") by.set(e.path, e);"
+ ],
+ [
+  "MF2-15 the tick row's words name keys again",
+  "settings.js",
+  "the slider beside the comet count is the same (a click on one of its notches).",
+  "the slider beside the comet count is the same (( slower, ) faster)."
+ ],
+ [
+  "MF2-16 (comment only) a narrow pane's Inspector comment",
+  "main.js",
+  "  // A narrow pane's Inspector shows when the owner clicked something, and its \\u2715 hides it.\n",
+  "  // A narrow pane's Inspector shows when the owner clicked something; its \\u2715 hides it.\n"
+ ]
+]

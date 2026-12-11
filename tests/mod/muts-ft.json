@@ -242,7 +242,7 @@
  [
   "F41 the world drawn as boxes in tree mode",
   "main.js",
-  "    if (this.L?.mode === \"tree\") return treeContent(this.L, { sel: this.sel, view: this.canvas.view(), fade: this.fadeHook(), waits: this.rowWaits(), was: this.rowsWas ??= new Map() });\n",
+  "    if (this.L?.mode === \"tree\") return treeContent(this.L, { sel: this.sel, view: this.canvas.view(), fade: this.fadeHook(), waits: this.rowWaits(), was: this.rowsWas ??= new Map(), see: this.see.nodes });\n",
   ""
  ],
  [

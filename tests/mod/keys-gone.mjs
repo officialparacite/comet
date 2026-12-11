@@ -6,7 +6,14 @@
 //   COMET_MOD=<a mod folder> ...      another copy of the mod (tests/mod/mutate.py, COMET_SUITE=keys-gone.mjs)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
-import { world, picture, loadMod, text, opv, S, RIFT, riftSpace } from "./harness.mjs";
+import { world as hworld, picture, loadMod, text, opv, S, RIFT, riftSpace } from "./harness.mjs";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+// ((M2) Every check runs on the boxes map, then again on the tree map (COMET_KEYS_MAP=tree, the second run this file
+// starts at its end): comet has no keys in either.)
+const MODE = process.env.COMET_KEYS_MAP === "tree" ? "tree" : "boxes";
+const world = (o = {}) => hworld({ map: MODE, ...o });
 
 let passed = 0;
 const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
@@ -36,7 +43,9 @@ const setView = async (w, v) => { S.call(w.root, "event", cx => w.monitor().canv
 }
 
 // ---- (FK) a row naming a place moves the view (F3): the Inspector on the grid holds where it was on screen ---------
-{
+// ((M2) The F3 hold's checks read the boxes' geometry (layout.js where, rectOf): boxes only; merge-f2.mjs checks the
+// hold on the tree map.)
+if (MODE === "boxes") {
   const w = await world({ pics: [FAM], claim: false, pin: false }), m = w.monitor(), cv = m.canvas, K = w.mod.canvas;
   await w.frame(600);
   assert(!m.pinned(), "(the Inspector on the grid)");
@@ -106,7 +115,7 @@ const setView = async (w, v) => { S.call(w.root, "event", cx => w.monitor().canv
   noErrors(w);
   pass(`(FK) a comet row naming a place: the view glides there (${steps} steps) with the Inspector on the grid held where it was on screen, the place beside it; from row to row still held; nothing written; the pointer off it, it glides onto its place on the grid (${pts.length - 1} steps) and moves with the map again`);
 }
-{
+if (MODE === "boxes") {
   // Its place written (a drag of its title, the pin) ends the hold: the Inspector where it was put.
   const w = await world({ pics: [FAM], claim: false, pin: false }), m = w.monitor(), cv = m.canvas, K = w.mod.canvas;
   await w.frame(600);
@@ -180,7 +189,8 @@ const snap = (w, m) => JSON.stringify({ sel: m.sel, v: m.canvas.v, folder: m.nav
       // (The keyboard on the monitor, as a press on it gives it: a pane's otherwise stays with its terminal.)
       S.call(w.root, "event", cx => m.claim(cx));
       await w.frame();
-      if (pick) { const f = m.L.order.find(x => x.kind === "file"); await w.click(f.id); assert(m.sel === f.id, "(a file picked)"); }
+      // ((M2) On the tree map a file row picked as its click picks it (main.js select).)
+      if (pick) { const f = m.L.order.find(x => x.kind === "file"); if (MODE === "tree") { S.call(w.root, "event", cx => m.select(f.id, cx)); await w.frame(); } else await w.click(f.id); assert(m.sel === f.id, "(a file picked)"); }
       const s0 = snap(w, m);
       for (const k of OLD) {
         const r = await w.key(...keyOf(k));
@@ -330,4 +340,11 @@ const snap = (w, m) => JSON.stringify({ sel: m.sel, v: m.canvas.v, folder: m.nav
 }
 
 if (S.refused().length) assert.fail(`${S.refused()[0]} (after the last section)`);
-console.log(`\n${passed} sections passed`);
+console.log(`\n${passed} sections passed${MODE === "tree" ? " (the tree map)" : ""}`);
+// ((M2) Then every check again on the tree map, in a run of its own (COMET_MOD passed on).)
+if (MODE === "boxes") {
+  const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], { env: { ...process.env, COMET_KEYS_MAP: "tree" }, encoding: "utf8" });
+  process.stdout.write(r.stdout ?? ""); process.stderr.write(r.stderr ?? "");
+  assert.equal(r.status, 0, "keys-gone.mjs on the tree map");
+  console.log("keys-gone: the boxes map and the tree map both passed");
+}

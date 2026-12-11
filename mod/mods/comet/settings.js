@@ -414,7 +414,7 @@ export class SettingsWindow {
     return [
       row("ticks-start", "start", "Ticks a new box starts with", `An untouched new box lives this many ticks; a box holds ${mostOf(T)} at most (three times this).`, START_STEPS, v => `${v}`),
       row("ticks-feed", "feed", "Ticks a touch feeds", "Each touch of a box gives it this many more ticks.", FEED_STEPS, v => `${v}`),
-      row("ticks-tick", "tick_s", "A tick every", "How often a box loses a tick: the slider beside the comet count is the same (( slower, ) faster). Stopped: no box dies.", TICK_STEPS, tickWords),
+      row("ticks-tick", "tick_s", "A tick every", "How often a box loses a tick: the slider beside the comet count is the same (a click on one of its notches). Stopped: no box dies.", TICK_STEPS, tickWords),
     ];
   }
   // (Part B2) The view settings' rows: each value as the answer gives it (an engine without it: the default, said).
