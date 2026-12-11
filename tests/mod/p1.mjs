@@ -24,7 +24,7 @@ const PANES = [{ pane: "p9", terminal: null, mod: "comet", tab: "tb1", title: "c
 // A tree world W px wide (the layout, or a pane docked beside a terminal), its picture the mac scene's last.
 const treeWorld = async (W = 1920, o = {}) => {
   const pane = Boolean(o.pane), H = o.h ?? (pane ? 900 : 1080);
-  const w = await world({ pics: [o.pic ?? lastPic()], map: "tree", whole: false, first: true, size: [W, H], claim: !pane,
+  const w = await world({ ...(o.spaces ? { spaces: o.spaces } : {}), pics: [o.pic ?? lastPic()], map: "tree", whole: false, first: true, size: [W, H], claim: !pane,
     shared: { "comet.safety": false, ...(pane ? { "comet.panes": { tok1: { pane: "p9", space: RIFT, beside: "p1" } } } : {}), ...(o.shared ?? {}) },
     ...(pane ? { props: { space: RIFT, dock: "tok1" }, panes: PANES } : {}) });
   await w.frame(5); await w.resize(W, H); await w.frame(5);
@@ -340,6 +340,34 @@ if (on("b2")) {
   assert(b.byId("kind-menu") && opv(b.byId("kind-menu:read"), "h") === 28 * U && sizes(b, "kind-menu").includes(13 * U), "and its kinds' menu (28 x 1.25 rows, 13 x 1.25 words)");
   noErrors(b);
   pass("(P1b item 2) tree mode's Look menu and kinds' menu at the videos' px as the \"…\" menu: 4 px under the bar, 28 px rows with 13 px words (the Look's chips and values 12 px, 20 px chips and steps, 28 x 16 switches, the presets' row 52), the Look under the \"…\" and 344 px wide, the kinds' under the chips with 13 px icons; boxes mode's menus as before");
+}
+
+// ---- (P1b) 3. the tab's dot as the videos draw it: FG on the shown tab while its space records, its alerts not seen too
+// ---- (the ⚠ chip says those); a tab not shown: a red dot while its space has alerts not seen, none without -------------
+if (on("b3")) {
+  const API = riftSpace({ id: "sp2", name: "api", index: 2, active: false, folder: "/Users/owner/api" });
+  // (Both recorded: comet-core's open answer names them, the api space with N alerts not seen; comet.open as it shares it.)
+  const both = async (ww, n) => { ww.core.names.sp2 = "api"; ww.core.open.set("sp2", 1); ww.core.unseen.sp2 = n;
+    S.setShared("comet.open", { at: Date.now(), spaces: [{ id: RIFT, name: "rift", unseen: 0 }, { id: "sp2", name: "api", unseen: n }] }); await ww.frame(5); };
+  const P = lastPic(); P.unseen = 3;
+  const w = await treeWorld(1920, { spaces: [riftSpace(), API], pic: P }), m = w.monitor();
+  await both(w, 2);
+  assert.equal(m.pic?.unseen, 3, "(the shown space has 3 alerts not seen)");
+  const live = w.byId(`top-tab-live:${RIFT}`);
+  assert(live && opv(live, "bg") === LK.FG && !w.byId(`top-tab-dot:${RIFT}`), "the shown tab's dot FG with its alerts not seen (not red)");
+  assert(w.byId("top-kind:alert") && text(w.byId("top-kind:alert")).includes("3"), `the ⚠ chip says them (${text(w.byId("top-kind:alert"))})`);
+  const api = w.byId("top-tab-dot:sp2");
+  assert(w.byId("top-tab:sp2") && api && opv(api, "bg") === LK.RED && !w.byId("top-tab-live:sp2"), "a tab not shown: its dot red while its space has alerts not seen");
+  await w.hover(`top-tab:${RIFT}`);
+  assert(w.byId(`top-tab-x:${RIFT}`) && !w.byId(`top-tab-live:${RIFT}`), "the shown tab under the pointer: its ✕ in the dot's place");
+  await w.hover(`top-tab:${RIFT}`, false);
+  noErrors(w);
+  const q = await treeWorld(1920, { spaces: [riftSpace(), API] });
+  await both(q, 0);
+  assert(q.byId(`top-tab-live:${RIFT}`) && opv(q.byId(`top-tab-live:${RIFT}`), "bg") === LK.FG, "no alerts: the shown tab's dot FG");
+  assert(q.byId("top-tab:sp2") && !q.byId("top-tab-dot:sp2") && !q.byId("top-tab-live:sp2"), "a tab not shown, no alerts: no dot");
+  noErrors(q);
+  pass("(P1b item 3) the tab's dot as the videos draw it: FG (\"rift ●\") on the shown tab while its space records, its alerts not seen too (the ⚠ chip says those); a tab not shown, a red dot while its space has alerts not seen and none without; the shown tab's ✕ in the dot's place under the pointer");
 }
 
 console.log(`p1: ${passed} sections passed`);

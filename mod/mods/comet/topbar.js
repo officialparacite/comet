@@ -53,8 +53,10 @@ const slotted = t => Boolean(t.here || t.close || t.unseen > 0);
 const tabMoreW = (n, pane) => 20 + textW(`+${num(n)}`, pane ? TAB_SIZE - 1 : TAB_SIZE);
 
 // The tabs at most ROOM wide (tabs.js fitTabs), as in the videos: rounded boxes, the shown one raised with a green edge.
-// Its slot: the dot (FG while its space records, T.live; red while its space has alerts not seen) or, under the
-// pointer (T.tabHot), its ✕ (stop recording). C2's + / ✕ slot for adding a space as before. {el, w, ids}.
+// Its slot: the shown tab's dot (FG, as the videos' "rift ●", while its space records, T.live; (P1b) FG too while its
+// space has alerts not seen: the ⚠ chip says those), a tab not shown a red dot while its space has alerts not seen (it
+// has no other way to say them), or, under the pointer (T.tabHot), its ✕ (stop recording). C2's + / ✕ slot for adding a
+// space as before. {el, w, ids}.
 export function treeTabs(T, act, pane, room) {
   const h = pane ? PART_H_PANE - 2 : PART_H, size = pane ? TAB_SIZE - 1 : TAB_SIZE, least = 3 * size * 0.6;
   const F = fitTabs(T.tabs, Math.max(0, room), (t, cap) => treeTabW(t, cap, pane), TAB_CAPS_TREE, TAB_GAP, tabMoreW(T.tabs.length, pane));
@@ -83,8 +85,8 @@ export function treeTabs(T, act, pane, room) {
       slot = slot.child(h_flex().id(`top-tab-x:${t.id}`).flex_none().size(18).rounded(9).items_center().justify_center().cursor_pointer()
         .hover(st => st.bg(alpha(RED, 0.16))).child(svg(ICON.close).size(pane ? 9 : 10).text_color(MUTED))
         .on_hover(hov(act, { id: `top-tab-x:${t.id}`, kind: "tab-x", tab: t.id }, 2)).on_mouse_down("left", press(act)).on_click((_e, cx) => act.tabClose(t.id, cx)));
-    } else if (t.unseen > 0) slot = slot.child(div().id(`top-tab-dot:${t.id}`).flex_none().size(TAB_DOT).rounded(TAB_DOT / 2).bg(RED));
-    else if (t.here && T.live) slot = slot.child(div().id(`top-tab-live:${t.id}`).flex_none().size(TAB_DOT).rounded(TAB_DOT / 2).bg(FG));
+    } else if (t.here) { if (T.live) slot = slot.child(div().id(`top-tab-live:${t.id}`).flex_none().size(TAB_DOT).rounded(TAB_DOT / 2).bg(FG)); }
+    else if (t.unseen > 0) slot = slot.child(div().id(`top-tab-dot:${t.id}`).flex_none().size(TAB_DOT).rounded(TAB_DOT / 2).bg(RED));
     return el.child(slot);
   });
   if (F.more > 0) {
