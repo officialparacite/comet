@@ -142,11 +142,12 @@ export function flowTails(L, flow, ui) {
   const J = flow.join;
   if (J && flow.cables.some(c => flow.plugged(c))) {
     kids.push(full(window.paint_path(straight(J, J.inp, JOINED_W), pathPaint(WHITE, JOINED_O * top))));
+    // (Each bead at its own cable's level, as everything its process sends.)
     if (flow.flows(now)) {
-      const cols = flow.cables.filter(c => c.running && c.grown).map(c => c.color), n = Math.min(BEADS_MOST, BEADS * cols.length);
+      const on = flow.cables.filter(c => c.running && c.grown), n = Math.min(BEADS_MOST, BEADS * on.length);
       for (let b = 0; b < n; b++) {
-        const u = ((now / 1000) * BEAD_HZ + b / n) % 1;
-        kids.push(dotEl(J.x + (J.inp.x - J.x) * u, J.y, BEAD_R * text, alpha(cols[b % cols.length], top)));
+        const u = ((now / 1000) * BEAD_HZ + b / n) % 1, c = on[b % on.length];
+        kids.push(dotEl(J.x + (J.inp.x - J.x) * u, J.y, BEAD_R * text, alpha(c.color, Math.min(1, fade("cable", c.id)))));
       }
     }
   }

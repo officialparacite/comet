@@ -261,3 +261,134 @@ function reachOf(el, ox = 0, out = []) {
   assert(f.waits(deep.chain[6], NOW) === NOW + F.RIPPLE_MS * 5 / 12, "a row not shown yet waits till the ripple reaches its parent, the same time a level");
   pass("the ripple's time whatever the depth: 2 levels and 12 both reach their files 0.4 s after leaving /, each level RIPPLE_MS / n, the waits on the same clock");
 }
+
+// ---- drawn (flow.mjs's drawn layers, round 2): cubic cables in their hues through their paints (an ended one dim),
+// ---- Cable width and Glow, the root's port (its colour, white for several), beads on the joined stretch ------------
+{
+  const L = t2L(SPEC), G = geoOf(L), f = new Flow();
+  const procs = [proc("a", "rg", hue("amber"), [["~/p/t/src/main.c", "read", 300]]), proc("b", "nvim", hue("violet"), [["/etc/hosts", "read", 200]], { running: false, ended: NOW - 100 })];
+  f.take(L, { at: NOW, alerts: [], procs }, NOW, { G });
+  const t = settle(f, NOW, F.GROW_MS + 200);
+  const paths = el => walk(el).filter(n => n.kind === "path"), cubics = (el, c) => paths(el).filter(n => paintOf(n).color === c && op(n, "path")[1].calls.some(x => x[0] === "cubic_bezier_to"));
+  const thin = D.flowTails(L, f, { G, now: t }), amberC = cubics(thin, hue("amber")), violetC = cubics(thin, hue("violet"));
+  assert(amberC.length === 1 && violetC.length === 1 && amberC[0].ops.every(o => o[0] !== "opacity"), "one cubic a cable in its hue, no path opacity");
+  assert(op(amberC[0], "path")[1].w === C.lineW(L.tries) && near(paintOf(amberC[0]).o, 1, 1e-9) && near(paintOf(violetC[0]).o, D.ENDED_O, 1e-9), "Cable width thin at first; an ended process's cable dim");
+  const Lk = { ...L, tries: C.tries({ width: "thick", glow: true }) }, thick = D.flowTails(Lk, f, { G, now: t }), ak = cubics(thick, hue("amber"));
+  assert(ak.some(n => op(n, "path")[1].w === C.lineW(Lk.tries)) && ak.length === 1 + C.HALO.length && ak.filter(n => near(paintOf(n).o, C.GLOW_O, 1e-9)).length === C.HALO.length, "thick, and Glow's halos under it");
+  const port = cs => walk(cs).find(n => op(n, "id")?.[1] === "flow-root-port");
+  const p2 = port(D.flowCircles(L, f, { G, now: t }));
+  assert(p2 && op(p2, "bg")[1].startsWith(LK.WHITE.slice(0, 7)), "two cables plugged in: the root's port white");
+  const f1 = new Flow(), L1 = t2L(SPEC);
+  f1.take(L1, { at: NOW, alerts: [], procs: [procs[0]] }, NOW, { G: geoOf(L1) });
+  assert(!port(D.flowCircles(L1, f1, { G: geoOf(L1), now: NOW + 10 })), "no port before a cable reaches the join");
+  const t1 = settle(f1, NOW, F.GROW_MS + 50), p1 = port(D.flowCircles(L1, f1, { G: geoOf(L1), now: t1 }));
+  assert(p1 && op(p1, "bg")[1].startsWith(hue("amber").slice(0, 7)) && near(op(p1, "left")[1] + op(p1, "size")[1] / 2, geoOf(L1).rowBox("/").x, 1e-6), "one: the port its cable's colour, at /'s input");
+  // (Beads: while a running cable touched within 3 s, BEADS a flowing cable on the joined stretch, in its colour.)
+  const beads = el => walk(el).filter(n => op(n, "rounded_full") && op(n, "size")?.[1] === 2 * D.BEAD_R && op(n, "top")?.[1] === f1.join.y - D.BEAD_R);
+  const bd = beads(D.flowTails(L1, f1, { G: geoOf(L1), now: t1 }));
+  assert(bd.length === F.BEADS && bd.every(n => op(n, "bg")[1].startsWith(hue("amber").slice(0, 7)) && op(n, "left")[1] + D.BEAD_R >= f1.join.x - 1e-6 && op(n, "left")[1] + D.BEAD_R <= f1.join.inp.x + 1e-6), `${F.BEADS} beads on the joined stretch, its colour (${bd.length})`);
+  assert(!beads(D.flowTails(L1, f1, { G: geoOf(L1), now: NOW + 300 + C.REST_MS + 10 })).length, "none 3 s after its last touch");
+  pass("drawn: a cubic a cable in its hue through its paint (an ended one dim), Cable width thin or thick and Glow's halos; the root's port once a cable reaches the join (its colour, white for several) at /'s input; beads on the joined stretch in the flowing cables' colours, none 3 s after the last touch");
+}
+
+// ---- every element at its process's level once (merge-f3's and fp's rule, round 2's elements): cable, exit, ripple ---
+// ---- trace, front, flashes, pulse, spark: fade("cable" | "proc", id) taken once, never with the rows' ---------------
+{
+  const L0 = t2L(SPEC.filter(([k]) => k === "/" || k === "~/sp/")), L = t2L(SPEC), f = new Flow();
+  f.take(L0, { at: NOW - 2000, alerts: [], procs: [] }, NOW - 2000, { G: geoOf(L0) });
+  const G = geoOf(L), amber = hue("amber"), sky = hue("sky");
+  f.take(L, { at: NOW, alerts: [], procs: [proc("a", "rg", amber, [["~/p/t/src/main.c", "read", 50]]), proc("c", "cargo", sky, [["~/sp/target/deps/x.o", "write", 50]])] }, NOW, { G });
+  const alphaOf = c => parseInt(String(c).slice(7, 9) || "ff", 16) / 255;
+  const levels = (el, color) => walk(el).flatMap(n => {
+    if (n.kind === "path") { const p = paintOf(n); return p?.color === color ? [["path", p.o]] : []; }
+    const bg = op(n, "bg")?.[1], bc = op(n, "border_color")?.[1], out = [];
+    // (Round fills: exits, the ripple's front, sparks, beads; not the pillars' spectrum strips, which are no process's.)
+    if (typeof bg === "string" && bg.startsWith(color.slice(0, 7)) && op(n, "rounded_full")) out.push(["fill", alphaOf(bg)]);
+    if (typeof bc === "string" && bc.startsWith(color.slice(0, 7))) out.push(["border", alphaOf(bc)]);
+    return out;
+  });
+  const fade = (k, r) => k === "proc" || k === "cable" ? (r === "a" ? 0.22 : 1) : k === "row" ? 0.22 : 1;
+  for (const at of [NOW + 120, NOW + F.RIPPLE_MS + 60, NOW + F.RIPPLE_MS + F.SPARK_MS + 40]) {
+    f.step(at);
+    const lit = D.flowTails(L, f, { G, now: at }), faded = D.flowTails(L, f, { G, now: at, fade });
+    for (const [who, color, k] of [["rg (faded)", amber, 0.22], ["cargo (lit)", sky, 1]]) {
+      const a = levels(lit, color), b = levels(faded, color);
+      assert(a.length >= 2 && a.length === b.length, `${who} at +${at - NOW} ms: its elements drawn (${a.length}, ${b.length})`);
+      a.forEach(([kind, o], i) => assert(b[i][0] === kind && Math.abs(b[i][1] - o * k) <= 0.021, `${who} at +${at - NOW} ms: its ${kind} at its level once (${o.toFixed(3)} -> ${b[i][1].toFixed(3)}, ${k} wanted)`));
+    }
+  }
+  pass("every element a process sends at its level once: cables, exits, the ripple's trace, front and flashes, the folded row's pulse, sparks and where they land at fade(\"cable\" | \"proc\", id), never times the rows'");
+}
+
+// ---- the monitor (flow.mjs's, round 2): tree mode's parts draw the flow from its geometry source, one frame timer at
+// ---- most while it moves, none when still; follow hands the newest ripple's row to followTo once; rows shown drawn --
+{
+  const TX = 300, RX = 900, ROW_H = 30;
+  const treeL = spec => {
+    const rows = [], row = new Map();
+    spec.forEach(([key, kind, parent = null], i) => {
+      const depth = parent == null ? 0 : row.get(parent).depth + 1, x = TX + depth * 25, y = 40 + i * 34;
+      const r = { id: `row:${key}`, key, path: key, root: "", depth, kind, name: key.split("/").pop() || "space", open: kind === "dir", folded: 0, group: 0,
+        members: [key], by: null, did: null, sens: false, ticks: 10, meter: 1, dead: false, parent, x, y, w: RX - x, h: ROW_H,
+        inp: { x, y: y + ROW_H / 2 }, out: { x: RX, y: y + ROW_H / 2 }, guideX: parent == null ? null : TX + (depth - 1) * 25 + 8 };
+      rows.push(r); row.set(key, r);
+    });
+    const h = 40 + spec.length * 34 + 40;
+    return { mode: "tree", rows, row, rowOf: new Map(rows.map(r => [r.path, r.key])), prism: { x: 40, y: 20, w: 34, h: h - 40, inp: { x: 40, y: h / 2 } },
+      pillar: { x: RX + 80, y: 20, w: 34, h: h - 40, out: { x: RX + 114, y: h / 2 } }, circles: [], w: RX + 114, h, tries: C.tries(null) };
+  };
+  const fam = picture("families"), w = await world({ pics: [JSON.parse(JSON.stringify(fam))] });
+  w.open();
+  await w.frame();
+  const m = w.monitor(), timers = () => w.h.timers.filter(t => !t.cancelled && /flowWait/.test(String(t.fn))).length;
+  assert(!w.byId("flow-tails") && !m.flow?.cables?.length && timers() === 0, "boxes mode: no flow, no flow timer");
+  const spec = [["", "dir"], ["src", "dir", ""], ["src/a.rs", "file", "src"], ["src/b.rs", "file", "src"], ["src/c.rs", "file", "src"], ["src/d.rs", "file", "src"], ["target", "dir", ""], ["Cargo.toml", "file", ""]];
+  const lay0 = m.canvas.lay.bind(m.canvas);
+  m.canvas.lay = (pic, o) => { const Lb = lay0(pic, o), T = treeL(spec); return Object.assign(Lb, { mode: "tree", rows: T.rows, row: T.row, rowOf: T.rowOf, prism: T.prism, pillar: T.pillar, circles: [], w: Math.max(Lb.w, T.w), h: Math.max(Lb.h, T.h) }); };
+  const follows = [];
+  m.followTo = (key, cx) => { follows.push([key, Boolean(cx?.timer)]); };
+  S.call(w.root, "event", cx => { m.relayout(); m.refresh({ map: true, insp: true, hint: true }, cx); });
+  await w.frame();
+  const G = m.flowG(), root = G.rowBox("");
+  assert(m.flow.cables.length >= 2 && m.flow.cables.every(c => c.J.x === root.x - F.JOIN_IN && c.J.y === root.y + root.h / 2), `every cable into the root's input (${m.flow.cables.length})`);
+  assert(w.byId("flow-tails") && w.byId("flow-circles") && w.byId("flow-prism") && G.stand, "tree mode: the flow's parts drawn, from the stand-in geometry until L2's");
+  assert.deepEqual(m.L.circles.map(c => c.id).sort(), m.flow.cables.map(c => c.id).sort(), "the heads are the layout's circles");
+  assert.equal(timers(), 1, "growing: one frame timer");
+  S.call(w.root, "event", cx => m.canvas.redraw({ comets: true }, cx));
+  await w.frame();
+  assert.equal(timers(), 1, "a draw in between asks for no second timer");
+  let most = 0;
+  for (let k = 0; k < 400 && timers(); k++) { await w.frame(16); most = Math.max(most, timers()); }
+  assert(most === 1 && timers() === 0 && !m.flow.moving(m.flow.now), `one timer at most (${most}), none when still`);
+  // (Another picture: a new touch's ripple, one frame timer; follow told its row once, with the frame's cx.)
+  const next = JSON.parse(JSON.stringify(fam)); next.seq = (fam.seq ?? 1) + 1; next.at = m.now();
+  next.procs.find(p => p.name === "rustc").places = [["src/c.rs", "write", next.at - 10]];
+  for (const p of next.procs) if (p.trail?.length) p.trail = p.trail.map(([q]) => [q, next.at - 50]);
+  follows.length = 0;
+  w.core.push(next);
+  await w.frame(); await w.frame(10);
+  assert(m.flow.pic?.seq === next.seq && m.flow.L === m.L && m.flow.ripples.some(r => r.key === "src/c.rs"), "the new picture's layout and its ripple in the flow");
+  const rips = m.flow.ripples.slice();
+  let most2 = 0;
+  for (let k = 0; k < 6; k++) { most2 = Math.max(most2, timers()); await w.frame(16); }
+  assert(most2 === 1, `one frame timer while it ripples (${most2})`);
+  // (Ripples starting together: follow tells the last of them, the newest by flow.newest's rule.)
+  const order = [...new Set(rips.map(r => r.start))].sort((a, b) => a - b).map(t => rips.filter(r => r.start === t).at(-1).key);
+  assert(follows.filter(([k]) => k === "src/c.rs").length === 1 && follows.every(([, t]) => t) && new Set(follows.map(([k]) => k)).size === follows.length, `follow: each newest ripple's row to followTo once, with a cx (${JSON.stringify(follows)})`);
+  const told0 = follows.length;
+  for (let k = 0; k < 400 && timers(); k++) await w.frame(16);
+  assert(told0 >= 1 && follows.length >= told0, "told as each starts");
+  assert.deepEqual(follows.map(([k]) => k), order, `in the order the ripples start, the newest last (${order} vs ${follows.map(([k]) => k)}; ${rips.map(r => r.start - rips[0].start)})`);
+  const told = follows.length;
+  for (let k = 0; k < 10; k++) await w.frame(16);
+  assert(timers() === 0 && follows.length === told, `still again; follow told nothing more (${timers()}, ${JSON.stringify(follows)}, ${m.flow.ripples.map(r => r.key)})`);
+  // (Rows that waited to show: drawn again as they show.)
+  const shown0 = w.h.setProps.length;
+  m.flow.waiting.set("src/d.rs", m.flow.now + 20);
+  S.call(w.root, "event", cx => m.flowNext(cx));
+  for (let k = 0; k < 4; k++) await w.frame(16);
+  assert(w.h.setProps.slice(shown0).some(v => v === m.mapPart.world.view || v?.view === m.mapPart.world.view), "a row that waited: the rows drawn again as it shows");
+  if (w.h.errors.length) throw w.h.errors[0];
+  assert.deepEqual(S.refused(), [], "nothing Herdr refuses");
+  pass("the monitor: boxes mode unchanged; in tree mode the flow's parts drawn from its geometry source, every cable into the root, one frame timer at most while it moves, none when still; follow hands the newest ripple's row to followTo once with the frame's cx; a row that waited drawn as it shows");
+}
