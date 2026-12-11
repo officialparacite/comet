@@ -78,7 +78,7 @@
   "  const H = new Health();"
  ],
  [
-  "T13 a dead box in the whole space keeps its old brightness",
+  "T13 a dead box still drawn keeps its old brightness (since GR1: a comet resting on it; the whole space grays it)",
   "layout.js",
   "    if (it.did) it.s = REST + (1 - REST) * it.bar;",
   "    if (it.did && it.bar > 0) it.s = REST + (1 - REST) * it.bar;"
@@ -156,10 +156,10 @@
   ""
  ],
  [
-  "T26 the ticks not compared: a preset lit on other ticks",
+  "T26 the ticks not compared: a preset lit on other ticks (sameIn's: tree mode's presets, same() not asked there)",
   "settings.js",
-  "  && TICK_KEYS.every(k => ticksOf(p.ticks)[k] === ticksOf(c.ticks)[k]) && deadOf(p.dead) === deadOf(c.dead);",
-  "  && deadOf(p.dead) === deadOf(c.dead);"
+  "  if (!(TICK_KEYS.every(k => ticksOf(p.ticks)[k] === ticksOf(c.ticks)[k]) && deadOf(p.dead)",
+  "  if (!(deadOf(p.dead)"
  ],
  [
   "T27 comet.ticks off its steps taken as it is",
