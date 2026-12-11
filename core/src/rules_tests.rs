@@ -2854,11 +2854,12 @@ fn e9_a_folded_folders_entry_is_the_folders_own_state_only() {
     assert_eq!(git["who"].as_array().unwrap().len(), 1);
     assert_eq!((&git["who"][0][1], &git["who"][0][2], &git["who"][0][3]), (&Value::from("read"), &Value::from(1), &Value::from(30)), "its own listing once");
     assert_eq!(file(&p, ".git/objects/ab/cd")["did"], "write", "its files still their own");
-    // Past the window (E9b: 35 minutes) its files' touches aren't sent; its
-    // own entry, not a touched entry, is sent with its own listing and
-    // counted in nothing.
+    // Past the window (E9b: 35 minutes) its files' touches aren't sent, nor
+    // its own listing (E9b: it ages as any touch, the review of E9, its
+    // finding 10); its own entry, not a touched entry, is sent with its
+    // count and counted in nothing.
     let p = s.pic(36 * 60_000);
-    assert_eq!((p["files_left"].as_u64(), file(&p, ".git")["did"].as_str()), (Some(0), Some("read")), "{}", p["files"]);
+    assert_eq!((p["files_left"].as_u64(), file(&p, ".git")["did"].as_str(), file(&p, ".git")["count"].as_u64()), (Some(0), None, Some(2)), "{}", p["files"]);
     assert!(file_opt(&p, ".git/HEAD").is_none() && file_opt(&p, ".git/objects/ab/cd").is_none());
 }
 
@@ -3060,4 +3061,45 @@ fn e9b_the_window_is_the_longest_row_life_and_history_from_the_touch() {
         assert_eq!(circles_named(&p, "cat").len(), (a_sent || notes_sent) as usize, "{when}");
         assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(0), Some(0)), "{when}");
     }
+}
+
+#[test]
+fn e9b_a_folds_own_listing_ages_like_any_touch() {
+    // The review of E9, its finding 10: a folded folder's own entry kept
+    // its own listing (readdir) whatever its age: `git status` listing
+    // .git at 09:00 still sent .git with did, last and who at 17:00, so
+    // git's circle stayed in procs (and the mod counted .git in a gray +N)
+    // while every file git read there had been left out for hours. Now past
+    // the window its own did, last, score and who go as any touch's do (its
+    // count, more, why and dots stay), and its circle leaves procs once
+    // nothing else of it is sent.
+    let mut s = listed(&[".git/HEAD", ".git/index", "src/a.rs"]);
+    s.e.settings.kinds.push("readdir".into());
+    let git = family(&mut s, "git");
+    s.at(T0, git.clone(), What::Readdir { path: "/w/p/.git".into() });
+    s.open(T0 + 1, &git, "/w/p/.git/HEAD", false);
+    s.open(T0 + 2, &git, "/w/p/.git/index", false);
+    s.exit(T0 + 3, &git);
+    let window = crate::picture::ROW_LIFE_AND_HISTORY_NS / NS_PER_MS;
+    let own = |p: &Value| {
+        let f = file(p, ".git");
+        assert_eq!((f["folded"].as_bool(), f["count"].as_u64(), &f["why"], f["cells"].as_array().map(Vec::len)), (Some(true), Some(2), &serde_json::json!(["git"]), Some(2)), "kept: {f}");
+        (f["did"].as_str().map(str::to_string), f["last"].as_i64(), f.get("score").is_some(), f.get("who").is_some())
+    };
+    // Exactly the window after the listing: its own listing, git listed.
+    let p = s.pic(T0 + window);
+    assert_eq!(own(&p), (Some("read".to_string()), Some(T0), true, true));
+    assert_eq!(circles_named(&p, "git").len(), 1);
+    // 1 ms past it: the listing goes; git's reads there (1 and 2 ms
+    // younger) are still sent, and name git.
+    let p = s.pic(T0 + 1 + window);
+    assert_eq!(own(&p), (None, None, false, false));
+    assert_eq!((file(&p, ".git/HEAD")["did"].as_str(), file(&p, ".git/index")["did"].as_str()), (Some("read"), Some("read")));
+    assert_eq!(circles_named(&p, "git").len(), 1);
+    // Past them too: nothing of git's is sent, so its circle isn't listed.
+    let p = s.pic(T0 + 3 + window);
+    assert_eq!(own(&p), (None, None, false, false));
+    assert!(file_opt(&p, ".git/HEAD").is_none() && file_opt(&p, ".git/index").is_none());
+    assert!(circles_named(&p, "git").is_empty(), "{}", p["procs"]);
+    assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(0), Some(0)));
 }

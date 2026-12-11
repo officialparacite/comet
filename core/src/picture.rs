@@ -39,7 +39,8 @@ pub const TOUCHED: usize = 4_000;
 /// lost what History still holds when the Row life is long). A touch older
 /// than this isn't sent, and isn't counted in `files_left` or
 /// `outside_left` either (its finding 1: those counts say what the cap
-/// cut). Sensitive and alerted ones are sent whatever their age.
+/// cut); a folded folder's own listing ages by it too (its finding 10).
+/// Sensitive and alerted ones are sent whatever their age.
 pub const ROW_LIFE_AND_HISTORY_NS: i64 = (5 + 30) * 60 * NS_PER_S;
 
 pub fn short_args(argv: &[String]) -> Vec<String> {
@@ -651,7 +652,8 @@ impl Build<'_> {
     /// A folded folder: its count (every file in it, the touched ones
     /// among them; a lower bound when the engine stopped counting, null when
     /// it didn't count), its own touch only (the folder listed, readdir:
-    /// none of its files'), and its field of dots, a dot for every few files
+    /// none of its files'; in the window, as any touch), and its field of
+    /// dots, a dot for every few files
     /// in name order, lit where one was touched (each touched file's place
     /// found by counts, not by walking the folder; in a folder whose names
     /// aren't listed, by a spread of its name). With it, the touched files
@@ -683,8 +685,14 @@ impl Build<'_> {
         let mut e = Entry { path: path.clone(), folder: true, folded: true, why: l.why(n), count: Some(count), more, gone: l.nodes[n].gone.map(ms), ..Default::default() };
         // Its own touch only: the folder itself listed (readdir). Its files'
         // touches are entries of their own (`touched_entry`), never summed
-        // here too (the review of E8, its finding 2).
-        if let Some(t) = l.nodes[n].state.as_deref() {
+        // here too (the review of E8, its finding 2). That listing ages like
+        // any touch: past ROW_LIFE_AND_HISTORY_NS it isn't sent (its count,
+        // `more`, `why` and dots are), so it names no circle, nor does a
+        // trail or a circle's files name the box for it (the review of E9,
+        // its finding 10: `git status` listing .git at 09:00 kept git's
+        // circle in every picture all day).
+        let own = l.nodes[n].state.as_deref().filter(|t| self.now - t.last <= ROW_LIFE_AND_HISTORY_NS);
+        if let Some(t) = own {
             e.did = Some(t.did);
             e.last = Some(ms(t.last));
             e.score = Some(round2(t.score_now(self.now, self.inp.half_life_ns)));
@@ -697,7 +705,9 @@ impl Build<'_> {
             }
         }
         e.cells = Some(v);
-        self.paths.insert(Spot::In(n), path);
+        if own.is_some() {
+            self.paths.insert(Spot::In(n), path);
+        }
         (e, touched)
     }
 
