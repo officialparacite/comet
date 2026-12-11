@@ -192,3 +192,36 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
   assert(L.busyKeys.has("target/debug/deps"), "L.busyKeys: the folders folded busy");
   pass("busy folders: over 40 live rows fold into one row {count, kinds, meter} (every file its member), deepest first, reopening under 30; never a folder holding a sensitive file, the space's folder, one opened by hand or in place (openBusy)");
 }
+
+// ---- 6. the safety limit's step 2 (O.cap): each folder's newest rows, the rest one "+N more" row -------------------
+{
+  const files = Array.from({ length: 8 }, (_, i) => touch(`src/f${i}.rs`, AT - 1000 + i * 100));
+  const L = lay(pic([...files, touch("src/keep.pem", AT - 5000, "read", "p1", { sensitive: true })]), { cap: 5 });
+  const kids = L.rows.filter(r => r.parent === "src");
+  const more = L.row.get("src/\u2064more");
+  assert(more && more.kind === "more" && more.more === 4 && more.name === "+4 more" && more.parent === "src", `+N more: the 4 left out (${named(L)})`);
+  assert.deepEqual(kids.filter(r => r.kind === "file").map(r => r.key).sort(), ["src/f4.rs", "src/f5.rs", "src/f6.rs", "src/f7.rs", "src/keep.pem"], "the newest and the sensitive one shown");
+  assert.deepEqual(more.members.slice().sort(), ["src/f0.rs", "src/f1.rs", "src/f2.rs", "src/f3.rs"], "its members the files left out");
+  assert.equal(L.rows[L.rows.length - 1], more, "after the folder's rows");
+  assert.equal(L.rowOf.get("src/f0.rs"), "src/\u2064more", "rowOf: a file left out -> the +N more row");
+  assert(!lay(pic(files), { cap: 5, busyOpen: new Set(["src"]) }).row.get("src/\u2064more"), "a folder opened in place shows every row");
+  assert(!lay(pic(files)).row.get("src/\u2064more"), "no cap: every row");
+  pass("the safety limit's step 2: each folder shows its newest CAP rows (and any sensitive one), the rest one \"+N more\" row holding them (rowOf); a folder opened in place all of them");
+}
+
+// ---- 7. surviving rows kept from the layout before (L.how: fresh, kept, patched) -------------------------------------
+{
+  const p1 = pic([touch("src/a.rs", AT - 300), touch("src/b.rs", AT - 200)]);
+  const L1 = lay(p1);
+  assert.equal(L1.how, "fresh", "no layout before: fresh");
+  const a = L1.row.get("src/a.rs"), rows1 = L1.rows;
+  const L2 = lay(p1, { before: L1, now: AT + 100 });
+  assert(L2.how === "kept" && L2.rows === rows1 && L2.row.get("src/a.rs") === a, "the same rows: kept (the same array and objects)");
+  assert(a.ticks === Math.ceil((10_000 - 400) / 1000), "their lights the new ones");
+  const L3 = lay(pic([...p1.files, touch("src/c.rs", AT + 150)]), { before: L2, now: AT + 200 });
+  assert(L3.how === "patched" && L3.row.get("src/a.rs") === a && a.id === "row:src/a.rs" && L3.row.get("src/c.rs"), "a row more: patched, the others the same objects and ids");
+  assert.equal(L3.rows.indexOf(a), 3, "moved to its place");
+  const other = lay(pic(p1.files, [], { space: space({ id: "sp-x" }) }), { before: L3 });
+  assert(other.how === "fresh" && other.row.get("src/a.rs") !== a, "another space: fresh");
+  pass("surviving rows keep their objects and ids from the layout before (L.how kept: the same rows array; patched: rows came or went), another space fresh");
+}
