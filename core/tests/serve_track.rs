@@ -586,20 +586,22 @@ fn whole_mac_pictures_only_a_tracked_terminals_programs_live() {
     }
     // Every program in it is t1's (wc, and the shell it came from as its
     // parent), none from before t1 was tracked (cat), none of t2's. Its
-    // file shows on the folded top-level folder holding it (`private` on a
-    // Mac), as any space's deep touch shows on the deepest folder shown; ls's
-    // folder, elsewhere, isn't touched.
-    let top = from_root(&notes).split('/').next().unwrap().to_string();
+    // file is read in the folded top-level folder holding it (`private` on a
+    // Mac), as any space's deep touch is in the deepest folder shown, and
+    // (E8) has its own entry, its exact path, where wc is; ls's folder,
+    // elsewhere, isn't touched.
+    let exact = from_root(&notes);
+    let top = exact.split('/').next().unwrap().to_string();
     let procs = r["procs"].as_array().unwrap();
     assert!(procs.iter().all(|c| c["terminal"] == "t1"), "only the tracked terminal's: {}", r["procs"]);
     let names: Vec<&str> = procs.iter().map(|c| c["name"].as_str().unwrap()).collect();
     assert!(names.contains(&"wc") && !names.iter().any(|n| ["cat", "head", "ls"].contains(n)), "{names:?}");
     let wc = procs.iter().find(|c| c["name"] == "wc").unwrap();
-    assert_eq!((wc["agent"].as_str(), wc["at"].as_str()), (Some("kiro"), Some(top.as_str())), "{wc}");
+    assert_eq!((wc["agent"].as_str(), wc["at"].as_str()), (Some("kiro"), Some(exact.as_str())), "{wc}");
     let touched = |p: &Value| -> Vec<(String, String)> {
         p["files"].as_array().unwrap().iter().filter_map(|x| Some((x["path"].as_str()?.to_string(), x.get("did")?.as_str()?.to_string()))).collect()
     };
-    assert_eq!(touched(&r), [(top.clone(), "read".to_string())], "{}", r["files"]);
+    assert_eq!(touched(&r), [(top.clone(), "read".to_string()), (exact.clone(), "read".to_string())], "{}", r["files"]);
     assert!(!r["files"].to_string().contains("comet-elsewhere"), "ls's file: {}", r["files"]);
     assert!(r["outside"].as_array().unwrap().is_empty(), "everything is under /: {}", r["outside"]);
     // No longer tracked: the watcher isn't wanted any more; Kiro's next

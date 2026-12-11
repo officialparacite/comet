@@ -126,14 +126,16 @@ fn whole_mac_follows_a_tracked_terminal_all_over_the_mac_and_nothing_else() {
     s.at(36, &zsh, What::Unlink { path: "/private/tmp/build/out.o".into(), node: Node::File });
     let mac = s.pic(1, 100);
     assert_eq!((mac["space"]["id"].as_str(), mac["space"]["name"].as_str(), mac["space"]["folder"].as_str()), (Some("mac"), Some("Whole Mac"), Some("/")));
-    // Deeper than three folders (the temp folder's file), a touch shows on
-    // the deepest folder shown, folded, as in any space.
+    // Deeper than three folders (the temp folder's file), the deepest folder
+    // shown is folded with the touch in it, and (E8) the file has its own
+    // entry, its exact path, as in any space.
     let mut want = vec![
         "Users/o/.npm/x.json",
         "Users/o/.ssh/id_ed25519",
         "opt/made/new.txt",
         "private/tmp/build/out.o",
         "private/var/folders/00",
+        "private/var/folders/00/o/T/scratch.c",
         "usr/local/share/y.txt",
         "w/p/src/a.rs",
     ];

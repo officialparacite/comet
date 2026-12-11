@@ -67,8 +67,8 @@ pub fn circle_key(procs: &Procs, p: Pidx) -> String {
     id
 }
 
-/// What a circle, or one process of it, did: touches per box (as shown when
-/// touched), the files read and written, touches per second.
+/// What a circle, or one process of it, did: touches per file (each its own
+/// box), the files read and written, touches per second.
 #[derive(Debug, Default, Clone)]
 pub struct Agg {
     pub boxes: HashMap<Spot, (u32, i64)>,
@@ -146,20 +146,21 @@ impl Agg {
     }
 }
 
-/// One step of a trail: the box a circle was at, the file it touched there
-/// last and when, and the processes that touched there, each one's last time
-/// (so a process moving to another circle takes its steps along).
+/// One step of a trail: the file a circle touched (every touched file is a
+/// box of its own, inside a folded folder or outside the space too: part
+/// E8), when it touched it last, and the processes that touched it, each
+/// one's last time (so a process moving to another circle takes its steps
+/// along).
 #[derive(Debug, Clone)]
 pub struct Step {
     pub spot: Spot,
-    pub boxed: Spot,
     pub at: i64,
     makers: Vec<(Pidx, i64)>,
 }
 
 impl Step {
-    fn new(spot: Spot, boxed: Spot, at: i64, p: Pidx) -> Step {
-        Step { spot, boxed, at, makers: vec![(p, at)] }
+    fn new(spot: Spot, at: i64, p: Pidx) -> Step {
+        Step { spot, at, makers: vec![(p, at)] }
     }
 
     fn made_by(&mut self, p: Pidx, at: i64) {
@@ -176,16 +177,13 @@ impl Step {
     }
 }
 
-/// Steps next to each other in one box fold into one.
+/// Steps next to each other on one file fold into one.
 fn refold(trail: &mut VecDeque<Step>) {
     let mut out: VecDeque<Step> = VecDeque::with_capacity(trail.len());
     for s in trail.drain(..) {
         match out.back_mut() {
-            Some(last) if last.boxed == s.boxed => {
-                if s.at >= last.at {
-                    last.spot = s.spot;
-                    last.at = s.at;
-                }
+            Some(last) if last.spot == s.spot => {
+                last.at = last.at.max(s.at);
                 for (p, t) in s.makers {
                     last.made_by(p, t);
                 }
@@ -227,13 +225,12 @@ pub const PLACES: usize = 50;
 /// bound before.
 pub const PLACE_STEPS: usize = 256;
 
-/// One place a circle touched: the box it was at (as a trail's step), the
-/// file it touched there last, what it did there, when, and `stamp`, the
-/// seq of the first picture that has it (the one after the seq it came in).
+/// One place a circle touched: the file (its own box, as a trail's step),
+/// what it did there, when, and `stamp`, the seq of the first picture that
+/// has it (the one after the seq it came in).
 #[derive(Debug, Clone)]
 pub struct Place {
     pub spot: Spot,
-    pub boxed: Spot,
     pub what: What,
     pub at: i64,
     pub stamp: u64,
@@ -242,7 +239,7 @@ pub struct Place {
 }
 
 /// A circle's places: the newest PLACES, oldest first (touches next to each
-/// other in one box, by one process, for one picture fold into one), and
+/// other of one file, by one process, for one picture fold into one), and
 /// how many places each of its last PLACE_STEPS pictures had. Bounded
 /// whatever a process does.
 #[derive(Debug, Default)]
@@ -276,11 +273,8 @@ impl Visits {
 
     fn add(&mut self, p: Place) {
         if let Some(last) = self.list.back_mut() {
-            if last.stamp == p.stamp && last.boxed == p.boxed && last.by == p.by {
-                if p.at >= last.at {
-                    last.spot = p.spot;
-                    last.at = p.at;
-                }
+            if last.stamp == p.stamp && last.spot == p.spot && last.by == p.by {
+                last.at = last.at.max(p.at);
                 last.what = last.what.and(p.what);
                 return;
             }
@@ -328,11 +322,11 @@ impl Visits {
         }
     }
 
-    /// Keeps the places `keep` says (it may move them), forgetting the others.
-    fn retain_spots(&mut self, mut keep: impl FnMut(&mut Spot, &mut Spot) -> bool) {
+    /// Keeps the places `keep` says, forgetting the others.
+    fn retain_spots(&mut self, mut keep: impl FnMut(&Spot) -> bool) {
         let mut gone = Vec::new();
-        self.list.retain_mut(|pl| {
-            let k = keep(&mut pl.spot, &mut pl.boxed);
+        self.list.retain(|pl| {
+            let k = keep(&pl.spot);
             if !k {
                 gone.push(pl.stamp);
             }
@@ -411,21 +405,21 @@ impl Share {
     /// File `x` is called `y` now (renamed, or a backup's history gone home):
     /// its part goes with it, its touches to the box `y` shows in. `cap`: a
     /// file was at `y`, so nothing done to `x` made `y` new.
-    fn rekey(&mut self, x: Spot, y: Spot, shown_x: Spot, shown_y: Spot, cap: bool) {
+    fn rekey(&mut self, x: Spot, y: Spot, cap: bool) {
         let Some((n, did, last)) = self.files.remove(&x) else { return };
         let did = if cap { did.min(Did::Write) } else { did };
         let e = self.files.entry(y).or_insert((0, did, last));
         e.0 += n;
         e.1 = e.1.max(did);
         e.2 = e.2.max(last);
-        if shown_x != shown_y && n > 0 {
-            if let Some(b) = self.agg.boxes.get_mut(&shown_x) {
+        if x != y && n > 0 {
+            if let Some(b) = self.agg.boxes.get_mut(&x) {
                 let moved = n.min(b.0);
                 b.0 -= moved;
                 if b.0 == 0 {
-                    self.agg.boxes.remove(&shown_x);
+                    self.agg.boxes.remove(&x);
                 }
-                let e = self.agg.boxes.entry(shown_y).or_insert((0, last));
+                let e = self.agg.boxes.entry(y).or_insert((0, last));
                 e.0 += moved;
                 e.1 = e.1.max(last);
             }
@@ -445,20 +439,12 @@ impl Share {
 #[derive(Debug)]
 pub struct OutFile {
     pub path: String,
-    /// The folder it's drawn in with others (§3's grouping), if any.
-    pub group: Option<usize>,
     pub sensitive: bool,
     pub gone: Option<i64>,
     /// What was done to it (none once its history moved away).
     pub state: Option<Touched>,
     /// Let go: the slot goes to the next outside file.
     pub free: bool,
-}
-
-#[derive(Debug)]
-pub struct Group {
-    pub path: String,
-    pub members: Vec<usize>,
 }
 
 #[derive(Debug)]
@@ -547,8 +533,6 @@ pub struct Watched {
     out_by_path: HashMap<String, usize>,
     /// Outside files let go, for new ones.
     free_out: Vec<usize>,
-    pub groups: Vec<Group>,
-    groups_by_path: HashMap<String, usize>,
     pub circles: Vec<Circle>,
     /// Circles let go, for new ones.
     free_circles: Vec<usize>,
@@ -586,8 +570,6 @@ impl Watched {
             out: Vec::new(),
             out_by_path: HashMap::new(),
             free_out: Vec::new(),
-            groups: Vec::new(),
-            groups_by_path: HashMap::new(),
             circles: Vec::new(),
             free_circles: Vec::new(),
             tops: HashMap::new(),
@@ -853,7 +835,7 @@ impl Watched {
                     Some(rest) => s.at = rest,
                     None => alone.push(k),
                 }
-                steps.push(Step { spot: s.spot, boxed: s.boxed, at: t, makers: vec![(p, t)] });
+                steps.push(Step { spot: s.spot, at: t, makers: vec![(p, t)] });
             }
         }
         // The steps it made alone go with it.
@@ -939,26 +921,6 @@ impl Watched {
 
     // ------------------------------------------------------------ boxes
 
-    /// The box a file shows in now: its folded folder, or itself.
-    pub fn shown(&self, s: Spot) -> Spot {
-        match s {
-            Spot::In(n) => Spot::In(self.listing.shown(n)),
-            Spot::Out(o) => Spot::Out(o),
-        }
-    }
-
-    /// Where a touch moves a circle: the folded folder or the outside group
-    /// (as its first file) the file is drawn in.
-    fn trail_box(&self, s: Spot) -> Spot {
-        match s {
-            Spot::In(n) => Spot::In(self.listing.shown(n)),
-            Spot::Out(o) => match self.out[o].group {
-                Some(g) => Spot::Out(self.groups[g].members[0]),
-                None => Spot::Out(o),
-            },
-        }
-    }
-
     pub fn state(&self, s: Spot) -> Option<&Touched> {
         match s {
             Spot::In(n) => self.listing.nodes[n].state.as_deref(),
@@ -1035,7 +997,6 @@ impl Watched {
     /// follows.
     fn uncount(&mut self, s: Spot, u: Undone) {
         let (p, at) = (u.dropped.p, u.dropped.at);
-        let shown = self.shown(s);
         let agg = match self.shares.get_mut(&p) {
             Some(sh) => {
                 if let Some(f) = sh.files.get_mut(&s) {
@@ -1048,10 +1009,10 @@ impl Watched {
                 None => return,
             },
         };
-        if let Some(b) = agg.boxes.get_mut(&shown) {
+        if let Some(b) = agg.boxes.get_mut(&s) {
             b.0 = b.0.saturating_sub(1);
             if b.0 == 0 {
-                agg.boxes.remove(&shown);
+                agg.boxes.remove(&s);
             }
         }
         agg.unbump(at.div_euclid(NS_PER_S), u.dropped.write);
@@ -1062,9 +1023,8 @@ impl Watched {
 
     /// File `x` is called `y` now: every running process's part of it goes too.
     fn rekey_shares(&mut self, x: Spot, y: Spot, cap: bool) {
-        let (shown_x, shown_y) = (self.shown(x), self.shown(y));
         for sh in self.shares.values_mut() {
-            sh.rekey(x, y, shown_x, shown_y, cap);
+            sh.rekey(x, y, cap);
         }
     }
 
@@ -1088,12 +1048,7 @@ impl Watched {
     fn make_sensitive(&mut self, s: Spot) {
         match s {
             Spot::In(n) => self.listing.nodes[n].sensitive = true,
-            Spot::Out(o) => {
-                self.out[o].sensitive = true;
-                if let Some(g) = self.out[o].group.take() {
-                    self.groups[g].members.retain(|&m| m != o);
-                }
-            }
+            Spot::Out(o) => self.out[o].sensitive = true,
         }
     }
 
@@ -1114,12 +1069,12 @@ impl Watched {
 
     /// The box for `path`, made if need be (an outside one only for the
     /// space's families; `made`: a file new on disk).
-    fn spot_for(&mut self, ctx: &Ctx, path: &str, family: bool, made: bool, at: i64) -> Option<Spot> {
+    fn spot_for(&mut self, ctx: &Ctx, path: &str, family: bool, made: bool) -> Option<Spot> {
         match self.inside(path).map(str::to_string) {
             Some(rel) => Some(Spot::In(self.node(&rel, false, made, ctx.sensitive))),
             None if family => {
                 let sensitive = ctx.sensitive.has(path);
-                Some(Spot::Out(self.out_file(ctx, path, sensitive, at)))
+                Some(Spot::Out(self.out_file(path, sensitive)))
             }
             None => None,
         }
@@ -1184,7 +1139,7 @@ impl Watched {
                     return;
                 }
                 let before = self.out_by_path.get(path).copied();
-                let o = self.out_file(ctx, path, sensitive, at);
+                let o = self.out_file(path, sensitive);
                 (Spot::Out(o), before.is_some_and(|o| self.out[o].state.is_some()))
             }
         };
@@ -1222,12 +1177,12 @@ impl Watched {
         if self.is_sensitive(spot) {
             self.alert(spot, c, p, at, None);
         }
-        let boxed = self.trail_box(spot);
-        let shown = self.shown(spot);
+        // Every touched file is a box of its own (inside a folded folder and
+        // outside the space too): its trail's step, its place, its count.
         let share = self.shares.entry(p).or_insert_with(|| Share::new(c));
         let sec = at.div_euclid(NS_PER_S);
         if counted {
-            let f = share.agg.boxes.entry(shown).or_insert((0, at));
+            let f = share.agg.boxes.entry(spot).or_insert((0, at));
             f.0 += 1;
             f.1 = f.1.max(at);
             let write = did != Did::Read;
@@ -1235,7 +1190,7 @@ impl Watched {
             if act == Act::OpenWrite {
                 share.open_writes.insert(spot, sec);
             }
-        } else if let Some(f) = share.agg.boxes.get_mut(&shown) {
+        } else if let Some(f) = share.agg.boxes.get_mut(&spot) {
             f.1 = f.1.max(at);
         }
         if act == Act::Changed {
@@ -1265,7 +1220,7 @@ impl Watched {
         if circle.outsider {
             // §13.4: a circle from outside the space has no trail.
             circle.trail.clear();
-            circle.trail.push_back(Step::new(spot, boxed, at, p));
+            circle.trail.push_back(Step::new(spot, at, p));
         } else {
             let what = match (act, did) {
                 (Act::Delete, _) => What::Gone,
@@ -1274,17 +1229,14 @@ impl Watched {
                 (_, Did::New) => What::New,
             };
             // First in the picture after the one `seq` counts now.
-            circle.visits.add(Place { spot, boxed, what, at, stamp: self.seq + 1, by: p });
+            circle.visits.add(Place { spot, what, at, stamp: self.seq + 1, by: p });
             match circle.trail.back_mut() {
-                Some(last) if last.boxed == boxed => {
-                    if at >= last.at {
-                        last.spot = spot;
-                        last.at = at;
-                    }
+                Some(last) if last.spot == spot => {
+                    last.at = last.at.max(at);
                     last.made_by(p, at);
                 }
                 _ => {
-                    circle.trail.push_back(Step::new(spot, boxed, at, p));
+                    circle.trail.push_back(Step::new(spot, at, p));
                     while circle.trail.len() > ctx.trail {
                         circle.trail.pop_front();
                     }
@@ -1304,12 +1256,10 @@ impl Watched {
         if let Some(moved) = self.take_state(a.to) {
             self.put_state(spot, moved, true, half_life_ns);
         }
-        let back_box = self.trail_box(spot);
         if let Some(&c) = self.pcircle.get(&a.by) {
             for s in self.circles[c].trail.iter_mut() {
                 if s.spot == a.to {
                     s.spot = spot;
-                    s.boxed = back_box;
                 }
             }
             refold(&mut self.circles[c].trail);
@@ -1318,7 +1268,6 @@ impl Watched {
             for pl in self.circles[c].visits.list.iter_mut() {
                 if pl.spot == a.to {
                     pl.spot = spot;
-                    pl.boxed = back_box;
                     pl.what = What::Write;
                 }
             }
@@ -1359,7 +1308,7 @@ impl Watched {
             self.cross_out(s, at);
         }
         self.forget_aways(at, src);
-        let Some(dst) = self.spot_for(ctx, to, family, fresh, at) else { return };
+        let Some(dst) = self.spot_for(ctx, to, family, fresh) else { return };
         if let Some(s) = src {
             self.rekey_shares(s, dst, !fresh);
         }
@@ -1389,7 +1338,7 @@ impl Watched {
         }
         let sensitive = ctx.sensitive.has(from) || self.find_spot(from).is_some_and(|s| self.is_sensitive(s));
         if sensitive {
-            if let Some(dst) = self.spot_for(ctx, to, family, true, at) {
+            if let Some(dst) = self.spot_for(ctx, to, family, true) {
                 self.make_sensitive(dst);
                 let c = self.circle_of(procs, p, family);
                 self.alert(dst, c, p, at, Some(self.spelled_from(ctx, from)));
@@ -1437,25 +1386,12 @@ impl Watched {
         self.dirty = true;
     }
 
-    fn out_file(&mut self, ctx: &Ctx, path: &str, sensitive: bool, _at: i64) -> usize {
+    fn out_file(&mut self, path: &str, sensitive: bool) -> usize {
         if let Some(&o) = self.out_by_path.get(path) {
             return o;
         }
         let o = self.free_out.pop().unwrap_or(self.out.len());
-        let group = if sensitive { None } else { group_of(path, ctx.home, ctx.tmp) };
-        let group = group.map(|g| match self.groups_by_path.get(&g) {
-            Some(&i) => {
-                self.groups[i].members.push(o);
-                i
-            }
-            None => {
-                let i = self.groups.len();
-                self.groups.push(Group { path: g.clone(), members: vec![o] });
-                self.groups_by_path.insert(g, i);
-                i
-            }
-        });
-        let file = OutFile { path: path.to_string(), group, sensitive, gone: None, state: None, free: false };
+        let file = OutFile { path: path.to_string(), sensitive, gone: None, state: None, free: false };
         if o == self.out.len() {
             self.out.push(file);
         } else {
@@ -1588,11 +1524,9 @@ impl Watched {
         for c in self.circles.iter().filter(|c| !c.dead) {
             for s in &c.trail {
                 add(&s.spot);
-                add(&s.boxed);
             }
             for pl in &c.visits.list {
                 add(&pl.spot);
-                add(&pl.boxed);
             }
             agg(&c.past, &mut add);
         }
@@ -1798,8 +1732,8 @@ impl Watched {
     /// Lets go of the boxes no longer drawn: deleted files and folders 10 s
     /// after (GONE_NS), and outside files past OUT_CAP, the least recently
     /// touched first. Nothing may point at a box let go, since its slot goes
-    /// to the next new file: trails, every circle's and process's counts,
-    /// renames remembered and groups forget it first; the files a circle
+    /// to the next new file: trails, places, every circle's and process's
+    /// counts and renames remembered forget it first; the files a circle
     /// read or wrote among them are still counted (Agg::gone). A box an
     /// alert names stays.
     fn purge_spots(&mut self, now: i64) {
@@ -1857,17 +1791,11 @@ impl Watched {
         if dead.is_empty() {
             return;
         }
-        // Trails: a step on a box let go moves to the box it was drawn in
-        // (its folded folder, or another file of its outside group), or goes.
-        let groups = &self.groups;
-        let out = &self.out;
-        let other_member = |o: usize| -> Option<usize> {
-            let g = out[o].group?;
-            groups[g].members.iter().copied().find(|&m| m != o && !dead.contains(&Spot::Out(m)))
-        };
+        // Trails and places: a step or a place on a file let go goes with it
+        // (every touched file is its own box: nothing else stands for it).
         for circle in self.circles.iter_mut().filter(|c| !c.dead) {
-            circle.trail.retain_mut(|step| kept_spot(&mut step.spot, &mut step.boxed, &dead, &other_member));
-            circle.visits.retain_spots(|spot, boxed| kept_spot(spot, boxed, &dead, &other_member));
+            circle.trail.retain(|step| !dead.contains(&step.spot));
+            circle.visits.retain_spots(|spot| !dead.contains(spot));
         }
         // Counts: each circle counts a file it read or wrote once, past or
         // running, as gone.
@@ -1900,9 +1828,6 @@ impl Watched {
             sh.open_writes.retain(|s, _| !dead.contains(s));
         }
         self.away.retain(|a| !dead.contains(&a.from) && !dead.contains(&a.to));
-        for g in self.groups.iter_mut() {
-            g.members.retain(|&m| !dead.contains(&Spot::Out(m)));
-        }
         for spot in &dead {
             if let Spot::Out(o) = *spot {
                 let path = std::mem::take(&mut self.out[o].path);
@@ -1912,7 +1837,6 @@ impl Watched {
                 let f = &mut self.out[o];
                 f.free = true;
                 f.state = None;
-                f.group = None;
                 f.sensitive = false;
                 f.gone = None;
                 self.free_out.push(o);
@@ -1925,35 +1849,6 @@ impl Watched {
             self.listing.let_go_file(n);
         }
         self.dirty = true;
-    }
-}
-
-/// A trail's step or a place on a box let go moves to the box it was drawn
-/// in (its folded folder, or another file of its outside group), or goes
-/// (false).
-fn kept_spot(spot: &mut Spot, boxed: &mut Spot, dead: &HashSet<Spot>, other_member: &dyn Fn(usize) -> Option<usize>) -> bool {
-    if !dead.contains(spot) {
-        if dead.contains(boxed) {
-            *boxed = *spot;
-        }
-        return true;
-    }
-    match *spot {
-        Spot::In(_) if !dead.contains(boxed) && *boxed != *spot => {
-            *spot = *boxed;
-            true
-        }
-        Spot::Out(o) => match other_member(o) {
-            Some(m) => {
-                *spot = Spot::Out(m);
-                if dead.contains(boxed) {
-                    *boxed = Spot::Out(m);
-                }
-                true
-            }
-            None => false,
-        },
-        _ => false,
     }
 }
 
@@ -1978,24 +1873,6 @@ fn depth(procs: &Procs, p: Pidx) -> usize {
     d
 }
 
-/// §3's grouping: a file two levels below home or one below the temp folder
-/// shares a box with the other touched files of that folder.
-pub fn group_of(path: &str, home: &str, tmp: &str) -> Option<String> {
-    let (base, depth) = if under(path, tmp) {
-        (tmp, 1)
-    } else if under(path, home) {
-        (home, 2)
-    } else {
-        return None;
-    };
-    let rest = path[base.len()..].trim_start_matches('/');
-    let parts: Vec<&str> = rest.split('/').collect();
-    if parts.len() <= depth {
-        return None; // the file sits at that level itself
-    }
-    Some(format!("{}/{}", base.trim_end_matches('/'), parts[..depth].join("/")))
-}
-
 /// A path as the picture writes it: `~/...` in home, `$TMPDIR/...` in the
 /// temp folder, otherwise whole.
 pub fn display(path: &str, home: &str, tmp: &str) -> String {
@@ -2012,28 +1889,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn groups_two_below_home_one_below_temp() {
-        let (h, t) = ("/Users/owner", "/private/var/folders/00/owner/T");
-        assert_eq!(group_of("/Users/owner/.cargo/registry/src/x/lib.rs", h, t).as_deref(), Some("/Users/owner/.cargo/registry"));
-        assert_eq!(group_of("/Users/owner/.cargo/.package-cache", h, t), None, "a file at that level shows alone");
-        assert_eq!(group_of("/Users/owner/.gitconfig", h, t), None);
-        assert_eq!(
-            group_of("/private/var/folders/00/owner/T/rustdoctestAb12/rust_out", h, t).as_deref(),
-            Some("/private/var/folders/00/owner/T/rustdoctestAb12")
-        );
-        assert_eq!(group_of("/private/var/folders/00/owner/T/xcrun_db", h, t), None, "a file straight in the temp folder");
-        assert_eq!(
-            group_of("/private/var/folders/00/owner/T/a/b/c/d.txt", h, t).as_deref(),
-            Some("/private/var/folders/00/owner/T/a"),
-            "one level below the temp folder, however deep"
-        );
-        assert_eq!(group_of("/Users/owner/a/b/c/d.txt", h, t).as_deref(), Some("/Users/owner/a/b"), "two below home, however deep");
-        assert_eq!(group_of("/private/etc/gitconfig", h, t), None);
-        // The temp folder's neighbours under folders/00/owner aren't it.
-        assert_eq!(group_of("/private/var/folders/00/owner/C/x/y", h, t), None);
-    }
-
-    #[test]
     fn paths_as_pictures_write_them() {
         let (h, t) = ("/Users/owner", "/private/var/folders/00/owner/T");
         assert_eq!(display("/Users/owner/.ssh/id_ed25519", h, t), "~/.ssh/id_ed25519");
@@ -2043,11 +1898,11 @@ mod tests {
     }
 
     #[test]
-    fn steps_in_one_box_fold() {
+    fn steps_on_one_file_fold() {
         let (a, b) = (Spot::In(1), Spot::In(2));
-        let mut t: VecDeque<Step> = [Step::new(a, a, 1, 7), Step::new(a, a, 3, 8), Step::new(b, b, 4, 7), Step::new(b, b, 2, 9)].into();
+        let mut t: VecDeque<Step> = [Step::new(a, 1, 7), Step::new(a, 3, 8), Step::new(b, 4, 7), Step::new(b, 2, 9)].into();
         refold(&mut t);
-        assert_eq!(t.iter().map(|s| (s.boxed, s.at)).collect::<Vec<_>>(), [(a, 3), (b, 4)]);
+        assert_eq!(t.iter().map(|s| (s.spot, s.at)).collect::<Vec<_>>(), [(a, 3), (b, 4)]);
         assert_eq!(t[0].makers, [(7, 1), (8, 3)]);
         assert_eq!(t[1].makers, [(7, 4), (9, 2)]);
     }

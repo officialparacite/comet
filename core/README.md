@@ -112,7 +112,15 @@ open at once).
   `~/.Trash`, other users' homes, other volumes) are never read unless the space's folder is
   inside one. Inside a folded folder only the files touched while watched have boxes (20,000 at
   most, the least recently touched let go beyond them); files made and deleted there move its
-  count. serve's status gives each space's `listing`: `{"state":
+  count. A picture carries every touched file with its exact path: one inside a folded folder
+  (and a folder listed there with readdir on) is an entry of its own right after its folded
+  folder's, in path order (a folder's own right after it; a deleted one crossed out its 10 s), and
+  each outside file is a box of its own (`~/.cargo/registry/src/x/a.rs`, never a box for its
+  folder with a count). The folded folder's entry is as before (its count counts every file in
+  it, touched or not; its dots and `who` its files' there now); its untouched files stay counted,
+  never listed. Trails, `places`, a circle's `at` and `files` name the exact files too. A busy
+  picture is big: the mac-scene fixture's cargo build at its end (1,711 entries in `files`, 1,788
+  in `outside`) is 867 KB, about 4 ms to build and write in a release build. serve's status gives each space's `listing`: `{"state":
   "listing"|"done"|"cut"|"failed", "nodes": N, "counted": N, "why": TEXT|null}` (null when it
   isn't watched; `listing` with a why while its folder is still being looked for), and a listing
   cut or failed is logged once, by the space's name.

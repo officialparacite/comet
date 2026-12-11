@@ -232,7 +232,8 @@ fn folder_path(p: &str) -> String {
     }
 }
 
-/// A box: a file, a folder, or (outside) a group of files.
+/// A box: a file or a folder (every touched file has one of its own, inside
+/// a folded folder and outside the space too).
 #[derive(Debug, Default, Serialize)]
 pub struct Entry {
     pub path: String,
@@ -251,7 +252,7 @@ pub struct Entry {
     /// named it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub why: Vec<&'static str>,
-    /// A folded folder's files (null: not counted), an outside group's.
+    /// A folded folder's files, touched or not (null: not counted).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub count: Option<Option<usize>>,
     /// The count is a lower bound: the engine stopped counting ("100,000+").
@@ -301,7 +302,7 @@ pub struct ProcEntry {
     /// Every place it touched since the picture before (the one `next
     /// --after` names), oldest first: [path, what, ms], what being read,
     /// write, new or gone; the newest PLACES at most, touches next to each
-    /// other in one box as one. None for an outsider (no trail).
+    /// other on one file as one. None for an outsider (no trail).
     pub places: Vec<(String, What, i64)>,
     /// How many places came before them since then, not listed.
     pub skipped: u64,
@@ -367,7 +368,9 @@ struct Build<'a> {
     /// Folded folders the monitor unfolded (`next --unfold`): drawn entry by
     /// entry (`unfolded`).
     open: HashSet<Nid>,
-    /// Each folded box's touched files there now (`group`).
+    /// Each folded box's touched files and folders still drawn (deleted
+    /// ones crossed out, GONE_NS), inside folded folders in it too (`group`):
+    /// each has an entry of its own, right after its folded box's.
     in_box: HashMap<Nid, Vec<Nid>>,
     /// Each folder's score: its files' that still show (`group`).
     folder_score: HashMap<Nid, f64>,
@@ -379,14 +382,6 @@ impl Build<'_> {
         self.w.listing.folded(n) && !self.open.contains(&n)
     }
 
-    /// The box a file is drawn in: the outermost folder drawn folded above
-    /// it, or itself (an outside file: its own, or its group's).
-    fn shown(&self, s: Spot) -> Spot {
-        match s {
-            Spot::In(n) => Spot::In(self.w.listing.shown_by(n, |k| self.folded(k))),
-            out => out,
-        }
-    }
     fn who(&mut self, who: &[Who]) -> Option<Vec<(String, Did, u32, i64)>> {
         if who.is_empty() {
             return None;
@@ -401,9 +396,10 @@ impl Build<'_> {
         )
     }
 
-    /// Each touched file's box and score, once a picture: the folded boxes'
-    /// touched files (there now), and every folder's score (its files' that
-    /// still show). A folded folder's files are never walked.
+    /// Each touched file's folded box and score, once a picture: the folded
+    /// boxes' touched files and listed folders (each drawn as its own entry
+    /// too), and every folder's score (its files' that still show). A
+    /// folded folder's untouched files are never walked.
     fn group(&mut self) {
         let w = self.w;
         let l = &w.listing;
@@ -411,14 +407,17 @@ impl Build<'_> {
         stated.sort_unstable();
         for f in stated {
             let node = &l.nodes[f];
-            if node.folder || node.free {
+            if node.free || node.state.is_none() {
+                continue;
+            }
+            let b = l.shown_by(f, |k| self.folded(k));
+            if b != f && showing(node.gone, self.now) {
+                self.in_box.entry(b).or_default().push(f);
+            }
+            if node.folder {
                 continue;
             }
             let Some(t) = node.state.as_deref() else { continue };
-            let b = l.shown_by(f, |k| self.folded(k));
-            if b != f && node.gone.is_none() {
-                self.in_box.entry(b).or_default().push(f);
-            }
             if showing(node.gone, self.now) {
                 let score = t.score_now(self.now, self.inp.half_life_ns);
                 let mut at = node.parent;
@@ -453,7 +452,12 @@ impl Build<'_> {
                 continue;
             }
             if self.folded(k) {
-                out.push(self.folded_entry(k, path));
+                let (e, touched) = self.folded_entry(k, path);
+                out.push(e);
+                for f in touched {
+                    let e = self.touched_entry(f);
+                    out.push(e);
+                }
                 continue;
             }
             let at = out.len();
@@ -476,13 +480,17 @@ impl Build<'_> {
         }
     }
 
-    /// A folded folder: its count (a lower bound when the engine stopped
-    /// counting, null when it didn't count), the most done to its files
-    /// there now, and its field of dots, a dot for every few files in name
-    /// order, lit where one was touched (each touched file's place found by
-    /// counts, not by walking the folder; in a folder whose names aren't
-    /// listed, by a spread of its name).
-    fn folded_entry(&mut self, n: Nid, path: String) -> Entry {
+    /// A folded folder: its count (every file in it, the touched ones
+    /// among them; a lower bound when the engine stopped counting, null when
+    /// it didn't count), the most done to its files there now, and its field
+    /// of dots, a dot for every few files in name order, lit where one was
+    /// touched (each touched file's place found by counts, not by walking the
+    /// folder; in a folder whose names aren't listed, by a spread of its
+    /// name). With it, the touched files and listed folders drawn in it, in
+    /// path order (a folder's own right after it): each gets an entry of
+    /// its own after this one's (`touched_entry`), so no touched file is
+    /// only counted.
+    fn folded_entry(&mut self, n: Nid, path: String) -> (Entry, Vec<Nid>) {
         let w = self.w;
         let l = &w.listing;
         let (count, more) = l.count(n);
@@ -491,7 +499,10 @@ impl Build<'_> {
             None => UNCOUNTED_CELLS,
         };
         let mut touched = self.in_box.remove(&n).unwrap_or_default();
-        let mut placed: Vec<(Option<usize>, Nid)> = touched.drain(..).map(|f| (l.cell(f, n, cells), f)).collect();
+        touched.sort_by_cached_key(|&f| l.path(f).replace('/', "\0"));
+        // The box's own dots and sums, as before: its files there now.
+        let mut placed: Vec<(Option<usize>, Nid)> =
+            touched.iter().copied().filter(|&f| !l.nodes[f].folder && l.nodes[f].gone.is_none()).map(|f| (l.cell(f, n, cells), f)).collect();
         placed.sort_unstable();
         let mut e = Entry { path: path.clone(), folder: true, folded: true, why: l.why(n), count: Some(count), more, gone: l.nodes[n].gone.map(ms), ..Default::default() };
         let (mut score, mut did, mut last) = (0.0, None::<Did>, None::<i64>);
@@ -527,67 +538,50 @@ impl Build<'_> {
         }
         e.cells = Some(v);
         self.paths.insert(Spot::In(n), path);
+        (e, touched)
+    }
+
+    /// A touched file, or a folder listed (readdir), inside a folded box: an
+    /// entry of its own with its exact path, as a listed one's (crossed out
+    /// GONE_NS once deleted), what trails, places and files name.
+    fn touched_entry(&mut self, f: Nid) -> Entry {
+        let l = &self.w.listing;
+        let node = &l.nodes[f];
+        let path = l.path(f);
+        let mut e = Entry { path: path.clone(), folder: node.folder, gone: node.gone.map(ms), sensitive: node.sensitive, ..Default::default() };
+        if let Some(t) = node.state.as_deref() {
+            e.did = Some(t.did);
+            e.last = Some(ms(t.last));
+            let below = if node.folder { self.folder_score.get(&f).copied().unwrap_or(0.0) } else { 0.0 };
+            e.score = Some(round2(t.score_now(self.now, self.inp.half_life_ns) + below));
+            e.who = self.who(&t.who);
+        }
+        self.paths.insert(Spot::In(f), path);
         e
     }
 
     /// The boxes outside the project: sensitive files first, then the rest
-    /// in the order they were first touched; a folder's files in one box.
+    /// in the order they were first touched, each touched file its own box
+    /// with its exact path (`~/…`, `$TMPDIR/…` or whole).
     fn outside(&mut self) -> Vec<Entry> {
         let w = self.w;
         let (home, tmp) = (self.inp.home, self.inp.tmp);
         let mut boxes: Vec<(bool, usize, Entry)> = Vec::new();
-        let mut done_groups = HashSet::new();
         // An outside box shows while it has a history (a sensitive one always).
-        let now = self.now;
-        let drawn = |m: usize| showing(w.out[m].gone, now) && (w.out[m].state.is_some() || w.out[m].sensitive);
         for (o, f) in w.out.iter().enumerate() {
-            if !drawn(o) || f.group.is_some_and(|g| done_groups.contains(&g)) {
+            if !showing(f.gone, self.now) || (f.state.is_none() && !f.sensitive) {
                 continue;
             }
-            let members: Vec<usize> = match f.group {
-                Some(g) => w.groups[g].members.iter().copied().filter(|&m| drawn(m)).collect(),
-                None => vec![o],
-            };
-            if members.len() > 1 {
-                let g = f.group.unwrap();
-                done_groups.insert(g);
-                let path = display(&w.groups[g].path, home, tmp);
-                let mut e = Entry { path: path.clone(), count: Some(Some(members.len())), ..Default::default() };
-                let (mut score, mut did, mut last) = (0.0, Did::Read, i64::MIN);
-                let mut who: HashMap<usize, Who> = HashMap::new();
-                for &m in &members {
-                    let Some(t) = &w.out[m].state else { continue };
-                    score += t.score_now(self.now, self.inp.half_life_ns);
-                    did = did.max(t.did);
-                    last = last.max(t.last);
-                    for x in &t.who {
-                        let y = who.entry(x.circle).or_insert(Who { circle: x.circle, did: x.did, count: 0, last: x.last });
-                        y.did = y.did.max(x.did);
-                        y.count += x.count;
-                        y.last = y.last.max(x.last);
-                    }
-                    self.paths.insert(Spot::Out(m), path.clone());
-                }
-                e.did = Some(did);
-                e.last = Some(ms(last));
-                e.score = Some(round2(score));
-                let mut who: Vec<Who> = who.into_values().collect();
-                who.sort_by(|a, b| b.last.cmp(&a.last).then(a.circle.cmp(&b.circle)));
-                who.truncate(WHO);
-                e.who = self.who(&who);
-                boxes.push((false, o, e));
-            } else {
-                let path = display(&f.path, home, tmp);
-                let mut e = Entry { path: path.clone(), sensitive: f.sensitive, gone: f.gone.map(ms), ..Default::default() };
-                if let Some(t) = &f.state {
-                    e.did = Some(t.did);
-                    e.last = Some(ms(t.last));
-                    e.score = Some(round2(t.score_now(self.now, self.inp.half_life_ns)));
-                    e.who = self.who(&t.who);
-                }
-                self.paths.insert(Spot::Out(o), path);
-                boxes.push((f.sensitive, o, e));
+            let path = display(&f.path, home, tmp);
+            let mut e = Entry { path: path.clone(), sensitive: f.sensitive, gone: f.gone.map(ms), ..Default::default() };
+            if let Some(t) = &f.state {
+                e.did = Some(t.did);
+                e.last = Some(ms(t.last));
+                e.score = Some(round2(t.score_now(self.now, self.inp.half_life_ns)));
+                e.who = self.who(&t.who);
             }
+            self.paths.insert(Spot::Out(o), path);
+            boxes.push((f.sensitive, o, e));
         }
         boxes.sort_by_key(|(sensitive, o, _)| (!sensitive, *o));
         boxes.into_iter().map(|(_, _, e)| e).collect()
@@ -715,10 +709,11 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> Vec<ProcEntry> {
             None => (None, None, None),
         };
         let stats = w.view(c);
-        // The trail through the boxes the picture has, one dot a box.
+        // The trail through the files the picture has (each its own box,
+        // inside a folded folder too), one dot a file.
         let mut trail: Vec<(String, i64)> = Vec::new();
         for s in &circle.trail {
-            let Some(path) = b.paths.get(&b.shown(s.spot)).or_else(|| b.paths.get(&s.spot)) else { continue };
+            let Some(path) = b.paths.get(&s.spot) else { continue };
             match trail.last_mut() {
                 Some(last) if &last.0 == path => last.1 = last.1.max(ms(s.at)),
                 _ => trail.push((path.clone(), ms(s.at))),
@@ -738,7 +733,7 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> Vec<ProcEntry> {
         }
         let mut files: HashMap<String, (u32, i64)> = HashMap::new();
         for (&spot, &(n, t)) in stats.boxes.iter() {
-            let Some(path) = b.paths.get(&b.shown(spot)).or_else(|| b.paths.get(&spot)) else { continue };
+            let Some(path) = b.paths.get(&spot) else { continue };
             let f = files.entry(path.clone()).or_insert((0, t));
             f.0 += n;
             f.1 = f.1.max(t);
@@ -746,12 +741,12 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> Vec<ProcEntry> {
         let mut files: Vec<(String, u32, i64)> = files.into_iter().map(|(p, (n, t))| (p, n, ms(t))).collect();
         files.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.0.cmp(&b.0)));
         files.truncate(PROC_FILES);
-        // Its places since the caller's picture, through the boxes this one
-        // has (as the trail), one a box where they follow each other.
+        // Its places since the caller's picture, through the files this one
+        // has (as the trail), one a file where they follow each other.
         let (kept, skipped) = circle.visits.since(since(w.seq, inp.after), w.seq);
         let mut places: Vec<(String, What, i64)> = Vec::new();
         for pl in kept {
-            let Some(path) = b.paths.get(&b.shown(pl.spot)).or_else(|| b.paths.get(&pl.spot)) else { continue };
+            let Some(path) = b.paths.get(&pl.spot) else { continue };
             match places.last_mut() {
                 Some(last) if &last.0 == path => {
                     last.1 = last.1.and(pl.what);

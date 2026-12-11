@@ -553,7 +553,11 @@ fn replay_the_workload() {
     let alerts = end["alerts"].as_array().unwrap();
     assert_eq!(alerts.len(), 2);
     assert!(alerts[1]["proc"].as_str().unwrap().ends_with("/bash/cat"));
-    assert_eq!(outside(end, "$TMPDIR/comet-workload.mg4Z0t")["count"], 2, "manifest.tsv and outside/notes.txt: one level below the temp folder");
+    // (E8) Each file one level below the temp folder its own box, no group.
+    for f in ["manifest.tsv", "outside/notes.txt"] {
+        assert!(outside(end, &format!("$TMPDIR/comet-workload.mg4Z0t/{f}"))["count"].is_null());
+    }
+    assert!(end["outside"].as_array().unwrap().iter().all(|o| o["path"] != "$TMPDIR/comet-workload.mg4Z0t"), "no group box");
     assert!(end["outside"].as_array().unwrap().iter().all(|o| !o["path"].as_str().unwrap().starts_with("/dev/")), "devices aren't files");
     // The 12 copies of cat ran by one parent: one circle (they ended within 5 s of the end).
     let many = end["procs"].as_array().unwrap().iter().filter(|c| c["name"] == "cat").map(|c| c["count"].as_u64().unwrap()).max().unwrap();
@@ -718,25 +722,28 @@ fn story(p: &[Value]) {
         let kiro = find_proc(pic, "/kiro");
         assert_eq!((kiro["at"].as_str(), &kiro["running"], kiro["agent"].as_str()), (Some("src/err.rs"), &Value::Bool(true), Some("kiro")));
         assert_eq!(file(pic, "src/err.rs")["did"], "write");
-        // cargo on target, with its trail through the registry and cargo's locks.
+        // cargo in target (E8: on the very file it touched last, inside the
+        // folded folder), its trail through the files it wrote there.
         let cargo = find_proc(pic, "/kiro/bash/cargo");
-        assert_eq!(cargo["at"], "target");
+        assert!(cargo["at"].as_str().unwrap().starts_with("target/debug/"), "{}", cargo["at"]);
         assert_eq!(cargo["running"], true);
         let trail: Vec<&str> = cargo["trail"].as_array().unwrap().iter().map(|s| s[0].as_str().unwrap()).collect();
-        assert_eq!(trail.last(), Some(&"target"));
-        assert!(trail.contains(&"~/.cargo/registry"), "{trail:?}");
+        assert_eq!(trail.last(), cargo["at"].as_str().as_ref());
+        assert!(trail.len() == 8 && trail.iter().all(|s| s.starts_with("target/debug/") && file_entry(pic, s)["did"].is_string()), "{trail:?}");
         // target folded (git ignores it), all of it new.
         let target = file(pic, "target");
         assert_eq!((&target["folded"], target["did"].as_str()), (&Value::Bool(true), Some("new")));
     }
     // 12:08:56.300: the owner's nvim (white: no agent) just saved main.rs
     // and quit. Quitting, it deleted its swap file: a delete is a touch (the
-    // owner's answer of Dec 9 2026), so its circle sits on ~/.local/state,
-    // main.rs the step before.
+    // owner's answer of Dec 9 2026), so its circle sits on the swap file
+    // (E8: its exact path, no ~/.local/state group), main.rs the step before.
     let nvim = find_proc(saved, "/nvim");
-    assert_eq!((nvim["at"].as_str(), &nvim["agent"], nvim["terminal"].as_str()), (Some("~/.local/state"), &Value::Null, Some("t2")));
+    let swap = "~/.local/state/nvim/swap/%private%var%folders%00%owner%T%comet-scene.km0A2o%rift%src%main.rs.swp";
+    assert_eq!((nvim["at"].as_str(), &nvim["agent"], nvim["terminal"].as_str()), (Some(swap), &Value::Null, Some("t2")));
     let steps: Vec<&str> = nvim["trail"].as_array().unwrap().iter().map(|s| s[0].as_str().unwrap()).collect();
-    assert_eq!(steps[steps.len() - 2..], ["src/main.rs", "~/.local/state"]);
+    assert_eq!(steps[steps.len() - 2..], ["src/main.rs", swap]);
+    assert!(outside(saved, swap)["gone"].is_number(), "deleted: crossed out");
     assert!(drawn(saved, nvim) && nvim["running"] == false, "ended 0.2 s ago: dim");
     assert_eq!(file(saved, "src/main.rs")["did"], "write");
     // 181 files made in target/ by then, and CACHEDIR.TAG, made in the
@@ -760,7 +767,8 @@ fn story(p: &[Value]) {
     assert_eq!(rustc["running"], true);
     assert_eq!(rustc["count"], 49, "1 running and 48 ended in the last 5 s");
     let trail: Vec<&str> = rustc["trail"].as_array().unwrap().iter().map(|s| s[0].as_str().unwrap()).collect();
-    assert_eq!(trail, ["target", "src/diff.rs", "src/err.rs", "src/patch.rs", "src/proto.rs", "src/review.rs", "src/run.rs", "src/scan.rs"]);
+    assert_eq!(trail[1..], ["src/diff.rs", "src/err.rs", "src/patch.rs", "src/proto.rs", "src/review.rs", "src/run.rs", "src/scan.rs"]);
+    assert!(trail[0].starts_with("target/debug/incremental/"), "(E8) the file it wrote, not target: {}", trail[0]);
     assert_eq!(scan["alerts"].as_array().unwrap().len(), 1, "the alert stays");
     // Recorded with nothing dropped.
     for pic in p {
