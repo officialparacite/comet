@@ -18,7 +18,7 @@ import { fitTabs } from "./tabs.js";
 import { kindChip, kindChipW } from "./chips.js";
 import { VIOLET } from "./look.js";
 import { POINT_FADE } from "./point.js";
-import { familyOf, dotsOf, ARC_W, ARC_LIT, ARC_DIM, DIM_TAIL, DIM_HEAD, DIM_NAME, PILL_X, HEAD_R, THICK_MIN, GLOW_O, GLOW_W, GLOW_W2, HALO, lineW } from "./comets.js";
+import { familyOf, DIM_HEAD, DIM_NAME, PILL_X, HEAD_R, lineW } from "./comets.js";
 
 export const NAME = 13 * U;
 // (FI) The Inspectors' text (both, both modes): this much of its size before the flow redesign (the owner's "about 15%
@@ -308,10 +308,6 @@ function circleEl(c, act, sel, V = AT_100, fam = null, lab = null, ring = null, 
   if (f < 1) el = el.opacity(Math.max(0, f));
   return el.children(kids);
 }
-/** The comets' tails and launch arcs at view UI.view (the canvas's layer between the map's parts and its light):
- * (T1) a thin line (comets.js thinOf) or tapered bands (comets.js tailOf), or with UI.dots the same path as dots; the lit family (UI.focus: the comet
- * under the pointer or the picked one) bright, the rest dim. A dim head has neither. (G1) The line as wide as the
- * Trail width says (comets.js lineW), with Glow its soft halo under it; the bands with Glow their rings under them. */
 // (R15c) A new picture is a new layout, so its bands are new objects: a band with the same points as the one drawn at
 // its place in the comet's tail before (TAILS: each comet's last drawn tail, by its id), at the same zoom, takes that
 // one's built path; only a comet that moved builds its bands again. Kept for the comets of the layout drawn last: a
@@ -320,12 +316,6 @@ const TAILS = new Map();
 // Whether circle C (with its glow and tag) is in the region view V builds.
 const circleIn = (c, V) => inR(V, c.x - 2 * R, c.y - 2 * R, 4 * R, 4 * R);
 
-/** The map's parts (the canvas's world) drawn at view UI.view (default AT_100: 100%, all of it), but the
- * circles: they're circlesContent's, above the canvas's hover light. UI: {act (null on the canvas: no
- * handlers), sel, home}. Only the parts in the view's region are built. */
-/** (N1) The map's meters at view UI.view, in its region (a layer of their own over the map's parts and under the tails:
- * main.js MetersPart, so a frame of their glide draws them alone, not the whole world): each folder's under its title,
- * each touched box's near its bottom, by their goals (layout.js keepVisible; without a visible set their bars). */
 /** The map's circles at view UI.view, the picked one last (on top): the canvas's layer above its hover light. */
 export function circlesContent(L, ui) {
   const { act = null } = ui, V = ui.view ?? AT_100, z = V.z, kids = [];
@@ -342,18 +332,6 @@ export function circlesContent(L, ui) {
 // The pill's text: the name's own size, never under PILL_MIN (Herdr's px), so it reads at every zoom that draws
 // names; PILL_PAD each side of it.
 export const PILL_MIN = 12, PILL_PAD = 6 * U;
-/** Where part IT's name is drawn at view V (the layer's px: its left, its top, its size) and how (its full text,
- * its box's own background, its color and weight); null where V draws no name for it (far out: a file's names
- * from about 55%, a folder's while its title strip holds 9 px). */
-/** (U1) The names of the parts ITEMS (boxes and folders, the most recently touched first) in pills as the light's
- * (pillEl), for an Inspector row under the pointer (the owner: "the folder/file which was touched by the process will
- * show it's name like that"): at view V, shifted by O.dx, O.dy into the layer's px, inside O.room ({x0, y0, x1, y1}),
- * O.max at most; one that would cover another is tried a row lower, then higher, and else left out. {els, placed}:
- * the pills and their boxes ({id, x, y, w, h}). */
-/** The canvas's light at view V, in the layer's coordinates (null: nothing lit): part IT under the pointer outlined
- * (as the parts' own hover borders were; a circle, the band and "+N more" have none), and above the lines a pill
- * with a full name: IT's, or while the pointer is on no box or folder, the picked part's (PICK; hover wins on
- * another part). EDGE: the canvas's left and right in the layer's px (the pill kept inside them). */
 
 // One line on the map when there's nothing to draw: the engine isn't running, and so on.
 export const notice = (text, sub) => v_flex().id("map-notice").size_full().items_center().justify_center().gap(8 * U)

@@ -101,8 +101,6 @@ export const CORNERS = [["wide", "full"], ["small", "full"], ["small", "arrows"]
 export const CORNER_GAP = 8 * U;
 // (Each width with its 1 px border on both sides, as drawn.)
 export const ZOOM_W = { wide: CTRL_W + 2, small: CTRL_SMALL + 2, fit: CTRL_FIT + 2 };
-/** The corner controls a W x H canvas draws: {zoom: "wide" | "small" | "fit" | null, nest: "full" | "arrows" | null}.
- *  NEST: the nesting control's widths ({full, arrows}: draw.js nestWidths), or null where there's no map to nest. */
 // (Part B2) The comet count beside the eye, while the room PLAN (corners()) leaves holds it; else only its keys, { }.
 export function countFits(w, plan, nest) {
   if (!plan?.nest || !nest) return false;
