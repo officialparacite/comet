@@ -25,6 +25,11 @@ const mod = await loadMod(), P = mod.panel, LK = mod.look;
 const M = await import(pathToFileURL(join(MOD, "mac.js")).href);
 const RIFT = riftSpace().id;
 const call = (w, fn) => { S.call(w.root, "event", fn); return w.frame(); };
+// ((M6) Whole Mac's checks run with the safety limit off (shared comet.safety false): since R2F-d its clock counts a
+// picture's reading and take() as a whole, so on a busy computer it stepped in mid-section, holding a picture for its
+// 0.2 s mark or putting its own words on the hint line (the Cloud Desktop's run of muts-fw at the merge failed on its
+// comment-only entry; 1-2 of 12-16 runs side by side here). t2.mjs and r2fd.mjs check the safety limit itself.)
+const quietWorld = (o = {}) => world({ ...o, shared: { "comet.safety": false, ...(o.shared ?? {}) } });
 
 // ---- Herdr made up: two spaces of this machine and one on another, their tabs, panes and terminals ----------------------
 const SPACES = [
@@ -96,7 +101,7 @@ const TERMS = [
 
 // ---- the fake engine's Whole Mac pictures (E7's: folder /, paths relative to /, only tracked terminals' programs) --------
 {
-  const w = await world({ pics: [lastPic()], whole: false }), C = w.core;
+  const w = await quietWorld({ pics: [lastPic()], whole: false }), C = w.core;
   const first = JSON.parse((await C.answer(["next", "--space", "mac"])).stdout);
   assert.equal(first.kind, "picture", `next --space mac answers a picture (${first.kind}: ${first.message ?? ""})`);
   assert.deepEqual([first.space.id, first.space.name, first.space.folder], ["mac", "Whole Mac", "/"]);
@@ -122,7 +127,7 @@ const TERMS = [
 
 // ---- Whole Mac's running commands under the empty process Inspector in the full layout ----------------------------------
 const macWorld = async (o = {}) => {
-  const w = await world({ spaces: SPACES, pics: [lastPic()], map: "tree", whole: false, size: [2400, 1100], first: true, ...o });
+  const w = await quietWorld({ spaces: SPACES, pics: [lastPic()], map: "tree", whole: false, size: [2400, 1100], first: true, ...o });
   w.h.panes = JSON.parse(JSON.stringify(PANES));
   w.h.terminals = JSON.parse(JSON.stringify(TERMS));
   await w.frame();
@@ -164,7 +169,7 @@ const macIds = w => w.ids(x => /^insp-mac:/.test(x)).map(x => x.slice(9));
   assert(macIds(w).includes("t2"), "a command started meanwhile: listed");
   noErrors(w);
   // A docked pane (RAM's HEAP is beside it): the outline, no list.
-  const p = await world({ spaces: SPACES, pics: [lastPic()], map: "tree", whole: false, props: { space: RIFT, dock: "tok1" }, panes: PANES, size: [900, 700], claim: false, first: true,
+  const p = await quietWorld({ spaces: SPACES, pics: [lastPic()], map: "tree", whole: false, props: { space: RIFT, dock: "tok1" }, panes: PANES, size: [900, 700], claim: false, first: true,
     shared: { "comet.panes": { tok1: { pane: "p9", space: RIFT, beside: "p3" } } } });
   p.h.terminals = JSON.parse(JSON.stringify(TERMS));
   await p.frame(5);
@@ -173,7 +178,7 @@ const macIds = w => w.ids(x => /^insp-mac:/.test(x)).map(x => x.slice(9));
   assert(p.monitor().space?.id === "mac" && p.byId("insp-drop") && macIds(p).length === 0, `a docked pane: the drop outline, no list (${p.monitor().space?.id}, ${macIds(p)})`);
   noErrors(p);
   // Another space in the layout: no list.
-  const r = await world({ spaces: SPACES, pics: [lastPic()], map: "tree", whole: false, size: [2400, 1100], first: true });
+  const r = await quietWorld({ spaces: SPACES, pics: [lastPic()], map: "tree", whole: false, size: [2400, 1100], first: true });
   r.h.panes = JSON.parse(JSON.stringify(PANES)); r.h.terminals = JSON.parse(JSON.stringify(TERMS));
   await call(r, cx => r.monitor().refresh({ insp: true }, cx));
   assert.deepEqual(macIds(r), [], "another space: no list");
@@ -261,18 +266,18 @@ const macIds = w => w.ids(x => /^insp-mac:/.test(x)).map(x => x.slice(9));
 
 // ---- the files Inspector before the first picture in tree mode; Whole Mac's empty Inspectors at first --------------------
 {
-  const w = await world({ pics: [], map: "tree", whole: false, first: true });
+  const w = await quietWorld({ pics: [], map: "tree", whole: false, first: true });
   await w.frame(5);
   const m = w.monitor();
   assert(!m.pic && !m.L, "(no picture yet)");
   assert(w.byId("comet-files") && w.byId("comet-files-inspector"), "tree mode: the files Inspector drawn before the first picture");
   assert.equal(w.ids(x => x.startsWith("files-row:")).length, 0, "empty");
   noErrors(w);
-  const b = await world({ pics: [], map: "boxes", whole: false });
+  const b = await quietWorld({ pics: [], map: "boxes", whole: false });
   await b.frame(5);
   assert(!b.byId("comet-files"), "boxes mode: none");
   noErrors(b);
-  const g = await world({ pics: [], map: "tree", whole: false, pin: false });
+  const g = await quietWorld({ pics: [], map: "tree", whole: false, pin: false });
   await g.frame(5);
   assert(!g.monitor().pinned() && g.byId("comet-files") && g.monitor().treeBox() === null, "on the grid with no tree yet: both drawn, no tree's box");
   noErrors(g);
@@ -283,7 +288,7 @@ const macIds = w => w.ids(x => /^insp-mac:/.test(x)).map(x => x.slice(9));
 const view = m => m.viewWH();
 const onScreen = (m, T) => { const v = m.canvas.v; return { x0: (T.x0 - v.x) * v.z, x1: (T.x1 - v.x) * v.z, y0: (T.y0 - v.y) * v.z, y1: (T.y1 - v.y) * v.z }; };
 if (obsolete2b("fw.mjs 6: the Inspectors' first places pinned at the view's sides at the reference's widths (round 2b: monitor.geo's columns, 20% / 27%: l2.mjs 1)")) {
-  const w = await world({ pics: [lastPic()], map: "tree", whole: false, first: true, view: "fit", size: [1920, 1080] }), m = w.monitor();
+  const w = await quietWorld({ pics: [lastPic()], map: "tree", whole: false, first: true, view: "fit", size: [1920, 1080] }), m = w.monitor();
   await w.frame(5);
   const v = view(m), Pr = m.panelAt(), F = m.filesAt(), b = m.panelBounds(v);
   assert(m.pinned() && m.filesPinned(), "no place kept: both pinned (Stay on top)");
@@ -309,14 +314,14 @@ if (obsolete2b("fw.mjs 6: the Inspectors' first places pinned at the view's side
   }
   noErrors(w);
   // A saved place wins; a choice kept for the grid too.
-  const k = await world({ pics: [lastPic()], map: "tree", whole: false, first: true, shared: { "comet.insp.layout": { pin: true, at: "tr", x: 40, y: 30, w: 420, h: 600 }, "comet.files.layout": { pin: false } } });
+  const k = await quietWorld({ pics: [lastPic()], map: "tree", whole: false, first: true, shared: { "comet.insp.layout": { pin: true, at: "tr", x: 40, y: 30, w: 420, h: 600 }, "comet.files.layout": { pin: false } } });
   await k.frame(5);
   const km = k.monitor(), kv = view(km), KP = km.panelAt();
   assert.deepEqual([KP.x + KP.w, KP.y, KP.w, KP.h], [kv.w - 40, 30, 420, 600], `a kept place wins (${JSON.stringify(KP)})`);
   assert(!km.filesPinned() && km.gridAt(), "a files Inspector kept on the grid stays a grid node");
   noErrors(k);
   // Unpinned they stay grid nodes, where they were.
-  const u = await world({ pics: [lastPic()], map: "tree", whole: false, first: true });
+  const u = await quietWorld({ pics: [lastPic()], map: "tree", whole: false, first: true });
   await u.frame(5);
   const um = u.monitor(), U0 = { ...um.panelAt() }, F0 = { ...um.filesAt() };
   await u.click("insp-pin");
@@ -330,7 +335,7 @@ if (obsolete2b("fw.mjs 6: the Inspectors' first places pinned at the view's side
   noErrors(u);
   // A docked pane narrower than PANE_SIDE keeps the grid's rules; a wide one gets the first places.
   for (const [W, first] of [[640, false], [900, true]]) {
-    const pw = await world({ pics: [lastPic()], map: "tree", whole: false, first: true, props: { space: RIFT, dock: "tok1" }, panes: [pane("p1", "t1", "tb1"), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }],
+    const pw = await quietWorld({ pics: [lastPic()], map: "tree", whole: false, first: true, props: { space: RIFT, dock: "tok1" }, panes: [pane("p1", "t1", "tb1"), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }],
       claim: false, size: [W, 700], shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
     await pw.frame(5);
     const pm = pw.monitor(), pv = view(pm), A = pm.panelAt(), B = pm.filesAt();
@@ -340,19 +345,19 @@ if (obsolete2b("fw.mjs 6: the Inspectors' first places pinned at the view's side
     noErrors(pw);
   }
   // Boxes mode keeps the grid at first.
-  const bx = await world({ pics: [lastPic()], map: "boxes", whole: false, first: true });
+  const bx = await quietWorld({ pics: [lastPic()], map: "boxes", whole: false, first: true });
   await bx.frame(5);
   assert(!bx.monitor().pinned(), "boxes mode: the Inspector on the grid at first, as before");
   noErrors(bx);
   // A Stay on top choice kept with no place (only a check makes one: the pin's click keeps a place): where Stay on top put
   // it before, at the top right; the first places are for no choice kept.
-  const c = await world({ pics: [lastPic()], map: "tree", whole: false, first: true, shared: { "comet.insp.layout": { pin: true }, "comet.files.layout": { pin: true } } });
+  const c = await quietWorld({ pics: [lastPic()], map: "tree", whole: false, first: true, shared: { "comet.insp.layout": { pin: true }, "comet.files.layout": { pin: true } } });
   await c.frame(5);
   const cm = c.monitor(), cv0 = view(cm);
   assert(cm.panelAt().x + cm.panelAt().w === cv0.w && cm.filesAt().x + cm.filesAt().w === cv0.w, `a pin chosen with no place: at the top right, as before (${JSON.stringify(cm.panelAt())})`);
   noErrors(c);
   // A double-click on the frame: back at the first place (the pin's choice let go: Stay on top as at first), said so.
-  const d = await world({ pics: [lastPic()], map: "tree", whole: false, first: true, shared: { "comet.insp.layout": { pin: true, at: "tl", x: 300, y: 100, w: 500, h: 400 }, "comet.files.layout": { pin: true, at: "tl", x: 900, y: 50, w: 400, h: 300 } } });
+  const d = await quietWorld({ pics: [lastPic()], map: "tree", whole: false, first: true, shared: { "comet.insp.layout": { pin: true, at: "tl", x: 300, y: 100, w: 500, h: 400 }, "comet.files.layout": { pin: true, at: "tl", x: 900, y: 50, w: 400, h: 300 } } });
   await d.frame(5);
   const dm = d.monitor();
   assert(dm.pinned() && near(dm.panelAt().x, 300) && near(dm.filesAt().x, 900), "(both moved away, pinned)");
@@ -368,7 +373,7 @@ if (obsolete2b("fw.mjs 6: the Inspectors' first places pinned at the view's side
   noErrors(d);
   // Dragged from its first place (the owner's way to keep a place there: no pin choice made): kept where it was let go,
   // still pinned (a corner kept with no pin wins over the first place).
-  const g = await world({ pics: [lastPic()], map: "tree", whole: false, first: true });
+  const g = await quietWorld({ pics: [lastPic()], map: "tree", whole: false, first: true });
   await g.frame(5);
   const gm = g.monitor();
   for (const [grip, frame, at, key, dx] of [["insp-grip:move", "comet-inspector", () => gm.panelAt(), "comet.insp.layout", 300], ["files-grip:move", "comet-files-inspector", () => gm.filesAt(), "comet.files.layout", -300]]) {
@@ -389,7 +394,7 @@ if (obsolete2b("fw.mjs 6: the Inspectors' first places pinned at the view's side
 
 // ---- Fit with a pinned files Inspector: Fit's free part between both pinned panels -----------------------------------
 if (obsolete2b("fw.mjs 7: Fit with a pinned files Inspector (no Fit or pinning in tree mode)")) {
-  const w = await world({ pics: [lastPic()], map: "tree", whole: false, size: [1920, 1080],
+  const w = await quietWorld({ pics: [lastPic()], map: "tree", whole: false, size: [1920, 1080],
     shared: { "comet.insp.layout": { pin: true, at: "tl", x: 0, y: 0, w: 400, h: 905 }, "comet.files.layout": { pin: true, at: "tr", x: 0, y: 0, w: 500, h: 905 } } }), m = w.monitor(), cv = m.canvas;
   await w.frame(5);
   const v = view(m), A = m.panelAt(), B = m.filesAt();
@@ -403,11 +408,11 @@ if (obsolete2b("fw.mjs 7: Fit with a pinned files Inspector (no Fit or pinning i
   const sp = cv.span();
   assert(sp.x0 >= 400 - 0.5 && sp.x1 <= B.x + 0.5, `the corner controls between them (${JSON.stringify(sp)})`);
   // Only the files Inspector pinned: the part left of it.
-  const o = await world({ pics: [lastPic()], map: "tree", whole: false, pin: false, size: [1920, 1080], shared: { "comet.files.layout": { pin: true, at: "tr", x: 0, y: 0, w: 500, h: 905 } } });
+  const o = await quietWorld({ pics: [lastPic()], map: "tree", whole: false, pin: false, size: [1920, 1080], shared: { "comet.files.layout": { pin: true, at: "tr", x: 0, y: 0, w: 500, h: 905 } } });
   await o.frame(5);
   const om = o.monitor(), OF = om.canvas.free();
   assert(!om.pinned() && om.filesPinned() && OF.x === 0 && near(OF.w, view(om).w - 500), `the files Inspector alone pinned: left of it (${JSON.stringify(OF)})`);
-  const q = await world({ pics: [lastPic()], map: "tree", whole: false, size: [1920, 1080], shared: { "comet.insp.layout": { pin: true, at: "tl", x: 0, y: 0, w: 400, h: 905 } } });
+  const q = await quietWorld({ pics: [lastPic()], map: "tree", whole: false, size: [1920, 1080], shared: { "comet.insp.layout": { pin: true, at: "tl", x: 0, y: 0, w: 400, h: 905 } } });
   await q.frame(5);
   const qm = q.monitor(), QF = qm.canvas.free();
   assert(!qm.filesPinned() && QF.x === 400 && near(QF.w, view(qm).w - 400), `the files Inspector on the grid: part of the map, not left out of the free part (${JSON.stringify(QF)})`);
