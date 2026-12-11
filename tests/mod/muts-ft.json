@@ -344,7 +344,7 @@
  [
   "F58 a meter always full",
   "treedraw.js",
-  ".w(Math.max(hh, mw * Math.min(1, goal))).rounded(hh / 2)",
+  ".w(down ? hh : Math.max(hh, mw * Math.min(1, runs ? r.meter : goal))).rounded(hh / 2)",
   ".w(Math.max(hh, mw)).rounded(hh / 2)"
  ],
  [

@@ -39,7 +39,7 @@
  ["R2-11 the flow placed at the targets", "main.js", "return this.list?.gl ? { geo: this.list.drawGeo(), rowBox: k => this.list.drawBox(k) } :", "return false ? { geo: this.list.drawGeo(), rowBox: k => this.list.drawBox(k) } :"],
  ["R2-12 the beams' ends at the targets", "list.js", "    return G.slots?.[which] ?? slotPoint(G, which);", "    return slotPoint(this.geo(), which);"],
  ["R2-13 a startup glide from the window's estimate", "list.js", "const known = (this.w > 0 && this.h > 0) || (this.m.mapW > 0 && this.m.mapH > 0);", "const known = true;"],
- ["R2-14 meters by their width (a new one each size)", "treedraw.js", "div().id(`meter:${r.id}~list`)", "div().id(`meter:${r.id}~${Math.round(mw * 10)}`)"],
+ ["R2-14 meters by their width (a new one each size)", "treedraw.js", "    let el = div().id(id).absolute()", "    let el = div().id(`${id}~${Math.round(mw * 10)}`).absolute()"],
  ["R2-15 the strips jump", "list.js", "glided(div().id(`list-strip:${which}`).absolute().left(b.x).top(b.y).w(b.w).h(b.h), G.glides, \"left\", \"height\")", "div().id(`list-strip:${which}`).absolute().left(b.x).top(b.y).w(b.w).h(b.h)"],
  ["R2-16 the pinned / jumps", "list.js", "glided(div().id(\"list-root\").absolute().left(b.x).top(b.y).w(b.w).h(b.h), G.glides, \"left\", \"width\")", "div().id(\"list-root\").absolute().left(b.x).top(b.y).w(b.w).h(b.h)"],
  ["R2-17 the bottom controls jump", "list.js", "glided(div().id(\"list-text\").absolute().left(Math.max(0, C.x + C.w - tw)).top(C.y), G.glides, \"left\")", "div().id(\"list-text\").absolute().left(Math.max(0, C.x + C.w - tw)).top(C.y)"],

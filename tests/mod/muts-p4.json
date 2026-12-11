@@ -14,8 +14,8 @@
  [
   "P4-2 a coming row drawn at its place and full at once (no render at 0 first)",
   "rowmove.js",
-  "    if (e && now < e.at + LATER_MS) { if (this.given.get(key)",
-  "    if (e && now < e.at) { if (this.given.get(key)"
+  "    if (e && now < e.at + LATER_MS) { this.given.set(key, e.start); return { y: e.start, o: 0, tr: null }; }",
+  "    if (e && now < e.at) { this.given.set(key, e.start); return { y: e.start, o: 0, tr: null }; }"
  ],
  [
   "P4-3 the kept rows move at once while the new rows wait a render",
@@ -32,7 +32,7 @@
  [
   "P4-5 a coming row starts at its own place, not under the row above it",
   "rowmove.js",
-  "      this.enter.set(k, { at: now, start: a ?? at.get(k).y });",
+  "      this.enter.set(k, { at: now, start: above == null ? at.get(k).y : was(above) });",
   "      this.enter.set(k, { at: now, start: at.get(k).y });"
  ],
  [
@@ -72,22 +72,10 @@
   "    if (mo) { row.move = mo; }"
  ],
  [
-  "P4-12 the layout before's rows wait for ripples again",
-  "list.js",
-  "if (!(t > F.now) || k === pin || shown?.has(k)) continue;",
-  "if (!(t > F.now) || k === pin) continue;"
- ],
- [
   "P4-13 the motion stepped on places made inside the flow's take",
   "list.js",
   "    if (!this.moved && (L?.mode !== \"tree\" || !this.m.flow || this.m.flow.took === L)) {",
   "    if (!this.moved) {"
- ],
- [
-  "P4-14 a coming row's start where its anchor was, not where it's drawn then",
-  "rowmove.js",
-  "      const a = above == null ? undefined : this.drawnAt(above, now + LATER_MS) ?? was(above);",
-  "      const a = above == null ? undefined : was(above);"
  ],
  [
   "P4-15 the wide idle hint without the video's second words",
@@ -112,5 +100,35 @@
   "main.js",
   "{ this.say(SAFE_WORDS[step], cx); this.note.soft = true; }",
   "{ this.say(SAFE_WORDS[step], cx); }"
+ ],
+ [
+  "P4-19 a meter springs to a second on (steps between pictures)",
+  "treedraw.js",
+  "const end = Number(r.ends), runs = ui.springs !== false && !wait && !p0 && Number.isFinite(end)",
+  "const end = Number(r.ends), runs = false && ui.springs !== false && !wait && !p0 && Number.isFinite(end)"
+ ],
+ [
+  "P4-20 a meter's run-down never given (it stays at its first length)",
+  "treedraw.js",
+  "    const down = Boolean(run && run.id === id);",
+  "    const down = false;"
+ ],
+ [
+  "P4-21 a meter's run-down eased, not linear",
+  "treedraw.js",
+  "el = el.transition(\"width\", { duration: down ? run.dur : 1, easing: \"linear\" });",
+  "el = el.transition(\"width\", { duration: down ? run.dur : 1, easing: \"ease-out\" });"
+ ],
+ [
+  "P4-22 a meter's run-down too short (its end not its row's)",
+  "treedraw.js",
+  "if (down && run.dur == null) run.dur = Math.max(1, Math.round(end - lu.now));",
+  "if (down && run.dur == null) run.dur = Math.max(1, Math.round((end - lu.now) / 2));"
+ ],
+ [
+  "P4-23 no render for a new meter's run-down",
+  "rowmove.js",
+  "    if (renewed) this.meterDue = now + LATER_MS;",
+  "    if (false) this.meterDue = now + LATER_MS;"
  ]
 ]

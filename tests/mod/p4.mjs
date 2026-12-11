@@ -249,4 +249,50 @@ if (on()) {
   noErrors(w);
   pass("(P4, item 4) the idle hint opens with the videos' words (wide: \"scroll \u2195 the list \u00b7 hover a row: its full name here\"; below wide: \"\u2026 hover a strip to slide its Inspector out\"); resting on a row shows its full name while the safety limit's words stay at the right end");
 }
+// ---- 5. (item 5, checklist 22-23) a lit row's meter runs down between pictures without steps (Herdr's motion modelled:
+// ---- a width transition or spring), to its row's end; the dying bulb's loops still on its meter near the end --------
+if (on()) {
+  const DR = await import(modFile("draw"));
+  const w = await treeWorld(), m = w.monitor(), key = "src/f.rs";
+  // (cargo reads it again: its life renewed, a new meter, watched from its first render on.)
+  const again = sceneA(m.now());
+  again.seq = 5;
+  w.core.push(again);
+  for (let i = 0; i < 20 && m.pic?.seq !== 5; i++) await w.frame(5);
+  const r = m.L.row.get(key);
+  assert(r?.meter > 0.9 && Number.isFinite(r.ends), `(${key} lit again, its end known: ${r?.meter})`);
+  const meterOf = () => w.ids(x => x.startsWith(`meter:${r.id}~list`)).map(id => w.byId(id))[0] ?? null;
+  // (The modelled width: a width transition runs linearly from where it is to its target; a spring as Glide's.)
+  const Wsp = 2 * Math.PI * 1000 / DR.METER_SPRING.response;
+  let st = null;
+  const see = (n, t) => {
+    const id = S.idOf(n), to = opv(n, "w"), tr = (n.ops ?? []).find(x => x[0] === "transition" && x[1] === "width")?.[2], sp = (n.ops ?? []).some(x => x[0] === "spring" && x[1] === "width");
+    const at = q => !st ? to : st.tr ? st.from + (st.to - st.from) * Math.max(0, Math.min(1, (q - st.at) / st.tr)) : st.to + (st.c1 + st.c2 * (q - st.at) / 1000) * Math.exp(-Wsp * (q - st.at) / 1000);
+    if (!st || st.id !== id) { st = { id, to, from: to, at: t, tr: 0, c1: 0, c2: 0 }; return; }
+    if (to === st.to) return;
+    const x = at(t);
+    st = tr?.duration ? { id, to, from: x, at: t, tr: tr.duration } : sp ? { id, to, at: t, tr: 0, c1: x - to, c2: Wsp * (x - to) } : { id, to, from: to, at: t, tr: 0, c1: 0, c2: 0 };
+    st.val = at;
+  };
+  const widthAt = t => !st ? null : st.tr ? st.from + (st.to - st.from) * Math.max(0, Math.min(1, (t - st.at) / st.tr)) : st.to + (st.c1 + st.c2 * (t - st.at) / 1000) * Math.exp(-Wsp * (t - st.at) / 1000);
+  const ws = [];
+  for (let t = 0; t <= 2000; t += 40) { await w.frame(t ? 40 : 1); const n = meterOf(); if (n) see(n, w.h.clock); ws.push(widthAt(w.h.clock)); }
+  // (From its run-down's start: a render after the meter is first drawn (life.js LATER_MS), so from the third sample on.)
+  const steps = ws.slice(1).map((x, i) => ws[i] - x).slice(2), mean = steps.reduce((a, b) => a + b, 0) / steps.length;
+  assert(mean > 0.3, `the meter runs down (${mean.toFixed(2)} px a 40 ms step)`);
+  const off = steps.filter(d => !(d > 0.6 * mean && d < 1.6 * mean));
+  assert.equal(off.length, 0, `it runs down steadily, no steps: every 40 ms ${mean.toFixed(2)} px (off: ${off.slice(0, 6).map(d => d.toFixed(2)).join(", ")})`);
+  const n = meterOf(), tr = (n.ops ?? []).find(x => x[0] === "transition" && x[1] === "width")?.[2];
+  assert(tr?.easing === "linear" && Math.abs(m.now() + tr.duration - (st.at + tr.duration) - (m.now() - st.at)) < 1 && Math.abs(st.at + tr.duration - (r.ends - m.now() + w.h.clock)) < 400, `to its row's end, on a linear transition (${JSON.stringify(tr)})`);
+  // (Its last moments: the dying bulb's loops on the meter's life div, as on the row's.)
+  const F = m.lifeU?.flicker ?? 1500;
+  await w.frame(Math.max(0, Math.round(r.ends - m.now() - F / 2)));
+  const walk = (x, out = []) => { if (!x || typeof x !== "object") return out; out.push(x); for (const k of kidsOf(x)) walk(k, out); return out; };
+  const life = n2 => kidsOf(n2).find(k => S.idOf(k) === `life:${key}`);
+  const loops = n2 => walk(n2).flatMap(x => (x.ops ?? []).filter(o => o[0] === "loop")).length;
+  const ml = life(meterOf()), rl = life(w.byId(`row:${key}`));
+  assert(ml && rl && loops(rl) > 0 && loops(ml) === loops(rl), `dying: the bulb's loops on its meter as on its row (${loops(ml)}, ${loops(rl)})`);
+  noErrors(w);
+  pass("(P4, item 5) a lit row's meter runs down to its row's end on a linear width transition, no steps between pictures (modelled every 40 ms for 2 s); a touch draws a new one; the dying bulb's loops still on it at its end");
+}
 console.log(`p4: ${passed} passed`);

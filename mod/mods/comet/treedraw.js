@@ -17,14 +17,12 @@ import { ROW_PAD, CHEV_W, ICON, ICON_GAP, NAME_SIZE, KIND_W, BADGE_W, GUIDE_IN }
 import { cutName, cutMiddle, POCKET_ROWS, POCKET_PAD, POCKET_ROW_IN, POCKET_BAR_ROOM, POCKET_SPRING, pocketBar, GLIDE_SPRING, glided, guideIn } from "./screen.js";
 import { lifeOf, lifeEl } from "./life.js";
 import { POINT_FADE } from "./point.js";
-import { MOVE_RESPONSE } from "./rowmove.js";
 
 // The rows' own icons (24-unit SVGs, tinted with the text colour).
 export const TREE_ICON = { folder: "mods/comet/icons/folder.svg", file: "mods/comet/icons/file.svg" };
 // How a row moves to a new place: a native spring on its top (no overshoot), as quick as the reference's glide, settling
 // at half a pixel ((M1) draw.js PX_EPSILON).
-// ((P4) Its response rowmove.js's MOVE_RESPONSE, which models where a row is drawn mid-glide.)
-export const ROW_SPRING = Object.freeze({ response: MOVE_RESPONSE, damping: 1, epsilon: PX_EPSILON });
+export const ROW_SPRING = Object.freeze({ response: 360, damping: 1, epsilon: PX_EPSILON });
 // The guides: thin, straight, dim (no dots, never ports).
 export const GUIDE_W = 1.2, GUIDE_COLOR = DEAD_LINE;
 // A row's frame and fill: its toucher's colour at these strengths (a faint fill, a clear frame).
@@ -331,11 +329,20 @@ export function listMeters(L, G, P, ui = {}) {
     const color = r.sens ? RED : (wait ? b?.color : r.color) ?? MUTED, y = p.y;
     const x = p.x + ROW_PAD * z, mw = p.w - 2 * ROW_PAD * z, hh = Math.max(METER_LEAST, 2.6 * G.text);
     const a = (typeof ui.fade === "function" ? ui.fade("row", r.key) : 1) * (mo ? mo.o : 1);
-    // ((R2F-b) One id whatever its width: on a resize it glides with its row (left and width on springs).)
-    let el = div().id(`meter:${r.id}~list`).absolute().left(x).top(y + p.h - 3.5 * G.text - hh / 2).h(hh)
-      .w(Math.max(hh, mw * Math.min(1, goal))).rounded(hh / 2).opacity(0.85 * Math.max(0, Math.min(1, a)));
-    if (ui.springs !== false) el = glided(el.spring("width", METER_SPRING).spring("top", ROW_SPRING), Boolean(G.glides), "left");
+    // ((P4, checklist 22) A lit row's meter runs down to its row's end natively, never in steps between pictures: drawn
+    // first at the life it has left now, then (a render on: rowmove.js meterDue) given its end's width on a linear transition
+    // lasting until then. Its id carries that end, so a touch that renews it draws a new meter at once (the rise, a
+    // flash); one id whatever its width ((R2F-b): a resize glides its left with its row).)
+    const end = Number(r.ends), runs = ui.springs !== false && !wait && !p0 && Number.isFinite(end) && Number.isFinite(lu?.now) && end > lu.now;
+    const id = runs ? `meter:${r.id}~list~${Math.round(end)}` : `meter:${r.id}~list`, rk = `run:${r.id}`, run = runs ? ui.was?.get(rk) : null;
+    const down = Boolean(run && run.id === id);
+    if (runs && !down) ui.was?.set(rk, { id, dur: null });
+    if (down && run.dur == null) run.dur = Math.max(1, Math.round(end - lu.now));
+    let el = div().id(id).absolute().left(x).top(y + p.h - 3.5 * G.text - hh / 2).h(hh)
+      .w(down ? hh : Math.max(hh, mw * Math.min(1, runs ? r.meter : goal))).rounded(hh / 2).opacity(0.85 * Math.max(0, Math.min(1, a)));
+    if (ui.springs !== false) el = runs ? glided(el.spring("top", ROW_SPRING), Boolean(G.glides), "left") : glided(el.spring("width", METER_SPRING).spring("top", ROW_SPRING), Boolean(G.glides), "left");
     if (typeof ui.fade === "function" || mo) el = el.transition("opacity", mo?.tr ?? POINT_FADE);
+    if (runs) el = el.transition("width", { duration: down ? run.dur : 1, easing: "linear" });
     kids.push(el.child(lifeEl(r.key, lifeOf(r, lu), null, null, bar => bar.rounded(hh / 2).bg(color))));
   }
   return div().id("tree-meters").absolute().left(0).top(0).w(G.w).h(Math.max(P.height, G.tree.h)).children(kids);

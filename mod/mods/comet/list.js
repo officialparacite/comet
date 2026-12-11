@@ -152,7 +152,7 @@ export class List {
       this.moved = true;
       const sid = L?.mode === "tree" ? L.spaceId ?? null : undefined, same = sid !== undefined && this.moveSpace === sid;
       this.moveSpace = sid;
-      this.rowMove.take(this.placed ?? [], this.P, Date.now(), same, L);
+      this.rowMove.take(this.placed ?? [], this.P, Date.now(), same);
     }
     return this.P;
   }
@@ -211,10 +211,8 @@ export class List {
     const F = this.m.flow, L = this.m.L;
     if (!F?.waiting?.size || L?.mode !== "tree") return NO_HIDDEN;
     if (this.hid && this.hidAt === F.now && this.hidL === L && this.hidN === F.waiting.size) return this.hid;
-    // ((P4) Nor a row the layout before showed (rowmove.js before): once shown, a row never waits again (it would drop
-    // out of the list mid-way and come back, the rows below jumping).)
-    const set = new Set(), pin = this.pinned(), shown = this.rowMove?.before?.at ?? null;
-    for (const [k, t] of F.waiting) { if (!(t > F.now) || k === pin || shown?.has(k)) continue; const r = L.row?.get?.(k); if (r && !r.space && !r.sens && !r.pinned) set.add(k); }
+    const set = new Set(), pin = this.pinned();
+    for (const [k, t] of F.waiting) { if (!(t > F.now) || k === pin) continue; const r = L.row?.get?.(k); if (r && !r.space && !r.sens && !r.pinned) set.add(k); }
     // (Nor a folder on the way to a row that shows: a row is never shown without its folders.)
     if (set.size) { const up = new Set(); for (const r of L.rows ?? []) if (!set.has(r.key)) for (let p = r.parent; p != null && !up.has(p); p = L.row?.get?.(p)?.parent ?? null) { up.add(p); set.delete(p); } }
     this.hidAt = F.now; this.hidL = L; this.hidN = F.waiting.size;
