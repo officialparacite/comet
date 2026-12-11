@@ -19,8 +19,8 @@ const lastPic = () => ({ ...JSON.parse(JSON.stringify(scene[scene.length - 1])),
 // ended: the checks of cables and heads take the same picture with its processes still running, their touches of the
 // last 3 s drawn ten times closer to its `at` (a live cable lives REST_MS after its last touch: rustc's family's, ~1.9 s
 // old there, would rest before the checks end; the older ones stay, so the same 9 cables); and the beads stilled
-// (beadsStill), as the ended cables had none: a live cable's
-// beads ask for frames all its life and would hide whether the pointing's ease asks for its own.)
+// (beadsStill), as the ended cables had none: a live cable's beads ask for frames all its life and would hide whether
+// the pointing's ease asks for its own.)
 const livePic = () => {
   const p = lastPic(), near10 = t => t >= p.at - 3000 ? p.at - (p.at - t) / 10 : t;
   for (const pr of p.procs) {
