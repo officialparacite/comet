@@ -30,6 +30,8 @@ export default class Probe extends View {
       }
       const T = [], t1 = clock(), St = m.stageBegin(pic, cx);
       T.push(["begin", clock() - t1]);
+      // (As takeStaged: its tree from a copy of the drawn layout's rows.)
+      if (St) St.copy = true;
       if (St) {
         for (const name of STAGES) { const t = clock(); m.stageRun(St, name, cx); T.push([name, clock() - t]); }
         const t = clock();

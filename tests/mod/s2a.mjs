@@ -20,12 +20,16 @@ const DIR = riftSpace().folder;
 const touch = (path, t, did = "read", by = "p1", x = {}) => ({ path, did, last: t, who: [[by, did, 1, t]], ...x });
 // (Two running processes; PL: each one's places since the picture the copy names, [path, did, at].)
 const running = (pl = {}) => [{ id: "p1", name: "rg", pid: 11, running: true, started: 1, places: pl.p1 ?? [] }, { id: "p2", name: "cargo", pid: 12, running: true, started: 1, places: pl.p2 ?? [] }];
-// A heavy picture as Herdr's engine spends it: each stage (and the commit) holds the main thread MS ms, the stub's clock
-// moved inside it (its own wall time, as Date.now reads it). A mod without stages (the base) is left as it is.
+// A heavy picture as Herdr's engine spends it: each stage (and the commit) holds the main thread MS ms: the mod's clock
+// (Date.now) moved on inside it and kept on (the stub's own clock, its timers', goes on from there: wall time = the
+// stub's + the work done). A mod without stages (the base) is left as it is.
 const LIVE = { visible: 6, tree: 11, history: 10, files: 10, counts: 4, commit: 3 };
+let extra = 0;
+const wall = () => Date.now();
 function heavy(w, ms = LIVE) {
-  const m = w.monitor(), H = w.h, was = {};
+  const m = w.monitor(), was = {};
   if (typeof m.stageRun !== "function") return { set() {}, undo() {} };
+  const H = { get clock() { return 0; }, set clock(v) { extra += v; } };
   let cur = null, now = { ...ms };
   const run = m.stageRun, commit = m.stageCommit;
   m.stageRun = function (St, name, cx) { cur = name; try { return run.call(this, St, name, cx); } finally { cur = null; } };
@@ -38,21 +42,22 @@ function heavy(w, ms = LIVE) {
 // The next calls the copy made, with when (the stub's clock) and what they named.
 function asks(w) {
   const out = [], ex = w.core.exec.bind(w.core);
-  w.core.exec = (args, opts, rec) => { if (args[0] === "next") out.push({ at: w.h.clock, after: args.includes("--after") ? Number(args[args.indexOf("--after") + 1]) : null }); return ex(args, opts, rec); };
+  w.core.exec = (args, opts, rec) => { if (args[0] === "next") out.push({ at: wall(), after: args.includes("--after") ? Number(args[args.indexOf("--after") + 1]) : null }); return ex(args, opts, rec); };
   return out;
 }
 // Each picture the copy took (committed): its seq and when.
 function takes(w) {
   const m = w.monitor(), out = [], f = m.take.bind(m);
-  if (typeof m.stageCommit === "function") { const c = m.stageCommit; m.stageCommit = function (St, cx) { const r = c.call(this, St, cx); out.push({ at: w.h.clock, seq: St.pic.seq }); return r; }; }
-  else m.take = (pic, cx) => { const s0 = m.seq; f(pic, cx); if (m.seq !== s0 && m.pic === pic) out.push({ at: w.h.clock, seq: pic.seq }); };
+  if (typeof m.stageCommit === "function") { const c = m.stageCommit; m.stageCommit = function (St, cx) { const r = c.call(this, St, cx); out.push({ at: wall(), seq: St.pic.seq }); return r; }; }
+  else m.take = (pic, cx) => { const s0 = m.seq; f(pic, cx); if (m.seq !== s0 && m.pic === pic) out.push({ at: wall(), seq: pic.seq }); };
   return out;
 }
-const tree = (o = {}) => world({ pics: [], map: "tree", whole: false, pin: false, history: 300, ...o });
+// (A world with the mod's clock the stub's plus the work done so far: harness.mjs makes Date.now the stub's.)
+const tree = async (o = {}) => { const w = await world({ pics: [], map: "tree", whole: false, pin: false, history: 300, ...o }); extra = 0; Date.now = () => w.h.clock + extra; return w; };
 
 // ---- 1. the loop's pace ----------------------------------------------------------------------------------------------
 {
-  const w = await tree(), m = w.monitor(), core = w.core, at = () => w.h.clock;
+  const w = await tree(), m = w.monitor(), core = w.core, at = wall;
   const work = heavy(w), A = asks(w), K = takes(w);
   let seq = 0;
   const log = [], picAt = new Map();
@@ -96,5 +101,171 @@ const tree = (o = {}) => world({ pics: [], map: "tree", whole: false, pin: false
   work.undo();
   if (w.h.errors.length) throw w.h.errors[0];
   pass("the loop's pace: pictures 0.1 s apart taken at most 4 a second, the asks 250 ms apart naming the picture taken (--after), every touch of the burst its ripple, a lone touch after 2 s of quiet taken at once");
+}
+
+// ---- 2. a heavy picture's work in stages ---------------------------------------------------------------------------
+// What a render draws of the picture: the tree's rows and their words, the files Inspector's rows, the chips, the
+// Inspector's parts (no time words: the clock moves between two stages).
+const drawn = w => { w.draw(); return w.tree().all.map(n => [S.idOf(n), n]).filter(([id]) => id && /^(row:|files-row:|files-name:|files-head|insp-|top-kind:)/.test(id))
+  .map(([id, n]) => /^insp-/.test(id) ? id : `${id}=${text(n)}`).join("\n"); };
+const busyPic = (seq, t, extra = []) => ({ seq, at: t, space: { id: RIFT, name: "rift", folder: DIR }, alerts: [],
+  procs: running({ p1: [["src/main.rs", "write", t - 5]], p2: [[`target/debug/deps/lib${seq}.rlib`, "write", t - 2]] }),
+  files: [touch("src/main.rs", t - 5, "write"), touch("src/lib.rs", t - 900), ...Array.from({ length: 45 }, (_, i) => touch(`target/debug/deps/lib${String(i).padStart(3, "0")}.rlib`, t - 50 - i, "write", "p2")), ...extra],
+  outside: [touch("~/.cargo/registry/index/x.json", t - 30, "read", "p2")] });
+{
+  const w = await tree(), m = w.monitor(), core = w.core, at = wall;
+  // (Staged as a heavy picture is (the picture before took 100 ms), each stage in no time here: one a turn.)
+  const work = { undo() {} }, K = takes(w), seen = [];
+  const run = m.stageRun, commit = m.stageCommit;
+  m.stageCommit = function (St, cx) { const r = commit.call(this, St, cx); this.workWas = 100; return r; };
+  m.workWas = 100;
+  m.stageRun = function (St, name, cx) { seen.push({ name, at: at() }); return run.call(this, St, name, cx); };
+  core.push(busyPic(1, at()));
+  await w.frame(); await w.frame(120); await w.frame(300);
+  assert(m.pic?.seq === 1, "(the first picture taken; the pace's wait over, the next ask out)");
+  const before = drawn(w), n0 = seen.length, K0 = K.length;
+  core.push(busyPic(2, at(), [touch("src/new.rs", at(), "new")]));
+  await w.frame();
+  assert(m.stage && seen.length === n0 && m.pic.seq === 1, "the answer read, no stage yet in its turn");
+  const order = [], renders = [];
+  for (let i = 0; i < 40 && K.length === K0; i++) {
+    const k = seen.length;
+    await S.advance(1); await S.settle();
+    if (seen.length > k) order.push(...seen.slice(k).map(x => x.name));
+    if (K.length === K0) renders.push(drawn(w));
+  }
+  assert.deepEqual(order, ["visible", "tree", "history", "files", "counts"], `each stage on a turn of its own, in order (${order})`);
+  assert(seen.slice(n0).every((x, i, l) => !i || x.at > l[i - 1].at), "a later turn each (a sleep between two)");
+  assert(renders.length >= 5 && renders.every(r => r === before), `a render between two stages draws the picture before, whole (${renders.filter(r => r !== before).length} of ${renders.length} differ)`);
+  assert(K.length === K0 + 1 && m.pic.seq === 2 && m.L.rowOf.has("src/new.rs") && drawn(w).includes("row:") && drawn(w) !== before, "the commit: the next render draws the new picture");
+  work.undo();
+  if (w.h.errors.length) throw w.h.errors[0];
+  pass("a heavy picture's work in stages: the answer read in its turn, each stage (the visible set, the tree, the history, the files Inspector's rows, the chips' counts) on a later turn of its own, a render between two drawing the picture before whole, the next render after the commit the new one");
+}
+
+// ---- 2c. the same answers as the unstaged take, over made-up series and the engine's scene -----------------------
+// Every field renders read, as JSON (Maps and Sets as sorted lists, functions and the tree's own index left out).
+const own = v => JSON.stringify(v, function (k, x) {
+  if (typeof x === "function") return undefined;
+  if (x instanceof Map) return [...x].sort((a, b) => String(a[0]) < String(b[0]) ? -1 : 1);
+  if (x instanceof Set) return [...x].sort();
+  return x;
+});
+const ROW_SKIP = new Set(["cut"]);
+const rowOwn = r => Object.fromEntries(Object.entries(r).filter(([k, v]) => typeof v !== "function" && !ROW_SKIP.has(k)));
+const VIS = ["procs", "dim", "lit", "found", "folded", "held", "gray", "matches", "most", "packed", "decaying"];
+function fields(m) {
+  const L = m.L, F = m.flow, hv = m.histView(), sp = m.histSpaces();
+  return {
+    seq: m.seq, run: m.run, state: m.state, base: m.base, got: m.got, pic: m.pic?.seq, T: m.T,
+    rows: (L?.rows ?? []).map(rowOwn), rowOf: L?.rowOf, root: L?.root?.key ?? null, how: L?.how,
+    spaces: (L?.spaces ?? []).map(x => [x.id, x.key, x.joined, x.row?.key ?? null]), geo: [L?.prism, L?.pillar, L?.tree, L?.w, L?.h],
+    comets: (L?.comets ?? []).map(c => [c.id, c.color, c.dim]), circles: (L?.circles ?? []).map(c => c.id),
+    cables: (F?.cables ?? []).map(c => [c.id, c.color, c.running, c.gen, c.up, c.ends, c.born, c.at]),
+    ripples: (F?.ripples ?? []).map(r => [r.key, r.chain, r.by, r.color, r.did, r.start, r.busy]), sparks: F?.sparks ?? null, waiting: F?.waiting ?? null,
+    hist: [hv.procs(sp), hv.files(sp)], counts: m.counts(), vis: Object.fromEntries(VIS.map(k => [k, m.filters.last?.[k] ?? null])),
+    hues: m.hues, bar: m.filters.bar(), D: m.describe(), F: m.filesDescribe(), safe: m.safe?.step ?? 0,
+  };
+}
+// SERIES(w, put): pictures pushed at their times; after each, each run's fields (the staged run: every stage on a turn of
+// its own, a render between two, no time between them, so both runs see the same clock and timers).
+async function both(series, o = {}) {
+  const out = { B: [], A: [] };
+  for (const mode of ["B", "A"]) {
+    const w = await tree(o), m = w.monitor();
+    // (The view's history lives in module scope, kept across copies (a layout switch): each run from none.)
+    m.histDrop();
+    if (mode === "A" && typeof m.stageGap === "function") {
+      m.workWas = 100;
+      const commit = m.stageCommit;
+      m.stageCommit = function (St, cx) { const r = commit.call(this, St, cx); this.workWas = 100; if (St.copy) out.staged = (out.staged ?? 0) + 1; return r; };
+      m.stageGap = async function (St) { await null; if (this.closed || this.gen !== St.gen) St.dead = true; else w.draw(); };
+    }
+    let pic = null, taken = 0;
+    await series(w, async () => { await w.frame(); await w.frame(5); if (m.pic !== pic) { pic = m.pic; taken++; } out[mode].push(own(fields(m))); });
+    // (Every picture the staged run took went through takeStaged's stages.)
+    if (mode === "A") assert(taken > 0 && out.staged === taken, `the staged run staged every picture it took (${out.staged} of ${taken})`);
+    if (w.h.errors.length) throw w.h.errors[0];
+  }
+  return out;
+}
+function same(out, what) {
+  assert.equal(out.A.length, out.B.length, `${what}: as many pictures`);
+  for (let i = 0; i < out.B.length; i++) if (out.A[i] !== out.B[i]) {
+    const a = JSON.parse(out.A[i]), b = JSON.parse(out.B[i]), bad = Object.keys(b).filter(k => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
+    assert.fail(`${what}, picture ${i + 1}: staged and unstaged differ in ${bad} (${bad.slice(0, 1).map(k => `${JSON.stringify(a[k]).slice(0, 160)} vs ${JSON.stringify(b[k]).slice(0, 160)}`)})`);
+  }
+}
+{
+  // (Made-up: a busy build, files touched again, new, deleted, a process ending, an alert on a sensitive file, rows running
+  // out of life, the same picture again, a search on, step 2 of the safety limit, History off.)
+  const made = (more = {}) => async (w, look) => {
+    const core = w.core, at = wall, m = w.monitor();
+    const P = (seq, x = {}) => ({ ...busyPic(seq, at()), ...x });
+    core.push(P(1)); await look();
+    await w.frame(300); core.push(P(2, { files: [...busyPic(2, at()).files, touch("src/new.rs", at(), "new"), touch("src/gone.rs", at() - 3, "gone", "p1", { gone: at() - 3 })] })); await look();
+    await w.frame(300); core.push(P(3, { procs: running({ p1: [["src/main.rs", "read", at() - 1]] }).map(p => p.id === "p2" ? { ...p, running: false, ended: at() - 2 } : p) })); await look();
+    await w.frame(300); core.push(P(4, { alerts: [{ path: ".env", proc: "p1", at: at() - 1, kind: "read" }], unseen: 1, files: [...busyPic(4, at()).files, touch(".env", at() - 1, "read", "p1", { sensitive: true })] })); await look();
+    if (more.search) { S.call(w.root, "event", cx => m.filters.findSet?.("cargo", cx)); }
+    if (more.cap) S.call(w.root, "event", cx => { for (let i = 0; i < 6; i++) m.safeTook(45, cx); });
+    await w.frame(12000); core.push(P(5)); await look();
+    core.push(P(5)); core.timeout(); await look();
+    await w.frame(300); core.push(P(6, { files: busyPic(6, at()).files.slice(0, 20) })); await look();
+  };
+  same(await both(made()), "a made-up build");
+  same(await both(made({ cap: true })), "a made-up build at the safety limit's step 2");
+  same(await both(made(), { history: 0 }), "a made-up build with History off");
+  same(await both(made(), { shared: { "comet.rowlife": 30 } }), "a made-up build with a 30 s row life");
+  // (The engine's scene: E8's fixture, its pictures 3-5 s apart; and the replay's when COMET_S2A_REPLAY names its lines.)
+  const scene = JSON.parse(readFileSync(join(HERE, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
+  const real = list => async (w, look) => { let t = list[0].at; for (const p of list) { await w.frame(Math.max(0, p.at - t)); t = p.at; w.core.push({ ...JSON.parse(JSON.stringify(p)), comet: 1, kind: "picture" }); await look(); } };
+  const sp = scene[0].space, sceneSpace = { ...riftSpace(), id: sp.id, name: sp.name, folder: sp.folder };
+  same(await both(real(scene), { spaces: [sceneSpace] }), "the engine's scene (E8's fixture)");
+  let n = scene.length;
+  if (process.env.COMET_S2A_REPLAY) {
+    const rp = readFileSync(process.env.COMET_S2A_REPLAY, "utf8").split("\n").filter(Boolean).map(l => JSON.parse(l)).slice(-Number(process.env.COMET_S2A_LAST ?? 12));
+    same(await both(real(rp), { spaces: [{ ...sceneSpace, id: rp[0].space.id, name: rp[0].space.name, folder: rp[0].space.folder }] }), "the replay");
+    n += rp.length;
+  }
+  pass(`the same answers as the unstaged take (every field renders read: the layout's rows and rowOf, the flow's cables, ripples and sparks, the history, the chips' counts, the visible set, the hues, the Inspectors' words and the files Inspector's rows) over made-up builds (as they are, at step 2, History off, a 30 s row life) and the engine's scene (${n} real pictures), each staged picture on turns of its own with a render between two, the first (cold) one too`);
+}
+
+// ---- 2d. a newer picture waits for the commit; a relayout between two stages ---------------------------------------
+{
+  const w = await tree(), m = w.monitor(), core = w.core, at = wall;
+  const K = takes(w), names = [], commit = m.stageCommit, run = m.stageRun;
+  m.stageCommit = function (St, cx) { const r = commit.call(this, St, cx); this.workWas = 100; return r; };
+  m.stageRun = function (St, name, cx) { names.push(`${St.pic.seq}:${name}`); return run.call(this, St, name, cx); };
+  m.workWas = 100;
+  core.push(busyPic(1, at()));
+  await w.frame(); await w.frame(30); await w.frame(300);
+  assert(m.pic?.seq === 1, "(the first picture taken)");
+  // (A newer picture while one is being taken (an added space's, a held one let go: takeSoon): it waits for the commit.)
+  core.push(busyPic(2, at()));
+  await w.frame(); await S.advance(1); await S.advance(1); await S.settle();
+  assert(m.stage?.pic.seq === 2 && names.at(-1) === "2:tree", `(picture 2 between its stages: ${names.slice(-2)})`);
+  const p3 = busyPic(3, at(), [touch("src/three.rs", at(), "new")]);
+  S.call(w.root, "event", cx => m.takeSoon(p3, cx));
+  assert(m.queued?.pic === p3 && m.pic.seq === 1, "a newer picture waits (queued), the one drawn is still the picture before");
+  for (let i = 0; i < 30 && m.pic?.seq !== 3; i++) { await S.advance(1); await S.settle(); }
+  const after2 = names.slice(names.indexOf("2:visible"));
+  assert.deepEqual(K.slice(-2).map(k => k.seq), [2, 3], `picture 2 drawn, then picture 3 (${K.map(k => k.seq)})`);
+  assert(after2.join() === ["2:visible", "2:tree", "2:history", "2:files", "2:counts", "3:visible", "3:tree", "3:history", "3:files", "3:counts"].join(), `picture 3's stages after picture 2's commit, none in between (${after2})`);
+  assert(m.pic === p3 && m.L.rowOf.has("src/three.rs"), "the newest drawn last");
+  // (A relayout between two stages (here a Row life change: the settings window writes it, the next render lays the map out
+  // again): applied to the drawn picture at once, as before; the staged picture's stages begin again from what it made.)
+  await w.frame(300);
+  core.push(busyPic(4, at(), [touch("src/four.rs", at(), "new")]));
+  await w.frame(); await S.advance(1); await S.advance(1); await S.settle();
+  assert(m.stage?.pic.seq === 4 && names.at(-1) === "4:tree", `(picture 4 between its stages: ${names.slice(-2)})`);
+  S.setShared("comet.rowlife", 30);
+  await w.frame();
+  await S.advance(0); await S.settle();
+  assert(m.pic.seq === 3 && m.L.rowlife === 30, `the relayout applied to the drawn picture at once (picture ${m.pic.seq}, row life ${m.L.rowlife} s)`);
+  for (let i = 0; i < 30 && m.pic?.seq !== 4; i++) { await S.advance(1); await S.settle(); }
+  const four = names.filter(n => n.startsWith("4:"));
+  assert(m.pic.seq === 4 && m.L.rowlife === 30 && four.filter(n => n === "4:visible").length === 2 && four.at(-1) === "4:counts", `picture 4 begun again after it, drawn with a 30 s row life (${four})`);
+  if (w.h.errors.length) throw w.h.errors[0];
+  pass("a newer picture waits for the commit (queued: the picture before drawn meanwhile, then picture 2, then the newest's own stages); a relayout between two stages (a setting) is applied to the drawn picture at once and the staged picture's stages begin again, drawn with the change");
 }
 console.log(`s2a.mjs: ${passed} passed`);
