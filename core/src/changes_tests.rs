@@ -255,6 +255,7 @@ pub(crate) fn applies(held: &Held, line: &str, cur: &Held, cur_digest: &str) -> 
         let c = m[*key].as_object().unwrap_or_else(|| panic!("{key} isn't set and gone"));
         assert_eq!(c.len(), 2, "{key}");
         let gone: std::collections::HashSet<&str> = c["gone"].as_array().unwrap().iter().map(|p| p.as_str().unwrap()).collect();
+        assert_eq!(gone.len(), c["gone"].as_array().unwrap().len(), "{key}: a path twice in gone");
         let mut set: BTreeMap<String, String> = BTreeMap::new();
         for e in c["set"].as_array().unwrap() {
             assert!(e["v"].as_u64().unwrap() > held.seq, "{key}: {e} not newer than {}", held.seq);
@@ -325,7 +326,7 @@ impl Callers {
         let cur = whole(&e.changes_line(space, now, &self.unfold, None, self.run).unwrap());
         let dig = digest_of(&cur);
         let n = self.held.len();
-        let everyone = self.moments % self.all == 0;
+        let everyone = self.moments.is_multiple_of(self.all);
         let oldest = self.held.iter().position(|(_, at)| *at >= now - crate::changes::WINDOW_NS).unwrap_or(n);
         for (i, (h, at)) in self.held.iter().enumerate() {
             let back = n - i;
@@ -347,7 +348,7 @@ impl Callers {
                 continue;
             }
             self.most_set = self.most_set.max(applies(h, &c, &cur, &dig));
-            if back == 1 || (i == oldest && self.moments % 10 == 0) {
+            if back == 1 || (i == oldest && self.moments.is_multiple_of(10)) {
                 let w = whole_line(e, space, &self.unfold, Some(h.seq));
                 assert_eq!(apply(h, &c), whole(&w), "at {} after {}, its places too", cur.seq, h.seq);
                 in_order(&c, &w);
@@ -650,7 +651,14 @@ fn e10_an_old_seq_gets_a_whole_picture_by_time_and_by_count() {
     let read = |ms: i64, k: i64| (ms, cat.clone(), What::Open { path: format!("/w/p/src/{}.rs", if k % 2 == 0 { "a" } else { "b" }), write: false, node: Node::File });
     let mut c = Callers::new(&[], 50);
     let steps: Vec<i64> = (1..=750).map(|k| T0 + k * 100).collect();
-    let ev: Vec<_> = steps.iter().enumerate().map(|(k, &t)| read(t - 10, k as i64)).collect();
+    let mut ev: Vec<_> = steps.iter().enumerate().map(|(k, &t)| read(t - 10, k as i64)).collect();
+    // A file made and deleted every 0.3 s: crossed out its 10 s, then gone
+    // (a tombstone), so the window's oldest picture always needs some.
+    for (k, &t) in steps.iter().enumerate().filter(|(k, _)| k % 3 == 0) {
+        ev.push((t - 30, cat.clone(), What::Create { path: format!("/w/p/tmp{k}.txt"), node: Node::File }));
+        ev.push((t - 20, cat.clone(), What::Unlink { path: format!("/w/p/tmp{k}.txt"), node: Node::File }));
+    }
+    ev.sort_by_key(|e| e.0);
     drive(&mut s, ev, steps.into_iter(), &mut [&mut c]);
     assert!(c.old > 0 && c.applied > 1_000, "{} whole, {} applied", c.old, c.applied);
     let base = c.held.iter().find(|(_, at)| *at >= (T0 + 75_000 - 59_000) * NS_PER_MS).unwrap().0.seq;
@@ -814,4 +822,39 @@ fn e10_cost_of_an_answer() {
         bytes = (c.len(), w.len(), old.len());
     }
     eprintln!("40,000 files (9.5 s in, after the picture 0.1 s before): changes {} KB, whole {} KB (today's {} KB); serve: first ask at the seq {:.2} ms, a changes answer again {:.2} ms, a whole one {:.2} ms, today's picture and line {:.2} ms", bytes.0 / 1024, bytes.1 / 1024, bytes.2 / 1024, out[0], out[1], out[2], out[3]);
+}
+
+#[test]
+fn e10_an_unfold_list_is_one_series_in_any_order_and_a_changed_one_gets_a_whole_picture() {
+    // `--unfold b --unfold a/` and `--unfold a --unfold b` are one list: one
+    // series, one picture a seq. A monitor whose list changed since its
+    // picture gets a whole picture (no series built its picture for the new
+    // list), even once another caller has that list at a later seq.
+    let files = [".gitignore", "src/a.rs", "a/x/1", "a/x/2", "b/y/1"];
+    let (_d, mut s) = crate::rules_tests::walked(&files, "/a/\n/b/\n");
+    let cat = family(&mut s, "cat");
+    s.open(10, &cat, "/w/p/src/a.rs", false);
+    s.e.tick(100 * NS_PER_MS);
+    let sensitive = crate::settings::Places::new(&s.e.settings.sensitive, &s.e.home, &s.e.tmp);
+    let both: Vec<String> = vec!["a".into(), "b".into()];
+    for w in &mut s.e.watched {
+        w.unfold_now(&both, &sensitive, 100 * NS_PER_MS);
+    }
+    let ask = |s: &mut S, ms: i64, unfold: &[&str], after: Option<u64>| -> String {
+        s.e.tick(ms * NS_PER_MS);
+        let u: Vec<String> = unfold.iter().map(|x| x.to_string()).collect();
+        s.e.changes_line(0, ms * NS_PER_MS, &u, after, None).unwrap()
+    };
+    let one = whole(&ask(&mut s, 200, &["b", "a/"], None));
+    let two = whole(&ask(&mut s, 210, &["a", "b", "a"], None));
+    assert_eq!(one, two);
+    assert_eq!(s.e.watched(0).unwrap().series.len(), 1);
+    assert!(one.lists[0].contains_key("a/x") && one.lists[0].contains_key("b/y"), "{:?}", one.lists[0].keys());
+    // A plain caller's picture at that seq; then a caller with "a" asks at
+    // the next seq; the plain one turns to "a": a whole picture.
+    let plain = whole(&ask(&mut s, 220, &[], None));
+    s.open(300, &cat, "/w/p/src/a.rs", true);
+    let _ = whole(&ask(&mut s, 400, &["a"], None));
+    assert_eq!(parse(&ask(&mut s, 410, &["a"], Some(plain.seq)))["kind"], "picture", "the plain caller's picture wasn't built for [a]");
+    assert_eq!(parse(&ask(&mut s, 420, &[], Some(plain.seq)))["kind"], "changes");
 }

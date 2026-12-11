@@ -1904,3 +1904,26 @@ fn e10_next_changes_answers_what_changed_since_the_callers_picture() {
     assert!(entries(&plain, "files").iter().all(|e| e.get("v").is_none()), "{plain}");
     assert!(f.stop().success());
 }
+
+#[test]
+fn e10_close_answers_a_waiting_changes_caller_at_once_with_open_false() {
+    // (E10) A --changes caller waiting on a space that closes gets, at
+    // once, a picture of a seq of its own saying `"open": false` (its seq's
+    // picture, built once, said open), applied as changes to what it has.
+    let mut f = Fake::new("serve-changes-close");
+    f.start();
+    assert_eq!(opened(&f.run_ok(&["open", "--space", "sp1"]).unwrap()), sp1(0));
+    let (ok, p) = f.run(&["next", "--space", "sp1", "--wait", "5", "--changes"]);
+    assert!(ok && p["space"]["open"] == true, "{p}");
+    let (seq, run) = (p["seq"].as_u64().unwrap().to_string(), p["run"].as_u64().unwrap().to_string());
+    let waiter = f.command(&["next", "--space", "sp1", "--after", &seq, "--run", &run, "--wait", "20", "--changes"]).stdout(Stdio::piped()).spawn().unwrap();
+    wait_for("the next waiting in serve", Duration::from_secs(5), || f.status()["connections"]["open"].as_u64() >= Some(2));
+    std::thread::sleep(Duration::from_millis(300));
+    let t = Instant::now();
+    assert!(f.run_ok(&["close", "--space", "sp1"]).is_some());
+    let (a, took) = answer_of(waiter, t);
+    assert!(took < Duration::from_secs(3), "answered after {took:?}");
+    assert_eq!((a["kind"].as_str(), a["after"].as_u64(), a["space"]["open"].as_bool()), (Some("changes"), p["seq"].as_u64(), Some(false)), "{a}");
+    assert!(a["seq"].as_u64() > p["seq"].as_u64(), "a seq of its own: {a}");
+    assert!(f.stop().success());
+}

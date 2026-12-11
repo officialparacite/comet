@@ -64,6 +64,10 @@ pub fn digest_part(letter: &str, path: &str, v: u64) -> u32 {
     h
 }
 
+/// An entry of the newest picture as a series keeps it: path, sent form
+/// (its JSON without `v`), v.
+type Sent = (Arc<str>, Arc<str>, u64);
+
 /// An entry as a series keeps it.
 #[derive(Debug)]
 struct Track {
@@ -89,7 +93,7 @@ struct Built {
     /// Its fields but `files` and `outside` (left empty: `lists`).
     pic: Picture,
     /// Each list's entries in the picture's order: path, sent form, v.
-    lists: [Vec<(Arc<str>, Arc<str>, u64)>; 2],
+    lists: [Vec<Sent>; 2],
     /// What each circle's places come from (picture.rs PlaceSrc), in the
     /// order of `pic.procs`, and the `since` they were made for.
     srcs: Vec<PlaceSrc>,
@@ -138,7 +142,7 @@ impl Series {
             bytes += t.path.len() + 16 + if t.json.is_empty() { 0 } else { t.json.len() + 16 };
         }
         if let Some(b) = &self.newest {
-            bytes += b.lists.iter().map(|l| l.len() * std::mem::size_of::<(Arc<str>, Arc<str>, u64)>()).sum::<usize>();
+            bytes += b.lists.iter().map(|l| l.len() * std::mem::size_of::<Sent>()).sum::<usize>();
         }
         (entries, tombs, self.built.len(), bytes)
     }
@@ -153,7 +157,7 @@ impl Series {
         self.seen += 1;
         let seen = self.seen;
         let entries = [std::mem::take(&mut pic.files), std::mem::take(&mut pic.outside)];
-        let mut lists: [Vec<(Arc<str>, Arc<str>, u64)>; 2] = [Vec::new(), Vec::new()];
+        let mut lists: [Vec<Sent>; 2] = [Vec::new(), Vec::new()];
         let mut twice = false;
         for (l, list) in entries.into_iter().enumerate() {
             let tracks = &mut self.tracks[l];
