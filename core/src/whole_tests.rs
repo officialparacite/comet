@@ -247,7 +247,9 @@ fn a_held_process_shows_nothing_it_runs_after_its_terminal_stops_being_tracked()
     let named = |p: &Value, name: &str| p["procs"].as_array().unwrap().iter().any(|c| c["name"] == name);
     assert!(named(&again, "cc") && named(&again, "make") && named(&again, "zsh"), "{text}");
     // cc, running curl since, reads a file: curl shows, cc's record with it;
-    // make ends: it stays as it was kept.
+    // make ends: it stays as it was kept; the shell's line of a kind comet
+    // doesn't use (a lookup) isn't an act either.
+    s.at(550, &proc(10, 1, "/bin/zsh"), What::Other("lookup".into()));
     s.open(600, &proc(11, 10, "/usr/bin/curl"), "/private/tmp/fetched", false);
     s.at(610, &make, What::Exit);
     let acted = s.pic(1, 700);
@@ -421,6 +423,28 @@ fn a_kept_command_line_goes_with_its_process() {
     let mac = s.pic(1, later + 100);
     let entry = mac["procs"].as_array().unwrap().iter().find(|c| c["pid"] == 31).unwrap_or_else(|| panic!("{}", mac["procs"])).clone();
     assert_eq!((entry["name"].as_str(), entry["argv"].clone()), (Some("ls"), serde_json::json!(["ls"])), "{entry}");
+}
+
+/// What Whole Mac keeps of a process holds it in its circle until it acts
+/// while tracked: a move asked of the space meanwhile (its parent found
+/// late, a Herdr change) leaves it where it was, as it was kept.
+#[test]
+fn a_kept_process_stays_in_its_circle_until_it_acts_while_tracked() {
+    let mut s = S { e: engine(&["t1"]), seq: 0 };
+    let cc = s.child(1, 10, 11, "cc");
+    s.open(10, &cc, "/private/tmp/a.o", true);
+    s.e.set_tracked(Vec::new());
+    s.at(100, &cc, What::Exec { exe: "/usr/bin/curl".into(), args: ["curl", "x.example"].map(String::from).to_vec() });
+    s.e.set_tracked(vec!["t1".into()]);
+    let before = s.pic(1, 200);
+    assert!(!before["procs"].to_string().contains("curl"), "{}", before["procs"]);
+    let e = &mut s.e;
+    let (held, trail) = (e.procs.find(11, 11 * NS_PER_MS).unwrap(), e.settings.trail);
+    let w = e.watched.iter_mut().find(|w| w.whole).unwrap();
+    w.moved(&e.procs, held, true, trail);
+    // (Pictured at the same time, so nothing fades between the two.)
+    let after = s.pic(1, 200);
+    assert_eq!(after["procs"], before["procs"], "not moved to curl's circle");
 }
 
 /// The review of E7 (its issue 7): a sensitive file a tracked program moves
