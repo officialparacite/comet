@@ -155,8 +155,15 @@ esac
 
     /// serve, its stderr in serve.log (a new log each start).
     fn start(&mut self) {
+        self.start_with(&[]);
+    }
+
+    /// serve with more of its environment (`COMET_SLOW_LISTING_MS`).
+    fn start_with(&mut self, env: &[(&str, &str)]) {
         let log = std::fs::File::create(self.root.join("serve.log")).unwrap();
-        let child = self.command(&["serve"]).stdout(Stdio::null()).stderr(log).spawn().unwrap();
+        let mut c = self.command(&["serve"]);
+        c.envs(env.iter().copied());
+        let child = c.stdout(Stdio::null()).stderr(log).spawn().unwrap();
         self.serve = Some(child);
         let sock = self.state.join("sock");
         wait_for("serve's socket", Duration::from_secs(10), || proto::ask(&sock, &Request::Status, Duration::from_secs(1)).is_ok());
@@ -595,7 +602,17 @@ fn whole_mac_pictures_only_a_tracked_terminals_programs_live() {
     assert!(f.tracked(&["--terminal", "t1", "off"]).is_empty());
     wait_for("the want file gone", Duration::from_secs(5), || !want.exists());
     assert!(f.stop().success());
-    f.start();
+    // Its listing slowed (1.5 s more), so a want file made while its folder
+    // is listed would be seen.
+    f.start_with(&[("COMET_SLOW_LISTING_MS", "1500")]);
+    let (t, mut listed) = (Instant::now(), false);
+    while t.elapsed() < Duration::from_millis(2500) {
+        assert!(!want.exists(), "open again, tracking nothing, its folder being listed: no watcher");
+        let st = f.status();
+        listed |= st["spaces"].as_array().into_iter().flatten().any(|s| s["id"] == "mac" && s["listing"]["state"] == "listing");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(listed, "Whole Mac's folder was being listed meanwhile: {}", f.status());
     let back = f.next(&["--wait", "5"]);
     assert_eq!(back["space"]["open"], true, "{}", back["space"]);
     std::thread::sleep(Duration::from_millis(500));
