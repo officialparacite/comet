@@ -1,0 +1,194 @@
+// Part T2 (round 2, Dec 11 2026): the tree from / (tree.js), and the safety limit (main.js treeLay).
+// One tree from `/` with ~/ and $TMPDIR/ at their real places (the picture's space.home, space.tmp), single-folder chains
+// as one row, no nesting limit; two trees at rest and a space's row joining while a live path reaches it; several spaces;
+// row life (comet.rowlife: the meter the life left, rows gone at their end); fold back (comet.foldto) with folders opened
+// by hand listing the engine's ls; busy folders (over 40 live rows, reopening under 30, openBusy/closeBusy); the safety
+// limit's steps; surviving rows kept (L.how). Made-up names only.
+//   node tests/mod/t2.mjs        (COMET_MOD=<a mod folder>: the planted bugs' copy, tests/mod/muts-t2.json)
+process.env.TZ = "UTC";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync, mkdtempSync, writeFileSync, rmSync, realpathSync } from "node:fs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { join } from "node:path";
+import { world, S, MOD } from "./harness.mjs";
+
+const here = fileURLToPath(new URL(".", import.meta.url));
+const RUN = mkdtempSync(join(realpathSync(process.env.TMPDIR ?? "/tmp"), "comet-t2."));
+process.on("exit", () => rmSync(RUN, { recursive: true, force: true }));
+const STUB = pathToFileURL(join(here, "stub.mjs")).href;
+for (const f of readdirSync(MOD).filter(f => f.endsWith(".js")))
+  writeFileSync(join(RUN, f.replace(/\.js$/, ".mjs")), readFileSync(join(MOD, f), "utf8").replaceAll('"gpui-kit"', JSON.stringify(STUB))
+    .replaceAll('"gpui-base"', JSON.stringify(STUB)).replaceAll('"herdr"', JSON.stringify(STUB)).replace(/from "\.\/([a-z]+)\.js"/g, 'from "./$1.mjs"'));
+const load = name => import(pathToFileURL(join(RUN, `${name}.mjs`)).href);
+const TR = await load("tree"), LF = await load("life");
+const { treeLayout } = TR;
+let passed = 0;
+const pass = what => { passed++; console.log(`PASS: ${what}`); };
+
+// ---- made-up places and pictures ----------------------------------------------------------------------------------
+const AT = 1_900_000_000_000, HOME = "/Users/owner", TMP = "/private/var/folders/00/owner/T", PROJ = `${HOME}/Repos/proj`;
+const space = (o = {}) => ({ id: "sp-proj", name: "proj", folder: PROJ, home: HOME, tmp: TMP, ...o });
+const procs = [{ id: "p1", name: "rg", pid: 11 }, { id: "p2", name: "cargo", pid: 12 }];
+const touch = (path, t, did = "read", by = "p1", x = {}) => ({ path, did, last: t, who: [[by, did, 1, t]], ...x });
+const pic = (files = [], outside = [], o = {}) => ({ seq: o.seq ?? 1, at: o.at ?? AT, space: o.space ?? space(), procs, alerts: o.alerts ?? [], files, outside, ...o.more });
+const lay = (p, o = {}) => treeLayout(p, { now: o.now ?? p.at, ...o });
+const keys = L => L.rows.map(r => r.key);
+const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? " ~gray" : ""}${r.listed ? " ~listed" : ""}${r.busy ? ` ~busy${r.busy.count}` : ""}`).join("\n");
+
+// ---- 1. one tree from /: ~/ and $TMPDIR/ at their real places, chains as one row, no nesting limit ---------------------
+{
+  const p = pic([], [touch("~/projects/testing/src/main.c", AT - 500), touch("$TMPDIR/build/x.o", AT - 400, "write"), touch("/etc/hosts", AT - 300)]);
+  const L = lay(p);
+  const root = L.rows[0];
+  assert.equal(root.key, "/", "the tree from / first");
+  assert(root.pinned === true && root.depth === 0 && L.root === root, "/ pinned, the root (L.root)");
+  const home = L.row.get("~/projects/testing/src");
+  assert(home, `the home chain one row, down to the last folder holding one folder (${keys(L)})`);
+  assert.equal(home.name, "~/projects/testing/src", "its words: ~/ where the home folder starts");
+  assert.equal(home.path, "~/projects/testing/src", "its path display-mapped");
+  assert.equal(home.real, `${HOME}/projects/testing/src`, "its real place");
+  assert.deepEqual(home.chain, ["/Users", "~", "~/projects", "~/projects/testing", "~/projects/testing/src"], "the folders it joins, from the top");
+  assert.equal(home.parent, "/", "a row of /");
+  const file = L.row.get("~/projects/testing/src/main.c");
+  assert(file && file.parent === home.key && file.depth === 2 && file.kind === "file" && file.live, "the file its own row under the chain");
+  const tmp = L.row.get("$TMPDIR/build");
+  assert(tmp && tmp.name === "$TMPDIR/build" && tmp.parent === "/" && tmp.real === `${TMP}/build`, `$TMPDIR at its real place, chained (${named(L)})`);
+  assert(L.row.get("/etc") && L.row.get("/etc/hosts")?.path === "/etc/hosts", "/etc/hosts under /etc");
+  assert.equal(L.rowOf.get("~/projects/testing/src/main.c"), "~/projects/testing/src/main.c", "rowOf: the picture's path -> its row");
+  // (A second thing inside splits the chain.)
+  const L2 = lay(pic([], [...p.outside, touch("~/projects/testing/lib/util.c", AT - 200)]), { before: L });
+  assert(L2.row.get("~/projects/testing") && L2.row.get("~/projects/testing/src") && L2.row.get("~/projects/testing/lib"), `split: testing, then src and lib (${keys(L2)})`);
+  assert.equal(L2.row.get("~/projects/testing").name, "~/projects/testing", "the chain now ends at testing");
+  assert.equal(L2.row.get("~/projects/testing/src").name, "src", "src a row of its own");
+  // (No nesting limit: a file 14 folders deep is its own row, its folders one chain.)
+  const deep = "src/a/b/c/d/e/f/g/h/i/j/k/l/m/deep.rs";
+  const L3 = lay(pic([touch(deep, AT - 100)]), { nest: 1 });
+  assert(L3.row.get(deep)?.kind === "file", `the deep file its own row, whatever the nesting (${keys(L3)})`);
+  assert.equal(L3.row.get("src/a/b/c/d/e/f/g/h/i/j/k/l/m").name, "src/a/b/c/d/e/f/g/h/i/j/k/l/m", "its folders one chain row");
+  // (An engine before E8: ~ and $TMPDIR stand as folders of / of their own.)
+  const L4 = lay(pic([], [touch("~/.zshenv", AT - 100)], { space: space({ home: undefined, tmp: undefined }) }));
+  assert(L4.row.get("~")?.name === "~" && L4.row.get("~").parent === "/", "no home given: ~ a row of /");
+  pass("one tree from /: ~/ and $TMPDIR/ at their real places (space.home, space.tmp), single-folder chains one row (their words and keys), split when a second thing shows inside, no nesting limit, rowOf by the picture's path");
+}
+
+// ---- 2. two trees at rest; a space's row joins while a live path reaches it; several spaces --------------------------
+{
+  const rest = lay(pic());
+  assert.deepEqual(keys(rest), ["/", ""], "at rest: / alone, the space's row alone");
+  const sp = rest.row.get("");
+  assert(sp.space === "sp-proj" && sp.depth === 0 && sp.parent === null && sp.name === "~/Repos/proj" && sp.path === "~/Repos/proj", "the space's row: its whole place");
+  assert(rest.spaces.length === 1 && rest.spaces[0].joined === false && rest.spaces[0].row === sp, "L.spaces: standing alone");
+  const live = lay(pic([touch("src/lib.rs", AT - 100)]), { before: rest });
+  const js = live.row.get("");
+  assert(live.spaces[0].joined === true && js.parent === "/" && js.depth === 1, `joined: the space's row at its real place in the tree from / (${named(live)})`);
+  assert.equal(js.name, "~/Repos/proj", "its words from /");
+  assert.equal(live.rows.filter(r => r.key === "").length, 1, "never shown twice");
+  assert.equal(live.row.get("src/lib.rs").parent, "src", "its files below it");
+  assert.equal(js, sp, "the same row object, now joined");
+  const after = lay(pic([touch("src/lib.rs", AT - 100)], [], { at: AT + 11_000 }), { before: live, foldto: "top" });
+  assert.deepEqual(keys(after), ["/", ""], "the path dead: standing alone again");
+  // (A path beside the space in the home folder splits ~: the space's row under ~ as Repos/proj.)
+  const both = lay(pic([touch("src/lib.rs", AT - 100)], [touch("~/notes/todo.md", AT - 100)]));
+  assert(both.row.get("~") && both.row.get("").parent === "~" && both.row.get("").name === "Repos/proj", `~ split: the space's row inside it (${named(both)})`);
+  // (Several spaces, C2's merged picture: each one's row; the second's paths spelled from / or ~/.)
+  const two = pic([], [touch("~/Repos/other/app.py", AT - 100)], { more: { spaces: [space(), { id: "sp-other", name: "other", folder: `${HOME}/Repos/other` }] } });
+  const L2 = lay(two);
+  const o = L2.row.get("~/Repos/other");
+  assert(o && o.space === "sp-other" && L2.spaces.find(s => s.id === "sp-other").joined, `the second space joined by its live file (${named(L2)})`);
+  assert(L2.row.get("")?.depth === 0 && !L2.spaces[0].joined, "the first standing alone");
+  assert.equal(L2.row.get("~/Repos/other/app.py").parent, "~/Repos/other", "its file under it");
+  pass("two trees at rest (/ and the space's row, both always); a live path inside joins the space's row at its real place (the same row, never twice), alone again when it dies; ~ split puts it inside; several spaces each their row");
+}
+
+// ---- 3. row life: the meter the life left, gone at its end, comet.rowlife -------------------------------------------
+{
+  const p = pic([touch("src/a.rs", AT - 2500)]);
+  const L = lay(p, { rowlife: 10 });
+  const r = L.row.get("src/a.rs");
+  assert(r.live && Math.abs(r.meter - 0.75) < 1e-9 && r.ticks === 8 && r.ends === AT - 2500 + 10_000, `alive 7.5 s more: meter 0.75, ends at its last touch + 10 s (${r.meter}, ${r.ticks}, ${r.ends})`);
+  assert(Math.abs(r.goal - 0.65) < 1e-9, "the meter a second on (its glide's goal)");
+  assert.equal(L.row.get("src").ends, r.ends, "a folder's end its last one's");
+  assert(L.row.get("/").ends === Infinity && L.row.get("").ends === Infinity, "/ and the space's row never end");
+  assert(!lay(p, { rowlife: 10, now: AT + 7600, foldto: "top" }).row.get("src/a.rs"), "gone after its row life");
+  assert(lay(p, { rowlife: 30, now: AT + 7600 }).row.get("src/a.rs")?.live, "comet.rowlife 30: still alive");
+  assert.equal(TR.rowLifeOf(undefined), 10, "10 s by default");
+  // (life.js: a row's end is its own, not its members' ticks.)
+  const ends = LF.endsOf(L, () => AT + 60_000);
+  assert.equal(ends.get("src/a.rs"), r.ends, "endsOf: the row's own end");
+  // (Nothing exempt: a sensitive file and an alerted one die too.)
+  const s = lay(pic([touch("secret.pem", AT - 9000, "read", "p1", { sensitive: true })], [], { alerts: [{ path: "secret.pem" }] }), { now: AT + 1500, foldto: "top" });
+  assert(!s.row.get("secret.pem"), "a sensitive, alerted file's row goes at its end too");
+  pass("row life: a path lives comet.rowlife s after its last touch (10 by default), its meter the life left and its goal a second on, its end on the row (life.js endsOf takes it), / and the space's rows never end, nothing else exempt");
+}
+
+// ---- 4. fold back: the first N levels gray (comet.foldto), folders opened by hand, the engine's ls as listed rows -------
+{
+  // (A run: src/lib.rs and target/debug/x.d in the space, ~/projects/testing/main.c outside; then all of it dead.)
+  const files = [touch("src/lib.rs", AT - 900), touch("target/debug/x.d", AT - 800, "write", "p2"), touch("src/deep/y.rs", AT - 700)];
+  const outside = [touch("~/projects/testing/main.c", AT - 600)];
+  const run = (foldto, o = {}) => {
+    const L1 = lay(pic(files, outside), { foldto, ...o });
+    return lay(pic(files, outside, { at: AT + 10_000 }), { before: L1, foldto, ...o });
+  };
+  const one = run(1);
+  assert.deepEqual(one.rows.filter(r => r.gray).map(r => r.key).sort(), ["src", "target/debug", "~"], `1 level: each tree's first level gray (/'s ~, the space's src and target/debug) (${named(one)})`);
+  assert(one.row.get("~").parent === "/" && one.row.get("src").parent === "", "each under its own tree's root");
+  assert(one.row.get("src").gray && one.row.get("src").parent === "" && !one.row.get("src/lib.rs"), "its rows below gone");
+  assert(one.row.get("target/debug").name === "target/debug", "a chain kept with its words");
+  assert(one.rows.every(r => !r.gray || (!r.live && r.by === null && r.ends === Infinity)), "gray rows: no light, no end");
+  assert.equal(one.spaces[0].joined, false, "the space standing alone again");
+  const top = run("top");
+  assert.deepEqual(keys(top), ["/", ""], "the top: nothing kept");
+  const two = run(2);
+  assert(two.row.get("src/lib.rs")?.gray && two.row.get("src/deep")?.gray && !two.row.get("src/deep/y.rs"), `2 levels: src's rows gray, nothing deeper (${named(two)})`);
+  const three = run(3);
+  assert(three.row.get("src/deep/y.rs")?.gray, "3 levels: y.rs too");
+  // (Opened by hand: stays open, its dead rows gray, its listing's other entries listed; never the space twice.)
+  const ls = { "": { entries: [{ name: "src", dir: true }, { name: "README.md", dir: false }, { name: "docs", dir: true }] },
+    "src": { entries: [{ name: "lib.rs", dir: false }, { name: "main.rs", dir: false }, { name: "deep", dir: true }] } };
+  const hand = run(1, { open: { "": true, "src": true }, listed: ls });
+  const kids = hand.rows.filter(r => r.parent === "").map(r => `${r.key}${r.gray ? ":gray" : r.listed ? ":listed" : ""}`);
+  assert.deepEqual(kids, ["src:gray", "target/debug:gray", "docs:listed", "README.md:listed"], `the space opened by hand: gray then listed (${named(hand)})`);
+  assert(hand.row.get("").manual && hand.row.get("").open, "the space's row opened by hand");
+  const src = hand.rows.filter(r => r.parent === "src").map(r => `${r.key}${r.gray ? ":gray" : r.listed ? ":listed" : ""}`);
+  assert.deepEqual(src, ["src/deep:gray", "src/lib.rs:gray", "src/main.rs:listed"], "src opened by hand: every dead row of it gray (any level), then its listing");
+  assert(hand.row.get("src/main.rs").listed && !hand.row.get("src/main.rs").gray && hand.row.get("src/main.rs").real === `${PROJ}/src/main.rs`, "a listed row: untouched, its real place");
+  // (/ opened by hand with the space's folder's parent listed: the space itself never listed in the tree from /.)
+  const rootLs = lay(pic(), { open: { "/": true, "~/Repos": true }, listed: { "/": { entries: [{ name: "Users", dir: true }, { name: "etc", dir: true }] } } });
+  assert(rootLs.row.get("/Users")?.listed && rootLs.row.get("/etc")?.listed, `/ opened by hand lists / (${named(rootLs)})`);
+  const up = lay(pic(), { open: { "/": true, "/Users": true, "~": true, "~/Repos": true }, listed: { "/": { entries: [{ name: "Users", dir: true }] }, "/Users": { entries: [{ name: "owner", dir: true }] },
+    "~": { entries: [{ name: "Repos", dir: true }] }, "~/Repos": { entries: [{ name: "proj", dir: true }, { name: "other", dir: true }] } } });
+  assert(up.row.get("~/Repos/other")?.listed && up.rows.filter(r => r.key === "").length === 1 && up.row.get("").depth === 0, `the space's folder not listed under its parent (${named(up)})`);
+  // (The 🧹: the gray rows forgotten.)
+  one.clearKept();
+  assert.deepEqual(keys(lay(pic(files, outside, { at: AT + 12_000 }), { before: one, foldto: 1 })), ["/", ""], "clearKept: no gray rows after");
+  assert.equal(TR.foldToOf(undefined), 1, "1 level by default");
+  pass("fold back: 1 level keeps each tree's first level gray (chains with their words), the top none, 2 and 3 more levels; folders opened by hand stay open, their dead rows gray and the ls entries listed (real places), a space never listed twice; clearKept forgets them");
+}
+
+// ---- 5. busy folders: over 40 live rows fold (deepest first), reopen under 30, never /, a space's folder or a sensitive one
+{
+  const many = (n, t = AT - 100, dir = "target/debug/deps") => Array.from({ length: n }, (_, i) => touch(`${dir}/lib${String(i).padStart(3, "0")}.rlib`, t - i, "write", "p2"));
+  const L = lay(pic([...many(45), touch("target/debug/build.log", AT - 50, "write", "p2"), touch("src/main.rs", AT - 50)]));
+  const deps = L.row.get("target/debug/deps");
+  assert(deps?.busy && deps.busy.count === 45 && deps.busy.kinds.write === 45, `deps folded busy: its live count and kinds (${named(L)})`);
+  assert(deps.busy.meter > 0.98 && deps.members.length === 45 && !L.row.get("target/debug/deps/lib000.rlib"), "its meter (the life left), every file its member, none a row");
+  assert(L.row.get("target/debug")?.busy === null && L.row.get("target/debug/build.log"), "deepest first: target/debug stays open around it");
+  assert.equal(L.rowOf.get("target/debug/deps/lib007.rlib"), "target/debug/deps", "rowOf: a busy row's files");
+  // (Reopens only under 30: 35 live stays folded, 29 opens.)
+  // (The layout before is used up by the next: its rows are the next one's.)
+  const L35 = lay(pic(many(35)), { before: L });
+  assert(L35.row.get("target/debug/deps")?.busy, "35 after being folded: still folded");
+  const L29 = lay(pic(many(29)), { before: L35 });
+  assert(!L29.row.get("target/debug/deps")?.busy && L29.row.get("target/debug/deps/lib000.rlib"), "29: open again");
+  assert(!lay(pic(many(35))).row.get("target/debug/deps")?.busy, "35 never folded: open");
+  // (Never folded: a folder holding a sensitive file, a space's folder and its parents, /, one opened by hand or in place.)
+  const sens = lay(pic([...many(45), touch("target/debug/deps/key.pem", AT - 10, "read", "p1", { sensitive: true })]));
+  assert(!sens.row.get("target/debug/deps")?.busy && sens.row.get("target/debug/deps/key.pem"), "a sensitive file inside: open");
+  const flat = lay(pic(many(45, AT - 100, "")));
+  assert(!flat.row.get("")?.busy && flat.rows.length > 45, "the space's folder never folds");
+  assert(!lay(pic(many(45)), { busyOpen: new Set(["target/debug/deps"]) }).row.get("target/debug/deps")?.busy, "openBusy: opened in place");
+  assert(!lay(pic(many(45)), { open: { "target/debug/deps": true } }).row.get("target/debug/deps")?.busy, "opened by hand: open");
+  assert(L.busyKeys.has("target/debug/deps"), "L.busyKeys: the folders folded busy");
+  pass("busy folders: over 40 live rows fold into one row {count, kinds, meter} (every file its member), deepest first, reopening under 30; never a folder holding a sensitive file, the space's folder, one opened by hand or in place (openBusy)");
+}
