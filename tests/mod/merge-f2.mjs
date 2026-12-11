@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { world, picture, S, text, opv, loadMod } from "./harness.mjs";
+import { world, picture, S, text, opv, loadMod, riftSpace } from "./harness.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
@@ -261,6 +261,62 @@ const fgrip = async (w, kind, dx, dy, steps = 3, release = true) => {
   assert.equal(w.core.calls.filter(c => c.join(" ") === "track --space mac").length, 1, "not asked again while it shows");
   noErrors(w);
   pass("Whole Mac on the tree map: both Inspectors empty (no comet, no file), the process Inspector's drop outline (none for another space), `comet-core track --space mac` asked once");
+}
+
+// ---- the F3 hold on the tree map (FK): a process Inspector row naming a place brings its tree row in, the grid
+// ---- Inspector held where it was on screen; the pointer off it, it glides back onto its grid place, never jumping ----
+{
+  const w = await treeWorld({ claim: false, pin: false }), m = w.monitor(), cv = m.canvas, K = mod.canvas;
+  await w.frame(600);
+  assert(!m.pinned() && m.L.mode === "tree", "(the grid Inspector on the tree map)");
+  const rows = w.ids(x => x.startsWith("insp-procfile:")).map(id => ({ id, d: m.D.procs.find(p => `insp-procfile:${p.id}` === id) })).filter(x => x.d?.path && m.L.where(x.d.path));
+  assert(rows.length >= 1, `(a comet row naming a place on the tree: ${rows.length})`);
+  const it = m.L.where(rows[0].d.path), r = K.rectOf(it);
+  assert(it && String(it.id).startsWith("row:"), `its place is a tree row (${it?.id})`);
+  await setView(w, { x: m.L.w + 4000, y: m.L.h + 4000, z: 2.2 });
+  await w.frame(700);
+  const v0 = { ...cv.v }, P0 = { ...m.panelAt() };
+  assert(!K.shows(cv.v, r, cv.free()), "(the row out of view)");
+  await w.moveTo([rows[0].id]);
+  await w.frame(300);
+  assert(m.placeHeld() && m.heldAt(), "250 ms on the Inspector row: the view moves for its tree row, the Inspector held");
+  let held = true;
+  for (let i = 0; i < 90 && (i === 0 || cv.glide); i++) { await w.frame(16); const P = m.panelAt(); held = held && near(P.x, P0.x, 1e-6) && near(P.y, P0.y, 1e-6); }
+  assert(!(cv.v.x === v0.x && cv.v.y === v0.y) && held && K.shows(cv.v, r, cv.free()), "the view glided to the row, the Inspector where it was on screen all the way");
+  await w.moveTo([]);
+  const pts = [{ ...m.panelAt() }];
+  for (let i = 0; i < 60 && m.placeHeld(); i++) { await w.frame(16); pts.push({ ...m.panelAt() }); }
+  const P1 = pts.at(-1), D = Math.hypot(P1.x - P0.x, P1.y - P0.y), moves = pts.slice(1).map((p, i) => Math.hypot(p.x - pts[i].x, p.y - pts[i].y));
+  assert(!m.placeHeld() && D > 20 && pts.length >= 8 && Math.max(...moves) <= 0.35 * D, `off the Inspector: it glides onto its grid place (${pts.length - 1} steps, the biggest ${Math.max(...moves).toFixed(1)} of ${D.toFixed(1)} px)`);
+  noErrors(w);
+  pass(`the F3 hold on the tree map: a comet row naming a place brings its tree row into view with the grid Inspector held on screen; off it, the Inspector glides back onto its grid place (${pts.length - 1} steps, never jumping)`);
+}
+
+// ---- FTop's top bar on the tree map with both Inspectors: tabs wide, the "…" menu narrow (FTop2's widths), both
+// ---- Inspectors pinned inside the map's area under the bar (nothing of the bar over their corners), no error -------
+{
+  const RIFT = riftSpace().id;
+  const PANES = [{ pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false },
+    { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: null, agent: null, cwd: "/" };
+  const seen = [];
+  for (const [form, W] of [["layout", 2400], ["layout", 1260], ["pane", 900], ["pane", 720], ["pane", 640], ["pane", 460], ["pane", 380]]) {
+    const pane = form === "pane", w = await world({ pics: [lastPic()], map: "tree", whole: false, size: [W, pane ? 700 : 1100], claim: false,
+      shared: { "comet.files.layout": { pin: true }, "comet.files.pane": { pin: true }, ...(pane ? { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } : {}) },
+      ...(pane ? { props: { space: RIFT, dock: "tok1" }, panes: PANES, focused: FOCUS } : {}) });
+    await w.frame(); await w.frame(20);
+    const m = w.monitor(), v = m.viewWH(), F = m.filesAt(), tabs = w.ids(x => /^top-tab:/.test(x)).length, more = Boolean(w.byId("top-overflow"));
+    assert.equal(m.form, form, `(${form} ${W})`);
+    assert(m.L?.mode === "tree" && m.filesPinned() && w.byId("comet-files"), `${form} ${W}: the tree with the files Inspector pinned`);
+    assert(F.x >= -0.5 && F.y >= -0.5 && F.x + F.w <= v.w + 0.5 && F.y + F.h <= v.h + 0.5, `${form} ${W}: the files Inspector inside the map's area under the bar (${JSON.stringify(F)} in ${v.w} x ${v.h})`);
+    if (!pane || W >= 720) assert(tabs >= 2, `${form} ${W}: the tabs (${tabs})`);
+    else assert(tabs === 0 && w.byId("top-chip"), `${form} ${W}: no tabs under 720 px, the @ chip`);
+    if (pane && W <= 460) assert(more, `${form} ${W}: what doesn't fit goes into the "…" menu`);
+    if (more) { await w.click("top-overflow"); assert.equal(m.menu?.kind, "overflow", `${form} ${W}: the "…" menu opens on the tree map`); }
+    seen.push(`${form} ${W}: ${tabs} tabs${more ? ", …" : ""}`);
+    noErrors(w);
+  }
+  pass(`FTop's top bar on the tree map with both Inspectors (${seen.join("; ")}): the files Inspector pinned inside the map's area under the bar, the "…" menu where the bar is narrow`);
 }
 
 if (S.refused().length) assert.fail(`${S.refused()[0]} (after the last section)`);
