@@ -228,6 +228,12 @@
   "this.writeFiles(rest); }"
  ],
  [
+  "FW67 the files Inspector's kept corner ignored",
+  "main.js",
+  "    if (this.filesPinned() && this.treeFirst() && typeof this.filesState().pin !== \"boolean\" && !this.filesState().at) {",
+  "    if (this.filesPinned() && this.treeFirst() && typeof this.filesState().pin !== \"boolean\") {"
+ ],
+ [
   "FW35 the files Inspector at the process Inspector's width",
   "main.js",
   "{ w: firstW(v.w, FIRST_FILES, b), h: v.h }",

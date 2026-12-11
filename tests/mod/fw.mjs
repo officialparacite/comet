@@ -363,6 +363,24 @@ const onScreen = (m, T) => { const v = m.canvas.v; return { x0: (T.x0 - v.x) * v
   assert(dm.filesPinned() && dF.x + dF.w === view(dm).w && dF.h === view(dm).h && near(dF.w, Math.round(view(dm).w * 0.28), 0.5), `the files Inspector's: back at its first place (${JSON.stringify(dF)})`);
   assert(text(d.byId("comet-hint")).includes("right edge"), `said so (${text(d.byId("comet-hint"))})`);
   noErrors(d);
+  // Dragged from its first place (the owner's way to keep a place there: no pin choice made): kept where it was let go,
+  // still pinned (a corner kept with no pin wins over the first place).
+  const g = await world({ pics: [lastPic()], map: "tree", whole: false, first: true });
+  await g.frame(5);
+  const gm = g.monitor();
+  for (const [grip, frame, at, key, dx] of [["insp-grip:move", "comet-inspector", () => gm.panelAt(), "comet.insp.layout", 300], ["files-grip:move", "comet-files-inspector", () => gm.filesAt(), "comet.files.layout", -300]]) {
+    const A = { ...at() };
+    g.bubble(g.byId(grip), "on_mouse_down:left", { button: "left", click_count: 1, position: { x: 600, y: 300 }, modifiers: {} });
+    await g.frame();
+    g.fire(g.byId(frame), "on_window_mouse_move", { position: { x: 600 + dx, y: 300 }, pressed_button: "left", modifiers: {} });
+    await g.frame(20);
+    g.fire(g.byId(frame), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: 600 + dx, y: 300 } });
+    await g.frame(20);
+    const kept = g.h.shared.get(key), B = at();
+    assert(kept?.at && !("pin" in kept), `${key}: a place kept, no pin choice made (${JSON.stringify(kept)})`);
+    assert((key === "comet.insp.layout" ? gm.pinned() : gm.filesPinned()) && near(B.x, A.x + dx, 30) && near(B.w, A.w, 0.5), `dragged from its first place: kept where it was let go, still pinned (${JSON.stringify(A)} -> ${JSON.stringify(B)})`);
+  }
+  noErrors(g);
   pass("the Inspectors' first places in tree mode: with no place kept both pinned (Stay on top), flush with the view's left and right edges, its whole height, about 19% and 28% of its width within their least and most (the reference's 372 and 536 of 1920), the tree fitted between them, the slot on the left one's edge, the corner controls between; at other window sizes too; a kept place wins; unpinned, grid nodes where they were; a narrow docked pane keeps the grid's rules, a wide one gets them; boxes mode as before; a double-click puts one back");
 }
 
