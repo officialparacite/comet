@@ -183,6 +183,13 @@ enum Action {
 }
 
 pub fn run(o: &Options) -> Result<Run> {
+    run_with(o, &mut |_, _, _| {})
+}
+
+/// The same, calling `at_print` with the engine, the space's index and the
+/// moment at every picture printed, right after it (the tests of
+/// `next --changes` ask the engine their own pictures then).
+pub fn run_with(o: &Options, at_print: &mut dyn FnMut(&mut Engine, usize, i64)) -> Result<Run> {
     let start = Instant::now();
     if o.events.is_empty() {
         return Err(Error::new(Code::BadArgs, "replay needs a recording").help("comet-core replay EVENTS... --herdr HERDR.json"));
@@ -288,7 +295,7 @@ pub fn run(o: &Options) -> Result<Run> {
         }
     }
     let mut next_action = 0;
-    let do_actions = |upto: i64, engine: &mut Engine, merger: &mut Merger, ready: &mut Vec<Event>, pictures: &mut Vec<Picture>, next: &mut usize, listing: &mut Option<Listing>| -> Result<()> {
+    let mut do_actions = |upto: i64, engine: &mut Engine, merger: &mut Merger, ready: &mut Vec<Event>, pictures: &mut Vec<Picture>, next: &mut usize, listing: &mut Option<Listing>| -> Result<()> {
         while *next < actions.len() && actions[*next].0 <= upto {
             // A moment T is done once the clock passed T and the merger's
             // hold: every line from before T that came in time is in.
@@ -313,6 +320,7 @@ pub fn run(o: &Options) -> Result<Run> {
                         Error::new(Code::BadArgs, format!("the monitor isn't open at {}", time::fmt_ms(time::ms(t)))).help("--open says when it opens")
                     })?;
                     pictures.push(p);
+                    at_print(engine, space, t);
                 }
             }
             *next += 1;

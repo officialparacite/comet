@@ -3,6 +3,7 @@
 //!
 //! Phase 1 runs it on recordings (`replay`); phase 2 adds live input and the
 //! socket on top of the same engine.
+pub mod changes;
 pub mod engine;
 pub mod doctor;
 pub mod err;
@@ -30,6 +31,8 @@ pub mod time;
 pub mod touch;
 pub mod track;
 
+#[cfg(test)]
+mod changes_tests;
 #[cfg(test)]
 mod rules_tests;
 #[cfg(test)]

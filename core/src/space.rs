@@ -286,14 +286,15 @@ impl Visits {
         }
     }
 
-    /// The places pictures after `after` up to `upto` have (stamps
-    /// `after+1..=upto`), oldest first, and how many came before them in
-    /// those pictures that aren't kept.
-    pub fn since(&self, after: u64, upto: u64) -> (Vec<&Place>, u64) {
-        let fits = |s: u64| s > after && s <= upto;
-        let list: Vec<&Place> = self.list.iter().filter(|p| fits(p.stamp)).collect();
-        let total: u64 = self.counts.iter().filter(|c| fits(c.0)).map(|c| c.1).sum();
-        (list.clone(), total.saturating_sub(list.len() as u64))
+    /// The places pictures up to `upto` have, oldest first, and how many
+    /// places each of those pictures had, (stamp, places) by stamp: the
+    /// places of the pictures after any `after` up to `upto` are those with
+    /// a stamp above it, and how many came before them in those pictures
+    /// that aren't kept the counts' sum less them (picture.rs PlaceSrc).
+    pub fn upto(&self, upto: u64) -> (Vec<&Place>, Vec<(u64, u64)>) {
+        let list = self.list.iter().filter(|p| p.stamp <= upto).collect();
+        let counts = self.counts.iter().copied().filter(|c| c.0 <= upto).collect();
+        (list, counts)
     }
 
     /// Takes the places process `p` made (it moves to another circle).
@@ -557,6 +558,9 @@ pub struct Watched {
     pub run: Option<u64>,
     bumped: Option<i64>,
     dirty: bool,
+    /// Its pictures of what changed (`next --changes`, changes.rs): one
+    /// series a `--unfold` list, each let go a window after its last call.
+    pub series: Vec<crate::changes::Series>,
 }
 
 impl Watched {
@@ -586,6 +590,7 @@ impl Watched {
             run: None,
             bumped: None,
             dirty: true,
+            series: Vec::new(),
         };
         w.mark_under(crate::listing::ROOT, sensitive);
         w
@@ -662,6 +667,18 @@ impl Watched {
                 self.bumped = Some(slot);
                 self.dirty = false;
             }
+        }
+    }
+
+    /// Counts what changed now, in a slot that counted already too: a
+    /// space just closed (serve.rs answer_closed), so the `next --changes`
+    /// callers waiting on it get a picture saying so at once (their seq's
+    /// picture, built once, said it was open). Nothing changed: nothing.
+    pub fn count_now(&mut self, now: i64) {
+        if self.dirty {
+            self.seq += 1;
+            self.bumped = Some(now.div_euclid(SEQ_NS));
+            self.dirty = false;
         }
     }
 

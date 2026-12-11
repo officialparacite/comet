@@ -1,6 +1,7 @@
 //! The engine: takes the watcher's events one at a time, on one thread, and
 //! keeps every watched space's record (DESIGN.md §7). Live input (phase 2)
 //! and `replay` feed it the same way.
+use crate::changes;
 use crate::event::{Event, Node, What};
 use crate::herdr::{Herdr, Space, Terminal};
 use crate::listing::{Listing, ROOT};
@@ -460,7 +461,7 @@ impl Engine {
         self.watched.iter().find(|w| w.space == space)
     }
 
-    fn watched_mut(&mut self, space: usize) -> Option<&mut Watched> {
+    pub fn watched_mut(&mut self, space: usize) -> Option<&mut Watched> {
         self.watched.iter_mut().find(|w| w.space == space)
     }
 
@@ -992,7 +993,11 @@ impl Engine {
     /// each circle's `places` are those since that one.
     pub fn picture_after(&self, space: usize, now: i64, unfold: &[String], after: Option<u64>) -> Option<Picture> {
         let w = self.watched(space)?;
-        let inp = Inputs {
+        Some(picture::picture(w, &self.inputs(space, after), now, unfold))
+    }
+
+    fn inputs(&self, space: usize, after: Option<u64>) -> Inputs<'_> {
+        Inputs {
             herdr: &self.herdr,
             procs: &self.procs,
             home: &self.home,
@@ -1003,8 +1008,44 @@ impl Engine {
             open: self.opened.contains(&self.herdr.spaces[space].id),
             missed: self.missed,
             after,
+        }
+    }
+
+    /// `next --changes`: the answer line for a caller that has picture
+    /// `after` of record `run` (as `picture_seen` takes them), `unfold` its
+    /// folders: kind "changes" against that picture while this record's
+    /// series for `unfold` built it within its window (changes.rs) and
+    /// `run` is the record's (a replay's: none), else a whole picture (kind
+    /// "picture"); both with each entry's `v`. The picture is built once
+    /// for the record's seq, at the first such call at it, and every call at
+    /// that seq gets it (its places since its own `after`).
+    pub fn changes_line(&mut self, space: usize, now: i64, unfold: &[String], after: Option<u64>, run: Option<u64>) -> Option<String> {
+        let seen = self.picture_seen(space, after, run);
+        let key = changes::key(unfold);
+        let w = self.watched(space)?;
+        let (seq, same_run) = (w.seq, w.run == run);
+        let since = picture::since(seq, seen);
+        let built = match w.series.iter().any(|s| s.key == key && s.seq() == Some(seq)) {
+            true => None,
+            false => Some(picture::build(w, &self.inputs(space, seen), now, unfold)),
         };
-        Some(picture::picture(w, &inp, now, unfold))
+        let w = self.watched_mut(space)?;
+        // A series nobody asked for in a window goes (its tombstones too).
+        w.series.retain(|s| s.key == key || now - s.asked <= changes::WINDOW_NS);
+        let i = match w.series.iter().position(|s| s.key == key) {
+            Some(i) => i,
+            None => {
+                w.series.push(changes::Series::new(key, now));
+                w.series.len() - 1
+            }
+        };
+        let s = &mut w.series[i];
+        s.asked = now;
+        if let Some((pic, srcs)) = built {
+            s.register(pic, srcs, since, now);
+        }
+        let base = if same_run { s.base(seen, now) } else { None };
+        Some(s.line(base, since))
     }
 }
 

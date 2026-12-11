@@ -9,9 +9,9 @@ use crate::settings::{Always, Platform, Settings};
 use crate::time::NS_PER_MS;
 use serde_json::Value;
 
-const UID: u32 = 501;
+pub(crate) const UID: u32 = 501;
 
-fn herdr() -> Herdr {
+pub(crate) fn herdr() -> Herdr {
     let term = |address: &str, shell: i32, agent: Option<&str>, created_ms: i64| Terminal {
         address: address.into(),
         shell,
@@ -28,7 +28,7 @@ fn herdr() -> Herdr {
     }
 }
 
-fn engine_with(settings: Settings, always: bool) -> Engine {
+pub(crate) fn engine_with(settings: Settings, always: bool) -> Engine {
     let always = Always { spaces: if always { vec!["sp1".into()] } else { Vec::new() } };
     let mut e = Engine::new(Config { settings, always, herdr: herdr(), platform: Platform::Mac, home: "/Users/o".into(), tmp: "/tmp/T".into(), uid: Some(UID) });
     let mut l = Listing::empty();
@@ -39,52 +39,52 @@ fn engine_with(settings: Settings, always: bool) -> Engine {
     e
 }
 
-fn engine() -> Engine {
+pub(crate) fn engine() -> Engine {
     engine_with(Settings::defaults(Platform::Mac), false)
 }
 
 /// Streams of made-up events, numbered as eslogger numbers them.
-struct S {
-    e: Engine,
+pub(crate) struct S {
+    pub(crate) e: Engine,
     seq: u64,
 }
 
-fn proc(pid: i32, ppid: i32, exe: &str) -> Proc {
+pub(crate) fn proc(pid: i32, ppid: i32, exe: &str) -> Proc {
     Proc { pid, start: pid as i64 * NS_PER_MS, ppid, ruid: UID, euid: UID, auid: UID, exe: exe.into() }
 }
 
 impl S {
-    fn new() -> S {
+    pub(crate) fn new() -> S {
         S { e: engine(), seq: 0 }
     }
-    fn with(e: Engine) -> S {
+    pub(crate) fn with(e: Engine) -> S {
         S { e, seq: 0 }
     }
-    fn at(&mut self, ms: i64, p: Proc, what: What) {
+    pub(crate) fn at(&mut self, ms: i64, p: Proc, what: What) {
         self.seq += 1;
         self.e.take(&Event { time: ms * NS_PER_MS, seq: self.seq, proc: p, what });
     }
-    fn open(&mut self, ms: i64, p: &Proc, path: &str, write: bool) {
+    pub(crate) fn open(&mut self, ms: i64, p: &Proc, path: &str, write: bool) {
         self.at(ms, p.clone(), What::Open { path: path.into(), write, node: Node::File });
     }
-    fn fork(&mut self, ms: i64, parent: &Proc, child: &Proc) {
+    pub(crate) fn fork(&mut self, ms: i64, parent: &Proc, child: &Proc) {
         self.at(ms, parent.clone(), What::Fork { child: child.clone() });
     }
-    fn exec(&mut self, ms: i64, p: &Proc, exe: &str, args: &[&str]) {
+    pub(crate) fn exec(&mut self, ms: i64, p: &Proc, exe: &str, args: &[&str]) {
         self.at(ms, p.clone(), What::Exec { exe: exe.into(), args: args.iter().map(|a| a.to_string()).collect() });
     }
-    fn exit(&mut self, ms: i64, p: &Proc) {
+    pub(crate) fn exit(&mut self, ms: i64, p: &Proc) {
         self.at(ms, p.clone(), What::Exit);
     }
-    fn pic(&mut self, ms: i64) -> Value {
+    pub(crate) fn pic(&mut self, ms: i64) -> Value {
         self.pic_unfolded(ms, &[])
     }
     /// The picture a monitor that has picture `after` gets (`next --after`).
-    fn pic_after(&mut self, ms: i64, after: Option<u64>) -> Value {
+    pub(crate) fn pic_after(&mut self, ms: i64, after: Option<u64>) -> Value {
         self.e.tick(ms * NS_PER_MS);
         serde_json::to_value(self.e.picture_after(0, ms * NS_PER_MS, &[], after).unwrap()).unwrap()
     }
-    fn pic_unfolded(&mut self, ms: i64, unfold: &[&str]) -> Value {
+    pub(crate) fn pic_unfolded(&mut self, ms: i64, unfold: &[&str]) -> Value {
         self.e.tick(ms * NS_PER_MS);
         let unfold: Vec<String> = unfold.iter().map(|s| s.to_string()).collect();
         // A folded folder not listed yet is read first, as serve does (off
@@ -98,7 +98,7 @@ impl S {
 }
 
 /// The shells and a child of Kiro's named `name`.
-fn family(s: &mut S, name: &str) -> Proc {
+pub(crate) fn family(s: &mut S, name: &str) -> Proc {
     let shell = proc(10, 1, "/bin/zsh");
     s.at(1, shell.clone(), What::Other("lookup".into()));
     let child = proc(11, 10, "/bin/zsh");
@@ -107,11 +107,11 @@ fn family(s: &mut S, name: &str) -> Proc {
     proc(11, 10, &format!("/usr/bin/{name}"))
 }
 
-fn file<'a>(p: &'a Value, path: &str) -> &'a Value {
+pub(crate) fn file<'a>(p: &'a Value, path: &str) -> &'a Value {
     p["files"].as_array().unwrap().iter().find(|f| f["path"] == path).unwrap_or_else(|| panic!("no box {path} in {}", p["files"]))
 }
 
-fn circle<'a>(p: &'a Value, name: &str) -> &'a Value {
+pub(crate) fn circle<'a>(p: &'a Value, name: &str) -> &'a Value {
     p["procs"].as_array().unwrap().iter().find(|c| c["name"] == name).unwrap_or_else(|| panic!("no circle {name}"))
 }
 
@@ -562,11 +562,11 @@ fn missed_events_count_from_the_monitor_opening() {
 // One test a fix (the owner's decisions 2-10 of Dec 8 2026 and the review's
 // findings), each failing before its fix.
 
-fn file_opt<'a>(p: &'a Value, path: &str) -> Option<&'a Value> {
+pub(crate) fn file_opt<'a>(p: &'a Value, path: &str) -> Option<&'a Value> {
     p["files"].as_array().unwrap().iter().find(|f| f["path"] == path)
 }
 
-fn outside_box<'a>(p: &'a Value, path: &str) -> Option<&'a Value> {
+pub(crate) fn outside_box<'a>(p: &'a Value, path: &str) -> Option<&'a Value> {
     p["outside"].as_array().unwrap().iter().find(|f| f["path"] == path)
 }
 
@@ -583,7 +583,7 @@ fn sum(v: &Value) -> u64 {
 }
 
 /// An engine whose project holds `files`.
-fn listed(files: &[&str]) -> S {
+pub(crate) fn listed(files: &[&str]) -> S {
     let mut e = Engine::new(Config {
         settings: Settings::defaults(Platform::Mac),
         always: Always::default(),
@@ -602,7 +602,7 @@ fn listed(files: &[&str]) -> S {
 }
 
 /// The owner's shell (t2's, pid 20) running `name` as pid 21.
-fn owners(s: &mut S, name: &str) -> Proc {
+pub(crate) fn owners(s: &mut S, name: &str) -> Proc {
     let shell = proc(20, 1, "/bin/zsh");
     s.at(20, shell.clone(), What::Other("lookup".into()));
     let child = proc(21, 20, "/bin/zsh");
@@ -1139,7 +1139,7 @@ fn contract_an_unfolded_folder_lists_its_files() {
 
 /// An engine watching a folder made on disk with `files` (a `.gitignore`
 /// among them with `ignore` in it), as serve lists a space's folder.
-fn walked(files: &[&str], ignore: &str) -> (crate::temp::TempDir, S) {
+pub(crate) fn walked(files: &[&str], ignore: &str) -> (crate::temp::TempDir, S) {
     let d = crate::temp::TempDir::new("walked");
     for f in files {
         let p = d.path().join(f);
@@ -2644,19 +2644,19 @@ fn every_touched_file_outside_the_space_has_its_own_box() {
 
 /// A picture as serve writes it (`next`'s line), and its touched entries'
 /// paths: those with a touch (`did`) or crossed out.
-fn line_of(s: &S, ms: i64) -> String {
+pub(crate) fn line_of(s: &S, ms: i64) -> String {
     crate::serve::picture_line(&s.e.picture(0, ms * NS_PER_MS, &[]).unwrap())
 }
 
-fn touched_paths<'a>(p: &'a Value, key: &str) -> Vec<&'a str> {
+pub(crate) fn touched_paths<'a>(p: &'a Value, key: &str) -> Vec<&'a str> {
     p[key].as_array().unwrap().iter().filter(|f| f.get("folded").is_none() && (f.get("did").is_some() || f.get("gone").is_some())).map(|f| f["path"].as_str().unwrap()).collect()
 }
 
 /// The review's `rm -rf node_modules && npm install`, at the Mac's own
 /// times (ms since 1970), in a space whose node_modules git ignores.
-const T0: i64 = 1_796_784_000_000;
+pub(crate) const T0: i64 = 1_796_784_000_000;
 
-fn npm_file(i: usize) -> String {
+pub(crate) fn npm_file(i: usize) -> String {
     format!("node_modules/.pnpm/pkg-{:03}@1.0.0/node_modules/pkg-{:03}/lib/file-{i:05}.js", i / 100, i / 100)
 }
 

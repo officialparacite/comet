@@ -1859,3 +1859,48 @@ fn serve_lists_a_protected_folder_that_holds_any_watched_spaces_folder() {
     assert!(if cfg!(target_os = "macos") { refused(&d) } else { names(&d) == ["notes"] }, "{d}");
     assert!(f.stop().success());
 }
+
+#[test]
+fn e10_next_changes_answers_what_changed_since_the_callers_picture() {
+    // (E10) `next --changes` and the socket's "changes": a caller with no
+    // picture gets a whole one, every entry with its `v`; one with this
+    // record's picture SEQ (and its run) the changes since; one that names
+    // no run, another run or a seq this record never pictured, a whole
+    // picture. Without --changes, as before (no `v`).
+    let mut f = Fake::new("serve-changes");
+    f.start();
+    let (ok, p0) = f.run(&["next", "--space", "sp1", "--wait", "5", "--changes"]);
+    assert!(ok && p0["kind"] == "picture", "{p0}");
+    let entries = |p: &Value, key: &str| -> Vec<Value> { p[key].as_array().cloned().unwrap_or_default() };
+    assert!(!entries(&p0, "files").is_empty() && entries(&p0, "files").iter().all(|e| e["v"].as_u64().is_some()), "{p0}");
+    wait_for("the want file", Duration::from_secs(3), || f.run.join("user/want").exists());
+    let (seq0, run0) = (p0["seq"].as_u64().unwrap().to_string(), p0["run"].as_u64().unwrap().to_string());
+    let lines = f.program(SHELL, f.shell_start, 4300, "/bin/cat", &[("src/a.rs", false)]);
+    f.watcher("events.pipe", &lines);
+    let (ok, p1) = f.run(&["next", "--space", "sp1", "--after", &seq0, "--run", &run0, "--wait", "5", "--changes"]);
+    assert!(ok && p1["kind"] == "changes" && p1["after"].as_u64() == p0["seq"].as_u64(), "{p1}");
+    let set: Vec<&str> = p1["files"]["set"].as_array().unwrap().iter().map(|e| e["path"].as_str().unwrap()).collect();
+    assert!(set.contains(&"src/a.rs") && set.len() < entries(&p0, "files").len(), "{set:?}");
+    assert!(p1["files"]["gone"].as_array().is_some() && p1["outside"]["set"].as_array().is_some(), "{p1}");
+    assert_eq!(p1["files_n"].as_u64(), Some(entries(&p0, "files").len() as u64), "a read changes no count");
+    assert!(p1["digest"].as_str().is_some_and(|d| d.len() == 8 && d.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())), "{}", p1["digest"]);
+    assert!(circle(&p1, "cat").is_some(), "procs come whole: {p1}");
+    // The socket's next with "changes": true, at the same seq: the same
+    // picture, nothing changed since.
+    let req = comet_core::proto::Request::Next { space: "sp1".into(), after: p1["seq"].as_u64(), run: p1["run"].as_u64(), wait: 0.0, unfold: vec![], changes: true };
+    let a: Value = serde_json::from_str(&comet_core::proto::ask(&f.state.join("sock"), &req, Duration::from_secs(8)).unwrap()).unwrap();
+    assert_eq!((a["kind"].as_str(), a["seq"].as_u64(), a["at"].as_i64()), (Some("changes"), p1["seq"].as_u64(), p1["at"].as_i64()), "{a}");
+    assert_eq!((a["files"]["set"].as_array().map(Vec::len), a["digest"].as_str()), (Some(0), p1["digest"].as_str()));
+    // Whole pictures: no run named, another run, a seq never pictured.
+    let seq1 = p1["seq"].as_u64().unwrap().to_string();
+    for args in [vec!["--after", &seq1], vec!["--after", &seq1, "--run", "7"], vec!["--after", "999999", "--run", &run0]] {
+        let mut all = vec!["next", "--space", "sp1", "--wait", "0", "--changes"];
+        all.extend(args.iter().copied());
+        let (ok, p) = f.run(&all);
+        assert!(ok && p["kind"] == "picture" && p.get("after").is_none(), "{args:?}: {p}");
+        assert!(entries(&p, "files").iter().all(|e| e["v"].as_u64().is_some()), "{args:?}");
+    }
+    let plain = f.next(&["--after", &seq1, "--wait", "0"]);
+    assert!(entries(&plain, "files").iter().all(|e| e.get("v").is_none()), "{plain}");
+    assert!(f.stop().success());
+}

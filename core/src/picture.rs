@@ -825,6 +825,13 @@ pub fn unfolded(l: &crate::listing::Listing, unfold: &[String]) -> HashSet<Nid> 
 /// unfolded, listed entry by entry this time instead of folded (`unfolded`);
 /// nothing is kept about them.
 pub fn picture(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> Picture {
+    build(w, inp, now, unfold).0
+}
+
+/// The picture, and what each of its circles' `places` came from (in the
+/// order of `procs`), so a picture built once for its seq (`next
+/// --changes`, changes.rs) gives every caller the places since its own.
+pub fn build(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> (Picture, Vec<PlaceSrc>) {
     let open = unfolded(&w.listing, unfold);
     let mut b = Build {
         w,
@@ -858,10 +865,10 @@ pub fn picture(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> Pictur
         })
         .collect();
     let unseen = w.unseen();
-    let procs = procs(&b, w, inp, now);
+    let (procs, srcs) = procs(&b, w, inp, now);
     let sp = &inp.herdr.spaces[w.space];
     let depths = w.listing.depths();
-    Picture {
+    let p = Picture {
         seq: w.seq,
         run: w.run,
         at: ms(now),
@@ -886,6 +893,49 @@ pub fn picture(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> Pictur
         unseen,
         hidden_reads: w.hidden_reads,
         missed: inp.missed.saturating_sub(w.missed_at_open),
+    };
+    (p, srcs)
+}
+
+/// What a circle's `places` are made from: every place it keeps up to the
+/// picture's seq (its stamp; the path the picture sends it by, None for a
+/// file the picture doesn't send; what; when, in ms), and how many places
+/// each of its pictures up to then had. A picture built once for its seq
+/// (changes.rs) keeps it, so each caller gets the places since its own
+/// picture, exactly as a picture built for it then would have.
+#[derive(Debug, Clone, Default)]
+pub struct PlaceSrc {
+    outsider: bool,
+    places: Vec<(u64, Option<String>, What, i64)>,
+    counts: Vec<(u64, u64)>,
+}
+
+impl PlaceSrc {
+    /// The places of the pictures after picture `after` (stamps above it),
+    /// oldest first, touches next to each other on one file as one; and how
+    /// many came before them since then, not kept (`skipped`). None for an
+    /// outsider.
+    pub fn since(&self, after: u64) -> (Vec<(String, What, i64)>, u64) {
+        if self.outsider {
+            return (Vec::new(), 0);
+        }
+        let (mut places, mut listed): (Vec<(String, What, i64)>, u64) = (Vec::new(), 0);
+        for (stamp, path, what, at) in &self.places {
+            if *stamp <= after {
+                continue;
+            }
+            listed += 1;
+            let Some(path) = path else { continue };
+            match places.last_mut() {
+                Some(last) if &last.0 == path => {
+                    last.1 = last.1.and(*what);
+                    last.2 = last.2.max(*at);
+                }
+                _ => places.push((path.clone(), *what, *at)),
+            }
+        }
+        let total: u64 = self.counts.iter().filter(|c| c.0 > after).map(|c| c.1).sum();
+        (places, total.saturating_sub(listed))
     }
 }
 
@@ -895,7 +945,7 @@ pub fn picture(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> Pictur
 /// programs that touched a file, or have a circle below them that did (the
 /// owner's decision 2); its count is those running now or ended in the last
 /// KEEP_NS (decision 3).
-fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> Vec<ProcEntry> {
+fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> (Vec<ProcEntry>, Vec<PlaceSrc>) {
     let ps = inp.procs;
     let mut want: Vec<usize> =
         (0..w.circles.len()).filter(|&c| !w.circles[c].dead && w.circles[c].procs.iter().any(|&p| ps.shown(p, now, KEEP_NS))).collect();
@@ -975,48 +1025,48 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> Vec<ProcEntry> {
         files.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.0.cmp(&b.0)));
         files.truncate(PROC_FILES);
         // Its places since the caller's picture, through the files this one
-        // has (as the trail), one a file where they follow each other.
-        let (kept, skipped) = circle.visits.since(since(w.seq, inp.after), w.seq);
-        let mut places: Vec<(String, What, i64)> = Vec::new();
-        for pl in kept {
-            let Some(path) = b.paths.get(&pl.spot) else { continue };
-            match places.last_mut() {
-                Some(last) if &last.0 == path => {
-                    last.1 = last.1.and(pl.what);
-                    last.2 = last.2.max(ms(pl.at));
-                }
-                _ => places.push((path.clone(), pl.what, ms(pl.at))),
-            }
-        }
-        out.push(ProcEntry {
-            id: circle.id.clone(),
-            pid: r.pid,
-            name,
-            argc: rargv.len(),
-            // (The owner, Dec 10 2026: pictures hide NAME=value values too, as execs does.)
-            argv: exec_args(rargv),
-            terminal: term,
-            tab,
-            agent,
-            parent: circle.parent.map(|u| w.circles[u].id.clone()),
-            running,
-            started,
-            ended,
-            // §2's count bubble: the programs it stands for now.
-            count: shown.len(),
-            at: trail.last().map(|s| s.0.clone()),
-            trail: if circle.outsider { Vec::new() } else { trail },
-            read: stats.read,
-            written: stats.written,
-            read_out: stats.read_out,
-            written_out: stats.written_out,
-            last30,
-            files,
-            places: if circle.outsider { Vec::new() } else { places },
-            skipped: if circle.outsider { 0 } else { skipped },
-            outside: circle.outsider,
-        });
+        // has (as the trail), one a file where they follow each other: made
+        // from what it keeps up to this picture (PlaceSrc), as a picture
+        // built once for its seq answers every caller (changes.rs).
+        let (kept, counts) = circle.visits.upto(w.seq);
+        let src = PlaceSrc {
+            outsider: circle.outsider,
+            places: kept.into_iter().map(|pl| (pl.stamp, b.paths.get(&pl.spot).cloned(), pl.what, ms(pl.at))).collect(),
+            counts,
+        };
+        let (places, skipped) = src.since(since(w.seq, inp.after));
+        out.push((
+            ProcEntry {
+                id: circle.id.clone(),
+                pid: r.pid,
+                name,
+                argc: rargv.len(),
+                // (The owner, Dec 10 2026: pictures hide NAME=value values too, as execs does.)
+                argv: exec_args(rargv),
+                terminal: term,
+                tab,
+                agent,
+                parent: circle.parent.map(|u| w.circles[u].id.clone()),
+                running,
+                started,
+                ended,
+                // §2's count bubble: the programs it stands for now.
+                count: shown.len(),
+                at: trail.last().map(|s| s.0.clone()),
+                trail: if circle.outsider { Vec::new() } else { trail },
+                read: stats.read,
+                written: stats.written,
+                read_out: stats.read_out,
+                written_out: stats.written_out,
+                last30,
+                files,
+                places,
+                skipped,
+                outside: circle.outsider,
+            },
+            src,
+        ));
     }
-    out.sort_by(|a, b| a.started.cmp(&b.started).then_with(|| a.id.cmp(&b.id)));
-    out
+    out.sort_by(|a, b| a.0.started.cmp(&b.0.started).then_with(|| a.0.id.cmp(&b.0.id)));
+    out.into_iter().unzip()
 }

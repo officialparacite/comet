@@ -46,7 +46,7 @@ git diff ../tests/fixtures/answers
 
 ```sh
 comet-core serve
-comet-core next --space ID [--after SEQ [--run RUN]] [--wait SECONDS] [--unfold PATH]...
+comet-core next --space ID [--after SEQ [--run RUN]] [--wait SECONDS] [--unfold PATH]... [--changes]
 comet-core seen --space ID
 comet-core open [--space ID]
 comet-core close --space ID
@@ -179,6 +179,26 @@ open at once).
   those: the listing stopped before it, it came from inside a folded folder, or it was unfolded and
   let go). `target` gives `["ignored"]`; `src/a/b/gen`, 4 levels down where git ignores `gen/`,
   gives `["deep","ignored"]`.
+- **`next --changes`** (the socket's next with `"changes": true`): pictures of what changed. A
+  caller that has picture SEQ of RUN asks `--after SEQ --run RUN --changes`; while serve still
+  knows SEQ (a picture of this record's series for the same `--unfold` folders, in any order,
+  made in the last 60 s and among the newest 600, or the newest), it answers kind `changes`:
+  every field of a picture as it would be for that caller (its `places` since SEQ), but `files`
+  and `outside`, each `{"set": [ENTRY, ...], "gone": [PATH, ...]}` (`set`: every entry whose
+  sent form differs from what picture SEQ sent or that it didn't send, whole, in the picture's
+  order; `gone`: the paths picture SEQ sent that this one doesn't, and maybe some that came and
+  went since: no matter), and beside them `"after": SEQ`, `files_n` and `outside_n` (how many
+  entries the whole picture's lists hold) and `digest`: 8 lowercase hex digits, the XOR over
+  every entry of the whole picture's `files` and `outside` of FNV-1a 32-bit over the UTF-16
+  code units of `L:path\0v` (`L` is `f` or `o`, `v` in decimal). Otherwise (no `--after`, no
+  `--run` or another, a seq it never pictured or too old, a record begun again) a whole picture,
+  kind `picture`. Every entry of both carries `"v": SEQ`, the seq its sent form last changed
+  (the first picture with it as it is). A picture is built once for its seq (and `--unfold`
+  folders): every `--changes` caller at that seq gets it, its time too, the 20 s wait running
+  out included (what came since, not counted yet, is in the next seq's). serve keeps, per entry,
+  the seq it last changed and, per path that left, the seq it left, while a picture of the
+  window can need them; a series no call asked for in 60 s goes. Without `--changes`, nothing
+  changes: no `v`, a picture built for each call.
 - **`seen`**: the owner looked; the alert count starts again from now.
 - **`open --space ID`** opens the space's monitor until **`close --space ID`**, whether or not
   anything calls `next`: the space is watched (its folder looked for and listed at once), its
