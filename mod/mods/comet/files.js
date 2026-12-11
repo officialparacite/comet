@@ -60,12 +60,35 @@ export function kindsOf(e) {
 // processes by id): every alive touched path the map shows once (L.rows' members that L.rowOf knows), each {path, key
 // (its tree row), name (as shown), sens, alert, last, kinds, color}; alerts (a sensitive file, or one an alert names)
 // first, then the newest touch first, then by path. None outside tree mode.
+// ((R2F-d) O.cache (FilesCache, one per copy): the same layout and picture again give the rows made for them (a
+// refresh, the warm loop's second); a new one makes again only the rows whose entry, tree row, alert, colour or places
+// changed (the rest are the rows made before, unchanged), and puts them in order by merging the new ones, sorted, into
+// the order before (the order is total: the same as sorting them all). Without it, every row afresh, as before.)
+export class FilesCache { constructor() { this.L = null; this.pic = null; this.out = null; this.rows = null; this.pk = null; this.group = undefined; } }
+const filesOrder = (a, b) => (Number(b.alert) - Number(a.alert)) || ((b.last ?? -Infinity) - (a.last ?? -Infinity)) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+// (Whether entries A and B say the same for a row: its last touch, kinds and counts, deletion, sensitivity.)
+function sameEntry(a, b) {
+  if (a === b) return true;
+  if (a.last !== b.last || a.gone !== b.gone || a.did !== b.did || Boolean(a.sensitive) !== Boolean(b.sensitive)) return false;
+  const x = Array.isArray(a.who) ? a.who : null, y = Array.isArray(b.who) ? b.who : null;
+  if (x === null || y === null) return x === y;
+  if (x.length !== y.length) return false;
+  for (let i = 0; i < x.length; i++) {
+    const v = x[i], w = y[i];
+    if (!Array.isArray(v) || !Array.isArray(w) || v[1] !== w[1] || v[2] !== w[2]) return false;
+  }
+  return true;
+}
 export function filesRows(L, pic, o = {}) {
   if (L?.mode !== "tree" || !pic || !Array.isArray(L.rows)) return [];
+  const C = o.cache instanceof FilesCache ? o.cache : null, group = o.group === false ? false : true;
+  if (C && C.L === L && C.pic === pic && C.group === group && !o.byId) return C.out;
   const byPath = new Map(), byId = o.byId ?? new Map((pic.procs ?? []).map(p => [p.id, p]));
-  for (const e of [...(pic.files ?? []), ...(pic.outside ?? [])]) if (e && typeof e.path === "string") byPath.set(e.path, e);
+  for (const l of [pic.files ?? [], pic.outside ?? []]) for (let i = 0; i < l.length; i++) { const e = l[i]; if (e && typeof e.path === "string") byPath.set(e.path, e); }
   const alerts = new Set((pic.alerts ?? []).map(a => a?.path).filter(p => typeof p === "string"));
   const seen = new Set(), out = [], alive = L.rowOf instanceof Map ? L.rowOf : null;
+  const PL = L.places?.abs && L.places?.show ? L.places : null, pk = PL ? `${PL.home}\u0000${PL.tmp}\u0000${PL.F}` : "";
+  const was = C && C.rows && C.pk === pk && C.group === group ? C.rows : null, rows = C ? new Map() : null, made = [];
   for (const r of L.rows) for (const p of r?.members ?? []) {
     if (seen.has(p) || (alive && !alive.has(p))) continue;
     seen.add(p);
@@ -74,14 +97,33 @@ export function filesRows(L, pic, o = {}) {
     // ((LF) Dead boxes gray lays the whole space out: a file never touched is no row here (the touched ones stay, gray
     // once their tree row is).)
     if (!e.did && !e.gone && !e.sensitive && !alerts.has(p) && !(Array.isArray(e.who) && e.who.length)) continue;
-    // ((M5, the lead's ruling: checklist 58) Written from where the tree places it: ~/…, $TMPDIR/… or /…, the shown space's
-    // own files too (T2's places: L.places.show of its absolute place); `view` for the hint bar.)
-    const sens = Boolean(e.sensitive), view = L.places?.abs && L.places?.show ? L.places.show(L.places.abs(p)) : p, name = shown(view);
-    out.push({ path: p, view, key: alive?.get(p) ?? r.key, name: o.group === false ? name : shortDigits(name), sens, alert: sens || alerts.has(p), last: lastOf(e), kinds: kindsOf(e),
-      color: sens ? RED : lastBy(e, byId) ?? DIM });
+    const key = alive?.get(p) ?? r.key, sens = Boolean(e.sensitive), alert = sens || alerts.has(p), color = sens ? RED : lastBy(e, byId) ?? DIM;
+    const w = was?.get(p);
+    let row;
+    if (w !== undefined && w.row.key === key && w.row.alert === alert && w.row.color === color && sameEntry(w.e, e)) row = w.row;
+    else {
+      // ((M5, the lead's ruling: checklist 58) Written from where the tree places it: ~/…, $TMPDIR/… or /…, the shown space's
+      // own files too (T2's places: L.places.show of its absolute place); `view` for the hint bar.)
+      const view = PL ? PL.show(PL.abs(p)) : p, name = shown(view);
+      row = { path: p, view, key, name: group ? shortDigits(name) : name, sens, alert, last: lastOf(e), kinds: kindsOf(e), color };
+      made.push(row);
+    }
+    if (rows) rows.set(p, { row, e });
+    out.push(row);
   }
-  out.sort((a, b) => (Number(b.alert) - Number(a.alert)) || ((b.last ?? -Infinity) - (a.last ?? -Infinity)) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  return out;
+  let sorted;
+  if (C && was && Array.isArray(C.out)) {
+    // (The rows kept, in the order before; the new ones sorted and merged in.)
+    const kept = C.out.filter(x => rows.get(x.path)?.row === x);
+    made.sort(filesOrder);
+    sorted = new Array(kept.length + made.length);
+    let i = 0, j = 0, k = 0;
+    while (i < kept.length && j < made.length) sorted[k++] = filesOrder(kept[i], made[j]) <= 0 ? kept[i++] : made[j++];
+    while (i < kept.length) sorted[k++] = kept[i++];
+    while (j < made.length) sorted[k++] = made[j++];
+  } else sorted = out.sort(filesOrder);
+  if (C) Object.assign(C, { L, pic, group, out: sorted, rows, pk });
+  return sorted;
 }
 // The list's part's height in a panel H tall (a row at the least); its window {h, top, from, to} at scroll TOP (as the
 // comet list's, draw.js listWindow): the rows built [from, to), FILES_SPARE beyond the view on each side.

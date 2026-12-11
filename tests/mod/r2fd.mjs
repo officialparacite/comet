@@ -221,16 +221,16 @@ const VARIANTS = {
     // (the alert seen: its box alone still lives, on the ticks its held clock kept)
     P(4, A + 6000, [F("src/a.rs", "r@2", 3, A - 50)], [F("~/.cargo/registry/x", "c@1", 2, A + 400), F("~/.cargo/y", "c@1", 1, A - 20)], [cargo, rg],
       [{ path: "~/.cargo/registry/x", proc: "c@1", at: A + 400 }], 0),
-    P(5, A + 4300, [F("src/a.rs", "r@2", 3, A - 50), F("src/c.rs", "r@2", 1, A + 4200)], [F("~/.cargo/registry/x", "c@1", 2, A + 400), F("~/.cargo/y", "c@1", 1, A - 20)], [cargo, rg]),
-    // (the box with the latest end gone, the clock on: nothing else alive)
-    P(6, A + 5500, [F("src/a.rs", "r@2", 3, A - 50)], [F("~/.cargo/registry/x", "c@1", 2, A + 400), F("~/.cargo/y", "c@1", 1, A - 20)], [cargo, rg]),
+    // (a new box whose ticks end last of all, then gone while every other has run out)
+    P(5, A + 7000, [F("src/a.rs", "r@2", 3, A - 50), F("src/c.rs", "r@2", 1, A + 7000)], [F("~/.cargo/registry/x", "c@1", 2, A + 400), F("~/.cargo/y", "c@1", 1, A - 20)], [cargo, rg]),
+    P(6, A + 9200, [F("src/a.rs", "r@2", 3, A - 50)], [F("~/.cargo/registry/x", "c@1", 2, A + 400), F("~/.cargo/y", "c@1", 1, A - 20)], [cargo, rg]),
     // (cargo gone from the picture: its files no program's own any more)
-    P(7, A + 5600, [F("src/a.rs", "r@2", 4, A + 5550)], [F("~/.cargo/registry/x", "c@1", 2, A + 400), F("~/.cargo/y", "c@1", 1, A - 20)], [rg]),
-    P(8, A + 5700, [F("src/a.rs", "r@2", 4, A + 5550)], [F("~/.cargo/registry/x", "c@1", 2, A + 400), F("~/.cargo/y", "c@1", 1, A - 20)], [cargo, rg]),
-    P(9, A + 9000, [F("src/a.rs", "r@2", 4, A + 5550)], [F("~/.cargo/registry/x", "c@1", 2, A + 400), F("~/.cargo/y", "c@1", 1, A - 20)], [cargo, { ...rg, at: "~/.cargo/y" }]),
+    P(7, A + 9300, [F("src/a.rs", "r@2", 4, A + 9250)], [F("~/.cargo/registry/x", "c@1", 2, A + 400), F("~/.cargo/y", "c@1", 1, A - 20)], [rg]),
+    P(8, A + 9400, [F("src/a.rs", "r@2", 4, A + 9250)], [F("~/.cargo/registry/x", "c@1", 2, A + 400), F("~/.cargo/y", "c@1", 1, A - 20)], [cargo, rg]),
+    P(9, A + 9900, [F("src/a.rs", "r@2", 4, A + 9250)], [F("~/.cargo/registry/x", "c@1", 2, A + 400), F("~/.cargo/y", "c@1", 1, A - 20)], [cargo, { ...rg, at: "~/.cargo/y" }]),
     // (cargo's file touched again: alive, its own file; then cargo gone while it's dead, the pointer on it)
-    P(10, A + 9500, [F("src/a.rs", "r@2", 4, A + 5550)], [F("~/.cargo/registry/x", "c@1", 2, A + 400), F("~/.cargo/y", "c@1", 3, A + 9400)], [cargo, rg]),
-    P(11, A + 16000, [F("src/a.rs", "r@2", 4, A + 5550)], [F("~/.cargo/registry/x", "c@1", 2, A + 400), F("~/.cargo/y", "c@1", 3, A + 9400)], [rg]),
+    P(10, A + 10500, [F("src/a.rs", "r@2", 4, A + 9250)], [F("~/.cargo/registry/x", "c@1", 2, A + 400), F("~/.cargo/y", "c@1", 3, A + 10400)], [cargo, rg]),
+    P(11, A + 17000, [F("src/a.rs", "r@2", 4, A + 9250)], [F("~/.cargo/registry/x", "c@1", 2, A + 400), F("~/.cargo/y", "c@1", 3, A + 10400)], [rg]),
   ];
   // (A box view.js's set dropped (another picture of it taken in between) back again as it was.)
   const back = [steps[0], P(2, A + 250, [F("src/a.rs", "r@2", 1, A - 50)], steps[0].outside, [cargo, rg]), { ...steps[0], seq: 3, at: A + 500 }, steps[1]];
@@ -244,6 +244,37 @@ const VARIANTS = {
     n += series(`edges ${name} same picture`, steps.flatMap(p => [p, p]), (p, i) => ({ ...O(p, i), now: p.at + (i % 2) * 3000 }), null, (_p, i) => i === 5);
   }
   pass(`the edges (${n} pictures): a late touch fed, the Map switched to boxes and back on one Health, the clock jumping with only an alert's box alive, the latest end gone, an alert seen, a process gone and back, an alert on an own file, a sensitive own file, a comet's box, the pointer on them: the same answers and Health`);
+}
+
+// ---- 7. the files Inspector's rows kept from layout to layout (files.js FilesCache): the same rows, in the same order, as
+// ---- made afresh, over the engine's real pictures and made-up series laid out as the tree (the layout before carried) ----
+{
+  const { modFile, loadMod } = await import("./harness.mjs");
+  await loadMod();
+  const FI = await import(modFile("files")), TR = await import(modFile("tree")), TV = await import(modFile("treevis")), VW = await import(modFile("view"));
+  const lists = [];
+  for (const f of ["mac-scene.json", "mac-scene-exact.json", "mac-cargo-test.json"]) lists.push([f, JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", f), "utf8"))]);
+  for (let seed = 60; seed <= 71; seed++) lists.push([`seed ${seed}`, made(seed, 16, { jump: seed % 2 ? 250 : 30000 })]);
+  const rp = process.env.COMET_R2FD_REPLAY;
+  if (rp && existsSync(rp)) lists.push(["replay", readFileSync(rp, "utf8").split("\n").filter(Boolean).map(l => JSON.parse(l))]);
+  const row = r => JSON.stringify([r.path, r.view, r.key, r.name, r.sens, r.alert, r.last, r.kinds, r.color]);
+  let n = 0, reused = 0, total = 0;
+  for (const [f, pics] of lists) for (const group of [true, false]) {
+    const C = new FI.FilesCache(), H = new VW.Health();
+    let L = null, prev = null;
+    for (const [i, pic] of pics.entries()) {
+      const V = TV.treeVisible(pic, { now: pic.at, health: H });
+      L = TR.treeLayout(pic, { now: pic.at, visible: V, before: L, rowlife: i % 5 === 4 ? 60 : 10, foldto: 1, group });
+      const a = FI.filesRows(L, pic, { group, cache: C }), b = FI.filesRows(L, pic, { group });
+      assert.deepEqual(a.map(row), b.map(row), `${f} group ${group}, picture ${i + 1}: the rows kept as made afresh`);
+      assert.equal(FI.filesRows(L, pic, { group, cache: C }), a, `${f}, picture ${i + 1}: the same layout again gives the rows made for it`);
+      if (prev) { const old = new Set(prev); reused += a.filter(x => old.has(x)).length; total += a.length; }
+      prev = a;
+      n++;
+    }
+  }
+  assert(reused > 0 && reused < total, `(rows kept and rows made again: ${reused} of ${total})`);
+  pass(`the files Inspector's rows kept from layout to layout (${n} layouts, ${lists.map(([f, p]) => `${f} ${p.length}`).join(", ")}, both groupings): the same rows in the same order as made afresh; the same layout again gives the same rows; ${reused} of ${total} rows kept`);
 }
 
 // ---- 5. the monitor: tree mode's visible set is treevis.js's; the safety limit's clock times a picture's whole work, its
@@ -264,6 +295,9 @@ const VARIANTS = {
   assert(ans.ok && Number.isFinite(ans.ms) && ans.ms >= 0, `engine.js core(): the answer's reading timed (${ans.ms})`);
   const real = m.safeTook.bind(m);
   m.safeTook = (ms, cx) => { took.push(ms); return real(ms, cx); };
+  // (The safety limit at rest, whatever the first pictures cost on this computer: nothing waits for a mark.)
+  const rest = () => { m.safe = { step: 0, runs: [], since: 0, last: 0, due: false }; };
+  rest();
   // (A picture: its reading's ms (as the loop sets it) and take()'s whole work, counted once.)
   const t0 = performance.now();
   S.call(w.root, "event", cx => { m.parseMs = 40; m.take(picAt(1), cx); });
@@ -275,10 +309,12 @@ const VARIANTS = {
   const tl = m.treeLay, parts = [];
   m.treeLay = (...a) => { const t = performance.now(); try { return tl.apply(m, a); } finally { parts.push(performance.now() - t); } };
   took.length = 0;
+  rest();
   S.call(w.root, "event", cx => { m.parseMs = 0; m.take(picAt(2), cx); });
   assert(took.length === 1 && parts.length === 1 && took[0] > parts[0], `take() as a whole is counted, not the tree alone (${took[0].toFixed(1)} > ${parts[0].toFixed(1)} ms)`);
   m.treeLay = tl;
   // (Step 1 on: a picture within 0.2 s of the last layout is held back and counts nothing; the layout at the mark counts.)
+  rest();
   S.call(w.root, "event", cx => { for (let i = 0; i < 3; i++) real(45, cx); });
   assert.equal(m.safe.step, 1, "(step 1 after three heavy pictures)");
   S.call(w.root, "event", cx => { m.relayout(); m.refresh({ map: true }, cx); });

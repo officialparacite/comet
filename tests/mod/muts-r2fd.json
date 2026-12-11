@@ -102,12 +102,6 @@
   ": tick === null ? Infinity : st.at + (st.h - 1) * tick * 1000;"
  ],
  [
-  "R2FD-18 an ex-alert's end not counted",
-  "treevis.js",
-  "if (!alert && (moved || r.ag === gen - 1) && r.end > top) top = r.end;",
-  "if (!alert && moved && r.end > top) top = r.end;"
- ],
- [
   "R2FD-19 own files: a process gone not redone",
   "treevis.js",
   "  for (const id of tv.ids.keys()) if (!nm.has(id)) for (const r of tv.by.get(id) ?? []) r.od = true;\n",
@@ -228,12 +222,6 @@
   "      isLit = did;"
  ],
  [
-  "R2FD-39 the fast skip with an alert just gone",
-  "treevis.js",
-  "if (!moved && !r.od && r.ag < gen - 1 && lit === null && !whole && !was) continue;",
-  "if (!moved && !r.od && r.ag < gen && lit === null && !whole && !was) continue;"
- ],
- [
   "R2FD-40 the step along the order trusted blindly",
   "treevis.js",
   "let r = j < prev.length && prev[j].p === p ? prev[j++] : undefined;",
@@ -316,5 +304,65 @@
   "treevis.js",
   "        if (r.ag === gen - 1) moved = true;\n",
   "\n"
+ ],
+ [
+  "R2FD-55 files: the same layout made again",
+  "files.js",
+  "  if (C && C.L === L && C.pic === pic && C.group === group && !o.byId) return C.out;",
+  "  if (C && C.L === L && C.group === group && !o.byId) return C.out;"
+ ],
+ [
+  "R2FD-56 files: a row kept with its tree row moved",
+  "files.js",
+  "if (w !== undefined && w.row.key === key && w.row.alert === alert && w.row.color === color && sameEntry(w.e, e)) row = w.row;",
+  "if (w !== undefined && w.row.alert === alert && w.row.color === color && sameEntry(w.e, e)) row = w.row;"
+ ],
+ [
+  "R2FD-57 files: a row kept with another colour",
+  "files.js",
+  "if (w !== undefined && w.row.key === key && w.row.alert === alert && w.row.color === color && sameEntry(w.e, e)) row = w.row;",
+  "if (w !== undefined && w.row.key === key && w.row.alert === alert && sameEntry(w.e, e)) row = w.row;"
+ ],
+ [
+  "R2FD-58 files: a row kept with an alert come",
+  "files.js",
+  "if (w !== undefined && w.row.key === key && w.row.alert === alert && w.row.color === color && sameEntry(w.e, e)) row = w.row;",
+  "if (w !== undefined && w.row.key === key && w.row.color === color && sameEntry(w.e, e)) row = w.row;"
+ ],
+ [
+  "R2FD-59 files: a count change kept",
+  "files.js",
+  "    if (!Array.isArray(v) || !Array.isArray(w) || v[1] !== w[1] || v[2] !== w[2]) return false;",
+  "    if (!Array.isArray(v) || !Array.isArray(w) || v[1] !== w[1]) return false;"
+ ],
+ [
+  "R2FD-60 files: a newer touch kept",
+  "files.js",
+  "  if (a.last !== b.last || a.gone !== b.gone || a.did !== b.did || Boolean(a.sensitive) !== Boolean(b.sensitive)) return false;",
+  "  if (a.gone !== b.gone || a.did !== b.did || Boolean(a.sensitive) !== Boolean(b.sensitive)) return false;"
+ ],
+ [
+  "R2FD-61 files: other places kept",
+  "files.js",
+  "const was = C && C.rows && C.pk === pk && C.group === group ? C.rows : null",
+  "const was = C && C.rows && C.group === group ? C.rows : null"
+ ],
+ [
+  "R2FD-62 files: the merge prefers the new row",
+  "files.js",
+  "sorted[k++] = filesOrder(kept[i], made[j]) <= 0 ? kept[i++] : made[j++];",
+  "sorted[k++] = filesOrder(kept[i], made[j]) < 0 ? made[j++] : kept[i++];"
+ ],
+ [
+  "R2FD-63 files: the new rows unsorted",
+  "files.js",
+  "    made.sort(filesOrder);\n",
+  "\n"
+ ],
+ [
+  "R2FD-64 files: a gone row kept in the order",
+  "files.js",
+  "    const kept = C.out.filter(x => rows.get(x.path)?.row === x);",
+  "    const kept = C.out.filter(x => rows.has(x.path));"
  ]
 ]

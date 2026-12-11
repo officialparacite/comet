@@ -35,7 +35,7 @@ import { FIRST_PROCS, FIRST_FILES, firstW } from "./panel.js";
 import { ICON } from "./look.js";
 import { placeOf, keptOf, boundsOf, dragged, freeOf, sideFacing, under, edgeOut, offRoom, gripIds, onScreen, onGrid, chipOf, chipEl, slotEl, SLOT_DIM } from "./panel.js";
 // (FI) The files Inspector.
-import { filesRows, filesInspector, filesChipEl, filesWindow, filesBoxH, filesAnchor, filesTopOf, filesIds, FILES_W, FILES_W_PANE, FILES_H_LEAST, FILES_GAP } from "./files.js";
+import { filesRows, FilesCache, filesInspector, filesChipEl, filesWindow, filesBoxH, filesAnchor, filesTopOf, filesIds, FILES_W, FILES_W_PANE, FILES_H_LEAST, FILES_GAP } from "./files.js";
 // (FS) A panel dragged or resized snaps to the dots the canvas shows.
 import { snapped } from "./snap.js";
 import { mapContent, circlesContent, tailsContent, metersContent, notice, topBar, hintLine, inspector, rowPills, inspectorIds, stripEl, nestEl, menuEl, MENU_ROW, kindMenu, lookMenu, LOOK_ROW, FILTER_KINDS, listBoxH, listWindow, listSeen, LIST_STEP, LIST_TOP, listRowY, listDotX, headQ, pathPaint } from "./draw.js";
@@ -3576,7 +3576,8 @@ export class Monitor {
   filesDescribe() {
     const on = this.histOn(), here = this.space?.id ?? null;
     // ((H2) With History on, a file whose tree row is gray (its life ran out) is below the line, not above it.)
-    const all = this.treeOn() ? filesRows(this.L, this.pic, { group: this.T?.group }) : [], rows = this.filesHeld(on ? all.filter(r => !this.L?.row?.get?.(r.key)?.gray) : all);
+    // ((R2F-d) Its rows kept from layout to layout (files.js FilesCache, this copy's): a refresh of the same one costs nothing.)
+    const all = this.treeOn() ? filesRows(this.L, this.pic, { group: this.T?.group, cache: this.filesCache ??= new FilesCache() }) : [], rows = this.filesHeld(on ? all.filter(r => !this.L?.row?.get?.(r.key)?.gray) : all);
     // ((H2) With History on: the live half's window, the line, the history half's (newest first, its own scroll).)
     const box = filesBoxH(this.filesAt().h), half = on ? halfSizes(box - 2 * FILES_GAP, true) : null;
     const W = filesWindow(rows.length, half ? half.live : box, filesTopOf(rows, this.filesScroll, here));
