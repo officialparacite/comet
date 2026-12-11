@@ -52,7 +52,9 @@ LIST_SUITES = {"muts-ft.json": "tree.mjs", "muts-ff.json": "flow.mjs", "muts-fi.
                "muts-f2.json": "f2.mjs",
                "muts-h2.json": "h2.mjs",
                # ((M5) The merge's joins: tests/mod/merge-r2.mjs.)
-               "muts-merge-r2.json": "merge-r2.mjs"}
+               "muts-merge-r2.json": "merge-r2.mjs",
+               # ((B2-Y) verify.mjs's checks of kept behaviour moved onto the tree: tests/mod/b2.mjs.)
+               "muts-b2y.json": "b2.mjs"}
 LIST_SUITES["muts-ff.json"] = "f2.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 MSG = 220

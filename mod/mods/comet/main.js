@@ -1732,8 +1732,10 @@ export class Monitor {
     if (!it || !isFile(it)) { this.say("A double-click on a file opens it", cx); return; }
     if (it.kind === "out" && it.count) { this.say(`${shown(it.path)} is ${num(it.count)} files: a double-click opens one file`, cx); return; }
     if (it.gone) { this.say(`${shown(it.path)} was deleted`, cx); return; }
-    if (it.sensitive) { this.say(`${shown(it.path)} is a sensitive file: comet doesn't open it`, cx); return; }
-    const path = it.kind === "out" ? it.path : `${this.pic.space.folder}/${it.path}`;
+    // ((B2-Y) A tree row: sensitive by its `sens` (T2's rows), opened at its real place (`real`: its `path` is the tree's
+    // spelling, ~/…, $TMPDIR/… or /…).)
+    if (it.sensitive || it.sens) { this.say(`${shown(it.path)} is a sensitive file: comet doesn't open it`, cx); return; }
+    const path = typeof it.real === "string" && it.real ? it.real : it.kind === "out" ? it.path : `${this.pic.space.folder}/${it.path}`;
     const at = path.startsWith("/") ? { folder: parentOf(path) } : {};
     try {
       run("tab.new", { space: this.space.id, name: shown(baseName(path)), argv: ["exec", "sh", "-c", EDIT, "sh", path], ...at });
