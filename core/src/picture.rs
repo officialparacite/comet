@@ -548,21 +548,27 @@ impl Build<'_> {
         // cap, so a burst from one program never takes another's current
         // file, its row, its `at` or its history (the review of E9, its
         // finding 2). A circle with no touch in the window keeps nothing.
-        let mut newest: HashMap<usize, (Rank, Spot)> = HashMap::new();
-        for &(spot, _, _, state) in &all {
+        // (By index, not hashed: a picture of 40,000 touched files looks
+        // at each one's `who`.)
+        let mut newest: Vec<Option<(Rank, usize)>> = vec![None; w.circles.len()];
+        for (i, &(spot, _, _, state)) in all.iter().enumerate() {
             for x in state.map_or(&[][..], |t| &t.who[..]) {
                 let k = rank(x.last, spot);
-                if now - x.last <= ROW_LIFE_AND_HISTORY_NS && newest.get(&x.circle).is_none_or(|b| k < b.0) {
-                    newest.insert(x.circle, (k, spot));
+                let best = &mut newest[x.circle];
+                if now - x.last <= ROW_LIFE_AND_HISTORY_NS && best.is_none_or(|b| k < b.0) {
+                    *best = Some((k, i));
                 }
             }
         }
-        let firm: HashSet<Spot> = newest.into_values().map(|x| x.1).collect();
+        let mut firm = vec![false; all.len()];
+        for (_, i) in newest.into_iter().flatten() {
+            firm[i] = true;
+        }
         let mut gone: Vec<(Rank, Spot)> = Vec::new();
         let mut rest: Vec<(Rank, Spot)> = Vec::new();
         let (mut always, mut left) = (0usize, HashSet::new());
-        for (spot, sure, deleted, state) in all {
-            if sure || firm.contains(&spot) {
+        for (i, (spot, sure, deleted, state)) in all.into_iter().enumerate() {
+            if sure || firm[i] {
                 always += 1;
             } else if let Some(g) = deleted {
                 gone.push((rank(g, spot), spot));
