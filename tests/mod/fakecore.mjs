@@ -92,44 +92,59 @@ export function protectedOf(P, home) {
   return null;
 }
 
-// ((R2F-c) E9's picture rules (e9-notes.md, comet-core picture.rs at engine-e9): a folded folder's entry is the folder's
-// own state only, and a picture sends at most TOUCHED touched entries, `files` and `outside` together, none touched over
-// HISTORY_MS before its `at` but the sensitive and alerted ones; `files_left` and `outside_left` count the rest.)
-export const TOUCHED = 4000, HISTORY_MS = 30 * 60 * 1000;
+// ((R2F-c) E9's picture rules (e9-notes.md, comet-core picture.rs at engine-e9) with E9b's (the lead, Dec 12 ~00:15,
+// e9b-briefing.md): a folded folder's entry is the folder's own state only, and a picture sends at most TOUCHED touched
+// entries, `files` and `outside` together, none touched over WINDOW_MS before its `at` (the longest History, 30 min, plus
+// the longest Row life, 5 min) but the always-sent ones (sensitive, alerted, each circle's newest); `files_left` and
+// `outside_left` count only those the cap left out.)
+export const TOUCHED = 4000, WINDOW_MS = 35 * 60 * 1000;
 // A touched entry: one with a touch (`did`) or crossed out (`gone`), not a folded folder's own, not the untouched listing.
 export const touchedOf = e => Boolean(e) && typeof e.path === "string" && !e.folded && (e.did != null || e.gone != null);
 const under = (p, d) => typeof p === "string" && p.startsWith(`${d}/`);
 /** Picture PIC (a test's, or E8's real ones) as E9's engine sends it, PIC itself changed and returned:
  * - a folded folder's entry with entries under it in PIC (its touched files: E8 summed their touches into it) loses its
  *   did, last, score and who unless LISTED (paths) has it (the folder itself listed, readdir: a test says so); a fold
- *   with nothing under it keeps its own (the folder's own listing, as E9 sends it);
- * - the budget at AT (PIC's `at` when absent): sensitive and alerted entries always, then crossed-out ones (the newest
- *   delete first), then the others whose `last` is at most HISTORY_MS before AT (the newest first; one with no `last`,
- *   a test's shorthand, after them), TOUCHED in all, ties the space's first, then PIC's order. One left out: a file inside
- *   a fold, an outside file and a crossed-out file have no entry; any other file or folder of a folder shown open is
- *   sent untouched (did, last, score and who dropped); each counted once in files_left or outside_left. Trails, places,
- *   a circle's files and its `at` name only what's sent with its touch (a step on a left-out file dropped). */
+ *   with nothing under it keeps its own (the folder's own listing, as E9 sends it); (E9b) a fold's own touch over
+ *   WINDOW_MS before AT is dropped too;
+ * - the budget at AT (PIC's `at` when absent): sensitive and alerted entries and (E9b) each circle's newest touched entry
+ *   (by its `who` times) always, then crossed-out ones (the newest delete first), then the others whose `last` is at most
+ *   WINDOW_MS before AT (the newest first; one with no `last`, a test's shorthand, after them), TOUCHED in all, ties the
+ *   space's first, then PIC's order. One left out: a file inside a fold, an outside file and a crossed-out file or folder
+ *   have no entry; any other file or folder of a folder shown open is sent untouched (did, last, score and who dropped);
+ *   (E9b) only those the cap left out are counted, once, in files_left or outside_left (a touch past the window drops
+ *   uncounted). Trails, places, a circle's files and its `at` name only what's sent with its touch. */
 export function e9Picture(pic, { listed = new Set(), at = pic?.at } = {}) {
   if (!pic || typeof pic !== "object") return pic;
   const files = Array.isArray(pic.files) ? pic.files : [], outside = Array.isArray(pic.outside) ? pic.outside : [];
   const folds = files.filter(e => e?.folded && typeof e.path === "string");
   for (const f of folds) if (!listed.has(f.path) && files.some(x => under(x?.path, f.path))) for (const k of ["did", "last", "score", "who"]) delete f[k];
+  for (const f of folds) if (Number.isFinite(at) && Number.isFinite(f.last) && at - f.last > WINDOW_MS) for (const k of ["did", "last", "score", "who"]) delete f[k];
   const alerted = new Set((pic.alerts ?? []).map(a => a?.path).filter(p => typeof p === "string"));
   const all = [];
   files.forEach((e, i) => { if (touchedOf(e)) all.push({ e, out: false, i }); });
   outside.forEach((e, i) => { if (touchedOf(e)) all.push({ e, out: true, i }); });
   const tie = (a, b) => Number(a.out) - Number(b.out) || a.i - b.i;
-  const always = all.filter(x => x.e.sensitive || alerted.has(x.e.path)), rest = all.filter(x => !(x.e.sensitive || alerted.has(x.e.path)));
+  // ((E9b) Each circle's newest touched entry, by its `who` time (else the entry's last), always sent.)
+  const newest = new Map();
+  for (const x of all) for (const w of Array.isArray(x.e.who) ? x.e.who : []) {
+    if (!Array.isArray(w) || typeof w[0] !== "string") continue;
+    const t = Number.isFinite(w[3]) ? w[3] : Number.isFinite(x.e.last) ? x.e.last : -Infinity, b = newest.get(w[0]);
+    if (!b || t > b.t || (t === b.t && tie(x, b.x) < 0)) newest.set(w[0], { t, x });
+  }
+  const mine = new Set((pic.procs ?? []).map(pr => newest.get(pr?.id)?.x).filter(Boolean));
+  const firm = x => x.e.sensitive || alerted.has(x.e.path) || mine.has(x);
+  const always = all.filter(firm), rest = all.filter(x => !firm(x));
   const goneT = e => typeof e.gone === "number" ? e.gone : Number.isFinite(e.last) ? e.last : -Infinity;
   const gone = rest.filter(x => x.e.gone != null).sort((a, b) => goneT(b.e) - goneT(a.e) || tie(a, b));
-  const old = x => Number.isFinite(at) && Number.isFinite(x.e.last) && at - x.e.last > HISTORY_MS;
+  const old = x => Number.isFinite(at) && Number.isFinite(x.e.last) && at - x.e.last > WINDOW_MS;
   const lastT = e => Number.isFinite(e.last) ? e.last : -Infinity;
   const others = rest.filter(x => x.e.gone == null && !old(x)).sort((a, b) => lastT(b.e) - lastT(a.e) || tie(a, b));
   const kept = new Set(always.map(x => x.e));
   for (const x of [...gone, ...others]) { if (kept.size >= TOUCHED) break; kept.add(x.e); }
   const left = new Set();
   let filesLeft = 0, outsideLeft = 0;
-  for (const x of all) if (!kept.has(x.e)) { left.add(x.e.path); if (x.out) outsideLeft++; else filesLeft++; }
+  // ((E9b) Counted: only those the cap left out (a touch past the window is dropped uncounted).)
+  for (const x of all) if (!kept.has(x.e)) { left.add(x.e.path); if (x.e.gone == null && old(x)) continue; if (x.out) outsideLeft++; else filesLeft++; }
   if (left.size) {
     const inFold = p => folds.some(f => under(p, f.path));
     pic.files = files.filter(e => {

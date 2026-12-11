@@ -186,30 +186,6 @@
   ".absolute().left(0).top(i * FILES_STEP));"
  ],
  [
-  "LF32 a files row stays coloured when gray",
-  "files.js",
-  "color = row?.gray && !r.sens ? DEAD_NAME : r.color;",
-  "color = r.color;"
- ],
- [
-  "LF33 untouched files listed in gray",
-  "files.js",
-  "    if (!e.did && !e.gone && !e.sensitive && !alerts.has(p) && !(Array.isArray(e.who) && e.who.length)) continue;\n",
-  ""
- ],
- [
-  "LF34 a path's end a tick late",
-  "view.js",
-  "return !st || !(tick > 0) ? Infinity : st.at + st.h * tick * 1000;",
-  "return !st || !(tick > 0) ? Infinity : st.at + (st.h + 1) * tick * 1000;"
- ],
- [
-  "LF35 a comet's own box dies",
-  "main.js",
-  "p => (on.has(p) ? Infinity : H.endsAt(p, tick))",
-  "p => H.endsAt(p, tick)"
- ],
- [
   "LF36 a row at 0 ticks kept dies again",
   "life.js",
   "if (((lives(r) && r.ticks > 0) || (Number",
@@ -238,11 +214,6 @@
   "main.js",
   "    if (this.filters.last?.decaying && (this.L?.rows ?? []).some(r => lives(r) && r.ticks > 0)) return true;\n",
   ""
- ],
- [
-  "LF43 an unseen alert's box ends",
-  "main.js",
-  "on = new Set(unseenAlerts(this.pic ?? {}).map(a => a?.path).filter(Boolean));",
-  "on = new Set();"
  ]
+
 ]

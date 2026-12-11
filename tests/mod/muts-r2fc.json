@@ -116,8 +116,8 @@
  [
   "R2FC19 a layout drops a resting drawn cable at once",
   "flow.js",
-  "        if (rests && !c) continue;\n",
-  "        if (rests) continue;\n"
+  "      if (c?.ends == null) {\n        if (rests && !c) continue;\n",
+  "      if (true) {\n        if (rests) continue;\n"
  ],
  [
   "R2FC20 a layout brings a resting cable back at full",

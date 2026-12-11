@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { world, S, text, loadMod, modFile, builderMethods, COMMANDS } from "./harness.mjs";
-import { e9Picture, TOUCHED, HISTORY_MS } from "./fakecore.mjs";
+import { e9Picture, TOUCHED, WINDOW_MS } from "./fakecore.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
@@ -56,6 +56,9 @@ if (on()) {
   for (const [own, want] of [[true, 46], [false, 45]]) for (const V of [null, WHOLE]) {
     const L = lay(pic([fold(own), ...files]), { visible: V }), b = L.row.get("gen/out");
     assert(b?.busy && b.busy.count === want && b.folded === want, `${V ? "whole path" : "index"}, ${own ? "listed itself" : "not listed"}: gen/out busy ${want} (${b?.busy?.count}), not its count 900 too`);
+    // (All dead: its gray row (fold back keeps the space's first level) counts the same, each touched file once.)
+    const G1 = lay(pic([fold(own), ...files]), { now: AT + 11_000, before: L, visible: V }), g = G1.row.get("gen/out");
+    assert(g?.gray && g.folded === want, `${V ? "whole path" : "index"}, ${own ? "listed itself" : "not listed"}: gray gen/out +${want} (+${g?.folded})`);
   }
   // (The files Inspector: an engine's fold no touched row of its own, unless it was listed itself; a deleted fold none.)
   const rowsOf = (pp, o = {}) => FI.filesRows(lay(pp, o), pp);
@@ -78,24 +81,31 @@ if (on()) {
 // ---- 2. the picture's budget (E9's files_left, outside_left): fakecore sends as E9 does; a small gray +N badge beside the
 // ---- files Inspector's count (the strip's below wide), its words in the hint bar; none when nothing was left out -------
 if (on()) {
-  // (40,000 files made in node_modules (folded: made while watched), 20 to 10 s before the picture; 100 outside, older; an
-  // own file touched 31 minutes ago; a sensitive one 40 minutes ago; one crossed out.)
+  // (40,000 files made in node_modules (folded: made while watched) by cargo, 20 to 10 s before the picture; 100 outside,
+  // older; rg's last file touched 31 minutes ago (its newest: E9b sends it always), one 40 minutes ago (past the 35-minute
+  // window: dropped, not counted); a sensitive one 40 minutes ago; one crossed out.)
   const at = AT, nm = { path: "node_modules", folder: true, folded: true, why: ["ignored"], count: 40000, cells: [1, 1] };
   const made = Array.from({ length: 40000 }, (_, i) => touch(`node_modules/p${Math.floor(i / 100)}/f${i % 100}.js`, at - 20_000 + Math.floor(i / 4), "new", "p2"));
-  const files = [{ path: "src", folder: true }, touch("src/a.rs", at - 31 * 60_000), { ...touch("src/gone.rs", at - 3000, "write"), gone: at - 2000 },
+  const files = [{ path: "src", folder: true }, touch("src/a.rs", at - 31 * 60_000), touch("src/old.rs", at - 40 * 60_000), { ...touch("src/gone.rs", at - 3000, "write", "p2"), gone: at - 2000 },
     { ...touch(".env", at - 40 * 60_000), sensitive: true }, nm, ...made];
   const outside = Array.from({ length: 100 }, (_, i) => touch(`~/.npm/_cacache/c${i}`, at - 25_000 + i, "write", "p2"));
   const big = pic(files, outside, { procs: [{ ...procs[0], trail: [["src/a.rs", at - 31 * 60_000], [".env", at - 40 * 60_000]] }, { ...procs[1], trail: [["~/.npm/_cacache/c0", at - 25_000], ["node_modules/p399/f99.js", at - 10_001]] }] });
   const e9 = e9Picture(JSON.parse(JSON.stringify(big)));
-  const sentNm = e9.files.filter(e => under(e.path, "node_modules")).length, a = e9.files.find(e => e.path === "src/a.rs");
-  assert.equal(e9.files_left, 36003, `files_left: 36,002 of node_modules and src/a.rs (31 minutes old) (${e9.files_left})`);
-  assert.equal(e9.outside_left, 100, "outside_left: the 100 older outside files");
-  assert(sentNm === TOUCHED - 2 && e9.outside.length === 0, `the newest ${TOUCHED - 2} of node_modules sent, no outside file (${sentNm}, ${e9.outside.length})`);
+  const sentNm = e9.files.filter(e => under(e.path, "node_modules")).length, a = e9.files.find(e => e.path === "src/a.rs"), o = e9.files.find(e => e.path === "src/old.rs");
+  assert.equal(e9.files_left, 36003, `files_left: the 36,003 of node_modules the cap cut (${e9.files_left})`);
+  assert.equal(e9.outside_left, 100, "outside_left: the 100 older outside files the cap cut");
+  assert(sentNm === TOUCHED - 3 && e9.outside.length === 0, `the newest ${TOUCHED - 3} of node_modules sent, no outside file (${sentNm}, ${e9.outside.length})`);
   assert(e9.files.find(e => e.path === ".env")?.did && e9.files.find(e => e.path === "src/gone.rs")?.gone, "the sensitive one sent whatever its age, the crossed-out one too");
-  assert(a && !("did" in a) && !("last" in a) && !("who" in a), "a file of an open folder left out: listed untouched (no did, last, who)");
+  assert(a?.did === "read", "(E9b) rg's newest file sent always, 31 minutes old (its row, its trail's place)");
+  assert(o && !("did" in o) && !("last" in o) && !("who" in o), "a file of an open folder past the window: listed untouched, not counted");
   assert(!e9.files.some(e => e.path === "node_modules/p0/f0.js"), "a file inside a fold left out: no entry");
-  assert.deepEqual(e9.procs[0].trail.map(s => s[0]), [".env"], "trails name only what's sent with its touch");
-  assert(e9.files.find(e => e.path === "node_modules")?.count === 40000, `(the fold's own entry stays, its count all: ${HISTORY_MS / 60000} min, ${TOUCHED})`);
+  assert.deepEqual(e9.procs[0].trail.map(s => s[0]), ["src/a.rs", ".env"], "trails name only what's sent with its touch");
+  assert(e9.files.find(e => e.path === "node_modules")?.count === 40000, `(the fold's own entry stays, its count all: ${WINDOW_MS / 60000} min, ${TOUCHED})`);
+  // ((E9b) 36 minutes later with nothing new: nothing the cap cut, nothing counted; a fold's own listing aged out.)
+  const later = e9Picture({ ...JSON.parse(JSON.stringify(pic(files.slice(0, 5), [], { procs: [] }))), at: at + 36 * 60_000 });
+  assert(later.files_left === 0 && later.outside_left === 0, `nothing new 36 minutes on: 0 and 0 (${later.files_left}, ${later.outside_left})`);
+  const fl = e9Picture(pic([{ ...nm, did: "read", last: at - 36 * 60_000, who: [["p1", "read", 1, at - 36 * 60_000]] }], [], { procs: [] })).files[0];
+  assert(fl && !("did" in fl) && !("last" in fl) && fl.count === 40000, "a fold's own listing past the window: dropped, its count kept");
   // (The monitor: the files Inspector's count with "+36k" beside it, wide; its words in the hint bar.)
   const w = await world({ pics: [big], map: "tree", whole: false, pin: false, first: true, size: [1800, 1100] });
   await w.frame(5);
@@ -137,7 +147,7 @@ if (on()) {
   const J = await import(modFile("join"));
   const j = J.joinPics({ ...pic([touch("a.rs", AT)]), files_left: 3, outside_left: 1 }, [{ id: "sp-b", name: "b", pic: { ...pic([], [], { space: space({ id: "sp-b", folder: `${HOME}/b` }) }), files_left: 2, outside_left: 5 } }]);
   assert(j.files_left === 5 && j.outside_left === 6, `joinPics sums files_left and outside_left (${j.files_left}, ${j.outside_left})`);
-  pass("the picture's budget: fakecore sends as E9 does (sensitive and crossed-out always, the newest 4,000, none over 30 minutes old; files_left, outside_left); the files Inspector's count shows a gray \"+36k\" badge (the strip's below wide), its hint \"comet-core sends the newest 4,000 touched files; 36,103 older ones aren't shown\"; none when nothing was left out; several spaces summed");
+  pass("the picture's budget: fakecore sends as E9 and E9b do (sensitive, alerted and each circle's newest always, then crossed-out, then the newest up to 4,000, none touched over 35 minutes ago; files_left, outside_left counting what the cap cut, a fold's own listing aging out); the files Inspector's count shows a gray \"+36k\" badge (the strip's below wide), its hint \"comet-core sends the newest 4,000 touched files; 36,103 older ones aren't shown\"; none when nothing was left out; several spaces summed");
 }
 
 // ---- 3. a cable that rests (REST_MS without a touch, its beads stopped) fades out over GONE_MS as an ended one's does,
@@ -189,6 +199,14 @@ if (on()) {
     assert(fz.byId.get("a")?.ends === ez && fz.levelOf("a", tz) < 1 && fz.levelOf("a", tz) > 0, "a layout mid-fade (no new touch): still fading from where it was");
     tz = ez + F.GONE_MS + 16; fz.step(tz);
     assert(!fz.byId.has("a"), "then gone at its time"); }
+  // (A layout that first sees the rest (no frame ran since: its beads stilled, off screen): the cable fades from then, not
+  // gone at once.)
+  { const fy = new F.Flow(), py = pic([], [touch("/etc/hosts", AT - 100, "read", "a")], { procs: [rg(AT - 100)] });
+    fy.take(L, py, AT, { G });
+    for (let ty = AT; ty < AT + 1000; ty += 16) fy.step(ty);
+    const ty = AT - 100 + C.REST_MS + 50;
+    fy.take(L, py, ty, { G });
+    assert(fy.byId.get("a")?.ends === ty && fy.levelOf("a", ty) === 1 && fy.moving(ty), "a layout first seeing the rest: its fade starts then (not gone at once)"); }
   // (A touch while it fades: back at full.)
   t = t2; run(t2 - 50 + C.REST_MS + 60);
   const cc = f.byId.get("a");

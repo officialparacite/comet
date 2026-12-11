@@ -224,6 +224,19 @@ if (obsolete("lf.mjs: Dead boxes gray, a dead row turning gray in its place (rou
   pass(`the dying bulb (gray): ${key} flickers down to ${LF.DIE_FRAC} of its level, then turns gray in its place at full (${kept ? `over ${LF.GRAY_MS} ms` : "drawn anew"}), no loops left`);
 }
 
+// ---- (R2F-c) round 2's gray rows (fold back keeps a tree's first levels): full in their gray look, no loops ------------
+{
+  const w = await treeWorld(), m = w.monitor();
+  m.flowFollow = () => {};
+  const last = Math.max(...[...m.lifeU.ends.values()].filter(Number.isFinite));
+  await w.frame(Math.round(last - m.now()) + 1200); await w.frame(1100);
+  const gray = m.L.rows.filter(r => r.gray && w.byId(r.id));
+  assert(gray.length > 0, `(fold back's gray rows drawn: ${gray.length})`);
+  for (const r of gray) { const life = rowLife(w, r.key); assert(life && opv(life, "opacity") === 1 && loopsIn(life).length === 0, `${r.key}: gray at full, no loops (${life && opv(life, "opacity")})`); }
+  noErrors(w);
+  pass(`round 2's gray rows (fold back): ${gray.length} drawn at full in their gray look, no loops`);
+}
+
 // ---- none while held: the pointer on the tree's rows, no flicker (the rows stay, dimmed), at once; off again, it
 // flickers again at once ---------------------------------------------------------------------------------------------
 {
@@ -245,6 +258,22 @@ if (obsolete("lf.mjs: Dead boxes gray, a dead row turning gray in its place (rou
   assert(loopsIn(rowLife(w, r0.key)).length >= 1, "let go: it flickers again at once");
   noErrors(w);
   pass("none while held: the pointer on a tree row stops every row's flicker at once (the rows stay, dimmed); let go (the pointing part's hold), a row still in its window flickers again at once");
+}
+// ((R2F-c) The files Inspector follows the tree's hold (muts-lf LF37): a files row in its window flickers; the pointer on a
+// tree row stops it there too.)
+{
+  const w = await treeWorld(), m = w.monitor(), F = LF.flickerMs(FAST.tick_s), ends = m.lifeU.ends;
+  m.flowFollow = () => {};
+  const fr = m.F.rows.filter(f => !f.sens && w.byId(`files-row:${f.path}`) && Number.isFinite(ends.get(f.key))).sort((a, b) => ends.get(a.key) - ends.get(b.key))[0];
+  assert(fr, "(a drawn files row that will die)");
+  const flo = () => loopsIn(kidsOf(w.byId(`files-row:${fr.path}`)).find(x => S.idOf(x) === `life:${fr.path}`)).length;
+  await w.frame(Math.round(ends.get(fr.key) - F - m.now()) + 40); await w.frame(70);
+  assert.equal(flo(), 1, `its files row flickering in its window (${fr.path})`);
+  const hk = m.L.rows.find(r => r.key !== fr.key && r.depth >= 1 && w.byId(r.id) && m.rowBox(r.key)), b = m.rowBox(hk.key);
+  await w.pointAt({ x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 });
+  assert(m.lifeHolds().tree && flo() === 0, `the pointer on a tree row (${hk.key}): the files row's flicker stops too`);
+  noErrors(w);
+  pass("the files Inspector follows the tree's hold: a files row flickering in its window stops while the pointer holds the tree");
 }
 
 // ---- the files Inspector follows: its rows dim with their tree rows (life:<path>), flicker in step, leave with go (the
