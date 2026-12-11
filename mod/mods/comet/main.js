@@ -786,6 +786,9 @@ export class Monitor {
     if (what.map || what.insp) { this.lines.set_props({ key: this.pk }); this.relight(cx); }
     // ((FI) The files Inspector's rows: what the map shows now.)
     if (what.map || what.insp) this.filesShown(cx);
+    // ((M4: FP2's leave with the Inspectors' rows) A part pointed at gone from under the pointer with this redraw (a row of
+    // either Inspector whose hover was dropped above, after pointTake looked): let go now, as a leave (pointLeft).)
+    if ((what.map || what.insp) && this.hovers.length !== n) this.pointLeft(cx);
     // (A part under the pointer gone: the words of what's under it now.)
     if (what.hint) this.showHint(true);
     else if (this.hovers.length !== n) this.showHint(false);

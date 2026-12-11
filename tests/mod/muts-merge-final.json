@@ -76,5 +76,11 @@
   "main.js",
   "    if (this.pic) { this.pic = null; this.L = null; this.seq = null; this.run = null; }",
   "    if (this.pic) { this.pic = null; this.L = null; this.seq = null; this.run = null; this.macRun = undefined; }"
+ ],
+ [
+  "MFN13 a pointed row gone with the Inspectors' redraw not let go (refresh's pointLeft gone)",
+  "main.js",
+  "    if ((what.map || what.insp) && this.hovers.length !== n) this.pointLeft(cx);\n",
+  ""
  ]
 ]
