@@ -47,6 +47,7 @@ LIST_SUITES = {"muts-ft.json": "tree.mjs", "muts-ff.json": "flow.mjs", "muts-fi.
                "muts-fp.json": "fp.mjs",
                "muts-fp2.json": "fp2.mjs",
                "muts-merge-final.json": "merge-final.mjs",
+               "muts-p1.json": "p1.mjs",
                "muts-t2.json": "t2.mjs",
                "muts-l2.json": "l2.mjs",
                # ((F2, round 2) FF's flow list's live entries now run against round 2's flow checks (flow.mjs's are obsolete).)

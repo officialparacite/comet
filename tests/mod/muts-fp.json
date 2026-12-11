@@ -296,8 +296,8 @@
  [
   "FP47 the why's icon never drawn",
   "draw.js",
-  "kids.push(o.drop?.why ? top.child(macWhyEl(act)) : top);",
-  "kids.push(top);"
+  "procsHead(runningOf(D?.procs), o.drop?.why ? macWhyEl(act) : null)",
+  "procsHead(runningOf(D?.procs), null)"
  ],
  [
   "FP48 the why not handed to the Inspector",

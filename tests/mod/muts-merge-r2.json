@@ -2,7 +2,7 @@
  ["comment only (must survive)", "list.js", "// ((M5) No rows left out (list.js hidden()).)", "// ((M5) No rows left out, list.js hidden().)"],
  ["MR1 the strip asks for L2's old name (kindChipsEl): the stand-in chips", "list.js", "typeof this.m.stripChips === \"function\" ? this.m.stripChips({ stacked: true, w: b.w - 8 })", "typeof this.m.kindChipsEl === \"function\" ? this.m.kindChipsEl({ stacked: true, w: b.w - 8 })"],
  ["MR2 the strip not drawn again with the bar's counts", "main.js", "(rose || !was || Object.keys(n).some(k => n[k] !== was[k]))) cx?.timer?.after(0, () => this.chipsDrawn?.());", "false) cx?.timer?.after(0, () => this.chipsDrawn?.());"],
- ["MR3 no 🧹 in L2's bottom-left group", "main.js", "  clearEl() { return this.treeOn() ? clearEl(this.act, this.histAny()) : null; }", "  clearEl() { return null; }"],
+ ["MR3 no 🧹 in L2's bottom-left group", "main.js", "  clearEl() { return this.treeOn() ? clearEl(this.act, this.histAny(), this.form === \"pane\") : null; }", "  clearEl() { return null; }"],
  ["MR4 the 🧹 leaves T2's gray rows", "main.js", "  clearGray(_cx) { for (const L of new Set([this.treeReal, this.L])) L?.clearKept?.(); }", "  clearGray(_cx) { }"],
  ["MR5 every tab polled with History off", "main.js", "  histListens() { return typeof this.onPicture === \"function\" && this.histOn(); }", "  histListens() { return typeof this.onPicture === \"function\"; }"],
  ["MR6 the shown space's history from the merged picture", "main.js", "    pic = this.rawOf?.get(pic) ?? pic;\n    const id = pic?.space?.id", "    const id = pic?.space?.id"],

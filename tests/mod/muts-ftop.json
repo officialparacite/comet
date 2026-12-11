@@ -140,8 +140,8 @@
  [
   "M1 the … menu empty",
   "main.js",
-  "return (this.overGone ?? []).filter(id => all[id])",
-  "return [].filter(id => all[id])"
+  "hint: { kind: \"find\" }, run: cx => a.find(cx) },\n    };\n    return (this.overGone ?? []).filter(id => all[id])",
+  "hint: { kind: \"find\" }, run: cx => a.find(cx) },\n    };\n    return [].filter(id => all[id])"
  ],
  [
   "M2 a … row's click does nothing",
@@ -158,8 +158,8 @@
  [
   "M4 Kinds never lit",
   "main.js",
-  "lit: Boolean(F.kinds), hint: { kind: \"kinds-all\" }",
-  "lit: false, hint: { kind: \"kinds-all\" }"
+  "icon: ICON.eye, lit: Boolean(F.kinds), hint: { kind: \"kinds-all\" }",
+  "icon: ICON.eye, lit: false, hint: { kind: \"kinds-all\" }"
  ],
  [
   "M5 Kinds opens nothing",

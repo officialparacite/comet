@@ -53,6 +53,8 @@ if (on("1")) {
   assert.equal(opv(w.byId("top-find"), "h"), 28, "its parts 28 px tall");
   assert.equal(opv(w.byId("top-kind:read"), "h"), 28, "the chips 28 px tall");
   assert.equal(opv(w.byId("comet-hint"), "h"), 44, "the hint line 44 px tall");
+  { const hint = w.byId("comet-hint"), t = w.tree(), sizes = t.all.filter(n => w.ancestors(n, t).includes(hint)).map(n => opv(n, "text_size")).filter(x => x !== undefined);
+    assert(sizes.length && sizes.every(x => x === 13), `the hint line's words at 13 px (${sizes})`); }
   // The shown tab: lit, its dot (red while its space has unseen alerts); its ✕ only under the pointer.
   assert(!w.byId(`top-tab-x:${RIFT}`) && (w.byId(`top-tab-dot:${RIFT}`) || w.byId(`top-tab-live:${RIFT}`)), "the shown tab's dot, no ✕ at rest");
   await w.hover(tab);
@@ -163,6 +165,7 @@ if (on("3")) {
     for (const k of kinds) assert(chip(k) && w.ancestors(chip(k)).includes(strip), `${what}: ${k}'s chip in the strip`);
     const col = w.byId("strip-kinds"), box = opv(col, "w");
     assert(box === 36 && opv(col.parent ?? w.ancestors(col)[0], "left") === 4, `${what}: the chips 36 px wide, 4 px in (inside the strip)`);
+    assert.equal(opv(w.ancestors(col)[0], "top"), 58, `${what}: the chips from 58 px down, under the count`);
     const gap = opv(col, "gap") ?? null;
     for (const k of kinds) {
       const c = chip(k), kids = c.kids.filter(x => x && typeof x === "object"), icon = kids.find(x => x.kind === "svg" || opv(x, "src")), num = w.byId(`strip-kind:${k}:n`);
@@ -198,6 +201,9 @@ if (on("2")) {
   assert.equal(text(fh), `${mod.look.num(m.F.rows.length)} live files`, `the files Inspector's head (${text(fh)})`);
   assert(w.byId("insp-head") && opv(w.byId("insp-head"), "h") === 35 && opv(w.byId("files-head"), "h") === 35, "each head 35 px (its row 24, the line)");
   assert(!w.byId("insp-list-label") && !w.byId("insp-pin") && !w.byId("files-pin"), "no \"comets\" label, no pins");
+  // The process list takes the room down to the card's bottom padding (the head shorter, no label: main.js inspH).
+  { const card = m.panelAt().h, Dr = mod.draw, top = Dr.INSP_BORDER + 14 * LK.U + 35 + Dr.LIST_GAP, list = opv(w.byId("insp-list"), "h");
+    assert(Math.abs(top + list - (card - 14 * LK.U - Dr.INSP_BORDER)) < 2, `the comet list down to the card's bottom (${top} + ${list} in ${card})`); }
   // The bottom controls: 28 px boxes, 8 px round, 13 px words.
   const rl = w.byId("rowlife"), cl = w.byId("tree-clear"), tx = w.byId("list-text");
   assert.deepEqual([opv(rl, "h"), opv(rl, "rounded"), opv(w.byId("rowlife-value"), "text_size")], [28, 8, 13], "Row life: a 28 px box, 8 px round, 13 px");
