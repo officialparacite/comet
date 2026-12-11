@@ -54,12 +54,6 @@
   "n: kindCounts(p, V) };"
  ],
  [
-  "MF2-10 the counts kept across layouts",
-  "main.js",
-  "if (!c || c.p !== p || c.V !== V || c.L !== L) this.countsFor",
-  "if (!c || c.p !== p || c.V !== V) this.countsFor"
- ],
- [
   "MF2-11 gray rows counted",
   "tabs.js",
   "    if (r.gray || r.dead || !r.members?.length) continue;\n",

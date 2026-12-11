@@ -165,6 +165,16 @@ const fgrip = async (w, kind, dx, dy, steps = 3, release = true) => {
   S.call(w.root, "event", cx => m.filters.chip("write", false, cx));
   await w.frame(20);
   assert.deepEqual(m.counts(), want(m.L, m.pic), "a kind picked: the counts stay the rows' (on or off)");
+  // Dead boxes gray, a minute on: the rows whose ticks ran out stay, gray, and aren't counted.
+  const wg = await world({ pics: [lastPic()], map: "tree", whole: true, pin: false, shared: { "comet.dead": "gray" } }), mg = wg.monitor();
+  await wg.frame(); await wg.frame(60000);
+  S.call(wg.root, "event", cx => { mg.relayout(); mg.refresh({ map: true }, cx); });
+  await wg.frame();
+  const grayed = mg.L.rows.filter(r => r.gray && r.members?.length);
+  assert(grayed.length > 0, `(gray rows standing for touched files: ${grayed.length})`);
+  assert.deepEqual(mg.counts(), want(mg.L, mg.pic), `gray: the rows still lit counted, the gray ones not (${JSON.stringify(mg.counts())})`);
+  assert.deepEqual(JSON.parse(text(wg.byId("top-kind:read")) ? JSON.stringify(Number(text(wg.byId("top-kind:read")))) : "null"), mg.counts().read, "its chip says so");
+  noErrors(wg);
   // Boxes mode: as FTop built it, the boxes.
   const wb = await world({ pics: [lastPic()], map: "boxes", whole: false }), mb = wb.monitor();
   await wb.frame(20);
@@ -227,6 +237,30 @@ const fgrip = async (w, kind, dx, dy, steps = 3, release = true) => {
   assert.deepEqual(badLit, [], `no words naming a key in the tree mode's files (${badLit.slice(0, 3)})`);
   noErrors(w);
   pass(`no key words in tree mode: ${said.length} hints over tree rows, the files Inspector and the process Inspector name clicks only; no words naming a key in treedraw.js, flowdraw.js, files.js, flow.js, tabs.js or settings.js (Settings › Map's rows)`);
+}
+
+// ---- Whole Mac on the tree map: both Inspectors empty, the process Inspector's drop outline, its first track ask ----
+{
+  const w = await world({ pics: [picture("scene-cat-read")], map: "tree", whole: false, size: [2400, 1100] }), m = w.monitor();
+  await w.frame();
+  assert(w.byId("comet-files"), "(the files Inspector drawn on the tree map)");
+  assert(!w.byId("insp-drop"), "another space shown: no drop outline");
+  await w.click("top-tab-name:mac");
+  await w.frame(5);
+  const base = picture("scene-cat-read");
+  w.core.push({ ...base, seq: 900, space: { id: "mac", name: "Whole Mac", folder: "/" }, procs: [], files: [{ path: "Users", folder: true, folded: true, count: 3 }], outside: [], alerts: [] });
+  await w.frame(5);
+  assert.equal(m.space?.id, "mac", "Whole Mac shown");
+  assert(w.byId("insp-drop"), "the process Inspector's drop outline while it's empty");
+  assert.deepEqual(w.ids(x => /^insp-(proc|procfile):/.test(x)), [], "the process Inspector lists no comet");
+  // (The fake engine serves no picture for `mac` (the monitor says no_space there), so no tree is laid out and the files
+  // Inspector, drawn with the tree (treeOn), isn't drawn at all here: no row of it either way.)
+  assert.equal(w.ids(x => x.startsWith("files-row:")).length, 0, "the files Inspector lists no file");
+  assert.equal(w.core.calls.filter(c => c.join(" ") === "track --space mac").length, 1, "comet-core asked once which terminals Whole Mac records");
+  await w.frame(30);
+  assert.equal(w.core.calls.filter(c => c.join(" ") === "track --space mac").length, 1, "not asked again while it shows");
+  noErrors(w);
+  pass("Whole Mac on the tree map: both Inspectors empty (no comet, no file), the process Inspector's drop outline (none for another space), `comet-core track --space mac` asked once");
 }
 
 if (S.refused().length) assert.fail(`${S.refused()[0]} (after the last section)`);
