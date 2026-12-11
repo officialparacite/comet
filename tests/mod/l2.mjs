@@ -102,6 +102,8 @@ const near = (a, b, what, eps = 0.01) => assert.ok(Math.abs(a - b) <= eps, `${wh
   assert.equal(SC.textOf(2), 1.6);
   assert.equal(SC.textOf(0.5), 0.8);
   assert.equal(SC.textOf("x"), 1);
+  assert.equal(SC.textOf(null), 1, "nothing kept: 100%");
+  assert.equal(SC.textOf(undefined), 1);
   assert.equal(SC.textStep(1, 1), 1.1);
   assert.equal(SC.textStep(1.6, 1), 1.6);
   assert.equal(SC.textStep(0.8, -1), 0.8);
@@ -274,5 +276,75 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
   assert.equal(w.ids(x => x.startsWith("strip-dot:")).length, Math.min(live, Math.floor((G.procs.strip.h - 72) / 24)), "one dot per live process");
   assert.ok(text(w.byId("list-strip:procs")).includes(String(live)), "and their count");
   pass("the monitor in tree mode: wide draws both Inspectors at their columns (no strips), medium folds the files Inspector into its strip (hover slides it out on springs, leaving slides it back, a click keeps it out until a second click), narrow has two strips with a dot per live process; the list replaces the free map (no zoom control, no pinch), `/` at the tree's top");
+}
+
+// ---- 8. scrolling the list: the wheel (up and down only), `/` pinned over a shade, the ↓ while follow waits, followTo's
+// least scroll; the text size control; the hover pill with the full name and the hint bar's words
+{
+  const pic = { ...last, comet: 1, kind: "picture" };
+  const w = await world({ pics: [pic], map: "tree", whole: true, size: [1440, 520] });
+  const m = w.monitor();
+  await w.frame();
+  noErrors(w);
+  const G = m.geo, P = m.list.places();
+  assert.ok(P.height > G.tree.h + 100, `a list taller than its viewport (${Math.round(P.height)} px in ${Math.round(G.tree.h)})`);
+  const c = w.byId("map-scroll"), at = { x: G.tree.x + 60, y: G.tree.y + 90 };
+  const ev = (more = {}) => ({ position: { x: 100 + at.x, y: 100 + at.y }, local_position: { ...at }, modifiers: {}, ...more });
+  w.fire(c, "on_scroll_wheel", ev({ delta: { x: -300, y: 0 } }));
+  await w.frame();
+  near(m.list.scroll.s, 0, "a sideways wheel doesn't move it");
+  w.fire(c, "on_scroll_wheel", ev({ delta: { x: 0, y: -130 } }));
+  await w.frame();
+  near(m.list.scroll.s, 130, "the wheel scrolls it down");
+  const layer = w.byId("list-rows");
+  near(opv(layer, "top"), -130, "the rows' layer at the scroll");
+  assert.ok(layer.ops.some(o => o[0] === "spring" && o[1] === "top" && o[2]?.epsilon === 0.5), "gliding there natively (a spring on its top, epsilon 0.5)");
+  assert.ok(w.byId("list-grid").ops.some(o => o[0] === "spring" && o[1] === "top") && near(opv(w.byId("list-grid"), "top"), -130, "the grid scrolls with the rows") === undefined, "the dot grid scrolls with the rows");
+  const pin = m.list.pinned();
+  near(m.rowBox(pin).y, G.tree.y + (G.rowH - G.boxH) / 2, "the root stays pinned at the top");
+  assert.ok(w.byId("list-root"), "drawn over the list, with a shade under it as rows scroll beneath");
+  assert.ok(m.list.scroll.waits && w.byId("list-down"), "the owner scrolled: follow waits, the ↓ shows at the bottom edge");
+  // followTo waits while the owner scrolled; the ↓ brings it back
+  const keys = m.L.rows.map(r => r.key), far = keys[keys.length - 1];
+  assert.equal(m.followTo(far), false, "follow waits");
+  near(m.list.scroll.s, 130, "the list stays where the owner put it");
+  const d = m.list.downBox();
+  w.fire(c, "on_mouse_down:left", ev({ button: "left", click_count: 1, local_position: { x: d.x + 5, y: d.y + 5 }, position: { x: 100 + d.x + 5, y: 100 + d.y + 5 } }));
+  w.fire(c, "on_click", { click_count: 1, modifiers: {} });
+  await w.frame();
+  assert.ok(!m.list.scroll.waits && !w.byId("list-down"), "the ↓: follow again, the ↓ gone");
+  assert.ok(m.rowBox(far), "and the waiting row scrolled into view at once");
+  const sNow = m.list.scroll.s;
+  assert.equal(m.followTo(keys[2]), false, "within 0.8 s of the last: kept for later");
+  near(m.list.scroll.s, sNow, "not scrolled yet");
+  m.list.scroll.followAt -= 900;
+  assert.equal(m.followTo(keys[2]), true, "0.8 s on: it scrolls");
+  assert.ok(m.rowBox(keys[2]) || keys[2] === pin, "the least scroll that shows it");
+  // the text size: Aa − 100% + at the tree's bottom right, kept per form
+  assert.ok(text(w.byId("list-text")).includes("100%"), "Aa 100%");
+  await w.click("list-text-more");
+  assert.equal(w.h.shared.get("comet.text.layout"), 1.1, "a click on +: 110%, kept for comet's own layout");
+  near(m.geo.rowH, 26 * 1.1, "the rows grow");
+  assert.ok(text(w.byId("list-text")).includes("110%"), "the control says so");
+  for (let i = 0; i < 8; i++) await w.click("list-text-less");
+  assert.equal(w.h.shared.get("comet.text.layout"), 0.8, "80% at the least");
+  await w.hover("list-text-less", true);
+  assert.ok(/Text size 80%/.test(m.H?.text ?? ""), `its words on the hint line: ${m.H?.text}`);
+  await w.hover("list-text-less", false);
+  // the hover pill: the full name above the row, and in the hint bar
+  w.h.shared.set("comet.text.layout", 1);
+  m.list.changed(null);
+  m.list.scroll.s = 0;
+  await w.frame();
+  const fileRow = m.L.rows.find(r => r.kind === "file" && m.rowBox(r.key));
+  const b = m.rowBox(fileRow.key);
+  w.fire(c, "on_mouse_move", ev({ local_position: { x: b.x + 30, y: b.y + b.h / 2 }, position: { x: 130 + b.x, y: 100 + b.y + b.h / 2 } }));
+  await w.frame();
+  const pill = w.byId("map-name");
+  assert.ok(pill && text(pill).includes(String(fileRow.path ?? fileRow.name).split("/").pop()), `the pill names it: ${text(pill)}`);
+  assert.ok(opv(pill, "top") + opv(pill, "h") <= b.y, "above the row");
+  assert.ok((m.H?.text ?? "").includes(String(fileRow.path ?? fileRow.name)), `the hint bar has its full name: ${m.H?.text}`);
+  noErrors(w);
+  pass("the list scrolls up and down only (the wheel; its layer and the dot grid glide on springs), `/` stays pinned over a shade, the owner's scroll makes follow wait with a ↓ that brings it back; followTo scrolls the least amount at most once every 0.8 s; the text size control Aa − 100% + (80% to 160%, comet.text.<form>) grows the rows; a hovered row's full name in a pill above it and on the hint line");
 }
 console.log(`l2.mjs: ${passed} sections passed`);

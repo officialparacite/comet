@@ -33,7 +33,7 @@ export const PITCH = 26, BOX_H = 22, NAME_PX = 13, INDENT = { wide: 16, medium: 
 export const TREE_TOP = 12, CTL_H = 30, CTL_ROOM = 40;
 // The text size: 80% to 160% in 10% steps, 100% at first; kept per form (comet's own layout, a pane).
 export const TEXT_LEAST = 0.8, TEXT_MOST = 1.6, TEXT_STEP = 0.1, TEXT_KEY = "comet.text.";
-export const textOf = v => { const n = Number(v); return Number.isFinite(n) ? Math.round(Math.min(TEXT_MOST, Math.max(TEXT_LEAST, n)) * 10) / 10 : 1; };
+export const textOf = v => { const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN; return Number.isFinite(n) ? Math.round(Math.min(TEXT_MOST, Math.max(TEXT_LEAST, n)) * 10) / 10 : 1; };
 export const textStep = (t, d) => textOf(textOf(t) + d * TEXT_STEP);
 export const textLabel = t => `${Math.round(textOf(t) * 100)}%`;
 
