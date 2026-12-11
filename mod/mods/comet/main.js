@@ -2108,9 +2108,9 @@ export class Monitor {
   // ((IG1) On the grid: its size so too (kept or the default, within its bounds), at its place on the grid in the view now.)
   panelAt() { return this.edge?.r ?? this.panelIn(this.viewWH()); }
   panelIn(v) {
-    // ((FW) Pinned in tree mode with no corner kept: its first place, flush with the view's left edge, its whole height,
-    // FIRST_PROCS of its width.)
-    if (this.pinned() && this.treeFirst() && !this.inspState().at) { const b = this.panelBounds(v); return placeOf({ ...this.inspState(), at: "tl", x: 0, y: 0 }, v.w, v.h, { w: firstW(v.w, FIRST_PROCS, b), h: v.h }, b); }
+    // ((FW) Pinned in tree mode with no choice kept (no pin, no corner): its first place, flush with the view's left edge,
+    // its whole height, FIRST_PROCS of its width.)
+    if (this.pinned() && this.treeFirst() && typeof this.inspState().pin !== "boolean" && !this.inspState().at) { const b = this.panelBounds(v); return placeOf({ ...this.inspState(), at: "tl", x: 0, y: 0 }, v.w, v.h, { w: firstW(v.w, FIRST_PROCS, b), h: v.h }, b); }
     if (this.pinned()) return placeOf(this.inspState(), v.w, v.h, this.panelDef(v), this.panelBounds(v));
     const r = placeOf({ ...this.inspState(), at: "tl", x: 0, y: 0 }, v.w, v.h, this.gridDef(v), this.panelBounds(v));
     return onScreen(this.gridPlace(r), r.w, r.h, this.heldAt() ?? this.canvas.v);
@@ -2214,9 +2214,9 @@ export class Monitor {
   // the top right); on the grid, its size kept or the default, at its place on the grid in the view now.
   filesAt() { return this.fedge?.r ?? this.filesIn(this.viewWH()); }
   filesIn(v) {
-    // ((FW) Pinned in tree mode with no corner kept: its first place, flush with the view's right edge, its whole height,
-    // FIRST_FILES of its width.)
-    if (this.filesPinned() && this.treeFirst() && !this.filesState().at) { const b = this.filesBounds(v); return placeOf({ ...this.filesState(), at: "tr", x: 0, y: 0 }, v.w, v.h, { w: firstW(v.w, FIRST_FILES, b), h: v.h }, b); }
+    // ((FW) Pinned in tree mode with no choice kept (no pin, no corner): its first place, flush with the view's right edge,
+    // its whole height, FIRST_FILES of its width.)
+    if (this.filesPinned() && this.treeFirst() && typeof this.filesState().pin !== "boolean" && !this.filesState().at) { const b = this.filesBounds(v); return placeOf({ ...this.filesState(), at: "tr", x: 0, y: 0 }, v.w, v.h, { w: firstW(v.w, FIRST_FILES, b), h: v.h }, b); }
     if (this.filesPinned()) return placeOf(this.filesState(), v.w, v.h, this.filesDef(v), this.filesBounds(v));
     const r = placeOf({ ...this.filesState(), at: "tl", x: 0, y: 0 }, v.w, v.h, this.filesDef(v), this.filesBounds(v)), cv = this.canvas.v;
     return onScreen(this.filesPlace(r, cv), r.w, r.h, cv);
@@ -2321,7 +2321,7 @@ export class Monitor {
   }
   filesDefault(cx) {
     if (!this.filesPinned()) { const { w: _w, h: _h, ...st } = this.filesState(), { [this.gridKey()]: _g, ...grid } = gridsOf(st); this.writeFiles({ ...st, grid }); }
-    else { const { at: _a, x: _x, y: _y, w: _w, h: _h, ...rest } = this.filesState(); this.writeFiles(rest); }
+    else { const { at: _a, x: _x, y: _y, w: _w, h: _h, ...rest } = this.filesState(); if (this.treeFirst()) delete rest.pin; this.writeFiles(rest); }
     this.filesSized(cx);
     this.say(this.filesPinned() ? (this.treeFirst() ? "The files Inspector is back at the view's right edge, at its first size" : "The files Inspector is back at the top right, at its default size") : "The files Inspector is back right of the tree, at its default size", cx);
   }
@@ -2602,6 +2602,8 @@ export class Monitor {
       return;
     }
     const { at: _a, x: _x, y: _y, w: _w, h: _h, ...rest } = this.inspState();
+    // ((FW) In tree mode back at its first place: Stay on top as at first, no choice kept.)
+    if (this.treeFirst()) delete rest.pin;
     this.writeInsp(rest);
     this.inspSized(cx);
     this.freeLaid(cx);

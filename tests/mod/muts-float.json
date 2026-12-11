@@ -170,7 +170,7 @@
  [
   "P30 the default not at its default size",
   "main.js",
-  "    const { at: _a, x: _x, y: _y, w: _w, h: _h, ...rest } = this.inspState();\n    this.writeInsp(rest);",
-  "    const { at: _a, x: _x, y: _y, ...rest } = this.inspState();\n    this.writeInsp(rest);"
+  "    const { at: _a, x: _x, y: _y, w: _w, h: _h, ...rest } = this.inspState();\n    // ((FW) In tree mode back",
+  "    const { at: _a, x: _x, y: _y, ...rest } = this.inspState();\n    // ((FW) In tree mode back"
  ]
 ]

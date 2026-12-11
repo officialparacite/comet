@@ -341,15 +341,27 @@ const onScreen = (m, T) => { const v = m.canvas.v; return { x0: (T.x0 - v.x) * v
   await bx.frame(5);
   assert(!bx.monitor().pinned(), "boxes mode: the Inspector on the grid at first, as before");
   noErrors(bx);
-  // A double-click on the frame: back at the first place, said so.
-  const d = await world({ pics: [lastPic()], map: "tree", whole: false, first: true, shared: { "comet.insp.layout": { at: "tl", x: 300, y: 100, w: 500, h: 400 } } });
+  // A Stay on top choice kept with no place (only a check makes one: the pin's click keeps a place): where Stay on top put
+  // it before, at the top right; the first places are for no choice kept.
+  const c = await world({ pics: [lastPic()], map: "tree", whole: false, first: true, shared: { "comet.insp.layout": { pin: true }, "comet.files.layout": { pin: true } } });
+  await c.frame(5);
+  const cm = c.monitor(), cv0 = view(cm);
+  assert(cm.panelAt().x + cm.panelAt().w === cv0.w && cm.filesAt().x + cm.filesAt().w === cv0.w, `a pin chosen with no place: at the top right, as before (${JSON.stringify(cm.panelAt())})`);
+  noErrors(c);
+  // A double-click on the frame: back at the first place (the pin's choice let go: Stay on top as at first), said so.
+  const d = await world({ pics: [lastPic()], map: "tree", whole: false, first: true, shared: { "comet.insp.layout": { pin: true, at: "tl", x: 300, y: 100, w: 500, h: 400 }, "comet.files.layout": { pin: true, at: "tl", x: 900, y: 50, w: 400, h: 300 } } });
   await d.frame(5);
   const dm = d.monitor();
-  assert(dm.pinned() && near(dm.panelAt().x, 300), "(moved away, pinned)");
+  assert(dm.pinned() && near(dm.panelAt().x, 300) && near(dm.filesAt().x, 900), "(both moved away, pinned)");
   d.bubble(d.byId("insp-grip:move"), "on_mouse_down:left", { button: "left", click_count: 2, position: { x: 0, y: 0 }, modifiers: {} });
   await d.frame();
-  assert(dm.panelAt().x === 0 && dm.panelAt().h === view(dm).h, "a double-click: back at its first place");
+  assert(dm.pinned() && dm.panelAt().x === 0 && dm.panelAt().h === view(dm).h && near(dm.panelAt().w, Math.round(view(dm).w * 0.19), 0.5), `a double-click: back at its first place (${JSON.stringify(dm.panelAt())})`);
   assert(text(d.byId("comet-hint")).includes("left edge"), `said so (${text(d.byId("comet-hint"))})`);
+  d.bubble(d.byId("files-grip:move"), "on_mouse_down:left", { button: "left", click_count: 2, position: { x: 0, y: 0 }, modifiers: {} });
+  await d.frame();
+  const dF = dm.filesAt();
+  assert(dm.filesPinned() && dF.x + dF.w === view(dm).w && dF.h === view(dm).h && near(dF.w, Math.round(view(dm).w * 0.28), 0.5), `the files Inspector's: back at its first place (${JSON.stringify(dF)})`);
+  assert(text(d.byId("comet-hint")).includes("right edge"), `said so (${text(d.byId("comet-hint"))})`);
   noErrors(d);
   pass("the Inspectors' first places in tree mode: with no place kept both pinned (Stay on top), flush with the view's left and right edges, its whole height, about 19% and 28% of its width within their least and most (the reference's 372 and 536 of 1920), the tree fitted between them, the slot on the left one's edge, the corner controls between; at other window sizes too; a kept place wins; unpinned, grid nodes where they were; a narrow docked pane keeps the grid's rules, a wide one gets them; boxes mode as before; a double-click puts one back");
 }

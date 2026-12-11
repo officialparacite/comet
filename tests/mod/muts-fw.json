@@ -206,8 +206,26 @@
  [
   "FW34 a kept corner ignored",
   "main.js",
-  "    if (this.pinned() && this.treeFirst() && !this.inspState().at) {",
-  "    if (this.pinned() && this.treeFirst()) {"
+  "    if (this.pinned() && this.treeFirst() && typeof this.inspState().pin !== \"boolean\" && !this.inspState().at) {",
+  "    if (this.pinned() && this.treeFirst() && typeof this.inspState().pin !== \"boolean\") {"
+ ],
+ [
+  "FW64 a Stay on top choice kept taken for the first place",
+  "main.js",
+  "    if (this.pinned() && this.treeFirst() && typeof this.inspState().pin !== \"boolean\" && !this.inspState().at) {",
+  "    if (this.pinned() && this.treeFirst() && !this.inspState().at) {"
+ ],
+ [
+  "FW65 the double-click keeps a chosen pin (not the first place)",
+  "main.js",
+  "    if (this.treeFirst()) delete rest.pin;\n    this.writeInsp(rest);",
+  "    this.writeInsp(rest);"
+ ],
+ [
+  "FW66 the files Inspector's double-click keeps a chosen pin",
+  "main.js",
+  "if (this.treeFirst()) delete rest.pin; this.writeFiles(rest); }",
+  "this.writeFiles(rest); }"
  ],
  [
   "FW35 the files Inspector at the process Inspector's width",
