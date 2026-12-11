@@ -195,7 +195,7 @@ if (on()) {
   assert(runArg(c2) === String(R2) && c2[c2.indexOf("--after") + 1] === String(s0 + 1), `the call after it names the new run: ${c2.join(" ")}`);
   // (An engine before E6 again (another space, a picture with no run): no --run; one that refuses it never gets one.)
   w.core.noRun = true; w.core.run = null;
-  w.core.push({ ...lastPic(), seq: s0 + 2 });
+  w.core.push({ ...lastPic(), seq: s0 + 2, run: null });
   await w.frame(); await w.frame(10);
   assert(m.run === null && !nexts().at(-1).includes("--run"), `a picture with no run: none sent (${nexts().at(-1).join(" ")})`);
   assert.equal(w.core.refused.length, 0, `nothing the engine would refuse (${JSON.stringify(w.core.refused[0] ?? null)})`);
