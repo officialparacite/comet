@@ -14,8 +14,8 @@
  [
   "P4-2 a coming row drawn at its place and full at once (no render at 0 first)",
   "rowmove.js",
-  "    if (e && now < e.at + LATER_MS) { this.given.set(key, e.start); return { y: e.start, o: 0, tr: null }; }",
-  "    if (e && now < e.at) { this.given.set(key, e.start); return { y: e.start, o: 0, tr: null }; }"
+  "    if (e && now < e.at + LATER_MS) { this.given.set(key, e.start); return e.jump ?",
+  "    if (e && now < e.at) { this.given.set(key, e.start); return e.jump ?"
  ],
  [
   "P4-3 the kept rows move at once while the new rows wait a render",
@@ -32,8 +32,8 @@
  [
   "P4-5 a coming row starts at its own place, not under the row above it",
   "rowmove.js",
-  "      this.enter.set(k, { at: now, start: above == null ? at.get(k).y : was(above) });",
-  "      this.enter.set(k, { at: now, start: at.get(k).y });"
+  "      this.enter.set(k, { at: now, start: above == null ? at.get(k).y : was(above), jump: moved.has(k) });",
+  "      this.enter.set(k, { at: now, start: at.get(k).y, jump: moved.has(k) });"
  ],
  [
   "P4-6 the rows on their way drawn over the rest",
