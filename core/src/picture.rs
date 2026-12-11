@@ -380,6 +380,18 @@ fn showing(gone: Option<i64>, now: i64) -> bool {
     gone.is_none_or(|g| now - g <= GONE_NS)
 }
 
+/// The order a picture sends touched entries in, the first first
+/// (`budget`): the newest touch (or delete) first; at one time, an outside
+/// file before the space's, the higher index first.
+type Rank = std::cmp::Reverse<(i64, u8, usize)>;
+
+fn rank(t: i64, spot: Spot) -> Rank {
+    match spot {
+        Spot::In(n) => std::cmp::Reverse((t, 0, n)),
+        Spot::Out(o) => std::cmp::Reverse((t, 1, o)),
+    }
+}
+
 struct Build<'a> {
     w: &'a Watched,
     inp: &'a Inputs<'a>,
@@ -503,53 +515,66 @@ impl Build<'_> {
     }
 
     /// The touched entries this picture sends, TOUCHED at most (`files`
-    /// and `outside` together): sensitive ones and those an alert names
-    /// always, then crossed-out ones, the newest deletes first, then the
-    /// others touched in the last HISTORY_NS, the newest first. The rest
-    /// go in `left`: those the cap cut counted per list, the older ones
-    /// not counted.
+    /// and `outside` together): sensitive ones, those an alert names and
+    /// each circle's newest always, then crossed-out ones, the newest
+    /// deletes first, then the others touched in the last HISTORY_NS, the
+    /// newest first. The rest go in `left`: those the cap cut counted per
+    /// list, the older ones not counted.
     fn budget(&mut self) {
         let w = self.w;
         let l = &w.listing;
+        let now = self.now;
         let alerted: HashSet<Spot> = w.alerts.iter().map(|a| a.spot).collect();
-        // Each: (when, 0 the space's or 1 outside, its index), its spot.
-        type Ranked = ((i64, u8, usize), Spot);
-        let (mut gone, mut rest): (Vec<Ranked>, Vec<Ranked>) = (Vec::new(), Vec::new());
-        let mut always = 0usize;
-        let mut each = |spot: Spot, sensitive: bool, deleted: Option<i64>, last: Option<i64>, left: &mut HashSet<Spot>| {
-            let key = |t: i64| match spot {
-                Spot::In(n) => ((t, 0, n), spot),
-                Spot::Out(o) => ((t, 1, o), spot),
-            };
-            if sensitive || alerted.contains(&spot) {
+        // Every touched entry the picture has: its spot, sent whatever the
+        // cap (sensitive or alerted), its delete, its touch.
+        let mut all: Vec<(Spot, bool, Option<i64>, Option<&Touched>)> = Vec::with_capacity(self.touched.len());
+        for &spot in &self.touched {
+            let Spot::In(n) = spot else { continue };
+            let node = &l.nodes[n];
+            all.push((spot, node.sensitive || alerted.contains(&spot), node.gone, node.state.as_deref()));
+        }
+        for (o, f) in w.out.iter().enumerate().filter(|(_, f)| out_shown(f, now)) {
+            let spot = Spot::Out(o);
+            all.push((spot, f.sensitive || alerted.contains(&spot), f.gone, f.state.as_ref()));
+        }
+        // Each circle's newest touched entry, by its own last touch there
+        // (`who`), while that touch is in the window: sent whatever the
+        // cap, so a burst from one program never takes another's current
+        // file, its row, its `at` or its history (the review of E9, its
+        // finding 2). A circle with no touch in the window keeps nothing.
+        let mut newest: HashMap<usize, (Rank, Spot)> = HashMap::new();
+        for &(spot, _, _, state) in &all {
+            for x in state.map_or(&[][..], |t| &t.who[..]) {
+                let k = rank(x.last, spot);
+                if now - x.last <= HISTORY_NS && newest.get(&x.circle).is_none_or(|b| k < b.0) {
+                    newest.insert(x.circle, (k, spot));
+                }
+            }
+        }
+        let firm: HashSet<Spot> = newest.into_values().map(|x| x.1).collect();
+        let (mut gone, mut rest): (Vec<(Rank, Spot)>, Vec<(Rank, Spot)>) = (Vec::new(), Vec::new());
+        let (mut always, mut left) = (0usize, HashSet::new());
+        for (spot, sure, deleted, state) in all {
+            if sure || firm.contains(&spot) {
                 always += 1;
             } else if let Some(g) = deleted {
-                gone.push(key(g));
-            } else if let Some(t) = last.filter(|&t| self.now - t <= HISTORY_NS) {
-                rest.push(key(t));
+                gone.push((rank(g, spot), spot));
+            } else if let Some(t) = state.map(|t| t.last).filter(|&t| now - t <= HISTORY_NS) {
+                rest.push((rank(t, spot), spot));
             } else {
                 // Past HISTORY_NS: no History shows it, so it's left out
                 // without being counted as cut.
                 left.insert(spot);
             }
-        };
-        let mut left = HashSet::new();
-        for &spot in &self.touched {
-            let Spot::In(n) = spot else { continue };
-            let node = &l.nodes[n];
-            each(spot, node.sensitive, node.gone, node.state.as_deref().map(|t| t.last), &mut left);
-        }
-        for (o, f) in w.out.iter().enumerate().filter(|(_, f)| out_shown(f, self.now)) {
-            each(Spot::Out(o), f.sensitive, f.gone, f.state.as_ref().map(|t| t.last), &mut left);
         }
         // What the cap cuts: the only ones counted.
         let mut room = TOUCHED.saturating_sub(always);
-        gone.sort_unstable_by_key(|x| std::cmp::Reverse(x.0));
+        gone.sort_unstable_by_key(|x| x.0);
         let mut cut: Vec<Spot> = gone.iter().skip(room).map(|x| x.1).collect();
         room = room.saturating_sub(gone.len());
         if rest.len() > room {
-            // The newest `room` first, the rest after them.
-            rest.select_nth_unstable_by(room, |a, b| b.0.cmp(&a.0));
+            // The first `room` in rank order, the rest after them.
+            rest.select_nth_unstable_by_key(room, |x| x.0);
             cut.extend(rest[room..].iter().map(|x| x.1));
         }
         self.files_left = cut.iter().filter(|s| matches!(s, Spot::In(_))).count();

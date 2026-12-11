@@ -2977,3 +2977,58 @@ fn e9b_files_left_and_outside_left_count_only_what_the_cap_cut() {
     assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(0), Some(0)));
     assert!(touched_paths(&p, "files").is_empty() && touched_paths(&p, "outside").is_empty());
 }
+
+#[test]
+fn e9b_a_burst_from_one_program_keeps_every_other_circles_newest_file() {
+    // The review of E9, its finding 2, its example: an agent writes
+    // src/main.rs, then `npm install` makes 40,000 files from 2 s to 10 s
+    // later. The budget ranked each file by its last touch alone, so from
+    // npm's 4,000th file main.rs was listed untouched (its row ending
+    // early), the agent's trail skipped it (its `at` gone) and History
+    // never took it. Now each circle's newest touched entry is sent
+    // whatever the cap, inside the space and outside, as sensitive and
+    // alerted ones are: only the newest, the others ranked as any.
+    let (_d, mut s) = walked(&[".gitignore", "src/main.rs", "src/lib.rs"], "/node_modules/\n");
+    let agent = family(&mut s, "agent");
+    let (shell, c) = (proc(10, 1, "/bin/zsh"), proc(12, 10, "/bin/zsh"));
+    s.fork(4, &shell, &c);
+    s.exec(5, &c, "/usr/bin/cat", &["cat"]);
+    let cat = proc(12, 10, "/usr/bin/cat");
+    let npm = owners(&mut s, "npm");
+    s.open(T0, &agent, "/w/p/src/lib.rs", false);
+    s.open(T0 + 10, &agent, "/w/p/src/main.rs", true);
+    s.open(T0 + 1_000, &cat, "/Users/o/notes.txt", false);
+    s.at(T0 + 2_000, npm.clone(), What::Create { path: "/w/p/node_modules".into(), node: Node::Folder });
+    let n = 40_000;
+    let make = |s: &mut S, from: usize, to: usize| {
+        for i in from..to {
+            s.at(T0 + 2_000 + i as i64 / 5, npm.clone(), What::Create { path: format!("/w/p/{}", npm_file(i)), node: Node::File });
+        }
+    };
+    let check = |p: &Value, at: &str| {
+        let main = file(p, "src/main.rs");
+        assert_eq!((main["did"].as_str(), main["who"].as_array().map(Vec::len)), (Some("write"), Some(1)), "{at}: {main}");
+        let a = circle(p, "agent");
+        assert_eq!(a["at"], "src/main.rs", "{at}");
+        assert_eq!(a["trail"].as_array().unwrap().last().unwrap()[0], "src/main.rs", "{at}");
+        assert!(a["files"].as_array().unwrap().iter().any(|f| f[0] == "src/main.rs"), "{at}");
+        assert_eq!(outside_box(p, "~/notes.txt").map(|o| o["did"].clone()), Some(Value::from("read")), "{at}");
+        assert_eq!(circle(p, "cat")["at"], "~/notes.txt", "{at}");
+        // Only the newest: lib.rs, read before main.rs, is ranked as any.
+        assert_eq!(file(p, "src/lib.rs").get("did"), None, "{at}");
+    };
+    // 2 s into the install, 10,005 files made: 4,000 sent, of them main.rs,
+    // notes.txt and npm's newest whatever the cap, 3,997 more of npm's.
+    make(&mut s, 0, 10_005);
+    let p: Value = serde_json::from_str(&line_of(&s, T0 + 4_000)).unwrap();
+    check(&p, "2 s in");
+    assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(6_008), Some(0)));
+    assert_eq!(touched_paths(&p, "files").len() + touched_paths(&p, "outside").len(), crate::picture::TOUCHED);
+    // The install's end and 50 s after it (past the row life: History's).
+    make(&mut s, 10_005, n);
+    for (ms, at) in [(T0 + 10_000, "the end"), (T0 + 60_000, "50 s on")] {
+        let p: Value = serde_json::from_str(&line_of(&s, ms)).unwrap();
+        check(&p, at);
+        assert_eq!(circle(&p, "npm")["at"], npm_file(n - 1), "{at}");
+    }
+}
