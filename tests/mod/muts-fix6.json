@@ -128,7 +128,7 @@
  [
   "V15 the row shown on whatever it is",
   "settings.js",
-  "at: on ? 0 : 1, value: on ? \"on\" : \"off\", on, can: true,",
-  "at: 0, value: \"on\", on: true, can: true,"
+  "at: on ? 0 : 1, value: on ? \"on\" : \"off\", on, can: true,\n      set: (i, _cx) => this.putSlide(i === 0)",
+  "at: 0, value: \"on\", on: true, can: true,\n      set: (i, _cx) => this.putSlide(i === 0)"
  ]
 ]

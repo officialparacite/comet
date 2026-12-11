@@ -13,6 +13,8 @@ import { h_flex, v_flex } from "gpui-base";
 import { closeOverlay, openOverlay, props, shared, setShared, checking, home, readTextFile, writeTextFile, window as hostWindow } from "herdr";
 import { core, trouble, hostWords } from "./engine.js";
 import { U, FG, MUTED, DIM, AMBER, CYAN, RAISED, HOVER, POPOVER, FRAME_STROKE, CLEAR, ICON, num, alpha, SEE_NODES, SEE_PANELS, SEE_MAX, SEES, seeOf } from "./look.js";
+// (FS) Tint, the see-throughs' switch.
+import { SEE_TINT, tintOf } from "./look.js";
 import { DEFAULTS, TICKS, TICK_DEFAULTS, TICK_STEPS, START_STEPS, FEED_STEPS, ticksOf, tickWords, mostOf, SLIDE, slideOf, DEAD, deadOf, DEAD_CHOICES } from "./view.js";
 import { shown } from "./words.js";
 // ((FT) The tree map: Map's shared key and the group switch.)
@@ -424,7 +426,7 @@ export class SettingsWindow {
         note, type: v.type, options: v.options, at, value: v.options[at][2], on: v.type === "switch" ? v.options[at][0] === true : undefined, can: true,
         set, act: cx => set((at + 1) % v.options.length, cx), less: cx => at > 0 && set(at - 1, cx), more: cx => at < v.options.length - 1 && set(at + 1, cx) };
     // ((TR1) The see-throughs right after Moving dots. (GR1) Dead boxes right after Places.)
-    }).flatMap(r => r.id === "trail-style" ? [r, this.fadeRow()] : r.id === "places" ? [r, this.deadRow()] : r.id === "grid-motion" ? [r, ...SEE_ROWS.map(x => this.seeRow(x))] : [r]);
+    }).flatMap(r => r.id === "trail-style" ? [r, this.fadeRow()] : r.id === "places" ? [r, this.deadRow()] : r.id === "grid-motion" ? [r, ...SEE_ROWS.map(x => this.seeRow(x)), this.tintRow()] : [r]);
   }
   // ((FT, the owner's bar, contract.md Dec 11 2026 later) Settings › Map in tree mode: Map first (tree | boxes, shared
   // comet.map), Group numbered folders right after Dead boxes (comet.try.group, on when absent); the boxes' own rows
@@ -474,6 +476,16 @@ export class SettingsWindow {
       options: SEES.map(x => [x, String(Math.round(x * 100)), pct(x)]), at, value: pct(v), can: true,
       words: ["less", "more"], set, act: cx => set((at + 1) % SEES.length, cx), less: cx => set(at - 1, cx), more: cx => set(at + 1, cx) };
   }
+  // (FS) Tint (shared comet.see.tint, the monitor's own: no comet-core command), right after the see-throughs: a switch,
+  // on at first; written only on a change, and every monitor draws its fills again at once (its render reads it).
+  tintRow() {
+    const on = tintOf(shared(SEE_TINT));
+    return { id: "see-tint", title: "Tint", about: "A light milky wash (white at 6%) over the see-through fills of the map's boxes and folders and of the panels, so they read as glass over the grid. Nothing changes at 0% see-through.",
+      cost: "on, off \u00b7 on at first", note: null, type: "switch", options: [[true, "on", "on"], [false, "off", "off"]], at: on ? 0 : 1, value: on ? "on" : "off", on, can: true,
+      set: (i, _cx) => this.putTint(i === 0), act: _cx => this.putTint(!on) };
+  }
+  // (FS) Shared comet.see.tint set to T (the row's), only if it changes.
+  putTint(t) { const v = tintOf(t); if (v !== tintOf(shared(SEE_TINT))) setShared(SEE_TINT, v); }
   // (TR1) Shared R.shared set to V, only if it changes what the monitor reads; a preset's both.
   putSee(R, v) { const s = seeOf(v); if (s !== seeOf(shared(R.shared))) setShared(R.shared, s); }
   putSees(p) { const want = seesOf(p); for (const R of SEE_ROWS) this.putSee(R, want[R.key]); }

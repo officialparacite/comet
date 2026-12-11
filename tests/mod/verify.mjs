@@ -11402,7 +11402,10 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   groups.push(["made", made]);
   const looks = [["thin", [true, false, true, 0.25]], ["thin 0", [true, false, true, 0]], ["thin 50%", [true, false, true, 0.5]], ["thin 10%", [true, false, true, 0.1]],
     ["thick", [true, false, false, 0.25]], ["plain", [false, false, false, 0.25]], ["thick glow", [true, true, false, 0.25]], ["plain glow", [false, true, false, 0.4]]];
-  const got = {}, file = join(REPO, "tests", "mod", "tails-p2.json");
+  // ((M2, the lead) The platform's own table when there is one: the Cloud Desktop's linux x64 builds 12 of the thin
+  // groups with other last bits than the Mac's arm64, tests/mod/tails-p2.linux-x64.json made there at merge-f1.)
+  const own = join(REPO, "tests", "mod", `tails-p2.${process.platform}-${process.arch}.json`);
+  const got = {}, file = existsSync(own) ? own : join(REPO, "tests", "mod", "tails-p2.json");
   let tails = 0, bandsN = 0, pieces = 0, joins = 0, rings = 0, dots = 0;
   for (const [g, sets] of groups) for (const [look, [thick, glow, thin, fade]] of looks) {
     const out = [];
@@ -12232,6 +12235,10 @@ const fp1Grip = async (w, kind, dx, dy, steps = 1, ms = 20) => {
   return w.frame(20);
 };
 const fp1Rect = (P, x, y, wd, ht, d = 0.6) => near(P.x, x, d) && near(P.y, y, d) && near(P.w, wd, d) && near(P.h, ht, d);
+// ((FS) Snapping: a drag lands on the dots the canvas shows (snap.js snapped; tests/mod/fs.mjs checks where). Rect R as
+// a check expected it before, snapped as the monitor snaps a drag of KIND: pinned inside the view, else on the grid.)
+const fsSnap = (w, kind, r, pinned = true) => { const m = w.monitor(), v = m.viewWH(); return w.mod.snap.snapped(kind, r, m.canvas.v, { pinned, vw: v.w, vh: v.h, b: m.panelBounds(v) }); };
+const fsRect = (P, s, d = 0.6) => fp1Rect(P, s.x, s.y, s.w, s.h, d);
 // Every line from the list: from its row's side facing its comet, to the head's edge as drawn (within 0.5 px); a head
 // under the Inspector: to INSET outside its edge, the point toward the head; off the map: on the map's edge.
 const fp1Lines = (w, what) => {
@@ -12280,9 +12287,10 @@ const fp1Lines = (w, what) => {
   // The owner's example: 300 px wide, half the height, at the left edge.
   w.h.sharedWrites = [];
   await fp1Grip(w, "l", P0.w - 300 * U, 0);
+  const fsL = fsSnap(w, "l", { x: cv.w - 300 * U, y: 0, w: 300 * U, h: cv.h });
   await fp1Grip(w, "b", 0, -Math.round(cv.h / 2));
   let P = m.panelAt();
-  assert(fp1Rect(P, cv.w - 300 * U, 0, 300 * U, Math.round(cv.h - Math.round(cv.h / 2)), 1), `resized: 300 px wide, half the height (${JSON.stringify(P)})`);
+  assert(fsRect(P, fsSnap(w, "b", { ...fsL, h: Math.round(cv.h - Math.round(cv.h / 2)) }), 1), `resized: 300 px wide, half the height, on the dots (${JSON.stringify(P)})`);
   await fp1Grip(w, "move", -P.x, 0, 6);
   P = m.panelAt();
   const writes = () => w.h.sharedWrites.filter(x => x[0] === "comet.insp.layout").map(x => x[1]);
@@ -12291,9 +12299,10 @@ const fp1Lines = (w, what) => {
   assert.deepEqual(writes()[2], { pin: true, at: "tl", x: 0, y: 0, w: Math.round(P.w), h: Math.round(P.h) }, "kept as its distance to its nearest corner, the top left");
   const s1 = fp1Lines(w, "left");
   assert(s1.r > 0, "at the left: the lines leave the rows' right sides toward the comets");
+  const fsD = { ...m.panelAt() };
   await fp1Grip(w, "move", 0, cv.h, 4);
   P = m.panelAt();
-  assert(near(P.y + P.h, cv.h, 0.6) && P.x >= 0, "moved down: at the bottom, inside the view");
+  assert(near(P.y, fsSnap(w, "move", { ...fsD, y: cv.h - fsD.h }).y, 0.6) && P.y + P.h <= cv.h + 1e-6 && P.x >= 0, "moved down: at the bottom (its last dot), inside the view");
   assert.equal(writes().at(-1).at, "bl", "kept from the bottom left");
   fp1Lines(w, "bottom left");
   await fp1Grip(w, "move", 5000, -5000, 4);
@@ -12326,20 +12335,23 @@ const fp1Lines = (w, what) => {
     await put();
     assert(has(w.byId(`insp-grip:${k}`), cursor[k]), `${k}: its resize cursor`);
     await fp1Grip(w, k, 60, 40);
-    assert(fp1Rect(m.panelAt(), ...r), `${k} dragged 60, 40: ${JSON.stringify(m.panelAt())}`);
+    assert(fsRect(m.panelAt(), fsSnap(w, k, { x: r[0], y: r[1], w: r[2], h: r[3] })), `${k} dragged 60, 40, on the dots: ${JSON.stringify(m.panelAt())}`);
   }
   // The least and the most, inside the view.
   const B = m.panelBounds(m.viewWH()), inside = P => P.x >= -1e-6 && P.y >= -1e-6 && P.x + P.w <= cv.w + 1e-6 && P.y + P.h <= cv.h + 1e-6;
   await put(); w.h.sharedWrites = []; await fp1Grip(w, "br", -5000, -5000);
   const lw = w.h.sharedWrites.filter(x => x[0] === "comet.insp.layout").at(-1)?.[1];
-  assert(fp1Rect(m.panelAt(), 400, 200, L.INSP_LEAST, w.mod.main.INSP_H_LEAST) && lw && lw.w === Math.round(L.INSP_LEAST) && lw.h === Math.round(w.mod.main.INSP_H_LEAST), `the least, drawn and written: ${JSON.stringify(m.panelAt())} ${JSON.stringify(lw)}`);
+  const fsLeast = fsSnap(w, "br", { x: 400, y: 200, w: L.INSP_LEAST, h: w.mod.main.INSP_H_LEAST });
+  assert(fsRect(m.panelAt(), fsLeast) && fsLeast.w >= L.INSP_LEAST - 1e-6 && lw && lw.w === Math.round(fsLeast.w) && lw.h === Math.round(fsLeast.h), `the least (its first dots), drawn and written: ${JSON.stringify(m.panelAt())} ${JSON.stringify(lw)}`);
   await put(); await fp1Grip(w, "tl", 5000, 5000);
-  assert(near(m.panelAt().w, L.INSP_LEAST, 0.6) && near(m.panelAt().h, w.mod.main.INSP_H_LEAST, 0.6) && near(m.panelAt().x + m.panelAt().w, 800, 0.6), "the least from the top left: its right and bottom stay");
+  const fsLeast2 = fsSnap(w, "tl", { x: 800 - L.INSP_LEAST, y: 600 - w.mod.main.INSP_H_LEAST, w: L.INSP_LEAST, h: w.mod.main.INSP_H_LEAST });
+  assert(near(m.panelAt().w, fsLeast2.w, 0.6) && near(m.panelAt().h, fsLeast2.h, 0.6) && near(m.panelAt().x + m.panelAt().w, 800, 0.6) && near(m.panelAt().y + m.panelAt().h, 600, 0.6), "the least from the top left (its first dots): its right and bottom stay");
   await put(); w.h.sharedWrites = []; await fp1Grip(w, "br", 5000, 5000);
   let P = m.panelAt();
   const mw = w.h.sharedWrites.filter(x => x[0] === "comet.insp.layout").at(-1)?.[1];
-  assert(inside(P) && near(P.w, Math.min(B.whi, cv.w - 400), 0.6) && near(P.y + P.h, cv.h, 0.6) && mw && near(mw.w, Math.min(B.whi, cv.w - 400), 1) && near(mw.h, cv.h - 200, 1),
-    `the most, drawn and written: ${JSON.stringify(P)} ${JSON.stringify(mw)} (60% of the window, the view's edge)`);
+  const fsMost = fsSnap(w, "br", { x: 400, y: 200, w: Math.min(B.whi, cv.w - 400), h: cv.h - 200 });
+  assert(inside(P) && fsRect(P, fsMost) && mw && near(mw.w, fsMost.w, 1) && near(mw.h, fsMost.h, 1),
+    `the most (its last dots), drawn and written: ${JSON.stringify(P)} ${JSON.stringify(mw)} (60% of the window, the view's edge)`);
   await put(); await fp1Grip(w, "tl", -5000, -5000);
   P = m.panelAt();
   assert(inside(P) && near(P.y, 0, 0.6) && near(P.x + P.w, 800, 0.6) && near(P.w, Math.min(B.whi, 800), 0.6), `the most from the top left, inside the view: ${JSON.stringify(P)}`);
@@ -12350,7 +12362,8 @@ const fp1Lines = (w, what) => {
   w.fire(w.byId("comet-inspector"), "on_window_mouse_move", { position: { x: 900 + 5000, y: 500 - 5000 }, pressed_button: "left", modifiers: {} });
   await w.frame(20);
   const dn = w.byId("comet-insp");
-  assert(m.edge && near(opv(dn, "left") + opv(dn, "w"), cv.w, 0.6) && near(opv(dn, "top"), 0, 0.6), `dragged past the top right corner: drawn inside the view as it goes (${opv(dn, "left")}, ${opv(dn, "top")})`);
+  const fsC = fsSnap(w, "move", { x: cv.w - 400, y: 0, w: 400, h: 400 });
+  assert(m.edge && near(opv(dn, "left"), fsC.x, 0.6) && opv(dn, "left") + opv(dn, "w") <= cv.w + 1e-6 && near(opv(dn, "top"), fsC.y, 0.6), `dragged past the top right corner: drawn inside the view (its last dots) as it goes (${opv(dn, "left")}, ${opv(dn, "top")})`);
   w.fire(w.byId("comet-inspector"), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: 5900, y: -4500 } });
   await w.frame(20);
   // A drag: drawn at most once a frame, nothing shared written and nothing laid out till the release, then one write.
@@ -12363,14 +12376,16 @@ const fp1Lines = (w, what) => {
   w.fire(w.byId("insp-grip:move"), "on_mouse_down:left", { button: "left", click_count: 1, position: { x: 900, y: 500 }, modifiers: {} });
   for (let i = 1; i <= 30; i++) { w.fire(w.byId("comet-inspector"), "on_window_mouse_move", { position: { x: 900 - i, y: 500 + i }, pressed_button: "left", modifiers: {} }); await w.frame(8); }
   await w.frame(20);
-  assert(m.edge && fp1Rect(m.panelAt(), 370, 230, 400, 400) && near(opv(w.byId("comet-insp"), "left"), 370, 1e-9), `the drag's place drawn (${JSON.stringify(m.panelAt())})`);
+  const fsP = fsSnap(w, "move", { x: 370, y: 230, w: 400, h: 400 }), fsN = new Set(Array.from({ length: 30 }, (_, i) => JSON.stringify(fsSnap(w, "move", { x: 400 - (i + 1), y: 200 + (i + 1), w: 400, h: 400 })))).size;
+  assert(m.edge && fsRect(m.panelAt(), fsP) && near(opv(w.byId("comet-insp"), "left"), fsP.x, 1e-9), `the drag's place drawn, on the dots (${JSON.stringify(m.panelAt())})`);
   assert.equal(w.h.sharedWrites.filter(x => x[0] === "comet.insp.layout").length, 0, "nothing shared written during the drag");
   assert.equal(lays, 0, "no layout during the drag");
-  assert(drawn >= 15 && drawn <= 18, `drawn at most once a frame: ${drawn} times for 30 steps over 260 ms`);
+  // ((FS) On the dots the place changes only fsN times in the 30 steps: drawn no more often, and at most once a frame.)
+  assert(drawn >= 1 && drawn <= Math.min(18, fsN + 1), `drawn at most once a frame: ${drawn} times for 30 steps over 260 ms (${fsN} places on the dots)`);
   assert(cv.busy(), "a gesture goes on (pictures wait)");
   w.fire(w.byId("comet-inspector"), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: 870, y: 530 } });
   await w.frame();
-  assert.deepEqual(w.h.sharedWrites.filter(x => x[0] === "comet.insp.layout").map(x => x[1]), [{ pin: true, at: "tl", x: 370, y: 230, w: 400, h: 400 }], "one write, at the release");
+  assert.deepEqual(w.h.sharedWrites.filter(x => x[0] === "comet.insp.layout").map(x => x[1]), [{ pin: true, at: "tl", x: Math.round(fsP.x), y: Math.round(fsP.y), w: 400, h: 400 }], "one write, at the release");
   assert(!m.edge && !cv.busy() && lays <= 1, `the release ends it (laid out ${lays} times: once at the most, when the free part's width changed)`);
   m.relayout = relayout; over.set_props = sp;
   // A move with no button held ends it (a release Herdr never told).
@@ -12600,7 +12615,8 @@ const fp1Lines = (w, what) => {
 // ---- within one frame, nothing laid out; Space 40% / 30%, the others solid, custom counts them, Save as preset keeps them ----
 {
   const mk = async (shared = {}, opts = {}) => {
-    const w = await world({ pics: [FAM], claim: true, ...opts, shared: { "comet.ticks": { tick_s: null }, ...shared } });
+    // ((FS) Tint off: these checks are the see-through's own; tests/mod/fs.mjs checks the wash on top.)
+    const w = await world({ pics: [FAM], claim: true, ...opts, shared: { "comet.ticks": { tick_s: null }, "comet.see.tint": false, ...shared } });
     await w.frame(); await w.frame(16);
     return w;
   };
@@ -12849,7 +12865,7 @@ const fp1Lines = (w, what) => {
   // Save as preset keeps them: a preset of one's own with 20% / 10%, read back with them, its words saying so.
   {
     // ((GR1) Dead boxes go, as every preset has it: custom here for the see-throughs alone.)
-    const w2 = await world({ pics: [FAM], claim: true, whole: false, shared: { "comet.see.nodes": 0.2, "comet.see.panels": 0.1 } });
+    const w2 = await world({ pics: [FAM], claim: true, whole: false, shared: { "comet.see.nodes": 0.2, "comet.see.panels": 0.1, "comet.see.tint": false } });
     await w2.frame();
     const disk = mkdtempSync(join(realpathSync(process.env.TMPDIR ?? "/tmp"), "comet-home."));
     w2.h.disk = disk;
@@ -13397,7 +13413,8 @@ const igWrites = w => w.h.sharedWrites.filter(x => x[0] === "comet.insp.layout")
   await w.frame();
   for (let i = 1; i <= 10; i++) { w.fire(w.byId("comet-inspector"), "on_window_mouse_move", { position: { x: 900 - 30 * i, y: 500 + 5 * i }, pressed_button: "left", modifiers: {} }); await w.frame(20); }
   P = m.panelAt();
-  assert(m.edge && near(P.x, Pd.x - 300, 0.6) && near(P.y, Pd.y + 50, 0.6) && near(opv(w.byId("comet-insp"), "left"), P.x, 1e-9) && sets > 0, `dragged on the grid with the pointer, drawn as it goes (${JSON.stringify(P)})`);
+  const fsG = fsSnap(w, "move", { ...Pd, x: Pd.x - 300, y: Pd.y + 50 }, false);
+  assert(m.edge && near(P.x, fsG.x, 0.6) && near(P.y, fsG.y, 0.6) && near(opv(w.byId("comet-insp"), "left"), P.x, 1e-9) && sets > 0, `dragged on the grid with the pointer (its corner on the dots), drawn as it goes (${JSON.stringify(P)})`);
   assert.equal(w.h.sharedWrites.filter(x => x[0].startsWith("comet.insp")).length, 0, "nothing shared written during the drag");
   w.fire(w.byId("comet-inspector"), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: 600, y: 550 } });
   await w.frame(20);
