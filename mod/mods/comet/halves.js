@@ -14,6 +14,7 @@ import { INSP_NAME, INSP_SMALL, INSP_ICON, KIND_ICON, procCols } from "./draw.js
 import { DID_ICON } from "./look.js";
 import { POINT_FADE } from "./point.js";
 import { agoOf } from "./history.js";
+import { CTL_BOX_H, CTL_R, CLEAR_W, CLEAR_W_PANE } from "./chrome.js";
 
 // The line's room (the line at its middle), its inset; a row's height and step (both Inspectors': 26 + 2 px); the rows
 // built past each edge of a half's view; history rows' strength (names, then times).
@@ -197,11 +198,12 @@ export function momentPlace(x, room) {
 // The 🧹 (a broom): ICON_CLEAR; its button for the tree viewport's bottom-left group (L2 places it). ANY: something to
 // clear (else dim). Its words on the hint line (main.js: kind "clear-history").
 export const ICON_CLEAR = "mods/comet/icons/broom.svg", CLEAR_S = 28 * U;
-export const clearEl = (act, any) => h_flex().id("tree-clear").flex_none().size(CLEAR_S).rounded(CLEAR_S / 2).items_center().justify_center().cursor_pointer()
-  .bg(alpha(FRAME_BG, 0.92)).border(1).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED).bg(RAISED))
+// ((P1) A rounded square as videos 26 and 35 draw it: 34 x 28 (a pane's 30), 8 px round, beside the Row life box.)
+export const clearEl = (act, any, pane = false) => h_flex().id("tree-clear").flex_none().w(pane ? CLEAR_W_PANE : CLEAR_W).h(CTL_BOX_H).rounded(CTL_R).items_center().justify_center().cursor_pointer()
+  .bg(alpha(FRAME_BG, 0.92)).border(1.3).border_color(FRAME_STROKE).hover(st => st.border_color(MUTED).bg(RAISED))
   .on_hover((on, cx) => act.hover({ id: "tree-clear", kind: "clear-history", any: Boolean(any) }, 3, on, cx, "tree-clear"))
   .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); act.press(cx); }).on_click((_e, cx) => act.clearHistory(cx))
-  .child(svg(ICON_CLEAR).size(15 * U).text_color(any ? MUTED : DIM));
+  .child(svg(ICON_CLEAR).size(15).text_color(any ? MUTED : DIM));
 
 // ---- (R2F-a) An ended process's row slides across the line into history (checklist 79 and 132; video 21 from 16.4 s):
 // as it ends its live row glides from where it was, down across the line, onto the top of the history stack, its live

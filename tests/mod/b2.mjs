@@ -80,8 +80,9 @@ if (on()) {
     assert(!r.stopped, `${k} goes on to Herdr`);
   }
   // A press on the monitor's parts stops before the block (window_drag would move the window); the top bar's empty part drags it.
+  // ((M7) P1's bar: the gear, the mark and Dock where? are rows of its "…" menu now; the "…" and find are the bar's.)
   const cat = FAM.procs.find(p => p.name === "cat");
-  for (const id of ["row:src/b.rs", "row:src", "map-scroll", "comet-inspector", "comet-files-inspector", "comet-hint", "top-gear", "top-back", "top-mark", "top-dock",
+  for (const id of ["row:src/b.rs", "row:src", "map-scroll", "comet-inspector", "comet-files-inspector", "comet-hint", "top-overflow", "top-find", "top-back",
     "top-close", "comet-body", "rowlife-more", "tree-clear", "list-text-more", `insp-proc:${cat.id}`]) {
     const n = w.byId(id);
     assert(n, `${id} drawn`);
@@ -160,18 +161,21 @@ if (on()) {
   assert.equal(m.sel, alertRow("~/.gitconfig"), `of several alerts, the newest (${m.sel})`);
   // The gear: comet's settings window (a dialog of comet's own).
   w.h.overlays.length = 0;
-  await w.click("top-gear");
+  await w.click(await w.viaMore("top-gear"));
   assert.equal(w.h.overlays.length, 1);
   assert.deepEqual([w.h.overlays[0].mod, w.h.overlays[0].kind, w.h.overlays[0].props.role], ["comet", "dialog", "settings"], "the gear: comet's settings");
   // The mark: watched all the time, on and off (comet-core always ID on|off), lit at once, before comet-core answers; a
   // picture made before the engine read the change doesn't turn it back.
-  const mark = () => { const icon = w.byId("top-mark").kidsResolved[0]; assert.equal(opv(icon, "src"), "mods/comet/icons/pin.svg");
-    return opv(icon, "text_color") === "#6fe3d3" && opv(w.byId("top-mark"), "bg") !== "#00000000" ? "on" : opv(icon, "text_color") === "#6f9a7e" ? "off" : "?"; };
-  { const t0 = w.tree(), n = w.byId("top-mark", t0);
+  // ((M7) P1's bar: the mark is the "…" menu's "Watched all the time" row, its icon and its state lit (cyan) while on.)
+  const mark = async () => { const id = await w.viaMore("top-mark"), i = id.slice(5), icon = w.byId(id).kidsResolved[0], st = w.byId(`menu-state-${i}`);
+    assert.equal(opv(icon, "src"), "mods/comet/icons/pin.svg");
+    return opv(icon, "text_color") === w.mod.look.CYAN && text(st) === "on" ? "on" : opv(icon, "text_color") === w.mod.look.MUTED && text(st) === "off" ? "off" : "?"; };
+  { const id = await w.viaMore("top-mark"), t0 = w.tree(), n = w.byId(id, t0);
     w.bubble(n, "on_mouse_down:left", { button: "left", click_count: 1, position: { x: 0, y: 0 }, modifiers: {} }, t0);
     w.bubble(n, "on_click", { click_count: 1, modifiers: {} }, t0); }
   w.draw();
-  assert.equal(mark(), "on", "the mark lit at once: watched all the time");
+  assert(m.overItems().find(x => x.id === "top-mark")?.lit === true, "the mark lit at once: watched all the time (before any frame)");
+  assert.equal(await mark(), "on", "the mark lit: watched all the time");
   await w.frame();
   assert.deepEqual(w.core.calls.filter(c => c[0] === "always").at(-1), ["always", RIFT, "on"]);
   const at1 = w.h.shared.get("comet.always.at");
@@ -181,22 +185,22 @@ if (on()) {
   w.core.push(stale);
   await w.frame();
   assert.equal(m.pic.seq, stale.seq);
-  assert.equal(mark(), "on", "a picture made before the engine read the change doesn't turn the mark back");
-  await w.hover("top-mark");
-  await w.click("top-mark");
+  assert.equal(await mark(), "on", "a picture made before the engine read the change doesn't turn the mark back");
+  await w.hover(await w.viaMore("top-mark"));
+  await w.click(await w.viaMore("top-mark"));
   await w.frame();
   assert.deepEqual(w.core.calls.filter(c => c[0] === "always").at(-1), ["always", RIFT, "off"], "a click on the mark flips it back");
-  assert.equal(mark(), "off");
+  assert.equal(await mark(), "off");
   const at2 = w.h.shared.get("comet.always.at"), writes = () => w.h.events.filter(e => e === "shared comet.always.at").length;
   assert(Number.isFinite(at2) && at2 >= at1 && writes() === 2, `comet.always.at written again for the change back (${writes()} writes)`);
   assert.equal(hintText(w), "rift is watched only while this monitor is open", "and says so, over the mark's own words");
-  await w.hover("top-mark", false);
+  await w.hover(await w.viaMore("top-mark"), false);
   await S.advance(2100);
   w.core.push({ ...stale, seq: stale.seq + 1, space: { ...stale.space, always: true } });
   await w.frame();
-  assert.equal(mark(), "on", "2 s on, the pictures say again");
+  assert.equal(await mark(), "on", "2 s on, the pictures say again");
   w.core.mode = "no_engine";
-  await w.click("top-mark");
+  await w.click(await w.viaMore("top-mark"));
   await w.frame();
   assert(w.core.calls.filter(c => c[0] === "always").length === 3 && writes() === 2, "a refused change writes no comet.always.at");
   w.core.mode = "ok";
@@ -335,7 +339,7 @@ if (section === 3 && (ONLY === null || ONLY === 3)) {
   assert.equal(w.core.calls.length, n, "not asked again before 10 s");
   await S.advance(1000);
   assert.equal(w.core.calls.length, n + 1);
-  await w.click("top-mark");
+  await w.click(await w.viaMore("top-mark"));
   await w.frame();
   assert(hintNow(w).includes("isn't installed"), "the mark says comet-core isn't there");
   noErrors(w);
@@ -345,9 +349,9 @@ if (section === 3 && (ONLY === null || ONLY === 3)) {
   assert.equal(w1.core.calls.length, 0, "nothing asked for another machine's space");
   assert.equal(text(w1.byId("map-notice")), "comet watches this machine onlyrift is on pc: its files aren't seen from here.");
   assert(text(w1.byId("comet-top")).includes("rift @pc"));
-  await w1.hover("top-mark");
+  await w1.hover(await w1.viaMore("top-mark"));
   assert.equal(hintText(w1), "rift is on pc: comet watches this machine's spaces only", "its mark says so");
-  await w1.hover("top-mark", false);
+  await w1.hover(await w1.viaMore("top-mark"), false);
   await S.closeCopy(w1.root);
   assert.deepEqual(w1.core.seen, [], "and no seen for it");
   noErrors(w1);
@@ -452,7 +456,7 @@ if (on()) {
     // The mark's always slow (34 s, past Herdr's 30 s for it): the mark goes back as it was and says comet-core was slow.
     const w = await tw({ pics: [FAM], claim: true }), m = w.monitor();
     w.core.sleep.always = 34000;
-    await w.click("top-mark");
+    await w.click(await w.viaMore("top-mark"));
     assert.equal(m.always, true, "lit at once");
     await S.advance(1000);
     assert.equal(m.always, true, "and while comet-core is asked");
@@ -541,10 +545,10 @@ if (on()) {
     const n = w.core.calls.length;
     await S.advance(60000);
     assert.equal(w.core.calls.length, n, "asked no more");
-    await w.hover("top-mark");
+    await w.hover(await w.viaMore("top-mark"));
     assert.equal(hintText(w), "rift is on another machine: comet watches this machine's spaces only", "its mark says so");
-    await w.hover("top-mark", false);
-    await w.click("top-mark");
+    await w.hover(await w.viaMore("top-mark"), false);
+    await w.click(await w.viaMore("top-mark"));
     assert(!w.core.calls.some(c => c[0] === "always") && hintText(w) === "comet watches this machine's spaces only", "the mark asks nothing");
     await S.closeCopy(w.root);
     assert.deepEqual(w.core.seen, [], "no seen for it");
@@ -696,11 +700,11 @@ const P50 = () => [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab:
 if (on()) {
   {
     const w = await tw({ pics: [FAM], panes: PANES(), focused: FOCUS, shared: { "comet.back": "ram" } });
-    await w.hover("top-dock");
+    await w.hover(await w.viaMore("top-dock"));
     assert(hintText(w).startsWith("Dock where? Beside the terminal you came from, or in another tab or space") && hintNow(w).endsWith("click  choose"));
-    await w.hover("top-dock", false);
+    await w.hover(await w.viaMore("top-dock"), false);
     w.h.ran.length = 0;
-    await w.click("top-dock");
+    await w.click(await w.viaMore("top-dock"));
     assert(w.monitor().menu?.kind === "dock" && w.monitor().menu.i === 0 && w.byId("comet-menu-dock"), "the dock button opens Dock where?, its first item first");
     await w.click(menuRow(w));
     assert.deepEqual(w.h.ran.map(x => x.name), ["pane.split", "pane.focus"], "split, the keyboard back (queued)");
@@ -718,7 +722,7 @@ if (on()) {
     await w.frame();
     w.h.ran.length = 0;
     w.h.focused = { ...FOCUS };
-    await w.click("top-dock");
+    await w.click(await w.viaMore("top-dock"));
     await w.click(menuRow(w));
     assert.deepEqual(w.h.ran.map(x => [x.name, x.args.pane ?? x.args.name]), [["pane.focus", made.pane], ["layout.switch", "ram"]], "already there: its pane gets the keyboard");
     await S.settle();
@@ -727,7 +731,7 @@ if (on()) {
     assert(pane.monitor.kb.is_focused(), "the pane's copy took the keyboard as it became the focused pane");
     w.h.focused = { ...FOCUS, pane: null, terminal: null };
     w.h.ran.length = 0;
-    await w.click("top-dock");
+    await w.click(await w.viaMore("top-dock"));
     await w.click(menuRow(w));
     assert(!w.h.ran.length && hintText(w) === "No pane to put it beside: open a terminal tab first");
     await S.closeCopy(pane);
@@ -738,7 +742,7 @@ if (on()) {
     const w = await tw({ pics: [FAM], panes: PANES(), focused: FOCUS });
     w.h.refuseSplit = true;
     w.h.ran.length = 0;
-    await w.click("top-dock");
+    await w.click(await w.viaMore("top-dock"));
     await w.click(menuRow(w));
     await w.frame(2100);
     assert(!w.h.ran.some(x => x.name === "layout.switch") && !w.h.shared.get("comet.panes"), "no switch, nothing recorded");
@@ -752,29 +756,31 @@ if (on()) {
     const m = w.monitor();
     assert(m.form === "pane" && m.space.id === RIFT && m.nav.myPane() === "p50" && m.nav.beside() === "p1", "its space its own; its pane from comet.panes");
     assert.deepEqual(w.core.calls[0], ["open", "--space", RIFT], "a pane opens its space as the layout does");
-    const top = w.byId("comet-top"), U = 1.25;
-    assert(near(opv(top, "h"), 27.2 * U) && opv(top.kidsResolved[0], "w") === 8 * U, "a smaller top bar, no room for the window's buttons");
+    // ((M7) P1's pane bar (video 36): 38 px tall (the layout's 52), no room for the window's buttons (a 1 px start), the
+    // logo, the space's name, find, the "…" (the mark, Look, the gear, follow, Dock where?, ⤢ in its menu) and ✕.)
+    const top = w.byId("comet-top");
+    assert(near(opv(top, "h"), 38) && opv(top.kidsResolved[0], "w") <= 1, `a smaller top bar, no room for the window's buttons (${opv(top, "h")}, ${opv(top.kidsResolved[0], "w")})`);
     assert.equal(m.geo.tier, "narrow", "(700 px: narrow)");
-    assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-chip", "top-path", "top-path:", "top-drag", "top-find", "top-missed", "top-mark", "top-look", "top-gear", "top-follow", "top-dock", "top-expand", "top-overflow", "top-close"],
-      "the chip, the path, the search bar's magnifier, the counts, the mark, the Look button, the gear, follow, the dock button, ⤢, the … and ✕ (no ← CATALYST; the kind chips in the files strip below wide)");
+    assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-logo", "top-path:", "top-drag", "top-find", "top-find-text", "top-overflow", "top-close"],
+      "the logo, the space's name, find, the … and ✕ (no ← CATALYST; the kind chips in the files strip below wide)");
     assert(!m.kb.is_focused(), "it doesn't take the keyboard as it starts");
     w.fire(w.tree().root, "on_mouse_move", { position: { x: 1, y: 1 }, modifiers: {} });
     assert(!w.tree().root.handlers.on_mouse_move && !m.kb.is_focused(), "nor when the pointer passes over it");
     await rowPress(w, "src/b.rs");
     assert(m.kb.is_focused(), "a press takes it");
-    await w.click("top-dock");
+    await w.click(await w.viaMore("top-dock"));
     await w.click(menuRow(w));
     assert(hintText(w).startsWith("This monitor is already beside your terminal"), "Dock where?'s first item in a pane: it's docked already");
     // ⤢: this monitor in its own layout (comet.back the layout shown, then the switch).
     w.h.shared.set("layout", "ram");
     w.h.ran.length = 0;
-    await w.click("top-expand");
+    await w.click(await w.viaMore("top-expand"));
     assert.equal(w.h.shared.get("comet.show"), undefined, "comet.show is gone");
     assert.equal(w.h.shared.get("comet.back"), "ram");
     assert.deepEqual(w.h.ran.map(x => [x.name, x.args.name]), [["layout.switch", "comet"]]);
-    await w.hover("top-expand");
+    await w.hover(await w.viaMore("top-expand"));
     assert(hintNow(w).endsWith("click  open it"), hintNow(w));
-    await w.hover("top-expand", false);
+    await w.hover(await w.viaMore("top-expand"), false);
     noErrors(w);
   }
   {
@@ -875,19 +881,21 @@ const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/U
 if (on()) {
   {
     const w = await tw({ spaces: [riftSpace(), API()], pics: [FAM], claim: true }), m = w.monitor();
-    await w.click("top-chip");
+    await w.click(await w.viaMore("top-chip"));
     assert(m.menu?.kind === "mark" && m.menu.i === 0 && w.byId("comet-menu-mark") && w.byId("menu-0") && w.byId("menu-1"), "the chip: the spaces, the marked one first");
     assert.deepEqual(m.menu.items.map(x => [x.label, x.marked]), [["rift", true], ["api", false]], "the marked one with comet's icon");
     const icons = w.tree().all.filter(n => n.kind === "svg" && n.ops.some(o => o[0] === "src" && o[1].endsWith("icons/comet.svg")));
-    assert(icons.length >= 3, `comet's icon on the chip and the rows (lit on the marked one): ${icons.length}`);
+    // ((M7) P1's bar has no chip (the space's name is the bar's path part; the spaces are the "…" menu's first row): the
+    // icon on the rows.)
+    assert(icons.length >= 2, `comet's icon on the rows (lit on the marked one): ${icons.length}`);
     assert(hintNow(w).includes("click  a row  \u00b7  a click outside closes it"), `the menu's ways on the hint line: ${hintNow(w)}`);
     await w.key("escape");
     assert(m.menu === null && !w.byId("comet-menu-mark") && m.sel === null, "Esc closes it, nothing else");
-    await w.hover("top-chip");
+    await w.hover(await w.viaMore("top-chip"));
     assert(hintText(w).startsWith("rift is the marked space") && hintNow(w).endsWith("click  mark another"), hintNow(w));
-    await w.hover("top-chip", false);
+    await w.hover(await w.viaMore("top-chip"), false);
     S.call(w.root, "event", cx => m.select("row:src/b.rs", cx));
-    await w.click("top-chip");
+    await w.click(await w.viaMore("top-chip"));
     await w.hover("menu-1");
     assert(hintText(w).startsWith("Mark api: the comet layout shows it (each pane shows its own space), and comet stops watching"), hintText(w));
     await w.hover("menu-1", false);
@@ -907,14 +915,18 @@ if (on()) {
     await w.frame();
     await w.frame();
     assert.equal(text(w.byId("top-tab:sp2")), "api", "the tab names it");
-    await w.click("top-chip");
+    await w.click(await w.viaMore("top-chip"));
     await clickAt(w, emptySpot(m));
     assert.equal(m.menu, null, "a click on the list closes the menu");
-    await w.click("top-chip");
+    await w.click(await w.viaMore("top-chip"));
     assert(m.menu?.kind === "mark", "(open)");
-    await w.click("top-chip");
-    assert.equal(m.menu, null, "the chip again closes it");
-    await w.click("top-chip");
+    // ((M7) P1's bar: the spaces' menu opens from the "…" (no chip to click again): the "…" gives its own menu in its place,
+    // and a second click closes that.)
+    await w.click("top-overflow");
+    assert.equal(m.menu?.kind, "overflow", "the \u2026 again: its own menu in the spaces' place");
+    await w.click("top-overflow");
+    assert.equal(m.menu, null, "and again: closed");
+    await w.click(await w.viaMore("top-chip"));
     const n = w.core.calls.length;
     await w.click(menuRow(w));
     assert(w.core.calls.length === n && hintText(w) === "api is the marked space already", hintText(w));
@@ -924,7 +936,7 @@ if (on()) {
     // Watched all the time: marking another space leaves the old one open.
     const w = await tw({ spaces: [riftSpace(), API()], pics: [{ ...FAM, space: { ...FAM.space, always: true } }], claim: true, always: [RIFT] }), m = w.monitor();
     await w.frame();
-    await w.click("top-chip");
+    await w.click(await w.viaMore("top-chip"));
     await w.click(`menu-${m.menu.items.findIndex(x => x.id === "sp2")}`);
     await w.frame(10);
     assert(!w.core.calls.some(c => c[0] === "close") && w.core.calls.some(c => c.join(" ") === "open --space sp2"), "no close for a space watched all the time");
@@ -958,7 +970,7 @@ if (on()) {
     const panes = [...PANES(), { pane: "p69", terminal: null, mod: "notes", tab: "tb7", title: "notes", name: null, focused: false, zoomed: false },
       { pane: "p70", terminal: "t70", tab: "tb7", title: "zsh", name: null, focused: true, zoomed: false }];
     const w = await tw({ spaces: [riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: true }, { id: "tb2", index: 2, name: "2", active: false }] }), API()], pics: [FAM], panes, focused: FOCUS, shared: { "comet.back": "ram" } }), m = w.monitor();
-    await w.click("top-dock");
+    await w.click(await w.viaMore("top-dock"));
     assert.deepEqual(m.menu.items.map(x => [x.kind, x.label]), [["beside", "Beside the terminal you came from"], ["head", "rift"], ["tab", "1"], ["tab", "2"], ["new", "New tab"],
       ["head", "api"], ["tab", "server"], ["new", "New tab"]], "its items");
     const box = w.byId("comet-menu-dock");
@@ -983,14 +995,18 @@ if (on()) {
     const panes = [...P50(), { pane: "p70", terminal: "t70", tab: "tb7", title: "zsh", name: null, focused: true, zoomed: false }];
     const w = await tw({ spaces: [riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: true }, { id: "tb2", index: 2, name: "2", active: false }] }), API()], pics: [FAM], props: { dock: "tok1" }, panes, focused: FOCUS, claim: false, slot: "p50", shared: B1TOK() }), m = w.monitor();
     w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
-    await w.click("top-dock");
+    await w.click(await w.viaMore("top-dock"));
     assert(m.menu?.kind === "dock" && w.byId("comet-menu-dock"), "the dock button in a pane: Dock where?");
-    await w.click("top-dock");
-    assert.equal(m.menu, null, "its button again closes it");
-    await w.click("top-dock");
+    // ((M7) P1's bar: Dock where? opens from the "…" (no button of its own to click again): the "…" gives its own
+    // menu in its place, and a second click closes that.)
+    await w.click("top-overflow");
+    assert.equal(m.menu?.kind, "overflow", "the \u2026: its own menu in Dock where?'s place");
+    await w.click("top-overflow");
+    assert.equal(m.menu, null, "and again: closed");
+    await w.click(await w.viaMore("top-dock"));
     await w.click("comet-hint");
     assert.equal(m.menu, null, "a press elsewhere (the hint line) closes it");
-    await w.click("top-dock");
+    await w.click(await w.viaMore("top-dock"));
     w.h.ran.length = 0;
     await w.click("menu-3");
     await S.advance(60);
@@ -999,7 +1015,7 @@ if (on()) {
     await S.closeCopy(w.root);
     const w2 = await tw({ spaces: [riftSpace(), API()], pics: [FAM], props: { dock: "tok1" }, panes: P50(), focused: FOCUS, claim: false, slot: "p50", shared: B1TOK() }), m2 = w2.monitor();
     w2.fire(w2.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
-    await w2.click("top-dock");
+    await w2.click(await w2.viaMore("top-dock"));
     w2.h.ran.length = 0;
     await w2.click(`menu-${m2.menu.items.findIndex(x => x.kind === "new" && x.space === "sp2")}`);
     assert.deepEqual(w2.h.ran.map(x => x.name), ["tab.new"]);
@@ -1012,7 +1028,7 @@ if (on()) {
     const w3 = await tw({ spaces: [riftSpace(), API()], pics: [FAM], props: { dock: "tok1" }, claim: false, slot: "p50", shared: B1TOK(), panes: [{ pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: true, zoomed: false },
         { pane: "p70", terminal: "t70", tab: "tb7", title: "zsh", name: null, focused: true, zoomed: false }], focused: { ...FOCUS, pane: "p50", terminal: null } }), m3 = w3.monitor();
     w3.fire(w3.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
-    await w3.click("top-dock");
+    await w3.click(await w3.viaMore("top-dock"));
     w3.h.ran.length = 0;
     await w3.click(`menu-${m3.menu.items.findIndex(x => x.kind === "tab" && x.tab === "tb7")}`);
     await S.advance(60);
@@ -1020,7 +1036,7 @@ if (on()) {
     assert.deepEqual(w3.h.ran.map(x => [x.name, x.args.pane]), [["pane.split", "p70"], ["pane.focus", "p70"]], "made there, the keyboard there, the old pane not closed");
     assert(hintText(w3).includes("this pane stays, as it's alone in its space's only tab and closing it would close the space"), hintText(w3));
     w3.fire(w3.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
-    await w3.click("top-dock");
+    await w3.click(await w3.viaMore("top-dock"));
     w3.h.ran.length = 0;
     await w3.click(`menu-${m3.menu.items.findIndex(x => x.kind === "tab" && x.tab === "tb1")}`);
     assert(!w3.h.ran.length && hintText(w3) === "The monitor is in rift › 1 already", hintText(w3));
@@ -1040,7 +1056,8 @@ if (on()) {
 if (on()) {
   {
     const w = await tw({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes: P50(), focused: FOCUS, claim: false, slot: "p50", shared: B1TOK() });
-    for (const id of ["row:src/b.rs", "map-scroll", "comet-hint", "top-gear", "rowlife-more"]) {
+    // ((M7) P1's bar: the gear is a row of the "…" menu; the "…" is the bar's.)
+    for (const id of ["row:src/b.rs", "map-scroll", "comet-hint", "top-overflow", "rowlife-more"]) {
       w.h.focused = { ...FOCUS };
       w.bubble(w.byId(id), "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {}, ...evAt(w, spot(w.monitor(), "src/b.rs")) });
       assert.equal(w.h.focused.pane, "p50", `a press on ${id} reaches Herdr's pane wrapper: the comet pane focused`);
@@ -1086,8 +1103,11 @@ if (on()) {
     const used = () => { const top = w.byId("comet-top"), kids = top.kidsResolved.filter(k => typeof k !== "string");
       return kids.reduce((a, k) => a + (opv(k, "w") ?? opv(k, "min_w") ?? 0), 0) + (opv(top, "gap") ?? 0) * (kids.length - 1); };
     const ORDER = ["top-missed", "top-expand", "top-gear", "top-look", "top-mark", "top-follow", "top-dock"];
-    const bgOf = () => JSON.stringify(w.byId("top-follow")?.ops.find(o => o[0] === "bg")), bgs = {};
-    let gave = 0;
+    // ((M7) P1's bar: a pane's six buttons are rows of the "…" menu at every width (none gives way any more); follow's light
+    // is its row's (icon and state cyan while it follows), drawn while the menu is open.)
+    // (A pane 260 px tall draws the rows of the menu that fit: a row not drawn is read from the menu's own list.)
+    const followLit = async () => { const id = await w.viaMore("top-follow"), i = id.slice(5), st = w.byId(`menu-state-${i}`);
+      return st ? opv(st, "text_color") === w.mod.look.CYAN && text(st) === "on" : m.menu?.items?.[i]?.lit === true; };
     for (const follow of [false, true]) for (const track of [false, true]) {
       // ((M6b) Re-aimed: round 2's follow is the list's (R2F-e: the crosshair turns the list's follow to wait or back on,
       // lit while it follows: main.js treeFollow, followOn), not the free map's canvas.followOn.)
@@ -1098,32 +1118,34 @@ if (on()) {
         // ((M6b) 260 px tall: the rows overflow the pane, so the tree's follow can wait (a list that fits follows again).)
         await w.resize(W, 260);
         const ids = w.ids(x => x.startsWith("top-")), say = `${W} px, follow ${follow ? "on" : "off"}${track ? ", tracking" : ""}`;
-        assert(["top-chip", "top-close", ...(track ? ["top-track", "top-track-x"] : [])].every(x => ids.includes(x)), `${say}: the chips and the ✕ stay (${ids})`);
+        assert(["top-path:", "top-overflow", "top-close", ...(track ? ["top-track", "top-track-x"] : [])].every(x => ids.includes(x)), `${say}: the space's name, the …, the ✕ (and the tracking chip) stay (${ids})`);
         assert(used() <= W + 1e-6, `${say}: nothing past the bar's right edge (${used()})`);
-        const kept = ORDER.filter(x => ids.includes(x)), gone = ORDER.length - kept.length;
-        assert.deepEqual(kept, ORDER.slice(gone), `${say}: a pane's buttons go in one order (${ids})`);
-        gave = Math.max(gave, gone);
+        assert(!ORDER.some(x => ids.includes(x)) && ORDER.filter(x => x !== "top-missed").every(x => m.overItems().some(it => it.id === x)), `${say}: a pane's buttons in the … menu (${ids})`);
         // ((M6b) By the follow as drawn: on the tree a list that fits follows again by itself (R2F-e).)
-        if (ids.includes("top-follow")) (bgs[m.followOn()] ??= new Set()).add(bgOf());
+        assert.equal(await followLit(), m.followOn(), `${say}: the … menu's Follow lit only while following`);
+        if (m.menu) await w.click("top-overflow");
       }
     }
-    assert(gave >= 5, `(the narrowest gave most of a pane's buttons away: ${gave})`);
-    assert(bgs.false?.size === 1 && bgs.true?.size === 1 && ![...bgs.true].some(b => bgs.false.has(b)), "the crosshair lit only while following");
     // ((M6b) Waiting, the pane made tall enough for every row: the list fits, so it follows again, and its crosshair is
     // lit at once (list.js changed() tells main.js followLight; before, the light stayed off until the bar was redrawn).)
     await w.resize(600, 260);
     if (m.followOn()) { S.call(w.root, "event", cx => m.toggleFollow(cx)); await w.frame(); }
-    assert(!m.followOn() && bgs.false.has(bgOf()), `(follow waiting, the crosshair unlit: ${bgOf()})`);
+    assert(!m.followOn() && !(await followLit()), "(follow waiting, its row unlit)");
+    // ((M7) The "…" menu open while the list comes to fit: its Follow row lit at once.)
     await w.resize(600, 900);
-    assert(m.followOn() && m.list.scroll.max <= 0 && bgs.true.has(bgOf()), `a list that comes to fit follows again, its crosshair lit at once (${bgOf()})`);
+    const fi = m.menu?.kind === "overflow" ? m.menu.items.findIndex(x => x.id === "top-follow") : -1;
+    assert(m.followOn() && m.list.scroll.max <= 0 && fi >= 0 && text(w.byId(`menu-state-${fi}`)) === "on", `a list that comes to fit follows again, its row lit at once (${fi >= 0 ? text(w.byId(`menu-state-${fi}`)) : "no menu"})`);
+    await w.click("top-overflow");
     if (m.followOn()) { S.call(w.root, "event", cx => m.toggleFollow(cx)); await w.frame(); }
     S.setShared("comet.track", { space: RIFT, terminal: "t1", label: "&1 kiro cargo test --workspace", at: 3 });
     const chipIcon = () => { const t = w.tree(), c = w.byId("top-track", t), x = w.byId("top-track-x", t);
       return t.all.find(n => n.kind === "svg" && w.ancestors(n, t).includes(c) && !w.ancestors(n, t).includes(x)) ?? null; };
-    for (const [W, small] of [[380, false], [300, true], [260, true]]) {
+    // ((M7) P1's pane bar keeps its left part clear of the middle, where Herdr draws its grip for moving panes (topbar.js
+    // leftMost): the chip's words in a pane 1,200 px wide, its icon where they don't fit.)
+    for (const [W, small] of [[1200, false], [300, true], [260, true]]) {
       await w.resize(W, 900);
       const ids = w.ids(x => x.startsWith("top-")), words = text(w.byId("top-track"));
-      assert(["top-chip", "top-track", "top-track-x", "top-close"].every(x => ids.includes(x)) && used() <= W + 1e-6, `${W} px, tracking: the chips and the ✕ stay, nothing past the edge (${ids})`);
+      assert(["top-path:", "top-track", "top-track-x", "top-close"].every(x => ids.includes(x)) && used() <= W + 1e-6, `${W} px, tracking: the space's name, the chip and the ✕ stay, nothing past the edge (${ids})`);
       if (small) assert(opv(chipIcon(), "src") === "mods/comet/icons/terminal.svg" && words === "", `${W} px: the tracking chip at its icon and ✕ (${JSON.stringify(words)})`);
       else assert(!chipIcon() && words.startsWith("tracking"), `${W} px: the tracking chip keeps its words (${JSON.stringify(words)})`);
     }
@@ -1178,11 +1200,11 @@ if (on()) {
     await w.resize(1800, 1100);
     await S.advance(200);
     w.h.ran.length = 0;
-    await w.click("top-dock");
+    await w.click(await w.viaMore("top-dock"));
     await w.click(menuRow(w));
     assert(!w.h.ran.length && hintText(w).startsWith("The monitor isn't open yet: the dock button puts it beside"), hintText(w));
     await w.frame(3500);
-    await w.click("top-dock");
+    await w.click(await w.viaMore("top-dock"));
     await w.click(menuRow(w));
     assert.deepEqual(w.h.ran.map(x => x.name), ["pane.split", "pane.focus"], "open: the dock docks");
     await S.advance(60);
@@ -1281,7 +1303,7 @@ if (on()) {
     const w = await tw({ pics: [FAM], panes: PANES(), focused: FOCUS, shared: { "comet.back": "ram" } });
     w.h.commandLag = 180;
     w.h.ran.length = 0;
-    await w.click("top-dock");
+    await w.click(await w.viaMore("top-dock"));
     await w.click(menuRow(w));
     await S.advance(400);
     await w.frame();
@@ -1293,7 +1315,7 @@ if (on()) {
     // (#53) A comet pane comet.panes doesn't name already in that tab: the dock makes a new one, recorded.
     const panes = [{ pane: "p40", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }, ...PANES()];
     const w = await tw({ pics: [FAM], panes, focused: FOCUS, shared: { "comet.back": "ram" } });
-    await w.click("top-dock");
+    await w.click(await w.viaMore("top-dock"));
     await w.click(menuRow(w));
     await S.advance(60);
     const token = w.h.ran.find(x => x.name === "pane.split").args.props.dock, made = w.h.splits.at(-1).pane;
@@ -1314,7 +1336,8 @@ if (on()) {
     const w = await tw({ pics: [FAM], claim: false }), m = w.monitor();
     let t = await w.frame();
     const insp = () => w.byId("comet-inspector");
-    assert(text(insp()).startsWith("rift"), "nothing picked: the space");
+    // ((M7) P1 item 4: the head is the videos' `◎ N`, the running count (chrome.js procsHead), no space name.)
+    assert(w.byId("insp-head") && text(w.byId("insp-head")) === String((m.D?.procs ?? []).filter(p => p && !p.group && p.running).length), `nothing picked: the head, the list's running count (${text(w.byId("insp-head"))})`);
     assert(w.ids(x => x.startsWith("insp-proc:")).length >= 6, "its processes listed");
     const cargo = FAM.procs.find(p => p.name === "cargo");
     await w.click(`insp-proc:${cargo.id}`);
@@ -1395,7 +1418,7 @@ if (on()) {
 if (on()) {
   const w = await tw({ pics: [CAT] });
   await w.frame();
-  await w.click("top-gear");
+  await w.click(await w.viaMore("top-gear"));
   const spec = w.h.overlays.at(-1);
   const win = S.open(w.mod.main.default, spec.props);
   w.h.copies.get([...w.h.copies.keys()].at(-1)).copy.props = { ...spec.props, overlay: "ov1" };
@@ -1470,7 +1493,7 @@ if (on()) {
 const U = 1.25;
 // Comet's settings window over world W, opened from its gear: its parts by id, a click on one (the monitor drawn after).
 async function settingsWin(w, overlay = "ov1") {
-  await w.click("top-gear");
+  await w.click(await w.viaMore("top-gear"));
   const spec = w.h.overlays.at(-1), win = S.open(w.mod.main.default, spec.props);
   w.h.copies.get([...w.h.copies.keys()].at(-1)).copy.props = { ...spec.props, overlay };
   const W = { win, t: null };
@@ -1513,7 +1536,7 @@ if (run57) {
   const w = await tw({ pics: [FAM], panes: PANES(), focused: FOCUS, shared: { "comet.back": "ram" } });
   w.h.commandLag = 180;
   w.h.ran.length = 0;
-  await w.click("top-dock");
+  await w.click(await w.viaMore("top-dock"));
   await w.click(menuRow(w));
   await S.advance(60);
   assert(w.monitor().nav.docking, "the dock waits for its pane");
@@ -1584,7 +1607,7 @@ if (run68) {
   const m = w.monitor();
   await call(w, cx => { w.monitor().closeLook(cx); w.monitor().filters.openMenu(cx); });
   assert(m.filters.menu && !m.menu, "e opens the kind chips' menu");
-  await w.click("top-chip");
+  await w.click(await w.viaMore("top-chip"));
   await w.frame();
   assert(m.menu?.kind === "mark" && !m.filters.menu, "the mark chip's list opens and the kind menu closes");
   m.filters.openMenu(w.cx ?? null);
@@ -1862,7 +1885,7 @@ if (run88) {
   await w.frame(600);
   const m = w.monitor(), F = m.filters, none = { find: "", good: "", kinds: null, count: null, whole: true, typing: false, menu: null };
   const state = () => ({ find: F.find, good: F.good, kinds: F.kinds, count: F.count, whole: F.whole, typing: F.typing, menu: F.menu });
-  const shiftA = () => w.click("top-whole");
+  const shiftA = async () => w.click(await w.viaMore("top-whole"));
   // On rift: "cargo" searched, a comet fewer, then the kinds' menu opened.
   await w.click("top-find");
   for (const ch of "cargo") await w.key(ch, { key_char: ch });
@@ -1925,7 +1948,7 @@ if (run90) {
   const m = w.monitor();
   assert(m.space?.id === "sp2" && m.nav.opened, "api marked, its monitor open");
   w.h.ran.length = 0;
-  await w.click("top-dock");
+  await w.click(await w.viaMore("top-dock"));
   await w.click(menuRow(w));
   await S.advance(60);
   assert.deepEqual(w.h.ran.map(x => [x.name, x.args.pane ?? x.args.name]), [["pane.focus", "p50"], ["layout.switch", "ram"]], "the comet pane in that tab gets the keyboard: no pane.split");
@@ -1974,7 +1997,7 @@ if (run91) {
   await w.frame(); await w.frame(10); await w.frame(600);
   assert.equal(m.state, "lone", "(PS) another space marked: it stays as it said");
   w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
-  await w.click("top-chip");
+  await w.click(await w.viaMore("top-chip"));
   m.menu.i = m.menu.items.findIndex(x => x.id === "sp2");
   await w.click(menuRow(w));
   await w.frame(); await w.frame(10); await w.frame(600);
@@ -2636,7 +2659,7 @@ if (run116) {
     await w.frame();
     w.h.shared.set("layout", "ram");
     w.h.ran.length = 0;
-    await w.click("top-expand");
+    await w.click(await w.viaMore("top-expand"));
     await w.frame(10);
     assert.equal(w.h.shared.get("comet.mark")?.space, RIFT, "⤢: the pane's space marked first");
     assert.deepEqual(w.h.ran.map(x => [x.name, x.args.name]), [["layout.switch", "comet"]], "then the layout (which shows the same space)");
@@ -2884,9 +2907,9 @@ if (on()) {
   const w = await tw({ pics: [CAT] });
   await w.frame();
   const m = w.monitor(), name = v => v.constructor.name;
-  await w.hover("top-gear");
+  await w.hover(await w.viaMore("top-gear"));
   assert.deepEqual(w.rendered.map(name), ["HintPart"], "a hover on the top bar: the hint line only");
-  await w.hover("top-gear", false);
+  await w.hover(await w.viaMore("top-gear"), false);
   // ((M6b) No OverPart: it was redrawn for the pinned Inspector (the old harness's comet.insp pin); round 2b pins nothing.)
   const MAP = ["CirclesPart", "FilesPart", "LightPart", "LinesPart", "MapPart", "MetersPart", "TailsPart", "WorldPart"];
   S.call(w.root, "event", cx => m.select("row:src/diff.rs", cx, { reveal: true }));
@@ -3011,11 +3034,13 @@ if (on()) {
     const w = await tw({ pics: [FAM], zoom: z, size: [2000, 1100] });
     const top = w.byId("comet-top"), first = top.kidsResolved[0];
     assert.equal(opv(first, "w"), Math.ceil(100 / z), `zoom ${z}: ${Math.ceil(100 / z)} px for the window buttons (100 points)`);
-    assert.deepEqual(top.kidsResolved.slice(1, 4).map(k => S.idOf(k)), ["top-chip", "top-tabs", "top-path"], "the chip, the tabs, the path");
+    // ((M7) P1 item 1, the videos' bar: the logo and "comet", the tabs, the space's name, find, the chips, the "…" (the
+    // whole space, missed N, the mark, Look, the gear, follow, Dock where? in its menu), ← CATALYST and ✕.)
+    assert.deepEqual(top.kidsResolved.slice(1, 5).map(k => S.idOf(k)).filter(Boolean), ["top-logo", "top-word", "top-tabs"], "the logo, comet's name, the tabs");
     const tabIds = w.ids(x => x.startsWith("top-tab"));
     assert(tabIds[0] === "top-tabs" && tabIds.includes(`top-tab:${RIFT}`) && tabIds.at(-2) === "top-tab:mac" && tabIds.at(-1) === "top-tab-name:mac", `the tabs: ${tabIds}`);
-    assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-chip", ...tabIds, "top-path", "top-path:", "top-drag", "top-find", "top-find-text", "top-kind:read", "top-kind:write", "top-kind:new", "top-kind:gone", "top-kind:alert",
-      "top-whole", "top-missed", "top-mark", "top-look", "top-gear", "top-follow", "top-dock", "top-back", "top-close"], "the parts in order");
+    assert.deepEqual(w.ids(x => x.startsWith("top-")), ["top-logo", "top-word", ...tabIds, "top-path:", "top-find", "top-find-text", "top-chips", "top-kind:read", "top-kind:write", "top-kind:new", "top-kind:gone", "top-kind:alert",
+      "top-drag", "top-missed", "top-overflow", "top-back", "top-close"], "the parts in order (P1's bar)");
     assert.equal(text(w.byId("top-kind:alert")), "1", "the ⚠ chip's count");
     assert.equal(text(w.byId("top-missed")), "missed 120");
     assert.equal(text(w.byId("top-back")), "CATALYST");
@@ -3028,7 +3053,8 @@ if (on()) {
     const top = w1.byId("comet-top");
     assert.equal(opv(top.kidsResolved[0], "w"), 16 * U, "a 16 px margin");
     assert.deepEqual(w1.ids(x => x.startsWith("top-win-")), ["top-win-min", "top-win-max", "top-win-close"], "minimize, maximize and close");
-    assert.equal(S.idOf(top.kidsResolved.at(-1)), "top-win-close", "at the right end");
+    // ((M7) P1's bar ends with its right padding: the last part drawn is the close button.)
+    assert.equal(S.idOf(top.kidsResolved.filter(k => S.idOf(k)).at(-1)), "top-win-close", "at the right end");
     for (const [id, command, words] of [["top-win-min", "window.minimize", "Minimize the window"], ["top-win-max", "window.maximize", "Maximize the window, or back"],
       ["top-win-close", "window.close", "Close the window"]]) {
       await w1.hover(id);
@@ -3188,7 +3214,8 @@ if (on()) {
   const m = w.monitor(), D = m.D, byId = new Map(FAM.procs.map(p => [p.id, p]));
   const rows = () => w.ids(x => x.startsWith("insp-proc:")).map(x => x.slice(10));
   assert.deepEqual(rows(), D.procs.map(p => String(p.id)), "a row for each process of the list, in its order");
-  assert.equal(text(w.byId("insp-list-label")), "comets", "under the space's name, 'comets'");
+  // ((M7) P1 item 4: no "comets" label under the head (the videos' `◎ N` only).)
+  assert(!w.byId("insp-list-label"), "no 'comets' label");
   const on = new Set(rows()), nearest = id => { for (let u = byId.get(id).parent, n = 0; u && n < 64; u = byId.get(u)?.parent, n++) if (on.has(u)) return u; return null; };
   D.procs.forEach((p, i) => {
     const up = nearest(p.id);
@@ -3255,7 +3282,8 @@ if (run83) {
   }
   // The chip: "tracking &2 nvim" right of the mark chip, with its ✕.
   const ids = w.ids(x => x.startsWith("top-"));
-  assert.deepEqual(ids.slice(0, 3), ["top-chip", "top-track", "top-track-x"], `the chip beside the mark's (${ids.slice(0, 4)})`);
+  // ((M7) P1's bar: the chip right of the space's name (the mark's chip went into the "…" menu).)
+  assert.deepEqual(ids.slice(ids.indexOf("top-path:"), ids.indexOf("top-path:") + 3), ["top-path:", "top-track", "top-track-x"], `the chip beside the space's name (${ids})`);
   assert(text(w.byId("top-track")).startsWith("tracking &2 nvim"), text(w.byId("top-track")));
   await w.hover("top-track");
   assert(text(w.byId("hint-text")).startsWith("Tracking &2 nvim: comet shows only what runs in that terminal"), text(w.byId("hint-text")));
@@ -3525,13 +3553,10 @@ if (run96) {
       assert.deepEqual(lit(), [L.alpha(L.FG, 0.12), L.alpha(L.FG, 0.55), L.FG], `${say}: lit`);
       assert(used() <= W + 1e-6, `${say}: nothing past the bar's right edge (${used()}: ${w.byId("comet-top").kidsResolved.filter(k => typeof k !== "string").map(k => `${S.idOf(k) ?? k.kind}=${Math.round(opv(k, "w") ?? opv(k, "min_w") ?? 0)}`)})`);
       // (Round 2b: below wide the ⚠ chip is the files strip's, not the bar's.)
-      assert(["top-chip", "top-close", ...(track ? ["top-track", "top-track-x"] : [])].every(x => ids.includes(x)), `${say}: the chips and the ✕ stay (${ids})`);
-      const kept = ORDER.filter(x => ids.includes(x));
-      assert.deepEqual(kept, ORDER.slice(ORDER.length - kept.length), `${say}: a pane's buttons go in the one order (${ids})`);
-      if (kept.length < ORDER.length) assert(!ids.some(x => x === "top-whole" || x.startsWith("top-kind:")), `${say}: the other filters gave way first (${ids})`);
-      // ((LM1) With the Look button, ⤢ gives way at 600 px too (^b M stays).)
-      if (W === 600 && !track) assert(ORDER.slice(2).every(x => ids.includes(x)), `600 px: a pane's buttons all there but missed's count and ⤢ (${ids})`);
-      if (track && W >= 460) assert(text(w.byId("top-track")).startsWith("tracking"), `${say}: the tracking chip keeps its words`);
+      // ((M7) P1's pane bar: the space's name, the "…" and the ✕ stay (and the tracking chip); a pane's buttons and the whole
+      // space are rows of the "…" menu at every width, nothing gives way out of the bar (the chip's words: section 8).)
+      assert(["top-path:", "top-overflow", "top-close", ...(track ? ["top-track", "top-track-x"] : [])].every(x => ids.includes(x)), `${say}: the space's name, the …, the ✕ (and the chip) stay (${ids})`);
+      assert(!ORDER.some(x => ids.includes(x)) && !ids.includes("top-whole") && ORDER.filter(x => x !== "top-missed").every(x => m.overItems().some(it => it.id === x)), `${say}: a pane's buttons in the … menu (${ids})`);
     }
   }
   // (The kept magnifier's room comes out of the tracking chip's words first, as the mark chip's name is cut only past
@@ -3539,7 +3564,10 @@ if (run96) {
   S.setShared("comet.track", TRACK);
   await w.resize(680, 900);
   // (On the tree the chip keeps its first letter here: the bar's parts differ below wide.)
-  assert(text(w.byId("top-chip")).startsWith("r") && text(w.byId("top-chip")).length >= 2 && text(w.byId("top-track")) === "tracking\u2026" && used() <= 680 + 1e-6, `680 px, tracking: the tracking chip's words go first, the mark chip keeps some of its name (${JSON.stringify([text(w.byId("top-chip")), text(w.byId("top-track"))])})`);
+  // ((M7) P1's pane bar keeps its left part clear of the middle (topbar.js leftMost): the space's name is cut first, then
+  // the tracking chip goes to its icon. At 680 px: the name keeps its first letter, the chip and its ✕ stay, nothing past
+  // the edge.)
+  assert(text(w.byId("top-path:")).startsWith("r") && w.byId("top-track") && w.byId("top-track-x") && used() <= 680 + 1e-6, `680 px, tracking: the name cut first, the chip kept (${JSON.stringify([text(w.byId("top-path:")), text(w.byId("top-track"))])})`);
   // Its text on the hint line, first; a click opens the field (typing), Esc leaves it as the magnifier again, f opens it.
   for (const [W, words] of [[600, `Search: cargo \u00b7 ${N} process`], [340, "Search: cargo"]]) {
     await w.resize(W, 900);
@@ -3779,7 +3807,8 @@ if (on()) {
 if (on()) {
   const w = await tw({ pics: [FAM], claim: false }), m = w.monitor();
   await w.frame();
-  const top = async (id, want, right) => { await w.hover(id); const s = hintText(w); assert(want.test(s), `${id}: ${s}`); if (right) assert(hintNow(w).endsWith(right), `${id}: ${hintNow(w)}`); await w.hover(id, false); };
+  // ((M7) P1's bar: the mark and the gear are rows of the "…" menu, their words on the hint line as their own.)
+  const top = async (id, want, right) => { const el = await w.viaMore(id); await w.hover(el); const s = hintText(w); assert(want.test(s), `${id}: ${s}`); if (right) assert(hintNow(w).endsWith(right), `${id}: ${hintNow(w)}`); await w.hover(el, false); if (el !== id && m.menu) await w.click("top-overflow"); };
   await top("top-kind:alert", /^1 alert since you last looked: cat \(pid 5120\), which kiro ran touched ~\/\.ssh\/id_ed25519$/, "click  show the newest");
   await top("top-missed", /^missed 120: the watcher dropped that many events because comet-core fell behind/);
   await top("top-mark", /^Watched all the time: off · rift is watched only while this monitor is open$/, "click  turn it on");
@@ -3822,7 +3851,8 @@ if (on()) {
   w.core.push(less);
   await w.frame(); await w.frame();
   assert(!m.L.row.has("src/d.rs") && m.sel === null, `the pick gone with its row (${m.sel})`);
-  assert(text(w.byId("comet-inspector")).startsWith("rift"), "the Inspector shows the space");
+  // ((M7) P1 item 4: nothing picked, the Inspector is the list under its `◎ N` head (no space name).)
+  assert(w.byId("insp-head") && w.ids(x => x.startsWith("insp-proc:")).length > 0, "the Inspector shows the list again");
   noErrors(w);
   }
   pass("(verify #11's b parts, on the tree) the hint line: the ⚠ chip, missed N, the mark, the gear and ← CATALYST in words with their click; a message over a row's words stays with the pointer gone to nothing, until it's on another row or 6 s pass; a picture without the picked file: the pick goes, the Inspector shows the space");
@@ -3860,14 +3890,15 @@ if (on()) {
   // The kind chips: the boxes' icons; a click shows that kind alone, again all; ⌘-click takes one out and puts it back.
   const icons = ["read", "write", "new", "gone"].map(k => opv(svgOf(w.byId(`top-kind:${k}`)), "src"));
   assert.deepEqual(icons, ["mods/comet/icons/eye.svg", "mods/comet/icons/pencil.svg", "mods/comet/icons/plus.svg", "mods/comet/icons/close.svg"], "eye, pencil, plus, ✕");
-  const bg = k => opv(w.byId(`top-kind:${k}`), "bg");
-  assert.equal(bg("read"), bg("write"), "(none lit while every kind shows)");
+  // ((M7) P1's chips (the videos'): each kind its own tint; the picked one lit by its frame, 1.6 px in its colour.)
+  const lit = k => opv(w.byId(`top-kind:${k}`), "border") === 1.6;
+  assert(!lit("read") && !lit("write"), "(none lit while every kind shows)");
   await w.click("top-kind:read");
   assert.deepEqual(F.kinds, ["read"], "a click: read alone");
-  assert.notEqual(bg("read"), bg("write"), "the picked chip lit");
+  assert(lit("read") && !lit("write"), "the picked chip lit");
   await w.click("top-kind:read");
   assert.equal(F.kinds, null, "a second click: all");
-  assert.equal(bg("read"), bg("write"), "none lit again");
+  assert(!lit("read") && !lit("write"), "none lit again");
   await w.click("top-kind:write", 1, { platform: true });
   assert.deepEqual(F.kinds, ["read", "new", "gone"], "⌘-click takes one out");
   await w.click("top-kind:write", 1, { platform: true });
@@ -3883,7 +3914,7 @@ if (on()) {
   assert.deepEqual(menu.kidsResolved.map(k => S.idOf(k)), ["kind-menu:read", "kind-menu:write", "kind-menu:new", "kind-menu:gone"]);
   await w.click("kind-menu:new");
   assert.deepEqual([F.kinds, F.menu, w.byId("kind-menu")], [["new"], null, null], "a click on a row: that kind alone, the menu closed");
-  assert.notEqual(bg("new"), bg("read"), "its chip lit");
+  assert(lit("new") && !lit("read"), "its chip lit");
   await w.click("top-kind:new");
   assert.equal(F.kinds, null);
   noErrors(w);
@@ -3984,7 +4015,7 @@ if (run99) {
     assert.deepEqual([m.space?.id, F.good, F.going, timers(), m.pic], ["sp2", Q, null, 1, null], "moved: api's own pattern, rift's pass gone, the one timer still waiting");
     // (The old timer fires, then something is redrawn before api's first picture: no timer asked for by a pass that went.)
     await w.frame(FL.GO_ON_MS);
-    await w.hover("top-gear"); await w.hover("top-gear", false);
+    await w.hover(await w.viaMore("top-gear")); await w.hover(await w.viaMore("top-gear"), false);
     await w.frame(FL.GO_ON_MS);
     assert.deepEqual([F.going, timers()], [null, 0], "the old timer found nothing going: none left, none asked for");
     delete w.core.errors.next;
@@ -4322,20 +4353,20 @@ if (run101) {
 if (on()) {
   const w = await tw({ pics: [FAM], claim: true }), m = w.monitor(), M = w.mod.main;
   await w.frame();
-  assert(w.byId("top-look") && !w.byId("look-menu"), "the palette button in the top bar, the menu closed");
-  const topIds = w.ids(x => x.startsWith("top-"));
-  assert.equal(topIds.indexOf("top-look") + 1, topIds.indexOf("top-gear"), "left of the gear");
-  await w.moveTo(["top-look"]);
-  assert.deepEqual([m.H?.text, m.H?.click], ["The look", "the menu"], "its words: The look · click: the menu");
-  await w.moveTo([]);
-  const overlays = w.h.overlays.length, unlit = opv(w.byId("top-look"), "bg");
-  await w.click("top-look");
+  // ((M7) P1's bar: the Look is the "…" menu's row right before the gear's, its words its own; its menu opens under the
+  // "…" (its place and sizes: p1.mjs b2).)
+  assert(w.byId("top-overflow") && !w.byId("top-look") && !w.byId("look-menu"), "the … in the top bar, the menu closed");
+  const moreIds = m.overItems().map(x => x.id);
+  assert.equal(moreIds.indexOf("top-look") + 1, moreIds.indexOf("top-gear"), "the … menu's Look row right before the gear's");
+  await w.hover(await w.viaMore("top-look"));
+  assert.equal(m.H?.text, "The look", "its words: The look");
+  await w.click("top-overflow");
+  const overlays = w.h.overlays.length;
+  await w.click(await w.viaMore("top-look"));
   const menu = w.byId("look-menu");
   assert(menu && m.look, "a click opens it");
   assert.equal(w.h.overlays.length, overlays, "comet's own menu: no Herdr overlay (nothing dimmed)");
-  assert.equal(opv(menu, "right"), Math.max(8 * U, m.menuAt.look), `under the button: its right edge at the button's (${m.menuAt.look})`);
   assert(has(menu, "absolute") && opv(menu, "top") > 0, "drawn over the monitor, below the top bar");
-  assert(opv(w.byId("top-look"), "bg") === w.mod.look.RAISED && unlit !== w.mod.look.RAISED, "the button lit while it's open");
   // A switch: a click changes it at once (the map laid out again in that click), the menu staying.
   const L0 = m.L;
   assert(m.L.tries.glow === false, "(no glow at first)");
@@ -4346,43 +4377,43 @@ if (on()) {
   assert(w.byId("look-menu") && m.look, "the menu stays open after a click on an item");
   await w.click("look-row:glow");
   assert(m.L.tries.glow === false && m.look, "(glow off again, the menu still open)");
-  // Closing: the button again; a press outside it.
-  await w.click("top-look");
-  assert(!m.look && !w.byId("look-menu") && opv(w.byId("top-look"), "bg") === unlit, "the button again closes it, the button unlit");
-  await w.click("top-look");
+  // Closing: ((M7) the "…" again, its own menu in the Look's place, then closed;) a press outside it.
+  await w.click("top-overflow");
+  assert(!m.look && !w.byId("look-menu"), "the … again closes it");
+  if (m.menu) await w.click("top-overflow");
+  await w.click(await w.viaMore("top-look"));
   await w.press("comet-body");
   assert(!m.look && !w.byId("look-menu"), "a press outside it closes it");
   // One menu at a time: opening it closes the kinds' menu.
   await call(w, cx => m.filters.openMenu(cx));
   assert(m.filters.menu && w.byId("kind-menu"), "(the kinds' menu)");
-  await w.click("top-look");
+  await w.click(await w.viaMore("top-look"));
   assert(m.look && !m.filters.menu && !w.byId("kind-menu"), "it closes the kinds' menu");
-  await w.click("top-look");
+  await w.click(await w.viaMore("top-look"));
   noErrors(w);
   // A short pane: the rows that fit; the wheel moves them, to the last row.
-  const p = await tw({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes: P50(), focused: FOCUS, size: [700, 420], claim: false, shared: B1TOK() });
+  // ((M7) 340 px tall: P1b's Look menu (28 px rows, the videos' px) fits all 8 of B2's rows in 420.)
+  const p = await tw({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes: P50(), focused: FOCUS, size: [700, 340], claim: false, shared: B1TOK() });
   const pm = p.monitor(), D = p.mod.draw, Lk = p.mod.look;
   await p.frame();
-  await p.click("top-look");
+  await p.click(await p.viaMore("top-look"));
   const shownRows = () => p.ids(x => x.startsWith("look-row:"));
   const all = M.TREE_LOOK.length, r0 = shownRows();
   assert(pm.look && r0.length >= 2 && r0.length < all, `a short pane: the rows that fit (${r0.length} of ${all})`);
-  assert(r0.length * (D.LOOK_ROW + 2 * U) + 34 * U <= 420 - Lk.PANE_TOP_H - Lk.PANE_HINT_H, "they fit above the hint line");
+  assert(r0.length * 30 + 34 <= 340 - pm.barH() - pm.hintH() - 8, `they fit above the hint line (${r0.length} rows of 28 px, 2 apart)`);
   p.fire(p.byId("look-menu"), "on_scroll_wheel", { delta: { x: 0, y: -40 } });
   await p.frame();
   const r1 = shownRows();
   assert(r1[0] !== r0[0] && r1[0] === r0[1], `the wheel: a row further (${r0[0]} -> ${r1[0]})`);
   for (let i = 0; i < all && !shownRows().includes("look-row:presets"); i++) { p.fire(p.byId("look-menu"), "on_scroll_wheel", { delta: { x: 0, y: -40 } }); await p.frame(); }
   assert(shownRows().includes("look-row:presets"), "the wheel reaches the last row (the presets)");
-  // A narrowing pane's buttons: the gear gives way before the Look button.
-  let lookAlone = 0;
-  for (let W = 360; W <= 760; W += 8) {
-    await p.resize(W, 420);
+  // ((M7) A narrowing pane's buttons: obsolete with P1's bar, where the gear and the Look are both "…" rows at every width;
+  // what stays: at every width they're the menu's, nothing of them in the bar.)
+  for (let W = 360; W <= 760; W += 40) {
+    await p.resize(W, 340);
     const ids = p.ids(x => x.startsWith("top-"));
-    assert(!(ids.includes("top-gear") && !ids.includes("top-look")), `${W} px: the gear goes first (${ids})`);
-    if (ids.includes("top-look") && !ids.includes("top-gear")) lookAlone++;
+    assert(!ids.includes("top-gear") && !ids.includes("top-look") && ["top-look", "top-gear"].every(x => pm.overItems().some(it => it.id === x)), `${W} px: the gear and the Look in the … menu (${ids})`);
   }
-  assert(lookAlone > 0, `(some widths keep the Look button without the gear: ${lookAlone})`);
   noErrors(p);
   pass("(verify #139's menu mechanics, on the tree) the Look menu: the palette button left of the gear (its words: The look · the menu) opens comet's own menu under it, no overlay, the button lit; a click on an item changes it in the click, the menu staying; closed by the button again (unlit) or a press outside; it closes the kinds' menu; a short pane's rows that fit, the wheel moving them to the last; a narrowing pane's gear giving way before the Look button");
 }
@@ -4398,7 +4429,7 @@ if (on()) {
   const panelBgs = () => ["comet-inspector", "comet-files-inspector"].map(id => opv(w.byId(id), "bg"));
   const washed = Lk.see(Lk.FRAME_BG, 0.3);
   assert(Lk.tinted() && panelBgs().every(b => b === washed), `(Tint on at first: both Inspectors washed, ${panelBgs()})`);
-  await w.click("top-look");
+  await w.click(await w.viaMore("top-look"));
   let n0 = w.h.sharedWrites.length;
   w.bubble(w.byId("look-row:see-tint"), "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
   w.bubble(w.byId("look-row:see-tint"), "on_click", { click_count: 1, modifiers: {} });
@@ -4414,13 +4445,13 @@ if (on()) {
   await w.click("look-row:see-tint");
   assert.deepEqual(w.h.sharedWrites.slice(n0), [["comet.see.tint", true]], "again: one write, on");
   assert(panelBgs().every(b => b === washed), "washed again by the next frame");
-  await w.click("top-look");
+  await w.click(await w.viaMore("top-look"));
   noErrors(w);
   // Settings › Map's Tint row: one write, the monitor drawn again within one frame.
   const w2 = await tw({ pics: [FAM], claim: true, shared: see });
   await w2.frame(); await w2.frame(16);
   const bgs2 = () => ["comet-inspector", "comet-files-inspector"].map(id => opv(w2.byId(id), "bg"));
-  await w2.click("top-gear");
+  await w2.click(await w2.viaMore("top-gear"));
   const spec = w2.h.overlays.at(-1);
   assert(spec, "the settings window asked for");
   const win = S.open(w2.mod.main.default, spec.props);
@@ -4512,7 +4543,7 @@ if (on()) {
   }
   {
     const w = await mk(), m = w.monitor();
-    await w.click("top-look");
+    await w.click(await w.viaMore("top-look"));
     for (const [what, id] of [["cable width thick", "look-opt:width:thick"], ["glow", "look-row:glow"], ["moving dots", "look-row:grid-motion"],
       ["rows see-through", "look-more:see-nodes"], ["panels see-through", "look-more:see-panels"], ["tint", "look-row:see-tint"]]) await shows(w, `${what} (Look menu)`, () => w.click(id));
     await shows(w, "a preset (Look menu)", () => w.click("look-preset:Default"));

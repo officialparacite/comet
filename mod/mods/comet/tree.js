@@ -29,7 +29,7 @@
 // objects and ids from the layout before (L.how: fresh, kept, patched).
 import { tries } from "./comets.js";
 import { procColor } from "./hues.js";
-import { U, RED, textW } from "./look.js";
+import { U, RED, textW, num } from "./look.js";
 
 // ((B2-X) The Map choice went with boxes mode (round 2): the tree is the only map.)
 // The `group` switch in shared comet.try: on when absent.
@@ -649,7 +649,7 @@ export function treeLayout(pic, o = {}) {
     if (PL2.more) {
       const m = [];
       for (const k of PL2.more) membersUnder(k, m);
-      out.push({ key: key === "/" ? "/\u2064more" : key === "" ? "\u2064more" : `${key}/\u2064more`, a: `${cur.a}/\u2064more`, depth: depth + 1, parent: key, name: `+${PL2.more.length} more`, up: r,
+      out.push({ key: key === "/" ? "/\u2064more" : key === "" ? "\u2064more" : `${key}/\u2064more`, a: `${cur.a}/\u2064more`, depth: depth + 1, parent: key, name: `+${num(PL2.more.length)} more`, up: r,
         kind: "more", node: null, chain: null, space: null, pinned: false, manual: false, tag: kt, lvl: kl, members: m, gray: false, listed: false, busy: null, group: 0, folded: 0, more: PL2.more.length, gnodes: PL2.more });
     }
     // (Remembered rows not shown (gray), and opened by hand, its listing.)
@@ -745,7 +745,7 @@ export function treeLayout(pic, o = {}) {
   // ---- the rows at their places (L2 places them on screen; these are the drawing's world places until then), every
   // row ending at the tree's right edge, a gap before each tree after the first; rows of the layout before kept by key.
   const spaceName = s => s?.name || s?.folder?.slice(s.folder.lastIndexOf("/") + 1) || "space";
-  const needOf = r => r.lvl0 * INDENT + 2 * ROW_PAD + CHEV_W + ICON + ICON_GAP + textW(r.name + (r.group ? ` \u00d7${r.group}` : ""), NAME_SIZE) + KIND_W + BADGE_W;
+  const needOf = r => r.lvl0 * INDENT + 2 * ROW_PAD + CHEV_W + ICON + ICON_GAP + textW(r.name + (r.group ? ` \u00d7${num(r.group)}` : ""), NAME_SIZE) + KIND_W + BADGE_W;
   const seenKey = new Set(), list = [];
   for (const r of out) {
     if (seenKey.has(r.key)) continue;

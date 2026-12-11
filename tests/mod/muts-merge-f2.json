@@ -74,8 +74,8 @@
  [
   "M1 the … menu empty (moved from muts-ftop: ftop's skipped sections went)",
   "main.js",
-  "return (this.overGone ?? []).filter(id => all[id])",
-  "return [].filter(id => all[id])"
+  "hint: { kind: \"find\" }, run: cx => a.find(cx) },\n    };\n    return (this.overGone ?? []).filter(id => all[id])",
+  "hint: { kind: \"find\" }, run: cx => a.find(cx) },\n    };\n    return [].filter(id => all[id])"
  ],
  [
   "M10 the chips without their counts (moved from muts-ftop: ftop's skipped sections went)",

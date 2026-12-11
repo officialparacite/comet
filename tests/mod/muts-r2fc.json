@@ -68,8 +68,8 @@
  [
   "R2FC11 no badge in the files Inspector's head",
   "files.js",
-  ".when(Boolean(F?.left), e => e.child(leftEl(",
-  ".when(false, e => e.child(leftEl("
+  "kids.push(filesHead(rows.length, F?.left ? leftEl(",
+  "kids.push(filesHead(rows.length, false ? leftEl("
  ],
  [
   "R2FC12 the badge's id not in filesIds",
@@ -80,8 +80,8 @@
  [
   "R2FC13 no badge on the files strip",
   "list.js",
-  "kids.push(...stripCount(n, leftOf(this.m.pic), b.w, 29,",
-  "kids.push(...stripCount(n, null, b.w, 29,"
+  "kids.push(...stripCount(n, leftOf(this.m.pic), b.w, 32,",
+  "kids.push(...stripCount(n, null, b.w, 32,"
  ],
  [
   "R2FC14 the hint's numbers swapped",

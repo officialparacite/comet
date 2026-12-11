@@ -19,6 +19,8 @@ import { shortDigits } from "./tree.js";
 import { ROW_SPRING } from "./treedraw.js";
 import { lifeOf, lifeEl } from "./life.js";
 import { POINT_FADE } from "./point.js";
+import { stripNum } from "./chips.js";
+import { filesHead, TREE_HEAD } from "./chrome.js";
 // ((H2) The halves: live files above a fixed line, history below it (halves.js).)
 import { halfLine, halfList, kindsEls, HIST_NAME, HIST_TIME } from "./halves.js";
 import { agoOf } from "./history.js";
@@ -30,7 +32,7 @@ export const FILES_NAME = 13 * U * INSP_K, FILES_SMALL = 12 * U * INSP_K, FILES_
 // ((P3b) A row 28 px below the one before, the videos' pitch (real_view3 file_list `* 28`, a 26 px hover band), in
 // their own px as the history rows (halves.js HALF_ROW, HALF_GAP) and the comet list's (draw.js LIST_ROW, LIST_GAP).)
 export const FILES_ROW = 26, FILES_GAP = 2, FILES_STEP = FILES_ROW + FILES_GAP, FILES_SPARE = 3;
-export const FILES_HEAD = 44 * U, FILES_BORDER = 1.5 * U, FILES_PX = 16 * U, FILES_PY = 12 * U;
+export const FILES_HEAD = TREE_HEAD, FILES_BORDER = 1.5 * U, FILES_PX = 16 * U, FILES_PY = 12 * U;
 export const FILES_TOP = FILES_BORDER + FILES_PY + FILES_HEAD + FILES_GAP;
 // ((P3) A px a row's room leaves for Herdr's rounding: a run of glyphs is as wide as its advances' sum rounded up to a
 // whole px.)
@@ -66,7 +68,9 @@ export function leftEl(id, left, size, hover, pad = 6 * U) {
 // The files strip's count (L2's list.js stripEl, 44 px wide, the count at TOP) with the budget's badge under it when
 // LEFT (leftOf): the count a little higher then, the badge above the strip's line.
 export function stripCount(n, left, w, top, hover) {
-  const count = div().absolute().left(0).w(w).flex().justify_center().text_size(13).text_color(MUTED).child(compact(n));
+  // ((P1) The videos' count: whole with its separators under 10,000 (`1,285`), compact from there (chips.js stripNum);
+  // 12 px, 10.5 px when it's 5 letters or more.)
+  const words = stripNum(n), count = div().absolute().left(0).w(w).h(16).flex().items_center().justify_center().text_size([...words].length > 4 ? 10.5 : 12).text_color(MUTED).child(words);
   if (!left) return [count.top(top)];
   const it = { id: "list-left", kind: "files-left", n: left.n, sent: left.sent };
   return [count.top(top - 7), div().absolute().left(0).top(top + 9).w(w).flex().justify_center().child(leftEl("list-left", left, 9, (on, cx) => hover(it, on, cx), 4))];
@@ -456,12 +460,10 @@ export function filesInspector(F, act, w, o = {}) {
   // ((P3) The rows' room: the panel less its padding and its border (names were clipped by the kinds column: `…rcgu.(`),
   // less a px for Herdr's rounding of a run of glyphs up to whole px.)
   const inner = w - 2 * FILES_PX - 2 * FILES_BORDER - FILES_ROUND, rows = F?.rows ?? [], W = F?.list ?? filesWindow(rows.length, filesBoxH(NaN), 0), kids = [];
-  kids.push(h_flex().id("files-head").h(FILES_HEAD).flex_none().items_center().gap(8 * U).pr(PIN_S + 4 * U)
-    .on_hover((on, cx) => act.hover({ id: "files-head", kind: "files-head", n: rows.length }, 2, on, cx))
-    .child(svg(ICON.file).flex_none().size(16 * U).text_color(MUTED))
-    .child(div().flex_none().text_size(FILES_TITLE).font_weight(700).text_color(rows.length ? FG : DIM).child(num(rows.length)))
-    // ((R2F-c) The touched files comet-core left out of the picture (its budget): a small gray badge, its words in the hint bar.)
-    .when(Boolean(F?.left), e => e.child(leftEl("files-left", F.left, FILES_SMALL, (on, cx) => act.hover({ id: "files-left", kind: "files-left", n: F.left.n, sent: F.left.sent }, 3, on, cx)))));
+  // ((P1) The videos' head (real-wide at 11 s): `🗋 N live files` at 14 px over a thin line, no pin (chrome.js filesHead).)
+  // ((R2F-c) The touched files comet-core left out of the picture (its budget): a small gray badge, its words in the hint bar.)
+  kids.push(filesHead(rows.length, F?.left ? leftEl("files-left", F.left, FILES_SMALL, (on, cx) => act.hover({ id: "files-left", kind: "files-left", n: F.left.n, sent: F.left.sent }, 3, on, cx)) : null,
+    (on, cx) => act.hover({ id: "files-head", kind: "files-head", n: rows.length }, 2, on, cx)));
   // ((LF) Each row at its place in the list, gliding there on its top spring when rows come or go above it (the rows
   // below a row that went close up, no jump); the scroll moves the list's items at once. ((P3) Only when F.glide allows
   // it (main.js filesDescribe: glideOK): a new row placed on a moving row's way, or one passing another, and all are
@@ -490,7 +492,8 @@ export function filesInspector(F, act, w, o = {}) {
     .on_mouse_down("left", (_e, cx) => act.press(cx))
     .child(v_flex().id("files-scroll").size_full().px(FILES_PX).py(FILES_PY).gap(FILES_GAP).overflow_hidden().children(kids));
   // (Its title moves it, every edge and corner resizes it, as the process Inspector's: panel.js frameGrips, its own drag.)
-  el = el.children(frameGrips("files", o.grips ?? act)).child(filesPin(Boolean(o.pin), act, o.see));
+  // ((P1) No pin: tree mode's (round 2b: nothing is pinned).)
+  el = el.children(frameGrips("files", o.grips ?? act));
   if (o.dragging) el = el.on_window_mouse_move((e, cx) => (o.grips ?? act).frameMove(e, cx)).on_window_mouse_up("left", (_e, cx) => (o.grips ?? act).frameUp(cx));
   return el;
 }

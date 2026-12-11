@@ -2,7 +2,7 @@
  ["comment only (must survive)", "main.js", "// the space shown when it opened, or a mod pane beside a terminal (props", "// the space shown when it opened, or a mod pane next to a terminal (props"],
  ["L1 the button's click does nothing", "draw.js", ".on_click((_e, cx) => act.look(cx)), side, \"top-look\");", ".on_click((_e, _cx) => null), side, \"top-look\");"],
  ["L2 the button never lit", "draw.js", "btn(\"top-look\", side, true).bg(T.look ? RAISED : CLEAR)", "btn(\"top-look\", side, true).bg(CLEAR)"],
- ["L3 the menu at the window's right edge, not under its button", "main.js", "right: this.menuAt?.look ?? this.menuAt?.more ?? 8 * U, see: this.see.panels }", "right: this.menuAt?.more ?? 8 * U, see: this.see.panels }"],
+ ["L3 the menu at the window's right edge, not under its button", "main.js", "right: this.menuAt?.look ?? this.menuAt?.more ?? 8 * u, see: this.see.panels, tree }", "right: this.menuAt?.more ?? 8 * u, see: this.see.panels, tree }"],
  ["L4 a switch from the menu not laid out in the click", "main.js", "    if (this.pic) this.relaySoon(cx);\n    this.lookPart.set_props({ key: this.pk });\n  }\n  // (TR1) The see-throughs", "    this.lookPart.set_props({ key: this.pk });\n  }\n  // (TR1) The see-throughs"],
  ["L10 a press outside leaves it open", "main.js", "    else { if (this.menu) this.closeMenu(cx); if (this.look) this.closeLook(cx); }", "    else { if (this.menu) this.closeMenu(cx); }"],
  ["L11 e's menu stays under it", "main.js", "    if (this.filters.menu) { this.filters.menu = null; this.kinds.set_props({ key: this.pk }); }\n    this.look = { from: 0 };", "    this.look = { from: 0 };"],

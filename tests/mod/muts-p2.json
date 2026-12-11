@@ -28,7 +28,7 @@
  ["P2-26 a gray row's line the darker one", "treedraw.js", "  if (r.gray) return { frame: DEAD_LINE,", "  if (r.gray) return { frame: DEAD_CARD_LINE,"],
  ["P2-27 a gray chevron muted green", "treedraw.js", "text_color(c.chev ?? (c.icon === RED ? RED : MUTED))", "text_color(c.icon === RED ? RED : MUTED)"],
  ["P2-28 the +N pill gray and dim", "treedraw.js", ".bg(see(V.list ? RAISED : r.gray ? DEAD_CARD : CARD_BG, V.see))", ".bg(see(r.gray ? DEAD_CARD : CARD_BG, V.see))"],
- ["P2-29 the +N without its separator", "treedraw.js", "const label = V.list ? `+${num(r.folded)}` : `+${r.folded}`", "const label = `+${r.folded}`"],
+ ["P2-29 the +N without its separator", "treedraw.js", "const label = `+${num(r.folded)}`, bw", "const label = `+${r.folded}`, bw"],
  ["P2-30 the +N pill where a kind icon would be", "treedraw.js", "end = V.list && !k ? ROW_PAD : ROW_PAD + KIND_W + 4 * U;", "end = ROW_PAD + KIND_W + 4 * U;"],
  ["P2-31 the +N's line the row's", "treedraw.js", ".border_color(V.list ? FRAME_STROKE : c.frame)", ".border_color(c.frame)"],
  ["P2-32 a gray row's border thin", "treedraw.js", "LIST_PLAIN_W = 1.2, LIST_GRAY_W = 1.3;", "LIST_PLAIN_W = 1.2, LIST_GRAY_W = 1.2;"],

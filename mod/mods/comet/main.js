@@ -61,6 +61,13 @@ import { Filters } from "./filter.js";
 import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, TRACK, MARK, OPEN, OPEN_TIMEOUT } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow } from "./flow.js";
+// ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
+import { BAR_H, BAR_H_PANE, MENU_ROW_H, HINT_TEXT, moreMenuEl, chromeOf } from "./topbar.js";
+import { lookSizes, lookFit } from "./draw.js";
+import { chipsColumn } from "./chips.js";
+import { TREE_HEAD } from "./chrome.js";
+import { INSP_HEAD, LIST_LABEL_H } from "./draw.js";
+import { KIND_MENU_WORDS } from "./draw.js";
 import { flowTails, flowCircles, flowBeams, prismIn, pillarOut } from "./flowdraw.js";
 // ((PT) Pointing: what the pointer rests on lights what's linked to it; the lists and the tree hold still under it.)
 import { Pointing, pointedOf, samePoint, linked, listHold, holdList, treeHold, heldTree, POINT_DWELL_MS, TREE_GRACE_MS } from "./point.js";
@@ -74,7 +81,7 @@ import { KEEP_MS } from "./look.js";
 import { alpha } from "./look.js";
 // ((M5) The stepper reads comet.rowlife by its own steps (chips.js: a value off its steps shows as 10 s); the tree and the
 // history by the tree's rule (tree.js rowLifeOf): one key, the same value for every value the settings write.)
-import { chipCounts, chipsStack, FLASH_MS, ROWLIFE_KEY, ROWLIFE_STEPS, rowLifeOf as stepLifeOf, lifeWords, stepOf, rowLifeStepper } from "./chips.js";
+import { chipCounts, FLASH_MS, ROWLIFE_KEY, ROWLIFE_STEPS, rowLifeOf as stepLifeOf, lifeWords, stepOf, rowLifeStepper } from "./chips.js";
 // (C2) The chip flash's second draw, a frame after its rise (the fade then runs natively).
 const CHIP_FRAME_MS = 34;
 import { joinPics, joinMark, pollIds } from "./join.js";
@@ -1095,13 +1102,20 @@ export class Monitor {
   // ((T2) The safety limit's words while a step is on (null: off), for the hint bar's right side (its drawer's to show).)
   safeWords() { return this.safe?.step > 0 && safetyOf(shared(SAFETY)) ? SAFE_WORDS[this.safe.step] : null; }
   // ((T2b) The hint bar: drawHint's line, and while a step of the safety limit is on its words at the right side in
-  // amber, over whatever the line has there (the header's own ground under them), so they always show.)
+  // amber, over whatever the line has there (the header's own ground under them), so they always show. (P1b) In tree
+  // mode at the line's own size: its 13 px words, 16 px in (draw.js hintLine's TREE), not the old 1.25x.)
   hintNow(cx) {
     const el = this.drawHint(cx), words = this.safeWords();
     if (!words) return el;
-    const pane = this.form === "pane";
-    return el.child(div().id("hint-safety").absolute().right(0).top(0).h_full().flex().items_center().pl(16 * U).pr((pane ? 10 : 24) * U)
-      .bg(lookSee(HEADER_BG, this.see.panels)).text_size(13 * U).whitespace_nowrap().text_color(AMBER).child(words));
+    const SB = this.safeBox();
+    return el.child(div().id("hint-safety").absolute().right(0).top(0).h_full().flex().items_center().pl(SB.pl).pr(SB.pr)
+      .bg(lookSee(HEADER_BG, this.see.panels)).text_size(SB.size).whitespace_nowrap().text_color(AMBER).child(words));
+  }
+  // ((M7) The safety words' box on the hint line: its padding and text size (P1b: the hint bar's 13 px and 16 px a side in
+  // tree mode), for hintNow's drawing and drawHint's room for the line's own words (P4), so the two agree.)
+  safeBox() {
+    const pane = this.form === "pane", tree = this.treeOn();
+    return { pl: tree ? 16 : 16 * U, pr: tree ? 16 : (pane ? 10 : 24) * U, size: tree ? HINT_TEXT : 13 * U };
   }
   // ((T2b) The tree's own settings (shared comet.rowlife, comet.foldto, comet.safety; C2's settings window writes them): a
   // change lays the map out again at once (render watches them), not at the next picture or tick.)
@@ -1195,7 +1209,8 @@ export class Monitor {
     if (what.map || what.top) this.prune();
     // ((PT) What's pointed at, linked on the new layout.)
     if (what.map) this.pointTake(cx);
-    if (what.top) { this.top.set_props({ key: this.pk }); this.kinds?.set_props({ key: this.pk }); }
+    // ((M7) An open menu with the bar: the "…" menu's rows say the bar's states (overNow).)
+    if (what.top) { this.top.set_props({ key: this.pk }); this.kinds?.set_props({ key: this.pk }); if (this.menu) this.menuPart.set_props({ key: this.pk }); }
     // ((FTop) The kind chips' counts changed with the map (a picture, a box's ticks running out): the bar again. ((M7) The
     // kinds menu with it, as with the bar's own redraw: it hangs under the chips, whose widths follow their counts; since
     // SPEED-2b the chips count live files, so most busy pictures change them.)
@@ -1482,6 +1497,7 @@ export class Monitor {
   // ((FTop2) The "…" menu's rows: each part that gave way (draw.js topBar told which, this.overGone), with its icon, one
   // short word (its words on the hint line, as the part's own), and what its click does.)
   overItems() {
+    if (this.treeOn()) return this.moreItems();
     const F = this.filters, a = this.act, missed = this.pic?.missed ?? 0, on = this.always ?? this.pic?.space?.always ?? false;
     const all = {
       "top-missed": { label: `missed ${num(missed)}`, icon: null, hint: { kind: "missed" } },
@@ -1497,6 +1513,31 @@ export class Monitor {
     };
     return (this.overGone ?? []).filter(id => all[id]).map(id => ({ kind: "overflow", id, ...all[id] }));
   }
+  // ((P1) Tree mode's "…" menu (topbar.js treeTopBar names its ids, this.overGone): every control with no place of its own
+  // in the videos' bar, each with its name, its state (on / off, the choice now: STATE) and the part's own words on the
+  // hint line (HINT); its click does what the part's click did (RUN; SUB: it opens a menu of its own).)
+  moreItems() {
+    const F = this.filters, a = this.act, pane = this.form === "pane", missed = this.pic?.missed ?? 0;
+    const always = Boolean(this.always ?? this.pic?.space?.always ?? false), follow = Boolean(this.followOn()), whole = Boolean(F.bar().whole), onOff = v => v ? "on" : "off";
+    const all = {
+      spaces: { label: pane ? "Space shown" : "Marked space", icon: ICON.comet, state: this.space ? shown(this.pic?.space?.name ?? this.space.name) : "none", hint: { kind: "chip" }, run: cx => a.markList(cx), sub: true },
+      whole: { label: "Whole space", icon: ICON.expand, state: onOff(whole), lit: whole, hint: { kind: "whole" }, run: cx => a.whole(cx) },
+      "top-mark": { label: "Watched all the time", icon: ICON.pin, state: onOff(always), lit: always, hint: { kind: "mark" }, run: cx => a.mark(cx) },
+      "top-look": { label: "Look", icon: ICON.palette, state: this.lookPresetNow()?.name ?? "custom", hint: { kind: "look" }, run: cx => a.look(cx), sub: true },
+      "top-gear": { label: "Settings", icon: ICON.gear, state: null, hint: { kind: "gear" }, run: cx => a.settings(cx) },
+      "top-follow": { label: "Follow", icon: ICON.crosshair, state: onOff(follow), lit: follow, hint: { kind: "follow" }, run: cx => a.follow(cx) },
+      "top-dock": { label: "Dock where?", icon: ICON.dock, state: pane ? "a pane" : "own layout", hint: { kind: "dock" }, run: cx => a.dockMenu(cx), sub: true },
+      "top-expand": { label: "Own layout", icon: ICON.panel, state: null, hint: { kind: "expand" }, run: cx => a.expand(cx) },
+      "top-missed": { label: "Missed events", icon: ICON.alert, state: num(missed), hint: { kind: "missed" } },
+      kinds: { label: "Kinds", icon: ICON.eye, state: F.kinds ? F.kinds.map(k => KIND_MENU_WORDS[k]).join(", ") : "all", lit: Boolean(F.kinds), hint: { kind: "kinds-all" }, run: cx => F.openMenu(cx), sub: true },
+    };
+    return (this.overGone ?? []).filter(id => all[id]).map(id => ({ kind: "overflow", id, ...all[id] }));
+  }
+  // ((P1) The bar's and the hint line's heights: tree mode's are the videos' (topbar.js), boxes mode's as before.)
+  chrome() { const pane = this.form === "pane";
+    return chromeOf(pane, this.treeOn(), pane ? { top: PANE_TOP_H, hint: PANE_HINT_H, x: PANE_EDGE, y: PANE_EDGE } : { top: TOP_H, hint: HINT_H, x: EDGE, y: GAP }); }
+  barH() { return this.chrome().top; }
+  hintH() { return this.chrome().hint; }
   // The kind chips' counts (tabs.js kindCounts) for the picture shown and its visible set, kept while they're the same.
   counts() {
     // ((SPEED-2b, checklist 108) On the tree map the live files by kind (tabs.js LiveCounts: as of the layout's clock and
@@ -1529,14 +1570,16 @@ export class Monitor {
   }
   // ((C2) For L2: the chips stacked in the files strip, as the bar has them (drawn there below wide).)
   // (Drawn with the bar's flashes, chipFlash; L2 may define chipsDrawn() to draw its strip again with the bar.)
-  stripChips(o = {}) { return chipsStack(this.chipsWas ?? chipCounts(this.counts(), this.pic?.unseen ?? 0), this.chipFlash ?? {}, { act: this.act, ...o }); }
+  // ((P1) As the videos draw them (35 at 16 s, 36 at 5.5 s): stacked boxes, the icon over the count, O.w wide (the strip
+  // less 4 px each side), the kind shown alone lit: chips.js chipsColumn.)
+  stripChips(o = {}) { return chipsColumn(this.chipsWas ?? chipCounts(this.counts(), this.pic?.unseen ?? 0), this.chipFlash ?? {}, { act: this.act, kinds: this.filters?.kinds ?? null, ...o }); }
   // Whether pointer event E (the root's window observer: E.local_position in the root's px) is over the process Inspector.
   // ((C2, the owner's bug: no hint over Whole Mac's process Inspector) E.local_position is in Herdr's px, which the window's
   // zoom scales (canvas.js local()): taken back to comet's own px first; the Inspector's box is where it's drawn (dropBox).)
   overInsp(e) {
     const l = e?.local_position, r = this.dropBox(), pane = this.form === "pane", z = this.zoom || 1;
     if (!l || !r || ![l.x, l.y, r.x, r.y, r.w, r.h].every(Number.isFinite)) return false;
-    const x = l.x / z - (pane ? PANE_EDGE : EDGE), y = l.y / z - (pane ? PANE_TOP_H + PANE_EDGE : TOP_H + GAP);
+    const ch = this.chrome(), x = l.x / z - ch.x, y = l.y / z - ch.top - ch.y;
     return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
   }
   // ((C2) The process Inspector's box in the map's px: L2's geo.procs (a column, or its strip and its slid-out box) when the
@@ -1960,6 +2003,8 @@ export class Monitor {
     if (on === this.followLit) return;
     this.followLit = on;
     this.top?.set_props({ key: this.pk });
+    // ((M7) P1's bar: follow's light is the "…" menu's Follow row, drawn again while the menu is open (overNow).)
+    if (this.menu) this.menuPart?.set_props({ key: this.pk });
   }
   treeFollow(cx) {
     const Li = this.list, S = Li.scroll;
@@ -1971,7 +2016,8 @@ export class Monitor {
     } else {
       S.waits = true;
       Li.redraw(cx);
-      this.say("Follow waits: the list stays where it is (the crosshair or the \u2193 at its bottom follows again)", cx);
+      // ((P1) Its button is the "…" menu's Follow row now.)
+      this.say("Follow waits: the list stays where it is (\u2026 \u203a Follow, or the \u2193 at its bottom, follows again)", cx);
     }
     this.followLight();
   }
@@ -2034,7 +2080,7 @@ export class Monitor {
   rowHint(r) {
     const pr = r.by ? this.pic?.procs?.find(p => p.id === r.by) : null, up = r.parent === null ? null : this.L?.row?.get(r.parent);
     const did = r.sens ? "sensitive" : r.gone ? "deleted" : r.did === "write" ? "written" : r.did === "new" ? "new" : r.did === "read" ? "read" : null;
-    const parts = [shown(r.group ? `${r.name} \u00d7${r.group}` : r.path ?? r.name)];
+    const parts = [shown(r.group ? `${r.name} \u00d7${num(r.group)}` : r.path ?? r.name)];
     if (up) parts.push(`in ${shown(up.name)}`);
     if (pr) parts.push(`${did ?? "touched"} by ${shown(pr.name)}`); else if (r.gray) parts.push("nothing alive here"); else if (did) parts.push(did);
     if (r.folded > 0) parts.push(`${num(r.folded)} more folded in it`);
@@ -2202,8 +2248,10 @@ export class Monitor {
     this.top.set_props({ key: this.pk });
     this.showHint(true);
   }
+  // ((M7) The open "…" menu with its rows as they are now (the same rows in the same order: overGone's).)
+  overNow() { const M = this.menu; if (M?.kind !== "overflow") return M; const items = this.overItems(); return items.length === M.items.length ? { ...M, items } : M; }
   menuPick(i, cx) {
-    const M = this.menu, it = M?.items[i];
+    const M = this.overNow(), it = M?.items[i];
     if (!it || it.kind === "head") return;
     this.closeMenu(cx);
     // ((FTop2) A "…" row: what its part's click does (a menu of its own opens under the "…").)
@@ -2230,6 +2278,12 @@ export class Monitor {
   }
   drawMenu(_cx) {
     if (!this.menu) return div().id("comet-menu-none").absolute().left(0).top(0).size(0);
+    // ((P1) Tree mode: the "…" menu and those opened from it (the spaces', "Dock where?") under the "…", the videos' px.)
+    // ((M7) The "…" menu's rows drawn as they are now (Watched all the time, Follow, the Whole space's on or off: a picture or
+    // another copy can change them while it's open), where P1 drew those of its opening; menuPick takes the same list.)
+    if (this.treeOn()) { const top = this.barH() + 4, room = Math.max(MENU_ROW_H, (Number.isFinite(this.winH) ? this.winH : 800) - top - this.hintH() - 8);
+      const M = this.menu.kind === "overflow" ? this.overNow() : this.menu;
+      return moreMenuEl(M, this.act, { top, room, right: this.menuAt?.more ?? 8, width: this.winW, see: this.see.panels }); }
     const at = this.menuAt ?? {}, pane = this.form === "pane", top = (pane ? PANE_TOP_H : TOP_H) + 4;
     const room = Math.max(MENU_ROW, (Number.isFinite(this.winH) ? this.winH : 800) - top - (pane ? PANE_HINT_H : HINT_H) - 8);
     // ((FTop2) The "…" menu under its button; "Dock where?" from it, under it too.)
@@ -2440,7 +2494,8 @@ export class Monitor {
       case "rowlife": return this.rowLifeHint(it.part);
       case "tab-more": return { text: `${num(it.n ?? 0)} more spaces comet records don't fit here`, click: "list the spaces" };
       // (FTop2) The "…" button.
-      case "overflow": return { text: `What doesn't fit in this bar: ${this.overItems().map(x => x.label).join(", ")}`, click: "the menu" };
+      case "overflow": return this.treeOn() ? { text: `More: ${this.overItems().map(x => x.label).join(" \u00b7 ")}`, click: "the menu" }
+        : { text: `What doesn't fit in this bar: ${this.overItems().map(x => x.label).join(", ")}`, click: "the menu" };
       case "kinds-all": return { text: "The kinds: an eye read, a pencil written, a plus new, a \u2715 deleted, each with how many rows on the map it touched; their menu shows one alone or adds one", click: "the menu" };
       // (A2b) The tracking chip and its ✕.
       case "track": { const t = this.tracked(); return t ? { text: `Tracking ${shown(t.label)}: comet shows only what runs in that terminal, and where it came from (dim)` } : null; }
@@ -2506,8 +2561,9 @@ export class Monitor {
       filters: this.space && this.state !== "remote" ? { ...this.filters.bar(), ...this.chipsBar(cx) } : null, chipsAt: right => { this.chipsRight = right; },
       // ((FTop) The tabs in the layout and in panes TABS_MIN wide or wider; the counts drawn, to tell when they change.)
       tabs: tabsShow(this.form, this.winW) ? this.tabsJoin() : null, tabsDrawn: ids => { this.tabsDrawn = ids; }, tabHot: this.tabHot ?? null,
-      // ((FTop2) What gave way into the "…" menu.)
-      overflow: ids => { this.overGone = ids; } }, this.act);
+      // ((FTop2) What gave way into the "…" menu.) ((P1) Tree mode: the videos' bar (topbar.js), its "…" holding every
+      // other control (moreItems); the shown tab's dot while its space records.)
+      overflow: ids => { this.overGone = ids; }, tree: this.treeOn(), live: this.state === "ok" && Boolean(pic) }, this.act);
     if (!this.overGone?.length && this.menu?.kind === "overflow") cx?.timer?.after(0, cx => this.closeMenu(cx));
     // ((C2) The spaces polled in the background follow the tabs (bgSync), checked as they change.)
     const pk = this.pollKey();
@@ -2552,7 +2608,7 @@ export class Monitor {
   // The bottom-left group's elements (the Row life stepper, the 🧹): the other parts' (rowLifeEl, clearEl) when there.
   ctlLeft() { return [this.rowLifeEl?.(), this.clearEl?.()].filter(Boolean); }
   // ((M5) H2's 🧹 for L2's bottom-left group, beside C2's Row life stepper (halves.js clearEl: dim with nothing to clear).)
-  clearEl() { return this.treeOn() ? clearEl(this.act, this.histAny()) : null; }
+  clearEl() { return this.treeOn() ? clearEl(this.act, this.histAny(), this.form === "pane") : null; }
   // ((M5) C2's chips in L2's files strip (stripChips) drawn again with the bar's counts and flashes: the Inspectors'
   // layer, which holds the strips, while the files Inspector is a strip.)
   chipsDrawn() { if (this.list?.on() && !this.closed && this.geo?.files?.strip) this.over?.set_props({ key: this.pk }); }
@@ -3435,8 +3491,9 @@ export class Monitor {
   drawKinds(_cx) {
     const M = this.filters.menu;
     if (!M) return div().id("kind-menu-none").absolute().right(0).top(0).size(0);
-    const pane = this.form === "pane";
-    return kindMenu({ kinds: this.filters.kinds, top: (pane ? PANE_TOP_H : TOP_H) + 2 * U, right: this.chipsRight ?? 0, see: this.see.panels }, this.act);
+    // ((P1b) Tree mode: at the videos' px, 4 px under the bar as the "…" menu (draw.js kindMenu's TREE).)
+    const tree = this.treeOn();
+    return kindMenu({ kinds: this.filters.kinds, top: this.barH() + (tree ? 4 : 2 * U), right: this.chipsRight ?? 0, see: this.see.panels, tree }, this.act);
   }
   // ---------------------------------------------------------------- (LM1) the Look menu
 
@@ -3624,12 +3681,13 @@ export class Monitor {
   }
   drawLook(_cx) {
     if (!this.look) return div().id("look-menu-none").absolute().right(0).top(0).size(0);
-    const pane = this.form === "pane", top = (pane ? PANE_TOP_H : TOP_H) + 4 * U;
-    const room = Math.max(4 * LOOK_ROW, (Number.isFinite(this.winH) ? this.winH : 800) - top - (pane ? PANE_HINT_H : HINT_H) - 8 * U);
+    // ((P1b) Tree mode: under the "…" at the videos' px, as its menu (draw.js lookSizes: 28 px rows, 13 px words).)
+    const tree = this.treeOn(), { u, row } = lookSizes(tree), top = this.barH() + 4 * u;
+    const room = Math.max(4 * row, (Number.isFinite(this.winH) ? this.winH : 800) - top - this.hintH() - 8 * u);
     // (The rows that fit when the menu is taller than its room: the wheel moves them, lookWheel.)
-    const L = this.look, fitN = Math.max(1, Math.floor((room - 34 * U) / (LOOK_ROW + 2 * U)));
+    const L = this.look, fitN = lookFit(room, tree);
     this.lookFit = fitN;
-    return lookMenu({ ...L, items: this.lookItems(), top, room, right: this.menuAt?.look ?? this.menuAt?.more ?? 8 * U, see: this.see.panels }, this.act);
+    return lookMenu({ ...L, items: this.lookItems(), top, room, right: this.menuAt?.look ?? this.menuAt?.more ?? 8 * u, see: this.see.panels, tree }, this.act);
   }
   // ((R2F-e) History off, tree mode: an ended process stays in the process Inspector only while it keeps its hue: KEEP_MS
   // after it ended, as hues.js frees it then (the same clock), so a colour never names two processes at once and none
@@ -3718,7 +3776,8 @@ export class Monitor {
     const cv = this.canvas;
     if (cv.w > 0 && cv.h > 0) return { w: cv.w, h: cv.h };
     const W = Number.isFinite(this.winW) ? this.winW : 1200, H = Number.isFinite(this.winH) ? this.winH : 800, pane = this.form === "pane";
-    return { w: Math.max(1, W - 2 * (pane ? PANE_EDGE : EDGE)), h: Math.max(1, H - (pane ? PANE_TOP_H + PANE_HINT_H + 2 * PANE_EDGE : TOP_H + HINT_H + 2 * GAP)) };
+    const ch = this.chrome();
+    return { w: Math.max(1, W - 2 * ch.x), h: Math.max(1, H - (ch.top + ch.hint + 2 * ch.y)) };
   }
   // (FP1) Its default size: the layout's width as beside the map before (28% of the window, INSP_W at the most), a pane's
   // INSP_W; the view's whole height. At the top right.
@@ -4108,7 +4167,9 @@ export class Monitor {
   // (A2b) How tall the Inspector is at full height: (FP1) the view's height.
   inspFull() { return this.viewWH().h; }
   // (U2, FP1) How tall it is now.
-  inspH() { return this.panelAt().h; }
+  // ((P1) Tree mode's head is the videos' (chrome.js TREE_HEAD, no label under it): the list's room taller by what
+  // LIST_TOP counts for the boxes' head and label.)
+  inspH() { return this.panelAt().h + (this.treeOn() ? INSP_HEAD + LIST_LABEL_H + LIST_GAP - TREE_HEAD : 0); }
   // (A2b) The lines from the Inspector's comet list (contract.md, Dec 10 ~05:10): from each row's hue dot a thin line
   // in its hue to its comet's head on the map, or, while the head is out of view, to the map's edge with a point
   // toward it. In a layer of its own above the canvas, only while the Inspector shows the list (a pane's comes over
@@ -4175,9 +4236,9 @@ export class Monitor {
   linesAt() { return { over: true, ox: 0, oy: 0 }; }
   drawHint(_cx) {
     // ((P4) While a step of the safety limit is on its words sit at the line's right end (hintNow): the line's own words
-    // fit in the room left of them.)
-    const sw = this.safeWords(), room = this.winW - (sw ? textW(sw, 13 * U) + 40 * U : 0);
-    const H = this.H, keys = mouseWays(this.form, this.list?.on() ? this.list.geo().tier : null), pane = this.form === "pane", line = (h, k) => hintLine(h, k, room, pane, this.see.panels);
+    // fit in the room left of them. ((M7) That room by the words' box as hintNow draws it: P1b's sizes in tree mode.)
+    const sw = this.safeWords(), SB = sw ? this.safeBox() : null, room = this.winW - (sw ? textW(sw, SB.size) + SB.pl + SB.pr : 0);
+    const H = this.H, keys = mouseWays(this.form, this.list?.on() ? this.list.geo().tier : null), pane = this.form === "pane", line = (h, k) => hintLine(h, k, room, pane, this.see.panels, this.treeOn());
     // ((U2) A HEAP row from RAM dragged over this pane: what letting go does.)
     const hd = this.heapOver ? heapDragOf(this.heapSeen) : null;
     if (hd && isMac(this.space?.id) && this.macNo) return line({ text: trouble("nomac", this.macNo, this.platform).hint, click: null }, keys);
@@ -4191,7 +4252,7 @@ export class Monitor {
       const click = [H.click ? H.click : null, H.double ? `double-click  ${H.double}` : null].filter(Boolean).join("  \u00b7  ");
       return line({ text: H.text, click: click ? `${click}${H.key ? `  ${H.key}` : ""}` : H.key ? H.key : null, plain: !H.click }, keys);
     }
-    if (this.menu) return line({ text: this.menu.kind === "overflow" ? "What doesn't fit in this bar" : this.menu.kind === "mark" ? (this.form === "pane" ? "The space this pane shows" : "Mark a space: the comet layout shows it") : "Dock where?", click: `a row  \u00b7  a click outside closes it` }, keys);
+    if (this.menu) return line({ text: this.menu.kind === "overflow" ? (this.treeOn() ? "More: comet's other controls" : "What doesn't fit in this bar") : this.menu.kind === "mark" ? (this.form === "pane" ? "The space this pane shows" : "Mark a space: the comet layout shows it") : "Dock where?", click: `a row  \u00b7  a click outside closes it` }, keys);
     if (this.state === "none") return line({ text: this.form === "pane" ? "This pane shows no space: click the chip at the top left to pick one" : "No space is marked: click the chip at the top left to pick the space comet shows", click: null }, keys);
     if (this.state !== "ok") return line({ text: trouble(this.state, this.state === "remote" ? this.space : this.problem ?? {}, this.platform).hint, click: null }, keys);
     // (RX3) A search pass going on over several ticks: said till it's done.
@@ -4436,7 +4497,7 @@ export class Monitor {
     // (A pane takes the keyboard only when clicked: a pointer passing over it leaves it with the terminal.)
     if (!pane) root = root.on_mouse_move((_e, cx) => this.claim(cx));
     if (heap) root = root.on_window_mouse_move((e, cx) => this.heapMove(e, cx)).on_window_mouse_up("left", (e, cx) => this.heapUp(e, cx));
-    const body = h_flex().id("comet-body").relative().flex_1().min_h(0).w_full().overflow_hidden().px(pane ? PANE_EDGE : EDGE).py(pane ? PANE_EDGE : GAP)
+    const ch = this.chrome(), body = h_flex().id("comet-body").relative().flex_1().min_h(0).w_full().overflow_hidden().px(ch.x).py(ch.y)
       .on_mouse_down("left", (_e, cx) => this.press(cx)).child(col);
     return root.child(this.top).child(body).child(this.hint).child(this.kinds).child(this.menuPart).child(this.lookPart);
   }

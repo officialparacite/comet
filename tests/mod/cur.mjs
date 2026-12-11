@@ -27,7 +27,7 @@ const hintNow = w => text(w.byId("comet-hint"));
 const under = n => { const out = []; const walk = x => { if (!x || typeof x === "string") return; out.push(x); for (const k of x.kidsResolved ?? []) walk(k); }; walk(n); return out; };
 // Comet's settings window over world W, opened from its gear: its parts by id, a click on one (the monitor drawn after).
 async function settingsWin(w, overlay = "ov1") {
-  await w.click("top-gear");
+  await w.click(await w.viaMore("top-gear"));
   const spec = w.h.overlays.at(-1), win = S.open(mod.main.default, spec.props);
   w.h.copies.get([...w.h.copies.keys()].at(-1)).copy.props = { ...spec.props, overlay };
   const W = { win, t: null };
@@ -47,13 +47,13 @@ async function settingsWin(w, overlay = "ov1") {
 const TREE_LOOK = ["group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "see-tint", "presets"];
 // ((C2, round 2: re-aimed) The round 2 rows first; the Map choice, Dead boxes and the ticks gone from the window. (B2-Xb)
 // Bursts, Travel speed and Trail fade gone with the travel.)
-const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text-pane", "group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "see-tint", "own", "slide", "rank"];
+const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text-pane", "group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "see-tint", "own", "rank"]; // ((P1) no "slide": the free map's, which tree mode doesn't have)
 
 // ---- the Look menu in tree mode: the owner's list in his order, Cable width thin | thick, the
 // ---- presets Default and Space; each click one write, shown at once; boxes mode keeps its own menu ------------------
 {
   const w = await treeWorld({ claim: true }), m = w.monitor();
-  await w.click("top-look");
+  await w.click(await w.viaMore("top-look"));
   const ids = w.ids(x => x.startsWith("look-row:")).map(x => x.slice(9));
   assert.deepEqual(ids, TREE_LOOK, `the Look menu in tree mode, in the owner's order (${ids})`);
   const label = id => text(w.byId(`look-row:${id}`));
@@ -116,10 +116,11 @@ const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text
   assert.deepEqual(W.rows(), TREE_MAP, `Settings › Map in tree mode (${W.rows()})`);
   const title = id => text(W.sid(`settings-row-${id}`));
   for (const [id, words] of [["width", "Cable width"], ["see-nodes", "Rows see-through"], ["own", "Programs' own files"],
-    ["slide", "Slide the view"], ["rank", "Which comets win"]]) assert(title(id).startsWith(words), `${id}: ${title(id)}`);
+    ["rank", "Which comets win"]]) assert(title(id).startsWith(words), `${id}: ${title(id)}`);
   assert(title("own").includes("fold at first"), "own files fold first");
   for (const [id, opts] of [["width", ["thin", "thick"]], ["own", ["fold", "show"]], ["rank", ["busiest", "recent"]]]) assert.deepEqual(W.pills(id), opts, `${id}: one choice row (${W.pills(id)})`);
-  for (const id of ["group", "glow", "grid-motion", "see-tint", "slide"]) assert(W.sid(`settings-${id}`), `${id}: a switch`);
+  for (const id of ["group", "glow", "grid-motion", "see-tint"]) assert(W.sid(`settings-${id}`), `${id}: a switch`);
+  assert(!W.sid("settings-row-slide") && !W.sid("settings-slide"), "(P1) no Slide the view in tree mode: the free map's");
   let k = w.h.sharedWrites.length;
   await W.click("settings-width-thick");
   assert.deepEqual([w.h.shared.get("comet.try")?.width, w.h.sharedWrites.slice(k).map(x => x[0])], ["thick", ["comet.try"]], "Cable width thick: one write");
@@ -253,7 +254,7 @@ const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text
   assert(!/giveBack/.test(src("nav.js")) && !/fromList/.test(src("main.js")), "nav.js giveBack and main.js fromList gone");
   assert(!/\bL\.(at|pat)\b|look\.(at|pat)\b|\bpat: 0|at: 0, pat/.test(src("main.js")), "the Look menu's look.at and look.pat gone");
   const w = await treeWorld({ claim: true }), m = w.monitor(), F = m.filters;
-  await w.click("top-look");
+  await w.click(await w.viaMore("top-look"));
   S.setShared("comet.bursts", "split");
   await w.frame();
   let k = w.h.sharedWrites.length;
@@ -285,7 +286,7 @@ const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text
   F.menu = null;
   await w.frame();
   // The menus' words: a row's click, and a click outside closes it.
-  await w.click("top-chip");
+  await w.click(await w.viaMore("top-chip"));
   assert(m.menu && hintNow(w).includes("click  a row  \u00b7  a click outside closes it") && !/\besc\b/.test(hintNow(w)), hintNow(w));
   await w.key("escape");
   assert(!m.menu, "(Esc still closes it)");
@@ -317,7 +318,7 @@ const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text
   assert(!said.includes("a box") && !said.includes("a folder: in"), `no boxes' words on the tree: ${said}`);
   assert.deepEqual(mod.main.mouseWays("pane").at(-1), ["click", "the terminal: back to it"], "a pane's last way as before");
   // The whole-space button's words name rows on the tree.
-  await w.hover("top-whole");
+  await w.hover(await w.viaMore("top-whole"));
   // ((R2F-e item 4, re-aimed) Round 2 has no ticks: on the tree the words say what the button does there (touched rows, each
   // for its Row life; again, every file and folder of the space, touched or not), never ticks, the slider or Dead boxes.)
   const tw0 = text(w.byId("hint-text"));

@@ -291,17 +291,31 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
     w.fire(r, "on_size_change", { width, height });
     await w.frame();
     const m = w.monitor(), z = h.zoom ?? 1, L = mod.look, pane = m.form === "pane";
+    // ((P1) The bar's, the hint line's and the margins' sizes as the monitor draws them (main.js chrome(): tree mode's are
+    // the videos'), else look.js's.)
+    const ch = typeof m.chrome === "function" ? m.chrome() : pane ? { top: L.PANE_TOP_H, hint: L.PANE_HINT_H, x: L.PANE_EDGE, y: L.PANE_EDGE } : { top: L.TOP_H, hint: L.HINT_H, x: L.EDGE, y: L.GAP };
     // ((FP1) The Inspector floats over the map in every form: the map takes the whole width.)
-    const mapW = pane ? width / z - 2 * L.PANE_EDGE : width / z - 2 * L.EDGE;
+    const mapW = width / z - 2 * ch.x;
     // (The map's area: under the top bar, over the hint line, inside the margins, and over the strip "elsewhere"
     // while it shows.)
     const strip = m.L?.strip ? L.STRIP_H + L.STRIP_MT : 0;
-    const mapH = (pane ? height / z - L.PANE_TOP_H - L.PANE_HINT_H - 2 * L.PANE_EDGE : height / z - L.TOP_H - L.HINT_H - 2 * L.GAP) - strip;
+    const mapH = height / z - ch.top - ch.hint - 2 * ch.y - strip;
     w.fire(w.byId("comet-map"), "on_size_change", { width: mapW * z, height: mapH * z });
     await w.frame();
     const cv = w.canvasNode();
     if (cv) w.fire(cv, "on_size_change", { width: mapW * z, height: mapH * z });
     return w.frame();
+  };
+  // ((P1) Tree mode's bar keeps one "…" menu for the controls the videos' bar doesn't draw (the Look, the gear, the pin,
+  // follow, dock, the whole space, the spaces' chip, ⤢): ID where it's drawn, else the "…" menu opened and its row's id
+  // (menu-I). For a check that clicks or hovers one of them in either mode.)
+  w.viaMore = async id => {
+    if (w.byId(id)) return id;
+    const key = { "top-whole": "whole", "top-chip": "spaces" }[id] ?? id;
+    if (!w.byId("comet-menu-overflow") && w.byId("top-overflow")) await w.click("top-overflow");
+    const i = (w.monitor().menu?.kind === "overflow" ? w.monitor().menu.items : []).findIndex(x => x.id === key);
+    if (i < 0) throw new Error(`nothing drawn with id ${id}, nor in the "\u2026" menu`);
+    return `menu-${i}`;
   };
   // The newest command loop of the monitor's copy gets COMMAND (as Herdr's nextCommand).
   w.command = async c => { const list = h.commandWaiters.splice(0); for (const x of list) x.r(c); return w.frame(); };

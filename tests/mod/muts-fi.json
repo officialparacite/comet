@@ -73,9 +73,9 @@
  ],
  [
   "FI12 the head doesn't count",
-  "files.js",
-  ".text_color(rows.length ? FG : DIM).child(num(rows.length))",
-  ".text_color(rows.length ? FG : DIM).child(\"\")"
+  "chrome.js",
+  "`${num(n)} live files`",
+  "` live files`"
  ],
  [
   "FI13 a row's click picks nothing",

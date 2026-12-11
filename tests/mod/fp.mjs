@@ -305,7 +305,7 @@ if (on()) {
 // ---- 6. the settings window shows status's track_why (the track answer's why, E7d) as it shows settings.json's ----------
 if (on()) {
   const settingsWin = async w => {
-    await w.click("top-gear");
+    await w.click(await w.viaMore("top-gear"));
     const spec = w.h.overlays.at(-1), win = S.open(mod.main.default, spec.props);
     w.h.copies.get([...w.h.copies.keys()].at(-1)).copy.props = { ...spec.props, overlay: "ov1" };
     const W = { win, t: null };
@@ -417,7 +417,10 @@ if (on()) {
   const icon = walk(w.byId("insp-mac-why")).find(n => n.kind === "svg");
   assert.equal(op(icon, "text_color")?.[1], LK.AMBER, "lit (amber)");
   const headRow = w.ancestors(w.byId("insp-mac-why"))[0];
-  assert(walk(headRow).some(n => (n.kidsResolved ?? n.kids ?? []).includes?.("Whole Mac") || text(n) === "Whole Mac") || text(headRow).includes("Whole Mac"), "in the head, beside Whole Mac's title");
+  // ((P1) Tree mode's head is the videos' `◎ N` (chrome.js procsHead): the icon in its row, beside the count.)
+  const p1Head = w.byId("insp-head-row");
+  assert(p1Head ? w.ancestors(w.byId("insp-mac-why")).includes(p1Head) && w.byId("insp-head-words")
+    : walk(headRow).some(n => (n.kidsResolved ?? n.kids ?? []).includes?.("Whole Mac") || text(n) === "Whole Mac") || text(headRow).includes("Whole Mac"), "in the head, beside its count (Whole Mac's title before)");
   await w.hover("insp-mac-why");
   assert(hintNow(w).includes(WHY) && /doctor says how to fix it/.test(hintNow(w)), `its words on the hint line: ${hintNow(w)}`);
   // (The Inspector drawn again meanwhile (a picture, a list): its words stay while the pointer is on it.)

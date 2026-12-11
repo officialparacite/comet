@@ -25,6 +25,7 @@ import { leftOf, stripCount } from "./files.js";
 import { ICON as ICONS, DID_ICON } from "./look.js";
 // ((P4) Rows coming in and leaving, never drawn over each other: rowmove.js.)
 import { RowMove } from "./rowmove.js";
+import { CTL_BOX_H, CTL_R, CTL_TEXT, TEXT_CTL_W } from "./chrome.js";
 
 // The list's scroll and a strip's slide: native springs on pixel properties (contract: epsilon 0.5).
 export const SCROLL_SPRING = Object.freeze({ response: 300, damping: 1, epsilon: 0.5 });
@@ -642,12 +643,13 @@ export class List {
       });
     } else {
       const n = this.m.F?.rows?.length ?? 0;
-      kids.push(svg(ICONS.file ?? "mods/comet/icons/file.svg").absolute().left(cxm - 7).top(8).size(14).text_color(MUTED));
+      // ((P1) As the videos (35 at 16 s, 36 at 5.5 s; real_view3 files_strip): the file icon 10 px down, the live files'
+      // count centred 40 px down, the chips' boxes from 58 px, no line between.)
+      kids.push(svg(ICONS.file ?? "mods/comet/icons/file.svg").absolute().left(cxm - 7.5).top(10).size(15).text_color(MUTED));
       // ((R2F-c) With comet-core's budget's badge under it when touched files were left out: files.js stripCount.)
-      kids.push(...stripCount(n, leftOf(this.m.pic), b.w, 29, (it, on, cx) => this.m.hover?.(it, 3, on, cx, it.id)));
-      kids.push(div().absolute().left(8).top(52).w(b.w - 16).h(1).bg(HEADER_LINE));
+      kids.push(...stripCount(n, leftOf(this.m.pic), b.w, 32, (it, on, cx) => this.m.hover?.(it, 3, on, cx, it.id)));
       const chips = typeof this.m.stripChips === "function" ? this.m.stripChips({ stacked: true, w: b.w - 8 }) : this.chipsStandIn(b);
-      if (chips) kids.push(div().absolute().left(4).top(62).w(b.w - 8).child(chips));
+      if (chips) kids.push(div().absolute().left(4).top(58).w(b.w - 8).child(chips));
     }
     return glided(div().id(`list-strip:${which}`).absolute().left(b.x).top(b.y).w(b.w).h(b.h), G.glides, "left", "height").rounded(10 * U).bg(HEADER_BG).border(1.5)
       .border_color(open || kept ? MUTED : FRAME_STROKE)
@@ -676,16 +678,17 @@ export class List {
   ctlEl(left = []) {
     const G = this.geo(), C = G.ctl, t = this.text(), act = this.m.act;
     const hov = (id, it) => (on, cx) => this.m.hover?.(it, 2, on, cx, id);
-    const btn = (id, label, d, off) => div().id(id).w(22).h(22).rounded(11).flex().items_center().justify_center().text_size(14)
-      .text_color(off ? DIM : FG).on_hover(hov(id, { kind: "list-text", part: id, t }))
+    // ((P1) As the videos draw it (35 at 1.5 s: "Aa  − 100% +" in a 150 x 28 box, 8 px round, 13 px in MUTED; chrome.js).)
+    const btn = (id, label, d, off) => div().id(id).w(22).h(22).rounded(6).flex().items_center().justify_center().text_size(CTL_TEXT)
+      .text_color(off ? alpha(DIM, 0.6) : MUTED).hover(st => st.bg(alpha(FG, 0.06))).on_hover(hov(id, { kind: "list-text", part: id, t }))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => this.setText(d, cx)).child(label);
     // ((R2F-b) At the tree's bottom right, its place gliding on a resize: placed from the left, its width its parts'.)
-    const tw = 20 + textW("Aa", 11) + 4 + 22 + 4 + textW("160%", 12) + 6 + 4 + 22 + 2;
-    const text = glided(div().id("list-text").absolute().left(Math.max(0, C.x + C.w - tw)).top(C.y), G.glides, "left").w(tw).h(C.h).px(10).gap(4).flex().items_center().justify_center()
-      .rounded(C.h / 2).bg(alpha(RAISED, 1 - (this.m.see?.panels ?? 0))).border(1).border_color(FRAME_STROKE)
+    const tw = TEXT_CTL_W, th = CTL_BOX_H;
+    const text = glided(div().id("list-text").absolute().left(Math.max(0, C.x + C.w - tw)).top(C.y + (C.h - th) / 2), G.glides, "left").w(tw).h(th).px(10).gap(4).flex().items_center().justify_center()
+      .rounded(CTL_R).bg(see(HEADER_BG, this.m.see?.panels ?? 0)).border(1.3).border_color(FRAME_STROKE)
       .on_hover(hov("list-text", { kind: "list-text", part: "list-text", t }))
-      .children([div().text_size(11).text_color(DIM).child("Aa"), btn("list-text-less", "\u2212", -1, t <= TEXT_LEAST),
-        div().w(textW("160%", 12) + 6).flex().justify_center().text_size(12).text_color(FG).child(textLabel(t)), btn("list-text-more", "+", 1, t >= TEXT_MOST)]);
+      .children([div().id("list-text-aa").mr(6).text_size(CTL_TEXT).text_color(MUTED).child("Aa"), btn("list-text-less", "\u2212", -1, t <= TEXT_LEAST),
+        div().id("list-text-value").w(textW("160%", CTL_TEXT) + 6).flex().justify_center().text_size(CTL_TEXT).text_color(MUTED).child(textLabel(t)), btn("list-text-more", "+", 1, t >= TEXT_MOST)]);
     const group = glided(div().id("list-ctl-left").absolute().left(C.x).top(C.y), G.glides, "left").h(C.h).gap(8).flex().items_center().children(left.filter(Boolean));
     return div().id("list-ctl").absolute().left(0).top(0).size_full().child(group).child(text);
   }

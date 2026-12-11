@@ -46,7 +46,7 @@ if (on()) {
   const strip = w.byId("list-strip:files"), sk = w.byId("strip-kinds");
   assert(strip && sk && w.ancestors(sk).includes(strip), "C2's chips (stripChips: strip-kinds) in L2's files strip, not L2's stand-in");
   const chip = k => w.byId(`strip-kind:${k}`), counts = m.chipsWas;
-  assert(counts && Object.keys(counts).length === 5 && text(chip("write")).includes(mod.chips.compactNum(counts.write)), `the write chip with C2's count (${JSON.stringify(counts)}: ${text(chip("write"))})`);
+  assert(counts && Object.keys(counts).length === 5 && text(chip("write")).includes(mod.chips.stripNum(counts.write)), `the write chip with C2's count (${JSON.stringify(counts)}: ${text(chip("write"))})`);
   // A count that rises: the strip drawn again with it (chipsDrawn), the bar's flash there too.
   const was = counts.read, next = lastPic();
   next.seq = (next.seq ?? 1) + 1; next.at = m.now();
@@ -63,7 +63,8 @@ if (on()) {
   const withThem = live(m.pic, m.L.now, life).read, without = live({ ...m.pic, files: m.pic.files.filter(e => !paths.has(e.path)) }, m.L.now, life).read;
   assert(m.chipsWas.read === withThem && withThem === without + 3, `the read count rose with the three new reads (${was} -> ${m.chipsWas.read}; ${without} without them)`);
   const inStrip = text(w.byId("strip-kind:read"));
-  assert(inStrip.includes(mod.chips.compactNum(m.chipsWas.read)), `the strip drawn again with the new count (${inStrip} for ${m.chipsWas.read})`);
+  // ((M7) P1's chips write a count as the videos do (chips.js stripNum: whole with its separators under 10,000).)
+  assert(inStrip.includes(mod.chips.stripNum(m.chipsWas.read)), `the strip drawn again with the new count (${inStrip} for ${m.chipsWas.read})`);
   // The bottom-left group: the hourglass stepper, then the 🧹, in L2's place for it.
   const group = w.byId("list-ctl-left"), ids = kidsOf(group).map(k => S.idOf(k));
   assert.deepEqual(ids, ["rowlife", "tree-clear"], `C2's stepper then H2's 🧹 in L2's bottom-left group (${ids})`);

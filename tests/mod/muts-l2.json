@@ -36,7 +36,7 @@
  ["L2-34 the down arrow always there", "list.js", "  downBox() { if (!this.scroll.waits) return null;", "  downBox() { if (false) return null;"],
  ["L2-35 the text size not kept", "list.js", "    setShared(TEXT_KEY + this.form(), n);\n", "    setShared(TEXT_KEY + this.form(), t);\n"],
  ["L2-36 the rows' layer doesn't scroll", "list.js", "div().id(\"list-rows\").absolute().left(0).top(-s)", "div().id(\"list-rows\").absolute().left(0).top(0)"],
- ["L2-37 the files strip's count whole", "files.js", ".text_size(13).text_color(MUTED).child(compact(n));", ".text_size(13).text_color(MUTED).child(n.toLocaleString(\"en-US\"));"],
+ ["L2-37 the files strip's count whole", "files.js", "const words = stripNum(n), count", "const words = num(n), count"],
  ["L2-38 the process strip without its dots", "list.js", "      live.slice(0, Math.max(0, Math.floor((b.h - DOT_TOP) / DOT_STEP))).forEach(", "      [].forEach("],
  ["L2-39 the files strip's slide-out never opens", "screen.js", "stripSide(fstrip, box(W - STRIP_W - SLIDE_GAP - fover, y0, fover, hh), Boolean(open.files))", "stripSide(fstrip, box(W - STRIP_W - SLIDE_GAP - fover, y0, fover, hh), false)"],
  ["L2-40 the pillars glass when narrow", "screen.js", "const pl = procs.column ? \"glass\" : \"line\"", "const pl = \"glass\""],

@@ -312,8 +312,9 @@ if (section(2)) {
   const TV = await import(H.modFile("treevis"));
   assert(m.liveCounts?.n !== null && m.liveCounts.n === TV.logOf(m.pic)?.n, "(from the visible set's log)");
   await w.resize(1440, 900); await w.frame(5);
-  const { compactNum } = await import(H.modFile("chips"));
-  for (const k of ["read", "write", "new", "gone"]) assert(H.text(w.byId(`strip-kind:${k}`)).includes(compactNum(m.counts()[k])), `${k}'s chip in the files strip (${H.text(w.byId(`strip-kind:${k}`))})`);
+  // ((M7) P1's strip chips write a count as the videos do (chips.js stripNum: whole with its separators under 10,000).)
+  const { stripNum } = await import(H.modFile("chips"));
+  for (const k of ["read", "write", "new", "gone"]) assert(H.text(w.byId(`strip-kind:${k}`)).includes(stripNum(m.counts()[k])), `${k}'s chip in the files strip (${H.text(w.byId(`strip-kind:${k}`))})`);
   pass("2c: the monitor's chips: the live files by kind at the layout's clock and Row life, in the top bar when wide and in the files strip below, from the visible set's log picture to picture");
 }
 

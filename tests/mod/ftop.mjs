@@ -86,10 +86,12 @@ const paneWorld = W => world({ pics: [picture("scene-cat-read")], props: { space
     assert.equal(m.form, "pane", "a pane's copy");
     assert.equal(Boolean(w.byId("top-tabs")), tabs, `${W} px: tabs ${tabs ? "shown" : "not shown"}`);
     if (tabs) assert(w.byId(`top-tab:${RIFT}`) && w.byId("top-tab:mac"), `${W} px: its space's tab and Whole Mac's`);
-    else assert(text(w.byId("top-chip")).length > 0, `${W} px: the @ chip with the space's name`);
+    // ((M7) Tree mode's bar (P1, video 36's pane: logo, the space's name, find, ✕): narrower, the space's name where the
+    // @ chip was (boxes mode's, gone with it).)
+    else assert(!w.byId("top-chip") && text(w.byId("top-path:")) === "rift", `${W} px: the space's name in the bar (${text(w.byId("top-path:"))})`);
     noErrors(w);
   }
-  pass("(FTop) a pane: tabs at 720 px or wider; narrower, the @ chip with its name as before");
+  pass("(FTop) a pane: tabs at 720 px or wider; narrower, the space's name in the bar (P1's, as video 36)");
 }
 
 // ---- Whole Mac: the drop outline while empty; the fake engine's track

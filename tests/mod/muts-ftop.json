@@ -140,8 +140,8 @@
  [
   "M4 Kinds never lit",
   "main.js",
-  "lit: Boolean(F.kinds), hint: { kind: \"kinds-all\" }",
-  "lit: false, hint: { kind: \"kinds-all\" }"
+  "icon: ICON.eye, lit: Boolean(F.kinds), hint: { kind: \"kinds-all\" }",
+  "icon: ICON.eye, lit: false, hint: { kind: \"kinds-all\" }"
  ],
  [
   "M5 Kinds opens nothing",

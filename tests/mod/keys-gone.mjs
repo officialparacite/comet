@@ -78,7 +78,7 @@ const snap = (w, m) => JSON.stringify({ sel: m.sel, v: m.canvas.v, folder: m.nav
   await w.frame(600);
   const esc = async () => { const r = await w.key("escape"); assert(r.stopped, "Esc taken while a menu is open"); };
   // The Look menu: its button opens it; its old keys do nothing (the menu stays); Esc closes it.
-  await w.click("top-look");
+  await w.click(await w.viaMore("top-look"));
   assert(m.look, "the Look menu open (its button)");
   const t0 = JSON.stringify(w.h.sharedWrites);
   for (const k of ["j", "down", "enter", "space", "left", "right", "T"]) await w.key(...keyOf(k));
@@ -86,14 +86,14 @@ const snap = (w, m) => JSON.stringify({ sel: m.sel, v: m.canvas.v, folder: m.nav
   await esc();
   assert(!m.look, "Esc closes the Look menu");
   // The mark's list and "Dock where?": their buttons open them, Esc closes them.
-  await w.click("top-chip");
+  await w.click(await w.viaMore("top-chip"));
   assert.equal(m.menu?.kind, "mark", "the mark's list open (the chip)");
   const i0 = m.menu.i;
   for (const k of ["j", "down", "k", "enter"]) await w.key(...keyOf(k));
   assert(m.menu?.kind === "mark" && m.menu.i === i0 && w.h.sharedWrites.every(x => x[0] !== "comet.mark" || false), "its old keys: nothing picked, the list stays");
   await esc();
   assert(!m.menu, "Esc closes the mark's list");
-  await w.click("top-dock");
+  await w.click(await w.viaMore("top-dock"));
   assert.equal(m.menu?.kind, "dock", "Dock where? open (the dock button)");
   await esc();
   assert(!m.menu, "Esc closes Dock where?");
@@ -158,7 +158,7 @@ const snap = (w, m) => JSON.stringify({ sel: m.sel, v: m.canvas.v, folder: m.nav
   // The settings window: its old keys do nothing; a preset's name still types.
   const w = await world({ pics: [FAM], claim: true });
   await w.frame(600);
-  await w.click("top-gear");
+  await w.click(await w.viaMore("top-gear"));
   const spec = w.h.overlays.at(-1);
   assert(spec, "the gear opens comet's settings");
   const win = S.open(w.mod.main.default, spec.props);
@@ -191,7 +191,7 @@ const snap = (w, m) => JSON.stringify({ sel: m.sel, v: m.canvas.v, folder: m.nav
   const { RAISED, AMBER } = w.mod.look;
   const lit = () => w.tree().all.filter(n => /^look-row:/.test(S.idOf(n) ?? "") && opv(n, "bg") === RAISED).map(n => S.idOf(n));
   const outlined = () => w.tree().all.filter(n => /^look-preset/.test(S.idOf(n) ?? "") && opv(n, "border_color") === AMBER).map(n => S.idOf(n));
-  await w.click("top-look");
+  await w.click(await w.viaMore("top-look"));
   assert(m.look && w.byId("look-row:width") && w.byId("look-preset:Default"), "(the Look menu open, its first row and the presets drawn)");
   assert.deepEqual([lit(), outlined()], [[], []], "no row lit for the keyboard as it opens, no preset outlined");
   await w.click("look-row:glow");
@@ -201,7 +201,7 @@ const snap = (w, m) => JSON.stringify({ sel: m.sel, v: m.canvas.v, folder: m.nav
   assert.deepEqual([lit(), outlined()], [[], []], "nor after the wheel");
   await w.key("escape");
   assert(!m.look, "(closed)");
-  await w.click("top-chip");
+  await w.click(await w.viaMore("top-chip"));
   const marked = m.menu?.items.findIndex(x => x.marked);
   assert(m.menu?.kind === "mark" && marked >= 0, "(the mark's list open, a space marked)");
   const rows = m.menu.items.map((x, j) => [j, x.kind === "head" ? null : opv(w.byId(`menu-${j}`), "bg") === RAISED]).filter(([, on]) => on !== null);

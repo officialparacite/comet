@@ -226,7 +226,10 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
 
 // ---- a files Inspector row and a tree row ---------------------------------------------------------------------------
 {
-  const w = await treeWorld(), m = w.monitor();
+  // ((P1) Row life 30 s here: the alert's row was checked 67 ms after its 10 s ran out (the scene's cat read it 10.07 s
+  // before), so whether it was still listed hung on when the files list was last worked out, which the map area's size
+  // (P1's chrome at the videos' px) moves; with 30 s it's alive throughout and "never fades" is checked for real.)
+  const w = await treeWorld({ shared: { "comet.rowlife": 30 } }), m = w.monitor();
   // (A row the list draws, touched by some processes and not others.)
   // ((M5) F2's ripples run out first: the rows they keep back (list.js hidden) shown.)
   await still(w);
