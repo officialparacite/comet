@@ -8,7 +8,7 @@
 import { div, svg } from "gpui-kit";
 import {
   CARD_BG, CARD_STROKE, TILE_BG, FG, MUTED, DIM, RED, SENS_BG, SENS_TEXT, DID_ICON, ICON as ICONS, U, fit, mix, textW, see,
-  DEAD_CARD, DEAD_CARD_LINE, DEAD_NAME, DEAD_LINE, alpha, POPOVER, num, WHITE,
+  DEAD_CARD, DEAD_CARD_LINE, DEAD_NAME, DEAD_LINE, alpha, POPOVER, num, WHITE, DEAD_FILL, RAISED, FRAME_STROKE,
 } from "./look.js";
 import { shown } from "./words.js";
 import { AT_100, METER_H, METER_LEAST, METER_SPRING, PX_EPSILON } from "./draw.js";
@@ -47,13 +47,16 @@ export function rowColors(r) {
 // lit row's fill the cards' with a touch of its process's hue (#1e2329 for violet), its border the hue, its name light
 // (FG, never dimmed by its life: only its frame, fill, icons and meter dim and flicker), its meter along the box's bottom
 // under the letters, clear of them. Border widths in px at 100% text.)
-export const LIST_FILL_MIX = 0.08, LIST_FOLD_MIX = 0.12, LIST_FRAME_A = 0.9, LIST_FRAME_W = 1.6, LIST_PLAIN_W = 1.2;
+export const LIST_FILL_MIX = 0.08, LIST_FOLD_MIX = 0.12, LIST_FRAME_A = 0.9, LIST_FRAME_W = 1.6, LIST_PLAIN_W = 1.2, LIST_GRAY_W = 1.3;
+export const LIST_GRAY_ICON = mix(DEAD_FILL, DEAD_NAME, 0.8);
 /** A list row's colours (its frame, fill, name, icons, border width): sensitive red, gray (kept by fold back) the dead
  * grays, untouched the cards' own with a light name, lit as above. */
 export function listColors(r) {
   if (plainRow(r)) return { frame: LIST_PLAIN_FRAME, fill: CARD_BG, name: FG, icon: MUTED, w: LIST_ROOT_W, plain: true };
   if (r.sens) return { frame: RED, fill: SENS_BG, name: SENS_TEXT, icon: RED, w: LIST_FRAME_W };
-  if (r.gray) return { frame: DEAD_CARD_LINE, fill: DEAD_CARD, name: DEAD_NAME, icon: DEAD_NAME, w: LIST_PLAIN_W };
+  // ((P2, item 4; real-wide at 26 s, 36 at 26 s) A gray row the videos' plain gray: #1d201f, its line #3a3f3d, its
+  // name gray, its icon and chevron a little dimmer.)
+  if (r.gray) return { frame: DEAD_LINE, fill: DEAD_FILL, name: DEAD_NAME, icon: LIST_GRAY_ICON, chev: DEAD_NAME, w: LIST_GRAY_W };
   if (!r.color) return { frame: CARD_STROKE, fill: CARD_BG, name: FG, icon: MUTED, w: LIST_PLAIN_W };
   return { frame: alpha(r.color, LIST_FRAME_A), fill: mix(CARD_BG, r.color, r.busy ? LIST_FOLD_MIX : LIST_FILL_MIX), name: FG, icon: r.color, w: LIST_FRAME_W };
 }
@@ -170,7 +173,7 @@ function rowEl(r, above, V, picked, fade = null, life = { level: 1, ms: 0, dying
     const s = ICON * z, mid = h / 2;
     // ((CUR) A group row's too once tree.js lets it open (its canOpen): its folders listed under it.)
     if (r.kind === "dir" && r.canOpen !== false && !r.engine)
-      parts.push(svg(r.open ? ICONS.down : ICONS.chevron).absolute().left(ROW_PAD * z).top(mid - 6 * U * z).size(12 * U * z).text_color(c.icon === RED ? RED : MUTED));
+      parts.push(svg(r.open ? ICONS.down : ICONS.chevron).absolute().left(ROW_PAD * z).top(mid - 6 * U * z).size(12 * U * z).text_color(c.chev ?? (c.icon === RED ? RED : MUTED)));
     // ((P2, item 3) A folded busy row in the list: the stacked folders.)
     const fold = V.list && Boolean(r.busy);
     parts.push(svg(fold ? TREE_ICON.folders : r.kind === "dir" ? TREE_ICON.folder : TREE_ICON.file).absolute().left((ROW_PAD + CHEV_W) * z).top(mid - s / 2).size(s).text_color(c.icon));
@@ -192,10 +195,12 @@ function rowEl(r, above, V, picked, fade = null, life = { level: 1, ms: 0, dying
     if (k) parts.push((V.glide ? svg(k).absolute().right((ROW_PAD + KIND_W / 2 - 7 * U) * z) : svg(k).absolute().left(w - (ROW_PAD + KIND_W / 2 + 7 * U) * z)).top(mid - 7 * U * z).size(14 * U * z).text_color(c.icon));
     // ((P2, item 3) A folded busy row says its count once (busyEl), no +N pill under its meter.)
     if (r.folded > 0 && V.small && !fold) {
-      const label = `+${r.folded}`, bw = textW(label, 11 * U) + 10 * U;
-      parts.push((V.glide ? div().absolute().right((ROW_PAD + KIND_W + 4 * U) * z) : div().absolute().left(w - (ROW_PAD + KIND_W + 4 * U + bw) * z)).top(mid - 8 * U * z).w(bw * z).h(16 * U * z).rounded(8 * U * z)
-        .bg(see(r.gray ? DEAD_CARD : CARD_BG, V.see)).border(line(1, V)).border_color(c.frame).flex().items_center().justify_center()
-        .text_size(11 * U * z).text_color(r.gray ? DEAD_NAME : MUTED).child(label));
+      // ((P2, item 4; video 24 at 5 and 26 s: s06_tree badge) In the list a +N pill as the videos draw it: raised green-dark,
+      // the frames' line, a muted count with its thousands separators, at the right end of a row with no kind icon there.)
+      const label = V.list ? `+${num(r.folded)}` : `+${r.folded}`, bw = textW(label, 11 * U) + 10 * U, end = V.list && !k ? ROW_PAD : ROW_PAD + KIND_W + 4 * U;
+      parts.push((V.glide ? div().absolute().right(end * z) : div().absolute().left(w - (end + bw) * z)).top(mid - 8 * U * z).w(bw * z).h(16 * U * z).rounded(8 * U * z)
+        .bg(see(V.list ? RAISED : r.gray ? DEAD_CARD : CARD_BG, V.see)).border(V.list ? Math.max(1, z * U) : line(1, V)).border_color(V.list ? FRAME_STROKE : c.frame).flex().items_center().justify_center()
+        .text_size(11 * U * z).text_color(V.list ? MUTED : r.gray ? DEAD_NAME : MUTED).child(label));
     }
   }
   const bw = V.list ? Math.max(1, (picked ? 1.8 : c.w) * z * U) : line(r.sens ? 1.6 : picked ? 1.8 : 1.2, V);

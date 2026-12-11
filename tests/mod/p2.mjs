@@ -166,4 +166,49 @@ if (on()) {
   pass("(item 3) a busy fold as the videos draw it: the stacked-folder icon, its name bold, its count once (1,069, no +N pill), one 6 px meter split by kind on a faint track, no kind icon at its right end; numbered temp repos share a row and $TMPDIR folds into one row with its count");
 }
 
+// ---- 4. (item 4; real-wide at 16 and 26 s, 36 at 26 s, video 24 at 26 s) rows kept from the past after the build: the
+// ---- videos' plain gray (fill, line, name, icon, chevron), after a folder's live rows and by name (folders and files
+// ---- mixed, as `ls`), their +N in video 24's pill (raised fill, the frames' line, a muted count with separators) -------
+if (on()) {
+  const at = T0, files = ["src/main.rs", "docs/a.md", ".gitignore", "README.md", "Cargo.lock", ".git/HEAD", "notes/x.md", "Big/f.rs",
+    ...Array.from({ length: 1234 }, (_, i) => `target/debug/deps/d${i}.o`)];
+  const cg = proc("cg2", "cargo", files.map((p, i) => [p, "read", at - 2000 + (i % 500)]), { pid: 140 });
+  const filesOf = list => list.map((p, i) => file(p, [["cg2", "read", 1, at - 2000 + (i % 500)]]));
+  const w = await treeWorld({ pics: [picOf(at, [cg], filesOf(files))], size: [1800, 1400] }), m = w.monitor();
+  // (a) mixed: README.md touched again later (live); the rest die (gray).
+  const live1 = { ...cg, files: [...cg.files, ["README.md", 1, at + 10_000]] }, f1 = filesOf(files).map(f => f.path === "README.md" ? file(f.path, [["cg2", "write", 1, at + 10_000]]) : f);
+  w.core.push(picOf(at + 11_000, [live1], f1, { seq: 2 }));
+  await w.frame(100); await w.frame(); await settle(w);
+  const kids = () => { const sp = m.L.rows.find(r => r.space != null); return m.L.rows.filter(r => r.parent === sp.key); };
+  const names1 = kids().map(r => `${r.name}${r.gray ? "~" : ""}`);
+  assert.deepEqual(names1, ["README.md", ".git~", ".gitignore~", "Big~", "Cargo.lock~", "docs~", "notes~", "src~", "target/debug/deps~"],
+    `the live rows first (README.md), then the gray ones by name, folders and files mixed (${names1})`);
+  // (b) after the build: every row gray, by name.
+  w.core.push(picOf(at + 40_000, [{ ...live1, running: false, ended: at + 10_500 }], f1, { seq: 3 }));
+  await w.frame(100); await w.frame(); await settle(w);
+  const names2 = kids().map(r => `${r.name}${r.gray ? "~" : ""}`);
+  assert.deepEqual(names2, [".git~", ".gitignore~", "Big~", "Cargo.lock~", "docs~", "notes~", "README.md~", "src~", "target/debug/deps~"], `after the build: gray rows by name (${names2})`);
+  // (c) their look: the videos' plain gray; a folder's chevron kept, in the gray name's colour.
+  const g = kids().find(r => r.key.endsWith("docs")), { life } = rowParts(w, g.key);
+  assert.equal(opv(life, "bg"), LK.DEAD_FILL, "a gray row's fill the videos' #1d201f");
+  assert.equal(opv(life, "border_color"), LK.DEAD_LINE, "its line #3a3f3d");
+  assert(near(opv(life, "border"), 1.3 * m.geo.text, 0.02), `1.3 px at 100% (${opv(life, "border")})`);
+  const nm = walk(w.byId(`row:${g.key}`)).find(x => x.ops && (x.kids ?? []).some(k => typeof k === "string" && k.startsWith("docs")));
+  assert.equal(opv(nm, "text_color"), LK.DEAD_NAME, "its name gray");
+  const svgs = walk(life).filter(x => x.kind === "svg"), chev = svgs.find(x => opv(x, "src") === LK.ICON.chevron), fold = svgs.find(x => opv(x, "src") === TD.TREE_ICON.folder);
+  assert(chev && opv(chev, "text_color") === LK.DEAD_NAME, `its chevron › kept, gray (${chev && opv(chev, "text_color")})`);
+  assert(fold && opv(fold, "text_color") === TD.LIST_GRAY_ICON, `its folder icon a little dimmer (${fold && opv(fold, "text_color")})`);
+  // (d) the +N pill as video 24's: raised fill, the frames' line, the count muted with its separators, at the row's end.
+  const big = kids().find(r => r.key.endsWith("target/debug/deps"));
+  assert(big?.gray && big.folded === 1234, `(target/debug/deps/ gray +${big?.folded})`);
+  const pill = walk(w.byId(`row:${big.key}`)).find(x => x.ops && (x.kids ?? []).some(k => typeof k === "string" && k === "+1,234"));
+  assert(pill, `its +N with its separator: +1,234 (${text(w.byId(`row:${big.key}`))})`);
+  assert.equal(opv(pill, "bg"), LK.RAISED, "the pill's fill raised green-dark (video 24)");
+  assert.equal(opv(pill, "border_color"), LK.FRAME_STROKE, "its line the frames'");
+  assert.equal(opv(pill, "text_color"), LK.MUTED, "its count muted");
+  assert(near(opv(pill, "right"), 8 * m.geo.text, 0.01), `at the row's right end (no kind icon on a gray row): right ${opv(pill, "right")}`);
+  noErrors(w);
+  pass("(item 4) rows kept from the past: the videos' plain gray (#1d201f, #3a3f3d 1.3 px, gray name, a dimmer icon, the chevron kept in gray); after a folder's live rows and by name, folders and files mixed, as real-wide 16 and 26 s and 36 at 26 s; their +N in video 24's pill (raised, the frames' line, muted, +1,234) at the row's end");
+}
+
 console.log(`\n${passed} sections passed`);

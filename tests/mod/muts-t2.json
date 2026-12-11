@@ -306,10 +306,10 @@
   "if (false) { o.parent = r.key;"
  ],
  [
-  "T2-54 gray folders after the live ones",
+  "T2-54 (P2: re-aimed, the gray rows now come after the live ones) the gray rows before the live files",
   "tree.js",
-  "while (gi < gd.length && ahead(gd[gi], k)) stub(",
-  "while (gi < gd.length && false) stub("
+  "    for (const k of kids) if (!k.dir) emit(k, r, depth + 1, kt, kl);\n    for (const m of gs) stub(m, r, depth + 1, kt, kl);",
+  "    for (const m of gs) stub(m, r, depth + 1, kt, kl);\n    for (const k of kids) if (!k.dir) emit(k, r, depth + 1, kt, kl);"
  ],
  [
   "T2-55 index: dead entries not counted for +N",

@@ -21,5 +21,15 @@
  ["P2-19 a fold's meter thin", "treedraw.js", "mh = Math.max(2, BUSY_METER_H * U * z), c = r.color ?? MUTED;", "mh = Math.max(2, 5 * U * z * 0.8), c = r.color ?? MUTED;"],
  ["P2-20 a fold's kind icon at its right end", "treedraw.js", "const k = many || c.plain || fold ? null : kindIcon(r);", "const k = many || c.plain ? null : kindIcon(r);"],
  ["P2-21 a fold's meter track the theme's green", "treedraw.js", ".rounded(mh / 2).overflow_hidden().bg(alpha(WHITE, 0.08)).children(segs),", ".rounded(mh / 2).overflow_hidden().bg(alpha(FG, 0.08)).children(segs),"],
- ["P2-22 the stacked icon's file named wrong", "treedraw.js", "folders: \"mods/comet/icons/folders.svg\" };", "folders: \"mods/comet/icons/folder.svg\" };"]
+ ["P2-22 the stacked icon's file named wrong", "treedraw.js", "folders: \"mods/comet/icons/folders.svg\" };", "folders: \"mods/comet/icons/folder.svg\" };"],
+ ["P2-23 gray rows merged among the live ones again (folders first)", "tree.js", "    for (const k of kids) if (!k.dir) emit(k, r, depth + 1, kt, kl);\n    for (const m of gs) stub(m, r, depth + 1, kt, kl);", "    for (const m of gs) if (m.kind === \"dir\") stub(m, r, depth + 1, kt, kl);\n    for (const k of kids) if (!k.dir) emit(k, r, depth + 1, kt, kl);\n    for (const m of gs) if (m.kind !== \"dir\") stub(m, r, depth + 1, kt, kl);"],
+ ["P2-24 gray rows before the live ones", "tree.js", "    for (const k of kids) if (k.dir) emit(k, r, depth + 1, kt, kl);\n", "    for (const m of gs.splice(0)) stub(m, r, depth + 1, kt, kl);\n    for (const k of kids) if (k.dir) emit(k, r, depth + 1, kt, kl);\n"],
+ ["P2-25 a gray row's fill the darker card", "treedraw.js", "  if (r.gray) return { frame: DEAD_LINE, fill: DEAD_FILL,", "  if (r.gray) return { frame: DEAD_LINE, fill: DEAD_CARD,"],
+ ["P2-26 a gray row's line the darker one", "treedraw.js", "  if (r.gray) return { frame: DEAD_LINE,", "  if (r.gray) return { frame: DEAD_CARD_LINE,"],
+ ["P2-27 a gray chevron muted green", "treedraw.js", "text_color(c.chev ?? (c.icon === RED ? RED : MUTED))", "text_color(c.icon === RED ? RED : MUTED)"],
+ ["P2-28 the +N pill gray and dim", "treedraw.js", ".bg(see(V.list ? RAISED : r.gray ? DEAD_CARD : CARD_BG, V.see))", ".bg(see(r.gray ? DEAD_CARD : CARD_BG, V.see))"],
+ ["P2-29 the +N without its separator", "treedraw.js", "const label = V.list ? `+${num(r.folded)}` : `+${r.folded}`", "const label = `+${r.folded}`"],
+ ["P2-30 the +N pill where a kind icon would be", "treedraw.js", "end = V.list && !k ? ROW_PAD : ROW_PAD + KIND_W + 4 * U;", "end = ROW_PAD + KIND_W + 4 * U;"],
+ ["P2-31 the +N's line the row's", "treedraw.js", ".border_color(V.list ? FRAME_STROKE : c.frame)", ".border_color(c.frame)"],
+ ["P2-32 a gray row's border thin", "treedraw.js", "LIST_PLAIN_W = 1.2, LIST_GRAY_W = 1.3;", "LIST_PLAIN_W = 1.2, LIST_GRAY_W = 1.2;"]
 ]

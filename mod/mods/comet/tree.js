@@ -596,14 +596,13 @@ export function treeLayout(pic, o = {}) {
       return r;
     }
     const PL2 = planOf(cur), kids = PL2.kids.slice().sort(order), groups = PL2.groups.slice().sort((a, b) => byText(lower(a.name), lower(b.name)));
-    // ((T2b) Its gray rows among the live ones, folders first, by name (video 21 29.5 s: testing/ gray above notes.md).)
+    // ((P2, item 4; real-wide at 16 and 26 s, 36 at 26 s: manim real_view3 flatten3) Its live rows first, folders first,
+    // by name, then the rows kept from the past (gray) by name, folders and files mixed as `ls` lists them (T2b merged
+    // the gray rows among the live ones, folders first: videos 21 at 29.5 s and 24 at 26 s, round 2's designed scenes).)
     const shownA = PL2.kids.map(k => k.a).concat(PL2.groups.flatMap(g => g.ok.map(f => f.a))), grays = graysOf(r, shownA, kt, hand === true);
     const segOf = m => m.sg ?? (m.sg = (() => { const q = rest(m.a, cur.a), i = q.indexOf("/"); return lower(i < 0 ? q : q.slice(0, i)); })());
-    const bySeg = (a, b) => byText(segOf(a), segOf(b)) || byText(a.a, b.a), ahead = (m, k) => { const x = segOf(m), y = sk(k); return x < y || (x === y && m.a < k.a); };
-    const gd = grays.filter(m => m.kind === "dir").sort(bySeg), gf = grays.filter(m => m.kind !== "dir").sort(bySeg);
-    let gi = 0;
-    for (const k of kids) if (k.dir) { while (gi < gd.length && ahead(gd[gi], k)) stub(gd[gi++], r, depth + 1, kt, kl); emit(k, r, depth + 1, kt, kl); }
-    while (gi < gd.length) stub(gd[gi++], r, depth + 1, kt, kl);
+    const bySeg = (a, b) => byText(segOf(a), segOf(b)) || byText(a.a, b.a), gs = grays.slice().sort(bySeg);
+    for (const k of kids) if (k.dir) emit(k, r, depth + 1, kt, kl);
     for (const g of groups) {
       const m = [];
       if (!g.opened) for (const f of g.ok) membersUnder(f, m);
@@ -613,9 +612,8 @@ export function treeLayout(pic, o = {}) {
       if (g.opened) for (const f of g.ok.slice().sort(order)) emit(f, gr, depth + 2, kt, kl + 1);
       else gr.folded = g.ok.reduce((s, f) => s + f.count, 0);
     }
-    gi = 0;
-    for (const k of kids) if (!k.dir) { while (gi < gf.length && ahead(gf[gi], k)) stub(gf[gi++], r, depth + 1, kt, kl); emit(k, r, depth + 1, kt, kl); }
-    while (gi < gf.length) stub(gf[gi++], r, depth + 1, kt, kl);
+    for (const k of kids) if (!k.dir) emit(k, r, depth + 1, kt, kl);
+    for (const m of gs) stub(m, r, depth + 1, kt, kl);
     if (PL2.more) {
       const m = [];
       for (const k of PL2.more) membersUnder(k, m);
