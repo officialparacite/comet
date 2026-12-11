@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { world, picture, S, text, opv, loadMod, riftSpace } from "./harness.mjs";
+import { world, picture, S, text, opv, loadMod, riftSpace, obsolete2b } from "./harness.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
@@ -73,7 +73,7 @@ const fgrip = async (w, kind, dx, dy, steps = 3, release = true) => {
   w.fire(w.byId("comet-files-inspector"), "on_window_mouse_up:left", { button: "left", click_count: 1, position: { x: 900 + dx, y: 500 + dy } });
   await w.frame(20);
 };
-{
+if (obsolete2b("merge-f2.mjs 3: snapping for the files Inspector, on the grid and pinned (nothing to arrange in tree mode)")) {
   const w = await treeWorld(), m = w.monitor(), cv = m.canvas, K = mod.canvas, sp = m.gridKey();
   assert(!m.filesPinned(), "(the files Inspector on the grid)");
   for (const z of [1, 0.5, 2.2]) {
@@ -269,7 +269,7 @@ const fgrip = async (w, kind, dx, dy, steps = 3, release = true) => {
 
 // ---- the F3 hold on the tree map (FK): a process Inspector row naming a place brings its tree row in, the grid
 // ---- Inspector held where it was on screen; the pointer off it, it glides back onto its grid place, never jumping ----
-{
+if (obsolete2b("merge-f2.mjs 9: the F3 hold with the grid Inspector held on screen and gliding back to its grid place (no grid Inspector in tree mode)")) {
   const w = await treeWorld({ claim: false, pin: false }), m = w.monitor(), cv = m.canvas, K = mod.canvas;
   await w.frame(600);
   assert(!m.pinned() && m.L.mode === "tree", "(the grid Inspector on the tree map)");

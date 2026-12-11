@@ -20,8 +20,8 @@
  [
   "MF2-4 the tree not given Nodes see-through",
   "main.js",
-  "was: this.rowsWas ??= new Map(), see: this.see.nodes, life:",
-  "was: this.rowsWas ??= new Map(), life:"
+  "was: this.rowsWas ??= new Map(), see: this.see.nodes,",
+  "was: this.rowsWas ??= new Map(),"
  ],
  [
   "MF2-5 a tree row's fill not see-through",
@@ -32,8 +32,8 @@
  [
   "MF2-6 the tree's view without the see-through",
   "treedraw.js",
-  "V = ui.see > 0 ? { ...V0, see: ui.see } : V0",
-  "V = V0"
+  "region: null, see: ui.see ?? 0 };",
+  "region: null, see: 0 };"
  ],
  [
   "MF2-7 no Tint in the tree's Look menu",

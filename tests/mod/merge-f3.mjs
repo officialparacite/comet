@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, writeFileSync, mkdtempSync, rmSync, realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { join } from "node:path";
-import { world, S, op, opv, paintOf, loadMod, MOD, HERE, builderMethods, COMMANDS } from "./harness.mjs";
+import { world, S, op, opv, paintOf, loadMod, MOD, HERE, builderMethods, COMMANDS, obsolete2b } from "./harness.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
@@ -41,7 +41,8 @@ const loopsIn = n => walk(n).flatMap(x => (x.ops ?? []).filter(o => o[0] === "lo
 // (A tree row's life div: the child of its own div.)
 const rowLife = (w, key) => kidsOf(w.byId(`row:${key}`)).find(x => S.idOf(x) === `life:${key}`) ?? null;
 // (Where row KEY is on the canvas (Herdr's px), a little in from its left.)
-const spot = (m, k) => { const r = m.L.row.get(k), v = m.canvas.v; return { x: (r.x + Math.min(r.w / 2, 80) - v.x) * v.z, y: (r.y + r.h / 2 - v.y) * v.z }; };
+// ((L2) Round 2b: a row's spot is on the file list (monitor.rowBox, the map area's px), not the free map's view.)
+const spot = (m, k) => { const b = m.rowBox(k); return { x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 }; };
 // (The rows that will die, soonest first, and a row that never ends, both drawn.)
 const dyingRows = (w, m) => { const ends = m.lifeU.ends; return m.L.rows.filter(r => r.ticks > 0 && !r.sens && Number.isFinite(ends.get(r.key)) && w.byId(r.id)).sort((a, b) => ends.get(a.key) - ends.get(b.key)); };
 const lastingRow = (w, m, not) => m.L.rows.find(r => r.key !== not && w.byId(r.id) && !Number.isFinite(m.lifeU.ends.get(r.key)) && r.kind === "dir");
@@ -209,7 +210,7 @@ if (on()) {
 // ---- UX1's zoom-out with both Inspectors on the grid: resting on a comet row glides the view out to fit its lit rows;
 // the files Inspector holds where it was on screen meanwhile, as the process Inspector does (heldAt), then is on the grid
 // where it was --------------------------------------------------------------------------------------------------------
-if (on()) {
+if (on() && obsolete2b("merge-f3.mjs 6: UX1's zoom-out with both Inspectors on the grid (no zoom or grid Inspector in tree mode)")) {
   const w = await treeWorld(), m = w.monitor(), cv = m.canvas;
   assert(!m.pinned() && !m.filesPinned(), "(both Inspectors on the grid)");
   const ra = m.D.procs.find(p => !p.dim && w.byId(`insp-proc:${p.id}`) && m.spreadItems(String(p.id)).length >= 2);
@@ -251,6 +252,8 @@ if (on()) {
   await setView(w, { x: R.x - 40, y: R.y - 200, z: 1 }); await w.frame(50);
   assert(w.byId(R.id) && rowLife(w, R.key), "(drawn, with its life div)");
   const o0 = m.L.row.get(R.key), y0 = R.y, key = R.key;
+  // ((L2) Round 2b: drawn at its place in the file list (list.js places(): the list's own px), not the free map's.)
+  const y0p = m.list.places().at.get(key)?.y;
   const was0 = m.lifeWas?.rows?.get(key);
   assert(was0 && opv(w.byId(`row:${key}`), "opacity") != null, "(drawn with its life's target kept and the pointing level on its own div)");
   const pic = lastPic(), p0 = pic.files.find(f => Array.isArray(f.who) && f.who.length && !f.folder);
@@ -265,8 +268,8 @@ if (on()) {
   assert(r1 === o0 && r1.y > y0, `the same row object, moved down (${y0} -> ${r1.y}): patched, not laid out afresh`);
   const el = w.byId(`row:${key}`), life = rowLife(w, key);
   assert(el && life && S.idOf(el) === `row:${key}` && S.idOf(life) === `life:${key}`, "its div and its life div drawn with the same ids");
-  const top = opv(el, "top"), v = m.canvas.v;
-  assert(near(top, (r1.y - v.y) * v.z, 1e-6) || near(top, r1.y * v.z, 1e-6), `at its new place (${top}; its top's spring glides it there)`);
+  const top = opv(el, "top"), p1 = m.list.places().at.get(key)?.y;
+  assert(near(top, p1, 1e-6) && p1 > y0p && op(el, "spring")?.[1] === "top", `at its new place in the list (${top}, was ${y0p}; its top's spring glides it there)`);
   assert(m.lifeWas.rows.has(key) && op(life, "transition")?.[2]?.duration !== undefined, "its life's target carried over: its opacity transition runs on (no first draw)");
   assert(op(el, "transition")?.[1] === "opacity", `the pointing level's native fade on its own div kept (${JSON.stringify(op(el, "transition"))})`);
   noErrors(w);

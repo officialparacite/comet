@@ -1,0 +1,463 @@
+// The tree mode's screen (part L2, round 2b: comet on any screen; screen.js has the math): the monitor's tree drawn as a
+// file list in its own viewport instead of the free map's canvas (no pan, no zoom, no Fit in tree mode: canvas.js stays
+// the boxes mode's). One List a monitor (main.js this.list), holding the list's scroll, the strips' slide-outs, the
+// hovered row, a busy row's open pocket, and the text size (shared comet.text.<form>); it draws:
+// - the map area (MapPart, el()): the dot grid scrolling with the rows, the rows (WorldPart and MetersPart, in a layer
+//   whose top glides natively on a spring as the list scrolls), `/` pinned at the top with a shade under it, the flow's
+//   layers (fixed: the pillars stay, cables land on `/`), the hover light and pill, the "↓" while follow waits;
+// - over it (OverPart, overEl()): each Inspector at monitor.geo's box (a column, or slid out of its strip over the tree:
+//   84% opaque with Tint's wash, its left and width gliding), the strips (the process strip's dots and count, the
+//   files strip's count and the kind chips), the slots;
+// - the bottom controls (NestPart, ctlEl()): the group at the tree's bottom left (the Row life stepper, the 🧹: other
+//   parts' elements, monitor.ctlLeft()), the text size control "Aa − 100% +" at its bottom right.
+// Nothing draws when still: the only motion is Herdr's own springs (scroll, slide) and the flow's frames.
+import { div, svg } from "gpui-kit";
+import { shared, setShared, settings as hostSettings } from "herdr";
+import { geoOf, geoKey, placeRows, Scroll, rowScreen, rowAt, textOf, textStep, textLabel, TEXT_KEY, TEXT_LEAST, TEXT_MOST, STRIP_W, compact } from "./screen.js";
+import { gridEl, edgesEl, DRAG_PX } from "./canvas.js";
+import { BG, HEADER_BG, HEADER_LINE, FRAME_STROKE, RAISED, FG, MUTED, DIM, U, alpha, textW, see } from "./look.js";
+import { procColor } from "./hues.js";
+import { listRowEl, listLightEl, KIND_COLOR } from "./treedraw.js";
+import { lifeOf } from "./life.js";
+import { slotEl } from "./panel.js";
+import { ICON as ICONS, DID_ICON } from "./look.js";
+
+// The list's scroll and a strip's slide: native springs on pixel properties (contract: epsilon 0.5).
+export const SCROLL_SPRING = Object.freeze({ response: 300, damping: 1, epsilon: 0.5 });
+export const SLIDE_SPRING = Object.freeze({ response: 250, damping: 1, epsilon: 0.5 });
+// A slid-out Inspector's fill lets this much of the tree through (84% opaque), Tint's wash over it (6% white).
+export const OVERLAY_SEE = 0.16, OVERLAY_WASH = "#ffffff0f";
+// How long the pointer may be off a strip and its Inspector before it slides back (a move from one to the other).
+export const SLIDE_LET_MS = 160;
+// A wheel's line (a mouse wheel's notch, in px) and the drag that scrolls (as the canvas's).
+export const WHEEL_PX = 1;
+// The rows built around the view: this many views above and below it (rebuilt when the scroll leaves them).
+export const BUILT_VIEWS = 1;
+// The process strip: one dot per live process, this far apart, under its count (s32 proc_strip_at).
+export const DOT_STEP = 24, DOT_TOP = 72, DOT_R = 5.5, HALO_R = 11;
+
+export class List {
+  constructor(m) {
+    this.m = m;
+    this.scroll = new Scroll();
+    this.w = 0; this.h = 0;
+    this.open = { procs: false, files: false };
+    this.kept = { procs: false, files: false };
+    this.hovering = { procs: false, files: false };
+    this.hot = null;
+    this.busyOpen = null; this.busyKept = false; this.pocketS = 0;
+    this.drag = null; this.pressAt = null; this.moved = false;
+    this.built = null;
+  }
+  // Tree mode (the monitor's: its layout, or the Map choice before a picture): this screen; boxes mode: the canvas.
+  on() { return Boolean(this.m.treeOn?.()); }
+  form() { return this.m.form === "pane" ? "pane" : "layout"; }
+  text() { return textOf(shared(TEXT_KEY + this.form())); }
+  // The map area's size (main.js mapSized: the "comet-map" element), else what the window leaves it.
+  size() { if (this.w > 0 && this.h > 0) return { w: this.w, h: this.h }; const v = this.m.viewWH?.() ?? { w: 1200, h: 800 }; return { w: v.w, h: v.h }; }
+  /** monitor.geo: screen.js geoOf for comet's size now, its text size and the strips' slide-outs; scroll the list's. */
+  geo() {
+    const { w, h } = this.size(), win = Number.isFinite(this.m.winW) ? this.m.winW : w, t = this.text();
+    const k = `${w}|${h}|${win}|${t}|${this.open.procs}|${this.open.files}`;
+    if (this.gk !== k) { this.gk = k; this.G = geoOf({ w, h, win, text: t, open: this.open }); }
+    this.G.scroll = this.scroll.s;
+    return this.G;
+  }
+  // The pinned root's key: T2's L.root row (an object), else the row marked pinned, else the first row.
+  pinned() {
+    const L = this.m.L, R = L?.root;
+    if (R && typeof R === "object" && R.key != null) return R.key;
+    const rows = L?.rows ?? [];
+    return rows.find(r => r?.pinned)?.key ?? rows[0]?.key ?? null;
+  }
+  /** The rows' places for the layout now (placeRows), worked out once a layout, geo and open pocket; the scroll kept in
+   * the list's height. */
+  places() {
+    const L = this.m.L, G = this.geo(), k = `${geoKey(G)}|${this.busyOpen}`;
+    if (this.pL !== L || this.pk !== k || !this.P) {
+      this.pL = L; this.pk = k;
+      this.P = placeRows(L?.mode === "tree" ? L.rows : [], G, this.busyOpen);
+      this.scroll.fit(this.P.height, G.tree.h, G.text);
+      G.scroll = this.scroll.s;
+    }
+    return this.P;
+  }
+  /** monitor.rowBox(key): the row's box on screen (the map area's px), `/` always (pinned), null when scrolled out. */
+  rowBox(key) { const P = this.places(); return rowScreen(key, this.geo(), P, this.pinned(), this.pocketS); }
+  /** The row under point P (the map area's px): its key, else null; hit(P): as the free map's canvas.hit, {el: "row:<key>"}. */
+  rowAt(p) { return p ? rowAt(p, this.geo(), this.places(), this.pinned(), this.pocketS) : null; }
+  hit(p) { const k = this.rowAt(p); return k == null ? null : { el: `row:${k}` }; }
+  /** monitor.followTo(key): the least scroll that shows the row (a row in a busy row's pocket: that row), at most once
+   * every 0.8 s (a later call kept and tried then: one timer), none while the owner's scroll waits. */
+  followTo(key, cx) {
+    const P = this.places(), p = P.at.get(key);
+    if (!p) return false;
+    const host = p.pocket != null ? P.at.get(p.pocket) ?? p : p, G = this.geo();
+    const moved = this.scroll.follow(host, G.tree.h, G.rowH, Date.now(), key);
+    if (moved) this.scrolled(cx);
+    else if (this.scroll.pending != null && !this.scroll.waits && cx?.timer && !this.followWait) {
+      this.followWait = true;
+      cx.timer.after(Math.max(16, this.scroll.followAt + 800 - Date.now()), cx => { this.followWait = false; const k = this.scroll.due(Date.now()); if (k != null && !this.m.closed) this.followTo(k, cx); });
+    }
+    if (this.scroll.waits !== this.waitDrawn) this.redraw(cx);
+    return moved;
+  }
+  // The scroll changed: the map area drawn again (the layer's top glides there), the rows rebuilt when the view has left
+  // what was built, the flow's layers (drawn at rowBox's places), the light, what's under the pointer.
+  scrolled(cx) {
+    const G = this.geo(), s = this.scroll.s, B = this.built;
+    const out = !B || s < B.y0 || s + G.tree.h > B.y1;
+    const part = this.m.mapPart, key = { key: this.m.pk };
+    this.m.map?.set_props(key);
+    if (out) part?.world?.set_props(key);
+    // (The meters' view every time: its layer's top, the pinned `/`'s shade.)
+    part?.meters?.set_props(key);
+    part?.tails?.set_props(key); part?.circles?.set_props(key); part?.light?.set_props(key);
+    this.rehit(cx);
+  }
+  redraw(_cx) { this.m.map?.set_props({ key: this.m.pk }); }
+  /** The rows the world builds now: those whose slot is within BUILT_VIEWS views of the view ({y0, y1} in the list's px),
+   * kept to tell when the scroll leaves them. */
+  window() {
+    const G = this.geo(), s = this.scroll.s, h = G.tree.h;
+    this.built = { y0: Math.max(0, s - BUILT_VIEWS * h), y1: s + (1 + BUILT_VIEWS) * h };
+    return this.built;
+  }
+
+  // ---------------------------------------------------------------- the pointer (no keys: wheel, drag, hover, click)
+  local(e) { const wz = Number(hostSettings()?.zoom) || 1, p = e?.local_position; return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x / wz, y: p.y / wz } : null; }
+  // The wheel scrolls the list up and down only (a sideways wheel does nothing); the owner's own scroll: follow waits.
+  // (Over a slid-out Inspector the wheel is its own.)
+  wheel(e, cx) {
+    const at = this.local(e);
+    if (at && this.covered(at)) return;
+    cx.stop_propagation();
+    const d = e?.delta ?? {}, wz = Number(hostSettings()?.zoom) || 1, dy = (Number(d.y) || 0) * WHEEL_PX / wz;
+    if (!dy) return;
+    this.places();
+    if (this.scroll.by(dy, Date.now())) this.scrolled(cx);
+  }
+  // A press: a drag of the list once it moves DRAG_PX (up and down only); else a click.
+  down(e, cx) {
+    this.m.press?.(cx);
+    this.moved = false;
+    const at = this.local(e);
+    this.pressAt = at && !this.covered(at) ? at : null;
+    this.drag = this.pressAt ? { y: Number(e?.position?.y) || 0, s: this.scroll.s } : null;
+    if (this.drag) this.redraw(cx);
+  }
+  dragMove(e, cx) {
+    const d = this.drag;
+    if (!d) return;
+    if (!e?.pressed_button) { this.dragEnd(cx); return; }
+    const wz = Number(hostSettings()?.zoom) || 1, dy = ((Number(e?.position?.y) || 0) - d.y) / wz;
+    if (!this.moved && Math.abs(dy) <= DRAG_PX) return;
+    this.moved = true;
+    this.places();
+    const was = this.scroll.s;
+    this.scroll.s = d.s;
+    if (this.scroll.by(dy, Date.now()) || this.scroll.s !== was) this.scrolled(cx);
+  }
+  dragEnd(cx) { if (!this.drag) return; this.drag = null; this.redraw(cx); }
+  click(e, cx) {
+    if (this.drag) { this.drag = null; this.redraw(cx); }
+    if (this.moved) { this.moved = false; return; }
+    const p = this.pressAt;
+    if (!p) return;
+    cx.stop_propagation();
+    if (this.downAt(p, cx)) return;
+    const key = rowAt(p, this.geo(), this.places(), this.pinned(), this.pocketS), r = key == null ? null : this.m.L?.row?.get(key);
+    if (!r) { this.m.clear?.(cx); return; }
+    // (A folded busy row: a click opens its list in place until a second click: T2's openBusy / closeBusy.)
+    if (r.busy) { this.busyClick(r, cx); return; }
+    this.m.pick?.(r, cx, e);
+  }
+  // The "↓" (while follow waits): follow back.
+  downAt(p, cx) {
+    const b = this.downBox();
+    if (!b || p.x < b.x || p.x > b.x + b.w || p.y < b.y || p.y > b.y + b.h) return false;
+    this.scroll.resume();
+    const k = this.scroll.pending;
+    if (k != null) this.followTo(k, cx); else this.redraw(cx);
+    return true;
+  }
+  downBox() { if (!this.scroll.waits) return null; const T = this.geo().tree; return { x: T.x + T.w / 2 - 14, y: T.y + T.h - 30, w: 28, h: 26 }; }
+  // What's over the list: a slid-out Inspector, a strip, the bottom controls (they take the pointer there).
+  covered(p) {
+    const G = this.geo(), inBox = b => Boolean(b) && p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
+    for (const s of [G.procs, G.files]) if (inBox(s.box) || inBox(s.strip)) return true;
+    return p.y > G.tree.y + G.tree.h;
+  }
+  move(e, cx) { this.ptr = this.local(e); this.rehit(cx); }
+  /** Whether the pointer is over the list's rows (main.js inTreeBox: a gap between two rows holds the tree as a row does):
+   * inside the tree's viewport, not under a strip, a slid-out Inspector or the bottom controls, above the last row's end. */
+  overRows() {
+    const p = this.ptr;
+    if (!p || !this.on() || this.covered(p)) return false;
+    const G = this.geo(), T = G.tree, P = this.places();
+    if (!P.at.size || p.x < T.x || p.x > T.x + T.w || p.y < T.y || p.y > T.y + T.h) return false;
+    return p.y <= T.y + P.height - (G.scroll ?? 0);
+  }
+  left(cx) { this.ptr = null; this.rehit(cx); }
+  // The row under the pointer: its hover told to the monitor (its words on the hint line, pointing), its light and pill.
+  rehit(cx) {
+    const p = this.ptr, key = p && !this.moved && !this.covered(p) ? rowAt(p, this.geo(), this.places(), this.pinned(), this.pocketS) : null;
+    const r = key == null ? null : this.m.L?.row?.get(key) ?? null, was = this.hot;
+    if ((r?.key ?? null) === (was?.key ?? null)) { this.hot = r; return; }
+    this.hot = r;
+    if (was) this.m.hover?.(was, 1, false, cx, was.id ?? `row:${was.key}`);
+    if (r) this.m.hover?.(r, 1, true, cx, r.id ?? `row:${r.key}`);
+    this.busyHover(r, cx);
+    this.m.mapPart?.light?.set_props({ key: this.m.pk });
+  }
+  // A folded busy row under the pointer opens its list (T2's openBusy: its newest rows, in a pocket 12 rows tall); off it
+  // (and off its list), it closes unless a click keeps it.
+  busyHover(r, cx) {
+    const P = this.P, inPocket = r && P?.at.get(r.key)?.pocket != null;
+    const host = r?.busy ? r.key : inPocket ? P.at.get(r.key).pocket : null;
+    if (host === this.busyOpen || this.busyKept) return;
+    if (this.busyOpen != null) this.m.closeBusy?.(this.busyOpen);
+    this.busyOpen = host;
+    this.pocketS = 0;
+    if (host != null) this.m.openBusy?.(host);
+    this.m.relayout?.();
+    this.m.refresh?.({ map: true }, cx);
+  }
+  busyClick(r, cx) {
+    if (this.busyOpen === r.key && this.busyKept) { this.busyKept = false; this.m.closeBusy?.(r.key); this.busyOpen = null; }
+    else { if (this.busyOpen != null && this.busyOpen !== r.key) this.m.closeBusy?.(this.busyOpen); this.busyOpen = r.key; this.busyKept = true; this.m.openBusy?.(r.key); }
+    this.pocketS = 0;
+    this.m.relayout?.();
+    this.m.refresh?.({ map: true }, cx);
+  }
+
+  // ---------------------------------------------------------------- the strips: hover slides an Inspector out, a click keeps it
+  // Over a strip or its slid-out Inspector (WHICH "procs" | "files"): out; off both a moment (SLIDE_LET_MS), back unless
+  // a click keeps it.
+  stripHover(which, on, cx) {
+    this.hovering[which] = on;
+    if (on) { this.slide(which, true, cx); return; }
+    if (this.kept[which] || !cx?.timer) { if (!this.kept[which]) this.slide(which, false, cx); return; }
+    cx.timer.after(SLIDE_LET_MS, cx => { if (!this.hovering[which] && !this.kept[which]) this.slide(which, false, cx); });
+  }
+  stripClick(which, cx) {
+    cx?.stop_propagation?.();
+    this.kept[which] = !this.kept[which];
+    this.slide(which, this.kept[which] || this.hovering[which], cx);
+  }
+  slide(which, open, cx) {
+    if (this.open[which] === open) return;
+    this.open[which] = open;
+    const key = { key: this.m.pk };
+    this.m.over?.set_props(key);
+    this.m.insp?.set_props(key);
+    if (this.m.filesPart) this.m.filesPart.set_props(key);
+    this.m.lines?.set_props(key);
+    this.m.hint?.set_props?.(key);
+    this.rehit(cx);
+  }
+  // The Inspector's content box (monitor.panelAt / filesAt in tree mode): the column, or where it slides out to (its
+  // content keeps that width while it slides: the container clips it).
+  boxOf(which) { const S = this.geo()[which]; return S.column ? S.box : S.overlay; }
+  // The slot on an Inspector's edge facing the tree (monitor.slotOf): a column's or slid-out Inspector's edge, a strip's
+  // inner edge while folded.
+  slotOf(which) {
+    const S = this.geo()[which], b = S.column ? S.box : S.open ? S.overlay : S.strip;
+    return which === "procs" ? { x: b.x + b.w, y: b.y + b.h / 2 } : { x: b.x, y: b.y + b.h / 2 };
+  }
+  // ---------------------------------------------------------------- drawing
+  /** The map area in tree mode (MapPart: main.js drawMap): PART's views placed, BODY a notice when there's no tree. */
+  el(L, part, body) {
+    const G = this.geo(), P = this.places(), s = this.scroll.s, W = G.w, H = G.h, pin = this.pinned();
+    this.waitDrawn = this.scroll.waits;
+    let el = div().id("map-scroll").size_full().relative().overflow_hidden()
+      .on_size_change((size, cx) => this.sized(size, cx))
+      .on_mouse_down("left", (e, cx) => this.down(e, cx))
+      .on_click((e, cx) => this.click(e, cx))
+      .on_mouse_move((e, cx) => this.move(e, cx))
+      .on_hover((on, cx) => { if (!on) this.left(cx); })
+      .on_scroll_wheel((e, cx) => this.wheel(e, cx));
+    if (this.drag) el = el.on_window_mouse_move((e, cx) => this.dragMove(e, cx)).on_window_mouse_up("left", (_e, cx) => this.dragEnd(cx));
+    if (W > 0 && H > 0) el = el.children(edgesEl(W, H)).child(this.gridLayer(G, s));
+    if (L?.mode === "tree" && part?.world) {
+      const layer = div().id("list-rows").absolute().left(0).top(-s).spring("top", SCROLL_SPRING).w(W).h(Math.max(P.height, G.tree.h) + G.tree.h)
+        .child(part.world);
+      el = el.child(div().id("list-view").absolute().left(0).top(G.tree.y).w(W).h(G.tree.h).overflow_hidden().child(layer));
+      // (The meters and the pinned `/` are the meters' view's (metersEl): drawn again with the rows and at every scroll.)
+      el = el.child(part.meters ?? div()).child(part.tails ?? div()).child(part.light).child(part.circles);
+      const d = this.downBox();
+      if (d) el = el.child(div().id("list-down").absolute().left(d.x).top(d.y).w(d.w).h(d.h).rounded(d.h / 2).bg(RAISED).border(1).border_color(FRAME_STROKE)
+        .flex().items_center().justify_center().text_size(14).text_color(FG).child("\u2193"));
+    } else if (body) el = el.child(body);
+    return el;
+  }
+  // The dot grid behind the tree, scrolling with it: a band of Matrix's grid three views tall around the view, in a layer
+  // gliding with the rows' (its path kept per size by canvas.js gridEl).
+  gridLayer(G, s) {
+    const gap = 26, h = G.h * 3, top = Math.floor((s - G.h) / gap) * gap;
+    const g = gridEl({ x: 0, y: 0, z: 1 }, G.w, h, Boolean(this.m.motion?.()));
+    const band = div().id("list-grid-band").absolute().left(0).top(top).w(G.w).h(h);
+    return div().id("list-grid").absolute().left(0).top(-s).spring("top", SCROLL_SPRING).w(G.w).h(top + h).child(Array.isArray(g) ? band.children(g) : band.child(g));
+  }
+  /** The meters' view in tree mode (MetersPart: main.js listMetersNow): METERS (treedraw listMeters, in the list's px)
+   * in a layer riding the rows' scroll (its top on the same spring, clipped to the tree's viewport), and `/` pinned at
+   * the tree's top: drawn here, it takes the pointing part's level and its life (UI: fade, life) as every row does (the
+   * meters are drawn again with the rows: a pointing change, a life tick, a picture) and stays put while the list
+   * glides (this view is drawn again at every scroll: its few elements). */
+  metersEl(meters, ui = {}) {
+    const G = this.geo(), s = this.scroll.s, T = G.tree, P = this.places(), pin = this.pinned(), R = pin == null ? null : this.m.L?.row?.get(pin);
+    const layer = div().id("list-meters").absolute().left(0).top(-s).spring("top", SCROLL_SPRING).w(G.w).h(Math.max(P.height, T.h) + T.h).child(meters ?? div());
+    const kids = [div().id("list-meters-view").absolute().left(0).top(T.y).w(G.w).h(T.h).overflow_hidden().child(layer)];
+    if (R) kids.push(this.rootEl(R, G, P, s > 1, ui));
+    return div().id("list-over-rows").absolute().left(0).top(0).w(G.w).h(G.h).children(kids);
+  }
+  // `/`, pinned at the tree's top, over a shade while rows scroll under it: its look the tree's (rowEl), its brightness the
+  // pointing part's (UI.fade), its life div's level its life's (life.js lifeOf: a folder's end the last of what's under it).
+  rootEl(R, G, P, shaded, ui = {}) {
+    const b = this.rowBox(R.key);
+    if (!b) return div().id("list-root-none").size(0);
+    const z = G.text / U, V = { z, names: true, small: true, springs: false, see: this.m.see?.nodes ?? 0 };
+    const at = { ...R, x: 0, y: 0, w: b.w / z, h: b.h / z, cut: undefined, bold: true };
+    const row = listRowEl(at, null, V, R.id != null && R.id === this.m.sel, ui.fade ?? null, lifeOf(R, ui.life ?? null));
+    let el = div().id("list-root").absolute().left(b.x).top(b.y).w(b.w).h(b.h);
+    if (shaded) el = el.child(div().absolute().left(-4).top(-(G.rowH - G.boxH) / 2 - 2).w(b.w + 8).h(G.rowH + 2).bg(alpha(BG, 0.92)));
+    return row ? el.child(row) : el;
+  }
+  sized(size, cx) {
+    const wz = Number(hostSettings()?.zoom) || 1, w = Number(size?.width) / wz, h = Number(size?.height) / wz;
+    if (!(w > 0 && h > 0) || (Math.abs(w - this.w) < 0.5 && Math.abs(h - this.h) < 0.5)) return;
+    this.w = w; this.h = h;
+    this.changed(cx);
+  }
+  // The geo changed (a size, the text size): everything placed again; the parts drawn at the new places.
+  changed(cx) {
+    const was = this.gkDrawn, G = this.geo(), k = geoKey(G);
+    this.places();
+    if (was === k) return;
+    this.gkDrawn = k;
+    const key = { key: this.m.pk }, part = this.m.mapPart;
+    this.m.map?.set_props(key);
+    part?.world?.set_props(key); part?.meters?.set_props(key); part?.tails?.set_props(key); part?.circles?.set_props(key); part?.light?.set_props(key);
+    this.m.over?.set_props(key); this.m.insp?.set_props(key); this.m.filesPart?.set_props(key); this.m.nest?.set_props(key); this.m.lines?.set_props(key);
+    // (The hint line's ways name the strips below wide.)
+    this.m.hint?.set_props?.(key);
+    this.rehit(cx);
+  }
+  setText(d, cx) {
+    cx?.stop_propagation?.();
+    const t = this.text(), n = textStep(t, d);
+    if (n === t) return;
+    setShared(TEXT_KEY + this.form(), n);
+    this.changed(cx);
+    this.m.showHint?.(true);
+  }
+
+  /** The hover light and pill (LightPart). */
+  lightEl() {
+    const r = this.hot, b = r ? this.rowBox(r.key) : null;
+    return listLightEl(r, b, this.geo()) ?? div().id("map-lit-none").absolute().left(0).top(0).size(0);
+  }
+  /** Over the map (OverPart: main.js drawOver in tree mode): each Inspector at its box (a column; slid out of its strip:
+   * its left and width gliding, 84% opaque with Tint's wash), its slot, and the strips. INSP and FILES: the Inspectors'
+   * views; LIT(which): a slot's brightness. */
+  overEl(insp, files, lit = () => 1) {
+    const G = this.geo(), kids = [];
+    kids.push(this.sideEl("procs", "comet-insp", insp, G, lit));
+    kids.push(this.sideEl("files", "comet-files", files, G, lit));
+    for (const which of ["procs", "files"]) if (G[which].strip) kids.push(this.stripEl(which, G));
+    return div().id("comet-over").absolute().left(0).top(0).size_full().children(kids);
+  }
+  sideEl(which, id, view, G, lit) {
+    const S = G[which], slot = which === "procs" ? "insp-slot" : "files-slot";
+    if (S.column) {
+      const b = S.box;
+      return div().id(id).absolute().left(b.x).top(b.y).w(b.w).h(b.h).child(view ?? div()).child(slotEl(slot, which === "procs" ? b.w : 0, b.h / 2, lit(which)));
+    }
+    // (Folded: nothing but its strip; slid out: from the strip's inner edge over the tree, gliding.)
+    const o = S.overlay, open = S.open, x = which === "procs" ? o.x : open ? o.x : o.x + o.w, w = open ? o.w : 0;
+    const inner = div().absolute().top(0).left(which === "procs" ? 0 : w - o.w).spring("left", SLIDE_SPRING).w(o.w).h(o.h)
+      .child(div().absolute().left(0).top(0).size_full().rounded(10 * U).bg(alpha(HEADER_BG, 1 - OVERLAY_SEE)))
+      .child(div().absolute().left(0).top(0).size_full().rounded(10 * U).bg(OVERLAY_WASH))
+      .child(view ?? div());
+    let el = div().id(id).absolute().left(x).top(o.y).w(w).h(o.h).spring("left", SLIDE_SPRING).spring("width", SLIDE_SPRING).overflow_hidden()
+      .on_hover((on, cx) => this.stripHover(which, on, cx)).child(inner);
+    if (open) el = el.child(slotEl(slot, which === "procs" ? w : 0, o.h / 2, lit(which)));
+    return el;
+  }
+  // A strip: the process strip's head icon, its count and one dot per live process in its colour, newest at the top; the
+  // files strip's file icon, its count and the kind chips (monitor.kindChipsEl, the top bar's part's element, stacked;
+  // a plain stand-in until it's there). Hover slides its Inspector out, a click keeps it out until a second click.
+  stripEl(which, G) {
+    const b = G[which].strip, open = G[which].open, kept = this.kept[which], cxm = b.w / 2;
+    const kids = [];
+    if (which === "procs") {
+      const live = this.liveProcs();
+      kids.push(div().absolute().left(cxm - 4).top(14).size(8).rounded(4).bg(MUTED));
+      kids.push(div().absolute().left(0).top(29).w(b.w).flex().justify_center().text_size(13).text_color(MUTED).child(compact(live.length)));
+      kids.push(div().absolute().left(8).top(52).w(b.w - 16).h(1).bg(HEADER_LINE));
+      live.slice(0, Math.max(0, Math.floor((b.h - DOT_TOP) / DOT_STEP))).forEach((p, i) => {
+        const c = procColor(p), y = DOT_TOP + i * DOT_STEP;
+        kids.push(div().id(`strip-dot:${p.id}`).absolute().left(cxm - HALO_R).top(y - HALO_R).size(2 * HALO_R).rounded(HALO_R).bg(alpha(c, 0.14))
+          .child(div().absolute().left(HALO_R - DOT_R).top(HALO_R - DOT_R).size(2 * DOT_R).rounded(DOT_R).bg(c)));
+      });
+    } else {
+      const n = this.m.F?.rows?.length ?? 0;
+      kids.push(svg(ICONS.file ?? "mods/comet/icons/file.svg").absolute().left(cxm - 7).top(8).size(14).text_color(MUTED));
+      kids.push(div().absolute().left(0).top(29).w(b.w).flex().justify_center().text_size(13).text_color(MUTED).child(compact(n)));
+      kids.push(div().absolute().left(8).top(52).w(b.w - 16).h(1).bg(HEADER_LINE));
+      const chips = typeof this.m.kindChipsEl === "function" ? this.m.kindChipsEl({ stacked: true, w: b.w - 8 }) : this.chipsStandIn(b);
+      if (chips) kids.push(div().absolute().left(4).top(62).w(b.w - 8).child(chips));
+    }
+    return div().id(`list-strip:${which}`).absolute().left(b.x).top(b.y).w(b.w).h(b.h).rounded(10 * U).bg(HEADER_BG).border(1.5)
+      .border_color(open || kept ? MUTED : FRAME_STROKE)
+      .on_hover((on, cx) => this.stripHover(which, on, cx))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => this.stripClick(which, cx)).children(kids);
+  }
+  // The process strip's dots: the live processes (running), the newest at the top.
+  liveProcs() {
+    const procs = (this.m.pic?.procs ?? []).filter(p => p && p.running && !p.outside);
+    return procs.sort((a, b) => (Number(b.started) || 0) - (Number(a.started) || 0));
+  }
+  // Until the top bar's part gives its chips: each kind's icon over its count, in its colour, gray at 0.
+  chipsStandIn(b) {
+    const c = this.m.counts?.() ?? {}, kinds = [["read", DID_ICON.read], ["write", DID_ICON.write], ["new", DID_ICON.new], ["gone", ICONS.close], ["alert", ICONS.alert]];
+    return div().flex().flex_col().gap(8).children(kinds.map(([k, ic]) => {
+      const n = Number(c[k === "gone" ? "gone" : k] ?? 0) || 0, col = n ? KIND_COLOR[k] : DIM;
+      return div().id(`strip-kind:${k}`).w(b.w - 8).h(34).rounded(8).bg(RAISED).border(1).border_color(n ? alpha(col, 0.6) : FRAME_STROKE)
+        .flex().flex_col().items_center().justify_center().child(svg(ic).size(12).text_color(col))
+        .child(div().text_size(10).text_color(col).child(compact(n)));
+    }));
+  }
+
+  /** The bottom controls (NestPart: main.js drawNest in tree mode): the group at the tree's bottom left (LEFT: the other
+   * parts' elements, the Row life stepper and the 🧹: monitor.ctlLeft()), the text size control at its bottom right. */
+  ctlEl(left = []) {
+    const G = this.geo(), C = G.ctl, t = this.text(), act = this.m.act;
+    const hov = (id, it) => (on, cx) => this.m.hover?.(it, 2, on, cx, id);
+    const btn = (id, label, d, off) => div().id(id).w(22).h(22).rounded(11).flex().items_center().justify_center().text_size(14)
+      .text_color(off ? DIM : FG).on_hover(hov(id, { kind: "list-text", part: id, t }))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => this.setText(d, cx)).child(label);
+    const text = div().id("list-text").absolute().right(Math.max(0, G.w - (C.x + C.w))).top(C.y).h(C.h).px(10).gap(4).flex().items_center()
+      .rounded(C.h / 2).bg(alpha(RAISED, 1 - (this.m.see?.panels ?? 0))).border(1).border_color(FRAME_STROKE)
+      .on_hover(hov("list-text", { kind: "list-text", part: "list-text", t }))
+      .children([div().text_size(11).text_color(DIM).child("Aa"), btn("list-text-less", "\u2212", -1, t <= TEXT_LEAST),
+        div().w(textW("160%", 12) + 6).flex().justify_center().text_size(12).text_color(FG).child(textLabel(t)), btn("list-text-more", "+", 1, t >= TEXT_MOST)]);
+    const group = div().id("list-ctl-left").absolute().left(C.x).top(C.y).h(C.h).gap(8).flex().items_center().children(left.filter(Boolean));
+    return div().id("list-ctl").absolute().left(0).top(0).size_full().child(group).child(text);
+  }
+  /** The hint line's words for the list's own parts (main.js hintOf: kinds starting "list-"). */
+  hint(it) {
+    if (it.kind === "list-text") {
+      const at = textLabel(this.text());
+      if (it.part === "list-text-less") return { text: `Text size ${at} \u00b7 rows and names smaller (80% at the least)`, click: "smaller" };
+      if (it.part === "list-text-more") return { text: `Text size ${at} \u00b7 rows and names bigger (160% at the most)`, click: "bigger" };
+      return { text: `Text size ${at}: the tree's rows and names, kept for comet's ${this.form() === "pane" ? "panes" : "own layout"}`, click: null };
+    }
+    if (it.kind === "list-strip") return it.which === "procs"
+      ? { text: `Comets: ${it.n} running \u00b7 hover: the process Inspector slides out over the tree`, click: this.kept.procs ? "let it slide back" : "keep it out" }
+      : { text: `Files: ${it.n} on the tree \u00b7 hover: the files Inspector slides out over the tree`, click: this.kept.files ? "let it slide back" : "keep it out" };
+    if (it.kind === "list-down") return { text: "Follow waits while you scroll", click: "follow again" };
+    return null;
+  }
+}

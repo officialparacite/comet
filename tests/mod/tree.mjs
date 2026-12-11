@@ -254,8 +254,9 @@ pass("every fixture answer replays: one row per key, placed, every drawn path on
   const m = w.monitor();
   await w.frame();
   // (A row's spot on the canvas, its name's part, in Herdr's px; the canvas finds it itself, as GPUI would send it.)
-  const spot = key => { const r = m.L.row.get(key), v = m.canvas.v; return { x: (r.x + Math.min(r.w / 2, 80) - v.x) * v.z, y: (r.y + r.h / 2 - v.y) * v.z }; };
-  const rowHover = async key => { if (key) { assert.equal(m.canvas.hit(spot(key))?.el, `row:${key}`, `${key} hit`); return w.pointAt(spot(key)); } return w.leaveCanvas(); };
+  // ((L2) Round 2b: a row's spot is on the file list (monitor.rowBox, the map area's px), not the free map's view.)
+  const spot = key => { const b = m.rowBox(key); return { x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 }; };
+  const rowHover = async key => { if (key) { assert.equal(m.list.hit(spot(key))?.el, `row:${key}`, `${key} hit`); return w.pointAt(spot(key)); } return w.leaveCanvas(); };
   const rowClick = async key => { const c = w.canvasNode(), e = w.canvasEvent(spot(key)); await w.pointAt(spot(key)); w.bubble(c, "on_mouse_down:left", { button: "left", click_count: 1, ...e }); w.bubble(c, "on_click", { click_count: 1, modifiers: {} }); return w.frame(); };
   assert.equal(m.L?.mode, "tree", "Map tree: the tree's layout");
   assert(w.byId("tree-rows") && !w.byId("map-content"), "the rows drawn as the world, no boxes");
@@ -282,8 +283,9 @@ pass("every fixture answer replays: one row per key, placed, every drawn path on
   assert(weights(rootEl).includes(700) && !weights(lifeDiv("src")).includes(700), "root names bold, others not");
   const meterEl = w.ids(x => x.startsWith("meter:row:src~"))[0];
   assert(meterEl, "src's meter drawn in the meters' layer");
-  const mw = srcRow.w - 2 * (await import(join(mod, "tree.js"))).ROW_PAD;
-  assert(Math.abs(opv(w.byId(meterEl), "w") - Math.max(opv(w.byId(meterEl), "h"), mw * srcRow.goal * m.canvas.v.z)) < 1e-6, "as wide as its goal");
+  // ((L2) Round 2b: the meter spans its row's box in the file list (list.js places(): the list's px, the text size's zoom).)
+  const mw = m.list.places().at.get("src").w - 2 * (await import(join(mod, "tree.js"))).ROW_PAD * m.geo.text / LK.U;
+  assert(Math.abs(opv(w.byId(meterEl), "w") - Math.max(opv(w.byId(meterEl), "h"), mw * srcRow.goal)) < 1e-6, "as wide as its goal");
   await rowClick("src");
   assert(m.L.row.get("src").open === true && m.L.row.has("src/main.rs") && w.byId("row:src/main.rs"), "a click on src's row opens it");
   assert.deepEqual(w.h.shared.get(`comet.tree.open.${pic.space.id}`), { src: true }, "kept per space");

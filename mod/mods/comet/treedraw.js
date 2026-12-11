@@ -8,11 +8,13 @@
 import { div, svg } from "gpui-kit";
 import {
   CARD_BG, CARD_STROKE, TILE_BG, FG, MUTED, DIM, RED, SENS_BG, SENS_TEXT, DID_ICON, ICON as ICONS, U, fit, mix, textW, see,
-  DEAD_CARD, DEAD_CARD_LINE, DEAD_NAME, DEAD_LINE,
+  DEAD_CARD, DEAD_CARD_LINE, DEAD_NAME, DEAD_LINE, alpha,
 } from "./look.js";
 import { shown } from "./words.js";
 import { AT_100, METER_H, METER_LEAST, METER_SPRING, PX_EPSILON } from "./draw.js";
-import { ROW_PAD, CHEV_W, ICON, ICON_GAP, NAME_SIZE, KIND_W, BADGE_W } from "./tree.js";
+import { ROW_PAD, CHEV_W, ICON, ICON_GAP, NAME_SIZE, KIND_W, BADGE_W, GUIDE_IN } from "./tree.js";
+// ((L2) The list's names cut in the middle or at their end.)
+import { cutName } from "./screen.js";
 import { lifeOf, lifeEl } from "./life.js";
 import { POINT_FADE } from "./point.js";
 
@@ -206,3 +208,126 @@ export function treeLightEl(it, V, pick = null, edge = null) {
   }
   return kids.length ? div().id("map-lit").absolute().left(0).top(0).size_full().children(kids) : null;
 }
+
+// ---------------------------------------------------------------- (L2) the tree as a file list (list.js, screen.js)
+// Round 2b (comet on any screen): the rows at screen.js placeRows' places (the map area's px, y in the list's own px:
+// its layer scrolls), sized by the text size: each row drawn by rowEl above at the zoom that gives 13 px names at 100%
+// (z = text / U: NAME_SIZE 13U), so its look (frame, fill, chevron, icons, kind icon, life div, pointing level) is the
+// tree's own; the name cut in the middle keeping its start and its end with the extension (a chain row keeping its
+// end: screen.js cutName); a folded busy row's count, kinds and meter at its right end.
+// The kinds' colours (the kind chips': read sky, write amber, new green, deleted rose, alert red) for a busy row's meter.
+export const KIND_COLOR = { read: "#6ec1ff", write: "#ffb547", new: "#7ee2a0", gone: "#f0849a", alert: "#ff6b6b" };
+const KIND_ORDER = ["new", "write", "read", "gone"];
+// A busy row's right end (layout px at 100%, as the row's other parts): its meter, the count, two kind icons.
+export const BUSY_METER = 56, BUSY_ROOM = BUSY_METER + 10 + 52 + 40;
+/** A busy row's kinds as counts ({read, write, new, gone}): T2's busy.kinds as counts or as a list of kinds. */
+export function busyKinds(b) {
+  const k = b?.kinds, out = {};
+  if (Array.isArray(k)) { for (const x of k) if (typeof x === "string") out[x] = (out[x] ?? 0) + 1; }
+  else if (k && typeof k === "object") for (const [x, n] of Object.entries(k)) if (Number(n) > 0) out[x] = Number(n);
+  return out;
+}
+/** The rows of L at places P (geo G) in the list's own px: those whose slot is within BUILT ({y0, y1}) of the scroll, the
+ * pinned root left out (list.js draws it fixed). UI as treeContent's (sel, fade, waits, was, see, life). */
+export function listRows(L, G, P, ui = {}) {
+  const z = G.text / U, V = { z, names: true, small: true, meters: true, springs: ui.springs !== false, region: null, see: ui.see ?? 0 };
+  const kids = [], sel = ui.sel ?? null, lu = ui.life ? { ...ui.life, waits: ui.waits } : null, B = ui.built ?? null, pin = ui.pinned ?? null;
+  const prev = new Map();
+  for (const r of L?.rows ?? []) {
+    const p = P.at.get(r.key);
+    if (!p) continue;
+    const pp = r.parent == null ? null : P.at.get(r.parent);
+    const above = pp ? prev.get(r.parent) ?? pp.y + pp.h : null;
+    if (pp) prev.set(r.parent, p.y + p.h / 2);
+    if (r.key === pin) continue;
+    if (B && (p.top + G.rowH < B.y0 || (above ?? p.top) > B.y1)) continue;
+    // (A row in a busy row's pocket: its list's own scroll, and shown only inside the pocket's window.)
+    if (p.pocket != null && !inPocket(p, P, G, ui.pocketS ?? 0)) continue;
+    const at = { ...r, ...listGeo(r, p, pp, G, z, ui.pocketS ?? 0) };
+    const wait = !r.sens && Boolean(ui.waits?.(r.key));
+    if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone });
+    const row = wait ? asBefore(at, ui.was) : at;
+    kids.push(listRowEl(row, above === null || p.pocket != null ? null : above / z, V, r.id === sel, ui.fade, lifeOf(r, lu)));
+  }
+  return div().id("tree-rows").absolute().left(0).top(0).w(G.w).h(Math.max(P.height, G.tree.h)).children(kids);
+}
+// A row's place in rowEl's terms (layout px at zoom Z: the list's px / Z), its guide's x, its name's cut.
+function listGeo(r, p, pp, G, z, pocketS) {
+  const y = p.pocket != null ? p.y - pocketS : p.y;
+  const room = p.w / z - NAME_X - ROW_PAD - KIND_W - (r.busy ? BUSY_ROOM * U : r.folded > 0 ? BADGE_W : 0);
+  const text = shown(slashed(r)) + (r.group ? ` \u00d7${r.group}` : "");
+  const cut = room < textW("abc", NAME_SIZE) ? null : cutName(r, text, NAME_SIZE, room);
+  return { x: p.x / z, y: y / z, w: p.w / z, h: p.h / z, guideX: pp ? (pp.x + GUIDE_IN * z) / z : p.x / z, cut, bold: r.bold || r.pinned || r.space || r.depth === 0 };
+}
+const inPocket = (p, P, G, s) => { const top = p.top - s, host = P.at.get(p.pocket); return host && top >= host.top + G.rowH - 0.5 && top < host.top + G.rowH + 12 * G.rowH - 0.5; };
+/** One row of the list (rowEl's look; a busy row's count, kinds and meter added at its right end). */
+export function listRowEl(r, above, V, picked, fade, life) {
+  const el = rowEl(r, above, V, picked, fade, life);
+  return r.busy ? el.child(busyEl(r, V)) : el;
+}
+// A folded busy row's right end: its live count (bold, its colour), its two commonest kinds' icons, a meter split by kind.
+function busyEl(r, V) {
+  const z = V.z, w = r.w * z, h = r.h * z, K = busyKinds(r.busy), tot = Object.values(K).reduce((a, b) => a + b, 0) || 1;
+  const mw = BUSY_METER * U * z, mx = w - (ROW_PAD + 2 * U) * z - mw, mh = Math.max(2, 5 * U * z * 0.8), c = r.color ?? MUTED;
+  const segs = [];
+  let u = 0;
+  for (const k of KIND_ORDER) if (K[k]) { const sw = mw * K[k] / tot; segs.push(div().absolute().left(u).top(0).w(Math.max(1, sw)).h(mh).bg(KIND_COLOR[k])); u += sw; }
+  const label = Number(r.busy?.count ?? 0).toLocaleString("en-US"), ts = NAME_SIZE * z, lw = textW(label, ts);
+  const kids = [div().id(`busy-meter:${r.key}`).absolute().left(mx).top(h / 2 - mh / 2).w(mw).h(mh).rounded(mh / 2).overflow_hidden().bg(alpha(FG, 0.08)).children(segs),
+    div().absolute().left(mx - 8 * U * z - lw).top(h / 2 - ts * 0.65).whitespace_nowrap().text_size(ts).font_weight(700).text_color(c).child(label)];
+  let ix = mx - 8 * U * z - lw - 6 * U * z;
+  for (const k of Object.keys(K).filter(k => DID_ICON[k] || k === "gone").sort((a, b) => K[b] - K[a]).slice(0, 2)) {
+    const s = 12 * U * z;
+    ix -= s;
+    kids.push(svg(k === "gone" ? ICONS.close : DID_ICON[k]).absolute().left(ix).top(h / 2 - s / 2).size(s).text_color(KIND_COLOR[k]));
+    ix -= 4 * U * z;
+  }
+  return div().id(`busy:${r.key}`).absolute().left(0).top(0).w(w).h(h).children(kids);
+}
+/** (L2) The list's meters (MetersPart): each live row's along its box's bottom (its life left: r.meter, or T2's goal),
+ * in its colour, its width gliding natively, riding its row's top spring; in its own life div (LF). */
+export function listMeters(L, G, P, ui = {}) {
+  const z = G.text / U, kids = [], lu = ui.life ? { ...ui.life, waits: ui.waits } : null, B = ui.built ?? null, pin = ui.pinned ?? null;
+  for (const r of L?.rows ?? []) {
+    const p = P.at.get(r.key);
+    if (!p || r.key === pin || r.busy || !(r.meter > 0) || r.gray) continue;
+    if (B && (p.top + G.rowH < B.y0 || p.top > B.y1)) continue;
+    if (p.pocket != null && !inPocket(p, P, G, ui.pocketS ?? 0)) continue;
+    const wait = !r.sens && Boolean(ui.waits?.(r.key)), b = wait ? ui.was?.get(r.id) : null, goal = wait ? b?.goal ?? 0 : r.goal ?? r.meter;
+    if (!wait) ui.was?.set(r.id, { goal, color: r.color });
+    if (!(goal > 0)) continue;
+    const color = r.sens ? RED : (wait ? b?.color : r.color) ?? MUTED, y = p.pocket != null ? p.y - (ui.pocketS ?? 0) : p.y;
+    const x = p.x + ROW_PAD * z, mw = p.w - 2 * ROW_PAD * z, hh = Math.max(METER_LEAST, 2.6 * G.text);
+    const a = typeof ui.fade === "function" ? ui.fade("row", r.key) : 1;
+    let el = div().id(`meter:${r.id}~${Math.round(mw * 10)}`).absolute().left(x).top(y + p.h - 3.5 * G.text - hh / 2).h(hh)
+      .w(Math.max(hh, mw * Math.min(1, goal))).rounded(hh / 2).opacity(0.85 * Math.max(0, Math.min(1, a)));
+    if (ui.springs !== false) el = el.spring("width", METER_SPRING).spring("top", ROW_SPRING);
+    if (typeof ui.fade === "function") el = el.transition("opacity", POINT_FADE);
+    kids.push(el.child(lifeEl(r.key, lifeOf(r, lu), null, null, bar => bar.rounded(hh / 2).bg(color))));
+  }
+  return div().id("tree-meters").absolute().left(0).top(0).w(G.w).h(Math.max(P.height, G.tree.h)).children(kids);
+}
+/** (L2) The hover light on the list (LightPart, in the map area's px): the row under the pointer outlined at its box B,
+ * and its full name in a pill just above it (below it when there's no room above), kept inside the map area (W wide). */
+export function listLightEl(r, b, G) {
+  if (!r || !b) return null;
+  const c = rowColors(r), ts = Math.max(G.name, PILL_LEAST), h = Math.round(ts * 1.25 + 8), text = pillName(r);
+  let wd = textW(text, ts) + 2 * PILL_PAD, t = text;
+  const room = Math.max(4 * PILL_PAD, G.w - 8);
+  if (wd > room) { t = fit(text, ts, room - 2 * PILL_PAD); wd = room; }
+  const z = G.text / U, x = Math.max(4, Math.min(b.x + NAME_X * z - PILL_PAD, G.w - 4 - wd));
+  const y = b.y - h - 2 >= 0 ? b.y - h - 2 : b.y + b.h + 2;
+  return div().id("map-lit").absolute().left(0).top(0).size_full().children([
+    div().id("map-light").absolute().left(b.x).top(b.y).w(b.w).h(b.h).rounded(6 * U * z).border(1.6).border_color(r.sens ? RED : FG),
+    div().id("map-name").absolute().left(x).top(y).w(wd).h(h).px(PILL_PAD).flex().items_center().rounded(h / 2)
+      .bg(c.fill).border(1).border_color(r.sens ? SENS_TEXT : r.color ?? MUTED)
+      .child(div().whitespace_nowrap().overflow_hidden().text_size(ts).font_weight(600).text_color(c.name === MUTED ? FG : c.name).child(t)),
+  ]);
+}
+/** A row's whole name for its pill and the hint bar: its display path (T2's r.path: "~/…", "$TMPDIR/…", "/…"), a
+ * folder's with its slash; a group's with its count. */
+export const pillName = r => {
+  if (r.group) return `${slashed(r)} \u00d7${r.group}`;
+  const p = shown(String(r.path ?? r.name ?? ""));
+  return r.kind === "dir" && !p.endsWith("/") ? `${p}/` : p;
+};

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { world, picture, S, op, opv, text, paintOf, loadMod } from "./harness.mjs";
+import { world, picture, S, op, opv, text, paintOf, loadMod, obsolete2b } from "./harness.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
@@ -53,7 +53,7 @@ const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object
 }
 
 // ---- FT's L.w and L.h (Fit's bounds) hold both pillars and every row; Fit shows them --------------------------------
-{
+if (obsolete2b("merge-f1.mjs 2: Fit's bounds hold both pillars and every row (no Fit in tree mode; the pillars at monitor.geo's places: l2.mjs 1, 7)")) {
   const w = await treeWorld(), m = w.monitor(), L = m.L;
   for (const b of [L.prism, L.pillar, ...L.rows]) assert(b.x >= 0 && b.y >= 0 && b.x + b.w <= L.w + 1e-6 && b.y + b.h <= L.h + 1e-6, `${b.id ?? "a pillar"} inside L's bounds`);
   const cv = m.canvas;
@@ -146,7 +146,8 @@ const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object
   const w = await treeWorld(), m = w.monitor();
   await still(w);
   // (A row's spot near its right end, on its kind icon's side: a click anywhere on the row.)
-  const spot = (key, at = "end") => { const r = m.L.row.get(key), v = m.canvas.v; return { x: (r.x + (at === "end" ? r.w - 6 : 20) - v.x) * v.z, y: (r.y + r.h / 2 - v.y) * v.z }; };
+  // ((L2) Round 2b: a row's spot is on the file list (monitor.rowBox, the map area's px), not the free map's view.)
+  const spot = (key, at = "end") => { const b = m.rowBox(key); return { x: b.x + (at === "end" ? b.w - 6 : 20), y: b.y + b.h / 2 }; };
   const rowClick = async (key, at) => { const c = w.canvasNode(), e = w.canvasEvent(spot(key, at)); await w.pointAt(spot(key, at)); w.bubble(c, "on_mouse_down:left", { button: "left", click_count: 1, ...e }); w.bubble(c, "on_click", { click_count: 1, modifiers: {} }); return w.frame(); };
   const dir = m.L.rows.find(r => r.kind === "dir" && r.canOpen && !r.open && r.depth > 0);
   await rowClick(dir.key);
@@ -167,20 +168,22 @@ const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object
   await w.pointAt({ x: (c0.x - v0.x) * v0.z, y: (c0.y - v0.y) * v0.z });
   assert(!w.byId("map-name") && w.ids(x => x.startsWith("tag:")).length === 0, "a head under the pointer: no name pill, no tags");
   await w.leaveCanvas();
-  // (A dragged process Inspector kept by its right edge, the one facing the tree, at every zoom; the files Inspector by
-  // its left, its x.)
-  await setView(w, { x: 0, y: 0, z: 1 });
-  const P0 = m.panelAt();
-  S.call(w.root, "event", cx => m.frameDown({ position: { x: P0.x + 40, y: P0.y + 10 }, click_count: 1 }, cx, "move"));
-  S.call(w.root, "event", cx => m.frameMove({ position: { x: P0.x + 40 - 60, y: P0.y + 10 + 30 }, pressed_button: "left" }, cx));
-  S.call(w.root, "event", cx => m.frameUp(cx));
-  await w.frame();
-  const right = (P, v) => v.x + (P.x + P.w) / v.z;
-  const r1 = right(m.panelAt(), m.canvas.v);
-  await setView(w, { x: 0, y: 0, z: 0.5 });
-  assert(near(right(m.panelAt(), m.canvas.v), r1, 0.02), `its right edge stays at ${r1.toFixed(2)} on the map at another zoom (${right(m.panelAt(), m.canvas.v).toFixed(2)})`);
-  const g = m.gridAt();
-  assert(near(g.g.rx, r1, 0.02), "Fit holds it by that edge (gridAt's rx)");
+  if (obsolete2b("merge-f1.mjs 8, its last part: a dragged process Inspector kept by its edge facing the tree at every zoom, Fit holding it (nothing is dragged and nothing zooms in tree mode)")) {
+    // (A dragged process Inspector kept by its right edge, the one facing the tree, at every zoom; the files Inspector by
+    // its left, its x.)
+    await setView(w, { x: 0, y: 0, z: 1 });
+    const P0 = m.panelAt();
+    S.call(w.root, "event", cx => m.frameDown({ position: { x: P0.x + 40, y: P0.y + 10 }, click_count: 1 }, cx, "move"));
+    S.call(w.root, "event", cx => m.frameMove({ position: { x: P0.x + 40 - 60, y: P0.y + 10 + 30 }, pressed_button: "left" }, cx));
+    S.call(w.root, "event", cx => m.frameUp(cx));
+    await w.frame();
+    const right = (P, v) => v.x + (P.x + P.w) / v.z;
+    const r1 = right(m.panelAt(), m.canvas.v);
+    await setView(w, { x: 0, y: 0, z: 0.5 });
+    assert(near(right(m.panelAt(), m.canvas.v), r1, 0.02), `its right edge stays at ${r1.toFixed(2)} on the map at another zoom (${right(m.panelAt(), m.canvas.v).toFixed(2)})`);
+    const g = m.gridAt();
+    assert(near(g.g.rx, r1, 0.02), "Fit holds it by that edge (gridAt's rx)");
+  }
   noErrors(w);
   pass("the defaults: a folder row's click anywhere on it opens or closes it, a file row's click picks it; process names in their colour; heads without name pills; a dragged Inspector kept by its edge facing the tree");
 }

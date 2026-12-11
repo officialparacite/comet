@@ -6,7 +6,7 @@
 //   COMET_MOD=<a mod folder> ...      another copy of the mod (tests/mod/mutate.py with COMET_SUITE=insp.mjs)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
-import { world, picture, text, op, opv, S, loadMod } from "./harness.mjs";
+import { world, picture, text, op, opv, S, loadMod, obsolete2b } from "./harness.mjs";
 
 let passed = 0;
 const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
@@ -169,7 +169,7 @@ const FM = (await loadMod()).files;
 }
 
 // ---- (FI) the files Inspector on the grid: right of the tree, moving with the map at its on-screen size, kept per space --
-{
+if (obsolete2b("insp.mjs 5: the files Inspector on the grid right of the tree, moving with the map, kept per space (round 2b: at monitor.geo's box, a column when wide, a strip below)")) {
   const w = await treeWorld({ pics: [BUSY], pin: false }), m = w.monitor(), cv = m.canvas, GG = w.mod.main.GRID_GAP;
   const v0 = { x: 0, y: 0, z: 1 };
   await setView(w, v0);
@@ -211,7 +211,7 @@ const FM = (await loadMod()).files;
 }
 
 // ---- (FI) its pin, its chip, never hidden ----------------------------------------------------------------------------
-{
+if (obsolete2b("insp.mjs 6: the files Inspector's pin and its off-screen chip (no pin or grid node in tree mode)")) {
   const w = await treeWorld({ pics: [BUSY], pin: false }), m = w.monitor();
   await setView(w, { x: 0, y: 0, z: 1 });
   // Off screen: its chip at the view's edge, pointing to it; its click glides the view to it.
@@ -275,7 +275,7 @@ const FM = (await loadMod()).files;
 }
 
 // ---- (FI) the process Inspector in tree mode: left of the tree, its one output slot, no per-row ports or wires; slotOf -----
-{
+if (obsolete2b("insp.mjs 8: the process Inspector's place on the grid left of the tree, at every zoom and pan (round 2b: at monitor.geo's box; its slots: l2.mjs 7)")) {
   const w = await treeWorld({ pics: [BUSY], pin: false }), m = w.monitor(), GG = w.mod.main.GRID_GAP, PN = w.mod.panel;
   await setView(w, { x: 0, y: 0, z: 1 });
   const T = m.treeBox(), P = m.panelAt();
@@ -359,7 +359,7 @@ const FM = (await loadMod()).files;
 }
 
 // ---- (FI) Fit in tree mode holds both Inspectors on the grid (and the view kept on the map counts them) ----------------
-{
+if (obsolete2b("insp.mjs 10: Fit in tree mode holds both Inspectors on the grid (no Fit in tree mode)")) {
   const w = await treeWorld({ pics: [BUSY], pin: false }), m = w.monitor(), cv = m.canvas;
   const G = m.gridAt();
   assert(G && G.more?.length === 1, "on the grid: the process Inspector, the files Inspector with it");

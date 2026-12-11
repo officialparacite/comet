@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, writeFileSync, mkdtempSync, rmSync, realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { join } from "node:path";
-import { world, S, text, op, loadMod, MOD, HERE, RIFT, riftSpace, builderMethods, COMMANDS } from "./harness.mjs";
+import { world, S, text, op, loadMod, MOD, HERE, RIFT, riftSpace, builderMethods, COMMANDS, obsolete2b } from "./harness.mjs";
 import { big } from "./pictures.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -50,11 +50,12 @@ function replay(o = {}) {
 }
 const GROUP = "rift-many-\u2026";
 const groupRow = L => L.rows.find(r => r.name === GROUP && r.group > 0) ?? null;
-const spot = (m, k) => { const r = m.L.row.get(k), v = m.canvas.v; return { x: (r.x + Math.min(r.w / 2, 80) - v.x) * v.z, y: (r.y + r.h / 2 - v.y) * v.z }; };
+// ((L2) Round 2b: a row's spot is on the file list (monitor.rowBox, the map area's px), not the free map's view.)
+const spot = (m, k) => { const b = m.rowBox(k); return { x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 }; };
 const rowClick = async (w, key) => {
   const m = w.monitor(), c = w.canvasNode(), p = spot(m, key), e = w.canvasEvent(p);
   await w.pointAt(p);
-  assert.equal(m.canvas.hit(p)?.el, `row:${key}`, `${key} under the pointer`);
+  assert.equal(m.list.hit(p)?.el, `row:${key}`, `${key} under the pointer`);
   w.bubble(c, "on_mouse_down:left", { button: "left", click_count: 1, ...e }); w.bubble(c, "on_click", { click_count: 1, modifiers: {} });
   return w.frame();
 };
@@ -514,7 +515,7 @@ if (on()) {
 }
 
 // ---- 8. (muts-float P15) the Inspector dragged: two moves within one frame draw it once, the second at the frame's end --
-if (on()) {
+if (on() && obsolete2b("fp.mjs 8: the Inspector dragged, two moves within a frame drawn once (no drag in tree mode)")) {
   const w = await treeWorld(), m = w.monitor();
   S.call(w.root, "event", cx => m.canvas.set({ x: 0, y: 0, z: 1 }, cx, true));
   await w.frame();
