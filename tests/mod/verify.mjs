@@ -5107,7 +5107,19 @@ const CONTROL = /[\x00-\x1f\x7f]/;
   assert(om.nav.all && was.join() === [om.nav.nestNow(), om.nav.nestMax()].join() && opv(lit, "text_color") === old.mod.look.FG, `the eye lit though the numbers stay (${was})`);
   assert(old.core.unfolds.at(-1).includes("src/q/r/s") && !old.core.unfolds.at(-1).includes(".git"), `no why: deep and small opens, .git never, eye or not (${old.core.unfolds.at(-1)})`);
   noErrors(old);
-  pass("the eye at a home space: the nesting a level at a time as before, guarded folders shut, .git only with the eye on; pictures without why keep the rule before it");
+  // ((MS) The nesting control drawn again by its own key as the eye changes (main.js fixedParts): at 900 px the tick slider
+  // doesn't fit beside it, so it reads no shared value and the place's write (the eye kept with it) doesn't redraw it; at
+  // 1,800 px it reads comet.ticks for the slider and that write redraws it anyway, which hid this.)
+  const narrow = await world({ pics: [{ ...FAM, files: [...FAM.files, { path: ".git", folder: true, folded: true, count: 8, cells: [] }].sort((a, b) => a.path < b.path ? -1 : 1) }], size: [900, 700] });
+  const nm = narrow.monitor();
+  await narrow.frame();
+  const nw0 = [nm.nav.nestNow(), nm.nav.nestMax()];
+  assert(!nm.canvas.lifeShows() && opv(narrow.byId("nest-eye"), "border_color") === narrow.mod.look.FRAME_STROKE, "(900 px: no tick slider; the eye dim)");
+  await narrow.click("nest-eye");
+  await narrow.frame();
+  assert(nm.nav.all && nw0.join() === [nm.nav.nestNow(), nm.nav.nestMax()].join() && opv(narrow.byId("nest-eye"), "border_color") !== narrow.mod.look.FRAME_STROKE, `900 px: the eye lit by its click though the numbers stay (${nw0})`);
+  noErrors(narrow);
+  pass("the eye at a home space: the nesting a level at a time as before, guarded folders shut, .git only with the eye on; pictures without why keep the rule before it; (MS) the eye drawn again by the control's own key as it changes (a 900 px view, no tick slider)");
 }
 
 // ---- a color per process (the owner, Dec 10 2026: "each process should be it's own color"; hues.js) ----------
