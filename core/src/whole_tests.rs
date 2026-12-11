@@ -341,6 +341,25 @@ fn a_kept_command_line_goes_with_its_process() {
     assert_eq!((entry["name"].as_str(), entry["argv"].clone()), (Some("ls"), serde_json::json!(["ls"])), "{entry}");
 }
 
+/// The review of E7 (its issue 7): a sensitive file a tracked program moves
+/// or links alerts with where it came from spelled from `/`, as Whole Mac
+/// spells every path (Herdr's space `p` says `~/…`, as it spells outside files).
+#[test]
+fn whole_macs_alerts_say_where_a_file_came_from_from_the_root() {
+    let mut s = S { e: engine(&["t1"]), seq: 0 };
+    let mv = s.child(1, 10, 11, "mv");
+    s.at(10, &mv, What::Rename { from: "/Users/o/.ssh/id_ed25519".into(), to: "/private/tmp/k".into(), existed: false, node: Node::File });
+    s.at(11, &mv, What::Link { from: "/Users/o/.ssh/id_rsa".into(), to: "/private/tmp/k2".into() });
+    let from = |p: &Value| -> Vec<(String, String)> {
+        let mut v: Vec<(String, String)> = p["alerts"].as_array().unwrap().iter().map(|a| (a["path"].as_str().unwrap().to_string(), a["from"].as_str().unwrap_or("").to_string())).collect();
+        v.sort();
+        v
+    };
+    let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
+    assert_eq!(from(&s.pic(1, 100)), [pair("private/tmp/k", "Users/o/.ssh/id_ed25519"), pair("private/tmp/k2", "Users/o/.ssh/id_rsa")]);
+    assert_eq!(from(&s.pic(0, 100)), [pair("/private/tmp/k", "~/.ssh/id_ed25519"), pair("/private/tmp/k2", "~/.ssh/id_rsa")]);
+}
+
 #[test]
 fn a_herdr_space_named_mac_wins_and_whole_mac_is_not_added() {
     let mut h = herdr();

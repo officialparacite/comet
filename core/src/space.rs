@@ -1116,6 +1116,16 @@ impl Watched {
         }
     }
 
+    /// Where a sensitive file moved or linked came from, as this space's
+    /// pictures spell paths: Whole Mac's from `/` (as every path of its),
+    /// another space's as an outside file (`~/…`, `$TMPDIR/…`).
+    fn spelled_from(&self, ctx: &Ctx, from: &str) -> String {
+        match self.whole {
+            true => self.inside(from).unwrap_or(from).to_string(),
+            false => display(from, ctx.home, ctx.tmp),
+        }
+    }
+
     fn alert(&mut self, spot: Spot, circle: usize, by: Pidx, at: i64, from: Option<String>) {
         let seen = self.seen;
         if !self.alerts.iter().any(|a| a.spot == spot && a.circle == circle && a.at > seen) {
@@ -1353,7 +1363,7 @@ impl Watched {
         if sensitive {
             self.make_sensitive(dst);
             let c = self.circle_of(procs, p, family);
-            self.alert(dst, c, p, at, Some(display(from, ctx.home, ctx.tmp)));
+            self.alert(dst, c, p, at, Some(self.spelled_from(ctx, from)));
         }
         self.touch(ctx, procs, p, family, to, if fresh { Act::NewName } else { Act::Write }, at);
     }
@@ -1373,7 +1383,7 @@ impl Watched {
             if let Some(dst) = self.spot_for(ctx, to, family, true, at) {
                 self.make_sensitive(dst);
                 let c = self.circle_of(procs, p, family);
-                self.alert(dst, c, p, at, Some(display(from, ctx.home, ctx.tmp)));
+                self.alert(dst, c, p, at, Some(self.spelled_from(ctx, from)));
             }
         }
         self.touch(ctx, procs, p, family, to, Act::New, at);

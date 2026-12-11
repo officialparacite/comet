@@ -255,6 +255,21 @@ esac
         std::fs::read_to_string(self.root.join("serve.log")).unwrap_or_default()
     }
 
+    /// Herdr gets a space of its own with the id `mac` (Whole Mac stands
+    /// aside for it), beside `p`.
+    fn herdr_space_mac(&self) {
+        let ls = self.root.join("herdr/ls.json");
+        let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&ls).unwrap()).unwrap();
+        let folder = self.root.join("proj").display().to_string();
+        v["spaces"].as_array_mut().unwrap().push(json!({"id": "mac", "name": "m", "folder": folder, "machine": null, "active": false, "tabs": []}));
+        std::fs::write(&ls, v.to_string()).unwrap();
+    }
+
+    /// Waits until serve has read Herdr's spaces.
+    fn herdr_read(&self) {
+        wait_for("Herdr read", Duration::from_secs(5), || self.status()["herdr"]["ready"] == true);
+    }
+
     /// serve's log says why track.json wasn't taken exactly `n` times, and
     /// never a path.
     fn said_unusable(&self, n: usize) {
@@ -324,13 +339,23 @@ fn track_answers_and_keeps_its_terminals_in_a_private_file_across_a_restart() {
         &["track", "--space", "mac", "--terminal", "t1", "yes"],
         &["track", "--space", "mac", "--terminal", "t\n1", "on"],
         &["track", "--space", "mac", "--terminal", &long, "on"],
+        &["track", "--space", "mac", "--terminal", "t\u{202E}1", "on"],
+        &["track", "--space", "mac", "--terminal", "t\u{200B}1", "on"],
+        &["track", "--space", "mac", "--terminal", "t 1", "on"],
     ] {
         let (ok, e) = f.run(args);
         assert_eq!((ok, e["code"].as_str()), (false, Some("bad_args")), "{args:?}: {e}");
     }
     assert_eq!(f.tracked(&[]), ["t2", "t1"]);
-    // 64 at most: the 65th is refused, the 64 kept.
+    // Half a change on the socket is refused too, not taken for a list.
     let sock = f.state.join("sock");
+    for (terminal, on) in [(Some("t1".to_string()), None), (None, Some(true)), (None, Some(false))] {
+        let r = Request::Track { space: "mac".into(), terminal, on };
+        let a: Value = serde_json::from_str(&proto::ask(&sock, &r, Duration::from_secs(5)).unwrap()).unwrap();
+        assert_eq!((a["kind"].as_str(), a["code"].as_str()), (Some("error"), Some("bad_args")), "{a}");
+    }
+    assert_eq!(f.tracked(&[]), ["t2", "t1"]);
+    // 64 at most: the 65th is refused, the 64 kept.
     for i in 3..=64 {
         let r = Request::Track { space: "mac".into(), terminal: Some(format!("t{i}")), on: Some(true) };
         let a: Value = serde_json::from_str(&proto::ask(&sock, &r, Duration::from_secs(5)).unwrap()).unwrap();
@@ -347,6 +372,21 @@ fn track_answers_and_keeps_its_terminals_in_a_private_file_across_a_restart() {
     f.start();
     assert_eq!(f.tracked(&[]), all);
     f.said_unusable(0);
+    assert!(f.status()["track_why"].is_null(), "{}", f.status());
+    assert!(f.stop().success());
+    // One of Herdr's own spaces has the id mac: there's no Whole Mac, and
+    // track says so (no_space) once Herdr is read, writing nothing.
+    f.herdr_space_mac();
+    f.start();
+    f.herdr_read();
+    let kept = std::fs::read_to_string(&file).unwrap();
+    for extra in [&[][..], &["--terminal", "t1", "off"], &["--terminal", "t99", "on"]] {
+        let mut args = vec!["track", "--space", "mac"];
+        args.extend_from_slice(extra);
+        let (ok, e) = f.run(&args);
+        assert_eq!((ok, e["code"].as_str()), (false, Some("no_space")), "{extra:?}: {e}");
+    }
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), kept, "nothing written");
     assert!(f.stop().success());
 }
 
@@ -362,17 +402,27 @@ fn a_track_json_serve_wont_take_is_said_once_with_no_path_as_settings_json_is() 
     chmod(&f.state, 0o700);
     let theirs = Path::new("/etc/hosts"); // a plain file of root's
     let not_root = comet_core::paths::current_uid() != 0;
-    let mut cases: Vec<(&str, Make)> = vec![
+    // Each shape holds what serve would take but for the rule it breaks
+    // (valid JSON where a file of the owner's is read), and says that rule:
+    // `why` is what status says after the file's name.
+    let mut cases: Vec<(&str, Make, &str)> = vec![
         ("its group can change it", Box::new(|p: &Path, text: &str| {
             std::fs::write(p, text).unwrap();
             chmod(p, 0o620);
-        })),
-        ("a link to a device", Box::new(|p: &Path, _: &str| symlink("/dev/null", p).unwrap())),
+        }), "can be changed by other accounts (mode 620)"),
+        ("a link to a file of the owner's its group can change", Box::new(|p: &Path, text: &str| {
+            let to = p.with_extension("target");
+            let _ = std::fs::remove_file(&to);
+            std::fs::write(&to, text).unwrap();
+            chmod(&to, 0o620);
+            symlink(&to, p).unwrap();
+        }), "can be changed by other accounts (mode 620)"),
+        ("a link to a device", Box::new(|p: &Path, _: &str| symlink("/dev/null", p).unwrap()), "isn't a plain file"),
     ];
     if not_root {
-        cases.push(("a link to another account's file", Box::new(move |p: &Path, _: &str| symlink(theirs, p).unwrap())));
+        cases.push(("a link to another account's file", Box::new(move |p: &Path, _: &str| symlink(theirs, p).unwrap()), "belongs to another account"));
     }
-    for (what, make) in &cases {
+    for (what, make, why) in &cases {
         // The same at track.json and at settings.json.
         for p in [&file, &settings] {
             let _ = std::fs::remove_file(p);
@@ -382,28 +432,34 @@ fn a_track_json_serve_wont_take_is_said_once_with_no_path_as_settings_json_is() 
         f.start();
         // settings.json refused (status says why) and track.json too: Whole
         // Mac tracks none, said once in serve's log with no path, however
-        // often it's asked.
-        assert!(f.status()["settings_why"].is_string(), "{what}: settings.json refused: {}", f.status());
+        // often it's asked, and in status by the rule it breaks.
+        let st = f.status();
+        assert_eq!(st["settings_why"].as_str(), Some(format!("settings.json {why}").as_str()), "{what}: {st}");
+        assert_eq!(st["track_why"].as_str(), Some(format!("track.json {why}").as_str()), "{what}: {st}");
         for _ in 0..3 {
             assert!(f.tracked(&[]).is_empty(), "{what}");
         }
         f.said_unusable(1);
         // A change writes serve's own list (none of the refused file's):
         // a plain file of the owner's, 600, in the link's place (what it
-        // pointed at untouched).
+        // pointed at untouched); status no longer says why.
         assert_eq!(f.tracked(&["--terminal", "t2", "on"]), ["t2"], "{what}");
         assert!(std::fs::symlink_metadata(&file).unwrap().file_type().is_file(), "{what}");
         assert_eq!(mode(&file), 0o600, "{what}");
         assert_eq!(serde_json::from_str::<Value>(&std::fs::read_to_string(&file).unwrap()).unwrap(), json!({"terminals": ["t2"]}), "{what}");
+        assert!(f.status()["track_why"].is_null(), "{what}: {}", f.status());
         f.said_unusable(1);
         assert!(f.stop().success());
         // Taken as serve starts again.
         f.start();
         assert_eq!(f.tracked(&[]), ["t2"], "{what}");
+        assert!(f.status()["track_why"].is_null(), "{what}");
         f.said_unusable(0);
         assert!(f.stop().success());
     }
     assert!(std::fs::metadata("/dev/null").is_ok_and(|m| !m.is_file()));
+    let target = file.with_extension("target");
+    assert_eq!((mode(&target), std::fs::read_to_string(&target).unwrap().as_str()), (0o620, "{\"terminals\": [\"t1\"]}\n"), "the link's file untouched");
     // A link to a plain file of the owner's that only they can change is
     // read through, as settings.json is (a dotfiles link).
     let (kept, kept_settings) = (f.root.join("kept-track.json"), f.root.join("kept-settings.json"));
@@ -416,7 +472,7 @@ fn a_track_json_serve_wont_take_is_said_once_with_no_path_as_settings_json_is() 
         symlink(to, p).unwrap();
     }
     f.start();
-    assert_eq!((f.status()["settings_why"].clone(), f.tracked(&[])), (Value::Null, vec!["t7".to_string()]));
+    assert_eq!((f.status()["settings_why"].clone(), f.status()["track_why"].clone(), f.tracked(&[])), (Value::Null, Value::Null, vec!["t7".to_string()]));
     f.said_unusable(0);
     assert!(f.stop().success());
 }
@@ -424,19 +480,21 @@ fn a_track_json_serve_wont_take_is_said_once_with_no_path_as_settings_json_is() 
 #[test]
 fn whole_mac_pictures_only_a_tracked_terminals_programs_live() {
     let mut f = Fake::new("track-live");
-    // Files outside the space's folder: the home folder's, the temp folder's.
-    let (notes, other) = (f.root.join("home/notes.txt"), f.root.join("tmp/other.txt"));
+    // The tracked program's file is under the temp folder; the untracked
+    // ones' under other top-level folders of `/` (only named in events), so
+    // a picture can tell whose touch it shows.
+    let notes = f.root.join("home/notes.txt");
     std::fs::write(&notes, "n\n").unwrap();
-    std::fs::write(&other, "o\n").unwrap();
+    let (other, after) = (PathBuf::from("/comet-elsewhere/other.txt"), PathBuf::from("/comet-later/after.txt"));
     f.start();
-    // Whole Mac opens as any space: its want file made (its pipe read first).
+    // Whole Mac opens as any space, but tracking nothing it wants no watcher
+    // (the review of E7, its issue 3): no want file.
     let want = f.run.join("user/want");
     assert!(!want.exists(), "nothing watched yet");
     let (ok, opened) = f.run(&["open", "--space", "mac"]);
     assert!(ok, "{opened}");
     let spaces: Vec<(&str, &str, u64)> = opened["spaces"].as_array().unwrap().iter().map(|s| (s["id"].as_str().unwrap(), s["name"].as_str().unwrap(), s["unseen"].as_u64().unwrap())).collect();
     assert_eq!(spaces, [("mac", "Whole Mac", 0)]);
-    wait_for("the want file", Duration::from_secs(5), || want.exists());
     // Its first picture: the folder /, its top level listed with every
     // folder folded, no programs.
     let p = f.next(&["--wait", "5"]);
@@ -445,6 +503,8 @@ fn whole_mac_pictures_only_a_tracked_terminals_programs_live() {
     assert_eq!(usr["folded"], true, "{usr}");
     assert!(p["files"].as_array().unwrap().iter().all(|x| !x["path"].as_str().unwrap().contains('/')), "the top level only");
     assert!(p["procs"].as_array().unwrap().is_empty(), "{}", p["procs"]);
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(!want.exists(), "Whole Mac tracking nothing: no watcher wanted");
     // Nothing tracked: Kiro's cat and the owner's head read files, and
     // Whole Mac has none of it.
     let mut lines = f.program(KIRO, 4300, "/bin/cat", &[notes.as_path()]);
@@ -453,9 +513,11 @@ fn whole_mac_pictures_only_a_tracked_terminals_programs_live() {
     let q = f.fresh();
     assert!(q["procs"].as_array().unwrap().is_empty() && q["outside"].as_array().unwrap().is_empty(), "{q}");
     assert!(q["files"].as_array().unwrap().iter().all(|x| x.get("did").is_none()), "nothing touched: {}", q["files"]);
-    // t1 tracked: what Kiro's terminal runs from now on is Whole Mac's,
-    // live, its path relative to /; the owner's terminal's still isn't.
+    // t1 tracked: the watcher is wanted, and what Kiro's terminal runs from
+    // now on is Whole Mac's, live, its path relative to /; the owner's
+    // terminal's still isn't.
     assert_eq!(f.tracked(&["--terminal", "t1", "on"]), ["t1"]);
+    wait_for("the want file", Duration::from_secs(5), || want.exists());
     let mut lines = f.program(KIRO, 4301, "/usr/bin/wc", &[notes.as_path()]);
     lines.extend(f.program(OWNER, 5101, "/bin/ls", &[other.as_path()]));
     let t = Instant::now();
@@ -469,7 +531,8 @@ fn whole_mac_pictures_only_a_tracked_terminals_programs_live() {
     // Every program in it is t1's (wc, and the shell it came from as its
     // parent), none from before t1 was tracked (cat), none of t2's. Its
     // file shows on the folded top-level folder holding it (`private` on a
-    // Mac), as any space's deep touch shows on the deepest folder shown.
+    // Mac), as any space's deep touch shows on the deepest folder shown; ls's
+    // folder, elsewhere, isn't touched.
     let top = from_root(&notes).split('/').next().unwrap().to_string();
     let procs = r["procs"].as_array().unwrap();
     assert!(procs.iter().all(|c| c["terminal"] == "t1"), "only the tracked terminal's: {}", r["procs"]);
@@ -481,16 +544,33 @@ fn whole_mac_pictures_only_a_tracked_terminals_programs_live() {
         p["files"].as_array().unwrap().iter().filter_map(|x| Some((x["path"].as_str()?.to_string(), x.get("did")?.as_str()?.to_string()))).collect()
     };
     assert_eq!(touched(&r), [(top.clone(), "read".to_string())], "{}", r["files"]);
+    assert!(!r["files"].to_string().contains("comet-elsewhere"), "ls's file: {}", r["files"]);
     assert!(r["outside"].as_array().unwrap().is_empty(), "everything is under /: {}", r["outside"]);
-    // No longer tracked: Kiro's next program isn't Whole Mac's; what it
-    // recorded stays.
+    // No longer tracked: the watcher isn't wanted any more; Kiro's next
+    // program isn't Whole Mac's, nor what the programs it holds run next
+    // (wc execs curl with a header, the shell execs ssh); what it recorded
+    // stays, as it was.
     assert!(f.tracked(&["--terminal", "t1", "off"]).is_empty());
-    let lines = f.program(KIRO, 4302, "/usr/bin/sort", &[other.as_path()]);
+    wait_for("the want file gone", Duration::from_secs(5), || !want.exists());
+    let mut lines = f.program(KIRO, 4302, "/usr/bin/sort", &[after.as_path()]);
+    let exec = |seq: u64, pid: i32, ppid: i32, start: i64, was: &str, exe: &str, args: &[&str]| {
+        line(seq, pid, ppid, start, was, json!({"exec": {"args": args, "target": {"audit_token": {"pid": pid}, "start_time": comet_core::time::fmt_ms(start), "executable": {"path": exe}}}}))
+    };
+    // wc's start as its circle says it (its process is pid and start).
+    let wc_start = wc["started"].as_i64().unwrap();
+    let shell_start = f.shell_start;
+    lines.push(exec(f.seq(), 4301, KIRO, wc_start, "/usr/bin/wc", "/usr/bin/curl", &["curl", "-H", "Authorization: Bearer abc123", "https://x.example"]));
+    lines.push(exec(f.seq(), KIRO, 1, shell_start, "/bin/zsh", "/usr/bin/ssh", &["ssh", "prod-db"]));
     f.watcher(&lines);
     let s = f.fresh();
     let later: Vec<&str> = s["procs"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();
     assert_eq!(later, names, "{}", s["procs"]);
+    let text = s["procs"].to_string();
+    for not in ["sort", "curl", "Authorization", "abc123", "ssh", "prod-db"] {
+        assert!(!text.contains(not), "{not}, after t1 stopped being tracked: {text}");
+    }
     assert_eq!(touched(&s), touched(&r));
+    assert!(!s["files"].to_string().contains("comet-later"), "sort's file: {}", s["files"]);
     // Tracked again, then serve starts again: Whole Mac is open as it was
     // (open.json) and its engine tracks t1 from track.json, live.
     assert_eq!(f.tracked(&["--terminal", "t1", "on"]), ["t1"]);
@@ -509,10 +589,27 @@ fn whole_mac_pictures_only_a_tracked_terminals_programs_live() {
         u = f.next(&["--after", &seq, "--wait", "1"]);
     }
     assert!(u["procs"].as_array().unwrap().iter().all(|c| c["terminal"] == "t1"), "{}", u["procs"]);
+    // Nothing tracked, Whole Mac still open: serve starting again opens it
+    // (open.json) and wants no watcher for it; a space of Herdr's still
+    // wants one.
+    assert!(f.tracked(&["--terminal", "t1", "off"]).is_empty());
+    wait_for("the want file gone", Duration::from_secs(5), || !want.exists());
+    assert!(f.stop().success());
+    f.start();
+    let back = f.next(&["--wait", "5"]);
+    assert_eq!(back["space"]["open"], true, "{}", back["space"]);
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(!want.exists(), "open again, tracking nothing: no watcher");
+    let (ok, opened) = f.run(&["open", "--space", "sp1"]);
+    assert!(ok, "{opened}");
+    wait_for("the want file for p", Duration::from_secs(5), || want.exists());
+    let (ok, closed) = f.run(&["close", "--space", "sp1"]);
+    assert!(ok, "{closed}");
+    wait_for("the want file gone", Duration::from_secs(5), || !want.exists());
     // Closed: nothing wanted any more.
     let (ok, closed) = f.run(&["close", "--space", "mac"]);
     assert!(ok && closed["spaces"].as_array().unwrap().is_empty(), "{closed}");
-    wait_for("the want file gone", Duration::from_secs(5), || !want.exists());
+    assert!(!want.exists());
     assert!(f.stop().success());
     assert!(!f.log().contains(&f.root.display().to_string()), "no path in the log: {}", f.log());
 }

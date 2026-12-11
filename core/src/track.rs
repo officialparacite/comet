@@ -19,8 +19,10 @@
 //! Only serve writes it: whole, mode 600, through a temp file of its own
 //! renamed over the old one (settings.rs `write_whole`). It's read by
 //! settings.json's rules (settings.rs `read_file`): a plain file of at most
-//! a few KiB, taken only when it and its folder are the owner's and no other
-//! account can change them.
+//! 1 MiB, taken only when it and its folder are the owner's and no other
+//! account can change them. A terminal's address is Herdr's (`t3`): letters,
+//! digits and `. _ : -`, nothing else (no blank, no control or Unicode
+//! format character: nothing the monitor would show otherwise than stored).
 use crate::err::{Code, Error, Result};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -48,13 +50,17 @@ pub fn path(state: &Path) -> PathBuf {
 
 impl Tracked {
     /// The terminals `state`'s track.json lists (none when there's no file),
-    /// by settings.json's rules with `owner` as the owner. An error's
-    /// message is a sentence with no path in it.
+    /// by settings.json's rules with `owner` as the owner. An error says why
+    /// in its message, a sentence with no path in it (status's `track_why`),
+    /// and what to do in its help (doctor's line); serve logs UNUSABLE.
     pub fn load_owned(state: &Path, owner: u32) -> Result<Tracked> {
         let file = path(state);
-        let text = crate::settings::read_owned(&file, owner).map_err(|_| unusable())?;
-        let Some(text) = text else { return Ok(Tracked::default()) };
-        let t: Tracked = serde_json::from_str(&text).map_err(|_| unusable())?;
+        let Some(text) = crate::settings::read_owned(&file, owner)? else { return Ok(Tracked::default()) };
+        let t: Tracked = serde_json::from_str(&text).map_err(|e| {
+            Error::new(Code::BadSettings, format!("{FILE}: {e}"))
+                .help(format!("remove {}: serve writes it again at the next change", crate::settings::shown(&file)))
+                .at(file.display().to_string())
+        })?;
         let mut out = Tracked::default();
         for a in t.terminals {
             if good(&a).is_ok() && !out.has(&a) && out.terminals.len() < MOST {
@@ -95,21 +101,18 @@ impl Tracked {
     }
 }
 
-/// A terminal's address as Herdr writes one: some text, no control
-/// characters, LONGEST bytes at most.
+/// A terminal's address as Herdr writes one (`t3`): 1 to LONGEST bytes,
+/// each a letter, a digit or `. _ : -`.
 fn good(t: &str) -> Result<()> {
-    if t.is_empty() || t.len() > LONGEST || t.chars().any(char::is_control) {
-        return Err(Error::new(Code::BadArgs, "not a terminal's address").help("a terminal as `hc ls --json` names it (its address)"));
+    let fits = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b':' | b'-');
+    if t.is_empty() || t.len() > LONGEST || !t.bytes().all(fits) {
+        return Err(Error::new(Code::BadArgs, "not a terminal's address").help("a terminal as `hc ls --json` names it (its address: letters, digits and . _ : -)"));
     }
     Ok(())
 }
 
 /// Why track.json isn't used (serve logs it once): a sentence, no path.
 pub const UNUSABLE: &str = "track.json can't be used: Whole Mac tracks no terminal until one is tracked again";
-
-fn unusable() -> Error {
-    Error::new(Code::BadSettings, UNUSABLE)
-}
 
 #[cfg(test)]
 mod tests {
@@ -135,11 +138,16 @@ mod tests {
         // No temp file left beside it.
         let names: Vec<String> = std::fs::read_dir(d.path()).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
         assert_eq!(names, [FILE]);
-        // Not an address: refused, nothing changed.
-        for bad in ["", "t\n1", &"x".repeat(LONGEST + 1)] {
+        // Not an address: refused, nothing changed. Herdr's are `t3`; a
+        // blank, a slash, a control character and Unicode's invisible ones
+        // (a bidi override, a zero-width space, a line separator) aren't.
+        for bad in ["", "t\n1", &"x".repeat(LONGEST + 1), "t\u{202E}1", "t\u{200B}1", "t\u{2028}1", "t 1", "t/1", "t\u{e9}"] {
             assert_eq!(t.set(bad, true).unwrap_err().code, Code::BadArgs, "{bad:?}");
         }
         assert_eq!(t.terminals, ["t2"]);
+        for fine in ["t12", "host:t3", "a.b_c-1", &"x".repeat(LONGEST)] {
+            assert!(Tracked::default().set(fine, true).unwrap(), "{fine:?}");
+        }
         // At most MOST.
         let mut many = Tracked::default();
         for i in 0..MOST {
@@ -147,18 +155,32 @@ mod tests {
         }
         assert_eq!(many.set("one-more", true).unwrap_err().code, Code::BadArgs);
         assert_eq!(many.terminals.len(), MOST);
-        // A file others can change: refused, as settings.json is (a sentence, no path).
+        // A file others can change: refused, as settings.json is, saying
+        // why in a sentence with no path, and what to do.
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o666)).unwrap();
         let e = Tracked::load_owned(d.path(), me).unwrap_err();
-        assert!(e.code == Code::BadSettings && !e.message.contains('/'), "{e:?}");
+        assert_eq!((e.code, e.message.as_str()), (Code::BadSettings, "track.json can be changed by other accounts (mode 666)"), "{e:?}");
+        assert!(e.help.as_deref().is_some_and(|h| h.starts_with("chmod 600 ")), "{e:?}");
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
-        // Another account's: refused.
-        assert!(Tracked::load_owned(d.path(), me + 1).is_err());
-        // A broken file: refused; the next write mends it.
+        // A link to another account's plain file (root's /etc/hosts): refused
+        // by the owner rule, not as JSON it isn't.
+        if me != 0 {
+            let theirs = d.path().join("theirs.json");
+            std::os::unix::fs::symlink("/etc/hosts", &theirs).unwrap();
+            let e = crate::settings::read_owned(&theirs, me).unwrap_err();
+            assert_eq!(e.message, "theirs.json belongs to another account", "{e:?}");
+        }
+        // A broken file: refused, saying so; the next write mends it.
         std::fs::write(&file, "{not json").unwrap();
-        assert!(Tracked::load_owned(d.path(), me).is_err());
+        let e = Tracked::load_owned(d.path(), me).unwrap_err();
+        assert!(e.message.starts_with("track.json: ") && !e.message.contains('/'), "{e:?}");
+        assert!(e.help.as_deref().is_some_and(|h| h.starts_with("remove ")), "{e:?}");
         t.save(d.path()).unwrap();
         assert_eq!(Tracked::load_owned(d.path(), me).unwrap().terminals, ["t2"]);
+        // What isn't an address, a second time or past MOST is left out as it's read.
+        std::fs::write(&file, "{\"terminals\": [\"t1\", \"t\\u202e1\", \"t1\", \"x y\", \"t5\"]}").unwrap();
+        assert_eq!(Tracked::load_owned(d.path(), me).unwrap().terminals, ["t1", "t5"]);
+        t.save(d.path()).unwrap();
         // A link in its place is replaced by the file, what it pointed at untouched.
         let other = d.path().join("other");
         std::fs::write(&other, "theirs").unwrap();

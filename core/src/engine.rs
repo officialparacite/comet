@@ -443,6 +443,13 @@ impl Engine {
         self.execs.retain(|e| watched.iter().any(|w| w.space == e.si));
     }
 
+    /// Is space `space` Whole Mac, as add_mac made it? (A space of Herdr's
+    /// with the id mac stays Herdr's own: add_mac left it as it is.)
+    pub fn is_whole(&self, space: usize) -> bool {
+        let s = &self.herdr.spaces[space];
+        s.id == crate::track::MAC && s.name == crate::track::MAC_NAME && s.key == "/"
+    }
+
     pub fn is_always(&self, space: usize) -> bool {
         self.always.has(&self.herdr.spaces[space].id)
     }
@@ -462,10 +469,7 @@ impl Engine {
             return;
         }
         let mut w = Watched::new(space, self.herdr.spaces[space].key.clone(), listing, at, self.missed, &self.sensitive);
-        // Whole Mac as add_mac made it (a space of Herdr's with the id mac
-        // stays Herdr's own: add_mac left it as it is).
-        let s = &self.herdr.spaces[space];
-        w.whole = s.id == crate::track::MAC && s.name == crate::track::MAC_NAME && s.key == "/";
+        w.whole = self.is_whole(space);
         // Its pictures' numbering, another for every record this run starts.
         self.records += 1;
         w.run = self.run.map(|r| r.wrapping_add(self.records));

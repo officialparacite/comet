@@ -663,6 +663,32 @@ fn doctor_refuses_settings_other_accounts_can_change() {
         fake::chmod(p, was);
     }
     assert_eq!(settings(&m)["ok"], true);
+    // track.json (Whole Mac's tracked terminals) by the same rules, in the
+    // state folder (the review of E7, its issue 4): fine as serve writes it;
+    // refused, the line says why and what to do, beside settings.json's.
+    let state = m.home.join(".local/state/comet");
+    std::fs::create_dir_all(&state).unwrap();
+    fake::chmod(&state, 0o700);
+    let track = state.join("track.json");
+    std::fs::write(&track, "{\"terminals\": [\"t1\"]}\n").unwrap();
+    fake::chmod(&track, 0o600);
+    assert_eq!(settings(&m)["ok"], true, "{}", settings(&m));
+    let refused = "track.json can be changed by other accounts (mode 620), so serve tracks none of its terminals in Whole Mac: chmod 600 ~/.local/state/comet/track.json";
+    fake::chmod(&track, 0o620);
+    let s = settings(&m);
+    assert_eq!((s["ok"].as_bool(), s["say"].as_str()), (Some(false), Some(refused)));
+    fake::chmod(&path, 0o664);
+    let s = settings(&m);
+    let both = format!("settings.json can be changed by other accounts (mode 664): chmod 600 ~/.config/comet/settings.json; {refused}");
+    assert_eq!((s["ok"].as_bool(), s["say"].as_str()), (Some(false), Some(both.as_str())));
+    fake::chmod(&path, 0o600);
+    fake::chmod(&track, 0o600);
+    std::fs::write(&track, "{not json").unwrap();
+    let s = settings(&m);
+    let say = s["say"].as_str().unwrap();
+    assert!(say.starts_with("track.json: ") && say.ends_with(", so serve tracks none of its terminals in Whole Mac: remove ~/.local/state/comet/track.json: serve writes it again at the next change"), "{s}");
+    std::fs::remove_file(&track).unwrap();
+    assert_eq!(settings(&m)["ok"], true, "no track.json: none tracked, nothing wrong");
 }
 
 /// doctor's pipes check follows the kinds serve takes: a settings.json

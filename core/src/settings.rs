@@ -132,7 +132,7 @@ fn folder_of(path: &Path) -> &Path {
 }
 
 /// A path as people write it: `~/...` under the home folder.
-fn shown(p: &Path) -> String {
+pub(crate) fn shown(p: &Path) -> String {
     let home = crate::paths::home();
     match p.strip_prefix(&home) {
         Ok(rest) if home != Path::new("/") => format!("~/{}", rest.display()),

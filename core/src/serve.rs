@@ -340,8 +340,11 @@ struct Server {
     /// for Herdr's first read.
     opened: OpenSpaces,
     opening: Vec<Opening>,
-    /// The terminals Whole Mac tracks (track.rs), kept in track.json.
+    /// The terminals Whole Mac tracks (track.rs), kept in track.json, and
+    /// why the track.json serve started with wasn't taken (a sentence with
+    /// no path, for the status answer), until serve writes its own.
     tracked: Tracked,
+    track_why: Option<String>,
     /// Spaces whose folder is being listed.
     listing: HashMap<String, Running>,
     /// Folded folders the monitor unfolded being read (None), or that
@@ -493,10 +496,13 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         log_once(&mut logged, why);
     }
     // The terminals Whole Mac tracked then, by settings.json's file rules.
-    let tracked = Tracked::load_owned(&paths.state, paths::current_uid()).unwrap_or_else(|_| {
-        log_once(&mut logged, crate::track::UNUSABLE);
-        Tracked::default()
-    });
+    let (tracked, track_why) = match Tracked::load_owned(&paths.state, paths::current_uid()) {
+        Ok(t) => (t, None),
+        Err(e) => {
+            log_once(&mut logged, crate::track::UNUSABLE);
+            (Tracked::default(), Some(e.message))
+        }
+    };
     engine.set_tracked(tracked.terminals.clone());
     let now = Instant::now();
     let folder_hold = timing.folder_hold;
@@ -541,6 +547,7 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         opened,
         opening: Vec::new(),
         tracked,
+        track_why,
         listing: HashMap::new(),
         unfolding: HashMap::new(),
         listing_logged: HashMap::new(),
@@ -1243,6 +1250,9 @@ impl Server {
             // Why settings.json or always.json isn't used (the last good one is): null when it is.
             "settings_why": self.settings_why,
             "always_why": self.always_why,
+            // Why the track.json serve started with wasn't taken (Whole Mac
+            // tracked none of it): null when it was, or once serve wrote its own.
+            "track_why": self.track_why,
             "spaces": spaces,
             "held": {"procs": held.procs, "pending": held.pending, "early": held.early, "nodes": held.spaces.nodes, "outside": held.spaces.outside,
                      "circles": held.spaces.circles, "members": held.spaces.members, "alerts": held.spaces.alerts},
@@ -1628,7 +1638,13 @@ impl Server {
     /// it's gone (comet.stop took it after a sleep of over a minute), the
     /// time it may have been gone counted as missed.
     fn wants(&mut self, now: Instant) {
-        let any = !self.engine.watched.is_empty() || !self.listing.is_empty();
+        // Whole Mac wants it only while it tracks a terminal: open with none,
+        // its pictures can't hold anything new (so open.json opening it again
+        // as serve starts costs nothing).
+        let tracking = !self.engine.tracked.is_empty();
+        let e = &self.engine;
+        let whole = |id: &str| e.herdr.spaces.iter().position(|s| s.id == id).is_some_and(|i| e.is_whole(i));
+        let any = e.watched.iter().any(|w| tracking || !w.whole) || self.listing.keys().any(|id| tracking || !whole(id));
         for i in 0..self.pipes.len() {
             let p = &self.pipes[i];
             let on = p.kind == "events" || self.engine.settings.on(p.kind);
@@ -1920,15 +1936,28 @@ impl Server {
     }
 
     /// `track`: Whole Mac tracks terminal `t` (`on`) or no longer, kept in
-    /// track.json; answers the tracked ones after it. Only `mac` tracks.
+    /// track.json; answers the tracked ones after it. Only `mac` tracks, a
+    /// change names both the terminal and on or off, and there's no Whole
+    /// Mac once Herdr's spaces are read with one of Herdr's own as `mac`.
     fn track(&mut self, space: &str, t: Option<&str>, on: Option<bool>) -> std::result::Result<Value, Error> {
         if space != crate::track::MAC {
             return Err(Error::new(Code::BadArgs, "only Whole Mac tracks terminals: --space mac").help("a space of Herdr's records its own terminals"));
         }
-        if let (Some(t), Some(on)) = (t, on) {
+        let change = match (t, on) {
+            (Some(t), Some(on)) => Some((t, on)),
+            (None, None) => None,
+            _ => return Err(Error::new(Code::BadArgs, "a change of what Whole Mac tracks names a terminal and on or off").help("comet-core track --space mac --terminal T on|off")),
+        };
+        let h = &self.engine.herdr;
+        if self.herdr_ready && !h.spaces.iter().position(|s| s.id == crate::track::MAC && !s.gone).is_some_and(|i| self.engine.is_whole(i)) {
+            return Err(Error::new(Code::NoSpace, "no Whole Mac here: one of Herdr's own spaces has the id mac")
+                .help("Whole Mac stands aside for it, and that space records its own terminals"));
+        }
+        if let Some((t, on)) = change {
             if self.tracked.set(t, on)? {
-                if self.tracked.save(&self.paths.state).is_err() {
-                    log_once(&mut self.logged, "track.json can't be written: what Whole Mac tracks now is forgotten if serve starts again");
+                match self.tracked.save(&self.paths.state) {
+                    Ok(()) => self.track_why = None,
+                    Err(_) => log_once(&mut self.logged, "track.json can't be written: what Whole Mac tracks now is forgotten if serve starts again"),
                 }
                 self.engine.set_tracked(self.tracked.terminals.clone());
             }

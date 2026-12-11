@@ -1041,6 +1041,7 @@ pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
         }
         Ok(_) => check("state folder", true, format!("{} is yours, 700", paths.state.display())),
     };
+    let state_ok = state.ok;
     out.push(state);
     let status = proto::ask(&paths.sock(), &Request::Status, Duration::from_secs(3)).ok().and_then(|a| serde_json::from_str::<Value>(&a).ok());
     out.push(match &status {
@@ -1130,8 +1131,19 @@ pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
     // As serve takes them: plain files of the owner's own, in a folder of
     // the owner's own, that no one else can change.
     let me = paths::current_uid();
-    out.push(match (Settings::load_owned(&paths.settings(), platform, me), Always::load_owned(&paths.always(), me)) {
-        (Ok(s), Ok(a)) => check(
+    let said = |e: crate::err::Error| match e.help {
+        Some(h) => format!("{}: {h}", e.message),
+        None => e.message,
+    };
+    // track.json, by the same rules, in the state folder (its own check says
+    // what's wrong with the folder): serve tracks none of its terminals in
+    // Whole Mac while it's refused.
+    let track = state_ok.then(|| crate::track::Tracked::load_owned(&paths.state, me).err()).flatten().map(|e| {
+        let help = e.help.unwrap_or_default();
+        format!("{}, so serve tracks none of its terminals in Whole Mac: {help}", e.message)
+    });
+    out.push(match (Settings::load_owned(&paths.settings(), platform, me), Always::load_owned(&paths.always(), me), track) {
+        (Ok(s), Ok(a), None) => check(
             "settings",
             true,
             format!(
@@ -1142,10 +1154,8 @@ pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
                 view_said(&s, &Settings::defaults(platform))
             ),
         ),
-        (Err(e), _) | (_, Err(e)) => check("settings", false, match e.help {
-            Some(h) => format!("{}: {h}", e.message),
-            None => e.message,
-        }),
+        (Ok(_), Ok(_), Some(t)) => check("settings", false, t),
+        (Err(e), _, t) | (_, Err(e), t) => check("settings", false, [Some(said(e)), t].into_iter().flatten().collect::<Vec<_>>().join("; ")),
     });
     out
 }
