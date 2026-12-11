@@ -324,6 +324,8 @@ const TREE_MAP = ["map", "dead", "group", "width", "glow", "grid-motion", "see-n
   // The search field's ✕: drawn while it holds a search; a click clears it, every process shows again.
   assert(!w.byId("top-find-clear"), "no search: no ✕");
   await w.click("top-find");
+  // ((M3) The field open, nothing typed yet: no ✕ (C48 survived the Cloud Desktop's run: the ✕ drawn with no search).)
+  assert(F.typing && !F.find && !w.byId("top-find-clear"), "the field open, nothing in it: no ✕");
   for (const ch of "cargo") await w.key(ch, { key_char: ch });
   assert(F.find === "cargo" && F.typing && w.byId("top-find-clear"), "typing a search: its ✕");
   await w.key("enter");
