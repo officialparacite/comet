@@ -23,14 +23,14 @@ export class RowMove {
   /** A new set of places P for ROWS (the rows placed, in order) at NOW. SAME: the same space shown as before (else nothing
    * moves: a first layout, another space). */
   take(rows, P, now, same = true) {
-    const prev = this.prev, at = new Map(), byKey = new Map(), order = [];
-    for (const r of rows) { const p = P.at.get(r.key); if (p) { at.set(r.key, { x: p.x, y: p.y, w: p.w, h: p.h }); byKey.set(r.key, r); order.push(r.key); } }
-    this.prev = { at, rows: byKey, order };
+    // (P's own places, kept as they are: no copy a row.)
+    const prev = this.prev, at = P.at;
+    this.prev = { at, rows };
     // ((P4, checklist 22) A lit row whose end is new (a touch renewed it, or it's new): treedraw's listMeters draws its
     // meter first at the life it has left, and its run-down a render on (meterDue).)
     let renewed = false;
-    for (const [k, r] of byKey) if (r.meter > 0 && Number.isFinite(r.ends) && this.ends.get(k) !== r.ends) { this.ends.set(k, r.ends); renewed = true; }
-    for (const k of [...this.ends.keys()]) if (!at.has(k)) this.ends.delete(k);
+    for (const r of rows) if (r.meter > 0 && Number.isFinite(r.ends) && this.ends.get(r.key) !== r.ends) { this.ends.set(r.key, r.ends); renewed = true; }
+    if (this.ends.size > at.size) for (const k of [...this.ends.keys()]) if (!at.has(k)) this.ends.delete(k);
     if (renewed) this.meterDue = now + LATER_MS;
     for (const [k, e] of this.leave) if (at.has(k) || e.until <= now) this.leave.delete(k);
     for (const [k, e] of this.enter) if (!at.has(k) || now >= e.at + LATER_MS + ENTER_MS) this.enter.delete(k);
@@ -38,7 +38,9 @@ export class RowMove {
     const was = k => this.given.get(k) ?? prev.at.get(k)?.y;
     // (Coming in: placed now, not before; drawn first under the last row above it that was shown, where that was drawn.)
     let fresh = 0, above = null;
-    for (const k of order) {
+    for (const r of rows) {
+      const k = r.key;
+      if (!at.has(k)) continue;
       if (prev.at.has(k)) { above = k; continue; }
       if (this.enter.has(k)) continue;
       this.enter.set(k, { at: now, start: above == null ? at.get(k).y : was(above) });
@@ -49,13 +51,14 @@ export class RowMove {
     // (Leaving: drawn before, placed no more; folding under the last row above it that stays (else the top), from the
     // moment the layout moves.)
     let stays = null;
-    for (const k of prev.order) {
+    for (const r of prev.rows) {
+      const k = r.key, p = prev.at.get(k);
+      if (!p) continue;
       if (at.has(k)) { stays = k; continue; }
-      const p = prev.at.get(k), r = prev.rows.get(k);
       const to = stays == null ? 0 : at.get(stays).y, old = this.leave.get(k), from = Math.max(now, this.due);
-      this.leave.set(k, { row: old?.row ?? r, place: old?.place ?? { ...p, y: was(k) ?? p.y }, to, from: old?.from ?? from, until: old?.until ?? from + LEAVE_MS });
+      this.leave.set(k, { row: old?.row ?? r, place: old?.place ?? { x: p.x, y: was(k) ?? p.y, w: p.w, h: p.h }, to, from: old?.from ?? from, until: old?.until ?? from + LEAVE_MS });
     }
-    for (const k of [...this.given.keys()]) if (!at.has(k) && !this.leave.has(k)) this.given.delete(k);
+    if (this.given.size > at.size) for (const k of [...this.given.keys()]) if (!at.has(k) && !this.leave.has(k)) this.given.delete(k);
   }
   /** Row KEY placed at Y (its place now) as drawn at NOW: {y (the top to draw), o (its opacity's share, 0 or 1), tr (its
    * fade: null, or the transition to give it)}; null: drawn as any row (at Y). */

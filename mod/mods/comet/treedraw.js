@@ -316,8 +316,9 @@ function busyEl(r, V) {
 export function listMeters(L, G, P, ui = {}) {
   const z = G.text / U, kids = [], lu = ui.life ? { ...ui.life, waits: ui.waits } : null, B = ui.built ?? null, pin = ui.pinned ?? null;
   // ((P4) rowmove.js: a coming row's meter comes in with it; a leaving row's folds and fades with it.)
-  const mv = P.move ?? null, now = Date.now(), gone = mv ? mv.leaving(now).map(x => ({ r: x.row, p: { ...x.place, y: x.y }, mo: { o: x.o, tr: x.tr } })) : [];
-  for (const { r, p: p0, mo: m0 } of [...gone, ...(L?.rows ?? []).map(r => ({ r, p: null, mo: null }))]) {
+  const mv = P.move ?? null, now = Date.now(), gone = mv ? mv.leaving(now) : [], rows = L?.rows ?? [], nG = gone.length;
+  for (let i = 0; i < nG + rows.length; i++) {
+    const lv = i < nG ? gone[i] : null, r = lv ? lv.row : rows[i - nG], p0 = lv ? { ...lv.place, y: lv.y } : null, m0 = lv ? { o: lv.o, tr: lv.tr } : null;
     let p = p0 ?? P.at.get(r.key);
     const mo = m0 ?? (mv && p ? mv.rowOf(r.key, p.y, now) : null);
     if (mo && !p0) p = { ...p, y: mo.y };
