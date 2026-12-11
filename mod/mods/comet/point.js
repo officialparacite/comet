@@ -56,13 +56,17 @@ export const samePoint = (a, b) => (a ?? null) === (b ?? null) || Boolean(a && b
  * at SINCE(path) or after: the reference counts a file's touches since it last came back on the map, hover.py's alive);
  * by process, the alive paths it touched so; the sensitive paths (and those an alert names); each row's place in L.rows.
  * SINCE: path -> ms (main.js: view.js Health.since); absent, or a `who` without its times, every toucher counts. */
-export function touchesOf(L, pic, since = null) {
+// ((P3) OWN: the programs' own files (the visible set's `folded`, null: none): no tree rows, but files Inspector rows while
+// they live (files.js filesAll: their last touch within L's row life), so those are linked as the alive paths are.)
+export function touchesOf(L, pic, since = null, own = null) {
   const by = new Map(), of = new Map(), sens = new Set(), at = new Map(), rowOf = L?.rowOf instanceof Map ? L.rowOf : new Map();
+  const life = (Number(L?.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000, now = Number(L?.now) || 0;
+  const ownLive = e => { if (own === null || !own.has(e.path)) return false; const t = Number.isFinite(e.last) ? e.last : typeof e.gone === "number" ? e.gone : null; return t !== null && life - (now - t) > 0; };
   for (const a of pic?.alerts ?? []) if (typeof a?.path === "string") sens.add(a.path);
   for (const list of [pic?.files, pic?.outside]) for (const e of list ?? []) {
     if (!e || typeof e.path !== "string") continue;
     if (e.sensitive) sens.add(e.path);
-    if (!rowOf.has(e.path) || !Array.isArray(e.who)) continue;
+    if (!(rowOf.has(e.path) || ownLive(e)) || !Array.isArray(e.who)) continue;
     const ids = [], from = typeof since === "function" ? since(e.path) : -Infinity;
     // ((FP2) A process whose last touch here came before the path's life now: of an earlier life, not linked.)
     for (const w of e.who) if (Array.isArray(w) && typeof w[0] === "string" && !(Number.isFinite(w[3]) && w[3] < from)) {
@@ -73,7 +77,7 @@ export function touchesOf(L, pic, since = null) {
     by.set(e.path, ids);
   }
   (L?.rows ?? []).forEach((r, i) => at.set(r.key, i));
-  return { L, pic, by, of, sens, at };
+  return { L, pic, by, of, sens, at, own };
 }
 
 /** Everything linked to P ({kind, ref}) on layout L of picture PIC (T: touchesOf(L, PIC)): {procs (ids), paths (the
@@ -130,9 +134,12 @@ export class Pointing {
     this.since = null;
     // ((H2) The history's links (linked's H), null: none.)
     this.hist = null;
+    // ((P3) The programs' own files linked too (a function giving a Set, null: none).)
+    this.own = null;
   }
   // The touches of layout L of picture PIC (kept for that layout).
-  touches(L, pic) { if (!this.T || this.T.L !== L || this.T.pic !== pic) this.T = touchesOf(L, pic, this.since); return this.T; }
+  // ((P3) OWN(): the programs' own files (main.js: the visible set's `folded`), linked too: the files Inspector lists them.)
+  touches(L, pic) { const own = typeof this.own === "function" ? this.own() ?? null : null; if (!this.T || this.T.L !== L || this.T.pic !== pic || this.T.own !== own) this.T = touchesOf(L, pic, this.since, own); return this.T; }
   /** Now pointed at: P ({kind, ref} or null) on layout L of picture PIC at NOW (ms). Whether any level can have changed. */
   set(P, L, pic, now) {
     const was = this.lit;

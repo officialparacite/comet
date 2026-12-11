@@ -6,7 +6,7 @@
  ["MRB4 a busy row's chevron never down while its list is open", "treedraw.js", "const busy = r.busy ? { canOpen: true, open: P.pocket?.key === r.key } : null;", "const busy = r.busy ? { canOpen: true, open: false } : null;"],
  ["MRB5 a busy row draws no chevron", "treedraw.js", "const busy = r.busy ? { canOpen: true, open: P.pocket?.key === r.key } : null;", "const busy = r.busy ? { open: P.pocket?.key === r.key } : null;"],
  ["MRB6 a busy row's chevron down whatever its list", "treedraw.js", "const busy = r.busy ? { canOpen: true, open: P.pocket?.key === r.key } : null;", "const busy = r.busy ? { canOpen: true, open: true } : null;"],
- ["MRB7 FilesCache blind to R2F-a's kind colours", "files.js", " && sameKc(w.row.kc, kc) && sameEntry(w.e, e)) row = w.row;", " && sameEntry(w.e, e)) row = w.row;"],
+ ["MRB7 FilesCache blind to R2F-a's kind colours", "files.js", "w.row.key === key && w.row.alert === alert && w.row.color === color && sameKc(w.row.kc, kc) && sameEntry(w.e, e)) row = w.row;", "w.row.key === key && w.row.alert === alert && w.row.color === color && sameEntry(w.e, e)) row = w.row;"],
  ["MRB8 sameKc blind to the read colour", "files.js", "a.read === b.read && a.write === b.write && a.new === b.new", "a.write === b.write && a.new === b.new"],
  ["MRB9 sameKc blind to the write colour", "files.js", "a.read === b.read && a.write === b.write && a.new === b.new", "a.read === b.read && a.new === b.new"],
  ["MRB10 sameKc blind to the new colour", "files.js", "a.read === b.read && a.write === b.write && a.new === b.new", "a.read === b.read && a.write === b.write"],

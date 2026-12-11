@@ -10,7 +10,7 @@
 // colours and counts. Pure here: main.js places it and draws it (drawFiles), with ACT's handlers.
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { U, FG, MUTED, DIM, RED, CYAN, FRAME_BG, FRAME_STROKE, RAISED, ICON, DEAD_NAME, alpha, see, num, textW } from "./look.js";
+import { U, FG, MUTED, DIM, RED, CYAN, FRAME_BG, FRAME_STROKE, RAISED, ICON, DEAD_NAME, CLEAR, alpha, see, num, textW } from "./look.js";
 import { frameGrips } from "./panel.js";
 import { shown } from "./words.js";
 import { lastBy, procColor } from "./hues.js";
@@ -27,9 +27,14 @@ import { compact } from "./screen.js";
 // Its sizes: the Inspectors' text (INSP_K of what it was before the flow redesign), a row's fixed height (the windowing
 // relies on it), the head's, the padding. FILES_TOP: the list's top from the panel's top.
 export const FILES_NAME = 13 * U * INSP_K, FILES_SMALL = 12 * U * INSP_K, FILES_TITLE = 20 * U * INSP_K, FILES_KIND = 12 * U * INSP_K;
-export const FILES_ROW = 24 * U, FILES_GAP = 2 * U, FILES_STEP = FILES_ROW + FILES_GAP, FILES_SPARE = 3;
+// ((P3b) A row 28 px below the one before, the videos' pitch (real_view3 file_list `* 28`, a 26 px hover band), in
+// their own px as the history rows (halves.js HALF_ROW, HALF_GAP) and the comet list's (draw.js LIST_ROW, LIST_GAP).)
+export const FILES_ROW = 26, FILES_GAP = 2, FILES_STEP = FILES_ROW + FILES_GAP, FILES_SPARE = 3;
 export const FILES_HEAD = 44 * U, FILES_BORDER = 1.5 * U, FILES_PX = 16 * U, FILES_PY = 12 * U;
 export const FILES_TOP = FILES_BORDER + FILES_PY + FILES_HEAD + FILES_GAP;
+// ((P3) A px a row's room leaves for Herdr's rounding: a run of glyphs is as wide as its advances' sum rounded up to a
+// whole px.)
+export const FILES_ROUND = 1;
 // Its default width (a pane's narrower), its least height (its head and three rows).
 export const FILES_W = 380 * U, FILES_W_PANE = 300 * U;
 export const FILES_H_LEAST = FILES_TOP + 3 * FILES_STEP + FILES_PY + FILES_BORDER;
@@ -288,6 +293,54 @@ export function filesWarm(L, pic, C, o = {}) {
   C.recs = all; C.out = all.map(x => x.row);
   return ri >= L.rows.length;
 }
+// ---- (P3) every live file, the programs' own included (round 2: "Nothing is exempt (a process's own files ...)";
+// checklist 42: picture 14 of the reel had 620 live files, 244 listed, cargo's own ~/.cargo reads missing). The tree folds a
+// program's own files into its comet's +N (tree.js, the `own` Try switch: the visible set's `folded`), so they're no tree
+// rows and filesRows (the tree's rows) leaves them out; filesAll adds them. Its rows as filesRows makes them, but no tree
+// row (`key` null) and `own` true. (A fill, not a change to filesRows' building: its answer is taken as it is.) A
+// program's own file is an outside entry (view.js ownFiles), so only `outside` is read (no index of the picture).
+/** ((P3) One per copy: filesAll's rows kept per path while their entry says the same, its last answer.) */
+export class FilesOwn { constructor() { this.base = null; this.own = null; this.lit = null; this.pic = null; this.L = null; this.out = null; this.made = new Map(); } }
+/** ((P3) ROWS (filesRows' answer for layout L and picture PIC) with the live touched entries of the programs' own files
+ * merged in by its order (alerts first, then the newest touch first, then by path): the paths in V.folded (the visible
+ * set's own files; V.lit, a search's lit paths: only those while one is on) that the tree doesn't list, each alive (its
+ * last touch younger than L's row life). O.group: Group numbered folders, on unless false; O.cache: a FilesOwn. ROWS
+ * itself when there's none. */
+export function filesAll(L, pic, rows, V, o = {}) {
+  const own = V?.folded instanceof Set ? V.folded : null;
+  if (!own || !own.size || L?.mode !== "tree" || !pic || !Array.isArray(rows)) return rows;
+  const C = o.cache instanceof FilesOwn ? o.cache : null, lit = V.lit instanceof Set ? V.lit : null, group = o.group === false ? false : true;
+  if (C && C.base === rows && C.own === own && C.lit === lit && C.pic === pic && C.L === L) return C.out;
+  const alive = L.rowOf instanceof Map ? L.rowOf : null, life = (Number(L.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000, now = Number(L.now) || 0;
+  const byId = o.byId ?? new Map((pic.procs ?? []).map(p => [p.id, p])), alerts = new Set((pic.alerts ?? []).map(a => a?.path).filter(p => typeof p === "string"));
+  const PL = L.places?.abs && L.places?.show ? L.places : null, was = C?.made ?? null, made = new Map(), add = [], list = Array.isArray(pic.outside) ? pic.outside : [];
+  for (let q = 0; q < list.length; q++) {
+    const e = list[q], p = e?.path;
+    if (typeof p !== "string" || !own.has(p) || made.has(p) || (alive && alive.has(p)) || (lit && !lit.has(p))) continue;
+    // (As filesRows: a touched file, not a folder's own entry, not an engine's fold unless it was listed itself. ((M7)
+    // SPEED-2b's noRow and looksOf: the rows' rules in one place for filesRows, its quick way and this.)
+    if ((e.folder && !e.folded) || noRow(e, p, alerts)) continue;
+    const t = lastOf(e);
+    if (t === null || !(life - (now - t) > 0)) continue;
+    const { sens, alert, color, kc } = looksOf(e, p, alerts, byId), w = was?.get(p);
+    let row;
+    if (w !== undefined && w.row.alert === alert && w.row.color === color && sameKc(w.row.kc, kc) && sameEntry(w.e, e)) row = w.row;
+    else { const view = PL ? PL.show(PL.abs(p)) : p, name = shown(view); row = { path: p, view, key: null, own: true, name: group ? shortDigits(name) : name, sens, alert, last: t, kinds: kindsOf(e), kc, color }; }
+    made.set(p, { row, e });
+    add.push(row);
+  }
+  let out = rows;
+  if (add.length) {
+    add.sort(filesOrder);
+    out = new Array(rows.length + add.length);
+    let i = 0, j = 0, k = 0;
+    while (i < rows.length && j < add.length) out[k++] = filesOrder(rows[i], add[j]) <= 0 ? rows[i++] : add[j++];
+    while (i < rows.length) out[k++] = rows[i++];
+    while (j < add.length) out[k++] = add[j++];
+  }
+  if (C) Object.assign(C, { base: rows, own, lit, pic, L, out, made });
+  return out;
+}
 // The list's part's height in a panel H tall (a row at the least); its window {h, top, from, to} at scroll TOP (as the
 // comet list's, draw.js listWindow): the rows built [from, to), FILES_SPARE beyond the view on each side.
 export const filesBoxH = h => Number.isFinite(h) ? Math.max(FILES_ROW, Math.floor(h - FILES_TOP - FILES_PY - FILES_BORDER)) : 12 * FILES_STEP - FILES_GAP;
@@ -306,6 +359,36 @@ export function filesTopOf(rows, a, space) {
   if (!a || a.space !== space || !(a.top > 0)) return 0;
   const j = a.path === null ? -1 : rows.findIndex(r => r.path === a.path);
   return j >= 0 ? j * FILES_STEP + a.off : a.top;
+}
+// ((P3) Rows never overlap (video 35 places the files list afresh each frame; LF's rows glide where that's safe): whether
+// the rows of a list drawn now, ROWS[FROM, TO) at TOPOF(i), may glide on their springs from PREV (key -> the top each was
+// drawn at; KEY(row) its key), H px tall each: only when no row passes another and no row new to the list is placed on
+// the way of one that moves (its start, its end or between). Else every row is placed at once this time: a jump never
+// draws one row over another, a spring would (a new row at once where an old one starts gliding away from).
+export function glideOK(prev, rows, from, to, topOf, h, key = r => r.path) {
+  if (!(prev instanceof Map) || !prev.size) return true;
+  const ways = [];
+  let last = -Infinity;
+  for (let i = from; i < to; i++) {
+    const a = prev.get(key(rows[i]));
+    if (a === undefined) continue;
+    if (a <= last) return false;
+    last = a;
+    const b = topOf(i);
+    if (a !== b) ways.push(Math.min(a, b), Math.max(a, b));
+  }
+  if (ways.length) for (let i = from; i < to; i++) {
+    if (prev.has(key(rows[i]))) continue;
+    const t = topOf(i);
+    for (let q = 0; q < ways.length; q += 2) if (t > ways[q] - h && t < ways[q + 1] + h) return false;
+  }
+  return true;
+}
+/** ((P3) The tops ROWS[FROM, TO) are drawn at (key -> top), for the next glideOK. */
+export function drawnTops(rows, from, to, topOf, key = r => r.path) {
+  const m = new Map();
+  for (let i = from; i < to; i++) m.set(key(rows[i]), topOf(i));
+  return m;
 }
 // The ids of its parts with words for the hint line (as filesInspector draws them).
 export function filesIds(F) {
@@ -370,7 +453,9 @@ const filesPin = (on, act, s) => h_flex().id("files-pin").absolute().right(PIN_I
  * the handlers its frame's grips call (main.js: its own drag); (LF) O.life: the rows' life (life.js lifeOf's U for this
  * layer), O.row(key): a row's tree row. */
 export function filesInspector(F, act, w, o = {}) {
-  const inner = w - 2 * FILES_PX, rows = F?.rows ?? [], W = F?.list ?? filesWindow(rows.length, filesBoxH(NaN), 0), kids = [];
+  // ((P3) The rows' room: the panel less its padding and its border (names were clipped by the kinds column: `…rcgu.(`),
+  // less a px for Herdr's rounding of a run of glyphs up to whole px.)
+  const inner = w - 2 * FILES_PX - 2 * FILES_BORDER - FILES_ROUND, rows = F?.rows ?? [], W = F?.list ?? filesWindow(rows.length, filesBoxH(NaN), 0), kids = [];
   kids.push(h_flex().id("files-head").h(FILES_HEAD).flex_none().items_center().gap(8 * U).pr(PIN_S + 4 * U)
     .on_hover((on, cx) => act.hover({ id: "files-head", kind: "files-head", n: rows.length }, 2, on, cx))
     .child(svg(ICON.file).flex_none().size(16 * U).text_color(MUTED))
@@ -378,23 +463,30 @@ export function filesInspector(F, act, w, o = {}) {
     // ((R2F-c) The touched files comet-core left out of the picture (its budget): a small gray badge, its words in the hint bar.)
     .when(Boolean(F?.left), e => e.child(leftEl("files-left", F.left, FILES_SMALL, (on, cx) => act.hover({ id: "files-left", kind: "files-left", n: F.left.n, sent: F.left.sent }, 3, on, cx)))));
   // ((LF) Each row at its place in the list, gliding there on its top spring when rows come or go above it (the rows
-  // below a row that went close up, no jump); the scroll moves the list's items at once.)
-  const items = [], rowOf = typeof o.row === "function" ? o.row : () => null;
-  for (let i = W.from; i < W.to; i++) items.push(fileRow(rows[i], act, inner, o.fade, o.life ?? null, rowOf(rows[i].key)).absolute().left(0).top(i * FILES_STEP).spring("top", ROW_SPRING));
+  // below a row that went close up, no jump); the scroll moves the list's items at once. ((P3) Only when F.glide allows
+  // it (main.js filesDescribe: glideOK): a new row placed on a moving row's way, or one passing another, and all are
+  // placed at once instead, so no row is ever drawn over another.)
+  const items = [], rowOf = typeof o.row === "function" ? o.row : () => null, glide = F?.glide !== false;
+  for (let i = W.from; i < W.to; i++) {
+    const el = fileRow(rows[i], act, inner, o.fade, o.life ?? null, rowOf(rows[i].key)).absolute().left(0).top(i * FILES_STEP);
+    items.push(glide ? el.spring("top", ROW_SPRING) : el);
+  }
   if (rows.length) kids.push(div().id("files-list").relative().flex_none().w_full().h(W.h).overflow_hidden()
     .on_hover((on, cx) => act.hover({ id: "files-list", kind: "files-list", n: rows.length }, 1, on, cx)).on_scroll_wheel((e, cx) => act.filesWheel(e, cx))
     .child(div().id("files-items").absolute().left(0).top(-W.top).w_full().h(Math.max(W.h, rows.length * FILES_STEP)).children(items)));
-  // ((H2) With History on: the live half above (its room kept while it's empty, so the line never moves), the line with
-  // the history's count, the history half growing up from the bottom (F.hist newest first, F.hlist its window).)
+  // ((H2) With History on: the live half above (its room kept while it's empty), the line with the history's count, the
+  // history half (F.hist newest first, F.hlist its window; (P3b) the line rides on its rows: halves.js halfFit).)
   const half = F?.half;
   if (half?.line) {
     if (!rows.length) kids.push(div().id("files-live-empty").h(half.live).flex_none());
     const hist = F.hist ?? [], H = F.hlist, now = Number.isFinite(o.now) ? o.now : 0, built = [];
     for (let i = H.from; i < H.to; i++) built.push([i, fileHistRow(hist[i], act, inner, now, o.fade)]);
     kids.push(halfLine("files-line", hist.length));
-    kids.push(halfList("files-hist", H, built, (e, cx) => act.histWheel("files", e, cx), (on, cx) => act.hover({ id: "files-hist", kind: "files-hist-list", n: hist.length }, 1, on, cx)));
+    kids.push(halfList("files-hist", H, built, (e, cx) => act.histWheel("files", e, cx), (on, cx) => act.hover({ id: "files-hist", kind: "files-hist-list", n: hist.length }, 1, on, cx), F.hglide !== false));
   }
-  let el = v_flex().id("comet-files-inspector").relative().size_full().overflow_hidden().rounded(14 * U).bg(see(FRAME_BG, o.see)).border(FILES_BORDER).border_color(FRAME_STROKE)
+  // ((P3) O.over: slid out of its strip over the tree, its card clear: the slide-out's 84% fill and Tint's wash (list.js
+  // sideEl) let the tree through, as video 32 at 21 s.)
+  let el = v_flex().id("comet-files-inspector").relative().size_full().overflow_hidden().rounded(14 * U).bg(o.over ? CLEAR : see(FRAME_BG, o.see)).border(FILES_BORDER).border_color(FRAME_STROKE)
     .on_mouse_down("left", (_e, cx) => act.press(cx))
     .child(v_flex().id("files-scroll").size_full().px(FILES_PX).py(FILES_PY).gap(FILES_GAP).overflow_hidden().children(kids));
   // (Its title moves it, every edge and corner resizes it, as the process Inspector's: panel.js frameGrips, its own drag.)

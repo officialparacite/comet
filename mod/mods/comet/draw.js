@@ -18,6 +18,8 @@ import { fitTabs } from "./tabs.js";
 import { kindChip, kindChipW } from "./chips.js";
 import { VIOLET } from "./look.js";
 import { POINT_FADE } from "./point.js";
+// ((P3) A process row's file cut in the middle, as the tree's names.)
+import { cutMiddle } from "./screen.js";
 import { familyOf, DIM_HEAD, DIM_NAME, PILL_X, HEAD_R, lineW } from "./comets.js";
 
 export const NAME = 13 * U;
@@ -930,30 +932,47 @@ function listRow(id, act, it, kids) {
 // shown comet came from) in grey. ((UX1) RIGHT: its line leaves from the Inspector's right side, so its port (the hue
 // dot) is at the row's right end, after the file, the rest shifted left into its room.)
 // ((FI) O.tree: tree mode, no port (the flow's one slot is the Inspector's); O.fade: the pointing part's hook, "proc".)
+// ((P3) A process row's columns (cometRow; halves.js slideEl's live look starts where they are): its indent; the name
+// keeps up to 40% of the row (cut at its end when longer); the file the room the row leaves after the name as drawn, its
+// padding, the time, the kind icon, the gaps and (O.port) a port or (O.stop) Whole Mac's ✕: whole
+// when it fits, else (O.mid, tree mode) cut in the middle keeping its start and end (screen.js cutMiddle; video 35 at 10 s and 36 at 5.5 s:
+// `err.rs`, `invoke…estamp`, `regex_…rcgu.o`). INNER: the row's room. {indent, name, file, nameW (the name's most), fileW}.
+export const PROC_ROUND = 1;
+export function procCols(p, inner, o = {}) {
+  const indent = (Number(p?.depth) || 0) * LIST_INDENT, label = String(p?.name ?? "") + ((p?.count ?? 1) > 1 ? ` \u00d7${num(p.count)}` : "");
+  const timeW = textW(String(p?.time ?? ""), INSP_SMALL), fileMin = textW("\u2026", INSP_SMALL);
+  const gaps = 3 + (o.port ? 1 : 0) + (o.stop ? 1 : 0), fixed = indent + 12 * U + timeW + INSP_ICON + gaps * 8 * U + (o.port ? 12 * U : 0) + (o.stop ? MAC_X : 0);
+  const nameW = Math.max(textW("x\u2026", INSP_NAME), Math.min(Math.max(40 * U, inner * 0.4 - indent), inner - fixed - fileMin)), name = fit(label, INSP_NAME, nameW);
+  // (A px left for Herdr's rounding of a run of glyphs up to a whole px.)
+  const fileW = Math.max(fileMin, inner - fixed - textW(name, INSP_NAME) - PROC_ROUND);
+  // (O.mid: tree mode, cut in the middle as the tree's names; boxes mode keeps its end cut.)
+  return { indent, name, file: !p?.file ? "" : o.mid ? cutMiddle(String(p.file), INSP_SMALL, fileW) : fit(String(p.file), INSP_SMALL, fileW), nameW, fileW };
+}
 function cometRow(p, act, inner, right = false, o = {}) {
   const id = `insp-proc:${p.id}`, it = { id: `circle:${p.id}`, kind: "circle", pid: p.id, from: "list" }, live = p.running && !p.dim;
   // (U1) The time on one line, as wide as its text ("22:22:03", "123:45:06"): the file's name after it gives way.
   // (Narrow, the name gives way too, after the file's: each keeps a letter and its "…".)
-  const indent = p.depth * LIST_INDENT, timeW = textW(p.time, INSP_SMALL), fixed = indent + 12 * U + timeW + INSP_ICON + 46 * U, fileMin = textW("\u2026", INSP_SMALL);
   // ((FW) Whole Mac: O.stop names the recorded terminal's top row under the pointer: its ✕ at the row's right end, the
   // file's room less its width.)
   const stop = o.stop && o.stop.id === String(p.id) ? o.stop : null;
-  const nameW = Math.max(textW("x\u2026", INSP_NAME), Math.min(Math.max(40 * U, inner * 0.4 - indent), inner - fixed - fileMin)), fileW = Math.max(fileMin, inner - fixed - nameW - (stop ? MAC_X + 8 * U : 0));
+  // ((P3) The file's room is what the row really leaves it (procCols): `err.rs` whole where it fits, a long one cut in
+  // the middle to that room, not cut to its first letters while the name's 40% stood empty.)
+  const C = procCols(p, inner, { port: !o.tree, stop: Boolean(stop), mid: Boolean(o.tree) });
   const port = dotOf(p.dim ? DIM : p.color, live, 6 * U).id(`insp-port:${p.id}`);
-  return h_flex().id(id).h(LIST_ROW).flex_none().w_full().items_center().gap(8 * U).rounded(6 * U).pl(6 * U + indent).pr(6 * U).hover(st => st.bg(RAISED))
+  return h_flex().id(id).h(LIST_ROW).flex_none().w_full().items_center().gap(8 * U).rounded(6 * U).pl(6 * U + C.indent).pr(6 * U).hover(st => st.bg(RAISED))
     .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((e, cx) => act.pick(it, cx, e))
     .when(!right && !o.tree, el => el.child(port))
     .child(div().flex_none().whitespace_nowrap().overflow_hidden().text_size(INSP_NAME)
       // ((M1, the lead's default from FI's question) In tree mode, with the per-row dots gone, the name in its process
       // colour (as the reference video), an ended one's dimmer.)
       .text_color(p.dim ? DIM : o.tree && p.color ? (p.running ? p.color : mix(MUTED, p.color, 0.5)) : p.running ? FG : MUTED)
-      .child(fit(p.name + (p.count > 1 ? ` \u00d7${num(p.count)}` : ""), INSP_NAME, nameW)))
+      .child(C.name))
     .child(div().flex_none().whitespace_nowrap().text_size(INSP_SMALL).text_color(live ? p.color : DIM).child(p.time))
     .child(p.did && DID_ICON[p.did] ? svg(DID_ICON[p.did]).flex_none().size(INSP_ICON).text_color(live ? p.color : DIM) : div().flex_none().w(INSP_ICON))
     // ((F3) Its current file, a place: resting the pointer on it shows it on the map, main.js placeHover.)
     .child(p.file && p.path ? div().id(`insp-procfile:${p.id}`).flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_SMALL).text_color(live ? MUTED : DIM)
-      .on_hover((on, cx) => act.hover({ id: `insp-procfile:${p.id}`, kind: "place", path: p.path, pid: p.id }, 3, on, cx)).child(fit(p.file, INSP_SMALL, fileW))
-      : div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_SMALL).text_color(live ? MUTED : DIM).child(p.file ? fit(p.file, INSP_SMALL, fileW) : ""))
+      .on_hover((on, cx) => act.hover({ id: `insp-procfile:${p.id}`, kind: "place", path: p.path, pid: p.id }, 3, on, cx)).child(C.file)
+      : div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_SMALL).text_color(live ? MUTED : DIM).child(C.file))
     .when(right && !o.tree, el => el.child(port))
     .when(Boolean(stop), el => el.child(macStopX(p.id, stop.terminal, act)))
     // ((PT) In tree mode, given, always drawn with it and its native fade (point.js POINT_FADE): a change of it eases.)
@@ -1011,7 +1030,10 @@ function bars(l30, w, c) {
 const ROWS = { procs: 18, children: 6, files: 10, who: 12 };
 // (A2b) The comet list's rows (nothing picked): fixed heights, so the lines from the rows (main.js drawLines) know
 // where each row is: the Inspector's border, its top padding, the space's name, the "comets" label, then rows.
-export const LIST_LABEL_H = 17 * U, LIST_ROW = INSP_ROW, LIST_GAP = 2 * U, LIST_INDENT = 14 * U, INSP_BORDER = 1.5 * U;
+// ((P3b, the lead's answer to P3's question 2) A live row's pitch is the videos' 28 px (36 at 5.5 s: kiro, cargo and
+// rustc 28 px apart; real_view3 proc_list `* 28`, a 26 px hover band), in their own px as the history rows (halves.js
+// HALF_ROW, HALF_GAP) and the files Inspector's (files.js FILES_ROW, FILES_GAP).)
+export const LIST_LABEL_H = 17 * U, LIST_ROW = 26, LIST_GAP = 2, LIST_INDENT = 14 * U, INSP_BORDER = 1.5 * U;
 export const LIST_TOP = INSP_BORDER + 14 * U + INSP_HEAD + LIST_GAP + LIST_LABEL_H + LIST_GAP;
 // Row I's middle, from the Inspector's top; a row's hue dot's middle, from its left (DEPTH its indent).
 export const listRowY = i => LIST_TOP + i * (LIST_ROW + LIST_GAP) + LIST_ROW / 2;
@@ -1072,7 +1094,8 @@ export function macWhyEl(act) {
     .on_hover((on, cx) => act.hover(it, 3, on, cx, it.id)).child(svg(ICON.alert).size(14 * U).text_color(AMBER));
 }
 export function inspector(D, act, w, o = {}) {
-  const inner = w - 40 * U, kids = [];
+  // ((P3) The rows' room: less the padding and the 1.5 U border on each side (a row's file was clipped by it).)
+  const inner = w - 40 * U - 3 * U, kids = [];
   const head = (color, running, title, right) => h_flex().h(INSP_HEAD).flex_none().items_center().gap(10 * U)
     .child(dotOf(color, running, INSP_HEAD_DOT))
     .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_TITLE).font_weight(700).text_color(FG).child(fit(title, INSP_TITLE, inner - 120 * U)))
@@ -1096,7 +1119,8 @@ export function inspector(D, act, w, o = {}) {
     if (list.length) kids.push(div().id("insp-list").relative().flex_none().w_full().h(W.h).overflow_hidden()
       .on_hover((on, cx) => act.hover({ id: "insp-list", kind: "insp-list", n: list.length }, 1, on, cx)).on_scroll_wheel((e, cx) => act.listWheel(e, cx)).children(rows));
     // ((H2) Tree mode with History on (O.halves {live, line, hist}: main.js drawInsp): the live half above (W.h is its
-    // height; its room kept while it's empty, so the line never moves), the line, the history half (halves.js).)
+    // height; its room kept while it's empty), the line, the history half (halves.js; (P3b) the line rides on the history
+    // rows: halfFit).)
     if (o.halves && !(o.drop && (!list.length || o.drop.hot))) {
       if (!list.length) kids.push(div().id("insp-live-empty").h(o.halves.live).flex_none());
       kids.push(o.halves.line, o.halves.hist);
@@ -1148,11 +1172,12 @@ export function inspector(D, act, w, o = {}) {
         div().flex_none().w(44 * U).text_right().text_size(INSP_SMALL).text_color(DIM).child(x.ago)]));
     }
   }
-  // ((TR1) Its fills let Panels see-through through, o.see: its own, its command's box, its ✕.)
-  let el = v_flex().id("comet-inspector").relative().size_full().overflow_hidden().rounded(14 * U).bg(see(FRAME_BG, o.see)).border(1.5 * U).border_color(FRAME_STROKE)
+  // ((TR1) Its fills let Panels see-through through, o.see: its own, its command's box, its ✕. (P3) O.over: slid out of its
+  // strip over the tree, its card clear: the slide-out's 84% fill and Tint's wash (list.js sideEl) let the tree through.)
+  let el = v_flex().id("comet-inspector").relative().size_full().overflow_hidden().rounded(14 * U).bg(o.over ? CLEAR : see(FRAME_BG, o.see)).border(1.5 * U).border_color(FRAME_STROKE)
     .on_mouse_down("left", (_e, cx) => act.press(cx))
     // ((U2) The space's: its list scrolls by itself, the rest stays put; a pick's scrolls whole.)
-    .child(((scroll) => !D || D.kind === "space" ? scroll.overflow_hidden() : scroll.overflow_y_scroll())(v_flex().id("insp-scroll").size_full().px(20 * U).py(14 * U).gap(2 * U).children(kids)));
+    .child(((scroll) => !D || D.kind === "space" ? scroll.overflow_hidden() : scroll.overflow_y_scroll())(v_flex().id("insp-scroll").size_full().px(20 * U).py(14 * U).gap(LIST_GAP).children(kids)));
   // ((FP1) Its title moves it, every edge and corner resizes it (a double-click on any: back at its first place at its
   // default size; panel.js frameGrips), the window's moves followed while a drag goes on. ((IG1) No fold and no \u2715: it
   // never hides. Its pin in the title bar's right end, Stay on top: lit while on (it stays put on screen), else it's on

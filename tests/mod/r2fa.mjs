@@ -132,7 +132,10 @@ if (on()) {
   assert(g0 && w.ancestors(g0).includes(line), "it ended: a sliding row drawn in the line's part (no half clips it)");
   assert(!w.byId("insp-proc:rg1") && !w.byId("insp-hist:rg1"), "its live row gone, its history row not built yet");
   assert(m.D.hist.some(h => h.id === "rg1"), "below the line already (its room on the history stack kept)");
-  const from = liveTop - LIST_GAP() - half.live;
+  // ((P3b) The line rides on the history rows, so it moved as rg crossed it: where its live row was, from the line as it
+  // is now.)
+  const from = liveTop - LIST_GAP() - m.D.half.live;
+  void half;
   assert(near(opv(g0, "top"), from) && op(g0, "spring")?.[1] === "top", `drawn first where its live row was (${opv(g0, "top")} vs ${from}), on a top spring`);
   const L0 = w.byId("insp-slide-live:rg1"), H0 = w.byId("insp-slide-hist:rg1");
   assert(opv(L0, "opacity") === 1 && opv(H0, "opacity") === 0 && op(L0, "transition")?.[1] === "opacity" && op(H0, "transition")?.[1] === "opacity", "its live words shown, its history words not yet, both fading natively");

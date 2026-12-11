@@ -182,8 +182,8 @@
  [
   "LF31 files rows jump",
   "files.js",
-  ".absolute().left(0).top(i * FILES_STEP).spring(\"top\", ROW_SPRING));",
-  ".absolute().left(0).top(i * FILES_STEP));"
+  "items.push(glide ? el.spring(\"top\", ROW_SPRING) : el);",
+  "items.push(el);"
  ],
  [
   "LF36 a row at 0 ticks kept dies again",

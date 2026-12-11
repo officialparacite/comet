@@ -230,8 +230,8 @@
  [
   "FI39 the rows at their old height",
   "draw.js",
-  "export const INSP_ROW = 24 * U,",
-  "export const INSP_ROW = 28 * U,"
+  "LIST_ROW = 26, LIST_GAP = 2,",
+  "LIST_ROW = 28 * U, LIST_GAP = 2,"
  ],
  [
   "FI40 a comet row's name at its old size",
@@ -248,8 +248,8 @@
  [
   "FI42 the files rows at another height",
   "files.js",
-  "export const FILES_ROW = 24 * U,",
-  "export const FILES_ROW = 28 * U,"
+  "export const FILES_ROW = 26,",
+  "export const FILES_ROW = 28,"
  ],
  [
   "FI43 a path cut at its end",

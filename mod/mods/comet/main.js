@@ -38,6 +38,8 @@ import { placeOf, keptOf, boundsOf, dragged, freeOf, sideFacing, under, edgeOut,
 import { filesRows, FilesCache, filesInspector, filesChipEl, filesWindow, filesBoxH, filesAnchor, filesTopOf, filesIds, FILES_W, FILES_W_PANE, FILES_H_LEAST, FILES_GAP } from "./files.js";
 // ((R2F-c) The picture's budget: the touched files comet-core left out.)
 import { leftOf } from "./files.js";
+// ((P3) Rows never overlap: when a list's rows may glide; the files Inspector's row height.)
+import { glideOK, drawnTops, FILES_STEP, FILES_ROW, filesAll, FilesOwn } from "./files.js";
 // (FS) A panel dragged or resized snaps to the dots the canvas shows.
 import { snapped } from "./snap.js";
 import { notice, topBar, hintLine, inspector, inspectorIds, menuEl, MENU_ROW, kindMenu, lookMenu, LOOK_ROW, FILTER_KINDS, listBoxH, listWindow, listSeen, LIST_STEP, LIST_TOP, listRowY, listDotX, headQ, pathPaint } from "./draw.js";
@@ -82,7 +84,7 @@ import { presetsFor, sameIn } from "./settings.js";
 import { History, HISTORY, historyOf, filesAt, agoOf, ageTickMs, procWords, fileWords } from "./history.js";
 // ((SPEED-2b) The visible set's change log of a picture: history.js, tabs.js's counts and files.js's rows follow it.)
 import { logOf } from "./treevis.js";
-import { halfSizes, halfWindow, halfAnchor, halfTopOf, halfLine, halfList, histProcRow, momentEl, momentPlace, momentRows, clearEl, HALF_STEP, HALF_GAP, MOMENT_ROWS, MOMENT_LEAST, momentFitW } from "./halves.js";
+import { whoFiles, halfFit, halfWindow, halfAnchor, halfTopOf, halfLine, halfList, histProcRow, momentEl, momentPlace, momentRows, clearEl, HALF_STEP, HALF_GAP, MOMENT_ROWS, MOMENT_LEAST, momentFitW } from "./halves.js";
 import { wrapperOf } from "./words.js";
 import { LIST_GAP } from "./draw.js";
 // ((R2F-a, round 2's hovering and history) The guides from / traced in a pointed process's colour (trace.js), a process's
@@ -2651,6 +2653,8 @@ export class Monitor {
   pointingNew() {
     const pt = new Pointing();
     pt.since = p => this.filters?.health?.since?.(p) ?? -Infinity;
+    // ((P3) The programs' own files the files Inspector lists (filesAll): linked as the tree's alive paths are.)
+    pt.own = () => this.filters?.last?.folded ?? null;
     // ((H2) The history: a history entry's links (point.js linked's H).)
     pt.hist = this.histLinks();
     return pt;
@@ -3090,8 +3094,9 @@ export class Monitor {
     // (Its head: the live count, as the files Inspector's.)
     D.title = num(live.length);
     D.procs = this.spaceGroups(live, this.procSpace());
-    D.half = halfSizes(listBoxH(this.inspH()) - 2 * LIST_GAP, true);
     D.hist = this.spaceGroups(this.histHeld("procs", this.histProcs()), h => h.space);
+    // ((P3b) The line rides on the history rows: each half its rows' height, the middle when both overflow (halfFit).)
+    D.half = halfFit(listBoxH(this.inspH()) - 2 * LIST_GAP, D.procs.length, D.hist.length);
     D.hlist = halfWindow(D.hist.length, D.half.hist, halfTopOf(D.hist, this.histScroll.procs, this.space?.id ?? null, h => h.id), true);
     this.histScroll.procs = halfAnchor(D.hist, D.hlist.top, this.space?.id ?? null, h => h.id);
     // ((R2F-a) What just ended slides across the line from its live row (slideCheck).)
@@ -3102,7 +3107,8 @@ export class Monitor {
   histInspHalves(cx = null) {
     const D = this.D;
     if (!D?.half?.line || !D.hlist) return null;
-    const inner = this.panelAt().w - 40 * U, now = this.now(), fade = this.fadeHook(), rows = [];
+    // ((P3) The rows' room as the Inspector's (draw.js inspector): less its padding and its border.)
+    const inner = this.panelAt().w - 40 * U - 3 * U, now = this.now(), fade = this.fadeHook(), rows = [];
     // ((R2F-a) The rows sliding across the line (drawn in it); their history rows built once they've landed.)
     const over = this.slidesNow(D, inner, now, cx), sliding = this.slides;
     for (let i = D.hlist.from; i < D.hlist.to; i++) {
@@ -3206,7 +3212,8 @@ export class Monitor {
     if (!pr || !this.treeOn()) return null;
     // (The picture's files by path, made once a picture.)
     if (this.histIdx?.pic !== this.pic) { const m = new Map(); for (const l of [this.pic.files, this.pic.outside]) for (const e of l ?? []) if (e && typeof e.path === "string") m.set(e.path, e); this.histIdx = { pic: this.pic, idx: m }; }
-    const idx = this.histIdx.idx, now = this.now(), { files, more } = filesAt(pr, idx, pr.running ? now : pr.ended ?? now, this.histLife() * 1000);
+    // ((P3) Its files from the picture's entries' `who` (halves.js whoFiles): the engine lists a process's newest 50 only.)
+    const mine = whoFiles(this.pic, pr.id), idx = this.histIdx.idx, now = this.now(), { files, more } = filesAt(mine ? { ...pr, files: mine } : pr, idx, pr.running ? now : pr.ended ?? now, this.histLife() * 1000);
     return { id: pr.id, name: String(pr.name ?? ""), count: Math.max(1, Number(pr.count) || 1), color: pr.hue ?? null, live: Boolean(pr.running), started: pr.started ?? null, ended: pr.ended ?? null, files: files.map(f => ({ ...f, view: this.pathView(f.path, pr.space) })), more };
   }
   // ((H2) What's pointed at changed (pointShown): a process entry, live or history, slides the moment column out with its
@@ -3346,7 +3353,8 @@ export class Monitor {
       if (h?.group || i === undefined || had.has(id) || S.has(id)) continue;
       const y = i * LIST_STEP - was.list.top;
       if (y < -0.5 || y > was.list.h - LIST_STEP + LIST_GAP + 0.5) continue;
-      S.set(id, { id, p: was.procs[i], from: y - LIST_GAP - was.half.live, drawn: false, go: false, at: null });
+      // ((P3b) From the line as it is now: it rides on the history rows, so it moves as a row crosses it.)
+      S.set(id, { id, p: was.procs[i], from: y - LIST_GAP - (D.half?.live ?? was.half.live), drawn: false, go: false, at: null });
     }
   }
   slidesNow(D, inner, now, cx) {
@@ -3398,7 +3406,7 @@ export class Monitor {
     if (drop && !drop.no) { drop.rows = this.macList(); drop.why = this.macWhy ?? null; }
     const stop = this.macStopNow();
     // ((FI) Tree mode: no per-row ports; the pointing part's fade hook, when there.)
-    return inspector(this.D, this.act, this.panelAt().w, { edge: true, pin: this.pinned(), dragging: Boolean(this.edge), see: this.see.panels, ports, tree: this.treeOn(), fade: this.treeOn() ? this.fadeHook() : null, drop, stop, halves: this.histInspHalves(cx) });
+    return inspector(this.D, this.act, this.panelAt().w, { edge: true, pin: this.pinned(), dragging: Boolean(this.edge), see: this.see.panels, ports, tree: this.treeOn(), fade: this.treeOn() ? this.fadeHook() : null, drop, stop, halves: this.histInspHalves(cx), over: this.slidOut("procs") });
   }
   // (FP1) The Inspector floating over the map at its place and size now (a drag going on: the copy's, this.edge.r).
   // ((IG1) On the grid, at its place in the view now (drawn again with every move of the view, canvas.js redraw); off
@@ -3822,6 +3830,9 @@ export class Monitor {
   // shows, empty, as the process Inspector does. ((B2-X) The tree is the only map: always; kept as the name the tree's
   // code calls.)
   treeOn() { return true; }
+  // ((P3) Whether the WHICH Inspector ("procs" | "files") is a strip's, drawn slid out over the tree when it shows: its card
+  // clear (the slide-out's 84% fill and Tint's wash let the tree through), the files one's live list down the whole panel.)
+  slidOut(which) { return Boolean(this.list?.on() && this.list.geo()?.[which]?.strip); }
   // The files Inspector's place kept for this form (shared comet.files.<form>, as the Inspector's comet.insp.<form>: pin,
   // at, x, y, w, h, grid {space: {x, y}}), read once a window's render (render reads it again when another copy wrote it).
   filesState() { if (this.fkept === undefined) this.fkept = filesRead(this.form); return this.fkept; }
@@ -3959,17 +3970,29 @@ export class Monitor {
     const on = this.histOn(), here = this.space?.id ?? null;
     // ((H2) With History on, a file whose tree row is gray (its life ran out) is below the line, not above it.)
     // ((R2F-d) Its rows kept from layout to layout (files.js FilesCache, this copy's): a refresh of the same one costs nothing.)
-    const all = this.treeOn() ? filesRows(this.L, this.pic, { group: this.T?.group, cache: this.filesCache ??= new FilesCache(), log: logOf(this.pic) }) : [], rows = this.filesHeld(on ? all.filter(r => !this.L?.row?.get?.(r.key)?.gray) : all);
+    // ((P3) Every live file, the programs' own included: filesAll adds those the tree folds into their comets (the visible
+    // set's own files), filesRows' answer taken as it is.)
+    const base = this.treeOn() ? filesRows(this.L, this.pic, { group: this.T?.group, cache: this.filesCache ??= new FilesCache(), log: logOf(this.pic) }) : [];
+    const all = this.treeOn() ? filesAll(this.L, this.pic, base, this.filters?.last ?? null, { group: this.T?.group, cache: this.filesOwn ??= new FilesOwn() }) : [], rows = this.filesHeld(on ? all.filter(r => !this.L?.row?.get?.(r.key)?.gray) : all);
     // ((H2) With History on: the live half's window, the line, the history half's (newest first, its own scroll).)
-    const box = filesBoxH(this.filesAt().h), half = on ? halfSizes(box - 2 * FILES_GAP, true) : null;
+    // ((P3b) The line rides on the history rows, in a column and slid out (videos 35 and 36; the lead, Dec 12 ~03:45): each
+    // half its rows' height, the middle when both overflow (halves.js halfFit).)
+    const hist0 = on ? this.histHeld("files", this.histFiles()) : null, box = filesBoxH(this.filesAt().h);
+    const half = !on ? null : halfFit(box - 2 * FILES_GAP, rows.length, hist0.length);
     const W = filesWindow(rows.length, half ? half.live : box, filesTopOf(rows, this.filesScroll, here));
     this.filesScroll = filesAnchor(rows, W.top, here);
+    // ((P3) Rows never overlap: they glide to their new places only when none passes another and none new is placed on a
+    // moving row's way (files.js glideOK, against the tops this list was last described at); else placed at once.)
+    const liveTop = i => i * FILES_STEP, was = this.filesGlide, glide = glideOK(was?.live, rows, W.from, W.to, liveTop, FILES_ROW);
+    this.filesGlide = { live: drawnTops(rows, W.from, W.to, liveTop), hist: was?.hist ?? null };
     // ((R2F-c) The touched files comet-core left out of the picture (its budget), for the head's badge.)
     const left = this.treeOn() ? leftOf(this.pic) : null;
-    if (!half) return { rows, list: W, half: null, left };
-    const hist = this.histHeld("files", this.histFiles()).map(h => ({ ...h, view: this.pathView(h.path, h.space) })), hlist = halfWindow(hist.length, half.hist, halfTopOf(hist, this.histScroll.files, here, h => h.path), true);
+    if (!half) return { rows, list: W, half: null, left, glide };
+    const hist = hist0.map(h => ({ ...h, view: this.pathView(h.path, h.space) })), hlist = halfWindow(hist.length, half.hist, halfTopOf(hist, this.histScroll.files, here, h => h.path), true);
+    const histTop = i => hlist.pad + i * HALF_STEP, hglide = glideOK(was?.hist, hist, hlist.from, hlist.to, histTop, HALF_STEP - HALF_GAP);
+    this.filesGlide.hist = drawnTops(hist, hlist.from, hlist.to, histTop);
     this.histScroll.files = halfAnchor(hist, hlist.top, here, h => h.path);
-    return { rows, list: W, half, hist, hlist, left };
+    return { rows, list: W, half, hist, hlist, left, glide, hglide };
   }
   // Its rows worked out again and drawn (a row no longer built: its hover ended, GPUI tells no exit for a part gone); the
   // slots drawn again when how bright they are changed. Nothing while not in tree mode (once as it ends).
@@ -4020,7 +4043,7 @@ export class Monitor {
   drawFiles(_cx) {
     if (!this.treeOn()) return div().id("comet-files-none").size(0);
     if (!this.F) this.F = this.filesDescribe();
-    return filesInspector(this.F, this.act, this.filesAt().w, { pin: this.filesPinned(), dragging: Boolean(this.fedge), see: this.see.panels, fade: this.fadeHook(), grips: this.filesGrips, life: this.lifeUi("files", _cx), row: k => this.L?.row?.get(k) ?? null, now: this.now() });
+    return filesInspector(this.F, this.act, this.filesAt().w, { pin: this.filesPinned(), dragging: Boolean(this.fedge), see: this.see.panels, fade: this.fadeHook(), grips: this.filesGrips, life: this.lifeUi("files", _cx), row: k => this.L?.row?.get(k) ?? null, now: this.now(), over: this.slidOut("files") });
   }
   // The files Inspector's words on the hint line.
   filesHint(it) {
@@ -4424,7 +4447,7 @@ function listAnchor(procs, top, space) {
   return { space, top, id: i >= 0 ? String(procs[i].id) : null, off: i >= 0 ? top - i * LIST_STEP : 0 };
 }
 // (U2) The least the Inspector's bottom edge leaves: its head, the list's label and three rows (draw.js LIST_TOP).
-export const INSP_H_LEAST = LIST_TOP + 3 * LIST_STEP - 2 * U + 14 * U + 1.5 * U;
+export const INSP_H_LEAST = LIST_TOP + 3 * LIST_STEP - LIST_GAP + 14 * U + 1.5 * U;
 // (U1) How many names a row under the pointer shows at most.
 export const ROW_NAMES = 30;
 // (F3) How long the pointer rests on an Inspector row naming a place before the map brings that place into view.

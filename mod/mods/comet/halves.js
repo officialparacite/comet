@@ -1,23 +1,25 @@
 // (H2, round 2: contract.md "Dec 11 2026, round 2" History and Hovering, round 2b's Inspector halves and Pointing; the
-// spec's videos 24-26, 31, 35) Each Inspector split by a plain thin line fixed in its middle, as CATALYST's side column
-// (RAM's halves.js): live entries grow down from the top half, history grows up from the bottom of the other (the oldest
-// at the bottom, the newest on top, right under the line once it's full), each half scrolling on its own, windowed (only
-// the rows near the view are built); history rows dimmed, reading "42 s ago"; the history's count small at the line's
-// right end. The moment column: a process entry under the pointer lists exactly that process's files at that moment
+// spec's videos 24-26, 31, 35) Each Inspector split by a plain thin line: live entries grow down from the top, history
+// below the line (the newest right under it, the oldest at the bottom), each half scrolling on its own, windowed (only
+// the rows near the view are built); ((P3b) the line rides on the history rows: each half its rows' height, the middle
+// when both overflow (halfFit; the lead, Dec 12 ~03:45, replacing "fixed in the middle")); history rows dimmed, reading
+// "42 s ago"; the history's count small at the line's right end. The moment column: a process entry under the pointer lists exactly that process's files at that moment
 // (kinds, counts, when), sliding out from behind the files Inspector's left edge. The 🧹: one click clears both
 // Inspectors' history and the tree's gray rows. Cues here, words on the hint line (main.js). Pure builders.
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { U, FG, MUTED, DIM, RED, FRAME_BG, FRAME_STROKE, CARD_BG, RAISED, ICON, alpha, mix, see, num, fit, textW } from "./look.js";
-import { INSP_NAME, INSP_SMALL, INSP_ICON, KIND_ICON, LIST_INDENT } from "./draw.js";
+import { INSP_NAME, INSP_SMALL, INSP_ICON, KIND_ICON, procCols } from "./draw.js";
 // ((R2F-a) The slide's live look: a kind's icon.)
 import { DID_ICON } from "./look.js";
 import { POINT_FADE } from "./point.js";
 import { agoOf } from "./history.js";
 
-// The line's room (the line at its middle), its inset; a row's height and step (both Inspectors': 24 + 2 px); the rows
+// The line's room (the line at its middle), its inset; a row's height and step (both Inspectors': 26 + 2 px); the rows
 // built past each edge of a half's view; history rows' strength (names, then times).
-export const LINE_H = 12 * U, LINE_IN = 8 * U, HALF_ROW = 24 * U, HALF_GAP = 2 * U, HALF_STEP = HALF_ROW + HALF_GAP, HALF_SPARE = 3;
+// ((P3) A row's pitch is the videos' 28 px (real_view3 proc_list and file_list: `* 28`, a 26 px hover band; real-wide at
+// 17.6 s fits 15 history rows where 32.5 px fit 12), in the videos' own px as L2's list (no U).)
+export const LINE_H = 12 * U, LINE_IN = 8 * U, HALF_ROW = 26, HALF_GAP = 2, HALF_STEP = HALF_ROW + HALF_GAP, HALF_SPARE = 3;
 export const HIST_NAME = 0.5, HIST_TIME = 0.85;
 // The moment column: its width at most, its rows shown before it scrolls, its head; how it slides (a spring on its left).
 export const MOMENT_W = 360 * U, MOMENT_LEAST = 220 * U, MOMENT_ROWS = 16, MOMENT_HEAD = 34 * U, MOMENT_PAD = 10 * U;
@@ -31,12 +33,20 @@ export const MOMENT_GAP = 8 * U, MOMENT_GAP_STRIP = 4;
 export const SLIDE = Object.freeze({ response: 250, damping: 1, epsilon: 0.5 });
 export const MOMENT_FADE = Object.freeze({ duration: 180, easing: "ease-out" });
 
-/** A list of BOX px split in halves (ON: history on): {live, hist} heights, the line between (LINE_H); off: live only. */
-export function halfSizes(box, on) {
-  const b = Math.max(0, Math.floor(Number(box) || 0));
-  if (!on) return { live: b, hist: 0, line: 0 };
-  const live = Math.max(HALF_ROW, Math.floor((b - LINE_H) / 2));
-  return { live, hist: Math.max(HALF_ROW, b - LINE_H - live), line: LINE_H };
+/** ((P3b, the lead Dec 12 ~03:45: "this replaces fixed in the middle") A list of BOX px with NL live rows and NH history
+ * rows (every row HALF_STEP apart: draw.js LIST_STEP and files.js FILES_STEP are the same 28 px), split so the line rides
+ * on the history rows, as the real-data videos draw it (35 at 16 s: no live process, the line right above its 15 history
+ * rows; 36 at 5.5 s: right above 5, under 4 live rows): each half takes its rows' height and the live half the rest (its
+ * rows from the top), so the line sits right above the history's newest row (at the bottom while there's none); when
+ * the history needs more than its half, the live rows keep theirs and the history the rest (the line right under them);
+ * when both overflow, the line holds at the middle and each half scrolls. Both Inspectors, columns and slid out, every
+ * width. {live, hist, line}: the halves' heights and the line's (LINE_H). */
+export function halfFit(box, nl, nh) {
+  const room = Math.max(0, Math.floor(Number(box) || 0) - LINE_H), mid = Math.floor(room / 2);
+  const need = n => { const k = Math.max(0, Math.floor(Number(n) || 0)); return k > 0 ? k * HALF_STEP - HALF_GAP : 0; };
+  const L = need(nl), H = need(nh);
+  const hist = L + H <= room || H <= room - mid ? H : L <= mid ? room - L : room - mid;
+  return { live: room - hist, hist, line: LINE_H };
 }
 /** A half's window for N rows H px tall scrolled TOP px (BOTTOM: its rows sit at its bottom while they don't fill it):
  * {h, top, pad (px above the first row), from, to} (rows built [from, to)). */
@@ -59,9 +69,10 @@ export function halfTopOf(rows, a, scope, key) {
 export const halfLine = (id, n) => h_flex().id(id).h(LINE_H).flex_none().w_full().items_center().gap(6 * U).px(LINE_IN)
   .child(div().flex_1().h(0).border_b(1).border_color(FRAME_STROKE))
   .when(n > 0, el => el.child(div().flex_none().text_size(INSP_SMALL * 0.9).text_color(alpha(DIM, 0.8)).child(num(n))));
-/** A half (ID) of window W holding ITEMS (built rows, each [index, element]), its wheel WHEEL(e, cx), its hover HOVER. */
-export function halfList(id, W, items, wheel, hover) {
-  const kids = items.map(([i, el]) => el.absolute().left(0).top(W.pad + i * HALF_STEP).spring("top", SLIDE));
+/** A half (ID) of window W holding ITEMS (built rows, each [index, element]), its wheel WHEEL(e, cx), its hover HOVER;
+ * ((P3) GLIDE false: its rows placed at once this time, no top spring (files.js glideOK: no row drawn over another).) */
+export function halfList(id, W, items, wheel, hover, glide = true) {
+  const kids = items.map(([i, el]) => { const e = el.absolute().left(0).top(W.pad + i * HALF_STEP); return glide ? e.spring("top", SLIDE) : e; });
   let el = div().id(id).relative().flex_none().w_full().h(W.h).overflow_hidden();
   if (hover) el = el.on_hover(hover);
   if (wheel) el = el.on_scroll_wheel(wheel);
@@ -98,6 +109,39 @@ const clock = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Ma
 
 /** The moment column's height for M (its files and the +N row), at most MOMENT_ROWS rows before it scrolls. */
 export const momentRows = M => (M?.files?.length ?? 0) + (M?.more > 0 ? 1 : 0);
+// ((P3) A live process's files from the picture's entries (31 at 3 s: "cargo, live, touched 737 files in its last 10 s"
+// and "+715" under the moment column): the engine lists a process's newest 50 only (core picture.rs PROC_FILES), while
+// every touched entry's `who` names who touched it, how often and when last. whoFiles: process ID's files in picture PIC
+// as a process's own `files` list is ([path, count, its last touch], each kind's counts summed), from every entry's `who`
+// (not a folder's own entry, not an engine's fold unless it was listed itself); null when the picture's entries carry no
+// `who` (an engine before E8: the process's own list stands). Worked out once a picture and process (one pass for it).
+const WHO_FILES = new WeakMap();
+export function whoFiles(pic, id) {
+  if (!pic || typeof pic !== "object") return null;
+  let by = WHO_FILES.get(pic);
+  if (by === null) return null;
+  if (by === undefined) WHO_FILES.set(pic, by = new Map());
+  let out = by.get(id);
+  if (out !== undefined) return out;
+  // (One pass for this process alone: its rows of every entry's `who`, a list per file.)
+  let any = false;
+  const m = new Map();
+  for (const l of [pic.files, pic.outside]) for (const e of l ?? []) {
+    const who = e?.who;
+    if (!Array.isArray(who) || typeof e.path !== "string" || (e.folder && !e.folded) || (e.folded && !e.did)) continue;
+    for (let k = 0; k < who.length; k++) {
+      const w = who[k];
+      if (!Array.isArray(w)) continue;
+      any = true;
+      if (w[0] !== id) continue;
+      const t = Number.isFinite(w[3]) ? w[3] : -Infinity, n = Math.max(1, Number(w[2]) || 1), f = m.get(e.path);
+      if (f) { f[1] += n; if (t > f[2]) f[2] = t; } else m.set(e.path, [e.path, n, t]);
+    }
+  }
+  if (!any) { WHO_FILES.set(pic, null); return null; }
+  by.set(id, out = [...m.values()]);
+  return out;
+}
 export const momentH = M => MOMENT_HEAD + 2 * MOMENT_PAD + Math.max(1, Math.min(MOMENT_ROWS, momentRows(M))) * HALF_STEP - HALF_GAP;
 /** The moment column for M {id, name, count, color, live, started, ended, files [{path, kinds, at, sens}], more}, at
  * PLACE {left, top, w, open, out} (left: where it is now; OUT: its left when slid out; closed it waits behind the files
@@ -174,14 +218,13 @@ export const SLIDE_FADE = Object.freeze({ duration: 300, easing: "ease-out" });
 export function slideEl(s, top, inner, now, go) {
   const p = s.p ?? {}, h = s.h ?? {}, c = h.color ?? p.color ?? MUTED, id = String(s.id);
   const name = n => String(n.name ?? "") + ((n.count ?? 1) > 1 ? ` \u00d7${num(n.count)}` : "");
-  // (Its live look: cometRow's room for the name, the time, the kind icon and the file.)
-  const indent = (Number(p.depth) || 0) * LIST_INDENT, time = String(p.time ?? ""), fixed = indent + 12 * U + textW(time, INSP_SMALL) + INSP_ICON + 46 * U, fileMin = textW("\u2026", INSP_SMALL);
-  const nameW = Math.max(textW("x\u2026", INSP_NAME), Math.min(Math.max(40 * U, inner * 0.4 - indent), inner - fixed - fileMin)), fileW = Math.max(fileMin, inner - fixed - nameW);
-  const live = h_flex().id(`insp-slide-live:${id}`).absolute().left(0).top(0).w_full().h(HALF_ROW).items_center().gap(8 * U).pl(6 * U + indent).pr(6 * U)
-    .child(div().flex_none().whitespace_nowrap().overflow_hidden().text_size(INSP_NAME).text_color(p.color ?? c).child(fit(name(p), INSP_NAME, nameW)))
+  // (Its live look: cometRow's columns ((P3) draw.js procCols: the room the row really leaves the file).)
+  const time = String(p.time ?? ""), C = procCols(p, inner, { mid: true });
+  const live = h_flex().id(`insp-slide-live:${id}`).absolute().left(0).top(0).w_full().h(HALF_ROW).items_center().gap(8 * U).pl(6 * U + C.indent).pr(6 * U)
+    .child(div().flex_none().whitespace_nowrap().overflow_hidden().text_size(INSP_NAME).text_color(p.color ?? c).child(C.name))
     .child(div().flex_none().whitespace_nowrap().text_size(INSP_SMALL).text_color(p.color ?? c).child(time))
     .child(p.did && DID_ICON[p.did] ? svg(DID_ICON[p.did]).flex_none().size(INSP_ICON).text_color(p.color ?? c) : div().flex_none().w(INSP_ICON))
-    .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_SMALL).text_color(MUTED).child(p.file ? fit(p.file, INSP_SMALL, fileW) : ""))
+    .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_SMALL).text_color(MUTED).child(C.file))
     .opacity(go ? 0 : 1).transition("opacity", SLIDE_FADE);
   // (Its history look: histProcRow's.)
   const when = agoOf(now - (Number.isFinite(h.ended) ? h.ended : now)), hw = Math.max(textW("x\u2026", INSP_NAME), inner - textW(when, INSP_SMALL) - 24 * U);

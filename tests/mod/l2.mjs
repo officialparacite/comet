@@ -92,11 +92,12 @@ const near = (a, b, what, eps = 0.01) => assert.ok(Math.abs(a - b) <= eps, `${wh
 {
   const N = SC.geoOf({ w: 620, h: 700, win: 640, open: { procs: true } });
   assert.ok(N.procs.open && N.procs.box, "slid out: the process Inspector has a box");
-  near(N.procs.box.x, N.procs.strip.x + N.procs.strip.w, "it slides out from the strip's inner edge, over the tree");
-  near(N.procs.box.w, 260, "as wide as its column would be");
+  // ((P3) As videos 36 and 35 (real_view3 Geo): 6 px clear of its strip, the process one 330 px wide.)
+  near(N.procs.box.x, N.procs.strip.x + N.procs.strip.w + SC.SLIDE_GAP, "it slides out from the strip's inner edge (6 px clear of it), over the tree");
+  near(N.procs.box.w, 330, "330 px wide (video 36)");
   assert.ok(!N.files.open && N.files.box === null, "the other stays folded");
   const F = SC.geoOf({ w: 620, h: 700, win: 640, open: { files: true } });
-  near(F.files.box.x + F.files.box.w, F.files.strip.x, "the files Inspector slides out leftward from its strip");
+  near(F.files.box.x + F.files.box.w + SC.SLIDE_GAP, F.files.strip.x, "the files Inspector slides out leftward from its strip (6 px clear of it)");
   near(F.files.box.w, 320, "320 px");
   assert.equal(SC.geoKey(SC.geoOf({ w: 620, h: 700, win: 640 })) === SC.geoKey(N), false, "a slide-out is a change of the geo");
   const T = SC.geoOf({ w: 1400, h: 800, win: 1440, text: 1.6 });

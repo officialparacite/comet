@@ -182,8 +182,8 @@
  [
   "H2-30 halves of one height lost",
   "halves.js",
-  "const live = Math.max(HALF_ROW, Math.floor((b - LINE_H) / 2));",
-  "const live = Math.max(HALF_ROW, Math.floor((b - LINE_H) / 3));"
+  "mid = Math.floor(room / 2);",
+  "mid = Math.floor(room / 3);"
  ],
  [
   "H2-31 history at the half's top",
@@ -296,8 +296,8 @@
  [
   "H2-49 the files halves overflow",
   "main.js",
-  "half = on ? halfSizes(box - 2 * FILES_GAP, true) : null;",
-  "half = on ? halfSizes(box, true) : null;"
+  "halfFit(box - 2 * FILES_GAP, rows.length, hist0.length)",
+  "halfFit(box, rows.length, hist0.length)"
  ],
  [
   "H2-50 gray rows above the line",

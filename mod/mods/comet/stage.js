@@ -34,8 +34,11 @@ export const ST_KEYS = ["pic", "L", "hues", "T", "base", "got", "treeReal", "cou
 // The filters' fields the visible set changes (filter.js visible): its set, its picture, the drawn search, a pass.
 export const ST_FILTER_KEYS = ["last", "lastPic", "drawn", "going", "good"];
 // Fields a stage moves that the commit works out again from the drawn ones (the files Inspector's scroll anchors:
-// filesDescribe moves them; a wheel between the stages is kept): put back after the stage, never kept.
-export const ST_LOCAL = ["filesScroll"];
+// filesDescribe moves them; a wheel between the stages is kept): put back after the stage, never kept. ((M7) P3's
+// filesGlide too: the rows' tops as last described, against which the commit's filesDescribe decides whether the drawn
+// rows may glide; kept from the files stage, the commit would compare the new rows with themselves and let rows glide
+// across a new one.)
+export const ST_LOCAL = ["filesScroll", "filesGlide"];
 
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
