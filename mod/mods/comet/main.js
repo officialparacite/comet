@@ -86,6 +86,11 @@ import { History, HISTORY, historyOf, filesAt, agoOf, ageTickMs, procWords, file
 import { halfSizes, halfWindow, halfAnchor, halfTopOf, halfLine, halfList, histProcRow, momentEl, momentPlace, momentRows, clearEl, HALF_STEP, HALF_GAP, MOMENT_ROWS, MOMENT_LEAST, momentFitW } from "./halves.js";
 import { wrapperOf } from "./words.js";
 import { LIST_GAP } from "./draw.js";
+// ((R2F-a, round 2's hovering and history) The guides from / traced in a pointed process's colour (trace.js), a process's
+// colour, the slide of an ended row across the line, the spaces' groups.)
+import { traceOf, traceEls, traceLayer, TRACE_MS } from "./trace.js";
+import { procColor } from "./hues.js";
+import { MUTED } from "./look.js";
 
 // Each monitor copy's state, by a key its parts get as their props (module
 // scope is shared by every copy of the mod). A part keeps only the key, so a
@@ -2649,6 +2654,10 @@ export class Monitor {
     const lay = this.treeLay;
     // ((M5) T2's CX passed on: the safety limit's step 1 and its timing read treeLay's fifth argument.)
     this.treeLay = (pic, now, T, vis, cx = null) => lay.call(this, pic, now, T, this.histUnfold(vis, pic), cx);
+    // ((R2F-a) The guides from / to a pointed process's lit files traced in its colour (trace.js): a layer over the
+    // world's rows, appended here, L2's listWorld itself unchanged.)
+    const world = this.listWorld;
+    this.listWorld = cx => world.call(this, cx).child(this.traceNow());
     // (A pane's history whose pane is gone from comet.panes: that pane closed, its history with it.)
     const panes = record() ?? {};
     for (const k of [...HISTORIES.keys()]) if (k.startsWith("pane:") && !Object.prototype.hasOwnProperty.call(panes, k.slice(5)) && k !== this.histKey()) HISTORIES.delete(k);
@@ -2909,6 +2918,28 @@ export class Monitor {
     return null;
   }
   histWords() { const s = this.histSecs(); return s >= 60 ? `${s / 60} min` : `${s} s`; }
+  // ---- (R2F-a, round 2's hovering) The guides traced in a pointed process's colour (trace.js; checklist 95, video 25
+  // at 10.5-15 s): while a process (a live or history entry, a head) is pointed at, the guides from / down each path to
+  // its lit files in its colour, the folders on the way plain; leaving, they fade back with everything else. The layer
+  // is drawn with every world (empty and at 0 while nothing's traced, so a trace fades in); the last trace is kept a
+  // fade's time after leaving (traceWas), drawn at 0 so it fades out where it was.
+  traceNow() {
+    const pt = this.pointing, P = pt?.P, L = this.L, G = this.list.geo(), Pl = this.list.places(), h = Math.max(Pl.height, G.tree.h);
+    const T = P?.kind === "proc" && pt.lit && L?.mode === "tree" ? traceOf(L, pt.lit) : null, color = T ? this.traceColor(P.ref) : null, on = Boolean(T && color);
+    if (on) this.traceWas = { lit: pt.lit, color, until: null };
+    else if (this.traceWas) { this.traceWas.until ??= Date.now() + TRACE_MS; if (Date.now() >= this.traceWas.until) this.traceWas = null; }
+    const W = on ? { T, color } : this.traceWas ? { T: traceOf(L, this.traceWas.lit), color: this.traceWas.color } : null;
+    const els = W?.T ? traceEls(L, G, Pl, W.T, W.color, { built: this.list.built, pinned: this.list.pinned() }) : [];
+    return traceLayer(els, on, G.w, h);
+  }
+  // Process REF's colour: its hue (in the picture: live, or ended and still there), else its history entry's (gray for
+  // one the view never saw with a hue, as its row); null: neither.
+  traceColor(ref) {
+    const id = String(ref), pr = (this.pic?.procs ?? []).find(p => String(p.id) === id);
+    if (pr) return procColor(pr);
+    const h = this.histLinks().proc(id);
+    return h ? h.color ?? this.histColor(h.id) ?? MUTED : null;
+  }
   drawInsp(cx) {
     // ((FTop2) Whole Mac shown: comet-core is asked once which terminals it records there (track --space mac), before
     // anything is dropped; another space shown: that list let go.)
