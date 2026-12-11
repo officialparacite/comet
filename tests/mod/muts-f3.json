@@ -176,13 +176,13 @@
  [
   "F36 a drag whose pane went off screen never ends",
   "main.js",
-  "    if (this.canvas.busy() && this.offScreen() && (this.canvas.dragging() || this.edge)) {",
+  "    if (this.gesture() && this.offScreen() && (this.canvas.dragging() || this.edge)) {",
   "    if (false) {"
  ],
  [
   "F37 a search pass's ticks run (and count) during a gesture",
   "filter.js",
-  "    if (m.canvas?.busy?.()) { this.goOn(cx); return; }\n",
+  "    if (m.gesture?.() ?? m.canvas?.busy?.()) { this.goOn(cx); return; }\n",
   ""
  ]
 ]

@@ -29,16 +29,17 @@ export async function core(args, timeout = 30000) {
     return { ok: false, code: "exec", message: why };
   }
   // ((R2F-d) How long reading the answer took (ms: its lines split, its JSON parsed), for the safety limit's clock.)
-  const t0 = clock();
+  const t0 = clock(), w0 = Date.now();
   let a = null;
   for (const line of String(r.stdout ?? "").split("\n")) {
     if (!line.startsWith("{")) continue;
     try { const v = JSON.parse(line); if (v && v.comet === 1) { a = v; break; } } catch (_) { /* the next line */ }
   }
-  const ms = clock() - t0;
+  // ((S2A) And in wall time (Date.now: the main thread's span, what the safety limit and the loop's staging read).)
+  const ms = clock() - t0, wall = Date.now() - w0;
   if (!a) return { ok: false, code: "garbled", message: (String(r.stderr ?? "").trim().split("\n").pop() || `comet-core exited ${r.code}`) };
   if (a.kind === "error" || r.code !== 0) return { ok: false, code: String(a.code ?? "error"), message: String(a.message ?? ""), help: String(a.help ?? "") };
-  return { ok: true, answer: a, ms };
+  return { ok: true, answer: a, ms, wall };
 }
 
 // What the map and the hint line say when there's no picture, by code.

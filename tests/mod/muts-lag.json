@@ -44,7 +44,7 @@
  [
   "L7 a picture taken during a drag, a wheel or a pinch",
   "main.js",
-  "    if (this.pic && this.canvas.busy() && !newAlert(this.pic, pic)) {",
+  "    if (this.pic && this.gesture() && !newAlert(this.pic, pic)) {",
   "    if (false) {"
  ],
  [
@@ -62,13 +62,13 @@
  [
   "L10 the held picture taken by the timer while the gesture goes on",
   "main.js",
-  "    if (this.canvas.busy()) { this.holdOn(cx); return; }\n    this.held = null;\n",
+  "    if (this.gesture()) { this.holdOn(cx); return; }\n    this.held = null;\n",
   "    this.held = null;\n"
  ],
  [
   "L11 the fades' relayout during a gesture",
   "main.js",
-  "      if (this.canvas.busy()) { this.keepFading(cx); return; }\n",
+  "      if (this.gesture() || this.staging) { this.keepFading(cx); return; }\n",
   ""
  ],
  [
@@ -86,8 +86,8 @@
  [
   "L17 a picture with a new alert waits during a gesture too",
   "main.js",
-  "this.canvas.busy() && !newAlert(this.pic, pic)) {",
-  "this.canvas.busy()) {"
+  "this.gesture() && !newAlert(this.pic, pic)) {",
+  "this.gesture()) {"
  ],
  [
   "L18 every picture with an alert taken during a gesture (none told new)",

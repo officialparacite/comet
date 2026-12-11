@@ -158,8 +158,8 @@
  [
   "LF27 no layout at a row's end",
   "main.js",
-  "      if (death) { this.lifeAfter = this.now(); this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }",
-  "      if (false) { this.lifeAfter = this.now(); this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }"
+  "      if (death) { this.lifeAfter = this.now(); this.relaySoon(cx); }",
+  "      if (false) { this.lifeAfter = this.now(); this.relaySoon(cx); }"
  ],
  [
   "LF28 the tree never held",

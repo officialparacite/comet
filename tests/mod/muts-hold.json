@@ -92,7 +92,7 @@
  [
   "H15 no layout at the hover's end",
   "main.js",
-  "      this.relayout();\n      this.refresh({ map: true, insp: true, hint: true }, cx);\n    });\n  }",
+  "      // ((S2C) In stages when heavy: relaySoon.)\n      this.relaySoon(cx);\n    });\n  }",
   "    });\n  }"
  ],
  [

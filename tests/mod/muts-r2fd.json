@@ -248,38 +248,26 @@
  [
   "R2FD-44 the reading untimed",
   "engine.js",
-  "  return { ok: true, answer: a, ms };",
-  "  return { ok: true, answer: a };"
+  "  return { ok: true, answer: a, ms, wall };",
+  "  return { ok: true, answer: a, wall };"
  ],
  [
-  "R2FD-45 the reading left off the clock",
+  "R2FD-45 the reading left off the clock (S2A: its wall time a stage)",
   "main.js",
-  "    this.tookAll(read + clockMs() - t0, cx);",
-  "    this.tookAll(clockMs() - t0, cx);"
+  "    St.times.push([\"parse\", read, rwall], [\"begin\", clockMs() - t0, Date.now() - w0]);",
+  "    St.times.push([\"parse\", read, 0], [\"begin\", clockMs() - t0, Date.now() - w0]);"
  ],
  [
   "R2FD-46 the reading counted twice",
   "main.js",
-  "    const t0 = clockMs(), read = this.parseMs ?? 0;\n    this.parseMs = 0;",
-  "    const t0 = clockMs(), read = this.parseMs ?? 0;"
+  "    this.parseMs = 0;\n    this.parseWall = 0;\n    // ((C2, round 2) Several spaces",
+  "    this.parseMs = 0;\n    // ((C2, round 2) Several spaces"
  ],
  [
-  "R2FD-47 a held-back picture counted",
+  "R2FD-48 a relayout uncounted (S2A: its turn in the share)",
   "main.js",
-  "    if (this.L?.mode !== \"tree\" || this.safeSkip) return;",
-  "    if (this.L?.mode !== \"tree\") return;"
- ],
- [
-  "R2FD-48 a relayout uncounted",
-  "main.js",
-  "    this.histTake(this.pic, now);\n    this.tookAll(clockMs() - t0, null);",
+  "    this.histTake(this.pic, now);\n    this.safeTurn(Date.now() - w0);",
   "    this.histTake(this.pic, now);"
- ],
- [
-  "R2FD-49 the held-back flag not set",
-  "main.js",
-  "if (cx && this.safeWait(before, cx)) { this.safeSkip = true; return this.L; }",
-  "if (cx && this.safeWait(before, cx)) return this.L;"
  ],
  [
   "R2FD-51 leading dots kept",

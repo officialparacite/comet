@@ -405,16 +405,17 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
   assert(m.L.rows.some(r => r.listed && r.name === "todo.md"), `its listing shown (${named(m.L)})`);
   core.push(P([...many(45), touch("src/lib.rs", at() - 100)]));
   await w.frame(); await w.frame(20);
-  // (The safety limit: work over 30 ms three pictures running -> step 1 (the hint line says), a picture within 0.2 s waits.)
+  // (The safety limit: work over 30 ms three pictures running -> step 1 (the hint line says). ((S2A) Step 1 paces the
+  // loop's asks at 0.5 s now (s2a.mjs checks the pace itself): a picture that comes is laid out at once, none waits for a
+  // 0.2 s mark.)
   S.call(w.root, "event", cx => { for (let i = 0; i < 3; i++) m.safeTook(45, cx); });
   assert.equal(m.safe.step, 1, "step 1 after three heavy pictures");
-  assert(m.note?.text === "Safety limit on: updating every 0.2 s" && m.safeWords() === m.note.text, `its words (${m.note?.text})`);
+  assert(m.note?.text === "Safety limit on: updating every 0.5 s" && m.safeWords() === m.note.text, `its words (${m.note?.text})`);
+  assert(m.paceMs() === 500, `step 1: the loop's pace 0.5 s (${m.paceMs()})`);
   S.call(w.root, "event", cx => { m.relayout(); m.refresh({ map: true }, cx); });
   core.push(P([...many(45), touch("src/lib.rs", at() - 100), touch("src/new.rs", at())]));
   await w.frame();
-  assert(!m.L.row.get("src/new.rs") && m.pic.files.some(f => f.path === "src/new.rs"), "within 0.2 s of the last layout: the picture kept, the tree as it was");
-  await w.frame(220);
-  assert(m.L.row.get("src/new.rs"), "at the mark: laid out with it (nothing lost)");
+  assert(m.L.row.get("src/new.rs") && m.pic.files.some(f => f.path === "src/new.rs"), "step 1: the picture laid out as it comes (nothing held for a mark, nothing lost)");
   S.call(w.root, "event", cx => { for (let i = 0; i < 3; i++) m.safeTook(45, cx); m.relayout(); m.refresh({ map: true }, cx); });
   assert.equal(m.safe.step, 2, "still heavy: step 2");
   assert(String(m.note?.text).startsWith("Safety limit: each folder's newest rows"), "its words");
@@ -427,14 +428,14 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
   S.call(w.root, "event", cx => { for (let i = 0; i < 3; i++) m.safeTook(2, cx); });
   assert.equal(m.safe.step, 1, "the work fits for 2 s: a step back");
   await w.frame();
-  assert.equal(text(sw()), "Safety limit on: updating every 0.2 s", "the hint bar's right side: step 1's words now");
+  assert.equal(text(sw()), "Safety limit on: updating every 0.5 s", "the hint bar's right side: step 1's words now");
   S.setShared("comet.safety", false);
   S.call(w.root, "event", cx => m.safeTook(90, cx));
   assert(m.safe.step === 0 && m.safeWords() === null && String(m.note?.text).startsWith("Safety limit off"), "comet.safety off: no step, the hint line says it's off");
   await w.frame();
   assert(!sw(), "and nothing on the hint bar's right side");
   if (w.h.errors.length) throw w.h.errors[0];
-  pass("the monitor: comet.rowlife read, no in-place opening of a busy folder, a folder opened by hand asks comet-core ls once (its real place, with its own space: a space in a protected folder lists, an added space's rows go with its id) and lists it, a refusal's words on the hint line; the safety limit steps in over 30 ms (step 1: pictures within 0.2 s wait, laid out at the mark; step 2: +N more), the hint line says each, the hint bar's right side shows the step's words in amber while it's on, back once the work fits, off with comet.safety false");
+  pass("the monitor: comet.rowlife read, no in-place opening of a busy folder, a folder opened by hand asks comet-core ls once (its real place, with its own space: a space in a protected folder lists, an added space's rows go with its id) and lists it, a refusal's words on the hint line; the safety limit steps in over 30 ms (step 1: the loop's pace 0.5 s, a picture laid out as it comes; step 2: +N more), the hint line says each, the hint bar's right side shows the step's words in amber while it's on, back once the work fits, off with comet.safety false");
 }
 
 console.log(`t2.mjs: ${passed} sections passed`);

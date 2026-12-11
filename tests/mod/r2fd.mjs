@@ -296,9 +296,9 @@ const VARIANTS = {
   pass(`the files Inspector's rows kept from layout to layout (${n} layouts, ${lists.map(([f, p]) => `${f} ${p.length}`).join(", ")}, both groupings): the same rows in the same order as made afresh; the same layout again gives the same rows; ${reused} of ${total} rows kept`);
 }
 
-// ---- 5. the monitor: tree mode's visible set is treevis.js's; the safety limit's clock times a picture's whole work, its
-// ---- answer's reading (engine.js core's ms) and take() as a whole, once it's laid out; a picture held back for the 0.2 s
-// ---- mark counts nothing, the layout at the mark counts; a relayout counts its own work -----------------------------------
+// ---- 5. the monitor: tree mode's visible set is treevis.js's; ((S2A) re-aimed to round 2's staged clock) the safety
+// ---- limit's clock reads each picture's longest stage in wall time, the answer's reading among them, once; at step 1 no
+// ---- picture is held back for a mark; a relayout is one turn in the share of the last 2 s ---------------------------------
 {
   const { world, S, modFile } = await import("./harness.mjs");
   const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
@@ -315,41 +315,39 @@ const VARIANTS = {
   assert(ans.ok && Number.isFinite(ans.ms) && ans.ms >= 0, `engine.js core(): the answer's reading timed (${ans.ms})`);
   const real = m.safeTook.bind(m);
   m.safeTook = (ms, cx) => { took.push(ms); return real(ms, cx); };
-  // (The safety limit at rest, whatever the first pictures cost on this computer: nothing waits for a mark.)
-  const rest = () => { m.safe = { step: 0, runs: [], since: 0, last: 0, due: false }; };
+  // (The safety limit at rest, whatever the first pictures cost on this computer.)
+  const rest = () => { m.safe = { step: 0, runs: [], since: 0, turns: [], fits: null, due: false }; };
   rest();
-  // (A picture: its reading's ms (as the loop sets it) and take()'s whole work, counted once. ((M6) The reading made
-  // 5 s, far more than any take() here: at 40 ms a merged take() on a slow computer took as long on its own, so a count
-  // without the reading passed: muts-r2fd R2FD-45 survived the Cloud Desktop's run of the merge.))
-  const READ = 5000, t0 = performance.now();
-  S.call(w.root, "event", cx => { m.parseMs = READ; m.take(picAt(1), cx); });
-  const whole = performance.now() - t0;
+  // ((S2A, re-aimed from R2F-d's whole-picture count) The clock reads each picture's LONGEST STAGE in wall time (the
+  // answer's reading is one: its wall time, engine.js core's `wall`), once a picture: a 5 s reading counts 5 s.)
+  const READ = 5000;
+  S.call(w.root, "event", cx => { m.parseMs = READ; m.parseWall = READ; m.take(picAt(1), cx); });
   assert.equal(took.length, 1, "one count a picture");
-  assert(took[0] >= READ && took[0] <= READ + whole + 1, `the count is the reading (${READ} ms) and take() as a whole (${took[0].toFixed(1)} of at most ${(READ + whole).toFixed(1)})`);
-  assert.equal(m.parseMs, 0, "the reading counted once");
-  // (Its parts: the count holds more than the tree's own work, which was all merge-r2 timed.)
-  const tl = m.treeLay, parts = [];
-  m.treeLay = (...a) => { const t = performance.now(); try { return tl.apply(m, a); } finally { parts.push(performance.now() - t); } };
+  assert.equal(took[0], READ, `the count is the picture's longest stage, the reading's ${READ} ms here (${took[0]})`);
+  assert(m.parseMs === 0 && m.parseWall === 0, "the reading counted once");
+  // (A stage that holds the main thread 40 ms (the tree's: the stub's clock moved inside it) is the count, not the
+  // stages summed, nor the tree's work alone when another stage is longer.)
+  const tl = m.treeLay, H = w.h;
+  m.treeLay = (...a) => { H.clock += 40; return tl.apply(m, a); };
   took.length = 0;
   rest();
-  S.call(w.root, "event", cx => { m.parseMs = 0; m.take(picAt(2), cx); });
-  assert(took.length === 1 && parts.length === 1 && took[0] > parts[0], `take() as a whole is counted, not the tree alone (${took[0].toFixed(1)} > ${parts[0].toFixed(1)} ms)`);
+  S.call(w.root, "event", cx => { m.parseMs = 0; m.parseWall = 7; m.take(picAt(2), cx); });
+  assert(took.length === 1 && took[0] === 40, `the longest stage is counted (the tree's 40 ms; the reading 7) (${took})`);
   m.treeLay = tl;
-  // (Step 1 on: a picture within 0.2 s of the last layout is held back and counts nothing; the layout at the mark counts.)
+  // (Step 1 on: no picture is held back for a mark any more (the loop's pace does it): each counts its own stages.)
   rest();
   S.call(w.root, "event", cx => { for (let i = 0; i < 3; i++) real(45, cx); });
   assert.equal(m.safe.step, 1, "(step 1 after three heavy pictures)");
-  S.call(w.root, "event", cx => { m.relayout(); m.refresh({ map: true }, cx); });
   took.length = 0;
-  S.call(w.root, "event", cx => { m.parseMs = 12; m.take(picAt(3), cx); });
-  assert.equal(took.length, 0, "a picture held back for step 1's mark counts nothing");
-  await w.frame(230);
-  assert(took.length === 1 && m.pic.seq === scene[3].seq, `the layout at the mark counts its work (${took.length})`);
-  // (A relayout of the picture shown (a timer's, a setting's) counts its own work.)
+  S.call(w.root, "event", cx => { m.parseMs = 12; m.parseWall = 12; m.take(picAt(3), cx); });
+  assert(took.length === 1 && m.pic.seq === scene[3].seq, `step 1: the picture laid out at once, its stages counted (${took.length})`);
+  // (A relayout of the picture shown (a timer's, a setting's) is one turn in the share of the last 2 s, no picture's count.)
   took.length = 0;
-  S.call(w.root, "event", cx => { m.relayout(); });
-  assert.equal(took.length, 1, "a relayout counts its work");
-  // (Boxes mode: nothing counted, view.js's visible set.)
-  pass(`the monitor: tree mode's visible set is treevis.js's; the safety limit counts a picture's reading and take() as a whole (a reading and ${whole.toFixed(1)} ms of take() here), not a picture held back for step 1's mark, the layout at the mark and a relayout each their own work`);
+  const turns0 = m.safe.turns.length;
+  m.treeLay = (...a) => { H.clock += 25; return tl.apply(m, a); };
+  S.call(w.root, "event", () => { m.relayout(); });
+  m.treeLay = tl;
+  assert(took.length === 0 && m.safe.turns.length === turns0 + 1 && m.safe.turns.at(-1).ms === 25, `a relayout: its 25 ms turn in the share (${JSON.stringify(m.safe.turns.slice(-2))})`);
+  pass("the monitor: tree mode's visible set is treevis.js's; ((S2A) re-aimed) the safety limit's clock reads each picture's longest stage in wall time (the answer's reading among them, once), at step 1 no picture is held back, and a relayout is one turn in the share of the last 2 s");
 }
 console.log(`r2fd.mjs: ${passed} passed`);

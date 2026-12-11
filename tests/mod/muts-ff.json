@@ -86,7 +86,7 @@
  [
   "MW1 a new picture not given to the flow",
   "main.js",
-  "    this.flowTake(base, vis);\n",
+  "    this.flowTake(base, St.vis);\n",
   ""
  ],
  [

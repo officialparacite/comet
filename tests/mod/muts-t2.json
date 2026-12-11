@@ -128,20 +128,20 @@
  [
   "T2-22 safety: one heavy picture steps in",
   "main.js",
-  "const over = S.runs.length >= SAFE_RUNS && S.runs.every(x => x > SAFE_BUDGET_MS)",
-  "const over = S.runs.some(x => x > SAFE_BUDGET_MS)"
+  "const slow = S.runs.length >= SAFE_RUNS && S.runs.every(x => x > SAFE_STAGE_MS);",
+  "const slow = S.runs.some(x => x > SAFE_STAGE_MS);"
  ],
  [
-  "T2-23 safety step 1 never waits",
+  "T2-23 safety step 1 doesn't pace the asks at 0.5 s (S2A: re-aimed from the 0.2 s mark)",
   "main.js",
-  "    if (left <= 0) return false;\n    if (!S.due && cx?.timer) {",
-  "    if (left <= 1e9) return false;\n    if (!S.due && cx?.timer) {"
+  "  paceMs() { return this.safe?.step >= 1 && safetyOf(shared(SAFETY)) ? PACE_SAFE_MS : PACE_MS; }",
+  "  paceMs() { return PACE_MS; }"
  ],
  [
-  "T2-24 safety: no layout at the mark",
+  "T2-24 safety step 1 holds a picture back (S2A: re-aimed from the layout at the mark)",
   "main.js",
-  "S.due = false; if (this.closed || !this.pic || this.L?.mode !== \"tree\") return; this.relayout();",
-  "S.due = false; if (this.closed || !this.pic || this.L?.mode !== \"tree\") return;"
+  "    if (this.pic && this.gesture() && !newAlert(this.pic, pic)) {",
+  "    if (this.pic && (this.gesture() || this.safe?.step >= 1) && !newAlert(this.pic, pic)) {"
  ],
  [
   "T2-25 safety step 2 never caps",
@@ -152,8 +152,8 @@
  [
   "T2-26 safety off still steps",
   "main.js",
-  "if (!safetyOf(shared(SAFETY))) { if (S.step) this.safeStep(0, cx); S.runs = []; return; }",
-  "if (false) { if (S.step) this.safeStep(0, cx); S.runs = []; return; }"
+  "if (!safetyOf(shared(SAFETY))) { if (S.step) this.safeStep(0, cx); S.runs = []; S.fits = null; return; }",
+  "if (false) { if (S.step) this.safeStep(0, cx); S.runs = []; S.fits = null; return; }"
  ],
  [
   "T2-28 ls with the row's key, not its real place",
