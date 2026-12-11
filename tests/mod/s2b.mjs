@@ -369,6 +369,9 @@ if (section(3)) {
       for (const now of R() < 0.25 ? [pic.at, pic.at + 600, pic.at + 9500] : [pic.at]) {
         const L = TR.treeLayout(pic, { now, rowlife: 10, foldto: 1, width: 1200, before, visible: V, log });
         const lg = o.gaps && R() < 0.1 ? null : log, was = C.ln;
+        // (SPEED-2a's stages copy the cache for a staged layout (stage.js cacheCopy: a shallow copy) and may let the copy
+        // go: now and then a copy takes this layout first, and is kept or let go.)
+        if (o.copies && R() < 0.3) { const D = Object.assign(Object.create(Object.getPrototypeOf(C)), C); assert.deepEqual(FR.filesRows(L, pic, { cache: D, log: lg, group: o.group }), FR.filesRows(L, pic, { group: o.group }), `${o.name}: a copy's rows`); if (R() < 0.5) Object.assign(C, D); }
         const a = FR.filesRows(L, pic, { cache: C, log: lg, group: o.group }), b = FR.filesRows(L, pic, { group: o.group });
         assert.deepEqual(a, b, `${o.name} picture ${pic.seq} at +${now - pic.at}: the rows from the log are those made afresh`);
         if (lg && L.ix && C.ln === lg.n && was !== null && was !== undefined && (lg.n === was + 1 || lg.n === was)) fq++;
@@ -377,9 +380,10 @@ if (section(3)) {
     }
   };
   for (let s = 1; s <= 10; s++) filesChain([...series(s + 800, { pictures: 40, marks: s % 2 === 0, paths: 150, burst: 40 })], { name: `seed ${s}`, seed: s, gaps: s > 7, group: s === 4 ? false : undefined });
+  for (let s = 11; s <= 16; s++) filesChain([...series(s + 800, { pictures: 40, marks: true, paths: 150, burst: 40 })], { name: `seed ${s} (copies)`, seed: s, copies: true });
   for (const [i, list] of real.entries()) filesChain(list.map(p => JSON.parse(JSON.stringify(p))), { name: i ? "the replay" : "E8's fixture", seed: 20 + i });
   assert(fq > fn * 0.4, `(most from the log: ${fq} of ${fn})`);
-  pass(`4: the files Inspector's rows from the visible set's log are those made afresh (${fn} layouts, ${fq} from the log; hues changing, gaps, both groupings; E8's fixture${real.length > 1 ? ", the replay" : ""})`);
+  pass(`4: the files Inspector's rows from the visible set's log are those made afresh (${fn} layouts, ${fq} from the log; hues changing, gaps, both groupings, the stages' copies of the cache kept or let go; E8's fixture${real.length > 1 ? ", the replay" : ""})`);
   // ---- 5. (for SPEED-2a's stages) a space's first picture over several turns: the visible set in parts, the files rows
   // warmed in parts; the same answers as at once, and after them the pictures that follow -------------------------
   const visSig = V => JSON.stringify(["procs", "dim", "lit", "found", "folded", "held"].map(k => V[k] ? [...V[k]].sort() : V[k]).concat([V.decaying, V.matches, V.gray]));

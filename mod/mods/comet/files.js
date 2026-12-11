@@ -130,6 +130,7 @@ function sameEntry(a, b) {
 // whose entry didn't change keeps its colours while every process of the picture before still has its own (one gone or
 // recoloured may be its last toucher); with one come, a row whose colour or a kind's colour no process gave (DIM, a kind
 // missing) is made again: its toucher may be the one come.)
+let RUN = 0;
 const huesOf = pic => { const m = new Map(); for (const p of pic.procs ?? []) if (p && typeof p.id === "string") m.set(p.id, procColor(p)); return m; };
 const huesKept = (was, now) => { if (was === null || was === undefined) return false; for (const [id, c] of was) if (now.get(id) !== c) return false; return true; };
 const alertsKey = pic => (pic.alerts ?? []).map(a => a?.path).filter(p => typeof p === "string").join("\u0000");
@@ -194,7 +195,7 @@ export function filesRows(L, pic, o = {}) {
     while (i < kept.length) sorted[k++] = kept[i++];
     while (j < made.length) sorted[k++] = made[j++];
   } else sorted = out.sort(filesOrder);
-  if (C) Object.assign(C, { L, pic, group, out: sorted, rows, pk, lix: o.log?.ix ?? null, ln: o.log?.n ?? null, hm: huesOf(pic), ak: alertsKey(pic), recs: sorted.map(r => rows.get(r.path)) });
+  if (C) Object.assign(C, { L, pic, group, out: sorted, rows, rowsOwner: C, pk, lix: o.log?.ix ?? null, ln: o.log?.n ?? null, hm: huesOf(pic), ak: alertsKey(pic), recs: sorted.map(r => rows.get(r.path)) });
   return sorted;
 }
 // ((SPEED-2b) The rows of a layout of T2's index (L.ix: every row's members its live paths, each in one row, rowOf
@@ -211,26 +212,34 @@ function quickRows(L, pic, C, group, o) {
   if (C.pk !== pk || !huesKept(C.hm, hm) || C.ak !== alertsKey(pic)) return null;
   const came = hm.size > C.hm.size;
   const known = w => w.row.sens || (w.row.color !== DIM && (Array.isArray(w.e.who) && w.e.who.length > 1 ? w.row.kc !== null && w.row.kinds.every(x => x.k === "gone" || w.row.kc[x.k] !== undefined) : true));
-  const T = log.recs, rows = C.rows, fresh = log.n !== C.ln, gen = (C.gen ?? 0) + 1, made = [];
+  // (A copy of the cache (SPEED-2a's stages copy it for a staged layout: the copy shares its Map and records) takes a
+  // Map of its own first; a record is never changed but for this run's marks (g: kept, s: made again; RUN: never the
+  // same twice), so the cache it was copied from keeps its rows as they were.)
+  if (C.rowsOwner !== C) { C.rows = new Map(C.rows); C.rowsOwner = C; }
+  const T = log.recs, rows = C.rows, fresh = log.n !== C.ln, gen = ++RUN, made = [];
   let byId = null, alerts = null;
   for (const r of L.rows) for (const p of r?.members ?? []) {
     const w = rows.get(p), t = T.get(p);
     // (A path the index has that the log's records don't: a plain folder, never a row.)
-    if (t === undefined || (w !== undefined && w.g === gen)) continue;
+    if (t === undefined || (w !== undefined && (w.g === gen || w.s === gen))) continue;
     if (w !== undefined && w.row.key === r.key && !(fresh && t.lc === log.n) && (!came || known(w))) { w.g = gen; continue; }
     const e = t.e;
     alerts ??= new Set((pic.alerts ?? []).map(a => a?.path).filter(x => typeof x === "string"));
     if (noRow(e, p, alerts)) continue;
     byId ??= new Map((pic.procs ?? []).map(x => [x.id, x]));
     const key = r.key, { sens, alert, color, kc } = looksOf(e, p, alerts, byId);
-    if (w !== undefined && w.row.key === key && w.row.alert === alert && w.row.color === color && sameKc(w.row.kc, kc) && sameEntry(w.e, e)) { w.e = e; w.g = gen; continue; }
+    if (w !== undefined && w.row.key === key && w.row.alert === alert && w.row.color === color && sameKc(w.row.kc, kc) && sameEntry(w.e, e)) { w.g = gen; continue; }
+    if (w === undefined && rows.get(p)?.g === gen) continue;
     const view = PL ? PL.show(PL.abs(p)) : p, name = shown(view);
     const row = { path: p, view, key, name: group ? shortDigits(name) : name, sens, alert, last: lastOf(e), kinds: kindsOf(e), kc, color };
-    if (w !== undefined) { w.row = row; w.e = e; w.g = gen; made.push(w); } else { const x = { row, e, g: gen }; rows.set(p, x); made.push(x); }
+    if (w !== undefined) w.s = gen;
+    const x = { row, e, g: gen };
+    rows.set(p, x);
+    made.push(x);
   }
   // (The rows kept, in the order before; those gone let go; the new ones sorted and merged in, each with its record.)
   const kept = [];
-  for (let i = 0; i < C.out.length; i++) { const w = C.recs[i]; if (w.g === gen && w.row === C.out[i]) kept.push(w); else if (w.g !== gen && rows.get(C.out[i].path) === w) rows.delete(C.out[i].path); }
+  for (let i = 0; i < C.out.length; i++) { const w = C.recs[i]; if (w.g === gen && w.s !== gen && w.row === C.out[i]) kept.push(w); else if (w.g !== gen && w.s !== gen && rows.get(C.out[i].path) === w) rows.delete(C.out[i].path); }
   made.sort((a, b) => filesOrder(a.row, b.row));
   const all = new Array(kept.length + made.length);
   let i = 0, j = 0, k = 0;
@@ -250,7 +259,8 @@ export function filesWarm(L, pic, C, o = {}) {
   const log = o.log ?? null, group = o.group === false ? false : true, max = o.max ?? 600;
   if (L?.mode !== "tree" || !L.ix || !Array.isArray(L.rows) || !log || log.dup || !(C instanceof FilesCache) || C.L === L) return true;
   const PL = L.places?.abs && L.places?.show ? L.places : null, pk = PL ? `${PL.home}\u0000${PL.tmp}\u0000${PL.F}` : "";
-  if (C.wL !== L || C.lix !== log.ix || C.ln !== log.n) Object.assign(C, { L: null, pic: null, rows: new Map(), out: [], recs: [], lix: log.ix, ln: log.n, hm: huesOf(pic), ak: alertsKey(pic), pk, group, gen: 0, wL: L, wr: 0, wm: 0 });
+  if (C.wL !== L || C.lix !== log.ix || C.ln !== log.n) Object.assign(C, { L: null, pic: null, rows: new Map(), rowsOwner: C, out: [], recs: [], lix: log.ix, ln: log.n, hm: huesOf(pic), ak: alertsKey(pic), pk, group, gen: 0, wL: L, wr: 0, wm: 0 });
+  if (C.rowsOwner !== C) { C.rows = new Map(C.rows); C.rowsOwner = C; }
   const T = log.recs, rows = C.rows, made = [], alerts = new Set((pic.alerts ?? []).map(a => a?.path).filter(x => typeof x === "string")), byId = new Map((pic.procs ?? []).map(x => [x.id, x]));
   let ri = C.wr, mi = C.wm;
   for (; ri < L.rows.length && made.length < max; ri++, mi = 0) {

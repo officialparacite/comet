@@ -314,7 +314,7 @@
  [
   "S2B-52 the files rows' gone ones kept",
   "files.js",
-  "else if (w.g !== gen && rows.get(C.out[i].path) === w) rows.delete(C.out[i].path); }",
+  "else if (w.g !== gen && w.s !== gen && rows.get(C.out[i].path) === w) rows.delete(C.out[i].path); }",
   "}"
  ],
  [
@@ -334,6 +334,18 @@
   "files.js",
   "  made.sort((a, b) => filesOrder(a.row, b.row));\n  const all = new Array(kept.length + made.length);",
   "  made.reverse();\n  const all = new Array(kept.length + made.length);"
+ ],
+ [
+  "S2B-56 a copy of the cache writes into the one it was copied from",
+  "files.js",
+  "  if (C.rowsOwner !== C) { C.rows = new Map(C.rows); C.rowsOwner = C; }\n  const T = log.recs, rows = C.rows, fresh",
+  "  const T = log.recs, rows = C.rows, fresh"
+ ],
+ [
+  "S2B-57 a row made again in its old record",
+  "files.js",
+  "    if (w !== undefined) w.s = gen;\n    const x = { row, e, g: gen };",
+  "    if (w !== undefined) { w.row = row; w.e = e; }\n    const x = w ?? { row, e, g: gen };"
  ],
  [
   "S2B-60 a cold part takes the picture's last entries",
@@ -368,8 +380,8 @@
  [
   "S2B-65 the warm forgets the log it was made for",
   "files.js",
-  "Object.assign(C, { L: null, pic: null, rows: new Map(), out: [], recs: [], lix: log.ix, ln: log.n,",
-  "Object.assign(C, { L: null, pic: null, rows: new Map(), out: [], recs: [], lix: log.ix, ln: log.n - 1,"
+  "Object.assign(C, { L: null, pic: null, rows: new Map(), rowsOwner: C, out: [], recs: [], lix: log.ix, ln: log.n,",
+  "Object.assign(C, { L: null, pic: null, rows: new Map(), rowsOwner: C, out: [], recs: [], lix: log.ix, ln: log.n - 1,"
  ],
  [
   "S2B-66 a file past its row life counted (was merge-f2's MF2-11, gray rows counted)",
