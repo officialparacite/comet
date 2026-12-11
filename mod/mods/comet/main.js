@@ -2234,6 +2234,10 @@ export class Monitor {
       clearHistory: cx => { cx.stop_propagation(); this.claim(cx); this.clearHistory(cx); },
       close: cx => { this.histDrop(); close(cx); },
     });
+    // (The tree's temporary unfold, until T2's own: each tree layout laid out with what a history entry under the pointer
+    // names held in its visible set (histUnfold); wrapped here, treeLay itself unchanged.)
+    const lay = this.treeLay;
+    this.treeLay = (pic, now, T, vis) => lay.call(this, pic, now, T, this.histUnfold(vis, pic));
     // (A pane's history whose pane is gone from comet.panes: that pane closed, its history with it.)
     const panes = record() ?? {};
     for (const k of [...HISTORIES.keys()]) if (k.startsWith("pane:") && !Object.prototype.hasOwnProperty.call(panes, k.slice(5)) && k !== this.histKey()) HISTORIES.delete(k);
@@ -2358,6 +2362,19 @@ export class Monitor {
     return { proc: id => this.histOn() ? this.histView().proc(id, this.histSpaces()) : null,
       file: p => this.histOn() ? this.histView().file(p, this.histSpaces()) : null,
       touchers: p => this.histOn() ? this.histView().touchers(p, this.histSpaces()) : [] };
+  }
+  // The visible set VIS with what a history entry under the pointer names (histNamed) in its boxes and held, those in
+  // picture PIC: the tree lays them out at 0 ticks while they're named; the old hold's let-go lays it out again once
+  // they aren't (unhold: filters.letGo).
+  histUnfold(vis, pic) {
+    if (!vis || !(vis.boxes instanceof Set) || !this.hovers?.length) return vis;
+    const named = this.histNamed();
+    if (!named.length) return vis;
+    const inPic = new Set();
+    for (const l of [pic?.files, pic?.outside]) for (const e of l ?? []) if (e && typeof e.path === "string") inPic.add(e.path);
+    if (!(vis.held instanceof Set)) vis.held = new Set();
+    for (const p of named) if (inPic.has(p)) { vis.boxes.add(p); vis.held.add(p); }
+    return vis;
   }
   // ((H2) The paths a history entry under the pointer names (pointed(): the tree's temporary unfold): a history process's
   // files at its moment (the newest UNFOLD_MOST), a history file.)

@@ -50,7 +50,7 @@ if (on(2)) {
   const { History, HIST_PATHS, HIST_FILES } = HM;
   const H = new History(), opts = { keep: 300, life: 10 };
   const rgFiles = [["~/t/src/main.c", 1, T0 + 100], ["~/t/lib/util.c", 1, T0 + 120]];
-  const files = [file("~/t/src/main.c", [["rg", "read", 1, T0 + 100]]), file("~/t/lib/util.c", [["kiro", "write", 1, T0 - 50_000], ["rg", "read", 1, T0 + 120]]), file("src/a.rs", [["kiro", "write", 3, T0 + 200]])];
+  const files = [file("~/t/src/main.c", [["rg", "read", 1, T0 + 100]]), file("~/t/lib/util.c", [["rg", "read", 1, T0 + 120], ["kiro", "write", 1, T0 - 50_000]]), file("src/a.rs", [["kiro", "write", 3, T0 + 200]])];
   const kiro = proc("kiro", "kiro", { at: "src/a.rs", files: [["src/a.rs", 3, T0 + 200]] });
   // A running rg: nothing below the line; it ends: below the line, its files at that moment, newest first.
   assert.equal(H.take("sp", picOf(T0 + 150, [kiro, proc("rg", "rg", { at: "~/t/lib/util.c", files: rgFiles })], files), T0 + 150, opts), false, "a running process: nothing moves");
@@ -99,6 +99,10 @@ if (on(2)) {
   H3.take("sp", picOf(T0 + 1000, [proc("cc", "cc", { at: "x.o", files: [["x.o", 1, T0 + 900]] })], [file("x.o", [["cc", "new", 1, T0 + 900]])]), T0 + 1000, opts);
   H3.take("sp", picOf(T0 + 2000, [], []), T0 + 2000, opts);
   assert.deepEqual(H3.procs(["sp"]).map(h => [h.id, h.ended, h.files.map(f => f.path)]), [["cc", T0 + 1000, ["x.o"]]], "a running one gone from the picture: ended when last seen, its files as then");
+  // A process's moment: the files it touched in its last row life before it ended (an older one left out).
+  const H5 = new History();
+  H5.take("sp", picOf(T0 + 1000, [proc("vi", "vi", { running: false, ended: T0 + 130, at: "new.c", files: [["old.c", 1, T0 - 30_000], ["new.c", 1, T0 + 100]] })], []), T0 + 1000, opts);
+  assert.deepEqual(H5.proc("vi", ["sp"]).files.map(f => f.path), ["new.c"], "its moment: the files of its last 10 s (old.c, 30 s before, left out)");
   // The caps: a process's files, a space's files; each space its own; drop, dropAll.
   const many = Array.from({ length: HIST_PATHS + 500 }, (_, i) => [`t/${i}.o`, 1, T0 + i]);
   const H4 = new History();
@@ -142,7 +146,7 @@ if (on(3)) {
 
 // ---- the monitor on the fixture scene's second picture (kiro, cargo, rustc and clang running; git, nvim, cat ... ended)
 const sceneAt = i => ({ ...JSON.parse(JSON.stringify(scene[i])), comet: 1, kind: "picture" });
-const GIT = "37301@1796731734002/kiro/bash/git", CARGO = "37301@1796731734002/kiro/bash/cargo", NVIM = "37300@1796731734001/nvim";
+const RIFT_ID = "sp3f1c9a7e5b2d4f6081a3c5e7d9b1f2a4", GIT = "37301@1796731734002/kiro/bash/git", CARGO = "37301@1796731734002/kiro/bash/cargo", NVIM = "37300@1796731734001/nvim";
 const histWorld = async (o = {}) => {
   main.forgetHistories();
   const w = await world({ pics: [sceneAt(1)], map: "tree", whole: false, pin: false, history: 300, size: [2200, 1200], ...o });
@@ -198,6 +202,7 @@ if (on(5)) {
   const lit = m.F.rows.filter(r => gfiles.has(r.path)), other = m.F.rows.filter(r => !gfiles.has(r.path) && !r.sens);
   assert(lit.length && lit.every(r => m.fadeAt("file", r.path) === 1) && other.every(r => m.fadeAt("file", r.path) === FADED), "its files lit in the files Inspector, the rest faded");
   assert(m.fadeAt("proc", GIT) === 1 && m.fadeAt("proc", CARGO) === FADED, "git lit, cargo faded");
+  assert(opv(w.byId(`insp-hist:${NVIM}`), "opacity") === FADED && opv(w.byId(`insp-hist:${GIT}`), "opacity") === 1, "drawn so: nvim's history row faded, git's lit");
   const hint = text(w.byId("hint-text"));
   assert(hint.startsWith("git ") && hint.includes(HM.agoOf(m.now() - g.ended)), `the hint bar says what git did and when (${hint})`);
   // Leaving: the column slides back (drawn, faded out, at the edge), then it's gone; the levels back at 1.
@@ -277,6 +282,11 @@ if (on(8)) {
   S.call(again.root, "event", cx => again.monitor().act.close(cx));
   await again.frame();
   assert(!again.monitor().histView().procs(["sp-other"]).length, "the view's \u2715 drops its history");
+  // The mark cleared (Q, RAM's Close every comet): the layout's history goes.
+  const w3 = await histWorld(), m3 = w3.monitor();
+  assert(m3.histProcs().length > 0, "history again");
+  w3.h.shared.set("comet.mark", null);
+  assert(!m3.histView().procs([RIFT_ID]).length, "the mark cleared: the layout's history dropped");
   // History off: one list each, as before.
   const off = await world({ pics: [sceneAt(1)], map: "tree", whole: false, pin: false, history: "off", size: [2200, 1200] });
   await off.frame();
@@ -310,13 +320,25 @@ if (on(9)) {
   assert(m2.moment?.M?.id === CAT && m2.moment.M.files[0].path === SECRET && m2.moment.M.files[0].sens, "cat's moment lists the sensitive file");
   assert(w2.byId(`moment-alert:${SECRET}`), "with the alert triangle (31 8-11 s)");
   await w2.hover(`insp-hist:${CAT}`, false);
-  // Each kind in its process's colour: src/main.rs, written by nvim and read by git, both ended.
-  w2.core.push({ ...sceneAt(1), seq: 70, at: m2.pic.at + 250_000 });
-  await w2.frame(100);
-  await w2.frame();
-  const mr = m2.F.hist.find(h => h.path === "src/main.rs"), hue = id => m2.pic.procs.find(p => p.id === id)?.hue ?? m2.histView().proc(id, [m2.space.id])?.color;
-  assert(mr && mr.kinds.find(k => k.k === "write").c === hue(NVIM) && mr.kinds.find(k => k.k === "read").c === hue(GIT) && hue(NVIM) !== hue(GIT), "its pencil in nvim's colour, its eye in git's");
-  noErrors(w2);
+  // Each kind in its process's colour: $TMPDIR/rift-undo, made by the test binary and read by its git, both ended (the
+  // scene's last picture: each had its hue as it ended).
+  const RP = `${CARGO}/rift-da8eb0929db5d4cf`, RG = `${RP}/git`, UNDO = "$TMPDIR/rift-undo";
+  const w4 = await histWorld({ pics: [sceneAt(3)] }), m4 = w4.monitor();
+  w4.core.push({ ...sceneAt(3), seq: 130, at: m4.pic.at + 250_000 });
+  await w4.frame(100);
+  await w4.frame();
+  const mr = m4.F.hist.find(h => h.path === UNDO), cn = mr?.kinds.find(k => k.k === "new")?.c, cr = mr?.kinds.find(k => k.k === "read")?.c;
+  assert(mr && cn && cr && cn !== cr, `its plus in the test binary's colour, its eye in git's (${cn}, ${cr})`);
+  const hp = m4.histView().proc(RP, [m4.space.id])?.color, hg = m4.histView().proc(RG, [m4.space.id])?.color;
+  assert(hp === cn && hg === cr, "the colours their history rows have");
+  await w4.frame();
+  const kindSvg = k => kidsOf(w4.byId(`files-hkind:${UNDO}:${k}`))[0];
+  const first = m4.F.hist.findIndex(h => h.path === UNDO);
+  // (Scrolled to it: the history half scrolls on its own, by the wheel.)
+  if (first >= m4.F.hlist.to) { w4.fire(w4.byId("files-hist"), "on_scroll_wheel", { delta: { y: -first * HV.HALF_STEP } }); await w4.frame(20); await w4.frame(); }
+  assert(first >= m4.F.hlist.from && first < m4.F.hlist.to && w4.byId(`files-hist:${UNDO}`), `its row built once scrolled to (${first}: ${m4.F.hlist.from}-${m4.F.hlist.to})`);
+  assert(op(kindSvg("new"), "text_color")?.[1] === mod.look.alpha(cn, HV.HIST_NAME) && op(kindSvg("read"), "text_color")?.[1] === mod.look.alpha(cr, HV.HIST_NAME), "drawn so, dimmed");
+  noErrors(w4);
   pass("(H2) an unseen alert's file stays below the line until seen, whatever History's time, and the 🧹 keeps it (the lead's settling); seen, the time rule alone; hovering cat in history lists the sensitive file with its alert triangle; a history file's kinds each in the colour of the process that did it");
 }
 
@@ -334,6 +356,52 @@ if (on(10)) {
   assert(!m.histTicking, "nothing below the lines: no ageing timer");
   noErrors(w);
   pass("(H2) history rows keep ageing (\"6 s ago\", \"7 s ago\"...: the Inspectors drawn again as the words change), one timer at a time, none once nothing's below the lines");
+}
+
+// ---- 11. the details: indents above the line, the heads, the halves' room, dimmed names, one file in one half, gray
+// rows, the tree's temporary unfold ----------------------------------------------------------------------------------
+if (on(11)) {
+  const w = await histWorld(), m = w.monitor(), { FADED } = mod.point;
+  // A running child of an ended parent: indented under the running ones it came from only.
+  const D = m.histDescribe({ kind: "space", title: "x", procs: [{ id: "a", depth: 0, running: true }, { id: "b", depth: 1, running: false }, { id: "c", depth: 2, running: true }, { id: "d", depth: 1, running: true }] });
+  assert.deepEqual(D.procs.map(p => [p.id, p.depth]), [["a", 0], ["c", 1], ["d", 1]], "c, under the ended b, one step under a");
+  await w.frame();
+  assert(text(w.byId("comet-inspector")).startsWith(String(m.D.procs.length)), "the process Inspector's head: its live count");
+  const F = m.F, fb = mod.files.filesBoxH(m.filesAt().h);
+  assert(F.half.live + F.half.line + F.half.hist + 2 * mod.files.FILES_GAP === fb && opv(w.byId("files-list"), "h") === F.half.live, "the files Inspector's halves fill its list's room");
+  const nameEl = kidsOf(w.byId(`insp-hist:${GIT}`))[0], g = m.D.hist.find(h => h.id === GIT);
+  assert(op(nameEl, "text_color")?.[1] === mod.look.alpha(g.color ?? mod.look.MUTED, HV.HIST_NAME), "a history row's name in its colour, dimmed");
+  // 12 s later: files whose life ran out but the tree still shows them stay above the line, none in both halves.
+  w.core.push({ ...sceneAt(1), seq: 66, at: m.pic.at + 12_000 });
+  await w.frame(100);
+  await w.frame();
+  const above = new Set(m.F.rows.map(r => r.path));
+  assert(m.F.hist.every(h => !above.has(h.path)) && m.F.rows.length > 0, "no file both above and below the line");
+  // Dead boxes gray: a gray row's file isn't above the line.
+  const wg = await histWorld({ whole: true });
+  await wg.frame();
+  const mg = wg.monitor();
+  assert(mg.F.rows.every(r => !mg.L.row.get(r.key)?.gray), "a gray row's file is never above the line");
+  // The tree's temporary unfold: git's files long gone from the tree come back while its history row is pointed at.
+  const wu = await histWorld(), mu = wu.monitor(), gp = new Set(mu.pic.procs.find(p => p.id === GIT).files.map(f => f[0]));
+  wu.core.push({ ...sceneAt(1), seq: 70, at: mu.pic.at + 250_000 });
+  await wu.frame(100);
+  await wu.frame();
+  // (Those the tree lays out at all: not a folder, not a program's own file folded into its comet's +N.)
+  const own = mu.filters.last?.folded ?? new Set(), inPic = [...gp].filter(p => !own.has(p) && [...mu.pic.files, ...mu.pic.outside].some(e => e.path === p && !e.folder));
+  assert(inPic.length && inPic.every(p => !mu.L.rowOf.has(p)), `git's files off the tree (${inPic.length})`);
+  await wu.hover(`insp-hist:${GIT}`);
+  await wu.frame(mod.point.POINT_DWELL_MS + 20);
+  await wu.frame();
+  assert(inPic.every(p => mu.L.rowOf.has(p)), "pointed at: its files back on the tree (held while it's pointed at)");
+  const hrow = mu.F.hist.find(h => gp.has(h.path)), orow = mu.F.hist.find(h => !gp.has(h.path) && !h.sens);
+  assert(hrow && mu.fadeAt("file", hrow.path) === 1 && (!orow || mu.fadeAt("file", orow.path) === FADED), "its files below the line lit (the history's links), the others faded");
+  await wu.hover(`insp-hist:${GIT}`, false);
+  await wu.frame(main.LET_GO_MS + 50);
+  await wu.frame();
+  assert(inPic.every(p => !mu.L.rowOf.has(p)), "let go: the tree folds back");
+  noErrors(wu);
+  pass("(H2) above the line a running child of an ended parent sits under the running ones it came from; the process Inspector's head reads its live count; the files Inspector's halves fill its list's room; history names in their colour, dimmed; no file in both halves (one the tree still shows stays above); a gray row's file never above the line; pointed at, a history process's files come back on the tree (held: the temporary unfold) and its files below the line light, the tree folding back when the pointer lets go");
 }
 
 console.log(`\n${passed} sections passed`);
