@@ -64,6 +64,7 @@ import { Pointing, pointedOf, samePoint, linked, listHold, holdList, treeHold, h
 // ((FXJ) Travelling comets and bursts: travel.js keeps each comet's places in order, the flow draws them.)
 import { Travel, SPEED_KEY, speedOf, jumpWords } from "./travel.js";
 import { ago } from "./look.js";
+import { see as lookSee, HEADER_BG } from "./look.js";
 import { BG, FG, DIM, AMBER, U, GAP, EDGE, INSP_W, INSP_LEAST, INSP_MOST, MAP_MIN, PANE_SIDE, FADE_MS, PANE_EDGE, PANE_TOP_H, PANE_HINT_H, TOP_H, HINT_H, STRIP_H, STRIP_MT, STRIP_BORDER, tilde, baseName, parentOf, num, SEE_NODES, SEE_PANELS, SEES, seeOf } from "./look.js";
 // (FS) Tint: a light milky wash over the see-through fills (shared comet.see.tint, on at first).
 import { SEE_TINT, tintOf, setTint } from "./look.js";
@@ -199,7 +200,7 @@ class TopPart extends Part { static draw = "drawTop"; }
 class InspPart extends Part { static draw = "drawInsp"; }
 // (FI) The files Inspector (files.js), drawn on its own as the Inspector is.
 class FilesPart extends Part { static draw = "drawFiles"; }
-class HintPart extends Part { static draw = "drawHint"; }
+class HintPart extends Part { static draw = "hintNow"; }
 class StripPart extends Part { static draw = "drawStrip"; }
 class NestPart extends Part { static draw = "drawNest"; }
 // (B1) The mark's space list and "Dock where?": a menu under its button, over the map.
@@ -792,6 +793,15 @@ export class Monitor {
   }
   // ((T2) The safety limit's words while a step is on (null: off), for the hint bar's right side (its drawer's to show).)
   safeWords() { return this.safe?.step > 0 && safetyOf(shared(SAFETY)) ? SAFE_WORDS[this.safe.step] : null; }
+  // ((T2b) The hint bar: drawHint's line, and while a step of the safety limit is on its words at the right side in
+  // amber, over whatever the line has there (the header's own ground under them), so they always show.)
+  hintNow(cx) {
+    const el = this.drawHint(cx), words = this.safeWords();
+    if (!words) return el;
+    const pane = this.form === "pane";
+    return el.child(div().id("hint-safety").absolute().right(0).top(0).h_full().flex().items_center().pl(16 * U).pr((pane ? 10 : 24) * U)
+      .bg(lookSee(HEADER_BG, this.see.panels)).text_size(13 * U).whitespace_nowrap().text_color(AMBER).child(words));
+  }
   // (Step 1: true when this picture waits (a layout at the mark asked for, once).)
   safeWait(before, cx) {
     const S = this.safe;
@@ -803,6 +813,15 @@ export class Monitor {
       cx.timer.after(Math.ceil(left), cx => { S.due = false; if (this.closed || !this.pic || this.L?.mode !== "tree") return; this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); });
     }
     return true;
+  }
+  // ((T2b) The tree's own settings (shared comet.rowlife, comet.foldto, comet.safety; C2's settings window writes them): a
+  // change lays the map out again at once (render watches them), not at the next picture or tick.)
+  treeKeysSeen(cx) {
+    const k = JSON.stringify([shared(ROWLIFE) ?? null, shared(FOLDTO) ?? null, shared(SAFETY) ?? null]);
+    if (k === this.treeKeys) return;
+    const was = this.treeKeys;
+    this.treeKeys = k;
+    if (was !== undefined && this.pic) cx.timer.after(0, cx => { if (this.pic) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); } });
   }
   // ((T2) A busy folder opened in place (L2's click on its row or its hover list) and closed again, per space.)
   openBusy(key, cx) { this.busyIn(key, true, cx); }
@@ -3892,6 +3911,7 @@ export class Monitor {
     if (travelKey !== this.travelKey) { this.travelKey = travelKey; if (this.travel) cx.timer.after(0, cx => { this.travel?.set({ speed: speedOf(shared(SPEED_KEY)), bursts: burstsOf(shared(BURSTS_KEY)) }, this.now()); this.flowNext(cx); }); }
     const fadeKey = JSON.stringify(shared("comet.fade") ?? null);
     if (fadeKey !== this.fadeKey) { this.fadeKey = fadeKey; if (this.pic || this.look) cx.timer.after(0, cx => { if (this.pic) { this.relayout(); this.refresh({ map: true }, cx); } this.lookPart.set_props({ key: this.pk }); }); }
+    this.treeKeysSeen(cx);
     // ((TR1) See-through changed (the settings window, another copy): taken now, so what this render draws has it; the
     // parts drawn again right after it.)
     if (this.seeTake()) cx.timer.after(0, cx => this.seeShown(cx));
