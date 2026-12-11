@@ -107,7 +107,7 @@ const under = (p, d) => typeof p === "string" && p.startsWith(`${d}/`);
  *   with nothing under it keeps its own (the folder's own listing, as E9 sends it); (E9b) a fold's own touch over
  *   WINDOW_MS before AT is dropped too;
  * - the budget at AT (PIC's `at` when absent): sensitive and alerted entries and (E9b) each circle's newest touched entry
- *   (by its `who` times) always, then crossed-out ones (the newest delete first), then the others whose `last` is at most
+ *   (by its `who` times; (M6) only one whose newest touch is inside the window) always, then crossed-out ones (the newest delete first), then the others whose `last` is at most
  *   WINDOW_MS before AT (the newest first; one with no `last`, a test's shorthand, after them), TOUCHED in all, ties the
  *   space's first, then PIC's order. One left out: a file inside a fold, an outside file and a crossed-out file or folder
  *   have no entry; any other file or folder of a folder shown open is sent untouched (did, last, score and who dropped);
@@ -131,7 +131,10 @@ export function e9Picture(pic, { listed = new Set(), at = pic?.at } = {}) {
     const t = Number.isFinite(w[3]) ? w[3] : Number.isFinite(x.e.last) ? x.e.last : -Infinity, b = newest.get(w[0]);
     if (!b || t > b.t || (t === b.t && tie(x, b.x) < 0)) newest.set(w[0], { t, x });
   }
-  const mine = new Set((pic.procs ?? []).map(pr => newest.get(pr?.id)?.x).filter(Boolean));
+  // ((M6, E9b's rule: e9b-notes.md "Decisions") Only a circle whose newest touch is inside the window is protected: one
+  // whose newest touch is older keeps nothing (E9b's replay of the scene 36 minutes on sends none of them).)
+  const inWindow = t => !(Number.isFinite(at) && Number.isFinite(t) && at - t > WINDOW_MS);
+  const mine = new Set((pic.procs ?? []).map(pr => newest.get(pr?.id)).filter(b => b && inWindow(b.t)).map(b => b.x));
   const firm = x => x.e.sensitive || alerted.has(x.e.path) || mine.has(x);
   const always = all.filter(firm), rest = all.filter(x => !firm(x));
   const goneT = e => typeof e.gone === "number" ? e.gone : Number.isFinite(e.last) ? e.last : -Infinity;

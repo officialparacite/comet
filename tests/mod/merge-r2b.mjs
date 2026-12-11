@@ -3,10 +3,19 @@
 // and engine E9b, and the lead's small fixes, each checked where the parts meet, on the real merged mod in the strict
 // stub. Each section says which join and fails on the merge before its join (or on a planted bug:
 // tests/mod/muts-merge-r2b.json). Made-up names only.
-//   node tests/mod/merge-r2b.mjs        (MERGE_R2B_ONLY=N: one section; COMET_MOD=<a mod folder>: the planted bugs' copy)
+//   node tests/mod/merge-r2b.mjs        (MERGE_R2B_ONLY=N: one section; COMET_MOD=<a mod folder>: the planted bugs' copy;
+//   MERGE_R2B_REPLAY=<file of JSON lines> | none: the replay's pictures, else core/target/release/comet-core's replay when built)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import { world, S, op, opv, text, loadMod, modFile, RIFT, riftSpace } from "./harness.mjs";
+import { e9Picture } from "./fakecore.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url)), FIX = join(here, "..", "fixtures");
+
 
 const ONLY = process.env.MERGE_R2B_ONLY ? Number(process.env.MERGE_R2B_ONLY) : null;
 let section = 0, passed = 0;
@@ -190,4 +199,104 @@ if (on()) {
   assert.equal(m.list.hot, null, "its busy row gone: let go");
   noErrors(w);
   pass("(M6, R2F-e with R2F-b) rowLetGo keeps a busy row's hover-list entry under the pointer through a new picture while its busy row stays in the tree, and lets it go with that row");
+}
+
+// ---- 7. (the join of R2F-c and E9b) R2F-c's fake engine and E9b's real JSON agree: every saved answer of the engine
+// ---- (tests/fixtures/answers, E9b's) and E9b's `comet-core replay ... --every 0.25` of the mac scene (when the engine is
+// ---- built: core/target/release) come out of fakecore's e9Picture unchanged (folds' own state, the budget, files_left and
+// ---- outside_left); fed through the merged mod in order nothing throws, files_left/outside_left are read, and an engine
+// ---- fold weighs its own entries once in the tree (a gray fold's +N = the touched entries under it) ---------------------
+const answerSets = () => readdirSync(join(FIX, "answers")).filter(f => f.endsWith(".json")).sort()
+  .map(f => [f, JSON.parse(readFileSync(join(FIX, "answers", f), "utf8"))]).filter(([, l]) => Array.isArray(l) && l.length && l.every(p => p && Array.isArray(p.files)));
+const replayed = () => {
+  const bin = join(here, "..", "..", "core", "target", "release", "comet-core");
+  // (MERGE_R2B_REPLAY: a file of the replay's JSON lines, or "none": the saved answers only.)
+  if (process.env.MERGE_R2B_REPLAY === "none") return null;
+  if (process.env.MERGE_R2B_REPLAY) return readFileSync(process.env.MERGE_R2B_REPLAY, "utf8").split("\n").filter(Boolean).map(l => JSON.parse(l));
+  if (!existsSync(bin)) return null;
+  const out = execFileSync(bin, ["replay", join(FIX, "mac-scene.jsonl.gz"), "--herdr", join(FIX, "mac-scene.herdr.json"), "--files", join(FIX, "rift-acdc3be.files.json"),
+    "--settings", join(FIX, "mac-scene.settings.json"), "--every", "0.25"], { maxBuffer: 1 << 30, encoding: "utf8" });
+  return out.split("\n").filter(Boolean).map(l => JSON.parse(l));
+};
+// (E9b's replay of the scene at the moments ATS, when the engine is built and no MERGE_R2B_REPLAY is given; else null.)
+const replayedAt = ats => {
+  const bin = join(here, "..", "..", "core", "target", "release", "comet-core");
+  if (process.env.MERGE_R2B_REPLAY || !existsSync(bin)) return null;
+  const out = execFileSync(bin, ["replay", join(FIX, "mac-scene.jsonl.gz"), "--herdr", join(FIX, "mac-scene.herdr.json"), "--files", join(FIX, "rift-acdc3be.files.json"),
+    "--settings", join(FIX, "mac-scene.settings.json"), ...ats.flatMap(t => ["--at", t])], { maxBuffer: 1 << 30, encoding: "utf8" });
+  return out.split("\n").filter(Boolean).map(l => JSON.parse(l));
+};
+const firstDiff = (a, b, at = "") => {
+  if (JSON.stringify(a) === JSON.stringify(b)) return null;
+  if (a && b && typeof a === "object" && typeof b === "object") {
+    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const d = firstDiff(a[k], b[k], `${at}.${k}`); if (d) return d; }
+  }
+  return `${at}: ${JSON.stringify(a)?.slice(0, 160)} vs ${JSON.stringify(b)?.slice(0, 160)}`;
+};
+const touchedUnder = (P, F) => [...P.files, ...(P.outside ?? [])].filter(e => e && !e.folded && typeof e.path === "string" && e.path.startsWith(`${F.path}/`) && (e.did != null || e.gone != null)).length;
+if (on()) {
+  const sets = answerSets(), rp = replayed();
+  if (rp) sets.push(["replay --every 0.25", rp]); else console.log("SKIP: the replay's pictures not checked (MERGE_R2B_REPLAY=none, or no comet-core built in core/target/release): the saved answers are");
+  let pics = 0, folds = 0, gray = 0;
+  for (const [name, list] of sets) {
+    list.forEach((P, i) => {
+      pics++;
+      assert(Number.isInteger(P.files_left) && P.files_left >= 0 && Number.isInteger(P.outside_left) && P.outside_left >= 0, `${name} ${i}: files_left and outside_left sent (${P.files_left}, ${P.outside_left})`);
+      const listed = new Set(P.files.filter(e => e?.folded && e.did != null).map(e => e.path));
+      const Q = e9Picture(JSON.parse(JSON.stringify(P)), { listed }), d = firstDiff(Q, P);
+      assert.equal(d, null, `${name} ${i}: fakecore's e9Picture changes E9b's real picture (${d})`);
+    });
+    // (The tree 11 s after the set's last picture: every row dead, an engine fold with touched entries under it a gray
+    // row whose +N counts them once, not its own count too.)
+    const P = list[list.length - 1], L0 = TRE.treeLayout(P, { rowlife: 10 }), L1 = TRE.treeLayout(P, { now: P.at + 11_000, rowlife: 10, before: L0 });
+    for (const F of P.files.filter(e => e?.folded && typeof e.path === "string")) {
+      const n = touchedUnder(P, F), r = L1.row.get(F.path);
+      if (!n) continue;
+      folds++;
+      if (r?.gray) { gray++; assert.equal(r.folded, n + (F.did != null ? 1 : 0), `${name}: the fold ${F.path} (count ${F.count}) gray +${r.folded}, its ${n} touched entries once`); }
+    }
+  }
+  assert(pics >= 11 && folds >= 1 && gray >= 1, `(checked ${pics} pictures, ${folds} folds with entries, ${gray} gray)`);
+  // (The window: E9b's pictures of the scene's end, 31 and 36 minutes on, against fakecore's e9Picture of the end seen
+  // then: the same touched files sent (crossed-out ones aside: the engine forgets them 10 s after their delete), nothing
+  // counted; 36 minutes on, past the 35-minute window, no circle keeps its newest file (fakecore kept five, M6).)
+  const late = replayedAt(["2026-12-08T12:09:08.707Z", "2026-12-08T12:40:08.707Z", "2026-12-08T12:45:08.707Z"]);
+  const touchedOf = (pic, key) => (pic[key] ?? []).filter(e => e && !e.folded && e.did != null && e.gone == null).map(e => e.path).sort();
+  if (late) for (const [i, when] of [[1, "31 minutes on"], [2, "36 minutes on"]]) {
+    const fake = e9Picture(JSON.parse(JSON.stringify(late[0])), { at: late[i].at });
+    for (const key of ["files", "outside"]) assert.deepEqual(touchedOf(fake, key), touchedOf(late[i], key), `${when}, ${key}: fakecore sends the touched entries E9b sends`);
+    assert.deepEqual([fake.files_left, fake.outside_left], [late[i].files_left, late[i].outside_left], `${when}: the same counts left out (${late[i].files_left}, ${late[i].outside_left})`);
+    if (i === 2) assert(touchedOf(late[2], "files").length === 0 && touchedOf(late[0], "files").length > 1000, `(36 minutes on E9b sends no touched file of the space: ${touchedOf(late[2], "files").length})`);
+  }
+  else console.log("SKIP: the scene 31 and 36 minutes on not replayed (MERGE_R2B_REPLAY given, or no comet-core built)");
+  pass(`(M6, R2F-c with E9b) fakecore's e9Picture leaves E9b's real pictures as they are (${pics} pictures: the saved answers${rp ? ` and the replay's ${rp.length}` : ""}): folds' own state, the budget's files_left and outside_left; an engine fold's gray +N counts its touched entries once (${gray} folds)${late ? "; the 35-minute window as E9b's 31 and 36 minutes on, no circle's newest kept past it" : ""}`);
+}
+
+// ---- 8. (the join of R2F-c, R2F-d and E9b) E9b's real pictures in order through the merged monitor: the replay's last
+// ---- dozen at the build's peak (or the saved scene's four): nothing throws, each picture taken (the tree, the visible
+// ---- set kept, the files Inspector's rows kept), files_left / outside_left as sent, the badge only when something was
+// ---- left out, no files Inspector row for an engine fold without its own listing -----------------------------------
+if (on()) {
+  const rp = replayed(), list = rp ? rp.slice(-12) : answerSets().find(([n]) => n === "mac-scene.json")[1];
+  const pic = P => ({ ...JSON.parse(JSON.stringify(P)), comet: 1, kind: "picture" });
+  const w = await world({ pics: [pic(list[0])], map: "tree", whole: false, pin: false, first: true, history: 300, size: [1440, 900] });
+  await w.frame(5);
+  const m = w.monitor();
+  let taken = 0;
+  for (const P of list.slice(1)) {
+    w.core.push(pic(P));
+    for (let i = 0; i < 8 && m.pic?.seq !== P.seq; i++) await w.frame(260);
+    if (m.pic?.seq === P.seq) taken++;
+    noErrors(w);
+    assert(m.pic.files_left === P.files_left && m.pic.outside_left === P.outside_left, `seq ${P.seq}: files_left ${m.pic.files_left}, outside_left ${m.pic.outside_left} as sent`);
+    const left = FI.leftOf(m.pic);
+    assert(P.files_left + P.outside_left > 0 ? left?.n === P.files_left + P.outside_left : left === null, `seq ${P.seq}: the badge's count (${JSON.stringify(left)})`);
+    const bare = new Set(P.files.filter(e => e?.folded && e.did == null).map(e => e.path));
+    assert(!(m.F?.rows ?? []).some(r => bare.has(r.path)), `seq ${P.seq}: no files Inspector row for an engine fold without its own listing`);
+  }
+  const seqs = new Set(list.map(P => P.seq));
+  assert(taken >= Math.min(seqs.size - 1, 3), `(the pictures taken in order: ${taken} of ${list.length - 1})`);
+  assert(m.L?.mode === "tree" && m.L.rows.length > 10 && m.filters?.health?.tv, `the tree laid out (${m.L?.rows?.length} rows), the visible set kept (treevis.js)`);
+  noErrors(w);
+  pass(`(M6, R2F-c and R2F-d with E9b) E9b's real pictures through the merged monitor in order (${list.length}${rp ? " of the replay's peak" : " saved"}): nothing thrown, files_left and outside_left as sent, the badge only when something was left out, no files row for an engine fold without its own listing`);
 }
