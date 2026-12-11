@@ -246,4 +246,21 @@ if (on()) {
   pass("(item 6) the ⚠ chip with an alert whose row has gone: the tree unfolds to the alert's own row (red), picks it and brings it into view even with the list scrolled away, never `/`; kept while picked through a picture, let go at the next layout once the pick moves");
 }
 
+// ---- 7. Process rows on the tree draw no kind icon, live or history (videos 24 at 17.5 s, 25 at 21 s, 35 at 11.5 s, 36
+// ---- at 6.6 s: name, run time, current file; "N s ago" below the line). merge-r2 draws none there either: a pin. -----
+if (on()) {
+  for (const history of ["off", "5 min"]) {
+    const w = await tw({ pics: [FAM], claim: false, history });
+    await w.frame();
+    const t = w.tree(), DID = Object.values(w.mod.look.DID_ICON), rows = w.ids(x => /^insp-(proc|hist):/.test(x));
+    assert(rows.length >= (history === "off" ? 7 : 6), `${history}: process rows drawn (${rows.length})`);
+    for (const id of rows) {
+      const n = w.byId(id), icons = t.all.filter(x => x.kind === "svg" && DID.includes(opv(x, "src")) && w.ancestors(x, t).includes(n));
+      assert.equal(icons.length, 0, `${history}: ${id} draws no kind icon`);
+    }
+    noErrors(w);
+  }
+  pass("(item 7) process rows on the tree draw no kind icon, live or history, as videos 24, 25, 35 and 36 show (a pin: merge-r2 draws none there either)");
+}
+
 console.log(`r2fe.mjs: ${passed} sections passed`);
