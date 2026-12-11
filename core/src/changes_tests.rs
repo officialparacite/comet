@@ -238,3 +238,580 @@ fn e10_entries_carry_no_score_and_folds_no_dots_so_a_read_changes_one_entry() {
     assert_eq!(apply(&h, &c), s.whole_for(10_100, Some(h.seq)));
     assert!(!c.contains(r#""score":"#) && !c.contains(r#""cells":"#));
 }
+
+// ---------------------------------------------------------------- E10, item 3
+
+/// A changes answer applied to `held` (as `apply`) is `cur`, checked
+/// without copying either: the result's entries, in path order (held's
+/// not gone nor set, and set's), against cur's; the counts and the digest
+/// against cur's own (worked out apart, `digest_of`). Every field but
+/// `procs` too (their places follow each caller's --after). The size of
+/// its sets.
+pub(crate) fn applies(held: &Held, line: &str, cur: &Held, cur_digest: &str) -> usize {
+    let m = parse(line);
+    assert_eq!((m["kind"].as_str(), m["after"].as_u64()), (Some("changes"), Some(held.seq)), "{}", &line[..line.len().min(200)]);
+    let mut sets = 0;
+    for (l, key) in LISTS.iter().enumerate() {
+        let c = m[*key].as_object().unwrap_or_else(|| panic!("{key} isn't set and gone"));
+        assert_eq!(c.len(), 2, "{key}");
+        let gone: std::collections::HashSet<&str> = c["gone"].as_array().unwrap().iter().map(|p| p.as_str().unwrap()).collect();
+        let mut set: BTreeMap<String, String> = BTreeMap::new();
+        for e in c["set"].as_array().unwrap() {
+            assert!(e["v"].as_u64().unwrap() > held.seq, "{key}: {e} not newer than {}", held.seq);
+            assert!(set.insert(e["path"].as_str().unwrap().to_string(), e.to_string()).is_none(), "{key}: {e} twice");
+        }
+        sets += set.len();
+        let mut a = held.lists[l].iter().filter(|(p, _)| !gone.contains(p.as_str()) && !set.contains_key(*p)).peekable();
+        let mut b = set.iter().peekable();
+        let mut want = cur.lists[l].iter();
+        loop {
+            let next = match (a.peek(), b.peek()) {
+                (None, None) => break,
+                (Some(x), Some(y)) if x.0 < y.0 => a.next(),
+                (Some(_), None) => a.next(),
+                _ => b.next(),
+            };
+            let (p, j) = next.unwrap();
+            assert_eq!(want.next(), Some((p, j)), "{key}: {p} after {} at {}", held.seq, cur.seq);
+        }
+        assert_eq!(want.next(), None, "{key}: more in the whole picture than in the result, after {} at {}", held.seq, cur.seq);
+    }
+    assert_eq!((m["files_n"].as_u64(), m["outside_n"].as_u64()), (Some(cur.lists[0].len() as u64), Some(cur.lists[1].len() as u64)), "the counts");
+    assert_eq!(m["digest"].as_str(), Some(cur_digest), "the digest");
+    let fields: Vec<(String, String)> = fields_of(&m).into_iter().filter(|f| f.0 != "procs").collect();
+    let want: Vec<(String, String)> = cur.fields.iter().filter(|f| f.0 != "procs").cloned().collect();
+    assert_eq!(fields, want, "after {} at {}", held.seq, cur.seq);
+    sets
+}
+
+/// Callers of `next --changes`, one at every picture of a series: each
+/// keeps the whole picture it got, and at every moment asks the changes
+/// after its own; one in the window (made in the last 60 s or the newest,
+/// among the newest 600) applies them and must get the whole picture of
+/// that moment exactly (`applies`; the one just before, and the oldest at
+/// every tenth moment, its places since its own picture too: `apply`), one
+/// out of it must get a whole picture. `all`: every caller asks at every
+/// `all`-th moment; at the others only some (the one just before, 2, 5 and
+/// 20 back, the oldest in the window), the cost of the big ones aside.
+pub(crate) struct Callers {
+    pub unfold: Vec<String>,
+    pub run: Option<u64>,
+    /// (the picture, when it came, ns), oldest first.
+    pub held: Vec<(Held, i64)>,
+    pub all: usize,
+    pub moments: usize,
+    /// Changes answers applied, whole pictures to callers out of the window,
+    /// the most entries a `set` had.
+    pub applied: usize,
+    pub old: usize,
+    pub most_set: usize,
+    /// Every path that left a picture, and how many came back after.
+    pub left: std::collections::HashSet<(usize, String)>,
+    pub back: usize,
+    /// A caller in the window may get a whole picture too (the series let
+    /// its tombstones go: changes::TOMBS); counted in `cut`.
+    pub lenient: bool,
+    pub cut: usize,
+}
+
+impl Callers {
+    pub(crate) fn new(unfold: &[&str], all: usize) -> Callers {
+        Callers { unfold: unfold.iter().map(|s| s.to_string()).collect(), run: None, held: Vec::new(), all, moments: 0, applied: 0, old: 0, most_set: 0, left: Default::default(), back: 0, lenient: false, cut: 0 }
+    }
+
+    /// Every caller at `now` (the engine's clock) on space `space`.
+    pub(crate) fn step(&mut self, e: &mut crate::engine::Engine, space: usize, now: i64) {
+        self.moments += 1;
+        let cur = whole(&e.changes_line(space, now, &self.unfold, None, self.run).unwrap());
+        let dig = digest_of(&cur);
+        let n = self.held.len();
+        let everyone = self.moments % self.all == 0;
+        let oldest = self.held.iter().position(|(_, at)| *at >= now - crate::changes::WINDOW_NS).unwrap_or(n);
+        for (i, (h, at)) in self.held.iter().enumerate() {
+            let back = n - i;
+            let newest = i + 1 == n && h.seq == cur.seq;
+            let inside = newest || (*at >= now - crate::changes::WINDOW_NS && back + usize::from(h.seq != cur.seq) <= crate::changes::WINDOW_PICTURES);
+            if !(everyone || [1, 2, 5, 20].contains(&back) || i == oldest || (!inside && i + 1 == oldest)) {
+                continue;
+            }
+            let c = e.changes_line(space, now, &self.unfold, Some(h.seq), self.run).unwrap();
+            if inside && self.lenient && c.starts_with(r#"{"comet":1,"kind":"picture""#) {
+                assert_eq!(whole(&c).lists, cur.lists);
+                self.cut += 1;
+                continue;
+            }
+            if !inside {
+                let w = whole(&c);
+                assert_eq!(w.lists, cur.lists, "a caller out of the window gets the whole picture");
+                self.old += 1;
+                continue;
+            }
+            self.most_set = self.most_set.max(applies(h, &c, &cur, &dig));
+            if back == 1 || (i == oldest && self.moments % 10 == 0) {
+                let w = whole_line(e, space, &self.unfold, Some(h.seq));
+                assert_eq!(apply(h, &c), whole(&w), "at {} after {}, its places too", cur.seq, h.seq);
+                in_order(&c, &w);
+            }
+            self.applied += 1;
+        }
+        if self.held.last().is_none_or(|(h, _)| h.seq != cur.seq) {
+            if let Some((last, _)) = self.held.last() {
+                for l in 0..2 {
+                    for p in last.lists[l].keys().filter(|p| !cur.lists[l].contains_key(*p)) {
+                        self.left.insert((l, p.clone()));
+                    }
+                    self.back += cur.lists[l].keys().filter(|p| !last.lists[l].contains_key(*p) && self.left.contains(&(l, p.to_string()))).count();
+                }
+            }
+            self.held.push((cur, now));
+        }
+        // Callers long out of the window ask no more (one stays, to be
+        // answered whole).
+        let old = self.held.iter().position(|(_, at)| *at >= now - crate::changes::WINDOW_NS - 5 * crate::time::NS_PER_S).unwrap_or(self.held.len());
+        let cut = old.saturating_sub(1).max(self.held.len().saturating_sub(crate::changes::WINDOW_PICTURES + 2));
+        self.held.drain(..cut);
+    }
+}
+
+#[test]
+fn e10_the_digest_is_fnv1a_over_utf16_as_javascript_has_it() {
+    // Worked out apart (Python, over the UTF-16 code units): an ASCII
+    // path, one with é (one unit) and 😀 (two), and the XOR of all three.
+    use crate::changes::digest_part;
+    assert_eq!(format!("{:08x}", digest_part("f", "a", 1)), "fa2ffdab");
+    assert_eq!(format!("{:08x}", digest_part("o", "~/é😀.txt", 42)), "2e147d99");
+    assert_eq!(format!("{:08x}", digest_part("f", "src/main.rs", 123)), "aba12f78");
+    assert_eq!(format!("{:08x}", digest_part("f", "a", 1) ^ digest_part("o", "~/é😀.txt", 42) ^ digest_part("f", "src/main.rs", 123)), "7f9aaf4a");
+    let h = Held { seq: 1, fields: Vec::new(), lists: [BTreeMap::from([("a".to_string(), r#"{"path":"a","v":1}"#.to_string())]), BTreeMap::new()] };
+    assert_eq!(digest_of(&h), "fa2ffdab");
+}
+
+fn fixture(name: &str) -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures").join(name)
+}
+
+/// The mac scene (tests/fixtures: rift's cargo build) replayed with a
+/// picture every `every` seconds, `at_print` at each.
+fn the_scene(every: f64, at_print: &mut dyn FnMut(&mut crate::engine::Engine, usize, i64)) -> crate::replay::Run {
+    let o = crate::replay::Options {
+        events: vec![fixture("mac-scene.jsonl.gz")],
+        herdr: fixture("mac-scene.herdr.json"),
+        space: None,
+        at: Vec::new(),
+        every: Some(every),
+        files: Some(fixture("rift-acdc3be.files.json")),
+        settings: Some(fixture("mac-scene.settings.json")),
+        always: None,
+        open: None,
+        seen: Vec::new(),
+        home: None,
+        tmp: None,
+        uid: None,
+        unfold: vec!["target".into()],
+        track: Vec::new(),
+    };
+    crate::replay::run_with(&o, at_print).unwrap()
+}
+
+#[test]
+fn e10_every_caller_of_the_scene_at_a_tenth_of_a_second_gets_the_whole_picture() {
+    // The scene's cargo build (nvim saves, cat reads the fake key, cargo
+    // and its rustcs read and write ~3,500 files) with a picture every
+    // 0.1 s: every caller at every picture before, in the window (all of
+    // them: the scene is 15 s), applies the changes and gets the whole
+    // picture of the moment, with no --unfold and with target unfolded
+    // (another series of the same record), at every moment.
+    let (mut plain, mut open) = (Callers::new(&[], 1), Callers::new(&["target"], 3));
+    let mut sizes = (0usize, 0usize);
+    let run = the_scene(0.1, &mut |e, space, t| {
+        plain.step(e, space, t);
+        open.step(e, space, t);
+        let w = e.watched(space).unwrap();
+        sizes.0 = sizes.0.max(w.series.len());
+        sizes.1 = sizes.1.max(plain.held.last().map_or(0, |h| h.0.lists[0].len() + h.0.lists[1].len()));
+    });
+    assert!(run.pictures.len() > 140, "{} pictures", run.pictures.len());
+    for c in [&plain, &open] {
+        assert!(c.held.len() > 100 && c.applied > 1_000 && c.old == 0 && !c.left.is_empty(), "{} pictures, {} applied, {} old, {} left", c.held.len(), c.applied, c.old, c.left.len());
+    }
+    assert_eq!(sizes.0, 2, "one series a --unfold list");
+    assert!(sizes.1 > 3_000, "{} entries", sizes.1);
+    // The unfolded series lists target's own entries; the plain one folds it.
+    let last = |c: &Callers| c.held.last().unwrap().0.lists[0].get("target").cloned().unwrap();
+    assert!(last(&plain).contains(r#""folded":true"#) && !last(&open).contains(r#""folded":true"#));
+    eprintln!("scene: {} and {} pictures, {} and {} answers applied, the biggest set {} entries", plain.held.len(), open.held.len(), plain.applied, open.applied, plain.most_set);
+}
+
+/// Events in their time order fed to `s` as the clock passes them, and at
+/// each moment of `steps` (ms) the record kept bounded as serve does, the
+/// seq counted, every one of `callers` asked.
+fn drive(s: &mut S, events: Vec<(i64, crate::event::Proc, crate::event::What)>, steps: impl Iterator<Item = i64>, callers: &mut [&mut Callers]) {
+    let mut it = events.into_iter().peekable();
+    for t in steps {
+        while it.peek().is_some_and(|e| e.0 <= t) {
+            let (ms, p, w) = it.next().unwrap();
+            s.at(ms, p, w);
+        }
+        s.e.maintain(t * NS_PER_MS);
+        s.e.tick(t * NS_PER_MS);
+        for c in callers.iter_mut() {
+            c.step(&mut s.e, 0, t * NS_PER_MS);
+        }
+    }
+}
+
+/// The review of E9's install: an agent writes src/main.rs and cat reads
+/// ~/notes.txt, then npm makes 40,000 files in node_modules (git ignores
+/// it) from 2 s to 10 s on.
+fn the_install() -> (crate::temp::TempDir, S, Vec<(i64, crate::event::Proc, crate::event::What)>) {
+    use crate::event::{Node, What};
+    use crate::rules_tests::{npm_file, owners, proc, T0};
+    let (d, mut s) = crate::rules_tests::walked(&[".gitignore", "src/main.rs", "src/lib.rs"], "/node_modules/\n");
+    let agent = family(&mut s, "agent");
+    let (shell, c) = (proc(10, 1, "/bin/zsh"), proc(12, 10, "/bin/zsh"));
+    s.fork(4, &shell, &c);
+    s.exec(5, &c, "/usr/bin/cat", &["cat"]);
+    let cat = proc(12, 10, "/usr/bin/cat");
+    let npm = owners(&mut s, "npm");
+    let mut ev = vec![
+        (T0, agent.clone(), What::Open { path: "/w/p/src/lib.rs".into(), write: false, node: Node::File }),
+        (T0 + 10, agent, What::Open { path: "/w/p/src/main.rs".into(), write: true, node: Node::File }),
+        (T0 + 1_000, cat, What::Open { path: "/Users/o/notes.txt".into(), write: false, node: Node::File }),
+        (T0 + 2_000, npm.clone(), What::Create { path: "/w/p/node_modules".into(), node: Node::Folder }),
+    ];
+    for i in 0..40_000 {
+        ev.push((T0 + 2_000 + i as i64 / 5, npm.clone(), What::Create { path: format!("/w/p/{}", npm_file(i)), node: Node::File }));
+    }
+    (d, s, ev)
+}
+
+#[test]
+fn e10_every_caller_of_the_reviews_40000_file_install_gets_the_whole_picture() {
+    // npm's 40,000 files pass through the 4,000 the picture sends (the
+    // newest kept, each circle's newest whatever the cap): at every 0.1 s
+    // the callers before (every one at every 20th moment) apply the
+    // changes and get the whole picture; what a series keeps stays bounded.
+    use crate::rules_tests::T0;
+    let (_d, mut s, ev) = the_install();
+    let mut c = Callers::new(&[], 20);
+    let mut most = (0, 0, 0, 0);
+    let steps: Vec<i64> = (1..=120).map(|k| T0 + k * 100).chain([T0 + 60_000, T0 + 61_000]).collect();
+    let mut it = ev.into_iter().peekable();
+    for t in steps {
+        let mut now: Vec<_> = Vec::new();
+        while it.peek().is_some_and(|e| e.0 <= t) {
+            now.push(it.next().unwrap());
+        }
+        drive(&mut s, now, [t].into_iter(), &mut [&mut c]);
+        let k = s.e.watched(0).unwrap().series[0].kept();
+        if k.3 > most.3 {
+            most = k;
+        }
+    }
+    assert!(c.applied > 500 && c.most_set >= 3_000 && c.left.len() >= 36_000, "{} applied, the biggest set {}, {} left", c.applied, c.most_set, c.left.len());
+    let p = &c.held.last().unwrap().0;
+    assert!(p.lists[0]["src/main.rs"].contains(r#""did":"write""#), "the agent's newest stays");
+    eprintln!("install: {} applied, the biggest set {}; a series kept at most {} entries ({} tombstones), {} pictures, ~{} KB", c.applied, c.most_set, most.0, most.1, most.2, most.3 / 1024);
+    assert!(most.0 < 60_000 && most.3 < 32 << 20, "{most:?}");
+}
+
+#[test]
+fn e10_every_caller_of_a_mass_delete_gets_the_whole_picture() {
+    // rm -rf of 5,000 touched files (E9's mass delete), in gen/ folded (41
+    // left) and shown open (none left): crossed out their 10 s within the
+    // 4,000, then gone; the callers at every 0.1 s get the whole picture.
+    use crate::event::{Node, What};
+    use crate::rules_tests::T0;
+    for keep in [41, 0] {
+        let mut s = listed(&["src/a.rs"]);
+        let rm = family(&mut s, "rm");
+        let mut ev = vec![(T0, rm.clone(), What::Open { path: "/Users/o/.ssh/config".into(), write: false, node: Node::File })];
+        for i in 0..5_000 + keep {
+            ev.push((T0 + 10 + i as i64 / 10, rm.clone(), What::Create { path: format!("/w/p/gen/f{i:04}.js"), node: Node::File }));
+        }
+        for i in 0..5_000 {
+            ev.push((T0 + 1_000 + i / 10, rm.clone(), What::Unlink { path: format!("/w/p/gen/f{i:04}.js"), node: Node::File }));
+        }
+        ev.sort_by_key(|e| e.0);
+        let mut c = Callers::new(&[], 10);
+        drive(&mut s, ev, (1..=135).map(|k| T0 + k * 100), &mut [&mut c]);
+        let last = &c.held.last().unwrap().0;
+        assert!(c.applied > 500 && c.left.len() >= 4_000 && last.lists[0].keys().all(|p| !p.starts_with("gen/f0")), "{keep}: {} applied, {} left", c.applied, c.left.len());
+    }
+}
+
+#[test]
+fn e10_every_caller_gets_the_whole_picture_as_the_budget_cuts_and_restores_entries() {
+    // 4,500 files made in gen/ (folded): the oldest 500 past the 4,000 cut
+    // (not sent: gone from the picture); the newest 1,000 deleted at 3 s,
+    // crossed out first in the 4,000 for 10 s; then gone, the room they
+    // leave restores the oldest 500. Every caller at every 0.1 s gets the
+    // whole picture, through the cut, the deletes and the restoring.
+    use crate::event::{Node, What};
+    use crate::rules_tests::T0;
+    let mut s = listed(&["src/a.rs"]);
+    let gen = family(&mut s, "gen");
+    let mut ev = Vec::new();
+    for i in 0..4_500 {
+        ev.push((T0 + 10 + i as i64 / 5, gen.clone(), What::Create { path: format!("/w/p/gen/f{i:04}.js"), node: Node::File }));
+    }
+    for i in 3_500..4_500 {
+        ev.push((T0 + 3_000, gen.clone(), What::Unlink { path: format!("/w/p/gen/f{i:04}.js"), node: Node::File }));
+    }
+    let mut c = Callers::new(&[], 10);
+    let mut cut = None;
+    let mut s2 = Vec::new();
+    drive(&mut s, ev, (1..=150).map(|k| T0 + k * 100), &mut [&mut c]);
+    for (h, _) in &c.held {
+        let has = h.lists[0].contains_key("gen/f0000.js");
+        s2.push(has);
+        if !has && cut.is_none() {
+            cut = Some(h.seq);
+        }
+    }
+    assert!(cut.is_some() && s2.last() == Some(&true), "f0000 cut, then restored: {s2:?}");
+    assert!(c.back >= 500 && c.applied > 300, "{} came back, {} applied", c.back, c.applied);
+}
+
+#[test]
+fn e10_a_series_keeps_at_most_its_tombstones_and_answers_whole_before_them() {
+    // 90,000 files made in node_modules in 18 s, each through the 4,000
+    // the picture sends and out (a tombstone each, for the window): past
+    // changes::TOMBS the oldest go with the pictures before them, whose
+    // callers get a whole picture; every other caller still applies.
+    use crate::event::{Node, What};
+    use crate::rules_tests::{npm_file, owners, T0};
+    let (_d, mut s) = crate::rules_tests::walked(&[".gitignore", "src/a.rs"], "/node_modules/\n");
+    let npm = owners(&mut s, "npm");
+    let mut ev = vec![(T0, npm.clone(), What::Create { path: "/w/p/node_modules".into(), node: Node::Folder })];
+    for i in 0..90_000 {
+        ev.push((T0 + 1_000 + i as i64 / 5, npm.clone(), What::Create { path: format!("/w/p/{}", npm_file(i)), node: Node::File }));
+    }
+    let mut c = Callers::new(&[], 1_000);
+    c.lenient = true;
+    let mut most = 0;
+    let mut it = ev.into_iter().peekable();
+    for k in 1..=200 {
+        let t = T0 + k * 100;
+        let mut now = Vec::new();
+        while it.peek().is_some_and(|e| e.0 <= t) {
+            now.push(it.next().unwrap());
+        }
+        drive(&mut s, now, [t].into_iter(), &mut [&mut c]);
+        most = most.max(s.e.watched(0).unwrap().series[0].kept().1);
+    }
+    assert!(most <= crate::changes::TOMBS && most > crate::changes::TOMBS - 1_000, "{most} tombstones at most");
+    assert!(c.cut > 0 && c.applied > 300, "{} answered whole for their tombstones, {} applied", c.cut, c.applied);
+}
+
+#[test]
+fn e10_every_caller_gets_the_whole_picture_as_the_35_minute_window_passes() {
+    // Touches 35 minutes old leave: a.rs (shown open) stays, untouched; the
+    // file in target/ (folded) and ~/notes.txt go; README.md, read by the
+    // owner's cat every 0.1 s, moves the seq. Every caller of the last
+    // pictures before the edge gets the whole picture across it.
+    use crate::event::{Node, What};
+    use crate::rules_tests::{owners, T0};
+    let files = [".gitignore", "src/a.rs", "README.md", "target/x/a.o", "target/x/b.o"];
+    let (_d, mut s) = crate::rules_tests::walked(&files, "/target/\n");
+    let cat = family(&mut s, "cat");
+    let me = owners(&mut s, "less");
+    let window = crate::picture::ROW_LIFE_AND_HISTORY_NS / NS_PER_MS;
+    let mut ev = vec![
+        (T0, cat.clone(), What::Open { path: "/w/p/src/a.rs".into(), write: false, node: Node::File }),
+        (T0 + 1, cat.clone(), What::Open { path: "/w/p/target/x/a.o".into(), write: false, node: Node::File }),
+        (T0 + 2, cat, What::Open { path: "/Users/o/notes.txt".into(), write: false, node: Node::File }),
+    ];
+    let steps: Vec<i64> = (-20..=20).map(|k| T0 + window + k * 100).collect();
+    for &t in &steps {
+        ev.push((t - 50, me.clone(), What::Open { path: "/w/p/README.md".into(), write: false, node: Node::File }));
+    }
+    let mut c = Callers::new(&[], 1);
+    drive(&mut s, ev, [T0 + 100].into_iter().chain(steps), &mut [&mut c]);
+    let first = &c.held.iter().find(|(h, _)| h.lists[0]["README.md"].contains("did")).unwrap().0;
+    let last = &c.held.last().unwrap().0;
+    assert!(first.lists[0]["src/a.rs"].contains(r#""did":"read""#) && first.lists[0].contains_key("target/x/a.o") && first.lists[1].contains_key("~/notes.txt"));
+    assert!(!last.lists[0]["src/a.rs"].contains("did") && !last.lists[0].contains_key("target/x/a.o") && last.lists[1].is_empty(), "{:?}", last.lists);
+    // The picture of T0 + 0.1 s, 35 minutes before: out of the window, a
+    // whole picture every time it asks.
+    assert!(c.applied > 500 && c.old >= 40, "{} applied, {} whole", c.applied, c.old);
+}
+
+#[test]
+fn e10_an_old_seq_gets_a_whole_picture_by_time_and_by_count() {
+    // A picture every 0.1 s for 75 s: a caller whose picture is over 60 s
+    // old gets a whole picture, one under it the changes. Then 20 pictures
+    // a second (the seq counted at once, as a close does): past the newest
+    // 600 a whole picture though under 60 s.
+    use crate::event::{Node, What};
+    use crate::rules_tests::T0;
+    let mut s = listed(&["src/a.rs", "src/b.rs"]);
+    let cat = family(&mut s, "cat");
+    let read = |ms: i64, k: i64| (ms, cat.clone(), What::Open { path: format!("/w/p/src/{}.rs", if k % 2 == 0 { "a" } else { "b" }), write: false, node: Node::File });
+    let mut c = Callers::new(&[], 50);
+    let steps: Vec<i64> = (1..=750).map(|k| T0 + k * 100).collect();
+    let ev: Vec<_> = steps.iter().enumerate().map(|(k, &t)| read(t - 10, k as i64)).collect();
+    drive(&mut s, ev, steps.into_iter(), &mut [&mut c]);
+    assert!(c.old > 0 && c.applied > 1_000, "{} whole, {} applied", c.old, c.applied);
+    let base = c.held.iter().find(|(_, at)| *at >= (T0 + 75_000 - 59_000) * NS_PER_MS).unwrap().0.seq;
+    let (first, at) = &c.held[0];
+    assert!(*at < (T0 + 75_000 - 60_000) * NS_PER_MS, "the oldest kept is over 60 s old");
+    let old = first.seq;
+    assert_eq!(parse(&s.changes(T0 + 75_000, Some(base)))["kind"], "changes");
+    assert_eq!(parse(&s.changes(T0 + 75_000, Some(old)))["kind"], "picture");
+    // By count: 700 pictures 50 ms apart.
+    let mut seqs = Vec::new();
+    for k in 0..700 {
+        let t = T0 + 80_000 + k * 50;
+        s.at(t, cat.clone(), What::Open { path: format!("/w/p/src/{}.rs", if k % 2 == 0 { "a" } else { "b" }), write: k % 3 == 0, node: Node::File });
+        s.e.watched_mut(0).unwrap().count_now(t * NS_PER_MS);
+        seqs.push(whole(&s.e.changes_line(0, t * NS_PER_MS, &[], None, None).unwrap()).seq);
+    }
+    let now = (T0 + 80_000 + 699 * 50) * NS_PER_MS;
+    let kind = |s: &mut S, b: u64| parse(&s.e.changes_line(0, now, &[], Some(b), None).unwrap())["kind"].as_str().unwrap().to_string();
+    assert_eq!((kind(&mut s, seqs[100]), kind(&mut s, seqs[99])), ("changes".to_string(), "picture".to_string()), "the newest 600 only");
+    assert_eq!(seqs.windows(2).filter(|w| w[1] == w[0] + 1).count(), 699, "a picture a seq");
+}
+
+#[test]
+fn e10_a_record_begun_again_answers_its_old_callers_whole() {
+    // serve's runs: a record closed and begun again numbers its pictures
+    // from 1 under another run. A caller with the old record's picture (its
+    // seq one the new record has pictured too) gets a whole picture, by its
+    // run; one naming no run gets one too.
+    use crate::rules_tests::T0;
+    let mut s = listed(&["src/a.rs", "src/b.rs"]);
+    s.e.run = Some(1_000);
+    let l = crate::listing::Listing::walk(std::path::Path::new("/nonexistent-e10")).unwrap_or_else(|_| crate::listing::Listing::empty());
+    s.e.unwatch(0);
+    s.e.watch(0, l, T0 * NS_PER_MS);
+    let cat = family(&mut s, "cat");
+    let run1 = s.e.watched(0).unwrap().run;
+    s.open(T0 + 10, &cat, "/w/p/src/a.rs", false);
+    let ask = |s: &mut S, ms: i64, after: Option<u64>, run: Option<u64>| -> String {
+        s.e.maintain(ms * NS_PER_MS);
+        s.e.tick(ms * NS_PER_MS);
+        s.e.changes_line(0, ms * NS_PER_MS, &[], after, run).unwrap()
+    };
+    let old = whole(&ask(&mut s, T0 + 100, None, run1));
+    assert_eq!(parse(&ask(&mut s, T0 + 150, Some(old.seq), run1))["kind"], "changes");
+    // Begun again: another run, numbered from 1.
+    s.e.close(0);
+    s.e.watch(0, crate::listing::Listing::empty(), (T0 + 200) * NS_PER_MS);
+    let run2 = s.e.watched(0).unwrap().run;
+    assert_ne!(run1, run2);
+    s.open(T0 + 210, &cat, "/w/p/src/b.rs", false);
+    let mut fresh = whole(&ask(&mut s, T0 + 300, None, run2));
+    for k in 4..40 {
+        if fresh.seq >= old.seq {
+            break;
+        }
+        s.open(T0 + k * 100 + 10, &cat, "/w/p/src/a.rs", k % 2 == 0);
+        fresh = whole(&ask(&mut s, T0 + k * 100 + 50, None, run2));
+    }
+    assert_eq!(fresh.seq, old.seq, "the new record pictured the old one's seq too");
+    for (run, what) in [(run1, "the old run"), (None, "no run")] {
+        let a = ask(&mut s, T0 + 5_000, Some(old.seq), run);
+        assert_eq!(parse(&a)["kind"], "picture", "{what}");
+    }
+    assert_eq!(parse(&ask(&mut s, T0 + 5_000, Some(fresh.seq), run2))["kind"], "changes");
+}
+
+#[test]
+fn e10_two_callers_at_different_seqs_both_get_the_whole_picture() {
+    // The scene with a monitor asking every 0.1 s and a docked pane every
+    // 0.7 s, each holding only the picture it last got (as the mod does):
+    // every answer, applied to what each holds, is that caller's whole
+    // picture of the moment, its places since its own picture included.
+    let (mut a, mut b): (Option<Held>, Option<Held>) = (None, None);
+    let (mut k, mut n) = (0, [0usize; 2]);
+    the_scene(0.1, &mut |e, space, t| {
+        k += 1;
+        for (i, (h, every)) in [(&mut a, 1), (&mut b, 7)].into_iter().enumerate() {
+            if k % every != 0 {
+                continue;
+            }
+            let after = h.as_ref().map(|x| x.seq);
+            let line = e.changes_line(space, t, &[], after, None).unwrap();
+            let want = whole(&whole_line(e, space, &[], after));
+            let got = match h.as_ref() {
+                Some(x) if line.starts_with(r#"{"comet":1,"kind":"changes""#) => apply(x, &line),
+                _ => whole(&line),
+            };
+            assert_eq!(got, want, "caller {i} at {t}");
+            n[i] += usize::from(after.is_some() && line.contains(r#""kind":"changes""#));
+            *h = Some(got);
+        }
+    });
+    assert!(n[0] > 140 && n[1] > 18, "{n:?} changes answers");
+}
+
+#[test]
+#[ignore]
+fn e10_cost_of_an_answer() {
+    // Bytes and serve's cost per answer, whole against changes, at the
+    // scene's busiest second and at 40,000 files (the review's install, 9.5
+    // s in, after its picture of 0.1 s before), best of 3 runs:
+    // cargo test --release --lib -- --ignored e10_cost_of_an_answer --nocapture
+    let ms = |t: std::time::Instant| t.elapsed().as_secs_f64() * 1000.0;
+    // The scene: per moment (ns), the changes answer after the picture
+    // before: (bytes changes, bytes whole, first ask ms, again ms, whole ms,
+    // today's picture and line ms, today's bytes).
+    let mut best: std::collections::BTreeMap<i64, [f64; 7]> = Default::default();
+    for _ in 0..3 {
+        let mut prev: Option<u64> = None;
+        the_scene(0.1, &mut |e, space, t| {
+            let t0 = std::time::Instant::now();
+            let c = e.changes_line(space, t, &[], prev, None).unwrap();
+            let first = ms(t0);
+            let t1 = std::time::Instant::now();
+            let _ = e.changes_line(space, t, &[], prev, None).unwrap();
+            let again = ms(t1);
+            let t2 = std::time::Instant::now();
+            let w = whole_line(e, space, &[], prev);
+            let wms = ms(t2);
+            let t3 = std::time::Instant::now();
+            let old = crate::serve::picture_line(&e.picture_after(space, t, &[], prev).unwrap());
+            let oms = ms(t3);
+            let x = best.entry(t).or_insert([f64::MAX; 7]);
+            let v = [c.len() as f64, w.len() as f64, first, again, wms, oms, old.len() as f64];
+            for i in 0..7 {
+                x[i] = if i < 2 || i == 6 { v[i] } else { x[i].min(v[i]) };
+            }
+            prev = Some(parse(&c)["seq"].as_u64().unwrap());
+        });
+    }
+    // The busiest second: the ten moments whose changes answers are biggest together.
+    let all: Vec<(i64, [f64; 7])> = best.into_iter().collect();
+    let (at, sum) = (0..all.len().saturating_sub(10)).map(|i| (i, all[i..i + 10].iter().map(|x| x.1[0]).sum::<f64>())).max_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
+    let sec = &all[at..at + 10];
+    let mean = |i: usize| sec.iter().map(|x| x.1[i]).sum::<f64>() / 10.0;
+    let max = |i: usize| sec.iter().map(|x| x.1[i]).fold(0.0, f64::max);
+    eprintln!("scene, busiest second ({} KB of changes in it): changes {:.0} KB a picture (most {:.0}), whole {:.0} KB (today's {:.0} KB); serve per answer: first ask at a seq {:.2} ms (most {:.2}: build, register, line), a changes answer again {:.2} ms, a whole one {:.2} ms, today's picture and line {:.2} ms", sum as i64 / 1024, mean(0) / 1024.0, max(0) / 1024.0, mean(1) / 1024.0, mean(6) / 1024.0, mean(2), max(2), mean(3), mean(4), mean(5));
+    // 40,000 files.
+    use crate::rules_tests::T0;
+    let mut out = [f64::MAX; 5];
+    let mut bytes = (0, 0, 0);
+    for _ in 0..3 {
+        let (_d, mut s, ev) = the_install();
+        let (before, after): (Vec<_>, Vec<_>) = ev.into_iter().partition(|e| e.0 <= T0 + 9_400);
+        drive(&mut s, before, [T0 + 9_400].into_iter(), &mut []);
+        let p = whole(&s.e.changes_line(0, (T0 + 9_400) * NS_PER_MS, &[], None, None).unwrap()).seq;
+        drive(&mut s, after.into_iter().filter(|e| e.0 <= T0 + 9_500).collect(), [T0 + 9_500].into_iter(), &mut []);
+        let now = (T0 + 9_500) * NS_PER_MS;
+        let t0 = std::time::Instant::now();
+        let c = s.e.changes_line(0, now, &[], Some(p), None).unwrap();
+        out[0] = out[0].min(ms(t0));
+        let t1 = std::time::Instant::now();
+        let _ = s.e.changes_line(0, now, &[], Some(p), None).unwrap();
+        out[1] = out[1].min(ms(t1));
+        let t2 = std::time::Instant::now();
+        let w = whole_line(&s.e, 0, &[], Some(p));
+        out[2] = out[2].min(ms(t2));
+        let t3 = std::time::Instant::now();
+        let old = crate::serve::picture_line(&s.e.picture_after(0, now, &[], Some(p)).unwrap());
+        out[3] = out[3].min(ms(t3));
+        bytes = (c.len(), w.len(), old.len());
+    }
+    eprintln!("40,000 files (9.5 s in, after the picture 0.1 s before): changes {} KB, whole {} KB (today's {} KB); serve: first ask at the seq {:.2} ms, a changes answer again {:.2} ms, a whole one {:.2} ms, today's picture and line {:.2} ms", bytes.0 / 1024, bytes.1 / 1024, bytes.2 / 1024, out[0], out[1], out[2], out[3]);
+}

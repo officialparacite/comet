@@ -138,8 +138,9 @@ open at once).
   under it the picture still sends comes at its exact path, as inside a folded folder). Trails,
   `places`, a circle's `at` and `files` name the exact files the picture sends with their touch.
   The mac-scene fixture's cargo build at its end (1,711 entries in `files`, 1,788 in `outside`,
-  every one sent) is 867 KB, about 4 ms to build and write in a release build; 40,000 files made
-  in a node_modules made while watched, 701 KB (4,000 sent), about 20 ms. serve's status gives each space's `listing`: `{"state":
+  every one sent) was 867 KB before `score` and the folds' dots left the entries (820 KB since),
+  about 4 ms to build and write in a release build; 40,000 files made in a node_modules made
+  while watched, 701 KB (4,000 sent; 637 KB since), about 20 ms. serve's status gives each space's `listing`: `{"state":
   "listing"|"done"|"cut"|"failed", "nodes": N, "counted": N, "why": TEXT|null}` (null when it
   isn't watched; `listing` with a why while its folder is still being looked for), and a listing
   cut or failed is logged once, by the space's name.
@@ -197,8 +198,15 @@ open at once).
   folders): every `--changes` caller at that seq gets it, its time too, the 20 s wait running
   out included (what came since, not counted yet, is in the next seq's). serve keeps, per entry,
   the seq it last changed and, per path that left, the seq it left, while a picture of the
-  window can need them; a series no call asked for in 60 s goes. Without `--changes`, nothing
-  changes: no `v`, a picture built for each call.
+  window can need them, 50,000 of those tombstones at most (past them the oldest go with the
+  pictures before them, whose callers get a whole picture); a series no call asked for in 60 s
+  goes. The review's install (40,000 files made in 8 s) kept at most 40,006 entries in a
+  series, 36,002 of them tombstones, about 9 MB. At the scene's busiest second a changes answer
+  after the picture 0.1 s before is 52 KB (most of it `procs`, which come whole), the whole
+  picture 706 KB; 9.5 s into the install, 130 KB against 664 KB. serve's cost for the first call
+  at a seq (building, keeping, the line) was 2.3 ms there and 10.7 ms here (a picture and its
+  line without `--changes`: 3.6 and 11.4 ms), 0.1 ms for every call after it at that seq.
+  Without `--changes`, nothing changes: no `v`, a picture built for each call.
 - **`seen`**: the owner looked; the alert count starts again from now.
 - **`open --space ID`** opens the space's monitor until **`close --space ID`**, whether or not
   anything calls `next`: the space is watched (its folder looked for and listed at once), its

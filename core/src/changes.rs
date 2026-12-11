@@ -30,6 +30,12 @@ use std::sync::Arc;
 /// bite at once).
 pub const WINDOW_NS: i64 = 60 * NS_PER_S;
 pub const WINDOW_PICTURES: usize = 600;
+/// A series keeps at most this many tombstones (about 10 MB): past it the
+/// oldest go, and so do the pictures before them (their callers get a
+/// whole picture), so a churn of hundreds of thousands of files in a minute
+/// (an `rm -rf node_modules`) can't hold more. The review's 40,000-file
+/// install keeps 36,000 at most.
+pub const TOMBS: usize = 50_000;
 
 /// The lists a changes answer sends as changes, and their letters in the
 /// digest.
@@ -119,6 +125,24 @@ impl Series {
         self.newest.as_ref().map(|b| b.seq)
     }
 
+    /// What it keeps: entries (in the newest picture or tombstones), the
+    /// tombstones among them, the pictures it can answer changes from, and
+    /// about how many bytes all that takes (paths, sent forms, the maps' and
+    /// lists' slots; the newest picture's other fields aside).
+    pub fn kept(&self) -> (usize, usize, usize, usize) {
+        let entries: usize = self.tracks.iter().map(HashMap::len).sum();
+        let tombs = self.tracks.iter().flat_map(|t| t.values()).filter(|t| t.left.is_some()).count();
+        let slot = std::mem::size_of::<(Arc<str>, Track)>() + 8;
+        let mut bytes = entries * slot + self.tombs.len() * std::mem::size_of::<(u64, usize, Arc<str>)>() + self.built.len() * 16;
+        for t in self.tracks.iter().flat_map(|t| t.values()) {
+            bytes += t.path.len() + 16 + if t.json.is_empty() { 0 } else { t.json.len() + 16 };
+        }
+        if let Some(b) = &self.newest {
+            bytes += b.lists.iter().map(|l| l.len() * std::mem::size_of::<(Arc<str>, Arc<str>, u64)>()).sum::<usize>();
+        }
+        (entries, tombs, self.built.len(), bytes)
+    }
+
     /// Takes picture `pic` (built at `now`, newer than its newest), each
     /// circle's places made for `since` (`srcs`, in the order of its
     /// procs): its entries' `v` are the seq their sent form last changed,
@@ -199,7 +223,21 @@ impl Series {
             self.built.pop_front();
         }
         // A tombstone of a path that left at or before the oldest picture
-        // a changes answer can be from isn't needed by any.
+        // a changes answer can be from isn't needed by any; past TOMBS, the
+        // oldest go with the pictures that need them.
+        while self.tombs.len() > TOMBS {
+            let at = self.tombs[0].0;
+            while self.built.len() > 1 && self.built[0].0 < at {
+                self.built.pop_front();
+            }
+            if self.built[0].0 < at {
+                break;
+            }
+            let (_, l, path) = self.tombs.pop_front().expect("a tombstone");
+            if self.tracks[l].get(&*path).is_some_and(|t| t.left == Some(at)) {
+                self.tracks[l].remove(&*path);
+            }
+        }
         let oldest = self.built[0].0;
         while let Some(&(at, l, _)) = self.tombs.front() {
             if at > oldest {
