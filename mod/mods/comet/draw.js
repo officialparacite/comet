@@ -16,7 +16,6 @@ import { touchOrder } from "./layout.js";
 import { TICK_STEPS, tickShort } from "./view.js";
 import { frameGrips } from "./panel.js";
 import { fitTabs } from "./tabs.js";
-import { kindChip, kindChipW } from "./chips.js";
 import { treeTopBar, HINT_TEXT, HINT_BAR_H, HINT_BAR_H_PANE, MENU_ROW_H, MENU_TEXT, MENU_STATE } from "./topbar.js";
 import { procsHead, runningOf } from "./chrome.js";
 const NAME_U = 13 * U;
@@ -901,7 +900,7 @@ function topBarOnce(T, act, more) {
   // (Merge 5) What of the filters always stays in a pane: the field while typing, a kept search's lit magnifier (they
   // never give way), counted as the chips are, before a pane's buttons go.
   // ((C2, round 2) And the kind chips: in a narrow bar they're the last thing to move into "…", after a pane's buttons.)
-  const least = (pane && T.filters ? (T.filters.typing ? findW(pane, true, W) + gap : T.filters.find ? keptFindW(T.filters) + gap : 0) : 0) + (pane ? roundChipsW(T.filters, pane, gap) : 0);
+  const least = (pane && T.filters ? (T.filters.typing ? findW(pane, true, W) + gap : T.filters.find ? keptFindW(T.filters) + gap : 0) : 0);
   if (pane) for (const drop of ["top-missed", "top-expand", "top-gear", "top-look", "top-mark", "top-follow", "top-dock"]) {
     const total = widths.reduce((a, x) => a + x, 0) + gap * right.length + 8 * U + chipW + gap + least;
     if (total <= W - T.left - 40 * U) break;
@@ -1170,10 +1169,8 @@ export function filterEls(F, act, pane, narrow = false, W = 1600, room = Infinit
     if (clear) find = find.child(findClear(act, hover("top-find-clear", "findClear")));
   }
   out.push([find, fw, "top-find"]);
-  // ((C2, round 2) Tree mode (F.round2): the kind chips coloured, with the alerts' ⚠ chip after them (chips.js kindChip);
-  // below wide (F.chips false) none here: L2 stacks them in the files strip.)
-  if (F.round2) { if (F.chips !== false) out.push(...roundChips(F, act, pane, bh)); }
-  else for (const k of FILTER_KINDS) {
+  // ((P1b) Tree mode's chips are topbar.js's (its bar), boxes mode's these.)
+  for (const k of FILTER_KINDS) {
     const picked = Boolean(F.kinds?.includes(k)), on = !F.kinds || picked, id = `top-kind:${k}`;
     // ((FTop) With counts (F.counts: rows on the map per kind, on or off): the icon and the number, both dim at 0.)
     const n = F.counts ? Number(F.counts[k]) || 0 : null, words = n === null ? null : num(n), cw = n === null ? side : chipW(n, pane);
@@ -1190,16 +1187,6 @@ export function filterEls(F, act, pane, narrow = false, W = 1600, room = Infinit
     .child(svg(ICON.expand).size(icon).text_color(F.whole ? FG : MUTED))
     .on_hover(hover("top-whole", "whole")).on_mouse_down("left", press).on_click((_e, cx) => act.whole(cx)), side, "top-whole"]);
   return out;
-}
-// ((C2) The round 2 chips, [element, width, id] each as filterEls's: read, write, new, deleted and the alerts not seen yet,
-// each in its colour with its count (gray at 0), flashing as its count rises (F.flash: kind -> "lit" | "fading").)
-export const ROUND_CHIPS = [...FILTER_KINDS, "alert"];
-const roundChipsW = (F, pane, gap) => F?.round2 && F.chips !== false ? ROUND_CHIPS.reduce((a, k) => a + kindChipW(Number(F.counts?.[k]) || 0, pane) + gap, 0) : 0;
-function roundChips(F, act, pane, h) {
-  return ROUND_CHIPS.map(k => {
-    const n = Number(F.counts?.[k]) || 0, w = kindChipW(n, pane), picked = k !== "alert" && Boolean(F.kinds?.includes(k)), on = k === "alert" || !F.kinds || picked;
-    return [kindChip(k, n, w, h, F.flash?.[k] ?? null, { pane, picked, on, act }), w, `top-kind:${k}`];
-  });
 }
 // The kind chips' menu, under the chips: a row a kind (its icon, its word, a tick while it shows), lit only under the
 // pointer ((CUR) no first row lit: there's no keyboard). M: { kinds (null: all), top, right: where the chips end, from the

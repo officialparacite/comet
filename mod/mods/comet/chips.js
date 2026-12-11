@@ -2,8 +2,8 @@
 // coloured.mp4, any-screen/32-any-size.mp4) The kind chips' element, the Row life stepper and the round 2 settings'
 // values. The chips: sky for read, amber for write, green for new, rose for deleted, alert red for alerts (the
 // reference's catalyst.py KIND_COLOR), each with its count, a half-second brighter flash when a count rises, gray at 0;
-// the rows' own kind icons keep their process's colour (not drawn here). Wide: a row of them in the top bar (draw.js
-// filterEls); below wide L2 places chipsStack() in the files strip (stacked, 34 x 24 each).
+// the rows' own kind icons keep their process's colour (not drawn here). Wide: a row of them in the top bar (topbar.js
+// barChip); below wide the files strip stacks them (chipsColumn: stackChip boxes, the icon over the count).
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { ICON, U, AMBER, GREEN, RED, RAISED, FRAME_STROKE, CARD_BG, GRAY, FG, MUTED, DIM, CLEAR, HEADER_BG, alpha, num, textW, see } from "./look.js";
@@ -37,40 +37,11 @@ export function flashesOf(before, now, at, flashes = {}) {
 // frame's at 0), the fill (raised, half at 0), the number bold while above 0.
 export const chipLook = (k, n) => n > 0 ? { color: KIND_COLOR[k], border: alpha(KIND_COLOR[k], 0.6), fill: RAISED, bold: true }
   : { color: alpha(GRAY, 0.75), border: FRAME_STROKE, fill: alpha(RAISED, 0.5), bold: false };
-// A top-bar chip's width with count N (pane: a pane's smaller bar).
-export const kindChipW = (n, pane) => (pane ? 6 : 9) * U + (pane ? 12 : 15) * U + 4 * U + textW(num(n), pane ? 11 * U : 12 * U) + (pane ? 6 : 9) * U;
 // (The lead, Dec 11: big counts in a 44 px strip read compact.) N as "1.5k", "15k", "1.2M" from a thousand on.
 export const compactNum = n => { const v = Math.round(Number(n) || 0), a = Math.abs(v);
   if (a < 1000) return String(v);
   const [d, u] = a < 1e6 ? [1e3, "k"] : [1e6, "M"], x = v / d;
   return `${Math.abs(x) < 10 ? (Math.floor(x * 10) / 10).toString() : Math.floor(x).toString()}${u}`; };
-// A chip: KIND with count N, H tall, W wide; FLASH: lit (the rise's first draw: full, at once) or fading (the next draw:
-// down to nothing over FLASH_MS), or null; its flash layer is a div of its own with a stable id (an opacity transition
-// glides there), over the chip, taking no pointer. O: { id, pane, picked, on, act } (act.chip, act.hover, act.press).
-export function kindChip(k, n, w, h, flash, o = {}) {
-  const L = chipLook(k, n), pane = Boolean(o.pane), icon = pane ? 12 * U : 15 * U, id = o.id ?? `top-kind:${k}`, c = KIND_COLOR[k];
-  const dim = o.on === false && n > 0;
-  let el = h_flex().id(id).relative().flex_none().h(h).w(w).rounded(h / 2).items_center().justify_center().gap(4 * U)
-    .bg(o.picked ? alpha(c, 0.16) : L.fill).border(1).border_color(o.picked ? alpha(c, 0.9) : L.border)
-    .child(svg(CHIP_ICON[k]).flex_none().size(icon).text_color(dim ? alpha(L.color, 0.5) : L.color))
-    .child(div().flex_none().text_size(pane ? 11 * U : 12 * U).font_weight(L.bold ? 700 : 500).whitespace_nowrap().text_color(dim ? alpha(L.color, 0.5) : L.color).child(o.compact ? compactNum(n) : num(n)))
-    .child(div().id(`flash:${id}`).absolute().left(0).top(0).size_full().rounded(h / 2).bg(alpha(c, FLASH_FILL)).border(2 * U).border_color(c)
-      .opacity(flash === "lit" ? 1 : 0).transition("opacity", { duration: flash === "fading" ? FLASH_MS : 0, easing: "ease-out" }));
-  if (o.act) el = el.cursor_pointer().hover(st => st.border_color(MUTED))
-    .on_hover((on, cx) => o.act.hover({ id, kind: k === "alert" ? "alerts" : "kind", what: k }, 1, on, cx))
-    .on_mouse_down("left", (_e, cx) => o.act.press(cx))
-    .on_click((e, cx) => k === "alert" ? o.act.alerts(cx) : o.act.chip(k, Boolean(e?.modifiers?.platform || e?.modifiers?.control), cx));
-  return el;
-}
-// (For L2) The chips stacked in the files strip (any-screen video 32: 34 x 24 each, 32 px apart, the count beside its
-// icon, big counts compact), COUNTS the chips' counts (chipCounts), FLASH what the bar draws (kind -> "lit" | "fading");
-// O as kindChip's (its ids `strip-kind:K`).
-export const STACK_W = 34 * U, STACK_H = 24 * U, STACK_STEP = 32 * U;
-export function chipsStack(counts, flash = {}, o = {}) {
-  return v_flex().id("strip-kinds").flex_none().w(STACK_W).gap(STACK_STEP - STACK_H).items_center()
-    .children(CHIP_KINDS.map(k => kindChip(k, counts?.[k] ?? 0, STACK_W, STACK_H, flash?.[k] ?? null, { ...o, id: `strip-kind:${k}`, pane: true, compact: true })));
-}
-
 // ---------------------------------------------------------------- the round 2 settings (contract round 2, pass-round2)
 // Row life (shared comet.rowlife, seconds): how long a row lives after its last touch. Its steps (the stepper's and the
 // settings row's): 10 s at first.
@@ -131,7 +102,7 @@ export function rowLifeStepper(v, o = {}) {
 // (p1-briefing.md items 1 and 3; manim/real_view4.py top_chips, real_view3.py files_strip and draw_icons' "chip") At the
 // videos' px (tree mode's, no U): a rounded box (8 px) filled with its colour at 10% and edged with it at 55% while its
 // count is above 0, an empty box with a dim edge at 0; its icon and its count in its colour (dim at 0); a rise's flash
-// as kindChip's (its own layer, the same ids). A count under 10,000 written whole with its separators (`1,285`), from
+// over the chip (its own layer, a stable id: flash:<chip's id>). A count under 10,000 written whole with its separators (`1,285`), from
 // 10,000 compact (`15k`, `1.2M`: compactNum).
 export const stripNum = n => { const v = Math.max(0, Math.round(Number(n) || 0)); return v < 10000 ? num(v) : compactNum(v); };
 export const chipVideoLook = (k, n) => n > 0 ? { color: KIND_COLOR[k], border: alpha(KIND_COLOR[k], 0.55), fill: alpha(KIND_COLOR[k], 0.1) }
