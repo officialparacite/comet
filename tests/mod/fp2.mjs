@@ -144,7 +144,8 @@ if (on(2)) {
   await w.frame(PT.POINT_DWELL_MS + 10);
   await w.hover(`files-row:${g.path}`);
   await w.hover(`files-row:${f.path}`, false);
-  assert(!m.pointing.P && m.L.rows.every(r => rowA(r.key) === 1), "from one row onto the next: the first's light gone at once");
+  // ((R2F-c) As the check above: the rows L2's list draws (E8's scene is taller than its view; one not drawn has no level).)
+  assert(!m.pointing.P && m.L.rows.filter(r => w.byId(`row:${r.key}`)).every(r => rowA(r.key) === 1), "from one row onto the next: the first's light gone at once");
   await w.frame(PT.POINT_DWELL_MS - 30);
   assert(!m.pointing.P, "the next not lit before its rest");
   await w.frame(40);

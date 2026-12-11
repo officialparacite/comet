@@ -1,0 +1,146 @@
+[
+ [
+  "comment only (must survive)",
+  "files.js",
+  "// Its badge beside a count: \"+36k\" (screen.js compact), small and gray;",
+  "// Its badge beside a count: \"+36k\" (screen.js compact), small, gray;"
+ ],
+ [
+  "R2FC1 an engine fold weighs its count again (index)",
+  "tree.js",
+  "const dir = Boolean(e.folded) || (e.count !== undefined && placeFolded(e)), w = t === null ? 0 : 1;",
+  "const dir = Boolean(e.folded) || (e.count !== undefined && placeFolded(e)), w = t === null ? 0 : dir ? Math.max(1, Number(e.count) || 0) : 1;"
+ ],
+ [
+  "R2FC2 an untimed entry weighs 1 in a +N (index)",
+  "tree.js",
+  "const dir = Boolean(e.folded) || (e.count !== undefined && placeFolded(e)), w = t === null ? 0 : 1;",
+  "const dir = Boolean(e.folded) || (e.count !== undefined && placeFolded(e)), w = 1;"
+ ],
+ [
+  "R2FC3 the whole path's +N counts untimed entries",
+  "tree.js",
+  "      if (lastOf(e) === null) continue;\n",
+  ""
+ ],
+ [
+  "R2FC4 the whole path's +N weighs a fold by its count",
+  "tree.js",
+  "const dir = Boolean(e.folded) || placeFolded(e), w = 1, mineOnly = insideAlone(a);",
+  "const dir = Boolean(e.folded) || placeFolded(e), w = dir ? Math.max(1, Number(e.count) || 0) : 1, mineOnly = insideAlone(a);"
+ ],
+ [
+  "R2FC5 the whole path's busy count weighs a fold by its count",
+  "tree.js",
+  "items.push({ e, a, t, live, sens, dir, held: isHeld, unlit, w: 1 });",
+  "items.push({ e, a, t, live, sens, dir, held: isHeld, unlit, w: dir && !folder ? Math.max(1, Number(e.count) || 0) : 1 });"
+ ],
+ [
+  "R2FC6 the files Inspector lists any engine fold",
+  "files.js",
+  "    if (e.folded && !e.did) continue;\n",
+  ""
+ ],
+ [
+  "R2FC7 the files Inspector never lists a fold listed itself",
+  "files.js",
+  "    if (e.folded && !e.did) continue;\n",
+  "    if (e.folded) continue;\n"
+ ],
+ [
+  "R2FC8 the budget's count without outside_left",
+  "files.js",
+  "const n = Math.round((Number(pic?.files_left) || 0) + (Number(pic?.outside_left) || 0));",
+  "const n = Math.round(Number(pic?.files_left) || 0);"
+ ],
+ [
+  "R2FC9 the touched entries sent counted with the folds' own",
+  "files.js",
+  "if (e && !e.folded && (e.did != null || e.gone != null)) sent++;",
+  "if (e && (e.did != null || e.gone != null || e.folded)) sent++;"
+ ],
+ [
+  "R2FC10 the badge's number not compact",
+  "files.js",
+  ".child(`+${compact(left.n)}`)",
+  ".child(`+${left.n}`)"
+ ],
+ [
+  "R2FC11 no badge in the files Inspector's head",
+  "files.js",
+  ".when(Boolean(F?.left), e => e.child(leftEl(",
+  ".when(false, e => e.child(leftEl("
+ ],
+ [
+  "R2FC12 the badge's id not in filesIds",
+  "files.js",
+  "...(F?.left ? [\"files-left\"] : []), ",
+  ""
+ ],
+ [
+  "R2FC13 no badge on the files strip",
+  "list.js",
+  "kids.push(...stripCount(n, leftOf(this.m.pic), b.w, 29,",
+  "kids.push(...stripCount(n, null, b.w, 29,"
+ ],
+ [
+  "R2FC14 the hint's numbers swapped",
+  "main.js",
+  "`comet-core sends the newest ${num(it.sent ?? 0)} touched files; ${num(it.n ?? 0)} older ones aren't shown`",
+  "`comet-core sends the newest ${num(it.n ?? 0)} touched files; ${num(it.sent ?? 0)} older ones aren't shown`"
+ ],
+ [
+  "R2FC15 no badge with History on",
+  "main.js",
+  "    return { rows, list: W, half, hist, hlist, left };",
+  "    return { rows, list: W, half, hist, hlist };"
+ ],
+ [
+  "R2FC16 joinPics drops the added spaces' outside_left",
+  "join.js",
+  "filesLeft += Number(pic.files_left) || 0; outsideLeft += Number(pic.outside_left) || 0;",
+  "filesLeft += Number(pic.files_left) || 0;"
+ ],
+ [
+  "R2FC17 a resting cable never starts to fade by frames",
+  "flow.js",
+  "for (const c of this.cables) if (c.running && c.ends == null && Number.isFinite(c.at) && now - c.at > REST_MS) { c.ends = Math.max(now, c.born + GROW_MS); this.changed = true; }",
+  "for (const c of this.cables) if (false) { c.ends = Math.max(now, c.born + GROW_MS); this.changed = true; }"
+ ],
+ [
+  "R2FC18 a resting cable's fade starts late",
+  "flow.js",
+  "now - c.at > REST_MS) { c.ends = Math.max(now, c.born + GROW_MS); this.changed = true; }",
+  "now - c.at > REST_MS) { c.ends = Math.max(now + GONE_MS, c.born + GROW_MS); this.changed = true; }"
+ ],
+ [
+  "R2FC19 a layout drops a resting drawn cable at once",
+  "flow.js",
+  "      if (c?.ends == null) {\n        if (rests && !c) continue;\n",
+  "      if (true) {\n        if (rests) continue;\n"
+ ],
+ [
+  "R2FC20 a layout brings a resting cable back at full",
+  "flow.js",
+  "      c.ends = pr.running && !rests ? null : c.ends ?? Math.max(now, c.born + GROW_MS);",
+  "      c.ends = pr.running ? null : c.ends ?? Math.max(now, c.born + GROW_MS);"
+ ],
+ [
+  "R2FC21 a resting cable kept gone as an ended one's",
+  "flow.js",
+  "for (const id of out) { if (!this.byId.get(id)?.running) this.went.add(id);",
+  "for (const id of out) { this.went.add(id);"
+ ],
+ [
+  "R2FC22 lifeWarm lays out again for 6 s after an end",
+  "main.js",
+  "  lifeWarm(_now, _pic) {\n",
+  "  lifeWarm(_now, _pic) {\n    if (_pic.procs.some(p => p.ended && !p.running && _now - p.ended < 6000)) return true;\n"
+ ],
+ [
+  "R2FC23 lifeWarm lays out again within a cable's rest",
+  "main.js",
+  "  lifeWarm(_now, _pic) {\n",
+  "  lifeWarm(_now, _pic) {\n    if ([..._pic.files, ..._pic.outside].some(f => f.last && _now - f.last < 4000)) return true;\n"
+ ]
+]

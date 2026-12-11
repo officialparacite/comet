@@ -309,7 +309,10 @@ export function treeLayout(pic, o = {}) {
       const counts = !(e.folder && !e.folded) && (sens || ownOut.size === 0 || !ownOut.has(p));
       if (!counts) { if (x !== undefined) { off(x, p); tally(x, -1); recs.delete(p); } return; }
       const show = t !== null && life - (now - t) > 0;
-      const dir = Boolean(e.folded) || (e.count !== undefined && placeFolded(e)), w = dir ? Math.max(1, Number(e.count) || 0) : 1;
+      // ((R2F-c, E9) Every entry weighs 1, an engine's folded folder too (its own listing's touch: its touched files are
+      // entries of their own since E8, so weighing it by its count counted them twice, the review of E8's finding 2:
+      // target read 3,103 for 1,675 files); one with no touch time is never a row and weighs nothing in a +N.)
+      const dir = Boolean(e.folded) || (e.count !== undefined && placeFolded(e)), w = t === null ? 0 : 1;
       if (x === undefined) {
         let a = ABS.get(p);
         if (a === undefined) { a = PL.abs(p); ABS.set(p, a); }
@@ -366,7 +369,7 @@ export function treeLayout(pic, o = {}) {
       if (a === undefined) { a = PL.abs(e.path); ABS.set(e.path, a); }
       if (!live && !isHeld && !inFirst(a)) return;
       const dir = folder || Boolean(e.folded) || placeFolded(e);
-      items.push({ e, a, t, live, sens, dir, held: isHeld, unlit, w: dir && !folder ? Math.max(1, Number(e.count) || 0) : 1 });
+      items.push({ e, a, t, live, sens, dir, held: isHeld, unlit, w: 1 });
     };
     for (const e of pic?.files ?? []) take(e, true);
     for (const e of pic?.outside ?? []) take(e, false);
@@ -395,7 +398,8 @@ export function treeLayout(pic, o = {}) {
     for (const it of items) { const n = nodeAt(it.a); n.items.push(it); if (it.dir) { n.dir = true; n.engine = !it.e.folder; } }
 
     // ---- each node's state, bottom up: alive, its newest live touch (its life left: leftOf), its live files (an
-    // engine's folded folder weighs its count), a sensitive file below, its newest entry (its light), all held, lit.
+    // engine's folded folder 1, (R2F-c) its files counted by their own entries), a sensitive file below, its newest entry
+    // (its light), all held, lit.
     const stat = n => {
       let live = false, newest = -Infinity, count = 0, sens = false, sensLive = false, best = null, allHeld = n.items.length + n.kids.length > 0, isLit = !lit;
       const newer = x => !best || beats(x, best);
@@ -640,9 +644,11 @@ export function treeLayout(pic, o = {}) {
     const at = new Map(grays.map(r => [r.a, 0])), tagAt = new Map(grays.map(r => [r.a, r.tag]));
     for (const e of [...(pic?.files ?? []), ...(pic?.outside ?? [])]) {
       if (!e || typeof e.path !== "string" || !e.path || (e.folder && !e.folded) || (!isSens(e) && ownOut.size > 0 && ownOut.has(e.path))) continue;
+      // ((R2F-c) As the index: an entry with no touch time weighs nothing; any other 1, an engine's fold too.)
+      if (lastOf(e) === null) continue;
       let a = ABS.get(e.path);
       if (a === undefined) { a = PL.abs(e.path); ABS.set(e.path, a); }
-      const dir = Boolean(e.folded) || placeFolded(e), w = dir ? Math.max(1, Number(e.count) || 0) : 1, mineOnly = insideAlone(a);
+      const dir = Boolean(e.folded) || placeFolded(e), w = 1, mineOnly = insideAlone(a);
       for (let q = dir ? a : upA(a); ; q = upA(q)) { const v = at.get(q); if (v !== undefined && !(mineOnly && tagAt.get(q) === "/")) at.set(q, v + w); if (q === "/") break; }
     }
     for (const r of grays) r.folded = at.get(r.a) ?? 0;

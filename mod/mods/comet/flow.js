@@ -16,7 +16,9 @@
 //   dim cable after its end), from when the flow first sees the end, or from when the cable reaches the join if it's still
 //   growing then (a process that ran between two pictures, as a quick `rg`: its comet hits the root first, then goes). Its
 //   ripples and sparks run on (its rows keep their life: checklist 31); a cable that went doesn't come back while the
-//   picture lists its process (went). FF's gate stays: no cable for one that ended over KEEP_MS ago.
+//   picture lists its process (went). FF's gate stays: no cable for one that ended over KEEP_MS ago. ((R2F-c) A cable that
+//   rests (REST_MS without a touch, its beads stopped) fades out the same way, from the frame that first sees the rest;
+//   its process's next touch draws it again.)
 // - The exits in spectrum order top to bottom by hue (SPECTRUM), then the picture's order: centred on the prism's middle
 //   (where the beam arrives), EXIT_STEP apart (EXIT_ROOM in all at most); with thin pillars (narrow) from the tree's top,
 //   NARROW_STEP apart, so the cables are short there.
@@ -266,14 +268,18 @@ export class Flow {
       if (pr.running) this.went.delete(pr.id);
       const last = lastTouch(pr);
       let c = this.byId.get(pr.id);
-      if (pr.running || c?.ends == null) {
-        if (!last || now - last.t > REST_MS) continue;
+      // ((R2F-c) Resting: REST_MS without a touch. A drawn cable that rests fades out over GONE_MS, as an ended one's
+      // does (from when the flow first sees it: here, or a frame's step), instead of going at once; none is made for a
+      // process that rests.)
+      const rests = !last || now - last.t > REST_MS;
+      if (c?.ends == null) {
+        if (rests && !c) continue;
         if (!pr.running && !(pr.ended != null && now - pr.ended < KEEP_MS)) continue;
         if (this.went.has(pr.id)) continue;
       }
       if (!c) { c = { id: pr.id, born: now, g: 0, grown: false, ends: null }; this.byId.set(c.id, c); }
       Object.assign(c, { pr, color: procColor(pr), running: Boolean(pr.running), at: last ? last.t : c.at, gen: C.gen.get(pr.id) ?? 1, up: C.up.get(pr.id) ?? null });
-      c.ends = pr.running ? null : c.ends ?? Math.max(now, c.born + GROW_MS);
+      c.ends = pr.running && !rests ? null : c.ends ?? Math.max(now, c.born + GROW_MS);
       live.add(c.id);
       cables.push(c);
     }
@@ -337,9 +343,14 @@ export class Flow {
    * its place (landing on it exactly), the waits run out (shown: rows to draw now), what's over dropped, L.circles'
    * places with their heads'. ((F2c) An ended process's cable whose fade has run: gone, the rest placed again.) */
   step(now) {
+    // ((R2F-c) A running process's cable whose rest begins (REST_MS since its last touch: its beads stop) fades out from
+    // now, once grown, as an ended one's.)
+    for (const c of this.cables) if (c.running && c.ends == null && Number.isFinite(c.at) && now - c.at > REST_MS) { c.ends = Math.max(now, c.born + GROW_MS); this.changed = true; }
     if (this.cables.some(c => this.over(c, now))) {
       const out = new Set(this.cables.filter(c => this.over(c, now)).map(c => c.id));
-      for (const id of out) { this.went.add(id); this.byId.delete(id); this.heads.delete(id); this.circleOf.delete(id); }
+      // ((R2F-c) Only an ended process's cable stays gone while the picture lists it (went); a resting one comes back with
+      // its next touch.)
+      for (const id of out) { if (!this.byId.get(id)?.running) this.went.add(id); this.byId.delete(id); this.heads.delete(id); this.circleOf.delete(id); }
       this.cables = this.cables.filter(c => !out.has(c.id));
       if (this.L) this.place(now);
     }

@@ -416,7 +416,12 @@ if (on()) {
 // ---- doesn't fit -----------------------------------------------------------------------------------------------------
 if (on()) {
   mod.main.forgetHistories();
-  const w = await world({ pics: [picAt(1)], map: "tree", whole: false, pin: false, history: 300, size: [2200, 1200], first: true });
+  // ((R2F-c) A short file of the space's own touched last, so one fits: E9's fold has no touch of its own, so `target`,
+  // the one short own row before, is no files Inspector row any more.)
+  const p1 = picAt(1), by1 = p1.procs.find(p => p.running) ?? p1.procs[0];
+  p1.files.push({ path: "M5.md", did: "write", last: p1.at - 5, score: 1, who: [[by1.id, "write", 1, p1.at - 5]] });
+  by1.files = [...(by1.files ?? []), ["M5.md", 1, p1.at - 5]];
+  const w = await world({ pics: [p1], map: "tree", whole: false, pin: false, history: 300, size: [2200, 1200], first: true });
   await w.frame(5);
   const m = w.monitor(), PL = m.L.places, view = p => PL.show(PL.abs(p)), placed = v => /^(~\/|\$TMPDIR\/|\/)/.test(v) || v === "~" || v === "$TMPDIR";
   const own = m.F.rows.filter(r => !/^(~|\$TMPDIR|\/)/.test(r.path));

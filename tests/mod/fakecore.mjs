@@ -49,6 +49,8 @@
 //        (`folders[ID]`, a test's) is inside that protected folder; every --space asked is in `lsSpaces`.)
 //        ((T2) Each picture's space carries `home` and `tmp` (E8: absolute folders) unless
 //        the picture has them or a test sets `home`/`tmp` to null: an engine before E8.)
+//        ((R2F-c) Every picture as E9 sends it (e9Picture): a folded folder's entry the folder's own state only (`listed`:
+//        those listed themselves), at most TOUCHED touched entries (files_left, outside_left); `e8`: an engine before E9.)
 //   doctor | version
 // MODE: "ok"; "no_engine" (serve isn't running: next and seen fail with
 // no_engine, the rest work: they edit files); "missing" (no comet-core:
@@ -89,6 +91,81 @@ export function protectedOf(P, home) {
   if (m && m[0] !== home && !home.startsWith(`${m[0]}/`)) return m[0];
   return null;
 }
+
+// ((R2F-c) E9's picture rules (e9-notes.md, comet-core picture.rs at engine-e9) with E9b's (the lead, Dec 12 ~00:15,
+// e9b-briefing.md): a folded folder's entry is the folder's own state only, and a picture sends at most TOUCHED touched
+// entries, `files` and `outside` together, none touched over WINDOW_MS before its `at` (the longest History, 30 min, plus
+// the longest Row life, 5 min) but the always-sent ones (sensitive, alerted, each circle's newest); `files_left` and
+// `outside_left` count only those the cap left out.)
+export const TOUCHED = 4000, WINDOW_MS = 35 * 60 * 1000;
+// A touched entry: one with a touch (`did`) or crossed out (`gone`), not a folded folder's own, not the untouched listing.
+export const touchedOf = e => Boolean(e) && typeof e.path === "string" && !e.folded && (e.did != null || e.gone != null);
+const under = (p, d) => typeof p === "string" && p.startsWith(`${d}/`);
+/** Picture PIC (a test's, or E8's real ones) as E9's engine sends it, PIC itself changed and returned:
+ * - a folded folder's entry with entries under it in PIC (its touched files: E8 summed their touches into it) loses its
+ *   did, last, score and who unless LISTED (paths) has it (the folder itself listed, readdir: a test says so); a fold
+ *   with nothing under it keeps its own (the folder's own listing, as E9 sends it); (E9b) a fold's own touch over
+ *   WINDOW_MS before AT is dropped too;
+ * - the budget at AT (PIC's `at` when absent): sensitive and alerted entries and (E9b) each circle's newest touched entry
+ *   (by its `who` times) always, then crossed-out ones (the newest delete first), then the others whose `last` is at most
+ *   WINDOW_MS before AT (the newest first; one with no `last`, a test's shorthand, after them), TOUCHED in all, ties the
+ *   space's first, then PIC's order. One left out: a file inside a fold, an outside file and a crossed-out file or folder
+ *   have no entry; any other file or folder of a folder shown open is sent untouched (did, last, score and who dropped);
+ *   (E9b) only those the cap left out are counted, once, in files_left or outside_left (a touch past the window drops
+ *   uncounted). Trails, places, a circle's files and its `at` name only what's sent with its touch. */
+export function e9Picture(pic, { listed = new Set(), at = pic?.at } = {}) {
+  if (!pic || typeof pic !== "object") return pic;
+  const files = Array.isArray(pic.files) ? pic.files : [], outside = Array.isArray(pic.outside) ? pic.outside : [];
+  const folds = files.filter(e => e?.folded && typeof e.path === "string");
+  for (const f of folds) if (!listed.has(f.path) && files.some(x => under(x?.path, f.path))) for (const k of ["did", "last", "score", "who"]) delete f[k];
+  for (const f of folds) if (Number.isFinite(at) && Number.isFinite(f.last) && at - f.last > WINDOW_MS) for (const k of ["did", "last", "score", "who"]) delete f[k];
+  const alerted = new Set((pic.alerts ?? []).map(a => a?.path).filter(p => typeof p === "string"));
+  const all = [];
+  files.forEach((e, i) => { if (touchedOf(e)) all.push({ e, out: false, i }); });
+  outside.forEach((e, i) => { if (touchedOf(e)) all.push({ e, out: true, i }); });
+  const tie = (a, b) => Number(a.out) - Number(b.out) || a.i - b.i;
+  // ((E9b) Each circle's newest touched entry, by its `who` time (else the entry's last), always sent.)
+  const newest = new Map();
+  for (const x of all) for (const w of Array.isArray(x.e.who) ? x.e.who : []) {
+    if (!Array.isArray(w) || typeof w[0] !== "string") continue;
+    const t = Number.isFinite(w[3]) ? w[3] : Number.isFinite(x.e.last) ? x.e.last : -Infinity, b = newest.get(w[0]);
+    if (!b || t > b.t || (t === b.t && tie(x, b.x) < 0)) newest.set(w[0], { t, x });
+  }
+  const mine = new Set((pic.procs ?? []).map(pr => newest.get(pr?.id)?.x).filter(Boolean));
+  const firm = x => x.e.sensitive || alerted.has(x.e.path) || mine.has(x);
+  const always = all.filter(firm), rest = all.filter(x => !firm(x));
+  const goneT = e => typeof e.gone === "number" ? e.gone : Number.isFinite(e.last) ? e.last : -Infinity;
+  const gone = rest.filter(x => x.e.gone != null).sort((a, b) => goneT(b.e) - goneT(a.e) || tie(a, b));
+  const old = x => Number.isFinite(at) && Number.isFinite(x.e.last) && at - x.e.last > WINDOW_MS;
+  const lastT = e => Number.isFinite(e.last) ? e.last : -Infinity;
+  const others = rest.filter(x => x.e.gone == null && !old(x)).sort((a, b) => lastT(b.e) - lastT(a.e) || tie(a, b));
+  const kept = new Set(always.map(x => x.e));
+  for (const x of [...gone, ...others]) { if (kept.size >= TOUCHED) break; kept.add(x.e); }
+  const left = new Set();
+  let filesLeft = 0, outsideLeft = 0;
+  // ((E9b) Counted: only those the cap left out (a touch past the window is dropped uncounted).)
+  for (const x of all) if (!kept.has(x.e)) { left.add(x.e.path); if (x.e.gone == null && old(x)) continue; if (x.out) outsideLeft++; else filesLeft++; }
+  if (left.size) {
+    const inFold = p => folds.some(f => under(p, f.path));
+    pic.files = files.filter(e => {
+      if (!e || !left.has(e.path) || e.folded) return true;
+      if (e.gone != null || inFold(e.path)) return false;
+      for (const k of ["did", "last", "score", "who"]) delete e[k];
+      return true;
+    });
+    pic.outside = outside.filter(e => !(e && left.has(e.path) && !e.folded));
+    for (const pr of pic.procs ?? []) {
+      if (!pr || typeof pr !== "object") continue;
+      if (Array.isArray(pr.trail)) pr.trail = pr.trail.filter(s => !(Array.isArray(s) && left.has(s[0])));
+      if (Array.isArray(pr.places)) pr.places = pr.places.filter(s => !(Array.isArray(s) && left.has(s[0])));
+      if (Array.isArray(pr.files)) pr.files = pr.files.filter(f => !left.has(Array.isArray(f) ? f[0] : f));
+      if (typeof pr.at === "string" && left.has(pr.at)) pr.at = pr.trail?.length ? pr.trail[pr.trail.length - 1][0] : null;
+    }
+  }
+  pic.files_left = filesLeft;
+  pic.outside_left = outsideLeft;
+  return pic;
+}
 export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
   const line = o => JSON.stringify({ comet: 1, ...o }) + "\n";
   const err = (code, message, help = "") => ({ code: 1, stdout: line({ kind: "error", code, message, help }), stderr: "" });
@@ -128,6 +205,9 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
     run: null, noRun: false,
     // ((T2) E8: where the home and temp folders are (made-up, the fixtures' spelling), the folders `ls` lists, refusals.)
     home: "/Users/owner", tmp: "/private/var/folders/00/owner/T", dirs: {}, lsWhy: {}, noLs: false, lsCalls: [], lsSpaces: [], folders: {},
+    // ((R2F-c) E9: an engine before it (e8: pictures as the test gives them, E8's), the folded folders listed themselves
+    // (readdir: their own did, last, score and who kept).)
+    e8: false, listed: new Set(),
     // ((FW) Whole Mac's record: what the tracked terminals' processes did (procs by id, files by path, alerts), its
     // pictures (newest last) and their seq.)
     mac: { procs: new Map(), files: new Map(), alerts: [], pics: [], seq: 0, hidden: 0 },
@@ -239,6 +319,9 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
         const newer = () => { const p = newest(); return p && p.seq > after ? p : null; };
         const answer = (p, at) => {
           const pic = unfolded(JSON.parse(JSON.stringify(p)), o.unfold);
+          // ((R2F-c) As E9's engine sends it (e9Picture: a fold's own state only, the budget, files_left and outside_left),
+          // unless the engine is older (e8).)
+          if (!core.e8) e9Picture(pic, { listed: core.listed, at: at === undefined ? pic.at : at });
           // (An older comet-core, before open: no space.open or space.depth.)
           if (!core.noOpen && pic.space) pic.space = { ...pic.space, open: core.open.has(o.space), depth: o.space in core.depth ? core.depth[o.space] : depthIn(p) };
           // ((T2) E8's real places of ~ and $TMPDIR, unless the picture says or the engine is older (null).)

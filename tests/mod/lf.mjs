@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync, existsSync, mkdtempSync, rmSync, realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { join } from "node:path";
-import { world, S, op, opv, text, loadMod, MOD, HERE, RIFT, showRow } from "./harness.mjs";
+import { world, S, op, opv, text, loadMod, MOD, HERE, RIFT, showRow, obsolete } from "./harness.mjs";
 
 const scene = JSON.parse(readFileSync(join(HERE, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
 const lastPic = () => ({ ...JSON.parse(JSON.stringify(scene[scene.length - 1])), comet: 1, kind: "picture" });
@@ -101,6 +101,10 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   const E0 = m.lifeU.ends, k = [...lit].filter(r => r.members.some(touched) && Number.isFinite(E0.get(r.key))).sort((a, b) => E0.get(b.key) - E0.get(a.key))[0].key;
   // (Its pulse arrived first: a row whose light waits for it is drawn as before, its brightness too.)
   for (let i = 0; i < 100 && m.rowWaits()?.(k); i++) await w.frame(16);
+  // ((R2F-c) Round 2's list draws the rows near its view, and rows that waited for their ripples show above this one a
+  // moment on, moving it below the view (follow kept out above): those shown and it brought into view first (harness
+  // showRow), so it's drawn both times (a fall glides from the level drawn before).)
+  showRow(m, k);
   await relay(w);
   const o0 = opv(rowLife(w, k), "opacity");
   await w.frame(250);
@@ -123,6 +127,8 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   assert.equal(m.pic.seq, pic.seq, "the touch's picture taken");
   for (let i = 0; i < 30 && m.rowWaits?.()?.(k); i++) await w.frame(16);
   await w.frame();
+  // ((R2F-c) In view again after the new picture's rows.)
+  if (!rowLife(w, k)) { showRow(m, k); await w.frame(); }
   const e2 = rowLife(w, k), o2 = opv(e2, "opacity");
   assert(o2 > o1 && op(e2, "transition")[2].duration === LF.RISE_MS, `a touch: brighter at once (${o1} -> ${o2}, ${op(e2, "transition")[2].duration} ms)`);
   noErrors(w);
@@ -137,13 +143,18 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   const u0 = m.lifeU, ends = u0.ends;
   const dying = m.L.rows.filter(r => r.ticks > 0 && !r.sens && Number.isFinite(ends.get(r.key)) && w.byId(r.id)).sort((a, b) => ends.get(a.key) - ends.get(b.key))[0];
   assert(dying, "a row that will die");
-  const key = dying.key, end = ends.get(key), below = m.L.rows.filter(r => r.y > dying.y && Number.isFinite(r.y)).map(r => ({ key: r.key, y: r.y }));
-  // (A path's end: the moment Health's own count of its ticks reaches 0.)
-  const H0 = m.filters.health, p0 = dying.members.find(p => H0.endsAt(p, FAST.tick_s) === end) ?? dying.members[0], e0 = H0.endsAt(p0, FAST.tick_s);
-  assert(H0.level(p0, e0 - 1, FAST.tick_s) >= 1 && H0.level(p0, e0, FAST.tick_s) === 0, `Health.endsAt: its last tick goes then (${H0.level(p0, e0 - 1, FAST.tick_s)} -> ${H0.level(p0, e0, FAST.tick_s)})`);
+  // ((R2F-c) The rows below it on round 2b's file list (L2's places: T2's own y isn't where a row is drawn).)
+  const yAt = k => m.list?.places?.().at.get(k)?.y, key = dying.key, end = ends.get(key), y0 = yAt(key);
+  const below = m.L.rows.map(r => ({ key: r.key, y: yAt(r.key) })).filter(b => Number.isFinite(b.y) && b.y > y0);
+  // ((R2F-c) A row's end: its row life's (T2's `ends`: its newest live touch + Row life, its meter's ticks the seconds
+  // left), no longer the moment Health's count of its box's ticks reaches 0 (boxes mode's rule).)
+  const left = end - m.now();
+  assert(end === m.L.row.get(key).ends && left > 0 && dying.ticks === Math.ceil((dying.ends - m.L.now) / 1000), `its end: its row life's (${Math.round(left)} ms left, ${dying.ticks} ticks)`);
   // (A drawn comet keeps the box it's on whatever its ticks: its row never ends, so it never flickers.)
   const onRows = m.pic.procs.filter(pr => m.filters.last.procs.has(pr.id) && typeof pr.at === "string" && m.L.rowOf.has(pr.at)).map(pr => m.L.rowOf.get(pr.at));
-  assert(onRows.length > 0 && onRows.every(k => ends.get(k) === Infinity), `rows a comet is on never end (${onRows.length})`);
+  // ((R2F-c) Round 2: a comet's head stays at the root (F2), no row is a comet's own box: the rows its process touched last
+  // end by their row life too.)
+  assert(onRows.length > 0 && onRows.every(k => m.L.row.get(k)?.kind !== "file" || ends.get(k) === m.L.row.get(k).ends), `rows a comet was last on end by their row life (${onRows.length})`);
   assert(m.lifeDue != null && near(m.lifeDue - Date.now(), Math.round(end - F - m.now()), 20), `one timer, due at its window's start (${m.lifeDue - Date.now()} ms)`);
   // Just before its window: no loops.
   await w.frame(Math.max(0, Math.round(end - F - m.now()) - 30));
@@ -155,7 +166,9 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   assert(loops.every(l => l.from === 1 && l.period >= 100 && l.easing === LF.LOOP_EASE), `on and off: ${JSON.stringify(loops)}`);
   assert.deepEqual(loops.map(l => l.to), LF.lowsOf(key).slice(0, 1), "each loop down to its own low (deep: the reference's flick())");
   assert.deepEqual(loops.map(l => l.period), LF.loopsOf(key).slice(0, 1), "its own periods");
-  assert(near(opv(life, "opacity"), low) && low > 0 && t.duration <= F && t.duration > 0 && near(t.duration, end - m.now(), 40), `its life div going down to ${LF.DIE_FRAC} of its level over what's left (${opv(life, "opacity")}, ${t.duration} ms)`);
+  // ((R2F-c) Round 2 draws the row at its window's start (the life timer) and not again while its loops run natively (no
+  // travel redrawing the map): what was left then, landing at its end, between what's left now and the window.)
+  assert(near(opv(life, "opacity"), low) && low > 0 && t.duration <= F && t.duration > 0 && t.duration >= end - m.now() - 1, `its life div going down to ${LF.DIE_FRAC} of its level over what's left (${opv(life, "opacity")}, ${t.duration} ms, ${Math.round(end - m.now())} left now)`);
   assert(!(op(life, "bg")) && walk(life).some(x => opv(x, "bg") && opv(x, "border_color")), "its frame and fill inside the loops");
   const meter = w.ids(x => x.startsWith(`meter:${dying.id}~`))[0];
   if (meter) assert.deepEqual(loopsIn(w.byId(meter)).map(l => l.period), LF.loopsOf(key).slice(0, 1), "its meter flickers in step");
@@ -175,7 +188,7 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   // Its end: gone, the rows below closer up (gliding on their top springs), its loops gone with it.
   await w.frame(Math.round(end - m.now()) + 30); await w.frame(30);
   assert(!m.L.row.has(key) && !w.byId(dying.id) && !rowLife(w, key), `${key} gone at its end`);
-  const moved = below.filter(b => m.L.row.get(b.key) && m.L.row.get(b.key).y < b.y - 1);
+  const moved = below.filter(b => m.L.row.get(b.key) && yAt(b.key) < b.y - 1);
   assert(moved.length > 0 && moved.every(b => op(w.byId(`row:${b.key}`), "spring")?.[1] === "top"), `the rows below closed up on their springs (${moved.length})`);
   for (const r of m.L.rows) if (!(Number.isFinite(m.lifeU.ends.get(r.key)) && m.lifeU.ends.get(r.key) - m.now() <= F)) assert.equal(loopsIn(rowLife(w, r.key)).length, 0, `${r.key}: no loops left outside its window`);
   noErrors(w);
@@ -183,7 +196,9 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
 }
 
 // ---- Dead boxes gray: the bulb, then the row turns gray (full, the gray look), its loops gone -------------------------
-{
+// ((R2F-c) Obsolete in round 2: fold back ("Old rows fold to", contract.md) replaces Dead boxes go/gray; a dead row goes
+// unless fold back keeps its level gray (t2.mjs section 4).)
+if (obsolete("lf.mjs: Dead boxes gray, a dead row turning gray in its place (round 2's fold back replaces Dead boxes go/gray: t2.mjs's fold back)")) {
   const w = await treeWorld({ shared: { "comet.ticks": FAST, "comet.dead": "gray" } }), m = w.monitor(), F = LF.flickerMs(FAST.tick_s);
   const ends = m.lifeU.ends, r0 = m.L.rows.filter(r => r.ticks > 0 && !r.sens && !r.gray && !r.group && Number.isFinite(ends.get(r.key)) && w.byId(r.id)).sort((a, b) => ends.get(a.key) - ends.get(b.key))[0];
   assert(r0, "a lit row that will die");
@@ -209,6 +224,19 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   pass(`the dying bulb (gray): ${key} flickers down to ${LF.DIE_FRAC} of its level, then turns gray in its place at full (${kept ? `over ${LF.GRAY_MS} ms` : "drawn anew"}), no loops left`);
 }
 
+// ---- (R2F-c) round 2's gray rows (fold back keeps a tree's first levels): full in their gray look, no loops ------------
+{
+  const w = await treeWorld(), m = w.monitor();
+  m.flowFollow = () => {};
+  const last = Math.max(...[...m.lifeU.ends.values()].filter(Number.isFinite));
+  await w.frame(Math.round(last - m.now()) + 1200); await w.frame(1100);
+  const gray = m.L.rows.filter(r => r.gray && w.byId(r.id));
+  assert(gray.length > 0, `(fold back's gray rows drawn: ${gray.length})`);
+  for (const r of gray) { const life = rowLife(w, r.key); assert(life && opv(life, "opacity") === 1 && loopsIn(life).length === 0, `${r.key}: gray at full, no loops (${life && opv(life, "opacity")})`); }
+  noErrors(w);
+  pass(`round 2's gray rows (fold back): ${gray.length} drawn at full in their gray look, no loops`);
+}
+
 // ---- none while held: the pointer on the tree's rows, no flicker (the rows stay, dimmed), at once; off again, it
 // flickers again at once ---------------------------------------------------------------------------------------------
 {
@@ -231,6 +259,22 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   noErrors(w);
   pass("none while held: the pointer on a tree row stops every row's flicker at once (the rows stay, dimmed); let go (the pointing part's hold), a row still in its window flickers again at once");
 }
+// ((R2F-c) The files Inspector follows the tree's hold (muts-lf LF37): a files row in its window flickers; the pointer on a
+// tree row stops it there too.)
+{
+  const w = await treeWorld(), m = w.monitor(), F = LF.flickerMs(FAST.tick_s), ends = m.lifeU.ends;
+  m.flowFollow = () => {};
+  const fr = m.F.rows.filter(f => !f.sens && w.byId(`files-row:${f.path}`) && Number.isFinite(ends.get(f.key))).sort((a, b) => ends.get(a.key) - ends.get(b.key))[0];
+  assert(fr, "(a drawn files row that will die)");
+  const flo = () => loopsIn(kidsOf(w.byId(`files-row:${fr.path}`)).find(x => S.idOf(x) === `life:${fr.path}`)).length;
+  await w.frame(Math.round(ends.get(fr.key) - F - m.now()) + 40); await w.frame(70);
+  assert.equal(flo(), 1, `its files row flickering in its window (${fr.path})`);
+  const hk = m.L.rows.find(r => r.key !== fr.key && r.depth >= 1 && w.byId(r.id) && m.rowBox(r.key)), b = m.rowBox(hk.key);
+  await w.pointAt({ x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 });
+  assert(m.lifeHolds().tree && flo() === 0, `the pointer on a tree row (${hk.key}): the files row's flicker stops too`);
+  noErrors(w);
+  pass("the files Inspector follows the tree's hold: a files row flickering in its window stops while the pointer holds the tree");
+}
 
 // ---- the files Inspector follows: its rows dim with their tree rows (life:<path>), flicker in step, leave with go (the
 // rows below gliding up), turn gray with gray; a file never touched isn't listed in gray -------------------------------
@@ -245,32 +289,53 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
     assert(op(el, "spring")?.[1] === "top", `${f.path}: its place on a top spring`);
   }
   assert(w.byId("files-items"), "the rows in the list's items (the scroll moves them at once)");
-  // (The first file to go that has a row below it in the list living on after it.)
-  const ends = m.lifeU.ends, below = f => { const i = m.F.rows.findIndex(x => x.path === f.path); return m.F.rows.slice(i + 1).filter(x => w.byId(`files-row:${x.path}`) && ends.get(x.key) > ends.get(f.key) + 50).map(x => x.path); };
-  const f0 = [...rows].filter(f => !m.L.row.get(f.key)?.group && Number.isFinite(ends.get(f.key)) && below(f).length).sort((a, b) => ends.get(a.key) - ends.get(b.key))[0];
-  assert(f0, "a file to go with a row below it that lives on");
-  const end = ends.get(f0.key), after = below(f0);
-  await w.frame(Math.round(end - F - m.now()) + 40); await w.frame(70);
-  const fl = kidsOf(w.byId(`files-row:${f0.path}`)).find(x => S.idOf(x) === `life:${f0.path}`);
-  assert.deepEqual(loopsIn(fl).map(l => l.period), LF.loopsOf(f0.key).slice(0, 1), "its files row flickers in step with its tree row");
-  const tops = new Map(after.map(p => [p, opv(w.byId(`files-row:${p}`), "top")]));
-  await w.frame(Math.round(end - m.now()) + 30); await w.frame(30);
-  assert(!m.F.rows.some(x => x.path === f0.path), `${f0.path} left the list with its tree row (go)`);
-  const up = after.filter(p => w.byId(`files-row:${p}`) && opv(w.byId(`files-row:${p}`), "top") < tops.get(p));
-  assert(up.length > 0 && up.every(p => op(w.byId(`files-row:${p}`), "spring")?.[1] === "top"), `the rows below moved up on their springs, no jump (${up.length})`);
   noErrors(w);
-  // Gray: the whole space laid out; files never touched aren't rows.
-  // (A file the space lists that nothing touched: a gray row in the tree, no row in the files Inspector.)
+  // ((R2F-c) Leaving with go, round 2's rows: every row lives its row life from its last touch and the list is alerts
+  // first, then newest first, so the row that goes is the oldest, at the bottom, and the rows that glide up are those
+  // below an alert that goes (no undying rows: its row life too). So: rg read a sensitive key 3 s ago (an alert, first in
+  // the list), cargo wrote eight files after it; the oldest of them flickers in step with its tree row and goes; the
+  // alert's row goes, and the rows below it glide up on their springs.)
+  {
+    const p0 = lastPic(), cargo = { ...p0.procs.find(pr => pr.id.endsWith("/cargo")), running: true, ended: null }, at = p0.at;
+    const rg = { ...cargo, id: `${cargo.id}/rg`, pid: 4242, name: "rg", parent: cargo.id, argv: ["rg", "key"] };
+    const made = Array.from({ length: 8 }, (_, i) => ({ path: `src/m${i}.rs`, did: "write", last: at - 2500 + i * 300, score: 1, who: [[cargo.id, "write", 1, at - 2500 + i * 300]] }));
+    const key = { path: "~/.ssh/id_test", did: "read", last: at - 3000, score: 1, sensitive: true, who: [[rg.id, "read", 1, at - 3000]] };
+    const pb = { ...p0, files: made, outside: [key], alerts: [{ path: key.path, proc: rg.id, at: at - 3000 }], unseen: 1,
+      procs: [{ ...cargo, trail: [["src/m7.rs", at - 400]], places: [] }, { ...rg, trail: [[key.path, at - 3000]], places: [] }] };
+    const w2 = await world({ pics: [pb], map: "tree", whole: false, pin: false, shared: { "comet.ticks": FAST } });
+    await w2.frame();
+    const m2 = w2.monitor(), ends = m2.lifeU.ends, F2 = m2.F.rows;
+    assert(F2[0]?.path === key.path && F2.length === 9 && F2.every(x => w2.byId(`files-row:${x.path}`)), `the alert first, then the eight newest first (${F2.map(x => x.path)})`);
+    const f0 = F2[F2.length - 1], end = ends.get(f0.key);
+    assert(f0.path === "src/m0.rs" && Number.isFinite(end), "the oldest at the bottom, its end its row life's");
+    await w2.frame(Math.round(end - F - m2.now()) + 40); await w2.frame(70);
+    const fl = kidsOf(w2.byId(`files-row:${f0.path}`)).find(x => S.idOf(x) === `life:${f0.path}`);
+    assert.deepEqual(loopsIn(fl).map(l => l.period), LF.loopsOf(f0.key).slice(0, 1), "its files row flickers in step with its tree row");
+    const after = ["src/m7.rs", "src/m6.rs", "src/m5.rs", "src/m4.rs", "src/m3.rs"], tops = new Map(after.map(q => [q, opv(w2.byId(`files-row:${q}`), "top")]));
+    assert(m2.F.rows[0]?.path === key.path && after.every(q => Number.isFinite(tops.get(q))), "(the alert still first)");
+    await w2.frame(Math.round(end - m2.now()) + 30); await w2.frame(30);
+    assert(!m2.F.rows.some(x => x.path === f0.path), `${f0.path} left the list with its tree row (go)`);
+    assert(!m2.F.rows.some(x => x.path === key.path), "the alert's row went too (its row life: no undying rows)");
+    const up = after.filter(q => w2.byId(`files-row:${q}`) && opv(w2.byId(`files-row:${q}`), "top") < tops.get(q));
+    assert(up.length === after.length && up.every(q => op(w2.byId(`files-row:${q}`), "spring")?.[1] === "top"), `the rows below it moved up on their springs, no jump (${up.length})`);
+    noErrors(w2);
+  }
+  // ((R2F-c) Round 2's untouched files: a folder opened by hand lists its entries from comet-core's ls (T2's listed rows,
+  // replacing Dead boxes gray's whole space): an untouched file there is a row in the tree, none in the files Inspector.)
   const gp = lastPic();
   gp.files.push({ path: "src/never-touched.rs", folder: false });
-  const g = await world({ pics: [gp], map: "tree", whole: false, pin: false, shared: { "comet.ticks": FAST, "comet.dead": "gray", [`comet.tree.open.${RIFT}`]: { src: true } } });
+  const g = await world({ pics: [gp], map: "tree", whole: false, pin: false, shared: { "comet.ticks": FAST } });
+  g.core.dirs[`${gp.space.folder}/src`] = [{ name: "never-touched.rs", dir: false }, { name: "main.rs", dir: false }];
   await g.frame();
   const gm = g.monitor(), pic = gm.pic;
+  // (src/ closed, then opened by hand (t2.mjs's toggleRow): its ls asked, listed.)
+  S.call(g.root, "event", cx => { gm.toggleRow(gm.L.row.get("src"), cx); gm.toggleRow(gm.L.row.get("src"), cx); });
+  await g.frame(); await g.frame(20); await g.frame(20);
   const byPath = new Map([...pic.files, ...pic.outside].map(e => [e.path, e]));
-  assert(gm.L.rowOf.has("src/never-touched.rs") && gm.L.row.get(gm.L.rowOf.get("src/never-touched.rs")).gray, "the untouched file laid out gray in the tree");
+  assert(gm.L.row.get("src/never-touched.rs")?.listed, "the untouched file listed in the tree (src opened by hand: its ls)");
   assert(gm.F.rows.length > 0 && !gm.F.rows.some(f => f.path === "src/never-touched.rs") && gm.F.rows.every(f => { const e = byPath.get(f.path); return e && (e.did || e.gone || e.sensitive || (Array.isArray(e.who) && e.who.length)); }), "gray: only touched files listed");
   noErrors(g);
-  pass(`the files Inspector follows: ${rows.length} rows with life divs at their tree rows' brightness, flickering in step, a file whose tree row went leaving (the rows below gliding up on their springs); gray lists only touched files`);
+  pass(`the files Inspector follows: ${rows.length} rows with life divs at their tree rows' brightness, on top springs; a file whose tree row went leaving, flickering in step first; an alert's row going, the rows below it gliding up on their springs; an untouched file listed in the tree is no files row, only touched files are`);
 }
 
 // ---- the warm loop in tree mode (the lead's 10-minute CPU run on the PC): laid out again each second only while a row can
@@ -279,14 +344,16 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   const w = await treeWorld(), m = w.monitor();
   assert(m.warm(), "warm while rows live on their ticks");
   // (Every path's ticks run out, a comet's own box's too: it stays, at 0 ticks, dim and still.)
-  const H = m.filters.health, last = Math.max(...m.L.rows.flatMap(r => r.members.map(p => H.endsAt(p, FAST.tick_s))).filter(Number.isFinite));
+  // ((R2F-c) Round 2: a row ends with its row life (T2's ends, LF's lifeU.ends), not when its box's ticks run out.)
+  const last = Math.max(...[...m.lifeU.ends.values()].filter(Number.isFinite));
   await w.frame(Math.round(last - m.now()) + 1200); await w.frame(1100);
   const pic = m.pic, now = m.now(), recent = [...pic.files, ...pic.outside].some(f => f.last && now - f.last < LK.FADE_MS);
   assert(recent, "a touch still within the boxes' 30 s fade");
   assert(!m.filters.last.decaying, "no box losing ticks any more");
-  // (The folders over an unseen alert keep its ticks, still: they never end, so they never flicker.)
+  // ((R2F-c) Round 2, "no undying rows" (contract.md round 2): nothing is exempt from row life, an alert's rows neither (the
+  // alert stays counted in the chip and listed in history until seen); only / and the space's row always stay.)
   const still = m.L.rows.filter(r => LF.lives(r) && r.ticks > 0);
-  assert(still.every(r => m.lifeU.ends.get(r.key) === Infinity) && loopsIn(w.tree().root).length === 0, `rows over an alert never end, no flicker (${still.length})`);
+  assert(still.every(r => (r.pinned || r.space != null) && m.lifeU.ends.get(r.key) === Infinity) && loopsIn(w.tree().root).length === 0, `only / and the space's row live on, never ending, no flicker (${still.map(r => r.key)})`);
   // (Its own rule, not a comet's place: with no comet on it, the alert's box and its folders still never end.)
   const alertPath = m.pic.alerts.find(a => a?.path)?.path, gone = { ...JSON.parse(JSON.stringify(m.pic)), seq: m.pic.seq + 1 };
   for (const pr of gone.procs) pr.at = null;
@@ -294,15 +361,16 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   for (let i = 0; i < 6 && m.pic?.seq !== gone.seq; i++) await w.frame(100);
   await w.frame();
   assert(m.pic.seq === gone.seq && !m.pic.procs.some(pr => pr.at === alertPath), "no comet on the alert's box");
-  const overAlert = m.L.rows.filter(r => LF.lives(r) && r.ticks > 0 && alertPath.startsWith(r.key));
-  assert(overAlert.length > 0 && overAlert.every(r => m.lifeU.ends.get(r.key) === Infinity), `the folders over an unseen alert never end (${overAlert.map(r => r.key)})`);
+  const overAlert = m.L.rows.filter(r => LF.lives(r) && r.ticks > 0 && alertPath.startsWith(r.key) && !r.pinned && r.space == null);
+  assert(overAlert.length === 0, `no undying rows: the folders over the alert ended with their row life (${overAlert.map(r => r.key)})`);
   assert.equal(m.warm(), false, "tree mode: not warm (nothing on the map can change)");
-  // Each rule alone keeps it warm: an ended process within its KEEP, a touch within its cable's rest, a box losing ticks
-  // on a drawn row; none of them, not warm.
+  // Each rule alone keeps it warm: a box losing ticks on a drawn row; none of them, not warm. ((R2F-c) Not an ended
+  // process within its KEEP nor a touch within its cable's rest any more: a cable that ends or rests fades out by the
+  // flow's own frames, so neither costs a layout.)
   const old = { procs: [], files: [{ path: "x", last: now - 60000 }], outside: [], alerts: [] };
   assert.equal(m.lifeWarm(now, old), false, "nothing new: not warm");
-  assert.equal(m.lifeWarm(now, { ...old, procs: [{ id: "p", ended: now - 1000, running: false }] }), true, "an ended process within its KEEP: warm");
-  assert.equal(m.lifeWarm(now, { ...old, files: [{ path: "x", last: now - 1000 }] }), true, "a touch within its cable's rest: warm");
+  assert.equal(m.lifeWarm(now, { ...old, procs: [{ id: "p", ended: now - 1000, running: false }] }), false, "an ended process within its KEEP: not warm (R2F-c)");
+  assert.equal(m.lifeWarm(now, { ...old, files: [{ path: "x", last: now - 1000 }] }), false, "a touch within its cable's rest: not warm (R2F-c)");
   const V0 = m.filters.last, row0 = m.L.rows.find(r => LF.lives(r));
   m.filters.last = { ...V0, decaying: true };
   const t0 = row0.ticks;
@@ -315,7 +383,7 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   await w.frame(1100); await w.frame(1100);
   assert.equal(lays, 0, "no layout a second for the 30 s fade");
   noErrors(w);
-  pass("the warm loop in tree mode: once every timed row has gone, no layout a second though the last touch is within the boxes' 30 s fade (laid out only while a row, a cable, an ended process or a held box can change)");
+  pass("the warm loop in tree mode: once every timed row has gone, no layout a second though the last touch is within the boxes' 30 s fade (laid out only while a row or a held box can change; (R2F-c) not for an ended process or a cable's rest)");
 }
 
 // ---- one timer at most, none when nothing dies: ticks stopped (no loops, no timer); boxes mode has none ---------------

@@ -36,6 +36,8 @@ import { ICON } from "./look.js";
 import { placeOf, keptOf, boundsOf, dragged, freeOf, sideFacing, under, edgeOut, offRoom, gripIds, onScreen, onGrid, chipOf, chipEl, slotEl, SLOT_DIM } from "./panel.js";
 // (FI) The files Inspector.
 import { filesRows, filesInspector, filesChipEl, filesWindow, filesBoxH, filesAnchor, filesTopOf, filesIds, FILES_W, FILES_W_PANE, FILES_H_LEAST, FILES_GAP } from "./files.js";
+// ((R2F-c) The picture's budget: the touched files comet-core left out.)
+import { leftOf } from "./files.js";
 // (FS) A panel dragged or resized snaps to the dots the canvas shows.
 import { snapped } from "./snap.js";
 import { mapContent, circlesContent, tailsContent, metersContent, notice, topBar, hintLine, inspector, rowPills, inspectorIds, stripEl, nestEl, menuEl, MENU_ROW, kindMenu, lookMenu, LOOK_ROW, FILTER_KINDS, listBoxH, listWindow, listSeen, LIST_STEP, LIST_TOP, listRowY, listDotX, headQ, pathPaint } from "./draw.js";
@@ -46,7 +48,6 @@ import { treeContent, treeMetersContent, listRows, listMeters } from "./treedraw
 // ((L2) Tree mode on any screen: the file list, the strips, the text size (list.js, screen.js).)
 import { List } from "./list.js";
 import { endsOf, flickerMs, nextLife, lives, LATER_MS, LIFE_PAST, LEFTOVER_MS } from "./life.js";
-import { REST_MS } from "./comets.js";
 import { unseenAlerts } from "./view.js";
 import { Hues } from "./hues.js";
 import { tries, familyOf, tryOn, fadeOf, widthOf } from "./comets.js";
@@ -2461,11 +2462,10 @@ export class Monitor {
   // ((LF, the lead's 10-minute CPU run on the PC, Dec 11: after the last picture nothing changed on screen from +9 s to
   // +32 s while the boxes' 30 s fade by age kept the warm loop laying out and drawing each second) In tree mode a row's
   // brightness is its ticks' (life.js), not its age's: the map is laid out again each second only while something on it
-  // can change: a drawn row still living on its ticks (dimming, its meter gliding; dying), a cable within its process's
-  // rest (REST_MS: it goes at a layout), an ended process within its KEEP, a box held at 0 ticks let go (H2).)
-  lifeWarm(now, pic) {
-    if (pic.procs.some(p => p.ended && !p.running && now - p.ended < 6000)) return true;
-    if ([...pic.files, ...pic.outside].some(f => f.last && now - f.last < REST_MS + 1000)) return true;
+  // can change: a drawn row still living on its ticks (dimming, its meter gliding; dying), a box held at 0 ticks let go
+  // (H2). ((R2F-c) No more for an ended process within its KEEP (6 s, the old dim cable's) or a touch within its cable's
+  // rest: a cable that ends or rests fades out and goes by the flow's own frames (flow.js), so neither costs a layout.)
+  lifeWarm(_now, _pic) {
     if (this.filters.last?.decaying && (this.L?.rows ?? []).some(r => lives(r) && r.ticks > 0)) return true;
     return this.filters.letGo(this.pointed());
   }
@@ -3561,10 +3561,12 @@ export class Monitor {
     const box = filesBoxH(this.filesAt().h), half = on ? halfSizes(box - 2 * FILES_GAP, true) : null;
     const W = filesWindow(rows.length, half ? half.live : box, filesTopOf(rows, this.filesScroll, here));
     this.filesScroll = filesAnchor(rows, W.top, here);
-    if (!half) return { rows, list: W, half: null };
+    // ((R2F-c) The touched files comet-core left out of the picture (its budget), for the head's badge.)
+    const left = this.treeOn() ? leftOf(this.pic) : null;
+    if (!half) return { rows, list: W, half: null, left };
     const hist = this.histHeld("files", this.histFiles()).map(h => ({ ...h, view: this.pathView(h.path, h.space) })), hlist = halfWindow(hist.length, half.hist, halfTopOf(hist, this.histScroll.files, here, h => h.path), true);
     this.histScroll.files = halfAnchor(hist, hlist.top, here, h => h.path);
-    return { rows, list: W, half, hist, hlist };
+    return { rows, list: W, half, hist, hlist, left };
   }
   // Its rows worked out again and drawn (a row no longer built: its hover ended, GPUI tells no exit for a part gone); the
   // slots drawn again when how bright they are changed. Nothing while not in tree mode (once as it ends).
@@ -3628,6 +3630,8 @@ export class Monitor {
       case "files-hist": case "files-hist-list": return this.histHint(it);
       case "files-head": return { text: it.n ? `Files: the ${num(it.n)} the map shows, alerts first, then the newest touch first` : "Files: none on the map yet (a file shows here when a comet touches it)", click: null };
       case "files-list": return { text: `Files: every file the map shows (${num(it.n ?? 0)}) \u00b7 Scroll: more`, click: null };
+      // ((R2F-c, E9) The budget's badge (the head's or the strip's): the numbers as the picture has them.)
+      case "files-left": return { text: `comet-core sends the newest ${num(it.sent ?? 0)} touched files; ${num(it.n ?? 0)} older ones aren't shown`, click: null };
       case "files-row": {
         const r = (this.F?.rows ?? []).find(x => x.path === it.path);
         if (!r) return { text: shown(this.pathView(it.path)), click: null };
