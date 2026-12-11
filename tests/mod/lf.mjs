@@ -55,11 +55,11 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   assert(LF.LOOP_LOW >= 0.5 && LF.LOOP_LOW < 1, "each loop narrow");
   const rows = [{ key: "", parent: null, members: [] }, { key: "src", parent: "", members: ["src/x"] }, { key: "src/a.rs", parent: "src", members: ["src/a.rs"] },
     { key: "src/b.rs", parent: "src", members: ["src/b.rs"] }, { key: "doc", parent: "", members: ["doc/z"] }];
-  const ends = { "src/x": 100, "src/a.rs": 400, "src/b.rs": 250, "doc/z": Infinity };
+  const ends = { "src/x": 100, "src/a.rs": 250, "src/b.rs": 400, "doc/z": Infinity };
   const E = LF.endsOf({ rows }, p => ends[p] ?? Infinity);
-  assert(E.get("src/a.rs") === 400 && E.get("src/b.rs") === 250 && E.get("src") === 400 && E.get("") === Infinity && E.get("doc") === Infinity, `a folder ends with the last of what's under it: ${[...E]}`);
+  assert(E.get("src/a.rs") === 250 && E.get("src/b.rs") === 400 && E.get("src") === 400 && E.get("") === Infinity && E.get("doc") === Infinity, `a folder ends with the last of what's under it: ${[...E]}`);
   const L = { rows: rows.map(r => ({ ...r, ticks: 5, sens: false, gray: false })) }, u = { now: 0, ends: E, flicker: 150 };
-  assert.deepEqual(LF.nextLife(L, u), { at: 100, death: false }, "the next moment: b.rs's window (250 - 150)");
+  assert.deepEqual(LF.nextLife(L, u), { at: 100, death: false }, "the next moment: a.rs's window (250 - 150)");
   assert.deepEqual(LF.nextLife(L, { ...u, now: 120 }), { at: 250, death: true }, "in its window: its end");
   assert.equal(LF.nextLife(L, { ...u, flicker: 0 }), null, "ticks stopped: no next moment");
   assert.deepEqual(LF.nextLife(L, { ...u, now: 120, holds: true }), null, "the tree held: nothing dies meanwhile");
@@ -78,6 +78,7 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
     assert.equal(opv(row, "opacity"), undefined, `${r.key}: the row's own div keeps no level of its own (the pointing part's)`);
     assert(opv(life, "bg") && opv(life, "border_color") && !opv(row, "bg") && !opv(row, "border_color"), `${r.key}: its fill and frame in the life div, not on the row's own`);
     assert(text(life).length > 0, `${r.key}: its name in the life div`);
+    if (r.parent != null) assert(kidsOf(row).length >= 3 && S.idOf(kidsOf(row).at(-1)) === `life:${r.key}`, `${r.key}: its guides hang from its own div, outside its life div`);
     const { o, t } = lifeOfEl(life);
     assert(near(o, LF.levelOf(r.goal)), `${r.key}: its brightness by its meter's goal (${o} vs ${LF.levelOf(r.goal)})`);
     assert(t && t[1] === "opacity" && t[2].easing === "linear", `${r.key}: a native opacity transition`);
@@ -128,6 +129,9 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   const dying = m.L.rows.filter(r => r.ticks > 0 && !r.sens && Number.isFinite(ends.get(r.key)) && w.byId(r.id)).sort((a, b) => ends.get(a.key) - ends.get(b.key))[0];
   assert(dying, "a row that will die");
   const key = dying.key, end = ends.get(key), below = m.L.rows.filter(r => r.y > dying.y && Number.isFinite(r.y)).map(r => ({ key: r.key, y: r.y }));
+  // (A drawn comet keeps the box it's on whatever its ticks: its row never ends, so it never flickers.)
+  const onRows = m.pic.procs.filter(pr => m.filters.last.procs.has(pr.id) && typeof pr.at === "string" && m.L.rowOf.has(pr.at)).map(pr => m.L.rowOf.get(pr.at));
+  assert(onRows.length > 0 && onRows.every(k => ends.get(k) === Infinity), `rows a comet is on never end (${onRows.length})`);
   assert(m.lifeDue != null && near(m.lifeDue - Date.now(), Math.round(end - F - m.now()), 20), `one timer, due at its window's start (${m.lifeDue - Date.now()} ms)`);
   // Just before its window: no loops.
   await w.frame(Math.max(0, Math.round(end - F - m.now()) - 30));
@@ -141,6 +145,15 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   assert(!(op(life, "bg")) && walk(life).some(x => opv(x, "bg") && opv(x, "border_color")), "its frame and fill inside the loops");
   const meter = w.ids(x => x.startsWith(`meter:${dying.id}~`))[0];
   if (meter) assert.deepEqual(loopsIn(w.byId(meter)).map(l => l.period), LF.loopsOf(key), "its meter flickers in step");
+  // Its life div drawn anew mid-way (scrolled back into view, say): at the brightness it has now in its window (Herdr takes
+  // a new element's first value at once), the rest of the way a render LATER_MS on.
+  m.lifeWas.rows = new Map();
+  S.call(w.root, "event", cx => m.canvas.redraw({ world: true }, cx));
+  await w.frame();
+  const fresh = opv(rowLife(w, key), "opacity");
+  assert(fresh > LF.DIE_END.go && fresh < LF.levelOf(m.L.row.get(key).goal) && m.lifeDue != null && m.lifeDue - Date.now() <= LF.LATER_MS, `drawn anew: part way down (${fresh}), its target a render later (${m.lifeDue - Date.now()} ms)`);
+  await w.frame(LF.LATER_MS + 5);
+  assert.equal(opv(rowLife(w, key), "opacity"), LF.DIE_END.go, "then on its way down");
   // Its end: gone, the rows below closer up (gliding on their top springs), its loops gone with it.
   await w.frame(Math.round(end - m.now()) + 30); await w.frame(30);
   assert(!m.L.row.has(key) && !w.byId(dying.id) && !rowLife(w, key), `${key} gone at its end`);
@@ -178,23 +191,23 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   pass(`the dying bulb (gray): ${key} flickers down to ${LF.DIE_END.gray}, then turns gray in its place at full (${kept ? `over ${LF.GRAY_MS} ms` : "drawn anew"}), no loops left`);
 }
 
-// ---- none while held: the pointer on the tree's rows, no flicker (the rows stay, dimmed); off again, it flickers ------
+// ---- none while held: the pointer on the tree's rows, no flicker (the rows stay, dimmed), at once; off again, it
+// flickers again at once ---------------------------------------------------------------------------------------------
 {
   const w = await treeWorld(), m = w.monitor(), F = LF.flickerMs(FAST.tick_s);
   const ends = m.lifeU.ends, rows = m.L.rows.filter(r => r.ticks > 0 && !r.sens && Number.isFinite(ends.get(r.key)) && w.byId(r.id)).sort((a, b) => ends.get(a.key) - ends.get(b.key));
   const r0 = rows[0], hold = m.L.rows.find(r => r.key !== r0.key && w.byId(r.id) && !Number.isFinite(ends.get(r.key))) ?? rows[rows.length - 1];
   const spot = k => { const r = m.L.row.get(k), v = m.canvas.v; return { x: (r.x + Math.min(r.w / 2, 80) - v.x) * v.z, y: (r.y + r.h / 2 - v.y) * v.z }; };
+  await w.frame(Math.round(ends.get(r0.key) - F - m.now()) + 40); await w.frame(70);
+  assert.equal(loopsIn(rowLife(w, r0.key)).length, 3, `${r0.key} flickering`);
   await w.pointAt(spot(hold.key));
   assert(m.lifeHolds().tree, "the pointer on a tree row holds the tree");
-  await w.frame(Math.round(ends.get(r0.key) - F - m.now()) + 60); await w.frame(70);
-  assert(m.L.row.has(r0.key) && rowLife(w, r0.key), `${r0.key} in its window, still there`);
-  assert.equal(loopsIn(w.tree().root).length, 0, "held: no flicker anywhere in the tree");
-  assert(opv(rowLife(w, r0.key), "opacity") > 0, "it stays, dimmed");
+  assert.equal(loopsIn(w.tree().root).length, 0, "held: no flicker anywhere in the tree, at once");
+  assert(m.L.row.has(r0.key) && opv(rowLife(w, r0.key), "opacity") > 0, `${r0.key} stays, dimmed`);
   await w.leaveCanvas();
-  await w.frame(16);
-  if (ends.get(r0.key) > m.now() + 20) assert.equal(loopsIn(rowLife(w, r0.key)).length, 3, "let go: it flickers again");
+  assert.equal(loopsIn(rowLife(w, r0.key)).length, 3, "let go: it flickers again at once");
   noErrors(w);
-  pass("none while held: the pointer on a tree row stops every row's flicker (the rows stay, dimmed); let go, a row still in its window flickers");
+  pass("none while held: the pointer on a tree row stops every row's flicker at once (the rows stay, dimmed); let go, a row still in its window flickers again at once");
 }
 
 // ---- the files Inspector follows: its rows dim with their tree rows (life:<path>), flicker in step, leave with go (the
