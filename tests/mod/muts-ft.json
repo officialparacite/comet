@@ -242,13 +242,13 @@
  [
   "F41 the world drawn as boxes in tree mode",
   "main.js",
-  "    if (this.L?.mode === \"tree\") return treeContent(this.L, { sel: this.sel, view: this.canvas.view(), fade: this.fadeHook(), waits: this.rowWaits(), was: this.rowsWas ??= new Map() });\n",
+  "    if (this.L?.mode === \"tree\") return treeContent(this.L, { sel: this.sel, view: this.canvas.view(), fade: this.fadeHook(), waits: this.rowWaits(), was: this.rowsWas ??= new Map(), life: this.lifeUi(\"rows\", _cx) });\n",
   ""
  ],
  [
   "F42 no meters in tree mode",
   "main.js",
-  "if (this.L?.mode === \"tree\") return treeMetersContent(this.L, { view: this.canvas.view(), fade: this.fadeHook(), waits: this.rowWaits(), was: this.metersWas ??= new Map() }); return",
+  "if (this.L?.mode === \"tree\") return treeMetersContent(this.L, { view: this.canvas.view(), fade: this.fadeHook(), waits: this.rowWaits(), was: this.metersWas ??= new Map(), life: this.lifeUi(\"meters\", _cx) }); return",
   "if (this.L?.mode === \"tree\") return div(); return"
  ],
  [
@@ -338,7 +338,7 @@
  [
   "F57 no rows drawn",
   "treedraw.js",
-  "    kids.push(rowEl(wait ? asBefore(r, ui.was) : r, above, V, r.id === sel, ui.fade));\n",
+  "    kids.push(rowEl(wait ? asBefore(r, ui.was) : r, above, V, r.id === sel, ui.fade, lifeOf(r, lu)));\n",
   ""
  ],
  [

@@ -44,13 +44,13 @@
  [
   "FI7 no alert triangle",
   "files.js",
-  "if (r.sens) el = el.child(svg(ICON.alert)",
-  "if (false) el = el.child(svg(ICON.alert)"
+  "if (r.sens) parts.push(svg(ICON.alert)",
+  "if (false) parts.push(svg(ICON.alert)"
  ],
  [
   "FI8 the kinds' icons not in the toucher's colour",
   "files.js",
-  ".child(svg(KIND_ICON[x.k]).flex_none().size(KIND_S).text_color(r.color))",
+  ".child(svg(KIND_ICON[x.k]).flex_none().size(KIND_S).text_color(color))",
   ".child(svg(KIND_ICON[x.k]).flex_none().size(KIND_S).text_color(MUTED))"
  ],
  [
@@ -62,8 +62,8 @@
  [
   "FI10 rows placed without the scroll",
   "files.js",
-  ".absolute().left(0).top(i * FILES_STEP - W.top)",
-  ".absolute().left(0).top(i * FILES_STEP)"
+  ".child(div().id(\"files-items\").absolute().left(0).top(-W.top)",
+  ".child(div().id(\"files-items\").absolute().left(0).top(0)"
  ],
  [
   "FI11 the wheel doesn't scroll",

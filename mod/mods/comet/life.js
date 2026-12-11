@@ -1,0 +1,143 @@
+// The rows' life in tree mode (part LF of the flow redesign's phase 2, contract.md "Phase 2": smooth dimming, the dying
+// flicker, the files Inspector following go/gray; the reference: ~/.local/state/comet-dev/manim/real_view.py flick() and
+// its rows, s07_life.py's Life). Pure: no Herdr calls; treedraw.js and files.js draw with it, main.js times it.
+// - A row's brightness follows its life (its ticks against the most a box holds, as its meter): LIFE_LOW at none left,
+//   full at the most. It glides, never steps: each layout gives it the brightness its meter's goal (the ticks a second on)
+//   says and a native opacity transition takes it there over LIFE_MS (the second the meters glide over), on a div of its
+//   own with a stable id (`life:<key>`) inside the row, holding the row's frame, fill and parts (and inside the meter,
+//   its colour), so the pointing part's level on the row's own div multiplies with it. A touch brightens it at once (a
+//   rise has no glide: the flash), a sensitive row (red), a gray one and one without ticks stay full.
+// - The dying bulb: over a row's last FLICKER (min(1.5 s, 3 ticks)) its brightness transitions down to DIE_END (Dead
+//   boxes go: 0; gray: a little, the gray look takes over) while three nested opacity loops of uneven periods (from its
+//   key, >= 100 ms, each narrow) flicker it; then it goes (the layout leaves it out: the rows below close up on their
+//   springs) or turns gray. Loops only while a row dies, never left in the tree; none while held (the pointer holds the
+//   tree's rows: they stay, dimmed) or for a sensitive row.
+// - A row's end (ENDS): when its last member's ticks run out (view.js Health.endsAt), a folder row's the last of
+//   everything under it; Infinity when the ticks are stopped or nothing it stands for has a known end.
+import { div } from "gpui-kit";
+
+// The least brightness of a lit row (its ticks all but gone); full at the most a box holds.
+export const LIFE_LOW = 0.45;
+// A fall's glide (ms, linear: the meters' second); a rise's (at once: the touch's flash); a row coming back gray.
+export const LIFE_MS = 1000, RISE_MS = 0, GRAY_MS = 300;
+// The dying window: the last FLICKER_TICKS ticks, FLICKER_MAX ms at the most.
+export const FLICKER_MAX = 1500, FLICKER_TICKS = 3;
+// Where the dying brightness ends: Dead boxes go (the row then leaves), gray (the gray row then shows).
+export const DIE_END = Object.freeze({ go: 0, gray: 0.25 });
+// The loops: their low point (each narrow: 1 to LOOP_LOW and back), the periods' least and their spread (ms).
+export const LOOP_LOW = 0.6, LOOP_MIN = 110, LOOP_SPAN = 170, LOOPS = 3;
+// A dying row's div drawn for the first time gets the rest of its way a render later (Herdr takes a new element's first
+// value at once, so a target given then would jump).
+export const LATER_MS = 60;
+// A row's end's layout this long after it (ms): its last tick surely gone by then (a timer can fire a little early).
+export const LIFE_PAST = 8;
+
+const clamp01 = v => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1);
+/** The dying window's length (ms) for comet.ticks' TICK_S (s a tick; null: stopped, nothing dies). */
+export const flickerMs = tickS => (Number.isFinite(tickS) && tickS > 0 ? Math.min(FLICKER_MAX, FLICKER_TICKS * tickS * 1000) : 0);
+/** The brightness of a life at FRAC of the most a box holds (0..1). */
+export const levelOf = frac => LIFE_LOW + (1 - LIFE_LOW) * clamp01(frac);
+/** Whether row R has a life to dim with: ticks known, not sensitive, not gray. */
+export const lives = r => Boolean(r) && r.ticks != null && !r.sens && !r.gray;
+/** Row R's brightness from its life: its meter's goal (the ticks a second on), else its meter; full without a life. */
+export function rowLevel(r) {
+  if (!lives(r)) return 1;
+  const g = Number.isFinite(r.goal) ? r.goal : r.meter;
+  return levelOf(Number.isFinite(g) ? g : 0);
+}
+
+// A key's hash (FNV-1a, 32 bits): each row's own loop periods, the same for its row, its meter and its files rows.
+function hashOf(s) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h >>> 0;
+}
+/** Row KEY's loops: LOOPS periods (ms, each >= LOOP_MIN, uneven: one in each third of the spread), the same every time
+ * for one key. */
+export function loopsOf(key) {
+  let h = hashOf(String(key ?? ""));
+  const out = [], step = LOOP_SPAN / LOOPS;
+  for (let i = 0; i < LOOPS; i++) {
+    out.push(LOOP_MIN + Math.round(i * step + ((h & 0xffff) / 0xffff) * step));
+    h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) >>> 0;
+  }
+  return out;
+}
+
+/** Each row's end in tree layout L (Map key -> ms): ENDS_AT(path) for its members (Infinity: none known), a folder's the
+ * latest of its rows below; worked out once per layout and end function (kept with L). */
+const ENDS = new WeakMap();
+export function endsOf(L, endsAt) {
+  if (!L || !Array.isArray(L.rows) || typeof endsAt !== "function") return null;
+  const got = ENDS.get(L);
+  if (got && got.fn === endsAt) return got.map;
+  const map = new Map(), below = new Map();
+  for (let i = L.rows.length - 1; i >= 0; i--) {
+    const r = L.rows[i];
+    let e = below.get(r.key) ?? -Infinity;
+    for (const p of r.members ?? []) { const t = endsAt(p); if (t > e) e = t; }
+    if (!(e > -Infinity)) e = Infinity;
+    map.set(r.key, e);
+    if (r.parent != null && e > (below.get(r.parent) ?? -Infinity)) below.set(r.parent, e);
+  }
+  ENDS.set(L, { fn: endsAt, map });
+  return map;
+}
+
+// Whether U holds row R (the pointer on the tree holds its rows; H2's held rows at 0 ticks).
+const heldIn = (r, u) => Boolean(r?.held) || (typeof u?.holds === "function" ? Boolean(u.holds(r.key)) : Boolean(u?.holds));
+/**
+ * Row R's life as drawn now in one layer: {level (its opacity's target), ms (the transition's duration), dying (null, or
+ * {left: ms to its end, loops})}. U (main.js lifeUi, one per layer and render): {now (ms, the monitor's clock), ends
+ * (endsOf's map), flicker (ms), dead ("go" | "gray"), holds (key -> held, or a boolean: the whole tree held), waits (key
+ * -> its pulse hasn't arrived: drawn as before), was (Map key -> {target}: drawn in this layer's last render), put (the
+ * same for this render), later() (a dying row's div new here: a render LATER_MS on, to start its way down)}. ID: what the
+ * layer keeps it by (default its key; a files Inspector row's, its path: several can stand on one tree row).
+ */
+export function lifeOf(r, u = null, id = r?.key) {
+  const prev = u?.was?.get(id)?.target, level = rowLevel(r);
+  let target = level, dying = null;
+  if (prev !== undefined && u?.waits?.(r.key)) target = prev;
+  // (Only a row still living on its ticks dies: one at 0 kept by another rule (a comet's own box, a held one) stays dim.)
+  else if (lives(r) && r.ticks > 0 && !heldIn(r, u) && u?.flicker > 0 && Number.isFinite(u?.now)) {
+    const end = u.ends?.get(r.key), F = u.flicker;
+    if (Number.isFinite(end) && end - u.now <= F) {
+      const left = Math.max(0, end - u.now), low = DIE_END[u.dead === "gray" ? "gray" : "go"];
+      dying = { left, loops: loopsOf(r.key) };
+      if (prev === undefined) { target = low + (level - low) * clamp01(left / F); u.later?.(); } else target = low;
+    }
+  }
+  const ms = dying ? Math.max(1, Math.round(dying.left)) : prev === undefined || target >= prev ? (r.gray && prev !== undefined && target > prev ? GRAY_MS : RISE_MS) : LIFE_MS;
+  u?.put?.set(id, { target });
+  return { level: target, ms, dying };
+}
+
+/** The life div for LIFE (lifeOf) of row KEY: id `life:<key>`, at 0, 0 of its holder, W x H (or the holder's size), its
+ * opacity the life's brightness with a native transition; INNER(el) gives the div holding the row's (or meter's) look
+ * (frame, fill, parts) its own styles. Dying: that div inside three nested loops, inside the life div. */
+export function lifeEl(key, life, w, h, inner) {
+  const at = el => (w == null ? el.absolute().left(0).top(0).size_full() : el.absolute().left(0).top(0).w(w).h(h));
+  const fade = el => el.opacity(clamp01(life.level)).transition("opacity", { duration: life.ms, easing: "linear" });
+  if (!life.dying) return inner(fade(at(div().id(`life:${key}`))));
+  let el = inner(at(div()));
+  for (let i = life.dying.loops.length - 1; i >= 0; i--) el = at(div()).loop("opacity", { from: 1, to: LOOP_LOW, period: life.dying.loops[i], easing: "linear" }).child(el);
+  return fade(at(div().id(`life:${key}`))).child(el);
+}
+
+/** The next moment row lives change in layout L for U (lifeOf's): {at (ms, the monitor's clock), death (a row's end:
+ * it goes or turns gray, a new layout)} or null (nothing dies: no timer). A row already past its end (left in L by a
+ * hold, or until the next layout) is a death now unless held, or unless it was already past its end at U.after (the last
+ * death's layout: something else keeps it). */
+export function nextLife(L, u) {
+  if (!L || !Array.isArray(L.rows) || !(u?.flicker > 0) || !u.ends || !Number.isFinite(u.now)) return null;
+  let at = Infinity, death = false;
+  for (const r of L.rows) {
+    if (!lives(r) || !(r.ticks > 0)) continue;
+    const end = u.ends.get(r.key);
+    // (A row past its end at the last death's layout (U.after) is kept by something else: no layout again for it.)
+    if (!Number.isFinite(end) || heldIn(r, u) || end <= (u.after ?? -Infinity)) continue;
+    const start = end - u.flicker, t = start > u.now ? start : end > u.now ? end : u.now, d = start <= u.now;
+    if (t < at || (t === at && d)) { at = t; death = d; }
+  }
+  return at < Infinity ? { at, death } : null;
+}

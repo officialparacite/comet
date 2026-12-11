@@ -1,0 +1,248 @@
+// Part LF (the flow redesign's phase 2, Dec 11 2026): the rows' life in tree mode. Smooth dimming (a row's brightness
+// follows its ticks against the most a box holds, gliding on a native opacity transition of its life div, a touch's rise
+// at once), the dying bulb (the last min(1.5 s, 3 ticks): nested loops inside a life div going down, then the row goes
+// or turns gray; none while held, none on a sensitive row, never left in the tree), the files Inspector following
+// go/gray, one timer at most. Each check fails on merge-f1 (03824ff), which has none of it; tests/mod/muts-lf.json plants
+// the mistakes back.
+//   node tests/mod/lf.mjs        (COMET_MOD=<a mod folder>: the planted bugs' copy)
+process.env.TZ = "UTC";
+import assert from "node:assert/strict";
+import { readFileSync, writeFileSync, existsSync, mkdtempSync, rmSync, realpathSync } from "node:fs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { join } from "node:path";
+import { world, S, op, opv, text, loadMod, MOD, HERE } from "./harness.mjs";
+
+const scene = JSON.parse(readFileSync(join(HERE, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
+const lastPic = () => ({ ...JSON.parse(JSON.stringify(scene[scene.length - 1])), comet: 1, kind: "picture" });
+let passed = 0;
+const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
+const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
+const near = (a, b, d = 1e-6) => Math.abs(a - b) <= d;
+const mod = await loadMod(), LK = mod.look;
+// (life.js with the stub for gpui-kit, as the harness loads the mod's files.)
+assert(existsSync(join(MOD, "life.js")), "the rows' life: life.js");
+const RUN = mkdtempSync(join(realpathSync(process.env.TMPDIR ?? "/tmp"), "comet-lf."));
+process.on("exit", () => rmSync(RUN, { recursive: true, force: true }));
+writeFileSync(join(RUN, "life.mjs"), readFileSync(join(MOD, "life.js"), "utf8").replaceAll('"gpui-kit"', JSON.stringify(pathToFileURL(join(HERE, "stub.mjs")).href)));
+const LF = await import(pathToFileURL(join(RUN, "life.mjs")).href);
+// The owner's tick settings in the reference renders: a new file lives 2.5 s, a tick each 0.25 s.
+const FAST = { start: 10, feed: 5, tick_s: 0.25 };
+const treeWorld = async (o = {}) => {
+  const w = await world({ pics: [lastPic()], map: "tree", whole: false, pin: false, ...o, shared: { "comet.ticks": FAST, ...(o.shared ?? {}) } });
+  await w.frame();
+  return w;
+};
+const kidsOf = n => n?.kidsResolved ?? n?.kids ?? [];
+const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object") return out; out.push(n); for (const k of kidsOf(n)) walk(k, out); return out; };
+const loopsIn = n => walk(n).flatMap(x => (x.ops ?? []).filter(o => o[0] === "loop").map(o => o[2]));
+const lifeOfEl = el => ({ o: opv(el, "opacity"), t: op(el, "transition") });
+// (A tree row's life div: the child of its own div. The meters' and the files Inspector's carry life:<key> ids too.)
+const rowLife = (w, key) => kidsOf(w.byId(`row:${key}`)).find(x => S.idOf(x) === `life:${key}`) ?? null;
+const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => { m.relayout(); m.refresh({ map: true, insp: true }, cx); }); return w.frame(); };
+
+// ---- life.js: the brightness by the meter, the dying window, each row's loops and end ------------------------------
+{
+  assert(LF.LIFE_LOW > 0.3 && LF.LIFE_LOW < 0.6, "a lit row's least brightness: dim, still readable");
+  assert(near(LF.levelOf(0), LF.LIFE_LOW) && near(LF.levelOf(1), 1) && near(LF.levelOf(0.5), LF.LIFE_LOW + (1 - LF.LIFE_LOW) / 2) && near(LF.levelOf(2), 1), "brightness follows the meter, LIFE_LOW to full");
+  assert.equal(LF.flickerMs(1), 1500, "a tick a second: the last 1.5 s");
+  assert.equal(LF.flickerMs(0.25), 750, "a tick each 0.25 s: the last 3 ticks");
+  assert.equal(LF.flickerMs(0.5), 1500, "3 ticks of 0.5 s: 1.5 s");
+  assert.equal(LF.flickerMs(null), 0, "ticks stopped: nothing dies");
+  const a = LF.loopsOf("src/a.rs"), b = LF.loopsOf("src/b.rs");
+  assert(a.length === 3 && a.every(p => Number.isInteger(p) && p >= 100) && new Set(a).size === 3, `three uneven periods of 100 ms or more: ${a}`);
+  assert.deepEqual(LF.loopsOf("src/a.rs"), a, "the same for one key every time (its row, its meter, its files rows in step)");
+  assert.notDeepEqual(a, b, "another row's its own");
+  assert(LF.LOOP_LOW >= 0.5 && LF.LOOP_LOW < 1, "each loop narrow");
+  const rows = [{ key: "", parent: null, members: [] }, { key: "src", parent: "", members: ["src/x"] }, { key: "src/a.rs", parent: "src", members: ["src/a.rs"] },
+    { key: "src/b.rs", parent: "src", members: ["src/b.rs"] }, { key: "doc", parent: "", members: ["doc/z"] }];
+  const ends = { "src/x": 100, "src/a.rs": 400, "src/b.rs": 250, "doc/z": Infinity };
+  const E = LF.endsOf({ rows }, p => ends[p] ?? Infinity);
+  assert(E.get("src/a.rs") === 400 && E.get("src/b.rs") === 250 && E.get("src") === 400 && E.get("") === Infinity && E.get("doc") === Infinity, `a folder ends with the last of what's under it: ${[...E]}`);
+  const L = { rows: rows.map(r => ({ ...r, ticks: 5, sens: false, gray: false })) }, u = { now: 0, ends: E, flicker: 150 };
+  assert.deepEqual(LF.nextLife(L, u), { at: 100, death: false }, "the next moment: b.rs's window (250 - 150)");
+  assert.deepEqual(LF.nextLife(L, { ...u, now: 120 }), { at: 250, death: true }, "in its window: its end");
+  assert.equal(LF.nextLife(L, { ...u, flicker: 0 }), null, "ticks stopped: no next moment");
+  assert.deepEqual(LF.nextLife(L, { ...u, now: 120, holds: true }), null, "the tree held: nothing dies meanwhile");
+  pass("life.js: brightness by the meter (LIFE_LOW to full), the dying window min(1.5 s, 3 ticks), three uneven loops per row kept by its key, a folder's end the last of what's under it, the next moment to wake for");
+}
+
+// ---- smooth dimming: each row's life div holds its frame, fill and parts; its brightness glides down, a touch's rise
+// is at once; the meters dim with their rows ---------------------------------------------------------------------------
+{
+  const w = await treeWorld(), m = w.monitor();
+  const lit = m.L.rows.filter(r => r.color && !r.sens && r.ticks > 0 && w.byId(r.id));
+  assert(lit.length >= 5, `lit rows drawn: ${lit.length}`);
+  for (const r of lit) {
+    const row = w.byId(r.id), life = rowLife(w, r.key);
+    assert(life && kidsOf(row).includes(life.node ?? life) || kidsOf(row).some(k => S.idOf(k) === `life:${r.key}`), `${r.key}: its life div inside its row's own div`);
+    assert.equal(opv(row, "opacity"), undefined, `${r.key}: the row's own div keeps no level of its own (the pointing part's)`);
+    assert(opv(life, "bg") && opv(life, "border_color") && !opv(row, "bg") && !opv(row, "border_color"), `${r.key}: its fill and frame in the life div, not on the row's own`);
+    assert(text(life).length > 0, `${r.key}: its name in the life div`);
+    const { o, t } = lifeOfEl(life);
+    assert(near(o, LF.levelOf(r.goal)), `${r.key}: its brightness by its meter's goal (${o} vs ${LF.levelOf(r.goal)})`);
+    assert(t && t[1] === "opacity" && t[2].easing === "linear", `${r.key}: a native opacity transition`);
+  }
+  const sens = m.L.rows.find(r => r.sens);
+  assert(sens && opv(rowLife(w, sens.key), "opacity") === 1, "a sensitive row keeps its red at full");
+  const bright = [...lit].sort((a, b) => b.goal - a.goal);
+  assert(opv(rowLife(w, bright[0].key), "opacity") > opv(rowLife(w, bright[bright.length - 1].key), "opacity"), "a row with more ticks left is brighter");
+  // A moment on: lower, gliding (a fall over LIFE_MS), never a jump. (A file row whose file has touches, to touch later.)
+  const p0 = lastPic(), touched = p => [...p0.files, ...p0.outside].some(e => e.path === p && Array.isArray(e.who) && e.who.length);
+  const E0 = m.lifeU.ends, k = [...lit].filter(r => r.members.some(touched) && Number.isFinite(E0.get(r.key))).sort((a, b) => E0.get(b.key) - E0.get(a.key))[0].key;
+  // (Its pulse arrived first: a row whose light waits for it is drawn as before, its brightness too.)
+  for (let i = 0; i < 100 && m.rowWaits()?.(k); i++) await w.frame(16);
+  await relay(w);
+  const o0 = opv(rowLife(w, k), "opacity");
+  await w.frame(250);
+  await relay(w);
+  const r1 = m.L.row.get(k), e1 = rowLife(w, k), o1 = opv(e1, "opacity");
+  assert(o1 < o0 && near(o1, LF.levelOf(r1.goal)), `${k}: lower a moment on (${o0} -> ${o1})`);
+  assert.equal(op(e1, "transition")[2].duration, LF.LIFE_MS, "a fall glides over LIFE_MS");
+  // Its meter: its colour in a life div with the same brightness and transition.
+  const meter = w.ids(x => x.startsWith(`meter:${r1.id}~`))[0], ml = kidsOf(w.byId(meter)).find(x => S.idOf(x) === `life:${k}`);
+  assert(ml && near(opv(ml, "opacity"), o1) && op(ml, "transition")[2].duration === LF.LIFE_MS && opv(ml, "bg") === r1.color, `its meter dims with it (${meter})`);
+  // A touch: its brightness up at once (the flash), then down again from there.
+  const pic = lastPic(), path = r1.members.find(p => [...pic.files, ...pic.outside].some(e => e.path === p && Array.isArray(e.who) && e.who.length));
+  assert(path, `a path of ${k} with touches`);
+  const e = [...pic.files, ...pic.outside].find(x => x.path === path), t = m.now() + 10;
+  e.who = e.who.map((x, i) => i === 0 ? [x[0], x[1], (Number(x[2]) || 1) + 6, t] : x);
+  e.last = t;
+  pic.seq += 1; pic.at = t;
+  w.core.push(pic);
+  for (let i = 0; i < 6 && m.pic?.seq !== pic.seq; i++) await w.frame(100);
+  assert.equal(m.pic.seq, pic.seq, "the touch's picture taken");
+  for (let i = 0; i < 30 && m.rowWaits?.()?.(k); i++) await w.frame(16);
+  await w.frame();
+  const e2 = rowLife(w, k), o2 = opv(e2, "opacity");
+  assert(o2 > o1 && op(e2, "transition")[2].duration === LF.RISE_MS, `a touch: brighter at once (${o1} -> ${o2}, ${op(e2, "transition")[2].duration} ms)`);
+  noErrors(w);
+  pass(`smooth dimming: ${lit.length} lit rows each with a life div (life:<key>) holding its frame, fill and name, brightness by its meter's goal on a native linear opacity transition; a fall glides over ${LF.LIFE_MS} ms, a touch's rise at once; its meter dims with it; a sensitive row stays full`);
+}
+
+// ---- the dying bulb, Dead boxes go: the last F flickers (three loops inside the life div going to 0), then the row
+// goes and the rows below close up on their springs; no loops before or after; one timer -------------------------------
+{
+  const w = await treeWorld(), m = w.monitor(), F = LF.flickerMs(FAST.tick_s);
+  assert.equal(loopsIn(w.tree().root).length, 0, "no loops while nothing dies");
+  const u0 = m.lifeU, ends = u0.ends;
+  const dying = m.L.rows.filter(r => r.ticks > 0 && !r.sens && Number.isFinite(ends.get(r.key)) && w.byId(r.id)).sort((a, b) => ends.get(a.key) - ends.get(b.key))[0];
+  assert(dying, "a row that will die");
+  const key = dying.key, end = ends.get(key), below = m.L.rows.filter(r => r.y > dying.y && Number.isFinite(r.y)).map(r => ({ key: r.key, y: r.y }));
+  assert(m.lifeDue != null && near(m.lifeDue - Date.now(), Math.round(end - F - m.now()), 20), `one timer, due at its window's start (${m.lifeDue - Date.now()} ms)`);
+  // Just before its window: no loops.
+  await w.frame(Math.max(0, Math.round(end - F - m.now()) - 30));
+  assert.equal(loopsIn(rowLife(w, key)).length, 0, "before its window: no flicker");
+  await w.frame(40); await w.frame(70);
+  const life = rowLife(w, key), loops = loopsIn(life), t = op(life, "transition")[2];
+  assert.equal(loops.length, 3, `in its window: three nested loops (${loops.length})`);
+  assert(loops.every(l => l.from === 1 && l.to === LF.LOOP_LOW && l.period >= 100) && new Set(loops.map(l => l.period)).size === 3, `uneven and narrow: ${JSON.stringify(loops)}`);
+  assert.deepEqual(loops.map(l => l.period), LF.loopsOf(key), "its own periods");
+  assert(opv(life, "opacity") === LF.DIE_END.go && t.duration <= F && t.duration > 0 && near(t.duration, end - m.now(), 40), `its life div going down to ${LF.DIE_END.go} over what's left (${t.duration} ms)`);
+  assert(!(op(life, "bg")) && walk(life).some(x => opv(x, "bg") && opv(x, "border_color")), "its frame and fill inside the loops");
+  const meter = w.ids(x => x.startsWith(`meter:${dying.id}~`))[0];
+  if (meter) assert.deepEqual(loopsIn(w.byId(meter)).map(l => l.period), LF.loopsOf(key), "its meter flickers in step");
+  // Its end: gone, the rows below closer up (gliding on their top springs), its loops gone with it.
+  await w.frame(Math.round(end - m.now()) + 30); await w.frame(30);
+  assert(!m.L.row.has(key) && !w.byId(dying.id) && !rowLife(w, key), `${key} gone at its end`);
+  const moved = below.filter(b => m.L.row.get(b.key) && m.L.row.get(b.key).y < b.y - 1);
+  assert(moved.length > 0 && moved.every(b => op(w.byId(`row:${b.key}`), "spring")?.[1] === "top"), `the rows below closed up on their springs (${moved.length})`);
+  for (const r of m.L.rows) if (!(Number.isFinite(m.lifeU.ends.get(r.key)) && m.lifeU.ends.get(r.key) - m.now() <= F)) assert.equal(loopsIn(rowLife(w, r.key)).length, 0, `${r.key}: no loops left outside its window`);
+  noErrors(w);
+  pass(`the dying bulb (go): ${key} flickers over its last ${F} ms (three uneven narrow loops in step with its meter, its life div down to 0 over what's left), then goes at its end and the rows below close up on their springs; no loops outside a window; its timer due at the window's start`);
+}
+
+// ---- Dead boxes gray: the bulb, then the row turns gray (full, the gray look), its loops gone -------------------------
+{
+  const w = await treeWorld({ shared: { "comet.ticks": FAST, "comet.dead": "gray" } }), m = w.monitor(), F = LF.flickerMs(FAST.tick_s);
+  const ends = m.lifeU.ends, r0 = m.L.rows.filter(r => r.ticks > 0 && !r.sens && !r.gray && !r.group && Number.isFinite(ends.get(r.key)) && w.byId(r.id)).sort((a, b) => ends.get(a.key) - ends.get(b.key))[0];
+  assert(r0, "a lit row that will die");
+  const key = r0.key, end = ends.get(key);
+  await w.frame(Math.round(end - F - m.now()) + 40); await w.frame(70);
+  assert.equal(loopsIn(rowLife(w, key)).length, 3, "flickering in its window");
+  assert.equal(opv(rowLife(w, key), "opacity"), LF.DIE_END.gray, "down to the gray look's own brightness");
+  await w.frame(Math.round(end - m.now()) + 30); await w.frame(30);
+  // (The whole space laid out: rows above it that came apart may have moved it out of the view; the view brought to it.)
+  const r1 = m.L.row.get(key);
+  const kept = Boolean(w.byId(`row:${key}`));
+  if (!kept) { S.call(w.root, "event", cx => m.canvas.set({ x: 0, y: Math.max(0, r1.y - 200), z: 1 }, cx, true)); await w.frame(); }
+  const life = rowLife(w, key);
+  assert(r1?.gray && life, `${key} gray, in its place`);
+  assert(opv(life, "opacity") === 1 && loopsIn(life).length === 0, "full in its gray look, no loops");
+  // (Drawn on from its flicker: up over GRAY_MS; drawn anew, its first value at once.)
+  assert.equal(op(life, "transition")[2].duration, kept ? LF.GRAY_MS : LF.RISE_MS, "coming up gray");
+  assert.equal(opv(life, "bg"), LK.DEAD_CARD, "the gray fill");
+  // (The files Inspector follows: its file there, gray.)
+  const f = m.F.rows.find(x => x.key === key);
+  if (f) assert.equal(opv(w.byId(`files-name:${f.path}`), "text_color"), LK.DEAD_NAME, "its files Inspector row gray too");
+  noErrors(w);
+  pass(`the dying bulb (gray): ${key} flickers down to ${LF.DIE_END.gray}, then turns gray in its place at full (${kept ? `over ${LF.GRAY_MS} ms` : "drawn anew"}), no loops left`);
+}
+
+// ---- none while held: the pointer on the tree's rows, no flicker (the rows stay, dimmed); off again, it flickers ------
+{
+  const w = await treeWorld(), m = w.monitor(), F = LF.flickerMs(FAST.tick_s);
+  const ends = m.lifeU.ends, rows = m.L.rows.filter(r => r.ticks > 0 && !r.sens && Number.isFinite(ends.get(r.key)) && w.byId(r.id)).sort((a, b) => ends.get(a.key) - ends.get(b.key));
+  const r0 = rows[0], hold = m.L.rows.find(r => r.key !== r0.key && w.byId(r.id) && !Number.isFinite(ends.get(r.key))) ?? rows[rows.length - 1];
+  const spot = k => { const r = m.L.row.get(k), v = m.canvas.v; return { x: (r.x + Math.min(r.w / 2, 80) - v.x) * v.z, y: (r.y + r.h / 2 - v.y) * v.z }; };
+  await w.pointAt(spot(hold.key));
+  assert(m.lifeHolds().tree, "the pointer on a tree row holds the tree");
+  await w.frame(Math.round(ends.get(r0.key) - F - m.now()) + 60); await w.frame(70);
+  assert(m.L.row.has(r0.key) && rowLife(w, r0.key), `${r0.key} in its window, still there`);
+  assert.equal(loopsIn(w.tree().root).length, 0, "held: no flicker anywhere in the tree");
+  assert(opv(rowLife(w, r0.key), "opacity") > 0, "it stays, dimmed");
+  await w.leaveCanvas();
+  await w.frame(16);
+  if (ends.get(r0.key) > m.now() + 20) assert.equal(loopsIn(rowLife(w, r0.key)).length, 3, "let go: it flickers again");
+  noErrors(w);
+  pass("none while held: the pointer on a tree row stops every row's flicker (the rows stay, dimmed); let go, a row still in its window flickers");
+}
+
+// ---- the files Inspector follows: its rows dim with their tree rows (life:<path>), flicker in step, leave with go (the
+// rows below gliding up), turn gray with gray; a file never touched isn't listed in gray -------------------------------
+{
+  // (Numbered folders each their own row: a file's tree row stays the same row while others die.)
+  const w = await treeWorld({ shared: { "comet.ticks": FAST, "comet.try": { group: false } } }), m = w.monitor(), F = LF.flickerMs(FAST.tick_s);
+  const rows = m.F.rows.filter(f => !f.sens && w.byId(`files-row:${f.path}`));
+  assert(rows.length >= 5, `files rows drawn: ${rows.length}`);
+  for (const f of rows) {
+    const r = m.L.row.get(f.key), el = w.byId(`files-row:${f.path}`), life = kidsOf(el).find(x => S.idOf(x) === `life:${f.path}`);
+    assert(life && near(opv(life, "opacity"), LF.rowLevel(r)), `${f.path}: a life div with its tree row's brightness (${life && opv(life, "opacity")} vs ${LF.rowLevel(r)})`);
+    assert(op(el, "spring")?.[1] === "top", `${f.path}: its place on a top spring`);
+  }
+  assert(w.byId("files-items"), "the rows in the list's items (the scroll moves them at once)");
+  // (The first file to go that has a row below it in the list living on after it.)
+  const ends = m.lifeU.ends, below = f => { const i = m.F.rows.findIndex(x => x.path === f.path); return m.F.rows.slice(i + 1).filter(x => w.byId(`files-row:${x.path}`) && ends.get(x.key) > ends.get(f.key) + 50).map(x => x.path); };
+  const f0 = [...rows].filter(f => !m.L.row.get(f.key)?.group && Number.isFinite(ends.get(f.key)) && below(f).length).sort((a, b) => ends.get(a.key) - ends.get(b.key))[0];
+  assert(f0, "a file to go with a row below it that lives on");
+  const end = ends.get(f0.key), after = below(f0);
+  await w.frame(Math.round(end - F - m.now()) + 40); await w.frame(70);
+  const fl = kidsOf(w.byId(`files-row:${f0.path}`)).find(x => S.idOf(x) === `life:${f0.path}`);
+  assert.deepEqual(loopsIn(fl).map(l => l.period), LF.loopsOf(f0.key), "its files row flickers in step with its tree row");
+  const tops = new Map(after.map(p => [p, opv(w.byId(`files-row:${p}`), "top")]));
+  await w.frame(Math.round(end - m.now()) + 30); await w.frame(30);
+  assert(!m.F.rows.some(x => x.path === f0.path), `${f0.path} left the list with its tree row (go)`);
+  const up = after.filter(p => w.byId(`files-row:${p}`) && opv(w.byId(`files-row:${p}`), "top") < tops.get(p));
+  assert(up.length > 0 && up.every(p => op(w.byId(`files-row:${p}`), "spring")?.[1] === "top"), `the rows below moved up on their springs, no jump (${up.length})`);
+  noErrors(w);
+  // Gray: the whole space laid out; files never touched aren't rows.
+  const g = await treeWorld({ shared: { "comet.ticks": FAST, "comet.dead": "gray" } }), gm = g.monitor(), pic = gm.pic;
+  const byPath = new Map([...pic.files, ...pic.outside].map(e => [e.path, e]));
+  assert(gm.F.rows.length > 0 && gm.F.rows.every(f => { const e = byPath.get(f.path); return e && (e.did || e.gone || e.sensitive || (Array.isArray(e.who) && e.who.length)); }), "gray: only touched files listed");
+  noErrors(g);
+  pass(`the files Inspector follows: ${rows.length} rows with life divs at their tree rows' brightness, flickering in step, a file whose tree row went leaving (the rows below gliding up on their springs); gray lists only touched files`);
+}
+
+// ---- one timer at most, none when nothing dies: ticks stopped (no loops, no timer); boxes mode has none ---------------
+{
+  const w = await treeWorld({ shared: { "comet.ticks": { ...FAST, tick_s: null } } }), m = w.monitor();
+  await w.frame(500);
+  assert(m.lifeDue == null && loopsIn(w.tree().root).length === 0, "ticks stopped: no life timer, no loops");
+  noErrors(w);
+  const b = await world({ pics: [lastPic()], map: "boxes", whole: false, pin: false, shared: { "comet.ticks": FAST } });
+  await b.frame(); await b.frame(1200);
+  assert(b.monitor().lifeDue == null && b.ids(x => x.startsWith("life:")).length === 0, "boxes mode: no life divs, no life timer");
+  noErrors(b);
+  pass("one timer at most, none when nothing dies: ticks stopped, no life timer or loops; boxes mode untouched");
+}
+
+console.log(`\n${passed} sections passed`);
