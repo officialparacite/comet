@@ -224,8 +224,20 @@ export class List {
     cx.stop_propagation();
     const d = e?.delta ?? {}, wz = Number(hostSettings()?.zoom) || 1, dy = (Number(d.y) || 0) * WHEEL_PX / wz;
     if (!dy) return;
-    this.places();
+    const P = this.places();
+    // ((R2F-b) Over a busy row's hover list the wheel is its own: back through its older entries (the tree stays put).)
+    if (at && pocketAt(at, this.geo(), P, this.pocketS) !== null) { this.pocketBy(dy, cx); return; }
     if (this.scroll.by(dy, Date.now())) this.scrolled(cx);
+  }
+  /** ((R2F-b) The open hover list scrolled by DY px (a wheel's delta: up is positive), kept within its entries; its view
+   * drawn again (its rows and bar glide there natively), what's under the pointer found again. True: it moved.) */
+  pocketBy(dy, cx) {
+    const most = pocketMost(this.pocketList().length, this.geo()), was = this.pocketS;
+    this.pocketS = Math.min(most, Math.max(0, was - (Number(dy) || 0)));
+    if (this.pocketS === was) return false;
+    this.m.mapPart?.meters?.set_props({ key: this.m.pk });
+    this.rehit(cx);
+    return true;
   }
   // A press: a drag of the list once it moves DRAG_PX (up and down only); else a click.
   down(e, cx) {

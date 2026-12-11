@@ -97,4 +97,45 @@ if (on()) {
   pass(`a busy row's hover list: its ${E.length} live files, newest first, flat (paths inside the folder, middle-cut), in a box under the row, the 12 newest in its window; the row stays folded with its count (${count}); an entry's pill and the hint bar name its whole path`);
 }
 
+// ---- 1. the list scrolls on its own: the wheel over it goes back through older entries, the tree behind stays put, a thin
+// ---- bar at its right shows where (the video's 33 at 37 s; checklist 38-39) ---------------------------------------------
+if (on()) {
+  const w = await treeWorld({ size: [1800, 1400] }), m = w.monitor();
+  const { key } = await busyOpen(w), E = m.list.pocketList(), G = m.geo, n = E.length;
+  assert.equal(m.list.busyOpen, key, "(its list open)");
+  const c = w.byId("map-scroll"), b5 = m.list.entryBox(5), at = { x: b5.x + 50, y: b5.y + b5.h / 2 };
+  const wheel = async (dy, p = at) => { w.fire(c, "on_scroll_wheel", { position: { x: 100 + p.x, y: 100 + p.y }, local_position: { ...p }, modifiers: {}, delta: { x: 0, y: dy } }); await w.frame(); };
+  const s0 = m.list.scroll.s, bar0 = w.byId("list-pocket-bar"), barTop0 = opv(bar0, "top"), barH = opv(bar0, "h");
+  assert(bar0 && n > 12, `a bar at its right while more than 12 entries (${n})`);
+  const room = m.list.places().pocket.h - 2 * SC.POCKET_BAR_IN * G.text;
+  near(barH, Math.max(SC.POCKET_BAR_LEAST * G.text, room * 12 / n), "the bar as tall as the window's share of the entries");
+  near(opv(bar0, "left") + opv(bar0, "w"), m.list.places().pocket.w - SC.POCKET_BAR_IN * G.text, "at the box's right edge");
+  near(barTop0, SC.POCKET_BAR_IN * G.text, "at the top: the newest shown");
+  await wheel(-3 * G.rowH);
+  near(m.list.pocketS, 3 * G.rowH, "the wheel down over it: three entries back");
+  near(m.list.scroll.s, s0, "the tree behind stays put");
+  const inner = w.byId("list-pocket-rows");
+  near(opv(inner, "top"), -3 * G.rowH, "its rows' layer at its scroll");
+  assert(inner.ops.some(o => o[0] === "spring" && o[1] === "top" && o[2]?.epsilon === 0.5), "gliding there natively (a spring, epsilon 0.5)");
+  const shown = E.map((e, i) => m.list.entryBox(i) ? i : -1).filter(i => i >= 0);
+  assert(shown[0] === 3 && shown.length === 12, `older entries in its window (${shown})`);
+  const bar1 = w.byId("list-pocket-bar");
+  assert(opv(bar1, "top") > barTop0 && bar1.ops.some(o => o[0] === "spring" && o[1] === "top"), `the bar moved down with it, gliding (${barTop0} -> ${opv(bar1, "top")})`);
+  near(opv(bar1, "top"), SC.POCKET_BAR_IN * G.text + (3 * G.rowH / SC.pocketMost(n, G)) * (room - barH), "where the window is among the entries");
+  await wheel(-100000);
+  near(m.list.pocketS, SC.pocketMost(n, G), "to its oldest entry at the most");
+  near(opv(w.byId("list-pocket-bar"), "top") + barH, m.list.places().pocket.h - SC.POCKET_BAR_IN * G.text, "the bar at the bottom");
+  assert(m.list.entryBox(n - 1) && !m.list.entryBox(n - 13), "the oldest 12 in its window");
+  near(m.list.scroll.s, s0, "the tree still where it was");
+  await wheel(100000);
+  near(m.list.pocketS, 0, "back up: the newest again");
+  // Off the list, over the tree: the wheel scrolls the tree, not the list.
+  const T = m.geo.tree, off = { x: T.x + 20, y: T.y + T.h - 20 };
+  assert(SC.pocketAt(off, m.geo, m.list.places(), 0) === null, "(a point on the tree off the list)");
+  await wheel(-60, off);
+  assert(m.list.scroll.s > s0 && m.list.pocketS === 0, `off it the wheel scrolls the tree (${s0} -> ${m.list.scroll.s}), the list's own scroll kept`);
+  noErrors(w);
+  pass(`a busy row's hover list scrolls on its own: the wheel over it goes back through its ${n} entries (12 at a time, gliding on a spring), the tree behind stays put, a bar at its right as tall as its share and placed where the window is; off it the wheel scrolls the tree`);
+}
+
 console.log(`r2fb.mjs: ${passed} sections passed`);
