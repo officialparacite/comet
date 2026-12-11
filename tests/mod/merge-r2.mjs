@@ -70,14 +70,22 @@ if (on()) {
 
 // ---- 2. the 🧹 forgets T2's gray rows (monitor.clearGray: the fold-back memory); `/`, the space and live rows stay ------
 if (on()) {
-  const w = await treeWorld({ history: 300 }), m = w.monitor();
+  // (A file at the space's first level touched just now: fold back keeps it gray once its life ran out.)
+  const p0 = lastPic(), by = p0.procs.find(p => p.running) ?? p0.procs[0];
+  p0.files.push({ path: "M5.md", did: "write", last: p0.at - 5, score: 1, who: [[by.id, "write", 1, p0.at - 5]] });
+  by.files = [...(by.files ?? []), ["M5.md", 1, p0.at - 5]];
+  const w = await treeWorld({ history: 300, pics: [p0] }), m = w.monitor();
   // Every row's life run out: fold back keeps the first levels gray (T2's memory).
-  const later = lastPic(); later.seq = (later.seq ?? 1) + 1; later.at = m.pic.at + 60_000;
+  const later = JSON.parse(JSON.stringify(p0)); later.seq = (later.seq ?? 1) + 1; later.at = m.pic.at + 60_000;
   for (const pr of later.procs) Object.assign(pr, { running: false, ended: pr.ended ?? later.at - 50_000 });
   w.core.push(later);
   await w.frame(100); await w.frame(); await settle(w);
   const gray0 = m.L.rows.filter(r => r.gray);
   assert(gray0.length > 0, `(gray rows kept by fold back: ${gray0.length})`);
+  // (H2's files Inspector with T2's fold back: a gray file row's file (M5.md, kept gray at the space's first level) is
+  // history, below the line, never above it.)
+  const grayFiles = new Set(gray0.filter(r => r.kind === "file").map(r => r.key));
+  assert(grayFiles.has("M5.md") && !m.F.rows.some(f => grayFiles.has(f.path)) && (m.F.hist ?? []).some(h => h.path === "M5.md"), `a gray file row's file below the files Inspector's line, never above it (${[...grayFiles]})`);
   assert.equal(typeof m.clearGray, "function", "the monitor has T2's clearGray for H2's 🧹");
   await w.click("tree-clear");
   await w.frame(); await settle(w);
@@ -104,6 +112,7 @@ if (on()) {
   const hid = [...m.list.hidden().set];
   assert(hid.length > 0, `(rows waiting for their ripples: ${hid.length})`);
   const P0 = m.list.places();
+  assert(m.L.rows.every(r => !P0.at.has(r.key) || r.parent == null || P0.at.has(r.parent)), "a row is never placed without its folder (a shown row's folders shown)");
   assert(hid.every(k => !P0.at.has(k) && m.rowBox(k) === null && !w.byId(`row:${k}`) && F.waits(k)), "a row not shown yet (flow.waits) isn't placed, boxed or drawn");
   const before = new Map([...P0.at].map(([k, p]) => [k, p.top]));
   await settle(w);
@@ -190,6 +199,9 @@ if (on()) {
   for (let i = 0; i < 8 && m.rawPic?.seq !== next.seq; i++) await w.frame(60);
   assert(!m.histView().procs([RIFT]).some(h => h.id === "9101@77"), "the shown space's history never holds an added space's process (it takes its own picture)");
   assert.deepEqual(m.spacesShown, [RIFT, "sp2"], "the spaces this view shows (C2's joinPic sets spacesShown for H2)");
+  // (The lead's ruling for an added space's own paths, its history's: from its own folder, as the tree places it.)
+  const bv = m.pathView("src/err.rs", "sp2"), PLb = m.L.places;
+  assert.equal(bv, PLb.show(`${BETA.folder}/src/err.rs`), `beta's src/err.rs placed from beta's folder (${bv})`);
   await call(w, cx => m.refresh({ insp: true }, cx));
   const listed = new Set(m.D.hist?.map(h => h.id) ?? []);
   assert(listed.has("9101@77") && (m.D.hist ?? []).filter(h => h.id === "9101@77").length === 1, "beta's make listed once in the view's history");
@@ -275,6 +287,11 @@ if (on()) {
   assert(set().has(busy.key) && m.list.busyOpen === busy.key, "the pointer on it: T2's openBusy (its rows in the layout)");
   await w.pointAt({ x: b.x + 44, y: b.y + b.h / 2 });
   assert(set().has(busy.key), "the pointer moving on its row (laid out open now): still open, no flicker");
+  { const P3 = m.list.places(), inner = m.L.rows.find(r => P3.at.get(r.key)?.pocket === busy.key && m.rowBox(r.key)), ib = inner && m.rowBox(inner.key), hb = m.rowBox(busy.key);
+    assert(inner, "(a row in its pocket)");
+    await w.pointAt({ x: ib.x + 30, y: ib.y + ib.h / 2 });
+    await w.pointAt({ x: hb.x + 30, y: hb.y + hb.h / 2 });
+    assert(set().has(busy.key) && m.list.busyOpen === busy.key, "into its list and back onto its row: still open"); }
   const P2 = m.list.places(), inPocket = L === m.L ? [] : m.L.rows.filter(r => P2.at.get(r.key)?.pocket === busy.key);
   const pocket = m.L.rows.filter(r => P2.at.get(r.key)?.pocket === busy.key), shownN = pocket.filter(r => m.rowBox(r.key)).length;
   assert(pocket.length > 12 && shownN > 0 && shownN <= 12, `its rows in L2's pocket, at most 12 shown (${pocket.length}, ${shownN} shown)${inPocket.length ? "" : ""}`);
@@ -410,6 +427,16 @@ if (on()) {
   await w.hover(`files-row:${fits.path}`);
   assert(text(w.byId("hint-text")).startsWith(fits.view), `the hint bar too (${text(w.byId("hint-text"))})`);
   await w.hover(`files-row:${fits.path}`, false);
+  // A live comet's moment column too.
+  { const live = m.pic.procs.find(p => p.running && (p.files ?? []).some(f => !/^(~|\$TMPDIR|\/)/.test(f[0])) && w.byId(`insp-proc:${p.id}`));
+    assert(live, "(a live comet with the space's own files)");
+    {
+      await w.hover(`insp-proc:${live.id}`);
+      await w.frame(mod.point.POINT_DWELL_MS + 20); await w.frame(20);
+      const lf = m.moment?.M?.files ?? [];
+      assert(m.moment?.M?.live && lf.length && lf.every(f => placed(f.view ?? "") && f.view === view(f.path)), `a live comet's moment rows as the tree places them (${lf.slice(0, 2).map(f => f.view)})`);
+      await w.hover(`insp-proc:${live.id}`, false);
+    } }
   // History rows and the moment column: from where the tree places them.
   const later = { ...picAt(1), seq: 70, at: m.pic.at + 250_000 };
   w.core.push(later);

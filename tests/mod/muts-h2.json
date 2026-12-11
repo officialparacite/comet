@@ -362,8 +362,8 @@
  [
   "H2-58 the moment column slides nowhere",
   "main.js",
-  "left: m.open ? P.out : 0,",
-  "left: P.out,"
+  "left: m.open ? -w - 8 * U : 0, w, open: m.open }",
+  "left: -w - 8 * U, w, open: m.open }"
  ],
  [
   "H2-59 no ageing",
