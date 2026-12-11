@@ -322,7 +322,9 @@ if (section(3)) {
   const H = await import("./harness.mjs");
   await H.loadMod();
   const TR = await import(H.modFile("tree")), TV = await import(H.modFile("treevis")), VW = await import(H.modFile("view"));
-  // (merge-r2b's tree.js (5aedcb1, frozen in tests/mod/ref/tree-r2b.js) beside the mod's copies: what it laid out.)
+  // (merge-r2b's tree.js (5aedcb1, frozen in tests/mod/ref/tree-r2b.js) beside the mod's copies: what it laid out.
+  // ((M7) With P2's rules in it (polish-p2's tree.js diff: the emit order, a whole-space row past Row life gray, a
+  // dead fold's last label), as the mod's tree.js has them since the merge: the log's layouts still match the whole's.)
   const refAt = fileURLToPath(H.modFile("tree")).replace(/tree\.mjs$/, "tree-ref.mjs");
   writeFileSync(refAt, readFileSync(join(here, "ref", "tree-r2b.js"), "utf8").replace(/from "\.\/([a-z]+)\.js"/g, 'from "./$1.mjs"'));
   const RT = await import(pathToFileURL(refAt).href);

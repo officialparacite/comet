@@ -36,14 +36,19 @@ export class RowMove {
     for (const [k, e] of this.enter) if (!at.has(k) || now >= e.at + LATER_MS + ENTER_MS) this.enter.delete(k);
     if (!same || !prev) { this.enter.clear(); this.leave.clear(); this.given.clear(); this.due = -Infinity; return; }
     const was = k => this.given.get(k) ?? prev.at.get(k)?.y;
+    // ((M7) A row that stays but takes another place in the order (P2's order: a folder turning gray goes below the live
+    // rows) would glide across every row between: it leaves its old place at once and comes in at its new one as a new
+    // row does, and anchors no other row's fold. Out of order: the rows kept outside the longest run of them that keeps
+    // its order (outOfOrder).)
+    const moved = outOfOrder(prev.rows, rows, prev.at, at);
     // (Coming in: placed now, not before; drawn first under the last row above it that was shown, where that was drawn.)
     let fresh = 0, above = null;
     for (const r of rows) {
       const k = r.key;
       if (!at.has(k)) continue;
-      if (prev.at.has(k)) { above = k; continue; }
+      if (prev.at.has(k) && !moved.has(k)) { above = k; continue; }
       if (this.enter.has(k)) continue;
-      this.enter.set(k, { at: now, start: above == null ? at.get(k).y : was(above) });
+      this.enter.set(k, { at: now, start: above == null ? at.get(k).y : was(above), jump: moved.has(k) });
       fresh++;
     }
     // (The layout moves when the new rows can: at once, or a render on.)
@@ -54,7 +59,7 @@ export class RowMove {
     for (const r of prev.rows) {
       const k = r.key, p = prev.at.get(k);
       if (!p) continue;
-      if (at.has(k)) { stays = k; continue; }
+      if (at.has(k)) { if (!moved.has(k)) stays = k; continue; }
       const to = stays == null ? 0 : at.get(stays).y, old = this.leave.get(k), from = Math.max(now, this.due);
       this.leave.set(k, { row: old?.row ?? r, place: old?.place ?? { x: p.x, y: was(k) ?? p.y, w: p.w, h: p.h }, to, from: old?.from ?? from, until: old?.until ?? from + LEAVE_MS });
     }
@@ -64,7 +69,8 @@ export class RowMove {
    * fade: null, or the transition to give it)}; null: drawn as any row (at Y). */
   rowOf(key, y, now) {
     const e = this.enter.get(key);
-    if (e && now < e.at + LATER_MS) { this.given.set(key, e.start); return { y: e.start, o: 0, tr: null }; }
+    // ((M7) A row out of order (e.jump) is drawn there at once: no glide across the rows between, no fade.)
+    if (e && now < e.at + LATER_MS) { this.given.set(key, e.start); return e.jump ? { y: e.start, o: 0, tr: null, jump: true } : { y: e.start, o: 0, tr: null }; }
     // (Until the layout moves every row holds the top it was given, those still fading in too: all move at once.)
     const fading = Boolean(e) && now < e.at + LATER_MS + ENTER_MS;
     if (now < this.due && this.given.has(key)) return { y: this.given.get(key), o: 1, tr: fading ? ENTER_FADE : null };
@@ -91,6 +97,28 @@ export class RowMove {
     for (const e of this.leave.values()) { if (e.from > now) t = Math.min(t, e.from); else if (e.until > now) t = Math.min(t, e.until); }
     return Number.isFinite(t) ? Math.max(1, Math.ceil(t - now)) : null;
   }
+}
+/** ((M7) The keys of the rows placed in both PREV_AT and AT (PREV_ROWS' order then, ROWS' now) that changed their place in
+ * the order: all but the longest run of them in the same order in both (a longest increasing subsequence). */
+export function outOfOrder(prevRows, rows, prevAt, at) {
+  const pos = new Map();
+  let n = 0;
+  for (const r of rows) if (at.has(r.key) && prevAt.has(r.key)) pos.set(r.key, n++);
+  const seq = [];
+  for (const r of prevRows) { const i = pos.get(r.key); if (i !== undefined) seq.push([r.key, i]); }
+  // (Patience sorting: tails[j] the index into seq of the smallest end of a run j + 1 long; back links rebuild it.)
+  const tails = [], back = new Array(seq.length);
+  for (let q = 0; q < seq.length; q++) {
+    let lo = 0, hi = tails.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (seq[tails[mid]][1] < seq[q][1]) lo = mid + 1; else hi = mid; }
+    back[q] = lo > 0 ? tails[lo - 1] : -1;
+    tails[lo] = q;
+  }
+  const keep = new Set();
+  for (let q = tails.length ? tails[tails.length - 1] : -1; q >= 0; q = back[q]) keep.add(seq[q][0]);
+  const out = new Set();
+  for (const [k] of seq) if (!keep.has(k)) out.add(k);
+  return out;
 }
 // A coming row's fade in (the rows' own), a leaving row's fade out (linear, as the reference's alphas).
 export const ENTER_FADE = POINT_FADE, LEAVE_FADE = Object.freeze({ duration: LEAVE_MS });

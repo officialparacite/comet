@@ -99,12 +99,25 @@ const watch = async (w, change, ms, check, step = 8) => {
 // Rows drawn over each other at T: pairs of rows both showing (opacity over 0.1) whose boxes overlap by over 2 px, but
 // for a row coming in or leaving (BACK) with another such row or with the row above it that stays (ANCHOR: it unfolds out
 // from under it, or folds back under it, as the reference's rows do).
+// ((M7) A row kept in both but out of order (it changed its place among the rows kept: P2's order sends a folder turning
+// gray below the live rows) comes in and leaves as a new row and a gone one do, and anchors no fold: the kept rows
+// outside a longest run of them in the same order in both, found here by plain dynamic programming.)
+const movedOf = (A, B) => {
+  const b = (B?.rows ?? []).map(r => r.key), pos = new Map(b.map((k, i) => [k, i]));
+  const seq = (A?.rows ?? []).map(r => r.key).filter(k => pos.has(k)), n = seq.length, len = new Array(n).fill(1), prv = new Array(n).fill(-1);
+  for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) if (pos.get(seq[j]) < pos.get(seq[i]) && len[j] + 1 > len[i]) { len[i] = len[j] + 1; prv[i] = j; }
+  let best = -1;
+  for (let i = 0; i < n; i++) if (best < 0 || len[i] > len[best]) best = i;
+  const keep = new Set();
+  for (let i = best; i >= 0; i = prv[i]) keep.add(seq[i]);
+  return new Set(seq.filter(k => !keep.has(k)));
+};
 const anchorsOf = (A, B) => {
-  const a = (A?.rows ?? []).map(r => r.key), b = (B?.rows ?? []).map(r => r.key), inA = new Set(a), inB = new Set(b), out = new Map();
+  const a = (A?.rows ?? []).map(r => r.key), b = (B?.rows ?? []).map(r => r.key), inA = new Set(a), inB = new Set(b), out = new Map(), mv = movedOf(A, B);
   let up = null;
-  for (const k of b) { if (inA.has(k)) up = k; else out.set(k, up); }
+  for (const k of b) { if (inA.has(k) && !mv.has(k)) up = k; else out.set(k, up); }
   up = null;
-  for (const k of a) { if (inB.has(k)) up = k; else out.set(k, up); }
+  for (const k of a) { if (inB.has(k) && !mv.has(k)) up = k; else out.set(k, up); }
   return out;
 };
 function overlaps(rows, anchor, back) {
@@ -117,7 +130,7 @@ function overlaps(rows, anchor, back) {
   return out;
 }
 // The change from layout A to B: the rows coming in and leaving.
-const backOf = (A, B) => { const a = new Set((A?.rows ?? []).map(r => r.key)), b = new Set((B?.rows ?? []).map(r => r.key)), s = new Set();
+const backOf = (A, B) => { const a = new Set((A?.rows ?? []).map(r => r.key)), b = new Set((B?.rows ?? []).map(r => r.key)), s = movedOf(A, B);
   for (const k of a) if (!b.has(k)) s.add(k); for (const k of b) if (!a.has(k)) s.add(k); return s; };
 // The holes in the list down to the space row at T: a gap over three rows between rows showing (opacity over 0.02), above
 // the space row's top as drawn (or the viewport's bottom). (The fine burst's collapse was 22 rows; a ripple's waves opening

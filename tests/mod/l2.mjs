@@ -41,11 +41,13 @@ const near = (a, b, what, eps = 0.01) => assert.ok(Math.abs(a - b) <= eps, `${wh
   near(W.files.box.x + W.files.box.w, 1900, "the files column ends at the map's right edge");
   assert.equal(W.prism.look, "glass");
   assert.equal(W.pillar.look, "glass");
-  near(W.prism.w, 38, "the glass prism");
-  near(W.prism.x, W.procs.box.x + W.procs.box.w + 44, "the prism beside the process column");
-  near(W.pillar.x + W.pillar.w, W.files.box.x - 48, "the second pillar beside the files column");
-  near(W.tree.x, W.prism.x + W.prism.w + 100, "the tree's depth-0 edge, the cables' room past the prism");
-  near(W.tree.x + W.tree.w, W.pillar.x - 50, "every row's right edge, the sparks' room before the pillar");
+  // ((P2, item 5) The real-data videos' gaps beside a column (manim real_view4 Geo4: real-wide's rows at 510-1322 of
+  // 1,920): 16 | a 30 px prism | 66 | the rows | 20 | a 30 px pillar | 16; s32's 44 / 38 / 100 / 50 / 38 / 48 were wider.)
+  near(W.prism.w, 30, "the glass prism");
+  near(W.prism.x, W.procs.box.x + W.procs.box.w + 16, "the prism beside the process column");
+  near(W.pillar.x + W.pillar.w, W.files.box.x - 16, "the second pillar beside the files column");
+  near(W.tree.x, W.prism.x + W.prism.w + 66, "the tree's depth-0 edge, the cables' room past the prism");
+  near(W.tree.x + W.tree.w, W.pillar.x - 20, "every row's right edge, the sparks' room before the pillar");
   near(W.indent, 16, "16 px a level wide");
   near(W.rowH, 26, "a 26 px row at 100%");
   near(W.boxH, 22, "its box");
@@ -355,7 +357,9 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
   assert.ok(over && rootRow && w.ancestors(rootRow).includes(over) && w.ancestors(rootRow).includes(w.byId("list-root")) && w.byId(`life:${pin}`), "`/` in the meters' view with its life div");
   assert.ok(op(rootRow, "transition")?.[1] === "opacity" && opv(rootRow, "opacity") === 1, "its pointing level on its own div, its fade ready");
   { const LF = await load("life"), R = m.L.row.get(pin), life = w.byId(`life:${pin}`);
-    assert.ok(R.goal < 1 && Math.abs(opv(life, "opacity") - LF.levelOf(R.goal)) < 1e-6, `its life div's level its life's (${opv(life, "opacity")} for goal ${R.goal})`); }
+    // ((P2, item 2; real-wide at 1.5 and 4 s) `/` a plain row always: its life div at full whatever its goal (it never
+    // dims or dies), its pointing level on its own div above.)
+    assert.ok(R.goal < 1 && opv(life, "opacity") === 1 && LF.levelOf(R.goal) < 1, `its life div at full, never dimmed by its life (${opv(life, "opacity")} for goal ${R.goal})`); }
   near(opv(mlayer, "top"), -130, "the meters' layer at the scroll");
   assert.ok(mlayer.ops.some(o => o[0] === "spring" && o[1] === "top" && o[2]?.epsilon === 0.5), "on the rows' spring");
   assert.ok(m.list.scroll.waits && w.byId("list-down"), "the owner scrolled: follow waits, the ↓ shows at the bottom edge");

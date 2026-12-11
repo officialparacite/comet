@@ -24,5 +24,5 @@
  ["MR24 the history rows in the picture's own spelling", "main.js", "    const hist = this.histHeld(\"files\", this.histFiles()).map(h => ({ ...h, view: this.pathView(h.path, h.space) })), hlist =", "    const hist = this.histHeld(\"files\", this.histFiles()), hlist ="],
  ["MR25 a picked comet's files coloured by process ids (FXJ44)", "words.js", "(row ? it.color ?? null : touchColor(it))", "touchColor(it)"],
  ["MR26 an added space's folder sought nowhere", "main.js", "      const f = (this.L.spaces ?? []).find(s => s.id === space)?.folder ?? this.nav.spaceOf(space)?.folder ?? null;", "      const f = null;"],
- ["F63 no +N badge (moved from muts-ft: merge-r2.mjs kills it)", "treedraw.js", "    if (r.folded > 0 && V.small) {", "    if (false) {"]
+ ["F63 no +N badge (moved from muts-ft: merge-r2.mjs kills it)", "treedraw.js", "    if (r.folded > 0 && V.small && !fold) {", "    if (false) {"]
 ]

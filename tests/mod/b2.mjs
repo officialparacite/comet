@@ -4503,7 +4503,8 @@ if (on()) {
     // (The see-throughs in the parts' own fills: a touched row's and both Inspectors', drawn again in their parts.)
     const Lk = w.mod.look, src = w.monitor().L.row.get("src"), nodes = w.h.shared.get("comet.see.nodes"), panels = w.h.shared.get("comet.see.panels");
     assert(nodes > 0 && panels > 0, `(both see-throughs up: ${nodes}, ${panels})`);
-    assert.equal(opv(w.byId("life:src"), "bg"), Lk.see(Lk.mix(Lk.TILE_BG, src.color, 0.1), nodes), "a row's fill at the rows' see-through");
+    // ((M7) P2 item 1: a lit list row's fill is the videos' mix(CARD_BG, hue, 0.08), 0.12 for a folded busy row.)
+    assert.equal(opv(w.byId("life:src"), "bg"), Lk.see(Lk.mix(Lk.CARD_BG, src.color, src.busy ? 0.12 : 0.08), nodes), "a row's fill at the rows' see-through");
     for (const id of ["comet-inspector", "comet-files-inspector"]) assert.equal(opv(w.byId(id), "bg"), Lk.see(Lk.FRAME_BG, panels), `${id}'s fill at the panels' see-through`);
     await shows(w, "a preset (window)", () => W.click("settings-preset-space"));
     await W.close();
@@ -4746,13 +4747,15 @@ if (on()) {
   await w.frame(); await w.frame(16);
   const life = k => w.byId(`life:${k}`), src = m.L.row.get("src"), kidsOf = n => n.kidsResolved ?? n.kids;
   assert(src && src.color, `(src touched: ${src?.color})`);
-  assert.equal(opv(life("src"), "bg"), LK.mix(LK.TILE_BG, src.color, 0.1), "a faint fill in its toucher's colour");
-  assert.equal(opv(life("src"), "border_color"), LK.mix(LK.CARD_STROKE, src.color, 0.75), "its frame in the toucher's colour");
+  // ((M7) P2 item 1, the videos' lit row: a fill of mix(CARD_BG, hue, 0.08) and a frame of the hue at 0.9.)
+  assert.equal(opv(life("src"), "bg"), LK.mix(LK.CARD_BG, src.color, 0.08), "a faint fill in its toucher's colour");
+  assert.equal(opv(life("src"), "border_color"), LK.alpha(src.color, 0.9), "its frame in the toucher's colour");
   const springOf = n => n.ops.find(o => o[0] === "spring");
   assert(springOf(w.byId("row:src"))?.[1] === "top", "its top on a native spring");
   assert(text(w.byId("row:src")).includes("src/") && !text(w.byId("row:src/a.rs")).includes("a.rs/"), `a folder's name with its slash, a file's without (${text(w.byId("row:src"))})`);
   assert.equal(opv(life("~/.ssh/id_ed25519"), "border_color"), LK.RED, "a sensitive file's red frame");
-  const weights = k => w.tree().all.filter(n => w.ancestors(n, w.tree()).includes(life(k))).map(n => opv(n, "font_weight")).filter(Boolean);
+  // ((M7) P2 item 1: in the list a row's name sits outside its life div (light whatever its life), in the row's own.)
+  const weights = k => w.tree().all.filter(n => w.ancestors(n, w.tree()).includes(w.byId(`row:${k}`))).map(n => opv(n, "font_weight")).filter(Boolean);
   const roots = m.L.rows.filter(r => r.bold && w.byId(`row:${r.key}`)).map(r => r.key);
   assert(roots.length && roots.every(k => weights(k).includes(700)) && !weights("src").includes(700), `root names bold (${roots}), others not`);
   const meterId = w.ids(x => x.startsWith("meter:row:src~"))[0];

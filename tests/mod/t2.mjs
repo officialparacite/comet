@@ -261,7 +261,9 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
   const pr = L3.row.get("~/projects"), t = L3.row.get("~/projects/testing"), n = L3.row.get("~/projects/notes.md");
   assert(pr && !pr.gray && pr.live && pr.parent === "/" && pr.name === "~/projects", `split: ~/projects live under / (${named(L3)})`);
   assert(t?.gray && t.parent === "~/projects" && t.name === "testing" && t.folded === 2 && t.depth === pr.depth + 1, `the old branch stays gray under it: testing +2 (${named(L3)})`);
-  assert(n?.live && n.parent === "~/projects" && L3.rows.indexOf(t) < L3.rows.indexOf(n), `notes.md under it after testing (folders first) (${named(L3)})`);
+  // ((P2, item 4) The real-data videos' order (30, real-wide at 16 and 26 s, 36 at 26 s; manim real_view2/3 flatten): a
+  // folder's live rows first, then its gray ones by name; video 21 at 29.5 s (designed) drew testing/ above notes.md.)
+  assert(n?.live && n.parent === "~/projects" && L3.rows.indexOf(n) < L3.rows.indexOf(t), `notes.md (live) under it before testing (gray) (${named(L3)})`);
   const L3b = lay(pic([], [...rg, touch("~/projects/notes.md", AT + 20_000, "write", "p2")], { at: AT + 21_000 }), { before: L3 });
   assert(L3b.row.get("~/projects/testing")?.gray && L3b.row.get("~/projects/testing").parent === "~/projects", `and stays there in the layouts after (${named(L3b)})`);
   const L4 = lay(pic([], [...rg, touch("~/projects/notes.md", AT + 20_000, "write", "p2")], { at: AT + 31_000 }), { before: L3b });
@@ -277,7 +279,9 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
     const gr = k => S2.row.get(k);
     assert(gr(".git")?.gray && gr(".git").folded === 6 && gr("target/debug")?.gray && gr("target/debug").folded === 2, `.git +6, target/debug +2 (${V ? "whole path" : "index"}: ${named(S2)}; ${gr(".git")?.folded} ${gr("target/debug")?.folded})`);
     assert(gr("Cargo.toml")?.gray && gr("Cargo.toml").folded === 0 && gr("src")?.live && !gr("src/lib.rs"), `a gray file shows no +N; src's dead file folded away (level 2) (${named(S2)})`);
-    assert.deepEqual(S2.rows.filter(r => r.parent === "").map(r => r.key), [".git", "src", "target/debug", "Cargo.toml"], `gray rows among the live ones, folders first, by name (video 24 26 s) (${named(S2)})`);
+    // ((P2, item 4) The real-data videos' order: the live rows first (src), then the gray ones by name, folders and files
+    // mixed (real-wide 16 s: src/, target/ then .git/, .gitignore, Cargo.lock …); video 24 at 26 s (designed) merged them.)
+    assert.deepEqual(S2.rows.filter(r => r.parent === "").map(r => r.key), ["src", ".git", "Cargo.toml", "target/debug"], `the live rows first, then the gray ones by name (real-wide 16 s) (${named(S2)})`);
   }
   // (A gray folder of the tree from / holding the space's folder: its +N leaves out the space's own files (its tree shows them).)
   for (const V of [null, { held: new Set(["\u0000none"]) }]) {

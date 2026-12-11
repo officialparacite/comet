@@ -32,8 +32,8 @@
  [
   "MF2-6 the tree's view without the see-through",
   "treedraw.js",
-  "region: null, see: ui.see ?? 0 };",
-  "region: null, see: 0 };"
+  "region: null, see: ui.see ?? 0, list: true };",
+  "region: null, see: 0, list: true };"
  ],
  [
   "MF2-7 no Tint in the tree's Look menu",

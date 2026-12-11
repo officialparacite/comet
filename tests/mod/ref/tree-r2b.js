@@ -486,8 +486,9 @@ export function treeLayout(pic, o = {}) {
   // chain), named from R; the memory moves them there after the layout.)
   function graysOf(R, shown, tag, manual) {
     const split = R.kind === "dir" && R.parent !== null ? (memBy.get(R.parent) ?? []).filter(m => m.a !== R.a && under(m.a, R.a)).map(m => ({ ...m, name: labelOf(R, m.a) })) : [];
+    // ((P2, item 3) A dead fold's row is its tail's: its newest member's folder, named as a chain from R.)
     const gray = (memBy.get(R.key) ?? []).concat(split).filter(m => (manual || m.lvl <= foldto) && !(tag === "/" && insideAlone(m.a)) && !shown.some(a => overlaps(a, m.a)))
-      .sort((a, b) => byText(lower(a.name), lower(b.name)));
+      .map(m => m.tail ? { ...m, key: m.tail.key, a: m.tail.a, name: m.tail.name } : m).sort((a, b) => byText(lower(a.name), lower(b.name)));
     const seen = new Set(shown), list = [];
     for (const m of gray) { if (seen.has(m.a)) continue; seen.add(m.a); list.push(m); }
     return list;
@@ -596,14 +597,13 @@ export function treeLayout(pic, o = {}) {
       return r;
     }
     const PL2 = planOf(cur), kids = PL2.kids.slice().sort(order), groups = PL2.groups.slice().sort((a, b) => byText(lower(a.name), lower(b.name)));
-    // ((T2b) Its gray rows among the live ones, folders first, by name (video 21 29.5 s: testing/ gray above notes.md).)
+    // ((P2, item 4; real-wide at 16 and 26 s, 36 at 26 s: manim real_view3 flatten3) Its live rows first, folders first,
+    // by name, then the rows kept from the past (gray) by name, folders and files mixed as `ls` lists them (T2b merged
+    // the gray rows among the live ones, folders first: videos 21 at 29.5 s and 24 at 26 s, round 2's designed scenes).)
     const shownA = PL2.kids.map(k => k.a).concat(PL2.groups.flatMap(g => g.ok.map(f => f.a))), grays = graysOf(r, shownA, kt, hand === true);
     const segOf = m => m.sg ?? (m.sg = (() => { const q = rest(m.a, cur.a), i = q.indexOf("/"); return lower(i < 0 ? q : q.slice(0, i)); })());
-    const bySeg = (a, b) => byText(segOf(a), segOf(b)) || byText(a.a, b.a), ahead = (m, k) => { const x = segOf(m), y = sk(k); return x < y || (x === y && m.a < k.a); };
-    const gd = grays.filter(m => m.kind === "dir").sort(bySeg), gf = grays.filter(m => m.kind !== "dir").sort(bySeg);
-    let gi = 0;
-    for (const k of kids) if (k.dir) { while (gi < gd.length && ahead(gd[gi], k)) stub(gd[gi++], r, depth + 1, kt, kl); emit(k, r, depth + 1, kt, kl); }
-    while (gi < gd.length) stub(gd[gi++], r, depth + 1, kt, kl);
+    const bySeg = (a, b) => byText(segOf(a), segOf(b)) || byText(a.a, b.a), gs = grays.slice().sort(bySeg);
+    for (const k of kids) if (k.dir) emit(k, r, depth + 1, kt, kl);
     for (const g of groups) {
       const m = [];
       if (!g.opened) for (const f of g.ok) membersUnder(f, m);
@@ -613,9 +613,8 @@ export function treeLayout(pic, o = {}) {
       if (g.opened) for (const f of g.ok.slice().sort(order)) emit(f, gr, depth + 2, kt, kl + 1);
       else gr.folded = g.ok.reduce((s, f) => s + f.count, 0);
     }
-    gi = 0;
-    for (const k of kids) if (!k.dir) { while (gi < gf.length && ahead(gf[gi], k)) stub(gf[gi++], r, depth + 1, kt, kl); emit(k, r, depth + 1, kt, kl); }
-    while (gi < gf.length) stub(gf[gi++], r, depth + 1, kt, kl);
+    for (const k of kids) if (!k.dir) emit(k, r, depth + 1, kt, kl);
+    for (const m of gs) stub(m, r, depth + 1, kt, kl);
     if (PL2.more) {
       const m = [];
       for (const k of PL2.more) membersUnder(k, m);
@@ -672,6 +671,13 @@ export function treeLayout(pic, o = {}) {
     const was = mem.get(r.key);
     if (was && was.parent !== P.key) { const ws = memBy.get(was.parent); if (ws) { const j = ws.indexOf(was); if (j >= 0) ws.splice(j, 1); } }
     const m = { key: r.key, parent: P.key, name: r.name, kind: r.kind === "dir" ? "dir" : "file", tree: r.tag, lvl: r.lvl, a: r.a };
+    // ((P2, item 3; real-wide at 24.5-26 s) A folded busy row remembers its newest member's folder below it (its tail), so a
+    // fold that dies whole leaves its last label, as the videos' (`$TMPDIR/ 270` ends as the gray `$TMPDIR/rift-where-…-46/`:
+    // the chain it would show with only its last members left), not its own folded name.)
+    if (r.busy) {
+      const b = r.node?.best?.a, q = typeof b === "string" && under(b, r.a) ? rest(b, r.a) : "", i = q.indexOf("/");
+      if (i > 0) { const ta = r.a === "/" ? `/${q.slice(0, i)}` : `${r.a}/${q.slice(0, i)}`; m.tail = { key: PL.key(ta), a: ta, name: labelOf(P, ta) }; }
+    }
     mem.delete(r.key); mem.set(r.key, m);
     const j = sib.findIndex(x => x.key === r.key);
     if (j >= 0) sib[j] = m; else sib.push(m);
@@ -695,8 +701,13 @@ export function treeLayout(pic, o = {}) {
     // list still leads to it; `sens` stays the sensitive path's own row.)
     const sensIn = !sens && r.kind !== "file" && ns.some(n => n.sensLive);
     const meter = live ? Math.min(1, left / life) : 0, always = r.pinned || r.space !== null;
-    const off = !isLit && !sens;
-    return { by: off ? null : pr?.id ?? null, color: off ? null : sens || sensIn ? RED : pr ? procColor(pr) : null, sensIn, did: off ? null : be?.did ?? null, gone: be?.gone ?? null, sens,
+    // ((P2, item 6; round 2: "rows kept from the past show gray") In the whole-space view a touched row past its Row life
+    // (nothing of it alive or held) is gray as fold back's rows: no colour, no kind icon; an untouched one stays plain, a
+    // sensitive one red, `/` and a space's row as item 2 draws them.)
+    const past = whole && !live && !allHeld && !sens && !sensIn && !always && be != null && lastOf(be) !== null;
+    const off = (!isLit && !sens) || past;
+    return { by: off ? null : pr?.id ?? null, color: off ? null : sens || sensIn ? RED : pr ? procColor(pr) : null, sensIn, did: off ? null : be?.did ?? null, gone: past ? null : be?.gone ?? null, sens,
+      gray: Boolean(r.gray) || past,
       ticks: live ? Math.ceil(left / 1000) : 0, meter, goal: live ? Math.max(0, (left - 1000) / life) : 0, dead: false, held: !live && allHeld, unlit: !isLit, last: lastOf(be),
       live, ends: live && !always ? now + left : Infinity };
   };
