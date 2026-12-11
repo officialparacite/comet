@@ -108,10 +108,10 @@
   "from: y, drawn: false"
  ],
  [
-  "R2FA-20 its target without the stack's room above",
+  "R2FA-20 its target without the line's room above",
   "main.js",
-  "to = j < 0 ? null : top + H.pad + j * HALF_STEP - H.top;",
-  "to = j < 0 ? null : top + j * HALF_STEP - H.top;"
+  "const H = D.hlist, top = LINE_H + LIST_GAP, t = Date.now();",
+  "const H = D.hlist, top = LIST_GAP, t = Date.now();"
  ],
  [
   "R2FA-21 its history row built while it slides",
