@@ -134,7 +134,7 @@
  [
   "F22 no gap between roots",
   "tree.js",
-  "    if (n.depth === 0 && i > 0) y += ROOT_GAP;\n",
+  "    if (n.lv === 0 && i > 0) y += ROOT_GAP;\n",
   ""
  ],
  [
@@ -188,8 +188,8 @@
  [
   "F31 a folder after its children",
   "tree.js",
-  "const walk = n => { order.push(n); sortKids(n); for (const k of n.kids) walk(k); };",
-  "const walk = n => { sortKids(n); for (const k of n.kids) walk(k); order.push(n); };"
+  "const walk = (n, lv) => { order.push(n); n.lv = lv; sortKids(n); for (const k of n.kids) walk(k, lv + 1); };",
+  "const walk = (n, lv) => { n.lv = lv; sortKids(n); for (const k of n.kids) walk(k, lv + 1); order.push(n); };"
  ],
  [
   "F32 the search's lit set ignored",
@@ -206,8 +206,8 @@
  [
   "F34 the guide at the row's own edge",
   "tree.js",
-  "TX + (n.depth - 1) * INDENT + GUIDE_IN",
-  "TX + n.depth * INDENT"
+  "TX + (n.lv - 1) * INDENT + GUIDE_IN",
+  "TX + n.lv * INDENT"
  ],
  [
   "F35 the space's folder unnamed",

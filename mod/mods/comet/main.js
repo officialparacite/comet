@@ -1240,7 +1240,14 @@ export class Monitor {
     if (!this.space) return;
     setShared(`comet.tree.open.${this.space.id}`, { ...this.treeOpen(), [r.key]: !r.open });
     this.relayout();
+    this.rowsHovered();
     this.refresh({ map: true, insp: true, hint: true }, cx);
+  }
+  // ((FP) The row under the pointer after a click opened or closed it (or a group): the new layout's (a new object when
+  // laid out afresh), so its words name the next click ("close it" once open), not the row as it was before the click.)
+  rowsHovered() {
+    const R = this.L?.row;
+    if (R instanceof Map) this.hovers = this.hovers.map(h => String(h.el).startsWith("row:") && R.has(h.it?.key) ? { ...h, it: R.get(h.it.key) } : h);
   }
   // ((FT) Map: tree or boxes (shared comet.map), the Look menu's and Settings › Map's; every copy lays out again (its render
   // watches comet.map).)
