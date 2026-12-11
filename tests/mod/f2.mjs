@@ -270,7 +270,7 @@ function reachOf(el, ox = 0, out = []) {
   pass("the ripple's time whatever the depth: 2 levels and 12 both reach their files 0.4 s after leaving /, each level RIPPLE_MS / n, the waits on the same clock");
 }
 
-// ---- drawn (flow.mjs's drawn layers, round 2): cubic cables in their hues through their paints (an ended one dim),
+// ---- drawn (flow.mjs's drawn layers, round 2): cubic cables in their hues through their paints (an ended one fading),
 // ---- Cable width and Glow, the root's port (its colour, white for several), beads on the joined stretch ------------
 {
   const L = t2L(SPEC), G = geoOf(L), f = new Flow();
@@ -280,7 +280,9 @@ function reachOf(el, ox = 0, out = []) {
   const paths = el => walk(el).filter(n => n.kind === "path"), cubics = (el, c) => paths(el).filter(n => paintOf(n).color === c && op(n, "path")[1].calls.some(x => x[0] === "cubic_bezier_to"));
   const thin = D.flowTails(L, f, { G, now: t }), amberC = cubics(thin, hue("amber")), violetC = cubics(thin, hue("violet"));
   assert(amberC.length === 1 && violetC.length === 1 && amberC[0].ops.every(o => o[0] !== "opacity"), "one cubic a cable in its hue, no path opacity");
-  assert(op(amberC[0], "path")[1].w === C.lineW(L.tries) && near(paintOf(amberC[0]).o, 1, 1e-9) && near(paintOf(violetC[0]).o, D.ENDED_O, 1e-9), "Cable width thin at first; an ended process's cable dim");
+  // ((F2c) An ended process's cable has no dim level: nvim (first seen ended) grew at full, and fades out now: through its paint.)
+  const lvB = f.level(f.cables.find(c => c.id === "b"), t);
+  assert(op(amberC[0], "path")[1].w === C.lineW(L.tries) && near(paintOf(amberC[0]).o, 1, 1e-9) && lvB > 0.05 && lvB < 0.95 && near(paintOf(violetC[0]).o, Math.round(lvB * 50) / 50, 1e-9), `Cable width thin at first; an ended process's cable fading out through its paint (${lvB.toFixed(2)})`);
   const Lk = { ...L, tries: C.tries({ width: "thick", glow: true }) }, thick = D.flowTails(Lk, f, { G, now: t }), ak = cubics(thick, hue("amber"));
   assert(ak.some(n => op(n, "path")[1].w === C.lineW(Lk.tries)) && ak.length === 1 + C.HALO.length && ak.filter(n => near(paintOf(n).o, C.GLOW_O, 1e-9)).length === C.HALO.length, "thick, and Glow's halos under it");
   const port = cs => walk(cs).find(n => op(n, "id")?.[1] === "flow-root-port");
@@ -296,7 +298,7 @@ function reachOf(el, ox = 0, out = []) {
   const bd = beads(D.flowTails(L1, f1, { G: geoOf(L1), now: t1 }));
   assert(bd.length === F.BEADS && bd.every(n => op(n, "bg")[1].startsWith(hue("amber").slice(0, 7)) && op(n, "left")[1] + D.BEAD_R >= f1.join.x - 1e-6 && op(n, "left")[1] + D.BEAD_R <= f1.join.inp.x + 1e-6), `${F.BEADS} beads on the joined stretch, its colour (${bd.length})`);
   assert(!beads(D.flowTails(L1, f1, { G: geoOf(L1), now: NOW + 300 + C.REST_MS + 10 })).length, "none 3 s after its last touch");
-  pass("drawn: a cubic a cable in its hue through its paint (an ended one dim), Cable width thin or thick and Glow's halos; the root's port once a cable reaches the join (its colour, white for several) at /'s input; beads on the joined stretch in the flowing cables' colours, none 3 s after the last touch");
+  pass("drawn: a cubic a cable in its hue through its paint (an ended one fading out), Cable width thin or thick and Glow's halos; the root's port once a cable reaches the join (its colour, white for several) at /'s input; beads on the joined stretch in the flowing cables' colours, none 3 s after the last touch");
 }
 
 // ---- every element at its process's level once (merge-f3's and fp's rule, round 2's elements): cable, exit, ripple ---
@@ -494,4 +496,107 @@ function reachOf(el, ox = 0, out = []) {
   const mid = path && op(path, "path")[1].calls.find(x => x[0] === "cubic_bezier_to");
   assert(!c.head.landed && mid && near(mid[1], c.head.x, 1e-6) && near(mid[2], c.head.y, 1e-6), "gliding: the cable drawn as two halves meeting at its head");
   pass("FF's rules round 2 keeps: no cable for an ended or hidden process, a short prism's exits inside its ends, sparks lit from their start, beams lit or dim, heads ringed always, a gliding head on its cable's two halves");
+}
+// ---- (F2c) a process that ends: its cable and head fade out over GONE_MS and go (video 21 at 15.8-16.4 s, spec-checklist
+// ---- 79), no dim cable after; its ripple and spark run on (31); one that ran between two pictures hits the root first ----
+{
+  const amber = hue("amber"), sky = hue("sky");
+  const cubicsOf = (el, color) => walk(el).filter(n => n.kind === "path" && paintOf(n)?.color === color && op(n, "path")[1].calls.some(x => x[0] === "cubic_bezier_to"));
+  const headOf = (el, id) => walk(el).find(n => op(n, "id")?.[1] === id) ?? null;
+  const headO = (el, id) => { const h = headOf(el, id); return h ? op(h, "opacity")?.[1] ?? 1 : null; };
+  const portOf = el => walk(el).find(n => op(n, "id")?.[1] === "flow-root-port") ?? null;
+  const alphaOf = c => parseInt(String(c).slice(7, 9) || "ff", 16) / 255;
+  const rg = proc("a", "rg", amber, [["~/p/t/src/main.c", "read", 100]]), cargo = proc("c", "cargo", sky, [["~/sp/target/x.o", "write", 100]]);
+  // (Two flows of the same pictures: rg grown and landed, then a picture 100 ms later in which it has ended, 50 ms before,
+  // bringing its last touch; cargo runs on.)
+  const run = () => {
+    const L = t2L(SPEC), G = geoOf(L), f = new Flow();
+    f.take(L, { at: NOW, alerts: [], procs: [rg, cargo] }, NOW, { G });
+    const t0 = settle(f, NOW, F.GROW_MS + 100), T1 = t0 + 100;
+    const ended = { ...rg, running: false, ended: T1 - 50, places: [["~/p/t/lib/util.c", "read", T1 - 60]] }, cargo2 = { ...cargo, places: [], trail: [["~/sp/target/x.o", NOW - 100]] };
+    f.take(L, { at: T1, alerts: [], procs: [ended, cargo2] }, T1, { G });
+    const draw = t => ({ tails: D.flowTails(L, f, { G, now: t }), circles: D.flowCircles(L, f, { G, now: t }) });
+    return { L, G, f, t0, T1, ended, cargo2, draw };
+  };
+  {
+    const { f, T1, draw } = run();
+    f.step(T1 + 1000);
+    const d = draw(T1 + 1000);
+    assert(!cubicsOf(d.tails, amber).length && !headOf(d.circles, "a"), "1 s after its process ended: its cable and head not drawn (no dim cable for 5 s)");
+  }
+  const { L, G, f, t0, T1, ended, cargo2, draw } = run();
+  assert(f.cables.length === 2 && t0 - NOW >= F.GROW_MS, "both grown before rg ends");
+  let d = draw(T1);
+  const at = el => (walk(el).filter(n => op(n, "opacity")).map(n => op(n, "opacity")[1]));
+  assert(cubicsOf(d.tails, amber).length === 1 && near(paintOf(cubicsOf(d.tails, amber)[0]).o, 1, 1e-9) && headO(d.circles, "a") === 1, "seen ended: its cable and head at full, its fade starting");
+  assert(at(headOf(d.circles, "a")).every(o => o >= 0.9), `its head keeps its lit look as it begins to fade (${at(headOf(d.circles, "a"))})`);
+  f.step(T1 + F.GONE_MS / 2);
+  d = draw(T1 + F.GONE_MS / 2);
+  const mid = cubicsOf(d.tails, amber).map(n => paintOf(n).o), hm = headO(d.circles, "a");
+  assert(mid.length === 1 && mid[0] > 0.3 && mid[0] < 0.7 && hm > 0.3 && hm < 0.7, `half way: its cable and head half faded (${mid}, ${hm})`);
+  assert(cubicsOf(d.tails, sky).length === 1 && near(paintOf(cubicsOf(d.tails, sky)[0]).o, 1, 1e-9) && headO(d.circles, "c") === 1, "cargo's cable and head at full");
+  assert(f.moving(T1 + F.GONE_MS / 2) && f.ripples.some(r => r.key === "~/p/t/lib/util.c" && r.by === "a"), "a frame needed; its last touch's ripple running");
+  f.step(T1 + F.GONE_MS);
+  d = draw(T1 + F.GONE_MS);
+  assert(!f.cables.some(c => c.id === "a") && !cubicsOf(d.tails, amber).length && !headOf(d.circles, "a") && !L.circles.some(c => c.id === "a"), "faded by GONE_MS: its cable and head gone");
+  assert(f.cables.length === 1 && op(portOf(d.circles), "bg")[1].startsWith(sky.slice(0, 7)), "cargo's alone: the root's port its colour");
+  // (Its rows keep their life: the ripple of its last touch arrives after its cable went, then its spark.)
+  assert.equal(f.lightAt("~/p/t/lib/util.c", T1 + F.GONE_MS), T1 + F.RIPPLE_MS, "its last touch's row lights when the ripple arrives");
+  f.step(T1 + F.RIPPLE_MS + 10);
+  assert(f.sparking(T1 + F.RIPPLE_MS + 10), "and its spark leaves for the second pillar");
+  f.step(T1 + 1000);
+  f.take(L, { at: T1 + 1000, alerts: [], procs: [{ ...ended, places: [], trail: [["~/p/t/lib/util.c", T1 - 60]] }, cargo2] }, T1 + 1000, { G });
+  assert(!f.cables.some(c => c.id === "a") && f.went.has("a"), "the next picture lists it ended still: its cable doesn't come back");
+  // (Alone: no beads once it ended, frames only for its fade, none once it's gone; the root's port fades with it.)
+  {
+    const La = t2L(SPEC), Ga = geoOf(La), fa = new Flow();
+    fa.take(La, { at: NOW, alerts: [], procs: [rg] }, NOW, { G: Ga });
+    const ta = settle(fa, NOW, 1200);
+    assert(!fa.ripples.length && !fa.sparks.length && fa.cables[0].head.landed, "its ripple and spark over, its head landed");
+    fa.take(La, { at: ta, alerts: [], procs: [{ ...rg, running: false, ended: ta - 20, places: [], trail: [["~/p/t/src/main.c", NOW - 100]] }] }, ta, { G: Ga });
+    assert(fa.moving(ta + 1) && !fa.flows(ta + 1), "ended: no beads, a frame needed for its fade");
+    fa.step(ta + F.GONE_MS / 2);
+    const po = portOf(D.flowCircles(La, fa, { G: Ga, now: ta + F.GONE_MS / 2 }));
+    assert(po && alphaOf(op(po, "bg")[1]) > 0.3 && alphaOf(op(po, "bg")[1]) < 0.7, `the root's port fading with it (${po && alphaOf(op(po, "bg")[1]).toFixed(2)})`);
+    let t = ta + F.GONE_MS / 2, n = 0;
+    while (fa.moving(t) && n < 100) { t += 16; fa.step(t); n++; }
+    assert(!fa.cables.length && !La.circles.length && !fa.moving(t) && t - ta <= F.GONE_MS + 16, `its frames until it's gone (${t - ta} ms), then none`);
+  }
+  // (One that ran between two pictures, first seen ended: its cable grows to the join at full, then fades and goes; not
+  // again while the picture lists it; forgotten once it doesn't; a cable again if it runs again.)
+  {
+    const Lq = t2L(SPEC), Gq = geoOf(Lq), fq = new Flow();
+    fq.take(Lq, { at: NOW - 2000, alerts: [], procs: [] }, NOW - 2000, { G: Gq });
+    const quick = { ...proc("q", "rg", amber, [["~/p/t/src/main.c", "read", 30]]), running: false, ended: NOW - 20 };
+    fq.take(Lq, { at: NOW, alerts: [], procs: [quick] }, NOW, { G: Gq });
+    const qc = fq.cables[0];
+    assert(qc?.id === "q" && fq.ripples.some(r => r.by === "q"), "first seen ended: its cable and its ripple");
+    fq.step(NOW + F.GROW_MS);
+    assert(qc.grown && fq.level(qc, NOW + F.GROW_MS) === 1 && Lq.circles.length === 1, "it grows to the join at full first (every comet hits the root)");
+    fq.step(NOW + F.GROW_MS + F.GONE_MS / 2);
+    assert(near(fq.level(qc, NOW + F.GROW_MS + F.GONE_MS / 2), 0.5, 0.01), "then fades");
+    fq.step(NOW + F.GROW_MS + F.GONE_MS);
+    assert(!fq.cables.length && !Lq.circles.length, "gone by GROW_MS + GONE_MS");
+    fq.take(Lq, { at: NOW + 1000, alerts: [], procs: [{ ...quick, places: [], trail: [["~/p/t/src/main.c", NOW - 30]] }] }, NOW + 1000, { G: Gq });
+    assert(!fq.cables.length && fq.went.has("q"), "the next picture: not again");
+    fq.take(Lq, { at: NOW + 1500, alerts: [], procs: [{ ...quick, running: true, ended: null, places: [["~/p/t/src/main.c", "read", NOW + 1490]] }] }, NOW + 1500, { G: Gq });
+    assert(fq.cables.length === 1 && !fq.went.has("q"), "running again: a cable again");
+    fq.take(Lq, { at: NOW + 2000, alerts: [], procs: [] }, NOW + 2000, { G: Gq });
+    fq.went.add("gone-id");
+    fq.take(Lq, { at: NOW + 2500, alerts: [], procs: [] }, NOW + 2500, { G: Gq });
+    assert(!fq.went.has("gone-id"), "forgotten once the picture no longer lists it");
+  }
+  // (Its fade finishes whatever its rest: a picture mid-fade past REST_MS after its last touch keeps it to the fade's end.)
+  {
+    const Lr = t2L(SPEC), Gr = geoOf(Lr), fr = new Flow(), late = proc("r", "rg", amber, [["~/p/t/src/main.c", "read", C.REST_MS - 700]]);
+    fr.take(Lr, { at: NOW, alerts: [], procs: [late] }, NOW, { G: Gr });
+    fr.step(NOW + F.GROW_MS);
+    const T = NOW + F.GROW_MS + 50, gone = { ...late, running: false, ended: T - 10, places: [], trail: [["~/p/t/src/main.c", NOW - (C.REST_MS - 700)]] };
+    fr.take(Lr, { at: T, alerts: [], procs: [gone] }, T, { G: Gr });
+    fr.take(Lr, { at: T + 100, alerts: [], procs: [gone] }, T + 100, { G: Gr });
+    assert(fr.cables.length === 1 && fr.level(fr.cables[0], T + 100) < 1 && fr.level(fr.cables[0], T + 100) > 0.5, "past its rest mid-fade: still fading");
+    fr.step(T + F.GONE_MS);
+    assert(!fr.cables.length, "gone at the fade's end");
+  }
+  pass("a process that ends: its cable and head fade out over GONE_MS (from full, its head keeping its lit look) and go, not drawn 1 s after, never back while it's listed ended; the other cable at full, the port its colour then; its last touch's ripple and spark run on; alone: no beads, frames only for the fade; one that ran between two pictures grows to the root at full, then fades; a fade past its rest finishes");
 }

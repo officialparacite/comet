@@ -15,6 +15,22 @@ import { big } from "./pictures.mjs";
 const here = fileURLToPath(new URL(".", import.meta.url));
 const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
 const lastPic = () => ({ ...JSON.parse(JSON.stringify(scene[scene.length - 1])), comet: 1, kind: "picture" });
+// ((F2c) An ended process's cable fades out and goes (spec-checklist 79), and every process in the scene's last picture has
+// ended: the checks of cables and heads take the same picture with its processes still running, their touches of the
+// last 3 s drawn ten times closer to its `at` (a live cable lives REST_MS after its last touch: rustc's family's, ~1.9 s
+// old there, would rest before the checks end; the older ones stay, so the same 9 cables); and the beads stilled
+// (beadsStill), as the ended cables had none: a live cable's
+// beads ask for frames all its life and would hide whether the pointing's ease asks for its own.)
+const livePic = () => {
+  const p = lastPic(), near10 = t => t >= p.at - 3000 ? p.at - (p.at - t) / 10 : t;
+  for (const pr of p.procs) {
+    Object.assign(pr, { running: true, ended: null });
+    pr.places = (pr.places ?? []).map(q => [q[0], q[1], near10(q[2])]);
+    pr.trail = (pr.trail ?? []).map(q => [q[0], near10(q[1]), ...q.slice(2)]);
+  }
+  return p;
+};
+const beadsStill = m => { m.flow.flows = () => false; };
 let passed = 0;
 const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
 const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
@@ -92,7 +108,8 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
 
 // ---- the monitor: a comet row at rest lights its family's rows, cables and heads; the rest fades, eased both ways -------
 {
-  const w = await treeWorld(), m = w.monitor();
+  const w = await treeWorld({ pics: [livePic()] }), m = w.monitor();
+  beadsStill(m);
   await still(w);
   const rowA = k => opv(w.byId(`row:${k}`), "opacity"), trans = id => op(w.byId(id), "transition");
   assert(m.L.rows.every(r => rowA(r.key) === 1 && trans(r.id)?.[1] === "opacity" && trans(r.id)?.[2]?.duration === POINT_MS), "every row drawn at 1 with its fade ready (a change of it eases)");
@@ -121,8 +138,10 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   for (const f of drawnF) assert(near(opv(w.byId(`files-row:${f.path}`), "opacity"), f.sens || want.paths.has(f.path) ? 1 : FADED) && trans(`files-row:${f.path}`)?.[2]?.duration === POINT_MS, `files row ${f.path}`);
   for (const p of drawnP) assert(near(opv(w.byId(`insp-proc:${p.id}`), "opacity"), want.procs.has(String(p.id)) ? 1 : FADED) && trans(`insp-proc:${p.id}`)?.[2]?.duration === POINT_MS, `comet row ${p.id}`);
   // The flow eases a frame at a time (its paths take no opacity): a faded cable's paint between at mid-ease, FADED at its end.
-  const other = m.flow.cables.filter(c => !want.procs.has(c.id)).sort((a, b) => b.at - a.at)[0], mine = m.flow.cables.find(c => want.procs.has(c.id));
-  assert(other && mine, "a cable of rustc's family and one not");
+  // ((F2c) Cables whose colour no other shares: their paths are found by their colour; 18 running processes share 10 hues.)
+  const uniq = c => m.flow.cables.filter(d => d.color === c.color).length === 1;
+  const other = m.flow.cables.filter(c => !want.procs.has(c.id) && uniq(c)).sort((a, b) => b.at - a.at)[0], mine = m.flow.cables.find(c => want.procs.has(c.id) && uniq(c));
+  assert(other && mine && other.running && mine.running, "a cable of rustc's family and one not, both live processes' (F2c: an ended one's fades out and goes)");
   const paintO = c => walk(w.byId("flow-tails")).filter(n => n.kind === "path" && paintOf(n)?.color === c.color && op(n, "path")?.[1]?.calls?.some(x => x[0] === "cubic_bezier_to")).map(n => paintOf(n).o);
   const head = id => opv(w.byId(id), "opacity");
   const base = c => (c.running ? (c.join ? 0.9 : 1) : 0.55);
@@ -151,12 +170,14 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
 
 // ---- the flow's ease turned back half way: from where it shows, no jump ------------------------------------------------
 {
-  const w = await treeWorld(), m = w.monitor();
+  const w = await treeWorld({ pics: [livePic()] }), m = w.monitor();
+  beadsStill(m);
   const want = naive(m.L, m.pic, { kind: "proc", ref: RUSTC });
-  const other = m.flow.cables.filter(c => !want.procs.has(c.id)).sort((a, b) => b.at - a.at)[0];
+  const uniq = c => m.flow.cables.filter(d => d.color === c.color).length === 1;
+  const other = m.flow.cables.filter(c => !want.procs.has(c.id) && uniq(c)).sort((a, b) => b.at - a.at)[0];
   const base = c => (c.running ? (c.join ? 0.9 : 1) : 0.55);
   const paintO = c => walk(w.byId("flow-tails")).filter(n => n.kind === "path" && paintOf(n)?.color === c.color && op(n, "path")?.[1]?.calls?.some(x => x[0] === "cubic_bezier_to")).map(n => paintOf(n).o);
-  assert(other && naive(m.L, m.pic, { kind: "proc", ref: KIRO }).procs.has(other.id), "a cable rustc's pointing fades and kiro's lights");
+  assert(other && other.running && naive(m.L, m.pic, { kind: "proc", ref: KIRO }).procs.has(other.id), "a live process's cable rustc's pointing fades and kiro's lights");
   await w.hover(`insp-proc:${RUSTC}`);
   await w.frame(POINT_DWELL_MS + 5);
   for (let k = 0; k < 18; k++) await w.frame(16);

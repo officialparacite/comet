@@ -216,9 +216,9 @@
   "const f = 0, a = W.ends[lv - 1], b = W.ends[lv];"
  ],
  [
-  "F2-36 cables not through their paints' level (ended at full)",
+  "F2-36 cables not through their paints' level (a going one at full)",
   "flowdraw.js",
-  "const o = Math.min(1, (c.running ? 1 : ENDED_O) * fade(\"cable\", c.id));",
+  "const o = Math.min(1, q50(flow.level(c, now)) * fade(\"cable\", c.id));",
   "const o = Math.min(1, fade(\"cable\", c.id));"
  ],
  [
@@ -250,5 +250,89 @@
   "main.js",
   "    if (this.flowWait || !F || !cx?.timer || this.closed || this.offScreen()) return;\n    // ((PT) And while",
   "    if (!F || !cx?.timer || this.closed || this.offScreen()) return;\n    // ((PT) And while"
+ ],
+ [
+  "F2-42 an ended process's cable never fades (at full till KEEP_MS)",
+  "flow.js",
+  "      c.ends = pr.running ? null : c.ends ?? Math.max(now, c.born + GROW_MS);",
+  "      c.ends = null;"
+ ],
+ [
+  "F2-43 the fade drawn at full until the cable goes",
+  "flow.js",
+  "level(c, now = this.now) { return c?.ends == null || now <= c.ends ? 1 : Math.max(0, 1 - smooth((now - c.ends) / GONE_MS)); }",
+  "level(c, now = this.now) { return 1; }"
+ ],
+ [
+  "F2-44 a faded cable never dropped between pictures",
+  "flow.js",
+  "    if (this.cables.some(c => this.over(c, now))) {",
+  "    if (false) {"
+ ],
+ [
+  "F2-45 no frames for the fade",
+  "flow.js",
+  "    if (this.cables.some(c => c.ends != null)) return true;\n",
+  ""
+ ],
+ [
+  "F2-46 a cable that went comes back at the next picture",
+  "flow.js",
+  "        if (this.went.has(pr.id)) continue;",
+  "        if (false) continue;"
+ ],
+ [
+  "F2-47 a quick process's cable fades while it grows (never hits the root)",
+  "flow.js",
+  "c.ends ?? Math.max(now, c.born + GROW_MS);",
+  "c.ends ?? now;"
+ ],
+ [
+  "F2-48 a fade cut short at its rest",
+  "flow.js",
+  "      if (pr.running || c?.ends == null) {",
+  "      if (true) {"
+ ],
+ [
+  "F2-49 went never forgotten",
+  "flow.js",
+  "    for (const id of this.went) if (!C.listed?.has(id)) this.went.delete(id);\n",
+  ""
+ ],
+ [
+  "F2-50 running again, still no cable",
+  "flow.js",
+  "      if (pr.running) this.went.delete(pr.id);\n",
+  ""
+ ],
+ [
+  "F2-51 a going head drawn dim at once",
+  "flow.js",
+  "running: c.running || c.ends != null,",
+  "running: c.running,"
+ ],
+ [
+  "F2-52 the head not faded with its cable",
+  "flowdraw.js",
+  "  const level = (k, r) => (typeof ui.fade === \"function\" ? ui.fade(k, r) : 1) * flow.levelOf(r, now);",
+  "  const level = (k, r) => (typeof ui.fade === \"function\" ? ui.fade(k, r) : 1);"
+ ],
+ [
+  "F2-53 the root's port at full while its cable fades",
+  "flowdraw.js",
+  "Math.max(...on.map(c => flow.level(c, now) * fade(\"cable\", c.id)))",
+  "Math.max(...on.map(c => fade(\"cable\", c.id)))"
+ ],
+ [
+  "F2-54 the rest not placed again when a cable goes (its head left in the circles)",
+  "flow.js",
+  "      if (this.L) this.place(now);\n    }\n    for (const c of this.cables) {",
+  "    }\n    for (const c of this.cables) {"
+ ],
+ [
+  "F2-55 a cable dropped by a frame comes back at the next picture",
+  "flow.js",
+  "for (const id of out) { this.went.add(id); this.byId.delete(id);",
+  "for (const id of out) { this.byId.delete(id);"
  ]
 ]

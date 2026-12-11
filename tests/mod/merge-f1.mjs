@@ -14,12 +14,27 @@ const here = fileURLToPath(new URL(".", import.meta.url));
 const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
 // (The scene's last picture: kiro, cargo, rustc and git touching the rift space and $TMPDIR, a sensitive file.)
 const lastPic = () => ({ ...JSON.parse(JSON.stringify(scene[scene.length - 1])), comet: 1, kind: "picture" });
+// ((F2c) An ended process's cable fades out and goes (spec-checklist 79), and every process in this picture has ended: the
+// check of the cables' hook takes it with its processes still running, their touches of the last 3 s ten times closer
+// to its `at` (a live cable lives REST_MS after its last touch), the beads stilled (as the ended cables had none): pt.mjs
+// livePic.)
+const livePic = () => {
+  const p = lastPic(), near10 = t => t >= p.at - 3000 ? p.at - (p.at - t) / 10 : t;
+  for (const pr of p.procs) {
+    Object.assign(pr, { running: true, ended: null });
+    pr.places = (pr.places ?? []).map(q => [q[0], q[1], near10(q[2])]);
+    pr.trail = (pr.trail ?? []).map(q => [q[0], near10(q[1]), ...q.slice(2)]);
+  }
+  return p;
+};
 let passed = 0;
 const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
 const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
 const near = (a, b, d = 1e-6) => Math.abs(a - b) <= d;
 const mod = await loadMod(), LK = mod.look, PN = mod.panel;
 const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()], map: "tree", whole: false, pin: false, ...o }); await w.frame(); return w; };
+// ((F2c) The world of livePic, its beads stilled.)
+const liveWorld = async () => { const w = await treeWorld({ pics: [livePic()] }); w.monitor().flow.flows = () => false; return w; };
 const setView = async (w, v) => { S.call(w.root, "event", cx => w.monitor().canvas.set(v, cx, true)); return w.frame(); };
 const still = async w => { const F = w.monitor().flow; for (let k = 0; k < 400 && F.moving(F.now); k++) await w.frame(16); };
 const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object") return out; out.push(n); for (const k of n.kidsResolved ?? n.kids ?? []) walk(k, out); return out; };
@@ -99,9 +114,11 @@ const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object
 
 // ---- one pointing hook, monitor.fadeAt(kind, ref), 1 when absent: tree rows, cables, heads, both Inspectors' rows -----
 {
-  const w = await treeWorld(), m = w.monitor();
+  const w = await liveWorld(), m = w.monitor();
   await still(w);
-  const cab = m.flow.cables.find(c => c.running) ?? m.flow.cables[0], pid = String(cab.id), file = m.F.rows.find(r => !r.sens).path;
+  // ((F2c) A cable whose colour no other shares: its paths are found by their colour; 18 running processes share 10 hues.)
+  const cab = m.flow.cables.find(c => c.running && m.flow.cables.filter(d => d.color === c.color).length === 1), pid = String(cab.id), file = m.F.rows.find(r => !r.sens).path;
+  assert(cab.running, "a live process's cable");
   const fadedRow = m.L.rows.find(r => r.key === "src") ?? m.L.rows[1], other = m.L.rows[0];
   const alphaOf = id => opv(w.byId(id), "opacity");
   // ((PT) Nothing pointed at: full brightness (the pointing part draws its level, 1, with its fade, so a change eases).)
@@ -142,8 +159,9 @@ const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object
 
 // ---- the defaults: a folder row's whole-row click, a file row's pick; process names in their colour; a dragged
 // Inspector kept by its edge facing the tree; heads without name pills -----------------------------------------------
+// ((F2c) Heads only while their processes run: livePic.)
 {
-  const w = await treeWorld(), m = w.monitor();
+  const w = await liveWorld(), m = w.monitor();
   await still(w);
   // (A row's spot near its right end, on its kind icon's side: a click anywhere on the row.)
   const spot = (key, at = "end") => { const r = m.L.row.get(key), v = m.canvas.v; return { x: (r.x + (at === "end" ? r.w - 6 : 20) - v.x) * v.z, y: (r.y + r.h / 2 - v.y) * v.z }; };
