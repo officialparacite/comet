@@ -1400,6 +1400,14 @@ function macRow(r, act, w) {
     .child(div().flex_none().whitespace_nowrap().overflow_hidden().text_size(INSP_SMALL).text_color(DIM).child(fit(r.space, INSP_SMALL, spaceW)));
 }
 
+// ((R2F-a, round 2: checklist 123; video 28 at 12 s) Several spaces in one view: the head of a space's group G {space,
+// name} in the process Inspector's live or history list (IDP its ids' start), one row's room: the space's name small
+// and dim, a thin line after it to the row's end. No words of its own on the hint line.
+export function groupRow(g, idp, inner) {
+  return h_flex().id(`${idp}:${g.space}`).h(LIST_ROW).flex_none().w_full().items_center().gap(8 * U).px(6 * U)
+    .child(div().flex_none().whitespace_nowrap().text_size(INSP_SMALL).text_color(DIM).child(fit(String(g.name ?? ""), INSP_SMALL, Math.max(40 * U, inner * 0.7))))
+    .child(div().flex_1().h(0).border_b(1).border_color(FRAME_STROKE));
+}
 // (FXJ) A comet row's "−N s" (its travelling comet behind real time): a small pill in its colour C, its id the row's.
 export const BEHIND_PAD = 4 * U;
 const behindEl = (text, c) => div().flex_none().whitespace_nowrap().px(BEHIND_PAD).rounded(6 * U).border(1).border_color(alpha(c, 0.55)).text_size(INSP_SMALL).text_color(c).child(text);
@@ -1500,7 +1508,8 @@ export function inspector(D, act, w, o = {}) {
     if (o.drop?.rows && !list.length) kids.push(...macList(o.drop.rows, act, inner));
     // ((U2) Every comet, in a part that scrolls by itself: the rows near the view built where they sit, the rest room.)
     // ((UX1) O.ports: the rows whose port is on the right, by comet id: main.js rowSides.)
-    for (let i = W.from; i < W.to; i++) rows.push(cometRow(list[i], act, inner, o.ports?.get(String(list[i].id)) === "r", o).absolute().left(0).top(i * LIST_STEP - W.top));
+    // ((R2F-a) Several spaces in one view: a group's head (groupRow) among them.)
+    for (let i = W.from; i < W.to; i++) rows.push((list[i].group ? groupRow(list[i], "insp-group", inner) : cometRow(list[i], act, inner, o.ports?.get(String(list[i].id)) === "r", o)).absolute().left(0).top(i * LIST_STEP - W.top));
     if (list.length) kids.push(div().id("insp-list").relative().flex_none().w_full().h(W.h).overflow_hidden()
       .on_hover((on, cx) => act.hover({ id: "insp-list", kind: "insp-list", n: list.length }, 1, on, cx)).on_scroll_wheel((e, cx) => act.listWheel(e, cx)).children(rows));
     // ((H2) Tree mode with History on (O.halves {live, line, hist}: main.js drawInsp): the live half above (W.h is its

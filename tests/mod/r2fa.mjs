@@ -183,3 +183,63 @@ if (on()) {
   noErrors(w);
   pass("(R2F-a 3) a live row of the files Inspector shows each kind in the colour of the process that did it (kiro's pencil and rg's eye on util.c), its path in its last toucher's colour; a sensitive file's all red; a kind whose process isn't known in the row's own colour");
 }
+
+// ---- 4. several spaces in one view: the process Inspector's halves grouped under thin lines with each space's name ---
+const BETA_F = `${HOME}/w/beta`, BETA = herdrSpace("sp2", "beta", BETA_F, { index: 2 });
+// sp: rg running, git ended; beta: kiro running, make ended (each its own files).
+const twoSpaces = (at = T0) => {
+  const sp = picOf(at, [proc("rg1", "rg", rgFiles(at)), proc("git1", "git", [["lib/util.c", "read", at - 900]], { running: false, ended: at - 800, pid: 103 })],
+    [file("lib/util.c", [["git1", "read", 1, at - 900], ["rg1", "read", 1, at - 300]]), file("src/main.c", [["rg1", "read", 1, at - 200]])]);
+  const beta = picOf(at, [proc("ki2", "kiro", [["src/err.rs", "write", at - 400]], { pid: 201, terminal: "t8" }), proc("mk2", "make", [["out/a.o", "new", at - 700]], { running: false, ended: at - 600, pid: 202, terminal: "t8" })],
+    [file("src/err.rs", [["ki2", "write", 1, at - 400]]), file("out/a.o", [["mk2", "new", 1, at - 700]])], { id: "sp2", name: "beta", folder: BETA_F });
+  return { sp, beta };
+};
+// (A world showing sp with beta's tab beside it, beta's own pictures known to the engine before the copy starts: with
+// History on every tab's space is polled from the start.)
+const twoWorld = async (sp, beta, o = {}) => {
+  if (!o.keep) main.forgetHistories();
+  const w = await world({ spaces: [SP, BETA], pics: [sp], map: "tree", whole: false, pin: false, first: true, history: o.history ?? 300, size: o.size ?? [1800, 1100], opened: ["sp", "sp2"], start: false });
+  w.core.bySpace = { sp2: [beta] };
+  w.open();
+  await w.frame();
+  await w.resize(...(o.size ?? [1800, 1100]));
+  await S.advance(200);
+  await w.frame(5);
+  await settle(w);
+  return w;
+};
+const rowsIn = (w, list, pre) => kidsOf(w.byId(list)).map(n => [S.idOf(n), opv(n, "top")]).filter(([id]) => id?.startsWith?.(pre[0]) || id?.startsWith?.(pre[1])).sort((a, b) => a[1] - b[1]).map(([id]) => id);
+if (on()) {
+  const { sp, beta } = twoSpaces();
+  const w = await twoWorld(sp, beta), m = w.monitor();
+  await w.hover("top-tab:sp2");
+  await w.click("top-tab-join:sp2");
+  for (let i = 0; i < 10 && !(m.pic?.spaces?.length === 2 && m.histView().procs(["sp2"]).length); i++) await w.frame(60);
+  await settle(w);
+  assert.deepEqual(m.spacesShown, ["sp", "sp2"], "beta added to the view");
+  // The live half: sp's group (rg), then beta's (kiro); the head counts both.
+  const live = rowsIn(w, "insp-list", ["insp-group:", "insp-proc:"]);
+  assert.deepEqual(live, ["insp-group:sp", "insp-proc:rg1", "insp-group:sp2", "insp-proc:ki2"], `the live half grouped, the shown space first (${live})`);
+  assert.equal(m.D.title, "2", "the head counts both spaces' live processes");
+  const g = w.byId("insp-group:sp2"), parts = kidsOf(g);
+  assert(text(g) === "beta" && parts.length === 2 && opv(parts[0], "text_color") === mod.look.DIM && op(parts[1], "border_b")?.[1] === 1 && op(parts[1], "flex_1"), `its head: the space's name, small and dim, a thin line after it (${text(g)})`);
+  assert(!g.handlers?.on_hover && !g.handlers?.on_click, "a group's head takes no pointer");
+  // The history half: the same groups (git under sp, make under beta).
+  const hist = rowsIn(w, "insp-hist-items", ["insp-hgroup:", "insp-hist:"]);
+  assert.deepEqual(hist, ["insp-hgroup:sp", "insp-hist:git1", "insp-hgroup:sp2", "insp-hist:mk2"], `the history half grouped too (${hist})`);
+  assert.equal(text(w.byId("insp-line")).trim().slice(-1), "2", "the history's count: its processes, not its groups");
+  // Taken out: no groups.
+  await w.click("top-tab-join:sp2");
+  await w.frame(20);
+  assert(!w.ids(x => x.startsWith("insp-group:") || x.startsWith("insp-hgroup:")).length && !w.byId("insp-proc:ki2"), "beta taken out: one space, no groups");
+  noErrors(w);
+  // History off: the one list grouped the same way.
+  const { sp: sp0, beta: b0 } = twoSpaces(), o = await twoWorld(sp0, b0, { history: "off" }), om = o.monitor();
+  await o.hover("top-tab:sp2");
+  await o.click("top-tab-join:sp2");
+  for (let i = 0; i < 10 && !(om.D?.procs ?? []).some(p => p.id === "ki2"); i++) await o.frame(60);
+  const one = rowsIn(o, "insp-list", ["insp-group:", "insp-proc:"]);
+  assert(!o.byId("insp-line") && one[0] === "insp-group:sp" && one.includes("insp-group:sp2") && one.indexOf("insp-proc:ki2") > one.indexOf("insp-group:sp2") && one.indexOf("insp-proc:rg1") < one.indexOf("insp-group:sp2"), `History off: the one list grouped (${one})`);
+  noErrors(o);
+  pass("(R2F-a 4) several spaces in one view: the process Inspector's live half and history half each group their processes under a thin line with each space's name (the shown space first, then the added one; a group's head one row's room, its name small and dim with a thin line after it, no pointer of its own); the head counts both spaces' live processes; taken out, the groups go; with History off the one list grouped the same way");
+}

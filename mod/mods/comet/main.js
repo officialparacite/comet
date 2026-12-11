@@ -90,6 +90,7 @@ import { LIST_GAP } from "./draw.js";
 // colour, the slide of an ended row across the line, the spaces' groups.)
 import { traceOf, traceEls, traceLayer, TRACE_MS } from "./trace.js";
 import { slideEl, slideLine, SLIDE_GO_MS, SLIDE_MS, LINE_H } from "./halves.js";
+import { groupRow } from "./draw.js";
 import { procColor } from "./hues.js";
 import { MUTED } from "./look.js";
 
@@ -2724,7 +2725,8 @@ export class Monitor {
   }
   // (describe) The comet list in tree mode with History on: running ones above the line, history below it.
   histDescribe(D) {
-    if (!D || D.kind !== "space" || !this.histOn()) { if (D) D.half = null; return D; }
+    // ((R2F-a) Several spaces in one view: each list grouped under its spaces' names (spaceGroups), History off too.)
+    if (!D || D.kind !== "space" || !this.histOn()) { if (D) { D.half = null; if (D.kind === "space") D.procs = this.spaceGroups(D.procs, this.procSpace()); } return D; }
     // (Running ones only, each indented under the running ones it came from.)
     const stack = [], live = [];
     for (const p of D.procs) {
@@ -2736,8 +2738,9 @@ export class Monitor {
     D.procs = live;
     // (Its head: the live count, as the files Inspector's.)
     D.title = num(live.length);
+    D.procs = this.spaceGroups(live, this.procSpace());
     D.half = halfSizes(listBoxH(this.inspH()) - 2 * LIST_GAP, true);
-    D.hist = this.histHeld("procs", this.histProcs());
+    D.hist = this.spaceGroups(this.histHeld("procs", this.histProcs()), h => h.space);
     D.hlist = halfWindow(D.hist.length, D.half.hist, halfTopOf(D.hist, this.histScroll.procs, this.space?.id ?? null, h => h.id), true);
     this.histScroll.procs = halfAnchor(D.hist, D.hlist.top, this.space?.id ?? null, h => h.id);
     // ((R2F-a) What just ended slides across the line from its live row (slideCheck).)
@@ -2751,9 +2754,15 @@ export class Monitor {
     const inner = this.panelAt().w - 40 * U, now = this.now(), fade = this.fadeHook(), rows = [];
     // ((R2F-a) The rows sliding across the line (drawn in it); their history rows built once they've landed.)
     const over = this.slidesNow(D, inner, now, cx), sliding = this.slides;
-    for (let i = D.hlist.from; i < D.hlist.to; i++) if (!sliding?.has(String(D.hist[i].id))) rows.push([i, histProcRow({ ...D.hist[i], color: D.hist[i].color ?? this.histColor(D.hist[i].id) }, this.act, inner, now, { fade })]);
-    return { live: D.half.live, line: slideLine("insp-line", D.hist.length, over),
-      hist: halfList("insp-hist", D.hlist, rows, (e, cx) => this.histWheel("procs", e, cx), (on, cx) => this.act.hover({ id: "insp-hist", kind: "insp-hist-list", n: D.hist.length }, 1, on, cx)) };
+    for (let i = D.hlist.from; i < D.hlist.to; i++) {
+      const h = D.hist[i];
+      if (h.group) rows.push([i, groupRow(h, "insp-hgroup", inner)]);
+      else if (!sliding?.has(String(h.id))) rows.push([i, histProcRow({ ...h, color: h.color ?? this.histColor(h.id) }, this.act, inner, now, { fade })]);
+    }
+    // ((R2F-a) The history's count: its processes, not the spaces' groups.)
+    const n = D.hist.reduce((a, h) => a + (h.group ? 0 : 1), 0);
+    return { live: D.half.live, line: slideLine("insp-line", n, over),
+      hist: halfList("insp-hist", D.hlist, rows, (e, cx) => this.histWheel("procs", e, cx), (on, cx) => this.act.hover({ id: "insp-hist", kind: "insp-hist-list", n }, 1, on, cx)) };
   }
   histColor(id) { const pr = (this.pic?.procs ?? []).find(p => p.id === id); return pr?.hue ?? null; }
   // The wheel over a history half (WHICH: "procs" | "files"): it scrolls on its own, at most once a frame.
@@ -2936,6 +2945,26 @@ export class Monitor {
     const W = on ? { T, color } : this.traceWas ? { T: traceOf(L, this.traceWas.lit), color: this.traceWas.color } : null;
     const els = W?.T ? traceEls(L, G, Pl, W.T, W.color, { built: this.list.built, pinned: this.list.pinned() }) : [];
     return traceLayer(els, on, G.w, h);
+  }
+  // ---- (R2F-a, round 2: checklist 123; video 28 at 12 s) Several spaces in one view: the process Inspector's live and
+  // history lists grouped under thin lines with each space's name (draw.js groupRow): the shown space first, then the
+  // added ones in the order they were added (the merged picture's spaces); each group's rows in their own order (a
+  // family stays together); a space with no rows in a list has no group there. ROWS: a list (group rows from a hold
+  // dropped first: they're made again), SPACE(row): its space (one the picture doesn't name: the shown space's).
+  spaceGroups(rows, space) {
+    const S = this.pic?.spaces, list = (rows ?? []).filter(r => !r?.group);
+    if (!Array.isArray(S) || S.length < 2 || !(this.spacesShown?.length > 1)) return list.length === (rows ?? []).length ? rows : list;
+    const by = new Map(S.map(s => [s.id, []])), first = by.get(S[0].id);
+    for (const r of list) { const s = space(r); r.space ??= s; (by.get(s) ?? first).push(r); }
+    const out = [];
+    for (const s of S) { const l = by.get(s.id); if (l.length) out.push({ group: true, id: `group:${s.id}`, space: s.id, name: shown(String(s.name ?? s.id)) }, ...l); }
+    return out;
+  }
+  // A live row's space: its process's in the merged picture (join.js gives each its space), else the row's own.
+  procSpace() {
+    const m = new Map();
+    for (const p of this.pic?.procs ?? []) if (p && p.space != null) m.set(String(p.id), p.space);
+    return r => r.space ?? m.get(String(r.id)) ?? null;
   }
   // Process REF's colour: its hue (in the picture: live, or ended and still there), else its history entry's (gray for
   // one the view never saw with a hue, as its row); null: neither.
