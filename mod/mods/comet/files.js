@@ -363,8 +363,8 @@ export function filesInspector(F, act, w, o = {}) {
   if (rows.length) kids.push(div().id("files-list").relative().flex_none().w_full().h(W.h).overflow_hidden()
     .on_hover((on, cx) => act.hover({ id: "files-list", kind: "files-list", n: rows.length }, 1, on, cx)).on_scroll_wheel((e, cx) => act.filesWheel(e, cx))
     .child(div().id("files-items").absolute().left(0).top(-W.top).w_full().h(Math.max(W.h, rows.length * FILES_STEP)).children(items)));
-  // ((H2) With History on: the live half above (its room kept while it's empty, so the line never moves), the line with
-  // the history's count, the history half growing up from the bottom (F.hist newest first, F.hlist its window).)
+  // ((H2) With History on: the live half above (its room kept while it's empty), the line with the history's count, the
+  // history half (F.hist newest first, F.hlist its window; (P3b) the line rides on its rows: halves.js halfFit).)
   const half = F?.half;
   if (half?.line) {
     if (!rows.length) kids.push(div().id("files-live-empty").h(half.live).flex_none());

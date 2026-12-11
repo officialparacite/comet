@@ -104,7 +104,7 @@
  [
   "R2FA-19 drawn first from the line, not its live row",
   "main.js",
-  "from: y - LIST_GAP - was.half.live, drawn: false",
+  "from: y - LIST_GAP - (D.half?.live ?? was.half.live), drawn: false",
   "from: y, drawn: false"
  ],
  [

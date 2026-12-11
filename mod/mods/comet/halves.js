@@ -1,9 +1,9 @@
 // (H2, round 2: contract.md "Dec 11 2026, round 2" History and Hovering, round 2b's Inspector halves and Pointing; the
-// spec's videos 24-26, 31, 35) Each Inspector split by a plain thin line fixed in its middle, as CATALYST's side column
-// (RAM's halves.js): live entries grow down from the top half, history grows up from the bottom of the other (the oldest
-// at the bottom, the newest on top, right under the line once it's full), each half scrolling on its own, windowed (only
-// the rows near the view are built); history rows dimmed, reading "42 s ago"; the history's count small at the line's
-// right end. The moment column: a process entry under the pointer lists exactly that process's files at that moment
+// spec's videos 24-26, 31, 35) Each Inspector split by a plain thin line: live entries grow down from the top, history
+// below the line (the newest right under it, the oldest at the bottom), each half scrolling on its own, windowed (only
+// the rows near the view are built); ((P3b) the line rides on the history rows: each half its rows' height, the middle
+// when both overflow (halfFit; the lead, Dec 12 ~03:45, replacing "fixed in the middle")); history rows dimmed, reading
+// "42 s ago"; the history's count small at the line's right end. The moment column: a process entry under the pointer lists exactly that process's files at that moment
 // (kinds, counts, when), sliding out from behind the files Inspector's left edge. The 🧹: one click clears both
 // Inspectors' history and the tree's gray rows. Cues here, words on the hint line (main.js). Pure builders.
 import { div, svg } from "gpui-kit";
@@ -33,22 +33,20 @@ export const MOMENT_GAP = 8 * U, MOMENT_GAP_STRIP = 4;
 export const SLIDE = Object.freeze({ response: 250, damping: 1, epsilon: 0.5 });
 export const MOMENT_FADE = Object.freeze({ duration: 180, easing: "ease-out" });
 
-/** A list of BOX px split in halves (ON: history on): {live, hist} heights, the line between (LINE_H); off: live only. */
-export function halfSizes(box, on) {
-  const b = Math.max(0, Math.floor(Number(box) || 0));
-  if (!on) return { live: b, hist: 0, line: 0 };
-  const live = Math.max(HALF_ROW, Math.floor((b - LINE_H) / 2));
-  return { live, hist: Math.max(HALF_ROW, b - LINE_H - live), line: LINE_H };
-}
-// ((P3) A slid-out files Inspector's history rows at most (real_view3 file_list: `min(len(hist_f), 4)`).)
-export const RIDE_ROWS = 4;
-/** ((P3) A slid-out files Inspector (video 35 at 11 and 13 s; real_view3 file_list) BOX px tall with N history files:
- * its live files down the whole panel but the history's own rows, at most RIDE_ROWS at the bottom, the line riding on
- * them (at the bottom while there's none): {live, hist, line}, as halfSizes. */
-export function halfRide(box, n) {
-  const b = Math.max(0, Math.floor(Number(box) || 0)), k = Math.max(0, Math.min(RIDE_ROWS, Math.floor(Number(n) || 0)));
-  const hist = k > 0 ? k * HALF_STEP - HALF_GAP : 0;
-  return { live: Math.max(HALF_ROW, b - LINE_H - hist), hist, line: LINE_H };
+/** ((P3b, the lead Dec 12 ~03:45: "this replaces fixed in the middle") A list of BOX px with NL live rows and NH history
+ * rows (every row HALF_STEP apart: draw.js LIST_STEP and files.js FILES_STEP are the same 28 px), split so the line rides
+ * on the history rows, as the real-data videos draw it (35 at 16 s: no live process, the line right above its 15 history
+ * rows; 36 at 5.5 s: right above 5, under 4 live rows): each half takes its rows' height and the live half the rest (its
+ * rows from the top), so the line sits right above the history's newest row (at the bottom while there's none); when
+ * the history needs more than its half, the live rows keep theirs and the history the rest (the line right under them);
+ * when both overflow, the line holds at the middle and each half scrolls. Both Inspectors, columns and slid out, every
+ * width. {live, hist, line}: the halves' heights and the line's (LINE_H). */
+export function halfFit(box, nl, nh) {
+  const room = Math.max(0, Math.floor(Number(box) || 0) - LINE_H), mid = Math.floor(room / 2);
+  const need = n => { const k = Math.max(0, Math.floor(Number(n) || 0)); return k > 0 ? k * HALF_STEP - HALF_GAP : 0; };
+  const L = need(nl), H = need(nh);
+  const hist = L + H <= room || H <= room - mid ? H : L <= mid ? room - L : room - mid;
+  return { live: room - hist, hist, line: LINE_H };
 }
 /** A half's window for N rows H px tall scrolled TOP px (BOTTOM: its rows sit at its bottom while they don't fill it):
  * {h, top, pad (px above the first row), from, to} (rows built [from, to)). */

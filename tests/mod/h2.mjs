@@ -127,12 +127,15 @@ if (on(2)) {
 
 // ---- 3. halves.js: the halves' sizes, a half's window (history grows up from the bottom), the kept scroll ----------
 if (on(3)) {
-  const { halfSizes, halfWindow, halfAnchor, halfTopOf, LINE_H, HALF_STEP, HALF_GAP } = HV;
+  // ((P3b) The line rides on the history rows (the lead, Dec 12 ~03:45, replacing "fixed in the middle"): each half its
+  // rows' height, the middle when both overflow; p3.mjs section 6 checks it drawn in both Inspectors at every width.)
+  const { halfFit, halfWindow, halfAnchor, halfTopOf, LINE_H, HALF_STEP, HALF_GAP } = HV;
   for (const box of [300, 301, 555, 800]) {
-    const s = halfSizes(box, true);
-    assert(s.live + s.line + s.hist === box && s.line === LINE_H && Math.abs(s.live - s.hist) <= 1, `${box} px: two halves of one height and the line (${JSON.stringify(s)})`);
+    const none = halfFit(box, 0, 0), three = halfFit(box, 2, 3), both = halfFit(box, 99, 99);
+    assert(none.live === box - LINE_H && none.hist === 0 && none.line === LINE_H, `${box} px: nothing below the line: it sits at the bottom (${JSON.stringify(none)})`);
+    assert(three.hist === 3 * HALF_STEP - HALF_GAP && three.live + three.line + three.hist === box, `${box} px: the line riding on three history rows (${JSON.stringify(three)})`);
+    assert(both.live + both.line + both.hist === box && Math.abs(both.live - both.hist) <= 1, `${box} px: both overflowing, two halves of one height and the line (${JSON.stringify(both)})`);
   }
-  assert.deepEqual(halfSizes(400, false), { live: 400, hist: 0, line: 0 }, "History off: the live list takes it all");
   const h = 10 * HALF_STEP - HALF_GAP;
   const few = halfWindow(3, h, 0, true);
   assert(few.pad === h - (3 * HALF_STEP - HALF_GAP) && few.from === 0 && few.to === 3 && few.top === 0, "three history rows sit at the half's bottom (the newest on top of them)");
@@ -146,7 +149,7 @@ if (on(3)) {
   assert.equal(halfTopOf([{ id: "new1" }, { id: "new2" }, ...rows], a, "sp", key), 7 * HALF_STEP + 3, "two new rows above: the rows in view stay where they were");
   assert.equal(halfTopOf(rows, halfAnchor(rows, 0, "sp", key), "sp", key), 0, "at its top it stays at the top (the newest show)");
   assert.equal(halfTopOf(rows, a, "other", key), 0, "another space starts at the top");
-  pass("(H2) halves.js: each Inspector's list split by a line fixed in its middle (two halves of one height; History off: one list), history rows sitting at the bottom of their half while they don't fill it (the newest on top of them, right under the line once full), each half windowed and scrolled on its own, rows coming in above leaving what's in view where it is");
+  pass("(H2) halves.js: each Inspector's list split by a line riding on the history rows ((P3b) at the middle when both overflow), history rows sitting at the bottom of their half while they don't fill it (the newest on top of them, right under the line once full), each half windowed and scrolled on its own, rows coming in above leaving what's in view where it is");
 }
 
 // ---- the monitor on the fixture scene's second picture (kiro, cargo, rustc and clang running; git, nvim, cat ... ended)
@@ -170,10 +173,11 @@ if (on(4)) {
   assert.deepEqual(m.D.hist.map(h => h.id), want, "below it every process that touched a file and ended, the newest end first");
   assert(!w.byId(`insp-proc:${GIT}`) && w.byId(`insp-hist:${GIT}`), "git ended: its row below the line, not above");
   const half = m.D.half, liveEl = w.byId("insp-list"), histEl = w.byId("insp-hist");
-  assert(opv(liveEl, "h") === half.live && opv(histEl, "h") === half.hist && Math.abs(half.live - half.hist) <= 1, "the line in the middle: two halves of one height");
   const items = kidsOf(kidsOf(histEl)[0]), tops = items.map(n => opv(n, "top"));
   const { HALF_STEP, HALF_GAP, HALF_ROW } = HV, n = want.length;
-  assert(tops[0] === m.D.hlist.pad && tops.at(-1) + HALF_ROW === half.hist && m.D.hlist.pad === half.hist - (n * HALF_STEP - HALF_GAP), "history grows up from the bottom: the oldest at the half's bottom edge, the newest on top");
+  // ((P3b) The line rides on the history rows: their half their rows' height, the live half the rest.)
+  assert(opv(liveEl, "h") === half.live && opv(histEl, "h") === half.hist && half.hist === n * HALF_STEP - HALF_GAP, "the line riding on the history rows: their half their rows' height");
+  assert(tops[0] === 0 && m.D.hlist.pad === 0 && tops.at(-1) + HALF_ROW === half.hist, "history under the line: the newest right under it, the oldest at the half's bottom edge");
   const g = pic.procs.find(p => p.id === GIT), gitRow = w.byId(`insp-hist:${GIT}`);
   assert(text(gitRow).includes("git") && text(gitRow).includes(HM.agoOf(m.now() - g.ended)), `its row reads its name and how long ago it ended (${text(gitRow)})`);
   assert(text(w.byId("insp-line")).includes(String(n)), "the history's count at the line's right end");
@@ -445,7 +449,7 @@ if (on(12)) {
   void takes0;
   // (The files Inspector with no live files: drawn from files.js itself, as the monitor would.)
   const findId = (n, id) => { if (!n || typeof n !== "object") return null; if (S.idOf(n) === id) return n; for (const k of n.kids ?? []) { const f = findId(k?.node ?? k, id); if (f) return f; } return null; };
-  const half = HV.halfSizes(400, true), act = { hover() {}, press() {}, filesPick() {}, filesWheel() {}, histWheel() {}, pinFiles() {} };
+  const half = HV.halfFit(400, 0, m.F.hist.length), act = { hover() {}, press() {}, filesPick() {}, filesWheel() {}, histWheel() {}, pinFiles() {} };
   const el = mod.files.filesInspector({ rows: [], list: mod.files.filesWindow(0, half.live, 0), half, hist: m.F.hist, hlist: HV.halfWindow(m.F.hist.length, half.hist, 0, true) }, act, 380, { now: m.now() });
   const sp = findId(el, "files-live-empty");
   assert(sp && opv(sp, "h") === half.live && findId(el, "files-line") && findId(el, "files-hist"), "no live files: their half's room kept, the line where it was");
