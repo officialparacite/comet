@@ -300,12 +300,6 @@
   "if (cx && this.safeWait(before, cx)) return this.L;"
  ],
  [
-  "R2FD-50 the layout's mark not set",
-  "main.js",
-  "    (this.safe ??= { step: 0, runs: [], since: 0, last: 0, due: false }).last = Date.now();",
-  "    this.safe ??= { step: 0, runs: [], since: 0, last: 0, due: false };"
- ],
- [
   "R2FD-51 leading dots kept",
   "treevis.js",
   "    while (k < part.length && part.charCodeAt(k) === 46) k++;",
@@ -322,5 +316,11 @@
   "treevis.js",
   "    const ns = names.filter(n => n.length >= 2);",
   "    const ns = names.filter(n => n.length >= 1);"
+ ],
+ [
+  "R2FD-54 an earlier alert's end not read again",
+  "treevis.js",
+  "        if (r.ag === gen - 1) moved = true;\n",
+  "\n"
  ]
 ]

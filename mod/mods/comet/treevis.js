@@ -277,6 +277,9 @@ export function treeVisible(pic, o = {}) {
         moved = true;
       } else {
         if (r.g === gen) again = true; else { r.g = gen; seen++; }
+        // (An alert of the set before: its clock was held (by this index, or by view.js's set on the same picture in
+        // between, which holds the same alerts' clocks): its end read again.)
+        if (r.ag === gen - 1) moved = true;
         if (r.e !== e || again) {
           const L = e.last, last = typeof L === "number" && L - L === 0 ? L : typeof e.gone === "number" ? e.gone : null, act = !!(e.did || e.gone), sens = !!e.sensitive;
           // (The same touches: each `who` row's id and count as the record has them, in order; a row that isn't a list

@@ -31,7 +31,9 @@ const pass = what => { passed++; console.log(`PASS: ${what}`); };
 // ---- the two sides compared ------------------------------------------------------------------------------------------
 const sorted = s => s === null || s === undefined ? s : [...s].sort();
 const FIELDS = ["procs", "dim", "boxes", "lit", "found", "folded", "held"];
-function sameSet(a, b, where) {
+function sameSet(a, b, where, probe = []) {
+  // (The drawn set's has(), asked before anything lists it: the comets' boxes, held ones, the probes, every drawn path.)
+  if (a.boxes instanceof Set && b.boxes instanceof Set) for (const p of [...probe, ...b.boxes]) assert.equal(a.boxes.has(p), b.boxes.has(p), `${where}: boxes.has(${p})`);
   for (const k of FIELDS) assert.deepEqual(sorted(a[k]), sorted(b[k]), `${where}: ${k}`);
   for (const k of ["decaying", "matches", "gray", "most", "packed"]) assert.deepEqual(a[k], b[k], `${where}: ${k}`);
 }
@@ -48,13 +50,16 @@ const SEEN = { held: 0, folded: 0, lit: 0, decaying: 0, still: 0, none: 0, match
 const reached = (...ks) => { for (const k of ks) assert(SEEN[k] > 0, `the series reached ${k}`); for (const k of Object.keys(SEEN)) SEEN[k] = 0; };
 // A series: PICS in order (the same object again where a series repeats one), each with its options (O(pic, i)); the
 // history's unfold (UNFOLD(pic, i): paths main.js histUnfold would add to boxes and held) on both sides after each.
-function series(name, pics, O = () => ({}), UNFOLD = null) {
+function series(name, pics, O = () => ({}), UNFOLD = null, OLD = null) {
   const Hr = new REF.Health(), Hn = new NV.Health();
   let i = 0, kept = null;
   for (const pic of pics) {
     const o = { now: pic.at, ...O(pic, i) }, where = `${name}, picture ${i + 1}`;
-    const r = REF.visibleSet(pic, { ...o, health: Hr }), n = NEW.treeVisible(pic, { ...o, health: Hn });
-    sameSet(n, r, where);
+    const r = REF.visibleSet(pic, { ...o, health: Hr }), n = (OLD?.(pic, i) ? NV.visibleSet : NEW.treeVisible)(pic, { ...o, health: Hn });
+    const probe = [...(pic.procs ?? []).map(p => p.at).filter(x => typeof x === "string"), ...(pic.files ?? []).map(e => e.path), ...(pic.outside ?? []).map(e => e.path)];
+    // (The set before's drawn set, not listed, answers no more once this one's made: nothing holds one so long.)
+    if (kept && kept[0].boxes instanceof NEW.Drawn && !kept[0].boxes.made && kept[0].boxes.tv === Hn.tv) assert.throws(() => kept[0].boxes.has("x"), /older visible set/, `${where}: an older drawn set refused`);
+    sameSet(n, r, where, probe);
     // (What the series reached, so a section can't pass without its cases.)
     if (r.held?.size) SEEN.held++;
     if (r.folded?.size) SEEN.folded++;
@@ -90,8 +95,8 @@ function made(seed, N = 14, o = {}) {
   const touch = (m, path, id, kind, t, x = {}) => {
     const e = m.get(path) ?? { path, did: kind, last: t, score: 1, who: [] };
     const w = e.who.find(w => w[0] === id);
-    if (w) { w[2] += 1 + Math.floor(R() * 3); w[3] = t; w[1] = kind; } else e.who.push([id, kind, 1, t]);
-    e.last = t; e.did = kind === "new" || e.did === "new" ? "new" : kind === "write" || e.did === "write" ? "write" : "read";
+    if (w) { w[2] += 1 + Math.floor(R() * 3); w[3] = Math.max(w[3], t); w[1] = kind; } else e.who.push([id, kind, 1, t]);
+    e.last = Math.max(e.last, t); e.did = kind === "new" || e.did === "new" ? "new" : kind === "write" || e.did === "write" ? "write" : "read";
     Object.assign(e, x);
     m.set(path, e);
   };
@@ -188,6 +193,45 @@ const VARIANTS = {
   }
   reached("folded", "decaying", "lit", "matches");
   pass(`the engine's real pictures (${lists.map(([f, p]) => `${f} ${p.length}`).join(", ")}): ${n} visible sets under every variant, each picture taken and laid out again a second on: the same answers and Health`);
+}
+
+// ---- 6. the edges, picture by picture: a late touch (a count up, the last touch as it was), the Map switched to boxes and
+// ---- back on one Health (view.js's set in between), the clock jumping with nothing new while an alert holds its box, the
+// ---- box with the latest end gone, an alert seen, a process gone, an alert on an own file and gone, a sensitive own file,
+// ---- a file turning sensitive, a comet's box, the pointer on a file that was an own file ----------------------------------
+{
+  const sp = SPACE("proj"), F = (path, id, n, t, x = {}) => ({ path, did: "read", last: t, score: 1, who: [[id, "read", n, t]], ...x });
+  const pr = (id, name, x = {}) => ({ id, name, agent: null, parent: null, terminal: "t1", argv: [name], running: true, at: null, files: [], trail: [], last30: { read: [], written: [] }, ...x });
+  const P = (seq, at, files, outside, procs, alerts = [], unseen = 0) => ({ seq, at, space: sp, procs, alerts, unseen, files, outside });
+  const A = AT, cargo = pr("c@1", "cargo"), rg = pr("r@2", "rg", { at: "src/b.rs" });
+  const fast = () => ({ ticks: { start: 10, feed: 5, tick_s: 0.25 } });
+  const steps = [
+    P(1, A, [F("src/a.rs", "r@2", 1, A - 50), F("src/b.rs", "r@2", 2, A - 40)], [F("~/.cargo/registry/x", "c@1", 1, A - 30), F("~/.cargo/y", "c@1", 1, A - 20)], [cargo, rg]),
+    // (a late touch: rg's count up, the last touch as it was)
+    P(2, A + 250, [F("src/a.rs", "r@2", 3, A - 50), F("src/b.rs", "r@2", 2, A - 40)], [F("~/.cargo/registry/x", "c@1", 1, A - 30), F("~/.cargo/y", "c@1", 1, A - 20)], [cargo, rg]),
+    // (an alert on an own file; cargo's other file turns sensitive)
+    P(3, A + 500, [F("src/a.rs", "r@2", 3, A - 50)], [F("~/.cargo/registry/x", "c@1", 2, A + 400), F("~/.cargo/y", "c@1", 1, A - 20, { sensitive: true })], [cargo, rg],
+      [{ path: "~/.cargo/registry/x", proc: "c@1", at: A + 400 }], 1),
+    // (the alert seen; the clock jumps with nothing new: only the alert's box held its ticks)
+    P(4, A + 4000, [F("src/a.rs", "r@2", 3, A - 50)], [F("~/.cargo/registry/x", "c@1", 2, A + 400), F("~/.cargo/y", "c@1", 1, A - 20)], [cargo, rg],
+      [{ path: "~/.cargo/registry/x", proc: "c@1", at: A + 400 }], 0),
+    P(5, A + 4300, [F("src/a.rs", "r@2", 3, A - 50), F("src/c.rs", "r@2", 1, A + 4200)], [F("~/.cargo/registry/x", "c@1", 2, A + 400), F("~/.cargo/y", "c@1", 1, A - 20)], [cargo, rg]),
+    // (the box with the latest end gone, the clock on: nothing else alive)
+    P(6, A + 5500, [F("src/a.rs", "r@2", 3, A - 50)], [F("~/.cargo/registry/x", "c@1", 2, A + 400), F("~/.cargo/y", "c@1", 1, A - 20)], [cargo, rg]),
+    // (cargo gone from the picture: its files no program's own any more)
+    P(7, A + 5600, [F("src/a.rs", "r@2", 4, A + 5550)], [F("~/.cargo/registry/x", "c@1", 2, A + 400), F("~/.cargo/y", "c@1", 1, A - 20)], [rg]),
+    P(8, A + 5700, [F("src/a.rs", "r@2", 4, A + 5550)], [F("~/.cargo/registry/x", "c@1", 2, A + 400), F("~/.cargo/y", "c@1", 1, A - 20)], [cargo, rg]),
+    P(9, A + 9000, [F("src/a.rs", "r@2", 4, A + 5550)], [F("~/.cargo/registry/x", "c@1", 2, A + 400), F("~/.cargo/y", "c@1", 1, A - 20)], [cargo, { ...rg, at: "~/.cargo/y" }]),
+  ];
+  let n = 0;
+  const point = { point: { paths: ["src/a.rs", "~/.cargo/y", "~/.cargo/registry/x", "src/b.rs"] } };
+  for (const [name, O] of [["fast", fast], ["fast+point", () => ({ ...fast(), ...point })], ["plain", () => ({})], ["point", () => point]]) {
+    n += series(`edges ${name}`, steps, O);
+    // (The Map switched to boxes and back: view.js's set taken on the same Health for some pictures, the index made again.)
+    n += series(`edges ${name} boxes between`, steps, O, null, (_p, i) => i === 2 || i === 3 || i === 6);
+    n += series(`edges ${name} same picture`, steps.flatMap(p => [p, p]), (p, i) => ({ ...O(p, i), now: p.at + (i % 2) * 3000 }), null, (_p, i) => i === 5);
+  }
+  pass(`the edges (${n} pictures): a late touch fed, the Map switched to boxes and back on one Health, the clock jumping with only an alert's box alive, the latest end gone, an alert seen, a process gone and back, an alert on an own file, a sensitive own file, a comet's box, the pointer on them: the same answers and Health`);
 }
 
 // ---- 5. the monitor: tree mode's visible set is treevis.js's; the safety limit's clock times a picture's whole work, its
