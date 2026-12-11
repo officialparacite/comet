@@ -552,6 +552,7 @@ export class List {
     if (moment) { const e = this.momentEdge(G); kids.push(glided(div().id("comet-moment-at").absolute().left(e.x).top(e.y), G.glides, "left").w(0).h(e.h).child(moment)); }
     kids.push(this.sideEl("files", "comet-files", files, G, lit));
     for (const which of ["procs", "files"]) if (G[which].strip) kids.push(this.stripEl(which, G));
+    for (const which of ["procs", "files"]) if (G[which].strip) kids.push(this.stripSlotEl(which, G, lit));
     return div().id("comet-over").absolute().left(0).top(0).size_full().children(kids);
   }
   /** ((M5) Where H2's moment column comes out: the files Inspector's left edge (its column, or its panel slid out, else its
@@ -579,8 +580,15 @@ export class List {
       .child(view ?? div());
     let el = div().id(id).absolute().left(x).top(o.y).w(w).h(o.h).spring("left", SLIDE_SPRING).spring("width", SLIDE_SPRING).overflow_hidden()
       .on_hover((on, cx) => this.stripHover(which, on, cx)).child(inner);
-    if (open) el = el.child(slotEl(slot, which === "procs" ? w : 0, o.h / 2, lit(which)));
+    // ((P3) No slot on the slid-out panel: its strip keeps it (stripSlotEl).)
     return el;
+  }
+  // ((P3) A strip's slot at its inner edge, folded or slid out (videos 35 at 4 and 11 s, 36 at 5.5 s), over the strip and
+  // the panel's edge, gliding with the strip on a resize; LIT(which): its brightness.)
+  stripSlotEl(which, G, lit) {
+    const b = G[which].strip, x = which === "procs" ? b.x + b.w : b.x;
+    return glided(div().id(`list-slot:${which}`).absolute().left(x).top(b.y).w(0).h(b.h), G.glides, "left", "height")
+      .child(slotEl(which === "procs" ? "insp-slot" : "files-slot", 0, b.h / 2, lit(which)));
   }
   // A strip: the process strip's head icon, its count and one dot per live process in its colour, newest at the top; the
   // files strip's file icon, its count and the kind chips (monitor.stripChips: C2's chips, the top bar's, stacked;

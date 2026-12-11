@@ -17,6 +17,9 @@ export const WIDE = 1600, MEDIUM = 900;
 export const tierOf = w => !(w < WIDE) ? "wide" : w >= MEDIUM ? "medium" : "narrow";
 // The Inspectors as columns (about 20% and 27% of comet's width, at least 260 and 320 px) or 44 px strips.
 export const PROCS_SHARE = 0.2, PROCS_LEAST = 260, FILES_SHARE = 0.27, FILES_LEAST = 320, STRIP_W = 44;
+// ((P3) A strip's Inspector slid out (videos 35 at 11 s and 36 at 5.5 s; real_view3 Geo fi_w, pi_w, x_): the files one
+// 400 px wide at medium, the process one 330 px, each SLIDE_GAP clear of its strip.)
+export const OVER_FILES = 400, OVER_PROCS = 330, SLIDE_GAP = 6;
 // The pillars: glass beside a column (38 px), a 6 px coloured line at a strip's inner edge; the room between a
 // pillar and what it faces (s32 geo(): 44 / 6 from the process side, 48 / 6 from the files side).
 export const GLASS_W = 38, LINE_W = 6, PRISM_GAP = { glass: 44, line: 6 }, PILLAR_GAP = { glass: 48, line: 6 };
@@ -59,12 +62,14 @@ export function geoOf({ w, h, win = w, text = 1, open = {} } = {}) {
   // (A column never takes more than the map area leaves the tree: a narrow area keeps a third for the list.)
   const pc = Math.min(pcw, Math.max(STRIP_W, W / 3)), fc = Math.min(fcw, Math.max(STRIP_W, W / 3));
   const procs = tier === "narrow"
-    ? stripSide(box(0, y0, STRIP_W, hh), box(STRIP_W, y0, Math.min(pcw, Math.max(STRIP_W, W - 2 * STRIP_W)), hh), Boolean(open.procs))
+    ? stripSide(box(0, y0, STRIP_W, hh), box(STRIP_W + SLIDE_GAP, y0, Math.min(OVER_PROCS, Math.max(STRIP_W, W - 2 * STRIP_W - SLIDE_GAP)), hh), Boolean(open.procs))
     : { column: true, box: box(0, y0, pc, hh) };
-  const fstrip = box(W - STRIP_W, y0, STRIP_W, hh), fover = Math.min(fcw, Math.max(STRIP_W, W - 2 * STRIP_W));
+  // ((P3) Slid out, as videos 35 and 36 (real_view3 Geo): the files Inspector 400 px at medium, the process one 330 px,
+  // each 6 px clear of its strip (where the strip's slot stays).)
+  const fstrip = box(W - STRIP_W, y0, STRIP_W, hh), fover = Math.min(tier === "medium" ? OVER_FILES : fcw, Math.max(STRIP_W, W - 2 * STRIP_W - SLIDE_GAP));
   const files = tier === "wide"
     ? { column: true, box: box(W - fc, y0, fc, hh) }
-    : stripSide(fstrip, box(W - STRIP_W - fover, y0, fover, hh), Boolean(open.files));
+    : stripSide(fstrip, box(W - STRIP_W - SLIDE_GAP - fover, y0, fover, hh), Boolean(open.files));
   const pl = procs.column ? "glass" : "line", fl = files.column ? "glass" : "line";
   const pin = procs.column ? procs.box : procs.strip, fin = files.column ? files.box : files.strip;
   const py = y0 + PILLAR_IN, ph = Math.max(0, hh - 2 * PILLAR_IN);
@@ -105,9 +110,11 @@ export const GUIDE_L = 8;
 export const guideIn = G => Math.min(GUIDE_L * G.text, G.indent / 2);
 // A painted frame's interval while the geometry glides, and how close is landed (px, as the springs' epsilon).
 export const GLIDE_FRAME_MS = 16, GLIDE_EPS = 0.5;
-/** An Inspector's slot (the point on its edge facing the tree): a column's, its panel slid out, else its strip's. */
+/** An Inspector's slot (the point on its edge facing the tree): a column's, else its strip's inner edge, folded or slid
+ * out ((P3) videos 35 at 11 s and 36 at 5.5 s: the slot stays by the strip while its Inspector is out, so the beam from
+ * the prism or to the second pillar stays short instead of crossing the panel). */
 export function slotPoint(G, which) {
-  const S = G[which], b = S.column ? S.box : S.open ? S.overlay : S.strip;
+  const S = G[which], b = S.column ? S.box : S.strip;
   return which === "procs" ? { x: b.x + b.w, y: b.y + b.h / 2 } : { x: b.x, y: b.y + b.h / 2 };
 }
 /** The scalars of geo G that glide: the pillars' and the tree's boxes, the indent, the Inspectors' slots. */
