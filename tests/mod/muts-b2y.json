@@ -82,7 +82,7 @@
  ["B2Y65 (17, #73) a long first pass's ticks 5 ms apart", "filter.js", "export const GO_ON_MS = 50;", "export const GO_ON_MS = 5;"],
  ["B2Y66 (30, #55) a newline drawn as it is", "words.js", "export const shown = s => String(s ?? \"\").replace(/[\\u0000-\\u001f\\u007f]/g,", "export const shown = s => String(s ?? \"\").replace(/[\\u0000-\\u0009\\u000b-\\u001f\\u007f]/g,"],
  ["B2Y67 (30, #55) the editor's tab named with the raw name", "main.js", "name: shown(baseName(path)), argv: [\"exec\", \"sh\", \"-c\", EDIT, \"sh\", path]", "name: baseName(path), argv: [\"exec\", \"sh\", \"-c\", EDIT, \"sh\", path]"],
- ["B2Y68 (31, #12) a process row gone with a picture keeps its hover", "main.js", "this.hovers = this.hovers.filter(h => !/^insp-(proc|procfile):/.test(h.el) || ids.has(h.el));", "this.hovers = this.hovers.filter(h => true || ids.has(h.el));"],
+ ["B2Y68 (31, #12) an Inspector row gone with a picture keeps its hover", "main.js", "this.hovers = this.hovers.filter(h => !h.el.startsWith(\"insp-\") || ids.has(h.el));", "this.hovers = this.hovers.filter(h => true || ids.has(h.el));"],
  ["B2Y69 (32, #26) every picture redraws the top bar", "main.js", "else if (what.map && this.top && JSON.stringify(this.counts()) !== this.countsKey) this.top.set_props({ key: this.pk });", "else if (what.map && this.top) this.top.set_props({ key: this.pk });"],
  ["B2Y70 (33, #69) an invalid pattern taken as the good one", "filter.js", "    const ok = pattern(t).ok;\n    if (ok) this.good = t;", "    const ok = pattern(t).ok;\n    this.good = t;"],
  ["B2Y71 (33, #69) Esc leaves the field without keeping it in the place", "filter.js", "if (k === \"escape\" || k === \"enter\") { this.typing = false; this.m.nav.save();", "if (k === \"escape\" || k === \"enter\") { this.typing = false;"],
@@ -94,5 +94,7 @@
  ["B2Y77 (34, #20) missed N without its count's words", "draw.js", "const label = pane ? num(T.missed) : `missed ${num(T.missed)}`,", "const label = num(T.missed),"],
  ["B2Y78 (35, #78) a shipped preset's name saved over", "settings.js", "    if (reserved(name)) { this.presetWords = { warn: true, text: `${shown(name)} is a shipped preset's name: pick another one.` }; return; }", "    if (false) { this.presetWords = { warn: true, text: `${shown(name)} is a shipped preset's name: pick another one.` }; return; }"],
  ["B2Y79 (35, #78) a file where the folder should be written over", "settings.js", "  if (typeof dir === \"string\") return { problem: `~${PRESETS_DIR} is a file, not a folder: presets can't be saved there.` };", "  if (false) return { problem: `~${PRESETS_DIR} is a file, not a folder: presets can't be saved there.` };"],
- ["B2Y80 (36, #146) a width no row offers taken as it is", "comets.js", "export const widthOf = t => t && typeof t === \"object\" && WIDTHS.includes(t.width) ? t.width : WIDTH;", "export const widthOf = t => t && typeof t === \"object\" && t.width ? t.width : WIDTH;"]
+ ["B2Y80 (36, #146) a width no row offers taken as it is", "comets.js", "export const widthOf = t => t && typeof t === \"object\" && WIDTHS.includes(t.width) ? t.width : WIDTH;", "export const widthOf = t => t && typeof t === \"object\" && t.width ? t.width : WIDTH;"],
+ ["B2Y81 (37, #81) the list's ended processes first", "words.js", ".sort((a, b) => Number(b.running) - Number(a.running) || a.started - b.started)", ".sort((a, b) => Number(a.running) - Number(b.running) || a.started - b.started)"],
+ ["B2Y82 (37, #81) the list not indented", "draw.js", "const indent = p.depth * LIST_INDENT", "const indent = 0 * LIST_INDENT"]
 ]

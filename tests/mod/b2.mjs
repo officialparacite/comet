@@ -3175,3 +3175,52 @@ if (on()) {
   } finally { rmSync(disk, { recursive: true, force: true }); }
   pass("(verify #146, on the tree) a preset's width in the settings window: a saved one's read from presets.json (Wide: thick, written when picked), one no row offers read as thin (Odd: the same as Default); Default picked when only its width differs writes thin");
 }
+
+// ---- 37. (verify #81) the process Inspector's list as a family tree: nothing picked, each process under the nearest one
+// ---- it came from in the list (kiro, cargo, rustc indented), running first, then by start; a row: its name in its hue
+// ---- and its count, how long it has run (an ended one: how long it ran) and its file; a click picks it (its
+// ---- details), a click on the list's empty space goes back to the list. (Round 2: no wrapper or agent shell rows:
+// ---- cur.mjs 5; hovering a row lights its family: pt.mjs.) ----------------------------------------------------------
+if (on()) {
+  const w = await tw({ pics: [FAM], claim: false });
+  await w.frame();
+  const m = w.monitor(), D = m.D, byId = new Map(FAM.procs.map(p => [p.id, p]));
+  const rows = () => w.ids(x => x.startsWith("insp-proc:")).map(x => x.slice(10));
+  assert.deepEqual(rows(), D.procs.map(p => String(p.id)), "a row for each process of the list, in its order");
+  assert.equal(text(w.byId("insp-list-label")), "comets", "under the space's name, 'comets'");
+  const on = new Set(rows()), nearest = id => { for (let u = byId.get(id).parent, n = 0; u && n < 64; u = byId.get(u)?.parent, n++) if (on.has(u)) return u; return null; };
+  D.procs.forEach((p, i) => {
+    const up = nearest(p.id);
+    if (!up) { assert.equal(p.depth, 0, `${p.name}: a root`); return; }
+    const j = D.procs.findIndex(q => q.id === up);
+    assert(j >= 0 && j < i && D.procs[j].depth === p.depth - 1 && D.procs.slice(j + 1, i).every(q => q.depth > D.procs[j].depth), `${p.name} under ${byId.get(up).name}, the nearest it came from in the list`);
+  });
+  for (let i = 1; i < D.procs.length; i++) {
+    const a = D.procs[i - 1], b = D.procs[i];
+    if (a.depth === b.depth && nearest(a.id) === nearest(b.id)) assert(Number(a.running) > Number(b.running) || (a.running === b.running && byId.get(a.id).started <= byId.get(b.id).started), `${a.name} before ${b.name}`);
+  }
+  const kiro = D.procs.find(p => p.name === "kiro"), rustc = D.procs.find(p => p.name === "rustc"), cargo = D.procs.find(p => p.name === "cargo");
+  assert(kiro.depth === 0 && cargo.depth === 1 && rustc.depth === 2, `kiro, then what it ran, indented (kiro ${kiro.depth}, cargo ${cargo.depth}, rustc ${rustc.depth})`);
+  const row = id => w.byId(`insp-proc:${id}`);
+  assert(opv(row(rustc.id), "pl") > opv(row(cargo.id), "pl") && opv(row(cargo.id), "pl") > opv(row(kiro.id), "pl"), "drawn indented");
+  const r = text(row(rustc.id)), hue = m.hues.palette[m.hues.of.get(rustc.id)];
+  assert(r.startsWith("rustc \u00d712") && r.includes("0:12") && r.endsWith("a.rs"), `rustc's row: ${r}`);
+  const t = w.tree(), inRow = id => t.all.filter(n => w.ancestors(n, t).includes(row(id)));
+  // (Round 2's rows: the name in its process's hue, no dot; no kind icon on the tree's rows: the row's file is the moment's.)
+  assert(hue && inRow(rustc.id).some(n => opv(n, "text_color") === hue && text(n).startsWith("rustc")), `its name in its hue (${hue})`);
+  const cat = D.procs.find(p => p.name === "cat"), catP = byId.get(cat.id);
+  assert(!cat.running && text(row(cat.id)).includes(w.mod.look.clock(catP.ended - catP.started)), `cat ran ${w.mod.look.clock(catP.ended - catP.started)}: ${text(row(cat.id))}`);
+  // (The order alone, words.js inspectSpace: running first, then by start; each its own touch's kind.)
+  const IS = w.mod.words.inspectSpace, fake = { circles: [{ id: "a", pr: { id: "a", name: "a", running: false, started: 1, ended: 5 }, color: "#112233" },
+    { id: "b", pr: { id: "b", name: "b", running: true, started: 2 }, color: "#223344" }, { id: "c", pr: { id: "c", name: "c", running: true, started: 1 }, color: "#334455" }], where: () => null };
+  assert.deepEqual(IS({ procs: fake.circles.map(c => c.pr) }, 10, fake).procs.map(p => p.id), ["c", "b", "a"], "running first, then in the order they started");
+  const e = { path: "x.rs", did: "write", who: [["b", "write", 1, 9], ["c", "read", 2, 8]] };
+  const fk = { circles: fake.circles.map(c => ({ ...c, pr: { ...c.pr, at: "x.rs" } })), where: p => p === "x.rs" ? { entry: e } : null };
+  assert.deepEqual(Object.fromEntries(IS({ procs: fk.circles.map(c => c.pr) }, 10, fk).procs.map(p => [p.id, p.did])), { a: "write", b: "write", c: "read" }, "each its own touch's kind (none of its own: the file's)");
+  await w.click(`insp-proc:${cargo.id}`);
+  assert(m.sel === `circle:${cargo.id}` && text(w.byId("comet-inspector")).startsWith("cargo"), "a click picks it: its details");
+  await clickAt(w, emptySpot(m));
+  assert(m.sel === null && rows().length === D.procs.length, "a click on the list's empty space: back to the list");
+  noErrors(w);
+  pass("(verify #81, on the tree) the process Inspector's list as a family tree: each process under the nearest one it came from (kiro, cargo, rustc indented), running first, then by start; a row's name in its hue and its count, time (an ended one's run) and file; a click picks it, the list's empty space goes back to the list");
+}
