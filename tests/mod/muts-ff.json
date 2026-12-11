@@ -8,8 +8,8 @@
  [
   "FF1 a touch over 3 s old still cabled",
   "flow.js",
-  "if (!last || now - last.t > REST_MS) continue;",
-  "if (!last) continue;"
+  "const rests = !last || now - last.t > REST_MS;",
+  "const rests = !last;"
  ],
  [
   "FF3 ended ones never dropped",

@@ -106,8 +106,19 @@ if (on()) {
   await w.hover("files-left");
   const words = "comet-core sends the newest 4,000 touched files; 36,103 older ones aren't shown";
   assert.equal(text(w.byId("hint-text")), words, "its words in the hint bar, the numbers as they are");
+  // (A new picture while it's under the pointer (the files Inspector drawn again): its words stay.)
+  const again = JSON.parse(JSON.stringify(big)); again.seq = 2; again.at = m.pic.at + 500;
+  w.core.push(again);
+  for (let i = 0; i < 6 && m.pic?.seq !== 2; i++) await w.frame(100);
+  await w.frame();
+  assert(m.pic.seq === 2 && text(w.byId("hint-text")) === words, `drawn again under the pointer: its words stay (${text(w.byId("hint-text")).slice(0, 60)})`);
   await w.hover("files-left", false);
   noErrors(w);
+  // (With History on (the Inspector's halves): the badge all the same.)
+  const wh = await world({ pics: [big], map: "tree", whole: false, pin: false, first: true, size: [1800, 1100], history: 300 });
+  await wh.frame(5);
+  assert(wh.monitor().F?.half?.line && text(wh.byId("files-left")) === "+36k", "with History on: the badge too");
+  noErrors(wh);
   // (Below wide the files Inspector is a strip: its count with the badge under it, the same words.)
   const w2 = await world({ pics: [big], map: "tree", whole: false, pin: false, first: true, size: [1440, 900] });
   await w2.frame(5);
@@ -167,6 +178,17 @@ if (on()) {
   const t2 = t + 500, p1 = pic([], [touch("/etc/hosts", t2 - 50, "read", "a")], { at: t2, seq: 2, procs: [rg(t2 - 50)] }), L1 = lay(p1, { before: L });
   f.take(L1, p1, t2, { G });
   assert(f.byId.get("a") && !f.byId.get("a").grown && f.byId.get("a").ends == null, "its next touch: its cable drawn again, growing");
+  // (A layout while it fades, no new touch: it fades on (not back at full, not gone at once), and goes at its time.)
+  { const fz = new F.Flow(), pz = pic([], [touch("/etc/hosts", AT - 100, "read", "a")], { procs: [rg(AT - 100)] });
+    fz.take(L, pz, AT, { G });
+    let tz = AT;
+    while (!(fz.byId.get("a")?.ends != null)) { tz += 16; fz.step(tz); }
+    const ez = fz.byId.get("a").ends;
+    tz += 100; fz.step(tz);
+    fz.take(L, pz, tz, { G });
+    assert(fz.byId.get("a")?.ends === ez && fz.levelOf("a", tz) < 1 && fz.levelOf("a", tz) > 0, "a layout mid-fade (no new touch): still fading from where it was");
+    tz = ez + F.GONE_MS + 16; fz.step(tz);
+    assert(!fz.byId.has("a"), "then gone at its time"); }
   // (A touch while it fades: back at full.)
   t = t2; run(t2 - 50 + C.REST_MS + 60);
   const cc = f.byId.get("a");
@@ -185,6 +207,9 @@ if (on()) {
   const rl = m.relayout.bind(m);
   m.relayout = V => { lays++; return rl(V); };
   assert.equal(m.warm(), false, "an ended process, its rows dead: not warm");
+  const now0 = m.now(), none = { procs: [], files: [{ path: "x", last: now0 - 60_000 }], outside: [], alerts: [] };
+  assert(m.lifeWarm(now0, { ...none, procs: [{ id: "p", ended: now0 - 1000, running: false }] }) === false && m.lifeWarm(now0, { ...none, files: [{ path: "x", last: now0 - 1000 }] }) === false,
+    "lifeWarm: neither an ended process within its KEEP nor a touch within its cable's rest");
   for (let i = 0; i < 7; i++) await w.frame(1000);
   assert.equal(lays, 0, `no layout in the 7 s after its end (${lays})`);
   noErrors(w);

@@ -44,8 +44,8 @@
  [
   "F2-7 a cable for a process resting past 3 s",
   "flow.js",
-  "      if (!last || now - last.t > REST_MS) continue;\n",
-  "      if (!last) continue;\n"
+  "      const rests = !last || now - last.t > REST_MS;\n",
+  "      const rests = !last;\n"
  ],
  [
   "F2-8 a cable grown at once",
@@ -254,7 +254,7 @@
  [
   "F2-42 an ended process's cable never fades (at full till KEEP_MS)",
   "flow.js",
-  "      c.ends = pr.running ? null : c.ends ?? Math.max(now, c.born + GROW_MS);",
+  "      c.ends = pr.running && !rests ? null : c.ends ?? Math.max(now, c.born + GROW_MS);",
   "      c.ends = null;"
  ],
  [
@@ -290,8 +290,8 @@
  [
   "F2-48 a fade cut short at its rest",
   "flow.js",
-  "      if (pr.running || c?.ends == null) {",
-  "      if (true) {"
+  "      if (c?.ends == null) {\n        if (rests && !c) continue;",
+  "      if (rests && !pr.running) continue;\n      if (c?.ends == null) {\n        if (rests && !c) continue;"
  ],
  [
   "F2-49 went never forgotten",
@@ -332,7 +332,7 @@
  [
   "F2-55 a cable dropped by a frame comes back at the next picture",
   "flow.js",
-  "for (const id of out) { this.went.add(id); this.byId.delete(id);",
+  "for (const id of out) { if (!this.byId.get(id)?.running) this.went.add(id); this.byId.delete(id);",
   "for (const id of out) { this.byId.delete(id);"
  ],
  [
