@@ -596,6 +596,19 @@ mod tests {
             assert_eq!(ls(&on, &way.join("STICK/inner")).map(|x| x.0.len()), Ok(0));
             assert_eq!(ls(&on, &way.join("DISK")), Err(PROTECTED));
         }
+        // Where case is ignored (a Mac), a third way that no link leads to
+        // and no space's folder is spelled by, as the data volume's
+        // /System/Volumes/Data/Volumes is: the folder known by what it is,
+        // its names refused; STICK lent by its name, as a space is on it.
+        let caps = top.join("VOLUMES");
+        if std::fs::symlink_metadata(&caps).is_ok() {
+            for name in ["STICK", "DISK", "HD", "GONE"] {
+                assert_eq!(ls(&[], &caps.join(name)), Err(PROTECTED), "{name} by VOLUMES");
+            }
+            assert_eq!(names(&ls(&on, &caps.join("STICK")).unwrap().0), [("inner", true), ("proj", true)], "STICK by VOLUMES");
+            assert_eq!(ls(&on, &caps.join("STICK/inner")).map(|x| x.0.len()), Ok(0));
+            assert_eq!(ls(&on, &caps.join("DISK")), Err(PROTECTED));
+        }
     }
 
     #[test]
