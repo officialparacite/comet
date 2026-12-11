@@ -2,14 +2,17 @@
 // contract.md, in its JSON, and refuses anything else the way the real one
 // does (an error line with code bad_args, exit code 1), so a call the mod
 // makes that the engine wouldn't take fails here too.
-//   next --space ID [--after SEQ] [--wait SECONDS] [--unfold PATH]...
+//   next --space ID [--after SEQ [--run RUN]] [--wait SECONDS] [--unfold PATH]...
 //        a picture newer than SEQ (waits for one, up to the wait: 20 s unless
 //        given, then the current one, made then), the folded folders named by
 //        --unfold listed with their files instead (`inside[PATH]`, else as many
 //        untouched files as the folded entry counts); the engine keeps nothing
 //        of them between calls. `errors.next` = {code, message, help, delay}:
 //        that error instead (after DELAY ms: io comes after the wait, as the
-//        engine's does), in the engine's words (ENGINE_WORDS).
+//        engine's does), in the engine's words (ENGINE_WORDS). (M3, E6's run id) `run`: the run every picture
+//        carries (serve's start; a test changes it for a serve started again; null, the default: an engine
+//        before E6, its pictures with none), a --run that isn't the newest picture's answered as if no --after
+//        (the newest at once); `noRun`: an engine before E6 (it refuses --run as any unknown option).
 //        Each picture says space.open (the space opened by open, until close) and space.depth (how
 //        many folders deep its deepest file is, counted from the space's folder: `depth[ID]` when a
 //        test sets it, null for a home or / space; else worked out from the picture and `inside`).
@@ -88,6 +91,8 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
     open: new Map(), unseen: {}, names: { mac: "Whole Mac", ...names }, depth: {}, noOpen: false,
     // (FTop) The terminals Whole Mac records, in the order they came; an engine before track refuses it.
     tracks: [], noTrack: false,
+    // ((M3, E6) The run its pictures carry (null: none, an engine before E6); an engine that refuses --run.)
+    run: null, noRun: false,
     // A picture the engine has now (in seq order): next calls waiting for a newer one get it.
     push(pic) {
       core.pictures.push(pic);
@@ -95,6 +100,8 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
     },
     // The 20 s wait ran out: every waiting next gets the current picture (made now: its `at` is AT, when given).
     timeout(at) { for (const w of core.waiting.splice(0)) if (!w.drop) w.answer(true, at); },
+    // ((M3, E6) serve started again: every waiting next ends (its socket closed: io), its pictures count again under RUN.)
+    restart(run) { core.run = run; core.pictures.length = 0; for (const w of core.waiting.splice(0)) if (!w.drop) w.fail?.(); },
     newest() { return core.pictures[core.pictures.length - 1] ?? null; },
     exec(args, opts, rec) {
       core.calls.push(args);
@@ -124,7 +131,7 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
         const o = { unfold: [] };
         for (let i = 0; i < rest.length; i += 2) {
           const k = rest[i], v = rest[i + 1];
-          if (!["--space", "--after", "--wait", "--unfold"].includes(k) || (k === "--unfold" && core.old)) return refuse(`next: unknown option ${k}`);
+          if (!["--space", "--after", "--wait", "--unfold", "--run"].includes(k) || (k === "--unfold" && core.old) || (k === "--run" && core.noRun)) return refuse(`next: unknown option ${k}`);
           if (v === undefined) return refuse(`next: ${k} wants a value`);
           if (k === "--unfold") o.unfold.push(v);
           else if (o[k.slice(2)] !== undefined) return refuse(`next: ${k} given twice`);
@@ -133,18 +140,21 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
         if (!o.space) return refuse("next needs --space ID");
         if (o.after !== undefined && !/^\d+$/.test(o.after)) return refuse("--after wants a number");
         if (o.wait !== undefined && !/^\d+$/.test(o.wait)) return refuse("--wait wants seconds");
+        if (o.run !== undefined && !/^\d+$/.test(o.run)) return refuse("--run wants a number");
         if (core.mode === "no_engine") return later(err("no_engine", "comet-core serve isn't running", "start it: comet-core serve"));
         if (core.errors.next) { const e = core.errors.next; return (e.delay ? onClock(e.delay, rec) : later()).then(() => err(e.code, e.message, e.help ?? "")); }
         if (!core.spaces.has(o.space)) return later(err("no_space", `no space ${o.space} in Herdr`, "`herdr-app ls` lists the spaces and their ids"));
         core.unfolds.push(o.unfold);
-        const after = o.after === undefined ? -1 : Number(o.after);
+        // ((M3, E6) A picture's run: its own, else the engine's; another run's --after is answered as if none was given.)
+        const runIn = p => p?.run ?? core.run ?? null, runNow = runIn(core.newest());
+        const after = o.after === undefined || (o.run !== undefined && runNow !== null && Number(o.run) !== Number(runNow)) ? -1 : Number(o.after);
         // The engine has one picture a space, the newest: it answers that one when it's newer than SEQ.
         const newer = () => { const p = core.newest(); return p && p.seq > after ? p : null; };
         const answer = (p, at) => {
           const pic = unfolded(JSON.parse(JSON.stringify(p)), o.unfold);
           // (An older comet-core, before open: no space.open or space.depth.)
           if (!core.noOpen && pic.space) pic.space = { ...pic.space, open: core.open.has(o.space), depth: o.space in core.depth ? core.depth[o.space] : depthIn(p) };
-          return ok({ kind: "picture", ...pic, ...(at === undefined ? {} : { at }) });
+          return ok({ kind: "picture", ...pic, ...(runIn(p) === null ? {} : { run: runIn(p) }), ...(at === undefined ? {} : { at }) });
         };
         const now = newer();
         if (now) return later(answer(now));
@@ -156,7 +166,7 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
             if (w.done) return;
             const p = newer() ?? (late ? core.newest() : null);
             if (p) { w.done = true; resolve(answer(p, late ? at : undefined)); } else core.waiting.push(w);
-          } };
+          }, fail: () => { if (!w.done) { w.done = true; resolve(err("io", "comet-core serve's socket closed", "ask again in a moment")); } } };
           core.waiting.push(w);
           // The wait runs out: the current picture, made now.
           const wait = o.wait === undefined ? 20 : Number(o.wait);

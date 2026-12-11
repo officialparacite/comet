@@ -626,7 +626,7 @@
  [
   "16 a bad picture asked for again",
   "main.js",
-  "          if (Number.isFinite(Number(a.answer.seq))) this.seq = Number(a.answer.seq);\n",
+  "          if (Number.isFinite(Number(a.answer.seq))) { this.seq = Number(a.answer.seq); this.run = runOf(a.answer); }\n",
   ""
  ],
  [

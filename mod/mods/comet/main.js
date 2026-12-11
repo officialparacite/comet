@@ -223,6 +223,8 @@ export class Monitor {
     this.base = 0;
     this.got = 0;
     this.seq = null;
+    // ((M3, E6) The run of the picture the copy has: comet-core serve's start, or its record's (runOf).)
+    this.run = null;
     this.L = null;
     this.D = null;
     this.hovers = [];
@@ -414,6 +416,7 @@ export class Monitor {
     this.pic = null;
     this.L = null;
     this.seq = null;
+    this.run = null;
     // ((FXJ) Another space: its comets' travel afresh.)
     this.travel = null;
     this.sel = null;
@@ -464,6 +467,9 @@ export class Monitor {
       // with no wait: the places since that picture come with it (comet-core picture.rs since: without --after, only
       // the newest picture's), so travelling comets lose none of what happened between.)
       if (this.seq !== null) args.push("--after", String(this.seq));
+      // ((M3, E6's run id) And its run, when its engine gives one (E6 on; an engine before it refuses --run): an engine
+      // started again (or a record begun again) answers another run's --after at once, as if none was given.)
+      if (this.seq !== null && this.run !== null) args.push("--run", String(this.run));
       args.push("--wait", String(this.asap && this.seq !== null ? 0 : Date.now() < this.quickUntil ? QUICK_WAIT : WAIT));
       this.asap = false;
       const unfolds = this.nav.unfolds();
@@ -495,7 +501,7 @@ export class Monitor {
         } catch (err) {
           // A picture comet can't draw: the one it has stays, and the loop asks after the bad one.
           const why = shown(`${err?.message ?? err}`);
-          if (Number.isFinite(Number(a.answer.seq))) this.seq = Number(a.answer.seq);
+          if (Number.isFinite(Number(a.answer.seq))) { this.seq = Number(a.answer.seq); this.run = runOf(a.answer); }
           this.fail({ code: "undrawable", message: why }, cx);
           if (this.pic) this.say(`comet couldn't draw comet-core's newest picture (${why}): this is the one before it`, cx);
           await cx.sleep(3000);
@@ -532,7 +538,7 @@ export class Monitor {
     // taken at once (the owner, Dec 10 2026: alerts always show; he prefers real time).
     if (this.pic && this.canvas.busy() && !newAlert(this.pic, pic)) {
       this.held = { pic, gen: this.gen };
-      if (Number.isFinite(Number(pic.seq))) this.seq = Number(pic.seq);
+      if (Number.isFinite(Number(pic.seq))) { this.seq = Number(pic.seq); this.run = runOf(pic); }
       this.holdOn(cx);
       return;
     }
@@ -561,6 +567,7 @@ export class Monitor {
     // layout: a new picture in tree mode is laid out as a tree here too, treeLay, not as boxes until the next relayout).)
     this.flowTake(base, vis);
     this.seq = Number(pic.seq) || 0;
+    this.run = runOf(pic);
     this.state = "ok";
     this.problem = null;
     this.lag = null;
@@ -576,6 +583,8 @@ export class Monitor {
   samePic(pic) {
     const a = this.pic;
     if (!a || this.state !== "ok" || !pic || !Number.isFinite(Number(pic.seq)) || Number(pic.seq) !== Number(a.seq)) return false;
+    // ((M3, E6) Another run's picture with the same seq (an engine started again): a new picture.)
+    if (runOf(pic) !== runOf(a)) return false;
     if ((this.askedFor.get(pic) ?? null) !== (this.askedFor.get(a) ?? null)) return false;
     const env = p => JSON.stringify([p.space ?? null, p.unseen ?? null, Array.isArray(p.alerts) ? p.alerts.length : 0, p.missed ?? null, p.hidden_reads ?? null]);
     return env(pic) === env(a);
@@ -627,7 +636,7 @@ export class Monitor {
       if (lag !== this.lag) { this.lag = lag; this.showHint(true); }
       return;
     }
-    if (this.pic) { this.pic = null; this.L = null; this.seq = null; }
+    if (this.pic) { this.pic = null; this.L = null; this.seq = null; this.run = null; }
     if (had !== this.state || hadWords !== said(a)) this.refresh({ top: true, map: true, insp: true, hint: true }, cx);
   }
   // ((Merge 6) V: a visible set made already (filter.js tick()), else visible() makes it.)
@@ -3016,6 +3025,8 @@ export function offEdge(h, s, room, inset, not = "right", side = "l", panel = nu
 }
 // (FP1) The kept Inspector of FORM (shared comet.insp.<form>), {} when none.
 // (FI) The files Inspector's kept place (shared comet.files.<form>), as keptRead; how long a touch lights its slot; the kinds said.
+// ((M3, E6's run id) A picture's run (a number: serve's start in µs, under 2^53), or null (an engine before E6, a replay).)
+function runOf(p) { return p?.run == null || !Number.isFinite(Number(p.run)) ? null : Number(p.run); }
 function filesRead(form) { const v = shared(`comet.files.${form}`); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; }
 export const FILES_LIT_MS = 1000;
 const KIND_SAID = { read: "read", write: "written", new: "made", gone: "deleted" };

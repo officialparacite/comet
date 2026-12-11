@@ -90,12 +90,6 @@
   "after: this.lifeAfter ?? -Infinity, left: null,"
  ],
  [
-  "MF3-16 a leftover's bulb the usual window, not LEFTOVER_MS",
-  "life.js",
-  "F = Number.isFinite(over) ? LEFTOVER_MS : u.flicker;",
-  "F = u.flicker;"
- ],
- [
   "MF3-17 a row that ran out (0 ticks) never a leftover",
   "life.js",
   "if (((lives(r) && r.ticks > 0) || (Number.isFinite(over) && !r.sens))",
@@ -106,6 +100,48 @@
   "main.js",
   "      if (!L.held || !q || q.gray || !(q.ticks > 0)) out.add(r.key);",
   "      if (!q || q.gray) out.add(r.key);"
+ ],
+ [
+  "MF3-20 the run never sent",
+  "main.js",
+  "      if (this.seq !== null && this.run !== null) args.push(\"--run\", String(this.run));\n",
+  ""
+ ],
+ [
+  "MF3-21 --run sent to an engine before E6",
+  "main.js",
+  "if (this.seq !== null && this.run !== null) args.push(\"--run\", String(this.run));",
+  "if (this.seq !== null) args.push(\"--run\", String(this.run ?? 0));"
+ ],
+ [
+  "MF3-22 the run not kept with the picture taken",
+  "main.js",
+  "    this.run = runOf(pic);\n    this.state = \"ok\";",
+  "    this.state = \"ok\";"
+ ],
+ [
+  "MF3-23 another run's picture with the same seq taken for the same",
+  "main.js",
+  "    if (runOf(pic) !== runOf(a)) return false;\n",
+  ""
+ ],
+ [
+  "MF3-24 a picture's null run read as run 0",
+  "main.js",
+  "function runOf(p) { return p?.run == null || !Number.isFinite(Number(p.run)) ? null : Number(p.run); }",
+  "function runOf(p) { return !Number.isFinite(Number(p?.run)) ? null : Number(p.run); }"
+ ],
+ [
+  "MF3-25 the files Inspector moving with the grid in UX1's zoom-out",
+  "main.js",
+  "this.filesBounds(v)), cv = this.filesHeldAt() ?? this.canvas.v;",
+  "this.filesBounds(v)), cv = this.canvas.v;"
+ ],
+ [
+  "MF3-26 the files Inspector held for good after UX1's zoom-out",
+  "main.js",
+  "filesHeldAt() { const cv = this.canvas; return !this.filesPinned() && cv && (this.spread?.on || cv.back) ? cv.back?.v ?? cv.v : null; }",
+  "filesHeldAt() { const cv = this.canvas; this.fheld = (this.spread?.on || cv.back) ? cv.back?.v ?? cv.v : this.fheld; return !this.filesPinned() ? this.fheld ?? null : null; }"
  ],
  [
   "MF3-19 (comment only) the leftovers' comment",

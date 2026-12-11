@@ -99,6 +99,7 @@ if (on()) {
   for (const key of ["src/a.rs", "src", "$TMPDIR/x", "", "Cargo.toml", "rift-moved-1-2-3"]) {
     const ps = LF.loopsOf(key), lows = LF.lowsOf(key), prod = lows.reduce((a, b) => a * b, 1);
     assert(ps.length === 3 && ps.every(p => Number.isInteger(p) && p >= 110 && p <= 330) && new Set(ps).size === 3, `${key}: three periods of 110-330 ms (${ps})`);
+    assert(Math.max(...ps) - Math.min(...ps) >= 70, `${key}: spread over the range, one in each third (${ps})`);
     for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) {
       const r = Math.max(ps[i], ps[j]) / Math.min(ps[i], ps[j]);
       assert([1, 1.5, 2, 2.5, 3].every(k => Math.abs(r - k) > 0.04 * k), `${key}: periods unrelated (${ps[i]} and ${ps[j]}: ${r.toFixed(3)})`);
@@ -156,11 +157,84 @@ if (on()) {
   assert.equal(loopsIn(life).length, 3, `${r0.key}: its bulb (three loops)`);
   assert(opv(life, "opacity") === LF.DIE_END.go && near(t?.duration ?? 0, LF.LEFTOVER_MS, 40), `its life div going down to ${LF.DIE_END.go} over about ${LF.LEFTOVER_MS} ms (${t?.duration})`);
   const before = m.L.rows.map(r => r.key);
-  await w.frame(LF.LEFTOVER_MS + 40); await w.frame(50);
+  // (A look at the holds meanwhile (the pointer's rest, another hover): the tree still held till the bulb's end.)
+  await w.frame(Math.round(LF.LEFTOVER_MS / 2));
+  S.call(w.root, "event", cx => m.holdsCheck(cx));
+  assert(m.holds.tree?.leftover && m.L.row.has(r0.key) && loopsIn(rowLife(w, r0.key)).length === 3, "half way: still held, still flickering");
+  await w.frame(Math.round(LF.LEFTOVER_MS / 2) + 40); await w.frame(50);
   assert(!m.holds.tree && !m.L.held && !m.L.row.has(r0.key) && !w.byId(`row:${r0.key}`), `then it goes, the hold let go (${m.L.rows.length} rows of ${before.length})`);
   assert.equal(loopsIn(w.tree().root).filter(Boolean).length % 3, 0, "no loops left half");
   noErrors(w);
   pass(`LF's leftovers: a row that ran out while the pointer held the tree stays in place, dimmed, unflickering; once the hold lets go it flickers about ${LF.LEFTOVER_MS} ms (its bulb, the tree still held), then goes`);
+}
+
+// ---- E6's run id, the mod's side: each picture's run kept with its seq and sent right after --after, only when its engine
+// gives one (an engine before E6 refuses --run); serve started again (a new run, its seqs counted again) answered at once,
+// never taken for the same run (a new picture though its seq is the copy's), the call after it naming the new run ------
+if (on()) {
+  const w = await treeWorld(), m = w.monitor(), nexts = () => w.core.calls.filter(c => c[0] === "next");
+  const runArg = c => (c.includes("--run") ? c[c.indexOf("--run") + 1] : null), R1 = 1796731741000123, R2 = 1796731799000456;
+  assert(nexts().length > 0 && nexts().every(c => !c.includes("--run")) && m.run == null, "an engine before E6 (no run in its pictures): no --run, ever");
+  const s0 = m.seq;
+  w.core.run = R1;
+  w.core.push({ ...lastPic(), seq: s0 + 1 });
+  await w.frame(); await w.frame(10);
+  const c1 = nexts().at(-1), i1 = c1.indexOf("--after");
+  assert(m.seq === s0 + 1 && m.run === R1, `its run kept with its seq (${m.seq}, ${m.run})`);
+  assert.equal(c1.slice(i1, i1 + 4).join(" "), `--after ${s0 + 1} --run ${R1}`, `sent right after --after: ${c1.join(" ")}`);
+  // (serve started again: the waiting call ends (its socket closed), its pictures count again under a new run, the first
+  // with the copy's seq.)
+  w.core.restart(R2);
+  w.core.push({ ...lastPic(), seq: s0 + 1 });
+  await w.frame();
+  const t0 = Date.now();
+  for (let k = 0; k < 200 && m.run !== R2; k++) await w.frame(50);
+  assert(m.run === R2 && m.seq === s0 + 1 && Date.now() - t0 < 3000, `the new run's picture, its seq the copy's, answered at once (${Date.now() - t0} ms; run ${m.run})`);
+  await w.frame(10);
+  const c2 = nexts().at(-1);
+  assert(runArg(c2) === String(R2) && c2[c2.indexOf("--after") + 1] === String(s0 + 1), `the call after it names the new run: ${c2.join(" ")}`);
+  // (An engine before E6 again (another space, a picture with no run): no --run; one that refuses it never gets one.)
+  w.core.noRun = true; w.core.run = null;
+  w.core.push({ ...lastPic(), seq: s0 + 2 });
+  await w.frame(); await w.frame(10);
+  assert(m.run === null && !nexts().at(-1).includes("--run"), `a picture with no run: none sent (${nexts().at(-1).join(" ")})`);
+  assert.equal(w.core.refused.length, 0, `nothing the engine would refuse (${JSON.stringify(w.core.refused[0] ?? null)})`);
+  noErrors(w);
+  pass("E6's run id: each picture's run kept with its seq, sent right after --after only when the engine gives one; serve started again (a new run, the copy's seq) answered at once and taken, the call after it naming the new run; none to an engine before E6");
+}
+
+// ---- UX1's zoom-out with both Inspectors on the grid: resting on a comet row glides the view out to fit its lit rows;
+// the files Inspector holds where it was on screen meanwhile, as the process Inspector does (heldAt), then is on the grid
+// where it was --------------------------------------------------------------------------------------------------------
+if (on()) {
+  const w = await treeWorld(), m = w.monitor(), cv = m.canvas;
+  assert(!m.pinned() && !m.filesPinned(), "(both Inspectors on the grid)");
+  const ra = m.D.procs.find(p => !p.dim && w.byId(`insp-proc:${p.id}`) && m.spreadItems(String(p.id)).length >= 2);
+  assert(ra, "(a comet row with two lit rows or more)");
+  const items = m.spreadItems(String(ra.id)), r0 = items[0], z1 = 2.5;
+  await setView(w, { x: r0.x + r0.w / 2 - cv.w / 2 / z1, y: r0.y + r0.h / 2 - cv.h / 2 / z1, z: z1 }); await w.frame(700);
+  // (The files Inspector put in view on the grid, the process Inspector too.)
+  const v = cv.v, F0w = m.filesAt().w, P0w = m.panelAt().w;
+  S.setShared(`comet.files.${m.form}`, { grid: { [m.gridKey()]: { x: v.x + (cv.w - F0w - 20) / v.z, y: v.y + 20 / v.z } } });
+  S.setShared(`comet.insp.${m.form}`, { grid: { [m.gridKey()]: { x: v.x + 20 / v.z, y: v.y + 20 / v.z } } });
+  await w.frame(); await w.frame(50);
+  const F0 = { ...m.filesAt() }, P0 = { ...m.panelAt() }, v0 = { ...cv.v };
+  assert(near(F0.x, cv.w - F0w - 20, 1e-6) && near(P0.x, 20, 1e-6), `(both in view: files at ${F0.x}, process at ${P0.x})`);
+  void P0w;
+  await w.hover(`insp-proc:${ra.id}`);
+  await w.frame(300);
+  assert(cv.glide?.fly || cv.v.z < v0.z, "a rest on the row: the view glides out");
+  let steps = 0, held = true;
+  const same = (a, b) => near(a.x, b.x, 1e-6) && near(a.y, b.y, 1e-6) && near(a.w, b.w, 1e-6) && near(a.h, b.h, 1e-6);
+  for (let i = 0; i < 90 && cv.glide; i++) { await w.frame(16); steps++; held = held && same(m.filesAt(), F0) && same(m.panelAt(), P0); }
+  assert(held && steps >= 3 && cv.v.z < v0.z, `the glide out (${steps} steps, the zoom ${v0.z} to ${cv.v.z.toFixed(3)}): both Inspectors held where they were on screen at every step (files at ${JSON.stringify(m.filesAt())})`);
+  await w.hover(`insp-proc:${ra.id}`, false);
+  for (let i = 0; i < 90 && cv.glide; i++) { await w.frame(16); held = held && same(m.filesAt(), F0); }
+  assert(held && near(cv.v.z, v0.z, 1e-9) && !m.filesHeldAt?.(), "held on the way back too, then on the grid where it was");
+  await setView(w, { x: v0.x + 100 / v0.z, y: v0.y, z: v0.z });
+  assert(near(m.filesAt().x, F0.x - 100, 1e-6), "on the grid again: a pan moves it with the map");
+  noErrors(w);
+  pass(`UX1's zoom-out with both Inspectors on the grid: a comet row's rest glides the view out (${steps} steps) to fit its lit rows, the files Inspector held where it was on screen as the process Inspector is, back exactly, then on the grid again`);
 }
 
 console.log(`\n${passed} sections passed`);
