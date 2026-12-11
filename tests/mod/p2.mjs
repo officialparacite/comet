@@ -162,9 +162,18 @@ if (on()) {
   const tm = m2.L.row.get("$TMPDIR");
   assert(tm?.busy && tm.busy.count === 18 + 60 && text(w2.byId(tm.id)).includes("78"), `$TMPDIR folds into one row with its count (${tm?.busy?.count})`);
   noErrors(w2);
+  // (c) after the burst the fold lives out keeping its last label (real-wide at 24.5-26 s): every member dead at once, the
+  // gray row is its newest member's folder named as a chain from `/` (`$TMPDIR/rift-wt19-37885-…-22/`), not `$TMPDIR/`.
+  { const m2b = w2.monitor(), newest = repos(20)[19];
+    w2.core.push({ ...gitPic(18, 20), seq: 2, at: at + 12_000 });
+    await w2.frame(100); await w2.frame(); await settle(w2);
+    const g = m2b.L.rows.filter(r => r.parent === "/" && r.gray), names = g.map(r => r.name);
+    assert(g.some(r => r.key === `$TMPDIR/${newest}` && r.name.startsWith("$TMPDIR/rift-wt19-37885-")) && !g.some(r => r.key === "$TMPDIR"),
+      `the dead fold's gray row its last label, a chain to its newest member's folder (${names})`);
+    noErrors(w2); }
   { const w3 = await treeWorld({ pics: [gitPic(18, 20, "git")] }), t3 = w3.monitor().L.row.get("$TMPDIR");
     if (!t3?.busy) console.log(`KNOWN (P2, for the lead): git's own temp repos under $TMPDIR are left out of the tree (the visible set's own files, tree.js ownOut = V.folded), so $TMPDIR never folds as the videos' (${t3 ? "open" : "no row"}); the videos draw them`); }
-  pass("(item 3) a busy fold as the videos draw it: the stacked-folder icon, its name bold, its count once (1,069, no +N pill), one 6 px meter split by kind on a faint track, no kind icon at its right end; numbered temp repos share a row and $TMPDIR folds into one row with its count");
+  pass("(item 3) a busy fold as the videos draw it: the stacked-folder icon, its name bold, its count once (1,069, no +N pill), one 6 px meter split by kind on a faint track, no kind icon at its right end; numbered temp repos share a row and $TMPDIR folds into one row with its count; after the burst the dead fold keeps its last label (its newest member's folder as a chain from /), not $TMPDIR/");
 }
 
 // ---- 4. (item 4; real-wide at 16 and 26 s, 36 at 26 s, video 24 at 26 s) rows kept from the past after the build: the

@@ -42,5 +42,8 @@
  ["P2-40 whole-space rows past their life keep their light", "tree.js", "    const off = (!isLit && !sens) || past;", "    const off = !isLit && !sens;"],
  ["P2-41 not drawn gray", "tree.js", "      gray: Boolean(r.gray) || past,\n", "      gray: Boolean(r.gray),\n"],
  ["P2-42 untouched rows gray too", "tree.js", "!always && be != null && lastOf(be) !== null;", "!always;"],
- ["P2-43 live rows gray too", "tree.js", "const past = whole && !live && !allHeld", "const past = whole && !allHeld"]
+ ["P2-43 live rows gray too", "tree.js", "const past = whole && !live && !allHeld", "const past = whole && !allHeld"],
+ ["P2-44 a fold remembers no tail", "tree.js", "m.tail = { key: PL.key(ta), a: ta, name: labelOf(P, ta) }; }", "}"],
+ ["P2-45 a dead fold's gray row its own name", "tree.js", ".map(m => m.tail ? { ...m, key: m.tail.key, a: m.tail.a, name: m.tail.name } : m).sort(", ".sort("],
+ ["P2-46 the tail its newest member itself", "tree.js", "const ta = r.a === \"/\" ? `/${q.slice(0, i)}` : `${r.a}/${q.slice(0, i)}`;", "const ta = b;"]
 ]

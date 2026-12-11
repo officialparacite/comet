@@ -486,8 +486,9 @@ export function treeLayout(pic, o = {}) {
   // chain), named from R; the memory moves them there after the layout.)
   function graysOf(R, shown, tag, manual) {
     const split = R.kind === "dir" && R.parent !== null ? (memBy.get(R.parent) ?? []).filter(m => m.a !== R.a && under(m.a, R.a)).map(m => ({ ...m, name: labelOf(R, m.a) })) : [];
+    // ((P2, item 3) A dead fold's row is its tail's: its newest member's folder, named as a chain from R.)
     const gray = (memBy.get(R.key) ?? []).concat(split).filter(m => (manual || m.lvl <= foldto) && !(tag === "/" && insideAlone(m.a)) && !shown.some(a => overlaps(a, m.a)))
-      .sort((a, b) => byText(lower(a.name), lower(b.name)));
+      .map(m => m.tail ? { ...m, key: m.tail.key, a: m.tail.a, name: m.tail.name } : m).sort((a, b) => byText(lower(a.name), lower(b.name)));
     const seen = new Set(shown), list = [];
     for (const m of gray) { if (seen.has(m.a)) continue; seen.add(m.a); list.push(m); }
     return list;
@@ -670,6 +671,13 @@ export function treeLayout(pic, o = {}) {
     const was = mem.get(r.key);
     if (was && was.parent !== P.key) { const ws = memBy.get(was.parent); if (ws) { const j = ws.indexOf(was); if (j >= 0) ws.splice(j, 1); } }
     const m = { key: r.key, parent: P.key, name: r.name, kind: r.kind === "dir" ? "dir" : "file", tree: r.tag, lvl: r.lvl, a: r.a };
+    // ((P2, item 3; real-wide at 24.5-26 s) A folded busy row remembers its newest member's folder below it (its tail), so a
+    // fold that dies whole leaves its last label, as the videos' (`$TMPDIR/ 270` ends as the gray `$TMPDIR/rift-where-…-46/`:
+    // the chain it would show with only its last members left), not its own folded name.)
+    if (r.busy) {
+      const b = r.node?.best?.a, q = typeof b === "string" && under(b, r.a) ? rest(b, r.a) : "", i = q.indexOf("/");
+      if (i > 0) { const ta = r.a === "/" ? `/${q.slice(0, i)}` : `${r.a}/${q.slice(0, i)}`; m.tail = { key: PL.key(ta), a: ta, name: labelOf(P, ta) }; }
+    }
     mem.delete(r.key); mem.set(r.key, m);
     const j = sib.findIndex(x => x.key === r.key);
     if (j >= 0) sib[j] = m; else sib.push(m);
