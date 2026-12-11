@@ -982,7 +982,7 @@ export class Monitor {
       const a = await Promise.race([core(args, NEXT_TIMEOUT), new Promise(r => { b.wake = r; })]);
       b.wake = null;
       if (b.stop || this.closed) return;
-      if (a === undefined) continue;
+      if (a === undefined) continue; // (woken by bgSync: asked again)
       if (!a.ok && a.code === "bad_args" && args.includes("--run")) { b.run = null; continue; }
       if (a.ok && a.answer?.kind === "picture") {
         const pic = a.answer, same = b.pic && Number(pic.seq) === b.seq && runOf(pic) === b.run;

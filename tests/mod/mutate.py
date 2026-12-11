@@ -42,6 +42,7 @@ LIST_SUITES = {"muts-ft.json": "tree.mjs", "muts-ff.json": "flow.mjs", "muts-fi.
                "muts-merge-f3.json": "merge-f3.mjs",
                "muts-cur.json": "cur.mjs",
                "muts-fw.json": "fw.mjs",
+               "muts-c2.json": "c2.mjs",
                "muts-fp.json": "fp.mjs",
                "muts-fp2.json": "fp2.mjs",
                "muts-merge-final.json": "merge-final.mjs"}

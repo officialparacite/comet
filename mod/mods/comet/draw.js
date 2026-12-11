@@ -1039,7 +1039,7 @@ function tabsBar(T, act, pane, room, barGap = 4 * U) {
     const id = `top-tab:${t.id}`, name = fit(t.name, size, t.mac ? Infinity : Math.max(least, t.cap));
     ids.push(id);
     let el = h_flex().id(id).flex_none().h(h).w(tabW(t, t.cap, pane)).rounded(h / 2).items_center()
-      .bg(t.here ? RAISED : CLEAR).border(1).border_color(t.here ? alpha(CYAN, 0.7) : FRAME_STROKE).hover(st => st.border_color(MUTED))
+      .bg(t.here || t.join === "added" ? RAISED : CLEAR).border(1).border_color(t.here ? alpha(CYAN, 0.7) : t.join === "added" ? alpha(VIOLET, 0.85) : FRAME_STROKE).hover(st => st.border_color(MUTED))
       .on_hover((on, cx) => act.hover({ id, kind: "tab", tab: t.id }, 1, on, cx))
       .child(h_flex().id(`top-tab-name:${t.id}`).flex_1().min_w(0).h_full().pl(10 * U).items_center().cursor_pointer()
         .on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((_e, cx) => act.tab(t.id, cx))
@@ -1051,7 +1051,6 @@ function tabsBar(T, act, pane, room, barGap = 4 * U) {
     if (t.join) {
       const jid = `top-tab-join:${t.id}`, added = t.join === "added", lit = added || T.tabHot === t.id;
       ids.push(jid);
-      if (added) el = el.bg(RAISED).border_color(alpha(VIOLET, 0.85));
       el = el.child(h_flex().id(jid).flex_none().ml(2 * U).size(x).rounded(x / 2).items_center().justify_center().cursor_pointer()
         .hover(st => st.bg(added ? alpha(RED, 0.16) : alpha(CYAN, 0.16))).child(svg(added ? ICON.close : ICON.plus).size(pane ? 9 * U : 11 * U).text_color(!lit ? CLEAR : added ? MUTED : CYAN))
         .on_hover((on, cx) => act.hover({ id: jid, kind: "tab-join", tab: t.id }, 2, on, cx))

@@ -153,3 +153,185 @@ const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()],
   noErrors(p);
   pass("(C2) below wide (L2's geo tier) the chips leave the top bar; stripChips gives L2 the five stacked (34 x 24, the bar's colours) for the files strip; in a narrow bar the chips are the last to go into \"…\"");
 }
+
+// Comet's settings window over world W, opened from its gear (as cur.mjs's): its parts by id, a click on one.
+async function settingsWin(w, overlay = "ov1") {
+  await w.click("top-gear");
+  const spec = w.h.overlays.at(-1), win = S.open(mod.main.default, spec.props);
+  w.h.copies.get([...w.h.copies.keys()].at(-1)).copy.props = { ...spec.props, overlay };
+  const W = { win, t: null };
+  W.draw = async () => { await S.settle(); S.draw(win); W.t = S.tree(win); return W.t; };
+  W.sid = id => W.t.all.find(n => S.idOf(n) === id);
+  W.ids = re => W.t.all.map(n => S.idOf(n) ?? "").filter(id => re.test(id));
+  W.click = async id => { const n = W.sid(id); assert(n, `${id} drawn`); w.bubble(n, "on_click", { click_count: 1, modifiers: {} }, W.t); await W.draw(); await W.draw(); await w.frame(); await w.frame(16); await W.draw(); };
+  W.rows = () => W.ids(/^settings-row-/).map(id => id.slice(13));
+  W.pills = id => W.ids(new RegExp(`^settings-${id}-`)).filter(x => !/-(less|more|value)$/.test(x)).map(x => x.slice(`settings-${id}-`.length));
+  await W.draw(); await W.draw();
+  return W;
+}
+
+// ---- the settings window's round 2 rows (tree mode): Row life, Old rows fold to, History, Safety limit, Text size in
+// ---- each form, first; each either/or one choice row; the Map choice, Dead boxes and the ticks gone; each write only
+// ---- on a change; boxes mode keeps its own rows ------------------------------------------------------------------------
+{
+  const w = await treeWorld({ claim: true });
+  const W = await settingsWin(w);
+  await W.click("settings-section-map");
+  const rows = W.rows();
+  assert.deepEqual(rows.slice(0, 6), ["rowlife", "foldto", "history", "safety", "text-layout", "text-pane"], `the round 2 rows first (${rows})`);
+  assert(!rows.some(x => ["map", "dead", "ticks-start", "ticks-feed", "ticks-tick", "nest"].includes(x)), `no Map, Dead boxes, ticks or nesting rows (${rows})`);
+  const title = id => text(W.sid(`settings-row-${id}`));
+  for (const [id, words, first] of [["rowlife", "Row life", "10 s at first"], ["foldto", "Old rows fold to", "1 level at first"], ["history", "History", "5 min at first"],
+    ["safety", "Safety limit", "on at first"], ["text-layout", "Text size in comet's own layout", "100% at first"], ["text-pane", "Text size in panes", "100% at first"]])
+    assert(title(id).startsWith(words) && title(id).includes(first), `${id}: ${title(id)}`);
+  assert.deepEqual(W.pills("foldto"), ["top", "1", "2", "3"], `Old rows fold to: one choice row (${W.pills("foldto")})`);
+  assert(W.pills("safety").length === 2, `Safety limit: on | off, one choice row (${W.pills("safety")})`);
+  let k = w.h.sharedWrites.length;
+  await W.click("settings-foldto-top");
+  assert.deepEqual([w.h.shared.get("comet.foldto"), w.h.sharedWrites.slice(k).map(x => x[0])], ["top", ["comet.foldto"]], "fold to the top: one write");
+  await W.click("settings-foldto-2");
+  assert.equal(w.h.shared.get("comet.foldto"), 2, "2 levels");
+  k = w.h.sharedWrites.length;
+  await W.click("settings-rowlife-more");
+  assert.deepEqual([w.h.shared.get("comet.rowlife"), w.h.sharedWrites.slice(k).map(x => x[0])], [15, ["comet.rowlife"]], "Row life one step longer: 15 s, one write");
+  await W.click("settings-history-less");
+  assert.equal(w.h.shared.get("comet.history"), 120, "History one step shorter: 2 min");
+  const safe = W.pills("safety").find(x => x !== W.pills("safety")[0]);
+  await W.click(`settings-safety-${safe}`);
+  assert.equal(w.h.shared.get("comet.safety"), false, "Safety limit off");
+  await W.click("settings-text-pane-more");
+  assert.equal(w.h.shared.get("comet.text.pane"), 1.1, "panes' text 110%");
+  assert.equal(w.h.shared.get("comet.text.layout"), undefined, "the layout's own untouched");
+  k = w.h.sharedWrites.length;
+  await W.click("settings-foldto-2");
+  assert.equal(w.h.sharedWrites.length, k, "the one set again: no write");
+  await S.closeCopy(W.win);
+  noErrors(w);
+  const wb = await world({ pics: [lastPic()], map: "boxes", whole: false, claim: true }); await wb.frame();
+  const B = await settingsWin(wb);
+  await B.click("settings-section-map");
+  assert(B.rows().includes("dead") && !B.rows().includes("rowlife"), `boxes mode: its own rows (${B.rows()})`);
+  assert(B.ids(/^settings-section-/).includes("settings-section-ticks"), "boxes mode: its Ticks section");
+  await S.closeCopy(B.win);
+  pass("(C2) the settings window in tree mode: Row life (10 s), Old rows fold to (the top | 1 | 2 | 3, 1), History (5 min), Safety limit (on | off), Text size in comet's own layout and in panes (100%) first, each written once on a change; the Map choice, Dead boxes and the ticks gone from it; boxes mode keeps its rows");
+}
+
+// ---- the Row life stepper (L2 places it): its words, ‹ › stepping comet.rowlife (held at the ends), the hint line -------
+{
+  const w = await treeWorld({ claim: true }), m = w.monitor();
+  const el = m.rowLifeEl(), all = [], walk = x => { if (!x || typeof x === "string") return; all.push(x); for (const k of x.kids ?? []) walk(k); };
+  walk(el);
+  const val = all.find(x => S.idOf(x) === "rowlife-value");
+  assert(val && text(val) === "Row life 10 s", `its words (${text(val)})`);
+  const less = all.find(x => S.idOf(x) === "rowlife-less"), more = all.find(x => S.idOf(x) === "rowlife-more");
+  assert(less?.handlers.on_click && more?.handlers.on_click, "‹ and › clickable");
+  await call(w, cx => more.handlers.on_click.fn({ click_count: 1, modifiers: {} }, cx));
+  assert.equal(w.h.shared.get("comet.rowlife"), 15, "› : 15 s");
+  for (let i = 0; i < 12; i++) await call(w, cx => m.rowLifeStep(1, cx));
+  assert.equal(w.h.shared.get("comet.rowlife"), 300, "held at the longest");
+  const k = w.h.sharedWrites.length;
+  await call(w, cx => m.rowLifeStep(1, cx));
+  assert(w.h.sharedWrites.length === k && hintNow(w).includes("the longest"), `no write past the end, the hint says so (${hintNow(w)})`);
+  w.h.shared.set("comet.rowlife", 3);
+  assert(m.rowLifeHint("less").text.includes("the shortest") && !m.rowLifeHint("less").click && m.rowLifeHint("more").click === "longer", "its words: the shortest, longer");
+  noErrors(w);
+  pass("(C2) the Row life stepper: \"Row life 10 s\" with ‹ ›, each a step of comet.rowlife (3 s to 5 min), held at the ends with no write, its words on the hint line");
+}
+
+// ---- several spaces in one view: a tab's + (shown while the pointer is on the tab) adds that space's processes, its
+// ---- picture asked in the background and merged into the one shown (both folders, each process with its space); its ✕
+// ---- takes it out; every tab's space is polled while onPicture (H2's history) takes them, each picture once ---------
+{
+  const BETA = { id: "sp2", index: 2, name: "beta", named: true, folder: "/Users/owner/work/beta", machine: null, branch: null, active: false, status: null, tabs: [{ id: "tc1", index: 1, name: "1", active: true }] };
+  const w = await world({ spaces: [riftSpace(), BETA], pics: [lastPic()], map: "tree", whole: false, first: true, claim: true, size: [1800, 1100], opened: [RIFT, "sp2"] });
+  await w.frame(5);
+  const m = w.monitor(), base = lastPic();
+  const picB = seq => ({ comet: 1, kind: "picture", seq, at: base.at, space: { id: "sp2", name: "beta", folder: BETA.folder, always: false, open: true },
+    files: [{ path: "src/err.rs", did: "read", last: base.at, score: 1, who: [["9101@77", "read", 1, base.at]] }], outside: [],
+    procs: [{ ...base.procs[0], id: "9101@77", pid: 9101, name: "kiro", argv: ["kiro"], running: true, ended: null, terminal: "t9", parent: null }], alerts: [], unseen: 0, missed: 0, hidden_reads: 0 });
+  w.core.bySpace = { sp2: [picB(1)] };
+  const slot = () => w.byId("top-tab-join:sp2"), slotIcon = () => (slot()?.kidsResolved ?? slot()?.kids ?? []).find(x => x && typeof x !== "string");
+  const color = n => opv(n, "text_color");
+  assert(w.byId("top-tab:sp2") && slot() && !w.byId(`top-tab-join:${RIFT}`) && !w.byId("top-tab-join:mac"), "beta's tab has the + slot; the shown tab and Whole Mac none");
+  assert.equal(color(slotIcon()), LK.CLEAR, "at rest the + doesn't show (its room kept)");
+  assert(!w.core.calls.some(c => c[0] === "next" && c.includes("sp2")), "nothing asked of beta before it's added (nothing takes its pictures)");
+  await w.hover("top-tab:sp2");
+  assert.equal(color(slotIcon()), LK.CYAN, "the pointer on the tab: its + shows");
+  assert(hintNow(w).length > 0, "its words");
+  await w.click("top-tab-join:sp2");
+  for (let i = 0; i < 6 && !(m.pic?.spaces?.length === 2 && m.pic.space?.joined?.[0]?.seq === 1); i++) await w.frame(60);
+  assert.deepEqual(m.joinedNow(), ["sp2"], "beta added to this view");
+  assert(w.core.calls.some(c => c[0] === "next" && c[2] === "sp2"), "beta's picture asked in the background");
+  assert.deepEqual(m.pic.spaces.map(s => s.id), [RIFT, "sp2"], `both spaces in the view (${JSON.stringify(m.pic.spaces)})`);
+  const kiro = m.pic.procs.find(p => p.id === "9101@77");
+  assert(kiro?.space === "sp2" && m.pic.procs.filter(p => p.id !== "9101@77").every(p => p.space === RIFT), "each process with its space (H2 groups by it)");
+  assert(m.pic.outside.some(e => e.path === "/Users/owner/work/beta/src/err.rs" && e.space === "sp2"), `beta's file at its real place (${m.pic.outside.map(e => e.path).slice(-2)})`);
+  assert(opv(w.byId("top-tab:sp2"), "border_color").startsWith(LK.VIOLET) && slotIcon() && color(slotIcon()) === LK.MUTED, "added: the tab outlined violet, its slot a ✕");
+  assert(!w.byId("top-tab-x:sp2"), "its stop-recording ✕ hidden while it's in the view");
+  // A new picture of beta: merged in.
+  w.core.pushTo("sp2", picB(2));
+  for (let i = 0; i < 6 && m.pic?.space?.joined?.[0]?.seq !== 2; i++) await w.frame(60);
+  assert.equal(m.pic.space.joined[0].seq, 2, "beta's newer picture merged in");
+  // Its ✕: out again, its processes gone, its poll ended.
+  await w.click("top-tab-join:sp2");
+  await w.frame(5);
+  assert.deepEqual(m.joinedNow(), [], "taken out");
+  assert(!m.pic.spaces && !m.pic.procs.some(p => p.id === "9101@77"), "its processes gone from the view");
+  await w.frame(60);
+  assert(!m.bg?.has("sp2"), "its poll ended (nothing takes its pictures)");
+  // H2's history listens: every tab's space polled, each picture given once, the shown one's too.
+  const got = [];
+  m.onPicture = (s, p) => got.push(`${s}:${p.seq}`);
+  await call(w, cx => m.refresh({ top: true }, cx));
+  for (let i = 0; i < 6 && !got.includes("sp2:2"); i++) await w.frame(60);
+  assert(got.includes("sp2:2") && m.bg.has("sp2") && m.bg.has("mac"), `beta's pictures given to onPicture, Whole Mac's tab polled too (${got})`);
+  const shownNext = lastPic(); shownNext.seq = m.pic.seq + 1; shownNext.at = m.now();
+  w.core.push(shownNext);
+  for (let i = 0; i < 6 && m.pic?.seq !== shownNext.seq; i++) await w.frame(60);
+  assert.equal(got.filter(x => x === `${RIFT}:${shownNext.seq}`).length, 1, `the shown space's picture given once (${got})`);
+  w.core.pushTo("sp2", picB(3));
+  for (let i = 0; i < 6 && !got.includes("sp2:3"); i++) await w.frame(60);
+  assert.equal(got.filter(x => x === "sp2:3").length, 1, "each picture once");
+  noErrors(w);
+  pass("(C2) several spaces in one view: a tab's + (its room kept, shown with the pointer on the tab) adds that space: its picture asked in the background and merged into the view's (both folders, each process with its space, its files at their real places), the tab violet with a ✕ (its stop ✕ hidden), a newer picture merged in, the ✕ takes it out (its processes gone, its poll ended); with onPicture listening every tab's space is polled, each picture given once, the shown one's too");
+}
+
+// ---- the owner's bug: a HEAP row dragged from RAM over Whole Mac's process Inspector showed no hint. While it's over
+// ---- the Inspector (comet's px at the window's zoom, 0.9 as the owner's): an amber outline round the Inspector's box
+// ---- (drawn over everything, whatever the Inspector shows) and the words; off it, neither; let go on it: recorded ------
+{
+  const Z = 0.9, size = [900, 700];
+  const p = await world({ spaces: [riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: true }, { id: "tb2", index: 2, name: "2", active: false }] })], pics: [lastPic()], map: "tree", whole: false, zoom: Z,
+    props: { space: RIFT, dock: "tok1" }, panes: [{ pane: "p3", terminal: "t3", tab: "tb2", title: "cargo", name: null, focused: false, zoomed: false }, { pane: "p9", terminal: null, mod: "comet", tab: "tb2", title: "comet", name: null, focused: false, zoomed: false }],
+    size, claim: false, first: true, shared: { "comet.panes": { tok1: { pane: "p9", space: RIFT, beside: "p3" } } } });
+  await p.frame(5);
+  await p.click("top-tab-name:mac");
+  await p.frame(5);
+  const m = p.monitor(), root = () => p.byId("comet"), drop = () => p.byId("comet-drop-insp");
+  assert(m.space?.id === "mac" && m.zoom === Z, `Whole Mac in a pane at the zoom (${m.space?.id}, ${m.zoom})`);
+  S.setShared("ram.track.drag", { at: Date.now(), space: RIFT, terminal: "t3", label: "&2 cargo" });
+  await p.frame(3);
+  const r = m.dropBox?.() ?? m.panelRect(), LKp = p.mod.look, E = LKp.PANE_EDGE, TOPH = LKp.PANE_TOP_H;
+  const ev = (x, y) => ({ position: { x: x * Z, y: y * Z }, local_position: { x: x * Z, y: y * Z }, bounds: { x: 0, y: 0, width: size[0] * Z, height: size[1] * Z }, modifiers: {}, pressed_button: "left" });
+  const at = async (x, y) => { p.fire(root(), "on_window_mouse_move", ev(x, y)); await p.frame(2); };
+  // Over the Inspector (comet's px: its box in the map, the map under the bar and the edge).
+  await at(E + r.x + r.w / 2, TOPH + E + r.y + r.h * 0.8);
+  assert(m.heapInsp && drop(), "over the process Inspector: the outline");
+  assert(opv(drop(), "border_color") === LK.AMBER && opv(drop(), "left") === r.x && opv(drop(), "top") === r.y && opv(drop(), "w") === r.w && opv(drop(), "h") === r.h, "amber, round the Inspector's box");
+  assert(!Object.keys(drop().handlers).length, "taking no pointer");
+  assert(S.idOf(p.ancestors(drop(), S.tree(p.root))[0]) === "comet-map", "over the map's area, so over whatever the Inspector shows");
+  assert(text(p.byId("hint-text")).startsWith("Let go to record &2 cargo in Whole Mac"), `the words (${text(p.byId("hint-text"))})`);
+  // Just right of the Inspector, in comet's px (where the zoom used to put it inside): no outline, the words say where.
+  await at(E + r.x + r.w + 20, TOPH + E + r.y + r.h * 0.8);
+  assert(!m.heapInsp && !drop(), "beside it: none (the zoom taken into account)");
+  assert(text(p.byId("hint-text")).startsWith("Drop it on the process Inspector"), "the words say where to let go");
+  await at(E + r.x + 30, TOPH + E + r.y + 40);
+  assert(drop(), "back over it");
+  p.fire(root(), "on_window_mouse_up:left", { ...ev(E + r.x + 30, TOPH + E + r.y + 40), button: "left", click_count: 1 });
+  await p.frame(5);
+  assert(!drop() && p.core.calls.some(c => c.join(" ") === "track --space mac --terminal t3 on"), "let go on it: the outline gone, the terminal recorded in Whole Mac");
+  S.setShared("ram.track.drag", null);
+  noErrors(p);
+  pass("(C2, the owner's bug) a HEAP row dragged over Whole Mac's process Inspector: an amber outline round the Inspector's box over everything (taking no pointer) and the words, at the window's zoom (0.9); beside it none and the words say where; let go on it: recorded");
+}
+console.log(`c2: ${passed} sections passed`);
