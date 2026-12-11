@@ -42,7 +42,7 @@
  ["C43 levels of boxes on the tree", "nav.js", "of ${this.m.L?.mode === \"tree\" ? \"rows\" : \"boxes\"}`; }", "of boxes`; }"],
  ["C44 the eye's click words swapped", "main.js", "click: this.nav.all ? \"fold them\" : \"open them\" };", "click: this.nav.all ? \"open them\" : \"fold them\" };"],
  ["C45 the boxes' ways on the tree", "main.js", "keys = mouseWays(this.form, mapOf(shared(MAP)), this.list?.on() ? this.list.geo().tier : null)", "keys = mouseWays(this.form)"],
- ["C46 a folder row's way says in", "main.js", "[\"click\", \"a folder row: open or close it\"], [\"scroll or drag\", \"up and down\"], [\"hover\", \"a row: its full name\"]", "[\"click\", \"a folder: in\"], [\"scroll or drag\", \"up and down\"], [\"hover\", \"a row: its full name\"]"],
+ ["C46 a folder row's way says in", "main.js", "[\"click\", \"a folder row: open or close it\"], [\"hover\", \"a row: its full name\"], [\"double-click\", \"a file: $EDITOR\"]])", "[\"click\", \"a folder: in\"], [\"hover\", \"a row: its full name\"], [\"double-click\", \"a file: $EDITOR\"]])"],
  ["C47 no ✕", "draw.js", "    if (clear) find = find.child(findClear(act, hover(\"top-find-clear\", \"findClear\")));\n", ""],
  ["C48 a ✕ with no search", "draw.js", "const clear = Boolean(F.find) && !(cut && fw < 80 * U)", "const clear = !(cut && fw < 80 * U)"],
  ["C49 the ✕ clears nothing", "filter.js", "clear(cx) { if (this.find) this.setText(\"\", cx); }", "clear(cx) { }"],

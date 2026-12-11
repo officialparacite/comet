@@ -150,19 +150,20 @@ const rowsOf = spec => spec.map(([key, depth, kind = "dir", more = {}]) => ({ id
   near(P.at.get("~/a").x, G.tree.x + 2 * 10, "two levels in at medium");
   near(P.at.get("~/a").x + P.at.get("~/a").w, G.tree.x + G.tree.w, "every row ends at the tree's right edge");
   near(P.at.get("~").y - P.at.get("~").top, 2, "the box centred in its slot");
-  // a folded busy row's list: its rows in a pocket of 12 under it, the rows below moved down by the pocket
-  const many = [["/", 0, "dir", { pinned: true }], ["t", 1, "dir", { busy: { count: 30, kinds: { new: 30 }, meter: 1 } }]];
-  for (let i = 0; i < 30; i++) many.push([`t/f${i}`, 2, "file"]);
-  many.push(["z", 1]);
+  // a folded busy row's list: a pocket of 12 rows (and its padding) under it, the rows below moved down by the pocket
+  // ((R2F-b) re-aimed: the busy row stays folded and its list's entries are the folder's newest files, not rows of the
+  // tree (r2fb.mjs 0); placeRows reserves the pocket for {key, n} entries.)
+  const many = [["/", 0, "dir", { pinned: true }], ["t", 1, "dir", { busy: { count: 30, kinds: { new: 30 }, meter: 1 } }], ["z", 1]];
   const R = rowsOf(many);
-  const shut = SC.placeRows(R.filter(r => !r.key.startsWith("t/")), G);
+  const shut = SC.placeRows(R, G);
   near(shut.at.get("z").top, 52, "shut: the next row right under it");
-  const P2 = SC.placeRows(R, G, "t");
-  near(P2.at.get("t/f0").top, 52, "its list under it");
-  assert.equal(P2.at.get("t/f0").pocket, "t");
-  near(P2.at.get("t/f29").top, 52 + 29 * 26, "its rows in its pocket's own px");
-  near(P2.at.get("z").top, 52 + 12 * 26, "the rows below wait under a pocket 12 rows tall");
-  assert.equal(P2.pockets.get("t"), 30);
+  assert.equal(shut.pocket, null, "shut: no pocket");
+  const P2 = SC.placeRows(R, G, { key: "t", n: 30 });
+  near(P2.pocket.top, 52, "its list under it");
+  assert.equal(P2.pocket.key, "t");
+  near(P2.pocket.h, 12 * 26 + 8, "a pocket 12 rows tall (and its padding) for 30 entries");
+  near(P2.at.get("z").top, 52 + 12 * 26 + 8, "the rows below wait under the pocket");
+  near(SC.placeRows(R, G, { key: "t", n: 5 }).at.get("z").top, 52 + 5 * 26 + 8, "5 entries: a pocket 5 rows tall");
   pass("the list: one row a 26 px pitch, its box centred, indented per level, ending at the tree's right edge; a gap above a standalone space row; a folded busy row's list in a pocket 12 rows tall under it, the rows below moved down");
 }
 
@@ -238,7 +239,8 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
   assert.ok(w.byId("list-rows") && !w.byId("map-world"), "the list drawn, not the free map's layer");
   // (The hint line's ways with the pointer on nothing: the list's gestures, no drag or zoom of the free map.)
   const idle = () => text(w.byId("comet-hint"));
-  assert.ok(idle().includes("scroll or dragup and down") && idle().includes("hovera row: its full name") && !idle().includes("move it") && !idle().includes("zoom") && !idle().includes("a strip"), `wide: the list's ways on the hint line (${idle()})`);
+  // ((R2F-b) re-aimed: the video's words, no drag (r2fb.mjs 3).)
+  assert.ok(idle().startsWith("scroll \u2195the list") && idle().includes("hovera row: its full name") && !idle().includes("drag") && !idle().includes("move it") && !idle().includes("zoom") && !idle().includes("a strip"), `wide: the list's ways on the hint line (${idle()})`);
   assert.ok(!w.byId("zoom-fit") && !w.byId("zoom-in"), "no zoom control in tree mode");
   assert.ok(!has(w.byId("map-scroll"), "on_pinch"), "no pinch zoom");
   const insp = w.byId("comet-insp"), files = w.byId("comet-files");
@@ -256,7 +258,7 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
   noErrors(w);
   G = m.geo;
   assert.equal(G.tier, "medium", "1,440 px: medium");
-  assert.ok(idle().includes("scroll or dragup and down") && idle().includes("hovera strip: its Inspector out") && !idle().includes("move it"), `medium: the list's scroll and the strip's way first (${idle()})`);
+  assert.ok(idle().startsWith("scroll \u2195the listhovera strip to slide its Inspector out") && !idle().includes("drag") && !idle().includes("move it"), `medium: the list's scroll and the strip's way first (${idle()})`);
   const strip = w.byId("list-strip:files");
   assert.ok(strip, "the files strip drawn");
   assert.ok(m.F?.rows?.length > 0 && text(strip).includes(SC.compact(m.F.rows.length)), `its count compact (${text(strip)})`);

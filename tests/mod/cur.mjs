@@ -374,7 +374,8 @@ if (obsolete2b("cur.mjs: the nesting control and the eye in tree mode (round 2: 
   const w = await treeWorld({ claim: true });
   await w.moveTo([]);
   const ways = mod.main.mouseWays("layout", "tree"), said = hintNow(w);
-  assert.deepEqual(ways.slice(0, 2), [["click", "a file row or a comet: the Inspector"], ["click", "a folder row: open or close it"]], "the tree's first two ways");
+  // ((R2F-b) re-aimed: the video's "scroll ↕ the list" first (r2fb.mjs 3), then the tree's two clicks.)
+  assert.deepEqual(ways.slice(0, 3), [["scroll \u2195", "the list"], ["click", "a file row or a comet: the Inspector"], ["click", "a folder row: open or close it"]], "the tree's first ways");
   for (const [how, what] of ways.slice(0, 4)) assert(said.includes(how + what), `the hint line lists ${how} ${what}: ${said}`);
   assert(!said.includes("a box") && !said.includes("a folder: in"), `no boxes' words on the tree: ${said}`);
   assert.deepEqual(mod.main.mouseWays("pane", "tree").at(-1), ["click", "the terminal: back to it"], "a pane's last way as before");

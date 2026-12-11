@@ -8,13 +8,13 @@
 import { div, svg } from "gpui-kit";
 import {
   CARD_BG, CARD_STROKE, TILE_BG, FG, MUTED, DIM, RED, SENS_BG, SENS_TEXT, DID_ICON, ICON as ICONS, U, fit, mix, textW, see,
-  DEAD_CARD, DEAD_CARD_LINE, DEAD_NAME, DEAD_LINE, alpha,
+  DEAD_CARD, DEAD_CARD_LINE, DEAD_NAME, DEAD_LINE, alpha, POPOVER, num,
 } from "./look.js";
 import { shown } from "./words.js";
 import { AT_100, METER_H, METER_LEAST, METER_SPRING, PX_EPSILON } from "./draw.js";
 import { ROW_PAD, CHEV_W, ICON, ICON_GAP, NAME_SIZE, KIND_W, BADGE_W, GUIDE_IN } from "./tree.js";
-// ((L2) The list's names cut in the middle or at their end.)
-import { cutName } from "./screen.js";
+// ((L2) The list's names cut in the middle or at their end.) ((R2F-b) A busy row's hover list: its places.)
+import { cutName, cutMiddle, POCKET_ROWS, POCKET_PAD, POCKET_ROW_IN, POCKET_BAR_ROOM, POCKET_SPRING, pocketBar, GLIDE_SPRING, glided, guideIn } from "./screen.js";
 import { lifeOf, lifeEl } from "./life.js";
 import { POINT_FADE } from "./point.js";
 
@@ -57,6 +57,8 @@ export function rowName(r) {
   if (r.cut !== null && r.cut !== text && [...r.cut].length < LEAST) r.cut = null;
   return r.cut;
 }
+// ((R2F-b) Kind icons side by side at a row's right end, this far apart (layout px).)
+export const KIND_STEP = 18 * U;
 // Where a row's name starts in it (layout px from its left).
 export const NAME_X = ROW_PAD + CHEV_W + ICON + ICON_GAP;
 
@@ -73,7 +75,7 @@ function guideEls(r, prevMid, V) {
 // ((M1) A row whose light waits for its pulse (UI.waits(key): FF's ripple to it hasn't arrived, flow.arrives): drawn as
 // it was last drawn (UI.was: key -> {color, did, gone}), plain when it wasn't; its colour and kind icon come with the
 // pulse (contract: "the row flashes and lights ... when the pulse arrives"). A sensitive row never waits.
-const asBefore = (r, was) => { const b = was?.get(r.key); return { ...r, color: b?.color ?? null, did: b?.did ?? null, gone: b?.gone ?? null }; };
+const asBefore = (r, was) => { const b = was?.get(r.key); return { ...r, color: b?.color ?? null, did: b?.did ?? null, gone: b?.gone ?? null, kinds: null }; };
 /** The tree's rows (the canvas's world in tree mode) at view UI.view (default AT_100: everything). UI: {sel: the
  * picked part's id, fade: the pointing part's hook (kind "row", the row's key) or null, waits: key -> whether its pulse
  * hasn't arrived, was: the rows' last drawn lights, life: (LF) the rows' life for this render (life.js lifeOf's U; each
@@ -132,6 +134,9 @@ function rowEl(r, above, V, picked, fade = null, life = { level: 1, ms: 0, dying
   // inside it: the two multiply.)
   if (typeof fade === "function") el = el.opacity(Math.max(0, Math.min(1, fade("row", r.key)))).transition("opacity", POINT_FADE);
   if (V.springs) el = el.spring("top", ROW_SPRING);
+  // ((R2F-b) The list's rows (V.glide): their left edge and width glide on a resize (indents shrink, the tree narrows), the
+  // parts at the right end placed from it and the frame filling the row, so all of it rides the springs.)
+  if (V.glide) el = el.spring("left", GLIDE_SPRING).spring("width", GLIDE_SPRING);
   const guides = above !== null && V.small ? guideEls(r, above, V) : [], parts = [];
   if (V.names) {
     const s = ICON * z, mid = h / 2;
@@ -146,17 +151,21 @@ function rowEl(r, above, V, picked, fade = null, life = { level: 1, ms: 0, dying
       if (r.gone) t = t.line_through();
       parts.push(t);
     }
-    const k = kindIcon(r);
-    if (k) parts.push(svg(k).absolute().left(w - (ROW_PAD + KIND_W / 2 + 7 * U) * z).top(mid - 7 * U * z).size(14 * U * z).text_color(c.icon));
+    // ((R2F-b, video 25 at 23 s) Several kinds done to a file (the list's rows, R.kinds: [{k, color}], its own kind
+    // first): each kind's icon in the colour of the process that did it last, its own at the right end, the rest to its left.)
+    const many = V.glide && Array.isArray(r.kinds) && r.kinds.length > 1 && !r.sens && !r.gone;
+    if (many) r.kinds.forEach((x, i) => { const ic = DID_ICON[x.k]; if (ic) parts.push(svg(ic).absolute().right((ROW_PAD + KIND_W / 2 - 7 * U + i * KIND_STEP) * z).top(mid - 7 * U * z).size(14 * U * z).text_color(x.color ?? c.icon)); });
+    const k = many ? null : kindIcon(r);
+    if (k) parts.push((V.glide ? svg(k).absolute().right((ROW_PAD + KIND_W / 2 - 7 * U) * z) : svg(k).absolute().left(w - (ROW_PAD + KIND_W / 2 + 7 * U) * z)).top(mid - 7 * U * z).size(14 * U * z).text_color(c.icon));
     if (r.folded > 0 && V.small) {
       const label = `+${r.folded}`, bw = textW(label, 11 * U) + 10 * U;
-      parts.push(div().absolute().left(w - (ROW_PAD + KIND_W + 4 * U + bw) * z).top(mid - 8 * U * z).w(bw * z).h(16 * U * z).rounded(8 * U * z)
+      parts.push((V.glide ? div().absolute().right((ROW_PAD + KIND_W + 4 * U) * z) : div().absolute().left(w - (ROW_PAD + KIND_W + 4 * U + bw) * z)).top(mid - 8 * U * z).w(bw * z).h(16 * U * z).rounded(8 * U * z)
         .bg(see(r.gray ? DEAD_CARD : CARD_BG, V.see)).border(line(1, V)).border_color(c.frame).flex().items_center().justify_center()
         .text_size(11 * U * z).text_color(r.gray ? DEAD_NAME : MUTED).child(label));
     }
   }
   const look = box => { const b = box.rounded(6 * U * z).bg(see(c.fill, V.see)).border(line(r.sens ? 1.6 : picked ? 1.8 : 1.2, V)).border_color(picked ? FG : c.frame); return parts.length ? b.children(parts) : b; };
-  return el.children([...guides, lifeEl(r.key, life, w, h, look)]);
+  return el.children([...guides, V.glide ? lifeEl(r.key, life, null, null, look) : lifeEl(r.key, life, w, h, look)]);
 }
 
 /** The rows' meters (their own content over the rows: main.js MetersPart) at view UI.view: each touched row's along
@@ -230,7 +239,7 @@ export function busyKinds(b) {
 /** The rows of L at places P (geo G) in the list's own px: those whose slot is within BUILT ({y0, y1}) of the scroll, the
  * pinned root left out (list.js draws it fixed). UI as treeContent's (sel, fade, waits, was, see, life). */
 export function listRows(L, G, P, ui = {}) {
-  const z = G.text / U, V = { z, names: true, small: true, meters: true, springs: ui.springs !== false, region: null, see: ui.see ?? 0 };
+  const z = G.text / U, V = { z, names: true, small: true, meters: true, springs: ui.springs !== false, glide: ui.springs !== false && Boolean(G.glides), region: null, see: ui.see ?? 0 };
   const kids = [], sel = ui.sel ?? null, lu = ui.life ? { ...ui.life, waits: ui.waits } : null, B = ui.built ?? null, pin = ui.pinned ?? null;
   const prev = new Map();
   for (const r of L?.rows ?? []) {
@@ -241,25 +250,23 @@ export function listRows(L, G, P, ui = {}) {
     if (pp) prev.set(r.parent, p.y + p.h / 2);
     if (r.key === pin) continue;
     if (B && (p.top + G.rowH < B.y0 || (above ?? p.top) > B.y1)) continue;
-    // (A row in a busy row's pocket: its list's own scroll, and shown only inside the pocket's window.)
-    if (p.pocket != null && !inPocket(p, P, G, ui.pocketS ?? 0)) continue;
-    const at = { ...r, ...listGeo(r, p, pp, G, z, ui.pocketS ?? 0) };
+    // ((R2F-b) A busy row's hover list holds no rows of the tree: its entries are drawn by pocketEl.)
+    const at = { ...r, ...listGeo(r, p, pp, G, z), kinds: ui.kinds?.(r) ?? null };
     const wait = !r.sens && Boolean(ui.waits?.(r.key));
     if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone });
     const row = wait ? asBefore(at, ui.was) : at;
-    kids.push(listRowEl(row, above === null || p.pocket != null ? null : above / z, V, r.id === sel, ui.fade, lifeOf(r, lu)));
+    kids.push(listRowEl(row, above === null ? null : above / z, V, r.id === sel, ui.fade, lifeOf(r, lu)));
   }
   return div().id("tree-rows").absolute().left(0).top(0).w(G.w).h(Math.max(P.height, G.tree.h)).children(kids);
 }
 // A row's place in rowEl's terms (layout px at zoom Z: the list's px / Z), its guide's x, its name's cut.
-function listGeo(r, p, pp, G, z, pocketS) {
-  const y = p.pocket != null ? p.y - pocketS : p.y;
+function listGeo(r, p, pp, G, z) {
+  const y = p.y;
   const room = p.w / z - NAME_X - ROW_PAD - KIND_W - (r.busy ? BUSY_ROOM * U : r.folded > 0 ? BADGE_W : 0);
   const text = shown(slashed(r)) + (r.group ? ` \u00d7${r.group}` : "");
   const cut = room < textW("abc", NAME_SIZE) ? null : cutName(r, text, NAME_SIZE, room);
-  return { x: p.x / z, y: y / z, w: p.w / z, h: p.h / z, guideX: pp ? (pp.x + GUIDE_IN * z) / z : p.x / z, cut, bold: r.bold || r.pinned || r.space || r.depth === 0 };
+  return { x: p.x / z, y: y / z, w: p.w / z, h: p.h / z, guideX: pp ? (pp.x + guideIn(G)) / z : p.x / z, cut, bold: r.bold || r.pinned || r.space || r.depth === 0 };
 }
-const inPocket = (p, P, G, s) => { const top = p.top - s, host = P.at.get(p.pocket); return host && top >= host.top + G.rowH - 0.5 && top < host.top + G.rowH + 12 * G.rowH - 0.5; };
 /** One row of the list (rowEl's look; a busy row's count, kinds and meter added at its right end). */
 export function listRowEl(r, above, V, picked, fade, life) {
   const el = rowEl(r, above, V, picked, fade, life);
@@ -272,17 +279,21 @@ function busyEl(r, V) {
   const segs = [];
   let u = 0;
   for (const k of KIND_ORDER) if (K[k]) { const sw = mw * K[k] / tot; segs.push(div().absolute().left(u).top(0).w(Math.max(1, sw)).h(mh).bg(KIND_COLOR[k])); u += sw; }
-  const label = Number(r.busy?.count ?? 0).toLocaleString("en-US"), ts = NAME_SIZE * z, lw = textW(label, ts);
-  const kids = [div().id(`busy-meter:${r.key}`).absolute().left(mx).top(h / 2 - mh / 2).w(mw).h(mh).rounded(mh / 2).overflow_hidden().bg(alpha(FG, 0.08)).children(segs),
-    div().absolute().left(mx - 8 * U * z - lw).top(h / 2 - ts * 0.65).whitespace_nowrap().text_size(ts).font_weight(700).text_color(c).child(label)];
+  // ((R2F-b) "1,060" as the video writes it, by hand: Herdr's engine has no Intl (toLocaleString gives "1060" there).)
+  const label = num(r.busy?.count ?? 0), ts = NAME_SIZE * z, lw = textW(label, ts);
+  // ((R2F-b) In the list (V.glide) its parts are placed from the row's right end, so they ride its width's spring.)
+  const at = (el, x, ww) => V.glide ? el.absolute().right(w - x - ww) : el.absolute().left(x);
+  const kids = [at(div().id(`busy-meter:${r.key}`), mx, mw).top(h / 2 - mh / 2).w(mw).h(mh).rounded(mh / 2).overflow_hidden().bg(alpha(FG, 0.08)).children(segs),
+    at(div(), mx - 8 * U * z - lw, lw).top(h / 2 - ts * 0.65).whitespace_nowrap().text_size(ts).font_weight(700).text_color(c).child(label)];
   let ix = mx - 8 * U * z - lw - 6 * U * z;
   for (const k of Object.keys(K).filter(k => DID_ICON[k] || k === "gone").sort((a, b) => K[b] - K[a]).slice(0, 2)) {
     const s = 12 * U * z;
     ix -= s;
-    kids.push(svg(k === "gone" ? ICONS.close : DID_ICON[k]).absolute().left(ix).top(h / 2 - s / 2).size(s).text_color(KIND_COLOR[k]));
+    kids.push(at(svg(k === "gone" ? ICONS.close : DID_ICON[k]), ix, s).top(h / 2 - s / 2).size(s).text_color(KIND_COLOR[k]));
     ix -= 4 * U * z;
   }
-  return div().id(`busy:${r.key}`).absolute().left(0).top(0).w(w).h(h).children(kids);
+  const box = div().id(`busy:${r.key}`).absolute().left(0).top(0);
+  return (V.glide ? box.size_full() : box.w(w).h(h)).children(kids);
 }
 /** (L2) The list's meters (MetersPart): each live row's along its box's bottom (its life left: r.meter, or T2's goal),
  * in its colour, its width gliding natively, riding its row's top spring; in its own life div (LF). */
@@ -292,16 +303,16 @@ export function listMeters(L, G, P, ui = {}) {
     const p = P.at.get(r.key);
     if (!p || r.key === pin || r.busy || !(r.meter > 0) || r.gray) continue;
     if (B && (p.top + G.rowH < B.y0 || p.top > B.y1)) continue;
-    if (p.pocket != null && !inPocket(p, P, G, ui.pocketS ?? 0)) continue;
     const wait = !r.sens && Boolean(ui.waits?.(r.key)), b = wait ? ui.was?.get(r.id) : null, goal = wait ? b?.goal ?? 0 : r.goal ?? r.meter;
     if (!wait) ui.was?.set(r.id, { goal, color: r.color });
     if (!(goal > 0)) continue;
-    const color = r.sens ? RED : (wait ? b?.color : r.color) ?? MUTED, y = p.pocket != null ? p.y - (ui.pocketS ?? 0) : p.y;
+    const color = r.sens ? RED : (wait ? b?.color : r.color) ?? MUTED, y = p.y;
     const x = p.x + ROW_PAD * z, mw = p.w - 2 * ROW_PAD * z, hh = Math.max(METER_LEAST, 2.6 * G.text);
     const a = typeof ui.fade === "function" ? ui.fade("row", r.key) : 1;
-    let el = div().id(`meter:${r.id}~${Math.round(mw * 10)}`).absolute().left(x).top(y + p.h - 3.5 * G.text - hh / 2).h(hh)
+    // ((R2F-b) One id whatever its width: on a resize it glides with its row (left and width on springs).)
+    let el = div().id(`meter:${r.id}~list`).absolute().left(x).top(y + p.h - 3.5 * G.text - hh / 2).h(hh)
       .w(Math.max(hh, mw * Math.min(1, goal))).rounded(hh / 2).opacity(0.85 * Math.max(0, Math.min(1, a)));
-    if (ui.springs !== false) el = el.spring("width", METER_SPRING).spring("top", ROW_SPRING);
+    if (ui.springs !== false) el = glided(el.spring("width", METER_SPRING).spring("top", ROW_SPRING), Boolean(G.glides), "left");
     if (typeof ui.fade === "function") el = el.transition("opacity", POINT_FADE);
     kids.push(el.child(lifeEl(r.key, lifeOf(r, lu), null, null, bar => bar.rounded(hh / 2).bg(color))));
   }
@@ -331,3 +342,35 @@ export const pillName = r => {
   const p = shown(String(r.path ?? r.name ?? ""));
   return r.kind === "dir" && !p.endsWith("/") ? `${p}/` : p;
 };
+
+// ---------------------------------------------------------------- (R2F-b) a folded busy row's hover list
+// The video's (33 at 34-37 s; manim/s33_rows.py draw_list): a box inside the tree under the busy row (POPOVER at 97%, its
+// frame the busy row's colour at half, rounded), its entries the folder's newest files (list.js busyEntries: newest
+// first, each a path inside the folder) drawn as the tree's file rows (rowEl: icon, the name cut in the middle, the kind
+// icon at the right end, all in its process's colour) with their life left as a meter along the bottom; in a window
+// POCKET_ROWS rows tall that scrolls on a native spring (S: its scroll, px), the bar at its right gliding with it.
+// K: the pocket's place (screen.js placeRows' P.pocket: {x, top, w, h, n}, the list's px); COLOR the busy row's colour.
+const FULL_LIFE = Object.freeze({ level: 1, ms: 0, dying: null });
+export function pocketEl(entries, K, G, s = 0, color = null, ui = {}) {
+  const t = G.text, z = t / U, V = { z, names: true, small: true, springs: false, glide: Boolean(G.glides), see: ui.see ?? 0 };
+  const pad = (G.rowH - G.boxH) / 2, rx = POCKET_ROW_IN * t, rw = Math.max(0, K.w - (POCKET_ROW_IN + POCKET_BAR_ROOM) * t), n = entries.length;
+  const room = rw / z - NAME_X - ROW_PAD - KIND_W, fits = room >= textW("abc", NAME_SIZE);
+  // (The rows around the window, a window's worth above and below it: the spring may glide through them.)
+  const first = Math.max(0, Math.floor(s / G.rowH) - POCKET_ROWS), last = Math.min(n, Math.ceil(s / G.rowH) + 2 * POCKET_ROWS);
+  const rows = [];
+  for (let i = first; i < last; i++) {
+    const e = entries[i], y = POCKET_PAD * t / 2 + i * G.rowH + pad;
+    const at = { ...e, x: rx / z, y: y / z, w: rw / z, h: G.boxH / z, cut: fits ? cutMiddle(e.name, NAME_SIZE, room) : null, canOpen: false, bold: false, folded: 0 };
+    rows.push(rowEl(at, null, V, false, null, FULL_LIFE));
+    if (e.goal > 0) {
+      const hh = Math.max(METER_LEAST, 2.6 * t), mw = Math.max(0, rw - 2 * ROW_PAD * z);
+      rows.push(div().id(`pocket-meter:${e.key}`).absolute().left(rx + ROW_PAD * z).top(y + G.boxH - 3.5 * t - hh / 2).h(hh).w(Math.max(hh, mw * Math.min(1, e.goal)))
+        .rounded(hh / 2).opacity(0.85).bg(e.sens ? RED : e.color ?? MUTED));
+    }
+  }
+  const inner = div().id("list-pocket-rows").absolute().left(0).top(-s).spring("top", POCKET_SPRING).w(K.w).h(n * G.rowH + POCKET_PAD * t).children(rows);
+  const kids = [inner], B = pocketBar({ x: 0, y: 0, w: K.w, h: K.h }, n, G, s);
+  if (B) kids.push(div().id("list-pocket-bar").absolute().left(B.x).top(B.y).spring("top", POCKET_SPRING).w(B.w).h(B.h).rounded(B.w / 2).bg(alpha(MUTED, 0.75)));
+  return glided(div().id("list-pocket").absolute().left(K.x).top(K.top).w(K.w).h(K.h), Boolean(G.glides), "left", "width").rounded(6 * t).bg(alpha(POPOVER, 0.97))
+    .border(1.3).border_color(alpha(color ?? MUTED, 0.5)).overflow_hidden().children(kids);
+}
