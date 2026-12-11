@@ -82,5 +82,29 @@
   "main.js",
   "  // A narrow pane's Inspector shows when the owner clicked something, and its \\u2715 hides it.\n",
   "  // A narrow pane's Inspector shows when the owner clicked something; its \\u2715 hides it.\n"
+ ],
+ [
+  "M1 the … menu empty (moved from muts-ftop: ftop's skipped sections went)",
+  "main.js",
+  "return (this.overGone ?? []).filter(id => all[id])",
+  "return [].filter(id => all[id])"
+ ],
+ [
+  "M10 the chips without their counts (moved from muts-ftop: ftop's skipped sections went)",
+  "main.js",
+  "return { counts: n, flash, round2: this.treeOn()",
+  "return { counts: null, flash, round2: this.treeOn()"
+ ],
+ [
+  "M12 Whole Mac never asks which terminals comet-core records (moved from muts-ftop: ftop's skipped sections went)",
+  "main.js",
+  "if (isMac(this.space?.id) && !this.macAsked) { this.macAsked = true; cx?.timer?.after(0, cx => this.macAsk(cx)); }",
+  "if (false) { this.macAsked = true; cx?.timer?.after(0, cx => this.macAsk(cx)); }"
+ ],
+ [
+  "M13 Whole Mac asks at every draw (moved from muts-ftop: ftop's skipped sections went)",
+  "main.js",
+  "if (isMac(this.space?.id) && !this.macAsked) { this.macAsked = true;",
+  "if (isMac(this.space?.id)) { this.macAsked = true;"
  ]
 ]

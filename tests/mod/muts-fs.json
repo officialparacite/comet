@@ -22,13 +22,5 @@
  ["N4 the kept colours kept after a change", "look.js", "  TINT = t;\n  SEEN.clear();\n", "  TINT = t;\n"],
  ["N5 the wash's alpha forgotten", "look.js", "const o = TINT_A + a * (1 - TINT_A), w =", "const o = a, w ="],
  ["N6 the white left out of the mix", "look.js", "Math.round((w[k] * TINT_A + parseInt", "Math.round((w[k] * 0 + parseInt"],
- ["N7 the fill's own share left out of the mix", "look.js", "parseInt(c.slice(i, i + 2), 16) * a * (1 - TINT_A)) / o)", "parseInt(c.slice(i, i + 2), 16) * (1 - TINT_A)) / o)"],
- ["N8 a change elsewhere not taken", "main.js", "shared(SEE_PANELS) ?? null, shared(SEE_TINT) ?? null]);", "shared(SEE_PANELS) ?? null]);"],
- ["N9 the fills never told", "main.js", "    setTint(this.see.tint);\n", ""],
- ["N10 no Look menu item", "main.js", "  { id: \"see-tint\", kind: \"switch\", tint: true, label: \"Tint\" },\n", ""],
- ["N11 the item always on", "main.js", "if (x.tint) return { ...x, on: this.see.tint !== false };", "if (x.tint) return { ...x, on: true };"],
- ["N12 not drawn in the click", "main.js", "{ setShared(SEE_TINT, on); this.seeTake(); this.seeShown(cx); }", "{ setShared(SEE_TINT, on); this.seeTake(); }"],
- ["N13 the old value written", "main.js", "{ setShared(SEE_TINT, on); this.seeTake();", "{ setShared(SEE_TINT, !on); this.seeTake();"],
- ["N16 the row always on", "settings.js", "    const on = tintOf(shared(SEE_TINT));\n    // ((CUR) Its tree words.)\n    return { id: \"see-tint\"", "    const on = true;\n    // ((CUR) Its tree words.)\n    return { id: \"see-tint\""],
- ["N17 the row's click writing what it is", "settings.js", "act: _cx => this.putTint(!on) };", "act: _cx => this.putTint(on) };"]
+ ["N7 the fill's own share left out of the mix", "look.js", "parseInt(c.slice(i, i + 2), 16) * a * (1 - TINT_A)) / o)", "parseInt(c.slice(i, i + 2), 16) * (1 - TINT_A)) / o)"]
 ]

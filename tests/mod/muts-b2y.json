@@ -166,5 +166,14 @@
  ["B2Y149 (60, merge-f3 5) the leftover's bulb lets the tree go half way", "main.js", "    } else if (tree && H.tree.leftover.until - this.now() > 1) { this.holdSoon(cx, H.tree.leftover.until - this.now()); return; }", "    } else if (tree && H.tree.leftover.until - this.now() > 1000) { this.holdSoon(cx, H.tree.leftover.until - this.now()); return; }"],
  ["B2Y150 (60, merge-f3 5) the leftover's bulb 1.2 s", "life.js", "export const LEFTOVER_MS = 600;", "export const LEFTOVER_MS = 1200;"],
  ["M6B1 (8) a list that comes to fit follows again, its crosshair left unlit (list.js changed() not told to followLight)", "main.js", "    Li.changed = cx => { ch(cx); this.followLight(); };", "    Li.changed = cx => { ch(cx); };"],
- ["B2Y-muts (1) Enter opens a sensitive file (moved from muts.json: verify #19 went to b2.mjs 1)", "main.js", "    if (it.sensitive || it.sens) { this.say(`${shown(it.path)} is a sensitive file: comet doesn't open it`, cx); return; }\n", ""]
+ ["B2Y-muts (1) Enter opens a sensitive file (moved from muts.json: verify #19 went to b2.mjs 1)", "main.js", "    if (it.sensitive || it.sens) { this.say(`${shown(it.path)} is a sensitive file: comet doesn't open it`, cx); return; }\n", ""],
+ ["N8 a change elsewhere not taken (moved from muts-fs: fs #6-#8 went, b2.mjs 52 and the rows' fills check it)", "main.js", "shared(SEE_PANELS) ?? null, shared(SEE_TINT) ?? null]);", "shared(SEE_PANELS) ?? null]);"],
+ ["N9 the fills never told (moved from muts-fs: fs #6-#8 went, b2.mjs 52 and the rows' fills check it)", "main.js", "    setTint(this.see.tint);\n", ""],
+ ["N10 no Look menu item (moved from muts-fs: fs #6-#8 went, b2.mjs 52 and the rows' fills check it)", "main.js", "  { id: \"see-tint\", kind: \"switch\", tint: true, label: \"Tint\" },\n", ""],
+ ["N11 the item always on (moved from muts-fs: fs #6-#8 went, b2.mjs 52 and the rows' fills check it)", "main.js", "if (x.tint) return { ...x, on: this.see.tint !== false };", "if (x.tint) return { ...x, on: true };"],
+ ["N13 the old value written (moved from muts-fs: fs #6-#8 went, b2.mjs 52 and the rows' fills check it)", "main.js", "{ setShared(SEE_TINT, on); this.seeTake();", "{ setShared(SEE_TINT, !on); this.seeTake();"],
+ ["N16 the row always on (moved from muts-fs: fs #6-#8 went, b2.mjs 52 and the rows' fills check it)", "settings.js", "    const on = tintOf(shared(SEE_TINT));\n    // ((CUR) Its tree words.)\n    return { id: \"see-tint\"", "    const on = true;\n    // ((CUR) Its tree words.)\n    return { id: \"see-tint\""],
+ ["N17 the row's click writing what it is (moved from muts-fs: fs #6-#8 went, b2.mjs 52 and the rows' fills check it)", "settings.js", "act: _cx => this.putTint(!on) };", "act: _cx => this.putTint(on) };"],
+ ["D6 the … never drawn (moved from muts-ftop: ftop's skipped sections went)", "draw.js", "  if (!a.gone.length) { T.overflow?.([]); return a.el; }", "  { T.overflow?.([]); return a.el; }"],
+ ["D7 the … after the ✕ (moved from muts-ftop: ftop's skipped sections went)", "draw.js", "const at = right.length - (T.closable ? 1 : 0) - (pane ? 0 : 1) - (T.buttons ? 3 : 0);", "const at = right.length;"]
 ]

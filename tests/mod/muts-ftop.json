@@ -102,18 +102,6 @@
   ""
  ],
  [
-  "D6 the … never drawn",
-  "draw.js",
-  "  if (!a.gone.length) { T.overflow?.([]); return a.el; }",
-  "  { T.overflow?.([]); return a.el; }"
- ],
- [
-  "D7 the … after the ✕",
-  "draw.js",
-  "const at = right.length - (T.closable ? 1 : 0) - (pane ? 0 : 1) - (T.buttons ? 3 : 0);",
-  "const at = right.length;"
- ],
- [
   "D8 the kind chips gone but not in the …",
   "draw.js",
   "[[\"kinds\", \"top-kind:read\"], [\"whole\", \"top-whole\"]",
@@ -136,12 +124,6 @@
   "draw.js",
   "...OVER_IDS.filter(id => had.has(id) && !ids.includes(id)), ",
   ""
- ],
- [
-  "M1 the … menu empty",
-  "main.js",
-  "return (this.overGone ?? []).filter(id => all[id])",
-  "return [].filter(id => all[id])"
  ],
  [
   "M2 a … row's click does nothing",
@@ -192,12 +174,6 @@
   "const drop = null;"
  ],
  [
-  "M10 the chips without their counts",
-  "main.js",
-  "return { counts: n, flash, round2: this.treeOn()",
-  "return { counts: null, flash, round2: this.treeOn()"
- ],
- [
   "M11 Dock where? from the … at the left",
   "main.js",
   "this.menu.kind === \"dock\" ? at.dock ?? at.more : null",
@@ -214,17 +190,5 @@
   "nav.js",
   "    if (id === MAC) return { ...MAC_SPACE };\n",
   ""
- ],
- [
-  "M12 Whole Mac never asks which terminals comet-core records",
-  "main.js",
-  "if (isMac(this.space?.id) && !this.macAsked) { this.macAsked = true; cx?.timer?.after(0, cx => this.macAsk(cx)); }",
-  "if (false) { this.macAsked = true; cx?.timer?.after(0, cx => this.macAsk(cx)); }"
- ],
- [
-  "M13 Whole Mac asks at every draw",
-  "main.js",
-  "if (isMac(this.space?.id) && !this.macAsked) { this.macAsked = true;",
-  "if (isMac(this.space?.id)) { this.macAsked = true;"
  ]
 ]
