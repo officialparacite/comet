@@ -558,7 +558,8 @@ impl Build<'_> {
             }
         }
         let firm: HashSet<Spot> = newest.into_values().map(|x| x.1).collect();
-        let (mut gone, mut rest): (Vec<(Rank, Spot)>, Vec<(Rank, Spot)>) = (Vec::new(), Vec::new());
+        let mut gone: Vec<(Rank, Spot)> = Vec::new();
+        let mut rest: Vec<(Rank, Spot)> = Vec::new();
         let (mut always, mut left) = (0usize, HashSet::new());
         for (spot, sure, deleted, state) in all {
             if sure || firm.contains(&spot) {
