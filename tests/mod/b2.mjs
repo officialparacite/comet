@@ -4650,3 +4650,86 @@ if (on()) {
   noErrors(w);
   pass("(verify #30's still grid, #129's colour and #131's levels, on the tree) the dot grid behind the tree's list: one path of 2.2 px dots in #1d3026 at full, 26 px apart, over the whole of its box, under the rows, with the darker edges (four, dark to clear, one an edge); with moving dots the still grid as it is, the stars over it and under the rows far brighter, each layer's level moved on its div alone; the levels Herdr draws never pop, every layer goes out and lights, the field never blinks as a whole");
 }
+
+// ---- 56. (verify #79's b half, on the tree: Classic is no tree preset) Esc while a preset's name is typed cancels the
+// ---- typing and keeps the window (a binding in the window's own key context, declared only while naming, deeper than
+// ---- Herdr's Overlay escape), nothing written; Esc otherwise still closes it; a click on a saved preset sets it; [ and ]
+// ---- typed into a name, no preset stepped, no key named on the hint line. (moved from verify #79, L6559-6627) ----
+if (on()) {
+  const w = await tw({ pics: [CAT] });
+  const disk = mkdtempSync(join(realpathSync(process.env.TMPDIR ?? "/tmp"), "comet-home."));
+  w.h.disk = disk;
+  const file = join(disk, ".config/comet/presets.json");
+  mkdirSync(join(disk, ".config/comet"), { recursive: true });
+  writeFileSync(file, JSON.stringify({ presets: [{ name: "Mine", settings: {}, try: { glow: true } }] }));
+  try {
+    await w.frame();
+    const W = await settingsWin(w);
+    const cmds = () => w.core.calls.filter(c => c[0] === "settings" && c.length > 1);
+    const hint = () => text(W.sid("settings-hint"));
+    const contexts = () => W.t.root.ops.filter(o => o[0] === "key_context").map(o => o[1]);
+    const esc = async () => {
+      const b = (w.h.bindings ?? []).filter(x => x.keystroke === "escape" && contexts().includes(x.context)).at(-1);
+      if (!b) { await S.closeCopy(W.win); return "overlay.close"; }
+      w.h.stopped = false;
+      assert(w.fire(W.t.root, `on_action:${b.action}`, { action: b.action }), `the root answers ${b.action}`);
+      await W.draw(); await W.draw();
+      return b.action;
+    };
+    await W.click("settings-section-map");
+    assert(!contexts().includes("CometPresetName"), "not naming: no context of its own (Esc is Herdr's overlay.close)");
+    assert(hint().includes("click \u2715") && hint().includes("close") && !hint().includes("escape"), `the idle hint line names the ✕'s click (${hint()})`);
+    await W.click("settings-preset-save");
+    for (const ch of "Mi") await W.type(ch, ch);
+    assert(contexts().includes("CometPresetName"), "naming: the root declares the name's context");
+    assert(hint().includes("escape") && hint().includes("cancel") && !hint().includes("close"), `the hint line: escape cancel (${hint()})`);
+    const before = readFileSync(file, "utf8"), writes = (w.h.files ?? []).filter(f => f[0] === "write").length, closed = w.h.closedOverlays.length;
+    assert.equal(await esc(), "comet_settings.unname", "Esc while naming: the window's own action, not overlay.close");
+    assert(!W.sid("settings-preset-name") && W.sid("settings-preset-save"), "the field closes, Save as preset is back");
+    assert(w.h.closedOverlays.length === closed && !w.h.dead.has(W.win), "the window stays open, its copy runs on");
+    assert.equal(readFileSync(file, "utf8"), before, "nothing saved");
+    assert.equal((w.h.files ?? []).filter(f => f[0] === "write").length, writes, "nothing written");
+    assert(!contexts().includes("CometPresetName"), "the context goes with the field");
+    await W.click("settings-preset-mine-0");
+    const litBg = id => opv(W.sid(id), "bg") === w.mod.look.AMBER;
+    assert(litBg("settings-preset-mine-0") && !litBg("settings-preset-default") && w.h.shared.get("comet.try")?.glow === true, "a click on the saved one sets it, lit");
+    await W.click("settings-preset-save");
+    const n0 = cmds().length;
+    await W.type("[", "["); await W.type("]", "]");
+    assert(text(W.sid("settings-preset-name")).startsWith("[]"), "typed into the name");
+    assert.equal(cmds().length, n0, "no preset stepped");
+    assert.equal(await esc(), "comet_settings.unname");
+    assert(!hint().includes("[ ]"), `the hint line names no keys: ${hint()}`);
+    assert.equal(await esc(), "overlay.close", "Esc not naming: Herdr closes the window");
+    noErrors(w);
+  } finally { rmSync(disk, { recursive: true, force: true }); }
+  pass("(verify #79's b half, on the tree) Esc while a preset's name is typed cancels the typing and keeps the window (the window's own key context, declared only while naming), nothing written; Esc otherwise Herdr's close; a click on a saved preset sets it; [ and ] typed into a name, no preset stepped, no key named on the hint line");
+}
+
+// ---- 57. (X's b parts of verify #4 and #23, on the tree) a deleted file or folder (gone: a time, or true) crossed out
+// ---- while the picture has it: its row's name drawn with a line through it; the others not. (Not moved: #23's 100,000+
+// ---- and "not counted" badges, comet-core's counts of folded folders, which the tree draws no number for: round 2's
+// ---- engine sends exact paths and `ls` listings; b2y-notes.md.) (moved from verify #4 L141-377 and #23 L1317-1391) ----
+if (on()) {
+  const FB = JSON.parse(JSON.stringify(FAM));
+  FB.files.splice(FB.files.findIndex(f => f.path === "Cargo.toml"), 0,
+    { path: "old", folder: true, folded: true, count: 12, cells: new Array(12).fill(0), gone: FAM.at - 3000 },
+    { path: "older", folder: true, folded: true, count: 3, cells: [0, 0, 0], gone: true },
+    { path: "gonedir", folder: true, gone: FAM.at - 2000 },
+    { path: "gonedir/g.rs", gone: FAM.at - 2000 });
+  const w = await tw({ pics: [FB], size: [2000, 1300], claim: true }), m = w.monitor();
+  await w.frame(); await w.frame(16);
+  const nameOf = k => { const n = w.byId(`row:${k}`); assert(n, `row ${k} drawn`); const t = w.tree(); return t.all.find(x => x.kind === "div" && w.ancestors(x, t).includes(n) && x.kidsResolved.some(c => typeof c === "string" && c.length > 0) && !S.idOf(x)) ?? null; };
+  for (const k of ["old", "older", "gonedir", "gonedir/g.rs"]) {
+    assert(m.L.row.get(k)?.gone, `${k}: a deleted row (${JSON.stringify(m.L.row.get(k)?.gone)})`);
+    showRow(m, k); await w.frame();
+    assert(has(nameOf(k), "line_through"), `${k} (deleted) crossed out`);
+  }
+  for (const k of ["src/a.rs", "src/b.rs", "src", "Cargo.toml"]) { showRow(m, k); await w.frame(); assert(!has(nameOf(k), "line_through"), `${k} not crossed out`); }
+  // The picture without them: the rows go (Row life), nothing crossed out is left.
+  const p = JSON.parse(JSON.stringify(FAM)); p.seq = FB.seq + 1;
+  w.core.push(p); await w.frame(); await w.frame(16); await w.frame(12000);
+  assert(!w.tree().all.some(n => has(n, "line_through")), "once the picture no longer has them, nothing crossed out");
+  noErrors(w);
+  pass("(X's b parts of verify #4 and #23, on the tree) a deleted file or folder (gone a time or true) crossed out on its row while the picture has it, a live one not; gone with the picture");
+}

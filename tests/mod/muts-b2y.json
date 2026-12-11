@@ -130,7 +130,7 @@
  ["B2Y113 (51, #139) the Look button not lit while its menu is open", "draw.js", "add(btn(\"top-look\", side, true).bg(T.look ? RAISED : CLEAR)", "add(btn(\"top-look\", side, true).bg(CLEAR)"],
  ["B2Y114 (51, #139) the Look button again doesn't close its menu", "main.js", "    if (this.look) { this.closeLook(cx); return; }\n    if (this.menu) this.closeMenu(cx);\n    if (this.filters.menu)", "    if (this.menu) this.closeMenu(cx);\n    if (this.filters.menu)"],
  ["B2Y115 (51, #139) the Look menu opens over the kinds' menu", "main.js", "    if (this.filters.menu) { this.filters.menu = null; this.kinds.set_props({ key: this.pk }); }\n    this.look = { from: 0 };", "    this.look = { from: 0 };"],
- ["B2Y116 (51, #139) a press outside leaves the Look menu open", "main.js", "if (this.menu && !this.keepMenu) this.closeMenu(cx); if (this.look && !this.keepMenu) this.closeLook(cx);", "if (this.menu && !this.keepMenu) this.closeMenu(cx);"],
+ ["B2Y116 (51, #139) a press inside the Look menu reaches the window and closes it (re-aimed: a press outside closes it twice over, press() and the root's own handler, so one alone survived on b2yb-g2)", "main.js", "lookPress: cx => { cx.stop_propagation(); this.claim(cx); },", "lookPress: cx => { this.claim(cx); },"],
  ["B2Y117 (51, #139) the wheel moves the Look menu's rows the other way", "main.js", "(L.from ?? 0) + (dy < 0 ? 1 : -1)", "(L.from ?? 0) + (dy < 0 ? -1 : 1)"],
  ["B2Y118 (51, #139) a narrowing pane drops the Look button before the gear", "draw.js", "\"top-missed\", \"top-expand\", \"top-gear\", \"top-look\", \"top-mark\"", "\"top-missed\", \"top-expand\", \"top-look\", \"top-gear\", \"top-mark\""],
  ["B2Y119 (51, #139) the Look button's words without what a click does", "main.js", "case \"look\": return { text: \"The look\", click: \"the menu\" };", "case \"look\": return { text: \"The look\", click: null };"],
@@ -147,5 +147,10 @@
  ["B2Y130 (55, #129) the stars under the still grid", "canvas.js", "  }\n  return out;\n}\n// The darker edges", "  }\n  return [...out.slice(1), still];\n}\n// The darker edges"],
  ["B2Y131 (55, #129) the stars hardly brighter than the still dots", "canvas.js", "STAR_COLOR = \"#9fe8c4\"", "STAR_COLOR = \"#3a5a4a\""],
  ["B2Y132 (55, #131) the stars' motion on their path, not their div", "canvas.js", ".loop(\"opacity\", { ...STAR_LOOPS[g], easing: STAR_EASE })\n      .child(window.paint_path(sp, STAR_COLOR).absolute()", "\n      .child(window.paint_path(sp, STAR_COLOR).loop(\"opacity\", { ...STAR_LOOPS[g], easing: STAR_EASE }).absolute()"],
- ["B2Y133 (55, #30) the darker edges dark inside, clear at the edge", "canvas.js", "Background.stop(EDGE_DARK, 0), Background.stop(EDGE_CLEAR, 100)", "Background.stop(EDGE_CLEAR, 0), Background.stop(EDGE_DARK, 100)"]
+ ["B2Y133 (55, #30) the darker edges dark inside, clear at the edge", "canvas.js", "Background.stop(EDGE_DARK, 0), Background.stop(EDGE_CLEAR, 100)", "Background.stop(EDGE_CLEAR, 0), Background.stop(EDGE_DARK, 100)"],
+ ["B2Y134 (56, #79) the name's key context declared always (Esc never closes the window)", "settings.js", "      .when(this.naming !== null, el => el.key_context(NAME_CONTEXT))", "      .key_context(NAME_CONTEXT)"],
+ ["B2Y135 (56, #79) Esc while naming closes the window", "settings.js", "    if (this.naming === null) { this.close(); return; }\n    this.naming = null; this.presetWords = null;", "    this.close(); return;\n    this.naming = null; this.presetWords = null;"],
+ ["B2Y136 (56, #79) [ and ] not typed into a name", "settings.js", "else if (!chord && [...ch].length === 1 && ch >= \" \" && ch !== \"\\u007f\") {", "else if (!chord && [...ch].length === 1 && ch >= \" \" && ch !== \"\\u007f\" && ch !== \"[\" && ch !== \"]\") {"],
+ ["B2Y137 (57, #4) a deleted row's name not crossed out", "treedraw.js", "      if (r.gone) t = t.line_through();\n", ""],
+ ["B2Y138 (57, #23) a row's deleted mark dropped", "tree.js", "gone: be?.gone ?? null, sens,", "gone: null, sens,"]
 ]
