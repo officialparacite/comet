@@ -45,5 +45,9 @@
  ["L2-43 the pill names the row, not its path", "treedraw.js", "  const p = shown(String(r.path ?? r.name ?? \"\"));", "  const p = shown(String(r.name ?? \"\"));"],
  ["L2-44 followTo does nothing", "main.js", "  followTo(key, cx) { return this.list.followTo(key, cx); }", "  followTo(key, cx) { return false; }"],
  ["L2-45 rowBox answers nothing", "main.js", "  rowBox(key) { return this.list.rowBox(key); }", "  rowBox(key) { return null; }"],
- ["L2-46 the names not cut", "treedraw.js", "const cut = room < textW(\"abc\", NAME_SIZE) ? null : cutName(r, text, NAME_SIZE, room);", "const cut = room < textW(\"abc\", NAME_SIZE) ? null : text;"]
+ ["L2-46 the names not cut", "treedraw.js", "const cut = room < textW(\"abc\", NAME_SIZE) ? null : cutName(r, text, NAME_SIZE, room);", "const cut = room < textW(\"abc\", NAME_SIZE) ? null : text;"],
+ ["L2-47 a count kept from boxes mode hides comets in tree mode", "filter.js", "    const count = this.m.treeOn?.() ? null : this.count;\n", "    const count = this.count;\n"],
+ ["L2-48 / always fully alive", "list.js", "ui.fade ?? null, lifeOf(R, ui.life ?? null));", "ui.fade ?? null, { level: 1, ms: 0, dying: null });"],
+ ["L2-49 the tree's ways without the scroll", "main.js", "[\"click\", \"a folder row: open or close it\"], [\"scroll or drag\", \"up and down\"], [\"hover\", \"a row: its full name\"]", "[\"click\", \"a folder row: open or close it\"], [\"hover\", \"a row: its full name\"]"],
+ ["L2-50 the strip's way at wide too, the clicks first below wide", "main.js", "  ? (tier && tier !== \"wide\"\n", "  ? (tier && tier === \"wide\"\n"]
 ]

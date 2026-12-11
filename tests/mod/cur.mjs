@@ -229,7 +229,7 @@ const TREE_MAP = ["map", "dead", "group", "width", "glow", "grid-motion", "see-n
   const radii = new Set(m.L.circles.map(c => c.r));
   assert(m.L.circles.length >= 2 && radii.size >= 2, `heads sized by generation with sizes off (${[...radii]})`);
   // ((L2) Round 2's bottom-left controls are the Row life control and the 🧹 (contract round 2, videos 35-36): the comet
-  // count isn't drawn in tree mode (a question for the owner: l2-notes.md).)
+  // count isn't drawn in tree mode (the lead, Dec 11: as the videos show; its code stays for B2 or the owner).)
   if (obsolete2b("cur.mjs: the comet count drawn on the tree (round 2's bottom-left holds the Row life control and the 🧹)")) assert(w.byId("count-value") && m.canvas.countShows(), "the comet count drawn on the tree");
   assert(!m.L.strip && !w.byId("strip"), "no strip (elsewhere, resting) on the tree");
   noErrors(w);

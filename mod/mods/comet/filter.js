@@ -127,7 +127,10 @@ export class Filters {
   // So the pass goes on only with a new picture or a tick, one budget each.)
   visible(pic, now, T, tick = false) {
     const sel = this.m.sel, pick = typeof sel === "string" && sel.startsWith("circle:") ? sel.slice(7) : null;
-    const set = (find, ids) => visibleSet(pic, { now, find, ids, kinds: this.kinds, count: this.count, rank: this.settings.rank, pick,
+    // ((L2) Tree mode draws no comet count (the lead, Dec 11: videos 21-28 and 35 show only Row life and the 🧹 at the
+    // bottom left): every comet shows there, a count kept from boxes mode left for boxes.)
+    const count = this.m.treeOn?.() ? null : this.count;
+    const set = (find, ids) => visibleSet(pic, { now, find, ids, kinds: this.kinds, count, rank: this.settings.rank, pick,
       whole: this.whole, ticks: this.ticks(), places: this.settings.places, own: T?.own !== false, track: this.m.tracked?.()?.terminal ?? null,
       health: this.health, point: this.m.pointed?.() ?? null });
     const g0 = this.going;

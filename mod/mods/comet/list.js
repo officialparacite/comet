@@ -339,6 +339,8 @@ export class List {
     this.m.map?.set_props(key);
     part?.world?.set_props(key); part?.meters?.set_props(key); part?.tails?.set_props(key); part?.circles?.set_props(key); part?.light?.set_props(key);
     this.m.over?.set_props(key); this.m.insp?.set_props(key); this.m.filesPart?.set_props(key); this.m.nest?.set_props(key); this.m.lines?.set_props(key);
+    // (The hint line's ways name the strips below wide.)
+    this.m.hint?.set_props?.(key);
     this.rehit(cx);
   }
   setText(d, cx) {

@@ -84,9 +84,15 @@ export const EDIT = 'p=$1; case $p in "~"/*) p=$HOME/${p#"~/"};; "\\$TMPDIR"/*) 
   + 'eval "exec ${VISUAL:-${EDITOR:-vi}} \\"\\$p\\""';
 // (FK) What the hint line lists while the pointer is on nothing: the mouse ways ([what, what it does]), in FORM. ((CUR) On
 // the tree map (MAP "tree") the tree's: a file row or a comet picked, a folder row opened or closed.)
-export const mouseWays = (form, map = "boxes") => [...(map === "tree" ? [["click", "a file row or a comet: the Inspector"], ["click", "a folder row: open or close it"]]
-  : [["click", "a box or a comet: the Inspector"], ["click", "a folder: in"]]), ["double-click", "a file: $EDITOR"],
-  ["drag", "the map: move it"], [form === "pane" ? "\u2318 scroll" : "\u2318 scroll or pinch", "zoom"], ...(form === "pane" ? [["click", "the terminal: back to it"]] : [])];
+export const mouseWays = (form, map = "boxes", tier = null) => [...(map === "tree"
+  // ((L2) Round 2b: the tree is a list scrolled up and down, nothing dragged or zoomed; below wide TIER's strips slide
+  // their Inspectors out (the ways that fit the line come first: spec-checklist 59).)
+  ? (tier && tier !== "wide"
+    ? [["scroll or drag", "up and down"], ["hover", "a strip: its Inspector out"], ["click", "a file row or a comet: the Inspector"], ["click", "a folder row: open or close it"], ["hover", "a row: its full name"], ["double-click", "a file: $EDITOR"]]
+    : [["click", "a file row or a comet: the Inspector"], ["click", "a folder row: open or close it"], ["scroll or drag", "up and down"], ["hover", "a row: its full name"], ["double-click", "a file: $EDITOR"]])
+  : [["click", "a box or a comet: the Inspector"], ["click", "a folder: in"], ["double-click", "a file: $EDITOR"],
+    ["drag", "the map: move it"], [form === "pane" ? "\u2318 scroll" : "\u2318 scroll or pinch", "zoom"]]),
+  ...(form === "pane" ? [["click", "the terminal: back to it"]] : [])];
 export const NOTE_MS = 6000;
 // (FW1) The hint line's words while follow rests: no running comet shows on the map.
 export const FOLLOW_WAITS = "Follow waits";
@@ -3042,7 +3048,7 @@ export class Monitor {
   // (U1, FP1) Where the lines' layer is: over the map's area (the Inspector floats in it), the map at 0, 0 in it.
   linesAt() { return { over: true, ox: 0, oy: 0 }; }
   drawHint(_cx) {
-    const H = this.H, keys = mouseWays(this.form, mapOf(shared(MAP))), pane = this.form === "pane", line = (h, k) => hintLine(h, k, this.winW, pane, this.see.panels);
+    const H = this.H, keys = mouseWays(this.form, mapOf(shared(MAP)), this.list?.on() ? this.list.geo().tier : null), pane = this.form === "pane", line = (h, k) => hintLine(h, k, this.winW, pane, this.see.panels);
     // ((U2) A HEAP row from RAM dragged over this pane: what letting go does.)
     const hd = this.heapOver ? heapDragOf(this.heapSeen) : null;
     if (hd && isMac(this.space?.id) && this.macNo) return line({ text: trouble("nomac", this.macNo, this.platform).hint, click: null }, keys);

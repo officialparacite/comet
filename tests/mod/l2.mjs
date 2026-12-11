@@ -80,6 +80,8 @@ const near = (a, b, what, eps = 0.01) => assert.ok(Math.abs(a - b) <= eps, `${wh
   near(N.prism.x, 44 + 6, "the prism a line at the process strip's inner edge");
   near(N.pillar.x + 6, N.files.strip.x - 6, "the pillar a line at the files strip's inner edge");
   near(N.indent, 6, "6 px a level narrow");
+  near(N.tree.x, N.prism.x + N.prism.w + 62, "the cables' room past a line prism: 62 px");
+  near(N.tree.x + N.tree.w, N.pillar.x - 26, "the sparks' room before a line pillar: 26 px");
   assert.ok(N.tree.w > 300, "the tree takes the width");
   pass("the tiers from comet's width: wide (1,600 px or more) three columns at 20% / 27% (260 / 320 at least) with glass pillars, medium the process column and a 44 px files strip with a thin second pillar, narrow two strips with 6 px lines; indents 16 / 10 / 6; rows 26 px, boxes 22, names 13 at 100%");
 }
@@ -122,6 +124,8 @@ const near = (a, b, what, eps = 0.01) => assert.ok(Math.abs(a - b) <= eps, `${wh
   assert.equal(SC.cutMiddle("main.rs", 13, 400), "main.rs", "a name that fits stays whole");
   const tight = SC.cutMiddle("rift-many-37885-0b6f2c1d9e8a7b6c5d4e.txt", 13, 12 * 13 * 0.6);
   assert.ok(tight.endsWith(".txt"), `the extension kept: ${tight}`);
+  const tighter = SC.cutMiddle("abcdefghijklmnopqrstuvwxyz1234567.txt", 10, 8 * 10 * 0.6);
+  assert.ok([...tighter].length === 8 && tighter.endsWith("67.txt") && tighter.includes("\u2026"), `the end never below the extension and 2 letters: ${tighter}`);
   assert.equal(SC.cutEnd("Desktop/Projects/demo-app/mods/ui/", 13, 22 * 13 * 0.6), "\u2026/demo-app/mods/ui/", "a chain keeps its end, from a slash");
   assert.equal(SC.cutEnd("~/work/sample/", 13, 400), "~/work/sample/");
   assert.ok(SC.keepsEnd({ kind: "dir", name: "Desktop/Projects/demo-app/" }), "a folder holding a slash is a chain");
@@ -173,6 +177,8 @@ const rowsOf = spec => spec.map(([key, depth, kind = "dir", more = {}]) => ({ id
   const at = { ...G, scroll: 260 };
   near(SC.rowScreen("/", at, P, "/").y, G.tree.y + 2, "scrolled: the root stays pinned at the top");
   assert.equal(SC.rowScreen("r0", at, P, "/"), null, "a row scrolled under the pinned root is out of view");
+  assert.equal(SC.rowScreen("r9", at, P, "/"), null, "a row right under the pinned root's slot: out of view too");
+  assert.notEqual(SC.rowScreen("r10", at, P, "/"), null, "the next one shows");
   near(SC.rowScreen("r10", at, P, "/").y, G.tree.y + 26 * 11 + 2 - 260, "a row in view, scrolled");
   assert.equal(SC.rowScreen("r39", at0, P, "/"), null, "below the viewport: out of view");
   assert.equal(SC.rowScreen("nope", at0, P, "/"), null);
@@ -230,6 +236,9 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
   let G = m.geo;
   assert.equal(G.tier, "wide", "2,000 px: wide");
   assert.ok(w.byId("list-rows") && !w.byId("map-world"), "the list drawn, not the free map's layer");
+  // (The hint line's ways with the pointer on nothing: the list's gestures, no drag or zoom of the free map.)
+  const idle = () => text(w.byId("comet-hint"));
+  assert.ok(idle().includes("scroll or dragup and down") && idle().includes("hovera row: its full name") && !idle().includes("move it") && !idle().includes("zoom") && !idle().includes("a strip"), `wide: the list's ways on the hint line (${idle()})`);
   assert.ok(!w.byId("zoom-fit") && !w.byId("zoom-in"), "no zoom control in tree mode");
   assert.ok(!has(w.byId("map-scroll"), "on_pinch"), "no pinch zoom");
   const insp = w.byId("comet-insp"), files = w.byId("comet-files");
@@ -247,6 +256,7 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
   noErrors(w);
   G = m.geo;
   assert.equal(G.tier, "medium", "1,440 px: medium");
+  assert.ok(idle().includes("scroll or dragup and down") && idle().includes("hovera strip: its Inspector out") && !idle().includes("move it"), `medium: the list's scroll and the strip's way first (${idle()})`);
   const strip = w.byId("list-strip:files");
   assert.ok(strip, "the files strip drawn");
   assert.ok(m.F?.rows?.length > 0 && text(strip).includes(SC.compact(m.F.rows.length)), `its count compact (${text(strip)})`);
@@ -256,6 +266,19 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
   await w.hover("list-strip:files", true);
   near(opv(w.byId("comet-files"), "w"), m.geo.files.overlay.w, "hovered: it slides out to its overlay's width");
   near(opv(w.byId("comet-files"), "left"), m.geo.files.overlay.x, "over the tree, toward it");
+  { const LK = await load("look"), kidsOf = n => (n?.kidsResolved ?? n?.kids ?? []).filter(k => k && typeof k === "object");
+    const inner = kidsOf(w.byId("comet-files"))[0], [fill, wash] = kidsOf(inner);
+    assert.equal(opv(fill, "bg"), LK.alpha(LK.HEADER_BG, 0.84), "slid out: 84% opaque, the tree faint under it");
+    assert.equal(opv(wash, "bg"), "#ffffff0f", "Tint's 6% wash over it");
+    const { S } = await import("./harness.mjs"), F0 = m.F;
+    m.F = { ...F0, rows: { length: 1532 } };
+    S.call(w.root, "event", () => m.over.set_props({ key: m.pk }));
+    await w.frame();
+    const big = text(w.byId("list-strip:files"));
+    m.F = F0;
+    S.call(w.root, "event", () => m.over.set_props({ key: m.pk }));
+    await w.frame();
+    assert.ok(big.includes("1.5k") && !big.includes("1532") && !big.includes("1,532"), `a big count compact in the strip: ${big}`); }
   assert.ok(w.byId("comet-files").ops.some(o => o[0] === "spring" && o[1] === "width" && o[2]?.epsilon === 0.5), "the width glides (epsilon 0.5)");
   await w.hover("list-strip:files", false);
   await w.frame(400);
@@ -278,6 +301,14 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
   const live = (m.pic.procs ?? []).filter(p => p.running && !p.outside).length;
   assert.equal(w.ids(x => x.startsWith("strip-dot:")).length, Math.min(live, Math.floor((G.procs.strip.h - 72) / 24)), "one dot per live process");
   assert.ok(text(w.byId("list-strip:procs")).includes(SC.compact(live)), "and their count");
+  { const pic2 = JSON.parse(JSON.stringify(pic)); pic2.procs.slice(0, 4).forEach(p => { p.running = true; });
+    const w2 = await world({ pics: [pic2], map: "tree", whole: true, size: [800, 900] }); await w2.frame(); noErrors(w2);
+    const live2 = pic2.procs.filter(p => p.running && !p.outside).sort((a, b) => (Number(b.started) || 0) - (Number(a.started) || 0));
+    assert.ok(live2.length >= 2, "(live processes)");
+    assert.deepEqual(w2.ids(x => x.startsWith("strip-dot:")), live2.map(p => `strip-dot:${p.id}`), "one dot per live process, newest at the top");
+    await w2.resize(480, 900); w2.h.shared.set("comet.text.layout", 1.6); w2.monitor().list.changed(null); await w2.frame(); noErrors(w2);
+    const m2 = w2.monitor(), cut = m2.L.rows.filter(r => !r.group && !String(r.name).includes("\u2026") && w2.byId(r.id) && text(w2.byId(r.id)).includes("\u2026"));
+    assert.ok(cut.length > 0 && cut.every(r => !text(w2.byId(r.id)).includes(String(r.name))), `a 480 px pane at 160%: long names drawn cut in the middle (${cut.length}: ${cut.slice(0, 2).map(r => text(w2.byId(r.id))).join(", ")})`); }
   pass("the monitor in tree mode: wide draws both Inspectors at their columns (no strips), medium folds the files Inspector into its strip (hover slides it out on springs, leaving slides it back, a click keeps it out until a second click), narrow has two strips with a dot per live process; the list replaces the free map (no zoom control, no pinch), `/` at the tree's top");
 }
 
@@ -311,6 +342,8 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
   const over = w.byId("list-over-rows"), rootRow = w.byId(`row:${pin}`), mlayer = w.byId("list-meters");
   assert.ok(over && rootRow && w.ancestors(rootRow).includes(over) && w.ancestors(rootRow).includes(w.byId("list-root")) && w.byId(`life:${pin}`), "`/` in the meters' view with its life div");
   assert.ok(op(rootRow, "transition")?.[1] === "opacity" && opv(rootRow, "opacity") === 1, "its pointing level on its own div, its fade ready");
+  { const LF = await load("life"), R = m.L.row.get(pin), life = w.byId(`life:${pin}`);
+    assert.ok(R.goal < 1 && Math.abs(opv(life, "opacity") - LF.levelOf(R.goal)) < 1e-6, `its life div's level its life's (${opv(life, "opacity")} for goal ${R.goal})`); }
   near(opv(mlayer, "top"), -130, "the meters' layer at the scroll");
   assert.ok(mlayer.ops.some(o => o[0] === "spring" && o[1] === "top" && o[2]?.epsilon === 0.5), "on the rows' spring");
   assert.ok(m.list.scroll.waits && w.byId("list-down"), "the owner scrolled: follow waits, the ↓ shows at the bottom edge");
@@ -346,15 +379,37 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
   m.list.changed(null);
   m.list.scroll.s = 0;
   await w.frame();
-  const fileRow = m.L.rows.find(r => r.kind === "file" && m.rowBox(r.key));
+  // (A file one level down or more: its path longer than its name; the list scrolled to it.)
+  const fileRow = m.L.rows.find(r => r.kind === "file" && r.depth >= 1 && String(r.path ?? "").split("/").length >= 2 && r.path !== r.name);
+  assert.ok(fileRow, "(a nested file row)");
+  { const { S } = await import("./harness.mjs"), top = m.list.places().at.get(fileRow.key).top;
+    S.call(w.root, "event", cx => { m.list.scroll.s = Math.max(0, Math.min(m.list.scroll.max, top - 2 * m.geo.rowH)); m.list.scrolled(cx); });
+    await w.frame(); }
   const b = m.rowBox(fileRow.key);
+  assert.ok(b, `(${fileRow.key} on screen)`);
   w.fire(c, "on_mouse_move", ev({ local_position: { x: b.x + 30, y: b.y + b.h / 2 }, position: { x: 130 + b.x, y: 100 + b.y + b.h / 2 } }));
   await w.frame();
   const pill = w.byId("map-name");
-  assert.ok(pill && text(pill).includes(String(fileRow.path ?? fileRow.name).split("/").pop()), `the pill names it: ${text(pill)}`);
+  const tail = String(fileRow.path).split("/").slice(-2).join("/");
+  assert.ok(pill && text(pill).includes(tail), `the pill names its whole path, not its name alone (${tail}): ${text(pill)}`);
   assert.ok(opv(pill, "top") + opv(pill, "h") <= b.y, "above the row");
   assert.ok((m.H?.text ?? "").includes(String(fileRow.path ?? fileRow.name)), `the hint bar has its full name: ${m.H?.text}`);
   noErrors(w);
   pass("the list scrolls up and down only (the wheel; its layer and the dot grid glide on springs), `/` stays pinned over a shade, the owner's scroll makes follow wait with a ↓ that brings it back; followTo scrolls the least amount at most once every 0.8 s; the text size control Aa − 100% + (80% to 160%, comet.text.<form>) grows the rows; a hovered row's full name in a pill above it and on the hint line");
+}
+// ---- 9. no comet count in tree mode (the lead, Dec 11: the videos' bottom left holds the Row life control and the 🧹
+// ---- only): a count kept from boxes mode hides no comet there and stays boxes mode's
+{
+  const pic = { ...last, comet: 1, kind: "picture" }, key = `comet.place.${pic.space.id}`;
+  const shownIn = async (map, shared = {}) => { const w = await world({ pics: [pic], map, whole: true, size: [2000, 1100], shared }); await w.frame(); await w.frame(); noErrors(w); return w; };
+  const all = await shownIn("tree"), n = all.monitor().filters.last?.procs?.size ?? 0;
+  const w = await shownIn("tree", { [key]: { count: 1 } }), m = w.monitor();
+  assert.ok(n > 1 && m.filters.count === 1, `(a count of 1 kept; ${n} comets shown without it)`);
+  assert.equal(m.filters.last?.procs?.size, n, "tree mode: every comet shows, the count kept for boxes");
+  assert.ok(!w.byId("count-value") && !w.byId("count-fewer") && !w.byId("count-more"), "no comet count drawn in tree mode");
+  const b = await shownIn("boxes", { [key]: { count: 1 } });
+  const nb = b.monitor().filters.last?.procs?.size ?? 0;
+  assert.ok(nb >= 1 && nb < n, `boxes mode: its count as kept (${nb} of ${n}: the one it keeps and those it came from)`);
+  pass(`no comet count in tree mode: a count kept from boxes mode (1) hides none of the ${n} comets there, nothing of it drawn; boxes mode shows ${nb}`);
 }
 console.log(`l2.mjs: ${passed} sections passed`);
