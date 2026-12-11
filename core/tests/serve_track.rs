@@ -195,14 +195,15 @@ esac
         (out.status.success(), v)
     }
 
-    /// `track --space mac EXTRA...`'s answer, checked: the terminals tracked.
+    /// `track --space mac EXTRA...`'s answer, checked: the terminals tracked
+    /// (`why` null: serve's list is what track.json keeps).
     fn tracked(&self, extra: &[&str]) -> Vec<String> {
         let mut args = vec!["track", "--space", "mac"];
         args.extend_from_slice(extra);
         let (ok, v) = self.run(&args);
         assert!(ok, "{args:?}: {v}\nserve's log: {}", self.log());
         let terminals = v["terminals"].as_array().unwrap_or_else(|| panic!("{v}"));
-        assert_eq!(v, json!({"comet": 1, "kind": "track", "space": "mac", "terminals": terminals}), "{args:?}");
+        assert_eq!(v, json!({"comet": 1, "kind": "track", "space": "mac", "terminals": terminals, "why": null}), "{args:?}");
         terminals.iter().map(|t| t.as_str().unwrap().to_string()).collect()
     }
 
@@ -439,12 +440,14 @@ fn a_track_json_serve_wont_take_is_said_once_with_no_path_as_settings_json_is() 
         f.start();
         // settings.json refused (status says why) and track.json too: Whole
         // Mac tracks none, said once in serve's log with no path, however
-        // often it's asked, and in status by the rule it breaks.
+        // often it's asked, and in status and the track answer's `why` by
+        // the rule it breaks.
         let st = f.status();
         assert_eq!(st["settings_why"].as_str(), Some(format!("settings.json {why}").as_str()), "{what}: {st}");
         assert_eq!(st["track_why"].as_str(), Some(format!("track.json {why}").as_str()), "{what}: {st}");
         for _ in 0..3 {
-            assert!(f.tracked(&[]).is_empty(), "{what}");
+            let (ok, v) = f.run(&["track", "--space", "mac"]);
+            assert_eq!((ok, v["terminals"].clone(), v["why"].as_str()), (true, json!([]), Some(format!("track.json {why}").as_str())), "{what}: {v}");
         }
         f.said_unusable(1);
         // A change writes serve's own list (none of the refused file's):
@@ -481,6 +484,52 @@ fn a_track_json_serve_wont_take_is_said_once_with_no_path_as_settings_json_is() 
     f.start();
     assert_eq!((f.status()["settings_why"].clone(), f.status()["track_why"].clone(), f.tracked(&[])), (Value::Null, Value::Null, vec!["t7".to_string()]));
     f.said_unusable(0);
+    assert!(f.stop().success());
+}
+
+/// The review of E6 and E7c (its issue 3): a change serve can't write to
+/// track.json is said in the track answer (`why`) and in status
+/// (`track_why`) as well as once in serve's log, with no path: an `off` it
+/// couldn't write comes back as serve starts again, as `why` warned. The
+/// next change it can write is said by `why` null again.
+#[test]
+fn a_change_serve_cant_write_to_track_json_is_said_in_the_answer_and_status() {
+    if comet_core::paths::current_uid() == 0 {
+        return; // root writes in a folder of mode 500 all the same
+    }
+    let why = "track.json can't be written: if serve starts again, Whole Mac goes back to the terminals the file last kept";
+    let mut f = Fake::new("track-unwritable");
+    let file = f.state.join("track.json");
+    f.start();
+    let track = |f: &Fake, extra: &[&str]| -> Value {
+        let mut args = vec!["track", "--space", "mac"];
+        args.extend_from_slice(extra);
+        let (ok, v) = f.run(&args);
+        assert!(ok, "{args:?}: {v}\nserve's log: {}", f.log());
+        v
+    };
+    assert_eq!(track(&f, &["--terminal", "t1", "on"])["terminals"], json!(["t1"]));
+    // The state folder can't be written in (as a full disk): t1 off is
+    // Whole Mac's now, but not track.json's.
+    chmod(&f.state, 0o500);
+    let off = track(&f, &["--terminal", "t1", "off"]);
+    chmod(&f.state, 0o700);
+    assert_eq!(off, json!({"comet": 1, "kind": "track", "space": "mac", "terminals": [], "why": why}));
+    assert_eq!(f.status()["track_why"].as_str(), Some(why), "{}", f.status());
+    assert_eq!(track(&f, &[])["why"].as_str(), Some(why), "a list says it too");
+    assert_eq!(serde_json::from_str::<Value>(&std::fs::read_to_string(&file).unwrap()).unwrap(), json!({"terminals": ["t1"]}));
+    let log = f.log();
+    assert_eq!(log.matches(why).count(), 1, "said once in the log: {log}");
+    assert!(!log.contains(&f.root.display().to_string()), "no path in the log: {log}");
+    // serve starts again: t1 is tracked again, as the file kept it.
+    assert!(f.stop().success());
+    f.start();
+    assert_eq!(f.tracked(&[]), ["t1"]);
+    assert!(f.status()["track_why"].is_null(), "{}", f.status());
+    // A change written: why null, the file serve's list.
+    assert!(f.tracked(&["--terminal", "t1", "off"]).is_empty());
+    assert!(f.status()["track_why"].is_null(), "{}", f.status());
+    assert_eq!(serde_json::from_str::<Value>(&std::fs::read_to_string(&file).unwrap()).unwrap(), json!({"terminals": []}));
     assert!(f.stop().success());
 }
 

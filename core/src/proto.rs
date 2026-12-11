@@ -16,7 +16,8 @@
 //!                                      Whole Mac tracks terminal T (or no
 //!                                      longer: false); without a terminal,
 //!                                      the tracked ones
-//!   -> {"comet":1,"kind":"track","space":"mac","terminals":[T...]}
+//!   -> {"comet":1,"kind":"track","space":"mac","terminals":[T...],
+//!       "why":TEXT|null}               (status's track_why)
 //! {"op":"status"}                      what serve is doing (doctor, settings)
 //! {"op":"execs","after":N,"run":RUN,"wait":20}
 //!                                      the programs started in the

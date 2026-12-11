@@ -113,6 +113,10 @@ fn good(t: &str) -> Result<()> {
 
 /// Why track.json isn't used (serve logs it once): a sentence, no path.
 pub const UNUSABLE: &str = "track.json can't be used: Whole Mac tracks no terminal until one is tracked again";
+/// A change serve couldn't write (a full disk, the state folder made
+/// unwritable): logged once, and status's `track_why` and the track
+/// answer's `why` until a change is written. A sentence, no path.
+pub const UNWRITABLE: &str = "track.json can't be written: if serve starts again, Whole Mac goes back to the terminals the file last kept";
 
 #[cfg(test)]
 mod tests {

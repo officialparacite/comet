@@ -192,8 +192,9 @@ open at once).
   eslogger.
 - **`track --space mac [--terminal T on|off]`** lists the terminals Whole Mac tracks, or tracks T
   (`on`) or no longer (`off`), and answers
-  `{"comet":1,"kind":"track","space":"mac","terminals":[T,...]}`: the tracked ones after the
-  change, in the order they were tracked. T is a terminal's address as `hc ls --json` names it
+  `{"comet":1,"kind":"track","space":"mac","terminals":[T,...],"why":TEXT|null}`: the tracked ones
+  after the change, in the order they were tracked, and `why` status's `track_why` (null when
+  they're what track.json keeps). T is a terminal's address as `hc ls --json` names it
   (`t3`): 1 to 256 bytes, each a letter, a digit or `. _ : -`; 64 at most. Another space, a
   terminal without `on` or `off` (or the other way round), an address of another shape and a 65th
   are `bad_args`, nothing changed; once Herdr's spaces are read with one of Herdr's own as `mac`,
@@ -206,7 +207,11 @@ open at once).
   read. A track.json serve won't take leaves Whole Mac tracking none: serve's log says so once
   (with no path), status's `track_why` says why (null when it was taken, and once a change has
   written serve's own list) and so does doctor's settings line, with what to do; the next change
-  writes serve's own list over it, none of the refused file's entries in it.
+  writes serve's own list over it, none of the refused file's entries in it. A change serve can't
+  write (a full disk, the state folder made unwritable) is Whole Mac's all the same, not the
+  file's: serve's log says so once, and `track_why` and the answer's `why` say "track.json can't be
+  written: if serve starts again, Whole Mac goes back to the terminals the file last kept" until a
+  change is written.
 - **`always`** and **`settings`** edit `always.json` and `settings.json` themselves (serve need not
   run): the folder's `.lock` locked while one is changed (a change waits 3 s at most for another,
   then says `io`), the file written as open.json is (a temp file of its own, mode 600, synced,

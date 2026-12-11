@@ -341,8 +341,9 @@ struct Server {
     opened: OpenSpaces,
     opening: Vec<Opening>,
     /// The terminals Whole Mac tracks (track.rs), kept in track.json, and
-    /// why the track.json serve started with wasn't taken (a sentence with
-    /// no path, for the status answer), until serve writes its own.
+    /// why they aren't the file's (a sentence with no path, for the status
+    /// and track answers): the track.json serve started with wasn't taken,
+    /// or a change couldn't be written; None once serve writes its own.
     tracked: Tracked,
     track_why: Option<String>,
     /// Spaces whose folder is being listed.
@@ -1250,8 +1251,10 @@ impl Server {
             // Why settings.json or always.json isn't used (the last good one is): null when it is.
             "settings_why": self.settings_why,
             "always_why": self.always_why,
-            // Why the track.json serve started with wasn't taken (Whole Mac
-            // tracked none of it): null when it was, or once serve wrote its own.
+            // Why the terminals Whole Mac tracks aren't track.json's: the file
+            // serve started with wasn't taken (Whole Mac tracked none of it),
+            // or a change couldn't be written (track::UNWRITABLE); null when
+            // they are (taken, or serve wrote its own since).
             "track_why": self.track_why,
             "spaces": spaces,
             "held": {"procs": held.procs, "pending": held.pending, "early": held.early, "nodes": held.spaces.nodes, "outside": held.spaces.outside,
@@ -1936,7 +1939,9 @@ impl Server {
     }
 
     /// `track`: Whole Mac tracks terminal `t` (`on`) or no longer, kept in
-    /// track.json; answers the tracked ones after it. Only `mac` tracks, a
+    /// track.json; answers the tracked ones after it, and `why` serve's list
+    /// isn't track.json's (status's track_why: refused as serve started, or
+    /// a change it couldn't write; null when it is). Only `mac` tracks, a
     /// change names both the terminal and on or off, and there's no Whole
     /// Mac once Herdr's spaces are read with one of Herdr's own as `mac`.
     fn track(&mut self, space: &str, t: Option<&str>, on: Option<bool>) -> std::result::Result<Value, Error> {
@@ -1955,14 +1960,20 @@ impl Server {
         }
         if let Some((t, on)) = change {
             if self.tracked.set(t, on)? {
+                // A change serve can't write is said where a refused file is
+                // (the review of E6 and E7c, its issue 3): the next start
+                // would track what the file last kept.
                 match self.tracked.save(&self.paths.state) {
                     Ok(()) => self.track_why = None,
-                    Err(_) => log_once(&mut self.logged, "track.json can't be written: what Whole Mac tracks now is forgotten if serve starts again"),
+                    Err(_) => {
+                        log_once(&mut self.logged, crate::track::UNWRITABLE);
+                        self.track_why = Some(crate::track::UNWRITABLE.to_string());
+                    }
                 }
                 self.engine.set_tracked(self.tracked.terminals.clone());
             }
         }
-        Ok(json!({"comet": 1, "kind": "track", "space": crate::track::MAC, "terminals": self.tracked.terminals}))
+        Ok(json!({"comet": 1, "kind": "track", "space": crate::track::MAC, "terminals": self.tracked.terminals, "why": self.track_why}))
     }
 
     /// Writes open.json (the spaces' names as Herdr has them now).
