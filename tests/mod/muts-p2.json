@@ -11,8 +11,15 @@
  ["P2-9 the meter as tall as before", "treedraw.js", "const hh = Math.max(LIST_METER_LEAST, LIST_METER_H * t);", "const hh = Math.max(3, LIST_METER_H * t);"],
  ["P2-10 `/` takes its toucher's hue (and red) again", "treedraw.js", "export const plainRow = r => Boolean(r?.pinned) || (r?.space", "export const plainRow = r => (r?.space"],
  ["P2-11 plain rows dimmed by their life", "treedraw.js", "export const listLife = (r, u) => plainRow(r) ? FULL_LIFE : lifeOf(r, u);", "export const listLife = (r, u) => lifeOf(r, u);"],
- ["P2-12 `/`'s kind icon drawn", "treedraw.js", "const k = many || c.plain ? null : kindIcon(r);", "const k = many ? null : kindIcon(r);"],
+ ["P2-12 `/`'s kind icon drawn", "treedraw.js", "const k = many || c.plain || fold ? null : kindIcon(r);", "const k = many || fold ? null : kindIcon(r);"],
  ["P2-13 the plain rows' border the cards' dark line", "treedraw.js", "LIST_PLAIN_FRAME = alpha(WHITE, 0.42), LIST_ROOT_W", "LIST_PLAIN_FRAME = CARD_STROKE, LIST_ROOT_W"],
  ["P2-14 the pinned `/` dimmed by its life", "list.js", "ui.fade ?? null, listLife(R, ui.life ?? null));", "ui.fade ?? null, lifeOf(R, ui.life ?? null));"],
- ["P2-15 a resting space row not plain", "treedraw.js", "|| (r?.space != null && !r.color && !r.gray && !r.sens);", "|| (r?.space === \"-\" && !r.color && !r.gray && !r.sens);"]
+ ["P2-15 a resting space row not plain", "treedraw.js", "|| (r?.space != null && !r.color && !r.gray && !r.sens);", "|| (r?.space === \"-\" && !r.color && !r.gray && !r.sens);"],
+ ["P2-16 a fold drawn with the plain folder icon", "treedraw.js", "parts.push(svg(fold ? TREE_ICON.folders : r.kind", "parts.push(svg(false ? TREE_ICON.folders : r.kind"],
+ ["P2-17 a fold's name regular", "treedraw.js", "|| r.depth === 0 || Boolean(r.busy) };", "|| r.depth === 0 };"],
+ ["P2-18 a fold's count again in a +N pill", "treedraw.js", "if (r.folded > 0 && V.small && !fold) {", "if (r.folded > 0 && V.small) {"],
+ ["P2-19 a fold's meter thin", "treedraw.js", "mh = Math.max(2, BUSY_METER_H * U * z), c = r.color ?? MUTED;", "mh = Math.max(2, 5 * U * z * 0.8), c = r.color ?? MUTED;"],
+ ["P2-20 a fold's kind icon at its right end", "treedraw.js", "const k = many || c.plain || fold ? null : kindIcon(r);", "const k = many || c.plain ? null : kindIcon(r);"],
+ ["P2-21 a fold's meter track the theme's green", "treedraw.js", ".rounded(mh / 2).overflow_hidden().bg(alpha(WHITE, 0.08)).children(segs),", ".rounded(mh / 2).overflow_hidden().bg(alpha(FG, 0.08)).children(segs),"],
+ ["P2-22 the stacked icon's file named wrong", "treedraw.js", "folders: \"mods/comet/icons/folders.svg\" };", "folders: \"mods/comet/icons/folder.svg\" };"]
 ]

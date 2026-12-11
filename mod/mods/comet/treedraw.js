@@ -19,7 +19,8 @@ import { lifeOf, lifeEl } from "./life.js";
 import { POINT_FADE } from "./point.js";
 
 // The rows' own icons (24-unit SVGs, tinted with the text colour).
-export const TREE_ICON = { folder: "mods/comet/icons/folder.svg", file: "mods/comet/icons/file.svg" };
+// ((P2, item 3) A folded busy row's: a stack of two folders, the back one dimmer (the videos' fold icon).)
+export const TREE_ICON = { folder: "mods/comet/icons/folder.svg", file: "mods/comet/icons/file.svg", folders: "mods/comet/icons/folders.svg" };
 // How a row moves to a new place: a native spring on its top (no overshoot), as quick as the reference's glide, settling
 // at half a pixel ((M1) draw.js PX_EPSILON).
 export const ROW_SPRING = Object.freeze({ response: 360, damping: 1, epsilon: PX_EPSILON });
@@ -170,7 +171,9 @@ function rowEl(r, above, V, picked, fade = null, life = { level: 1, ms: 0, dying
     // ((CUR) A group row's too once tree.js lets it open (its canOpen): its folders listed under it.)
     if (r.kind === "dir" && r.canOpen !== false && !r.engine)
       parts.push(svg(r.open ? ICONS.down : ICONS.chevron).absolute().left(ROW_PAD * z).top(mid - 6 * U * z).size(12 * U * z).text_color(c.icon === RED ? RED : MUTED));
-    parts.push(svg(r.kind === "dir" ? TREE_ICON.folder : TREE_ICON.file).absolute().left((ROW_PAD + CHEV_W) * z).top(mid - s / 2).size(s).text_color(c.icon));
+    // ((P2, item 3) A folded busy row in the list: the stacked folders.)
+    const fold = V.list && Boolean(r.busy);
+    parts.push(svg(fold ? TREE_ICON.folders : r.kind === "dir" ? TREE_ICON.folder : TREE_ICON.file).absolute().left((ROW_PAD + CHEV_W) * z).top(mid - s / 2).size(s).text_color(c.icon));
     const name = rowName(r);
     if (name !== null) {
       // ((P2, item 1) In the list the name's line is the box's height, so its letters sit in the box's middle (baseline
@@ -182,11 +185,13 @@ function rowEl(r, above, V, picked, fade = null, life = { level: 1, ms: 0, dying
     }
     // ((R2F-b, video 25 at 23 s) Several kinds done to a file (the list's rows, R.kinds: [{k, color}], its own kind
     // first): each kind's icon in the colour of the process that did it last, its own at the right end, the rest to its left.)
-    const many = V.glide && !c.plain && Array.isArray(r.kinds) && r.kinds.length > 1 && !r.sens && !r.gone;
+    const many = V.glide && !c.plain && !fold && Array.isArray(r.kinds) && r.kinds.length > 1 && !r.sens && !r.gone;
     if (many) r.kinds.forEach((x, i) => { const ic = DID_ICON[x.k]; if (ic) parts.push(svg(ic).absolute().right((ROW_PAD + KIND_W / 2 - 7 * U + i * KIND_STEP) * z).top(mid - 7 * U * z).size(14 * U * z).text_color(x.color ?? c.icon)); });
-    const k = many || c.plain ? null : kindIcon(r);
+    // ((P2, item 3) A fold's kinds are its own, left of its count (busyEl): no kind icon at its right end.)
+    const k = many || c.plain || fold ? null : kindIcon(r);
     if (k) parts.push((V.glide ? svg(k).absolute().right((ROW_PAD + KIND_W / 2 - 7 * U) * z) : svg(k).absolute().left(w - (ROW_PAD + KIND_W / 2 + 7 * U) * z)).top(mid - 7 * U * z).size(14 * U * z).text_color(c.icon));
-    if (r.folded > 0 && V.small) {
+    // ((P2, item 3) A folded busy row says its count once (busyEl), no +N pill under its meter.)
+    if (r.folded > 0 && V.small && !fold) {
       const label = `+${r.folded}`, bw = textW(label, 11 * U) + 10 * U;
       parts.push((V.glide ? div().absolute().right((ROW_PAD + KIND_W + 4 * U) * z) : div().absolute().left(w - (ROW_PAD + KIND_W + 4 * U + bw) * z)).top(mid - 8 * U * z).w(bw * z).h(16 * U * z).rounded(8 * U * z)
         .bg(see(r.gray ? DEAD_CARD : CARD_BG, V.see)).border(line(1, V)).border_color(c.frame).flex().items_center().justify_center()
@@ -258,6 +263,7 @@ export function treeLightEl(it, V, pick = null, edge = null) {
 export const KIND_COLOR = { read: "#6ec1ff", write: "#ffb547", new: "#7ee2a0", gone: "#f0849a", alert: "#ff6b6b" };
 const KIND_ORDER = ["new", "write", "read", "gone"];
 // A busy row's right end (layout px at 100%, as the row's other parts): its meter, the count, two kind icons.
+export const BUSY_METER_H = 6;
 export const BUSY_METER = 56, BUSY_ROOM = BUSY_METER + 10 + 52 + 40;
 /** A busy row's kinds as counts ({read, write, new, gone}): T2's busy.kinds as counts or as a list of kinds. */
 export function busyKinds(b) {
@@ -299,7 +305,8 @@ function listGeo(r, p, pp, G, z) {
   const room = p.w / z - NAME_X - ROW_PAD - KIND_W - (r.busy ? BUSY_ROOM * U : r.folded > 0 ? BADGE_W : 0);
   const text = shown(slashed(r)) + (r.group ? ` \u00d7${r.group}` : "");
   const cut = room < textW("abc", NAME_SIZE) ? null : cutName(r, text, NAME_SIZE, room);
-  return { x: p.x / z, y: y / z, w: p.w / z, h: p.h / z, guideX: pp ? (pp.x + guideIn(G)) / z : p.x / z, cut, bold: r.bold || r.pinned || r.space || r.depth === 0 };
+  // ((P2, item 3) A folded busy row's name bold, as the videos'.)
+  return { x: p.x / z, y: y / z, w: p.w / z, h: p.h / z, guideX: pp ? (pp.x + guideIn(G)) / z : p.x / z, cut, bold: r.bold || r.pinned || r.space || r.depth === 0 || Boolean(r.busy) };
 }
 /** One row of the list (rowEl's look; a busy row's count, kinds and meter added at its right end). */
 export function listRowEl(r, above, V, picked, fade, life) {
@@ -309,7 +316,8 @@ export function listRowEl(r, above, V, picked, fade, life) {
 // A folded busy row's right end: its live count (bold, its colour), its two commonest kinds' icons, a meter split by kind.
 function busyEl(r, V) {
   const z = V.z, w = r.w * z, h = r.h * z, K = busyKinds(r.busy), tot = Object.values(K).reduce((a, b) => a + b, 0) || 1;
-  const mw = BUSY_METER * U * z, mx = w - (ROW_PAD + 2 * U) * z - mw, mh = Math.max(2, 5 * U * z * 0.8), c = r.color ?? MUTED;
+  // ((P2, item 3) One meter, 6 px tall at 100% text on a faint white track, split by kind (the videos' 56 x 6).)
+  const mw = BUSY_METER * U * z, mx = w - (ROW_PAD + 2 * U) * z - mw, mh = Math.max(2, BUSY_METER_H * U * z), c = r.color ?? MUTED;
   const segs = [];
   let u = 0;
   for (const k of KIND_ORDER) if (K[k]) { const sw = mw * K[k] / tot; segs.push(div().absolute().left(u).top(0).w(Math.max(1, sw)).h(mh).bg(KIND_COLOR[k])); u += sw; }
@@ -317,7 +325,7 @@ function busyEl(r, V) {
   const label = num(r.busy?.count ?? 0), ts = NAME_SIZE * z, lw = textW(label, ts);
   // ((R2F-b) In the list (V.glide) its parts are placed from the row's right end, so they ride its width's spring.)
   const at = (el, x, ww) => V.glide ? el.absolute().right(w - x - ww) : el.absolute().left(x);
-  const kids = [at(div().id(`busy-meter:${r.key}`), mx, mw).top(h / 2 - mh / 2).w(mw).h(mh).rounded(mh / 2).overflow_hidden().bg(alpha(FG, 0.08)).children(segs),
+  const kids = [at(div().id(`busy-meter:${r.key}`), mx, mw).top(h / 2 - mh / 2).w(mw).h(mh).rounded(mh / 2).overflow_hidden().bg(alpha(WHITE, 0.08)).children(segs),
     at(div(), mx - 8 * U * z - lw, lw).top(h / 2 - ts * 0.65).whitespace_nowrap().text_size(ts).font_weight(700).text_color(c).child(label)];
   let ix = mx - 8 * U * z - lw - 6 * U * z;
   for (const k of Object.keys(K).filter(k => DID_ICON[k] || k === "gone").sort((a, b) => K[b] - K[a]).slice(0, 2)) {

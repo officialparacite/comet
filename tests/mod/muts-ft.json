@@ -368,7 +368,7 @@
  [
   "F63 no +N badge",
   "treedraw.js",
-  "    if (r.folded > 0 && V.small) {",
+  "    if (r.folded > 0 && V.small && !fold) {",
   "    if (false) {"
  ],
  [

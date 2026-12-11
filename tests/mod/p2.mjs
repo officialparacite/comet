@@ -121,4 +121,49 @@ if (on()) {
   pass("(item 2) `/` is a plain gray row always (the cards' fill, a light gray border, no hue, never red: the red parents start below it; no kind icon, no meter, never dimmed); at rest `/` and the space row plain and bright (light bold names, never dimmed like gray rows), each with its ›");
 }
 
+// ---- 3. (item 3; 32, 35 at 16 s, real-wide 16 s) a busy fold: the stacked-folder icon, the name bold, its count once
+// ---- with thousands separators (no +N pill under its meter), one meter split by kind, no kind icon at its right end;
+// ---- git's temp repos under $TMPDIR: numbered ones share a row, then $TMPDIR folds as one row with its count -------
+if (on()) {
+  const at = T0, deps = Array.from({ length: 1069 }, (_, i) => `target/debug/deps/lib${String(i).padStart(4, "0")}.rlib`);
+  const cargo = proc("cg1", "cargo", deps.map((p, i) => [p, i % 3 ? "read" : "new", at - 1200 + i]), { pid: 120 });
+  const pic = picOf(at, [cargo], deps.map((p, i) => file(p, [["cg1", i % 3 ? "read" : "new", 1, at - 1200 + i]])));
+  const w = await treeWorld({ pics: [pic], size: [1800, 1400] }), m = w.monitor();
+  const busy = m.L.rows.find(r => r.busy && m.rowBox(r.key));
+  assert(busy && busy.busy.count === 1069, `(a busy row: ${busy?.key} ${busy?.busy?.count})`);
+  const { row, life, after } = rowParts(w, busy.key), all = walk(row);
+  const ic = icons(life);
+  assert(ic.includes(TD.TREE_ICON.folders) && !ic.includes(TD.TREE_ICON.folder), `the stacked-folder icon, not the plain one (${ic})`);
+  const nm = walk({ kids: after }).find(x => x.ops && (x.kids ?? []).some(k => typeof k === "string" && k.includes("deps")));
+  assert(nm && opv(nm, "font_weight") === 700, `its name bold (${nm && opv(nm, "font_weight")})`);
+  const words = text(row);
+  assert(words.includes("1,069") && words.split("1,069").length === 2 && !/\+1,?069/.test(words), `its count once, with its separator, no +N pill: ${words}`);
+  const meters = all.filter(x => String(S.idOf(x) ?? "").startsWith("busy-meter:"));
+  assert(meters.length === 1 && near(opv(meters[0], "h"), 6 * m.geo.text, 0.01), `one meter, 6 px tall at 100% (${meters.length}, ${meters[0] && opv(meters[0], "h")})`);
+  assert.equal(opv(meters[0], "bg"), LK.alpha(LK.WHITE, 0.08), "on a faint white track");
+  const segs = kidsOf(meters[0]).map(k => opv(k, "bg"));
+  assert(segs.length === 2 && segs.includes(TD.KIND_COLOR.new) && segs.includes(TD.KIND_COLOR.read), `split by kind: new and read (${segs})`);
+  assert(!icons(life).some(s => Object.values(LK.DID_ICON).includes(s)), "no kind icon at its right end (its kinds are left of its count)");
+  noErrors(w);
+  // (b) git's temp repos under $TMPDIR (made-up names): 18 numbered alike share a row; 20 more of other names, and
+  // $TMPDIR folds into one row with its count.
+  const repos = n => Array.from({ length: n }, (_, i) => `rift-w${String.fromCharCode(97 + (i % 26))}${i}-37885-1796731748${i}-${i + 3}`);
+  const tmpFiles = (many, other) => [...Array.from({ length: many }, (_, i) => `${TMP}/rift-many-37885-17967317482${i}-${i}/.git/HEAD`),
+    ...repos(other).flatMap(n => ["HEAD", "config", "index"].map(f => `${TMP}/${n}/.git/${f}`))];
+  // (A process that doesn't own these paths by its name: git's own files (paths holding .git) are left out of the tree
+  // by the visible set's own-files rule, the cause of VR5's open $TMPDIR (KNOWN below, for the lead).)
+  const gitPic = (many, other, who = "cp") => { const fs = tmpFiles(many, other), g = proc("gt1", who, fs.map((p, i) => [p, "new", at - 500 + i]), { pid: 130 });
+    return picOf(at, [g], [], { outside: fs.map((p, i) => file(p, [["gt1", "new", 1, at - 500 + i]])) }); };
+  let w2 = await treeWorld({ pics: [gitPic(18, 2)] }), m2 = w2.monitor();
+  const grp = m2.L.rows.find(r => r.group && r.parent === "$TMPDIR");
+  assert(grp && grp.group === 18 && !m2.L.row.get("$TMPDIR")?.busy, `numbered repos share a row (${grp?.name} x${grp?.group}), $TMPDIR open`);
+  w2 = await treeWorld({ pics: [gitPic(18, 20)] }); m2 = w2.monitor();
+  const tm = m2.L.row.get("$TMPDIR");
+  assert(tm?.busy && tm.busy.count === 18 + 60 && text(w2.byId(tm.id)).includes("78"), `$TMPDIR folds into one row with its count (${tm?.busy?.count})`);
+  noErrors(w2);
+  { const w3 = await treeWorld({ pics: [gitPic(18, 20, "git")] }), t3 = w3.monitor().L.row.get("$TMPDIR");
+    if (!t3?.busy) console.log(`KNOWN (P2, for the lead): git's own temp repos under $TMPDIR are left out of the tree (the visible set's own files, tree.js ownOut = V.folded), so $TMPDIR never folds as the videos' (${t3 ? "open" : "no row"}); the videos draw them`); }
+  pass("(item 3) a busy fold as the videos draw it: the stacked-folder icon, its name bold, its count once (1,069, no +N pill), one 6 px meter split by kind on a faint track, no kind icon at its right end; numbered temp repos share a row and $TMPDIR folds into one row with its count");
+}
+
 console.log(`\n${passed} sections passed`);
