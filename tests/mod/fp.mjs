@@ -158,7 +158,8 @@ if (on()) {
   await rowClick(w, key);
   assert.equal(w.h.shared.get(K)?.[key], false, "a second click: closed");
   assert(m.L.row.get(key)?.open === false && !m.L.rows.some(r => r.parent === key || members.has(r.key)), "one row again, its folders gone");
-  await w.frame();
+  // ((P4) They fold back under the row above them first (rowmove.js LEAVE_MS), then go.)
+  await w.frame(400);
   assert(!kids.some(r => w.byId(r.id)), "and not drawn");
   noErrors(w);
   pass(`the monitor: a click on ${GROUP} opens it (written under its key in comet.tree.open.<space>), its folders laid out and drawn under it, its chevron down, its words "close it"; a folder in it opens by its own click; a second click closes the group, its folders gone`);

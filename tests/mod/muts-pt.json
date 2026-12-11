@@ -290,14 +290,14 @@
  [
   "PT49 tree rows without their fade",
   "treedraw.js",
-  ".opacity(Math.max(0, Math.min(1, fade(\"row\", r.key)))).transition(\"opacity\", POINT_FADE);",
-  ".opacity(Math.max(0, Math.min(1, fade(\"row\", r.key))));"
+  "* (mo ? mo.o : 1)))).transition(\"opacity\", mo?.tr ?? POINT_FADE);",
+  "* (mo ? mo.o : 1))));"
  ],
  [
   "PT50 meters without their fade",
   "treedraw.js",
-  "    if (ui.springs !== false) el = glided(el.spring(\"width\", METER_SPRING).spring(\"top\", ROW_SPRING), Boolean(G.glides), \"left\");\n    if (typeof ui.fade === \"function\") el = el.transition(\"opacity\", POINT_FADE);\n",
-  "    if (ui.springs !== false) el = glided(el.spring(\"width\", METER_SPRING).spring(\"top\", ROW_SPRING), Boolean(G.glides), \"left\");\n"
+  "    if (typeof ui.fade === \"function\" || mo) el = el.transition(\"opacity\", mo?.tr ?? POINT_FADE);\n",
+  ""
  ],
  [
   "PT51 far bands not faded",

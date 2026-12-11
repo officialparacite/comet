@@ -1,0 +1,92 @@
+[
+ [
+  "comment only (must survive)",
+  "rowmove.js",
+  "// Pure: no Herdr calls (list.js keeps one RowMove, treedraw.js draws by it, tests/mod/p4.mjs checks it).",
+  "// Pure, no Herdr calls (list.js keeps one RowMove, treedraw.js draws by it, tests/mod/p4.mjs checks it)."
+ ],
+ [
+  "P4-1 a leaving row vanishes at once (not drawn while it folds back)",
+  "rowmove.js",
+  "      if (e.until <= now) continue;\n      const go = now >= e.from;",
+  "      if (e.until > -Infinity) continue;\n      const go = now >= e.from;"
+ ],
+ [
+  "P4-2 a coming row drawn at its place and full at once (no render at 0 first)",
+  "rowmove.js",
+  "    if (e && now < e.at + LATER_MS) { if (this.given.get(key)",
+  "    if (e && now < e.at) { if (this.given.get(key)"
+ ],
+ [
+  "P4-3 the kept rows move at once while the new rows wait a render",
+  "rowmove.js",
+  "    if (now < this.due && this.given.has(key)) return",
+  "    if (false && now < this.due && this.given.has(key)) return"
+ ],
+ [
+  "P4-4 a leaving row fades in its old place while the rows below close up over it",
+  "rowmove.js",
+  "      const to = stays == null ? 0 : at.get(stays).y, old",
+  "      const to = p.y, old"
+ ],
+ [
+  "P4-5 a coming row starts at its own place, not under the row above it",
+  "rowmove.js",
+  "      this.enter.set(k, { at: now, start: a ?? at.get(k).y });",
+  "      this.enter.set(k, { at: now, start: at.get(k).y });"
+ ],
+ [
+  "P4-6 the rows on their way drawn over the rest",
+  "treedraw.js",
+  ".children(back.length ? [...back, ...kids] : kids);",
+  ".children(back.length ? [...kids, ...back] : kids);"
+ ],
+ [
+  "P4-7 a leaving row's fold lasts no time",
+  "rowmove.js",
+  "export const LEAVE_MS = 300, ENTER_MS = POINT_MS;",
+  "export const LEAVE_MS = 1, ENTER_MS = POINT_MS;"
+ ],
+ [
+  "P4-8 no timer for the motion's next render (new rows left at 0)",
+  "list.js",
+  "    if (cx) this.moveNext(cx);",
+  "    if (cx && false) this.moveNext(cx);"
+ ],
+ [
+  "P4-9 a leaving row's fade never given (it stays bright while it folds)",
+  "rowmove.js",
+  "out.push({ key, row: e.row, place: e.place, y: go ? e.to : e.place.y, o: go ? 0 : 1,",
+  "out.push({ key, row: e.row, place: e.place, y: go ? e.to : e.place.y, o: 1,"
+ ],
+ [
+  "P4-10 a row's share of its level ignored (coming rows full at once)",
+  "treedraw.js",
+  "(typeof fade === \"function\" ? fade(\"row\", r.key) : 1) * (mo ? mo.o : 1)))).transition(\"opacity\", mo?.tr ?? POINT_FADE);",
+  "(typeof fade === \"function\" ? fade(\"row\", r.key) : 1)))).transition(\"opacity\", mo?.tr ?? POINT_FADE);"
+ ],
+ [
+  "P4-11 a coming row drawn at its place (its start ignored)",
+  "treedraw.js",
+  "    if (mo) { row.move = mo; row.y = mo.y / z; }",
+  "    if (mo) { row.move = mo; }"
+ ],
+ [
+  "P4-12 the layout before's rows wait for ripples again",
+  "list.js",
+  "if (!(t > F.now) || k === pin || shown?.has(k)) continue;",
+  "if (!(t > F.now) || k === pin) continue;"
+ ],
+ [
+  "P4-13 the motion stepped on places made inside the flow's take",
+  "list.js",
+  "    if (!this.moved && (L?.mode !== \"tree\" || !this.m.flow || this.m.flow.took === L)) {",
+  "    if (!this.moved) {"
+ ],
+ [
+  "P4-14 a coming row's start where its anchor was, not where it's drawn then",
+  "rowmove.js",
+  "      const a = above == null ? undefined : this.drawnAt(above, now + LATER_MS) ?? was(above);",
+  "      const a = above == null ? undefined : was(above);"
+ ]
+]

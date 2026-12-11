@@ -1,0 +1,214 @@
+// Polish part P4 (round 2): the motion bugs part VR5 found in the real app (compare-cloud/r2b/findings.md), each checked
+// on the real mod in the strict stub with Herdr's native motion modelled (a row's top on its spring, opacity transitions:
+// v0.1.21 apply_motion, as screen.js Glide solves it). Each section fails on M6's checkpoint 5aedcb1 (or on a planted bug:
+// tests/mod/muts-p4.json). Made-up names only; section 1b plays the round 2 reel when P4_REEL names its folder (else the
+// owner's scratch copy, when there; else it says SKIP).
+//   node tests/mod/p4.mjs        (P4_ONLY=N: one section; COMET_MOD=<a mod folder>: the planted bugs' copy)
+process.env.TZ = "UTC";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { homedir } from "node:os";
+import { world, S, op, opv, text, loadMod, modFile } from "./harness.mjs";
+
+const ONLY = process.env.P4_ONLY ? Number(process.env.P4_ONLY) : null;
+let section = 0, passed = 0;
+const on = () => { ++section; return ONLY === null || ONLY === section; };
+const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
+const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
+const kidsOf = n => (n?.kidsResolved ?? n?.kids ?? []).filter(k => k && typeof k === "object");
+const mod = await loadMod(), main = mod.main;
+const TD = await import(modFile("treedraw"));
+
+// ---- made-up places and pictures (merge-r2b's shapes): a space "sp" at ~/w/sp, its processes and files ----------------
+const T0 = 1_800_000_000_000, HOME = "/Users/o", TMP = "/private/var/folders/xy/T", SPF = `${HOME}/w/sp`;
+const herdrSpace = (id, name, folder) => ({ id, index: 1, name, named: true, folder, machine: null, branch: null, active: true, status: null,
+  tabs: [{ id: `tab-${id}`, index: 1, name: "1", active: true }] });
+const SP = herdrSpace("sp", "sp", SPF);
+const proc = (id, name, files, o = {}) => ({ id, name, argv: [name, ...(o.args ?? [])], parent: o.parent ?? null, running: o.running ?? true, started: o.started ?? T0 - 5000,
+  ended: o.ended ?? null, count: 1, at: files.at(-1)?.[0] ?? null, files: files.map(f => [f[0], 1, f[2]]), terminal: o.terminal ?? "t9", pid: o.pid ?? 100 });
+const file = (path, who) => ({ path, did: who.at(-1)[1], last: Math.max(...who.map(w => w[3])), score: 1, who });
+const picOf = (seq, at, procs, files, outside = []) => ({ comet: 1, kind: "picture", seq, at, space: { id: "sp", name: "sp", folder: SPF, home: HOME, tmp: TMP, always: false, open: true },
+  procs, files, outside, alerts: [], unseen: 0, missed: 0, hidden_reads: 0 });
+// A: cargo reads src/a..f.rs. B (1 s on): rift also makes 20 files in $TMPDIR/undo/ (rows above the space's: "$" sorts first).
+// C (2 s on): rift's files gone (deleted, then their rows' life), cargo reads 8 outputs in target/debug/build/x/ (rows below).
+const SRC = ["a", "b", "c", "d", "e", "f"].map(n => `src/${n}.rs`), UNDO = Array.from({ length: 20 }, (_, i) => `$TMPDIR/undo/p${String(i).padStart(2, "0")}.diff`);
+const OUTS = Array.from({ length: 8 }, (_, i) => `target/debug/build/x/out${i}`);
+const sceneA = (at = T0) => {
+  const c = proc("c1", "cargo", SRC.map((p, i) => [p, "read", at - 400 + i]));
+  return picOf(1, at, [c], SRC.map((p, i) => file(p, [["c1", "read", 1, at - 400 + i]])));
+};
+const sceneB = (at = T0 + 1000) => {
+  const c = proc("c1", "cargo", SRC.map((p, i) => [p, "read", at - 1400 + i])), r = proc("r1", "rift", UNDO.map((p, i) => [p, "new", at - 300 + i]), { pid: 101 });
+  return picOf(2, at, [c, r], SRC.map((p, i) => file(p, [["c1", "read", 1, at - 1400 + i]])), UNDO.map((p, i) => file(p, [["r1", "new", 1, at - 300 + i]])));
+};
+const sceneC = (at = T0 + 2000) => {
+  const c = proc("c1", "cargo", [...SRC.map((p, i) => [p, "read", at - 2400 + i]), ...OUTS.map((p, i) => [p, "write", at - 200 + i])]);
+  return picOf(3, at, [c, proc("r1", "rift", [], { pid: 101, running: false, ended: at - 500 })], [...SRC.map((p, i) => file(p, [["c1", "read", 1, at - 2400 + i]])),
+    ...OUTS.map((p, i) => file(p, [["c1", "write", 1, at - 200 + i]]))]);
+};
+const treeWorld = async (o = {}) => {
+  main.forgetHistories?.();
+  const w = await world({ spaces: [SP], pics: o.pics ?? [sceneA()], map: "tree", whole: false, pin: false, first: true, history: o.history ?? 300, size: o.size ?? [1800, 1100],
+    shared: { "comet.safety": false, ...(o.shared ?? {}) } });
+  await w.frame(5);
+  for (let i = 0; i < 120 && w.monitor().flow?.moving?.(w.monitor().flow.now); i++) await w.frame(16);
+  await w.frame(1200);
+  return w;
+};
+
+// ---- Herdr's native motion, modelled (v0.1.21 materialize.rs apply_motion; gpui-base motion::spring, damping 1): a new
+// element takes its first value at once; a later target springs (top: ROW_SPRING) or transitions (opacity: its policy,
+// linear) from where it is drawn then, keeping its speed. Fed each render's rows (tree-rows' children, by id).
+class Motion {
+  constructor() { this.el = new Map(); this.w = 2 * Math.PI * 1000 / TD.ROW_SPRING.response; }
+  topAt(m, t) { const s = Math.max(0, t - m.at) / 1000; return m.to + (m.c1 + m.c2 * s) * Math.exp(-this.w * s); }
+  speedAt(m, t) { const s = Math.max(0, t - m.at) / 1000; return (m.c2 - this.w * (m.c1 + m.c2 * s)) * Math.exp(-this.w * s); }
+  opAt(o, t) { if (!(o.dur > 0)) return o.to; const k = Math.max(0, Math.min(1, (t - o.at - o.delay) / o.dur)); return o.from + (o.to - o.from) * k; }
+  see(nodes, t) {
+    const seen = new Set();
+    nodes.forEach((n, z) => {
+      const id = S.idOf(n), y = opv(n, "top") ?? 0, o = opv(n, "opacity") ?? 1, tr = (n.ops ?? []).find(x => x[0] === "transition" && x[1] === "opacity")?.[2];
+      const spring = (n.ops ?? []).some(x => x[0] === "spring" && x[1] === "top"), m = this.el.get(id);
+      seen.add(id);
+      if (!m) { this.el.set(id, { id, z, h: opv(n, "h") ?? 0, top: { to: y, c1: 0, c2: 0, at: t }, op: { from: o, to: o, at: t, dur: 0, delay: 0 }, name: text(n) }); return; }
+      m.z = z; m.h = opv(n, "h") ?? m.h;
+      if (y !== m.top.to) { if (spring) { const x = this.topAt(m.top, t), v = this.speedAt(m.top, t), c1 = x - y; m.top = { to: y, c1, c2: v + this.w * c1, at: t }; } else m.top = { to: y, c1: 0, c2: 0, at: t }; }
+      if (o !== m.op.to) { const dur = typeof tr === "number" ? tr : tr?.duration ?? 0; m.op = { from: this.opAt(m.op, t), to: o, at: t, dur, delay: tr?.delay ?? 0 }; }
+    });
+    for (const id of [...this.el.keys()]) if (!seen.has(id)) this.el.delete(id);
+  }
+  at(t) { return [...this.el.values()].map(m => ({ id: m.id, key: m.id.slice(4), z: m.z, y: this.topAt(m.top, t), h: m.h, o: this.opAt(m.op, t), name: m.name })); }
+}
+// The list's rows as drawn: tree-rows' row elements.
+const rowEls = w => kidsOf(w.byId("tree-rows")).filter(n => (S.idOf(n) ?? "").startsWith("row:"));
+// CHANGE() (a picture handed to the monitor), then the list's rows over MS, every STEP ms: CHECK(rows as drawn then, t,
+// the layouts before and after) on each. The motion is seen from the rows drawn before the change on.
+const watch = async (w, change, ms, check, step = 8) => {
+  const M = new Motion(), m = w.monitor(), A = m.L;
+  M.see(rowEls(w), w.h.clock);
+  change();
+  for (let t = 0; t <= ms; t += step) {
+    await w.frame(t ? step : 1);
+    M.see(rowEls(w), w.h.clock);
+    check(M.at(w.h.clock), t, A, m.L);
+  }
+};
+
+// Rows drawn over each other at T: pairs of rows both showing (opacity over 0.1) whose boxes overlap by over 2 px, but
+// for a row coming in or leaving (BACK) with another such row or with the row above it that stays (ANCHOR: it unfolds out
+// from under it, or folds back under it, as the reference's rows do).
+const anchorsOf = (A, B) => {
+  const a = (A?.rows ?? []).map(r => r.key), b = (B?.rows ?? []).map(r => r.key), inA = new Set(a), inB = new Set(b), out = new Map();
+  let up = null;
+  for (const k of b) { if (inA.has(k)) up = k; else out.set(k, up); }
+  up = null;
+  for (const k of a) { if (inB.has(k)) up = k; else out.set(k, up); }
+  return out;
+};
+function overlaps(rows, anchor, back) {
+  const vis = rows.filter(r => r.o > 0.1).sort((a, b) => a.y - b.y), out = [];
+  for (let i = 0; i < vis.length; i++) for (let j = i + 1; j < vis.length && vis[j].y < vis[i].y + vis[i].h - 2; j++) {
+    const a = vis[i], b = vis[j];
+    if ((back.has(a.key) && back.has(b.key)) || (back.has(a.key) && anchor.get(a.key) === b.key) || (back.has(b.key) && anchor.get(b.key) === a.key)) continue;
+    out.push(`${a.key || "(space)"} (o ${a.o.toFixed(2)}) and ${b.key || "(space)"} (o ${b.o.toFixed(2)}) ${Math.round(a.y + a.h - b.y)} px`);
+  }
+  return out;
+}
+// The change from layout A to B: the rows coming in and leaving.
+const backOf = (A, B) => { const a = new Set((A?.rows ?? []).map(r => r.key)), b = new Set((B?.rows ?? []).map(r => r.key)), s = new Set();
+  for (const k of a) if (!b.has(k)) s.add(k); for (const k of b) if (!a.has(k)) s.add(k); return s; };
+// The holes in the list down to the space row at T: a gap over three rows between rows showing (opacity over 0.02), above
+// the space row's top as drawn (or the viewport's bottom). (The fine burst's collapse was 22 rows; a ripple's waves opening
+// the list one after another leave up to two rows open for a frame or two while their rows start out at 0.)
+function holes(rows, spaceKey, bottom, rowH) {
+  const sp = rows.find(r => r.key === spaceKey), end = Math.min(bottom, sp ? sp.y : bottom), vis = rows.filter(r => r.o > 0.02 && r.y < end).sort((a, b) => a.y - b.y), out = [];
+  let reach = vis.length ? vis[0].y : end;
+  for (const r of vis) { if (r.y - reach > 3 * rowH) out.push(`${Math.round(r.y - reach)} px above ${r.key || "(space)"}`); reach = Math.max(reach, r.y + r.h); }
+  if (sp && sp.y < bottom && end - reach > 3 * rowH) out.push(`${Math.round(end - reach)} px above the space row`);
+  return out;
+}
+const spaceKeyOf = L => (L?.rows ?? []).find(r => r.space != null && !r.pinned)?.key;
+const hasRoots = L => (L?.rows ?? []).some(r => r.pinned) && (L?.rows ?? []).filter(r => r.space != null && !r.pinned).length === 1;
+
+// ---- 1. (item 1, the fine burst 14.8-15.2) no row is ever drawn over another: rows coming in above the space's (a folder
+// ---- of 20 new files) and leaving again while new rows come in below; every 8 ms for 0.9 s after each picture -------
+if (on()) {
+  const w = await treeWorld(), m = w.monitor();
+  for (const [pic, what] of [[sceneB(), "20 rows come in above the space's"], [sceneC(), "they leave, 8 rows come in below"]]) {
+    const bad = [];
+    let came = 0;
+    await watch(w, () => w.core.push(pic), 900, (rows, t, A, B) => {
+      const anchor = anchorsOf(A, B), back = backOf(A, B);
+      came = Math.max(came, back.size);
+      // (A row coming in or leaving while it's on its way is drawn behind every other row: before them in tree-rows.)
+      const order = rows.slice().sort((a, b) => a.z - b.z), firstKept = order.findIndex(r => !back.has(r.key) && r.o > 0.99);
+      if (t < 200 && firstKept >= 0 && order.slice(firstKept).some(r => back.has(r.key) && r.o < 0.99)) bad.push(`${t} ms: a row on its way drawn over the rest`);
+      if (process.env.P4_DBG && t % 80 === 0) console.log(t, rows.filter(r => r.o > 0.1).sort((a, b) => a.y - b.y).map(r => `${(r.key || "sp").slice(-12)}@${Math.round(r.y)}`).join(" "));
+      for (const x of overlaps(rows, anchor, back)) bad.push(`${t} ms: ${x}`);
+    });
+    assert(came >= 8, `${what}: rows came and went (${came})`);
+    // (Then every row placed is drawn at its place at full strength: nothing left at 0 or away from its place.)
+    const P = m.list.places(), stuck = rowEls(w).filter(n => { const k = S.idOf(n).slice(4), p = P.at.get(k); return !p || Math.abs((opv(n, "top") ?? 0) - p.y) > 0.5 || (opv(n, "opacity") ?? 1) < 1; });
+    assert.equal(stuck.length, 0, `${what}: rows left on their way after 0.9 s: ${stuck.slice(0, 3).map(n => S.idOf(n)).join(", ")}`);
+    assert.equal(bad.length, 0, `${what}: rows drawn over each other (${bad.length}): ${bad.slice(0, 3).join("; ")}`);
+    noErrors(w);
+  }
+  pass("(P4, item 1) no row is ever drawn over another: rows coming in unfold from under the row above them and leaving rows fold back under it, the rest gliding with them (Herdr's motion modelled every 8 ms)");
+}
+
+// ---- 2. (item 2, the fine burst at 15.24) the tree never collapses: `/` and the space row stay in every layout, and
+// ---- while rows leave above the space row and new ones come in below, no hole opens in the list above it -------------
+if (on()) {
+  const w = await treeWorld(), m = w.monitor();
+  assert(hasRoots(m.L), "at the start: `/` and one space row");
+  w.core.push(sceneB());
+  await w.frame(1);
+  await w.frame(1200);
+  assert(hasRoots(m.L), "with $TMPDIR's rows: `/` and one space row");
+  const G = m.list.geo(), bad = [], key = spaceKeyOf(m.L);
+  await watch(w, () => w.core.push(sceneC()), 900, (rows, t, A, B) => {
+    assert(hasRoots(B), `${t} ms: \`/\` and one space row`);
+    for (const x of holes(rows, key, G.tree.h, G.rowH)) bad.push(`${t} ms: ${x}`);
+  });
+  assert.equal(bad.length, 0, `a hole in the list above the space row (${bad.length}): ${bad.slice(0, 3).join("; ")}`);
+  noErrors(w);
+  pass("(P4, item 2) `/` and the space row stay in every layout, and no hole opens above the space row while rows leave above it and come in below (the rows leaving fold up with the list)");
+}
+
+// ---- 1b. (items 1 and 2 on the round 2 reel: the pictures the rig's fine run took at 13.5, 14.3 and 14.7 s) $TMPDIR/
+// ---- opens 36 rows above `~/` (14.3), then folds while build/ opens below the space (14.7): no row over another, no hole
+const REEL = process.env.P4_REEL ?? join(homedir(), ".local/state/comet-dev/vr/reels/mac-scene-r2");
+const reelPic = (i, at) => {
+  const P = JSON.parse(readFileSync(join(REEL, `${String(i).padStart(3, "0")}.json`), "utf8")), d = at - P.at;
+  const shift = o => Array.isArray(o) ? o.map(shift) : o && typeof o === "object" ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, shift(v)])) : typeof o === "number" && Math.abs(o - P.at) < 30 * 86400000 ? o + d : o;
+  return { ...shift(P), seq: i + 1, at, comet: 1, kind: "picture" };
+};
+if (on()) {
+  if (!existsSync(join(REEL, "146.json"))) console.log(`SKIP: the round 2 reel's pictures (${REEL}) aren't here: P4_REEL names their folder`);
+  else {
+    main.forgetHistories?.();
+    const RS = { ...herdrSpace("sp3f1c9a7e5b2d4f6081a3c5e7d9b1f2a4", "rift", "/Users/me/Repos/rift") };
+    const w = await world({ spaces: [RS], pics: [], map: "tree", whole: false, pin: false, first: true, history: 300, size: [2016, 1085], shared: { "comet.safety": false } });
+    w.core.e8 = true;
+    const m = w.monitor();
+    w.core.push(reelPic(134, w.h.clock));
+    await w.frame(5); await w.frame(1500);
+    const G = m.list.geo();
+    for (const i of [142, 146]) {
+      const bad = [];
+      let key = spaceKeyOf(m.L);
+      if (process.env.P4_DBG) { const mv = m.list.rowMove, t0 = mv.take.bind(mv); mv.take = (r, P, now, same, L) => { t0(r, P, now, same, L); console.log(`take @${now - w.h.clock} placed ${r.length} enter ${mv.enter.size} due ${mv.due - now}`); }; }
+      await watch(w, () => w.core.push(reelPic(i, w.h.clock)), 900, (rows, t, A, B) => {
+        if (process.env.P4_DBG && i === 142 && t <= 240 && t % 16 === 0) console.log(t, rows.filter(r => /^(~|\$TMPDIR|\$TMPDIR\/rift-(gone|test|real)[^/]*)$/.test(r.key)).map(r => `${r.key.slice(-14)}@${Math.round(r.y)}/o${r.o.toFixed(2)}`).join(" "));
+        assert(hasRoots(B), `picture ${i}, ${t} ms: \`/\` and one space row`);
+        for (const x of overlaps(rows, anchorsOf(A, B), backOf(A, B))) bad.push(`${t} ms: ${x}`);
+        for (const x of holes(rows, key, G.tree.h, G.rowH)) bad.push(`${t} ms: ${x}`);
+      });
+      assert.equal(bad.length, 0, `picture ${i}: rows over each other or a hole (${bad.length}): ${bad.slice(0, 3).join("; ")}`);
+      noErrors(w);
+    }
+    pass("(P4, items 1 and 2) the round 2 reel's pictures 134, 142, 146 (the rig's fine run): $TMPDIR's 36 rows come in above `~/` and fold back while build/ opens below the space, no row drawn over another, no hole above the space row, `/` and the space row in every layout");
+  }
+}
+console.log(`p4: ${passed} passed`);
