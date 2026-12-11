@@ -306,7 +306,10 @@ if (obsolete2b("pt.mjs: far out, the tree's bands take their rows' levels (the f
   // ((R2F-c) Round 2's rows: with E8's exact files and T2's row life, Cargo.toml, Cargo.lock, README.md and DESIGN.md
   // (read 13.8 s before the scene's end) have no rows by then; touched a second before it, they're the live rows the holds
   // keep, as the boxes were.)
-  const heldPic = () => { const p = lastPic(); for (const e of p.files) if (["Cargo.toml", "Cargo.lock", "README.md", "DESIGN.md"].includes(e.path)) { e.last = p.at - 1000; e.who = (e.who ?? []).map(x => [x[0], x[1], x[2], p.at - 1000]); } return p; };
+  // ((R2F-e) History off (round 2; R2F-e item 2): an ended process is listed only until its hue is freed, KEEP_MS after it
+  // ended: nvim (ended 12.6 s before the scene's last picture) ends 1 s before it here, so it's listed when the hold starts.)
+  const heldPic = () => { const p = lastPic(); for (const e of p.files) if (["Cargo.toml", "Cargo.lock", "README.md", "DESIGN.md"].includes(e.path)) { e.last = p.at - 1000; e.who = (e.who ?? []).map(x => [x[0], x[1], x[2], p.at - 1000]); }
+    p.procs.find(x => x.id === "37300@1796731734001/nvim").ended = p.at - 1000; return p; };
   const w = await treeWorld({ pics: [heldPic()] }), m = w.monitor();
   const ids = () => m.D.procs.map(p => String(p.id)), paths = () => m.F.rows.map(r => r.path);
   // (The next picture: the one taken last, a second on, changed by F.)

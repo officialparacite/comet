@@ -278,8 +278,8 @@
  [
   "PT47 the comet list not held in describe",
   "main.js",
-  "D.procs = this.procsHeld(D.procs); this.histDescribe(D);",
-  "this.histDescribe(D);"
+  "D.procs = this.procsHeld(this.endedGo(D.procs)); this.histDescribe(D);",
+  "D.procs = this.endedGo(D.procs); this.histDescribe(D);"
  ],
  [
   "PT48 the files list not held",

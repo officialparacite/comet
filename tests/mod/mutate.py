@@ -63,6 +63,8 @@ LIST_SUITES = {"muts-ft.json": "tree.mjs", "muts-ff.json": "flow.mjs", "muts-fi.
                # ((M6) The finish parts' merge and joins: tests/mod/merge-r2b.mjs.)
                "muts-merge-r2b.json": "merge-r2b.mjs"}
 LIST_SUITES["muts-ff.json"] = "f2.mjs"
+# ((R2F-e) The tree-mode bugs B2-Y's moved checks found: tests/mod/r2fe.mjs.)
+LIST_SUITES["muts-r2fe.json"] = "r2fe.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 MSG = 220
 

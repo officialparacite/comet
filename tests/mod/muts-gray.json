@@ -17,7 +17,7 @@
  ["G15 a gray field's resting dots green", "draw.js", "out.push(window.paint_path(p.build(), f.gray ? DEAD_DOT : FIELD_REST)", "out.push(window.paint_path(p.build(), FIELD_REST)"],
  ["G16 a gray field's ground and border as a live one's", "draw.js", "    .border_color(f.gray ? DEAD_LINE : alpha(f.color, 0.2 + 0.35 * (f.s ?? 0)));", "    .border_color(alpha(f.color, 0.2 + 0.35 * (f.s ?? 0)));"],
  ["G17 the button writes nothing", "filter.js", "toggleWhole(cx) { this.setDead(this.whole ? \"go\" : \"gray\", cx); }", "toggleWhole(cx) { }"],
- ["G18 this copy not laid out in the click", "filter.js", "    this.changed(DEAD_SAID[to], cx);", "    this.m.say(DEAD_SAID[to], cx);"],
+ ["G18 this copy not laid out in the click", "filter.js", "    this.changed(this.m.L?.mode === \"tree\" ? this.wholeTreeSaid(to) : DEAD_SAID[to], cx);", "    this.m.say(this.m.L?.mode === \"tree\" ? this.wholeTreeSaid(to) : DEAD_SAID[to], cx);"],
  ["G19 never the whole space", "filter.js", "get whole() { return this.dead() === \"gray\"; }", "get whole() { return false; }"],
  ["G20 another copy's change not drawn", "main.js", "    if (deadKey !== this.deadKey) { this.deadKey = deadKey; if (this.pic || this.look)", "    if (false) { this.deadKey = deadKey; if (this.pic || this.look)"],
  ["G21 no Look item", "main.js", "  { id: \"dead\", kind: \"choice\", label: \"Dead boxes\" },\n", ""],

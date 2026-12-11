@@ -410,7 +410,7 @@
  [
   "3 a part gone from the map keeps its words",
   "main.js",
-  "    this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more|else|score|top-path|top-kind|kind-menu|top-tab|top-tab-x):|band$|top-tab-more$|strip$|smore$|nest-(fewer|value|more)$|count-(fewer|value|more)$|zoom-(out|level|in|fit)$|top-(missed|alerts|find|find-clear|whole|track|track-x)$)/.test(h.el) || here.has(h.el));\n",
+  "    this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more|else|score|row|top-path|top-kind|kind-menu|top-tab|top-tab-x):|band$|top-tab-more$|strip$|smore$|nest-(fewer|value|more)$|count-(fewer|value|more)$|zoom-(out|level|in|fit)$|top-(missed|alerts|find|find-clear|whole|track|track-x)$)/.test(h.el) || here.has(h.el));\n",
   ""
  ],
  [

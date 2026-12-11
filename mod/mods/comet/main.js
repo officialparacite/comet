@@ -69,6 +69,7 @@ import { see as lookSee, HEADER_BG } from "./look.js";
 import { BG, FG, DIM, AMBER, U, GAP, EDGE, INSP_W, INSP_LEAST, INSP_MOST, MAP_MIN, PANE_SIDE, FADE_MS, PANE_EDGE, PANE_TOP_H, PANE_HINT_H, TOP_H, HINT_H, STRIP_H, STRIP_MT, STRIP_BORDER, tilde, baseName, parentOf, num, SEE_NODES, SEE_PANELS, SEES, seeOf } from "./look.js";
 // (FS) Tint: a light milky wash over the see-through fills (shared comet.see.tint, on at first).
 import { SEE_TINT, tintOf, setTint } from "./look.js";
+import { KEEP_MS } from "./look.js";
 // (C2, round 2) The kind chips coloured, the Row life stepper, the round 2 settings; several spaces in one view.
 import { alpha } from "./look.js";
 // ((M5) The stepper reads comet.rowlife by its own steps (chips.js: a value off its steps shows as 10 s); the tree and the
@@ -389,6 +390,8 @@ export class Monitor {
     this.canvas = new Canvas(this);
     // ((L2) Tree mode's screen: the list, its scroll, the strips (list.js).)
     this.list = new List(this);
+    // ((R2F-e) Its follow on the crosshair, the ⚠ chip's alert row held: r2feInit.)
+    this.r2feInit();
     this.top = cx.new(TopPart, { key: this.pk });
     this.map = cx.new(MapPart, { key: this.pk });
     this.insp = cx.new(InspPart, { key: this.pk });
@@ -918,7 +921,15 @@ export class Monitor {
     for (const x of this.tabsDrawn ?? []) here.add(x);
     // ((FTop2) The "…" button gone (the bar wide enough again): its words let go.)
     if (!this.overGone?.length) this.hovers = this.hovers.filter(h => h.el !== "top-overflow");
-    this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more|else|score|top-path|top-kind|kind-menu|top-tab|top-tab-x):|band$|top-tab-more$|strip$|smore$|nest-(fewer|value|more)$|count-(fewer|value|more)$|zoom-(out|level|in|fit)$|top-(missed|alerts|find|find-clear|whole|track|track-x)$)/.test(h.el) || here.has(h.el));
+    this.hovers = this.hovers.filter(h => !/^((file|dir|out|core|tag|more|else|score|row|top-path|top-kind|kind-menu|top-tab|top-tab-x):|band$|top-tab-more$|strip$|smore$|nest-(fewer|value|more)$|count-(fewer|value|more)$|zoom-(out|level|in|fit)$|top-(missed|alerts|find|find-clear|whole|track|track-x)$)/.test(h.el) || here.has(h.el));
+    // ((R2F-e) A tree row's hover goes with its row (`row:` above; L.order is the tree's rows): the engine stopped, the
+    // map gone, its words with it. The list's row under the pointer let go too, so the row back under it later says
+    // its words again.)
+    this.rowLetGo();
+  }
+  rowLetGo() {
+    const hot = this.list?.hot;
+    if (hot && !(this.L?.row instanceof Map && this.L.row.has(hot.key))) this.list.hot = null;
   }
   // Rebuilds the parts named (each a nested view) and keeps the fades going.
   // The Inspector's words are worked out here, not in its render.
@@ -1225,7 +1236,7 @@ export class Monitor {
       "top-gear": { label: "Settings", icon: ICON.gear, hint: { kind: "gear" }, run: cx => a.settings(cx) },
       "top-look": { label: "Look", icon: ICON.palette, hint: { kind: "look" }, run: cx => a.look(cx) },
       "top-mark": { label: "Watch always", icon: ICON.pin, lit: Boolean(on), hint: { kind: "mark" }, run: cx => a.mark(cx) },
-      "top-follow": { label: "Follow", icon: ICON.crosshair, lit: Boolean(this.canvas?.followOn), hint: { kind: "follow" }, run: cx => a.follow(cx) },
+      "top-follow": { label: "Follow", icon: ICON.crosshair, lit: this.followOn(), hint: { kind: "follow" }, run: cx => a.follow(cx) },
       "top-dock": { label: "Dock where?", icon: ICON.dock, hint: { kind: "dock" }, run: cx => a.dockMenu(cx) },
       kinds: { label: "Kinds", icon: ICON.eye, lit: Boolean(F.kinds), hint: { kind: "kinds-all" }, run: cx => F.openMenu(cx) },
       whole: { label: "Whole space", icon: ICON.expand, lit: Boolean(F.bar().whole), hint: { kind: "whole" }, run: cx => a.whole(cx) },
@@ -1667,7 +1678,49 @@ export class Monitor {
   }
   // (A2c) F and the crosshair: follow on or off, said on the hint line.
   toggleFollow(cx) {
+    // ((R2F-e) The tree: round 2's follow, the list's (treeFollow).)
+    if (this.list?.on()) { this.treeFollow(cx); return; }
     this.canvas.setFollow(!this.canvas.followOn, cx);
+  }
+  // ((R2F-e) Round 2's follow on the tree (list.js followTo: the list scrolls the least to keep the newest ripple's row in
+  // view, at most once every 0.8 s; it waits while you scroll, the "↓" at the tree's bottom brings it back): the crosshair
+  // turns it to wait or back on, lit while it follows. The list's scroll, the "↓" and its fit (a list that fits follows
+  // again) keep the crosshair's light in step: the top bar drawn again when it turns (followLight).)
+  r2feInit() {
+    const Li = this.list, sc = Li.scrolled.bind(Li), rd = Li.redraw.bind(Li), lay = this.treeLay;
+    Li.scrolled = cx => { sc(cx); this.followLight(); };
+    Li.redraw = cx => { rd(cx); this.followLight(); };
+    // (The ⚠ chip's alert row held while it's picked: alertUnfold.)
+    this.treeLay = (pic, now, T, vis, cx = null) => lay.call(this, pic, now, T, this.alertUnfold(vis, pic), cx);
+  }
+  followOn() { return this.list?.on() ? !this.list.scroll.waits : Boolean(this.canvas?.followOn); }
+  followLight() {
+    if (!this.list?.on()) return;
+    if (this.L?.mode === "tree") this.list.places();
+    const on = !this.list.scroll.waits;
+    if (on === this.followLit) return;
+    this.followLit = on;
+    this.top?.set_props({ key: this.pk });
+  }
+  treeFollow(cx) {
+    const Li = this.list, S = Li.scroll;
+    if (S.waits) {
+      S.resume();
+      const k = S.pending;
+      if (k != null) Li.followTo(k, cx); else Li.redraw(cx);
+      this.say("Follow: the list scrolls to keep the newest ripple in view (scrolling it yourself makes it wait)", cx);
+    } else {
+      S.waits = true;
+      Li.redraw(cx);
+      this.say("Follow waits: the list stays where it is (the crosshair or the \u2193 at its bottom follows again)", cx);
+    }
+    this.followLight();
+  }
+  // (Its words on the hint line.)
+  treeFollowHint() {
+    return !this.list.scroll.waits
+      ? { text: "Follow is on: the list scrolls to keep the newest ripple in view \u00b7 scrolling it yourself makes it wait", click: "stop following" }
+      : { text: "Follow waits: the list stays where it is \u00b7 on, it scrolls to keep the newest ripple in view", click: "follow" };
   }
   // (A2c) Follow turned on or off (WHY: "drag" or "scroll" when the owner's own move did it): the crosshair, and words.
   followSaid(on, why, cx) {
@@ -1813,10 +1866,55 @@ export class Monitor {
   alerts(cx) {
     const list = this.pic?.alerts ?? [];
     if (!list.length) { this.say("No alerts", cx); return; }
+    // ((R2F-e) The tree: the alert's own row (treeAlert).)
+    if (this.L?.mode === "tree") { this.treeAlert(cx); return; }
     const a = [...list].sort((x, y) => y.at - x.at)[0], it = this.L?.where(a.path);
     const id = it && it.kind !== "frame" && it.kind !== "smore" ? it.id : `circle:${a.proc}`;
     if (this.sel === id) this.refresh({ insp: true }, cx);
     else this.select(id, cx, { reveal: true });
+  }
+  // ((R2F-e) The ⚠ chip on the tree: the newest alert's own row picked and brought into view. A row its life has ended
+  // (or never had) is unfolded to, as pointing at a file does (held in the visible set while it stays picked: alertUnfold),
+  // never its folder's or `/`; at 0 the chip has nothing to show.)
+  treeAlert(cx) {
+    if (!((this.pic?.unseen ?? 0) > 0)) { this.say("No alerts since you last looked", cx); return; }
+    const a = [...(this.pic?.alerts ?? [])].sort((x, y) => y.at - x.at)[0], rowOf = () => this.L?.rowOf?.get(a.path);
+    this.alertHeld = { path: a.path, sel: null };
+    let key = rowOf();
+    if (key === undefined) { this.relayout(); key = rowOf(); }
+    if (key === undefined) this.alertHeld = null;
+    const id = key !== undefined ? `row:${key}` : `circle:${a.proc}`;
+    if (this.alertHeld) this.alertHeld.sel = id;
+    if (this.sel === id) this.refresh({ map: true, insp: true }, cx);
+    else this.select(id, cx);
+    if (key !== undefined) this.treeReveal(key, cx);
+  }
+  // (The visible set VIS with the alert's path held while its row stays picked; let go once the pick moves.)
+  alertUnfold(vis, pic) {
+    const A = this.alertHeld;
+    if (!A) return vis;
+    if (A.sel !== null && this.sel !== A.sel) { this.alertHeld = null; return vis; }
+    if (!vis || typeof vis !== "object") return vis;
+    if (![pic?.files, pic?.outside].some(l => (l ?? []).some(e => e?.path === A.path))) return vis;
+    // (The whole space's set has no boxes (every own file shows): the hold alone, as T2 reads it.)
+    if (!(vis.held instanceof Set)) vis.held = new Set();
+    vis.held.add(A.path);
+    if (vis.boxes instanceof Set) vis.boxes.add(A.path);
+    return vis;
+  }
+  // (Row KEY brought into the list's view at once, the least scroll, whatever follow does (its wait and its pending
+  // row kept).)
+  treeReveal(key, cx) {
+    const Li = this.list;
+    if (!Li?.on()) return;
+    const P = Li.places(), p = P.at.get(key);
+    if (!p) return;
+    const host = p.pocket != null ? P.at.get(p.pocket) ?? p : p, G = Li.geo(), S = Li.scroll, was = { waits: S.waits, pending: S.pending, at: S.followAt };
+    S.waits = false; S.followAt = -Infinity;
+    const moved = S.follow(host, G.tree.h, G.rowH, Date.now(), key);
+    S.waits = was.waits; S.pending = was.pending;
+    if (!moved) S.followAt = was.at;
+    if (moved) Li.scrolled(cx);
   }
 
   // ---------------------------------------------------------------- (B1) the menus
@@ -2080,7 +2178,7 @@ export class Monitor {
         : { text: "No space is marked: the comet layout shows the space you mark", click: "mark one" };
       // (A2c) Follow's crosshair.
       // ((FW1) Resting: none shown to follow, said so.)
-      case "follow": return this.canvas.followOn ? { text: this.canvas.resting ? `Follow is on, waiting: no running comet shows on the map, it goes on when one does · a drag or a scroll stops it`
+      case "follow": return this.list?.on() ? this.treeFollowHint() : this.canvas.followOn ? { text: this.canvas.resting ? `Follow is on, waiting: no running comet shows on the map, it goes on when one does · a drag or a scroll stops it`
         : `Follow is on: the view keeps the picked comet, else the ${this.followFirst()} shown, in view, moving when it leaves the middle · a drag or a scroll stops it`, click: "stop following" }
         : { text: `Follow: the view keeps the picked comet, else the ${this.followFirst()} shown, in view, moving only when it leaves the middle`, click: "follow" };
       case "menu": return this.menuHint(it.i);
@@ -2105,6 +2203,8 @@ export class Monitor {
       case "alerts": {
         const byId = procsById(pic), list = [...(pic?.alerts ?? [])].sort((a, b) => b.at - a.at);
         const n = pic?.unseen ?? 0, a = list[0];
+        // ((R2F-e) The ⚠ chip at 0 (tree mode's top bar shows it at 0, gray): nothing to show, said so.)
+        if (!(n > 0)) return { text: "No alerts since you last looked \u00b7 the \u26a0 counts each sensitive file touched (a key, a .env) until you've seen it" };
         const what = a ? `: ${who(byId.get(a.proc), pic, byId)} touched ${shown(a.path)}` : "";
         return { text: `${num(n)} ${n === 1 ? "alert" : "alerts"} since you last looked${what}`, click: "show the newest" };
       }
@@ -2180,7 +2280,7 @@ export class Monitor {
     let drawn = [];
     const el = topBar({ left, parts: this.nav.parts(), here: this.nav.folder, unseen: pic?.unseen ?? 0, missed: pic?.missed ?? 0,
       always: Boolean(this.always ?? pic?.space?.always), backName: this.backTo(), buttons: !pane && !mac && Boolean(this.buttons), pane, width: this.winW,
-      mark: this.space ? { name: shown(pic?.space?.name ?? this.space.name) } : null, menu: this.menu?.kind ?? null, follow: Boolean(this.canvas?.followOn), look: Boolean(this.look), places: p => { this.menuAt = p; },
+      mark: this.space ? { name: shown(pic?.space?.name ?? this.space.name) } : null, menu: this.menu?.kind ?? null, follow: this.followOn(), look: Boolean(this.look), places: p => { this.menuAt = p; },
       track: this.tracked() ? { label: shown(this.tracked().label) } : null, see: this.see.panels,
       closable: Boolean(this.space) && (pane || (!this.space.missing && this.state !== "none")), drawn: ids => { drawn = ids; },
       filters: this.space && this.state !== "remote" ? { ...this.filters.bar(), ...this.chipsBar(cx) } : null, chipsAt: right => { this.chipsRight = right; },
@@ -3395,13 +3495,31 @@ export class Monitor {
     this.lookFit = fitN;
     return lookMenu({ ...L, items: this.lookItems(), top, room, right: this.menuAt?.look ?? this.menuAt?.more ?? 8 * U, see: this.see.panels }, this.act);
   }
+  // ((R2F-e) History off, tree mode: an ended process stays in the process Inspector only while it keeps its hue: KEEP_MS
+  // after it ended, as hues.js frees it then (the same clock), so a colour never names two processes at once and none
+  // turns gray while listed; one with no hue (an outsider) the same KEEP_MS. Each row left indented under the ones kept
+  // it came from. Before the list's hold (procsHeld): while the pointer holds the list nothing moves, a newcomer waits
+  // (so no hue shows twice), and the ended ones leave once it lets go.)
+  endedGo(rows) {
+    if (this.L?.mode !== "tree" || this.histOn() || !Array.isArray(rows)) return rows;
+    const now = this.now(), by = new Map((this.pic?.procs ?? []).map(p => [p?.id, p]));
+    const keep = p => { if (p.running) return true; const pr = by.get(p.id); return Boolean(pr) && Number.isFinite(pr.ended) && now - pr.ended < KEEP_MS; };
+    const stack = [], out = [];
+    for (const p of rows) {
+      while (stack.length && stack[stack.length - 1].d >= p.depth) stack.pop();
+      const up = stack.reduce((n, s) => n + (s.on ? 1 : 0), 0), on = keep(p);
+      stack.push({ d: p.depth, on });
+      if (on) out.push(p.depth === up ? p : { ...p, depth: up });
+    }
+    return out;
+  }
   // What the Inspector shows: the picked part, or the space when nothing is picked.
   describe() {
     const pic = this.pic, now = this.now();
     if (!pic) return null;
     const it = this.find(this.sel);
     // ((H2) With History on: running ones above the line, history below it: histDescribe.)
-    if (!it) { const D = inspectSpace(pic, now, this.L); D.procs = this.procsHeld(D.procs); this.histDescribe(D); D.list = this.listWin(D); return D; }
+    if (!it) { const D = inspectSpace(pic, now, this.L); D.procs = this.procsHeld(this.endedGo(D.procs)); this.histDescribe(D); D.list = this.listWin(D); return D; }
     if (String(it.id).startsWith("row:")) return inspectBox(this.rowAsBox(it), pic, now);
     return it.kind === "circle" ? inspectProc(it.pr, pic, this.L, now) : inspectBox(it, pic, now);
   }

@@ -1,0 +1,182 @@
+[
+[
+"comment only (must survive)",
+"main.js",
+"  // (Its words on the hint line.)\n  treeFollowHint() {",
+"  // (Its words, on the hint line.)\n  treeFollowHint() {"
+],
+[
+"R2FE1 (item 1) prune keeps a row's hover with its row gone (no row: in the pattern)",
+"main.js",
+"|else|score|row|top-path|",
+"|else|score|top-path|"
+],
+[
+"R2FE2 (item 1) the list keeps the row under the pointer it let go",
+"main.js",
+"    if (hot && !(this.L?.row instanceof Map && this.L.row.has(hot.key))) this.list.hot = null;",
+"    if (hot && !(this.L?.row instanceof Map && this.L.row.has(hot.key))) this.list.hot = hot;"
+],
+[
+"R2FE3 (item 1) prune never lets the list's row go",
+"main.js",
+"    this.rowLetGo();\n  }\n  rowLetGo() {",
+"  }\n  rowLetGo() {"
+],
+[
+"R2FE4 (item 2) ended processes kept with History off (endedGo not used)",
+"main.js",
+"D.procs = this.procsHeld(this.endedGo(D.procs));",
+"D.procs = this.procsHeld(D.procs);"
+],
+[
+"R2FE5 (item 2) an ended process kept long after its hue went",
+"main.js",
+"Number.isFinite(pr.ended) && now - pr.ended < KEEP_MS; };",
+"Number.isFinite(pr.ended) && now - pr.ended < 60 * KEEP_MS; };"
+],
+[
+"R2FE6 (item 2) a running child of a dropped parent keeps its old indent",
+"main.js",
+"      if (on) out.push(p.depth === up ? p : { ...p, depth: up });",
+"      if (on) out.push(p);"
+],
+[
+"R2FE7 (item 3) the crosshair toggles the free map's follow on the tree",
+"main.js",
+"    if (this.list?.on()) { this.treeFollow(cx); return; }\n",
+""
+],
+[
+"R2FE8 (item 3) the crosshair lit by the free map's follow",
+"main.js",
+"  followOn() { return this.list?.on() ? !this.list.scroll.waits : Boolean(this.canvas?.followOn); }",
+"  followOn() { return Boolean(this.canvas?.followOn); }"
+],
+[
+"R2FE9 (item 3) the top bar not drawn again when follow turns",
+"main.js",
+"    this.followLit = on;\n    this.top?.set_props({ key: this.pk });",
+"    this.followLit = on;"
+],
+[
+"R2FE10 (item 3) a hand scroll leaves the crosshair lit (scrolled not watched)",
+"main.js",
+"    Li.scrolled = cx => { sc(cx); this.followLight(); };",
+"    Li.scrolled = sc;"
+],
+[
+"R2FE11 (item 3) the ↓ leaves the crosshair dark (redraw not watched)",
+"main.js",
+"    Li.redraw = cx => { rd(cx); this.followLight(); };",
+"    Li.redraw = rd;"
+],
+[
+"R2FE12 (item 3) following again forgets the row it waited with",
+"main.js",
+"      if (k != null) Li.followTo(k, cx); else Li.redraw(cx);\n      this.say(\"Follow: the list",
+"      Li.redraw(cx);\n      this.say(\"Follow: the list"
+],
+[
+"R2FE13 (item 3) the tree's follow words swapped",
+"main.js",
+"    return !this.list.scroll.waits\n      ? { text: \"Follow is on:",
+"    return this.list.scroll.waits\n      ? { text: \"Follow is on:"
+],
+[
+"R2FE14 (item 3) the free map's follow words on the tree",
+"main.js",
+"case \"follow\": return this.list?.on() ? this.treeFollowHint() :",
+"case \"follow\": return false ? this.treeFollowHint() :"
+],
+[
+"R2FE15 (item 4) the boxes' Dead boxes words on the tree's whole-space button",
+"filter.js",
+"case \"whole\": if (this.m.L?.mode === \"tree\") return this.wholeTreeHint(space);",
+"case \"whole\": if (false) return this.wholeTreeHint(space);"
+],
+[
+"R2FE16 (item 4) a click says Dead boxes on the tree",
+"filter.js",
+"this.changed(this.m.L?.mode === \"tree\" ? this.wholeTreeSaid(to) : DEAD_SAID[to], cx);",
+"this.changed(DEAD_SAID[to], cx);"
+],
+[
+"R2FE17 (item 4) the whole-space words swapped",
+"filter.js",
+"  return whole\n    ? { text: `Whole space: every file",
+"  return !whole\n    ? { text: `Whole space: every file"
+],
+[
+"R2FE18 (item 4) the default Row life said whatever it is",
+"filter.js",
+"  treeLife() { const s = Number(this.m.L?.rowlife);",
+"  treeLife() { const s = Number(this.m.L?.rowLife);"
+],
+[
+"R2FE19 (item 5) the ⚠ chip at 0 offers the newest",
+"main.js",
+"        if (!(n > 0)) return { text: \"No alerts since you last looked",
+"        if (false) return { text: \"No alerts since you last looked"
+],
+[
+"R2FE20 (item 5) a click on the ⚠ at 0 picks a seen alert",
+"main.js",
+"    if (!((this.pic?.unseen ?? 0) > 0)) { this.say(\"No alerts since you last looked\", cx); return; }",
+"    if (false) { this.say(\"No alerts since you last looked\", cx); return; }"
+],
+[
+"R2FE21 (item 6) the ⚠ on the tree picks the deepest row on the way (/)",
+"main.js",
+"    if (this.L?.mode === \"tree\") { this.treeAlert(cx); return; }",
+"    if (false) { this.treeAlert(cx); return; }"
+],
+[
+"R2FE22 (item 6) the tree not unfolded to the alert's row",
+"main.js",
+"    if (key === undefined) { this.relayout(); key = rowOf(); }",
+"    if (false) { this.relayout(); key = rowOf(); }"
+],
+[
+"R2FE23 (item 6) the alert's row not held (alertUnfold not on treeLay)",
+"main.js",
+"    this.treeLay = (pic, now, T, vis, cx = null) => lay.call(this, pic, now, T, this.alertUnfold(vis, pic), cx);",
+"    this.treeLay = lay;"
+],
+[
+"R2FE24 (item 6) the alert's row held after the pick moved",
+"main.js",
+"    if (A.sel !== null && this.sel !== A.sel) { this.alertHeld = null; return vis; }",
+"    if (false) { this.alertHeld = null; return vis; }"
+],
+[
+"R2FE25 (item 6) the whole space's set holds no alert row",
+"main.js",
+"    if (!vis || typeof vis !== \"object\") return vis;",
+"    if (!vis || !(vis.boxes instanceof Set)) return vis;"
+],
+[
+"R2FE26 (item 6) the alert's row not brought into view",
+"main.js",
+"    if (key !== undefined) this.treeReveal(key, cx);\n",
+""
+],
+[
+"R2FE27 (item 6) the jump turns follow on",
+"main.js",
+"    S.waits = was.waits; S.pending = was.pending;",
+"    S.pending = was.pending;"
+],
+[
+"R2FE28 (item 7) process rows on the tree draw a kind icon",
+"words.js",
+"const pr = c.pr, e = pr.at ? L?.where?.(pr.at)?.entry ?? null : null;",
+"const pr = c.pr, e = pr.at ? L?.where?.(pr.at)?.entry ?? { did: \"read\" } : null;"
+],
+[
+"R2FE29 (item 2) ended processes dropped under the pointer's hold",
+"main.js",
+"D.procs = this.procsHeld(this.endedGo(D.procs));",
+"D.procs = this.endedGo(this.procsHeld(D.procs));"
+]
+]
