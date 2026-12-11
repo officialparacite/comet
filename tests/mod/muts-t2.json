@@ -334,5 +334,35 @@
   "tree.js",
   "          if (c.pLive) p.pLive = true;",
   "          p.pLive = p.pLive;"
+ ],
+ [
+  "T2-57 the safety words not on the hint bar",
+  "main.js",
+  "    const el = this.drawHint(cx), words = this.safeWords();\n    if (!words) return el;",
+  "    const el = this.drawHint(cx), words = this.safeWords();\n    if (true) return el;"
+ ],
+ [
+  "T2-58 the safety words not amber",
+  "main.js",
+  ".text_size(13 * U).whitespace_nowrap().text_color(AMBER).child(words));",
+  ".text_size(13 * U).whitespace_nowrap().text_color(DIM).child(words));"
+ ],
+ [
+  "T2-59 a comet.rowlife change waits for a picture",
+  "main.js",
+  "const k = JSON.stringify([shared(ROWLIFE) ?? null, shared(FOLDTO) ?? null, shared(SAFETY) ?? null]);",
+  "const k = JSON.stringify([null, shared(FOLDTO) ?? null, shared(SAFETY) ?? null]);"
+ ],
+ [
+  "T2-60 a comet.foldto change waits for a picture",
+  "main.js",
+  "const k = JSON.stringify([shared(ROWLIFE) ?? null, shared(FOLDTO) ?? null, shared(SAFETY) ?? null]);",
+  "const k = JSON.stringify([shared(ROWLIFE) ?? null, null, shared(SAFETY) ?? null]);"
+ ],
+ [
+  "T2-61 render doesn't watch the tree's settings",
+  "main.js",
+  "    this.treeKeysSeen(cx);\n",
+  "\n"
  ]
 ]

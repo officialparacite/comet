@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, mkdtempSync, writeFileSync, rmSync, realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { join } from "node:path";
-import { world, S, MOD } from "./harness.mjs";
+import { world, S, MOD, text, opv } from "./harness.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const RUN = mkdtempSync(join(realpathSync(process.env.TMPDIR ?? "/tmp"), "comet-t2."));
@@ -345,6 +345,17 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
   assert.equal(L.row.get("").path, "$TMPDIR/comet-scene.km0A2o/rift", "the fake engine's space.tmp: the space's folder at its real place");
   const r = L.row.get("src/lib.rs");
   assert.equal(r.ends, r.last + 30_000, "comet.rowlife 30 read: the row's end 30 s after its last touch");
+  // ((T2b) A change of comet.rowlife or comet.foldto lays the map out again at once (no picture or tick needed).)
+  const L0 = m.L;
+  S.setShared("comet.rowlife", 20);
+  await w.frame(); await w.frame(20);
+  assert(m.L !== L0 && m.L.row.get("src/lib.rs").ends === m.L.row.get("src/lib.rs").last + 20_000, "comet.rowlife 20: laid out again at once");
+  S.setShared("comet.foldto", "top");
+  await w.frame(); await w.frame(20);
+  assert.equal(m.L.foldto, 0, "comet.foldto the top: laid out again at once");
+  S.setShared("comet.foldto", 1); S.setShared("comet.rowlife", 30);
+  await w.frame(); await w.frame(20);
+  assert(m.L.foldto === 1 && m.L.rowlife === 30, "(back)");
   assert(L.row.get("target/debug/deps")?.busy, "deps folded busy");
   // (openBusy / closeBusy: in place and back.)
   S.call(w.root, "event", cx => m.openBusy("target/debug/deps", cx));
@@ -399,14 +410,22 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
   assert.equal(m.safe.step, 2, "still heavy: step 2");
   assert(String(m.note?.text).startsWith("Safety limit: each folder's newest rows"), "its words");
   assert(m.L.rows.some(r => r.kind === "more"), `each folder's newest rows and +N more (${named(m.L)})`);
+  // ((T2b) The hint bar's right side: the step's words in amber while it's on, whatever the line shows.)
+  await w.frame();
+  const sw = () => w.byId("hint-safety");
+  assert(text(sw()) === m.safeWords() && m.safeWords().startsWith("Safety limit: each folder's newest rows") && opv(sw(), "text_color") === w.mod.look.AMBER, `the hint bar's right side: the step's words in amber (${text(sw())})`);
   await w.frame(2100);
   S.call(w.root, "event", cx => { for (let i = 0; i < 3; i++) m.safeTook(2, cx); });
   assert.equal(m.safe.step, 1, "the work fits for 2 s: a step back");
+  await w.frame();
+  assert.equal(text(sw()), "Safety limit on: updating every 0.2 s", "the hint bar's right side: step 1's words now");
   S.setShared("comet.safety", false);
   S.call(w.root, "event", cx => m.safeTook(90, cx));
   assert(m.safe.step === 0 && m.safeWords() === null && String(m.note?.text).startsWith("Safety limit off"), "comet.safety off: no step, the hint line says it's off");
+  await w.frame();
+  assert(!sw(), "and nothing on the hint bar's right side");
   if (w.h.errors.length) throw w.h.errors[0];
-  pass("the monitor: comet.rowlife read, openBusy/closeBusy, a folder opened by hand asks comet-core ls once (its real place, with its own space: a space in a protected folder lists, an added space's rows go with its id) and lists it, a refusal's words on the hint line; the safety limit steps in over 30 ms (step 1: pictures within 0.2 s wait, laid out at the mark; step 2: +N more), the hint line says each, back once the work fits, off with comet.safety false");
+  pass("the monitor: comet.rowlife read, openBusy/closeBusy, a folder opened by hand asks comet-core ls once (its real place, with its own space: a space in a protected folder lists, an added space's rows go with its id) and lists it, a refusal's words on the hint line; the safety limit steps in over 30 ms (step 1: pictures within 0.2 s wait, laid out at the mark; step 2: +N more), the hint line says each, the hint bar's right side shows the step's words in amber while it's on, back once the work fits, off with comet.safety false");
 }
 
 console.log(`t2.mjs: ${passed} sections passed`);
