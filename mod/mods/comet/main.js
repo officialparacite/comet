@@ -937,6 +937,8 @@ export class Monitor {
   // In take(): the shown space's picture PIC (raw) kept as rawPic and given to onPicture (H2's history: once a picture),
   // then merged with the added spaces' newest pictures (join.js joinPics): what's laid out and drawn.
   joinPic(pic) {
+    // (A merged picture taken again, as one held during a gesture is: merged afresh from the shown space's own picture.)
+    pic = this.rawOf?.get(pic) ?? pic;
     // (Once a picture: the same one answered again, as after a wait that ran out, isn't given again.)
     const got = `${this.space?.id}/${pic?.seq}/${runOf(pic)}`;
     if (pic !== this.rawPic) { this.rawPic = pic; if (this.space && got !== this.rawGot) { this.rawGot = got; this.onPicture?.(this.space.id, pic); } }
@@ -944,7 +946,7 @@ export class Monitor {
     if (!ids.length || isMac(this.space?.id)) return pic;
     const added = ids.map(id => { const s = this.nav.spaceOf(id); return { id, name: s?.name ?? id, folder: s?.folder ?? null, pic: this.bg?.get(id)?.pic ?? null }; });
     const m = joinPics(pic, added);
-    if (m !== pic && this.askedFor.has(pic)) this.askedFor.set(m, this.askedFor.get(pic));
+    if (m !== pic) { (this.rawOf ??= new WeakMap()).set(m, pic); if (this.askedFor.has(pic)) this.askedFor.set(m, this.askedFor.get(pic)); }
     return m;
   }
   // The view's merged picture made again (a space added or taken out, an added space's new picture): the shown space's

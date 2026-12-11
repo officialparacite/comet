@@ -275,6 +275,9 @@ async function settingsWin(w, overlay = "ov1") {
   assert(m.pic.outside.some(e => e.path === "/Users/owner/work/beta/src/err.rs" && e.space === "sp2"), `beta's file at its real place (${m.pic.outside.map(e => e.path).slice(-2)})`);
   assert(opv(w.byId("top-tab:sp2"), "border_color").startsWith(LK.VIOLET) && slotIcon() && color(slotIcon()) === LK.MUTED, "added: the tab outlined violet, its slot a ✕");
   assert(!w.byId("top-tab-x:sp2"), "its stop-recording ✕ hidden while it's in the view");
+  // A merged picture taken again (one held during a gesture is): merged afresh from the shown space's own, nothing twice.
+  const again = m.joinPic(m.pic), err = p => p.outside.find(e => e.path.endsWith("/beta/src/err.rs"));
+  assert(again !== m.pic && err(again).who.length === 1 && err(again).who[0][2] === 1 && again.procs.length === m.pic.procs.length, "a merged picture taken again: merged afresh, its counts not doubled");
   // A new picture of beta: merged in.
   w.core.pushTo("sp2", picB(2));
   for (let i = 0; i < 6 && m.pic?.space?.joined?.[0]?.seq !== 2; i++) await w.frame(60);

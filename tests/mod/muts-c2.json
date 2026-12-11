@@ -48,5 +48,6 @@
  ["C2-46 added tab not violet", "draw.js", "t.join === \"added\" ? alpha(VIOLET, 0.85) : FRAME_STROKE", "t.join === \"added\" ? FRAME_STROKE : FRAME_STROKE"],
  ["C2-47 ✕ adds again", "draw.js", ".on_click((_e, cx) => added ? act.unjoin(t.id, cx) : act.join(t.id, cx)));", ".on_click((_e, cx) => act.join(t.id, cx)));"],
  ["C2-48 settings: ticks back", "settings.js", "      this.burstsRow(), this.ownRow(), by(\"slide\")", "      this.burstsRow(), ...this.tickRows(true), this.ownRow(), by(\"slide\")"],
- ["C2-50 text size one key", "settings.js", "const key = textKey(form), v = textOf(shared(key));", "const key = textKey(\"layout\"), v = textOf(shared(key));"]
+ ["C2-50 text size one key", "settings.js", "const key = textKey(form), v = textOf(shared(key));", "const key = textKey(\"layout\"), v = textOf(shared(key));"],
+ ["C2-51 a merged picture merged again", "main.js", "    pic = this.rawOf?.get(pic) ?? pic;\n", ""]
 ]
