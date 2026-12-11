@@ -313,6 +313,12 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
   const sig = L => JSON.stringify([L.rows.map(r => [r.key, r.name, r.depth, r.kind, r.live, r.gray, r.busy && [r.busy.count, r.busy.kinds, Math.round(r.busy.meter * 1e3)], Math.round(r.meter * 1e3), r.color, r.did,
     r.folded, [...r.members].sort(), r.sens, r.sensIn, r.ends, r.by, r.chain, r.space, r.open, r.more, r.group]), [...L.rowOf].sort((a, b) => byText(a[0], b[0])), L.spaces.map(x => [x.key, x.joined])]);
   const byText = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+  // (A folder's newest path leaving the picture while an older one lives: its life and light are the older one's.)
+  const two = [touch("src/a.rs", AT - 5000, "read", "p1"), touch("src/b.rs", AT - 100, "write", "p2")];
+  const T1 = lay(pic(two)), T2 = lay(pic([two[0]], [], { at: AT + 100 }), { before: T1 });
+  assert(T2.ix && T2.row.get("src").ends === AT + 5000 && T2.row.get("src").by === "p1" && T2.row.get("src").did === "read", `src's newest left: its end and light the older file's (${T2.row.get("src").ends - AT}, ${T2.row.get("src").by})`);
+  const T3 = lay(pic(two, [], { at: AT + 200 }), { before: T2, visible: { folded: new Set(["src/b.rs"]) } });
+  assert(T3.ix && T3.row.get("src").ends === AT + 5000 && T3.row.get("src").by === "p1", "the newest one a program's own file now: the same");
   for (const o of [{}, { cap: 5 }, { foldto: "top" }, { foldto: 3, group: false }, { busy: true }]) {
     let bq = null, bw = null, n = 0;
     for (const [k, { p, own }] of seqPics.entries()) for (const dt of [0, 4000, 9500]) {
