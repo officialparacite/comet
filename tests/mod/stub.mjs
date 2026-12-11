@@ -395,6 +395,9 @@ export const layouts = () => read("layouts", [...(H().layoutNames ?? ["main", "r
 // tab's focused pane (focused().pane: the owner's, wherever the keyboard is). A test sets h.panes, h.focused;
 // pane.split, pane.close and pane.focus change them as Herdr would (run() below).
 export const panes = () => read("panes", JSON.parse(JSON.stringify((H().panes ?? []).map(({ props, ...p }) => p))));
+// ((FW) Every core terminal as Herdr's terminals() describes it (`hc ls --json`'s fields: address, argv, state, parent,
+// status, labels, foreground {pid, argv}, program {key, name, shell, agent}): a test sets h.terminals.)
+export const terminals = () => read("terminals", JSON.parse(JSON.stringify(H().terminals ?? [])));
 export const focused = () => read("focused", H().focused === undefined ? null : JSON.parse(JSON.stringify(H().focused)));
 export const settings = () => read("settings", { zoom: H().zoom ?? 1, font_family: "JetBrains Mono" });
 export const window_ = () => read("window", H().win === null ? null : { platform: "macos", titlebar: "none", buttons: false, maximized: false, fullscreen: false, active: true, visible: true, ...(H().win ?? {}) });

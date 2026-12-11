@@ -24,12 +24,6 @@
   "x = start.x; w = clamp(start.w - dx, b.wlo, b.whi);"
  ],
  [
-  "P4 no least width",
-  "panel.js",
-  "if (kind.includes(\"r\")) w = clamp(start.w + dx, b.wlo,",
-  "if (kind.includes(\"r\")) w = clamp(start.w + dx, 1,"
- ],
- [
   "P6 the bottom edge past the view",
   "panel.js",
   "h = clamp(start.h + dy, b.hlo, Math.max(b.hlo, Math.min(b.hhi, vh - y)));",
@@ -40,12 +34,6 @@
   "panel.js",
   "for (const p of parts) if (",
   "for (const p of parts.slice(0, 1)) if ("
- ],
- [
-  "P8 the fold tab always at the right edge",
-  "panel.js",
-  "return d.reduce((a, c) => c[1] < a[1] - 1e-6 ? c : a)[0];",
-  "return \"r\";"
  ],
  [
   "P9 every line from the rows' left sides",
@@ -109,9 +97,9 @@
  ],
  [
   "P19 the corner controls under it",
-  "canvas.js",
-  "    if (!r || r.y + r.h <= this.h - CTRL_ROW) return { x0: 0, x1: w };",
-  "    return { x0: 0, x1: w };"
+  "panel.js",
+  "    if (!r || r.y + r.h <= h - row || r.x + r.w <= x0 || r.x >= x1) continue;",
+  "    continue;"
  ],
  [
   "P20 the nest box not moved aside",
@@ -170,7 +158,7 @@
  [
   "P30 the default not at its default size",
   "main.js",
-  "    const { at: _a, x: _x, y: _y, w: _w, h: _h, ...rest } = this.inspState();\n    this.writeInsp(rest);",
-  "    const { at: _a, x: _x, y: _y, ...rest } = this.inspState();\n    this.writeInsp(rest);"
+  "    const { at: _a, x: _x, y: _y, w: _w, h: _h, ...rest } = this.inspState();\n    // ((FW) In tree mode back",
+  "    const { at: _a, x: _x, y: _y, ...rest } = this.inspState();\n    // ((FW) In tree mode back"
  ]
 ]

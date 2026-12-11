@@ -38,8 +38,8 @@
  [
   "F6 the part in view ignores the Inspector",
   "canvas.js",
-  "  free() { return freeOf(this.m.freeRect?.() ?? null, this.w, this.h); }",
-  "  free() { return freeOf(null, this.w, this.h); }"
+  "  free() { return freeOf(this.m.freeRect?.() ?? null, this.w, this.h, this.m.freeMore?.()); }",
+  "  free() { return freeOf(null, this.w, this.h, this.m.freeMore?.()); }"
  ],
  [
   "F8 the edge drawn at every step (no frame pacing)",

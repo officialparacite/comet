@@ -215,8 +215,9 @@ if (on()) {
   await setView(w, { x: r0.x + r0.w / 2 - cv.w / 2 / z1, y: r0.y + r0.h / 2 - cv.h / 2 / z1, z: z1 }); await w.frame(700);
   // (The files Inspector put in view on the grid, the process Inspector too.)
   const v = cv.v, F0w = m.filesAt().w, P0w = m.panelAt().w;
-  S.setShared(`comet.files.${m.form}`, { grid: { [m.gridKey()]: { x: v.x + (cv.w - F0w - 20) / v.z, y: v.y + 20 / v.z } } });
-  S.setShared(`comet.insp.${m.form}`, { grid: { [m.gridKey()]: { x: v.x + 20 / v.z, y: v.y + 20 / v.z } } });
+  // ((FW) Both kept on the grid (pin false): no choice kept would give them their first places, pinned.)
+  S.setShared(`comet.files.${m.form}`, { pin: false, grid: { [m.gridKey()]: { x: v.x + (cv.w - F0w - 20) / v.z, y: v.y + 20 / v.z } } });
+  S.setShared(`comet.insp.${m.form}`, { pin: false, grid: { [m.gridKey()]: { x: v.x + 20 / v.z, y: v.y + 20 / v.z } } });
   await w.frame(); await w.frame(50);
   const F0 = { ...m.filesAt() }, P0 = { ...m.panelAt() }, v0 = { ...cv.v };
   assert(near(F0.x, cv.w - F0w - 20, 1e-6) && near(P0.x, 20, 1e-6), `(both in view: files at ${F0.x}, process at ${P0.x})`);

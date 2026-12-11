@@ -26,6 +26,11 @@ import { h_flex, v_flex } from "gpui-base";
 import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, spaces, panes, window as hostWindow, settings as hostSettings } from "herdr";
 import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById, layoutWord } from "./words.js";
 import { MAC, MAC_NAME, isMac, tabsOf, tabsShow, tabClick, trackArgs, trackList, kindCounts, rowKindCounts } from "./tabs.js";
+// ((FW) Whole Mac finished: its running commands in the full layout, a terminal stopped, its processes then ended.)
+import { terminals } from "herdr";
+import { macRows, macEnded, topRows } from "./mac.js";
+// ((FW) The Inspectors' first places in tree mode: pinned at the view's sides, the reference's widths.)
+import { FIRST_PROCS, FIRST_FILES, firstW } from "./panel.js";
 // ((FTop2) The "…" menu's rows carry their parts' icons.)
 import { ICON } from "./look.js";
 import { placeOf, keptOf, boundsOf, dragged, freeOf, sideFacing, under, edgeOut, offRoom, gripIds, onScreen, onGrid, chipOf, chipEl, slotEl, SLOT_DIM } from "./panel.js";
@@ -297,6 +302,10 @@ export class Monitor {
       // (FTop) A tab: that space shown here; its ✕: comet stops recording it and its panes close.
       tab: (id, cx) => { cx.stop_propagation(); this.claim(cx); this.tabPick(id, cx); },
       tabClose: (id, cx) => { cx.stop_propagation(); this.claim(cx); this.tabClose(id, cx); },
+      // ((FW) Whole Mac: a running command's row under the drop outline records it (a lit one: stops it); a recorded
+      // terminal's top row's ✕ stops recording it.)
+      macPick: (r, cx) => { cx.stop_propagation(); this.claim(cx); this.macPick(r, cx); },
+      macStop: (terminal, cx) => { cx.stop_propagation(); this.claim(cx); this.macStop(terminal, null, cx); },
       // (A2c) follow's crosshair.
       follow: cx => { cx.stop_propagation(); this.claim(cx); this.toggleFollow(cx); },
       // (Part B2) the search bar, the kind chips (and their menu's rows: a click shows that kind alone and closes it,
@@ -557,6 +566,8 @@ export class Monitor {
     }
     this.held = null;
     for (const k of ["files", "outside", "procs", "alerts"]) if (!Array.isArray(pic[k])) pic[k] = [];
+    // ((FW) Whole Mac: a terminal it no longer records, its processes ended (macSeen; a picture held meanwhile when it's taken).)
+    this.macSeen(pic);
     const at = Number(pic.at), got = Date.now();
     const base = Math.max(Number.isFinite(at) ? at : got, this.pic ? this.now() : -Infinity);
     const before = this.pic;
@@ -673,6 +684,9 @@ export class Monitor {
   // (treeOpen) and the group switch. A new picture in tree mode is laid out as a tree at once, not as boxes until the
   // next relayout.)
   treeLay(pic, now, T, vis) {
+    // ((FW) Whole Mac's root row reads "/" (tree.js names the space's root row by the space's name): its picture handed to
+    // the tree as the space named "/", nothing else of it changed.)
+    if (isMac(pic?.space?.id)) pic = { ...pic, space: { ...pic.space, name: "/" } };
     // ((PT) The layout before is the tree's own, not the one a hold showed; while the pointer is on the tree, it holds
     // still: treeHeldOf.)
     const real = treeLayout(pic, { before: this.L?.held ? this.treeReal ?? null : this.L, width: this.layWidth(), now, ...this.nav.opts(), tries: T, fade: shared("comet.fade"), visible: vis, open: this.treeOpen(), group: groupOf(shared("comet.try")) });
@@ -731,6 +745,8 @@ export class Monitor {
       const ids = new Set(inspectorIds(this.D));
       // (U1, FP1) Its frame's grips; (IG1) its pin and, while it's off screen, the chip that points to it.
       for (const x of [...gripIds("insp"), "insp-pin", "insp-chip"]) ids.add(x);
+      // ((FW) Whole Mac's running commands and a top row's ✕.)
+      for (const x of this.macIds()) ids.add(x);
       this.hovers = this.hovers.filter(h => !h.el.startsWith("insp-") || ids.has(h.el));
       // ((F3) The row naming a place gone from the Inspector: its hover ends there, GPUI tells no exit for it.)
       if (this.place && !ids.has(this.place.el)) this.placeHover(undefined, this.place.el, cx);
@@ -889,6 +905,8 @@ export class Monitor {
       if (this.closed || !isMac(this.space?.id)) return;
       this.macTerms = list ?? [];
       this.insp?.set_props({ key: this.pk });
+      // ((FW) A terminal it no longer records: its processes ended in the picture shown.)
+      this.macApply(cx);
     });
   }
   // A HEAP row dropped on Whole Mac's process Inspector: comet-core records that terminal's process trees anywhere on the
@@ -897,9 +915,98 @@ export class Monitor {
     cx.spawn(async cx => {
       const a = await core(trackArgs(d.terminal, true), OPEN_TIMEOUT), list = trackList(a);
       if (this.closed) return;
-      if (list) { this.macTerms = list; this.say(`${MAC_NAME} records ${shown(d.label)} now: what it runs shows as it touches files anywhere on this Mac`, cx); this.askNow?.(); }
+      if (list) { this.macTerms = list; this.say(`${MAC_NAME} records ${shown(d.label)} now: what it runs shows as it touches files anywhere on this Mac`, cx); this.macApply(cx); this.askNow?.(); }
       else this.say(`${MAC_NAME} couldn't record ${shown(d.label)}: ${a.ok ? `comet-core answered ${a.answer?.kind}` : a.code === "bad_args" ? "this comet-core has no Whole Mac yet" : hostWords(a.message ?? a.code)}`, cx);
     });
+  }
+  // ---------------------------------------------------------------- (FW) Whole Mac finished
+  // The running commands under Whole Mac's empty process Inspector in the full layout (RAM's HEAP isn't on screen there: a
+  // docked pane has it beside it, and takes a HEAP row's drop as built): mac.js macRows of Herdr's terminals, panes and
+  // spaces, those comet-core records lit; null elsewhere, or once a comet shows (the list then holds the comets).
+  macList() {
+    const D = this.D;
+    if (!isMac(this.space?.id) || this.form === "pane" || (D && (D.kind !== "space" || D.procs.length))) return null;
+    return macRows(terminals() ?? [], panes() ?? [], spaces() ?? [], this.macTerms);
+  }
+  // A row's click: comet-core records that terminal in Whole Mac (macTrack, as a HEAP row's drop), or, recorded already,
+  // stops recording it (macStop): a second click undoes the first.
+  macPick(r, cx) {
+    if (!r?.terminal) return;
+    if ((this.macTerms ?? []).includes(r.terminal)) this.macStop(r.terminal, r.label, cx);
+    else this.macTrack({ terminal: r.terminal, label: r.label, space: null, at: Date.now() }, cx);
+  }
+  // Stops recording terminal T in Whole Mac (comet-core track --space mac --terminal T off): what it recorded stays, its
+  // processes shown ended from now on the monitor's clock (macStops[T], macApply); the hint line says so. LABEL: how to
+  // name it (else its row's).
+  macStop(terminal, label, cx) {
+    const name = label ?? this.macName(terminal);
+    cx.spawn(async cx => {
+      const a = await core(trackArgs(terminal, false), OPEN_TIMEOUT), list = trackList(a);
+      if (this.closed) return;
+      if (list) {
+        this.macTerms = list;
+        this.macStops = { ...(this.macStops ?? {}), [terminal]: this.now() };
+        this.macHot = null;
+        this.say(`${MAC_NAME} stopped recording ${shown(name)}: what it recorded stays, its programs dimmed as ended`, cx);
+        this.macApply(cx);
+        this.refresh({ insp: true, hint: true }, cx);
+      } else this.say(`${MAC_NAME} couldn't stop recording ${shown(name)}: ${a.ok ? `comet-core answered ${a.answer?.kind}` : hostWords(a.message ?? a.code)}`, cx);
+    });
+  }
+  // How to name terminal T on the hint line: its HEAP row's words ("&N name") when Herdr still has it, else its top row's
+  // process, else its id.
+  macName(terminal) {
+    const r = macRows(terminals() ?? [], panes() ?? [], spaces() ?? [], [terminal]).find(x => x.terminal === terminal);
+    if (r) return r.label;
+    const pr = (this.pic?.procs ?? []).find(p => p.terminal === terminal && !p.parent);
+    return pr ? `${pr.name} (terminal ${terminal})` : `terminal ${terminal}`;
+  }
+  // The picture Whole Mac shows (PIC, mutated: its procs only): a running process of a terminal it no longer records ended
+  // (mac.js macEnded), so its cable goes and its rows stay, dimmed as ended; PIC as it is elsewhere, or while the list of
+  // recorded terminals isn't known yet.
+  macSeen(pic) {
+    if (!isMac(pic?.space?.id) || !isMac(this.space?.id)) return pic;
+    const e = macEnded(pic, this.macTerms ?? null, this.macStops ?? {});
+    if (e !== pic) pic.procs = e.procs;
+    return pic;
+  }
+  // The recorded terminals changed: the picture shown laid out again with a stopped one's processes ended.
+  macApply(cx) {
+    const p = this.pic;
+    if (!p || !isMac(this.space?.id)) return;
+    const before = p.procs;
+    this.macSeen(p);
+    if (p.procs === before) return;
+    this.relayout();
+    this.refresh({ map: true, insp: true, hint: true }, cx);
+  }
+  // Each recorded terminal's top row in the process Inspector (mac.js topRows): its process id -> the terminal.
+  macTops() {
+    const D = this.D;
+    if (!isMac(this.space?.id) || D?.kind !== "space" || !this.macTerms?.length) return new Map();
+    if (this.macTopsOf?.D === D && this.macTopsOf.terms === this.macTerms) return this.macTopsOf.map;
+    const map = topRows(D.procs, procsById(this.pic), this.macTerms);
+    this.macTopsOf = { D, terms: this.macTerms, map };
+    return map;
+  }
+  // The pointer onto a comet row (PID) or off one: a recorded terminal's top row under it shows its ✕ (the Inspector drawn
+  // again only when that changes).
+  macHotAt(pid, on, cx) {
+    const now = on ? (this.macTops().has(pid) ? pid : null) : this.macHot === pid ? null : this.macHot ?? null;
+    if (now === (this.macHot ?? null)) return;
+    this.macHot = now;
+    this.insp?.set_props({ key: this.pk });
+  }
+  // The ✕ drawn now: {id (the row's process id), terminal}, or null.
+  macStopNow() {
+    const t = this.macHot ? this.macTops().get(this.macHot) : null;
+    return t ? { id: this.macHot, terminal: t } : null;
+  }
+  // The ids of Whole Mac's parts in the process Inspector drawn now (the rows, the ✕): their hovers kept as it's drawn again.
+  macIds() {
+    const ids = (this.macList() ?? []).map(r => `insp-mac:${r.terminal}`), x = this.macStopNow();
+    if (x) ids.push(`insp-mac-x:${x.id}`);
+    return ids;
   }
   // A narrow pane's Inspector shows when the owner clicked something, and its \u2715 hides it.
   paneInsp() { return this.form === "pane" && !this.paneWide(); }
@@ -919,7 +1026,15 @@ export class Monitor {
   inspShown() { return true; }
   // (IG1) Stay on top (shared comet.insp.<form>.pin): pinned, it stays put on screen (FP1's floating panel, kept by its
   // nearest corner); else (at first) it's on the grid, part of the map.
-  pinned() { return this.inspState().pin === true; }
+  pinned() { return this.inspState().pin === true || (this.inspState().pin !== false && this.treeFirst()); }
+  // ((FW) Tree mode's first places (the reference's): with no Stay on top choice kept (no pin, true or false), both
+  // Inspectors start pinned at the view's sides, the whole height, FIRST_PROCS and FIRST_FILES of its width (panelIn,
+  // filesIn), the tree fitted between them (canvas.js free); a place kept wins; a docked pane narrower than PANE_SIDE keeps
+  // the grid's rules, as boxes mode does.)
+  treeFirst() { return (this.mapKey ?? mapOf(shared(MAP))) === "tree" && (this.form !== "pane" || this.paneWide()); }
+  // ((FW) Fit, the least zoom, follow's zone and what's kept in view (canvas.js free), and the corner controls (span), keep
+  // out from under the files Inspector too while it's pinned.)
+  freeMore() { return this.treeOn() && this.filesPinned() ? [this.filesAt()] : []; }
   onGridNow() { return !this.pinned() || (this.treeOn() && !this.filesPinned()); }
   // (IG1) Its pin's click: it stays where it is on screen and becomes pinned there (kept by its nearest corner, inside
   // the view), or it's put on the grid where it is (its place in the map's px kept for this space); written once. The
@@ -1321,6 +1436,8 @@ export class Monitor {
     if (!on && String(el).startsWith("insp-")) this.placeLet(cx);
     // ((UX1) A comet-list row: resting on it shows every place its process touched, spreadHover.)
     if (el.startsWith("insp-proc:")) this.spreadHover(on ? String(it.pid ?? "") || null : undefined, el, cx);
+    // ((FW) Whole Mac: a recorded terminal's top row under the pointer shows its ✕.)
+    if (el.startsWith("insp-proc:") && isMac(this.space?.id)) this.macHotAt(String(it.pid ?? ""), on, cx);
     const top = this.topHover(), drop = Boolean(this.note && top && this.note.on !== top.el);
     if (drop) this.note = null;
     this.showHint(drop);
@@ -1450,12 +1567,16 @@ export class Monitor {
       // (U1) The Inspector's edge, its chevron and the tab that brings it back: words here, cues on them.
       // ((FP1) Its frame: the title moves it, an edge or a corner resizes it.)
       // ((IG1) Pinned: over the map, Fit and follow beside it; else on the grid, moving with the map.)
-      case "frame-grip": { const back = this.pinned() ? "back at the top right, its default size" : "back beside the space's top right, its default size";
+      case "frame-grip": { const back = this.pinned() ? (this.treeFirst() ? "back at the view's left edge, its first size" : "back at the top right, its default size") : "back beside the space's top right, its default size";
         return it.grip === "move" ? { text: this.pinned() ? "The Inspector's title \u00b7 Drag: move it anywhere over the map (the lines follow, Fit and follow centre in the room beside it)" : "The Inspector's title \u00b7 Drag: move it on the grid (it moves with the map, the lines follow)", double: back }
           : { text: `The Inspector's ${it.grip.length > 1 ? "corner" : "edge"} \u00b7 Drag: resize it`, double: back }; }
       case "insp-pin": return this.pinned() ? { text: "Stay on top is on: the Inspector stays put on screen as the map moves", click: "put it back on the grid" }
         : { text: "Stay on top is off: the Inspector sits on the grid and moves with the map", click: "keep it on top" };
       case "insp-chip": return { text: "The Inspector is off screen, that way", click: "bring it into view" };
+      // ((FW) Whole Mac: a running command under the empty Inspector's drop outline, and a recorded terminal's ✕.)
+      case "mac-row": return it.on ? { text: `${MAC_NAME} records ${shown(it.label)}${it.space ? ` in ${shown(it.space)}` : ""}: what it runs shows as it touches files anywhere on this Mac`, click: "stop recording it" }
+        : { text: `${shown(it.label)}${it.space ? ` in ${shown(it.space)}` : ""}${it.what === "agent" ? " (an agent)" : ""}: ${MAC_NAME} then records what it runs anywhere on this Mac`, click: "record it" };
+      case "mac-x": return { text: `Stop recording this terminal in ${MAC_NAME}: what it recorded stays, its programs dimmed as ended`, click: "stop recording it" };
       case "insp-list": return { text: `Comets: every comet in this space (${num(it.n ?? 0)}) \u00b7 Scroll: more`, click: null };
       case "path": return it.hidden ? { text: `\u2026 stands for ${it.hidden.map(p => shown(baseName(p))).join(" \u203a ")} · a click on a part of the path goes there` } : this.nav.partHint(it.path);
       case "close": return this.form === "pane"
@@ -1954,8 +2075,12 @@ export class Monitor {
     this.portsDrawn = portsKey(ports);
     // ((FTop) Whole Mac: its drop outline while no comet shows, amber while a HEAP row is over it.)
     const drop = isMac(this.space?.id) ? { hot: Boolean(this.heapInsp) } : null;
+    // ((FW) In the full layout, the running commands under it while it's empty (macList); a recorded terminal's top row
+    // under the pointer, its ✕ (macStopNow).)
+    if (drop) drop.rows = this.macList();
+    const stop = this.macStopNow();
     // ((FI) Tree mode: no per-row ports; the pointing part's fade hook, when there.)
-    return inspector(this.D, this.act, this.panelAt().w, { edge: true, pin: this.pinned(), dragging: Boolean(this.edge), see: this.see.panels, ports, tree: this.treeOn(), fade: this.treeOn() ? this.fadeHook() : null, drop });
+    return inspector(this.D, this.act, this.panelAt().w, { edge: true, pin: this.pinned(), dragging: Boolean(this.edge), see: this.see.panels, ports, tree: this.treeOn(), fade: this.treeOn() ? this.fadeHook() : null, drop, stop });
   }
   // (M2) The strip "elsewhere" (while a folder is shown) and the nesting's control (the map's bottom left corner).
   drawStrip(_cx) {
@@ -2351,6 +2476,9 @@ export class Monitor {
   // ((IG1) On the grid: its size so too (kept or the default, within its bounds), at its place on the grid in the view now.)
   panelAt() { return this.edge?.r ?? this.panelIn(this.viewWH()); }
   panelIn(v) {
+    // ((FW) Pinned in tree mode with no choice kept (no pin, no corner): its first place, flush with the view's left edge,
+    // its whole height, FIRST_PROCS of its width.)
+    if (this.pinned() && this.treeFirst() && typeof this.inspState().pin !== "boolean" && !this.inspState().at) { const b = this.panelBounds(v); return placeOf({ ...this.inspState(), at: "tl", x: 0, y: 0 }, v.w, v.h, { w: firstW(v.w, FIRST_PROCS, b), h: v.h }, b); }
     if (this.pinned()) return placeOf(this.inspState(), v.w, v.h, this.panelDef(v), this.panelBounds(v));
     const r = placeOf({ ...this.inspState(), at: "tl", x: 0, y: 0 }, v.w, v.h, this.gridDef(v), this.panelBounds(v));
     return onScreen(this.gridPlace(r), r.w, r.h, this.heldAt() ?? this.canvas.v);
@@ -2436,13 +2564,16 @@ export class Monitor {
   // ---------------------------------------------------------------- (FI) the files Inspector and the two slots
   // (FI) Tree mode (the flow redesign: L from FT's tree.js treeLayout, L.mode "tree"): the files Inspector and the two
   // Inspectors' slots show only then; boxes mode is as before.
-  treeOn() { return this.L?.mode === "tree"; }
+  // ((FW) And with the Map choice tree (shared comet.map, as the monitor's render last read it: this.mapKey) before there's
+  // a tree laid out: before the first picture (Whole Mac's, a space loading) the files Inspector shows, empty, as the
+  // process Inspector does.)
+  treeOn() { return this.L?.mode === "tree" || (this.mapKey ?? mapOf(shared(MAP))) === "tree"; }
   // The files Inspector's place kept for this form (shared comet.files.<form>, as the Inspector's comet.insp.<form>: pin,
   // at, x, y, w, h, grid {space: {x, y}}), read once a window's render (render reads it again when another copy wrote it).
   filesState() { if (this.fkept === undefined) this.fkept = filesRead(this.form); return this.fkept; }
   writeFiles(v) { this.fkept = v; this.fkeptKey = JSON.stringify(v); setShared(`comet.files.${this.form}`, v); }
   // Stay on top, its own pin (shared comet.files.<form>.pin); else (at first) on the grid, part of the map.
-  filesPinned() { return this.filesState().pin === true; }
+  filesPinned() { return this.filesState().pin === true || (this.filesState().pin !== false && this.treeFirst()); }
   // Its default size: FILES_W wide (a pane's FILES_W_PANE), as tall as the Inspector on the grid (GRID_H of Fit's room)
   // or, pinned, the view; within the Inspector's bounds (its own least height: its head and three rows).
   filesDef(v) { return { w: this.form === "pane" ? FILES_W_PANE : FILES_W, h: this.filesPinned() ? v.h : this.gridDef(v).h }; }
@@ -2451,6 +2582,9 @@ export class Monitor {
   // the top right); on the grid, its size kept or the default, at its place on the grid in the view now.
   filesAt() { return this.fedge?.r ?? this.filesIn(this.viewWH()); }
   filesIn(v) {
+    // ((FW) Pinned in tree mode with no choice kept (no pin, no corner): its first place, flush with the view's right edge,
+    // its whole height, FIRST_FILES of its width.)
+    if (this.filesPinned() && this.treeFirst() && typeof this.filesState().pin !== "boolean" && !this.filesState().at) { const b = this.filesBounds(v); return placeOf({ ...this.filesState(), at: "tr", x: 0, y: 0 }, v.w, v.h, { w: firstW(v.w, FIRST_FILES, b), h: v.h }, b); }
     if (this.filesPinned()) return placeOf(this.filesState(), v.w, v.h, this.filesDef(v), this.filesBounds(v));
     const r = placeOf({ ...this.filesState(), at: "tl", x: 0, y: 0 }, v.w, v.h, this.filesDef(v), this.filesBounds(v)), cv = this.filesHeldAt() ?? this.canvas.v;
     return onScreen(this.filesPlace(r, cv), r.w, r.h, cv);
@@ -2472,7 +2606,7 @@ export class Monitor {
   // null outside tree mode or with nothing in it.
   treeBox() {
     const L = this.L;
-    if (!this.treeOn()) return null;
+    if (!this.treeOn() || L?.mode !== "tree") return null;
     if (this.treeBoxOf === L) return this.treeBoxIs;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const b of [L.prism, L.pillar, ...(L.rows ?? [])]) if (b && [b.x, b.y, b.w, b.h].every(Number.isFinite)) { x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h); }
@@ -2559,9 +2693,9 @@ export class Monitor {
   }
   filesDefault(cx) {
     if (!this.filesPinned()) { const { w: _w, h: _h, ...st } = this.filesState(), { [this.gridKey()]: _g, ...grid } = gridsOf(st); this.writeFiles({ ...st, grid }); }
-    else { const { at: _a, x: _x, y: _y, w: _w, h: _h, ...rest } = this.filesState(); this.writeFiles(rest); }
+    else { const { at: _a, x: _x, y: _y, w: _w, h: _h, ...rest } = this.filesState(); if (this.treeFirst()) delete rest.pin; this.writeFiles(rest); }
     this.filesSized(cx);
-    this.say(this.filesPinned() ? "The files Inspector is back at the top right, at its default size" : "The files Inspector is back right of the tree, at its default size", cx);
+    this.say(this.filesPinned() ? (this.treeFirst() ? "The files Inspector is back at the view's right edge, at its first size" : "The files Inspector is back at the top right, at its default size") : "The files Inspector is back right of the tree, at its default size", cx);
   }
   // Its rows and their window now (files.js filesRows; the scroll kept by the row at its top, as the comet list's).
   filesDescribe() {
@@ -2621,7 +2755,7 @@ export class Monitor {
   // The files Inspector's words on the hint line.
   filesHint(it) {
     const pinned = this.filesPinned();
-    if (it.kind === "frame-grip") { const back = pinned ? "back at the top right, its default size" : "back right of the tree, its default size";
+    if (it.kind === "frame-grip") { const back = pinned ? (this.treeFirst() ? "back at the view's right edge, its first size" : "back at the top right, its default size") : "back right of the tree, its default size";
       return it.grip === "move" ? { text: pinned ? "The files Inspector's title \u00b7 Drag: move it anywhere over the map" : "The files Inspector's title \u00b7 Drag: move it on the grid (it moves with the map)", double: back }
         : { text: `The files Inspector's ${it.grip.length > 1 ? "corner" : "edge"} \u00b7 Drag: resize it`, double: back }; }
     switch (it.kind) {
@@ -2840,11 +2974,13 @@ export class Monitor {
       return;
     }
     const { at: _a, x: _x, y: _y, w: _w, h: _h, ...rest } = this.inspState();
+    // ((FW) In tree mode back at its first place: Stay on top as at first, no choice kept.)
+    if (this.treeFirst()) delete rest.pin;
     this.writeInsp(rest);
     this.inspSized(cx);
     this.freeLaid(cx);
     this.canvas.freeMoved(cx);
-    this.say("The Inspector is back at the top right, at its default size", cx);
+    this.say(this.treeFirst() ? "The Inspector is back at the view's left edge, at its first size" : "The Inspector is back at the top right, at its default size", cx);
   }
   // The Inspector drawn at its place and size now: its part, (unless only moved: MOVED) its rows, the lines, and the
   // corner controls, which keep out from under it (canvas.js span()).

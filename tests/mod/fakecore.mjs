@@ -24,6 +24,12 @@
 //   track --space mac [--terminal T on|off]          (FTop, contract.md E7) the terminals Whole Mac records:
 //        {kind: "track", space: "mac", terminals: [T...]} after the change; `noTrack`: an engine before it.
 //        The space `mac` ("Whole Mac") is one open and close take as any space Herdr has.
+//        ((FW) `next --space mac` answers Whole Mac's own pictures, as E7's engine makes them: folder /, every
+//        path relative to / (Users/owner/.npm/x), /'s top level listed with every folder folded (MAC_TOP, why
+//        home), no outside, and only what the tracked terminals' processes did: `macDid(T, {procs, files,
+//        alerts})` records it while T is tracked (dropped else, as the engine drops an untracked program's
+//        events) and makes a newer picture; what was recorded stays after `off` (the record, until close).
+//        With no terminal tracked it has no procs. `noTrack`: no Whole Mac at all (no_space, as before E7).)
 //   always [ID on|off]                               the spaces watched all the time
 //   settings | settings trail N | settings kind KIND on|off
 //        | settings trail-style lines|dots | box-life SECONDS|never | places fixed|packed | rank busiest|recent
@@ -53,6 +59,10 @@ export const ENGINE_WORDS = {
   running: { code: "running", message: "another comet-core serve reads the watcher's pipes", help: "one serve at a time: stop the other one first" },
 };
 
+// ((FW) Whole Mac's listing of / as E7's engine makes it (listing.rs: the home folder or / lists one level, every folder
+// folded and not counted, `why` home): made-up but Mac-like.)
+export const MAC_TOP = ["Applications", "Library", "System", "Users", "bin", "opt", "private", "sbin", "usr"]
+  .map(path => ({ path, folder: true, folded: true, why: ["home"], score: 0 }));
 const depthOf = p => String(p ?? "").split("/").filter(Boolean).length;
 const parentOf = p => { const s = String(p), i = s.lastIndexOf("/"); return i < 0 ? "" : s.slice(0, i); };
 
@@ -93,6 +103,37 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
     tracks: [], noTrack: false,
     // ((M3, E6) The run its pictures carry (null: none, an engine before E6); an engine that refuses --run.)
     run: null, noRun: false,
+    // ((FW) Whole Mac's record: what the tracked terminals' processes did (procs by id, files by path, alerts), its
+    // pictures (newest last) and their seq.)
+    mac: { procs: new Map(), files: new Map(), alerts: [], pics: [], seq: 0, hidden: 0 },
+    // ((FW) What terminal T's processes did, recorded in Whole Mac only while T is tracked (else dropped: false, as the
+    // engine drops an untracked program's events); a newer Whole Mac picture is made of it. PROCS: the engine's procs
+    // (their `terminal` T); FILES: entries relative to / (each folder on their way listed, as the engine lists them).)
+    macDid(T, { procs = [], files = [], alerts = [], hidden = 0, at } = {}) {
+      if (!core.tracks.includes(T)) return false;
+      const M = core.mac;
+      for (const p of procs) M.procs.set(p.id, { ...JSON.parse(JSON.stringify(p)), terminal: T });
+      for (const f of files) {
+        M.files.set(f.path, { ...(M.files.get(f.path) ?? {}), ...JSON.parse(JSON.stringify(f)) });
+        const parts = f.path.split("/");
+        for (let i = 1; i < parts.length; i++) { const up = parts.slice(0, i).join("/"); if (!M.files.has(up)) M.files.set(up, { path: up, folder: true, score: 0 }); }
+      }
+      M.alerts.push(...alerts.map(a => ({ ...a })));
+      M.hidden += hidden;
+      core.macPicture(at);
+      return true;
+    },
+    // ((FW) A newer Whole Mac picture: /'s top level (MAC_TOP; a top folder the record lists in its place), then the
+    // record; the nexts waiting get it.)
+    macPicture(at = host.clock) {
+      const M = core.mac, rec = [...M.files.values()].map(f => ({ ...f })), have = new Set(rec.map(f => f.path));
+      const files = [...MAC_TOP.filter(e => !have.has(e.path)).map(e => ({ ...e })), ...rec].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+      const pic = { seq: ++M.seq, at, space: { id: "mac", name: "Whole Mac", folder: "/", always: core.always.has("mac"), agents: [] },
+        files, outside: [], procs: [...M.procs.values()].map(p => ({ ...p })), alerts: M.alerts.map(a => ({ ...a })), unseen: M.alerts.length, hidden_reads: M.hidden, missed: 0 };
+      M.pics.push(pic);
+      for (const w of core.waiting.splice(0)) if (!w.drop) w.answer();
+      return pic;
+    },
     // A picture the engine has now (in seq order): next calls waiting for a newer one get it.
     push(pic) {
       core.pictures.push(pic);
@@ -143,13 +184,17 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
         if (o.run !== undefined && !/^\d+$/.test(o.run)) return refuse("--run wants a number");
         if (core.mode === "no_engine") return later(err("no_engine", "comet-core serve isn't running", "start it: comet-core serve"));
         if (core.errors.next) { const e = core.errors.next; return (e.delay ? onClock(e.delay, rec) : later()).then(() => err(e.code, e.message, e.help ?? "")); }
-        if (!core.spaces.has(o.space)) return later(err("no_space", `no space ${o.space} in Herdr`, "`herdr-app ls` lists the spaces and their ids"));
+        // ((FW) Whole Mac (`mac`): its own pictures, the first made when it's first asked (/'s top level, no procs).)
+        const whole = o.space === "mac" && !core.noTrack;
+        if (!core.spaces.has(o.space) && !whole) return later(err("no_space", `no space ${o.space} in Herdr`, "`herdr-app ls` lists the spaces and their ids"));
+        if (whole && !core.mac.pics.length) core.macPicture();
+        const list = whole ? core.mac.pics : core.pictures, newest = () => list[list.length - 1] ?? null;
         core.unfolds.push(o.unfold);
         // ((M3, E6) A picture's run: its own, else the engine's; another run's --after is answered as if none was given.)
-        const runIn = p => p?.run ?? core.run ?? null, runNow = runIn(core.newest());
+        const runIn = p => p?.run ?? core.run ?? null, runNow = runIn(newest());
         const after = o.after === undefined || (o.run !== undefined && runNow !== null && Number(o.run) !== Number(runNow)) ? -1 : Number(o.after);
         // The engine has one picture a space, the newest: it answers that one when it's newer than SEQ.
-        const newer = () => { const p = core.newest(); return p && p.seq > after ? p : null; };
+        const newer = () => { const p = newest(); return p && p.seq > after ? p : null; };
         const answer = (p, at) => {
           const pic = unfolded(JSON.parse(JSON.stringify(p)), o.unfold);
           // (An older comet-core, before open: no space.open or space.depth.)
@@ -160,11 +205,12 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
         if (now) return later(answer(now));
         // ((FXJ) No wait (--wait 0, the monitor asking for the current picture at once): serve answers at its next pass,
         // the current picture made now.)
-        if (o.wait !== undefined && Number(o.wait) === 0 && core.newest()) return later(answer(core.newest(), host.clock));
+        // ((M3) FW's Whole Mac answers from its own list: newest(), not the space pictures'.)
+        if (o.wait !== undefined && Number(o.wait) === 0 && newest()) return later(answer(newest(), host.clock));
         return new Promise(resolve => {
           const w = { view: rec?.view, space: o.space, drop: false, done: false, answer: (late, at) => {
             if (w.done) return;
-            const p = newer() ?? (late ? core.newest() : null);
+            const p = newer() ?? (late ? newest() : null);
             if (p) { w.done = true; resolve(answer(p, late ? at : undefined)); } else core.waiting.push(w);
           }, fail: () => { if (!w.done) { w.done = true; resolve(err("io", "comet-core serve's socket closed", "ask again in a moment")); } } };
           core.waiting.push(w);

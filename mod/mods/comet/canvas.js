@@ -32,6 +32,8 @@ import { treeLightEl } from "./treedraw.js";
 import { U, DOT, HEADER_BG, TILE_STROKE, RAISED, FG, MUTED, ICON, NEST_H, NEST_IN, NEST_EYE, COUNT_ROOM, LIFE_ROOM, STRIP_MT, STRIP_BORDER, textW, see } from "./look.js";
 import { ranked, SLIDE, slideOf } from "./view.js";
 import { freeOf, under } from "./panel.js";
+// ((FW) The corner controls beside both pinned Inspectors.)
+import { spanOf } from "./panel.js";
 
 // How far it zooms: from 10% (or what Fit needs, when that's less) to 400%; + and - zoom by a quarter.
 export const ZFLOOR = 0.1, ZMAX = 4, STEP = 1.25;
@@ -1010,11 +1012,9 @@ export class Canvas {
   // over their row, the bigger part beside it (a tie: its left), the nesting's box at that part's left, the zoom control at
   // its right, so neither is ever under the Inspector (Herdr would hand a click on it to a control under it).
   // ((IG1) Only from a pinned Inspector: on the grid it's part of the map.)
-  span() {
-    const r = this.m.pinRect?.() ?? null, w = this.w;
-    if (!r || r.y + r.h <= this.h - CTRL_ROW) return { x0: 0, x1: w };
-    return r.x >= w - r.x - r.w ? { x0: 0, x1: Math.max(0, r.x) } : { x0: Math.min(w, r.x + r.w), x1: w };
-  }
+  // ((FW) And beside the files Inspector while it's pinned (main.js freeMore): both Inspectors pinned at the view's sides,
+  // the controls between them; panel.js spanOf.)
+  span() { return spanOf([this.m.pinRect?.() ?? null, ...(this.m.freeMore?.() ?? [])], this.w, this.h, CTRL_ROW); }
   // (F3, FP1) The part of the map in view: the biggest free part of the canvas beside the floating Inspector (its left,
   // right, top or bottom; panel.js freeOf), the whole canvas while it's folded. Fit, the least zoom, + and - around the
   // middle, a pick's and j/k's focus, follow's zone and middle and what's kept of the map in view use it; what's drawn
@@ -1022,7 +1022,9 @@ export class Canvas {
   // ((IG1) Only beside a pinned Inspector; on the grid the whole canvas, and Fit, the least zoom and what's kept in view
   // count the Inspector with the map: main.js gridBox.)
   // ((UX1) Beside one held for a comet row's rest too: main.js freeRect.)
-  free() { return freeOf(this.m.freeRect?.() ?? null, this.w, this.h); }
+  // ((FW) And beside the files Inspector while it's pinned too (main.js freeMore): with both Inspectors pinned at the view's
+  // sides, the room between them.)
+  free() { return freeOf(this.m.freeRect?.() ?? null, this.w, this.h, this.m.freeMore?.()); }
   seen() { return this.free().w; }
   zLow(L, F = this.free()) { const G = L && this.m.gridAt?.(); return G ? Math.min(zMin(L, F.w, F.h), fitWith(L, F.w, F.h, G.g, G.w, G.h, G.more).z) : zMin(L, F.w, F.h); }
   fitIn(L, F = this.free()) { const G = L && this.m.gridAt?.(); return fromFree(G ? fitWith(L, F.w, F.h, G.g, G.w, G.h, G.more) : fitView(L, F.w, F.h), F); }

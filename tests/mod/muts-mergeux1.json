@@ -5,7 +5,7 @@
  ["MU3 held against the view now, not the one before", "main.js", "(this.spread?.on || cv.back) ? cv.back?.v ?? cv.v : this.placeHeld(); }", "(this.spread?.on || cv.back) ? cv.v : this.placeHeld(); }"],
  ["MU4 placed on the grid at the view now while held", "main.js", "return onScreen(this.gridPlace(r), r.w, r.h, this.heldAt() ?? this.canvas.v);", "return onScreen(this.gridPlace(r), r.w, r.h, this.canvas.v);"],
  ["MU6 held, the free part ignores it", "main.js", "  freeRect() { return this.pinned() || this.heldAt() ? this.panelAt() : null; }", "  freeRect() { return this.pinned() ? this.panelAt() : null; }"],
- ["MU7 the free part back to the corner controls' rect", "canvas.js", "  free() { return freeOf(this.m.freeRect?.() ?? null, this.w, this.h); }", "  free() { return freeOf(this.m.pinRect?.() ?? null, this.w, this.h); }"],
+ ["MU7 the free part back to the corner controls' rect", "canvas.js", "  free() { return freeOf(this.m.freeRect?.() ?? null, this.w, this.h, this.m.freeMore?.()); }", "  free() { return freeOf(this.m.pinRect?.() ?? null, this.w, this.h, this.m.freeMore?.()); }"],
  ["MU8 held, the corner controls step aside", "main.js", "  pinRect() { return this.pinned() ? this.panelAt() : null; }", "  pinRect() { return this.pinned() || this.heldAt() ? this.panelAt() : null; }"],
  ["MU9 pinned, the corner controls under it", "main.js", "  pinRect() { return this.pinned() ? this.panelAt() : null; }", "  pinRect() { return null; }"],
  ["MU10 on the grid, the corner controls step aside", "main.js", "  pinRect() { return this.pinned() ? this.panelAt() : null; }", "  pinRect() { return this.panelAt(); }"]
