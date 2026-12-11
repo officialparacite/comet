@@ -7,7 +7,7 @@
  ["B2Y5 (1) a pointer move doesn't take the keyboard back", "main.js", "if (!pane) root = root.on_mouse_move((_e, cx) => this.claim(cx));", "if (!pane) root = root.on_mouse_move((_e, _cx) => {});"],
  ["B2Y6 (1) Herdr's focus command ignored", "main.js", "if (c === \"focus\") this.kb.focus();", "if (c === \"focus\") {}"],
  ["B2Y7 (1) a press on the monitor's parts reaches the window's drag", "main.js", "    if (this.form !== \"pane\") cx.stop_propagation();\n    this.claim(cx);", "    this.claim(cx);"],
- ["B2Y8 (2) the ⚠ chip picks the oldest alert", "main.js", "const a = [...list].sort((x, y) => y.at - x.at)[0], it = this.L?.where(a.path);", "const a = [...list].sort((x, y) => x.at - y.at)[0], it = this.L?.where(a.path);"],
+ ["B2Y8 (2) the ⚠ chip picks the oldest alert (re-aimed: R2F-e's treeAlert picks on the tree)", "main.js", "    const a = [...(this.pic?.alerts ?? [])].sort((x, y) => y.at - x.at)[0], rowOf = () => this.L?.rowOf?.get(a.path);", "    const a = [...(this.pic?.alerts ?? [])].sort((x, y) => x.at - y.at)[0], rowOf = () => this.L?.rowOf?.get(a.path);"],
  ["B2Y9 (2) the mark lit only once comet-core answers", "main.js", "    this.marked = Date.now();\n    this.always = on;\n", "    this.marked = Date.now();\n"],
  ["B2Y10 (2) a refused mark change writes comet.always.at", "main.js", "        this.always = !on;\n", "        setShared(ALWAYS_AT, Date.now());\n        this.always = !on;\n"],
  ["B2Y11 (2) ← CATALYST closes the space", "main.js", "try { run(\"layout.switch\", { name: this.backTo() }); } catch (err) { this.say(`Couldn't go back", "try { this.nav.close(cx); run(\"layout.switch\", { name: this.backTo() }); } catch (err) { this.say(`Couldn't go back"],
