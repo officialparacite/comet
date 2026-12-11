@@ -241,7 +241,7 @@ const VARIANTS = {
     // (The Map switched to boxes and back: view.js's set taken on the same Health for some pictures, the index made again.)
     n += series(`edges ${name} boxes between`, steps, O, null, (_p, i) => i === 1 || i === 3 || i === 6);
     n += series(`edges ${name} boxes dropped one`, back, O, null, (_p, i) => i === 1);
-    n += series(`edges ${name} same picture`, steps.flatMap(p => [p, p]), (p, i) => ({ ...O(p, i), now: p.at + (i % 2) * 3000 }), null, (_p, i) => i === 5);
+    n += series(`edges ${name} same picture`, steps.flatMap(p => [p, p]), (p, i) => ({ ...O(p, i), now: p.at + (i % 2) * 3000 }), null, (_p, i) => i === 5 || i === 7);
   }
   pass(`the edges (${n} pictures): a late touch fed, the Map switched to boxes and back on one Health, the clock jumping with only an alert's box alive, the latest end gone, an alert seen, a process gone and back, an alert on an own file, a sensitive own file, a comet's box, the pointer on them: the same answers and Health`);
 }
@@ -258,6 +258,20 @@ const VARIANTS = {
   const rp = process.env.COMET_R2FD_REPLAY;
   if (rp && existsSync(rp)) lists.push(["replay", readFileSync(rp, "utf8").split("\n").filter(Boolean).map(l => JSON.parse(l))]);
   const row = r => JSON.stringify([r.path, r.view, r.key, r.name, r.sens, r.alert, r.last, r.kinds, r.color]);
+  // (Each list once more as it goes on: a late touch on some files (a count up, the last touch as it was), an alert come
+  // on a plain file, the processes' hues (a renamed one takes another), and another space's folder (other places).)
+  const HUE = ["#AA0000", "#00AA00", "#0000AA", "#AAAA00", "#00AAAA"], hueOf = p => HUE[[...`${p.id}/${p.name}`].reduce((a, c) => a + c.charCodeAt(0), 0) % HUE.length];
+  for (const [, pics] of lists) {
+    for (const p of pics) for (const pr of p.procs ?? []) pr.hue = hueOf(pr);
+    const z = JSON.parse(JSON.stringify(pics[pics.length - 1]));
+    for (const e of (z.files ?? []).slice(0, 40)) if (Array.isArray(e.who?.[0])) e.who[0][2] = (Number(e.who[0][2]) || 0) + 1;
+    const plain = (z.files ?? []).find(e => !e.folder && !e.sensitive && e.who?.length);
+    const y = JSON.parse(JSON.stringify(z));
+    if (plain) y.alerts = [...(y.alerts ?? []), { path: plain.path, proc: plain.who[0][0], at: y.at }];
+    const x = JSON.parse(JSON.stringify(y));
+    if (x.space) x.space = { ...x.space, folder: `${x.space.folder}-other` };
+    pics.push(z, y, x);
+  }
   let n = 0, reused = 0, total = 0;
   for (const [f, pics] of lists) for (const group of [true, false]) {
     const C = new FI.FilesCache(), H = new VW.Health();
@@ -268,6 +282,11 @@ const VARIANTS = {
       const a = FI.filesRows(L, pic, { group, cache: C }), b = FI.filesRows(L, pic, { group });
       assert.deepEqual(a.map(row), b.map(row), `${f} group ${group}, picture ${i + 1}: the rows kept as made afresh`);
       assert.equal(FI.filesRows(L, pic, { group, cache: C }), a, `${f}, picture ${i + 1}: the same layout again gives the rows made for it`);
+      // (The layout before with this picture (a picture the safety limit holds back): its entries, not the rows before.)
+      if (i > 0) { const Lb = TR.treeLayout(pics[i - 1], { now: pics[i - 1].at, visible: null, rowlife: 10, foldto: 1, group });
+        assert.deepEqual(FI.filesRows(Lb, pic, { group, cache: new FI.FilesCache() }).map(row), FI.filesRows(Lb, pic, { group }).map(row), `${f}, picture ${i + 1}: a layout before with this picture`);
+        const C2 = new FI.FilesCache(); FI.filesRows(Lb, pics[i - 1], { group, cache: C2 });
+        assert.deepEqual(FI.filesRows(Lb, pic, { group, cache: C2 }).map(row), FI.filesRows(Lb, pic, { group }).map(row), `${f}, picture ${i + 1}: the same layout, a new picture`); }
       if (prev) { const old = new Set(prev); reused += a.filter(x => old.has(x)).length; total += a.length; }
       prev = a;
       n++;
