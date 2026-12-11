@@ -487,10 +487,15 @@ mod tests {
         for p in ["/", "/dev", "/System", "/Volumes", "/System/Volumes/Data/Users"] {
             assert!(ls_as(&home, &[], Path::new(p)).is_ok(), "{p}");
         }
-        // A space on a volume in /Volumes lends it, in both spellings.
+        // A space on a volume in /Volumes lends it, in both spellings, and
+        // the folders on it (its device); no name of it is ever printed.
         if let Some(v) = volumes.first() {
             let on = [std::fs::canonicalize(Path::new("/Volumes").join(v)).unwrap()];
-            assert!(ls_as(&home, &on, &Path::new("/Volumes").join(v)).is_ok() && ls_as(&home, &on, &data.join("Volumes").join(v)).is_ok());
+            assert!(ls_as(&home, &on, &Path::new("/Volumes").join(v)).is_ok() && ls_as(&home, &on, &data.join("Volumes").join(v)).is_ok(), "a space's volume");
+            let sub = std::fs::read_dir(&on[0]).into_iter().flatten().flatten().find(|e| e.file_type().is_ok_and(|t| t.is_dir()));
+            if let Some(sub) = sub {
+                assert!(ls_as(&home, &on, &sub.path()).is_ok(), "a folder on a space's volume");
+            }
         }
     }
 

@@ -638,7 +638,10 @@ fn whole_mac_pictures_only_a_tracked_terminals_programs_live() {
     let touched = |p: &Value| -> Vec<(String, String)> {
         p["files"].as_array().unwrap().iter().filter_map(|x| Some((x["path"].as_str()?.to_string(), x.get("did")?.as_str()?.to_string()))).collect()
     };
-    assert_eq!(touched(&r), [(top.clone(), "read".to_string()), (exact.clone(), "read".to_string())], "{}", r["files"]);
+    // (E9) The fold holding it has no touch of its own (it wasn't listed itself).
+    assert_eq!(touched(&r), [(exact.clone(), "read".to_string())], "{}", r["files"]);
+    let fold = r["files"].as_array().unwrap().iter().find(|x| x["path"] == top.as_str()).unwrap();
+    assert_eq!((fold["folded"].as_bool(), fold.get("did")), (Some(true), None), "{fold}");
     assert!(!r["files"].to_string().contains("comet-elsewhere"), "ls's file: {}", r["files"]);
     assert!(r["outside"].as_array().unwrap().is_empty(), "everything is under /: {}", r["outside"]);
     // No longer tracked: the watcher isn't wanted any more; Kiro's next

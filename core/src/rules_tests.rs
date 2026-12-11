@@ -2733,19 +2733,23 @@ fn e9_a_touch_older_than_thirty_minutes_isnt_sent() {
     // outside_left.
     let mut s = listed(&[".git/HEAD", ".git/config", "src/a.rs", "src/b.rs"]);
     let cat = family(&mut s, "cat");
+    s.e.settings.kinds.push("readdir".into());
+    s.at(9, cat.clone(), What::Readdir { path: "/w/p/src".into() });
     s.open(10, &cat, "/w/p/src/a.rs", false);
     s.open(11, &cat, "/w/p/.git/HEAD", false);
     s.open(12, &cat, "/Users/o/notes.txt", false);
     s.open(13, &cat, "/Users/o/.ssh/config", false);
     let p = s.pic(16 * 60_000);
     assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(0), Some(0)));
-    assert_eq!((touched_paths(&p, "files"), paths_of(&p, "outside")), (vec![".git/HEAD", "src/a.rs"], vec!["~/.ssh/config", "~/notes.txt"]));
+    assert_eq!((touched_paths(&p, "files"), paths_of(&p, "outside")), (vec![".git/HEAD", "src", "src/a.rs"], vec!["~/.ssh/config", "~/notes.txt"]));
     // 30 min after notes.txt was read (and a bit more after the others).
     let half = 30 * 60_000;
     let p = s.pic(12 + half);
-    assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(2), Some(0)), "{}", p["files"]);
+    assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(3), Some(0)), "{}", p["files"]);
     let a = file(&p, "src/a.rs");
     assert_eq!((a.get("did"), a.get("last"), a.get("who"), a.get("score")), (None, None, None, None), "still listed, its touch left out: {a}");
+    let src = file(&p, "src");
+    assert_eq!((src["folder"].as_bool(), src.get("did"), src.get("last"), src.get("who")), (Some(true), None, None, None), "a folder listed (readdir) as well: {src}");
     assert!(file_opt(&p, ".git/HEAD").is_none() && file(&p, ".git")["folded"] == true);
     assert_eq!(paths_of(&p, "outside"), ["~/.ssh/config", "~/notes.txt"], "30 min old: still sent");
     let c = circle(&p, "cat");
@@ -2755,13 +2759,13 @@ fn e9_a_touch_older_than_thirty_minutes_isnt_sent() {
     own.sort_unstable();
     assert_eq!(own, ["~/.ssh/config", "~/notes.txt"]);
     let p = s.pic(13 + half);
-    assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(2), Some(1)));
+    assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(3), Some(1)));
     assert_eq!(paths_of(&p, "outside"), ["~/.ssh/config"], "sensitive: always sent");
     assert_eq!(p["alerts"][0]["path"], "~/.ssh/config");
     // Touched again: sent again.
     s.open(14 + half, &cat, "/w/p/.git/HEAD", false);
     let p = s.pic(15 + half);
-    assert_eq!((p["files_left"].as_u64(), file(&p, ".git/HEAD")["did"].as_str()), (Some(1), Some("read")));
+    assert_eq!((p["files_left"].as_u64(), file(&p, ".git/HEAD")["did"].as_str()), (Some(2), Some("read")));
 }
 
 #[test]
@@ -2849,6 +2853,11 @@ fn e9_a_folded_folders_entry_is_the_folders_own_state_only() {
     assert_eq!(git["who"].as_array().unwrap().len(), 1);
     assert_eq!((&git["who"][0][1], &git["who"][0][2], &git["who"][0][3]), (&Value::from("read"), &Value::from(1), &Value::from(30)), "its own listing once");
     assert_eq!(file(&p, ".git/objects/ab/cd")["did"], "write", "its files still their own");
+    // Past 30 minutes its files' touches aren't sent; its own entry, not a
+    // touched entry, is sent with its own listing and counted in nothing.
+    let p = s.pic(31 * 60_000);
+    assert_eq!((p["files_left"].as_u64(), file(&p, ".git")["did"].as_str()), (Some(2), Some("read")), "{}", p["files"]);
+    assert!(file_opt(&p, ".git/HEAD").is_none() && file_opt(&p, ".git/objects/ab/cd").is_none());
 }
 
 #[test]
@@ -2907,4 +2916,21 @@ fn e9_a_folder_made_while_watched_holds_its_files_exact_and_the_picture_small() 
     assert_eq!((under.first().copied(), under.last().copied()), (Some("out/obj-21000.o"), Some("out/obj-24999.o")), "the newest, in path order");
     assert!(under.iter().all(|f| file(&p, f)["did"] == "new"));
     assert!(s.e.held().spaces.nodes > n, "the record keeps them all (IN_CAP: folders the listing folded)");
+}
+
+#[test]
+fn e9_a_sensitive_file_is_sent_even_once_its_alert_is_gone() {
+    // A space keeps its newest 200 alerts (ALERTS_CAP): a sensitive file
+    // whose alert was let go is still sent always, past 30 minutes too.
+    let mut s = S::new();
+    let cat = family(&mut s, "cat");
+    for i in 0..=crate::space::ALERTS_CAP {
+        s.open(10 + i as i64, &cat, &format!("/Users/o/.ssh/k{i:03}"), false);
+    }
+    upkeep(&mut s, 1_000);
+    let p = s.pic(1_000);
+    assert_eq!(p["alerts"].as_array().unwrap().len(), crate::space::ALERTS_CAP);
+    assert!(p["alerts"].as_array().unwrap().iter().all(|a| a["path"] != "~/.ssh/k000"), "k000's alert let go");
+    let p = s.pic(40 * 60_000);
+    assert_eq!((outside_box(&p, "~/.ssh/k000").map(|o| o["sensitive"].clone()), p["outside_left"].as_u64()), (Some(Value::Bool(true)), Some(0)));
 }

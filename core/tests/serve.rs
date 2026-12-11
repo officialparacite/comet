@@ -1047,7 +1047,11 @@ fn serve_speed_with_fakes() {
     let seq = p["seq"].as_u64().unwrap().to_string();
     let q = f.next(&["--after", &seq, "--wait", "3"]);
     let gen = find(&q, "files", "src/gen").unwrap();
-    assert_eq!((gen["folded"].as_bool(), gen["count"].as_u64(), gen["did"].as_str()), (Some(true), Some(500), Some("read")), "{gen}");
+    // (E9) The fold has no touch of its own (it wasn't listed itself): each
+    // file rg read is its own entry, read.
+    assert_eq!((gen["folded"].as_bool(), gen["count"].as_u64(), gen.get("did")), (Some(true), Some(500), None), "{gen}");
+    let read = q["files"].as_array().unwrap().iter().filter(|e| e["path"].as_str().unwrap().starts_with("src/gen/") && e["did"] == "read").count();
+    assert_eq!(read, 500);
     // One event, then the picture that holds it: how long between.
     let mut times = Vec::new();
     let mut seq = q["seq"].as_u64().unwrap();
