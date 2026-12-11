@@ -2407,7 +2407,8 @@ if (moving("#55: names from outside: file, folder, strip box, program and argume
 // ---- the visible set (view.js; contract.md, the comets pass): the search bar, the kind chips, the comet count,
 // ---- where they came from, the touched view's life, packed and fixed, programs' own files ----
 {
-  const { view: V, layout: Lm } = await (await import("./harness.mjs")).loadMod();
+  // ((B2-X) The visible set alone: the boxes' layout (layout.js) went with boxes mode, and its checks with it.)
+  const { view: V } = await (await import("./harness.mjs")).loadMod();
   // Smart case: no capital, any case; a capital, exactly; an invalid pattern says so.
   assert.equal(V.pattern("cargo").re.test("Cargo test"), true, "no capital: any case");
   assert.equal(V.pattern("Cargo").re.test("cargo test"), false, "a capital: that case");
@@ -2459,9 +2460,6 @@ if (moving("#55: names from outside: file, folder, strip box, program and argume
     assert.deepEqual(ids(v.own.keys()), ["A", "C"]);
     assert.deepEqual([v.own.get("C").count, v.own.get("C").paths, v.own.get("A").paths], [1, ["~/.cargo/registry"], ["~/.kiro/logs/x.log"]], "cargo's ~/.cargo, kiro's ~/.kiro (by its program and its agent)");
     assert(!v.boxes.has("~/.cargo/registry") && !v.boxes.has("~/.kiro/logs/x.log") && v.boxes.has("~/.ssh/id") && v.boxes.has("/private/etc/ssl/openssl.cnf") && v.boxes.has("src/old.rs"), "own files aren't boxes; the rest of the whole space is");
-    const L = Lm.layout(pic(), { width: 1200, now: T, visible: v });
-    assert.deepEqual(L.oboxes.map(b => b.path).sort(), ["/private/etc/ssl/openssl.cnf", "~/.ssh/id"], "the map draws no box for them");
-    assert.deepEqual(L.circles.find(c => c.id === "C").own, { count: 1, paths: ["~/.cargo/registry"] }, "the comet carries its own files' count");
     // By its agent's name too (a node that runs for kiro), and never a sensitive file (it stays a box, alert or not).
     const p = pic();
     p.procs.push({ id: "N", name: "node", argv: ["node", "x.js"], agent: "kiro", parent: "A", running: true, started: T - 1000, at: null, files: [["~/.kiro/cache", 1, T - 900]] });
@@ -2469,9 +2467,6 @@ if (moving("#55: names from outside: file, folder, strip box, program and argume
       { path: "~/.node/known", did: "read", last: T - 900, score: 1, sensitive: true, who: [["N", "read", 1, T - 900]] });
     const n = V.visibleSet(p, { whole: true });
     assert.deepEqual([n.own.get("N")?.paths, n.boxes.has("~/.node/known")], [["~/.kiro/cache"], true], "node for kiro: kiro's file is its own; a sensitive one stays a box");
-    const W = Lm.layout(pic(), { width: 1200, now: T });
-    assert.equal(W.oboxes.length, 4, "(without the visible set, all four)");
-    assert(W.circles.every(c => !c.own && !c.dim));
   }
   // The search bar: name or command line, smart case; where they came from dim; an alert always shows.
   {
@@ -2481,20 +2476,12 @@ if (moving("#55: names from outside: file, folder, strip box, program and argume
     assert.deepEqual(ids(V.visibleSet(pic(), { whole: true, find: "Git status" }).procs), ["E"], "a capital: exactly (Git's command line is git status)");
     assert.deepEqual(ids(V.visibleSet(pic(), { whole: true, find: "Git" }).procs), ["D", "E"], "a capital matches its name");
     assert(v.lit.has("target") && v.lit.has("src/b.rs") && !v.lit.has("src/a.rs") && v.lit.has("~/.ssh/id"), "lit: what the shown comets touched, and the alerted file");
-    const L = Lm.layout(pic(), { width: 1200, now: T, visible: v });
-    const byP = p => L.byPath.get(p);
-    assert.deepEqual([byP("src/a.rs").unlit, byP("src/a.rs").did, byP("src/b.rs").did, byP("target").did], [true, null, "read", "write"], "the rest drawn plain, in their places");
-    const k = L.circles.find(c => c.id === "A");
-    assert(k && k.dim && !L.trails.some(t => t.id === "A"), "kiro, where cargo came from: a dim head with no trail");
-    assert(L.trails.some(t => t.id === "C") && !L.circles.some(c => c.id === "D"), "cargo's trail; git hidden");
   }
   // The kind chips: reads only lights where something was read, trails only through those, hides who read nothing.
   {
     const v = V.visibleSet(pic(), { whole: true, kinds: ["read"] });
     assert.deepEqual(ids(v.procs), ["A", "C", "E"], "kiro, cargo and cat read; git made a new file only");
     assert.deepEqual([...v.lit].sort(), ["/private/etc/ssl/openssl.cnf", "src/b.rs", "~/.ssh/id"], "only the reads lit");
-    const L = Lm.layout(pic(), { width: 1200, now: T, visible: v });
-    assert.equal(L.byPath.get("src/a.rs").unlit, true);
     assert.equal(V.visibleSet(pic(), { whole: true, kinds: ["read", "write", "new", "gone"] })?.lit ?? null, null, "all four: no chip narrows");
     const g = V.visibleSet(pic(), { whole: true, kinds: ["gone"] });
     assert.deepEqual([ids(g.procs), [...g.lit].sort()], [["A", "E"], ["src/gone.rs", "~/.ssh/id"]], "deleted: the deleted box, by the last to touch it (and the alert)");
@@ -2525,28 +2512,8 @@ if (moving("#55: names from outside: file, folder, strip box, program and argume
     assert.equal(at(3600).boxes.has("~/.ssh/id"), false, "seen, and nothing on it: it goes");
     assert.equal(at(3600).boxes.has("target"), true, "a comet's box stays while it's on it");
     assert.equal(V.visibleSet(p, { now: T + 7200000, ticks: { tick_s: null } }).boxes.has("/private/etc/ssl/openssl.cnf"), true, "the ticks stopped: it stays");
-    const L = Lm.layout(p, { width: 1200, now: T + 30000, visible: at(30) });
-    assert(!L.byPath.has("src/old.rs") && L.byPath.has("src/a.rs") && near(L.byPath.get("src/a.rs").s, 0.15 + 0.85 * at(30).ticks.get("src/a.rs") / 180, 1e-9), "the map: untouched ones not drawn, the touched dimmed by their ticks left");
   }
-  // Fixed keeps the whole listing's places; packed lays out only them.
-  {
-    const p = pic(), whole = Lm.layout(p, { width: 1200, now: T });
-    const fixed = Lm.layout(p, { width: 1200, now: T, visible: V.visibleSet(p, { now: T, places: "fixed" }) });
-    const packed = Lm.layout(p, { width: 1200, now: T, visible: V.visibleSet(p, { now: T, places: "packed" }) });
-    assert.deepEqual([fixed.byPath.get("src/c.rs").x, fixed.byPath.get("src/c.rs").y], [whole.byPath.get("src/c.rs").x, whole.byPath.get("src/c.rs").y], "fixed: the same place");
-    assert(!fixed.byPath.has("src/old.rs") && !packed.byPath.has("src/old.rs"));
-    const was = whole.byPath.get("src/gone.rs"), now = packed.byPath.get("src/gone.rs"), still = fixed.byPath.get("src/gone.rs");
-    assert(now.x < was.x && still.x === was.x, "packed: src/old.rs's place is taken by the next one; fixed: it stays empty");
-    assert.equal(V.visibleSet(p, { now: T, places: "packed", whole: true })?.packed, false, "the whole space is never packed");
-    // (The merge: the touched view, fixed or packed, leaves the strip where idle agents rest, as the whole space does:
-    // the frame and the band start at x = 96, every box right of it.)
-    const GUT = (await (await import("./harness.mjs")).loadMod()).comets.GUT;
-    for (const [what, Lx] of [["whole", whole], ["fixed", fixed], ["packed", packed]]) {
-      assert(Lx.frame.x === GUT && Lx.band.x === GUT, `${what}: the frame and the band at x ${GUT} (${Lx.frame.x}, ${Lx.band.x})`);
-      assert([...Lx.boxes, ...Lx.oboxes].every(b => b.x >= GUT), `${what}: every box right of the strip`);
-    }
-  }
-  pass("the visible set (view.js): smart-case search over names and command lines; the kind chips (reads only, deleted); the comet count (busiest, most recent, the picked one, after the search bar, running first); dim ancestors without tails; alerts always; the touched view's life on a stepped clock; fixed and packed; programs' own files folded into the comet's count");
+  pass("the visible set (view.js): smart-case search over names and command lines; the kind chips (reads only, deleted); the comet count (busiest, most recent, the picked one, after the search bar, running first); alerts always; the touched view's life on a stepped clock; programs' own files folded into the comet's count");
 }
 
 // ---- the merge: one settings reader (the drawing's trail style and the filters' settings), only for a copy that asks

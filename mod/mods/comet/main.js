@@ -38,11 +38,11 @@ import { placeOf, keptOf, boundsOf, dragged, freeOf, sideFacing, under, edgeOut,
 import { filesRows, filesInspector, filesChipEl, filesWindow, filesBoxH, filesAnchor, filesTopOf, filesIds, FILES_W, FILES_W_PANE, FILES_H_LEAST, FILES_GAP } from "./files.js";
 // (FS) A panel dragged or resized snaps to the dots the canvas shows.
 import { snapped } from "./snap.js";
-import { mapContent, circlesContent, tailsContent, metersContent, notice, topBar, hintLine, inspector, rowPills, inspectorIds, stripEl, nestEl, menuEl, MENU_ROW, kindMenu, lookMenu, LOOK_ROW, FILTER_KINDS, listBoxH, listWindow, listSeen, LIST_STEP, LIST_TOP, listRowY, listDotX, headQ, pathPaint } from "./draw.js";
+import { notice, topBar, hintLine, inspector, inspectorIds, menuEl, MENU_ROW, kindMenu, lookMenu, LOOK_ROW, FILTER_KINDS, listBoxH, listWindow, listSeen, LIST_STEP, LIST_TOP, listRowY, listDotX, headQ, pathPaint } from "./draw.js";
 import { Canvas, KMIN, HOLD_MS, FRAME_MS, FIT_IN, CTRL_H } from "./canvas.js";
 // ((FT) The tree map: its layout and drawing, Map's shared key.)
 import { treeLayout, groupOf, ROWLIFE, FOLDTO, SAFETY, rowLifeOf, foldToOf, safetyOf } from "./tree.js";
-import { treeContent, treeMetersContent, listRows, listMeters } from "./treedraw.js";
+import { listRows, listMeters } from "./treedraw.js";
 // ((L2) Tree mode on any screen: the file list, the strips, the text size (list.js, screen.js).)
 import { List } from "./list.js";
 import { endsOf, flickerMs, nextLife, lives, LATER_MS, LIFE_PAST, LEFTOVER_MS } from "./life.js";
@@ -197,7 +197,6 @@ class InspPart extends Part { static draw = "drawInsp"; }
 // (FI) The files Inspector (files.js), drawn on its own as the Inspector is.
 class FilesPart extends Part { static draw = "drawFiles"; }
 class HintPart extends Part { static draw = "hintNow"; }
-class StripPart extends Part { static draw = "drawStrip"; }
 class NestPart extends Part { static draw = "drawNest"; }
 // (B1) The mark's space list and "Dock where?": a menu under its button, over the map.
 class MenuPart extends Part { static draw = "drawMenu"; }
@@ -209,7 +208,6 @@ class KindsPart extends Part { static draw = "drawKinds"; }
 // (LM1) The Look menu (the palette button, T), above everything, under its button.
 class LookPart extends Part { static draw = "drawLook"; }
 // The strip's half of the trails' ties (canvas.js tieEls): it moves with the canvas's view.
-class TiesPart extends Part { static draw = "drawTies"; }
 // (A2b) The lines from the Inspector's comet list to the comets' heads: a layer of its own above the canvas.
 class LinesPart extends Part { static draw = "linesNow"; }
 // The map's canvas (canvas.js: the dot grid, the zoom control, a layer moved to the view) and, in that
@@ -382,8 +380,6 @@ export class Monitor {
     // ((FI) Its frame's grips drag it, not the Inspector.)
     this.filesGrips = { ...this.act, frameDown: (e, cx, kind) => this.filesDown(e, cx, kind), frameMove: (e, cx) => this.filesMove(e, cx), frameUp: cx => this.filesUp(cx) };
     this.hint = cx.new(HintPart, { key: this.pk });
-    this.strip = cx.new(StripPart, { key: this.pk });
-    this.ties = cx.new(TiesPart, { key: this.pk });
     this.nest = cx.new(NestPart, { key: this.pk });
     this.menuPart = cx.new(MenuPart, { key: this.pk });
     // (A pane's Inspector comes over the map: a part of its own that holds it while it shows; (U2) any form's while it's
@@ -690,7 +686,7 @@ export class Monitor {
     if (this.canvas.dragging()) return div().id("insp-lines-none").absolute().left(0).top(0).size(0);
     // ((FF) In tree mode the flow's beams.)
     if (this.L?.mode === "tree") return this.flowLinesNow(cx);
-    return this.drawLines(cx);
+    return div().id("insp-lines-none").absolute().left(0).top(0).size(0);
   }
   gestureOver(cx) {
     const h = this.held;
@@ -867,9 +863,8 @@ export class Monitor {
   prune() {
     const L = this.L, S = L?.strip;
     if (this.sel && !this.find(this.sel)) this.sel = null;
-    // (Name tags are drawn where the map's names leave them room: draw.js labelsOf.)
-    const tagged = c => this.canvas.tagged(c, this.sel);
-    const here = new Set(L ? [...L.order.map(x => x.id), ...L.circles.flatMap(c => tagged(c) ? [`core:${c.id}`, `tag:${c.id}`] : [`core:${c.id}`]),
+    // ((B2-X) A head's core and its name tag alike: the boxes' name rule (canvas.js tagged) went with them.)
+    const here = new Set(L ? [...L.order.map(x => x.id), ...L.circles.flatMap(c => [`core:${c.id}`, `tag:${c.id}`]),
       ...L.more.map(x => x.id), "band"] : []);
     if (S) { for (const x of S.items) here.add(x.id); for (const c of S.circles) here.add(`score:${c.id}`); if (S.more) here.add(S.more.id); here.add("strip"); }
     for (const p of this.nav.parts()) here.add(`top-path:${p.path}`);
@@ -900,7 +895,6 @@ export class Monitor {
     const n = this.hovers.length;
     // (A new layout: the canvas keeps its view on the map, the space's own the first time, Fit for a new folder
     // shown, and finds what's under the pointer again.)
-    if (what.map && !this.list.on()) this.canvas.placed(this.L, cx);
     if (what.map || what.top) this.prune();
     // ((PT) What's pointed at, linked on the new layout.)
     if (what.map) this.pointTake(cx);
@@ -953,9 +947,6 @@ export class Monitor {
   // (M2) The map's fixed parts, redrawn only when what they show can have changed: the strip "elsewhere"
   // while a folder is shown (and once as it goes), the nesting's control when its numbers or its eye change.
   fixedParts() {
-    const strip = Boolean(this.L?.strip);
-    if (strip || this.stripWas) { this.strip.set_props({ key: this.pk }); this.ties.set_props({ key: this.pk }); }
-    this.stripWas = strip;
     // (Part B2: the comet count beside them, while it fits, and its N.)
     const plan = this.canvas.corners().nest, nk = this.L && plan ? `${this.canvas.span().x0}/${this.nav.nestNow()}/${this.nav.nestMax()}/${plan}/${this.nav.all}/${this.canvas.countShows()}/${this.filters.count}/${this.canvas.lifeShows()}/${this.filters.ticks().tick_s}` : "";
     if (nk !== this.nestWas) { this.nestWas = nk; this.nest.set_props({ key: this.pk }); }
@@ -1883,9 +1874,6 @@ export class Monitor {
     const top = this.topHover(), drop = Boolean(this.note && top && this.note.on !== top.el);
     if (drop) this.note = null;
     this.showHint(drop);
-    // (A2a) The strip's box under the pointer gets its name pill: the strip drawn again when that box changes.
-    const hot = top?.it?.kind === "else" && this.L?.strip?.items.some(b => b.id === top.it.id) ? top.it.id : null;
-    if (hot !== (this.stripHot ?? null)) { this.stripHot = hot; this.strip?.set_props({ key: this.pk }); }
     // ((PT) Pointing: a part held at once, what's pointed at a rest later: pointHover.)
     this.pointHover(it, el, on, cx);
     // ((H2) A history half under the pointer holds still (its order kept, new entries waiting), let go as it leaves.)
@@ -2170,18 +2158,17 @@ export class Monitor {
     // (No mark: only the dot grid.)
     if (!L && this.state !== "none") { const t = trouble(this.state, this.state === "remote" ? this.space : this.problem ?? {}, this.platform); body = notice(t.line, t.sub); }
     // ((L2) Tree mode: the file list (list.js), not the free map.)
-    if (this.list.on()) return this.list.el(L, part, body);
-    return this.canvas.el(L, part, body);
+    return this.list.el(L, part, body);
   }
   // The map's parts at the view's zoom, in its region (the canvas moves them): no handlers of their own, the
   // canvas finds what's under the pointer (canvas.js). Then the hover light, then the circles above them.
   drawWorld(_cx) {
     if (this.L?.mode === "tree") return this.listWorld(_cx);
-    return this.L ? mapContent(this.L, { act: null, sel: this.sel, home: p => tilde(p, this.home), view: this.canvas.view(), see: this.see.nodes }) : div();
+    return div();
   }
-  drawLight(cx) { if (this.list.on()) return this.list.lightEl(); this.canvas.drawn(cx); return this.canvas.lightEl(); }
+  drawLight(_cx) { return this.list.lightEl(); }
   // (N1) The meters, at the world's view and region (drawn again with it).
-  drawMeters(_cx) { if (this.L?.mode === "tree") return this.listMetersNow(_cx); return this.L ? metersContent(this.L, { view: this.canvas.view() }) : div(); }
+  drawMeters(_cx) { if (this.L?.mode === "tree") return this.listMetersNow(_cx); return div(); }
   // ---------------------------------------------------------------- (L2) tree mode on any screen (list.js, screen.js)
   // monitor.geo: where everything is (the map area's px) from comet's own size: tier, the Inspectors (columns or strips
   // with their slide-outs), the pillars, the tree's viewport, the bottom controls' row, the row sizes and the scroll.
@@ -2216,12 +2203,12 @@ export class Monitor {
   drawCircles(_cx) {
     // ((FT, FF) In tree mode the heads are the flow's, with its ports: nothing from the boxes.)
     if (this.L?.mode === "tree") return this.flowCirclesNow(_cx);
-    return this.L ? circlesContent(this.L, { act: null, sel: this.sel, view: this.canvas.view(), focus: this.canvas.focus() }) : div();
+    return div();
   }
   drawTails(_cx) {
     // ((FF) In tree mode the flow's pillars, cables, joins, ripples and sparks.)
     if (this.L?.mode === "tree") return this.flowTailsNow(_cx);
-    return this.L ? tailsContent(this.L, { view: this.canvas.view(), focus: this.canvas.focus(), dots: this.trailStyle === "dots" }) : div();
+    return div();
   }
   // (FF) The flow in tree mode (flow.js, flowdraw.js). FLOW_NOW: its clock (the monitor's), so a frame's step and its
   // draw agree. A new layout: its cables and heads (L.circles), the new picture's ripples and sparks; boxes mode, none.
@@ -2913,58 +2900,6 @@ export class Monitor {
     // ((FI) Tree mode: no per-row ports; the pointing part's fade hook, when there.)
     return inspector(this.D, this.act, this.panelAt().w, { edge: true, pin: this.pinned(), dragging: Boolean(this.edge), see: this.see.panels, ports, tree: this.treeOn(), fade: this.treeOn() ? this.fadeHook() : null, drop, stop, halves: this.histInspHalves() });
   }
-  // (M2) The strip "elsewhere" (while a folder is shown) and the nesting's control (the map's bottom left corner).
-  drawStrip(_cx) {
-    const S = this.L?.strip;
-    if (!S) return div().id("comet-strip-none").w_full().h(0);
-    return stripEl(S, { act: this.act, sel: this.sel, hot: this.stripHot ?? null, space: shown(this.space?.name ?? ""), ties: this.ties, trails: this.L.trails, see: this.see.nodes, rings: this.L.tries?.rings !== false });
-  }
-  drawTies(_cx) {
-    const S = this.L?.strip;
-    if (!S || !this.L.tied) return div().id("strip-ties-none").absolute().left(0).top(0).size(0);
-    return div().id("strip-ties").absolute().left(0).top(0).w(S.w).h(S.h).children(this.canvas.tieEls("strip"));
-  }
-  drawLines(_cx) {
-    const plan = this.linePlan(), names = this.rowNames();
-    this.rowNamesDrawn = names;
-    // ((U1) While a row's names show, the layer follows the view as the lines do: canvas.js redraws it while this is set.)
-    this.linesDrawn = plan ?? (names ? [] : null);
-    if (!plan && !names) return div().id("insp-lines-none").absolute().left(0).top(0).size(0);
-    const kids = [];
-    for (const l of plan ?? []) {
-      const path = PathBuilder.stroke(l.w).move_to(l.s.x, l.s.y).curve_to(l.e.x, l.e.y, l.c.x, l.c.y).build();
-      kids.push(window.paint_path(path, pathPaint(l.color, l.o)).absolute().left(0).top(0).w("100%").h("100%"));
-      if (l.out) {
-        // The point toward a head out of view, at the map's edge.
-        const { x, y } = l.e, d = l.out, px = -d.y, py = d.x, tip = 7 * U, half = 4.5 * U;
-        const tri = PathBuilder.fill().add_polygon([[x + d.x * tip, y + d.y * tip], [x + px * half, y + py * half], [x - px * half, y - py * half]], true).build();
-        kids.push(window.paint_path(tri, pathPaint(l.color, Math.min(1, l.o + 0.2))).absolute().left(0).top(0).w("100%").h("100%"));
-      }
-    }
-    // (U1) Over the lines, the names of what the hovered row's process touched.
-    if (names) kids.push(...names.els);
-    return div().id("insp-lines").absolute().left(0).top(0).size_full().children(kids);
-  }
-  // (U1) The names of what the process of the Inspector's row under the pointer touched (its list, a comet's children,
-  // a box's who), as the hover pill names a box, at any zoom: ROW_NAMES at most, the most recently touched first, none
-  // covering another, inside the map's part on screen (a pane's left of its Inspector). In the lines' layer: the
-  // layout's body (the map at EDGE, GAP), a pane's map. Null: none.
-  rowNames() {
-    const pid = this.listHot(), L = this.L, cv = this.canvas, pic = this.pic;
-    if (!pid || !L?.where || !pic || !(cv.w > 0 && cv.h > 0)) return null;
-    const pr = (pic.procs ?? []).find(p => String(p.id) === pid);
-    if (!pr?.files?.length) return null;
-    // ((FP1) In the free part beside the floating Inspector: canvas.js free().)
-    const { ox, oy } = this.linesAt(), v = cv.v, F = cv.free();
-    const room = { x0: ox + F.x, y0: oy + F.y, x1: ox + F.x + F.w, y1: oy + F.y + F.h };
-    const items = [], seen = new Set();
-    for (const [path] of [...pr.files].sort((a, b) => (b[2] ?? 0) - (a[2] ?? 0))) {
-      const it = L.where(path);
-      if (it && !seen.has(it.id)) { seen.add(it.id); items.push(it); }
-    }
-    const out = rowPills(items, cv.view(), { room, dx: ox - v.x * v.z, dy: oy - v.y * v.z, max: ROW_NAMES });
-    return out.els.length ? out : null;
-  }
   // (FP1) The Inspector floating over the map at its place and size now (a drag going on: the copy's, this.edge.r).
   // ((IG1) On the grid, at its place in the view now (drawn again with every move of the view, canvas.js redraw); off
   // screen, the chip at the view's edge nearest it, pointing to it.)
@@ -2986,13 +2921,7 @@ export class Monitor {
   }
   drawNest(_cx) {
     // ((L2) Tree mode: the bottom controls' places (list.js ctlEl): the left group (monitor.ctlLeft) and the text size.)
-    if (this.list.on()) return this.list.ctlEl(this.ctlLeft());
-    const plan = this.L ? this.canvas.corners().nest : null;
-    if (!plan) return div().id("comet-nest-none").absolute().left(0).bottom(0).size(0);
-    const el = nestEl({ left: this.canvas.span().x0, n: this.nav.nestNow(), max: this.nav.nestMax(), figure: plan === "full", all: this.nav.all, count: this.canvas.countShows() ? { n: this.filters.count } : null,
-      life: this.canvas.lifeShows() ? { tick: this.filters.ticks().tick_s } : null, see: this.see.panels }, this.act);
-    // ((H2, M5) The 🧹 is in L2's bottom-left group (ctlLeft: clearEl), tree mode's; the free map's control has none.)
-    return el;
+    return this.list.ctlEl(this.ctlLeft());
   }
   // (Part B2) The kind chips' menu, under the chips (where topBar says they end), while e has it open.
   drawKinds(_cx) {
@@ -3126,7 +3055,7 @@ export class Monitor {
     if (this.closed) return;
     const key = { key: this.pk };
     if (this.L) this.canvas.redraw({ canvas: true, world: true }, cx);
-    for (const part of [this.strip, this.top, this.insp, this.nest, this.kinds, this.menuPart, this.lookPart, this.hint]) part?.set_props(key);
+    for (const part of [this.top, this.insp, this.nest, this.kinds, this.menuPart, this.lookPart, this.hint]) part?.set_props(key);
     // ((FI) The files Inspector too.)
     this.filesPart?.set_props(key);
   }
@@ -3981,7 +3910,7 @@ export class Monitor {
     // ((C2) Whole Mac: round its process Inspector while the row is over it.)
     const dropIn = heap && this.heapOver ? this.heapOutline() : null;
     if (dropIn) map = map.child(dropIn);
-    const col = v_flex().id("comet-mapcol").flex_1().min_w(0).h_full().overflow_hidden().child(map).child(this.strip);
+    const col = v_flex().id("comet-mapcol").flex_1().min_w(0).h_full().overflow_hidden().child(map);
     let root = v_flex().id("comet").relative().size_full().bg(BG).text_color(FG)
       .track_focus(this.kb).key_context("Comet").on_key_down((e, cx) => this.onKey(e, cx))
       .on_mouse_down("left", (_e, cx) => { if (this.menu && !this.keepMenu) this.closeMenu(cx); if (this.look && !this.keepMenu) this.closeLook(cx); this.keepMenu = false; this.claim(cx); })

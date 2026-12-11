@@ -50,7 +50,6 @@ export async function loadMod() {
   }
   loaded = {
     main: await import(pathToFileURL(join(out, "main.mjs")).href),
-    layout: await import(pathToFileURL(join(out, "layout.mjs")).href),
     words: await import(pathToFileURL(join(out, "words.mjs")).href),
     look: await import(pathToFileURL(join(out, "look.mjs")).href),
     // ((IG1) The floating panel's rectangles and the Inspector's chip.)

@@ -32,7 +32,13 @@
 import { shared, setShared, run, spaces, panes, focused, props, window as hostWindow } from "herdr";
 import { core, hostWords, trouble } from "./engine.js";
 import { shown } from "./words.js";
-import { prefixes, depthOf, under } from "./layout.js";
+// ((B2-X) Three path helpers kept from layout.js, deleted with boxes mode.)
+// A path's folders from the top, itself last: "src/net" gives ["src", "src/net"] ("" none).
+export const prefixes = p => { const parts = String(p ?? "").split("/").filter(Boolean); return parts.map((_, i) => parts.slice(0, i + 1).join("/")); };
+// How many folders deep PATH is below the space's folder ("" 0, "src" 1, "src/net" 2).
+export const depthOf = p => String(p ?? "").split("/").filter(Boolean).length;
+// Whether P is the folder F or under it ("" holds everything).
+export const under = (p, f) => !f || p === f || String(p).startsWith(f + "/");
 import { BOX_BUDGET, FOLDER_BUDGET, parentOf, baseName, tilde } from "./look.js";
 import { MAC, MAC_SPACE } from "./tabs.js";
 
