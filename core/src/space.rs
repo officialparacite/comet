@@ -528,8 +528,9 @@ pub struct Watched {
     pub listing: Listing,
     /// Whole Mac: the name and command line each process it holds had when
     /// its terminal stopped being tracked (Engine::set_tracked), which its
-    /// pictures show instead of what it runs since; let go when the terminal
-    /// is tracked again (the review of E7, its issue 1).
+    /// pictures show instead of what it runs since; let go at its first
+    /// event while tracked again, its end aside (the reviews of E7, its
+    /// issue 1, and of E6 and E7c, its issue 1).
     pub kept: HashMap<Pidx, (String, Vec<String>)>,
     pub out: Vec<OutFile>,
     out_by_path: HashMap<String, usize>,
@@ -701,11 +702,13 @@ impl Watched {
         self.kept.entry(p).or_insert_with(|| (pr.name.clone(), pr.argv.clone()));
     }
 
-    /// Whole Mac: process `p` is tracked again: what it runs now shows, in
-    /// the circle its program gives it (it may have run another meanwhile),
-    /// as an exec while tracked would have moved it.
+    /// Whole Mac: process `p`, kept as it was, acts while tracked again (the
+    /// engine calls this at its first event then, its end aside): what it
+    /// runs now shows from here, in the circle its program gives it (it may
+    /// have run another meanwhile), as an exec while tracked would have
+    /// moved it. One that ended stays as it was kept.
     pub fn tracked_again(&mut self, procs: &Procs, p: Pidx, trail_len: usize) {
-        if self.kept.remove(&p).is_some() {
+        if procs.list[p].ended.is_none() && self.kept.remove(&p).is_some() {
             self.moved(procs, p, true, trail_len);
         }
     }
@@ -814,6 +817,9 @@ impl Watched {
     pub fn moved(&mut self, procs: &Procs, p: Pidx, family: bool, trail_len: usize) {
         if self.whole && !family {
             return; // Whole Mac: a process no tracked terminal started (or no longer)
+        }
+        if self.kept.contains_key(&p) {
+            return; // Whole Mac: shown as it was kept until it acts while tracked (tracked_again)
         }
         let Some(&old) = self.pcircle.get(&p) else { return };
         let new = self.place(procs, p, family);

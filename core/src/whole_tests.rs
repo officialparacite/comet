@@ -234,14 +234,64 @@ fn a_held_process_shows_nothing_it_runs_after_its_terminal_stops_being_tracked()
     assert!(cc_files.to_string().contains("Users/o/.npm/x.json"), "cc's record stays cc's: {cc_files}");
     assert_eq!(touched(&mac), touched(&before));
     assert_eq!(mac["seq"], off["seq"], "nothing new to picture");
-    // Tracked again: what they run now is Whole Mac's from here, each in the
-    // circle its program gives it, as an exec while tracked would have made.
+    // Tracked again (the review of E6 and E7c, its issue 1): nothing they ran
+    // meanwhile shows at once; each shows what it runs from its next event
+    // while tracked, its end aside, as a process first seen then shows its
+    // command line once it acts.
     s.e.set_tracked(vec!["t1".into()]);
     let again = s.pic(1, 500);
     let text = again["procs"].to_string();
-    let named = |name: &str| again["procs"].as_array().unwrap().iter().any(|c| c["name"] == name);
-    assert!(named("curl") && named("ssh") && !named("cc"), "{text}");
-    assert!(text.contains("hunter2") && text.contains("prod-db"), "{text}");
+    for not in ["curl", "ssh", "Authorization", "abc123", "prod-db", "hunter2", "--password"] {
+        assert!(!text.contains(not), "{not}: run while t1 wasn't tracked, nothing done since: {text}");
+    }
+    let named = |p: &Value, name: &str| p["procs"].as_array().unwrap().iter().any(|c| c["name"] == name);
+    assert!(named(&again, "cc") && named(&again, "make") && named(&again, "zsh"), "{text}");
+    // cc, running curl since, reads a file: curl shows, cc's record with it;
+    // make ends: it stays as it was kept.
+    s.open(600, &proc(11, 10, "/usr/bin/curl"), "/private/tmp/fetched", false);
+    s.at(610, &make, What::Exit);
+    let acted = s.pic(1, 700);
+    let text = acted["procs"].to_string();
+    assert!(named(&acted, "curl") && !named(&acted, "cc") && text.contains("Authorization"), "{text}");
+    let curl = acted["procs"].as_array().unwrap().iter().find(|c| c["name"] == "curl").unwrap();
+    let files = curl["files"].to_string();
+    assert!(files.contains("Users/o/.npm/x.json") && files.contains("private/tmp/fetched"), "cc's record went with it: {files}");
+    for not in ["hunter2", "--password", "ssh", "prod-db"] {
+        assert!(!text.contains(not), "{not}: make ended and the shell did nothing while tracked: {text}");
+    }
+}
+
+/// The review of E6 and E7c (its issue 1, a process that ended): one that
+/// runs another program and ends while its terminal isn't tracked stays as
+/// it was kept when the terminal is tracked again. cc read a key (an alert)
+/// while t1 was tracked; t1 off, cc execs curl with a header and ends; ten
+/// seconds later t1 is tracked again: the picture names no curl, and still
+/// lists cc's record, with its alert and its box naming it.
+#[test]
+fn a_held_process_that_ended_while_off_stays_as_it_was_kept_when_tracked_again() {
+    let mut s = S { e: engine(&["t1"]), seq: 0 };
+    let cc = s.child(1, 10, 11, "cc");
+    s.open(10, &cc, "/Users/o/.ssh/id_ed25519", false);
+    let before = s.pic(1, 100);
+    let cc_id = before["procs"].as_array().unwrap().iter().find(|c| c["name"] == "cc").unwrap()["id"].clone();
+    assert_eq!(before["alerts"][0]["proc"], cc_id, "{}", before["alerts"]);
+    s.e.set_tracked(Vec::new());
+    s.at(300, &cc, What::Exec { exe: "/usr/bin/curl".into(), args: ["curl", "-H", "Authorization: Bearer abc123", "https://x.example"].map(String::from).to_vec() });
+    s.at(310, &proc(11, 10, "/usr/bin/curl"), What::Exit);
+    s.e.set_tracked(vec!["t1".into()]);
+    // A late line of its own (a close, on the close watcher's pipe) comes
+    // after its end: it ended, so it stays as it was kept.
+    s.at(10_400, &proc(11, 10, "/usr/bin/curl"), What::Close { path: "/private/tmp/x".into(), modified: false, node: Node::File });
+    let mac = s.pic(1, 10_500);
+    let (text, alerts) = (mac["procs"].to_string(), mac["alerts"].to_string());
+    for not in ["curl", "Authorization", "abc123"] {
+        assert!(!text.contains(not) && !alerts.contains(not), "{not}: {text} {alerts}");
+    }
+    let entry = mac["procs"].as_array().unwrap().iter().find(|c| c["id"] == cc_id).unwrap_or_else(|| panic!("cc's record left the list: {text}"));
+    assert_eq!((entry["name"].as_str(), entry["argv"].clone(), entry["running"].as_bool()), (Some("cc"), serde_json::json!(["cc"]), Some(false)), "{entry}");
+    assert_eq!(mac["alerts"][0]["proc"], cc_id, "the alert stays cc's: {alerts}");
+    let key = mac["files"].as_array().unwrap().iter().find(|f| f["path"] == "Users/o/.ssh/id_ed25519").unwrap();
+    assert!(key["who"].to_string().contains(cc_id.as_str().unwrap()), "{key}");
 }
 
 /// The review of E7 (its issue 2): an untracked program renaming a tracked

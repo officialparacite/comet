@@ -235,19 +235,19 @@ impl Engine {
 
     /// The terminals Whole Mac tracks now (serve's track.json, replay's
     /// `--track`): their families' later events are its; what it recorded
-    /// stays (its record, until it closes), and so do the names and command
-    /// lines of the processes it holds of a terminal no longer tracked,
-    /// whatever they run next; tracked again, they show what they run.
+    /// stays (its record, until it closes), and so does what each process it
+    /// holds of a terminal no longer tracked showed then (its name and
+    /// command line), whatever it runs next. Tracked
+    /// again, each shows what it runs from its first event while tracked, its
+    /// end aside (Engine::take): one that ended meanwhile stays as it was.
     pub fn set_tracked(&mut self, terminals: Vec<String>) {
         if self.tracked == terminals {
             return;
         }
-        let trail = self.settings.trail;
         for w in self.watched.iter_mut().filter(|w| w.whole) {
             for p in w.holds() {
-                match tracks(&terminals, &self.procs, &self.herdr, p) {
-                    false => w.keep_as_is(&self.procs, p),
-                    true => w.tracked_again(&self.procs, p, trail),
+                if !tracks(&terminals, &self.procs, &self.herdr, p) {
+                    w.keep_as_is(&self.procs, p);
                 }
             }
             w.changed();
@@ -523,6 +523,11 @@ impl Engine {
             None => self.procs.get(pr),
         };
         self.procs.list[p].seen = self.procs.list[p].seen.max(e.time);
+        // Whole Mac: a process shown as it was kept acts while tracked again
+        // (anything but its end): what it runs shows from here.
+        if !matches!(e.what, What::Exit | What::Other(_)) {
+            self.acts_tracked(p);
+        }
         let mut made_child = None;
         let t = e.time;
         let exact = self.settings.on("close");
@@ -690,6 +695,21 @@ impl Engine {
             || self.moved_order.front().is_some_and(|m| now - m.0 > EARLY_CLOSE_NS)
         {
             self.let_early_go(now);
+        }
+    }
+
+    /// Process `p` does something (an event other than its end): if Whole
+    /// Mac shows it as it was kept when its terminal stopped being tracked,
+    /// and that terminal is tracked again, it shows what it runs from here,
+    /// as a process first seen then shows its command line once it acts
+    /// (the review of E6 and E7c, its issue 1: never at once on tracking).
+    fn acts_tracked(&mut self, p: Pidx) {
+        if !self.watched.iter().any(|w| w.whole && w.kept.contains_key(&p)) || !tracks(&self.tracked, &self.procs, &self.herdr, p) {
+            return;
+        }
+        let trail = self.settings.trail;
+        for w in self.watched.iter_mut().filter(|w| w.whole) {
+            w.tracked_again(&self.procs, p, trail);
         }
     }
 
