@@ -53,7 +53,6 @@ export async function loadMod() {
     layout: await import(pathToFileURL(join(out, "layout.mjs")).href),
     words: await import(pathToFileURL(join(out, "words.mjs")).href),
     look: await import(pathToFileURL(join(out, "look.mjs")).href),
-    keys: await import(pathToFileURL(join(out, "keys.mjs")).href),
     // ((IG1) The floating panel's rectangles and the Inspector's chip.)
     panel: await import(pathToFileURL(join(out, "panel.mjs")).href),
     nav: await import(pathToFileURL(join(out, "nav.mjs")).href),
@@ -253,6 +252,31 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
     await w.frame();
     return { handled, stopped, focused: h.keyboard === fh };
   };
+  // ((FK2) TEST-ONLY.) A key the monitor had before KB1 (comet's keys gone, the owner Dec 10 2026): the key as GPUI
+  // delivers it first (w.key: the search bar's typing and Esc closing a menu are still the mod's), and when the mod
+  // doesn't take it, the action that key ran (OLD_KEYS: the same method calls keys.js's table made through main.js's
+  // `does`), as a click on its button would, so the older checks still check what the action does. Not the mod's
+  // path: keys-gone.mjs proves w.key does nothing for these keys.
+  w.oldKey = async (keystroke, { key, key_char, modifiers = {} } = {}) => {
+    const t = w.tree(), r = t.root, fh = r.ops.find(o => o[0] === "track_focus")?.[1];
+    const m = { shift: false, control: false, alt: false, platform: false, function: false, ...modifiers };
+    h.stopped = false;
+    const ev = { key: key ?? keystroke.split("-").pop(), keystroke, key_char, modifiers: m };
+    const focused = h.keyboard === fh, handled = focused && w.fire(r, "on_key_down", ev);
+    let stopped = h.stopped;
+    h.stopped = false;
+    if (focused && !stopped && !(m.control || m.platform || m.alt || m.function)) {
+      const mon = w.monitor(), k = typedOf(ev), was = w.chord;
+      w.chord = null;
+      const act = was ? (was === "g" && k === "s" ? OLD_KEYS.top : null) : k === "g" ? "chord" : oldKeyOf(k, mon.form);
+      if (act === "chord") { w.chord = "g"; stopped = true; }
+      else if (act) { S.call(w.root, "event", cx => act(mon, cx, mod)); stopped = true; }
+      else if (was) stopped = true;
+    }
+    await w.frame();
+    return { handled, stopped, focused, old: true };
+  };
+  w.chord = null;
   // The window's size (screen points): the root's, the map's room's and the canvas's own (the room under the
   // top bar and over the hint line, past the edges and the Inspector).
   w.resize = async (width, height) => {
@@ -284,6 +308,35 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
   }
   return w;
 }
+
+// ((FK2) TEST-ONLY, w.oldKey's table.) Each key of keys.js before KB1 (spelled as its typed() spelled it: a letter by its
+// key and ⇧, else the character it types, else the key's name) and the action it ran, as main.js's `does` called it.
+// Keys whose action went with them (j k the next or previous box, [ ] the next or previous running circle, Esc's one
+// thing at a time, the menus' own j k ⏎) aren't here: the checks of those were the key's own, re-aimed at the mouse
+// way or removed (fk2-notes.md). A key here does what it did in the form keys.js gave it ("both" unless said).
+export const OLD_KEYS = {
+  into: (m, cx) => m.nav.into(m.find(m.sel), cx), up: (m, cx) => m.nav.up(cx), top: (m, cx) => m.nav.top(cx),
+  open: (m, cx, mod) => { const it = m.find(m.sel); if (mod.nav.isFolder(it)) m.nav.into(it, cx); else m.edit(cx); },
+  fewer: (m, cx) => m.nav.fewer(cx), more: (m, cx) => m.nav.more(cx), eye: (m, cx) => m.nav.eye(cx),
+  markList: (m, cx) => m.openMenu("mark", cx), dockMenu: (m, cx) => m.openMenu("dock", cx),
+  back: (m, cx) => m.back(cx), giveBack: (m, cx) => { m.note = null; m.nav.giveBack(cx); }, close: (m, cx) => m.nav.close(cx),
+  watch: (m, cx) => m.mark(cx), settings: (m, cx) => m.settings(cx), alert: (m, cx) => m.alerts(cx),
+  zoomIn: (m, cx) => m.canvas.zoomBy(1, cx), zoomOut: (m, cx) => m.canvas.zoomBy(-1, cx), fit: (m, cx) => m.canvas.fit(cx), follow: (m, cx) => m.toggleFollow(cx),
+  search: (m, cx) => m.filters.focus(cx), kinds: (m, cx) => { m.closeLook(cx); m.filters.openMenu(cx); }, look: (m, cx) => m.toggleLook(cx),
+  fewerComets: (m, cx) => m.filters.fewer(cx), moreComets: (m, cx) => m.filters.more(cx), slower: (m, cx) => m.filters.slower(cx), faster: (m, cx) => m.filters.faster(cx),
+};
+const OLD_TABLE = [[["l", "right"], "into"], [["h", "left"], "up"], [["<"], "fewer"], [[">"], "more"], [["."], "eye"], [["f"], "search"], [["e"], "kinds"],
+  [["{"], "fewerComets"], [["}"], "moreComets"], [["("], "slower"], [[")"], "faster"], [["+", "="], "zoomIn"], [["-"], "zoomOut"], [["0"], "fit"], [["F"], "follow"],
+  [["T"], "look"], [["enter", "o"], "open"], [["|"], "dockMenu"], [["@"], "markList"], [["q"], "back", "layout"], [["q"], "giveBack", "pane"], [["Q"], "close"],
+  [["W"], "watch"], [[","], "settings"], [["!"], "alert"]];
+const oldKeyOf = (k, form) => { const x = OLD_TABLE.find(([ks, , f]) => ks.includes(k) && (!f || f === form)); return x ? OLD_KEYS[x[1]] : null; };
+// keys.js's typed(): a letter by its key and ⇧ (Caps Lock's Q is q), else the character it types, else the key's name.
+const typedOf = e => {
+  const k = e?.key, m = e?.modifiers ?? {};
+  if (typeof k === "string" && /^[a-z]$/.test(k)) return m.shift ? k.toUpperCase() : k;
+  const ch = e?.key_char;
+  return typeof ch === "string" && ch.length === 1 && ch !== " " && !/[\x00-\x1f\x7f]/.test(ch) ? ch : String(e?.keystroke ?? e?.key ?? "");
+};
 
 // The text an element shows (its strings, its children's too).
 export const text = n => !n ? "" : typeof n === "string" ? n : (n.kidsResolved ?? n.kids).map(text).join("");

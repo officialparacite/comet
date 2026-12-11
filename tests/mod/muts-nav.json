@@ -350,8 +350,8 @@
  [
   "N71 | before open has answered",
   "nav.js",
-  "    if (!this.opened && !this.noOpen) { m.say(`The monitor isn't open yet: ${keyFor(\"dockMenu\", this.form)} puts it beside",
-  "    if (false) { m.say(`The monitor isn't open yet: ${keyFor(\"dockMenu\", this.form)} puts it beside"
+  "    if (!this.opened && !this.noOpen) { m.say(\"The monitor isn't open yet: the dock button puts it beside",
+  "    if (false) { m.say(\"The monitor isn't open yet: the dock button puts it beside"
  ],
  [
   "N72 docking keeps the keyboard in the new pane",
@@ -394,42 +394,6 @@
   "nav.js",
   "p.mod === \"comet\" && !d.now.has(p.pane) &&",
   "p.mod === \"comet\" &&"
- ],
- [
-  "N79 g's second key alone",
-  "nav.js",
-  "entryOf(`${first} ${k}`, this.form)",
-  "entryOf(k, this.form)"
- ],
- [
-  "K2 Q isn't close",
-  "keys.js",
-  "{ keys: [\"Q\"], does: \"close\"",
-  "{ keys: [\"X\"], does: \"close\""
- ],
- [
-  "K3 q back not listed",
-  "keys.js",
-  "{ keys: [\"q\"], does: \"back\", bar: [\"q\", \"back\"]",
-  "{ keys: [\"q\"], does: \"back\", bar: null"
- ],
- [
-  "K4 the key's character not read first",
-  "keys.js",
-  "return typeof ch === \"string\" && ch.length === 1",
-  "return false && typeof ch === \"string\" && ch.length === 1"
- ],
- [
-  "K6 the hint line lists every form's keys",
-  "keys.js",
-  "export const barKeys = form => [...KEYS, ...ALSO].filter(x => x.bar && on(x, form))",
-  "export const barKeys = form => [...KEYS, ...ALSO].filter(x => x.bar)"
- ],
- [
-  "K7 g starts no chord",
-  "keys.js",
-  "x.keys.some(k => k.startsWith(`${key} `))",
-  "x.keys.some(k => k.startsWith(`${key}  `))"
  ],
  [
   "L1 the folder shown ignored",
@@ -668,8 +632,8 @@
  [
   "W6 a press in a pane stopped",
   "main.js",
-  "    if (this.form !== \"pane\") cx.stop_propagation();\n    this.nav.chord = null;",
-  "    cx.stop_propagation();\n    this.nav.chord = null;"
+  "    if (this.form !== \"pane\") cx.stop_propagation();\n    this.claim(cx);",
+  "    cx.stop_propagation();\n    this.claim(cx);"
  ],
  [
   "W7 a pane takes the keyboard as the pointer passes",
@@ -696,24 +660,6 @@
   ""
  ],
  [
-  "W13 Esc never gives the keyboard back",
-  "main.js",
-  "    this.nav.giveBack(cx);\n",
-  ""
- ],
- [
-  "W14 j k skip the strip",
-  "main.js",
-  "return [...(this.L?.order ?? []), ...(this.L?.strip?.items ?? [])];",
-  "return [...(this.L?.order ?? [])];"
- ],
- [
-  "W15 Enter on a folder opens the editor",
-  "main.js",
-  "open: cx => { const it = this.find(this.sel); if (isFolder(it)) this.nav.into(it, cx); else this.edit(cx); },",
-  "open: cx => this.edit(cx),"
- ],
- [
   "W16 the control without room",
   "main.js",
   "    const plan = this.L ? this.canvas.corners().nest : null;\n    if (!plan)",
@@ -736,12 +682,6 @@
   "main.js",
   "if (this.hovers.some(h => /^top-path/.test(h.el) && !drawn.includes(h.el))) cx?.timer?.after(0, () => {",
   "if (false) cx?.timer?.after(0, () => {"
- ],
- [
-  "W21 a folder's hint without its key",
-  "main.js",
-  "h.click = \"go into it\"; h.key = this.k(\"into\");",
-  "h.click = \"go into it\";"
  ],
  [
   "W22 a folder past the nesting not said",

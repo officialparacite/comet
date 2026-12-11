@@ -34,7 +34,6 @@
  ["M9 the lines not in their hue", "main.js", "color: p.dim ? DIM : c.color,", "color: DIM,"],
  ["M10 a row doesn't light its family", "canvas.js", "    if (row) return row;", ""],
  ["M11 a row's hover doesn't redraw the comets", "main.js", "    if (/^insp-(proc|child|who):/.test(el)) { this.relight(cx); this.lines.set_props({ key: this.pk }); }", "    if (/^insp-(proc|child|who):/.test(el)) { this.lines.set_props({ key: this.pk }); }"],
- ["M12 a pane's Esc hides instead of going back to the list", "main.js", "    if (this.paneInsp() && this.sel && this.sel === this.fromList) { this.clear(cx); return; }", ""],
  ["M13 every pick counts as from the list", "main.js", "this.fromList = it.from === \"list\" ? id : null;", "this.fromList = id;"],
  ["M14 the list's window not made for its height", "main.js", "const D = inspectSpace(pic, now, this.L); D.list = this.listWin(D); return D;", "const D = inspectSpace(pic, now, this.L); return D;"],
  ["M15 lines over the whole map in a pane (under its Inspector)", "main.js", "const inView = h.x >= 0 && h.x <= vw && h.y >= 0 && h.y <= vh, hid = inView && under(P, h), seen = inView && !hid;", "const inView = h.x >= 0 && h.x <= vw && h.y >= 0 && h.y <= vh, hid = false, seen = inView;"],

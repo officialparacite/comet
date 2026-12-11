@@ -234,72 +234,6 @@
   "      const o = tr.olderTies;\n      if (false) {"
  ],
  [
-  "M43 Caps Lock's Q closes",
-  "keys.js",
-  "  if (typeof k === \"string\" && /^[a-z]$/.test(k)) return m.shift ? k.toUpperCase() : k;\n",
-  ""
- ],
- [
-  "M44 Shift ignored on letters",
-  "keys.js",
-  "return m.shift ? k.toUpperCase() : k;",
-  "return k;"
- ],
- [
-  "M45 o doesn't open",
-  "keys.js",
-  "{ keys: [\"enter\", \"o\"], does: \"open\",",
-  "{ keys: [\"enter\"], does: \"open\","
- ],
- [
-  "M46 q in a pane goes back to RAM",
-  "keys.js",
-  "{ keys: [\"q\"], does: \"giveBack\",",
-  "{ keys: [\"q\"], does: \"back\","
- ],
- [
-  "M47 q in the layout closes",
-  "keys.js",
-  "{ keys: [\"q\"], does: \"back\", bar: [\"q\", \"back\"], form: \"layout\"",
-  "{ keys: [\"q\"], does: \"close\", bar: [\"q\", \"back\"], form: \"layout\""
- ],
- [
-  "M48 q in a pane clears first",
-  "main.js",
-  "giveBack: cx => { this.note = null; this.nav.giveBack(cx); },",
-  "giveBack: cx => this.escape(cx),"
- ],
- [
-  "M49 W isn't watch",
-  "keys.js",
-  "{ keys: [\"W\"], does: \"watch\",",
-  "{ keys: [\"w\"], does: \"watch\","
- ],
- [
-  "M50 ! isn't the alert",
-  "keys.js",
-  "{ keys: [\"!\"], does: \"alert\",",
-  "{ keys: [\"a\"], does: \"alert\","
- ],
- [
-  "M51 , isn't the settings",
-  "keys.js",
-  "{ keys: [\",\"], does: \"settings\",",
-  "{ keys: [\"o\"], does: \"settings\","
- ],
- [
-  "M52 . means something",
-  "keys.js",
-  "{ keys: [\"0\"], does: \"fit\",",
-  "{ keys: [\"0\", \".\"], does: \"fit\","
- ],
- [
-  "M53 a key without its mouse way",
-  "keys.js",
-  "does: \"fit\", bar: [\"0\", \"fit\"], form: \"both\", mouse: \"the zoom control's Fit\" }",
-  "does: \"fit\", bar: [\"0\", \"fit\"], form: \"both\" }"
- ],
- [
   "M54 the zoom's ids not let go",
   "main.js",
   "|zoom-(out|level|in|fit)$",
@@ -392,8 +326,8 @@
  [
   "F7 Q closes while a dock waits",
   "nav.js",
-  "    if (this.docking) { m.say(`Putting the monitor",
-  "    if (false) { m.say(`Putting the monitor"
+  "    if (this.docking) { m.say(\"Putting the monitor",
+  "    if (false) { m.say(\"Putting the monitor"
  ],
  [
   "F8 an off-screen pane opens before it looks",
@@ -498,22 +432,10 @@
   ".text_color(alpha(DIM, 0.8))"
  ],
  [
-  "T18 the eye's hint without its key",
-  "main.js",
-  "click: this.nav.all ? \"leave them out\" : \"count them in\", key: this.k(\"eye\") };",
-  "click: this.nav.all ? \"leave them out\" : \"count them in\", key: null };"
- ],
- [
   "T19 the eye's spot the canvas's",
   "canvas.js",
   "const nw = nestWidths(this.m.nav.nestNow())[n] + NEST_EYE + (this.countShows() ? COUNT_ROOM : 0);",
   "const nw = nestWidths(this.m.nav.nestNow())[n];"
- ],
- [
-  "T20 . not a key",
-  "keys.js",
-  "  { keys: [\".\"], does: \"eye\", bar: null, form: \"both\", mouse: \"the eye beside the nesting control\" },\n",
-  ""
  ],
  [
   "T21 the eye not redrawn as it changes",

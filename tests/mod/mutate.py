@@ -33,7 +33,8 @@ COPY_OPEN = COPY + "-open"
 # for part FT's list, insp.mjs for part FI's). ((M1) Unset, the flow redesign's lists run against their own checks
 # (LIST_SUITES, by the list's file name), so a run that sets nothing, the Cloud Desktop's cloud-muts.sh included, still
 # runs them where they're caught.)
-LIST_SUITES = {"muts-ft.json": "tree.mjs", "muts-ff.json": "flow.mjs", "muts-fi.json": "insp.mjs", "muts-merge-f1.json": "merge-f1.mjs"}
+LIST_SUITES = {"muts-ft.json": "tree.mjs", "muts-ff.json": "flow.mjs", "muts-fi.json": "insp.mjs", "muts-merge-f1.json": "merge-f1.mjs",
+               "muts-fk.json": "keys-gone.mjs"}
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 MSG = 220
 

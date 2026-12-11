@@ -801,7 +801,7 @@ export class Canvas {
     this.fitted = { w: L.w, h: L.h };
     return moved;
   }
-  // The picked part IT brought into view when it would leave it (j k, [ ], a).
+  // The picked part IT brought into view when it would leave it (a pick from a list or an alert).
   follow(it, cx) {
     const r = rectOf(it);
     const F = this.free();
@@ -1186,10 +1186,9 @@ export class Canvas {
   // The hint line for the control's parts (no tooltips: their words are here).
   hint(it) {
     const at = pct(this.v.z), mod = this.m.platform === "macos" ? "\u2318" : "Ctrl";
-    const k = does => this.m.k?.(does) ?? "";
-    if (it.part === "zoom-in") return { text: `Zoom in · the map is at ${at}`, click: "zoom in", key: k("zoomIn") };
-    if (it.part === "zoom-out") return { text: `Zoom out · the map is at ${at}`, click: "zoom out", key: k("zoomOut") };
-    if (it.part === "zoom-fit") return { text: "Fit: the whole map in view", click: "fit", key: k("fit") };
+    if (it.part === "zoom-in") return { text: `Zoom in · the map is at ${at}`, click: "zoom in" };
+    if (it.part === "zoom-out") return { text: `Zoom out · the map is at ${at}`, click: "zoom out" };
+    if (it.part === "zoom-fit") return { text: "Fit: the whole map in view", click: "fit" };
     return { text: `The map is at ${at} · scrolling moves it (\u21e7 sideways), and so does dragging it · a pinch, or ${mod} and scrolling, zooms it` };
   }
 

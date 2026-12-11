@@ -96,12 +96,6 @@
   "  add(btn(\"top-follow\", side).bg(CLEAR)"
  ],
  [
-  "F16 F not in the table",
-  "keys.js",
-  "  { keys: [\"F\"], does: \"follow\",",
-  "  { keys: [\"shift-f\"], does: \"follow\","
- ],
- [
   "F17 a box's pick moves the view while following",
   "main.js",
   "(it.kind === \"circle\" || !this.canvas.followOn)",

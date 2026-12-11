@@ -1,8 +1,8 @@
 [
  ["comment only (must survive)", "main.js", "// grid has it; nothing of it written. The view it's held against (null: not held).", "// grid has it; nothing of it is written. The view it's held against (null: not held)."],
- ["MU1 never held (it moves with the map while a row's places show)", "main.js", "heldAt() { const cv = this.canvas; return !this.pinned() && cv && (this.spread?.on || cv.back) ? cv.back?.v ?? cv.v : null; }", "heldAt() { return null; }"],
- ["MU2 held only once the view is away (the rest's own fit ignores it)", "main.js", "(this.spread?.on || cv.back) ? cv.back?.v ?? cv.v : null; }", "cv.back ? cv.back?.v ?? cv.v : null; }"],
- ["MU3 held against the view now, not the one before", "main.js", "(this.spread?.on || cv.back) ? cv.back?.v ?? cv.v : null; }", "(this.spread?.on || cv.back) ? cv.v : null; }"],
+ ["MU1 never held (it moves with the map while a row's places show)", "main.js", "heldAt() { const cv = this.canvas; return !this.pinned() && cv && (this.spread?.on || cv.back) ? cv.back?.v ?? cv.v : this.placeHeld(); }", "heldAt() { return null; }"],
+ ["MU2 held only once the view is away (the rest's own fit ignores it)", "main.js", "(this.spread?.on || cv.back) ? cv.back?.v ?? cv.v : this.placeHeld(); }", "cv.back ? cv.back?.v ?? cv.v : this.placeHeld(); }"],
+ ["MU3 held against the view now, not the one before", "main.js", "(this.spread?.on || cv.back) ? cv.back?.v ?? cv.v : this.placeHeld(); }", "(this.spread?.on || cv.back) ? cv.v : this.placeHeld(); }"],
  ["MU4 placed on the grid at the view now while held", "main.js", "return onScreen(this.gridPlace(r), r.w, r.h, this.heldAt() ?? this.canvas.v);", "return onScreen(this.gridPlace(r), r.w, r.h, this.canvas.v);"],
  ["MU6 held, the free part ignores it", "main.js", "  freeRect() { return this.pinned() || this.heldAt() ? this.panelAt() : null; }", "  freeRect() { return this.pinned() ? this.panelAt() : null; }"],
  ["MU7 the free part back to the corner controls' rect", "canvas.js", "  free() { return freeOf(this.m.freeRect?.() ?? null, this.w, this.h); }", "  free() { return freeOf(this.m.pinRect?.() ?? null, this.w, this.h); }"],

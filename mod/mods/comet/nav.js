@@ -28,12 +28,11 @@
 //   space it sits in (its tab's), unless @ pointed it alone at another (its record's point). A space no view shows
 //   any more is closed in the engine by the copy that stopped showing it (comet-core keeps an opened space open
 //   until close: its 25 s rule closes only a space asked by next alone).
-// No element is built here: draw.js draws, main.js wires the parts, keys.js holds the keys.
+// No element is built here: draw.js draws, main.js wires the parts.
 import { shared, setShared, run, spaces, panes, focused, props, window as hostWindow } from "herdr";
 import { core, hostWords, trouble } from "./engine.js";
 import { shown } from "./words.js";
 import { prefixes, depthOf, under } from "./layout.js";
-import { entryOf, keyFor } from "./keys.js";
 import { BOX_BUDGET, FOLDER_BUDGET, parentOf, baseName, tilde } from "./look.js";
 
 export const OPEN = "comet.open", MARK = "comet.mark", PANES = "comet.panes", BACK = "comet.back";
@@ -115,7 +114,6 @@ export class Nav {
     // eye turned off lets the ignored and git ones go again.
     this.whys = new Map();
     this.noUnfold = false;
-    this.chord = null;
     this.navAt = -Infinity;
     // (B1) A mark being written (the @ list's Enter: close, open, then comet.mark).
     this.marking = false;
@@ -199,7 +197,6 @@ export class Nav {
     this.deep = new Set();
     this.big = new Set();
     this.whys = new Map();
-    this.chord = null;
     this.opened = false;
     this.openAt = 0;
     this.done = false;
@@ -267,7 +264,7 @@ export class Nav {
   // l, a click or Enter on a folder: the map shows that folder alone. On a file, l opens it, as Enter does.
   into(it, cx) {
     const m = this.m;
-    if (!it) { m.say(`Pick a folder first (${keyFor("next", this.form)} ${keyFor("prev", this.form)}), or click one`, cx); return; }
+    if (!it) { m.say("Click a folder to go into it", cx); return; }
     if (!isFolder(it)) { m.edit(cx); return; }
     if (it.gone) { m.select(it.id, cx); m.say(`${shown(it.path)}/ was deleted`, cx); return; }
     const engine = byEngine(it);
@@ -300,7 +297,6 @@ export class Nav {
   go(path, pick, cx) {
     const m = this.m, before = this.unfolds().join("\n");
     this.folder = path;
-    this.chord = null;
     this.navAt = Date.now();
     this.big.clear();
     m.sel = pick;
@@ -324,13 +320,13 @@ export class Nav {
   }
   // A part's words on the hint line.
   partHint(path) {
-    const s = this.m.space, here = path === this.folder, name = shown(this.m.pic?.space?.name ?? s?.name ?? ""), k = d => keyFor(d, this.form);
+    const s = this.m.space, here = path === this.folder, name = shown(this.m.pic?.space?.name ?? s?.name ?? "");
     if (path === "") {
       const where = `${name} · ${shown(tilde(s?.folder ?? "", this.m.home))}${s?.machine ? ` on ${s.machine}` : ""}`;
-      return here ? { text: `${where} · the space's folder, shown now` } : { text: `${where} · the space's folder`, click: "go there", key: k("top") };
+      return here ? { text: `${where} · the space's folder, shown now` } : { text: `${where} · the space's folder`, click: "go there" };
     }
-    if (here) return { text: `${shown(path)}/ · the folder shown · ${k("up")} goes up one, ${k("top")} back to ${name}'s folder` };
-    return { text: `${shown(path)}/ · a folder above the one shown`, click: "go there", key: path === parentOf(this.folder) ? k("up") : null };
+    if (here) return { text: `${shown(path)}/ · the folder shown · a click on the part before it goes up one, on the first back to ${name}'s folder` };
+    return { text: `${shown(path)}/ · a folder above the one shown`, click: "go there" };
   }
 
   // ---------------------------------------------------------------- the nesting
@@ -491,10 +487,10 @@ export class Nav {
     const m = this.m, s = m.space;
     if (this.closing) return;
     // (While a dock waits for its pane: closing now would leave that pane unrecorded, so it couldn't be closed.)
-    if (this.docking) { m.say(`Putting the monitor beside your terminal: ${keyFor("close", this.form)} closes it once its pane is there`, cx); return; }
+    if (this.docking) { m.say("Putting the monitor beside your terminal: its \u2715 closes it once its pane is there", cx); return; }
     // ((PS) In a pane: that pane alone.)
     if (this.form === "pane") { this.closePane(cx); return; }
-    if (!s) { m.say(`No space is marked: ${keyFor("markList", this.form)} lists the spaces to mark one`, cx); return; }
+    if (!s) { m.say("No space is marked: the chip at the top left lists the spaces to mark one", cx); return; }
     if (s.missing || m.state === "remote") { this.unmark(s.id); this.closePanes(cx, s.id); return; }
     this.closing = true;
     cx.spawn(async cx => {
@@ -700,7 +696,7 @@ export class Nav {
     if (!s || s.missing || m.state === "remote" || m.state === "none") { m.say("No space's monitor to put beside a terminal", cx); return; }
     // (Not before comet-core open has answered: the pane only checks that its space is open, so a pane docked
     // before would find it closed and close itself.)
-    if (!this.opened && !this.noOpen) { m.say(`The monitor isn't open yet: ${keyFor("dockMenu", this.form)} puts it beside your terminal once it is`, cx); return; }
+    if (!this.opened && !this.noOpen) { m.say("The monitor isn't open yet: the dock button puts it beside your terminal once it is", cx); return; }
     if (this.docking) return;
     const f = focused(), beside = f?.pane ?? null, before = panes() ?? [];
     if (!beside) { m.say("No pane to put it beside: open a terminal tab first", cx); return; }
@@ -761,8 +757,8 @@ export class Nav {
   // gets the keyboard instead.
   moveTo(it, cx) {
     const m = this.m, s = m.space;
-    if (!s || s.missing || m.state === "remote") { m.say(`No space is marked: ${keyFor("markList", this.form)} lists the spaces to mark one`, cx); return; }
-    if (!this.opened && !this.noOpen) { m.say(`The monitor isn't open yet: ${keyFor("dockMenu", this.form)} moves it once it is`, cx); return; }
+    if (!s || s.missing || m.state === "remote") { m.say("No space is marked: the chip at the top left lists the spaces to mark one", cx); return; }
+    if (!this.opened && !this.noOpen) { m.say("The monitor isn't open yet: the dock button moves it once it is", cx); return; }
     if (this.docking) return;
     const before = panes() ?? [], now = new Set(before.map(p => p.pane)), mine = this.myPane(), tabOf = id => before.find(p => p.pane === id)?.tab;
     if (it.kind === "tab" && mine && tabOf(mine) === it.tab) { m.say(`The monitor is in ${it.spaceName} › ${it.label} already`, cx); return; }
@@ -819,19 +815,7 @@ export class Nav {
     delete next.closed;
     if (id === own) delete next.point; else next.point = id;
     setShared(PANES, { ...rec, [t]: next });
-    m.say(id === own ? `${name}: this pane shows the space it sits in again` : `${name} shows in this pane alone: ${keyFor("markList", this.form)} and ${shown(String((spaces() ?? []).find(x => x.id === own)?.name ?? own ?? "its own space"))} put it back`, cx);
-  }
-
-  // ---------------------------------------------------------------- the g chord
-
-  // The key after a chord's first (g): its entry in keys.js (g s: the space's folder); Esc cancels; anything else
-  // cancels it and says so.
-  chordKey(k, cx) {
-    const m = this.m, first = this.chord, x = entryOf(`${first} ${k}`, this.form), does = x && m.does[x.does];
-    this.chord = null;
-    if (does) does(cx);
-    else if (k === "escape") m.showHint(true);
-    else m.say(`${first} ${k} isn't a key here: ${keyFor("top", this.form)} goes back to ${shown(m.space?.name ?? "the space")}'s folder`, cx);
+    m.say(id === own ? `${name}: this pane shows the space it sits in again` : `${name} shows in this pane alone: the chip and ${shown(String((spaces() ?? []).find(x => x.id === own)?.name ?? own ?? "its own space"))} put it back`, cx);
   }
 }
 

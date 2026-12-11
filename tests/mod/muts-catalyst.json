@@ -26,8 +26,8 @@
  [
   "the close button's hint names the layout raw",
   "main.js",
-  "\\u2190 ${layoutWord(this.backTo())} and ${this.k(\"back\")} keep it",
-  "\\u2190 ${this.backTo()} and ${this.k(\"back\")} keep it"
+  "\\u2190 ${layoutWord(this.backTo())} keeps it",
+  "\\u2190 ${this.backTo()} keeps it"
  ],
  [
   "the back button's hint names the layout raw",
@@ -36,27 +36,15 @@
   "text: `Back to ${this.backTo()}`"
  ],
  [
-  "q's mouse words say RAM",
-  "keys.js",
-  "{ keys: [\"q\"], does: \"back\", bar: [\"q\", \"back\"], form: \"layout\", mouse: \"\\u2190 CATALYST\" }",
-  "{ keys: [\"q\"], does: \"back\", bar: [\"q\", \"back\"], form: \"layout\", mouse: \"\\u2190 RAM\" }"
- ],
- [
-  "^b M's mouse words say RAM",
-  "keys.js",
-  "export const ALSO = [{ keys: [\"^b M\"], does: \"back\", bar: null, form: \"layout\", mouse: \"\\u2190 CATALYST\" }",
-  "export const ALSO = [{ keys: [\"^b M\"], does: \"back\", bar: null, form: \"layout\", mouse: \"\\u2190 RAM\" }"
- ],
- [
   "a closed pane's hint says RAM's icon",
   "engine.js",
-  "(its ✕, Q, or CATALYST's comet icon) and this pane",
-  "(its ✕, Q, or RAM's icon) and this pane"
+  "(its ✕ or CATALYST's comet icon) and this pane",
+  "(its ✕ or RAM's icon) and this pane"
  ],
  [
   "a lone pane's hint says RAM's icon",
   "engine.js",
-  "(its ✕, Q, or CATALYST's comet icon) · this pane stays",
-  "(its ✕, Q, or RAM's icon) · this pane stays"
+  "(its ✕ or CATALYST's comet icon) · this pane stays",
+  "(its ✕ or RAM's icon) · this pane stays"
  ]
 ]
