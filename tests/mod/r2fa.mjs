@@ -156,3 +156,30 @@ if (on()) {
   noErrors(w);
   pass("(R2F-a 2) a process that ends: its live row slides from where it was, down across the line, onto the top of the history stack (drawn in the line's part, on a top spring: first at its start, given its target a frame later), its live words fading out as \"0 s ago\" fades in; landed, the history row built exactly there (its words ageing from then on as every history row's); no timer left");
 }
+
+// ---- 3. a live file row's kinds each in the colour of the process that did it (checklist 88 and 100; videos 24, 25) --
+if (on()) {
+  const at = T0, kiro = proc("ki1", "kiro", [["lib/util.c", "write", at - 600]], { pid: 102 }), rg = proc("rg1", "rg", [["lib/util.c", "read", at - 300], ["src/main.c", "read", at - 200], ["~/.ssh/id_test", "read", at - 150]]);
+  const pic = picOf(at, [kiro, rg], [file("lib/util.c", [["ki1", "write", 1, at - 600], ["rg1", "read", 1, at - 300]]), file("src/main.c", [["rg1", "read", 1, at - 200]])],
+    { outside: [{ ...file("~/.ssh/id_test", [["rg1", "read", 1, at - 150], ["ki1", "write", 1, at - 700]]), sensitive: true }] });
+  const w = await treeWorld({ pics: [pic] }), m = w.monitor();
+  const hue = id => mod.hues.procColor(m.pic.procs.find(p => p.id === id));
+  const kRead = hue("rg1"), kWrite = hue("ki1");
+  assert(kRead && kWrite && kRead !== kWrite, `two processes, two colours (${kRead}, ${kWrite})`);
+  const kindEl = (p, k) => w.byId(`files-kind:${p}:${k}`), colours = n => kidsOf(n).map(x => opv(x, "text_color"));
+  assert(kindEl("lib/util.c", "write") && kindEl("lib/util.c", "read"), "util.c's live row shows both kinds");
+  assert.deepEqual(colours(kindEl("lib/util.c", "write")), [kWrite, kWrite], "its pencil and count in kiro's colour (kiro wrote it)");
+  assert.deepEqual(colours(kindEl("lib/util.c", "read")), [kRead, kRead], "its eye and count in rg's colour (rg read it)");
+  assert.equal(opv(w.byId("files-name:lib/util.c"), "text_color"), kRead, "its path in its last toucher's colour (rg)");
+  assert.deepEqual(colours(kindEl("src/main.c", "read")), [kRead, kRead], "main.c: rg's eye");
+  // A sensitive file stays all red, whoever touched it.
+  const sens = m.F.rows.find(r => r.sens);
+  assert(sens, "the sensitive file listed");
+  for (const k of sens.kinds) assert.deepEqual(colours(kindEl(sens.path, k.k)), [mod.look.RED, mod.look.RED], `${sens.path}: its ${k.k} red`);
+  // The rows' kind colours from the picture (files.js kindColors): the newest of each kind, none for an unknown process.
+  const F = await import(modFile("files")), byId = new Map(m.pic.procs.map(p => [p.id, p]));
+  assert.deepEqual(F.kindColors(file("x", [["ki1", "read", 1, 5], ["rg1", "read", 1, 9], ["ki1", "new", 1, 3]]), byId), { read: kRead, new: kWrite }, "each kind its newest toucher's colour");
+  assert.equal(F.kindColors(file("x", [["gone9", "read", 1, 5]]), byId), null, "a process the picture doesn't know: none (the row's colour)");
+  noErrors(w);
+  pass("(R2F-a 3) a live row of the files Inspector shows each kind in the colour of the process that did it (kiro's pencil and rg's eye on util.c), its path in its last toucher's colour; a sensitive file's all red; a kind whose process isn't known in the row's own colour");
+}
