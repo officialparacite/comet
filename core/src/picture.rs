@@ -1134,7 +1134,9 @@ fn shells(w: &Watched, inp: &Inputs, out: &mut Vec<(ProcEntry, PlaceSrc)>) -> us
             true => inp.tracked.contains(&term.address),
             false => term.space == Some(w.space),
         };
-        if !mine || term.gone || term.shell <= 0 {
+        // (A terminal Herdr hasn't given a shell pid yet is one too: an
+        // entry with pid 0, or counted: the review of SHOW-E, its finding 7.)
+        if !mine || term.gone {
             continue;
         }
         let shell = ps.root_of(t);
@@ -1158,7 +1160,7 @@ fn shells(w: &Watched, inp: &Inputs, out: &mut Vec<(ProcEntry, PlaceSrc)>) -> us
         };
         let entry = ProcEntry {
             id,
-            pid: term.shell,
+            pid: term.shell.max(0),
             argv: vec![name.clone()],
             name,
             argc: 1,

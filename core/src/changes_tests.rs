@@ -2735,3 +2735,133 @@ fn procs_a_wall_clock_gone_back_gives_every_proc_a_new_v() {
     assert_eq!(set, all, "every proc sent");
     assert!(n.procs.iter().all(|(_, j)| serde_json::from_str::<Value>(j).unwrap()["v"].as_u64() > Some(h.seq)));
 }
+
+#[test]
+fn procs_the_same_form_a_second_on_with_counts_in_last30_is_a_change() {
+    // A proc whose form is the same a second later while its last30 has
+    // counts didn't move as a caller moves it: a new v (a caller holding
+    // the picture before gets it in set). With an empty last30 the same
+    // form a second on is no change.
+    let mut s = listed(&["src/a.rs"]);
+    let cat = family(&mut s, "cat");
+    s.open(10, &cat, "/w/p/src/a.rs", false);
+    let at = |seq: u64, ms: i64, s: &mut S| {
+        let mut p = s.e.picture(0, 100 * NS_PER_MS, &[]).unwrap();
+        (p.seq, p.at) = (seq, ms);
+        p
+    };
+    let p1 = at(1, 100, &mut s);
+    let n = p1.procs.len();
+    let none = || (0..n).map(|_| crate::picture::PlaceSrc::of(Vec::new(), Vec::new())).collect::<Vec<_>>();
+    let mut series = crate::changes::Series::new(Vec::new(), 0);
+    series.register(p1, none(), 100 * NS_PER_MS);
+    series.register(at(2, 1_100, &mut s), none(), 1_100 * NS_PER_MS);
+    let m = parse(&series.line(Some(1), 1));
+    let set: Vec<&str> = m["procs"]["set"].as_array().unwrap().iter().map(|e| e["name"].as_str().unwrap()).collect();
+    assert!(set.contains(&"cat"), "cat's last30 has its read and didn't move: {set:?}");
+    // 40 s on (its last30 empty), the same form a second later is none.
+    let late = |seq: u64, ms: i64, s: &mut S| {
+        let mut p = s.e.picture(0, 40_000 * NS_PER_MS, &[]).unwrap();
+        (p.seq, p.at) = (seq, ms);
+        p
+    };
+    series.register(late(3, 40_000, &mut s), none(), 40_000 * NS_PER_MS);
+    series.register(late(4, 41_000, &mut s), none(), 41_000 * NS_PER_MS);
+    let m = parse(&series.line(Some(3), 3));
+    assert_eq!(m["procs"], serde_json::json!({"set": [], "gone": []}));
+}
+
+#[test]
+fn show_held_carried_by_another_seq_counts_none_of_its_own_after() {
+    // (SHOW-E2, the review of SHOW-E, its finding 5) root's indexer reads
+    // the project (held 1: a seq at once), again 0.9 s later (held 2: none
+    // yet, within 5 s), then a switch changes: that seq carries held 2, so
+    // nothing more comes for held alone 5 s on.
+    use crate::event::Proc;
+    let mut s = listed(&["src/a.rs", "src/b.rs"]);
+    let md = Proc { ruid: 0, euid: 0, auid: 4_294_967_295, ..crate::rules_tests::proc(30, 1, "/usr/libexec/mdworker_shared") };
+    let h = whole(&s.changes(50, None));
+    s.open(100, &md, "/w/p/src/a.rs", false);
+    let one = parse(&s.changes(150, Some(h.seq)));
+    assert_eq!((one["seq"].as_u64(), &one["held"]["others"]), (Some(h.seq + 1), &serde_json::json!(1)));
+    s.open(1_000, &md, "/w/p/src/b.rs", false);
+    assert_eq!(parse(&s.changes(1_050, None))["seq"].as_u64(), Some(h.seq + 1), "within 5 s: none for held alone");
+    show_switch(&mut s, "values", true);
+    let two = parse(&s.changes(1_150, None));
+    assert_eq!((two["seq"].as_u64(), &two["held"]["others"]), (Some(h.seq + 2), &serde_json::json!(2)), "carried by the switch's seq");
+    for t in [5_200, 6_200, 10_000] {
+        assert_eq!(parse(&s.changes(t, None))["seq"].as_u64(), Some(h.seq + 2), "at {t} ms: held hasn't changed since");
+    }
+}
+
+#[test]
+fn show_a_processs_account_changing_counts_a_seq() {
+    // (SHOW-E2, the review of SHOW-E, its finding 5) cat read src/a.rs;
+    // 40 s on (its last30 quiet) it becomes root's (its effective uid): the
+    // next tick counts a seq carrying `account`.
+    use crate::event::Proc;
+    let mut s = listed(&["src/a.rs"]);
+    s.e.account_name = |u| (u == 0).then(|| "root".into());
+    let cat = family(&mut s, "cat");
+    s.open(10, &cat, "/w/p/src/a.rs", false);
+    let h = whole(&s.changes(40_000, None));
+    assert_eq!(parse(&s.changes(40_100, None))["seq"].as_u64(), Some(h.seq), "quiet");
+    s.at(40_200, Proc { euid: 0, ..cat.clone() }, crate::event::What::Other("lookup".into()));
+    let c = parse(&s.changes(40_300, Some(h.seq)));
+    assert_eq!(c["seq"].as_u64(), Some(h.seq + 1), "a seq for the account");
+    let e = c["procs"]["set"].as_array().unwrap().iter().find(|e| e["name"] == "cat").unwrap_or_else(|| panic!("{}", c["procs"]));
+    assert_eq!(e["account"], "root");
+}
+
+#[test]
+fn show_an_idle_terminals_shell_running_another_program_counts_a_seq() {
+    // (SHOW-E2, the review of SHOW-E, its finding 7) Shells and idle
+    // terminals on: t2's shell is known (zsh), its entry idle; `exec fish`
+    // there renames the entry: a quiet space counts a seq for it.
+    let mut s = listed(&["src/a.rs"]);
+    show_switch(&mut s, "shells", true);
+    let zsh = crate::rules_tests::proc(20, 1, "/bin/zsh");
+    s.at(5, zsh.clone(), crate::event::What::Other("lookup".into()));
+    let h = whole(&s.changes(100, None));
+    let t2 = |h: &Held| h.procs.iter().map(|(_, j)| serde_json::from_str::<Value>(j).unwrap()).find(|e| e["terminal"] == "t2").unwrap();
+    assert_eq!((t2(&h)["name"].as_str(), t2(&h)["idle"].as_bool()), (Some("zsh"), Some(true)));
+    assert_eq!(parse(&s.changes(200, Some(h.seq)))["seq"].as_u64(), Some(h.seq), "quiet");
+    s.exec(300, &zsh, "/usr/local/bin/fish", &["fish"]);
+    let c = s.changes(400, Some(h.seq));
+    assert_eq!(parse(&c)["seq"].as_u64(), Some(h.seq + 1), "a seq for the entry's new name");
+    let h1 = apply(&h, &c);
+    assert_eq!(t2(&h1)["name"], "fish");
+}
+
+#[test]
+fn show_whole_macs_idle_tracked_terminals_tab_renamed_counts_a_new_seq() {
+    // (SHOW-E2, the review of SHOW-E, its finding 7) Whole Mac tracks t1,
+    // idle (nothing in it touched a file): with Shells and idle terminals
+    // on its entry is in Whole Mac's pictures, so t1's tab renamed counts a
+    // seq there.
+    use crate::engine::{Config, Engine};
+    use crate::settings::{Always, Platform, Settings};
+    let mut h = crate::rules_tests::herdr();
+    h.add_mac();
+    let mut settings = Settings::defaults(Platform::Mac);
+    assert!(settings.show.set("shells", true));
+    let mut e = Engine::new(Config { settings, always: Always::default(), herdr: h.clone(), platform: Platform::Mac, home: "/Users/o".into(), tmp: "/tmp/T".into(), uid: Some(crate::rules_tests::UID) });
+    e.watch(0, crate::listing::Listing::empty(), 0);
+    // (Some boxes, so a change of one entry is the smaller answer.)
+    let mut l = crate::listing::Listing::empty();
+    for f in ["etc/a", "etc/b", "etc/c"] {
+        l.ensure(f, false, true);
+    }
+    e.watch(1, l, 0);
+    e.set_tracked(vec!["t1".into()]);
+    let mut s = S::with(e);
+    let m0 = whole(&ask_space(&mut s, 1, 100, None));
+    assert!(m0.lists[0].len() >= 2, "{:?}", m0.lists[0].keys());
+    let idle = |h: &Held| h.procs.iter().map(|(_, j)| serde_json::from_str::<Value>(j).unwrap()).find(|e| e["terminal"] == "t1").unwrap_or_else(|| panic!("t1's entry"));
+    assert_eq!(idle(&m0)["tab"], "1");
+    assert_eq!(parse(&ask_space(&mut s, 1, 1_100, Some(m0.seq)))["seq"].as_u64(), Some(m0.seq), "quiet");
+    h.terminals[0].tab = Some("work".into());
+    s.e.apply_herdr(h);
+    let m1 = head_changed(&mut s, 1, &m0, 2_000);
+    assert_eq!(idle(&m1)["tab"], "work");
+}

@@ -564,3 +564,15 @@ fn whole_mac_lists_only_its_tracked_terminals_with_shells_on() {
     idle.sort();
     assert_eq!(idle, ["t1", "t2", "t3"], "Herdr's space: its own terminals");
 }
+
+#[test]
+fn whole_mac_holds_back_no_other_accounts_events() {
+    // (SHOW-E2, the review of SHOW-E, its finding 5) Off, root's reads of
+    // a file in Herdr's space count in its `held.others`, never in Whole
+    // Mac's (it takes only its tracked terminals' events anyway).
+    let mut s = S { e: engine(&["t1"]), seq: 0 };
+    let md = Proc { ruid: 0, euid: 0, auid: 4_294_967_295, ..proc(40, 1, "/usr/libexec/mdworker_shared") };
+    s.open(10, &md, "/w/p/src/a.rs", false);
+    s.open(11, &md, "/Users/o/notes.txt", false);
+    assert_eq!((s.pic(0, 100)["held"]["others"].as_u64(), s.pic(1, 100)["held"]["others"].as_u64()), (Some(1), Some(0)));
+}

@@ -311,6 +311,122 @@ fn repeats_a_names_row_counts_every_run_once_they_joined_as_with_the_switch_off(
 }
 
 #[test]
+fn repeats_a_run_whose_process_ran_another_program_joins_its_name() {
+    // (SHOW-E2, the review of SHOW-E, its finding 1) `sh -c 'git status;
+    // exec cargo build'`: git reads src/a.rs and ends, then sh runs cargo
+    // in its place, its run's circle left empty. 5 s after git's end it
+    // joins `{up}/sh` with git's record, so src/a.rs names `10@10/sh/git`,
+    // as with the switch off.
+    // (The exec at 8 ms, while git's end still has its join due; and at
+    // 10 s, long after: the exec itself makes the next tick look.)
+    let who = |on: bool, exec: i64| {
+        let mut s = if on { with_show(&["repeats"]) } else { S::new() };
+        let shell = proc(10, 1, "/bin/zsh");
+        s.at(1, shell.clone(), What::Other("lookup".into()));
+        s.fork(2, &shell, &proc(11, 10, "/bin/zsh"));
+        s.exec(3, &proc(11, 10, "/bin/zsh"), "/bin/sh", &["sh", "-c", "git status; exec cargo build"]);
+        let sh = proc(11, 10, "/bin/sh");
+        s.fork(4, &sh, &proc(12, 11, "/bin/sh"));
+        s.exec(5, &proc(12, 11, "/bin/sh"), "/usr/bin/git", &["git", "status"]);
+        let git = proc(12, 11, "/usr/bin/git");
+        s.open(6, &git, "/w/p/src/a.rs", false);
+        s.exit(7, &git);
+        let _ = s.pic(exec - 1);
+        s.exec(exec, &sh, "/usr/bin/cargo", &["cargo", "build"]);
+        let p = s.pic(12_000);
+        (file(&p, "src/a.rs")["who"].clone(), p["procs"].as_array().unwrap().iter().filter(|c| c["id"].as_str().unwrap().contains("@11@")).count())
+    };
+    for exec in [8, 10_000] {
+        let (off, _) = who(false, exec);
+        assert_eq!(off, json!([["10@10/sh/git", "read", 1, 6]]));
+        let (on, runs) = who(true, exec);
+        assert_eq!(on, off, "exec at {exec} ms: joined, as with the switch off");
+        assert_eq!(runs, 1, "only cargo's run (pid 11, running) has a run's id");
+    }
+}
+
+#[test]
+fn repeats_a_run_moved_by_the_flip_joins_its_name_with_its_children() {
+    // (SHOW-E2, the review of SHOW-E, its finding 1) cargo runs, its two
+    // rustc runs read src/a.rs and ended; the switch goes off while cargo
+    // runs (cargo moves to `10@10/cargo`, its run's circle left empty with
+    // the rustc runs' record below it). 5 s after their end it joins
+    // `10@10/cargo`, so the next rustc's touch lands in the one record:
+    // a.rs names `10@10/cargo/rustc` with all three.
+    let mut s = with_show(&["repeats"]);
+    let cargo = family(&mut s, "cargo");
+    s.open(5, &cargo, "/w/p/Cargo.toml", false);
+    rustcs(&mut s, 2, 10, true);
+    s.open(1_000, &cargo, "/w/p/Cargo.toml", false);
+    switch(&mut s, "repeats", false);
+    let _ = s.pic(1_100);
+    let r = proc(300, 11, "/usr/bin/cargo");
+    s.fork(60_000, &cargo, &r);
+    s.exec(60_001, &r, "/usr/bin/rustc", &["rustc"]);
+    s.open(61_002, &proc(300, 11, "/usr/bin/rustc"), "/w/p/src/a.rs", false);
+    let p = s.pic(62_000);
+    assert_eq!(file(&p, "src/a.rs")["who"], json!([["10@10/cargo/rustc", "read", 3, 61_002]]), "{}", p["procs"]);
+    let ids: Vec<&str> = p["procs"].as_array().unwrap().iter().map(|c| c["id"].as_str().unwrap()).collect();
+    assert!(ids.iter().all(|id| !id.contains('@') || !id.contains("/cargo@")), "no run's id left: {ids:?}");
+    assert_eq!(named(&p, "rustc").len(), 1, "{ids:?}");
+}
+
+#[test]
+fn repeats_a_join_takes_places_trail_alerts_and_rows_to_the_names_record() {
+    // (SHOW-E2, the review of SHOW-E, its finding 4) Every run its own
+    // comet. An earlier cargo run's rustc run read src/a.rs: both joined
+    // `10@10/cargo` and `10@10/cargo/rustc`. The trail is set to 3 steps.
+    // A second cargo run's rustc run reads b, c, d and e, then the owner's
+    // key (an alert), and both end; 5 s on they've joined, deepest first,
+    // the rustc run into the record that's there: one `10@10/cargo/rustc`,
+    // its trail the newest 3 steps in time order, its places since a
+    // caller's picture all five, the alert and every row naming it.
+    let mut s = with_show(&["repeats"]);
+    let shell = proc(10, 1, "/bin/zsh");
+    s.at(1, shell.clone(), What::Other("lookup".into()));
+    let run = |s: &mut S, cargo: i32, rustc: i32, at: i64, reads: &[&str]| {
+        s.fork(at, &shell, &proc(cargo, 10, "/bin/zsh"));
+        s.exec(at + 1, &proc(cargo, 10, "/bin/zsh"), "/usr/bin/cargo", &["cargo"]);
+        let c = proc(cargo, 10, "/usr/bin/cargo");
+        s.fork(at + 10, &c, &proc(rustc, cargo, "/usr/bin/cargo"));
+        s.exec(at + 11, &proc(rustc, cargo, "/usr/bin/cargo"), "/usr/bin/rustc", &["rustc"]);
+        let r = proc(rustc, cargo, "/usr/bin/rustc");
+        for (k, f) in reads.iter().enumerate() {
+            s.open(at + 100 * (k as i64 + 1), &r, f, false);
+        }
+        let end = at + 100 * (reads.len() as i64 + 1);
+        s.exit(end, &r);
+        s.exit(end + 100, &c);
+    };
+    run(&mut s, 11, 100, 2, &["/w/p/src/a.rs"]);
+    let p = s.pic(6_000);
+    assert_eq!(named(&p, "rustc")[0]["id"], "10@10/cargo/rustc", "{}", p["procs"]);
+    let mut settings = s.e.settings.clone();
+    settings.trail = 3;
+    s.e.set_settings(settings);
+    let held = s.pic(7_000)["seq"].as_u64().unwrap();
+    run(&mut s, 12, 200, 7_000, &["/w/p/src/b.rs", "/w/p/src/c.rs", "/w/p/src/d.rs", "/w/p/src/e.rs", "/Users/o/.ssh/id_ed25519"]);
+    let before = s.pic_after(7_650, Some(held));
+    assert!(named(&before, "rustc").iter().any(|c| c["id"].as_str().unwrap().ends_with("/rustc@200@200")), "a run before: {}", before["procs"]);
+    let p = s.pic_after(13_000, Some(held));
+    let ids: Vec<&str> = procs(&p).iter().map(|c| c["id"].as_str().unwrap()).collect();
+    let mut once = ids.clone();
+    once.sort_unstable();
+    once.dedup();
+    assert_eq!(once.len(), ids.len(), "no id twice: {ids:?}");
+    assert_eq!((named(&p, "rustc").len(), named(&p, "cargo").len()), (1, 1), "{ids:?}");
+    let r = circle(&p, "rustc");
+    assert_eq!((r["id"].as_str(), r["parent"].as_str()), (Some("10@10/cargo/rustc"), Some("10@10/cargo")));
+    assert_eq!(r["trail"], json!([["src/d.rs", 7_300], ["src/e.rs", 7_400], ["~/.ssh/id_ed25519", 7_500]]), "the newest 3, in time order");
+    let places: Vec<&str> = r["places"].as_array().unwrap().iter().map(|pl| pl[0].as_str().unwrap()).collect();
+    assert_eq!((places, r["skipped"].as_u64()), (vec!["src/b.rs", "src/c.rs", "src/d.rs", "src/e.rs", "~/.ssh/id_ed25519"], Some(0)), "its places since the caller's picture");
+    assert_eq!(p["alerts"][0]["proc"], "10@10/cargo/rustc");
+    assert_eq!(file(&p, "src/a.rs")["who"], json!([["10@10/cargo/rustc", "read", 1, 102]]));
+    assert_eq!(file(&p, "src/b.rs")["who"][0][0], "10@10/cargo/rustc");
+    assert_eq!(r["read"], 6, "the two runs' reads: {r}");
+}
+
+#[test]
 fn repeats_joins_also_after_the_switch_went_off_and_bring_children_along() {
     // A per-run cargo (its own rustc runs under it) ends; the switch goes
     // off meanwhile: 5 s on, cargo's run joins cargo's circle with its
@@ -387,6 +503,20 @@ fn shells_off_idle_terminals_are_counted() {
     let p = s.pic(30);
     assert_eq!(p["held"]["idle"], 1, "t1 has its processes in the picture now");
     assert!(procs(&p).iter().all(|c| c.get("shell").is_none() && c.get("idle").is_none()), "shell is sent only while on");
+}
+
+#[test]
+fn shells_a_terminal_herdr_gave_no_pid_yet_is_an_entry_or_counted() {
+    // (SHOW-E2, the review of SHOW-E, its finding 7) t2 has no shell pid
+    // from Herdr yet: on, an idle entry all the same (pid 0, its id from the
+    // terminal); off, counted in held.idle with t1.
+    let mut s = with_show(&["shells"]);
+    s.e.herdr.terminals[1].shell = 0;
+    let p = s.pic(10);
+    let t2 = procs(&p).iter().find(|c| c["terminal"] == "t2").unwrap_or_else(|| panic!("{}", p["procs"]));
+    assert_eq!((t2["id"].as_str(), t2["pid"].as_i64(), t2["idle"].as_bool()), (Some("term:t2@2"), Some(0), Some(true)));
+    switch(&mut s, "shells", false);
+    assert_eq!(s.pic(20)["held"]["idle"], 2);
 }
 
 #[test]
@@ -532,6 +662,52 @@ fn backups_two_saves_within_the_backups_crossed_out_life_keep_the_files_history(
 }
 
 #[test]
+fn backups_a_real_file_at_the_backups_path_is_no_backup() {
+    // (SHOW-E2, the review of SHOW-E, its finding 6) nvim saves src/a.rs
+    // through src/a.rs~ at 5 s; at 8 s cp makes a real src/a.rs~ and writes
+    // it: no `backup_of` on it then, nor a minute on after the upkeep. And
+    // the upkeep lets go of a backup's `backup_of` with its box.
+    let mut s = with_show(&["backups"]);
+    owners(&mut s, "nvim");
+    nvim_saves(&mut s, "/w/p/src/a.rs", 5_000);
+    assert_eq!(file(&s.pic(5_100), "src/a.rs~")["backup_of"], "src/a.rs");
+    let cp = proc(22, 20, "/bin/cp");
+    s.fork(7_990, &proc(20, 1, "/bin/zsh"), &cp);
+    s.at(8_000, cp.clone(), What::Create { path: "/w/p/src/a.rs~".into(), node: Node::File });
+    s.open(8_001, &cp, "/w/p/src/a.rs~", true);
+    let p = s.pic(8_100);
+    let b = file(&p, "src/a.rs~");
+    assert!(b.get("backup_of").is_none() && b.get("gone").is_none(), "a real file: {b}");
+    s.e.maintain(70_000 * NS_PER_MS);
+    assert!(file(&s.pic(70_000), "src/a.rs~").get("backup_of").is_none());
+    // A backup crossed out past its 10 s: the upkeep lets its box go, and
+    // its `backup_of` with it.
+    let mut s = with_show(&["backups"]);
+    owners(&mut s, "nvim");
+    nvim_saves(&mut s, "/w/p/src/a.rs", 5_000);
+    assert_eq!(s.e.watched(0).unwrap().backup_of.len(), 1);
+    s.e.maintain(16_000 * NS_PER_MS);
+    assert!(s.e.watched(0).unwrap().backup_of.is_empty(), "let go with the backup's box");
+}
+
+#[test]
+fn backups_a_backup_in_a_folded_folder_says_so() {
+    // (SHOW-E2, the review of SHOW-E, its finding 6) A save through a backup
+    // inside a folder drawn folded (target, git ignores it): the backup's
+    // entry after its folded box carries `backup_of` too.
+    let files = [".gitignore", "src/a.rs", "target/notes.txt"];
+    let (_d, mut s) = crate::rules_tests::walked(&files, "/target/\n");
+    let mut settings = s.e.settings.clone();
+    assert!(settings.show.set("backups", true));
+    s.e.set_settings(settings);
+    owners(&mut s, "nvim");
+    nvim_saves(&mut s, "/w/p/target/notes.txt", 5_000);
+    let p = s.pic(5_100);
+    assert_eq!(file(&p, "target")["folded"], true, "{}", p["files"]);
+    assert_eq!(file(&p, "target/notes.txt~")["backup_of"], "target/notes.txt");
+}
+
+#[test]
 fn backups_on_a_log_rotated_is_no_backup() {
     let mut s = with_show(&["backups"]);
     let logd = family(&mut s, "logd");
@@ -594,6 +770,153 @@ fn others_on_are_gray_outsiders_with_their_account() {
     // And their events are dropped again, counted.
     s.open(30, &md, "/w/p/src/a.rs", false);
     assert_eq!(s.pic(40)["held"]["others"], 1);
+}
+
+#[test]
+fn others_never_share_a_circle_with_the_owners_outsiders() {
+    // (SHOW-E2, the review of SHOW-E, its finding 2) root's launchd is a
+    // known process (any event of it), so the owner's mdworker_shared and
+    // _spotlight's, both its children, have one way down: each still gets
+    // its own circle, `account` only on _spotlight's; turned off, the
+    // owner's row stays. With Every run its own comet on, their runs join
+    // their own account's circle.
+    for repeats in [false, true] {
+        let mut s = if repeats { with_show(&["others", "repeats"]) } else { with_show(&["others"]) };
+        s.e.account_name = |u| match u {
+            0 => Some("root".into()),
+            89 => Some("_spotlight".into()),
+            _ => None,
+        };
+        s.at(1, root(1, "/sbin/launchd"), What::Other("lookup".into()));
+        let mine = proc(50, 1, "/usr/libexec/mdworker_shared");
+        let theirs = Proc { ruid: 89, euid: 89, auid: 4_294_967_295, ..proc(51, 1, "/usr/libexec/mdworker_shared") };
+        s.open(5, &mine, "/w/p/src/a.rs", false);
+        s.open(6, &theirs, "/w/p/src/b.rs", false);
+        let p = s.pic(10);
+        let md = named(&p, "mdworker_shared");
+        assert_eq!(md.len(), 2, "{repeats}: {}", p["procs"]);
+        let (mine_c, theirs_c) = match md[0].get("account") {
+            None => (md[0], md[1]),
+            Some(_) => (md[1], md[0]),
+        };
+        assert_eq!((mine_c.get("account"), theirs_c["account"].as_str(), mine_c["count"].as_u64(), theirs_c["count"].as_u64()), (None, Some("_spotlight"), Some(1), Some(1)));
+        assert_ne!(mine_c["id"], theirs_c["id"]);
+        assert_eq!(file(&p, "src/a.rs")["who"][0][0], mine_c["id"]);
+        assert_eq!(file(&p, "src/b.rs")["who"][0][0], theirs_c["id"]);
+        if repeats {
+            // Both end; 5 s on each run has joined its own way down.
+            s.exit(20, &mine);
+            s.exit(21, &theirs);
+            let p = s.pic(6_000);
+            let ids: Vec<String> = named(&p, "mdworker_shared").iter().map(|c| c["id"].as_str().unwrap().to_string()).collect();
+            assert_eq!(ids.len(), 2, "{ids:?}");
+            assert_ne!(file(&p, "src/a.rs")["who"][0][0], file(&p, "src/b.rs")["who"][0][0], "{ids:?}");
+            assert!(ids.iter().all(|id| !id.contains("@50@") && !id.contains("@51@")), "joined: {ids:?}");
+        }
+        switch(&mut s, "others", false);
+        let p = s.pic(7_000);
+        let a = file(&p, "src/a.rs");
+        assert_eq!(a["who"].as_array().map(Vec::len), Some(1), "{repeats}: the owner's row stays: {a}");
+        assert!(file(&p, "src/b.rs").get("who").is_none(), "{repeats}");
+        assert!(procs(&p).iter().all(|c| c.get("account").is_none()), "{}", p["procs"]);
+    }
+}
+
+#[test]
+fn others_turned_off_let_their_circles_go_at_once() {
+    // (SHOW-E2, the review of SHOW-E, its finding 3) root's mdworker_shared
+    // reads src/a.rs and README.md and ends; the switch goes off, and on
+    // again within the upkeep's 10 s: root's next mdworker_shared starts
+    // with nothing from before (read 1, its own file), and so does the
+    // owner's own of that name meanwhile.
+    let mut s = with_show(&["others"]);
+    s.e.account_name = |u| (u == 0).then(|| "root".into());
+    s.at(1, root(1, "/sbin/launchd"), What::Other("lookup".into()));
+    let md = root(30, "/usr/libexec/mdworker_shared");
+    s.open(5, &md, "/w/p/src/a.rs", false);
+    s.open(6, &md, "/w/p/README.md", false);
+    s.exit(7, &md);
+    let _ = s.pic(100);
+    switch(&mut s, "others", false);
+    let p = s.pic(200);
+    assert!(named(&p, "mdworker_shared").is_empty(), "{}", p["procs"]);
+    let mine = proc(40, 1, "/usr/libexec/mdworker_shared");
+    s.open(300, &mine, "/w/p/src/b.rs", false);
+    switch(&mut s, "others", true);
+    let md2 = root(31, "/usr/libexec/mdworker_shared");
+    s.open(400, &md2, "/w/p/src/b.rs", false);
+    let p = s.pic(500);
+    let md = named(&p, "mdworker_shared");
+    assert_eq!(md.len(), 2, "{}", p["procs"]);
+    for c in md {
+        assert_eq!((c["read"].as_u64(), &c["files"].as_array().unwrap().iter().map(|f| f[0].clone()).collect::<Vec<_>>()), (Some(1), &vec![json!("src/b.rs")]), "nothing from before: {c}");
+    }
+}
+
+#[test]
+fn others_turned_off_keep_an_alerts_circle() {
+    // An alert is never let go by a switch (the lead's call: alerts stay
+    // until the owner clears them): root's cat reading the project's .env
+    // keeps its circle listed after the switch went off, with its account
+    // and its row; the others go.
+    let mut s = with_show(&["others"]);
+    s.e.account_name = |u| (u == 0).then(|| "root".into());
+    let sh = root(30, "/bin/sh");
+    s.at(1, sh.clone(), What::Other("lookup".into()));
+    let cat = root(31, "/bin/sh");
+    s.fork(2, &sh, &Proc { ppid: 30, ..cat.clone() });
+    s.exec(3, &Proc { ppid: 30, ..cat.clone() }, "/bin/cat", &["cat"]);
+    let cat = Proc { ppid: 30, ..root(31, "/bin/cat") };
+    s.open(4, &cat, "/w/p/.env", false);
+    let md = root(40, "/usr/libexec/mdworker_shared");
+    s.open(5, &md, "/w/p/src/a.rs", false);
+    let p = s.pic(100);
+    assert_eq!(p["alerts"].as_array().map(Vec::len), Some(1), "{}", p["alerts"]);
+    switch(&mut s, "others", false);
+    let p = s.pic(200);
+    let c = circle(&p, "cat");
+    assert_eq!(c["account"], "root");
+    assert_eq!(p["alerts"][0]["proc"], c["id"]);
+    assert!(named(&p, "mdworker_shared").is_empty());
+    assert_eq!(file(&p, ".env")["who"][0][0], c["id"], "its row too");
+    // Its process's next touch is its circle's still (its events taken
+    // again only when the switch is on).
+    switch(&mut s, "others", true);
+    s.open(300, &cat, "/w/p/src/a.rs", false);
+    let p = s.pic(400);
+    assert_eq!(file(&p, "src/a.rs")["who"][0][0], circle(&p, "cat")["id"]);
+}
+
+#[test]
+fn others_held_counts_only_the_kinds_the_engine_takes() {
+    // (SHOW-E2, the review of SHOW-E, its finding 5) Off, another account's
+    // stat of a project file is held back only while stats are a kind the
+    // engine takes (off at first), as its reads are.
+    let mut s = S::new();
+    let md = root(30, "/usr/libexec/mdworker_shared");
+    s.at(5, md.clone(), What::Stat { path: "/w/p/src/a.rs".into(), node: Node::File });
+    assert_eq!(s.pic(10)["held"]["others"], 0, "stats off: not a kind taken");
+    let mut settings = s.e.settings.clone();
+    settings.kinds.push("stat".into());
+    s.e.set_settings(settings);
+    s.at(20, md.clone(), What::Stat { path: "/w/p/src/a.rs".into(), node: Node::File });
+    assert_eq!(s.pic(30)["held"]["others"], 1);
+}
+
+#[test]
+fn others_account_names_the_effective_uid_first() {
+    // (SHOW-E2, the review of SHOW-E, its finding 5) A process whose real
+    // uid is _spotlight's and effective uid root's runs as root.
+    let mut s = S::new();
+    s.e.account_name = |u| match u {
+        0 => Some("root".into()),
+        89 => Some("_spotlight".into()),
+        _ => None,
+    };
+    let cat = owners(&mut s, "cat");
+    s.open(25, &Proc { ruid: 89, euid: 0, ..cat.clone() }, "/w/p/README.md", false);
+    let p = s.pic(30);
+    assert_eq!(circle(&p, "cat")["account"], "root");
 }
 
 #[test]
@@ -661,6 +984,33 @@ fn values_off_read_name_bullets_on_as_typed_in_pictures_and_execs() {
     let long = format!("X{}", "a".repeat(400));
     let cut = crate::picture::exec_args(&[long], true);
     assert!(cut[0].ends_with('…') && !cut[0].contains('•'), "{}", cut[0]);
+}
+
+#[test]
+fn values_execs_keep_each_word_cut_as_pictures_show_it() {
+    // (SHOW-E2, the review of SHOW-E, its finding 8) `bash -c` with a
+    // 3,000-character script and a 1,000-character argument: execs keeps
+    // each word cut at 256 characters (with every switch off too), and
+    // answers as the picture shows it, values hidden or not.
+    for on in [false, true] {
+        let mut s = if on { with_show(&["values"]) } else { S::new() };
+        let shell = proc(20, 1, "/bin/zsh");
+        s.at(20, shell.clone(), What::Other("lookup".into()));
+        let c = proc(21, 20, "/bin/zsh");
+        s.fork(21, &shell, &c);
+        let script = format!("API_KEY={} ./deploy {}", "k".repeat(1_000), "x ".repeat(1_000));
+        let arg = "b".repeat(1_000);
+        s.exec(22, &c, "/bin/bash", &["bash", "-c", &script, &arg]);
+        s.open(23, &proc(21, 20, "/bin/bash"), "/w/p/src/a.rs", false);
+        let kept = &s.e.execs[0];
+        for w in kept.argv.iter().chain(&kept.typed) {
+            assert!(w.chars().count() <= crate::picture::ARG_CHARS + 1, "{} characters kept", w.chars().count());
+        }
+        let p = s.pic(30);
+        let (list, _, _) = s.e.execs_after(None, 30 * NS_PER_MS, 100);
+        assert_eq!(list[0]["argv"], circle(&p, "bash")["argv"], "values {on}");
+        assert_eq!(list[0]["argv"][2].as_str().unwrap().starts_with("API_KEY=•••"), !on);
+    }
 }
 
 #[test]

@@ -443,6 +443,28 @@ mod tests {
     }
 
     #[test]
+    fn a_history_brought_home_or_moved_keeps_every_row_of_the_five_newest_groups() {
+        // A file's history with 12 runs of A merged into another's (a save
+        // through a backup, a rename), and a run's touches moved to another
+        // run of A (an exec): every row of A stays, A's row counts 12 once
+        // joined.
+        let mut moved = Touched::new(Did::Read, 0);
+        for c in 10..22 {
+            moved.touch(Did::Read, c as i64, c, HALF, &by_name);
+        }
+        let mut home = Touched::new(Did::Read, 0);
+        for c in 1..4 {
+            home.touch(Did::Read, 100 + c as i64, c, HALF, &by_name);
+        }
+        home.merge(&moved, HALF, |_| None, &by_name);
+        assert_eq!(home.who.len(), 15);
+        home.shift(10, 25, 1, Did::Read, 10, &by_name);
+        assert_eq!(home.who.len(), 15, "run 10's touch is run 25's now");
+        home.repoint(|c| (10..30).contains(&c).then_some(99), &by_name);
+        assert_eq!(rows(&home)[3], (99, Did::Read, 12, 21));
+    }
+
+    #[test]
     fn two_histories_meeting_count_a_programs_second_touch_once() {
         const MS: i64 = crate::time::NS_PER_MS;
         // Process 3 (circle 7) read a.rs at 1.0 s and made a.rs.tmp at 1.2 s;

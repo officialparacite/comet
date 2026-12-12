@@ -169,25 +169,32 @@ open at once).
     (`{up}/{name}`, made if need be) 5 s after its end: its processes, counts, trail, places and
     their counts, its children (under the name's circle, each joined into a child of its key
     there) and every `who` row and alert naming it go there (this runs after the switch went off
-    too). A file's `who` keeps the rows of its 5 newest circles as they'd be with the switch off
+    too). One its process left (an exec, or the flip while it runs) joins its name's once nothing
+    below it runs or ended within those 5 s. A file's `who` keeps the rows of its 5 newest circles as they'd be with the switch off
     (a name's runs and its circle as one, as new as the newest of them), so every run's row of a
     name among them stays until the run joins, and the name's row then counts every run's
     touches, as the one circle does with the switch off; a picture sends the newest 5 rows.
   - `backups` (Backup files in saves): a save through a backup still brings the history home,
     and the backup gets its own touches too (made by the rename, at its time, by the renaming
     process; deleted, crossed out its 10 s), with its places, and `"backup_of": PATH` (the file
-    saved, as the picture spells paths). Off: `held.backups` counts each such save.
+    saved, as the picture spells paths), until anything touches that path again (a real file made
+    there). Off: `held.backups` counts each such save. A second save through a backup within the
+    first backup's crossed-out 10 s is one as the first was, and an outside file saved so reads
+    written, as a project file does, on or off.
   - `shells` (Shells and idle terminals): every terminal of the space (Whole Mac: the ones it
-    tracks) open now with a shell pid is in every picture: its shell's circle flagged `"shell":
-    true`, or, when none of its processes is in the picture, an entry made as the picture is built
-    (`"idle": true, "shell": true`, no files, no places; its id the shell's key when the shell is
-    known, else `term:ADDRESS@CREATED_MS`, its name what `hc ls` says runs there, else `shell`).
-    Off: `held.idle` counts those terminals.
+    tracks) open now is in every picture: its shell's circle flagged `"shell": true`, or, when
+    none of its processes is in the picture, an entry made as the picture is built (`"idle":
+    true, "shell": true`, no files, no places; its id the shell's key when the shell is known,
+    else `term:ADDRESS@CREATED_MS`, its name what `hc ls` says runs there, else `shell`; `pid` 0
+    while Herdr hasn't given the terminal's shell pid). Off: `held.idle` counts those terminals.
   - `others` (Other accounts' programs): events of processes whose real, effective and audit uids
     are all others' than the owner's are taken, as outsiders' (touching only the space's files);
-    such a process never asks `/bin/ps` for its family. Off: dropped, and `held.others` counts
-    each one that would have touched a watched space's files. Off after on: their circles are let
-    go (no row names them; the files keep what was done), but one an alert names.
+    such a process never asks `/bin/ps` for its family, nor shares a circle with an owner's
+    process: its way down's first part carries its account (`1@1~_spotlight/mdworker_shared`).
+    Off: dropped, and `held.others` counts each one that would have touched a watched space's
+    files (of the kinds the engine takes; never Whole Mac's). Off after on: their circles are let
+    go at once (no row names them; the files keep what was done), but one an alert names (it
+    stays until the alerts are cleared).
   - `values` (Values in commands): the commands' NAME=value values as typed, in pictures and in
     `execs` (still cut at 16 words of 256 characters); an exec's environment is never kept or
     shown, whatever the switches.
@@ -466,7 +473,8 @@ open at once).
   starts the word or follows a character that isn't a letter, digit, `_` or `-`, so `--opt=value`,
   `-DDEBUG=1` and lower-case names stay): `env GITHUB_TOKEN=••• gh api /user` (a word cut at 256
   characters still ends in `…`: a cut, not a value held back). `execs` keeps each command's first
-  16 words as run and hides them as it answers, so the switch acts at once there too. In a shell's script
+  16 words both ways, each cut at 256 characters as pictures cut it, values hidden and as typed,
+  and answers by the switch then, so it acts at once there too. In a shell's script
   (the word after `-c`, `-lc`, `-ec`) a value ends where sh ends it (an unquoted blank or
   `; & | < > ( )`; quotes, backquotes, `$( )`, `${ }` and an array's `( )` whole, the quotes inside
   `$( )` and `${ }` nested as sh nests them, in double quotes too), so the command stays: `bash -c

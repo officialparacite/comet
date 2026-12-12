@@ -52,7 +52,12 @@ pub struct ExecSeen {
     pub pid: i32,
     pub ppid: Option<i32>,
     pub name: String,
+    /// Its command as pictures show it, its values hidden (`argv`) and as
+    /// typed (`typed`, Settings › Show › Values in commands on), each word
+    /// cut as pictures cut one (ARG_CHARS: the review of SHOW-E, its
+    /// finding 8), so the switch acts at once on the kept ones too.
     pub argv: Vec<String>,
+    pub typed: Vec<String>,
     pub argc: usize,
     /// The terminal's address, and its space's id and index.
     pub terminal: String,
@@ -433,16 +438,24 @@ impl Engine {
         for c in w.circles.iter().filter(|c| !c.dead && !c.outsider) {
             terms.extend(c.procs.iter().filter(|p| !w.kept.contains_key(p)).filter_map(|&p| self.procs.list[p].terminal));
         }
+        // Whole Mac's tracked terminals are its idle entries (Settings ›
+        // Show › Shells and idle terminals on: the review of SHOW-E, its
+        // finding 7).
+        if w.whole && self.settings.show.shells {
+            terms.extend(self.open_terms.iter().copied().filter(|&t| self.tracked.contains(&self.herdr.terminals[t].address)));
+        }
         terms.sort_unstable();
         terms.dedup();
         for t in terms {
             let term = &self.herdr.terminals[t];
             (&term.address, &term.tab, &term.agent, term.space, term.created_ms, term.gone).hash(&mut h);
             // An idle terminal's entry (Settings › Show › Shells and idle
-            // terminals on) names its shell once the shell is known, else
-            // what Herdr says runs there.
+            // terminals on) names its shell once the shell is known (its
+            // key, its name now, its account), else what Herdr says runs
+            // there.
             if self.settings.show.shells {
-                (self.procs.root_of(t).map(|p| &self.procs.list[p].key), &term.program, term.shell).hash(&mut h);
+                let shell = self.procs.root_of(t).map(|p| &self.procs.list[p]);
+                (shell.map(|p| (&p.key, &p.name, &p.account)), &term.program, term.shell).hash(&mut h);
             }
         }
         h.finish()
@@ -968,9 +981,10 @@ impl Engine {
             pid: pr.pid,
             ppid: pr.parent.map(|u| self.procs.list[u].pid),
             name: pr.name.clone(),
-            // Its first ARGS words as run: `execs` hides its values as it
-            // answers, by Settings › Show › Values in commands then.
-            argv: pr.argv.iter().take(picture::ARGS).cloned().collect(),
+            // Both ways, cut: `execs` answers by Settings › Show › Values in
+            // commands then.
+            argv: picture::exec_args(&pr.argv, false),
+            typed: picture::exec_args(&pr.argv, true),
             argc: pr.argv.len(),
             terminal: term.address.clone(),
             space: self.herdr.spaces[si].id.clone(),
@@ -1021,7 +1035,7 @@ impl Engine {
                 let ended = self.procs.list.get(e.p).filter(|pr| !pr.free && pr.start == e.start && pr.pid == e.pid).and_then(|pr| pr.ended).map(ms);
                 serde_json::json!({
                     "seq": e.seq, "at": ms(e.at), "pid": e.pid, "ppid": e.ppid, "name": e.name,
-                    "argv": picture::exec_args(&e.argv, self.settings.show.values), "argc": e.argc,
+                    "argv": if self.settings.show.values { &e.typed } else { &e.argv }, "argc": e.argc,
                     "terminal": e.terminal, "space": e.space, "ended": ended,
                 })
             })

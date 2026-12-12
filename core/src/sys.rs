@@ -353,3 +353,19 @@ mod tests {
         assert!(plain(&p));
     }
 }
+
+#[cfg(test)]
+mod user_name_tests {
+    #[test]
+    fn user_name_gives_roots_this_users_and_none_for_a_free_uid() {
+        // (SHOW-E2, the review of SHOW-E, its finding 5) getpwuid_r through
+        // the hand-laid struct passwd: uid 0 is root, this process's uid is
+        // `id -un`'s name, and a uid no account has gives none.
+        assert_eq!(super::user_name(0).as_deref(), Some("root"));
+        let me = String::from_utf8(std::process::Command::new("id").arg("-un").output().unwrap().stdout).unwrap();
+        assert_eq!(super::user_name(crate::paths::current_uid()).as_deref(), Some(me.trim()));
+        let free = (60_000..4_000_000_000u32).step_by(7_919).find(|&u| std::process::Command::new("id").arg("-un").arg(u.to_string()).output().is_ok_and(|o| !o.status.success()));
+        let free = free.expect("a free uid");
+        assert_eq!(super::user_name(free), None, "uid {free}");
+    }
+}
