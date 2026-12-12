@@ -2923,11 +2923,13 @@ if (on()) {
   w.core.push({ ...picture("scene-rustc-scan") });
   await w.frame();
   const recount = JSON.stringify(m.counts()) !== counted;
-  assert.deepEqual(w.rendered.map(name).sort(), [...MAP, "HintPart", "InspPart", ...(recount ? ["KindsPart", "TopPart"] : [])].sort(), `a picture redraws the map, the Inspectors and the hint line, the top bar only when its counts changed (${recount}: ${w.rendered.map(name).sort()})`);
+  // ((FRAMES-B1, cut 5) Counts that changed redraw the kind chips alone (their part) and the kinds menu under them: the
+  // bar itself is drawn the same for them here (the same space, the chips' room the same).)
+  assert.deepEqual(w.rendered.map(name).sort(), [...MAP, "HintPart", "InspPart", ...(recount ? ["KindsPart", "ChipsPart"] : [])].sort(), `a picture redraws the map, the Inspectors and the hint line, the top bar's chips only when its counts changed (${recount}: ${w.rendered.map(name).sort()})`);
   const again = picture("scene-rustc-scan");
   w.core.push({ ...again, seq: again.seq + 1 });
   await w.frame();
-  assert(!w.rendered.map(name).includes("TopPart"), "the same counts again: not the top bar");
+  assert(!w.rendered.map(name).includes("TopPart") && !w.rendered.map(name).includes("ChipsPart"), "the same counts again: not the top bar, nor its chips");
   w.core.push({ ...picture("scene-busiest"), unseen: 3 });
   await w.frame();
   assert(w.rendered.map(name).includes("TopPart"), "the top bar when its counts change");
@@ -4635,7 +4637,12 @@ if (on()) {
   assert(path.kind === "stroke" && near(path.w, 2.2, 1e-9) && path.dash.length === 2 && near(path.dash[0], 2.2, 1e-9) && near(path.dash[0] + path.dash[1], P, 1e-6), `2.2 px dots ${P} px apart (${JSON.stringify(path.dash)})`);
   assert(paintOf(g).color === "#1d3026" && paintOf(g).o === 1, `#1d3026 at full (${JSON.stringify(paintOf(g))})`);
   const gw = opv(g, "w"), gh = opv(g, "h"), moves = path.calls.filter(k => k[0] === "move_to"), lines = path.calls.filter(k => k[0] === "line_to"), ys = moves.map(k => k[2]);
-  assert(ys.every((y, i) => !i || near(y - ys[i - 1], P, 1e-6)) && ys[0] >= -1e-9 && ys[0] < P && ys.at(-1) >= gh - P, `rows ${P} px apart over its whole height (${ys.length} rows in ${gh} px)`);
+  // ((FRAMES-B1, cut 2) The band's rows drawn where the view can be (at rest: the view's alone), on the band's own dots:
+  // its rows a spacing apart from its top, painted at its origin, over the whole view and the band's width.)
+  const band = w.byId("list-grid-band"), layer = w.byId("list-grid"), vt = -opv(layer, "top") - opv(band, "top"), G0 = m.geo;
+  assert(near(opv(g, "left") ?? 0, 0, 1e-9) && near(opv(g, "top") ?? 0, 0, 1e-9) && near(gw, opv(band, "w"), 1e-9) && near(gh, opv(band, "h"), 1e-9), "the grid's path at the band's origin, its size");
+  assert(ys.every((y, i) => !i || near(y - ys[i - 1], P, 1e-6)) && ys.every(y => near(y / P, Math.round(y / P), 1e-9)) && ys[0] >= -1e-9 && ys[0] <= vt + 1e-9 && ys.at(-1) >= vt + G0.h - 1e-9,
+    `rows ${P} px apart on the band's dots over the whole view (${ys.length} rows, ${ys[0]} to ${ys.at(-1)}, the view ${vt} to ${vt + G0.h})`);
   assert(moves.every(k => k[1] <= 0) && lines.every(k => k[1] >= gw), "each row over its whole width");
   const scroll = w.byId("map-scroll"), T = m.geo.tree;
   assert(w.ancestors(g, w.tree()).includes(scroll) && gw >= T.w - 1e-6, `behind the tree's list, as wide as its viewport (${gw} for ${T.w})`);

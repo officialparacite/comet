@@ -196,7 +196,7 @@ export function treeTopBar(T, act) {
   const rightW = right.reduce((a, x) => a + x[1] + BAR_GAP, 0) + padR;
   const fromRight = id => { const i = rightIds.indexOf(id); return i < 0 ? null : right.slice(i + 1).reduce((a, x) => a + x[1] + BAR_GAP, 0) + padR; };
   // What's between the logo and the right end, and what gives way (the word, the field, the tabs' names, the name, the chips).
-  const chips = F?.round2 && F.chips !== false ? CHIP_KINDS.map(k => [k, Math.max(0, Number(F.counts?.[k]) || 0)]) : [];
+  const chips = topChips(F);
   const chipsW = chips.reduce((a, [, n]) => a + barChipW(n) + BAR_GAP, -BAR_GAP);
   const p0 = (T.parts ?? [{ label: "comet" }])[0], nameSize = pane ? NAME_PANE : NAME, nameFull = textW(p0.label, nameSize);
   const trackFull = T.track ? trackEl(T, act, pane).w + BAR_GAP : 0, wordW = textW("comet", WORD) + WORD_GAP;
@@ -216,6 +216,8 @@ export function treeTopBar(T, act) {
   if (used(o) > avail || leftOf(o) > leftMost) o.name = Math.max(3 * nameSize * 0.6, Math.min(nameFull, avail - used({ ...o, name: 0 }), leftMost - leftOf({ ...o, name: 0 })));
   if (T.track && (used(o) > avail || leftOf(o) > leftMost)) o.track = trackEl(T, act, pane, 0, true).w + BAR_GAP;
   if (used(o) > avail && o.chips) o.chips = false;
+  // ((FRAMES-B1, cut 5) Whether this bar holds the chips (main.js: drawn as a part of their own then, else with the bar).)
+  T.chipsShown?.(Boolean(o.chips));
   // The "…" menu's ids: every control that has no place of its own in this bar (main.js moreItems).
   const more = ["spaces", ...(F ? ["whole"] : []), "top-mark", "top-look", "top-gear", "top-follow", ...(T.closable ? ["top-dock"] : []),
     ...(pane ? ["top-expand"] : []), ...(pane && T.missed > 0 ? ["top-missed"] : []), ...(chips.length && !o.chips ? ["kinds"] : [])];
@@ -237,8 +239,8 @@ export function treeTopBar(T, act) {
       const gapW = fits ? at - x : 3 * BAR_GAP; kids.push(div().flex_none().w(gapW), fe); x += gapW + o.find; }
   }
   if (o.chips) {
-    const els = chips.map(([k, n]) => barChip(k, n, F.flash?.[k] ?? null, { pane, picked: k !== "alert" && Boolean(F.kinds?.includes(k)), on: k === "alert" || !F.kinds || F.kinds.includes(k), act }));
-    const row = h_flex().id("top-chips").flex_none().gap(BAR_GAP).items_center().children(els);
+    // ((FRAMES-B1, cut 5) The chips' own part where main.js gives one (T.chipsView: it draws topChipsRow), else drawn here.)
+    const row = T.chipsView ?? topChipsRow(chips, F, pane, act);
     if (pane) tail.push(row, div().flex_none().w(BAR_GAP)); else { kids.push(div().flex_none().w(CHIPS_GAP), row); x += CHIPS_GAP + chipsW; }
     T.chipsAt?.(pane ? rightW : W - x);
   } else T.chipsAt?.(fromRight("top-overflow"));
@@ -247,6 +249,22 @@ export function treeTopBar(T, act) {
   kids.push(div().flex_none().w(padR));
   return h_flex().id("comet-top").w_full().h(pane ? BAR_H_PANE : BAR_H).flex_none().overflow_hidden().bg(see(HEADER_BG, T.see)).border_b(1).border_color(HEADER_LINE)
     .items_center().children(kids);
+}
+
+// ((FRAMES-B1, cut 5) The bar's chips: CHIPS [[kind, count], ...] as treeTopBar lists them, F the bar's filters (their
+// flashes, the kinds shown alone), PANE, ACT. main.js's chips part draws it (drawChips), the bar keeps its room.)
+export function topChipsRow(chips, F, pane, act) {
+  const els = chips.map(([k, n]) => barChip(k, n, F.flash?.[k] ?? null, { pane, picked: k !== "alert" && Boolean(F.kinds?.includes(k)), on: k === "alert" || !F.kinds || F.kinds.includes(k), act }));
+  return h_flex().id("top-chips").flex_none().gap(BAR_GAP).items_center().children(els);
+}
+// ((FRAMES-B1, cut 5) The chips treeTopBar lists for its filters F: [[kind, count], ...], none unless round 2's while wide.)
+export const topChips = F => F?.round2 && F.chips !== false ? CHIP_KINDS.map(k => [k, Math.max(0, Number(F.counts?.[k]) || 0)]) : [];
+// ((FRAMES-B1, cut 5) What a bar drawn from T is, its chips' own drawing aside: T's values (callbacks and the chips' part
+// left out), its chips' counts only as the room they take (their widths' sum, as treeTopBar lays them), their flashes
+// left to the chips. Two bars with one key are drawn alike but for their chips.)
+export function topKey(T) {
+  const F = T.filters ?? null, chipsW = topChips(F).reduce((a, [, n]) => a + barChipW(n) + BAR_GAP, -BAR_GAP);
+  return JSON.stringify({ ...T, chipsView: null, filters: F ? { ...F, counts: null, flash: null, chipsW } : null });
 }
 
 // The "…" menu and the menus opened from it (the spaces' list, "Dock where?"), under the "…" at the videos' px (M as

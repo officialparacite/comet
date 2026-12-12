@@ -211,18 +211,28 @@ function headsOf(L, S) {
 const HEADS_VIEW = Object.freeze({ ...AT_100, z: 1, k: 1, region: null, springs: false, glows: true });
 /** The Circles part in tree mode: `/`'s input port while a cable reaches it (the cable's colour, white for several), the
  * rows' output ports while a spark leaves, FLOW's heads on layout L. UI: {G, sel, focus, act, now, fade}. */
-export function flowCircles(L, flow, ui) {
-  const G = ui.G ?? flow.G, now = ui.now ?? flow.now, fade = fadeOf(ui), kids = [], S = sizeOf(G, L);
+// ((FRAMES-B1, cut 4) The Circles part's ports, for its draw and its key alike: `/`'s input port while a cable reaches it
+// ({x, y, color, o}, null without), the rows' output ports while a spark leaves ([{x, y, color, o}]).)
+function rootPort(flow, now, fade) {
   const on = flow.cables.filter(c => flow.plugged(c)), J = flow.join;
-  if (J && on.length) kids.push(portEl(J.inp.x, J.inp.y, on.length === 1 ? on[0].color : WHITE, Math.min(1, Math.max(...on.map(c => flow.level(c, now) * fade("cable", c.id))))).id("flow-root-port"));
+  return J && on.length ? { x: J.inp.x, y: J.inp.y, color: on.length === 1 ? on[0].color : WHITE, o: Math.min(1, Math.max(...on.map(c => flow.level(c, now) * fade("cable", c.id)))) } : null;
+}
+function sparkPorts(flow, G, now, fade) {
+  const out = [];
   if (G?.rowBox) for (const s of flow.sparks) {
     const age = now - s.start;
     if (age < 0 || age >= SPARK_MS) continue;
     const b = G.rowBox(s.key);
     if (!b) continue;
     const a = outOf(b);
-    kids.push(portEl(a.x, a.y, s.color, (1 - age / SPARK_MS) * fade("row", s.key), 4.5));
+    out.push({ x: a.x, y: a.y, color: s.color, o: (1 - age / SPARK_MS) * fade("row", s.key) });
   }
+  return out;
+}
+export function flowCircles(L, flow, ui) {
+  const G = ui.G ?? flow.G, now = ui.now ?? flow.now, fade = fadeOf(ui), kids = [], S = sizeOf(G, L), R = rootPort(flow, now, fade);
+  if (R) kids.push(portEl(R.x, R.y, R.color, R.o).id("flow-root-port"));
+  for (const p of sparkPorts(flow, G, now, fade)) kids.push(portEl(p.x, p.y, p.color, p.o, 4.5));
   // ((PT) The heads' levels: UI.fade's ("proc", its id); (F2c) times its cable's fade once its process ended.)
   const level = (k, r) => (typeof ui.fade === "function" ? ui.fade(k, r) : 1) * flow.levelOf(r, now);
   kids.push(circlesContent(headsOf(L, S), { act: ui.act ?? null, sel: ui.sel, view: HEADS_VIEW, focus: ui.focus ?? null, fade: level }));
@@ -247,4 +257,40 @@ export function flowBeams(a, pin, pout, b, lit) {
 // The prism's input (where the beam arrives) and the second pillar's output, px, from geometry source G.
 export const prismIn = G => { const P = G?.geo?.prism; return P ? { x: P.x, y: P.y + P.h / 2 } : null; };
 export const pillarOut = G => { const P = G?.geo?.pillar; return P ? { x: P.x + P.w, y: P.y + P.h / 2 } : null; };
+// ((FRAMES-B1, cut 4) What a flow part's draw reads, as a key: the values flowTails and flowCircles read (L, FLOW and UI as
+// theirs, at the same now), each as the draw works it out, no element built. main.js keeps each part's key from its last
+// draw; a flow frame whose key is that one draws the part again for nothing (flowNext skips it). Tails: its time while
+// anything of it moves (a cable growing or its head gliding, beads, ripples, sparks); its paths' inputs and levels else.)
+export function tailsKey(L, flow, ui) {
+  const G = ui.G ?? flow.G, geo = G?.geo ?? {}, now = ui.now ?? flow.now, fade = fadeOf(ui), S = sizeOf(G, L), box = b => b ? [b.x, b.y, b.w, b.h] : null;
+  const k = [S.w, S.h, box(geo.prism), box(geo.pillar), lineW(L.tries), L.tries?.glow === true, geo.text, Boolean(G?.rowBox)];
+  let moves = false;
+  for (const c of flow.cables) {
+    if (!c.exit || !c.head) continue;
+    const h = c.head;
+    k.push([c.id, c.color, c.exit.x, c.exit.y, c.J?.x, c.J?.y, c.bend, c.u, c.g, c.grown, h.x, h.y, h.landed, Math.min(1, q50(flow.level(c, now)) * fade("cable", c.id))]);
+    if (!c.grown || !h.landed) moves = true;
+  }
+  const J = flow.join;
+  if (J) k.push([J.x, J.y, J.inp?.x, J.inp?.y, flow.cables.some(c => flow.plugged(c))]);
+  if (flow.flows(now)) { moves = true; for (const c of flow.cables) if (c.running && c.grown) k.push([c.color, fade("cable", c.id)]); }
+  for (const r of flow.ripples) if (now - r.start >= 0) { moves = true; k.push(fade("proc", r.by)); }
+  for (const s of flow.sparks) if (now - s.start >= 0) { moves = true; k.push(fade("proc", s.by)); }
+  if (moves) k.push(now);
+  return JSON.stringify(k);
+}
+// (Circles: the size, the pick and the pointer's head, `/`'s port (its place, colour, level), each leaving spark's port (its
+// row's output, colour, level), each head's own fields (every plain one: place, size, colour, generation, its states) and
+// its level.)
+export function circlesKey(L, flow, ui) {
+  const G = ui.G ?? flow.G, now = ui.now ?? flow.now, fade = fadeOf(ui), S = sizeOf(G, L);
+  const k = [S.w, S.h, ui.sel ?? null, ui.focus ?? null, Boolean(ui.act), rootPort(flow, now, fade), sparkPorts(flow, G, now, fade)];
+  const level = (kind, r) => (typeof ui.fade === "function" ? ui.fade(kind, r) : 1) * flow.levelOf(r, now);
+  for (const c of L.circles ?? []) {
+    const own = [];
+    for (const f in c) { const v = c[f]; if (v === null || (typeof v !== "object" && typeof v !== "function")) own.push(f, v); }
+    k.push(own, c.pr?.outside ?? null, c.pr?.name ?? null, c.own?.count ?? null, level("proc", c.id));
+  }
+  return JSON.stringify(k);
+}
 export { rootOf };

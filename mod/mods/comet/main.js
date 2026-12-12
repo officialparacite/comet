@@ -62,13 +62,13 @@ import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneS
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
-import { BAR_H, BAR_H_PANE, MENU_ROW_H, HINT_TEXT, moreMenuEl, chromeOf } from "./topbar.js";
+import { BAR_H, BAR_H_PANE, MENU_ROW_H, HINT_TEXT, moreMenuEl, chromeOf, topChipsRow, topChips, topKey as barKeyOf } from "./topbar.js";
 import { lookSizes, lookFit } from "./draw.js";
 import { chipsColumn } from "./chips.js";
 import { TREE_HEAD } from "./chrome.js";
 import { INSP_HEAD, LIST_LABEL_H } from "./draw.js";
 import { KIND_MENU_WORDS } from "./draw.js";
-import { flowTails, flowCircles, flowBeams, prismIn, pillarOut } from "./flowdraw.js";
+import { flowTails, flowCircles, flowBeams, prismIn, pillarOut, tailsKey, circlesKey } from "./flowdraw.js";
 // ((PT) Pointing: what the pointer rests on lights what's linked to it; the lists and the tree hold still under it.)
 import { Pointing, pointedOf, samePoint, linked, listHold, holdList, treeHold, heldTree, POINT_DWELL_MS, TREE_GRACE_MS } from "./point.js";
 import { ago } from "./look.js";
@@ -209,6 +209,8 @@ class Part extends View {
   render(cx) { return PARTS.get(this.key)?.[this.constructor.draw]?.(cx, this) ?? div(); }
 }
 class TopPart extends Part { static draw = "drawTop"; }
+// ((FRAMES-B1, cut 5) The kind chips in the bar: a part of their own, so a count or a flash draws them alone.)
+class ChipsPart extends Part { static draw = "drawChips"; }
 class InspPart extends Part { static draw = "drawInsp"; }
 // (FI) The files Inspector (files.js), drawn on its own as the Inspector is.
 class FilesPart extends Part { static draw = "drawFiles"; }
@@ -243,6 +245,10 @@ class MomentPart extends Part { static draw = "drawMoment"; }
 // moment column stays drawn as it slides back; its top in the files Inspector's box; a history process's paths unfolded
 // on the tree at most (the rest stay in the moment column).
 const HISTORIES = new Map();
+// ((FRAMES-B1) TEST-ONLY switches, on in the app: keys, the flow's frames draw only the parts whose key changed (cut 4);
+// chips, the kind chips a part of their own, a count change or a flash step drawing them alone (cut 5). A check turns
+// one off to draw as before and compares what's drawn.)
+export const FRAMES = { keys: true, chips: true };
 // (TEST-ONLY: a check's world starts with no view's history, as a new Herdr does.)
 export const forgetHistories = () => HISTORIES.clear();
 // ((R2F-a) Whether a view's History H keeps any added space (its joins: shown space -> [ids]).)
@@ -400,6 +406,13 @@ export class Monitor {
     // ((R2F-e) Its follow on the crosshair, the ⚠ chip's alert row held: r2feInit.)
     this.r2feInit();
     this.top = cx.new(TopPart, { key: this.pk });
+    // ((FRAMES-B1, cut 5) The bar's chips (drawChips), drawn again with every draw of the bar (its entity's set_props calls
+    // theirs too: Herdr's entity is a plain object), and alone when only their counts or flashes change. Where that can't
+    // be set, the bar draws them itself as before (chipsOwn false).)
+    this.chipsPart = cx.new(ChipsPart, { key: this.pk });
+    { const T = this.top, set = T.set_props, both = p => { set.call(T, p); if (this.chipsOwn) this.chipsPart.set_props(p); };
+      try { T.set_props = both; } catch { /* (kept as it was) */ }
+      this.chipsOwn = T.set_props === both; }
     this.map = cx.new(MapPart, { key: this.pk });
     this.insp = cx.new(InspPart, { key: this.pk });
     this.filesPart = cx.new(FilesPart, { key: this.pk });
@@ -1318,7 +1331,7 @@ export class Monitor {
     // ((FTop) The kind chips' counts changed with the map (a picture, a box's ticks running out): the bar again. ((M7) The
     // kinds menu with it, as with the bar's own redraw: it hangs under the chips, whose widths follow their counts; since
     // SPEED-2b the chips count live files, so most busy pictures change them.)
-    else if (what.map && this.top && JSON.stringify(this.counts()) !== this.countsKey) { this.top.set_props({ key: this.pk }); this.kinds?.set_props({ key: this.pk }); }
+    else if (what.map && this.top && JSON.stringify(this.counts()) !== this.countsKey) { this.chipsCounted(); this.kinds?.set_props({ key: this.pk }); }
     if (what.map) { this.canvas.redraw({ canvas: true, world: true }, cx); this.fixedParts(); }
     if (what.insp) {
       this.D = this.describe();
@@ -1665,13 +1678,16 @@ export class Monitor {
       if (flash[k]) continue;
       if (at - lit[k] < FLASH_MS) flash[k] = "fading"; else delete lit[k];
     }
-    if (rose) cx?.timer?.after(CHIP_FRAME_MS, () => { if (!this.closed) { this.top?.set_props({ key: this.pk }); this.chipsDrawn?.(); } });
+    // ((FRAMES-B1, cut 5) The flash's next step: the chips alone while they're the bar's own part.)
+    if (rose) cx?.timer?.after(CHIP_FRAME_MS, () => { if (!this.closed) { (this.chipsHere() ? this.chipsPart : this.top)?.set_props({ key: this.pk }); this.chipsDrawn?.(); } });
     this.chipFlash = flash;
     const tier = this.geo?.tier;
     // ((M5) Below wide the chips are L2's strip's: drawn again a frame on with these counts and flashes.)
     if (tier && tier !== "wide" && (rose || !was || Object.keys(n).some(k => n[k] !== was[k]))) cx?.timer?.after(0, () => this.chipsDrawn?.());
-    return { counts: n, flash, round2: this.treeOn(), chips: !tier || tier === "wide" };
+    return { counts: n, flash, ...this.chipsWay() };
   }
+  // ((FRAMES-B1, cut 5) The chips' way, for chipsBar's answer and chipsLaid's: tree mode's look, the bar's while wide.)
+  chipsWay() { const tier = this.geo?.tier; return { round2: this.treeOn(), chips: !tier || tier === "wide" }; }
   // ((C2) For L2: the chips stacked in the files strip, as the bar has them (drawn there below wide).)
   // (Drawn with the bar's flashes, chipFlash; L2 may define chipsDrawn() to draw its strip again with the bar.)
   // ((P1) As the videos draw them (35 at 16 s, 36 at 5.5 s): stacked boxes, the icon over the count, O.w wide (the strip
@@ -2651,27 +2667,19 @@ export class Monitor {
   // ---------------------------------------------------------------- the parts
 
   drawTop(cx) {
-    const pic = this.pic, pane = this.form === "pane";
-    // Room for macOS's window buttons (about 100 points whatever the zoom); elsewhere a margin, and
-    // the window's own buttons where the system draws none. A pane's bar is smaller (nav.js).
-    const mac = this.platform === "macos";
-    const left = pane ? PANE_EDGE : mac ? Math.ceil(100 / (this.zoom || 1)) : 16 * U;
     let drawn = [];
-    const el = topBar({ left, parts: this.nav.parts(), here: this.nav.folder, unseen: pic?.unseen ?? 0, missed: pic?.missed ?? 0,
-      always: Boolean(this.always ?? pic?.space?.always), backName: this.backTo(), buttons: !pane && !mac && Boolean(this.buttons), pane, width: this.winW,
-      mark: this.space ? { name: shown(pic?.space?.name ?? this.space.name) } : null, menu: this.menu?.kind ?? null, follow: this.followOn(), look: Boolean(this.look), places: p => { this.menuAt = p; },
-      track: this.tracked() ? { label: shown(this.tracked().label) } : null, see: this.see.panels,
-      closable: Boolean(this.space) && (pane || (!this.space.missing && this.state !== "none")), drawn: ids => { drawn = ids; },
-      filters: this.space && this.state !== "remote" ? { ...this.filters.bar(), ...this.chipsBar(cx) } : null, chipsAt: right => { this.chipsRight = right; },
-      // ((FTop) The tabs in the layout and in panes TABS_MIN wide or wider; the counts drawn, to tell when they change.)
-      tabs: tabsShow(this.form, this.winW) ? this.tabsJoin() : null, tabsDrawn: ids => { this.tabsDrawn = ids; }, tabHot: this.tabHot ?? null,
-      // ((FTop2) What gave way into the "…" menu.) ((P1) Tree mode: the videos' bar (topbar.js), its "…" holding every
-      // other control (moreItems); the shown tab's dot while its space records.)
-      overflow: ids => { this.overGone = ids; }, tree: this.treeOn(), live: this.state === "ok" && Boolean(pic) }, this.act);
+    // ((FRAMES-B1, cut 5) The chips the bar's own part (drawChips) where they can be: the bar lays them out from their
+    // counts alone (chipsLaid) and says whether it holds them; when it doesn't (below wide, no room), their flashes are
+    // worked out here, as before.)
+    const own = this.chipsOwn && FRAMES.chips;
+    let shown = false;
+    const T = this.topT(() => own ? this.chipsLaid() : this.chipsBar(cx), ids => { drawn = ids; });
+    if (own) { T.chipsView = this.chipsPart; T.chipsShown = on => { shown = on; }; }
+    const el = topBar(T, this.act);
+    if (own) { this.chipsInBar = shown; this.barKey = shown ? barKeyOf(T) : null; if (!shown && T.filters) this.chipsBar(cx); }
     if (!this.overGone?.length && this.menu?.kind === "overflow") cx?.timer?.after(0, cx => this.closeMenu(cx));
     // ((C2) The spaces polled in the background follow the tabs (bgSync), checked as they change.)
-    const pk = this.pollKey();
-    if (pk !== this.pollWas) { this.pollWas = pk; cx?.timer?.after(0, cx => this.bgSync(cx)); }
+    this.pollCheck(cx);
     this.countsKey = JSON.stringify(this.counts());
     // (A part of the path under the pointer that isn't drawn now, folded into "…" or gone: its words let go.)
     if (this.hovers.some(h => /^top-path/.test(h.el) && !drawn.includes(h.el))) cx?.timer?.after(0, () => {
@@ -2679,6 +2687,46 @@ export class Monitor {
       this.showHint(true);
     });
     return el;
+  }
+  // ((FRAMES-B1, cut 5) The bar's T (draw.js topBar's), CHIPS() what its filters take of the chips, DRAWN told the path's
+  // parts drawn; what the bar reads (drawTop, and chipsCounted's key).)
+  topT(chips, drawn = null) {
+    const pic = this.pic, pane = this.form === "pane";
+    // Room for macOS's window buttons (about 100 points whatever the zoom); elsewhere a margin, and
+    // the window's own buttons where the system draws none. A pane's bar is smaller (nav.js).
+    const mac = this.platform === "macos";
+    const left = pane ? PANE_EDGE : mac ? Math.ceil(100 / (this.zoom || 1)) : 16 * U;
+    return { left, parts: this.nav.parts(), here: this.nav.folder, unseen: pic?.unseen ?? 0, missed: pic?.missed ?? 0,
+      always: Boolean(this.always ?? pic?.space?.always), backName: this.backTo(), buttons: !pane && !mac && Boolean(this.buttons), pane, width: this.winW,
+      mark: this.space ? { name: shown(pic?.space?.name ?? this.space.name) } : null, menu: this.menu?.kind ?? null, follow: this.followOn(), look: Boolean(this.look), places: p => { this.menuAt = p; },
+      track: this.tracked() ? { label: shown(this.tracked().label) } : null, see: this.see.panels,
+      closable: Boolean(this.space) && (pane || (!this.space.missing && this.state !== "none")), drawn: ids => drawn?.(ids),
+      filters: this.space && this.state !== "remote" ? { ...this.filters.bar(), ...chips() } : null, chipsAt: right => { this.chipsRight = right; },
+      // ((FTop) The tabs in the layout and in panes TABS_MIN wide or wider; the counts drawn, to tell when they change.)
+      tabs: tabsShow(this.form, this.winW) ? this.tabsJoin() : null, tabsDrawn: ids => { this.tabsDrawn = ids; }, tabHot: this.tabHot ?? null,
+      // ((FTop2) What gave way into the "…" menu.) ((P1) Tree mode: the videos' bar (topbar.js), its "…" holding every
+      // other control (moreItems); the shown tab's dot while its space records.)
+      overflow: ids => { this.overGone = ids; }, tree: this.treeOn(), live: this.state === "ok" && Boolean(pic) };
+  }
+  pollCheck(cx) { const pk = this.pollKey(); if (pk !== this.pollWas) { this.pollWas = pk; cx?.timer?.after(0, cx => this.bgSync(cx)); } }
+  // ((FRAMES-B1, cut 5) What the bar takes of the chips while they're a part of their own: their counts (for their room),
+  // no flashes, as chipsBar's answer has them.)
+  chipsLaid() { return { counts: chipCounts(this.counts(), this.pic?.unseen ?? 0), flash: {}, ...this.chipsWay() }; }
+  // ((FRAMES-B1, cut 5) Whether the chips are the bar's own part now (drawn there by drawChips).)
+  chipsHere() { return Boolean(this.chipsOwn && FRAMES.chips && this.chipsInBar); }
+  // ((FRAMES-B1, cut 5) The chips' counts changed with the map (refresh): the chips alone when the bar would be drawn the
+  // same for them (its key: everything it reads, the chips' counts only as their room), else the bar with them.)
+  chipsCounted() {
+    if (this.chipsHere() && this.barKey === barKeyOf(this.topT(() => this.chipsLaid()))) {
+      this.chipsPart.set_props({ key: this.pk });
+      this.countsKey = JSON.stringify(this.counts());
+    } else this.top.set_props({ key: this.pk });
+  }
+  // ((FRAMES-B1, cut 5) The bar's chips (ChipsPart): their counts and flashes as chipsBar works them out at their draw, the
+  // kinds shown alone, drawn as the bar drew them (topbar.js topChipsRow).)
+  drawChips(cx) {
+    const F = this.space && this.state !== "remote" ? { ...this.filters.bar(), ...this.chipsBar(cx) } : null;
+    return topChipsRow(topChips(F), F ?? {}, this.form === "pane", this.act);
   }
   // (Moving dots: settings' grid_motion, off by default; the monitor off screen: its window hidden, a pane's tab not shown.)
   motion() { return this.filters?.settings?.grid_motion === true; }
@@ -3061,31 +3109,61 @@ export class Monitor {
     const G = this.flowG();
     F.geo(G, F.now);
     // ((PT) The pointing's eased levels at the flow's now: flowFade.)
-    const el = flowTails(L, F, { G, now: F.now, fade: this.flowFade(F.now) });
+    const ui = { G, now: F.now, fade: this.flowFade(F.now) }, el = flowTails(L, F, ui);
     // ((FXJ) Drawn as it is: what the steps changed is on screen now.)
     F.changed = false;
+    // ((FRAMES-B1, cut 4) Its key kept: what this draw read.)
+    this.flowKept("tails", tailsKey(L, F, ui));
     this.flowNext(cx);
     return el;
   }
   flowCirclesNow(_cx) {
     const L = this.L, F = this.flow;
-    if (!L || !F) return div().id("flow-circles-none").absolute().left(0).top(0).size(0);
-    return flowCircles(L, F, { G: this.flowG(), sel: this.sel, focus: this.canvas.focus(), now: F.now, fade: this.flowFade(F.now) });
+    if (!L || !F) { this.flowKept("circles", null); return div().id("flow-circles-none").absolute().left(0).top(0).size(0); }
+    const ui = this.flowCirclesUi(), el = flowCircles(L, F, ui);
+    this.flowKept("circles", circlesKey(L, F, ui));
+    return el;
+  }
+  // ((FRAMES-B1, cut 4) What the Circles part's draw reads besides the flow (flowCirclesNow, flowKey).)
+  flowCirclesUi() { return { G: this.flowG(), sel: this.sel, focus: this.canvas.focus(), now: this.flow.now, fade: this.flowFade(this.flow.now) }; }
+  // ((FRAMES-B1, cut 4) Flow part P's key ("tails", "circles", "lines": what its draw would read now), kept as its draw's
+  // (flowKept: with the layout and the flow it drew), and whether a draw now would draw anything new (flowAnew; always,
+  // with FRAMES.keys off or no key kept).)
+  flowKept(p, k) { (this.flowDrawn ??= {})[p] = k == null ? null : { L: this.L, F: this.flow, k }; }
+  flowKey(p) {
+    const L = this.L, F = this.flow;
+    if (!L || !F) return null;
+    if (p === "tails") return tailsKey(L, F, { G: this.flowG(), now: F.now, fade: this.flowFade(F.now) });
+    if (p === "circles") return circlesKey(L, F, this.flowCirclesUi());
+    return JSON.stringify(this.flowLinesIn());
+  }
+  flowAnew(p) {
+    const was = this.flowDrawn?.[p];
+    return !FRAMES.keys || !was || was.L !== this.L || was.F !== this.flow || was.k !== this.flowKey(p);
   }
   // (FF) The Lines part: the beams, screen px in the lines' layer (linesAt), from the Inspectors' slots (slotOf) to the
   // prism's input and from the second pillar's output. ((F2) Both from the geometry source: the stand-in's px are the
   // canvas layer's (placed at the view), L2's the lines layer's own.)
   flowLinesNow(_cx) {
-    const L = this.L, F = this.flow, v = this.canvas.v, G = this.flowG();
-    const slot = k => typeof this.slotOf === "function" ? this.slotOf(k) ?? null : null;
-    const a = slot("procs"), b = slot("files");
-    if (!L || !F || !G || !v || (!a && !b)) { this.linesDrawn = null; return div().id("insp-lines-none").absolute().left(0).top(0).size(0); }
-    const { ox, oy } = this.linesAt(), dx = G.stand ? v.x * v.z : 0, dy = G.stand ? v.y * v.z : 0;
-    const at = p => p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: ox + p.x - dx, y: oy + p.y - dy } : null;
+    const i = this.flowLinesIn();
+    // ((FRAMES-B1, cut 4) Its key kept: what this draw read.)
+    this.flowKept("lines", JSON.stringify(i));
+    if (!i) { this.linesDrawn = null; return div().id("insp-lines-none").absolute().left(0).top(0).size(0); }
     // ((A2b) Drawn: canvas.js redraws the lines' layer as the view moves.)
     this.linesDrawn = [];
     return div().id("insp-lines").absolute().left(0).top(0).size_full()
-      .children(flowBeams(a, at(prismIn(G)), at(pillarOut(G)), b, { procs: F.flowing(), files: F.sparking(F.now) }));
+      .children(flowBeams(i.a, i.pin, i.pout, i.b, i.lit));
+  }
+  // ((FRAMES-B1, cut 4) What the beams are drawn from (flowLinesNow, flowKey): the slots, the prism's input and the second
+  // pillar's output in the lines' layer, how they're lit; null: none drawn.)
+  flowLinesIn() {
+    const L = this.L, F = this.flow, v = this.canvas.v, G = this.flowG();
+    const slot = k => typeof this.slotOf === "function" ? this.slotOf(k) ?? null : null;
+    const a = slot("procs"), b = slot("files");
+    if (!L || !F || !G || !v || (!a && !b)) return null;
+    const { ox, oy } = this.linesAt(), dx = G.stand ? v.x * v.z : 0, dy = G.stand ? v.y * v.z : 0;
+    const at = p => p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: ox + p.x - dx, y: oy + p.y - dy } : null;
+    return { a, pin: at(prismIn(G)), pout: at(pillarOut(G)), b, lit: { procs: F.flowing(), files: F.sparking(F.now) } };
   }
   // (FF) The flow's frames: one timer at most, FRAME_MS after a draw, while it moves (cables growing, heads gliding, ripples,
   // sparks, rows waiting to show, beads on the joined stretch) and the monitor is open and on screen; none when still (as
@@ -3107,7 +3185,11 @@ export class Monitor {
       F.step(now);
       const part = this.mapPart, key = { key: this.pk };
       const drawn = was || easing || F.takeChanged() || F.moving(F.now);
-      if (drawn) { part?.tails?.set_props(key); part?.circles?.set_props(key); }
+      // ((FRAMES-B1, cut 4) Each part drawn again only when its key says something it draws changed; the tails' draw asks
+      // for the next frame, else this does.)
+      const tails = drawn && Boolean(part?.tails) && this.flowAnew("tails");
+      if (tails) part.tails.set_props(key);
+      if (drawn && this.flowAnew("circles")) part?.circles?.set_props(key);
       // ((M1) A row whose light waited for its pulse, (F2) or that waited to show: the rows drawn again once it's there.)
       let rows = F.takeShown();
       const W = this.rowsWait;
@@ -3116,10 +3198,10 @@ export class Monitor {
       // ((M1) The Inspectors' slots, lit as the flow says (slotLit): drawn again when that changed with the step.)
       const lit = `${this.slotLit("procs")}/${this.slotLit("files")}`;
       if (lit !== this.slotsKey) { this.slotsKey = lit; this.over?.set_props(key); }
-      if (this.linesDrawn && !this.canvas.dragging()) this.lines?.set_props(key);
+      if (this.linesDrawn && !this.canvas.dragging() && this.flowAnew("lines")) this.lines?.set_props(key);
       this.flowFollow(cx);
-      // (Nothing drawn: the next frame from here.)
-      if (!drawn) this.flowNext(cx);
+      // (The tails not drawn: the next frame from here.)
+      if (!tails) this.flowNext(cx);
     });
   }
   // (F2) The rows that waited (flow.waits: not shown until their ripple reached their parents; or their light, lightWaits)

@@ -322,6 +322,43 @@ export function gridEl(v, w, h, moving = false) {
   }
   return out;
 }
+// ((FRAMES-B1, cut 2) The tree's dot grid band (list.js gridLayer: W x H, its first dot at its top left, gridEl's rows at
+// zoom 1) drawn only where it can show. Its rows are cut into three kept paths: the rows above the view at rest, the view
+// at rest (where the band puts it: VIEW_H to 2 VIEW_H + a spacing down, GRID_REACH more each side), the rows below; each
+// painted at the band's own origin, so every dot lands on the pixel the one path put it on (a path's point is its
+// element's origin plus its offset, snapped to the screen's pixels: Herdr's path.rs build). Only the paths meeting band
+// px LO..HI (where the view can be in the scroll's glide: list.js gridReach) are drawn; at rest, the view's alone. The
+// stars as gridEl draws them, over the band. A size builds its three paths once (TILE_PATHS, bounded).)
+const TILE_PATHS = new Map();
+export const TILES_KEPT = 9, GRID_REACH = GRID_DOT / 2 + 2;
+export const tilesKept = () => TILE_PATHS.size;
+function tilePath(p, w, i0, i1) {
+  const key = `${p}|${w}|${i0}|${i1}`;
+  let path = TILE_PATHS.get(key);
+  if (path !== undefined) return path;
+  const d = GRID_DOT, n = Math.max(1, Math.ceil((w + p + d + d / 2) / p));
+  let b = PathBuilder.stroke(d).dash_array([d, p - d]);
+  for (let i = i0; i <= i1; i++) b = b.move_to(-d / 2, i * p).line_to(-d / 2 + n * p, i * p);
+  if (TILE_PATHS.size >= TILES_KEPT) TILE_PATHS.delete(TILE_PATHS.keys().next().value);
+  path = b.build();
+  TILE_PATHS.set(key, path);
+  return path;
+}
+/** The band's rows as tiles: [[first, last], ...] (row i at i x GRID px), the view's at rest second; for W x H, VIEW_H. */
+export function gridTiles(h, viewH) {
+  const p = GRID, d = GRID_DOT, m = GRID_REACH;
+  let n = 0;
+  for (let y = 0; y <= h + p + d / 2; y += p) n++;
+  const a = Math.max(0, Math.min(n, Math.ceil((viewH - m) / p))), b = Math.max(a - 1, Math.min(n - 1, Math.floor((2 * viewH + p + m) / p)));
+  return [[0, a - 1], [a, b], [b + 1, n - 1]].filter(([i0, i1]) => i1 >= i0);
+}
+export function gridBandEls(w, h, viewH, lo, hi, moving = false) {
+  const p = GRID, m = GRID_REACH, out = [];
+  for (const [i0, i1] of gridTiles(h, viewH))
+    if (i1 * p + m >= lo && i0 * p - m <= hi) out.push(window.paint_path(tilePath(p, w, i0, i1), GRID_COLOR).absolute().left(0).top(0).w(w).h(h));
+  // (The stars as gridEl draws them at zoom 1, their tile anchored at the band's first dot; its still grid left out.)
+  return moving ? [...out, ...[gridEl({ x: 0, y: 0, z: 1 }, w, h, true)].flat().slice(1)] : out;
+}
 // The darker edges: four strips, each a straight gradient from dark at the edge to clear.
 // (LAG: their paths kept for the canvas's size, as the grid's.)
 let EDGES = null;
