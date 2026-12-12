@@ -15,6 +15,13 @@
 //   f. (M8b) FRAMES-B1's skips (cuts 4 and 5) on and off over b's and e's scenes and engine-e10d's replay: the same window;
 //   e. (M8b) FRAMES-A's cut 6, the files Inspector drawn once a picture: the same element tree at every picture, never over
 //      a second behind between pictures, the same at every frame once quiet, everything else the same at every frame.
+//   g. (M8c) FRAMES-B2's bare rows with SPEED-3's kept rows: a row the delta keeps, out of the band, still carries its
+//      motion and comes into view with its parts, its motion never made again; no bare row in the view;
+//   h. (M8c) FRAMES-B2's memo with the delta's rows patched in place (kept and patched layouts, a seq from time alone,
+//      engine-e10d's replay): the window identical with the memo off;
+//   i. (M8c) FRAMES-B2 with FRAMES-B1's band, keys and chips and cut 6: the same window with FRAMES-B1's skips on and off.
+//   j. (M8c) a row's brightness fall goes on to its end while the rows are drawn again (life.js keeps each target's ms):
+//      Herdr's transitions modelled strictly (an unchanged target sampled with the last render's policy).
 //   node tests/mod/merge-r2d.mjs [N,...]    (COMET_MOD=<a mod folder>: the planted bugs' copy, tests/mod/muts-merge-r2d.json)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -596,9 +603,9 @@ function fields(m) {
 const noV = j => j.replace(/,"v":\d+/g, "");
 // ((M8b) engine-e10d's answers when M8b's probe made them (the merged engine: a quiet tail to +50 s too), else engine-e10c's.)
 const REAL_E10D = "/tmp/m8b/real/mac-scene-e10d.jsonl", REAL = process.env.COMET_M8_REAL ?? (existsSync(REAL_E10D) ? REAL_E10D : "/tmp/m8/real/mac-scene-e10c.jsonl");
-// ((M8b) The real engine's recorded answers and a run of the mod over them (way "changes" or "whole"): sections d and f.)
+// ((M8b) The real engine's recorded answers and a run of the mod over them (way "changes" or "whole"): sections d and f; (M8c) h and i.)
 let recs = null, bySeqReal = null, runReal = null;
-if (existsSync(REAL) && (on("d") || on("f"))) {
+if (existsSync(REAL) && (on("d") || on("f") || on("h") || on("i"))) {
   // (A replay's record has no run (serve gives one when it starts): the mod asks --changes only of a picture with a run, so
   // every line here is given the run 7, as serve's would carry one; the answers were worked out for that one record.)
   recs = readFileSync(REAL, "utf8").split("\n").filter(Boolean).map(l => JSON.parse(l)).map(r => { for (const k of ["whole", "changes", "first"]) if (r[k]) r[k].run ??= 7; return { ...r, run: r.run ?? 7 }; });
@@ -858,6 +865,379 @@ if (on("f")) {
     said.push(`engine-e10d's replay, ${R1.wins.length} seqs`);
   } else said.push("engine-e10d's replay not here");
   pass(`f: FRAMES-B1's skips (the flow's parts by their keys, the chips' own part) on and off: the same window at every step (${said.join("; ")})`);
+}
+
+// ---- (M8c) FRAMES-B2's cuts on the merged code: fb2.mjs's frame-by-frame machinery (Tops: Herdr's springs on `top`,
+// ---- modelled strictly; dumpOf: the window with each row's own div, life div, whole subtree, bareness and parts' reach;
+// ---- run: every 8 ms with the cuts as given; compare: cut on against off), copied as it is (each suite keeps its own) --
+const FB2 = TD.FB2;
+const hasOp2 = (n, name) => (n?.ops ?? []).some(o => o[0] === name);
+const FRAME2 = 16, wOf2 = resp => 2 * Math.PI * 1000 / resp;
+class Tops {
+  constructor() { this.el = new Map(); }
+  at(s, t) { if (!s.spring) return s.to; const q = Math.max(0, t - s.at) / 1000; return s.to + (s.c1 + s.c2 * q) * Math.exp(-s.w * q); }
+  speed(s, t) { if (!s.spring) return 0; const q = Math.max(0, t - s.at) / 1000; return (s.c2 - s.w * (s.c1 + s.c2 * q)) * Math.exp(-s.w * q) / 1000; }
+  see(nodes, t, old = false) {
+    const seen = new Set();
+    for (const n of nodes) {
+      const id = S.idOf(n), y = opv(n, "top") ?? 0, sp = (n.ops ?? []).find(x => x[0] === "spring" && x[1] === "top")?.[2], s = this.el.get(id);
+      seen.add(id);
+      if (!sp) this.el.set(id, { spring: false, to: y, made: s?.made ?? (old ? -Infinity : t) });
+      else if (!s?.spring) this.el.set(id, { spring: true, to: y, c1: 0, c2: 0, at: t, w: wOf2(sp.response ?? 400), made: old ? -Infinity : t });
+      else if (y !== s.to) {
+        const w = wOf2(sp.response ?? 400);
+        if (t - s.made < FRAME2) this.el.set(id, { ...s, to: y, c1: 0, c2: 0, at: t, w });
+        else { const x = this.at(s, t), v = this.speed(s, t) * 1000, c1 = x - y; this.el.set(id, { spring: true, to: y, c1, c2: v + w * c1, at: t, w, made: s.made }); }
+      }
+    }
+    for (const id of [...this.el.keys()]) if (!seen.has(id)) this.el.delete(id);
+  }
+  y(id, t) { const s = this.el.get(id); return s ? this.at(s, t) : null; }
+  made(id) { return this.el.get(id)?.made ?? null; }
+}
+const hash2 = s => createHash("sha1").update(s).digest("base64");
+const opsOf2 = n => JSON.stringify([n.kind, n.ops]);
+const sigOf2 = (n, skip = null) => typeof n === "string" ? JSON.stringify(n) : !n ? "null" : skip?.(n) ?? `{${opsOf2(n)}[${(n.kidsResolved ?? n.kids ?? []).map(k => sigOf2(k, skip)).join(",")}]}`;
+const lifeOfRow = n => kidsOf(n).find(k => String(S.idOf(k) ?? "").startsWith("life:")) ?? null;
+function lifeSig(n) {
+  const life = lifeOfRow(n);
+  if (!life) return "none";
+  const out = [opsOf2(life)];
+  let x = life;
+  while (kidsOf(x).length === 1 && hasOp2(kidsOf(x)[0], "loop")) { x = kidsOf(x)[0]; out.push(opsOf2(x)); }
+  if (x !== life && kidsOf(x).length === 1) out.push(opsOf2(kidsOf(x)[0]));
+  return out.join("|");
+}
+function isBare(n) {
+  const ks = kidsOf(n), life = lifeOfRow(n);
+  if (ks.length !== 1 || ks[0] !== life) return false;
+  let x = life;
+  while (kidsOf(x).length === 1 && hasOp2(kidsOf(x)[0], "loop")) x = kidsOf(x)[0];
+  if (x !== life) x = kidsOf(x)[0] ?? x;
+  return kidsOf(x).length === 0;
+}
+function reachOf(n) {
+  let lo = 0, hi = opv(n, "h") ?? 0;
+  for (const k of kidsOf(n)) { const t = opv(k, "top"); if (!Number.isFinite(t)) continue; lo = Math.min(lo, t); hi = Math.max(hi, t + (opv(k, "h") ?? 0)); }
+  return [lo, hi];
+}
+function dumpOf(t) {
+  const rowsEl = t.all.find(n => S.idOf(n) === "tree-rows") ?? null, rows = new Map(), order = [];
+  for (const n of kidsOf(rowsEl)) {
+    const id = S.idOf(n) ?? "";
+    if (!id.startsWith("row:")) { order.push(`other:${hash2(sigOf2(n))}`); continue; }
+    order.push(id);
+    rows.set(id, { self: hash2(opsOf2(n)), selfText: opsOf2(n), life: hash2(lifeSig(n)), full: hash2(sigOf2(n)), bare: isBare(n), reach: reachOf(n), kids: kidsOf(n).length });
+  }
+  const rest = hash2(sigOf2(t.root, n => n === rowsEl ? `{rows:${opsOf2(n)}}` : null));
+  return { rest, rows, order: order.join("\n") };
+}
+// (A run: MAKE's world, then every 8 ms for MS, the ACTS when due; ROWS and MEMO FRAMES-B2's cuts, KEYS FRAMES-B1's skips
+// (cut 6 as in the app); LOOK(w, m, t) kept each step. Every bare row's modelled top, the layer's scroll, the view.)
+const STEP2 = 8;
+async function runFB(make, ms, acts, { rows = true, memo = true, keys = true, look = null } = {}) {
+  FB2.rows = rows; FB2.memo = memo; setFrames(keys);
+  try {
+    main.forgetHistories?.();
+    const w = await make(), m = w.monitor(), steps = [], tops = new Tops(), seen = [], looks = [], st = { bare: 0, drawn: 0, keep: 0, worlds: 0 };
+    const todo = [...acts].sort((a, b) => a.at - b.at), sh = m.list.shows;
+    if (typeof sh === "function") m.list.shows = function (...a) { const r = sh.apply(this, a); st.worlds++; if (r.keep) st.keep++; return r; };
+    const rowNodes = t => kidsOf(t.all.find(n => S.idOf(n) === "tree-rows")).filter(n => String(S.idOf(n) ?? "").startsWith("row:"));
+    const layer = t => t.all.find(n => S.idOf(n) === "list-rows") ?? null;
+    let tree = w.tree();
+    tops.see([...rowNodes(tree), ...[layer(tree)].filter(Boolean)], w.h.clock, true);
+    const h0 = FB2.hits;
+    for (let t = 0; t <= ms; t += STEP2) {
+      while (todo.length && todo[0].at <= t) await todo.shift().act(w);
+      tree = await w.frame(t ? STEP2 : 1);
+      const now = w.h.clock, d = dumpOf(tree), L = layer(tree);
+      steps.push(d);
+      tops.see([...rowNodes(tree), ...(L ? [L] : [])], now);
+      const s = L ? -(tops.y("list-rows", now) ?? 0) : 0, vh = m.list.geo().tree.h;
+      d.ys = new Map([...d.rows.keys()].map(id => [id, [tops.y(id, now), tops.made(id), tops.el.get(id)?.to ?? null]])); d.s = s; d.vh = vh;
+      if (look) looks.push(look(w, m, t));
+      for (const [id, r] of d.rows) { st.drawn++; if (r.bare) { st.bare++; seen.push({ i: steps.length - 1, id, y: tops.y(id, now), s, vh, t }); } }
+    }
+    noErrors(w);
+    st.hits = FB2.hits - h0;
+    return { steps, seen, st, looks, w };
+  } finally { FB2.rows = true; FB2.memo = true; setFrames(true); }
+}
+// (A against B step by step: CUT "rows" (FRAMES-B2's cut 1: A on, B off): the window outside the rows the same, the
+// same rows in the same order, each row's own div and life div the same, a row not bare in A the same whole, every bare
+// row of A (at its modelled top, with its parts' reach as B drew them) outside the view; "same": every row the same whole.)
+function compareFB(A, B, what, cut = "rows") {
+  const bad = [], n = Math.min(A.steps.length, B.steps.length), say = (i, s) => bad.push(`${what} at ${i * STEP2} ms: ${s}`);
+  if (A.steps.length !== B.steps.length) bad.push(`${what}: ${A.steps.length} steps against ${B.steps.length}`);
+  for (let i = 0; i < n && bad.length < 6; i++) {
+    const a = A.steps[i], b = B.steps[i];
+    if (a.rest !== b.rest) say(i, "the window outside the rows differs");
+    if (a.order !== b.order) { say(i, `the rows drawn differ (${a.rows.size} against ${b.rows.size})`); continue; }
+    for (const [id, r] of a.rows) {
+      const q = b.rows.get(id);
+      if (cut === "same") { if (r.full !== q.full || r.bare !== q.bare) say(i, `${id} differs${r.self !== q.self ? `: ${r.selfText.slice(0, 200)} against ${q.selfText.slice(0, 200)}` : ""}`); continue; }
+      if (q.bare) say(i, `${id} bare with the cut off`);
+      if (r.self !== q.self) say(i, `${id}'s own div differs: ${r.selfText.slice(0, 300)} against ${q.selfText.slice(0, 300)}`);
+      else if (r.life !== q.life) say(i, `${id}'s life div differs`);
+      else if (!r.bare && r.full !== q.full) say(i, `${id} differs, not bare`);
+    }
+  }
+  for (const x of cut === "rows" ? A.seen : []) {
+    if (bad.length >= 12) break;
+    const q = B.steps[x.i]?.rows.get(x.id), [e0, e1] = q?.reach ?? [0, 0];
+    if (x.y == null) { bad.push(`${what} at ${x.t} ms: ${x.id} bare, no top modelled`); continue; }
+    if (x.y + e1 > x.s - 0.5 && x.y + e0 < x.s + x.vh + 0.5) bad.push(`${what} at ${x.t} ms: ${x.id} bare in the view (its parts at ${Math.round(x.y + e0)}..${Math.round(x.y + e1)}, the view ${Math.round(x.s)}..${Math.round(x.s + x.vh)})`);
+  }
+  return bad;
+}
+// ---- g. (M8c, FRAMES-B2 x SPEED-3) rows the delta keeps (patched layouts: the same row objects, rowOf patched) drawn
+// ---- bare while out of the band (cut 1): a kept row out of the band still carries its motion while rows come in and go
+// ---- above it (its own div and life div as with the cut off, every 8 ms), and comes into view (follow's glide, the
+// ---- owner's wheel) with its parts, its motion never made again (no jump): at its first whole frame where Herdr's
+// ---- spring has it as with the cut off; no bare row (with its guides) ever in the view ------------------------------
+const MANY = Array.from({ length: 40 }, (_, i) => `src/m/f${String(i).padStart(2, "0")}.rs`), UNDO_G = Array.from({ length: 10 }, (_, i) => `$TMPDIR/undo/g${i}.diff`);
+// (Touches at their times from T0 (CLOCKED, section i: from the world's clock, each picture's own moment, so cables flow
+// and ripples run after each). G1: cargo reads 40 files in src/m/; G2: rift also makes 10 in $TMPDIR/undo/ (rows in above: the kept rows below move
+// down); G3: rift ended, undo gone (they go: the kept rows move back up), cargo writes f00.)
+function sceneG(k, at, t0 = T0) {
+  const cargo = proc("c1", "cargo", [...MANY.map((p, i) => [p, "read", t0 - 900 + i]), ...(k === 3 ? [["src/m/f00.rs", "write", t0 + 3300]] : [])], { hue: "#4fb3ff" });
+  const procs = [cargo], files = MANY.map((p, i) => file(p, k === 3 && i === 0 ? [["c1", "read", 1, t0 - 900], ["c1", "write", 1, t0 + 3300]] : [["c1", "read", 1, t0 - 900 + i]])), outside = [];
+  if (k === 2) { procs.push(proc("r1", "rift", UNDO_G.map((p, i) => [p, "new", t0 + 1400 + i]), { hue: "#c27dff", pid: 101 })); for (const [i, p] of UNDO_G.entries()) outside.push(file(p, [["r1", "new", 1, t0 + 1400 + i]])); }
+  // (A process's `at` its newest file's path, as the engine's.)
+  for (const pr of procs) pr.at = pr.files.at(-1)?.[0] ?? null;
+  return picB(k, at, procs, [...dirsOf(files.map(f => f.path)), ...files], outside);
+}
+const madeG = (size, clocked = false) => async () => {
+  const w = await world({ spaces: [SP], pics: [], history: 300, size, start: false, shared: { "comet.safety": false } });
+  w.core.changes = true; w.core.home = HOME; w.core.tmp = TMP;
+  w.open(); await w.frame(); await w.resize(...size);
+  const m = w.monitor();
+  w.core.push(clocked ? sceneG(1, w.h.clock, w.h.clock) : sceneG(1, T0)); await w.frame(5);
+  for (let t = 0; t < 1600; t += 16) await w.frame(16);
+  assert.equal(m.seq, 1, "(g: picture 1 taken)");
+  w.objs1 = new Map((m.L?.rows ?? []).map(r => [r.key, r])); w.clocked = clocked;
+  return w;
+};
+const pushG = k => async w => { w.core.push(w.clocked ? sceneG(k, w.h.clock, w.h.clock - (k - 1) * 1700) : sceneG(k, T0 + (k - 1) * 1700)); };
+const viaCx2 = (w, fn) => S.call(w.root, "event", fn);
+const followG = pickRow => async w => { const m = w.monitor(), k = pickRow(m); if (k != null) await viaCx2(w, cx => m.followTo(k, cx)); };
+const wheelG = dy => async w => { const n = w.byId("map-scroll"); if (n) w.fire(n, "on_scroll_wheel", { delta: { x: 0, y: dy }, local_position: { x: 300, y: 300 }, position: { x: 300, y: 300 }, modifiers: {} }); };
+const ACTS_G = [{ at: 0, act: pushG(2) }, { at: 1700, act: followG(m => m.L?.rows?.at(-1)?.key ?? null) }, { at: 3400, act: pushG(3) },
+  { at: 5000, act: wheelG(400) }, { at: 6200, act: followG(m => m.L?.rows?.[3]?.key ?? null) }];
+// (Each step: the picture taken, its layout's way, whether it came as a delta, the rows whose objects are picture 1's.)
+const lookG = (w, m) => ({ seq: m.seq, how: m.L?.how ?? null, delta: Boolean(CH.deltaOf?.(m.pic) ?? m.pic?.delta), same: m.seq === 1 ? null : new Set([...(w.objs1 ?? [])].filter(([k, r]) => m.L?.row?.get(k) === r).map(([k]) => `row:${k}`)) });
+if (on("g")) {
+  const said = [];
+  for (const size of [[1200, 700], [1800, 900]]) {
+    const what = `g at ${size[0]}x${size[1]}`;
+    const A = await runFB(madeG(size), 7800, ACTS_G, { look: lookG }), B = await runFB(madeG(size), 7800, ACTS_G, { rows: false, look: lookG });
+    const bad = compareFB(A, B, what);
+    assert.equal(bad.length, 0, bad.slice(0, 6).join("\n"));
+    // (Pictures 2 and 3 taken as changes, laid out as SPEED-3's patched layouts (3: kept, undo stays gray below).)
+    for (const k of [2, 3]) {
+      const x = A.looks.find(l => l.seq === k);
+      assert(x && (x.how === "patched" || (k === 3 && x.how === "kept")) && x.delta, `${what}: picture ${k} taken as changes into a patched (or kept) layout (${JSON.stringify(x && { how: x.how, delta: x.delta })})`);
+    }
+    // (The kept rows (picture 1's objects, patched) bare while their springs move them, then whole in the view.)
+    const i2 = A.looks.findIndex(l => l.seq === 2), kept = A.looks[i2]?.same ?? new Set();
+    let moving = 0, came = 0, worst = 0;
+    for (const id of kept) {
+      let i0 = -1;
+      for (let i = i2; i < A.steps.length; i++) {
+        const r = A.steps[i].rows.get(id), [y, made, to] = A.steps[i].ys.get(id) ?? [];
+        if (!r) { i0 = -1; continue; }
+        if (r.bare) { if (i0 < 0) i0 = i; if (Math.abs(y - to) > 2) moving++; continue; }
+        const d = A.steps[i], inView = y + r.reach[1] > d.s && y + r.reach[0] < d.s + d.vh;
+        if (i0 < 0 || !inView) continue;
+        // (Its first frame whole in the view after being bare: never made again since, where it is as with the cut off.)
+        const m0 = A.steps[i0].ys.get(id)[1];
+        for (let j = i0; j <= i; j++) assert.equal(A.steps[j].ys.get(id)?.[1], m0, `${what}: ${id}'s motion made again at ${j * STEP2} ms (it jumps)`);
+        const yb = B.steps[i].ys.get(id)?.[0];
+        worst = Math.max(worst, Math.abs(y - yb));
+        assert(r.kids > 1 && Math.abs(y - yb) < 0.5, `${what}: ${id} in the view at ${i * STEP2} ms with its parts (${r.kids}) at ${y.toFixed(1)}, ${yb?.toFixed(1)} with the cut off`);
+        came++; i0 = -1;
+      }
+    }
+    assert(kept.size >= 30 && moving > 0 && came > 0, `${what}: kept rows bare while moving (${moving} frames) and come into view (${came}; ${kept.size} kept)`);
+    said.push(`${size[0]}x${size[1]}: ${Math.round(100 * A.st.bare / A.st.drawn)}% of ${A.st.drawn} rows bare, ${A.st.keep} keep renders, kept rows bare while moving ${moving} frames, ${came} came into view whole (at most ${worst.toFixed(2)} px off)`);
+  }
+  pass(`g: rows SPEED-3 keeps (pictures as changes into patched layouts) drawn bare out of the band carry their motion every 8 ms (own and life divs as with the cut off) and come into view with their parts, their motion never made again, where Herdr's spring has them with the cut off; no bare row in the view (${said.join("; ")})`);
+}
+
+// ---- h. (M8c, FRAMES-B2's memo x SPEED-3 x E10d) each row's work kept between renders (cut 3: keyed by the layout,
+// ---- places, geometry, zoom and kinds) when the delta patches the rows in place: a kept layout (the same rows array, a
+// ---- kept row's colour changed in place by a picture as changes), a time-only seq after it, section b's patched
+// ---- layouts, and engine-e10d's replay as changes (its seqs from time alone): the whole window identical with the memo
+// ---- off at every step, the memo used, the kept row drawn in its new colour ---------------------------------------
+// (H1: G1; H2: rustc writes src/m/f05.rs (no row comes or goes: a kept layout, f05's row patched in place); H3: the
+// same again, later (a seq from time alone: nothing set or gone).)
+function sceneH(k, at) {
+  const p = sceneG(1, at);
+  if (k === 1) return p;
+  p.seq = k;
+  p.procs.push(proc("r2", "rustc", [["src/m/f05.rs", "write", T0 + 1800]], { hue: "#ffb347", pid: 102 }));
+  const i = p.files.findIndex(f => f.path === "src/m/f05.rs");
+  p.files[i] = file("src/m/f05.rs", [["c1", "read", 1, T0 - 895], ["r2", "write", 1, T0 + 1800]]);
+  return p;
+}
+const madeH = size => async () => {
+  const w = await world({ spaces: [SP], pics: [], history: 300, size, start: false, shared: { "comet.safety": false } });
+  w.core.changes = true; w.core.home = HOME; w.core.tmp = TMP;
+  w.open(); await w.frame(); await w.resize(...size);
+  w.core.push(sceneH(1, T0)); await w.frame(5);
+  for (let t = 0; t < 1600; t += 16) await w.frame(16);
+  w.objs1 = new Map((w.monitor().L?.rows ?? []).map(r => [r.key, r]));
+  return w;
+};
+const ACTS_H = [{ at: 0, act: async w => { w.core.push(sceneH(2, T0 + 1700)); } }, { at: 1400, act: wheelG(-200) },
+  { at: 2600, act: async w => { w.core.push(sceneH(3, T0 + 2900)); } }, { at: 3200, act: followG(m => m.L?.rows?.at(-1)?.key ?? null) }];
+// (Each step as lookG's, and whether f05's row (when drawn) is in rustc's comet's colour.)
+const lookH = (w, m) => { const c = m.L?.comets?.find(x => x.id === "r2")?.color, n = w.byId("row:src/m/f05.rs"); return { ...lookG(w, m), c05: c && n ? opsIn(n).includes(String(c).toLowerCase().slice(1)) : null }; };
+const ACTS_HB = [{ at: 0, act: async w => { w.core.push(sceneB(2, T0 + 1700)); } }, { at: 1500, act: async w => { w.core.push(sceneB(3, T0 + 3400)); } }];
+const madeHB = async () => {
+  const w = await world({ spaces: [SP], pics: [], history: 300, size: [1200, 700], start: false, shared: { "comet.safety": false } });
+  w.core.changes = true; w.core.home = HOME; w.core.tmp = TMP;
+  w.open(); await w.frame(); await w.resize(1200, 700);
+  w.core.push(sceneB(1, T0)); await w.frame(5);
+  for (let t = 0; t < 1600; t += 16) await w.frame(16);
+  return w;
+};
+if (on("h")) {
+  const said = [];
+  for (const size of [[1200, 700], [1800, 1100]]) {
+    const what = `h at ${size[0]}x${size[1]}`;
+    const A = await runFB(madeH(size), 4800, ACTS_H, { look: lookH }), B = await runFB(madeH(size), 4800, ACTS_H, { memo: false, look: lookH });
+    const bad = compareFB(A, B, what, "same");
+    assert.equal(bad.length, 0, bad.slice(0, 6).join("\n"));
+    const x2 = A.looks.find(l => l.seq === 2), x3 = A.looks.find(l => l.seq === 3);
+    assert(x2 && x3 && x2.delta && x3.delta && x2.how === "kept" && x3.how === "kept" && x2.same.has("row:src/m/f05.rs"),
+      `${what}: pictures 2 and 3 as changes into kept layouts, f05's row patched in place (${JSON.stringify([x2?.how, x2?.delta, x3?.how, x3?.delta, x2?.same?.has("row:src/m/f05.rs")])})`);
+    const lit = A.looks.filter(l => l.seq >= 2 && l.c05 !== null), drawn = lit.filter(l => l.c05).length;
+    assert(lit.length && drawn === lit.length, `${what}: f05 drawn in rustc's colour with the memo on at every step it's drawn after picture 2 (${drawn} of ${lit.length})`);
+    assert(A.st.hits > 0, `${what}: the memo used (${A.st.hits})`);
+    said.push(`${size[0]}x${size[1]} ${A.steps.length} steps, ${A.st.hits} rows from the memo`);
+  }
+  {
+    const A = await runFB(madeHB, 3000, ACTS_HB, { look: lookG }), B = await runFB(madeHB, 3000, ACTS_HB, { memo: false, look: lookG });
+    const bad = compareFB(A, B, "h, section b's scene", "same");
+    assert.equal(bad.length, 0, bad.slice(0, 6).join("\n"));
+    assert(A.looks.some(l => l.seq === 2 && l.how === "patched" && l.delta) && A.st.hits > 0, `h, section b's scene: patched layouts from the delta, the memo used (${A.st.hits})`);
+    said.push(`section b's scene ${A.st.hits} rows from the memo`);
+  }
+  if (typeof runReal === "function") {
+    const h0 = FB2.hits; FB2.memo = true; const R1 = await runReal("changes", null, true); const hits = FB2.hits - h0;
+    FB2.memo = false; const R0 = await runReal("changes", null, true); FB2.memo = true;
+    assert.equal(R1.wins.length, R0.wins.length);
+    for (let i = 0; i < R1.wins.length; i++) if (R1.wins[i] !== R0.wins[i]) assert.fail(`h: the real engine's seq ${i}: the window differs with the memo off`);
+    assert(hits > 0, `h: the memo used over the real engine's replay (${hits})`);
+    said.push(`engine-e10d's replay as changes, ${R1.wins.length} seqs, ${hits} rows from the memo`);
+  } else said.push("engine-e10d's replay not here");
+  pass(`h: FRAMES-B2's memo with the delta's rows patched in place (kept and patched layouts as changes, a seq from time alone, the real engine's E10d answers): the window identical with the memo off at every step, the memo used, the kept row in its new colour (${said.join("; ")})`);
+}
+
+// ---- i. (M8c, FRAMES-B2 x FRAMES-B1 x cut 6) the bare rows and their keep renders with the grid's band, the flow's keys,
+// ---- the chips' part and the files Inspector drawn once a picture: g's scene (follow's glides, the wheel, cables and
+// ---- ripples, pictures as changes) with FRAMES-B1's skips on and off, FRAMES-B2's cuts on in both: the whole window the
+// ---- same at every 8 ms, bare rows and all; the rows drawn as often (keep renders alike), the flow's parts drawn less with
+// ---- the keys; with FRAMES-B2's cuts off (section g's run) everything but bare rows' parts the same -----------------
+const partsDrawn = w => { const out = {}; for (const [v, n] of w.h.renders) out[v.constructor.name] = (out[v.constructor.name] ?? 0) + n; return out; };
+if (on("i")) {
+  const said = [];
+  for (const size of [[1200, 700]]) {
+    const what = `i at ${size[0]}x${size[1]}`;
+    const A = await runFB(madeG(size, true), 7800, ACTS_G, { look: lookG }), K = await runFB(madeG(size, true), 7800, ACTS_G, { keys: false, look: lookG });
+    const bad = compareFB(A, K, `${what}, FRAMES-B1's skips off`, "same");
+    assert.equal(bad.length, 0, bad.slice(0, 6).join("\n"));
+    const B = await runFB(madeG(size, true), 7800, ACTS_G, { rows: false, memo: false, look: lookG }), bad2 = compareFB(A, B, `${what}, FRAMES-B2's cuts off`);
+    assert.equal(bad2.length, 0, bad2.slice(0, 6).join("\n"));
+    const a = partsDrawn(A.w), k = partsDrawn(K.w);
+    assert(A.st.bare > 0 && A.st.keep > 0 && A.st.keep === K.st.keep && A.st.worlds === K.st.worlds, `${what}: bare rows (${A.st.bare}) and keep renders (${A.st.keep} against ${K.st.keep}; rows drawn ${A.st.worlds} against ${K.st.worlds})`);
+    assert((a.CirclesPart ?? 0) <= (k.CirclesPart ?? 0) && (a.LinesPart ?? 0) <= (k.LinesPart ?? 0) && a.WorldPart === k.WorldPart, `${what}: the flow's keys draw no more, the rows as often (heads ${a.CirclesPart} against ${k.CirclesPart}, beams ${a.LinesPart} against ${k.LinesPart}, rows ${a.WorldPart} against ${k.WorldPart})`);
+    said.push(`${size[0]}x${size[1]}: ${A.steps.length} steps, ${A.st.bare} bare rows drawn, ${A.st.keep} keep renders either way; heads ${a.CirclesPart} against ${k.CirclesPart}, beams ${a.LinesPart} against ${k.LinesPart}, World ${a.WorldPart} either way`);
+  }
+  // (engine-e10d's replay as changes (cables, ripples and sparks moving, the chips' counts), FRAMES-B2's cuts on: the window at
+  // each seq the same with FRAMES-B1's skips on and off, bare rows drawn, the flow's keys skipping heads and beams.)
+  if (typeof runReal === "function") {
+    const lookI = w => { const d = dumpOf(w.tree()); let b = 0; for (const x of d.rows.values()) if (x.bare) b++; return { bare: b, rows: d.rows.size, parts: partsDrawn(w) }; };
+    setFrames(true); const R1 = await runReal("changes", lookI, true);
+    setFrames(false); const R0 = await runReal("changes", lookI, true); setFrames(true);
+    assert.equal(R1.wins.length, R0.wins.length);
+    for (let i = 0; i < R1.wins.length; i++) if (R1.wins[i] !== R0.wins[i]) assert.fail(`i: the real engine's seq ${i}: the window differs with FRAMES-B1's skips on and off (FRAMES-B2's cuts on)`);
+    const bare = R1.seen.reduce((n, x) => n + x.bare, 0), drawn = R1.seen.reduce((n, x) => n + x.rows, 0), a = R1.seen.at(-1).parts, k = R0.seen.at(-1).parts;
+    assert(bare > 0 && a.CirclesPart < k.CirclesPart && a.LinesPart < k.LinesPart, `i: the real engine's replay: bare rows (${bare} of ${drawn}) and the flow's keys skipping (heads ${a.CirclesPart} against ${k.CirclesPart}, beams ${a.LinesPart} against ${k.LinesPart})`);
+    said.push(`engine-e10d's replay ${R1.wins.length} seqs, ${bare} of ${drawn} rows bare at the seqs, heads ${a.CirclesPart} against ${k.CirclesPart}, beams ${a.LinesPart} against ${k.LinesPart}`);
+  } else said.push("engine-e10d's replay not here");
+  pass(`i: FRAMES-B2's bare rows and keep renders with FRAMES-B1's band, keys and chips and cut 6: the window the same at every 8 ms with FRAMES-B1's skips on and off (bare rows and all), as with FRAMES-B2's cuts off but bare rows' parts (${said.join("; ")})`);
+}
+
+// ---- j. (M8c) a row's brightness fall goes on to its end while the rows are drawn again: Herdr samples a running
+// ---- transition with the last render's policy and ends it at once when that says 0 ms (FRAMES-B2's finding: lifeOf gave
+// ---- an unchanged target RISE_MS), so life.js keeps each target's ms and gives it again. The rows redrawn every 100 ms
+// ---- (a busy space's 8-10 a second) between the monitor's once-a-second relays: each fall, modelled strictly, half way
+// ---- at 500 ms and at its end only at LIFE_MS; a touch's rise at once -------------------------------------------------
+const LFm = await import(modFile("life"));
+// (Herdr's opacity transition on one element, strictly: the first value at once; a new target from where it is now over
+// the policy's duration; an unchanged one keeps its way but is sampled with the last policy (0 ms: at its end at once).)
+class Fade {
+  constructor() { this.s = null; }
+  at(t) { const s = this.s; if (!s) return null; if (!(s.dur > 0)) return s.to; const p = Math.max(0, Math.min(1, (t - s.at) / s.dur)); return s.from + (s.to - s.from) * p; }
+  see(o, dur, t) {
+    if (!this.s) { this.s = { from: o, to: o, at: t, dur }; return "first"; }
+    if (o !== this.s.to) { this.s = { from: this.at(t), to: o, at: t, dur }; return o < this.s.from ? "fall" : "rise"; }
+    this.s.dur = dur; return "same";
+  }
+}
+const lifeOps = n => { const t = (n?.ops ?? []).find(o => o[0] === "transition" && o[1] === "opacity")?.[2]; return n ? [opv(n, "opacity"), typeof t === "number" ? t : t?.duration ?? 0] : null; };
+if (on("j")) {
+  main.forgetHistories?.();
+  const w = await world({ spaces: [SP], pics: [], history: 300, size: [1800, 1100], start: false, shared: { "comet.safety": false, "comet.rowlife": 6 } });
+  w.core.home = HOME; w.core.tmp = TMP;
+  w.open(); await w.frame(); await w.resize(1800, 1100);
+  const m = w.monitor(), K = "src/m/f30.rs", t1 = w.h.clock;
+  w.core.push(sceneG(1, t1, t1)); await w.frame(5);
+  for (let i = 0; i < 30; i++) await w.frame(16);
+  const fade = new Fade(), falls = [], samples = [];
+  let redraws = 0, rises = 0, sames = 0, last = -Infinity;
+  const look = () => {
+    const o = lifeOps(w.byId(`life:${K}`)), t = w.h.clock;
+    if (!o) return;
+    const k = fade.see(o[0], o[1], t);
+    if (k === "fall") { falls.push({ t, from: fade.s.from, to: o[0], dur: o[1], same: 0 }); }
+    if (k === "same" && falls.length) falls.at(-1).same++;
+    if (k === "same") sames++;
+    if (k === "rise") { rises++; assert.equal(fade.at(t), o[0], `a rise at once (${o[1]} ms)`); }
+    samples.push([t, fade.at(t)]);
+  };
+  look();
+  // (The rows drawn again every 100 ms (WorldPart's set_props, as rowmove's later renders, pictures and timers do), 8 ms
+  // frames, for 4.2 s: the monitor's relays (boxes warm: once a second) give each lit row a lower target.)
+  for (let t = 0; t < 4200; t += 8) {
+    if (t - last >= 100) { await S.call(w.root, "event", () => m.mapPart?.world?.set_props({ key: m.pk })); redraws++; last = t; }
+    await w.frame(8);
+    look();
+  }
+  // (A touch: a rise at once.)
+  const p = sceneG(1, w.h.clock, t1); p.seq = 2; p.at = w.h.clock;
+  const f = p.files.find(x => x.path === K); f.who = [["c1", "read", 2, w.h.clock - 20]]; f.last = w.h.clock - 20;
+  p.procs[0].files = p.procs[0].files.map(x => x[0] === K ? [K, 2, w.h.clock - 20] : x);
+  w.core.push(p);
+  for (let i = 0; i < 60; i++) { await w.frame(16); look(); }
+  noErrors(w);
+  const full = falls.filter(x => x.same >= 3 && x.dur === LFm.LIFE_MS);
+  assert(falls.length >= 2 && full.length >= 2 && redraws >= 30, `(falls given: ${falls.length}, ${full.length} of LIFE_MS with the rows drawn again 3 times or more before the next target; ${redraws} redraws)`);
+  let checked = 0;
+  for (const x of full) {
+    const next = falls.find(y => y.t > x.t)?.t ?? Infinity, sAt = d => samples.filter(s => s[0] >= x.t + d && s[0] < next).at(0)?.[1];
+    const upto = Math.min(next, samples.at(-1)[0]);
+    if (upto - x.t < 600) continue;
+    checked++;
+    const mid = sAt(500), half = (x.from + x.to) / 2, span = Math.abs(x.from - x.to);
+    assert(mid != null && Math.abs(mid - half) <= 0.1 * span + 1e-4, `the fall at ${x.t - t1} ms (${x.from.toFixed(3)} -> ${x.to.toFixed(3)}) half way at 500 ms with the rows drawn again meanwhile: ${mid?.toFixed(3)} (Herdr ended it at the first redraw)`);
+    const end = samples.find(s => s[0] >= x.t && s[0] < next && Math.abs(s[1] - x.to) < 1e-6)?.[0];
+    if (upto - x.t > LFm.LIFE_MS + 16) assert(end != null && end - x.t >= LFm.LIFE_MS - 16, `the fall at ${x.t - t1} ms reaches its end at ${end - x.t} ms, not before LIFE_MS`);
+  }
+  assert(rises >= 1 && checked >= 2, `(a touch's rise seen: ${rises}; falls checked ${checked})`);
+  pass(`j: a row's brightness fall goes on to its end while the rows are drawn again every 100 ms (${redraws} redraws, ${checked} falls of ${LFm.LIFE_MS} ms each half way at 500 ms, at their end only at ${LFm.LIFE_MS} ms, Herdr's transitions modelled strictly: an unchanged target sampled with the last policy), a touch's rise at once`);
 }
 
 console.log(`\n${passed} sections passed`);

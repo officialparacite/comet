@@ -126,12 +126,13 @@ const heldIn = (r, u) => Boolean(r?.held) || (typeof u?.holds === "function" ? B
  * Row R's life as drawn now in one layer: {level (its opacity's target), ms (the transition's duration), dying (null, or
  * {left: ms to its end, loops})}. U (main.js lifeUi, one per layer and render): {now (ms, the monitor's clock), ends
  * (endsOf's map), flicker (ms), dead ("go" | "gray"), holds (key -> held, or a boolean: the whole tree held), waits (key
- * -> its pulse hasn't arrived: drawn as before), was (Map key -> {target}: drawn in this layer's last render), put (the
+ * -> its pulse hasn't arrived: drawn as before), was (Map key -> {target, ms}: drawn in this layer's last render, its
+ * transition's ms), put (the
  * same for this render), later() (a dying row's div new here: a render LATER_MS on, to start its way down)}. ID: what the
  * layer keeps it by (default its key; a files Inspector row's, its path: several can stand on one tree row).
  */
 export function lifeOf(r, u = null, id = r?.key) {
-  const prev = u?.was?.get(id)?.target, level = rowLevel(r);
+  const had = u?.was?.get(id), prev = had?.target, level = rowLevel(r);
   let target = level, dying = null;
   // ((M3) A row that ran out while the pointer held the tree: U.left(key), its bulb's end once the hold let go.)
   const over = typeof u?.left === "function" ? u.left(r.key) : undefined;
@@ -151,8 +152,13 @@ export function lifeOf(r, u = null, id = r?.key) {
     }
   }
   if (!dying && prev !== undefined && u?.waits?.(r.key)) target = prev;
-  const ms = dying ? Math.max(1, Math.round(dying.left)) : prev === undefined || target >= prev ? (r.gray && prev !== undefined && target > prev ? GRAY_MS : RISE_MS) : LIFE_MS;
-  u?.put?.set(id, { target });
+  // ((M8c) An unchanged target keeps the transition it was given (kept beside it, was -> put): Herdr samples a running
+  // transition with the last render's policy and ends it at once when that says 0 ms, so a fall (LIFE_MS) or a dying
+  // row's way down given again at RISE_MS jumped to its end at the next render of the rows. A rise is at once, a fall
+  // LIFE_MS, a gray row's way up GRAY_MS, a dying one's the time it has left.)
+  const ms = prev !== undefined && target === prev && Number.isFinite(had.ms) ? had.ms
+    : dying ? Math.max(1, Math.round(dying.left)) : prev === undefined || target >= prev ? (r.gray && prev !== undefined && target > prev ? GRAY_MS : RISE_MS) : LIFE_MS;
+  u?.put?.set(id, { target, ms });
   return { level: target, ms, dying };
 }
 

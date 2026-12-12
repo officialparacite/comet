@@ -102,10 +102,10 @@
   "(r.gray && prev !== undefined && target > prev ? GRAY_MS : LIFE_MS) : LIFE_MS;"
  ],
  [
-  "LF18 the dying fall not over what's left",
+  "LF18 the dying fall not over what's left ((M8c) re-aimed: the unchanged target's ms first)",
   "life.js",
-  "const ms = dying ? Math.max(1, Math.round(dying.left))",
-  "const ms = dying ? LIFE_MS"
+  "    : dying ? Math.max(1, Math.round(dying.left))",
+  "    : dying ? LIFE_MS"
  ],
  [
   "LF19 two loops",
