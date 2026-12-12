@@ -766,10 +766,11 @@ fn backups_two_saves_within_the_backups_crossed_out_life_keep_the_files_history(
 
 #[test]
 fn backups_a_real_file_deleted_at_the_backups_name_keeps_its_own_rows() {
-    // (SHOW-E3, the review of SHOW-E2, its finding 3) cat reads a real
-    // src/a.rs~ at 1 s and rm deletes it at 3 s (both still running); nvim
-    // saves src/a.rs through src/a.rs~ at 5 s. a.rs's history comes home
-    // alone, and the crossed-out a.rs~ keeps rm's and cat's rows, their
+    // (SHOW-E3, the review of SHOW-E2, its finding 3) cp makes a real
+    // src/a.rs~ at 0.5 s, cat reads it at 1 s and rm deletes it at 3 s (all
+    // three still running); nvim saves src/a.rs through src/a.rs~ at 5 s.
+    // a.rs's history comes home alone, and the crossed-out a.rs~ keeps
+    // cp's, cat's and rm's rows (made new while watched, as it was), their
     // own records naming it, not a.rs: Backup files in saves off and on,
     // in the project and outside it.
     for on in [false, true] {
@@ -778,7 +779,9 @@ fn backups_a_real_file_deleted_at_the_backups_name_keeps_its_own_rows() {
             owners(&mut s, "nvim");
             let backup = format!("{path}~");
             let zsh = proc(20, 1, "/bin/zsh");
-            let (cat, rm) = (proc(23, 20, "/bin/cat"), proc(24, 20, "/bin/rm"));
+            let (cp, cat, rm) = (proc(22, 20, "/bin/cp"), proc(23, 20, "/bin/cat"), proc(24, 20, "/bin/rm"));
+            s.fork(490, &zsh, &cp);
+            s.at(500, cp.clone(), What::Create { path: backup.clone(), node: Node::File });
             s.fork(1_000, &zsh, &cat);
             s.open(1_010, &cat, &backup, false);
             s.fork(2_990, &zsh, &rm);
@@ -791,12 +794,12 @@ fn backups_a_real_file_deleted_at_the_backups_name_keeps_its_own_rows() {
             assert_eq!(saved["who"], json!([[id("nvim"), "write", 4, 5_004]]), "{on} {shown}: its own history alone");
             let b = entry(&format!("{shown}~")).unwrap_or_else(|| panic!("{shown}~"));
             let rows: Vec<(Value, Value, Value)> = b["who"].as_array().unwrap().iter().map(|w| (w[0].clone(), w[1].clone(), w[2].clone())).collect();
-            for (name, did) in [("rm", "write"), ("cat", "read")] {
+            for (name, did) in [("cp", "new"), ("rm", "write"), ("cat", "read")] {
                 assert!(rows.contains(&(id(name), json!(did), json!(1))), "{on} {shown}~ keeps {name}'s row: {b}");
                 let files: Vec<&str> = circle(&p, name)["files"].as_array().unwrap().iter().map(|f| f[0].as_str().unwrap()).collect();
                 assert_eq!(files, [format!("{shown}~")], "{on} {name} names the file it touched");
             }
-            assert_eq!(rows.len(), if on { 3 } else { 2 }, "{on} {shown}~: {b}");
+            assert_eq!((b["did"].as_str(), rows.len()), (Some("new"), if on { 4 } else { 3 }), "{on} {shown}~: {b}");
         }
     }
 }
