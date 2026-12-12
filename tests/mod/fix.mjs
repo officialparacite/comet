@@ -3,11 +3,12 @@
 // sit at their half's bottom; (1) the safety limit's step 2 never folds `/`, the way to the space's row (a chain's head
 // too), a folder holding a sensitive or alerted file, or a row the pointer holds; (2) the 0.24 s hole: rows a ripple
 // opens show as it reaches them, never a list cut short; (3) a deleted file's name drawn plain, as the videos draw it
-// (its ✕ kind icon says it); (4) the comets' heads' outer ring 4.5 px outside the core; (5) the busy row's hover list
-// fades its rows over its top and bottom 10 px; (6) the process Inspector's wheels are gestures, a listing's arrival and
-// the search pass's end relaid in stages; (7) Whole Mac's space keeps its name (no "/" rename); (8) the checks M6b found
-// missing on live code (the top bar's tabs, the … menu, Kinds, a stopped space, Whole Mac lost; ROOTS order, pick()'s
-// canOpen guard, rowHint's "in <folder>", the Group row's click; flowNext's redraw; re-pointing after a click).
+// (its ✕ kind icon says it); (4) the comets' heads' outer ring 4.5 px outside the core, 0.9 as bright as its head; (5) the
+// busy row's hover list fades its rows over its top and bottom 10 px; (6) the process Inspector's wheels are gestures, a
+// listing's arrival and the search pass's end relaid in stages (the pass's end with its own set); (7) Whole Mac's space
+// keeps its name (no "/" rename); (8) the checks M6b found missing on code that still runs (the shown tab lit, another
+// tab's ✕, Whole Mac never lost; pick()'s canOpen guard, rowHint's "in <folder>", re-pointing after a click, the Group
+// row; flowNext's redraw once a pulse arrives: the … menu's rows and the tab's ✕ are p1.mjs's).
 // Made-up pictures (names and paths made up) on the real mod in the strict stub; each section fails on the base (merge-r2c
 // c62dd9b) or on a planted bug (tests/mod/muts-fix.json).
 //   node tests/mod/fix.mjs          (FIX_ONLY=N: one section; COMET_MOD=<a mod folder>: the planted bugs' copy)
@@ -237,6 +238,9 @@ if (on(4)) {
   }
   const a = ringOf("k1");
   assert(a.color === LK.RED && near(a.mid, 4.5, 0.05), `the alerted head's red ring at the same place (${a.color}, ${a.mid.toFixed(2)})`);
+  { const t = w.tree(), core = w.byId("core:k1", t), head = w.ancestors(core, t).find(x => S.idOf(x) === "k1") ?? w.ancestors(core, t)[0];
+    const rings = kidsOf(head).filter(n => op(n, "border") && n !== core && opv(n, "size") > opv(core, "size"));
+    assert(rings.length === 1, `the alerted head's red ring alone (${rings.map(n => opv(n, "border_color"))})`); }
   // (The one under the pointer (its Inspector row's) and the picked one a third wider, at the same place; the picked one white.)
   await w.hover("insp-proc:r1"); await w.frame(40);
   const hot = ringOf("r1");
