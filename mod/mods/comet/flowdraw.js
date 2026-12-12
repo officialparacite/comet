@@ -261,9 +261,15 @@ export const pillarOut = G => { const P = G?.geo?.pillar; return P ? { x: P.x + 
 // theirs, at the same now), each as the draw works it out, no element built. main.js keeps each part's key from its last
 // draw; a flow frame whose key is that one draws the part again for nothing (flowNext skips it). Tails: its time while
 // anything of it moves (a cable growing or its head gliding, beads, ripples, sparks); its paths' inputs and levels else.)
+// (Both keys also hold what flow.js place() compares before it places the cables and heads again (the tier, the prism,
+// `/`'s row, the tree's top, the text size): the tails' draw runs F.geo first, and the heads it places are the circles'.)
+function placeKey(L, G) {
+  const geo = G?.geo ?? {}, root = rootOf(L), rb = root && typeof G?.rowBox === "function" ? G.rowBox(root.key) : null, P = geo.prism;
+  return [geo.tier ?? null, P ? [P.x, P.y, P.w, P.h] : null, rb ? [rb.x, rb.y, rb.h] : null, geo.tree?.y ?? null, geo.text ?? null];
+}
 export function tailsKey(L, flow, ui) {
   const G = ui.G ?? flow.G, geo = G?.geo ?? {}, now = ui.now ?? flow.now, fade = fadeOf(ui), S = sizeOf(G, L), box = b => b ? [b.x, b.y, b.w, b.h] : null;
-  const k = [S.w, S.h, box(geo.prism), box(geo.pillar), lineW(L.tries), L.tries?.glow === true, geo.text, Boolean(G?.rowBox)];
+  const k = [S.w, S.h, box(geo.prism), box(geo.pillar), lineW(L.tries), L.tries?.glow === true, geo.text, Boolean(G?.rowBox), placeKey(L, G)];
   let moves = false;
   for (const c of flow.cables) {
     if (!c.exit || !c.head) continue;
@@ -284,7 +290,7 @@ export function tailsKey(L, flow, ui) {
 // its level.)
 export function circlesKey(L, flow, ui) {
   const G = ui.G ?? flow.G, now = ui.now ?? flow.now, fade = fadeOf(ui), S = sizeOf(G, L);
-  const k = [S.w, S.h, ui.sel ?? null, ui.focus ?? null, Boolean(ui.act), rootPort(flow, now, fade), sparkPorts(flow, G, now, fade)];
+  const k = [S.w, S.h, ui.sel ?? null, ui.focus ?? null, Boolean(ui.act), rootPort(flow, now, fade), sparkPorts(flow, G, now, fade), placeKey(L, G)];
   const level = (kind, r) => (typeof ui.fade === "function" ? ui.fade(kind, r) : 1) * flow.levelOf(r, now);
   for (const c of L.circles ?? []) {
     const own = [];

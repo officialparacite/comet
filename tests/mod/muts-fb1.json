@@ -74,8 +74,8 @@
  [
   "FB1-12 the sparks' ports left out of the heads' key",
   "flowdraw.js",
-  "rootPort(flow, now, fade), sparkPorts(flow, G, now, fade)];",
-  "rootPort(flow, now, fade)];"
+  "rootPort(flow, now, fade), sparkPorts(flow, G, now, fade), placeKey(L, G)];",
+  "rootPort(flow, now, fade), placeKey(L, G)];"
  ],
  [
   "FB1-13 a head's level left out of its key",
