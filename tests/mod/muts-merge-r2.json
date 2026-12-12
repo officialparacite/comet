@@ -24,5 +24,7 @@
  ["MR24 the history rows in the picture's own spelling", "main.js", "    const hist = this.histViews(hist0), hlist =", "    const hist = hist0, hlist ="],
  ["MR25 a picked comet's files coloured by process ids (FXJ44)", "words.js", "(row ? it.color ?? null : touchColor(it))", "touchColor(it)"],
  ["MR26 an added space's folder sought nowhere", "main.js", "      const f = (this.L.spaces ?? []).find(s => s.id === space)?.folder ?? this.nav.spaceOf(space)?.folder ?? null;", "      const f = null;"],
- ["F63 no +N badge (moved from muts-ft: merge-r2.mjs kills it)", "treedraw.js", "    if (r.folded > 0 && V.small && !fold) {", "    if (false) {"]
+ ["F63 no +N badge (moved from muts-ft: merge-r2.mjs kills it) ((FINAL) re-aimed: the pill's condition with item 18's gray rows)", "treedraw.js", "    if (r.folded > 0 && V.small && !fold && !(V.list && r.gray)) {", "    if (false) {"],
+ ["MR27 (FINAL, FIXF-2's item 18) a gray row's +N pill drawn in the list (the videos draw its name alone)", "treedraw.js", "!fold && !(V.list && r.gray)) {", "!fold) {"],
+ ["MR28 (FINAL, FIXF-2's item 18) no +N pill in the list at all (a live folder closed by hand too)", "treedraw.js", "!fold && !(V.list && r.gray)) {", "!fold && !V.list) {"]
 ]

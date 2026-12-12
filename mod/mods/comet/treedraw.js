@@ -238,7 +238,9 @@ function rowEl(r, above, V, picked, fade = null, life = { level: 1, ms: 0, dying
       floor = V.glide ? box.size_full() : box.w(w).h(h);
     }
     // ((P2, item 3) A folded busy row says its count once (busyEl), no +N pill under its meter.)
-    if (r.folded > 0 && V.small && !fold) {
+    // ((FINAL, FIXF-2's item 18) A gray row in the list draws its name alone, as the videos do then (video 35 at 25 s;
+    // real_view3.py draws no +N): the pill stays for a live folder closed by hand and a closed group; r.folded is kept.)
+    if (r.folded > 0 && V.small && !fold && !(V.list && r.gray)) {
       // ((P2, item 4; video 24 at 5 and 26 s: s06_tree badge) In the list a +N pill as the videos draw it: raised green-dark,
       // the frames' line, a muted count with its thousands separators, at the right end of a row with no kind icon there.)
       // ((P1) Counts with their separators (look.js num): "+3,103".)

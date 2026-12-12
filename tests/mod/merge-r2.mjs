@@ -333,12 +333,22 @@ if (on()) {
   const w = await world({ pics: [picAt(1)], history: 300, size: [2200, 1200] });
   await w.frame(5);
   const m = w.monitor();
+  // ((FINAL, FIXF-2's item 18) The +N pill stays for a live folder closed by hand (T2: closed, its count r.folded).)
+  const plusOf = r => text(w.byId(`row:${r.key}`)).replace(/,/g, "").includes(`+${r.folded}`);
+  const live = m.L.rows.find(r => r.kind === "dir" && !r.gray && !r.busy && !r.pinned && !r.space && r.depth > 0 && m.rowBox(r.key) && w.byId(`row:${r.key}`));
+  assert(live, "(a live folder on screen)");
+  await call(w, cx => m.toggleRow(m.L.row.get(live.key), cx)); await w.frame(20);
+  const shut = m.L.row.get(live.key);
+  assert(shut?.closed && !shut.gray && shut.folded > 0 && plusOf(shut), `a live folder closed by hand: its +N drawn (${live.key}: ${shut?.closed} +${shut?.folded})`);
+  await call(w, cx => m.toggleRow(m.L.row.get(live.key), cx)); await w.frame(20);
   const later = { ...picAt(1), seq: 70, at: m.pic.at + 60_000 };
   w.core.push(later);
   await w.frame(100); await w.frame(); await settle(w);
   const gray = m.L.rows.filter(r => r.gray && r.folded > 0 && m.rowBox(r.key) && w.byId(`row:${r.key}`));
   // ((MD, round 2: own files are tree rows) ~'s +N counts its own files too now (1,231): written as num() writes it.)
-  assert(gray.length > 0 && gray.every(r => text(w.byId(`row:${r.key}`)).replace(/,/g, "").includes(`+${r.folded}`)), `a gray folder's +N drawn (${gray.map(r => `${r.key} +${r.folded}`).slice(0, 3)})`);
+  // ((FINAL, FIXF-2's item 18) re-aimed: a gray row in the list draws its name alone, as the videos do then (video 35 at
+  // 25 s; real_view3.py draws no +N); its count stays in T2's model (r.folded, counted by r2fc, merge-r2b and p2).)
+  assert(gray.length > 0 && gray.every(r => !plusOf(r) && text(w.byId(`row:${r.key}`)).trim().length > 0), `a gray folder: its name, no +N (${gray.filter(plusOf).map(r => `${r.key} +${r.folded}`).slice(0, 3)} of ${gray.length})`);
   // H2: a history process under the pointer: its files' rows on T2's tree while it's there, folded back as it leaves.
   // (git: its files are the space's own .git files, never a program's own files, which are no rows.)
   const h = m.D.hist?.find(x => x.id === GIT);
@@ -354,7 +364,7 @@ if (on()) {
   await w.frame(mod.point.POINT_DWELL_MS + 400); await w.frame(20);
   assert(rowsFor() <= n0, `left: folded back (${rowsFor()})`);
   noErrors(w);
-  pass("a gray folder's +N drawn by L2's list; H2's hover unfolds a history process's files on T2's tree (the held set laid out) and folds them back as it leaves");
+  pass("a live folder closed by hand with its +N, a gray folder's name alone (no +N) in L2's list; H2's hover unfolds a history process's files on T2's tree (the held set laid out) and folds them back as it leaves");
 }
 
 // ---- 10. the lead's answer to C2's question across copies: a space added to another copy's view (shared comet.joined)
