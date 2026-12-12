@@ -164,19 +164,19 @@ const opOf = (n, name) => n?.ops?.filter(o => o[0] === name).at(-1)?.[1];
   await w.click("top-tab-name:mac");
   await w.frame(5);
   const base = picture("scene-cat-read");
-  w.core.push({ ...base, seq: 900, space: { id: "mac", name: "Whole Mac", folder: "/" }, procs: [], files: [{ path: "Users", folder: true, folded: true, count: 3 }], outside: [], alerts: [] });
+  w.core.push({ ...base, seq: 900, space: { id: "mac", name: "Init", folder: "/" }, procs: [], files: [{ path: "Users", folder: true, folded: true, count: 3 }], outside: [], alerts: [] });
   await w.frame(5);
-  assert.equal(m.space?.id, "mac", "Whole Mac shown");
+  assert.equal(m.space?.id, "mac", "Init shown");
   assert(w.byId("insp-drop"), "the process Inspector's drop outline while it's empty");
   assert.deepEqual(w.ids(x => /^insp-(proc|procfile):/.test(x)), [], "the process Inspector lists no comet");
   // (The fake engine serves no picture for `mac` (the monitor says no_space there), so no tree is laid out and the files
   // Inspector, drawn with the tree (treeOn), isn't drawn at all here: no row of it either way.)
   assert.equal(w.ids(x => x.startsWith("files-row:")).length, 0, "the files Inspector lists no file");
-  assert.equal(w.core.calls.filter(c => c.join(" ") === "track --space mac").length, 1, "comet-core asked once which terminals Whole Mac records");
+  assert.equal(w.core.calls.filter(c => c.join(" ") === "track --space mac").length, 1, "comet-core asked once which terminals Init records");
   await w.frame(30);
   assert.equal(w.core.calls.filter(c => c.join(" ") === "track --space mac").length, 1, "not asked again while it shows");
   noErrors(w);
-  pass("Whole Mac on the tree map: both Inspectors empty (no comet, no file), the process Inspector's drop outline (none for another space), `comet-core track --space mac` asked once");
+  pass("Init on the tree map: both Inspectors empty (no comet, no file), the process Inspector's drop outline (none for another space), `comet-core track --space mac` asked once");
 }
 
 // ---- FTop's top bar on the tree map with both Inspectors: tabs wide, the "…" menu narrow (FTop2's widths), both

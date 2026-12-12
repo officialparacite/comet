@@ -710,7 +710,7 @@ export class SettingsWindow {
     const words = `${shown(this.trackWhy)} \u00b7 comet-core doctor says how to fix it`;
     return [h_flex().id("settings-track-warning").flex_none().w_full().px(14 * U).py(7 * U).gap(8 * U).items_center()
       .bg(alpha(AMBER, 0.1)).border_b(1).border_color(alpha(AMBER, 0.45))
-      .on_hover(this.said("settings-track-warning", `Whole Mac's recorded terminals: ${words}`, ""))
+      .on_hover(this.said("settings-track-warning", `Init's recorded terminals: ${words}`, ""))
       .child(svg(ICON.alert).flex_none().size(14 * U).text_color(AMBER))
       .child(div().id("settings-track-warning-text").flex_1().min_w(0).text_size(11.5 * U).text_color(AMBER).child(words))];
   }

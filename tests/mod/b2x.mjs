@@ -32,8 +32,8 @@ const lastPic = () => ({ ...JSON.parse(JSON.stringify(scene[scene.length - 1])),
     fold("ign", ["home", "ignored"], 3), fold("gone", ["home"], 3, { gone: true }), fold("unc", ["home"], null), fold("more", ["home"], 7, { more: true }),
     fold("a/b", ["home"], 2), { path: "lib", folder: true, folded: false }, { path: "notes.txt", folder: false }];
   const n = navOf(level);
-  assert.equal(n.wantDeep(), true, "a first picture of Whole Mac: the set changed");
-  assert.deepEqual(asked(n), ["opt", "srv", "unc", "usr"], "Whole Mac's first level: folds whose reasons are all home or deep, an older engine's without reasons but not .git, uncounted ones too; never big, ignored, deleted, cut short (more) or deeper ones");
+  assert.equal(n.wantDeep(), true, "a first picture of Init: the set changed");
+  assert.deepEqual(asked(n), ["opt", "srv", "unc", "usr"], "Init's first level: folds whose reasons are all home or deep, an older engine's without reasons but not .git, uncounted ones too; never big, ignored, deleted, cut short (more) or deeper ones");
   assert.deepEqual(n.unfolds(), ["opt", "srv", "unc", "usr"], "what main.js sends with --unfold: those, the space's own folder adding nothing");
   assert.equal(n.wantDeep(), false, "the same picture again: nothing changed");
   // (One asked for before that the picture now lists open stays asked for, or it would fold again.)
@@ -65,7 +65,7 @@ const lastPic = () => ({ ...JSON.parse(JSON.stringify(scene[scene.length - 1])),
     x.wantDeep();
     assert.deepEqual(asked(x), [], `${why}: nothing unfolded`);
   }
-  pass("Whole Mac's first level is the only one unfolded: home or deep folds, an older engine's but not .git, uncounted ones; the level whole within BOX_BUDGET and FOLDER_BUDGET; a home space's guarded folders never; anywhere else nothing");
+  pass("Init's first level is the only one unfolded: home or deep folds, an older engine's but not .git, uncounted ones; the level whole within BOX_BUDGET and FOLDER_BUDGET; a home space's guarded folders never; anywhere else nothing");
 }
 
 // ---- a presets.json written before round 2 (the boxes' keys in it) read back as the settings show it: comet-core's

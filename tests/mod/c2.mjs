@@ -79,8 +79,8 @@ const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()],
   const none = J.joinPics(A, [{ id: "b", name: "b", folder: "/Users/o/q/beta", pic: null }]);
   assert.deepEqual([none.spaces.length, none.space.joined, none.procs.length], [2, [{ id: "b", seq: null, run: null }], 1], "added before its first picture: its folder row's space, nothing else yet");
   const tabs = [{ id: "a", here: true }, { id: "b" }, { id: "c" }, { id: "mac", mac: true }];
-  assert.deepEqual(tabs.map(t => J.joinMark(t, ["c"], false)), [null, "add", "added", null], "the shown tab and Whole Mac get no +; an added one its ✕");
-  assert.deepEqual(tabs.map(t => J.joinMark(t, [], true)), [null, null, null, null], "the view shows Whole Mac: none");
+  assert.deepEqual(tabs.map(t => J.joinMark(t, ["c"], false)), [null, "add", "added", null], "the shown tab and Init get no +; an added one its ✕");
+  assert.deepEqual(tabs.map(t => J.joinMark(t, [], true)), [null, null, null, null], "the view shows Init: none");
   assert.deepEqual(J.pollIds([...tabs, { id: "far", remote: true }], "a", ["c"]), ["c", "b", "mac"], "every tab's space but the shown one and another machine's, the added first");
   pass("(C2) join.js's merge: both spaces' folders in `spaces`, the added space's files and alerts at their real places tagged with its space, a place both touched one entry, each process once with its space, counts summed, the added pictures' seqs kept; + and ✕ per tab; the spaces polled");
 }
@@ -270,7 +270,7 @@ async function settingsWin(w, overlay = "ov1") {
   w.core.bySpace = { sp2: [picB(1)] };
   const slot = () => w.byId("top-tab-join:sp2"), slotIcon = () => (slot()?.kidsResolved ?? slot()?.kids ?? []).find(x => x && typeof x !== "string");
   const color = n => opv(n, "text_color");
-  assert(w.byId("top-tab:sp2") && slot() && !w.byId(`top-tab-join:${RIFT}`) && !w.byId("top-tab-join:mac"), "beta's tab has the + slot; the shown tab and Whole Mac none");
+  assert(w.byId("top-tab:sp2") && slot() && !w.byId(`top-tab-join:${RIFT}`) && !w.byId("top-tab-join:mac"), "beta's tab has the + slot; the shown tab and Init none");
   assert.equal(color(slotIcon()), LK.CLEAR, "at rest the + doesn't show (its room kept)");
   assert(!w.core.calls.some(c => c[0] === "next" && c.includes("sp2")), "nothing asked of beta before it's added (nothing takes its pictures)");
   await w.hover("top-tab:sp2");
@@ -309,7 +309,7 @@ async function settingsWin(w, overlay = "ov1") {
   w.h.shared.set("comet.history", 300);
   await call(w, cx => m.refresh({ top: true }, cx));
   for (let i = 0; i < 6 && !got.includes("sp2:2"); i++) await w.frame(60);
-  assert(got.includes("sp2:2") && m.bg.has("sp2") && m.bg.has("mac"), `beta's pictures given to onPicture, Whole Mac's tab polled too (${got})`);
+  assert(got.includes("sp2:2") && m.bg.has("sp2") && m.bg.has("mac"), `beta's pictures given to onPicture, Init's tab polled too (${got})`);
   const shownNext = lastPic(); shownNext.seq = m.pic.seq + 1; shownNext.at = m.now();
   w.core.push(shownNext);
   for (let i = 0; i < 6 && m.pic?.seq !== shownNext.seq; i++) await w.frame(60);
@@ -353,7 +353,7 @@ async function settingsWin(w, overlay = "ov1") {
   await p.click("top-tab-name:mac");
   await p.frame(5);
   const m = p.monitor(), root = () => p.byId("comet"), drop = () => p.byId("comet-drop-insp");
-  assert(m.space?.id === "mac" && m.zoom === Z, `Whole Mac in a pane at the zoom (${m.space?.id}, ${m.zoom})`);
+  assert(m.space?.id === "mac" && m.zoom === Z, `Init in a pane at the zoom (${m.space?.id}, ${m.zoom})`);
   S.setShared("ram.track.drag", { at: Date.now(), space: RIFT, terminal: "t3", label: "&2 cargo" });
   await p.frame(3);
   const r = m.dropBox?.() ?? m.panelRect(), LKp = p.mod.look, E = LKp.PANE_EDGE, TOPH = LKp.PANE_TOP_H;
@@ -365,7 +365,7 @@ async function settingsWin(w, overlay = "ov1") {
   assert(opv(drop(), "border_color") === LK.AMBER && opv(drop(), "left") === r.x && opv(drop(), "top") === r.y && opv(drop(), "w") === r.w && opv(drop(), "h") === r.h, "amber, round the Inspector's box");
   assert(!Object.keys(drop().handlers).length, "taking no pointer");
   assert(S.idOf(p.ancestors(drop(), S.tree(p.root))[0]) === "comet-map", "over the map's area, so over whatever the Inspector shows");
-  assert(text(p.byId("hint-text")).startsWith("Let go to record &2 cargo in Whole Mac"), `the words (${text(p.byId("hint-text"))})`);
+  assert(text(p.byId("hint-text")).startsWith("Let go to record &2 cargo in Init"), `the words (${text(p.byId("hint-text"))})`);
   // Just right of the Inspector, in comet's px (where the zoom used to put it inside): no outline, the words say where.
   await at(E + r.x + r.w + 20, TOPH + E + r.y + r.h * 0.8);
   assert(!m.heapInsp && !drop(), "beside it: none (the zoom taken into account)");
@@ -374,9 +374,9 @@ async function settingsWin(w, overlay = "ov1") {
   assert(drop(), "back over it");
   p.fire(root(), "on_window_mouse_up:left", { ...ev(E + r.x + 30, TOPH + E + r.y + 40), button: "left", click_count: 1 });
   await p.frame(5);
-  assert(!drop() && p.core.calls.some(c => c.join(" ") === "track --space mac --terminal t3 on"), "let go on it: the outline gone, the terminal recorded in Whole Mac");
+  assert(!drop() && p.core.calls.some(c => c.join(" ") === "track --space mac --terminal t3 on"), "let go on it: the outline gone, the terminal recorded in Init");
   S.setShared("ram.track.drag", null);
   noErrors(p);
-  pass("(C2, the owner's bug) a HEAP row dragged over Whole Mac's process Inspector: an amber outline round the Inspector's box over everything (taking no pointer) and the words, at the window's zoom (0.9); beside it none and the words say where; let go on it: recorded");
+  pass("(C2, the owner's bug) a HEAP row dragged over Init's process Inspector: an amber outline round the Inspector's box over everything (taking no pointer) and the words, at the window's zoom (0.9); beside it none and the words say where; let go on it: recorded");
 }
 console.log(`c2: ${passed} sections passed`);

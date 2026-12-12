@@ -194,19 +194,19 @@ if (on()) {
   assert.deepEqual([T.trackArgs("t9", true), T.trackArgs("t9", false)], [["track", "--space", "mac", "--terminal", "t9", "on"], ["track", "--space", "mac", "--terminal", "t9", "off"]]);
   for (const bad of [[undefined, true], [null, false], ["", true], ["t9"], ["t9", "on"], ["t9", undefined]]) assert.equal(T.trackArgs(...bad), null, `half a change (${JSON.stringify(bad)}): nothing to send`);
   assert.deepEqual([T.noMac({ ok: false, code: "bad_args", message: "no such command: track" }, "track")?.old, T.noMac({ ok: false, code: "bad_args", message: "not a terminal's address" }, "track"),
-    T.noMac({ ok: false, code: "no_space", message: "no Whole Mac here" }, "track")?.old, T.noMac({ ok: false, code: "no_space" }, "space")?.old,
+    T.noMac({ ok: false, code: "no_space", message: "no Init here" }, "track")?.old, T.noMac({ ok: false, code: "no_space" }, "space")?.old,
     T.noMac({ ok: false, code: "bad_args", message: "no such command: track" }, "space"), T.noMac({ ok: false, code: "no_engine" }, "track"), T.noMac({ ok: true, answer: {} }, "track")], [true, null, false, true, null, null, null],
-    "noMac: track unknown, open or next knowing no space mac: an engine before Whole Mac; track's no_space: one standing aside; a refused change, no engine or an answer: neither");
+    "noMac: track unknown, open or next knowing no space mac: an engine before Init; track's no_space: one standing aside; a refused change, no engine or an answer: neither");
   assert.deepEqual([T.trackWhy({ ok: true, answer: { kind: "track", why: " track.json can be changed by other accounts " } }), T.trackWhy({ ok: true, answer: { kind: "track", why: null } }), T.trackWhy({ ok: true, answer: { kind: "track" } }), T.trackWhy({ ok: false, code: "bad_args" })],
     ["track.json can be changed by other accounts", null, null, null], "trackWhy: the track answer's why, else null");
 
   // (The engine installed today, from before Whole Mac: track unknown, open and next --space mac no_space.)
   const w = await macWorld(C => { C.noTrack = true; }), m = w.monitor();
-  assert.equal(m.space?.id, "mac", "(Whole Mac shown)");
-  assert.equal(m.state, "nomac", `the view knows this comet-core has no Whole Mac (${m.state})`);
+  assert.equal(m.space?.id, "mac", "(Init shown)");
+  assert.equal(m.state, "nomac", `the view knows this comet-core has no Init (${m.state})`);
   assert(w.byId("insp-nomac") && iconsIn(w, "insp-nomac").includes(LK.ICON.upgrade), "the cue in the empty process Inspector: an arrow up (a newer comet-core)");
   assert(!w.byId("insp-drop") && !w.ids(x => /^insp-mac:/.test(x)).length, "no drop outline, no running commands to record");
-  assert(text(w.byId("map-scroll") ?? w.tree().root).includes("Whole Mac needs a newer comet-core"), "the map's notice says it");
+  assert(text(w.byId("map-scroll") ?? w.tree().root).includes("Init needs a newer comet-core"), "the map's notice says it");
   // (A click on the cue at once, the engine still the old one: asked again once (track, and open at once though its
   // last no_space was a moment ago), said again.)
   await w.frame(1000);
@@ -223,10 +223,10 @@ if (on()) {
   assert.equal(m.state, "nomac", "still said");
   assert(!m.failed.includes("no_space"), `never "comet-core doesn't know this space" on the way (${m.failed})`);
   // (The hint line, the tab's note gone: why and what to install.)
-  assert(/Whole Mac needs a newer comet-core/.test(hintNow(w)) && /install-engine\.sh/.test(hintNow(w)), `the hint line says so and what to install: ${hintNow(w)}`);
+  assert(/Init needs a newer comet-core/.test(hintNow(w)) && /install-engine\.sh/.test(hintNow(w)), `the hint line says so and what to install: ${hintNow(w)}`);
   // (Its words: why, what to install, and its click.)
   await w.hover("insp-nomac");
-  assert(/Whole Mac needs a newer comet-core/.test(hintNow(w)) && /ask comet-core again/i.test(hintNow(w)), `the cue's words name its click: ${hintNow(w)}`);
+  assert(/Init needs a newer comet-core/.test(hintNow(w)) && /ask comet-core again/i.test(hintNow(w)), `the cue's words name its click: ${hintNow(w)}`);
   // (The Inspector drawn again meanwhile: its words stay while the pointer is on it.)
   S.call(w.root, "event", cx => m.refresh({ insp: true }, cx));
   await w.frame(5);
@@ -240,7 +240,7 @@ if (on()) {
   w.core.noTrack = false;
   await w.click("insp-nomac");
   await w.frame(5); await w.frame(5);
-  assert.equal(m.state, "ok", `asked again: Whole Mac's picture (${m.state})`);
+  assert.equal(m.state, "ok", `asked again: Init's picture (${m.state})`);
   assert(m.pic?.space?.id === "mac" && w.byId("insp-drop") && !w.byId("insp-nomac") && w.ids(x => /^insp-mac:/.test(x)).length > 0, "the cue gone, the drop outline and the running commands back");
   assert(["track", "open", "next"].every(k => macCalls(w).slice(asked).some(c => c[0] === k)), `track, open and next asked again (${JSON.stringify(macCalls(w).slice(asked))})`);
   // (A change names both: a running command's click, then a second click.)
@@ -284,7 +284,7 @@ if (on()) {
   assert(!w2.byId("insp-nomac") && m2.state !== "nomac", "another space: no cue");
   await w2.click("top-tab-name:mac");
   await w2.frame(5); await w2.frame(1000);
-  assert(m2.state === "nomac" && macCalls(w2).length > asked2 && w2.byId("insp-nomac"), `Whole Mac shown again: asked again, said again (${m2.state}, ${macCalls(w2).length - asked2} asks)`);
+  assert(m2.state === "nomac" && macCalls(w2).length > asked2 && w2.byId("insp-nomac"), `Init shown again: asked again, said again (${m2.state}, ${macCalls(w2).length - asked2} asks)`);
   noErrors(w2);
 
   // (An engine from before Whole Mac with a Herdr space it finds by the name mac: open and next answer that space's
@@ -299,9 +299,9 @@ if (on()) {
   // (One from before open too: open refused (bad_args), next no_space: said at once, never "doesn't know this space".)
   const w4 = await macWorld(C => { C.noTrack = true; C.noOpen = true; }), m4 = w4.monitor();
   await w4.frame(1000);
-  assert(m4.state === "nomac" && !m4.failed.includes("no_space") && w4.byId("insp-nomac"), `an engine before open: next's no_space said as no Whole Mac (${m4.failed})`);
+  assert(m4.state === "nomac" && !m4.failed.includes("no_space") && w4.byId("insp-nomac"), `an engine before open: next's no_space said as no Init (${m4.failed})`);
   noErrors(w4);
-  pass("Whole Mac with an engine from before it (track unknown, open and next --space mac no_space): its empty process Inspector shows an arrow up in the outline's place (no outline, no commands to record), the hint line and the map say it needs the newer comet-core and what to install, nothing more is asked a minute on, a drop sends nothing; the cue's click (the newer engine installed) asks again and Whole Mac works; standing aside for Herdr's own space mac: a struck circle and the engine's words, a picture coming after not shown; an old engine finding a space named mac, or one from before open: told by track or next, never as a space it doesn't know; a change always names the terminal and on|off (nothing sent without both), a refused one in the engine's words");
+  pass("Init with an engine from before it (track unknown, open and next --space mac no_space): its empty process Inspector shows an arrow up in the outline's place (no outline, no commands to record), the hint line and the map say it needs the newer comet-core and what to install, nothing more is asked a minute on, a drop sends nothing; the cue's click (the newer engine installed) asks again and Init works; standing aside for Herdr's own space mac: a struck circle and the engine's words, a picture coming after not shown; an old engine finding a space named mac, or one from before open: told by track or next, never as a space it doesn't know; a change always names the terminal and on|off (nothing sent without both), a refused one in the engine's words");
 }
 
 // ---- 6. the settings window shows status's track_why (the track answer's why, E7d) as it shows settings.json's ----------
@@ -317,7 +317,7 @@ if (on()) {
     return W;
   };
   const WHY = "track.json can be changed by other accounts (mode 620)", WORDS = `${WHY} \u00b7 comet-core doctor says how to fix it`;
-  for (const [label, set, want] of [["an engine before Whole Mac", C => { C.noTrack = true; }, false], ["no why (E7c)", C => { C.trackWhy = undefined; }, false], ["why null", C => { C.trackWhy = null; }, false],
+  for (const [label, set, want] of [["an engine before Init", C => { C.noTrack = true; }, false], ["no why (E7c)", C => { C.trackWhy = undefined; }, false], ["why null", C => { C.trackWhy = null; }, false],
     ["why a sentence", C => { C.trackWhy = WHY; }, true], ["why with settings.json's", C => { C.trackWhy = WHY; C.why = "settings.json can be changed by other accounts"; }, true]]) {
     const w = await world({ pics: [lastPic()] });
     set(w.core);
@@ -334,7 +334,7 @@ if (on()) {
     await S.closeCopy(W.win);
     noErrors(w);
   }
-  pass("the settings window shows status's track_why (the track answer's why) as one warning line at its top, a lit warning icon, the sentence and that comet-core doctor says how to fix it, under settings.json's when both; none when the answer has no why, why null, or the engine has no Whole Mac");
+  pass("the settings window shows status's track_why (the track answer's why) as one warning line at its top, a lit warning icon, the sentence and that comet-core doctor says how to fix it, under settings.json's when both; none when the answer has no why, why null, or the engine has no Init");
 }
 
 // ---- 7. (M3b's MF3-18) a hold during which no layout came (a gesture over the tree meanwhile: canvas.busy puts every
@@ -412,7 +412,7 @@ if (on()) {
 // ---- 10. (the lead) Whole Mac shows the track answer's why (E7d: null, or a sentence such as a save that failed): a lit
 // ---- warning icon in the process Inspector's head, the sentence on the hint line; each answer decides ------------------
 if (on()) {
-  const WHY = "track.json can't be written: if serve starts again, Whole Mac goes back to the terminals the file last kept";
+  const WHY = "track.json can't be written: if serve starts again, Init goes back to the terminals the file last kept";
   const w = await macWorld(C => { C.trackWhy = WHY; }), m = w.monitor();
   await w.frame(1000);
   assert(w.byId("insp-mac-why") && iconsIn(w, "insp-mac-why").includes(LK.ICON.alert), "the track list's why: a warning icon in the process Inspector");
@@ -422,7 +422,7 @@ if (on()) {
   // ((P1) Tree mode's head is the videos' `◎ N` (chrome.js procsHead): the icon in its row, beside the count.)
   const p1Head = w.byId("insp-head-row");
   assert(p1Head ? w.ancestors(w.byId("insp-mac-why")).includes(p1Head) && w.byId("insp-head-words")
-    : walk(headRow).some(n => (n.kidsResolved ?? n.kids ?? []).includes?.("Whole Mac") || text(n) === "Whole Mac") || text(headRow).includes("Whole Mac"), "in the head, beside its count (Whole Mac's title before)");
+    : walk(headRow).some(n => (n.kidsResolved ?? n.kids ?? []).includes?.("Init") || text(n) === "Init") || text(headRow).includes("Init"), "in the head, beside its count (Init's title before)");
   await w.hover("insp-mac-why");
   assert(hintNow(w).includes(WHY) && /doctor says how to fix it/.test(hintNow(w)), `its words on the hint line: ${hintNow(w)}`);
   // (The Inspector drawn again meanwhile (a picture, a list): its words stay while the pointer is on it.)
@@ -444,7 +444,7 @@ if (on()) {
   await w2.frame(1000);
   assert(!w2.byId("insp-mac-why") && w2.byId("insp-drop"), "an engine whose answer has no why: no icon");
   noErrors(w); noErrors(w2);
-  pass("(the lead) Whole Mac shows the track answer's why: a lit warning icon in the process Inspector's head beside its title, the sentence and that doctor says how to fix it on the hint line (kept while the Inspector is drawn again); a change answered with why null takes it away, one with it brings it back; none without a why");
+  pass("(the lead) Init shows the track answer's why: a lit warning icon in the process Inspector's head beside its title, the sentence and that doctor says how to fix it on the hint line (kept while the Inspector is drawn again); a change answered with why null takes it away, one with it brings it back; none without a why");
 }
 
 console.log(`\n${passed} sections passed`);

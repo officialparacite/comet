@@ -400,12 +400,12 @@ if (on(7)) {
   const w = await treeWorld({ pics: [crowd(T0, 2, 0, 1)] }), m = w.monitor();
   await w.click("top-tab-name:mac");
   for (let k = 0; k < 20 && !(m.space?.id === "mac" && m.pic?.space?.id === "mac" && m.L?.mode === "tree"); k++) await w.frame(20);
-  assert(m.space?.id === "mac" && m.pic?.space?.name === "Whole Mac", `(Whole Mac shown, the fake engine's picture: ${m.space?.id}, ${m.pic?.space?.name})`);
+  assert(m.space?.id === "mac" && m.pic?.space?.name === "Init", `(Init shown, the fake engine's picture: ${m.space?.id}, ${m.pic?.space?.name})`);
   const roots = m.L.rows.filter(r => r.depth === 0);
   assert(roots.length === 1 && roots[0].key === "/" && roots[0].pinned && roots[0].name === "/", `one root, the pinned "/" (${roots.map(r => `${r.key}:${r.name}`)})`);
-  assert.deepEqual(m.L.spaces.map(s => [s.id, s.name, s.folder]), [["mac", "Whole Mac", "/"]], "the layout's space Whole Mac by its own name, its folder /");
+  assert.deepEqual(m.L.spaces.map(s => [s.id, s.name, s.folder]), [["mac", "Init", "/"]], "the layout's space Init by its own name, its folder /");
   noErrors(w);
-  pass(`(7) Whole Mac's space keeps its own name in the tree's layout ("${m.L.spaces[0].name}"), its root row the pinned "/"`);
+  pass(`(7) Init's space keeps its own name in the tree's layout ("${m.L.spaces[0].name}"), its root row the pinned "/"`);
 }
 
 // ---- 8. the checks M6b found missing on live code (each list rerun on this build on the Cloud Desktop first): the top
@@ -433,9 +433,9 @@ if (on(8)) {
   assert(!open1.includes("sp2") && open1.includes("sp"), `beta stopped: comet.open from comet-core's answer (${open1})`);
   // (c) Whole Mac: comet-core's own space, never one Herdr lost.
   const mac = m.nav.spaceOf("mac");
-  assert(mac?.id === "mac" && !mac.missing && mac.name === "Whole Mac", `Whole Mac's record its own, not a lost space (${JSON.stringify(mac)})`);
+  assert(mac?.id === "mac" && !mac.missing && mac.name === "Init", `Init's record its own, not a lost space (${JSON.stringify(mac)})`);
   noErrors(w);
-  pass("(8a) the shown tab lit, another plain; another tab's ✕ stops that space (comet.open from comet-core's answer), the layout's own kept; Whole Mac never a lost space");
+  pass("(8a) the shown tab lit, another plain; another tab's ✕ stops that space (comet.open from comet-core's answer), the layout's own kept; Init never a lost space");
 }
 if (on(8)) {
   const at = T0, deps = [];

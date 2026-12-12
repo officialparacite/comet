@@ -179,7 +179,7 @@ const VARIANTS = {
   let n = 0;
   for (let seed = 50; seed <= 57; seed++) for (const O of [VARIANTS.plain, VARIANTS.point, VARIANTS.whole]) n += series(`seed ${seed} spaces`, made(seed, 14, { space: sp }), O);
   reached("held", "decaying");
-  pass(`the mark moving between spaces and Whole Mac's pictures (${n} pictures): each space's Health and index start again, the same answers`);
+  pass(`the mark moving between spaces and Init's pictures (${n} pictures): each space's Health and index start again, the same answers`);
 }
 
 // ---- 4. the engine's real pictures: E8's and the other fixtures' (tests/fixtures/answers), in order, and the replay's of

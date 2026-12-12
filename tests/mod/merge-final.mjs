@@ -62,14 +62,14 @@ const near = (a, b, d = 1e-6) => Math.abs(a - b) <= d;
 const spot = (m, k) => { const b = showRow(m, k); return { x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 }; };
 const GROUP = "rift-many-\u2026";
 const groupRow = L => L.rows.find(r => r.name === GROUP && r.group > 0) ?? null;
-const UNWRITABLE = "track.json can't be written: if serve starts again, Whole Mac goes back to the terminals the file last kept";
+const UNWRITABLE = "track.json can't be written: if serve starts again, Init goes back to the terminals the file last kept";
 
 // ---- 1. (FP's track list and why x M3b's run) serve started again while Whole Mac is shown: comet-core asked again which
 // ---- terminals Whole Mac records and why (a change the old serve couldn't write is gone, its why with it) ---------------
 if (on()) {
   const w = await macWorld(C => { C.run = 1111; C.trackWhy = UNWRITABLE; }), m = w.monitor(), C = w.core;
   await w.frame(1000);
-  assert(m.state === "ok" && m.pic?.space?.id === "mac" && m.run === 1111, `(Whole Mac's picture of run 1111: ${m.state}, ${m.run})`);
+  assert(m.state === "ok" && m.pic?.space?.id === "mac" && m.run === 1111, `(Init's picture of run 1111: ${m.state}, ${m.run})`);
   // (t3 recorded: a change this serve couldn't write to track.json, its answer's why says so.)
   await w.click("insp-mac:t3");
   await w.frame(5); await w.frame(5);
@@ -112,7 +112,7 @@ if (on()) {
   const asked2 = C.calls.slice(n2).filter(c => c[0] === "track");
   const first = C.calls.slice(n2).findIndex(c => c[0] === "track"), pic1 = C.calls.slice(n2).findIndex(c => c[0] === "next");
   assert(first >= 0 && pic1 >= 0, `(track and next asked: ${JSON.stringify(C.calls.slice(n2))})`);
-  assert(m.space?.id === "mac" && m.run === 3333 && asked2.length === 1, `Whole Mac again after a restart: its picture of run 3333, track asked once (${m.run}, ${JSON.stringify(asked2)})`);
+  assert(m.space?.id === "mac" && m.run === 3333 && asked2.length === 1, `Init again after a restart: its picture of run 3333, track asked once (${m.run}, ${JSON.stringify(asked2)})`);
   // (The engine installed again the usual way: serve away a while (no_engine: the picture dropped, the map says so), then
   // started again tracking what track.json kept: asked again once its first picture comes, the gap notwithstanding.)
   const n3 = C.calls.length;
@@ -141,9 +141,9 @@ if (on()) {
   m.space = id;
   assert(m.macAsked && m.macRun === undefined, "another space's picture: nothing asked, the run let go");
   m.macRunOf({ run: 10 });
-  assert(m.macAsked && m.macRun === 10, "then Whole Mac's first picture: its run kept, nothing asked");
+  assert(m.macAsked && m.macRun === 10, "then Init's first picture: its run kept, nothing asked");
   noErrors(w);
-  pass("(FP x M3b) serve started again while Whole Mac is shown (E6's run changed): its record begun again is taken at once, comet-core asked again which terminals it records (track, once): a change the old serve couldn't write is gone (t3 offered to record again) and its why with it (the icon gone); a picture of the same run asks nothing; shown again after a restart elsewhere: asked once; serve back after a gap (no_engine, the picture dropped): asked again");
+  pass("(FP x M3b) serve started again while Init is shown (E6's run changed): its record begun again is taken at once, comet-core asked again which terminals it records (track, once): a change the old serve couldn't write is gone (t3 offered to record again) and its why with it (the icon gone); a picture of the same run asks nothing; shown again after a restart elsewhere: asked once; serve back after a gap (no_engine, the picture dropped): asked again");
 }
 
 // ---- 2. (FP's why x M3b's run x FP's --run let go) rolled back to an engine before E6 that has Whole Mac (E7b's: no --run,
@@ -174,7 +174,7 @@ if (on()) {
   await w.frame(5); await w.frame(5);
   assert(!C.calls.slice(n1).some(c => c[0] === "track"), "a picture with no run again: track not asked");
   noErrors(w);
-  pass("(FP x M3b) rolled back to an engine before E6 that has Whole Mac while Whole Mac shows a why: --run refused once and let go, its picture (no run) taken, track asked again once: no why in its answer (the icon gone), the terminals what track.json kept; its next picture asks nothing");
+  pass("(FP x M3b) rolled back to an engine before E6 that has Init while Init shows a why: --run refused once and let go, its picture (no run) taken, track asked again once: no why in its answer (the icon gone), the terminals what track.json kept; its next picture asks nothing");
 }
 
 // ---- 3. (FP's two asks x M3b's run) rolled back to an engine before E6 and before Whole Mac while Whole Mac is shown: next's
@@ -182,14 +182,14 @@ if (on()) {
 if (on()) {
   const w = await macWorld(C => { C.run = 1111; }), m = w.monitor(), C = w.core;
   await w.frame(1000);
-  assert(m.state === "ok" && m.pic?.space?.id === "mac" && m.run === 1111, `(Whole Mac's picture of run 1111: ${m.state}, ${m.run})`);
+  assert(m.state === "ok" && m.pic?.space?.id === "mac" && m.run === 1111, `(Init's picture of run 1111: ${m.state}, ${m.run})`);
   const n0 = C.calls.length;
   // (The engine installed before Whole Mac (main's): no --run, no track, no space mac; serve started again as it.)
   C.noRun = true; C.noTrack = true;
   C.restart(null);
   for (let i = 0; i < 12 && m.state !== "nomac"; i++) await w.frame(500);
   const nexts = C.calls.slice(n0).filter(c => c[0] === "next");
-  assert.equal(m.state, "nomac", `said: this comet-core has no Whole Mac (${m.state})`);
+  assert.equal(m.state, "nomac", `said: this comet-core has no Init (${m.state})`);
   assert(w.byId("insp-nomac") && !w.byId("insp-drop") && !m.pic, "the cue in the empty process Inspector, no drop outline, no picture");
   assert(nexts.length >= 2 && nexts[0].includes("--run") && nexts.slice(1).every(c => !c.includes("--run")) && C.refused.some(c => c[0] === "next" && c.includes("--run")), `--run refused once, then asked without it (${JSON.stringify(nexts)})`);
   assert(!m.failed.includes("bad_args") && !m.failed.includes("no_space"), `never "comet-core refused the call" or "no such space" on the way (${m.failed})`);
@@ -197,9 +197,9 @@ if (on()) {
   for (let i = 0; i < 6; i++) await w.frame(5000);
   assert.equal(C.calls.length, asked, `nothing more asked (${JSON.stringify(C.calls.slice(asked))})`);
   // (The tab's note gone: the hint line says why and what to install.)
-  assert(/Whole Mac needs a newer comet-core/.test(hintNow(w)), `the hint line says what to install: ${hintNow(w)}`);
+  assert(/Init needs a newer comet-core/.test(hintNow(w)), `the hint line says what to install: ${hintNow(w)}`);
   noErrors(w);
-  pass("(FP x M3b) rolled back to an engine before E6 and before Whole Mac while Whole Mac is shown: the waiting call cut, next's --run refused once and let go, asked again without it, no space mac: Whole Mac's cue (a newer comet-core), never a refusal or no-such-space on the way, nothing more asked");
+  pass("(FP x M3b) rolled back to an engine before E6 and before Init while Init is shown: the waiting call cut, next's --run refused once and let go, asked again without it, no space mac: Init's cue (a newer comet-core), never a refusal or no-such-space on the way, nothing more asked");
 }
 
 // ---- 4. (FP2's pointing by each file's life x FP's group rows that open) a group row's processes, closed or open, are those
@@ -323,10 +323,10 @@ if (on()) {
   C.noTrack = true; C.noRun = true;
   C.restart(null);
   for (let i = 0; i < 12 && m.state !== "nomac"; i++) await w.frame(500);
-  assert(m.state === "nomac" && w.byId("insp-nomac"), `(Whole Mac lost: its cue: ${m.state})`);
+  assert(m.state === "nomac" && w.byId("insp-nomac"), `(Init lost: its cue: ${m.state})`);
   assert(!m.pointing.P && !m.pointing.on() && ids.every(i => m.fadeAt("proc", i) === 1), "the row gone from under the pointer: its light gone at once");
   noErrors(w);
-  pass("(FP2 x FP) Whole Mac's cues with leaving eased back at once: resting on a comet row lights it; onto the why's icon the light goes at once and its words show, kept while a picture draws the Inspector again (nothing lit again); back on the row and resting, lit; a track answer with no why takes the icon away and leaves the row lit; Whole Mac lost under the pointer (an engine before it): the light gone at once, the cue shown");
+  pass("(FP2 x FP) Init's cues with leaving eased back at once: resting on a comet row lights it; onto the why's icon the light goes at once and its words show, kept while a picture draws the Inspector again (nothing lit again); back on the row and resting, lit; a track answer with no why takes the icon away and leaves the row lit; Init lost under the pointer (an engine before it): the light gone at once, the cue shown");
 }
 
 // ---- 6. (FP2's Fit glide x FW's first places x FP's group rows that open) both Inspectors at their first places (pinned

@@ -89,10 +89,10 @@ export function trouble(code, a = {}, platform = "macos") {
   // from before Whole Mac (the one installed may predate it: the newer one is installed by hand), or one standing aside
   // for one of Herdr's own spaces with the id mac. Asked nothing more until the process Inspector's cue is clicked.)
   if (code === "nomac") {
-    if (a.old === false) return { line: "No Whole Mac here", sub: "One of Herdr's own spaces has the id mac: Whole Mac stands aside for it.",
-      hint: `comet-core has no Whole Mac here: ${said(a.message) || "one of Herdr's own spaces has the id mac"}${a.help ? ` · ${said(a.help)}` : ""} · the struck circle in the process Inspector asks again` };
-    return { line: "Whole Mac needs a newer comet-core", sub: "The comet-core running doesn't have Whole Mac yet.",
-      hint: `Whole Mac needs a newer comet-core: the one running doesn't have it yet · install the new one (${platform === "macos"
+    if (a.old === false) return { line: "No Init here", sub: "One of Herdr's own spaces has the id mac: Init stands aside for it.",
+      hint: `comet-core has no Init here: ${said(a.message) || "one of Herdr's own spaces has the id mac"}${a.help ? ` · ${said(a.help)}` : ""} · the struck circle in the process Inspector asks again` };
+    return { line: "Init needs a newer comet-core", sub: "The comet-core running doesn't have Init yet.",
+      hint: `Init needs a newer comet-core: the one running doesn't have it yet · install the new one (${platform === "macos"
         ? "in comet's folder: (cd core && cargo build --release), then watch/mac/install-engine.sh"
         : `in comet's folder: cargo build --release in core/, then link core/target/release/comet-core to ${at}`}), then click the arrow in the process Inspector` };
   }

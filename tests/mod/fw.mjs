@@ -96,7 +96,7 @@ const TERMS = [
   const b = { wlo: 260, whi: 1100 };
   assert.deepEqual([P.firstW(1870, P.FIRST_PROCS, b), P.firstW(1870, P.FIRST_FILES, b), P.firstW(800, P.FIRST_PROCS, b), P.firstW(9000, P.FIRST_FILES, b)], [355, 524, 260, 1100],
     "the first widths: 19% and 28% of the view's, within their least and most");
-  pass("mac.js (RAM's HEAP's rule for agents and commands, the rows under Whole Mac's outline in Herdr's order with their &N names and the recorded ones lit, a stopped terminal's processes ended, each recorded terminal's top row) and panel.js (the free part and the corner controls beside both pinned panels, the first widths)");
+  pass("mac.js (RAM's HEAP's rule for agents and commands, the rows under Init's outline in Herdr's order with their &N names and the recorded ones lit, a stopped terminal's processes ended, each recorded terminal's top row) and panel.js (the free part and the corner controls beside both pinned panels, the first widths)");
 }
 
 // ---- the fake engine's Whole Mac pictures (E7's: folder /, paths relative to /, only tracked terminals' programs) --------
@@ -104,7 +104,7 @@ const TERMS = [
   const w = await quietWorld({ pics: [lastPic()] }), C = w.core;
   const first = JSON.parse((await C.answer(["next", "--space", "mac"])).stdout);
   assert.equal(first.kind, "picture", `next --space mac answers a picture (${first.kind}: ${first.message ?? ""})`);
-  assert.deepEqual([first.space.id, first.space.name, first.space.folder], ["mac", "Whole Mac", "/"]);
+  assert.deepEqual([first.space.id, first.space.name, first.space.folder], ["mac", "Init", "/"]);
   assert(first.files.length >= 5 && first.files.every(f => f.folder && f.folded && !f.path.startsWith("/") && !f.path.includes("/")), "/'s top level, every folder folded, relative to /");
   assert.deepEqual([first.procs.length, first.outside.length], [0, 0], "no terminal tracked: no programs, nothing outside");
   assert.equal(C.macDid("t1", { procs: WHOLE.procs, files: WHOLE.files.filter(f => f.did) }), false, "t1 not tracked: what it did is dropped");
@@ -120,9 +120,9 @@ const TERMS = [
   const p3 = JSON.parse((await C.answer(["next", "--space", "mac"])).stdout);
   assert.equal(p3.procs.length, WHOLE.procs.length, "what it recorded stays after off");
   C.noTrack = true;
-  assert.equal(JSON.parse((await C.answer(["next", "--space", "mac"])).stdout).code, "no_space", "an engine before Whole Mac: no_space");
+  assert.equal(JSON.parse((await C.answer(["next", "--space", "mac"])).stdout).code, "no_space", "an engine before Init: no_space");
   noErrors(w);
-  pass("the fake engine's Whole Mac: next --space mac answers its own pictures (folder /, /'s top level folded, no programs while nothing is tracked); a terminal's programs recorded only while it's tracked, relative to /, with each folder on their way; kept after off; no Whole Mac before E7: no_space");
+  pass("the fake engine's Init: next --space mac answers its own pictures (folder /, /'s top level folded, no programs while nothing is tracked); a terminal's programs recorded only while it's tracked, relative to /, with each folder on their way; kept after off; no Init before E7: no_space");
 }
 
 // ---- Whole Mac's running commands under the empty process Inspector in the full layout ----------------------------------
@@ -138,8 +138,8 @@ const macWorld = async (o = {}) => {
 const macIds = w => w.ids(x => /^insp-mac:/.test(x)).map(x => x.slice(9));
 {
   const w = await macWorld(), m = w.monitor();
-  assert.equal(m.space?.id, "mac", "Whole Mac shown");
-  assert(m.pic && m.pic.space?.id === "mac" && m.state === "ok", "with the fake engine's Whole Mac picture");
+  assert.equal(m.space?.id, "mac", "Init shown");
+  assert(m.pic && m.pic.space?.id === "mac" && m.state === "ok", "with the fake engine's Init picture");
   assert(w.byId("insp-drop"), "the drop outline");
   assert.deepEqual(macIds(w), ["t1", "t3", "t5", "t8"], `under it the running agents and commands of this machine's terminals (${macIds(w)})`);
   const kids = w.byId("insp-scroll").kidsResolved.map(k => S.idOf(k));
@@ -149,7 +149,7 @@ const macIds = w => w.ids(x => /^insp-mac:/.test(x)).map(x => x.slice(9));
   assert.equal(m.H?.click, "record it", "its click's words on the hint line");
   await call(w, cx => m.refresh({ insp: true }, cx));
   assert.equal(m.H?.click, "record it", "still there as the Inspector is drawn again (the row's hover kept)");
-  assert(m.H?.text.startsWith("&2 cargo in rift") && m.H.text.includes("Whole Mac"), `its words (${m.H?.text})`);
+  assert(m.H?.text.startsWith("&2 cargo in rift") && m.H.text.includes("Init"), `its words (${m.H?.text})`);
   await w.click("insp-mac:t3");
   await w.frame(5);
   assert(w.core.calls.some(c => c.join(" ") === "track --space mac --terminal t3 on"), "a click records its terminal: comet-core track --space mac --terminal T on");
@@ -182,7 +182,7 @@ const macIds = w => w.ids(x => /^insp-mac:/.test(x)).map(x => x.slice(9));
   await call(r, cx => r.monitor().refresh({ insp: true }, cx));
   assert.deepEqual(macIds(r), [], "another space: no list");
   noErrors(r);
-  pass("Whole Mac in the full layout: under the empty process Inspector's drop outline, the agents and commands running in this machine's terminals (RAM's HEAP's rule, &N name and space); a click records its terminal (track --space mac --terminal T on), lit then; a second click stops it; Herdr's terminals read as they change; none in a docked pane (RAM's HEAP drop there) or for another space");
+  pass("Init in the full layout: under the empty process Inspector's drop outline, the agents and commands running in this machine's terminals (RAM's HEAP's rule, &N name and space); a click records its terminal (track --space mac --terminal T on), lit then; a second click stops it; Herdr's terminals read as they change; none in a docked pane (RAM's HEAP drop there) or for another space");
 }
 
 // ---- Whole Mac with a terminal recorded: the tree's "/" root, both Inspectors, the list gone with the comets; a stop ----
@@ -190,7 +190,7 @@ const macIds = w => w.ids(x => /^insp-mac:/.test(x)).map(x => x.slice(9));
   const w = await macWorld(), m = w.monitor();
   // ((T2) Round 2's tree from /: Whole Mac's space is / itself, the tree's pinned root.)
   const root = () => m.L?.rows?.find(r => r.depth === 0 && r.pinned);
-  assert(m.L?.mode === "tree" && root(), "Whole Mac's tree laid out from its first picture");
+  assert(m.L?.mode === "tree" && root(), "Init's tree laid out from its first picture");
   assert.equal(root().name, "/", `its root row reads "/" (${root()?.name})`);
   assert(w.byId("comet-files"), "the files Inspector drawn");
   await w.click("insp-mac:t1");
@@ -230,7 +230,7 @@ const macIds = w => w.ids(x => /^insp-mac:/.test(x)).map(x => x.slice(9));
   assert.equal(w.ids(x => x.startsWith("insp-mac-x:")).length, 0, "the pointer on to another row: the ✕ gone");
   await w.moveTo([`insp-proc:${topId}`]);
   await w.moveTo([`insp-proc:${topId}`, `insp-mac-x:${topId}`]);
-  assert.equal(m.H?.text.startsWith("Stop recording this terminal in Whole Mac"), true, `its words on the hint line (${m.H?.text})`);
+  assert.equal(m.H?.text.startsWith("Stop recording this terminal in Init"), true, `its words on the hint line (${m.H?.text})`);
   assert.equal(m.H?.click, "stop recording it");
   const running = m.pic.procs.filter(p => p.running).map(p => p.id);
   assert(running.length >= 1, "(t1's programs running before)");
@@ -258,7 +258,7 @@ const macIds = w => w.ids(x => /^insp-mac:/.test(x)).map(x => x.slice(9));
   await w.frame(6000);
   assert(!(m.flow?.cables ?? []).some(c => running.includes(c.id)), "their cables gone after KEEP");
   noErrors(w);
-  pass("Whole Mac with a terminal recorded: its tree's root row reads \"/\" (paths relative to /, one root), both Inspectors filled from the engine's real Whole Mac data, the running commands' list gone once comets show; the recorded terminal's top row shows a ✕ at its right end while the pointer is on it (none elsewhere), its words on the hint line; its click stops recording it (track off), its programs then shown ended, their rows kept, dimmed, cables gone after KEEP, the next picture's too");
+  pass("Init with a terminal recorded: its tree's root row reads \"/\" (paths relative to /, one root), both Inspectors filled from the engine's real Init data, the running commands' list gone once comets show; the recorded terminal's top row shows a ✕ at its right end while the pointer is on it (none elsewhere), its words on the hint line; its click stops recording it (track off), its programs then shown ended, their rows kept, dimmed, cables gone after KEEP, the next picture's too");
 }
 
 // ---- the files Inspector before the first picture in tree mode; Whole Mac's empty Inspectors at first --------------------

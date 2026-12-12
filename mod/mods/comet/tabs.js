@@ -9,7 +9,8 @@
 
 // The Whole Mac space (comet-core's id `mac`, named "Whole Mac", its folder /). Herdr has no such space: nav.js spaceOf
 // gives this for it, so a view showing it never reads as a space Herdr lost.
-export const MAC = "mac", MAC_NAME = "Whole Mac";
+// ((SHOW-M, the owner Dec 13 2026: "on both computers it should be called Init") Its name on screen.)
+export const MAC = "mac", MAC_NAME = "Init";
 export const MAC_SPACE = Object.freeze({ id: MAC, name: MAC_NAME, machine: null, folder: "/", whole: true });
 export const isMac = id => id === MAC;
 // The top bar shows tabs in the layout and in panes this wide or wider (design px).

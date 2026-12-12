@@ -373,7 +373,7 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
     inside: {}, unfolds: [],
     // The open monitors (id → since), their unseen alerts, the names open answers give them; a test's
     // space.depth for a space (null: a home or / space), and a comet-core before open/close.
-    open: new Map(), unseen: {}, names: { mac: "Whole Mac", ...names }, depth: {}, noOpen: false,
+    open: new Map(), unseen: {}, names: { mac: "Init", ...names }, depth: {}, noOpen: false,
     // (FTop) The terminals Whole Mac records, in the order they came; an engine before track refuses it.
     tracks: [], noTrack: false, noMac: false, trackWhy: null,
     // ((M3, E6) The run its pictures carry (null: none, an engine before E6); an engine that refuses --run.)
@@ -421,7 +421,7 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
     macPicture(at = host.clock) {
       const M = core.mac, rec = [...M.files.values()].map(f => ({ ...f })), have = new Set(rec.map(f => f.path));
       const files = [...MAC_TOP.filter(e => !have.has(e.path)).map(e => ({ ...e })), ...rec].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
-      const pic = { seq: ++M.seq, at, space: { id: "mac", name: "Whole Mac", folder: "/", always: core.always.has("mac"), agents: [] },
+      const pic = { seq: ++M.seq, at, space: { id: "mac", name: "Init", folder: "/", always: core.always.has("mac"), agents: [] },
         files, outside: [], procs: [...M.procs.values()].map(p => ({ ...p })), alerts: M.alerts.map(a => ({ ...a })), unseen: M.alerts.length, hidden_reads: M.hidden, missed: 0 };
       M.pics.push(pic);
       for (const w of core.waiting.splice(0)) if (!w.drop) w.answer();
@@ -641,13 +641,13 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
         if (rest[0] !== "--space" || !rest[1]) return bad(usage, "");
         // ((FP) Half a change, as the engine's command line refuses it (its usage); a terminal on the socket the same.)
         if (rest.length !== 2 && !(rest.length === 5 && rest[2] === "--terminal" && rest[3] && ["on", "off"].includes(rest[4]))) return bad(usage, "");
-        if (rest[1] !== "mac") return bad("only Whole Mac tracks terminals: --space mac", "a space of Herdr's records its own terminals");
+        if (rest[1] !== "mac") return bad("only Init tracks terminals: --space mac", "a space of Herdr's records its own terminals");
         if (rest.length === 5 && !/^[A-Za-z0-9._:-]{1,256}$/.test(rest[3])) return bad("not a terminal's address", "a terminal as `hc ls --json` names it (its address: letters, digits and . _ : -)");
         if (core.mode === "no_engine") return later(err("no_engine", "comet-core serve isn't running", "start it: comet-core serve"));
-        if (core.noMac) return later(err("no_space", "no Whole Mac here: one of Herdr's own spaces has the id mac", "Whole Mac stands aside for it, and that space records its own terminals"));
+        if (core.noMac) return later(err("no_space", "no Init here: one of Herdr's own spaces has the id mac", "Init stands aside for it, and that space records its own terminals"));
         if (rest.length === 5) {
           const t = rest[3];
-          if (rest[4] === "on" && !core.tracks.includes(t) && core.tracks.length >= 64) return bad("Whole Mac tracks 64 terminals at most", "stop tracking one first: comet-core track --space mac --terminal T off");
+          if (rest[4] === "on" && !core.tracks.includes(t) && core.tracks.length >= 64) return bad("Init tracks 64 terminals at most", "stop tracking one first: comet-core track --space mac --terminal T off");
           core.tracks = core.tracks.filter(x => x !== t); if (rest[4] === "on") core.tracks.push(t);
         }
         return later(ok({ kind: "track", space: "mac", terminals: [...core.tracks], ...(core.trackWhy !== undefined ? { why: core.trackWhy } : {}) }));
