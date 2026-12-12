@@ -16,5 +16,11 @@
  ["FIX-15 (2) the move's drawing never noted", "rowmove.js", "    if (now > this.movedAt) this.movedAt = now;\n", ""],
  ["FIX-16 (2) the waves wait four times as long", "rowmove.js", "export const MOVE_MOST = 2 * LATER_MS;", "export const MOVE_MOST = 8 * LATER_MS;"],
  ["FIX-17 (3) a deleted name crossed out again", "treedraw.js", "      t = t.whitespace_nowrap().text_size(NAME_SIZE * z).font_weight(r.bold ? 700 : 500).text_color(c.name).child(name);", "      t = t.whitespace_nowrap().text_size(NAME_SIZE * z).font_weight(r.bold ? 700 : 500).text_color(c.name).child(name);\n      if (r.gone) t = t.line_through();"],
- ["FIX-18 (3) a deleted row without its ✕", "treedraw.js", "r.sens ? ICONS.alert : r.gone ? ICONS.close : r.did", "r.sens ? ICONS.alert : r.gone ? null : r.did"]
+ ["FIX-18 (3) a deleted row without its ✕", "treedraw.js", "r.sens ? ICONS.alert : r.gone ? ICONS.close : r.did", "r.sens ? ICONS.alert : r.gone ? null : r.did"],
+ ["FIX-19 (4) the ring 12 U out again", "draw.js", "const ringOf = (k, r, q, bw) => k(0, 0, 2 * r + (2 * RING_GAP + bw) / q).border(bw);", "const ringOf = (k, r, q, bw) => k(0, 0, 2 * r + 12 * U).border(bw);"],
+ ["FIX-20 (4) the ring's gap the old 6 px", "draw.js", "export const RING_GAP = 4.5, RING_W = 2.6,", "export const RING_GAP = 6, RING_W = 2.6,"],
+ ["FIX-21 (4) the ring 3 U wide again", "draw.js", "RING_W = 2.6, RING_HOT = 3.4,", "RING_W = 3.75, RING_HOT = 3.4,"],
+ ["FIX-22 (4) the alerted head's ring at its old place", "draw.js", "if (c.alert) kids.push(ringOf(k, r, q, RING_W).border_color(RED));", "if (c.alert) kids.push(k(0, 0, 2 * r + 10 * U).border(Math.max(1, 2 * U * q)).border_color(RED));"],
+ ["FIX-23 (4) the ring under the pointer no wider", "draw.js", "Math.max(RING_LEAST, hot ? RING_HOT : RING_W)", "Math.max(RING_LEAST, RING_W)"],
+ ["FIX-24 (4) the picked ring no wider", "draw.js", "ringOf(k, r, q, ring ? RING_HOT : RING_W).border_color(WHITE)", "ringOf(k, r, q, RING_W).border_color(WHITE)"]
 ]
