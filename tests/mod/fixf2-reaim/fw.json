@@ -1,0 +1,14 @@
+[
+ [
+  "comment only (must survive)",
+  "main.js",
+  "// ((FIXF-2, item 55 and N5) Any hover's words, as the chips' since MOTION:",
+  "// ((FIXF-2, item 55 and N5) Any hover's words, as the chips' since MOTION did:"
+ ],
+ [
+  "FW63 the ✕ not at the row's end (re-aimed FIXF-2)",
+  "draw.js",
+  "      .when(Boolean(stop), el => el.child(macStopX(p.id, stop.terminal, act)))\n      .when(typeof o.fade",
+  "      .when(typeof o.fade"
+ ]
+]

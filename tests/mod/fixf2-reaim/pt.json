@@ -1,0 +1,14 @@
+[
+ [
+  "comment only (must survive)",
+  "main.js",
+  "// ((FIXF-2, item 55 and N5) Any hover's words, as the chips' since MOTION:",
+  "// ((FIXF-2, item 55 and N5) Any hover's words, as the chips' since MOTION did:"
+ ],
+ [
+  "PT54 comet rows without their fade (re-aimed FIXF-2)",
+  "draw.js",
+  ".when(typeof o.fade === \"function\", el => el.opacity(Math.max(0, Math.min(1, o.fade(\"proc\", String(p.id))))).transition(\"opacity\", POINT_FADE));",
+  ".when(typeof o.fade === \"function\", el => el.opacity(Math.max(0, Math.min(1, o.fade(\"proc\", String(p.id)))))));"
+ ]
+]

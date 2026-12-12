@@ -1,0 +1,20 @@
+[
+ [
+  "comment only (must survive)",
+  "main.js",
+  "// ((FIXF-2, item 55 and N5) Any hover's words, as the chips' since MOTION:",
+  "// ((FIXF-2, item 55 and N5) Any hover's words, as the chips' since MOTION did:"
+ ],
+ [
+  "P4-15 the wide idle hint without the video's second words (re-aimed FIXF-2)",
+  "main.js",
+  "    : [[\"scroll \\u2195\", \"the list\"], [\"hover\", \"a row: its full name here\"]])];",
+  "    : [[\"scroll \\u2195\", \"the list\"]])];"
+ ],
+ [
+  "P4-16 below wide the strip's words after the row's (re-aimed FIXF-2)",
+  "main.js",
+  "? [[\"scroll \\u2195\", \"the list\"], [\"hover\", \"a strip to slide its Inspector out\"]]",
+  "? [[\"scroll \\u2195\", \"the list\"], [\"hover\", \"a row: its full name here\"], [\"hover\", \"a strip to slide its Inspector out\"]]"
+ ]
+]

@@ -1,0 +1,14 @@
+[
+ [
+  "comment only (must survive)",
+  "main.js",
+  "// ((FIXF-2, item 55 and N5) Any hover's words, as the chips' since MOTION:",
+  "// ((FIXF-2, item 55 and N5) Any hover's words, as the chips' since MOTION did:"
+ ],
+ [
+  "P2-38 (re-aimed FIXF-2: HEAD_U, the video's place) the heads a column down the cables",
+  "flow.js",
+  "export const HEAD_U = 0.875, HEAD_U_NARROW = 0.84375;",
+  "export const HEAD_U = 0.6, HEAD_U_NARROW = 0.84375;"
+ ]
+]
