@@ -185,3 +185,23 @@ if (on(2)) {
   assert(later === null || later.y === P2.at.get("zz.txt").y, `then it moves with it (${JSON.stringify(later)})`);
   pass(`(2) a ripple's waves (ten new folders under src/, 40 ms apart) never hold the list still: the rows below moved ${moved - first} ms after the first came in; rowmove.js drawn only at the waves moves the kept rows at ${movedAt} ms (MOVE_MOST ${RM.MOVE_MOST}), and after a quiet spell a new row is waited for again`);
 }
+
+// ---- 3. a deleted file's name drawn as the videos draw it (real-wide at 4.0 s: `4913` plain with its ✕; 27 at 17-19 s:
+// `old.js` plain in the tree and the files Inspector): no line through it anywhere, its ✕ kind icon at the row's right end
+if (on(3)) {
+  const at = T0, gone = at - 400;
+  const pic = picOf(at, [proc("v1", "vim", [["src/a.rs", "write", at - 300], ["src/4913", "gone", gone]])],
+    [file("src/a.rs", [["v1", "write", 1, at - 300]]), { path: "src/4913", did: "gone", last: gone, gone, score: 1, who: [["v1", "gone", 1, gone]] }]);
+  const w = await treeWorld({ pics: [pic], history: 300 }), m = w.monitor(), t = w.tree();
+  const row = w.byId("row:src/4913");
+  assert(row && m.L.row.get("src/4913")?.gone, `the deleted file's row drawn (${m.L.rows.map(r => r.key)})`);
+  const inside = n => t.all.filter(x => x !== n && w.ancestors(x, t).includes(n));
+  const named = inside(row).find(x => x.kind === "div" && (x.kidsResolved ?? []).some(c => typeof c === "string" && c.includes("4913")));
+  assert(named && !op(named, "line_through"), "its name plain in the tree, no line through it");
+  assert(inside(row).some(x => op(x, "src")?.[1] === LK.ICON.close), "its ✕ kind icon on its row");
+  const frow = w.byId("files-row:src/4913");
+  assert(frow, `its row in the files Inspector (${w.ids(x => x.startsWith("files-row:")).join(" ")})`);
+  assert(!t.all.some(n => op(n, "line_through")), "nothing crossed out anywhere (the tree, the Inspectors)");
+  noErrors(w);
+  pass("(3) a deleted file's name drawn plain, as the videos draw it, with its ✕ kind icon on its row; nothing crossed out anywhere");
+}

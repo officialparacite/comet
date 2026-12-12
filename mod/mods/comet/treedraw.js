@@ -190,8 +190,9 @@ function rowEl(r, above, V, picked, fade = null, life = { level: 1, ms: 0, dying
       // ((P2, item 1) In the list the name's line is the box's height, so its letters sit in the box's middle (baseline
       // 15.7 px in 22, the video's), clear of the meter under them; outside the life div: light whatever its life.)
       let t = V.list ? div().absolute().left(NAME_X * z).top(0).h(h).line_height(`${h}px`) : div().absolute().left(NAME_X * z).top(mid - NAME_SIZE * z * 0.65);
+      // ((FIX, item 3) A deleted file's or folder's name plain, as the videos draw it (real-wide at 4.0 s `4913`, 27 at 17-19 s
+      // `old.js`): its ✕ kind icon at the right end says it (kindIcon).)
       t = t.whitespace_nowrap().text_size(NAME_SIZE * z).font_weight(r.bold ? 700 : 500).text_color(c.name).child(name);
-      if (r.gone) t = t.line_through();
       (V.list ? words : parts).push(t);
     }
     // ((R2F-b, video 25 at 23 s) Several kinds done to a file (the list's rows, R.kinds: [{k, color}], its own kind

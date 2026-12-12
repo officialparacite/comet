@@ -4740,8 +4740,9 @@ if (on()) {
   pass("(verify #79's b half, on the tree) Esc while a preset's name is typed cancels the typing and keeps the window (the window's own key context, declared only while naming), nothing written; Esc otherwise Herdr's close; a click on a saved preset sets it; [ and ] typed into a name, no preset stepped, no key named on the hint line");
 }
 
-// ---- 57. (X's b parts of verify #4 and #23, on the tree) a deleted file or folder (gone: a time, or true) crossed out
-// ---- while the picture has it: its row's name drawn with a line through it; the others not. (Not moved: #23's 100,000+
+// ---- 57. (X's b parts of verify #4 and #23, on the tree; (FIX) re-aimed to the videos: real-wide at 4.0 s draws `4913`
+// ---- plain, 27 at 17-19 s `old.js`) a deleted file or folder (gone: a time, or true) while the picture has it: its row's
+// ---- name plain (no line through it), its ✕ kind icon at the right end; the others not ✕. (Not moved: #23's 100,000+
 // ---- and "not counted" badges, comet-core's counts of folded folders, which the tree draws no number for: round 2's
 // ---- engine sends exact paths and `ls` listings; b2y-notes.md.) (moved from verify #4 L141-377 and #23 L1317-1391) ----
 if (on()) {
@@ -4753,19 +4754,20 @@ if (on()) {
     { path: "gonedir/g.rs", gone: FAM.at - 2000 });
   const w = await tw({ pics: [FB], size: [2000, 1300], claim: true }), m = w.monitor();
   await w.frame(); await w.frame(16);
+  const srcsOf = k => { const n = w.byId(`row:${k}`), t = w.tree(); return n ? t.all.filter(x => x !== n && w.ancestors(x, t).includes(n)).map(x => op(x, "src")?.[1]).filter(Boolean) : []; };
   const nameOf = k => { const n = w.byId(`row:${k}`); assert(n, `row ${k} drawn`); const t = w.tree(); return t.all.find(x => x.kind === "div" && w.ancestors(x, t).includes(n) && x.kidsResolved.some(c => typeof c === "string" && c.length > 0) && !S.idOf(x)) ?? null; };
   for (const k of ["old", "older", "gonedir", "gonedir/g.rs"]) {
     assert(m.L.row.get(k)?.gone, `${k}: a deleted row (${JSON.stringify(m.L.row.get(k)?.gone)})`);
     showRow(m, k); await w.frame();
-    assert(has(nameOf(k), "line_through"), `${k} (deleted) crossed out`);
+    assert(!has(nameOf(k), "line_through") && srcsOf(k).includes(w.mod.look.ICON.close), `${k} (deleted): its name plain, its ✕ kind icon (${srcsOf(k).length} icons)`);
   }
-  for (const k of ["src/a.rs", "src/b.rs", "src", "Cargo.toml"]) { showRow(m, k); await w.frame(); assert(!has(nameOf(k), "line_through"), `${k} not crossed out`); }
+  for (const k of ["src/a.rs", "src/b.rs", "src", "Cargo.toml"]) { showRow(m, k); await w.frame(); assert(!has(nameOf(k), "line_through") && !srcsOf(k).includes(w.mod.look.ICON.close), `${k} (live): plain, no ✕`); }
   // The picture without them: the rows go (Row life), nothing crossed out is left.
   const p = JSON.parse(JSON.stringify(FAM)); p.seq = FB.seq + 1;
   w.core.push(p); await w.frame(); await w.frame(16); await w.frame(12000);
-  assert(!w.tree().all.some(n => has(n, "line_through")), "once the picture no longer has them, nothing crossed out");
+  assert(!w.tree().all.some(n => has(n, "line_through")), "nothing crossed out, ever");
   noErrors(w);
-  pass("(X's b parts of verify #4 and #23, on the tree) a deleted file or folder (gone a time or true) crossed out on its row while the picture has it, a live one not; gone with the picture");
+  pass("(X's b parts of verify #4 and #23, on the tree; (FIX) the videos' look) a deleted file or folder (gone a time or true) drawn plain with its ✕ kind icon while the picture has it, a live one with no ✕; nothing ever crossed out");
 }
 
 // ---- 58. (tree.mjs 11's kept parts, on round 2's tree) a row's look: a faint fill and a frame in its toucher's colour,
