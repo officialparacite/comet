@@ -4359,7 +4359,7 @@ if (on()) {
   const moreIds = m.overItems().map(x => x.id);
   assert.equal(moreIds.indexOf("top-look") + 1, moreIds.indexOf("top-gear"), "the … menu's Look row right before the gear's");
   await w.hover(await w.viaMore("top-look"));
-  assert.equal(m.H?.text, "The look", "its words: The look");
+  assert.deepEqual([m.H?.text, m.H?.click], ["The look", "the menu"], "its words: The look \u00b7 click: the menu (the \u2026 row's own, as the old button's)");
   await w.click("top-overflow");
   const overlays = w.h.overlays.length;
   await w.click(await w.viaMore("top-look"));
