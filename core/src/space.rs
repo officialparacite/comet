@@ -568,9 +568,8 @@ pub struct Watched {
     /// most once a second (Engine::look_again; E10d: the watcher drops
     /// events only while the engine has fallen behind).
     pub missed_seen: (u64, Option<i64>),
-    /// The newest second a touch counted in (its circle's `last30`), or
-    /// LAST30 before the wall clock's when a step back left it more than
-    /// that ahead (tick_wall; E10e).
+    /// The newest second a touch counted in (its circle's `last30`): ahead
+    /// of the wall clock after a step back (due_after; E10f).
     pub last_sec: i64,
     /// When what its pictures show by time alone changes next, after the
     /// seq last moved (`due_after`; E10d): the tick counts a seq then.
@@ -720,20 +719,10 @@ impl Watched {
     /// correction can step back: a slot before the last one counted is a
     /// new one, so seq keeps growing (at most once a tenth all the same).
     /// A due worked out on the clock before the step counts a seq then, so
-    /// the next is worked out on this one (E10d). A step that leaves the
-    /// newest touch more than LAST30 ahead of the clock leaves the touches
-    /// before it out of `last30` until the clock catches up with them (an
-    /// hour back: an hour), so they arm no second: `last_sec` goes LAST30
-    /// behind the clock, and a touch after the step arms its seconds as
-    /// ever (E10e: the review of E10d, its finding 1: else a second's seq
-    /// each second, nothing new in it, for as long as the step). Looked at
-    /// every tick, not only at the step's: the merger lets the lines
-    /// stamped just before a step out up to its window after (merge.rs).
+    /// the next is worked out on this one (E10d), and a step that leaves
+    /// the newest touch more than LAST30 ahead of the clock counts each
+    /// touch's seconds as the clock comes to them (`due_after`; E10f).
     pub fn tick_wall(&mut self, procs: &Procs, now: i64) {
-        let sec = now.div_euclid(NS_PER_S);
-        if self.last_sec > sec.saturating_add(LAST30) {
-            self.last_sec = sec - LAST30;
-        }
         if self.bumped.is_some_and(|b| now.div_euclid(SEQ_NS) < b) {
             if self.due.is_some() {
                 self.dirty = true;
@@ -752,10 +741,22 @@ impl Watched {
     /// after it ended (its circle may leave the picture then), the earliest
     /// of them. None: nothing does. A touch past the 35-minute window isn't
     /// one (the mod ages its rows on its own clock), nor a deleted box past
-    /// its GONE_NS (the upkeep counts it, `purge_spots`).
+    /// its GONE_NS (the upkeep counts it, `purge_spots`). After a wall
+    /// clock stepped back so far that the newest touch is more than LAST30
+    /// ahead of it (an NTP step: the touches before it are ahead of the
+    /// clock, out of `last30` until it comes to them), `last30` goes by the
+    /// live circles' own seconds (`back_due`): the next second while one is
+    /// in the window, else the second the earliest one ahead comes into it
+    /// (an hour back: an hour on), else none (E10f: the review of E10e, its
+    /// findings 1-2; E10d counted a seq each second for as long as the
+    /// step, nothing new in most, and E10e's clamp of `last_sec` left some
+    /// touches in `last30` for good). 30 s ahead or less, as before.
     pub fn due_after(&self, procs: &Procs, now: i64) -> Option<i64> {
         let sec = now.div_euclid(NS_PER_S);
-        let mut due = (sec < self.last_sec.saturating_add(LAST30)).then(|| (sec + 1) * NS_PER_S);
+        let mut due = match self.last_sec > sec.saturating_add(LAST30) {
+            true => self.back_due(sec),
+            false => (sec < self.last_sec.saturating_add(LAST30)).then(|| (sec + 1) * NS_PER_S),
+        };
         for c in self.circles.iter().filter(|c| !c.dead) {
             for &p in &c.procs {
                 // Shown while now - end <= KEEP_NS (Procs::shown), so no
@@ -767,6 +768,29 @@ impl Watched {
             }
         }
         due
+    }
+
+    /// `due_after`'s `last30` due while the newest touch is more than
+    /// LAST30 ahead of second `sec`: the next second if a live circle has a
+    /// touch in its `last30` now (second `sec` or the 29 before: it moves
+    /// on a bucket, or leaves), else the second its earliest touch ahead
+    /// of the clock comes into it, else None. The seconds as pictures read
+    /// them (`secs`); one whose touches were undone shows none.
+    fn back_due(&self, sec: i64) -> Option<i64> {
+        let mut ahead: Option<i64> = None;
+        for c in (0..self.circles.len()).filter(|&c| !self.circles[c].dead) {
+            for (s, r, w) in self.secs(c) {
+                if r == 0 && w == 0 {
+                    continue;
+                }
+                if s > sec {
+                    ahead = Some(ahead.map_or(s, |a| a.min(s)));
+                } else if sec - s < LAST30 {
+                    return Some((sec + 1) * NS_PER_S);
+                }
+            }
+        }
+        ahead.map(|s| s * NS_PER_S)
     }
 
     /// Does process `p` stand for a circle here?
@@ -991,7 +1015,6 @@ impl Watched {
         let (read, read_out) = count(|a| &a.read);
         let (written, written_out) = count(|a| &a.written);
         let mut boxes = Cow::Borrowed(&past.boxes);
-        let mut secs = Agg { secs: past.secs.clone(), ..Agg::default() };
         for s in &live {
             let b = boxes.to_mut();
             for (&k, &(n, t)) in &s.agg.boxes {
@@ -999,18 +1022,29 @@ impl Watched {
                 e.0 += n;
                 e.1 = e.1.max(t);
             }
-            for &(sec, r, w) in &s.agg.secs {
-                secs.bump(sec, r, w);
-            }
         }
         View {
-            secs: secs.secs,
+            secs: self.secs(c),
             boxes,
             read: read + past.gone.read as usize,
             written: written + past.gone.written as usize,
             read_out: read_out + past.gone.read_out,
             written_out: written_out + past.gone.written_out,
         }
+    }
+
+    /// Circle `c`'s touches per second as its pictures' `last30` reads them
+    /// (`view`, `back_due`): its ended processes' and its running ones'
+    /// together, the newest SECS seconds, oldest first.
+    fn secs(&self, c: usize) -> VecDeque<(i64, u32, u32)> {
+        let circle = &self.circles[c];
+        let mut secs = Agg { secs: circle.past.secs.clone(), ..Agg::default() };
+        for s in circle.procs.iter().filter_map(|p| self.shares.get(p)).filter(|s| s.circle == c) {
+            for &(sec, r, w) in &s.agg.secs {
+                secs.bump(sec, r, w);
+            }
+        }
+        secs.secs
     }
 
     // ------------------------------------------------------------ boxes

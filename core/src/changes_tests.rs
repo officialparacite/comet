@@ -1958,12 +1958,31 @@ const TEN_H: i64 = 10 * 3_600_000;
 /// merge.rs). The space, the picture held and cat, to go on, and the
 /// answers on the new clock.
 fn stepped_back(back: i64, secs: i64, late: Option<i64>) -> (S, Held, crate::event::Proc, Vec<Answer>) {
+    stepped_back_with(back, secs, None, false, |s, cat, k, _| {
+        if let (1, Some(at)) = (k, late) {
+            s.open(at, cat, "/w/p/src/b.rs", false);
+        }
+    })
+}
+
+/// `stepped_back`, with cat's read of src/b.rs at `early` (ms, on the old
+/// clock, before its read at 10 h), cat ending 50 ms after its read at 10 h
+/// if `ends` (its seconds then its circle's past, no running process's
+/// part), and `each(s, cat, k, ms)`: what comes before serve's step k on
+/// the new clock, at `ms` (taken before that step's tick; E10f).
+fn stepped_back_with(back: i64, secs: i64, early: Option<i64>, ends: bool, mut each: impl FnMut(&mut S, &crate::event::Proc, i64, i64)) -> (S, Held, crate::event::Proc, Vec<Answer>) {
     let mut e = crate::rules_tests::engine();
     e.live = true;
     let mut s = S::with(e);
     let cat = family(&mut s, "cat");
+    if let Some(at) = early {
+        s.open(at, &cat, "/w/p/src/b.rs", false);
+    }
     s.e.tick((TEN_H - 100) * NS_PER_MS);
     s.open(TEN_H, &cat, "/w/p/src/a.rs", false);
+    if ends {
+        s.exit(TEN_H + 50, &cat);
+    }
     // (No upkeep: live, it would end the shells that went silent and whose
     // pids aren't running here, a count due 5 s on, as the machine has them.)
     s.e.tick((TEN_H + 100) * NS_PER_MS);
@@ -1975,10 +1994,8 @@ fn stepped_back(back: i64, secs: i64, late: Option<i64>) -> (S, Held, crate::eve
     let from = TEN_H + 500 - back;
     let mut out = Vec::new();
     for k in 0..=secs * 10 {
-        if let (1, Some(at)) = (k, late) {
-            s.open(at, &cat, "/w/p/src/b.rs", false);
-        }
         let ms = from + k * 100;
+        each(&mut s, &cat, k, ms);
         if let Some((n, _)) = answered(&mut s, &h, ms) {
             out.push((ms, shown(&n) != shown(&h), cat_reads(&n)));
             h = n;
@@ -2035,8 +2052,10 @@ fn e10e_a_wall_clock_stepped_back_30_s_or_less_counts_as_before() {
     // the step (its picture's last30 empty), then each second until the
     // read is 30 s old, the seconds before it comes back with nothing new
     // in them (2 s back: one; 30 s back: 29). 31 s ahead or more, the step
-    // counts its seq and nothing more by time alone: the read comes back
-    // into last30 at the next picture made for another reason (none here).
+    // counts its seq, then none until the read comes back into last30,
+    // then one each second until it's 30 s old, each with something new
+    // (E10f: the review of E10e, its finding 2; E10e: the step's seq
+    // alone, the read never shown).
     let as_before = |from: i64| -> Vec<Answer> {
         let mut v = vec![(from, true, vec![0; 30])];
         let mut ms = (from.div_euclid(1_000) + 1) * 1_000;
@@ -2056,5 +2075,140 @@ fn e10e_a_wall_clock_stepped_back_30_s_or_less_counts_as_before() {
     assert_eq!(out.len(), 61);
     // 31.5 s back: from 9:59:29.0, the read 31 s ahead.
     let (.., out) = stepped_back(31_500, 70, None);
-    assert_eq!(out, [(TEN_H - 31_000, true, vec![0; 30])], "31 s ahead: the step's seq alone");
+    let back: Vec<Answer> = std::iter::once((TEN_H - 31_000, true, vec![0; 30]))
+        .chain((0..=30).map(|i| (TEN_H + i * 1_000, true, one_read(TEN_H / 1_000, TEN_H + i * 1_000))))
+        .collect();
+    assert_eq!(out, back, "31 s ahead: the step's seq, then the read as it comes back");
+}
+
+// ------------------------------------- E10f: the review of E10e, findings 1-2
+
+/// cat's last30 reads at `ms` for one read in each second of `reads`.
+fn reads_at(reads: &[i64], ms: i64) -> Vec<u64> {
+    let mut v = vec![0; 30];
+    for &r in reads {
+        for (b, n) in one_read(r, ms).into_iter().enumerate() {
+            v[b] += n;
+        }
+    }
+    v
+}
+
+/// The answers to a waiting caller for one read in second `read`, from a
+/// seq at `from` (ms) until the read leaves last30: one each whole second,
+/// the read a bucket further on in each, none in the last (30 s old).
+fn drains(from: i64, read: i64) -> Vec<Answer> {
+    let mut v = vec![(from, true, one_read(read, from))];
+    for sec in from.div_euclid(1_000) + 1..=read + 30 {
+        v.push((sec * 1_000, true, one_read(read, sec * 1_000)));
+    }
+    v
+}
+
+#[test]
+fn e10f_a_read_taken_with_the_steps_first_tick_moves_through_last30() {
+    // (The review of E10e, its finding 1) The wall clock steps back an
+    // hour, and a read on the new clock is taken with the step's first tick
+    // (serve's step takes the merger's lines, then ticks): the step's seq
+    // shows it in its newest bucket, a seq each second moves it on, the
+    // last at 30 s with last30 empty, then nothing in the 2 minutes (a.rs
+    // is an hour ahead). The same with the read taken beside a late line
+    // stamped on the old clock before the second tick (b.rs's box, its
+    // touch an hour ahead too). E10e: the step's seq (or the late line's)
+    // alone, the read left in its newest bucket for good: its clamp of
+    // last_sec, set from the clock, forgot the read's seconds.
+    let from = TEN_H + 500 - 3_600_000;
+    let (.., out) = stepped_back_with(3_600_000, 120, None, false, |s, cat, k, ms| {
+        if k == 0 {
+            s.open(ms - 30, cat, "/w/p/README.md", false);
+        }
+    });
+    assert_eq!(out, drains(from, from / 1_000), "a read 30 ms before the step's first tick");
+    let (.., out) = stepped_back_with(3_600_000, 120, None, false, |s, cat, k, ms| {
+        if k == 1 {
+            s.open(TEN_H + 470, cat, "/w/p/src/b.rs", false);
+            s.open(ms - 30, cat, "/w/p/README.md", false);
+        }
+    });
+    let mut want = vec![(from, true, vec![0; 30])];
+    want.extend(drains(from + 100, from / 1_000));
+    assert_eq!(out, want, "a read beside a late line, before the second tick");
+    // A close counted between the step and its first tick (serve's
+    // answer_closed, count_now; the events missed grown here) works its due
+    // out on the new clock as a tick does: its seq, then nothing in the 2
+    // minutes. E10e: a seq with nothing new a second on (worked out on the
+    // newest touch, before the tick's clamp).
+    let (.., out) = stepped_back_with(3_600_000, 120, None, false, |s, _, k, ms| {
+        if k == 0 {
+            s.e.missed += 1;
+            s.e.count_now(0, (ms - 50) * NS_PER_MS);
+        }
+    });
+    assert_eq!(out, [(from, true, vec![0; 30])], "a close before the step's first tick");
+}
+
+#[test]
+fn e10f_35_s_back_a_read_after_the_step_moves_through_last30_then_the_one_before() {
+    // (The review of E10e, its finding 1) 35 s back, the read at 10 h is
+    // 34.5 s ahead of the new clock, and a read on the new clock is taken
+    // with the step's first tick: the step's seq shows it, then a seq each
+    // second moves it on until it's 30 s old, then the read at 10 h comes
+    // back into last30 and moves through it, the last seq at 10 h + 30 s
+    // with last30 empty, then nothing. The 4 seconds between them (the new
+    // read gone, the one at 10 h not back) have nothing new: from 30 s
+    // ahead or less a touch counts as before E10e (its 30 s case has 29 of
+    // them; 6c55ac0 had these 4 too). E10e: the step's seq alone, the new
+    // read left in its newest bucket for good.
+    let from = TEN_H + 500 - 35_000;
+    let (.., out) = stepped_back_with(35_000, 75, None, false, |s, cat, k, ms| {
+        if k == 0 {
+            s.open(ms - 30, cat, "/w/p/README.md", false);
+        }
+    });
+    let mut want = drains(from, from / 1_000);
+    want.extend((1..=4).map(|i| (TEN_H - 5_000 + i * 1_000, false, vec![0; 30])));
+    want.extend(drains(TEN_H, TEN_H / 1_000));
+    assert_eq!(out, want);
+    assert_eq!(out.len(), 66);
+}
+
+#[test]
+fn e10f_reads_from_before_a_step_back_drain_from_last30() {
+    // (The review of E10e, its finding 2) Reads from before the wall clock
+    // stepped back an hour, in last30 on the new clock: cat read b.rs 1 h
+    // 10 s before 10 h, so 10 s old at the step. The step's seq shows it in
+    // bucket 19, a seq each second moves it on, the last when it's 30 s old
+    // with last30 empty, then nothing in the 2 minutes (a.rs is an hour
+    // ahead). The same with cat ended before the step (its seconds its
+    // circle's past). E10e: the step's seq alone, b.rs's read left in
+    // bucket 19 for good.
+    let from = TEN_H + 500 - 3_600_000;
+    let early = TEN_H - 3_610_000;
+    for ends in [false, true] {
+        let (.., out) = stepped_back_with(3_600_000, 120, Some(early), ends, |_, _, _, _| {});
+        assert_eq!(out, drains(from, early / 1_000), "cat ended before the step: {ends}");
+    }
+    // Reads that come back into last30: cat read b.rs 5 s before 10 h and
+    // a.rs at 10 h, and nothing comes after the step but the events missed
+    // growing at 10 h + 10.5 s on the new clock. The step's seq (last30
+    // empty), nothing for the hour, then a seq at 9:59:55 (b.rs back in the
+    // newest bucket) and one each second as both move through last30 (a.rs
+    // in from 10 h), the missed one beside them, the last at 10 h + 30 s
+    // with last30 empty, then nothing. E10e: the step's seq, then the
+    // missed one alone, both reads where they were then for good; E10d:
+    // one each second for the whole hour, nothing new in them.
+    let (.., out) = stepped_back_with(3_600_000, 3_645, Some(TEN_H - 5_000), false, |s, _, _, ms| {
+        if ms == TEN_H + 10_500 {
+            s.e.missed += 1;
+        }
+    });
+    let ten = TEN_H / 1_000;
+    let mut want = vec![(from, true, vec![0; 30])];
+    for sec in ten - 5..=ten + 30 {
+        want.push((sec * 1_000, true, reads_at(&[ten - 5, ten], sec * 1_000)));
+        if sec == ten + 10 {
+            want.push((TEN_H + 10_500, true, reads_at(&[ten - 5, ten], TEN_H + 10_500)));
+        }
+    }
+    assert_eq!(out, want, "reads that come back into last30");
 }
