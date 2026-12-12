@@ -31,6 +31,9 @@ pub const EARLY_CLOSE_NS: i64 = 2 * NS_PER_S;
 /// EXECS.
 pub const EXECS: usize = 256;
 pub const EXECS_NS: i64 = 10 * NS_PER_S;
+/// A change of the events missed alone counts a seq at most once in this
+/// long, per record (Engine::look_again; E10d).
+pub const MISSED_NS: i64 = NS_PER_S;
 
 /// A program started in the family of a terminal of a space comet records
 /// now (watched: open, or watched all the time), as the watcher saw its exec:
@@ -96,6 +99,11 @@ pub struct Engine {
     /// by id): their pictures say so (`space.open`).
     pub opened: HashSet<String>,
     pub herdr: Herdr,
+    /// Herdr's terminals open now (not gone), by index: the space's own
+    /// that `look` hashes at every tick. Herdr's list keeps every terminal
+    /// it ever had (herdr.rs), so walking it all made a tick cost more the
+    /// longer serve ran (the review of E10c, its finding 2).
+    open_terms: Vec<usize>,
     pub platform: Platform,
     pub home: String,
     pub tmp: String,
@@ -196,11 +204,13 @@ impl Engine {
         let library = Places::new(&c.settings.library, &c.home, &c.tmp);
         let sensitive = Places::new(&c.settings.sensitive, &c.home, &c.tmp);
         let procs = Procs::new(&c.herdr.terminals);
+        let open_terms = open_terms(&c.herdr);
         Engine {
             settings: c.settings,
             always: c.always,
             opened: HashSet::new(),
             herdr: c.herdr,
+            open_terms,
             platform: c.platform,
             home: c.home,
             tmp: c.tmp,
@@ -362,6 +372,7 @@ impl Engine {
                 t.gone = true;
             }
         }
+        self.open_terms = open_terms(&self.herdr);
         for p in self.procs.set_terminals(&self.herdr.terminals) {
             self.moved(p);
         }
@@ -376,21 +387,24 @@ impl Engine {
 
     /// What a picture of record `w` carries from outside the record,
     /// hashed: its inputs (whether the space is watched all the time and
-    /// open, what the watcher missed since its monitor opened, the trail's
-    /// length) and what it shows of Herdr (the space's name and folder, and
-    /// each terminal of the space or that a process of its circles runs in,
-    /// as Whole Mac's tracked ones or one moved to another space: address,
-    /// tab, agent, space, when it was made, gone; a process Whole Mac keeps
-    /// as it was shows its tab then). The record's own changes mark it as
-    /// they happen; these are counted by `look_again` (E10c).
+    /// open, the trail's length) and what it shows of Herdr (the space's
+    /// name and folder, and each terminal of the space open now or that a
+    /// process of its circles runs in, as Whole Mac's tracked ones or one
+    /// moved to another space: address, tab, agent, space, when it was
+    /// made, gone; a process Whole Mac keeps as it was shows its tab then).
+    /// A terminal of the space that closes leaves the set (the space's
+    /// agents lose it); a closed one changes no more, so it isn't walked
+    /// (`open_terms`). The record's own changes mark it as they happen;
+    /// these are counted by `look_again` (E10c), and so are the events
+    /// missed, at most once a second (E10d).
     fn look(&self, w: &Watched) -> u64 {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         let i = self.inputs(w.space, None);
-        (i.always, i.open, i.missed.saturating_sub(w.missed_at_open), i.trail).hash(&mut h);
+        (i.always, i.open, i.trail).hash(&mut h);
         let sp = &self.herdr.spaces[w.space];
         (&sp.name, &sp.folder).hash(&mut h);
-        let mut terms: Vec<usize> = (0..self.herdr.terminals.len()).filter(|&t| self.herdr.terminals[t].space == Some(w.space)).collect();
+        let mut terms: Vec<usize> = self.open_terms.iter().copied().filter(|&t| self.herdr.terminals[t].space == Some(w.space)).collect();
         for c in w.circles.iter().filter(|c| !c.dead && !c.outsider) {
             terms.extend(c.procs.iter().filter(|p| !w.kept.contains_key(p)).filter_map(|&p| self.procs.list[p].terminal));
         }
@@ -407,12 +421,24 @@ impl Engine {
     /// record whose look changed since it was last looked at is marked
     /// changed, so a caller holding its newest picture (built once for its
     /// seq, `next --changes`) gets the next at once, its head new (E10c).
-    fn look_again(&mut self) {
+    /// The events the watcher missed since its monitor opened count when
+    /// they changed and the last seq they counted is MISSED_NS old (or the
+    /// clock stepped back past it): the watcher drops events only while
+    /// the engine has fallen behind, which then grow at every tick, and
+    /// each seq is a new picture built for each monitor (the review of
+    /// E10c, its finding 1). The first counts at once, the newest in the
+    /// end (a second on at most).
+    fn look_again(&mut self, now: i64) {
         for i in 0..self.watched.len() {
             let look = self.look(&self.watched[i]);
+            let missed = self.missed.saturating_sub(self.watched[i].missed_at_open);
             let w = &mut self.watched[i];
             if w.look != look {
                 w.look = look;
+                w.changed();
+            }
+            if missed != w.missed_seen.0 && w.missed_seen.1.is_none_or(|t| now < t || now - t >= MISSED_NS) {
+                w.missed_seen = (missed, Some(now));
                 w.changed();
             }
         }
@@ -498,6 +524,8 @@ impl Engine {
         if let Some(w) = self.watched_mut(space) {
             w.opened = at;
             w.missed_at_open = missed;
+            // Its pictures say 0 from this seq on (look_again).
+            w.missed_seen.0 = 0;
             w.changed();
         }
     }
@@ -702,7 +730,7 @@ impl Engine {
         let clock = self.clock;
         if !self.live {
             for w in &mut self.watched {
-                w.tick(clock);
+                w.tick(&self.procs, clock);
             }
         }
         let now = self.hold_now(clock.max(self.ticked));
@@ -959,19 +987,20 @@ impl Engine {
     }
 
     /// Lets each watched space's `seq` count what changed by `now` (the
-    /// monitor opening, the owner looking, and whatever changed what its
-    /// pictures carry from outside its record: `look_again`). The clock
-    /// stays the newest event's. Live, `now` is the wall clock: one stepped
-    /// back still counts.
+    /// monitor opening, the owner looking, whatever changed what its
+    /// pictures carry from outside its record: `look_again`, and what they
+    /// show by time alone once its due time passed: Watched::tick). The
+    /// clock stays the newest event's. Live, `now` is the wall clock: one
+    /// stepped back still counts.
     pub fn tick(&mut self, now: i64) {
         self.ticked = self.ticked.max(now);
-        self.look_again();
+        self.look_again(now);
         let live = self.live;
         for w in &mut self.watched {
             if live {
-                w.tick_wall(now);
+                w.tick_wall(&self.procs, now);
             } else {
-                w.tick(now);
+                w.tick(&self.procs, now);
             }
         }
         if !self.early_order.is_empty() || !self.ended_pending.is_empty() || !self.moved_order.is_empty() {
@@ -984,9 +1013,10 @@ impl Engine {
     /// space just closed: serve.rs answer_closed, so the `next --changes`
     /// callers waiting on it get a picture saying so at once).
     pub fn count_now(&mut self, space: usize, now: i64) {
-        self.look_again();
-        if let Some(w) = self.watched_mut(space) {
-            w.count_now(now);
+        self.look_again(now);
+        let procs = &self.procs;
+        if let Some(w) = self.watched.iter_mut().find(|w| w.space == space) {
+            w.count_now(procs, now);
         }
     }
 
@@ -1083,4 +1113,9 @@ impl Engine {
 /// symbolic link is a file of its own; a path with no `stat` is taken as one.
 fn is_file(node: Node) -> bool {
     matches!(node, Node::File | Node::Link | Node::Unknown)
+}
+
+/// The indexes of Herdr's terminals open now (Engine::open_terms).
+fn open_terms(h: &Herdr) -> Vec<usize> {
+    (0..h.terminals.len()).filter(|&t| !h.terminals[t].gone).collect()
 }

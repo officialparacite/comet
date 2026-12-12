@@ -309,11 +309,23 @@ fn serve_answers_next_with_live_pictures() {
     assert!(took < Duration::from_millis(1_500), "a picture {took:?} after the event");
     eprintln!("serve: the picture came {} ms after the event was written", took.as_millis());
     // Nothing newer: the wait runs out and the current picture comes, made now.
-    let seq = p["seq"].as_u64().unwrap().to_string();
-    let t = Instant::now();
-    let q = f.next(&["--after", &seq, "--wait", "0.5"]);
-    assert!(t.elapsed() >= Duration::from_millis(450));
-    assert_eq!(q["seq"], p["seq"]);
+    // (E10d) Time alone counts seqs too: cat's last30 moves on at each whole
+    // second for 30 s after its read, so a second that came during the wait
+    // is answered as newer, and the monitor asks again after it.
+    let mut p = p;
+    let mut tries = 0;
+    let q = loop {
+        let seq = p["seq"].as_u64().unwrap().to_string();
+        let t = Instant::now();
+        let q = f.next(&["--after", &seq, "--wait", "0.5"]);
+        if q["seq"] == p["seq"] {
+            assert!(t.elapsed() >= Duration::from_millis(450));
+            break q;
+        }
+        tries += 1;
+        assert!(tries < 4 && q["seq"].as_u64() > p["seq"].as_u64(), "{q}");
+        p = q;
+    };
     assert!(q["at"].as_i64() > p["at"].as_i64(), "at is when the answer was made");
     // Errors: a space Herdr doesn't have, one on another machine.
     let (ok, e) = f.run(&["next", "--space", "nope", "--wait", "0"]);
@@ -558,15 +570,32 @@ fn next_gives_each_circle_every_place_since_the_callers_picture() {
     };
     assert_eq!(names(&p1), [("src/a.rs".to_string(), "read".to_string())], "{p1}");
     std::thread::sleep(Duration::from_millis(250));
-    let seq1 = p1["seq"].as_u64().unwrap().to_string();
+    let seq1 = p1["seq"].as_u64().unwrap();
     f.watcher("events.pipe", second);
-    let p2 = f.next(&["--after", &seq1, "--wait", "5"]);
-    assert_eq!(names(&p2), [("src/b.rs".to_string(), "write".to_string())], "{p2}");
+    // (E10d) Time alone counts seqs too (cat's last30 moves on at each whole
+    // second after its read): the monitor asks again after the newest it
+    // has until b.rs comes, and what it got since p1 is b.rs's write alone.
+    let (mut seq, mut since1, mut tries) = (seq1, Vec::new(), 0);
+    let p2 = loop {
+        let p = f.next(&["--after", &seq.to_string(), "--wait", "5"]);
+        let got = names(&p);
+        since1.extend(got.iter().cloned());
+        seq = p["seq"].as_u64().unwrap();
+        if got.iter().any(|g| g.0 == "src/b.rs") {
+            break p;
+        }
+        tries += 1;
+        assert!(tries < 10, "no b.rs: {p}");
+    };
+    assert_eq!(since1, [("src/b.rs".to_string(), "write".to_string())], "{p2}");
     let behind = f.next(&["--after", &seq0, "--wait", "0"]);
     assert_eq!(names(&behind), [("src/a.rs".to_string(), "read".to_string()), ("src/b.rs".into(), "write".into())], "{behind}");
     assert_eq!(circle(&behind, "cat").unwrap()["skipped"], 0);
+    // No --after: the places of its own seq (since the picture before):
+    // b.rs's, or none if a second of cat's last30 counted a seq since.
     let fresh = f.next(&["--wait", "0"]);
-    assert_eq!(names(&fresh), [("src/b.rs".to_string(), "write".to_string())], "{fresh}");
+    let want = if fresh["seq"] == p2["seq"] { vec![("src/b.rs".to_string(), "write".to_string())] } else { Vec::new() };
+    assert_eq!(names(&fresh), want, "{fresh}");
     assert!(f.stop().success());
 }
 
@@ -1235,6 +1264,25 @@ fn doc_changed(f: &Fake, seq: u64) {
     f.herdr_event("doc.jsonl", json!({"jsonrpc": "2.0", "method": "event", "params": {"type": "doc", "seq": seq, "data": {}}}));
 }
 
+/// (E10d) Waits until space sp1's seq stays put: time alone counts seqs
+/// (each circle's last30 moves on at each whole second for the 30 s after
+/// the record's newest touch, a circle's count drops 5 s after an end), so
+/// a space is quiet, its monitors waiting on, 30 s after its last touch.
+/// It asks every 0.3 s (a space no call asked for in COMET_IDLE_MS, 1.5 s
+/// here, closes) and takes 1.5 s with the same seq as quiet.
+fn quiet_now(f: &Fake) {
+    let t = Instant::now();
+    let (mut seq, mut since) = (f.next(&["--wait", "0"])["seq"].clone(), Instant::now());
+    while since.elapsed() < Duration::from_millis(1_500) {
+        std::thread::sleep(Duration::from_millis(300));
+        let now = f.next(&["--wait", "0"])["seq"].clone();
+        if now != seq {
+            (seq, since) = (now, Instant::now());
+        }
+        assert!(t.elapsed() < Duration::from_secs(50), "the space never went quiet");
+    }
+}
+
 /// A `next --after` the current seq, waiting in serve: asked again while
 /// a picture newer than the one asked after was still coming (seq grows
 /// once a tenth of a second).
@@ -1298,7 +1346,10 @@ fn serve_keeps_a_space_open_until_close() {
     f.run_ok(&["seen", "--space", "sp1"]).unwrap();
     assert_eq!(opened(&f.run_ok(&["open"]).unwrap()), sp1(0));
     // A monitor's next waiting when the monitor closes: it's answered at
-    // once, its picture saying the space isn't open.
+    // once, its picture saying the space isn't open. (E10d: once the
+    // reads' last30 stopped moving on, else a second of it may answer it
+    // first.)
+    quiet_now(&f);
     let waiter = waiting_next(&f);
     let t = Instant::now();
     assert_eq!(opened(&f.run_ok(&["close", "--space", "sp1"]).unwrap()), []);
@@ -1411,7 +1462,9 @@ fn an_always_on_open_space_is_both_and_close_keeps_it_watched() {
     assert_eq!((q["space"]["open"].as_bool(), q["space"]["always"].as_bool(), q["unseen"].as_u64()), (Some(true), Some(true), Some(1)), "{}", q["space"]);
     // Closed: watched all the time still, its record (and its alert) kept,
     // and a monitor waiting on it told at once. The answer still lists it,
-    // as watched all the time and not open (no `since`).
+    // as watched all the time and not open (no `since`). (E10d: once cat's
+    // last30 stopped moving on, else a second of it may answer it first.)
+    quiet_now(&f);
     let waiter = waiting_next(&f);
     let t = Instant::now();
     let c = f.run_ok(&["close", "--space", "sp1"]).unwrap();
@@ -1886,9 +1939,24 @@ fn e10_next_changes_answers_what_changed_since_the_callers_picture() {
     assert!(p1["digest"].as_str().is_some_and(|d| d.len() == 8 && d.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())), "{}", p1["digest"]);
     assert!(circle(&p1, "cat").is_some(), "procs come whole: {p1}");
     // The socket's next with "changes": true, at the same seq: the same
-    // picture, nothing changed since.
-    let req = comet_core::proto::Request::Next { space: "sp1".into(), after: p1["seq"].as_u64(), run: p1["run"].as_u64(), wait: 0.0, unfold: vec![], changes: true };
-    let a: Value = serde_json::from_str(&comet_core::proto::ask(&f.state.join("sock"), &req, Duration::from_secs(8)).unwrap()).unwrap();
+    // picture, nothing changed since. (E10d) Unless a second of cat's
+    // last30 counted a seq between the two asks (time alone counts too):
+    // then the caller of seq0 asks again, at the newest seq, and the socket
+    // after it.
+    let mut p1 = p1;
+    let mut tries = 0;
+    let a = loop {
+        let req = comet_core::proto::Request::Next { space: "sp1".into(), after: p1["seq"].as_u64(), run: p1["run"].as_u64(), wait: 0.0, unfold: vec![], changes: true };
+        let a: Value = serde_json::from_str(&comet_core::proto::ask(&f.state.join("sock"), &req, Duration::from_secs(8)).unwrap()).unwrap();
+        if a["seq"] == p1["seq"] {
+            break a;
+        }
+        tries += 1;
+        assert!(tries < 4, "{a}");
+        let (ok, p) = f.run(&["next", "--space", "sp1", "--after", &seq0, "--run", &run0, "--wait", "0", "--changes"]);
+        assert!(ok && p["kind"] == "changes" && p["files"]["set"].as_array().unwrap().iter().any(|e| e["path"] == "src/a.rs"), "{p}");
+        p1 = p;
+    };
     assert_eq!((a["kind"].as_str(), a["seq"].as_u64(), a["at"].as_i64()), (Some("changes"), p1["seq"].as_u64(), p1["at"].as_i64()), "{a}");
     assert_eq!((a["files"]["set"].as_array().map(Vec::len), a["digest"].as_str()), (Some(0), p1["digest"].as_str()));
     // Whole pictures: no run named, another run, a seq never pictured.
@@ -1963,6 +2031,9 @@ fn e10c_a_waiting_changes_caller_gets_what_changed_beside_the_entries_at_once() 
     let lines = f.program(SHELL, f.shell_start, 4800, "/bin/cat", &[(".env", false)]);
     f.watcher("events.pipe", &lines);
     wait_for("the alert's picture", Duration::from_secs(5), || f.run(&["next", "--space", "sp1", "--wait", "0", "--changes"]).1["unseen"] == 1);
+    // (E10d) Quiet once cat's last30 stopped moving on (30 s after its
+    // read, a seq each second until then).
+    quiet_now(&f);
     let check = |f: &Fake, a: &Value, seq: u64, took: Duration| {
         assert!(took < Duration::from_secs(3), "answered after {took:?}: {a}");
         assert_eq!((a["kind"].as_str(), a["after"].as_u64()), (Some("changes"), Some(seq)), "{a}");
