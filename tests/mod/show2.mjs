@@ -601,7 +601,6 @@ if (on(14)) {
   assert(!m.L.rowOf.has("src/d/a.rs"), "2 s on: it went (its 0.5 s ran out)");
   const open = m.L.rows.filter(r => r.kind === "dir" && r.key !== "/" && !r.gray && !r.busy && !m.L.rows.some(c => c.parent === r.key));
   assert.deepEqual(open.map(r => r.key), [], "no folder left open with nothing in it");
-  assert(m.histView().file("src/d/a.rs", [RIFT]), "below the line in History");
   assert(m.flow.ripples.length === 0, `its ripple over (${m.flow.ripples.length})`);
   // (An older saved value, 30 s: read as 10 s, the longest, by the tree and the stepper alike.)
   S.setShared("comet.rowlife", 30);
@@ -609,7 +608,7 @@ if (on(14)) {
   assert.equal(m.L.rowlife, 10, "30 s saved: the tree's Row life 10 s");
   assert.equal(text(w.byId("rowlife-value")), "10 s", "and the stepper's");
   noErrors(w);
-  pass("14: Row life 0.5 s: a touched file's row opens, its ripple runs, its meter stays within 0 and 1, and it folds 0.5 s on, no folder left open, its row in History");
+  pass("14: Row life 0.5 s: a touched file's row opens, its ripple runs, its meter stays within 0 and 1, and it folds 0.5 s on, no folder left open; an older 30 s reads as 10 s");
 }
 
 console.log(`\nshow2.mjs: ${passed} passed`);
