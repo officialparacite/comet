@@ -7,6 +7,7 @@ pub mod bt;
 pub mod changes;
 pub mod engine;
 pub mod doctor;
+pub mod doctor_linux;
 pub mod err;
 pub mod folders;
 pub mod event;

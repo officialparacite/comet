@@ -263,6 +263,27 @@ struct Probing {
     asked: Instant,
     deadline: Instant,
     reply: Sender<String>,
+    /// Linux's self-test: the process whose doings are collected (and its
+    /// children's), and what they were (labels: `open`, `create-folder` ...).
+    pid: Option<i32>,
+    kinds: BTreeSet<String>,
+}
+
+/// A self-test's label for an event: its kind, a made or deleted folder or
+/// link by its node, a close by whether it changed its file.
+fn label(w: &crate::event::What) -> String {
+    use crate::event::{Node, What};
+    let node = |n: &Node| match n {
+        Node::Folder => "-folder",
+        Node::Link => "-link",
+        _ => "",
+    };
+    match w {
+        What::Create { node: n, .. } => format!("create{}", node(n)),
+        What::Unlink { node: n, .. } => format!("unlink{}", node(n)),
+        What::Close { modified, .. } => (if *modified { "close-changed" } else { "close-same" }).to_string(),
+        other => other.kind().to_string(),
+    }
 }
 
 /// An `open` (`space` None: `open` alone) or a `close` that came before
@@ -1107,6 +1128,11 @@ impl Server {
                 let before = p.gaps.missed;
                 p.gaps.see(e.seq);
                 self.engine.missed += p.gaps.missed - before;
+                for q in self.probing.iter_mut() {
+                    if q.pid.is_some_and(|pid| e.proc.pid == pid || e.proc.ppid == pid) {
+                        q.kinds.insert(label(&e.what));
+                    }
+                }
                 self.merger.push_arrived(e, at);
             }
         }
@@ -1258,7 +1284,24 @@ impl Server {
                 let _ = reply.send(self.track(&space, terminal.as_deref(), on).unwrap_or_else(|e| e.json()).to_string());
             }
             Request::Ls { path, space } => self.ls(path, space, reply),
-            Request::Probe { kind, wait } => match self.pipes.iter().position(|p| p.kind == kind && (p.reading || (paths::linux_watcher() && is_fifo(&p.path)))) {
+            Request::Probe { kind, wait, pid } if kind == "all" && pid.is_some() && paths::linux_watcher() => {
+                // The self-test: every installed watcher wanted meanwhile.
+                let deadline = now + Duration::from_secs_f64(wait.clamp(0.5, 30.0));
+                let mut first = None;
+                for (i, p) in self.pipes.iter_mut().enumerate() {
+                    if is_fifo(&p.path) {
+                        p.probe = Some(deadline);
+                        first = first.or(Some(i));
+                    }
+                }
+                match first {
+                    None => {
+                        let _ = reply.send(Error::new(Code::BadArgs, "no watcher's pipe is there").json().to_string());
+                    }
+                    Some(i) => self.probing.push(Probing { pipe: i, events_before: self.pipes[i].events, asked: now, deadline, reply, pid, kinds: BTreeSet::new() }),
+                }
+            }
+            Request::Probe { kind, wait, pid } => match self.pipes.iter().position(|p| p.kind == kind && (p.reading || (paths::linux_watcher() && is_fifo(&p.path)))) {
                 None => {
                     let e = Error::new(Code::BadArgs, format!("no watcher's pipe is read for {kind}"));
                     let _ = reply.send(e.json().to_string());
@@ -1266,7 +1309,7 @@ impl Server {
                 Some(i) => {
                     let deadline = now + Duration::from_secs_f64(wait.clamp(0.5, 30.0));
                     self.pipes[i].probe = Some(deadline);
-                    self.probing.push(Probing { pipe: i, events_before: self.pipes[i].events, asked: now, deadline, reply });
+                    self.probing.push(Probing { pipe: i, events_before: self.pipes[i].events, asked: now, deadline, reply, pid, kinds: BTreeSet::new() });
                 }
             },
         }
@@ -1649,6 +1692,19 @@ impl Server {
         for p in probing {
             let pipe = &self.pipes[p.pipe];
             let came = pipe.events > p.events_before;
+            if p.pid.is_some() {
+                // A self-test: answered at its end, with what came.
+                if now >= p.deadline {
+                    let answer = json!({"comet": 1, "kind": "probe", "watcher": "all", "came": !p.kinds.is_empty(), "kinds": p.kinds});
+                    let _ = p.reply.send(answer.to_string());
+                    for q in self.pipes.iter_mut() {
+                        q.probe = None;
+                    }
+                } else {
+                    self.probing.push(p);
+                }
+                continue;
+            }
             if came || now >= p.deadline {
                 let schema = pipe.complaint.as_ref().filter(|c| c.0 == Code::Schema).map(|c| c.1.clone());
                 let answer = json!({

@@ -140,6 +140,7 @@ esac
 
     fn command(&self, args: &[&str]) -> Command {
         let mut c = Command::new(BIN);
+        c.env("COMET_WATCHER", "eslogger");
         c.args(args)
             .env("HOME", self.root.join("home"))
             .env("TMPDIR", self.root.join("tmp"))
@@ -1145,6 +1146,7 @@ fn settings_are_never_written_in_the_current_folder() {
     std::fs::create_dir_all(&home).unwrap();
     let run = |vars: &[(&str, &Path)]| {
         let mut c = Command::new(BIN);
+        c.env("COMET_WATCHER", "eslogger");
         c.args(["settings", "rank", "recent"]).current_dir(&here).env_clear().stdin(Stdio::null());
         for (k, v) in vars {
             c.env(k, v);

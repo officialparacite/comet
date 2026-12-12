@@ -1,0 +1,33 @@
+# comet's engine: `comet-core serve`, run as the owner from login on by
+# systemd's user manager (~/.config/systemd/user/comet.service), never as
+# root. It answers the monitor and RAM on its socket
+# (~/.local/state/comet/sock) and wants a watcher only while a monitor is
+# open or a space is watched all the time.
+# It runs comet-core's installed copy, ~/.local/libexec/comet/comet-core,
+# not the build in the repo (a rebuild doesn't change what runs until
+# install-engine.sh copies it again). ~/.local/bin/comet-core links to the
+# same copy.
+# Restart=on-failure: started again when it dies (a crash, a kill), not when
+# it stopped well (TERM: logging out, `systemctl --user stop`) or ended at
+# once because another serve runs on its state folder (`running`, exit 0).
+# Its errors go to serve.err beside the socket, in a folder only the owner
+# can open (install-engine.sh makes it, mode 700); serve logs errors only,
+# never a file path, each at most once a minute, and empties the file as it
+# starts once it's over 1 MB. watch/linux/install-engine.sh installs it (no
+# sudo).
+[Unit]
+Description=comet's engine (comet-core serve)
+
+[Service]
+Type=simple
+ExecStart="%h/.local/libexec/comet/comet-core" serve
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=10
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+StandardInput=null
+StandardOutput=null
+StandardError=append:%h/.local/state/comet/serve.err
+
+[Install]
+WantedBy=default.target

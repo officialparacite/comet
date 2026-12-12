@@ -66,15 +66,15 @@ impl Options {
     }
 }
 
-fn check(name: &'static str, ok: bool, say: impl Into<String>) -> Check {
+pub(crate) fn check(name: &'static str, ok: bool, say: impl Into<String>) -> Check {
     Check { name, ok, skipped: false, say: say.into() }
 }
 
-fn skipped(name: &'static str, say: impl Into<String>) -> Check {
+pub(crate) fn skipped(name: &'static str, say: impl Into<String>) -> Check {
     Check { name, ok: false, skipped: true, say: say.into() }
 }
 
-fn mode(m: &std::fs::Metadata) -> u32 {
+pub(crate) fn mode(m: &std::fs::Metadata) -> u32 {
     m.permissions().mode() & 0o777
 }
 
@@ -925,7 +925,8 @@ fn installed_check(paths: &Paths) -> Check {
     let link = paths.bin.join("comet-core");
     let dir = libexec(paths);
     let copy = dir.join("comet-core");
-    let again = "watch/mac/install-engine.sh copies the release build there and links it";
+    let linux = paths::linux_watcher();
+    let again = if linux { "watch/linux/install-engine.sh copies the release build there and links it" } else { "watch/mac/install-engine.sh copies the release build there and links it" };
     let fail = |say: String| check("installed", false, say);
     match std::fs::symlink_metadata(&link) {
         Err(_) => return fail(format!("{} isn't there: {again}", tilde(&link, home))),
@@ -950,7 +951,7 @@ fn installed_check(paths: &Paths) -> Check {
     // Not inside a folder macOS protects, through a link above it.
     let real = std::fs::canonicalize(&dir).unwrap_or_else(|_| dir.clone());
     let home_real = std::fs::canonicalize(home).unwrap_or_else(|_| home.clone());
-    if ["Desktop", "Documents", "Downloads"].iter().any(|f| real.starts_with(home_real.join(f))) {
+    if !linux && ["Desktop", "Documents", "Downloads"].iter().any(|f| real.starts_with(home_real.join(f))) {
         return fail(format!("{} leads into ~/{}, which macOS protects: launchd may not run comet-core there", tilde(&dir, home), real.strip_prefix(&home_real).map(|p| p.display().to_string()).unwrap_or_default()));
     }
     match std::fs::symlink_metadata(&copy) {
@@ -975,6 +976,9 @@ fn installed_check(paths: &Paths) -> Check {
 }
 
 pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
+    if paths::linux_watcher() {
+        return crate::doctor_linux::doctor(paths, o);
+    }
     let me = paths::current_uid();
     let on = kinds_on(paths);
     let mut out = vec![jobs_check(paths, o, &on)];
@@ -1034,6 +1038,37 @@ pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
     out.push(errors_check(paths));
 
     // The state folder, the engine and its launch agent.
+    let (engine, status, state_ok) = engine_checks(paths);
+    out.extend(engine);
+    out.push(agent_check(paths, o));
+
+    // Events come once a want file is there.
+    out.push(if !o.events {
+        skipped("events", "skipped (--quick): no want file made to see events come")
+    } else if let Some(s) = &status {
+        let reading = s["kinds"].as_array().into_iter().flatten().any(|k| k["kind"] == "events" && k["reading"] == true);
+        if !reading {
+            check("events", false, "serve doesn't read events.pipe (is the watcher installed?)")
+        } else {
+            let wait = o.wait.as_secs_f64();
+            match proto::ask(&paths.sock(), &Request::Probe { kind: "events".into(), wait, pid: None }, o.wait + Duration::from_secs(10)) {
+                Ok(a) => events_said(serde_json::from_str(&a).unwrap_or_default(), o.wait),
+                Err(_) => check("events", false, "serve didn't answer the probe"),
+            }
+        }
+    } else {
+        events_alone(paths, o)
+    });
+    out.extend(shared_checks(paths, &status, state_ok));
+    out
+}
+
+/// The state folder and the engine (serve's status over its socket), both
+/// systems': the checks, serve's status, and whether the state folder is fine.
+pub(crate) fn engine_checks(paths: &Paths) -> (Vec<Check>, Option<Value>, bool) {
+    let me = paths::current_uid();
+    let run = &paths.run;
+    let mut out = Vec::new();
     let state = match std::fs::symlink_metadata(&paths.state) {
         Err(_) => check("state folder", false, format!("{} isn't there: comet-core serve makes it", paths.state.display())),
         Ok(m) if !m.is_dir() || m.uid() != me || mode(&m) != 0o700 => {
@@ -1058,7 +1093,7 @@ pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
                     false,
                     format!("{running}, but reads no pipe: another comet-core serve reads the watcher's pipes (one with a state folder of its own, as the live check's); this one reads them within 5 s once that one stops"),
                 ),
-                Some("waiting") => check("engine", false, format!("{running}, but reads no pipe yet: {} isn't there (comet.pipes makes it)", run.join("user").display())),
+                Some("waiting") => check("engine", false, format!("{running}, but reads no pipe yet: {} isn't there ({} makes it)", run.join("user").display(), if paths::linux_watcher() { "systemd-tmpfiles" } else { "comet.pipes" })),
                 Some("unlockable") => check(
                     "engine",
                     false,
@@ -1075,28 +1110,16 @@ pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
                 ),
             }
         }
+        None if paths::linux_watcher() => check("engine", false, "comet-core serve isn't running: its user service starts it at login (watch/linux/install-engine.sh), or run `comet-core serve`"),
         None => check("engine", false, "comet-core serve isn't running: its launch agent starts it at login (watch/mac/install-engine.sh), or run `comet-core serve`"),
     });
-    out.push(agent_check(paths, o));
+    (out, status, state_ok)
+}
 
-    // Events come once a want file is there.
-    out.push(if !o.events {
-        skipped("events", "skipped (--quick): no want file made to see events come")
-    } else if let Some(s) = &status {
-        let reading = s["kinds"].as_array().into_iter().flatten().any(|k| k["kind"] == "events" && k["reading"] == true);
-        if !reading {
-            check("events", false, "serve doesn't read events.pipe (is the watcher installed?)")
-        } else {
-            let wait = o.wait.as_secs_f64();
-            match proto::ask(&paths.sock(), &Request::Probe { kind: "events".into(), wait }, o.wait + Duration::from_secs(10)) {
-                Ok(a) => events_said(serde_json::from_str(&a).unwrap_or_default(), o.wait),
-                Err(_) => check("events", false, "serve didn't answer the probe"),
-            }
-        }
-    } else {
-        events_alone(paths, o)
-    });
-    out.push(spaces_check(&status));
+/// What both systems check last: the spaces watched, Herdr, the installed
+/// copy and the settings.
+pub(crate) fn shared_checks(paths: &Paths, status: &Option<Value>, state_ok: bool) -> Vec<Check> {
+    let mut out = vec![spaces_check(status)];
 
     // Herdr.
     let home = &paths.home;
@@ -1161,6 +1184,7 @@ pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
     });
     out
 }
+
 
 /// The settings line's words for track.json, None when there's nothing to
 /// say: `serve` is status's track_why when serve runs (Some(None): serve

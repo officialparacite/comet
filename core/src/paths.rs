@@ -195,7 +195,8 @@ mod tests {
     fn pipes_and_want_files_by_kind() {
         let p = Paths { run: "/r".into(), daemons: "/d".into(), ..Paths::from_env() };
         assert_eq!(p.pipe("events"), Path::new("/r/events.pipe"));
-        assert_eq!(p.want("events"), Path::new("/r/user/want"));
+        // Linux's is want-events (a systemd template's instance name).
+        assert_eq!(p.want("events"), Path::new(if linux_watcher() { "/r/user/want-events" } else { "/r/user/want" }));
         assert_eq!(p.want("close"), Path::new("/r/user/want-close"));
         assert_eq!(p.job("events"), Path::new("/d/comet.watch.plist"));
         assert_eq!(p.job("stat"), Path::new("/d/comet.watch.stat.plist"));

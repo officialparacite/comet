@@ -123,6 +123,11 @@ pub enum Request {
         kind: String,
         #[serde(default = "eight")]
         wait: f64,
+        /// Linux's self-test (doctor): the kinds of what this process and
+        /// its children did while the probe ran, answered at its end; with
+        /// `kind` "all", every installed watcher is wanted meanwhile.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pid: Option<i32>,
     },
     /// One level of a folder, names only (ls.rs): `path` whole (`/…`) or as
     /// pictures spell it (`~/…`, `$TMPDIR/…`); `space`, the asking monitor's,

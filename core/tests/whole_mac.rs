@@ -9,6 +9,7 @@ use std::process::Command;
 fn replay(extra: &[&str]) -> Vec<Value> {
     let fx = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("tests/fixtures");
     let out = Command::new(env!("CARGO_BIN_EXE_comet-core"))
+        .env("COMET_WATCHER", "eslogger")
         .arg("replay")
         .arg(fx.join("mac-scene.jsonl.gz"))
         .arg("--herdr")
