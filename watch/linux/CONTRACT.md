@@ -45,6 +45,11 @@ systemd's or bpftrace's documentation and is checked live after the install (LW4
   file as the paste installs it for that account, so doctor (or a test) can compare `installed.sha256` with what
   this comet would install.
 - bpftrace is `/usr/bin/bpftrace` from the system's packages (pacman on Arch), 0.27 or later.
+- The install refuses unless every folder above comet's files is root's and not writable by group or others:
+  `/`, `/usr`, `/usr/local`, `/usr/local/libexec` and `/usr/local/libexec/comet`, by lstat (a link there is
+  refused too). Whoever can write one of them can rename comet's folder and put a launcher of theirs where the
+  unit's ExecStart points, which root then runs. Doctor checks the same folders (§8): a later chown comes after
+  the paste.
 
 ## 3. /run/comet (made by systemd-tmpfiles at boot and by the paste)
 
@@ -58,6 +63,28 @@ systemd's or bpftrace's documentation and is checked live after the install (LW4
 - Order: the pipes and `.err` files come before `user/`, so a want file can't exist before its pipe. On Linux that
   is only a second guard: the launcher refuses to run if its pipe isn't a FIFO, and it never makes one (§4).
 - Root owns `/run/comet`, so no program of the owner's can swap a pipe for a file or a link.
+- **What `user/` costs.** It is the owner's folder on root's `/run` (his `/run/user/UID` is a mount of its own;
+  this is on `/run` itself), and PID 1 watches it for the four path units. Any program of the owner's can:
+  - fill `/run` through it, up to its size (a share of RAM) or its inode limit
+    (`cat /dev/zero > /run/comet/user/x`). Root's services that keep their state in `/run` (logind, udev, sudo,
+    systemd itself) then fail to write there until the file goes or the PC restarts;
+  - learn whether any path exists as root sees it: PathExists follows a link, so a link `user/want-KIND` to a
+    root-only path starts that kind's service exactly when the target exists, and `systemctl is-active` shows
+    it without root. Each yes costs a start, so the start limit (§4) caps the answers at about ten a minute per
+    kind;
+  - with `user_allow_other` on in `/etc/fuse.conf`, mount a FUSE file system on `user/` (fusermount3 is
+    setuid) that receives root's lookups and leaves them unanswered. PID 1 then blocks the next time a path unit
+    looks there (one watcher ending is enough), and every systemctl call, login and service start waits with
+    it; a reinstall's tmpfiles and stat, and the removal's `rm -rf`, hang the same way. So the install paste
+    refuses while `user_allow_other` is on, and doctor warns (§8). Without it the kernel refuses root at once
+    (EACCES): PID 1 sees no want file (the owner's own loss), and the removal stops at the mount point until he
+    unmounts it.
+- **Later: no want files.** Dropping them closes all three. The launcher already waits in open() at no cost, so
+  the services could start at boot (`WantedBy=multi-user.target`, `Restart=always`, `RestartSec=1`, the start
+  limit kept), the engine would start a kind by opening its pipe and stop it by closing it, and wide mode would
+  become a second pipe and service per kind. Nothing of the owner's would be left on `/run`, and nothing for
+  PID 1 to resolve in his folder. That changes this contract (§4-§6, what LW-B builds on) and needs its own
+  review: a note for a later round, not this one.
 - `/run` empties at every boot, the want files with it.
 - `watch-KIND.err` holds the stderr of that kind's latest run: the launcher's sentences and bpftrace's messages.
   systemd truncates it at each start. It's empty while things work (bpftrace runs with `-q`). bpftrace's runtime
@@ -76,8 +103,24 @@ systemd's or bpftrace's documentation and is checked live after the install (LW4
   `KillSignal=SIGINT`, `TimeoutStopSec=10`, `Restart=no`, `StandardOutput=null`,
   `StandardError=truncate:/run/comet/watch-%i.err`, `LimitCORE=0`, `LimitFSIZE=16M`, `MemoryMax=1G`,
   `StartLimitIntervalSec=60`, `StartLimitBurst=10`.
+- **Not yet: a sandbox.** The service runs bpftrace as root with every capability and the whole file system,
+  while it formats bytes other accounts choose (in wide mode every account's file names, `comm` and arguments; in
+  default mode the names of their files that the owner's programs open, list or stat). Only a real start shows
+  what bpftrace still needs (the paste's dry-runs run outside the unit), so LW4 tries these in
+  `comet-watch@.service` one at a time, each kept only if a real start still gives the ready marker, the header
+  and events, with the workload's paths unchanged:
+  - `NoNewPrivileges=yes`;
+  - `CapabilityBoundingSet=CAP_BPF CAP_PERFMON CAP_SYS_RESOURCE CAP_SYS_ADMIN`, then the same without
+    `CAP_SYS_ADMIN`;
+  - `ProtectSystem=strict` with `ReadWritePaths=/run/comet`;
+  - `ProtectHome=yes` and `PrivateTmp=yes` (path() and the hand walk resolve in the kernel, in the traced
+    process's context, so the printed paths shouldn't change: expected, and the workload shows it);
+  - `PrivateNetwork=yes` and `RestrictAddressFamilies=AF_UNIX`;
+  - `RestrictNamespaces=yes`, `LockPersonality=yes`, `RestrictRealtime=yes`, `RestrictSUIDSGID=yes`,
+    `SystemCallArchitectures=native` and `UMask=0077`.
 
-**The launcher** (`comet-watch KIND`, root's sh):
+**The launcher** (`comet-watch KIND`, root's sh, with `LC_ALL=C` set first, so stat's words such as `directory`
+and `fifo` stay English whatever locale systemd starts it with; both pastes' root scripts set it too):
 1. Refuses an unknown kind, and refuses unless `/run/comet` is root's folder (755) and `/run/comet/KIND.pipe` is a
    FIFO of the owner's uid and gid with mode 600. It says why in the `.err` file and exits 1.
 2. Opens the pipe for writing. **This blocks until a reader opens the other end**: no compile and no CPU before
@@ -258,6 +301,14 @@ The fields after them, by kind:
 - Each file in §2: its owner, mode and type (root's, not writable by group or others), and its sha256 against
   `installed.sha256` (all of them are readable by anyone: `sha256sum -c` works without root). Against
   `make-paste.sh hashes` it says whether the installed watcher is this comet's or older.
+- Every folder above them, `/`, `/usr`, `/usr/local`, `/usr/local/libexec` and `/usr/local/libexec/comet`, by
+  `lstat`: a folder (not a link), root's, not writable by group or others (the install's check, §2). This
+  matters more over time than at the install: a later `chown -R` of `/usr/local` (to run `npm -g` without sudo,
+  say) gives any program of the owner's root through comet, and the sha256 list sits in the same folder.
+- `/etc/fuse.conf` (readable by anyone): warn when a line starts, after any blanks, with `user_allow_other`
+  (`grep '^[[:space:]]*user_allow_other'`), with §3's reason (a FUSE mount on `user/` can hang systemd); the
+  install paste refuses then.
+- Types and modes by number (`st_mode`), never by `stat`'s words, which follow the locale.
 - §3 with `lstat`: `/run/comet` root's 755; each pipe a FIFO of his, 600; `user/` his, 700; each `.err` root's 644
   and whether it's empty (name its lines' kinds: `WARNING`, `ERROR`, `Lost N events`, the launcher's
   `comet-watch:` sentences).

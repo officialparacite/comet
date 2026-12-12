@@ -26,6 +26,27 @@ KINDS = ["events", "close", "readdir", "stat"]
 SCRIPTS = ["comet", "comet-close", "comet-readdir", "comet-stat", "comet-wide", "comet-close-wide",
            "comet-readdir-wide", "comet-stat-wide"]
 results = []
+# Arch's /etc/fuse.conf as fuse3 installs it (user_allow_other off)
+ARCH_FUSE = """# The file /etc/fuse.conf allows for the following parameters:
+#
+# user_allow_other - Using the allow_other mount option works fine as root, but
+# in order to have it work as a regular user, you need to set user_allow_other
+# in /etc/fuse.conf as well. (This option allows users to use the allow_other
+# option.) You need allow_other if you want users other than the owner to access
+# a mounted fuse. This option must appear on a line by itself. There is no value,
+# just the presence of the option.
+
+#user_allow_other
+
+
+# mount_max = n - this option sets the maximum number of mounts.
+# Currently (2014) it must be typed exactly as shown
+# (with a single space before and after the equals sign).
+
+#mount_max = 1000
+"""
+# a locale whose words GNU stat prints in German (LANGUAGE needs a locale that isn't C; en_US.UTF-8 is the PC's)
+DE = {"LANG": "en_US.UTF-8", "LANGUAGE": "de"}
 
 
 def check(sc, cond, what):
@@ -46,6 +67,12 @@ def new_sim(name):
         f.write("0::/user.slice/user-%d.slice/session-9.scope\n" % UID)
     with open(os.path.join(sim, "lockdown"), "w") as f:
         f.write("[none] integrity confidentiality\n")
+    # /, /usr and /usr/local as the install's folder check sees them in the sim (make-sim.py), each 755
+    os.makedirs(os.path.join(sim, "up", "usr", "local"))
+    for d in ("up", "up/usr", "up/usr/local"):
+        os.chmod(os.path.join(sim, d), 0o755)
+    with open(os.path.join(sim, "fuse.conf"), "w") as f:
+        f.write(ARCH_FUSE)
     return sim
 
 
@@ -96,6 +123,15 @@ def text(sim, name):
         return ""
 
 
+def as_from_a_terminal():
+    """In each child before it runs: SIGINT, SIGQUIT and SIGHUP at their defaults, as a shell started from a
+    terminal has them. A driver started in the background (`cmd &` ignores SIGINT and SIGQUIT, nohup SIGHUP)
+    would pass them on ignored, and a non-interactive sh can't trap a signal ignored when it started: Ctrl-C
+    would do nothing."""
+    for s in (signal.SIGINT, signal.SIGQUIT, signal.SIGHUP):
+        signal.signal(s, signal.SIG_DFL)
+
+
 def run_root(script, sim, env, events=(), limit=90):
     """Root's script in its own session; events: (condition, signal) pairs, each sent to its process group
     once its condition (a function of the output so far) holds. Returns rc, stdout, stderr, seconds."""
@@ -103,7 +139,7 @@ def run_root(script, sim, env, events=(), limit=90):
     with open(out, "wb") as fo, open(err, "wb") as fe:
         t0 = time.time()
         p = subprocess.Popen(["/usr/bin/sh", os.path.join(SIMDIR, script)], env=env, stdin=subprocess.DEVNULL,
-                             stdout=fo, stderr=fe, start_new_session=True)
+                             stdout=fo, stderr=fe, start_new_session=True, preexec_fn=as_from_a_terminal)
         pending = list(events)
         while p.poll() is None and time.time() - t0 < limit:
             if pending:
@@ -264,7 +300,7 @@ def sc_dry():
     check(sc, rc == 1, f"exit 1 ({rc})")
     check(sc, "comet-stat.bt does not load (exit 1), so nothing is installed" in err and "ERROR: sim" in err,
           "names the script and what bpftrace said")
-    check(sc, "FAILED at checking that each script loads" in err and "no watcher unit was started" in err,
+    check(sc, "FAILED at checking that each script loads" in err and "this run started no watcher unit" in err,
           "the last line says where and that no unit started")
     nothing_installed(sc, sim)
     leftovers(sc, sim)
@@ -346,7 +382,7 @@ def sc_system():
     sim, env = install("i12", SIM_TMPFILES_BAD="close.pipe:644")
     rc, out, err, _ = run_root("sim-install.sh", sim, env)
     check(sc, rc == 1 and f"close.pipe is not as it should be (fifo {UID} {GID} 644)" in err, f"refused ({rc})")
-    check(sc, "no watcher unit was started" in err and not any(
+    check(sc, "this run started no watcher unit (the units of an earlier install are as they were)" in err and not any(
         ctl(sim, "enabled", f"comet-watch@{k}.path") for k in KINDS), "before any unit")
     leftovers(sc, sim)
 
@@ -387,11 +423,138 @@ def sc_units():
     leftovers(sc, sim)
 
     sc = "i14 hangup while it starts the units"
-    sim, env = install("i14", SIM_CTL_SLOW="0.5")
+    sim, env = install("i14", SIM_CTL_SLOW="0.5", SIM_CTL_SLOWSTART="0.5")
     rc, out, err, _ = run_root("sim-install.sh", sim, env, [
         (lambda t: "restart comet-watch@close.path" in t, signal.SIGHUP)])
     check(sc, rc == 1 and "FAILED at starting the path units" in err, f"stops ({rc})")
     disarmed(sc, sim, [k for k in KINDS if f"systemctl enable --quiet comet-watch@{k}.path" in calls(sim)])
+    leftovers(sc, sim)
+
+    sc = "i19 a path unit it can't disable, a watcher that won't stop"
+    sim, env = install("i19", SIM_CTL_FAIL="restart:comet-watch@stat.path disable:comet-watch@close.path",
+                       SIM_CTL_STUCK="comet-watch@events.service")
+    os.makedirs(os.path.join(sim, "ctl", "active"))
+    open(os.path.join(sim, "ctl", "active", "comet-watch@events.service"), "w").close()
+    rc, out, err, _ = run_root("sim-install.sh", sim, env)
+    last = (err.strip().split("\n") or [""])[-1]
+    check(sc, rc == 1 and last == "comet: FAILED at starting the path units (systemctl) (exit 1): still enabled or "
+          "running, or systemd did not say: comet-watch@events.service comet-watch@close.path(enabled) "
+          "comet-watch@close.path; run it again, or the removal paste", f"names what is left ({rc}: {last[:160]})")
+    check(sc, "stopped and disabled" not in err, "never says they are stopped and disabled")
+    leftovers(sc, sim)
+
+    sc = "i20 systemd gives no answer when asked what is left"
+    sim, env = install("i20", SIM_CTL_FAIL="restart:comet-watch@close.path",
+                       SIM_CTL_SILENT="is-active:comet-watch@events.path is-enabled:comet-watch@close.path")
+    rc, out, err, _ = run_root("sim-install.sh", sim, env)
+    last = (err.strip().split("\n") or [""])[-1]
+    check(sc, rc == 1 and last.endswith("did not say: comet-watch@events.path(unknown) comet-watch@close.path(unknown);"
+                                        " run it again, or the removal paste"), f"says it doesn't know ({rc}: {last[-120:]})")
+    leftovers(sc, sim)
+
+    sc = "i10b the last line when every unit it started is stopped and disabled"
+    sim, env = install("i10b", SIM_CTL_FAIL="restart:comet-watch@close.path")
+    rc, out, err, _ = run_root("sim-install.sh", sim, env)
+    last = (err.strip().split("\n") or [""])[-1]
+    check(sc, rc == 1 and last == "comet: FAILED at starting the path units (systemctl) (exit 1): the watcher units it "
+          "started are stopped and disabled (systemd says so), any others are as they were; run it again",
+          f"says so ({rc}: {last[:120]})")
+    check(sc, sum(1 for x in calls(sim) if x.startswith("systemctl is-")) == 6,
+          "after asking systemd: is-enabled and two is-active for each of the two kinds it started")
+    leftovers(sc, sim)
+
+
+def lib_empty(sc, sim):
+    lib = os.path.join(sim, "libexec", "comet")
+    check(sc, os.path.isdir(lib) and not os.listdir(lib), "lib made, but no file in it")
+    check(sc, not os.listdir(os.path.join(sim, "units")) and not os.listdir(os.path.join(sim, "tmpfiles.d")),
+          "no unit file or tmpfiles conf written")
+    check(sc, not os.listdir(os.path.join(sim, "tmp")), "root's temp folder removed")
+    check(sc, not any(ctl(sim, w, f"comet-watch@{k}.path") for k in KINDS for w in ("enabled", "active")),
+          "no path unit enabled or started")
+
+
+def sc_folders(exp):
+    def up(sim, *p):
+        return os.path.join(sim, "up", *p)
+
+    def link_usr(sim):
+        os.rename(up(sim, "usr"), up(sim, "usr-real"))
+        os.symlink(up(sim, "usr-real"), up(sim, "usr"))
+
+    def libexec_757(sim):
+        os.makedirs(os.path.join(sim, "libexec"))
+        os.chmod(os.path.join(sim, "libexec"), 0o757)
+
+    for i, (label, prep, kw, words) in enumerate([
+            ("/usr/local writable by its group", lambda sim: os.chmod(up(sim, "usr", "local"), 0o775), {},
+             "/up/usr/local is not a folder only root can change (directory %d 775)" % UID),
+            ("/usr/local/libexec writable by others", libexec_757, {},
+             "/libexec is not a folder only root can change (directory %d 757)" % UID),
+            ("folders of another account", None, {"SIMU": str(UID + 1)},
+             "/up is not a folder only root can change (directory %d 755)" % UID),
+            ("/usr a link", link_usr, {}, "/up/usr is not a folder only root can change (symbolic link %d 777)" % UID)]):
+        sc = f"i16.{i + 1} {label}"
+        sim, env = install(f"i16-{i}", **kw)
+        if prep:
+            prep(sim)
+        rc, out, err, _ = run_root("sim-install.sh", sim, env)
+        check(sc, rc == 1 and (sim + words) in err and "and root would run comet from it: give it to root" in err,
+              f"refused, says which and why ({rc}: {err.strip()[:150]})")
+        check(sc, "FAILED at installing the files" in err and "this run started no watcher unit" in err,
+              "the last line says where, no unit started")
+        lib_empty(sc, sim)
+        leftovers(sc, sim)
+
+    sc = "i16.5 setgid and sticky folders, no group or other write"
+    sim, env = install("i16-5")
+    os.chmod(up(sim, "usr"), 0o2755)
+    os.chmod(up(sim, "usr", "local"), 0o1755)
+    rc, out, err, _ = run_root("sim-install.sh", sim, env)
+    check(sc, rc == 0 and "comet: installed." in out, f"installs ({rc}: {err.strip()[:150]})")
+    installed_ok(sc, sim, exp)
+    leftovers(sc, sim)
+
+
+def sc_fuse():
+    for i, (label, conf, refuse) in enumerate([
+            ("user_allow_other on", "user_allow_other\n", True),
+            ("on, with spaces and a comment", "mount_max = 1000\n  user_allow_other  # for sshfs\n", True),
+            ("off, as Arch installs it", ARCH_FUSE, False),
+            ("no /etc/fuse.conf", None, False)]):
+        sc = f"i17.{i + 1} fuse.conf: {label}"
+        sim, env = install(f"i17-{i}")
+        if conf is None:
+            os.remove(os.path.join(sim, "fuse.conf"))
+        else:
+            open(os.path.join(sim, "fuse.conf"), "w").write(conf)
+        rc, out, err, _ = run_root("sim-install.sh", sim, env)
+        if refuse:
+            check(sc, rc == 1 and "turns on user_allow_other, which lets a program of yours mount a FUSE file system "
+                  "on %s/run/user that can hang systemd (PID 1)" % sim in err and "turn it off" in err,
+                  f"refused, says why and how to go on ({rc})")
+            check(sc, "FAILED at checking this computer" in err, "the last line says where")
+            nothing_installed(sc, sim)
+        else:
+            check(sc, rc == 0 and "comet: installed." in out, f"installs ({rc}: {err.strip()[:150]})")
+        leftovers(sc, sim)
+
+
+def sc_locale(exp):
+    sc = "i18 a German locale"
+    said = subprocess.run(["/usr/bin/stat", "-c", "%F", "/"], env={"PATH": "/usr/bin", **DE}, capture_output=True,
+                          text=True).stdout.strip()
+    check(sc, said not in ("directory", ""), f"GNU stat translates its words in it here ({said})")
+    sim, env = install("i18", **DE)
+    rc, out, err, _ = run_root("sim-install.sh", sim, env)
+    check(sc, rc == 0 and "comet: installed." in out, f"installs ({rc}: {err.strip()[:150]})")
+    installed_ok(sc, sim, exp)
+    leftovers(sc, sim)
+
+    sc = "l11 the launcher in a German locale"
+    sim = new_sim("l11")
+    layout(sim)
+    read_run(sc, sim, "events", "comet.bt", 0, **DE)
     leftovers(sc, sim)
 
 
@@ -495,7 +658,8 @@ def launch(sim, kind, **kw):
     env = env_for(sim, SIM_UID=str(UID), SIM_GID=str(GID), **kw)
     err = open(os.path.join(sim, "watch.err"), "wb")
     return subprocess.Popen(["/usr/bin/sh", os.path.join(SIMDIR, "sim-launcher.sh"), kind], env=env,
-                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err)
+                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err,
+                            preexec_fn=as_from_a_terminal)
 
 
 def refused(sc, sim, kind, rc_want, words):
@@ -514,11 +678,19 @@ def read_run(sc, sim, kind, script, wide, **kw):
     time.sleep(1.0)
     check(sc, p.poll() is None and not os.path.exists(os.path.join(sim, "bpftrace.pid")),
           "waits in open() for a reader, bpftrace not started")
-    fd = os.open(os.path.join(sim, "run", f"{kind}.pipe"), os.O_RDONLY)
+    # nonblocking, so a launcher that refused (no writer ever comes) can't hang the sim
+    fd = os.open(os.path.join(sim, "run", f"{kind}.pipe"), os.O_RDONLY | os.O_NONBLOCK)
     data, t0 = b"", time.time()
     while data.count(b"\n") < 4 and time.time() - t0 < 5:
-        data += os.read(fd, 4096)
-    lines = data.decode().split("\n")
+        try:
+            chunk = os.read(fd, 4096)
+        except BlockingIOError:
+            chunk = b""
+        if chunk:
+            data += chunk
+        else:
+            time.sleep(0.02)
+    lines = data.decode(errors="replace").split("\n") + ["", "", ""]
     check(sc, lines[0] == "__BPFTRACE_NOTIFY_PROBES_ATTACHED", "bpftrace has __BPFTRACE_NOTIFY_PROBES_ATTACHED")
     check(sc, lines[1].startswith(f"# comet 1 kind={kind} uid={UID} wide={wide} "), f"header: {lines[1][:60]}")
     check(sc, lines[2].startswith("# h "), "then heartbeats")
@@ -606,7 +778,8 @@ def main():
     os.makedirs(RUNS, exist_ok=True)
     exp = expected_hashes()
     groups = {"normal": lambda: sc_normal(exp), "uid": sc_bad_uid, "cgroup": sc_cgroup, "dry": sc_dry,
-              "pacman": sc_pacman, "system": sc_system, "units": sc_units, "remove": lambda: sc_remove(exp),
+              "pacman": sc_pacman, "system": sc_system, "units": sc_units, "folders": lambda: sc_folders(exp),
+              "fuse": sc_fuse, "locale": lambda: sc_locale(exp), "remove": lambda: sc_remove(exp),
               "launcher": sc_launcher}
     for g, f in groups.items():
         if not ONLY or g in ONLY:

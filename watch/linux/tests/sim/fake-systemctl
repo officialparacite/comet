@@ -3,8 +3,10 @@
 # active/UNIT. Every call goes to $SIM/calls.txt. Knobs:
 #   SIM_CTL_FAIL   "VERB:UNIT ..." calls that fail (exit 1)
 #   SIM_CTL_SLOW   seconds a stop takes (bpftrace detaching)
+#   SIM_CTL_SLOWSTART  seconds a start or restart takes (so a signal can be sent while one runs)
 #   SIM_CTL_STUCK  units a stop leaves active
 #   SIM_CTL_PATHSTATE  what is-active says of every started path unit (default active)
+#   SIM_CTL_SILENT "VERB:UNIT ..." calls that print nothing and fail, as when systemctl can't reach systemd
 st=$SIM/ctl
 mkdir -p "$st/enabled" "$st/active"
 echo "systemctl $*" >> "$SIM/calls.txt"
@@ -18,6 +20,7 @@ for a in "$@"; do
 done
 for u in "${units[@]}"; do
   case " ${SIM_CTL_FAIL:-} " in *" $verb:$u "*) echo "Failed to $verb $u: sim failure" >&2; exit 1 ;; esac
+  case " ${SIM_CTL_SILENT:-} " in *" $verb:$u "*) echo "Failed to connect to bus: sim" >&2; exit 1 ;; esac
 done
 stop() {
   sleep "${SIM_CTL_SLOW:-0}"
@@ -35,7 +38,7 @@ case $verb in
   reset-failed) ;;
   enable) for u in "${units[@]}"; do : > "$st/enabled/$u"; mkdir -p "$SIM/units/paths.target.wants"; : > "$SIM/units/paths.target.wants/$u"; [ "$now" = 0 ] || : > "$st/active/$u"; done ;;
   disable) for u in "${units[@]}"; do rm -f "$st/enabled/$u" "$SIM/units/paths.target.wants/$u"; [ "$now" = 0 ] || stop "$u"; done ;;
-  restart | start) for u in "${units[@]}"; do : > "$st/active/$u"; done ;;
+  restart | start) sleep "${SIM_CTL_SLOWSTART:-0}"; for u in "${units[@]}"; do : > "$st/active/$u"; done ;;
   try-restart) for u in "${units[@]}"; do [ -f "$st/active/$u" ] && echo "$u" >> "$SIM/restarted.txt"; done ;;
   stop) for u in "${units[@]}"; do stop "$u"; done ;;
   is-enabled)

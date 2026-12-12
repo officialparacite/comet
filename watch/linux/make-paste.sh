@@ -62,6 +62,8 @@ install_text() {
 set -e
 cd /
 PATH=/usr/bin
+LC_ALL=C
+export LC_ALL
 umask 022
 uid=${SUDO_UID:-} gid=${SUDO_GID:-}
 for n in "$uid" "$gid"; do
@@ -79,20 +81,29 @@ end() {
   set +e
   [ -z "$dry" ] || kill -TERM "$dry" 2> /dev/null
   wait 2> /dev/null
+  left=""
   if [ -z "$finished" ] && [ -n "$armed" ]; then
     echo "comet: stopping the watcher units this run started" >&2
     for k in $armed; do
       /usr/bin/systemctl disable --now "comet-watch@$k.path" > /dev/null 2>&1
       /usr/bin/systemctl stop "comet-watch@$k.service" > /dev/null 2>&1
     done
+    for k in $armed; do
+      case $(/usr/bin/systemctl is-enabled "comet-watch@$k.path" 2> /dev/null) in enabled*) left="$left comet-watch@$k.path(enabled)" ;; "") left="$left comet-watch@$k.path(unknown)" ;; esac
+      for u in path service; do
+        case $(/usr/bin/systemctl is-active "comet-watch@$k.$u" 2> /dev/null) in inactive | failed) ;; "") left="$left comet-watch@$k.$u(unknown)" ;; *) left="$left comet-watch@$k.$u" ;; esac
+      done
+    done
   fi
   [ -z "$t" ] || /usr/bin/rm -rf "$t"
   if [ -n "$finished" ]; then
     echo "comet: installed. comet-core starts a watcher when it wants one (its pipes: $run)"
+  elif [ -n "$left" ]; then
+    echo "comet: FAILED at $at (exit $s): still enabled or running, or systemd did not say:$left; run it again, or the removal paste" >&2
   elif [ -n "$armed" ]; then
-    echo "comet: FAILED at $at (exit $s): the watcher units it started are stopped and disabled; run it again" >&2
+    echo "comet: FAILED at $at (exit $s): the watcher units it started are stopped and disabled (systemd says so), any others are as they were; run it again" >&2
   else
-    echo "comet: FAILED at $at (exit $s): no watcher unit was started" >&2
+    echo "comet: FAILED at $at (exit $s): this run started no watcher unit (the units of an earlier install are as they were)" >&2
   fi
   exit "$s"
 }
@@ -105,6 +116,7 @@ done
 [ -r /sys/kernel/btf/vmlinux ] || { echo "comet: /sys/kernel/btf/vmlinux is missing: bpftrace needs a kernel built with BTF" >&2; exit 1; }
 lock=$(/usr/bin/cat /sys/kernel/security/lockdown 2> /dev/null || :)
 case $lock in *"[confidentiality]"*) echo "comet: the kernel is locked down (confidentiality), which stops bpftrace" >&2; exit 1 ;; esac
+if /usr/bin/grep -qs "^[[:space:]]*user_allow_other" /etc/fuse.conf; then echo "comet: /etc/fuse.conf turns on user_allow_other, which lets a program of yours mount a FUSE file system on $run/user that can hang systemd (PID 1) when it looks there: turn it off (a # at the start of that line, as root) and run this again, or keep comet off this computer while something you use needs it" >&2; exit 1; fi
 if [ -x "$bt" ]; then :; elif [ -x /usr/bin/pacman ]; then
   at="checking that pacman would install bpftrace alone"
   need=$(/usr/bin/pacman -Sp --needed --noconfirm --print-format %n bpftrace)
@@ -162,6 +174,10 @@ for f in $scripts; do
 done
 at="installing the files"
 /usr/bin/install -d -o root -g root -m 755 "$lib"
+for d in / /usr /usr/local /usr/local/libexec "$lib"; do
+  x=$(/usr/bin/stat -c "%F %u %a" -- "$d")
+  case $x in "directory 0 "[0-7][0145][0145] | "directory 0 "[0-7][0-7][0145][0145]) ;; *) echo "comet: $d is not a folder only root can change ($x), and root would run comet from it: give it to root, not writable by group or others, then run this again" >&2; exit 1 ;; esac
+done
 for f in $scripts; do /usr/bin/install -o root -g root -m 644 "$t/$f.bt" "$lib/$f.bt"; done
 /usr/bin/install -o root -g root -m 644 "$t/comet-watch" "$lib/comet-watch"
 /usr/bin/install -o root -g root -m 644 "$t/comet-watch@.path" "$units/comet-watch@.path"
@@ -210,6 +226,8 @@ remove_text() {
 set -e
 cd /
 PATH=/usr/bin
+LC_ALL=C
+export LC_ALL
 umask 022
 cg=$(/usr/bin/cat /proc/self/cgroup)
 case $cg in "" | *"/user@"*) echo "comet: this shell runs under your user manager (a terminal your desktop started), whose processes could freeze or kill the root part: run it over ssh -t (Terminal.app on the Mac) or at a text console" >&2; exit 1 ;; esac

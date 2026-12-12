@@ -2,7 +2,8 @@
 # run-sim.sh [GROUP...]: makes both pastes with make-paste.sh, turns them and the launcher into their sim copies
 # (make-sim.py), and runs sim-driver.py over them, here: runs/NAME per scenario (kept for reading; the next run
 # replaces them). Linux only (GNU stat, setsid, mkfifo, coreutils' timeout). As you, never as root: nothing
-# outside this folder is touched. GROUP: normal uid cgroup dry pacman system units remove launcher (default all).
+# outside this folder is touched. GROUP: normal uid cgroup dry pacman system units folders fuse locale remove
+# launcher (default all).
 set -euo pipefail
 sim=$(cd "$(dirname "$0")" && pwd)
 linux=$(cd "$sim/../.." && pwd)

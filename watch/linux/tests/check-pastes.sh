@@ -4,6 +4,7 @@
 #   - root's script in each paste passes shellcheck -s sh, dash -n and bash --posix -n, and the whole paste
 #     passes shellcheck -s bash and bash -n (each only when that program is there; what was skipped is said);
 #   - make-paste.sh, make-wide.sh and check-bt.sh pass shellcheck, the launcher shellcheck -s sh and dash -n;
+#   - both root scripts and the launcher set LC_ALL=C right after PATH=/usr/bin;
 #   - the wide copies are current, and the scripts match CONTRACT.md (tests/check-format.py).
 # shellcheck disable=SC2015 # "A && ok || bad": ok only echoes, so bad runs only when A fails
 set -euo pipefail
@@ -42,6 +43,9 @@ s = open(sys.argv[1]).read()
 a, b = s.index("'") + 1, s.rindex("'")
 open(sys.argv[2], "w").write(s[a:b] + "\n")
 EOF
+  # LC_ALL=C right after PATH=/usr/bin: GNU stat's words (%F), which the checks compare, follow the locale
+  first=$(awk '$0 == "PATH=/usr/bin" { getline a; getline b; print $0 " " a " " b; exit }' "$tmp/$which-root.sh")
+  [ "$first" = "PATH=/usr/bin LC_ALL=C export LC_ALL" ] && ok "$which: root's script sets LC_ALL=C after PATH=/usr/bin" || bad "$which: root's script doesn't set LC_ALL=C right after PATH=/usr/bin ($first)"
   if have shellcheck; then
     shellcheck -s sh "$tmp/$which-root.sh" > "$tmp/sc.txt" 2>&1 && ok "$which: root's script passes shellcheck -s sh" || { bad "$which: shellcheck -s sh"; head -n 20 "$tmp/sc.txt"; }
     shellcheck -s bash "$tmp/$which.txt" > "$tmp/sc.txt" 2>&1 && ok "$which: the paste passes shellcheck -s bash" || { bad "$which: shellcheck -s bash"; head -n 20 "$tmp/sc.txt"; }
@@ -57,6 +61,8 @@ if have shellcheck; then
   shellcheck -s sh "$here/comet-watch.in" && ok "the launcher passes shellcheck -s sh" || bad "shellcheck of the launcher"
 fi
 if have dash; then dash -n "$here/comet-watch.in" && ok "the launcher: dash -n" || bad "the launcher: dash -n"; fi
+first=$(awk '$0 == "PATH=/usr/bin" { getline a; getline b; print $0 " " a " " b; exit }' "$here/comet-watch.in")
+[ "$first" = "PATH=/usr/bin LC_ALL=C export LC_ALL" ] && ok "the launcher sets LC_ALL=C after PATH=/usr/bin" || bad "the launcher doesn't set LC_ALL=C right after PATH=/usr/bin ($first)"
 "$here/make-wide.sh" --check > /dev/null && ok "the wide copies are current" || bad "the wide copies aren't current"
 python3 "$here/tests/check-format.py" > "$tmp/cf.txt" && ok "$(tail -n 1 "$tmp/cf.txt")" || { bad "check-format.py"; cat "$tmp/cf.txt"; }
 echo "check-pastes.sh: $n checks, $([ "$fail" = 0 ] && echo "all pass" || echo "some FAIL")"

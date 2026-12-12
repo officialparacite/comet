@@ -11,8 +11,13 @@ sim installs can be checked against `make-paste.sh hashes`:
 - systemctl, systemd-tmpfiles, pacman and bpftrace are the stand-ins beside this script (fake-*); install
   runs without -o root -g root; root's uid and gid in the stat checks are the owner's ($SIMU, $SIMG);
 - /proc/self/cgroup, /sys/kernel/btf/vmlinux and /sys/kernel/security/lockdown can be swapped for files
-  (SIM_CGROUP, SIM_BTF, SIM_LOCKDOWN); the dry-runs' timeout is SIM_DK and SIM_DT (5 and 120).
+  (SIM_CGROUP, SIM_BTF, SIM_LOCKDOWN), /etc/fuse.conf is $SIM/fuse.conf (or SIM_FUSE); the dry-runs' timeout
+  is SIM_DK and SIM_DT (5 and 120);
+- the folders above root's files that the install checks (/ /usr /usr/local /usr/local/libexec, then lib) are
+  $SIM/up, $SIM/up/usr, $SIM/up/usr/local and $SIM/libexec, word by word, so a folder dropped from the list
+  is dropped in the sim too; "root" in their check is the owner ($SIMU).
 Each substitution must apply at least once, so a change in the paste that drops one fails here."""
+import re
 import sys
 
 install, remove, launcher_in, out = sys.argv[1:5]
@@ -24,8 +29,16 @@ def root_of(paste):
     return paste[a:b]
 
 
+UP = {"/": "$SIM/up", "/usr": "$SIM/up/usr", "/usr/local": "$SIM/up/usr/local", "/usr/local/libexec": "$SIM/libexec"}
+
+
+def folders(m):
+    return "for d in " + " ".join(UP.get(w, w) for w in m.group(1).split()) + "; do"
+
+
 def sub(text, rep):
-    """Substitutions outside the heredocs only; the heredocs are kept as they are."""
+    """Substitutions outside the heredocs only; the heredocs are kept as they are. An old that is a compiled
+    pattern is replaced by its function (re.sub, line by line)."""
     lines = text.split("\n")
     parts, cur, inside = [], [], False
     for line in lines:
@@ -46,8 +59,12 @@ def sub(text, rep):
     for kind, t in parts:
         if kind == "code":
             for old, new in rep:
-                used[old] += t.count(old)
-                t = t.replace(old, new)
+                if isinstance(old, re.Pattern):
+                    t, n = old.subn(new, t)
+                    used[old] += n
+                else:
+                    used[old] += t.count(old)
+                    t = t.replace(old, new)
         res.append(t)
     for old, n in used.items():
         assert n >= 1, f"no {old!r} in the paste"
@@ -65,6 +82,7 @@ inst = sub(root_of(open(install).read()), [
     ("/usr/bin/systemd-tmpfiles --create", "$SIMDIR/fake-tmpfiles --create"),
     ("[ -r /sys/kernel/btf/vmlinux ]", "[ -r ${SIM_BTF:-/sys/kernel/btf/vmlinux} ]"),
     ("/usr/bin/cat /sys/kernel/security/lockdown", "/usr/bin/cat ${SIM_LOCKDOWN:-/sys/kernel/security/lockdown}"),
+    ("/etc/fuse.conf", "${SIM_FUSE:-$SIM/fuse.conf}"),
     ("[ -x /usr/bin/pacman ]", "[ -x ${SIM_PACMAN:-$SIMDIR/fake-pacman} ]"),
     ("/usr/bin/pacman -Sp ", "$SIMDIR/fake-pacman -Sp "),
     ("/usr/bin/pacman -S --needed", "$SIMDIR/fake-pacman -S --needed"),
@@ -74,6 +92,8 @@ inst = sub(root_of(open(install).read()), [
     ("/usr/bin/timeout -k 5 120 ", "/usr/bin/timeout -k ${SIM_DK:-5} ${SIM_DT:-120} "),
     ('"directory 0 0 755"', '"directory $SIMU $SIMG 755"'),
     ('"regular file 0 0 644" | "regular empty file 0 0 644"', '"regular file $SIMU $SIMG 644" | "regular empty file $SIMU $SIMG 644"'),
+    (re.compile(r"^for d in (.*); do$", re.M), folders),
+    ('"directory 0 "', '"directory $SIMU "'),
 ] + common)
 rem = sub(root_of(open(remove).read()), [
     ("lib=/usr/local/libexec/comet units=/etc/systemd/system conf=/etc/tmpfiles.d/comet.conf run=/run/comet",
