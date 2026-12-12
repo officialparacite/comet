@@ -286,6 +286,57 @@ fn e10b_a_quiet_spaces_newest_picture_is_a_base_at_any_age_and_60_s_after_the_ne
     assert_eq!(apply(&h1, &c3), s.whole_for(t3, Some(h1.seq)));
 }
 
+// ---------------------------------------------------------------- E10b, item 2
+
+#[test]
+fn e10b_a_series_nobody_asks_for_is_let_go_and_one_asked_at_its_longest_wait_stays() {
+    // An always-on space whose monitor closed keeps its record, not its
+    // series: 5,000 files made, a picture asked, then no call. The upkeep
+    // (maintain, every 10 s in serve) keeps the series 2 minutes (the
+    // window and the longest wait), then lets it go; nothing changed, but
+    // the seq moves on, so a caller still holding its picture gets a whole
+    // picture (no other series builds that seq again with its own v's).
+    use crate::event::{Node, What};
+    use crate::rules_tests::T0;
+    assert_eq!(crate::changes::UNASKED_NS, crate::changes::WINDOW_NS + (crate::proto::MAX_WAIT * 1e9) as i64);
+    let mut s = listed(&["src/a.rs"]);
+    let gen = family(&mut s, "gen");
+    for i in 0..5_000 {
+        s.at(T0 + i / 10, gen.clone(), What::Create { path: format!("/w/p/gen/f{i:04}.js"), node: Node::File });
+    }
+    let last = T0 + 1_000;
+    let h = whole(&s.changes(last, None));
+    let bytes = |s: &S| s.e.watched(0).unwrap().series.iter().map(|x| x.kept().3).collect::<Vec<_>>();
+    assert!(bytes(&s).len() == 1 && bytes(&s)[0] > 1 << 20, "{:?} bytes", bytes(&s));
+    for k in 1..=12 {
+        s.e.maintain((last + k * 10_000) * NS_PER_MS);
+        assert_eq!(bytes(&s).len(), 1, "{} s after the last call", k * 10);
+    }
+    assert!(!s.e.watched(0).unwrap().is_dirty(), "nothing changed");
+    s.e.maintain((last + 130_000) * NS_PER_MS);
+    assert!(bytes(&s).is_empty() && s.e.watched(0).unwrap().is_dirty(), "let go 130 s after the last call, the seq to move on");
+    let a = parse(&s.changes(last + 131_000, Some(h.seq)));
+    assert_eq!((a["kind"].as_str(), a["seq"].as_u64()), (Some("picture"), Some(h.seq + 1)));
+    // A caller answered at the end of each 60 s wait (the longest) and
+    // asking again 40 ms on, the upkeep every 10 s and just before each
+    // answer: its series stays, every answer is changes.
+    let mut s = listed(&["src/a.rs"]);
+    let cat = family(&mut s, "cat");
+    s.open(10, &cat, "/w/p/src/a.rs", false);
+    let h = whole(&s.changes(100, None));
+    let mut t = 100;
+    for _ in 0..4 {
+        for k in 1..=6 {
+            s.e.maintain((t + k * 10_000) * NS_PER_MS);
+        }
+        s.e.maintain((t + 60_030) * NS_PER_MS);
+        t += 60_040;
+        let c = parse(&s.changes(t, Some(h.seq)));
+        assert_eq!((c["kind"].as_str(), c["seq"].as_u64()), (Some("changes"), Some(h.seq)), "at its longest wait, {t} ms");
+    }
+    assert_eq!(s.e.watched(0).unwrap().series.len(), 1);
+}
+
 // ---------------------------------------------------------------- E10, item 3
 
 /// A changes answer applied to `held` (as `apply`) is `cur`, checked
@@ -682,7 +733,10 @@ fn e10_every_caller_gets_the_whole_picture_as_the_35_minute_window_passes() {
         ev.push((t - 50, me.clone(), What::Open { path: "/w/p/README.md".into(), write: false, node: Node::File }));
     }
     let mut c = Callers::new(&[], 1);
-    drive(&mut s, ev, [T0 + 100].into_iter().chain(steps), &mut [&mut c]);
+    // Until the edge the caller asks every 20 s, as a monitor waits (one
+    // that stops asking has its series let go: E10b).
+    let quiet = (1..=104).map(|k| T0 + 100 + k * 20_000);
+    drive(&mut s, ev, [T0 + 100].into_iter().chain(quiet).chain(steps), &mut [&mut c]);
     let first = &c.held.iter().find(|(h, _)| h.lists[0]["README.md"].contains("did")).unwrap().0;
     let last = &c.held.last().unwrap().0;
     assert!(first.lists[0]["src/a.rs"].contains(r#""did":"read""#) && first.lists[0].contains_key("target/x/a.o") && first.lists[1].contains_key("~/notes.txt"));

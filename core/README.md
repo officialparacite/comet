@@ -200,8 +200,11 @@ open at once).
   out included (what came since, not counted yet, is in the next seq's). serve keeps, per entry,
   the seq it last changed and, per path that left, the seq it left, while a picture of the
   window can need them, 50,000 of those tombstones at most (past them the oldest go with the
-  pictures before them, whose callers get a whole picture); a series no call asked for in 60 s
-  goes. The review's install (40,000 files made in 8 s) kept at most 40,006 entries in a
+  pictures before them, whose callers get a whole picture); a series no call asked for in 2
+  minutes (the window and the longest wait) goes at serve's next upkeep (every 10 s), and if it
+  held the record's seq the seq moves on (a caller still holding its picture gets a whole
+  one), so an always-on space whose monitor closed keeps its record, not its series. The
+  review's install (40,000 files made in 8 s) kept at most 40,006 entries in a
   series, 36,002 of them tombstones, about 9 MB. At the scene's busiest second a changes answer
   after the picture 0.1 s before is 52 KB (most of it `procs`, which come whole), the whole
   picture 706 KB; 9.5 s into the install, 130 KB against 664 KB. serve's cost for the first call

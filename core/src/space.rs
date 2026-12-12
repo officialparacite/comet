@@ -559,7 +559,8 @@ pub struct Watched {
     bumped: Option<i64>,
     dirty: bool,
     /// Its pictures of what changed (`next --changes`, changes.rs): one
-    /// series a `--unfold` list, each let go a window after its last call.
+    /// series a `--unfold` list, each let go when no call asked for it in
+    /// changes::UNASKED_NS (`maintain`).
     pub series: Vec<crate::changes::Series>,
 }
 
@@ -1608,9 +1609,11 @@ impl Watched {
     /// Keeps the record bounded, every few seconds while it runs: processes
     /// that ended long ago leave their circles (each circle keeps its newest
     /// as its record), circles nothing points at any more are let go, and so
-    /// are deleted boxes no longer drawn, outside files past OUT_CAP and
-    /// alerts past ALERTS_CAP. Returns the processes it still holds.
+    /// are deleted boxes no longer drawn, outside files past OUT_CAP,
+    /// alerts past ALERTS_CAP and series no call asks for. Returns the
+    /// processes it still holds.
     pub fn maintain(&mut self, procs: &Procs, now: i64) -> HashSet<Pidx> {
+        self.let_go_series(now);
         self.forget_aways(now, None);
         self.trim_circles(procs, now);
         self.sweep_circles(procs, now);
@@ -1631,6 +1634,19 @@ impl Watched {
         held.extend(self.shares.keys().copied());
         held.extend(self.away.iter().map(|a| a.by));
         held
+    }
+
+    /// Lets go of the series no call asked for in changes::UNASKED_NS (an
+    /// always-on space whose monitor closed keeps its record, not them).
+    /// One whose newest picture is of the record's seq makes the seq move
+    /// on: no series builds that picture again, so a caller still holding
+    /// it gets a whole picture, never changes against another series' `v`.
+    fn let_go_series(&mut self, now: i64) {
+        let unasked = |s: &crate::changes::Series| now - s.asked > crate::changes::UNASKED_NS;
+        if self.series.iter().any(|s| unasked(s) && s.seq() == Some(self.seq)) {
+            self.changed();
+        }
+        self.series.retain(|s| !unasked(s));
     }
 
     pub fn sizes(&self) -> Sizes {

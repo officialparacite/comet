@@ -31,6 +31,13 @@ use std::sync::Arc;
 /// pictures (10 a second at most: both bite at once).
 pub const WINDOW_NS: i64 = 60 * NS_PER_S;
 pub const WINDOW_PICTURES: usize = 600;
+/// A series no call asked for in this long goes, its pictures and
+/// tombstones with it (space.rs `maintain`, every 10 s in serve): the
+/// window, and the longest a caller waits between two answers (proto.rs
+/// MAX_WAIT, 60 s), since `asked` moves when serve answers a call. So a
+/// caller asking at its longest wait keeps its series, and an always-on
+/// space whose monitor closed lets go of it.
+pub const UNASKED_NS: i64 = WINDOW_NS + 60 * NS_PER_S;
 /// A series keeps at most this many tombstones (about 10 MB): past it the
 /// oldest go, and so do the pictures before them (their callers get a
 /// whole picture), so a churn of hundreds of thousands of files in a minute
@@ -115,7 +122,8 @@ pub struct Series {
     /// (the seq it left at, list, path), in the order they left.
     tombs: VecDeque<(u64, usize, Arc<str>)>,
     newest: Option<Built>,
-    /// When a caller last asked for it (serve lets it go a window later).
+    /// When a caller last asked for it (space.rs `maintain` lets it go
+    /// UNASKED_NS later).
     pub asked: i64,
     seen: u64,
     digest: u32,

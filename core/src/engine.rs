@@ -1029,8 +1029,6 @@ impl Engine {
             false => Some(picture::build(w, &self.inputs(space, seen), now, unfold)),
         };
         let w = self.watched_mut(space)?;
-        // A series nobody asked for in a window goes (its tombstones too).
-        w.series.retain(|s| s.key == key || now - s.asked <= changes::WINDOW_NS);
         let i = match w.series.iter().position(|s| s.key == key) {
             Some(i) => i,
             None => {
