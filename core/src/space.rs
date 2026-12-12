@@ -1523,9 +1523,15 @@ impl Watched {
         }
         let (spot, existed) = match rel {
             Some(rel) => {
+                // A file was there: listed there now, or crossed out with a
+                // history (deleted, then made again: a write). A box crossed
+                // out by a rename took nothing of the file made there now:
+                // made new, as an outside file reads (part SHOW-E3, the
+                // review of SHOW-E2, its finding 4).
                 let found = self.listing.find(&rel);
+                let existed = found.is_some_and(|f| self.listing.nodes[f].gone.is_none() || self.listing.nodes[f].state.is_some());
                 let n = self.node(&rel, false, matches!(act, Act::New | Act::NewName), ctx.sensitive);
-                (Spot::In(n), found.is_some())
+                (Spot::In(n), existed)
             }
             None => {
                 let sensitive = ctx.sensitive.has(path);

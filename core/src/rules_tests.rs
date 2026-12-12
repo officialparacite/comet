@@ -910,7 +910,36 @@ fn fix_d8_a_backup_kept_keeps_the_old_files_history() {
     let old = file(&p, "app.log.1");
     assert_eq!((old["who"][0][2].as_u64(), old["gone"].as_i64()), (Some(3), Some(6_500)), "its write, the rename and the delete: {old}");
     let new = file(&p, "app.log");
-    assert_eq!((new["did"].as_str(), new["who"][0][2].as_u64()), (Some("write"), Some(1)), "{new}");
+    assert_eq!((new["did"].as_str(), new["who"][0][2].as_u64()), (Some("new"), Some(1)), "{new}");
+}
+
+#[test]
+fn fix_d8_a_file_made_again_after_a_rename_reads_new_and_after_a_delete_written() {
+    // (SHOW-E3, the review of SHOW-E2, its finding 4; the owner's rule: an
+    // honest debugger) A log rotated: the rename took the old file and its
+    // history to app.log.1, so the app.log made then is new, in the
+    // project as outside it. A file deleted and made again keeps its
+    // history on its box: written, in both.
+    for (dir, shown) in [("/w/p", ""), ("/Users/o/logs", "~/logs/")] {
+        let mut s = S::new();
+        let logd = family(&mut s, "logd");
+        let (log, b) = (format!("{dir}/app.log"), format!("{dir}/b.log"));
+        s.open(100, &logd, &log, true);
+        s.open(200, &logd, &b, true);
+        s.at(5_000, logd.clone(), What::Rename { from: log.clone(), to: format!("{log}.1"), existed: false, node: Node::File });
+        s.at(5_001, logd.clone(), What::Create { path: log.clone(), node: Node::File });
+        s.at(5_100, logd.clone(), What::Unlink { path: b.clone(), node: Node::File });
+        s.at(5_200, logd.clone(), What::Create { path: b.clone(), node: Node::File });
+        let p = s.pic(5_300);
+        let get = |name: &str| {
+            let q = format!("{shown}{name}");
+            let e = if shown.is_empty() { file_opt(&p, &q) } else { outside_box(&p, &q) };
+            e.cloned().unwrap_or_else(|| panic!("{q}"))
+        };
+        assert_eq!(get("app.log")["did"], "new", "{shown}app.log: {}", get("app.log"));
+        assert_eq!(get("b.log")["did"], "write", "{shown}b.log: {}", get("b.log"));
+        assert_eq!(get("app.log.1")["who"][0][2], 2, "{shown}app.log.1: the write and the rename");
+    }
 }
 
 #[test]
