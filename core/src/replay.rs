@@ -27,6 +27,9 @@ use std::time::Instant;
 /// recording it keeps: replay's defaults.
 pub const REC_HOME_MAC: &str = "/Users/owner";
 pub const REC_TMP_MAC: &str = "/private/var/folders/00/owner/T";
+/// The same for a Linux recording (tests/fixtures/linux-*).
+pub const REC_HOME_LINUX: &str = "/home/owner";
+pub const REC_TMP_LINUX: &str = "/tmp";
 
 /// A moment: a time, or seconds after the recording's first event.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -151,7 +154,23 @@ pub fn read_maybe_gz(path: &Path) -> Result<Vec<u8>> {
 
 /// Every line of a recording, parsed on `threads` threads, in order.
 pub fn load(path: &Path, threads: usize) -> Result<Vec<Event>> {
+    load_any(path, threads, &crate::bt::Shared::new()).map(|(e, _)| e)
+}
+
+/// The same for eslogger's recordings and the Linux watcher's (bt.rs: read
+/// by lengths, on one thread, its clock and programs shared by every
+/// recording of one replay, so one process is one process in all of them);
+/// says which it was (true: Linux's).
+pub fn load_any(path: &Path, threads: usize, shared: &std::sync::Arc<crate::bt::Shared>) -> Result<(Vec<Event>, bool)> {
     let bytes = read_maybe_gz(path)?;
+    if crate::bt::is_bt(&bytes) {
+        let (events, counts, complaint) = crate::bt::read_all(&bytes, shared.clone());
+        if counts.bad > 0 || counts.runs == 0 {
+            let why = complaint.unwrap_or_else(|| "no header".to_string());
+            return Err(Error::new(Code::BadEvents, format!("{} lines aren't comet's Linux watcher's: {why}", counts.bad.max(1))).at(path.display().to_string()));
+        }
+        return Ok((events, true));
+    }
     let lines: Vec<(usize, &[u8])> =
         bytes.split(|&b| b == b'\n').enumerate().filter(|(_, l)| !l.is_empty()).map(|(i, l)| (i + 1, l)).collect();
     let per = lines.len().div_ceil(threads.max(1)).max(1);
@@ -173,7 +192,7 @@ pub fn load(path: &Path, threads: usize) -> Result<Vec<Event>> {
     for p in parts {
         out.extend(p?);
     }
-    Ok(out)
+    Ok((out, false))
 }
 
 enum Action {
@@ -194,9 +213,26 @@ pub fn run_with(o: &Options, at_print: &mut dyn FnMut(&mut Engine, usize, i64)) 
     if o.events.is_empty() {
         return Err(Error::new(Code::BadArgs, "replay needs a recording").help("comet-core replay EVENTS... --herdr HERDR.json"));
     }
-    let platform = Platform::Mac; // eslogger's lines are the Mac's
-    let home = o.home.clone().unwrap_or_else(|| REC_HOME_MAC.to_string());
-    let tmp = o.tmp.clone().unwrap_or_else(|| REC_TMP_MAC.to_string());
+    // Read and parse every recording, side by side: eslogger's lines are the
+    // Mac's, the Linux watcher's Linux's (and their defaults with them).
+    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+    let per_file = (threads / o.events.len()).max(1);
+    let shared = crate::bt::Shared::new();
+    let loaded: Vec<Result<(Vec<Event>, bool)>> = std::thread::scope(|s| {
+        let shared = &shared;
+        o.events.iter().map(|p| s.spawn(move || load_any(p, per_file, shared))).collect::<Vec<_>>().into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    let mut streams = Vec::new();
+    let mut linux = false;
+    for l in loaded {
+        let (events, bt) = l?;
+        linux |= bt;
+        streams.push(events);
+    }
+    let platform = if linux { Platform::Linux } else { Platform::Mac };
+    let (rec_home, rec_tmp) = if linux { (REC_HOME_LINUX, REC_TMP_LINUX) } else { (REC_HOME_MAC, REC_TMP_MAC) };
+    let home = o.home.clone().unwrap_or_else(|| rec_home.to_string());
+    let tmp = o.tmp.clone().unwrap_or_else(|| rec_tmp.to_string());
     let settings = match &o.settings {
         Some(p) => Settings::load(p, platform)?,
         None => Settings::defaults(platform),
@@ -228,15 +264,6 @@ pub fn run_with(o: &Options, at_print: &mut dyn FnMut(&mut Engine, usize, i64)) 
         None => Listing::empty(),
     };
 
-    // Read and parse every recording, side by side.
-    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
-    let per_file = (threads / o.events.len()).max(1);
-    let loaded: Vec<Result<Vec<Event>>> =
-        std::thread::scope(|s| o.events.iter().map(|p| s.spawn(move || load(p, per_file))).collect::<Vec<_>>().into_iter().map(|h| h.join().unwrap()).collect());
-    let mut streams = Vec::new();
-    for l in loaded {
-        streams.push(l?);
-    }
     let parsed = start.elapsed().as_secs_f64();
     let first = streams.iter().filter_map(|s| s.iter().map(|e| e.time).min()).min().unwrap_or(0);
     let last = streams.iter().filter_map(|s| s.iter().map(|e| e.time).max()).max().unwrap_or(0);

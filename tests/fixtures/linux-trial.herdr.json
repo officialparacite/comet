@@ -1,0 +1,44 @@
+{
+  "note": "Hand-written Herdr state for linux-trial-*.bt.gz (the bpftrace trial's workload on the Linux PC, run 20261213-013740, scrubbed): the made-up space trial, whose folder is the workload's project, and one terminal, t1, marked as Kiro's, whose shell is the workload script itself (2220345). The ids are made up.",
+  "herdr-app ls": {
+    "spaces": [
+      {
+        "id": "sp1a2b3c4d5e6f708192a3b4c5d6e7f809",
+        "name": "trial",
+        "folder": "/home/owner/trial/project",
+        "machine": null,
+        "active": true,
+        "tabs": [
+          {
+            "id": "tb1123456789abcdef0123456789abcdef",
+            "name": "1",
+            "active": true,
+            "settled": true,
+            "terminals": [{"terminal": "t1", "pane": 1, "app": "kiro-cli", "name": "kiro", "status": "working", "sub_agents": []}]
+          }
+        ]
+      }
+    ],
+    "recent": []
+  },
+  "hc ls --json": {
+    "terminals": [
+      {"address": "t1", "agent": "kiro-cli", "cwd": "/home/owner/trial/project", "state": "live", "status": "working", "turn": 1, "where": "trial / 1"}
+    ]
+  },
+  "hc events --json": {
+    "channel": null,
+    "seq": 0,
+    "terminals": [
+      {
+        "address": "t1",
+        "pid": 2220345,
+        "labels": {"herdr.space": "sp1a2b3c4d5e6f708192a3b4c5d6e7f809", "herdr.tab": "tb1123456789abcdef0123456789abcdef", "where": "trial / 1"},
+        "foreground": {"argv": ["bash"], "cwd": "/home/owner/trial/project", "name": "bash", "pid": 2220345},
+        "state": "live",
+        "status": {"app": "kiro-cli", "state": "working"},
+        "created_ms": 1797106070000
+      }
+    ]
+  }
+}
