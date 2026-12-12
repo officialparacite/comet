@@ -1,0 +1,18 @@
+[
+ ["CR-0 (comment only) history.js's weight words", "history.js", "// (What a journal entry's history entry holds: itself, its files and its touchers.)", "// (What a journal entry's history entry holds: itself, its files and those who touched it.)"],
+ ["CR-1 the journal weighs nothing", "history.js", "const weightOf = h => h === undefined || h === null ? 0 : 1 + (Array.isArray(h.files) ? h.files.length : 0) + (Array.isArray(h.who) ? h.who.length : 0);", "const weightOf = h => 0;"],
+ ["CR-2 jot never trims", "history.js", "    if (this.jr.length > 2 * JOURNAL_KEEP || this.jw > JOURNAL_WEIGHT) this.trimJournal();\n", ""],
+ ["CR-3 the trim cuts nothing", "history.js", "    if (cut > 0) {\n      J.splice(0, cut);", "    if (cut > 0 && false) {\n      J.splice(0, cut);"],
+ ["CR-4 the memos' places not moved with the cut", "history.js", "      if (M) for (const m of M.values()) if (m.jr === J) m.jpos -= cut;\n", ""],
+ ["CR-5 a running process keeps its picture", "history.js", "      if (pr.running) { S.live.set(pr.id, { pr, ix: liveFiles(pr, byPath), seen: now }); continue; }", "      if (pr.running) { S.live.set(pr.id, { pr, pic, ix: liveFiles(pr, byPath), seen: now }); continue; }"],
+ ["CR-6 a running process's files from nothing", "history.js", "if (typeof p === \"string\" && !m.has(p)) { const e = byPath.get(p); if (e) m.set(p, e); }", "if (typeof p === \"string\" && !m.has(p)) { const e = null; if (e) m.set(p, e); }"],
+ ["CR-7 every background picture kept", "main.js", "        b.pic = joined ? pic : null;", "        b.pic = pic;"],
+ ["CR-8 a space added since isn't asked again", "main.js", "    for (const id of j0) { const b = this.bg.get(id); if (b && b.got && b.pic === null) { b.seq = null; b.wake?.(); } }\n", ""],
+ ["CR-9 the last-drawn records never pruned", "treedraw.js", "  if (!(was instanceof Map) || !Array.isArray(rows) || was.size <= 2 * rows.length + 64) return;", "  if (!(was instanceof Map) || !Array.isArray(rows) || was.size <= 2 * rows.length + 64 || true) return;"],
+ ["CR-10 the prune drops the \"@\" entries too", "treedraw.js", "  for (const k of [...was.keys()]) if (!(typeof k === \"string\" && k.startsWith(\"@\")) && !keep.has(k)) was.delete(k);", "  for (const k of [...was.keys()]) if (!keep.has(k)) was.delete(k);"],
+ ["CR-11 the meters' records not pruned", "main.js", "    pruneWas(this.metersWas, this.L);\n", ""],
+ ["CR-12 a thrown null goes on as null", "look.js", "export const asError = err => err instanceof Error ? err : new Error(err === null || err === undefined ? \"out of memory (the script engine threw a null)\" : String(err));", "export const asError = err => err;"],
+ ["CR-13 the take's own throw reaches oops as it was", "main.js", "    else { try { this.take(pic, cx); } catch (err) { if (oops) oops(asError(err)); else throw asError(err); } }", "    else { try { this.take(pic, cx); } catch (err) { if (oops) oops(err); else throw asError(err); } }"],
+ ["CR-14 the build before's histories kept", "main.js", "if (old instanceof Map) old.clear(); const m = new Map();", "const m = new Map();"],
+ ["CR-15 the histories in module scope only", "main.js", "globalThis[K] = m; return m; })();", "return m; })();"]
+]

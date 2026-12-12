@@ -62,12 +62,19 @@ if (on(1)) {
   const { History, HIST_TOTAL } = HM;
   const H = new History(), opts = { keep: 300, life: 10, alive: () => true };
   const minutes = Number(process.env.SOAK_MIN ?? 20), secs = minutes * 60;
+  // (Trimmed, the journal never needs to start afresh here: the memos go on patching.)
+  let afresh = 0; const all = H.jotAll.bind(H); H.jotAll = () => { afresh++; all(); };
   let at2 = null, most = 0, mostW = 0;
   for (let sec = 0; sec <= secs; sec++) {
     H.take("sp", buildPic(sec), T0 + sec * 1000, opts);
     // (The list draws both halves after each picture: History's rows, patched from the journal.)
-    H.procs(["sp"]); H.files(["sp"]);
+    const rows = H.procs(["sp"]); H.files(["sp"]);
     most = Math.max(most, H.jr.length);
+    // (The rows patched from the trimmed journal are the rows sorted afresh: newest end first, then by id.)
+    if (sec % 30 === 0) {
+      const fresh = [...H.by.get("sp").procs.values()].sort((a, b) => b.ended - a.ended || (String(a.id) < String(b.id) ? -1 : 1)).map(h => h.id);
+      assert.deepEqual(rows.map(h => h.id), fresh, `History's process rows at ${sec} s are the rows sorted afresh`);
+    }
     let w = 0; for (const j of H.jr) for (const h of [j.old, j.neu]) if (h) w += 1 + (h.files?.length ?? 0) + (h.who?.length ?? 0);
     mostW = Math.max(mostW, w);
     if (sec === 120) at2 = heapMb();
@@ -76,6 +83,7 @@ if (on(1)) {
   const held = [...S0.procs.values()].reduce((n, h) => n + h.files.length, 0);
   console.log(`  heap after a collection: ${at2.toFixed(1)} MB at 2 min, ${end.toFixed(1)} MB at ${minutes} min; journal at most ${most} entries holding ${mostW} entries and files; History holds ${S0.procs.size} processes, ${held} files`);
   assert(held <= HIST_TOTAL && S0.procs.size > 0, `History within its caps (${held} files)`);
+  assert.equal(afresh, 0, "the journal never started afresh (trimmed to what the memos read, its weight stays low)");
   assert(most <= 2 * 640 + 1, `the journal keeps at most what a memo can still patch with (${most} entries; f135b06: up to 20,000)`);
   assert(mostW <= HIST_TOTAL + 2 * (FILES + 1), `the journal holds at most about HIST_TOTAL entries and files (${mostW})`);
   assert(end - at2 < 12, `the heap stays flat once History holds its caps' worth: ${at2.toFixed(1)} -> ${end.toFixed(1)} MB over ${minutes - 2} min (f135b06 kept every process entry let go, ${FILES} files each)`);
@@ -126,10 +134,17 @@ if (on(3)) {
 
 // ---- 4. the rows' and meters' last-drawn records: only the layout's rows ---------------------------------------------
 if (on(4)) {
+  // (pruneWas itself: the layout's rows' keys, ids and meter runs kept, the "@" entries kept, the rest gone.)
+  const TD = await import(modFile("treedraw"));
+  const was = new Map([["@rows", 1], ["@memo", 2], ["@ids", 3], ["a", 4], ["a1", 5], ["run:a1", 6]]);
+  for (let i = 0; i < 200; i++) was.set(`old/${i}`, i);
+  TD.pruneWas(was, { rows: [{ key: "a", id: "a1" }] });
+  assert.deepEqual([...was.keys()], ["@rows", "@memo", "@ids", "a", "a1", "run:a1"], `pruneWas keeps the rows' records and the "@" entries (${[...was.keys()].slice(0, 8)})`);
   const w = await world({ pics: [lastPic()], history: 300 });
   await w.frame(5);
   const m = w.monitor();
   assert(m.L?.rows?.length > 0 && m.rowsWas instanceof Map, `tree mode drew its rows (${m.L?.rows?.length})`);
+  const at = [...m.rowsWas.keys()].filter(k => String(k).startsWith("@"));
   for (let i = 0; i < 5000; i++) { m.rowsWas.set(`gone/${i}`, { color: null, did: "read", gone: null }); m.metersWas?.set(`gone/${i}`, { goal: 0, color: null }); }
   await call(w, cx => m.refresh({ map: true }, cx));
   await w.frame(60);
@@ -138,6 +153,7 @@ if (on(4)) {
   assert(!m.metersWas || m.metersWas.size <= 2 * n + 64, `metersWas too (${m.metersWas?.size})`);
   const keys = new Set(m.L.rows.flatMap(r => [r.key, r.id, `run:${r.id}`]));
   assert(![...m.rowsWas.keys()].some(k => String(k).startsWith("gone/")) && [...m.rowsWas.keys()].every(k => String(k).startsWith("@") || keys.has(k)), "only the layout's rows' records (and the \"@\" entries) kept");
+  assert(at.length > 0 && at.every(k => m.rowsWas.has(k)), `the "@" entries kept (${at})`);
   noErrors(w);
   pass(`(CRASH) the rows' and meters' last-drawn records are kept for the layout's rows only (${m.rowsWas.size} for ${n} rows after 5,000 old keys)`);
 }
