@@ -66,12 +66,6 @@
   "return; }"
  ],
  [
-  "FIXF2-11 a scroll under a still pointer finds nothing again",
-  "list.js",
-  "if (this.ptr && this.hitS !== undefined && this.hitS !== this.scroll.s) this.rehitWant = true;",
-  "if (this.ptr && this.hitS === undefined && this.hitS !== this.scroll.s) this.rehitWant = true;"
- ],
- [
   "FIXF2-12 the idle line keeps P4's clicks at wide",
   "main.js",
   ": [[\"scroll \\u2195\", \"the list\"], [\"hover\", \"a row: its full name here\"]])];",

@@ -108,8 +108,11 @@ if (on()) {
   {
     const w = await treeWorld(), m = w.monitor(), k = m.L.rows.find(r => r.kind === "file").key;
     rootMove(w); await pointAt(w, spot(m, k));
-    for (let i = 0; i < 6; i++) { await w.frame(1000); rootMove(w); }
-    assert(hint(w).startsWith(TD.pillName(m.L.row.get(k))), `moving over comet for 6 s: the row's words stay (${hint(w).slice(0, 50)})`);
+    for (let i = 0; i < 7; i++) {
+      await w.frame(1000);
+      assert(hint(w).startsWith(TD.pillName(m.L.row.get(k))), `moving over comet, ${i + 1} s on (the last move 1 s before): the row's words stay (${hint(w).slice(0, 50)})`);
+      rootMove(w);
+    }
     await w.frame(main.HINT_REST_MS + 200);
     assert(idle(hint(w)), `no move over comet for ${main.HINT_REST_MS / 1000} s (the pointer left the window): the idle words (${hint(w).slice(0, 60)})`);
     assert(m.list.hot?.key === k, "(the row's pill and pointing stay: only the words rest)");
@@ -136,9 +139,21 @@ if (on()) {
     for (const id of [row, "files-list", "moment-head"]) { w.pointer.add(id); w.fire(w.byId(id), "on_hover", true); }
     await w.frame(0);
     assert(hint(w).includes(row.slice(10).replace(/^src/, "")) && !/cargo/.test(hint(w)), `the files row's words at once, not the closing column's (${hint(w).slice(0, 70)})`);
-    // (Gone (MOMENT_GONE_MS on), its parts' entries let go: none stands over the files row the pointer is on.)
-    await steps(w, main.MOMENT_GONE_MS + 100);
-    assert(!m.moment && !m.hovers.some(h => /^moment-/.test(h.el)) && hint(w).includes(row.slice(10).replace(/^src/, "")), `the column gone, its entries too (${m.hovers.map(h => h.el)})`);
+    noErrors(w);
+  }
+  // (A moment part entered while the column was out: once the column is gone (MOMENT_GONE_MS after it closed), its entry
+  // goes too, so it never stands over the files row the pointer moves on to.)
+  {
+    const w = await treeWorld(), m = w.monitor(), proc = w.ids(x => x.startsWith("insp-proc:"))[0];
+    await w.moveTo([proc, "insp-list"]); await steps(w, 1500);
+    assert(m.moment?.open && w.byId("moment-head"), "(resting on the process row: its moment column out)");
+    w.pointer.add("moment-head"); w.fire(w.byId("moment-head"), "on_hover", true); await w.frame(0);
+    assert(m.hovers.some(h => h.el === "moment-head"), "(the column's head under the pointer while it's out)");
+    await w.moveTo(["moment-head"]); await steps(w, main.MOMENT_GONE_MS + 600);
+    assert(!m.moment && !m.hovers.some(h => /^moment-/.test(h.el)), `the column gone, its entries too (${m.hovers.map(h => h.el)})`);
+    const row = w.ids(x => x.startsWith("files-row:"))[0];
+    w.fire(w.byId(row), "on_hover", true); await w.frame(0);
+    assert(hint(w).includes(row.slice(10).replace(/^src/, "")), `and the files row the pointer moves on to names itself (${hint(w).slice(0, 60)})`);
     noErrors(w);
   }
   pass("(item 55, N5, N6) on the tree at 1,800, 1,440 and 640 px no frame grips and no free-map words in any hover; any hover's words go idle after 5 s with no move over comet (pill and pointing kept) and come back with a move; a files row entered while the moment column slides back names itself at once");
