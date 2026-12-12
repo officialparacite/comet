@@ -1,63 +1,9 @@
 [
  [
-  "comment only (must survive)",
+  "comment only (must survive) ((MOTION-b) re-aimed)",
   "rowmove.js",
-  "// A leaving row's fade out (P4's 300 ms, the videos' fold), a coming row's fade in",
-  "// A leaving row's fade out (P4's 300 ms; the videos' fold), a coming row's fade in"
- ],
- [
-  "MO-1 (1) a row going stays at full strength until it's dropped",
-  "rowmove.js",
-  "out.push({ key, row: e.row, place: e.place, y: e.place.y, o: 0, tr: LEAVE_FADE });",
-  "out.push({ key, row: e.row, place: e.place, y: e.place.y, o: 1, tr: null });"
- ],
- [
-  "MO-2 (1) the list glides before the rows going have faded out",
-  "rowmove.js",
-  "const d = Math.max(fresh ? Math.min(now + LATER_MS, this.dueFrom + MOVE_MOST) : now, fadeEnd - FADE_TAIL);",
-  "const d = Math.max(fresh ? Math.min(now + LATER_MS, this.dueFrom + MOVE_MOST) : now, now);"
- ],
- [
-  "MO-3 (1) a row coming in fades in at the move, before its box is clear",
-  "rowmove.js",
-  "e.start = Math.max(now + (last + 1) * STEP, e.jump ? now + LATER_MS : now);",
-  "e.start = Math.max(now, e.jump ? now + LATER_MS : now);"
- ],
- [
-  "MO-4 (1) only the kept row below is waited for",
-  "rowmove.js",
-  "for (const T of [ta, tb]) if (T)",
-  "for (const T of [tb]) if (T)"
- ],
- [
-  "MO-5 (1) only the kept row above is waited for",
-  "rowmove.js",
-  "for (const T of [ta, tb]) if (T)",
-  "for (const T of [ta]) if (T)"
- ],
- [
-  "MO-6 (1) a waiting row whose place changed keeps its old plan",
-  "rowmove.js",
-  "if (e.start != null && e.start > now && at.get(k)?.y !== e.y)",
-  "if (false && e.start != null && e.start > now && at.get(k)?.y !== e.y)"
- ],
- [
-  "MO-7 (1) a row drawn elsewhere before fades in at once after the move",
-  "rowmove.js",
-  "e.start = Math.max(now + (last + 1) * STEP, e.jump ? now + LATER_MS : now);",
-  "e.start = Math.max(now + (last + 1) * STEP, now);"
- ],
- [
-  "MO-8 (1) a new row's place changing before the move: it glides there unseen and shows on its way",
-  "rowmove.js",
-  ": { y, o: 0, tr: null, jump: true };",
-  ": { y, o: 0, tr: null };"
- ],
- [
-  "MO-9 (1) kept rows glide at once, not held until the move",
-  "rowmove.js",
-  "if (this.movedAt < this.due) { const g = this.given.get(key); if (g !== undefined && g !== y) return { y: g, o: 1, tr: null }; }",
-  "if (false) { const g = this.given.get(key); if (g !== undefined && g !== y) return { y: g, o: 1, tr: null }; }"
+  "// A row going fades out over LEAVE_MS, a row coming in over ENTER_MS (layout3: a -= dt / 0.25, a += dt / 0.15).",
+  "// A row going fades out over LEAVE_MS; a row coming in over ENTER_MS (layout3: a -= dt / 0.25, a += dt / 0.15)."
  ],
  [
   "MO-10 (1) the spring model forgets the speed",
@@ -70,12 +16,6 @@
   "rowmove.js",
   "const c1 = x - y, c2 = v + W * c1, still = now + restMs(Math.abs(c1) + Math.abs(c2) / W);",
   "const c1 = x - y, c2 = v + W * c1, still = now + restMs(Math.abs(c1) + Math.abs(c2) / W) / 4;"
- ],
- [
-  "MO-12 (1) an out-of-order row jumps away at once instead of fading out where it was",
-  "rowmove.js",
-  "if (e.start == null) return e.fading ? { y: this.given.get(key) ?? y, o: 0, tr: LEAVE_FADE }",
-  "if (e.start == null) return e.fading ? { y, o: 0, tr: null, jump: true }"
  ],
  [
   "MO-13 (1) names not clipped to their row",
@@ -102,12 +42,6 @@
   "  if (V.springs) el = el.spring(\"top\", ROW_SPRING);"
  ],
  [
-  "MO-17 (1) a row going out of view keeps the move waiting",
-  "rowmove.js",
-  "if (!shown || !seen(y, p.h)) continue;",
-  "if (!shown) continue;"
- ],
- [
   "MO-18 (1) the rows' views don't ask for the move's render",
   "main.js",
   "    // ((MOTION) The rows' motion's next render, once this one has drawn it (a set of places taken here sets a move).)\n    this.list.moveNext(cx);",
@@ -126,10 +60,10 @@
   "m = BUILT_VIEWS * h;"
  ],
  [
-  "MO-21 (2) the meters ask the motion for every lit row",
+  "MO-21 (2) the meters ask the motion for every lit row ((MOTION-b) re-aimed)",
   "treedraw.js",
-  "    if (B && !p0 && (p.top + G.rowH < B.y0 || p.top > B.y1)) continue;\n",
-  ""
+  "    if (B && !p0 && (p.top + G.rowH < B.y0 || p.top > B.y1)) {\n      if (!mv?.active(now)) continue;",
+  "    if (false) {\n      if (!mv?.active(now)) continue;"
  ],
  [
   "MO-22 (2) names cut at every render",
@@ -190,5 +124,131 @@
   "filter.js",
   "const key = this.m?.platform === \"macos\" ? \"\\u2318\" : \"Ctrl\";",
   "const key = \"Ctrl\";"
+ ],
+ [
+  "MB-1 (1) a row coming in given its place in the render after its first draw (no LATER_MS: its first draw maybe never shown)",
+  "rowmove.js",
+  "      if (e.drawn != null) t = Math.max(t, e.drawn + LATER_MS);",
+  "      if (e.drawn != null) t = Math.max(t, e.drawn);"
+ ],
+ [
+  "MB-2 (1) the wait counted from the take, not from the first draw (P4's PC bug: a late first render draws rows whole)",
+  "rowmove.js",
+  "      if (e.drawn != null) t = Math.max(t, e.drawn + LATER_MS);",
+  "      if (e.drawn != null) t = Math.max(t, e.at + LATER_MS);"
+ ],
+ [
+  "MB-3 (1) a row coming in starts at its own place (fades in in place)",
+  "rowmove.js",
+  "if (e.start == null) { e.start = this.startOf(key, now);",
+  "if (e.start == null) { e.start = y;"
+ ],
+ [
+  "MB-4 (1) a row coming in starts where its folder will rest, not where it's drawn",
+  "rowmove.js",
+  "      return this.posAt(f, now + LATER_MS) ?? P.at.get(f).y;",
+  "      return P.at.get(f).y;"
+ ],
+ [
+  "MB-5 (1) a row going fades out in place (not into its folder)",
+  "rowmove.js",
+  "to = f == null ? y : at.get(f)?.y ?? this.leave.get(f).to;",
+  "to = y;"
+ ],
+ [
+  "MB-6 (1) the fade out eased (Herdr's default ease-out), not linear",
+  "rowmove.js",
+  "LEAVE_FADE = Object.freeze({ duration: LEAVE_MS, easing: \"linear\" });",
+  "LEAVE_FADE = Object.freeze({ duration: LEAVE_MS });"
+ ],
+ [
+  "MB-7 (1) the fade in eased (Herdr's default ease-out), not linear",
+  "rowmove.js",
+  "export const ENTER_FADE = Object.freeze({ duration: ENTER_MS, easing: \"linear\" }),",
+  "export const ENTER_FADE = Object.freeze({ duration: ENTER_MS }),"
+ ],
+ [
+  "MB-8 (1) a row going never chases its folder on its way",
+  "rowmove.js",
+  "  chases(l, now) { return l.f != null && this.moving(l.f, now); }",
+  "  chases(l, now) { return false; }"
+ ],
+ [
+  "MB-9 (1) a row going goes straight to the folder that stays, past its own going folder",
+  "rowmove.js",
+  "if (at.has(f) || leave.has(f)) return f;",
+  "if (at.has(f)) return f;"
+ ],
+ [
+  "MB-10 (1) a meter renewed on a row about to move doesn't hold the move",
+  "rowmove.js",
+  "    if (fresh || fresher.some(k => prev.at.get(k)?.y !== at.get(k)?.y)) this.needM = now;",
+  "    if (fresh) this.needM = now;"
+ ],
+ [
+  "MB-11 (1) an element new since the take doesn't hold the move",
+  "rowmove.js",
+  "    if (this.newAt > -Infinity) t = Math.max(t, this.newAt + LATER_MS);",
+  "    if (false) t = Math.max(t, this.newAt + LATER_MS);"
+ ],
+ [
+  "MB-12 (1) a row coming back while its old element is drawn keeps its spring (it glides from where that was)",
+  "rowmove.js",
+  "jump: this.shown.has(k), jumpAt: null",
+  "jump: false, jumpAt: null"
+ ],
+ [
+  "MB-13 (1) a row going drawn by where it is only, not its way (one from out of what's built never shows)",
+  "treedraw.js",
+  "    if (!near(mv.posAt(x.key, now) ?? x.y, x.way ?? x.y) && !mv.shownBefore.has(x.key)) continue;",
+  "    if (!near(x.y, x.y) && !mv.shownBefore.has(x.key)) continue;"
+ ],
+ [
+  "MB-14 (1) a row going dropped 40 ms into its fade",
+  "rowmove.js",
+  "l.until = this.fadeEnd(k) + DROP_TAIL;",
+  "l.until = now + 40;"
+ ],
+ [
+  "MB-15 (1) the rows' spring slower than layout3's ease (response 450)",
+  "treedraw.js",
+  "ROW_SPRING = Object.freeze({ response: 313, damping: 1, epsilon: PX_EPSILON });",
+  "ROW_SPRING = Object.freeze({ response: 450, damping: 1, epsilon: PX_EPSILON });"
+ ],
+ [
+  "MB-16 (1) kept rows glide at once, not held until the move",
+  "rowmove.js",
+  "    // (A kept row holds the top it was given until the list moves: every row moves at once.)\n    if (this.pending) {",
+  "    // (A kept row holds the top it was given until the list moves: every row moves at once.)\n    if (false) {"
+ ],
+ [
+  "MB-17 (1) the timer never arms the move",
+  "list.js",
+  "      this.rowMove.arm(Date.now());\n",
+  ""
+ ],
+ [
+  "MB-18 (1) the move made at once, never waiting for a first draw",
+  "rowmove.js",
+  "  arm(now) { if (this.pending && now >= this.dueAt() - 1) this.armed = true; }",
+  "  arm(now) { if (this.pending) this.armed = true; }"
+ ],
+ [
+  "MB-19 (1) a coming row's fade given with its first draw (its start at full strength)",
+  "rowmove.js",
+  "        return { y: e.start, o: 0, tr: ENTER_FADE };",
+  "        return { y: e.start, o: 1, tr: ENTER_FADE };"
+ ],
+ [
+  "MB-20 (1) a row going's meter given a new element (its id changes as it goes)",
+  "treedraw.js",
+  "keep = Boolean(held && held.dur != null && drew.has(held.id))",
+  "keep = false"
+ ],
+ [
+  "MB-21 (1) the list's rows without their fade on them at rest (a row going vanishes at once)",
+  "treedraw.js",
+  "  if (typeof fade === \"function\" || mo || V.list) el = el.opacity(",
+  "  if (mo) el = el.opacity("
  ]
 ]

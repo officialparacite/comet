@@ -72,22 +72,22 @@
   "for (const s of spaces) if (s.joined) spaceWay.add(s.folder);"
  ],
  [
-  "FIX-13 (2) every wave puts the move off again",
+  "FIX-13 (2) every wave puts the move off again ((MOTION-b) re-aimed)",
   "rowmove.js",
-  "const d = Math.max(fresh ? Math.min(now + LATER_MS, this.dueFrom + MOVE_MOST) : now, fadeEnd - FADE_TAIL);",
-  "const d = Math.max(fresh ? now + LATER_MS : now, fadeEnd - FADE_TAIL);"
+  "    const most = this.firstDraw == null ? Infinity : this.firstDraw + MOVE_MOST;",
+  "    const most = Infinity;"
  ],
  [
-  "FIX-14 (2) a due move not drawn yet counts as done",
+  "FIX-14 (2) a due move not drawn yet counts as done ((MOTION-b) re-aimed)",
   "rowmove.js",
-  "      const pending = this.movedAt < this.due;\n",
-  "      const pending = this.due > now;\n"
+  "    if (!this.pending) { this.pending = true; this.firstDraw = null; this.firstM = null; }",
+  "    { this.pending = true; this.firstDraw = null; this.firstM = null; }"
  ],
  [
-  "FIX-15 (2) the move's drawing never noted",
+  "FIX-15 (2) the move's drawing never noted ((MOTION-b) re-aimed)",
   "rowmove.js",
-  "  move(now) {\n    this.movedAt = now;\n",
-  "  move(now) {\n"
+  "    this.pending = false; this.armed = false; this.movedAt = now; this.firstDraw = null;",
+  "    this.armed = false; this.movedAt = now; this.firstDraw = null;"
  ],
  [
   "FIX-16 (2) the waves wait four times as long",

@@ -65,9 +65,9 @@ export class RowMove {
    * moves: a first layout, another space). VIEW: {y0, y1}, the list's px around what's on screen (a row going whose way
    * stays out of it goes at once). */
   take(rows, P, now, same = true, view = null) {
-    const prev = this.prev, at = P.at, by = new Map();
-    for (const r of rows) by.set(r.key, r);
-    this.prev = { at, rows, by };
+    // (BY, key -> row, made the first time a folder is looked for: a take that only moves rows never builds it.)
+    const prev = this.prev, at = P.at;
+    this.prev = { at, rows, by: null };
     // ((P4, checklist 22) A lit row whose end is new (a touch renewed it, or it's new): treedraw's listMeters draws its
     // meter first at the life it has left, and its run-down a render on (meterDue).)
     let renewed = false;
@@ -95,7 +95,7 @@ export class RowMove {
       if (e && e.go == null && !e.back) { this.drop(k); continue; }
       if (e) this.enter.delete(k);
       // (Its folder: its nearest one placed or going too (layout3 eases it to its own folder's place, going or not).)
-      const y = this.posAt(k, now) ?? p.y, f = folderOf(k, prev.by, at, this.leave), to = f == null ? y : at.get(f)?.y ?? this.leave.get(f).to;
+      const y = this.posAt(k, now) ?? p.y, f = folderOf(k, byOf(prev), at, this.leave), to = f == null ? y : at.get(f)?.y ?? this.leave.get(f).to;
       if (!seen(y, to, p.h)) { this.drop(k); continue; }
       this.leave.set(k, { row: r, place: { x: p.x, w: p.w, h: p.h }, f, to, go: null, until: Infinity });
       moves = true;
@@ -209,8 +209,8 @@ export class RowMove {
   /** Where row KEY coming in starts: the top its nearest folder placed is drawn at as the list moves (LATER_MS on), or the
    * start of that folder when it's coming in too; its own top when it has none (it fades in in place). */
   startOf(key, now) {
-    const P = this.prev;
-    for (let f = P.by.get(key)?.parent; f != null; f = P.by.get(f)?.parent) {
+    const P = this.prev, by = byOf(P);
+    for (let f = by.get(key)?.parent; f != null; f = by.get(f)?.parent) {
       if (!P.at.has(f)) continue;
       const e = this.enter.get(f);
       if (e && e.go == null && !e.back) return e.start ?? (e.start = this.startOf(f, now));
@@ -312,6 +312,8 @@ export class RowMove {
     return Number.isFinite(t) ? Math.max(1, Math.ceil(t - now)) : null;
   }
 }
+// Places P's rows by key (made once, when first asked).
+const byOf = P => { if (!P.by) { P.by = new Map(); for (const r of P.rows) P.by.set(r.key, r); } return P.by; };
 // A fade at rest at V since T, and its share at T2.
 const still = (v, t) => ({ from: v, to: v, at: t, dur: 0, ras: v, k: 1 });
 const fadeAt = (f, t) => f.dur > 0 ? f.from + (f.to - f.from) * Math.max(0, Math.min(1, (t - f.at) / f.dur)) : f.to;

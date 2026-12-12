@@ -288,9 +288,9 @@
   "* (mo ? mo.o : 1))));"
  ],
  [
-  "PT50 meters without their fade",
+  "PT50 meters without their fade ((MOTION-b) re-aimed)",
   "treedraw.js",
-  "    if ((typeof ui.fade === \"function\" || mo) && !late) el = el.transition(\"opacity\", mo?.tr ?? POINT_FADE);\n",
+  "    if (typeof ui.fade === \"function\" || mo) el = el.transition(\"opacity\", mo?.tr ?? POINT_FADE);\n",
   ""
  ],
  [

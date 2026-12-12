@@ -60,9 +60,9 @@
   "fadeHook() { return typeof this.fade === \"function\" ? (k, r) => this.fade(k, r) : null; }"
  ],
  [
-  "MF11 tree rows not faded",
+  "MF11 tree rows not faded ((MOTION-b) re-aimed)",
   "treedraw.js",
-  "  if (typeof fade === \"function\" || mo) el = el.opacity(Math.max(0, Math.min(1, (typeof fade === \"function\" ? fade(\"row\", r.key) : 1) * (mo ? mo.o : 1)))).transition(\"opacity\", mo?.tr ?? POINT_FADE);\n",
+  "  if (typeof fade === \"function\" || mo || V.list) el = el.opacity(Math.max(0, Math.min(1, (typeof fade === \"function\" ? fade(\"row\", r.key) : 1) * (mo ? mo.o : 1)))).transition(\"opacity\", mo?.tr ?? POINT_FADE);\n",
   ""
  ],
  [
@@ -126,10 +126,10 @@
   "const real = treeLayout(pic, { before: null, ...this.treeOpts(now, T, vis), log: logOf(pic) });"
  ],
  [
-  "MF30 a row's top spring with Herdr's default epsilon",
+  "MF30 a row's top spring with Herdr's default epsilon ((MOTION-b) re-aimed)",
   "treedraw.js",
-  "ROW_SPRING = Object.freeze({ response: 360, damping: 1, epsilon: PX_EPSILON });",
-  "ROW_SPRING = Object.freeze({ response: 360, damping: 1 });"
+  "ROW_SPRING = Object.freeze({ response: 313, damping: 1, epsilon: PX_EPSILON });",
+  "ROW_SPRING = Object.freeze({ response: 313, damping: 1 });"
  ],
  [
   "MF31 a circle's springs with the default",
