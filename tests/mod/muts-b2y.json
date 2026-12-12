@@ -1,202 +1,1202 @@
 [
- ["comment only (must survive)", "main.js", "// ((B2-Y) A tree row: sensitive by its `sens` (T2's rows)", "// ((B2-Y) A tree row: sensitive by its own `sens` (T2's rows)"],
- ["B2Y1 (1) a sensitive file row opens in $EDITOR (edit reads only the boxes' `sensitive`)", "main.js", "if (it.sensitive || it.sens) {", "if (it.sensitive) {"],
- ["B2Y2 (1) a file row opened at the space's folder + the tree's spelling of its path", "main.js", "const path = typeof it.real === \"string\" && it.real ? it.real : it.kind === \"out\"", "const path = it.kind === \"out\""],
- ["B2Y3 (1) the tab's folder: the file itself", "main.js", "const at = path.startsWith(\"/\") ? { folder: parentOf(path) } : {};", "const at = path.startsWith(\"/\") ? { folder: path } : {};"],
- ["B2Y4 (1) a click on the list's empty space keeps the pick", "list.js", "if (!r) { this.m.clear?.(cx); return; }", "if (!r) return;"],
- ["B2Y5 (1) a pointer move doesn't take the keyboard back", "main.js", "if (!pane) root = root.on_mouse_move((_e, cx) => this.claim(cx));", "if (!pane) root = root.on_mouse_move((_e, _cx) => {});"],
- ["B2Y6 (1) Herdr's focus command ignored", "main.js", "if (c === \"focus\") this.kb.focus();", "if (c === \"focus\") {}"],
- ["B2Y7 (1) a press on the monitor's parts reaches the window's drag", "main.js", "    if (this.form !== \"pane\") cx.stop_propagation();\n    this.claim(cx);", "    this.claim(cx);"],
- ["B2Y8 (2) the ⚠ chip picks the oldest alert (re-aimed: R2F-e's treeAlert picks on the tree)", "main.js", "    const a = [...(this.pic?.alerts ?? [])].sort((x, y) => y.at - x.at)[0], rowOf = () => this.L?.rowOf?.get(a.path);", "    const a = [...(this.pic?.alerts ?? [])].sort((x, y) => x.at - y.at)[0], rowOf = () => this.L?.rowOf?.get(a.path);"],
- ["B2Y9 (2) the mark lit only once comet-core answers", "main.js", "    this.marked = Date.now();\n    this.always = on;\n", "    this.marked = Date.now();\n"],
- ["B2Y10 (2) a refused mark change writes comet.always.at", "main.js", "        this.always = !on;\n", "        setShared(ALWAYS_AT, Date.now());\n        this.always = !on;\n"],
- ["B2Y11 (2) ← CATALYST closes the space", "main.js", "try { run(\"layout.switch\", { name: this.backTo() }); } catch (err) { this.say(`Couldn't go back", "try { this.nav.close(cx); run(\"layout.switch\", { name: this.backTo() }); } catch (err) { this.say(`Couldn't go back"],
- ["B2Y12 (2) the gear opens nothing", "main.js", "try { openSettings(); } catch (err)", "try { } catch (err)"],
- ["B2Y13 (2) the ✕ leaves the mark", "nav.js", "      this.unmark(s.id);\n      this.closePanes(cx, s.id);\n    });", "      this.closePanes(cx, s.id);\n    });"],
- ["B2Y14 (2) a pane's ✕ closes the space in comet-core", "nav.js", "if (this.form === \"pane\") { this.closePane(cx); return; }", "if (this.form === \"pane\" && !m) { this.closePane(cx); return; }"],
- ["B2Y15 (3) a picture comet can't draw: asked again at once", "main.js", "          await cx.sleep(3000);\n          continue;", "          continue;"],
- ["B2Y16 (3) a missing comet-core's open asked again every 3 s", "nav.js", "const STOPS = { no_engine: 3000, missing: 10000,", "const STOPS = { no_engine: 3000, missing: 3000,"],
- ["B2Y17 (4) io asked again 3 s on", "main.js", "a.code === \"missing\" ? 10000 : a.code === \"io\" ? 1000 : 3000", "a.code === \"missing\" ? 10000 : a.code === \"io\" ? 3000 : 3000"],
- ["B2Y18 (3) a hidden window asks at once", "main.js", "if (this.pic && hostWindow()?.visible === false) await cx.sleep(2000);", "if (this.pic && hostWindow()?.visible === false) await cx.sleep(0);"],
- ["B2Y19 (3) the clock follows an older at back", "main.js", "const base = Math.max(Number.isFinite(at) ? at : got, this.pic ? this.now() : -Infinity);", "const base = Number.isFinite(at) ? at : got;"],
- ["B2Y20 (4) Herdr gives next only its wait + 5 s", "main.js", "export const WAIT = 20, NEXT_TIMEOUT = (WAIT + 15) * 1000;", "export const WAIT = 20, NEXT_TIMEOUT = (WAIT + 5) * 1000;"],
- ["B2Y21 (3) closing sends no seen", "main.js", "if (this.space && this.state === \"ok\") await core([\"seen\", \"--space\", this.space.id], 240);", "if (this.space && this.state === \"ok\" && false) await core([\"seen\", \"--space\", this.space.id], 240);"],
- ["B2Y22 (4) other_machine asked again", "main.js", "if (!a.ok && a.code === \"other_machine\") { this.fail({ ...a, code: \"remote\" }, cx); return; }", "if (!a.ok && a.code === \"other_machine\") { this.fail({ ...a, code: \"remote\" }, cx); }"],
- ["B2Y23 (4) the mark's slow always left lit", "main.js", "        // Not changed: the mark back as it was, and why (a slow comet-core isn't one that isn't there).\n        this.always = !on;", "        // Not changed: the mark back as it was, and why (a slow comet-core isn't one that isn't there).\n        this.always = on;"],
- ["B2Y24 (4) a comet-core that can't be run said as a missing one", "engine.js", "code: /\\(os error 2\\)/.test(cant[1]) ? \"missing\" : \"unrunnable\"", "code: \"missing\""],
- ["B2Y25 (4) a slow comet-core said as a missing one", "engine.js", "if (slow) return { ok: false, code: \"timeout\", message: why, secs: Number(slow[1]) };", "if (slow) return { ok: false, code: \"missing\", message: why, secs: Number(slow[1]) };"],
- ["B2Y26 (3) no_engine's hint without how to start it", "engine.js", "\"The engine isn't running · start it with comet-core serve (its launch agent, comet.engine, runs it at login) · comet-core doctor says what's missing\"", "\"The engine isn't running · comet-core doctor says what's missing\""],
- ["B2Y27 (5) the ✕ asks comet-core no close", "nav.js", "const a = this.noOpen ? { ok: true, answer: null } : await core([\"close\", \"--space\", s.id], OPEN_TIMEOUT);", "const a = { ok: true, answer: null };"],
- ["B2Y28 (5) a slow close closes all the same", "nav.js", "      // (No engine: nothing is watched; a comet-core before close: the monitor closes as it did, when next stops.)\n      if (!(a.ok || a.code === \"no_engine\" || a.code === \"bad_args\")) {", "      // (No engine: nothing is watched; a comet-core before close: the monitor closes as it did, when next stops.)\n      if (false) {"],
- ["B2Y29 (5) comet.open not from close's answer", "nav.js", "      if (a.ok && a.answer?.kind === \"open\") this.share(a.answer);\n      this.done = true;", "      this.done = true;"],
- ["B2Y30 (8) the ✕ leaves the place's pick", "nav.js", "      this.done = true;\n      setShared(placeKey(s.id), this.place(null));", "      this.done = true;\n      setShared(placeKey(s.id), this.place(m.sel));"],
- ["B2Y31 (6) the dock splits left", "nav.js", "run(\"pane.split\", { direction: \"right\", pane: beside, mod: \"comet\", props: { dock: token, space: dest } });", "run(\"pane.split\", { direction: \"left\", pane: beside, mod: \"comet\", props: { dock: token, space: dest } });"],
- ["B2Y32 (6) the dock gives the keyboard back to no pane", "nav.js", "      run(\"pane.focus\", { pane: beside });\n      this.docking = { token, space: dest, beside, tab, now, tries: 0 };", "      this.docking = { token, space: dest, beside, tab, now, tries: 0 };"],
- ["B2Y33 (6) a refused split says nothing", "nav.js", "if (!made) { m.say(\"The monitor's pane didn't come: Herdr says why when it can't split a pane\", cx); return; }", "if (!made) return;"],
- ["B2Y34 (8) the dock before open has answered", "nav.js", "if (!this.opened && !this.noOpen) { m.say(\"The monitor isn't open yet: the dock button puts it beside your terminal once it is\", cx); return; }", "if (false) { m.say(\"The monitor isn't open yet: the dock button puts it beside your terminal once it is\", cx); return; }"],
- ["B2Y35 (6) back on screen: the usual wait", "main.js", "        this.nav.away = false;\n        this.asap = true;", "        this.nav.away = false;"],
- ["B2Y36 (6) its space closed elsewhere: opened again only 15 s later", "nav.js", "export const REOPEN_WAIT = 1500;", "export const REOPEN_WAIT = 15000;"],
- ["B2Y37 (6) ⤢ leaves comet.back", "nav.js", "        if (typeof here === \"string\" && here && here !== \"comet\") setShared(BACK, here);", "        if (false) setShared(BACK, here);"],
- ["B2Y38 (7) the mark written before the old space closes", "nav.js", "        if (old && !keepOld && !this.noOpen) { const a = await core([\"close\", \"--space\", old], OPEN_TIMEOUT); if (a.ok && a.answer?.kind === \"open\") this.share(a.answer); }", "        setShared(MARK, { space: id, at: Date.now() });\n        if (old && !keepOld && !this.noOpen) { const a = await core([\"close\", \"--space\", old], OPEN_TIMEOUT); if (a.ok && a.answer?.kind === \"open\") this.share(a.answer); }"],
- ["B2Y39 (7) a space watched all the time closed on a move", "nav.js", "const keepOld = Boolean(old && ((old === m.space?.id && (m.always ?? m.pic?.space?.always)) || this.othersShow(old, false) || m.addedAnywhere?.(old)));", "const keepOld = Boolean(old && (this.othersShow(old, false) || m.addedAnywhere?.(old)));"],
- ["B2Y40 (7) Dock where?'s tab: split left of its terminal", "nav.js", "run(\"pane.split\", { direction: \"right\", pane: at.pane, mod: \"comet\", props: { dock: token, space: it.space } });", "run(\"pane.split\", { direction: \"left\", pane: at.pane, mod: \"comet\", props: { dock: token, space: it.space } });"],
- ["B2Y41 (7) New tab without its space in the props", "nav.js", "run(\"tab.new\", { space: it.space, mod: \"comet\", props: { dock: token, space: it.space } });", "run(\"tab.new\", { space: it.space, mod: \"comet\", props: { dock: token } });"],
- ["B2Y42 (7) a lone pane closed on a move", "nav.js", "    if (this.lone(mine)) { m.say(`The monitor is ${there ? \"there already\" : \"there now\"}", "    if (false) { m.say(`The monitor is ${there ? \"there already\" : \"there now\"}"],
- ["B2Y43 (8) a failed open asked again 3 s on", "nav.js", "export const OPEN_AGAIN = 10000;", "export const OPEN_AGAIN = 3000;"],
- ["B2Y44 (8) closed elsewhere: opened again on every picture", "nav.js", "    if (Date.now() - (this.reopened ?? -Infinity) < 10000) return;", "    if (false) return;"],
- ["B2Y45 (8) the docker gives up at its first look", "nav.js", "if (!made && ++d.tries < DOCK_TRIES) {", "if (!made && ++d.tries < 1) {"],
- ["B2Y46 (8) a pane's buttons give way follow before the mark", "draw.js", "for (const drop of [\"top-missed\", \"top-expand\", \"top-gear\", \"top-look\", \"top-mark\", \"top-follow\", \"top-dock\"]) {", "for (const drop of [\"top-missed\", \"top-expand\", \"top-gear\", \"top-look\", \"top-follow\", \"top-mark\", \"top-dock\"]) {"],
- ["B2Y47 (8) comet.open drops the unseen alerts", "nav.js", ".map(s => ({ id: s.id, name: String(s.name ?? \"\"), unseen: Number(s.unseen) || 0,", ".map(s => ({ id: s.id, name: String(s.name ?? \"\"), unseen: 0,"],
- ["B2Y48 (9) a picked row's entry by its path only (the space's own files find none)", "main.js", "    const e = at(r.key) ?? at(r.path);", "    const e = at(r.path);"],
- ["B2Y49 (9) the bars' writes as bright as the reads", "draw.js", ".bg(c).opacity(0.45));", ".bg(c).opacity(0.7));"],
- ["B2Y50 (9) the Inspector's first child left out", "draw.js", "      for (const c of D.children.slice(0, ROWS.children)) kids.push(listRow(`insp-child:${c.id}`", "      for (const c of D.children.slice(1, ROWS.children)) kids.push(listRow(`insp-child:${c.id}`"],
- ["B2Y51 (9) a sensitive row's name in the plain colour", "treedraw.js", "if (r.sens) return { frame: RED, fill: SENS_BG, name: SENS_TEXT, icon: RED };", "if (r.sens) return { frame: RED, fill: SENS_BG, name: FG, icon: RED };"],
- ["B2Y52 (9) an ended process's hue kept 10 s", "hues.js", "(pr.ended != null && now - pr.ended < KEEP_MS))) live.add(pr.id);", "(pr.ended != null && now - pr.ended < 2 * KEEP_MS))) live.add(pr.id);"],
- ["B2Y53 (11, #21) ← CATALYST back to comet itself", "main.js", "if (typeof b === \"string\" && b && b !== \"comet\" && names.includes(b)) return b;", "if (typeof b === \"string\" && b && names.includes(b)) return b;"],
- ["B2Y54 (12, #57) ← CATALYST leaves while a dock waits for its pane", "main.js", "if (this.nav.docking) { this.say(`Putting the monitor beside your terminal: back in a moment, once its pane is there`, cx); return; }", "if (false) { this.say(`Putting the monitor beside your terminal: back in a moment, once its pane is there`, cx); return; }"],
- ["B2Y55 (14, #67) comet-core's settings read on every call", "main.js", "if (!this.settingsRead) { this.settingsRead = true; cx.spawn(async cx => this.readSettings(cx)); }", "{ this.settingsRead = true; cx.spawn(async cx => this.readSettings(cx)); }"],
- ["B2Y56 (15, #68) the mark's list leaves the kinds' menu open", "main.js", "if (this.filters.menu) { this.filters.menu = null; this.refresh({ top: true }, cx); }", "if (false) { this.filters.menu = null; this.refresh({ top: true }, cx); }"],
- ["B2Y57 (23, #102) a search that never ends goes on twice as long", "filter.js", "export const GO_ON_PASSES = 30;", "export const GO_ON_PASSES = 60;"],
- ["B2Y58 (24, #104) a row's time as wide as five figures", "draw.js", "timeW = textW(String(p?.time ?? \"\"), INSP_SMALL)", "timeW = textW(\"00:00\", INSP_SMALL)"],
- ["B2Y59 (27, #116) a pane off screen stops recording after 60 s", "nav.js", "export const OFF_CLOSE_MS = 25000;", "export const OFF_CLOSE_MS = 60000;"],
- ["B2Y60 (28, #118) the ram layout named RAM", "words.js", "export const layoutWord = name => (name === \"ram\" ? \"CATALYST\" : String(name ?? \"\"));", "export const layoutWord = name => (name === \"ram\" ? \"RAM\" : String(name ?? \"\"));"],
- ["B2Y61 (29, #124) a HEAP row's drag followed 1.2 s", "main.js", "export const HEAP_DRAG = \"ram.track.drag\", HEAP_DRAG_MS = 120000;", "export const HEAP_DRAG = \"ram.track.drag\", HEAP_DRAG_MS = 1200;"],
- ["B2Y62 (29, #124) the drop words name another action", "main.js", "return line({ text: `Let go to track ${shown(hd.label)} in comet", "return line({ text: `Let go to follow ${shown(hd.label)} in comet"],
- ["B2Y-muts (section 10) settings: a kind not installed switches on", "settings.js", "      const can = k.installed || k.on;", "      const can = true;"],
- ["B2Y-muts (section 10) settings: no cost shown", "settings.js", "      const cost = [k.cost, rate].filter(Boolean).join(\" \\u00b7 \");", "      const cost = \"\";"],
- ["B2Y-muts (section 10) 2 comet.kb not set when the settings close", "main.js", "    else if (this.window) setShared(KB_BACK, { at: Date.now() });\n", ""],
- ["B2Y-muts-fix2 (section 18) X1 a moved mark keeps the filters", "main.js", "    this.nav.reset();\n    this.filters.reset();\n", "    this.nav.reset();\n"],
- ["B2Y-muts-fix2 (section 18) X2 a moved mark doesn't bring the new space's filters", "main.js", "{ this.filters.restore(); this.nav.restore(); }\n    this.refresh(", "{ this.nav.restore(); }\n    this.refresh("],
- ["B2Y-muts-fix2 (section 18) X3 the filters restored after the place is recorded", "main.js", "{ this.filters.restore(); this.nav.restore(); }\n    this.refresh(", "{ this.nav.restore(); this.filters.restore(); }\n    this.refresh("],
- ["B2Y-muts-fix2 (section 19) X23 the dock's pane by its record's space again", "nav.js", "const there = Object.values(keep).find(r => before.find(p => p.pane === r.pane)?.tab === tab);", "const there = Object.values(keep).find(r => r.space === m.space?.id && before.find(p => p.pane === r.pane)?.tab === tab);"],
- ["B2Y-muts-nav (section 20) N48 q leaves the panes open", "nav.js", "      this.unmark(s.id);\n      this.closePanes(cx, s.id);\n    });", "      this.unmark(s.id);\n    });"],
- ["B2Y-muts-spaces (section 20) S7 follow() moves to the mark", "main.js", "    const id = this.nav.want();\n    if (id === (this.space?.id ?? null)) return;", "    const id = markOf();\n    if (id === (this.space?.id ?? null)) return;"],
- ["B2Y-muts-spaces (section 20) S15 the layout's Q closes no pane", "nav.js", "      this.unmark(s.id);\n      this.closePanes(cx, s.id);\n    });", "      this.unmark(s.id);\n      this.closePanes(cx, null);\n    });"],
- ["B2Y-muts-fix2 (section 21) X37 a Try-only pick keeps a preset's old words (review 3)", "settings.js", "    if (!cmds.length) { if (this.problem?.code === \"preset\") this.problem = null; tries(); this.putSees(p); return; }", "    if (!cmds.length) { tries(); this.putSees(p); return; }"],
- ["B2Y-muts-merge5 (section 22) W18 no warning line (merge 5)", "settings.js", "    if (!why) return [];", "    return [];"],
- ["B2Y-muts-spaces (section 25) S8 a pane's move lets nothing go", "main.js", "    if (this.form === \"pane\" && this.space && id) this.nav.letGo(this.space, Boolean(this.always ?? this.pic?.space?.always), cx);\n", ""],
- ["B2Y-muts-spaces (section 25) S9 letting go ignores the other views", "nav.js", "|| always || this.noOpen || this.othersShow(s.id) || this.letGone === s.id) return false;", "|| always || this.noOpen || this.letGone === s.id) return false;"],
- ["B2Y-muts-spaces (section 25) S12 a gone pane's record counts as a view", "nav.js", "    return Object.entries(record()).some(([t, r]) => t !== this.token && r && typeof r === \"object\" && all.has(r.pane) && paneShows(r) === id && shownNow(r.pane));", "    return Object.entries(record()).some(([t, r]) => t !== this.token && r && typeof r === \"object\" && paneShows(r) === id && shownNow(r.pane));"],
- ["B2Y63 (13, #58) a pane off screen asks all the same", "main.js", "if (this.form === \"pane\" && !this.nav.onScreen()) { this.nav.away = true;", "if (false) { this.nav.away = true;"],
- ["B2Y64 (16, #71) a kept pattern restored as text only, not as the good one", "filter.js", "if (typeof p.find === \"string\") { this.find = p.find; if (pattern(p.find).ok) this.good = p.find; }", "if (typeof p.find === \"string\") { this.find = p.find; }"],
- ["B2Y65 (17, #73) a long first pass's ticks 5 ms apart", "filter.js", "export const GO_ON_MS = 50;", "export const GO_ON_MS = 5;"],
- ["B2Y66 (30, #55) a newline drawn as it is", "words.js", "export const shown = s => String(s ?? \"\").replace(/[\\u0000-\\u001f\\u007f]/g,", "export const shown = s => String(s ?? \"\").replace(/[\\u0000-\\u0009\\u000b-\\u001f\\u007f]/g,"],
- ["B2Y67 (30, #55) the editor's tab named with the raw name", "main.js", "name: shown(baseName(path)), argv: [\"exec\", \"sh\", \"-c\", EDIT, \"sh\", path]", "name: baseName(path), argv: [\"exec\", \"sh\", \"-c\", EDIT, \"sh\", path]"],
- ["B2Y68 (31, #12) an Inspector row gone with a picture keeps its hover", "main.js", "this.hovers = this.hovers.filter(h => !h.el.startsWith(\"insp-\") || ids.has(h.el));", "this.hovers = this.hovers.filter(h => true || ids.has(h.el));"],
- ["B2Y69 (32, #26) every picture redraws the top bar", "main.js", "else if (what.map && this.top && JSON.stringify(this.counts()) !== this.countsKey) { this.top.set_props({ key: this.pk });", "else if (what.map && this.top) { this.top.set_props({ key: this.pk });"],
- ["B2Y70 (33, #69) an invalid pattern taken as the good one", "filter.js", "    const ok = pattern(t).ok;\n    if (ok) this.good = t;", "    const ok = pattern(t).ok;\n    this.good = t;"],
- ["B2Y71 (33, #69) Esc leaves the field without keeping it in the place", "filter.js", "if (k === \"escape\" || k === \"enter\") { this.typing = false; this.m.nav.save();", "if (k === \"escape\" || k === \"enter\") { this.typing = false;"],
- ["B2Y72 (33, #69) a ⌘-click shows that kind alone", "filter.js", "if (add) next = now.includes(kind) ? now.filter(k => k !== kind) : KINDS.filter(k => now.includes(k) || k === kind);", "if (false) next = now.includes(kind) ? now.filter(k => k !== kind) : KINDS.filter(k => now.includes(k) || k === kind);"],
- ["B2Y73 (33, #69) a kept count over 20 restored as it is", "filter.js", "if (Number.isInteger(p.count) && p.count >= 1) this.count = Math.min(p.count, MAX_COUNT);", "if (Number.isInteger(p.count) && p.count >= 1) this.count = p.count;"],
- ["B2Y74 (33, #69) unknown kinds restored", "filter.js", "if (Array.isArray(p.kinds)) { const k = KINDS.filter(x => p.kinds.includes(x));", "if (Array.isArray(p.kinds)) { const k = p.kinds;"],
- ["B2Y75 (34, #20) the window buttons' room not for Herdr's zoom", "main.js", "const left = pane ? PANE_EDGE : mac ? Math.ceil(100 / (this.zoom || 1)) : 16 * U;", "const left = pane ? PANE_EDGE : mac ? 100 : 16 * U;"],
- ["B2Y76 (34, #20) Linux's window buttons in another order", "draw.js", "[[\"min\", \"_\", \"window.minimize\"], [\"max\", \"\\u25a1\", \"window.maximize\"], [\"close\", \"\\u00d7\", \"window.close\"]]", "[[\"max\", \"\\u25a1\", \"window.maximize\"], [\"min\", \"_\", \"window.minimize\"], [\"close\", \"\\u00d7\", \"window.close\"]]"],
- ["B2Y77 (34, #20) missed N without its count's words", "draw.js", "const label = pane ? num(T.missed) : `missed ${num(T.missed)}`,", "const label = num(T.missed),"],
- ["B2Y78 (35, #78) a shipped preset's name saved over", "settings.js", "    if (reserved(name)) { this.presetWords = { warn: true, text: `${shown(name)} is a shipped preset's name: pick another one.` }; return; }", "    if (false) { this.presetWords = { warn: true, text: `${shown(name)} is a shipped preset's name: pick another one.` }; return; }"],
- ["B2Y79 (35, #78) a file where the folder should be written over", "settings.js", "  if (typeof dir === \"string\") return { problem: `~${PRESETS_DIR} is a file, not a folder: presets can't be saved there.` };", "  if (false) return { problem: `~${PRESETS_DIR} is a file, not a folder: presets can't be saved there.` };"],
- ["B2Y80 (36, #146) a width no row offers taken as it is", "comets.js", "export const widthOf = t => t && typeof t === \"object\" && WIDTHS.includes(t.width) ? t.width : WIDTH;", "export const widthOf = t => t && typeof t === \"object\" && t.width ? t.width : WIDTH;"],
- ["B2Y81 (37, #81) the list's ended processes first", "words.js", "const order = list => [...list].sort((a, b) => Number(Boolean(b.pr.running)) - Number(Boolean(a.pr.running))", "const order = list => [...list].sort((a, b) => Number(Boolean(a.pr.running)) - Number(Boolean(b.pr.running))"],
- ["B2Y82 (37, #81) the list not indented", "draw.js", "const indent = (Number(p?.depth) || 0) * LIST_INDENT", "const indent = 0 * LIST_INDENT"],
- ["B2Y83 (38, #83) tracking shows every terminal's comets", "view.js", "let shownProcs = track === null ? searchedProcs : searchedProcs.filter(pr => pr.terminal === track);", "let shownProcs = searchedProcs;"],
- ["B2Y84 (38, #83) the mark moved away keeps what was tracked", "main.js", "if (tr0 && !this.showsSpace(tr0.space)) cx.timer.after(0, () => { const t = trackOf(); if (t && !this.showsSpace(t.space)) setShared(TRACK, null); });", "if (false) cx.timer.after(0, () => { const t = trackOf(); if (t && !this.showsSpace(t.space)) setShared(TRACK, null); });"],
- ["B2Y85 (39, #123) the wheel scrolls the list the other way", "main.js", "const W = listWindow(D.procs.length, D.list.h, D.list.top - dy / (this.zoom || 1));", "const W = listWindow(D.procs.length, D.list.h, D.list.top + dy / (this.zoom || 1));"],
- ["B2Y86 (39, #123) the list scrolls a screen past its end", "draw.js", "export const listTopMost = (n, bh) => Math.max(0, n * LIST_STEP - LIST_GAP - bh);", "export const listTopMost = (n, bh) => Math.max(0, n * LIST_STEP - LIST_GAP);"],
- ["B2Y87 (40, #95) the place keeps the refused text", "filter.js", "return { ...(this.good && pattern(this.good).ok ? { find: this.good } : {})", "return { ...(this.find ? { find: this.find } : {})"],
- ["B2Y88 (41, #96) a kept search's magnifier without its count", "draw.js", "  if (badge0) find = find.child(div().id(\"top-find-count\").flex_none().h(16 * U)", "  if (false) find = find.child(div().id(\"top-find-count\").flex_none().h(16 * U)"],
- ["B2Y89 (42, #92) a saved name counted in UTF-16 units", "settings.js", "if (!name || [...name].length > NAME_MAX || reserved(name)) return null;", "if (!name || name.length > NAME_MAX || reserved(name)) return null;"],
- ["B2Y90 (42, #92) a byte order mark not skipped", "settings.js", "try { doc = JSON.parse(text.replace(/^\\uFEFF/, \"\")); }", "try { doc = JSON.parse(text); }"],
- ["B2Y91 (43, #93) the mark's move keeps the old space's pattern", "filter.js", "  reset() {\n    this.find = \"\";\n    this.good = \"\";", "  reset() {\n    this.find = \"\";"],
- ["B2Y92 (44, #89) a preset not applied said as applied in part", "settings.js", "line: set.length ? `${name} was applied only in part` : `${name} wasn't applied`", "line: `${name} was applied only in part`"],
- ["B2Y93 (45, #131) a pair of star layers lit together", "canvas.js", "  { from: 0, to: 1, period: 2400 },\n  { from: 1, to: 0, period: 2400 },", "  { from: 0, to: 1, period: 2400 },\n  { from: 0, to: 1, period: 2400 },"],
- ["B2Y94 (45, #129) the stars 8 dots apart", "canvas.js", "export const STAR_COLOR = \"#9fe8c4\", STAR_TILE = 16, STARS = [", "export const STAR_COLOR = \"#9fe8c4\", STAR_TILE = 8, STARS = ["],
- ["B2Y95 (46, #11) a message stays 2 s", "main.js", "export const NOTE_MS = 6000;", "export const NOTE_MS = 2000;"],
- ["B2Y96 (46, #11) the ⚠ chip's words without what a click does", "main.js", "since you last looked${what}`, click: \"show the newest\" };", "since you last looked${what}`, click: null };"],
- ["B2Y97 (47, #74) a picked kind chip drawn as the others", "chips.js", ".items_center()\n    .bg(o.picked ? alpha(c, 0.2) : L.fill).border(o.picked ? 1.6 : 1.2).border_color(o.picked ? alpha(c, 0.95) : L.border)", ".items_center()\n    .bg(L.fill).border(1.2).border_color(L.border)"],
- ["B2Y98 (47, #74) read's and written's icons swapped", "chips.js", "read: ICON.eye, write: ICON.pencil", "read: ICON.pencil, write: ICON.eye"],
- ["B2Y99 (47, #74) the empty field without its word", "draw.js", "const words = (F.find || (F.typing ? \"\" : \"search\"))", "const words = (F.find || \"\")"],
- ["B2Y100 (47, #74) a count drawn for an invalid pattern", "draw.js", "const badge = F.find && !F.bad && F.matches != null && !cut", "const badge = F.find && F.matches != null && !cut"],
- ["B2Y101 (47, #74) the field's frame not red while invalid", "draw.js", ".border(1).border_color(F.bad ? RED : F.typing || kept ? alpha(FG, 0.55) : FRAME_STROKE)", ".border(1).border_color(F.typing || kept ? alpha(FG, 0.55) : FRAME_STROKE)"],
- ["B2Y102 (47, #74) the kinds' menu at the bar's right end, not under the chips", "main.js", "right: this.chipsRight ?? 0, see: this.see.panels", "right: 0, see: this.see.panels"],
- ["B2Y103 (47, #74) a kind chip's words without what a click does", "filter.js", "click: alone ? \"show every kind\" : `${what[it.what]} only` };", "click: alone ? \"show every kind\" : null };"],
- ["B2Y104 (49, #100) an unfinished tick lays the map out", "filter.js", "if (this.going && this.going.find === g.find) { this.goOn(cx); return; }", "if (this.going && this.going.find === g.find) { m.relayout(V); this.goOn(cx); return; }"],
- ["B2Y105 (48, #99) the pass goes on off screen", "filter.js", "    if (m.offScreen()) return;\n", ""],
- ["B2Y106 (49, #100) a closed monitor's queued tick makes a pass", "filter.js", "if (!g || m.closed || !m.pic) return;", "if (!g || !m.pic) return;"],
- ["B2Y107 (49, #100) goOn() takes the timer's slot before it's asked for", "filter.js", "    cx.timer.after(GO_ON_MS, cx => this.tick(cx));\n    // ((Merge 6, review 5) Once the timer is asked for: a call that throws leaves the next refresh asking again.)\n    this.ticking = true;", "    this.ticking = true;\n    cx.timer.after(GO_ON_MS, cx => this.tick(cx));"],
- ["B2Y108 (49, #100) the set kept mid-pass without the drawn set's matches", "filter.js", "this.last = d?.find && d.set?.found ? set(\"\", d.set.found) : set(\"\");", "this.last = set(\"\");"],
- ["B2Y109 (48, #99) the magnifier's count while the first pass goes on", "filter.js", "matches: this.going ? null : this.last?.matches ?? null", "matches: this.last?.matches ?? null"],
- ["B2Y110 (48, #99) the hint line while a pass goes on without its still", "filter.js", "goingWords() { return `Still searching the command lines for", "goingWords() { return `Searching the command lines for"],
- ["B2Y111 (50, #101) an unfinished tick makes the kept set again", "filter.js", "if (tick && passes > 1 && this.lastPic === pic) return this.last;", "if (tick && passes > 1 && this.lastPic === pic && false) return this.last;"],
- ["B2Y112 (50, #101) a relayout mid-pass spends another budget", "filter.js", "if (!tick && g0 && g0.find === this.good", "if (!tick && false && g0 && g0.find === this.good"],
- ["B2Y113 (51, #139) the Look button not lit while its menu is open", "draw.js", "add(btn(\"top-look\", side, true).bg(T.look ? RAISED : CLEAR)", "add(btn(\"top-look\", side, true).bg(CLEAR)"],
- ["B2Y114 (51, #139) the Look button again doesn't close its menu", "main.js", "    if (this.look) { this.closeLook(cx); return; }\n    if (this.menu) this.closeMenu(cx);\n    if (this.filters.menu)", "    if (this.menu) this.closeMenu(cx);\n    if (this.filters.menu)"],
- ["B2Y115 (51, #139) the Look menu opens over the kinds' menu", "main.js", "    if (this.filters.menu) { this.filters.menu = null; this.kinds.set_props({ key: this.pk }); }\n    this.look = { from: 0 };", "    this.look = { from: 0 };"],
- ["B2Y116 (51, #139) a press inside the Look menu reaches the window and closes it (re-aimed: a press outside closes it twice over, press() and the root's own handler, so one alone survived on b2yb-g2)", "main.js", "lookPress: cx => { cx.stop_propagation(); this.claim(cx); },", "lookPress: cx => { this.claim(cx); },"],
- ["B2Y117 (51, #139) the wheel moves the Look menu's rows the other way", "main.js", "(L.from ?? 0) + (dy < 0 ? 1 : -1)", "(L.from ?? 0) + (dy < 0 ? -1 : 1)"],
- ["B2Y118 (51, #139) a narrowing pane drops the Look button before the gear", "draw.js", "\"top-missed\", \"top-expand\", \"top-gear\", \"top-look\", \"top-mark\"", "\"top-missed\", \"top-expand\", \"top-look\", \"top-gear\", \"top-mark\""],
- ["B2Y119 (51, #139) the Look button's words without what a click does", "main.js", "case \"look\": return { text: \"The look\", click: \"the menu\" };", "case \"look\": return { text: \"The look\", click: null };"],
- ["B2Y120 (51, #139) the Look menu at the bar's right end, not under its button", "draw.js", ".right(Math.max(8 * u, M.right ?? 8 * u)).w(W)", ".right(8 * u).w(W)"],
- ["B2Y121 (52, fs #7) the Look menu's Tint writes nothing", "main.js", "if (on !== it.on && it.tint) { setShared(SEE_TINT, on); this.seeTake(); this.seeShown(cx); }", "if (on !== it.on && it.tint) { this.seeTake(); this.seeShown(cx); }"],
- ["B2Y122 (52, fs #8) Settings › Map's Tint row: a click sets it on", "settings.js", "act: _cx => this.putTint(!on) };", "act: _cx => this.putTint(true) };"],
- ["B2Y123 (52, fs #8) the monitor not drawn again on Tint written elsewhere", "main.js", "const key = JSON.stringify([shared(SEE_NODES) ?? null, shared(SEE_PANELS) ?? null, shared(SEE_TINT) ?? null]);", "const key = JSON.stringify([shared(SEE_NODES) ?? null, shared(SEE_PANELS) ?? null]);"],
- ["B2Y124 (53, #140) comet.try written elsewhere laid out but not drawn", "main.js", "    if (tryKey !== this.tryKey) { this.tryKey = tryKey; if (this.pic || this.look) cx.timer.after(0, cx => { if (this.pic) this.relaySoon(cx); this.lookPart", "    if (tryKey !== this.tryKey) { this.tryKey = tryKey; if (this.pic || this.look) cx.timer.after(0, cx => { if (this.pic) this.relaySoon(cx, {}); this.lookPart"],
- ["B2Y125 (53, #140) a see-through written elsewhere never taken (re-aimed: taken but its parts not drawn again by seeShown survived b2yb-g3, the parts drawn again by the render's other watches)", "main.js", "    if (this.seeTake()) cx.timer.after(0, cx => this.seeShown(cx));\n", ""],
- ["B2Y126 (53, #140) comet-core asked again though comet.settings.at carries its answer", "main.js", "if (!checking()) cx.timer.after(0, cx => { if (ans) this.applySettings(ans, cx); else cx.spawn(async cx => this.readSettings(cx)); });", "if (!checking()) cx.timer.after(0, cx => { if (ans) this.applySettings(ans, cx); cx.spawn(async cx => this.readSettings(cx)); });"],
- ["B2Y127 (54, #134) a cable's brightness on its element, not in its paint", "flowdraw.js", "    kids.push(full(window.paint_path(cablePath(c, lw), pathPaint(c.color, o))));", "    kids.push(full(window.paint_path(cablePath(c, lw), pathPaint(c.color, 1)).opacity(o)));"],
- ["B2Y128 (54, #134) a cable's glow brightness on its element", "flowdraw.js", "    if (glows) for (const e of HALO) kids.push(full(window.paint_path(cablePath(c, lw + e), pathPaint(c.color, Math.min(1, GLOW_O * o)))));", "    if (glows) for (const e of HALO) kids.push(full(window.paint_path(cablePath(c, lw + e), pathPaint(c.color, 1)).opacity(Math.min(1, GLOW_O * o))));"],
- ["B2Y129 (55, #30) the still grid in another colour", "canvas.js", "const still = (path ? window.paint_path(path, GRID_COLOR) : div())", "const still = (path ? window.paint_path(path, \"#2a4436\") : div())"],
- ["B2Y130 (55, #129) the stars under the still grid", "canvas.js", "  }\n  return out;\n}\n// The darker edges", "  }\n  return [...out.slice(1), still];\n}\n// The darker edges"],
- ["B2Y131 (55, #129) the stars hardly brighter than the still dots", "canvas.js", "STAR_COLOR = \"#9fe8c4\"", "STAR_COLOR = \"#3a5a4a\""],
- ["B2Y132 (55, #131) the stars' motion on their path, not their div", "canvas.js", ".loop(\"opacity\", { ...STAR_LOOPS[g], easing: STAR_EASE })\n      .child(window.paint_path(sp, STAR_COLOR).absolute()", "\n      .child(window.paint_path(sp, STAR_COLOR).loop(\"opacity\", { ...STAR_LOOPS[g], easing: STAR_EASE }).absolute()"],
- ["B2Y133 (55, #30) the darker edges dark inside, clear at the edge", "canvas.js", "Background.stop(EDGE_DARK, 0), Background.stop(EDGE_CLEAR, 100)", "Background.stop(EDGE_CLEAR, 0), Background.stop(EDGE_DARK, 100)"],
- ["B2Y134 (56, #79) the name's key context declared always (Esc never closes the window)", "settings.js", "      .when(this.naming !== null, el => el.key_context(NAME_CONTEXT))", "      .key_context(NAME_CONTEXT)"],
- ["B2Y135 (56, #79) Esc while naming closes the window", "settings.js", "    if (this.naming === null) { this.close(); return; }\n    this.naming = null; this.presetWords = null;", "    this.close(); return;\n    this.naming = null; this.presetWords = null;"],
- ["B2Y136 (56, #79) [ and ] not typed into a name", "settings.js", "else if (!chord && [...ch].length === 1 && ch >= \" \" && ch !== \"\\u007f\") {", "else if (!chord && [...ch].length === 1 && ch >= \" \" && ch !== \"\\u007f\" && ch !== \"[\" && ch !== \"]\") {"],
- ["B2Y137 (57, #4; (FIX) the videos' look) a deleted row's name crossed out again", "treedraw.js", "      t = t.whitespace_nowrap().text_size(NAME_SIZE * z).font_weight(r.bold ? 700 : 500).text_color(c.name).child(name);", "      t = t.whitespace_nowrap().text_size(NAME_SIZE * z).font_weight(r.bold ? 700 : 500).text_color(c.name).child(name);\n      if (r.gone) t = t.line_through();"],
- ["B2Y138 (57, #23) a row's deleted mark dropped", "tree.js", "gone: past ? null : be?.gone ?? null, sens,", "gone: null, sens,"],
- ["B2Y139 (58, tree 11) a touched row's fill and frame in the cards' plain colours", "treedraw.js", "  return { frame: mix(CARD_STROKE, r.color, FRAME_MIX), fill: mix(TILE_BG, r.color, FILL_MIX), name: FG, icon: r.color };", "  return { frame: CARD_STROKE, fill: CARD_BG, name: FG, icon: r.color };"],
- ["B2Y140 (58, tree 11) a sensitive file's frame not red", "treedraw.js", "  if (r.sens) return { frame: RED, fill: SENS_BG, name: SENS_TEXT, icon: RED };", "  if (r.sens) return { frame: CARD_STROKE, fill: SENS_BG, name: SENS_TEXT, icon: RED };"],
- ["B2Y141 (58, tree 11) a row's top without its spring", "treedraw.js", "  if (V.springs && !mo?.jump) el = el.spring(\"top\", ROW_SPRING);\n  // ((R2F-b) The list's rows", "  // ((R2F-b) The list's rows"],
- ["B2Y142 (58, tree 11) a folder's name without its slash", "treedraw.js", "export const slashed = r => r.kind === \"dir\" && !String(r.name).endsWith(\"/\") ? `${r.name}/` : String(r.name);", "export const slashed = r => String(r.name);"],
- ["B2Y143 (58, tree 11) the root names not bold", "treedraw.js", ".text_size(NAME_SIZE * z).font_weight(r.bold ? 700 : 500).text_color(c.name).child(name);", ".text_size(NAME_SIZE * z).font_weight(500).text_color(c.name).child(name);"],
- ["B2Y144 (58, tree 11) a meter as wide as its row (re-aimed to the list's meters, L2's: treedraw.js's row meter is the old canvas tree's, survived b2yb-final)", "treedraw.js", ".w(down ? hh : Math.max(hh, mw * Math.min(1, runs ? r.meter : goal))).rounded(hh / 2)", ".w(Math.max(hh, mw)).rounded(hh / 2)"],
- ["B2Y145 (58, tree 11) a folder row's click not kept for its space", "main.js", "    setShared(`comet.tree.open.${this.space.id}`, { ...this.treeOpen(), [r.key]: !r.open });", "    setShared(`comet.tree.open.${this.space.id}`, { [r.key]: !r.open, ...this.treeOpen() });"],
- ["B2Y146 (59, fp 1) an opened group row lays nothing under it", "tree.js", "      if (g.opened) for (const f of g.ok.slice().sort(order)) emit(f, gr, depth + 2, kt, kl + 1);\n", ""],
- ["B2Y147 (59, fp 1) a group opens only by its folders' own keys", "tree.js", "opened: open.get(gk) === true });", "opened: false });"],
- ["B2Y148 (60, merge-f3 5) a row that ran out while the tree was held goes without its bulb", "main.js", "      if (keys.size) { H.tree.leftover = { until: this.now() + LEFTOVER_MS, keys }; this.lifeHover(cx); this.holdSoon(cx, LEFTOVER_MS); return; }", "      if (keys.size && false) { H.tree.leftover = { until: this.now() + LEFTOVER_MS, keys }; this.lifeHover(cx); this.holdSoon(cx, LEFTOVER_MS); return; }"],
- ["B2Y149 (60, merge-f3 5) the leftover's bulb lets the tree go half way", "main.js", "    } else if (tree && H.tree.leftover.until - this.now() > 1) { this.holdSoon(cx, H.tree.leftover.until - this.now()); return; }", "    } else if (tree && H.tree.leftover.until - this.now() > 1000) { this.holdSoon(cx, H.tree.leftover.until - this.now()); return; }"],
- ["B2Y150 (60, merge-f3 5) the leftover's bulb 1.2 s", "life.js", "export const LEFTOVER_MS = 600;", "export const LEFTOVER_MS = 1200;"],
- ["M6B1 (8) a list that comes to fit follows again, its crosshair left unlit (list.js changed() not told to followLight)", "main.js", "    Li.changed = cx => { ch(cx); this.followLight(); };", "    Li.changed = cx => { ch(cx); };"],
- ["B2Y-muts (1) Enter opens a sensitive file (moved from muts.json: verify #19 went to b2.mjs 1)", "main.js", "    if (it.sensitive || it.sens) { this.say(`${shown(it.path)} is a sensitive file: comet doesn't open it`, cx); return; }\n", ""],
- ["N8 a change elsewhere not taken (moved from muts-fs: fs #6-#8 went, b2.mjs 52 and the rows' fills check it)", "main.js", "shared(SEE_PANELS) ?? null, shared(SEE_TINT) ?? null]);", "shared(SEE_PANELS) ?? null]);"],
- ["N9 the fills never told (moved from muts-fs: fs #6-#8 went, b2.mjs 52 and the rows' fills check it)", "main.js", "    setTint(this.see.tint);\n", ""],
- ["N10 no Look menu item (moved from muts-fs: fs #6-#8 went, b2.mjs 52 and the rows' fills check it)", "main.js", "  { id: \"see-tint\", kind: \"switch\", tint: true, label: \"Tint\" },\n", ""],
- ["N11 the item always on (moved from muts-fs: fs #6-#8 went, b2.mjs 52 and the rows' fills check it)", "main.js", "if (x.tint) return { ...x, on: this.see.tint !== false };", "if (x.tint) return { ...x, on: true };"],
- ["N13 the old value written (moved from muts-fs: fs #6-#8 went, b2.mjs 52 and the rows' fills check it)", "main.js", "{ setShared(SEE_TINT, on); this.seeTake();", "{ setShared(SEE_TINT, !on); this.seeTake();"],
- ["N16 the row always on (moved from muts-fs: fs #6-#8 went, b2.mjs 52 and the rows' fills check it)", "settings.js", "    const on = tintOf(shared(SEE_TINT));\n    // ((CUR) Its tree words.)\n    return { id: \"see-tint\"", "    const on = true;\n    // ((CUR) Its tree words.)\n    return { id: \"see-tint\""],
- ["N17 the row's click writing what it is (moved from muts-fs: fs #6-#8 went, b2.mjs 52 and the rows' fills check it)", "settings.js", "act: _cx => this.putTint(!on) };", "act: _cx => this.putTint(on) };"],
- ["D6 the … never drawn (moved from muts-ftop: ftop's skipped sections went)", "draw.js", "  if (!a.gone.length) { T.overflow?.([]); return a.el; }", "  { T.overflow?.([]); return a.el; }"],
- ["D7 the … after the ✕ (moved from muts-ftop: ftop's skipped sections went)", "draw.js", "const at = right.length - (T.closable ? 1 : 0) - (pane ? 0 : 1) - (T.buttons ? 3 : 0);", "const at = right.length;"],
- ["F5 names in reverse (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)", "tree.js", "byText(sk(a), sk(b))", "byText(sk(b), sk(a))"],
- ["F41 the world drawn as boxes in tree mode (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)", "main.js", "    if (this.L?.mode === \"tree\") return this.listWorld(_cx);\n", ""],
- ["F42 no meters in tree mode (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)", "main.js", "if (this.L?.mode === \"tree\") return this.listMetersNow(_cx); return", "if (this.L?.mode === \"tree\") return div(); return"],
- ["F43 a folder row's click picks it (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)", "main.js", "if (found.kind === \"dir\") { if (n < 2 && found.canOpen) this.toggleRow(found, cx); return; }", "if (false) { return; }"],
- ["F45 the chevron's answer not kept (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)", "main.js", "    setShared(`comet.tree.open.${this.space.id}`, { ...this.treeOpen(), [r.key]: !r.open });\n", ""],
- ["F46 a row's words not its own (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)", "main.js", "    if (String(it?.id ?? \"\").startsWith(\"row:\")) return this.rowHint(it);\n", ""],
- ["F54 Settings › Map: the boxes' rows in tree mode (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)", "settings.js", "    return this.treeRows(rows);", "    return rows;"],
- ["F57 no rows drawn (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)", "treedraw.js", "    (mo && (mo.o < 1 || mo.tr) ? back : kids).push(listRowEl(row, above === null ? null : above / z, V, r.id === sel, ui.fade, listLife(r, lu)));\n", ""],
- ["F58 a meter always full (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)", "treedraw.js", ".w(down ? hh : Math.max(hh, mw * Math.min(1, runs ? r.meter : goal))).rounded(hh / 2)", ".w(Math.max(hh, mw)).rounded(hh / 2)"],
- ["F60 rows jump to new places (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)", "treedraw.js", "  if (V.springs && !mo?.jump) el = el.spring(\"top\", ROW_SPRING);\n", ""],
- ["F61 a row's fill not its toucher's (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)", "treedraw.js", "fill: mix(TILE_BG, r.color, FILL_MIX)", "fill: CARD_BG"],
- ["F62 root names not bold (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)", "treedraw.js", ".font_weight(r.bold ? 700 : 500)", ".font_weight(500)"],
- ["F64 a sensitive file's frame not red (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)", "treedraw.js", "  if (r.sens) return { frame: RED, fill: SENS_BG, name: SENS_TEXT, icon: RED };\n", ""],
- ["MF21 take()'s tree without the visible set (moved from muts-merge-f1: b2.mjs kills it)", "main.js", "this.L = this.treeLay(pic, base, T, St.vis, cx);", "this.L = this.treeLay(pic, base, T, null, cx);"],
- ["MF3-9 no leftovers at the release (moved from muts-merge-f3: merge-f3 5 went to b2.mjs 60)", "main.js", "      if (keys.size) { H.tree.leftover", "      if (false) { H.tree.leftover"],
- ["MF3-10 the leftovers' flicker while the tree is still held (moved from muts-merge-f3: merge-f3 5 went to b2.mjs 60)", "main.js", "return { tree: Boolean(H?.tree && !H.tree.leftover), files", "return { tree: Boolean(H?.tree), files"],
- ["MF3-11 the leftovers' bulb not drawn when it starts (moved from muts-merge-f3: merge-f3 5 went to b2.mjs 60)", "main.js", "H.tree.leftover = { until: this.now() + LEFTOVER_MS, keys }; this.lifeHover(cx); this.holdSoon", "H.tree.leftover = { until: this.now() + LEFTOVER_MS, keys }; this.holdSoon"],
- ["MF3-12 let go before the leftovers' window ends (moved from muts-merge-f3: merge-f3 5 went to b2.mjs 60)", "main.js", "    } else if (tree && H.tree.leftover.until - this.now() > 1) {", "    } else if (false) {"],
- ["MF3-13 the hold's start not kept (moved from muts-merge-f3: merge-f3 5 went to b2.mjs 60)", "main.js", "    H.since = this.now();\n", ""],
- ["MF3-14 the rows' ends not kept at the hold's start (moved from muts-merge-f3: merge-f3 5 went to b2.mjs 60)", "main.js", "    H.ends = this.lifeFn && this.lifeFnL === L ? endsOf(L, this.lifeFn) : null;\n", "    H.ends = null;\n"],
- ["MF3-15 the leftovers' ends not given to the life (moved from muts-merge-f3: merge-f3 5 went to b2.mjs 60)", "main.js", "after: this.lifeAfter ?? -Infinity, left: this.leftAt(),", "after: this.lifeAfter ?? -Infinity, left: null,"],
- ["MF3-17 a row that ran out (0 ticks) never a leftover (moved from muts-merge-f3: merge-f3 5 went to b2.mjs 60)", "life.js", "if (((lives(r) && r.ticks > 0) || (Number.isFinite(over) && !r.sens))", "if (((lives(r) && r.ticks > 0))"],
- ["FXJ44 a picked comet's files coloured by process ids (moved from muts-fxj: b2.mjs kills it)", "words.js", "(row ? it.color ?? null : touchColor(it))", "touchColor(it)"]
+ [
+  "comment only (must survive)",
+  "main.js",
+  "// ((B2-Y) A tree row: sensitive by its `sens` (T2's rows)",
+  "// ((B2-Y) A tree row: sensitive by its own `sens` (T2's rows)"
+ ],
+ [
+  "B2Y1 (1) a sensitive file row opens in $EDITOR (edit reads only the boxes' `sensitive`)",
+  "main.js",
+  "if (it.sensitive || it.sens) {",
+  "if (it.sensitive) {"
+ ],
+ [
+  "B2Y2 (1) a file row opened at the space's folder + the tree's spelling of its path",
+  "main.js",
+  "const path = typeof it.real === \"string\" && it.real ? it.real : it.kind === \"out\"",
+  "const path = it.kind === \"out\""
+ ],
+ [
+  "B2Y3 (1) the tab's folder: the file itself",
+  "main.js",
+  "const at = path.startsWith(\"/\") ? { folder: parentOf(path) } : {};",
+  "const at = path.startsWith(\"/\") ? { folder: path } : {};"
+ ],
+ [
+  "B2Y4 (1) a click on the list's empty space keeps the pick",
+  "list.js",
+  "if (!r) { this.m.clear?.(cx); return; }",
+  "if (!r) return;"
+ ],
+ [
+  "B2Y5 (1) a pointer move doesn't take the keyboard back",
+  "main.js",
+  "root = root.on_mouse_move((_e, cx) => { this.movedAt = Date.now(); if (!pane) this.claim(cx); });",
+  "root = root.on_mouse_move((_e, cx) => { this.movedAt = Date.now(); });"
+ ],
+ [
+  "B2Y6 (1) Herdr's focus command ignored",
+  "main.js",
+  "if (c === \"focus\") this.kb.focus();",
+  "if (c === \"focus\") {}"
+ ],
+ [
+  "B2Y7 (1) a press on the monitor's parts reaches the window's drag",
+  "main.js",
+  "    if (this.form !== \"pane\") cx.stop_propagation();\n    this.claim(cx);",
+  "    this.claim(cx);"
+ ],
+ [
+  "B2Y8 (2) the ⚠ chip picks the oldest alert (re-aimed: R2F-e's treeAlert picks on the tree)",
+  "main.js",
+  "    const a = [...(this.pic?.alerts ?? [])].sort((x, y) => y.at - x.at)[0], rowOf = () => this.L?.rowOf?.get(a.path);",
+  "    const a = [...(this.pic?.alerts ?? [])].sort((x, y) => x.at - y.at)[0], rowOf = () => this.L?.rowOf?.get(a.path);"
+ ],
+ [
+  "B2Y9 (2) the mark lit only once comet-core answers",
+  "main.js",
+  "    this.marked = Date.now();\n    this.always = on;\n",
+  "    this.marked = Date.now();\n"
+ ],
+ [
+  "B2Y10 (2) a refused mark change writes comet.always.at",
+  "main.js",
+  "        this.always = !on;\n",
+  "        setShared(ALWAYS_AT, Date.now());\n        this.always = !on;\n"
+ ],
+ [
+  "B2Y11 (2) ← CATALYST closes the space",
+  "main.js",
+  "try { run(\"layout.switch\", { name: this.backTo() }); } catch (err) { this.say(`Couldn't go back",
+  "try { this.nav.close(cx); run(\"layout.switch\", { name: this.backTo() }); } catch (err) { this.say(`Couldn't go back"
+ ],
+ [
+  "B2Y12 (2) the gear opens nothing",
+  "main.js",
+  "try { openSettings(); } catch (err)",
+  "try { } catch (err)"
+ ],
+ [
+  "B2Y13 (2) the ✕ leaves the mark",
+  "nav.js",
+  "      this.unmark(s.id);\n      this.closePanes(cx, s.id);\n    });",
+  "      this.closePanes(cx, s.id);\n    });"
+ ],
+ [
+  "B2Y14 (2) a pane's ✕ closes the space in comet-core",
+  "nav.js",
+  "if (this.form === \"pane\") { this.closePane(cx); return; }",
+  "if (this.form === \"pane\" && !m) { this.closePane(cx); return; }"
+ ],
+ [
+  "B2Y15 (3) a picture comet can't draw: asked again at once",
+  "main.js",
+  "          await cx.sleep(3000);\n          continue;",
+  "          continue;"
+ ],
+ [
+  "B2Y16 (3) a missing comet-core's open asked again every 3 s",
+  "nav.js",
+  "const STOPS = { no_engine: 3000, missing: 10000,",
+  "const STOPS = { no_engine: 3000, missing: 3000,"
+ ],
+ [
+  "B2Y17 (4) io asked again 3 s on",
+  "main.js",
+  "a.code === \"missing\" ? 10000 : a.code === \"io\" ? 1000 : 3000",
+  "a.code === \"missing\" ? 10000 : a.code === \"io\" ? 3000 : 3000"
+ ],
+ [
+  "B2Y18 (3) a hidden window asks at once",
+  "main.js",
+  "if (this.pic && hostWindow()?.visible === false) await cx.sleep(2000);",
+  "if (this.pic && hostWindow()?.visible === false) await cx.sleep(0);"
+ ],
+ [
+  "B2Y19 (3) the clock follows an older at back",
+  "main.js",
+  "const base = Math.max(Number.isFinite(at) ? at : got, this.pic ? this.now() : -Infinity);",
+  "const base = Number.isFinite(at) ? at : got;"
+ ],
+ [
+  "B2Y20 (4) Herdr gives next only its wait + 5 s",
+  "main.js",
+  "export const WAIT = 20, NEXT_TIMEOUT = (WAIT + 15) * 1000;",
+  "export const WAIT = 20, NEXT_TIMEOUT = (WAIT + 5) * 1000;"
+ ],
+ [
+  "B2Y21 (3) closing sends no seen",
+  "main.js",
+  "if (this.space && this.state === \"ok\") await core([\"seen\", \"--space\", this.space.id], 240);",
+  "if (this.space && this.state === \"ok\" && false) await core([\"seen\", \"--space\", this.space.id], 240);"
+ ],
+ [
+  "B2Y22 (4) other_machine asked again",
+  "main.js",
+  "if (!a.ok && a.code === \"other_machine\") { this.fail({ ...a, code: \"remote\" }, cx); return; }",
+  "if (!a.ok && a.code === \"other_machine\") { this.fail({ ...a, code: \"remote\" }, cx); }"
+ ],
+ [
+  "B2Y23 (4) the mark's slow always left lit",
+  "main.js",
+  "        // Not changed: the mark back as it was, and why (a slow comet-core isn't one that isn't there).\n        this.always = !on;",
+  "        // Not changed: the mark back as it was, and why (a slow comet-core isn't one that isn't there).\n        this.always = on;"
+ ],
+ [
+  "B2Y24 (4) a comet-core that can't be run said as a missing one",
+  "engine.js",
+  "code: /\\(os error 2\\)/.test(cant[1]) ? \"missing\" : \"unrunnable\"",
+  "code: \"missing\""
+ ],
+ [
+  "B2Y25 (4) a slow comet-core said as a missing one",
+  "engine.js",
+  "if (slow) return { ok: false, code: \"timeout\", message: why, secs: Number(slow[1]) };",
+  "if (slow) return { ok: false, code: \"missing\", message: why, secs: Number(slow[1]) };"
+ ],
+ [
+  "B2Y26 (3) no_engine's hint without how to start it",
+  "engine.js",
+  "\"The engine isn't running · start it with comet-core serve (its launch agent, comet.engine, runs it at login) · comet-core doctor says what's missing\"",
+  "\"The engine isn't running · comet-core doctor says what's missing\""
+ ],
+ [
+  "B2Y27 (5) the ✕ asks comet-core no close",
+  "nav.js",
+  "const a = this.noOpen ? { ok: true, answer: null } : await core([\"close\", \"--space\", s.id], OPEN_TIMEOUT);",
+  "const a = { ok: true, answer: null };"
+ ],
+ [
+  "B2Y28 (5) a slow close closes all the same",
+  "nav.js",
+  "      // (No engine: nothing is watched; a comet-core before close: the monitor closes as it did, when next stops.)\n      if (!(a.ok || a.code === \"no_engine\" || a.code === \"bad_args\")) {",
+  "      // (No engine: nothing is watched; a comet-core before close: the monitor closes as it did, when next stops.)\n      if (false) {"
+ ],
+ [
+  "B2Y29 (5) comet.open not from close's answer",
+  "nav.js",
+  "      if (a.ok && a.answer?.kind === \"open\") this.share(a.answer);\n      this.done = true;",
+  "      this.done = true;"
+ ],
+ [
+  "B2Y30 (8) the ✕ leaves the place's pick",
+  "nav.js",
+  "      this.done = true;\n      setShared(placeKey(s.id), this.place(null));",
+  "      this.done = true;\n      setShared(placeKey(s.id), this.place(m.sel));"
+ ],
+ [
+  "B2Y31 (6) the dock splits left",
+  "nav.js",
+  "run(\"pane.split\", { direction: \"right\", pane: beside, mod: \"comet\", props: { dock: token, space: dest } });",
+  "run(\"pane.split\", { direction: \"left\", pane: beside, mod: \"comet\", props: { dock: token, space: dest } });"
+ ],
+ [
+  "B2Y32 (6) the dock gives the keyboard back to no pane",
+  "nav.js",
+  "      run(\"pane.focus\", { pane: beside });\n      this.docking = { token, space: dest, beside, tab, now, tries: 0 };",
+  "      this.docking = { token, space: dest, beside, tab, now, tries: 0 };"
+ ],
+ [
+  "B2Y33 (6) a refused split says nothing",
+  "nav.js",
+  "if (!made) { m.say(\"The monitor's pane didn't come: Herdr says why when it can't split a pane\", cx); return; }",
+  "if (!made) return;"
+ ],
+ [
+  "B2Y34 (8) the dock before open has answered",
+  "nav.js",
+  "if (!this.opened && !this.noOpen) { m.say(\"The monitor isn't open yet: the dock button puts it beside your terminal once it is\", cx); return; }",
+  "if (false) { m.say(\"The monitor isn't open yet: the dock button puts it beside your terminal once it is\", cx); return; }"
+ ],
+ [
+  "B2Y35 (6) back on screen: the usual wait",
+  "main.js",
+  "        this.nav.away = false;\n        this.asap = true;",
+  "        this.nav.away = false;"
+ ],
+ [
+  "B2Y36 (6) its space closed elsewhere: opened again only 15 s later",
+  "nav.js",
+  "export const REOPEN_WAIT = 1500;",
+  "export const REOPEN_WAIT = 15000;"
+ ],
+ [
+  "B2Y37 (6) ⤢ leaves comet.back",
+  "nav.js",
+  "        if (typeof here === \"string\" && here && here !== \"comet\") setShared(BACK, here);",
+  "        if (false) setShared(BACK, here);"
+ ],
+ [
+  "B2Y38 (7) the mark written before the old space closes",
+  "nav.js",
+  "        if (old && !keepOld && !this.noOpen) { const a = await core([\"close\", \"--space\", old], OPEN_TIMEOUT); if (a.ok && a.answer?.kind === \"open\") this.share(a.answer); }",
+  "        setShared(MARK, { space: id, at: Date.now() });\n        if (old && !keepOld && !this.noOpen) { const a = await core([\"close\", \"--space\", old], OPEN_TIMEOUT); if (a.ok && a.answer?.kind === \"open\") this.share(a.answer); }"
+ ],
+ [
+  "B2Y39 (7) a space watched all the time closed on a move",
+  "nav.js",
+  "const keepOld = Boolean(old && ((old === m.space?.id && (m.always ?? m.pic?.space?.always)) || this.othersShow(old, false) || m.addedAnywhere?.(old)));",
+  "const keepOld = Boolean(old && (this.othersShow(old, false) || m.addedAnywhere?.(old)));"
+ ],
+ [
+  "B2Y40 (7) Dock where?'s tab: split left of its terminal",
+  "nav.js",
+  "run(\"pane.split\", { direction: \"right\", pane: at.pane, mod: \"comet\", props: { dock: token, space: it.space } });",
+  "run(\"pane.split\", { direction: \"left\", pane: at.pane, mod: \"comet\", props: { dock: token, space: it.space } });"
+ ],
+ [
+  "B2Y41 (7) New tab without its space in the props",
+  "nav.js",
+  "run(\"tab.new\", { space: it.space, mod: \"comet\", props: { dock: token, space: it.space } });",
+  "run(\"tab.new\", { space: it.space, mod: \"comet\", props: { dock: token } });"
+ ],
+ [
+  "B2Y42 (7) a lone pane closed on a move",
+  "nav.js",
+  "    if (this.lone(mine)) { m.say(`The monitor is ${there ? \"there already\" : \"there now\"}",
+  "    if (false) { m.say(`The monitor is ${there ? \"there already\" : \"there now\"}"
+ ],
+ [
+  "B2Y43 (8) a failed open asked again 3 s on",
+  "nav.js",
+  "export const OPEN_AGAIN = 10000;",
+  "export const OPEN_AGAIN = 3000;"
+ ],
+ [
+  "B2Y44 (8) closed elsewhere: opened again on every picture",
+  "nav.js",
+  "    if (Date.now() - (this.reopened ?? -Infinity) < 10000) return;",
+  "    if (false) return;"
+ ],
+ [
+  "B2Y45 (8) the docker gives up at its first look",
+  "nav.js",
+  "if (!made && ++d.tries < DOCK_TRIES) {",
+  "if (!made && ++d.tries < 1) {"
+ ],
+ [
+  "B2Y46 (8) a pane's buttons give way follow before the mark",
+  "draw.js",
+  "for (const drop of [\"top-missed\", \"top-expand\", \"top-gear\", \"top-look\", \"top-mark\", \"top-follow\", \"top-dock\"]) {",
+  "for (const drop of [\"top-missed\", \"top-expand\", \"top-gear\", \"top-look\", \"top-follow\", \"top-mark\", \"top-dock\"]) {"
+ ],
+ [
+  "B2Y47 (8) comet.open drops the unseen alerts",
+  "nav.js",
+  ".map(s => ({ id: s.id, name: String(s.name ?? \"\"), unseen: Number(s.unseen) || 0,",
+  ".map(s => ({ id: s.id, name: String(s.name ?? \"\"), unseen: 0,"
+ ],
+ [
+  "B2Y48 (9) a picked row's entry by its path only (the space's own files find none)",
+  "main.js",
+  "    const e = at(r.key) ?? at(r.path);",
+  "    const e = at(r.path);"
+ ],
+ [
+  "B2Y49 (9) the bars' writes as bright as the reads",
+  "draw.js",
+  ".bg(c).opacity(0.45));",
+  ".bg(c).opacity(0.7));"
+ ],
+ [
+  "B2Y50 (9) the Inspector's first child left out",
+  "draw.js",
+  "      for (const c of D.children.slice(0, ROWS.children)) kids.push(listRow(`insp-child:${c.id}`",
+  "      for (const c of D.children.slice(1, ROWS.children)) kids.push(listRow(`insp-child:${c.id}`"
+ ],
+ [
+  "B2Y51 (9) a sensitive row's name in the plain colour",
+  "treedraw.js",
+  "if (r.sens) return { frame: RED, fill: SENS_BG, name: SENS_TEXT, icon: RED };",
+  "if (r.sens) return { frame: RED, fill: SENS_BG, name: FG, icon: RED };"
+ ],
+ [
+  "B2Y52 (9) an ended process's hue kept 10 s",
+  "hues.js",
+  "(pr.ended != null && now - pr.ended < KEEP_MS))) live.add(pr.id);",
+  "(pr.ended != null && now - pr.ended < 2 * KEEP_MS))) live.add(pr.id);"
+ ],
+ [
+  "B2Y53 (11, #21) ← CATALYST back to comet itself",
+  "main.js",
+  "if (typeof b === \"string\" && b && b !== \"comet\" && names.includes(b)) return b;",
+  "if (typeof b === \"string\" && b && names.includes(b)) return b;"
+ ],
+ [
+  "B2Y54 (12, #57) ← CATALYST leaves while a dock waits for its pane",
+  "main.js",
+  "if (this.nav.docking) { this.say(`Putting the monitor beside your terminal: back in a moment, once its pane is there`, cx); return; }",
+  "if (false) { this.say(`Putting the monitor beside your terminal: back in a moment, once its pane is there`, cx); return; }"
+ ],
+ [
+  "B2Y55 (14, #67) comet-core's settings read on every call",
+  "main.js",
+  "if (!this.settingsRead) { this.settingsRead = true; cx.spawn(async cx => this.readSettings(cx)); }",
+  "{ this.settingsRead = true; cx.spawn(async cx => this.readSettings(cx)); }"
+ ],
+ [
+  "B2Y56 (15, #68) the mark's list leaves the kinds' menu open",
+  "main.js",
+  "if (this.filters.menu) { this.filters.menu = null; this.refresh({ top: true }, cx); }",
+  "if (false) { this.filters.menu = null; this.refresh({ top: true }, cx); }"
+ ],
+ [
+  "B2Y57 (23, #102) a search that never ends goes on twice as long",
+  "filter.js",
+  "export const GO_ON_PASSES = 30;",
+  "export const GO_ON_PASSES = 60;"
+ ],
+ [
+  "B2Y58 (24, #104) a row's time as wide as five figures",
+  "draw.js",
+  "timeW = textW(String(p?.time ?? \"\"), INSP_SMALL)",
+  "timeW = textW(\"00:00\", INSP_SMALL)"
+ ],
+ [
+  "B2Y59 (27, #116) a pane off screen stops recording after 60 s",
+  "nav.js",
+  "export const OFF_CLOSE_MS = 25000;",
+  "export const OFF_CLOSE_MS = 60000;"
+ ],
+ [
+  "B2Y60 (28, #118) the ram layout named RAM",
+  "words.js",
+  "export const layoutWord = name => (name === \"ram\" ? \"CATALYST\" : String(name ?? \"\"));",
+  "export const layoutWord = name => (name === \"ram\" ? \"RAM\" : String(name ?? \"\"));"
+ ],
+ [
+  "B2Y61 (29, #124) a HEAP row's drag followed 1.2 s",
+  "main.js",
+  "export const HEAP_DRAG = \"ram.track.drag\", HEAP_DRAG_MS = 120000;",
+  "export const HEAP_DRAG = \"ram.track.drag\", HEAP_DRAG_MS = 1200;"
+ ],
+ [
+  "B2Y62 (29, #124) the drop words name another action",
+  "main.js",
+  "return line({ text: `Let go to track ${shown(hd.label)} in comet",
+  "return line({ text: `Let go to follow ${shown(hd.label)} in comet"
+ ],
+ [
+  "B2Y-muts (section 10) settings: a kind not installed switches on",
+  "settings.js",
+  "      const can = k.installed || k.on;",
+  "      const can = true;"
+ ],
+ [
+  "B2Y-muts (section 10) settings: no cost shown",
+  "settings.js",
+  "      const cost = [k.cost, rate].filter(Boolean).join(\" \\u00b7 \");",
+  "      const cost = \"\";"
+ ],
+ [
+  "B2Y-muts (section 10) 2 comet.kb not set when the settings close",
+  "main.js",
+  "    else if (this.window) setShared(KB_BACK, { at: Date.now() });\n",
+  ""
+ ],
+ [
+  "B2Y-muts-fix2 (section 18) X1 a moved mark keeps the filters",
+  "main.js",
+  "    this.nav.reset();\n    this.filters.reset();\n",
+  "    this.nav.reset();\n"
+ ],
+ [
+  "B2Y-muts-fix2 (section 18) X2 a moved mark doesn't bring the new space's filters",
+  "main.js",
+  "{ this.filters.restore(); this.nav.restore(); }\n    this.refresh(",
+  "{ this.nav.restore(); }\n    this.refresh("
+ ],
+ [
+  "B2Y-muts-fix2 (section 18) X3 the filters restored after the place is recorded",
+  "main.js",
+  "{ this.filters.restore(); this.nav.restore(); }\n    this.refresh(",
+  "{ this.nav.restore(); this.filters.restore(); }\n    this.refresh("
+ ],
+ [
+  "B2Y-muts-fix2 (section 19) X23 the dock's pane by its record's space again",
+  "nav.js",
+  "const there = Object.values(keep).find(r => before.find(p => p.pane === r.pane)?.tab === tab);",
+  "const there = Object.values(keep).find(r => r.space === m.space?.id && before.find(p => p.pane === r.pane)?.tab === tab);"
+ ],
+ [
+  "B2Y-muts-nav (section 20) N48 q leaves the panes open",
+  "nav.js",
+  "      this.unmark(s.id);\n      this.closePanes(cx, s.id);\n    });",
+  "      this.unmark(s.id);\n    });"
+ ],
+ [
+  "B2Y-muts-spaces (section 20) S7 follow() moves to the mark",
+  "main.js",
+  "    const id = this.nav.want();\n    if (id === (this.space?.id ?? null)) return;",
+  "    const id = markOf();\n    if (id === (this.space?.id ?? null)) return;"
+ ],
+ [
+  "B2Y-muts-spaces (section 20) S15 the layout's Q closes no pane",
+  "nav.js",
+  "      this.unmark(s.id);\n      this.closePanes(cx, s.id);\n    });",
+  "      this.unmark(s.id);\n      this.closePanes(cx, null);\n    });"
+ ],
+ [
+  "B2Y-muts-fix2 (section 21) X37 a Try-only pick keeps a preset's old words (review 3)",
+  "settings.js",
+  "    if (!cmds.length) { if (this.problem?.code === \"preset\") this.problem = null; tries(); this.putSees(p); return; }",
+  "    if (!cmds.length) { tries(); this.putSees(p); return; }"
+ ],
+ [
+  "B2Y-muts-merge5 (section 22) W18 no warning line (merge 5)",
+  "settings.js",
+  "    if (!why) return [];",
+  "    return [];"
+ ],
+ [
+  "B2Y-muts-spaces (section 25) S8 a pane's move lets nothing go",
+  "main.js",
+  "    if (this.form === \"pane\" && this.space && id) this.nav.letGo(this.space, Boolean(this.always ?? this.pic?.space?.always), cx);\n",
+  ""
+ ],
+ [
+  "B2Y-muts-spaces (section 25) S9 letting go ignores the other views",
+  "nav.js",
+  "|| always || this.noOpen || this.othersShow(s.id) || this.letGone === s.id) return false;",
+  "|| always || this.noOpen || this.letGone === s.id) return false;"
+ ],
+ [
+  "B2Y-muts-spaces (section 25) S12 a gone pane's record counts as a view",
+  "nav.js",
+  "    return Object.entries(record()).some(([t, r]) => t !== this.token && r && typeof r === \"object\" && all.has(r.pane) && paneShows(r) === id && shownNow(r.pane));",
+  "    return Object.entries(record()).some(([t, r]) => t !== this.token && r && typeof r === \"object\" && paneShows(r) === id && shownNow(r.pane));"
+ ],
+ [
+  "B2Y63 (13, #58) a pane off screen asks all the same",
+  "main.js",
+  "if (this.form === \"pane\" && !this.nav.onScreen()) { this.nav.away = true;",
+  "if (false) { this.nav.away = true;"
+ ],
+ [
+  "B2Y64 (16, #71) a kept pattern restored as text only, not as the good one",
+  "filter.js",
+  "if (typeof p.find === \"string\") { this.find = p.find; if (pattern(p.find).ok) this.good = p.find; }",
+  "if (typeof p.find === \"string\") { this.find = p.find; }"
+ ],
+ [
+  "B2Y65 (17, #73) a long first pass's ticks 5 ms apart",
+  "filter.js",
+  "export const GO_ON_MS = 50;",
+  "export const GO_ON_MS = 5;"
+ ],
+ [
+  "B2Y66 (30, #55) a newline drawn as it is",
+  "words.js",
+  "export const shown = s => String(s ?? \"\").replace(/[\\u0000-\\u001f\\u007f]/g,",
+  "export const shown = s => String(s ?? \"\").replace(/[\\u0000-\\u0009\\u000b-\\u001f\\u007f]/g,"
+ ],
+ [
+  "B2Y67 (30, #55) the editor's tab named with the raw name",
+  "main.js",
+  "name: shown(baseName(path)), argv: [\"exec\", \"sh\", \"-c\", EDIT, \"sh\", path]",
+  "name: baseName(path), argv: [\"exec\", \"sh\", \"-c\", EDIT, \"sh\", path]"
+ ],
+ [
+  "B2Y68 (31, #12) an Inspector row gone with a picture keeps its hover",
+  "main.js",
+  "this.hovers = this.hovers.filter(h => !h.el.startsWith(\"insp-\") || ids.has(h.el));",
+  "this.hovers = this.hovers.filter(h => true || ids.has(h.el));"
+ ],
+ [
+  "B2Y69 (32, #26) every picture redraws the top bar",
+  "main.js",
+  "else if (what.map && this.top && JSON.stringify(this.counts()) !== this.countsKey) { this.top.set_props({ key: this.pk });",
+  "else if (what.map && this.top) { this.top.set_props({ key: this.pk });"
+ ],
+ [
+  "B2Y70 (33, #69) an invalid pattern taken as the good one",
+  "filter.js",
+  "    const ok = pattern(t).ok;\n    if (ok) this.good = t;",
+  "    const ok = pattern(t).ok;\n    this.good = t;"
+ ],
+ [
+  "B2Y71 (33, #69) Esc leaves the field without keeping it in the place",
+  "filter.js",
+  "if (k === \"escape\" || k === \"enter\") { this.typing = false; this.m.nav.save();",
+  "if (k === \"escape\" || k === \"enter\") { this.typing = false;"
+ ],
+ [
+  "B2Y72 (33, #69) a ⌘-click shows that kind alone",
+  "filter.js",
+  "if (add) next = now.includes(kind) ? now.filter(k => k !== kind) : KINDS.filter(k => now.includes(k) || k === kind);",
+  "if (false) next = now.includes(kind) ? now.filter(k => k !== kind) : KINDS.filter(k => now.includes(k) || k === kind);"
+ ],
+ [
+  "B2Y73 (33, #69) a kept count over 20 restored as it is",
+  "filter.js",
+  "if (Number.isInteger(p.count) && p.count >= 1) this.count = Math.min(p.count, MAX_COUNT);",
+  "if (Number.isInteger(p.count) && p.count >= 1) this.count = p.count;"
+ ],
+ [
+  "B2Y74 (33, #69) unknown kinds restored",
+  "filter.js",
+  "if (Array.isArray(p.kinds)) { const k = KINDS.filter(x => p.kinds.includes(x));",
+  "if (Array.isArray(p.kinds)) { const k = p.kinds;"
+ ],
+ [
+  "B2Y75 (34, #20) the window buttons' room not for Herdr's zoom",
+  "main.js",
+  "const left = pane ? PANE_EDGE : mac ? Math.ceil(100 / (this.zoom || 1)) : 16 * U;",
+  "const left = pane ? PANE_EDGE : mac ? 100 : 16 * U;"
+ ],
+ [
+  "B2Y76 (34, #20) Linux's window buttons in another order",
+  "draw.js",
+  "[[\"min\", \"_\", \"window.minimize\"], [\"max\", \"\\u25a1\", \"window.maximize\"], [\"close\", \"\\u00d7\", \"window.close\"]]",
+  "[[\"max\", \"\\u25a1\", \"window.maximize\"], [\"min\", \"_\", \"window.minimize\"], [\"close\", \"\\u00d7\", \"window.close\"]]"
+ ],
+ [
+  "B2Y77 (34, #20) missed N without its count's words",
+  "draw.js",
+  "const label = pane ? num(T.missed) : `missed ${num(T.missed)}`,",
+  "const label = num(T.missed),"
+ ],
+ [
+  "B2Y78 (35, #78) a shipped preset's name saved over",
+  "settings.js",
+  "    if (reserved(name)) { this.presetWords = { warn: true, text: `${shown(name)} is a shipped preset's name: pick another one.` }; return; }",
+  "    if (false) { this.presetWords = { warn: true, text: `${shown(name)} is a shipped preset's name: pick another one.` }; return; }"
+ ],
+ [
+  "B2Y79 (35, #78) a file where the folder should be written over",
+  "settings.js",
+  "  if (typeof dir === \"string\") return { problem: `~${PRESETS_DIR} is a file, not a folder: presets can't be saved there.` };",
+  "  if (false) return { problem: `~${PRESETS_DIR} is a file, not a folder: presets can't be saved there.` };"
+ ],
+ [
+  "B2Y80 (36, #146) a width no row offers taken as it is",
+  "comets.js",
+  "export const widthOf = t => t && typeof t === \"object\" && WIDTHS.includes(t.width) ? t.width : WIDTH;",
+  "export const widthOf = t => t && typeof t === \"object\" && t.width ? t.width : WIDTH;"
+ ],
+ [
+  "B2Y81 (37, #81) the list's ended processes first",
+  "words.js",
+  "const order = list => [...list].sort((a, b) => Number(Boolean(b.pr.running)) - Number(Boolean(a.pr.running))",
+  "const order = list => [...list].sort((a, b) => Number(Boolean(a.pr.running)) - Number(Boolean(b.pr.running))"
+ ],
+ [
+  "B2Y82 (37, #81) the list not indented",
+  "draw.js",
+  "const indent = (Number(p?.depth) || 0) * LIST_INDENT",
+  "const indent = 0 * LIST_INDENT"
+ ],
+ [
+  "B2Y83 (38, #83) tracking shows every terminal's comets",
+  "view.js",
+  "let shownProcs = track === null ? searchedProcs : searchedProcs.filter(pr => pr.terminal === track);",
+  "let shownProcs = searchedProcs;"
+ ],
+ [
+  "B2Y84 (38, #83) the mark moved away keeps what was tracked",
+  "main.js",
+  "if (tr0 && !this.showsSpace(tr0.space)) cx.timer.after(0, () => { const t = trackOf(); if (t && !this.showsSpace(t.space)) setShared(TRACK, null); });",
+  "if (false) cx.timer.after(0, () => { const t = trackOf(); if (t && !this.showsSpace(t.space)) setShared(TRACK, null); });"
+ ],
+ [
+  "B2Y85 (39, #123) the wheel scrolls the list the other way",
+  "main.js",
+  "const W = listWindow(D.procs.length, D.list.h, D.list.top - dy / (this.zoom || 1));",
+  "const W = listWindow(D.procs.length, D.list.h, D.list.top + dy / (this.zoom || 1));"
+ ],
+ [
+  "B2Y86 (39, #123) the list scrolls a screen past its end",
+  "draw.js",
+  "export const listTopMost = (n, bh) => Math.max(0, n * LIST_STEP - LIST_GAP - bh);",
+  "export const listTopMost = (n, bh) => Math.max(0, n * LIST_STEP - LIST_GAP);"
+ ],
+ [
+  "B2Y87 (40, #95) the place keeps the refused text",
+  "filter.js",
+  "return { ...(this.good && pattern(this.good).ok ? { find: this.good } : {})",
+  "return { ...(this.find ? { find: this.find } : {})"
+ ],
+ [
+  "B2Y88 (41, #96) a kept search's magnifier without its count",
+  "draw.js",
+  "  if (badge0) find = find.child(div().id(\"top-find-count\").flex_none().h(16 * U)",
+  "  if (false) find = find.child(div().id(\"top-find-count\").flex_none().h(16 * U)"
+ ],
+ [
+  "B2Y89 (42, #92) a saved name counted in UTF-16 units",
+  "settings.js",
+  "if (!name || [...name].length > NAME_MAX || reserved(name)) return null;",
+  "if (!name || name.length > NAME_MAX || reserved(name)) return null;"
+ ],
+ [
+  "B2Y90 (42, #92) a byte order mark not skipped",
+  "settings.js",
+  "try { doc = JSON.parse(text.replace(/^\\uFEFF/, \"\")); }",
+  "try { doc = JSON.parse(text); }"
+ ],
+ [
+  "B2Y91 (43, #93) the mark's move keeps the old space's pattern",
+  "filter.js",
+  "  reset() {\n    this.find = \"\";\n    this.good = \"\";",
+  "  reset() {\n    this.find = \"\";"
+ ],
+ [
+  "B2Y92 (44, #89) a preset not applied said as applied in part",
+  "settings.js",
+  "line: set.length ? `${name} was applied only in part` : `${name} wasn't applied`",
+  "line: `${name} was applied only in part`"
+ ],
+ [
+  "B2Y93 (45, #131) a pair of star layers lit together",
+  "canvas.js",
+  "  { from: 0, to: 1, period: 2400 },\n  { from: 1, to: 0, period: 2400 },",
+  "  { from: 0, to: 1, period: 2400 },\n  { from: 0, to: 1, period: 2400 },"
+ ],
+ [
+  "B2Y94 (45, #129) the stars 8 dots apart",
+  "canvas.js",
+  "export const STAR_COLOR = \"#9fe8c4\", STAR_TILE = 16, STARS = [",
+  "export const STAR_COLOR = \"#9fe8c4\", STAR_TILE = 8, STARS = ["
+ ],
+ [
+  "B2Y95 (46, #11) a message stays 2 s",
+  "main.js",
+  "export const NOTE_MS = 6000;",
+  "export const NOTE_MS = 2000;"
+ ],
+ [
+  "B2Y96 (46, #11) the ⚠ chip's words without what a click does",
+  "main.js",
+  "since you last looked${what}`, click: \"show the newest\" };",
+  "since you last looked${what}`, click: null };"
+ ],
+ [
+  "B2Y97 (47, #74) a picked kind chip drawn as the others",
+  "chips.js",
+  ".items_center()\n    .bg(o.picked ? alpha(c, 0.2) : L.fill).border(o.picked ? 1.6 : 1.2).border_color(o.picked ? alpha(c, 0.95) : L.border)",
+  ".items_center()\n    .bg(L.fill).border(1.2).border_color(L.border)"
+ ],
+ [
+  "B2Y98 (47, #74) read's and written's icons swapped",
+  "chips.js",
+  "read: ICON.eye, write: ICON.pencil",
+  "read: ICON.pencil, write: ICON.eye"
+ ],
+ [
+  "B2Y99 (47, #74) the empty field without its word",
+  "draw.js",
+  "const words = (F.find || (F.typing ? \"\" : \"search\"))",
+  "const words = (F.find || \"\")"
+ ],
+ [
+  "B2Y100 (47, #74) a count drawn for an invalid pattern",
+  "draw.js",
+  "const badge = F.find && !F.bad && F.matches != null && !cut",
+  "const badge = F.find && F.matches != null && !cut"
+ ],
+ [
+  "B2Y101 (47, #74) the field's frame not red while invalid",
+  "draw.js",
+  ".border(1).border_color(F.bad ? RED : F.typing || kept ? alpha(FG, 0.55) : FRAME_STROKE)",
+  ".border(1).border_color(F.typing || kept ? alpha(FG, 0.55) : FRAME_STROKE)"
+ ],
+ [
+  "B2Y102 (47, #74) the kinds' menu at the bar's right end, not under the chips",
+  "main.js",
+  "right: this.chipsRight ?? 0, see: this.see.panels",
+  "right: 0, see: this.see.panels"
+ ],
+ [
+  "B2Y103 (47, #74) a kind chip's words without what a click does",
+  "filter.js",
+  "click: alone ? \"show every kind\" : `${what[it.what]} only` };",
+  "click: alone ? \"show every kind\" : null };"
+ ],
+ [
+  "B2Y104 (49, #100) an unfinished tick lays the map out",
+  "filter.js",
+  "if (this.going && this.going.find === g.find) { this.goOn(cx); return; }",
+  "if (this.going && this.going.find === g.find) { m.relayout(V); this.goOn(cx); return; }"
+ ],
+ [
+  "B2Y105 (48, #99) the pass goes on off screen",
+  "filter.js",
+  "    if (m.offScreen()) return;\n",
+  ""
+ ],
+ [
+  "B2Y106 (49, #100) a closed monitor's queued tick makes a pass",
+  "filter.js",
+  "if (!g || m.closed || !m.pic) return;",
+  "if (!g || !m.pic) return;"
+ ],
+ [
+  "B2Y107 (49, #100) goOn() takes the timer's slot before it's asked for",
+  "filter.js",
+  "    cx.timer.after(GO_ON_MS, cx => this.tick(cx));\n    // ((Merge 6, review 5) Once the timer is asked for: a call that throws leaves the next refresh asking again.)\n    this.ticking = true;",
+  "    this.ticking = true;\n    cx.timer.after(GO_ON_MS, cx => this.tick(cx));"
+ ],
+ [
+  "B2Y108 (49, #100) the set kept mid-pass without the drawn set's matches",
+  "filter.js",
+  "this.last = d?.find && d.set?.found ? set(\"\", d.set.found) : set(\"\");",
+  "this.last = set(\"\");"
+ ],
+ [
+  "B2Y109 (48, #99) the magnifier's count while the first pass goes on",
+  "filter.js",
+  "matches: this.going ? null : this.last?.matches ?? null",
+  "matches: this.last?.matches ?? null"
+ ],
+ [
+  "B2Y110 (48, #99) the hint line while a pass goes on without its still",
+  "filter.js",
+  "goingWords() { return `Still searching the command lines for",
+  "goingWords() { return `Searching the command lines for"
+ ],
+ [
+  "B2Y111 (50, #101) an unfinished tick makes the kept set again",
+  "filter.js",
+  "if (tick && passes > 1 && this.lastPic === pic) return this.last;",
+  "if (tick && passes > 1 && this.lastPic === pic && false) return this.last;"
+ ],
+ [
+  "B2Y112 (50, #101) a relayout mid-pass spends another budget",
+  "filter.js",
+  "if (!tick && g0 && g0.find === this.good",
+  "if (!tick && false && g0 && g0.find === this.good"
+ ],
+ [
+  "B2Y113 (51, #139) the Look button not lit while its menu is open",
+  "draw.js",
+  "add(btn(\"top-look\", side, true).bg(T.look ? RAISED : CLEAR)",
+  "add(btn(\"top-look\", side, true).bg(CLEAR)"
+ ],
+ [
+  "B2Y114 (51, #139) the Look button again doesn't close its menu",
+  "main.js",
+  "    if (this.look) { this.closeLook(cx); return; }\n    if (this.menu) this.closeMenu(cx);\n    if (this.filters.menu)",
+  "    if (this.menu) this.closeMenu(cx);\n    if (this.filters.menu)"
+ ],
+ [
+  "B2Y115 (51, #139) the Look menu opens over the kinds' menu",
+  "main.js",
+  "    if (this.filters.menu) { this.filters.menu = null; this.kinds.set_props({ key: this.pk }); }\n    this.look = { from: 0 };",
+  "    this.look = { from: 0 };"
+ ],
+ [
+  "B2Y116 (51, #139) a press inside the Look menu reaches the window and closes it (re-aimed: a press outside closes it twice over, press() and the root's own handler, so one alone survived on b2yb-g2)",
+  "main.js",
+  "lookPress: cx => { cx.stop_propagation(); this.claim(cx); },",
+  "lookPress: cx => { this.claim(cx); },"
+ ],
+ [
+  "B2Y117 (51, #139) the wheel moves the Look menu's rows the other way",
+  "main.js",
+  "(L.from ?? 0) + (dy < 0 ? 1 : -1)",
+  "(L.from ?? 0) + (dy < 0 ? -1 : 1)"
+ ],
+ [
+  "B2Y118 (51, #139) a narrowing pane drops the Look button before the gear",
+  "draw.js",
+  "\"top-missed\", \"top-expand\", \"top-gear\", \"top-look\", \"top-mark\"",
+  "\"top-missed\", \"top-expand\", \"top-look\", \"top-gear\", \"top-mark\""
+ ],
+ [
+  "B2Y119 (51, #139) the Look button's words without what a click does",
+  "main.js",
+  "case \"look\": return { text: \"The look\", click: \"the menu\" };",
+  "case \"look\": return { text: \"The look\", click: null };"
+ ],
+ [
+  "B2Y120 (51, #139) the Look menu at the bar's right end, not under its button",
+  "draw.js",
+  ".right(Math.max(8 * u, M.right ?? 8 * u)).w(W)",
+  ".right(8 * u).w(W)"
+ ],
+ [
+  "B2Y121 (52, fs #7) the Look menu's Tint writes nothing",
+  "main.js",
+  "if (on !== it.on && it.tint) { setShared(SEE_TINT, on); this.seeTake(); this.seeShown(cx); }",
+  "if (on !== it.on && it.tint) { this.seeTake(); this.seeShown(cx); }"
+ ],
+ [
+  "B2Y122 (52, fs #8) Settings › Map's Tint row: a click sets it on",
+  "settings.js",
+  "act: _cx => this.putTint(!on) };",
+  "act: _cx => this.putTint(true) };"
+ ],
+ [
+  "B2Y123 (52, fs #8) the monitor not drawn again on Tint written elsewhere",
+  "main.js",
+  "const key = JSON.stringify([shared(SEE_NODES) ?? null, shared(SEE_PANELS) ?? null, shared(SEE_TINT) ?? null]);",
+  "const key = JSON.stringify([shared(SEE_NODES) ?? null, shared(SEE_PANELS) ?? null]);"
+ ],
+ [
+  "B2Y124 (53, #140) comet.try written elsewhere laid out but not drawn",
+  "main.js",
+  "    if (tryKey !== this.tryKey) { this.tryKey = tryKey; if (this.pic || this.look) cx.timer.after(0, cx => { if (this.pic) this.relaySoon(cx); this.lookPart",
+  "    if (tryKey !== this.tryKey) { this.tryKey = tryKey; if (this.pic || this.look) cx.timer.after(0, cx => { if (this.pic) this.relaySoon(cx, {}); this.lookPart"
+ ],
+ [
+  "B2Y125 (53, #140) a see-through written elsewhere never taken (re-aimed: taken but its parts not drawn again by seeShown survived b2yb-g3, the parts drawn again by the render's other watches)",
+  "main.js",
+  "    if (this.seeTake()) cx.timer.after(0, cx => this.seeShown(cx));\n",
+  ""
+ ],
+ [
+  "B2Y126 (53, #140) comet-core asked again though comet.settings.at carries its answer",
+  "main.js",
+  "if (!checking()) cx.timer.after(0, cx => { if (ans) this.applySettings(ans, cx); else cx.spawn(async cx => this.readSettings(cx)); });",
+  "if (!checking()) cx.timer.after(0, cx => { if (ans) this.applySettings(ans, cx); cx.spawn(async cx => this.readSettings(cx)); });"
+ ],
+ [
+  "B2Y127 (54, #134) a cable's brightness on its element, not in its paint",
+  "flowdraw.js",
+  "    kids.push(full(window.paint_path(cablePath(c, lw), pathPaint(c.color, o))));",
+  "    kids.push(full(window.paint_path(cablePath(c, lw), pathPaint(c.color, 1)).opacity(o)));"
+ ],
+ [
+  "B2Y128 (54, #134) a cable's glow brightness on its element",
+  "flowdraw.js",
+  "    if (glows) for (const e of HALO) kids.push(full(window.paint_path(cablePath(c, lw + e), pathPaint(c.color, Math.min(1, GLOW_O * o)))));",
+  "    if (glows) for (const e of HALO) kids.push(full(window.paint_path(cablePath(c, lw + e), pathPaint(c.color, 1)).opacity(Math.min(1, GLOW_O * o))));"
+ ],
+ [
+  "B2Y129 (55, #30) the still grid in another colour",
+  "canvas.js",
+  "const still = (path ? window.paint_path(path, GRID_COLOR) : div())",
+  "const still = (path ? window.paint_path(path, \"#2a4436\") : div())"
+ ],
+ [
+  "B2Y130 (55, #129) the stars under the still grid",
+  "canvas.js",
+  "  }\n  return out;\n}\n// The darker edges",
+  "  }\n  return [...out.slice(1), still];\n}\n// The darker edges"
+ ],
+ [
+  "B2Y131 (55, #129) the stars hardly brighter than the still dots",
+  "canvas.js",
+  "STAR_COLOR = \"#9fe8c4\"",
+  "STAR_COLOR = \"#3a5a4a\""
+ ],
+ [
+  "B2Y132 (55, #131) the stars' motion on their path, not their div",
+  "canvas.js",
+  ".loop(\"opacity\", { ...STAR_LOOPS[g], easing: STAR_EASE })\n      .child(window.paint_path(sp, STAR_COLOR).absolute()",
+  "\n      .child(window.paint_path(sp, STAR_COLOR).loop(\"opacity\", { ...STAR_LOOPS[g], easing: STAR_EASE }).absolute()"
+ ],
+ [
+  "B2Y133 (55, #30) the darker edges dark inside, clear at the edge",
+  "canvas.js",
+  "Background.stop(EDGE_DARK, 0), Background.stop(EDGE_CLEAR, 100)",
+  "Background.stop(EDGE_CLEAR, 0), Background.stop(EDGE_DARK, 100)"
+ ],
+ [
+  "B2Y134 (56, #79) the name's key context declared always (Esc never closes the window)",
+  "settings.js",
+  "      .when(this.naming !== null, el => el.key_context(NAME_CONTEXT))",
+  "      .key_context(NAME_CONTEXT)"
+ ],
+ [
+  "B2Y135 (56, #79) Esc while naming closes the window",
+  "settings.js",
+  "    if (this.naming === null) { this.close(); return; }\n    this.naming = null; this.presetWords = null;",
+  "    this.close(); return;\n    this.naming = null; this.presetWords = null;"
+ ],
+ [
+  "B2Y136 (56, #79) [ and ] not typed into a name",
+  "settings.js",
+  "else if (!chord && [...ch].length === 1 && ch >= \" \" && ch !== \"\\u007f\") {",
+  "else if (!chord && [...ch].length === 1 && ch >= \" \" && ch !== \"\\u007f\" && ch !== \"[\" && ch !== \"]\") {"
+ ],
+ [
+  "B2Y137 (57, #4; (FIX) the videos' look) a deleted row's name crossed out again",
+  "treedraw.js",
+  "      t = t.whitespace_nowrap().text_size(NAME_SIZE * z).font_weight(r.bold ? 700 : 500).text_color(c.name).child(name);",
+  "      t = t.whitespace_nowrap().text_size(NAME_SIZE * z).font_weight(r.bold ? 700 : 500).text_color(c.name).child(name);\n      if (r.gone) t = t.line_through();"
+ ],
+ [
+  "B2Y138 (57, #23) a row's deleted mark dropped",
+  "tree.js",
+  "gone: own?.e?.gone ?? null, sens,",
+  "gone: null, sens,"
+ ],
+ [
+  "B2Y139 (58, tree 11) a touched row's fill and frame in the cards' plain colours",
+  "treedraw.js",
+  "  return { frame: mix(CARD_STROKE, r.color, FRAME_MIX), fill: mix(TILE_BG, r.color, FILL_MIX), name: FG, icon: r.color };",
+  "  return { frame: CARD_STROKE, fill: CARD_BG, name: FG, icon: r.color };"
+ ],
+ [
+  "B2Y140 (58, tree 11) a sensitive file's frame not red",
+  "treedraw.js",
+  "  if (r.sens) return { frame: RED, fill: SENS_BG, name: SENS_TEXT, icon: RED };",
+  "  if (r.sens) return { frame: CARD_STROKE, fill: SENS_BG, name: SENS_TEXT, icon: RED };"
+ ],
+ [
+  "B2Y141 (58, tree 11) a row's top without its spring",
+  "treedraw.js",
+  "  if (V.springs && !mo?.jump) el = el.spring(\"top\", ROW_SPRING);\n  // ((R2F-b) The list's rows",
+  "  // ((R2F-b) The list's rows"
+ ],
+ [
+  "B2Y142 (58, tree 11) a folder's name without its slash",
+  "treedraw.js",
+  "export const slashed = r => r.kind === \"dir\" && !String(r.name).endsWith(\"/\") ? `${r.name}/` : String(r.name);",
+  "export const slashed = r => String(r.name);"
+ ],
+ [
+  "B2Y143 (58, tree 11) the root names not bold",
+  "treedraw.js",
+  ".text_size(NAME_SIZE * z).font_weight(r.bold ? 700 : 500).text_color(c.name).child(name);",
+  ".text_size(NAME_SIZE * z).font_weight(500).text_color(c.name).child(name);"
+ ],
+ [
+  "B2Y144 (58, tree 11) a meter as wide as its row (re-aimed to the list's meters, L2's: treedraw.js's row meter is the old canvas tree's, survived b2yb-final)",
+  "treedraw.js",
+  ".w(down ? hh : Math.max(hh, mw * Math.min(1, runs ? r.meter : goal))).rounded(hh / 2)",
+  ".w(Math.max(hh, mw)).rounded(hh / 2)"
+ ],
+ [
+  "B2Y145 (58, tree 11) a folder row's click not kept for its space",
+  "main.js",
+  "    setShared(`comet.tree.open.${this.space.id}`, { ...this.treeOpen(), [r.key]: !r.open });",
+  "    setShared(`comet.tree.open.${this.space.id}`, { [r.key]: !r.open, ...this.treeOpen() });"
+ ],
+ [
+  "B2Y146 (59, fp 1) an opened group row lays nothing under it",
+  "tree.js",
+  "      if (g.opened) for (const f of g.ok.slice().sort(order)) emit(f, gr, depth + 2, kt, kl + 1);\n",
+  ""
+ ],
+ [
+  "B2Y147 (59, fp 1) a group opens only by its folders' own keys",
+  "tree.js",
+  "opened: open.get(gk) === true });",
+  "opened: false });"
+ ],
+ [
+  "B2Y148 (60, merge-f3 5) a row that ran out while the tree was held goes without its bulb",
+  "main.js",
+  "      if (keys.size) { H.tree.leftover = { until: this.now() + LEFTOVER_MS, keys }; this.lifeHover(cx); this.holdSoon(cx, LEFTOVER_MS); return; }",
+  "      if (keys.size && false) { H.tree.leftover = { until: this.now() + LEFTOVER_MS, keys }; this.lifeHover(cx); this.holdSoon(cx, LEFTOVER_MS); return; }"
+ ],
+ [
+  "B2Y149 (60, merge-f3 5) the leftover's bulb lets the tree go half way",
+  "main.js",
+  "    } else if (tree && H.tree.leftover.until - this.now() > 1) { this.holdSoon(cx, H.tree.leftover.until - this.now()); return; }",
+  "    } else if (tree && H.tree.leftover.until - this.now() > 1000) { this.holdSoon(cx, H.tree.leftover.until - this.now()); return; }"
+ ],
+ [
+  "B2Y150 (60, merge-f3 5) the leftover's bulb 1.2 s",
+  "life.js",
+  "export const LEFTOVER_MS = 600;",
+  "export const LEFTOVER_MS = 1200;"
+ ],
+ [
+  "M6B1 (8) a list that comes to fit follows again, its crosshair left unlit (list.js changed() not told to followLight)",
+  "main.js",
+  "    Li.changed = cx => { ch(cx); this.followLight(); };",
+  "    Li.changed = cx => { ch(cx); };"
+ ],
+ [
+  "B2Y-muts (1) Enter opens a sensitive file (moved from muts.json: verify #19 went to b2.mjs 1)",
+  "main.js",
+  "    if (it.sensitive || it.sens) { this.say(`${shown(it.path)} is a sensitive file: comet doesn't open it`, cx); return; }\n",
+  ""
+ ],
+ [
+  "N8 a change elsewhere not taken (moved from muts-fs: fs #6-#8 went, b2.mjs 52 and the rows' fills check it)",
+  "main.js",
+  "shared(SEE_PANELS) ?? null, shared(SEE_TINT) ?? null]);",
+  "shared(SEE_PANELS) ?? null]);"
+ ],
+ [
+  "N9 the fills never told (moved from muts-fs: fs #6-#8 went, b2.mjs 52 and the rows' fills check it)",
+  "main.js",
+  "    setTint(this.see.tint);\n",
+  ""
+ ],
+ [
+  "N10 no Look menu item (moved from muts-fs: fs #6-#8 went, b2.mjs 52 and the rows' fills check it)",
+  "main.js",
+  "  { id: \"see-tint\", kind: \"switch\", tint: true, label: \"Tint\" },\n",
+  ""
+ ],
+ [
+  "N11 the item always on (moved from muts-fs: fs #6-#8 went, b2.mjs 52 and the rows' fills check it)",
+  "main.js",
+  "if (x.tint) return { ...x, on: this.see.tint !== false };",
+  "if (x.tint) return { ...x, on: true };"
+ ],
+ [
+  "N13 the old value written (moved from muts-fs: fs #6-#8 went, b2.mjs 52 and the rows' fills check it)",
+  "main.js",
+  "{ setShared(SEE_TINT, on); this.seeTake();",
+  "{ setShared(SEE_TINT, !on); this.seeTake();"
+ ],
+ [
+  "N16 the row always on (moved from muts-fs: fs #6-#8 went, b2.mjs 52 and the rows' fills check it)",
+  "settings.js",
+  "    const on = tintOf(shared(SEE_TINT));\n    // ((CUR) Its tree words.)\n    return { id: \"see-tint\"",
+  "    const on = true;\n    // ((CUR) Its tree words.)\n    return { id: \"see-tint\""
+ ],
+ [
+  "N17 the row's click writing what it is (moved from muts-fs: fs #6-#8 went, b2.mjs 52 and the rows' fills check it)",
+  "settings.js",
+  "act: _cx => this.putTint(!on) };",
+  "act: _cx => this.putTint(on) };"
+ ],
+ [
+  "D6 the … never drawn (moved from muts-ftop: ftop's skipped sections went)",
+  "draw.js",
+  "  if (!a.gone.length) { T.overflow?.([]); return a.el; }",
+  "  { T.overflow?.([]); return a.el; }"
+ ],
+ [
+  "D7 the … after the ✕ (moved from muts-ftop: ftop's skipped sections went)",
+  "draw.js",
+  "const at = right.length - (T.closable ? 1 : 0) - (pane ? 0 : 1) - (T.buttons ? 3 : 0);",
+  "const at = right.length;"
+ ],
+ [
+  "F5 names in reverse (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)",
+  "tree.js",
+  "byText(sk(a), sk(b))",
+  "byText(sk(b), sk(a))"
+ ],
+ [
+  "F41 the world drawn as boxes in tree mode (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)",
+  "main.js",
+  "    if (this.L?.mode === \"tree\") return this.listWorld(_cx);\n",
+  ""
+ ],
+ [
+  "F42 no meters in tree mode (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)",
+  "main.js",
+  "if (this.L?.mode === \"tree\") return this.listMetersNow(_cx); return",
+  "if (this.L?.mode === \"tree\") return div(); return"
+ ],
+ [
+  "F43 a folder row's click picks it (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)",
+  "main.js",
+  "if (found.kind === \"dir\") { if (n < 2 && found.canOpen) this.toggleRow(found, cx); return; }",
+  "if (false) { return; }"
+ ],
+ [
+  "F45 the chevron's answer not kept (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)",
+  "main.js",
+  "    setShared(`comet.tree.open.${this.space.id}`, { ...this.treeOpen(), [r.key]: !r.open });\n",
+  ""
+ ],
+ [
+  "F46 a row's words not its own (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)",
+  "main.js",
+  "    if (String(it?.id ?? \"\").startsWith(\"row:\")) return this.rowHint(it);\n",
+  ""
+ ],
+ [
+  "F54 Settings › Map: the boxes' rows in tree mode (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)",
+  "settings.js",
+  "    return this.treeRows(rows);",
+  "    return rows;"
+ ],
+ [
+  "F57 no rows drawn (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)",
+  "treedraw.js",
+  "    (mo && (mo.o < 1 || mo.tr) ? back : kids).push(listRowEl(row, above === null ? null : above / z, V, r.id === sel, ui.fade, listLife(r, lu)));\n",
+  ""
+ ],
+ [
+  "F58 a meter always full (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)",
+  "treedraw.js",
+  ".w(down ? hh : Math.max(hh, mw * Math.min(1, runs ? r.meter : goal))).rounded(hh / 2)",
+  ".w(Math.max(hh, mw)).rounded(hh / 2)"
+ ],
+ [
+  "F60 rows jump to new places (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)",
+  "treedraw.js",
+  "  if (V.springs && !mo?.jump) el = el.spring(\"top\", ROW_SPRING);\n",
+  ""
+ ],
+ [
+  "F61 a row's fill not its toucher's (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)",
+  "treedraw.js",
+  "fill: mix(TILE_BG, r.color, FILL_MIX)",
+  "fill: CARD_BG"
+ ],
+ [
+  "F62 root names not bold (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)",
+  "treedraw.js",
+  ".font_weight(r.bold ? 700 : 500)",
+  ".font_weight(500)"
+ ],
+ [
+  "F64 a sensitive file's frame not red (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)",
+  "treedraw.js",
+  "  if (r.sens) return { frame: RED, fill: SENS_BG, name: SENS_TEXT, icon: RED };\n",
+  ""
+ ],
+ [
+  "MF21 take()'s tree without the visible set (moved from muts-merge-f1: b2.mjs kills it)",
+  "main.js",
+  "this.L = this.treeLay(pic, base, T, St.vis, cx);",
+  "this.L = this.treeLay(pic, base, T, null, cx);"
+ ],
+ [
+  "MF3-9 no leftovers at the release (moved from muts-merge-f3: merge-f3 5 went to b2.mjs 60)",
+  "main.js",
+  "      if (keys.size) { H.tree.leftover",
+  "      if (false) { H.tree.leftover"
+ ],
+ [
+  "MF3-10 the leftovers' flicker while the tree is still held (moved from muts-merge-f3: merge-f3 5 went to b2.mjs 60)",
+  "main.js",
+  "return { tree: Boolean(H?.tree && !H.tree.leftover), files",
+  "return { tree: Boolean(H?.tree), files"
+ ],
+ [
+  "MF3-11 the leftovers' bulb not drawn when it starts (moved from muts-merge-f3: merge-f3 5 went to b2.mjs 60)",
+  "main.js",
+  "H.tree.leftover = { until: this.now() + LEFTOVER_MS, keys }; this.lifeHover(cx); this.holdSoon",
+  "H.tree.leftover = { until: this.now() + LEFTOVER_MS, keys }; this.holdSoon"
+ ],
+ [
+  "MF3-12 let go before the leftovers' window ends (moved from muts-merge-f3: merge-f3 5 went to b2.mjs 60)",
+  "main.js",
+  "    } else if (tree && H.tree.leftover.until - this.now() > 1) {",
+  "    } else if (false) {"
+ ],
+ [
+  "MF3-13 the hold's start not kept (moved from muts-merge-f3: merge-f3 5 went to b2.mjs 60)",
+  "main.js",
+  "    H.since = this.now();\n",
+  ""
+ ],
+ [
+  "MF3-14 the rows' ends not kept at the hold's start (moved from muts-merge-f3: merge-f3 5 went to b2.mjs 60)",
+  "main.js",
+  "    H.ends = this.lifeFn && this.lifeFnL === L ? endsOf(L, this.lifeFn) : null;\n",
+  "    H.ends = null;\n"
+ ],
+ [
+  "MF3-15 the leftovers' ends not given to the life (moved from muts-merge-f3: merge-f3 5 went to b2.mjs 60)",
+  "main.js",
+  "after: this.lifeAfter ?? -Infinity, left: this.leftAt(),",
+  "after: this.lifeAfter ?? -Infinity, left: null,"
+ ],
+ [
+  "MF3-17 a row that ran out (0 ticks) never a leftover (moved from muts-merge-f3: merge-f3 5 went to b2.mjs 60)",
+  "life.js",
+  "if (((lives(r) && r.ticks > 0) || (Number.isFinite(over) && !r.sens))",
+  "if (((lives(r) && r.ticks > 0))"
+ ],
+ [
+  "FXJ44 a picked comet's files coloured by process ids (moved from muts-fxj: b2.mjs kills it)",
+  "words.js",
+  "(row ? it.color ?? null : touchColor(it))",
+  "touchColor(it)"
+ ]
 ]

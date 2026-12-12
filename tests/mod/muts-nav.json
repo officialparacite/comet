@@ -320,8 +320,8 @@
  [
   "W7 a pane takes the keyboard as the pointer passes",
   "main.js",
-  "if (!pane) root = root.on_mouse_move(",
-  "root = root.on_mouse_move("
+  "if (!pane) this.claim(cx); });",
+  "this.claim(cx); });"
  ],
  [
   "W8 a pane made focused doesn't take the keyboard",
