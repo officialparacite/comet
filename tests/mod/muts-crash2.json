@@ -222,9 +222,9 @@
   "    if (false) {"
  ],
  [
-  "CR2-56 names pruned past the history processes",
+  "CR2-56 names pruned past the picture's touchers",
   "history.js",
-  "  for (const id of S.procs.keys()) keep.add(id);\n",
+  "  for (const l of [pic.files, pic.outside]) if (Array.isArray(l)) for (const e of l) if (Array.isArray(e?.who)) for (const w of e.who) if (Array.isArray(w) && typeof w[0] === \"string\") keep.add(w[0]);\n",
   "\n"
  ],
  [

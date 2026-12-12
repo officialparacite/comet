@@ -567,6 +567,19 @@ if (on(12)) {
     await call(w, cx => m.relaySoon(cx, { top: true, map: true }));
     for (let i = 0; i < 12; i++) await w.frame(50);
     assert(begun === 1 && made === 1 && !m.relayWant && (m.stuckStages ?? 0) === 1, `the relayout asked as the stall is let go is made (begun ${begun}, made ${made}; fd83063: 0 and 0)`);
+    // (One wanted while the dead chain still looked alive, then a picture lets the chain go: the picture's chain takes the
+    // relayout in (its stages begin again with it), as a live chain's would.)
+    m.staging = true; m.stagingAt = Date.now(); m.layWas = 1000;
+    await call(w, cx => m.relaySoon(cx, { top: true, map: true }));
+    assert(m.relayWant && m.relayWant.by === null, "(the relayout wanted behind the chain)");
+    await S.advance(STUCK);
+    m.workWas = 1000;
+    const restarts = [], sc = m.stageCommit.bind(m);
+    m.stageCommit = (St, cx) => { restarts.push(St.restarts ?? 0); return sc(St, cx); };
+    const p = lastPic(); p.seq = m.pic.seq + 1; p.at = m.now() + 1000;
+    S.call(w.root, "event", cx => m.takeSoon(p, cx));
+    for (let i = 0; i < 20; i++) await w.frame(50);
+    assert(restarts.length === 1 && restarts[0] >= 1 && !m.relayWant && m.pic.seq === p.seq, `the relayout wanted behind a dead chain is taken in by the next one (its stages begun again ${restarts}; fd83063: dropped)`);
     noErrors(w);
   }
   {
@@ -627,6 +640,22 @@ if (on(13)) {
   const S0 = H.by.get("sp"), bound = HM.NAMES_MOST ?? 4000;
   assert(most <= bound + 1, `a space's process names stay bounded: at most ${most} over ${N} short processes (fd83063: ${N}, one per id ever seen)`);
   assert(S0.procs.size > 0 && [...S0.procs.keys()].every(id => S0.names.get(id) === "cc1"), "the history processes keep their names");
+  // (A process that left the pictures long ago but still touches a file on the tree (its who row): its name kept through
+  // the prunes, so the file moving below the line later still says who touched it.)
+  const H2 = new History(), T1 = T0 + 1000, keepC = { path: "keep.c", did: "read", last: T1, who: [["old@1", "read", 1, T1]] };
+  let alive = true;
+  const o2 = { keep: 300, life: 10, alive: p => alive || p !== "keep.c" };
+  H2.take("sp", { seq: 1, at: T1, space: { id: "sp" }, outside: [], alerts: [], files: [keepC], procs: [{ id: "old@1", name: "old", running: false, started: T0, ended: T1, files: [["keep.c", 1, T1]], count: 1 }] }, T1, o2);
+  for (let i = 0; i < 6000; i++) {
+    const now = T1 + 1000 + i * 500, id = `cc2-${i}@7`, path = `obj/g${i % 50}.o`;
+    // (Its last touch of keep.c 20 s before the last picture, when keep.c leaves the tree: below the line then.)
+    const kc = i === 5999 ? { ...keepC, last: now - 20000, who: [["old@1", "read", 1, now - 20000]] } : keepC;
+    if (i === 5999) alive = false;
+    H2.take("sp", { seq: i + 2, at: now, space: { id: "sp" }, outside: [], alerts: [], files: [kc, { path, did: "write", last: now, who: [[id, "write", 1, now]] }],
+      procs: [{ id, name: "cc2", running: false, started: now - 100, ended: now, files: [[path, 1, now]], count: 1 }] }, now, o2);
+  }
+  const kh = H2.file("keep.c", ["sp"]);
+  assert(kh && kh.who.length === 1 && kh.who[0].name === "old", `a file's toucher that left the pictures keeps its name through the prunes (${JSON.stringify(kh?.who)})`);
   pass(`(CRASH2) History's process names stay bounded over ${N} short processes (at most ${most}; pruned past ${bound} to what something still names)`);
 }
 
