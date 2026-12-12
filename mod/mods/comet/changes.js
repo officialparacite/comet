@@ -257,7 +257,10 @@ export class Book {
     if (!a || typeof a !== "object") return "no answer";
     if (!Number.isFinite(Number(a.seq)) || Number(a.after) !== this.seq) return `changes after ${a?.after}, the picture held is ${this.seq}`;
     if ((a.run ?? null) !== this.run) return `changes of run ${a.run ?? "none"}, the picture held is of ${this.run ?? "none"}`;
-    if (ask !== this.ask) return "asked for other folders (--unfold) than the picture held";
+    if (ask !== this.ask) return UNFOLD_MISFIT;
     return null;
   }
 }
+// ((SPEED-3) The misfit of changes asked with other --unfold folders than the picture held (main.js changesTake: it
+// doesn't count toward stopping --changes).)
+export const UNFOLD_MISFIT = "asked for other folders (--unfold) than the picture held";

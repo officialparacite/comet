@@ -106,7 +106,7 @@ import { STAGES, COLD_SPLIT, STAGE_GAP_MS, STAGE_WORK_MS, STAGE_READ_MS, PACE_WO
 // ((P4) The safety words' width on the hint line.)
 import { textW } from "./look.js";
 // ((MD) Pictures of what changed: the held picture each loop applies them to.)
-import { Book, unfoldKey, refusesChanges } from "./changes.js";
+import { Book, unfoldKey, refusesChanges, UNFOLD_MISFIT } from "./changes.js";
 
 // Each monitor copy's state, by a key its parts get as their props (module
 // scope is shared by every copy of the mod). A part keeps only the key, so a
@@ -694,7 +694,11 @@ export class Monitor {
       if (pic === null) {
         if (!way) B.clear("changes it didn't ask for");
         this.changesWhole = true;
-        this.changesMisfits = (this.changesMisfits ?? 0) + 1;
+        // ((SPEED-3, the lead) Changes against the picture of other --unfold folders (a folder opened or closed in a quiet
+        // stretch: the engine built that list's picture at the same seq) ask a whole picture as any misfit, but don't count
+        // toward CHANGES_MISFITS: three folder toggles would stop --changes for the whole run. A digest, run or seq that
+        // doesn't check out counts as before (a digest worked out wrong would double every call).)
+        if (B.why !== UNFOLD_MISFIT) this.changesMisfits = (this.changesMisfits ?? 0) + 1;
         this.changesNote("misfit", B.why);
         if (this.changesMisfits >= CHANGES_MISFITS) { this.noChanges = true; this.noChangesRun = this.run; this.changesMisfits = 0; this.changesNote("stopped", `${CHANGES_MISFITS} changes running didn't check out: asked as before`); }
         return null;

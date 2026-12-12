@@ -148,4 +148,48 @@ if (on(1)) {
 }
 
 
+// ---- 2. (the lead) changes against another --unfold list's picture don't stop --changes: a folder opened or closed in a
+// quiet stretch (the engine built that list's picture at the same seq: changes against it, a misfit) asks a whole picture
+// as before, but three of them no longer stop --changes for the run; three digests that don't check out still do -------
+if (on(2)) {
+  const { world, riftSpace } = H;
+  const RS = riftSpace(), list = [...buildSeries(702, { pictures: 6, big: 30, paths: 40 })].map(p => ({ ...p, space: { id: RS.id, name: RS.name, folder: RS.folder } }));
+  // (Two worlds fed alike: the fake answering --changes by E10's rules, and one answering every --changes call with the
+  // whole picture it built for that list and seq (E10's series, each seq built once: the same pictures, no misfits).)
+  const run = async (mode, bad = false) => {
+    const w = await world({ pics: [], history: 300, spaces: [RS], start: false });
+    w.core.changes = mode;
+    w.open();
+    const m = w.monitor();
+    let cur = [], t = list[0].at;
+    m.nav.unfolds = () => cur;
+    const took = [];
+    const settle = async () => { for (let i = 0; i < 6; i++) await w.frame(5); };
+    for (const p of list.slice(0, 3)) { await w.frame(Math.max(0, p.at - t)); t = p.at; w.core.push({ ...copy(p), comet: 1, kind: "picture" }); await settle(); took.push(m.pic); }
+    // (The quiet stretch: no new picture, five folder toggles a second apart, each asked at once: the call after each one's
+    // whole picture (waiting 2 s for something new) is left aside by the next, so the misfits come in a row.)
+    for (const u of [["target"], [], ["target", "src"], ["src"], ["docs"]]) { cur = u; m.askNow(); await settle(); took.push(m.pic); await w.frame(1000); }
+    await w.frame(2500); await settle();
+    const quiet = { misfits: m.changesN.misfit, stopped: m.noChanges, last: w.core.calls.filter(c => c[0] === "next").at(-1) };
+    for (const p of list.slice(3)) { await w.frame(Math.max(0, p.at - t)); t = p.at; w.core.push({ ...copy(p), comet: 1, kind: "picture" }); await settle(); took.push(m.pic); }
+    const end = { noChanges: m.noChanges, n: { ...m.changesN }, stopped: m.changesLog.some(x => x.kind === "stopped") };
+    // (Then three digests that don't check out, running: --changes stopped as before.)
+    let badEnd = null;
+    if (bad) {
+      w.core.changesBad = true;
+      for (let k = 1; k <= 4; k++) { t += 250; w.core.push({ ...copy(list.at(-1)), seq: list.at(-1).seq + k, at: t, comet: 1, kind: "picture" }); await w.frame(250); await settle(); }
+      badEnd = { noChanges: m.noChanges, n: { ...m.changesN }, stopped: m.changesLog.some(x => x.kind === "stopped") };
+    }
+    if (w.h.errors.length) throw w.h.errors[0];
+    return { took, quiet, end, badEnd };
+  };
+  const A = await run(true, true), B = await run("whole");
+  assert(A.quiet.misfits >= 3 && !A.quiet.stopped && A.quiet.last.includes("--changes"), `five folder toggles in a quiet stretch: misfits (${A.quiet.misfits}), --changes kept (${A.quiet.last.slice(3).join(" ")})`);
+  assert(!A.end.noChanges && A.end.n.changes > 0 && !A.end.stopped, `--changes on to the end (${JSON.stringify(A.end.n)})`);
+  const pics = r => r.took.map(p => p && JSON.stringify([p.seq, ...[p.files, p.outside].map(l => l.map(e => { const { v: _v, ...x } = e; return JSON.stringify(x); }).sort())]));
+  assert.deepEqual(pics(A), pics(B), "the same pictures as whole answers give, picture by picture");
+  assert(A.badEnd.noChanges && A.badEnd.stopped, `three digests that don't check out: --changes stopped (${JSON.stringify(A.badEnd.n)})`);
+  pass(`2: changes against another --unfold list's picture ask whole without stopping --changes (${A.quiet.misfits} folder toggles in a quiet stretch, the same ${A.took.length} pictures as whole answers); three bad digests running still stop it`);
+}
+
 console.log(`s3: ${passed} passed`);
