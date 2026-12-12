@@ -2415,7 +2415,9 @@ fn show_held_changing_alone_counts_a_seq_at_most_once_in_5_s() {
 fn show_cost_of_each_switch() {
     // (SHOW-E) The scene with each Show switch on alone and all on, against
     // every switch off: a picture every 0.1 s, each asked with --changes
-    // after the one before. Best of 3:
+    // after the one before, then (SHOW-E3, the review of SHOW-E2, its
+    // finding 2) its quiet tail to +25 s, where the build's runs join their
+    // names 5 s after their end. Best of 3:
     // cargo test --release --lib -- --ignored show_cost_of_each_switch --nocapture
     let ms = |t: std::time::Instant| t.elapsed().as_secs_f64() * 1000.0;
     let d = crate::temp::TempDir::new("show-cost");
@@ -2444,6 +2446,10 @@ fn show_cost_of_each_switch() {
         // the changes answers' mean size.
         let procs_of = |line: &str| parse(line)["procs"].to_string().len();
         let mut parts = (0usize, 0usize, 0usize, 0usize, 0usize);
+        // (SHOW-E3) The busiest answer before the scene's last event and in
+        // its tail: (size, kind, seconds in, its procs part).
+        let mut busiest = [(0usize, String::new(), 0f64, 0usize), (0usize, String::new(), 0f64, 0usize)];
+        let mut first_at: Option<i64> = None;
         for round in 0..3 {
             let mut prev: Option<u64> = None;
             let (mut wm, mut cm, mut fm, mut fs, mut k) = (0usize, 0usize, 0f64, 0f64, 0usize);
@@ -2458,6 +2464,8 @@ fn show_cost_of_each_switch() {
                     wp = wp.max(procs_of(&w));
                 }
                 wm = wm.max(w.len());
+                let start = *first_at.get_or_insert(t - crate::time::NS_PER_S / 10);
+                let secs = (t - start) as f64 / 1e9;
                 if prev.is_some() {
                     if round == 0 {
                         let p = procs_of(&c);
@@ -2466,6 +2474,10 @@ fn show_cost_of_each_switch() {
                         }
                         pm = pm.max(p);
                         (sum, answers) = (sum + c.len(), answers + 1);
+                        let b = &mut busiest[usize::from(secs > TAIL_FROM)];
+                        if c.len() > b.0 {
+                            *b = (c.len(), parse(&c)["kind"].as_str().unwrap_or_default().to_string(), secs, p);
+                        }
                     }
                     cm = cm.max(c.len());
                 }
@@ -2502,17 +2514,28 @@ fn show_cost_of_each_switch() {
             n,
             engine * 1000.0
         );
+        for (part, b) in ["the scene", "its tail"].iter().zip(&busiest) {
+            eprintln!("{name:8}   busiest in {part}: {} KB, {} at +{:.1} s (procs {} KB)", b.0 / 1024, b.1, b.2, b.3 / 1024);
+        }
     }
 }
 
+/// The scene's last event is at +14.7 s; its quiet tail (`scene_with`)
+/// comes after +14.75 s.
+const TAIL_FROM: f64 = 14.75;
+
 /// The scene's replay with settings file `settings` and a picture every
-/// `every` seconds (None: one at its end), as `the_scene`.
+/// `every` seconds (None: one at its end), as `the_scene`, then (SHOW-E3)
+/// a picture every 0.1 s of its quiet tail, +14.8 s to +25 s: the build's
+/// runs join their names 5 s after their end (with Every run its own comet
+/// on, the cargo run's join at +19.8 s renames every file's rustc row).
 fn scene_with(settings: &std::path::Path, every: Option<f64>, at_print: &mut dyn FnMut(&mut crate::engine::Engine, usize, i64)) -> crate::replay::Run {
+    let tail = (148..=250).map(|k| crate::replay::When::parse(&format!("+{}.{}", k / 10, k % 10)).unwrap()).collect();
     let o = crate::replay::Options {
         events: vec![fixture("mac-scene.jsonl.gz")],
         herdr: fixture("mac-scene.herdr.json"),
         space: None,
-        at: if every.is_none() { vec![crate::replay::When::parse("2026-12-08T12:09:08.707Z").unwrap()] } else { Vec::new() },
+        at: if every.is_none() { vec![crate::replay::When::parse("2026-12-08T12:09:08.707Z").unwrap()] } else { tail },
         every,
         files: Some(fixture("rift-acdc3be.files.json")),
         settings: Some(settings.to_path_buf()),

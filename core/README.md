@@ -305,12 +305,17 @@ open at once).
   series, 36,002 of them tombstones, about 9 MB. At the scene's busiest second a changes answer
   after the picture 0.1 s before was 52 KB (most of it `procs`, which came whole before SHOW-E2),
   the whole picture 706 KB; 9.5 s into the install, 130 KB against 664 KB. With procs as changes
-  (SHOW-E2, the scene a picture every 0.1 s, each asked after the one before, release): the
-  busiest changes answer is 92 KB with every Show switch off (17 KB of it procs; 22 KB on
-  average), 161 KB with Every run its own comet on and 277 KB with every switch on (757 KB
-  before), the whole picture 831 KB, 1,372 KB and 1,549 KB. serve's cost for the first call
-  at a seq (building, keeping, the line) was 2.3 ms there and 10.7 ms here (a picture and its
-  line without `--changes`: 3.6 and 11.4 ms), 0.1 ms for every call after it at that seq.
+  (SHOW-E2, the scene a picture every 0.1 s, each asked after the one before, then its quiet
+  tail to +25 s: SHOW-E3, release): the busiest changes answer is 92 KB with every Show switch
+  off (17 KB of it procs; 14 KB on average, the tail's 18 KB at most). With Every run its own
+  comet on, the busiest is the cargo run's join 5 s after the build (+19.8 s), which renames
+  every file's rustc row (`…/cargo@PID@START/rustc` to `…/cargo/rustc`): 769 KB, answered
+  whole (as many entries changed as the picture has), and 827 KB with every switch on (1,474
+  files and 1,942 outside entries in `set`); before the runs join, 161 KB and 277 KB (757 KB
+  when procs came whole). The whole picture is 831 KB, 1,372 KB and 1,549 KB. serve's cost
+  for the first call at a seq (building, keeping, the line) was 2.3 ms there and 10.7 ms here
+  (a picture and its line without `--changes`: 3.6 and 11.4 ms), 0.1 ms for every call after
+  it at that seq.
   Without `--changes`, nothing changes: no `v`, a picture built for each call.
 - **`seen`**: the owner looked; the alert count starts again from now.
 - **`open --space ID`** opens the space's monitor until **`close --space ID`**, whether or not
