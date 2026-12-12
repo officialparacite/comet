@@ -22,5 +22,10 @@
  ["FIX-21 (4) the ring 3 U wide again", "draw.js", "RING_W = 2.6, RING_HOT = 3.4,", "RING_W = 3.75, RING_HOT = 3.4,"],
  ["FIX-22 (4) the alerted head's ring at its old place", "draw.js", "if (c.alert) kids.push(ringOf(k, r, q, RING_W).border_color(RED));", "if (c.alert) kids.push(k(0, 0, 2 * r + 10 * U).border(Math.max(1, 2 * U * q)).border_color(RED));"],
  ["FIX-23 (4) the ring under the pointer no wider", "draw.js", "Math.max(RING_LEAST, hot ? RING_HOT : RING_W)", "Math.max(RING_LEAST, RING_W)"],
- ["FIX-24 (4) the picked ring no wider", "draw.js", "ringOf(k, r, q, ring ? RING_HOT : RING_W).border_color(WHITE)", "ringOf(k, r, q, RING_W).border_color(WHITE)"]
+ ["FIX-24 (4) the picked ring no wider", "draw.js", "ringOf(k, r, q, ring ? RING_HOT : RING_W).border_color(WHITE)", "ringOf(k, r, q, RING_W).border_color(WHITE)"],
+ ["FIX-25 (5) no fade at the hover list's bottom", "treedraw.js", "  if (s < most - 0.5) kids.push(fadeStrip(\"list-pocket-fade-bottom\", K.h - F, K.w, F, 0));\n", ""],
+ ["FIX-26 (5) the top fade at rest too", "treedraw.js", "  if (s > 0.5) kids.push(fadeStrip(", "  if (s > -1) kids.push(fadeStrip("],
+ ["FIX-27 (5) the fade clear at the edge (the gradient the wrong way)", "treedraw.js", "Background.stop(alpha(POPOVER, 0.97), 0), Background.stop(alpha(POPOVER, 0), 100)", "Background.stop(alpha(POPOVER, 0), 0), Background.stop(alpha(POPOVER, 0.97), 100)"],
+ ["FIX-28 (5) the fade 20 px deep", "treedraw.js", "export const POCKET_FADE = 10;", "export const POCKET_FADE = 20;"],
+ ["FIX-29 (5) the fade over the bar", "treedraw.js", "  if (B) kids.push(div().id(\"list-pocket-bar\")", "  if (B) kids.unshift(div().id(\"list-pocket-bar\")"]
 ]

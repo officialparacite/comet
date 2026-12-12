@@ -5,7 +5,7 @@
 // is one box at its place with its parts inside it, so a row glides to a new place on a native `top` spring keyed by
 // its stable id (its key); its meter rides the same spring. Matrix's dot grid stays the canvas's. Only building here:
 // every place and size was worked out with the layout (tree.js), and only the rows in the view's region are built.
-import { div, svg } from "gpui-kit";
+import { div, svg, PathBuilder, Background } from "gpui-kit";
 import {
   CARD_BG, CARD_STROKE, TILE_BG, FG, MUTED, DIM, RED, SENS_BG, SENS_TEXT, DID_ICON, ICON as ICONS, U, fit, mix, textW, see,
   DEAD_CARD, DEAD_CARD_LINE, DEAD_NAME, DEAD_LINE, alpha, POPOVER, num, WHITE, DEAD_FILL, RAISED, FRAME_STROKE,
@@ -434,6 +434,20 @@ export const pillName = r => {
 // POCKET_ROWS rows tall that scrolls on a native spring (S: its scroll, px), the bar at its right gliding with it.
 // K: the pocket's place (screen.js placeRows' P.pocket: {x, top, w, h, n}, the list's px); COLOR the busy row's colour.
 const FULL_LIFE = Object.freeze({ level: 1, ms: 0, dying: null });
+// ((FIX, item 5; video 33 at 34-37 s, s33_rows.py draw_list: an entry's alpha falls over 10 px at the list's top and
+// bottom) The entries fade into the box over its top and bottom POCKET_FADE px while rows lie past that edge (scrolled
+// away above it, or more below): a strip in the box's own colour over them, opaque at the edge and clear POCKET_FADE in
+// (Herdr paints a gradient on a path: canvas.js's edges too); none at rest at the top, so the first entry stays crisp.
+// (The strips' paths kept by size, as the edges'.)
+export const POCKET_FADE = 10;
+const FADES = new Map();
+const fadeStrip = (id, y, w, h, angle) => {
+  const k = `${Math.round(w * 2)}|${Math.round(h * 2)}`;
+  let p = FADES.get(k);
+  if (!p) { if (FADES.size > 32) FADES.clear(); p = PathBuilder.fill().add_polygon([[0, 0], [w, 0], [w, h], [0, h]], true).build(); FADES.set(k, p); }
+  return window.paint_path(p, Background.linear_gradient(angle, Background.stop(alpha(POPOVER, 0.97), 0), Background.stop(alpha(POPOVER, 0), 100)))
+    .id(id).absolute().left(0).top(y).w(w).h(h);
+};
 export function pocketEl(entries, K, G, s = 0, color = null, ui = {}) {
   const t = G.text, z = t / U, V = { z, names: true, small: true, springs: false, glide: Boolean(G.glides), see: ui.see ?? 0, list: true };
   const pad = (G.rowH - G.boxH) / 2, rx = POCKET_ROW_IN * t, rw = Math.max(0, K.w - (POCKET_ROW_IN + POCKET_BAR_ROOM) * t), n = entries.length;
@@ -452,7 +466,9 @@ export function pocketEl(entries, K, G, s = 0, color = null, ui = {}) {
     }
   }
   const inner = div().id("list-pocket-rows").absolute().left(0).top(-s).spring("top", POCKET_SPRING).w(K.w).h(n * G.rowH + POCKET_PAD * t).children(rows);
-  const kids = [inner], B = pocketBar({ x: 0, y: 0, w: K.w, h: K.h }, n, G, s);
+  const kids = [inner], B = pocketBar({ x: 0, y: 0, w: K.w, h: K.h }, n, G, s), F = POCKET_FADE * t, most = Math.max(0, n * G.rowH + POCKET_PAD * t - K.h);
+  if (s > 0.5) kids.push(fadeStrip("list-pocket-fade-top", 0, K.w, F, 180));
+  if (s < most - 0.5) kids.push(fadeStrip("list-pocket-fade-bottom", K.h - F, K.w, F, 0));
   if (B) kids.push(div().id("list-pocket-bar").absolute().left(B.x).top(B.y).spring("top", POCKET_SPRING).w(B.w).h(B.h).rounded(B.w / 2).bg(alpha(MUTED, 0.75)));
   return glided(div().id("list-pocket").absolute().left(K.x).top(K.top).w(K.w).h(K.h), Boolean(G.glides), "left", "width").rounded(6 * t).bg(alpha(POPOVER, 0.97))
     .border(1.3).border_color(alpha(color ?? MUTED, 0.5)).overflow_hidden().children(kids);

@@ -13,7 +13,7 @@
 //   node tests/mod/fix.mjs          (FIX_ONLY=N: one section; COMET_MOD=<a mod folder>: the planted bugs' copy)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
-import { world, S, op, opv, text, loadMod, modFile } from "./harness.mjs";
+import { world, S, op, opv, text, loadMod, modFile, paintOf } from "./harness.mjs";
 
 const ONLY = process.env.FIX_ONLY ? Number(process.env.FIX_ONLY) : null;
 let passed = 0;
@@ -240,4 +240,42 @@ if (on(4)) {
   assert(m.sel === "circle:c1" && pk.color === LK.WHITE && near(pk.bw, 3.4, 0.05) && near(pk.mid, 4.5, 0.05), `cargo picked: its ring white, 3.4 px wide, at the same place (${m.sel}, ${pk.color}, ${pk.bw}, ${pk.mid.toFixed(2)})`);
   noErrors(w);
   pass(`(4) every head's ring 2.6 px wide, its middle 4.5 px out from the core as the videos draw it, the alerted head's red one there too (${got.join("; ")})`);
+}
+
+// ---- 5. a busy row's hover list fades its entries over its top and bottom 10 px while entries lie past that edge (video
+// 33 at 34-37 s; s33_rows.py draw_list: an entry's alpha falls over 10 px at the list's edges), as Herdr paints gradients:
+// a strip in the box's colour, opaque at the edge, clear 10 px in; none at rest at the top
+if (on(5)) {
+  const TD = await import(modFile("treedraw")), SC = await import(modFile("screen")), at = T0, deps = [];
+  for (let i = 0; i < 70; i++) deps.push([`target/debug/deps/lib${"abcdefghij"[i % 10]}${"klmnopqrst"[Math.floor(i / 10)]}.rlib`, "new", at - 3000 + i * 20]);
+  const pic = picOf(at, [proc("c1", "cargo", deps, { places: true })], deps.map(([p, k, t]) => file(p, [["c1", k, 1, t]])));
+  const w = await treeWorld({ pics: [pic], size: [1800, 1400] }), m = w.monitor();
+  for (let k = 0; k < 200 && m.flow?.moving?.(m.flow.now); k++) await w.frame(16);
+  const busy = m.L.rows.find(r => r.busy && m.rowBox(r.key));
+  assert(busy, `(a busy row on screen: ${m.L.rows.filter(r => r.busy).map(r => r.key)})`);
+  const b = m.rowBox(busy.key);
+  await w.pointAt({ x: b.x + 30, y: b.y + b.h / 2 }); await w.frame(5);
+  assert.equal(m.list.busyOpen, busy.key, "(its hover list open)");
+  const G = m.geo, K = m.list.places().pocket, F = 10 * G.text, n = m.list.pocketList().length;
+  const strip = (id, edge) => {
+    const el = w.byId(id), P = paintOf(el);
+    assert(el && P?.kind === "linear", `${id}: a gradient strip (${P?.kind})`);
+    assert(near(opv(el, "h"), F, 0.01) && near(opv(el, "w"), K.w, 0.01) && near(opv(el, "top"), edge === "top" ? 0 : K.h - F, 0.01), `${id}: ${F} px tall along the list's ${edge} edge (${opv(el, "top")}, ${opv(el, "w")} x ${opv(el, "h")})`);
+    assert(P.from.color === LK.alpha(LK.POPOVER, 0.97) && P.to.color === LK.alpha(LK.POPOVER, 0) && P.from.pct === 0 && P.to.pct === 100 && P.angle === (edge === "top" ? 180 : 0),
+      `${id}: the box's colour at the edge, clear ${F} px in (${JSON.stringify([P.angle, P.from, P.to])})`);
+    const kids = kidsOf(w.byId("list-pocket")), i = kids.indexOf(el);
+    assert(i > kids.indexOf(w.byId("list-pocket-rows")) && (!w.byId("list-pocket-bar") || i < kids.indexOf(w.byId("list-pocket-bar"))), `${id}: over the entries, under the bar`);
+  };
+  assert(n > 12, `(more entries than the list shows: ${n})`);
+  assert(!w.byId("list-pocket-fade-top"), "at rest at the top: no fade there (the newest entry crisp)");
+  strip("list-pocket-fade-bottom", "bottom");
+  const c = w.byId("map-scroll"), b5 = m.list.entryBox(5), pt = { x: b5.x + 50, y: b5.y + b5.h / 2 };
+  const wheel = async dy => { w.fire(c, "on_scroll_wheel", { position: { x: 100 + pt.x, y: 100 + pt.y }, local_position: { ...pt }, modifiers: {}, delta: { x: 0, y: dy } }); await w.frame(); };
+  await wheel(-3 * G.rowH);
+  assert(m.list.pocketS > 0, `(scrolled: ${m.list.pocketS})`);
+  strip("list-pocket-fade-top", "top"); strip("list-pocket-fade-bottom", "bottom");
+  await wheel(-100000);
+  assert(near(m.list.pocketS, SC.pocketMost(n, G)) && w.byId("list-pocket-fade-top") && !w.byId("list-pocket-fade-bottom"), `at its oldest entry: the top fade alone (${m.list.pocketS})`);
+  noErrors(w);
+  pass(`(5) a busy row's hover list (${n} entries) fades them over its top and bottom ${F} px while entries lie past an edge: gradient strips in the box's colour over the entries, under the bar; none at rest at the top`);
 }
