@@ -118,6 +118,11 @@ export function digestOf(files, outside) {
 }
 // ((MD) A series' key: the space, the run and the --unfold list as E10 keys it (each trimmed of its trailing "/", sorted, once).)
 export const changesKey = (space, run, unfold) => JSON.stringify([space, run ?? null, [...new Set((unfold ?? []).map(p => String(p).replace(/\/+$/, "")))].sort()]);
+// ((M8, E10c) What a picture carries from outside its record's lists, as Engine::look counts it (the space: always, open,
+// name, folder...; unseen, the alerts, missed, hidden reads; each process's terminal, tab and agent): time alone none (a
+// test's "the same picture again", pushed later with its times moved on, is the same).
+export const headOf = pic => JSON.stringify([pic?.space ?? null, pic?.unseen ?? null, (pic?.alerts ?? []).map(a => [a?.path ?? null, a?.kind ?? null, a?.proc ?? null]),
+  pic?.missed ?? null, pic?.hidden_reads ?? null, (pic?.procs ?? []).map(x => [x?.id ?? null, x?.terminal ?? null, x?.tab ?? null, x?.agent ?? null])]);
 /** ((MD) One series of E10's, pure (the fake engine's, and the checks' that drive the Book without a world): build(pic,
  * made) gives each entry of whole picture PIC (as sent; changed in place) its v (a path's sent form the same as in the
  * picture built before it: its v kept, else PIC's seq), once per seq (a seq built again: the first build); changes(after,
@@ -288,6 +293,8 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
     // ((MD, E10) next --changes: how this engine takes it (true, "refuse", "ignore", "whole"), a seq whose changes answer
     // is spoilt, the series built (changesKey -> {built: seq -> {pic, made}, order, forms}), every changes answer given.)
     changes: true, changesBad: null, series: new Map(), changesGiven: [],
+    // ((M8, E10c) The seqs a head change counted (changesAnswer, push), the answers whole since changes weren't smaller.)
+    headSeqs: [], notSmaller: [],
     // ((T2) E8: where the home and temp folders are (made-up, the fixtures' spelling), the folders `ls` lists, refusals.)
     home: "/Users/owner", tmp: "/private/var/folders/00/owner/T", dirs: {}, lsWhy: {}, noLs: false, lsCalls: [], lsSpaces: [], folders: {},
     // ((R2F-c) E9: an engine before it (e8: pictures as the test gives them, E8's), the folded folders listed themselves
@@ -326,6 +333,10 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
     },
     // A picture the engine has now (in seq order): next calls waiting for a newer one get it.
     push(pic) {
+      // ((M8, E10c) A picture of the newest's seq and run that differs from it in anything but its time: the engine counted a
+      // new seq (whatever a picture carries changed), answered at once to the calls waiting at that seq.)
+      const top = core.pictures[core.pictures.length - 1];
+      if (core.changes === true && top && pic && Number(pic.seq) === Number(top.seq) && (pic.run ?? null) === (top.run ?? null) && headOf(pic) !== headOf(top)) { pic = { ...pic, seq: Number(top.seq) + 1 }; core.headSeqs.push(pic.seq); }
       core.pictures.push(pic);
       for (const w of core.waiting.splice(0)) if (!w.drop) w.answer();
     },
@@ -355,13 +366,21 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
     // with v (the seq of the series' first picture with that sent form: a path missing from the picture built before it
     // comes with this seq); kind "changes" against picture O.after when the series built it in the window and O.run is the
     // run (an engine with no runs: any), else whole.
+    // ((M8) E10c's rules (e10c-report.md, the E10b review's findings 1-2): what a picture carries from outside its lists
+    // changed at a seq already built (the space's always, open or name, unseen, the alerts, missed, a process's terminal,
+    // tab or agent...: Engine::look at every tick) counts a new seq: that picture is answered as the next seq, the new head
+    // at once (time alone counts none: `at` left out); a picture this very call built at the caller's own seq is no base
+    // (its --unfold list changed at an unchanged seq): whole; changes only while set + gone, both lists, are fewer than
+    // the whole picture's entries, else whole.)
     changesAnswer(o, sent, p, at) {
       const run = p?.run ?? core.run ?? null, key = changesKey(o.space, run, o.unfold);
       let X = core.series.get(key);
       if (!X) core.series.set(key, X = changesSeries());
-      const B = X.S.built.has(p.seq) ? X.S.built.get(p.seq).pic : X.build(sent(p, at), host.clock);
-      const has = o.after !== undefined && (run === null || (o.run !== undefined && Number(o.run) === Number(run)));
-      const a = has && core.changes !== "whole" ? X.changes(o.after, p.seq, core.changesBad === true || (core.changesBad !== null && Number(core.changesBad) === Number(p.seq))) : null;
+      const fresh = !X.S.built.has(p.seq);
+      const B = fresh ? X.build(sent(p, at), host.clock) : X.S.built.get(p.seq).pic;
+      const has = o.after !== undefined && (run === null || (o.run !== undefined && Number(o.run) === Number(run))) && !(fresh && Number(o.after) === Number(p.seq));
+      let a = has && core.changes !== "whole" ? X.changes(o.after, p.seq, core.changesBad === true || (core.changesBad !== null && Number(core.changesBad) === Number(p.seq))) : null;
+      if (a && a.files.set.length + a.outside.set.length + a.files.gone.length + a.outside.gone.length >= a.files_n + a.outside_n) { core.notSmaller.push(p.seq); a = null; }
       if (!a) return B;
       core.changesGiven.push({ seq: p.seq, after: a.after, set: a.files.set.length + a.outside.set.length, gone: a.files.gone.length + a.outside.gone.length });
       return a;
@@ -422,7 +441,17 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
         const after = o.after === undefined || (o.run !== undefined && runNow !== null && Number(o.run) !== Number(runNow)) ? -1 : Number(o.after);
         // The engine has one picture a space, the newest: it answers that one when it's newer than SEQ.
         const newer = () => { const p = newest(); return p && p.seq > after ? p : null; };
-        const answer = (p, at) => changes && core.changes !== "ignore" ? ok(core.changesAnswer(o, sent, p, at)) : ok(sent(p, at));
+        // ((M8, E10c) What the newest picture carries changed since its seq was built (space.open by open/close, a test's
+        // depth...): the engine counted a new seq; the list's newest becomes that seq (a copy: a test's object stays as given).)
+        const headMoved = (p, at) => {
+          if (!changes || core.changes !== true || whole || !p || p !== newest()) return p;
+          const X = core.series.get(changesKey(o.space, runIn(p), o.unfold)), B0 = X?.S.built.get(p.seq);
+          if (!B0 || headOf(sent(p, at)) === headOf(B0.pic)) return p;
+          const q = { ...p, seq: Number(p.seq) + 1 };
+          list[list.length - 1] = q; core.headSeqs.push(q.seq);
+          return q;
+        };
+        const answer = (p, at) => changes && core.changes !== "ignore" ? ok(core.changesAnswer(o, sent, headMoved(p, at), at)) : ok(sent(p, at));
         const sent = (p, at) => {
           const pic = unfolded(JSON.parse(JSON.stringify(p)), o.unfold);
           // ((R2F-c) As E9's engine sends it (e9Picture: a fold's own state only, the budget, files_left and outside_left),

@@ -382,14 +382,15 @@ if (section === 3 && (ONLY === null || ONLY === 3)) {
   const w4 = await tw({ pics: [FAM], claim: false }), m4 = w4.monitor();
   const lived = m4.L.rows.filter(r => r.live && r.kind === "file").map(r => r.key);
   assert(lived.length >= 3, `(touched file rows alive at first: ${lived})`);
-  // ((MD) An engine that sends whole pictures (as before E10): E10 builds a seq's picture once, its `at` too, for every
-  // --changes caller, so the same seq answered again keeps its time.)
-  w4.core.changes = "ignore";
-  w4.core.timeout(FAM.at + 25000);
-  await w4.frame();
-  assert.equal(m4.pic.seq, FAM.seq, "the same picture, sent again when the wait ran out");
-  assert(near(m4.now(), FAM.at + 25000, 5), `the clock at its at (${m4.now() - FAM.at} ms on)`);
-  assert.deepEqual(m4.L.rows.filter(r => r.live && r.kind === "file").map(r => r.key), [], "the rows' life ran out as of then (Row life 10 s)");
+  // ((M8) The changes path with E10c's engine (time alone counts no seq; a seq's picture built once, its `at` too): the
+  // wait running out with nothing new answers the same seq as it was built, laid out nowhere again; the copy's own clock
+  // has run on meanwhile (its picture's time and the turns since), and the rows' life as of then. (MD aimed this at an
+  // engine sending whole pictures: the old engines' rule, where the late answer carried the wait's end as its at.)
+  const m4n = m4.now(), L4 = m4.L, n4 = nextsOf(w4).length;
+  await S.advance(25000); await w4.frame(); await w4.frame(5);
+  assert(nextsOf(w4).length > n4 && m4.pic.seq === FAM.seq && m4.state === "ok", `the same picture, answered again when the wait ran out (seq ${m4.pic.seq}, ${nextsOf(w4).length - n4} more asks)`);
+  assert(near(m4.now(), m4n + 25000, 60), `the clock ran on with the time (${Math.round(m4.now() - m4n)} ms on)`);
+  assert(m4.L !== L4 && m4.L.rows.filter(r => r.live && r.kind === "file").length === 0, `the rows' life ran out as of then (Row life 10 s): ${m4.L.rows.filter(r => r.live && r.kind === "file").map(r => r.key)}`);
   noErrors(w4);
   pass("(verify #24, on the tree) the loop: comet-core by its full path, next --space ID then --after SEQ, the newest picture kept, its clock never going back (the same picture again gives no row life) and following a picture's at (Row life as of then); a picture comet can't draw skipped; no_engine and a missing comet-core each a line on the map and how to fix it on the hint line, asked again (3 s, 10 s), a row gone from under the pointer taking its words; another machine's space and no mark: nothing asked; closing sends seen and stops; a hidden window asks slowly");
 }

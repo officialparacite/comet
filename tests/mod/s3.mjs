@@ -156,7 +156,7 @@ if (on(1)) {
 
 
 // ---- 2. (the lead) changes against another --unfold list's picture don't stop --changes: a folder opened or closed in a
-// quiet stretch (the engine built that list's picture at the same seq: changes against it, a misfit) asks a whole picture
+// quiet stretch (the engine built that list's picture at the same seq before: changes against it, a misfit) asks a whole picture
 // as before, but three of them no longer stop --changes for the run; three digests that don't check out still do -------
 if (on(2)) {
   const { world, riftSpace } = H;
@@ -174,8 +174,11 @@ if (on(2)) {
     const settle = async () => { for (let i = 0; i < 6; i++) await w.frame(5); };
     for (const p of list.slice(0, 3)) { await w.frame(Math.max(0, p.at - t)); t = p.at; w.core.push({ ...copy(p), comet: 1, kind: "picture" }); await settle(); took.push(m.pic); }
     // (The quiet stretch: no new picture, five folder toggles a second apart, each asked at once: the call after each one's
-    // whole picture (waiting 2 s for something new) is left aside by the next, so the misfits come in a row.)
-    for (const u of [["target"], [], ["target", "src"], ["src"], ["docs"]]) { cur = u; m.askNow(); await settle(); took.push(m.pic); await w.frame(1000); }
+    // whole picture (waiting 2 s for something new) is left aside by the next, so the misfits come in a row. ((M8) E10c's
+    // rule (the E10b review's finding 2): a list whose series never built that seq gets a whole picture, no misfit; the
+    // case it leaves open is a list whose series built it before (a toggle back): changes against that series' picture,
+    // a misfit. So the toggles go back and forth between two lists: the first whole, the next four misfits.)
+    for (const u of [["target"], [], ["target"], [], ["target"]]) { cur = u; m.askNow(); await settle(); took.push(m.pic); await w.frame(1000); }
     await w.frame(2500); await settle();
     const quiet = { misfits: m.changesN.misfit, stopped: m.noChanges, last: w.core.calls.filter(c => c[0] === "next").at(-1) };
     for (const p of list.slice(3)) { await w.frame(Math.max(0, p.at - t)); t = p.at; w.core.push({ ...copy(p), comet: 1, kind: "picture" }); await settle(); took.push(m.pic); }
