@@ -16,7 +16,8 @@ const MOD = process.env.COMET_MOD ?? join(here, "..", "..", "mod", "mods", "come
 const RUN = mkdtempSync(join(realpathSync(process.env.TMPDIR ?? "/tmp"), "comet-s2b."));
 process.on("exit", () => rmSync(RUN, { recursive: true, force: true }));
 const put = (dir, name, src) => { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, name), src.replace(/from "\.\/([a-z]+)\.js"/g, 'from "./$1.mjs"')); };
-for (const f of ["look", "history", "rx", "view", "treevis", "tabs"]) put(join(RUN, "mod"), `${f}.mjs`, readFileSync(join(MOD, `${f}.js`), "utf8"));
+// ((MD) treevis.js reads a picture's delta: changes.js beside it.)
+for (const f of ["look", "history", "rx", "view", "treevis", "tabs", "changes"]) put(join(RUN, "mod"), `${f}.mjs`, readFileSync(join(MOD, `${f}.js`), "utf8"));
 put(join(RUN, "ref"), "look.mjs", readFileSync(join(MOD, "look.js"), "utf8"));
 put(join(RUN, "ref"), "history.mjs", readFileSync(join(here, "ref", "history-r2b.js"), "utf8"));
 const NH = await import(pathToFileURL(join(RUN, "mod", "history.mjs")).href);

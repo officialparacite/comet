@@ -8,11 +8,12 @@
 // too (the digest's start).
 // The Book holds the copy's whole picture as of its seq: each list's entries in slots (an entry changed takes its old
 // slot, a new one the next slot at the end, one gone leaves a hole), so a slot's number is an entry's place, kept from
-// picture to picture (treevis.js orders its change log, and History its looks, by it). The picture handed on is shaped as
-// a whole one (files and outside arrays, the holes left out) plus `delta`: exactly what changed against the picture the
-// Book handed before it (deltaOf). Anything that doesn't check out (the counts, the digest, an answer against another
-// picture, another run or other --unfold folders, an entry without a path or v) lets the Book go: the loop asks a whole
-// picture.
+// picture to picture (treevis.js orders its change log, and History its looks, by it). A whole picture is placed in the
+// same slots by path (the E10 review's finding 5: the order the mod keeps is the same whether a picture came whole or as
+// changes; an entry with the same v in the same series keeps the held object). The picture handed on is shaped as a whole
+// one (files and outside arrays, the holes left out) plus `delta`: exactly what changed against the picture the Book
+// handed before it (deltaOf). Changes that don't check out (the counts, the digest, an answer against another picture,
+// another run or other --unfold folders, an entry without a path or v) let the Book go: the loop asks a whole picture.
 
 // FNV-1a 32 over the UTF-16 code units of S (Math.imul keeps it in 32 bits, as the engine's u32 wrapping multiply).
 export function fnv(s) {
@@ -44,16 +45,17 @@ export const placeOf = pic => (pic && typeof pic === "object" ? PLACES.get(pic) 
 export const deltaOf = pic => (pic && typeof pic === "object" ? DELTAS.get(pic) : undefined) ?? null;
 
 const HOLE = null;
-// A list's slots: entries in order with holes (HOLE), each path's slot (at), the holes' count, and the XOR of its entries'
-// digest parts (dig: worked out when first needed).
+// A list's slots: entries in order with holes (HOLE), each path's slot (at), the holes' count, the XOR of its entries'
+// digest parts (dig: worked out when first needed; null too while an entry has no v: vOK false), a stamp per slot (mark:
+// a whole list's placing).
 class Slots {
   constructor(L, list) {
-    this.L = L; this.e = list.slice(); this.at = new Map(); this.holes = 0; this.dig = null; this.bad = null;
+    this.L = L; this.e = list.slice(); this.at = new Map(); this.holes = 0; this.dig = null; this.bad = null; this.mark = []; this.g = 0; this.vOK = true;
     for (let i = 0; i < this.e.length; i++) {
       const x = this.e[i];
       if (!x || typeof x !== "object" || typeof x.path !== "string") { this.bad = "an entry without a path"; return; }
-      if (!Number.isFinite(x.v)) { this.bad = "an entry without v"; return; }
       if (this.at.has(x.path)) { this.bad = `${x.path} twice`; return; }
+      if (!Number.isFinite(x.v)) this.vOK = false;
       this.at.set(x.path, i);
     }
   }
@@ -65,6 +67,7 @@ class Slots {
   // Changes CH ({set, gone}) applied in place: {set, at, gone, was} (what was really changed), or a string (why not: the
   // slots are then spoilt, the Book lets them go).
   apply(ch) {
+    if (!this.vOK) return "the picture held has entries without v";
     if (!ch || typeof ch !== "object" || !Array.isArray(ch.set) || !Array.isArray(ch.gone)) return "its changes aren't {set, gone}";
     let d = this.digest();
     const gone = [], was = [], set = [], at = [];
@@ -77,17 +80,73 @@ class Slots {
       this.e[i] = HOLE; this.at.delete(p); this.holes++;
       gone.push(p); was.push(i);
     }
+    const folds = [];
     for (const x of ch.set) {
       if (!x || typeof x !== "object" || typeof x.path !== "string") return "a set entry without a path";
       if (!Number.isFinite(x.v)) return `${x.path} without v`;
       let i = this.at.get(x.path);
-      if (i !== undefined) d ^= partOf(this.L, this.e[i]);
-      else { i = this.e.length; this.e.push(HOLE); this.at.set(x.path, i); }
+      if (i !== undefined) { const h = this.e[i]; d ^= partOf(this.L, h); if (x.folded && !h.folded) folds.push(i); }
+      else { i = this.e.length; this.e.push(HOLE); this.at.set(x.path, i); if (x.folded) folds.push(i); }
       this.e[i] = x;
       d ^= partOf(this.L, x);
       set.push(x); at.push(i);
     }
     this.dig = d >>> 0;
+    if (folds.length) this.foldsFirst(folds, set, at);
+    return { set, at, gone, was };
+  }
+  // Each folded folder new here (or folded now) before what's in it (the one order a whole picture promises, kept by the
+  // slots too): held entries under it in slots before its own move after it, to new slots in their order (named in the
+  // delta's set with their new slots: their places changed).
+  foldsFirst(folds, set, at) {
+    let inSet = null;
+    for (const fi of folds) {
+      const f = this.e[fi];
+      if (f === HOLE || !f.folded) continue;
+      const pre = `${f.path}/`, moving = [];
+      for (let i = 0; i < fi; i++) { const x = this.e[i]; if (x !== HOLE && x.path.startsWith(pre)) moving.push(i); }
+      if (!moving.length) continue;
+      inSet ??= new Map(set.map((x, q) => [x.path, q]));
+      for (const i of moving) {
+        const x = this.e[i], j = this.e.length;
+        this.e[i] = HOLE; this.holes++;
+        this.e.push(x); this.at.set(x.path, j);
+        const q = inSet.get(x.path);
+        if (q !== undefined) at[q] = j; else { inSet.set(x.path, set.length); set.push(x); at.push(j); }
+      }
+    }
+  }
+  // Whole list LIST placed in these slots by path (each held path keeps its slot, a new one takes the next at the end, a
+  // held one it hasn't leaves a hole); SAME: the series is the held one's (an entry with the same v is the held one: the
+  // held object kept). {set, at, gone, was} as apply's, or a string (why it can't be: an entry without a path, one twice).
+  place(list, same) {
+    const g = ++this.g, set = [], at = [], gone = [], was = [], folds = [];
+    let d = this.dig, vOK = true;
+    for (const x of list) {
+      if (!x || typeof x !== "object" || typeof x.path !== "string") return "an entry without a path";
+      const v = Number.isFinite(x.v);
+      if (!v) vOK = false;
+      let i = this.at.get(x.path);
+      if (i !== undefined) {
+        if (this.mark[i] === g) return `${x.path} twice`;
+        this.mark[i] = g;
+        const h = this.e[i];
+        if (same && v && h.v === x.v) continue;
+        if (d !== null) d ^= partOf(this.L, h);
+        if (x.folded && !h.folded) folds.push(i);
+      } else { i = this.e.length; this.e.push(HOLE); this.mark[i] = g; this.at.set(x.path, i); if (x.folded) folds.push(i); }
+      this.e[i] = x;
+      if (d !== null && v) d ^= partOf(this.L, x);
+      set.push(x); at.push(i);
+    }
+    for (const [p, i] of this.at) if (this.mark[i] !== g) {
+      if (d !== null) d ^= partOf(this.L, this.e[i]);
+      this.e[i] = HOLE; this.at.delete(p); this.holes++;
+      gone.push(p); was.push(i);
+    }
+    this.vOK = vOK;
+    this.dig = vOK && d !== null ? d >>> 0 : null;
+    if (folds.length) this.foldsFirst(folds, set, at);
     return { set, at, gone, was };
   }
   // The list as a picture has it (the holes left out) and each entry's slot (null: none left out: its index).
@@ -100,40 +159,64 @@ class Slots {
   // Renumbered: the holes taken out, each entry's slot its index from now on.
   pack() {
     const { list } = this.list();
-    this.e = list; this.at = new Map(); this.holes = 0;
+    this.e = list; this.at = new Map(); this.holes = 0; this.mark = [];
     for (let i = 0; i < list.length; i++) this.at.set(list[i].path, i);
   }
 }
 
 // A list renumbered (its holes taken out) once its holes outnumber both PACK_MIN and its entries: the picture made then
-// has no delta (each entry's place is its index again: treevis.js looks at every entry once).
-export const PACK_MIN = 256;
+// has no delta (each entry's place is its index again: treevis.js looks at every entry once). A whole picture's delta is
+// given while what changed is at most DELTA_SHARE of its entries (else every entry is looked at: no delta).
+export const PACK_MIN = 256, DELTA_SHARE = 0.5;
 // The fields a changes answer has that a picture hasn't (the picture handed on is shaped as a whole one).
 const CHANGES_ONLY = ["after", "files_n", "outside_n", "digest"];
 
-/** The copy's held picture for one space's asks (main.js's loop, a background poll): its seq, run, the --unfold folders
- * it was asked with (ask: unfoldKey), its lists' slots; `why`: why it let go last (null: it holds one, or never did). */
+/** The copy's held picture for one space's asks (main.js's loop): its seq, run, the --unfold folders it was asked with
+ * (ask: unfoldKey), its lists' slots; `why`: why it let go last. It holds one for changes (holds) while every entry has v. */
 export class Book {
   constructor() { this.id = ++NEXT_ID; this.n = 0; this.why = null; this.clear(null); }
   clear(why) { this.seq = null; this.run = null; this.ask = null; this.F = null; this.O = null; this.last = null; if (why) this.why = why; }
-  get holds() { return this.F !== null; }
-  // (A picture made from the Book's lists: numbered, its places when its lists have holes.)
-  handed(pic, place, delta) {
+  get holds() { return this.F !== null && this.F.vOK && this.O.vOK; }
+  // (Picture PIC made from the Book's lists (whole: none of the changes-only fields), numbered; its places when its lists
+  // have holes; its delta when given.)
+  hand(pic, D) {
+    // (Both lists renumbered together: the picture without a delta has every entry's place its index.)
+    const packed = [this.F, this.O].some(S => S.holes > PACK_MIN && S.holes > S.size);
+    if (packed) { this.F.pack(); this.O.pack(); }
+    const from = idOf(this.last), lf = this.F.list(), lo = this.O.list();
+    for (const k of CHANGES_ONLY) delete pic[k];
+    pic.kind = "picture";
+    pic.files = lf.list;
+    pic.outside = lo.list;
     IDS.set(pic, `${this.id}:${++this.n}`);
-    if (place) PLACES.set(pic, place);
-    if (delta) DELTAS.set(pic, delta);
+    if (!packed && (lf.place || lo.place)) PLACES.set(pic, [lf.place, lo.place]);
+    if (!packed && D) {
+      const delta = { from, files: D[0], outside: D[1] };
+      DELTAS.set(pic, delta);
+      Object.defineProperty(pic, "delta", { value: delta, enumerable: false, writable: true, configurable: true });
+    }
     this.last = pic;
     return pic;
   }
-  /** Whole picture PIC (kind picture) asked with --changes and --unfold folders ASK (unfoldKey): held as the next changes'
-   * base when every entry has a path (each once) and v. Returns PIC (as it came: no delta). An engine that ignores
-   * --changes answers pictures with no v: not held (why). */
+  /** Whole picture PIC (kind picture) asked with --unfold folders ASK (unfoldKey): placed in the held slots by path (the
+   * first one as it comes), so its order is the one the changes keep; held for the next changes while every entry has v
+   * (each path once). Returns the picture to take (PIC itself, its lists in the held order; delta: what changed, when
+   * that's at most DELTA_SHARE of it). One that can't be placed (an entry without a path, one twice): PIC as it came. */
   whole(pic, ask) {
-    const F = new Slots("f", Array.isArray(pic?.files) ? pic.files : []), O = new Slots("o", Array.isArray(pic?.outside) ? pic.outside : []);
-    const seq = Number(pic?.seq);
-    if (F.bad || O.bad || !Number.isFinite(seq)) { this.clear(F.bad ?? O.bad ?? "a picture without a seq"); return pic; }
-    this.F = F; this.O = O; this.seq = seq; this.run = pic.run ?? null; this.ask = ask; this.why = null;
-    return this.handed(pic, null, null);
+    const files = Array.isArray(pic?.files) ? pic.files : [], outside = Array.isArray(pic?.outside) ? pic.outside : [], seq = Number(pic?.seq);
+    if (!Number.isFinite(seq)) { this.clear("a picture without a seq"); return pic; }
+    const run = pic.run ?? null;
+    if (this.F === null) {
+      const F = new Slots("f", files), O = new Slots("o", outside);
+      if (F.bad || O.bad) { this.clear(F.bad ?? O.bad); return pic; }
+      this.F = F; this.O = O; this.seq = seq; this.run = run; this.ask = ask; this.why = null;
+      return this.hand(pic, null);
+    }
+    const same = this.ask === ask && this.run === run, f = this.F.place(files, same), o = typeof f === "string" ? null : this.O.place(outside, same);
+    if (typeof f === "string" || typeof o === "string") { this.clear(typeof f === "string" ? f : o); return pic; }
+    this.seq = seq; this.run = run; this.ask = ask; this.why = null;
+    const n = f.set.length + f.gone.length + o.set.length + o.gone.length;
+    return this.hand(pic, n <= DELTA_SHARE * (this.F.size + this.O.size) ? [f, o] : null);
   }
   /** Changes answer A (kind changes) asked with ASK: applied to the held picture, the whole picture made of it (with
    * `delta`), or null when it can't be (why says why; the Book lets go: the loop asks a whole picture). */
@@ -146,23 +229,12 @@ export class Book {
     if (this.F.size !== nF || this.O.size !== nO) { this.clear(`the counts: ${this.F.size}/${this.O.size} held, ${a.files_n}/${a.outside_n} sent`); return null; }
     const dig = hex8(this.F.digest() ^ this.O.digest());
     if (dig !== String(a.digest)) { this.clear(`the digest: ${dig} held, ${a.digest} sent`); return null; }
-    // (Renumbered once its holes outnumber its entries: that picture goes without a delta, its places its indices.)
-    let packed = false;
-    for (const S of [this.F, this.O]) if (S.holes > PACK_MIN && S.holes > S.size) { S.pack(); packed = true; }
-    const from = idOf(this.last), lf = this.F.list(), lo = this.O.list(), pic = a;
-    for (const k of CHANGES_ONLY) delete pic[k];
-    pic.kind = "picture";
-    pic.files = lf.list;
-    pic.outside = lo.list;
-    this.seq = Number(a.seq); this.run = a.run ?? null; this.ask = ask;
-    if (packed) return this.handed(pic, null, null);
-    const delta = { from, files: f, outside: o };
-    Object.defineProperty(pic, "delta", { value: delta, enumerable: false, writable: true, configurable: true });
-    return this.handed(pic, lf.place || lo.place ? [lf.place, lo.place] : null, delta);
+    this.seq = Number(a.seq); this.run = a.run ?? null; this.ask = ask; this.why = null;
+    return this.hand(a, [f, o]);
   }
   // Why answer A can't be applied to the held picture (null: it can).
   misfit(a, ask) {
-    if (!this.holds) return "no picture held";
+    if (!this.holds) return this.F === null ? "no picture held" : "the picture held has entries without v";
     if (!a || typeof a !== "object") return "no answer";
     if (!Number.isFinite(Number(a.seq)) || Number(a.after) !== this.seq) return `changes after ${a?.after}, the picture held is ${this.seq}`;
     if ((a.run ?? null) !== this.run) return `changes of run ${a.run ?? "none"}, the picture held is of ${this.run ?? "none"}`;

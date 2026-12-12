@@ -118,6 +118,55 @@ export function digestOf(files, outside) {
 }
 // ((MD) A series' key: the space, the run and the --unfold list as E10 keys it (each trimmed of its trailing "/", sorted, once).)
 export const changesKey = (space, run, unfold) => JSON.stringify([space, run ?? null, [...new Set((unfold ?? []).map(p => String(p).replace(/\/+$/, "")))].sort()]);
+/** ((MD) One series of E10's, pure (the fake engine's, and the checks' that drive the Book without a world): build(pic,
+ * made) gives each entry of whole picture PIC (as sent; changed in place) its v (a path's sent form the same as in the
+ * picture built before it: its v kept, else PIC's seq), once per seq (a seq built again: the first build); changes(after,
+ * seq, spoil) the changes answer of picture SEQ against picture AFTER (null when AFTER isn't built in the window, or a
+ * picture is one no series can key: an entry without a path, a path twice). WINDOW: [ms, pictures]. */
+export function changesSeries(window = [CHANGES_WINDOW_MS, CHANGES_PICTURES]) {
+  const S = { built: new Map(), order: [], forms: [new Map(), new Map()] };
+  return {
+    S,
+    build(pic, made = 0) {
+      const B0 = S.built.get(pic.seq);
+      if (B0) return B0.pic;
+      let bad = false;
+      ["files", "outside"].forEach((k, li) => {
+        const was = S.forms[li], now = new Map();
+        if (!Array.isArray(pic[k])) pic[k] = [];
+        for (const e of pic[k]) {
+          if (!e || typeof e !== "object" || typeof e.path !== "string" || now.has(e.path)) { bad = true; if (e && typeof e === "object") e.v = pic.seq; continue; }
+          delete e.v;
+          const form = JSON.stringify(e), w = was.get(e.path), v = w && w.form === form ? w.v : pic.seq;
+          now.set(e.path, { form, v });
+          e.v = v;
+        }
+        S.forms[li] = now;
+      });
+      S.built.set(pic.seq, { pic, made, bad });
+      S.order.push(pic.seq);
+      // (The window: the newest picture always, the others while made in the last minute and among the newest 600.)
+      while (S.order.length > 1 && (S.order.length > window[1] || made - S.built.get(S.order[0]).made > window[0])) S.built.delete(S.order.shift());
+      return pic;
+    },
+    changes(after, seq, spoil = false) {
+      const A = S.built.get(Number(after)), B = S.built.get(Number(seq));
+      if (!A || !B || A.bad || B.bad) return null;
+      const out = {};
+      for (const k of ["files", "outside"]) {
+        const set = [], gone = [], now = new Set();
+        for (const e of B.pic[k]) { now.add(e.path); if (e.v > Number(after)) set.push(e); }
+        for (const e of A.pic[k]) if (!now.has(e.path)) gone.push(e.path);
+        out[k] = { set, gone };
+      }
+      const { kind: _k, files: _f, outside: _o, ...head } = B.pic;
+      let digest = digestOf(B.pic.files, B.pic.outside);
+      // (A spoilt answer, to check the mod's fall back: the digest a step off.)
+      if (spoil) digest = ((parseInt(digest, 16) ^ 1) >>> 0).toString(16).padStart(8, "0");
+      return JSON.parse(JSON.stringify({ kind: "changes", ...head, after: Number(after), files: out.files, outside: out.outside, files_n: B.pic.files.length, outside_n: B.pic.outside.length, digest }));
+    },
+  };
+}
 // A touched entry: one with a touch (`did`) or crossed out (`gone`), not a folded folder's own, not the untouched listing.
 export const touchedOf = e => Boolean(e) && typeof e.path === "string" && !e.folded && (e.did != null || e.gone != null);
 const under = (p, d) => typeof p === "string" && p.startsWith(`${d}/`);
@@ -308,45 +357,13 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
     // run (an engine with no runs: any), else whole.
     changesAnswer(o, sent, p, at) {
       const run = p?.run ?? core.run ?? null, key = changesKey(o.space, run, o.unfold);
-      let S = core.series.get(key);
-      if (!S) core.series.set(key, S = { built: new Map(), order: [], forms: [new Map(), new Map()] });
-      let B = S.built.get(p.seq);
-      if (!B) {
-        const pic = sent(p, at);
-        let bad = false;
-        ["files", "outside"].forEach((k, li) => {
-          const was = S.forms[li], now = new Map();
-          if (!Array.isArray(pic[k])) pic[k] = [];
-          for (const e of pic[k]) {
-            if (!e || typeof e !== "object" || typeof e.path !== "string" || now.has(e.path)) { bad = true; if (e && typeof e === "object") e.v = p.seq; continue; }
-            const form = JSON.stringify(e), w = was.get(e.path), v = w && w.form === form ? w.v : p.seq;
-            now.set(e.path, { form, v });
-            e.v = v;
-          }
-          S.forms[li] = now;
-        });
-        B = { pic, made: host.clock, bad };
-        S.built.set(p.seq, B);
-        S.order.push(p.seq);
-        // (The window: the newest picture always, the others while made in the last minute and among the newest 600.)
-        while (S.order.length > 1 && (S.order.length > CHANGES_PICTURES || host.clock - S.built.get(S.order[0]).made > CHANGES_WINDOW_MS)) S.built.delete(S.order.shift());
-      }
+      let X = core.series.get(key);
+      if (!X) core.series.set(key, X = changesSeries());
+      const B = X.S.built.has(p.seq) ? X.S.built.get(p.seq).pic : X.build(sent(p, at), host.clock);
       const has = o.after !== undefined && (run === null || (o.run !== undefined && Number(o.run) === Number(run)));
-      const A = has ? S.built.get(Number(o.after)) : undefined;
-      if (!A || A.bad || B.bad || core.changes === "whole") return B.pic;
-      const after = Number(o.after), out = {};
-      for (const k of ["files", "outside"]) {
-        const set = [], gone = [], now = new Set();
-        for (const e of B.pic[k]) { now.add(e.path); if (e.v > after) set.push(e); }
-        for (const e of A.pic[k]) if (!now.has(e.path)) gone.push(e.path);
-        out[k] = { set, gone };
-      }
-      const { kind: _k, files: _f, outside: _o, ...head } = B.pic;
-      let digest = digestOf(B.pic.files, B.pic.outside);
-      // (A spoilt answer, to check the mod's fall back: the digest a step off.)
-      if (core.changesBad !== null && Number(core.changesBad) === Number(p.seq)) digest = ((parseInt(digest, 16) ^ 1) >>> 0).toString(16).padStart(8, "0");
-      const a = { kind: "changes", ...head, after, files: out.files, outside: out.outside, files_n: B.pic.files.length, outside_n: B.pic.outside.length, digest };
-      core.changesGiven.push({ seq: p.seq, after, set: out.files.set.length + out.outside.set.length, gone: out.files.gone.length + out.outside.gone.length });
+      const a = has && core.changes !== "whole" ? X.changes(o.after, p.seq, core.changesBad !== null && Number(core.changesBad) === Number(p.seq)) : null;
+      if (!a) return B;
+      core.changesGiven.push({ seq: p.seq, after: a.after, set: a.files.set.length + a.outside.set.length, gone: a.files.gone.length + a.outside.gone.length });
       return a;
     },
     exec(args, opts, rec) {

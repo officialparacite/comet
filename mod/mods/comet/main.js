@@ -141,7 +141,7 @@ export const WAIT = 20, NEXT_TIMEOUT = (WAIT + 15) * 1000;
 // entered, the nesting), next waits QUICK_WAIT s instead, so a call left aside lets go of its connection soon.
 export const MAX_ASKS = 3, QUICK_WAIT = 2, QUICK_MS = 10000;
 // ((MD) The loop's wait for a queued picture to be drawn before it asks (ms, times running), and the fall backs' log kept.)
-export const CHANGES_WAIT_MS = 20, CHANGES_WAITS = 50, CHANGES_LOG = 20;
+export const CHANGES_WAIT_MS = 20, CHANGES_WAITS = 50, CHANGES_LOG = 20, CHANGES_MISFITS = 3;
 // ((FXJ) An answer that is the picture shown again lets the map be unless its time is this far past the copy's clock.)
 export const SAME_SLACK_MS = 1000;
 // ((T2) The safety limit: the work budget a picture (ms), how many pictures in a row decide, the step 1 rate, step 2's
@@ -505,6 +505,7 @@ export class Monitor {
     // ((MD) Another space: its own held picture.)
     this.book = new Book();
     this.changesWhole = false;
+    this.changesMisfits = 0;
     this.sel = null;
     this.always = null;
     this.marked = null;
@@ -616,8 +617,10 @@ export class Monitor {
       // ((MD) A changes answer applied to the Book's picture (the whole picture handed on, with its delta); one that doesn't
       // check out lets the Book go and a whole picture is asked at once, why logged (nothing on screen). A whole picture
       // asked with --changes is the Book's from now on.)
-      if (a.ok && way) {
-        const pic = this.changesTake(a.answer, unfoldKey(unfolds));
+      // (Every picture goes through the Book: a whole one is placed in its order (the E10 review's finding 5: the same order
+      // whether a picture comes whole or as changes).)
+      if (a.ok) {
+        const pic = this.changesTake(a.answer, unfoldKey(unfolds), way);
         if (pic === null) { this.asap = true; continue; }
         a.answer = pic;
       }
@@ -670,23 +673,34 @@ export class Monitor {
     this.changesWaits = (this.changesWaits ?? 0) + 1;
     return this.changesWaits <= CHANGES_WAITS;
   }
-  // ((MD) Answer A of a call asked with --changes and the --unfold folders KEY (changes.js unfoldKey): the picture to take (a
-  // changes answer applied to the Book's picture: the whole one with its delta; a whole picture, now the Book's), or null:
-  // the changes didn't check out (the Book let go, why logged): a whole picture is asked at once.)
-  changesTake(a, key) {
+  // ((MD) Answer A of a call asked with the --unfold folders KEY (changes.js unfoldKey) and WAY (changesWay): the picture to
+  // take (a changes answer applied to the Book's picture: the whole one with its delta; a whole picture placed in the
+  // Book's order, its from now on), or null: the changes didn't check out (the Book let go, why logged): a whole picture
+  // is asked at once; CHANGES_MISFITS running (a digest worked out wrong would double every call and show nothing): asked
+  // as before, on whole pictures (until a picture of another run).)
+  changesTake(a, key, way) {
     const B = this.book;
     this.changesWhole = false;
     if (a?.kind === "changes") {
-      const pic = B.apply(a, key);
-      if (pic === null) { this.changesWhole = true; this.changesNote("misfit", B.why); return null; }
+      const pic = way ? B.apply(a, key) : null;
+      if (pic === null) {
+        if (!way) B.clear("changes it didn't ask for");
+        this.changesWhole = true;
+        this.changesMisfits = (this.changesMisfits ?? 0) + 1;
+        this.changesNote("misfit", B.why);
+        if (this.changesMisfits >= CHANGES_MISFITS) { this.noChanges = true; this.noChangesRun = this.run; this.changesMisfits = 0; this.changesNote("stopped", `${CHANGES_MISFITS} changes running didn't check out: asked as before`); }
+        return null;
+      }
+      this.changesMisfits = 0;
       this.changesN.changes++;
       return pic;
     }
     if (a?.kind === "picture") {
-      B.whole(a, key);
+      const pic = B.whole(a, key);
       this.changesN.whole++;
       // (A comet-core whose next takes --changes but answers no v (it ignores it): asked as before.)
-      if (!B.holds && /without v/.test(B.why ?? "")) { this.noChanges = true; this.noChangesRun = this.run; this.changesNote("ignored", B.why); }
+      if (way && B.F !== null && !B.holds) { this.noChanges = true; this.noChangesRun = this.run; this.changesNote("ignored", "a whole picture without v"); }
+      return pic;
     }
     return a;
   }
