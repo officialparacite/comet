@@ -1941,9 +1941,7 @@ impl Server {
         // A `--changes` caller's seq's picture is built once: what changed
         // (`space.open` false) is counted now, in a picture of its own.
         if self.waiting.iter().any(|w| w.changes && self.engine.herdr.space(&w.id) == Some(i)) {
-            if let Some(w) = self.engine.watched_mut(i) {
-                w.count_now(now_ns());
-            }
+            self.engine.count_now(i, now_ns());
         }
         let mut left = Vec::new();
         for w in std::mem::take(&mut self.waiting) {

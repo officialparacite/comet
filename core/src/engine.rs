@@ -57,9 +57,6 @@ pub struct ExecSeen {
     pub si: usize,
 }
 
-/// A space's name, folder, and its terminals' (address, tab, agent).
-type SpaceLook = (String, String, Vec<(String, Option<String>, Option<String>)>);
-
 /// What changed in Herdr's spaces (Engine::apply_herdr).
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct HerdrChange {
@@ -352,7 +349,6 @@ impl Engine {
                 change.removed.push(i);
             }
         }
-        let before: Vec<(usize, SpaceLook)> = self.watched.iter().map(|w| (w.space, self.look(w.space))).collect();
         let addresses: HashSet<String> = fresh.terminals.iter().map(|t| t.address.clone()).collect();
         for t in fresh.terminals {
             let t = Terminal { space: t.space.and_then(|fi| map.get(fi).copied().flatten()), ..t };
@@ -373,29 +369,53 @@ impl Engine {
             self.watched.retain(|w| w.space != i);
         }
         self.forget_execs();
-        // A picture changes only if what it shows of Herdr did.
-        for (space, look) in before {
-            if self.look(space) != look {
-                if let Some(w) = self.watched_mut(space) {
-                    w.changed();
-                }
-            }
-        }
+        // A picture changes only if what it shows of Herdr did: the next
+        // tick's look says (`look_again`).
         change
     }
 
-    /// What a picture shows of Herdr for a space: its name and folder, and
-    /// its terminals' tabs and agents.
-    fn look(&self, space: usize) -> SpaceLook {
-        let sp = &self.herdr.spaces[space];
-        let terms = self
-            .herdr
-            .terminals
-            .iter()
-            .filter(|t| t.space == Some(space) && !t.gone)
-            .map(|t| (t.address.clone(), t.tab.clone(), t.agent.clone()))
-            .collect();
-        (sp.name.clone(), sp.folder.clone(), terms)
+    /// What a picture of record `w` carries from outside the record,
+    /// hashed: its inputs (whether the space is watched all the time and
+    /// open, what the watcher missed since its monitor opened, the trail's
+    /// length) and what it shows of Herdr (the space's name and folder, and
+    /// each terminal of the space or that a process of its circles runs in,
+    /// as Whole Mac's tracked ones or one moved to another space: address,
+    /// tab, agent, space, when it was made, gone; a process Whole Mac keeps
+    /// as it was shows its tab then). The record's own changes mark it as
+    /// they happen; these are counted by `look_again` (E10c).
+    fn look(&self, w: &Watched) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        let i = self.inputs(w.space, None);
+        (i.always, i.open, i.missed.saturating_sub(w.missed_at_open), i.trail).hash(&mut h);
+        let sp = &self.herdr.spaces[w.space];
+        (&sp.name, &sp.folder).hash(&mut h);
+        let mut terms: Vec<usize> = (0..self.herdr.terminals.len()).filter(|&t| self.herdr.terminals[t].space == Some(w.space)).collect();
+        for c in w.circles.iter().filter(|c| !c.dead && !c.outsider) {
+            terms.extend(c.procs.iter().filter(|p| !w.kept.contains_key(p)).filter_map(|&p| self.procs.list[p].terminal));
+        }
+        terms.sort_unstable();
+        terms.dedup();
+        for t in terms {
+            let t = &self.herdr.terminals[t];
+            (&t.address, &t.tab, &t.agent, t.space, t.created_ms, t.gone).hash(&mut h);
+        }
+        h.finish()
+    }
+
+    /// Whatever changes what a picture carries counts a new seq: each
+    /// record whose look changed since it was last looked at is marked
+    /// changed, so a caller holding its newest picture (built once for its
+    /// seq, `next --changes`) gets the next at once, its head new (E10c).
+    fn look_again(&mut self) {
+        for i in 0..self.watched.len() {
+            let look = self.look(&self.watched[i]);
+            let w = &mut self.watched[i];
+            if w.look != look {
+                w.look = look;
+                w.changed();
+            }
+        }
     }
 
     /// settings.json changed: the lists are read again, and the files of the
@@ -410,28 +430,20 @@ impl Engine {
         }
     }
 
-    /// always.json changed (the caller starts or stops watching).
+    /// always.json changed (the caller starts or stops watching): a record
+    /// whose pictures say so counts a new seq at the next tick (`look`).
     pub fn set_always(&mut self, a: Always) {
         self.always = a;
-        for w in &mut self.watched {
-            w.changed();
-        }
     }
 
     /// The space with this id is open by `comet-core open` now, or not (the
-    /// caller starts or stops watching): its picture says so.
+    /// caller starts or stops watching): its picture says so (a new seq at
+    /// the next tick, or at once for a close: `count_now`).
     pub fn set_opened(&mut self, id: &str, open: bool) {
-        let changed = match open {
+        match open {
             true => self.opened.insert(id.to_string()),
             false => self.opened.remove(id),
         };
-        if changed {
-            if let Some(i) = self.herdr.spaces.iter().position(|s| s.id == id) {
-                if let Some(w) = self.watched_mut(i) {
-                    w.changed();
-                }
-            }
-        }
     }
 
     /// Stops watching a space: its record goes.
@@ -476,6 +488,7 @@ impl Engine {
         // Its pictures' numbering, another for every record this run starts.
         self.records += 1;
         w.run = self.run.map(|r| r.wrapping_add(self.records));
+        w.look = self.look(&w);
         self.watched.push(w);
     }
 
@@ -946,10 +959,13 @@ impl Engine {
     }
 
     /// Lets each watched space's `seq` count what changed by `now` (the
-    /// monitor opening, the owner looking). The clock stays the newest event's.
-    /// Live, `now` is the wall clock: one stepped back still counts.
+    /// monitor opening, the owner looking, and whatever changed what its
+    /// pictures carry from outside its record: `look_again`). The clock
+    /// stays the newest event's. Live, `now` is the wall clock: one stepped
+    /// back still counts.
     pub fn tick(&mut self, now: i64) {
         self.ticked = self.ticked.max(now);
+        self.look_again();
         let live = self.live;
         for w in &mut self.watched {
             if live {
@@ -960,6 +976,17 @@ impl Engine {
         }
         if !self.early_order.is_empty() || !self.ended_pending.is_empty() || !self.moved_order.is_empty() {
             self.let_early_go(self.hold_now(now));
+        }
+    }
+
+    /// Counts what changed in space `space`'s record now, in a slot that
+    /// counted already too, what changed its pictures' look included (a
+    /// space just closed: serve.rs answer_closed, so the `next --changes`
+    /// callers waiting on it get a picture saying so at once).
+    pub fn count_now(&mut self, space: usize, now: i64) {
+        self.look_again();
+        if let Some(w) = self.watched_mut(space) {
+            w.count_now(now);
         }
     }
 

@@ -558,6 +558,9 @@ pub struct Watched {
     pub run: Option<u64>,
     bumped: Option<i64>,
     dirty: bool,
+    /// What its pictures carry from outside it, as Engine::look gave it at
+    /// the last tick (a change there counts a new seq: E10c).
+    pub look: u64,
     /// Its pictures of what changed (`next --changes`, changes.rs): one
     /// series a `--unfold` list, each let go when no call asked for it in
     /// changes::UNASKED_NS (`maintain`).
@@ -591,6 +594,7 @@ impl Watched {
             run: None,
             bumped: None,
             dirty: true,
+            look: 0,
             series: Vec::new(),
         };
         w.mark_under(crate::listing::ROOT, sensitive);
@@ -672,9 +676,11 @@ impl Watched {
     }
 
     /// Counts what changed now, in a slot that counted already too: a
-    /// space just closed (serve.rs answer_closed), so the `next --changes`
-    /// callers waiting on it get a picture saying so at once (their seq's
-    /// picture, built once, said it was open). Nothing changed: nothing.
+    /// space just closed (serve.rs answer_closed, through Engine::count_now,
+    /// which looks at what its pictures carry first), so the `next
+    /// --changes` callers waiting on it get a picture saying so at once
+    /// (their seq's picture, built once, said it was open). Nothing
+    /// changed: nothing.
     pub fn count_now(&mut self, now: i64) {
         if self.dirty {
             self.seq += 1;
@@ -1629,6 +1635,8 @@ impl Watched {
         if self.alerts.len() > ALERTS_CAP {
             let drop = self.alerts.len() - ALERTS_CAP;
             self.alerts.drain(..drop);
+            // Its pictures' alerts (and maybe unseen) changed (E10c).
+            self.dirty = true;
         }
         let mut held: HashSet<Pidx> = self.pcircle.keys().copied().collect();
         held.extend(self.shares.keys().copied());

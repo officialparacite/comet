@@ -197,7 +197,14 @@ open at once).
   kind `picture`. Every entry of both carries `"v": SEQ`, the seq its sent form last changed
   (the first picture with it as it is). A picture is built once for its seq (and `--unfold`
   folders): every `--changes` caller at that seq gets it, its time too, the 20 s wait running
-  out included (what came since, not counted yet, is in the next seq's). serve keeps, per entry,
+  out included (what came since, not counted yet, is in the next seq's). Whatever changes what a
+  picture carries counts a new seq, so a caller waiting on a quiet space gets it at once (serve's
+  next tick, a tenth of a second at most): besides the record's own changes (an alert, `seen`,
+  the alerts cut to their 200), the space watched all the time or not, open or not, the events
+  the watcher missed since its monitor opened, the space's name and folder, and the tab and agent
+  of each of its terminals and of each terminal its circles' processes run in (Whole Mac's
+  tracked ones, one moved to another space). Time alone counts none (a circle's count 5 s after
+  its process ended, `last30`'s seconds), as before. serve keeps, per entry,
   the seq it last changed and, per path that left, the seq it left, while a picture of the
   window can need them, 50,000 of those tombstones at most (past them the oldest go with the
   pictures before them, whose callers get a whole picture); a series no call asked for in 2
