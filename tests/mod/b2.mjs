@@ -382,13 +382,23 @@ if (section === 3 && (ONLY === null || ONLY === 3)) {
   const w4 = await tw({ pics: [FAM], claim: false }), m4 = w4.monitor();
   const lived = m4.L.rows.filter(r => r.live && r.kind === "file").map(r => r.key);
   assert(lived.length >= 3, `(touched file rows alive at first: ${lived})`);
-  // ((M8) The changes path with E10c's engine (time alone counts no seq; a seq's picture built once, its `at` too): the
-  // wait running out with nothing new answers the same seq as it was built, laid out nowhere again; the copy's own clock
-  // has run on meanwhile (its picture's time and the turns since), and the rows' life as of then. (MD aimed this at an
-  // engine sending whole pictures: the old engines' rule, where the late answer carried the wait's end as its at.)
+  // ((M8) The changes path (a seq's picture built once, its `at` too): the copy's own clock has run on meanwhile (its
+  // picture's time and the turns since), and the rows' life as of then. (MD aimed this at an engine sending whole pictures:
+  // the old engines' rule, where the late answer carried the wait's end as its at.)) ((M8b, the lead's answer) E10d's
+  // engine (the merged one; the fake's timeSeqs): time alone counts a seq, so the quiet space's next seqs come with FAM's
+  // last30 moving on a second at each whole second (its touches no longer "in the last 30 s" as they age), each taken;
+  // E10c's rule answered the same seq as it was built when the wait ran out, its last30 as it was (this fails with it).)
+  w4.core.timeSeqs = true;
+  const lit = p => (p.last30?.read ?? []).reduce((a, v) => a + (Number(v) || 0), 0) + (p.last30?.written ?? []).reduce((a, v) => a + (Number(v) || 0), 0);
+  const busy4 = [...FAM.procs].sort((a, b) => lit(b) - lit(a))[0], lit0 = lit(busy4);
   const m4n = m4.now(), L4 = m4.L, n4 = nextsOf(w4).length;
   await S.advance(25000); await w4.frame(); await w4.frame(5);
-  assert(nextsOf(w4).length > n4 && m4.pic.seq === FAM.seq && m4.state === "ok", `the same picture, answered again when the wait ran out (seq ${m4.pic.seq}, ${nextsOf(w4).length - n4} more asks)`);
+  const now4 = (m4.pic.procs ?? []).find(p => p.id === busy4.id), counted = w4.core.timeCounted.length;
+  assert(nextsOf(w4).length > n4 && m4.pic.seq > FAM.seq && m4.pic.seq === FAM.seq + counted && counted >= 3 && m4.state === "ok", `the quiet space's next seqs from time alone, each taken (seq ${m4.pic.seq} after ${FAM.seq}, ${counted} counted by time, ${nextsOf(w4).length - n4} more asks)`);
+  // (By the whole seconds the picture's own clock moved on since FAM's.)
+  const k4 = Math.min(30, Math.floor(Number(m4.pic.at) / 1000) - Math.floor(Number(FAM.at) / 1000)), moved = a => [...a.slice(k4), ...new Array(k4).fill(0)];
+  assert(now4 && lit0 > 0 && JSON.stringify(now4.last30.read) === JSON.stringify(moved(busy4.last30.read)) && JSON.stringify(now4.last30.written) === JSON.stringify(moved(busy4.last30.written)) && JSON.stringify(now4.last30.read) !== JSON.stringify(busy4.last30.read),
+    `${busy4.name}'s last30 moved on a second at each whole second (${k4} s: ${JSON.stringify(busy4.last30.read)} -> ${JSON.stringify(now4?.last30?.read)})`);
   assert(near(m4.now(), m4n + 25000, 60), `the clock ran on with the time (${Math.round(m4.now() - m4n)} ms on)`);
   assert(m4.L !== L4 && m4.L.rows.filter(r => r.live && r.kind === "file").length === 0, `the rows' life ran out as of then (Row life 10 s): ${m4.L.rows.filter(r => r.live && r.kind === "file").map(r => r.key)}`);
   noErrors(w4);

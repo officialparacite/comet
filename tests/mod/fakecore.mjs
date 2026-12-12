@@ -253,7 +253,36 @@ export function e9Picture(pic, { listed = new Set(), at = pic?.at } = {}) {
   pic.outside_left = outsideLeft;
   return pic;
 }
+// ((M8b, E10d) What a picture shows by time alone (e10d-report.md finding 3): each process's last30 moves on a second at
+// each whole second of the picture's clock while a bucket is lit (so at most 30 s after the newest touch), and a process
+// that ended leaves its circle's count 5 s after its end. timeDue(P): the picture's clock at its next such moment (null:
+// none); timeShift(P, at): P as the engine builds it at AT (its buckets K whole seconds on, the counts of processes ended
+// over 5 s before AT one lower), its seq P's + 1.)
+const LAST30_N = 30, KEEP_MS = 5000;
+const lit30 = pr => [pr?.last30?.read, pr?.last30?.written].some(a => Array.isArray(a) && a.some(v => Number(v) > 0));
+export function timeDue(P) {
+  const at = Number(P?.at);
+  if (!Number.isFinite(at)) return null;
+  let due = Infinity;
+  for (const pr of P.procs ?? []) {
+    if (lit30(pr)) due = Math.min(due, (Math.floor(at / 1000) + 1) * 1000);
+    if (Number.isFinite(pr?.ended) && Number(pr.count) > 0 && pr.ended + KEEP_MS >= at) due = Math.min(due, pr.ended + KEEP_MS + 1);
+  }
+  return Number.isFinite(due) ? due : null;
+}
+export function timeShift(P, at) {
+  const k = Math.min(LAST30_N, Math.floor(at / 1000) - Math.floor(Number(P.at) / 1000)), on = a => Array.isArray(a) ? [...a.slice(Math.min(k, a.length)), ...new Array(Math.min(k, a.length)).fill(0)] : a;
+  const procs = (P.procs ?? []).map(pr => {
+    const q = { ...pr };
+    if (k > 0 && pr.last30) q.last30 = { ...pr.last30, read: on(pr.last30.read), written: on(pr.last30.written) };
+    if (Number.isFinite(pr.ended) && Number(pr.count) > 0 && pr.ended + KEEP_MS < at && pr.ended + KEEP_MS >= Number(P.at)) q.count = Number(pr.count) - 1;
+    return q;
+  });
+  return { ...JSON.parse(JSON.stringify({ ...P, procs: [] })), procs: JSON.parse(JSON.stringify(procs)), seq: Number(P.seq) + 1, at };
+}
 export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
+  // ((M8b, E10d) When the fake first had each picture (its clock then): where a picture's own clock stands now.)
+  const BORN = new WeakMap();
   const line = o => JSON.stringify({ comet: 1, ...o }) + "\n";
   const err = (code, message, help = "") => ({ code: 1, stdout: line({ kind: "error", code, message, help }), stderr: "" });
   const ok = o => ({ code: 0, stdout: line(o), stderr: "" });
@@ -298,6 +327,11 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
     // ((M8) E10's rule for a run of every suite as changes: changes however big (COMET_FAKE_ANY_CHANGES=1; E10c answers
     // those whole).)
     anyChanges: Boolean(process.env.COMET_FAKE_ANY_CHANGES),
+    // ((M8b, E10d) Time alone counts a seq (timeDue, timeShift): a call waiting on a quiet space whose newest picture has a
+    // lit last30 or a count to drop is answered at that moment with the next seq, built then. On where a check sets it
+    // (b2.mjs w4) or with COMET_FAKE_E10D=1 for every suite (15 of 46 have checks that assume time alone counts none, as
+    // engines before E10d: m8b-report.md); off, E10c's rule. The seqs counted so, and when (the fake's clock).)
+    timeSeqs: Boolean(process.env.COMET_FAKE_E10D), timeCounted: [],
     // ((T2) E8: where the home and temp folders are (made-up, the fixtures' spelling), the folders `ls` lists, refusals.)
     home: "/Users/owner", tmp: "/private/var/folders/00/owner/T", dirs: {}, lsWhy: {}, noLs: false, lsCalls: [], lsSpaces: [], folders: {},
     // ((R2F-c) E9: an engine before it (e8: pictures as the test gives them, E8's), the folded folders listed themselves
@@ -341,6 +375,7 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
       const top = core.pictures[core.pictures.length - 1];
       if (core.changes === true && top && pic && Number(pic.seq) === Number(top.seq) && (pic.run ?? null) === (top.run ?? null) && headOf(pic) !== headOf(top)) { pic = { ...pic, seq: Number(top.seq) + 1 }; core.headSeqs.push(pic.seq); }
       core.pictures.push(pic);
+      if (pic && typeof pic === "object") BORN.set(pic, host.clock);
       for (const w of core.waiting.splice(0)) if (!w.drop) w.answer();
     },
     // ((C2) A new picture of SPACE's own (bySpace), the waiting calls answered as push's.)
@@ -364,6 +399,26 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
       for (const w of core.waiting.splice(0)) if (!w.drop) w.fail?.();
     },
     newest() { return core.pictures[core.pictures.length - 1] ?? null; },
+    // ((M8b, E10d) When (the fake's clock) picture P shows something new by time alone (timeDue on P's clock, P had since
+    // the fake first served or was given it), or null: E10c's rule, an engine before E10 (changes not true), Whole Mac.)
+    timeWhen(P, mac = false) {
+      if (!core.timeSeqs || core.changes !== true || mac || !P) return null;
+      if (!BORN.has(P)) BORN.set(P, host.clock);
+      const due = timeDue(P);
+      return due === null ? null : BORN.get(P) + (due - Number(P.at));
+    },
+    // ((M8b, E10d) The moment came for LIST's newest P (still the newest, nothing newer since): the next seq, built at P's
+    // clock now, the calls waiting answered.)
+    timeTick(list, P, mac = false) {
+      if (list[list.length - 1] !== P) return;
+      const t = core.timeWhen(P, mac);
+      if (t === null || t > host.clock) return;
+      const Q = timeShift(P, Number(P.at) + (host.clock - BORN.get(P)));
+      BORN.set(Q, host.clock);
+      list.push(Q);
+      core.timeCounted.push([Q.seq, host.clock]);
+      for (const x of core.waiting.splice(0)) if (!x.drop) x.answer();
+    },
     // ((MD, E10's rules) Picture P answered to a `next --changes` call with options O (SENT(p, at): the whole picture as
     // sent): the series' picture at P's seq (built once: a later call at that seq gets the same one, `at` too), each entry
     // with v (the seq of the series' first picture with that sent form: a path missing from the picture built before it
@@ -486,6 +541,10 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
             if (p) { w.done = true; resolve(answer(p, late ? at : undefined)); } else core.waiting.push(w);
           }, fail: () => { if (!w.done) { w.done = true; resolve(err("io", "comet-core serve's socket closed", "ask again in a moment")); } } };
           core.waiting.push(w);
+          // ((M8b, E10d) Time alone: at the newest picture's next moment (timeDue on its own clock, from when the fake had
+          // it), the next seq built then, every waiting call answered.)
+          const tw = core.timeWhen(newest(), whole);
+          if (tw !== null) onClock(Math.max(1, tw - host.clock), rec).then(() => { if (!w.done && !w.drop) core.timeTick(list, newest(), whole); });
           // The wait runs out: the current picture, made now.
           const wait = o.wait === undefined ? 20 : Number(o.wait);
           onClock(wait * 1000, rec).then(() => {
