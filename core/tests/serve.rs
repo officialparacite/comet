@@ -2065,7 +2065,11 @@ fn e10_next_changes_answers_what_changed_since_the_callers_picture() {
     assert!(p1["files"]["gone"].as_array().is_some() && p1["outside"]["set"].as_array().is_some(), "{p1}");
     assert_eq!(p1["files_n"].as_u64(), Some(entries(&p0, "files").len() as u64), "a read changes no count");
     assert!(p1["digest"].as_str().is_some_and(|d| d.len() == 8 && d.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())), "{}", p1["digest"]);
-    assert!(circle(&p1, "cat").is_some(), "procs come whole: {p1}");
+    // (SHOW-E2) procs come as changes too: cat's new circle in `set`,
+    // with its places, and the whole picture's count beside files_n.
+    let cat = p1["procs"]["set"].as_array().unwrap().iter().find(|c| c["name"] == "cat").unwrap_or_else(|| panic!("cat in procs' set: {p1}"));
+    assert!(cat["v"].as_u64() > p0["seq"].as_u64() && cat["places"].as_array().is_some_and(|p| p.iter().any(|x| x[0] == "src/a.rs")), "{cat}");
+    assert!(p1["procs"]["gone"].as_array().is_some() && p1["procs_n"].as_u64().is_some_and(|n| n >= 1), "{p1}");
     // The socket's next with "changes": true, at the same seq: the same
     // picture, nothing changed since. (E10d) Unless a second of cat's
     // last30 counted a seq between the two asks (time alone counts too):
@@ -2086,7 +2090,8 @@ fn e10_next_changes_answers_what_changed_since_the_callers_picture() {
         p1 = p;
     };
     assert_eq!((a["kind"].as_str(), a["seq"].as_u64(), a["at"].as_i64()), (Some("changes"), p1["seq"].as_u64(), p1["at"].as_i64()), "{a}");
-    assert_eq!((a["files"]["set"].as_array().map(Vec::len), a["digest"].as_str()), (Some(0), p1["digest"].as_str()));
+    assert_eq!((a["files"]["set"].as_array().map(Vec::len), a["procs"]["set"].as_array().map(Vec::len), a["digest"].as_str()), (Some(0), Some(0), p1["digest"].as_str()));
+    assert_eq!(a["procs_n"], p1["procs_n"]);
     // Whole pictures: no run named, another run, a seq never pictured.
     let seq1 = p1["seq"].as_u64().unwrap().to_string();
     for args in [vec!["--after", &seq1], vec!["--after", &seq1, "--run", "7"], vec!["--after", "999999", "--run", &run0]] {

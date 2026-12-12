@@ -938,6 +938,13 @@ pub struct PlaceSrc {
 }
 
 impl PlaceSrc {
+    /// A circle's places made by hand (a test's): (stamp, path, what, ms),
+    /// and how many places each picture had.
+    #[cfg(test)]
+    pub fn of(places: Vec<(u64, Option<String>, What, i64)>, counts: Vec<(u64, u64)>) -> PlaceSrc {
+        PlaceSrc { outsider: false, places, counts }
+    }
+
     /// The places of the pictures after picture `after` (stamps above it),
     /// oldest first, touches next to each other on one file as one; and how
     /// many came before them since then, not kept (`skipped`). None for an
@@ -1099,7 +1106,10 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> (Vec<ProcEntry>, Vec
         ));
     }
     let idle = shells(w, inp, &mut out);
-    out.sort_by(|a, b| a.0.started.cmp(&b.0.started).then_with(|| a.0.id.cmp(&b.0.id)));
+    // Oldest first, then by id as JavaScript's `<` compares strings (UTF-16
+    // code units): a caller of `next --changes` puts the procs it holds in
+    // this order itself (changes-protocol.md, procs as changes).
+    out.sort_by(|a, b| a.0.started.cmp(&b.0.started).then_with(|| a.0.id.encode_utf16().cmp(b.0.id.encode_utf16())));
     let (procs, srcs) = out.into_iter().unzip();
     (procs, srcs, idle)
 }

@@ -1224,7 +1224,7 @@ impl Engine {
         // its finding 2).
         let fresh = built.is_some();
         if let Some((pic, srcs)) = built {
-            s.register(pic, srcs, since, now);
+            s.register(pic, srcs, now);
         }
         let base = if same_run && !(fresh && seen == Some(seq)) { s.base(seen, now) } else { None };
         Some(s.line(base, since))
