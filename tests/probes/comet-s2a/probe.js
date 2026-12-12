@@ -7,6 +7,8 @@
 // them as its error). Herdr's engine stops an init past about 500 ms: run.sh takes a window of the replay.
 import { View, div } from "gpui-kit";
 import { Monitor } from "./comet.js";
+// ((M7) The view's History kept from picture to picture, as with a mark (main.js histView).)
+import { History } from "./history.js";
 import { STAGES } from "./stage.js";
 import { CASE, PART, W, H, COPY, RELAY_FROM } from "./case.js";
 import { SCENE } from "./scene.js";
@@ -19,6 +21,8 @@ export default class Probe extends View {
     const m = new Monitor(cx), first = JSON.parse(SCENE[0]), sp = first.space;
     m.space = { id: sp.id, name: sp.name, machine: null, folder: sp.folder, missing: false };
     m.state = "starting"; m.mapW = W; m.winW = W; m.list.w = W; m.list.h = H;
+    const kept = new History();
+    m.histView = () => kept;
     let n = 0;
     for (const text of SCENE ?? []) {
       const t0 = clock(), pic = JSON.parse(text), parse = clock() - t0;

@@ -15,7 +15,11 @@ import { filesRows, filesInspector, filesWindow, filesBoxH, FILES_GAP, kindColor
 import { HUES } from "./look.js";
 import { Pointing } from "./point.js";
 import { History, filesAt } from "./history.js";
-import { halfSizes, halfWindow, halfLine, halfList, histProcRow, momentEl, momentRows, HALF_STEP, HALF_GAP, MOMENT_ROWS } from "./halves.js";
+import { halfWindow, halfLine, halfList, histProcRow, momentEl, momentRows, HALF_STEP, HALF_GAP, MOMENT_ROWS } from "./halves.js";
+// ((M7) The halves' heights: P3b's halfFit (by the rows each half has), halfSizes (two halves) before it and after FIX's
+// item 0: whichever the mod has (both give two halves here, where both lists overflow).)
+import * as HV from "./halves.js";
+const halfSplit = (box, nl, nh) => typeof HV.halfFit === "function" ? HV.halfFit(box, nl, nh) : HV.halfSizes(box, true);
 import { N } from "./case.js";
 import { TEXT, TEXT2 } from "./pics.js";
 // ((R2F-a) The list's world with the trace, the slide's row, the Inspector grouped by space.)
@@ -47,11 +51,11 @@ export default class Probe extends View {
     void idx;
     const moment = () => { const ix = new Map(pic.files.map(e => [e.path, e])); const { files, more } = filesAt(cargo, ix, now, 10_000); return { id: cargo.id, name: cargo.name, count: 1, color: cargo.hue, live: true, started: cargo.started, files, more }; };
     const fade = (k, r) => pt.fadeAt(k, r);
-    const fr = filesRows(L, pic, { group: false }), fb = filesBoxH(900), fh = halfSizes(fb - 2 * FILES_GAP, true), fhist = hist.files(["sp"]);
+    const fr = filesRows(L, pic, { group: false }), fb = filesBoxH(900), fhist = hist.files(["sp"]), fh = halfSplit(fb - 2 * FILES_GAP, fr.length, fhist.length);
     const FR = { rows: fr, list: filesWindow(fr.length, fh.live, 0), half: fh, hist: fhist, hlist: halfWindow(fhist.length, fh.hist, 0, true) };
     const D = inspectSpace(pic, now, L);
     D.procs = D.procs.filter(p => p.running);
-    D.half = halfSizes(listBoxH(900) - 2 * LIST_GAP, true); D.hist = hist.procs(["sp"]); D.hlist = halfWindow(D.hist.length, D.half.hist, 0, true);
+    D.hist = hist.procs(["sp"]); D.half = halfSplit(listBoxH(900) - 2 * LIST_GAP, (D.procs ?? []).length, D.hist.length); D.hlist = halfWindow(D.hist.length, D.half.hist, 0, true);
     D.list = listWindow(D.procs.length, D.half.live, 0);
     const halves = () => { const rows = []; for (let i = D.hlist.from; i < D.hlist.to; i++) rows.push([i, histProcRow(D.hist[i], act, 320, now, { fade })]); return { live: D.half.live, line: halfLine("insp-line", D.hist.length), hist: halfList("insp-hist", D.hlist, rows, null, null) }; };
     const mid = L.rows[Math.floor(L.rows.length / 2)]?.y ?? 0, VW = detail(1, regionOf({ x: 0, y: mid, z: 1 }, 1400, 1000, MARGIN), true);

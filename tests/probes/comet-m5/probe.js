@@ -16,7 +16,8 @@ import { List } from "./list.js";
 import { Flow } from "./flow.js";
 import { Health } from "./view.js";
 // ((R2F-d) Tree mode's visible set is treevis.js's (filter.js picks it for the Map tree), kept from picture to picture.)
-import { treeVisible } from "./treevis.js";
+// ((M7) And its change log, which the monitor passes T2's tree (main.js treeLay: log: logOf(pic)).)
+import { treeVisible, logOf } from "./treevis.js";
 import { tries } from "./comets.js";
 import { CASE, W, H } from "./case.js";
 import { SCENE } from "./scene.js";
@@ -39,7 +40,7 @@ export default class Probe extends View {
       const part = {};
       const [take, L] = time(() => {
         const [tv, V] = time(() => treeVisible(pic, { now, health: Hh, tries: T }));
-        const [tl, lay] = time(() => treeLayout(pic, { now, visible: V, tries: T, rowlife: 10, foldto: 1, before }));
+        const [tl, lay] = time(() => treeLayout(pic, { now, visible: V, tries: T, rowlife: 10, foldto: 1, before, log: logOf(pic) }));
         m.L = lay; m.pic = pic;
         const [tp] = time(() => list.places());
         const [tf] = time(() => flow.take(lay, pic, now, { visible: V, G }));

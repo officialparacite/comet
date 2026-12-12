@@ -14,6 +14,9 @@ import { visibleSetTimed, Health, boxesAll } from "./view.js";
 import { treeVisible } from "./treevis.js";
 import { Hues } from "./hues.js";
 import { Monitor } from "./comet.js";
+// ((M7) The view's History kept from picture to picture, as with a mark (main.js histView: without one the layout's is
+// let go at each look, so every take was a first one).)
+import { History } from "./history.js";
 import { CASE, PART, W, H } from "./case.js";
 import { SCENE } from "./scene.js";
 
@@ -47,6 +50,8 @@ export default class Probe extends View {
     const m = new Monitor(cx), first = JSON.parse(SCENE[0]), sp = first.space;
     m.space = { id: sp.id, name: sp.name, machine: null, folder: sp.folder, missing: false };
     m.state = "starting"; m.mapW = W; m.winW = W; m.list.w = W; m.list.h = H;
+    const kept = new History();
+    m.histView = () => kept;
     const T = {}, wrap = (o, k, name = k) => {
       const f = o[k];
       if (typeof f !== "function") return;

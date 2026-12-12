@@ -10,6 +10,10 @@ import { fitView, regionOf, detail, MARGIN } from "./canvas.js";
 import { treeLayout } from "./tree.js";
 import { treeContent, treeMetersContent } from "./treedraw.js";
 import { tries } from "./comets.js";
+// ((M7) As the monitor lays a picture out: with its visible set and that set's change log (main.js treeLay; treevis.js
+// treeVisible with a Health kept from picture to picture, not timed here: comet-m5 times it).)
+import { treeVisible, logOf } from "./treevis.js";
+import { Health } from "./view.js";
 import { CASE, WIN_W, WIN_H } from "./case.js";
 import { TEXT, STEPS } from "./pics.js";
 import { SCENE } from "./scene.js";
@@ -22,15 +26,16 @@ export default class Probe extends View {
   init(_p, _cx) {
     if (CASE === "scene") return this.scene();
     const pic = JSON.parse(TEXT), steps = JSON.parse(STEPS), T = tries(null), cap = CASE === "cap" ? 5 : undefined;
-    const lay = (p, now, before) => treeLayout(p, { now, visible: null, tries: T, rowlife: 10, foldto: 1, before, cap });
-    const [fresh, L] = time(() => lay(pic, pic.at, null));
-    const pic2 = JSON.parse(TEXT);
-    const [kept, L2] = time(() => lay(pic2, pic.at + 100, L));
+    const Hh = new Health(), vis = (p, now) => treeVisible(p, { now, health: Hh, tries: T });
+    const lay = (p, now, before, V = vis(p, now)) => treeLayout(p, { now, visible: V, tries: T, rowlife: 10, foldto: 1, before, cap, log: logOf(p) });
+    const V1 = vis(pic, pic.at), [fresh, L] = time(() => lay(pic, pic.at, null, V1));
+    const pic2 = JSON.parse(TEXT), V2 = vis(pic2, pic.at + 100);
+    const [kept, L2] = time(() => lay(pic2, pic.at + 100, L, V2));
     const changed = [];
     let prev = L2, last = L2;
     for (const s of steps) {
-      const p = { ...JSON.parse(TEXT), ...s };
-      const [ms, Ls] = time(() => lay(p, s.at, prev));
+      const p = { ...JSON.parse(TEXT), ...s }, Vs = vis(p, s.at);
+      const [ms, Ls] = time(() => lay(p, s.at, prev, Vs));
       changed.push(`${round(ms)} ${how(prev, Ls)} ${Ls.rows.length}`);
       prev = Ls; last = Ls;
     }
@@ -40,11 +45,12 @@ export default class Probe extends View {
     this.nums = { live: pic.files.length + pic.outside.length, rows: L.rows.length, busy: L.rows.filter(r => r.busy).length, fresh: round(fresh), kept: `${round(kept)} ${L2.how}`, changed };
   }
   scene() {
-    const T = tries(null), out = [];
+    const T = tries(null), out = [], Hh = new Health();
     let prev = null;
     for (const text of SCENE ?? []) {
       const [parse, p] = time(() => JSON.parse(text));
-      const [ms, L] = time(() => treeLayout(p, { now: p.at, visible: null, tries: T, rowlife: 10, foldto: 1, before: prev }));
+      const V = treeVisible(p, { now: p.at, health: Hh, tries: T });
+      const [ms, L] = time(() => treeLayout(p, { now: p.at, visible: V, tries: T, rowlife: 10, foldto: 1, before: prev, log: logOf(p) }));
       out.push(`${round(parse)} ${round(ms)} ${how(prev, L)} ${L.rows.length} ${p.files.length + p.outside.length}`);
       prev = L;
     }
