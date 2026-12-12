@@ -26,7 +26,7 @@
  [
   "S2B-4 a cap's prune not looked at again",
   "history.js",
-  "        if (S.ix) S.ix.full = true;\n        gone = true;",
+  "        if (S.ix) S.ix.full = true;\n        S.xs = null;\n        gone = true;",
   "        gone = true;"
  ],
  [
@@ -74,8 +74,8 @@
  [
   "S2B-15 an entry's record its older entry",
   "history.js",
-  "      r.e = e;\n      if (T !== null && (r.t === null || r.t.e !== e)) r.t = T.get(p) ?? null;",
-  "      if (r.last === undefined) r.e = e;\n      if (T !== null && (r.t === null || r.t.e !== e)) r.t = T.get(p) ?? null;"
+  "      r.li = li; r.i = i;\n",
+  "      if (r.last === undefined) { r.li = li; r.i = i; }\n"
  ],
  [
   "S2B-16 the step along the order takes the wrong record",

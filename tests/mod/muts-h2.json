@@ -44,8 +44,8 @@
  [
   "H2-7 no cap on a process's paths",
   "history.js",
-  "const keep = Math.min(n, HIST_PATHS), out = new Array(keep);",
-  "const keep = n, out = new Array(keep);"
+  "  const keep = Math.min(n, HIST_PATHS), out = new Array(keep), reach = Math.min(n, HIST_REACH);",
+  "  const keep = n, out = new Array(keep), reach = Math.min(n, HIST_REACH);"
  ],
  [
   "H2-8 who not sorted oldest first",
@@ -62,7 +62,7 @@
  [
   "H2-10 a running process moves too",
   "history.js",
-  "      if (pr.running) { S.live.set(pr.id, { pr, ix: liveFiles(pr, byPath), seen: now }); continue; }\n",
+  "      if (pr.running) { S.live.set(pr.id, { pr: liveProc(pr), ix: liveFiles(pr, byPath), seen: now }); continue; }\n",
   ""
  ],
  [
@@ -152,8 +152,8 @@
  [
   "H2-25 the clear's time not kept",
   "history.js",
-  "S.by = null; S.cleared = now; }",
-  "S.by = null; }"
+  "S.by = null; S.cleared = now; S.dropped = { procs: 0, files: 0 }; }",
+  "S.by = null; S.dropped = { procs: 0, files: 0 }; }"
  ],
  [
   "H2-26 a space not dropped",
@@ -380,7 +380,7 @@
  [
   "H2-62 background tabs not kept",
   "main.js",
-  "    this.histView().take(space, pic, Number.isFinite(Number(pic.at)) ? Number(pic.at) : this.now(), this.histOpts(pic, null));",
+  "    this.histView().take(space, pic, Number.isFinite(Number(pic.at)) ? Number(pic.at) : this.now(), index ? { ...o, index, n } : o);",
   ""
  ],
  [

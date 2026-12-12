@@ -8,7 +8,7 @@
  [
   "H2-42 a history process lights none of its files ((FINAL) moved from muts-h2: final.mjs 1 kills it, h2.mjs doesn't)",
   "point.js",
-  "if (H && P.kind === \"proc\") { const h = H.proc?.(P.ref); if (h) for (const f of h.files ?? []) paths.add(f.path); }",
+  "  if (H && P.kind === \"proc\") { const h = H.proc?.(P.ref); if (h) { for (const f of h.files ?? []) paths.add(f.path); for (const p of h.paths ?? []) paths.add(p); } }",
   ""
  ]
 ]
