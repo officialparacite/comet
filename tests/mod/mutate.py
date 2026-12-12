@@ -84,6 +84,8 @@ LIST_SUITES["muts-p4.json"] = "p4.mjs"
 LIST_SUITES["muts-p2.json"] = "p2.mjs"
 # ((P3) The Inspectors as the videos draw them: tests/mod/p3.mjs.)
 LIST_SUITES["muts-p3.json"] = "p3.mjs"
+# ((FRAMES-B1) Busy frames cheaper: the grid band, the flow's keys, the chips' part: tests/mod/fb1.mjs.)
+LIST_SUITES["muts-fb1.json"] = "fb1.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 MSG = 220
 
