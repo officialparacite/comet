@@ -295,6 +295,9 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
     changes: true, changesBad: null, series: new Map(), changesGiven: [],
     // ((M8, E10c) The seqs a head change counted (changesAnswer, push), the answers whole since changes weren't smaller.)
     headSeqs: [], notSmaller: [],
+    // ((M8) E10's rule for a run of every suite as changes: changes however big (COMET_FAKE_ANY_CHANGES=1; E10c answers
+    // those whole).)
+    anyChanges: Boolean(process.env.COMET_FAKE_ANY_CHANGES),
     // ((T2) E8: where the home and temp folders are (made-up, the fixtures' spelling), the folders `ls` lists, refusals.)
     home: "/Users/owner", tmp: "/private/var/folders/00/owner/T", dirs: {}, lsWhy: {}, noLs: false, lsCalls: [], lsSpaces: [], folders: {},
     // ((R2F-c) E9: an engine before it (e8: pictures as the test gives them, E8's), the folded folders listed themselves
@@ -380,7 +383,7 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
       const B = fresh ? X.build(sent(p, at), host.clock) : X.S.built.get(p.seq).pic;
       const has = o.after !== undefined && (run === null || (o.run !== undefined && Number(o.run) === Number(run))) && !(fresh && Number(o.after) === Number(p.seq));
       let a = has && core.changes !== "whole" ? X.changes(o.after, p.seq, core.changesBad === true || (core.changesBad !== null && Number(core.changesBad) === Number(p.seq))) : null;
-      if (a && a.files.set.length + a.outside.set.length + a.files.gone.length + a.outside.gone.length >= a.files_n + a.outside_n) { core.notSmaller.push(p.seq); a = null; }
+      if (a && !core.anyChanges && a.files.set.length + a.outside.set.length + a.files.gone.length + a.outside.gone.length >= a.files_n + a.outside_n) { core.notSmaller.push(p.seq); a = null; }
       if (!a) return B;
       core.changesGiven.push({ seq: p.seq, after: a.after, set: a.files.set.length + a.outside.set.length, gone: a.files.gone.length + a.outside.gone.length });
       return a;
