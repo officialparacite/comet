@@ -330,10 +330,12 @@ impl Series {
     /// paths it had that left since (`gone`, in the order they left).
     fn list(&self, s: &mut String, l: usize, base: Option<u64>) {
         let Some(b) = self.newest.as_ref() else { return };
-        let entries = |s: &mut String, after: u64| {
+        // Whole (`after` None): every entry, whatever its v (a picture at
+        // seq 0 has v 0); else those changed since picture `after`.
+        let entries = |s: &mut String, after: Option<u64>| {
             s.push('[');
             let mut first = true;
-            for (_, json, v) in b.lists[l].iter().filter(|e| e.2 > after) {
+            for (_, json, v) in b.lists[l].iter().filter(|e| after.is_none_or(|a| e.2 > a)) {
                 if !first {
                     s.push(',');
                 }
@@ -345,11 +347,11 @@ impl Series {
             s.push(']');
         };
         let Some(a) = base else {
-            entries(s, 0);
+            entries(s, None);
             return;
         };
         s.push_str(r#"{"set":"#);
-        entries(s, a);
+        entries(s, Some(a));
         s.push_str(r#","gone":["#);
         let mut gone: Vec<&str> = Vec::new();
         for (at, ll, path) in self.tombs.iter().rev() {

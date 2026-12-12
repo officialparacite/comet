@@ -33,14 +33,19 @@ fn fields_of(m: &serde_json::Map<String, Value>) -> Vec<(String, String)> {
 }
 
 /// A whole picture (kind "picture") as a caller takes it: each entry with
-/// its `v`, each path once in its list.
+/// its `v` (1 to its seq), each path once in its list.
 pub(crate) fn whole(line: &str) -> Held {
+    whole_from(line, 1)
+}
+
+/// The same, each `v` from `least` (0 only for a series begun at seq 0).
+pub(crate) fn whole_from(line: &str, least: u64) -> Held {
     let m = parse(line);
     assert_eq!(m["kind"], "picture", "{}", &line[..line.len().min(200)]);
     let mut lists = [BTreeMap::new(), BTreeMap::new()];
     for (l, key) in LISTS.iter().enumerate() {
         for e in m[*key].as_array().unwrap() {
-            assert!(e["v"].as_u64().is_some_and(|v| v >= 1 && v <= m["seq"].as_u64().unwrap()), "{key}: v of {e}");
+            assert!(e["v"].as_u64().is_some_and(|v| v >= least && v <= m["seq"].as_u64().unwrap()), "{key}: v of {e}");
             let path = e["path"].as_str().unwrap().to_string();
             assert!(lists[l].insert(path.clone(), e.to_string()).is_none(), "{key}: {path} twice");
         }
@@ -443,6 +448,33 @@ fn e10b_every_answer_of_the_scene_is_the_picture_built_for_its_caller() {
         assert!(fresh[u] > 100 && applied[u] > 400 && changed[u] > 1_000, "{:?}: {} pictures, {} applied, {} entries changed", lists[u], fresh[u], applied[u], changed[u]);
     }
     eprintln!("scene: {fresh:?} pictures, {applied:?} answers applied against the pictures built for their callers, {changed:?} entries changed in place");
+}
+
+// ---------------------------------------------------------------- E10b, item 4
+
+#[test]
+fn e10b_a_picture_at_seq_0_goes_out_whole() {
+    // serve ticks every record before it answers, so no picture is built
+    // at seq 0 today; one that were (a record's first, before its first
+    // tick) goes out with every entry, v 0, as the picture next builds
+    // without --changes, and the changes after it give seq 1's picture.
+    let mut s = listed(&["src/a.rs", "src/b.rs"]);
+    let cat = family(&mut s, "cat");
+    s.open(10, &cat, "/w/p/src/a.rs", false);
+    // A record asked before its seq moved (a replay ticks at every event,
+    // so its seq is set back to 0 here, a.rs read in it).
+    s.e.watched_mut(0).unwrap().seq = 0;
+    let line = s.e.changes_line(0, 50 * NS_PER_MS, &[], None, None).unwrap();
+    let today = crate::serve::picture_line(&s.e.picture_after(0, 50 * NS_PER_MS, &[], None).unwrap());
+    assert_eq!(without_v(&line), without_v(&today), "{line}");
+    let h0 = whole_from(&line, 0);
+    assert!(h0.seq == 0 && h0.lists[0].contains_key("src/a.rs") && h0.lists[0].values().all(|j| j.ends_with(r#","v":0}"#)), "{line}");
+    s.open(60, &cat, "/w/p/src/b.rs", false);
+    let c = s.changes(100, Some(0));
+    let m = parse(&c);
+    let set: Vec<&str> = m["files"]["set"].as_array().unwrap().iter().map(|e| e["path"].as_str().unwrap()).collect();
+    assert!(set.contains(&"src/b.rs") && !set.contains(&"src/a.rs"), "{set:?}");
+    assert_eq!(apply(&h0, &c), whole_from(&whole_line(&s.e, 0, &[], Some(0)), 0));
 }
 
 // ---------------------------------------------------------------- E10, item 3
