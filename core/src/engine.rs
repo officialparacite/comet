@@ -730,7 +730,7 @@ impl Engine {
         let clock = self.clock;
         if !self.live {
             for w in &mut self.watched {
-                w.tick(clock);
+                w.tick(&self.procs, clock);
             }
         }
         let now = self.hold_now(clock.max(self.ticked));
@@ -987,19 +987,20 @@ impl Engine {
     }
 
     /// Lets each watched space's `seq` count what changed by `now` (the
-    /// monitor opening, the owner looking, and whatever changed what its
-    /// pictures carry from outside its record: `look_again`). The clock
-    /// stays the newest event's. Live, `now` is the wall clock: one stepped
-    /// back still counts.
+    /// monitor opening, the owner looking, whatever changed what its
+    /// pictures carry from outside its record: `look_again`, and what they
+    /// show by time alone once its due time passed: Watched::tick). The
+    /// clock stays the newest event's. Live, `now` is the wall clock: one
+    /// stepped back still counts.
     pub fn tick(&mut self, now: i64) {
         self.ticked = self.ticked.max(now);
         self.look_again(now);
         let live = self.live;
         for w in &mut self.watched {
             if live {
-                w.tick_wall(now);
+                w.tick_wall(&self.procs, now);
             } else {
-                w.tick(now);
+                w.tick(&self.procs, now);
             }
         }
         if !self.early_order.is_empty() || !self.ended_pending.is_empty() || !self.moved_order.is_empty() {
@@ -1013,8 +1014,9 @@ impl Engine {
     /// callers waiting on it get a picture saying so at once).
     pub fn count_now(&mut self, space: usize, now: i64) {
         self.look_again(now);
-        if let Some(w) = self.watched_mut(space) {
-            w.count_now(now);
+        let procs = &self.procs;
+        if let Some(w) = self.watched.iter_mut().find(|w| w.space == space) {
+            w.count_now(procs, now);
         }
     }
 

@@ -507,8 +507,9 @@ fn seq_grows_at_most_ten_times_a_second() {
     let p = s.pic(1010);
     let grew = p["seq"].as_u64().unwrap() - first;
     assert!((9..=11).contains(&grew), "{grew} in a second");
-    // Nothing new: it stays.
-    assert_eq!(s.pic(5000)["seq"], s.pic(6000)["seq"]);
+    // Nothing new: it stays ((E10d) once cat's last30 stopped moving on,
+    // 30 s after the last touch).
+    assert_eq!(s.pic(32_000)["seq"], s.pic(33_000)["seq"]);
 }
 
 #[test]
@@ -1233,8 +1234,10 @@ fn contract_a_pictures_at_is_when_it_was_made() {
     let mut s = S::new();
     let cat = family(&mut s, "cat");
     s.open(10, &cat, "/w/p/src/a.rs", false);
-    let (a, b) = (s.pic(1_000), s.pic(21_000));
-    assert_eq!((a["at"].as_i64(), b["at"].as_i64()), (Some(1_000), Some(21_000)));
+    // (E10d) Both after the read's 30 s in cat's last30, which move on
+    // each second (a seq each) until then.
+    let (a, b) = (s.pic(31_000), s.pic(51_000));
+    assert_eq!((a["at"].as_i64(), b["at"].as_i64()), (Some(31_000), Some(51_000)));
     assert_eq!(a["seq"], b["seq"], "nothing changed between them");
     assert!(b["files"].as_array().unwrap().iter().any(|f| f["path"] == "src/a.rs" && f["did"].as_str().is_some() && f.get("score").is_none()));
 }

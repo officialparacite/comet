@@ -34,6 +34,8 @@ pub const GONE_NS: i64 = 10 * NS_PER_S;
 pub const SEQ_NS: i64 = 100 * NS_PER_MS;
 /// The seconds of touches a circle keeps for its last 30 seconds, and one more.
 const SECS: usize = 31;
+/// A circle's `last30`: its touches in each of the last this many seconds.
+pub const LAST30: i64 = 30;
 /// A trail step's processes kept (a step in one box can stand for many).
 const MAKERS: usize = 16;
 
@@ -566,6 +568,11 @@ pub struct Watched {
     /// most once a second (Engine::look_again; E10d: the watcher drops
     /// events only while the engine has fallen behind).
     pub missed_seen: (u64, Option<i64>),
+    /// The newest second a touch counted in (its circle's `last30`).
+    pub last_sec: i64,
+    /// When what its pictures show by time alone changes next, after the
+    /// seq last moved (`due_after`; E10d): the tick counts a seq then.
+    pub due: Option<i64>,
     /// Its pictures of what changed (`next --changes`, changes.rs): one
     /// series a `--unfold` list, each let go when no call asked for it in
     /// changes::UNASKED_NS (`maintain`).
@@ -601,6 +608,8 @@ impl Watched {
             dirty: true,
             look: 0,
             missed_seen: (0, None),
+            last_sec: i64::MIN,
+            due: None,
             series: Vec::new(),
         };
         w.mark_under(crate::listing::ROOT, sensitive);
@@ -669,14 +678,20 @@ impl Watched {
     /// `seq` grows by one for each tenth of a second (SEQ_NS) in which
     /// something changed, so at most 10 times a second, and the same however
     /// often pictures are asked for. A change late in a slot that already
-    /// counted waits for the next slot.
-    pub fn tick(&mut self, now: i64) {
+    /// counted waits for the next slot. What its pictures show by time alone
+    /// changes too once its due time passes; each time the seq moves, the
+    /// next due time is worked out (`due_after`; E10d).
+    pub fn tick(&mut self, procs: &Procs, now: i64) {
+        if self.due.is_some_and(|d| d <= now) {
+            self.dirty = true;
+        }
         if self.dirty {
             let slot = now.div_euclid(SEQ_NS);
             if self.bumped.is_none_or(|b| slot > b) {
                 self.seq += 1;
                 self.bumped = Some(slot);
                 self.dirty = false;
+                self.due = self.due_after(procs, now);
             }
         }
     }
@@ -687,22 +702,57 @@ impl Watched {
     /// --changes` callers waiting on it get a picture saying so at once
     /// (their seq's picture, built once, said it was open). Nothing
     /// changed: nothing.
-    pub fn count_now(&mut self, now: i64) {
+    pub fn count_now(&mut self, procs: &Procs, now: i64) {
+        if self.due.is_some_and(|d| d <= now) {
+            self.dirty = true;
+        }
         if self.dirty {
             self.seq += 1;
             self.bumped = Some(now.div_euclid(SEQ_NS));
             self.dirty = false;
+            self.due = self.due_after(procs, now);
         }
     }
 
     /// `tick` on the wall clock alone (live: serve's), which an NTP
     /// correction can step back: a slot before the last one counted is a
     /// new one, so seq keeps growing (at most once a tenth all the same).
-    pub fn tick_wall(&mut self, now: i64) {
-        if self.dirty && self.bumped.is_some_and(|b| now.div_euclid(SEQ_NS) < b) {
-            self.bumped = None;
+    /// A due worked out on the clock before the step counts a seq then, so
+    /// the next is worked out on this one (E10d).
+    pub fn tick_wall(&mut self, procs: &Procs, now: i64) {
+        if self.bumped.is_some_and(|b| now.div_euclid(SEQ_NS) < b) {
+            if self.due.is_some() {
+                self.dirty = true;
+            }
+            if self.dirty {
+                self.bumped = None;
+            }
         }
-        self.tick(now);
+        self.tick(procs, now);
+    }
+
+    /// When the fields its newest picture shows by time alone change next,
+    /// after `now` (the seq just moved; E10d): its circles' `last30` move on
+    /// a second at each second while a touch is in them (the 30 seconds
+    /// after the newest), and a circle's count drops a process KEEP_NS
+    /// after it ended (its circle may leave the picture then), the earliest
+    /// of them. None: nothing does. A touch past the 35-minute window isn't
+    /// one (the mod ages its rows on its own clock), nor a deleted box past
+    /// its GONE_NS (the upkeep counts it, `purge_spots`).
+    pub fn due_after(&self, procs: &Procs, now: i64) -> Option<i64> {
+        let sec = now.div_euclid(NS_PER_S);
+        let mut due = (sec < self.last_sec.saturating_add(LAST30)).then(|| (sec + 1) * NS_PER_S);
+        for c in self.circles.iter().filter(|c| !c.dead) {
+            for &p in &c.procs {
+                // Shown while now - end <= KEEP_NS (Procs::shown), so no
+                // more from the nanosecond after.
+                let Some(gone) = procs.list[p].ended.map(|e| e.saturating_add(KEEP_NS + 1)) else { continue };
+                if gone > now && due.is_none_or(|d| gone < d) {
+                    due = Some(gone);
+                }
+            }
+        }
+        due
     }
 
     /// Does process `p` stand for a circle here?
@@ -1217,6 +1267,7 @@ impl Watched {
             f.1 = f.1.max(at);
             let write = did != Did::Read;
             share.agg.bump(sec, (!write) as u32, write as u32);
+            self.last_sec = self.last_sec.max(sec);
             if act == Act::OpenWrite {
                 share.open_writes.insert(spot, sec);
             }

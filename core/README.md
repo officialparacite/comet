@@ -204,10 +204,17 @@ open at once).
   picture carries counts a new seq, so a caller waiting on a quiet space gets it at once (serve's
   next tick, a tenth of a second at most): besides the record's own changes (an alert, `seen`,
   the alerts cut to their 200), the space watched all the time or not, open or not, the events
-  the watcher missed since its monitor opened, the space's name and folder, and the tab and agent
-  of each of its terminals and of each terminal its circles' processes run in (Whole Mac's
-  tracked ones, one moved to another space). Time alone counts none (a circle's count 5 s after
-  its process ended, `last30`'s seconds), as before. serve keeps, per entry,
+  the watcher missed since its monitor opened (at most once a second: they grow at every tick
+  while the engine is behind, so the first counts at once, then one a second, the newest a
+  second after the one before), the space's name and folder, and the tab and agent of each of
+  its terminals open now and of each terminal its circles' processes run in (Whole Mac's
+  tracked ones, one moved to another space; a terminal that closes counts as it leaves). Time
+  alone counts too, at its moment: each circle's `last30` moves on a second at each whole
+  second while a touch is in it (so a seq each second for the 30 s after the record's newest
+  touch, then none), and a circle's count drops a process 5 s after it ended (a seq then).
+  Two don't: a touch past the 35-minute window (the monitor ages its rows on its own clock) and
+  a deleted file's box past its 10 s (counted at serve's next upkeep, 10 s late at most).
+  serve keeps, per entry,
   the seq it last changed and, per path that left, the seq it left, while a picture of the
   window can need them, 50,000 of those tombstones at most (past them the oldest go with the
   pictures before them, whose callers get a whole picture); a series no call asked for in 2

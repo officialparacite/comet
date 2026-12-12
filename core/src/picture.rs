@@ -6,7 +6,7 @@
 use crate::herdr::Herdr;
 use crate::listing::{Nid, ROOT};
 use crate::procs::{Pidx, Procs};
-use crate::space::{display, Spot, Watched, What, GONE_NS, KEEP_NS};
+use crate::space::{display, Spot, Watched, What, GONE_NS, KEEP_NS, LAST30};
 use crate::time::{ms, NS_PER_S};
 use crate::touch::{Did, Touched, Who};
 use serde::Serialize;
@@ -936,13 +936,14 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> (Vec<ProcEntry>, Vec
         if trail.len() > inp.trail {
             trail.drain(..trail.len() - inp.trail);
         }
-        let mut last30 = Last30 { read: vec![0; 30], written: vec![0; 30] };
+        // (Its seconds move on with time alone: space.rs due_after.)
+        let mut last30 = Last30 { read: vec![0; LAST30 as usize], written: vec![0; LAST30 as usize] };
         let sec = now.div_euclid(NS_PER_S);
         for &(s, r, wr) in &stats.secs {
             let age = sec - s;
-            if (0..30).contains(&age) {
-                last30.read[29 - age as usize] += r;
-                last30.written[29 - age as usize] += wr;
+            if (0..LAST30).contains(&age) {
+                last30.read[(LAST30 - 1 - age) as usize] += r;
+                last30.written[(LAST30 - 1 - age) as usize] += wr;
             }
         }
         let mut files: HashMap<String, (u32, i64)> = HashMap::new();

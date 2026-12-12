@@ -258,8 +258,10 @@ fn e10b_a_quiet_spaces_newest_picture_is_a_base_at_any_age_and_60_s_after_the_ne
     let mut s = listed(&["src/a.rs", "src/b.rs", "src/c.rs"]);
     let cat = family(&mut s, "cat");
     s.open(10, &cat, "/w/p/src/a.rs", false);
-    let h0 = whole(&s.changes(100, None));
-    let mut t = 100;
+    // (E10d) Held from 30 s after the read on: until then cat's last30
+    // moves on each second, a seq each (a quiet space's seqs stop then).
+    let h0 = whole(&s.changes(30_100, None));
+    let mut t = 30_100;
     for _ in 0..15 {
         t += 20_000;
         let c = parse(&s.changes(t, Some(h0.seq)));
@@ -340,8 +342,9 @@ fn e10b_a_series_nobody_asks_for_is_let_go_and_one_asked_at_its_longest_wait_sta
     let mut s = listed(&["src/a.rs"]);
     let cat = family(&mut s, "cat");
     s.open(10, &cat, "/w/p/src/a.rs", false);
-    let h = whole(&s.changes(100, None));
-    let mut t = 100;
+    // (E10d) From 30 s after the read: cat's last30 moves on until then.
+    let h = whole(&s.changes(30_100, None));
+    let mut t = 30_100;
     for _ in 0..4 {
         for k in 1..=6 {
             s.e.maintain((t + k * 10_000) * NS_PER_MS);
@@ -914,14 +917,16 @@ fn e10_every_caller_gets_the_whole_picture_as_the_35_minute_window_passes() {
     }
     let mut c = Callers::new(&[], 1);
     // Until the edge the caller asks every 20 s, as a monitor waits (one
-    // that stops asking has its series let go: E10b).
-    let quiet = (1..=104).map(|k| T0 + 100 + k * 20_000);
-    drive(&mut s, ev, [T0 + 100].into_iter().chain(quiet).chain(steps), &mut [&mut c]);
+    // that stops asking has its series let go: E10b). (E10d) Its first
+    // picture comes 30 s after the reads: until then cat's last30 moves on
+    // each second, a seq each, and the quiet spell starts there.
+    let quiet = (1..=103).map(|k| T0 + 30_100 + k * 20_000);
+    drive(&mut s, ev, [T0 + 30_100].into_iter().chain(quiet).chain(steps), &mut [&mut c]);
     let first = &c.held.iter().find(|(h, _)| h.lists[0]["README.md"].contains("did")).unwrap().0;
     let last = &c.held.last().unwrap().0;
     assert!(first.lists[0]["src/a.rs"].contains(r#""did":"read""#) && first.lists[0].contains_key("target/x/a.o") && first.lists[1].contains_key("~/notes.txt"));
     assert!(!last.lists[0]["src/a.rs"].contains("did") && !last.lists[0].contains_key("target/x/a.o") && last.lists[1].is_empty(), "{:?}", last.lists);
-    // The picture of T0 + 0.1 s was the newest for 35 minutes: a base for
+    // The picture of T0 + 30.1 s was the newest for 35 minutes: a base for
     // 60 s after the edge's first picture replaced it, so its caller applied
     // the changes across the edge with the others (E10b); 62 s on it and the
     // 39 replaced before the last 60 s get a whole picture.
@@ -966,7 +971,7 @@ fn e10_an_old_seq_gets_a_whole_picture_by_time_and_by_count() {
     for k in 0..700 {
         let t = T0 + 80_000 + k * 50;
         s.at(t, cat.clone(), What::Open { path: format!("/w/p/src/{}.rs", if k % 2 == 0 { "a" } else { "b" }), write: k % 3 == 0, node: Node::File });
-        s.e.watched_mut(0).unwrap().count_now(t * NS_PER_MS);
+        s.e.count_now(0, t * NS_PER_MS);
         seqs.push(whole(&s.e.changes_line(0, t * NS_PER_MS, &[], None, None).unwrap()).seq);
     }
     let now = (T0 + 80_000 + 699 * 50) * NS_PER_MS;
@@ -1168,15 +1173,17 @@ fn held_circle(h: &Held, name: &str) -> Value {
 }
 
 /// A quiet space's caller: cat read src/a.rs and ~/.ssh/id_ed25519 (an
-/// alert), the caller holds that picture, and 20 s on nothing changed (the
-/// same seq, nothing set).
+/// alert), the caller holds the picture of 30 s on (E10d: until then cat's
+/// last30 moves on each second, a seq each), and 20 s later nothing changed
+/// (the same seq, nothing set). (E10d) So the tests after it run 30 s later
+/// than E10c's did.
 fn quiet() -> (S, Held, crate::event::Proc) {
     let mut s = listed(&["src/a.rs", "src/b.rs"]);
     let cat = family(&mut s, "cat");
     s.open(10, &cat, "/w/p/src/a.rs", false);
     s.open(11, &cat, "/Users/o/.ssh/id_ed25519", false);
-    let h0 = whole(&s.changes(100, None));
-    let q = parse(&s.changes(20_100, Some(h0.seq)));
+    let h0 = whole(&s.changes(30_100, None));
+    let q = parse(&s.changes(50_100, Some(h0.seq)));
     assert_eq!((q["kind"].as_str(), q["seq"].as_u64(), q["files"]["set"].as_array().map(Vec::len)), (Some("changes"), Some(h0.seq), Some(0)), "quiet");
     (s, h0, cat)
 }
@@ -1223,24 +1230,24 @@ fn e10c_always_and_open_turned_on_and_off_in_a_quiet_space_count_a_new_seq() {
     use crate::settings::Always;
     let (mut s, h0, _) = quiet();
     s.e.set_always(Always { spaces: vec!["sp1".into()] });
-    let h1 = head_changed(&mut s, 0, &h0, 21_000);
+    let h1 = head_changed(&mut s, 0, &h0, 51_000);
     assert_eq!(head(&h1, "space")["always"], true);
     s.e.set_always(Always { spaces: vec!["sp1".into(), "sp2".into()] });
     s.e.set_opened("sp2", true);
-    s.e.tick(37_000 * NS_PER_MS);
+    s.e.tick(67_000 * NS_PER_MS);
     assert_eq!(s.e.watched(0).unwrap().seq, h1.seq, "another space's always and open: no seq");
     s.e.set_opened("sp1", true);
-    let h2 = head_changed(&mut s, 0, &h1, 38_000);
+    let h2 = head_changed(&mut s, 0, &h1, 68_000);
     assert_eq!((head(&h2, "space")["always"].as_bool(), head(&h2, "space")["open"].as_bool()), (Some(true), Some(true)));
     s.e.set_always(Always { spaces: vec!["sp2".into()] });
-    let h3 = head_changed(&mut s, 0, &h2, 54_000);
+    let h3 = head_changed(&mut s, 0, &h2, 84_000);
     assert_eq!(head(&h3, "space")["always"], false);
     // Closed, the callers waiting on it answered at once (serve's
     // answer_closed): counted in the same tenth of a second.
     s.e.set_opened("sp1", false);
-    s.e.count_now(0, 70_000 * NS_PER_MS);
+    s.e.count_now(0, 100_000 * NS_PER_MS);
     assert_eq!(s.e.watched(0).unwrap().seq, h3.seq + 1, "close: a seq at once");
-    let c = s.e.changes_line(0, 70_000 * NS_PER_MS, &[], Some(h3.seq), None).unwrap();
+    let c = s.e.changes_line(0, 100_000 * NS_PER_MS, &[], Some(h3.seq), None).unwrap();
     assert_eq!(head(&apply(&h3, &c), "space")["open"], false);
 }
 
@@ -1252,23 +1259,26 @@ fn e10c_an_alert_seen_and_alerts_cut_to_their_cap_count_a_new_seq() {
     // pictures carry: a new seq (before: none until the next event).
     let (mut s, h0, cat) = quiet();
     assert_eq!((head(&h0, "unseen"), head(&h0, "alerts").as_array().map(Vec::len)), (serde_json::json!(1), Some(1)));
-    s.e.seen(0, 21_000 * NS_PER_MS);
-    let h1 = head_changed(&mut s, 0, &h0, 21_000);
+    s.e.seen(0, 51_000 * NS_PER_MS);
+    let h1 = head_changed(&mut s, 0, &h0, 51_000);
     assert_eq!((head(&h1, "unseen"), head(&h1, "alerts").as_array().map(Vec::len)), (serde_json::json!(0), Some(1)));
     let cap = crate::space::ALERTS_CAP;
     for i in 0..(cap as i64 + 5) {
-        s.e.seen(0, (40_000 + i * 10) * NS_PER_MS);
-        s.open(40_001 + i * 10, &cat, "/Users/o/.ssh/id_ed25519", false);
+        s.e.seen(0, (70_000 + i * 10) * NS_PER_MS);
+        s.open(70_001 + i * 10, &cat, "/Users/o/.ssh/id_ed25519", false);
     }
-    // Asked as serve asks between two upkeeps (every 10 s): its tick, then the answer.
-    s.e.tick(45_000 * NS_PER_MS);
-    let h2 = whole(&s.e.changes_line(0, 45_000 * NS_PER_MS, &[], None, None).unwrap());
+    // Asked as serve asks, its tick, then the answer, before an upkeep:
+    // (E10d) 30 s after the reads (to 72.04 s), when cat's last30 stopped
+    // moving on (with no upkeep since; serve's, every 10 s, would have cut
+    // the alerts by then).
+    s.e.tick(103_000 * NS_PER_MS);
+    let h2 = whole(&s.e.changes_line(0, 103_000 * NS_PER_MS, &[], None, None).unwrap());
     assert_eq!((head(&h2, "alerts").as_array().map(Vec::len), head(&h2, "unseen")), (Some(cap + 6), serde_json::json!(1)));
-    s.e.maintain(46_000 * NS_PER_MS);
-    let h3 = head_changed(&mut s, 0, &h2, 46_000);
+    s.e.maintain(104_000 * NS_PER_MS);
+    let h3 = head_changed(&mut s, 0, &h2, 104_000);
     let alerts = head(&h3, "alerts");
     assert_eq!((alerts.as_array().map(Vec::len), head(&h3, "unseen")), (Some(cap), serde_json::json!(1)));
-    assert_eq!(alerts[cap - 1]["at"], 40_001 + (cap as i64 + 4) * 10, "the newest kept");
+    assert_eq!(alerts[cap - 1]["at"], 70_001 + (cap as i64 + 4) * 10, "the newest kept");
 }
 
 #[test]
@@ -1287,39 +1297,39 @@ fn e10c_a_processs_tab_renamed_counts_a_new_seq_wherever_its_terminal_is() {
     let mut h = crate::rules_tests::herdr();
     h.terminals[0].tab = Some("work".into());
     s.e.apply_herdr(h.clone());
-    let h1 = head_changed(&mut s, 0, &h0, 21_000);
+    let h1 = head_changed(&mut s, 0, &h0, 51_000);
     assert_eq!((held_circle(&h1, "cat")["tab"].as_str(), held_circle(&h1, "cat")["agent"].as_str()), (Some("work"), Some("kiro")));
     h.terminals[0].agent = Some("claude".into());
     s.e.apply_herdr(h.clone());
-    let h2 = head_changed(&mut s, 0, &h1, 22_000);
+    let h2 = head_changed(&mut s, 0, &h1, 52_000);
     assert_eq!((held_circle(&h2, "cat")["agent"].as_str(), head(&h2, "space")["agents"].clone()), (Some("claude"), serde_json::json!(["claude"])));
     h.terminals[1].agent = Some("codex".into());
     s.e.apply_herdr(h.clone());
-    let h3 = head_changed(&mut s, 0, &h2, 22_500);
+    let h3 = head_changed(&mut s, 0, &h2, 52_500);
     assert_eq!(head(&h3, "space")["agents"], serde_json::json!(["claude", "codex"]), "t2's agent");
     h.terminals.remove(1);
     s.e.apply_herdr(h.clone());
-    let h4 = head_changed(&mut s, 0, &h3, 22_700);
+    let h4 = head_changed(&mut s, 0, &h3, 52_700);
     assert_eq!(head(&h4, "space")["agents"], serde_json::json!(["claude"]), "t2 closed");
     h.spaces.push(Space { id: "sp9".into(), name: "q".into(), folder: "/w/q".into(), key: "/w/q".into(), first: None, cwd: None, active: false, local: true, gone: false });
     h.terminals[0].space = Some(1);
     s.e.apply_herdr(h.clone());
-    let h5 = head_changed(&mut s, 0, &h4, 23_000);
+    let h5 = head_changed(&mut s, 0, &h4, 53_000);
     assert_eq!(head(&h5, "space")["agents"], serde_json::json!([]), "t1 is sp9's now");
     h.terminals[0].tab = Some("elsewhere".into());
     s.e.apply_herdr(h.clone());
-    let h6 = head_changed(&mut s, 0, &h5, 24_000);
+    let h6 = head_changed(&mut s, 0, &h5, 54_000);
     assert_eq!(held_circle(&h6, "cat")["tab"], "elsewhere");
     h.spaces[0].name = "p2".into();
     s.e.apply_herdr(h.clone());
-    let h7 = head_changed(&mut s, 0, &h6, 25_000);
+    let h7 = head_changed(&mut s, 0, &h6, 55_000);
     assert_eq!(head(&h7, "space")["name"], "p2");
     h.terminals.push(Terminal { address: "t9".into(), shell: 90, foreground: None, space: Some(1), tab: Some("x".into()), agent: None, created_ms: 9, gone: false });
     s.e.apply_herdr(h.clone());
-    s.e.tick(26_000 * NS_PER_MS);
+    s.e.tick(56_000 * NS_PER_MS);
     h.terminals[1].tab = Some("y".into());
     s.e.apply_herdr(h);
-    s.e.tick(27_000 * NS_PER_MS);
+    s.e.tick(57_000 * NS_PER_MS);
     assert_eq!(s.e.watched(0).unwrap().seq, h7.seq, "a terminal none of its processes is in: no seq");
 }
 
@@ -1343,24 +1353,26 @@ fn e10c_whole_macs_process_tab_renamed_counts_a_new_seq() {
     let mut s = S::with(e);
     let cat = family(&mut s, "cat");
     s.open(10, &cat, "/w/p/src/a.rs", false);
-    let m0 = whole(&ask_space(&mut s, 1, 100, None));
+    // (E10d) Asked from 30 s after the read on (cat's last30 moves on until
+    // then, a seq each second, in both records), so 30 s later than E10c.
+    let m0 = whole(&ask_space(&mut s, 1, 30_100, None));
     assert_eq!(held_circle(&m0, "cat")["tab"], "1");
-    let p0 = whole(&ask_space(&mut s, 0, 100, None));
-    let q = parse(&ask_space(&mut s, 1, 20_100, Some(m0.seq)));
+    let p0 = whole(&ask_space(&mut s, 0, 30_100, None));
+    let q = parse(&ask_space(&mut s, 1, 50_100, Some(m0.seq)));
     assert_eq!((q["kind"].as_str(), q["seq"].as_u64()), (Some("changes"), Some(m0.seq)), "quiet");
     h.terminals[0].tab = Some("work".into());
     s.e.apply_herdr(h.clone());
-    let m1 = head_changed(&mut s, 1, &m0, 21_000);
+    let m1 = head_changed(&mut s, 1, &m0, 51_000);
     assert_eq!(held_circle(&m1, "cat")["tab"], "work");
     assert_eq!(s.e.watched(0).unwrap().seq, p0.seq + 1, "sp1's too");
     s.e.set_tracked(Vec::new());
-    s.e.tick(22_000 * NS_PER_MS);
-    let m2 = whole(&ask_space(&mut s, 1, 22_000, None));
+    s.e.tick(52_000 * NS_PER_MS);
+    let m2 = whole(&ask_space(&mut s, 1, 52_000, None));
     h.terminals[0].tab = Some("later".into());
     s.e.apply_herdr(h);
-    s.e.tick(23_000 * NS_PER_MS);
+    s.e.tick(53_000 * NS_PER_MS);
     assert_eq!(s.e.watched(1).unwrap().seq, m2.seq, "kept as it was: no seq");
-    assert_eq!(held_circle(&whole(&ask_space(&mut s, 1, 24_000, None)), "cat")["tab"], "work");
+    assert_eq!(held_circle(&whole(&ask_space(&mut s, 1, 54_000, None)), "cat")["tab"], "work");
 }
 
 #[test]
@@ -1373,15 +1385,15 @@ fn e10c_missed_events_count_a_new_seq() {
     let (mut s, h0, _) = quiet();
     assert_eq!(head(&h0, "missed"), 0);
     s.e.missed += 3;
-    let h1 = head_changed(&mut s, 0, &h0, 21_000);
+    let h1 = head_changed(&mut s, 0, &h0, 51_000);
     assert_eq!(head(&h1, "missed"), 3);
     s.e.missed += 2;
-    let h2 = head_changed(&mut s, 0, &h1, 22_000);
+    let h2 = head_changed(&mut s, 0, &h1, 52_000);
     assert_eq!(head(&h2, "missed"), 5);
-    s.e.open(0, 23_000 * NS_PER_MS);
-    let h3 = head_changed(&mut s, 0, &h2, 23_000);
+    s.e.open(0, 53_000 * NS_PER_MS);
+    let h3 = head_changed(&mut s, 0, &h2, 53_000);
     assert_eq!(head(&h3, "missed"), 0);
-    s.e.tick(24_000 * NS_PER_MS);
+    s.e.tick(54_000 * NS_PER_MS);
     assert_eq!(s.e.watched(0).unwrap().seq, h3.seq, "nothing new: no seq");
 }
 
@@ -1482,7 +1494,12 @@ fn e10c_after_a_quiet_spell_past_the_35_minute_window_a_caller_gets_the_whole_pi
     let c1 = s.changes(61_200, Some(h0.seq));
     assert_eq!(set_and_gone(&c1), (vec!["src/b.rs".to_string()], vec![]), "61 s on");
     let h1 = apply(&h0, &c1);
-    let mut t = 61_200;
+    // (E10d) b.rs's read moves cat's last30 on each second for 30 s, a seq
+    // each: the caller holds the picture after them, nothing else in it new.
+    let c1q = s.changes(92_200, Some(h1.seq));
+    assert_eq!(set_and_gone(&c1q), (Vec::<String>::new(), Vec::<String>::new()), "92 s on");
+    let h1 = apply(&h1, &c1q);
+    let mut t = 92_200;
     while t < 61_200 + 36 * 60_000 {
         t += 60_000;
         let q = parse(&s.changes(t, Some(h1.seq)));
@@ -1566,14 +1583,19 @@ fn e10c_a_quiet_space_keeps_only_what_its_newest_needs_and_gives_back_a_bursts_r
     };
     let (peak, room) = series(&s);
     assert!(peak.1 >= 3_000 && room >= 6_000, "the burst: {peak:?}, {room} slots");
-    let newest = c.held.last().unwrap().0.clone();
+    // (E10d) rm's last30 moves on until 30 s after its last touch: the
+    // first ask after the burst gets one more seq (applied: the caller
+    // follows), and the quiet spell runs from there, so five asks.
+    let mut newest = c.held.last().unwrap().0.clone();
     let mut t = T0 + 13_500;
-    for _ in 0..4 {
+    for _ in 0..5 {
         t += 20_000;
-        assert_eq!(parse(&s.changes(t, Some(newest.seq)))["kind"], "changes", "the newest stays a base");
+        let a = s.changes(t, Some(newest.seq));
+        assert_eq!(parse(&a)["kind"], "changes", "the newest stays a base");
+        newest = apply(&newest, &a);
     }
     let (kept, slots) = series(&s);
-    assert_eq!((kept.1, kept.2), (0, 1), "80 s on, the newest alone: {kept:?}");
+    assert_eq!((kept.1, kept.2), (0, 1), "the newest alone 80 s after it came: {kept:?}");
     assert!(kept.0 < 10 && slots < 200, "{kept:?}, {slots} slots (the burst's {room})");
     assert_eq!(parse(&s.changes(t, Some(c.held[0].0.seq)))["kind"], "picture");
 }
@@ -1642,9 +1664,9 @@ fn e10c_cost_of_a_tick() {
 /// serve's step for a `--changes` caller waiting on space 0 after `h`'s
 /// seq, at `ms`: the tick, then, if the seq moved, its answer (serve
 /// answers it then), checked as head_changed checks one: changes that,
-/// applied, give the whole picture of now. The picture held after, or None
-/// (still waiting).
-fn answered(s: &mut S, h: &Held, ms: i64) -> Option<Held> {
+/// applied, give the whole picture of now. The picture held after and the
+/// answer, or None (still waiting).
+fn answered(s: &mut S, h: &Held, ms: i64) -> Option<(Held, serde_json::Map<String, Value>)> {
     s.e.tick(ms * NS_PER_MS);
     if s.e.watched(0).unwrap().seq == h.seq {
         return None;
@@ -1652,7 +1674,7 @@ fn answered(s: &mut S, h: &Held, ms: i64) -> Option<Held> {
     let c = s.e.changes_line(0, ms * NS_PER_MS, &[], Some(h.seq), None).unwrap();
     let held = apply(h, &c);
     assert_eq!(held, whole(&whole_line(&s.e, 0, &[], Some(h.seq))), "applied at {ms} ms: the whole picture");
-    Some(held)
+    Some((held, parse(&c)))
 }
 
 /// A space where cat read src/a.rs at 10 ms, as a caller holds it 40 s on,
@@ -1684,7 +1706,7 @@ fn e10d_missed_growing_at_every_tick_counts_a_seq_at_most_once_a_second() {
         if k <= 50 {
             s.e.missed += 1;
         }
-        if let Some(n) = answered(&mut s, &h, ms) {
+        if let Some((n, _)) = answered(&mut s, &h, ms) {
             moved.push((ms, head(&n, "missed").as_u64().unwrap()));
             h = n;
         }
@@ -1692,7 +1714,14 @@ fn e10d_missed_growing_at_every_tick_counts_a_seq_at_most_once_a_second() {
     assert_eq!(moved, [(40_100, 1), (41_100, 11), (42_100, 21), (43_100, 31), (44_100, 41), (45_100, 50)]);
     // Once more, after a quiet spell: at once.
     s.e.missed += 4;
-    assert_eq!(answered(&mut s, &h, 60_000).map(|n| head(&n, "missed")), Some(serde_json::json!(54)));
+    let (h, _) = answered(&mut s, &h, 60_000).expect("missed again: a seq at once");
+    assert_eq!(head(&h, "missed"), 54);
+    // The monitor opened half a second on: its pictures say 0 from there,
+    // and that 0 isn't counted again a second on.
+    s.e.open(0, 60_500 * NS_PER_MS);
+    let (h, _) = answered(&mut s, &h, 60_500).expect("opened: a seq");
+    assert_eq!(head(&h, "missed"), 0);
+    assert!(answered(&mut s, &h, 61_600).is_none(), "nothing new a second on");
 }
 
 #[test]
@@ -1718,6 +1747,11 @@ fn e10d_closed_terminals_cost_a_tick_no_more() {
         best
     };
     let seq = |s: &S| s.e.watched(0).unwrap().seq;
+    // Herdr read again, nothing new: no seq.
+    let s0 = seq(&s);
+    s.e.apply_herdr(crate::rules_tests::herdr());
+    s.e.tick(40_050 * NS_PER_MS);
+    assert_eq!(seq(&s), s0, "Herdr as it was");
     let none = quickest(&mut s, 40_100);
     let mut h = crate::rules_tests::herdr();
     let open = h.terminals.clone();
@@ -1739,6 +1773,121 @@ fn e10d_closed_terminals_cost_a_tick_no_more() {
     s.e.tick(83_000 * NS_PER_MS);
     assert_eq!(seq(&s), s0 + 3, "c7 back, running an agent");
     assert!(s.pic(83_000)["space"]["agents"].as_array().unwrap().iter().any(|a| a == "codex"));
+}
+
+#[test]
+fn e10d_a_process_that_read_40_files_then_went_quiet_shows_its_last30_empty_31_s_on() {
+    // (The review of E10c, its finding 3) cat reads 40 files in 2 s (20 in
+    // its second 0, 20 in second 1), then nothing. Its last30, the reads in
+    // each of the last 30 seconds, moves on with time alone, so it counts a
+    // seq at each second while a touch is in it: the waiting caller is
+    // answered each second, its buckets one further on and nothing else new
+    // (no entry set or gone), until 31 s on, when they're empty; then
+    // nothing more. Before: the caller held the 2 s picture (all 40 reads
+    // in its last 2 seconds, "busiest" ranking cat first) until the next
+    // change, none here.
+    let files: Vec<String> = (0..40).map(|i| format!("src/f{i:02}.rs")).collect();
+    let mut s = listed(&files.iter().map(String::as_str).collect::<Vec<_>>());
+    let cat = family(&mut s, "cat");
+    for (i, f) in files.iter().enumerate() {
+        s.open(10 + i as i64 * 50, &cat, &format!("/w/p/{f}"), false);
+    }
+    let reads = |h: &Held| -> Vec<u64> { held_circle(h, "cat")["last30"]["read"].as_array().unwrap().iter().map(|n| n.as_u64().unwrap()).collect() };
+    // At second k the reads of second s sit in bucket 29 - (k - s).
+    let want = |k: i64| -> Vec<u64> { (0..30i64).map(|b| 20 * [0i64, 1].iter().filter(|&&s| 29 - (k - s) == b).count() as u64).collect() };
+    let mut h = whole(&s.changes(2_000, None));
+    assert_eq!(reads(&h), want(2));
+    let mut moved = Vec::new();
+    for k in 1..=600 {
+        let ms = 2_000 + k * 100;
+        if let Some((n, m)) = answered(&mut s, &h, ms) {
+            assert_eq!(reads(&n), want(ms / 1_000), "at {ms} ms");
+            for key in LISTS {
+                assert_eq!(m[key], serde_json::json!({"set": [], "gone": []}), "{key} at {ms} ms");
+            }
+            moved.push(ms);
+            h = n;
+        }
+    }
+    assert_eq!(moved, (3..=31).map(|k| k * 1_000).collect::<Vec<i64>>(), "a seq each second, the last at 31 s");
+    assert!(reads(&h).iter().all(|&n| n == 0), "{:?}", reads(&h));
+}
+
+#[test]
+fn e10d_a_circles_count_drops_5_s_after_its_process_ends() {
+    // (The review of E10c, its finding 3) A circle's count is its programs
+    // running or ended in the last 5 s (KEEP_NS). Two cats of Kiro's share
+    // a circle; one ends at 40 s, the other at 42 s. The count drops to 1
+    // just past 45 s and to 0 just past 47 s (the circle stays: its boxes
+    // name it), each a seq with the waiting caller answered at serve's next
+    // tick, 0.1 s on; nothing more after. Before: it stayed 2 until the
+    // next change, none here.
+    use crate::rules_tests::proc;
+    let mut s = listed(&["src/a.rs", "src/b.rs"]);
+    let cat = family(&mut s, "cat");
+    let cat2 = proc(12, 10, "/bin/zsh");
+    s.fork(4, &proc(10, 1, "/bin/zsh"), &cat2);
+    s.exec(5, &cat2, "/usr/bin/cat", &["cat"]);
+    let cat2 = proc(12, 10, "/usr/bin/cat");
+    s.open(10, &cat, "/w/p/src/a.rs", false);
+    s.open(11, &cat2, "/w/p/src/b.rs", false);
+    let circle = |h: &Held| {
+        let c = held_circle(h, "cat");
+        (c["count"].as_u64().unwrap(), c["running"].as_bool().unwrap())
+    };
+    let mut h = whole(&s.changes(39_000, None));
+    assert_eq!(circle(&h), (2, true));
+    let mut moved = Vec::new();
+    for k in 1..=210 {
+        let ms = 39_000 + k * 100;
+        match ms {
+            40_000 => s.exit(ms, &cat2),
+            42_000 => s.exit(ms, &cat),
+            _ => {}
+        }
+        if let Some((n, _)) = answered(&mut s, &h, ms) {
+            moved.push((ms, circle(&n)));
+            h = n;
+        }
+    }
+    assert_eq!(moved, [(40_000, (2, true)), (42_000, (2, false)), (45_100, (1, false)), (47_100, (0, false))]);
+}
+
+#[test]
+fn e10d_live_time_alone_counts_after_a_close_and_on_a_wall_clock_stepped_back() {
+    // Live (serve), the seq counts on the wall clock. cat reads a.rs at 10 h
+    // and the monitor closes 50 ms on (serve's answer_closed counts it at
+    // once, count_now): cat's last30 moves on a second later all the same.
+    // Then the clock steps back an hour (an NTP correction): that next
+    // second was worked out on the old clock, an hour on now, so the step
+    // counts a seq at once and the next comes a second on, on the new
+    // clock. And the events missed, counted last at 10 h, count at once
+    // when they change after the step (else they'd wait the hour).
+    let mut e = crate::rules_tests::engine();
+    e.live = true;
+    let mut s = S::with(e);
+    let cat = family(&mut s, "cat");
+    let seq = |s: &S| s.e.watched[0].seq;
+    let hour = 3_600_000;
+    let t = 10 * hour;
+    s.e.tick((t - 100) * NS_PER_MS);
+    s.open(t, &cat, "/w/p/src/a.rs", false);
+    s.e.missed += 1;
+    s.e.count_now(0, (t + 50) * NS_PER_MS);
+    let a = seq(&s);
+    s.e.tick((t + 900) * NS_PER_MS);
+    assert_eq!(seq(&s), a, "nothing new within the second");
+    s.e.tick((t + 1_000) * NS_PER_MS);
+    assert_eq!(seq(&s), a + 1, "last30 a second on, after a close");
+    s.e.tick((t - hour) * NS_PER_MS);
+    assert_eq!(seq(&s), a + 2, "the clock stepped back: at once");
+    s.e.tick((t - hour + 900) * NS_PER_MS);
+    assert_eq!(seq(&s), a + 2);
+    s.e.tick((t - hour + 1_000) * NS_PER_MS);
+    assert_eq!(seq(&s), a + 3, "a second on, on the new clock");
+    s.e.missed += 1;
+    s.e.tick((t - hour + 1_100) * NS_PER_MS);
+    assert_eq!(seq(&s), a + 4, "missed after the step: at once");
 }
 
 #[test]
