@@ -218,16 +218,39 @@ if (on()) {
   assert(chev && opv(chev, "text_color") === LK.DEAD_NAME, `its chevron › kept, gray (${chev && opv(chev, "text_color")})`);
   assert(fold && opv(fold, "text_color") === TD.LIST_GRAY_ICON, `its folder icon a little dimmer (${fold && opv(fold, "text_color")})`);
   // (d) the +N pill as video 24's: raised fill, the frames' line, the count muted with its separators, at the row's end.
+  // ((FINAL, FIXF-2's item 18) re-aimed: a gray row in the list draws its name alone, as the videos do then (video 35 at
+  // 25 s), its count kept in T2's model; the pill is checked on a live folder closed by hand: target/debug/ with deps/
+  // written again and a new file beside it, closed, its 1,235 live entries.)
   const big = kids().find(r => r.key.endsWith("target/debug/deps"));
   assert(big?.gray && big.folded === 1234, `(target/debug/deps/ gray +${big?.folded})`);
-  const pill = walk(w.byId(`row:${big.key}`)).find(x => x.ops && (x.kids ?? []).some(k => typeof k === "string" && k === "+1,234"));
-  assert(pill, `its +N with its separator: +1,234 (${text(w.byId(`row:${big.key}`))})`);
+  const bigText = text(w.byId(`row:${big.key}`));
+  assert(!bigText.includes("+1,234") && !bigText.includes("+1234") && bigText.includes("deps"), `a gray row: its name alone, no +N pill (${bigText})`);
+  const xd = "target/debug/x.d", again = [...files.filter(p => p.startsWith("target/")), xd];
+  const cg4 = { ...live1, files: [...live1.files.filter(f => !again.includes(f[0])), ...again.map((p, i) => [p, 1, at + 41_000 + (i % 300)])] };
+  const f4 = [...f1.filter(f => !again.includes(f.path)), ...again.map((p, i) => file(p, [["cg2", "write", 1, at + 41_000 + (i % 300)]]))];
+  w.core.push(picOf(at + 41_500, [cg4], f4, { seq: 4 }));
+  await w.frame(100); await w.frame(); await settle(w);
+  const xdKey = m.L.rowOf.get(xd) ?? m.L.rowOf.get(`${SPF}/${xd}`), tdKey = xdKey != null ? m.L.row.get(xdKey)?.parent ?? null : null;
+  assert(tdKey != null && !m.L.row.get(tdKey)?.gray, `(target/debug/ live with ${xd}: ${tdKey}; ${[...m.L.rowOf.keys()].filter(k => k.includes("x.d"))})`);
+  S.call(w.root, "event", cx => m.toggleRow(m.L.row.get(tdKey), cx)); await w.frame(); await w.frame(20);
+  const td = m.L.row.get(tdKey);
+  assert(td?.closed && !td.gray && td.folded === 1235, `(target/debug/ closed by hand, live: +${td?.folded})`);
+  const pill = walk(w.byId(`row:${td.key}`)).find(x => x.ops && (x.kids ?? []).some(k => typeof k === "string" && k === "+1,235"));
+  assert(pill, `its +N with its separator: +1,235 (${text(w.byId(`row:${td.key}`))})`);
   assert.equal(opv(pill, "bg"), LK.RAISED, "the pill's fill raised green-dark (video 24)");
   assert.equal(opv(pill, "border_color"), LK.FRAME_STROKE, "its line the frames'");
   assert.equal(opv(pill, "text_color"), LK.MUTED, "its count muted");
-  assert(near(opv(pill, "right"), 8 * m.geo.text, 0.01), `at the row's right end (no kind icon on a gray row): right ${opv(pill, "right")}`);
+  // (A live folder's row carries its kind icon at its right end: the pill left of it, as a row with one; a gray row had
+  // none and put its pill at the end.)
+  assert(TD.kindIcon(td) && near(opv(pill, "right"), 34 * m.geo.text, 0.01), `left of its kind icon: right ${opv(pill, "right")}`);
+  // (The space's folder row, plain (no kind icon drawn), closed by hand: its pill at the row's very end.)
+  S.call(w.root, "event", cx => m.toggleRow(m.L.row.get(td.key), cx)); await w.frame(); await w.frame(20);
+  const spKey = m.L.rows.find(r => r.space != null).key;
+  S.call(w.root, "event", cx => m.toggleRow(m.L.row.get(spKey), cx)); await w.frame(); await w.frame(20);
+  const spr = m.L.row.get(spKey), spPill = walk(w.byId(`row:${spKey}`)).find(x => x.ops && (x.kids ?? []).some(k => typeof k === "string" && /^\+\d{1,3}(,\d{3})*$/.test(k)));
+  assert(spr.closed && spr.folded > 0 && spPill && near(opv(spPill, "right"), 8 * m.geo.text, 0.01), `the space's row closed by hand, no kind icon drawn: its pill at the end (+${spr.folded}: right ${spPill && opv(spPill, "right")}, ${text(w.byId(`row:${spKey}`))})`);
   noErrors(w);
-  pass("(item 4) rows kept from the past: the videos' plain gray (#1d201f, #3a3f3d 1.3 px, gray name, a dimmer icon, the chevron kept in gray); after a folder's live rows and by name, folders and files mixed, as real-wide 16 and 26 s and 36 at 26 s; their +N in video 24's pill (raised, the frames' line, muted, +1,234) at the row's end");
+  pass("(item 4) rows kept from the past: the videos' plain gray (#1d201f, #3a3f3d 1.3 px, gray name, a dimmer icon, the chevron kept in gray); after a folder's live rows and by name, folders and files mixed, as real-wide 16 and 26 s and 36 at 26 s; a gray row's name alone, no +N (video 35 at 25 s); the +N in video 24's pill (raised, the frames' line, muted, +1,235) on a live folder closed by hand, left of its kind icon, and at the very end of the space's plain row");
 }
 
 // ---- 5. (item 5; real-wide at 4 s, 28 at 17 s; look/w-t3-whole.png) the tree's width at wide as the video's (its rows at

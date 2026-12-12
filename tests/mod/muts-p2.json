@@ -108,10 +108,10 @@
   "|| r.depth === 0 };"
  ],
  [
-  "P2-18 a fold's count again in a +N pill",
+  "P2-18 a fold's count again in a +N pill ((FINAL) re-aimed: item 18's gray rows in the condition)",
   "treedraw.js",
-  "if (r.folded > 0 && V.small && !fold) {",
-  "if (r.folded > 0 && V.small) {"
+  "if (r.folded > 0 && V.small && !fold && !(V.list && r.gray)) {",
+  "if (r.folded > 0 && V.small && !(V.list && r.gray)) {"
  ],
  [
   "P2-19 a fold's meter thin",
