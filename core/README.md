@@ -212,6 +212,14 @@ open at once).
   alone counts too, at its moment: each circle's `last30` moves on a second at each whole
   second while a touch is in it (so a seq each second for the 30 s after the record's newest
   touch, then none), and a circle's count drops a process 5 s after it ended (a seq then).
+  After a wall clock stepped back (an NTP step, a VM snapshot), the touches before the step are
+  ahead of the clock, out of `last30` until it comes to them: while the newest is more than
+  30 s ahead, a seq comes each second while a touch is in `last30` and at the second the next
+  one ahead comes back into it, none in between (an hour back: none for the hour); 30 s ahead
+  or less, a seq each second until the newest is 30 s old, as before. A step taken while nothing
+  was due (no touch in the 30 s before it, no process end in the 5 s) counts no seq of its own:
+  the touches it brings back into `last30`, or that come back later, show from the next seq
+  counted for another reason and move on from there.
   Two don't count at their moment: a touch past the 35-minute window counts none (the monitor
   ages its rows on its own clock), and a deleted file's box past its 10 s counts at serve's
   next upkeep (10 s late at most).
