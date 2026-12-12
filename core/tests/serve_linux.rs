@@ -9,7 +9,16 @@
 //! - closing the monitor removes the want file, then closes the read end
 //!   (the watcher's next write gets SIGPIPE: no reader);
 //! - `show.others` makes `want-others` while a watcher is wanted;
-//! - TERM removes every want file.
+//! - TERM removes every want file;
+//! - a closed kind opens again only once its run's MainPID changed (one that
+//!   can't be read is no answer: 3 s), at most 5 times a minute;
+//! - a read end that went to a run past its header (beats, no header) is
+//!   closed again; a want file taken away is made again;
+//! - a run in the other wide mode is switched twice at most, then said;
+//! - doctor's self-test through serve, by watcher (attached or not, when).
+//! On Linux serve reads the boot and wall clocks itself (bt.rs own_clock),
+//! so the lines' boot times are the real CLOCK_BOOTTIME's; elsewhere a
+//! made-up one, through the header's wall time.
 use comet_core::temp::TempDir;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -18,12 +27,40 @@ use std::time::{Duration, Instant};
 
 const BIN: &str = env!("CARGO_BIN_EXE_comet-core");
 const SHELL: i32 = 4242;
-/// The made-up boot clock's reading at the header.
-const BOOT0: i64 = 900_000_000_000;
 
 fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64
 }
+
+fn now_ns() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos() as i64
+}
+
+/// The boot clock: CLOCK_BOOTTIME on Linux (serve reads it too), else a made-up one.
+fn boot_ns() -> i64 {
+    #[cfg(target_os = "linux")]
+    {
+        #[repr(C)]
+        struct Ts {
+            s: i64,
+            ns: i64,
+        }
+        extern "C" {
+            fn clock_gettime(clock: i32, ts: *mut Ts) -> i32;
+        }
+        let mut ts = Ts { s: 0, ns: 0 };
+        // SAFETY: clock_gettime writes only the struct it's given.
+        assert_eq!(unsafe { clock_gettime(7, &mut ts) }, 0);
+        ts.s * 1_000_000_000 + ts.ns
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        900_000_000_000 + (now_ns() - *START.get_or_init(now_ns))
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+static START: std::sync::OnceLock<i64> = std::sync::OnceLock::new();
 
 fn chmod(p: &Path, mode: u32) {
     use std::os::unix::fs::PermissionsExt;
@@ -54,10 +91,13 @@ struct Fake {
     root: PathBuf,
     run: PathBuf,
     proj: PathBuf,
-    /// The wall clock at BOOT0.
+    /// The boot clock when the fake was made, and the wall clock then.
+    boot0: i64,
     wall0: i64,
     seq: u64,
     serve: Option<Child>,
+    /// More of serve's environment (a test's own timings).
+    env: Vec<(&'static str, String)>,
 }
 
 impl Fake {
@@ -80,8 +120,18 @@ impl Fake {
         );
         std::fs::write(bin.join("hc"), hc).unwrap();
         std::fs::write(bin.join("herdr-app"), format!("#!/bin/sh\n[ \"$1\" = ls ] && exec cat \"{h}/ls.json\"\nexit 2\n")).unwrap();
-        // systemd's MainPID of a kind's unit: none here (serve waits out a closed run 1.5 s).
-        std::fs::write(bin.join("systemctl"), "#!/bin/sh\necho 0\n").unwrap();
+        // systemd's MainPID of a kind's unit (`show -p MainPID --value`): the
+        // test's `sysd/mainpid` says FIRST and LATER (a number, or `fail`):
+        // the first call since `sysd/calls` went answers FIRST, the rest
+        // LATER. None by default (0: serve waits out a closed run 1.5 s).
+        let sysd = root.join("sysd");
+        std::fs::create_dir_all(&sysd).unwrap();
+        let d = sysd.display();
+        std::fs::write(
+            bin.join("systemctl"),
+            format!("#!/bin/sh\nn=$(($(cat \"{d}/calls\" 2>/dev/null || echo 0) + 1)); echo $n > \"{d}/calls\"\nset -- $(cat \"{d}/mainpid\" 2>/dev/null || echo 0 0)\nv=$1; [ $n -gt 1 ] && v=$2\n[ \"$v\" = fail ] && exit 1\necho \"$v\"\n"),
+        )
+        .unwrap();
         for p in ["hc", "herdr-app", "systemctl"] {
             chmod(&bin.join(p), 0o755);
             let _ = Command::new(bin.join(p)).arg("ls").stdout(Stdio::null()).stderr(Stdio::null()).status();
@@ -94,7 +144,8 @@ impl Fake {
         let snap = json!({"channel": null, "seq": 0, "terminals": [
             {"address": "t1", "pid": SHELL, "labels": {"herdr.space": "sp1", "herdr.tab": "tb1"}, "created_ms": created, "state": "live"}]});
         std::fs::write(herdr.join("snapshot.json"), format!("{snap}\n")).unwrap();
-        Fake { _dir: dir, root, run, proj, wall0: now_ms() * 1_000_000, seq: 0, serve: None }
+        let (boot0, wall0) = (boot_ns(), now_ns());
+        Fake { _dir: dir, root, run, proj, boot0, wall0, seq: 0, serve: None, env: Vec::new() }
     }
 
     fn command(&self, args: &[&str]) -> Command {
@@ -110,6 +161,9 @@ impl Fake {
             .env("COMET_HERDR_APP", self.root.join("bin/herdr-app"))
             .env("COMET_SYSTEMCTL", self.root.join("bin/systemctl"))
             .env("COMET_IDLE_MS", "600000");
+        for (k, v) in &self.env {
+            c.env(k, v);
+        }
         c
     }
 
@@ -133,28 +187,63 @@ impl Fake {
         self.run.join("user").join(format!("want-{kind}"))
     }
 
-    /// The wall clock's nanoseconds at boot time `b` (the made-up boot clock).
+    /// The wall clock's nanoseconds at boot time `b`.
     fn wall(&self, b: i64) -> i64 {
-        self.wall0 + (b - BOOT0)
+        self.wall0 + (b - self.boot0)
+    }
+
+    /// A wall time as bpftrace prints it (`%f%z`: microseconds, +0000).
+    fn wall_text(&self, b: i64) -> String {
+        let t = comet_core::time::fmt_ms(self.wall(b) / 1_000_000);
+        format!("{}000+0000", &t[..t.len() - 1])
+    }
+
+    /// A run's header, the boot clock now (`wide` its wide mode).
+    fn header_wide(&self, kind: &str, wide: bool) -> String {
+        let b = boot_ns();
+        format!("# comet 1 kind={kind} uid={} wide={} boot_ns={b} wall={}\n", comet_core::paths::current_uid(), wide as u8, self.wall_text(b))
     }
 
     fn header(&self, kind: &str) -> String {
-        let t = comet_core::time::fmt_ms(self.wall0 / 1_000_000);
-        // bpftrace's %z (+0000), microseconds.
-        let wall = format!("{}{}+0000", &t[..t.len() - 1], "000");
-        format!("# comet 1 kind={kind} uid={} wide=0 boot_ns={BOOT0} wall={wall}\n", comet_core::paths::current_uid())
+        self.header_wide(kind, false)
     }
 
+    fn beat(&self) -> String {
+        let b = boot_ns();
+        format!("# h boot_ns={b} wall={}\n", self.wall_text(b))
+    }
+
+    /// An event line at the boot clock now.
     fn line(&mut self, k: char, pid: i32, start: i64, ppid: i32, rest: &str) -> String {
         self.seq += 1;
         let uid = comet_core::paths::current_uid();
-        format!("{k} 0 {} {} {pid} {start} {ppid} {uid} {uid} {uid} 4:prog {rest}\n", self.seq, BOOT0 + 1_000_000 * self.seq as i64)
+        format!("{k} 0 {} {} {pid} {start} {ppid} {uid} {uid} {uid} 4:prog {rest}\n", self.seq, boot_ns())
     }
 
     fn write(&self, pipe: &str, text: &str) {
+        assert!(self.try_write(pipe, text), "{pipe} has no reader");
+    }
+
+    /// Writes when the pipe has a reader (never waiting for one): false when it hasn't.
+    fn try_write(&self, pipe: &str, text: &str) -> bool {
         use std::io::Write;
-        let mut w = std::fs::OpenOptions::new().write(true).open(self.run.join(pipe)).unwrap();
-        w.write_all(text.as_bytes()).unwrap();
+        use std::os::unix::fs::OpenOptionsExt;
+        let nonblock = if cfg!(target_os = "macos") { 0x0004 } else { 0o4000 };
+        match std::fs::OpenOptions::new().write(true).custom_flags(nonblock).open(self.run.join(pipe)) {
+            Ok(mut w) => w.write_all(text.as_bytes()).is_ok(),
+            Err(_) => false,
+        }
+    }
+
+    /// The fake systemctl's MainPID answers from now on: FIRST, then LATER.
+    fn mainpid(&self, first: &str, later: &str) {
+        let _ = std::fs::remove_file(self.root.join("sysd/calls"));
+        std::fs::write(self.root.join("sysd/mainpid"), format!("{first} {later}\n")).unwrap();
+    }
+
+    fn status_of(&self, kind: &str) -> Value {
+        let st = self.run_ok(&["status"]);
+        st["kinds"].as_array().unwrap().iter().find(|k| k["kind"] == kind).unwrap().clone()
     }
 
     fn stop(&mut self) {
@@ -184,11 +273,13 @@ impl Drop for Fake {
 #[test]
 fn linux_pipes_open_only_while_wanted_and_close_to_stop() {
     let mut f = Fake::new("serve-linux");
-    // A want file a dead serve left.
+    // Want files a dead serve left: a plain one, and a link (systemd's
+    // PathExists follows it) to a file that's there.
     std::fs::write(f.want("events"), "").unwrap();
-    std::fs::write(f.want("others"), "").unwrap();
+    std::os::unix::fs::symlink(f.proj.join("src/a.rs"), f.want("others")).unwrap();
+    let gone = |p: PathBuf| std::fs::symlink_metadata(p).is_err();
     f.start();
-    wait_for("stale want files gone", Duration::from_secs(5), || !f.want("events").exists() && !f.want("others").exists());
+    wait_for("stale want files gone", Duration::from_secs(5), || gone(f.want("events")) && gone(f.want("others")));
     // Nothing wanted: no pipe opened, no want file.
     std::thread::sleep(Duration::from_millis(600));
     for k in ["events", "close", "readdir", "stat"] {
@@ -205,13 +296,14 @@ fn linux_pipes_open_only_while_wanted_and_close_to_stop() {
     assert!(!f.want("others").exists(), "show.others is off");
 
     // The watcher's lines: the shell forks a program that opens a file whose name holds a newline.
-    let shell_start = BOOT0 - 30_000_000_000;
-    let kid = BOOT0 - 1_000_000_000;
+    let shell_start = f.boot0 - 30_000_000_000;
+    let kid = f.boot0 - 1_000_000_000;
     let path = format!("{}/src/new\nname.rs", f.proj.display());
     let mut text = String::from("a warning before the header\n");
     text += &f.header("events");
     text += &f.line('f', SHELL, shell_start, 1, &format!("4243 {kid} {SHELL}"));
     text += &f.line('x', 4243, kid, SHELL, &format!("1 {} 1 4 \\x63\\x61\\x74\\x00", s("/usr/bin/cat")));
+    let at_line = boot_ns();
     text += &f.line('o', 4243, kid, SHELL, &format!("6 100644 {}", s(&path)));
     text += &f.line('o', 4243, kid, SHELL, &format!("1 100644 {}", s(&format!("{}/src/a.rs", f.proj.display()))));
     f.write("events.pipe", &text);
@@ -223,9 +315,9 @@ fn linux_pipes_open_only_while_wanted_and_close_to_stop() {
     let newf = pic["files"].as_array().unwrap().iter().find(|x| x["path"] == "src/new\nname.rs").unwrap();
     assert_eq!(newf["did"], "new", "{newf}");
     assert!(newf["who"][0][0].as_str().unwrap().ends_with("/cat"), "{newf}");
-    // Its time is the wall clock's (boot time through the header).
+    // Its time is the wall clock's (its boot time through the clocks' offset).
     let at = newf["last"].as_i64().unwrap();
-    assert!((at - f.wall(BOOT0 + 3_000_000) / 1_000_000).abs() <= 1, "{at}");
+    assert!((at - f.wall(at_line) / 1_000_000).abs() <= 2, "{at} {}", f.wall(at_line) / 1_000_000);
     let st = f.run_ok(&["status"]);
     let ev = st["kinds"].as_array().unwrap().iter().find(|k| k["kind"] == "events").unwrap().clone();
     assert_eq!(ev["lines"]["skipped"], 1, "{ev}");
@@ -247,4 +339,204 @@ fn linux_pipes_open_only_while_wanted_and_close_to_stop() {
     assert!(read_end(&f.run.join("events.pipe")));
     f.stop();
     assert!(!f.want("events").exists() && !f.want("others").exists(), "TERM removes the want files");
+}
+
+/// From the close of the monitor until serve reads events.pipe again (the
+/// monitor opened again at once), with the fake systemctl's MainPID answers.
+fn reopen_after(f: &Fake, first: &str, later: &str) -> Duration {
+    f.mainpid(first, later);
+    let t = Instant::now();
+    f.run_ok(&["close", "--space", "sp1"]);
+    wait_for("events.pipe closed", Duration::from_secs(5), || !read_end(&f.run.join("events.pipe")));
+    f.run_ok(&["open", "--space", "sp1"]);
+    wait_for("events.pipe read again", Duration::from_secs(8), || read_end(&f.run.join("events.pipe")));
+    t.elapsed()
+}
+
+#[test]
+fn a_closed_kind_opens_again_once_its_run_ended_and_five_times_a_minute_at_most() {
+    // Opening again before the old run ended would hand it a reader again.
+    let mut f = Fake::new("serve-linux-reopen");
+    f.start();
+    f.run_ok(&["open", "--space", "sp1"]);
+    wait_for("events.pipe read", Duration::from_secs(8), || read_end(&f.run.join("events.pipe")));
+    // MainPID changed: that run ended, opened again at once.
+    let quick = reopen_after(&f, "1234", "5678");
+    assert!(quick < Duration::from_millis(2_500), "{quick:?}");
+    // MainPID that can't be read after the close says nothing: the wait goes on (3 s).
+    let unread = reopen_after(&f, "1234", "fail");
+    assert!(unread >= Duration::from_millis(2_900), "{unread:?}");
+    // The same MainPID: the run goes on, 3 s at most.
+    let same = reopen_after(&f, "1234", "1234");
+    assert!(same >= Duration::from_millis(2_900), "{same:?}");
+    // The fifth open in a minute, then no sixth (systemd's start limit
+    // counts every start of the watcher's unit).
+    reopen_after(&f, "0", "0");
+    f.mainpid("0", "0");
+    f.run_ok(&["close", "--space", "sp1"]);
+    wait_for("events.pipe closed", Duration::from_secs(5), || !read_end(&f.run.join("events.pipe")));
+    f.run_ok(&["open", "--space", "sp1"]);
+    std::thread::sleep(Duration::from_millis(3_000));
+    assert!(!read_end(&f.run.join("events.pipe")), "a sixth open within a minute\n{}", f.log());
+    assert_eq!(f.status_of("events")["reading"], false);
+    f.stop();
+}
+
+#[test]
+fn a_read_end_given_to_a_run_past_its_header_is_closed_again() {
+    // The old run still had a reader (a reader thread held back, a MainPID
+    // read late): it never prints another header, so the new read end
+    // skips everything. Its beats with no header 3 s after the open give it
+    // away: closed again (the want file kept), it ends, and the next run's
+    // header comes to the next open.
+    let mut f = Fake::new("serve-linux-old-run");
+    f.start();
+    f.run_ok(&["open", "--space", "sp1"]);
+    wait_for("events.pipe read", Duration::from_secs(8), || read_end(&f.run.join("events.pipe")));
+    let t = Instant::now();
+    let mut closed = false;
+    while t.elapsed() < Duration::from_secs(6) {
+        if !f.try_write("events.pipe", &f.beat()) {
+            closed = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(300));
+    }
+    assert!(closed, "a read end with beats and no header kept\n{}", f.log());
+    assert!(t.elapsed() >= Duration::from_millis(2_500), "{:?}", t.elapsed());
+    assert!(f.want("events").exists(), "the want file stays: the next run starts");
+    // The next run's header comes to the next open, and its lines are read.
+    wait_for("events.pipe read again", Duration::from_secs(8), || read_end(&f.run.join("events.pipe")));
+    let mut text = f.header("events");
+    text += &f.line('o', 4243, f.boot0 - 1_000_000_000, SHELL, &format!("1 100644 {}", s(&format!("{}/src/a.rs", f.proj.display()))));
+    f.write("events.pipe", &text);
+    wait_for("its lines read", Duration::from_secs(5), || f.status_of("events")["lines"]["read"] == 1);
+    assert!(f.log().contains("closed again"), "{}", f.log());
+    // A want file taken away while wanted is made again, and counted.
+    std::fs::remove_file(f.want("events")).unwrap();
+    wait_for("want-events made again", Duration::from_secs(3), || f.want("events").exists());
+    assert_eq!(f.status_of("events")["remade"], 1);
+    f.stop();
+}
+
+#[test]
+fn a_run_in_the_other_wide_mode_is_switched_twice_at_most_then_said() {
+    // show.others off, the runs wide (a launcher that keeps an older
+    // want-others, say): switched (closed and opened again, the want file
+    // kept) twice, then kept, with a complaint, the time between counted missed.
+    let mut f = Fake::new("serve-linux-wide");
+    f.env.push(("COMET_WIDE_SWITCH_MS", "300".into()));
+    f.start();
+    f.run_ok(&["open", "--space", "sp1"]);
+    for n in 0..3 {
+        wait_for("events.pipe read", Duration::from_secs(8), || read_end(&f.run.join("events.pipe")));
+        let text = f.header_wide("events", true) + &f.beat();
+        f.write("events.pipe", &text);
+        if n < 2 {
+            wait_for("switched", Duration::from_secs(5), || !read_end(&f.run.join("events.pipe")));
+            assert!(f.want("events").exists(), "the want file stays");
+        }
+    }
+    std::thread::sleep(Duration::from_millis(1_500));
+    assert!(read_end(&f.run.join("events.pipe")), "the third run is kept\n{}", f.log());
+    let ev = f.status_of("events");
+    assert!(ev["complaint"]["message"].as_str().is_some_and(|m| m.contains("runs wide although show.others is off")), "{ev}");
+    assert!(ev["missed_ms"].as_u64().unwrap() >= 2 * 1_400, "the waits between are missed: {ev}");
+    // show.others changed: switched again (to a narrow run), the complaint gone.
+    f.run_ok(&["settings", "show", "others", "on"]);
+    wait_for("the complaint gone", Duration::from_secs(5), || f.status_of("events")["complaint"].is_null());
+    f.stop();
+}
+
+#[test]
+fn doctors_self_test_says_by_watcher_whether_it_started_and_what_came() {
+    // serve wants every installed watcher while doctor works; the test is
+    // the watcher, writing for doctor's pid what each kind gives once that
+    // kind's read end is open: events misses truncate (its probe loaded and
+    // never fired), stat never starts (no header).
+    let mut f = Fake::new("serve-linux-selftest");
+    f.start();
+    let r = f.root.clone();
+    let doctor = f
+        .command(&["doctor", "--json"])
+        .env("COMET_SELFTEST_MS", "6000")
+        .env("COMET_LIBEXEC_ROOT", r.join("none/libexec"))
+        .env("COMET_UNITS", r.join("none/units"))
+        .env("COMET_TMPFILES", r.join("none/tmpfiles"))
+        .env("COMET_BPFTRACE", r.join("none/bpftrace"))
+        .env("COMET_SYSFS", r.join("none/sys"))
+        .env("COMET_USER_UNITS", r.join("none/user"))
+        .env("COMET_FUSE_CONF", r.join("none/fuse.conf"))
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let pid = doctor.id() as i32;
+    let uid = comet_core::paths::current_uid();
+    let mut started = std::collections::HashSet::new();
+    let mut seq = 0u64;
+    let t = Instant::now();
+    // An event line: doctor's (pid), or its child's (77001, ppid doctor's).
+    let line = |seq: &mut u64, who: (i32, i64, i32), k: &str, rest: &str| {
+        *seq += 1;
+        let (me, start, parent) = who;
+        format!("{k} 0 {seq} {} {me} {start} {parent} {uid} {uid} {uid} 6:doctor {rest}\n", boot_ns())
+    };
+    let (me, kid) = ((pid, 1000, 1), (77001, 2000, pid));
+    let dir = f.root.join("home/.cache/x");
+    let p = |n: &str| s(&format!("{}/{n}", dir.display()));
+    while t.elapsed() < Duration::from_secs(12) {
+        for k in ["events", "close", "readdir", "stat"] {
+            let pipe = format!("{k}.pipe");
+            if !f.want(k).exists() || k == "stat" {
+                continue;
+            }
+            let mut text = String::new();
+            if started.insert(k) {
+                text += &f.header(k);
+            }
+            text += &f.beat();
+            match k {
+                "events" => {
+                    for rest in [
+                        format!("6 100644 {}", p("f")),
+                        format!("0 0 {} {}", p("f"), p("g")),
+                        format!("{} {}", p("g"), p("h")),
+                        format!("120777 {} 1:g", p("s")),
+                        format!("40755 {} 0:", p("d")),
+                        format!("100644 {}", p("h")),
+                        format!("40755 {}", p("d")),
+                        format!("100600 {}", p("g")),
+                    ]
+                    .iter()
+                    .zip(["o", "r", "l", "c", "c", "u", "u", "m"])
+                    {
+                        text += &line(&mut seq, me, rest.1, rest.0);
+                    }
+                    text += &line(&mut seq, me, "f", &format!("77001 2000 {pid}"));
+                    text += &line(&mut seq, kid, "x", &format!("1 {} 1 5 \\x74\\x72\\x75\\x65\\x00", s("/usr/bin/true")));
+                    text += &line(&mut seq, kid, "e", "0");
+                }
+                "close" => text += &line(&mut seq, me, "C", &format!("1 {pid} {}", p("g"))),
+                "readdir" => text += &line(&mut seq, me, "D", &p("")),
+                _ => {}
+            }
+            f.try_write(&pipe, &text);
+        }
+        std::thread::sleep(Duration::from_millis(300));
+        if t.elapsed() > Duration::from_secs(1) && !f.want("events").exists() && !started.is_empty() {
+            break;
+        }
+    }
+    let out = doctor.wait_with_output().unwrap();
+    let v: Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {}", String::from_utf8_lossy(&out.stdout)));
+    let c = v["checks"].as_array().unwrap().iter().find(|c| c["name"] == "self-test").unwrap().clone();
+    let say = c["say"].as_str().unwrap();
+    assert_eq!(c["ok"], false, "{c}");
+    assert!(say.contains("events started after") && say.contains("these didn't come: truncate (a kernel update may have inlined"), "{say}");
+    assert!(say.contains("the stat watcher didn't start during the test (see the units check above"), "{say}");
+    assert_eq!(say.matches("inlined").count(), 1, "the kernel only for the kind that started: {say}");
+    assert!(!say.contains("close") && !say.contains("readdir"), "close and readdir came: {say}");
+    assert!(!f.root.join("state/kernel").exists(), "no pass recorded");
+    f.stop();
 }

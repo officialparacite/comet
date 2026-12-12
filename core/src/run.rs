@@ -32,6 +32,21 @@ pub fn command(program: &Path) -> Command {
 /// `program args`'s stdout, if it ended well within `limit`; it's killed
 /// after that. Its stderr is dropped (it may name files).
 pub fn output(program: &Path, args: &[&str], limit: Duration) -> std::io::Result<String> {
+    match output_status(program, args, limit)? {
+        (true, text) => Ok(text),
+        (false, _) => Err(std::io::Error::other("it failed")),
+    }
+}
+
+/// What a program printed within `limit`, whatever its exit status (a
+/// program that says "no" with an exit code, as `systemctl is-active` does).
+pub fn output_any(program: &Path, args: &[&str], limit: Duration) -> std::io::Result<String> {
+    output_status(program, args, limit).map(|(_, text)| text)
+}
+
+/// Whether a program ended well, and what it printed, within `limit`
+/// (killed past it: TimedOut).
+fn output_status(program: &Path, args: &[&str], limit: Duration) -> std::io::Result<(bool, String)> {
     let mut child = spawn(command(program).args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()))?;
     let mut out = child.stdout.take().expect("piped stdout");
     let (tx, rx) = std::sync::mpsc::channel();
@@ -46,8 +61,7 @@ pub fn output(program: &Path, args: &[&str], limit: Duration) -> std::io::Result
     }
     let status = child.wait()?;
     match got {
-        Ok(bytes) if status.success() => Ok(String::from_utf8_lossy(&bytes).into_owned()),
-        Ok(_) => Err(std::io::Error::other("it failed")),
+        Ok(bytes) => Ok((status.success(), String::from_utf8_lossy(&bytes).into_owned())),
         Err(_) => Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "it took too long")),
     }
 }

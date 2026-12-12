@@ -81,7 +81,8 @@ const WANT_CHECK: Duration = Duration::from_millis(100);
 const LOCK: &str = "serve.lock";
 
 /// How often things happen. Tests shorten them through `$COMET_RENEW_MS`,
-/// `$COMET_IDLE_MS`, `$COMET_MAINTAIN_MS` and `$COMET_LISTING_MS`, and make a
+/// `$COMET_IDLE_MS`, `$COMET_MAINTAIN_MS`, `$COMET_LISTING_MS` and
+/// `$COMET_WIDE_SWITCH_MS`, and make a
 /// space's listing slow with `$COMET_SLOW_LISTING_MS`, the engine slow with
 /// `$COMET_SLOW_BATCH_MS` and a folder's lookup slow with `$COMET_SLOW_FOLDER`
 /// and `$COMET_SLOW_FOLDER_MS` (folders.rs).
@@ -111,6 +112,9 @@ pub struct Timing {
     /// How long a space's new folder must hold before the space takes it
     /// (herdr.rs FOLDER_HOLD, 10 s; tests: shorter).
     pub folder_hold: Duration,
+    /// Linux: a run whose wide mode isn't what's asked for is switched no
+    /// sooner than this after its read end was opened (10 s).
+    pub wide_switch: Duration,
 }
 
 impl Timing {
@@ -129,6 +133,7 @@ impl Timing {
             slow_batch: Duration::from_millis(std::env::var("COMET_SLOW_BATCH_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0)),
             firsts: ms("COMET_FIRSTS_MS", 3_000),
             folder_hold: ms("COMET_FOLDER_HOLD_MS", crate::herdr::FOLDER_HOLD.as_millis() as u64),
+            wide_switch: ms("COMET_WIDE_SWITCH_MS", 10_000),
         }
     }
 }
@@ -206,6 +211,20 @@ struct Pipe {
     bt: crate::bt::Counts,
     ending: Option<Arc<std::sync::atomic::AtomicBool>>,
     opens: VecDeque<Instant>,
+    /// Since this read end was opened: the heartbeats read (some with no
+    /// header: the read end went to a run past its header), and when the
+    /// run's events became whole (its ready marker, else its first beat).
+    beats: u64,
+    ready: Option<Instant>,
+    /// Closed while still wanted (a wide switch, an old run's reader closed
+    /// again): the time until the next open is missed.
+    closed: Option<Instant>,
+    /// Wide switches since show.others was last `switch_for` (at most
+    /// WIDE_SWITCHES, then the run is kept and the complaint said).
+    switches: u32,
+    switch_for: Option<bool>,
+    /// The complaint is the switches' (cleared when show.others changes).
+    switch_said: bool,
 }
 
 /// Linux: a kind's read end is opened at most this many times a minute
@@ -213,9 +232,20 @@ struct Pipe {
 /// resets it, CONTRACT.md §4).
 const OPENS: usize = 5;
 
-/// Linux: a run whose wide mode isn't what's asked for is switched no
-/// sooner than this after its read end was opened.
-const WIDE_SWITCH: Duration = Duration::from_secs(10);
+/// Linux: a kind's run whose wide mode isn't what's asked for is switched
+/// (closed and opened again) at most this many times since show.others last
+/// changed: a launcher that ignores want-others (an older root side) or a
+/// want-others that can't be made would switch it for ever.
+const WIDE_SWITCHES: u32 = 2;
+
+/// Linux: a read end that has had heartbeats but no header this long after
+/// its open went to a run already past its header (a run prints nothing
+/// before its header, and never prints another): it's closed again.
+const OLD_RUN: Duration = Duration::from_secs(3);
+
+/// Linux's self-test: answered this long after the last installed watcher's
+/// events became whole (each kind of work is done every 0.4 s).
+const SELFTEST_AFTER: Duration = Duration::from_secs(3);
 
 /// A want file serve made.
 #[derive(Clone, Copy)]
@@ -264,9 +294,11 @@ struct Probing {
     deadline: Instant,
     reply: Sender<String>,
     /// Linux's self-test: the process whose doings are collected (and its
-    /// children's), and what they were (labels: `open`, `create-folder` ...).
+    /// children's), and what they were (labels: `open`, `create-folder` ...),
+    /// and the installed watchers it wants (each pipe there).
     pid: Option<i32>,
     kinds: BTreeSet<String>,
+    installed: Vec<usize>,
 }
 
 /// A self-test's label for an event: its kind, a made or deleted folder or
@@ -587,6 +619,12 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
                 bt: crate::bt::Counts::default(),
                 ending: None,
                 opens: VecDeque::new(),
+                beats: 0,
+                ready: None,
+                closed: None,
+                switches: 0,
+                switch_for: None,
+                switch_said: false,
             })
             .collect(),
         bt_shared: crate::bt::Shared::new(),
@@ -1095,6 +1133,10 @@ impl Server {
             if let Some(c) = &b.bt {
                 p.bt.add(c);
                 p.missed_ms += c.missed_ns / 1_000_000;
+                p.beats += c.beats;
+                if c.attached > 0 {
+                    p.ready = Some(Instant::now());
+                }
             }
             if let Some(h) = &b.header {
                 // A run's compile (from the open to its header) saw nothing.
@@ -1285,20 +1327,22 @@ impl Server {
             }
             Request::Ls { path, space } => self.ls(path, space, reply),
             Request::Probe { kind, wait, pid } if kind == "all" && pid.is_some() && paths::linux_watcher() => {
-                // The self-test: every installed watcher wanted meanwhile.
+                // The self-test: every installed watcher wanted meanwhile,
+                // answered SELFTEST_AFTER after the last one's events became
+                // whole, at `wait` at the latest (answer_probes).
                 let deadline = now + Duration::from_secs_f64(wait.clamp(0.5, 30.0));
-                let mut first = None;
-                for (i, p) in self.pipes.iter_mut().enumerate() {
-                    if is_fifo(&p.path) {
-                        p.probe = Some(deadline);
-                        first = first.or(Some(i));
-                    }
+                let installed: Vec<usize> = (0..self.pipes.len()).filter(|&i| is_fifo(&self.pipes[i].path)).collect();
+                for &i in &installed {
+                    self.pipes[i].probe = Some(deadline);
                 }
-                match first {
+                match installed.first() {
                     None => {
                         let _ = reply.send(Error::new(Code::BadArgs, "no watcher's pipe is there").json().to_string());
                     }
-                    Some(i) => self.probing.push(Probing { pipe: i, events_before: self.pipes[i].events, asked: now, deadline, reply, pid, kinds: BTreeSet::new() }),
+                    Some(&i) => {
+                        let events_before = self.pipes[i].events;
+                        self.probing.push(Probing { pipe: i, events_before, asked: now, deadline, reply, pid, kinds: BTreeSet::new(), installed });
+                    }
                 }
             }
             Request::Probe { kind, wait, pid } => match self.pipes.iter().position(|p| p.kind == kind && (p.reading || (paths::linux_watcher() && is_fifo(&p.path)))) {
@@ -1309,7 +1353,7 @@ impl Server {
                 Some(i) => {
                     let deadline = now + Duration::from_secs_f64(wait.clamp(0.5, 30.0));
                     self.pipes[i].probe = Some(deadline);
-                    self.probing.push(Probing { pipe: i, events_before: self.pipes[i].events, asked: now, deadline, reply, pid, kinds: BTreeSet::new() });
+                    self.probing.push(Probing { pipe: i, events_before: self.pipes[i].events, asked: now, deadline, reply, pid, kinds: BTreeSet::new(), installed: Vec::new() });
                 }
             },
         }
@@ -1349,7 +1393,7 @@ impl Server {
             .pipes
             .iter()
             .map(|p| {
-                json!({
+                let mut k = json!({
                     "kind": p.kind,
                     "pipe": p.path.exists(),
                     "reading": p.reading,
@@ -1362,14 +1406,17 @@ impl Server {
                     "complaint": p.complaint.as_ref().map(|c| json!({"code": c.0.as_str(), "message": c.1})),
                     "remade": p.remade,
                     "missed_ms": p.missed_ms,
+                });
+                if paths::linux_watcher() {
                     // Linux: the last run's wide mode and what its reader counted.
-                    "wide": p.wide,
-                    "lines": paths::linux_watcher().then(|| json!({
+                    k["wide"] = json!(p.wide);
+                    k["lines"] = json!({
                         "read": p.bt.lines, "skipped": p.bt.skipped, "runs": p.bt.runs, "beats": p.bt.beats,
                         "cut": p.bt.cut, "pseudo": p.bt.pseudo, "refused": p.bt.refused, "not_utf8": p.bt.not_utf8,
-                        "args_cut": p.bt.args_cut, "lost": p.bt.missed,
-                    })),
-                })
+                        "args_cut": p.bt.args_cut, "exchanges": p.bt.exchanges, "lost": p.bt.missed,
+                    });
+                }
+                k
             })
             .collect();
         let spaces: Vec<Value> = self
@@ -1693,9 +1740,26 @@ impl Server {
             let pipe = &self.pipes[p.pipe];
             let came = pipe.events > p.events_before;
             if p.pid.is_some() {
-                // A self-test: answered at its end, with what came.
-                if now >= p.deadline {
-                    let answer = json!({"comet": 1, "kind": "probe", "watcher": "all", "came": !p.kinds.is_empty(), "kinds": p.kinds});
+                // A self-test: answered once every installed watcher's events
+                // have been whole for SELFTEST_AFTER, or at its deadline, with
+                // what came and, by watcher, whether its read end was opened
+                // and when its events became whole (ms after the ask; 0:
+                // before it; null: never during the test).
+                let ready: Vec<Option<Instant>> = p.installed.iter().map(|&i| self.pipes[i].ready.filter(|_| self.pipes[i].reading)).collect();
+                let last = ready.iter().flatten().max().copied();
+                let all = ready.iter().all(Option::is_some);
+                if now >= p.deadline || (all && last.is_some_and(|l| now >= l.max(p.asked) + SELFTEST_AFTER)) {
+                    let watchers: Vec<Value> = p
+                        .installed
+                        .iter()
+                        .zip(&ready)
+                        .map(|(&i, r)| {
+                            let q = &self.pipes[i];
+                            json!({"kind": q.kind, "opened": q.reading || q.opened.is_some_and(|o| o >= p.asked),
+                                   "ready_ms": r.map(|r| r.saturating_duration_since(p.asked).as_millis() as u64)})
+                        })
+                        .collect();
+                    let answer = json!({"comet": 1, "kind": "probe", "watcher": "all", "came": !p.kinds.is_empty(), "kinds": p.kinds, "watchers": watchers});
                     let _ = p.reply.send(answer.to_string());
                     for q in self.pipes.iter_mut() {
                         q.probe = None;
@@ -1892,8 +1956,12 @@ impl Server {
     /// (its MainPID changed: `closing`), at most OPENS times a minute. A run
     /// whose header says another wide mode than asked for is closed and
     /// opened again (its want file kept, so systemd starts the next run at
-    /// once), WIDE_SWITCH after its open at the soonest. Want files need no
-    /// renewal on Linux: one taken away while wanted is made again.
+    /// once), `timing.wide_switch` after its open at the soonest, at most
+    /// WIDE_SWITCHES times since show.others changed (then it's kept, and
+    /// said). A read end with beats but no header OLD_RUN after its open went
+    /// to a run past its header: closed again. The time from a close while
+    /// still wanted to the next open is missed. Want files need no renewal on
+    /// Linux: one taken away while wanted is made again.
     fn wants_linux(&mut self, any: bool, now: Instant) {
         let lock = self.pipe_lock.is_some();
         let others = self.engine.settings.show.others;
@@ -1905,19 +1973,24 @@ impl Server {
                 lock && is_fifo(&p.path) && ((any && on) || p.probe.is_some())
             })
             .collect();
-        let wide = self.paths.want_others();
-        let wide_now = std::fs::symlink_metadata(&wide).is_ok_and(|m| m.is_file());
-        match (others && wanted.iter().any(|&w| w), wide_now) {
-            (true, false) => {
-                if make_want(&wide).is_err() {
-                    log_once(&mut self.logged, "a want file can't be made (`comet-core doctor` says why)");
+        // want-others is the pipe lock holder's alone: a serve that doesn't
+        // hold it would take the reader's own away.
+        if lock {
+            let wide = self.paths.want_others();
+            let wide_now = std::fs::symlink_metadata(&wide).is_ok_and(|m| m.is_file());
+            match (others && wanted.iter().any(|&w| w), wide_now) {
+                (true, false) => {
+                    if make_want(&wide).is_err() {
+                        log_once(&mut self.logged, "a want file can't be made (`comet-core doctor` says why)");
+                    }
                 }
+                (false, true) => {
+                    let _ = std::fs::remove_file(&wide);
+                }
+                _ => {}
             }
-            (false, true) => {
-                let _ = std::fs::remove_file(&wide);
-            }
-            _ => {}
         }
+        let wide_switch = self.timing.wide_switch;
         for i in 0..self.pipes.len() {
             let file = self.paths.want(self.pipes[i].kind);
             let p = &mut self.pipes[i];
@@ -1926,6 +1999,12 @@ impl Server {
             }
             while p.opens.front().is_some_and(|t| now.duration_since(*t) > Duration::from_secs(60)) {
                 p.opens.pop_front();
+            }
+            if p.switch_for != Some(others) {
+                (p.switch_for, p.switches) = (Some(others), 0);
+                if std::mem::take(&mut p.switch_said) {
+                    p.complaint = None;
+                }
             }
             match (wanted[i], p.reading) {
                 (true, false) => {
@@ -1936,6 +2015,11 @@ impl Server {
                     match pipes::read_bt(i, &p.path, self.tx.clone(), Msg::Batch, self.bt_shared.clone(), stop.clone()) {
                         Ok(()) => {
                             (p.reading, p.stop, p.opened, p.header, p.wide) = (true, Some(stop), Some(now), false, None);
+                            (p.beats, p.ready) = (0, None);
+                            if let Some(c) = p.closed.take() {
+                                // Closed and opened again while wanted: nothing was read meanwhile.
+                                p.missed_ms += now.duration_since(c).as_millis() as u64;
+                            }
                             p.since = Some(now);
                             p.opens.push_back(now);
                             match make_want(&file) {
@@ -1948,18 +2032,46 @@ impl Server {
                 }
                 (true, true) => {
                     if p.want.is_none_or(|w| now.duration_since(w.checked) >= WANT_CHECK) {
-                        let gone = !std::fs::symlink_metadata(&file).is_ok_and(|m| m.is_file());
-                        if gone && make_want(&file).is_ok() && p.want.is_some() {
-                            p.remade += 1;
+                        let there = std::fs::symlink_metadata(&file).is_ok_and(|m| m.is_file());
+                        if there || make_want(&file).is_ok() {
+                            if !there && p.want.is_some() {
+                                p.remade += 1;
+                                log_once(&mut self.logged, "a want file was taken away while wanted: made again");
+                            }
+                            p.want = Some(Want { seen: now, checked: now });
+                        } else {
+                            // Not there: status says it isn't wanted, and it's tried again.
+                            p.want = None;
+                            log_once(&mut self.logged, "a want file can't be made (`comet-core doctor` says why)");
                         }
-                        p.want = Some(Want { seen: now, checked: now });
                     }
-                    let switch = p.wide.is_some_and(|w| w != others) && p.opened.is_some_and(|o| now.duration_since(o) >= WIDE_SWITCH);
-                    if switch && p.opens.len() < OPENS {
-                        // The want file stays: the next run starts as this one ends.
-                        let kind = p.kind;
+                    let kind = p.kind;
+                    let opened_for = p.opened.map_or(Duration::ZERO, |o| now.duration_since(o));
+                    if !p.header && p.beats > 0 && opened_for >= OLD_RUN {
+                        // Beats but no header: a run past its header has the read
+                        // end (it never prints another), so nothing it sends is
+                        // read. Closed again: that run ends, and the next one
+                        // starts for the next open. The want file stays.
                         p.ending = Some(close_bt(p.stop.take(), kind, &self.paths.home));
-                        p.reading = false;
+                        (p.reading, p.closed) = (false, Some(now));
+                        log_once(&mut self.logged, "a watcher's pipe went to its last run, which was still going: closed again");
+                        continue;
+                    }
+                    if p.wide.is_some_and(|w| w != others) && opened_for >= wide_switch && p.opens.len() < OPENS {
+                        if p.switches < WIDE_SWITCHES {
+                            // The want file stays: the next run starts as this one ends.
+                            p.switches += 1;
+                            p.ending = Some(close_bt(p.stop.take(), kind, &self.paths.home));
+                            (p.reading, p.closed) = (false, Some(now));
+                        } else if !p.switch_said {
+                            let says = if others {
+                                "runs narrow although show.others is on (want-others can't be made, or the watcher's root side is older than this comet-core)"
+                            } else {
+                                "runs wide although show.others is off (the watcher's root side may be older than this comet-core)"
+                            };
+                            p.complaint = Some((Code::BadEvents, format!("the {kind} watcher {says}: `comet-core doctor` says more")));
+                            p.switch_said = true;
+                        }
                     }
                 }
                 (false, true) => {
@@ -1967,9 +2079,10 @@ impl Server {
                     p.want = None;
                     let kind = p.kind;
                     p.ending = Some(close_bt(p.stop.take(), kind, &self.paths.home));
-                    p.reading = false;
+                    (p.reading, p.closed) = (false, None);
                 }
                 (false, false) => {
+                    p.closed = None;
                     if p.want.take().is_some() {
                         let _ = std::fs::remove_file(&file);
                     }
@@ -2049,9 +2162,12 @@ fn running(e: Error) -> Result<()> {
 /// serve that holds the pipe lock may say so (one that doesn't would take
 /// the reader's own want files away from it). Linux's `want-others` too.
 fn remove_stale_wants(paths: &Paths) {
-    let others = paths::linux_watcher().then(|| paths.want_others());
+    let linux = paths::linux_watcher();
+    let others = linux.then(|| paths.want_others());
     for w in PIPES.iter().map(|k| paths.want(k)).chain(others) {
-        if std::fs::symlink_metadata(&w).is_ok_and(|m| m.is_file() || m.file_type().is_symlink()) {
+        // Linux: a link there too (systemd's PathExists follows it). The Mac
+        // keeps its rule: plain files only.
+        if std::fs::symlink_metadata(&w).is_ok_and(|m| m.is_file() || (linux && m.file_type().is_symlink())) {
             let _ = std::fs::remove_file(&w);
         }
     }
@@ -2084,7 +2200,8 @@ fn close_bt(stop: Option<Arc<std::sync::atomic::AtomicBool>>, kind: &'static str
             (Some(old), Some(s)) if old != 0 => {
                 while started.elapsed() < Duration::from_secs(3) {
                     std::thread::sleep(Duration::from_millis(100));
-                    if main_pid(s).is_none_or(|now| now != old) {
+                    // A MainPID that can't be read says nothing: the wait goes on.
+                    if main_pid(s).is_some_and(|now| now != old) {
                         break;
                     }
                 }

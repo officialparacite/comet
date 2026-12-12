@@ -2,7 +2,9 @@
 //! on a fake system (watch/linux/CONTRACT.md §8): root's side not installed
 //! yet (said once, the rest skipped), then installed (every check fine), then
 //! a script changed, a lost-events line, and a kind stopped by systemd's
-//! start limit, each said.
+//! start limit, each said; a folder above root's files others can change,
+//! fuse's user_allow_other, a drop-in or IgnoreSIGPIPE on a unit, a
+//! systemctl that doesn't answer; and doctor never opens a pipe.
 use comet_core::doctor_linux::sha256_hex;
 use comet_core::temp::TempDir;
 use serde_json::Value;
@@ -35,12 +37,40 @@ impl Sys {
         Sys { _dir: dir, root }
     }
 
+    /// A fake systemctl: each kind's units as the paste installs them, but
+    /// for the kind named in `sysd/limit` (start-limit-hit), `sysd/dropin` (a
+    /// drop-in), `sysd/sigpipe` (IgnoreSIGPIPE=yes) or `sysd/hang` (its
+    /// is-enabled never answers).
     fn systemctl(&self, limit_hit: &str) {
+        let (r, d) = (self.root.display(), self.root.join("sysd"));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("limit"), limit_hit).unwrap();
+        let d = d.display();
         let s = format!(
-            "#!/bin/sh\ncase \"$*\" in\n  'is-enabled '*) echo enabled ;;\n  'is-active '*) echo active ;;\n  *'comet-watch@{limit_hit}.path') echo Result=unit-start-limit-hit ;;\n  *'.path') echo Result=success ;;\n  *) printf 'ActiveState=active\\nSubState=running\\nResult=success\\nMainPID=0\\n' ;;\nesac\n"
+            r#"#!/bin/sh
+k=$(echo "$*" | sed -n 's/.*comet-watch@\([a-z]*\)\..*/\1/p')
+is() {{ [ -n "$k" ] && [ "$k" = "$(cat "{d}/$1" 2>/dev/null)" ]; }}
+case "$*" in
+  'is-enabled '*) is hang && exec sleep 30; echo enabled ;;
+  'is-active '*) echo active ;;
+  *'comet-watch@'*'.path')
+    if is limit; then echo Result=unit-start-limit-hit; else echo Result=success; fi
+    echo "FragmentPath={r}/units/comet-watch@.path"; echo DropInPaths= ;;
+  *'comet-watch@'*'.service')
+    printf 'ActiveState=active\nSubState=running\nResult=success\nMainPID=0\n'
+    echo "FragmentPath={r}/units/comet-watch@.service"
+    if is dropin; then echo DropInPaths=/etc/systemd/system/comet-watch@.service.d/x.conf; else echo DropInPaths=; fi
+    if is sigpipe; then echo IgnoreSIGPIPE=yes; else echo IgnoreSIGPIPE=no; fi ;;
+  *) printf 'ActiveState=inactive\n' ;;
+esac
+"#
         );
         std::fs::write(self.root.join("bin/systemctl"), s).unwrap();
         chmod(&self.root.join("bin/systemctl"), 0o755);
+    }
+
+    fn set(&self, what: &str, kind: &str) {
+        std::fs::write(self.root.join("sysd").join(what), kind).unwrap();
     }
 
     /// Root's side as the paste installs it (root is the test's own uid here).
@@ -78,9 +108,13 @@ impl Sys {
     }
 
     fn doctor(&self) -> Vec<Value> {
+        self.doctor_with(&["doctor", "--quick", "--json"])
+    }
+
+    fn doctor_with(&self, args: &[&str]) -> Vec<Value> {
         let r = &self.root;
         let out = Command::new(BIN)
-            .args(["doctor", "--quick", "--json"])
+            .args(args)
             .env("COMET_WATCHER", "bt")
             .env("HOME", r.join("home"))
             .env("COMET_STATE", r.join("state"))
@@ -93,6 +127,8 @@ impl Sys {
             .env("COMET_SYSTEMCTL", r.join("bin/systemctl"))
             .env("COMET_SYSFS", r.join("sys"))
             .env("COMET_USER_UNITS", r.join("home/.config/systemd/user"))
+            .env("COMET_FUSE_CONF", r.join("fuse.conf"))
+            .env("COMET_ROOT_TOP", r)
             .env("COMET_ROOT_UID", comet_core::paths::current_uid().to_string())
             .env("COMET_HC", r.join("bin/none"))
             .env("COMET_HERDR_APP", r.join("bin/none"))
@@ -124,10 +160,14 @@ fn doctor_on_linux_before_and_after_the_paste() {
     assert!(find(&c, "engine")["say"].as_str().unwrap().contains("user service"), "{}", find(&c, "engine"));
     assert!(find(&c, "user service")["say"].as_str().unwrap().contains("install-engine.sh"));
 
+    assert_eq!(find(&c, "root's folders")["skipped"], true);
+    assert_eq!(find(&c, "fuse")["ok"], true, "no fuse.conf: {}", find(&c, "fuse"));
+
     // Installed: every watcher check fine.
     s.install();
+    std::fs::write(s.root.join("fuse.conf"), "# mount_max = 1000\n#user_allow_other\n").unwrap();
     let c = s.doctor();
-    for name in ["watcher's files", "watcher's folder", "pipes", "want folder", "watcher's errors", "watcher's units"] {
+    for name in ["watcher's files", "root's folders", "watcher's folder", "pipes", "want folder", "watcher's errors", "watcher's units", "fuse"] {
         assert_eq!(find(&c, name)["ok"], true, "{name}: {}", find(&c, name));
     }
     assert!(c.iter().all(|x| x["name"] != "watcher"));
@@ -148,4 +188,74 @@ fn doctor_on_linux_before_and_after_the_paste() {
     std::fs::write(s.root.join("sys/kernel/security/lockdown"), "none integrity [confidentiality]\n").unwrap();
     let k = find(&s.doctor(), "kernel").clone();
     assert!(k["ok"] == false && k["say"].as_str().unwrap().contains("locked down"), "{k}");
+}
+
+#[test]
+fn doctor_on_linux_says_what_could_give_root_away_or_hang_systemd() {
+    let s = Sys::new("doctor-linux-root");
+    s.systemctl("none");
+    s.install();
+    // A folder above root's files others can change: whoever can could put
+    // a launcher of theirs where the unit points.
+    chmod(&s.root, 0o775);
+    let c = s.doctor();
+    let f = find(&c, "root's folders");
+    assert!(f["ok"] == false && f["say"].as_str().unwrap().contains(&format!("{} is not a folder only root can change", s.root.display())), "{f}");
+    chmod(&s.root, 0o700);
+    // user_allow_other on (after blanks): a FUSE mount on user/ can hang systemd.
+    std::fs::write(s.root.join("fuse.conf"), "# mount_max = 1000\n  user_allow_other\n").unwrap();
+    let c = s.doctor();
+    let u = find(&c, "fuse");
+    assert!(u["ok"] == false && u["say"].as_str().unwrap().contains("turns on user_allow_other") && u["say"].as_str().unwrap().contains("hang systemd"), "{u}");
+    assert_eq!(find(&c, "root's folders")["ok"], true);
+    // A drop-in on a kind's service, or IgnoreSIGPIPE: not the paste's units as they are.
+    s.set("dropin", "events");
+    s.set("sigpipe", "close");
+    let u = find(&s.doctor(), "watcher's units").clone();
+    let say = u["say"].as_str().unwrap();
+    assert!(u["ok"] == false && say.contains("comet-watch@events.service has drop-ins") && say.contains("comet-watch@close.service ignores SIGPIPE"), "{u}");
+    // systemctl stuck: said, within its time limit.
+    s.set("dropin", "");
+    s.set("sigpipe", "");
+    s.set("hang", "readdir");
+    let t = std::time::Instant::now();
+    let u = find(&s.doctor(), "watcher's units").clone();
+    assert!(t.elapsed() < std::time::Duration::from_secs(15), "{:?}", t.elapsed());
+    assert!(u["ok"] == false && u["say"].as_str().unwrap().contains("readdir: systemctl didn't answer within 5 s"), "{u}");
+}
+
+#[test]
+fn doctor_never_opens_a_pipe() {
+    // Opening one wakes its launcher (a compile, a start the unit's limit
+    // counts): doctor looks at the pipes by lstat only. A writer waiting in
+    // open() on each pipe would get through the moment anything opened it
+    // to read.
+    let s = Sys::new("doctor-linux-pipes");
+    s.systemctl("none");
+    s.install();
+    let through = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let mut waiting = Vec::new();
+    for k in ["events", "close", "readdir", "stat"] {
+        let (p, n) = (s.root.join(format!("run/{k}.pipe")), through.clone());
+        waiting.push(std::thread::spawn(move || {
+            let w = std::fs::OpenOptions::new().write(true).open(&p);
+            n.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            drop(w);
+        }));
+    }
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    for args in [&["doctor", "--json"][..], &["doctor", "--quick", "--json"][..]] {
+        let c = s.doctor_with(args);
+        assert_eq!(find(&c, "pipes")["ok"], true);
+    }
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    assert_eq!(through.load(std::sync::atomic::Ordering::SeqCst), 0, "doctor opened a pipe");
+    // Let the writers go: a reader of the test's own.
+    use std::os::unix::fs::OpenOptionsExt;
+    let nonblock = if cfg!(target_os = "macos") { 0x0004 } else { 0o4000 };
+    let readers: Vec<_> = ["events", "close", "readdir", "stat"].iter().map(|k| std::fs::OpenOptions::new().read(true).custom_flags(nonblock).open(s.root.join(format!("run/{k}.pipe"))).unwrap()).collect();
+    for w in waiting {
+        w.join().unwrap();
+    }
+    drop(readers);
 }

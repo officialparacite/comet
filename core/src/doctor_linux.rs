@@ -15,7 +15,8 @@
 //! to run, and skips what depends on it. Tests point every place elsewhere:
 //! `$COMET_RUN`, `$COMET_LIBEXEC_ROOT`, `$COMET_UNITS`, `$COMET_TMPFILES`,
 //! `$COMET_BPFTRACE`, `$COMET_SYSTEMCTL`, `$COMET_SYSFS`, `$COMET_USER_UNITS`,
-//! and `$COMET_ROOT_UID` for root.
+//! `$COMET_FUSE_CONF`, `$COMET_ROOT_TOP` (the highest folder above root's
+//! files looked at) and `$COMET_ROOT_UID` for root.
 use crate::doctor::{check, mode, skipped, Check, Options};
 use crate::paths::{self, Paths};
 use crate::proto::{self, Request};
@@ -39,6 +40,8 @@ struct Places {
     sys: PathBuf,
     user_units: PathBuf,
     systemctl: Option<PathBuf>,
+    fuse_conf: PathBuf,
+    top: PathBuf,
 }
 
 fn places(paths: &Paths) -> Places {
@@ -51,8 +54,14 @@ fn places(paths: &Paths) -> Places {
         sys: v("COMET_SYSFS", "/sys"),
         user_units: paths::var("COMET_USER_UNITS").unwrap_or_else(|| paths.home.join(".config/systemd/user")),
         systemctl: paths::program("systemctl", &paths.home),
+        fuse_conf: v("COMET_FUSE_CONF", "/etc/fuse.conf"),
+        top: v("COMET_ROOT_TOP", "/"),
     }
 }
+
+/// systemctl's answers wait this long at most (systemd or D-Bus can be stuck,
+/// as during an upgrade).
+const SYSTEMCTL: Duration = Duration::from_secs(5);
 
 /// root's file, not writable by others: None when fine, else what's wrong.
 fn roots(p: &Path, root: u32, want: &str) -> Option<String> {
@@ -98,7 +107,7 @@ fn last_kernel(paths: &Paths) -> Option<String> {
     std::fs::read_to_string(paths.state.join("kernel")).ok().map(|t| t.trim().to_string()).filter(|t| !t.is_empty())
 }
 
-fn kernel_check(p: &Places, paths: &Paths) -> Check {
+fn kernel_check(p: &Places, paths: &Paths, o: &Options) -> Check {
     let mut bad = Vec::new();
     if std::fs::File::open(p.sys.join("kernel/btf/vmlinux")).is_err() {
         bad.push(format!("{} can't be read: bpftrace needs the kernel's BTF (CONFIG_DEBUG_INFO_BTF)", p.sys.join("kernel/btf/vmlinux").display()));
@@ -110,8 +119,9 @@ fn kernel_check(p: &Places, paths: &Paths) -> Check {
     let now = kernel_release(p);
     let was = last_kernel(paths);
     let changed = was.as_ref().is_some_and(|w| *w != now);
+    let again = if o.events { "the self-test below checks every kind again" } else { "`comet-core doctor` without --quick checks every kind again" };
     let say = match (&was, changed) {
-        (Some(w), true) => format!("kernel {now} (the last self-test ran on {w}: the self-test below checks every kind again)"),
+        (Some(w), true) => format!("kernel {now} (the last self-test ran on {w}: {again})"),
         (Some(_), false) => format!("kernel {now}, the one the last self-test passed on"),
         (None, _) => format!("kernel {now} (no self-test has passed yet)"),
     };
@@ -174,20 +184,69 @@ fn files_check(p: &Places, o: &Options) -> Check {
     )
 }
 
+/// The folders above root's files (`/usr/local/libexec` and up, to `/`):
+/// each root's, not a link, and not writable by group or others (CONTRACT.md
+/// §8). Whoever could change one could put a launcher of their own where the
+/// unit's ExecStart points, which root then runs: a later `chown -R` of
+/// `/usr/local` does that.
+fn above_check(p: &Places, o: &Options) -> Check {
+    let mut seen = Vec::new();
+    let mut bad = Vec::new();
+    for d in p.libexec.ancestors().skip(1) {
+        seen.push(d.display().to_string());
+        match std::fs::symlink_metadata(d) {
+            Ok(m) if !m.file_type().is_symlink() && m.is_dir() && m.uid() == o.root && mode(&m) & 0o022 == 0 => {}
+            Ok(m) => bad.push(format!("{} is not a folder only root can change ({}, mode {:o})", d.display(), if m.file_type().is_symlink() { "a link" } else if m.uid() == o.root { "root's" } else { "not root's" }, mode(&m))),
+            Err(_) => bad.push(format!("{} can't be looked at", d.display())),
+        }
+        if d == p.top {
+            break;
+        }
+    }
+    if bad.is_empty() {
+        check("root's folders", true, format!("{}: root's, not writable by group or others", seen.join(", ")))
+    } else {
+        check("root's folders", false, format!("{}, and root runs comet's watcher from below it: give it to root, not writable by group or others", bad.join("; ")))
+    }
+}
+
+/// /etc/fuse.conf's `user_allow_other` (CONTRACT.md §3): with it on, a
+/// program of the owner's can mount a FUSE file system on /run/comet/user
+/// that leaves root's lookups unanswered, and systemd (PID 1) then hangs
+/// the next time a path unit looks there.
+fn fuse_check(p: &Places) -> Check {
+    let text = std::fs::read_to_string(&p.fuse_conf).unwrap_or_default();
+    if text.lines().any(|l| l.trim_start().starts_with("user_allow_other")) {
+        check(
+            "fuse",
+            false,
+            format!(
+                "{} turns on user_allow_other, which lets a program of yours mount a FUSE file system on /run/comet/user that can hang systemd (PID 1) when it looks there: turn it off (a # at the start of that line, as root); the install paste refuses while it's on",
+                p.fuse_conf.display()
+            ),
+        )
+    } else {
+        check("fuse", true, format!("{} doesn't turn on user_allow_other", p.fuse_conf.display()))
+    }
+}
+
 /// `systemctl show` of a unit: its properties.
 fn show(systemctl: &Path, unit: &str, props: &str) -> std::collections::HashMap<String, String> {
-    crate::run::output(systemctl, &["show", "-p", props, unit], Duration::from_secs(5))
+    crate::run::output(systemctl, &["show", "-p", props, unit], SYSTEMCTL)
         .unwrap_or_default()
         .lines()
         .filter_map(|l| l.split_once('=').map(|(k, v)| (k.to_string(), v.to_string())))
         .collect()
 }
 
-fn word(systemctl: &Path, args: &[&str]) -> String {
-    // is-enabled and is-active print their answer and exit non-zero for "no".
-    let out = std::process::Command::new(systemctl).args(args).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output();
-    out.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default()
+/// `is-enabled` or `is-active`'s word: printed with a non-zero exit for "no";
+/// None when systemctl didn't answer within SYSTEMCTL.
+fn word(systemctl: &Path, args: &[&str]) -> Option<String> {
+    crate::run::output_any(systemctl, args, SYSTEMCTL).ok().map(|t| t.trim().to_string())
 }
+
+/// systemctl didn't answer: systemd or D-Bus is stuck (an upgrade, say).
+const STUCK: &str = "systemctl didn't answer within 5 s (systemd or D-Bus may be busy: try again in a minute)";
 
 fn units_check(p: &Places) -> Check {
     let Some(sc) = &p.systemctl else { return check("watcher's units", false, "systemctl isn't found: comet's Linux watcher needs systemd") };
@@ -196,9 +255,12 @@ fn units_check(p: &Places) -> Check {
     for k in KINDS {
         let path = format!("comet-watch@{k}.path");
         let svc = format!("comet-watch@{k}.service");
-        let (enabled, active) = (word(sc, &["is-enabled", &path]), word(sc, &["is-active", &path]));
-        let s = show(sc, &svc, "ActiveState,SubState,Result,ExecMainCode,ExecMainStatus,NRestarts,MainPID");
-        let pr = show(sc, &path, "Result");
+        let (Some(enabled), Some(active)) = (word(sc, &["is-enabled", &path]), word(sc, &["is-active", &path])) else {
+            bad.push(format!("{k}: {STUCK}"));
+            continue;
+        };
+        let s = show(sc, &svc, "ActiveState,SubState,Result,ExecMainCode,ExecMainStatus,NRestarts,MainPID,FragmentPath,DropInPaths,IgnoreSIGPIPE");
+        let pr = show(sc, &path, "Result,FragmentPath,DropInPaths");
         if pr.get("Result").is_some_and(|r| r == "unit-start-limit-hit") || s.get("Result").is_some_and(|r| r == "start-limit-hit") {
             bad.push(format!(
                 "{k}: started too often and stopped by systemd (start-limit-hit): `sudo systemctl reset-failed {svc} {path}` then `sudo systemctl start {path}`"
@@ -207,6 +269,28 @@ fn units_check(p: &Places) -> Check {
         }
         if enabled != "enabled" || active != "active" {
             bad.push(format!("{k}: {path} is {} and {}", if enabled.is_empty() { "not there" } else { &enabled }, if active.is_empty() { "unknown" } else { &active }));
+            continue;
+        }
+        // What systemd runs is the paste's units alone: a drop-in (root's,
+        // in /etc or /run) could run another program or keep bpftrace deaf
+        // to its reader's going (IgnoreSIGPIPE=yes).
+        let mut odd = Vec::new();
+        for (unit, props, file) in [(&svc, &s, "comet-watch@.service"), (&path, &pr, "comet-watch@.path")] {
+            let want = p.units.join(file);
+            match props.get("FragmentPath") {
+                Some(f) if Path::new(f) == want => {}
+                Some(f) => odd.push(format!("{unit} runs from {} (not {})", or_q(f), want.display())),
+                None => odd.push(format!("systemctl didn't say what {unit} runs from")),
+            }
+            if let Some(d) = props.get("DropInPaths").filter(|d| !d.trim().is_empty()) {
+                odd.push(format!("{unit} has drop-ins: {d}"));
+            }
+        }
+        if s.get("IgnoreSIGPIPE").is_some_and(|v| v != "no") {
+            odd.push(format!("{svc} ignores SIGPIPE, so a run never ends when its reader goes"));
+        }
+        if !odd.is_empty() {
+            bad.push(format!("{k}: {} (systemd doesn't run the paste's units as they are: {PASTE} installs them again, and a drop-in is root's to remove)", odd.join("; ")));
             continue;
         }
         let pid = s.get("MainPID").and_then(|v| v.parse::<u32>().ok()).unwrap_or(0);
@@ -314,16 +398,25 @@ fn service_check(paths: &Paths, p: &Places) -> Check {
         return check("user service", false, format!("{} doesn't run {} serve: {again}", unit.display(), copy.display()));
     }
     let Some(sc) = &p.systemctl else { return check("user service", false, "systemctl isn't found") };
-    let (enabled, active) = (word(sc, &["--user", "is-enabled", "comet.service"]), word(sc, &["--user", "is-active", "comet.service"]));
+    let (Some(enabled), Some(active)) = (word(sc, &["--user", "is-enabled", "comet.service"]), word(sc, &["--user", "is-active", "comet.service"])) else {
+        return check("user service", false, format!("comet.service: {STUCK}"));
+    };
     match (enabled.as_str(), active.as_str()) {
         ("enabled", "active") => check("user service", true, "comet.service is enabled and running"),
         _ => {
             let s = show(sc, "comet.service", "Result,ExecMainStatus,NRestarts");
             let tail = std::fs::read_to_string(paths.state.join("serve.err")).ok().and_then(|t| t.lines().last().map(str::to_string)).map(|l| format!("; serve.err's last line: {l}")).unwrap_or_default();
+            // It died too often (StartLimitBurst in comet.service): systemd
+            // starts it again only once that's reset, which is yours to do.
+            let fix = if s.get("Result").is_some_and(|r| r == "start-limit-hit") {
+                "`systemctl --user reset-failed comet.service`, then `systemctl --user start comet.service`"
+            } else {
+                "`systemctl --user enable --now comet.service`"
+            };
             check(
                 "user service",
                 false,
-                format!("comet.service is {} and {} (result {}, exit {}){tail}: `systemctl --user enable --now comet.service`", or_q(&enabled), or_q(&active), or_q(s.get("Result").map_or("", |v| v)), or_q(s.get("ExecMainStatus").map_or("", |v| v))),
+                format!("comet.service is {} and {} (result {}, exit {}){tail}: {fix}", or_q(&enabled), or_q(&active), or_q(s.get("Result").map_or("", |v| v)), or_q(s.get("ExecMainStatus").map_or("", |v| v))),
             )
         }
     }
@@ -392,6 +485,11 @@ fn selftest(paths: &Paths, o: &Options, status: &Option<Value>) -> Check {
         return skipped("self-test", "skipped (--quick): no watcher started to see each kind come");
     }
     let Some(s) = status else { return skipped("self-test", "skipped: serve isn't running (`systemctl --user start comet.service`), and the self-test watches through it") };
+    match s["pipe_lock"].as_str() {
+        Some("busy") => return skipped("self-test", "skipped: another comet-core serve (one with a state folder of its own) reads the watcher's pipes"),
+        Some("waiting") => return skipped("self-test", "skipped: serve waits for /run/comet/user (the watcher's folder checks above say why)"),
+        _ => {}
+    }
     let installed: Vec<String> = s["kinds"].as_array().into_iter().flatten().filter(|k| k["pipe"] == true).filter_map(|k| k["kind"].as_str().map(str::to_string)).collect();
     if installed.is_empty() {
         return skipped("self-test", "skipped: no watcher's pipe is there");
@@ -400,15 +498,17 @@ fn selftest(paths: &Paths, o: &Options, status: &Option<Value>) -> Check {
     if std::fs::create_dir_all(&dir).is_err() {
         return check("self-test", false, format!("{} can't be made", dir.display()));
     }
-    let wait = o.wait.max(Duration::from_secs(8));
+    // serve answers once every watcher's events have been whole a few
+    // seconds (a watcher starts in a few seconds: bpftrace compiles its
+    // script; longer the first time), at `cap` at the latest.
+    let cap = o.selftest;
     let me = std::process::id() as i32;
     let sock = paths.sock();
-    let asked = std::thread::spawn(move || proto::ask(&sock, &Request::Probe { kind: "all".into(), wait: wait.as_secs_f64(), pid: Some(me) }, wait + Duration::from_secs(10)));
-    // Each kind again and again while serve probes: a watcher takes a few
-    // seconds to start (bpftrace compiles its script).
+    let asked = std::thread::spawn(move || proto::ask(&sock, &Request::Probe { kind: "all".into(), wait: cap.as_secs_f64(), pid: Some(me) }, cap + Duration::from_secs(10)));
+    // Each kind again and again until serve answers.
     let t = Instant::now();
     let mut round = 0;
-    while t.elapsed() + Duration::from_millis(1500) < wait {
+    while !asked.is_finished() && t.elapsed() < cap + Duration::from_secs(10) {
         work(&dir, round);
         round += 1;
         std::thread::sleep(Duration::from_millis(400));
@@ -420,39 +520,55 @@ fn selftest(paths: &Paths, o: &Options, status: &Option<Value>) -> Check {
         return check("self-test", false, format!("serve refused the self-test's probe: {}", e.message));
     }
     let seen: BTreeSet<String> = a["kinds"].as_array().into_iter().flatten().filter_map(|k| k.as_str().map(str::to_string)).collect();
-    let mut missing = Vec::new();
+    let watcher = |k: &str| a["watchers"].as_array().into_iter().flatten().find(|w| w["kind"] == k).cloned();
+    let secs = |ms: u64| format!("{:.1} s", ms as f64 / 1000.0);
+    let mut came = Vec::new();
+    let mut wrong = Vec::new();
     for k in &installed {
+        let w = watcher(k);
+        let ready = w.as_ref().and_then(|w| w["ready_ms"].as_u64());
+        let opened = w.as_ref().is_none_or(|w| w["opened"] == true);
         let lost: Vec<&str> = expected(k).iter().copied().filter(|l| !seen.contains(*l)).collect();
-        if !lost.is_empty() {
-            missing.push(format!("{k}: {}", lost.join(", ")));
+        match (lost.is_empty(), ready) {
+            (true, Some(ms)) => came.push(format!("{k} after {}", secs(ms))),
+            (true, None) => came.push(k.clone()),
+            // Attached, and still missed some: the probe loads but never fires.
+            (false, Some(ms)) => wrong.push(format!(
+                "{k} started after {} but these didn't come: {} (a kernel update may have inlined a function the watcher's probe attaches to; watch/linux/CONTRACT.md §8)",
+                secs(ms),
+                lost.join(", ")
+            )),
+            (false, None) if w.is_some() && !opened => wrong.push(format!("the {k} watcher's pipe wasn't opened during the test (serve opens a watcher at most 5 times a minute: try again in a minute)")),
+            (false, None) if w.is_some() => wrong.push(format!("the {k} watcher didn't start during the test (see the units check above, or try again in a minute)")),
+            // An older serve, which doesn't say when each watcher started.
+            (false, None) => wrong.push(format!("{k}: these didn't come: {}", lost.join(", "))),
         }
     }
-    if missing.is_empty() {
+    if wrong.is_empty() {
         let _ = std::fs::write(paths.state.join("kernel"), kernel_release(&places(paths)) + "\n");
-        check("self-test", true, format!("every kind came ({} watchers, {round} rounds of work in {:.1} s)", installed.len(), t.elapsed().as_secs_f64()))
+        check("self-test", true, format!("every kind came ({}; {round} rounds of work in {:.1} s)", came.join(", "), t.elapsed().as_secs_f64()))
     } else {
-        check(
-            "self-test",
-            false,
-            format!("these didn't come: {} (a kernel update may have inlined a function the watcher's probe attaches to; watch/linux/CONTRACT.md §8)", missing.join("; ")),
-        )
+        check("self-test", false, wrong.join("; "))
     }
 }
 
 pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
     let p = places(paths);
-    let mut out = vec![bpftrace_check(&p, o), kernel_check(&p, paths)];
+    let mut out = vec![bpftrace_check(&p, o), kernel_check(&p, paths, o)];
     let installed = p.libexec.exists() || p.units.join("comet-watch@.service").exists() || paths.run.exists();
     if installed {
         out.push(files_check(&p, o));
+        out.push(above_check(&p, o));
         out.extend(run_folder_checks(paths, o));
         out.push(units_check(&p));
     } else {
         out.push(check("watcher", false, format!("the watcher's root side isn't installed yet: {PASTE} installs it; the engine runs meanwhile and reads nothing")));
-        for name in ["watcher's files", "watcher's folder", "pipes", "want folder", "watcher's errors", "watcher's units"] {
+        for name in ["watcher's files", "root's folders", "watcher's folder", "pipes", "want folder", "watcher's errors", "watcher's units"] {
             out.push(skipped(name, "skipped: the watcher isn't installed"));
         }
     }
+    // Before the paste too: it refuses while it's on.
+    out.push(fuse_check(&p));
     let (engine, status, state_ok) = crate::doctor::engine_checks(paths);
     out.extend(engine);
     out.push(service_check(paths, &p));

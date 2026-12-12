@@ -48,6 +48,9 @@ pub struct Options {
     pub events: bool,
     /// How long to wait for them.
     pub wait: Duration,
+    /// Linux's self-test answers this long after it asks at the latest
+    /// (20 s; `$COMET_SELFTEST_MS`).
+    pub selftest: Duration,
     /// Who counts as root (0; tests name their own uid).
     pub root: u32,
     /// launchctl (`/bin/launchctl`; tests name a fake).
@@ -60,6 +63,7 @@ impl Options {
         Options {
             events,
             wait: Duration::from_millis(num("COMET_PROBE_MS").unwrap_or(8_000)),
+            selftest: Duration::from_millis(num("COMET_SELFTEST_MS").unwrap_or(20_000)),
             root: num("COMET_ROOT_UID").map(|u| u as u32).unwrap_or(0),
             launchctl: std::env::var_os("COMET_LAUNCHCTL").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| "/bin/launchctl".into()),
         }
@@ -935,10 +939,11 @@ fn installed_check(paths: &Paths) -> Check {
             let to = std::fs::read_link(&link).unwrap_or_default();
             if to != copy {
                 return fail(format!(
-                    "{} links to {}, not to the installed copy {} (launchd may not run a program under ~/Desktop): {again}",
+                    "{} links to {}, not to the installed copy {}{}: {again}",
                     tilde(&link, home),
                     tilde(&to, home),
-                    tilde(&copy, home)
+                    tilde(&copy, home),
+                    if linux { "" } else { " (launchd may not run a program under ~/Desktop)" }
                 ));
             }
         }

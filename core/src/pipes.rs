@@ -133,7 +133,8 @@ pub fn read_pipe(pipe: usize, path: &Path, jobs: SyncSender<Job>) -> std::io::Re
 /// launcher waiting in its open() wakes. A plain file in a pipe's place is
 /// refused. Its lines are read by lengths (bt.rs) here, as they come: each
 /// batch goes to `out` parsed, made into the engine's message by `wrap`
-/// (waiting while `out` is full, so the pipe fills and bpftrace waits).
+/// (waiting while `out` is full, so the pipe fills and bpftrace waits; once
+/// `stop` is set, the batch is dropped instead and the thread ends).
 pub fn read_bt<M: Send + 'static>(
     pipe: usize,
     path: &Path,
@@ -145,6 +146,7 @@ pub fn read_bt<M: Send + 'static>(
     use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
     use std::os::unix::io::AsRawFd;
     use std::sync::atomic::Ordering;
+    use std::sync::mpsc::TrySendError;
     let meta = std::fs::symlink_metadata(path)?;
     if !meta.file_type().is_fifo() {
         return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "not a pipe"));
@@ -187,8 +189,22 @@ pub fn read_bt<M: Send + 'static>(
                         bt: Some(counts),
                         header,
                     };
-                    if out.send(wrap(b)).is_err() {
-                        return;
+                    // Waits while `out` is full, but never once told to stop:
+                    // the batch is dropped and the read end closes, so a run
+                    // ended by its close never keeps a reader.
+                    let mut m = wrap(b);
+                    loop {
+                        match out.try_send(m) {
+                            Ok(()) => break,
+                            Err(TrySendError::Disconnected(_)) => return,
+                            Err(TrySendError::Full(back)) => {
+                                if stop.load(Ordering::SeqCst) {
+                                    return;
+                                }
+                                m = back;
+                                std::thread::sleep(std::time::Duration::from_millis(10));
+                            }
+                        }
                     }
                     n += 1;
                 }
@@ -395,6 +411,38 @@ mod tests {
         let plain = d.path().join("plain");
         std::fs::write(&plain, "").unwrap();
         assert!(read_bt(0, &plain, sync_channel::<Batch>(1).0, |b| b, crate::bt::Shared::new(), stop).is_err());
+    }
+
+    #[test]
+    fn a_reader_held_back_by_a_full_engine_still_lets_go_when_told_to_stop() {
+        // serve's queue full (the engine behind): the reader waits to hand on
+        // its batch, and its read end stays open meanwhile. Told to stop, it
+        // drops the batch and closes, so the run it was reading ends.
+        let d = crate::temp::TempDir::new("bt-pipe-full");
+        let p = d.path().join("events.pipe");
+        assert!(std::process::Command::new("/usr/bin/mkfifo").arg(&p).status().unwrap().success());
+        let (tx, rx) = sync_channel::<Batch>(1);
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        read_bt(0, &p, tx, |b| b, crate::bt::Shared::new(), stop.clone()).unwrap();
+        use std::io::Write;
+        let mut w = std::fs::OpenOptions::new().write(true).open(&p).unwrap();
+        let head = "# comet 1 kind=events uid=1000 wide=0 boot_ns=5000000000 wall=2026-12-13T01:37:40.000000+0000\n";
+        w.write_all(head.as_bytes()).unwrap();
+        // Three batches, one at a time: the queue holds one, the reader waits with the next.
+        for i in 1..=3 {
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            w.write_all(format!("e 0 {i} 6000000000 7 4000000000 1 1000 1000 1000 2:sh 0\n").as_bytes()).unwrap();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        drop(w);
+        use std::os::unix::fs::OpenOptionsExt;
+        let nonblock = if cfg!(target_os = "macos") { 0x0004 } else { 0o4000 };
+        let writer = || std::fs::OpenOptions::new().write(true).custom_flags(nonblock).open(&p);
+        assert!(writer().is_ok(), "waiting to hand on a batch, the read end is open");
+        stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert_eq!(writer().unwrap_err().raw_os_error(), Some(6), "ENXIO: told to stop, it let go while the queue was full");
+        drop(rx);
     }
 
     #[test]
