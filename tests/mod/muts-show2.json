@@ -172,5 +172,35 @@
   "flow.js",
   "      this.capped = out.length;\n      for (const c of out) {",
   "      this.capped = out.filter(c => !(c.cut != null || was.has(c.id))).length;\n      for (const c of out) {"
+ ],
+ [
+  "SM2-32 the slots' apply never pauses in its set",
+  "changes.js",
+  "      if (q % APPLY_STEP === APPLY_STEP - 1) yield;\n      const x = ch.set[q];",
+  "      const x = ch.set[q];"
+ ],
+ [
+  "SM2-33 the Book holds while an answer is half applied",
+  "changes.js",
+  "get holds() { return this.job === null && this.F !== null",
+  "get holds() { return this.F !== null"
+ ],
+ [
+  "SM2-34 a whole picture leaves the half-applied answer going",
+  "changes.js",
+  "    if (this.job) this.clear(\"a whole picture came while changes were being applied\");\n",
+  ""
+ ],
+ [
+  "SM2-35 a let-go apply leaves the held digests as they were",
+  "changes.js",
+  "spoilt() { for (const S of [this.F, this.O]) if (S) { S.dig = null; S.g++; } }",
+  "spoilt() { }"
+ ],
+ [
+  "SM2-36 a slice ignores its time",
+  "changes.js",
+  "      if (clockMs() - t0 >= ms) return undefined;",
+  "      if (false) return undefined;"
  ]
 ]

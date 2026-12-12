@@ -116,7 +116,7 @@
  [
   "MD-19 letting go drops the slots' order",
   "changes.js",
-  "  clear(why) { this.trust = false; if (why) this.why = why; }",
+  "  clear(why) { this.end(); this.trust = false; if (why) this.why = why; }",
   "  clear(why) { this.drop(why); }"
  ],
  [

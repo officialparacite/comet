@@ -62,6 +62,11 @@ export const placeOf = pic => (pic && typeof pic === "object" ? PLACES.get(pic) 
 export const deltaOf = pic => (pic && typeof pic === "object" ? DELTAS.get(pic) : undefined) ?? null;
 
 const HOLE = null;
+// ((SHOW-M2) A changes answer applied in slices (Book.applyJob): the entries between two looks at the clock (APPLY_STEP;
+// ~1-2 ms of Herdr's engine), and a slice's time at most by default (APPLY_SLICE_MS: the join 5 s after a build's runs
+// end sends 769-827 KB, ~66 ms of the Book's work in one turn in Herdr's engine).)
+export const APPLY_STEP = 64, APPLY_SLICE_MS = 10;
+const clockMs = () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());
 // A list's slots: entries in order with holes (HOLE), each path's slot (at), the holes' count, the XOR of its entries'
 // digest parts (dig: worked out when first needed; null too while an entry has no v: vOK false), a stamp per slot (mark:
 // a whole list's placing).
@@ -93,14 +98,19 @@ class Slots {
     return false;
   }
   // Changes CH ({set, gone}) applied in place: {set, at, gone, was} (what was really changed), or a string (why not: the
-  // slots are then spoilt, the Book lets them go).
-  apply(ch) {
+  // slots are then spoilt, the Book lets them go). ((SHOW-M2) As steps (applySteps: a pause every APPLY_STEP entries, the
+  // held digest worked out a slice at a time first); apply runs them all.)
+  apply(ch) { const it = this.applySteps(ch); for (;;) { const s = it.next(); if (s.done) return s.value; } }
+  *applySteps(ch) {
+    if (!this.vOK) { this.g++; return "the picture held has entries without v"; }
+    if (!ch || typeof ch !== "object" || !Array.isArray(ch.set) || !Array.isArray(ch.gone)) { this.g++; return "its changes aren't {set, gone}"; }
+    while (!this.warm(4 * APPLY_STEP)) yield;
     this.g++;
-    if (!this.vOK) return "the picture held has entries without v";
-    if (!ch || typeof ch !== "object" || !Array.isArray(ch.set) || !Array.isArray(ch.gone)) return "its changes aren't {set, gone}";
     let d = this.digest();
     const gone = [], was = [], set = [], at = [];
-    for (const p of ch.gone) {
+    for (let q = 0; q < ch.gone.length; q++) {
+      if (q % APPLY_STEP === APPLY_STEP - 1) yield;
+      const p = ch.gone[q];
       if (typeof p !== "string") return "a gone path that isn't text";
       const i = this.at.get(p);
       // (One that came and went since the picture asked after: never held.)
@@ -110,7 +120,9 @@ class Slots {
       gone.push(p); was.push(i);
     }
     const folds = [];
-    for (const x of ch.set) {
+    for (let q = 0; q < ch.set.length; q++) {
+      if (q % APPLY_STEP === APPLY_STEP - 1) yield;
+      const x = ch.set[q];
       if (!x || typeof x !== "object" || typeof x.path !== "string") return "a set entry without a path";
       if (!Number.isFinite(x.v)) return `${x.path} without v`;
       let i = this.at.get(x.path);
@@ -209,13 +221,15 @@ class Procs {
   }
   get size() { return this.by.size; }
   /** Changes CH ({set, gone}) applied, the held ones moved K whole seconds on: {set (ids), gone (ids), moved}, or a string
-   * (why not: the Book lets go). */
-  apply(ch, k) {
+   * (why not: the Book lets go). ((SHOW-M2) As steps: applySteps, a pause every APPLY_STEP processes.) */
+  apply(ch, k) { const it = this.applySteps(ch, k); for (;;) { const s = it.next(); if (s.done) return s.value; } }
+  *applySteps(ch, k) {
     if (!this.vOK) return "the picture held has processes without v";
     if (!ch || typeof ch !== "object" || !Array.isArray(ch.set) || !Array.isArray(ch.gone)) return "its procs aren't {set, gone}";
-    let d = this.dig, reorder = false;
+    let d = this.dig, reorder = false, n = 0;
     const gone = [], set = [], inSet = new Set();
     for (const id of ch.gone) {
+      if (++n % APPLY_STEP === 0) yield;
       if (typeof id !== "string") return "a gone process that isn't text";
       const h = this.by.get(id);
       // (One that came and went since the picture asked after: never held.)
@@ -223,6 +237,7 @@ class Procs {
       d ^= procPart(h); this.by.delete(id); gone.push(id); reorder = true;
     }
     for (const x of ch.set) {
+      if (++n % APPLY_STEP === 0) yield;
       if (!x || typeof x !== "object" || typeof x.id !== "string") return "a set process without an id";
       if (!Number.isFinite(x.v)) return `${x.id} without v`;
       if (inSet.has(x.id)) return `${x.id} twice`;
@@ -236,6 +251,7 @@ class Procs {
     // (Every other held one: it did nothing since (else it would be in set): no places, none skipped; its last30 moved on.)
     const m = Math.max(0, Math.floor(Number(k) || 0));
     for (const [id, h] of this.by) if (!inSet.has(id)) {
+      if (++n % APPLY_STEP === 0) yield;
       const pl = Array.isArray(h.places) && h.places.length > 0, sk = (Number(h.skipped) || 0) !== 0, mv = m > 0 && lit30(h.last30);
       if (pl || sk || mv) this.by.set(id, { ...h, ...(pl || "places" in h ? { places: [] } : {}), ...(sk || "skipped" in h ? { skipped: 0 } : {}), ...(mv ? { last30: moved30(h.last30, m) } : {}) });
     }
@@ -257,10 +273,14 @@ const CHANGES_ONLY = ["after", "files_n", "outside_n", "procs_n", "digest"];
  * and nothing went wrong since its last whole picture (trust). Letting go keeps the slots' order: the whole picture
  * asked then is placed in it (the order stays the one a series of whole pictures would have had). */
 export class Book {
-  constructor() { this.id = ++NEXT_ID; this.n = 0; this.why = null; this.drop(null); }
-  drop(why) { this.seq = null; this.run = null; this.ask = null; this.F = null; this.O = null; this.P = null; this.at = null; this.last = null; this.trust = false; if (why) this.why = why; }
-  clear(why) { this.trust = false; if (why) this.why = why; }
-  get holds() { return this.F !== null && this.trust && this.F.vOK && this.O.vOK && this.P !== null && this.P.vOK; }
+  constructor() { this.id = ++NEXT_ID; this.n = 0; this.why = null; this.job = null; this.drop(null); }
+  drop(why) { this.end(); this.seq = null; this.run = null; this.ask = null; this.F = null; this.O = null; this.P = null; this.at = null; this.last = null; this.trust = false; if (why) this.why = why; }
+  clear(why) { this.end(); this.trust = false; if (why) this.why = why; }
+  // ((SHOW-M2) An apply in slices (applyJob) let go before it ended: it answers null, and the held lists' digests are
+  // worked out afresh (it may have changed some slots, not their digest yet).)
+  end() { const j = this.job; if (!j) return; this.job = null; j.out = null; this.spoilt(); }
+  spoilt() { for (const S of [this.F, this.O]) if (S) { S.dig = null; S.g++; } }
+  get holds() { return this.job === null && this.F !== null && this.trust && this.F.vOK && this.O.vOK && this.P !== null && this.P.vOK; }
   /** The held lists' digest worked out N more entries (main.js's loop, between two asks): whether it's whole (nothing to
    * do: none held, or done). */
   warm(n) { return !this.holds || (this.F.warm(n) && this.O.warm(n)); }
@@ -295,6 +315,8 @@ export class Book {
    * (each path once). Returns the picture to take (PIC itself, its lists in the held order; delta: what changed, when
    * that's at most DELTA_SHARE of it). One that can't be placed (an entry without a path, one twice): PIC as it came. */
   whole(pic, ask) {
+    // ((SHOW-M2) A changes answer being applied in slices lets go: this picture is the one taken.)
+    if (this.job) this.clear("a whole picture came while changes were being applied");
     const files = Array.isArray(pic?.files) ? pic.files : [], outside = Array.isArray(pic?.outside) ? pic.outside : [], seq = Number(pic?.seq);
     if (!Number.isFinite(seq)) { this.drop("a picture without a seq"); return pic; }
     const run = pic.run ?? null;
@@ -316,16 +338,25 @@ export class Book {
     return this.hand(pic, n <= DELTA_SHARE * (this.F.size + this.O.size) ? [f, o] : null);
   }
   /** Changes answer A (kind changes) asked with ASK: applied to the held picture, the whole picture made of it (with
-   * `delta`), or null when it can't be (why says why; the Book lets go: the loop asks a whole picture). */
-  apply(a, ask) {
-    const why = this.misfit(a, ask);
-    if (why) { this.clear(why); return null; }
-    const f = this.F.apply(a.files), o = typeof f === "string" ? null : this.O.apply(a.outside);
-    if (typeof f === "string" || typeof o === "string") { this.clear(`files: ${typeof f === "string" ? f : o}`); return null; }
+   * `delta`), or null when it can't be (why says why; the Book lets go: the loop asks a whole picture). ((SHOW-M2) All at
+   * once: applyJob's slices run to their end.) */
+  apply(a, ask) { const j = this.applyJob(a, ask); for (;;) { const r = j.run(Infinity); if (r !== undefined) return r; } }
+  /** ((SHOW-M2, for the picture loop) Changes answer A applied in slices: a job whose run(MS) does about MS ms of the work
+   * (APPLY_SLICE_MS when not given) and answers undefined while there's more, then what apply answers (the picture made,
+   * or null: why says why). Until it ends the Book holds nothing to ask after (holds false; warm does nothing) and the
+   * picture it handed last is still the one drawn: nothing is drawn from a half-applied Book. A whole picture taken, a
+   * drop, a clear or another answer applied meanwhile lets it go (its run answers null, the held lists' digests worked out
+   * afresh). */
+  applyJob(a, ask) { return new ApplyJob(this, a, ask); }
+  // (The apply's work as steps: a pause between slices of entries.)
+  *steps(a, ask) {
+    const f = yield* this.F.applySteps(a.files), o = typeof f === "string" ? null : yield* this.O.applySteps(a.outside);
+    if (typeof f === "string" || typeof o === "string") { this.job = null; this.spoilt(); this.clear(`files: ${typeof f === "string" ? f : o}`); return null; }
     // ((SHOW-M) The procs: held ones moved on by the whole seconds between the held picture and this one.)
     const sec = t => Math.floor(Number(t) / 1000), k = Number.isFinite(Number(a.at)) && Number.isFinite(this.at) ? sec(a.at) - sec(this.at) : 0;
-    const pr = this.P.apply(a.procs, k);
-    if (typeof pr === "string") { this.clear(`procs: ${pr}`); return null; }
+    const pr = yield* this.P.applySteps(a.procs, k);
+    if (typeof pr === "string") { this.job = null; this.clear(`procs: ${pr}`); return null; }
+    this.job = null;
     const nF = Number(a.files_n), nO = Number(a.outside_n), nP = Number(a.procs_n);
     if (this.F.size !== nF || this.O.size !== nO || this.P.size !== nP) { this.clear(`the counts: ${this.F.size}/${this.O.size}/${this.P.size} held, ${a.files_n}/${a.outside_n}/${a.procs_n} sent`); return null; }
     const dig = hex8(this.F.digest() ^ this.O.digest() ^ this.P.dig);
@@ -336,6 +367,7 @@ export class Book {
   }
   // Why answer A can't be applied to the held picture (null: it can).
   misfit(a, ask) {
+    if (this.job) return "another changes answer was being applied";
     if (!this.holds) return this.F === null ? "no picture held" : "the picture held has entries without v";
     if (!a || typeof a !== "object") return "no answer";
     if (!Number.isFinite(Number(a.seq)) || Number(a.after) !== this.seq) return `changes after ${a?.after}, the picture held is ${this.seq}`;
@@ -343,6 +375,31 @@ export class Book {
     if (ask !== this.ask) return UNFOLD_MISFIT;
     return null;
   }
+}
+// ((SHOW-M2) A changes answer being applied in slices (Book.applyJob). run(MS): its steps until MS ms have gone (looked at
+// after each slice of APPLY_STEP entries), undefined while there's more, then its answer (kept: run again gives it).)
+class ApplyJob {
+  constructor(B, a, ask) {
+    this.B = B; this.out = undefined; this.it = null; this.slices = 0;
+    const why = B.misfit(a, ask);
+    // (A misfit, or another answer still being applied: the Book lets go (that one too), a whole picture is asked.)
+    if (why) { B.clear(why); this.out = null; return; }
+    B.job = this;
+    this.it = B.steps(a, ask);
+  }
+  run(ms = APPLY_SLICE_MS) {
+    if (this.out !== undefined) return this.out;
+    if (this.B.job !== this) return (this.out = null);
+    const t0 = clockMs();
+    this.slices++;
+    for (;;) {
+      const s = this.it.next();
+      if (s.done) { if (this.B.job === this) this.B.job = null; return (this.out = s.value); }
+      if (this.B.job !== this) return (this.out = null);
+      if (clockMs() - t0 >= ms) return undefined;
+    }
+  }
+  get done() { return this.out !== undefined; }
 }
 // ((SPEED-3) The misfit of changes asked with other --unfold folders than the picture held (main.js changesTake: it
 // doesn't count toward stopping --changes).)

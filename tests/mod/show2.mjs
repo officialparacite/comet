@@ -406,4 +406,91 @@ if (on(8)) {
   pass("8: the Book hands each picture its own process objects: staging a newer picture's hues never writes on the drawn picture's");
 }
 
+// ---- 10. The Book's apply in slices ---------------------------------------------------------------------------------
+if (on(10)) {
+  const { changesSeries } = await import("./fakecore.mjs");
+  const noV = x => JSON.parse(JSON.stringify(x, (k, v) => k === "v" ? undefined : v));
+  const key = CH.unfoldKey([]), sec = n => T0 + n * 1000;
+  // (A build's pictures: 3,000 files, cargo touching a different half of them at each picture (1,500 set), 40 runs.)
+  const N = 3000, runs = 40;
+  const picAt = k => {
+    const t = sec(k), procs = [proc("1@1/kiro", "kiro", { agent: "kiro", started: T0 - 10_000, at: "src/k.rs", trail: [["src/k.rs", T0 - 9000]], files: [["src/k.rs", 1, T0 - 9000]] })];
+    for (let r = 0; r < runs; r++) procs.push(proc(`1@1/kiro/rustc@${r}`, "rustc", { pid: 1000 + r, parent: "1@1/kiro", agent: "kiro", started: T0 + r, at: `src/f${(r * 7 + k) % N}.rs`, trail: [[`src/f${(r * 7 + k) % N}.rs`, t - 10 * r]], files: [[`src/f${(r * 7 + k) % N}.rs`, 1, t - 10 * r]], places: k % 2 === r % 2 ? [[`src/f${(r * 7 + k) % N}.rs`, "read", t - 10 * r]] : [] }));
+    const files = Array.from({ length: N }, (_, i) => { const mine = i % 2 === k % 2, at = mine ? t - (i % 500) : sec(k - 1) - (i % 500); return entry(`src/f${i}.rs`, `1@1/kiro/rustc@${i % runs}`, "read", at); });
+    return picture(10 + k, t, procs, files, { outside: [entry("/usr/lib/libc.dylib", "1@1/kiro", "read", t - 5)] });
+  };
+  const X = changesSeries(), sent = [1, 2, 3, 4, 5].map(k => X.build(JSON.parse(JSON.stringify(picAt(k))), sec(k))), answers = [1, 2, 3, 4].map(k => X.changes(10 + k, 11 + k));
+  assert(answers.every(a => a.kind === "changes" && a.files.set.length >= 1400), `(changes answers of ~1,500 files set: ${answers.map(a => a?.files?.set?.length)})`);
+  const fresh = () => { const B = new CH.Book(); B.whole(JSON.parse(JSON.stringify({ ...sent[0], kind: "picture" })), key); return B; };
+  // (10a) Each answer applied at once and in the smallest slices (run(0): one slice of APPLY_STEP entries a call): the same
+  // pictures; meanwhile the Book holds nothing to ask after and the picture it handed last is untouched.
+  const A = fresh(), Z = fresh();
+  let calls = 0;
+  for (const a of answers) {
+    const want = A.apply(JSON.parse(JSON.stringify(a)), key), drawn = Z.last, snap = JSON.stringify(drawn);
+    assert(want, `applied at once (${A.why})`);
+    const j = Z.applyJob(JSON.parse(JSON.stringify(a)), key);
+    let got, n = 0;
+    while ((got = j.run(0)) === undefined) {
+      n++;
+      if (n % 7 === 1) {
+        assert(!Z.holds && Z.warm(1000) === true, "while it's applied: nothing held to ask after, nothing to warm");
+        assert.equal(Z.last, drawn, "the picture handed last stays the drawn one");
+      }
+      assert(n < 10_000, "(it ends)");
+    }
+    assert.equal(JSON.stringify(drawn), snap, "the drawn picture untouched by the half-applied Book");
+    assert(got && n >= Math.floor(a.files.set.length / CH.APPLY_STEP) - 1, `in ${n + 1} slices (${a.files.set.length} files set)`);
+    for (const k of ["procs", "files", "outside"]) assert.deepEqual(noV(got[k]), noV(want[k]), `${k} as applied at once`);
+    assert.deepEqual(got.delta.procs, want.delta.procs, "delta.procs as at once");
+    assert.deepEqual([got.delta.files.set.length, got.delta.files.gone.length], [want.delta.files.set.length, want.delta.files.gone.length], "delta.files as at once");
+    assert(Z.holds && Z.seq === A.seq, "held again at its end");
+    calls += n + 1;
+  }
+  pass(`10a: 4 changes answers of ~1,500 files set each applied in the smallest slices (${calls} calls): the pictures, deltas and the Book's seq as applied at once; meanwhile nothing held to ask after, the drawn picture untouched`);
+  // (10b) A slice keeps to its time: run(MS) answers after about MS ms (here 0.2 ms: node applies all 1,500 in ~1 ms), never
+  // all at once.
+  {
+    const B = fresh(), a = JSON.parse(JSON.stringify(answers[0])), nset = a.files.set.length, j = B.applyJob(a, key), took = [];
+    let r;
+    do { const t0 = performance.now(); r = j.run(0.2); took.push(performance.now() - t0); } while (r === undefined);
+    assert(r, `applied (${B.why})`);
+    assert(took.length > 1 && took.slice(0, -1).every(t => t >= 0.2), `each slice but the last ran its 0.2 ms (${took.map(t => t.toFixed(2)).join(" ")})`);
+    assert(Math.max(...took) < 0.2 + 40, `no slice ran far past its time (${Math.max(...took).toFixed(1)} ms)`);
+    console.log(`(10b: answer of ${nset} files set in ${took.length} slices of 0.2 ms, node: ${took.map(t => t.toFixed(2)).join(" ")})`);
+  }
+  // (10c) Let go mid-way: a whole picture taken meanwhile (the job answers null, why said), and the next answer after it
+  // applies (the held digests worked out afresh: the slots it changed before it was let go don't spoil them).
+  {
+    const B = fresh(), j = B.applyJob(JSON.parse(JSON.stringify(answers[0])), key);
+    for (let i = 0; i < 5; i++) assert.equal(j.run(0), undefined, "(part way)");
+    const w2 = B.whole(JSON.parse(JSON.stringify({ ...sent[1], kind: "picture" })), key);
+    assert(w2 && j.run(0) === null && j.done, "a whole picture meanwhile: the job answers null");
+    assert(/whole picture came/.test(B.why ?? "") || B.why === null, `why (${B.why})`);
+    const p = B.apply(JSON.parse(JSON.stringify(answers[1])), key);
+    assert(p, `the next answer applies after it (${B.why})`);
+    assert.deepEqual(noV(p.files).map(e => e.path).sort(), noV(sent[2].files).map(e => e.path).sort(), "its files the whole picture's");
+  }
+  // (10d) Another answer while one is applied: both let go (a whole picture is asked), never a mix of the two.
+  {
+    const B = fresh(), j1 = B.applyJob(JSON.parse(JSON.stringify(answers[0])), key);
+    j1.run(0);
+    const j2 = B.applyJob(JSON.parse(JSON.stringify(answers[0])), key);
+    assert(j2.run() === null && j1.run() === null && !B.holds, `both let go (${B.why})`);
+  }
+  // (10e) An answer that fails part way (its last set entry without a path, after it changed 1,499 slots): let go; the next
+  // whole picture, then the answer after it, apply right (a1a2f74 kept the held digest of before the changes: the digest
+  // never checked out again, so --changes stopped for the run after 3 misfits).
+  {
+    const B = fresh(), bad = JSON.parse(JSON.stringify(answers[0]));
+    bad.files.set.push({ did: "read", last: sec(2), v: 999 });
+    assert.equal(B.apply(bad, key), null, "the bad answer not applied");
+    assert(/without a path/.test(B.why), `(${B.why})`);
+    B.whole(JSON.parse(JSON.stringify({ ...sent[1], kind: "picture" })), key);
+    const p = B.apply(JSON.parse(JSON.stringify(answers[1])), key);
+    assert(p, `after the whole picture, the next answer applies (a1a2f74: ${B.why})`);
+  }
+  pass("10b-e: a slice keeps to its time; let go mid-way by a whole picture or another answer (null, nothing mixed), the next answer applies; one failing part way leaves no stale digest behind");
+}
+
 console.log(`\nshow2.mjs: ${passed} passed`);
