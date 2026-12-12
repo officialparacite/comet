@@ -93,7 +93,7 @@ Herdr space for comet's monitor to draw.
       serve is never taken for this run), as comet's watcher saw their
       exec, while it already runs (it's never started for this); with
       --wait, as soon as there's one (at most 60 s). The values of
-      NAME=value words are hidden (NAME=…).
+      NAME=value words are hidden (NAME=•••).
 
   comet-core doctor [--quick]
       Checks every piece and says what's missing. --quick: no want file
@@ -398,10 +398,14 @@ fn settings_cmd(args: &[String]) -> Result<()> {
     // null when it would, else why not, the sentence status's settings_why
     // says (no path in it), for the settings window's warning line.
     let why = Settings::load_owned(&paths.settings(), platform, comet_core::paths::current_uid()).err().map(|e| e.message);
+    // The Show switches, and why one can't act on this machine (null: it can).
+    let show_why: serde_json::Map<String, Value> =
+        comet_core::settings::Show::why(platform).into_iter().map(|(k, w)| (k.to_string(), json!(w))).collect();
     println!(
         "{}",
         json!({"comet": 1, "kind": "settings", "trail": s.trail, "trail_style": s.trail_style.word(), "box_life_s": s.box_life_s,
-            "places": s.places.word(), "rank": s.rank.word(), "grid_motion": s.grid_motion, "ticks": s.ticks, "kinds": kinds, "why": why})
+            "places": s.places.word(), "rank": s.rank.word(), "grid_motion": s.grid_motion, "ticks": s.ticks, "kinds": kinds,
+            "show": s.show, "show_why": show_why, "why": why})
     );
     Ok(())
 }

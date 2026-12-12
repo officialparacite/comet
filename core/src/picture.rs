@@ -6,6 +6,7 @@
 use crate::herdr::Herdr;
 use crate::listing::{Nid, ROOT};
 use crate::procs::{Pidx, Procs};
+use crate::settings::Show;
 use crate::space::{display, Spot, Watched, What, GONE_NS, KEEP_NS, LAST30};
 use crate::time::{ms, NS_PER_S};
 use crate::touch::{Did, Touched, Who};
@@ -49,11 +50,20 @@ pub fn short_args(argv: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// What a value held back reads (Settings › Show › Values in commands off):
+/// `NAME=•••`. A word cut at ARG_CHARS ends in `…` instead (a cut, not a
+/// value held back).
+pub const HELD_VALUE: &str = "•••";
+
 /// A command as `comet-core execs` and a picture answer it: the value of each
-/// environment-style assignment hidden (NAME=… for `[A-Z_][A-Z0-9_]*=` and a
-/// value: `env GITHUB_TOKEN=… gh api`, `bash -c 'API_KEY=… ./deploy'`), then
+/// environment-style assignment hidden (NAME=••• for `[A-Z_][A-Z0-9_]*=` and
+/// a value: `env GITHUB_TOKEN=••• gh api`, `bash -c 'API_KEY=••• ./deploy'`)
+/// unless `values` (Settings › Show › Values in commands) shows them, then
 /// cut as pictures cut one.
-pub fn exec_args(argv: &[String]) -> Vec<String> {
+pub fn exec_args(argv: &[String], values: bool) -> Vec<String> {
+    if values {
+        return short_args(argv);
+    }
     let hidden: Vec<String> = argv
         .iter()
         .take(ARGS)
@@ -69,9 +79,9 @@ fn is_script_flag(w: &str) -> bool {
     w.len() >= 2 && w.starts_with('-') && w.ends_with('c') && w[1..].bytes().all(|b| b.is_ascii_alphabetic())
 }
 
-/// `word` with each assignment's value hidden: `NAME=v` as `NAME=…`, and
+/// `word` with each assignment's value hidden: `NAME=v` as `NAME=•••`, and
 /// bash's `NAME+=v` (an append) and `NAME[KEY]=v` (an array's element) as
-/// `NAME+=…` and `NAME[KEY]=…`. A NAME starts the word or follows a
+/// `NAME+=•••` and `NAME[KEY]=•••` (HELD_VALUE). A NAME starts the word or follows a
 /// character that isn't a letter, a digit, `_` or `-` (`--opt=value`,
 /// `-DDEBUG=1`, `fooBAR=1` and lower-case names stay). In a shell's `script`,
 /// a value ends where sh ends it (value_end), so the command after it stays;
@@ -115,7 +125,7 @@ pub fn hide_values(word: &str, script: bool) -> String {
         let end = if script { value_end(b, from) } else { b.len() };
         if end > from {
             out.push_str(&word[copied..from]);
-            out.push('…');
+            out.push_str(HELD_VALUE);
             copied = end;
         }
         i = end.max(from);
@@ -205,11 +215,34 @@ pub struct Picture {
     pub outside: Vec<Entry>,
     /// Outside files the cap left out (TOUCHED), not sent. 0 when none.
     pub outside_left: usize,
+    /// While Library reads is on (Settings › Show): how many of
+    /// `files_left` and `outside_left` are library entries (they come last
+    /// in the budget). Not sent while it's off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lib_left: Option<usize>,
     pub procs: Vec<ProcEntry>,
     pub alerts: Vec<AlertEntry>,
     pub unseen: usize,
     pub hidden_reads: u64,
     pub missed: u64,
+    /// The Show switches this picture was built with (the monitor draws a
+    /// picture by its own, never by the settings answer).
+    pub show: Show,
+    /// What this space's record holds back, counted (Settings › Show).
+    pub held: HeldBack,
+}
+
+/// What a space's record holds back while a Show switch is off (library
+/// reads keep their own count, `hidden_reads`): other accounts' file events
+/// on the space's files dropped (`others`), saves through a backup merged
+/// into the saved file (`backups`), and the space's terminals none of whose
+/// processes is in this picture (`idle`, 0 while Shells and idle terminals
+/// is on: they're entries then).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct HeldBack {
+    pub others: u64,
+    pub backups: u64,
+    pub idle: usize,
 }
 
 #[derive(Debug, Serialize)]
@@ -283,6 +316,14 @@ pub struct Entry {
     /// Who touched it, the most recent first: [circle, did, touches, last].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub who: Option<Vec<(String, Did, u32, i64)>>,
+    /// Every touch it has had in the record was a library read (Settings ›
+    /// Show › Library reads on).
+    #[serde(skip_serializing_if = "no")]
+    pub library: bool,
+    /// A save's backup (Settings › Show › Backup files in saves on): the
+    /// file it was saved as, as the picture spells paths.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub backup_of: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -324,6 +365,18 @@ pub struct ProcEntry {
     /// From outside the space's families (§13.4): drawn gray, without a trail.
     #[serde(skip_serializing_if = "no")]
     pub outside: bool,
+    /// The account it runs as when that isn't the owner's (another
+    /// account's program, or the owner's `sudo`): `root`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
+    /// A terminal's shell (sent only while Settings › Show › Shells and idle
+    /// terminals is on).
+    #[serde(skip_serializing_if = "no")]
+    pub shell: bool,
+    /// A terminal none of whose processes is in the picture: an entry made
+    /// for it as the picture is built (nothing of it is in the record).
+    #[serde(skip_serializing_if = "no")]
+    pub idle: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -347,6 +400,11 @@ pub struct Inputs<'a> {
     pub missed: u64,
     /// The picture the caller has (`next --after`): `places` are those since.
     pub after: Option<u64>,
+    /// The Show switches now.
+    pub show: Show,
+    /// The terminals Whole Mac tracks (its terminals, for Shells and idle
+    /// terminals).
+    pub tracked: &'a [String],
 }
 
 /// The picture whose places a caller has seen: `after` when it's one of
@@ -403,6 +461,8 @@ struct Build<'a> {
     left: HashSet<Spot>,
     files_left: usize,
     outside_left: usize,
+    /// Of those, the library entries (they come last).
+    lib_left: usize,
 }
 
 /// Whether outside file `f` has a box at `now`: while it has a history (a
@@ -412,6 +472,16 @@ fn out_shown(f: &crate::space::OutFile, now: i64) -> bool {
 }
 
 impl Build<'_> {
+    /// The file a save's backup `spot` was saved as (Settings › Show ›
+    /// Backup files in saves), as the picture spells paths.
+    fn backup_of(&self, spot: Spot) -> Option<String> {
+        let saved = *self.w.backup_of.get(&spot)?;
+        Some(match saved {
+            Spot::In(n) => self.w.listing.path(n),
+            Spot::Out(o) => display(&self.w.out[o].path, self.inp.home, self.inp.tmp),
+        })
+    }
+
     /// Is folder `n` drawn folded in this picture?
     fn folded(&self, n: Nid) -> bool {
         self.w.listing.folded(n) && !self.open.contains(&n)
@@ -533,14 +603,19 @@ impl Build<'_> {
         }
         let mut gone: Vec<(Rank, Spot)> = Vec::new();
         let mut rest: Vec<(Rank, Spot)> = Vec::new();
+        // Library entries (Settings › Show › Library reads on): last of all.
+        let mut lib: Vec<(Rank, Spot)> = Vec::new();
         let (mut always, mut left) = (0usize, HashSet::new());
         for (i, (spot, sure, deleted, state)) in all.into_iter().enumerate() {
             if sure || firm[i] {
                 always += 1;
             } else if let Some(g) = deleted {
                 gone.push((rank(g, spot), spot));
-            } else if let Some(t) = state.map(|t| t.last).filter(|&t| now - t <= ROW_LIFE_AND_HISTORY_NS) {
-                rest.push((rank(t, spot), spot));
+            } else if let Some(t) = state.filter(|t| now - t.last <= ROW_LIFE_AND_HISTORY_NS) {
+                match t.lib {
+                    true => lib.push((rank(t.last, spot), spot)),
+                    false => rest.push((rank(t.last, spot), spot)),
+                }
             } else {
                 // Past ROW_LIFE_AND_HISTORY_NS: no History shows it, so
                 // it's left out without being counted as cut.
@@ -556,6 +631,15 @@ impl Build<'_> {
             // The first `room` in rank order, the rest after them.
             rest.select_nth_unstable_by_key(room, |x| x.0);
             cut.extend(rest[room..].iter().map(|x| x.1));
+        }
+        // The library entries in what room is left, newest first: a
+        // build's thousands of sysroot reads never take a real touch's
+        // place (`lib_left` counts those cut).
+        room = room.saturating_sub(rest.len());
+        if lib.len() > room {
+            lib.select_nth_unstable_by_key(room, |x| x.0);
+            self.lib_left = lib.len() - room;
+            cut.extend(lib[room..].iter().map(|x| x.1));
         }
         self.files_left = cut.iter().filter(|s| matches!(s, Spot::In(_))).count();
         self.outside_left = cut.len() - self.files_left;
@@ -585,6 +669,8 @@ impl Build<'_> {
                     e.did = Some(t.did);
                     e.last = Some(ms(t.last));
                     e.who = self.who(&t.who);
+                    e.library = t.lib;
+                    e.backup_of = self.backup_of(Spot::In(k));
                 }
                 if !left {
                     self.paths.insert(Spot::In(k), path);
@@ -616,6 +702,7 @@ impl Build<'_> {
                 e.did = Some(t.did);
                 e.last = Some(ms(t.last));
                 e.who = self.who(&t.who);
+                e.library = t.lib;
             }
             out.push(e);
             if !left {
@@ -687,6 +774,7 @@ impl Build<'_> {
             e.did = Some(t.did);
             e.last = Some(ms(t.last));
             e.who = self.who(&t.who);
+            e.library = t.lib;
         }
         self.paths.insert(Spot::In(n), path);
         (e, touched)
@@ -704,6 +792,8 @@ impl Build<'_> {
             e.did = Some(t.did);
             e.last = Some(ms(t.last));
             e.who = self.who(&t.who);
+            e.library = t.lib;
+            e.backup_of = self.backup_of(Spot::In(f));
         }
         self.paths.insert(Spot::In(f), path);
         e
@@ -728,6 +818,8 @@ impl Build<'_> {
                 e.did = Some(t.did);
                 e.last = Some(ms(t.last));
                 e.who = self.who(&t.who);
+                e.library = t.lib;
+                e.backup_of = self.backup_of(Spot::Out(o));
             }
             self.paths.insert(Spot::Out(o), path);
             boxes.push((f.sensitive, o, e));
@@ -777,6 +869,7 @@ pub fn build(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> (Picture
         left: HashSet::new(),
         files_left: 0,
         outside_left: 0,
+        lib_left: 0,
     };
     b.group();
     b.budget();
@@ -796,7 +889,7 @@ pub fn build(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> (Picture
         })
         .collect();
     let unseen = w.unseen();
-    let (procs, srcs) = procs(&b, w, inp, now);
+    let (procs, srcs, idle) = procs(&b, w, inp, now);
     let sp = &inp.herdr.spaces[w.space];
     let depths = w.listing.depths();
     let p = Picture {
@@ -819,11 +912,14 @@ pub fn build(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> (Picture
         files_left: b.files_left,
         outside,
         outside_left: b.outside_left,
+        lib_left: inp.show.library.then_some(b.lib_left),
         procs,
         alerts,
         unseen,
         hidden_reads: w.hidden_reads,
         missed: inp.missed.saturating_sub(w.missed_at_open),
+        show: inp.show,
+        held: HeldBack { others: w.held_others, backups: w.held_backups, idle },
     };
     (p, srcs)
 }
@@ -876,7 +972,7 @@ impl PlaceSrc {
 /// programs that touched a file, or have a circle below them that did (the
 /// owner's decision 2); its count is those running now or ended in the last
 /// KEEP_NS (decision 3).
-fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> (Vec<ProcEntry>, Vec<PlaceSrc>) {
+fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> (Vec<ProcEntry>, Vec<PlaceSrc>, usize) {
     let ps = inp.procs;
     let mut want: Vec<usize> =
         (0..w.circles.len()).filter(|&c| !w.circles[c].dead && w.circles[c].procs.iter().any(|&p| ps.shown(p, now, KEEP_NS))).collect();
@@ -974,7 +1070,7 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> (Vec<ProcEntry>, Vec
                 name,
                 argc: rargv.len(),
                 // (The owner, Dec 10 2026: pictures hide NAME=value values too, as execs does.)
-                argv: exec_args(rargv),
+                argv: exec_args(rargv, inp.show.values),
                 terminal: term,
                 tab,
                 agent,
@@ -995,10 +1091,87 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> (Vec<ProcEntry>, Vec
                 places,
                 skipped,
                 outside: circle.outsider,
+                account: r.account.clone(),
+                shell: false,
+                idle: false,
             },
             src,
         ));
     }
+    let idle = shells(w, inp, &mut out);
     out.sort_by(|a, b| a.0.started.cmp(&b.0.started).then_with(|| a.0.id.cmp(&b.0.id)));
-    out.into_iter().unzip()
+    let (procs, srcs) = out.into_iter().unzip();
+    (procs, srcs, idle)
+}
+
+/// The space's terminals (Herdr's, open now, with a shell; Whole Mac's: the
+/// ones it tracks) in this picture's `procs`, Settings › Show › Shells and
+/// idle terminals: on, a terminal whose shell has a circle listed has it
+/// flagged `shell`, and one none of whose processes is listed gets an entry
+/// made here (`idle`; nothing of it goes in the record, so turning the
+/// switch off leaves nothing behind), its id the shell's key when the shell
+/// is known (the id its circle will have), else `term:ADDRESS@CREATED_MS`.
+/// Off: how many terminals are idle so (`held.idle`), 0 while on.
+fn shells(w: &Watched, inp: &Inputs, out: &mut Vec<(ProcEntry, PlaceSrc)>) -> usize {
+    let (herdr, ps) = (inp.herdr, inp.procs);
+    let mut idle = 0;
+    for (t, term) in herdr.terminals.iter().enumerate() {
+        let mine = match w.whole {
+            true => inp.tracked.contains(&term.address),
+            false => term.space == Some(w.space),
+        };
+        if !mine || term.gone || term.shell <= 0 {
+            continue;
+        }
+        let shell = ps.root_of(t);
+        if inp.show.shells {
+            if let Some(id) = shell.and_then(|p| w.circle_id(p)) {
+                for (e, _) in out.iter_mut().filter(|(e, _)| e.id == id) {
+                    e.shell = true;
+                }
+            }
+        }
+        if out.iter().any(|(e, _)| !e.outside && e.terminal.as_deref() == Some(term.address.as_str())) {
+            continue;
+        }
+        if !inp.show.shells {
+            idle += 1;
+            continue;
+        }
+        let (id, name, started, account) = match shell.map(|p| &ps.list[p]) {
+            Some(pr) => (pr.key.clone(), pr.name.clone(), ms(pr.start), pr.account.clone()),
+            None => (format!("term:{}@{}", term.address, term.created_ms), term.program.clone().unwrap_or_else(|| "shell".into()), term.created_ms, None),
+        };
+        let entry = ProcEntry {
+            id,
+            pid: term.shell,
+            argv: vec![name.clone()],
+            name,
+            argc: 1,
+            terminal: Some(term.address.clone()),
+            tab: term.tab.clone(),
+            agent: term.agent.clone(),
+            parent: None,
+            running: true,
+            started,
+            ended: None,
+            count: 1,
+            at: None,
+            trail: Vec::new(),
+            read: 0,
+            written: 0,
+            read_out: 0,
+            written_out: 0,
+            last30: Last30 { read: vec![0; LAST30 as usize], written: vec![0; LAST30 as usize] },
+            files: Vec::new(),
+            places: Vec::new(),
+            skipped: 0,
+            outside: false,
+            account,
+            shell: true,
+            idle: true,
+        };
+        out.push((entry, PlaceSrc::default()));
+    }
+    idle
 }

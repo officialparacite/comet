@@ -332,6 +332,10 @@ pub struct Terminal {
     pub tab: Option<String>,
     /// The agent it runs (`kiro` for `kiro-cli`), or None for the owner's shell.
     pub agent: Option<String>,
+    /// What `hc ls` says it runs (`zsh`, `kiro-cli`), as it says it: an
+    /// idle terminal's entry is named by it (Settings › Show › Shells and
+    /// idle terminals) while its shell isn't known yet.
+    pub program: Option<String>,
     pub created_ms: i64,
     /// Removed from Herdr (its index stays: its processes keep their family).
     pub gone: bool,
@@ -441,6 +445,7 @@ impl Herdr {
                     space,
                     tab,
                     agent: agent_name(agents.get(t.address.as_str()).copied().flatten()),
+                    program: agents.get(t.address.as_str()).copied().flatten().map(str::trim).filter(|a| !a.is_empty()).map(str::to_string),
                     created_ms: t.created_ms.unwrap_or(0),
                     // Its shell ended: its pid may go to someone else.
                     gone: t.state.as_deref() == Some("finished"),

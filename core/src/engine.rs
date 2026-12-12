@@ -7,8 +7,8 @@ use crate::herdr::{Herdr, Space, Terminal};
 use crate::listing::{Listing, ROOT};
 use crate::picture::{self, Inputs, Picture};
 use crate::procs::{Pidx, Procs};
-use crate::settings::{Always, Places, Platform, Settings};
-use crate::space::{Act, Ctx, Sizes, Watched, PROC_KEEP_NS};
+use crate::settings::{Always, Places, Platform, Settings, Show};
+use crate::space::{Act, Ctx, Sizes, Watched, HELD_NS, PROC_KEEP_NS};
 use crate::time::NS_PER_S;
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -165,6 +165,29 @@ pub struct Engine {
     /// another run or record isn't taken as this one's. None: a replay's.
     pub run: Option<u64>,
     records: u64,
+    /// The accounts' names by uid, as `account_name` gave them (a process
+    /// entry's `account`), and where they come from (tests give their own).
+    accounts: HashMap<u32, String>,
+    pub account_name: fn(u32) -> Option<String>,
+}
+
+/// The paths a file event of another account's would have touched (the
+/// kinds switched on as the engine takes them): what `held.others` counts.
+fn touch_paths<'e>(what: &'e What, s: &Settings) -> [Option<&'e str>; 2] {
+    let file = |node: &Node| is_file(*node);
+    match what {
+        What::Open { path, node, .. } if file(node) => [Some(path), None],
+        What::Close { path, modified, node } if *modified && file(node) && s.on("close") => [Some(path), None],
+        What::Write { path, node } if file(node) && s.on("write") => [Some(path), None],
+        What::Create { path, node } if !matches!(node, Node::Folder | Node::Other) => [Some(path), None],
+        What::Rename { from, to, node, .. } if *node != Node::Folder => [Some(from), Some(to)],
+        What::Unlink { path, node } if !matches!(node, Node::Folder | Node::Other) => [Some(path), None],
+        What::Link { from, to } | What::Clone { from, to } | What::CopyFile { from, to, .. } => [Some(from), Some(to)],
+        What::Truncate { path, node } | What::SetMode { path, node } | What::SetOwner { path, node } if file(node) => [Some(path), None],
+        What::Readdir { path } if s.on("readdir") => [Some(path), None],
+        What::Stat { path, node } if file(node) && s.on("stat") => [Some(path), None],
+        _ => [None, None],
+    }
 }
 
 /// Does space `w` take process `p`'s event, and as one of its families?
@@ -238,6 +261,8 @@ impl Engine {
             tracked: Vec::new(),
             run: None,
             records: 0,
+            accounts: HashMap::new(),
+            account_name: crate::sys::user_name,
         }
     }
 
@@ -281,7 +306,7 @@ impl Engine {
                 if !p.free && p.ended.is_none() && now - p.seen > SILENT_NS && !crate::sys::alive(p.pid) {
                     self.procs.exit(i, now);
                     for w in &mut self.watched {
-                        w.ended(i);
+                        w.ended(i, now);
                     }
                 }
             }
@@ -411,8 +436,14 @@ impl Engine {
         terms.sort_unstable();
         terms.dedup();
         for t in terms {
-            let t = &self.herdr.terminals[t];
-            (&t.address, &t.tab, &t.agent, t.space, t.created_ms, t.gone).hash(&mut h);
+            let term = &self.herdr.terminals[t];
+            (&term.address, &term.tab, &term.agent, term.space, term.created_ms, term.gone).hash(&mut h);
+            // An idle terminal's entry (Settings › Show › Shells and idle
+            // terminals on) names its shell once the shell is known, else
+            // what Herdr says runs there.
+            if self.settings.show.shells {
+                (self.procs.root_of(t).map(|p| &self.procs.list[p].key), &term.program, term.shell).hash(&mut h);
+            }
         }
         h.finish()
     }
@@ -441,18 +472,50 @@ impl Engine {
                 w.missed_seen = (missed, Some(now));
                 w.changed();
             }
+            // What's held back (`held`) changing alone: at most once in
+            // HELD_NS (it rides on any other seq meanwhile, Watched::tick).
+            let held = (w.held_others, w.held_backups);
+            if held != w.held_seen.0 && w.held_seen.1.is_none_or(|t| now < t || now - t >= HELD_NS) {
+                w.held_seen = (held, Some(now));
+                w.changed();
+            }
         }
     }
 
     /// settings.json changed: the lists are read again, and the files of the
     /// watched spaces marked sensitive by the new list.
+    /// A Show switch changed counts a new seq too (each record is marked
+    /// changed), and two of them move records at once: Every run its own
+    /// comet places every running process again by its new rule (as an
+    /// exec moves one, parents first), and Other accounts' programs going
+    /// off lets go of their circles. The rest act from the next event, or,
+    /// worked out per picture, from the next picture.
     pub fn set_settings(&mut self, s: Settings) {
         self.library = Places::new(&s.library, &self.home, &self.tmp);
         self.sensitive = Places::new(&s.sensitive, &self.home, &self.tmp);
+        let was: Show = self.settings.show;
         self.settings = s;
         for w in &mut self.watched {
+            w.show = self.settings.show;
+            w.trail_len = self.settings.trail;
             w.mark_under(ROOT, &self.sensitive);
             w.changed();
+        }
+        if was.repeats != self.settings.show.repeats {
+            let mut running: HashSet<Pidx> = HashSet::new();
+            for w in &self.watched {
+                running.extend(w.holds().into_iter().filter(|&p| self.procs.list[p].ended.is_none()));
+            }
+            let mut running: Vec<Pidx> = running.into_iter().collect();
+            running.sort_by_key(|&p| (crate::space::depth(&self.procs, p), p));
+            for p in running {
+                self.moved(p);
+            }
+        }
+        if was.others && !self.settings.show.others {
+            for w in &mut self.watched {
+                w.let_go_others();
+            }
         }
     }
 
@@ -511,6 +574,8 @@ impl Engine {
         }
         let mut w = Watched::new(space, self.herdr.spaces[space].key.clone(), listing, at, self.missed, &self.sensitive);
         w.whole = self.is_whole(space);
+        w.show = self.settings.show;
+        w.trail_len = self.settings.trail;
         // Its pictures' numbering, another for every record this run starts.
         self.records += 1;
         w.run = self.run.map(|r| r.wrapping_add(self.records));
@@ -555,18 +620,26 @@ impl Engine {
         self.clock = self.clock.max(e.time);
         self.taken += 1;
         let pr = &e.proc;
-        if let Some(uid) = self.uid {
-            if pr.ruid != uid && pr.euid != uid && pr.auid != uid {
-                self.others += 1;
-                return;
-            }
+        // Another account's (its real, effective and audit uids all others'
+        // than the owner's: his own sudo stays his, by its audit uid).
+        let other = self.uid.is_some_and(|uid| pr.ruid != uid && pr.euid != uid && pr.auid != uid);
+        if other && !self.settings.show.others {
+            self.others += 1;
+            self.hold_other(e);
+            return;
         }
         let known = self.procs.find(pr.pid, pr.start).is_some();
-        let p = match self.ancestry.as_mut() {
+        // Another account's process is in no family (a program the owner's
+        // terminal starts keeps his audit uid), so it never asks the
+        // system's process tree for one (Settings › Show › Other accounts'
+        // programs: else root's short-lived helpers would run ps each second).
+        let p = match self.ancestry.as_mut().filter(|_| !other) {
             Some(tree) => self.procs.get_live(pr, tree.as_mut()),
             None => self.procs.get(pr),
         };
         self.procs.list[p].seen = self.procs.list[p].seen.max(e.time);
+        self.procs.list[p].other = other;
+        self.note_account(p, pr.ruid, pr.euid);
         // Whole Mac: a process shown as it was kept acts while tracked again
         // (anything but its end): what it runs shows from here.
         if !matches!(e.what, What::Exit | What::Other(_)) {
@@ -581,6 +654,8 @@ impl Engine {
                 let (c, moved) = self.procs.fork(p, child);
                 if new {
                     made_child = Some(c);
+                    self.procs.list[c].other = other;
+                    self.note_account(c, child.ruid, child.euid);
                 }
                 for k in moved {
                     self.moved(k);
@@ -605,7 +680,7 @@ impl Engine {
                     self.early.retain(|k, _| k.0 != p);
                 }
                 for w in &mut self.watched {
-                    w.ended(p);
+                    w.ended(p, t);
                 }
             }
             What::Open { path, write, node } => {
@@ -742,6 +817,49 @@ impl Engine {
         }
     }
 
+    /// Process `p`'s uids, as its newest event gives them: its `account`
+    /// when its real or effective one isn't the owner's (the effective
+    /// one's name first; its number as text when it has no name), so the
+    /// owner's `sudo` command says `root`. Its circles' pictures change
+    /// when it does.
+    fn note_account(&mut self, p: Pidx, ruid: u32, euid: u32) {
+        let Some(owner) = self.uid else { return };
+        let uid = [euid, ruid].into_iter().find(|&u| u != owner);
+        let pr = &self.procs.list[p];
+        if pr.ruid == ruid && pr.euid == euid && pr.account.is_some() == uid.is_some() {
+            return;
+        }
+        let account = uid.map(|u| {
+            let name_of = self.account_name;
+            self.accounts.entry(u).or_insert_with(|| name_of(u).unwrap_or_else(|| u.to_string())).clone()
+        });
+        let pr = &mut self.procs.list[p];
+        let changed = pr.account != account;
+        (pr.ruid, pr.euid, pr.account) = (ruid, euid, account);
+        if changed {
+            for w in self.watched.iter_mut().filter(|w| w.stands(p)) {
+                w.changed();
+            }
+        }
+    }
+
+    /// Another account's event, dropped (Settings › Show › Other accounts'
+    /// programs off): each watched space whose files it would have touched
+    /// counts it in `held.others` (Whole Mac takes only its tracked
+    /// terminals' events: none). A seq follows at most once in HELD_NS for
+    /// that alone (`look_again`).
+    fn hold_other(&mut self, e: &Event) {
+        let paths = touch_paths(&e.what, &self.settings);
+        if paths[0].is_none() {
+            return;
+        }
+        for w in self.watched.iter_mut().filter(|w| !w.whole) {
+            if paths.iter().flatten().any(|p| w.inside(p).is_some()) {
+                w.held_others += 1;
+            }
+        }
+    }
+
     /// Process `p` does something (an event other than its end): if Whole
     /// Mac shows it as it was kept when its terminal stopped being tracked,
     /// and that terminal is tracked again, it shows what it runs from here,
@@ -850,7 +968,9 @@ impl Engine {
             pid: pr.pid,
             ppid: pr.parent.map(|u| self.procs.list[u].pid),
             name: pr.name.clone(),
-            argv: picture::exec_args(&pr.argv),
+            // Its first ARGS words as run: `execs` hides its values as it
+            // answers, by Settings › Show › Values in commands then.
+            argv: pr.argv.iter().take(picture::ARGS).cloned().collect(),
             argc: pr.argv.len(),
             terminal: term.address.clone(),
             space: self.herdr.spaces[si].id.clone(),
@@ -900,7 +1020,8 @@ impl Engine {
                 // Its slot may hold another process now: only its own end.
                 let ended = self.procs.list.get(e.p).filter(|pr| !pr.free && pr.start == e.start && pr.pid == e.pid).and_then(|pr| pr.ended).map(ms);
                 serde_json::json!({
-                    "seq": e.seq, "at": ms(e.at), "pid": e.pid, "ppid": e.ppid, "name": e.name, "argv": e.argv, "argc": e.argc,
+                    "seq": e.seq, "at": ms(e.at), "pid": e.pid, "ppid": e.ppid, "name": e.name,
+                    "argv": picture::exec_args(&e.argv, self.settings.show.values), "argc": e.argc,
                     "terminal": e.terminal, "space": e.space, "ended": ended,
                 })
             })
@@ -1064,6 +1185,8 @@ impl Engine {
             open: self.opened.contains(&self.herdr.spaces[space].id),
             missed: self.missed,
             after,
+            show: self.settings.show,
+            tracked: &self.tracked,
         }
     }
 

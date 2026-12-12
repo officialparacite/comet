@@ -1324,7 +1324,7 @@ fn e10c_a_processs_tab_renamed_counts_a_new_seq_wherever_its_terminal_is() {
     s.e.apply_herdr(h.clone());
     let h7 = head_changed(&mut s, 0, &h6, 55_000);
     assert_eq!(head(&h7, "space")["name"], "p2");
-    h.terminals.push(Terminal { address: "t9".into(), shell: 90, foreground: None, space: Some(1), tab: Some("x".into()), agent: None, created_ms: 9, gone: false });
+    h.terminals.push(Terminal { address: "t9".into(), shell: 90, foreground: None, space: Some(1), tab: Some("x".into()), agent: None, program: None, created_ms: 9, gone: false });
     s.e.apply_herdr(h.clone());
     s.e.tick(56_000 * NS_PER_MS);
     h.terminals[1].tab = Some("y".into());
@@ -1756,7 +1756,7 @@ fn e10d_closed_terminals_cost_a_tick_no_more() {
     let none = quickest(&mut s, 40_300);
     let mut h = crate::rules_tests::herdr();
     let open = h.terminals.clone();
-    let term = |i: i32, agent: Option<&str>| Terminal { address: format!("c{i}"), shell: 1_000 + i, foreground: None, space: Some(0), tab: Some("1".into()), agent: agent.map(str::to_string), created_ms: 10 + i as i64, gone: false };
+    let term = |i: i32, agent: Option<&str>| Terminal { address: format!("c{i}"), shell: 1_000 + i, foreground: None, space: Some(0), tab: Some("1".into()), agent: agent.map(str::to_string), program: None, created_ms: 10 + i as i64, gone: false };
     h.terminals.extend((0..5_000).map(|i| term(i, None)));
     s.e.apply_herdr(h.clone());
     let s0 = seq(&s);
@@ -1910,7 +1910,7 @@ fn e10d_cost_of_a_tick_with_closed_terminals() {
             let (mut s, _) = read_long_ago();
             let mut h = crate::rules_tests::herdr();
             let open = h.terminals.clone();
-            h.terminals.extend((0..n).map(|i| Terminal { address: format!("c{i}"), shell: 1_000 + i, foreground: None, space: Some(0), tab: Some("1".into()), agent: None, created_ms: 10 + i as i64, gone: false }));
+            h.terminals.extend((0..n).map(|i| Terminal { address: format!("c{i}"), shell: 1_000 + i, foreground: None, space: Some(0), tab: Some("1".into()), agent: None, program: None, created_ms: 10 + i as i64, gone: false }));
             s.e.apply_herdr(h.clone());
             h.terminals = open;
             s.e.apply_herdr(h);

@@ -21,6 +21,7 @@ fn herdr() -> Herdr {
         space: Some(0),
         tab: Some("1".into()),
         agent: agent.map(str::to_string),
+        program: None,
         created_ms,
         gone: false,
     };

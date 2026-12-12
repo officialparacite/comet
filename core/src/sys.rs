@@ -2,7 +2,8 @@
 //! doesn't offer: being told to stop (TERM, INT, HUP) and ending as told
 //! after, whether a process is still there, opening a plain file that's
 //! never a link or a pipe, and opening a regular file to read without ever
-//! waiting on a pipe put in its place. Unix only, as comet is.
+//! waiting on a pipe put in its place, and an account's name. Unix only, as
+//! comet is.
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
 
@@ -83,6 +84,30 @@ pub fn terminate(pid: i32) {
             kill(pid, SIGTERM);
         }
     }
+}
+
+extern "C" {
+    fn getpwuid_r(uid: u32, pwd: *mut usize, buf: *mut u8, buflen: usize, result: *mut *mut usize) -> i32;
+}
+
+/// The name of the account with this uid (the system's own list, as `ps -o
+/// user` says it), or None when it has none.
+pub fn user_name(uid: u32) -> Option<String> {
+    // struct passwd starts with pw_name on the Mac and on Linux alike; this
+    // holds it whole either way (72 and 48 bytes).
+    let mut pwd = [0usize; 16];
+    let mut buf = vec![0u8; 4096];
+    let mut found: *mut usize = std::ptr::null_mut();
+    // SAFETY: getpwuid_r writes only into `pwd` and `buf`, whose sizes it's
+    // given (buf's; pwd is larger than struct passwd on both systems), and
+    // sets `found` to `pwd` or null.
+    let r = unsafe { getpwuid_r(uid, pwd.as_mut_ptr(), buf.as_mut_ptr(), buf.len(), &mut found) };
+    if r != 0 || found.is_null() || pwd[0] == 0 {
+        return None;
+    }
+    // SAFETY: pw_name points into `buf`, a NUL-ended string getpwuid_r wrote.
+    let name = unsafe { std::ffi::CStr::from_ptr(pwd[0] as *const std::ffi::c_char) };
+    name.to_str().ok().filter(|n| !n.is_empty()).map(str::to_string)
 }
 
 /// Is a process with this pid there? (Another user's counts too.)

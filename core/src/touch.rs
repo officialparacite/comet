@@ -45,6 +45,9 @@ pub struct Touched {
     /// The processes whose touch counted in the last second (it moves with
     /// the file's history, so a save that renames counts once).
     pub recent: Vec<Recent>,
+    /// Every touch it has had was a library read (Settings › Show › Library
+    /// reads on: they're recorded then); any other touch ends it for good.
+    pub lib: bool,
 }
 
 /// A process's touch that counted, and when: one of a file's last second.
@@ -76,7 +79,7 @@ pub fn decay(from: i64, to: i64, half_life_ns: f64) -> f64 {
 
 impl Touched {
     pub fn new(did: Did, at: i64) -> Touched {
-        Touched { did, last: at, score: 0.0, score_at: at, touches: 0, who: Vec::new(), recent: Vec::new() }
+        Touched { did, last: at, score: 0.0, score_at: at, touches: 0, who: Vec::new(), recent: Vec::new(), lib: false }
     }
 
     /// Would a touch by process `p` at `at` count, or did `p`'s last counted
@@ -158,6 +161,42 @@ impl Touched {
         }
     }
 
+    /// Circles joined into others (space.rs join_runs: a run's circle into
+    /// its name's): each row of one that `to` names is that one's now, two
+    /// rows of one circle made one.
+    pub fn repoint(&mut self, to: impl Fn(usize) -> Option<usize>) {
+        let mut moved = false;
+        for w in &mut self.who {
+            if let Some(c) = to(w.circle) {
+                w.circle = c;
+                moved = true;
+            }
+        }
+        if !moved {
+            return;
+        }
+        let mut rows: Vec<Who> = Vec::with_capacity(self.who.len());
+        for w in self.who.drain(..) {
+            match rows.iter_mut().find(|x| x.circle == w.circle) {
+                Some(x) => {
+                    x.did = x.did.max(w.did);
+                    x.count += w.count;
+                    x.last = x.last.max(w.last);
+                }
+                None => rows.push(w),
+            }
+        }
+        rows.sort_by(|a, b| b.last.cmp(&a.last).then(a.circle.cmp(&b.circle)));
+        rows.truncate(WHO);
+        self.who = rows;
+    }
+
+    /// Lets go of every row of the circles `gone` names (Settings › Show ›
+    /// Other accounts' programs turned off): the file keeps what was done.
+    pub fn forget_circles(&mut self, gone: impl Fn(usize) -> bool) {
+        self.who.retain(|w| !gone(w.circle));
+    }
+
     pub fn score_now(&self, now: i64, half_life_ns: f64) -> f64 {
         self.score * decay(self.score_at, now, half_life_ns)
     }
@@ -175,6 +214,7 @@ impl Touched {
         self.touches += other.touches;
         self.did = self.did.max(other.did);
         self.last = self.last.max(other.last);
+        self.lib = self.lib && other.lib;
         for w in &other.who {
             match self.who.iter_mut().find(|x| x.circle == w.circle) {
                 Some(x) => {

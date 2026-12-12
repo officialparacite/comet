@@ -19,6 +19,7 @@ pub(crate) fn herdr() -> Herdr {
         space: Some(0),
         tab: Some("1".into()),
         agent: agent.map(str::to_string),
+        program: None,
         created_ms,
         gone: false,
     };
@@ -1292,7 +1293,7 @@ fn unchecked_two_spaces_keep_their_families_apart() {
     // Space q (/w/q) has terminal t3, running another agent (shell pid 30).
     let mut h = herdr();
     h.spaces.push(Space { id: "sp2".into(), name: "q".into(), folder: "/w/q".into(), key: "/w/q".into(), first: None, cwd: None, active: false, local: true, gone: false });
-    h.terminals.push(Terminal { address: "t3".into(), shell: 30, foreground: None, space: Some(1), tab: Some("1".into()), agent: Some("claude".into()), created_ms: 3, gone: false });
+    h.terminals.push(Terminal { address: "t3".into(), shell: 30, foreground: None, space: Some(1), tab: Some("1".into()), agent: Some("claude".into()), program: None, created_ms: 3, gone: false });
     let mut e = Engine::new(Config { settings: Settings::defaults(Platform::Mac), always: Always::default(), herdr: h, platform: Platform::Mac, home: "/Users/o".into(), tmp: "/tmp/T".into(), uid: Some(UID) });
     let mut l = Listing::empty();
     l.ensure("src/a.rs", false, true);
@@ -1537,7 +1538,7 @@ fn live_herdr_changes_keep_what_points_at_them() {
     // space renamed. Indices stay: cat keeps Kiro's terminal.
     let mut h = herdr();
     h.terminals.remove(0);
-    h.terminals.push(Terminal { address: "t3".into(), shell: 30, foreground: None, space: Some(0), tab: Some("2".into()), agent: Some("claude".into()), created_ms: 3, gone: false });
+    h.terminals.push(Terminal { address: "t3".into(), shell: 30, foreground: None, space: Some(0), tab: Some("2".into()), agent: Some("claude".into()), program: None, created_ms: 3, gone: false });
     h.spaces[0].name = "p2".into();
     let change = s.e.apply_herdr(h);
     assert_eq!(change, crate::engine::HerdrChange::default());
@@ -1556,7 +1557,7 @@ fn live_herdr_changes_keep_what_points_at_them() {
     s.fork(6, &shell3, &vim);
     s.exec(7, &vim, "/usr/bin/vim", &["vim"]);
     let mut h = herdr();
-    h.terminals.push(Terminal { address: "t3".into(), shell: 30, foreground: None, space: Some(0), tab: None, agent: None, created_ms: 0, gone: false });
+    h.terminals.push(Terminal { address: "t3".into(), shell: 30, foreground: None, space: Some(0), tab: None, agent: None, program: None, created_ms: 0, gone: false });
     s.e.apply_herdr(h);
     s.open(8, &proc(31, 30, "/usr/bin/vim"), "/w/p/src/b.rs", true);
     let p = s.pic(20);
@@ -2427,7 +2428,7 @@ fn a_herdr_change_that_drops_a_spaces_record_drops_its_execs() {
     let mut s = S::new();
     family(&mut s, "cat");
     let mut h = herdr();
-    h.terminals.push(Terminal { address: "t4".into(), shell: 40, foreground: None, space: Some(0), tab: None, agent: None, created_ms: 4, gone: false });
+    h.terminals.push(Terminal { address: "t4".into(), shell: 40, foreground: None, space: Some(0), tab: None, agent: None, program: None, created_ms: 4, gone: false });
     s.e.apply_herdr(h);
     assert_eq!(names_of(&s.e.execs_after(None, now, 100).0), ["cat"]);
 }
@@ -2445,7 +2446,7 @@ fn a_pictures_command_lines_hide_the_values_of_assignments() {
     let bash = proc(12, 10, "/bin/bash");
     s.open(4, &bash, "/w/p/README.md", false);
     let p = s.pic(10);
-    assert_eq!(circle(&p, "bash")["argv"], serde_json::json!(["bash", "-c", "API_KEY=… ./deploy --env=prod"]));
+    assert_eq!(circle(&p, "bash")["argv"], serde_json::json!(["bash", "-c", "API_KEY=••• ./deploy --env=prod"]));
     assert!(!serde_json::to_string(&p).unwrap().contains("secret3"), "no secret anywhere in the picture");
 }
 
@@ -2463,53 +2464,53 @@ fn execs_hide_the_values_of_assignments() {
     s.fork(4, &shell, &deploy);
     s.exec(5, &deploy, "/bin/bash", &["bash", "-c", "API_KEY=secret2 ./deploy --env=prod"]);
     let (list, _, _) = s.e.execs_after(None, 10 * NS_PER_MS, 100);
-    assert_eq!(list[0]["argv"], serde_json::json!(["env", "GITHUB_TOKEN=…", "gh", "api", "/user"]));
-    assert_eq!(list[1]["argv"], serde_json::json!(["bash", "-c", "API_KEY=… ./deploy --env=prod"]));
+    assert_eq!(list[0]["argv"], serde_json::json!(["env", "GITHUB_TOKEN=•••", "gh", "api", "/user"]));
+    assert_eq!(list[1]["argv"], serde_json::json!(["bash", "-c", "API_KEY=••• ./deploy --env=prod"]));
     assert!(!serde_json::to_string(&list).unwrap().contains("secret"));
-    let hide = |argv: &[&str]| crate::picture::exec_args(&argv.iter().map(|a| a.to_string()).collect::<Vec<_>>());
+    let hide = |argv: &[&str]| crate::picture::exec_args(&argv.iter().map(|a| a.to_string()).collect::<Vec<_>>(), false);
     // In a shell's script: each value ends where sh ends it, quotes and $( ) whole.
     assert_eq!(
         hide(&["sh", "-lc", "cd /w/p && export TOKEN='a b' DEBUG=1; A=\"x y\" B=$(cat f g) make|tee log"]),
-        ["sh", "-lc", "cd /w/p && export TOKEN=… DEBUG=…; A=… B=… make|tee log"]
+        ["sh", "-lc", "cd /w/p && export TOKEN=••• DEBUG=•••; A=••• B=••• make|tee log"]
     );
     // Any other word: the value runs to the word's end (its quotes went with its shell).
-    assert_eq!(hide(&["env", "PASSWORD=correct horse battery", "cmd"]), ["env", "PASSWORD=…", "cmd"]);
-    assert_eq!(hide(&["docker", "run", "--env=API_KEY=xyz", "-e", "DB_PASS=p"]), ["docker", "run", "--env=API_KEY=…", "-e", "DB_PASS=…"]);
+    assert_eq!(hide(&["env", "PASSWORD=correct horse battery", "cmd"]), ["env", "PASSWORD=•••", "cmd"]);
+    assert_eq!(hide(&["docker", "run", "--env=API_KEY=xyz", "-e", "DB_PASS=p"]), ["docker", "run", "--env=API_KEY=•••", "-e", "DB_PASS=•••"]);
     // Options and lower-case words stay as they are, and a name with no value.
     let kept = ["cargo", "--config=build.jobs=2", "--target-dir=t", "-DDEBUG=1", "foo=bar", "fooBAR=1", "Mixed_Case=1", "EMPTY=", "a==b"];
     assert_eq!(hide(&kept), kept);
     // Not a script after a lone `-c` of another kind? Still read as one: the value ends at the blank.
-    assert_eq!(hide(&["git", "-c", "X=1 y"]), ["git", "-c", "X=… y"]);
+    assert_eq!(hide(&["git", "-c", "X=1 y"]), ["git", "-c", "X=••• y"]);
 }
 
 #[test]
 fn bash_assignments_and_nested_quotes_are_hidden_too() {
     // E6 (the review of E5b, its issues 2 and 3): in a shell's script a bash array's value was shown whole (its `(`
     // ended an empty value), `NAME+=v` and `NAME[0]=v` weren't matched, and a double-quoted `$( )` ended at its first
-    // inner quote, so what followed an inner blank showed: `AUTH=… more")"`.
-    let hide = |argv: &[&str]| crate::picture::exec_args(&argv.iter().map(|a| a.to_string()).collect::<Vec<_>>());
+    // inner quote, so what followed an inner blank showed: `AUTH=••• more")"`.
+    let hide = |argv: &[&str]| crate::picture::exec_args(&argv.iter().map(|a| a.to_string()).collect::<Vec<_>>(), false);
     let script = |text: &str| hide(&["bash", "-c", text])[2].clone();
     // An array: through its `)`, the quotes and nesting in it; the command after stays.
-    assert_eq!(script("KEYS=(abc def) ./run"), "KEYS=… ./run");
-    assert_eq!(script("KEYS=(\"a b\" $(cat k) (x)) ./run --fast"), "KEYS=… ./run --fast");
+    assert_eq!(script("KEYS=(abc def) ./run"), "KEYS=••• ./run");
+    assert_eq!(script("KEYS=(\"a b\" $(cat k) (x)) ./run --fast"), "KEYS=••• ./run --fast");
     // An append and an array's element (or both): hidden the way NAME=value is.
-    assert_eq!(script("TOKEN+=hunter2 make"), "TOKEN+=… make");
-    assert_eq!(script("ARR[0]=hunter2 ARR[$i]=x MAP[\"a b\"]+=y cmd"), "ARR[0]=… ARR[$i]=… MAP[\"a b\"]+=… cmd");
+    assert_eq!(script("TOKEN+=hunter2 make"), "TOKEN+=••• make");
+    assert_eq!(script("ARR[0]=hunter2 ARR[$i]=x MAP[\"a b\"]+=y cmd"), "ARR[0]=••• ARR[$i]=••• MAP[\"a b\"]+=••• cmd");
     // Double quotes around $( ), ${ } and `…`: the quotes inside them are their own.
-    assert_eq!(script("AUTH=\"$(printf \"%s\" \"admin:hunter2 more\")\" curl -s x"), "AUTH=… curl -s x");
-    assert_eq!(script("TOKEN=\"$(cat \"my file\")\" ./run"), "TOKEN=… ./run");
-    assert_eq!(script("A=\"it's ${X:-\"a b\"} `echo \"c d\"`\" B=2 c"), "A=… B=… c");
-    assert_eq!(script("X=$((1+2)) ./run"), "X=… ./run");
+    assert_eq!(script("AUTH=\"$(printf \"%s\" \"admin:hunter2 more\")\" curl -s x"), "AUTH=••• curl -s x");
+    assert_eq!(script("TOKEN=\"$(cat \"my file\")\" ./run"), "TOKEN=••• ./run");
+    assert_eq!(script("A=\"it's ${X:-\"a b\"} `echo \"c d\"`\" B=2 c"), "A=••• B=••• c");
+    assert_eq!(script("X=$((1+2)) ./run"), "X=••• ./run");
     // Any other word: to its end, as ever, in each form.
-    assert_eq!(hide(&["make", "CFLAGS+=-O2 -g", "ARR[1]=x y", "KEYS=(a b)"]), ["make", "CFLAGS+=…", "ARR[1]=…", "KEYS=…"]);
+    assert_eq!(hide(&["make", "CFLAGS+=-O2 -g", "ARR[1]=x y", "KEYS=(a b)"]), ["make", "CFLAGS+=•••", "ARR[1]=•••", "KEYS=•••"]);
     // What stays as it was: lower-case names, options, no value, brackets that aren't an element's.
     let kept = ["make", "a+=b", "x[0]=1", "-DFOO+=1", "--opt+=2", "ARR[0]", "EMPTY+=", "ARR[0]=", "A[]", "[A]=1", "A+B", "A[x=1"];
     assert_eq!(hide(&kept), kept);
     assert_eq!(script("a+=b x[1]=2 echo ARR[0] done"), "a+=b x[1]=2 echo ARR[0] done");
     // Backslashes as before: an escaped quote or blank is the value's.
-    assert_eq!(script("A=\"x\\\" y\" B=a\\ b c"), "A=… B=… c");
+    assert_eq!(script("A=\"x\\\" y\" B=a\\ b c"), "A=••• B=••• c");
     // Odd input, unclosed or unbalanced: no panic, each value where sh would stop.
-    for (text, shown) in [("A=(b c", "A=…"), ("A=\"$(b", "A=…"), ("A=x) y", "A=…) y"), ("A=$(b)) c", "A=…) c"), ("Ü=1 A=é\\ü b", "Ü=1 A=… b")] {
+    for (text, shown) in [("A=(b c", "A=•••"), ("A=\"$(b", "A=•••"), ("A=x) y", "A=•••) y"), ("A=$(b)) c", "A=•••) c"), ("Ü=1 A=é\\ü b", "Ü=1 A=••• b")] {
         assert_eq!(script(text), shown, "{text}");
     }
     // Deep or long: no stack runs out (a megabyte of `$(`), and each byte is looked at a few times at most, never

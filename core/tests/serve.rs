@@ -642,7 +642,7 @@ fn execs_tell_of_programs_started_in_terminals_while_the_watcher_runs() {
     let x = &execs[0];
     assert_eq!(
         (x["pid"].as_i64(), x["ppid"].as_i64(), x["name"].as_str(), x["terminal"].as_str(), x["space"].as_str(), &x["argv"], &x["ended"]),
-        (Some(4400), Some(SHELL as i64), Some("env"), Some("t1"), Some("sp1"), &json!(["env", "CARGO_TOKEN=…", "cargo"]), &Value::Null),
+        (Some(4400), Some(SHELL as i64), Some("env"), Some("t1"), Some("sp1"), &json!(["env", "CARGO_TOKEN=•••", "cargo"]), &Value::Null),
         "{e}"
     );
     assert_eq!((x["seq"].as_u64(), e["seq"].as_u64()), (Some(1), Some(1)), "{e}");

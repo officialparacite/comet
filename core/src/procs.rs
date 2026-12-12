@@ -41,6 +41,18 @@ pub struct Process {
     pub seen: i64,
     /// Let go: the slot is free for another process.
     pub free: bool,
+    /// Its real and effective uids, as its newest event gave them.
+    pub ruid: u32,
+    pub euid: u32,
+    /// Another account's: its real, effective and audit uids all others'
+    /// than the owner's (the engine sets it; Settings › Show › Other
+    /// accounts' programs). It's in no family, and never looks for one
+    /// through the system's process tree.
+    pub other: bool,
+    /// The account it runs as when its real or effective uid isn't the
+    /// owner's (the effective one's name first): a `sudo` command's `root`.
+    /// None: the owner's, or the owner not known yet.
+    pub account: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -117,6 +129,12 @@ impl Procs {
             changed.extend(self.adopt(p, i));
         }
         changed
+    }
+
+    /// Terminal `t`'s shell, once seen (it may have ended).
+    pub fn root_of(&self, t: usize) -> Option<Pidx> {
+        // (Its slot may have gone to another process since it was let go.)
+        self.roots.get(&t).copied().filter(|&p| !self.list[p].free && self.list[p].root && self.list[p].terminal == Some(t))
     }
 
     /// Processes kept (let-go slots aside).
@@ -209,6 +227,10 @@ impl Procs {
             kids: 0,
             seen: p.start,
             free: false,
+            ruid: p.ruid,
+            euid: p.euid,
+            other: false,
+            account: None,
         };
         if i == self.list.len() {
             self.list.push(process);
@@ -321,6 +343,8 @@ impl Procs {
         p.name = String::new();
         p.exe = String::new();
         p.argv = Vec::new();
+        p.account = None;
+        p.other = false;
         self.free.push(i);
     }
 }
@@ -334,7 +358,7 @@ mod tests {
     }
 
     fn terminal(shell: i32, front: Option<i32>) -> Terminal {
-        Terminal { address: "t1".into(), shell, foreground: front, space: Some(0), tab: None, agent: None, created_ms: 0, gone: false }
+        Terminal { address: "t1".into(), shell, foreground: front, space: Some(0), tab: None, agent: None, program: None, created_ms: 0, gone: false }
     }
 
     #[test]
@@ -438,7 +462,7 @@ mod tests {
     #[test]
     fn a_terminal_has_one_shell() {
         // The terminal was made at 10 ms; its shell is pid 100.
-        let mut ps = Procs::new(&[Terminal { created_ms: 10, ..terminal(100, None) }]);
+        let mut ps = Procs::new(&[Terminal { program: None, created_ms: 10, ..terminal(100, None) }]);
         // A pid 100 that started before the terminal was made isn't its shell.
         let old = ps.get(&p(100, 5_000_000, 1, "/usr/sbin/old"));
         assert!(!ps.list[old].root);

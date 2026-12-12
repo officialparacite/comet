@@ -20,7 +20,7 @@
 //! it ends, so it can move.
 use crate::listing::{Listing, Nid};
 use crate::procs::{Pidx, Procs};
-use crate::settings::{under, Places};
+use crate::settings::{under, Places, Show};
 use crate::time::{NS_PER_MS, NS_PER_S};
 use crate::touch::{Did, Touched, Undone, ONE_TOUCH_NS};
 use std::borrow::Cow;
@@ -325,6 +325,30 @@ impl Visits {
         }
     }
 
+    /// Another circle's places and their counts, in among these (a run's
+    /// circle joining its name's: `join_runs`).
+    fn absorb(&mut self, other: Visits) {
+        for (stamp, n) in other.counts {
+            let i = self.counts.partition_point(|c| c.0 < stamp);
+            match self.counts.get_mut(i) {
+                Some(c) if c.0 == stamp => c.1 += n,
+                _ => self.counts.insert(i, (stamp, n)),
+            }
+        }
+        while self.counts.len() > PLACE_STEPS {
+            self.counts.pop_front();
+        }
+        if other.list.is_empty() {
+            return;
+        }
+        let mut all: Vec<Place> = self.list.drain(..).chain(other.list).collect();
+        all.sort_by_key(|p| (p.stamp, p.at));
+        self.list = all.into();
+        while self.list.len() > PLACES {
+            self.list.pop_front();
+        }
+    }
+
     /// Keeps the places `keep` says, forgetting the others.
     fn retain_spots(&mut self, mut keep: impl FnMut(&Spot) -> bool) {
         let mut gone = Vec::new();
@@ -372,6 +396,16 @@ pub struct Circle {
     pub visits: Visits,
     /// Its key in `tops`, if it's one of them.
     top_key: Option<String>,
+    /// Its key among its parent's children: its name, or a run's
+    /// `name@pid@start` (Settings › Show › Every run its own comet).
+    slot: String,
+    /// A run's own circle (Every run its own comet): the name of the circle
+    /// it joins 5 s after its end (`join_runs`), a child's name under the
+    /// same parent, or an outsider's way down (its id without the run's key).
+    pub run: Option<String>,
+    /// Made for another account's process (Settings › Show › Other
+    /// accounts' programs): let go when that switch goes off.
+    pub other: bool,
     /// Let go: nothing points at it, and its slot goes to the next circle.
     pub dead: bool,
 }
@@ -578,7 +612,30 @@ pub struct Watched {
     /// series a `--unfold` list, each let go when no call asked for it in
     /// changes::UNASKED_NS (`maintain`).
     pub series: Vec<crate::changes::Series>,
+    /// The Show switches (the engine sets them, Engine::set_settings), and
+    /// a trail's length (a run's circle joining its name's merges trails).
+    pub show: Show,
+    pub trail_len: usize,
+    /// What it held back while a Show switch was off (the pictures'
+    /// `held`): other accounts' file events on its files, and saves
+    /// through a backup merged into the saved file.
+    pub held_others: u64,
+    pub held_backups: u64,
+    /// Those two as the last seq counted them, and when a change of them
+    /// alone last counted one (at most once every HELD_NS: Engine::look_again).
+    pub held_seen: ((u64, u64), Option<i64>),
+    /// The runs' own circles (Every run its own comet), and the earliest
+    /// time one of them is due to join its name's (`join_runs`).
+    pub runs: Vec<usize>,
+    pub join_at: Option<i64>,
+    /// A save's backup (Backup files in saves on) and the file it was saved as.
+    pub backup_of: HashMap<Spot, Spot>,
 }
+
+/// `held` changing on its own counts a seq at most once in this long (it
+/// rides on any other seq meanwhile), so another account's indexing doesn't
+/// wake a quiet space ten times a second.
+pub const HELD_NS: i64 = 5 * NS_PER_S;
 
 impl Watched {
     pub fn new(space: usize, key: String, listing: Listing, at: i64, missed: u64, sensitive: &Places) -> Watched {
@@ -612,6 +669,14 @@ impl Watched {
             last_sec: i64::MIN,
             due: None,
             series: Vec::new(),
+            show: Show::default(),
+            trail_len: 8,
+            held_others: 0,
+            held_backups: 0,
+            held_seen: ((0, 0), None),
+            runs: Vec::new(),
+            join_at: None,
+            backup_of: HashMap::new(),
         };
         w.mark_under(crate::listing::ROOT, sensitive);
         w
@@ -683,6 +748,9 @@ impl Watched {
     /// changes too once its due time passes; each time the seq moves, the
     /// next due time is worked out (`due_after`; E10d).
     pub fn tick(&mut self, procs: &Procs, now: i64) {
+        if self.join_at.is_some_and(|t| t <= now) {
+            self.join_runs(procs, now);
+        }
         if self.due.is_some_and(|d| d <= now) {
             self.dirty = true;
         }
@@ -693,6 +761,7 @@ impl Watched {
                 self.bumped = Some(slot);
                 self.dirty = false;
                 self.due = self.due_after(procs, now);
+                self.held_seen.0 = (self.held_others, self.held_backups);
             }
         }
     }
@@ -704,6 +773,9 @@ impl Watched {
     /// (their seq's picture, built once, said it was open). Nothing
     /// changed: nothing.
     pub fn count_now(&mut self, procs: &Procs, now: i64) {
+        if self.join_at.is_some_and(|t| t <= now) {
+            self.join_runs(procs, now);
+        }
         if self.due.is_some_and(|d| d <= now) {
             self.dirty = true;
         }
@@ -712,6 +784,7 @@ impl Watched {
             self.bumped = Some(now.div_euclid(SEQ_NS));
             self.dirty = false;
             self.due = self.due_after(procs, now);
+            self.held_seen.0 = (self.held_others, self.held_backups);
         }
     }
 
@@ -846,6 +919,9 @@ impl Watched {
             trail: VecDeque::new(),
             visits: Visits::default(),
             top_key: None,
+            slot: String::new(),
+            run: None,
+            other: false,
             dead: false,
         };
         match self.free_circles.pop() {
@@ -871,14 +947,38 @@ impl Watched {
     }
 
     fn child_circle(&mut self, up: usize, name: &str) -> usize {
-        if let Some(&c) = self.circles[up].children.get(name) {
+        self.child_slot(up, name, name.to_string(), None)
+    }
+
+    /// The child of circle `up` at `slot` (its name, or a run's
+    /// `name@pid@start`), made if need be: a run's (`run`: the name it joins).
+    fn child_slot(&mut self, up: usize, name: &str, slot: String, run: Option<String>) -> usize {
+        if let Some(&c) = self.circles[up].children.get(&slot) {
             return c;
         }
-        let id = format!("{}/{name}", self.circles[up].id);
-        let outsider = self.circles[up].outsider;
+        let id = format!("{}/{slot}", self.circles[up].id);
+        let (outsider, other) = (self.circles[up].outsider, self.circles[up].other);
         let c = self.new_circle(id, name.to_string(), Some(up), outsider, false);
-        self.circles[up].children.insert(name.to_string(), c);
+        self.circles[c].other = other;
+        if run.is_some() {
+            self.runs.push(c);
+        }
+        self.circles[c].run = run;
+        self.circles[c].slot = slot.clone();
+        self.circles[up].children.insert(slot, c);
         c
+    }
+
+    /// Circle `c`'s id now: the way down from its family's root (a circle
+    /// moved under another takes the new way down, its children too).
+    fn renamed(&mut self, c: usize) {
+        let mut todo = vec![c];
+        while let Some(x) = todo.pop() {
+            if let Some(up) = self.circles[x].parent {
+                self.circles[x].id = format!("{}/{}", self.circles[up].id, self.circles[x].slot);
+            }
+            todo.extend(self.circles[x].children.values().copied());
+        }
     }
 
     fn assign(&mut self, p: Pidx, c: usize, start: i64) {
@@ -901,18 +1001,37 @@ impl Watched {
 
     /// The circle process `p` belongs in now, by its name and its parent's
     /// circle (which it gives the parent if it had none).
+    /// With Settings › Show › Every run its own comet on, each process placed
+    /// gets a circle of its own: `{up}/{name}@{pid@start}` (an outsider's
+    /// way down with `@{pid@start}`; a family's root is its own already).
     fn place(&mut self, procs: &Procs, p: Pidx, family: bool) -> usize {
         let pr = &procs.list[p];
         if !family {
             let id = circle_key(procs, p);
             let top = !id.contains('/');
-            return self.top_circle(format!("out:{id}"), id, &pr.name, true, top);
+            let c = match self.show.repeats && !top {
+                true => {
+                    let run = format!("{id}@{}", pr.key);
+                    let c = self.top_circle(format!("out:{run}"), run, &pr.name, true, false);
+                    if self.circles[c].run.is_none() {
+                        self.circles[c].run = Some(id);
+                        self.runs.push(c);
+                    }
+                    c
+                }
+                false => self.top_circle(format!("out:{id}"), id, &pr.name, true, top),
+            };
+            self.circles[c].other |= pr.other;
+            return c;
         }
         match pr.parent {
             Some(up) if !pr.root && depth(procs, p) < 64 => {
-                let name = pr.name.clone();
+                let (name, key) = (pr.name.clone(), pr.key.clone());
                 let up = self.circle_of(procs, up, true);
-                self.child_circle(up, &name)
+                match self.show.repeats {
+                    true => self.child_slot(up, &name, format!("{name}@{key}"), Some(name.clone())),
+                    false => self.child_circle(up, &name),
+                }
             }
             _ => self.top_circle(pr.key.clone(), pr.key.clone(), &pr.name, false, true),
         }
@@ -990,14 +1109,24 @@ impl Watched {
         self.dirty = true;
     }
 
-    /// Process `p` ended: what it did stays with its circle.
-    pub fn ended(&mut self, p: Pidx) {
+    /// Process `p` ended at `at`: what it did stays with its circle. A run's
+    /// own circle joins its name's KEEP_NS later (`join_runs`).
+    pub fn ended(&mut self, p: Pidx, at: i64) {
         if let Some(share) = self.shares.remove(&p) {
             self.circles[share.circle].past.add(&share.agg);
         }
-        if self.pcircle.contains_key(&p) {
+        if let Some(&c) = self.pcircle.get(&p) {
             self.dirty = true;
+            if self.circles[c].run.is_some() {
+                let due = at.saturating_add(KEEP_NS + 1);
+                self.join_at = Some(self.join_at.map_or(due, |t| t.min(due)));
+            }
         }
+    }
+
+    /// The id of the circle process `p` stands for here, if any.
+    pub fn circle_id(&self, p: Pidx) -> Option<String> {
+        self.pcircle.get(&p).map(|&c| self.circles[c].id.clone())
     }
 
     /// What circle `c` did, for the picture: its ended processes' and its
@@ -1243,19 +1372,28 @@ impl Watched {
         if rel.is_none() && !family {
             return; // someone else's files outside the project
         }
+        // A library read (§3): counted, not drawn; with Settings › Show ›
+        // Library reads on, recorded as a read like any, flagged.
+        let mut lib = false;
         if self.whole && act == Act::Read && !ctx.sensitive.has(path) && ctx.library.has(path) {
             // Whole Mac: every path is inside it, library reads hidden still (§3).
-            self.hidden_reads += 1;
-            self.dirty = true;
-            return;
+            if !self.show.library {
+                self.hidden_reads += 1;
+                self.dirty = true;
+                return;
+            }
+            lib = true;
         }
         if act == Act::Read && path == procs.list[p].exe {
             // A program reading its own executable is a library read (§3).
-            if family {
-                self.hidden_reads += 1;
-                self.dirty = true;
+            if !self.show.library {
+                if family {
+                    self.hidden_reads += 1;
+                    self.dirty = true;
+                }
+                return;
             }
-            return;
+            lib = !ctx.sensitive.has(path);
         }
         let (spot, existed) = match rel {
             Some(rel) => {
@@ -1266,9 +1404,12 @@ impl Watched {
             None => {
                 let sensitive = ctx.sensitive.has(path);
                 if !sensitive && act == Act::Read && ctx.library.has(path) {
-                    self.hidden_reads += 1;
-                    self.dirty = true;
-                    return;
+                    if !self.show.library {
+                        self.hidden_reads += 1;
+                        self.dirty = true;
+                        return;
+                    }
+                    lib = true;
                 }
                 let before = self.out_by_path.get(path).copied();
                 let o = self.out_file(path, sensitive);
@@ -1286,7 +1427,10 @@ impl Watched {
         // one touch; a change confirmed after its open isn't one of its own.
         let opened_before = self.shares.get(&p).is_some_and(|s| s.files.contains_key(&spot));
         let half = ctx.half_life_ns;
+        let fresh = self.state(spot).is_none();
         let state = self.state_mut(spot, did, at);
+        // A library entry while every touch it has had was a library read.
+        state.lib = lib && (fresh || state.lib);
         let counted = state.counts(p, at) && !(act == Act::Changed && opened_before);
         // A touch is the most done in it: written within the second of a
         // read that counted, it counts as a write.
@@ -1361,8 +1505,12 @@ impl Watched {
                 (_, Did::Write) => What::Write,
                 (_, Did::New) => What::New,
             };
-            // First in the picture after the one `seq` counts now.
-            circle.visits.add(Place { spot, what, at, stamp: self.seq + 1, by: p });
+            // First in the picture after the one `seq` counts now. A library
+            // read is no place: it never takes one of the newest PLACES (a
+            // build's sysroot reads can't push out its real places).
+            if !lib {
+                circle.visits.add(Place { spot, what, at, stamp: self.seq + 1, by: p });
+            }
             match circle.trail.back_mut() {
                 Some(last) if last.spot == spot => {
                     last.at = last.at.max(at);
@@ -1434,6 +1582,12 @@ impl Watched {
         }
         let src = self.find_spot(from);
         let sensitive = ctx.sensitive.has(from) || src.is_some_and(|s| self.is_sensitive(s));
+        // A save's backup crossed out (Backup files in saves on) is no file
+        // there: the next save through it is one as the first was.
+        if let Some(b) = self.find_spot(to).filter(|b| self.backup_of.contains_key(b) && !self.there(*b)) {
+            self.backup_of.remove(&b);
+            self.take_state(b);
+        }
         let there = self.find_spot(to).is_some_and(|s| self.state(s).is_some() || matches!(s, Spot::In(_)));
         let fresh = !existed && !there;
         let moved = src.and_then(|s| self.take_state(s));
@@ -1504,8 +1658,23 @@ impl Watched {
                     self.alert(spot, c, p, at, None);
                 }
                 let a = self.away.remove(i);
+                let (saved, made, by) = (a.from, a.at, a.by);
                 self.come_back(a, ctx.half_life_ns);
-                spot
+                match self.show.backups {
+                    // Settings › Show › Backup files in saves: the history
+                    // came home all the same, and the backup gets its own
+                    // touches too: made by the rename (by the renaming
+                    // process, then), deleted now.
+                    true => {
+                        let by_family = self.pcircle.get(&by).map_or(family, |&c| !self.circles[c].outsider);
+                        self.touch(ctx, procs, by, by_family, path, Act::NewName, made);
+                        self.touch(ctx, procs, p, family, path, Act::Delete, at);
+                        let spot = self.find_spot(path).unwrap_or(spot);
+                        self.backup_of.insert(spot, saved);
+                    }
+                    false => self.held_backups += 1,
+                }
+                self.find_spot(path).unwrap_or(spot)
             }
             _ => {
                 self.touch(ctx, procs, p, family, path, Act::Delete, at);
@@ -1574,16 +1743,21 @@ impl Watched {
         if self.whole && !family {
             return; // Whole Mac: a process no tracked terminal started
         }
+        let mut lib = false;
         if self.whole {
             // Whole Mac: a listing in the system's own folders (the library
             // places: /System, /usr, /Library, ...) is hidden and counted as a
             // library read is (§3; the review of E7, its issue 6), as other
-            // spaces leave listings outside their folder out.
+            // spaces leave listings outside their folder out; with Library
+            // reads on, it's recorded, flagged, as a library read is.
             let abs = self.abs(rel);
             if ctx.library.has(&abs) && !ctx.sensitive.has(&abs) {
-                self.hidden_reads += 1;
-                self.dirty = true;
-                return;
+                if !self.show.library {
+                    self.hidden_reads += 1;
+                    self.dirty = true;
+                    return;
+                }
+                lib = true;
             }
         }
         let Some(n) = self.listing.find(rel) else { return };
@@ -1592,7 +1766,9 @@ impl Watched {
         }
         let c = self.circle_of(procs, p, family);
         let half = ctx.half_life_ns;
+        let fresh = self.state(Spot::In(n)).is_none();
         let state = self.state_mut(Spot::In(n), Did::Read, at);
+        state.lib = lib && (fresh || state.lib);
         if state.counts(p, at) {
             state.touch(Did::Read, at, c, half);
             state.note(p, at, false);
@@ -1753,6 +1929,225 @@ impl Watched {
         held
     }
 
+    /// Settings › Show › Every run its own comet: each run's own circle whose
+    /// processes all ended over KEEP_NS ago joins its name's (`{up}/{name}`
+    /// under the same parent, made if need be; an outsider's run, its way
+    /// down): its processes, what they did, its trail, its places and their
+    /// counts, its children (under the name's circle, joined into a child of
+    /// the same name there) and every row and alert naming it go there, and
+    /// it goes. So a picture lists each run while it runs and KEEP_NS after,
+    /// and the record stays bounded however many runs a build makes (the
+    /// join runs after the switch went off too). A run's circle its process
+    /// left (it ran another program) just goes. Returns nothing; next due:
+    /// `join_at`.
+    pub fn join_runs(&mut self, procs: &Procs, now: i64) {
+        self.join_at = None;
+        self.runs.sort_unstable();
+        self.runs.dedup();
+        let mut due: Vec<usize> = Vec::new();
+        let mut next: Option<i64> = None;
+        let runs = std::mem::take(&mut self.runs);
+        let mut keep = Vec::with_capacity(runs.len());
+        for c in runs {
+            let circle = &self.circles[c];
+            if circle.dead || circle.run.is_none() {
+                continue;
+            }
+            if circle.procs.is_empty() {
+                continue; // its process ran another program: nothing to join
+            }
+            if circle.procs.iter().any(|&p| procs.list[p].ended.is_none()) {
+                keep.push(c);
+                continue;
+            }
+            let end = circle.procs.iter().filter_map(|&p| procs.list[p].ended).max().unwrap_or(i64::MIN);
+            if now - end > KEEP_NS {
+                due.push(c);
+            } else {
+                let at = end.saturating_add(KEEP_NS + 1);
+                next = Some(next.map_or(at, |t| t.min(at)));
+                keep.push(c);
+            }
+        }
+        self.runs = keep;
+        self.join_at = next;
+        if due.is_empty() {
+            return;
+        }
+        // The deepest first: a run's own child runs join under it, then it
+        // joins its name's with them.
+        let depth_of = |c: usize| {
+            let (mut d, mut at) = (0, c);
+            while let Some(up) = self.circles[at].parent {
+                d += 1;
+                at = up;
+            }
+            d
+        };
+        due.sort_by_key(|&c| std::cmp::Reverse(depth_of(c)));
+        let mut into: HashMap<usize, usize> = HashMap::new();
+        let mut freed: Vec<usize> = Vec::new();
+        for c in due {
+            if self.circles[c].dead || into.contains_key(&c) {
+                continue;
+            }
+            let base = self.circles[c].run.clone().unwrap_or_default();
+            let target = match self.circles[c].parent {
+                Some(up) => self.child_circle(up, &base),
+                None => {
+                    let name = self.circles[c].name.clone();
+                    let top = !base.contains('/');
+                    let t = self.top_circle(format!("out:{base}"), base, &name, true, top);
+                    self.circles[t].other |= self.circles[c].other;
+                    t
+                }
+            };
+            self.join(c, target, &mut into, &mut freed);
+        }
+        // Every row and alert naming a circle joined names the one it
+        // joined (through any joined after it).
+        let to = |mut c: usize| -> Option<usize> {
+            let first = c;
+            while let Some(&t) = into.get(&c) {
+                c = t;
+            }
+            (c != first).then_some(c)
+        };
+        let stated: Vec<Nid> = self.listing.stated.iter().copied().collect();
+        for n in stated {
+            if let Some(t) = self.listing.nodes[n].state.as_deref_mut() {
+                t.repoint(to);
+            }
+        }
+        for f in self.out.iter_mut().filter(|f| !f.free) {
+            if let Some(t) = f.state.as_mut() {
+                t.repoint(to);
+            }
+        }
+        for a in &mut self.alerts {
+            if let Some(c) = to(a.circle) {
+                a.circle = c;
+            }
+        }
+        for c in freed {
+            let circle = &mut self.circles[c];
+            circle.dead = true;
+            circle.id = String::new();
+            circle.name = String::new();
+            circle.slot = String::new();
+            circle.parent = None;
+            circle.children = HashMap::new();
+            circle.procs = Vec::new();
+            circle.past = Agg::default();
+            circle.trail = VecDeque::new();
+            circle.visits = Visits::default();
+            circle.run = None;
+            circle.other = false;
+            self.free_circles.push(c);
+        }
+        self.dirty = true;
+    }
+
+    /// Circle `from` joins circle `into` (`join_runs`): what it stands for and
+    /// did goes there, its children under `into` (one of the same key there
+    /// joined into it), and it's let go once every row naming it names
+    /// `into` (`freed`, by the caller).
+    fn join(&mut self, from: usize, into: usize, joined: &mut HashMap<usize, usize>, freed: &mut Vec<usize>) {
+        if from == into {
+            return;
+        }
+        joined.insert(from, into);
+        freed.push(from);
+        for p in std::mem::take(&mut self.circles[from].procs) {
+            if self.pcircle.get(&p) == Some(&from) {
+                self.pcircle.insert(p, into);
+            }
+            if let Some(sh) = self.shares.get_mut(&p).filter(|sh| sh.circle == from) {
+                sh.circle = into;
+            }
+            self.circles[into].procs.push(p);
+        }
+        let (first, last_end) = (self.circles[from].first, self.circles[from].last_end);
+        self.circles[into].first = self.circles[into].first.min(first);
+        self.circles[into].last_end = self.circles[into].last_end.max(last_end);
+        let past = std::mem::take(&mut self.circles[from].past);
+        self.circles[into].past.add(&past);
+        let steps = std::mem::take(&mut self.circles[from].trail);
+        if !steps.is_empty() {
+            let trail = &mut self.circles[into].trail;
+            let mut all: Vec<Step> = trail.drain(..).chain(steps).collect();
+            all.sort_by_key(|s| s.at);
+            trail.extend(all);
+            refold(trail);
+            while trail.len() > self.trail_len.max(1) {
+                trail.pop_front();
+            }
+        }
+        let visits = std::mem::take(&mut self.circles[from].visits);
+        if !self.circles[into].outsider {
+            self.circles[into].visits.absorb(visits);
+        }
+        // Out of its parent's children and the tops.
+        let slot = self.circles[from].slot.clone();
+        if let Some(up) = self.circles[from].parent {
+            if self.circles[up].children.get(&slot) == Some(&from) {
+                self.circles[up].children.remove(&slot);
+            }
+        }
+        if let Some(key) = self.circles[from].top_key.take() {
+            if self.tops.get(&key) == Some(&from) {
+                self.tops.remove(&key);
+            }
+        }
+        let mut kids: Vec<(String, usize)> = std::mem::take(&mut self.circles[from].children).into_iter().collect();
+        kids.sort();
+        for (slot, k) in kids {
+            match self.circles[into].children.get(&slot).copied() {
+                Some(t) if t != k => self.join(k, t, joined, freed),
+                _ => {
+                    self.circles[k].parent = Some(into);
+                    self.circles[into].children.insert(slot, k);
+                    self.renamed(k);
+                }
+            }
+        }
+    }
+
+    /// Settings › Show › Other accounts' programs went off: their circles
+    /// are let go (no picture lists them, no row names them; the files they
+    /// touched keep what was done and age out), but one an alert names (an
+    /// alert is never let go by a switch). Their processes' events are
+    /// dropped again from the next one (Engine::take).
+    pub fn let_go_others(&mut self) {
+        let named: HashSet<usize> = self.alerts.iter().map(|a| a.circle).collect();
+        let gone: HashSet<usize> = (0..self.circles.len()).filter(|&c| !self.circles[c].dead && self.circles[c].other && !named.contains(&c)).collect();
+        if gone.is_empty() {
+            return;
+        }
+        let stated: Vec<Nid> = self.listing.stated.iter().copied().collect();
+        for n in stated {
+            if let Some(t) = self.listing.nodes[n].state.as_deref_mut() {
+                t.forget_circles(|c| gone.contains(&c));
+            }
+        }
+        for f in self.out.iter_mut().filter(|f| !f.free) {
+            if let Some(t) = f.state.as_mut() {
+                t.forget_circles(|c| gone.contains(&c));
+            }
+        }
+        for &c in &gone {
+            for p in std::mem::take(&mut self.circles[c].procs) {
+                if self.pcircle.get(&p) == Some(&c) {
+                    self.pcircle.remove(&p);
+                }
+                if self.shares.get(&p).is_some_and(|sh| sh.circle == c) {
+                    self.shares.remove(&p);
+                }
+            }
+        }
+        self.dirty = true;
+    }
+
     /// Lets go of the series no call asked for in changes::UNASKED_NS (an
     /// always-on space whose monitor closed keeps its record, not them).
     /// One whose newest picture is of the record's seq makes the seq move
@@ -1868,10 +2263,13 @@ impl Watched {
             if self.circles[c].dead || used.contains(&c) {
                 continue;
             }
-            let name = std::mem::take(&mut self.circles[c].name);
+            self.circles[c].name = String::new();
+            // Its key among its parent's children: a run's is its name and
+            // its process's key (Every run its own comet).
+            let slot = std::mem::take(&mut self.circles[c].slot);
             if let Some(up) = self.circles[c].parent {
-                if self.circles[up].children.get(&name) == Some(&c) {
-                    self.circles[up].children.remove(&name);
+                if self.circles[up].children.get(&slot) == Some(&c) {
+                    self.circles[up].children.remove(&slot);
                 }
             }
             if let Some(key) = self.circles[c].top_key.take() {
@@ -1892,8 +2290,12 @@ impl Watched {
             circle.past = Agg::default();
             circle.trail = VecDeque::new();
             circle.visits = Visits::default();
+            circle.run = None;
+            circle.other = false;
             self.free_circles.push(c);
         }
+        let circles = &self.circles;
+        self.runs.retain(|&c| !circles[c].dead && circles[c].run.is_some());
     }
 
     /// Lets go of the boxes no longer drawn: deleted files and folders 10 s
@@ -1995,6 +2397,7 @@ impl Watched {
             sh.open_writes.retain(|s, _| !dead.contains(s));
         }
         self.away.retain(|a| !dead.contains(&a.from) && !dead.contains(&a.to));
+        self.backup_of.retain(|b, saved| !dead.contains(b) && !dead.contains(saved));
         for spot in &dead {
             if let Spot::Out(o) = *spot {
                 let path = std::mem::take(&mut self.out[o].path);
@@ -2027,7 +2430,7 @@ fn forget_in(a: &mut Agg, dead: &HashSet<Spot>) {
 }
 
 /// How many parents up to the root of `p`'s family (at most 64 counted).
-fn depth(procs: &Procs, p: Pidx) -> usize {
+pub fn depth(procs: &Procs, p: Pidx) -> usize {
     let mut d = 0;
     let mut at = p;
     while let (Some(up), false) = (procs.list[at].parent, procs.list[at].root) {

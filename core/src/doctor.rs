@@ -1148,11 +1148,12 @@ pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
             "settings",
             true,
             format!(
-                "settings.json and always.json are fine (trail {}, switched on: {}; {} watched all the time{})",
+                "settings.json and always.json are fine (trail {}, switched on: {}; {} watched all the time{}{})",
                 s.trail,
                 if s.kinds.is_empty() { "nothing more".to_string() } else { s.kinds.join(", ") },
                 a.spaces.len(),
-                view_said(&s, &Settings::defaults(platform))
+                view_said(&s, &Settings::defaults(platform)),
+                show_said(&s)
             ),
         ),
         (Ok(_), Ok(_), Some(t)) => check("settings", false, t),
@@ -1187,6 +1188,29 @@ fn track_said(serve: Option<Option<String>>, file: Option<crate::err::Error>) ->
             fix(&e)
         ),
     })
+}
+
+/// The Show switches that are on, for the settings line ("; shown: library
+/// reads drawn, values in commands shown"); nothing while every one is off
+/// (comet's defaults).
+fn show_said(s: &Settings) -> String {
+    let parts: Vec<&str> = s
+        .show
+        .on()
+        .into_iter()
+        .map(|k| match k {
+            "library" => "library reads drawn",
+            "repeats" => "each run its own comet",
+            "backups" => "backup files in saves shown",
+            "shells" => "every terminal's shell a comet",
+            "others" => "other accounts' programs shown",
+            _ => "values in commands shown",
+        })
+        .collect();
+    match parts.is_empty() {
+        true => String::new(),
+        false => format!("; shown: {}", parts.join(", ")),
+    }
 }
 
 /// The monitor's view settings that differ from comet's defaults, for the
@@ -1413,6 +1437,31 @@ mod tests {
         assert_eq!(view_said(&ticks, &d), "; the monitor: boxes start with 120 ticks, a touch feeds 5 ticks, a tick every 0.25 s");
         let stopped = Settings { ticks: Ticks { tick_s: None, ..Ticks::DEFAULTS }, ..d.clone() };
         assert_eq!(view_said(&stopped, &d), "; the monitor: ticks stopped");
+    }
+
+    #[test]
+    fn the_settings_line_names_each_show_switch_on() {
+        // (SHOW-E) Every switch off, comet's defaults: nothing said, the line as it was.
+        let d = Settings::defaults(Platform::Mac);
+        assert_eq!(show_said(&d), "");
+        let words = [
+            ("library", "library reads drawn"),
+            ("repeats", "each run its own comet"),
+            ("backups", "backup files in saves shown"),
+            ("shells", "every terminal's shell a comet"),
+            ("others", "other accounts' programs shown"),
+            ("values", "values in commands shown"),
+        ];
+        for (key, says) in words {
+            let mut s = d.clone();
+            assert!(s.show.set(key, true));
+            assert_eq!(show_said(&s), format!("; shown: {says}"), "{key}");
+        }
+        let mut all = d.clone();
+        for (key, _) in words {
+            all.show.set(key, true);
+        }
+        assert_eq!(show_said(&all), format!("; shown: {}", words.map(|w| w.1).join(", ")));
     }
 
     const PRINTED: &str = "gui/501/comet.engine = {\n\tactive count = 1\n\tpath = /Users/owner/Library/LaunchAgents/comet.engine.plist\n\ttype = LaunchAgent\n\tstate = spawn scheduled\n\n\tprogram = /Users/owner/.local/libexec/comet/comet-core\n\targuments = {\n\t\t/Users/owner/.local/libexec/comet/comet-core\n\t\tserve\n\t}\n\n\tdefault environment = {\n\t\tPATH => /usr/bin:/bin:/usr/sbin:/sbin\n\t}\n\n\truns = 41\n\tlast exit code = 78: EX_CONFIG\n\n\tresource coalition = {\n\t\tstate = active\n\t}\n\n\tproperties = keepalive | penalty box | inferred program\n}\n";
