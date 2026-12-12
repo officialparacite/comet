@@ -349,6 +349,17 @@ if (on()) {
 
 // ---- 4. (cut 3) each row's work kept between renders: the made-up series and the reel with the memo on and off, every
 // ---- 8 ms: the whole window identical, every row whole or bare alike; the memo used (rows given from it) -------------
+// ((M8c) A busy row's pocket opening under the pointer: the list's places made again for the same layout (the reel's
+// pictures place rows again within one layout no more on merge-r2d's layouts, where MD's own files are rows): target/
+// debug/deps/ written 20 then 45 times (it folds busy), the pointer resting on it, then leaving.)
+const DEPS = n => Array.from({ length: n }, (_, i) => `target/debug/deps/l${String(i).padStart(2, "0")}.rlib`);
+const sceneD = (at, seq, n) => {
+  const S2 = srcs(10), D = DEPS(n), c = proc("c1", "cargo", [...S2.map((p, i) => [p, "read", at - 900 + i]), ...D.map((p, i) => [p, "write", at - 400 + i])]);
+  return picOf(seq, at, [c], [...S2.map((p, i) => file(p, [["c1", "read", 1, at - 900 + i]])), ...D.map((p, i) => file(p, [["c1", "write", 1, at - 400 + i]]))]);
+};
+const restOn = key => async w => { const b = w.monitor().rowBox(key); if (b) await w.pointAt({ x: b.x + 40, y: b.y + b.h / 2 }); };
+const POCKET = [{ at: 0, act: push(at => sceneD(at, 2, 20)) }, { at: 1200, act: push(at => sceneD(at, 3, 45)) }, { at: 2700, act: restOn("target/debug/deps") },
+  { at: 2800, act: restOn("target/debug/deps") }, { at: 4800, act: async w => { await w.leaveCanvas(); } }];
 if (on()) {
   const said = [];
   // (The pointer holding the tree while a file's second kind changes hands: the same layout drawn, its kinds new.)
@@ -356,6 +367,7 @@ if (on()) {
     { at: 1800, act: push(at => sceneK(at, 3, 1)) }, { at: 3200, act: push(at => sceneK(at, 4, 2)) }, { at: 4800, act: async w => { await w.leaveCanvas(); } }];
   for (const [make, ms, acts, what] of [[madeWorld([1200, 900]), 13600, MADE, "made-up at 1200x900"],
     [madeWorld([1200, 900]), 6400, HELD, "kinds changing hands while the pointer holds the tree"],
+    [madeWorld([1200, 900]), 6400, POCKET, "a busy row's pocket opening under the pointer"],
     ...(REEL ? [[reelWorld([2016, 1085]), 8000, [{ at: 0, act: push(at => reelPic(142, at)) }, { at: 1500, act: push(at => reelPic(146, at)) }, { at: 3000, act: wheel(-300) }, { at: 5400, act: reveal(lastRow) }], "the reel at 2016x1085"]] : [])]) {
     const { A, bad } = await both(make, ms, acts, what, "memo");
     assert.equal(bad.length, 0, bad.slice(0, 6).join("\n"));

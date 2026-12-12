@@ -1124,6 +1124,28 @@ if (on("h")) {
     assert(A.looks.some(l => l.seq === 2 && l.how === "patched" && l.delta) && A.st.hits > 0, `h, section b's scene: patched layouts from the delta, the memo used (${A.st.hits})`);
     said.push(`section b's scene ${A.st.hits} rows from the memo`);
   }
+  {
+    // (Section b's scene with the pointer resting on the busy deps row: its pocket opens (the list's places made again for
+    // the same layout: the rows below it glide down), then the pointer leaves.)
+    const ptAt = pick => async w => { const b = w.monitor().rowBox(pick); if (b) await w.pointAt({ x: b.x + 40, y: b.y + b.h / 2 }); };
+    const ACTS_P = [{ at: 0, act: async w => { w.core.push(sceneB(2, T0 + 1700)); } }, { at: 1500, act: ptAt("target/debug/deps") }, { at: 1600, act: ptAt("target/debug/deps") },
+      { at: 3600, act: async w => { await w.leaveCanvas(); } }];
+    const opened = (w, m) => ({ ...lookG(w, m), pocket: m.list.places().pocket?.key ?? null });
+    const A = await runFB(madeHB, 5200, ACTS_P, { look: opened }), B = await runFB(madeHB, 5200, ACTS_P, { memo: false, look: opened });
+    const bad = compareFB(A, B, "h, a busy row's pocket", "same");
+    assert.equal(bad.length, 0, bad.slice(0, 6).join("\n"));
+    assert(A.looks.some(l => l.pocket === "target/debug/deps") && A.st.hits > 0, `h, a busy row's pocket opened under the pointer (${A.looks.some(l => l.pocket)}), the memo used (${A.st.hits})`);
+    said.push(`a busy row's pocket opening and closing ${A.st.hits} rows from the memo`);
+  }
+  {
+    // (g's scene: rows coming in above wait for their ripples (the list's places made again for the same layout as they
+    // show), follow's glides and the wheel.)
+    const A = await runFB(madeG([1200, 700]), 7800, ACTS_G, { look: lookG }), B = await runFB(madeG([1200, 700]), 7800, ACTS_G, { memo: false, look: lookG });
+    const bad = compareFB(A, B, "h, g's scene", "same");
+    assert.equal(bad.length, 0, bad.slice(0, 6).join("\n"));
+    assert(A.st.hits > 0, `h, g's scene: the memo used (${A.st.hits})`);
+    said.push(`g's scene ${A.st.hits} rows from the memo`);
+  }
   if (typeof runReal === "function") {
     const h0 = FB2.hits; FB2.memo = true; const R1 = await runReal("changes", null, true); const hits = FB2.hits - h0;
     FB2.memo = false; const R0 = await runReal("changes", null, true); FB2.memo = true;
