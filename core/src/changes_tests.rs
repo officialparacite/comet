@@ -1120,3 +1120,224 @@ fn e10_an_unfold_list_is_one_series_in_any_order_and_a_changed_one_gets_a_whole_
     assert_eq!(parse(&ask(&mut s, 410, &["a"], Some(plain.seq)))["kind"], "picture", "the plain caller's picture wasn't built for [a]");
     assert_eq!(parse(&ask(&mut s, 420, &[], Some(plain.seq)))["kind"], "changes");
 }
+
+// ---------------------------------------------------------------- E10c
+
+/// A field of what a caller holds beside its entries.
+fn head(h: &Held, key: &str) -> Value {
+    let (_, json) = h.fields.iter().find(|f| f.0 == key).unwrap_or_else(|| panic!("no {key}"));
+    serde_json::from_str(json).unwrap()
+}
+
+/// The circle named `name` in what a caller holds.
+fn held_circle(h: &Held, name: &str) -> Value {
+    let procs = head(h, "procs");
+    procs.as_array().unwrap().iter().find(|c| c["name"] == name).unwrap_or_else(|| panic!("no circle {name} in {procs}")).clone()
+}
+
+/// A quiet space's caller: cat read src/a.rs and ~/.ssh/id_ed25519 (an
+/// alert), the caller holds that picture, and 20 s on nothing changed (the
+/// same seq, nothing set).
+fn quiet() -> (S, Held, crate::event::Proc) {
+    let mut s = listed(&["src/a.rs", "src/b.rs"]);
+    let cat = family(&mut s, "cat");
+    s.open(10, &cat, "/w/p/src/a.rs", false);
+    s.open(11, &cat, "/Users/o/.ssh/id_ed25519", false);
+    let h0 = whole(&s.changes(100, None));
+    let q = parse(&s.changes(20_100, Some(h0.seq)));
+    assert_eq!((q["kind"].as_str(), q["seq"].as_u64(), q["files"]["set"].as_array().map(Vec::len)), (Some("changes"), Some(h0.seq), Some(0)), "quiet");
+    (s, h0, cat)
+}
+
+/// `next --changes` for space `space` at `ms`, as serve asks (its upkeep,
+/// then its tick, then the answer).
+fn ask_space(s: &mut S, space: usize, ms: i64, after: Option<u64>) -> String {
+    s.e.maintain(ms * NS_PER_MS);
+    s.e.tick(ms * NS_PER_MS);
+    s.e.changes_line(space, ms * NS_PER_MS, &[], after, None).unwrap()
+}
+
+/// After a change at `ms` to what space `space`'s pictures carry beside
+/// their entries: the next tick (serve's next step, a tenth of a second
+/// at most) counts a new seq, so a caller waiting after `h`'s seq is
+/// answered at once (serve answers it when the seq moves); its answer is
+/// changes with no entry set or gone, and applied gives the whole picture
+/// of now; a caller holding `h` that asks 15 s later, at that seq, gets the
+/// same answer, byte for byte. The picture held after.
+fn head_changed(s: &mut S, space: usize, h: &Held, ms: i64) -> Held {
+    s.e.tick(ms * NS_PER_MS);
+    assert_eq!(s.e.watched(space).unwrap().seq, h.seq + 1, "a new seq at the tick after the change ({ms} ms)");
+    let c = ask_space(s, space, ms, Some(h.seq));
+    let m = parse(&c);
+    assert_eq!((m["kind"].as_str(), m["seq"].as_u64(), m["after"].as_u64()), (Some("changes"), Some(h.seq + 1), Some(h.seq)), "{}", &c[..c.len().min(300)]);
+    for key in LISTS {
+        assert_eq!(m[key], serde_json::json!({"set": [], "gone": []}), "{key}: only what's beside the entries changed");
+    }
+    let held = apply(h, &c);
+    let _ = ask_space(s, space, ms, None);
+    assert_eq!(held, whole(&whole_line(&s.e, space, &[], Some(h.seq))), "applied: the whole picture");
+    assert_eq!(ask_space(s, space, ms + 15_000, Some(h.seq)), c, "a later caller at that seq");
+    held
+}
+
+#[test]
+fn e10c_always_and_open_turned_on_and_off_in_a_quiet_space_count_a_new_seq() {
+    // (MD's question 1) A quiet space's monitors hold its newest picture,
+    // built once for its seq: always.json naming it, then not, and its
+    // monitor opened and closed by `open`/`close`, each count a new seq at
+    // the next tick, their answer the new `space` and nothing else. Another
+    // space's always or open changes nothing its pictures carry: no seq (it
+    // counted one in every record before, always.json read again).
+    use crate::settings::Always;
+    let (mut s, h0, _) = quiet();
+    s.e.set_always(Always { spaces: vec!["sp1".into()] });
+    let h1 = head_changed(&mut s, 0, &h0, 21_000);
+    assert_eq!(head(&h1, "space")["always"], true);
+    s.e.set_always(Always { spaces: vec!["sp1".into(), "sp2".into()] });
+    s.e.set_opened("sp2", true);
+    s.e.tick(37_000 * NS_PER_MS);
+    assert_eq!(s.e.watched(0).unwrap().seq, h1.seq, "another space's always and open: no seq");
+    s.e.set_opened("sp1", true);
+    let h2 = head_changed(&mut s, 0, &h1, 38_000);
+    assert_eq!((head(&h2, "space")["always"].as_bool(), head(&h2, "space")["open"].as_bool()), (Some(true), Some(true)));
+    s.e.set_always(Always { spaces: vec!["sp2".into()] });
+    let h3 = head_changed(&mut s, 0, &h2, 54_000);
+    assert_eq!(head(&h3, "space")["always"], false);
+    // Closed, the callers waiting on it answered at once (serve's
+    // answer_closed): counted in the same tenth of a second.
+    s.e.set_opened("sp1", false);
+    s.e.count_now(0, 70_000 * NS_PER_MS);
+    assert_eq!(s.e.watched(0).unwrap().seq, h3.seq + 1, "close: a seq at once");
+    let c = s.e.changes_line(0, 70_000 * NS_PER_MS, &[], Some(h3.seq), None).unwrap();
+    assert_eq!(head(&apply(&h3, &c), "space")["open"], false);
+}
+
+#[test]
+fn e10c_an_alert_seen_and_alerts_cut_to_their_cap_count_a_new_seq() {
+    // The owner looked (`seen`): unseen 0 at once. And 205 alerts more (the
+    // owner looking before each read): a picture asked before the upkeep
+    // has them all; the upkeep keeps the newest ALERTS_CAP, which its
+    // pictures carry: a new seq (before: none until the next event).
+    let (mut s, h0, cat) = quiet();
+    assert_eq!((head(&h0, "unseen"), head(&h0, "alerts").as_array().map(Vec::len)), (serde_json::json!(1), Some(1)));
+    s.e.seen(0, 21_000 * NS_PER_MS);
+    let h1 = head_changed(&mut s, 0, &h0, 21_000);
+    assert_eq!((head(&h1, "unseen"), head(&h1, "alerts").as_array().map(Vec::len)), (serde_json::json!(0), Some(1)));
+    let cap = crate::space::ALERTS_CAP;
+    for i in 0..(cap as i64 + 5) {
+        s.e.seen(0, (40_000 + i * 10) * NS_PER_MS);
+        s.open(40_001 + i * 10, &cat, "/Users/o/.ssh/id_ed25519", false);
+    }
+    // Asked as serve asks between two upkeeps (every 10 s): its tick, then the answer.
+    s.e.tick(45_000 * NS_PER_MS);
+    let h2 = whole(&s.e.changes_line(0, 45_000 * NS_PER_MS, &[], None, None).unwrap());
+    assert_eq!((head(&h2, "alerts").as_array().map(Vec::len), head(&h2, "unseen")), (Some(cap + 6), serde_json::json!(1)));
+    s.e.maintain(46_000 * NS_PER_MS);
+    let h3 = head_changed(&mut s, 0, &h2, 46_000);
+    let alerts = head(&h3, "alerts");
+    assert_eq!((alerts.as_array().map(Vec::len), head(&h3, "unseen")), (Some(cap), serde_json::json!(1)));
+    assert_eq!(alerts[cap - 1]["at"], 40_001 + (cap as i64 + 4) * 10, "the newest kept");
+}
+
+#[test]
+fn e10c_a_processs_tab_renamed_counts_a_new_seq_wherever_its_terminal_is() {
+    // cat's terminal t1: its tab renamed, then its agent: each counts a new
+    // seq (the circle's tab and agent, the space's agents). t1 moved to
+    // another space (sp9): sp1's pictures still show cat in it, so a rename
+    // there counts in sp1 too (before: only t1's own space counted). The
+    // space renamed counts. A terminal of sp9 none of sp1's processes is in,
+    // added and renamed: nothing sp1's pictures carry changed, no seq.
+    use crate::herdr::{Space, Terminal};
+    let (mut s, h0, _) = quiet();
+    let mut h = crate::rules_tests::herdr();
+    h.terminals[0].tab = Some("work".into());
+    s.e.apply_herdr(h.clone());
+    let h1 = head_changed(&mut s, 0, &h0, 21_000);
+    assert_eq!((held_circle(&h1, "cat")["tab"].as_str(), held_circle(&h1, "cat")["agent"].as_str()), (Some("work"), Some("kiro")));
+    h.terminals[0].agent = Some("claude".into());
+    s.e.apply_herdr(h.clone());
+    let h2 = head_changed(&mut s, 0, &h1, 22_000);
+    assert_eq!((held_circle(&h2, "cat")["agent"].as_str(), head(&h2, "space")["agents"].clone()), (Some("claude"), serde_json::json!(["claude"])));
+    h.spaces.push(Space { id: "sp9".into(), name: "q".into(), folder: "/w/q".into(), key: "/w/q".into(), first: None, cwd: None, active: false, local: true, gone: false });
+    h.terminals[0].space = Some(1);
+    s.e.apply_herdr(h.clone());
+    let h3 = head_changed(&mut s, 0, &h2, 23_000);
+    assert_eq!(head(&h3, "space")["agents"], serde_json::json!([]), "t1 is sp9's now");
+    h.terminals[0].tab = Some("elsewhere".into());
+    s.e.apply_herdr(h.clone());
+    let h4 = head_changed(&mut s, 0, &h3, 24_000);
+    assert_eq!(held_circle(&h4, "cat")["tab"], "elsewhere");
+    h.spaces[0].name = "p2".into();
+    s.e.apply_herdr(h.clone());
+    let h5 = head_changed(&mut s, 0, &h4, 25_000);
+    assert_eq!(head(&h5, "space")["name"], "p2");
+    h.terminals.push(Terminal { address: "t9".into(), shell: 90, foreground: None, space: Some(1), tab: Some("x".into()), agent: None, created_ms: 9, gone: false });
+    s.e.apply_herdr(h.clone());
+    s.e.tick(26_000 * NS_PER_MS);
+    h.terminals[2].tab = Some("y".into());
+    s.e.apply_herdr(h);
+    s.e.tick(27_000 * NS_PER_MS);
+    assert_eq!(s.e.watched(0).unwrap().seq, h5.seq, "a terminal none of its processes is in: no seq");
+}
+
+#[test]
+fn e10c_whole_macs_process_tab_renamed_counts_a_new_seq() {
+    // Whole Mac (space 1) shows the processes of the terminals it tracks,
+    // which are other spaces' (t1 is sp1's): t1's tab renamed changes Whole
+    // Mac's picture (cat's tab) as much as sp1's, a new seq in both
+    // (before: in sp1's alone). t1 no longer tracked, Whole Mac keeps cat
+    // as it was (its tab then): renamed again, no seq in Whole Mac.
+    use crate::engine::{Config, Engine};
+    use crate::settings::{Always, Platform, Settings};
+    let mut h = crate::rules_tests::herdr();
+    h.add_mac();
+    let mut e = Engine::new(Config { settings: Settings::defaults(Platform::Mac), always: Always::default(), herdr: h.clone(), platform: Platform::Mac, home: "/Users/o".into(), tmp: "/tmp/T".into(), uid: Some(crate::rules_tests::UID) });
+    let mut l = crate::listing::Listing::empty();
+    l.ensure("src/a.rs", false, true);
+    e.watch(0, l, 0);
+    e.watch(1, crate::listing::Listing::empty(), 0);
+    e.set_tracked(vec!["t1".into()]);
+    let mut s = S::with(e);
+    let cat = family(&mut s, "cat");
+    s.open(10, &cat, "/w/p/src/a.rs", false);
+    let m0 = whole(&ask_space(&mut s, 1, 100, None));
+    assert_eq!(held_circle(&m0, "cat")["tab"], "1");
+    let p0 = whole(&ask_space(&mut s, 0, 100, None));
+    let q = parse(&ask_space(&mut s, 1, 20_100, Some(m0.seq)));
+    assert_eq!((q["kind"].as_str(), q["seq"].as_u64()), (Some("changes"), Some(m0.seq)), "quiet");
+    h.terminals[0].tab = Some("work".into());
+    s.e.apply_herdr(h.clone());
+    let m1 = head_changed(&mut s, 1, &m0, 21_000);
+    assert_eq!(held_circle(&m1, "cat")["tab"], "work");
+    assert_eq!(s.e.watched(0).unwrap().seq, p0.seq + 1, "sp1's too");
+    s.e.set_tracked(Vec::new());
+    s.e.tick(22_000 * NS_PER_MS);
+    let m2 = whole(&ask_space(&mut s, 1, 22_000, None));
+    h.terminals[0].tab = Some("later".into());
+    s.e.apply_herdr(h);
+    s.e.tick(23_000 * NS_PER_MS);
+    assert_eq!(s.e.watched(1).unwrap().seq, m2.seq, "kept as it was: no seq");
+    assert_eq!(held_circle(&whole(&ask_space(&mut s, 1, 24_000, None)), "cat")["tab"], "work");
+}
+
+#[test]
+fn e10c_missed_events_count_a_new_seq() {
+    // The watcher dropped 3 events (serve and replay add them to the
+    // engine's `missed` as the next line comes, which may change nothing
+    // else): its pictures' `missed` changed, a new seq at once (before: at
+    // the next seq, minutes away in a quiet space). A monitor opened later
+    // counts from there.
+    let (mut s, h0, _) = quiet();
+    assert_eq!(head(&h0, "missed"), 0);
+    s.e.missed += 3;
+    let h1 = head_changed(&mut s, 0, &h0, 21_000);
+    assert_eq!(head(&h1, "missed"), 3);
+    s.e.missed += 2;
+    let h2 = head_changed(&mut s, 0, &h1, 22_000);
+    assert_eq!(head(&h2, "missed"), 5);
+    s.e.open(0, 23_000 * NS_PER_MS);
+    let h3 = head_changed(&mut s, 0, &h2, 23_000);
+    assert_eq!(head(&h3, "missed"), 0);
+    s.e.tick(24_000 * NS_PER_MS);
+    assert_eq!(s.e.watched(0).unwrap().seq, h3.seq, "nothing new: no seq");
+}

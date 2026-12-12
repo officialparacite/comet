@@ -1927,3 +1927,81 @@ fn e10_close_answers_a_waiting_changes_caller_at_once_with_open_false() {
     assert!(a["seq"].as_u64() > p["seq"].as_u64(), "a seq of its own: {a}");
     assert!(f.stop().success());
 }
+
+/// A `next --changes` of record `run` waiting in serve after the newest
+/// picture: the child, and the seq it waits after.
+fn waiting_changes(f: &Fake, run: &str) -> (Child, u64) {
+    loop {
+        std::thread::sleep(Duration::from_millis(300));
+        let (ok, p) = f.run(&["next", "--space", "sp1", "--wait", "0", "--changes"]);
+        assert!(ok, "{p}");
+        let seq = p["seq"].as_u64().unwrap();
+        let mut waiter = f.command(&["next", "--space", "sp1", "--after", &seq.to_string(), "--run", run, "--wait", "20", "--changes"]).stdout(Stdio::piped()).spawn().unwrap();
+        wait_for("the next waiting in serve", Duration::from_secs(5), || f.status()["connections"]["open"].as_u64() >= Some(2));
+        std::thread::sleep(Duration::from_millis(200));
+        if waiter.try_wait().unwrap().is_none() {
+            return (waiter, seq);
+        }
+    }
+}
+
+#[test]
+fn e10c_a_waiting_changes_caller_gets_what_changed_beside_the_entries_at_once() {
+    // (E10c, MD's question 1) A --changes caller waiting on a quiet space
+    // (its wait 20 s) is answered at once when what its picture carries
+    // beside the entries changes: always turned on, events the watcher
+    // dropped (the line after them changing nothing else: before, they came
+    // at the next seq), the alert seen, cat's tab renamed in Herdr. Each
+    // answer is changes with no entry set or gone, the new head in it, and
+    // a caller asking after the same seq later gets the same answer.
+    let mut f = Fake::new("serve-changes-head");
+    std::fs::write(f.proj.join(".env"), "KEY=1\n").unwrap();
+    f.start();
+    let (ok, p0) = f.run(&["next", "--space", "sp1", "--wait", "5", "--changes"]);
+    assert!(ok && p0["kind"] == "picture", "{p0}");
+    let run = p0["run"].as_u64().unwrap().to_string();
+    let lines = f.program(SHELL, f.shell_start, 4800, "/bin/cat", &[(".env", false)]);
+    f.watcher("events.pipe", &lines);
+    wait_for("the alert's picture", Duration::from_secs(5), || f.run(&["next", "--space", "sp1", "--wait", "0", "--changes"]).1["unseen"] == 1);
+    let check = |f: &Fake, a: &Value, seq: u64, took: Duration| {
+        assert!(took < Duration::from_secs(3), "answered after {took:?}: {a}");
+        assert_eq!((a["kind"].as_str(), a["after"].as_u64()), (Some("changes"), Some(seq)), "{a}");
+        assert!(a["seq"].as_u64() > Some(seq), "a seq of its own: {a}");
+        for key in ["files", "outside"] {
+            assert_eq!(a[key], json!({"set": [], "gone": []}), "{key}: only the head changed");
+        }
+        let (ok, b) = f.run(&["next", "--space", "sp1", "--after", &seq.to_string(), "--run", &run, "--wait", "0", "--changes"]);
+        assert!(ok && b == *a, "a later caller after {seq}: {b}");
+    };
+    let (waiter, seq) = waiting_changes(&f, &run);
+    let t = Instant::now();
+    f.run_ok(&["always", "sp1", "on"]).unwrap();
+    let (a, took) = answer_of(waiter, t);
+    check(&f, &a, seq, took);
+    assert_eq!(a["space"]["always"], true, "{}", a["space"]);
+    let (waiter, seq) = waiting_changes(&f, &run);
+    let t = Instant::now();
+    f.seq += 5;
+    let quiet = line(f.seq(), SHELL, 1, f.shell_start, "/bin/zsh", json!({"lookup": {"source_dir": {"path": "/"}}}));
+    f.watcher("events.pipe", &[quiet]);
+    let (a, took) = answer_of(waiter, t);
+    check(&f, &a, seq, took);
+    assert_eq!(a["missed"], 5, "{a}");
+    let (waiter, seq) = waiting_changes(&f, &run);
+    let t = Instant::now();
+    f.run_ok(&["seen", "--space", "sp1"]).unwrap();
+    let (a, took) = answer_of(waiter, t);
+    check(&f, &a, seq, took);
+    assert_eq!((a["unseen"].as_u64(), a["alerts"].as_array().map(Vec::len)), (Some(0), Some(1)), "{a}");
+    let (waiter, seq) = waiting_changes(&f, &run);
+    let t = Instant::now();
+    let path = f.herdr.join("ls.json");
+    let mut ls: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    ls["spaces"][0]["tabs"][0]["name"] = json!("work");
+    std::fs::write(&path, ls.to_string()).unwrap();
+    doc_changed(&f, 1);
+    let (a, took) = answer_of(waiter, t);
+    check(&f, &a, seq, took);
+    assert_eq!(circle(&a, "cat").map(|c| c["tab"].clone()), Some(json!("work")), "{a}");
+    assert!(f.stop().success());
+}
