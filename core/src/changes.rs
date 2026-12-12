@@ -535,6 +535,15 @@ impl Series {
         }
         s.push_str("]}");
     }
+
+    /// (Tests) Its newest picture's procs, whole, each with its places since
+    /// picture `since`: what a caller's whole picture has of them.
+    #[cfg(test)]
+    pub(crate) fn procs_line(&self, since: u64) -> String {
+        let mut s = String::new();
+        self.list(&mut s, PROCS, None, since);
+        s
+    }
 }
 
 #[cfg(test)]

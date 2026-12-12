@@ -220,6 +220,19 @@ impl S {
     }
 }
 
+/// (SHOW-E3) The procs of the newest picture of space `space`'s series for
+/// `unfold` as a caller that has picture `after` holds them from its whole
+/// picture (their places since its own), cheaper than `whole_line`.
+pub(crate) fn procs_for(e: &crate::engine::Engine, space: usize, unfold: &[String], after: u64) -> Vec<(String, String)> {
+    let w = e.watched(space).unwrap();
+    let key = crate::changes::key(unfold);
+    let s = w.series.iter().find(|s| s.key == key).expect("a series");
+    match serde_json::from_str(&s.procs_line(crate::picture::since(w.seq, Some(after)))) {
+        Ok(Value::Array(list)) => procs_of(&list),
+        _ => panic!("procs aren't a list"),
+    }
+}
+
 /// The newest picture of space `space`'s series for `unfold`, whole, for a
 /// caller that has picture `after`.
 pub(crate) fn whole_line(e: &crate::engine::Engine, space: usize, unfold: &[String], after: Option<u64>) -> String {
@@ -592,10 +605,10 @@ fn e10b_a_picture_at_seq_0_goes_out_whole() {
 /// A changes answer applied to `held` (as `apply`) is `cur`, checked
 /// without copying either: the result's entries, in path order (held's
 /// not gone nor set, and set's), against cur's; the counts and the digest
-/// against cur's own (worked out apart, `digest_of`). Every field but
-/// `procs` too (their places follow each caller's --after). The size of
-/// its sets.
-pub(crate) fn applies(held: &Held, line: &str, cur: &Held, cur_digest: &str) -> usize {
+/// against cur's own (worked out apart, `digest_of`); every other field;
+/// and the procs against `mine`, the caller's own (`procs_for`: their
+/// places since its picture). The size of its sets.
+pub(crate) fn applies(held: &Held, line: &str, cur: &Held, cur_digest: &str, mine: &[(String, String)]) -> usize {
     let m = parse(line);
     assert_eq!((m["kind"].as_str(), m["after"].as_u64()), (Some("changes"), Some(held.seq)), "{}", &line[..line.len().min(200)]);
     let mut sets = 0;
@@ -625,22 +638,11 @@ pub(crate) fn applies(held: &Held, line: &str, cur: &Held, cur_digest: &str) -> 
         }
         assert_eq!(want.next(), None, "{key}: more in the whole picture than in the result, after {} at {}", held.seq, cur.seq);
     }
-    // (SHOW-E2) The procs as the caller makes them, every field but their
-    // places (since its own picture, cur's since the one before cur).
-    let placeless = |procs: &[(String, String)]| -> Vec<(String, String)> {
-        procs
-            .iter()
-            .map(|(id, j)| {
-                let mut e: serde_json::Map<String, Value> = serde_json::from_str(j).unwrap();
-                e.shift_remove("places");
-                e.shift_remove("skipped");
-                (id.clone(), Value::Object(e).to_string())
-            })
-            .collect()
-    };
+    // (SHOW-E2) The procs as the caller makes them, places included (the
+    // review of SHOW-E2, its finding 7: since its own picture, not cur's).
     let procs = procs_applied(held, &m);
     sets += m["procs"]["set"].as_array().map_or(0, Vec::len);
-    assert_eq!(placeless(&procs), placeless(&cur.procs), "procs after {} at {}", held.seq, cur.seq);
+    assert_eq!(procs, mine, "procs after {} at {}, their places since the caller's picture", held.seq, cur.seq);
     let n = |key: &str| m[key].as_u64();
     assert_eq!((n("files_n"), n("outside_n"), n("procs_n")), (Some(cur.lists[0].len() as u64), Some(cur.lists[1].len() as u64), Some(cur.procs.len() as u64)), "the counts");
     assert_eq!(m["digest"].as_str(), Some(cur_digest), "the digest");
@@ -744,7 +746,8 @@ impl Callers {
             let n = |key: &str, part: &str| m[key][part].as_array().map_or(0, Vec::len);
             let (set, gone) = (n("files", "set") + n("outside", "set") + n("procs", "set"), n("files", "gone") + n("outside", "gone") + n("procs", "gone"));
             assert!(set + gone < cur_n, "changes with {set} set and {gone} gone for {cur_n} entries, after {} at {}", h.seq, cur.seq);
-            self.most_set = self.most_set.max(applies(h, &c, &cur, &dig));
+            let mine = procs_for(e, space, &self.unfold, h.seq);
+            self.most_set = self.most_set.max(applies(h, &c, &cur, &dig, &mine));
             if back == 1 || (i == oldest && self.moments.is_multiple_of(10)) {
                 let w = whole_line(e, space, &self.unfold, Some(h.seq));
                 assert_eq!(apply(h, &c), whole(&w), "at {} after {}, its places too", cur.seq, h.seq);
