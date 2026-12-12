@@ -321,4 +321,98 @@ if (on()) {
   noErrors(w);
   pass("(MOTION, item 3) only a row's own entry says it's deleted: `/`, `$TMPDIR/` and the folders above the reel's deleted temp files plain (146), a deleted file's row and a folder deleted itself deleted");
 }
+// ---- 6. (item 4) hover words: a files row the pointer rests on says its full name (lit, the rest dimmed: VR-PC1 saw the
+// ---- idle words), a chip's words go once the pointer has left comet (no move for CHIP_REST_MS), a tree row under a still
+// ---- pointer while rows move under it gets its pill and words once it's there ---------------------------------------
+if (on()) {
+  const hint = w => text(w.byId("hint-text") ?? w.byId("comet-hint"));
+  // (a) GPUI's order: the row's hover, then the list's; a rest; the row's entry lost meanwhile (no event says why).
+  {
+    const w = await treeWorld(), m = w.monitor(), id = w.ids(x => x.startsWith("files-row:"))[0], path = id.slice(10);
+    await w.hover(id, true); await w.hover("files-list", true);
+    await w.frame(1200);
+    assert(m.pointing?.P?.kind === "file" && m.pointing.P.ref === path, `(resting on ${path}: it's pointed at)`);
+    m.hovers = m.hovers.filter(h => !h.el.startsWith("files-"));
+    m.showHint(true); await w.frame(20);
+    assert(hint(w).includes(m.pathView?.(path) ?? path), `the files row's full name in the hint bar while it's lit (${hint(w).slice(0, 90)})`);
+    noErrors(w);
+  }
+  // (b) a chip under the pointer: its words, then none once nothing has moved over comet for CHIP_REST_MS; moves keep them.
+  {
+    const w = await treeWorld(), m = w.monitor(), chip = w.ids(x => /^(top|strip)-kind:new$/.test(x))[0], root = () => w.byId("comet");
+    assert(chip, "(the new files' chip drawn)");
+    w.fire(root(), "on_mouse_move", {}); await w.hover(chip, true); await w.frame(50);
+    const words = hint(w);
+    assert(/Only new files/.test(words), `the chip's words (${words.slice(0, 60)})`);
+    for (let i = 0; i < 7; i++) { await w.frame(1000); w.fire(root(), "on_mouse_move", {}); }
+    assert(/Only new files/.test(hint(w)), "the pointer moving over comet: its words stay");
+    await w.frame(6000);
+    assert(!/Only new files/.test(hint(w)) && !m.hovers.some(h => h.el === chip), `no move over comet for 6 s (the pointer left the window): its words go (${hint(w).slice(0, 60)})`);
+    noErrors(w);
+  }
+  // (c) the pointer still over the tree below its last row (nothing under it, nothing held) while rows come in under it:
+  // the row that comes to rest there is hovered and named.
+  {
+    const w = await treeWorld(), m = w.monitor(), last = m.L.rows.at(-1).key, b = m.rowBox(last), G = m.list.geo();
+    const spot = { x: b.x + 60, y: b.y + 5.5 * G.rowH };
+    await w.pointAt(spot);
+    await w.frame(1200);
+    assert(!m.hovers.some(h => h.el.startsWith("row:")) && m.list.hit(spot) === null, `(nothing under the pointer below ${last})`);
+    w.core.push(sceneC()); await w.frame(1); await steps(w, 1800);
+    const under = m.list.hit(spot)?.el ?? null, R = under == null ? null : m.L.row.get(under.slice(4));
+    assert(under != null, "(a row came to rest under the still pointer)");
+    assert(m.hovers.some(h => h.el === under), `the row under the still pointer is hovered: ${under} (${m.hovers.map(h => h.el).join(", ")})`);
+    assert(R && hint(w).includes(TD.pillName(R)), `its full name in the hint bar (${hint(w).slice(0, 80)})`);
+    noErrors(w);
+  }
+  pass("(MOTION, item 4) hover words: a files row the pointer rests on says its full name while it's lit, a chip's words go once nothing has moved over comet for 5 s (the pointer left the window) and stay while it moves, the row that comes to rest under a still pointer is hovered and named");
+}
+
+// ---- 7. (item 5) the kind chip's words spell the click's key as the platform does: Ctrl off macOS, ⌘ on it ----------
+if (on()) {
+  for (const [platform, key] of [["linux", "Ctrl-click"], ["macos", "\u2318-click"]]) {
+    main.forgetHistories?.();
+    const w = await world({ spaces: [SP], pics: [sceneA()], history: 300, size: [1800, 1100], shared: { "comet.safety": false }, win: { platform } });
+    await w.frame(5); await steps(w, 600);
+    const chip = w.ids(x => /^(top|strip)-kind:read$/.test(x))[0];
+    await w.hover(chip, true); await w.frame(50);
+    const t = text(w.byId("hint-text") ?? w.byId("comet-hint"));
+    assert(t.includes(key) && (platform === "macos" || !t.includes("\u2318")), `${platform}: "${key} adds or removes it" (${t.slice(0, 120)})`);
+    noErrors(w);
+  }
+  pass("(MOTION, item 5) the kind chip's words: \"Ctrl-click adds or removes it\" off macOS, \"\u2318-click\" on it (canvas.js's spelling)");
+}
+// ---- 8. (item 6, checklist 82) follow scrolls the least amount that keeps the newest ripple's row in view: a touch far
+// ---- below the view brings its row in two rows above the view's bottom edge (real_view3.py layout3's margin), one in
+// ---- view moves nothing, one above brings its row two rows under the pinned root's slot --------------------------------
+if (on()) {
+  const many = Array.from({ length: 40 }, (_, i) => `src/m${String(i).padStart(2, "0")}.rs`);
+  // (A process's places: its touches since the picture before, which the ripples run to: E8's shape, as fix.mjs.)
+  const picMany = (seq, at, touched) => { const c = { ...proc("c1", "cargo", [...many.map((p, i) => [p, "read", at - 4000 + i]), ...touched.map((p, i) => [p, "write", at - 50 + i])]), places: touched.map((p, i) => [p, "write", at - 50 + i]) };
+    return picOf(seq, at, [c], [...many.filter(p => !touched.includes(p)).map((p, i) => file(p, [["c1", "read", 1, at - 4000 + i]])), ...touched.map((p, i) => file(p, [["c1", "write", 1, at - 50 + i]]))]); };
+  main.forgetHistories?.();
+  const w = await world({ spaces: [SP], pics: [picMany(1, T0, [])], history: 300, size: [1800, 620], shared: { "comet.safety": false } });
+  await w.frame(5); await steps(w, 1600);
+  const m = w.monitor(), G = m.list.geo(), S0 = m.list.scroll;
+  assert(S0.max > 4 * G.rowH, `(the list taller than its view: ${Math.round(S0.max)} px to scroll)`);
+  const viewOf = () => ({ s: m.list.scroll.s, h: m.list.geo().tree.h }), margin = h => Math.min(2 * G.rowH, h / 2);
+  const check = async (seq, k, what, expect) => {
+    const before = m.list.scroll.s;
+    w.core.push(picMany(seq, m.now(), [k])); await w.frame(1); await steps(w, 1700);
+    const P = m.list.places(), p = P.at.get(k), { s, h } = viewOf();
+    assert(p, `(${k} placed)`);
+    const want = expect(p, before, h);
+    assert(Math.abs(s - want) < 1, `${what}: scrolled to ${Math.round(s)}, the least is ${Math.round(want)} (row top ${Math.round(p.top)}, view ${Math.round(h)})`);
+  };
+  // (Below: its slot's bottom FOLLOW_MARGIN pitches above the view's bottom.)
+  await check(2, many[39], "a touch far below the view", (p, _b, h) => Math.min(S0.max, p.top + G.rowH - h + margin(h)));
+  // (In view, inside the margins: nothing moves.)
+  const inView = many.find(k => { const p = m.list.places().at.get(k), { s, h } = viewOf(); return p && p.top > s + G.rowH + margin(h) + 2 * G.rowH && p.top + G.rowH < s + h - margin(h) - 2 * G.rowH; });
+  assert(inView, "(a row well inside the view)");
+  await check(3, inView, "a touch in view", (_p, before) => before);
+  // (Above: its slot's top FOLLOW_MARGIN pitches under the pinned root's slot.)
+  await check(4, many[0], "a touch above the view", (p, _b, h) => Math.max(0, p.top - G.rowH - margin(h)));
+  noErrors(w);
+  pass("(MOTION, item 6, checklist 82) follow scrolls the least amount that keeps the newest ripple's row in view: below, its row two rows above the view's bottom; in view, nothing moves; above, two rows under the pinned root");
+}
 console.log(`motion: ${passed} passed`);

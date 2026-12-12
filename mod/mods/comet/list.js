@@ -144,6 +144,8 @@ export class List {
       this.pocketS = Math.min(Math.max(0, this.pocketS), pocketMost(E.length, G));
       this.P.move = this.rowMove;
       this.placed = placed; this.moved = false;
+      // ((MOTION, item 4) New places under a still pointer: what's under it found again once these are drawn.)
+      if (this.ptr) this.rehitWant = true;
     }
     // ((P4) A row that came in or left since the places before: rowmove.js, read by treedraw's listRows and listMeters
     // through P.move; stepped once a set of places, and only once the flow has taken this layout (places made inside the
@@ -344,6 +346,14 @@ export class List {
     return p.y <= T.y + P.height - (G.scroll ?? 0);
   }
   left(cx) { this.ptr = null; this.rehit(cx); }
+  // ((MOTION, item 4) What's under a still pointer found again at T (one timer: the soonest asked).)
+  rehitAt(t, cx) {
+    if (!cx?.timer || this.m.closed) return;
+    const now = Date.now();
+    if (this.rehitTask) { if (t >= this.rehitTime - 1) return; this.rehitTask.cancel?.(); }
+    this.rehitTime = t;
+    this.rehitTask = cx.timer.after(Math.max(0, Math.ceil(t - now)), cx => { this.rehitTask = null; if (!this.m.closed && this.ptr) this.rehit(cx); });
+  }
   // The row under the pointer: its hover told to the monitor (its words on the hint line, pointing), its light and pill.
   // ((R2F-b) An entry of a busy row's hover list: told as its busy row (the tree holds still, the folder's processes
   // light), with the entry's own words on the hint line and its own pill; moving from entry to entry tells only the new
@@ -451,6 +461,7 @@ export class List {
   // sets the list's move); a sooner need than the timer set (a move due before it) takes its place.)
   moveNext(cx) {
     if (!cx?.timer || this.m.closed) return;
+    if (this.rehitWant) { this.rehitWant = false; if (this.ptr) this.rehitAt(Date.now(), cx); }
     const now = Date.now(), ms = this.rowMove.next(now);
     if (ms == null) return;
     if (this.moveTask) { if (now + ms >= this.moveAt - 1) return; this.moveTask.cancel?.(); }

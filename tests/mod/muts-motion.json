@@ -148,5 +148,47 @@
   "tree.js",
   "if (!always && !past) for (const n of ns) for (const it of n.items)",
   "if (false) for (const n of ns) for (const it of n.items)"
+ ],
+ [
+  "MO-26 (4) a lit files row's words not taken from the pointing part",
+  "main.js",
+  "if (!H && P?.kind === \"file\" && P.ref != null && this.treeOn()",
+  "if (false && !H && P?.kind === \"file\" && P.ref != null && this.treeOn()"
+ ],
+ [
+  "MO-27 (4) a chip's words never go",
+  "main.js",
+  "      this.hovers = this.hovers.filter(h => !CHIP_HOVER.test(h.el));\n      this.showHint(false);\n",
+  "      this.showHint(false);\n"
+ ],
+ [
+  "MO-28 (4) the pointer's moves over comet not marked",
+  "main.js",
+  "root = root.on_mouse_move((_e, cx) => { this.movedAt = Date.now(); if (!pane) this.claim(cx); });",
+  "root = root.on_mouse_move((_e, cx) => { if (!pane) this.claim(cx); });"
+ ],
+ [
+  "MO-29 (4) the chip's watch never started",
+  "main.js",
+  "    if (on && CHIP_HOVER.test(el)) this.chipWatch(cx);\n",
+  ""
+ ],
+ [
+  "MO-30 (4) new places under a still pointer not hit again",
+  "list.js",
+  "      if (this.ptr) this.rehitWant = true;\n",
+  ""
+ ],
+ [
+  "MO-31 (5) the chip's key spelled ⌘ everywhere",
+  "filter.js",
+  "const key = this.m?.platform === \"macos\" ? \"\\u2318\" : \"Ctrl\";",
+  "const key = \"\\u2318\";"
+ ],
+ [
+  "MO-32 (5) the chip's key spelled Ctrl everywhere",
+  "filter.js",
+  "const key = this.m?.platform === \"macos\" ? \"\\u2318\" : \"Ctrl\";",
+  "const key = \"Ctrl\";"
  ]
 ]

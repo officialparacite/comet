@@ -765,7 +765,9 @@ if (on()) {
       "the logo, the space's name, find, the … and ✕ (no ← CATALYST; the kind chips in the files strip below wide)");
     assert(!m.kb.is_focused(), "it doesn't take the keyboard as it starts");
     w.fire(w.tree().root, "on_mouse_move", { position: { x: 1, y: 1 }, modifiers: {} });
-    assert(!w.tree().root.handlers.on_mouse_move && !m.kb.is_focused(), "nor when the pointer passes over it");
+    // ((MOTION, item 4) The root marks every pointer move over comet (a chip's words go once none comes: main.js chipWatch);
+    // a pane's doesn't take the keyboard for it.)
+    assert(!m.kb.is_focused(), "nor when the pointer passes over it");
     await rowPress(w, "src/b.rs");
     assert(m.kb.is_focused(), "a press takes it");
     await w.click(await w.viaMore("top-dock"));
