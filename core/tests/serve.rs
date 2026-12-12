@@ -2206,6 +2206,8 @@ fn e10c_a_waiting_changes_caller_gets_what_changed_beside_the_entries_at_once() 
     doc_changed(&f, 1);
     let (a, took) = answer_of(waiter, t);
     check(&f, &a, seq, took);
-    assert_eq!(circle(&a, "cat").map(|c| c["tab"].clone()), Some(json!("work")), "{a}");
+    // (SHOW-E2) procs come as changes: cat, its tab renamed, in procs' set.
+    let cat = a["procs"]["set"].as_array().unwrap().iter().find(|c| c["name"] == "cat");
+    assert_eq!(cat.map(|c| c["tab"].clone()), Some(json!("work")), "{a}");
     assert!(f.stop().success());
 }
