@@ -134,7 +134,7 @@
  [
   "R2FA-24 every kind in the row's colour",
   "files.js",
-  "const kc = r.sens || row?.gray ? color : r.kc?.[x.k] ?? color;",
+  "const kc = r.sens || row?.gray ? color : lib ? libOf(r.kc?.[x.k] ?? r.color, FRAME_BG) : r.kc?.[x.k] ?? color;",
   "const kc = color;"
  ],
  [
@@ -146,8 +146,8 @@
  [
   "R2FA-26 a sensitive row's kinds in their processes' colours",
   "files.js",
-  "const kc = r.sens || row?.gray ? color : r.kc?.[x.k] ?? color;",
-  "const kc = row?.gray ? color : r.kc?.[x.k] ?? color;"
+  "const kc = r.sens || row?.gray ? color : lib ? libOf(r.kc?.[x.k] ?? r.color, FRAME_BG) : r.kc?.[x.k] ?? color;",
+  "const kc = row?.gray ? color : lib ? libOf(r.kc?.[x.k] ?? r.color, FRAME_BG) : r.kc?.[x.k] ?? color;"
  ],
  [
   "R2FA-27 the rows given no kind colours",
@@ -188,8 +188,8 @@
  [
   "R2FA-33 the history's count counts its groups",
   "main.js",
-  "const n = D.hist.reduce((a, h) => a + (h.group ? 0 : 1), 0);",
-  "const n = D.hist.length;"
+  "const n = D.hist.reduce((a, h) => a + (h.group || h.lost ? 0 : 1), 0);",
+  "const n = D.hist.reduce((a, h) => a + (h.lost ? 0 : 1), 0);"
  ],
  [
   "R2FA-34 a live group's head drawn as a process row",

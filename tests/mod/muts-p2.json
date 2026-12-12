@@ -8,14 +8,14 @@
  [
   "P2-1 a lit row's fill the tile's with 10% hue again",
   "treedraw.js",
-  "fill: mix(CARD_BG, r.color, r.busy ? LIST_FOLD_MIX : LIST_FILL_MIX)",
-  "fill: mix(TILE_BG, r.color, 0.1)"
+  "const fill = mix(CARD_BG, r.color, r.busy ? LIST_FOLD_MIX : LIST_FILL_MIX);",
+  "const fill = mix(TILE_BG, r.color, 0.1);"
  ],
  [
   "P2-2 its border mixed into the cards' line",
   "treedraw.js",
-  "return { frame: alpha(r.color, LIST_FRAME_A), fill:",
-  "return { frame: mix(CARD_STROKE, r.color, 0.75), fill:"
+  "  return { frame: alpha(r.color, LIST_FRAME_A), fill, name: FG,",
+  "  return { frame: mix(CARD_STROKE, r.color, 0.75), fill, name: FG,"
  ],
  [
   "P2-3 the name back inside the life div (dimmed by its life)",

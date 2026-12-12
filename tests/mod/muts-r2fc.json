@@ -68,8 +68,8 @@
  [
   "R2FC11 no badge in the files Inspector's head",
   "files.js",
-  "kids.push(filesHead(rows.length, F?.left ? leftEl(",
-  "kids.push(filesHead(rows.length, false ? leftEl("
+  "  const badge = F?.left ? leftEl(",
+  "  const badge = false ? leftEl("
  ],
  [
   "R2FC12 the badge's id not in filesIds",
@@ -92,8 +92,8 @@
  [
   "R2FC15 no badge with History on",
   "main.js",
-  "    return { rows, list: W, half, hist, hlist, left, glide, hglide };",
-  "    return { rows, list: W, half, hist, hlist, glide, hglide };"
+  "    return { rows, list: W, half, hist, hlist, left, held, glide, hglide };",
+  "    return { rows, list: W, half, hist, hlist, held, glide, hglide };"
  ],
  [
   "R2FC16 joinPics drops the added spaces' outside_left",

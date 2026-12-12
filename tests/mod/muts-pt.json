@@ -68,8 +68,8 @@
  [
   "PT11 a sensitive file fades",
   "point.js",
-  "lit.paths.has(ref) || this.T?.sens.has(ref) ? 1 : FADED;",
-  "lit.paths.has(ref) ? 1 : FADED;"
+  "      case \"file\": { if (this.T?.sens.has(ref)) return 1; if (!lit.paths.has(ref)) return FADED;",
+  "      case \"file\": { if (!lit.paths.has(ref)) return FADED;"
  ],
  [
   "PT12 the part pointed at not always lit",

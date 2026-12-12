@@ -152,8 +152,8 @@
  [
   "H2-25 the clear's time not kept",
   "history.js",
-  "S.by = null; S.cleared = now; }",
-  "S.by = null; }"
+  "S.by = null; S.cleared = now; S.lost",
+  "S.by = null; S.lost"
  ],
  [
   "H2-26 a space not dropped",
@@ -416,8 +416,8 @@
  [
   "H2-70 the history half doesn't hold",
   "main.js",
-  "    D.hist = this.spaceGroups(this.histHeld(\"procs\", this.histProcs()), h => h.space);",
-  "    D.hist = this.spaceGroups(this.histProcs(), h => h.space);"
+  "    D.hist = withLost(this.spaceGroups(this.histHeld(\"procs\", this.histProcs()), h => h.space), this.histDropped(\"procs\"));",
+  "    D.hist = withLost(this.spaceGroups(this.histProcs(), h => h.space), this.histDropped(\"procs\"));"
  ],
  [
   "H2-71 a held history half never let go",
