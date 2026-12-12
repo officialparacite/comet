@@ -252,12 +252,6 @@
   "if (id.startsWith(\"files-hist:\")) return null;"
  ],
  [
-  "H2-42 a history process lights none of its files",
-  "point.js",
-  "if (H && P.kind === \"proc\") { const h = H.proc?.(P.ref); if (h) for (const f of h.files ?? []) paths.add(f.path); }",
-  ""
- ],
- [
   "H2-43 a history file lights no touchers",
   "point.js",
   "if (h) { paths.add(P.ref); for (const w of h.who ?? []) procs.add(w.id); }",

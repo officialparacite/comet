@@ -1,0 +1,14 @@
+[
+ [
+  "comment only (must survive)",
+  "point.js",
+  "  // whose moment holds it too, and a history file every process that touched it.)",
+  "  // whose moment holds it too; a history file every process that touched it.)"
+ ],
+ [
+  "H2-42 a history process lights none of its files ((FINAL) moved from muts-h2: final.mjs 1 kills it, h2.mjs doesn't)",
+  "point.js",
+  "if (H && P.kind === \"proc\") { const h = H.proc?.(P.ref); if (h) for (const f of h.files ?? []) paths.add(f.path); }",
+  ""
+ ]
+]

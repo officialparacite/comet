@@ -107,6 +107,8 @@ LIST_SUITES["muts-fb2.json"] = "fb2.mjs"
 LIST_SUITES["muts-fixf1.json"] = "fixf1.mjs"
 # ((FIXF-2) Round 2's last fixes: hover words, strips, heads at `/`, process rows, the idle hint, gray rows: fixf2.mjs.)
 LIST_SUITES["muts-fixf2.json"] = "fixf2.mjs"
+# ((FINAL) The deploy commit's checks of RERUN's test gaps a person would see: tests/mod/final.mjs.)
+LIST_SUITES["muts-final.json"] = "final.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 MSG = 220
 # ((FINAL) The comment-only entry's name: "comment only", "comment-only" or "must survive" in it.)
