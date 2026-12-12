@@ -568,7 +568,9 @@ pub struct Watched {
     /// most once a second (Engine::look_again; E10d: the watcher drops
     /// events only while the engine has fallen behind).
     pub missed_seen: (u64, Option<i64>),
-    /// The newest second a touch counted in (its circle's `last30`).
+    /// The newest second a touch counted in (its circle's `last30`), or
+    /// LAST30 before the wall clock's when a step back left it more than
+    /// that ahead (tick_wall; E10e).
     pub last_sec: i64,
     /// When what its pictures show by time alone changes next, after the
     /// seq last moved (`due_after`; E10d): the tick counts a seq then.
@@ -718,8 +720,20 @@ impl Watched {
     /// correction can step back: a slot before the last one counted is a
     /// new one, so seq keeps growing (at most once a tenth all the same).
     /// A due worked out on the clock before the step counts a seq then, so
-    /// the next is worked out on this one (E10d).
+    /// the next is worked out on this one (E10d). A step that leaves the
+    /// newest touch more than LAST30 ahead of the clock leaves the touches
+    /// before it out of `last30` until the clock catches up with them (an
+    /// hour back: an hour), so they arm no second: `last_sec` goes LAST30
+    /// behind the clock, and a touch after the step arms its seconds as
+    /// ever (E10e: the review of E10d, its finding 1: else a second's seq
+    /// each second, nothing new in it, for as long as the step). Looked at
+    /// every tick, not only at the step's: the merger lets the lines
+    /// stamped just before a step out up to its window after (merge.rs).
     pub fn tick_wall(&mut self, procs: &Procs, now: i64) {
+        let sec = now.div_euclid(NS_PER_S);
+        if self.last_sec > sec.saturating_add(LAST30) {
+            self.last_sec = sec - LAST30;
+        }
         if self.bumped.is_some_and(|b| now.div_euclid(SEQ_NS) < b) {
             if self.due.is_some() {
                 self.dirty = true;
