@@ -24,10 +24,10 @@
   ") {"
  ],
  [
-  "S2B-4 a cap's prune not looked at again",
+  "S2B-4 a cap's let-go file taken back (SHOW-M2: what a cap lets go is never taken back, so its old bug, the take-back's full look not made, is gone with it)",
   "history.js",
-  "        if (S.ix) S.ix.full = true;\n        S.xs = null;\n        gone = true;",
-  "        gone = true;"
+  " || S.gone.files.get(p) === moved) continue;",
+  ") continue;"
  ],
  [
   "S2B-5 the clock going back taken as forward",

@@ -719,6 +719,9 @@ export class Monitor {
       // (Every picture goes through the Book: a whole one is placed in its order (the E10 review's finding 5: the same order
       // whether a picture comes whole or as changes).)
       if (a.ok) {
+        // ((CRASH2, the place for SHOW-M2's apply in slices) A big answer's apply resumable a slice a turn would go on here:
+        // the next slice called after `await cx.sleep(STAGE_GAP_MS); if (stale()) return;` until changesTake hands the
+        // whole picture. stale() beats (loopCheck), so a loop that's slicing is never taken for one cut off.)
         const pic = this.changesTake(a.answer, unfoldKey(unfolds), way);
         if (pic === null) { this.asap = true; continue; }
         a.answer = pic;

@@ -68,8 +68,8 @@
  [
   "H2-11 an ended one taken again each picture",
   "history.js",
-  "(was && was.ended === end && was.n === n)) continue;",
-  "false) continue;"
+  "(was && was.ended === end && was.n === n) || S.gone.procs",
+  "false || S.gone.procs"
  ],
  [
   "H2-12 the clear forgotten for processes",
@@ -152,8 +152,8 @@
  [
   "H2-25 the clear's time not kept",
   "history.js",
-  "S.by = null; S.cleared = now; S.dropped = { procs: 0, files: 0 }; }",
-  "S.by = null; S.dropped = { procs: 0, files: 0 }; }"
+  "S.by = null; S.cleared = now; lostReset(S);",
+  "S.by = null; lostReset(S);"
  ],
  [
   "H2-26 a space not dropped",

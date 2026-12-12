@@ -672,11 +672,39 @@ if (on(14)) {
     for (let k = 0; k < 1500; k++) { const path = `target/n${n}-f${k}.rmeta`; own.push([path, 1, now - 500]); files.push({ path, did: "write", last: now - 500, who: [[id, "write", 1, now - 500]] }); }
     H.take("bg", { seq: n, at: now, space: { id: "bg" }, outside: [], alerts: [], files, procs: [{ id, name: "rustc", running: false, started: now - 1500, ended: now - 500, files: own, count: 1 }] }, now, opts);
   }
-  const after = [H.by.get("here").files.size, H.by.get("calm").files.size], d = H.dropped?.(["bg"]), dh = H.dropped?.(["here"]), bgKept = H.by.get("bg").procs.size;
+  const lost = sp => ({ procs: H.droppedOf?.(sp, "procs") ?? 0, files: H.droppedOf?.(sp, "files") ?? 0 });
+  const after = [H.by.get("here").files.size, H.by.get("calm").files.size], d = lost("bg"), dh = lost("here"), bgKept = H.by.get("bg").procs.size;
   assert(before[0] === 40 && after[0] === 40 && after[1] === 30, `the shown space's History (40 -> ${after[0]}) and a quiet tab's (30 -> ${after[1]}) kept through a busy tab's build (fd83063: 40 -> 0)`);
-  assert(H.by.get("bg").procs.size > 0 && d && d.procs + d.files > 0 && dh.procs + dh.files === 0, `what the caps let go counted per space (the busy tab ${JSON.stringify(d)}, the shown one ${JSON.stringify(dh)})`);
+  assert(H.by.get("bg").procs.size > 0 && d.procs + d.files > 0 && dh.procs + dh.files === 0, `what the caps let go counted per space (the busy tab ${JSON.stringify(d)}, the shown one ${JSON.stringify(dh)})`);
+  // ((CRASH2, the show-mod review's finding 1) Counted once by key and never taken back: the same picture taken again
+  // leaves the count and the rows as they were (the take-back made a cap let them go again at every take: 100 -> 200).)
+  const lastBg = (() => { const sec = 320, now = T0 + sec * 1000, n = sec / 2, id = `rustc-${n}@9`, own = [], files = [];
+    for (let k = 0; k < 1500; k++) { const path = `target/n${n}-f${k}.rmeta`; own.push([path, 1, now - 500]); files.push({ path, did: "write", last: now - 500, who: [[id, "write", 1, now - 500]] }); }
+    return { seq: n, at: now, space: { id: "bg" }, outside: [], alerts: [], files, procs: [{ id, name: "rustc", running: false, started: now - 1500, ended: now - 500, files: own, count: 1 }] }; })();
+  const rowsBg = () => JSON.stringify(H.procs(["bg"]).map(h => h.id));
+  const was = rowsBg(), changedAgain = [1, 2, 3].map(i => H.take("bg", lastBg, lastBg.at + i * 100, opts));
+  assert(JSON.stringify(lost("bg")) === JSON.stringify(d) && rowsBg() === was && changedAgain.every(c => !c), `the same picture taken again: the count (${JSON.stringify(lost("bg"))}, was ${JSON.stringify(d)}) and the rows as they were, nothing let go again`);
+  // (A picture whose own files pass a cap (2,500 against HIST_FILES): the oldest 500 let go and counted once; taken twice
+  // more, none taken back, the count and the rows as they were.)
+  const HB = new History(), nowB = T0 + 400000, big = { seq: 1, at: nowB, space: { id: "big" }, outside: [], alerts: [], procs: [],
+    files: Array.from({ length: 2500 }, (_, k) => ({ path: `gen/g${k}.c`, did: "write", last: nowB - 20000 - k, who: [] })) };
+  HB.take("big", big, nowB, opts);
+  const lostB = () => HB.droppedOf?.("big", "files") ?? -1, firstB = lostB(), filesB = HB.by.get("big").files.size;
+  const againB = [1, 2].map(i => HB.take("big", big, nowB + i * 100, opts));
+  // (The third take looks at every entry (the History setting changed): still none taken back.)
+  againB.push(HB.take("big", big, nowB + 300, { ...opts, keep: 1700 }));
+  assert(firstB === 2500 - HM.HIST_FILES && filesB === HM.HIST_FILES && lostB() === firstB && HB.by.get("big").files.size === filesB && againB.every(c => !c), `a picture past a cap taken again three times (the last a look at every entry): ${firstB} let go and counted once (now ${lostB()}), none taken back (changed ${againB}; fd83063's take-back counted them again: 100 -> 200)`);
+  // (Processes the same way: 1,100 ended ones in one picture, past HIST_PROCS.)
+  const HP = new History(), nowP = T0 + 500000, many = { seq: 1, at: nowP, space: { id: "many" }, outside: [], alerts: [], files: [],
+    procs: Array.from({ length: 1100 }, (_, k) => ({ id: `t-${k}@3`, name: "t", argv: ["t"], running: false, started: nowP - 9000, ended: nowP - 5000 + k, count: 1, at: "x.c", files: [] })) };
+  HP.take("many", many, nowP, opts);
+  const firstP = HP.droppedOf?.("many", "procs") ?? -1, againP = [1, 2].map(i => HP.take("many", many, nowP + i * 100, opts));
+  assert(firstP === 1100 - HM.HIST_PROCS && HP.droppedOf("many", "procs") === firstP && HP.by.get("many").procs.size === HM.HIST_PROCS && againP.every(c => !c), `1,100 ended processes in one picture: ${firstP} let go, counted once (now ${HP.droppedOf("many", "procs")}), none taken back (changed ${againP})`);
+  // (The let-go keys past the History setting forgotten (none would be taken again), the count kept.)
+  HB.take("big", { ...big, seq: 2, files: [] }, nowB + 1800 * 1000 + 30000, opts);
+  assert(HB.by.get("big").gone.files.size === 0 && lostB() === firstB, `the let-go keys past the History setting forgotten (${HB.by.get("big").gone.files.size}), the count kept (${lostB()})`);
   H.clear(["bg"], T0 + 330000);
-  assert.deepEqual(H.dropped(["bg"]), { procs: 0, files: 0 }, "a clear starts the count again");
+  assert.deepEqual(lost("bg"), { procs: 0, files: 0 }, "a clear starts the count again");
   pass(`(CRASH2) a busy background tab's build doesn't empty the shown space's History or a quiet tab's (40 and 30 kept; the busy tab keeps ${bgKept} processes); what the caps let go is counted per space (${d.procs} processes, ${d.files} files)`);
 }
 

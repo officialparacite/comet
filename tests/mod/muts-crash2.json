@@ -39,7 +39,7 @@
  ["CR2-56 names pruned past the picture's touchers", "history.js", "  for (const l of [pic.files, pic.outside]) if (Array.isArray(l)) for (const e of l) if (Array.isArray(e?.who)) for (const w of e.who) if (Array.isArray(w) && typeof w[0] === \"string\") keep.add(w[0]);\n", "\n"],
  ["CR2-57 the caps let the oldest of every space go first", "history.js", "(q === null || (x.shown !== q.shown ? !x.shown : x.n > q.n))", "(q === null || x.list[x.i][0] < q.list[q.i][0])"],
  ["CR2-58 the view doesn't say which spaces it shows", "main.js", "alerts, shown: this.histSpaces() };", "alerts };"],
- ["CR2-59 the caps' drops not counted", "history.js", " total -= n; q.n -= n; q.S.dropped[w]++;", " total -= n; q.n -= n;"],
+ ["CR2-59 the caps' drops not counted", "history.js", " total -= n; q.n -= n; letGo(q.S, w, k, t);", " total -= n; q.n -= n;"],
  ["CR2-60 touchers without the paths past 600", "history.js", "for (const p of h.paths ?? []) add(p, h.id);", ""],
  ["CR2-61 a history process lights its 600 alone", "point.js", " for (const p of h.paths ?? []) paths.add(p);", ""],
  ["CR2-62 no paths past 600 kept", "history.js", "  if (reach > keep) { paths = new Array(reach - keep);", "  if (false) { paths = new Array(reach - keep);"],
@@ -49,5 +49,8 @@
  ["CR2-66 polls let go as the next build loads", "polls.js", "const POLLS = new Map();\n", "const POLLS = new Map();\npollsTakeOver();\n"],
  ["CR2-67 the first Monitor doesn't take over", "main.js", "    takeOver();\n    this.pk = `comet-${++copies}`;", "    this.pk = `comet-${++copies}`;"],
  ["CR2-68 the paths past the files over their budget", "history.js", "    if (reach > HIST_REACH_TOTAL) {", "    if (false) {"],
- ["CR2-69 the newest processes' paths let go first", "history.js", "      all.sort((a, b) => a.ended - b.ended);\n      for (const h of all) { if (reach <= HIST_REACH_TOTAL) break;", "      all.sort((a, b) => b.ended - a.ended);\n      for (const h of all) { if (reach <= HIST_REACH_TOTAL) break;"]
+ ["CR2-69 the newest processes' paths let go first", "history.js", "      all.sort((a, b) => a.ended - b.ended);\n      for (const h of all) { if (reach <= HIST_REACH_TOTAL) break;", "      all.sort((a, b) => b.ended - a.ended);\n      for (const h of all) { if (reach <= HIST_REACH_TOTAL) break;"],
+ ["CR2-70 a file a cap let go taken back", "history.js", "|| S.gone.files.get(p) === moved) continue;", ") continue;"],
+ ["CR2-71 a process a cap let go taken back", "history.js", "|| S.gone.procs.get(pr.id) === end) continue;", ") continue;"],
+ ["CR2-72 the let-go keys never forgotten", "history.js", "  if (!(now - S.goneLo >= keep)) return;\n  let lo = Infinity;", "  return;\n  let lo = Infinity;"]
 ]

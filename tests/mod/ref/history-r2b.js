@@ -159,7 +159,9 @@ export function fileEntry(e, last, moved, color, names) {
   return { path: e.path, last, moved, kinds: kindsList(n).map(x => ({ ...x, c: col(kb[x.k]?.id) })), who, by, sens: Boolean(e.sensitive), color: col(by) };
 }
 
-const newSpace = () => ({ procs: new Map(), files: new Map(), live: new Map(), names: new Map(), cleared: -Infinity, by: null });
+// ((SHOW-M2, applied to the reference) What the caps let go, by key, at its time (an end, a move): never taken back while
+// it's the same; past the History setting forgotten (none would be taken then).)
+const newSpace = () => ({ procs: new Map(), files: new Map(), live: new Map(), names: new Map(), cleared: -Infinity, by: null, gone: { procs: new Map(), files: new Map() } });
 
 /** A comet view's history: by space id, its processes and files below the line. */
 export class History {
@@ -172,7 +174,7 @@ export class History {
   take(space, pic, now, o = {}) {
     if (space == null || !pic) return false;
     const keep = Math.max(0, Number(o.keep ?? HISTORY_DEFAULT)) * 1000, life = rowLifeOf(o.life) * 1000, S = this.space(space);
-    if (!keep) { const had = S.procs.size + S.files.size; S.procs.clear(); S.files.clear(); S.live.clear(); S.by = null; if (had) this.rev++; return had > 0; }
+    if (!keep) { const had = S.procs.size + S.files.size; S.procs.clear(); S.files.clear(); S.live.clear(); S.by = null; S.gone = { procs: new Map(), files: new Map() }; if (had) this.rev++; return had > 0; }
     let byPath = null, changed = false;
     const idx = () => byPath ??= indexOf(pic), seen = new Set();
     for (const pr of Array.isArray(pic.procs) ? pic.procs : []) {
@@ -184,7 +186,7 @@ export class History {
       S.live.delete(pr.id);
       // ((MD, applied to the reference) An ended process's files from every entry's `who`, worked out afresh each take.)
       const end = Number.isFinite(pr.ended) ? pr.ended : now, was = S.procs.get(pr.id), pf = whoAfresh(pic, pr);
-      if (end <= S.cleared || now - end >= keep || (was && was.ended === end && was.n === pf.length)) continue;
+      if (end <= S.cleared || now - end >= keep || (was && was.ended === end && was.n === pf.length) || S.gone.procs.get(pr.id) === end) continue;
       const h = moreAfresh(procEntry(pr, end, idx(), life, o.color), pf, end, life);
       h.n = pf.length;
       S.procs.set(pr.id, h);
@@ -201,7 +203,7 @@ export class History {
       if (last === null || !touchedFile(e)) continue;
       const moved = last + life, was = S.files.get(e.path), alert = Boolean(o.alerts?.has?.(e.path));
       if (moved > now || o.alive?.(e.path)) { if (was) { S.files.delete(e.path); changed = true; } continue; }
-      if ((!alert && (moved <= S.cleared || now - moved >= keep)) || (was && was.last === last && was.alert === alert)) continue;
+      if ((!alert && (moved <= S.cleared || now - moved >= keep)) || (was && was.last === last && was.alert === alert) || S.gone.files.get(e.path) === moved) continue;
       S.files.set(e.path, Object.assign(fileEntry(e, last, moved, o.color, id => S.names.get(id) ?? null), { alert }));
       changed = true;
     }
@@ -215,10 +217,11 @@ export class History {
   prune(now, keep) {
     let gone = false, total = 0;
     for (const S of this.by.values()) {
+      for (const m of [S.gone.procs, S.gone.files]) for (const [k, t] of m) if (now - t >= keep) m.delete(k);
       for (const [id, h] of S.procs) if (now - h.ended >= keep) { S.procs.delete(id); gone = true; }
       for (const [p, h] of S.files) if (!h.alert && now - h.moved >= keep) { S.files.delete(p); gone = true; }
-      for (const [m, cap, t] of [[S.procs, HIST_PROCS, h => h.ended], [S.files, HIST_FILES, h => h.moved]]) if (m.size > cap) {
-        for (const [k] of [...m].sort((a, b) => t(a[1]) - t(b[1])).slice(0, m.size - cap)) m.delete(k);
+      for (const [m, cap, t, w] of [[S.procs, HIST_PROCS, h => h.ended, "procs"], [S.files, HIST_FILES, h => h.moved, "files"]]) if (m.size > cap) {
+        for (const [k, h] of [...m].sort((a, b) => t(a[1]) - t(b[1])).slice(0, m.size - cap)) { m.delete(k); S.gone[w].set(k, t(h)); }
         gone = true;
       }
       for (const h of S.procs.values()) total += h.files.length;
@@ -226,9 +229,9 @@ export class History {
     }
     if (total > HIST_TOTAL) {
       const all = [];
-      for (const S of this.by.values()) { for (const [k, h] of S.procs) all.push([h.ended, S.procs, k, h.files.length]); for (const [k, h] of S.files) all.push([h.moved, S.files, k, 1]); }
+      for (const S of this.by.values()) { for (const [k, h] of S.procs) all.push([h.ended, S.procs, k, h.files.length, S.gone.procs]); for (const [k, h] of S.files) all.push([h.moved, S.files, k, 1, S.gone.files]); }
       all.sort((a, b) => a[0] - b[0]);
-      for (const [, m, k, n] of all) { if (total <= HIST_TOTAL) break; m.delete(k); total -= n; }
+      for (const [t, m, k, n, g] of all) { if (total <= HIST_TOTAL) break; m.delete(k); g.set(k, t); total -= n; }
       gone = true;
     }
     if (gone) for (const S of this.by.values()) S.by = null;
@@ -262,7 +265,7 @@ export class History {
   clear(spaces, now) {
     let had = 0;
     // (An unseen alert stays: listed below the line, counted by ⚠, until seen.)
-    for (const s of spaces ?? []) { const S = this.space(s); had += S.procs.size + S.files.size; S.procs.clear(); for (const [p, h] of S.files) if (!h.alert) S.files.delete(p); S.by = null; S.cleared = now; }
+    for (const s of spaces ?? []) { const S = this.space(s); had += S.procs.size + S.files.size; S.procs.clear(); for (const [p, h] of S.files) if (!h.alert) S.files.delete(p); S.by = null; S.cleared = now; S.gone = { procs: new Map(), files: new Map() }; }
     this.rev++;
     return had > 0;
   }
