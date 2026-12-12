@@ -722,6 +722,10 @@ impl Watched {
     /// the next is worked out on this one (E10d), and a step that leaves
     /// the newest touch more than LAST30 ahead of the clock counts each
     /// touch's seconds as the clock comes to them (`due_after`; E10f).
+    /// Nothing due at the step (no touch in the 30 s before it, no end in
+    /// the 5 s): no seq, so the touches the step brings back into `last30`,
+    /// or that come back later, show from the next seq counted for another
+    /// reason and move on from there (E10d's rule, as it was).
     pub fn tick_wall(&mut self, procs: &Procs, now: i64) {
         if self.bumped.is_some_and(|b| now.div_euclid(SEQ_NS) < b) {
             if self.due.is_some() {
