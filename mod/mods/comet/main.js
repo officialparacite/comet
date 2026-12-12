@@ -1640,7 +1640,7 @@ export class Monitor {
     for (const [id, b] of this.bg) if (!want.has(id)) { b.stop = true; b.wake?.(); this.bg.delete(id); }
     for (const id of want) if (!this.bg.has(id)) { const b = { id, pic: null, got: false, seq: null, run: null, stop: false, wake: null }; this.bg.set(id, b); cx.spawn(async cx => this.bgLoop(b, cx)); }
     // ((CRASH) A space added to the view since its last picture, whose picture wasn't kept (bgLoop): asked for it now.)
-    for (const id of j0) { const b = this.bg.get(id); if (b && b.got && b.pic === null) { b.seq = null; b.wake?.(); } }
+    for (const id of j0) { const b = this.bg.get(id); if (b && b.got && b.pic === null && b.seq !== null) { b.seq = null; b.wake?.(); } }
     const j = this.joinedNow(), keep = j.filter(id => tabs.some(t => t.id === id));
     if (keep.length !== j.length) { this.joinedBy.set(here, keep); this.joinShare(); this.rejoin(cx); }
   }
