@@ -32,8 +32,8 @@
  [
   "R2FC5 the whole path's busy count weighs a fold by its count",
   "tree.js",
-  "items.push({ e, a, t, live, sens, dir, held: isHeld, unlit, w: 1 });",
-  "items.push({ e, a, t, live, sens, dir, held: isHeld, unlit, w: dir && !folder ? Math.max(1, Number(e.count) || 0) : 1 });"
+  "items.push({ e, a, t, live, sens, dir, held: isHeld, hold: held.size > 0 && held.has(e.path), unlit, w: 1 });",
+  "items.push({ e, a, t, live, sens, dir, held: isHeld, hold: held.size > 0 && held.has(e.path), unlit, w: dir && !folder ? Math.max(1, Number(e.count) || 0) : 1 });"
  ],
  [
   "R2FC6 the files Inspector lists any engine fold",

@@ -1,0 +1,14 @@
+[
+ ["comment only (must survive)", "halves.js", "A list of BOX px split in halves (ON: history on)", "A list of BOX px, split in halves (ON: history on)"],
+ ["FIX-1 (0) the process Inspector's line riding on its history rows again", "main.js", "D.half = halfSizes(listBoxH(this.inspH()) - 2 * LIST_GAP, true);", "D.half = (b => { const hist = Math.min(Math.max(0, D.hist.length * HALF_STEP - HALF_GAP), Math.floor((b - LINE_H) / 2)); return { live: b - LINE_H - hist, hist, line: LINE_H }; })(Math.floor(listBoxH(this.inspH()) - 2 * LIST_GAP));"],
+ ["FIX-2 (0) the files Inspector's line riding on its history rows again", "main.js", "const half = !on ? null : halfSizes(box - 2 * FILES_GAP, true);", "const half = !on ? null : (b => { const hist = Math.min(Math.max(0, hist0.length * HALF_STEP - HALF_GAP), Math.floor((b - LINE_H) / 2)); return { live: b - LINE_H - hist, hist, line: LINE_H }; })(Math.floor(box - 2 * FILES_GAP));"],
+ ["FIX-3 (0) the slide's target without the history's room above its rows", "main.js", "to = j < 0 ? null : top + H.pad + j * HALF_STEP - H.top;", "to = j < 0 ? null : top + j * HALF_STEP - H.top;"],
+ ["FIX-4 (0) the halves a third and two thirds", "halves.js", "const live = Math.max(HALF_ROW, Math.floor((b - LINE_H) / 2));", "const live = Math.max(HALF_ROW, Math.floor((b - LINE_H) / 3));"],
+ ["FIX-5 (1) the way to the space's row folded again", "tree.js", "k.sens || k.hold || spaceWay.has(k.a)", "k.sens || k.hold || k.space"],
+ ["FIX-6 (1) a sensitive or alerted folder folded", "tree.js", "k.sens || k.hold || spaceWay.has(k.a)", "k.hold || spaceWay.has(k.a)"],
+ ["FIX-7 (1) a row the pointer holds folded", "tree.js", "k.sens || k.hold || spaceWay.has(k.a)", "k.sens || spaceWay.has(k.a)"],
+ ["FIX-8 (1) a held file's hold not passed up its folders", "tree.js", "        if (k.hold) hold = true;\n", ""],
+ ["FIX-9 (1) a held item not marked held", "tree.js", "hold: held.size > 0 && held.has(e.path),", "hold: false,"],
+ ["FIX-10 (1) an alerted file not sensitive", "tree.js", "const isSens = e => Boolean(e?.sensitive) || (alerted.size > 0 && alerted.has(e?.path));", "const isSens = e => Boolean(e?.sensitive);"],
+ ["FIX-11 (1) the space's way only its folder", "tree.js", "for (const s of spaces) if (s.joined) for (let q = s.folder; q !== \"/\"; q = upA(q)) spaceWay.add(q);", "for (const s of spaces) if (s.joined) spaceWay.add(s.folder);"]
+]
