@@ -120,17 +120,23 @@ const anchorsOf = (A, B) => {
   for (const k of a) { if (inB.has(k) && !mv.has(k)) up = k; else out.set(k, up); }
   return out;
 };
-function overlaps(rows, anchor, back) {
+// ((MOTION-b) The owner's video 35 (real_view3.py layout3) overlaps rows on their way while one of them is faint: a row
+// coming in passes over its folder's rows above it out of its folder, a row going over those it crosses into its folder,
+// a row out of order (MOVED: kept, it glides) across the rows between. Those overlaps are motion.mjs's to check (sections
+// 1-2: no brighter than layout3's own at every 8 ms, Herdr's motion modelled strictly); here: kept rows never over each
+// other (they move at once on one spring, keeping their order).)
+function overlaps(rows, anchor, back, moved = new Set()) {
   const vis = rows.filter(r => r.o > 0.1).sort((a, b) => a.y - b.y), out = [];
   for (let i = 0; i < vis.length; i++) for (let j = i + 1; j < vis.length && vis[j].y < vis[i].y + vis[i].h - 2; j++) {
     const a = vis[i], b = vis[j];
+    if (moved.has(a.key) || moved.has(b.key) || back.has(a.key) || back.has(b.key)) continue;
     if ((back.has(a.key) && back.has(b.key)) || (back.has(a.key) && anchor.get(a.key) === b.key) || (back.has(b.key) && anchor.get(b.key) === a.key)) continue;
     out.push(`${a.key || "(space)"} (o ${a.o.toFixed(2)}) and ${b.key || "(space)"} (o ${b.o.toFixed(2)}) ${Math.round(a.y + a.h - b.y)} px`);
   }
   return out;
 }
-// The change from layout A to B: the rows coming in and leaving.
-const backOf = (A, B) => { const a = new Set((A?.rows ?? []).map(r => r.key)), b = new Set((B?.rows ?? []).map(r => r.key)), s = movedOf(A, B);
+// The change from layout A to B: the rows coming in and leaving. ((MOTION-b) Not the rows out of order: kept rows now.)
+const backOf = (A, B) => { const a = new Set((A?.rows ?? []).map(r => r.key)), b = new Set((B?.rows ?? []).map(r => r.key)), s = new Set();
   for (const k of a) if (!b.has(k)) s.add(k); for (const k of b) if (!a.has(k)) s.add(k); return s; };
 // The holes in the list down to the space row at T: a gap over three rows between rows showing (opacity over 0.02) or
 // given their fade in, above the space row's top as drawn (or the viewport's bottom), that nothing closes: the row under
@@ -161,9 +167,11 @@ if (on()) {
     await watch(w, () => w.core.push(pic), 900, (rows, t, A, B) => {
       const anchor = anchorsOf(A, B), back = backOf(A, B);
       came = Math.max(came, back.size);
-      // (A row coming in or leaving while it's on its way is drawn behind every other row: before them in tree-rows.)
-      const order = rows.slice().sort((a, b) => a.z - b.z), firstKept = order.findIndex(r => !back.has(r.key) && r.o > 0.99);
-      if (t < 200 && firstKept >= 0 && order.slice(firstKept).some(r => back.has(r.key) && r.o < 0.99)) bad.push(`${t} ms: a row on its way drawn over the rest`);
+      // (A row coming in or leaving while it's on its way is drawn over the kept rows: after them in tree-rows.)
+      // ((MOTION-b) As layout3 draws its rows (oldest first, a new one on top), the owner's video 35: P4 and MOTION drew
+      // them behind.)
+      const order = rows.slice().sort((a, b) => a.z - b.z), lastKept = order.map(r => !back.has(r.key) && r.o > 0.99).lastIndexOf(true);
+      if (t < 200 && lastKept >= 0 && order.slice(0, lastKept).some(r => back.has(r.key) && r.o < 0.99)) bad.push(`${t} ms: a row on its way drawn under the rest`);
       // (A coming row is drawn at 0 first (it starts out a render later); a leaving one fades to 0 once the layout moves.)
       const inB = new Set((B?.rows ?? []).map(r => r.key));
       for (const r of rows) {
@@ -171,7 +179,7 @@ if (on()) {
         if (t >= 90 && back.has(r.key) && !inB.has(r.key) && r.to > 0) bad.push(`${t} ms: ${r.key} leaves drawn at ${r.to}`);
       }
       if (process.env.P4_DBG && t % 80 === 0) console.log(t, rows.filter(r => r.o > 0.1).sort((a, b) => a.y - b.y).map(r => `${(r.key || "sp").slice(-12)}@${Math.round(r.y)}`).join(" "));
-      for (const x of overlaps(rows, anchor, back)) bad.push(`${t} ms: ${x}`);
+      for (const x of overlaps(rows, anchor, back, movedOf(A, B))) bad.push(`${t} ms: ${x}`);
     });
     assert(came >= 8, `${what}: rows came and went (${came})`);
     // (Then every row placed is drawn at its place at full strength: nothing left at 0 or away from its place.)
@@ -180,7 +188,7 @@ if (on()) {
     assert.equal(bad.length, 0, `${what}: rows drawn over each other (${bad.length}): ${bad.slice(0, 3).join("; ")}`);
     noErrors(w);
   }
-  pass("(P4, item 1; MOTION) no row is ever drawn over another: rows going fade out in place, the rest glide, rows coming in fade in at their places (Herdr's motion modelled every 8 ms)");
+  pass("(P4, item 1; MOTION; MOTION-b) kept rows never over each other, rows coming in drawn at 0 first, rows going at 0 once the list moves, rows on their way drawn over the kept rows as layout3 draws them, all at rest after 0.9 s (Herdr's motion modelled every 8 ms; their overlaps against layout3's own: motion.mjs)");
 }
 
 // ---- 2. (item 2, the fine burst at 15.24) the tree never collapses: `/` and the space row stay in every layout, and
@@ -232,13 +240,13 @@ if (on()) {
       await watch(w, () => w.core.push(reelPic(i, w.h.clock)), 900, (rows, t, A, B) => {
         if (process.env.P4_DBG && i === 142 && t <= 240 && t % 16 === 0) console.log(t, rows.filter(r => /^(~|\$TMPDIR|\$TMPDIR\/rift-(gone|test|real)[^/]*)$/.test(r.key)).map(r => `${r.key.slice(-14)}@${Math.round(r.y)}/o${r.o.toFixed(2)}`).join(" "));
         assert(hasRoots(B), `picture ${i}, ${t} ms: \`/\` and one space row`);
-        for (const x of overlaps(rows, anchorsOf(A, B), backOf(A, B))) bad.push(`${t} ms: ${x}`);
+        for (const x of overlaps(rows, anchorsOf(A, B), backOf(A, B), movedOf(A, B))) bad.push(`${t} ms: ${x}`);
         for (const x of holes(rows, key, G.tree.h, G.rowH, G.boxH)) bad.push(`${t} ms: ${x}`);
       });
       assert.equal(bad.length, 0, `picture ${i}: rows over each other or a hole (${bad.length}): ${bad.slice(0, 3).join("; ")}`);
       noErrors(w);
     }
-    pass("(P4, items 1 and 2) the round 2 reel's pictures 134, 142, 146 (the rig's fine run): $TMPDIR's 36 rows come in above `~/` and fold back while build/ opens below the space, no row drawn over another, no hole above the space row, `/` and the space row in every layout");
+    pass("(P4, items 1 and 2) the round 2 reel's pictures 134, 142, 146 (the rig's fine run): $TMPDIR's 36 rows come in above `~/` and fold back while build/ opens below the space, no kept row drawn over another (MOTION-b: rows on their way, motion.mjs), no hole above the space row, `/` and the space row in every layout");
   }
 }
 // ---- 4. (item 4, the hint bar; checklist 55, 59) the idle hint opens with the videos' words at each width; resting on a

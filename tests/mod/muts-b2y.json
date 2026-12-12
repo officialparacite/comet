@@ -182,7 +182,7 @@
  ["F45 the chevron's answer not kept (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)", "main.js", "    setShared(`comet.tree.open.${this.space.id}`, { ...this.treeOpen(), [r.key]: !r.open });\n", ""],
  ["F46 a row's words not its own (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)", "main.js", "    if (String(it?.id ?? \"\").startsWith(\"row:\")) return this.rowHint(it);\n", ""],
  ["F54 Settings › Map: the boxes' rows in tree mode (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)", "settings.js", "    return this.treeRows(rows);", "    return rows;"],
- ["F57 no rows drawn (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)", "treedraw.js", "    (mo && (mo.o < 1 || mo.tr) ? back : kids).push(listRowEl(row, above === null ? null : above / z, V, r.id === sel, ui.fade, listLife(r, lu)));\n", ""],
+ ["F57 no rows drawn (moved from muts-ft: tree.mjs 11 went to b2.mjs 58) ((MOTION-b) re-aimed)", "treedraw.js", "    (mo?.tr ? coming : kids).push(listRowEl(row, above === null ? null : above / z, V, r.id === sel, ui.fade, listLife(r, lu)));\n", ""],
  ["F58 a meter always full (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)", "treedraw.js", ".w(down ? hh : Math.max(hh, mw * Math.min(1, runs ? r.meter : goal))).rounded(hh / 2)", ".w(Math.max(hh, mw)).rounded(hh / 2)"],
  ["F60 rows jump to new places (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)", "treedraw.js", "  if (V.springs && !mo?.jump) el = el.spring(\"top\", ROW_SPRING);\n", ""],
  ["F61 a row's fill not its toucher's (moved from muts-ft: tree.mjs 11 went to b2.mjs 58) ((M7b) re-aimed: P2's listColors)", "treedraw.js", "fill: mix(CARD_BG, r.color, r.busy ? LIST_FOLD_MIX : LIST_FILL_MIX)", "fill: CARD_BG"],

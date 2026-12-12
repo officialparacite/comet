@@ -1,9 +1,12 @@
-// Part MOTION (round 2): rows that fold and open as the videos draw them, and the last small bugs the owner's PC showed
-// (vrpc1-report.md). Each section is checked on the real mod in the strict stub, with Herdr's native motion modelled every
-// 8 ms where it moves (a top on its spring, opacity transitions with their delay: v0.1.21 apply_motion). Each section
-// fails on baaa3fb (or on a planted bug: tests/mod/muts-motion.json). Made-up names only, but section 2 (the round 2
-// reel's pictures 134, 142, 146: tests/fixtures/reel-r2-134-142-146.json.gz).
-//   node tests/mod/motion.mjs        (MOTION_ONLY=N: one section; COMET_MOD=<a mod folder>: the planted bugs' copy)
+// Parts MOTION and MOTION-b (round 2): rows that fold and open exactly as video 35 draws them (real_view3.py layout3), and
+// the last small bugs the owner's PC showed (vrpc1-report.md). Sections 1-3 run the real mod in the strict stub with
+// Herdr's native motion modelled strictly every 8 ms (a motion's state keyed by element id and channel, made at the value
+// it's first given, dropped when a render leaves it out: a fade whose value comes in the same draw, or whose element's id
+// changed, never runs) against layout3's own model over the same layouts: each row's top and opacity near layout3's, no
+// two rows over each other brighter than layout3's own overlaps at that moment. Each section fails on 7004f20 (MOTION's
+// fade in place, then glide) or on a planted bug (tests/mod/muts-motion.json). Made-up names only, but sections 2 and 5
+// (the round 2 reel's pictures 134, 142, 146: tests/fixtures/reel-r2-134-142-146.json.gz).
+//   node tests/mod/motion.mjs        (MOTION_ONLY=N: one section; MOTION_DBG=1: the numbers; COMET_MOD=<a mod folder>)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -63,43 +66,132 @@ const treeWorld = async (o = {}) => {
   return w;
 };
 
-// ---- Herdr's native motion, modelled (v0.1.21 materialize.rs apply_motion; gpui-base motion::spring, damping 1): a new
-// element takes its first value at once; a later target springs (top: ROW_SPRING) or jumps (no spring), and opacity runs
-// its transition (linear here) from where it is, after its delay. Fed each render's rows and meters, by id.
+// ---- Herdr's native motion, modelled strictly (v0.1.21 materialize.rs apply_motion -> gpui-base motion.rs spring and
+// sample_transition): a motion's state is keyed by its element's id and channel and made at the value first given with
+// that motion on it (a new element, or a motion added with its new value: no motion), dropped when a render leaves the
+// element or the motion out; a value given less than a frame after the state was made (its first draw not shown yet)
+// jumps too. A later value springs from where the top is, its speed kept (top), or runs that draw's transition from
+// where the opacity is, a running one sent back to where it started cut by how far it had gone (a reversal).
+const FRAME = 16;
+const clamp01 = x => Math.max(0, Math.min(1, x));
+const ease = (e, p) => e === "linear" ? p : e === "ease-in" ? p * p * p : e === "ease-in-out" ? (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2) : 1 - Math.pow(1 - p, 3);
+const wOf = resp => 2 * Math.PI * 1000 / resp;
 class Motion {
-  constructor() { this.el = new Map(); this.w = 2 * Math.PI * 1000 / TD.ROW_SPRING.response; }
-  topAt(m, t) { const s = Math.max(0, t - m.at) / 1000; return m.to + (m.c1 + m.c2 * s) * Math.exp(-this.w * s); }
-  speedAt(m, t) { const s = Math.max(0, t - m.at) / 1000; return (m.c2 - this.w * (m.c1 + m.c2 * s)) * Math.exp(-this.w * s) / 1000; }
-  opAt(o, t) { if (!(o.dur > 0)) return t >= o.at + o.delay ? o.to : o.from; const k = Math.max(0, Math.min(1, (t - o.at - o.delay) / o.dur)); return o.from + (o.to - o.from) * k; }
-  see(nodes, t) {
-    const seen = new Set();
+  constructor() { this.el = new Map(); }
+  topAt(s, t) { if (!s.spring) return s.to; const q = Math.max(0, t - s.at) / 1000; return s.to + (s.c1 + s.c2 * q) * Math.exp(-s.w * q); }
+  speedAt(s, t) { if (!s.spring) return 0; const q = Math.max(0, t - s.at) / 1000; return (s.c2 - s.w * (s.c1 + s.c2 * q)) * Math.exp(-s.w * q) / 1000; }
+  prog(o, t) { if (!(o.dur > 0)) return 1; return clamp01((Math.max(0, t - o.at) - o.delay) / o.dur); }
+  opAt(o, t) { if (!(o.dur > 0)) return o.to; return o.from + (o.to - o.from) * ease(o.easing, this.prog(o, t)); }
+  // (OLD: the elements drawn before the model began watching: their states made long ago.)
+  see(nodes, t, old = false) {
+    const seen = new Set(), made = old ? -Infinity : t;
     nodes.forEach((n, z) => {
-      const id = S.idOf(n), y = opv(n, "top") ?? 0, o = opv(n, "opacity") ?? 1, h = opv(n, "h") ?? 0, tr = (n.ops ?? []).find(x => x[0] === "transition" && x[1] === "opacity")?.[2];
-      const spring = (n.ops ?? []).some(x => x[0] === "spring" && x[1] === "top"), m = this.el.get(id);
+      const id = S.idOf(n), ops = n.ops ?? [], y = opv(n, "top") ?? 0, h = opv(n, "h") ?? 0, hasO = ops.some(x => x[0] === "opacity"), o = opv(n, "opacity") ?? 1;
+      const tr = hasO ? ops.find(x => x[0] === "transition" && x[1] === "opacity")?.[2] : undefined, sp = ops.find(x => x[0] === "spring" && x[1] === "top")?.[2];
       seen.add(id);
-      if (!m) { this.el.set(id, { id, z, h, hs: new Set([h]), top: { to: y, c1: 0, c2: 0, at: t }, op: { from: o, to: o, at: t, dur: 0, delay: 0 }, name: text(n) }); return; }
+      let m = this.el.get(id);
+      if (!m) { m = { id, z, h, hs: new Set([h]), name: text(n), top: null, op: null, born: made }; this.el.set(id, m); }
       m.z = z; m.h = h; m.hs.add(h);
-      if (y !== m.top.to) { if (spring) { const x = this.topAt(m.top, t), v = this.speedAt(m.top, t) * 1000, c1 = x - y; m.top = { to: y, c1, c2: v + this.w * c1, at: t }; } else m.top = { to: y, c1: 0, c2: 0, at: t }; }
-      if (o !== m.op.to) { const dur = typeof tr === "number" ? tr : tr?.duration ?? 0; m.op = { from: this.opAt(m.op, t), to: o, at: t, dur, delay: tr?.delay ?? 0 }; }
+      const s = m.top;
+      if (!sp) m.top = { spring: false, to: y };
+      else if (!s?.spring) m.top = { spring: true, to: y, c1: 0, c2: 0, at: t, w: wOf(sp.response ?? 400), made };
+      else if (y !== s.to) {
+        const w = wOf(sp.response ?? 400);
+        if (t - s.made < FRAME) m.top = { spring: true, to: y, c1: 0, c2: 0, at: t, w, made: s.made };
+        else { const x = this.topAt(s, t), v = this.speedAt(s, t) * 1000, c1 = x - y; m.top = { spring: true, to: y, c1, c2: v + w * c1, at: t, w, made: s.made }; }
+      }
+      const q = m.op, P = tr == null ? null : typeof tr === "number" ? { duration: tr } : tr;
+      if (!P) m.op = { tr: false, from: o, to: o, at: t, dur: 0, delay: 0 };
+      else if (!q?.tr) m.op = { tr: true, from: o, to: o, at: t, dur: 0, delay: 0, easing: P.easing, ras: o, k: 1, made };
+      else if (o !== q.to) {
+        if (t - q.made < FRAME || !(P.duration > 0)) m.op = { ...q, from: o, to: o, at: t, dur: 0, ras: o, k: 1 };
+        else {
+          const p = this.prog(q, t), sp2 = q.dur > 0 ? ease(q.easing, p) : 1, from = q.from + (q.to - q.from) * sp2;
+          const running = q.dur > 0 && (Math.max(0, t - q.at) < q.delay || p < 1), back = running && o === q.ras, k = back ? clamp01(Math.abs(sp2 * q.k + (1 - q.k))) : 1;
+          m.op = { tr: true, from, to: o, at: t, dur: P.duration * k, delay: P.delay ?? 0, easing: P.easing, ras: back ? q.to : from, k, made: q.made };
+        }
+      }
     });
     for (const id of [...this.el.keys()]) if (!seen.has(id)) this.el.delete(id);
   }
-  at(t) { return [...this.el.values()].map(m => ({ id: m.id, z: m.z, y: this.topAt(m.top, t), v: this.speedAt(m.top, t), to: m.top.to, h: m.h, hs: m.hs, o: this.opAt(m.op, t), ot: m.op.to, name: m.name })); }
+  at(t) { return [...this.el.values()].map(m => ({ id: m.id, z: m.z, y: this.topAt(m.top, t), v: this.speedAt(m.top, t), to: m.top.to, h: m.h, hs: m.hs, o: this.opAt(m.op, t), ot: m.op.to, name: m.name, born: m.born })); }
+}
+// ---- layout3's own motion (real_view3.py:272-316), over the app's own places: a kept row eases to its top (tau 0.12 s), a
+// new one starts at its folder's top at 0 and fades in over 0.15 s, a row gone fades out over 0.25 s easing to its folder's
+// top, gone at 0. Given each layout when the app's list moves (the app's start: a render after its first draw).
+const TAU = 120, IN = 150, OUT = 250;
+class L3 {
+  constructor(P, rows, pin) { this.rows = new Map(); this.pin = pin; this.order = []; this.T = new Map(); this.aim(P, rows, -Infinity); for (const [k, x] of this.T) this.rows.set(k, { y: x.ty, a: 1, par: x.par, d: 0 }); }
+  aim(P, rows, t) {
+    const by = new Map(rows.map(r => [r.key, r])), T = new Map(), order = [];
+    for (const r of rows) {
+      const p = P.at.get(r.key);
+      if (!p) continue;
+      let par = r.parent;
+      while (par != null && !P.at.has(par)) par = by.get(par)?.parent ?? null;
+      T.set(r.key, { ty: p.y, par, h: p.h }); order.push(r.key);
+    }
+    // (A row given a new top while on its way: a spring keeps its speed where layout3's ease turns at once.)
+    for (const [k, x] of T) { const r = this.rows.get(k), was = this.T.get(k); if (r && was && x.ty !== was.ty && Math.abs(r.y - was.ty) > 2) r.turned = true; }
+    this.T = T; this.order = order; this.t = t;
+    // (Each row's way now: its tolerance's measure.)
+    // (A row coming in comes from its nearest folder drawn now: its folder's own start when that's coming in too.)
+    const from = k => { for (let f = T.get(k)?.par; f != null; f = T.get(f)?.par) { const r = this.rows.get(f); if (r) return r.y; } return T.get(k).ty; };
+    // (A row coming in or going rides its folder's way too: its folder's own ease is where it starts or goes.)
+    const wayOf = k => { const r = this.rows.get(k), x = T.get(k); return r ? Math.abs(r.y - x.ty) : 0; };
+    const up = k => { let d = 0; for (let f = T.get(k)?.par; f != null; f = T.get(f)?.par) d = Math.max(d, wayOf(f)); return d; };
+    for (const [k, x] of T) { const r = this.rows.get(k), d = r ? Math.abs(r.y - x.ty) : Math.max(Math.abs(from(k) - x.ty), up(k)); if (r) r.d = Math.max(r.d ?? 0, d); else (this.dNew ??= {})[k] = d; }
+    // (Where a row coming in starts: its nearest folder drawn now, as layout3 has it (the app's may be off by that folder's
+    // own error: the check allows it).)
+    this.fromKey = {};
+    for (const [k] of T) if (!this.rows.has(k)) for (let f = T.get(k)?.par; f != null; f = T.get(f)?.par) if (this.rows.has(f)) { this.fromKey[k] = f; break; }
+    // (A row going goes with its folders to the nearest one that stays: its way is to there, and that folder's own.)
+    for (const [k, r] of this.rows) if (!T.has(k)) {
+      let f = r.par; while (f != null && !T.has(f)) f = this.rows.get(f)?.par ?? null;
+      r.d = Math.max(r.d ?? 0, f != null ? Math.abs(this.rows.get(f).y - r.y) + wayOf(f) + up(f) : 0);
+    }
+  }
+  step(dt) {
+    const k = 1 - Math.exp(-dt / TAU);
+    for (const key of this.order) {
+      const x = this.T.get(key), r = this.rows.get(key);
+      if (!r) { const py = x.par != null && this.rows.has(x.par) ? this.rows.get(x.par).y : x.ty; this.rows.set(key, { y: py, a: 0, par: x.par, d: this.dNew?.[key] ?? 0, h: x.h, dev: this.devs?.[key] ?? 0 }); }
+      else { r.y += (x.ty - r.y) * k; r.par = x.par; }
+      this.rows.get(key).h = x.h;
+    }
+    for (const [key, r] of this.rows) {
+      if (this.T.has(key)) { r.a = Math.min(1, r.a + dt / IN); continue; }
+      r.a -= dt / OUT;
+      if (r.par != null && this.rows.has(r.par)) r.y += (this.rows.get(r.par).y - r.y) * k;
+      if (r.a <= 0) this.rows.delete(key);
+    }
+  }
 }
 const rowEls = w => kidsOf(w.byId("tree-rows")).filter(n => (S.idOf(n) ?? "").startsWith("row:"));
 const meterEls = w => kidsOf(w.byId("tree-meters")).filter(n => (S.idOf(n) ?? "").startsWith("meter:"));
 const keyOf = id => id.slice(4);
 const rowIdOfMeter = id => id.slice(6).replace(/~list.*$/, "");
-const VIS = 0.05, OVER = 0.5;
-// What's wrong with the drawing at T (rows R, meters MS as modelled; A, B the layouts before and after the change; Y0 the
-// leaving rows' tops at the change): rows over each other, a row's height changed, a meter outside its row's box, a row
-// coming in drawn away from its place where it first shows, a row going drawn away from where it left, a hole above the
-// space row that nothing fills or closes (the row under it still, no row in it fading in).
-function faults(R, MS, A, B, Y0, G, shown = new Set()) {
-  const out = [], vis = R.filter(r => r.o > VIS).sort((a, b) => a.y - b.y), byId = new Map(R.map(r => [r.id, r]));
-  const inA = new Set((A?.rows ?? []).map(r => r.key)), inB = new Set((B?.rows ?? []).map(r => r.key));
-  for (let i = 0; i < vis.length; i++) for (let j = i + 1; j < vis.length && vis[j].y < vis[i].y + vis[i].h - OVER; j++)
-    out.push(`over: ${keyOf(vis[i].id) || "(space)"} (o ${vis[i].o.toFixed(2)}) and ${keyOf(vis[j].id) || "(space)"} (o ${vis[j].o.toFixed(2)}) ${Math.round(vis[i].y + vis[i].h - vis[j].y)} px`);
+// Shown: over VIS. Over each other: by more than OVER px. Near layout3: within TOL_O of its opacity, within TOL_PX + TOL_Y of
+// the row's way of its top (a spring starts from rest where the ease starts at its fastest: 10% of the way at most).
+// A row going or turned: within TOL_GO of its way (it chases its folder as layout3's does, re-aimed every 33 ms; a row
+// given a new top on its way keeps its speed on its spring, where layout3's ease turns at once). Brighter: an overlap whose fainter row is over layout3's
+// brightest overlap at that moment by BRIGHTER.
+const VIS = 0.05, OVER = 0.5, TOL_O = 0.07, TOL_PX = 3, TOL_Y = 0.12, TOL_GO = 0.16, BRIGHTER = 0.1;
+// The brightest overlap in LIST ([{key, y, h, o}]): {o: its fainter row's opacity, pair}.
+function brightest(list) {
+  const v = list.filter(x => x.o > VIS).sort((a, b) => a.y - b.y);
+  let best = { o: 0, pair: null };
+  for (let i = 0; i < v.length; i++) for (let j = i + 1; j < v.length && v[j].y < v[i].y + v[i].h - OVER; j++) {
+    const o = Math.min(v[i].o, v[j].o);
+    if (o > best.o) best = { o, pair: `${v[i].key || "(space)"} (${v[i].o.toFixed(2)}) and ${v[j].key || "(space)"} (${v[j].o.toFixed(2)}) ${Math.round(v[i].y + v[i].h - v[j].y)} px` };
+  }
+  return best;
+}
+// What's wrong at a moment: rows R and meters MS as Herdr draws them against layout3's L in VIEW (the list's px): a height
+// changed, a meter off its row's box, a row's opacity or top off layout3's, rows over each other brighter than layout3's
+// own. ST gathers the numbers.
+function faults(R, MS, L, view, pin, st) {
+  const out = [], byId = new Map(R.map(r => [r.id, r]));
   for (const r of R) if (r.hs.size > 1) out.push(`height: ${keyOf(r.id)} ${[...r.hs].join(" -> ")}`);
   for (const m of MS) {
     if (m.o <= VIS) continue;
@@ -107,68 +199,99 @@ function faults(R, MS, A, B, Y0, G, shown = new Set()) {
     if (!r || r.o <= VIS) out.push(`meter: ${m.id} shown without its row`);
     else if (m.y < r.y - OVER || m.y + m.h > r.y + r.h + OVER) out.push(`meter: ${keyOf(r.id)}'s at ${Math.round(m.y)}, its row at ${Math.round(r.y)}`);
   }
-  for (const r of vis) {
-    const k = keyOf(r.id);
-    // (A row coming in shows first at its place; once shown it moves with the list as any row.)
-    if (inB.has(k) && !inA.has(k) && !shown.has(r.id) && Math.abs(r.y - r.to) > OVER) out.push(`coming: ${k} drawn at ${Math.round(r.y)}, its place ${Math.round(r.to)}`);
-    shown.add(r.id);
-    // (A row going: where it was drawn when it left the layout, it stays.)
-    if (!inB.has(k)) { if (!Y0.has(r.id)) Y0.set(r.id, r.y); else if (Math.abs(r.y - Y0.get(r.id)) > OVER) out.push(`going: ${k} drawn at ${Math.round(r.y)}, it was at ${Math.round(Y0.get(r.id))}`); }
-    else Y0.delete(r.id);
+  const seen = (y, h) => y + h >= view.y0 && y <= view.y1, keys = new Set([...R.map(r => keyOf(r.id)), ...L.rows.keys()]), mine = [], its = [];
+  for (const k of keys) {
+    if (k === pin) continue;
+    const a = byId.get(`row:${k}`), b = L.rows.get(k), ao = a ? a.o : 0, bo = b ? Math.max(0, b.a) : 0;
+    if (a) mine.push({ key: k, y: a.y, h: a.h, o: ao });
+    if (b && seen(b.y, b.h ?? 22)) its.push({ key: k, y: b.y, h: b.h ?? 22, o: bo });
+    if (!(a && seen(a.y, a.h)) && !(b && seen(b.y, b.h ?? 22))) continue;
+    st.dO = Math.max(st.dO, Math.abs(ao - bo));
+    if (Math.abs(ao - bo) > TOL_O) out.push(`opacity: ${k} ${ao.toFixed(2)}, layout3's ${bo.toFixed(2)}`);
+    if (a && b && ao > VIS && bo > VIS) {
+      const d = Math.abs(a.y - b.y), way = b.d ?? 0, go = !L.T.has(k) || Boolean(b.turned);
+      if (d > st.dY) { st.dY = d; st.dYway = way; }
+      const own = Math.max(0, d - (b.dev ?? 0));
+      if (way > 20) { if (go) st.shareGo = Math.max(st.shareGo, own / way); else st.share = Math.max(st.share, own / way); }
+      if (d > TOL_PX + (go ? TOL_GO : TOL_Y) * way + (b.dev ?? 0)) out.push(`top: ${k}${go ? " (going or turned)" : ""} at ${Math.round(a.y)}, layout3's ${Math.round(b.y)} (its way ${Math.round(way)} px)`);
+    }
   }
-  const sp = (B?.rows ?? []).find(r => r.space != null && !r.pinned), spr = sp ? byId.get(`row:${sp.key}`) : null, end = Math.min(G.tree.h + 4000, spr ? spr.y : Infinity);
-  // (Rows filling a hole: showing, or with their fade in given.)
-  // (A ripple's waves let rows in one after another: up to three rows may stand open for a moment, as in p4.mjs.)
-  const fill = R.filter(r => r.o > 0.02 || r.ot > 0.5).sort((a, b) => a.y - b.y), most = 3 * G.rowH + (G.rowH - G.boxH) + 1;
-  let reach = fill.length ? fill[0].y : 0;
-  for (const r of fill) {
-    if (r.y >= end) break;
-    if (r.y - reach > most && !(Math.abs(r.v) > 0.02 || Math.abs(r.to - r.y) > OVER)) out.push(`hole: ${Math.round(r.y - reach)} px above ${keyOf(r.id) || "(space)"}, nothing closing it`);
-    reach = Math.max(reach, r.y + r.h);
-  }
-  if (spr && spr.o > VIS && end - reach > most && !(Math.abs(spr.v) > 0.02 || Math.abs(spr.to - spr.y) > OVER)) out.push(`hole: ${Math.round(end - reach)} px above the space row, nothing closing it`);
+  const lb = brightest(its), mb = brightest(mine.filter(x => seen(x.y, x.h)));
+  if (lb.o > 0) st.l3over++;
+  if (mb.o > 0) st.over++;
+  st.excess = Math.max(st.excess, mb.o - lb.o);
+  if (mb.o > lb.o + BRIGHTER) out.push(`over: ${mb.pair}, layout3's brightest overlap ${lb.o.toFixed(2)}`);
   return out;
 }
-// CHANGE() (a picture handed to the monitor), then the list's rows and meters every STEP ms for MS: the faults found.
-async function watch(w, change, ms = 1400, step = 8) {
-  const M = new Motion(), m = w.monitor(), A = m.L, bad = [], shown = new Set();
-  // (A row's opacity a step before: a row that shows or goes at once (over half its strength in one step) pops.)
-  let was = new Map(), wasSeen = new Map();
-  M.see([...rowEls(w), ...meterEls(w)], w.h.clock);
-  const Y0 = new Map();
+// CHANGE() (a picture handed to the monitor), then the list's rows and meters every STEP ms for MS against layout3's model
+// given each layout as the app's list moves: {bad (the faults), st (the numbers: lag, the move's ms after the change)}.
+// BEFORE(w): what happens before the first frame (a late first render); LOOK(R, t): each moment's rows as drawn.
+async function watch(w, change, ms = 1400, step = 8, before = null, look = null) {
+  const M = new Motion(), m = w.monitor(), mv = m.list.rowMove, bad = [], pin = m.list.pinned();
+  // (From rest: a move still to come (a ripple's last wave) or under way drawn out first, so layout3 starts where the rows are.)
+  for (let i = 0; i < 300 && (mv.pending || mv.next(w.h.clock) !== null); i++) await w.frame(16);
+  const st = { dY: 0, dYway: 0, share: 0, shareGo: 0, dO: 0, over: 0, l3over: 0, excess: 0, lag: null, moves: 0, steps: 0 };
+  const A = m.L;
+  M.see([...rowEls(w), ...meterEls(w)], w.h.clock, true);
+  const L = new L3(m.list.places(), m.L.rows, pin), t0 = w.h.clock;
+  let moved = mv.movedAt, was = new Map(), wasSeen = new Map(), meterOf = new Map(meterEls(w).map(n => [rowIdOfMeter(S.idOf(n)), S.idOf(n)]));
   change();
+  if (before) await before(w);
   for (let t = 0; t <= ms; t += step) {
     await w.frame(t ? step : 1);
-    M.see([...rowEls(w), ...meterEls(w)], w.h.clock);
-    const all = M.at(w.h.clock), R = all.filter(x => x.id.startsWith("row:")), MS = all.filter(x => x.id.startsWith("meter:"));
-    for (const f of faults(R, MS, A, m.L, Y0, m.list.geo(), shown)) bad.push(`${t} ms: ${f}`);
-    // (On screen only: a row may glide into view, or the list may stop building one far out of it.)
-    const G = m.list.geo(), s0 = m.list.scroll.s, seen = r => r.y + r.h >= s0 && r.y <= s0 + G.tree.h, os = new Map(R.map(r => [r.id, r.o]));
-    // (Rows coming in and going only: a kept row whose element the list stops building while the follow scroll glides
-    // away is the built window's, not the fold's: MOTION's notes.)
-    const inA = new Set((A?.rows ?? []).map(r => `row:${r.key}`)), inB = new Set((m.L?.rows ?? []).map(r => `row:${r.key}`));
+    const now = w.h.clock;
+    M.see([...rowEls(w), ...meterEls(w)], now);
+    // (layout3 given the layout the list moved to, less the rows that wait for the next move.)
+    if (mv.movedAt !== moved) {
+      moved = mv.movedAt; st.moves++;
+      if (st.lag == null) st.lag = moved - t0;
+      const waits = k => { const e = mv.enter.get(k); return Boolean(e && e.go == null && !e.back); };
+      L.aim(m.list.places(), m.L.rows.filter(r => !waits(r.key)), now);
+      // (Each row coming in: how far the app's folder it comes from is off layout3's now.)
+      const ys = new Map(M.at(now).map(x => [x.id, x.y]));
+      L.devs = Object.fromEntries(Object.entries(L.fromKey).map(([k, f]) => [k, ys.has(`row:${f}`) ? Math.abs(ys.get(`row:${f}`) - L.rows.get(f).y) : 0]));
+    }
+    const all = M.at(now), R = all.filter(x => x.id.startsWith("row:")), MS = all.filter(x => x.id.startsWith("meter:"));
+    const G = m.list.geo(), s = m.list.scroll.s, view = { y0: s - 40, y1: s + G.tree.h + 40 };
+    for (const f of faults(R, MS, L, view, pin, st)) bad.push(`${t} ms: ${f}`);
+    st.steps++;
+    if (look) look(R, t);
+    // (A row that shows or goes at once: over half its strength in one step.)
+    const inA = new Set((A?.rows ?? []).map(r => `row:${r.key}`)), inB = new Set((m.L?.rows ?? []).map(r => `row:${r.key}`)), os = new Map(R.map(r => [r.id, r.o]));
+    const seen = r => r.y + r.h >= s && r.y <= s + G.tree.h;
     if (t) {
       for (const r of R) if (!inA.has(r.id) && seen(r) && r.o - (was.get(r.id) ?? 0) > 0.5) bad.push(`${t} ms: pop: ${keyOf(r.id)} shows at once (${(was.get(r.id) ?? 0).toFixed(2)} -> ${r.o.toFixed(2)})`);
       for (const [id, o] of wasSeen) if (!inB.has(id) && o - (os.get(id) ?? 0) > 0.5) bad.push(`${t} ms: pop: ${keyOf(id)} goes at once (${o.toFixed(2)} -> ${(os.get(id) ?? 0).toFixed(2)})`);
     }
     was = os; wasSeen = new Map(R.filter(seen).map(r => [r.id, r.o]));
+    // (A row going keeps its meter's element (it fades and goes into its folder with it): the same id while it shows.)
+    const mNow = new Map(MS.map(x => [rowIdOfMeter(x.id), x.id]));
+    for (const r of R) if (!inB.has(r.id) && r.o > 0.3 && meterOf.has(r.id) && mNow.get(r.id) !== meterOf.get(r.id)) bad.push(`${t} ms: meter: ${keyOf(r.id)} going, its meter ${meterOf.get(r.id)} now ${mNow.get(r.id) ?? "gone"}`);
+    meterOf = mNow;
+    L.step(step);
   }
-  return bad;
+  return { bad, st };
 }
+const fmt = st => `top within ${st.dY.toFixed(1)} px of layout3's (way ${Math.round(st.dYway)} px; at most ${(100 * st.share).toFixed(1)}% of a row's way, ${(100 * st.shareGo).toFixed(1)}% of a going or turned row's), opacity within ${st.dO.toFixed(3)}, overlaps ${st.over} steps (layout3 ${st.l3over}), brightest overlap over layout3's by ${st.excess.toFixed(2)}, moved ${st.lag} ms after the change`;
 // Every list row's name clipped to its row's box: the name's own div has overflow_hidden (and the row's right edge).
 const unclipped = w => rowEls(w).filter(n => { const t = walk(n).find(x => hasOp(x, "line_height") && kidsOf(x).length === 0 && text(x)); return t && !(hasOp(t, "overflow_hidden") && hasOp(t, "right")); }).map(n => S.idOf(n));
 
-// ---- 1. (item 1) the made-up folds and opens at each width: 20 rows in above the space's, then out (fading in place) with
-// ---- $TMPDIR/undo/ turning gray below the live rows (out of order) and 8 rows in below; every 8 ms, nothing drawn wrong
+const DBG = Boolean(process.env.MOTION_DBG);
+const { LATER_MS } = await import(modFile("life"));
+// ---- 1. (MOTION-b, item 1) the made-up opens and folds at each width: 20 rows come out of $TMPDIR/undo/ above the space's
+// ---- rows, then go back into it (gray, it goes below the live rows) while 8 come out of target/debug/build/x/ below, then
+// ---- 12 come out of $TMPDIR/again/: every 8 ms near layout3's own motion over the same layouts --------------------------
 if (on()) {
   for (const [size, tier] of [[[1800, 1100], "wide"], [[1200, 900], "medium"], [[700, 800], "narrow"]]) {
     const w = await treeWorld({ size }), m = w.monitor();
     assert.equal(m.geo.tier, tier, `(${size[0]} px: ${tier})`);
-    for (const [pic, what] of [[sceneB(), "20 rows come in above the space's"], [sceneC(), "they go, $TMPDIR/undo/ goes gray below, 8 rows come in below"], [sceneB(T0 + 3000, "again", 4), "12 rows come in above the space's again"]]) {
-      const A = m.L, bad = await watch(w, () => w.core.push(pic));
+    for (const [pic, what] of [[sceneB(), "20 rows come out of $TMPDIR/undo/ above the space's"], [sceneC(), "they go back in, $TMPDIR/undo/ goes gray below the live rows, 8 rows come out of build/x/ below"], [sceneB(T0 + 3000, "again", 4), "12 rows come out of $TMPDIR/again/"]]) {
+      const A = m.L, { bad, st } = await watch(w, () => w.core.push(pic));
       const a = new Set(A.rows.map(r => r.key)), b = new Set(m.L.rows.map(r => r.key));
       assert([...a].filter(k => !b.has(k)).length + [...b].filter(k => !a.has(k)).length >= 8, `${tier}, ${what}: rows came and went`);
-      assert.equal(bad.length, 0, `${tier}, ${what}: drawn wrong (${bad.length}): ${bad.slice(0, 4).join("; ")}`);
+      if (DBG) console.log(`  ${tier}, ${what}: ${bad.length} faults; ${fmt(st)}`);
+      assert.equal(bad.length, 0, `${tier}, ${what}: off layout3's motion (${bad.length}): ${bad.slice(0, 4).join("; ")}`);
+      assert(st.lag !== null && st.lag <= LATER_MS + 3 * 16, `${tier}, ${what}: the list moved ${st.lag} ms after the change (a render, then LATER_MS)`);
       // (Then every row placed drawn at its place at full strength.)
       const P = m.list.places(), stuck = rowEls(w).filter(n => { const p = P.at.get(keyOf(S.idOf(n))); return !p || Math.abs((opv(n, "top") ?? 0) - p.y) > 0.5 || (opv(n, "opacity") ?? 1) < 1; });
       assert.equal(stuck.length, 0, `${tier}, ${what}: rows left on their way: ${stuck.slice(0, 3).map(n => S.idOf(n)).join(", ")}`);
@@ -177,11 +300,12 @@ if (on()) {
       noErrors(w);
     }
   }
-  pass("(MOTION, item 1) folds and opens at wide, medium and narrow (Herdr's motion modelled every 8 ms): no row over another, a row coming in drawn only at its place (fading in once there's room), a row going fading out where it was, a folder going out of order (gray, below the live rows) fading out and in, no height changing, every meter inside its row's box, no hole that isn't closing, names clipped to their rows");
+  pass("(MOTION-b, item 1) opens and folds at wide, medium and narrow, Herdr's motion modelled strictly every 8 ms: each row's top and opacity near layout3's (rows out of their folder at 0 fading in over 150 ms, rows into it fading out over 250 ms, kept rows easing at once, the gray folder too), no rows over each other brighter than layout3's own overlaps, no height changing, every meter inside its row's box, the list moving a render and LATER_MS after the change, names clipped to their rows");
 }
 
-// ---- 2. (item 1 on the round 2 reel: pictures 134, 142, 146, the rig's 13.5, 14.3, 14.7 s) $TMPDIR/ opens 36 rows above
-// ---- `~/`, then folds while build/ opens below the space: nothing drawn wrong at any 8 ms step --------------------------
+// ---- 2. (MOTION-b, item 1 on the round 2 reel: pictures 134, 142, 146, the rig's 13.5, 14.3, 14.7 s) $TMPDIR/ opens 36 rows
+// ---- above `~/`, then they go back into it (it stays, folded) while build/ opens below the space: near layout3's at every
+// ---- 8 ms step, $TMPDIR/'s row drawn whole throughout ------------------------------------------------------------------
 const FIXED = join(dirname(fileURLToPath(import.meta.url)), "..", "fixtures", "reel-r2-134-142-146.json.gz");
 const reelRaw = i => JSON.parse(gunzipSync(readFileSync(FIXED)).toString("utf8"))[[134, 142, 146].indexOf(i)];
 const reelPic = (i, at) => {
@@ -191,7 +315,7 @@ const reelPic = (i, at) => {
 };
 if (on()) {
   if (!existsSync(FIXED)) console.log(`SKIP: the round 2 reel's pictures (${FIXED}) aren't here`);
-  else for (const size of [[2016, 1085], [700, 800]]) {
+  else for (const size of [[2016, 1085], [1200, 900], [700, 800]]) {
     main.forgetHistories?.();
     const RS = herdrSpace("sp3f1c9a7e5b2d4f6081a3c5e7d9b1f2a4", "rift", "/Users/me/Repos/rift");
     const w = await world({ spaces: [RS], pics: [], history: 300, size, shared: { "comet.safety": false } });
@@ -200,26 +324,33 @@ if (on()) {
     w.core.push(reelPic(134, w.h.clock));
     await w.frame(5); await steps(w, 1600);
     for (const i of [142, 146]) {
-      const bad = await watch(w, () => w.core.push(reelPic(i, w.h.clock)), 1400);
-      // (MOTION_DBG: the faults counted by kind, with their first and last moments.)
-      if (process.env.MOTION_DBG) { const kinds = {}; for (const f of bad) (kinds[f.split(": ")[1]] ??= []).push(Number(f.split(" ms")[0])); console.log(size[0], i, JSON.stringify(Object.fromEntries(Object.entries(kinds).map(([k, ts]) => [k, [ts.length, ts[0], ts.at(-1)]])))); if (bad.length) continue; }
-      assert.equal(bad.length, 0, `${size[0]} px, picture ${i}: drawn wrong (${bad.length}): ${bad.slice(0, 4).join("; ")}`);
+      let dim = null;
+      const look = (R, t) => { const f = R.find(r => r.id === "row:$TMPDIR"); if (i === 146 && (!f || f.o < 0.95) && dim === null) dim = `${t} ms: ${f ? f.o.toFixed(2) : "not drawn"}`; };
+      const { bad, st } = await watch(w, () => w.core.push(reelPic(i, w.h.clock)), 1400, 8, null, look);
+      if (DBG) console.log(`  ${size[0]} px, picture ${i}: ${bad.length} faults; ${fmt(st)}${bad.length ? `\n    ${bad.slice(0, 6).join("\n    ")}` : ""}`);
+      assert.equal(bad.length, 0, `${size[0]} px, picture ${i}: off layout3's motion (${bad.length}): ${bad.slice(0, 4).join("; ")}`);
+      assert.equal(dim, null, `${size[0]} px, 146: $TMPDIR/'s row (the fold's folder) drawn whole from the start (${dim})`);
       noErrors(w);
     }
   }
-  pass("(MOTION, item 1) the round 2 reel's pictures 134 -> 142 -> 146 at the rig's 2016 px and a 700 px pane: 0 rows over another at every 8 ms step, rows coming in only at their places, going ones fading where they were, meters inside their rows, no hole that isn't closing");
+  pass("(MOTION-b, item 1) the round 2 reel's pictures 134 -> 142 -> 146 at the rig's 2016 px, 1200 px and a 700 px pane: every 8 ms near layout3's own motion (tops and opacities), no rows over each other brighter than layout3's own overlaps, meters inside their rows, $TMPDIR/ drawn whole while its rows go into it");
 }
-// ---- 3. (item 1) rowmove.js's own rules, on made-up places: its model of Herdr's spring keeps a row's speed when it's
-// ---- given a new top mid-way (as the stub's Motion and Herdr do); rows going out of view hold no move; a row drawn
-// ---- elsewhere before (waiting for room when its place changed) fades in no sooner than a render after the move ------
+// ---- 3. (MOTION-b, item 1) rowmove.js's own rules and the checks' own model: its spring keeps a row's speed when given a
+// ---- new top mid-way; rows going whose way stays out of view go at once; a row coming in is given its place LATER_MS after
+// ---- its first draw at the soonest whatever the take's clock (P4's fades never ran on the PC: a first render later than
+// ---- that drew them whole); a row going back mid-fade fades out for the part it had faded in (Herdr's reversal); the
+// ---- model catches a fade that never runs; the real mod with its first render 200 ms after the take fades its rows in -----
 if (on()) {
-  const RM = await import(modFile("rowmove")), { LATER_MS } = await import(modFile("life"));
-  const rowsOf = keys => keys.map(k => ({ key: k })), placesOf = (keys, pitch = 28) => ({ at: new Map(keys.map((k, i) => [k, { x: 0, y: i * pitch + 3, w: 400, h: 22, top: i * pitch }])) });
-  // (a) the model: a top given at T0, another 120 ms on (mid-way), against the stub's Motion fed the same targets.
+  const RM = await import(modFile("rowmove"));
+  const rowsOf = (keys, parent = {}) => keys.map(k => ({ key: k, parent: parent[k] ?? null })), placesOf = (keys, pitch = 28) => ({ at: new Map(keys.map((k, i) => [k, { x: 0, y: i * pitch + 3, w: 400, h: 22, top: i * pitch }])) });
+  // (A render at T as listRows and listMeters make it: the rows' render, KEYS' rows asked, then the meters' render; the
+  // answers by key.)
+  const render = (mv, t, P, keys) => { mv.drawing(t, "row"); const out = Object.fromEntries(keys.map(k => [k, mv.rowOf(k, P.at.get(k).y, t)])); mv.drawing(t, "meter"); return out; };
+  // (a) the model: a top given at T0, another 120 ms on (mid-way), against the checks' Motion fed the same targets.
   {
     const mv = new RM.RowMove(), M = new Motion(), T0 = 1000, el = y => ({ id: "row:a", kids: [], ops: [["id", "row:a"], ["top", y], ["spring", "top", TD.ROW_SPRING], ["opacity", 1], ["h", 22]] });
     const kids = ["a"], P = placesOf(kids);
-    mv.take(rowsOf(kids), P, T0, true); mv.given.set("a", 3); M.see([el(3)], T0);
+    mv.take(rowsOf(kids), P, T0, true); mv.given.set("a", 3); M.see([el(3)], T0 - 100);
     mv.aim("a", 603, T0); M.see([el(603)], T0);
     mv.aim("a", 203, T0 + 120); M.see([el(203)], T0 + 120);
     const off = [];
@@ -227,30 +358,78 @@ if (on()) {
     assert.equal(off.length, 0, `the spring as modelled keeps its speed when given a new top mid-way (${off.slice(0, 3).join("; ")})`);
     assert(mv.moving("a", T0 + 300) && !mv.moving("a", T0 + 2000), "on its way until it rests");
   }
-  // (b) rows going far out of view (the list scrolled down to the end): no fade to wait for, the move a render on.
+  // (b) rows going far out of view (the list scrolled down to the end): none fades, nothing waits for them.
   {
     const mv = new RM.RowMove(), A = Array.from({ length: 60 }, (_, i) => `r${String(i).padStart(2, "0")}`), B = [...A.slice(20), "n0"], T0 = 5000;
     mv.take(rowsOf(A), placesOf(A), T0, true);
     mv.take(rowsOf(B), placesOf(B), T0 + 10, true, { y0: 40 * 28, y1: 60 * 28 });
     assert.equal(mv.leave.size, 0, `rows going out of view go at once (${mv.leave.size} fading)`);
-    assert(mv.due <= T0 + 10 + LATER_MS, `nothing waits for them: the move ${mv.due - T0 - 10} ms on`);
+    render(mv, T0 + 20, placesOf(B), ["n0"]);
+    assert(mv.dueAt() === T0 + 20 + LATER_MS, `nothing waits for them: the move LATER_MS after n0's first draw (${mv.dueAt() - T0 - 20} ms)`);
   }
-  // (c) a row waiting for room whose place changes goes there unseen, then fades in a render after the move at the soonest,
-  // even where its new place is clear once the list moves (p goes, x moves up into p's place).
+  // (c) taken at T, first drawn 300 ms later (a late first render): drawn at its folder's top at 0 first, its place and
+  // full strength only LATER_MS after that draw, the kept rows moving at that same moment.
   {
-    const mv = new RM.RowMove(), T0 = 9000, A = ["a", "b"], B = ["a", "p", "x", "b"], C = ["a", "x", "b"];
-    mv.take(rowsOf(A), placesOf(A), T0, true); for (const k of A) mv.rowOf(k, placesOf(A).at.get(k).y, T0);
-    mv.take(rowsOf(B), placesOf(B), T0 + 1000, true);
-    mv.rowOf("a", 3, T0 + 1000 + LATER_MS);
-    const e = mv.enter.get("x");
-    assert(e && e.start != null && e.start > T0 + 1000 + LATER_MS + 150, `(x waits for b to make room: ${e?.start - T0 - 1000 - LATER_MS} ms)`);
-    mv.take(rowsOf(C), placesOf(C), T0 + 1000 + LATER_MS + 150, true);
-    assert(mv.enter.get("x").start === null, "x's place changed while it waited: planned again");
-    const t1 = mv.due;
-    mv.rowOf("a", 3, t1);
-    assert(mv.enter.get("x").start >= t1 + LATER_MS, `and its fade begins a render after the move at the soonest (${mv.enter.get("x").start - t1} ms)`);
+    const mv = new RM.RowMove(), T0 = 9000, A = ["f", "b"], B = ["f", "p", "b"], par = { p: "f" }, PA = placesOf(A), PB = placesOf(B);
+    mv.take(rowsOf(A, par), PA, T0, true); render(mv, T0, PA, A);
+    mv.take(rowsOf(B, par), PB, T0 + 1000, true);
+    const t1 = T0 + 1300, { p: first, b: kb } = render(mv, t1, PB, B);
+    assert(first && first.o === 0 && first.y === PA.at.get("f").y && first.tr?.easing === "linear", `first drawn at its folder's top at 0, its fade on it (${JSON.stringify(first)})`);
+    assert(kb && kb.y === PA.at.get("b").y, "the kept row below holds until the list moves");
+    mv.arm(t1 + LATER_MS - 10); assert(!mv.dueNow(), "not armed before LATER_MS after its first draw");
+    mv.arm(t1 + LATER_MS); assert(mv.dueNow(), "armed LATER_MS after its first draw");
+    const { p: go, b: kb2 } = render(mv, t1 + LATER_MS, PB, B);
+    assert(go && go.o === 1 && go.y === PB.at.get("p").y && mv.movedAt === t1 + LATER_MS && kb2 === null, "then its place and full strength, every row moving at that moment");
+    // (d) it goes back 60 ms into its fade in: its fade out lasts what it had faded in of LEAVE_MS (layout3: a -= dt/0.25).
+    mv.take(rowsOf(A, par), PA, t1 + LATER_MS + 60, true);
+    const tm = t1 + LATER_MS + 70; mv.arm(tm); render(mv, tm, PA, A);
+    const l = mv.leave.get("p"), want = RM.LEAVE_MS * (tm - t1 - LATER_MS) / RM.ENTER_MS;
+    assert(l && l.go === tm && Math.abs(l.until - tm - want) <= 10, `going back mid-fade: its fade out ${Math.round(l?.until - tm)} ms (${Math.round(want)} and a little)`);
   }
-  pass("(MOTION, item 1) rowmove.js: its model of Herdr's spring keeps a row's speed when it's given a new top mid-way, rows going out of view hold no move, a row waiting for room whose place changed fades in no sooner than a render after the move");
+  // (g) a fold that renews the meter of a row about to move: the move waits LATER_MS after the meters' first render since
+  // (its new element drawn there first); (h) one that draws a kept row for the first time (closing up from out of what's
+  // built): LATER_MS after that draw.
+  {
+    const K = ["a", "x", "b", "c"], A = ["a", "x", "b"], B = ["a", "b"], PA = placesOf(K), PB = placesOf(["a", "b", "c"]), T0 = 20000;
+    const lit = (keys, ends) => keys.map(k => ({ key: k, parent: null, meter: 0.5, ends: ends[k] ?? 1 }));
+    const mv = new RM.RowMove();
+    mv.take(lit(A, {}), { at: new Map(A.map(k => [k, PA.at.get(k)])) }, T0, true); render(mv, T0, PA, A);
+    mv.take(lit(B, { b: 2 }), { at: new Map(B.map(k => [k, PB.at.get(k)])) }, T0 + 100, true);
+    mv.drawing(T0 + 110, "row"); for (const k of B) mv.rowOf(k, PB.at.get(k).y, T0 + 110);
+    mv.drawing(T0 + 140, "meter");
+    assert(mv.dueAt() >= T0 + 140 + LATER_MS, `a renewed meter on a row about to move: the move LATER_MS after the meters' render (${mv.dueAt() - T0 - 140} ms)`);
+    // (c placed in both, out of what's built in the first render: drawn first after the take.)
+    const m2 = new RM.RowMove(), AB = ["a", "x", "b", "c"], BC = ["a", "b", "c"];
+    m2.take(lit(AB, {}), { at: new Map(AB.map(k => [k, PA.at.get(k)])) }, T0, true); render(m2, T0, PA, ["a", "x", "b"]);
+    m2.take(lit(BC, {}), { at: new Map(BC.map(k => [k, PB.at.get(k)])) }, T0 + 100, true);
+    render(m2, T0 + 110, PB, BC);
+    assert(m2.dueAt() >= T0 + 110 + LATER_MS, `a kept row drawn for the first time: the move LATER_MS after (${m2.dueAt() - T0 - 110} ms)`);
+  }
+  // (e) the model: a fade given its value with its first draw, or a frame after it, or on an element whose id changed, never
+  // runs (shown at once); drawn at 0 and given 1 LATER_MS on, it runs its 150 ms.
+  {
+    const el = (id, o, tr = { duration: 150, easing: "linear" }) => ({ id, kids: [], ops: [["id", id], ["top", 0], ["opacity", o], ["transition", "opacity", tr], ["h", 22]] });
+    const run = draws => { const M = new Motion(); for (const [t, els] of draws) M.see(els, t); return M.at(2000).at(-1)?.o ?? null; };
+    const x = run([[1950, [el("row:x", 1)]]]), y = run([[1990, [el("row:y", 0)]], [1998, [el("row:y", 1)]]]);
+    const z = run([[1900, [el("row:z", 0)]], [1960, [el("row:z", 1)]]]), z2 = run([[1900, [el("row:z", 0)]], [1960, [el("row:z~2", 1)]]]);
+    assert(x === 1 && y === 1, `a value with the first draw, or a frame after it: shown at once (${x}, ${y})`);
+    assert(Math.abs(z - 40 / 150) < 0.01, `drawn at 0, given 1 60 ms on: 40 ms into its 150 ms fade (${z?.toFixed(3)})`);
+    assert(z2 === 1, `an id changed: a new element, shown at once (${z2})`);
+  }
+  // (f) the real mod, its first render 200 ms after the take (the take made in the picture's handling, as the flow's
+  // rowBox and the list's changed() make it): the rows coming in still fade in, as layout3's do.
+  {
+    const w = await treeWorld(), m = w.monitor(), n0 = m.L.rows.length;
+    const { bad, st } = await watch(w, () => w.core.push(sceneB()), 1400, 8, async () => {
+      for (let i = 0; i < 40 && m.L.rows.length === n0; i++) await S.advance(10);
+      m.list.places(); await S.advance(200);
+    });
+    if (DBG) console.log(`  a late first render: ${bad.length} faults; ${fmt(st)}`);
+    assert(st.lag >= 200 + LATER_MS, `(the take, then 200 ms without a render: the list moved ${st.lag} ms on)`);
+    assert.equal(bad.length, 0, `a first render 200 ms after the take: off layout3's motion (${bad.length}): ${bad.slice(0, 4).join("; ")}`);
+    noErrors(w);
+  }
+  pass("(MOTION-b, item 1) rowmove.js: its spring keeps a row's speed when given a new top mid-way, rows going out of view go at once, a row coming in is drawn first at its folder's top at 0 and given its place LATER_MS after that first draw whatever the take's clock (all rows moving then), a row going back mid-fade fades out for what it had faded in; the checks' model shows a fade given with its first draw, a frame after it, or on a changed id at once; the real mod with its first render 200 ms after the take fades its rows in as layout3 does");
 }
 // ---- 4. (item 2) the list's render builds only what's near its view: about 2,000 rows (the probe's picture, every file a
 // ---- row), scrolled to the middle of a tall narrow pane and a wide area: rows built within BUILT_MOST px of the view, the

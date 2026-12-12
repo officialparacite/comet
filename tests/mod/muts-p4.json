@@ -1,15 +1,15 @@
 [
  [
-  "comment only (must survive)",
+  "comment only (must survive) ((MOTION-b) re-aimed)",
   "rowmove.js",
-  "// Pure: no Herdr calls (list.js keeps one RowMove, treedraw.js draws by it, tests/mod/p4.mjs and motion.mjs check it).",
-  "// Pure; no Herdr calls (list.js keeps one RowMove, treedraw.js draws by it, tests/mod/p4.mjs and motion.mjs check it)."
+  "// together, so both start in one frame. Pure: no Herdr calls (list.js keeps one RowMove, treedraw.js draws by it).",
+  "// together, so both start in one frame. Pure; no Herdr calls (list.js keeps one RowMove, treedraw.js draws by it)."
  ],
  [
-  "P4-6 the rows on their way drawn over the rest",
+  "P4-6 ((MOTION-b) re-aimed) the rows on their way drawn under the rest (layout3 draws them over the kept rows)",
   "treedraw.js",
-  ".children(back.length ? [...back, ...kids] : kids);",
-  ".children(back.length ? [...kids, ...back] : kids);"
+  ".children(going.length || coming.length ? [...kids, ...going, ...coming] : kids);",
+  ".children(going.length || coming.length ? [...going, ...coming, ...kids] : kids);"
  ],
  [
   "P4-8 no timer for the motion's next render (new rows left at 0)",

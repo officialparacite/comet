@@ -15,7 +15,7 @@ import { AT_100, METER_H, METER_LEAST, METER_SPRING, PX_EPSILON } from "./draw.j
 import { ROW_PAD, CHEV_W, ICON, ICON_GAP, NAME_SIZE, KIND_W, BADGE_W, GUIDE_IN } from "./tree.js";
 // ((L2) The list's names cut in the middle or at their end.) ((R2F-b) A busy row's hover list: its places.)
 import { cutName, cutMiddle, POCKET_ROWS, POCKET_PAD, POCKET_ROW_IN, POCKET_BAR_ROOM, POCKET_SPRING, pocketBar, GLIDE_SPRING, glided, guideIn } from "./screen.js";
-import { lifeOf, lifeEl } from "./life.js";
+import { lifeOf, lifeEl, LATER_MS } from "./life.js";
 import { POINT_FADE } from "./point.js";
 
 // The rows' own icons (24-unit SVGs, tinted with the text colour).
@@ -23,7 +23,9 @@ import { POINT_FADE } from "./point.js";
 export const TREE_ICON = { folder: "mods/comet/icons/folder.svg", file: "mods/comet/icons/file.svg", folders: "mods/comet/icons/folders.svg" };
 // How a row moves to a new place: a native spring on its top (no overshoot), as quick as the reference's glide, settling
 // at half a pixel ((M1) draw.js PX_EPSILON).
-export const ROW_SPRING = Object.freeze({ response: 360, damping: 1, epsilon: PX_EPSILON });
+// ((MOTION-b) Its response the closest a damping 1 spring comes to layout3's exponential ease, tau 0.12 s: 313 ms, within
+// 10% of the way at every moment (a spring starts from rest; the ease starts at its fastest).)
+export const ROW_SPRING = Object.freeze({ response: 313, damping: 1, epsilon: PX_EPSILON });
 // The guides: thin, straight, dim (no dots, never ports).
 export const GUIDE_W = 1.2, GUIDE_COLOR = DEAD_LINE;
 // A row's frame and fill: its toucher's colour at these strengths (a faint fill, a clear frame).
@@ -168,9 +170,10 @@ function rowEl(r, above, V, picked, fade = null, life = { level: 1, ms: 0, dying
   // inside it: the two multiply.)
   // ((P4) A row coming in or leaving (rowmove.js, R.move {o, tr}): its share of that level, and its own fade.)
   const mo = r.move ?? null;
-  // ((M7; MOTION) A row out of order (mo.jump: rowmove.js outOfOrder) goes to its new place unseen (it faded out where it
-  // was first), no glide across the rows between; there it fades in as a coming row does (mo.tr).)
-  if (typeof fade === "function" || mo) el = el.opacity(Math.max(0, Math.min(1, (typeof fade === "function" ? fade("row", r.key) : 1) * (mo ? mo.o : 1)))).transition("opacity", mo?.tr ?? POINT_FADE);
+  // ((MOTION-b) In the list always (its opacity and a fade on it at every draw, also at 1): Herdr fades only a div whose
+  // fade was on it in the draw before, so a row going fades out from the first render it goes in.)
+  if (typeof fade === "function" || mo || V.list) el = el.opacity(Math.max(0, Math.min(1, (typeof fade === "function" ? fade("row", r.key) : 1) * (mo ? mo.o : 1)))).transition("opacity", mo?.tr ?? POINT_FADE);
+  // ((MOTION-b) A row coming in whose element was still drawn elsewhere goes to its start unseen first (mo.jump).)
   if (V.springs && !mo?.jump) el = el.spring("top", ROW_SPRING);
   // ((R2F-b) The list's rows (V.glide): their left edge and width glide on a resize (indents shrink, the tree narrows), the
   // parts at the right end placed from it and the frame filling the row, so all of it rides the springs.)
@@ -292,14 +295,19 @@ export function busyKinds(b) {
 export function listRows(L, G, P, ui = {}) {
   const z = G.text / U, V = { z, names: true, small: true, meters: true, springs: ui.springs !== false, glide: ui.springs !== false && Boolean(G.glides), region: null, see: ui.see ?? 0, list: true };
   const kids = [], sel = ui.sel ?? null, lu = ui.life ? { ...ui.life, waits: ui.waits } : null, B = ui.built ?? null, pin = ui.pinned ?? null;
-  // ((P4) rowmove.js: the rows leaving (folding into their folder, fading out) and those coming in (unfolding out of
-  // theirs, fading in), both drawn behind every other row, so no row is ever drawn over another.)
-  const mv = P.move ?? null, now = Date.now(), back = [];
+  // ((P4, MOTION-b) rowmove.js: the rows going (into their folder, fading out) drawn over the kept rows, and the rows coming
+  // in (out of their folder, fading in) over both, as layout3 draws its rows (oldest first); a row on its way drawn while
+  // its way crosses what's built.)
+  const mv = P.move ?? null, now = Date.now(), going = [], coming = [];
+  const near = (a, b) => !B || (Math.max(a, b) + G.rowH >= B.y0 && Math.min(a, b) <= B.y1);
+  if (mv) mv.drawing(now, "row");
   if (mv) for (const x of mv.leaving(now)) {
     const q = x.place;
-    if (B && (q.y + G.rowH < B.y0 || q.y > B.y1)) continue;
+    // (Drawn last render: drawn on, so its element keeps its fade and spring.)
+    if (!near(mv.posAt(x.key, now) ?? x.y, x.way ?? x.y) && !mv.shownBefore.has(x.key)) continue;
+    mv.mark(x.key, now);
     const at = { ...x.row, ...listGeo(x.row, { x: q.x, y: x.y, w: q.w, h: q.h, top: x.y }, null, G, z), kinds: null, move: { o: x.o, tr: x.tr } };
-    back.push(listRowEl(at, null, V, false, ui.fade, lifeOf(x.row, lu)));
+    going.push(listRowEl(at, null, V, false, ui.fade, lifeOf(x.row, lu)));
   }
   const prev = new Map();
   for (const r of L?.rows ?? []) {
@@ -309,7 +317,14 @@ export function listRows(L, G, P, ui = {}) {
     const above = pp ? prev.get(r.parent) ?? pp.y + pp.h : null;
     if (pp) prev.set(r.parent, p.y + p.h / 2);
     if (r.key === pin) continue;
-    if (B && (p.top + G.rowH < B.y0 || (above ?? p.top) > B.y1)) continue;
+    if (B && (p.top + G.rowH < B.y0 || (above ?? p.top) > B.y1)) {
+      // ((MOTION-b) A row on its way across what's built while the rows move (coming out of its folder, or a kept row
+      // from out of it): drawn, first where it is (a render before the list moves).)
+      if (!mv?.active(now)) continue;
+      const e = mv.enter.get(r.key);
+      if (e && !e.back) { mv.rowOf(r.key, p.y, now, "way"); if (!near(e.start ?? p.y, p.y) && !mv.shownBefore.has(r.key)) continue; }
+      else if (!near(mv.posAt(r.key, now) ?? p.y, p.y) && !mv.shownBefore.has(r.key)) continue;
+    }
     // ((R2F-b) A busy row's hover list holds no rows of the tree: its entries are drawn by pocketEl.)
     // ((M6, R2F-b's answer 4; video 33 at 33-34.5 s) A busy row draws its chevron as the video does: right while its hover
     // list is closed, down while it's open (its pocket placed under it); the row stays folded, with its count, kinds and
@@ -320,9 +335,9 @@ export function listRows(L, G, P, ui = {}) {
     if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone });
     const row = wait ? asBefore(at, ui.was) : at, mo = mv ? mv.rowOf(r.key, p.y, now) : null;
     if (mo) { row.move = mo; row.y = mo.y / z; }
-    (mo && (mo.o < 1 || mo.tr) ? back : kids).push(listRowEl(row, above === null ? null : above / z, V, r.id === sel, ui.fade, listLife(r, lu)));
+    (mo?.tr ? coming : kids).push(listRowEl(row, above === null ? null : above / z, V, r.id === sel, ui.fade, listLife(r, lu)));
   }
-  return div().id("tree-rows").absolute().left(0).top(0).w(G.w).h(Math.max(P.height, G.tree.h)).children(back.length ? [...back, ...kids] : kids);
+  return div().id("tree-rows").absolute().left(0).top(0).w(G.w).h(Math.max(P.height, G.tree.h)).children(going.length || coming.length ? [...kids, ...going, ...coming] : kids);
 }
 // A row's place in rowEl's terms (layout px at zoom Z: the list's px / Z), its guide's x, its name's cut.
 // ((MOTION, item 2) A name's cut for its room, kept: the same name in the same room is cut once, not at every render
@@ -381,18 +396,26 @@ function busyEl(r, V) {
 const NO_IDS = new Set();
 export function listMeters(L, G, P, ui = {}) {
   const z = G.text / U, kids = [], lu = ui.life ? { ...ui.life, waits: ui.waits } : null, B = ui.built ?? null, pin = ui.pinned ?? null;
-  // ((P4) rowmove.js: a coming row's meter comes in with it; a leaving row's folds and fades with it.)
+  // ((P4, MOTION-b) rowmove.js: a coming row's meter comes out of its folder with it; a going row's goes into it and fades
+  // with it (the same element: a meter drawn last render keeps its id), while its row's way crosses what's built.)
   const mv = P.move ?? null, now = Date.now(), gone = mv ? mv.leaving(now) : [], rows = L?.rows ?? [], nG = gone.length;
   const drew = ui.was?.get("@ids") ?? NO_IDS, ids = new Set();
+  const near = (a, b) => !B || (Math.max(a, b) + G.rowH >= B.y0 && Math.min(a, b) <= B.y1);
+  if (mv) mv.drawing(now, "meter");
   for (let i = 0; i < nG + rows.length; i++) {
     const lv = i < nG ? gone[i] : null, r = lv ? lv.row : rows[i - nG], p0 = lv ? { ...lv.place, y: lv.y } : null, m0 = lv ? { o: lv.o, tr: lv.tr } : null;
     let p = p0 ?? P.at.get(r.key);
     // ((MOTION, item 2) The rows with no meter, or out of what's built, left before their motion is asked: as listRows.)
     if (!p || r.key === pin || r.busy || !(r.meter > 0) || r.gray) continue;
-    if (B && !p0 && (p.top + G.rowH < B.y0 || p.top > B.y1)) continue;
-    const mo = m0 ?? (mv ? mv.rowOf(r.key, p.y, now) : null);
+    if (p0 && !near(mv.posAt(lv.key, now) ?? lv.y, lv.way ?? lv.y) && !mv.shown.has(lv.key) && !mv.shownBefore.has(lv.key)) continue;
+    if (B && !p0 && (p.top + G.rowH < B.y0 || p.top > B.y1)) {
+      if (!mv?.active(now)) continue;
+      const e = mv.enter.get(r.key);
+      if (e && !e.back) { mv.rowOf(r.key, p.y, now, "way"); if (!near(e.start ?? p.y, p.y)) continue; }
+      else if (!near(mv.posAt(r.key, now) ?? p.y, p.y)) continue;
+    }
+    const mo = m0 ?? (mv ? mv.rowOf(r.key, p.y, now, "meter") : null);
     if (mo && !p0) p = { ...p, y: mo.y };
-    if (B && (p.top + G.rowH < B.y0 || p.top > B.y1)) continue;
     const wait = !r.sens && Boolean(ui.waits?.(r.key)), b = wait ? ui.was?.get(r.id) : null, goal = wait ? b?.goal ?? 0 : r.goal ?? r.meter;
     if (!wait) ui.was?.set(r.id, { goal, color: r.color });
     if (!(goal > 0)) continue;
@@ -405,8 +428,10 @@ export function listMeters(L, G, P, ui = {}) {
     // lasting until then. Its id carries that end, so a touch that renews it draws a new meter at once (the rise, a
     // flash); one id whatever its width ((R2F-b): a resize glides its left with its row).)
     const end = Number(r.ends), runs = ui.springs !== false && !wait && !p0 && Number.isFinite(end) && Number.isFinite(lu?.now) && end > lu.now;
-    const rk = `run:${r.id}`, run = runs ? ui.was?.get(rk) : null;
-    let id = runs ? `meter:${r.id}~list~${Math.round(end)}` : `meter:${r.id}~list`;
+    // ((MOTION-b) A row going keeps the meter drawn for it last render, running down as it was.)
+    const rk = `run:${r.id}`, held = p0 ? ui.was?.get(rk) : null, keep = Boolean(held && held.dur != null && drew.has(held.id)), asRun = runs || keep;
+    const run = runs ? ui.was?.get(rk) : keep ? held : null;
+    let id = runs ? `meter:${r.id}~list~${Math.round(end)}` : keep ? held.id : `meter:${r.id}~list`;
     // ((MOTION) A meter new now while its row glides would take the row's new place at once, off its row (VR-PC1: lines
     // through the names of the rows it crossed): it waits for its row to rest (rowmove.js holdMeter: a render then); a
     // renewed one's old meter, running down, rides the row meanwhile.)
@@ -416,19 +441,19 @@ export function listMeters(L, G, P, ui = {}) {
       id = run.id;
     }
     ids.add(id);
-    // ((MOTION) A meter new now while its row fades in would show at once (a new element takes its first value at once):
-    // drawn at 0 first, it joins its row's fade a render on.)
+    if (mv && !drew.has(id)) mv.markNew(now);
+    // ((MOTION, MOTION-b) A meter new now while its row fades in would show at once (a new element takes its first value at
+    // once): drawn at 0 first with its fade on it, it's given its level LATER_MS on, so the fade runs.)
     const late = Boolean(mv && !p0 && !drew.has(id) && mo?.tr && mo.o > 0);
-    if (late) mv.soon(now + 16);
+    if (late) mv.soon(now + LATER_MS);
     const down = Boolean(run && run.id === id);
     if (runs && !down) ui.was?.set(rk, { id, dur: null });
     if (down && run.dur == null) run.dur = Math.max(1, Math.round(end - lu.now));
     let el = div().id(id).absolute().left(x).top(y + mt).h(hh)
       .w(down ? hh : Math.max(hh, mw * Math.min(1, runs ? r.meter : goal))).rounded(hh / 2).opacity(late ? 0 : 0.85 * Math.max(0, Math.min(1, a)));
-    // ((M7) A meter of a row out of order goes with it at once, unseen (rowEl's mo.jump).)
-    if (ui.springs !== false && !mo?.jump) el = runs ? glided(el.spring("top", ROW_SPRING), Boolean(G.glides), "left") : glided(el.spring("width", METER_SPRING).spring("top", ROW_SPRING), Boolean(G.glides), "left");
-    if ((typeof ui.fade === "function" || mo) && !late) el = el.transition("opacity", mo?.tr ?? POINT_FADE);
-    if (runs) el = el.transition("width", { duration: down ? run.dur : 1, easing: "linear" });
+    if (ui.springs !== false && !mo?.jump) el = asRun ? glided(el.spring("top", ROW_SPRING), Boolean(G.glides), "left") : glided(el.spring("width", METER_SPRING).spring("top", ROW_SPRING), Boolean(G.glides), "left");
+    if (typeof ui.fade === "function" || mo) el = el.transition("opacity", mo?.tr ?? POINT_FADE);
+    if (asRun) el = el.transition("width", { duration: down ? run.dur : 1, easing: "linear" });
     kids.push(el.child(lifeEl(r.key, lifeOf(r, lu), null, null, bar => bar.rounded(hh / 2).bg(color))));
   }
   ui.was?.set("@ids", ids);

@@ -144,10 +144,11 @@ if (on()) {
   pass("(P1 x SPEED-2b) P1's chips draw the live files by kind (SPEED-2b's LiveCounts): 999 read live of 1,039 read, then 1,001 as P1's stripNum writes it, in the bar (wide) and the strip (medium); a picture changing only the counts draws the chips again and the kinds menu under their new right edge");
 }
 
-// ---- 3. (P2 x P4) P2's rows and P4's motion never draw a row over another: a folder turning gray takes its place below
-// ---- the live rows (P2's order) while rows leave and come (P4's folds); the folder leaves its old place unseen and comes
-// ---- in at its new one ((M7) rowmove.js outOfOrder), no glide across the rows between. Herdr's motion modelled as
-// ---- p4.mjs does (a top on its spring, opacity transitions), every 8 ms for 0.9 s ---------------------------------------
+// ---- 3. (P2 x P4, (M8b) re-aimed to MOTION-b's rule: video 35's layout3) a folder turning gray takes its place below the
+// ---- live rows (P2's order) while rows leave and come (the folds): it is a kept row, so it glides there at full strength
+// ---- across the rows between (layout3's way; the lead's answer to MOTION-b), and rows at full strength are over each
+// ---- other only where it crosses them; rows going into their folder or coming out of theirs overlap only while one of
+// ---- them is faint. Herdr's motion modelled (a top on its spring, opacity transitions), every 8 ms for 0.9 s ------------
 const TD = await import(modFile("treedraw"));
 const kidsOf = n => (n?.kidsResolved ?? n?.kids ?? []).filter(k => k && typeof k === "object");
 class Motion {
@@ -171,9 +172,6 @@ class Motion {
   at(t) { return [...this.el.values()].map(m => ({ key: m.id.slice(4), y: this.topAt(m.top, t), h: m.h, o: this.opAt(m.op, t) })); }
 }
 const rowEls = w => kidsOf(w.byId("tree-rows")).filter(n => (S.idOf(n) ?? "").startsWith("row:"));
-// (Rows both showing (opacity over 0.1) whose boxes overlap by over 2 px, but a row coming or leaving with another such
-// row or the row above it it unfolds from or folds under: p4.mjs's rule, the rows out of order counted as coming and
-// leaving.)
 const keysOf = L => (L?.rows ?? []).map(r => r.key);
 function movedOf(A, B) {
   const pos = new Map(keysOf(B).map((k, i) => [k, i])), seq = keysOf(A).filter(k => pos.has(k)), n = seq.length, len = new Array(n).fill(1), prv = new Array(n).fill(-1);
@@ -184,19 +182,17 @@ function movedOf(A, B) {
   for (let i = best; i >= 0; i = prv[i]) keep.add(seq[i]);
   return new Set(seq.filter(k => !keep.has(k)));
 }
-function overlapsOf(rows, A, B) {
-  const a = keysOf(A), b = keysOf(B), inA = new Set(a), inB = new Set(b), mv = movedOf(A, B), back = new Set(mv), anchor = new Map();
-  for (const k of a) if (!inB.has(k)) back.add(k);
-  for (const k of b) if (!inA.has(k)) back.add(k);
-  let up = null;
-  for (const k of b) { if (inA.has(k) && !mv.has(k)) up = k; else anchor.set(k, up); }
-  up = null;
-  for (const k of a) { if (inB.has(k) && !mv.has(k)) up = k; else anchor.set(k, up); }
-  const vis = rows.filter(r => r.o > 0.1).sort((x, y) => x.y - y.y), out = [];
+// ((M8b) Kept rows (in KEPT: placed before and now) both at full strength (opacity over FULL3) whose boxes overlap by over
+// 2 px, neither of them a row MOVED (whose place in the order changed: it crosses the rows between, as layout3's kept rows
+// do). Rows on their way (coming or going) are left out, as MOTION-b's p4.mjs does: layout3's own rows overlap there too,
+// a coming row that travels far at full strength by the end of its fade (motion.mjs compares them with layout3's own).)
+const FULL3 = 0.9;
+function overlapsOf(rows, moved, kept) {
+  const vis = rows.filter(r => r.o > FULL3 && kept.has(r.key)).sort((x, y) => x.y - y.y), out = [];
   for (let i = 0; i < vis.length; i++) for (let j = i + 1; j < vis.length && vis[j].y < vis[i].y + vis[i].h - 2; j++) {
     const x = vis[i], y = vis[j];
-    if ((back.has(x.key) && back.has(y.key)) || (back.has(x.key) && anchor.get(x.key) === y.key) || (back.has(y.key) && anchor.get(y.key) === x.key)) continue;
-    out.push(`${x.key || "(space)"} and ${y.key || "(space)"} ${Math.round(x.y + x.h - y.y)} px`);
+    if (moved.has(x.key) || moved.has(y.key)) continue;
+    out.push(`${x.key || "(space)"} and ${y.key || "(space)"} ${Math.round(x.y + x.h - y.y)} px (${x.o.toFixed(2)}, ${y.o.toFixed(2)})`);
   }
   return out;
 }
@@ -220,31 +216,33 @@ if (on()) {
   const w = await world({ spaces: [SP3], pics: [sceneB3(T3)], history: 300, size: [1800, 1100], shared: { "comet.safety": false } }), m = w.monitor();
   await w.frame(5); await w.frame(1500);
   const A = m.L, M = new Motion(), bad = [], undo = "$TMPDIR/undo";
-  const ys = new Map();
+  const seen = [];
   M.see(rowEls(w), w.h.clock);
-  const atA = m.list.places().at.get("$TMPDIR/undo")?.y;
+  const atA = m.list.places().at.get(undo)?.y;
   w.core.push(sceneC3(T3 + 2000));
-  let B = null;
+  let B = null, moved = new Set(), kept = new Set();
   for (let t = 0; t <= 900; t += 8) {
     await w.frame(t ? 8 : 1);
     M.see(rowEls(w), w.h.clock);
-    B = m.L;
+    if (m.L !== B) { B = m.L; moved = movedOf(A, B); const inA = new Set(keysOf(A)); kept = new Set(keysOf(B).filter(k => inA.has(k))); }
     const rows = M.at(w.h.clock);
-    for (const x of overlapsOf(rows, A, B)) bad.push(`${t} ms: ${x}`);
+    for (const x of overlapsOf(rows, moved, kept)) bad.push(`${t} ms: ${x}`);
     const u = rows.find(r => r.key === undo);
-    if (u && u.o > 0.1) ys.set(t, u.y);
+    seen.push(u ? [t, u.y, u.o] : [t, null, 0]);
   }
   const mv = movedOf(A, B), a = keysOf(A), b = keysOf(B);
   assert(mv.has(undo) && a.indexOf(undo) < a.indexOf("") && b.indexOf(undo) > b.indexOf("") && b.slice(b.indexOf(undo)).every(k => B.row.get(k)?.gray), `(the folder turning gray goes below the live rows: P2's order; moved ${[...mv]})`);
   assert(B.row.get(undo)?.gray, "(it's gray)");
-  assert.equal(bad.length, 0, `no row drawn over another (${bad.length}): ${bad.slice(0, 3).join("; ")}`);
-  // ((M8) MOTION's rule (rowmove.js): it fades out where it was, goes to its new place unseen when the list moves, and
-  // fades in there; so it's seen at its old place (fading) or near its new one, never on its way across the rows between.)
-  const P = m.list.places(), at0 = P.at.get(undo)?.y, seenYs = [...ys.values()], rh = m.list.geo().rowH ?? 28;
-  assert(Number.isFinite(atA) && seenYs.length && seenYs.every(y => Math.abs(y - atA) <= 2 || y >= at0 - 3 * rh), `it's never seen gliding down across the rows between (seen at ${seenYs.slice(0, 4).map(Math.round)}, its place ${Math.round(atA)} -> ${Math.round(at0)})`);
-  assert(Math.abs(seenYs.at(-1) - at0) <= 2, `(it comes in at its new place: last seen at ${Math.round(seenYs.at(-1))}, its place ${Math.round(at0)})`);
+  assert.equal(bad.length, 0, `kept rows at full strength over each other only where the gray folder crosses them (${bad.length}): ${bad.slice(0, 3).join("; ")}`);
+  // ((M8b) MOTION-b's rule (rowmove.js, layout3's kept rows): drawn at full strength all the way, it eases from its old place
+  // down to its new one across the rows between (seen on the way, never jumping, never back up), and rests there.)
+  const P = m.list.places(), at0 = P.at.get(undo)?.y, ys = seen.map(x => x[1]), way = Math.abs(at0 - atA);
+  const between = ys.filter(y => y !== null && y > atA + 2 && y < at0 - 2).length, step = Math.max(...ys.slice(1).map((y, i) => Math.abs(y - ys[i])));
+  assert(Number.isFinite(atA) && Number.isFinite(at0) && way > 60 && seen.every(x => x[1] !== null && x[2] > 0.95), `it's drawn at full strength all the way (${JSON.stringify(seen.find(x => x[1] === null || x[2] <= 0.95))}; its place ${Math.round(atA)} -> ${Math.round(at0)})`);
+  assert(between >= 3 && step < 0.6 * way && ys.every((y, i) => !i || y >= ys[i - 1] - 0.5), `it glides down across the rows between (${between} steps on the way, the longest ${Math.round(step)} px of ${Math.round(way)}, never back up)`);
+  assert(Math.abs(ys.at(-1) - at0) <= 2, `(it rests at its new place: last at ${Math.round(ys.at(-1))}, its place ${Math.round(at0)})`);
   noErrors(w);
-  pass(`(P2 x P4) a folder turning gray goes below the live rows (P2's order) while rift's rows leave and cargo's come (P4's folds): no row drawn over another in 0.9 s of Herdr's motion, the folder never seen gliding across the rows between`);
+  pass(`(P2 x MOTION-b) a folder turning gray goes below the live rows (P2's order) while rift's rows go into their folder and cargo's come out of theirs: the folder glides there at full strength across the rows between (layout3's way), kept rows at full strength over each other only where it crosses them, in 0.9 s of Herdr's motion`);
 }
 
 // ---- 4. (P3 x P2) P3's slide-out over P2's rows: below wide the files Inspector slides out of its strip over the tree's

@@ -196,7 +196,9 @@ const relay = async w => { const m = w.monitor(); S.call(w.root, "event", cx => 
   // Its end: gone, the rows below closer up (gliding on their top springs), its loops gone with it.
   await w.frame(Math.round(end - m.now()) + 30); await w.frame(30);
   // ((P4) Out of the layout at its end; drawn on only while it folds back under the row above it (rowmove.js: at 0,
-  // fading out over LEAVE_MS), then gone.)
+  // fading out over LEAVE_MS), then gone.) ((MOTION-b) Its fade begins as the list moves: a render, and LATER_MS when an
+  // element is new (a row closing up from out of what's built drawn first where it is, a meter renewed), after its end.)
+  await w.frame(LF.LATER_MS + 16);
   assert(!m.L.row.has(key) && (!w.byId(dying.id) || opv(w.byId(dying.id), "opacity") === 0), `${key} out of the layout at its end, folding away`);
   await w.frame(RM.LEAVE_MS + 20);
   assert(!w.byId(dying.id) && !rowLife(w, key), `${key} gone at its end`);

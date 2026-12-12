@@ -189,74 +189,243 @@ if (on("a")) {
   pass(`a: the delta's layouts at the safety limit's step 2 are the whole path's (${n} layouts, ${capped} capped, ${patched} patched; files rows ${fromDelta} of ${files} from the delta) and never fold /, the space's way, the sensitive key or the alerted note into "+N more"; the monitor held at step 2 the same as changes and whole (${series.length} pictures)`);
 }
 
-// ---- Herdr's native motion, modelled (motion.mjs's Motion and faults, copied: each suite keeps its own) ---------------
+// ---- Herdr's native motion, modelled strictly, and layout3's own (MOTION-b's motion.mjs: Motion, L3, faults and watch,
+// ---- copied as they are, each suite keeps its own; (M8b) re-aimed from MOTION's model to MOTION-b's rules) ----------
 const kidsOf = n => (n?.kidsResolved ?? n?.kids ?? []).filter(k => k && typeof k === "object");
+const opsIn = n => { const out = []; const go = x => { if (!x || typeof x !== "object") return; out.push(...(x.ops ?? [])); for (const k of kidsOf(x)) go(k); }; go(n); return JSON.stringify(out).toLowerCase(); };
+const { LATER_MS } = await import(modFile("life"));
+// ---- Herdr's native motion, modelled strictly (v0.1.21 materialize.rs apply_motion -> gpui-base motion.rs spring and
+// sample_transition): a motion's state is keyed by its element's id and channel and made at the value first given with
+// that motion on it (a new element, or a motion added with its new value: no motion), dropped when a render leaves the
+// element or the motion out; a value given less than a frame after the state was made (its first draw not shown yet)
+// jumps too. A later value springs from where the top is, its speed kept (top), or runs that draw's transition from
+// where the opacity is, a running one sent back to where it started cut by how far it had gone (a reversal).
+const FRAME = 16;
+const clamp01 = x => Math.max(0, Math.min(1, x));
+const ease = (e, p) => e === "linear" ? p : e === "ease-in" ? p * p * p : e === "ease-in-out" ? (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2) : 1 - Math.pow(1 - p, 3);
+const wOf = resp => 2 * Math.PI * 1000 / resp;
 class Motion {
-  constructor() { this.el = new Map(); this.w = 2 * Math.PI * 1000 / TD.ROW_SPRING.response; }
-  topAt(m, t) { const s = Math.max(0, t - m.at) / 1000; return m.to + (m.c1 + m.c2 * s) * Math.exp(-this.w * s); }
-  speedAt(m, t) { const s = Math.max(0, t - m.at) / 1000; return (m.c2 - this.w * (m.c1 + m.c2 * s)) * Math.exp(-this.w * s) / 1000; }
-  opAt(o, t) { if (!(o.dur > 0)) return t >= o.at + o.delay ? o.to : o.from; const k = Math.max(0, Math.min(1, (t - o.at - o.delay) / o.dur)); return o.from + (o.to - o.from) * k; }
-  see(nodes, t) {
-    const seen = new Set();
+  constructor() { this.el = new Map(); }
+  topAt(s, t) { if (!s.spring) return s.to; const q = Math.max(0, t - s.at) / 1000; return s.to + (s.c1 + s.c2 * q) * Math.exp(-s.w * q); }
+  speedAt(s, t) { if (!s.spring) return 0; const q = Math.max(0, t - s.at) / 1000; return (s.c2 - s.w * (s.c1 + s.c2 * q)) * Math.exp(-s.w * q) / 1000; }
+  prog(o, t) { if (!(o.dur > 0)) return 1; return clamp01((Math.max(0, t - o.at) - o.delay) / o.dur); }
+  opAt(o, t) { if (!(o.dur > 0)) return o.to; return o.from + (o.to - o.from) * ease(o.easing, this.prog(o, t)); }
+  // (OLD: the elements drawn before the model began watching: their states made long ago.)
+  see(nodes, t, old = false) {
+    const seen = new Set(), made = old ? -Infinity : t;
     nodes.forEach((n, z) => {
-      const id = S.idOf(n), y = opv(n, "top") ?? 0, o = opv(n, "opacity") ?? 1, h = opv(n, "h") ?? 0, tr = (n.ops ?? []).find(x => x[0] === "transition" && x[1] === "opacity")?.[2];
-      const spring = (n.ops ?? []).some(x => x[0] === "spring" && x[1] === "top"), m = this.el.get(id);
+      const id = S.idOf(n), ops = n.ops ?? [], y = opv(n, "top") ?? 0, h = opv(n, "h") ?? 0, hasO = ops.some(x => x[0] === "opacity"), o = opv(n, "opacity") ?? 1;
+      const tr = hasO ? ops.find(x => x[0] === "transition" && x[1] === "opacity")?.[2] : undefined, sp = ops.find(x => x[0] === "spring" && x[1] === "top")?.[2];
       seen.add(id);
-      if (!m) { this.el.set(id, { id, z, h, hs: new Set([h]), top: { to: y, c1: 0, c2: 0, at: t }, op: { from: o, to: o, at: t, dur: 0, delay: 0 }, name: text(n), ops: n.ops }); return; }
-      m.z = z; m.h = h; m.hs.add(h); m.ops = n.ops;
-      if (y !== m.top.to) { if (spring) { const x = this.topAt(m.top, t), v = this.speedAt(m.top, t) * 1000, c1 = x - y; m.top = { to: y, c1, c2: v + this.w * c1, at: t }; } else m.top = { to: y, c1: 0, c2: 0, at: t }; }
-      if (o !== m.op.to) { const dur = typeof tr === "number" ? tr : tr?.duration ?? 0; m.op = { from: this.opAt(m.op, t), to: o, at: t, dur, delay: tr?.delay ?? 0 }; }
+      let m = this.el.get(id);
+      if (!m) { m = { id, z, h, hs: new Set([h]), name: text(n), top: null, op: null, born: made }; this.el.set(id, m); }
+      m.z = z; m.h = h; m.hs.add(h);
+      const s = m.top;
+      if (!sp) m.top = { spring: false, to: y };
+      else if (!s?.spring) m.top = { spring: true, to: y, c1: 0, c2: 0, at: t, w: wOf(sp.response ?? 400), made };
+      else if (y !== s.to) {
+        const w = wOf(sp.response ?? 400);
+        if (t - s.made < FRAME) m.top = { spring: true, to: y, c1: 0, c2: 0, at: t, w, made: s.made };
+        else { const x = this.topAt(s, t), v = this.speedAt(s, t) * 1000, c1 = x - y; m.top = { spring: true, to: y, c1, c2: v + w * c1, at: t, w, made: s.made }; }
+      }
+      const q = m.op, P = tr == null ? null : typeof tr === "number" ? { duration: tr } : tr;
+      if (!P) m.op = { tr: false, from: o, to: o, at: t, dur: 0, delay: 0 };
+      else if (!q?.tr) m.op = { tr: true, from: o, to: o, at: t, dur: 0, delay: 0, easing: P.easing, ras: o, k: 1, made };
+      else if (o !== q.to) {
+        if (t - q.made < FRAME || !(P.duration > 0)) m.op = { ...q, from: o, to: o, at: t, dur: 0, ras: o, k: 1 };
+        else {
+          const p = this.prog(q, t), sp2 = q.dur > 0 ? ease(q.easing, p) : 1, from = q.from + (q.to - q.from) * sp2;
+          const running = q.dur > 0 && (Math.max(0, t - q.at) < q.delay || p < 1), back = running && o === q.ras, k = back ? clamp01(Math.abs(sp2 * q.k + (1 - q.k))) : 1;
+          m.op = { tr: true, from, to: o, at: t, dur: P.duration * k, delay: P.delay ?? 0, easing: P.easing, ras: back ? q.to : from, k, made: q.made };
+        }
+      }
     });
     for (const id of [...this.el.keys()]) if (!seen.has(id)) this.el.delete(id);
   }
-  at(t) { return [...this.el.values()].map(m => ({ id: m.id, z: m.z, y: this.topAt(m.top, t), v: this.speedAt(m.top, t), to: m.top.to, h: m.h, hs: m.hs, o: this.opAt(m.op, t), ot: m.op.to, name: m.name, ops: m.ops })); }
+  at(t) { return [...this.el.values()].map(m => ({ id: m.id, z: m.z, y: this.topAt(m.top, t), v: this.speedAt(m.top, t), to: m.top.to, h: m.h, hs: m.hs, o: this.opAt(m.op, t), ot: m.op.to, name: m.name, born: m.born })); }
+}
+// ---- layout3's own motion (real_view3.py:272-316), over the app's own places: a kept row eases to its top (tau 0.12 s), a
+// new one starts at its folder's top at 0 and fades in over 0.15 s, a row gone fades out over 0.25 s easing to its folder's
+// top, gone at 0. Given each layout when the app's list moves (the app's start: a render after its first draw).
+const TAU = 120, IN = 150, OUT = 250;
+class L3 {
+  constructor(P, rows, pin) { this.rows = new Map(); this.pin = pin; this.order = []; this.T = new Map(); this.aim(P, rows, -Infinity); for (const [k, x] of this.T) this.rows.set(k, { y: x.ty, a: 1, par: x.par, d: 0 }); }
+  aim(P, rows, t) {
+    const by = new Map(rows.map(r => [r.key, r])), T = new Map(), order = [];
+    for (const r of rows) {
+      const p = P.at.get(r.key);
+      if (!p) continue;
+      let par = r.parent;
+      while (par != null && !P.at.has(par)) par = by.get(par)?.parent ?? null;
+      T.set(r.key, { ty: p.y, par, h: p.h }); order.push(r.key);
+    }
+    // (A row given a new top while on its way: a spring keeps its speed where layout3's ease turns at once.)
+    for (const [k, x] of T) { const r = this.rows.get(k), was = this.T.get(k); if (r && was && x.ty !== was.ty && Math.abs(r.y - was.ty) > 2) r.turned = true; }
+    this.T = T; this.order = order; this.t = t;
+    // (Each row's way now: its tolerance's measure.)
+    // (A row coming in comes from its nearest folder drawn now: its folder's own start when that's coming in too.)
+    const from = k => { for (let f = T.get(k)?.par; f != null; f = T.get(f)?.par) { const r = this.rows.get(f); if (r) return r.y; } return T.get(k).ty; };
+    // (A row coming in or going rides its folder's way too: its folder's own ease is where it starts or goes.)
+    const wayOf = k => { const r = this.rows.get(k), x = T.get(k); return r ? Math.abs(r.y - x.ty) : 0; };
+    const up = k => { let d = 0; for (let f = T.get(k)?.par; f != null; f = T.get(f)?.par) d = Math.max(d, wayOf(f)); return d; };
+    for (const [k, x] of T) { const r = this.rows.get(k), d = r ? Math.abs(r.y - x.ty) : Math.max(Math.abs(from(k) - x.ty), up(k)); if (r) r.d = Math.max(r.d ?? 0, d); else (this.dNew ??= {})[k] = d; }
+    // (Where a row coming in starts: its nearest folder drawn now, as layout3 has it (the app's may be off by that folder's
+    // own error: the check allows it).)
+    this.fromKey = {};
+    for (const [k] of T) if (!this.rows.has(k)) for (let f = T.get(k)?.par; f != null; f = T.get(f)?.par) if (this.rows.has(f)) { this.fromKey[k] = f; break; }
+    // (A row going goes with its folders to the nearest one that stays: its way is to there, and that folder's own.)
+    for (const [k, r] of this.rows) if (!T.has(k)) {
+      let f = r.par; while (f != null && !T.has(f)) f = this.rows.get(f)?.par ?? null;
+      r.d = Math.max(r.d ?? 0, f != null ? Math.abs(this.rows.get(f).y - r.y) + wayOf(f) + up(f) : 0);
+    }
+  }
+  step(dt) {
+    const k = 1 - Math.exp(-dt / TAU);
+    for (const key of this.order) {
+      const x = this.T.get(key), r = this.rows.get(key);
+      if (!r) { const py = x.par != null && this.rows.has(x.par) ? this.rows.get(x.par).y : x.ty; this.rows.set(key, { y: py, a: 0, par: x.par, d: this.dNew?.[key] ?? 0, h: x.h, dev: this.devs?.[key] ?? 0 }); }
+      else { r.y += (x.ty - r.y) * k; r.par = x.par; }
+      this.rows.get(key).h = x.h;
+    }
+    for (const [key, r] of this.rows) {
+      if (this.T.has(key)) { r.a = Math.min(1, r.a + dt / IN); continue; }
+      r.a -= dt / OUT;
+      if (r.par != null && this.rows.has(r.par)) r.y += (this.rows.get(r.par).y - r.y) * k;
+      if (r.a <= 0) this.rows.delete(key);
+    }
+  }
 }
 const rowEls = w => kidsOf(w.byId("tree-rows")).filter(n => (S.idOf(n) ?? "").startsWith("row:"));
-const opsIn = n => { const out = []; const go = x => { if (!x || typeof x !== "object") return; out.push(...(x.ops ?? [])); for (const k of kidsOf(x)) go(k); }; go(n); return JSON.stringify(out).toLowerCase(); };
+const meterEls = w => kidsOf(w.byId("tree-meters")).filter(n => (S.idOf(n) ?? "").startsWith("meter:"));
 const keyOf = id => id.slice(4);
-// (Rows drawn over each other, a row's height changed, a row coming in drawn away from its place where it first shows, a
-// row going drawn away from where it left: motion.mjs's faults, without its meters' and holes' parts.)
-function faults(R, A, B, Y0, shown) {
-  const out = [], vis = R.filter(r => r.o > 0.05).sort((a, b) => a.y - b.y);
-  const inA = new Set((A?.rows ?? []).map(r => r.key)), inB = new Set((B?.rows ?? []).map(r => r.key));
-  for (let i = 0; i < vis.length; i++) for (let j = i + 1; j < vis.length && vis[j].y < vis[i].y + vis[i].h - 0.5; j++) out.push(`over: ${keyOf(vis[i].id)} and ${keyOf(vis[j].id)}`);
-  for (const r of R) if (r.hs.size > 1) out.push(`height: ${keyOf(r.id)}`);
-  for (const r of vis) {
-    const k = keyOf(r.id);
-    if (inB.has(k) && !inA.has(k) && !shown.has(r.id) && Math.abs(r.y - r.to) > 0.5) out.push(`coming: ${k} drawn at ${Math.round(r.y)}, its place ${Math.round(r.to)}`);
-    shown.add(r.id);
-    if (!inB.has(k)) { if (!Y0.has(r.id)) Y0.set(r.id, r.y); else if (Math.abs(r.y - Y0.get(r.id)) > 0.5) out.push(`going: ${k} moved`); } else Y0.delete(r.id);
+const rowIdOfMeter = id => id.slice(6).replace(/~list.*$/, "");
+// Shown: over SHOWN_O. Over each other: by more than OVER px. Near layout3: within TOL_O of its opacity, within TOL_PX + TOL_Y of
+// the row's way of its top (a spring starts from rest where the ease starts at its fastest: 10% of the way at most).
+// A row going or turned: within TOL_GO of its way (it chases its folder as layout3's does, re-aimed every 33 ms; a row
+// given a new top on its way keeps its speed on its spring, where layout3's ease turns at once). Brighter: an overlap whose fainter row is over layout3's
+// brightest overlap at that moment by BRIGHTER.
+const SHOWN_O = 0.05, OVER = 0.5, TOL_O = 0.07, TOL_PX = 3, TOL_Y = 0.12, TOL_GO = 0.16, BRIGHTER = 0.1;
+// The brightest overlap in LIST ([{key, y, h, o}]): {o: its fainter row's opacity, pair}.
+function brightest(list) {
+  const v = list.filter(x => x.o > SHOWN_O).sort((a, b) => a.y - b.y);
+  let best = { o: 0, pair: null };
+  for (let i = 0; i < v.length; i++) for (let j = i + 1; j < v.length && v[j].y < v[i].y + v[i].h - OVER; j++) {
+    const o = Math.min(v[i].o, v[j].o);
+    if (o > best.o) best = { o, pair: `${v[i].key || "(space)"} (${v[i].o.toFixed(2)}) and ${v[j].key || "(space)"} (${v[j].o.toFixed(2)}) ${Math.round(v[i].y + v[i].h - v[j].y)} px` };
   }
+  return best;
+}
+// What's wrong at a moment: rows R and meters MS as Herdr draws them against layout3's L in VIEW (the list's px): a height
+// changed, a meter off its row's box, a row's opacity or top off layout3's, rows over each other brighter than layout3's
+// own. ST gathers the numbers.
+function faults(R, MS, L, view, pin, st) {
+  const out = [], byId = new Map(R.map(r => [r.id, r]));
+  for (const r of R) if (r.hs.size > 1) out.push(`height: ${keyOf(r.id)} ${[...r.hs].join(" -> ")}`);
+  for (const m of MS) {
+    if (m.o <= SHOWN_O) continue;
+    const r = byId.get(rowIdOfMeter(m.id));
+    if (!r || r.o <= SHOWN_O) out.push(`meter: ${m.id} shown without its row`);
+    else if (m.y < r.y - OVER || m.y + m.h > r.y + r.h + OVER) out.push(`meter: ${keyOf(r.id)}'s at ${Math.round(m.y)}, its row at ${Math.round(r.y)}`);
+  }
+  const seen = (y, h) => y + h >= view.y0 && y <= view.y1, keys = new Set([...R.map(r => keyOf(r.id)), ...L.rows.keys()]), mine = [], its = [];
+  for (const k of keys) {
+    if (k === pin) continue;
+    const a = byId.get(`row:${k}`), b = L.rows.get(k), ao = a ? a.o : 0, bo = b ? Math.max(0, b.a) : 0;
+    if (a) mine.push({ key: k, y: a.y, h: a.h, o: ao });
+    if (b && seen(b.y, b.h ?? 22)) its.push({ key: k, y: b.y, h: b.h ?? 22, o: bo });
+    if (!(a && seen(a.y, a.h)) && !(b && seen(b.y, b.h ?? 22))) continue;
+    st.dO = Math.max(st.dO, Math.abs(ao - bo));
+    if (Math.abs(ao - bo) > TOL_O) out.push(`opacity: ${k} ${ao.toFixed(2)}, layout3's ${bo.toFixed(2)}`);
+    if (a && b && ao > SHOWN_O && bo > SHOWN_O) {
+      const d = Math.abs(a.y - b.y), way = b.d ?? 0, go = !L.T.has(k) || Boolean(b.turned);
+      if (d > st.dY) { st.dY = d; st.dYway = way; }
+      const own = Math.max(0, d - (b.dev ?? 0));
+      if (way > 20) { if (go) st.shareGo = Math.max(st.shareGo, own / way); else st.share = Math.max(st.share, own / way); }
+      if (d > TOL_PX + (go ? TOL_GO : TOL_Y) * way + (b.dev ?? 0)) out.push(`top: ${k}${go ? " (going or turned)" : ""} at ${Math.round(a.y)}, layout3's ${Math.round(b.y)} (its way ${Math.round(way)} px)`);
+    }
+  }
+  const lb = brightest(its), mb = brightest(mine.filter(x => seen(x.y, x.h)));
+  if (lb.o > 0) st.l3over++;
+  if (mb.o > 0) st.over++;
+  st.excess = Math.max(st.excess, mb.o - lb.o);
+  if (mb.o > lb.o + BRIGHTER) out.push(`over: ${mb.pair}, layout3's brightest overlap ${lb.o.toFixed(2)}`);
   return out;
 }
-// CHANGE() then every 8 ms for MS: each row's drawn top and opacity (by id), the faults found, the layouts before and after.
-async function watch(w, change, ms = 1400) {
-  const M = new Motion(), m = w.monitor(), A = m.L, bad = [], Y0 = new Map(), shown = new Set(), trace = new Map(), hows = [];
+// CHANGE() (a picture handed to the monitor), then the list's rows and meters every STEP ms for MS against layout3's model
+// given each layout as the app's list moves: {bad (the faults), st (the numbers: lag, the move's ms after the change)}.
+// BEFORE(w): what happens before the first frame (a late first render); LOOK(R, t): each moment's rows as drawn.
+async function watch(w, change, ms = 1400, step = 8, before = null, look = null) {
+  const M = new Motion(), m = w.monitor(), mv = m.list.rowMove, bad = [], pin = m.list.pinned();
+  // (From rest: a move still to come (a ripple's last wave) or under way drawn out first, so layout3 starts where the rows are.)
+  for (let i = 0; i < 300 && (mv.pending || mv.next(w.h.clock) !== null); i++) await w.frame(16);
+  const st = { dY: 0, dYway: 0, share: 0, shareGo: 0, dO: 0, over: 0, l3over: 0, excess: 0, lag: null, moves: 0, steps: 0 };
+  const A = m.L;
+  M.see([...rowEls(w), ...meterEls(w)], w.h.clock, true);
+  const L = new L3(m.list.places(), m.L.rows, pin), t0 = w.h.clock;
+  let moved = mv.movedAt, was = new Map(), wasSeen = new Map(), meterOf = new Map(meterEls(w).map(n => [rowIdOfMeter(S.idOf(n)), S.idOf(n)]));
+  change();
+  if (before) await before(w);
+  for (let t = 0; t <= ms; t += step) {
+    await w.frame(t ? step : 1);
+    const now = w.h.clock;
+    M.see([...rowEls(w), ...meterEls(w)], now);
+    // (layout3 given the layout the list moved to, less the rows that wait for the next move.)
+    if (mv.movedAt !== moved) {
+      moved = mv.movedAt; st.moves++;
+      if (st.lag == null) st.lag = moved - t0;
+      const waits = k => { const e = mv.enter.get(k); return Boolean(e && e.go == null && !e.back); };
+      L.aim(m.list.places(), m.L.rows.filter(r => !waits(r.key)), now);
+      // (Each row coming in: how far the app's folder it comes from is off layout3's now.)
+      const ys = new Map(M.at(now).map(x => [x.id, x.y]));
+      L.devs = Object.fromEntries(Object.entries(L.fromKey).map(([k, f]) => [k, ys.has(`row:${f}`) ? Math.abs(ys.get(`row:${f}`) - L.rows.get(f).y) : 0]));
+    }
+    const all = M.at(now), R = all.filter(x => x.id.startsWith("row:")), MS = all.filter(x => x.id.startsWith("meter:"));
+    const G = m.list.geo(), s = m.list.scroll.s, view = { y0: s - 40, y1: s + G.tree.h + 40 };
+    for (const f of faults(R, MS, L, view, pin, st)) bad.push(`${t} ms: ${f}`);
+    st.steps++;
+    if (look) look(R, t);
+    // (A row that shows or goes at once: over half its strength in one step.)
+    const inA = new Set((A?.rows ?? []).map(r => `row:${r.key}`)), inB = new Set((m.L?.rows ?? []).map(r => `row:${r.key}`)), os = new Map(R.map(r => [r.id, r.o]));
+    const seen = r => r.y + r.h >= s && r.y <= s + G.tree.h;
+    if (t) {
+      for (const r of R) if (!inA.has(r.id) && seen(r) && r.o - (was.get(r.id) ?? 0) > 0.5) bad.push(`${t} ms: pop: ${keyOf(r.id)} shows at once (${(was.get(r.id) ?? 0).toFixed(2)} -> ${r.o.toFixed(2)})`);
+      for (const [id, o] of wasSeen) if (!inB.has(id) && o - (os.get(id) ?? 0) > 0.5) bad.push(`${t} ms: pop: ${keyOf(id)} goes at once (${o.toFixed(2)} -> ${(os.get(id) ?? 0).toFixed(2)})`);
+    }
+    was = os; wasSeen = new Map(R.filter(seen).map(r => [r.id, r.o]));
+    // (A row going keeps its meter's element (it fades and goes into its folder with it): the same id while it shows.)
+    const mNow = new Map(MS.map(x => [rowIdOfMeter(x.id), x.id]));
+    for (const r of R) if (!inB.has(r.id) && r.o > 0.3 && meterOf.has(r.id) && mNow.get(r.id) !== meterOf.get(r.id)) bad.push(`${t} ms: meter: ${keyOf(r.id)} going, its meter ${meterOf.get(r.id)} now ${mNow.get(r.id) ?? "gone"}`);
+    meterOf = mNow;
+    L.step(step);
+  }
+  return { bad, st };
+}
+const fmt = st => `top within ${st.dY.toFixed(1)} px of layout3's (way ${Math.round(st.dYway)} px; at most ${(100 * st.share).toFixed(1)}% of a row's way, ${(100 * st.shareGo).toFixed(1)}% of a going or turned row's), opacity within ${st.dO.toFixed(3)}, overlaps ${st.over} steps (layout3 ${st.l3over}), brightest overlap over layout3's by ${st.excess.toFixed(2)}, moved ${st.lag} ms after the change`;
+
+// (M8b) WATCH with what section b reads besides the faults: each row's drawn top and opacity by id at every step (TRACE),
+// the layouts' ways (HOWS), the rows kept as the same objects (KEPT), the layouts before and after as they were (layouts
+// share row objects (TP's patch: a kept row is the same object, given its new fields): what the checks read is copied).
+async function watchB(w, change, ms = 1400) {
+  const m = w.monitor(), A = m.L, trace = new Map(), hows = [];
   let L = A;
-  // (Layouts share row objects (TP's patch: a kept row is the same object, given its new fields): what the checks read is
-  // copied as it is, before the change and at the end.)
   const snap = X => ({ rows: X.rows.map(r => ({ key: r.key, parent: r.parent, busy: r.busy ? { ...r.busy } : null, color: r.color, y: r.y })), objs: new Map(X.rows.map(r => [r.key, r])),
     comets: (X.comets ?? []).map(c => [c.id, c.color]) });
   const SA = snap(A);
-  M.see(rowEls(w), w.h.clock);
-  change();
-  for (let t = 0; t <= ms; t += 8) {
-    await w.frame(t ? 8 : 1);
-    M.see(rowEls(w), w.h.clock);
-    const R = M.at(w.h.clock);
+  const look = (R, t) => {
     if (m.L !== L) { L = m.L; hows.push(L.how); }
-    for (const f of faults(R, A, m.L, Y0, shown)) bad.push(`${t} ms: ${f}`);
     for (const r of R) (trace.get(r.id) ?? trace.set(r.id, []).get(r.id)).push([t, Math.round(r.y * 10) / 10, Math.round(r.o * 100) / 100]);
-  }
+  };
+  const { bad, st } = await watch(w, change, ms, 8, null, look);
   const SB = snap(m.L), kept = new Set([...SB.objs].filter(([k, r]) => SA.objs.get(k) === r).map(([k]) => k));
   const row = (X, k) => X.rows.find(r => r.key === k);
-  return { bad, trace, M, hows, kept, A: { rows: SA.rows, row: k => row(SA, k), comets: SA.comets }, B: { rows: SB.rows, row: k => row(SB, k), comets: SB.comets } };
+  return { bad, st, trace, hows, kept, A: { rows: SA.rows, row: k => row(SA, k), comets: SA.comets }, B: { rows: SB.rows, row: k => row(SB, k), comets: SB.comets } };
 }
 
-// ---- b. (MOTION x SPEED-3) rows SPEED-3 keeps from the picture before (TP's patched layout: the same row objects, rowOf
-// ---- patched, files rows from what changed) whose place, colour or fold changed glide, take the new colour and fold as
-// ---- MOTION draws them, while new rows fade in at their places and going ones fade out in place: the same motion, step
-// ---- for step, as changes and as whole pictures; and the round 2 reel's pictures as changes (motion.mjs section 2's) ----
+// ---- b. (MOTION-b x SPEED-3) rows SPEED-3 keeps from the picture before (TP's patched layout: the same row objects, rowOf
+// ---- patched, files rows from what changed) whose place, colour or fold changed move as MOTION-b draws them (layout3's
+// ---- rules): a kept row eases to its new place at once, takes the new colour; a kept folder that folds takes its rows in
+// ---- (each fading out while easing into it), one that opens lets its rows out (each from its place, fading in); every
+// ---- 8 ms near layout3's own motion, the same motion step for step as changes and as whole pictures --------------------
 const proc = (id, name, files, o = {}) => ({ id, name, argv: [name], parent: null, running: o.running ?? true, started: T0 - 5000, ended: o.ended ?? null, count: 1,
   at: files.at(-1)?.[2] ?? null, files: files.map(f => [f[0], 1, f[2]]), terminal: "t9", pid: o.pid ?? 100, hue: o.hue });
 const file = (path, who, o = {}) => ({ path, did: who.at(-1)[1], last: Math.max(...who.map(x => x[3])), score: 1, who, ...o });
@@ -287,7 +456,7 @@ if (on("b")) {
     for (let t = 0; t < 1600; t += 16) await w.frame(16);
     const out = [];
     for (const k of [2, 3]) {
-      const r = await watch(w, () => w.core.push(sceneB(k, T0 + (k - 1) * 1700)));
+      const r = await watchB(w, () => w.core.push(sceneB(k, T0 + (k - 1) * 1700)));
       assert.equal(m.seq, k, `(${mode}: picture ${k} taken)`);
       out.push({ ...r, ops: opsIn(w.byId("row:src/c.rs")), how: r.hows[0], delta: Boolean(CH.deltaOf?.(m.pic) ?? m.pic.delta), viaFiles: m.filesCache?.recs === null && m.filesCache?.depOut === m.filesCache?.out, n: { ...m.changesN } });
     }
@@ -297,14 +466,15 @@ if (on("b")) {
   const C = await run(true), Wh = await run("whole");
   for (const [i, k] of [2, 3].entries()) {
     const c = C[i], h = Wh[i];
-    assert.equal(c.bad.length, 0, `picture ${k} as changes: drawn wrong (${c.bad.length}): ${c.bad.slice(0, 3).join("; ")}`);
-    assert.equal(h.bad.length, 0, `picture ${k} whole: drawn wrong (${h.bad.length}): ${h.bad.slice(0, 3).join("; ")}`);
+    assert.equal(c.bad.length, 0, `picture ${k} as changes: off layout3's motion (${c.bad.length}): ${c.bad.slice(0, 3).join("; ")}`);
+    assert.equal(h.bad.length, 0, `picture ${k} whole: off layout3's motion (${h.bad.length}): ${h.bad.slice(0, 3).join("; ")}`);
+    assert(c.st.lag !== null && c.st.lag <= LATER_MS + 3 * 16, `(picture ${k}: the list moved ${c.st.lag} ms after the change)`);
     assert(c.how === "patched" && c.delta && c.viaFiles && c.n.changes >= i + 1, `(picture ${k} as changes: SPEED-3's kept rows (how ${c.how}, a delta ${c.delta}, files rows from it ${c.viaFiles}, ${JSON.stringify(c.n)}))`);
     assert.deepEqual([...c.trace].sort(), [...h.trace].sort(), `picture ${k}: the same motion, step for step, as changes and whole`);
   }
   // (The rules, on the changes run.)
   const [c2, c3] = C, tr = (c, key) => c.trace.get(`row:${key}`) ?? [];
-  // A kept row whose place changed glides there: drawn between its old and new tops on the way, never jumping.
+  // A kept row whose place changed eases there at once: drawn between its old and new tops on the way, never jumping.
   for (const [c, what] of [[c2, "down (rows in above)"], [c3, "back up (rows out above)"]]) {
     const t = tr(c, "src/a.rs"), y0 = t[0]?.[1], y1 = t.at(-1)?.[1];
     assert(c.kept.has("src/a.rs") && Math.abs(y1 - y0) > 20, `(src/a.rs kept, its place moved ${what}: ${y0} -> ${y1})`);
@@ -315,19 +485,28 @@ if (on("b")) {
   const rc = c2.B.row("src/c.rs"), hue = c2.B.comets.find(x => x[0] === "r2")?.[1], was = c2.A.comets.find(x => x[0] === "c1")?.[1];
   assert(rc && c2.kept.has("src/c.rs") && hue && rc.color === hue && hue !== was && c2.ops.includes(String(hue).toLowerCase().slice(1)),
     `src/c.rs kept, in rustc's colour now, drawn so (${rc?.color}, rustc ${hue}, cargo ${was})`);
-  // A kept folder that folds: one busy row, its rows fading out in place; open again: its rows fading in at their places.
+  // A kept folder that folds: one busy row drawn whole throughout, its rows going into it (each fading out while easing to
+  // its row); open again: its rows coming out of it (each drawn first at its row, at 0, then at its own place, whole).
   const dk = "target/debug/deps", fd = c2.B.row(dk), kids = c2.A.rows.filter(r => r.parent === dk).map(r => r.key);
   assert(fd && c2.kept.has(dk) && fd.busy && kids.length === 20 && kids.every(k => !c2.B.row(k)), `the deps folder kept and folded busy (${fd?.busy?.count}), its ${kids.length} rows gone`);
-  for (const k of kids.slice(0, 3)) { const t = tr(c2, k); assert(t.length && t.at(-1)[2] < 0.05 && t.every(x => Math.abs(x[1] - t[0][1]) < 0.6), `${k} fades out in place (${JSON.stringify(t.slice(0, 2))} .. ${JSON.stringify(t.at(-1))})`); }
-  const back = c3.B.rows.filter(r => r.parent === dk).map(r => r.key);
-  assert(c3.kept.has(dk) && !c3.B.row(dk)?.busy && back.length === 25, `open again under 30 (${back.length} rows)`);
-  // New rows fade in at their places.
-  for (const [c, keys] of [[c2, ["$TMPDIR/undo"]], [c3, back.slice(0, 3)]]) for (const k of keys) {
-    const t = tr(c, k), y = c.B.row(k)?.y;
-    assert(t.length && t[0][2] < 0.05 && t.at(-1)[2] > 0.95, `${k} fades in (${JSON.stringify(t[0])} .. ${JSON.stringify(t.at(-1))})`);
-    assert(t.filter(x => x[2] > 0.05).every(x => Math.abs(x[1] - t.at(-1)[1]) < 0.6) && Number.isFinite(y), `${k} shows only at its place`);
+  const ft2 = tr(c2, dk), fy = t => ft2.find(x => x[0] === t)?.[1];
+  assert(ft2.length && ft2.every(x => x[2] > 0.95), `the deps folder drawn whole while its rows go into it (${JSON.stringify(ft2.find(x => x[2] <= 0.95))})`);
+  for (const k of kids.slice(-3)) {
+    const t = tr(c2, k), shown = t.filter(x => x[2] > 0.05), a = shown[0], z = shown.at(-1);
+    assert(t.length && t.at(-1)[2] < 0.05 && a && z && Math.abs(z[1] - fy(z[0])) < 0.5 * Math.abs(a[1] - fy(a[0])) && z[2] < a[2],
+      `${k} goes into its folder, fading (${JSON.stringify(a)} .. ${JSON.stringify(z)}, the folder at ${fy(a?.[0])} .. ${fy(z?.[0])})`);
   }
-  pass(`b: rows SPEED-3 keeps (patched layouts, files rows from the delta) whose place, colour or fold changed glide, take the new colour and fold as MOTION draws them; new rows fade in at their places, going ones out in place: 0 faults, the same motion step for step as changes and whole`);
+  const back = c3.B.rows.filter(r => r.parent === dk).map(r => r.key), ft3 = tr(c3, dk);
+  assert(c3.kept.has(dk) && !c3.B.row(dk)?.busy && back.length === 25, `open again under 30 (${back.length} rows)`);
+  for (const k of back.slice(-3)) {
+    const t = tr(c3, k), f0 = ft3.find(x => x[0] === t[0]?.[0])?.[1], y = c3.B.row(k)?.y;
+    assert(t.length && t[0][2] < 0.05 && Math.abs(t[0][1] - f0) <= 1 && t.at(-1)[2] > 0.95 && Math.abs(t.at(-1)[1] - t[0][1]) > 20 && Number.isFinite(y),
+      `${k} comes out of its folder (${JSON.stringify(t[0])} at the folder's ${f0} .. ${JSON.stringify(t.at(-1))})`);
+  }
+  // A new folder's row fades in.
+  const u = tr(c2, "$TMPDIR/undo");
+  assert(u.length && u[0][2] < 0.05 && u.at(-1)[2] > 0.95, `$TMPDIR/undo fades in (${JSON.stringify(u[0])} .. ${JSON.stringify(u.at(-1))})`);
+  pass(`b: rows SPEED-3 keeps (patched layouts, files rows from the delta) whose place, colour or fold changed move as MOTION-b draws them (layout3's rules): kept rows ease at once and take the new colour, a folding folder takes its rows in, an opening one lets them out; 0 faults against layout3 every 8 ms (tops ${C.map(c => c.st.dY.toFixed(0)).join("/")} px at most off), the same motion step for step as changes and whole`);
 }
 
 // ---- c. (M7b x SPEED-3, the files stage) a picture taken at once works on the files cache itself (SPEED-3: no copy of
