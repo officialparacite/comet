@@ -495,7 +495,7 @@ export class List {
       .on_mouse_move((e, cx) => this.move(e, cx))
       .on_hover((on, cx) => { if (!on) this.left(cx); })
       .on_scroll_wheel((e, cx) => this.wheel(e, cx));
-    if (W > 0 && H > 0) el = el.children(edgesEl(W, H)).child(this.gridLayer(G, s, cx));
+    if (W > 0 && H > 0) el = el.children(edgesEl(W, H)).child(this.gridLayer(G, s));
     if (L?.mode === "tree" && part?.world) {
       const layer = div().id("list-rows").absolute().left(0).top(-s).spring("top", SCROLL_SPRING).w(W).h(Math.max(P.height, G.tree.h) + G.tree.h)
         .child(part.world);
@@ -512,8 +512,8 @@ export class List {
   // gliding with the rows' (its path kept per size by canvas.js gridEl).
   // ((FRAMES-B1, cut 2) The band's rows drawn only where the view can be while the layer glides (gridReach: band px from
   // the reach's top to its bottom plus a view), as canvas.js gridBandEls cuts them: at rest the view's rows alone.)
-  gridLayer(G, s, cx = null) {
-    const gap = 26, h = G.h * 3, top = Math.floor((s - G.h) / gap) * gap, [lo, hi] = this.gridReach(s, cx);
+  gridLayer(G, s) {
+    const gap = 26, h = G.h * 3, top = Math.floor((s - G.h) / gap) * gap, [lo, hi] = this.gridReach(s);
     const g = gridBandEls(G.w, h, G.h, lo - top, hi + G.h - top, Boolean(this.m.motion?.()));
     const band = div().id("list-grid-band").absolute().left(0).top(top).w(G.w).h(h);
     return div().id("list-grid").absolute().left(0).top(-s).spring("top", SCROLL_SPRING).w(G.w).h(top + h).child(band.children(g));
@@ -521,9 +521,9 @@ export class List {
   /** ((FRAMES-B1, cut 2) Where the grid's layer can be while it glides to scroll S (drawn now): [least, most] of the
    * scrolls drawn since the spring last rested (a scroll it held GRID_SETTLE_MS before the next came: it was there then).
    * Its spring (SCROLL_SPRING) is critically damped, which keeps it between where it rested and every scroll given since
-   * (two first-order lags in a row: it never passes them). Once the newest has held that long, the reach is it alone: one
-   * map draw then (cx's timer, one at a time) leaves the rows the glide needed.) */
-  gridReach(s, cx = null, now = Date.now()) {
+   * (two first-order lags in a row: it never passes them). Once the newest has held that long, the reach is it alone: the
+   * next map draw leaves the rows the glide needed. (No timer of its own: a map draw more moves the rows' own timers.)) */
+  gridReach(s, now = Date.now()) {
     const T = this.gridSeen ??= [];
     // (Each scroll drawn: {lo, hi, at: when it was drawn}; past GRID_SEEN_MOST the two oldest one entry, its hull, at the
     // newer's time: what's held is told by the newer of the two.)
@@ -533,10 +533,6 @@ export class List {
     if (now - T[T.length - 1].at >= GRID_SETTLE_MS) T.splice(0, T.length - 1);
     let lo = Infinity, hi = -Infinity;
     for (const t of T) { lo = Math.min(lo, t.lo); hi = Math.max(hi, t.hi); }
-    if (T.length > 1 && cx?.timer && !this.gridWait) {
-      this.gridWait = true;
-      cx.timer.after(Math.max(16, T[T.length - 1].at + GRID_SETTLE_MS - now), cx => { this.gridWait = false; if (!this.m.closed) this.redraw(cx); });
-    }
     return [lo, hi];
   }
   /** The meters' view in tree mode (MetersPart: main.js listMetersNow): METERS (treedraw listMeters, in the list's px)
