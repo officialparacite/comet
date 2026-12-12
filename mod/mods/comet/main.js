@@ -105,6 +105,8 @@ import { MUTED } from "./look.js";
 import { STAGES, COLD_SPLIT, STAGE_GAP_MS, STAGE_WORK_MS, STAGE_READ_MS, PACE_WORK_MS, PACE_MS, PACE_SAFE_MS, SCROLL_SETTLE_MS, SAFE_STAGE_MS, SAFE_SHARE, SAFE_WINDOW_MS, stageOf, stageIn, stageSet, beforeOf, cacheCopy, shareOf, RELAY_WHAT, whatOf } from "./stage.js";
 // ((P4) The safety words' width on the hint line.)
 import { textW } from "./look.js";
+// ((MD) Pictures of what changed: the held picture each loop applies them to.)
+import { Book, unfoldKey, refusesChanges } from "./changes.js";
 
 // Each monitor copy's state, by a key its parts get as their props (module
 // scope is shared by every copy of the mod). A part keeps only the key, so a
@@ -138,6 +140,8 @@ export const WAIT = 20, NEXT_TIMEOUT = (WAIT + 15) * 1000;
 // next calls in flight a copy lets be at once (askNow); for QUICK_MS after a change of what to ask for (a folder
 // entered, the nesting), next waits QUICK_WAIT s instead, so a call left aside lets go of its connection soon.
 export const MAX_ASKS = 3, QUICK_WAIT = 2, QUICK_MS = 10000;
+// ((MD) The loop's wait for a queued picture to be drawn before it asks (ms, times running), and the fall backs' log kept.)
+export const CHANGES_WAIT_MS = 20, CHANGES_WAITS = 50, CHANGES_LOG = 20;
 // ((FXJ) An answer that is the picture shown again lets the map be unless its time is this far past the copy's clock.)
 export const SAME_SLACK_MS = 1000;
 // ((T2) The safety limit: the work budget a picture (ms), how many pictures in a row decide, the step 1 rate, step 2's
@@ -302,6 +306,15 @@ export class Monitor {
     // ((FXJ) The folders each answer was asked for (--unfold), by its picture: an answer that is the picture shown again
     // is let be.)
     this.askedFor = new WeakMap();
+    // ((MD, changes-protocol.md) The loop's held picture (changes.js Book): once it holds one (seq, run), the loop asks with
+    // --changes and applies what changed to it; noChanges: this comet-core refuses --changes (asked as before until a picture
+    // of another run); changesLog: why the last whole pictures were asked instead (nothing on screen), changesN the counts.)
+    this.book = new Book();
+    this.noChanges = false;
+    this.noChangesRun = null;
+    this.changesWhole = false;
+    this.changesLog = [];
+    this.changesN = { changes: 0, whole: 0, refused: 0, misfit: 0 };
     this.kbAt = kbAt(shared(KB_BACK));
     const win = hostWindow();
     this.platform = win?.platform ?? "macos";
@@ -489,6 +502,9 @@ export class Monitor {
     this.L = null;
     this.seq = null;
     this.run = null;
+    // ((MD) Another space: its own held picture.)
+    this.book = new Book();
+    this.changesWhole = false;
     this.sel = null;
     this.always = null;
     this.marked = null;
@@ -548,18 +564,24 @@ export class Monitor {
         if (woke) this.paceOn = false;
         continue;
       }
-      const args = ["next", "--space", this.space.id];
+      // ((MD) A picture taken in while a staged job went on waits for it (queued): asked after once it's drawn, so the Book's
+      // picture is the one the copy names (else a whole picture would be asked).)
+      if (this.changesWait(cx)) { await cx.sleep(CHANGES_WAIT_MS); continue; }
+      const way = this.changesWay(), args = ["next", "--space", this.space.id];
       // ((FXJ) Every call names the picture the copy has (--after), the one asking for the current picture at once too,
       // with no wait: the places since that picture come with it (comet-core picture.rs since: without --after, only
       // the newest picture's), so travelling comets lose none of what happened between.)
-      if (this.seq !== null) args.push("--after", String(this.seq));
+      // ((MD) But a whole picture asked for the Book (way "whole": none held, or it let go): no --after, as the contract says.)
+      if (this.seq !== null && way !== "whole") args.push("--after", String(this.seq));
       // ((M3, E6's run id) And its run, when its engine gives one (E6 on; an engine before it refuses --run): an engine
       // started again (or a record begun again) answers another run's --after at once, as if none was given.)
-      if (this.seq !== null && this.run !== null) args.push("--run", String(this.run));
+      if (this.seq !== null && this.run !== null && way !== "whole") args.push("--run", String(this.run));
       args.push("--wait", String(this.asap && this.seq !== null ? 0 : Date.now() < this.quickUntil ? QUICK_WAIT : WAIT));
       this.asap = false;
       const unfolds = this.nav.unfolds();
       for (const p of unfolds) args.push("--unfold", p);
+      // ((MD) What changed since the picture held, or a whole picture whose entries carry v (the Book's start).)
+      if (way) args.push("--changes");
       // The call waits up to 20 s for something new; a change of the folders to unfold doesn't wait
       // for it (its answer, made for the folders before, is left aside: undefined here).
       const call = core(args, NEXT_TIMEOUT);
@@ -573,6 +595,9 @@ export class Monitor {
       if (stale()) return;
       this.wake = null;
       if (a === undefined) continue;
+      // ((MD) An engine from before E10 refuses --changes (bad_args, its words naming it): asked as before from now on (until a
+      // picture of another run: an engine started again may know it), again at once.)
+      if (!a.ok && a.code === "bad_args" && way && refusesChanges(a.message)) { this.noChanges = true; this.noChangesRun = this.run; this.changesNote("refused", a.message); this.asap = true; continue; }
       // ((FP, the lead) An engine from before E6 refuses --run (a rollback to the older comet-core while comet is open): the
       // run let go and asked again at once without it, the picture kept (it answers as engines before E6 did).)
       if (!a.ok && a.code === "bad_args" && args.includes("--run")) { this.run = null; this.asap = true; continue; }
@@ -588,6 +613,14 @@ export class Monitor {
       // again when a quiet spell ends; any other answer asks at once.)
       const answered = Date.now();
       this.paceOn = false;
+      // ((MD) A changes answer applied to the Book's picture (the whole picture handed on, with its delta); one that doesn't
+      // check out lets the Book go and a whole picture is asked at once, why logged (nothing on screen). A whole picture
+      // asked with --changes is the Book's from now on.)
+      if (a.ok && way) {
+        const pic = this.changesTake(a.answer, unfoldKey(unfolds));
+        if (pic === null) { this.asap = true; continue; }
+        a.answer = pic;
+      }
       if (a.ok && a.answer.kind === "picture") {
         try {
           this.askedFor.set(a.answer, JSON.stringify(unfolds));
@@ -618,6 +651,51 @@ export class Monitor {
       // (Not ready yet, the space's folder still being listed: comet-core answers that after its wait, so soon again.)
       await cx.sleep(a.code === "missing" ? 10000 : a.code === "io" ? 1000 : 3000);
     }
+  }
+  // ((MD, changes-protocol.md) How the loop asks: "changes" (--changes with the call as before: comet-core answers what
+  // changed since the picture the copy names when it built that one, else the whole picture, its entries with v: the Book's
+  // start), "whole" (once, after changes that didn't check out: a whole picture, no --after, as the contract says), null
+  // (as before: this comet-core refuses --changes; tried again once a picture of another run comes).)
+  changesWay() {
+    if (this.noChanges && this.noChangesRun === null) this.noChangesRun = this.run;
+    if (this.noChanges && this.run !== null && this.run !== this.noChangesRun) this.noChanges = false;
+    if (this.noChanges) return null;
+    return this.changesWhole ? "whole" : "changes";
+  }
+  // ((MD) Whether the loop waits a moment before it asks: the Book holds a newer picture than the copy names (this.seq), one
+  // taken in while a staged job went on (queued), drawn in a few turns; at most CHANGES_WAITS times running.)
+  changesWait() {
+    const B = this.book;
+    if (this.noChanges || !B.holds || this.seq === B.seq || !this.staging || Number(this.queued?.pic?.seq) !== B.seq) { this.changesWaits = 0; return false; }
+    this.changesWaits = (this.changesWaits ?? 0) + 1;
+    return this.changesWaits <= CHANGES_WAITS;
+  }
+  // ((MD) Answer A of a call asked with --changes and the --unfold folders KEY (changes.js unfoldKey): the picture to take (a
+  // changes answer applied to the Book's picture: the whole one with its delta; a whole picture, now the Book's), or null:
+  // the changes didn't check out (the Book let go, why logged): a whole picture is asked at once.)
+  changesTake(a, key) {
+    const B = this.book;
+    this.changesWhole = false;
+    if (a?.kind === "changes") {
+      const pic = B.apply(a, key);
+      if (pic === null) { this.changesWhole = true; this.changesNote("misfit", B.why); return null; }
+      this.changesN.changes++;
+      return pic;
+    }
+    if (a?.kind === "picture") {
+      B.whole(a, key);
+      this.changesN.whole++;
+      // (A comet-core whose next takes --changes but answers no v (it ignores it): asked as before.)
+      if (!B.holds && /without v/.test(B.why ?? "")) { this.noChanges = true; this.noChangesRun = this.run; this.changesNote("ignored", B.why); }
+    }
+    return a;
+  }
+  // ((MD) Why a whole picture was asked instead (KIND: refused, ignored, misfit), kept in memory for the probes and checks,
+  // never on screen (the contract: the fall back is quiet).)
+  changesNote(kind, why) {
+    this.changesN[kind] = (this.changesN[kind] ?? 0) + 1;
+    this.changesLog.push({ at: Date.now(), kind, why: String(why ?? "") });
+    if (this.changesLog.length > CHANGES_LOG) this.changesLog.shift();
   }
   // The engine's picture: always the newest it has (an engine started again
   // counts from 1: its pictures are taken all the same, and asked after).

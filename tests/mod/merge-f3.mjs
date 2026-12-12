@@ -126,7 +126,10 @@ if (on()) {
   w.core.push({ ...lastPic(), seq: s0 + 2, run: null });
   await w.frame(); await w.frame(10);
   assert(m.run === null && !nexts().at(-1).includes("--run"), `a picture with no run: none sent (${nexts().at(-1).join(" ")})`);
-  assert.equal(w.core.refused.length, 0, `nothing the engine would refuse (${JSON.stringify(w.core.refused[0] ?? null)})`);
+  // ((MD) But --changes, once: an engine before E6 is one before E10 too.)
+  const refused = w.core.refused.filter(c => !(c[0] === "next" && c.includes("--changes") && !c.includes("--run")));
+  assert.equal(refused.length, 0, `nothing the engine would refuse (${JSON.stringify(refused[0] ?? null)})`);
+  assert(w.core.refused.length <= 1, `--changes refused once at most (${w.core.refused.length})`);
   noErrors(w);
   pass("E6's run id: each picture's run kept with its seq, sent right after --after only when the engine gives one; serve started again (a new run, the copy's seq) answered at once and taken, the call after it naming the new run; none to an engine before E6");
 }

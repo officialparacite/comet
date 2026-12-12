@@ -32,7 +32,8 @@ const tw = ({ whole = true, ...o } = {}) => world({ ...o, shared: { ...(whole ? 
 const call = (w, fn) => { S.call(w.root, "event", fn); return w.frame(); };
 // A next call as the monitor makes it (verify.mjs nx): --after when it has a picture, its wait (20 s); no folder to unfold
 // in the tree (round 2: live paths unfold to their file).
-const nx = (space, after) => ["next", "--space", space, ...(after == null ? [] : ["--after", String(after)]), "--wait", "20"];
+// ((MD) Every next asks --changes (E10's pictures of what changed; the fake engine answers it).)
+const nx = (space, after) => ["next", "--space", space, ...(after == null ? [] : ["--after", String(after)]), "--wait", "20", "--changes"];
 const nextsOf = w => w.core.calls.filter(c => c[0] === "next");
 const newerOf = p => ({ ...p, seq: p.seq + 1000 });
 
@@ -381,6 +382,9 @@ if (section === 3 && (ONLY === null || ONLY === 3)) {
   const w4 = await tw({ pics: [FAM], claim: false }), m4 = w4.monitor();
   const lived = m4.L.rows.filter(r => r.live && r.kind === "file").map(r => r.key);
   assert(lived.length >= 3, `(touched file rows alive at first: ${lived})`);
+  // ((MD) An engine that sends whole pictures (as before E10): E10 builds a seq's picture once, its `at` too, for every
+  // --changes caller, so the same seq answered again keeps its time.)
+  w4.core.changes = "ignore";
   w4.core.timeout(FAM.at + 25000);
   await w4.frame();
   assert.equal(m4.pic.seq, FAM.seq, "the same picture, sent again when the wait ran out");
@@ -786,7 +790,7 @@ if (on()) {
   {
     // A pane off screen (another tab shown, the monitor's own layout shown) asks nothing; back on screen, the current
     // picture at once (naming the picture it has, no wait).
-    const na = (space, after) => ["next", "--space", space, "--after", String(after), "--wait", "0"];
+    const na = (space, after) => ["next", "--space", space, "--after", String(after), "--wait", "0", "--changes"];
     const w = await tw({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes: P50(), focused: FOCUS, claim: false, shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
     w.h.spaces = [{ ...riftSpace(), tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] }];
     const n = nextsOf(w).length;
