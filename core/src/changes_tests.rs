@@ -430,20 +430,20 @@ fn e10b_every_answer_of_the_scene_is_the_picture_built_for_its_caller() {
             let today = crate::serve::picture_line(&e.picture_after(space, t, unfold, None).unwrap());
             assert_eq!(without_v(&line), without_v(&today), "{unfold:?} at {t}: the whole answer, v taken out");
             let cur = whole(&line);
-            for l in 0..2 {
+            for (list, before) in cur.lists.iter().zip(vs[u].iter_mut()) {
                 let mut next = BTreeMap::new();
-                for (p, j) in &cur.lists[l] {
+                for (p, j) in list {
                     let (bare, v) = entry_without_v(j);
                     let v = v.unwrap();
-                    let want = match vs[u][l].get(p) {
+                    let want = match before.get(p) {
                         Some((was, v)) if *was == bare => *v,
                         _ => cur.seq,
                     };
                     assert_eq!(v, want, "{unfold:?} at seq {}: v of {p}", cur.seq);
-                    changed[u] += usize::from(v == cur.seq && vs[u][l].contains_key(p));
+                    changed[u] += usize::from(v == cur.seq && before.contains_key(p));
                     next.insert(p.clone(), (bare, v));
                 }
-                vs[u][l] = next;
+                *before = next;
             }
             for back in [1, 2, 5, 20] {
                 let Some(h) = held[u].len().checked_sub(back).map(|i| &held[u][i]) else { continue };
