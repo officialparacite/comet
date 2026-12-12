@@ -148,6 +148,20 @@ fn library_reads_take_no_place_and_come_last_in_the_budget() {
     assert_eq!(p["lib_left"].as_u64(), Some(4_000 - sent_lib as u64), "{}", p["lib_left"]);
     assert_eq!(p["outside_left"], p["lib_left"], "every outside entry cut is a library one");
     assert_eq!(sent_lib + 10, crate::picture::TOUCHED, "the budget filled, library entries last");
+    // More real touches than the budget holds: every library entry cut and
+    // counted in lib_left, and the real ones cut counted in outside_left only.
+    let mut s = with_show(&["library"]);
+    let cc = family(&mut s, "cc");
+    for i in 0..50 {
+        s.open(10 + i, &cc, &format!("/usr/lib/l{i}.dylib"), false);
+    }
+    for i in 0..4_100 {
+        s.open(100 + i, &cc, &format!("/Users/o/notes/m{i}.md"), false);
+    }
+    let p = s.pic(5_000);
+    assert!(p["outside"].as_array().unwrap().iter().all(|e| e.get("library").is_none()), "no library entry sent");
+    assert_eq!(p["lib_left"], 50);
+    assert_eq!(p["outside_left"].as_u64(), Some(50 + 4_100 - crate::picture::TOUCHED as u64), "{}", p["outside_left"]);
 }
 
 // ---------------------------------------------------------------- 4.2 every run its own comet
@@ -658,4 +672,83 @@ fn repeats_a_run_circle_let_go_leaves_no_child_behind_in_its_parent() {
     assert!(procs(&p).iter().all(|c| !c["id"].as_str().unwrap().ends_with('/')), "{}", p["procs"]);
     let ld = circle(&p, "ld");
     assert!(ld["id"].as_str().unwrap().ends_with("/cargo/ld@100@100"), "{ld}");
+}
+
+#[test]
+#[ignore]
+fn show_cost_of_other_accounts_events() {
+    // (SHOW-E) What another account's event costs the engine, off (dropped,
+    // held.others counted) and on (taken as an outsider's), against no such
+    // events: 200 root programs, 1,000 events each (opens of the project's
+    // files and of their own), best of 3:
+    // cargo test --release --lib -- --ignored show_cost_of_other_accounts --nocapture
+    for (label, on) in [("off", false), ("on", true)] {
+        let mut best = f64::MAX;
+        let mut asked_ps = 0;
+        for _ in 0..3 {
+            let mut s = if on { with_show(&["others"]) } else { S::new() };
+            use std::sync::atomic::{AtomicUsize, Ordering};
+            static ASKED: AtomicUsize = AtomicUsize::new(0);
+            ASKED.store(0, Ordering::SeqCst);
+            s.e.ancestry = Some(Box::new(|pid| {
+                ASKED.fetch_add(1, Ordering::SeqCst);
+                vec![pid, 1]
+            }));
+            let events: Vec<(i64, Proc, &str)> = (0..200_000)
+                .map(|i| {
+                    let p = Proc { ppid: 900 + (i % 7) as i32, ..root(10_000 + (i / 1_000) as i32, "/usr/libexec/mdworker_shared") };
+                    let path = match i % 4 {
+                        0 => "/w/p/src/a.rs",
+                        1 => "/w/p/src/b.rs",
+                        2 => "/private/var/db/x.db",
+                        _ => "/System/Library/y",
+                    };
+                    (1_000 + i as i64 / 100, p, path)
+                })
+                .collect();
+            let t = std::time::Instant::now();
+            for (ms, p, path) in &events {
+                s.open(*ms, p, path, false);
+            }
+            best = best.min(t.elapsed().as_secs_f64());
+            asked_ps = ASKED.load(Ordering::SeqCst);
+            let p = s.pic(4_000);
+            if !on {
+                assert_eq!(p["held"]["others"], 100_000);
+            }
+        }
+        eprintln!("others {label}: {:.2} µs an event of another account (200,000 events, {:.1} ms), ps asked {asked_ps} times", best * 1e6 / 200_000.0, best * 1000.0);
+    }
+}
+
+#[test]
+fn repeats_outsiders_runs_are_their_own_too_and_join_their_way_down() {
+    // Two runs of an outsider's mdworker (the owner's own, in no family:
+    // its parent known by its fork) are each its own gray comet, then join
+    // the outsider circle of their way down 5 s after they end.
+    let mut s = with_show(&["repeats"]);
+    let agent = proc(50, 1, "/usr/libexec/mds");
+    s.at(5, agent.clone(), What::Other("lookup".into()));
+    let mut runs = Vec::new();
+    for pid in [51, 52] {
+        let c = proc(pid, 50, "/usr/libexec/mds");
+        s.fork(10, &agent, &c);
+        s.exec(11, &c, "/usr/libexec/mdworker", &["mdworker"]);
+        let w = proc(pid, 50, "/usr/libexec/mdworker");
+        s.open(12, &w, "/w/p/src/a.rs", false);
+        runs.push(w);
+    }
+    let p = s.pic(100);
+    let mut ids: Vec<&str> = named(&p, "mdworker").iter().map(|c| c["id"].as_str().unwrap()).collect();
+    ids.sort();
+    assert_eq!(ids, ["50@50/mdworker@51@51", "50@50/mdworker@52@52"], "{}", p["procs"]);
+    assert!(named(&p, "mdworker").iter().all(|c| c["outside"] == true && c["count"] == 1));
+    for w in &runs {
+        s.exit(200, w);
+    }
+    let p = s.pic(5_300);
+    let left = named(&p, "mdworker");
+    assert_eq!(left.len(), 1, "{}", p["procs"]);
+    assert_eq!((left[0]["id"].as_str(), left[0]["outside"].as_bool()), (Some("50@50/mdworker"), Some(true)));
+    assert_eq!(file(&p, "src/a.rs")["who"], json!([["50@50/mdworker", "read", 2, 12]]));
 }

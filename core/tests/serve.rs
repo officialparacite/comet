@@ -699,6 +699,35 @@ fn next_gives_each_circle_every_place_since_the_callers_picture() {
 }
 
 #[test]
+fn with_every_show_switch_on_an_exec_environment_is_in_no_answer_and_no_log() {
+    // (SHOW-E) An exec's environment holds TOKEN=env-secret: with every Show
+    // switch on (values shown too), its command shows as typed, and the
+    // environment is in no picture, no execs answer and nothing serve logs.
+    let mut f = Fake::new("serve-show-env");
+    for k in ["library", "repeats", "backups", "shells", "others", "values"] {
+        assert!(f.run_ok(&["settings", "show", k, "on"]).is_some(), "{k}");
+    }
+    f.start();
+    assert!(f.run_ok(&["open", "--space", "sp1"]).is_some());
+    wait_for("the want file", Duration::from_secs(5), || f.run.join("user/want").exists());
+    let shell_start = f.shell_start;
+    let mut lines = f.program(SHELL, shell_start, 4500, "/usr/bin/make", &[("src/a.rs", false)]);
+    lines[2] = lines[2].replace(r#""exec":{"args":["make"]"#, r#""exec":{"env":["TOKEN=env-secret","PATH=/bin"],"args":["make","API=x1"]"#);
+    assert!(lines[2].contains("env-secret") && lines[2].contains("API=x1"), "{}", lines[2]);
+    f.watcher("events.pipe", &lines);
+    wait_for("make's comet", Duration::from_secs(5), || circle(&f.next(&["--wait", "0.3"]), "make").is_some());
+    let p = f.next(&["--wait", "0"]);
+    assert_eq!(circle(&p, "make").unwrap()["argv"], json!(["make", "API=x1"]), "values shown");
+    assert_eq!(p["show"]["values"], true);
+    assert!(!p.to_string().contains("env-secret"));
+    let e = f.run_ok(&["execs", "--after", "0"]).unwrap();
+    assert!(e.to_string().contains("API=x1") && !e.to_string().contains("env-secret"), "{e}");
+    assert!(f.stop().success());
+    let err = std::fs::read_to_string(f.state.join("serve.err")).unwrap_or_default();
+    assert!(!f.log().contains("env-secret") && !err.contains("env-secret"));
+}
+
+#[test]
 fn execs_tell_of_programs_started_in_terminals_while_the_watcher_runs() {
     let mut f = Fake::new("serve-execs");
     f.start();
