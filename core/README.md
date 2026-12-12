@@ -303,8 +303,12 @@ open at once).
   what that needs, and a series gives back the room a burst took once the window is past it. The
   review's install (40,000 files made in 8 s) kept at most 40,006 entries in a
   series, 36,002 of them tombstones, about 9 MB. At the scene's busiest second a changes answer
-  after the picture 0.1 s before is 52 KB (most of it `procs`, which come whole), the whole
-  picture 706 KB; 9.5 s into the install, 130 KB against 664 KB. serve's cost for the first call
+  after the picture 0.1 s before was 52 KB (most of it `procs`, which came whole before SHOW-E2),
+  the whole picture 706 KB; 9.5 s into the install, 130 KB against 664 KB. With procs as changes
+  (SHOW-E2, the scene a picture every 0.1 s, each asked after the one before, release): the
+  busiest changes answer is 92 KB with every Show switch off (17 KB of it procs; 22 KB on
+  average), 161 KB with Every run its own comet on and 277 KB with every switch on (757 KB
+  before), the whole picture 831 KB, 1,372 KB and 1,549 KB. serve's cost for the first call
   at a seq (building, keeping, the line) was 2.3 ms there and 10.7 ms here (a picture and its
   line without `--changes`: 3.6 and 11.4 ms), 0.1 ms for every call after it at that seq.
   Without `--changes`, nothing changes: no `v`, a picture built for each call.
