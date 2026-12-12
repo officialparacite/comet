@@ -34,7 +34,9 @@ export const PILLAR_IN = 24;
 export const PITCH = 26, BOX_H = 22, NAME_PX = 13, INDENT = { wide: 16, medium: 10, narrow: 6 }, TREE_GAP = 14;
 // The tree's own top and the bottom controls' row under the list (real_view3: the list ends 46 px above the hint
 // line, its controls 38 px above it, 30 px tall).
-export const TREE_TOP = 12, CTL_H = 30, CTL_ROOM = 40;
+// ((FIXF-1, item 4) The list's first slot at the body's top (real_view3 Geo: tree_top = top_h + 14, the body's 12 px
+// margin and the row's box 2 px into its slot): `/`'s box 66 px from the window's top as the videos', not 78.)
+export const TREE_TOP = 0, CTL_H = 30, CTL_ROOM = 40;
 // The text size: 80% to 160% in 10% steps, 100% at first; kept per form (comet's own layout, a pane).
 export const TEXT_LEAST = 0.8, TEXT_MOST = 1.6, TEXT_STEP = 0.1, TEXT_KEY = "comet.text.";
 export const textOf = v => { const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN; return Number.isFinite(n) ? Math.round(Math.min(TEXT_MOST, Math.max(TEXT_LEAST, n)) * 10) / 10 : 1; };
@@ -268,6 +270,9 @@ export function pocketBar(B, n, G, s = 0) {
 // the owner scrolls (until the "↓" brings it back); a row comes into view FOLLOW_MARGIN pitches from an edge
 // (real_view3 layout3: 2 rows).
 export const FOLLOW_EVERY_MS = 800, FOLLOW_MARGIN = 2, SCROLL_SLACK = 8;
+// ((FIXF-1, item 2) A follow kept for later (FOLLOW_EVERY_MS not passed) goes only while it is this fresh: layout3 follows
+// the newest touch of the last second (newest_target), never an older row its hold kept.)
+export const FOLLOW_FRESH_MS = 1000;
 /** The most the list scrolls (its height in a viewport VIEW_H tall, the pinned root's slot over the top). */
 export const scrollMost = (height, viewH, t = 1) => Math.max(0, height - viewH + SCROLL_SLACK * t);
 export class Scroll {
@@ -294,13 +299,15 @@ export class Scroll {
    * for later: due()), none while the owner's scroll waits. True: the scroll changed. */
   follow(p, viewH, rowH, now = 0, key = null) {
     if (!p) return false;
-    if (this.waits) { this.pending = key; return false; }
-    if (now - this.followAt < FOLLOW_EVERY_MS) { this.pending = key; return false; }
+    if (this.waits || now - this.followAt < FOLLOW_EVERY_MS) { this.pending = key; this.pendingAt = now; return false; }
     this.pending = null;
-    const m = FOLLOW_MARGIN * rowH, lo = this.s + rowH + Math.min(m, Math.max(0, viewH / 2 - rowH)), hi = this.s + viewH - Math.min(m, viewH / 2);
+    // ((FIXF-1, item 2) layout3's band: the row's top at least FOLLOW_MARGIN pitches below the scroll's top (the pinned
+    // root's slot and one row) and at most that far above the view's bottom, else the least scroll that brings it there;
+    // a view too small for both margins halves what's left.)
+    const m = Math.min(FOLLOW_MARGIN * rowH, Math.max(0, (viewH - rowH) / 2)), lo = this.s + m, hi = this.s + viewH - m;
     let s = this.s;
-    if (p.top < lo) s = p.top - (lo - this.s);
-    else if (p.top + rowH > hi) s = p.top + rowH - (hi - this.s);
+    if (p.top < lo) s = p.top - m;
+    else if (p.top > hi) s = p.top - viewH + m;
     s = Math.min(Math.max(0, s), this.max);
     if (Math.abs(s - this.s) < 0.5) return false;
     this.s = s;
@@ -308,7 +315,7 @@ export class Scroll {
     return true;
   }
   /** A follow kept for later that may go now (its FOLLOW_EVERY_MS passed): its row's key, else null. */
-  due(now = 0) { return this.pending != null && !this.waits && now - this.followAt >= FOLLOW_EVERY_MS ? this.pending : null; }
+  due(now = 0) { return this.pending != null && !this.waits && now - this.followAt >= FOLLOW_EVERY_MS && !(now - this.pendingAt > FOLLOW_FRESH_MS) ? this.pending : null; }
 }
 
 // ---- the screen: where each row is now (map area px), what's under the pointer

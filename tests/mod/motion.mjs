@@ -562,8 +562,8 @@ if (on()) {
   pass("(MOTION, item 5) the kind chip's words: \"Ctrl-click adds or removes it\" off macOS, \"\u2318-click\" on it (canvas.js's spelling)");
 }
 // ---- 8. (item 6, checklist 82) follow scrolls the least amount that keeps the newest ripple's row in view: a touch far
-// ---- below the view brings its row in two rows above the view's bottom edge (real_view3.py layout3's margin), one in
-// ---- view moves nothing, one above brings its row two rows under the pinned root's slot --------------------------------
+// ---- below the view brings its row's top in two pitches above the view's bottom edge (real_view3.py layout3's band, FIXF-1),
+// ---- one in view moves nothing, one above brings its top two pitches under the scroll's top (a row under the pinned root)
 if (on()) {
   const many = Array.from({ length: 40 }, (_, i) => `src/m${String(i).padStart(2, "0")}.rs`);
   // (A process's places: its touches since the picture before, which the ripples run to: E8's shape, as fix.mjs.)
@@ -574,7 +574,9 @@ if (on()) {
   await w.frame(5); await steps(w, 1600);
   const m = w.monitor(), G = m.list.geo(), S0 = m.list.scroll;
   assert(S0.max > 4 * G.rowH, `(the list taller than its view: ${Math.round(S0.max)} px to scroll)`);
-  const viewOf = () => ({ s: m.list.scroll.s, h: m.list.geo().tree.h }), margin = h => Math.min(2 * G.rowH, h / 2);
+  // ((FIXF-1, item 2) layout3's band exactly (real_view3.py layout3: a row's top within 2 pitches of the scroll's top, the
+  // pinned root's slot and a row, and of the view's bottom), a view too small for both halving what's left.)
+  const viewOf = () => ({ s: m.list.scroll.s, h: m.list.geo().tree.h }), margin = h => Math.min(2 * G.rowH, Math.max(0, (h - G.rowH) / 2));
   const check = async (seq, k, what, expect) => {
     const before = m.list.scroll.s;
     w.core.push(picMany(seq, m.now(), [k])); await w.frame(1); await steps(w, 1700);
@@ -583,16 +585,16 @@ if (on()) {
     const want = expect(p, before, h);
     assert(Math.abs(s - want) < 1, `${what}: scrolled to ${Math.round(s)}, the least is ${Math.round(want)} (row top ${Math.round(p.top)}, view ${Math.round(h)})`);
   };
-  // (Below: its slot's bottom FOLLOW_MARGIN pitches above the view's bottom.)
-  await check(2, many[39], "a touch far below the view", (p, _b, h) => Math.min(S0.max, p.top + G.rowH - h + margin(h)));
+  // (Below: its top FOLLOW_MARGIN pitches above the view's bottom.)
+  await check(2, many[39], "a touch far below the view", (p, _b, h) => Math.min(S0.max, p.top - h + margin(h)));
   // (In view, inside the margins: nothing moves.)
   const inView = many.find(k => { const p = m.list.places().at.get(k), { s, h } = viewOf(); return p && p.top > s + G.rowH + margin(h) + 2 * G.rowH && p.top + G.rowH < s + h - margin(h) - 2 * G.rowH; });
   assert(inView, "(a row well inside the view)");
   await check(3, inView, "a touch in view", (_p, before) => before);
-  // (Above: its slot's top FOLLOW_MARGIN pitches under the pinned root's slot.)
-  await check(4, many[0], "a touch above the view", (p, _b, h) => Math.max(0, p.top - G.rowH - margin(h)));
+  // (Above: its top FOLLOW_MARGIN pitches under the scroll's top: the pinned root's slot and one row.)
+  await check(4, many[0], "a touch above the view", (p, _b, h) => Math.max(0, p.top - margin(h)));
   noErrors(w);
-  pass("(MOTION, item 6, checklist 82) follow scrolls the least amount that keeps the newest ripple's row in view: below, its row two rows above the view's bottom; in view, nothing moves; above, two rows under the pinned root");
+  pass("(MOTION, item 6, checklist 82; FIXF-1, item 2) follow scrolls the least amount that keeps the newest ripple's row in view, layout3's band: below, its top two pitches above the view's bottom; in view, nothing moves; above, its top two pitches under the scroll's top (one row under the pinned root)");
 }
 // ---- 9. (M8c) rowmove.js's rules the round 2 reel no longer reaches on merge-r2d (its 146 only takes rows away there: MD's
 // ---- own files are rows), each on the real mod's layouts (sceneA's, then sceneB's with $TMPDIR/undo/'s 20 rows above)

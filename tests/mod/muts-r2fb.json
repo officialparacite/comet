@@ -53,7 +53,7 @@
  ["R4-1 the guide 15 px in again (an L of 1 px)", "screen.js", "export const guideIn = G => Math.min(GUIDE_L * G.text, G.indent / 2);", "export const guideIn = G => 15 * G.text;"],
  ["R4-2 rowBox's guide not where the line is drawn", "list.js", "    if (b) b.guide = b.x + guideIn(G);", "    if (b) b.guide = b.x + 15 * G.text;"],
  ["R4-3 one kind icon whatever was done", "treedraw.js", "const many = V.glide && !c.plain && !fold && Array.isArray(r.kinds) && r.kinds.length > 1 && !r.sens && !r.gone;", "const many = false;"],
- ["R4-4 every kind in the row's own colour", "treedraw.js", ".size(14 * U * z).text_color(x.color ?? c.icon)); });", ".size(14 * U * z).text_color(c.icon)); });"],
+ ["R4-4 every kind in the row's own colour", "treedraw.js", ".size(14 * U * z).text_color(tint(x.color ?? cc.icon))); });", ".size(14 * U * z).text_color(tint(cc.icon))); });"],
  ["R4-5 the row's own kind not at the right end", "list.js", "out = [own, ...order.filter(k => k !== own)].filter(k => k && by[k])", "out = order.filter(k => by[k])"],
  ["R4-6 a kind's colour its first toucher's", "list.js", "      if (!by[w[1]] || t >= by[w[1]].t) by[w[1]] = { id: String(w[0]), t };", "      if (!by[w[1]]) by[w[1]] = { id: String(w[0]), t };"]
 ]

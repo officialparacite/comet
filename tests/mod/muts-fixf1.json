@@ -1,0 +1,80 @@
+[
+ [
+  "FX1-0 a comment only (must survive)",
+  "treedraw.js",
+  "// ((FIXF-1, item 1) A dying row's floor: its frame's and icons' least strength",
+  "// ((FIXF-1, item 1) A dying row's floor: the least strength of its frame and icons"
+ ],
+ [
+  "FX1-1 a dying row drawn without its floor",
+  "treedraw.js",
+  "    if (life?.dying) {\n      const fc =",
+  "    if (false) {\n      const fc ="
+ ],
+ [
+  "FX1-2 the floor's frame clear",
+  "treedraw.js",
+  "export const DYING_FRAME = 0.25, DYING_ICON = 0.4;",
+  "export const DYING_FRAME = 0, DYING_ICON = 0.4;"
+ ],
+ [
+  "FX1-3 the floor's icons too dim",
+  "treedraw.js",
+  "export const DYING_FRAME = 0.25, DYING_ICON = 0.4;",
+  "export const DYING_FRAME = 0.25, DYING_ICON = 0.1;"
+ ],
+ [
+  "FX1-4 the floor without its chevron and icon",
+  "treedraw.js",
+  "      heads(fc, fl); kindEls(fc, fl, x => alpha(x, DYING_ICON));",
+  "      kindEls(fc, fl, x => alpha(x, DYING_ICON));"
+ ],
+ [
+  "FX1-5 the floor's frame at full (no dark blink left)",
+  "treedraw.js",
+  ".border(bw).border_color(alpha(picked ? FG : c.frame, DYING_FRAME)).children(fl);",
+  ".border(bw).border_color(picked ? FG : c.frame).children(fl);"
+ ],
+ [
+  "FX1-6 the floor's icons at full",
+  "treedraw.js",
+  "const fc = { chev: alpha(chevOf(c), DYING_ICON), icon: alpha(c.icon, DYING_ICON) }, fl = [];",
+  "const fc = { chev: chevOf(c), icon: c.icon }, fl = [];"
+ ],
+ [
+  "FX1-7 follow's band a row narrower at the top (the pinned slot counted twice)",
+  "screen.js",
+  "lo = this.s + m, hi = this.s + viewH - m;",
+  "lo = this.s + rowH + m, hi = this.s + viewH - m;"
+ ],
+ [
+  "FX1-8 follow's band a row narrower at the bottom",
+  "screen.js",
+  "    else if (p.top > hi) s = p.top - viewH + m;",
+  "    else if (p.top + rowH > hi) s = p.top + rowH - viewH + m;"
+ ],
+ [
+  "FX1-9 a held follow never stale",
+  "screen.js",
+  "&& !(now - this.pendingAt > FOLLOW_FRESH_MS) ? this.pending : null; }",
+  "? this.pending : null; }"
+ ],
+ [
+  "FX1-10 a row not placed yet: no follow",
+  "list.js",
+  "    const P = this.places(), p = P.at.get(key) ?? this.placedAbove(key, P);",
+  "    const P = this.places(), p = P.at.get(key);"
+ ],
+ [
+  "FX1-12 the scroll's spring 601fdef's",
+  "list.js",
+  "export const SCROLL_SPRING = Object.freeze({ response: 418, damping: 1, epsilon: 0.5 });",
+  "export const SCROLL_SPRING = Object.freeze({ response: 300, damping: 1, epsilon: 0.5 });"
+ ],
+ [
+  "FX1-13 the list 12 px under the map area's top",
+  "screen.js",
+  "export const TREE_TOP = 0, CTL_H = 30, CTL_ROOM = 40;",
+  "export const TREE_TOP = 12, CTL_H = 30, CTL_ROOM = 40;"
+ ]
+]

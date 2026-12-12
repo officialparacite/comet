@@ -15,7 +15,7 @@ import { div, svg } from "gpui-kit";
 import { shared, setShared, settings as hostSettings } from "herdr";
 import { geoOf, geoKey, placeRows, Scroll, rowScreen, rowAt, textOf, textStep, textLabel, TEXT_KEY, TEXT_LEAST, TEXT_MOST, STRIP_W, compact,
   pocketAt, pocketScreen, pocketRowBox, pocketMost, Glide, geoChannels, slotPoint, glided, guideIn, GLIDE_SPRING, GLIDE_FRAME_MS } from "./screen.js";
-import { gridBandEls, edgesEl } from "./canvas.js";
+import { gridBandEls } from "./canvas.js";
 import { BG, HEADER_BG, HEADER_LINE, FRAME_STROKE, RAISED, FG, MUTED, DIM, U, alpha, textW, see } from "./look.js";
 import { procColor } from "./hues.js";
 import { listRowEl, listLightEl, KIND_COLOR, pocketEl, listLife, FB2 } from "./treedraw.js";
@@ -28,7 +28,9 @@ import { RowMove } from "./rowmove.js";
 import { CTL_BOX_H, CTL_R, CTL_TEXT, TEXT_CTL_W } from "./chrome.js";
 
 // The list's scroll and a strip's slide: native springs on pixel properties (contract: epsilon 0.5).
-export const SCROLL_SPRING = Object.freeze({ response: 300, damping: 1, epsilon: 0.5 });
+// ((FIXF-1, item 2) The scroll's response the closest a damping 1 spring comes to layout3's ease (tau 0.16 s): 418 ms,
+// within 9.9% of the way at every moment (300 ms was 21.6% ahead).)
+export const SCROLL_SPRING = Object.freeze({ response: 418, damping: 1, epsilon: 0.5 });
 export const SLIDE_SPRING = Object.freeze({ response: 250, damping: 1, epsilon: 0.5 });
 // A slid-out Inspector's fill lets this much of the tree through (84% opaque), Tint's wash over it (6% white).
 export const OVERLAY_SEE = 0.16, OVERLAY_WASH = "#ffffff0f";
@@ -39,12 +41,12 @@ export const WHEEL_PX = 1;
 // The rows built around the view: this many views above and below it (rebuilt when the scroll leaves them).
 export const BUILT_VIEWS = 1, BUILT_MOST = 700;
 // ((FRAMES-B1, cut 2) The dot grid's reach: how long the scroll's spring takes to rest, at the most (ms: SCROLL_SPRING
-// rests from 100,000 px off in under 0.95 s), and the scrolls kept to tell it.)
+// rests from 100,000 px off in under 1.1 s), and the scrolls kept to tell it.)
 export const GRID_SETTLE_MS = 1500, GRID_SEEN_MOST = 64;
 // ((FRAMES-B2, cut 1) The rows drawn whole: those whose way can meet the view wherever the list's layer can be until the
 // rows are drawn again, FULL_SPARE rows more above and below; the rest of what's built drawn as their moving divs only
 // (treedraw.js listRows). How long the layer's spring takes to rest at the most (as the grid's reach: SCROLL_SPRING rests
-// from 100,000 px off in under 0.95 s), and the scrolls kept to tell where it can be.)
+// from 100,000 px off in under 1.1 s), and the scrolls kept to tell where it can be.)
 export const FULL_SPARE = 3, ROWS_SETTLE_MS = 1500, ROWS_SEEN_MOST = 64;
 // The process strip: one dot per live process, this far apart, under its count (s32 proc_strip_at).
 export const DOT_STEP = 24, DOT_TOP = 72, DOT_R = 5.5, HALO_R = 11;
@@ -244,7 +246,9 @@ export class List {
   /** monitor.followTo(key): the least scroll that shows the row (a row in a busy row's pocket: that row), at most once
    * every 0.8 s (a later call kept and tried then: one timer), none while the owner's scroll waits. */
   followTo(key, cx) {
-    const P = this.places(), p = P.at.get(key);
+    // ((FIXF-1, item 2) A row not placed yet (its ripple came first): its nearest placed folder, as layout3's target_row
+    // (the root never: follow keeps away from it).)
+    const P = this.places(), p = P.at.get(key) ?? this.placedAbove(key, P);
     if (!p) return false;
     const host = p.pocket != null ? P.at.get(p.pocket) ?? p : p, G = this.geo();
     const moved = this.scroll.follow(host, G.tree.h, G.rowH, Date.now(), key);
@@ -255,6 +259,18 @@ export class List {
     }
     if (this.scroll.waits !== this.waitDrawn) this.redraw(cx);
     return moved;
+  }
+  // ((FIXF-1, item 2) Row KEY's nearest folder placed in P (its layout's parents, else its path's), never the root: null.)
+  placedAbove(key, P) {
+    const R = this.m.L?.row, pin = this.pinned();
+    for (let k = R?.get(key)?.parent ?? null, i = 0; k != null && i < 64; k = R?.get(k)?.parent ?? null, i++) if (k !== pin && P.at.has(k)) return P.at.get(k);
+    for (let q = String(key), i = 0; i < 64; i++) {
+      const j = q.lastIndexOf("/", q.length - 2);
+      if (j <= 0) return null;
+      q = q.slice(0, j);
+      for (const k of [q, `${q}/`]) if (k !== pin && P.at.has(k)) return P.at.get(k);
+    }
+    return null;
   }
   // The scroll changed: the map area drawn again (the layer's top glides there), the rows rebuilt when the view has left
   // what was built, the flow's layers (drawn at rowBox's places), the light, what's under the pointer.
@@ -574,7 +590,9 @@ export class List {
       .on_mouse_move((e, cx) => this.move(e, cx))
       .on_hover((on, cx) => { if (!on) this.left(cx); })
       .on_scroll_wheel((e, cx) => this.wheel(e, cx));
-    if (W > 0 && H > 0) el = el.children(edgesEl(W, H)).child(this.gridLayer(G, s));
+    // ((FIXF-1, item 4) No darker edges under the tree (the free map's, verify #30): the videos' background is even, the
+    // edges' gradients drew a lighter band across the tree's middle (VR6 N7).)
+    if (W > 0 && H > 0) el = el.child(this.gridLayer(G, s));
     if (L?.mode === "tree" && part?.world) {
       const layer = div().id("list-rows").absolute().left(0).top(-s).spring("top", SCROLL_SPRING).w(W).h(Math.max(P.height, G.tree.h) + G.tree.h)
         .child(part.world);

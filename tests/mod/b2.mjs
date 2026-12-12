@@ -4635,7 +4635,7 @@ if (on()) {
 
 // ---- 55. (verify #30's still grid, #129's colour and #131's levels, on the tree: section 45 has the stars' layers, loops
 // ---- and pairs) the dot grid behind the tree: one path of dashed 2.2 px dots in #1d3026 at full, 26 px apart, its rows
-// ---- over the whole of its box, under the rows, with the darker edges (four gradients, dark to clear, one an edge);
+// ---- over the whole of its box, under the rows, ((FIXF-1) no darker edges: the videos' background is even);
 // ---- with moving dots the still grid as it is and over it the stars, far brighter than the still dots, each layer's
 // ---- level moved on its div alone; the levels Herdr draws from those loops never pop, every layer goes out and lights,
 // ---- and the field never blinks as a whole. (Not moved: #30's pan and zoom of the free map; #131's presets and Slide
@@ -4661,11 +4661,11 @@ if (on()) {
   const scroll = w.byId("map-scroll"), T = m.geo.tree;
   assert(w.ancestors(g, w.tree()).includes(scroll) && gw >= T.w - 1e-6, `behind the tree's list, as wide as its viewport (${gw} for ${T.w})`);
   const kids = scroll.kidsResolved.map(k => S.idOf(k) ?? k.kind);
-  assert.deepEqual(kids.slice(0, 6), ["path", "path", "path", "path", "list-grid", "list-view"], `the darker edges first, the grid over them, then the rows (${kids.slice(0, 6)})`);
+  // ((FIXF-1, item 4) Re-aimed to the round 2b videos: their background is even under the tree (VR6 N7: the free map's
+  // darker edges, verify #30's, drew a lighter band across its middle), so the grid first, then the rows, no edges.)
+  assert.deepEqual(kids.slice(0, 2), ["list-grid", "list-view"], `the grid first, then the rows (${kids.slice(0, 4)})`);
   const strips = scroll.kidsResolved.filter(n => n.kind === "path" && opv(n, "path")?.kind === "fill" && paintOf(n)?.kind === "linear");
-  assert.equal(strips.length, 4, "the darker edges: four strips");
-  for (const s of strips) { const bg = paintOf(s); assert(bg.from.color === "#00000038" && bg.to.color === "#00000000", "dark to clear"); }
-  assert.deepEqual(strips.map(s => paintOf(s).angle).sort((a, b) => a - b), [0, 90, 180, 270], "one for each edge");
+  assert.equal(strips.length, 0, "no darker edges under the tree (the videos' even background)");
   const still0 = sigOfGrid(g);
   // Moving dots on: the still grid as it is, the stars over it, far brighter.
   w.core.settings.grid_motion = true;
@@ -4709,7 +4709,7 @@ if (on()) {
     assert(maxTotal - minTotal <= 0.05 && minTop >= 0.5, `from ${start}: the field never blinks as a whole (${minTotal.toFixed(2)} to ${maxTotal.toFixed(2)}, the brightest at least ${minTop.toFixed(2)})`);
   }
   noErrors(w);
-  pass("(verify #30's still grid, #129's colour and #131's levels, on the tree) the dot grid behind the tree's list: one path of 2.2 px dots in #1d3026 at full, 26 px apart, over the whole of its box, under the rows, with the darker edges (four, dark to clear, one an edge); with moving dots the still grid as it is, the stars over it and under the rows far brighter, each layer's level moved on its div alone; the levels Herdr draws never pop, every layer goes out and lights, the field never blinks as a whole");
+  pass("(verify #30's still grid, #129's colour and #131's levels, on the tree) the dot grid behind the tree's list: one path of 2.2 px dots in #1d3026 at full, 26 px apart, over the whole of its box, under the rows, no darker edges (the videos' even background); with moving dots the still grid as it is, the stars over it and under the rows far brighter, each layer's level moved on its div alone; the levels Herdr draws never pop, every layer goes out and lights, the field never blinks as a whole");
 }
 
 // ---- 56. (verify #79's b half, on the tree: Classic is no tree preset) Esc while a preset's name is typed cancels the
