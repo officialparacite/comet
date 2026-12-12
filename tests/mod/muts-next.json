@@ -50,8 +50,8 @@
  [
   "X10 the Try switches not handed to the visible set",
   "main.js",
-  "vis = this.filters.visible(pic, base, T);",
-  "vis = this.filters.visible(pic, base, null);"
+  ": this.filters.visible(pic, base, T);",
+  ": this.filters.visible(pic, base, null);"
  ],
  [
   "X12 the settings read for a copy that asks nothing",

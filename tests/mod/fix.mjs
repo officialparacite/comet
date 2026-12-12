@@ -279,3 +279,101 @@ if (on(5)) {
   noErrors(w);
   pass(`(5) a busy row's hover list (${n} entries) fades them over its top and bottom ${F} px while entries lie past an edge: gradient strips in the box's colour over the entries, under the bar; none at rest at the top`);
 }
+
+// ---- 6. the process Inspector's wheels (its comet list, its history half) are gestures, as the files Inspector's: a
+// picture coming meanwhile waits until they settle; a folder's listing arriving and the search pass's end laid out in
+// stages when the latest layout was heavy (as a timer's relayout: relaySoon), the pass's end with the set it made (no
+// second pass); the clicks and keys that ask for them laid out at once
+if (on(6)) {
+  const ST = await import(modFile("stage"));
+  const w = await treeWorld({ pics: [crowd(T0, 4, 5, 1)], history: 300 }), m = w.monitor();
+  const step = async (n = 1) => { for (let i = 0; i < n; i++) { await S.advance(1); await S.settle(); } };
+  const wheelOn = id => { const n = w.byId(id); assert(n?.handlers?.on_scroll_wheel, `(the ${id} part drawn, with its wheel)`); w.fire(n, "on_scroll_wheel", { delta: { x: 0, y: -3 }, modifiers: {} }); };
+  // (a) Each wheel a gesture until it settles (SCROLL_SETTLE_MS after its last step): a picture meanwhile held, then taken.
+  assert(m.D?.kind === "space" && m.D.list && m.D.hist?.length === 5, `(the process Inspector lists the comets and 5 ended ones: ${m.D?.kind}, ${m.D?.hist?.length})`);
+  for (const [id, what] of [["insp-list", "comet list"], ["insp-hist", "history half"]]) {
+    await w.frame(400);
+    assert(!m.gesture(), `(no gesture going on before the wheel over ${id})`);
+    wheelOn(id);
+    assert(m.gesture() && m.gestureLeft() > ST.SCROLL_SETTLE_MS - 10, `a wheel over the process Inspector's ${what} is a gesture (${m.gestureLeft()} ms left)`);
+    const seq = m.pic.seq;
+    w.core.push(crowd(m.now() + 50, 4, 5, seq + 1, true));
+    await w.frame(); await w.frame(20);
+    assert(m.pic.seq === seq && m.held?.pic.seq === seq + 1, `a picture during the wheel over the ${what} waits (drawn ${m.pic.seq}, held ${m.held?.pic.seq})`);
+    for (let k = 0; k < 40 && m.pic.seq === seq; k++) await w.frame(10);
+    assert(m.pic.seq === seq + 1 && !m.gesture(), `the picture taken once the ${what}'s wheel settled (${m.pic.seq})`);
+  }
+  // (Every layout from here on counted, and heavy: the latest layout's wall time 100 ms, as a big space's in Herdr's engine.)
+  const rl = m.relayout, rc = m.relayCommit, tl = m.treeLay, log = [], lays = [];
+  let heavy = true;
+  m.relayout = function (V) { log.push(["at once", V]); const r = rl.call(this, V); if (heavy) this.layWas = 100; return r; };
+  m.relayCommit = function (St, cx) { log.push(["staged", St.vis]); const r = rc.call(this, St, cx); if (heavy) this.layWas = 100; return r; };
+  m.treeLay = function (pic, now, T, vis, cx) { lays.push(vis); return tl.call(this, pic, now, T, vis, cx); };
+  m.layWas = 100;
+  const said = () => JSON.stringify(log.map(x => x[0]));
+  // (b) A folder closed and opened by hand: each click laid out at once; its listing's arrival in stages, its entries shown.
+  // (The fake engine's home the pictures' own: ~/w/sp is no other user's home to it.)
+  w.core.home = HOME;
+  w.core.dirs[`${SPF}/src`] = [{ name: "never.rs", dir: false }, { name: "bin", dir: true }];
+  assert(m.L.row.get("src")?.kind === "dir" && m.L.row.get("src").open, "(src/ open, live)");
+  S.call(w.root, "event", cx => { m.toggleRow(m.L.row.get("src"), cx); m.toggleRow(m.L.row.get("src"), cx); });
+  assert(log.length === 2 && log.every(x => x[0] === "at once"), `the two clicks laid out at once (${said()})`);
+  log.length = 0;
+  await S.settle();
+  assert(w.core.lsCalls.at(-1) === `${SPF}/src`, `(ls asked: ${w.core.lsCalls})`);
+  assert(log.length === 0 && m.staging, `its listing's arrival: nothing laid out at once, a relayout in stages begun (${said()}, staging ${m.staging})`);
+  for (let i = 0; i < 40 && m.staging; i++) await step();
+  assert(log.length === 1 && log[0][0] === "staged" && m.L.row.get("src/never.rs")?.listed && m.L.row.get("src/bin")?.listed, `then its entries shown by the staged relayout's commit (${said()}; ${m.L.rows.map(r => r.key).join(" ")})`);
+  // (c) A key in the search bar laid out at once; a pass going on (as rx.js leaves one past its budget) ending at a tick:
+  // laid out in stages with the set it made, no second pass.
+  const F = m.filters, fv = F.visible, passes = [];
+  F.visible = function (...a) { passes.push(a[3] === true ? "tick" : "afresh"); return fv.apply(this, a); };
+  log.length = 0;
+  S.call(w.root, "event", cx => F.setText("run1", cx));
+  assert(log.length === 1 && log[0][0] === "at once", `a key in the search bar laid out at once (${said()})`);
+  const going = () => { F.going = { find: F.good, space: m.space.id, passes: 1 }; log.length = 0; passes.length = 0; lays.length = 0; };
+  going();
+  S.call(w.root, "event", cx => F.tick(cx));
+  const V = F.last, St = m.stage;
+  assert(passes.join() === "tick" && log.length === 0 && m.staging && St?.relay && V?.matches === 1 && !F.going, `the pass's end: one pass (${passes}), nothing laid out at once (${said()}), a relayout in stages begun (${m.staging}; ${V?.matches} matching)`);
+  // (A timer's relayout wanted between two of its stages: begun again, with the pass's set still.)
+  await step();
+  S.call(w.root, "event", cx => m.relaySoon(cx));
+  for (let i = 0; i < 40 && m.staging; i++) await step();
+  assert(St.restarts >= 1 && passes.join() === "tick" && log.length === 1 && log[0][0] === "staged" && log[0][1] === V && lays.at(-1) === V,
+    `laid out in stages with the pass's set, begun again by a timer's relayout, no second pass (${St.restarts} restarts; ${passes}; ${said()}; the tree's set the pass's: ${lays.at(-1) === V})`);
+  assert(F.last === V, "(the filters' set still the pass's)");
+  // (A set handed while a staged relayout goes on (relaySoon's VIS): its new beginning lays out with that set.)
+  log.length = 0; passes.length = 0; lays.length = 0;
+  S.call(w.root, "event", cx => m.relaySoon(cx));
+  await step();
+  const V2 = F.visible(m.pic, m.now(), m.T);
+  passes.length = 0;
+  S.call(w.root, "event", cx => m.relaySoon(cx, ST.RELAY_WHAT, V2));
+  for (let i = 0; i < 40 && m.staging; i++) await step();
+  assert(passes.length === 0 && log.length === 1 && log[0][1] === V2 && lays.at(-1) === V2, `a set handed during a staged relayout: laid out with it, no pass (${passes}; ${said()})`);
+  // (A set handed to a relayout whose task begins later (Herdr may start a task after the turn that spawned it), a layout
+  // made at once meanwhile (a click, a key): the staged one makes its own set then, not the older one.)
+  log.length = 0;
+  let later = null;
+  const V3 = F.visible(m.pic, m.now(), m.T);
+  passes.length = 0;
+  S.call(w.root, "event", cx => { const c = Object.create(cx); c.spawn = fn => { later = fn; return { cancel() {} }; }; m.relaySoon(c, ST.RELAY_WHAT, V3); });
+  assert(later && m.staging && m.relayWant?.vis === V3, "(a relayout with its set wanted, its task not begun)");
+  S.call(w.root, "event", cx => m.relaySoon(cx));
+  assert(m.relayWant?.vis === V3, "a timer's relayout wanted too before that task began: the set kept");
+  S.call(w.root, "event", () => m.relayout());
+  S.call(w.root, "event", cx => cx.spawn(later));
+  for (let i = 0; i < 40 && m.staging; i++) await step();
+  assert(log.length === 2 && log[1][0] === "staged" && log[1][1] !== V3 && passes.length === 2, `a layout made at once before the staged one's task began: that one made its own set (${said()}; ${passes})`);
+  // (Light work: the pass's end laid out at once with its set; no task to run the stages in: at once with it too.)
+  heavy = false; m.layWas = 0; going();
+  S.call(w.root, "event", cx => F.tick(cx));
+  assert(passes.join() === "tick" && log.length === 1 && log[0][0] === "at once" && log[0][1] === F.last && !m.staging, `light: the pass's end laid out at once with its set (${passes}; ${said()})`);
+  heavy = true; m.layWas = 100; going();
+  S.call(w.root, "event", cx => { const c = Object.create(cx); c.spawn = () => { throw new Error("no task now"); }; F.tick(c); });
+  assert(passes.join() === "tick" && log.length === 1 && log[0][0] === "at once" && log[0][1] === F.last && !m.staging && !m.relayWant, `no task to run the stages in: at once with its set (${passes}; ${said()})`);
+  m.relayout = rl; m.relayCommit = rc; m.treeLay = tl; F.visible = fv;
+  noErrors(w);
+  pass("(6) the process Inspector's comet list's and history half's wheels are gestures (a picture meanwhile waits until they settle); with the latest layout heavy a folder's listing arriving and the search pass's end are laid out in stages, the pass's end with the set it made (no second pass, kept through a timer's relayout beginning it again), light or with no task at once with it; the clicks and the key at once");
+}

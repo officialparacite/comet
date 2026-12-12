@@ -3410,7 +3410,8 @@ if (run123) {
   B2.seq += 1; B2.at += 1000;
   B2.procs.unshift({ ...JSON.parse(JSON.stringify(first)), id: `9999@${B.at - 30000}`, pid: 9999, started: B.at - 30000, running: true, ended: null });
   w.core.push(B2);
-  await w.frame(); await w.frame(20);
+  // ((FIX, item 6) A wheel over the comet list is a gesture: the picture waits until it settles, 150 ms after its last step.)
+  await w.frame(); await w.frame(200);
   assert.equal(m.D.procs.length, 301, "the new comet listed");
   assert(m.D.procs[0].id === `9999@${B.at - 30000}` && near(m.D.list.top, top0 + STEP, 1e-9) && JSON.stringify(inView().map(([p]) => p.id)) === JSON.stringify(ids0), `a comet coming in above: the rows in view kept (${top0} -> ${m.D.list.top})`);
   // At the very top the list stays at the top: the new one shows.
@@ -3419,7 +3420,7 @@ if (run123) {
   B3.seq += 1; B3.at += 1000;
   B3.procs.unshift({ ...JSON.parse(JSON.stringify(first)), id: `9998@${B.at - 40000}`, pid: 9998, started: B.at - 40000, running: true, ended: null });
   w.core.push(B3);
-  await w.frame(); await w.frame(20);
+  await w.frame(); await w.frame(200);
   assert(m.D.list.top === 0 && built()[0] === `9998@${B.at - 40000}`, "at the top: the new comet shows at the top");
   // Another space: its list from the top.
   await wheel(-900);

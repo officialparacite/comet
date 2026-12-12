@@ -27,5 +27,20 @@
  ["FIX-26 (5) the top fade at rest too", "treedraw.js", "  if (s > 0.5) kids.push(fadeStrip(", "  if (s > -1) kids.push(fadeStrip("],
  ["FIX-27 (5) the fade clear at the edge (the gradient the wrong way)", "treedraw.js", "Background.stop(alpha(POPOVER, 0.97), 0), Background.stop(alpha(POPOVER, 0), 100)", "Background.stop(alpha(POPOVER, 0), 0), Background.stop(alpha(POPOVER, 0.97), 100)"],
  ["FIX-28 (5) the fade 20 px deep", "treedraw.js", "export const POCKET_FADE = 10;", "export const POCKET_FADE = 20;"],
- ["FIX-29 (5) the fade over the bar", "treedraw.js", "  if (B) kids.push(div().id(\"list-pocket-bar\")", "  if (B) kids.unshift(div().id(\"list-pocket-bar\")"]
+ ["FIX-29 (5) the fade over the bar", "treedraw.js", "  if (B) kids.push(div().id(\"list-pocket-bar\")", "  if (B) kids.unshift(div().id(\"list-pocket-bar\")"],
+ ["FIX-30 (6) the comet list's wheel no gesture", "main.js", "    this.wheelAt = Date.now();\n    const W = listWindow(D.procs.length, D.list.h", "    const W = listWindow(D.procs.length, D.list.h"],
+ ["FIX-31 (6) the process Inspector's history half's wheel no gesture (the files Inspector's alone, as before)", "main.js", "    this.wheelAt = Date.now();\n    const N = halfWindow(", "    if (which === \"files\") this.wheelAt = Date.now();\n    const N = halfWindow("],
+ ["FIX-32 (6) a listing's arrival laid out at once again", "main.js", "if (this.pic && (this.space?.id ?? null) === sid) this.relaySoon(cx, { map: true, insp: true, hint: true });", "if (this.pic && (this.space?.id ?? null) === sid) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }"],
+ ["FIX-33 (6) the search pass's end laid out at once again", "filter.js", "    m.relaySoon(cx, { top: true, map: true, insp: true, hint: true }, V);", "    m.relayout(V); m.refresh({ top: true, map: true, insp: true, hint: true }, cx);"],
+ ["FIX-34 (6) the pass's end staged without its set (a second pass)", "filter.js", "    m.relaySoon(cx, { top: true, map: true, insp: true, hint: true }, V);", "    m.relaySoon(cx, { top: true, map: true, insp: true, hint: true });"],
+ ["FIX-35 (6) the visible stage ignores a set handed", "main.js", "St.vis = St.given !== undefined ? St.given : this.filters.visible(pic, base, T);", "St.vis = this.filters.visible(pic, base, T);"],
+ ["FIX-36 (6) light: laid out at once without the set (a second pass)", "main.js", "(this.layWas ?? 0) < STAGE_WORK_MS) { this.relayout(vis);", "(this.layWas ?? 0) < STAGE_WORK_MS) { this.relayout();"],
+ ["FIX-37 (6) no task: at once without the set", "main.js", "this.relayWant = null; this.relayout(vis); this.refresh(what, cx); }", "this.relayWant = null; this.relayout(); this.refresh(what, cx); }"],
+ ["FIX-38 (6) the set not handed to the staged relayout", "main.js", "    if (R.vis !== undefined) St.given = R.vis;\n", ""],
+ ["FIX-39 (6) a staged relayout begun again by a timer's drops the set", "main.js", "if (this.relayWant.vis !== undefined) St.given = this.relayWant.vis; ", "St.given = this.relayWant.vis; "],
+ ["FIX-40 (6) a set handed during a staged relayout ignored", "main.js", "if (this.relayWant.vis !== undefined) St.given = this.relayWant.vis; ", ""],
+ ["FIX-41 (6) a second ask before the task begins forgets the set", "main.js", "vis: vis !== undefined ? vis : this.relayWant?.vis };", "vis };"],
+ ["FIX-42 (6) a layout made at once keeps an older set handed", "main.js", "    if (this.relayWant) this.relayWant.vis = undefined;\n", ""],
+ ["FIX-43 (6) a click on a folder staged", "main.js", "    this.treeList(r, cx);\n    this.relayout();", "    this.treeList(r, cx);\n    this.relaySoon(cx);"],
+ ["FIX-44 (6) a key in the search bar staged", "filter.js", "    m.canvas?.reaim?.();\n    m.relayout();\n    m.refresh({ top: true, map: true, insp: true, hint: true }, cx);\n    if (words)", "    m.canvas?.reaim?.();\n    m.relaySoon(cx, { top: true, map: true, insp: true, hint: true });\n    if (words)"]
 ]

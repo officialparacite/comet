@@ -708,14 +708,16 @@ export class Monitor {
   // picture or no task to run them in: at once as before (relayout() and WHAT's refresh, in this turn). While a staged job
   // goes on it's wanted (relayWant): a picture being taken takes it in (picStaged), a relayout being made begins again
   // with it (relayStaged); else it's a job of its own.)
-  relaySoon(cx, what = RELAY_WHAT) {
-    if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { this.relayout(); this.refresh(what, cx); return; }
-    this.relayWant = { what: whatOf(this.relayWant?.what, what), by: null };
+  // ((FIX, item 6) VIS: the visible set to lay it out with (the search pass's end hands its finished set: a visible stage
+  // made afresh would run the whole pass again), kept through a staged relayout's new beginnings.)
+  relaySoon(cx, what = RELAY_WHAT, vis = undefined) {
+    if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { this.relayout(vis); this.refresh(what, cx); return; }
+    this.relayWant = { what: whatOf(this.relayWant?.what, what), by: null, vis: vis !== undefined ? vis : this.relayWant?.vis };
     if (this.staging) return;
     this.staging = true;
     // (A task that can't be started leaves nothing staging: the relayout made at once instead.)
     try { cx.spawn(async cx => this.stagedJobs({ relay: true }, cx)); }
-    catch (err) { this.staging = false; this.relayWant = null; this.relayout(); this.refresh(what, cx); }
+    catch (err) { this.staging = false; this.relayWant = null; this.relayout(vis); this.refresh(what, cx); }
   }
   // ((S2C) The drawn picture laid out again in stages, each on its own turn (the job relaySoon wants): the visible set, the
   // tree from a copy of the drawn rows, the history, the files Inspector's rows, the chips' counts (stageRun, as a
@@ -728,11 +730,12 @@ export class Monitor {
     this.relayWant = null;
     if (!R || !this.pic) return;
     const St = this.relayBegin(R.what);
+    if (R.vis !== undefined) St.given = R.vis;
     this.stage = St;
     for (let i = 0; i <= STAGES.length; i++) {
       await this.stageGap(St, cx);
       if (St.dead) return;
-      if (this.relayWant) { St.what = whatOf(St.what, this.relayWant.what); this.relayWant = null; this.stageAgain(St); St.base = this.now(); i = -1; continue; }
+      if (this.relayWant) { St.what = whatOf(St.what, this.relayWant.what); if (this.relayWant.vis !== undefined) St.given = this.relayWant.vis; this.relayWant = null; this.stageAgain(St); St.base = this.now(); i = -1; continue; }
       if (St.again) { this.refresh(St.what, cx); return; }
       if (i === STAGES.length) this.relayCommit(St, cx); else this.stageRun(St, STAGES[i], cx);
       if (St.repeat) { St.repeat = false; i--; }
@@ -814,7 +817,7 @@ export class Monitor {
         // pass going on or done, or a pattern refused), and the bar is drawn again then.)
         St.bar = JSON.stringify(this.filters.bar());
         hues.take(pic, base, T);
-        St.vis = this.filters.visible(pic, base, T);
+        St.vis = St.given !== undefined ? St.given : this.filters.visible(pic, base, T);
         St.hues = hues;
       } else if (name === "tree") {
         const T = this.T;
@@ -965,6 +968,9 @@ export class Monitor {
     // ((S2A) A picture taken in stages meanwhile: this relayout is the drawn picture's, as before, and the staged one's
     // stages begin again from what it changed (takeStaged).)
     if (this.stage) this.stage.again = true;
+    // ((FIX, item 6) A set handed to a staged relayout not begun yet (relaySoon's VIS) is older than this layout's: let
+    // go, so that relayout makes its own.)
+    if (this.relayWant) this.relayWant.vis = undefined;
     if (!this.pic) { this.L = null; return; }
     // ((R2F-d) The layout's whole work on the safety limit's clock too (a timer's, a setting's, a pass's): (S2A) its turn
     // in the share of the last 2 s (safeTurn).)
@@ -1090,7 +1096,8 @@ export class Monitor {
   paceLeft() { return this.paceOn && Number.isFinite(this.paceFrom) ? Math.max(0, this.paceFrom + this.paceMs() - Date.now()) : 0; }
   // ((S2A, B2-Y's finding) A gesture going on: the free map's (a drag, the Inspector's edge, a wheel or pinch step within
   // HOLD_MS: canvas.js busy) or a scroll of the list (a wheel over it within SCROLL_SETTLE_MS: the list's own scroll, a
-  // busy row's hover list; (S2C) or over the files Inspector: its list, its history half, wheelAt). The heavy passes wait
+  // busy row's hover list; (S2C) or over the files Inspector: its list, its history half; (FIX) or over the process
+  // Inspector: its comet list, its history half; wheelAt). The heavy passes wait
   // for its end (a picture's stages, the search's pass, a timer's relayout):
   // gestureLeft, the ms until it may have ended (0: none).)
   gestureLeft() {
@@ -1141,7 +1148,9 @@ export class Monitor {
       const ans = a.ok && a.answer.kind === "ls" ? a.answer : null;
       got.set(r.key, { entries: Array.isArray(ans?.entries) ? ans.entries : [], why: ans ? ans.why ?? null : a.message ?? null, more: Number(ans?.more) || 0 });
       if (ans?.why) this.say(`${shown(r.name)} ${ans.why}`, cx);
-      if (this.pic && (this.space?.id ?? null) === sid) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }
+      // ((FIX, item 6) Its arrival laid out in stages when the latest layout was heavy (relaySoon, as a timer's); the click
+      // that opened it was laid out at once (toggleRow).)
+      if (this.pic && (this.space?.id ?? null) === sid) this.relaySoon(cx, { map: true, insp: true, hint: true });
     });
   }
   // ((T2b, E8) The space an ls of row R goes with (--space): the space whose folder holds R's place (the deepest: an
@@ -3183,8 +3192,9 @@ export class Monitor {
     cx.stop_propagation();
     const dy = fin(e?.delta?.y), D = which === "procs" ? this.D : this.F, rows = D?.hist ?? [], W = D?.hlist;
     if (!dy || !W || !rows.length) return;
-    // ((S2C) The files Inspector's history half's wheel is that Inspector's too: a gesture until it settles (filesWheel).)
-    if (which === "files") this.wheelAt = Date.now();
+    // ((S2C, FIX item 6) A history half's wheel, the files Inspector's or the process Inspector's, is that Inspector's too:
+    // a gesture until it settles (filesWheel).)
+    this.wheelAt = Date.now();
     const N = halfWindow(rows.length, W.h, W.top - dy / (this.zoom || 1), true);
     if (N.top === W.top) return;
     D.hlist = N;
@@ -3747,6 +3757,8 @@ export class Monitor {
     if (D?.kind !== "space" || !D.list) return;
     const dy = fin(e?.delta?.y);
     if (!dy) return;
+    // ((FIX, item 6) A wheel over the process Inspector's comet list is a gesture until it settles, as the files Inspector's.)
+    this.wheelAt = Date.now();
     const W = listWindow(D.procs.length, D.list.h, D.list.top - dy / (this.zoom || 1));
     if (W.top === D.list.top) return;
     D.list = W;

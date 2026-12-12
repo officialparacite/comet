@@ -227,8 +227,9 @@ export class Filters {
     if (this.going && this.going.find === g.find) { this.goOn(cx); return; }
     // ((FW1) The pass's set may show other comets: follow takes the first of them at once when it does.)
     m.canvas?.reaim?.();
-    m.relayout(V);
-    m.refresh({ top: true, map: true, insp: true, hint: true }, cx);
+    // ((FIX, item 6) Laid out with its set in stages when the latest layout was heavy, as a timer's relayout (main.js
+    // relaySoon); a click or a key stays at once.)
+    m.relaySoon(cx, { top: true, map: true, insp: true, hint: true }, V);
   }
   // A change: laid out again, kept, and said. (While typing it's kept as the bar is left: each write of shared state
   // redraws every mod.)
