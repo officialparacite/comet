@@ -280,5 +280,53 @@
   "history.js",
   "  for (const h of del) { let i = place(out, h); if (out[i] !== h) i = out.indexOf(h); if (i >= 0) out.splice(i, 1); }",
   "  for (const h of del) { const i = place(out, h); if (out[i] === h) out.splice(i + 1, 1); }"
+ ],
+ [
+  "S2B-49 the files rows' changed entries kept (moved from muts-s2b by M8: quickRows runs when deltaRows refuses (held trees, gaps); s3.mjs kills it)",
+  "files.js",
+  " && !(fresh && t.lc === log.n) && (!came || known(w))) { w.g = gen; continue; }",
+  " && (!came || known(w))) { w.g = gen; continue; }"
+ ],
+ [
+  "S2B-50 the files rows after a process left (moved from muts-s2b by M8: quickRows runs when deltaRows refuses (held trees, gaps); s3.mjs kills it)",
+  "files.js",
+  "const huesKept = (was, now) => { if (was === null || was === undefined) return false; for (const [id, c] of was) if (now.get(id) !== c) return false; return true; };",
+  "const huesKept = (was, now) => was !== null && was !== undefined;"
+ ],
+ [
+  "S2B-52 the files rows' gone ones kept (moved from muts-s2b by M8: quickRows runs when deltaRows refuses (held trees, gaps); s3.mjs kills it)",
+  "files.js",
+  "else if (w.g !== gen && w.s !== gen && rows.get(C.out[i].path) === w) rows.delete(C.out[i].path); }",
+  "}"
+ ],
+ [
+  "S2B-53 the files rows after an alert came (moved from muts-s2b by M8: quickRows runs when deltaRows refuses (held trees, gaps); s3.mjs kills it)",
+  "files.js",
+  " || C.ak !== alertsKey(pic)) return null;",
+  ") return null;"
+ ],
+ [
+  "S2B-54 the files rows' row moved to another row kept (moved from muts-s2b by M8: quickRows runs when deltaRows refuses (held trees, gaps); s3.mjs kills it)",
+  "files.js",
+  "    if (w !== undefined && w.row.key === r.key && !(fresh",
+  "    if (w !== undefined && !(fresh"
+ ],
+ [
+  "S2B-55 the files rows' new ones out of order (moved from muts-s2b by M8: quickRows runs when deltaRows refuses (held trees, gaps); s3.mjs kills it)",
+  "files.js",
+  "  made.sort((a, b) => filesOrder(a.row, b.row));\n  const all = new Array(kept.length + made.length);",
+  "  made.reverse();\n  const all = new Array(kept.length + made.length);"
+ ],
+ [
+  "S2B-56 a copy of the cache writes into the one it was copied from (moved from muts-s2b by M8: quickRows runs when deltaRows refuses (held trees, gaps); s3.mjs kills it)",
+  "files.js",
+  "  if (C.rowsOwner !== C) { C.rows = new Map(C.rows); C.rowsOwner = C; }\n  const T = log.recs, rows = C.rows, fresh",
+  "  const T = log.recs, rows = C.rows, fresh"
+ ],
+ [
+  "S2B-57 a row made again in its old record (moved from muts-s2b by M8: quickRows runs when deltaRows refuses (held trees, gaps); s3.mjs kills it)",
+  "files.js",
+  "    if (w !== undefined) w.s = gen;\n    const x = { row, e, g: gen };",
+  "    if (w !== undefined) { w.row = row; w.e = e; }\n    const x = w ?? { row, e, g: gen };"
  ]
 ]
