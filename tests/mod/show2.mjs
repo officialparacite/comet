@@ -285,4 +285,78 @@ if (on(5)) {
   pass(`5: the lost row's words name History's three caps: "${mod.halves.lostWords(n)}"`);
 }
 
+// ---- 7. A Show row on that can't act here ---------------------------------------------------------------------------
+// (Comet's settings window over world W (show.mjs's): opened with PROPS (a section), its parts, a click, a hover's words.)
+async function settingsWin(w, props) {
+  const spec = { props: { role: "settings", at: Date.now(), ...props } };
+  const win = S.open(mod.main.default, spec.props);
+  w.h.copies.get([...w.h.copies.keys()].at(-1)).copy.props = { ...spec.props, overlay: "ov1" };
+  const W = { win, t: null };
+  W.draw = async () => { await S.settle(); S.draw(win); W.t = S.tree(win); return W.t; };
+  W.sid = id => W.t.all.find(n => S.idOf(n) === id);
+  W.click = async id => { const n = W.sid(id); assert(n, `${id} drawn`); w.bubble(n, "on_click", { click_count: 1, modifiers: {} }, W.t); await W.draw(); await W.draw(); await w.frame(); await w.frame(16); await W.draw(); };
+  W.hover = async id => { const n = W.sid(id); assert(n, `${id} drawn`); w.fire(n, "on_hover", true); await W.draw(); return text(W.sid("settings-hint")); };
+  W.on = id => { const n = W.sid(`settings-${id}`); return Boolean(n && n.ops.some(o => o[0] === "bg" && o[1] === LK.AMBER)); };
+  await W.draw(); await W.draw();
+  return W;
+}
+if (on(7)) {
+  const { SHOW_WHY_LINUX } = await import("./fakecore.mjs");
+  const w = await world({ pics: [picture(1, T0, [], [])] });
+  await w.frame(); await w.frame();
+  // (A settings.json from the Mac where Other accounts' programs is on, read on Linux, where it can't act.)
+  w.core.showWhy.others = SHOW_WHY_LINUX;
+  w.core.settings.show.others = true;
+  const W = await settingsWin(w, { section: "show" });
+  assert(W.on("show-others"), "the row draws the file's state: on (a1a2f74: off)");
+  assert(text(W.sid("settings-row-show-others")).includes(SHOW_WHY_LINUX), "its note: why it can't act here");
+  const words = await W.hover("settings-row-show-others");
+  assert(/: on · Click: switch it off \(it can't act here\)/.test(words), `its words: on, the click switches it off (a1a2f74: "off · Click: switch it on"): ${words}`);
+  const k = w.core.calls.length;
+  await W.click("settings-row-show-others");
+  const sent = w.core.calls.slice(k).filter(a => a[0] === "settings" && a[1] === "show");
+  assert.deepEqual(sent.map(a => a.slice(2)), [["others", "off"]], "the click switches it off");
+  await W.draw(); await W.draw();
+  assert(!W.on("show-others"), "off now");
+  const k2 = w.core.calls.length;
+  await W.click("settings-row-show-others");
+  assert(!w.core.calls.slice(k2).some(a => a[0] === "settings" && a[1] === "show"), "and off, it can't be switched on here");
+  noErrors(w);
+  pass("7: a Show row that's on but can't act here (Other accounts' programs on Linux, the file from the Mac) draws on with its note, its words say a click switches it off, the click does; then off, it can't be switched on");
+}
+
+// ---- 8. Each picture its own process objects ------------------------------------------------------------------------
+const CH = await import((await import("./harness.mjs")).modFile("changes"));
+const HU = await import((await import("./harness.mjs")).modFile("hues"));
+if (on(8)) {
+  const { changesSeries } = await import("./fakecore.mjs");
+  const sec = n => T0 + n * 1000;
+  const kiro = proc("1@1/kiro", "kiro", { agent: "kiro", started: T0 - 10_000, at: "src/k.rs", trail: [["src/k.rs", T0 - 9000]], files: [["src/k.rs", 1, T0 - 9000]] });
+  const cargoAt = n => proc("1@1/kiro/cargo", "cargo", { pid: 300, parent: kiro.id, agent: "kiro", started: T0 - 5000, at: `src/c${n}.rs`, trail: [[`src/c${n}.rs`, sec(n) - 500]], files: [[`src/c${n}.rs`, 1, sec(n) - 500]], places: [[`src/c${n}.rs`, "read", sec(n) - 500]], read: n });
+  const filesAt = n => [entry("src/k.rs", kiro.id, "read", T0 - 9000), ...Array.from({ length: n }, (_, i) => entry(`src/c${i + 1}.rs`, "1@1/kiro/cargo", "read", sec(i + 1) - 500))];
+  const pics = [picture(10, sec(1), [kiro, cargoAt(1)], filesAt(1)), picture(11, sec(2), [kiro, cargoAt(2)], filesAt(2))];
+  const X = changesSeries(), sent = pics.map(p => X.build(JSON.parse(JSON.stringify(p)), p.at)), key = CH.unfoldKey([]);
+  const a1 = X.changes(10, 11);
+  assert.deepEqual(a1.procs.set.map(p => p.id), ["1@1/kiro/cargo"], "(kiro unchanged: held, not sent)");
+  const B = new CH.Book(), p0 = B.whole(JSON.parse(JSON.stringify({ ...sent[0], kind: "picture" })), key);
+  // (The drawn picture's hues, as its staging gave them.)
+  const H = new HU.Hues();
+  H.take(p0, sec(1));
+  const k0 = p0.procs.find(p => p.id === kiro.id), hue0 = k0.hue;
+  assert(typeof hue0 === "string", "kiro has its hue in the drawn picture");
+  const p1 = B.apply(JSON.parse(JSON.stringify(a1)), key);
+  assert(p1, `applied (${B.why})`);
+  const k1 = p1.procs.find(p => p.id === kiro.id);
+  assert.notEqual(k1, k0, "kiro, unchanged, is another object in the next picture (a1a2f74: the same held object)");
+  // (The next picture staged with other hues (here: a palette of one, so the newcomer takes it from kiro), and dropped.)
+  const H2 = new HU.Hues(["#123456"]);
+  H2.take(p1, sec(2));
+  assert.equal(k0.hue, hue0, "staging the next picture leaves the drawn picture's hues as they were");
+  assert.deepEqual(Object.keys(k1).filter(x => x !== "hue").sort(), Object.keys(k0).filter(x => x !== "hue").sort(), "the same fields");
+  // (A whole picture: its procs are copies too, not the objects it came with (the Book holds those for the next answer).)
+  const w2 = JSON.parse(JSON.stringify({ ...sent[1], kind: "picture" })), came = [...w2.procs], p2 = B.whole(w2, key);
+  assert(p2.procs.every(x => !came.includes(x)), "a whole picture's procs are its own copies");
+  pass("8: the Book hands each picture its own process objects: staging a newer picture's hues never writes on the drawn picture's");
+}
+
 console.log(`\nshow2.mjs: ${passed} passed`);

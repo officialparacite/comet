@@ -275,8 +275,10 @@ export class Book {
     pic.kind = "picture";
     pic.files = lf.list;
     pic.outside = lo.list;
-    // ((SHOW-M) The procs as the Book holds them, in the whole picture's order.)
-    pic.procs = this.P.list;
+    // ((SHOW-M) The procs as the Book holds them, in the whole picture's order. ((SHOW-M2, the review's finding 9) Each
+    // picture its own objects (shallow copies): staging writes a process's hue on its picture's (hues.js), which must
+    // never land on the drawn picture's while a newer one stages, is restarted or dropped.)
+    pic.procs = this.P.list.map(p => ({ ...p }));
     IDS.set(pic, `${this.id}:${++this.n}`);
     if (!packed && (lf.place || lo.place)) PLACES.set(pic, [lf.place, lo.place]);
     if (!packed && D) {

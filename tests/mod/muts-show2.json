@@ -130,5 +130,29 @@
   "halves.js",
   "History keeps ${num(HIST_PROCS)} processes, ${num(HIST_FILES)} files and ${num(HIST_TOTAL)} paths in all)",
   "History keeps ${num(HIST_PROCS)} processes and ${num(HIST_FILES)} files)"
+ ],
+ [
+  "SM2-25 a Show row on that can't act here drawn off",
+  "settings.js",
+  "type: \"switch\", on, can, act, ...(on && why",
+  "type: \"switch\", on: on && !why, can, act, ...(on && why"
+ ],
+ [
+  "SM2-26 its words don't say it can't act here",
+  "settings.js",
+  "...(on && why ? { verb: \"Click: switch it off (it can't act here)\" } : {})",
+  "...{}"
+ ],
+ [
+  "SM2-27 a row's own words ignored",
+  "settings.js",
+  "r.type === \"switch\" ? r.verb ?? (",
+  "r.type === \"switch\" ? ("
+ ],
+ [
+  "SM2-28 the Book hands its held process objects",
+  "changes.js",
+  "pic.procs = this.P.list.map(p => ({ ...p }));",
+  "pic.procs = this.P.list;"
  ]
 ]

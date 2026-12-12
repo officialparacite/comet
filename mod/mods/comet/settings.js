@@ -431,7 +431,9 @@ export class SettingsWindow {
         if (!can) return;
         this.change(["show", R.key, on ? "off" : "on"], cx);
       };
-      return { id: R.id, title: R.title, about: R.about, cost: R.cost, note: why, cant: why ? "it can't act here" : null, type: "switch", on: on && !why, can, act };
+      // ((SHOW-M2, the review's finding 8) The file's own state drawn: on while settings.json says on (a file shared with a
+      // computer where it can act), with the sentence why it can't act here; its click switches it off, and says so.)
+      return { id: R.id, title: R.title, about: R.about, cost: R.cost, note: why, cant: why ? "it can't act here" : null, type: "switch", on, can, act, ...(on && why ? { verb: "Click: switch it off (it can't act here)" } : {}) };
     });
   }
   // (Part B2) The view settings' rows: each value as the answer gives it (an engine without it: the default, said).
@@ -605,7 +607,7 @@ export class SettingsWindow {
         .child(div().id("settings-trail-value").w(34 * U).text_center().text_size(13 * U).font_weight(600).text_color(FG).child(String(r.value)))
         .child(this.stepper(`settings-trail-more`, ICON.plus, r.value < TRAIL_MAX, cx => r.more(cx), `Trail length: ${r.value} · Click: one more`));
     const state = r.type === "switch" ? (r.on ? "on" : "off") : String(r.value);
-    const verb = r.type === "choice" ? "Click a choice" : r.type === "switch" ? (!r.can ? r.cant ?? "its watcher isn't installed" : r.on ? "Click: switch it off" : "Click: switch it on") : "its \u2212 and + change it";
+    const verb = r.type === "choice" ? "Click a choice" : r.type === "switch" ? r.verb ?? (!r.can ? r.cant ?? "its watcher isn't installed" : r.on ? "Click: switch it off" : "Click: switch it on") : "its \u2212 and + change it";
     const el = h_flex().id(`settings-row-${r.id}`).relative().w_full().gap(14 * U).px(10 * U).py(9 * U).items_center().rounded(3)
       .border_b(1).border_color(BORDER).hover(st => st.bg(HOVER))
       .on_hover(this.said(`settings-row-${r.id}`, `${r.title}: ${state} · ${verb}`, r.type === "switch" || r.type === "choice" ? "click" : "\u2212 +"))
