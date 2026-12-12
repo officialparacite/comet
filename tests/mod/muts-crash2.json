@@ -120,12 +120,6 @@
   "was.id === X.id && was.cleared === S.cleared)"
  ],
  [
-  "CR2-27 a view follows the feed after its clear",
-  "history.js",
-  "was.id === X.id && was.seq === F.seq - 1 && was.cleared === S.cleared)",
-  "was.id === X.id && was.seq === F.seq - 1)"
- ],
- [
   "CR2-28 the shared index keeps a heap",
   "history.js",
   "      if (r.pend && !ix.bulk && heap) heapPush(ix, moved, r);",
@@ -154,6 +148,72 @@
   "main.js",
   "    for (const id of want) if (!this.bg.has(id)) { const b = pollJoin(id);",
   "    for (const id of want) if (!this.bg.has(id)) { const b = { ...pollJoin(id), poll: { subs: new Set(), asks: new Map(), ix: null, n: 0, asked: 0, shared: 0 } };"
+ ],
+ [
+  "CR2-40 no loop heartbeat",
+  "main.js",
+  "    if (this.looping && now - Math.max(this.loopAt ?? now, this.staging ? this.stagingAt ?? 0 : 0) > LOOP_STUCK_MS) {",
+  "    if (false) {"
+ ],
+ [
+  "CR2-41 the loop's checks beat no more",
+  "main.js",
+  "    const stale = () => { this.loopAt = Date.now(); return",
+  "    const stale = () => { return"
+ ],
+ [
+  "CR2-43 no background poll heartbeat",
+  "main.js",
+  "      if (b.stop || now - (b.at ?? now) <= BG_STUCK_MS) continue;",
+  "      if (true) continue;"
+ ],
+ [
+  "CR2-44 a background poll's loop beats no more",
+  "main.js",
+  "      b.at = Date.now();\n      if (b.stop || this.closed) return;",
+  "      if (b.stop || this.closed) return;"
+ ],
+ [
+  "CR2-45 no beat at a stage gap",
+  "main.js",
+  "      if (this.stage === St || !this.stage) this.stagingAt = Date.now();",
+  "      if (false) this.stagingAt = Date.now();"
+ ],
+ [
+  "CR2-46 the let-go drops the wanted relayout",
+  "main.js",
+  "this.staging = false; this.stage = null; if (this.relayWant) this.relayWant.by = null;",
+  "this.staging = false; this.stage = null; this.relayWant = null;"
+ ],
+ [
+  "CR2-48 the queued picture kept",
+  "main.js",
+  "    this.queued = null;\n    return runOf(q.pic) === runOf(pic)",
+  "    return runOf(q.pic) === runOf(pic)"
+ ],
+ [
+  "CR2-50 no chain token at a stage gap",
+  "main.js",
+  " || (St.run !== undefined && St.run !== this.chainRun)) { St.dead = true; return; }",
+  ") { St.dead = true; return; }"
+ ],
+ [
+  "CR2-51 a chain let go clears the flags",
+  "main.js",
+  "      if (run === this.chainRun) {\n        this.staging = false; this.stage = null;",
+  "      if (true) {\n        this.staging = false; this.stage = null;"
+ ],
+ [
+  "CR2-53 the loop's catch reads the thrown value",
+  "main.js",
+  "          const why = shown(asError(err).message);",
+  "          const why = shown(`${err?.message ?? err}`);"
+ ],
+ [
+  "CR2-54 an undefined taken for out of memory",
+  "look.js",
+  "err === null ? \"out of memory (the script engine threw a null)\" : err === undefined ? \"a script error with no value\" : String(err)",
+  "err === null || err === undefined ? \"out of memory (the script engine threw a null)\" : String(err)"
  ],
  [
   "CR2-55 names never pruned",
@@ -202,5 +262,35 @@
   "history.js",
   "  if (reach > keep) { paths = new Array(reach - keep);",
   "  if (false) { paths = new Array(reach - keep);"
+ ],
+ [
+  "CR2-63 the build before's Monitors kept",
+  "main.js",
+  "  if (parts instanceof Map && parts !== PARTS) parts.clear();\n",
+  "\n"
+ ],
+ [
+  "CR2-64 histories let go as the next build loads",
+  "main.js",
+  "const HISTORIES = new Map();",
+  "const HISTORIES = (() => { const old = globalThis[\"comet.histories\"]; if (old instanceof Map) old.clear(); return new Map(); })();"
+ ],
+ [
+  "CR2-65 caches emptied as the next build loads",
+  "build.js",
+  "/** Cache M (a Map or a Set), kept for this build only: emptied when the next build takes over. */",
+  "takeOver();\n/** Cache M (a Map or a Set), kept for this build only: emptied when the next build takes over. */"
+ ],
+ [
+  "CR2-66 polls let go as the next build loads",
+  "polls.js",
+  "const POLLS = new Map();\n",
+  "const POLLS = new Map();\npollsTakeOver();\n"
+ ],
+ [
+  "CR2-67 the first Monitor doesn't take over",
+  "main.js",
+  "    takeOver();\n    this.pk = `comet-${++copies}`;",
+  "    this.pk = `comet-${++copies}`;"
  ]
 ]

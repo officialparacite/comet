@@ -100,7 +100,8 @@ import { presetsFor, sameIn } from "./settings.js";
 // ((M5) Row life read once, by the tree's own rule: tree.js's rowLifeOf and ROWLIFE (the same key, comet.rowlife).)
 import { History, HISTORY, historyOf, filesAt, agoOf, ageTickMs, procWords, fileWords } from "./history.js";
 // ((CRASH2) One background poll per space for every view (polls.js).)
-import { pollJoin, pollLeave, pollAsk, pollsNow, forgetPolls } from "./polls.js";
+import { pollJoin, pollLeave, pollAsk, pollsNow, forgetPolls, pollsTakeOver } from "./polls.js";
+import { takeOver as cachesTakeOver } from "./build.js";
 // ((SPEED-2b) The visible set's change log of a picture: history.js, tabs.js's counts and files.js's rows follow it.)
 import { logOf, coldOf, coldParts } from "./treevis.js";
 import { whoFiles, halfSizes, halfWindow, halfAnchor, halfTopOf, halfLine, halfList, histProcRow, momentEl, momentPlace, momentRows, clearEl, HALF_STEP, HALF_GAP, MOMENT_ROWS, MOMENT_LEAST, momentFitW } from "./halves.js";
@@ -125,6 +126,23 @@ import { Book, unfoldKey, refusesChanges, UNFOLD_MISFIT } from "./changes.js";
 // set_props never makes Herdr walk the whole model (q-mod.rs update_nested_view).
 const PARTS = new Map();
 let copies = 0;
+// ((CRASH2, the review's M2 and L8) What the build before kept, let go by this build's first Monitor, not as its modules
+// load. Herdr's hot reload swaps each view's object without calling the old one's close(), and keeps the old modules in
+// the window's one VM, so the build before's PARTS kept every Monitor of it (its pictures, layouts, caches and indexes)
+// for the VM's life; and a reload that fails after its modules load keeps the last good build's views going, which keep
+// their History, caches and polls. On globalThis (one VM, one global object for every mod: names comet's alone): this
+// build's PARTS and HISTORIES, its caches (build.js) and its background polls (polls.js).)
+const PARTS_KEY = "comet.parts", HISTORIES_KEY = "comet.histories";
+function takeOver() {
+  if (globalThis[PARTS_KEY] === PARTS) return;
+  const parts = globalThis[PARTS_KEY], hist = globalThis[HISTORIES_KEY];
+  if (parts instanceof Map && parts !== PARTS) parts.clear();
+  if (hist instanceof Map && hist !== HISTORIES) hist.clear();
+  globalThis[PARTS_KEY] = PARTS;
+  globalThis[HISTORIES_KEY] = HISTORIES;
+  cachesTakeOver();
+  pollsTakeOver();
+}
 // $EDITOR (or $VISUAL) on the file, its words as git reads them, the file one
 // argument (RAM's Files' EDIT); a ~ or $TMPDIR path as comet writes it is
 // expanded first. Its tab ends when the editor does (exec).
@@ -260,11 +278,13 @@ class MomentPart extends Part { static draw = "drawMoment"; }
 // on the tree at most (the rest stay in the moment column).
 // ((CRASH, Dec 12 2026) Herdr 0.1.21 keeps a reloaded module's scope until the window's one VM goes (QuickJS frees modules
 // only with their context), so each hot deploy left the build before's histories in the VM every mod shares: the map is
-// kept on globalThis (one VM, one global object for every mod: a name comet's alone) and a new build's module empties
-// the one before as it loads.)
+// kept on globalThis (one VM, one global object for every mod: a name comet's alone) and a new build empties the one
+// before. ((CRASH2) At its first Monitor (takeOver), no longer as its module loads.)
 // ((CRASH) How long a staging chain may go without a beat (a turn of its own) before it's taken for one Herdr cut off.)
 export const STAGE_STUCK_MS = 10000;
-const HISTORIES = (() => { const K = "comet.histories", old = globalThis[K]; if (old instanceof Map) old.clear(); const m = new Map(); globalThis[K] = m; return m; })();
+// ((CRASH2) How often the loops are checked, and how long each may be silent before it's taken for one Herdr cut off.)
+export const LOOP_CHECK_MS = 5000, LOOP_STUCK_MS = NEXT_TIMEOUT + STAGE_STUCK_MS, BG_STUCK_MS = NEXT_TIMEOUT + 10000;
+const HISTORIES = new Map();
 // ((FRAMES-B1) TEST-ONLY switches, on in the app: keys, the flow's frames draw only the parts whose key changed (cut 4);
 // chips, the kind chips a part of their own, a count change or a flash step drawing them alone (cut 5). A check turns
 // one off to draw as before and compares what's drawn.)
@@ -292,6 +312,7 @@ class MapPart extends Part {
 
 export class Monitor {
   constructor(cx) {
+    takeOver();
     this.pk = `comet-${++copies}`;
     PARTS.set(this.pk, this);
     this.home = home();
@@ -302,6 +323,9 @@ export class Monitor {
     this.nav = new Nav(this);
     this.gen = 0;
     this.looping = false;
+    // ((CRASH2, the review's M1) The loop's token: a loop silent for LOOP_STUCK_MS (Herdr cut a continuation of its chain
+    // off: it never settles) is started again under the next one (loopCheck).)
+    this.loopRun = 0;
     // (B1) The menu open over the map ({kind: "mark" | "dock", items, i}), and the Inspector shown or hidden, per
     // form (shared comet.insp.<form>: the layout's shown, a pane's hidden, until the owner changes them).
     this.menu = null;
@@ -477,6 +501,8 @@ export class Monitor {
     // (Only a copy that watches a space here asks comet-core anything: asksCore is set as its loop first starts.)
     this.asksCore = false;
     this.startLoop(cx);
+    // ((CRASH2) The loops' watch (loopCheck).)
+    cx.timer.every(LOOP_CHECK_MS, cx => this.loopCheck(cx));
   }
   // comet-core's settings (contract.md, the comets pass: trail_style, box_life_s, places, rank, grid_motion; what an
   // older engine doesn't carry: view.js DEFAULTS), the one reader for the drawing and the filters: read as the copy
@@ -508,8 +534,35 @@ export class Monitor {
     if (checking() || this.state !== "starting" || this.looping) return;
     this.looping = true;
     this.asksCore = true;
-    const gen = this.gen;
-    cx.spawn(async cx => { try { await this.loop(cx, gen); } finally { if (this.gen === gen) this.looping = false; } });
+    const gen = this.gen, run = this.loopRun;
+    cx.spawn(async cx => { try { await this.loop(cx, gen, run); } finally { if (this.gen === gen && this.loopRun === run) this.looping = false; } });
+  }
+  // ((CRASH2, the review's M1) Herdr cuts off a promise continuation that runs too long, and a cut-off chain never settles,
+  // so whatever awaited it waits for ever: the loop waiting on a staged picture (looping stayed true: no picture was asked
+  // again until another space), a background poll's loop (its tab's History and picture stopped). Every LOOP_CHECK_MS: the
+  // loop silent for LOOP_STUCK_MS (its longest wait, an ask's NEXT_TIMEOUT, and a staging chain's STAGE_STUCK_MS; a live
+  // staging chain counts as its beat) is started again under a new token, asking at once; a background poll's loop silent
+  // for BG_STUCK_MS is replaced by a new one that goes on from its picture.)
+  loopCheck(cx) {
+    if (this.closed) return;
+    const now = Date.now();
+    if (this.looping && now - Math.max(this.loopAt ?? now, this.staging ? this.stagingAt ?? 0 : 0) > LOOP_STUCK_MS) {
+      this.loopRun++; this.looping = false; this.stuckLoops = (this.stuckLoops ?? 0) + 1; this.asap = true;
+      if (!checking() && !this.closed) {
+        this.looping = true;
+        const gen = this.gen, run = this.loopRun;
+        cx.spawn(async cx => { try { await this.loop(cx, gen, run); } finally { if (this.gen === gen && this.loopRun === run) this.looping = false; } });
+      }
+    }
+    for (const [id, b] of this.bg ?? []) {
+      if (b.stop || now - (b.at ?? now) <= BG_STUCK_MS) continue;
+      const nb = pollJoin(id);
+      Object.assign(nb, { pic: b.pic, got: b.got, seq: b.seq, run: b.run });
+      this.bg.set(id, nb);
+      pollLeave(b, true);
+      this.stuckPolls = (this.stuckPolls ?? 0) + 1;
+      cx.spawn(async cx => this.bgLoop(nb, cx));
+    }
   }
   // (B1, PS) The space this copy shows changed (nav.js want(): the layout's the mark, from this copy or another, or
   // RAM; a pane's @'s point, or its record coming): the copy moves to it at once, its place and view for that space
@@ -563,8 +616,9 @@ export class Monitor {
   // its old `at`). The engine's clock, not this one's, so a replayed day reads as it was.
   now() { return this.pic ? this.base + (Date.now() - this.got) : Date.now(); }
 
-  async loop(cx, gen = this.gen) {
-    const stale = () => this.closed || this.gen !== gen;
+  async loop(cx, gen = this.gen, run = this.loopRun) {
+    // ((CRASH2) Each check its beat (loopCheck): the loop checks after every wait.)
+    const stale = () => { this.loopAt = Date.now(); return this.closed || this.gen !== gen || this.loopRun !== run; };
     for (;;) {
       if (stale() || this.nav.done) return;
       // ((FP) Whole Mac shown with a comet-core that has none (macLost): asked nothing more.)
@@ -682,8 +736,9 @@ export class Monitor {
           this.paceOn = (this.workWas ?? 0) >= PACE_WORK_MS;
           continue;
         } catch (err) {
-          // A picture comet can't draw: the one it has stays, and the loop asks after the bad one.
-          const why = shown(`${err?.message ?? err}`);
+          // A picture comet can't draw: the one it has stays, and the loop asks after the bad one. ((CRASH2, the review's L7)
+          // A thrown null says out of memory here too (asError).)
+          const why = shown(asError(err).message);
           if (Number.isFinite(Number(a.answer.seq))) { this.seq = Number(a.answer.seq); this.run = runOf(a.answer); }
           this.fail({ code: "undrawable", message: why }, cx);
           if (this.pic) this.say(`comet couldn't draw comet-core's newest picture (${why}): this is the one before it`, cx);
@@ -793,35 +848,53 @@ export class Monitor {
   // collections run long), and a cut-off continuation's finally never runs, so `staging` stayed true and every later
   // picture, relayout, fade and row death waited behind it: the view froze (renders 3,400 -> 154 a minute) until a new
   // copy. A staging chain beats at each turn (stagingAt); one silent for STAGE_STUCK_MS is taken for dead and let go.)
+  // ((CRASH2, the review's L5 and L6) The let-go keeps a relayout wanted behind the dead chain (relayWant, taken by the
+  // next chain) and moves the chain token on (chainRun): a chain let go while still alive stands down at its next stage
+  // gap and leaves `staging` to the chain after it.)
   stagingNow() {
     if (!this.staging) return false;
     if (Date.now() - (this.stagingAt ?? 0) < STAGE_STUCK_MS) return true;
-    this.staging = false; this.stage = null; this.relayWant = null; this.stuckStages = (this.stuckStages ?? 0) + 1;
+    this.staging = false; this.stage = null; if (this.relayWant) this.relayWant.by = null; this.chainRun = (this.chainRun ?? 0) + 1; this.stuckStages = (this.stuckStages ?? 0) + 1;
     return false;
   }
   async takeStaged(pic, cx) {
     if (this.stagingNow()) { this.queued = { pic, read: this.parseMs ?? 0, wall: this.parseWall ?? 0 }; this.parseMs = 0; this.parseWall = 0; return; }
+    // ((CRASH2, the review's L4) A picture left queued (behind a chain let go, or one that threw): the newer of it and
+    // this one taken, the other dropped (the older one taken after would send this.seq back).)
+    const q = this.queuedNewer(pic);
+    if (q) { pic = q.pic; this.parseMs = q.read; this.parseWall = q.wall; }
     // (Light work fits one turn (the picture before took under STAGE_WORK_MS, this answer's reading under STAGE_READ_MS,
     // wall time): taken at once, as before.)
     if ((this.workWas ?? 0) < STAGE_WORK_MS && (this.parseWall ?? 0) < STAGE_READ_MS) { this.take(pic, cx); return; }
     await this.stagedJobs({ pic, read: null }, cx);
   }
+  // ((CRASH2, the review's L4) The queued picture, let go of: it if it's newer than PIC (the same run), else null.)
+  queuedNewer(pic) {
+    const q = this.queued;
+    if (!q) return null;
+    this.queued = null;
+    return runOf(q.pic) === runOf(pic) && Number(q.pic?.seq) > Number(pic?.seq) ? q : null;
+  }
   // ((S2C) The staged jobs, one at a time (staging): pictures (JOB {pic, read, wall}: picStaged) and relayouts of the drawn
   // picture (JOB {relay: true}: relayStaged, wanted by relaySoon). After each, a relayout still wanted, then the newest
   // picture queued: a picture coming meanwhile waits for the commit.)
   async stagedJobs(job, cx) {
+    // ((CRASH2, the review's L6) This chain's token: let go (stagingNow), it takes no more jobs and leaves the flags be.)
+    const run = this.chainRun = (this.chainRun ?? 0) + 1;
     this.staging = true; this.stagingAt = Date.now();
     try {
-      while (job && !this.closed) {
+      while (job && !this.closed && run === this.chainRun) {
         if (job.relay) await this.relayStaged(cx); else await this.picStaged(job, cx);
         if (this.relayWant && !this.pic) this.relayWant = null;
         if (this.relayWant) job = { relay: true };
         else { job = this.queued; this.queued = null; }
       }
     } finally {
-      this.staging = false; this.stage = null;
-      // (A relayout a picture took in that couldn't be drawn (it threw, or the copy moved meanwhile): asked again a turn on.)
-      if (this.relayWant && !this.closed) cx?.timer?.after?.(0, cx => { const R = this.relayWant; if (R && !this.staging && !this.closed) { this.relayWant = null; this.relaySoon(cx, R.what); } });
+      if (run === this.chainRun) {
+        this.staging = false; this.stage = null;
+        // (A relayout a picture took in that couldn't be drawn (it threw, or the copy moved meanwhile): asked again a turn on.)
+        if (this.relayWant && !this.closed) cx?.timer?.after?.(0, cx => { const R = this.relayWant; if (R && !this.staging && !this.closed) { this.relayWant = null; this.relaySoon(cx, R.what); } });
+      }
     }
   }
   // (Picture JOB's stages, each on its own turn. A relayout wanted meanwhile (relaySoon) is taken in: the picture's stages
@@ -832,6 +905,7 @@ export class Monitor {
     if (job.read !== null) { this.parseMs = job.read; this.parseWall = job.wall ?? 0; }
     const St = this.stageBegin(job.pic, cx);
     if (!St) return;
+    St.run = this.chainRun;
     // (Its tree laid out from a copy of the drawn layout's rows: stageRun.)
     St.copy = true;
     this.stage = St;
@@ -855,7 +929,7 @@ export class Monitor {
     for (;;) {
       await cx.sleep(STAGE_GAP_MS);
       if (this.stage === St || !this.stage) this.stagingAt = Date.now();
-      if (this.closed || this.gen !== St.gen || (St.relay && this.pic !== St.pic)) { St.dead = true; return; }
+      if (this.closed || this.gen !== St.gen || (St.relay && this.pic !== St.pic) || (St.run !== undefined && St.run !== this.chainRun)) { St.dead = true; return; }
       const left = this.gestureLeft();
       if (left <= 0) return;
       await cx.sleep(left);
@@ -893,8 +967,10 @@ export class Monitor {
   // made afresh would run the whole pass again), kept through a staged relayout's new beginnings.)
   relaySoon(cx, what = RELAY_WHAT, vis = undefined) {
     if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { this.relayout(vis); this.refresh(what, cx); return; }
+    // ((CRASH2, the review's L5) A dead chain let go first, so what's wanted now is kept for the chain started here.)
+    const busy = this.stagingNow();
     this.relayWant = { what: whatOf(this.relayWant?.what, what), by: null, vis: vis !== undefined ? vis : this.relayWant?.vis };
-    if (this.stagingNow()) return;
+    if (busy) return;
     this.staging = true; this.stagingAt = Date.now();
     // (A task that can't be started leaves nothing staging: the relayout made at once instead.)
     try { cx.spawn(async cx => this.stagedJobs({ relay: true }, cx)); }
@@ -911,6 +987,7 @@ export class Monitor {
     this.relayWant = null;
     if (!R || !this.pic) return;
     const St = this.relayBegin(R.what);
+    St.run = this.chainRun;
     if (R.vis !== undefined) St.given = R.vis;
     this.stage = St;
     for (let i = 0; i <= STAGES.length; i++) {
@@ -1141,6 +1218,9 @@ export class Monitor {
   // can't be drawn.)
   takeSoon(pic, cx, read = 0, wall = 0, oops = null) {
     if (this.stagingNow()) { this.queued = { pic, read, wall }; return; }
+    // ((CRASH2, the review's L4) As takeStaged: the newer of it and a picture left queued.)
+    const q = this.queuedNewer(pic);
+    if (q) ({ pic, read, wall } = q);
     this.parseMs = read;
     this.parseWall = wall;
     // ((CRASH) A thrown value that isn't an Error (QuickJS's null when it can't even make its out-of-memory error) goes on
@@ -1665,6 +1745,8 @@ export class Monitor {
   }
   async bgLoop(b, cx) {
     for (;;) {
+      // ((CRASH2) Its beat (loopCheck).)
+      b.at = Date.now();
       if (b.stop || this.closed) return;
       // (A pane off screen asks nothing, as its own loop; the window hidden: slowly.)
       if (this.form === "pane" && !this.nav.onScreen()) { await cx.sleep(2000); continue; }

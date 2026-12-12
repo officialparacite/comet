@@ -20,10 +20,15 @@
 //      answer, one History index fed once a picture), the same History rows in both; a view closing hands the poll on,
 //      the last one leaving lets go of it, a deploy of everything the build before held;
 // and the review of fd83063 (semantic-review/2026-12-13-pr-comet-crash-fix.md), each failing on fd83063:
+//  11. a loop chain Herdr cut off (it never settles) is started again: the view's loop and a background poll's (M1);
+//  12. the staging watchdog's let-go: a picture queued behind a dead chain never drawn after a newer one (L4), a relayout
+//      asked as the first call after a stall still made (L5), a chain let go while alive stands down (L6), a staged
+//      picture held by a 12 s gesture committed once and never let go (its beat);
 //  13. History's process names stay bounded over 60,000 short processes (M3);
 //  14. a busy background tab doesn't empty the shown space's History or a quiet tab's, what the caps let go counted
 //      per space (L9);
 //  15. pointing reaches a big process's files as far as f135b06 did (L10).
+//  (5 also checks the loop's catch (L7); 6, 7 and 10 a reload's let-go at the new build's first Monitor (M2, L8).)
 // Each of 1-8 fails on f135b06 (COMET_MOD=<f135b06's mod/mods/comet>).
 //   node tests/mod/soak.mjs        (SOAK_MIN=<simulated minutes> for section 1: 20)
 process.env.TZ = "UTC";
@@ -189,23 +194,43 @@ if (on(5)) {
   assert.equal(F.asError(null).message, "out of memory (the script engine threw a null)");
   const e = new TypeError("x");
   assert.equal(F.asError(e), e, "an Error goes on as it is");
-  pass("(CRASH) a thrown value that isn't an Error (QuickJS's null when it can't make its out-of-memory error) goes on as an Error saying out of memory");
+  // ((CRASH2, the review's L7) The loop's own catch too: a null thrown while the loop takes a picture says out of memory
+  // there (fd83063: "null"); an undefined is a script's own throw with no value, not out of memory.)
+  assert.equal(F.asError(undefined).message, "a script error with no value", "an undefined isn't taken for out of memory");
+  const was5 = m.pic.seq;
+  m.take = () => { throw null; };  // eslint-disable-line no-throw-literal
+  try {
+    const p = lastPic(); p.seq = was5 + 1; p.at = m.now(); w.core.push(p);
+    for (let i = 0; i < 8 && m.problem?.code !== "undrawable"; i++) await w.frame(100);
+  } finally { m.take = take; }
+  assert(m.problem?.code === "undrawable" && m.problem.message === "out of memory (the script engine threw a null)", `the loop's own catch says out of memory (${m.problem?.code}: ${m.problem?.message}; fd83063: null)`);
+  pass("(CRASH) a thrown value that isn't an Error (QuickJS's null when it can't make its out-of-memory error) goes on as an Error saying out of memory; ((CRASH2)) in the loop's own catch too, and an undefined says it's a script error");
 }
 
-// ---- 6. a hot deploy lets go of the build before's histories -------------------------------------------------------
+// ---- 6. a hot deploy lets go of the build before's histories ((CRASH2) and Monitors, at its first Monitor) ---------
 if (on(6)) {
   const w = await world({ pics: [lastPic()], history: 300 });
   await w.frame(5);
   const m = w.monitor();
   const H = m.histView();
   H.take(riftSpace().id, lastPic(), Date.now(), { keep: 300, life: 10 });
-  const kept = globalThis["comet.histories"];
+  const kept = globalThis["comet.histories"], parts = mod.main.PARTS;
   assert(kept instanceof Map && kept.size > 0, `the views' histories are on globalThis["comet.histories"] (${kept && kept.size}; f135b06: in module scope only)`);
+  assert(parts instanceof Map && parts.get(m.pk) === m, "the build's Monitors in its PARTS");
   // The module loaded again into the same VM, as Herdr does on a hot deploy (QuickJS keeps the old one's scope).
-  await import(`${modFile("main")}?deploy=${Date.now()}`);
-  assert.equal(kept.size, 0, "the build before's histories let go as the new build loads");
+  const next = await import(`${modFile("main")}?deploy=${Date.now()}`);
+  // ((CRASH2, the review's L8) Loaded, the new build lets go of nothing yet: a reload that fails after its modules load
+  // keeps the last good build's views going, their History whole.)
+  assert(kept.size > 0 && globalThis["comet.histories"] === kept && parts.get(m.pk) === m, `loaded only, the new build lets go of nothing yet (histories ${kept.size}; fd83063 emptied them as it loaded)`);
+  // ((CRASH2, the review's M2) Its first Monitor: the build before's histories and its Monitors let go (Herdr's reload never
+  // calls the old views' close(), so fd83063's PARTS kept every Monitor of the build before for the VM's life).)
+  const v = S.open(next.default, {});
+  await S.settle();
+  assert.equal(kept.size, 0, "the build before's histories let go at the new build's first Monitor");
   assert(globalThis["comet.histories"] instanceof Map && globalThis["comet.histories"] !== kept, "the new build's own map");
-  pass("(CRASH) a hot deploy (the module loaded again into the same VM) lets go of the build before's histories");
+  assert(parts.size === 0 && globalThis["comet.parts"] === next.PARTS && next.PARTS.size === 1, `the build before's Monitors let go (its PARTS ${parts.size}; the new build's ${next.PARTS?.size}, on globalThis["comet.parts"]: ${globalThis["comet.parts"] === next.PARTS})`);
+  await S.closeCopy(v);
+  pass("(CRASH) a hot deploy (the module loaded again into the same VM) lets go of the build before's histories; ((CRASH2)) and of its Monitors (PARTS), both at the new build's first Monitor, so a reload failing after its modules load keeps the views' History");
 }
 
 // ---- 7. N deploys into one running VM: each new build empties the build before's caches -------------------------
@@ -226,15 +251,21 @@ if (on(7)) {
     const dir2 = `${dir}-deploy${n}`;
     mkdirSync(dir2, { recursive: true });
     for (const f of readdirSync(dir)) if (f.endsWith(".mjs")) copyFileSync(join(dir, f), join(dir2, f));
-    await import(pathToFileURL(join(dir2, "main.mjs")).href);
+    const next = await import(pathToFileURL(join(dir2, "main.mjs")).href);
+    // ((CRASH2, the review's L8) Loaded only: the build before keeps its caches (a reload failing now keeps it going).)
+    assert(globalThis["comet.build"] === before && before.caches.size === maps.length, `deploy ${n}: loaded only, the build before keeps its caches (fd83063 emptied them as the next loaded)`);
+    // (Its first Monitor takes over.)
+    const v = S.open(next.default, {});
+    await S.settle();
     const now = globalThis["comet.build"];
     assert(now !== before && now.n === before.n + 1 && now.caches.size === maps.length, `deploy ${n}: a new build (${now.n}) with its own ${now.caches.size} caches`);
     assert(before.caches.size === 0, `deploy ${n}: the build before let go of its caches`);
+    await S.closeCopy(v);
     before = now;
   }
   assert(maps.every(m => m.size === 0), `the first build's caches emptied (${maps.map(m => m.size).filter(Boolean).length} not)`);
   noErrors(w);
-  pass(`(CRASH) N deploys into one running VM: each build keeps its ${maps.length} module-scope caches on globalThis["comet.build"] and the next build to load empties them (${held} entries let go after the first; 5 deploys, each build's own caches)`);
+  pass(`(CRASH) N deploys into one running VM: each build keeps its ${maps.length} module-scope caches on globalThis["comet.build"] and the next build ((CRASH2) at its first Monitor) empties them (${held} entries let go after the first; 5 deploys, each build's own caches)`);
 }
 
 // ---- 8. a staging chain Herdr cut off doesn't freeze the view -------------------------------------------------------
@@ -406,7 +437,11 @@ if (on(10)) {
   // (The view whose ask the other waits on closes (Herdr drops its pending exec): the other asks on, alone.)
   const asker = [...P.asks.values()][0]?.by, [goV, goB, stayM, stayB] = asker === b1 ? [w.root, b1, m2, b2] : [v2, b2, m1, b1];
   assert(asker === b1 || asker === b2, "(an ask of beta waited on)");
+  // (Herdr drops a closed copy's pending execs, so its ask never settles: the stub can't tell whose task made it.)
+  const inFlight = w.core.waiting.filter(wc => wc.space === "sp2");
+  assert.equal(inFlight.length, 1, "(one ask of beta in flight, for both views)");
   await S.closeCopy(goV);
+  for (const wc of inFlight) wc.drop = true;
   assert(P.subs.size === 1 && !P.subs.has(goB) && goB.stop, `the closed view left the poll (${P.subs.size})`);
   w.core.pushTo("sp2", picB(K + 2));
   for (let i = 0; i < 12 && stayB.seq !== K + 2; i++) await frame(60);
@@ -420,11 +455,163 @@ if (on(10)) {
   // (A deploy: the whole build loaded again into the same VM (section 7's way): the build before's polls let go.)
   const dir = dirname(fileURLToPath(modFile("polls")));
   const build = async n => { const d = `${dir}-polls${n}`; mkdirSync(d, { recursive: true }); for (const f of readdirSync(dir)) if (f.endsWith(".mjs")) copyFileSync(join(dir, f), join(d, f)); return import(pathToFileURL(join(d, "polls.mjs")).href); };
-  const A1 = await build(1), bA = A1.pollJoin("sp9"), bB = A1.pollJoin("sp9");
+  const A1 = await build(1);
+  A1.pollsTakeOver();
+  const bA = A1.pollJoin("sp9"), bB = A1.pollJoin("sp9");
   assert(A1.pollsNow().get("sp9")?.subs.size === 2 && globalThis["comet.polls"] === A1.pollsNow(), "a build's polls on globalThis[\"comet.polls\"]");
   const A2 = await build(2);
-  assert(bA.stop && bB.stop && A1.pollsNow().size === 0 && globalThis["comet.polls"] === A2.pollsNow() && A2.pollsNow().size === 0, "the next build to load lets go of the build before's polls (their loops end, their indexes go)");
+  assert(!bA.stop && A1.pollsNow().size === 1, "loaded only, the next build keeps the build before's polls going (a reload failing then)");
+  A2.pollsTakeOver();
+  assert(bA.stop && bB.stop && A1.pollsNow().size === 0 && globalThis["comet.polls"] === A2.pollsNow() && A2.pollsNow().size === 0, "the next build's first Monitor lets go of the build before's polls (their loops end, their indexes go)");
   pass(`(CRASH2) two views of one space parse each background picture once: one poll of it for both (${K} pictures asked ${asked} times, its History index fed ${fed} times), the same History rows in both as a History of their own makes (a view missing pictures or clearing too, at the caps); the view whose ask is waited on closing hands the poll on, the last one leaving lets go of it and its index, a deploy of every poll the build before held`);
+}
+
+// ---- 11. (CRASH2, the review's M1) a loop chain Herdr cut off is started again ---------------------------------------
+if (on(11)) {
+  const LS = mod.main.LOOP_STUCK_MS ?? 45000, BS = mod.main.BG_STUCK_MS ?? 45000;
+  {
+    const w = await world({ pics: [lastPic()], history: 300 });
+    await w.frame(5); await w.frame(60);
+    const m = w.monitor(), was = m.pic.seq;
+    // (The loop's staged picture's chain cut off: picStaged's first promise never settles, as an interrupted
+    // continuation's; the loop awaits it.)
+    const ps = m.picStaged.bind(m);
+    let cut = 0;
+    m.picStaged = (job, cx) => (cut++ ? ps(job, cx) : new Promise(() => {}));
+    m.workWas = 1000;
+    const p1 = lastPic(); p1.seq = was + 1; p1.at = m.now(); w.core.push(p1);
+    for (let i = 0; i < 6; i++) await w.frame(100);
+    assert(cut === 1 && m.looping && m.pic.seq === was, `the loop's chain cut off (cut ${cut}, looping ${m.looping}, drawn ${m.pic.seq})`);
+    let drawnAt = null, n = 2;
+    for (let t = 0; t <= LS + 15000 && drawnAt === null; t += 1000) {
+      if (t % 5000 === 0) { const p = lastPic(); p.seq = was + n++; p.at = m.now() + 1000; w.core.push(p); }
+      await w.frame(1000);
+      if (m.pic.seq > was) drawnAt = t;
+    }
+    assert(drawnAt !== null && drawnAt <= LS + 10000 && (m.stuckLoops ?? 0) === 1, `the loop started again and a newer picture drawn ${drawnAt} ms on (loops started again: ${m.stuckLoops}; fd83063: never drawn, the loop parked for ever)`);
+    noErrors(w);
+  }
+  {
+    // (A background poll's loop dies mid-picture (here a throw in its History take; a cut-off continuation ends it as
+    // surely): replaced within BG_STUCK_MS, its tab polled on.)
+    const BETA = { id: "sp2", index: 2, name: "beta", named: true, folder: "/Users/owner/work/beta", machine: null, branch: null, active: false, status: null, tabs: [{ id: "tc1", index: 1, name: "1", active: true }] };
+    const w = await world({ spaces: [riftSpace(), BETA], pics: [lastPic()], claim: true, size: [2100, 1100], opened: [riftSpace().id, "sp2"], history: 300, start: false });
+    const base = lastPic();
+    const picB = seq => ({ comet: 1, kind: "picture", seq, at: base.at + seq, space: { id: "sp2", name: "beta", folder: BETA.folder, always: false, open: true },
+      files: [{ path: "src/err.rs", did: "read", last: base.at + seq, who: [["9101@77", "read", 1, base.at + seq]] }], outside: [],
+      procs: [{ ...base.procs[0], id: "9101@77", pid: 9101, name: "kiro", argv: ["kiro"], running: true, ended: null, terminal: "t9", parent: null }], alerts: [], unseen: 0, missed: 0, hidden_reads: 0 });
+    w.core.bySpace = { sp2: [picB(1001)] };
+    w.open();
+    await w.frame();
+    await w.resize(2100, 1100);
+    await S.advance(200);
+    await w.frame(5);
+    const m = w.monitor();
+    await call(w, cx => m.refresh({ top: true }, cx));
+    for (let i = 0; i < 12 && m.bg?.get("sp2")?.seq !== 1001; i++) await w.frame(60);
+    assert(m.bg?.get("sp2")?.seq === 1001, `beta polled (${m.bg?.get("sp2")?.seq})`);
+    const op = m.onPicture.bind(m);
+    let boom = 0;
+    m.onPicture = (sp, ...a) => { if (sp === "sp2" && !boom++) throw new Error("(a cut-off chain)"); return op(sp, ...a); };
+    w.core.pushTo("sp2", picB(1002));
+    for (let i = 0; i < 6; i++) await w.frame(100);
+    assert(boom === 1, "(the poll's loop died taking beta's picture 1002)");
+    w.h.errors.length = 0;
+    let at = null;
+    for (let t = 0; t <= BS + 15000 && at === null; t += 1000) {
+      if (t === 5000) w.core.pushTo("sp2", picB(1003));
+      await w.frame(1000);
+      if (m.bg?.get("sp2")?.seq === 1003) at = t;
+    }
+    assert(at !== null && at <= BS + 10000 && (m.stuckPolls ?? 0) === 1, `beta's poll replaced and picture 1003 taken ${at} ms on (polls replaced: ${m.stuckPolls}; fd83063: its tab never polled again)`);
+    const HB = m.histView().by.get("sp2");
+    assert(HB && HB.xs?.seq === 2 && HB.xs.id === m.bg.get("sp2").poll.ix.id, `its History goes on: it took 1001 and 1003 (${JSON.stringify(HB?.xs)})`);
+    w.h.errors.length = 0;
+  }
+  pass(`(CRASH2) a loop chain Herdr cut off is started again: the view's loop (a staged picture that never settles) within LOOP_STUCK_MS (${LS / 1000} s) and a check, a background poll's loop within BG_STUCK_MS (${BS / 1000} s); each a picture drawn or taken again`);
+}
+
+// ---- 12. (CRASH2, the review's L4-L6) the staging watchdog's let-go hands on what a dead chain left -------------------
+if (on(12)) {
+  const STUCK = mod.main.STAGE_STUCK_MS ?? 10000;
+  {
+    // (L4) P1 queued behind a dead chain, P2 let through by the let-go: the drawn seq never goes back.
+    const w = await world({ pics: [lastPic()], history: 300 });
+    await w.frame(5); await w.frame(60);
+    const m = w.monitor(), was = m.pic.seq;
+    m.staging = true; m.stagingAt = Date.now();
+    const p1 = lastPic(); p1.seq = was + 1; p1.at = m.now(); w.core.push(p1);
+    for (let i = 0; i < 6; i++) await w.frame(100);
+    assert.equal(m.queued?.pic?.seq, was + 1, "(P1 queued behind the dead chain)");
+    await S.advance(STUCK);
+    const p2 = lastPic(); p2.seq = was + 2; p2.at = m.now() + 1000; w.core.push(p2);
+    const seen = [m.pic.seq];
+    for (let i = 0; i < 30; i++) { await w.frame(200); if (seen[seen.length - 1] !== m.pic.seq) seen.push(m.pic.seq); }
+    m.layWas = 1000;
+    await call(w, cx => m.relaySoon(cx));
+    for (let i = 0; i < 20; i++) { await w.frame(50); if (seen[seen.length - 1] !== m.pic.seq) seen.push(m.pic.seq); }
+    assert(seen.every((x, i) => !i || x > seen[i - 1]) && m.pic.seq === was + 2 && m.seq === was + 2 && !m.queued, `the drawn seq never goes back: ${seen.join(" -> ")}, this.seq ${m.seq} (fd83063: ${was + 2} -> ${was + 1})`);
+    noErrors(w);
+  }
+  {
+    // (L5) A relayout asked as the first call after a stall is made.
+    const w = await world({ pics: [lastPic()], history: 300 });
+    await w.frame(5); await w.frame(60);
+    const m = w.monitor();
+    let begun = 0, made = 0;
+    const rb = m.relayBegin.bind(m), rc = m.relayCommit.bind(m);
+    m.relayBegin = (...a) => { begun++; return rb(...a); };
+    m.relayCommit = (...a) => { made++; return rc(...a); };
+    m.staging = true; m.stagingAt = Date.now() - STUCK - 1;
+    m.layWas = 1000;
+    await call(w, cx => m.relaySoon(cx, { top: true, map: true }));
+    for (let i = 0; i < 12; i++) await w.frame(50);
+    assert(begun === 1 && made === 1 && !m.relayWant && (m.stuckStages ?? 0) === 1, `the relayout asked as the stall is let go is made (begun ${begun}, made ${made}; fd83063: 0 and 0)`);
+    noErrors(w);
+  }
+  {
+    // (L6) A chain let go while alive (its next turn came 10 s late) stands down: the newer picture alone commits, while
+    // its own chain is staging.
+    const w = await world({ pics: [lastPic()], history: 300 });
+    await w.frame(5); await w.frame(60);
+    const m = w.monitor(), was = m.pic.seq;
+    m.workWas = 1000;
+    const commits = [], sc = m.stageCommit.bind(m);
+    m.stageCommit = (St, cx) => { commits.push([Number(St.pic.seq), m.staging]); return sc(St, cx); };
+    const p1 = lastPic(); p1.seq = was + 1; p1.at = m.now();
+    S.call(w.root, "event", cx => m.takeSoon(p1, cx));
+    await S.settle();
+    globalThis.__cometHost.clock += STUCK + 1;
+    const p2 = lastPic(); p2.seq = was + 2; p2.at = m.now() + 1000;
+    S.call(w.root, "event", cx => m.takeSoon(p2, cx));
+    for (let i = 0; i < 40; i++) await w.frame(20);
+    assert(JSON.stringify(commits) === JSON.stringify([[was + 2, true]]) && m.pic.seq === was + 2 && !m.staging, `the chain let go stands down: commits [seq, staging] ${JSON.stringify(commits)} (fd83063: [[${was + 1},true],[${was + 2},false]])`);
+    noErrors(w);
+  }
+  {
+    // (The beat) A staged picture held by a 12 s gesture (a wheel every 100 ms) is committed once, never let go.
+    const w = await world({ pics: [lastPic()], history: 300 });
+    await w.frame(5); await w.frame(60);
+    const m = w.monitor(), was = m.pic.seq;
+    m.workWas = 1000;
+    const commits = [];
+    const sc = m.stageCommit.bind(m);
+    m.stageCommit = (St, cx) => { commits.push(Number(St.pic.seq)); return sc(St, cx); };
+    const p1 = lastPic(); p1.seq = was + 1; p1.at = m.now();
+    w.core.push(p1);
+    for (let i = 0; i < 40 && !(m.staging && Number(m.stage?.pic?.seq) === was + 1); i++) { await S.settle(); await S.advance(5); }
+    assert(m.staging && Number(m.stage?.pic?.seq) === was + 1, "(its stages begun)");
+    for (let t = 0; t < 12000; t += 100) {
+      m.wheelAt = Date.now();
+      // (A newer picture comes meanwhile: the loop asks whether the chain is alive (takeStaged), and queues it.)
+      if (t === 11000) { const p = lastPic(); p.seq = was + 2; p.at = m.now(); w.core.push(p); }
+      await S.advance(100);
+    }
+    for (let i = 0; i < 40; i++) await w.frame(50);
+    assert(commits.filter(x => x === was + 1).length === 1 && commits.at(-1) === was + 2 && (m.stuckStages ?? 0) === 0 && m.pic.seq === was + 2, `held by a 12 s gesture: committed once, then the newer one; never let go (commits ${commits}, let go ${m.stuckStages ?? 0})`);
+    noErrors(w);
+  }
+  pass("(CRASH2) the staging watchdog's let-go hands on what a dead chain left: a picture queued behind it is never drawn after a newer one, a relayout asked as the first call after a stall is made, a chain let go while alive stands down (the newer picture alone commits, while its chain stages), and a picture held by a 12 s gesture commits once, never let go");
 }
 
 // ---- 13. (CRASH2, the review's M3) History's process names stay bounded ---------------------------------------------

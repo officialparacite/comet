@@ -5,8 +5,8 @@
 // view's: one exec, one answer read (its JSON parsed) and one picture object for both, and the space's History index
 // (history.js SpaceIndex) is made once from it. Until fd83063 the layout's view and a pane's each asked, parsed and
 // indexed every background picture. A space no view polls any more is let go with its index; a closed copy gives up the
-// asks others wait on (Herdr drops a closed copy's pending execs: they'd never settle); a new build lets go of the build
-// before's (on globalThis, as main.js's HISTORIES: one VM, one global object for every mod).
+// asks others wait on (Herdr drops a closed copy's pending execs: they'd never settle); a new build's first Monitor lets go
+// of the build before's (on globalThis, as main.js's HISTORIES: one VM, one global object for every mod).
 import { core } from "./engine.js";
 import { SpaceIndex } from "./history.js";
 
@@ -18,7 +18,15 @@ function letGo(P) {
   for (const a of [...P.asks.values()]) a.end(undefined);
   P.ix = null;
 }
-const POLLS = (() => { const old = globalThis[K]; if (old instanceof Map) { for (const P of old.values()) letGo(P); old.clear(); } const m = new Map(); globalThis[K] = m; return m; })();
+const POLLS = new Map();
+/** ((CRASH2, the review's L8) This build takes over from the one before (main.js's first Monitor): the build before's polls
+ * let go, not as this module loads (a reload that fails after its modules load keeps the last good build's polls). */
+export function pollsTakeOver() {
+  const old = globalThis[K];
+  if (old === POLLS) return;
+  if (old instanceof Map) { for (const P of old.values()) letGo(P); old.clear(); }
+  globalThis[K] = POLLS;
+}
 
 /** A view's poll of space ID: its own record of it (main.js bgLoop's B: {id, pic, got, seq, run, stop, wake}) and the
  * space's poll, shared with every view polling it (B.poll: {subs, asks, ix, n, asked, shared}). */
