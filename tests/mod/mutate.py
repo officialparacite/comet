@@ -85,6 +85,8 @@ LIST_SUITES["muts-p3.json"] = "p3.mjs"
 LIST_SUITES["muts-fix.json"] = "fix.mjs"
 # ((MOTION) Rows that fold and open as the videos draw them, the PC's last small bugs: tests/mod/motion.mjs.)
 LIST_SUITES["muts-motion.json"] = "motion.mjs"
+# ((FRAMES-B2) Busy frames cheaper in the tree's rows (rows that can't show drawn bare, the rows' work kept): tests/mod/fb2.mjs.)
+LIST_SUITES["muts-fb2.json"] = "fb2.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 MSG = 220
 

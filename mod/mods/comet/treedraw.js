@@ -37,9 +37,9 @@ const inR = (V, x, y, w, h) => { const r = V.region; return !r || (x + w >= r.x0
 // The fewest letters a name shows in its row: fewer, it shows only in the hover pill.
 const LEAST = 3;
 // ((FRAMES-B2) TEST-ONLY switches, both on in the app: ROWS (cut 1: rows that can't show drawn bare, list.js's keep
-// renders), MEMO (cut 3: each row's work kept between renders). fb2.mjs draws with each off to compare: off is
-// 778b545's way.)
-export const FB2 = { rows: true, memo: true };
+// renders), MEMO (cut 3: each row's work kept between renders; HITS counts the rows it gave). fb2.mjs draws with each off
+// to compare: off is 778b545's way.)
+export const FB2 = { rows: true, memo: true, hits: 0 };
 
 /** A row's colours: its frame, fill, name, icons. Gray rows in Dead boxes' gray, sensitive ones red, untouched or
  * plain ones the cards' own. */
@@ -166,7 +166,7 @@ function farEl(L, V, fade = null) {
 // its life div (life.js lifeEl: `life:<key>`, its brightness by its ticks, the dying bulb's loops), so the two levels
 // multiply. LIFE: lifeOf's {level, ms, dying}.
 function rowEl(r, above, V, picked, fade = null, life = { level: 1, ms: 0, dying: null }, bare = false) {
-  const z = V.z, c = V.list ? listColors(r) : rowColors(r), h = r.h * z, w = r.w * z;
+  const z = V.z, c = V.list ? colorsOf(r) : rowColors(r), h = r.h * z, w = r.w * z;
   let el = div().id(r.id).absolute().left(r.x * z).top(r.y * z).w(w).h(h);
   // ((M1) The pointing part's hook: the row's brightness (a div's opacity; 1 when absent).) ((PT) Given, always drawn with
   // it and its native fade (point.js POINT_FADE), 1 while nothing's pointed at: a change of it eases (Herdr fades only a
@@ -333,7 +333,7 @@ export function listRows(L, G, P, ui = {}) {
     const r = mv.reach(key, now), lo = r ? Math.min(r[0], y) : y, hi = r ? Math.max(r[1], y) : y;
     return [lo - (above === null ? 0 : Math.max(0, y - above)), hi + Math.max(G.rowH, above === null ? 0 : above - y + G.rowH)];
   };
-  const keep = { L, P, G, z, V, sel, kept: [], going: [], coming: [] };
+  const keep = { L, P, G, z, V, sel, kept: [], going: [], coming: [] }, memo = FB2.memo && was ? memoOf(was, L, P, G, z) : null;
   const draw = (list, out, row, above, picked, life, way) => {
     const fv = fadeOf ? fadeOf(row.key) : null, bare = bareIn(way, band);
     list.push({ row, above, picked, fv, life, way });
@@ -368,12 +368,19 @@ export function listRows(L, G, P, ui = {}) {
     // ((M6, R2F-b's answer 4; video 33 at 33-34.5 s) A busy row draws its chevron as the video does: right while its hover
     // list is closed, down while it's open (its pocket placed under it); the row stays folded, with its count, kinds and
     // meter, and its click stays the list's (list.js busyClick).)
-    const busy = r.busy ? { canOpen: true, open: P.pocket?.key === r.key } : null;
-    const at = { ...r, ...listGeo(r, p, pp, G, z), kinds: ui.kinds?.(r) ?? null, ...busy };
+    const busy = r.busy ? { canOpen: true, open: P.pocket?.key === r.key } : null, kinds = ui.kinds?.(r) ?? null;
+    // ((FRAMES-B2, cut 3) The row's place, its name's cut and its flags (and with them its colours: rowEl) kept while its
+    // layout (tree.js patches a row in place only for a new one), places, geometry, zoom and kinds are the same.)
+    const kept = memo?.rows.get(r.key);
+    let at = kept && kept.kinds === kinds ? kept.at : null;
+    if (at) FB2.hits++;
+    else { at = { ...r, ...listGeo(r, p, pp, G, z), kinds, ...busy }; memo?.rows.set(r.key, { kinds, at }); }
     const wait = !r.sens && Boolean(ui.waits?.(r.key));
     if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone });
-    const row = wait ? asBefore(at, ui.was) : at, mo = mv ? mv.rowOf(r.key, p.y, now) : null;
-    if (mo) { row.move = mo; row.y = mo.y / z; }
+    let row = wait ? asBefore(at, ui.was) : at;
+    const mo = mv ? mv.rowOf(r.key, p.y, now) : null;
+    // ((FRAMES-B2) A kept row's place is never changed: a row on its way drawn from a copy.)
+    if (mo) { if (row === at && memo) row = { ...at }; row.move = mo; row.y = mo.y / z; }
     const y = mo ? mo.y : p.y;
     draw(mo?.tr ? keep.coming : keep.kept, mo?.tr ? coming : kids, row, above === null ? null : above / z, r.id === sel, listLife(r, lu), wayOf(r.key, y, above));
   }
@@ -382,6 +389,15 @@ export function listRows(L, G, P, ui = {}) {
 }
 // ((FRAMES-B2) Where a render's rows are kept in UI.was, and the rows of KEEP drawn again with BAND.)
 const ROWS_KEPT = "@rows";
+// ((FRAMES-B2, cut 3) Each row's work for layout L at places P, geometry G and zoom Z, kept in UI.was (made afresh when
+// any of them is another); a row's colours by the row drawn (the kept ones' objects never change).)
+const MEMO_KEPT = "@memo", COLORS = new WeakMap();
+function memoOf(was, L, P, G, z) {
+  let m = was.get(MEMO_KEPT);
+  if (!m || m.L !== L || m.P !== P || m.G !== G || m.z !== z) was.set(MEMO_KEPT, m = { L, P, G, z, rows: new Map() });
+  return m;
+}
+const colorsOf = r => { if (!FB2.memo) return listColors(r); let c = COLORS.get(r); if (!c) COLORS.set(r, c = listColors(r)); return c; };
 // (A row whose way WAY ([least, most], the list's px; null: not known) can't meet BAND: drawn bare.)
 const bareIn = (way, band) => Boolean(way && band) && !(way[1] >= band.y0 && way[0] <= band.y1);
 function rowsEl(G, P, keep, band) {

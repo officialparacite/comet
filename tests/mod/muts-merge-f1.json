@@ -74,8 +74,8 @@
  [
   "MF13 a row's light doesn't wait",
   "treedraw.js",
-  "    const wait = !r.sens && Boolean(ui.waits?.(r.key));\n    if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone });\n    const row = wait ? asBefore(at, ui.was) : at, mo = mv ? mv.rowOf(r.key, p.y, now) : null;",
-  "    const wait = false;\n    if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone });\n    const row = wait ? asBefore(at, ui.was) : at, mo = mv ? mv.rowOf(r.key, p.y, now) : null;"
+  "    const wait = !r.sens && Boolean(ui.waits?.(r.key));\n    if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone });\n    let row = wait ? asBefore(at, ui.was) : at;",
+  "    const wait = false;\n    if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone });\n    let row = wait ? asBefore(at, ui.was) : at;"
  ],
  [
   "MF14 a waiting row drawn lit",

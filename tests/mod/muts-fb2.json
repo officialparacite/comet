@@ -1,0 +1,116 @@
+[
+ [
+  "comment only (must survive)",
+  "treedraw.js",
+  "// ((FRAMES-B2) Where a render's rows are kept in UI.was, and the rows of KEEP drawn again with BAND.)",
+  "// ((FRAMES-B2) Where a render's rows are kept in UI.was; the rows of KEEP drawn again with BAND.)"
+ ],
+ [
+  "FB2-1 a bare row without its top spring",
+  "treedraw.js",
+  "  if (V.springs && !mo?.jump) el = el.spring(\"top\", ROW_SPRING);",
+  "  if (V.springs && !mo?.jump && !bare) el = el.spring(\"top\", ROW_SPRING);"
+ ],
+ [
+  "FB2-2 a bare row without its opacity and fade",
+  "treedraw.js",
+  "  if (hooked || mo || V.list) el = el.opacity(",
+  "  if ((hooked || mo || V.list) && !bare) el = el.opacity("
+ ],
+ [
+  "FB2-3 a bare row's life div at full, without its life",
+  "treedraw.js",
+  "  if (bare) return el.child(V.glide ? lifeEl(r.key, life, null, null, box => dress(box, NO_PARTS))",
+  "  if (bare) return el.child(V.glide ? lifeEl(r.key, FULL_LIFE, null, null, box => dress(box, NO_PARTS))"
+ ],
+ [
+  "FB2-4 a bare row without its left and width glides",
+  "treedraw.js",
+  "  if (V.glide) el = el.spring(\"left\", GLIDE_SPRING).spring(\"width\", GLIDE_SPRING);",
+  "  if (V.glide && !bare) el = el.spring(\"left\", GLIDE_SPRING).spring(\"width\", GLIDE_SPRING);"
+ ],
+ [
+  "FB2-5 the band without the view's height",
+  "list.js",
+  "{ y0: lo - m, y1: hi + G.tree.h + m }",
+  "{ y0: lo - m, y1: hi + m }"
+ ],
+ [
+  "FB2-6 the band at the scroll alone (not where the layer can be on its way)",
+  "list.js",
+  "[lo, hi] = this.rowsReach(this.scroll.s, now), m = FULL_SPARE * G.rowH;",
+  "[lo, hi] = (this.rowsReach(this.scroll.s, now), [this.scroll.s, this.scroll.s]), m = FULL_SPARE * G.rowH;"
+ ],
+ [
+  "FB2-7 the layer's reach without the scrolls before the newest",
+  "list.js",
+  "    for (let i = T.length - 2; i > 0; i--) if (T[i + 1].at - T[i].at >= ROWS_SETTLE_MS) { T.splice(0, i); break; }",
+  "    T.splice(0, T.length - 1);"
+ ],
+ [
+  "FB2-8 a row's way without its spring's (its target alone)",
+  "treedraw.js",
+  "    const r = mv.reach(key, now), lo = r ? Math.min(r[0], y) : y, hi = r ? Math.max(r[1], y) : y;",
+  "    const r = null, lo = y, hi = y;"
+ ],
+ [
+  "FB2-9 a row's way without its guide's reach",
+  "treedraw.js",
+  "    return [lo - (above === null ? 0 : Math.max(0, y - above)), ",
+  "    return [lo, "
+ ],
+ [
+  "FB2-10 a spring's reach without its turn",
+  "rowmove.js",
+  "    if (s.c2 !== 0) { const qe",
+  "    if (false) { const qe"
+ ],
+ [
+  "FB2-11 a keep render not carrying the rows' life targets",
+  "treedraw.js",
+  "    if (lp && lw) for (const [k, v] of lw) lp.set(k, v);\n",
+  ""
+ ],
+ [
+  "FB2-12 a keep render moving what's built",
+  "list.js",
+  "    if (this.keepAsked()) return this.built;\n",
+  ""
+ ],
+ [
+  "FB2-13 a keep render though something else asked for the rows",
+  "list.js",
+  "Boolean(this.keepAsk && this.built && this.worldRaw) && this.worldAsks === this.asksSeen;",
+  "Boolean(this.keepAsk && this.built && this.worldRaw);"
+ ],
+ [
+  "FB2-14 no rows drawn again when the scroll leaves the band",
+  "list.js",
+  "    else if (this.pastFull(s)) { this.keepAsk = true; this.worldRaw?.(key); }",
+  "    else if (this.pastFull(s)) { this.keepAsk = true; }"
+ ],
+ [
+  "FB2-15 the memo kept when the places change",
+  "treedraw.js",
+  "m.L !== L || m.P !== P || m.G !== G",
+  "m.L !== L || m.G !== G"
+ ],
+ [
+  "FB2-16 a row from the memo given its way in place",
+  "treedraw.js",
+  "    if (mo) { if (row === at && memo) row = { ...at }; row.move = mo;",
+  "    if (mo) { row.move = mo;"
+ ],
+ [
+  "FB2-17 the memo blind to the row's kinds (equivalent: a new picture is a new layout)",
+  "treedraw.js",
+  "let at = kept && kept.kinds === kinds ? kept.at : null;",
+  "let at = kept ? kept.at : null;"
+ ],
+ [
+  "FB2-18 a row's colours kept by its key, not the row drawn",
+  "treedraw.js",
+  "const colorsOf = r => { if (!FB2.memo) return listColors(r); let c = COLORS.get(r); if (!c) COLORS.set(r, c = listColors(r)); return c; };",
+  "const KEYED = new Map(), colorsOf = r => { if (!FB2.memo) return listColors(r); let c = KEYED.get(r.key); if (!c) KEYED.set(r.key, c = listColors(r)); return c; };"
+ ]
+]

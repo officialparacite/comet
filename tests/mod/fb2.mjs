@@ -55,6 +55,13 @@ const sceneC = (at, seq, n = 60) => {
   return picOf(seq, at, [c, proc("r1", "rift", [], { pid: 101, running: false, ended: at - 500 })], [...S2.map((p, i) => file(p, [["c1", "read", 1, at - 2400 + i]])),
     ...O.map((p, i) => file(p, [["c1", "write", 1, at - 200 + i]]))]);
 };
+// (K: sceneA with the first 8 files read by cargo and then written by another process (two kinds each: their icons in each
+// process's colour); VARIANT 1: the second kind by a third process (other colours), then 2: made new too.)
+const sceneK = (at, seq, variant = 0) => {
+  const S2 = srcs(60), by = ["r1", "r2", "r2"][variant], two = new Set(S2.slice(0, 8));
+  const procs = [proc("c1", "cargo", S2.map((p, i) => [p, "read", at - 1400 + i])), proc(by, by === "r1" ? "rift" : "rustfmt", S2.slice(0, 8).map((p, i) => [p, variant === 2 ? "new" : "write", at - 300 + i]), { pid: 101 + variant })];
+  return picOf(seq, at, procs, S2.map((p, i) => file(p, two.has(p) ? [["c1", "read", 1, at - 1400 + i], [by, variant === 2 ? "new" : "write", 1, at - 300 + i]] : [["c1", "read", 1, at - 1400 + i]])));
+};
 // ---- the round 2 reel's pictures (motion.mjs's), at the world's clock ------------------------------------------------
 const FIXED = join(dirname(fileURLToPath(import.meta.url)), "..", "fixtures", "reel-r2-134-142-146.json.gz");
 const REEL = existsSync(FIXED) ? JSON.parse(gunzipSync(readFileSync(FIXED)).toString("utf8")) : null;
@@ -178,7 +185,8 @@ async function run(make, ms, acts, { rows = true, memo = true } = {}) {
 // ---- the runs with a cut on (A) and off (B) step by step: the window outside the rows the same, the same rows in the
 // same order, each row's own div and life div the same, a row not bare in A the same whole; every bare row of A, at its
 // top as Herdr's spring has it and with its parts' reach as B drew them, outside the view as the layer's spring has it.
-function compare(A, B, what) {
+// (CUT "memo": both runs draw bare rows, every row the same whole.)
+function compare(A, B, what, cut = "rows") {
   const bad = [], n = Math.min(A.steps.length, B.steps.length), say = (i, s) => bad.push(`${what} at ${i * STEP} ms: ${s}`);
   if (A.steps.length !== B.steps.length) bad.push(`${what}: ${A.steps.length} steps against ${B.steps.length}`);
   for (let i = 0; i < n && bad.length < 6; i++) {
@@ -187,13 +195,14 @@ function compare(A, B, what) {
     if (a.order !== b.order) { say(i, `the rows drawn differ (${a.rows.size} against ${b.rows.size})`); continue; }
     for (const [id, r] of a.rows) {
       const q = b.rows.get(id);
+      if (cut === "memo") { if (r.full !== q.full || r.bare !== q.bare) say(i, `${id} differs with the memo off${r.self !== q.self ? `: ${r.self.slice(0, 200)} against ${q.self.slice(0, 200)}` : ""}`); continue; }
       if (q.bare) say(i, `${id} bare with the cut off`);
       if (r.self !== q.self) say(i, `${id}'s own div differs: ${r.self.slice(0, 300)} against ${q.self.slice(0, 300)}`);
       else if (r.life !== q.life) say(i, `${id}'s life div differs: ${r.life.slice(0, 300)} against ${q.life.slice(0, 300)}`);
       else if (!r.bare && r.full !== q.full) say(i, `${id} differs, not bare`);
     }
   }
-  for (const x of A.seen) {
+  for (const x of cut === "rows" ? A.seen : []) {
     if (bad.length >= 12) break;
     const q = B.steps[x.i]?.rows.get(x.id), [e0, e1] = q?.reach ?? [0, 0];
     if (x.y == null) { bad.push(`${what} at ${x.t} ms: ${x.id} bare, no top modelled`); continue; }
@@ -217,9 +226,10 @@ const madeWorld = size => async () => {
 };
 // (Both runs, A then B, compared: the faults and A's numbers.)
 async function both(make, ms, acts, what, cut = "rows") {
-  const A = await run(make, ms, acts), B = await run(make, ms, acts, { [cut]: false });
-  const bad = compare(A, B, what);
-  if (DBG) console.log(`  ${what}: ${A.steps.length} steps, rows drawn ${A.st.drawn}, bare ${A.st.bare} (${(100 * A.st.bare / Math.max(1, A.st.drawn)).toFixed(0)}%), rows' renders ${A.st.worlds} (${A.st.keep} kept) against ${B.st.worlds}, faults ${bad.length}`);
+  const h0 = FB2.hits, A = await run(make, ms, acts), hits = FB2.hits - h0, B = await run(make, ms, acts, { [cut]: false });
+  const bad = compare(A, B, what, cut);
+  A.st.hits = hits;
+  if (DBG) console.log(`  ${what}: ${A.steps.length} steps, rows drawn ${A.st.drawn}, bare ${A.st.bare} (${(100 * A.st.bare / Math.max(1, A.st.drawn)).toFixed(0)}%), rows' renders ${A.st.worlds} (${A.st.keep} kept) against ${B.st.worlds}, memo hits ${A.st.hits}, faults ${bad.length}`);
   return { A, B, bad };
 }
 
@@ -319,4 +329,22 @@ if (on()) {
     }
     pass(`(cut 1) the round 2 reel's 134, 142, 146, the wheel, the reveal and follow, every 8 ms: the window as with the cut off but bare rows' parts, none of them in the view (${said.join(", ")})`);
   }
+}
+
+// ---- 4. (cut 3) each row's work kept between renders: the made-up series and the reel with the memo on and off, every
+// ---- 8 ms: the whole window identical, every row whole or bare alike; the memo used (rows given from it) -------------
+if (on()) {
+  const said = [];
+  // (The pointer holding the tree while a file's second kind changes hands: the same layout drawn, its kinds new.)
+  const HELD = [{ at: 0, act: push(at => sceneK(at, 2)) }, { at: 1600, act: async w => { await w.pointAt({ x: 420, y: 260 }); } },
+    { at: 1800, act: push(at => sceneK(at, 3, 1)) }, { at: 3200, act: push(at => sceneK(at, 4, 2)) }, { at: 4800, act: async w => { await w.leaveCanvas(); } }];
+  for (const [make, ms, acts, what] of [[madeWorld([1200, 900]), 13600, MADE, "made-up at 1200x900"], [madeWorld([700, 800]), 13600, MADE, "made-up at 700x800"],
+    [madeWorld([1200, 900]), 6400, HELD, "kinds changing hands while the pointer holds the tree"],
+    ...(REEL ? [[reelWorld([2016, 1085]), 8000, [{ at: 0, act: push(at => reelPic(142, at)) }, { at: 1500, act: push(at => reelPic(146, at)) }, { at: 3000, act: wheel(-300) }, { at: 5400, act: reveal(lastRow) }], "the reel at 2016x1085"]] : [])]) {
+    const { A, bad } = await both(make, ms, acts, what, "memo");
+    assert.equal(bad.length, 0, bad.slice(0, 6).join("\n"));
+    assert(A.st.hits > 0, `${what}: the memo gave rows (${A.st.hits})`);
+    said.push(`${what}: ${A.st.hits} rows from the memo of ${A.st.drawn}`);
+  }
+  pass(`(cut 3) the rows' work kept between renders: the whole window identical with the memo off at every 8 ms step (${said.join("; ")})`);
 }
