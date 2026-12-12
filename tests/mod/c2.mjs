@@ -38,11 +38,14 @@ const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()],
   assert.deepEqual(C.flashesOf({ read: 2 }, { read: 2 }, 1000 + C.FLASH_MS - 1, f), { read: 1000, alert: 1000 }, "kept for its half second");
   assert.deepEqual(C.flashesOf({ read: 2 }, { read: 2 }, 1000 + C.FLASH_MS, f), {}, "then over");
   assert.equal(C.FLASH_MS, 500, "half a second");
+  // ((SHOW-M2, the owner, Dec 13 2026) Row life 0.5 s to 10 s by halves: 30 s (an older value) reads as 10, 7 as 7, 3.2 as 3.)
   assert.deepEqual([C.rowLifeOf(undefined), C.rowLifeOf(30), C.rowLifeOf(7), C.foldToOf(undefined), C.foldToOf("top"), C.foldToOf(3), C.foldToOf(4),
     C.historyOf(undefined), C.historyOf(0), C.historyOf(1800), C.historyOf(null), C.safetyOf(undefined), C.safetyOf(false), C.textOf(undefined), C.textOf(1.6), C.textOf(2)],
-  [10, 30, 10, 1, "top", 3, 1, 300, 0, 1800, 300, true, false, 1, 1.6, 1], "the settings' values: row life 10 s, fold to 1, history 5 min (0 off), safety on, text 100%");
-  assert.deepEqual([C.stepOf(C.ROWLIFE_STEPS, 10, 1), C.stepOf(C.ROWLIFE_STEPS, 10, -1), C.stepOf(C.ROWLIFE_STEPS, 3, -1), C.stepOf(C.ROWLIFE_STEPS, 300, 1), C.stepOf(C.ROWLIFE_STEPS, 12, 1)],
-    [15, 5, 3, 300, 15], "the stepper's steps, held at the ends; between steps, the next one on that side");
+  [10, 10, 7, 1, "top", 3, 1, 300, 0, 1800, 300, true, false, 1, 1.6, 1], "the settings' values: row life 10 s, fold to 1, history 5 min (0 off), safety on, text 100%");
+  assert.deepEqual([C.rowLifeOf(3), C.rowLifeOf(3.2), C.rowLifeOf(0.5), C.rowLifeOf(0.1), C.rowLifeOf(300), C.rowLifeOf(15), C.rowLifeOf("x"), C.rowLifeOf(null)], [3, 3, 0.5, 0.5, 10, 10, 10, 10], "the owner's 3 s stays 3 s; one off the steps the nearest, above 10 s 10 s");
+  assert.deepEqual(C.ROWLIFE_STEPS.map(C.lifeWords).slice(0, 3).concat(C.lifeWords(10)), ["0.5 s", "1 s", "1.5 s", "10 s"], "its words");
+  assert.deepEqual([C.stepOf(C.ROWLIFE_STEPS, 10, 1), C.stepOf(C.ROWLIFE_STEPS, 10, -1), C.stepOf(C.ROWLIFE_STEPS, 0.5, -1), C.stepOf(C.ROWLIFE_STEPS, 3, 1), C.stepOf(C.ROWLIFE_STEPS, 3, -1), C.ROWLIFE_STEPS.length],
+    [10, 9.5, 0.5, 3.5, 2.5, 20], "the stepper's steps: 0.5 s to 10 s by halves (twenty), held at the ends");
   assert.deepEqual([C.textKey("pane"), C.textKey("layout")], ["comet.text.pane", "comet.text.layout"], "text size per form");
   assert.deepEqual([0, 999, 1000, 1500, 1999, 9999, 15400, 999999, 1200000].map(C.compactNum), ["0", "999", "1k", "1.5k", "1.9k", "9.9k", "15k", "999k", "1.2M"], "compact counts for the strip (never rounded up)");
   // The spelling of a place in the shown space's picture.
@@ -211,8 +214,9 @@ async function settingsWin(w, overlay = "ov1") {
   await W.click("settings-foldto-2");
   assert.equal(w.h.shared.get("comet.foldto"), 2, "2 levels");
   k = w.h.sharedWrites.length;
-  await W.click("settings-rowlife-more");
-  assert.deepEqual([w.h.shared.get("comet.rowlife"), w.h.sharedWrites.slice(k).map(x => x[0])], [15, ["comet.rowlife"]], "Row life one step longer: 15 s, one write");
+  // ((SHOW-M2) 10 s is the longest now: one step shorter, 9.5 s.)
+  await W.click("settings-rowlife-less");
+  assert.deepEqual([w.h.shared.get("comet.rowlife"), w.h.sharedWrites.slice(k).map(x => x[0])], [9.5, ["comet.rowlife"]], "Row life one step shorter: 9.5 s, one write");
   await W.click("settings-history-less");
   assert.equal(w.h.shared.get("comet.history"), 120, "History one step shorter: 2 min");
   const safe = W.pills("safety").find(x => x !== W.pills("safety")[0]);
@@ -241,17 +245,22 @@ async function settingsWin(w, overlay = "ov1") {
   assert(icon && JSON.stringify(icon.ops).includes(LK.ICON.hourglass), "an hourglass before it (its words on the hint line)");
   const less = all.find(x => S.idOf(x) === "rowlife-less"), more = all.find(x => S.idOf(x) === "rowlife-more");
   assert(less?.handlers.on_click && more?.handlers.on_click, "‹ and › clickable");
+  // ((SHOW-M2) 0.5 s to 10 s by halves: › at 10 s is held, ‹ goes 9.5 s, down to 0.5 s.)
+  const k0 = w.h.sharedWrites.length;
   await call(w, cx => more.handlers.on_click.fn({ click_count: 1, modifiers: {} }, cx));
-  assert.equal(w.h.shared.get("comet.rowlife"), 15, "› : 15 s");
-  for (let i = 0; i < 12; i++) await call(w, cx => m.rowLifeStep(1, cx));
-  assert.equal(w.h.shared.get("comet.rowlife"), 300, "held at the longest");
+  assert(w.h.sharedWrites.length === k0 && !w.h.shared.get("comet.rowlife") && hintNow(w).includes("the longest"), `› at 10 s: held at the longest, no write (${hintNow(w)})`);
+  await call(w, cx => less.handlers.on_click.fn({ click_count: 1, modifiers: {} }, cx));
+  assert.equal(w.h.shared.get("comet.rowlife"), 9.5, "‹ : 9.5 s");
+  for (let i = 0; i < 25; i++) await call(w, cx => m.rowLifeStep(-1, cx));
+  assert.equal(w.h.shared.get("comet.rowlife"), 0.5, "held at the shortest, 0.5 s");
   const k = w.h.sharedWrites.length;
-  await call(w, cx => m.rowLifeStep(1, cx));
-  assert(w.h.sharedWrites.length === k && hintNow(w).includes("the longest"), `no write past the end, the hint says so (${hintNow(w)})`);
-  w.h.shared.set("comet.rowlife", 3);
+  await call(w, cx => m.rowLifeStep(-1, cx));
+  assert(w.h.sharedWrites.length === k && hintNow(w).includes("the shortest"), `no write past the end, the hint says so (${hintNow(w)})`);
   assert(m.rowLifeHint("less").text.includes("the shortest") && !m.rowLifeHint("less").click && m.rowLifeHint("more").click === "longer", "its words: the shortest, longer");
+  w.h.shared.set("comet.rowlife", 3);
+  assert(m.rowLifeHint("more").text.includes("longer: 3.5 s"), `its words at 3 s: longer 3.5 s (${m.rowLifeHint("more").text})`);
   noErrors(w);
-  pass("(C2) the Row life control: an hourglass and ‹ 10 s ›, each a step of comet.rowlife (3 s to 5 min), held at the ends with no write, its words on the hint line");
+  pass("(C2) the Row life control: an hourglass and ‹ 10 s ›, each a step of comet.rowlife ((SHOW-M2) 0.5 s to 10 s by halves), held at the ends with no write, its words on the hint line");
 }
 
 // ---- several spaces in one view: a tab's + (shown while the pointer is on the tab) adds that space's processes, its

@@ -262,5 +262,29 @@
   "history.js",
   "fileEntry(real !== last ? realOf(e) : e, real, moved,",
   "fileEntry(e, real, moved,"
+ ],
+ [
+  "SM2-47 Row life's steps not halves",
+  "chips.js",
+  "ROWLIFE_STEPS = Array.from({ length: 20 }, (_, i) => (i + 1) / 2), ROWLIFE = 10;",
+  "ROWLIFE_STEPS = [3, 5, 10, 15, 20, 30, 45, 60, 120, 300], ROWLIFE = 10;"
+ ],
+ [
+  "SM2-48 a Row life saved above 10 s read as itself",
+  "look.js",
+  ": Math.min(ROWLIFE_MOST, Math.max(0.5, Math.round(n * 2) / 2)); };",
+  ": Math.max(0.5, Math.round(n * 2) / 2); };"
+ ],
+ [
+  "SM2-49 the layout reads Row life raw",
+  "main.js",
+  "rowlife: rowLifeOf(stepLifeOf(shared(ROWLIFE))), foldto:",
+  "rowlife: rowLifeOf(shared(ROWLIFE)), foldto:"
+ ],
+ [
+  "SM2-50 the tree refuses a half second",
+  "tree.js",
+  "export const rowLifeOf = v => Number.isFinite(v) && v >= 0.5 && v <= 3600 ? v : ROWLIFE_S;",
+  "export const rowLifeOf = v => Number.isFinite(v) && v >= 1 && v <= 3600 ? v : ROWLIFE_S;"
  ]
 ]

@@ -252,7 +252,7 @@ if (on(3)) {
   same(await both(made()), "a made-up build");
   same(await both(made({ cap: true })), "a made-up build at the safety limit's step 2");
   same(await both(made(), { history: 0 }), "a made-up build with History off");
-  same(await both(made(), { shared: { "comet.rowlife": 30 } }), "a made-up build with a 30 s row life");
+  same(await both(made(), { shared: { "comet.rowlife": 5 } }), "a made-up build with a 5 s row life");
   // (A big first picture (1,260 entries: its cold layout over two turns, treeHalf), then live ones.)
   const big = async (w, look) => {
     const at = wall, dirs = ["target/debug/deps", "target/debug/build", "src/gen", "~/.cargo/registry/src/idx/a-1.0/src", "$TMPDIR/rift-undo"];
@@ -316,19 +316,19 @@ if (on(4)) {
   assert.deepEqual(K.slice(-2).map(k => k.seq), [2, 3], `picture 2 drawn, then picture 3 (${K.map(k => k.seq)})`);
   assert(after2.join() === ["2:visible", "2:tree", "2:history", "2:files", "2:counts", "3:visible", "3:tree", "3:history", "3:files", "3:counts"].join(), `picture 3's stages after picture 2's commit, none in between (${after2})`);
   assert(m.pic === p3 && m.L.rowOf.has("src/three.rs"), "the newest drawn last");
-  // (A relayout between two stages (here a Row life change: the settings window writes it, the next render lays the map out
+  // ((SHOW-M2) Row life is 0.5 s to 10 s: the values 5 s and 7.5 s here, not 30 s and 60 s.) (A relayout between two stages (here a Row life change: the settings window writes it, the next render lays the map out
   // again): applied to the drawn picture at once, as before; the staged picture's stages begin again from what it made.)
   await w.frame(300);
   core.push(busyPic(4, at(), [touch("src/four.rs", at(), "new")]));
   await w.frame(); await S.advance(1); await S.advance(1); await S.settle();
   assert(m.stage?.pic.seq === 4 && names.at(-1) === "4:tree", `(picture 4 between its stages: ${names.slice(-2)})`);
-  S.setShared("comet.rowlife", 30);
+  S.setShared("comet.rowlife", 5);
   await w.frame();
   await S.advance(0); await S.settle();
-  assert(m.pic.seq === 3 && m.L.rowlife === 30, `the relayout applied to the drawn picture at once (picture ${m.pic.seq}, row life ${m.L.rowlife} s)`);
+  assert(m.pic.seq === 3 && m.L.rowlife === 5, `the relayout applied to the drawn picture at once (picture ${m.pic.seq}, row life ${m.L.rowlife} s)`);
   for (let i = 0; i < 30 && m.pic?.seq !== 4; i++) { await S.advance(1); await S.settle(); }
   const four = names.filter(n => n.startsWith("4:"));
-  assert(m.pic.seq === 4 && m.L.rowlife === 30 && four.filter(n => n === "4:visible").length === 2 && four.at(-1) === "4:counts", `picture 4 begun again after it, drawn with a 30 s row life (${four})`);
+  assert(m.pic.seq === 4 && m.L.rowlife === 5 && four.filter(n => n === "4:visible").length === 2 && four.at(-1) === "4:counts", `picture 4 begun again after it, drawn with a 5 s row life (${four})`);
   if (w.h.errors.length) throw w.h.errors[0];
   pass("a newer picture waits for the commit (queued: the picture before drawn meanwhile, then picture 2, then the newest's own stages); a relayout between two stages (a setting) is applied to the drawn picture at once and the staged picture's stages begin again, drawn with the change");
 }
@@ -479,9 +479,9 @@ if (on(8)) {
   // (A setting changed (Row life, as the settings window writes it): the next render sees it, a timer lays the map out.)
   const before = drawn(w), data0 = drawnData(m), T = stages(m), renders = [], datas = [], refs = [], rf = m.refresh;
   m.refresh = function (what, cx) { refs.push({ what, n: T.length }); return rf.call(this, what, cx); };
-  S.setShared("comet.rowlife", 30);
+  S.setShared("comet.rowlife", 5);
   await w.frame(); await S.advance(0); await S.settle();
-  assert(m.stage?.relay && m.L.rowlife !== 30 && T.length === 0, `a heavy relayout isn't made in the turn it's asked for (${T.map(t => t.name)})`);
+  assert(m.stage?.relay && m.L.rowlife !== 5 && T.length === 0, `a heavy relayout isn't made in the turn it's asked for (${T.map(t => t.name)})`);
   for (let i = 0; i < 40 && !T.some(t => t.name === "commit"); i++) {
     const k = T.length;
     await S.advance(1); await S.settle();
@@ -494,7 +494,7 @@ if (on(8)) {
   const most = Math.max(...T.map(t => t.ms)), sum = T.reduce((a, t) => a + t.ms, 0);
   assert(most <= 12 && sum >= 40, `no turn over 12 ms (the longest ${most} ms of the relayout's ${sum})`);
   m.refresh = rf;
-  assert(m.L.rowlife === 30 && m.pic.seq === 1 && !m.staging, `the commit: drawn with the 30 s row life (${m.L.rowlife})`);
+  assert(m.L.rowlife === 5 && m.pic.seq === 1 && !m.staging, `the commit: drawn with the 5 s row life (${m.L.rowlife})`);
   assert(refs.some(r => r.n === 5 && r.what?.map && r.what?.insp && r.what?.hint), `its commit draws again what the relayout was wanted with (${JSON.stringify(refs)})`);
   T.undo();
   // (A timer's: the fade's each second while rows decay, a row's life running out (the life timer's death): in stages too.)
@@ -509,9 +509,9 @@ if (on(8)) {
   for (let i = 0; i < 40 && m.staging; i++) { await S.advance(1); await S.settle(); }
   assert(m.layWas < STAGE_WORK && !m.staging, `(the latest layout light: ${m.layWas} ms)`);
   const T3 = stages(m);
-  S.setShared("comet.rowlife", 60);
+  S.setShared("comet.rowlife", 7.5);
   await w.frame(); await S.advance(0); await S.settle();
-  assert(m.L.rowlife === 60 && T3.length === 0 && !m.staging, `a light relayout at once, in its own turn (row life ${m.L.rowlife}, ${T3.length} stages)`);
+  assert(m.L.rowlife === 7.5 && T3.length === 0 && !m.staging, `a light relayout at once, in its own turn (row life ${m.L.rowlife}, ${T3.length} stages)`);
   T3.undo();
   work.undo();
   if (w.h.errors.length) throw w.h.errors[0];
@@ -556,7 +556,7 @@ if (on(9)) {
     core.push(P(1)); await look();
     relay(); await look();
     await w.frame(1500); relay(); await look();
-    S.setShared("comet.rowlife", 30); await look();
+    S.setShared("comet.rowlife", 5); await look();
     await w.frame(300); core.push(P(2, { files: [...busyPic(2, at()).files, touch("src/new.rs", at(), "new"), touch("src/gone.rs", at() - 3, "gone", "p1", { gone: at() - 3 })] })); await look();
     await w.frame(2500); await look();
     S.setShared("comet.foldto", 3); await look();
@@ -589,7 +589,7 @@ if (on(9)) {
       w.core.push({ ...JSON.parse(JSON.stringify(p)), comet: 1, kind: "picture" }); await look();
       relay(); await look();
       await w.frame(400); t += 405; relay(); await look();
-      S.setShared("comet.rowlife", ++k % 2 ? 30 : 10); await look();
+      S.setShared("comet.rowlife", ++k % 2 ? 5 : 10); await look();
     }
   };
   const sp = scene[0].space, sceneSpace = { ...riftSpace(), id: sp.id, name: sp.name, folder: sp.folder };
@@ -618,17 +618,17 @@ if (on(10)) {
   const T = stages(m), at30 = [];
   const rc = m.relayCommit;
   if (rc) m.relayCommit = function (St, cx) { const r = rc.call(this, St, cx); at30.push([this.pic.seq, this.L.rowlife]); return r; };
-  await setting("comet.rowlife", 30);
+  await setting("comet.rowlife", 5);
   await step(2);
   assert(m.stage?.relay && T.map(t => t.name).join() === "visible,tree", `(the relayout between two stages: ${T.map(t => t.name)})`);
   const p2 = busyPic(2, at(), [touch("src/two.rs", at(), "new")]);
   S.call(w.root, "event", cx => m.takeSoon(p2, cx));
-  assert(m.queued?.pic === p2 && m.pic.seq === 1 && m.L.rowlife !== 30, "a picture coming meanwhile waits (queued), the drawn one as it was");
+  assert(m.queued?.pic === p2 && m.pic.seq === 1 && m.L.rowlife !== 5, "a picture coming meanwhile waits (queued), the drawn one as it was");
   await until(() => m.pic === p2 && !m.staging);
   m.relayCommit = rc;
   const order = T.map(t => `${t.relay ? "R" : "P"}:${t.name}`).join();
   assert(order === [...NAMES.map(n => `R:${n}`), ...NAMES.map(n => `P:${n}`)].join(), `the relayout's stages and commit, then the picture's (${order})`);
-  assert(at30.length === 1 && at30[0].join() === "1,30" && m.L.rowlife === 30 && m.L.rowOf.has("src/two.rs"), `the relayout drawn on picture 1 (${at30}), then picture 2 with its change`);
+  assert(at30.length === 1 && at30[0].join() === "1,5" && m.L.rowlife === 5 && m.L.rowOf.has("src/two.rs"), `the relayout drawn on picture 1 (${at30}), then picture 2 with its change`);
   T.undo();
   // (A relayout wanted while a picture is taken in stages (a setting changed: Dead boxes) is taken in: the picture's stages
   // begin again, laid out with the change, its commit drawing the top bar too; no relayout of the picture before.)
@@ -665,10 +665,10 @@ if (on(10)) {
   const T3 = stages(m);
   await setting("comet.dead", "gray");
   await step(2);
-  await setting("comet.rowlife", 60);
+  await setting("comet.rowlife", 7.5);
   await until(() => !m.staging);
   const n4 = T3.map(t => t.name), c4 = T3.filter(t => t.name === "commit");
-  assert(T3.every(t => t.relay) && n4.join() === ["visible", "tree", ...NAMES].join() && c4.length === 1 && c4[0].what.top === true && m.L.rowlife === 60, `begun again, one commit with both refreshes (${n4.join()}; ${JSON.stringify(c4[0]?.what)})`);
+  assert(T3.every(t => t.relay) && n4.join() === ["visible", "tree", ...NAMES].join() && c4.length === 1 && c4[0].what.top === true && m.L.rowlife === 7.5, `begun again, one commit with both refreshes (${n4.join()}; ${JSON.stringify(c4[0]?.what)})`);
   T3.undo();
   // (A relayout made at once meanwhile (a click's: relayout()) drew what the staged one would: that one ends with its refresh.)
   await w.frame(300);
@@ -751,16 +751,16 @@ if (on(11)) {
   m.relayCommit = function (St, cx) { const r = rc.call(this, St, cx); this.layWas = 100; return r; };
   await w.frame(300);
   T.length = 0;
-  S.setShared("comet.rowlife", 30); await w.frame(); await S.advance(0); await S.settle();
+  S.setShared("comet.rowlife", 5); await w.frame(); await S.advance(0); await S.settle();
   await step(1);
   assert(m.stage?.relay && T.length === 1, `(the relayout's first stage run: ${T.map(t => t.name)})`);
   wheelOn("files-list");
   const w1 = at();
   await w.frame(100);
-  assert(T.length === 1 && m.L.rowlife !== 30, "a scroll of the files Inspector: the relayout's next stage waits");
+  assert(T.length === 1 && m.L.rowlife !== 5, "a scroll of the files Inspector: the relayout's next stage waits");
   await w.frame(200);
   const Rt = T.filter(t => t.relay);
-  assert(Rt.slice(0, 6).map(t => t.name).join() === NAMES.join() && Rt[1].at - w1 >= 150 && m.L.rowlife === 30, `the relayout goes on once it settled (${Rt[1]?.at - w1} ms after the wheel step; ${Rt.map(t => t.name)}), drawn with the change`);
+  assert(Rt.slice(0, 6).map(t => t.name).join() === NAMES.join() && Rt[1].at - w1 >= 150 && m.L.rowlife === 5, `the relayout goes on once it settled (${Rt[1]?.at - w1} ms after the wheel step; ${Rt.map(t => t.name)}), drawn with the change`);
   // (Its history half's wheel too: the files whose rows ran out are listed below the line.)
   m.stageCommit = commit; m.relayCommit = rc; m.workWas = 0; m.layWas = 0;
   S.setShared("comet.rowlife", 10);

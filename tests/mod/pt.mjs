@@ -236,7 +236,11 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   // ((P1) Row life 30 s here: the alert's row was checked 67 ms after its 10 s ran out (the scene's cat read it 10.07 s
   // before), so whether it was still listed hung on when the files list was last worked out, which the map area's size
   // (P1's chrome at the videos' px) moves; with 30 s it's alive throughout and "never fades" is checked for real.)
-  const w = await treeWorld({ shared: { "comet.rowlife": 30 } }), m = w.monitor();
+  // ((SHOW-M2) Row life is 0.5 s to 10 s now: the scene's last picture taken with every touch 3 s later (its time as it was:
+  // the touches 3 s fresher), so the alert's row is still alive throughout with the 10 s life, as it was with 30 s.)
+  const fresher = x => { const y = JSON.parse(JSON.stringify(x), (_k, v) => typeof v === "number" && v > 1.7e12 && v < 1.9e12 ? v + 3000 : v); y.at = x.at; return y; };
+  const w = await world(quiet({ pics: [fresher(lastPic())], size: [1800, 4400] })), m = w.monitor();
+  await w.frame();
   // (A row the list draws, touched by some processes and not others.)
   // ((M5) F2's ripples run out first: the rows they keep back (list.js hidden) shown.)
   await still(w);

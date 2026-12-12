@@ -1218,7 +1218,7 @@ export class Monitor {
   treeOpts(now, T, vis) {
     const sid = this.space?.id ?? null;
     return { width: this.layWidth(), now, ...this.nav.opts(), tries: T, visible: vis, open: this.treeOpen(),
-      group: groupOf(shared("comet.try")), rowlife: rowLifeOf(shared(ROWLIFE)), foldto: shared(FOLDTO), listed: this.treeLs?.get(sid) ?? null,
+      group: groupOf(shared("comet.try")), rowlife: rowLifeOf(stepLifeOf(shared(ROWLIFE))), foldto: shared(FOLDTO), listed: this.treeLs?.get(sid) ?? null,
       cap: this.safe?.step >= 2 ? SAFE_NEWEST : undefined, busyOpen: showOn(shared(SHOW_BUSY)) };
   }
   // ((S2A) Whether staged picture St's tree is a cold one worth two turns: no layout of its space to work from,
@@ -3464,7 +3464,8 @@ export class Monitor {
   // (WHICH "procs" | "files": history.js droppedOf, a space's count), for each Inspector's "+N older let go".)
   histDropped(which) { const hv = this.histView(); return this.histSpaces().reduce((n, s) => n + hv.droppedOf(s, which), 0); }
   histOn() { return this.treeOn() && this.histSecs() > 0; }
-  histLife() { return rowLifeOf(shared(ROWLIFE)); }
+  // ((SHOW-M2) The setting as its steps read it (chips.js rowLifeOf: 0.5 s to 10 s by halves), as the layout's.)
+  histLife() { return rowLifeOf(stepLifeOf(shared(ROWLIFE))); }
   // The spaces the view shows (C2: several in one view, this.spacesShown), else the one shown.
   histSpaces() { const s = Array.isArray(this.spacesShown) && this.spacesShown.length ? this.spacesShown : [this.space?.id]; return s.filter(x => x != null); }
   histOpts(pic, alive) {

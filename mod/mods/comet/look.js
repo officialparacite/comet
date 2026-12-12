@@ -106,6 +106,11 @@ export function mix(c1, c2, t) {
 // name, kind icon and meter in its process's hue mixed LIB_LEVEL toward the row's own fill (half bright), its card and
 // frame as a live row's. libOf: that colour for hue C on fill F.)
 export const LIB_LEVEL = 0.5;
+// ((SHOW-M2, the owner, Dec 13 2026 04:20) Row life as the setting (shared comet.rowlife, seconds) reads: 0.5 s to 10 s by
+// halves, 10 s the longest and the default; one saved off the steps reads as the nearest, above 10 s as 10 s, none (or not
+// a number) 10 s. Every reader of the setting keeps it (chips.js's stepper and settings row; main.js's layout and History).)
+export const ROWLIFE_MOST = 10;
+export const lifeStep = v => { const n = Number(v); return v === null || v === undefined || v === "" || typeof v === "boolean" || !Number.isFinite(n) || n <= 0 ? ROWLIFE_MOST : Math.min(ROWLIFE_MOST, Math.max(0.5, Math.round(n * 2) / 2)); };
 export const libOf = (c, f) => typeof c === "string" && typeof f === "string" ? mix(c.slice(0, 7), f.slice(0, 7), LIB_LEVEL) : c;
 // ((SHOW-M, §1-§2) The monitor's own Show switches, in shared state (each a boolean, written only on a change; a missing
 // or bad value off): busy folders stay open, wrappers get comets. showOn: a value of theirs read.)

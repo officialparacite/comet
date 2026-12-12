@@ -170,7 +170,7 @@
  [
   "T2-30 rowlife not read",
   "main.js",
-  "rowlife: rowLifeOf(shared(ROWLIFE)),",
+  "rowlife: rowLifeOf(stepLifeOf(shared(ROWLIFE))),",
   "rowlife: undefined,"
  ],
  [

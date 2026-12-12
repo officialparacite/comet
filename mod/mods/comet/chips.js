@@ -6,7 +6,7 @@
 // barChip); below wide the files strip stacks them (chipsColumn: stackChip boxes, the icon over the count).
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { ICON, U, AMBER, GREEN, RED, RAISED, FRAME_STROKE, CARD_BG, GRAY, FG, MUTED, DIM, CLEAR, HEADER_BG, alpha, num, textW, see } from "./look.js";
+import { ICON, U, AMBER, GREEN, RED, RAISED, FRAME_STROKE, CARD_BG, GRAY, FG, MUTED, DIM, CLEAR, HEADER_BG, alpha, num, textW, see, lifeStep } from "./look.js";
 import { CTL_BOX_H, CTL_R, CTL_TEXT, LIFE_W, LIFE_W_PANE } from "./chrome.js";
 
 // The reference's colours (catalyst.py SKY, ROSE: a softer red than the alerts').
@@ -45,9 +45,11 @@ export const compactNum = n => { const v = Math.round(Number(n) || 0), a = Math.
 // ---------------------------------------------------------------- the round 2 settings (contract round 2, pass-round2)
 // Row life (shared comet.rowlife, seconds): how long a row lives after its last touch. Its steps (the stepper's and the
 // settings row's): 10 s at first.
-export const ROWLIFE_KEY = "comet.rowlife", ROWLIFE_STEPS = [3, 5, 10, 15, 20, 30, 45, 60, 120, 300], ROWLIFE = 10;
-export const rowLifeOf = v => ROWLIFE_STEPS.includes(Number(v)) ? Number(v) : ROWLIFE;
-export const lifeWords = s => s < 60 ? `${s} s` : s % 60 === 0 ? `${s / 60} min` : `${s} s`;
+// ((SHOW-M2, the owner, Dec 13 2026) 0.5 s to 10 s by halves (look.js lifeStep: one off them the nearest, above 10 s 10 s):
+// "0.5 s", "1 s", "1.5 s" ... "10 s".)
+export const ROWLIFE_KEY = "comet.rowlife", ROWLIFE_STEPS = Array.from({ length: 20 }, (_, i) => (i + 1) / 2), ROWLIFE = 10;
+export const rowLifeOf = v => lifeStep(v);
+export const lifeWords = s => `${s} s`;
 // Old rows fold to (shared comet.foldto): the top (no gray rows kept) or 1, 2, 3 levels; 1 at first.
 export const FOLDTO_KEY = "comet.foldto", FOLDTO_STEPS = ["top", 1, 2, 3], FOLDTO = 1;
 export const foldToOf = v => FOLDTO_STEPS.includes(v) ? v : FOLDTO_STEPS.includes(Number(v)) ? Number(v) : FOLDTO;
@@ -55,7 +57,8 @@ export const foldWords = v => v === "top" ? "the top" : v === 1 ? "1 level" : `$
 // History (shared comet.history, seconds; 0 off): each Inspector's history half; 5 min at first.
 export const HISTORY_KEY = "comet.history", HISTORY_STEPS = [0, 10, 30, 60, 120, 300, 600, 1800], HISTORY = 300;
 export const historyOf = v => HISTORY_STEPS.includes(Number(v)) && v !== null && v !== "" ? Number(v) : HISTORY;
-export const historyWords = s => s === 0 ? "off" : lifeWords(s);
+// ((SHOW-M2) Its own minutes: Row life's words are seconds alone now.)
+export const historyWords = s => s === 0 ? "off" : s < 60 ? `${s} s` : s % 60 === 0 ? `${s / 60} min` : `${s} s`;
 // The safety limit (shared comet.safety): on unless false.
 export const SAFETY_KEY = "comet.safety";
 export const safetyOf = v => v !== false;

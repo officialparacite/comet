@@ -306,11 +306,12 @@ if (section(2)) {
   const H = await import("./harness.mjs"), LK = (await H.loadMod()).look;
   const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
   const lastPic = () => ({ ...JSON.parse(JSON.stringify(scene[scene.length - 1])), comet: 1, kind: "picture" });
-  const w = await H.world({ pics: [lastPic()], size: [2100, 1100], shared: { "comet.rowlife": 30 } }), m = w.monitor();
+  // ((SHOW-M2) Row life 7.5 s (it's 0.5 s to 10 s now; was 30 s): not the default, so the counts are seen to read it.)
+  const w = await H.world({ pics: [lastPic()], size: [2100, 1100], shared: { "comet.rowlife": 7.5 } }), m = w.monitor();
   await w.frame(5);
-  const want = () => TB.liveKindCounts(m.pic, m.L.now, 30000);
-  assert.equal(m.L.rowlife, 30, "(Row life 30 s)");
-  assert.deepEqual(m.counts(), want(), "the monitor's counts: the live files by kind, Row life 30 s");
+  const want = () => TB.liveKindCounts(m.pic, m.L.now, 7500);
+  assert.equal(m.L.rowlife, 7.5, "(Row life 7.5 s)");
+  assert.deepEqual(m.counts(), want(), "the monitor's counts: the live files by kind, Row life 7.5 s");
   assert(m.counts().read > 100, `(a busy picture: ${JSON.stringify(m.counts())})`);
   for (const k of ["read", "write", "new", "gone"]) assert.equal(H.text(w.byId(`top-kind:${k}`)), LK.num(m.counts()[k]), `${k}'s chip in the top bar`);
   const p2 = lastPic(); p2.seq += 1; p2.at = m.now() + 2000;

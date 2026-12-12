@@ -41,7 +41,8 @@ export const groupOf = t => !(t && typeof t === "object" && t.group === false);
 export const ROWLIFE = "comet.rowlife", FOLDTO = "comet.foldto", SAFETY = "comet.safety";
 export const ROWLIFE_S = 10, FOLDTO_CHOICES = ["top", 1, 2, 3], FOLDTO_DEFAULT = 1;
 // A row life in seconds (1 to 3600; anything else the default); fold back's levels (0 for "the top"); the safety limit.
-export const rowLifeOf = v => Number.isFinite(v) && v >= 1 && v <= 3600 ? v : ROWLIFE_S;
+// ((SHOW-M2) Halves too (Row life's steps are 0.5 s to 10 s: the monitor reads the setting by chips.js rowLifeOf).)
+export const rowLifeOf = v => Number.isFinite(v) && v >= 0.5 && v <= 3600 ? v : ROWLIFE_S;
 export const foldToOf = v => v === "top" ? 0 : [1, 2, 3].includes(v) ? v : FOLDTO_DEFAULT;
 export const safetyOf = v => v !== false;
 // Busy folders: fold over BUSY_AT live rows, open again under BUSY_OPEN (no flicker at the threshold).

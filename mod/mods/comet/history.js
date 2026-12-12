@@ -32,7 +32,8 @@ function secsOf(v, fallback) {
 /** The History setting in seconds (0: off). */
 export const historyOf = v => secsOf(v && typeof v === "object" ? v.s ?? v.secs ?? v.value : v, HISTORY_DEFAULT);
 /** Row life in seconds (at least 1). */
-export const rowLifeOf = v => Math.max(1, secsOf(v && typeof v === "object" ? v.s ?? v.value : v, ROW_LIFE_DEFAULT) || ROW_LIFE_DEFAULT);
+// ((SHOW-M2) Halves too: Row life's steps are 0.5 s to 10 s.)
+export const rowLifeOf = v => Math.max(0.5, secsOf(v && typeof v === "object" ? v.s ?? v.value : v, ROW_LIFE_DEFAULT) || ROW_LIFE_DEFAULT);
 /** How long until a history row YOUNG ms old reads otherwise (agoOf: its seconds under a minute, then its minutes). */
 export function ageTickMs(young) {
   const s = Math.round(Math.max(0, young) / 1000);

@@ -351,7 +351,8 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
   const { RIFT, riftSpace } = await import("./harness.mjs");
   const DIR = riftSpace().folder;
   // ((M6b) The safety limit on: the harness turns it off unless a check gives its own.)
-  const w = await world({ pics: [], shared: { "comet.rowlife": 30, "comet.safety": true } });
+  // ((SHOW-M2) Row life is 0.5 s to 10 s: 9.5 s and 6.5 s here (were 30 s and 20 s).)
+  const w = await world({ pics: [], shared: { "comet.rowlife": 9.5, "comet.safety": true } });
   const m = w.monitor(), core = w.core;
   const at = () => w.h.clock;
   let seq = 0;
@@ -363,18 +364,18 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
   assert(L?.mode === "tree" && L.row.get("src/lib.rs"), "the picture laid out as the tree from /");
   assert.equal(L.row.get("").path, "$TMPDIR/comet-scene.km0A2o/rift", "the fake engine's space.tmp: the space's folder at its real place");
   const r = L.row.get("src/lib.rs");
-  assert.equal(r.ends, r.last + 30_000, "comet.rowlife 30 read: the row's end 30 s after its last touch");
+  assert.equal(r.ends, r.last + 9500, "comet.rowlife 9.5 read: the row's end 9.5 s after its last touch");
   // ((T2b) A change of comet.rowlife or comet.foldto lays the map out again at once (no picture or tick needed).)
   const L0 = m.L;
-  S.setShared("comet.rowlife", 20);
+  S.setShared("comet.rowlife", 6.5);
   await w.frame(); await w.frame(20);
-  assert(m.L !== L0 && m.L.row.get("src/lib.rs").ends === m.L.row.get("src/lib.rs").last + 20_000, "comet.rowlife 20: laid out again at once");
+  assert(m.L !== L0 && m.L.row.get("src/lib.rs").ends === m.L.row.get("src/lib.rs").last + 6500, "comet.rowlife 6.5: laid out again at once");
   S.setShared("comet.foldto", "top");
   await w.frame(); await w.frame(20);
   assert.equal(m.L.foldto, 0, "comet.foldto the top: laid out again at once");
-  S.setShared("comet.foldto", 1); S.setShared("comet.rowlife", 30);
+  S.setShared("comet.foldto", 1); S.setShared("comet.rowlife", 9.5);
   await w.frame(); await w.frame(20);
-  assert(m.L.foldto === 1 && m.L.rowlife === 30, "(back)");
+  assert(m.L.foldto === 1 && m.L.rowlife === 9.5, "(back)");
   assert(L.row.get("target/debug/deps")?.busy, "deps folded busy");
   // ((M6) No in-place opening any more: R2F-b's hover list shows a busy folder's rows, the row stays folded.)
   assert(m.openBusy === undefined && m.closeBusy === undefined && m.busyIn === undefined, "no openBusy/closeBusy on the monitor");
