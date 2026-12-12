@@ -173,14 +173,19 @@ open at once).
     below it runs or ended within those 5 s. A file's `who` keeps the rows of its 5 newest circles as they'd be with the switch off
     (a name's runs and its circle as one, as new as the newest of them), so every run's row of a
     name among them stays until the run joins, and the name's row then counts every run's
-    touches, as the one circle does with the switch off; a picture sends the newest 5 rows.
+    touches, as the one circle does with the switch off; a picture sends the newest 5 rows. A
+    touch that lets no group come or go keeps that order without sorting (SHOW-E3): a burst of
+    2,500 runs of one program reading the same 100 files takes the engine 1.4 times as long as
+    with the switch off (6.7 times when every touch sorted them all).
   - `backups` (Backup files in saves): a save through a backup still brings the history home,
     and the backup gets its own touches too (made by the rename, at its time, by the renaming
     process; deleted, crossed out its 10 s), with its places, and `"backup_of": PATH` (the file
     saved, as the picture spells paths), until anything touches that path again (a real file made
     there). Off: `held.backups` counts each such save. A second save through a backup within the
     first backup's crossed-out 10 s is one as the first was, and an outside file saved so reads
-    written, as a project file does, on or off.
+    written, as a project file does, on or off. A real file deleted at the backup's name within
+    its crossed-out 10 s before the save keeps its own rows: its box's history and its
+    processes' parts stay its own while the save brings the file's home (SHOW-E3).
   - `shells` (Shells and idle terminals): every terminal of the space (Whole Mac: the ones it
     tracks) open now is in every picture: its shell's circle flagged `"shell": true`, or, when
     none of its processes is in the picture, an entry made as the picture is built (`"idle":
@@ -515,7 +520,7 @@ open at once).
   serve reads only as it starts: with serve running, what it tracks from status's `track_why`
   (the file refused as it started, or a change it couldn't write), and the file as it is now, by
   the rules serve takes it by, for serve's next start: refused, why, what to do, and that serve
-  then tracks none of its terminals in Whole Mac). The engine's line counts the open spaces ("2 spaces open, Whole Mac among them").
+  then tracks none of its terminals in Init). The engine's line counts the open spaces ("2 spaces open, Init among them").
   Each check is `{"name", "ok",
   "say"}`, and a check not made this time has `"skipped": true` (and `ok` false). One line a
   check in a terminal.
