@@ -993,7 +993,9 @@ function cometRow(p, act, inner, right = false, o = {}) {
     const file = div().flex_none().w(PROC_FILE_W).whitespace_nowrap().overflow_hidden().text_size(INSP_SMALL).text_color(live ? MUTED : DIM).child(C.file);
     return h_flex().id(id).h(LIST_ROW).flex_none().w_full().items_center().gap(8 * U).rounded(6 * U).pl(6 * U + C.indent).pr(6 * U).hover(st => st.bg(RAISED))
       .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((e, cx) => act.pick(it, cx, e))
-      .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_NAME).text_color(p.dim ? DIM : p.color ? (p.running ? p.color : mix(MUTED, p.color, 0.5)) : p.running ? FG : MUTED).child(C.name))
+      .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_NAME).text_color(p.dim ? DIM : p.color ? (p.running ? p.color : mix(MUTED, p.color, 0.5)) : p.running ? FG : MUTED).child(C.name)
+        // ((SHOW-M, show-contract.md §4.7) Another account's process: its account after the name, muted.)
+        .when(typeof p.account === "string" && p.account !== "", el => el.child(div().id(`insp-account:${p.id}`).text_color(MUTED).child(` \u00b7 ${p.account}`))))
       .child(div().id(`insp-time:${p.id}`).flex_none().min_w(PROC_TIME_W).whitespace_nowrap().text_size(INSP_SMALL).text_color(DIM).child(p.time))
       // ((F3) Its current file, a place: resting the pointer on it shows it on the map, main.js placeHover.)
       .child(p.file && p.path ? file.id(`insp-procfile:${p.id}`).on_hover((on, cx) => act.hover({ id: `insp-procfile:${p.id}`, kind: "place", path: p.path, pid: p.id }, 3, on, cx)) : file)

@@ -102,6 +102,15 @@ export function mix(c1, c2, t) {
   const a = [1, 3, 5].map(i => parseInt(c1.slice(i, i + 2), 16)), b = [1, 3, 5].map(i => parseInt(c2.slice(i, i + 2), 16));
   return "#" + a.map((v, k) => Math.round(v + (b[k] - v) * t).toString(16).padStart(2, "0")).join("");
 }
+// ((SHOW-M, show-contract.md §4.1) A library row (Settings › Show › Library reads on: the entry carries `library`): its
+// name, kind icon and meter in its process's hue mixed LIB_LEVEL toward the row's own fill (half bright), its card and
+// frame as a live row's. libOf: that colour for hue C on fill F.)
+export const LIB_LEVEL = 0.5;
+export const libOf = (c, f) => typeof c === "string" && typeof f === "string" ? mix(c.slice(0, 7), f.slice(0, 7), LIB_LEVEL) : c;
+// ((SHOW-M, §1-§2) The monitor's own Show switches, in shared state (each a boolean, written only on a change; a missing
+// or bad value off): busy folders stay open, wrappers get comets. showOn: a value of theirs read.)
+export const SHOW_BUSY = "comet.show.busy", SHOW_WRAPPERS = "comet.show.wrappers";
+export const showOn = v => v === true;
 // A color with an alpha byte (0..1).
 export const alpha = (c, a) => c.slice(0, 7) + Math.round(Math.max(0, Math.min(1, a)) * 255).toString(16).padStart(2, "0");
 // (TR1) See-through fills (the owner, Dec 10 2026: "If I want to feel like it's in space ... People can have opaque

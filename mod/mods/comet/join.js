@@ -75,6 +75,8 @@ export function joinPics(shown, added = []) {
   let unseen = Number(shown.unseen) || 0, missed = Number(shown.missed) || 0, hidden = Number(shown.hidden_reads) || 0;
   // ((R2F-c, E9) The touched entries each picture left out (its budget), summed as the counts above.)
   let filesLeft = Number(shown.files_left) || 0, outsideLeft = Number(shown.outside_left) || 0;
+  // ((SHOW-M, show-contract.md §5) What each space holds back (`held`), summed as hidden_reads.)
+  const held = heldOf(shown);
   const joined = [];
   for (const a of added) {
     const pic = a?.pic ?? null, sp = pic?.space ?? {}, folder = sp.folder ?? a?.folder ?? null;
@@ -103,9 +105,15 @@ export function joinPics(shown, added = []) {
     }
     unseen += Number(pic.unseen) || 0; missed += Number(pic.missed) || 0; hidden += Number(pic.hidden_reads) || 0;
     filesLeft += Number(pic.files_left) || 0; outsideLeft += Number(pic.outside_left) || 0;
+    const ph = heldOf(pic);
+    for (const k of HELD_KEYS) held[k] += ph[k];
   }
-  return { ...shown, space: { ...shown.space, joined }, spaces, files, outside, procs, alerts, unseen, missed, hidden_reads: hidden, files_left: filesLeft, outside_left: outsideLeft };
+  return { ...shown, space: { ...shown.space, joined }, spaces, files, outside, procs, alerts, unseen, missed, hidden_reads: hidden, files_left: filesLeft, outside_left: outsideLeft, held };
 }
+// ((SHOW-M, show-contract.md §3) A picture's held-back counts ({others, backups, idle}: what its space's record holds
+// back while their Show switches are off), each a count (a missing or bad one 0).)
+export const HELD_KEYS = ["others", "backups", "idle"];
+export const heldOf = pic => Object.fromEntries(HELD_KEYS.map(k => { const v = Number(pic?.held?.[k]); return [k, Number.isFinite(v) && v > 0 ? Math.floor(v) : 0]; }));
 // What a tab's + / ✕ shows: "add" (its + on hover), "added" (its ✕), or null (none: the tab shown, Whole Mac, or the
 // view shows Whole Mac). JOINED: the ids added to this view.
 export const joinMark = (tab, joined, hereMac) => !tab || tab.here || tab.mac || hereMac ? null : joined?.includes(tab.id) ? "added" : "add";

@@ -37,7 +37,7 @@ import { placeOf, keptOf, boundsOf, dragged, freeOf, sideFacing, under, edgeOut,
 // (FI) The files Inspector.
 import { filesRows, filesWarm, FilesCache, filesInspector, filesChipEl, filesWindow, filesBoxH, filesAnchor, filesTopOf, filesIds, FILES_W, FILES_W_PANE, FILES_H_LEAST, FILES_GAP } from "./files.js";
 // ((R2F-c) The picture's budget: the touched files comet-core left out.)
-import { leftOf } from "./files.js";
+import { leftOf, heldBackOf, heldWords } from "./files.js";
 // ((P3) Rows never overlap: when a list's rows may glide; the files Inspector's row height.)
 import { glideOK, drawnTops, FILES_STEP, FILES_ROW, filesAll, FilesOwn } from "./files.js";
 // (FS) A panel dragged or resized snaps to the dots the canvas shows.
@@ -60,7 +60,7 @@ import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters } from "./filter.js";
 import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, TRACK, MARK, OPEN, OPEN_TIMEOUT } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
-import { Flow } from "./flow.js";
+import { Flow, CABLES_MOST } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
 import { BAR_H, BAR_H_PANE, MENU_ROW_H, HINT_TEXT, moreMenuEl, chromeOf, topChipsRow, topChips, topKey as barKeyOf } from "./topbar.js";
 import { lookSizes, lookFit } from "./draw.js";
@@ -102,12 +102,14 @@ import { History, HISTORY, historyOf, filesAt, agoOf, ageTickMs, procWords, file
 // ((SPEED-2b) The visible set's change log of a picture: history.js, tabs.js's counts and files.js's rows follow it.)
 import { logOf, coldOf, coldParts } from "./treevis.js";
 import { whoFiles, halfSizes, halfWindow, halfAnchor, halfTopOf, halfLine, halfList, histProcRow, momentEl, momentPlace, momentRows, clearEl, HALF_STEP, HALF_GAP, MOMENT_ROWS, MOMENT_LEAST, momentFitW } from "./halves.js";
-import { wrapperOf } from "./words.js";
+import { wrapperOf, foldOf } from "./words.js";
 import { LIST_GAP } from "./draw.js";
 // ((R2F-a, round 2's hovering and history) The guides from / traced in a pointed process's colour (trace.js), a process's
 // colour, the slide of an ended row across the line, the spaces' groups.)
 import { traceOf, traceEls, traceLayer, TRACE_MS } from "./trace.js";
 import { slideEl, slideLine, SLIDE_GO_MS, SLIDE_MS, LINE_H, MOMENT_LEAST_PX, MOMENT_GAP, MOMENT_GAP_STRIP } from "./halves.js";
+// ((SHOW-M) History's caps' count row.)
+import { withLost, lostRow } from "./halves.js";
 import { groupRow } from "./draw.js";
 import { procColor } from "./hues.js";
 import { MUTED } from "./look.js";
@@ -117,6 +119,8 @@ import { STAGES, COLD_SPLIT, COLD_PARTS, WARM_MAX, WARM_TURNS, STAGE_GAP_MS, STA
 import { textW } from "./look.js";
 // ((MD) Pictures of what changed: the held picture each loop applies them to.)
 import { Book, unfoldKey, refusesChanges, UNFOLD_MISFIT } from "./changes.js";
+// ((SHOW-M) Settings › Show: the monitor's own switches.)
+import { SHOW_BUSY, SHOW_WRAPPERS, showOn } from "./look.js";
 
 // Each monitor copy's state, by a key its parts get as their props (module
 // scope is shared by every copy of the mod). A part keeps only the key, so a
@@ -359,6 +363,8 @@ export class Monitor {
     this.act = {
       hover: (it, depth, on, cx, el) => this.hover(it, depth, on, cx, el), press: cx => this.press(cx), pressKeep: cx => this.press(cx, true), pick: (it, cx, e) => this.pick(it, cx, e),
       alerts: cx => this.alerts(cx), mark: cx => this.mark(cx), settings: cx => this.settings(cx), back: cx => this.back(cx),
+      // ((SHOW-M) The held-back mark's click: Settings on its Show page.)
+      showHeld: cx => this.settings(cx, "show"),
       win: (command, cx) => { cx.stop_propagation(); try { run(command); } catch (err) { this.say(hostWords(err), cx); } },
       // (M2) the ✕, the dock button, ⤢, the pane's Inspector's ✕. ((B2-Xb) The path's parts and the nesting's ‹ › went
       // with entering and the nesting: the path is the space's folder alone.)
@@ -1003,7 +1009,7 @@ export class Monitor {
         }
         // (The circles' hues taken on a copy: a picture that can't be laid out changes nothing.)
         const hues = this.hues.copy();
-        hues.take(pic, base, T);
+        hues.take(pic, base, T, showOn(shared(SHOW_WRAPPERS)));
         St.vis = St.given !== undefined ? St.given : this.filters.visible(pic, base, T);
         St.hues = hues;
       } else if (name === "tree") {
@@ -1177,7 +1183,7 @@ export class Monitor {
     // (A circle that has left the map since the picture came frees its hue.)
     const T = tries(shared("comet.try"));
     this.T = T;
-    this.hues.take(this.pic, now, T);
+    this.hues.take(this.pic, now, T, showOn(shared(SHOW_WRAPPERS)));
     const vis = V !== undefined ? V : this.filters.visible(this.pic, now, T);
     // ((FT) The tree: tree.js lays it out with layout()'s options, the folders' chevrons and the group switch (treeLay); then
     // the flow (FF) adds its cables and heads. ((B2-X) The tree is the only map.)
@@ -1213,7 +1219,7 @@ export class Monitor {
     const sid = this.space?.id ?? null;
     return { width: this.layWidth(), now, ...this.nav.opts(), tries: T, visible: vis, open: this.treeOpen(),
       group: groupOf(shared("comet.try")), rowlife: rowLifeOf(shared(ROWLIFE)), foldto: shared(FOLDTO), listed: this.treeLs?.get(sid) ?? null,
-      cap: this.safe?.step >= 2 ? SAFE_NEWEST : undefined };
+      cap: this.safe?.step >= 2 ? SAFE_NEWEST : undefined, busyOpen: showOn(shared(SHOW_BUSY)) };
   }
   // ((S2A) Whether staged picture St's tree is a cold one worth two turns: no layout of its space to work from,
   // COLD_SPLIT entries or more.)
@@ -2300,7 +2306,16 @@ export class Monitor {
     // "$TMPDIR/…", "/…", a folder's with its slash, a group's with its count), and no more: the videos' hint bar names
     // the row so; a sensitive file's says so as the videos' files Inspector does (real_view3.py describe: "⚠ a sensitive
     // file"). What a click does stays at the line's end.)
-    return { text: r.sens ? `${pillName(r)}  \u26a0 a sensitive file` : pillName(r), click: r.kind === "dir" && r.canOpen ? (r.open ? "close it" : "open it") : r.kind === "file" ? "show it in the Inspector" : null };
+    const click = r.kind === "dir" && r.canOpen ? (r.open ? "close it" : "open it") : r.kind === "file" ? "show it in the Inspector" : null;
+    // ((SHOW-M, show-contract.md §4.1, §4.6) A library read's row and a backup's row say what they are, who and when.)
+    const e = r.kind === "file" ? r.node?.items?.find(it => it?.e?.path === r.real)?.e ?? r.node?.items?.[0]?.e ?? null : null;
+    if (!r.sens && e && (e.library === true || typeof e.backup_of === "string")) {
+      const pr = r.by ? (this.pic?.procs ?? []).find(p => p.id === r.by) : null, name = pr ? shown(pr.name) : null, t = Number(e.last ?? (typeof e.gone === "number" ? e.gone : NaN));
+      const ago = Number.isFinite(t) ? agoOf(this.now() - t) : null;
+      if (e.library === true) return { text: `${pillName(r)} \u00b7 read${name ? ` by ${name}` : ""}${ago ? ` ${ago}` : ""} \u00b7 a library read (Settings \u203a Show)`, click };
+      return { text: `${pillName(r)} \u00b7 ${name ? `${name}'s` : "a"} backup while saving ${shown(baseName(e.backup_of))}${e.gone != null ? `, made and deleted${ago ? ` ${ago}` : ""}` : `, made${ago ? ` ${ago}` : ""}`}`, click };
+    }
+    return { text: r.sens ? `${pillName(r)}  \u26a0 a sensitive file` : pillName(r), click };
   }
   clear(cx) {
     this.note = null;
@@ -2357,8 +2372,13 @@ export class Monitor {
       this.refresh({ top: true }, cx);
     });
   }
-  settings(cx) {
-    try { openSettings(); } catch (err) { this.say(`Couldn't open comet's settings: ${hostWords(err)}`, cx); }
+  settings(cx, section = null) {
+    try { openSettings(section); } catch (err) { this.say(`Couldn't open comet's settings: ${hostWords(err)}`, cx); }
+  }
+  // ((SHOW-M) The view's space, or its spaces joined, in the held-back mark's words.)
+  heldName() {
+    const names = (Array.isArray(this.pic?.spaces) && this.pic.spaces.length ? this.pic.spaces.map(s => s?.name ?? s?.id) : [this.pic?.space?.name ?? this.space?.name]).filter(Boolean).map(x => shown(x));
+    return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0] ?? "this space";
   }
   // ← RAM (and ^b M, the prefix mod's): back to the layout the monitor came from (shared comet.back),
   // or, when that's unset, gone or comet itself, to RAM when there's a ram layout, else to main.
@@ -2791,6 +2811,9 @@ export class Monitor {
       case "band": return { text: `Outside ${space}: files outside the project · ${num(pic?.hidden_reads ?? 0)} reads of the system's own files aren't drawn` };
       case "command": return { text: it.text };
       case "place": return { text: `Now on ${shown(tilde(it.path))}: the map shows it`, click: "pick the comet" };
+      // ((SHOW-M, show-contract.md §4.2) The cable cap's pill.)
+      case "flow-capped": { const n = Number(this.flow?.capped) || 0;
+        return { text: `${num(n)} more ${n === 1 ? "process is" : "processes are"} touching files now; their cables aren't drawn (${CABLES_MOST} at most while the Safety limit is on); each is in the process Inspector` }; }
       case "more": return { text: `${num(it.count)} more ${it.what} aren't drawn, to keep the map quick` };
       case "canvas": return this.canvas.hint(it);
       case "win": return { text: { "window.minimize": "Minimize the window", "window.maximize": "Maximize the window, or back", "window.close": "Close the window" }[it.command], click: "do it" };
@@ -3235,7 +3258,10 @@ export class Monitor {
     // (No layout: no flow.)
     if (L?.mode !== "tree") { if (this.flow) this.flow.clear(); return; }
     // ((F2) Round 2: the rows' places from the geometry source (flowG), no travel.)
-    (this.flow ??= new Flow()).take(L, this.pic, now, { visible: vis ?? null, G: this.flowG() });
+    // ((SHOW-M, show-contract.md §4.2) The cable cap while the Safety limit is on; the one pointed at and the one picked
+    // keep theirs.)
+    const keepIds = new Set([this.listHot?.(), ...(String(this.sel ?? "").startsWith("circle:") ? [String(this.sel).slice(7)] : [])].filter(x => typeof x === "string" && x));
+    (this.flow ??= new Flow()).take(L, this.pic, now, { visible: vis ?? null, G: this.flowG(), cap: safetyOf(shared(SAFETY)) ? CABLES_MOST : Infinity, keep: keepIds });
   }
   // (F2) The flow's geometry source ({geo, rowBox(key)}: the px of the layer the flow's parts are drawn in): L2's
   // monitor.geo and monitor.rowBox (round 2b) once they're there; until then a stand-in of the same shape from FT's layout
@@ -3263,7 +3289,8 @@ export class Monitor {
     const G = this.flowG();
     F.geo(G, F.now);
     // ((PT) The pointing's eased levels at the flow's now: flowFade.)
-    const ui = { G, now: F.now, fade: this.flowFade(F.now) }, el = flowTails(L, F, ui);
+    // ((SHOW-M) The cable cap's pill: its words on the hint line.)
+    const ui = { G, now: F.now, fade: this.flowFade(F.now), hover: (on, cx) => this.act.hover({ id: "flow-capped", kind: "flow-capped", n: F.capped }, 1, on, cx) }, el = flowTails(L, F, ui);
     // ((FXJ) Drawn as it is: what the steps changed is on screen now.)
     F.changed = false;
     // ((FRAMES-B1, cut 4) Its key kept: what this draw read.)
@@ -3429,7 +3456,9 @@ export class Monitor {
     const byId = new Map((pic?.procs ?? []).map(p => [p.id, p]));
     // ((H2) The unseen alerts: kept below the line until seen, through a clear too.)
     const alerts = new Set(unseenAlerts(pic ?? {}).map(a => a?.path).filter(p => typeof p === "string"));
-    return { keep: this.histSecs(), life: this.histLife(), color: id => { const pr = byId.get(id); return pr?.hue ?? null; }, skip: pr => wrapperOf(pr), alive, alerts };
+    // ((SHOW-M) A wrapper or a shell History skips only while its Show switch is off, as the Inspector folds it.)
+    const fold = foldOf(pic, showOn(shared(SHOW_WRAPPERS)));
+    return { keep: this.histSecs(), life: this.histLife(), color: id => { const pr = byId.get(id); return pr?.hue ?? null; }, skip: pr => wrapperOf(pr, fold), alive, alerts };
   }
   // A picture of the space shown, taken (take): what ended or ran out moves below the line, kept per space.
   histTake(pic, now) {
@@ -3490,7 +3519,8 @@ export class Monitor {
     // (Its head: the live count, as the files Inspector's.)
     D.title = num(live.length);
     D.procs = this.spaceGroups(live, this.procSpace());
-    D.hist = this.spaceGroups(this.histHeld("procs", this.histProcs()), h => h.space);
+    // ((SHOW-M, show-contract.md §5) Its oldest end: what History's caps let go, counted (halves.js withLost).)
+    D.hist = withLost(this.spaceGroups(this.histHeld("procs", this.histProcs()), h => h.space), this.histView().lost(this.histSpaces(), "procs"));
     // ((FIX) The line fixed in the middle whatever the counts (the owner's choice; P3b's halfFit reverted).)
     D.half = halfSizes(listBoxH(this.inspH()) - 2 * LIST_GAP, true);
     D.hlist = halfWindow(D.hist.length, D.half.hist, halfTopOf(D.hist, this.histScroll.procs, this.space?.id ?? null, h => h.id), true);
@@ -3510,10 +3540,11 @@ export class Monitor {
     for (let i = D.hlist.from; i < D.hlist.to; i++) {
       const h = D.hist[i];
       if (h.group) rows.push([i, groupRow(h, "insp-hgroup", inner)]);
+      else if (h.lost) rows.push([i, lostRow(h, "insp-hlost", inner)]);
       else if (!sliding?.has(String(h.id))) rows.push([i, histProcRow({ ...h, color: h.color ?? this.histColor(h.id) }, this.act, inner, now, { fade })]);
     }
-    // ((R2F-a) The history's count: its processes, not the spaces' groups.)
-    const n = D.hist.reduce((a, h) => a + (h.group ? 0 : 1), 0);
+    // ((R2F-a) The history's count: its processes, not the spaces' groups ((SHOW-M) nor the lost row).)
+    const n = D.hist.reduce((a, h) => a + (h.group || h.lost ? 0 : 1), 0);
     return { live: D.half.live, line: slideLine("insp-line", n, over),
       hist: halfList("insp-hist", D.hlist, rows, (e, cx) => this.histWheel("procs", e, cx), (on, cx) => this.act.hover({ id: "insp-hist", kind: "insp-hist-list", n }, 1, on, cx)) };
   }
@@ -4066,7 +4097,7 @@ export class Monitor {
     if (!pic) return null;
     const it = this.find(this.sel);
     // ((H2) With History on: running ones above the line, history below it: histDescribe.)
-    if (!it) { const D = inspectSpace(pic, now, this.L); D.procs = this.procsHeld(this.endedGo(D.procs)); this.histDescribe(D); D.list = this.listWin(D); return D; }
+    if (!it) { const D = inspectSpace(pic, now, this.L, { wrappers: showOn(shared(SHOW_WRAPPERS)) }); D.procs = this.procsHeld(this.endedGo(D.procs)); this.histDescribe(D); D.list = this.listWin(D); return D; }
     if (String(it.id).startsWith("row:")) return inspectBox(this.rowAsBox(it), pic, now);
     return it.kind === "circle" ? inspectProc(it.pr, pic, this.L, now) : inspectBox(it, pic, now);
   }
@@ -4402,12 +4433,15 @@ export class Monitor {
     this.filesGlide = { live: drawnTops(rows, W.from, W.to, liveTop), hist: was?.hist ?? null };
     // ((R2F-c) The touched files comet-core left out of the picture (its budget), for the head's badge.)
     const left = this.treeOn() ? leftOf(this.pic) : null;
-    if (!half) return { rows, list: W, half: null, left, glide };
-    const hist = this.histViews(hist0), hlist = halfWindow(hist.length, half.hist, halfTopOf(hist, this.histScroll.files, here, h => h.path), true);
+    // ((SHOW-M, show-contract.md §5) What the shown view holds back, for the head's eye-off mark.)
+    const held = this.treeOn() ? heldBackOf(this.pic) : null;
+    if (!half) return { rows, list: W, half: null, left, held, glide };
+    // ((SHOW-M, show-contract.md §5) Its oldest end: what History's caps let go, counted.)
+    const hist = withLost(this.histViews(hist0), this.histView().lost(this.histSpaces(), "files")), hlist = halfWindow(hist.length, half.hist, halfTopOf(hist, this.histScroll.files, here, h => h.path), true);
     const histTop = i => hlist.pad + i * HALF_STEP, hglide = glideOK(was?.hist, hist, hlist.from, hlist.to, histTop, HALF_STEP - HALF_GAP);
     this.filesGlide.hist = drawnTops(hist, hlist.from, hlist.to, histTop);
     this.histScroll.files = halfAnchor(hist, hlist.top, here, h => h.path);
-    return { rows, list: W, half, hist, hlist, left, glide, hglide };
+    return { rows, list: W, half, hist, hlist, left, held, glide, hglide };
   }
   // ((H2, SPEED-3) The files rows ALL whose tree row isn't gray (History on: a gray row's files are below the line): all of
   // them when the layout has no gray row (the tree index's layouts: a gray row holds no live path), with no lookup per
@@ -4520,6 +4554,8 @@ export class Monitor {
       case "files-list": return { text: `Files: every file the map shows (${num(it.n ?? 0)}) \u00b7 Scroll: more`, click: null };
       // ((R2F-c, E9) The budget's badge (the head's or the strip's): the numbers as the picture has them.)
       case "files-left": return { text: `comet-core sends the newest ${num(it.sent ?? 0)} touched files; ${num(it.n ?? 0)} older ones aren't shown`, click: null };
+      // ((SHOW-M, show-contract.md §5) The held-back mark: each count over 0, a click opening Settings › Show.)
+      case "files-held": { const H = heldBackOf(this.pic); return H ? { text: heldWords(H, this.heldName()), click: null } : null; }
       case "files-row": {
         const r = (this.F?.rows ?? []).find(x => x.path === it.path);
         if (!r) return { text: shown(this.pathView(it.path)), click: null };
@@ -4822,6 +4858,10 @@ export class Monitor {
     if (this.seeTake()) cx.timer.after(0, cx => this.seeShown(cx));
     // ((GR1) Dead boxes changed elsewhere (another copy's whole-space button, Settings › Map, the Look menu): the map laid out again with the
     // whole space or the touched view, the whole-space button and the hint line with it; follow takes the first comet shown.)
+    // ((SHOW-M, show-contract.md §2) The monitor's own Show switches (comet.show.busy, comet.show.wrappers) changed: every
+    // copy lays its tree out again at once, its Inspectors with it.)
+    const showKey = JSON.stringify([showOn(shared(SHOW_BUSY)), showOn(shared(SHOW_WRAPPERS))]);
+    if (showKey !== this.showKey) { const was = this.showKey; this.showKey = showKey; if (was !== undefined && this.pic) cx.timer.after(0, cx => { this.canvas?.reaim?.(); this.relaySoon(cx, { top: true, map: true, insp: true, hint: true }); }); }
     const deadKey = JSON.stringify(shared(DEAD) ?? null);
     if (deadKey !== this.deadKey) { this.deadKey = deadKey; if (this.pic || this.look) cx.timer.after(0, cx => { if (this.pic) { this.canvas?.reaim?.(); this.relaySoon(cx, { top: true, map: true, insp: true, hint: true }); } this.lookPart.set_props({ key: this.pk }); }); }
     // (A2b) What's tracked (shared comet.track) changed: laid out again with it, the chip with it.

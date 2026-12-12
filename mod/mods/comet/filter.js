@@ -12,7 +12,7 @@ import { TooSlow, Unfinished } from "./rx.js";
 import { treeVisible } from "./treevis.js";
 import { placeKey } from "./nav.js";
 import { NAME } from "./draw.js";
-import { U, asError } from "./look.js";
+import { U, asError, num } from "./look.js";
 
 // The comet count's steps: 1 up to MAX_COUNT, then all (null).
 export const MAX_COUNT = 20;
@@ -373,7 +373,10 @@ export class Filters {
         // macOS, Ctrl elsewhere, as canvas.js hint writes it.)
         const key = this.m?.platform === "macos" ? "\u2318" : "Ctrl";
         // ((P1) The tree's words: rows and processes, not boxes and trails.)
-        return { text: this.m?.treeOn?.() ? `Only ${what[it.what]}: their rows in the tree and the processes that did it \u00b7 ${key}-click adds or removes it`
+        // ((SHOW-M, show-contract.md §4.1) The 👁 chip counts library rows as reads: how many of them are, said.)
+        const libN = it.what === "read" && this.m?.treeOn?.() ? (this.m?.L?.rows ?? []).reduce((a, r) => a + (r?.kind === "file" && r.lib && r.live ? 1 : 0), 0) : 0;
+        const libs = libN > 0 ? ` \u00b7 ${num(libN)} of them library reads` : "";
+        return { text: this.m?.treeOn?.() ? `Only ${what[it.what]}${libs}: their rows in the tree and the processes that did it \u00b7 ${key}-click adds or removes it`
           : `Only ${what[it.what]}: their boxes, the trails through them and the processes that did it \u00b7 ${key}-click adds or removes it`,
           click: alone ? "show every kind" : `${what[it.what]} only` };
       }

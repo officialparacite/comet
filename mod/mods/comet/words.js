@@ -4,7 +4,7 @@
 // in, plain data out: no Herdr calls.
 import { DIM, RED, ago, clock, num, timeOfDay, baseName, touchColor } from "./look.js";
 import { procColor } from "./hues.js";
-import { plain } from "./comets.js";
+import { plain, shellOf, wrapperOf, foldOf } from "./comets.js";
 
 export const DID = { read: "read", write: "written", new: "made" };
 // A layout's name on screen: the ram layout is CATALYST, as its own strip says (the owner, Dec 10 2026: "The
@@ -39,6 +39,17 @@ export function who(pr, pic, byId = procsById(pic)) {
   if (up.length) return `${base}, which ${shown(up[0].name)} ran${pr.agent ? "" : " in your terminal"}`;
   return pr.agent ? `${base}, in ${shown(pr.agent)}'s terminal` : `${base}, in your terminal`;
 }
+// ((SHOW-M, §4.7) Another account's process PR in words: its name, its account, its last touch ("read src/main.rs 2 s ago").)
+const DID_VERB = { read: "read", write: "wrote", new: "made", gone: "deleted" };
+export function accountWords(pr, pic, now) {
+  let at = typeof pr?.at === "string" ? pr.at : null, t = null;
+  const tr = Array.isArray(pr?.trail) ? pr.trail[pr.trail.length - 1] : null;
+  if (Array.isArray(tr) && typeof tr[0] === "string") { at = tr[0]; t = Number(tr[1]); }
+  let did = null;
+  if (at) for (const e of [...(pic?.files ?? []), ...(pic?.outside ?? [])]) if (e?.path === at) { const w = (e.who ?? []).find(x => Array.isArray(x) && x[0] === pr.id); did = w?.[1] ?? e.did ?? null; if (!Number.isFinite(t)) t = Number(w?.[3] ?? e.last); break; }
+  const last = at ? `, ${DID_VERB[did] ?? "touched"} ${shown(at)}${Number.isFinite(t) ? ` ${said(now - t)}` : ""}` : "";
+  return `${shown(pr.name)}, run by the account ${shown(pr.account)}${last}`;
+}
 // How many touches a box's record has (its who list), and the latest toucher.
 const touches = e => (e?.who ?? []).reduce((a, w) => a + (w[2] ?? 0), 0);
 const latest = (e, byId) => byId.get(e?.who?.[0]?.[0]);
@@ -52,7 +63,12 @@ export function hintFor(it, pic, now) {
   if (it.kind === "circle") {
     const pr = it.pr, state = pr.running ? `running ${clock(now - pr.started)}` : `ended ${said(now - (pr.ended ?? now))}`;
     const many = (pr.count ?? 1) > 1 ? ` · ${num(pr.count)} like it` : "";
-    return { text: `${who(pr, pic, byId)} · ${state}${many}${pr.at ? ` · on ${shown(pr.at)}` : ""}`, click };
+    // ((SHOW-M, show-contract.md §4.7) Another account's program (Other accounts' programs on): "mdworker_shared, run by the
+    // account _spotlight, read src/main.rs 2 s ago"; one of the owner's run as another account (sudo) says it after.)
+    if (typeof pr.account === "string" && pr.account && pr.outside) return { text: accountWords(pr, pic, now), click };
+    const as = typeof pr.account === "string" && pr.account ? ` · run by the account ${shown(pr.account)}` : "";
+    if (pr.idle === true && !pr.at) return { text: `${shown(pr.name)} · ${idleWords(pr, now)}: nothing in its terminal touched a file yet${as}`, click };
+    return { text: `${who(pr, pic, byId)}${as} · ${state}${many}${pr.at ? ` · on ${shown(pr.at)}` : ""}`, click };
   }
   const e = it.entry ?? {}, path = shown(it.path);
   const last = latest(e, byId), by = e.did && last ? ` by ${who(last, pic, byId)}` : "";
@@ -153,12 +169,21 @@ export function inspectBox(it, pic, now) {
 // itself (no place, no file of its own) and isn't an agent (a terminal's or an agent's own shell, the sh round each
 // command, node or bun running a tool). In tree mode the process Inspector leaves it out, its children hanging from its
 // nearest shown ancestor (as the reference, manim/real_view.py procs(), shows no bash rows).
-export const wrapperOf = pr => Boolean(pr) && !pr.at && !(Array.isArray(pr.files) && pr.files.length > 0) && !(pr.agent && plain(pr.name) === plain(pr.agent));
-export function inspectSpace(pic, now, L = null) {
+// ((SHOW-M, show-contract.md §4.4-4.5) Today's one rule split in two: a terminal's shell (an entry with no parent and a
+// terminal, or `shell: true` while Shells and idle terminals is on) folds while that switch is off (FOLD.shells: the
+// picture's show.shells), every other wrapper while Settings › Show › Wrappers is off (FOLD.wrappers: shared
+// comet.show.wrappers); each on, it has its row, its hue and its children under it.)
+// (comets.js shellOf, wrapperOf, foldOf: there so hues.js reads them without importing this file.)
+export { shellOf, wrapperOf, foldOf };
+// ((SHOW-M, §4.4) An idle terminal's entry's words in the Inspector: "idle 12 min", how long its terminal has been open.)
+export const idleWords = (pr, now) => `idle ${ago(Math.max(0, now - (Number(pr?.started) || now)))}`;
+export function inspectSpace(pic, now, L = null, o = {}) {
   const space = pic?.space ?? {}, byId = procsById(pic);
   // ((M1) In tree mode every shown process (flow.js L.comets), not only those with a cable's head now.)
   // ((CUR) Less the wrappers in tree mode: wrapperOf.)
-  const circles = [...(L?.comets ?? L?.circles ?? []), ...(L?.strip?.circles ?? [])].filter(c => c?.pr && !(L?.mode === "tree" && wrapperOf(c.pr)));
+  // ((SHOW-M) Folding as the picture's own show.shells and comet.show.wrappers (O.wrappers) say.)
+  const fold = foldOf(pic, o.wrappers);
+  const circles = [...(L?.comets ?? L?.circles ?? []), ...(L?.strip?.circles ?? [])].filter(c => c?.pr && !(L?.mode === "tree" && wrapperOf(c.pr, fold)));
   const on = new Map(circles.map(c => [c.id, c]));
   const upOf = id => { for (let u = byId.get(id)?.parent, n = 0; u && n < 64; u = byId.get(u)?.parent, n++) if (on.has(u)) return u; return null; };
   const kids = new Map();
@@ -168,9 +193,12 @@ export function inspectSpace(pic, now, L = null) {
   const row = (c, depth) => {
     const pr = c.pr, e = pr.at ? L?.where?.(pr.at)?.entry ?? null : null;
     const mine = (Array.isArray(e?.who) ? e.who : []).find(w => Array.isArray(w) && w[0] === pr.id);
+    // ((SHOW-M) An idle terminal's entry reads "idle 12 min" where a file would be; another account's process names it.)
+    const idle = pr.idle === true && !pr.at;
     return { id: pr.id, depth, name: shown(pr.name), count: pr.count ?? 1, running: Boolean(pr.running), color: c.color ?? procColor(pr),
       dim: Boolean(c.dim), strip: Boolean(c.strip), time: clock((pr.running ? now : (pr.ended ?? now)) - (pr.started ?? now)),
-      did: pr.at ? mine?.[1] ?? e?.did ?? null : null, file: pr.at ? shown(baseName(pr.at)) : null, path: pr.at ?? null };
+      did: pr.at ? mine?.[1] ?? e?.did ?? null : null, file: pr.at ? shown(baseName(pr.at)) : idle ? idleWords(pr, now) : null, path: pr.at ?? null,
+      ...(idle ? { idle: true } : {}), ...(typeof pr.account === "string" && pr.account ? { account: shown(pr.account) } : {}) };
   };
   const walk = (u, depth) => { for (const c of order(kids.get(u) ?? [])) { if (seen.has(c.id)) continue; seen.add(c.id); rows.push(row(c, depth)); walk(c.id, depth + 1); } };
   walk(null, 0);

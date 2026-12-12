@@ -17,6 +17,8 @@
 import { keep } from "./build.js";
 import { div, PathBuilder } from "gpui-kit";
 import { BG, WHITE, HUES, alpha } from "./look.js";
+// ((SHOW-M) The cable cap's +N pill: gray, as the outsiders.)
+import { GRAY, RAISED, num, textW, U } from "./look.js";
 import { pathPaint, circlesContent, AT_100 } from "./draw.js";
 import { lineW, GLOW_O, HALO } from "./comets.js";
 import { SPECTRUM, RIPPLE_MS, FLASH_MS, PULSE_MS, TRACE_MS, SPARK_MS, LAND_MS, BEADS, BEADS_MOST, BEAD_HZ, reach, splitAt, inpOf, outOf, guideOf, rootOf } from "./flow.js";
@@ -152,6 +154,16 @@ export function flowTails(L, flow, ui) {
       }
     }
   }
+  // ((SHOW-M, show-contract.md §4.2) The cable cap: a small gray pill `+N` at the join before `/`'s input, N the cables
+  // the cap left undrawn (flow.capped); its words on the hint line (UI.hover).)
+  if (flow.capped > 0) {
+    const label = `+${num(flow.capped)}`, ts = 10 * U * text, pw = textW(label, ts) + 10 * U * text, ph = ts * 1.5;
+    const x = J ? J.x - pw - 4 * text : (geo.tree?.x ?? 0) - pw - 4 * text, y = J ? J.y - ph - 3 * text : (geo.tree?.y ?? 0) + 4 * text;
+    let pill = div().id("flow-capped").absolute().left(x).top(y).w(pw).h(ph).rounded(ph / 2).bg(RAISED).border(1).border_color(alpha(GRAY, 0.7))
+      .flex().items_center().justify_center().text_size(ts).font_weight(600).text_color(GRAY).child(label);
+    if (typeof ui.hover === "function") pill = pill.on_hover((on, cx) => ui.hover(on, cx));
+    kids.push(pill);
+  }
   // Ripples: from `/` down the guides to their rows, each row reached flashing, a folded busy row pulsing at the end.
   if (G?.rowBox) for (const r of flow.ripples) {
     const age = now - r.start;
@@ -280,6 +292,8 @@ export function tailsKey(L, flow, ui) {
   }
   const J = flow.join;
   if (J) k.push([J.x, J.y, J.inp?.x, J.inp?.y, flow.cables.some(c => flow.plugged(c))]);
+  // ((SHOW-M) The cap's pill.)
+  k.push(flow.capped ?? 0);
   if (flow.flows(now)) { moves = true; for (const c of flow.cables) if (c.running && c.grown) k.push([c.color, fade("cable", c.id)]); }
   for (const r of flow.ripples) if (now - r.start >= 0) { moves = true; k.push(fade("proc", r.by)); }
   for (const s of flow.sparks) if (now - s.start >= 0) { moves = true; k.push(fade("proc", s.by)); }

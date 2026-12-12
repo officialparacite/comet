@@ -16,6 +16,8 @@
 // flow's paths, which can't take an opacity, are drawn again each frame of the ease by the flow's one timer).
 
 // The levels: what isn't linked, a lit row's parent folders.
+// ((SHOW-M) A library row's most when lit: half.)
+import { LIB_LEVEL } from "./look.js";
 export const FADED = 0.22, UP = 0.8;
 // How long a fade takes each way (ms) and its curve: a div's native transition; fadeNow eases the same way.
 export const POINT_MS = 250;
@@ -165,11 +167,12 @@ export class Pointing {
     if (P && String(ref) === P.ref && (kind === P.kind || (P.kind === "proc" && kind === "cable"))) return 1;
     switch (kind) {
       case "row": {
-        if (lit.rows.has(ref)) return 1;
+        // ((SHOW-M, show-contract.md §4.1) A library row lit by pointing goes no higher than half (LIB_LEVEL).)
+        if (lit.rows.has(ref)) return this.L?.row?.get?.(ref)?.lib ? LIB_LEVEL : 1;
         if (this.L?.row?.get?.(ref)?.sens) return 1;
         return lit.ups.has(ref) ? UP : FADED;
       }
-      case "file": return lit.paths.has(ref) || this.T?.sens.has(ref) ? 1 : FADED;
+      case "file": { if (this.T?.sens.has(ref)) return 1; if (!lit.paths.has(ref)) return FADED; const k = this.L?.rowOf?.get?.(ref), r = k != null ? this.L?.row?.get?.(k) : null; return r?.lib && r.real === ref ? LIB_LEVEL : 1; }
       case "proc": case "cable": return lit.procs.has(String(ref)) ? 1 : FADED;
     }
     return 1;

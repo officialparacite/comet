@@ -11,6 +11,8 @@ import {
   CARD_BG, CARD_STROKE, TILE_BG, FG, MUTED, DIM, RED, SENS_BG, SENS_TEXT, DID_ICON, ICON as ICONS, U, fit, mix, textW, see,
   DEAD_CARD, DEAD_CARD_LINE, DEAD_NAME, DEAD_LINE, alpha, POPOVER, num, WHITE, DEAD_FILL, RAISED, FRAME_STROKE,
 } from "./look.js";
+// ((SHOW-M) A library row's half-bright name, icons and meter.)
+import { libOf } from "./look.js";
 import { shown } from "./words.js";
 import { AT_100, METER_H, METER_LEAST, METER_SPRING, PX_EPSILON } from "./draw.js";
 import { ROW_PAD, CHEV_W, ICON, ICON_GAP, NAME_SIZE, KIND_W, BADGE_W, GUIDE_IN } from "./tree.js";
@@ -51,7 +53,11 @@ export function rowColors(r) {
   if (r.sens) return { frame: RED, fill: SENS_BG, name: SENS_TEXT, icon: RED };
   if (r.gray) return { frame: DEAD_CARD_LINE, fill: DEAD_CARD, name: DEAD_NAME, icon: DEAD_NAME };
   if (!r.color) return { frame: CARD_STROKE, fill: CARD_BG, name: MUTED, icon: DIM };
-  return { frame: mix(CARD_STROKE, r.color, FRAME_MIX), fill: mix(TILE_BG, r.color, FILL_MIX), name: FG, icon: r.color };
+  const fill = mix(TILE_BG, r.color, FILL_MIX);
+  // ((SHOW-M, show-contract.md §4.1) A library row: its name, kind icon and meter in its process's hue mixed LIB_LEVEL
+  // toward its own fill; its card and frame as a live row's.)
+  if (r.lib) { const half = libOf(r.color, fill); return { frame: mix(CARD_STROKE, r.color, FRAME_MIX), fill, name: half, icon: half, lib: true }; }
+  return { frame: mix(CARD_STROKE, r.color, FRAME_MIX), fill, name: FG, icon: r.color };
 }
 // ((P2, item 1) The list's rows as the 2b videos draw them (manim real_view3 draw_row; real-wide at 4 s, 24 at 17 s): a
 // lit row's fill the cards' with a touch of its process's hue (#1e2329 for violet), its border the hue, its name light
@@ -68,7 +74,11 @@ export function listColors(r) {
   // name gray, its icon and chevron a little dimmer.)
   if (r.gray) return { frame: DEAD_LINE, fill: DEAD_FILL, name: DEAD_NAME, icon: LIST_GRAY_ICON, chev: DEAD_NAME, w: LIST_GRAY_W };
   if (!r.color) return { frame: CARD_STROKE, fill: CARD_BG, name: FG, icon: MUTED, w: LIST_PLAIN_W };
-  return { frame: alpha(r.color, LIST_FRAME_A), fill: mix(CARD_BG, r.color, r.busy ? LIST_FOLD_MIX : LIST_FILL_MIX), name: FG, icon: r.color, w: LIST_FRAME_W };
+  const fill = mix(CARD_BG, r.color, r.busy ? LIST_FOLD_MIX : LIST_FILL_MIX);
+  // ((SHOW-M, show-contract.md §4.1) A library row half bright: its name, kind icon (and listMeters' meter) in its hue mixed
+  // LIB_LEVEL toward its fill; its card and frame as a live row's.)
+  if (r.lib) { const half = libOf(r.color, fill); return { frame: alpha(r.color, LIST_FRAME_A), fill, name: half, icon: half, w: LIST_FRAME_W, lib: true }; }
+  return { frame: alpha(r.color, LIST_FRAME_A), fill, name: FG, icon: r.color, w: LIST_FRAME_W };
 }
 // ((P2, item 2; real-wide at 1.5 and 4 s) `/` always plain: never a process's hue, never red (the lead's red parents
 // start below it), no kind icon, no meter; and the space's row at rest (nothing lit in it): both drawn as the videos'
@@ -521,7 +531,8 @@ export function listMeters(L, G, P, ui = {}) {
     const wait = !r.sens && Boolean(ui.waits?.(r.key)), b = wait ? ui.was?.get(r.id) : null, goal = wait ? b?.goal ?? 0 : r.goal ?? r.meter;
     if (!wait) ui.was?.set(r.id, { goal, color: r.color });
     if (!(goal > 0)) continue;
-    const color = r.sens ? RED : (wait ? b?.color : r.color) ?? MUTED, y = p.y;
+    // ((SHOW-M) A library row's meter half bright, as its name.)
+    const color = r.sens ? RED : r.lib && !wait && r.color ? libOf(r.color, mix(CARD_BG, r.color, LIST_FILL_MIX)) : (wait ? b?.color : r.color) ?? MUTED, y = p.y;
     // ((P2, item 1) Along the box's bottom, under the letters and clear of them: listMeterAt.)
     const x = p.x + ROW_PAD * z, mw = p.w - 2 * ROW_PAD * z, { hh, top: mt } = listMeterAt(p.h, G.text);
     const a = (typeof ui.fade === "function" ? ui.fade("row", r.key) : 1) * (mo ? mo.o : 1);

@@ -159,6 +159,8 @@ export function treeLayout(pic, o = {}) {
   const mapIn = v => v instanceof Map ? v : new Map(Object.entries(v && typeof v === "object" ? v : {}));
   const open = mapIn(o.open), listed = mapIn(o.listed);
   const cap = Number.isFinite(o.cap) && o.cap >= 1 ? Math.floor(o.cap) : Infinity;
+  // ((SHOW-M, show-contract.md §4.3) Settings › Show › Busy folders open (shared comet.show.busy): no folder folds busy.)
+  const busyOpen = o.busyOpen === true;
   const PL = placesOf(pic), B = o.before?.mode === "tree" ? o.before : null;
   const spaceId = pic?.space?.id ?? null, sameSpace = B && B.spaceId === spaceId;
   // (The fold-back memory: every row a tree showed in its first levels (and under a folder opened by hand), key ->
@@ -504,7 +506,7 @@ export function treeLayout(pic, o = {}) {
   // (The inputs of the folders' plans: the folders opened or closed by hand, the safety limit's cap, groups, the
   // spaces. A node's plan, chain, live rows and busy fold kept by the index while they and
   // its version are the same: fresh.)
-  const sig = ix ? JSON.stringify([[...open], Number.isFinite(cap) ? cap : 0, group, spaces.map(s => s.joined ? s.folder : `${s.folder}\u2063`), [...wasBusy]]) : null;
+  const sig = ix ? JSON.stringify([[...open], Number.isFinite(cap) ? cap : 0, group, spaces.map(s => s.joined ? s.folder : `${s.folder}\u2063`), [...wasBusy], busyOpen]) : null;
   const fresh = n => {
     if (n.cg === gen) return;
     n.cg = gen;
@@ -643,7 +645,7 @@ export function treeLayout(pic, o = {}) {
     fresh(cur);
     if (cur.busyD !== undefined) return cur.busyD;
     const k = kOf(cur);
-    return (cur.busyD = cur.dir && cur.live && !keepOpen.has(cur.a) && !cur.sens && byHand(cur) === undefined && liveIn(cur) > (wasBusy.has(k) ? BUSY_OPEN - 1 : BUSY_AT));
+    return (cur.busyD = !busyOpen && cur.dir && cur.live && !keepOpen.has(cur.a) && !cur.sens && byHand(cur) === undefined && liveIn(cur) > (wasBusy.has(k) ? BUSY_OPEN - 1 : BUSY_AT));
   };
   // Live node N's row under row P (null: a tree's root) at DEPTH, in tree TAG at level LVL, then its rows below.
   function emit(n, P, depth, tag, lvl) {
@@ -753,7 +755,7 @@ export function treeLayout(pic, o = {}) {
   // ---- each row's light: who touched it last, what was done, its life left (the meter), when it dies.
   const lightOf = r => {
     const ns = r.node ? [r.node] : r.gnodes ?? (r.kind === "more" ? [] : null);
-    if (!ns) return { by: null, color: null, did: null, gone: null, sens: false, sensIn: false, ticks: 0, meter: 0, goal: 0, dead: false, held: false, unlit: false, last: null, live: false, ends: Infinity };
+    if (!ns) return { by: null, color: null, did: null, gone: null, sens: false, sensIn: false, lib: false, ticks: 0, meter: 0, goal: 0, dead: false, held: false, unlit: false, last: null, live: false, ends: Infinity };
     let live = false, newest = -Infinity, best = null, allHeld = ns.length > 0, isLit = !lit;
     for (const n of ns) {
       if (n.live) { live = true; if (n.newest > newest) newest = n.newest; }
@@ -777,7 +779,10 @@ export function treeLayout(pic, o = {}) {
     // and a space's row never are.)
     let own = null;
     if (!always && !past) for (const n of ns) for (const it of n.items) if ((it.e.did || it.e.gone) && (!own || beats(it, own))) own = it;
-    return { by: off ? null : pr?.id ?? null, color: off ? null : sens || sensIn ? RED : pr ? procColor(pr) : null, sensIn, did: off ? null : be?.did ?? null, gone: own?.e?.gone ?? null, sens,
+    // ((SHOW-M, show-contract.md §4.1) A library read's file row (Library reads on: its entry carries `library`): a live row
+    // drawn half bright (treedraw.js); a folder on a library path a plain folder row.)
+    const lib = r.kind === "file" && !sens && be?.library === true;
+    return { by: off ? null : pr?.id ?? null, color: off ? null : sens || sensIn ? RED : pr ? procColor(pr) : null, sensIn, did: off ? null : be?.did ?? null, gone: own?.e?.gone ?? null, sens, lib,
       gray: Boolean(r.gray) || past,
       ticks: live ? Math.ceil(left / 1000) : 0, meter, goal: live ? Math.max(0, (left - 1000) / life) : 0, dead: false, held: !live && allHeld, unlit: !isLit, last: lastOf(be),
       live, ends: live && !always ? now + left : Infinity };

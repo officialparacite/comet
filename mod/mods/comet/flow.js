@@ -75,6 +75,10 @@ export const GONE_MS = 300;
 export const RIPPLES_PER = 5, RIPPLES_MAX = 16;
 // Beads on the joined stretch: per flowing cable, at most, how many times a second each runs it.
 export const BEADS = 3, BEADS_MOST = 8, BEAD_HZ = 0.9;
+// ((SHOW-M, show-contract.md §4.2) The cable cap: with the Safety limit on at most CABLES_MOST cables (the newest-touching
+// first; a process with an alert and the one pointed at or picked always keep theirs), the rest counted (`capped`: the
+// join's +N pill); the Safety limit off, every cable.)
+export const CABLES_MOST = 64;
 
 // A cubic from A to B leaving and entering horizontally (real_view.py bez): its control points' reach (BEND, when given).
 export const reach = (ax, bx, bend = null) => { if (bend != null) return bend; const span = Math.abs(bx - ax); return Math.min(Math.max(40, span * 0.5), Math.max(24, span * 0.9)); };
@@ -102,6 +106,18 @@ export function uBack(acc, back) {
   const len = acc[acc.length - 1], want = Math.max(0, len - back);
   for (let i = 1; i < acc.length; i++) if (acc[i] >= want) { const s = acc[i] - acc[i - 1]; return (i - 1 + (s > 0 ? (want - acc[i - 1]) / s : 0)) / ARC_N; }
   return 1;
+}
+// ((SHOW-M, §4.1) Picture PIC's library entries' paths (a Set), or null when it has none to have (Library reads off: its
+// show.library false), made once a picture.)
+const LIBS = new WeakMap();
+export function libPaths(pic) {
+  if (pic?.show?.library !== true) return null;
+  let s = LIBS.get(pic);
+  if (s) return s;
+  s = new Set();
+  for (const list of [pic.files, pic.outside]) for (const e of Array.isArray(list) ? list : []) if (e?.library === true && typeof e.path === "string") s.add(e.path);
+  LIBS.set(pic, s);
+  return s;
 }
 // Process PR's last touch ({path, t, did}): the newest of its places since the picture before and its trail's last.
 export function lastTouch(pr) {
@@ -187,6 +203,8 @@ export class Flow {
     this.ctx = null;
     this.changed = false;
     this.shown = false;
+    // ((SHOW-M) How many cables the cap left undrawn at the last wiring (0: none).)
+    this.capped = 0;
   }
   // Nothing drawn (boxes mode, no picture).
   clear() {
@@ -195,7 +213,9 @@ export class Flow {
   }
   /** Layout L (tree mode, T2's rows) of picture PIC at NOW (the monitor's clock): its cables into the root and the new
    * touches' ripples (rows new in L on their way waiting for them) and sparks. O: {visible: the visible set (procs: Set
-   * of shown ids, dim: Set), else L's; G: the geometry source ({geo, rowBox}), else the one given before}. */
+   * of shown ids, dim: Set), else L's; G: the geometry source ({geo, rowBox}), else the one given before; ((SHOW-M)
+   * cap: the most cables drawn (CABLES_MOST with the Safety limit on; absent: every one), keep: the ids that always keep
+   * theirs (the one pointed at, the one picked)}. */
   take(L, pic, now, o = {}) {
     if (!L || L.mode !== "tree" || !pic) { this.clear(); if (L && L.mode === "tree") L.circles = []; return; }
     // (The heads where they are now on their old targets, the waits run out by now.)
@@ -207,7 +227,8 @@ export class Flow {
     const ids = new Set(procs.map(p => p.id)), { up, gen } = folded(pic.procs, ids);
     const sens = new Set([...(pic.alerts ?? []).map(a => a?.path), ...(pic.files ?? []).filter(f => f?.sensitive).map(f => f.path)].filter(p => typeof p === "string"));
     const alarmed = new Set((pic.alerts ?? []).map(a => a?.proc).filter(x => typeof x === "string"));
-    this.ctx = { procs, up, gen, order: new Map(procs.map((p, i) => [p.id, i])), alarmed, sens, listed: new Set((pic.procs ?? []).map(p => p?.id)) };
+    const cap = Number.isFinite(o.cap) && o.cap >= 0 ? Math.floor(o.cap) : Infinity, keepIds = o.keep instanceof Set ? o.keep : new Set();
+    this.ctx = { procs, up, gen, order: new Map(procs.map((p, i) => [p.id, i])), alarmed, sens, listed: new Set((pic.procs ?? []).map(p => p?.id)), cap, keepIds };
     // (The rows new in this layout: not shown yet, so a ripple's way may make them wait.)
     const rows = Array.isArray(L.rows) ? L.rows : [], fresh = new Set();
     for (const r of rows) if (!this.known.has(r.key)) fresh.add(r.key);
@@ -223,9 +244,14 @@ export class Flow {
       this.pic = pic;
       this.picAt = Number.isFinite(pic.at) ? pic.at : now;
       // (Each row's newest touch since the picture before, within REST_MS, in the order they came.)
+      // ((SHOW-M, show-contract.md §4.1) A library read (Library reads on: its entry's `library`) runs no ripple, takes no
+      // slot of RIPPLES_PER or RIPPLES_MAX and is never followed: its row lights at once, as a touch past the caps does. The
+      // engine puts none in `places`; one in a trail without places (or anywhere) is left out here too.)
+      const libs = libPaths(pic);
       const last = new Map();
       for (const pr of procs) for (const t of newTouches(pr, after)) {
         if (now - t.t > REST_MS) continue;
+        if (libs !== null && libs.has(t.path)) continue;
         const row = rowFor(L, t.path);
         if (row && !(last.get(row.key)?.t > t.t)) last.set(row.key, { ...t, pr, row });
       }
@@ -269,7 +295,8 @@ export class Flow {
   // one's fade starts (ends) now, or when it reaches the join if it's still growing; one fading finishes it, whatever its
   // rest; step drops it after (went).) Their places: place.
   wire(now) {
-    const C = this.ctx, live = new Set(), cables = [];
+    const C = this.ctx, live = new Set();
+    let cables = [];
     for (const id of this.went) if (!C.listed?.has(id)) this.went.delete(id);
     for (const pr of C.procs) {
       if (pr.running) this.went.delete(pr.id);
@@ -289,6 +316,19 @@ export class Flow {
       c.ends = pr.running && !rests ? null : c.ends ?? Math.max(now, c.born + GROW_MS);
       live.add(c.id);
       cables.push(c);
+    }
+    // ((SHOW-M, §4.2) The cap: past C.cap cables, those of a process with an alert or pointed at or picked kept, then the
+    // newest-touching (ties: the picture's order); the rest not drawn, counted.)
+    this.capped = 0;
+    if (cables.length > C.cap) {
+      const firm = c => C.alarmed.has(c.id) || C.keepIds.has(c.id);
+      const pick = [...cables].sort((a, b) => Number(firm(b)) - Number(firm(a)) || (Number(b.at) || 0) - (Number(a.at) || 0) || C.order.get(a.id) - C.order.get(b.id));
+      const kept = new Set(pick.filter(firm).map(c => c.id));
+      for (const c of pick) { if (kept.size >= C.cap) break; kept.add(c.id); }
+      const out = cables.filter(c => !kept.has(c.id));
+      this.capped = out.length;
+      for (const c of out) live.delete(c.id);
+      cables = cables.filter(c => kept.has(c.id));
     }
     cables.sort((a, b) => spectrumOf(a.color) - spectrumOf(b.color) || C.order.get(a.id) - C.order.get(b.id));
     for (const id of [...this.byId.keys()]) if (!live.has(id)) { this.byId.delete(id); this.heads.delete(id); this.circleOf.delete(id); }

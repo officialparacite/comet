@@ -132,10 +132,13 @@ export function fileEntry(e, last, moved, color, names) {
   if (e.gone) n.gone = 1;
   who.sort((a, b) => (a.at ?? -Infinity) - (b.at ?? -Infinity));
   const col = id => id && typeof color === "function" ? color(id) ?? null : null;
-  return { path: e.path, last, moved, kinds: kindsList(n).map(x => ({ ...x, c: col(kb[x.k]?.id) })), who, by, sens: Boolean(e.sensitive), color: col(by) };
+  // ((SHOW-M) A library read's entry (Library reads on) stays half bright below the line too: lib.)
+  return { path: e.path, last, moved, kinds: kindsList(n).map(x => ({ ...x, c: col(kb[x.k]?.id) })), who, by, sens: Boolean(e.sensitive), color: col(by), ...(e.library === true && !e.sensitive ? { lib: true } : {}) };
 }
 
-const newSpace = () => ({ procs: new Map(), files: new Map(), live: new Map(), names: new Map(), cleared: -Infinity, by: null, ix: null, loF: Infinity, loP: Infinity });
+// ((SHOW-M, show-contract.md §5) LOST: how many processes and files History's caps let go (HIST_PROCS, HIST_FILES,
+// HIST_TOTAL; not those that aged out), since the space's history was last cleared: each Inspector's "+N older let go".)
+const newSpace = () => ({ procs: new Map(), files: new Map(), live: new Map(), names: new Map(), cleared: -Infinity, by: null, ix: null, loF: Infinity, loP: Infinity, lost: { procs: 0, files: 0 } });
 
 // ((SPEED-2b) The entries index of a space's history, kept from take to take (S.ix): a record per path of the picture
 // taken last ({p, e, last, ok, pend, alv, g}: its entry, its last touch, whether it's a touched file the history keeps,
@@ -467,7 +470,7 @@ export class History {
   take(space, pic, now, o = {}) {
     if (space == null || !pic) return false;
     const keep = Math.max(0, Number(o.keep ?? HISTORY_DEFAULT)) * 1000, life = rowLifeOf(o.life) * 1000, S = this.space(space);
-    if (!keep) { const had = S.procs.size + S.files.size; if (had) this.jotAll(); S.procs.clear(); S.files.clear(); S.live.clear(); S.by = null; S.ix = null; S.who = null; S.loF = S.loP = Infinity; if (had) this.rev++; return had > 0; }
+    if (!keep) { const had = S.procs.size + S.files.size; if (had) this.jotAll(); S.procs.clear(); S.files.clear(); S.live.clear(); S.by = null; S.ix = null; S.who = null; S.loF = S.loP = Infinity; S.lost = { procs: 0, files: 0 }; if (had) this.rev++; return had > 0; }
     let changed = false;
     // ((SPEED-2b) The picture's entries first, against their records (ixPass): which to look at again; the records are
     // the paths index the processes' files read (the newest entry of a path, as indexOf's).)
@@ -545,7 +548,7 @@ export class History {
         S.loF = lo;
       }
       for (const [m, cap, t, w] of [[S.procs, HIST_PROCS, h => h.ended, "procs"], [S.files, HIST_FILES, h => h.moved, "files"]]) if (m.size > cap) {
-        for (const [k, h] of [...m].sort((a, b) => t(a[1]) - t(b[1])).slice(0, m.size - cap)) { this.jot(sid, w, h, undefined); m.delete(k); }
+        for (const [k, h] of [...m].sort((a, b) => t(a[1]) - t(b[1])).slice(0, m.size - cap)) { this.jot(sid, w, h, undefined); m.delete(k); S.lost[w]++; }
         if (S.ix) S.ix.full = true;
         gone = true;
       }
@@ -556,7 +559,7 @@ export class History {
       const all = [];
       for (const [sid, S] of this.by) { if (S.ix) S.ix.full = true; for (const [k, h] of S.procs) all.push([h.ended, S.procs, k, h.files.length, sid, "procs", h]); for (const [k, h] of S.files) all.push([h.moved, S.files, k, 1, sid, "files", h]); }
       all.sort((a, b) => a[0] - b[0]);
-      for (const [, m, k, n, sid, w, h] of all) { if (total <= HIST_TOTAL) break; this.jot(sid, w, h, undefined); m.delete(k); total -= n; }
+      for (const [, m, k, n, sid, w, h] of all) { if (total <= HIST_TOTAL) break; this.jot(sid, w, h, undefined); m.delete(k); total -= n; const L = this.by.get(sid)?.lost; if (L) L[w]++; }
       gone = true;
     }
     if (gone) for (const S of this.by.values()) S.by = null;
@@ -585,6 +588,8 @@ export class History {
     if (this.jr.length > 64) this.trimJournal();
     return sorted;
   }
+  /** ((SHOW-M) How many WHICH ("procs" | "files") History's caps let go in SPACES since each was last cleared. */
+  lost(spaces, which) { let n = 0; for (const s of spaces ?? []) n += this.by.get(s)?.lost?.[which] ?? 0; return n; }
   /** History process ID (in SPACES), null: none. */
   proc(id, spaces) { for (const s of spaces ?? []) { const h = this.by.get(s)?.procs.get(id); if (h) return h; } return null; }
   /** History file PATH (in SPACES), null: none. */
@@ -605,7 +610,7 @@ export class History {
     let had = 0;
     // (An unseen alert stays: listed below the line, counted by ⚠, until seen.)
     this.jotAll();
-    for (const s of spaces ?? []) { const S = this.space(s); had += S.procs.size + S.files.size; S.procs.clear(); for (const [p, h] of S.files) if (!h.alert) S.files.delete(p); S.by = null; S.cleared = now; }
+    for (const s of spaces ?? []) { const S = this.space(s); had += S.procs.size + S.files.size + S.lost.procs + S.lost.files; S.procs.clear(); for (const [p, h] of S.files) if (!h.alert) S.files.delete(p); S.by = null; S.cleared = now; S.lost = { procs: 0, files: 0 }; }
     this.rev++;
     return had > 0;
   }

@@ -41,10 +41,21 @@ export const GLOW_O = 0.22, HALO = [10, 5];
 // A program's name as the comet's own-files rule compares it: no leading dot, lower case, a trailing "-cli" or
 // version dropped ("kiro-cli" and "Kiro" both "kiro").
 export const plain = s => String(s ?? "").replace(/^\./, "").toLowerCase().replace(/[-_ ]?(cli)?[-_ ]?v?\d[\d.]*$/, "").replace(/-cli$/, "");
+// ((SHOW-M, show-contract.md §4.4-4.5; words.js's process Inspector, History's skip, hues.js) A wrapper: a process that only
+// runs others (no `at`, no files of its own, not an agent). Today's one rule split in two: a terminal's shell (no parent and
+// a terminal, or `shell: true`) folds while Shells and idle terminals is off (FOLD.shells: the picture's show.shells), every
+// other wrapper while Settings › Show › Wrappers is off (FOLD.wrappers: shared comet.show.wrappers).)
+export const shellOf = pr => Boolean(pr) && (pr.shell === true || (pr.parent == null && Boolean(pr.terminal)));
+export const wrapperOf = (pr, fold = null) => Boolean(pr) && !pr.at && !(Array.isArray(pr.files) && pr.files.length > 0) && !(pr.agent && plain(pr.name) === plain(pr.agent))
+  && !(shellOf(pr) ? fold?.shells === true : fold?.wrappers === true);
+/** Picture PIC's folding switches: {shells (its own show.shells), wrappers (WRAPPERS: shared comet.show.wrappers)}. */
+export const foldOf = (pic, wrappers = false) => ({ shells: pic?.show?.shells === true, wrappers: wrappers === true });
 /** Whether process PR is an agent (the topmost of its family named after it) or a terminal's shell (the root of
  * a terminal's tree with no agent): a big comet (generation 0) that rests at the map's left when idle. */
 export function isRoot(pr, byId) {
   if (!pr) return false;
+  // ((SHOW-M, show-contract.md §4.4) A terminal's shell flagged by Shells and idle terminals: a big head (generation 0).)
+  if (pr.shell === true) return true;
   if (pr.agent && plain(pr.name) === plain(pr.agent)) {
     for (let up = byId.get(pr.parent); up; up = byId.get(up.parent)) if (up.agent === pr.agent && plain(up.name) === plain(pr.agent)) return false;
     return true;

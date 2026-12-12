@@ -21,7 +21,7 @@ import { procColor } from "./hues.js";
 import { listRowEl, listLightEl, KIND_COLOR, pocketEl, listLife, FB2 } from "./treedraw.js";
 import { lifeOf } from "./life.js";
 import { slotEl } from "./panel.js";
-import { leftOf, stripCount } from "./files.js";
+import { leftOf, stripCount, heldBackOf, heldEl } from "./files.js";
 import { ICON as ICONS, DID_ICON } from "./look.js";
 // ((P4) Rows coming in and leaving, never drawn over each other: rowmove.js.)
 import { RowMove } from "./rowmove.js";
@@ -785,6 +785,9 @@ export class List {
       kids.push(svg(ICONS.file ?? "mods/comet/icons/file.svg").absolute().left(cxm - 7.5).top(10).size(15).text_color(MUTED));
       // ((R2F-c) With comet-core's budget's badge under it when touched files were left out: files.js stripCount.)
       kids.push(...stripCount(n, leftOf(this.m.pic), b.w, 32, (it, on, cx) => this.m.hover?.(it, 3, on, cx, it.id)));
+      // ((SHOW-M, show-contract.md §5) The held-back mark while something is held back: beside the file icon at the strip's
+      // top (the count and the budget's badge under it, and the chips from 58 px, keep their places).)
+      if (heldBackOf(this.m.pic)) kids.push(div().absolute().left(cxm + 8.5).top(9).child(heldEl("list-held", 9, (on, cx) => this.m.hover?.({ id: "list-held", kind: "files-held" }, 3, on, cx, "list-held"), cx => this.m.act?.showHeld?.(cx))));
       const chips = typeof this.m.stripChips === "function" ? this.m.stripChips({ stacked: true, w: b.w - 8 }) : this.chipsStandIn(b);
       if (chips) kids.push(div().absolute().left(4).top(58).w(b.w - 8).child(chips));
     }

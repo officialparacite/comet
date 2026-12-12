@@ -48,6 +48,11 @@
 //   settings | settings trail N | settings kind KIND on|off
 //        | settings trail-style lines|dots | box-life SECONDS|never | places fixed|packed | rank busiest|recent
 //        | grid-motion on|off   (the comets pass: the answer carries all five; `noView`: an engine before them)
+//        | settings show KEY on|off   ((SHOW-M, show-contract.md §2) the six engine switches, SHOW_KEYS: every answer
+//        carries `show` (core.settings.show, each true or false) and `show_why` (core.showWhy, each null or a sentence:
+//        SHOW_WHY_LINUX for others on Linux); a key that isn't one or a word that isn't on|off refused in the engine's
+//        words (SHOW_WORDS), nothing changed. Every picture and changes answer carries `show` (the picture's own when a
+//        test gives one, else the core's as it is when it's sent) and `held` (the picture's own, else zeros).)
 //   ls PATH                                          ((T2) E8's one level of a folder: {kind: "ls", path, entries: [{name,
 //        dir}], more, why}: `dirs[PATH]` (a test's; none: an empty folder), at most 2,000 entries (`more` the rest), `lsWhy[PATH]`
 //        a refusal's words (a protected folder: no entries); `noLs`: an engine before E8 (it refuses ls as any unknown command).
@@ -75,6 +80,18 @@ export const KINDS = [
   { kind: "readdir", name: "folder listings", on: false, installed: false, rate: null, cost: "a little" },
   { kind: "stat", name: "file details", on: false, installed: false, rate: null, cost: "a great many events" },
 ];
+
+// ((SHOW-M, show-contract.md §2) The engine's Show switches in its answers' order (settings.rs SHOW_KEYS at show-engine
+// f912a6c), its words for a bad key or value, Linux's note for Other accounts' programs, and a picture's held-back counts
+// when it gives none.)
+export const SHOW_KEYS = ["library", "repeats", "backups", "shells", "others", "values"];
+export const SHOW_WORDS = {
+  key: k => `Show's switches are library, repeats, backups, shells, others and values, not ${k}`,
+  on: v => `a Show switch is on or off, not ${v}`,
+};
+export const SHOW_WHY_LINUX = "Linux's watcher leaves other accounts out in the kernel; seeing them needs its wide mode, which comes with the Linux port";
+export const showOff = () => Object.fromEntries(SHOW_KEYS.map(k => [k, false]));
+export const HELD_NONE = () => ({ others: 0, backups: 0, idle: 0 });
 
 // The engine's own words for next's errors (comet-core's serve.rs at 2ef559a).
 export const ENGINE_WORDS = {
@@ -121,8 +138,11 @@ export const changesKey = (space, run, unfold) => JSON.stringify([space, run ?? 
 // ((M8, E10c) What a picture carries from outside its record's lists, as Engine::look counts it (the space: always, open,
 // name, folder...; unseen, the alerts, missed, hidden reads; each process's terminal, tab and agent): time alone none (a
 // test's "the same picture again", pushed later with its times moved on, is the same).
+// ((SHOW-M) And the Show switches it was built with and its held-back counts: a switch changed counts a new seq
+// (engine.rs set_settings marks every watched space changed), as `held` changing does.)
 export const headOf = pic => JSON.stringify([pic?.space ?? null, pic?.unseen ?? null, (pic?.alerts ?? []).map(a => [a?.path ?? null, a?.kind ?? null, a?.proc ?? null]),
-  pic?.missed ?? null, pic?.hidden_reads ?? null, (pic?.procs ?? []).map(x => [x?.id ?? null, x?.terminal ?? null, x?.tab ?? null, x?.agent ?? null])]);
+  pic?.missed ?? null, pic?.hidden_reads ?? null, (pic?.procs ?? []).map(x => [x?.id ?? null, x?.terminal ?? null, x?.tab ?? null, x?.agent ?? null]),
+  pic?.show ?? null, pic?.held ?? null]);
 /** ((MD) One series of E10's, pure (the fake engine's, and the checks' that drive the Book without a world): build(pic,
  * made) gives each entry of whole picture PIC (as sent; changed in place) its v (a path's sent form the same as in the
  * picture built before it: its v kept, else PIC's seq), once per seq (a seq built again: the first build); changes(after,
@@ -307,7 +327,9 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
   };
   const core = {
     mode: "ok", old: false, spaces: new Set(spaces), pictures: [], waiting: [], always: new Set(always), sleep: {}, errors: {},
-    settings: { trail: 8, kinds: KINDS.map(k => ({ ...k })), trail_style: "lines", box_life_s: 60, places: "fixed", rank: "busiest", grid_motion: false },
+    settings: { trail: 8, kinds: KINDS.map(k => ({ ...k })), trail_style: "lines", box_life_s: 60, places: "fixed", rank: "busiest", grid_motion: false, show: showOff() },
+    // ((SHOW-M) Each Show switch's why (null: it can act here; a sentence: it can't, the row says so): a test sets one.)
+    showWhy: Object.fromEntries(SHOW_KEYS.map(k => [k, null])),
     noView: false, calls: [], refused: [], seen: [],
     // What a folded folder holds (PATH: its entries, in the picture's order), for --unfold; and the
     // --unfold list of every next call, in order.
@@ -526,6 +548,10 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
           // ((T2) E8's real places of ~ and $TMPDIR, unless the picture says or the engine is older (null).)
           if (pic.space && core.home && !("home" in pic.space)) pic.space.home = core.home;
           if (pic.space && core.tmp && !("tmp" in pic.space)) pic.space.tmp = core.tmp;
+          // ((SHOW-M, show-contract.md §3) The switches it was built with (its own when the test gives them, else the
+          // core's now) and what's held back (its own, else zeros), on every picture, Whole Mac's too.)
+          pic.show = { ...showOff(), ...(p.show && typeof p.show === "object" ? p.show : core.settings.show) };
+          pic.held = { ...HELD_NONE(), ...(p.held && typeof p.held === "object" ? p.held : {}) };
           return { kind: "picture", ...pic, ...(runIn(p) === null ? {} : { run: runIn(p) }), ...(at === undefined ? {} : { at }) };
         };
         const now = newer();
@@ -606,8 +632,18 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
         // (The five view settings unless a test says the engine is older (noView): it answers without them.)
         const s = core.settings, view = () => core.noView ? {} : { trail_style: s.trail_style, box_life_s: s.box_life_s, places: s.places, rank: s.rank, grid_motion: s.grid_motion };
         // ((Merge 5) why: carried only when a test sets core.why, null or a sentence, as a newer engine does.)
-        const answer = () => later(ok({ kind: "settings", trail: s.trail, kinds: s.kinds.map(k => ({ ...k })), ...view(), ...(core.why !== undefined ? { why: core.why } : {}) }));
+        // ((SHOW-M) The six Show switches and their whys, in SHOW_KEYS' order, as SHOW-E's engine answers.)
+        const show = () => ({ show: Object.fromEntries(SHOW_KEYS.map(k => [k, s.show?.[k] === true])), show_why: Object.fromEntries(SHOW_KEYS.map(k => [k, core.showWhy?.[k] ?? null])) });
+        const answer = () => later(ok({ kind: "settings", trail: s.trail, kinds: s.kinds.map(k => ({ ...k })), ...view(), ...show(), ...(core.why !== undefined ? { why: core.why } : {}) }));
         if (rest.length === 0) return answer();
+        // ((SHOW-M) settings show KEY on|off: that key alone; a key or a word the engine doesn't take refused in its words.)
+        if (rest[0] === "show" && rest.length === 3) {
+          if (!SHOW_KEYS.includes(rest[1])) { core.refused.push(args); return later(err("bad_args", SHOW_WORDS.key(rest[1]))); }
+          if (!["on", "off"].includes(rest[2])) { core.refused.push(args); return later(err("bad_args", SHOW_WORDS.on(rest[2]))); }
+          s.show = { ...showOff(), ...s.show, [rest[1]]: rest[2] === "on" };
+          core.showChanges = (core.showChanges ?? 0) + 1;
+          return answer();
+        }
         // (The comets pass's five, contract.md: refused as unknown by an engine before them.)
         const VIEW = { "trail-style": ["trail_style", { lines: "lines", dots: "dots" }], places: ["places", { fixed: "fixed", packed: "packed" }],
           rank: ["rank", { busiest: "busiest", recent: "recent" }], "grid-motion": ["grid_motion", { on: true, off: false }] };

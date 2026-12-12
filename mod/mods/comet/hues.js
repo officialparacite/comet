@@ -10,6 +10,8 @@
 // Outsiders take none: they stay gray rings (procColor).
 import { PALETTE, GRAY, DIM, KEEP_MS } from "./look.js";
 import { rests, agentShells, wrappers, tries } from "./comets.js";
+// ((SHOW-M) The wrapper rule.)
+import { wrapperOf, shellOf } from "./comets.js";
 
 // (LAG) How many programs' names keep the hue their circle had last.
 export const NAMES_KEPT = 256;
@@ -31,11 +33,17 @@ export class Hues {
   }
   // Picture PIC's circles at NOW: the ones gone free their hues, then each one on the map keeps its hue or
   // takes one, in the engine's order. Every process on the map gets `hue` (its color).
-  take(pic, now, T = tries(null)) {
+  take(pic, now, T = tries(null), wrappersOn = false) {
     const live = new Set();
     // (A circle: a process that touched a file, `at`, still on the map.)
-    const shells = agentShells(pic?.procs);
+    // ((SHOW-M, show-contract.md §4.4) With Shells and idle terminals on (the picture's own show.shells) no shell is skipped:
+    // each `shell: true` entry running has its hue, an idle one's too.)
+    const showShells = pic?.show?.shells === true, shells = showShells ? new Set() : agentShells(pic?.procs);
     for (const pr of pic?.procs ?? []) if (!pr.outside && pr.at && !shells.has(pr.id) && (pr.running || (pr.ended != null && now - pr.ended < KEEP_MS))) live.add(pr.id);
+    if (showShells) for (const pr of pic?.procs ?? []) if (pr.shell === true && !pr.outside && pr.running) live.add(pr.id);
+    // ((SHOW-M, §4.5) With Settings › Show › Wrappers on (WRAPPERSON: shared comet.show.wrappers) each running wrapper (no
+    // `at`, no files, not an agent, not a terminal's shell: those are Shells') has its hue.)
+    if (wrappersOn) for (const pr of pic?.procs ?? []) if (pr.running && !pr.outside && wrapperOf(pr, { shells: showShells, wrappers: false }) && !shellOf(pr)) live.add(pr.id);
     // (And the agents and shells resting in the strip, which may have touched nothing themselves: comets.js rests.)
     if (T.rest) for (const id of rests(pic, now).keys()) live.add(id);
     // (The wrappers switch off: node, bun and sh get comets, so hues.)

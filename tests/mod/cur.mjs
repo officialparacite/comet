@@ -111,7 +111,8 @@ const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text
 {
   const w = await treeWorld({ claim: true }), m = w.monitor();
   const W = await settingsWin(w);
-  assert.deepEqual(W.ids(/^settings-section-/), ["settings-section-watch", "settings-section-map"], "tree mode: Watch and Map (the ticks on Map's page, no Try)");
+  // ((SHOW-M, show-contract.md §6: re-aimed) Show between Watch and Map.)
+  assert.deepEqual(W.ids(/^settings-section-/), ["settings-section-watch", "settings-section-show", "settings-section-map"], "tree mode: Watch, Show and Map (the ticks on Map's page, no Try)");
   await W.click("settings-section-map");
   assert.deepEqual(W.rows(), TREE_MAP, `Settings › Map in tree mode (${W.rows()})`);
   const title = id => text(W.sid(`settings-row-${id}`));

@@ -13,6 +13,8 @@ import { h_flex, v_flex } from "gpui-base";
 import { closeOverlay, openOverlay, props, shared, setShared, checking, home, readTextFile, writeTextFile, window as hostWindow } from "herdr";
 import { core, trouble, hostWords } from "./engine.js";
 import { U, FG, MUTED, DIM, AMBER, CYAN, RAISED, HOVER, POPOVER, FRAME_STROKE, CLEAR, ICON, num, alpha, SEE_NODES, SEE_PANELS, SEE_MAX, SEES, seeOf } from "./look.js";
+// ((SHOW-M) The monitor's own Show switches.)
+import { SHOW_BUSY, SHOW_WRAPPERS, showOn } from "./look.js";
 // (FS) Tint, the see-throughs' switch.
 import { SEE_TINT, tintOf } from "./look.js";
 import { DEFAULTS, SLIDE, slideOf } from "./view.js";
@@ -37,6 +39,38 @@ const ABOUT = {
   readdir: "Programs listing what's in a folder.",
   stat: "Programs reading files' details (size, dates, kind): a great many events.",
 };
+
+// ((SHOW-M, show-contract.md §6) Settings › Show: what comet holds back to keep the map readable, a switch each that shows
+// it (the owner, Dec 12 2026: "We can't lie to users. We can have sane defaults but should not hide things from user"),
+// all off at first, in this order (files, then processes, then commands). `key`: comet-core's (settings.json `show`,
+// changed by `comet-core settings show NAME on|off`, on from the settings answer's `show`, its `show_why` a sentence when
+// it can't act here); `shared`: the monitor's own (written only on a change). No preset holds, sets or counts any of them.
+export const SHOW_ABOUT = "What comet holds back to keep the map readable. Each switch shows it; off is how comet starts. Whole environments are never kept or shown. The kinds of events are in Watch.";
+export const SHOW_ROWS = [
+  { id: "show-library", key: "library", title: "Library reads", about: "Reads of the system's own files and toolchains (/usr, /System, ~/.rustup, a program reading its own file) are counted, not drawn. On, they're dim rows.",
+    cost: "Hundreds more rows while a build runs; off at first." },
+  { id: "show-busy", shared: SHOW_BUSY, title: "Busy folders open", about: "A folder with more than 40 live rows folds into one row with its count. On, it stays open.",
+    cost: "Thousands of rows in a big build; the safety limit may then show +N more; off at first." },
+  { id: "show-backups", key: "backups", title: "Backup files in saves", about: "An editor saving through a backup (nvim makes main.rs~ and deletes it) counts as main.rs's save. On, the backup gets its own row, made and deleted.",
+    cost: "One more row a save; off at first." },
+  { id: "show-repeats", key: "repeats", title: "Every run its own comet", about: "Programs of one name under one parent share one comet with their count (rustc 54). On, each run is its own comet while it runs.",
+    cost: "More comets and cables while a build runs; off at first." },
+  { id: "show-shells", key: "shells", title: "Shells and idle terminals", about: "An agent stands for its terminal's shell, and a terminal where nothing touched a file has no comet. On, every terminal's shell is a comet, an idle one reading idle.",
+    cost: "One comet a terminal; off at first." },
+  { id: "show-wrappers", shared: SHOW_WRAPPERS, title: "Wrappers", about: "node, bun and the sh round a command only start another program, so they fold into the chain the Inspector lists. On, each is its own comet.",
+    cost: "A few more comets; off at first." },
+  { id: "show-others", key: "others", title: "Other accounts' programs", about: "Programs of other accounts on this computer (root's, Spotlight's) that touch this space's files are dropped. On, they're gray comets with their account's name.",
+    cost: "More gray comets after a build, while Spotlight reads what it wrote; off at first. On Linux it also widens the watcher to every account." },
+  { id: "show-values", key: "values", title: "Values in commands", about: "The value of each NAME=value in a command reads NAME=\u2022\u2022\u2022, here and in RAM's HEAP. On, it shows as typed, tokens and passwords too.",
+    cost: "Shows secrets typed in commands; off at first." },
+];
+/** Show switch R's state in settings answer A (an engine row: its `show` key, a missing one off) or shared state (a
+ * monitor row): {on, why (null, or the sentence saying why it can't act here)}. */
+export function showState(R, a) {
+  if (R.shared) return { on: showOn(shared(R.shared)), why: null };
+  const why = typeof a?.show_why?.[R.key] === "string" && a.show_why[R.key].trim() ? a.show_why[R.key].trim() : null;
+  return { on: a?.show?.[R.key] === true, why };
+}
 
 // (Part B2, the comets pass) The map's view settings (contract.md): each row's comet-core command, its choices (the
 // value as the settings answer gives it, the word the command takes, the word shown).
@@ -206,10 +240,11 @@ const partWords = (p, failed, set, refused, left, tries, platform) => {
   return { line: set.length ? `${name} was applied only in part` : `${name} wasn't applied`, hint: `${why}${set.length ? ` \u00b7 set: ${all(set)}` : ""} \u00b7 not set: ${all(not)}` };
 };
 
-export function openSettings() {
+/** The settings window opened ((SHOW-M) on SECTION's page when given: a section's id, e.g. "show"). */
+export function openSettings(section = null) {
   const at = Date.now();
   setShared(SETTINGS_TOP, at);
-  openOverlay({ mod: "comet", kind: "dialog", width: 0.64, height: 0.62, props: { role: "settings", at } });
+  openOverlay({ mod: "comet", kind: "dialog", width: 0.64, height: 0.62, props: { role: "settings", at, ...(typeof section === "string" ? { section } : {}) } });
 }
 
 const stop = (_e, cx) => cx.stop_propagation();
@@ -219,6 +254,8 @@ export class SettingsWindow {
   constructor(cx, p) {
     this.at = p?.at ?? 0;
     this.section = 0;
+    // ((SHOW-M) Opened on a section's page (the held-back mark opens Show's): its id, found once the sections are made.)
+    this.sectionId = typeof p?.section === "string" ? p.section : null;
     this.answer = null;
     this.problem = null;
     this.busy = false;
@@ -373,12 +410,29 @@ export class SettingsWindow {
     return [
       { id: "watch", name: "Watch", icon: ICON.eye, about: "The kinds of events comet watches besides the default ones. One watcher serves every space, so a kind costs the same whichever space shows it.",
         rows: kinds },
+      // ((SHOW-M, show-contract.md §6) Show, between Watch and Map.)
+      { id: "show", name: "Show", icon: ICON.eyeOff, about: SHOW_ABOUT, rows: this.showRows(a) },
       { id: "map", name: "Map", icon: ICON.gear, about: "How the map draws what happened.",
         rows: this.mapRows([{ id: "trail", title: "Trail length", about: "How many of its last files each circle's trail shows, however long ago: more shows a more detailed trail.",
           cost: `${TRAIL_MIN} to ${TRAIL_MAX}, ${8} at first`, type: "steps", value: trail, can: true,
           less: cx => trail > TRAIL_MIN && this.change(["trail", String(trail - 1)], cx),
           more: cx => trail < TRAIL_MAX && this.change(["trail", String(trail + 1)], cx) }, ...this.viewRows(a), this.slideRow()]) },
     ];
+  }
+  // ((SHOW-M) Settings › Show's rows (SHOW_ROWS): an engine one on from the answer's `show`, a click running `comet-core
+  // settings show NAME on|off` (change: the answer drawn as it comes, carried to every copy by comet.settings.at); one whose
+  // `show_why` is a sentence off, can't be switched on, the sentence its note; a monitor one its shared key, written only
+  // when it changes.)
+  showRows(a) {
+    return SHOW_ROWS.map(R => {
+      const { on, why } = showState(R, a), can = R.shared ? true : !why || on;
+      const act = cx => {
+        if (R.shared) { const now = showOn(shared(R.shared)); setShared(R.shared, !now); return; }
+        if (!can) return;
+        this.change(["show", R.key, on ? "off" : "on"], cx);
+      };
+      return { id: R.id, title: R.title, about: R.about, cost: R.cost, note: why, cant: why ? "it can't act here" : null, type: "switch", on: on && !why, can, act };
+    });
   }
   // (Part B2) The view settings' rows: each value as the answer gives it (an engine without it: the default, said).
   viewRows(a) {
@@ -551,7 +605,7 @@ export class SettingsWindow {
         .child(div().id("settings-trail-value").w(34 * U).text_center().text_size(13 * U).font_weight(600).text_color(FG).child(String(r.value)))
         .child(this.stepper(`settings-trail-more`, ICON.plus, r.value < TRAIL_MAX, cx => r.more(cx), `Trail length: ${r.value} · Click: one more`));
     const state = r.type === "switch" ? (r.on ? "on" : "off") : String(r.value);
-    const verb = r.type === "choice" ? "Click a choice" : r.type === "switch" ? (!r.can ? "its watcher isn't installed" : r.on ? "Click: switch it off" : "Click: switch it on") : "its \u2212 and + change it";
+    const verb = r.type === "choice" ? "Click a choice" : r.type === "switch" ? (!r.can ? r.cant ?? "its watcher isn't installed" : r.on ? "Click: switch it off" : "Click: switch it on") : "its \u2212 and + change it";
     const el = h_flex().id(`settings-row-${r.id}`).relative().w_full().gap(14 * U).px(10 * U).py(9 * U).items_center().rounded(3)
       .border_b(1).border_color(BORDER).hover(st => st.bg(HOVER))
       .on_hover(this.said(`settings-row-${r.id}`, `${r.title}: ${state} · ${verb}`, r.type === "switch" || r.type === "choice" ? "click" : "\u2212 +"))
@@ -664,6 +718,8 @@ export class SettingsWindow {
     const p = props() ?? {};
     if (p.at && shared(SETTINGS_TOP) !== p.at && !this.leaving) { this.leaving = true; cx.spawn(async () => this.close()); }
     const list = this.sections();
+    // ((SHOW-M) Opened on a section's page: that one, once.)
+    if (this.sectionId !== null) { const i = list.findIndex(x => x.id === this.sectionId); if (i >= 0) this.section = i; this.sectionId = null; }
     this.section = Math.max(0, Math.min(this.section, list.length - 1));
     const s = list[this.section], rows = s.rows;
     const tab = (x, k) => {

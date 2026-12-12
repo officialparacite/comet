@@ -23,6 +23,9 @@ import { stripNum } from "./chips.js";
 import { filesHead, TREE_HEAD } from "./chrome.js";
 // ((H2) The halves: live files above a fixed line, history below it (halves.js).)
 import { halfLine, halfList, kindsEls, HIST_NAME, HIST_TIME } from "./halves.js";
+// ((SHOW-M) History's caps' count row; a library row's half bright.)
+import { lostRow } from "./halves.js";
+import { libOf } from "./look.js";
 import { agoOf } from "./history.js";
 import { compact } from "./screen.js";
 
@@ -56,6 +59,31 @@ export function leftOf(pic) {
   let sent = 0;
   for (const list of [pic.files, pic.outside]) if (Array.isArray(list)) for (const e of list) if (e && !e.folded && (e.did != null || e.gone != null)) sent++;
   return { n, sent };
+}
+// ((SHOW-M, show-contract.md §5) What the shown view holds back (its spaces summed: join.js): reads of the system's own
+// files (hidden_reads), other accounts' touches of its files (held.others), saves through a backup (held.backups), idle
+// terminals (held.idle): {reads, others, backups, idle, libraryOn (Library reads on: the reads are from before)}, or null
+// when every one is 0 (no mark).
+export function heldBackOf(pic) {
+  if (!pic || typeof pic !== "object") return null;
+  const n = v => { const x = Number(v); return Number.isFinite(x) && x > 0 ? Math.floor(x) : 0; };
+  const H = { reads: n(pic.hidden_reads), others: n(pic.held?.others), backups: n(pic.held?.backups), idle: n(pic.held?.idle), libraryOn: pic.show?.library === true };
+  return H.reads + H.others + H.backups + H.idle > 0 ? H : null;
+}
+/** The held-back mark's words (H: heldBackOf's; NAME: the view's space or spaces in words). */
+export function heldWords(H, name) {
+  const parts = [];
+  if (H.reads) parts.push(`${num(H.reads)} ${H.reads === 1 ? "read" : "reads"} of the system's own files${H.libraryOn ? " from before Library reads was on" : ""}`);
+  if (H.others) parts.push(`${num(H.others)} ${H.others === 1 ? "touch" : "touches"} by other accounts' programs`);
+  if (H.backups) parts.push(`${num(H.backups)} backup ${H.backups === 1 ? "file" : "files"} in saves`);
+  if (H.idle) parts.push(`${num(H.idle)} idle ${H.idle === 1 ? "terminal" : "terminals"}`);
+  return `Held back in ${name}: ${parts.join(" \u00b7 ")} \u00b7 a click opens Settings \u203a Show`;
+}
+/** The held-back mark (a small gray eye-off): ID its part's id, SIZE its icon's, HOVER(on, cx) its words, CLICK(cx). */
+export function heldEl(id, size, hover, click) {
+  return div().id(id).flex_none().size(Math.round(size + 6 * U)).flex().items_center().justify_center().rounded(4 * U).hover(st => st.bg(alpha(MUTED, 0.12)))
+    .on_hover((on, cx) => hover(on, cx)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => { cx.stop_propagation(); click(cx); })
+    .child(svg(ICON.eyeOff).size(size).text_color(DIM));
 }
 // Its badge beside a count: "+36k" (screen.js compact), small and gray; ID its part's id, HOVER(on, cx) its words to the
 // hint bar (main.js filesHint "files-left").
@@ -534,14 +562,15 @@ const kindsW = r => r.kinds.reduce((a, x) => a + KIND_S + 3 * U + textW(num(x.n)
 // tree row (the same loops), gray once the tree row is.)
 function fileRow(r, act, inner, fade, life = null, row = null) {
   const id = `files-row:${r.path}`, it = { id, kind: "files-row", path: r.path, key: r.key, sens: r.sens };
-  const nameW = Math.max(textW("x\u2026", FILES_NAME), inner - 12 * U - kindsW(r)), color = row?.gray && !r.sens ? DEAD_NAME : r.color;
+  // ((SHOW-M, show-contract.md §4.1) A library row's half bright as its tree row (look.js LIB_LEVEL toward the panel's fill).)
+  const lib = Boolean(row?.lib) && !r.sens && !row?.gray, nameW = Math.max(textW("x\u2026", FILES_NAME), inner - 12 * U - kindsW(r)), color = row?.gray && !r.sens ? DEAD_NAME : lib ? libOf(r.color, FRAME_BG) : r.color;
   let el = h_flex().id(id).h(FILES_ROW).flex_none().w_full().rounded(6 * U).hover(st => st.bg(RAISED))
     .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((e, cx) => act.filesPick(r.path, cx, e));
   const parts = [div().id(`files-name:${r.path}`).flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(FILES_NAME).font_weight(r.sens ? 600 : 400).text_color(color)
     .child(midFit(r.name, FILES_NAME, nameW))];
   // ((R2F-a) Each kind in the colour of the process that did it (kindColors), the row's own without one; a sensitive
   // row's all red, a gray one's all gray.)
-  for (const x of r.kinds) { const kc = r.sens || row?.gray ? color : r.kc?.[x.k] ?? color;
+  for (const x of r.kinds) { const kc = r.sens || row?.gray ? color : lib ? libOf(r.kc?.[x.k] ?? r.color, FRAME_BG) : r.kc?.[x.k] ?? color;
     parts.push(h_flex().id(`files-kind:${r.path}:${x.k}`).flex_none().items_center().gap(3 * U)
       .child(svg(KIND_ICON[x.k]).flex_none().size(KIND_S).text_color(kc)).child(div().text_size(FILES_KIND).text_color(kc).child(num(x.n)))); }
   if (r.sens) parts.push(svg(ICON.alert).id(`files-alert:${r.path}`).flex_none().size(KIND_S).text_color(RED));
@@ -556,7 +585,8 @@ function fileRow(r, act, inner, fade, life = null, row = null) {
 // ((H2) A history row: a file whose row's life ran out (history.js), its path and kinds in its last toucher's colour,
 // dimmed, how long ago it was last touched at its right end; FADE: the pointing part's hook ("file", its path).)
 export function fileHistRow(h, act, inner, now, fade) {
-  const id = `files-hist:${h.path}`, it = { id, kind: "files-hist", path: h.path }, c = h.sens ? RED : h.color ?? DIM;
+  // ((SHOW-M) A library entry's history row half bright (history.js fileEntry's lib) before it's dimmed as any history row.)
+  const id = `files-hist:${h.path}`, it = { id, kind: "files-hist", path: h.path }, c = h.sens ? RED : h.lib && h.color ? libOf(h.color, FRAME_BG) : h.color ?? DIM;
   const when = agoOf(now - h.last), nameW = Math.max(textW("x\u2026", FILES_NAME), inner - 12 * U - kindsW(h) - textW(when, FILES_SMALL) - 8 * U);
   let el = h_flex().id(id).h(FILES_ROW).flex_none().w_full().items_center().gap(7 * U).px(6 * U).rounded(6 * U).hover(st => st.bg(RAISED))
     .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down("left", (_e, cx) => act.press(cx))
@@ -585,7 +615,11 @@ export function filesInspector(F, act, w, o = {}) {
   const inner = w - 2 * FILES_PX - 2 * FILES_BORDER - FILES_ROUND, rows = F?.rows ?? [], W = F?.list ?? filesWindow(rows.length, filesBoxH(NaN), 0), kids = [];
   // ((P1) The videos' head (real-wide at 11 s): `🗋 N live files` at 14 px over a thin line, no pin (chrome.js filesHead).)
   // ((R2F-c) The touched files comet-core left out of the picture (its budget): a small gray badge, its words in the hint bar.)
-  kids.push(filesHead(rows.length, F?.left ? leftEl("files-left", F.left, FILES_SMALL, (on, cx) => act.hover({ id: "files-left", kind: "files-left", n: F.left.n, sent: F.left.sent }, 3, on, cx)) : null,
+  // ((SHOW-M, show-contract.md §5) Beside it the held-back mark while something is held back (F.held: heldBackOf), its words
+  // on the hint bar, a click opening Settings › Show.)
+  const badge = F?.left ? leftEl("files-left", F.left, FILES_SMALL, (on, cx) => act.hover({ id: "files-left", kind: "files-left", n: F.left.n, sent: F.left.sent }, 3, on, cx)) : null;
+  const mark = F?.held ? heldEl("files-held", FILES_SMALL, (on, cx) => act.hover({ id: "files-held", kind: "files-held" }, 3, on, cx), cx => act.showHeld?.(cx)) : null;
+  kids.push(filesHead(rows.length, badge && mark ? h_flex().flex_none().gap(4 * U).items_center().child(badge).child(mark) : badge ?? mark,
     (on, cx) => act.hover({ id: "files-head", kind: "files-head", n: rows.length }, 2, on, cx)));
   // ((LF) Each row at its place in the list, gliding there on its top spring when rows come or go above it (the rows
   // below a row that went close up, no jump); the scroll moves the list's items at once. ((P3) Only when F.glide allows
@@ -605,9 +639,11 @@ export function filesInspector(F, act, w, o = {}) {
   if (half?.line) {
     if (!rows.length) kids.push(div().id("files-live-empty").h(half.live).flex_none());
     const hist = F.hist ?? [], H = F.hlist, now = Number.isFinite(o.now) ? o.now : 0, built = [];
-    for (let i = H.from; i < H.to; i++) built.push([i, fileHistRow(hist[i], act, inner, now, o.fade)]);
-    kids.push(halfLine("files-line", hist.length));
-    kids.push(halfList("files-hist", H, built, (e, cx) => act.histWheel("files", e, cx), (on, cx) => act.hover({ id: "files-hist", kind: "files-hist-list", n: hist.length }, 1, on, cx), F.hglide !== false));
+    // ((SHOW-M) The lost row (halves.js withLost) at its oldest end, gray, not counted.)
+    for (let i = H.from; i < H.to; i++) built.push([i, hist[i].lost ? lostRow(hist[i], "files-hlost", inner) : fileHistRow(hist[i], act, inner, now, o.fade)]);
+    const hn = hist.length - (hist.length && hist[hist.length - 1].lost ? 1 : 0);
+    kids.push(halfLine("files-line", hn));
+    kids.push(halfList("files-hist", H, built, (e, cx) => act.histWheel("files", e, cx), (on, cx) => act.hover({ id: "files-hist", kind: "files-hist-list", n: hn }, 1, on, cx), F.hglide !== false));
   }
   // ((P3) O.over: slid out of its strip over the tree, its card clear: the slide-out's 84% fill and Tint's wash (list.js
   // sideEl) let the tree through, as video 32 at 21 s.)

@@ -36,6 +36,19 @@ export const MOMENT_GAP = 8 * U, MOMENT_GAP_STRIP = 4;
 export const SLIDE = Object.freeze({ response: 250, damping: 1, epsilon: 0.5 });
 export const MOMENT_FADE = Object.freeze({ duration: 180, easing: "ease-out" });
 
+// ((SHOW-M, show-contract.md §5) History's caps keep their count: one gray row at a history half's oldest end (its bottom),
+// "+N older let go (History keeps 1,000 processes and 2,000 files)", N what the caps let go in the view's spaces since their
+// history was last cleared (history.js lost). LOST_ID: its rows' key (no process id or path is one).)
+export const LOST_ID = "\u0000lost";
+export const lostWords = n => `+${num(n)} older let go (History keeps 1,000 processes and 2,000 files)`;
+/** The history list ROWS (newest first) with its lost row at the end when N > 0 ({lost: N, id, path: LOST_ID}). */
+// (Its times the oldest of all, so the list stays newest first with it at the end.)
+export const withLost = (rows, n) => n > 0 ? [...rows, { lost: n, id: LOST_ID, path: LOST_ID, last: -Infinity, ended: -Infinity, moved: -Infinity }] : rows;
+/** The lost row drawn: gray words, ID its part's id, INNER the row's room. */
+export function lostRow(h, id, inner) {
+  return h_flex().id(id).h(HALF_ROW).flex_none().w_full().items_center().px(6 * U)
+    .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_SMALL).text_color(DIM).child(fit(lostWords(h.lost), INSP_SMALL, Math.max(40 * U, inner - 12 * U))));
+}
 /** A list of BOX px split in halves (ON: history on): {live, hist} heights, the line between (LINE_H); off: live only.
  * ((FIX) The line fixed in the middle whatever the rows' counts, columns and slide-outs alike.) */
 export function halfSizes(box, on) {
