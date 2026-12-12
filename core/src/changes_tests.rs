@@ -1274,11 +1274,14 @@ fn e10c_an_alert_seen_and_alerts_cut_to_their_cap_count_a_new_seq() {
 #[test]
 fn e10c_a_processs_tab_renamed_counts_a_new_seq_wherever_its_terminal_is() {
     // cat's terminal t1: its tab renamed, then its agent: each counts a new
-    // seq (the circle's tab and agent, the space's agents). t1 moved to
-    // another space (sp9): sp1's pictures still show cat in it, so a rename
-    // there counts in sp1 too (before: only t1's own space counted). The
-    // space renamed counts. A terminal of sp9 none of sp1's processes is in,
-    // added and renamed: nothing sp1's pictures carry changed, no seq.
+    // seq (the circle's tab and agent, the space's agents). The owner's t2,
+    // none of whose processes touched a file, starts an agent, then closes:
+    // the space's agents change both times. t1 moved to another space
+    // (sp9): sp1's agents lose it, and its pictures still show cat in it,
+    // so a rename there counts in sp1 too (before: only t1's own space
+    // counted). The space renamed counts. A terminal of sp9 none of sp1's
+    // processes is in, added and renamed: nothing sp1's pictures carry
+    // changed, no seq.
     use crate::herdr::{Space, Terminal};
     let (mut s, h0, _) = quiet();
     let mut h = crate::rules_tests::herdr();
@@ -1290,26 +1293,34 @@ fn e10c_a_processs_tab_renamed_counts_a_new_seq_wherever_its_terminal_is() {
     s.e.apply_herdr(h.clone());
     let h2 = head_changed(&mut s, 0, &h1, 22_000);
     assert_eq!((held_circle(&h2, "cat")["agent"].as_str(), head(&h2, "space")["agents"].clone()), (Some("claude"), serde_json::json!(["claude"])));
+    h.terminals[1].agent = Some("codex".into());
+    s.e.apply_herdr(h.clone());
+    let h3 = head_changed(&mut s, 0, &h2, 22_500);
+    assert_eq!(head(&h3, "space")["agents"], serde_json::json!(["claude", "codex"]), "t2's agent");
+    h.terminals.remove(1);
+    s.e.apply_herdr(h.clone());
+    let h4 = head_changed(&mut s, 0, &h3, 22_700);
+    assert_eq!(head(&h4, "space")["agents"], serde_json::json!(["claude"]), "t2 closed");
     h.spaces.push(Space { id: "sp9".into(), name: "q".into(), folder: "/w/q".into(), key: "/w/q".into(), first: None, cwd: None, active: false, local: true, gone: false });
     h.terminals[0].space = Some(1);
     s.e.apply_herdr(h.clone());
-    let h3 = head_changed(&mut s, 0, &h2, 23_000);
-    assert_eq!(head(&h3, "space")["agents"], serde_json::json!([]), "t1 is sp9's now");
+    let h5 = head_changed(&mut s, 0, &h4, 23_000);
+    assert_eq!(head(&h5, "space")["agents"], serde_json::json!([]), "t1 is sp9's now");
     h.terminals[0].tab = Some("elsewhere".into());
     s.e.apply_herdr(h.clone());
-    let h4 = head_changed(&mut s, 0, &h3, 24_000);
-    assert_eq!(held_circle(&h4, "cat")["tab"], "elsewhere");
+    let h6 = head_changed(&mut s, 0, &h5, 24_000);
+    assert_eq!(held_circle(&h6, "cat")["tab"], "elsewhere");
     h.spaces[0].name = "p2".into();
     s.e.apply_herdr(h.clone());
-    let h5 = head_changed(&mut s, 0, &h4, 25_000);
-    assert_eq!(head(&h5, "space")["name"], "p2");
+    let h7 = head_changed(&mut s, 0, &h6, 25_000);
+    assert_eq!(head(&h7, "space")["name"], "p2");
     h.terminals.push(Terminal { address: "t9".into(), shell: 90, foreground: None, space: Some(1), tab: Some("x".into()), agent: None, created_ms: 9, gone: false });
     s.e.apply_herdr(h.clone());
     s.e.tick(26_000 * NS_PER_MS);
-    h.terminals[2].tab = Some("y".into());
+    h.terminals[1].tab = Some("y".into());
     s.e.apply_herdr(h);
     s.e.tick(27_000 * NS_PER_MS);
-    assert_eq!(s.e.watched(0).unwrap().seq, h5.seq, "a terminal none of its processes is in: no seq");
+    assert_eq!(s.e.watched(0).unwrap().seq, h7.seq, "a terminal none of its processes is in: no seq");
 }
 
 #[test]
@@ -1380,7 +1391,7 @@ fn e10c_missed_events_count_a_new_seq() {
 /// `path:N` for one whose sent form differs by its `last`, N), its other
 /// fields a real one's.
 fn made(seq: u64, files: &[&str], outside: &[&str]) -> crate::picture::Picture {
-    let mut s = listed(&["x"]);
+    let s = listed(&["x"]);
     let mut p = s.e.picture(0, 100 * NS_PER_MS, &[]).unwrap();
     let entry = |f: &&str| {
         let (path, last) = f.split_once(':').map_or((*f, None), |(p, n)| (p, Some(n.parse::<i64>().unwrap())));
@@ -1584,4 +1595,38 @@ fn e10c_a_picture_with_a_path_twice_starts_its_series_again() {
     let c4 = s.line(s.base(Some(3), now), 3);
     assert_eq!(set_and_gone(&c4), (vec!["c".to_string()], vec!["o".to_string()]));
     assert_eq!(apply(&h3, &c4), whole(&s.line(None, 3)));
+}
+
+#[test]
+#[ignore]
+fn e10c_cost_of_a_tick() {
+    // What a tick costs with nothing new, now that it looks at what each
+    // record's pictures carry (Engine::look): at every print of the scene
+    // (the most of them), and 9.5 s into the install, 1,000 ticks within
+    // one tenth of a second, best of 3:
+    // cargo test --release --lib -- --ignored e10c_cost_of_a_tick --nocapture
+    let per = |e: &mut crate::engine::Engine, t: i64| -> f64 {
+        let t0 = std::time::Instant::now();
+        for k in 0..1_000 {
+            e.tick(t + k);
+        }
+        t0.elapsed().as_secs_f64() * 1e6 / 1_000.0
+    };
+    let (mut scene, mut circles) = (f64::MAX, 0);
+    for _ in 0..3 {
+        let mut most: f64 = 0.0;
+        the_scene(0.5, &mut |e, space, t| {
+            most = most.max(per(e, t));
+            circles = circles.max(e.watched(space).unwrap().circles.len());
+        });
+        scene = scene.min(most);
+    }
+    use crate::rules_tests::T0;
+    let mut install = f64::MAX;
+    for _ in 0..3 {
+        let (_d, mut s, ev) = the_install();
+        drive(&mut s, ev.into_iter().filter(|e| e.0 <= T0 + 9_500).collect(), [T0 + 9_500].into_iter(), &mut []);
+        install = install.min(per(&mut s.e, (T0 + 9_500) * NS_PER_MS));
+    }
+    eprintln!("a tick with nothing new: the scene at most {scene:.2} us ({circles} circles at most), the install 9.5 s in {install:.2} us");
 }
