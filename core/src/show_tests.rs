@@ -537,10 +537,12 @@ fn repeats_42000_runs_leave_the_record_small() {
     assert!(procs(&p).len() < 100 && procs(&p2).len() < 100, "{} {}", procs(&p).len(), procs(&p2).len());
     let r = circle(&p2, "rustc");
     assert_eq!(r["read"], 1);
-    // Every run's row joined the name's (who keeps a file's newest 5 rows,
-    // so the runs before them aren't in its count: contract §10.4).
+    // Every run's row joined the name's, and the name's row counts every
+    // run's touch of the file (2,100 of the 42,000 runs read it), as with
+    // the switch off (SHOW-E2: a file keeps every row of its five newest
+    // groups, a name's runs one group; the review of SHOW-E2, its finding 6).
     let who = &file(&p2, "src/a.rs")["who"];
-    assert_eq!((who.as_array().unwrap().len(), &who[0][0]), (1, &r["id"]), "{who}");
+    assert_eq!((who.as_array().unwrap().len(), &who[0][0], who[0][2].as_u64()), (1, &r["id"], Some(2_100)), "{who}");
 }
 
 /// (SHOW-E3, the review of SHOW-E2, its finding 1) A burst of one name's
