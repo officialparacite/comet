@@ -260,6 +260,8 @@ class MomentPart extends Part { static draw = "drawMoment"; }
 // only with their context), so each hot deploy left the build before's histories in the VM every mod shares: the map is
 // kept on globalThis (one VM, one global object for every mod: a name comet's alone) and a new build's module empties
 // the one before as it loads.)
+// ((CRASH) How long a staging chain may go without a beat (a turn of its own) before it's taken for one Herdr cut off.)
+export const STAGE_STUCK_MS = 10000;
 const HISTORIES = (() => { const K = "comet.histories", old = globalThis[K]; if (old instanceof Map) old.clear(); const m = new Map(); globalThis[K] = m; return m; })();
 // ((FRAMES-B1) TEST-ONLY switches, on in the app: keys, the flow's frames draw only the parts whose key changed (cut 4);
 // chips, the kind chips a part of their own, a count change or a flash step drawing them alone (cut 5). A check turns
@@ -782,8 +784,19 @@ export class Monitor {
   // (queued: the newest). While a gesture goes on (the map's, the list's scroll) the stages wait for its end; a relayout
   // between two (a setting, a timer, a pass) is applied to the drawn picture as before and this one's stages begin again
   // (their layout was made from what it changed); another space or the copy closed: let go.)
+  // ((CRASH, Dec 12 2026) Whether staged work is going on. Herdr cuts off a promise continuation that runs too long
+  // ("error in a promise continuation: interrupted", seen in the cloud's soaks once the shared VM was large: its
+  // collections run long), and a cut-off continuation's finally never runs, so `staging` stayed true and every later
+  // picture, relayout, fade and row death waited behind it: the view froze (renders 3,400 -> 154 a minute) until a new
+  // copy. A staging chain beats at each turn (stagingAt); one silent for STAGE_STUCK_MS is taken for dead and let go.)
+  stagingNow() {
+    if (!this.staging) return false;
+    if (Date.now() - (this.stagingAt ?? 0) < STAGE_STUCK_MS) return true;
+    this.staging = false; this.stage = null; this.relayWant = null; this.stuckStages = (this.stuckStages ?? 0) + 1;
+    return false;
+  }
   async takeStaged(pic, cx) {
-    if (this.staging) { this.queued = { pic, read: this.parseMs ?? 0, wall: this.parseWall ?? 0 }; this.parseMs = 0; this.parseWall = 0; return; }
+    if (this.stagingNow()) { this.queued = { pic, read: this.parseMs ?? 0, wall: this.parseWall ?? 0 }; this.parseMs = 0; this.parseWall = 0; return; }
     // (Light work fits one turn (the picture before took under STAGE_WORK_MS, this answer's reading under STAGE_READ_MS,
     // wall time): taken at once, as before.)
     if ((this.workWas ?? 0) < STAGE_WORK_MS && (this.parseWall ?? 0) < STAGE_READ_MS) { this.take(pic, cx); return; }
@@ -793,7 +806,7 @@ export class Monitor {
   // picture (JOB {relay: true}: relayStaged, wanted by relaySoon). After each, a relayout still wanted, then the newest
   // picture queued: a picture coming meanwhile waits for the commit.)
   async stagedJobs(job, cx) {
-    this.staging = true;
+    this.staging = true; this.stagingAt = Date.now();
     try {
       while (job && !this.closed) {
         if (job.relay) await this.relayStaged(cx); else await this.picStaged(job, cx);
@@ -837,6 +850,7 @@ export class Monitor {
   async stageGap(St, cx) {
     for (;;) {
       await cx.sleep(STAGE_GAP_MS);
+      if (this.stage === St || !this.stage) this.stagingAt = Date.now();
       if (this.closed || this.gen !== St.gen || (St.relay && this.pic !== St.pic)) { St.dead = true; return; }
       const left = this.gestureLeft();
       if (left <= 0) return;
@@ -876,8 +890,8 @@ export class Monitor {
   relaySoon(cx, what = RELAY_WHAT, vis = undefined) {
     if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { this.relayout(vis); this.refresh(what, cx); return; }
     this.relayWant = { what: whatOf(this.relayWant?.what, what), by: null, vis: vis !== undefined ? vis : this.relayWant?.vis };
-    if (this.staging) return;
-    this.staging = true;
+    if (this.stagingNow()) return;
+    this.staging = true; this.stagingAt = Date.now();
     // (A task that can't be started leaves nothing staging: the relayout made at once instead.)
     try { cx.spawn(async cx => this.stagedJobs({ relay: true }, cx)); }
     catch (err) { this.staging = false; this.relayWant = null; this.relayout(vis); this.refresh(what, cx); }
@@ -1122,7 +1136,7 @@ export class Monitor {
   // the loop's (takeStaged), queued while another is being taken (the newest waits for the commit); OOPS(err) when it
   // can't be drawn.)
   takeSoon(pic, cx, read = 0, wall = 0, oops = null) {
-    if (this.staging) { this.queued = { pic, read, wall }; return; }
+    if (this.stagingNow()) { this.queued = { pic, read, wall }; return; }
     this.parseMs = read;
     this.parseWall = wall;
     // ((CRASH) A thrown value that isn't an Error (QuickJS's null when it can't even make its out-of-memory error) goes on
@@ -2074,7 +2088,7 @@ export class Monitor {
       this.unholding = false;
       if (this.closed || !this.pic || !this.filters.letGo(this.pointed())) return;
       // ((S2A) A scroll of the list is a gesture too: gesture().)
-      if (this.gesture() || this.staging || hostWindow()?.visible === false || !this.nav.onScreen()) { this.keepFading(cx); return; }
+      if (this.gesture() || this.stagingNow() || hostWindow()?.visible === false || !this.nav.onScreen()) { this.keepFading(cx); return; }
       // ((S2C) In stages when heavy: relaySoon.)
       this.relaySoon(cx);
     });
@@ -2092,7 +2106,7 @@ export class Monitor {
       if (this.closed || !this.pic) return;
       if (hostWindow()?.visible === false || !this.nav.onScreen()) return;
       // (LAG: not during a drag, a wheel or a pinch of the map ((S2A) or a scroll of the list): a second later.)
-      if (this.gesture() || this.staging) { this.keepFading(cx); return; }
+      if (this.gesture() || this.stagingNow()) { this.keepFading(cx); return; }
       // ((S2C) In stages when heavy: relaySoon.)
       if (this.warm()) this.relaySoon(cx);
       else { this.refresh({ insp: true, hint: true }, cx); }
@@ -3194,7 +3208,7 @@ export class Monitor {
     // ((S2C) Not while a staged job goes on (a picture's, a relayout's): a render between two of its stages draws the layout
     // before, whose rows' ends it is laying out now, so a death found there is that job's own (it would lay the map out
     // again for nothing); its commit's render looks again, from the new layout.)
-    if (this.staging) return;
+    if (this.stagingNow()) return;
     const ev = nextLife(this.L, u);
     // (A death's layout a little after the end, so the row's last tick has gone by then.)
     if (ev) this.lifeTimer(cx, ev.at - u.now + (ev.death ? LIFE_PAST : 0), ev.death);
@@ -3210,7 +3224,7 @@ export class Monitor {
       this.lifeDue = null;
       if (this.closed || !this.pic || this.L?.mode !== "tree" || this.offScreen()) return;
       // (LAG: not during a drag, a wheel or a pinch of the map ((S2A) or a scroll of the list): a little later.)
-      if (this.gesture() || this.staging) { this.lifeTimer(cx, 250, death); return; }
+      if (this.gesture() || this.stagingNow()) { this.lifeTimer(cx, 250, death); return; }
       // ((S2C) In stages when heavy: relaySoon.)
       if (death) { this.lifeAfter = this.now(); this.relaySoon(cx); }
       else { this.canvas.redraw({ world: true }, cx); if (this.filesPart) this.filesRedraw(); }

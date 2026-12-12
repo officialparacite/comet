@@ -18,5 +18,6 @@
  ["CR-16 the build before's caches kept", "build.js", "if (before?.caches instanceof Set) { for (const m of before.caches) { try { m.clear(); } catch (_) { /* not a cache */ } } before.caches.clear(); }", "if (before?.caches instanceof Set) { before.caches.clear(); }"],
  ["CR-17 a cache not kept", "tree.js", "const PATS = keep(new Map()), PAT_MAX = 20000;", "const PATS = new Map(), PAT_MAX = 20000;"],
  ["CR-18 History's paths in all back to 20,000", "history.js", "export const HIST_PATHS = 600, HIST_PROCS = 1000, HIST_FILES = 2000, HIST_TOTAL = 6000;", "export const HIST_PATHS = 600, HIST_PROCS = 1000, HIST_FILES = 2000, HIST_TOTAL = 20000;"],
- ["CR-19 a process's files back to 2,000", "history.js", "export const HIST_PATHS = 600, HIST_PROCS = 1000, HIST_FILES = 2000, HIST_TOTAL = 6000;", "export const HIST_PATHS = 2000, HIST_PROCS = 1000, HIST_FILES = 2000, HIST_TOTAL = 6000;"]
+ ["CR-19 a process's files back to 2,000", "history.js", "export const HIST_PATHS = 600, HIST_PROCS = 1000, HIST_FILES = 2000, HIST_TOTAL = 6000;", "export const HIST_PATHS = 2000, HIST_PROCS = 1000, HIST_FILES = 2000, HIST_TOTAL = 6000;"],
+ ["CR-20 a staging chain that went silent never let go", "main.js", "    if (Date.now() - (this.stagingAt ?? 0) < STAGE_STUCK_MS) return true;\n", "    return true;\n"]
 ]

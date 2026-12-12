@@ -68,7 +68,7 @@
  [
   "L11 the fades' relayout during a gesture",
   "main.js",
-  "      if (this.gesture() || this.staging) { this.keepFading(cx); return; }\n",
+  "      if (this.gesture() || this.stagingNow()) { this.keepFading(cx); return; }\n",
   ""
  ],
  [

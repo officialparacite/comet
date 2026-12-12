@@ -10,7 +10,8 @@
 //   5. a thrown value that isn't an Error (QuickJS's null when it can't make its out-of-memory error) goes on as an
 //      Error that says so;
 //   6. a hot deploy (the module loaded again into the same VM) lets go of the build before's histories;
-//   7. N deploys into one running VM: each new build empties the build before's module-scope caches.
+//   7. N deploys into one running VM: each new build empties the build before's module-scope caches;
+//   8. a staging chain Herdr cut off ("interrupted": its finally never ran) doesn't freeze the view.
 // Each fails on f135b06 (COMET_MOD=<f135b06's mod/mods/comet>).
 //   node tests/mod/soak.mjs        (SOAK_MIN=<simulated minutes> for section 1: 20)
 process.env.TZ = "UTC";
@@ -222,6 +223,25 @@ if (on(7)) {
   assert(maps.every(m => m.size === 0), `the first build's caches emptied (${maps.map(m => m.size).filter(Boolean).length} not)`);
   noErrors(w);
   pass(`(CRASH) N deploys into one running VM: each build keeps its ${maps.length} module-scope caches on globalThis["comet.build"] and the next build to load empties them (${held} entries let go after the first; 5 deploys, each build's own caches)`);
+}
+
+// ---- 8. a staging chain Herdr cut off doesn't freeze the view -------------------------------------------------------
+if (on(8)) {
+  const w = await world({ pics: [lastPic()], history: 300 });
+  await w.frame(5); await w.frame(60);
+  const m = w.monitor(), was = m.pic?.seq ?? 0;
+  assert(m.pic && !m.staging, "the first picture drawn, nothing staging");
+  // (Herdr's "error in a promise continuation: interrupted": the chain's finally never ran, `staging` left true.)
+  m.staging = true; m.stagingAt = Date.now();
+  const next = lastPic(); next.seq = was + 1; next.at = m.now();
+  w.core.push(next);
+  for (let i = 0; i < 6; i++) await w.frame(100);
+  assert.equal(m.pic.seq, was, "while the chain may still be alive (a beat in the last STAGE_STUCK_MS), the newest picture waits");
+  await S.advance(mod.main.STAGE_STUCK_MS ?? 10000);
+  for (let i = 0; i < 20 && m.pic.seq !== next.seq; i++) await w.frame(200);
+  assert(m.pic.seq === next.seq && !m.staging, `once it's silent for STAGE_STUCK_MS it's let go and the next picture is drawn (seq ${m.pic.seq}, want ${next.seq}; f135b06: frozen)`);
+  noErrors(w);
+  pass("(CRASH) a staging chain Herdr cut off (its finally never ran) doesn't freeze the view: silent for STAGE_STUCK_MS it's let go and the next picture is drawn");
 }
 
 console.log(`soak: ${passed} PASS`);
