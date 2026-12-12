@@ -29,11 +29,13 @@ export class Hues {
     const h = new Hues(this.palette);
     h.of = new Map(this.of); h.byName = new Map(this.byName); h.users = [...this.users]; h.freed = [...this.freed]; h.clock = this.clock;
     h.last = new Map(this.last);
+    // ((SHOW-M) Settings › Show › Wrappers as the monitor last read it (main.js render).)
+    h.wrappersOn = this.wrappersOn;
     return h;
   }
   // Picture PIC's circles at NOW: the ones gone free their hues, then each one on the map keeps its hue or
   // takes one, in the engine's order. Every process on the map gets `hue` (its color).
-  take(pic, now, T = tries(null), wrappersOn = false) {
+  take(pic, now, T = tries(null), wrappersOn = this.wrappersOn === true) {
     const live = new Set();
     // (A circle: a process that touched a file, `at`, still on the map.)
     // ((SHOW-M, show-contract.md §4.4) With Shells and idle terminals on (the picture's own show.shells) no shell is skipped:
@@ -41,7 +43,8 @@ export class Hues {
     const showShells = pic?.show?.shells === true, shells = showShells ? new Set() : agentShells(pic?.procs);
     for (const pr of pic?.procs ?? []) if (!pr.outside && pr.at && !shells.has(pr.id) && (pr.running || (pr.ended != null && now - pr.ended < KEEP_MS))) live.add(pr.id);
     if (showShells) for (const pr of pic?.procs ?? []) if (pr.shell === true && !pr.outside && pr.running) live.add(pr.id);
-    // ((SHOW-M, §4.5) With Settings › Show › Wrappers on (WRAPPERSON: shared comet.show.wrappers) each running wrapper (no
+    // ((SHOW-M, §4.5) With Settings › Show › Wrappers on (WRAPPERSON: shared comet.show.wrappers, the monitor's this.wrappersOn
+    // unless given) each running wrapper (no
     // `at`, no files, not an agent, not a terminal's shell: those are Shells') has its hue.)
     if (wrappersOn) for (const pr of pic?.procs ?? []) if (pr.running && !pr.outside && wrapperOf(pr, { shells: showShells, wrappers: false }) && !shellOf(pr)) live.add(pr.id);
     // (And the agents and shells resting in the strip, which may have touched nothing themselves: comets.js rests.)

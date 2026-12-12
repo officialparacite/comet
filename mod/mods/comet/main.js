@@ -1009,7 +1009,7 @@ export class Monitor {
         }
         // (The circles' hues taken on a copy: a picture that can't be laid out changes nothing.)
         const hues = this.hues.copy();
-        hues.take(pic, base, T, showOn(shared(SHOW_WRAPPERS)));
+        hues.take(pic, base, T);
         St.vis = St.given !== undefined ? St.given : this.filters.visible(pic, base, T);
         St.hues = hues;
       } else if (name === "tree") {
@@ -1183,7 +1183,7 @@ export class Monitor {
     // (A circle that has left the map since the picture came frees its hue.)
     const T = tries(shared("comet.try"));
     this.T = T;
-    this.hues.take(this.pic, now, T, showOn(shared(SHOW_WRAPPERS)));
+    this.hues.take(this.pic, now, T);
     const vis = V !== undefined ? V : this.filters.visible(this.pic, now, T);
     // ((FT) The tree: tree.js lays it out with layout()'s options, the folders' chevrons and the group switch (treeLay); then
     // the flow (FF) adds its cables and heads. ((B2-X) The tree is the only map.)
@@ -2308,7 +2308,8 @@ export class Monitor {
     // file"). What a click does stays at the line's end.)
     const click = r.kind === "dir" && r.canOpen ? (r.open ? "close it" : "open it") : r.kind === "file" ? "show it in the Inspector" : null;
     // ((SHOW-M, show-contract.md §4.1, §4.6) A library read's row and a backup's row say what they are, who and when.)
-    const e = r.kind === "file" ? r.node?.items?.find(it => it?.e?.path === r.real)?.e ?? r.node?.items?.[0]?.e ?? null : null;
+    const at = r.kind === "file" && Array.isArray(r.members) ? r.members[0] : null;
+    const e = typeof at === "string" ? (this.pic?.files ?? []).find(x => x?.path === at) ?? (this.pic?.outside ?? []).find(x => x?.path === at) ?? null : null;
     if (!r.sens && e && (e.library === true || typeof e.backup_of === "string")) {
       const pr = r.by ? (this.pic?.procs ?? []).find(p => p.id === r.by) : null, name = pr ? shown(pr.name) : null, t = Number(e.last ?? (typeof e.gone === "number" ? e.gone : NaN));
       const ago = Number.isFinite(t) ? agoOf(this.now() - t) : null;
@@ -3448,6 +3449,9 @@ export class Monitor {
   }
   joinsBack() { if (joinsIn(HISTORIES.get(this.histKey()))) this.joinShare(); }
   histSecs() { return historyOf(shared(HISTORY)); }
+  // ((SHOW-M, show-contract.md §5) What History's caps let go in the view's spaces since their history was last cleared
+  // (WHICH "procs" | "files": history.js droppedOf, a space's count), for each Inspector's "+N older let go".)
+  histDropped(which) { const hv = this.histView(); return this.histSpaces().reduce((n, s) => n + hv.droppedOf(s, which), 0); }
   histOn() { return this.treeOn() && this.histSecs() > 0; }
   histLife() { return rowLifeOf(shared(ROWLIFE)); }
   // The spaces the view shows (C2: several in one view, this.spacesShown), else the one shown.
@@ -3520,7 +3524,7 @@ export class Monitor {
     D.title = num(live.length);
     D.procs = this.spaceGroups(live, this.procSpace());
     // ((SHOW-M, show-contract.md §5) Its oldest end: what History's caps let go, counted (halves.js withLost).)
-    D.hist = withLost(this.spaceGroups(this.histHeld("procs", this.histProcs()), h => h.space), this.histView().lost(this.histSpaces(), "procs"));
+    D.hist = withLost(this.spaceGroups(this.histHeld("procs", this.histProcs()), h => h.space), this.histDropped("procs"));
     // ((FIX) The line fixed in the middle whatever the counts (the owner's choice; P3b's halfFit reverted).)
     D.half = halfSizes(listBoxH(this.inspH()) - 2 * LIST_GAP, true);
     D.hlist = halfWindow(D.hist.length, D.half.hist, halfTopOf(D.hist, this.histScroll.procs, this.space?.id ?? null, h => h.id), true);
@@ -4437,7 +4441,7 @@ export class Monitor {
     const held = this.treeOn() ? heldBackOf(this.pic) : null;
     if (!half) return { rows, list: W, half: null, left, held, glide };
     // ((SHOW-M, show-contract.md §5) Its oldest end: what History's caps let go, counted.)
-    const hist = withLost(this.histViews(hist0), this.histView().lost(this.histSpaces(), "files")), hlist = halfWindow(hist.length, half.hist, halfTopOf(hist, this.histScroll.files, here, h => h.path), true);
+    const hist = withLost(this.histViews(hist0), this.histDropped("files")), hlist = halfWindow(hist.length, half.hist, halfTopOf(hist, this.histScroll.files, here, h => h.path), true);
     const histTop = i => hlist.pad + i * HALF_STEP, hglide = glideOK(was?.hist, hist, hlist.from, hlist.to, histTop, HALF_STEP - HALF_GAP);
     this.filesGlide.hist = drawnTops(hist, hlist.from, hlist.to, histTop);
     this.histScroll.files = halfAnchor(hist, hlist.top, here, h => h.path);
@@ -4861,6 +4865,8 @@ export class Monitor {
     // ((SHOW-M, show-contract.md §2) The monitor's own Show switches (comet.show.busy, comet.show.wrappers) changed: every
     // copy lays its tree out again at once, its Inspectors with it.)
     const showKey = JSON.stringify([showOn(shared(SHOW_BUSY)), showOn(shared(SHOW_WRAPPERS))]);
+    // (The hues read Wrappers from here (hues.js wrappersOn): the picture loop and its stages stay as they are.)
+    if (this.hues) this.hues.wrappersOn = showOn(shared(SHOW_WRAPPERS));
     if (showKey !== this.showKey) { const was = this.showKey; this.showKey = showKey; if (was !== undefined && this.pic) cx.timer.after(0, cx => { this.canvas?.reaim?.(); this.relaySoon(cx, { top: true, map: true, insp: true, hint: true }); }); }
     const deadKey = JSON.stringify(shared(DEAD) ?? null);
     if (deadKey !== this.deadKey) { this.deadKey = deadKey; if (this.pic || this.look) cx.timer.after(0, cx => { if (this.pic) { this.canvas?.reaim?.(); this.relaySoon(cx, { top: true, map: true, insp: true, hint: true }); } this.lookPart.set_props({ key: this.pk }); }); }

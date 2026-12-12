@@ -602,7 +602,12 @@ function fields(m) {
 }
 const noV = j => j.replace(/,"v":\d+/g, "");
 // ((M8b) engine-e10d's answers when M8b's probe made them (the merged engine: a quiet tail to +50 s too), else engine-e10c's.)
-const REAL_E10D = "/tmp/m8b/real/mac-scene-e10d.jsonl", REAL = process.env.COMET_M8_REAL ?? (existsSync(REAL_E10D) ? REAL_E10D : "/tmp/m8/real/mac-scene-e10c.jsonl");
+// ((SHOW-M, changes-protocol.md "Processes as changes": re-aimed) The engine's procs come as changes now, and the mod reads no
+// other shape (the lead: "no-backward-compat-while-building"): the answers of show-engine's comet-core (aa2b49e), from M8b's
+// probe built against it (~/.local/state/comet-dev/show-m/probe: COMET_M8_REAL=<its .jsonl>; /tmp/show-m-real/scene-off.jsonl
+// when it's there, the scene with the quiet tail to +50 s). engine-e10c's and engine-e10d's recordings (procs whole) are
+// obsolete: skipped without the new one.)
+const REAL_E10D = "/tmp/show-m-real/scene-off.jsonl", REAL = process.env.COMET_M8_REAL ?? REAL_E10D;
 // ((M8b) The real engine's recorded answers and a run of the mod over them (way "changes" or "whole"): sections d and f; (M8c) h and i.)
 let recs = null, bySeqReal = null, runReal = null;
 if (existsSync(REAL) && (on("d") || on("f") || on("h") || on("i"))) {
@@ -624,8 +629,9 @@ if (existsSync(REAL) && (on("d") || on("f") || on("h") || on("i"))) {
       if (way === "whole") return r.whole;
       // (Asked again at its own seq (a --wait 0 ask after a relayout): E10c answers the picture it built for that seq as
       // changes against itself, nothing set or gone, its counts and digest.)
-      const self = () => { const c = r.changes, n = c.kind === "changes" ? [c.files_n, c.outside_n, c.digest] : [c.files.length, c.outside.length, digestOf(c.files, c.outside)];
-        const { files: _f, outside: _o, ...head } = c; return { ...head, kind: "changes", after: p.seq, files: { set: [], gone: [] }, outside: { set: [], gone: [] }, files_n: n[0], outside_n: n[1], digest: n[2] }; };
+      // ((SHOW-M) procs too: nothing set or gone, procs_n and the digest over the three lists.)
+      const self = () => { const c = r.changes, n = c.kind === "changes" ? [c.files_n, c.outside_n, c.procs_n, c.digest] : [c.files.length, c.outside.length, c.procs.length, digestOf(c.files, c.outside, c.procs)];
+        const { files: _f, outside: _o, procs: _p, ...head } = c; return { ...head, kind: "changes", after: p.seq, files: { set: [], gone: [] }, outside: { set: [], gone: [] }, procs: { set: [], gone: [] }, files_n: n[0], outside_n: n[1], procs_n: n[2], digest: n[3] }; };
       const a = o.after === undefined ? r.first ?? null : !o.changes ? null : Number(o.after) === r.prev ? r.changes : Number(o.after) === p.seq ? self() : null;
       kinds.push(a ? a.kind : "unrecorded");
       return a ?? r.whole;
@@ -673,7 +679,7 @@ if (on("d")) {
     assert(C.n.misfit === 0 && C.n.refused === 0 && wholeAsks === 0 && unrec === 0 && later.every(x => x[2] && x[3] === 0), `every changes answer checked out, no whole ask after the first (${JSON.stringify(C.n)}; ${wholeAsks} whole asks, ${unrec} unrecorded; ${C.log.join(" | ")})`);
     const wholeAnswers = C.kinds.slice(1).filter(k => k === "picture").length;
     console.log(`d: ${recs.length} seqs; the changes caller's answers: ${C.kinds.length - 1 - wholeAnswers} changes, ${wholeAnswers} whole (E10c: changes no smaller)`);
-    pass(`d: the real engine (${REAL === REAL_E10D ? "engine-e10d" : "engine-e10c"}) replaying the mac scene every 0.1 s, ${recs.length} seqs fed as changes and as whole pictures: every field renders read the same at every step, ${C.n.changes} changes answers all checked out, no whole ask after the first (${wholeAnswers} answered whole by the engine)`);
+    pass(`d: the real engine (${REAL === REAL_E10D ? "show-engine's, procs as changes" : REAL}) replaying the mac scene every 0.1 s, ${recs.length} seqs fed as changes and as whole pictures: every field renders read the same at every step, ${C.n.changes} changes answers all checked out, no whole ask after the first (${wholeAnswers} answered whole by the engine)`);
     // ((M8b, E10d x the mod) A quiet space shows what is true: through the mod, the picked process's "last 30 s" bars follow
     // its last30 at every seq (a lit bar a second with a touch) and are empty within about 31 s of its last touch, as the
     // engine's seqs from time alone come (E10c's engine sent none: the bars stayed as they were); those seqs after the

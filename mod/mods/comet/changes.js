@@ -14,6 +14,12 @@
 // one (files and outside arrays, the holes left out) plus `delta`: exactly what changed against the picture the Book
 // handed before it (deltaOf). Changes that don't check out (the counts, the digest, an answer against another picture,
 // another run or other --unfold folders, an entry without a path or v) let the Book go: the loop asks a whole picture.
+// ((SHOW-M, changes-protocol.md "Processes as changes", Dec 13 2026) `procs` come as changes too: {set, gone} by id, with
+// procs_n and the digest's `p:id\0v` parts. The Book holds the procs by id (Procs): an answer's gone ids go, its set
+// entries replace or join, every other held one stays but for its places ([]), skipped (0) and last30 (moved the whole
+// seconds between the held picture's `at` and the answer's); then the procs go in the whole picture's order (by
+// `started`, then by id as JavaScript's < compares strings). The picture handed on has `procs` as an array, and
+// `delta.procs` {set, gone, moved}: the ids set and gone and that move (moved: 0 within a second).
 
 // FNV-1a 32 over the UTF-16 code units of S (Math.imul keeps it in 32 bits, as the engine's u32 wrapping multiply).
 export function fnv(s) {
@@ -23,6 +29,17 @@ export function fnv(s) {
 }
 // An entry's part of the digest (L "f" files, "o" outside).
 export const partOf = (L, e) => fnv(`${L}:${e.path}\u0000${e.v}`);
+// ((SHOW-M) A proc's part: `p:id\0v`.)
+export const procPart = e => fnv(`p:${e.id}\u0000${e.v}`);
+/** ((SHOW-M) A whole picture's procs order: by `started`, then by id as JavaScript's < compares strings. */
+export const procOrder = (a, b) => { const x = Number.isFinite(a?.started) ? a.started : 0, y = Number.isFinite(b?.started) ? b.started : 0; return x - y || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0); };
+/** ((SHOW-M) last30 L moved K whole seconds on (its first K counts of each list gone, K zeros at its end; K >= 30: zeros). */
+export function moved30(l, k) {
+  if (!l || typeof l !== "object" || !(k > 0)) return l;
+  const on = a => Array.isArray(a) ? (k >= a.length ? a.map(() => 0) : [...a.slice(k), ...new Array(k).fill(0)]) : a;
+  return { ...l, read: on(l.read), written: on(l.written) };
+}
+const lit30 = l => Boolean(l) && [l.read, l.written].some(a => Array.isArray(a) && a.some(x => Number(x) !== 0));
 export const hex8 = h => (h >>> 0).toString(16).padStart(8, "0");
 // The --unfold folders as the engine keys a picture's series (each trimmed of its trailing "/", sorted, once).
 export const unfoldKey = list => JSON.stringify([...new Set((list ?? []).map(p => String(p).replace(/\/+$/, "")))].sort());
@@ -176,12 +193,62 @@ class Slots {
   }
 }
 
+// ((SHOW-M) The held picture's procs by id (BY), in the whole picture's order (LIST), the XOR of their digest parts (DIG);
+// BAD: why a whole list can't be held (a proc without an id, an id twice); vOK: every one has v.)
+class Procs {
+  constructor(list) {
+    this.by = new Map(); this.list = []; this.bad = null; this.vOK = true; this.dig = 0;
+    for (const x of Array.isArray(list) ? list : []) {
+      if (!x || typeof x !== "object" || typeof x.id !== "string") { this.bad = "a process without an id"; return; }
+      if (this.by.has(x.id)) { this.bad = `${x.id} twice`; return; }
+      if (!Number.isFinite(x.v)) this.vOK = false; else this.dig ^= procPart(x);
+      this.by.set(x.id, x);
+    }
+    this.dig >>>= 0;
+    this.list = Array.isArray(list) ? list.slice() : [];
+  }
+  get size() { return this.by.size; }
+  /** Changes CH ({set, gone}) applied, the held ones moved K whole seconds on: {set (ids), gone (ids), moved}, or a string
+   * (why not: the Book lets go). */
+  apply(ch, k) {
+    if (!this.vOK) return "the picture held has processes without v";
+    if (!ch || typeof ch !== "object" || !Array.isArray(ch.set) || !Array.isArray(ch.gone)) return "its procs aren't {set, gone}";
+    let d = this.dig;
+    const gone = [], set = [], inSet = new Set();
+    for (const id of ch.gone) {
+      if (typeof id !== "string") return "a gone process that isn't text";
+      const h = this.by.get(id);
+      // (One that came and went since the picture asked after: never held.)
+      if (h === undefined) continue;
+      d ^= procPart(h); this.by.delete(id); gone.push(id);
+    }
+    for (const x of ch.set) {
+      if (!x || typeof x !== "object" || typeof x.id !== "string") return "a set process without an id";
+      if (!Number.isFinite(x.v)) return `${x.id} without v`;
+      if (inSet.has(x.id)) return `${x.id} twice`;
+      inSet.add(x.id);
+      const h = this.by.get(x.id);
+      if (h !== undefined) d ^= procPart(h);
+      this.by.set(x.id, x); d ^= procPart(x); set.push(x.id);
+    }
+    // (Every other held one: it did nothing since (else it would be in set): no places, none skipped; its last30 moved on.)
+    const m = Math.max(0, Math.floor(Number(k) || 0));
+    for (const [id, h] of this.by) if (!inSet.has(id)) {
+      const pl = Array.isArray(h.places) && h.places.length > 0, sk = (Number(h.skipped) || 0) !== 0, mv = m > 0 && lit30(h.last30);
+      if (pl || sk || mv) this.by.set(id, { ...h, ...(pl || "places" in h ? { places: [] } : {}), ...(sk || "skipped" in h ? { skipped: 0 } : {}), ...(mv ? { last30: moved30(h.last30, m) } : {}) });
+    }
+    this.dig = d >>> 0;
+    this.list = [...this.by.values()].sort(procOrder);
+    return { set, gone, moved: m };
+  }
+}
+
 // A list renumbered (its holes taken out) once its holes outnumber both PACK_MIN and its entries: the picture made then
 // has no delta (each entry's place is its index again: treevis.js looks at every entry once). A whole picture's delta is
 // given while what changed is at most DELTA_SHARE of its entries (else every entry is looked at: no delta).
 export const PACK_MIN = 256, DELTA_SHARE = 0.5;
 // The fields a changes answer has that a picture hasn't (the picture handed on is shaped as a whole one).
-const CHANGES_ONLY = ["after", "files_n", "outside_n", "digest"];
+const CHANGES_ONLY = ["after", "files_n", "outside_n", "procs_n", "digest"];
 
 /** The copy's held picture for one space's asks (main.js's loop): its seq, run, the --unfold folders it was asked with
  * (ask: unfoldKey), its lists' slots; `why`: why it let go last. It holds one for changes (holds) while every entry has v
@@ -189,9 +256,9 @@ const CHANGES_ONLY = ["after", "files_n", "outside_n", "digest"];
  * asked then is placed in it (the order stays the one a series of whole pictures would have had). */
 export class Book {
   constructor() { this.id = ++NEXT_ID; this.n = 0; this.why = null; this.drop(null); }
-  drop(why) { this.seq = null; this.run = null; this.ask = null; this.F = null; this.O = null; this.last = null; this.trust = false; if (why) this.why = why; }
+  drop(why) { this.seq = null; this.run = null; this.ask = null; this.F = null; this.O = null; this.P = null; this.at = null; this.last = null; this.trust = false; if (why) this.why = why; }
   clear(why) { this.trust = false; if (why) this.why = why; }
-  get holds() { return this.F !== null && this.trust && this.F.vOK && this.O.vOK; }
+  get holds() { return this.F !== null && this.trust && this.F.vOK && this.O.vOK && this.P !== null && this.P.vOK; }
   /** The held lists' digest worked out N more entries (main.js's loop, between two asks): whether it's whole (nothing to
    * do: none held, or done). */
   warm(n) { return !this.holds || (this.F.warm(n) && this.O.warm(n)); }
@@ -206,10 +273,13 @@ export class Book {
     pic.kind = "picture";
     pic.files = lf.list;
     pic.outside = lo.list;
+    // ((SHOW-M) The procs as the Book holds them, in the whole picture's order.)
+    pic.procs = this.P.list;
     IDS.set(pic, `${this.id}:${++this.n}`);
     if (!packed && (lf.place || lo.place)) PLACES.set(pic, [lf.place, lo.place]);
     if (!packed && D) {
-      const delta = { from, files: D[0], outside: D[1] };
+      // ((SHOW-M) procs: {set, gone, moved} for a changes answer; null (look at every one) for a whole picture's.)
+      const delta = { from, files: D[0], outside: D[1], procs: D[2] ?? null };
       DELTAS.set(pic, delta);
       Object.defineProperty(pic, "delta", { value: delta, enumerable: false, writable: true, configurable: true });
     }
@@ -224,15 +294,19 @@ export class Book {
     const files = Array.isArray(pic?.files) ? pic.files : [], outside = Array.isArray(pic?.outside) ? pic.outside : [], seq = Number(pic?.seq);
     if (!Number.isFinite(seq)) { this.drop("a picture without a seq"); return pic; }
     const run = pic.run ?? null;
+    // ((SHOW-M) Its procs held by id, as it sends them.)
+    const P = new Procs(pic.procs);
+    if (P.bad) { this.drop(P.bad); return pic; }
     if (this.F === null) {
       const F = new Slots("f", files), O = new Slots("o", outside);
       if (F.bad || O.bad) { this.drop(F.bad ?? O.bad); return pic; }
-      this.F = F; this.O = O; this.seq = seq; this.run = run; this.ask = ask; this.trust = true; this.why = null;
+      this.F = F; this.O = O; this.P = P; this.at = Number(pic.at); this.seq = seq; this.run = run; this.ask = ask; this.trust = true; this.why = null;
       return this.hand(pic, null);
     }
     // (The held object is kept for an entry with the same v only while the held lists are the series' own picture.)
     const same = this.trust && this.ask === ask && this.run === run, f = this.F.place(files, same), o = typeof f === "string" ? null : this.O.place(outside, same);
     if (typeof f === "string" || typeof o === "string") { this.drop(typeof f === "string" ? f : o); return pic; }
+    this.P = P; this.at = Number(pic.at);
     this.seq = seq; this.run = run; this.ask = ask; this.trust = true; this.why = null;
     const n = f.set.length + f.gone.length + o.set.length + o.gone.length;
     return this.hand(pic, n <= DELTA_SHARE * (this.F.size + this.O.size) ? [f, o] : null);
@@ -244,12 +318,17 @@ export class Book {
     if (why) { this.clear(why); return null; }
     const f = this.F.apply(a.files), o = typeof f === "string" ? null : this.O.apply(a.outside);
     if (typeof f === "string" || typeof o === "string") { this.clear(`files: ${typeof f === "string" ? f : o}`); return null; }
-    const nF = Number(a.files_n), nO = Number(a.outside_n);
-    if (this.F.size !== nF || this.O.size !== nO) { this.clear(`the counts: ${this.F.size}/${this.O.size} held, ${a.files_n}/${a.outside_n} sent`); return null; }
-    const dig = hex8(this.F.digest() ^ this.O.digest());
+    // ((SHOW-M) The procs: held ones moved on by the whole seconds between the held picture and this one.)
+    const sec = t => Math.floor(Number(t) / 1000), k = Number.isFinite(Number(a.at)) && Number.isFinite(this.at) ? sec(a.at) - sec(this.at) : 0;
+    const pr = this.P.apply(a.procs, k);
+    if (typeof pr === "string") { this.clear(`procs: ${pr}`); return null; }
+    const nF = Number(a.files_n), nO = Number(a.outside_n), nP = Number(a.procs_n);
+    if (this.F.size !== nF || this.O.size !== nO || this.P.size !== nP) { this.clear(`the counts: ${this.F.size}/${this.O.size}/${this.P.size} held, ${a.files_n}/${a.outside_n}/${a.procs_n} sent`); return null; }
+    const dig = hex8(this.F.digest() ^ this.O.digest() ^ this.P.dig);
     if (dig !== String(a.digest)) { this.clear(`the digest: ${dig} held, ${a.digest} sent`); return null; }
     this.seq = Number(a.seq); this.run = a.run ?? null; this.ask = ask; this.why = null;
-    return this.hand(a, [f, o]);
+    if (Number.isFinite(Number(a.at))) this.at = Number(a.at);
+    return this.hand(a, [f, o, pr]);
   }
   // Why answer A can't be applied to the held picture (null: it can).
   misfit(a, ask) {

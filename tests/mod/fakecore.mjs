@@ -128,10 +128,22 @@ export const CHANGES_WINDOW_MS = 60 * 1000, CHANGES_PICTURES = 600;
 // ((MD) The contract's digest, worked out apart from the mod's changes.js: FNV-1a 32 over the UTF-16 code units of
 // `L:path\0v`, XORed over every entry (L "f" files, "o" outside), 8 hex digits.)
 export function fnv1a(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h >>> 0; }
-export function digestOf(files, outside) {
+// ((SHOW-M, changes-protocol.md "Processes as changes") And every proc of PROCS: FNV-1a 32 over `p:id\0v`.)
+export function digestOf(files, outside, procs = []) {
   let d = 0;
   for (const [L, list] of [["f", files], ["o", outside]]) for (const e of list ?? []) if (e && typeof e.path === "string") d = (d ^ fnv1a(`${L}:${e.path}\u0000${e.v}`)) >>> 0;
+  for (const e of procs ?? []) if (e && typeof e.id === "string") d = (d ^ fnv1a(`p:${e.id}\u0000${e.v}`)) >>> 0;
   return d.toString(16).padStart(8, "0");
+}
+// ((SHOW-M, "Processes as changes") A whole picture's procs order (the engine's, picture.rs): by `started`, then by id as
+// JavaScript's < compares strings (a test's proc with no `started` as 0); a proc's form for its v (all but places,
+// skipped, last30 and v); last30 moved K whole seconds on (its first K counts gone, K zeros at its end; K >= 30: zeros).)
+export const procOrder = (a, b) => { const x = Number.isFinite(a?.started) ? a.started : 0, y = Number.isFinite(b?.started) ? b.started : 0; return x - y || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0); };
+export const procForm = e => { const { places: _p, skipped: _s, last30: _l, v: _v, ...rest } = e; return JSON.stringify(rest); };
+export function moved30(l, k) {
+  if (!l || typeof l !== "object" || !(k > 0)) return l;
+  const on = a => Array.isArray(a) ? (k >= a.length ? a.map(() => 0) : [...a.slice(k), ...new Array(k).fill(0)]) : a;
+  return { ...l, read: on(l.read), written: on(l.written) };
 }
 // ((MD) A series' key: the space, the run and the --unfold list as E10 keys it (each trimmed of its trailing "/", sorted, once).)
 export const changesKey = (space, run, unfold) => JSON.stringify([space, run ?? null, [...new Set((unfold ?? []).map(p => String(p).replace(/\/+$/, "")))].sort()]);
@@ -140,8 +152,9 @@ export const changesKey = (space, run, unfold) => JSON.stringify([space, run ?? 
 // test's "the same picture again", pushed later with its times moved on, is the same).
 // ((SHOW-M) And the Show switches it was built with and its held-back counts: a switch changed counts a new seq
 // (engine.rs set_settings marks every watched space changed), as `held` changing does.)
+// (The procs by id: a series' picture has them in the engine's order, the test's picture in its own.)
 export const headOf = pic => JSON.stringify([pic?.space ?? null, pic?.unseen ?? null, (pic?.alerts ?? []).map(a => [a?.path ?? null, a?.kind ?? null, a?.proc ?? null]),
-  pic?.missed ?? null, pic?.hidden_reads ?? null, (pic?.procs ?? []).map(x => [x?.id ?? null, x?.terminal ?? null, x?.tab ?? null, x?.agent ?? null]),
+  pic?.missed ?? null, pic?.hidden_reads ?? null, (Array.isArray(pic?.procs) ? pic.procs : []).map(x => [x?.id ?? null, x?.terminal ?? null, x?.tab ?? null, x?.agent ?? null]).sort((a, b) => String(a[0]) < String(b[0]) ? -1 : String(a[0]) > String(b[0]) ? 1 : 0),
   pic?.show ?? null, pic?.held ?? null]);
 /** ((MD) One series of E10's, pure (the fake engine's, and the checks' that drive the Book without a world): build(pic,
  * made) gives each entry of whole picture PIC (as sent; changed in place) its v (a path's sent form the same as in the
@@ -149,7 +162,8 @@ export const headOf = pic => JSON.stringify([pic?.space ?? null, pic?.unseen ?? 
  * seq, spoil) the changes answer of picture SEQ against picture AFTER (null when AFTER isn't built in the window, or a
  * picture is one no series can key: an entry without a path, a path twice). WINDOW: [ms, pictures]. */
 export function changesSeries(window = [CHANGES_WINDOW_MS, CHANGES_PICTURES]) {
-  const S = { built: new Map(), order: [], forms: [new Map(), new Map()] };
+  // ((SHOW-M) forms[2]: the procs' (id -> {form, l30, v}); at: the picture built last's `at`.)
+  const S = { built: new Map(), order: [], forms: [new Map(), new Map(), new Map()], at: null };
   return {
     S,
     build(pic, made = 0) {
@@ -168,6 +182,22 @@ export function changesSeries(window = [CHANGES_WINDOW_MS, CHANGES_PICTURES]) {
         }
         S.forms[li] = now;
       });
+      // ((SHOW-M, changes-protocol.md "Processes as changes") The procs in the engine's order, each with v: kept while its
+      // form (all but places, skipped and last30) is the one before and its last30 is the one before moved by the whole
+      // seconds between the two pictures' `at` (any proc's new when that's negative); an id twice: no base for changes.)
+      if (!Array.isArray(pic.procs)) pic.procs = [];
+      pic.procs.sort(procOrder);
+      const sec = t => Math.floor(Number(t) / 1000), k = S.at === null || !Number.isFinite(Number(pic.at)) ? 0 : sec(pic.at) - sec(S.at), wasP = S.forms[2], nowP = new Map();
+      for (const e of pic.procs) {
+        if (!e || typeof e !== "object" || typeof e.id !== "string" || nowP.has(e.id)) { bad = true; if (e && typeof e === "object") e.v = pic.seq; continue; }
+        delete e.v;
+        const form = procForm(e), l30 = JSON.stringify(e.last30 ?? null), w = wasP.get(e.id);
+        const v = w && w.form === form && k >= 0 && JSON.stringify(moved30(w.l30, k) ?? null) === l30 ? w.v : pic.seq;
+        nowP.set(e.id, { form, l30: e.last30 ?? null, v });
+        e.v = v;
+      }
+      S.forms[2] = nowP;
+      S.at = Number.isFinite(Number(pic.at)) ? Number(pic.at) : S.at;
       S.built.set(pic.seq, { pic, made, bad });
       S.order.push(pic.seq);
       // (The window: the newest picture always, the others while made in the last minute and among the newest 600.)
@@ -184,11 +214,18 @@ export function changesSeries(window = [CHANGES_WINDOW_MS, CHANGES_PICTURES]) {
         for (const e of A.pic[k]) if (!now.has(e.path)) gone.push(e.path);
         out[k] = { set, gone };
       }
-      const { kind: _k, files: _f, outside: _o, ...head } = B.pic;
-      let digest = digestOf(B.pic.files, B.pic.outside);
+      // ((SHOW-M, "Processes as changes") set: each proc whose v is newer than AFTER and each with places since it (places
+      // not empty or skipped not 0) whatever its v, whole, in the whole picture's order; gone: the ids AFTER sent that SEQ
+      // doesn't.)
+      { const set = [], gone = [], now = new Set();
+        for (const e of B.pic.procs) { now.add(e.id); if (e.v > Number(after) || (Array.isArray(e.places) && e.places.length > 0) || (Number(e.skipped) || 0) !== 0) set.push(e); }
+        for (const e of A.pic.procs ?? []) if (e && !now.has(e.id)) gone.push(e.id);
+        out.procs = { set, gone }; }
+      const { kind: _k, files: _f, outside: _o, procs: _p, ...head } = B.pic;
+      let digest = digestOf(B.pic.files, B.pic.outside, B.pic.procs);
       // (A spoilt answer, to check the mod's fall back: the digest a step off.)
       if (spoil) digest = ((parseInt(digest, 16) ^ 1) >>> 0).toString(16).padStart(8, "0");
-      return JSON.parse(JSON.stringify({ kind: "changes", ...head, after: Number(after), files: out.files, outside: out.outside, files_n: B.pic.files.length, outside_n: B.pic.outside.length, digest }));
+      return JSON.parse(JSON.stringify({ kind: "changes", ...head, after: Number(after), files: out.files, outside: out.outside, procs: out.procs, files_n: B.pic.files.length, outside_n: B.pic.outside.length, procs_n: B.pic.procs.length, digest }));
     },
   };
 }
@@ -460,9 +497,10 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
       const B = fresh ? X.build(sent(p, at), host.clock) : X.S.built.get(p.seq).pic;
       const has = o.after !== undefined && (run === null || (o.run !== undefined && Number(o.run) === Number(run))) && !(fresh && Number(o.after) === Number(p.seq));
       let a = has && core.changes !== "whole" ? X.changes(o.after, p.seq, core.changesBad === true || (core.changesBad !== null && Number(core.changesBad) === Number(p.seq))) : null;
-      if (a && !core.anyChanges && a.files.set.length + a.outside.set.length + a.files.gone.length + a.outside.gone.length >= a.files_n + a.outside_n) { core.notSmaller.push(p.seq); a = null; }
+      // ((SHOW-M) The three lists together, procs as changes too.)
+      if (a && !core.anyChanges && a.files.set.length + a.outside.set.length + a.procs.set.length + a.files.gone.length + a.outside.gone.length + a.procs.gone.length >= a.files_n + a.outside_n + a.procs_n) { core.notSmaller.push(p.seq); a = null; }
       if (!a) return B;
-      core.changesGiven.push({ seq: p.seq, after: a.after, set: a.files.set.length + a.outside.set.length, gone: a.files.gone.length + a.outside.gone.length });
+      core.changesGiven.push({ seq: p.seq, after: a.after, set: a.files.set.length + a.outside.set.length, gone: a.files.gone.length + a.outside.gone.length, procsSet: a.procs.set.length, procsGone: a.procs.gone.length });
       return a;
     },
     exec(args, opts, rec) {

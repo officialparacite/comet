@@ -193,11 +193,12 @@ export function inspectSpace(pic, now, L = null, o = {}) {
   const row = (c, depth) => {
     const pr = c.pr, e = pr.at ? L?.where?.(pr.at)?.entry ?? null : null;
     const mine = (Array.isArray(e?.who) ? e.who : []).find(w => Array.isArray(w) && w[0] === pr.id);
-    // ((SHOW-M) An idle terminal's entry reads "idle 12 min" where a file would be; another account's process names it.)
+    // ((SHOW-M) An idle terminal's entry reads "idle" where a file would be, its time column how long its terminal has been
+    // open (12:00; the hover words "zsh · idle 12 min"); another account's process names it.)
     const idle = pr.idle === true && !pr.at;
     return { id: pr.id, depth, name: shown(pr.name), count: pr.count ?? 1, running: Boolean(pr.running), color: c.color ?? procColor(pr),
       dim: Boolean(c.dim), strip: Boolean(c.strip), time: clock((pr.running ? now : (pr.ended ?? now)) - (pr.started ?? now)),
-      did: pr.at ? mine?.[1] ?? e?.did ?? null : null, file: pr.at ? shown(baseName(pr.at)) : idle ? idleWords(pr, now) : null, path: pr.at ?? null,
+      did: pr.at ? mine?.[1] ?? e?.did ?? null : null, file: pr.at ? shown(baseName(pr.at)) : idle ? "idle" : null, path: pr.at ?? null,
       ...(idle ? { idle: true } : {}), ...(typeof pr.account === "string" && pr.account ? { account: shown(pr.account) } : {}) };
   };
   const walk = (u, depth) => { for (const c of order(kids.get(u) ?? [])) { if (seen.has(c.id)) continue; seen.add(c.id); rows.push(row(c, depth)); walk(c.id, depth + 1); } };
