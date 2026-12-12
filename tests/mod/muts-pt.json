@@ -328,5 +328,11 @@
   "main.js",
   "    const part = this.mapPart, key = { key: this.pk };\n    part?.world?.set_props(key);\n    part?.meters?.set_props(key);\n    part?.tails?.set_props(key);",
   "    const part = this.mapPart, key = { key: this.pk };\n    this.canvas.redraw({ world: true }, _cx);\n    part?.tails?.set_props(key);"
+ ],
+ [
+  "L2-31 / without the pointing part's level ((FINAL) moved from muts-l2: pt.mjs kills it, l2.mjs doesn't)",
+  "list.js",
+  "R.id === this.m.sel, ui.fade ?? null, listLife(",
+  "R.id === this.m.sel, null, listLife("
  ]
 ]

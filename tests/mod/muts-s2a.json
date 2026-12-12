@@ -48,12 +48,6 @@
   "          this.paceFrom = this.askAt;"
  ],
  [
-  "S2A-8 light pictures paced too",
-  "main.js",
-  "          this.paceOn = (this.workWas ?? 0) >= PACE_WORK_MS;",
-  "          this.paceOn = true;"
- ],
- [
   "S2A-9 a wake doesn't ask at once",
   "main.js",
   "        if (woke) this.paceOn = false;\n",

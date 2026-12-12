@@ -12,14 +12,17 @@ checks run against the copy (COMET_MOD). A mutation the checks don't notice
 
 muts.json is a list of [name, file, old, new]: in the copy of mod/mods/comet/FILE,
 OLD (which must occur exactly once) becomes NEW. A FILE starting "comet-open/" is the
-opener mod's (mod/mods/comet-open, copied beside the other: COMET_OPEN). The first entry should change
-only a comment: it must SURVIVE (else the runner itself is broken).
+opener mod's (mod/mods/comet-open, copied beside the other: COMET_OPEN). One entry should change
+only a comment: it must SURVIVE (else the runner itself is broken). ((FINAL) It's the one whose name says "comment
+only" or "must survive", wherever it sits in the list (merge-f2's MF2-16 and merge-f3's MF3-19 aren't first); a list
+with none takes its first.)
 
 Each kill says why: the checks' first AssertionError line, else the first line
 naming an Error. The output goes to files, not pipes (macOS cuts a pipe at 64 KiB).
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -106,6 +109,8 @@ LIST_SUITES["muts-fixf1.json"] = "fixf1.mjs"
 LIST_SUITES["muts-fixf2.json"] = "fixf2.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 MSG = 220
+# ((FINAL) The comment-only entry's name: "comment only", "comment-only" or "must survive" in it.)
+COMMENT = re.compile(r"comment[- ]only|must survive", re.I)
 
 
 def fresh():
@@ -176,6 +181,8 @@ if __name__ == "__main__":
     SUITE = os.environ.get("COMET_SUITE") or LIST_SUITES.get(os.path.basename(sys.argv[1]), "verify.mjs")
     print(f"checks: {SUITE}", flush=True)
     res = run(json.load(open(sys.argv[1])))
-    # The first (a comment) must survive; every other one must be killed.
-    ok = res and res[0][1] == "SURVIVED" and all(r[1] == "killed" for r in res[1:])
+    # The comment-only entry must survive (its name says so, wherever it sits; else the first); every other one must be
+    # killed.
+    marked = [i for i, r in enumerate(res) if COMMENT.search(r[0])] or ([0] if res else [])
+    ok = bool(res) and all(res[i][1] == "SURVIVED" for i in marked) and all(r[1] == "killed" for i, r in enumerate(res) if i not in marked)
     sys.exit(0 if ok else 1)

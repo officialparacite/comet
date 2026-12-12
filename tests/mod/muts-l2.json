@@ -186,12 +186,6 @@
   "OVERLAY_SEE = 0.3,"
  ],
  [
-  "L2-31 / without the pointing part's level",
-  "list.js",
-  "R.id === this.m.sel, ui.fade ?? null, listLife(",
-  "R.id === this.m.sel, null, listLife("
- ],
- [
   "L2-32 the meters' layer doesn't scroll",
   "list.js",
   "div().id(\"list-meters\").absolute().left(0).top(-s)",

@@ -364,5 +364,11 @@
   "tree.js",
   "if (v !== undefined && !(mineOnly && tagAt.get(q) === \"/\")) at.set(q, v + w);",
   "if (v !== undefined) at.set(q, v + w);"
+ ],
+ [
+  "F5 names in reverse (moved from muts-ft: tree.mjs 11 went to b2.mjs 58) ((FINAL) moved from muts-b2y: t2.mjs kills it, b2.mjs doesn't)",
+  "tree.js",
+  "byText(sk(a), sk(b))",
+  "byText(sk(b), sk(a))"
  ]
 ]

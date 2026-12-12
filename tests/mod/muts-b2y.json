@@ -175,7 +175,6 @@
  ["N17 the row's click writing what it is (moved from muts-fs: fs #6-#8 went, b2.mjs 52 and the rows' fills check it)", "settings.js", "act: _cx => this.putTint(!on) };", "act: _cx => this.putTint(on) };"],
  ["D6 the … never drawn (moved from muts-ftop: ftop's skipped sections went) ((M7b) re-aimed: P1's topbar.js)", "topbar.js", "  add(box(\"top-overflow\", mw, h, r)", "  if (false) add(box(\"top-overflow\", mw, h, r)"],
  ["D7 the … after the ✕ (moved from muts-ftop: ftop's skipped sections went)", "draw.js", "const at = right.length - (T.closable ? 1 : 0) - (pane ? 0 : 1) - (T.buttons ? 3 : 0);", "const at = right.length;"],
- ["F5 names in reverse (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)", "tree.js", "byText(sk(a), sk(b))", "byText(sk(b), sk(a))"],
  ["F41 the world drawn as boxes in tree mode (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)", "main.js", "    if (this.L?.mode === \"tree\") return this.listWorld(_cx);\n", ""],
  ["F42 no meters in tree mode (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)", "main.js", "if (this.L?.mode === \"tree\") return this.listMetersNow(_cx); return", "if (this.L?.mode === \"tree\") return div(); return"],
  ["F43 a folder row's click picks it (moved from muts-ft: tree.mjs 11 went to b2.mjs 58)", "main.js", "if (found.kind === \"dir\") { if (n < 2 && found.canOpen) this.toggleRow(found, cx); return; }", "if (false) { return; }"],
