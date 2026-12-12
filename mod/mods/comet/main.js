@@ -2627,13 +2627,17 @@ export class Monitor {
   // The world in tree mode: the rows at the list's places, those around the view (list.js window()).
   listWorld(cx) {
     const P = this.list.places();
-    return listRows(this.L, this.list.geo(), P, { sel: this.sel, fade: this.fadeHook(), waits: this.rowWaits(), was: this.rowsWas ??= new Map(), see: this.see.nodes,
+    const el = listRows(this.L, this.list.geo(), P, { sel: this.sel, fade: this.fadeHook(), waits: this.rowWaits(), was: this.rowsWas ??= new Map(), see: this.see.nodes,
       life: this.lifeUi("rows", cx), built: this.list.window(), pinned: this.list.pinned(), kinds: r => this.list.kindsOf(r) });
+    // ((MOTION) The rows' motion's next render, once this one has drawn it (a set of places taken here sets a move).)
+    this.list.moveNext(cx);
+    return el;
   }
   listMetersNow(cx) {
     const P = this.list.places(), fade = this.fadeHook(), life = this.lifeUi("meters", cx);
     const meters = listMeters(this.L, this.list.geo(), P, { fade, waits: this.rowWaits(), was: this.metersWas ??= new Map(), life,
       built: this.list.built ?? this.list.window(), pinned: this.list.pinned() });
+    this.list.moveNext(cx);
     // (The meters in their scrolling layer, and the pinned `/` with its pointing level and life: list.js metersEl.)
     return this.list.metersEl(meters, { fade, life });
   }

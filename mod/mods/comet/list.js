@@ -153,7 +153,9 @@ export class List {
       this.moved = true;
       const sid = L?.mode === "tree" ? L.spaceId ?? null : undefined, same = sid !== undefined && this.moveSpace === sid;
       this.moveSpace = sid;
-      this.rowMove.take(this.placed ?? [], this.P, Date.now(), same);
+      // ((MOTION) The rows around what's on screen: a row going out of them goes at once, and nothing waits for it.)
+      const s = this.scroll.s, vh = G.tree.h;
+      this.rowMove.take(this.placed ?? [], this.P, Date.now(), same, { y0: s - vh, y1: s + 2 * vh });
     }
     return this.P;
   }
@@ -251,7 +253,8 @@ export class List {
     const out = !B || s < B.y0 || s + G.tree.h > B.y1;
     const part = this.m.mapPart, key = { key: this.m.pk };
     this.m.map?.set_props(key);
-    if (out) part?.world?.set_props(key);
+    // ((MOTION) The list's move due: the rows drawn with their meters, so both start their springs in one frame.)
+    if (out || this.rowMove.dueNow(Date.now())) part?.world?.set_props(key);
     // (The meters' view every time: its layer's top, the pinned `/`'s shade.)
     part?.meters?.set_props(key);
     part?.tails?.set_props(key); part?.circles?.set_props(key); part?.light?.set_props(key);
@@ -288,6 +291,7 @@ export class List {
     this.pocketS = Math.min(most, Math.max(0, was - (Number(dy) || 0)));
     if (this.pocketS === was) return false;
     this.m.mapPart?.meters?.set_props({ key: this.m.pk });
+    if (this.rowMove.dueNow(Date.now())) this.m.mapPart?.world?.set_props({ key: this.m.pk });
     this.rehit(cx);
     return true;
   }
@@ -442,17 +446,20 @@ export class List {
   }
   // ((P4) One timer at most: the rows and their meters drawn again when rowmove.js says (a new row given its fade a
   // render after it was first drawn, a leaving row dropped at its end); none when nothing comes or goes.)
+  // ((MOTION) Asked for by every view that draws the rows (main.js listWorld, listMetersNow: a set of places taken there
+  // sets the list's move); a sooner need than the timer set (a move due before it) takes its place.)
   moveNext(cx) {
-    if (this.moveWait || !cx?.timer || this.m.closed) return;
-    const ms = this.rowMove.next(Date.now());
+    if (!cx?.timer || this.m.closed) return;
+    const now = Date.now(), ms = this.rowMove.next(now);
     if (ms == null) return;
-    this.moveWait = true;
-    cx.timer.after(ms, cx => {
-      this.moveWait = false;
+    if (this.moveTask) { if (now + ms >= this.moveAt - 1) return; this.moveTask.cancel?.(); }
+    this.moveAt = now + ms;
+    this.moveTask = cx.timer.after(ms, cx => {
+      this.moveTask = null;
       if (this.m.closed) return;
       const key = { key: this.m.pk }, part = this.m.mapPart;
+      // (Their renders ask for the next one: none while the rows aren't drawn.)
       part?.world?.set_props(key); part?.meters?.set_props(key);
-      this.moveNext(cx);
     });
   }
   glideNext(cx) {

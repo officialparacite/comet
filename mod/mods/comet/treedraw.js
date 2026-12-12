@@ -168,10 +168,9 @@ function rowEl(r, above, V, picked, fade = null, life = { level: 1, ms: 0, dying
   // inside it: the two multiply.)
   // ((P4) A row coming in or leaving (rowmove.js, R.move {o, tr}): its share of that level, and its own fade.)
   const mo = r.move ?? null;
-  // ((M7) A row out of order (mo.jump: rowmove.js outOfOrder) goes to where it comes in from at once, unseen: no fade, no
-  // glide across the rows between.)
-  if (mo?.jump) el = el.opacity(0);
-  else if (typeof fade === "function" || mo) el = el.opacity(Math.max(0, Math.min(1, (typeof fade === "function" ? fade("row", r.key) : 1) * (mo ? mo.o : 1)))).transition("opacity", mo?.tr ?? POINT_FADE);
+  // ((M7; MOTION) A row out of order (mo.jump: rowmove.js outOfOrder) goes to its new place unseen (it faded out where it
+  // was first), no glide across the rows between; there it fades in as a coming row does (mo.tr).)
+  if (typeof fade === "function" || mo) el = el.opacity(Math.max(0, Math.min(1, (typeof fade === "function" ? fade("row", r.key) : 1) * (mo ? mo.o : 1)))).transition("opacity", mo?.tr ?? POINT_FADE);
   if (V.springs && !mo?.jump) el = el.spring("top", ROW_SPRING);
   // ((R2F-b) The list's rows (V.glide): their left edge and width glide on a resize (indents shrink, the tree narrows), the
   // parts at the right end placed from it and the frame filling the row, so all of it rides the springs.)
@@ -189,7 +188,8 @@ function rowEl(r, above, V, picked, fade = null, life = { level: 1, ms: 0, dying
     if (name !== null) {
       // ((P2, item 1) In the list the name's line is the box's height, so its letters sit in the box's middle (baseline
       // 15.7 px in 22, the video's), clear of the meter under them; outside the life div: light whatever its life.)
-      let t = V.list ? div().absolute().left(NAME_X * z).top(0).h(h).line_height(`${h}px`) : div().absolute().left(NAME_X * z).top(mid - NAME_SIZE * z * 0.65);
+      // ((MOTION) In the list clipped to the row's box: nothing of a row is ever drawn outside it.)
+      let t = V.list ? div().absolute().left(NAME_X * z).right(0).top(0).h(h).overflow_hidden().line_height(`${h}px`) : div().absolute().left(NAME_X * z).top(mid - NAME_SIZE * z * 0.65);
       // ((FIX, item 3) A deleted file's or folder's name plain, as the videos draw it (real-wide at 4.0 s `4913`, 27 at 17-19 s
       // `old.js`): its ✕ kind icon at the right end says it (kindIcon).)
       t = t.whitespace_nowrap().text_size(NAME_SIZE * z).font_weight(r.bold ? 700 : 500).text_color(c.name).child(name);
@@ -364,10 +364,12 @@ function busyEl(r, V) {
 }
 /** (L2) The list's meters (MetersPart): each live row's along its box's bottom (its life left: r.meter, or T2's goal),
  * in its colour, its width gliding natively, riding its row's top spring; in its own life div (LF). */
+const NO_IDS = new Set();
 export function listMeters(L, G, P, ui = {}) {
   const z = G.text / U, kids = [], lu = ui.life ? { ...ui.life, waits: ui.waits } : null, B = ui.built ?? null, pin = ui.pinned ?? null;
   // ((P4) rowmove.js: a coming row's meter comes in with it; a leaving row's folds and fades with it.)
   const mv = P.move ?? null, now = Date.now(), gone = mv ? mv.leaving(now) : [], rows = L?.rows ?? [], nG = gone.length;
+  const drew = ui.was?.get("@ids") ?? NO_IDS, ids = new Set();
   for (let i = 0; i < nG + rows.length; i++) {
     const lv = i < nG ? gone[i] : null, r = lv ? lv.row : rows[i - nG], p0 = lv ? { ...lv.place, y: lv.y } : null, m0 = lv ? { o: lv.o, tr: lv.tr } : null;
     let p = p0 ?? P.at.get(r.key);
@@ -387,18 +389,33 @@ export function listMeters(L, G, P, ui = {}) {
     // lasting until then. Its id carries that end, so a touch that renews it draws a new meter at once (the rise, a
     // flash); one id whatever its width ((R2F-b): a resize glides its left with its row).)
     const end = Number(r.ends), runs = ui.springs !== false && !wait && !p0 && Number.isFinite(end) && Number.isFinite(lu?.now) && end > lu.now;
-    const id = runs ? `meter:${r.id}~list~${Math.round(end)}` : `meter:${r.id}~list`, rk = `run:${r.id}`, run = runs ? ui.was?.get(rk) : null;
+    const rk = `run:${r.id}`, run = runs ? ui.was?.get(rk) : null;
+    let id = runs ? `meter:${r.id}~list~${Math.round(end)}` : `meter:${r.id}~list`;
+    // ((MOTION) A meter new now while its row glides would take the row's new place at once, off its row (VR-PC1: lines
+    // through the names of the rows it crossed): it waits for its row to rest (rowmove.js holdMeter: a render then); a
+    // renewed one's old meter, running down, rides the row meanwhile.)
+    if (mv && !p0 && !drew.has(id) && mv.moving(r.key, now)) {
+      mv.holdMeter(r.key);
+      if (!(run && run.dur != null && drew.has(run.id))) continue;
+      id = run.id;
+    }
+    ids.add(id);
+    // ((MOTION) A meter new now while its row fades in would show at once (a new element takes its first value at once):
+    // drawn at 0 first, it joins its row's fade a render on.)
+    const late = Boolean(mv && !p0 && !drew.has(id) && mo?.tr && mo.o > 0);
+    if (late) mv.soon(now + 16);
     const down = Boolean(run && run.id === id);
     if (runs && !down) ui.was?.set(rk, { id, dur: null });
     if (down && run.dur == null) run.dur = Math.max(1, Math.round(end - lu.now));
     let el = div().id(id).absolute().left(x).top(y + mt).h(hh)
-      .w(down ? hh : Math.max(hh, mw * Math.min(1, runs ? r.meter : goal))).rounded(hh / 2).opacity(0.85 * Math.max(0, Math.min(1, a)));
+      .w(down ? hh : Math.max(hh, mw * Math.min(1, runs ? r.meter : goal))).rounded(hh / 2).opacity(late ? 0 : 0.85 * Math.max(0, Math.min(1, a)));
     // ((M7) A meter of a row out of order goes with it at once, unseen (rowEl's mo.jump).)
     if (ui.springs !== false && !mo?.jump) el = runs ? glided(el.spring("top", ROW_SPRING), Boolean(G.glides), "left") : glided(el.spring("width", METER_SPRING).spring("top", ROW_SPRING), Boolean(G.glides), "left");
-    if ((typeof ui.fade === "function" || mo) && !mo?.jump) el = el.transition("opacity", mo?.tr ?? POINT_FADE);
+    if ((typeof ui.fade === "function" || mo) && !late) el = el.transition("opacity", mo?.tr ?? POINT_FADE);
     if (runs) el = el.transition("width", { duration: down ? run.dur : 1, easing: "linear" });
     kids.push(el.child(lifeEl(r.key, lifeOf(r, lu), null, null, bar => bar.rounded(hh / 2).bg(color))));
   }
+  ui.was?.set("@ids", ids);
   return div().id("tree-meters").absolute().left(0).top(0).w(G.w).h(Math.max(P.height, G.tree.h)).children(kids);
 }
 /** (L2) The hover light on the list (LightPart, in the map area's px): the row under the pointer outlined at its box B,
