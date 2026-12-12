@@ -1,7 +1,7 @@
 //! comet-core: comet's engine, as a command.
 //!
 //!     comet-core serve
-//!     comet-core next --space ID [--after SEQ [--run RUN]] [--wait SECONDS] [--unfold PATH]...
+//!     comet-core next --space ID [--after SEQ [--run RUN]] [--wait SECONDS] [--unfold PATH]... [--changes]
 //!     comet-core seen --space ID
 //!     comet-core open [--space ID]
 //!     comet-core close --space ID
@@ -39,13 +39,15 @@ Herdr space for comet's monitor to draw.
       The engine itself (its launch agent runs it at login): reads the
       watchers' pipes and Herdr, answers on ~/.local/state/comet/sock.
 
-  comet-core next --space ID [--after SEQ [--run RUN]] [--wait SECONDS] [--unfold PATH]...
+  comet-core next --space ID [--after SEQ [--run RUN]] [--wait SECONDS] [--unfold PATH]... [--changes]
       The space's picture, as soon as there's one newer than SEQ, or the
       current one after the wait (20 s). RUN: the run of the picture SEQ
       came with (a picture of another run or record: answered at once, as
       if none was seen). --unfold: a folder comet folds, its own entries
       listed this time (any number; a PATH that isn't such a folder is no
-      matter).
+      matter). --changes: what changed since picture SEQ of RUN (kind
+      changes) while serve still knows it (60 s), else a whole picture;
+      both with each entry's v.
 
   comet-core seen --space ID
       The owner looked: the alert count starts again from now.
@@ -222,14 +224,15 @@ fn print_answer(answer: &str, json_errors: bool) -> Result<()> {
 }
 
 fn next_cmd(args: &[String], json_errors: bool) -> Result<()> {
-    let (opts, words) = options(args, &["--space", "--after", "--run", "--wait", "--unfold"], &[])?;
+    let (opts, words) = options(args, &["--space", "--after", "--run", "--wait", "--unfold"], &["--changes"])?;
     if !words.is_empty() {
-        return Err(Error::new(Code::BadArgs, format!("what's {}?", words[0])).help("comet-core next --space ID [--after SEQ [--run RUN]] [--wait SECONDS]"));
+        return Err(Error::new(Code::BadArgs, format!("what's {}?", words[0])).help("comet-core next --space ID [--after SEQ [--run RUN]] [--wait SECONDS] [--changes]"));
     }
-    let (mut space, mut after, mut run, mut wait, mut unfold) = (None, None, None, 20.0, Vec::new());
+    let (mut space, mut after, mut run, mut wait, mut unfold, mut changes) = (None, None, None, 20.0, Vec::new(), false);
     for (k, v) in opts {
         match k.as_str() {
             "--space" => space = Some(v),
+            "--changes" => changes = true,
             "--after" => after = Some(v.parse::<u64>().map_err(|_| Error::new(Code::BadArgs, format!("--after wants a picture's seq, not {v}")))?),
             "--run" => run = Some(v.parse::<u64>().map_err(|_| Error::new(Code::BadArgs, format!("--run wants a picture's run, not {v}")))?),
             "--wait" => {
@@ -242,7 +245,7 @@ fn next_cmd(args: &[String], json_errors: bool) -> Result<()> {
     let space = space.ok_or_else(|| Error::new(Code::BadArgs, "next needs --space ID"))?;
     let paths = Paths::from_env();
     let limit = Duration::from_secs_f64(wait) + Duration::from_secs(50);
-    let answer = proto::ask(&paths.sock(), &Request::Next { space, after, run, wait, unfold }, limit)?;
+    let answer = proto::ask(&paths.sock(), &Request::Next { space, after, run, wait, unfold, changes }, limit)?;
     print_answer(&answer, json_errors)
 }
 

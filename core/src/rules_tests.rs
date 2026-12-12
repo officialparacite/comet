@@ -9,9 +9,9 @@ use crate::settings::{Always, Platform, Settings};
 use crate::time::NS_PER_MS;
 use serde_json::Value;
 
-const UID: u32 = 501;
+pub(crate) const UID: u32 = 501;
 
-fn herdr() -> Herdr {
+pub(crate) fn herdr() -> Herdr {
     let term = |address: &str, shell: i32, agent: Option<&str>, created_ms: i64| Terminal {
         address: address.into(),
         shell,
@@ -28,7 +28,7 @@ fn herdr() -> Herdr {
     }
 }
 
-fn engine_with(settings: Settings, always: bool) -> Engine {
+pub(crate) fn engine_with(settings: Settings, always: bool) -> Engine {
     let always = Always { spaces: if always { vec!["sp1".into()] } else { Vec::new() } };
     let mut e = Engine::new(Config { settings, always, herdr: herdr(), platform: Platform::Mac, home: "/Users/o".into(), tmp: "/tmp/T".into(), uid: Some(UID) });
     let mut l = Listing::empty();
@@ -39,52 +39,52 @@ fn engine_with(settings: Settings, always: bool) -> Engine {
     e
 }
 
-fn engine() -> Engine {
+pub(crate) fn engine() -> Engine {
     engine_with(Settings::defaults(Platform::Mac), false)
 }
 
 /// Streams of made-up events, numbered as eslogger numbers them.
-struct S {
-    e: Engine,
+pub(crate) struct S {
+    pub(crate) e: Engine,
     seq: u64,
 }
 
-fn proc(pid: i32, ppid: i32, exe: &str) -> Proc {
+pub(crate) fn proc(pid: i32, ppid: i32, exe: &str) -> Proc {
     Proc { pid, start: pid as i64 * NS_PER_MS, ppid, ruid: UID, euid: UID, auid: UID, exe: exe.into() }
 }
 
 impl S {
-    fn new() -> S {
+    pub(crate) fn new() -> S {
         S { e: engine(), seq: 0 }
     }
-    fn with(e: Engine) -> S {
+    pub(crate) fn with(e: Engine) -> S {
         S { e, seq: 0 }
     }
-    fn at(&mut self, ms: i64, p: Proc, what: What) {
+    pub(crate) fn at(&mut self, ms: i64, p: Proc, what: What) {
         self.seq += 1;
         self.e.take(&Event { time: ms * NS_PER_MS, seq: self.seq, proc: p, what });
     }
-    fn open(&mut self, ms: i64, p: &Proc, path: &str, write: bool) {
+    pub(crate) fn open(&mut self, ms: i64, p: &Proc, path: &str, write: bool) {
         self.at(ms, p.clone(), What::Open { path: path.into(), write, node: Node::File });
     }
-    fn fork(&mut self, ms: i64, parent: &Proc, child: &Proc) {
+    pub(crate) fn fork(&mut self, ms: i64, parent: &Proc, child: &Proc) {
         self.at(ms, parent.clone(), What::Fork { child: child.clone() });
     }
-    fn exec(&mut self, ms: i64, p: &Proc, exe: &str, args: &[&str]) {
+    pub(crate) fn exec(&mut self, ms: i64, p: &Proc, exe: &str, args: &[&str]) {
         self.at(ms, p.clone(), What::Exec { exe: exe.into(), args: args.iter().map(|a| a.to_string()).collect() });
     }
-    fn exit(&mut self, ms: i64, p: &Proc) {
+    pub(crate) fn exit(&mut self, ms: i64, p: &Proc) {
         self.at(ms, p.clone(), What::Exit);
     }
-    fn pic(&mut self, ms: i64) -> Value {
+    pub(crate) fn pic(&mut self, ms: i64) -> Value {
         self.pic_unfolded(ms, &[])
     }
     /// The picture a monitor that has picture `after` gets (`next --after`).
-    fn pic_after(&mut self, ms: i64, after: Option<u64>) -> Value {
+    pub(crate) fn pic_after(&mut self, ms: i64, after: Option<u64>) -> Value {
         self.e.tick(ms * NS_PER_MS);
         serde_json::to_value(self.e.picture_after(0, ms * NS_PER_MS, &[], after).unwrap()).unwrap()
     }
-    fn pic_unfolded(&mut self, ms: i64, unfold: &[&str]) -> Value {
+    pub(crate) fn pic_unfolded(&mut self, ms: i64, unfold: &[&str]) -> Value {
         self.e.tick(ms * NS_PER_MS);
         let unfold: Vec<String> = unfold.iter().map(|s| s.to_string()).collect();
         // A folded folder not listed yet is read first, as serve does (off
@@ -98,7 +98,7 @@ impl S {
 }
 
 /// The shells and a child of Kiro's named `name`.
-fn family(s: &mut S, name: &str) -> Proc {
+pub(crate) fn family(s: &mut S, name: &str) -> Proc {
     let shell = proc(10, 1, "/bin/zsh");
     s.at(1, shell.clone(), What::Other("lookup".into()));
     let child = proc(11, 10, "/bin/zsh");
@@ -107,11 +107,11 @@ fn family(s: &mut S, name: &str) -> Proc {
     proc(11, 10, &format!("/usr/bin/{name}"))
 }
 
-fn file<'a>(p: &'a Value, path: &str) -> &'a Value {
+pub(crate) fn file<'a>(p: &'a Value, path: &str) -> &'a Value {
     p["files"].as_array().unwrap().iter().find(|f| f["path"] == path).unwrap_or_else(|| panic!("no box {path} in {}", p["files"]))
 }
 
-fn circle<'a>(p: &'a Value, name: &str) -> &'a Value {
+pub(crate) fn circle<'a>(p: &'a Value, name: &str) -> &'a Value {
     p["procs"].as_array().unwrap().iter().find(|c| c["name"] == name).unwrap_or_else(|| panic!("no circle {name}"))
 }
 
@@ -198,7 +198,7 @@ fn trails_hold_the_last_n_files_and_fold_steps_in_one_box() {
     // (E9) The fold's own entry has no touch (it wasn't listed itself); its files' are their own.
     assert_eq!((git["folded"].as_bool(), git["count"].as_u64(), git.get("did")), (Some(true), Some(3), None));
     assert_eq!((file(&p, ".git/f0")["did"].as_str(), file(&p, ".git/f2")["did"].as_str()), (Some("new"), Some("new")));
-    assert_eq!(git["cells"].as_array().unwrap().len(), 3);
+    assert_eq!(git.get("cells"), None, "(E10) no dots: nothing reads them");
 }
 
 #[test]
@@ -525,8 +525,10 @@ fn scores_halve_every_half_life() {
     }
     s.open(20, &cat, "/w/p/src/b.rs", false);
     let p = s.pic(10_017);
-    assert_eq!(file(&p, "src/a.rs")["score"].as_f64(), Some(4.0));
-    assert_eq!(file(&p, "src")["score"].as_f64(), Some(4.5), "a folder's score is its files'");
+    // (E10) The record's score halves every half life (touch.rs tests it),
+    // but no picture sends it any more: the mod reads none.
+    assert_eq!((file(&p, "src/a.rs").get("score"), file(&p, "src").get("score")), (None, None));
+    assert_eq!(file(&p, "src/a.rs")["did"], "read");
 }
 
 #[test]
@@ -562,11 +564,11 @@ fn missed_events_count_from_the_monitor_opening() {
 // One test a fix (the owner's decisions 2-10 of Dec 8 2026 and the review's
 // findings), each failing before its fix.
 
-fn file_opt<'a>(p: &'a Value, path: &str) -> Option<&'a Value> {
+pub(crate) fn file_opt<'a>(p: &'a Value, path: &str) -> Option<&'a Value> {
     p["files"].as_array().unwrap().iter().find(|f| f["path"] == path)
 }
 
-fn outside_box<'a>(p: &'a Value, path: &str) -> Option<&'a Value> {
+pub(crate) fn outside_box<'a>(p: &'a Value, path: &str) -> Option<&'a Value> {
     p["outside"].as_array().unwrap().iter().find(|f| f["path"] == path)
 }
 
@@ -583,7 +585,7 @@ fn sum(v: &Value) -> u64 {
 }
 
 /// An engine whose project holds `files`.
-fn listed(files: &[&str]) -> S {
+pub(crate) fn listed(files: &[&str]) -> S {
     let mut e = Engine::new(Config {
         settings: Settings::defaults(Platform::Mac),
         always: Always::default(),
@@ -602,7 +604,7 @@ fn listed(files: &[&str]) -> S {
 }
 
 /// The owner's shell (t2's, pid 20) running `name` as pid 21.
-fn owners(s: &mut S, name: &str) -> Proc {
+pub(crate) fn owners(s: &mut S, name: &str) -> Proc {
     let shell = proc(20, 1, "/bin/zsh");
     s.at(20, shell.clone(), What::Other("lookup".into()));
     let child = proc(21, 20, "/bin/zsh");
@@ -790,7 +792,7 @@ fn fix_d7_one_program_one_file_one_second_is_one_touch() {
     s.open(1_602, &cat, "/w/p/src/a.rs", false);
     let p = s.pic(2_000);
     let new = file(&p, "src/new.rs");
-    assert_eq!((new["did"].as_str(), new["who"][0][2].as_u64(), new["score"].as_f64()), (Some("new"), Some(1), Some(1.0)));
+    assert_eq!((new["did"].as_str(), new["who"][0][2].as_u64(), new.get("score")), (Some("new"), Some(1), None));
     let a = file(&p, "src/a.rs");
     let counts: Vec<u64> = a["who"].as_array().unwrap().iter().map(|w| w[2].as_u64().unwrap()).collect();
     assert_eq!(counts.iter().sum::<u64>(), 3, "{}", a["who"]);
@@ -893,7 +895,7 @@ fn fix_d7_a_save_through_a_temp_file_is_one_touch() {
     let a = file(&p, "src/a.rs");
     let c = circle(&p, "ed");
     assert_eq!(a["who"], serde_json::json!([[c["id"], "write", 1, 1_300]]));
-    assert_eq!(a["score"].as_f64(), Some(1.0));
+    assert_eq!(a.get("score"), None, "(E10) no score: nothing reads it");
     assert_eq!((sum(&c["last30"]["read"]), sum(&c["last30"]["written"])), (0, 1), "one touch, a write: {}", c["last30"]);
     assert_eq!(c["files"], serde_json::json!([["src/a.rs", 1, 1_300]]), "the temp file's touch went with its history");
     assert_eq!((c["read"].as_u64(), c["written"].as_u64()), (Some(1), Some(1)));
@@ -1139,7 +1141,7 @@ fn contract_an_unfolded_folder_lists_its_files() {
 
 /// An engine watching a folder made on disk with `files` (a `.gitignore`
 /// among them with `ignore` in it), as serve lists a space's folder.
-fn walked(files: &[&str], ignore: &str) -> (crate::temp::TempDir, S) {
+pub(crate) fn walked(files: &[&str], ignore: &str) -> (crate::temp::TempDir, S) {
     let d = crate::temp::TempDir::new("walked");
     for f in files {
         let p = d.path().join(f);
@@ -1234,7 +1236,7 @@ fn contract_a_pictures_at_is_when_it_was_made() {
     let (a, b) = (s.pic(1_000), s.pic(21_000));
     assert_eq!((a["at"].as_i64(), b["at"].as_i64()), (Some(1_000), Some(21_000)));
     assert_eq!(a["seq"], b["seq"], "nothing changed between them");
-    assert!(b["files"].as_array().unwrap().iter().any(|f| f["path"] == "src/a.rs" && f["score"].as_f64().is_some()));
+    assert!(b["files"].as_array().unwrap().iter().any(|f| f["path"] == "src/a.rs" && f["did"].as_str().is_some() && f.get("score").is_none()));
 }
 
 #[test]
@@ -1468,11 +1470,9 @@ fn bounded_a_big_folded_folder_costs_a_picture_little() {
     // (E9) The fold has no touch of its own; the file read has its own entry.
     assert_eq!((g["count"].as_u64(), g.get("did")), (Some(100_000), None));
     assert_eq!(file(&p, &format!(".git/objects/01/{:038}", 257))["did"], "read");
-    // The touched file's dot: objects/01 is the second of 256 folders of
-    // ~390 files each, and the file the second in it.
-    let cells = g["cells"].as_array().unwrap();
-    let lit: Vec<usize> = cells.iter().enumerate().filter(|(_, c)| c.as_f64().unwrap() > 0.0).map(|(i, _)| i).collect();
-    assert_eq!(lit, [(391 + 1) * 300 / 100_000]);
+    // (E10) No field of dots (it placed the touched file's dot by counts:
+    // listing.rs cell_in, tested on its own); the tree reads none.
+    assert_eq!(g.get("cells"), None);
     assert!(took < 10.0, "a picture took {took:.1} ms");
 }
 
@@ -1640,13 +1640,10 @@ fn fix2_a_folded_folders_count_is_a_lower_bound_or_null() {
     let p = s.pic(20);
     let big = file(&p, "big");
     assert_eq!((big["folded"].as_bool(), big["count"].as_u64(), big["more"].as_bool()), (Some(true), Some(20), Some(true)), "{big}");
-    assert_eq!(big["cells"].as_array().unwrap().len(), 20);
+    // (E10) No field of dots: it went with boxes mode, the tree reads none.
+    assert_eq!(big.get("cells"), None, "{big}");
     let late = file(&p, "late");
-    assert!(late["count"].is_null() && late.get("more").is_none(), "{late}");
-    // Not counted: a small field all the same, the touched file lit in it.
-    let cells = late["cells"].as_array().unwrap();
-    assert_eq!(cells.len(), crate::picture::UNCOUNTED_CELLS);
-    assert_eq!(cells.iter().filter(|c| c.as_f64().unwrap() > 0.0).count(), 1, "{late}");
+    assert!(late["count"].is_null() && late.get("more").is_none() && late.get("cells").is_none(), "{late}");
     // (E9) No touch of its own: the file read has its own entry.
     assert_eq!((late.get("did"), file(&p, "late/f03")["did"].as_str()), (None, Some("read")));
     // A listed folder: no count, no more.
@@ -1783,7 +1780,7 @@ fn answer_a_delete_is_a_touch_counted_as_a_write() {
     assert_eq!((sum(&c["last30"]["read"]), sum(&c["last30"]["written"])), (0, 1));
     assert_eq!(c["files"], serde_json::json!([["src/b.rs", 1, 10]]));
     let b = file(&p, "src/b.rs");
-    assert_eq!((b["did"].as_str(), b["gone"].as_i64(), b["score"].as_f64()), (Some("write"), Some(10), Some(1.0)), "{b}");
+    assert_eq!((b["did"].as_str(), b["gone"].as_i64(), b.get("score")), (Some("write"), Some(10), None), "{b}");
     assert_eq!(b["who"], serde_json::json!([[c["id"], "write", 1, 10]]));
     // Crossed out 10 s, then the box goes, and the step with it.
     assert_eq!(file(&s.pic(10_010), "src/b.rs")["gone"], 10);
@@ -2644,19 +2641,19 @@ fn every_touched_file_outside_the_space_has_its_own_box() {
 
 /// A picture as serve writes it (`next`'s line), and its touched entries'
 /// paths: those with a touch (`did`) or crossed out.
-fn line_of(s: &S, ms: i64) -> String {
+pub(crate) fn line_of(s: &S, ms: i64) -> String {
     crate::serve::picture_line(&s.e.picture(0, ms * NS_PER_MS, &[]).unwrap())
 }
 
-fn touched_paths<'a>(p: &'a Value, key: &str) -> Vec<&'a str> {
+pub(crate) fn touched_paths<'a>(p: &'a Value, key: &str) -> Vec<&'a str> {
     p[key].as_array().unwrap().iter().filter(|f| f.get("folded").is_none() && (f.get("did").is_some() || f.get("gone").is_some())).map(|f| f["path"].as_str().unwrap()).collect()
 }
 
 /// The review's `rm -rf node_modules && npm install`, at the Mac's own
 /// times (ms since 1970), in a space whose node_modules git ignores.
-const T0: i64 = 1_796_784_000_000;
+pub(crate) const T0: i64 = 1_796_784_000_000;
 
-fn npm_file(i: usize) -> String {
+pub(crate) fn npm_file(i: usize) -> String {
     format!("node_modules/.pnpm/pkg-{:03}@1.0.0/node_modules/pkg-{:03}/lib/file-{i:05}.js", i / 100, i / 100)
 }
 
@@ -2846,7 +2843,7 @@ fn e9_a_folded_folders_entry_is_the_folders_own_state_only() {
     let git = file(&p, ".git");
     assert_eq!((git["folded"].as_bool(), git["count"].as_u64(), &git["why"]), (Some(true), Some(2), &serde_json::json!(["git"])), "{git}");
     assert_eq!((git.get("did"), git.get("last"), git.get("score"), git.get("who")), (None, None, None, None), "a fold not listed itself has no touch: {git}");
-    assert!(git["cells"].as_array().unwrap().iter().any(|c| c.as_f64().unwrap() > 0.0), "its dots lit where its files were touched");
+    assert_eq!(git.get("cells"), None, "(E10) no dots: nothing reads them");
     assert_eq!((file(&p, ".git/HEAD")["did"].as_str(), file(&p, ".git/objects/ab/cd")["did"].as_str()), (Some("read"), Some("write")));
     // Listed itself (readdir on): its own listing, nothing of its files'.
     s.e.settings.kinds.push("readdir".into());
@@ -3086,8 +3083,8 @@ fn e9b_a_folds_own_listing_ages_like_any_touch() {
     let window = crate::picture::ROW_LIFE_AND_HISTORY_NS / NS_PER_MS;
     let own = |p: &Value| {
         let f = file(p, ".git");
-        assert_eq!((f["folded"].as_bool(), f["count"].as_u64(), &f["why"], f["cells"].as_array().map(Vec::len)), (Some(true), Some(2), &serde_json::json!(["git"]), Some(2)), "kept: {f}");
-        (f["did"].as_str().map(str::to_string), f["last"].as_i64(), f.get("score").is_some(), f.get("who").is_some())
+        assert_eq!((f["folded"].as_bool(), f["count"].as_u64(), &f["why"], f.get("cells")), (Some(true), Some(2), &serde_json::json!(["git"]), None), "kept: {f}");
+        (f["did"].as_str().map(str::to_string), f["last"].as_i64(), f.get("last").is_some(), f.get("who").is_some())
     };
     // Exactly the window after the listing: its own listing, git listed.
     let p = s.pic(T0 + window);

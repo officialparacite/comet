@@ -215,6 +215,8 @@ struct Waiting {
     deadline: Instant,
     hard: Instant,
     unfold: Vec<String>,
+    /// `next --changes`: answered by the record's series (changes.rs).
+    changes: bool,
     reply: Sender<String>,
 }
 
@@ -1176,10 +1178,10 @@ impl Server {
     fn ask(&mut self, req: Request, reply: Sender<String>) {
         let now = Instant::now();
         match req {
-            Request::Next { space, after, run, wait, unfold } => {
+            Request::Next { space, after, run, wait, unfold, changes } => {
                 let wait = Duration::from_secs_f64(wait.clamp(0.0, MAX_WAIT));
                 let hard = now + wait + self.timing.listing;
-                self.waiting.push(Waiting { id: space, after, run, deadline: now + wait, hard, unfold, reply });
+                self.waiting.push(Waiting { id: space, after, run, deadline: now + wait, hard, unfold, changes, reply });
             }
             Request::Seen { space } => {
                 let answer = match self.space_of(&space) {
@@ -1524,8 +1526,8 @@ impl Server {
             let after = self.engine.picture_seen(i, w.after, w.run);
             let newer = after.is_none_or(|a| watched.seq != a);
             if newer || now >= w.deadline {
-                if let Some(p) = self.engine.picture_after(i, now_ns(), &w.unfold, after) {
-                    let _ = w.reply.send(picture_line(&p));
+                if let Some(line) = self.next_line(i, &w, after) {
+                    let _ = w.reply.send(line);
                 }
             } else {
                 self.waiting.push(w);
@@ -1936,18 +1938,33 @@ impl Server {
     /// its picture now: a monitor pane learns at once that its monitor
     /// closed. (One waiting for a space not pictured yet waits on.)
     fn answer_closed(&mut self, i: usize) {
+        // A `--changes` caller's seq's picture is built once: what changed
+        // (`space.open` false) is counted now, in a picture of its own.
+        if self.waiting.iter().any(|w| w.changes && self.engine.herdr.space(&w.id) == Some(i)) {
+            self.engine.count_now(i, now_ns());
+        }
         let mut left = Vec::new();
         for w in std::mem::take(&mut self.waiting) {
             if self.engine.herdr.space(&w.id) == Some(i) {
                 let after = self.engine.picture_seen(i, w.after, w.run);
-                if let Some(p) = self.engine.picture_after(i, now_ns(), &w.unfold, after) {
-                    let _ = w.reply.send(picture_line(&p));
+                if let Some(line) = self.next_line(i, &w, after) {
+                    let _ = w.reply.send(line);
                     continue;
                 }
             }
             left.push(w);
         }
         self.waiting = left;
+    }
+
+    /// A `next` call's answer line now: its record's series' picture for a
+    /// `--changes` call (changes.rs), else a picture built for it (`after`
+    /// as `picture_seen` takes the call's). None: the space isn't watched.
+    fn next_line(&mut self, i: usize, w: &Waiting, after: Option<u64>) -> Option<String> {
+        match w.changes {
+            true => self.engine.changes_line(i, now_ns(), &w.unfold, w.after, w.run),
+            false => self.engine.picture_after(i, now_ns(), &w.unfold, after).map(|p| picture_line(&p)),
+        }
     }
 
     /// Open spaces Herdr no longer has (or no longer on this machine) are

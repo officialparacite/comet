@@ -46,7 +46,7 @@ git diff ../tests/fixtures/answers
 
 ```sh
 comet-core serve
-comet-core next --space ID [--after SEQ [--run RUN]] [--wait SECONDS] [--unfold PATH]...
+comet-core next --space ID [--after SEQ [--run RUN]] [--wait SECONDS] [--unfold PATH]... [--changes]
 comet-core seen --space ID
 comet-core open [--space ID]
 comet-core close --space ID
@@ -119,8 +119,8 @@ open at once).
   folder's, in path order (a folder's own right after it; a deleted one crossed out its 10 s), and
   each outside file is a box of its own (`~/.cargo/registry/src/x/a.rs`, never a box for its
   folder with a count). The folded folder's entry carries its count (every file in it, touched
-  or not), `more`, `why` and its dots (lit where its files there now were touched), and a touch
-  (`did`, `last`, `score`, `who`) only of its own: the folder itself listed (readdir on), while
+  or not), `more`, `why`, and a touch (`did`, `last`, `who`) only of its own: the folder itself
+  listed (readdir on), while
   that listing is in the window below; its files' touches are their own entries, never summed
   into it too; its untouched files stay counted, never listed. A picture sends a touch only
   inside the window: the monitor's longest Row life (5 minutes) plus its longest History (30
@@ -133,13 +133,14 @@ open at once).
   order it first recorded them in). `files_left` and `outside_left`, beside the lists, count the
   touched entries the cap left out (0 when none, however old the record): one left out isn't in
   the picture, but a file or folder of a folder shown open (not crossed out) is sent as an
-  untouched one (no `did`, `last` or `who`; a file no `score`, a folder only its files'); a
+  untouched one (no `did`, `last` or `who`); a
   crossed-out one isn't sent, file or folder (a folder's crossed-out contents go with it; what
   under it the picture still sends comes at its exact path, as inside a folded folder). Trails,
   `places`, a circle's `at` and `files` name the exact files the picture sends with their touch.
   The mac-scene fixture's cargo build at its end (1,711 entries in `files`, 1,788 in `outside`,
-  every one sent) is 867 KB, about 4 ms to build and write in a release build; 40,000 files made
-  in a node_modules made while watched, 701 KB (4,000 sent), about 20 ms. serve's status gives each space's `listing`: `{"state":
+  every one sent) was 867 KB before `score` and the folds' dots left the entries (820 KB since),
+  about 4 ms to build and write in a release build; 40,000 files made in a node_modules made
+  while watched, 701 KB (4,000 sent; 637 KB since), about 20 ms. serve's status gives each space's `listing`: `{"state":
   "listing"|"done"|"cut"|"failed", "nodes": N, "counted": N, "why": TEXT|null}` (null when it
   isn't watched; `listing` with a why while its folder is still being looked for), and a listing
   cut or failed is logged once, by the space's name.
@@ -179,6 +180,49 @@ open at once).
   those: the listing stopped before it, it came from inside a folded folder, or it was unfolded and
   let go). `target` gives `["ignored"]`; `src/a/b/gen`, 4 levels down where git ignores `gen/`,
   gives `["deep","ignored"]`.
+- **`next --changes`** (the socket's next with `"changes": true`): pictures of what changed. A
+  caller that has picture SEQ of RUN asks `--after SEQ --run RUN --changes`; while serve still
+  knows SEQ (a picture of this record's series for the same `--unfold` folders, in any order:
+  the newest, however old, or one the next replaced in the last 60 s, among the newest 600; one
+  this very call built, as for a caller whose `--unfold` folders changed at an unchanged seq, is
+  none) and changes are the smaller answer (fewer entries set and paths gone together than the
+  whole picture has entries: after a quiet spell past the 35-minute window the paths aged out
+  would outweigh it), it answers kind `changes`:
+  every field of a picture as it would be for that caller (its `places` since SEQ), but `files`
+  and `outside`, each `{"set": [ENTRY, ...], "gone": [PATH, ...]}` (`set`: every entry whose
+  sent form differs from what picture SEQ sent or that it didn't send, whole, in the picture's
+  order; `gone`: the paths picture SEQ sent that this one doesn't, and maybe some that came and
+  went since: no matter), and beside them `"after": SEQ`, `files_n` and `outside_n` (how many
+  entries the whole picture's lists hold) and `digest`: 8 lowercase hex digits, the XOR over
+  every entry of the whole picture's `files` and `outside` of FNV-1a 32-bit over the UTF-16
+  code units of `L:path\0v` (`L` is `f` or `o`, `v` in decimal). Otherwise (no `--after`, no
+  `--run` or another, a seq it never pictured or too old, a record begun again) a whole picture,
+  kind `picture`. Every entry of both carries `"v": SEQ`, the seq its sent form last changed
+  (the first picture with it as it is). A picture is built once for its seq (and `--unfold`
+  folders): every `--changes` caller at that seq gets it, its time too, the 20 s wait running
+  out included (what came since, not counted yet, is in the next seq's). Whatever changes what a
+  picture carries counts a new seq, so a caller waiting on a quiet space gets it at once (serve's
+  next tick, a tenth of a second at most): besides the record's own changes (an alert, `seen`,
+  the alerts cut to their 200), the space watched all the time or not, open or not, the events
+  the watcher missed since its monitor opened, the space's name and folder, and the tab and agent
+  of each of its terminals and of each terminal its circles' processes run in (Whole Mac's
+  tracked ones, one moved to another space). Time alone counts none (a circle's count 5 s after
+  its process ended, `last30`'s seconds), as before. serve keeps, per entry,
+  the seq it last changed and, per path that left, the seq it left, while a picture of the
+  window can need them, 50,000 of those tombstones at most (past them the oldest go with the
+  pictures before them, whose callers get a whole picture); a series no call asked for in 2
+  minutes (the window and the longest wait) goes at serve's next upkeep (every 10 s), and if it
+  held the record's seq the seq moves on (a caller still holding its picture gets a whole
+  one), so an always-on space whose monitor closed keeps its record, not its series. Each
+  upkeep moves the other series' windows on too, so a quiet space keeps its newest picture and
+  what that needs, and a series gives back the room a burst took once the window is past it. The
+  review's install (40,000 files made in 8 s) kept at most 40,006 entries in a
+  series, 36,002 of them tombstones, about 9 MB. At the scene's busiest second a changes answer
+  after the picture 0.1 s before is 52 KB (most of it `procs`, which come whole), the whole
+  picture 706 KB; 9.5 s into the install, 130 KB against 664 KB. serve's cost for the first call
+  at a seq (building, keeping, the line) was 2.3 ms there and 10.7 ms here (a picture and its
+  line without `--changes`: 3.6 and 11.4 ms), 0.1 ms for every call after it at that seq.
+  Without `--changes`, nothing changes: no `v`, a picture built for each call.
 - **`seen`**: the owner looked; the alert count starts again from now.
 - **`open --space ID`** opens the space's monitor until **`close --space ID`**, whether or not
   anything calls `next`: the space is watched (its folder looked for and listed at once), its
@@ -379,7 +423,7 @@ open at once).
 ```sh
 $ comet-core next --space sp1 --after 1 --wait 2
 {"comet":1,"kind":"picture","seq":10,"run":1796784258810124,"at":1796784320832,"space":{"id":"sp1",...},
- "files":[{"path":"Cargo.toml","did":"read","last":1796784320479,"score":4.99,"who":[...]},...],
+ "files":[{"path":"Cargo.toml","did":"read","last":1796784320479,"who":[...]},...],
  "procs":[...,{"id":"4242@1796784258810/cargo","name":"cargo","argv":["cargo","test"],"count":5,...}],...}
 $ comet-core seen --space sp1
 {"comet":1,"kind":"seen","space":"sp1"}

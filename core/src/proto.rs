@@ -8,6 +8,10 @@
 //!                                      RUN: the `run` of the picture SEQ
 //!                                      came with (another record's: none
 //!                                      of this one's seen, answered at once)
+//!   ..."changes":true}                 the same as a picture of what
+//!                                      changed since SEQ (kind "changes")
+//!                                      while serve knows SEQ of RUN, else a
+//!                                      whole one; each entry with its `v`
 //! {"op":"seen","space":ID}
 //! {"op":"open","space":ID}             the space's monitor open until
 //! {"op":"close","space":ID}            closed; both answer the open ones,
@@ -74,6 +78,11 @@ pub enum Request {
         wait: f64,
         #[serde(default)]
         unfold: Vec<String>,
+        /// A picture of what changed since `after` while serve still knows
+        /// it (`next --changes`, changes.rs), else a whole picture; both
+        /// with each entry's `v`. Left out: false (a whole picture, no `v`).
+        #[serde(default, skip_serializing_if = "no")]
+        changes: bool,
     },
     Seen {
         space: String,
@@ -123,6 +132,10 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         space: Option<String>,
     },
+}
+
+fn no(b: &bool) -> bool {
+    !*b
 }
 
 fn twenty() -> f64 {
@@ -194,13 +207,13 @@ mod tests {
     #[test]
     fn requests_read_back() {
         let r: Request = serde_json::from_str(r#"{"op":"next","space":"sp1"}"#).unwrap();
-        assert_eq!(r, Request::Next { space: "sp1".into(), after: None, run: None, wait: 20.0, unfold: Vec::new() });
-        let r = Request::Next { space: "sp1".into(), after: Some(4), run: None, wait: 2.5, unfold: vec!["target".into()] };
+        assert_eq!(r, Request::Next { space: "sp1".into(), after: None, run: None, wait: 20.0, unfold: Vec::new(), changes: false });
+        let r = Request::Next { space: "sp1".into(), after: Some(4), run: None, wait: 2.5, unfold: vec!["target".into()], changes: false };
         assert_eq!(serde_json::to_string(&r).unwrap(), r#"{"op":"next","space":"sp1","after":4,"wait":2.5,"unfold":["target"]}"#);
         let back: Request = serde_json::from_str(&serde_json::to_string(&r).unwrap()).unwrap();
         assert_eq!(back, r);
         // The run `after` is of, when the caller names it (serve's start in µs: JavaScript's numbers hold it whole).
-        let r = Request::Next { space: "sp1".into(), after: Some(4), run: Some(1_796_784_258_810_123), wait: 2.5, unfold: Vec::new() };
+        let r = Request::Next { space: "sp1".into(), after: Some(4), run: Some(1_796_784_258_810_123), wait: 2.5, unfold: Vec::new(), changes: false };
         assert_eq!(serde_json::to_string(&r).unwrap(), r#"{"op":"next","space":"sp1","after":4,"run":1796784258810123,"wait":2.5,"unfold":[]}"#);
         assert_eq!(serde_json::from_str::<Request>(&serde_json::to_string(&r).unwrap()).unwrap(), r);
         assert!(serde_json::from_str::<Request>(r#"{"op":"reboot"}"#).is_err());

@@ -8,14 +8,10 @@ use crate::listing::{Nid, ROOT};
 use crate::procs::{Pidx, Procs};
 use crate::space::{display, Spot, Watched, What, GONE_NS, KEEP_NS};
 use crate::time::{ms, NS_PER_S};
-use crate::touch::{round2, Did, Touched, Who};
+use crate::touch::{Did, Touched, Who};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 
-/// A folded folder's field holds at most this many dots.
-pub const CELLS: usize = 300;
-/// A folded folder not counted has a field of this many.
-pub const UNCOUNTED_CELLS: usize = 30;
 /// A circle's files in the Inspector, the most recent first, at most.
 pub const PROC_FILES: usize = 50;
 /// A circle's command in the picture: this many arguments at most (rustc's
@@ -190,10 +186,6 @@ fn value_end(b: &[u8], mut i: usize) -> usize {
     i.min(b.len())
 }
 
-/// Brightness: full at a touch, down to a resting tint over 30 s (§3).
-const REST: f64 = 0.15;
-const FADE_NS: i64 = 30 * NS_PER_S;
-
 #[derive(Debug, Serialize)]
 pub struct Picture {
     pub seq: u64,
@@ -270,8 +262,6 @@ pub struct Entry {
     pub did: Option<Did>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub score: Option<f64>,
     #[serde(skip_serializing_if = "no")]
     pub folded: bool,
     /// Why the engine folds this folder (listing.rs WHY, in that order),
@@ -285,8 +275,6 @@ pub struct Entry {
     /// The count is a lower bound: the engine stopped counting ("100,000+").
     #[serde(skip_serializing_if = "no")]
     pub more: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cells: Option<Vec<f64>>,
     #[serde(skip_serializing_if = "no")]
     pub sensitive: bool,
     /// Deleted at: drawn crossed out (§13.3).
@@ -353,7 +341,6 @@ pub struct Inputs<'a> {
     pub procs: &'a Procs,
     pub home: &'a str,
     pub tmp: &'a str,
-    pub half_life_ns: f64,
     pub trail: usize,
     pub always: bool,
     pub open: bool,
@@ -372,11 +359,6 @@ pub fn since(seq: u64, after: Option<u64>) -> u64 {
         Some(_) => 0,
         None => seq.saturating_sub(1),
     }
-}
-
-fn brightness(t: &Touched, now: i64) -> f64 {
-    let age = (now - t.last).max(0);
-    REST + (1.0 - REST) * (1.0 - age as f64 / FADE_NS as f64).max(0.0)
 }
 
 /// Whether a deleted file's box still shows at `now`.
@@ -413,8 +395,6 @@ struct Build<'a> {
     /// ones crossed out, GONE_NS), inside folded folders in it too (`group`):
     /// each has an entry of its own, right after its folded box's.
     in_box: HashMap<Nid, Vec<Nid>>,
-    /// Each folder's score: its files' that still show (`group`).
-    folder_score: HashMap<Nid, f64>,
     /// The space's touched entries drawn, folded boxes' own aside (`group`).
     touched: Vec<Spot>,
     /// The touched entries this picture doesn't send (`budget`): those the
@@ -451,10 +431,9 @@ impl Build<'_> {
         )
     }
 
-    /// Each touched file's folded box and score, once a picture: the folded
-    /// boxes' touched files and listed folders (each drawn as its own entry
-    /// too), and every folder's score (its files' that still show). A
-    /// folded folder's untouched files are never walked.
+    /// Each touched file's folded box, once a picture: the folded boxes'
+    /// touched files and listed folders (each drawn as its own entry too).
+    /// A folded folder's untouched files are never walked.
     fn group(&mut self) {
         let w = self.w;
         let l = &w.listing;
@@ -481,18 +460,6 @@ impl Build<'_> {
             // (it has none) nor a folded box's own entry.
             if f != ROOT && !(b == f && self.folded(f)) && showing(node.gone, self.now) {
                 self.touched.push(Spot::In(f));
-            }
-            if node.folder {
-                continue;
-            }
-            let Some(t) = node.state.as_deref() else { continue };
-            if showing(node.gone, self.now) {
-                let score = t.score_now(self.now, self.inp.half_life_ns);
-                let mut at = node.parent;
-                while let Some(p) = at {
-                    *self.folder_score.entry(p).or_default() += score;
-                    at = l.nodes[p].parent;
-                }
             }
         }
     }
@@ -617,7 +584,6 @@ impl Build<'_> {
                 if let (Some(t), false) = (node.state.as_deref(), left) {
                     e.did = Some(t.did);
                     e.last = Some(ms(t.last));
-                    e.score = Some(round2(t.score_now(self.now, self.inp.half_life_ns)));
                     e.who = self.who(&t.who);
                 }
                 if !left {
@@ -643,26 +609,19 @@ impl Build<'_> {
                 self.kept_under(k, out);
                 continue;
             }
-            let at = out.len();
             let mut e = Entry { path: path.clone(), folder: true, gone: node.gone.map(ms), why: l.why(k), ..Default::default() };
             // A folder listed (readdir switched on) is read itself (that
             // touch left out: a folder as any other).
-            let mut own = 0.0;
             if let (Some(t), false) = (node.state.as_deref(), left) {
                 e.did = Some(t.did);
                 e.last = Some(ms(t.last));
                 e.who = self.who(&t.who);
-                own = t.score_now(self.now, self.inp.half_life_ns);
             }
             out.push(e);
             if !left {
                 self.paths.insert(Spot::In(k), path);
             }
             self.files(k, out);
-            let score = self.folder_score.get(&k).copied().unwrap_or(0.0) + own;
-            if score > 0.0 {
-                out[at].score = Some(round2(score));
-            }
         }
     }
 
@@ -699,12 +658,9 @@ impl Build<'_> {
 
     /// A folded folder: its count (every file in it, the touched ones
     /// among them; a lower bound when the engine stopped counting, null when
-    /// it didn't count), its own touch only (the folder listed, readdir:
-    /// none of its files'; in the window, as any touch), and its field of
-    /// dots, a dot for every few files
-    /// in name order, lit where one was touched (each touched file's place
-    /// found by counts, not by walking the folder; in a folder whose names
-    /// aren't listed, by a spread of its name). With it, the touched files
+    /// it didn't count) and its own touch only (the folder listed, readdir:
+    /// none of its files'; in the window, as any touch). (Its field of dots,
+    /// `cells`, went with boxes mode: the tree reads none, E10.) With it, the touched files
     /// and listed folders drawn in it that this picture sends, in path
     /// order (a folder's own right after it): each gets an entry of its own
     /// after this one's (`touched_entry`), so no touched file is only
@@ -713,20 +669,7 @@ impl Build<'_> {
         let w = self.w;
         let l = &w.listing;
         let (count, more) = l.count(n);
-        let cells = match count {
-            Some(c) => CELLS.min(c),
-            None => UNCOUNTED_CELLS,
-        };
         let touched = self.in_box.remove(&n).unwrap_or_default();
-        // The box's own dots, as before: lit where its files there now were
-        // touched (every one, those this picture leaves out too).
-        let mut sums = crate::listing::CellSums::default();
-        let placed: Vec<(Option<usize>, Nid)> = touched
-            .iter()
-            .copied()
-            .filter(|&f| !l.nodes[f].folder && l.nodes[f].gone.is_none())
-            .map(|f| (l.cell_in(f, n, cells, &mut sums), f))
-            .collect();
         // Those this picture sends (`budget`), in path order.
         let mut touched: Vec<Nid> = touched.into_iter().filter(|&f| !self.left.contains(&Spot::In(f))).collect();
         touched.sort_by_cached_key(|&f| l.path(f).replace('/', "\0"));
@@ -735,7 +678,7 @@ impl Build<'_> {
         // touches are entries of their own (`touched_entry`), never summed
         // here too (the review of E8, its finding 2). That listing ages like
         // any touch: past ROW_LIFE_AND_HISTORY_NS it isn't sent (its count,
-        // `more`, `why` and dots are), so it names no circle (the review of
+        // `more` and `why` are), so it names no circle (the review of
         // E9, its finding 10: `git status` listing .git at 09:00 kept git's
         // circle in every picture all day). A listing makes no trail step,
         // place or box of a circle's, so nothing else names it.
@@ -743,16 +686,8 @@ impl Build<'_> {
         if let Some(t) = own {
             e.did = Some(t.did);
             e.last = Some(ms(t.last));
-            e.score = Some(round2(t.score_now(self.now, self.inp.half_life_ns)));
             e.who = self.who(&t.who);
         }
-        let mut v = vec![0.0f64; cells];
-        for &(c, f) in &placed {
-            if let (Some(t), Some(c)) = (l.nodes[f].state.as_deref(), c) {
-                v[c] = v[c].max(round2(brightness(t, self.now)));
-            }
-        }
-        e.cells = Some(v);
         self.paths.insert(Spot::In(n), path);
         (e, touched)
     }
@@ -768,8 +703,6 @@ impl Build<'_> {
         if let Some(t) = node.state.as_deref() {
             e.did = Some(t.did);
             e.last = Some(ms(t.last));
-            let below = if node.folder { self.folder_score.get(&f).copied().unwrap_or(0.0) } else { 0.0 };
-            e.score = Some(round2(t.score_now(self.now, self.inp.half_life_ns) + below));
             e.who = self.who(&t.who);
         }
         self.paths.insert(Spot::In(f), path);
@@ -794,7 +727,6 @@ impl Build<'_> {
             if let Some(t) = &f.state {
                 e.did = Some(t.did);
                 e.last = Some(ms(t.last));
-                e.score = Some(round2(t.score_now(self.now, self.inp.half_life_ns)));
                 e.who = self.who(&t.who);
             }
             self.paths.insert(Spot::Out(o), path);
@@ -825,6 +757,13 @@ pub fn unfolded(l: &crate::listing::Listing, unfold: &[String]) -> HashSet<Nid> 
 /// unfolded, listed entry by entry this time instead of folded (`unfolded`);
 /// nothing is kept about them.
 pub fn picture(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> Picture {
+    build(w, inp, now, unfold).0
+}
+
+/// The picture, and what each of its circles' `places` came from (in the
+/// order of `procs`), so a picture built once for its seq (`next
+/// --changes`, changes.rs) gives every caller the places since its own.
+pub fn build(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> (Picture, Vec<PlaceSrc>) {
     let open = unfolded(&w.listing, unfold);
     let mut b = Build {
         w,
@@ -834,7 +773,6 @@ pub fn picture(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> Pictur
         paths: HashMap::new(),
         open,
         in_box: HashMap::new(),
-        folder_score: HashMap::new(),
         touched: Vec::new(),
         left: HashSet::new(),
         files_left: 0,
@@ -858,10 +796,10 @@ pub fn picture(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> Pictur
         })
         .collect();
     let unseen = w.unseen();
-    let procs = procs(&b, w, inp, now);
+    let (procs, srcs) = procs(&b, w, inp, now);
     let sp = &inp.herdr.spaces[w.space];
     let depths = w.listing.depths();
-    Picture {
+    let p = Picture {
         seq: w.seq,
         run: w.run,
         at: ms(now),
@@ -886,6 +824,49 @@ pub fn picture(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> Pictur
         unseen,
         hidden_reads: w.hidden_reads,
         missed: inp.missed.saturating_sub(w.missed_at_open),
+    };
+    (p, srcs)
+}
+
+/// What a circle's `places` are made from: every place it keeps up to the
+/// picture's seq (its stamp; the path the picture sends it by, None for a
+/// file the picture doesn't send; what; when, in ms), and how many places
+/// each of its pictures up to then had. A picture built once for its seq
+/// (changes.rs) keeps it, so each caller gets the places since its own
+/// picture, exactly as a picture built for it then would have.
+#[derive(Debug, Clone, Default)]
+pub struct PlaceSrc {
+    outsider: bool,
+    places: Vec<(u64, Option<String>, What, i64)>,
+    counts: Vec<(u64, u64)>,
+}
+
+impl PlaceSrc {
+    /// The places of the pictures after picture `after` (stamps above it),
+    /// oldest first, touches next to each other on one file as one; and how
+    /// many came before them since then, not kept (`skipped`). None for an
+    /// outsider.
+    pub fn since(&self, after: u64) -> (Vec<(String, What, i64)>, u64) {
+        if self.outsider {
+            return (Vec::new(), 0);
+        }
+        let (mut places, mut listed): (Vec<(String, What, i64)>, u64) = (Vec::new(), 0);
+        for (stamp, path, what, at) in &self.places {
+            if *stamp <= after {
+                continue;
+            }
+            listed += 1;
+            let Some(path) = path else { continue };
+            match places.last_mut() {
+                Some(last) if &last.0 == path => {
+                    last.1 = last.1.and(*what);
+                    last.2 = last.2.max(*at);
+                }
+                _ => places.push((path.clone(), *what, *at)),
+            }
+        }
+        let total: u64 = self.counts.iter().filter(|c| c.0 > after).map(|c| c.1).sum();
+        (places, total.saturating_sub(listed))
     }
 }
 
@@ -895,7 +876,7 @@ pub fn picture(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> Pictur
 /// programs that touched a file, or have a circle below them that did (the
 /// owner's decision 2); its count is those running now or ended in the last
 /// KEEP_NS (decision 3).
-fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> Vec<ProcEntry> {
+fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> (Vec<ProcEntry>, Vec<PlaceSrc>) {
     let ps = inp.procs;
     let mut want: Vec<usize> =
         (0..w.circles.len()).filter(|&c| !w.circles[c].dead && w.circles[c].procs.iter().any(|&p| ps.shown(p, now, KEEP_NS))).collect();
@@ -975,48 +956,48 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> Vec<ProcEntry> {
         files.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.0.cmp(&b.0)));
         files.truncate(PROC_FILES);
         // Its places since the caller's picture, through the files this one
-        // has (as the trail), one a file where they follow each other.
-        let (kept, skipped) = circle.visits.since(since(w.seq, inp.after), w.seq);
-        let mut places: Vec<(String, What, i64)> = Vec::new();
-        for pl in kept {
-            let Some(path) = b.paths.get(&pl.spot) else { continue };
-            match places.last_mut() {
-                Some(last) if &last.0 == path => {
-                    last.1 = last.1.and(pl.what);
-                    last.2 = last.2.max(ms(pl.at));
-                }
-                _ => places.push((path.clone(), pl.what, ms(pl.at))),
-            }
-        }
-        out.push(ProcEntry {
-            id: circle.id.clone(),
-            pid: r.pid,
-            name,
-            argc: rargv.len(),
-            // (The owner, Dec 10 2026: pictures hide NAME=value values too, as execs does.)
-            argv: exec_args(rargv),
-            terminal: term,
-            tab,
-            agent,
-            parent: circle.parent.map(|u| w.circles[u].id.clone()),
-            running,
-            started,
-            ended,
-            // §2's count bubble: the programs it stands for now.
-            count: shown.len(),
-            at: trail.last().map(|s| s.0.clone()),
-            trail: if circle.outsider { Vec::new() } else { trail },
-            read: stats.read,
-            written: stats.written,
-            read_out: stats.read_out,
-            written_out: stats.written_out,
-            last30,
-            files,
-            places: if circle.outsider { Vec::new() } else { places },
-            skipped: if circle.outsider { 0 } else { skipped },
-            outside: circle.outsider,
-        });
+        // has (as the trail), one a file where they follow each other: made
+        // from what it keeps up to this picture (PlaceSrc), as a picture
+        // built once for its seq answers every caller (changes.rs).
+        let (kept, counts) = circle.visits.upto(w.seq);
+        let src = PlaceSrc {
+            outsider: circle.outsider,
+            places: kept.into_iter().map(|pl| (pl.stamp, b.paths.get(&pl.spot).cloned(), pl.what, ms(pl.at))).collect(),
+            counts,
+        };
+        let (places, skipped) = src.since(since(w.seq, inp.after));
+        out.push((
+            ProcEntry {
+                id: circle.id.clone(),
+                pid: r.pid,
+                name,
+                argc: rargv.len(),
+                // (The owner, Dec 10 2026: pictures hide NAME=value values too, as execs does.)
+                argv: exec_args(rargv),
+                terminal: term,
+                tab,
+                agent,
+                parent: circle.parent.map(|u| w.circles[u].id.clone()),
+                running,
+                started,
+                ended,
+                // §2's count bubble: the programs it stands for now.
+                count: shown.len(),
+                at: trail.last().map(|s| s.0.clone()),
+                trail: if circle.outsider { Vec::new() } else { trail },
+                read: stats.read,
+                written: stats.written,
+                read_out: stats.read_out,
+                written_out: stats.written_out,
+                last30,
+                files,
+                places,
+                skipped,
+                outside: circle.outsider,
+            },
+            src,
+        ));
     }
-    out.sort_by(|a, b| a.started.cmp(&b.started).then_with(|| a.id.cmp(&b.id)));
-    out
+    out.sort_by(|a, b| a.0.started.cmp(&b.0.started).then_with(|| a.0.id.cmp(&b.0.id)));
+    out.into_iter().unzip()
 }

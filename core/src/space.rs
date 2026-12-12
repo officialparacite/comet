@@ -286,14 +286,15 @@ impl Visits {
         }
     }
 
-    /// The places pictures after `after` up to `upto` have (stamps
-    /// `after+1..=upto`), oldest first, and how many came before them in
-    /// those pictures that aren't kept.
-    pub fn since(&self, after: u64, upto: u64) -> (Vec<&Place>, u64) {
-        let fits = |s: u64| s > after && s <= upto;
-        let list: Vec<&Place> = self.list.iter().filter(|p| fits(p.stamp)).collect();
-        let total: u64 = self.counts.iter().filter(|c| fits(c.0)).map(|c| c.1).sum();
-        (list.clone(), total.saturating_sub(list.len() as u64))
+    /// The places pictures up to `upto` have, oldest first, and how many
+    /// places each of those pictures had, (stamp, places) by stamp: the
+    /// places of the pictures after any `after` up to `upto` are those with
+    /// a stamp above it, and how many came before them in those pictures
+    /// that aren't kept the counts' sum less them (picture.rs PlaceSrc).
+    pub fn upto(&self, upto: u64) -> (Vec<&Place>, Vec<(u64, u64)>) {
+        let list = self.list.iter().filter(|p| p.stamp <= upto).collect();
+        let counts = self.counts.iter().copied().filter(|c| c.0 <= upto).collect();
+        (list, counts)
     }
 
     /// Takes the places process `p` made (it moves to another circle).
@@ -557,6 +558,13 @@ pub struct Watched {
     pub run: Option<u64>,
     bumped: Option<i64>,
     dirty: bool,
+    /// What its pictures carry from outside it, as Engine::look gave it at
+    /// the last tick (a change there counts a new seq: E10c).
+    pub look: u64,
+    /// Its pictures of what changed (`next --changes`, changes.rs): one
+    /// series a `--unfold` list, each let go when no call asked for it in
+    /// changes::UNASKED_NS (`maintain`).
+    pub series: Vec<crate::changes::Series>,
 }
 
 impl Watched {
@@ -586,6 +594,8 @@ impl Watched {
             run: None,
             bumped: None,
             dirty: true,
+            look: 0,
+            series: Vec::new(),
         };
         w.mark_under(crate::listing::ROOT, sensitive);
         w
@@ -662,6 +672,20 @@ impl Watched {
                 self.bumped = Some(slot);
                 self.dirty = false;
             }
+        }
+    }
+
+    /// Counts what changed now, in a slot that counted already too: a
+    /// space just closed (serve.rs answer_closed, through Engine::count_now,
+    /// which looks at what its pictures carry first), so the `next
+    /// --changes` callers waiting on it get a picture saying so at once
+    /// (their seq's picture, built once, said it was open). Nothing
+    /// changed: nothing.
+    pub fn count_now(&mut self, now: i64) {
+        if self.dirty {
+            self.seq += 1;
+            self.bumped = Some(now.div_euclid(SEQ_NS));
+            self.dirty = false;
         }
     }
 
@@ -1591,9 +1615,11 @@ impl Watched {
     /// Keeps the record bounded, every few seconds while it runs: processes
     /// that ended long ago leave their circles (each circle keeps its newest
     /// as its record), circles nothing points at any more are let go, and so
-    /// are deleted boxes no longer drawn, outside files past OUT_CAP and
-    /// alerts past ALERTS_CAP. Returns the processes it still holds.
+    /// are deleted boxes no longer drawn, outside files past OUT_CAP,
+    /// alerts past ALERTS_CAP and series no call asks for. Returns the
+    /// processes it still holds.
     pub fn maintain(&mut self, procs: &Procs, now: i64) -> HashSet<Pidx> {
+        self.let_go_series(now);
         self.forget_aways(now, None);
         self.trim_circles(procs, now);
         self.sweep_circles(procs, now);
@@ -1609,11 +1635,31 @@ impl Watched {
         if self.alerts.len() > ALERTS_CAP {
             let drop = self.alerts.len() - ALERTS_CAP;
             self.alerts.drain(..drop);
+            // Its pictures' alerts (and maybe unseen) changed (E10c).
+            self.dirty = true;
         }
         let mut held: HashSet<Pidx> = self.pcircle.keys().copied().collect();
         held.extend(self.shares.keys().copied());
         held.extend(self.away.iter().map(|a| a.by));
         held
+    }
+
+    /// Lets go of the series no call asked for in changes::UNASKED_NS (an
+    /// always-on space whose monitor closed keeps its record, not them).
+    /// One whose newest picture is of the record's seq makes the seq move
+    /// on: no series builds that picture again, so a caller still holding
+    /// it gets a whole picture, never changes against another series' `v`.
+    /// The others keep their window only (changes.rs `trim`).
+    fn let_go_series(&mut self, now: i64) {
+        let unasked = |s: &crate::changes::Series| now - s.asked > crate::changes::UNASKED_NS;
+        if self.series.iter().any(|s| unasked(s) && s.seq() == Some(self.seq)) {
+            self.changed();
+        }
+        self.series.retain(|s| !unasked(s));
+        // The others' window moves on in a quiet space too (changes.rs trim).
+        for s in &mut self.series {
+            s.trim(now);
+        }
     }
 
     pub fn sizes(&self) -> Sizes {
