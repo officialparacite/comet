@@ -37,7 +37,7 @@ export const SLIDE_LET_MS = 160;
 // A wheel's line (a mouse wheel's notch, in px).
 export const WHEEL_PX = 1;
 // The rows built around the view: this many views above and below it (rebuilt when the scroll leaves them).
-export const BUILT_VIEWS = 1;
+export const BUILT_VIEWS = 1, BUILT_MOST = 700;
 // The process strip: one dot per live process, this far apart, under its count (s32 proc_strip_at).
 export const DOT_STEP = 24, DOT_TOP = 72, DOT_R = 5.5, HALO_R = 11;
 
@@ -144,6 +144,8 @@ export class List {
       this.pocketS = Math.min(Math.max(0, this.pocketS), pocketMost(E.length, G));
       this.P.move = this.rowMove;
       this.placed = placed; this.moved = false;
+      // ((MOTION, item 4) New places under a still pointer: what's under it found again once these are drawn.)
+      if (this.ptr) this.rehitWant = true;
     }
     // ((P4) A row that came in or left since the places before: rowmove.js, read by treedraw's listRows and listMeters
     // through P.move; stepped once a set of places, and only once the flow has taken this layout (places made inside the
@@ -153,7 +155,9 @@ export class List {
       this.moved = true;
       const sid = L?.mode === "tree" ? L.spaceId ?? null : undefined, same = sid !== undefined && this.moveSpace === sid;
       this.moveSpace = sid;
-      this.rowMove.take(this.placed ?? [], this.P, Date.now(), same);
+      // ((MOTION) The rows around what's on screen: a row going out of them goes at once, and nothing waits for it.)
+      const s = this.scroll.s, vh = G.tree.h;
+      this.rowMove.take(this.placed ?? [], this.P, Date.now(), same, { y0: s - vh, y1: s + 2 * vh });
     }
     return this.P;
   }
@@ -251,7 +255,8 @@ export class List {
     const out = !B || s < B.y0 || s + G.tree.h > B.y1;
     const part = this.m.mapPart, key = { key: this.m.pk };
     this.m.map?.set_props(key);
-    if (out) part?.world?.set_props(key);
+    // ((MOTION) The list's move due: the rows drawn with their meters, so both start their springs in one frame.)
+    if (out || this.rowMove.dueNow(Date.now())) part?.world?.set_props(key);
     // (The meters' view every time: its layer's top, the pinned `/`'s shade.)
     part?.meters?.set_props(key);
     part?.tails?.set_props(key); part?.circles?.set_props(key); part?.light?.set_props(key);
@@ -259,10 +264,11 @@ export class List {
   }
   redraw(_cx) { this.m.map?.set_props({ key: this.m.pk }); }
   /** The rows the world builds now: those whose slot is within BUILT_VIEWS views of the view ({y0, y1} in the list's px),
-   * kept to tell when the scroll leaves them. */
+   * ((MOTION, item 2) at most BUILT_MOST px above and below: a tall narrow pane built 221 rows for its 74 on screen, 9 of
+   * its 11 ms in Herdr's engine), kept to tell when the scroll leaves them. */
   window() {
-    const G = this.geo(), s = this.scroll.s, h = G.tree.h;
-    this.built = { y0: Math.max(0, s - BUILT_VIEWS * h), y1: s + (1 + BUILT_VIEWS) * h };
+    const G = this.geo(), s = this.scroll.s, h = G.tree.h, m = Math.min(BUILT_VIEWS * h, BUILT_MOST);
+    this.built = { y0: Math.max(0, s - m), y1: s + h + m };
     return this.built;
   }
 
@@ -288,6 +294,7 @@ export class List {
     this.pocketS = Math.min(most, Math.max(0, was - (Number(dy) || 0)));
     if (this.pocketS === was) return false;
     this.m.mapPart?.meters?.set_props({ key: this.m.pk });
+    if (this.rowMove.dueNow(Date.now())) this.m.mapPart?.world?.set_props({ key: this.m.pk });
     this.rehit(cx);
     return true;
   }
@@ -339,6 +346,14 @@ export class List {
     return p.y <= T.y + P.height - (G.scroll ?? 0);
   }
   left(cx) { this.ptr = null; this.rehit(cx); }
+  // ((MOTION, item 4) What's under a still pointer found again at T (one timer: the soonest asked).)
+  rehitAt(t, cx) {
+    if (!cx?.timer || this.m.closed) return;
+    const now = Date.now();
+    if (this.rehitTask) { if (t >= this.rehitTime - 1) return; this.rehitTask.cancel?.(); }
+    this.rehitTime = t;
+    this.rehitTask = cx.timer.after(Math.max(0, Math.ceil(t - now)), cx => { this.rehitTask = null; if (!this.m.closed && this.ptr) this.rehit(cx); });
+  }
   // The row under the pointer: its hover told to the monitor (its words on the hint line, pointing), its light and pill.
   // ((R2F-b) An entry of a busy row's hover list: told as its busy row (the tree holds still, the folder's processes
   // light), with the entry's own words on the hint line and its own pill; moving from entry to entry tells only the new
@@ -442,17 +457,21 @@ export class List {
   }
   // ((P4) One timer at most: the rows and their meters drawn again when rowmove.js says (a new row given its fade a
   // render after it was first drawn, a leaving row dropped at its end); none when nothing comes or goes.)
+  // ((MOTION) Asked for by every view that draws the rows (main.js listWorld, listMetersNow: a set of places taken there
+  // sets the list's move); a sooner need than the timer set (a move due before it) takes its place.)
   moveNext(cx) {
-    if (this.moveWait || !cx?.timer || this.m.closed) return;
-    const ms = this.rowMove.next(Date.now());
+    if (!cx?.timer || this.m.closed) return;
+    if (this.rehitWant) { this.rehitWant = false; if (this.ptr) this.rehitAt(Date.now(), cx); }
+    const now = Date.now(), ms = this.rowMove.next(now);
     if (ms == null) return;
-    this.moveWait = true;
-    cx.timer.after(ms, cx => {
-      this.moveWait = false;
+    if (this.moveTask) { if (now + ms >= this.moveAt - 1) return; this.moveTask.cancel?.(); }
+    this.moveAt = now + ms;
+    this.moveTask = cx.timer.after(ms, cx => {
+      this.moveTask = null;
       if (this.m.closed) return;
       const key = { key: this.m.pk }, part = this.m.mapPart;
+      // (Their renders ask for the next one: none while the rows aren't drawn.)
       part?.world?.set_props(key); part?.meters?.set_props(key);
-      this.moveNext(cx);
     });
   }
   glideNext(cx) {

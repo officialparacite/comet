@@ -128,8 +128,8 @@
  [
   "LF22 a meter without its life",
   "treedraw.js",
-  "    kids.push(el.child(lifeEl(r.key, lifeOf(r, lu), null, null, bar => bar.rounded(hh / 2).bg(color))));\n  }\n  return div().id(\"tree-meters\").absolute().left(0).top(0).w(G.w)",
-  "    kids.push(el.bg(color));\n  }\n  return div().id(\"tree-meters\").absolute().left(0).top(0).w(G.w)"
+  "    kids.push(el.child(lifeEl(r.key, lifeOf(r, lu), null, null, bar => bar.rounded(hh / 2).bg(color))));\n  }\n  ui.was?.set(\"@ids\", ids);",
+  "    kids.push(el.bg(color));\n  }\n  ui.was?.set(\"@ids\", ids);"
  ],
  [
   "LF23 the rows without their life's moments",
@@ -140,8 +140,8 @@
  [
   "LF24 the meters without their life's moments",
   "treedraw.js",
-  "lifeEl(r.key, lifeOf(r, lu), null, null, bar => bar.rounded(hh / 2).bg(color))));\n  }\n  return div().id(\"tree-meters\").absolute().left(0).top(0).w(G.w)",
-  "lifeEl(r.key, lifeOf(r, null), null, null, bar => bar.rounded(hh / 2).bg(color))));\n  }\n  return div().id(\"tree-meters\").absolute().left(0).top(0).w(G.w)"
+  "lifeEl(r.key, lifeOf(r, lu), null, null, bar => bar.rounded(hh / 2).bg(color))));\n  }\n  ui.was?.set(\"@ids\", ids);",
+  "lifeEl(r.key, lifeOf(r, null), null, null, bar => bar.rounded(hh / 2).bg(color))));\n  }\n  ui.was?.set(\"@ids\", ids);"
  ],
  [
   "LF25 the guides inside the life div",
@@ -215,5 +215,4 @@
   "    if (this.filters.last?.decaying && (this.L?.rows ?? []).some(r => lives(r) && r.ticks > 0)) return true;\n",
   ""
  ]
-
 ]

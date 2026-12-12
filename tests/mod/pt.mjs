@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { world, S, op, opv, paintOf, loadMod, showRow } from "./harness.mjs";
+import { world, S, op, opv, paintOf, loadMod, showRow, modFile } from "./harness.mjs";
 import { big } from "./pictures.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -126,7 +126,11 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   const rowA = k => opv(w.byId(`row:${k}`), "opacity"), trans = id => op(w.byId(id), "transition");
   // ((M5) L2's list builds the rows near its view (E8's scene is taller than it): every row drawn.)
   const drawnRows = m.L.rows.filter(r => w.byId(`row:${r.key}`));
-  assert(drawnRows.length > 10 && drawnRows.every(r => rowA(r.key) === 1 && trans(r.id)?.[1] === "opacity" && trans(r.id)?.[2]?.duration === POINT_MS), `every row drawn at 1 with its fade ready (a change of it eases): ${drawnRows.length}`);
+  // ((MOTION) A row still coming in (rowmove.js: its fade in, ENTER_MS, waiting for the rows below to make room) has that
+  // fade instead: a change of it eases too.)
+  const { ENTER_MS } = await import(modFile("rowmove"));
+  const fadeMs = r => m.list.rowMove.enter.has(r.key) ? ENTER_MS : POINT_MS;
+  assert(drawnRows.length > 10 && drawnRows.every(r => rowA(r.key) === 1 && trans(r.id)?.[1] === "opacity" && trans(r.id)?.[2]?.duration === fadeMs(r)), `every row drawn at 1 with its fade ready (a change of it eases): ${drawnRows.length}`);
   await w.hover(`insp-proc:${KIRO}`);
   await w.frame(50);
   await w.hover(`insp-proc:${KIRO}`, false);
@@ -147,7 +151,7 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   // ((M5) E8's scene: .git's row (a busy fold or out of the list's view) checked when drawn.)
   // ((R2F-c) E9: target has no touch of its own, its files do: it is on the way to rustc's rows (UP).)
   assert(want.ups.has("target") && [...want.rows].some(k => k.startsWith("target/")) && (!w.byId("row:.git") || rowA(".git") === FADED), "kiro, passed over on the way, lit nothing: rustc's rows lit (target/ on their way), .git faded");
-  for (const r of m.L.rows.filter(r => r.meter > 0)) { const id = w.ids(x => x.startsWith(`meter:row:${r.key}~`))[0]; if (id) assert(near(opv(w.byId(id), "opacity"), 0.85 * (r.sens || want.rows.has(r.key) ? 1 : want.ups.has(r.key) ? UP : FADED)) && trans(id)?.[2]?.duration === POINT_MS, `meter of ${r.key} with its row`); }
+  for (const r of m.L.rows.filter(r => r.meter > 0)) { const id = w.ids(x => x.startsWith(`meter:row:${r.key}~`))[0]; if (id) assert(near(opv(w.byId(id), "opacity"), 0.85 * (r.sens || want.rows.has(r.key) ? 1 : want.ups.has(r.key) ? UP : FADED)) && trans(id)?.[2]?.duration === fadeMs(r), `meter of ${r.key} with its row`); }
   // (The lists are windowed: the rows drawn.)
   const drawnF = m.F.rows.filter(f => w.byId(`files-row:${f.path}`)), drawnP = m.D.procs.filter(p => w.byId(`insp-proc:${p.id}`));
   assert(drawnF.length >= 8 && drawnP.length >= 8, `rows drawn in both lists (${drawnF.length}, ${drawnP.length})`);
@@ -172,7 +176,8 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   // Leaving: everything eases back.
   await w.hover(`insp-proc:${RUSTC}`, false);
   await w.frame(POINT_DWELL_MS + 5);
-  assert(m.L.rows.filter(r => w.byId(`row:${r.key}`)).every(r => rowA(r.key) === 1) && drawnP.every(p => opv(w.byId(`insp-proc:${p.id}`), "opacity") === 1), "left: rows and comet rows back at 1 (natively eased)");
+  // ((MOTION) Rows still coming in (rowmove.js: at 0 until the list has made room for them) are the motion's, as in fp2.)
+  assert(m.L.rows.filter(r => w.byId(`row:${r.key}`) && !m.list.rowMove.enter.has(r.key)).every(r => rowA(r.key) === 1) && drawnP.every(p => opv(w.byId(`insp-proc:${p.id}`), "opacity") === 1), "left: rows and comet rows back at 1 (natively eased)");
   const back = [];
   for (let k = 0; k < 30; k++) { await w.frame(16); back.push(Math.max(...paintO(other)) / base(other)); }
   // ((F2, round 2: re-aimed) A cable lives REST_MS after its process's last touch (FXJ's travel kept it REST_MS after
@@ -393,8 +398,10 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   assert(!m.holds.tree && !m.L.held && m.L === m.treeReal && ["NEWS.md", "ZETA.md", "OMEGA.md"].every(k => m.L.row.has(k)) && (!m.L.row.has("DESIGN.md") || m.L.row.get("DESIGN.md").gray), "let go: the tree as it is now (DESIGN.md at most gray: fold back)");
   // ((R2F-c) In round 2's tree $TMPDIR is above the space's rows (the space sits in it): a row below the new ones moves,
   // on the file list (L2's places: T2's own y isn't where round 2b draws a row).)
-  // ((P4) With rows coming in the layout moves a render on (rowmove.js: LATER_MS), every row at once.)
-  await w.frame(70);
+  // ((P4) With rows coming in the layout moves a render on (rowmove.js: LATER_MS), every row at once.) ((MOTION) After the
+  // rows going (DESIGN.md out of order as it turns gray) have faded out where they were: LEAVE_MS.)
+  const { LEAVE_MS } = await import(modFile("rowmove"));
+  await w.frame(70 + LEAVE_MS);
   const iN = m.L.rows.findIndex(r => r.key === "NEWS.md"), mv = m.L.rows.slice(iN + 1).find(r => y1.has(r.key) && w.byId(`row:${r.key}`))?.key;
   assert(mv && yAt(mv) > y1p.get(mv) && close(opv(w.byId(`row:${mv}`), "top"), yAt(mv)) && op(w.byId(`row:${mv}`), "spring")?.[1] === "top", `the rows below moved to their new places (gliding on their springs): ${mv}`);
   noErrors(w);

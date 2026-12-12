@@ -79,7 +79,7 @@ class Motion {
     });
     for (const id of [...this.el.keys()]) if (!seen.has(id)) this.el.delete(id);
   }
-  at(t) { return [...this.el.values()].map(m => ({ id: m.id, key: m.id.slice(4), z: m.z, y: this.topAt(m.top, t), h: m.h, o: this.opAt(m.op, t), to: m.op.to, name: m.name })); }
+  at(t) { return [...this.el.values()].map(m => ({ id: m.id, key: m.id.slice(4), z: m.z, y: this.topAt(m.top, t), h: m.h, o: this.opAt(m.op, t), to: m.op.to, name: m.name, v: this.speedAt(m.top, t) / 1000, goal: m.top.to })); }
 }
 // The list's rows as drawn: tree-rows' row elements.
 const rowEls = w => kidsOf(w.byId("tree-rows")).filter(n => (S.idOf(n) ?? "").startsWith("row:"));
@@ -132,14 +132,20 @@ function overlaps(rows, anchor, back) {
 // The change from layout A to B: the rows coming in and leaving.
 const backOf = (A, B) => { const a = new Set((A?.rows ?? []).map(r => r.key)), b = new Set((B?.rows ?? []).map(r => r.key)), s = movedOf(A, B);
   for (const k of a) if (!b.has(k)) s.add(k); for (const k of b) if (!a.has(k)) s.add(k); return s; };
-// The holes in the list down to the space row at T: a gap over three rows between rows showing (opacity over 0.02), above
-// the space row's top as drawn (or the viewport's bottom). (The fine burst's collapse was 22 rows; a ripple's waves opening
-// the list one after another leave up to two rows open for a frame or two while their rows start out at 0.)
-function holes(rows, spaceKey, bottom, rowH) {
-  const sp = rows.find(r => r.key === spaceKey), end = Math.min(bottom, sp ? sp.y : bottom), vis = rows.filter(r => r.o > 0.02 && r.y < end).sort((a, b) => a.y - b.y), out = [];
+// The holes in the list down to the space row at T: a gap over three rows between rows showing (opacity over 0.02) or
+// given their fade in, above the space row's top as drawn (or the viewport's bottom), that nothing closes: the row under
+// it still, on its place. (The fine burst's collapse was 22 rows standing open; a ripple's waves opening the list one
+// after another leave up to two rows open for a frame or two while their rows start out at 0.) ((MOTION) Rows going
+// fade out in place before the rows below glide up, and rows coming in fade in once the rows below have made room: a
+// gap that the rows under it are closing (or opening for rows about to show) is the motion, not a hole.)
+const still = r => !(Math.abs(r.v ?? 0) > 0.02) && !(Math.abs((r.goal ?? r.y) - r.y) > 0.5);
+// (MOTION: "over three rows" counts rows missing: three rows' pitch plus the gap between two boxes, as motion.mjs.)
+function holes(rows, spaceKey, bottom, rowH, boxH = rowH) {
+  const sp = rows.find(r => r.key === spaceKey), end = Math.min(bottom, sp ? sp.y : bottom), vis = rows.filter(r => (r.o > 0.02 || r.to > 0.5) && r.y < end).sort((a, b) => a.y - b.y), out = [];
+  const most = 3 * rowH + (rowH - boxH) + 1;
   let reach = vis.length ? vis[0].y : end;
-  for (const r of vis) { if (r.y - reach > 3 * rowH) out.push(`${Math.round(r.y - reach)} px above ${r.key || "(space)"}`); reach = Math.max(reach, r.y + r.h); }
-  if (sp && sp.y < bottom && end - reach > 3 * rowH) out.push(`${Math.round(end - reach)} px above the space row`);
+  for (const r of vis) { if (r.y - reach > most && still(r)) out.push(`${Math.round(r.y - reach)} px above ${r.key || "(space)"}`); reach = Math.max(reach, r.y + r.h); }
+  if (sp && sp.y < bottom && end - reach > most && still(sp)) out.push(`${Math.round(end - reach)} px above the space row`);
   return out;
 }
 const spaceKeyOf = L => (L?.rows ?? []).find(r => r.space != null && !r.pinned)?.key;
@@ -174,7 +180,7 @@ if (on()) {
     assert.equal(bad.length, 0, `${what}: rows drawn over each other (${bad.length}): ${bad.slice(0, 3).join("; ")}`);
     noErrors(w);
   }
-  pass("(P4, item 1) no row is ever drawn over another: rows coming in unfold from under the row above them and leaving rows fold back under it, the rest gliding with them (Herdr's motion modelled every 8 ms)");
+  pass("(P4, item 1; MOTION) no row is ever drawn over another: rows going fade out in place, the rest glide, rows coming in fade in at their places (Herdr's motion modelled every 8 ms)");
 }
 
 // ---- 2. (item 2, the fine burst at 15.24) the tree never collapses: `/` and the space row stay in every layout, and
@@ -184,16 +190,17 @@ if (on()) {
   assert(hasRoots(m.L), "at the start: `/` and one space row");
   w.core.push(sceneB());
   await w.frame(1);
-  await w.frame(1200);
+  // ((MOTION) Frames as the app draws them, so B's rows have shown before C comes.)
+  for (let i = 0; i < 80; i++) await w.frame(16);
   assert(hasRoots(m.L), "with $TMPDIR's rows: `/` and one space row");
   const G = m.list.geo(), bad = [], key = spaceKeyOf(m.L);
   await watch(w, () => w.core.push(sceneC()), 900, (rows, t, A, B) => {
     assert(hasRoots(B), `${t} ms: \`/\` and one space row`);
-    for (const x of holes(rows, key, G.tree.h, G.rowH)) bad.push(`${t} ms: ${x}`);
+    for (const x of holes(rows, key, G.tree.h, G.rowH, G.boxH)) bad.push(`${t} ms: ${x}`);
   });
   assert.equal(bad.length, 0, `a hole in the list above the space row (${bad.length}): ${bad.slice(0, 3).join("; ")}`);
   noErrors(w);
-  pass("(P4, item 2) `/` and the space row stay in every layout, and no hole opens above the space row while rows leave above it and come in below (the rows leaving fold up with the list)");
+  pass("(P4, item 2) `/` and the space row stay in every layout, and no hole stands open above the space row while rows leave above it and come in below (the rows below close the gap the rows going leave)");
 }
 
 // ---- 1b. (items 1 and 2 on the round 2 reel: the pictures the rig's fine run took at 13.5, 14.3 and 14.7 s) $TMPDIR/
@@ -226,7 +233,7 @@ if (on()) {
         if (process.env.P4_DBG && i === 142 && t <= 240 && t % 16 === 0) console.log(t, rows.filter(r => /^(~|\$TMPDIR|\$TMPDIR\/rift-(gone|test|real)[^/]*)$/.test(r.key)).map(r => `${r.key.slice(-14)}@${Math.round(r.y)}/o${r.o.toFixed(2)}`).join(" "));
         assert(hasRoots(B), `picture ${i}, ${t} ms: \`/\` and one space row`);
         for (const x of overlaps(rows, anchorsOf(A, B), backOf(A, B))) bad.push(`${t} ms: ${x}`);
-        for (const x of holes(rows, key, G.tree.h, G.rowH)) bad.push(`${t} ms: ${x}`);
+        for (const x of holes(rows, key, G.tree.h, G.rowH, G.boxH)) bad.push(`${t} ms: ${x}`);
       });
       assert.equal(bad.length, 0, `picture ${i}: rows over each other or a hole (${bad.length}): ${bad.slice(0, 3).join("; ")}`);
       noErrors(w);

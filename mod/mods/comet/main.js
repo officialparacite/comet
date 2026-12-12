@@ -84,6 +84,9 @@ import { alpha } from "./look.js";
 import { chipCounts, FLASH_MS, ROWLIFE_KEY, ROWLIFE_STEPS, rowLifeOf as stepLifeOf, lifeWords, stepOf, rowLifeStepper } from "./chips.js";
 // (C2) The chip flash's second draw, a frame after its rise (the fade then runs natively).
 const CHIP_FRAME_MS = 34;
+// ((MOTION, item 4) The kind chips' hover ids (the top bar's, the files strip's) and how long their words stay with no
+// pointer move over comet: main.js chipWatch.)
+const CHIP_HOVER = /^(top|strip)-kind:/, CHIP_REST_MS = 5000;
 import { joinPics, joinMark, pollIds } from "./join.js";
 import { presetsFor, sameIn } from "./settings.js";
 // ((H2, round 2) History per view, the Inspectors' halves, the moment column, the 🧹.)
@@ -2488,6 +2491,7 @@ export class Monitor {
     const top = this.topHover(), drop = Boolean(this.note && top && this.note.on !== top.el);
     if (drop) this.note = null;
     this.showHint(drop);
+    if (on && CHIP_HOVER.test(el)) this.chipWatch(cx);
     // ((PT) Pointing: a part held at once, what's pointed at a rest later: pointHover.)
     this.pointHover(it, el, on, cx);
     // ((H2) A history half under the pointer holds still (its order kept, new entries waiting), let go as it leaves.)
@@ -2497,6 +2501,20 @@ export class Monitor {
     this.lifeHover(cx);
   }
   topHover() { return this.hovers.reduce((a, h) => !a || h.depth >= a.depth ? h : a, null); }
+  // ((MOTION, item 4) A chip's words go when the pointer has left comet: GPUI tells no part the pointer went when it leaves
+  // the window (its hover events come with moves; VR-PC1 saw a chip's words stay 12 s after the pointer was taken off
+  // the window). While a chip is under the pointer, one timer: no move over comet for CHIP_REST_MS, its entry goes.)
+  chipWatch(cx, ms = CHIP_REST_MS) {
+    if (this.chipTask || !cx?.timer || this.closed) return;
+    this.chipTask = cx.timer.after(ms, cx => {
+      this.chipTask = null;
+      if (this.closed || !this.hovers.some(h => CHIP_HOVER.test(h.el))) return;
+      const idle = Date.now() - (this.movedAt ?? -Infinity);
+      if (idle < CHIP_REST_MS - 1) { this.chipWatch(cx, CHIP_REST_MS - idle); return; }
+      this.hovers = this.hovers.filter(h => !CHIP_HOVER.test(h.el));
+      this.showHint(false);
+    });
+  }
   // (F3, the owner: "when I hover on the list from the inspector. It should focus on the file/folder and prioritize that
   // over the recent one") A row of the Inspector's lists that names a place (a picked comet's file, a comet-list row's
   // current file) under the pointer: PLACE_DWELL_MS later, still there, the place is brought into the part of the map in
@@ -2597,7 +2615,12 @@ export class Monitor {
   showHint(force) {
     const top = this.topHover();
     // ((FK) The pointer on nothing while the Look menu is open: the mouse ways, as with no menu.)
-    const H = top ? this.hintOf(top.it) : null, key = JSON.stringify(H);
+    let H = top ? this.hintOf(top.it) : null;
+    // ((MOTION, item 4) A files row the pointer rests on (the pointing part's: lit, the rest dimmed) says its full name
+    // even when no hover entry names it (VR-PC1: the row lit, the hint bar on its idle words), as a tree row does.)
+    const P = this.pointing?.P;
+    if (!H && P?.kind === "file" && P.ref != null && this.treeOn() && (this.F?.rows ?? []).some(r => r.path === P.ref)) H = this.filesHint({ kind: "files-row", path: P.ref });
+    const key = JSON.stringify(H);
     if (!force && key === this.hintKey) return;
     this.hintKey = key;
     this.H = H;
@@ -2782,13 +2805,17 @@ export class Monitor {
   // The world in tree mode: the rows at the list's places, those around the view (list.js window()).
   listWorld(cx) {
     const P = this.list.places();
-    return listRows(this.L, this.list.geo(), P, { sel: this.sel, fade: this.fadeHook(), waits: this.rowWaits(), was: this.rowsWas ??= new Map(), see: this.see.nodes,
+    const el = listRows(this.L, this.list.geo(), P, { sel: this.sel, fade: this.fadeHook(), waits: this.rowWaits(), was: this.rowsWas ??= new Map(), see: this.see.nodes,
       life: this.lifeUi("rows", cx), built: this.list.window(), pinned: this.list.pinned(), kinds: r => this.list.kindsOf(r) });
+    // ((MOTION) The rows' motion's next render, once this one has drawn it (a set of places taken here sets a move).)
+    this.list.moveNext(cx);
+    return el;
   }
   listMetersNow(cx) {
     const P = this.list.places(), fade = this.fadeHook(), life = this.lifeUi("meters", cx);
     const meters = listMeters(this.L, this.list.geo(), P, { fade, waits: this.rowWaits(), was: this.metersWas ??= new Map(), life,
       built: this.list.built ?? this.list.window(), pinned: this.list.pinned() });
+    this.list.moveNext(cx);
     // (The meters in their scrolling layer, and the pinned `/` with its pointing level and life: list.js metersEl.)
     return this.list.metersEl(meters, { fade, life });
   }
@@ -4697,7 +4724,8 @@ export class Monitor {
       .on_mouse_down("left", (_e, cx) => { if (this.menu && !this.keepMenu) this.closeMenu(cx); if (this.look && !this.keepMenu) this.closeLook(cx); this.keepMenu = false; this.claim(cx); })
       .on_size_change((size, cx) => this.sized(size, cx));
     // (A pane takes the keyboard only when clicked: a pointer passing over it leaves it with the terminal.)
-    if (!pane) root = root.on_mouse_move((_e, cx) => this.claim(cx));
+    // ((MOTION, item 4) Every pointer move over comet marked: a chip's words go once there's been none for CHIP_REST_MS.)
+    root = root.on_mouse_move((_e, cx) => { this.movedAt = Date.now(); if (!pane) this.claim(cx); });
     if (heap) root = root.on_window_mouse_move((e, cx) => this.heapMove(e, cx)).on_window_mouse_up("left", (e, cx) => this.heapUp(e, cx));
     const ch = this.chrome(), body = h_flex().id("comet-body").relative().flex_1().min_h(0).w_full().overflow_hidden().px(ch.x).py(ch.y)
       .on_mouse_down("left", (_e, cx) => this.press(cx)).child(col);

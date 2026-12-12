@@ -24,7 +24,7 @@
  ["R1-5 its rows' layer jumps (no spring)", "treedraw.js", ".top(-s).spring(\"top\", POCKET_SPRING).w(K.w)", ".top(-s).w(K.w)"],
  ["R1-6 the bar half the box whatever the entries", "screen.js", "Math.max(POCKET_BAR_LEAST * G.text, room * POCKET_ROWS / n)", "Math.max(POCKET_BAR_LEAST * G.text, room / 2)"],
  ["R1-7 the bar stays at the top", "screen.js", "at = most > 0 ? Math.min(1, Math.max(0, s / most)) : 0;", "at = 0;"],
- ["R1-8 the list's view not drawn again on a wheel", "list.js", "    this.m.mapPart?.meters?.set_props({ key: this.m.pk });\n    this.rehit(cx);\n    return true;", "    this.rehit(cx);\n    return true;"],
+ ["R1-8 the list's view not drawn again on a wheel", "list.js", "    this.m.mapPart?.meters?.set_props({ key: this.m.pk });\n    if (this.rowMove.dueNow(Date.now())) this.m.mapPart?.world?.set_props({ key: this.m.pk });\n    this.rehit(cx);\n    return true;", "    if (this.rowMove.dueNow(Date.now())) this.m.mapPart?.world?.set_props({ key: this.m.pk });\n    this.rehit(cx);\n    return true;"],
  ["R1-10 a bar with 12 entries or fewer", "screen.js", "if (!B || !(n > POCKET_ROWS)) return null;", "if (!B) return null;"],
  ["R2-1 the Inspector columns jump", "list.js", "glided(div().id(id).absolute().left(b.x).top(b.y).w(b.w).h(b.h), G.glides, \"left\", \"width\", \"height\")", "div().id(id).absolute().left(b.x).top(b.y).w(b.w).h(b.h)"],
  ["R2-2 rows jump", "treedraw.js", "  if (V.glide) el = el.spring(\"left\", GLIDE_SPRING).spring(\"width\", GLIDE_SPRING);", ""],

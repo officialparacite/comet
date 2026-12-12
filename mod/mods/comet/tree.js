@@ -771,7 +771,12 @@ export function treeLayout(pic, o = {}) {
     // sensitive one red, `/` and a space's row as item 2 draws them.)
     const past = whole && !live && !allHeld && !sens && !sensIn && !always && be != null && lastOf(be) !== null;
     const off = (!isLit && !sens) || past;
-    return { by: off ? null : pr?.id ?? null, color: off ? null : sens || sensIn ? RED : pr ? procColor(pr) : null, sensIn, did: off ? null : be?.did ?? null, gone: past ? null : be?.gone ?? null, sens,
+    // ((MOTION, item 3) Deleted is a row's own: the newest of its own entries says it, never a file below it (VR-PC1: `/`
+    // and `$TMPDIR/` read deleted from 14.9 s to past 20 s, the temp repos' rm under them being their newest touch); `/`
+    // and a space's row never are.)
+    let own = null;
+    if (!always && !past) for (const n of ns) for (const it of n.items) if ((it.e.did || it.e.gone) && (!own || beats(it, own))) own = it;
+    return { by: off ? null : pr?.id ?? null, color: off ? null : sens || sensIn ? RED : pr ? procColor(pr) : null, sensIn, did: off ? null : be?.did ?? null, gone: own?.e?.gone ?? null, sens,
       gray: Boolean(r.gray) || past,
       ticks: live ? Math.ceil(left / 1000) : 0, meter, goal: live ? Math.max(0, (left - 1000) / life) : 0, dead: false, held: !live && allHeld, unlit: !isLit, last: lastOf(be),
       live, ends: live && !always ? now + left : Infinity };

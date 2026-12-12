@@ -1,0 +1,194 @@
+[
+ [
+  "comment only (must survive)",
+  "rowmove.js",
+  "// A leaving row's fade out (P4's 300 ms, the videos' fold), a coming row's fade in",
+  "// A leaving row's fade out (P4's 300 ms; the videos' fold), a coming row's fade in"
+ ],
+ [
+  "MO-1 (1) a row going stays at full strength until it's dropped",
+  "rowmove.js",
+  "out.push({ key, row: e.row, place: e.place, y: e.place.y, o: 0, tr: LEAVE_FADE });",
+  "out.push({ key, row: e.row, place: e.place, y: e.place.y, o: 1, tr: null });"
+ ],
+ [
+  "MO-2 (1) the list glides before the rows going have faded out",
+  "rowmove.js",
+  "const d = Math.max(fresh ? Math.min(now + LATER_MS, this.dueFrom + MOVE_MOST) : now, fadeEnd - FADE_TAIL);",
+  "const d = Math.max(fresh ? Math.min(now + LATER_MS, this.dueFrom + MOVE_MOST) : now, now);"
+ ],
+ [
+  "MO-3 (1) a row coming in fades in at the move, before its box is clear",
+  "rowmove.js",
+  "e.start = Math.max(now + (last + 1) * STEP, e.jump ? now + LATER_MS : now);",
+  "e.start = Math.max(now, e.jump ? now + LATER_MS : now);"
+ ],
+ [
+  "MO-4 (1) only the kept row below is waited for",
+  "rowmove.js",
+  "for (const T of [ta, tb]) if (T)",
+  "for (const T of [tb]) if (T)"
+ ],
+ [
+  "MO-5 (1) only the kept row above is waited for",
+  "rowmove.js",
+  "for (const T of [ta, tb]) if (T)",
+  "for (const T of [ta]) if (T)"
+ ],
+ [
+  "MO-6 (1) a waiting row whose place changed keeps its old plan",
+  "rowmove.js",
+  "if (e.start != null && e.start > now && at.get(k)?.y !== e.y)",
+  "if (false && e.start != null && e.start > now && at.get(k)?.y !== e.y)"
+ ],
+ [
+  "MO-7 (1) a row drawn elsewhere before fades in at once after the move",
+  "rowmove.js",
+  "e.start = Math.max(now + (last + 1) * STEP, e.jump ? now + LATER_MS : now);",
+  "e.start = Math.max(now + (last + 1) * STEP, now);"
+ ],
+ [
+  "MO-8 (1) a new row's place changing before the move: it glides there unseen and shows on its way",
+  "rowmove.js",
+  ": { y, o: 0, tr: null, jump: true };",
+  ": { y, o: 0, tr: null };"
+ ],
+ [
+  "MO-9 (1) kept rows glide at once, not held until the move",
+  "rowmove.js",
+  "if (this.movedAt < this.due) { const g = this.given.get(key); if (g !== undefined && g !== y) return { y: g, o: 1, tr: null }; }",
+  "if (false) { const g = this.given.get(key); if (g !== undefined && g !== y) return { y: g, o: 1, tr: null }; }"
+ ],
+ [
+  "MO-10 (1) the spring model forgets the speed",
+  "rowmove.js",
+  "x = s.to + (s.c1 + s.c2 * q) * e; v = (s.c2 - W * (s.c1 + s.c2 * q)) * e; }",
+  "x = s.to + (s.c1 + s.c2 * q) * e; v = 0; }"
+ ],
+ [
+  "MO-11 (1) the spring model's rest too soon",
+  "rowmove.js",
+  "const c1 = x - y, c2 = v + W * c1, still = now + restMs(Math.abs(c1) + Math.abs(c2) / W);",
+  "const c1 = x - y, c2 = v + W * c1, still = now + restMs(Math.abs(c1) + Math.abs(c2) / W) / 4;"
+ ],
+ [
+  "MO-12 (1) an out-of-order row jumps away at once instead of fading out where it was",
+  "rowmove.js",
+  "if (e.start == null) return e.fading ? { y: this.given.get(key) ?? y, o: 0, tr: LEAVE_FADE }",
+  "if (e.start == null) return e.fading ? { y, o: 0, tr: null, jump: true }"
+ ],
+ [
+  "MO-13 (1) names not clipped to their row",
+  "treedraw.js",
+  "div().absolute().left(NAME_X * z).right(0).top(0).h(h).overflow_hidden().line_height(`${h}px`)",
+  "div().absolute().left(NAME_X * z).top(0).h(h).line_height(`${h}px`)"
+ ],
+ [
+  "MO-14 (1) a meter new while its row glides drawn at once",
+  "treedraw.js",
+  "if (mv && !p0 && !drew.has(id) && mv.moving(r.key, now)) {",
+  "if (false && mv && !p0 && !drew.has(id) && mv.moving(r.key, now)) {"
+ ],
+ [
+  "MO-15 (1) a meter new while its row fades in shows at once",
+  "treedraw.js",
+  "const late = Boolean(mv && !p0 && !drew.has(id) && mo?.tr && mo.o > 0);",
+  "const late = false;"
+ ],
+ [
+  "MO-16 (1) the jump keeps the top spring",
+  "treedraw.js",
+  "  if (V.springs && !mo?.jump) el = el.spring(\"top\", ROW_SPRING);",
+  "  if (V.springs) el = el.spring(\"top\", ROW_SPRING);"
+ ],
+ [
+  "MO-17 (1) a row going out of view keeps the move waiting",
+  "rowmove.js",
+  "if (!shown || !seen(y, p.h)) continue;",
+  "if (!shown) continue;"
+ ],
+ [
+  "MO-18 (1) the rows' views don't ask for the move's render",
+  "main.js",
+  "    // ((MOTION) The rows' motion's next render, once this one has drawn it (a set of places taken here sets a move).)\n    this.list.moveNext(cx);",
+  "    // ((MOTION) The rows' motion's next render, once this one has drawn it (a set of places taken here sets a move).)"
+ ],
+ [
+  "MO-19 (1) a sooner render never replaces the timer set",
+  "list.js",
+  "if (this.moveTask) { if (now + ms >= this.moveAt - 1) return; this.moveTask.cancel?.(); }",
+  "if (this.moveTask) return;"
+ ],
+ [
+  "MO-20 (2) the list builds three views again",
+  "list.js",
+  "m = Math.min(BUILT_VIEWS * h, BUILT_MOST);",
+  "m = BUILT_VIEWS * h;"
+ ],
+ [
+  "MO-21 (2) the meters ask the motion for every lit row",
+  "treedraw.js",
+  "    if (B && !p0 && (p.top + G.rowH < B.y0 || p.top > B.y1)) continue;\n",
+  ""
+ ],
+ [
+  "MO-22 (2) names cut at every render",
+  "treedraw.js",
+  "  let cut = CUTS.get(ck);",
+  "  let cut = undefined;"
+ ],
+ [
+  "MO-24 (3) a folder takes deleted from its newest entry below again",
+  "tree.js",
+  "gone: own?.e?.gone ?? null, sens,",
+  "gone: past ? null : be?.gone ?? null, sens,"
+ ],
+ [
+  "MO-25 (3) a row's own entries not looked at: nothing deleted",
+  "tree.js",
+  "if (!always && !past) for (const n of ns) for (const it of n.items)",
+  "if (false) for (const n of ns) for (const it of n.items)"
+ ],
+ [
+  "MO-26 (4) a lit files row's words not taken from the pointing part",
+  "main.js",
+  "if (!H && P?.kind === \"file\" && P.ref != null && this.treeOn()",
+  "if (false && !H && P?.kind === \"file\" && P.ref != null && this.treeOn()"
+ ],
+ [
+  "MO-27 (4) a chip's words never go",
+  "main.js",
+  "      this.hovers = this.hovers.filter(h => !CHIP_HOVER.test(h.el));\n      this.showHint(false);\n",
+  "      this.showHint(false);\n"
+ ],
+ [
+  "MO-28 (4) the pointer's moves over comet not marked",
+  "main.js",
+  "root = root.on_mouse_move((_e, cx) => { this.movedAt = Date.now(); if (!pane) this.claim(cx); });",
+  "root = root.on_mouse_move((_e, cx) => { if (!pane) this.claim(cx); });"
+ ],
+ [
+  "MO-29 (4) the chip's watch never started",
+  "main.js",
+  "    if (on && CHIP_HOVER.test(el)) this.chipWatch(cx);\n",
+  ""
+ ],
+ [
+  "MO-30 (4) new places under a still pointer not hit again",
+  "list.js",
+  "      if (this.ptr) this.rehitWant = true;\n",
+  ""
+ ],
+ [
+  "MO-31 (5) the chip's key spelled ⌘ everywhere",
+  "filter.js",
+  "const key = this.m?.platform === \"macos\" ? \"\\u2318\" : \"Ctrl\";",
+  "const key = \"\\u2318\";"
+ ],
+ [
+  "MO-32 (5) the chip's key spelled Ctrl everywhere",
+  "filter.js",
+  "const key = this.m?.platform === \"macos\" ? \"\\u2318\" : \"Ctrl\";",
+  "const key = \"Ctrl\";"
+ ]
+]

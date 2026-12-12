@@ -222,6 +222,7 @@ if (on()) {
   const A = m.L, M = new Motion(), bad = [], undo = "$TMPDIR/undo";
   const ys = new Map();
   M.see(rowEls(w), w.h.clock);
+  const atA = m.list.places().at.get("$TMPDIR/undo")?.y;
   w.core.push(sceneC3(T3 + 2000));
   let B = null;
   for (let t = 0; t <= 900; t += 8) {
@@ -237,8 +238,11 @@ if (on()) {
   assert(mv.has(undo) && a.indexOf(undo) < a.indexOf("") && b.indexOf(undo) > b.indexOf("") && b.slice(b.indexOf(undo)).every(k => B.row.get(k)?.gray), `(the folder turning gray goes below the live rows: P2's order; moved ${[...mv]})`);
   assert(B.row.get(undo)?.gray, "(it's gray)");
   assert.equal(bad.length, 0, `no row drawn over another (${bad.length}): ${bad.slice(0, 3).join("; ")}`);
-  const P = m.list.places(), at0 = P.at.get(undo)?.y, seenYs = [...ys.values()];
-  assert(seenYs.length && seenYs.every(y => y >= at0 - 3 * (m.list.geo().rowH ?? 28)), `it's never seen gliding down across the rows between (seen at ${seenYs.slice(0, 4).map(Math.round)}, its place ${Math.round(at0)})`);
+  // ((M8) MOTION's rule (rowmove.js): it fades out where it was, goes to its new place unseen when the list moves, and
+  // fades in there; so it's seen at its old place (fading) or near its new one, never on its way across the rows between.)
+  const P = m.list.places(), at0 = P.at.get(undo)?.y, seenYs = [...ys.values()], rh = m.list.geo().rowH ?? 28;
+  assert(Number.isFinite(atA) && seenYs.length && seenYs.every(y => Math.abs(y - atA) <= 2 || y >= at0 - 3 * rh), `it's never seen gliding down across the rows between (seen at ${seenYs.slice(0, 4).map(Math.round)}, its place ${Math.round(atA)} -> ${Math.round(at0)})`);
+  assert(Math.abs(seenYs.at(-1) - at0) <= 2, `(it comes in at its new place: last seen at ${Math.round(seenYs.at(-1))}, its place ${Math.round(at0)})`);
   noErrors(w);
   pass(`(P2 x P4) a folder turning gray goes below the live rows (P2's order) while rift's rows leave and cargo's come (P4's folds): no row drawn over another in 0.9 s of Herdr's motion, the folder never seen gliding across the rows between`);
 }

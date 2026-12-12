@@ -769,7 +769,9 @@ if (on()) {
       "the logo, the space's name, find, the … and ✕ (no ← CATALYST; the kind chips in the files strip below wide)");
     assert(!m.kb.is_focused(), "it doesn't take the keyboard as it starts");
     w.fire(w.tree().root, "on_mouse_move", { position: { x: 1, y: 1 }, modifiers: {} });
-    assert(!w.tree().root.handlers.on_mouse_move && !m.kb.is_focused(), "nor when the pointer passes over it");
+    // ((MOTION, item 4) The root marks every pointer move over comet (a chip's words go once none comes: main.js chipWatch);
+    // a pane's doesn't take the keyboard for it.)
+    assert(!m.kb.is_focused(), "nor when the pointer passes over it");
     await rowPress(w, "src/b.rs");
     assert(m.kb.is_focused(), "a press takes it");
     await w.click(await w.viaMore("top-dock"));
@@ -4831,7 +4833,9 @@ if (on()) {
 if (on()) {
   const scene = JSON.parse(readFileSync(new URL("../fixtures/answers/mac-scene.json", import.meta.url), "utf8"));
   const pic = { ...JSON.parse(JSON.stringify(scene[scene.length - 1])), comet: 1, kind: "picture" };
-  const w = await tw({ pics: [pic], claim: true, size: [2000, 1300] }), m = w.monitor(), K = `comet.tree.open.${pic.space.id}`;
+  // ((M8) 4,400 px tall: the scene's last picture has 162 rows since MD's own files (the group row at 2,758 px), and the list
+  // builds rows only within BUILT_MOST px of its view since MOTION (list.js window()).)
+  const w = await tw({ pics: [pic], claim: true, size: [2000, 4400] }), m = w.monitor(), K = `comet.tree.open.${pic.space.id}`;
   await w.frame(); await w.frame(16);
   const g = () => m.L.rows.find(r => r.group > 0 && r.name.startsWith("rift-many-"));
   const key = g()?.key;
