@@ -582,4 +582,34 @@ if (on(13)) {
   pass("13: the bottom controls draw their value right after a click: Row life's ‹ and › (each step's label at once), the text size, the 🧹 dim once History is cleared");
 }
 
+// ---- 14. Row life 0.5 s: a row opens, its ripple runs, it folds ------------------------------------------------------
+if (on(14)) {
+  const H = () => globalThis.__cometHost;
+  const w = await world({ pics: [], history: 300, shared: { "comet.rowlife": 0.5 } }), m = w.monitor(), B0 = H().clock;
+  const t = B0 + 200, kiro = proc("1@1/kiro", "kiro", { agent: "kiro", started: B0 - 60_000, at: "src/d/a.rs", trail: [["src/d/a.rs", t]], files: [["src/d/a.rs", 1, t]], places: [["src/d/a.rs", "write", t]], written: 1 });
+  w.core.push(picture(1, B0 + 250, [kiro], [entry("src/d/a.rs", kiro.id, "write", t)]));
+  let seen = false, worst = 0;
+  for (let i = 0; i < 40; i++) {
+    await w.frame(50);
+    assert.equal(m.L?.rowlife, 0.5, "(the tree's Row life 0.5 s)");
+    for (const r of m.L?.rows ?? []) { if (!(r.meter >= 0 && r.meter <= 1)) assert.fail(`${r.key}'s meter ${r.meter} (0 to 1)`); if (r.busy && !(r.busy.meter >= 0 && r.busy.meter <= 1)) assert.fail(`${r.key}'s busy meter ${r.busy.meter}`); }
+    if (m.L?.rowOf?.has("src/d/a.rs")) seen = true;
+    worst = Math.max(worst, ...(m.flow?.ripples ?? []).map(r => H().clock - r.start));
+  }
+  assert(seen, "the touched file was a row");
+  await w.frame(500); await w.frame(); await w.frame();
+  assert(!m.L.rowOf.has("src/d/a.rs"), "2 s on: it went (its 0.5 s ran out)");
+  const open = m.L.rows.filter(r => r.kind === "dir" && r.key !== "/" && !r.gray && !r.busy && !m.L.rows.some(c => c.parent === r.key));
+  assert.deepEqual(open.map(r => r.key), [], "no folder left open with nothing in it");
+  assert(m.histView().file("src/d/a.rs", [RIFT]), "below the line in History");
+  assert(m.flow.ripples.length === 0, `its ripple over (${m.flow.ripples.length})`);
+  // (An older saved value, 30 s: read as 10 s, the longest, by the tree and the stepper alike.)
+  S.setShared("comet.rowlife", 30);
+  for (let i = 0; i < 6; i++) await w.frame(60);
+  assert.equal(m.L.rowlife, 10, "30 s saved: the tree's Row life 10 s");
+  assert.equal(text(w.byId("rowlife-value")), "10 s", "and the stepper's");
+  noErrors(w);
+  pass("14: Row life 0.5 s: a touched file's row opens, its ripple runs, its meter stays within 0 and 1, and it folds 0.5 s on, no folder left open, its row in History");
+}
+
 console.log(`\nshow2.mjs: ${passed} passed`);
