@@ -20,8 +20,8 @@
  [
   "MDH-3 an ended one not made again when its count changed",
   "history.js",
-  "(was && was.ended === end && was.n === n)) continue;",
-  "(was && was.ended === end)) continue;"
+  "(was && was.ended === end && was.n === n) || S.gone.procs",
+  "(was && was.ended === end) || S.gone.procs"
  ],
  [
   "MDH-4 the who index: a doubled path's rows not summed",

@@ -80,14 +80,14 @@
  [
   "SH-13 History's N counted twice",
   "history.js",
-  "m.delete(k); if (t(h) > S.cut[w]) { S.lost[w]++; S.cut[w] = t(h); } }",
-  "m.delete(k); S.lost[w]++; if (t(h) > S.cut[w]) { S.cut[w] = t(h); } }"
+  "m.delete(k); letGo(S, w, k, t(h)); }",
+  "m.delete(k); letGo(S, w, k, t(h)); S.lost[w]++; }"
  ],
  [
   "SH-14 History's N not cleared by the 🧹",
   "history.js",
-  "S.cleared = now; S.lost = { procs: 0, files: 0 }; S.cut",
-  "S.cleared = now; S.cut"
+  "S.by = null; S.cleared = now; lostReset(S); }",
+  "S.by = null; S.cleared = now; }"
  ],
  [
   "SH-15 the lost row counted as a process",

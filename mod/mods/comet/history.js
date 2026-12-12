@@ -137,10 +137,30 @@ export function fileEntry(e, last, moved, color, names) {
 }
 
 // ((SHOW-M, show-contract.md §5) LOST: how many processes and files History's caps let go (HIST_PROCS, HIST_FILES,
-// HIST_TOTAL; not those that aged out), since the space's history was last cleared: each Inspector's "+N older let go".
-// CUT: the newest end (a process's) and move (a file's) a cap let go: one let go again that's no newer (the picture still
-// sends it: taken back while there's room, let go again) counts once.)
-const newSpace = () => ({ procs: new Map(), files: new Map(), live: new Map(), names: new Map(), cleared: -Infinity, by: null, ix: null, loF: Infinity, loP: Infinity, lost: { procs: 0, files: 0 }, cut: { procs: -Infinity, files: -Infinity } });
+// HIST_TOTAL; not those that aged out), since the space's history was last cleared: each Inspector's "+N older let go".)
+// ((SHOW-M2, the review's finding 1) GONE: what the caps let go, by key (a process's id, a file's path), each with the time
+// it was let go at (its end, its move): an entry counts once, whatever its time shares with others (a build's entries tie
+// in about half), and take() never takes one back while its time is the same (nothing changed since: the picture still
+// sends it); one touched again since is a new row, let go and counted anew. A key older than the History setting goes
+// (no take would take its entry: lostAge); GONE_LO: the oldest time held, so the age-out looks only when one is due.)
+const newSpace = () => ({ procs: new Map(), files: new Map(), live: new Map(), names: new Map(), cleared: -Infinity, by: null, ix: null, loF: Infinity, loP: Infinity, lost: { procs: 0, files: 0 }, gone: { procs: new Map(), files: new Map() }, goneLo: Infinity });
+// (Space S's let-go count and keys forgotten: the 🧹, History off.)
+const lostReset = S => { S.lost = { procs: 0, files: 0 }; S.gone = { procs: new Map(), files: new Map() }; S.goneLo = Infinity; };
+// (Entry K of WHICH let go at T by a cap: counted unless it was let go at that time already.)
+function letGo(S, which, k, t) {
+  const m = S.gone[which];
+  if (m.get(k) === t) return;
+  S.lost[which]++;
+  m.set(k, t);
+  if (t < S.goneLo) S.goneLo = t;
+}
+// (The keys whose time is KEEP ms or more before NOW let go: their entries can't be taken again.)
+function lostAge(S, now, keep) {
+  if (!(now - S.goneLo >= keep)) return;
+  let lo = Infinity;
+  for (const m of [S.gone.procs, S.gone.files]) for (const [k, t] of m) { if (now - t >= keep) m.delete(k); else if (t < lo) lo = t; }
+  S.goneLo = lo;
+}
 
 // ((SPEED-2b) The entries index of a space's history, kept from take to take (S.ix): a record per path of the picture
 // taken last ({p, e, last, ok, pend, alv, g}: its entry, its last touch, whether it's a touched file the history keeps,
@@ -472,7 +492,7 @@ export class History {
   take(space, pic, now, o = {}) {
     if (space == null || !pic) return false;
     const keep = Math.max(0, Number(o.keep ?? HISTORY_DEFAULT)) * 1000, life = rowLifeOf(o.life) * 1000, S = this.space(space);
-    if (!keep) { const had = S.procs.size + S.files.size; if (had) this.jotAll(); S.procs.clear(); S.files.clear(); S.live.clear(); S.by = null; S.ix = null; S.who = null; S.loF = S.loP = Infinity; S.lost = { procs: 0, files: 0 }; S.cut = { procs: -Infinity, files: -Infinity }; if (had) this.rev++; return had > 0; }
+    if (!keep) { const had = S.procs.size + S.files.size; if (had) this.jotAll(); S.procs.clear(); S.files.clear(); S.live.clear(); S.by = null; S.ix = null; S.who = null; S.loF = S.loP = Infinity; lostReset(S); if (had) this.rev++; return had > 0; }
     let changed = false;
     // ((SPEED-2b) The picture's entries first, against their records (ixPass): which to look at again; the records are
     // the paths index the processes' files read (the newest entry of a path, as indexOf's).)
@@ -492,7 +512,8 @@ export class History {
       if (pr.running) { S.live.set(pr.id, { pr, ix: liveFiles(pr, byPath), seen: now }); continue; }
       S.live.delete(pr.id);
       const end = Number.isFinite(pr.ended) ? pr.ended : now, was = S.procs.get(pr.id), n = whoCount(W, pr);
-      if (end <= S.cleared || now - end >= keep || (was && was.ended === end && was.n === n)) continue;
+      // ((SHOW-M2) One a cap let go at this end stays let go.)
+      if (end <= S.cleared || now - end >= keep || (was && was.ended === end && was.n === n) || S.gone.procs.get(pr.id) === end) continue;
       const h = whoMore(procEntry(pr, end, byPath, life, o.color), W, pr, end, life);
       h.n = n;
       this.jot(space, "procs", was, h);
@@ -514,7 +535,8 @@ export class History {
       const alv = !r.pend && Boolean(o.alive?.(p));
       if (alv !== r.alv) { r.alv = alv; if (alv) ix.alv.add(r); else ix.alv.delete(r); }
       if (moved > now || alv) { if (was) { this.jot(space, "files", was, undefined); S.files.delete(p); changed = true; } continue; }
-      if ((!alert && (moved <= S.cleared || now - moved >= keep)) || (was && was.last === last && was.alert === alert)) continue;
+      // ((SHOW-M2) One a cap let go at this move stays let go.)
+      if ((!alert && (moved <= S.cleared || now - moved >= keep)) || (was && was.last === last && was.alert === alert) || S.gone.files.get(p) === moved) continue;
       const h = Object.assign(fileEntry(e, last, moved, o.color, id => S.names.get(id) ?? null), { alert });
       this.jot(space, "files", was, h);
       fileSet(S, p, h);
@@ -534,11 +556,13 @@ export class History {
     return changed;
   }
   /** Everything older than KEEP ms dropped, then the caps (the oldest first). Whether anything went. ((SPEED-2b) A space's
-   * processes and files looked through only when the oldest of them (loP, loF: never later than it) can have aged out;
-   * what a cap let go is looked at again by the next take (full), as every take looked at every entry.) */
+   * processes and files looked through only when the oldest of them (loP, loF: never later than it) can have aged out.)
+   * ((SHOW-M2) What a cap lets go is counted by its key and never taken back (letGo, GONE).) */
   prune(now, keep) {
     let gone = false, total = 0;
     for (const [sid, S] of this.by) {
+      // ((SHOW-M2) The let-go keys past the History setting forgotten.)
+      lostAge(S, now, keep);
       if (now - S.loP >= keep) {
         let lo = Infinity;
         for (const [id, h] of S.procs) { if (now - h.ended >= keep) { this.jot(sid, "procs", h, undefined); S.procs.delete(id); gone = true; } else if (h.ended < lo) lo = h.ended; }
@@ -550,8 +574,9 @@ export class History {
         S.loF = lo;
       }
       for (const [m, cap, t, w] of [[S.procs, HIST_PROCS, h => h.ended, "procs"], [S.files, HIST_FILES, h => h.moved, "files"]]) if (m.size > cap) {
-        for (const [k, h] of [...m].sort((a, b) => t(a[1]) - t(b[1])).slice(0, m.size - cap)) { this.jot(sid, w, h, undefined); m.delete(k); if (t(h) > S.cut[w]) { S.lost[w]++; S.cut[w] = t(h); } }
-        if (S.ix) S.ix.full = true;
+        // ((SHOW-M2) Each counted once by its key (letGo) and never taken back: no look at every entry again after it (SPEED-2b
+        // had one, as every take had looked at every entry and taken the let-go ones back while there was room).)
+        for (const [k, h] of [...m].sort((a, b) => t(a[1]) - t(b[1])).slice(0, m.size - cap)) { this.jot(sid, w, h, undefined); m.delete(k); letGo(S, w, k, t(h)); }
         gone = true;
       }
       for (const h of S.procs.values()) total += h.files.length;
@@ -559,9 +584,9 @@ export class History {
     }
     if (total > HIST_TOTAL) {
       const all = [];
-      for (const [sid, S] of this.by) { if (S.ix) S.ix.full = true; for (const [k, h] of S.procs) all.push([h.ended, S.procs, k, h.files.length, sid, "procs", h]); for (const [k, h] of S.files) all.push([h.moved, S.files, k, 1, sid, "files", h]); }
+      for (const [sid, S] of this.by) { for (const [k, h] of S.procs) all.push([h.ended, S.procs, k, h.files.length, sid, "procs", h]); for (const [k, h] of S.files) all.push([h.moved, S.files, k, 1, sid, "files", h]); }
       all.sort((a, b) => a[0] - b[0]);
-      for (const [, m, k, n, sid, w, h] of all) { if (total <= HIST_TOTAL) break; this.jot(sid, w, h, undefined); m.delete(k); total -= n; const Sx = this.by.get(sid), tt = w === "procs" ? h.ended : h.moved; if (Sx && tt > Sx.cut[w]) { Sx.lost[w]++; Sx.cut[w] = tt; } }
+      for (const [, m, k, n, sid, w, h] of all) { if (total <= HIST_TOTAL) break; this.jot(sid, w, h, undefined); m.delete(k); total -= n; const Sx = this.by.get(sid); if (Sx) letGo(Sx, w, k, w === "procs" ? h.ended : h.moved); }
       gone = true;
     }
     if (gone) for (const S of this.by.values()) S.by = null;
@@ -613,7 +638,7 @@ export class History {
     let had = 0;
     // (An unseen alert stays: listed below the line, counted by ⚠, until seen.)
     this.jotAll();
-    for (const s of spaces ?? []) { const S = this.space(s); had += S.procs.size + S.files.size + S.lost.procs + S.lost.files; S.procs.clear(); for (const [p, h] of S.files) if (!h.alert) S.files.delete(p); S.by = null; S.cleared = now; S.lost = { procs: 0, files: 0 }; S.cut = { procs: -Infinity, files: -Infinity }; }
+    for (const s of spaces ?? []) { const S = this.space(s); had += S.procs.size + S.files.size + S.lost.procs + S.lost.files; S.procs.clear(); for (const [p, h] of S.files) if (!h.alert) S.files.delete(p); S.by = null; S.cleared = now; lostReset(S); }
     this.rev++;
     return had > 0;
   }

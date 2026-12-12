@@ -163,9 +163,11 @@ if (section(1)) {
   pass("1d: 16 series of 2 minutes, History 10 s or 30 s, then 5 min and 10 s again: what ages out, what comes back");
   let capped = 0;
   const capSeen = (A, pic) => { const S = A.by.get("s1"); if (S && S.files.size >= 2000) capped++; };
-  for (let s = 93; s <= 96; s++) run(s, { paths: 2600, burst: 900, pictures: 26, step: 2000, keep: 1800, quietAfter: 12, alive: "life", seen: capSeen });
+  // ((SHOW-M2) The History setting moved a little in the quiet stretch: a look at every entry, which takes back nothing a
+  // cap let go (the reference's rule too: the same answers, `changed` false).)
+  for (let s = 93; s <= 96; s++) run(s, { paths: 2600, burst: 900, pictures: 26, step: 2000, keep: 1800, quietAfter: 12, alive: "life", seen: capSeen, keeps: { 18: 1790, 22: 1800 } });
   assert.ok(capped > 0, "1e: the cap reached");
-  pass(`1e: the cap of 2,000 files reached (${capped} takes) and the pictures quiet after it`);
+  pass(`1e: the cap of 2,000 files reached (${capped} takes) and the pictures quiet after it (the History setting moved in the quiet: nothing let go comes back)`);
   for (let s = 97; s <= 106; s++) run(s, { back: true, backP: 0.15, backBy: 4000, step: 500, pictures: 90, keep: 30 });
   pass("1f: the clock going back 4 s now and then");
   {

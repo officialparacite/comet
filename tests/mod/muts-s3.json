@@ -248,8 +248,8 @@
  [
   "S3-55 a cap's drop not journaled",
   "history.js",
-  "{ this.jot(sid, w, h, undefined); m.delete(k); if (t(h) > S.cut[w])",
-  "{ m.delete(k); if (t(h) > S.cut[w])"
+  "{ this.jot(sid, w, h, undefined); m.delete(k); letGo(S, w, k, t(h)); }",
+  "{ m.delete(k); letGo(S, w, k, t(h)); }"
  ],
  [
   "S3-56 a clear keeps the journal",

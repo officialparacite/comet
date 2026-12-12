@@ -1,0 +1,62 @@
+[
+ [
+  "SM2-0 comment only (must survive)",
+  "history.js",
+  "// ((SHOW-M2) One a cap let go at this end stays let go.)",
+  "// ((SHOW-M2) One a cap let go at this end stays out.)"
+ ],
+ [
+  "SM2-1 History's let-go count one a time (ties counted once)",
+  "history.js",
+  "  if (m.get(k) === t) return;\n  S.lost[which]++;",
+  "  if (m.get(k) === t) return;\n  for (const x of m.values()) if (x === t) { m.set(k, t); return; }\n  S.lost[which]++;"
+ ],
+ [
+  "SM2-2 the 6,000-path cut not counted",
+  "history.js",
+  "total -= n; const Sx = this.by.get(sid); if (Sx) letGo(Sx, w, k, w === \"procs\" ? h.ended : h.moved); }",
+  "total -= n; }"
+ ],
+ [
+  "SM2-3 History off keeps the count",
+  "history.js",
+  "S.loF = S.loP = Infinity; lostReset(S); if (had) this.rev++; return had > 0; }",
+  "S.loF = S.loP = Infinity; if (had) this.rev++; return had > 0; }"
+ ],
+ [
+  "SM2-4 the files' cap never counted",
+  "history.js",
+  "this.jot(sid, w, h, undefined); m.delete(k); letGo(S, w, k, t(h)); }",
+  "this.jot(sid, w, h, undefined); m.delete(k); if (w === \"procs\") letGo(S, w, k, t(h)); }"
+ ],
+ [
+  "SM2-5 a process a cap let go taken back",
+  "history.js",
+  " || S.gone.procs.get(pr.id) === end) continue;",
+  ") continue;"
+ ],
+ [
+  "SM2-6 a file a cap let go taken back",
+  "history.js",
+  " || S.gone.files.get(p) === moved) continue;",
+  ") continue;"
+ ],
+ [
+  "SM2-7 the let-go keys never aged out",
+  "history.js",
+  "for (const [k, t] of m) { if (now - t >= keep) m.delete(k); else if (t < lo) lo = t; }",
+  "for (const [k, t] of m) { if (t < lo) lo = t; }"
+ ],
+ [
+  "SM2-8 the 🧹 keeps the let-go keys",
+  "history.js",
+  "S.by = null; S.cleared = now; lostReset(S); }",
+  "S.by = null; S.cleared = now; S.lost = { procs: 0, files: 0 }; }"
+ ],
+ [
+  "SM2-9 one let go and touched again not counted anew",
+  "history.js",
+  "  if (m.get(k) === t) return;\n  S.lost[which]++;",
+  "  if (m.has(k)) return;\n  S.lost[which]++;"
+ ]
+]
