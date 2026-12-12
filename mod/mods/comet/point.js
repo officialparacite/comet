@@ -172,7 +172,8 @@ export class Pointing {
         if (this.L?.row?.get?.(ref)?.sens) return 1;
         return lit.ups.has(ref) ? UP : FADED;
       }
-      case "file": { if (this.T?.sens.has(ref)) return 1; if (!lit.paths.has(ref)) return FADED; const k = this.L?.rowOf?.get?.(ref), r = k != null ? this.L?.row?.get?.(k) : null; return r?.lib && r.real === ref ? LIB_LEVEL : 1; }
+      // ((SHOW-M) A library file's own row (only a file's row is ever one: a busy fold's isn't) at half, as its tree row.)
+      case "file": { if (this.T?.sens.has(ref)) return 1; if (!lit.paths.has(ref)) return FADED; const k = this.L?.rowOf?.get?.(ref), r = k != null ? this.L?.row?.get?.(k) : null; return r?.lib ? LIB_LEVEL : 1; }
       case "proc": case "cable": return lit.procs.has(String(ref)) ? 1 : FADED;
     }
     return 1;

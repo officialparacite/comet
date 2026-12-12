@@ -231,10 +231,12 @@ if (on(3)) {
   // file last; its places name them all, the library ones too (the engine never sends one: a mod that rippled them would
   // show here).)
   const t = T0 + 400, LIBS = Array.from({ length: 10 }, (_, i) => `/usr/lib/lib${String.fromCharCode(97 + i)}.dylib`), REAL = ["src/a.rs", "src/b.rs", "src/c.rs"], LAST = "/usr/lib/libz.dylib";
-  const places = [...LIBS.map((p, i) => [p, "read", t + i]), ...REAL.map((p, i) => [p, i === 1 ? "write" : "read", t + 100 + i * 10]), [LAST, "read", t + 300]];
+  // (And a library read inside the project: cargo reading its own executable.)
+  const OWN = "target/debug/cargo-x";
+  const places = [...LIBS.map((p, i) => [p, "read", t + i]), [OWN, "read", t + 50], ...REAL.map((p, i) => [p, i === 1 ? "write" : "read", t + 100 + i * 10]), [LAST, "read", t + 300]];
   const trail = places.map(x => [x[0], x[2]]);
   const cargo = proc("k@1/cargo", "cargo", { at: LAST, trail, files: places.map(x => [x[0], 1, x[2]]).reverse(), places, read: 13 });
-  const files = REAL.map((p, i) => entry(p, cargo.id, i === 1 ? "write" : "read", t + 100 + i * 10));
+  const files = [...REAL.map((p, i) => entry(p, cargo.id, i === 1 ? "write" : "read", t + 100 + i * 10)), entry(OWN, cargo.id, "read", t + 50, { library: true })];
   const outside = [...LIBS, LAST].map((p, i) => entry(p, cargo.id, "read", i < 10 ? t + i : t + 300, { library: true }));
   const pic = picture(1, T0 + 800, [cargo], files, { outside, show: showWith({ library: true }), more: { lib_left: 0 } });
   const w = await world({ pics: [pic], history: 300 }), m = w.monitor();
@@ -263,7 +265,7 @@ if (on(3)) {
   await w.frame(mod.point.POINT_DWELL_MS + 20); await w.frame();
   assert(m.pointing?.on?.(), "(cargo pointed at)");
   assert.deepEqual([m.fadeAt("row", lr.key), m.fadeAt("row", rr.key)], [LK.LIB_LEVEL, 1], "pointing lights a library row to half, a real one to full");
-  assert.deepEqual([m.fadeAt("file", LIBS[0]), m.fadeAt("file", "src/a.rs")], [LK.LIB_LEVEL, 1], "the files Inspector's rows too");
+  assert.deepEqual([m.fadeAt("file", LIBS[0]), m.fadeAt("file", OWN), m.fadeAt("file", "src/a.rs")], [LK.LIB_LEVEL, LK.LIB_LEVEL, 1], "the files Inspector's rows too, a library file inside the project's as well");
   await w.hover(`insp-proc:${cargo.id}`, false);
   await w.frame(400);
   // The files Inspector's row half bright.
@@ -271,7 +273,7 @@ if (on(3)) {
   assert(fname && colorsIn(fname).has(LK.libOf(lr.color, LK.FRAME_BG)) && rname && colorsIn(rname).has(rr.color), "the files Inspector's library row half bright, a real one in its hue");
   // The 👁 chip's words and the row's words.
   await w.hover("top-kind:read");
-  assert(hintNow(w).includes("11 of them library reads"), `the read chip says how many are library reads (${hintNow(w)})`);
+  assert(hintNow(w).includes("12 of them library reads"), `the read chip says how many are library reads (${hintNow(w)})`);
   await w.hover("top-kind:read", false);
   assert.equal(m.rowHint(lr).text, `/usr/lib/liba.dylib \u00b7 read by cargo ${mod.history.agoOf(m.now() - t)} \u00b7 a library read (Settings \u203a Show)`, "a library row's words");
   // History: once its row's life ran out, its history row half bright too.
@@ -283,7 +285,8 @@ if (on(3)) {
   const hn = w.byId(`files-hist:${LIBS[0]}`);
   assert(hn && colorsIn(hn).has(LK.alpha(LK.libOf(hrow.color, LK.FRAME_BG), mod.halves.HIST_NAME)), "History's library row half bright, then dimmed as history");
   // Off: no entry carries `library`, every row as before.
-  const w0 = await world({ pics: [picture(1, T0 + 800, [cargo], files, { outside: outside.map(e => { const { library: _l, ...x } = e; return x; }) })] }), m0 = w0.monitor();
+  const plain = l => l.map(e => { const { library: _l, ...x } = e; return x; });
+  const w0 = await world({ pics: [picture(1, T0 + 800, [cargo], plain(files), { outside: plain(outside) })] }), m0 = w0.monitor();
   await w0.frame(); await w0.frame(30);
   assert(!m0.L.rows.some(r => r.lib), "no library rows without the flag");
   noErrors(w); noErrors(w0);

@@ -134,7 +134,7 @@
  [
   "SH-22 pointing lights a library file row to full",
   "point.js",
-  "return r?.lib && r.real === ref ? LIB_LEVEL : 1; }",
+  "return r?.lib ? LIB_LEVEL : 1; }",
   "return 1; }"
  ],
  [
