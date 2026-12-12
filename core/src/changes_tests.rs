@@ -2385,3 +2385,34 @@ fn scene_with(settings: &std::path::Path, every: Option<f64>, at_print: &mut dyn
     };
     crate::replay::run_with(&o, at_print).unwrap()
 }
+
+#[test]
+fn show_a_library_flag_dropping_alone_gets_a_new_v() {
+    // The flag is part of the entry's sent form: when it's all that changed
+    // (a program read its own file, a library read, then opened it to write
+    // in the same second, with exact changes on: no new touch, no new `who`,
+    // the same `last`), the entry still gets a new `v` and comes in `set`.
+    let mut s = listed(&["src/a.rs"]);
+    show_switch(&mut s, "library", true);
+    let mut settings = s.e.settings.clone();
+    settings.kinds = vec!["close".into()];
+    s.e.set_settings(settings);
+    let shell = crate::rules_tests::proc(10, 1, "/bin/zsh");
+    s.at(1, shell.clone(), crate::event::What::Other("lookup".into()));
+    let app = crate::rules_tests::proc(12, 10, "/bin/zsh");
+    s.fork(2, &shell, &app);
+    s.exec(3, &app, "/w/p/target/app", &["app"]);
+    let app = crate::rules_tests::proc(12, 10, "/w/p/target/app");
+    s.open(1_000, &app, "/w/p/target/app", false);
+    let h = whole(&s.changes(1_050, None));
+    let before = &h.lists[0]["target/app"];
+    assert!(before.contains(r#""library":true"#), "{before}");
+    s.open(1_000, &app, "/w/p/target/app", true);
+    let c = s.changes(1_200, Some(h.seq));
+    let m = parse(&c);
+    let e = m["files"]["set"].as_array().unwrap().iter().find(|e| e["path"] == "target/app").unwrap_or_else(|| panic!("in set: {}", m["files"]));
+    assert!(e.get("library").is_none() && e["v"].as_u64().unwrap() > h.seq, "{e}");
+    let (was, now) = (entry_without_v(before).0.replace(r#","library":true"#, ""), entry_without_v(&e.to_string()).0);
+    assert_eq!(was, now, "nothing else changed");
+    assert_eq!(apply(&h, &c), s.whole_for(1_200, Some(h.seq)));
+}
