@@ -2269,8 +2269,9 @@ export class Monitor {
   rowHint(r) {
     // ((FIXF-2, item 55; videos 34 at 14 and 27 s) Its full name as its pill writes it (treedraw.js pillName: "~/…",
     // "$TMPDIR/…", "/…", a folder's with its slash, a group's with its count), and no more: the videos' hint bar names
-    // the row so. What a click does stays at the line's end.)
-    return { text: pillName(r), click: r.kind === "dir" && r.canOpen ? (r.open ? "close it" : "open it") : r.kind === "file" ? "show it in the Inspector" : null };
+    // the row so; a sensitive file's says so as the videos' files Inspector does (real_view3.py describe: "⚠ a sensitive
+    // file"). What a click does stays at the line's end.)
+    return { text: r.sens ? `${pillName(r)}  \u26a0 a sensitive file` : pillName(r), click: r.kind === "dir" && r.canOpen ? (r.open ? "close it" : "open it") : r.kind === "file" ? "show it in the Inspector" : null };
   }
   clear(cx) {
     this.note = null;
@@ -3600,12 +3601,16 @@ export class Monitor {
     }
     if (!was?.open) return;
     this.moment = { ...was, open: false, at: Date.now() };
-    // ((FIXF-2, N6) Its parts' hovers go with it: it slides back under the files Inspector, taking no pointer (hover).)
+    // ((FIXF-2, N6) Sliding back it takes no new pointer (hover); gone, its parts' hovers go with it (GPUI tells no exit for
+    // a part no longer drawn, and a moment row's entry, the deepest, would stand over the files row the pointer is on).)
+    cx?.timer?.after(MOMENT_GONE_MS, () => { if (this.moment && !this.moment.open && Date.now() - this.moment.at >= MOMENT_GONE_MS - 1) { this.moment = null; this.momentPart?.set_props({ key: this.pk }); this.momentLet(); } });
+    this.momentPart?.set_props({ key: this.pk });
+  }
+  // ((FIXF-2, N6) The moment column gone: its parts' hovers let go, the hint bar said again when one was there.)
+  momentLet() {
     const n = this.hovers.length;
     this.hovers = this.hovers.filter(h => !/^moment-/.test(String(h.el)));
     if (this.hovers.length !== n) this.showHint(false);
-    cx?.timer?.after(MOMENT_GONE_MS, () => { if (this.moment && !this.moment.open && Date.now() - this.moment.at >= MOMENT_GONE_MS - 1) { this.moment = null; this.momentPart?.set_props({ key: this.pk }); } });
-    this.momentPart?.set_props({ key: this.pk });
   }
   // The moment column out with M (WAS: the one before: its scroll kept for the same process).
   momentShow(M, was) {
