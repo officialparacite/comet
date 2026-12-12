@@ -1540,6 +1540,19 @@ mod tests {
         assert_eq!(r.counts.pseudo, 1, "the open names no file in a folder");
     }
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_process_is_named_from_proc_only_when_its_start_is_starts() {
+        // The test's own process: its START from /proc/self/stat, on the boot clock.
+        let me = std::process::id() as i32;
+        let start = (proc_start_ticks(me).unwrap() as i128 * NS_PER_S as i128 / clock_ticks() as i128) as i64;
+        let exe = std::fs::read_link("/proc/self/exe").unwrap().to_string_lossy().into_owned();
+        assert_eq!(proc_exe(me, start).as_deref(), Some(exe.as_str()));
+        // Another start: a pid used again by a newer process.
+        assert_eq!(proc_exe(me, start - NS_PER_S), None);
+        assert_eq!(proc_exe(me, start + NS_PER_S), None);
+    }
+
     #[test]
     fn an_exchange_is_both_names_written() {
         // renameat2(RENAME_EXCHANGE): both names still there, each with the other's contents.

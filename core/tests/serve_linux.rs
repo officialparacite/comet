@@ -540,3 +540,32 @@ fn doctors_self_test_says_by_watcher_whether_it_started_and_what_came() {
     assert!(!f.root.join("state/kernel").exists(), "no pass recorded");
     f.stop();
 }
+
+#[test]
+fn a_serve_without_the_pipe_lock_leaves_want_others_alone() {
+    // A second serve on the same /run/comet (a state folder of its own: a
+    // test's, say) finds the pipes held: it wants nothing, and never takes
+    // the reader's want-others away (which would switch its runs narrow).
+    use std::os::unix::fs::MetadataExt;
+    let mut f = Fake::new("serve-linux-two");
+    f.start();
+    f.run_ok(&["settings", "show", "others", "on"]);
+    f.run_ok(&["open", "--space", "sp1"]);
+    wait_for("want-others", Duration::from_secs(8), || f.want("others").exists());
+    let ino = std::fs::metadata(f.want("others")).unwrap().ino();
+    let log = std::fs::File::create(f.root.join("serve2.log")).unwrap();
+    let mut second = f.command(&["serve"]).env("COMET_STATE", f.root.join("state2")).stdout(Stdio::null()).stderr(log).spawn().unwrap();
+    let sock = f.root.join("state2/sock");
+    wait_for("the second serve's socket", Duration::from_secs(20), || comet_core::proto::ask(&sock, &comet_core::proto::Request::Status, Duration::from_secs(1)).is_ok());
+    let st: Value = serde_json::from_str(&comet_core::proto::ask(&sock, &comet_core::proto::Request::Status, Duration::from_secs(2)).unwrap()).unwrap();
+    assert_eq!(st["pipe_lock"], "busy", "{st}");
+    let t = Instant::now();
+    while t.elapsed() < Duration::from_millis(1_500) {
+        let m = std::fs::metadata(f.want("others"));
+        assert!(m.as_ref().is_ok_and(|m| m.ino() == ino), "want-others taken away or made again: {m:?}");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let _ = second.kill();
+    let _ = second.wait();
+    f.stop();
+}
