@@ -187,12 +187,15 @@ function heapPop(ix) {
 }
 // The take's entries to look at from the picture itself: every entry against its record, the records stepped along in
 // the order of the picture before (O.log: the visible set's log of this picture: each record linked to the index's, for
-// the takes after).
+// the takes after). ((CRASH2, Dec 13 2026) A record keeps its entry's place in the picture (li: files 0, outside 1; i),
+// never the entry: the take reads the entry from the picture in hand, so no record keeps a picture alive after its take
+// (f135b06 to fd83063 kept each space's newest picture's entries, per view). O.pos: each candidate's place (its list's
+// i, or -1 - i in outside), for a shared index (SpaceIndex).)
 function ixPass(S, pic, now, life, keep, o) {
   const was = S.ix, { full, flips, aliveRedo, next } = ixHead(S, now, life, keep, o), log = o.log ?? null;
   const ix = Object.assign(next, { recs: was?.recs ?? new Map(), order: [[], []], gen: (was?.gen ?? 0) + 1, hk: was?.hk ?? [], hv: was?.hv ?? [], alv: was?.alv ?? new Set(),
     lid: log?.ix ?? null, ln: log?.n ?? null, bulk: full });
-  const recs = ix.recs, gen = ix.gen, cand = [], lists = [pic.files ?? [], pic.outside ?? []], T = log?.recs ?? null;
+  const recs = ix.recs, gen = ix.gen, cand = [], lists = [pic.files ?? [], pic.outside ?? []], T = log?.recs ?? null, pos = o.pos ?? null;
   let seen = 0;
   for (let li = 0; li < 2; li++) {
     const list = lists[li], prev = was?.order?.[li] ?? [], ord = ix.order[li];
@@ -208,19 +211,19 @@ function ixPass(S, pic, now, life, keep, o) {
         r = undefined;
         for (let k = j + 1; k < j + 4 && k < prev.length; k++) if (prev[k].p === p) { r = prev[k]; j = k + 1; break; }
         if (r === undefined) r = recs.get(p);
-        if (r === undefined) { r = { p, e, t: null, last: undefined, ok: false, pend: false, alv: false, moved: 0, g: 0, c: 0 }; recs.set(p, r); }
+        if (r === undefined) { r = { p, li, i, t: null, last: undefined, ok: false, pend: false, alv: false, moved: 0, g: 0, c: 0 }; recs.set(p, r); }
       }
       const dup = r.g === gen;
       if (!dup) { r.g = gen; seen++; }
-      r.e = e;
-      if (T !== null && (r.t === null || r.t.e !== e)) r.t = T.get(p) ?? null;
+      r.li = li; r.i = i;
+      if (T !== null) { if (r.t === null || r.t.e !== e) r.t = T.get(p) ?? null; } else if (r.t !== null) r.t = null;
       ord[ord.length] = r;
       // (lastIn and okIn, written out: this runs for every entry of every picture.)
       const L = e.last, last = typeof L === "number" && L - L === 0 ? L : typeof e.gone === "number" ? e.gone : null;
       const ok = last !== null && !e.folder && Boolean(e.did || e.gone || e.sensitive || (Array.isArray(e.who) && e.who.length));
       if (full || dup || last !== r.last || ok !== r.ok || (r.pend && last + life <= now) || (r.alv && aliveRedo) || (flips !== null && flips.has(p))) {
         r.last = last; r.ok = ok;
-        if (ok) cand.push(r, e);
+        if (ok) { cand.push(r, e); if (pos !== null) pos.push(li ? -1 - i : i); }
         else { r.pend = false; if (r.alv) { r.alv = false; ix.alv.delete(r); } }
       }
     }
@@ -249,8 +252,8 @@ function ixLog(S, now, life, keep, o) {
     for (const t of log.changed) {
       const p = t.p, e = t.e;
       let r = recs.get(p);
-      if (r === undefined) { r = { p, e, t, last: undefined, ok: false, pend: false, alv: false, moved: 0, g: 0, c: 0 }; recs.set(p, r); }
-      r.t = t; r.e = e;
+      if (r === undefined) { r = { p, li: 0, i: -1, t, last: undefined, ok: false, pend: false, alv: false, moved: 0, g: 0, c: 0 }; recs.set(p, r); }
+      r.t = t;
       const L = e.last, last = typeof L === "number" && L - L === 0 ? L : typeof e.gone === "number" ? e.gone : null;
       const ok = last !== null && !e.folder && Boolean(e.did || e.gone || e.sensitive || (Array.isArray(e.who) && e.who.length));
       r.last = last; r.ok = ok;
@@ -263,7 +266,7 @@ function ixLog(S, now, life, keep, o) {
   if (flips !== null) for (const p of flips) { const r = recs.get(p); if (r !== undefined) want(r); }
   const ord = list.length > 1 ? byPlace(list) : list;
   const cand = new Array(2 * ord.length);
-  for (let i = 0; i < ord.length; i++) { const r = ord[i]; r.e = r.t.e; cand[2 * i] = r; cand[2 * i + 1] = r.e; }
+  for (let i = 0; i < ord.length; i++) { const r = ord[i]; cand[2 * i] = r; cand[2 * i + 1] = r.t.e; }
   S.ix = ix;
   return cand;
 }
@@ -284,8 +287,9 @@ function byPlace(list) {
   return out;
 }
 // (The picture's entries by path for filesAt, the newest of a path's entries as indexOf's: the records' (from the log:
-// the index's, current, and the plain folders it leaves out).)
-const recsIndex = recs => ({ get: p => { const r = recs.get(p); return r === undefined ? undefined : r.e; } });
+// the index's, current, and the plain folders it leaves out).) ((CRASH2) Each record's entry read from PIC at its place.)
+const entryAt = (pic, li, i) => (li ? pic.outside : pic.files)[i];
+const recsIndex = (recs, pic) => ({ get: p => { const r = recs.get(p); return r === undefined ? undefined : entryAt(pic, r.li, r.i); } });
 function logIndex(log) {
   let F = null;
   return { get: p => { const t = log.recs.get(p); if (t !== undefined) return t.e; if (F === null) { F = new Map(); for (const e of log.folders) F.set(e.path, e); } return F.get(p); } };
@@ -333,21 +337,48 @@ function whoSee(W, e, sum = false) {
   }
   if (ids.length) { const had = sum ? W.ids.get(p) : undefined; W.ids.set(p, had ? [...had, ...ids] : ids); }
 }
+// ((CRASH2) Each process's files from every entry's `who` for a take with no log (a background space's), whoIndex's rule
+// made once: only what whoMore and whoCount read, each file's last touch by the process (a Float64Array a process), and
+// not kept past the take (f135b06 to fd83063 kept whoIndex's whole index of every background space, rebuilt at every take
+// anyway: ~2 MB of node's heap a busy space and view).)
+function whoTimes(pic) {
+  const by = new Map();
+  let any = false;
+  for (const l of [pic.files, pic.outside]) if (Array.isArray(l)) for (const e of l) {
+    const p = e?.path, who = e?.who;
+    if (typeof p !== "string" || !Array.isArray(who) || (e.folder && !e.folded) || (e.folded && !e.did)) continue;
+    for (const w of who) {
+      if (!Array.isArray(w)) continue;
+      any = true;
+      if (typeof w[0] !== "string") continue;
+      let m = by.get(w[0]);
+      if (!m) by.set(w[0], m = new Map());
+      const t = Number.isFinite(w[3]) ? w[3] : -Infinity, f = m.get(p);
+      if (f === undefined || t > f) m.set(p, t);
+    }
+  }
+  const out = new Map();
+  for (const [id, m] of by) out.set(id, Float64Array.from(m.values()));
+  return { any, by: out };
+}
+// (A process's files in an index: whoIndex's (a Map of [path, count, last]) or whoTimes' (each one's last touch).)
+const filesIn = m => m === undefined || m === null ? 0 : m instanceof Map ? m.size : m.length;
 // (History entry H of process PR (made from its own list: the engine's newest 50, each of them named) counting every file
 // it touched in its last LIFE ms before END (filesAt's window), from the index: the ones not named are its `more`.)
 function whoMore(h, W, pr, end, life) {
   const m = W.any ? W.by.get(pr.id) : null;
-  if (!m || !m.size) return h;
+  if (!filesIn(m)) return h;
   const from = Number.isFinite(end) && Number.isFinite(life) ? end - life : -Infinity;
   let n = 0;
-  for (const f of m.values()) if (!(f[2] > -Infinity && f[2] < from)) n++;
+  if (m instanceof Map) { for (const f of m.values()) if (!(f[2] > -Infinity && f[2] < from)) n++; }
+  else for (let i = 0; i < m.length; i++) { const t = m[i]; if (!(t > -Infinity && t < from)) n++; }
   if (n > h.files.length + (h.more ?? 0)) h.more = n - h.files.length;
   return h;
 }
 // (The index's count of PR's files (its own list's length when it names none), for the check whether an entry is made again.)
 function whoCount(W, pr) {
-  const m = W.any ? W.by.get(pr.id) : null;
-  return m && m.size ? m.size : Array.isArray(pr.files) ? pr.files.length : 0;
+  const m = W.any ? W.by.get(pr.id) : null, n = filesIn(m);
+  return n ? n : Array.isArray(pr.files) ? pr.files.length : 0;
 }
 // (A history file set: the lowest row-life end of the space's files (an unseen alert's too: looked at, kept), for prune.)
 const fileSet = (S, p, h) => { S.files.set(p, h); if (h.moved < S.loF) S.loF = h.moved; };
@@ -372,6 +403,9 @@ function liveFiles(pr, byPath) {
   for (const f of Array.isArray(pr?.files) ? pr.files : []) { const p = Array.isArray(f) ? f[0] : null; if (typeof p === "string" && !m.has(p)) { const e = byPath.get(p); if (e) m.set(p, e); } }
   return m;
 }
+// ((CRASH2) What procEntry and whoMore read of a running process (procBits, its own files), not the picture's whole entry
+// (its places, trail and last30 too).)
+const liveProc = pr => ({ id: pr.id, name: pr.name, count: pr.count, started: pr.started, argv: pr.argv, files: pr.files });
 // (Whether two rows of ROWS have one time and one name: their order is then the comparator's own, never patched.)
 function twins(rows, t) {
   for (let i = 1; i < rows.length; i++) { const a = rows[i - 1], b = rows[i]; if (t(a) === t(b) && String(a.id ?? a.path) === String(b.id ?? b.path)) return true; }
@@ -474,17 +508,19 @@ export class History {
     // ((SPEED-2b) From the visible set's log when it can say (ixLog), else from the picture itself (ixPass).)
     let cand = ixLog(S, now, life, keep, o), byPath;
     if (cand !== null) byPath = logIndex(o.log);
-    else { cand = ixPass(S, pic, now, life, keep, o); byPath = recsIndex(S.ix.recs); }
+    else { cand = ixPass(S, pic, now, life, keep, o); byPath = recsIndex(S.ix.recs, pic); }
     // ((MD) Each process's files from every entry's `who`, kept along the log (whoIndex): an ended process counts every
-    // file it touched, not the engine's newest 50 (its own `files`).)
-    const W = whoIndex(S, pic, o.log ?? null);
+    // file it touched, not the engine's newest 50 (its own `files`).) ((CRASH2) With no log (a background space), made
+    // for this take alone (whoTimes).)
+    const W = o.log ? whoIndex(S, pic, o.log) : whoTimes(pic);
+    if (!o.log) S.who = null;
     const ix = S.ix, seen = new Set();
     for (const pr of Array.isArray(pic.procs) ? pic.procs : []) {
       if (!pr || typeof pr.id !== "string") continue;
       if (pr.name != null && (S.names.has(pr.id) || touchedProc(pr))) S.names.set(pr.id, String(pr.name));
       if (!touchedProc(pr) || o.skip?.(pr)) continue;
       seen.add(pr.id);
-      if (pr.running) { S.live.set(pr.id, { pr, ix: liveFiles(pr, byPath), seen: now }); continue; }
+      if (pr.running) { S.live.set(pr.id, { pr: liveProc(pr), ix: liveFiles(pr, byPath), seen: now }); continue; }
       S.live.delete(pr.id);
       const end = Number.isFinite(pr.ended) ? pr.ended : now, was = S.procs.get(pr.id), n = whoCount(W, pr);
       if (end <= S.cleared || now - end >= keep || (was && was.ended === end && was.n === n)) continue;
@@ -609,6 +645,10 @@ export class History {
     this.rev++;
     return had > 0;
   }
+  /** ((CRASH2) The view's copy closed (its history stays for the copy after it, as after a layout switch): what only an
+   * open copy's own pictures use let go: each space's who index along that copy's visible-set log and its records' links
+   * to that visible set (the next copy's is another one: both made again from its first picture). */
+  rest() { for (const S of this.by.values()) { S.who = null; if (S.ix) { S.ix.lid = null; for (const r of S.ix.recs.values()) r.t = null; } } }
   /** Space SPACE dropped (taken out of the view), or every space (the view closed). */
   drop(space) { if (this.by.delete(space)) { this.rev++; this.jotAll(); } }
   dropAll() { if (this.by.size) { this.rev++; this.jotAll(); } this.by.clear(); }

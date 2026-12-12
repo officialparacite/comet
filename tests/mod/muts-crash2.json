@@ -1,0 +1,15 @@
+[
+  ["CR2-0 (comment only) history.js's place words", "history.js", "// (lastIn and okIn, written out: this runs for every entry of every picture.)", "// (lastIn and okIn written out: this runs for every entry of every picture.)"],
+  ["CR2-1 a record keeps its entry again", "history.js", "      r.li = li; r.i = i;\n", "      r.li = li; r.i = i; r.e = e;\n"],
+  ["CR2-2 a record's place in the other list", "history.js", "const entryAt = (pic, li, i) => (li ? pic.outside : pic.files)[i];", "const entryAt = (pic, li, i) => (li ? pic.files : pic.outside)[i];"],
+  ["CR2-3 a new record without its place", "history.js", "if (r === undefined) { r = { p, li, i, t: null,", "if (r === undefined) { r = { p, li: 0, i: -1, t: null,"],
+  ["CR2-4 a background take's who index kept", "history.js", "    if (!o.log) S.who = null;\n", "    if (!o.log) S.who = W;\n"],
+  ["CR2-5 the who index by a file's first touch", "history.js", "      if (f === undefined || t > f) m.set(p, t);", "      if (f === undefined) m.set(p, t);"],
+  ["CR2-6 whoMore counts every file", "history.js", "  else for (let i = 0; i < m.length; i++) { const t = m[i]; if (!(t > -Infinity && t < from)) n++; }", "  else n = m.length;"],
+  ["CR2-7 a live record without its command line", "history.js", "started: pr.started, argv: pr.argv, files: pr.files });", "started: pr.started, files: pr.files });"],
+  ["CR2-8 a live record keeps the picture's process", "history.js", "      if (pr.running) { S.live.set(pr.id, { pr: liveProc(pr),", "      if (pr.running) { S.live.set(pr.id, { pr,"],
+  ["CR2-9 a closed copy keeps its visible-set links", "history.js", "S.ix.lid = null; for (const r of S.ix.recs.values()) r.t = null; }", "S.ix.lid = null; }"],
+  ["CR2-10 a closed copy keeps its who index", "history.js", "  rest() { for (const S of this.by.values()) { S.who = null; if (S.ix)", "  rest() { for (const S of this.by.values()) { if (S.ix)"],
+  ["CR2-11 a copy's close doesn't rest its history", "main.js", "    HISTORIES.get(this.histKey())?.rest?.();\n", "\n"],
+  ["CR2-12 a background pass keeps the visible-set links", "history.js", "if (T !== null) { if (r.t === null || r.t.e !== e) r.t = T.get(p) ?? null; } else if (r.t !== null) r.t = null;", "if (T !== null && (r.t === null || r.t.e !== e)) r.t = T.get(p) ?? null;"]
+]

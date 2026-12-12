@@ -2130,6 +2130,8 @@ export class Monitor {
     // ((M5) Its added spaces no longer keep them recorded (comet.joined: this copy's entry dropped).) ((R2F-a) Unless the
     // view keeps them: joinsClose.)
     this.joinsClose();
+    // ((CRASH2) Its history stays for the next copy; what only this copy's pictures used goes (History.rest).)
+    HISTORIES.get(this.histKey())?.rest?.();
     // (M2) The place written once more (and a pane gone, its entry in comet.panes dropped), and the view as it
     // was left (the space's zoom and place), for the next time it opens.
     const myPane = this.nav.myPane(), gone = this.form === "pane" && Boolean(myPane) && !(panes() ?? []).some(p => p.pane === myPane);

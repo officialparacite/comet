@@ -12,7 +12,11 @@
 //   6. a hot deploy (the module loaded again into the same VM) lets go of the build before's histories;
 //   7. N deploys into one running VM: each new build empties the build before's module-scope caches;
 //   8. a staging chain Herdr cut off ("interrupted": its finally never ran) doesn't freeze the view.
-// Each fails on f135b06 (COMET_MOD=<f135b06's mod/mods/comet>).
+// Part CRASH2 (Dec 13 2026), each failing on fd83063 (COMET_MOD=<fd83063's mod/mods/comet>):
+//   9. History's index records keep no entry of a picture (each one's place in it), its who index of a background take
+//      isn't kept, its running processes keep only what History reads of them, and a closed copy's History lets go of
+//      that copy's visible set;
+// Each of 1-8 fails on f135b06 (COMET_MOD=<f135b06's mod/mods/comet>).
 //   node tests/mod/soak.mjs        (SOAK_MIN=<simulated minutes> for section 1: 20)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -242,6 +246,57 @@ if (on(8)) {
   assert(m.pic.seq === next.seq && !m.staging, `once it's silent for STAGE_STUCK_MS it's let go and the next picture is drawn (seq ${m.pic.seq}, want ${next.seq}; f135b06: frozen)`);
   noErrors(w);
   pass("(CRASH) a staging chain Herdr cut off (its finally never ran) doesn't freeze the view: silent for STAGE_STUCK_MS it's let go and the next picture is drawn");
+}
+
+// ---- 9. (CRASH2) History's index records keep no entry of a picture ---------------------------------------------
+// (Whether anything in V reaches one of the objects in TARGETS, and by which path: Maps, Sets, arrays and plain objects.)
+function reaches(v, targets, seen = new Set(), path = "", d = 0) {
+  if (!v || typeof v !== "object" || d > 7) return null;
+  if (targets.has(v)) return path || "(itself)";
+  if (seen.has(v) || ArrayBuffer.isView(v)) return null;
+  seen.add(v);
+  const kids = v instanceof Map ? [...v.entries()].map(([k, x], i) => [`<${String(k).slice(0, 30)}>`, x, i]) : v instanceof Set ? [...v].map((x, i) => [`{${i}}`, x]) : Array.isArray(v) ? v.map((x, i) => [`[${i}]`, x]) : Object.entries(v).map(([k, x]) => [`.${k}`, x]);
+  for (const [k, x] of kids) { const r = reaches(x, targets, seen, path + k, d + 1); if (r) return r; }
+  return null;
+}
+if (on(9)) {
+  const { History } = HM;
+  // (Two busy pictures of a background space (no log, no tree): a 1,500-file process that ran, then one still running.)
+  const H = new History(), opts = { keep: 300, life: 10 };
+  const p1 = buildPic(10), p2 = buildPic(13);
+  H.take("bg", p1, p1.at, opts);
+  H.take("bg", p2, p2.at, opts);
+  const S0 = H.by.get("bg"), recs = [...S0.ix.recs.values()];
+  const entries = new Set([...p2.files, ...p2.outside, ...p1.files, ...p1.outside]), procs = new Set([...p2.procs, ...p1.procs]);
+  assert(recs.length >= FILES && recs.every(r => !("e" in r) && Number.isInteger(r.i) && (r.li === 0 || r.li === 1)), `each record keeps its entry's place, never the entry (${recs.length} records; fd83063: the entry, so the space's newest picture's entries stay)`);
+  const viaIx = reaches(S0.ix, new Set([...entries, ...procs, p1, p2]));
+  assert.equal(viaIx, null, `nothing in the index reaches the pictures' entries (${viaIx})`);
+  assert.equal(S0.who ?? null, null, "a background take's who index isn't kept (fd83063 kept it, made again at every take anyway: ~2 MB of node's heap a busy space and view)");
+  const live = [...S0.live.values()];
+  assert(live.length > 0 && live.every(l => !procs.has(l.pr) && Object.keys(l.pr).every(k => ["id", "name", "count", "started", "argv", "files"].includes(k))), `a running process's record keeps what History reads of it, not the picture's process (${live.map(l => Object.keys(l.pr).length)})`);
+  // (The same answers as before: the process that ran (gone from the pictures while running) is below the line with its
+  // files and its command line.)
+  const h = H.proc("rustc-5@1", ["bg"]);
+  assert(h && h.files.length === Math.min(FILES, HM.HIST_PATHS) && h.files.length + (h.more ?? 0) === FILES && h.cmd === "rustc --crate-name=n5", `the ended process below the line with its files and words (${h?.files.length} + ${h?.more}, ${h?.cmd})`);
+  // (A background take's who index counts each file a process touched by its last touch, a path twice in a picture too:
+  // cc's b.c touched 30 s before its end and again 0.5 s before (in outside): within its row life, so counted.)
+  const T = T0 + 60000, cc = { id: "cc@1", name: "cc", argv: ["cc", "a.c"], running: false, started: T - 40000, ended: T, count: 1, at: null, files: [["a.c", 1, T - 100]], parent: null };
+  const dupPic = { seq: 1, at: T + 100, space: { id: "dup", name: "dup", folder: "/w/dup" }, procs: [cc], alerts: [],
+    files: [{ path: "a.c", did: "read", last: T - 100, who: [["cc@1", "read", 1, T - 100]] }, { path: "b.c", did: "read", last: T - 30000, who: [["cc@1", "read", 1, T - 30000]] }],
+    outside: [{ path: "b.c", did: "write", last: T - 500, who: [["cc@1", "write", 1, T - 500]] }] };
+  const HD = new History();
+  HD.take("dup", dupPic, T + 100, opts);
+  const hc = HD.proc("cc@1", ["dup"]);
+  assert(hc && hc.files.length === 1 && hc.more === 1, `a process's files counted by their last touch (${hc?.files.length} + ${hc?.more}: a.c named, b.c counted)`);
+  // (A closed copy's History: its records' links to the copy's visible set and its who index along its log let go.)
+  const w = await world({ pics: [lastPic()], history: 300 });
+  await w.frame(5); await w.frame(60);
+  const m = w.monitor(), HV = m.histView(), SV = HV?.by.get(m.space.id);
+  assert(SV?.ix?.recs?.size > 0 && SV.who && [...SV.ix.recs.values()].some(r => r.t), `the open copy's History follows its visible set (${SV?.ix?.recs?.size} records, who ${Boolean(SV?.who)})`);
+  await S.closeCopy(w.root);
+  assert(HV.by.get(m.space.id) === SV && SV.procs.size + SV.files.size + SV.ix.recs.size > 0, "its history stays for the next copy");
+  assert(SV.who === null && [...SV.ix.recs.values()].every(r => r.t === null), `closed, it lets go of the copy's visible set (who ${Boolean(SV.who)}, links ${[...SV.ix.recs.values()].filter(r => r.t).length}; fd83063 kept both)`);
+  pass(`(CRASH2) History's index records keep each entry's place in the picture, never the entry (${recs.length} records reach none of its entries); a background take's who index isn't kept; a running process's record keeps only what History reads; a closed copy's History lets go of that copy's visible set`);
 }
 
 console.log(`soak: ${passed} PASS`);
