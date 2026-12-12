@@ -242,6 +242,8 @@ if (on(4)) {
   const run = (i, path) => { const t = T0 + i * 100; return proc(`r@${i}`, "rustc", { running: false, started: t, ended: t + 50, at: path, files: [[path, 1, t]], read: 1 }); };
   const at = T0 + 600_000, N = 1050, procs = [], files = [];
   for (let i = 0; i < N; i++) { const p = `src/f${i}.rs`; procs.push(run(i, p)); files.push(entry(p, `r@${i}`, "read", T0 + i * 100)); }
+  // (And 1,000 older files of the first run's: past the files' cap of 2,000, the files half has its lost row too.)
+  for (let i = 0; i < 1000; i++) files.push(entry(`src/old/g${i}.rs`, "r@0", "read", T0 - 100_000 + i));
   const w = await world({ pics: [picture(1, at, procs.slice(0, 1), files.slice(0, 1))], history: 1800 }), m = w.monitor();
   await w.frame(); await w.frame();
   // (The view's History is kept across copies (globalThis): what the sections before left in it let go first.)
@@ -251,6 +253,7 @@ if (on(4)) {
   S.call(w.root, "event", cx => m.refresh({ insp: true, files: true }, cx)); await w.frame();
   const lost = rows => (rows ?? []).filter(h => h.lost).map(h => h.lost);
   assert.deepEqual(lost(m.D.hist), [50], "the process half's lost row: 50");
+  assert(lost(m.F?.hist).length === 1 && m.F.hist.at(-1).lost === hv.droppedOf(RIFT, "files") && hv.droppedOf(RIFT, "files") > 0, `the files half's lost row at its oldest end (${JSON.stringify(lost(m.F?.hist))}; the review's M5)`);
   // (The pointer rests on both history halves while History lets 60 more processes and their files go.)
   await w.hover("insp-hist"); await w.hover("files-hist");
   const more = [], mf = [];
@@ -328,6 +331,14 @@ if (on(6)) {
   assert(lv > 0 && lv < 1, `half way through its fade (${lv})`);
   await w.frame(mod.flow.GONE_MS); await w.frame(); await w.frame();
   assert(!m.flow.byId.has(cut[0].id) && m.flow.cables.length === mod.flow.CABLES_MOST, `faded and gone: 64 drawn (${m.flow.cables.length})`);
+  // (The one picked keeps its cable too (the review's M4): a run whose cable isn't drawn, picked, gets one.)
+  const pic9 = picOf(9, H().clock + 250, 8), other = pic9.procs.find(p => p.id !== "1@1/kiro" && p.id !== undrawn.id && !m.flow.byId.has(p.id));
+  pic9.alerts = pic7.alerts;
+  m.sel = `circle:${other.id}`;
+  w.core.push(pic9);
+  await w.frame(250); await w.frame();
+  assert(m.flow.cables.some(c => c.id === other.id), "the picked run's cable drawn under the cap");
+  m.sel = null;
   noErrors(w);
   pass("6: with 100 runs touching and the newest 64 changing each picture, the cable cap keeps the cables it drew (none cut, none grown anew); one an alert's cable displaces fades out over GONE_MS, counted in the +N meanwhile");
 }
@@ -404,6 +415,20 @@ if (on(8)) {
   const w2 = JSON.parse(JSON.stringify({ ...sent[1], kind: "picture" })), came = [...w2.procs], p2 = B.whole(w2, key);
   assert(p2.procs.every(x => !came.includes(x)), "a whole picture's procs are its own copies");
   pass("8: the Book hands each picture its own process objects: staging a newer picture's hues never writes on the drawn picture's");
+}
+
+// ---- 9. The files strip's held-back mark (the review's M3) ---------------------------------------------------------
+if (on(9)) {
+  const kiro = proc("1@1/kiro", "kiro", { agent: "kiro", at: "src/a.rs", trail: [["src/a.rs", T0 - 100]], files: [["src/a.rs", 1, T0 - 100]] });
+  for (const hidden of [0, 14_920]) {
+    const w = await world({ pics: [picture(1, T0, [kiro], [entry("src/a.rs", kiro.id, "read", T0 - 100)], { hidden })], size: [900, 760] }), m = w.monitor();
+    await w.frame(); await w.frame(100); await w.frame();
+    assert(w.byId("list-strip:files"), "(a narrow window: the files Inspector a strip)");
+    assert.equal(Boolean(w.byId("list-held")), hidden > 0, `the strip's eye-off mark ${hidden ? "shown" : "hidden"} (${hidden} reads held back)`);
+    if (hidden) { await w.hover("list-held"); assert(hintNow(w).includes("14,920 reads of the system's own files"), `its words (${hintNow(w)})`); }
+    noErrors(w);
+  }
+  pass("9: the files strip's eye-off mark: hidden with nothing held back, shown with 14,920 reads held back, its words on the hint line");
 }
 
 // ---- 10. The Book's apply in slices ---------------------------------------------------------------------------------

@@ -286,5 +286,23 @@
   "tree.js",
   "export const rowLifeOf = v => Number.isFinite(v) && v >= 0.5 && v <= 3600 ? v : ROWLIFE_S;",
   "export const rowLifeOf = v => Number.isFinite(v) && v >= 1 && v <= 3600 ? v : ROWLIFE_S;"
+ ],
+ [
+  "SM2-51 no held-back mark in the files strip (the review's M3)",
+  "list.js",
+  "if (heldBackOf(this.m.pic)) kids.push(div().absolute().left(cxm + 8.5)",
+  "if (false) kids.push(div().absolute().left(cxm + 8.5)"
+ ],
+ [
+  "SM2-52 the picked keeps no cable under the cap (the review's M4)",
+  "flow.js",
+  "keepIds = o.keep instanceof Set ? o.keep : new Set();",
+  "keepIds = new Set();"
+ ],
+ [
+  "SM2-53 no lost row in the files half (the review's M5)",
+  "main.js",
+  "const hist = withLost(this.histViews(hist0), this.histDropped(\"files\"))",
+  "const hist = this.histViews(hist0)"
  ]
 ]
