@@ -88,11 +88,23 @@ export const lastOf = e => Number.isFinite(e?.last) ? e.last : typeof e?.gone ==
 // What was done to E and how often ([{k, n}] in FILES_KINDS' order, only kinds done): its `who` rows' counts by kind
 // (an older picture without `who`: its own `did` once), deleted once when it's gone.
 export function kindsOf(e) {
-  const n = { read: 0, write: 0, new: 0, gone: 0 }, who = Array.isArray(e?.who) ? e.who : null;
-  if (who) for (const w of who) if (Array.isArray(w) && (w[1] === "read" || w[1] === "write" || w[1] === "new")) n[w[1]] += Math.max(1, Number(w[2]) || 0);
-  if ((!who || !who.length) && (e?.did === "read" || e?.did === "write" || e?.did === "new")) n[e.did] = 1;
-  if (e?.gone) n.gone = 1;
-  return FILES_KINDS.filter(k => n[k] > 0).map(k => ({ k, n: n[k] }));
+  // ((SPEED-3) Counted in locals, the list made in order: a busy picture makes hundreds of rows (a filter and a map of
+  // FILES_KINDS cost 2.5 us a row in Herdr's engine). The same answer as before.)
+  const who = Array.isArray(e?.who) ? e.who : null;
+  let r = 0, w = 0, nw = 0;
+  if (who) for (let i = 0; i < who.length; i++) {
+    const x = who[i];
+    if (!Array.isArray(x)) continue;
+    const k = x[1];
+    if (k === "read") r += Math.max(1, Number(x[2]) || 0); else if (k === "write") w += Math.max(1, Number(x[2]) || 0); else if (k === "new") nw += Math.max(1, Number(x[2]) || 0);
+  }
+  if (!who || !who.length) { const d = e?.did; if (d === "read") r = 1; else if (d === "write") w = 1; else if (d === "new") nw = 1; }
+  const out = [];
+  if (r > 0) out.push({ k: "read", n: r });
+  if (w > 0) out.push({ k: "write", n: w });
+  if (nw > 0) out.push({ k: "new", n: nw });
+  if (e?.gone) out.push({ k: "gone", n: 1 });
+  return out;
 }
 // ((R2F-a, round 2: checklist 88 and 100; videos 24 at 17.5 s, 25 at 21-24 s) The colour of each kind done to entry E:
 // the colour of the process that did that kind last (its `who` rows by kind, the newest; BY_ID: the picture's processes
@@ -275,6 +287,9 @@ function quickRows(L, pic, C, group, o) {
 // can't say (no index, no log, a gap, a held tree's layout, other places or groups): the other ways then.)
 // (Patches of up to SPLICE_MAX rows are spliced in and out of a copy of the order (a native copy, a binary search each); more, merged.)
 const SPLICE_MAX = 160;
+// (What words.js shown and tree.js shortDigits change in a name: a control character, a run of 9 digits, an ellipsis
+// (shortDigits joins "…-…"); a name with none of them is its words as it is: one test instead of three replaces.)
+const WORDS_ODD = /[\u0000-\u001f\u007f\u2026]|\d{9}/;
 // (The layout's rowOf state the rows are made for: none for a held tree's layout (point.js heldTree: its own rowOf).)
 const stateOf = L => L && !L.held && (L.rowLog == null || L.rowLog.map === L.rowOf) ? L.lid ?? null : null;
 // (Every process id entry E's `who` rows name: lastBy's and kindColors' among them.)
@@ -357,7 +372,7 @@ function deltaRows(L, pic, C, group, o) {
     // (A path's words are its place's alone: a row made again keeps them (the same places and grouping: C.pk, C.group).)
     let view, name;
     if (w !== undefined) { view = w.row.view; name = w.row.name; }
-    else { view = PL ? PL.show(PL.abs(p)) : p; name = shown(view); if (group) name = shortDigits(name); }
+    else { view = PL ? PL.show(L.absOf?.get(p) ?? PL.abs(p)) : p; name = WORDS_ODD.test(view) ? (group ? shortDigits(shown(view)) : shown(view)) : view; }
     const row = { path: p, view, key, name, sens, alert, last: lastOf(e), kinds: kindsOf(e), kc, color };
     rows.set(p, { row, e });
     depAdd(C, p, e);

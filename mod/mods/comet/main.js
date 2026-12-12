@@ -4153,7 +4153,7 @@ export class Monitor {
     // ((P3) Every live file, the programs' own included: filesAll adds those the tree folds into their comets (the visible
     // set's own files), filesRows' answer taken as it is.)
     const base = this.treeOn() ? filesRows(this.L, this.pic, { group: this.T?.group, cache: this.filesCache ??= new FilesCache(), log: logOf(this.pic) }) : [];
-    const all = this.treeOn() ? filesAll(this.L, this.pic, base, this.filters?.last ?? null, { group: this.T?.group, cache: this.filesOwn ??= new FilesOwn() }) : [], rows = this.filesHeld(on ? all.filter(r => !this.L?.row?.get?.(r.key)?.gray) : all);
+    const all = this.treeOn() ? filesAll(this.L, this.pic, base, this.filters?.last ?? null, { group: this.T?.group, cache: this.filesOwn ??= new FilesOwn() }) : [], rows = this.filesHeld(on ? this.filesLive(all) : all);
     // ((H2) With History on: the live half's window, the line, the history half's (newest first, its own scroll).)
     // ((P3b) The line rides on the history rows, in a column and slid out (videos 35 and 36; the lead, Dec 12 ~03:45): each
     // half its rows' height, the middle when both overflow (halves.js halfFit).)
@@ -4173,6 +4173,20 @@ export class Monitor {
     this.filesGlide.hist = drawnTops(hist, hlist.from, hlist.to, histTop);
     this.histScroll.files = halfAnchor(hist, hlist.top, here, h => h.path);
     return { rows, list: W, half, hist, hlist, left, glide, hglide };
+  }
+  // ((H2, SPEED-3) The files rows ALL whose tree row isn't gray (History on: a gray row's files are below the line): all of
+  // them when the layout has no gray row (the tree index's layouts: a gray row holds no live path), with no lookup per
+  // row; the same answer for the same rows and layout.)
+  filesLive(all) {
+    const L = this.L, R = L?.row;
+    if (!(R instanceof Map)) return all.filter(r => !this.L?.row?.get?.(r.key)?.gray);
+    const M = this.filesLiveOf;
+    if (M && M.all === all && M.L === L) return M.out;
+    let gray = null;
+    for (const [k, r] of R) if (r?.gray) (gray ??= new Set()).add(k);
+    const out = gray === null ? all : all.filter(r => !gray.has(r.key));
+    this.filesLiveOf = { all, L, out };
+    return out;
   }
   // ((SPEED-3) The history half's rows with their places as the tree writes them (pathView): the same answer for the same
   // rows (History.rows keeps it while nothing changed), and each row's copy kept while it and the places are the same, so

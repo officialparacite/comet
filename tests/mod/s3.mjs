@@ -277,4 +277,69 @@ if (on(4)) {
   pass(`4: a picture taken in stages after a relayout's staged job: the asks meanwhile name the Book's picture (${A.took.length} pictures, ${JSON.stringify(A.n)}: no misfit, no whole picture asked again), the same pictures and places as without the relayouts`);
 }
 
+
+// ---- 5. what's left of the history and the commit (item 4): History.rows patched by its journal = every entry sorted
+// afresh (two spaces with the same paths, times shared, alerts seen, clears, the History setting changing, the caps);
+// files.js kindsOf = the one before; the files Inspector's describe (its gray filter and history copies kept) = made anew --
+if (on(5)) {
+  const HM = await import(H.modFile("history"));
+  const cmp = t => (a, b) => t(b) - t(a) || (String(a.id ?? a.path) < String(b.id ?? b.path) ? -1 : 1);
+  const fresh = (h, spaces, which, t) => { const out = []; for (const id of spaces) { const S = h.by.get(id); if (S) for (const x of S[which].values()) out.push(x); } return out.sort(cmp(t)); };
+  let takes = 0, patched = 0;
+  for (let sd = 1; sd <= 10; sd++) {
+    const R = rng(sd + 900), h = new HM.History(), A = "sa", B = "sb", spaces = [A, B];
+    const list = [...buildSeries(sd + 950, { pictures: sd === 3 ? 30 : 50, paths: sd === 3 ? 900 : 120, big: sd === 3 ? 1500 : 60, burst: sd === 3 ? 500 : 50, step: 400 })];
+    let keep = 300;
+    for (const [k, pic] of list.entries()) {
+      // (Every touch's time a whole second now and then: many rows of one time, the same paths in both spaces.)
+      const p2 = R() < 0.3 ? JSON.parse(JSON.stringify(pic), (key, v) => key === "last" && typeof v === "number" ? Math.floor(v / 1000) * 1000 : v) : pic;
+      const now = pic.at + (R() < 0.2 ? 12000 : 0), alerts = new Set(pic.alerts.slice(0, R() < 0.5 ? 1 : 0).map(a => a.path));
+      if (R() < 0.04) keep = pick(R, [10, 30, 300]);
+      const o = { keep, life: 10, color: id => `#${id}`, skip: pr => pr.name === "sh", alerts, alive: R() < 0.5 ? (x => x.length % 3 === 0) : null };
+      h.take(A, p2, now, o); h.take(B, R() < 0.5 ? p2 : pic, now, o);
+      if (R() < 0.03) h.clear([R() < 0.5 ? A : B], now);
+      if (R() < 0.02) h.drop(B);
+      for (const sp of [[A], [B], spaces]) for (const [w, t] of [["files", x => x.last], ["procs", x => x.ended]]) {
+        const before = h.memo?.get(`${w}\u0000${sp.join("\u0001")}`), got = w === "files" ? h.files(sp) : h.procs(sp), want = fresh(h, sp, w, t);
+        assert(got.length === want.length && got.every((x, i) => x === want[i]), `seed ${sd} take ${k} ${w} of ${sp}: the journal's order is every entry's sorted afresh (${got.length} / ${want.length})`);
+        const after = h.memo?.get(`${w}\u0000${sp.join("\u0001")}`);
+        if (before && after && before.jr === after.jr && before.rev !== after.rev && after.ok) patched++;
+      }
+      takes++;
+    }
+  }
+  assert(patched > takes, `(orders patched: ${patched}, takes ${takes})`);
+  // (kindsOf: the one before (merge-r2c's), over odd entries: rows not lists, counts 0, NaN or negative, a kind "gone".)
+  const oldKinds = e => { const n = { read: 0, write: 0, new: 0, gone: 0 }, who = Array.isArray(e?.who) ? e.who : null; if (who) for (const w of who) if (Array.isArray(w) && (w[1] === "read" || w[1] === "write" || w[1] === "new")) n[w[1]] += Math.max(1, Number(w[2]) || 0); if ((!who || !who.length) && (e?.did === "read" || e?.did === "write" || e?.did === "new")) n[e.did] = 1; if (e?.gone) n.gone = 1; return FR.FILES_KINDS.filter(k => n[k] > 0).map(k => ({ k, n: n[k] })); };
+  const R = rng(77), odd = () => pick(R, ["read", "write", "new", "gone", "exec", null, 3]);
+  for (let i = 0; i < 3000; i++) {
+    const e = R() < 0.05 ? null : { did: odd(), gone: R() < 0.2 ? pick(R, [1, true, 0, null]) : undefined, who: R() < 0.1 ? null : Array.from({ length: Math.floor(R() * 4) }, () => R() < 0.1 ? "x" : ["p1", odd(), pick(R, [0, 1, 2, -3, "4", NaN, undefined]), 5]) };
+    assert.deepEqual(FR.kindsOf(e), oldKinds(e), `kindsOf ${JSON.stringify(e)}`);
+  }
+  pass(`5a: History.rows patched by its journal is every entry sorted afresh (${takes} takes of two spaces, ${patched} orders patched; shared times, the same paths in both, alerts, clears, a space dropped, the History setting changing, the caps); kindsOf as before over 3,000 odd entries`);
+  // (The files Inspector's describe in a monitor, History on, the whole space shown (gray rows) and not: its rows as the gray
+  // filter gave them, its history half's rows each a copy with its place, as made anew each describe.)
+  const { world, riftSpace, S } = H;
+  const RS = riftSpace(), pics = [...buildSeries(611, { pictures: 14, big: 40, paths: 60, step: 900 })].map(p => ({ ...p, space: { id: RS.id, name: RS.name, folder: RS.folder } }));
+  for (const whole of [false, true]) {
+    const w = await world({ pics: [], history: 300, spaces: [RS], shared: whole ? { "comet.dead": "gray" } : {} });
+    const m = w.monitor();
+    let t = pics[0].at, n = 0;
+    for (const p of pics) {
+      await w.frame(Math.max(0, p.at - t)); t = p.at;
+      w.core.push({ ...copy(p), comet: 1, kind: "picture" });
+      for (let j = 0; j < 8; j++) await w.frame(25);
+      if (!m.pic || !m.treeOn()) continue;
+      const all = FR.filesAll(m.L, m.pic, FR.filesRows(m.L, m.pic, { group: m.T?.group }), m.filters?.last ?? null, { group: m.T?.group });
+      assert.deepEqual(m.filesLive(all), all.filter(r => !m.L?.row?.get?.(r.key)?.gray), `${whole ? "whole space" : "touched"} picture ${p.seq}: the files rows past the gray filter`);
+      const F = m.filesDescribe(), hist0 = m.histHeld("files", m.histFiles());
+      if (F.half) assert.deepEqual(F.hist, hist0.map(h => ({ ...h, view: m.pathView(h.path, h.space) })), `picture ${p.seq}: the history half's rows`);
+      n++;
+    }
+    if (w.h.errors.length) throw w.h.errors[0];
+    assert(n > 8, `(${n} pictures described)`);
+  }
+  pass("5b: the files Inspector's describe keeps its gray filter's answer and its history copies only while they say the same: its rows and history half as made anew, picture by picture, the whole space shown and not");
+}
+
 console.log(`s3: ${passed} passed`);
