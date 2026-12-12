@@ -9,7 +9,9 @@
 //   d. the mod against the real engine (engine-e10c's comet-core, M8's scratch probe /tmp/m8/probe: the mac scene replayed
 //      --every 0.1, each seq's whole picture and the changes answer to a caller holding the one before): the monitor fed
 //      either way has the same state at every step, every changes answer checks out, no whole ask after the first
-//      (COMET_M8_REAL=<the probe's .jsonl>; skipped without it);
+//      (COMET_M8_REAL=<the probe's .jsonl>; skipped without it); (M8b) engine-e10d's, from M8b's probe (/tmp/m8b/probe:
+//      a quiet tail to +50 s), when there: then also the picked process's "last 30 s" bars empty within about 31 s of its
+//      last touch through the mod, the seqs from time alone (one a second, one 5 s after each end) all taken, no misfit;
 //   e. (M8b) FRAMES-A's cut 6, the files Inspector drawn once a picture: the same element tree at every picture, never over
 //      a second behind between pictures, the same at every frame once quiet, everything else the same at every frame.
 //   node tests/mod/merge-r2d.mjs [N,...]    (COMET_MOD=<a mod folder>: the planted bugs' copy, tests/mod/muts-merge-r2d.json)
@@ -590,7 +592,8 @@ function fields(m) {
   };
 }
 const noV = j => j.replace(/,"v":\d+/g, "");
-const REAL = process.env.COMET_M8_REAL ?? "/tmp/m8/real/mac-scene-e10c.jsonl";
+// ((M8b) engine-e10d's answers when M8b's probe made them (the merged engine: a quiet tail to +50 s too), else engine-e10c's.)
+const REAL_E10D = "/tmp/m8b/real/mac-scene-e10d.jsonl", REAL = process.env.COMET_M8_REAL ?? (existsSync(REAL_E10D) ? REAL_E10D : "/tmp/m8/real/mac-scene-e10c.jsonl");
 if (on("d")) {
   if (!existsSync(REAL)) console.log(`SKIP: d (the real engine's answers, ${REAL}, aren't here: M8's probe makes them)`);
   else {
@@ -598,10 +601,10 @@ if (on("d")) {
     // every line here is given the run 7, as serve's would carry one; the answers were worked out for that one record.)
     const recs = readFileSync(REAL, "utf8").split("\n").filter(Boolean).map(l => JSON.parse(l)).map(r => { for (const k of ["whole", "changes", "first"]) if (r[k]) r[k].run ??= 7; return { ...r, run: r.run ?? 7 }; }), bySeq = new Map(recs.map((r, i) => [r.seq, { ...r, prev: i ? recs[i - 1].seq : null }]));
     const sp0 = recs[0].whole.space, RS = herdrSpace(sp0.id, sp0.name, sp0.folder);
-    const run = async way => {
+    const run = async (way, look = null) => {
       main.forgetHistories?.();
       const w = await world({ spaces: [RS], pics: [], history: 300, size: [1920, 1100], start: false, shared: { "comet.safety": false } });
-      const asks = [], kinds = [];
+      const asks = [], kinds = [], seen = [];
       w.core.answerOf = (o, p) => {
         const r = bySeq.get(p.seq);
         if (!r || o.space !== RS.id) return null;
@@ -626,12 +629,24 @@ if (on("d")) {
         // came later, past two prints, would name an older seq: the probe recorded each seq's answer to the one before).)
         for (let i = 0; i < 400 && !(m.seq === r.seq && w.core.waiting.some(x => !x.drop && !x.done)); i++) await w.frame(5);
         assert.equal(m.seq, r.seq, `(${way}: seq ${r.seq} taken)`);
+        if (look) seen.push(await look(w, m, r));
         out.push(noV(own(fields(m))));
       }
       noErrors(w);
-      return { out, n: { ...m.changesN }, log: m.changesLog.map(x => `${x.kind}: ${x.why}`), asks, kinds };
+      return { out, n: { ...m.changesN }, log: m.changesLog.map(x => `${x.kind}: ${x.why}`), asks, kinds, seen };
     };
-    const C = await run("changes"), Wh = await run("whole");
+    // ((M8b, E10d x the mod) cargo (the scene's busiest, its last touch 12.7 s in) picked once it shows: its "last 30 s"
+    // bars (the Inspector's insp-bars: a lit bar for each second with a touch) and its last30 as the monitor's picture has
+    // them, at every seq.)
+    const nz = l => (l?.read ?? []).filter(v => v > 0).length + (l?.written ?? []).filter(v => v > 0).length;
+    const lookFor = () => { const st = { picked: null }; return async (w, m, r) => {
+      const cargo = (m.pic?.procs ?? []).filter(x => x.name === "cargo").sort((a, b) => a.id.length - b.id.length)[0] ?? null;
+      if (cargo && !st.picked && w.byId(`insp-proc:${cargo.id}`)) { st.picked = cargo.id; await w.click(`insp-proc:${cargo.id}`); }
+      const pr = (m.pic?.procs ?? []).find(x => x.id === st.picked), bars = w.byId("insp-bars");
+      const lit = bars ? (bars.kidsResolved ?? bars.kids ?? []).filter(k => k && typeof k === "object" && opv(k, "opacity") !== undefined).length : null;
+      return { at: r.at, t: r.t ?? null, buckets: pr ? nz(pr.last30) : null, lit, sel: m.sel ?? null, picked: st.picked };
+    }; };
+    const C = await run("changes", lookFor()), Wh = await run("whole", lookFor());
     for (let i = 0; i < C.out.length; i++) if (C.out[i] !== Wh.out[i]) {
       const a = JSON.parse(C.out[i]), b = JSON.parse(Wh.out[i]), diff = Object.keys(a).filter(k => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
       assert.fail(`the real engine's seq ${recs[i].seq}: changes and whole pictures differ in ${diff} (${diff.slice(0, 1).map(k => `${JSON.stringify(a[k]).slice(0, 200)} vs ${JSON.stringify(b[k]).slice(0, 200)}`)})`);
@@ -640,7 +655,26 @@ if (on("d")) {
     assert(C.n.misfit === 0 && C.n.refused === 0 && wholeAsks === 0 && unrec === 0 && later.every(x => x[2] && x[3] === 0), `every changes answer checked out, no whole ask after the first (${JSON.stringify(C.n)}; ${wholeAsks} whole asks, ${unrec} unrecorded; ${C.log.join(" | ")})`);
     const wholeAnswers = C.kinds.slice(1).filter(k => k === "picture").length;
     console.log(`d: ${recs.length} seqs; the changes caller's answers: ${C.kinds.length - 1 - wholeAnswers} changes, ${wholeAnswers} whole (E10c: changes no smaller)`);
-    pass(`d: the real engine (engine-e10c) replaying the mac scene every 0.1 s, ${recs.length} seqs fed as changes and as whole pictures: every field renders read the same at every step, ${C.n.changes} changes answers all checked out, no whole ask after the first (${wholeAnswers} answered whole by the engine)`);
+    pass(`d: the real engine (${REAL === REAL_E10D ? "engine-e10d" : "engine-e10c"}) replaying the mac scene every 0.1 s, ${recs.length} seqs fed as changes and as whole pictures: every field renders read the same at every step, ${C.n.changes} changes answers all checked out, no whole ask after the first (${wholeAnswers} answered whole by the engine)`);
+    // ((M8b, E10d x the mod) A quiet space shows what is true: through the mod, the picked process's "last 30 s" bars follow
+    // its last30 at every seq (a lit bar a second with a touch) and are empty within about 31 s of its last touch, as the
+    // engine's seqs from time alone come (E10c's engine sent none: the bars stayed as they were); those seqs after the
+    // space's last touch are one a second for its last30's 30 s and one 5 s after each process's end (a count drops), then
+    // none, every one of them taken as changes with no misfit.)
+    if (REAL === REAL_E10D) {
+      const S = C.seen, a0 = recs[0].at, rel = t => Math.round((t - a0) / 100) / 10, picked = S.at(-1)?.picked;
+      const procsOf = r => r.whole.procs ?? [], touchT = p => Math.max(-Infinity, ...(p.files ?? []).filter(f => Array.isArray(f) && Number.isFinite(f[2])).map(f => f[2]));
+      const last = recs.reduce((t, r) => Math.max(t, touchT(procsOf(r).find(p => p.id === picked) ?? {})), -Infinity);
+      const TL = recs.reduce((t, r) => Math.max(t, ...procsOf(r).map(touchT)), -Infinity), ends = new Map();
+      for (const r of recs) for (const p of procsOf(r)) if (Number.isFinite(p.ended)) ends.set(p.id, p.ended);
+      assert(picked && S.every((x, i) => x.buckets === null || x.lit === x.buckets), `(the picked process's bars: one lit a second with a touch, as its last30 at every seq: ${JSON.stringify(S.find(x => x.buckets !== null && x.lit !== x.buckets))})`);
+      const zero = S.findIndex(x => x.buckets === 0 && x.at > last), lit = S.filter(x => x.at > last && x.buckets > 0);
+      assert(zero > 0 && S.slice(zero).every(x => x.buckets === 0 && x.lit === 0) && S[zero - 1].buckets > 0 && S[zero].at - last <= 31_500 && lit.length > 10,
+        `its "last 30 s" bars empty ${zero > 0 ? rel(S[zero].at) - rel(last) : "never"} s after its last touch (${rel(last)} s in), lit until then (${lit.length} seqs on)`);
+      const after = recs.filter(r => r.at > TL), near = [...ends.values()].filter(e => e > TL - 5_500 && e <= TL + 5_000).length;
+      assert(after.length <= 31 + near + 2 && after.every(r => r.at <= TL + 31_500) && C.n.misfit === 0, `the seqs after the space's last touch (${rel(TL)} s): ${after.length} (one a second for 30 s, one 5 s after each of the ${near} ends near it), the last ${rel(after.at(-1)?.at ?? TL)} s in, then none; no misfit`);
+      pass(`d (E10d x the mod): the picked process's "last 30 s" bars follow its last30 at every seq and are empty ${rel(S[zero].at) - rel(last)} s after its last touch; ${after.length} seqs after the space's last touch (${near} ends near it), all taken as changes, none after ${rel(after.at(-1).at)} s, no misfit`);
+    }
   }
 }
 
