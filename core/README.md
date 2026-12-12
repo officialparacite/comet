@@ -212,8 +212,9 @@ open at once).
   alone counts too, at its moment: each circle's `last30` moves on a second at each whole
   second while a touch is in it (so a seq each second for the 30 s after the record's newest
   touch, then none), and a circle's count drops a process 5 s after it ended (a seq then).
-  Two don't: a touch past the 35-minute window (the monitor ages its rows on its own clock) and
-  a deleted file's box past its 10 s (counted at serve's next upkeep, 10 s late at most).
+  Two don't count at their moment: a touch past the 35-minute window counts none (the monitor
+  ages its rows on its own clock), and a deleted file's box past its 10 s counts at serve's
+  next upkeep (10 s late at most).
   serve keeps, per entry,
   the seq it last changed and, per path that left, the seq it left, while a picture of the
   window can need them, 50,000 of those tombstones at most (past them the oldest go with the

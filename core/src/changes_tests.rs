@@ -1747,12 +1747,13 @@ fn e10d_closed_terminals_cost_a_tick_no_more() {
         best
     };
     let seq = |s: &S| s.e.watched(0).unwrap().seq;
-    // Herdr read again, nothing new: no seq.
+    // Herdr read again, nothing new: no seq (at a tick in a slot of its
+    // own, so a change would count there).
     let s0 = seq(&s);
     s.e.apply_herdr(crate::rules_tests::herdr());
-    s.e.tick(40_050 * NS_PER_MS);
+    s.e.tick(40_200 * NS_PER_MS);
     assert_eq!(seq(&s), s0, "Herdr as it was");
-    let none = quickest(&mut s, 40_100);
+    let none = quickest(&mut s, 40_300);
     let mut h = crate::rules_tests::herdr();
     let open = h.terminals.clone();
     let term = |i: i32, agent: Option<&str>| Terminal { address: format!("c{i}"), shell: 1_000 + i, foreground: None, space: Some(0), tab: Some("1".into()), agent: agent.map(str::to_string), created_ms: 10 + i as i64, gone: false };
