@@ -36,16 +36,16 @@
   "    if (!this.moved) {"
  ],
  [
-  "P4-15 the wide idle hint without the video's second words",
+  "P4-15 the wide idle hint without the video's second words (re-aimed FIXF-2)",
   "main.js",
-  "    : [[\"scroll \\u2195\", \"the list\"], [\"hover\", \"a row: its full name here\"], [\"click\", \"a file row or a comet: the Inspector\"]",
-  "    : [[\"scroll \\u2195\", \"the list\"], [\"click\", \"a file row or a comet: the Inspector\"]"
+  "    : [[\"scroll \\u2195\", \"the list\"], [\"hover\", \"a row: its full name here\"]])];",
+  "    : [[\"scroll \\u2195\", \"the list\"]])];"
  ],
  [
-  "P4-16 below wide the strip's words after the row's",
+  "P4-16 below wide the strip's words after the row's (re-aimed FIXF-2)",
   "main.js",
-  "[[\"scroll \\u2195\", \"the list\"], [\"hover\", \"a strip to slide its Inspector out\"], [\"hover\", \"a row: its full name here\"]",
-  "[[\"scroll \\u2195\", \"the list\"], [\"hover\", \"a row: its full name here\"], [\"hover\", \"a strip to slide its Inspector out\"]"
+  "? [[\"scroll \\u2195\", \"the list\"], [\"hover\", \"a strip to slide its Inspector out\"]]",
+  "? [[\"scroll \\u2195\", \"the list\"], [\"hover\", \"a row: its full name here\"], [\"hover\", \"a strip to slide its Inspector out\"]]"
  ],
  [
   "P4-17 a soft note over the row's words",

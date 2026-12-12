@@ -314,10 +314,12 @@ const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text
   const ways = mod.main.mouseWays("layout"), said = hintNow(w);
   // ((R2F-b) re-aimed: the video's "scroll ↕ the list" first (r2fb.mjs 3), then the tree's two clicks.) ((P4) re-aimed: the
   // real-wide video's two ways first ("scroll ↕ the list · hover a row: its full name here", p4.mjs 4), then the two clicks.)
-  assert.deepEqual(ways.slice(0, 4), [["scroll \u2195", "the list"], ["hover", "a row: its full name here"], ["click", "a file row or a comet: the Inspector"], ["click", "a folder row: open or close it"]], "the tree's first ways");
-  for (const [how, what] of ways.slice(0, 4)) assert(said.includes(how + what), `the hint line lists ${how} ${what}: ${said}`);
-  assert(!said.includes("a box") && !said.includes("a folder: in"), `no boxes' words on the tree: ${said}`);
-  assert.deepEqual(mod.main.mouseWays("pane").at(-1), ["click", "the terminal: back to it"], "a pane's last way as before");
+  // ((FIXF-2, item 59) re-aimed: the videos' two ways and no more (real-wide; 35 and 36 below wide and in a pane): no lead
+  // bullet names the clicks for this line.)
+  assert.deepEqual(ways, [["scroll \u2195", "the list"], ["hover", "a row: its full name here"]], "the tree's ways: the video's two");
+  for (const [how, what] of ways) assert(said.includes(how + what), `the hint line lists ${how} ${what}: ${said}`);
+  assert(!said.includes("a box") && !said.includes("a folder: in") && !said.includes("click"), `no boxes' words on the tree, no clicks: ${said}`);
+  assert.deepEqual(mod.main.mouseWays("pane", "narrow"), [["scroll \u2195", "the list"], ["hover", "a strip to slide its Inspector out"]], "a pane's: video 36's two");
   // The whole-space button's words name rows on the tree.
   await w.hover(await w.viaMore("top-whole"));
   // ((R2F-e item 4, re-aimed) Round 2 has no ticks: on the tree the words say what the button does there (touched rows, each
@@ -325,7 +327,7 @@ const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text
   const tw0 = text(w.byId("hint-text"));
   assert(/a row shows for .* \(Row life\)/.test(tw0) && tw0.includes("every file and folder") && !/tick|slider|Dead boxes/.test(tw0), tw0);
   noErrors(w);
-  pass("the hint bar on the tree map names the tree's ways (a file row or a comet: the Inspector; a folder row: open or close it; double-click a file; drag the map; zoom); the whole-space button's words name rows there");
+  pass("the hint bar on the tree map names the videos' two ways (scroll ↕ the list; hover a row: its full name here; a pane's: hover a strip to slide its Inspector out); the whole-space button's words name rows there");
 }
 
 if (S.refused().length) assert.fail(`${S.refused()[0]} (after the last section)`);

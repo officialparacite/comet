@@ -300,10 +300,10 @@
   ";\n}"
  ],
  [
-  "PT54 comet rows without their fade",
+  "PT54 comet rows without their fade (re-aimed FIXF-2)",
   "draw.js",
-  "o.fade(\"proc\", String(p.id))))).transition(\"opacity\", POINT_FADE));",
-  "o.fade(\"proc\", String(p.id))))));"
+  ".when(typeof o.fade === \"function\", el => el.opacity(Math.max(0, Math.min(1, o.fade(\"proc\", String(p.id))))).transition(\"opacity\", POINT_FADE));",
+  ".when(typeof o.fade === \"function\", el => el.opacity(Math.max(0, Math.min(1, o.fade(\"proc\", String(p.id)))))));"
  ],
  [
   "PT55 heads not faded",

@@ -409,7 +409,8 @@ if (section === 3 && (ONLY === null || ONLY === 3)) {
 // ---- own words read (slow: the picture kept and said calmly, asked again; can't be run), its prefix never shown; the
 // ---- mark's slow always goes back and says why; io said calmly and asked again in 1 s; other_machine: this machine
 // ---- only, asked no more; running and no_space said plainly. (The tree's rows and its idle words where the boxes'.) --
-const IDLE = "a file row or a comet: the Inspector";
+// ((FIXF-2, item 59) re-aimed: the idle line is the videos' two ways now, "scroll ↕ the list" first at every width.)
+const IDLE = "scroll \u2195the list";
 const plainHint = w => { const s = text(w.byId("comet-hint")) + text(w.byId("map-notice")); assert(!/herdr\.[a-z]/i.test(s), `Herdr's prefix shown: ${s}`); return s; };
 if (on()) {
   const { ENGINE_WORDS } = await import("./fakecore.mjs");

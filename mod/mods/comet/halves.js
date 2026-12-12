@@ -11,7 +11,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { U, FG, MUTED, DIM, RED, FRAME_BG, FRAME_STROKE, CARD_BG, RAISED, ICON, alpha, mix, see, num, fit, textW } from "./look.js";
-import { INSP_NAME, INSP_SMALL, INSP_ICON, KIND_ICON, procCols } from "./draw.js";
+import { INSP_NAME, INSP_SMALL, INSP_ICON, KIND_ICON, procCols, PROC_TIME_W, PROC_FILE_W } from "./draw.js";
 // ((R2F-a) The slide's live look: a kind's icon.)
 import { DID_ICON } from "./look.js";
 import { POINT_FADE } from "./point.js";
@@ -216,12 +216,12 @@ export function slideEl(s, top, inner, now, go) {
   const p = s.p ?? {}, h = s.h ?? {}, c = h.color ?? p.color ?? MUTED, id = String(s.id);
   const name = n => String(n.name ?? "") + ((n.count ?? 1) > 1 ? ` \u00d7${num(n.count)}` : "");
   // (Its live look: cometRow's columns ((P3) draw.js procCols: the room the row really leaves the file).)
-  const time = String(p.time ?? ""), C = procCols(p, inner, { mid: true });
+  // ((FIXF-2, item 86) The tree's live row as cometRow draws it now: the video's columns, the time dim in its own.)
+  const time = String(p.time ?? ""), C = procCols(p, inner, { mid: true, video: true });
   const live = h_flex().id(`insp-slide-live:${id}`).absolute().left(0).top(0).w_full().h(HALF_ROW).items_center().gap(8 * U).pl(6 * U + C.indent).pr(6 * U)
-    .child(div().flex_none().whitespace_nowrap().overflow_hidden().text_size(INSP_NAME).text_color(p.color ?? c).child(C.name))
-    .child(div().flex_none().whitespace_nowrap().text_size(INSP_SMALL).text_color(p.color ?? c).child(time))
-    .child(p.did && DID_ICON[p.did] ? svg(DID_ICON[p.did]).flex_none().size(INSP_ICON).text_color(p.color ?? c) : div().flex_none().w(INSP_ICON))
-    .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_SMALL).text_color(MUTED).child(C.file))
+    .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_NAME).text_color(p.color ?? c).child(C.name))
+    .child(div().flex_none().min_w(PROC_TIME_W).whitespace_nowrap().text_size(INSP_SMALL).text_color(DIM).child(time))
+    .child(div().flex_none().w(PROC_FILE_W).whitespace_nowrap().overflow_hidden().text_size(INSP_SMALL).text_color(MUTED).child(C.file))
     .opacity(go ? 0 : 1).transition("opacity", SLIDE_FADE);
   // (Its history look: histProcRow's.)
   const when = agoOf(now - (Number.isFinite(h.ended) ? h.ended : now)), hw = Math.max(textW("x\u2026", INSP_NAME), inner - textW(when, INSP_SMALL) - 24 * U);

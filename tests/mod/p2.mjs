@@ -252,13 +252,15 @@ if (on()) {
   assert(cs.length === 3 && m.geo.tier === "wide", `(three cables at wide: ${cs.length}, ${m.geo.tier})`);
   const rb = m.rowBox(m.L.root.key), FL = await import(modFile("flow")), CO = await import(modFile("comets"));
   for (const [i, c] of cs.entries()) {
+    // ((FIXF-2, item 74) re-aimed: the video's place, HEAD_U of the way along each cable (real_view3.py draw_cables), not
+    // P2's 12 px back and 10 px more each: the heads meet where the cables merge.)
     const d = Math.hypot(c.head.x - c.J.x, c.head.y - c.J.y);
-    assert(d <= FL.HEAD_BACK + 10 * i + 1.5, `${c.pr.name}'s head ${d.toFixed(1)} px from the join (at most ${FL.HEAD_BACK + 10 * i})`);
+    assert(c.u === FL.HEAD_U && d <= 40, `${c.pr.name}'s head at the video's place on its cable, ${d.toFixed(1)} px from the join (${c.u})`);
     assert(Math.abs(c.head.y - (rb.y + rb.h / 2)) <= 40, `${c.pr.name}'s head by /'s input, not down the cables (${(c.head.y - rb.y).toFixed(1)} px below /'s top)`);
     assert(c.r <= CO.headR(c.gen) * 0.25 * m.geo.text + 1e-6 && CO.headR(0) * 0.25 <= 3.8, `${c.pr.name}'s head small as the video's (core ${c.r.toFixed(2)} px; the video's 3.6)`);
   }
   const ys = cs.map(c => c.head.y), xs = cs.map(c => c.head.x);
-  assert(Math.max(...ys) - Math.min(...ys) <= 24 && Math.max(...xs) - Math.min(...xs) <= 24, `the heads together (spread ${(Math.max(...xs) - Math.min(...xs)).toFixed(1)} x ${(Math.max(...ys) - Math.min(...ys)).toFixed(1)} px)`);
+  assert(Math.max(...ys) - Math.min(...ys) <= 6 && Math.max(...xs) - Math.min(...xs) <= 4, `the heads meet in one (spread ${(Math.max(...xs) - Math.min(...xs)).toFixed(1)} x ${(Math.max(...ys) - Math.min(...ys)).toFixed(1)} px)`);
   noErrors(w);
   pass("(item 5) at wide the rows span as the video's (510-1322 of 1,920: 16 | prism 30 | 66 | rows | 20 | pillar 30 | 16), and the comets' heads sit together just before the joined stretch to /'s input, small, overlapping a little (not a column of big rings down the cables)");
 }

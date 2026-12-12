@@ -96,10 +96,10 @@
   "      this.showHint(false);\n"
  ],
  [
-  "MO-28 (4) the pointer's moves over comet not marked",
+  "MO-28 (4) the pointer's moves over comet not marked (re-aimed FIXF-2)",
   "main.js",
-  "root = root.on_mouse_move((_e, cx) => { this.movedAt = Date.now(); if (!pane) this.claim(cx); });",
-  "root = root.on_mouse_move((_e, cx) => { if (!pane) this.claim(cx); });"
+  "this.movedAt = Date.now();\n    if (this.hintRested) {",
+  "if (this.hintRested) {"
  ],
  [
   "MO-29 (4) the chip's watch never started",

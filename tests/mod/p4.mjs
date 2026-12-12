@@ -272,7 +272,11 @@ if (on()) {
   const sw = w.byId("hint-safety");
   assert(sw && text(sw) === mod.main.SAFE_WORDS[1], `the safety limit's words at the right end (${sw && text(sw)})`);
   assert(text(w.byId("hint-text") ?? w.byId("comet-hint")).includes(full) && !text(w.byId("hint-text") ?? w.byId("comet-hint")).includes(mod.main.SAFE_WORDS[1]), `and the row's name stays on the left, not the limit's words (${hintText(w).slice(0, 90)})`);
-  await w.frame(7000);
+  // ((FIXF-2) re-aimed: the pointer still over comet (it moves a little each second): with no move for 5 s any hover's
+  // words go back to the idle line (the pointer may have left the window), which isn't what this checks.)
+  const rootMove = () => w.fire(w.byId("comet"), "on_mouse_move", { position: { x: 5, y: 5 }, local_position: { x: 5, y: 5 }, modifiers: {} });
+  for (let i = 0; i < 7; i++) { await w.frame(1000); rootMove(); }
+  await w.frame(0);
   assert(text(w.byId("hint-text") ?? w.byId("comet-hint")).includes(full), "still the row's name after the note's time");
   noErrors(w);
   pass("(P4, item 4) the idle hint opens with the videos' words (wide: \"scroll \u2195 the list \u00b7 hover a row: its full name here\"; below wide: \"\u2026 hover a strip to slide its Inspector out\"); resting on a row shows its full name while the safety limit's words stay at the right end");

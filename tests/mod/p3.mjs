@@ -256,7 +256,9 @@ if (on()) {
       const row = w.byId(`insp-proc:${p.id}`), f = w.byId(`insp-procfile:${p.id}`);
       assert(row && f, `${where}: ${p.name}'s row and its file drawn`);
       const [nameEl, timeEl] = kidsOf(row), name = text(nameEl), drawn = text(f), full = String(p.file);
-      const used = p.depth * DR.LIST_INDENT + 12 * U + LK.textW(name, DR.INSP_NAME) + LK.textW(text(timeEl), DR.INSP_SMALL) + DR.INSP_ICON + 3 * 8 * U, room = inner - used;
+      // ((FIXF-2, item 86) re-aimed: the video's columns: the file has its own column, PROC_FILE_W after the time's.)
+      const room = DR.PROC_FILE_W - DR.PROC_ROUND;
+      void name; void timeEl; void inner;
       assert(LK.textW(drawn, DR.INSP_SMALL) <= room + 0.01, `${where}: ${p.name}'s file fits its room (${drawn}: ${LK.textW(drawn, DR.INSP_SMALL)} of ${room.toFixed(1)} px)`);
       if (LK.textW(full, DR.INSP_SMALL) <= room) assert.equal(drawn, full, `${where}: ${p.name}'s ${full} whole: it fits (${room.toFixed(1)} px free; drawn ${drawn})`);
       else {

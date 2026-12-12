@@ -1,0 +1,116 @@
+[
+ [
+  "comment only (must survive)",
+  "main.js",
+  "// ((FIXF-2, item 55 and N5) Any hover's words, as the chips' since MOTION:",
+  "// ((FIXF-2, item 55 and N5) Any hover's words, as the chips' since MOTION did:"
+ ],
+ [
+  "FIXF2-1 the pill's row names itself only through its entry",
+  "main.js",
+  "if (hot && (!H || String(top?.el ?? \"\").startsWith(\"row:\"))) H = this.rowHint(hot) ?? H;",
+  "if (hot && String(top?.el ?? \"\").startsWith(\"row:\")) H = this.rowHint(hot) ?? H;"
+ ],
+ [
+  "FIXF2-2 a row's words its path, its folder and its process again",
+  "main.js",
+  "return { text: r.sens ? `${pillName(r)}  \\u26a0 a sensitive file` : pillName(r), click:",
+  "return { text: r.sens ? `${pillName(r)}  \\u26a0 a sensitive file` : `${pillName(r)} \\u00b7 in ${shown(String(r.parent ?? \"/\"))}`, click:"
+ ],
+ [
+  "FIXF2-3 the words never rest",
+  "main.js",
+  "    if (this.hintRested) H = null;\n",
+  "    if (this.hintRested && false) H = null;\n"
+ ],
+ [
+  "FIXF2-4 a move doesn't bring rested words back",
+  "main.js",
+  "if (this.hintRested) { this.hintRested = false; this.showHint(true); }",
+  "if (this.hintRested) { this.showHint(true); }"
+ ],
+ [
+  "FIXF2-5 the words rest while the pointer still moves",
+  "main.js",
+  "if (idle < HINT_REST_MS - 1) { this.hintWatch(cx, HINT_REST_MS - idle); return; }",
+  "if (idle < -1) { this.hintWatch(cx, HINT_REST_MS - idle); return; }"
+ ],
+ [
+  "FIXF2-6 the closing moment column takes the pointer",
+  "main.js",
+  "if (on && /^moment-/.test(String(el)) && !this.moment?.open) return;",
+  "if (on && /^moment-/.test(String(el)) && !this.moment) return;"
+ ],
+ [
+  "FIXF2-7 the gone column's entries stay",
+  "main.js",
+  "this.momentPart?.set_props({ key: this.pk }); this.momentLet(); } });",
+  "this.momentPart?.set_props({ key: this.pk }); } });"
+ ],
+ [
+  "FIXF2-8 the process Inspector's grips on the tree",
+  "main.js",
+  "return inspector(this.D, this.act, this.panelAt().w, { edge: !this.treeOn(),",
+  "return inspector(this.D, this.act, this.panelAt().w, { edge: true,"
+ ],
+ [
+  "FIXF2-9 the files Inspector's grips on the tree",
+  "files.js",
+  "if (o.frame !== false) el = el.children(frameGrips(\"files\", o.grips ?? act));",
+  "el = el.children(frameGrips(\"files\", o.grips ?? act));"
+ ],
+ [
+  "FIXF2-10 a lost row entry never told again",
+  "list.js",
+  "if (hot && !(this.m.hovers ?? []).some(h => h.el === el(hot))) this.m.hover?.(hot, 1, true, cx, el(hot)); return; }",
+  "return; }"
+ ],
+ [
+  "FIXF2-12 the idle line keeps P4's clicks at wide",
+  "main.js",
+  ": [[\"scroll \\u2195\", \"the list\"], [\"hover\", \"a row: its full name here\"]])];",
+  ": [[\"scroll \\u2195\", \"the list\"], [\"hover\", \"a row: its full name here\"], [\"click\", \"a file row or a comet: the Inspector\"]])];"
+ ],
+ [
+  "FIXF2-13 the strip's counts at the video's size whatever their width",
+  "chips.js",
+  "while (size > 8 && textW(label, size) > w - 2 * STACK_PAD) size -= 0.5;",
+  "while (size > 8 && textW(label, size) > w) size -= 0.5;"
+ ],
+ [
+  "FIXF2-14 the process strip's header a plain dot",
+  "list.js",
+  "kids.push(stripHeadEl(cxm, STRIP_HEAD_Y));",
+  "kids.push(div().absolute().left(cxm - 4).top(14).size(8).rounded(4).bg(MUTED));"
+ ],
+ [
+  "FIXF2-15 the heads stacked 8 px apart down their cables (P2's)",
+  "flow.js",
+  "c.u = narrow ? HEAD_U_NARROW : HEAD_U;",
+  "c.u = uBack(c.acc, 12 + 8 * this.cables.indexOf(c));"
+ ],
+ [
+  "FIXF2-16 a count cut with the name",
+  "draw.js",
+  "return `${fit(String(name), size, Math.max(textW(\"x\\u2026\", size), room - textW(tail, size)))}${tail}`;",
+  "return fit(full, size, room);"
+ ],
+ [
+  "FIXF2-17 the time in its process's colour",
+  "draw.js",
+  ".child(div().id(`insp-time:${p.id}`).flex_none().min_w(PROC_TIME_W).whitespace_nowrap().text_size(INSP_SMALL).text_color(DIM).child(p.time))",
+  ".child(div().id(`insp-time:${p.id}`).flex_none().min_w(PROC_TIME_W).whitespace_nowrap().text_size(INSP_SMALL).text_color(live ? p.color : DIM).child(p.time))"
+ ],
+ [
+  "FIXF2-18 the time right after the name again (no column)",
+  "draw.js",
+  ".child(div().id(`insp-time:${p.id}`).flex_none().min_w(PROC_TIME_W)",
+  ".child(div().id(`insp-time:${p.id}`).flex_none().min_w(0)"
+ ],
+ [
+  "FIXF2-19 the strip chip's count at 10 px from 5 letters, fitting or not",
+  "chips.js",
+  "let size = [...label].length > 4 ? 10 : 11;\n  while",
+  "let size = [...label].length > 4 ? 10 : 11;\n  return size;\n  while"
+ ]
+]

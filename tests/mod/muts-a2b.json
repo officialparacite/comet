@@ -11,7 +11,7 @@
  ["D1 no indent", "draw.js", ".pl(6 * U + C.indent).pr(6 * U).hover(st => st.bg(RAISED))\n    .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down(\"left\", (_e, cx) => act.press(cx)).on_click((e, cx) => act.pick(it, cx, e))", ".pl(6 * U).pr(6 * U).hover(st => st.bg(RAISED))\n    .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down(\"left\", (_e, cx) => act.press(cx)).on_click((e, cx) => act.pick(it, cx, e))"],
  ["D2 the dot not in its hue", "draw.js", "const port = dotOf(p.dim ? DIM : p.color, live, 6 * U)", "const port = dotOf(DIM, live, 6 * U)"],
  ["D3 no kind icon", "draw.js", ".child(p.did && DID_ICON[p.did] ? svg(DID_ICON[p.did])", ".child(false ? svg(DID_ICON[p.did])"],
- ["D4 rows not as tall as counted", "draw.js", "return h_flex().id(id).h(LIST_ROW)", "return h_flex().id(id).h(30 * U)"],
+ ["D4 rows not as tall as counted (re-aimed FIXF-2)", "draw.js", "    return h_flex().id(id).h(LIST_ROW)", "    return h_flex().id(id).h(30 * U)"],
  ["D5 the label's height not fixed", "draw.js", "div().id(\"insp-list-label\").h(LIST_LABEL_H)", "div().id(\"insp-list-label\")"],
  ["D6 a row's middle: no gaps counted", "draw.js", "LIST_TOP + i * (LIST_ROW + LIST_GAP) + LIST_ROW / 2", "LIST_TOP + i * LIST_ROW + LIST_ROW / 2"],
  ["D7 every row built (no windowing)", "draw.js", "to: Math.min(n, Math.ceil((t + bh) / LIST_STEP) + LIST_SPARE) };", "to: n };"],

@@ -102,6 +102,8 @@ LIST_SUITES["muts-fb1.json"] = "fb1.mjs"
 # ((FRAMES-B2) Busy frames cheaper in the tree's rows (rows that can't show drawn bare, the rows' work kept): tests/mod/fb2.mjs.)
 LIST_SUITES["muts-fb2.json"] = "fb2.mjs"
 LIST_SUITES["muts-fixf1.json"] = "fixf1.mjs"
+# ((FIXF-2) Round 2's last fixes: hover words, strips, heads at `/`, process rows, the idle hint, gray rows: fixf2.mjs.)
+LIST_SUITES["muts-fixf2.json"] = "fixf2.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 MSG = 220
 

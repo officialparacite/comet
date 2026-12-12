@@ -302,7 +302,13 @@ if (on()) {
   assert(opv(ht, "text_size") === TOPB.HINT_TEXT, "(its words 13 px)");
   const said = String(m.H?.text ?? ""), room = W5 - (LK.textW(words, size) + pl + pr), want = LK.fit(said, TOPB.HINT_TEXT, Math.max(40, room - rw - 64));
   assert(said.startsWith(full) && cut.startsWith(full), `resting on ${key}: its full name first on the left (P4: ${JSON.stringify(cut.slice(0, 60))})`);
-  assert(said.length > want.length && cut === want, `the hint's words cut where the room the drawn safety words leave ends (${JSON.stringify(cut)} vs ${JSON.stringify(want)} of ${said.length})`);
+  // ((FIXF-2, item 55) re-aimed: a row's words are its full name alone now (video 34), which fits here; the room the drawn
+  // safety words leave is checked with a name longer than it below.)
+  assert(cut === want, `the hint's words fill the room the drawn safety words leave (${JSON.stringify(cut)} vs ${JSON.stringify(want)} of ${said.length})`);
+  { const long = `${said}/${"x".repeat(160)}`, lw = LK.fit(long, TOPB.HINT_TEXT, Math.max(40, room - rw - 64));
+    S.call(w.root, "event", () => { m.H = { ...m.H, text: long }; m.hint.set_props({ key: m.pk }); }); await w.frame(0);
+    assert(lw.length < long.length && text(w.byId("hint-text")) === lw, `a name longer than the room: cut where the room the safety words leave ends (${text(w.byId("hint-text")).length} of ${long.length})`);
+    S.call(w.root, "event", () => { m.showHint(true); }); await w.frame(0); }
   assert(16 + LK.textW(cut, TOPB.HINT_TEXT) + rw <= W5 - (LK.textW(words, size) + pl + pr), "(never under the safety words)");
   // Idle: R2F-b's video words in P4's order, as many as fit left of the safety words.
   // (The pointer gone from the tree; the limit's note on the left over (P4's soft note: its time).)

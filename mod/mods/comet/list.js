@@ -16,7 +16,7 @@ import { shared, setShared, settings as hostSettings } from "herdr";
 import { geoOf, geoKey, placeRows, Scroll, rowScreen, rowAt, textOf, textStep, textLabel, TEXT_KEY, TEXT_LEAST, TEXT_MOST, STRIP_W, compact,
   pocketAt, pocketScreen, pocketRowBox, pocketMost, Glide, geoChannels, slotPoint, glided, guideIn, GLIDE_SPRING, GLIDE_FRAME_MS } from "./screen.js";
 import { gridBandEls } from "./canvas.js";
-import { BG, HEADER_BG, HEADER_LINE, FRAME_STROKE, RAISED, FG, MUTED, DIM, U, alpha, textW, see } from "./look.js";
+import { BG, HEADER_BG, HEADER_LINE, FRAME_STROKE, RAISED, FG, MUTED, DIM, WHITE, U, alpha, textW, see } from "./look.js";
 import { procColor } from "./hues.js";
 import { listRowEl, listLightEl, KIND_COLOR, pocketEl, listLife, FB2 } from "./treedraw.js";
 import { lifeOf } from "./life.js";
@@ -95,6 +95,20 @@ export function busyEntries(row, L, pic) {
   out.sort((x, y) => y.t - x.t || (x.real < y.real ? -1 : x.real > y.real ? 1 : 0));
   return out;
 }
+// ((FIXF-2, item 62; video 36 at 11 s, real_view3.py procs_strip: head(cx, y + 16, MUTED, 3.2)) The process strip's header
+// as the video's ◎: a comet head (real_view.py head: three soft glows, the core with a white middle, a ring 4.5 px out,
+// 2.6 px wide), centred at CX, CY in the strip; no handlers (the strip's own hover takes the pointer).
+export const STRIP_HEAD_Y = 16, STRIP_HEAD_R = 3.2;
+export function stripHeadEl(cx, cy, color = MUTED, r = STRIP_HEAD_R) {
+  const ring = r + 4.5, rw = 2.6, out = ring + rw / 2, S = 2 * Math.max(out, r * 3), kids = [];
+  const dot = (rr, c, o) => div().absolute().left(S / 2 - rr).top(S / 2 - rr).size(2 * rr).rounded(rr).bg(alpha(c, o));
+  for (const [k, o] of [[3.0, 0.07], [2.1, 0.14], [1.45, 0.28]]) kids.push(dot(r * k, color, o));
+  kids.push(dot(r, color, 1), dot(r * 0.45, WHITE, 0.85));
+  kids.push(div().absolute().left(S / 2 - out).top(S / 2 - out).size(2 * out).rounded(out).border(rw).border_color(alpha(color, 0.9)));
+  return div().id("strip-head").absolute().left(cx - S / 2).top(cy - S / 2).size(S).children(kids);
+}
+// ((FIXF-2) ms past its time after which a still pointer's re-hit timer that never ran is let go: rehitAt.)
+const REHIT_LOST_MS = 250;
 export class List {
   constructor(m) {
     this.m = m;
@@ -427,6 +441,8 @@ export class List {
   rehitAt(t, cx) {
     if (!cx?.timer || this.m.closed) return;
     const now = Date.now();
+    // ((FIXF-2) A timer well past its time that never ran (its view gone) doesn't hold the next one back.)
+    if (this.rehitTask && now > this.rehitTime + REHIT_LOST_MS) this.rehitTask = null;
     if (this.rehitTask) { if (t >= this.rehitTime - 1) return; this.rehitTask.cancel?.(); }
     this.rehitTime = t;
     this.rehitTask = cx.timer.after(Math.max(0, Math.ceil(t - now)), cx => { this.rehitTask = null; if (!this.m.closed && this.ptr) this.rehit(cx); });
@@ -440,9 +456,11 @@ export class List {
     const pi = ok ? pocketAt(p, G, P, this.pocketS) : null, key = ok && pi === null ? rowAt(p, G, P, this.pinned()) : null;
     const r = key == null ? null : this.m.L?.row?.get(key) ?? null, E = pi != null && pi >= 0 ? this.pocketList()[pi] ?? null : null;
     const hot = r ?? (E ? this.entryHot(E, pi) : null), was = this.hot, hk = hot ? hot.hk ?? hot.key : null;
-    if (hk === (was ? was.hk ?? was.key : null)) { this.hot = hot; return; }
-    this.hot = hot;
     const el = it => it.id ?? `row:${it.key}`;
+    // ((FIXF-2, item 55) The same row: the monitor told again when its entry went (a layout without it, GPUI's order), so
+    // its words and its pointing come back with its pill.)
+    if (hk === (was ? was.hk ?? was.key : null)) { this.hot = hot; if (hot && !(this.m.hovers ?? []).some(h => h.el === el(hot))) this.m.hover?.(hot, 1, true, cx, el(hot)); return; }
+    this.hot = hot;
     if (was && (!hot || el(was) !== el(hot))) this.m.hover?.(was, 1, false, cx, el(was));
     if (hot) this.m.hover?.(hot, 1, true, cx, el(hot));
     this.busyHover(r, pi !== null, cx);
@@ -752,7 +770,7 @@ export class List {
     const kids = [];
     if (which === "procs") {
       const live = this.liveProcs();
-      kids.push(div().absolute().left(cxm - 4).top(14).size(8).rounded(4).bg(MUTED));
+      kids.push(stripHeadEl(cxm, STRIP_HEAD_Y));
       kids.push(div().absolute().left(0).top(29).w(b.w).flex().justify_center().text_size(13).text_color(MUTED).child(compact(live.length)));
       kids.push(div().absolute().left(8).top(52).w(b.w - 16).h(1).bg(HEADER_LINE));
       live.slice(0, Math.max(0, Math.floor((b.h - DOT_TOP) / DOT_STEP))).forEach((p, i) => {

@@ -4,7 +4,7 @@
  ["B2Y2 (1) a file row opened at the space's folder + the tree's spelling of its path", "main.js", "const path = typeof it.real === \"string\" && it.real ? it.real : it.kind === \"out\"", "const path = it.kind === \"out\""],
  ["B2Y3 (1) the tab's folder: the file itself", "main.js", "const at = path.startsWith(\"/\") ? { folder: parentOf(path) } : {};", "const at = path.startsWith(\"/\") ? { folder: path } : {};"],
  ["B2Y4 (1) a click on the list's empty space keeps the pick", "list.js", "if (!r) { this.m.clear?.(cx); return; }", "if (!r) return;"],
- ["B2Y5 (1) a pointer move doesn't take the keyboard back", "main.js", "root = root.on_mouse_move((_e, cx) => { this.movedAt = Date.now(); if (!pane) this.claim(cx); });", "root = root.on_mouse_move((_e, cx) => { this.movedAt = Date.now(); });"],
+ ["B2Y5 (1) a pointer move doesn't take the keyboard back (re-aimed FIXF-2)", "main.js", "root = root.on_mouse_move((_e, cx) => { this.hintMoved(cx); if (!pane) this.claim(cx); });", "root = root.on_mouse_move((_e, cx) => { this.hintMoved(cx); });"],
  ["B2Y6 (1) Herdr's focus command ignored", "main.js", "if (c === \"focus\") this.kb.focus();", "if (c === \"focus\") {}"],
  ["B2Y7 (1) a press on the monitor's parts reaches the window's drag", "main.js", "    if (this.form !== \"pane\") cx.stop_propagation();\n    this.claim(cx);", "    this.claim(cx);"],
  ["B2Y8 (2) the ⚠ chip picks the oldest alert (re-aimed: R2F-e's treeAlert picks on the tree)", "main.js", "    const a = [...(this.pic?.alerts ?? [])].sort((x, y) => y.at - x.at)[0], rowOf = () => this.L?.rowOf?.get(a.path);", "    const a = [...(this.pic?.alerts ?? [])].sort((x, y) => x.at - y.at)[0], rowOf = () => this.L?.rowOf?.get(a.path);"],

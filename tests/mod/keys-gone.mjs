@@ -140,7 +140,8 @@ const snap = (w, m) => JSON.stringify({ sel: m.sel, v: m.canvas.v, folder: m.nav
   const idle = text(w.byId("comet-hint"));
   // ((R2F-b) re-aimed: the tree map scrolls with the wheel and the trackpad only, no drag (the lead's answer in
   // l2-report.md): its ways name the scroll instead. ((M6b) The tree is the only map: no boxes branch.)
-  assert(/click/.test(idle) && /scroll \u2195/.test(idle) && !/drag/.test(idle) && /double-click/.test(idle), `the mouse ways: ${idle}`);
+  // ((FIXF-2, item 59) re-aimed: the videos' two ways (scroll ↕ the list, hover a row), no click words on this line.)
+  assert(/scroll \u2195/.test(idle) && /hover/.test(idle) && !/drag/.test(idle) && !/click/.test(idle), `the mouse ways: ${idle}`);
   for (const k of ["j k", "l h", "[ ]", "+ -", "esc", "\u23ce", "q back", "Q close", "W watch", "@ mark", "f search"]) assert(!idle.includes(k), `no key on it (${k}): ${idle}`);
   // Each button's words: the click, never a key after it.
   const right = () => w.tree().all.filter(n => n !== w.byId("hint-text") && w.ancestors(n).includes(w.byId("comet-hint"))).map(text).find(x => x.startsWith("click")) ?? "";
@@ -152,7 +153,7 @@ const snap = (w, m) => JSON.stringify({ sel: m.sel, v: m.canvas.v, folder: m.nav
   }
   await w.moveTo([]);
   noErrors(w);
-  pass("(KB1) the hint line names the mouse ways (click, drag, double-click, ⌘ scroll), never a key; each top bar button says its click, no key after it");
+  pass("(KB1) the hint line names the mouse ways (the videos' scroll and hover), never a key; each top bar button says its click, no key after it");
 }
 {
   // The settings window: its old keys do nothing; a preset's name still types.
