@@ -45,13 +45,12 @@ export const touchedProc = pr => (Array.isArray(pr?.files) && pr.files.length > 
 const lastOf = e => Number.isFinite(e?.last) ? e.last : typeof e?.gone === "number" ? e.gone : null;
 const touchedFile = e => Boolean(e?.did || e?.gone || e?.sensitive || (Array.isArray(e?.who) && e.who.length));
 const kindsList = n => HIST_KINDS.filter(k => n[k] > 0).map(k => ({ k, n: n[k] }));
-// Each file entry of PIC by path (made once a take, only when something moves).
-const indexOf = pic => { const m = new Map(); for (const l of [pic?.files, pic?.outside]) for (const e of l ?? []) if (e && typeof e.path === "string") m.set(e.path, e); return m; };
 
 // One kind done once (most of a build's files), shared by every row that has it.
 const ONCE = Object.freeze({ read: Object.freeze([Object.freeze({ k: "read", n: 1 })]), write: Object.freeze([Object.freeze({ k: "write", n: 1 })]), new: Object.freeze([Object.freeze({ k: "new", n: 1 })]) });
 /** Process PR's files at moment WHEN (ms): those it touched in the LIFE ms before (its row life), each {path, kinds
- * [{k, n}], at, sens}, alerts first, then the newest first; at most HIST_PATHS ({files, more}). BYPATH: indexOf(pic).
+ * [{k, n}], at, sens}, alerts first, then the newest first; at most HIST_PATHS ({files, more}). BYPATH: the picture's
+ * entry of each path (the newest of a path in its files, then its outside: recsIndex, logIndex, liveFiles).
  * (A build's 3,600 files at a hover: one pass, no arrays per file, and the order by a native sort of numbers (each key
  * the file's place in the order and its index): Herdr's engine calls a sort's comparator slowly.) */
 export function filesAt(pr, byPath, when, life) {
@@ -354,9 +353,22 @@ const fileSet = (S, p, h) => { S.files.set(p, h); if (h.moved < S.loF) S.loF = h
 // rows of one time by the comparator; the comparator alone when a time isn't a whole number, the ages are too far apart for
 // the keys, or a run has an id or path twice (its order is the comparator's own then).)
 const ROWS_CMP = t => (a, b) => t(b) - t(a) || (String(a.id ?? a.path) < String(b.id ?? b.path) ? -1 : 1);
-// (The journal's longest; the order before patched by at most PATCH_MOST entries (and a quarter of its rows), else sorted
-// afresh (a binary search and a splice each: past that the sort is as quick).)
-const JOURNAL_MAX = 20000, PATCH_MOST = 160;
+// (The order before patched by at most PATCH_MOST entries (and a quarter of its rows), else sorted afresh (a binary search
+// and a splice each: past that the sort is as quick).) ((CRASH, Dec 12 2026) So a memo more than JOURNAL_KEEP (patchRows'
+// 4 x most at its largest) entries behind is never patched, and the journal keeps only what a memo can still read: the
+// entries before every patchable memo's place are cut (trimJournal), and past JOURNAL_WEIGHT entries and files held the
+// journal starts afresh (the memos sort afresh). f135b06 kept up to 20,000 entries, each holding the process or file entry
+// set or let go (a process with up to 2,000 files): tens of MB in the one VM every mod of Herdr's window shares.)
+const PATCH_MOST = 160, JOURNAL_KEEP = 4 * PATCH_MOST, JOURNAL_WEIGHT = HIST_TOTAL;
+// (What a journal entry's history entry holds: itself, its files and its touchers.)
+const weightOf = h => h === undefined || h === null ? 0 : 1 + (Array.isArray(h.files) ? h.files.length : 0) + (Array.isArray(h.who) ? h.who.length : 0);
+// ((CRASH) A running process's own files' entries in the picture it was last seen in: all procEntry reads of that picture
+// when the process leaves the pictures without an end. f135b06 kept the whole picture (up to ~870 KB of JSON) per space.)
+function liveFiles(pr, byPath) {
+  const m = new Map();
+  for (const f of Array.isArray(pr?.files) ? pr.files : []) { const p = Array.isArray(f) ? f[0] : null; if (typeof p === "string" && !m.has(p)) { const e = byPath.get(p); if (e) m.set(p, e); } }
+  return m;
+}
 // (Whether two rows of ROWS have one time and one name: their order is then the comparator's own, never patched.)
 function twins(rows, t) {
   for (let i = 1; i < rows.length; i++) { const a = rows[i - 1], b = rows[i]; if (t(a) === t(b) && String(a.id ?? a.path) === String(b.id ?? b.path)) return true; }
@@ -417,12 +429,33 @@ function sortRows(out, t) {
 
 /** A comet view's history: by space id, its processes and files below the line. */
 export class History {
-  constructor() { this.by = new Map(); this.rev = 0; this.jr = []; }
+  constructor() { this.by = new Map(); this.rev = 0; this.jr = []; this.jw = 0; }
   // ((SPEED-3) Every process or file entry set below the line or let go, in order ({id: its space, w: procs | files, old,
   // neu}), so rows() patches the order it gave last instead of sorting every entry again; a new journal (jr) when a
-  // whole space is cleared or dropped, or it grows long: the next rows() sort afresh.)
-  jot(id, w, old, neu) { const J = this.jr; if (J.length >= JOURNAL_MAX) this.jr = []; else J.push({ id, w, old, neu }); }
-  jotAll() { this.jr = []; }
+  // whole space is cleared or dropped, or it grows long: the next rows() sort afresh.) ((CRASH) Trimmed to what a memo
+  // can still read, and weighed (jw: entries and files held), as JOURNAL_KEEP says.)
+  jot(id, w, old, neu) {
+    this.jr.push({ id, w, old, neu });
+    this.jw += weightOf(old) + weightOf(neu);
+    if (this.jr.length > 2 * JOURNAL_KEEP || this.jw > JOURNAL_WEIGHT) this.trimJournal();
+  }
+  jotAll() { this.jr = []; this.jw = 0; if (this.memo) for (const m of this.memo.values()) m.jr = null; }
+  // ((CRASH) The entries no memo can read cut, in place (the journal is the same array, each memo's place moved with it):
+  // those before the place of every memo still within JOURNAL_KEEP of the end, all of them when none is; a memo farther
+  // behind lets go of the journal (it sorts afresh, as patchRows would have said anyway).)
+  trimJournal() {
+    const J = this.jr, M = this.memo, far = J.length - JOURNAL_KEEP;
+    let cut = J.length;
+    if (M) for (const m of M.values()) if (m.jr === J) { if (m.jpos < far) m.jr = null; else if (m.jpos < cut) cut = m.jpos; }
+    if (cut > 0) {
+      J.splice(0, cut);
+      if (M) for (const m of M.values()) if (m.jr === J) m.jpos -= cut;
+      let w = 0;
+      for (const j of J) w += weightOf(j.old) + weightOf(j.neu);
+      this.jw = w;
+    }
+    if (this.jw > JOURNAL_WEIGHT) this.jotAll();
+  }
   space(id) { let S = this.by.get(id); if (!S) this.by.set(id, S = newSpace()); return S; }
   /** Picture PIC of space SPACE at NOW (ms). O: keep (s, the History setting; 0: nothing kept), life (s, Row life),
    * color(id) (a process's colour), skip(pr) (not a process to keep), alive(path) (on the tree now: the shown space's
@@ -448,7 +481,7 @@ export class History {
       if (pr.name != null && (S.names.has(pr.id) || touchedProc(pr))) S.names.set(pr.id, String(pr.name));
       if (!touchedProc(pr) || o.skip?.(pr)) continue;
       seen.add(pr.id);
-      if (pr.running) { S.live.set(pr.id, { pr, pic, seen: now }); continue; }
+      if (pr.running) { S.live.set(pr.id, { pr, ix: liveFiles(pr, byPath), seen: now }); continue; }
       S.live.delete(pr.id);
       const end = Number.isFinite(pr.ended) ? pr.ended : now, was = S.procs.get(pr.id), n = whoCount(W, pr);
       if (end <= S.cleared || now - end >= keep || (was && was.ended === end && was.n === n)) continue;
@@ -462,7 +495,7 @@ export class History {
     // (A running one gone from the picture without an end: ended when it was last seen, its files as then.)
     for (const [id, s] of S.live) if (!seen.has(id)) {
       S.live.delete(id);
-      if (s.seen > S.cleared && now - s.seen < keep) { const h = whoMore(procEntry(s.pr, s.seen, indexOf(s.pic), life, o.color), W, s.pr, s.seen, life); this.jot(space, "procs", S.procs.get(id), h); S.procs.set(id, h); if (s.seen < S.loP) S.loP = s.seen; changed = true; }
+      if (s.seen > S.cleared && now - s.seen < keep) { const h = whoMore(procEntry(s.pr, s.seen, s.ix, life, o.color), W, s.pr, s.seen, life); this.jot(space, "procs", S.procs.get(id), h); S.procs.set(id, h); if (s.seen < S.loP) S.loP = s.seen; changed = true; }
     }
     // (The entries looked at again, in the picture's order: each by the rule every take had for every entry.)
     for (let c = 0; c < cand.length; c += 2) {
@@ -545,6 +578,8 @@ export class History {
     }
     if (M.size >= 16 && m === undefined) M.clear();
     M.set(key, { rev: this.rev, out: sorted, jr: this.jr, jpos: this.jr.length, ok });
+    // ((CRASH) What every memo has read, cut.)
+    if (this.jr.length > 64) this.trimJournal();
     return sorted;
   }
   /** History process ID (in SPACES), null: none. */

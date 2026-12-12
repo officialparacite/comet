@@ -2,8 +2,8 @@
  [
   "comment only (must survive)",
   "history.js",
-  "// Each file entry of PIC by path (made once a take, only when something moves).",
-  "// Each file entry of PIC by its path (made once a take, only when something moves)."
+  "// One kind done once (most of a build's files), shared by every row that has it.",
+  "// One kind done once (most of a build's files), shared by each row that has it."
  ],
  [
   "H2-1 History's default 1 min",
@@ -62,7 +62,7 @@
  [
   "H2-10 a running process moves too",
   "history.js",
-  "      if (pr.running) { S.live.set(pr.id, { pr, pic, seen: now }); continue; }\n",
+  "      if (pr.running) { S.live.set(pr.id, { pr, ix: liveFiles(pr, byPath), seen: now }); continue; }\n",
   ""
  ],
  [

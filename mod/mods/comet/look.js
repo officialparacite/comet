@@ -164,6 +164,9 @@ export const bright = age => REST + (1 - REST) * Math.max(0, 1 - Math.max(0, age
 export const share = (score, top) => score > 0 && top > 0 ? Math.min(1, Math.log1p(score) / Math.log1p(top)) : 0;
 // 1,204 (by hand: Herdr's QuickJS has no Intl, so toLocaleString gives 1204)
 export const num = n => String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+// ((CRASH, Dec 12 2026) A caught value as an Error: QuickJS throws null when it can't even make its out-of-memory error
+// (Herdr then shows `Null"null"`), so a rethrow or a message says that instead of "null".)
+export const asError = err => err instanceof Error ? err : new Error(err === null || err === undefined ? "out of memory (the script engine threw a null)" : String(err));
 // How long ago, said short: now, 4 s, 2 min, 3 h, 2 d.
 export function ago(ms) {
   const s = Math.max(0, Math.round(ms / 1000));

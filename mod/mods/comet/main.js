@@ -77,6 +77,10 @@ import { BG, FG, DIM, AMBER, U, GAP, EDGE, INSP_W, INSP_LEAST, INSP_MOST, MAP_MI
 // (FS) Tint: a light milky wash over the see-through fills (shared comet.see.tint, on at first).
 import { SEE_TINT, tintOf, setTint } from "./look.js";
 import { KEEP_MS } from "./look.js";
+// ((CRASH) Thrown values that aren't Errors made Errors that say so.)
+import { asError } from "./look.js";
+// ((CRASH) The rows' and meters' last-drawn records kept for the layout's rows only.)
+import { pruneWas } from "./treedraw.js";
 // (C2, round 2) The kind chips coloured, the Row life stepper, the round 2 settings; several spaces in one view.
 import { alpha } from "./look.js";
 // ((M5) The stepper reads comet.rowlife by its own steps (chips.js: a value off its steps shows as 10 s); the tree and the
@@ -252,7 +256,11 @@ class MomentPart extends Part { static draw = "drawMoment"; }
 // ((H2) Each comet view's history (history.js), by view (main.js histKey), kept while its copies come and go; how long the
 // moment column stays drawn as it slides back; its top in the files Inspector's box; a history process's paths unfolded
 // on the tree at most (the rest stay in the moment column).
-const HISTORIES = new Map();
+// ((CRASH, Dec 12 2026) Herdr 0.1.21 keeps a reloaded module's scope until the window's one VM goes (QuickJS frees modules
+// only with their context), so each hot deploy left the build before's histories in the VM every mod shares: the map is
+// kept on globalThis (one VM, one global object for every mod: a name comet's alone) and a new build's module empties
+// the one before as it loads.)
+const HISTORIES = (() => { const K = "comet.histories", old = globalThis[K]; if (old instanceof Map) old.clear(); const m = new Map(); globalThis[K] = m; return m; })();
 // ((FRAMES-B1) TEST-ONLY switches, on in the app: keys, the flow's frames draw only the parts whose key changed (cut 4);
 // chips, the kind chips a part of their own, a count change or a flash step drawing them alone (cut 5). A check turns
 // one off to draw as before and compares what's drawn.)
@@ -1117,9 +1125,11 @@ export class Monitor {
     if (this.staging) { this.queued = { pic, read, wall }; return; }
     this.parseMs = read;
     this.parseWall = wall;
-    const run = async cx => { try { await this.takeStaged(pic, cx); } catch (err) { if (oops) oops(err); else throw err; } };
+    // ((CRASH) A thrown value that isn't an Error (QuickJS's null when it can't even make its out-of-memory error) goes on
+    // as one that says so (asError), not as a null.)
+    const run = async cx => { try { await this.takeStaged(pic, cx); } catch (err) { if (oops) oops(asError(err)); else throw asError(err); } };
     if (cx?.spawn) cx.spawn(run);
-    else { try { this.take(pic, cx); } catch (err) { if (oops) oops(err); else throw err; } }
+    else { try { this.take(pic, cx); } catch (err) { if (oops) oops(asError(err)); else throw asError(err); } }
   }
   fail(a, cx) {
     // (What the map and the hint line say: the code, and the engine's words, which can change under one code.)
@@ -1628,7 +1638,9 @@ export class Monitor {
     const want = new Set(pollIds(tabs.map(t => ({ ...t, remote: Boolean(this.nav.spaceOf(t.id)?.machine) })), here, j0).filter(id => listen || j0.includes(id)));
     this.bg ??= new Map();
     for (const [id, b] of this.bg) if (!want.has(id)) { b.stop = true; b.wake?.(); this.bg.delete(id); }
-    for (const id of want) if (!this.bg.has(id)) { const b = { id, pic: null, seq: null, run: null, stop: false, wake: null }; this.bg.set(id, b); cx.spawn(async cx => this.bgLoop(b, cx)); }
+    for (const id of want) if (!this.bg.has(id)) { const b = { id, pic: null, got: false, seq: null, run: null, stop: false, wake: null }; this.bg.set(id, b); cx.spawn(async cx => this.bgLoop(b, cx)); }
+    // ((CRASH) A space added to the view since its last picture, whose picture wasn't kept (bgLoop): asked for it now.)
+    for (const id of j0) { const b = this.bg.get(id); if (b && b.got && b.pic === null) { b.seq = null; b.wake?.(); } }
     const j = this.joinedNow(), keep = j.filter(id => tabs.some(t => t.id === id));
     if (keep.length !== j.length) { this.joinedBy.set(here, keep); this.joinShare(); this.rejoin(cx); }
   }
@@ -1637,7 +1649,7 @@ export class Monitor {
       if (b.stop || this.closed) return;
       // (A pane off screen asks nothing, as its own loop; the window hidden: slowly.)
       if (this.form === "pane" && !this.nav.onScreen()) { await cx.sleep(2000); continue; }
-      if (b.pic && hostWindow()?.visible === false) await cx.sleep(2000);
+      if (b.got && hostWindow()?.visible === false) await cx.sleep(2000);
       const args = ["next", "--space", b.id];
       if (b.seq !== null) args.push("--after", String(b.seq));
       if (b.seq !== null && b.run !== null) args.push("--run", String(b.run));
@@ -1648,13 +1660,16 @@ export class Monitor {
       if (a === undefined) continue; // (woken by bgSync: asked again)
       if (!a.ok && a.code === "bad_args" && args.includes("--run")) { b.run = null; continue; }
       if (a.ok && a.answer?.kind === "picture") {
-        const pic = a.answer, same = b.pic && Number(pic.seq) === b.seq && runOf(pic) === b.run;
+        // ((CRASH) The whole picture kept only for a space added to the view (joinPics draws it); History's take keeps what
+        // it needs of it. f135b06 kept every tab's newest whole picture here, up to ~870 KB of JSON each.)
+        const pic = a.answer, joined = this.joinedNow().includes(b.id), same = b.got && Number(pic.seq) === b.seq && runOf(pic) === b.run && (b.pic !== null || !joined);
         b.seq = Number(pic.seq) || 0;
         b.run = runOf(pic);
+        b.got = true;
         if (same) continue;
-        b.pic = pic;
+        b.pic = joined ? pic : null;
         this.onPicture?.(b.id, pic);
-        if (this.joinedNow().includes(b.id)) this.rejoin(cx);
+        if (joined) this.rejoin(cx);
         continue;
       }
       // (Not recorded any more, the engine away or slow: asked again later, quietly; the view's own loop says why.)
@@ -2891,6 +2906,7 @@ export class Monitor {
     const P = this.list.places();
     const el = listRows(this.L, this.list.geo(), P, { sel: this.sel, fade: this.fadeHook(), waits: this.rowWaits(), was: this.rowsWas ??= new Map(), see: this.see.nodes,
       life: this.lifeUi("rows", cx), built: this.list.window(), pinned: this.list.pinned(), kinds: r => this.list.kindsOf(r), shows: this.list.shows() });
+    pruneWas(this.rowsWas, this.L);
     // ((MOTION) The rows' motion's next render, once this one has drawn it (a set of places taken here sets a move).)
     this.list.moveNext(cx);
     return el;
@@ -2899,6 +2915,7 @@ export class Monitor {
     const P = this.list.places(), fade = this.fadeHook(), life = this.lifeUi("meters", cx);
     const meters = listMeters(this.L, this.list.geo(), P, { fade, waits: this.rowWaits(), was: this.metersWas ??= new Map(), life,
       built: this.list.built ?? this.list.window(), pinned: this.list.pinned() });
+    pruneWas(this.metersWas, this.L);
     this.list.moveNext(cx);
     // (The meters in their scrolling layer, and the pinned `/` with its pointing level and life: list.js metersEl.)
     return this.list.metersEl(meters, { fade, life });

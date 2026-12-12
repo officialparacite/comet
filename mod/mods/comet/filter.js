@@ -12,7 +12,7 @@ import { TooSlow, Unfinished } from "./rx.js";
 import { treeVisible } from "./treevis.js";
 import { placeKey } from "./nav.js";
 import { NAME } from "./draw.js";
-import { U } from "./look.js";
+import { U, asError } from "./look.js";
 
 // The comet count's steps: 1 up to MAX_COUNT, then all (null).
 export const MAX_COUNT = 20;
@@ -172,7 +172,7 @@ export class Filters {
           if (tick && passes > 1 && this.lastPic === pic) return this.last;
           return this.kept(pic, set);
         }
-        if (!(err instanceof TooSlow) || !this.good) throw err;
+        if (!(err instanceof TooSlow) || !this.good) throw asError(err);
         this.good = this.fallback();
       }
     }

@@ -1,0 +1,179 @@
+// Part CRASH (Dec 12 2026): comet's memory over a long run. Herdr 0.1.21 runs every mod of a window in ONE QuickJS VM
+// with a 256 MiB ceiling, so what comet keeps is what RAM has left: on Dec 12 2026 at 20:02 the owner's VM was full
+// (RAM's strip and key bar threw QuickJS's out-of-memory null, `Null"null"`), at 20:03:30 a load failed out of memory,
+// Herdr started a new VM and freeing the old one aborted the app (JS_FreeRuntime's assertion). What comet must not keep:
+//   1. History's journal: only what a memo can still read, its weight bounded; the heap after a collection flat over a
+//      20-minute build (made up: a 1,500-file process ending every 2 s) once History holds its caps' worth;
+//   2. History's running processes: their own files' entries, never the whole picture they were seen in;
+//   3. the background polls: no whole picture kept for a space that's only polled for History;
+//   4. the rows' and meters' last-drawn records: only for the layout's rows;
+//   5. a thrown value that isn't an Error (QuickJS's null when it can't make its out-of-memory error) goes on as an
+//      Error that says so;
+//   6. a hot deploy (the module loaded again into the same VM) lets go of the build before's histories.
+// Each fails on f135b06 (COMET_MOD=<f135b06's mod/mods/comet>).
+//   node tests/mod/soak.mjs        (SOAK_MIN=<simulated minutes> for section 1: 20)
+process.env.TZ = "UTC";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import v8 from "node:v8";
+import vm from "node:vm";
+import { world, S, loadMod, riftSpace, modFile } from "./harness.mjs";
+
+v8.setFlagsFromString("--expose-gc");
+const gc = vm.runInNewContext("gc");
+const heapMb = () => { gc(); gc(); return process.memoryUsage().heapUsed / 1048576; };
+const here = fileURLToPath(new URL(".", import.meta.url));
+const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
+const lastPic = () => ({ ...JSON.parse(JSON.stringify(scene[scene.length - 1])), comet: 1, kind: "picture" });
+let passed = 0;
+const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
+const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
+const mod = await loadMod(), HM = mod.history;
+const call = (w, fn) => { S.call(w.root, "event", fn); return w.frame(); };
+const ONLY = process.env.SOAK_ONLY ? Number(process.env.SOAK_ONLY) : null;
+const on = n => ONLY === null || ONLY === n;
+const T0 = 1_800_000_000_000;
+
+// A made-up build in space "sp": a process "rustc-N" every 2 s, running for 1.5 s, writing FILES files of its own, then
+// shown once as ended and gone; its files stay on the tree (alive), so only processes move below History's line.
+const FILES = 1500;
+function buildPic(sec) {
+  const now = T0 + sec * 1000, procs = [{ id: "kiro@1", name: "kiro", argv: ["kiro"], running: true, started: T0, ended: null, count: 1, at: null, files: [], parent: null }];
+  const files = [];
+  for (const n of [Math.floor(sec / 2), Math.floor(sec / 2) - 1]) {
+    if (n < 0) continue;
+    const start = T0 + n * 2000, end = start + 1500;
+    if (now < start || now > end + 1000) continue;
+    const id = `rustc-${n}@1`, at = Math.min(now, end), own = [];
+    for (let k = 0; k < FILES; k++) {
+      const path = `target/debug/deps/n${n}-f${k}.rmeta`;
+      own.push([path, 1, at]);
+      files.push({ path, did: "write", last: at, who: [[id, "write", 1, at]] });
+    }
+    procs.push({ id, name: "rustc", argv: ["rustc", `--crate-name=n${n}`], running: now <= end, started: start, ended: now <= end ? null : end, count: 1, at: own[0][0], files: own, parent: "kiro@1" });
+  }
+  return { seq: sec + 1, at: now, space: { id: "sp", name: "sp", folder: "/w/sp" }, procs, files, outside: [], alerts: [] };
+}
+
+// ---- 1. History's journal: what memos can read, bounded; the heap flat over a long build ---------------------------
+if (on(1)) {
+  const { History, HIST_TOTAL } = HM;
+  const H = new History(), opts = { keep: 300, life: 10, alive: () => true };
+  const minutes = Number(process.env.SOAK_MIN ?? 20), secs = minutes * 60;
+  let at2 = null, most = 0, mostW = 0;
+  for (let sec = 0; sec <= secs; sec++) {
+    H.take("sp", buildPic(sec), T0 + sec * 1000, opts);
+    // (The list draws both halves after each picture: History's rows, patched from the journal.)
+    H.procs(["sp"]); H.files(["sp"]);
+    most = Math.max(most, H.jr.length);
+    let w = 0; for (const j of H.jr) for (const h of [j.old, j.neu]) if (h) w += 1 + (h.files?.length ?? 0) + (h.who?.length ?? 0);
+    mostW = Math.max(mostW, w);
+    if (sec === 120) at2 = heapMb();
+  }
+  const end = heapMb(), S0 = H.by.get("sp");
+  const held = [...S0.procs.values()].reduce((n, h) => n + h.files.length, 0);
+  console.log(`  heap after a collection: ${at2.toFixed(1)} MB at 2 min, ${end.toFixed(1)} MB at ${minutes} min; journal at most ${most} entries holding ${mostW} entries and files; History holds ${S0.procs.size} processes, ${held} files`);
+  assert(held <= HIST_TOTAL && S0.procs.size > 0, `History within its caps (${held} files)`);
+  assert(most <= 2 * 640 + 1, `the journal keeps at most what a memo can still patch with (${most} entries; f135b06: up to 20,000)`);
+  assert(mostW <= HIST_TOTAL + 2 * (FILES + 1), `the journal holds at most about HIST_TOTAL entries and files (${mostW})`);
+  assert(end - at2 < 12, `the heap stays flat once History holds its caps' worth: ${at2.toFixed(1)} -> ${end.toFixed(1)} MB over ${minutes - 2} min (f135b06 kept every process entry let go, ${FILES} files each)`);
+  pass(`(CRASH) History over a ${minutes}-minute made-up build (a ${FILES}-file process every 2 s, History 5 min, the list drawn after each picture): the journal keeps only what a memo can still read (${most} entries at most) and the heap after a collection stays flat (${at2.toFixed(1)} -> ${end.toFixed(1)} MB) while History holds its caps (${S0.procs.size} processes, ${held} files)`);
+}
+
+// ---- 2. History's running processes keep their own files' entries, not the picture --------------------------------
+if (on(2)) {
+  const { History } = HM;
+  const H = new History(), opts = { keep: 300, life: 10, alive: () => true };
+  const pic = buildPic(0);
+  H.take("sp", pic, T0, opts);
+  const S0 = H.by.get("sp"), live = S0.live.get("rustc-0@1");
+  assert(live, "a running process is followed");
+  assert(!("pic" in live), "its record keeps no picture (f135b06: the whole picture, up to ~870 KB, per space)");
+  const seen = new Set(); const walk = (v, d = 0) => { if (!v || typeof v !== "object" || seen.has(v) || d > 4) return false; if (v === pic) return true; seen.add(v); for (const x of v instanceof Map ? v.values() : Object.values(v)) if (walk(x, d + 1)) return true; return false; };
+  assert(!walk(live), "nothing in it reaches the picture");
+  // It leaves the pictures without an end: below the line with its files as then (from what was kept).
+  const next = { ...buildPic(0), seq: 2, at: T0 + 400, procs: [buildPic(0).procs[0]] };
+  H.take("sp", next, T0 + 400, opts);
+  const h = H.proc("rustc-0@1", ["sp"]);
+  assert(h && h.ended === T0 && h.files.length === FILES && h.files.every(f => f.kinds?.[0]?.k === "write"), `gone without an end: ended when last seen, its ${FILES} files written as then (${h?.files.length})`);
+  pass("(CRASH) a running process's History record keeps its own files' entries, never the picture it was seen in; gone without an end it moves below the line with its files as then");
+}
+
+// ---- 3. the background polls keep no whole picture for a space polled for History only -----------------------------
+if (on(3)) {
+  const BETA = { id: "sp2", index: 2, name: "beta", named: true, folder: "/Users/owner/work/beta", machine: null, branch: null, active: false, status: null, tabs: [{ id: "tc1", index: 1, name: "1", active: true }] };
+  const w = await world({ spaces: [riftSpace(), BETA], pics: [lastPic()], claim: true, size: [2100, 1100], opened: [riftSpace().id, "sp2"], history: 300 });
+  await w.frame(5);
+  const m = w.monitor(), base = lastPic();
+  const picB = seq => ({ comet: 1, kind: "picture", seq, at: base.at, space: { id: "sp2", name: "beta", folder: BETA.folder, always: false, open: true },
+    files: [{ path: "src/err.rs", did: "read", last: base.at, score: 1, who: [["9101@77", "read", 1, base.at]] }], outside: [],
+    procs: [{ ...base.procs[0], id: "9101@77", pid: 9101, name: "kiro", argv: ["kiro"], running: true, ended: null, terminal: "t9", parent: null }], alerts: [], unseen: 0, missed: 0, hidden_reads: 0 });
+  w.core.bySpace = { sp2: [picB(1)] };
+  await call(w, cx => m.refresh({ top: true }, cx));
+  for (let i = 0; i < 8 && !(m.bg?.get("sp2")?.seq >= 1); i++) await w.frame(60);
+  const b = m.bg?.get("sp2");
+  assert(b && b.seq >= 1, `beta polled for History (${JSON.stringify(b && { seq: b.seq })})`);
+  assert.equal(b.pic, null, "no whole picture kept for a space polled for History only (f135b06: its newest, up to ~870 KB)");
+  // Added to the view: its picture asked for again at once and kept (the view draws it).
+  await w.click("top-tab-join:sp2");
+  for (let i = 0; i < 8 && m.pic?.space?.joined?.[0]?.seq !== 1; i++) await w.frame(60);
+  assert(m.bg.get("sp2")?.pic && m.pic?.space?.joined?.[0]?.seq === 1, `added to the view: its picture asked again and merged (${m.pic?.space?.joined?.[0]?.seq})`);
+  noErrors(w);
+  pass("(CRASH) the background polls keep no whole picture for a space they poll for History only; added to the view, its picture is asked for again at once and merged");
+}
+
+// ---- 4. the rows' and meters' last-drawn records: only the layout's rows ---------------------------------------------
+if (on(4)) {
+  const w = await world({ pics: [lastPic()], history: 300 });
+  await w.frame(5);
+  const m = w.monitor();
+  assert(m.L?.rows?.length > 0 && m.rowsWas instanceof Map, `tree mode drew its rows (${m.L?.rows?.length})`);
+  for (let i = 0; i < 5000; i++) { m.rowsWas.set(`gone/${i}`, { color: null, did: "read", gone: null }); m.metersWas?.set(`gone/${i}`, { goal: 0, color: null }); }
+  await call(w, cx => m.refresh({ map: true }, cx));
+  await w.frame(60);
+  const n = m.L.rows.length;
+  assert(m.rowsWas.size <= 2 * n + 64, `rowsWas kept for the layout's ${n} rows (${m.rowsWas.size}; f135b06: every key ever drawn)`);
+  assert(!m.metersWas || m.metersWas.size <= 2 * n + 64, `metersWas too (${m.metersWas?.size})`);
+  const keys = new Set(m.L.rows.flatMap(r => [r.key, r.id, `run:${r.id}`]));
+  assert(![...m.rowsWas.keys()].some(k => String(k).startsWith("gone/")) && [...m.rowsWas.keys()].every(k => String(k).startsWith("@") || keys.has(k)), "only the layout's rows' records (and the \"@\" entries) kept");
+  noErrors(w);
+  pass(`(CRASH) the rows' and meters' last-drawn records are kept for the layout's rows only (${m.rowsWas.size} for ${n} rows after 5,000 old keys)`);
+}
+
+// ---- 5. a thrown null goes on as an Error that says out of memory ------------------------------------------------
+if (on(5)) {
+  const w = await world({ pics: [lastPic()] });
+  await w.frame(5);
+  const m = w.monitor();
+  let got;
+  const take = m.take;
+  m.take = () => { throw null; };  // eslint-disable-line no-throw-literal
+  try { m.takeSoon(lastPic(), null, 0, 0, err => { got = err; }); } finally { m.take = take; }
+  assert(got instanceof Error && /out of memory/.test(got.message), `oops gets an Error saying out of memory (${got === null ? "null" : String(got)}; f135b06: the null itself)`);
+  const F = await import(modFile("look"));
+  assert.equal(F.asError(null).message, "out of memory (the script engine threw a null)");
+  const e = new TypeError("x");
+  assert.equal(F.asError(e), e, "an Error goes on as it is");
+  pass("(CRASH) a thrown value that isn't an Error (QuickJS's null when it can't make its out-of-memory error) goes on as an Error saying out of memory");
+}
+
+// ---- 6. a hot deploy lets go of the build before's histories -------------------------------------------------------
+if (on(6)) {
+  const w = await world({ pics: [lastPic()], history: 300 });
+  await w.frame(5);
+  const m = w.monitor();
+  const H = m.histView();
+  H.take(riftSpace().id, lastPic(), Date.now(), { keep: 300, life: 10 });
+  const kept = globalThis["comet.histories"];
+  assert(kept instanceof Map && kept.size > 0, `the views' histories are on globalThis["comet.histories"] (${kept && kept.size}; f135b06: in module scope only)`);
+  // The module loaded again into the same VM, as Herdr does on a hot deploy (QuickJS keeps the old one's scope).
+  await import(`${modFile("main")}?deploy=${Date.now()}`);
+  assert.equal(kept.size, 0, "the build before's histories let go as the new build loads");
+  assert(globalThis["comet.histories"] instanceof Map && globalThis["comet.histories"] !== kept, "the new build's own map");
+  pass("(CRASH) a hot deploy (the module loaded again into the same VM) lets go of the build before's histories");
+}
+
+console.log(`soak: ${passed} PASS`);
+process.exit(0);

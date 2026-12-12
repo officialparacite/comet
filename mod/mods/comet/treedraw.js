@@ -119,6 +119,16 @@ function guideEls(r, prevMid, V) {
 // it was last drawn (UI.was: key -> {color, did, gone}), plain when it wasn't; its colour and kind icon come with the
 // pulse (contract: "the row flashes and lights ... when the pulse arrives"). A sensitive row never waits.
 const asBefore = (r, was) => { const b = was?.get(r.key); return { ...r, color: b?.color ?? null, did: b?.did ?? null, gone: b?.gone ?? null, kinds: null }; };
+/** ((CRASH, Dec 12 2026) Memory: the last-drawn records WAS (main.js rowsWas, metersWas: a row's key or id, a meter's
+ * `run:` id, and the "@" entries) kept only for layout L's rows once they're more than twice its rows: one record per row
+ * key ever drawn stayed for the copy's life before (a pane's copy lives for days).) */
+export function pruneWas(was, L) {
+  const rows = L?.rows;
+  if (!(was instanceof Map) || !Array.isArray(rows) || was.size <= 2 * rows.length + 64) return;
+  const keep = new Set();
+  for (const r of rows) { keep.add(r.key); keep.add(r.id); keep.add(`run:${r.id}`); }
+  for (const k of [...was.keys()]) if (!(typeof k === "string" && k.startsWith("@")) && !keep.has(k)) was.delete(k);
+}
 /** The tree's rows (the canvas's world in tree mode) at view UI.view (default AT_100: everything). UI: {sel: the
  * picked part's id, fade: the pointing part's hook (kind "row", the row's key) or null, waits: key -> whether its pulse
  * hasn't arrived, was: the rows' last drawn lights, life: (LF) the rows' life for this render (life.js lifeOf's U; each
