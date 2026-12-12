@@ -456,6 +456,32 @@ impl Share {
         Share { circle, agg: Agg::default(), files: HashMap::new(), open_writes: HashMap::new() }
     }
 
+    /// Its part of box `x`, taken out (`Left`), if it has one.
+    fn take_part(&mut self, x: Spot) -> Option<Part> {
+        let file = self.files.remove(&x)?;
+        Some(Part {
+            file,
+            boxed: self.agg.boxes.remove(&x),
+            read: self.agg.read.remove(&x),
+            written: self.agg.written.remove(&x),
+            open_write: self.open_writes.remove(&x),
+        })
+    }
+
+    /// A part of box `y` taken out before put back, with what it has there
+    /// now.
+    fn put_part(&mut self, y: Spot, part: Part) {
+        let (n, did, last) = part.file;
+        let e = self.files.entry(y).or_insert((0, did, last));
+        e.0 += n;
+        e.1 = e.1.max(did);
+        e.2 = e.2.max(last);
+        part.put_in(&mut self.agg, y);
+        if let Some(s) = part.open_write {
+            self.open_writes.entry(y).or_insert(s);
+        }
+    }
+
     /// File `x` is called `y` now (renamed, or a backup's history gone home):
     /// its part goes with it, its touches to the box `y` shows in. `cap`: a
     /// file was at `y`, so nothing done to `x` made `y` new.
@@ -544,6 +570,52 @@ struct Away {
     to: Spot,
     at: i64,
     by: Pidx,
+    /// What the box at `to` had of its own: a file deleted there before,
+    /// still crossed out.
+    left: Option<Left>,
+}
+
+/// A crossed-out box's own history and the running processes' parts of
+/// it, kept apart while a file renamed onto its name may go home (a real
+/// file at a backup's name deleted within its 10 s, then a save through
+/// that backup: the review of SHOW-E2, its finding 3). Back on its box
+/// once the file's history went home; with it, as a rename onto a
+/// crossed-out box has it, if the Away ends without.
+#[derive(Debug)]
+struct Left {
+    state: Option<Touched>,
+    parts: Vec<(Pidx, Part)>,
+    half_life_ns: f64,
+}
+
+/// A running process's part of one box (Share): its touches, the most it
+/// did and the last time; its count of the box's touches; read, written;
+/// an opening to write.
+#[derive(Debug)]
+struct Part {
+    file: (u32, Did, i64),
+    boxed: Option<(u32, i64)>,
+    read: bool,
+    written: bool,
+    open_write: Option<i64>,
+}
+
+impl Part {
+    /// Its count and kinds of box `y` into `agg` (a share's, or its
+    /// circle's past once the process ended).
+    fn put_in(&self, agg: &mut Agg, y: Spot) {
+        if let Some((n, t)) = self.boxed {
+            let b = agg.boxes.entry(y).or_insert((0, t));
+            b.0 += n;
+            b.1 = b.1.max(t);
+        }
+        if self.read {
+            agg.read.insert(y);
+        }
+        if self.written {
+            agg.written.insert(y);
+        }
+    }
 }
 
 /// Where paths are: home and the temp folder, the library and sensitive
@@ -1613,6 +1685,9 @@ impl Watched {
         if let Some(moved) = self.take_state(a.to) {
             self.put_state(spot, moved, true, half_life_ns);
         }
+        if let Some(left) = a.left {
+            self.put_left(a.to, left);
+        }
         if let Some(&c) = self.pcircle.get(&a.by) {
             for s in self.circles[c].trail.iter_mut() {
                 if s.spot == a.to {
@@ -1638,9 +1713,36 @@ impl Watched {
     }
 
     /// The Aways still within their second at `at`, without those whose old
-    /// name `gone` went again.
+    /// name `gone` went again (what each kept apart joins its box: `Left`).
     fn forget_aways(&mut self, at: i64, gone: Option<Spot>) {
-        self.away.retain(|a| (at - a.at).abs() < ONE_TOUCH_NS && Some(a.from) != gone);
+        let (kept, ended): (Vec<Away>, Vec<Away>) = std::mem::take(&mut self.away).into_iter().partition(|a| (at - a.at).abs() < ONE_TOUCH_NS && Some(a.from) != gone);
+        self.away = kept;
+        for a in ended {
+            if let Some(left) = a.left {
+                self.put_left(a.to, left);
+            }
+        }
+    }
+
+    /// What box `s` had of its own, kept apart (`Left`), on it again: each
+    /// process's part (its circle's, the process ended since), then its
+    /// history (beside what it has now, uncapped: it was there; a touch
+    /// that stops counting as they meet comes off the parts, as when a
+    /// rename merges the two at once).
+    fn put_left(&mut self, s: Spot, left: Left) {
+        for (p, part) in left.parts {
+            match self.shares.get_mut(&p) {
+                Some(sh) => sh.put_part(s, part),
+                None => {
+                    if let Some(&c) = self.pcircle.get(&p) {
+                        part.put_in(&mut self.circles[c].past, s);
+                    }
+                }
+            }
+        }
+        if let Some(st) = left.state {
+            self.put_state(s, st, false, left.half_life_ns);
+        }
     }
 
     /// A file renamed by process `p`, from `from` to `to` (absolute;
@@ -1679,6 +1781,15 @@ impl Watched {
         }
         self.forget_aways(at, src);
         let Some(dst) = self.spot_for(ctx, to, family, fresh) else { return };
+        // A box crossed out at `to` (a file deleted there within its 10 s):
+        // what it has of its own stays apart while the file may go home.
+        let left = match (src, away && !fresh) {
+            (Some(_), true) => {
+                let parts = self.shares.iter_mut().filter_map(|(&q, sh)| sh.take_part(dst).map(|part| (q, part))).collect();
+                Some(Left { state: self.take_state(dst), parts, half_life_ns: ctx.half_life_ns })
+            }
+            _ => None,
+        };
         if let Some(s) = src {
             self.rekey_shares(s, dst, !fresh);
         }
@@ -1686,7 +1797,7 @@ impl Watched {
             self.put_state(dst, m, !fresh, ctx.half_life_ns);
         }
         if let (Some(s), true) = (src, away) {
-            self.away.push(Away { from: s, to: dst, at, by: p });
+            self.away.push(Away { from: s, to: dst, at, by: p, left });
         }
         if sensitive {
             self.make_sensitive(dst);
