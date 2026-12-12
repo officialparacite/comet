@@ -496,6 +496,42 @@ fn backups_on_the_backup_gets_its_own_row_and_the_history_still_comes_home() {
 }
 
 #[test]
+fn backups_two_saves_within_the_backups_crossed_out_life_keep_the_files_history() {
+    // (SHOW-E2: SHOW-E's finding, a bug from before the switches) nvim saves
+    // a file through its backup at 5 s and again at 12 s, while the first
+    // backup's box is still crossed out (its 10 s): the second save is one
+    // as the first was, so the file keeps its history (4 + 4 touches), with
+    // Backup files in saves off and on, in the project and outside it.
+    for on in [false, true] {
+        for (path, shown) in [("/w/p/src/a.rs", "src/a.rs"), ("/Users/o/notes/x", "~/notes/x")] {
+            let mut s = if on { with_show(&["backups"]) } else { S::new() };
+            owners(&mut s, "nvim");
+            nvim_saves(&mut s, path, 5_000);
+            nvim_saves(&mut s, path, 12_000);
+            let p = s.pic(12_100);
+            let id = circle(&p, "nvim")["id"].clone();
+            let entry = |q: &str| if q.starts_with('~') { outside_box(&p, q).cloned() } else { file_opt(&p, q).cloned() };
+            let saved = entry(shown).unwrap_or_else(|| panic!("{shown}"));
+            assert_eq!((saved["did"].as_str(), saved.get("gone")), (Some("write"), None), "{on} {shown}: {saved}");
+            assert_eq!(saved["who"], json!([[id, "write", 8, 12_004]]), "{on} {shown}: the history of both saves");
+            let backup = entry(&format!("{shown}~"));
+            match on {
+                false => {
+                    assert!(backup.as_ref().is_none_or(|b| b.get("who").is_none()), "{shown}~: its history went home: {backup:?}");
+                    assert_eq!(p["held"]["backups"], 2, "{shown}");
+                }
+                true => {
+                    let b = backup.unwrap_or_else(|| panic!("{shown}~"));
+                    assert_eq!((b["did"].as_str(), b["gone"].as_i64(), b["backup_of"].as_str()), (Some("new"), Some(12_004), Some(shown)), "{b}");
+                    assert_eq!(b["who"][0][0], id, "{b}");
+                    assert_eq!(p["held"]["backups"], 0);
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn backups_on_a_log_rotated_is_no_backup() {
     let mut s = with_show(&["backups"]);
     let logd = family(&mut s, "logd");

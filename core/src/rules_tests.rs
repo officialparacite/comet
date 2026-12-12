@@ -826,6 +826,37 @@ fn fix_d8_a_save_through_a_backup_keeps_the_files_history() {
 }
 
 #[test]
+fn fix_d8_an_outside_file_saved_through_a_backup_reads_written_as_a_project_file_does() {
+    // (SHOW-E2) ~/notes/x saved by nvim through ~/notes/x~: the rename takes
+    // its history away and the new x is made where a file was (its box
+    // crossed out), so it reads written, as src/a.rs does (fix_d8 above),
+    // with its four touches; no backup box sent.
+    let mut s = S::new();
+    let nvim = owners(&mut s, "nvim");
+    for ms in [100, 2_000, 3_500] {
+        s.open(ms, &nvim, "/Users/o/notes/x", false);
+    }
+    s.at(5_000, nvim.clone(), What::Rename { from: "/Users/o/notes/x".into(), to: "/Users/o/notes/x~".into(), existed: false, node: Node::File });
+    s.at(5_001, nvim.clone(), What::Create { path: "/Users/o/notes/x".into(), node: Node::File });
+    s.at(5_004, nvim.clone(), What::SetMode { path: "/Users/o/notes/x".into(), node: Node::File });
+    s.at(5_004, nvim.clone(), What::Unlink { path: "/Users/o/notes/x~".into(), node: Node::File });
+    let p = s.pic(5_100);
+    let x = outside_box(&p, "~/notes/x").expect("~/notes/x");
+    let c = circles_named(&p, "nvim")[0];
+    assert_eq!((x["did"].as_str(), x.get("gone")), (Some("write"), None), "{x}");
+    assert_eq!(x["who"], serde_json::json!([[c["id"], "write", 4, 5_004]]));
+    assert!(outside_box(&p, "~/notes/x~").is_none_or(|b| b.get("who").is_none()));
+    let places: Vec<&str> = c["places"].as_array().unwrap().iter().filter(|pl| pl[0] == "~/notes/x").map(|pl| pl[1].as_str().unwrap()).collect();
+    assert!(places.iter().all(|w| *w != "new"), "the save's places write: {places:?}");
+    // nvim then runs another program: its part of the file moves to that
+    // program's circle, written there too.
+    s.exec(6_000, &nvim, "/usr/bin/vi", &["vi"]);
+    let p = s.pic(6_100);
+    let x = outside_box(&p, "~/notes/x").expect("~/notes/x");
+    assert!(x["who"].as_array().unwrap().iter().all(|w| w[1] == "write") && x["did"] == "write", "{x}");
+}
+
+#[test]
 fn fix_d8_a_lock_put_in_place_keeps_its_history() {
     // git's lock dance (the scene's rift tests did it in $TMPDIR; here in the
     // project, where each file has a box of its own): one git makes db.lock

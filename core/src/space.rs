@@ -1550,6 +1550,19 @@ impl Watched {
     /// the alerts.
     fn come_back(&mut self, a: Away, half_life_ns: f64) {
         let spot = a.from;
+        // The save made the file again under its name: a write, not a file
+        // made new (a project file's is one already, its node listed; an
+        // outside one's was drawn new: part SHOW-E2), in its record, the
+        // saving process's part and its places since the rename.
+        if let Some(st) = state_opt_in(&mut self.listing, &mut self.out, spot) {
+            st.did = st.did.min(Did::Write);
+            for w in &mut st.who {
+                w.did = w.did.min(Did::Write);
+            }
+        }
+        if let Some(f) = self.shares.get_mut(&a.by).and_then(|sh| sh.files.get_mut(&spot)) {
+            f.1 = f.1.min(Did::Write);
+        }
         self.rekey_shares(a.to, spot, true);
         if let Some(moved) = self.take_state(a.to) {
             self.put_state(spot, moved, true, half_life_ns);
@@ -1562,9 +1575,9 @@ impl Watched {
             }
             refold(&mut self.circles[c].trail);
             // The backup's place (the rename's `new`) is the save's now: a
-            // write, as the box says.
+            // write, as the box says; so is the file made again since.
             for pl in self.circles[c].visits.list.iter_mut() {
-                if pl.spot == a.to {
+                if pl.spot == a.to || (pl.spot == spot && pl.at >= a.at && pl.what == What::New) {
                     pl.spot = spot;
                     pl.what = What::Write;
                 }
@@ -1599,14 +1612,21 @@ impl Watched {
         }
         let src = self.find_spot(from);
         let sensitive = ctx.sensitive.has(from) || src.is_some_and(|s| self.is_sensitive(s));
-        // A save's backup crossed out (Backup files in saves on) is no file
-        // there: the next save through it is one as the first was.
+        // A save's backup crossed out (Backup files in saves on): its own
+        // touches go, so the next save through it brings only the file's
+        // history there and home again, as the first did.
         if let Some(b) = self.find_spot(to).filter(|b| self.backup_of.contains_key(b) && !self.there(*b)) {
             self.backup_of.remove(&b);
             self.take_state(b);
         }
         let there = self.find_spot(to).is_some_and(|s| self.state(s).is_some() || matches!(s, Spot::In(_)));
         let fresh = !existed && !there;
+        // No file at `to` now (none, or its box crossed out): its old name
+        // may come back, a save through a backup (part SHOW-E2, SHOW-E's
+        // finding: a second save within the first backup's crossed-out 10 s
+        // kept no Away, so the backup's delete didn't bring the history
+        // home and the file lost it).
+        let away = !existed && !self.find_spot(to).is_some_and(|s| self.there(s) && (self.state(s).is_some() || matches!(s, Spot::In(_))));
         let moved = src.and_then(|s| self.take_state(s));
         if let Some(s) = src {
             self.cross_out(s, at);
@@ -1619,7 +1639,7 @@ impl Watched {
         if let Some(m) = moved {
             self.put_state(dst, m, !fresh, ctx.half_life_ns);
         }
-        if let (Some(s), true) = (src, fresh) {
+        if let (Some(s), true) = (src, away) {
             self.away.push(Away { from: s, to: dst, at, by: p });
         }
         if sensitive {
