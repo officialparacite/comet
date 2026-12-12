@@ -3361,7 +3361,9 @@
   {"path":"$TMPDIR/comet-scene.km0A2o/fakehome/.ssh/id_ed25519","proc":"37301@1796731734002/kiro/bash/cat","at":1796731740919}],
  "unseen": 1,
  "hidden_reads": 6872,
- "missed": 0},
+ "missed": 0,
+ "show": {"library":false,"repeats":false,"backups":false,"shells":false,"others":false,"values":false},
+ "held": {"others":0,"backups":1,"idle":0}},
 {"seq": 116,
  "at": 1796731748707,
  "space": {"id":"sp3f1c9a7e5b2d4f6081a3c5e7d9b1f2a4","name":"rift","folder":"/private/var/folders/00/owner/T/comet-scene.km0A2o/rift","home":"/Users/owner","tmp":"/private/var/folders/00/owner/T","always":true,"open":false,"agents":["kiro"],"depth":1,"depth_all":5},
@@ -6891,5 +6893,7 @@
   {"path":"$TMPDIR/comet-scene.km0A2o/fakehome/.ssh/id_ed25519","proc":"37301@1796731734002/kiro/bash/cat","at":1796731740919}],
  "unseen": 0,
  "hidden_reads": 7512,
- "missed": 0}
+ "missed": 0,
+ "show": {"library":false,"repeats":false,"backups":false,"shells":false,"others":false,"values":false},
+ "held": {"others":0,"backups":1,"idle":0}}
 ]

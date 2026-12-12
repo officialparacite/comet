@@ -1,0 +1,661 @@
+//! Settings › Show's engine switches (part SHOW-E; the contract is
+//! ~/.local/state/comet-dev/show-contract.md): each rule that holds something
+//! back, off as it was (with its count), on showing what it held back. The
+//! made-up space of rules_tests: `p` at /w/p, t1 Kiro's (shell pid 10), t2
+//! the owner's (shell pid 20).
+use crate::event::{Node, Proc, What};
+use crate::rules_tests::{circle, engine_with, family, file, file_opt, outside_box, owners, proc, S, UID};
+use crate::settings::{Platform, Settings};
+use crate::time::NS_PER_MS;
+use serde_json::{json, Value};
+
+/// An engine with these Show switches on from the start.
+fn with_show(keys: &[&str]) -> S {
+    let mut settings = Settings::defaults(Platform::Mac);
+    for k in keys {
+        assert!(settings.show.set(k, true), "{k}");
+    }
+    S::with(engine_with(settings, false))
+}
+
+/// Switches `key` on or off now, as serve does when settings.json changes.
+fn switch(s: &mut S, key: &str, on: bool) {
+    let mut settings = s.e.settings.clone();
+    assert!(settings.show.set(key, on));
+    s.e.set_settings(settings);
+}
+
+fn procs(p: &Value) -> &Vec<Value> {
+    p["procs"].as_array().unwrap()
+}
+
+fn named<'a>(p: &'a Value, name: &str) -> Vec<&'a Value> {
+    procs(p).iter().filter(|c| c["name"] == name).collect()
+}
+
+fn root(pid: i32, exe: &str) -> Proc {
+    Proc { ruid: 0, euid: 0, auid: 4_294_967_295, ..proc(pid, 1, exe) }
+}
+
+// ---------------------------------------------------------------- every picture
+
+#[test]
+fn every_picture_says_its_switches_and_what_it_holds_back() {
+    let mut s = S::new();
+    let p = s.pic(10);
+    assert_eq!(p["show"], json!({"library": false, "repeats": false, "backups": false, "shells": false, "others": false, "values": false}));
+    // Two terminals, none of whose processes is in the picture: idle, held back.
+    assert_eq!(p["held"], json!({"others": 0, "backups": 0, "idle": 2}));
+    assert!(p.get("lib_left").is_none(), "lib_left only while library reads are on");
+    let mut s = with_show(&["library", "values"]);
+    let p = s.pic(10);
+    assert_eq!((p["show"]["library"].as_bool(), p["show"]["values"].as_bool(), p["show"]["others"].as_bool()), (Some(true), Some(true), Some(false)));
+    assert_eq!(p["lib_left"], 0);
+}
+
+// ---------------------------------------------------------------- 4.1 library reads
+
+#[test]
+fn library_reads_off_are_counted_not_recorded() {
+    let mut s = S::new();
+    let cc = family(&mut s, "cc");
+    // An outside read of the system's files; a program reading its own
+    // executable inside the project.
+    s.open(10, &cc, "/usr/lib/libSystem.B.dylib", false);
+    let app = proc(12, 10, "/w/p/target/app");
+    s.fork(11, &proc(10, 1, "/bin/zsh"), &app);
+    s.exec(12, &app, "/w/p/target/app", &["app"]);
+    s.open(13, &app, "/w/p/target/app", false);
+    let p = s.pic(100);
+    assert!(outside_box(&p, "/usr/lib/libSystem.B.dylib").is_none());
+    assert!(file_opt(&p, "target/app").is_none_or(|f| f.get("did").is_none()), "{p}");
+    assert_eq!(p["hidden_reads"], 2);
+    assert!(named(&p, "cc").is_empty() && named(&p, "app").is_empty(), "a program that read only libraries has no circle");
+}
+
+#[test]
+fn library_reads_on_are_reads_flagged_library() {
+    let mut s = with_show(&["library"]);
+    let cc = family(&mut s, "cc");
+    s.open(10, &cc, "/usr/lib/libSystem.B.dylib", false);
+    let app = proc(12, 10, "/w/p/target/app");
+    s.fork(11, &proc(10, 1, "/bin/zsh"), &app);
+    s.exec(12, &app, "/w/p/target/app", &["app"]);
+    s.open(13, &app, "/w/p/target/app", false);
+    let p = s.pic(100);
+    let lib = outside_box(&p, "/usr/lib/libSystem.B.dylib").expect("the library read's entry");
+    assert_eq!((lib["did"].as_str(), lib["library"].as_bool()), (Some("read"), Some(true)), "{lib}");
+    let c = circle(&p, "cc");
+    assert_eq!(lib["who"][0][0], c["id"], "the reader in who");
+    assert_eq!((c["at"].as_str(), c["read_out"].as_u64()), (Some("/usr/lib/libSystem.B.dylib"), Some(1)), "a library-only program has its comet");
+    assert_eq!(c["places"], json!([]), "a library read is no place");
+    let own = file(&p, "target/app");
+    assert_eq!((own["did"].as_str(), own["library"].as_bool()), (Some("read"), Some(true)), "its own executable: {own}");
+    assert_eq!(circle(&p, "app")["at"], "target/app");
+    assert_eq!(p["hidden_reads"], 0, "hidden_reads doesn't grow while on");
+    // A library path written: no flag. A real read after library reads
+    // drops the flag for good.
+    s.open(200, &cc, "/usr/local/x.h", false);
+    s.open(210, &cc, "/w/p/src/a.rs", false);
+    s.open(220, &cc, "/Users/o/.rustup/t/lib.rs", true);
+    s.open(1_300, &app, "/w/p/target/app", true);
+    s.open(2_400, &app, "/w/p/target/app", false);
+    let p = s.pic(2_500);
+    let written = outside_box(&p, "~/.rustup/t/lib.rs").unwrap();
+    assert!(written.get("library").is_none(), "written: {written}");
+    assert!(file(&p, "target/app").get("library").is_none(), "a write then a read: no flag");
+    assert!(outside_box(&p, "/usr/local/x.h").unwrap().get("library").is_none(), "/usr/local isn't a library place");
+    assert!(file(&p, "src/a.rs").get("library").is_none());
+}
+
+#[test]
+fn library_reads_take_no_place_and_come_last_in_the_budget() {
+    // A circle with 60 library reads and 3 real touches: the 3 are its places.
+    let mut s = with_show(&["library"]);
+    let cc = family(&mut s, "cc");
+    let seq = s.pic(5)["seq"].as_u64().unwrap();
+    for i in 0..30 {
+        s.open(10 + i, &cc, &format!("/usr/include/h{i}.h"), false);
+    }
+    s.open(50, &cc, "/w/p/src/a.rs", false);
+    for i in 30..60 {
+        s.open(60 + i, &cc, &format!("/usr/include/h{i}.h"), false);
+    }
+    s.open(130, &cc, "/w/p/src/b.rs", true);
+    s.open(140, &cc, "/w/p/README.md", false);
+    let p = s.pic_after(200, Some(seq));
+    let c = circle(&p, "cc");
+    let places: Vec<&str> = c["places"].as_array().unwrap().iter().map(|pl| pl[0].as_str().unwrap()).collect();
+    assert_eq!(places, ["src/a.rs", "src/b.rs", "README.md"], "{c}");
+    assert_eq!(c["skipped"], 0);
+    // 4,000 library entries and 10 real touches, the library ones newer: the
+    // 10 sent, and lib_left the library ones the budget cut.
+    let mut s = with_show(&["library"]);
+    let cc = family(&mut s, "cc");
+    let real: Vec<String> = (0..10).map(|i| format!("/Users/o/notes/n{i}.md")).collect();
+    for (i, f) in real.iter().enumerate() {
+        s.open(10 + i as i64, &cc, f, false);
+    }
+    for i in 0..4_000 {
+        s.open(100 + i, &cc, &format!("/usr/lib/l{i}.dylib"), false);
+    }
+    let p = s.pic(5_000);
+    let out = p["outside"].as_array().unwrap();
+    for i in 0..10 {
+        assert!(outside_box(&p, &format!("~/notes/n{i}.md")).is_some(), "real touch {i} sent");
+    }
+    let sent_lib = out.iter().filter(|e| e["library"] == true).count();
+    assert_eq!(p["lib_left"].as_u64(), Some(4_000 - sent_lib as u64), "{}", p["lib_left"]);
+    assert_eq!(p["outside_left"], p["lib_left"], "every outside entry cut is a library one");
+    assert_eq!(sent_lib + 10, crate::picture::TOUCHED, "the budget filled, library entries last");
+}
+
+// ---------------------------------------------------------------- 4.2 every run its own comet
+
+/// cargo (Kiro's, pid 11) starts `n` rustcs, each reading src/a.rs; those in
+/// `ended` end at once.
+fn rustcs(s: &mut S, n: i32, from: i64, end: bool) -> (Proc, Vec<Proc>) {
+    let cargo = proc(11, 10, "/usr/bin/cargo");
+    let mut out = Vec::new();
+    for k in 0..n {
+        let pid = 100 + k;
+        let at = from + 10 * k as i64;
+        let c = proc(pid, 11, "/usr/bin/cargo");
+        s.fork(at, &cargo, &c);
+        s.exec(at + 1, &c, "/usr/bin/rustc", &["rustc", "--crate-name", "x"]);
+        let r = proc(pid, 11, "/usr/bin/rustc");
+        s.open(at + 2, &r, "/w/p/src/a.rs", false);
+        if end {
+            s.exit(at + 3, &r);
+        }
+        out.push(r);
+    }
+    (cargo, out)
+}
+
+#[test]
+fn repeats_off_share_a_circle_on_each_run_its_own() {
+    let mut s = S::new();
+    let cargo = family(&mut s, "cargo");
+    s.open(5, &cargo, "/w/p/Cargo.toml", false);
+    rustcs(&mut s, 12, 10, false);
+    let p = s.pic(500);
+    assert_eq!(named(&p, "rustc").len(), 1);
+    assert_eq!(circle(&p, "rustc")["count"], 12);
+    let mut s = with_show(&["repeats"]);
+    let cargo = family(&mut s, "cargo");
+    s.open(5, &cargo, "/w/p/Cargo.toml", false);
+    rustcs(&mut s, 12, 10, false);
+    let p = s.pic(500);
+    let runs = named(&p, "rustc");
+    assert_eq!(runs.len(), 12, "{}", p["procs"]);
+    let cargo_id = circle(&p, "cargo")["id"].as_str().unwrap().to_string();
+    let mut ids: Vec<&str> = runs.iter().map(|c| c["id"].as_str().unwrap()).collect();
+    ids.sort();
+    ids.dedup();
+    assert_eq!(ids.len(), 12, "distinct ids");
+    for (k, c) in runs.iter().enumerate() {
+        let _ = k;
+        let pid = c["pid"].as_i64().unwrap();
+        assert_eq!(c["id"], format!("{cargo_id}/rustc@{pid}@{pid}"), "{c}");
+        assert_eq!((c["count"].as_u64(), c["name"].as_str(), c["parent"].as_str()), (Some(1), Some("rustc"), Some(cargo_id.as_str())));
+    }
+    // The file names each run (5 at most, as who keeps).
+    assert_eq!(file(&p, "src/a.rs")["who"].as_array().unwrap().len(), 5);
+}
+
+#[test]
+fn repeats_flip_moves_the_running_processes_with_what_they_did() {
+    let mut s = S::new();
+    let cargo = family(&mut s, "cargo");
+    s.open(5, &cargo, "/w/p/Cargo.toml", false);
+    let (_, runs) = rustcs(&mut s, 3, 10, false);
+    let p = s.pic(100);
+    let shared = circle(&p, "rustc")["id"].as_str().unwrap().to_string();
+    assert_eq!(file(&p, "src/a.rs")["who"][0][0], shared.as_str());
+    switch(&mut s, "repeats", true);
+    let p = s.pic(200);
+    // cargo runs too: it moved first, its rustcs under its own circle.
+    let cargo_run = circle(&p, "cargo")["id"].as_str().unwrap().to_string();
+    assert_eq!(cargo_run, format!("{}@11@11", shared.trim_end_matches("/rustc")));
+    let mine = named(&p, "rustc");
+    assert_eq!(mine.len(), 3, "each running rustc its own circle now: {}", p["procs"]);
+    for c in &mine {
+        let pid = c["pid"].as_i64().unwrap();
+        assert_eq!(c["id"], format!("{cargo_run}/rustc@{pid}@{pid}"), "{c}");
+        assert_eq!((c["read"].as_u64(), c["at"].as_str(), c["count"].as_u64()), (Some(1), Some("src/a.rs"), Some(1)), "its files went with it: {c}");
+    }
+    let who: Vec<&str> = file(&p, "src/a.rs")["who"].as_array().unwrap().iter().map(|w| w[0].as_str().unwrap()).collect();
+    assert_eq!(who.len(), 3, "who re-pointed: {who:?}");
+    assert!(who.iter().all(|w| w.starts_with(&format!("{cargo_run}/rustc@"))), "{who:?}");
+    // Off: back to the one circle, with what they did.
+    switch(&mut s, "repeats", false);
+    let p = s.pic(300);
+    assert_eq!(named(&p, "rustc").len(), 1, "{}", p["procs"]);
+    let c = circle(&p, "rustc");
+    assert_eq!((c["id"].as_str(), c["count"].as_u64(), c["read"].as_u64()), (Some(shared.as_str()), Some(3), Some(1)));
+    assert_eq!(file(&p, "src/a.rs")["who"], json!([[shared, "read", 3, 32]]));
+    for r in runs {
+        s.exit(400, &r);
+    }
+}
+
+#[test]
+fn repeats_an_ended_runs_circle_joins_its_names_five_seconds_after() {
+    let mut s = with_show(&["repeats"]);
+    let cargo = family(&mut s, "cargo");
+    s.open(5, &cargo, "/w/p/Cargo.toml", false);
+    let (_, runs) = rustcs(&mut s, 2, 10, false);
+    s.exit(1_000, &runs[0]);
+    s.exit(1_500, &runs[1]);
+    let p = s.pic(6_000);
+    assert_eq!(named(&p, "rustc").len(), 2, "5 s after its end it's still its own");
+    let cargo_id = circle(&p, "cargo")["id"].as_str().unwrap().to_string();
+    let p = s.pic(6_001);
+    let left: Vec<&str> = named(&p, "rustc").iter().map(|c| c["id"].as_str().unwrap()).collect();
+    assert_eq!(left.len(), 2, "the first run's circle went, its record is its name's now: {left:?}");
+    assert!(left.contains(&format!("{cargo_id}/rustc").as_str()), "{left:?}");
+    let p = s.pic(6_502);
+    let c = named(&p, "rustc");
+    assert_eq!(c.len(), 1, "{}", p["procs"]);
+    assert_eq!((c[0]["id"].as_str(), c[0]["count"].as_u64(), c[0]["running"].as_bool()), (Some(format!("{cargo_id}/rustc").as_str()), Some(0), Some(false)));
+    assert_eq!(file(&p, "src/a.rs")["who"], json!([[format!("{cargo_id}/rustc"), "read", 2, 22]]), "who names {{up}}/rustc");
+    assert_eq!(c[0]["read"], 1);
+    // A seq counted the join, so a caller waiting gets it.
+    let seq = p["seq"].as_u64().unwrap();
+    assert!(seq > s.pic(6_000)["seq"].as_u64().unwrap() - 1);
+}
+
+#[test]
+fn repeats_joins_also_after_the_switch_went_off_and_bring_children_along() {
+    // A per-run cargo (its own rustc runs under it) ends; the switch goes
+    // off meanwhile: 5 s on, cargo's run joins cargo's circle with its
+    // children, each child joined into a child of its name there.
+    let mut s = with_show(&["repeats"]);
+    let kiro = proc(10, 1, "/bin/zsh");
+    s.at(1, kiro.clone(), What::Other("lookup".into()));
+    let cargo = proc(11, 10, "/bin/zsh");
+    s.fork(2, &kiro, &cargo);
+    s.exec(3, &cargo, "/usr/bin/cargo", &["cargo"]);
+    let cargo = proc(11, 10, "/usr/bin/cargo");
+    s.open(4, &cargo, "/w/p/Cargo.toml", false);
+    let (_, runs) = rustcs(&mut s, 2, 10, true);
+    let p = s.pic(100);
+    let cargo_run = circle(&p, "cargo")["id"].as_str().unwrap().to_string();
+    assert!(cargo_run.ends_with("/cargo@11@11"), "{cargo_run}");
+    assert_eq!(named(&p, "rustc").len(), 2);
+    s.exit(200, &cargo);
+    switch(&mut s, "repeats", false);
+    let p = s.pic(5_300);
+    assert!(named(&p, "rustc").is_empty() || named(&p, "rustc").iter().all(|c| c["count"] == 0));
+    let base = cargo_run.trim_end_matches("@11@11").to_string();
+    let c = circle(&p, "cargo");
+    assert_eq!(c["id"], base.as_str(), "{}", p["procs"]);
+    let r = named(&p, "rustc");
+    assert_eq!(r.len(), 1, "{}", p["procs"]);
+    assert_eq!((r[0]["id"].as_str(), r[0]["parent"].as_str()), (Some(format!("{base}/rustc").as_str()), Some(base.as_str())));
+    assert_eq!(file(&p, "src/a.rs")["who"], json!([[format!("{base}/rustc"), "read", 2, 22]]));
+    assert_eq!(file(&p, "Cargo.toml")["who"], json!([[base, "read", 1, 4]]));
+    let _ = runs;
+}
+
+#[test]
+fn repeats_42000_runs_leave_the_record_small() {
+    let mut s = with_show(&["repeats"]);
+    let cargo = family(&mut s, "cargo");
+    for pid in 1_000..43_000 {
+        let c = proc(pid, 11, "/usr/bin/cargo");
+        s.fork(10, &cargo, &c);
+        s.exec(10, &c, "/usr/bin/rustc", &["rustc"]);
+        let r = proc(pid, 11, "/usr/bin/rustc");
+        if pid % 20 == 0 {
+            s.open(10, &r, "/w/p/src/a.rs", false);
+        }
+        s.exit(11, &r);
+    }
+    let p = s.pic(6_000);
+    s.e.maintain(60_000 * NS_PER_MS);
+    let held = s.e.held();
+    assert!(held.spaces.circles < 100, "{held:?}");
+    let t = std::time::Instant::now();
+    let p2 = s.pic(60_000);
+    let took = t.elapsed().as_secs_f64() * 1000.0;
+    assert!(took < 20.0, "a picture took {took:.1} ms");
+    assert!(procs(&p).len() < 100 && procs(&p2).len() < 100, "{} {}", procs(&p).len(), procs(&p2).len());
+    let r = circle(&p2, "rustc");
+    assert_eq!(r["read"], 1);
+    // Every run's row joined the name's (who keeps a file's newest 5 rows,
+    // so the runs before them aren't in its count: contract §10.4).
+    let who = &file(&p2, "src/a.rs")["who"];
+    assert_eq!((who.as_array().unwrap().len(), &who[0][0]), (1, &r["id"]), "{who}");
+}
+
+// ---------------------------------------------------------------- 4.4 shells and idle terminals
+
+#[test]
+fn shells_off_idle_terminals_are_counted() {
+    let mut s = S::new();
+    let p = s.pic(10);
+    assert_eq!(p["held"]["idle"], 2);
+    assert!(procs(&p).is_empty());
+    let cat = family(&mut s, "cat");
+    s.open(20, &cat, "/w/p/src/a.rs", false);
+    let p = s.pic(30);
+    assert_eq!(p["held"]["idle"], 1, "t1 has its processes in the picture now");
+    assert!(procs(&p).iter().all(|c| c.get("shell").is_none() && c.get("idle").is_none()), "shell is sent only while on");
+}
+
+#[test]
+fn shells_on_every_terminal_is_in_every_picture() {
+    let mut s = with_show(&["shells"]);
+    // t1's shell is known (an event of its own); t2's isn't.
+    s.at(5, proc(10, 1, "/bin/zsh"), What::Other("lookup".into()));
+    s.e.herdr.terminals[1].program = Some("zsh".into());
+    let p = s.pic(10);
+    assert_eq!(p["held"]["idle"], 0, "0 while on: they're entries");
+    let idle: Vec<&Value> = procs(&p).iter().filter(|c| c["idle"] == true).collect();
+    assert_eq!(idle.len(), 2, "{}", p["procs"]);
+    let t1 = idle.iter().find(|c| c["terminal"] == "t1").unwrap();
+    assert_eq!(
+        (t1["id"].as_str(), t1["shell"].as_bool(), t1["pid"].as_i64(), t1["name"].as_str(), t1["started"].as_i64()),
+        (Some("10@10"), Some(true), Some(10), Some("zsh"), Some(10))
+    );
+    assert_eq!((t1["agent"].as_str(), t1["count"].as_u64(), t1["running"].as_bool(), &t1["argv"]), (Some("kiro"), Some(1), Some(true), &json!(["zsh"])));
+    assert_eq!((t1["parent"].clone(), t1["at"].clone(), t1["places"].clone(), t1["files"].clone()), (Value::Null, Value::Null, json!([]), json!([])));
+    let t2 = idle.iter().find(|c| c["terminal"] == "t2").unwrap();
+    assert_eq!((t2["id"].as_str(), t2["name"].as_str(), t2["pid"].as_i64(), t2["started"].as_i64()), (Some("term:t2@2"), Some("zsh"), Some(20), Some(2)));
+    // A command in t1 touches a file: the shell's circle takes the entry's
+    // place, with the same id, flagged a shell.
+    let child = proc(11, 10, "/bin/zsh");
+    s.fork(20, &proc(10, 1, "/bin/zsh"), &child);
+    s.exec(21, &child, "/bin/cat", &["cat"]);
+    s.open(22, &proc(11, 10, "/bin/cat"), "/w/p/src/a.rs", false);
+    let p = s.pic(30);
+    let shells: Vec<&Value> = procs(&p).iter().filter(|c| c["id"] == "10@10").collect();
+    assert_eq!(shells.len(), 1, "never both the entry and the circle: {}", p["procs"]);
+    assert_eq!((shells[0]["shell"].as_bool(), shells[0].get("idle")), (Some(true), None));
+    assert_eq!(procs(&p).iter().filter(|c| c["idle"] == true).count(), 1, "t2 still idle");
+    // Off again: nothing left behind (the idle entries were the picture's).
+    switch(&mut s, "shells", false);
+    let p = s.pic(40);
+    assert!(procs(&p).iter().all(|c| c.get("idle").is_none() && c.get("shell").is_none()), "{}", p["procs"]);
+    assert_eq!(p["held"]["idle"], 1);
+    // A removed terminal's entry goes.
+    switch(&mut s, "shells", true);
+    let mut h = s.e.herdr.clone();
+    h.terminals.retain(|t| t.address != "t2");
+    s.e.apply_herdr(h);
+    let p = s.pic(50);
+    assert!(procs(&p).iter().all(|c| c["terminal"] != "t2"), "{}", p["procs"]);
+}
+
+// ---------------------------------------------------------------- 4.6 backup files in saves
+
+/// nvim (the owner's, pid 21) reads `path` three times, then saves it
+/// through `path~` at 5 s, as nvim does.
+fn nvim_saves(s: &mut S, path: &str, at: i64) -> Proc {
+    let nvim = proc(21, 20, "/usr/bin/nvim");
+    for ms in [100, 2_000, 3_500] {
+        s.open(at - 5_000 + ms, &nvim, path, false);
+    }
+    let backup = format!("{path}~");
+    s.at(at, nvim.clone(), What::Rename { from: path.into(), to: backup.clone(), existed: false, node: Node::File });
+    s.at(at + 1, nvim.clone(), What::Create { path: path.into(), node: Node::File });
+    s.at(at + 4, nvim.clone(), What::SetMode { path: path.into(), node: Node::File });
+    s.at(at + 4, nvim.clone(), What::Unlink { path: backup, node: Node::File });
+    nvim
+}
+
+#[test]
+fn backups_off_merge_into_the_save_and_are_counted() {
+    let mut s = S::new();
+    owners(&mut s, "nvim");
+    nvim_saves(&mut s, "/w/p/src/a.rs", 5_000);
+    let p = s.pic(5_100);
+    let backup = file(&p, "src/a.rs~");
+    assert!(backup.get("who").is_none() && backup.get("backup_of").is_none(), "{backup}");
+    assert_eq!(backup["gone"], 5_004);
+    assert_eq!(file(&p, "src/a.rs")["who"][0][2], 4, "three reads and the save");
+    assert_eq!(p["held"]["backups"], 1);
+}
+
+#[test]
+fn backups_on_the_backup_gets_its_own_row_and_the_history_still_comes_home() {
+    let mut s = with_show(&["backups"]);
+    owners(&mut s, "nvim");
+    let seq = s.pic(10)["seq"].as_u64().unwrap();
+    nvim_saves(&mut s, "/w/p/src/a.rs", 5_000);
+    let p = s.pic_after(5_100, Some(seq));
+    let c = circle(&p, "nvim");
+    let a = file(&p, "src/a.rs");
+    assert_eq!((a["did"].as_str(), a.get("gone")), (Some("write"), None));
+    assert_eq!(a["who"], json!([[c["id"], "write", 4, 5_004]]), "a.rs keeps its history");
+    let b = file(&p, "src/a.rs~");
+    assert_eq!((b["did"].as_str(), b["gone"].as_i64(), b["backup_of"].as_str()), (Some("new"), Some(5_004), Some("src/a.rs")), "{b}");
+    assert_eq!(b["who"][0][0], c["id"], "nvim in who: {b}");
+    let places: Vec<&str> = c["places"].as_array().unwrap().iter().map(|pl| pl[0].as_str().unwrap()).collect();
+    assert!(places.contains(&"src/a.rs~"), "a place: {places:?}");
+    assert_eq!(p["held"]["backups"], 0);
+    // An outside backup the same.
+    let mut s = with_show(&["backups"]);
+    owners(&mut s, "nvim");
+    nvim_saves(&mut s, "/Users/o/notes/x", 5_000);
+    let p = s.pic(5_100);
+    let b = outside_box(&p, "~/notes/x~").expect("the outside backup's own row");
+    assert_eq!((b["did"].as_str(), b["gone"].as_i64(), b["backup_of"].as_str()), (Some("new"), Some(5_004), Some("~/notes/x")), "{b}");
+    assert_eq!(outside_box(&p, "~/notes/x").unwrap()["who"][0][2], 4);
+    // A second save 2 s later: a save through the backup as the first.
+    nvim_saves(&mut s, "/Users/o/notes/x", 12_000);
+    let p = s.pic(12_100);
+    assert_eq!(outside_box(&p, "~/notes/x").unwrap()["who"][0][2], 8, "{}", p["outside"]);
+    assert_eq!(outside_box(&p, "~/notes/x~").unwrap()["backup_of"], "~/notes/x");
+}
+
+#[test]
+fn backups_on_a_log_rotated_is_no_backup() {
+    let mut s = with_show(&["backups"]);
+    let logd = family(&mut s, "logd");
+    s.open(100, &logd, "/w/p/app.log", true);
+    s.at(5_000, logd.clone(), What::Rename { from: "/w/p/app.log".into(), to: "/w/p/app.log.1".into(), existed: false, node: Node::File });
+    s.at(5_001, logd.clone(), What::Create { path: "/w/p/app.log".into(), node: Node::File });
+    s.at(6_500, logd.clone(), What::Unlink { path: "/w/p/app.log.1".into(), node: Node::File });
+    let p = s.pic(7_000);
+    for f in ["app.log", "app.log.1"] {
+        assert!(file(&p, f).get("backup_of").is_none(), "{f}");
+    }
+    assert_eq!(p["held"]["backups"], 0);
+}
+
+// ---------------------------------------------------------------- 4.7 other accounts' programs
+
+#[test]
+fn others_off_are_dropped_and_counted_on_the_spaces_files() {
+    let mut s = S::new();
+    let md = root(30, "/usr/libexec/mdworker_shared");
+    s.open(5, &md, "/w/p/src/a.rs", false);
+    s.open(6, &md, "/Users/o/Documents/x.txt", false);
+    s.at(7, md.clone(), What::Exec { exe: "/usr/libexec/mdworker_shared".into(), args: vec!["mdworker_shared".into()] });
+    let p = s.pic(10);
+    assert!(file(&p, "src/a.rs").get("did").is_none());
+    assert_eq!(p["held"]["others"], 1, "the project's file only");
+    assert_eq!(s.e.others, 3);
+}
+
+#[test]
+fn others_on_are_gray_outsiders_with_their_account() {
+    let mut s = with_show(&["others"]);
+    s.e.account_name = |u| match u {
+        0 => Some("root".into()),
+        89 => Some("_spotlight".into()),
+        _ => None,
+    };
+    let md = Proc { ruid: 89, euid: 89, auid: 4_294_967_295, ..proc(30, 1, "/usr/libexec/mdworker_shared") };
+    s.open(5, &md, "/w/p/src/a.rs", false);
+    s.open(6, &md, "/Users/o/Documents/x.txt", false);
+    let backupd = root(31, "/usr/sbin/backupd");
+    s.open(7, &backupd, "/w/p/src/b.rs", false);
+    let nameless = Proc { ruid: 777, euid: 777, auid: 777, ..proc(32, 1, "/usr/bin/x") };
+    s.open(8, &nameless, "/w/p/README.md", false);
+    let p = s.pic(10);
+    let c = circle(&p, "mdworker_shared");
+    assert_eq!((c["outside"].as_bool(), c["account"].as_str(), &c["trail"]), (Some(true), Some("_spotlight"), &json!([])));
+    assert_eq!(file(&p, "src/a.rs")["who"][0][0], c["id"]);
+    assert_eq!(circle(&p, "backupd")["account"], "root");
+    assert_eq!(circle(&p, "x")["account"], "777", "its number when it has no name");
+    assert!(p["outside"].as_array().unwrap().is_empty(), "their reads outside the project: nothing");
+    assert_eq!(p["held"]["others"], 0);
+    // Off again: the next picture lists none of them and no row names them;
+    // the files keep what was done.
+    switch(&mut s, "others", false);
+    let p = s.pic(20);
+    assert!(procs(&p).iter().all(|c| c.get("account").is_none()), "{}", p["procs"]);
+    let a = file(&p, "src/a.rs");
+    assert_eq!((a["did"].as_str(), a.get("who")), (Some("read"), None), "{a}");
+    // And their events are dropped again, counted.
+    s.open(30, &md, "/w/p/src/a.rs", false);
+    assert_eq!(s.pic(40)["held"]["others"], 1);
+}
+
+#[test]
+fn others_a_sudo_command_says_root_with_the_switch_off() {
+    let mut s = S::new();
+    s.e.account_name = |u| (u == 0).then(|| "root".into());
+    let cat = owners(&mut s, "cat");
+    s.open(25, &cat, "/w/p/README.md", false);
+    // The owner's `sudo cat`: root's real and effective uid, his audit uid.
+    let sudo = Proc { ruid: 0, euid: 0, ..proc(22, 20, "/usr/bin/sudo") };
+    s.fork(30, &proc(20, 1, "/bin/zsh"), &Proc { ruid: UID, euid: UID, ..sudo.clone() });
+    s.at(31, Proc { ruid: UID, euid: UID, ..sudo.clone() }, What::Exec { exe: "/usr/bin/sudo".into(), args: vec!["sudo".into(), "cat".into()] });
+    s.open(32, &sudo, "/w/p/src/a.rs", false);
+    let p = s.pic(40);
+    assert_eq!(circle(&p, "sudo")["account"], "root");
+    assert!(circle(&p, "cat").get("account").is_none(), "the owner's own: none");
+    assert_eq!(p["held"]["others"], 0);
+}
+
+#[test]
+fn others_another_accounts_process_never_asks_ps_for_its_family() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static ASKED: AtomicUsize = AtomicUsize::new(0);
+    let mut s = with_show(&["others"]);
+    s.e.ancestry = Some(Box::new(|pid| {
+        ASKED.fetch_add(1, Ordering::SeqCst);
+        vec![pid, 1]
+    }));
+    // Root's helper whose parent (pid 555) is in no snapshot.
+    let helper = Proc { ppid: 555, ..root(40, "/usr/libexec/xpcproxy") };
+    s.open(5, &helper, "/w/p/src/a.rs", false);
+    assert_eq!(ASKED.load(Ordering::SeqCst), 0, "no ps for another account's process");
+    // The owner's own process with an unknown parent still asks (the rule
+    // as it was).
+    let mine = proc(41, 556, "/usr/bin/vim");
+    s.open(6, &mine, "/w/p/src/b.rs", false);
+    assert_eq!(ASKED.load(Ordering::SeqCst), 1);
+}
+
+// ---------------------------------------------------------------- 4.8 values in commands
+
+#[test]
+fn values_off_read_name_bullets_on_as_typed_in_pictures_and_execs() {
+    for (on, shown) in [(false, "GITHUB_TOKEN=•••"), (true, "GITHUB_TOKEN=ghp_x1")] {
+        let mut s = if on { with_show(&["values"]) } else { S::new() };
+        let shell = proc(20, 1, "/bin/zsh");
+        s.at(20, shell.clone(), What::Other("lookup".into()));
+        let c = proc(21, 20, "/bin/zsh");
+        s.fork(21, &shell, &c);
+        let argv = ["env", "GITHUB_TOKEN=ghp_x1", "gh", "api", "/user"];
+        s.exec(22, &c, "/usr/bin/env", &argv);
+        s.open(23, &proc(21, 20, "/usr/bin/env"), "/w/p/src/a.rs", false);
+        let p = s.pic(30);
+        assert_eq!(circle(&p, "env")["argv"], json!(["env", shown, "gh", "api", "/user"]), "picture, values {on}");
+        let (list, _, _) = s.e.execs_after(None, 30 * NS_PER_MS, 100);
+        assert_eq!(list[0]["argv"], json!(["env", shown, "gh", "api", "/user"]), "execs, values {on}");
+        // The switch follows at once, for what was kept too.
+        switch(&mut s, "values", !on);
+        let (list, _, _) = s.e.execs_after(None, 30 * NS_PER_MS, 100);
+        let other = if on { "GITHUB_TOKEN=•••" } else { "GITHUB_TOKEN=ghp_x1" };
+        assert_eq!(list[0]["argv"][1], other);
+        assert_eq!(circle(&s.pic(40), "env")["argv"][1], other);
+    }
+    // A word cut keeps its … (a cut, not a value held back).
+    let long = format!("X{}", "a".repeat(400));
+    let cut = crate::picture::exec_args(&[long], true);
+    assert!(cut[0].ends_with('…') && !cut[0].contains('•'), "{}", cut[0]);
+}
+
+#[test]
+fn values_and_every_switch_on_never_show_an_environment() {
+    // An exec's environment, as eslogger writes it, holds TOKEN=env-secret:
+    // with every switch on it's in no picture, no execs answer and no
+    // cleaned recording.
+    let mut s = with_show(&crate::settings::SHOW_KEYS);
+    let shell = proc(20, 1, "/bin/zsh");
+    s.at(20, shell.clone(), What::Other("lookup".into()));
+    let c = proc(21, 20, "/bin/zsh");
+    s.fork(21, &shell, &c);
+    let line = format!(
+        r#"{{"schema_version":1,"time":"1970-01-01T00:00:00.022Z","global_seq_num":9,"process":{{"audit_token":{{"pid":21,"ruid":{UID},"euid":{UID},"auid":{UID},"pidversion":2}},"ppid":20,"original_ppid":20,"start_time":"1970-01-01T00:00:00.021Z","executable":{{"path":"/bin/zsh"}}}},"event":{{"exec":{{"env":["TOKEN=env-secret","PATH=/bin"],"args":["make","API=x1"],"target":{{"audit_token":{{"pid":21}},"start_time":"1970-01-01T00:00:00.021Z","executable":{{"path":"/usr/bin/make"}}}}}}}}}}"#
+    );
+    let e = crate::event::parse(line.as_bytes()).map_err(|e| e.message).expect("an exec line");
+    assert!(!format!("{e:?}").contains("env-secret"), "dropped at parse");
+    s.e.take(&e);
+    s.open(23, &proc(21, 20, "/usr/bin/make"), "/w/p/src/a.rs", false);
+    let p = s.pic(30);
+    assert_eq!(circle(&p, "make")["argv"], json!(["make", "API=x1"]), "values shown: the switch is on");
+    assert!(!p.to_string().contains("env-secret"));
+    let (list, _, _) = s.e.execs_after(None, 30 * NS_PER_MS, 100);
+    assert_eq!(list.len(), 1);
+    assert!(!Value::from(list).to_string().contains("env-secret"));
+    // comet-scrub empties every exec's environment (it reads no settings).
+    let d = crate::temp::TempDir::new("show-env");
+    let (raw, out, words) = (d.path().join("raw.jsonl"), d.path().join("out.jsonl"), d.path().join("words"));
+    std::fs::write(&raw, format!("{line}\n")).unwrap();
+    std::fs::write(&words, "").unwrap();
+    let o = crate::scrub::Options {
+        raw,
+        out: out.clone(),
+        pids: vec![21],
+        from: 1,
+        login: Some("zz-nobody".into()),
+        home: Some("/Users/zz-nobody".into()),
+        tmp: Some("/tmp/T".into()),
+        words: Some(words),
+        ..Default::default()
+    };
+    crate::scrub::scrub(&o).map_err(|e| e.message).unwrap();
+    let cleaned = std::fs::read_to_string(&out).unwrap();
+    assert!(cleaned.contains("API=x1"), "{cleaned}");
+    assert!(!cleaned.contains("env-secret"), "{cleaned}");
+}
+
+#[test]
+fn repeats_a_run_circle_let_go_leaves_no_child_behind_in_its_parent() {
+    // The contract's pitfall: letting circles go removes a child from its
+    // parent's children; a run's is keyed by its name and its process's key
+    // (`rustc@100@100`), not its name. Left behind, the slot a later circle
+    // takes would be moved under the parent when the parent's run joins.
+    let mut s = with_show(&["repeats"]);
+    let cargo = family(&mut s, "cargo");
+    s.open(5, &cargo, "/w/p/Cargo.toml", false);
+    let c = proc(100, 11, "/usr/bin/cargo");
+    s.fork(10, &cargo, &c);
+    s.exec(11, &c, "/usr/bin/rustc", &["rustc"]);
+    s.open(12, &proc(100, 11, "/usr/bin/rustc"), "/w/p/src/a.rs", false);
+    // rustc hands over to ld: it moves to a run of ld's; rustc's run is empty.
+    s.exec(20, &proc(100, 11, "/usr/bin/rustc"), "/usr/bin/ld", &["ld"]);
+    s.open(21, &proc(100, 11, "/usr/bin/ld"), "/w/p/src/b.rs", true);
+    s.e.maintain(40_000 * NS_PER_MS);
+    // The owner's shell runs cat: its circles take the slots let go.
+    let cat = owners(&mut s, "cat");
+    s.open(40_100, &cat, "/w/p/README.md", false);
+    let p = s.pic(40_200);
+    let (zsh_id, cat_id) = (circle(&p, "cat")["parent"].as_str().unwrap().to_string(), circle(&p, "cat")["id"].as_str().unwrap().to_string());
+    // cargo ends; 5 s on its run joins cargo's with its children.
+    s.exit(41_000, &cargo);
+    let p = s.pic(46_100);
+    assert_eq!(circle(&p, "cat")["id"], cat_id.as_str(), "{}", p["procs"]);
+    assert_eq!(circle(&p, "cat")["parent"], zsh_id.as_str());
+    assert!(procs(&p).iter().all(|c| !c["id"].as_str().unwrap().ends_with('/')), "{}", p["procs"]);
+    let ld = circle(&p, "ld");
+    assert!(ld["id"].as_str().unwrap().ends_with("/cargo/ld@100@100"), "{ld}");
+}

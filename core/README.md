@@ -55,7 +55,7 @@ comet-core track --space mac [--terminal T on|off]
 comet-core ls PATH [--space ID]
 comet-core settings [trail N | kind KIND on|off | trail-style lines|dots | box-life SECONDS|never
                     | places fixed|packed | rank busiest|recent | grid-motion on|off
-                    | start TICKS | feed TICKS | tick SECONDS|stopped]
+                    | start TICKS | feed TICKS | tick SECONDS|stopped | show KEY on|off]
 comet-core execs [--after N [--run RUN]] [--wait SECONDS]
 comet-core doctor [--quick]
 ```
@@ -144,6 +144,56 @@ open at once).
   "listing"|"done"|"cut"|"failed", "nodes": N, "counted": N, "why": TEXT|null}` (null when it
   isn't watched; `listing` with a why while its folder is still being looked for), and a listing
   cut or failed is logged once, by the space's name.
+- **Settings › Show** (part SHOW-E, Dec 12 2026; the owner: "We can't lie to users. We can have sane
+  defaults but should not hide things from user"): six switches, each off at first (off is the
+  rule as it was), each showing what one of the engine's rules holds back. settings.json's `show`
+  keeps only those that are on (`{"show": {"library": true}}`; an engine from before them refuses
+  a file holding `show`, so a rollback breaks nothing while every switch is off); a value that
+  isn't a boolean, or a key that isn't one of the six, is refused where it is in the file (`show.library is "yes": it's true
+  (library reads drawn as dim rows) or false (counted, not drawn) at line 1 column 25`).
+  `comet-core settings show KEY on|off` changes that key alone (off removes it, and `show` with
+  its last key); every settings answer carries `"show": {six booleans}` and `"show_why": {six:
+  null|TEXT}` (null when the switch can act here; on Linux `others` says the watcher leaves other
+  accounts out in the kernel until the Linux port's wide mode). A change counts a new seq in
+  every record (serve takes it within a second); doctor's settings line names each switch on.
+  - `library` (Library reads): a library read is recorded as a read like any (its entry, its
+    `who`, the circle's counts, trail and `at`), the entry flagged `"library": true` while every
+    touch it has had was one (any other touch ends it for good); it's no place (never in
+    `places`, so never one of a circle's newest 50), and the budget sends library entries last,
+    after every other touch (`lib_left`, only while it's on, counts those cut, of `files_left`
+    and `outside_left`). `hidden_reads` stops growing while it's on.
+  - `repeats` (Every run its own comet): each process placed gets a circle of its own,
+    `{up}/{name}@{pid}@{start}` (an outsider's way down with `@{pid}@{start}`), `count` 1; at the
+    flip every running process is placed again by the new rule, parents first, with what it did
+    (as an exec moves one). A run's circle whose processes all ended joins its name's circle
+    (`{up}/{name}`, made if need be) 5 s after its end: its processes, counts, trail, places and
+    their counts, its children (under the name's circle, each joined into a child of its key
+    there) and every `who` row and alert naming it go there (this runs after the switch went off
+    too). A file keeps its newest 5 `who` rows, so the runs before them aren't in its count.
+  - `backups` (Backup files in saves): a save through a backup still brings the history home,
+    and the backup gets its own touches too (made by the rename, at its time, by the renaming
+    process; deleted, crossed out its 10 s), with its places, and `"backup_of": PATH` (the file
+    saved, as the picture spells paths). Off: `held.backups` counts each such save.
+  - `shells` (Shells and idle terminals): every terminal of the space (Whole Mac: the ones it
+    tracks) open now with a shell pid is in every picture: its shell's circle flagged `"shell":
+    true`, or, when none of its processes is in the picture, an entry made as the picture is built
+    (`"idle": true, "shell": true`, no files, no places; its id the shell's key when the shell is
+    known, else `term:ADDRESS@CREATED_MS`, its name what `hc ls` says runs there, else `shell`).
+    Off: `held.idle` counts those terminals.
+  - `others` (Other accounts' programs): events of processes whose real, effective and audit uids
+    are all others' than the owner's are taken, as outsiders' (touching only the space's files);
+    such a process never asks `/bin/ps` for its family. Off: dropped, and `held.others` counts
+    each one that would have touched a watched space's files. Off after on: their circles are let
+    go (no row names them; the files keep what was done), but one an alert names.
+  - `values` (Values in commands): the commands' NAME=value values as typed, in pictures and in
+    `execs` (still cut at 16 words of 256 characters); an exec's environment is never kept or
+    shown, whatever the switches.
+  Every picture (Whole Mac's and changes answers too) carries `show` (the switches it was built
+  with: the monitor draws a picture by its own) and `held` (`{"others": N, "backups": N, "idle":
+  N}`); a change of `held` alone counts a seq at most once in 5 s (it rides on any other seq
+  meanwhile). A process entry whose real or effective uid isn't the owner's carries `"account":
+  NAME` (the effective one's, its number when it has no name), whatever the switches: the
+  owner's `sudo` command says `root`.
 - **`next`** prints the space's picture (DESIGN.md §7) as soon as there's one newer than SEQ, or
   the current one after the wait (20 s, at most 60). `at` is when it was made. Its `run` names
   the numbering `seq` is of: the space's record, another when serve starts again and when the
@@ -398,10 +448,13 @@ open at once).
   space wants it, or its events stopped coming), at once `"watching": false`, `why` in words, no
   execs, and every one after N in `skipped`. Without serve: `no_engine` (ask again as before: a
   serve started since is another run, so N names none of its execs).
-  Hidden values (in `execs` and in pictures' command lines alike): in every word, each `[A-Z_][A-Z0-9_]*=` with a value becomes `NAME=…`, and
-  bash's `NAME+=` (an append) and `NAME[KEY]=` (an array's element) `NAME+=…` and `NAME[KEY]=…` (a NAME
+  Hidden values (in `execs` and in pictures' command lines alike, unless Settings › Show › Values
+  in commands is on: `show.values`): in every word, each `[A-Z_][A-Z0-9_]*=` with a value becomes `NAME=•••`, and
+  bash's `NAME+=` (an append) and `NAME[KEY]=` (an array's element) `NAME+=•••` and `NAME[KEY]=•••` (a NAME
   starts the word or follows a character that isn't a letter, digit, `_` or `-`, so `--opt=value`,
-  `-DDEBUG=1` and lower-case names stay): `env GITHUB_TOKEN=… gh api /user`. In a shell's script
+  `-DDEBUG=1` and lower-case names stay): `env GITHUB_TOKEN=••• gh api /user` (a word cut at 256
+  characters still ends in `…`: a cut, not a value held back). `execs` keeps each command's first
+  16 words as run and hides them as it answers, so the switch acts at once there too. In a shell's script
   (the word after `-c`, `-lc`, `-ec`) a value ends where sh ends it (an unquoted blank or
   `; & | < > ( )`; quotes, backquotes, `$( )`, `${ }` and an array's `( )` whole, the quotes inside
   `$( )` and `${ }` nested as sh nests them, in double quotes too), so the command stays: `bash -c

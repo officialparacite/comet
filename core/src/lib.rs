@@ -36,4 +36,6 @@ mod changes_tests;
 #[cfg(test)]
 mod rules_tests;
 #[cfg(test)]
+mod show_tests;
+#[cfg(test)]
 mod whole_tests;

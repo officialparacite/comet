@@ -512,3 +512,55 @@ fn whole_mac_hides_listings_in_the_systems_own_folders_as_library_reads() {
     assert_eq!(listed, ["opt", "private/tmp/build"], "{}", mac["files"]);
     assert_eq!(mac["hidden_reads"].as_u64().unwrap() - before, 6, "each hidden listing counted");
 }
+
+// ---------------------------------------------------------------- SHOW-E: Settings › Show in Whole Mac
+
+/// Show's switches `keys` on, as serve does on a settings change.
+fn show_on(s: &mut S, keys: &[&str]) {
+    let mut settings = s.e.settings.clone();
+    for k in keys {
+        assert!(settings.show.set(k, true));
+    }
+    s.e.set_settings(settings);
+}
+
+#[test]
+fn whole_mac_shows_library_reads_and_listings_with_library_reads_on() {
+    let mut s = S { e: engine(&["t1"]), seq: 0 };
+    s.e.settings.kinds.push("readdir".into());
+    show_on(&mut s, &["library"]);
+    let whole = s.e.watched.iter_mut().find(|w| w.whole).unwrap();
+    whole.listing.ensure("usr/lib", true, false);
+    let cc = s.child(1, 10, 11, "cc");
+    s.open(10, &cc, "/usr/lib/libSystem.B.dylib", false);
+    s.at(11, &cc, What::Readdir { path: "/usr/lib".into() });
+    let mac = s.pic(1, 100);
+    assert_eq!(mac["hidden_reads"], 0, "nothing hidden while on");
+    let lib = mac["files"].as_array().unwrap().iter().find(|f| f["path"] == "usr/lib/libSystem.B.dylib").expect("the library read");
+    assert_eq!((lib["did"].as_str(), lib["library"].as_bool()), (Some("read"), Some(true)), "{lib}");
+    let listed = mac["files"].as_array().unwrap().iter().find(|f| f["path"] == "usr/lib").unwrap();
+    assert_eq!((listed["did"].as_str(), listed["library"].as_bool()), (Some("read"), Some(true)), "{listed}");
+    // Off: hidden and counted, as it was (the record keeps what came while on).
+    let mut settings = s.e.settings.clone();
+    settings.show.library = false;
+    s.e.set_settings(settings);
+    s.open(200, &cc, "/usr/lib/libz.dylib", false);
+    let mac = s.pic(1, 300);
+    assert_eq!(mac["hidden_reads"], 1);
+    assert!(!paths(&mac, "files").contains(&"usr/lib/libz.dylib".to_string()));
+}
+
+#[test]
+fn whole_mac_lists_only_its_tracked_terminals_with_shells_on() {
+    let mut s = S { e: engine(&["t1"]), seq: 0 };
+    let mac = s.pic(1, 10);
+    assert_eq!(mac["held"]["idle"], 1, "t1, tracked and idle");
+    show_on(&mut s, &["shells"]);
+    let mac = s.pic(1, 20);
+    let idle: Vec<&str> = mac["procs"].as_array().unwrap().iter().filter(|c| c["idle"] == true).map(|c| c["terminal"].as_str().unwrap()).collect();
+    assert_eq!(idle, ["t1"], "{}", mac["procs"]);
+    let p = s.pic(0, 20);
+    let mut idle: Vec<&str> = p["procs"].as_array().unwrap().iter().filter(|c| c["idle"] == true).map(|c| c["terminal"].as_str().unwrap()).collect();
+    idle.sort();
+    assert_eq!(idle, ["t1", "t2", "t3"], "Herdr's space: its own terminals");
+}

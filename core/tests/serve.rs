@@ -513,6 +513,105 @@ fn the_settings_answer_carries_the_monitors_view() {
 }
 
 #[test]
+fn the_settings_answer_carries_the_show_switches() {
+    // (SHOW-E) Settings › Show: every answer has all six switches and why
+    // one can't act here (null: it can); `settings show KEY on|off` changes
+    // that key alone; settings.json keeps only the switches that are on.
+    let f = Fake::new("serve-show-settings");
+    const KEYS: [&str; 6] = ["library", "repeats", "backups", "shells", "others", "values"];
+    let s = f.run_ok(&["settings"]).unwrap();
+    for k in KEYS {
+        assert_eq!(s["show"][k], false, "{k}: {s}");
+    }
+    let linux = cfg!(target_os = "linux");
+    for k in KEYS {
+        let why = &s["show_why"][k];
+        assert!(s["show_why"].as_object().unwrap().contains_key(k), "{k}");
+        match (k, linux) {
+            ("others", true) => assert!(why.as_str().is_some_and(|w| w.contains("wide mode")), "{why}"),
+            _ => assert!(why.is_null(), "{k}: {why}"),
+        }
+    }
+    let mut on: Vec<&str> = Vec::new();
+    for k in KEYS {
+        let s = f.run_ok(&["settings", "show", k, "on"]).unwrap_or_else(|| panic!("{k} refused"));
+        on.push(k);
+        for x in KEYS {
+            assert_eq!(s["show"][x], on.contains(&x), "{k} on: {x}: {s}");
+        }
+    }
+    let file: Value = serde_json::from_str(&std::fs::read_to_string(f.config.join("settings.json")).unwrap()).unwrap();
+    assert_eq!(file, json!({"show": {"library": true, "repeats": true, "backups": true, "shells": true, "others": true, "values": true}}));
+    for k in KEYS {
+        let s = f.run_ok(&["settings", "show", k, "off"]).unwrap();
+        on.retain(|x| *x != k);
+        for x in KEYS {
+            assert_eq!(s["show"][x], on.contains(&x), "{k} off: {x}");
+        }
+    }
+    assert_eq!(std::fs::read_to_string(f.config.join("settings.json")).unwrap().trim(), "{}", "show went with its last switch");
+    // Words it can't be: bad_args, nothing written.
+    f.run_ok(&["settings", "show", "values", "on"]).unwrap();
+    let before = std::fs::read_to_string(f.config.join("settings.json")).unwrap();
+    for (args, says) in [
+        (&["settings", "show", "lib", "on"][..], "Show's switches are library, repeats, backups, shells, others and values, not lib"),
+        (&["settings", "show", "library", "yes"], "a Show switch is on or off, not yes"),
+        (&["settings", "show", "library"], "show KEY on|off"),
+    ] {
+        let (ok, e) = f.run(args);
+        assert_eq!((ok, e["code"].as_str()), (false, Some("bad_args")), "{args:?}: {e}");
+        assert!(e["message"].as_str().unwrap().contains(says), "{args:?}: {e}");
+    }
+    assert_eq!(std::fs::read_to_string(f.config.join("settings.json")).unwrap(), before);
+    // A file written by hand with a value it can't be: said where it is.
+    std::fs::write(f.config.join("settings.json"), "{\"show\": {\"library\": \"yes\"}}\n").unwrap();
+    let (ok, e) = f.run(&["settings"]);
+    assert_eq!((ok, e["code"].as_str()), (false, Some("bad_settings")), "{e}");
+    assert!(e["message"].as_str().unwrap().contains("show.library is \"yes\": it's true (library reads drawn as dim rows) or false (counted, not drawn) at line 1 column"), "{e}");
+}
+
+#[test]
+fn a_show_switch_changed_reaches_a_waiting_changes_caller_within_a_second() {
+    // (SHOW-E) A monitor waiting with `next --changes` on a quiet space
+    // gets a picture at a new seq carrying the new `show` within about a
+    // second of `settings show library on`.
+    let mut f = Fake::new("serve-show-seq");
+    f.start();
+    let (ok, p0) = f.run(&["next", "--space", "sp1", "--wait", "5", "--changes"]);
+    assert!(ok && p0["show"]["library"] == false && p0["held"].is_object(), "{p0}");
+    // Let it go quiet (a picture newer than this one: none in 1 s).
+    let mut p = p0;
+    loop {
+        let (seq, run) = (p["seq"].as_u64().unwrap().to_string(), p["run"].as_u64().unwrap().to_string());
+        let (ok, q) = f.run(&["next", "--space", "sp1", "--after", &seq, "--run", &run, "--wait", "1", "--changes"]);
+        assert!(ok, "{q}");
+        if q["seq"] == p["seq"] {
+            break;
+        }
+        p = q;
+    }
+    let (seq, run) = (p["seq"].as_u64().unwrap().to_string(), p["run"].as_u64().unwrap().to_string());
+    let waiting = {
+        let mut c = f.command(&["next", "--space", "sp1", "--after", &seq, "--run", &run, "--wait", "10", "--changes"]);
+        std::thread::spawn(move || {
+            let t = Instant::now();
+            let out = c.output().unwrap();
+            (t.elapsed(), String::from_utf8_lossy(&out.stdout).to_string())
+        })
+    };
+    std::thread::sleep(Duration::from_millis(300));
+    let t = Instant::now();
+    assert!(f.run_ok(&["settings", "show", "library", "on"]).is_some());
+    let (_, text) = waiting.join().unwrap();
+    let took = t.elapsed();
+    let a: Value = serde_json::from_str(text.trim()).unwrap();
+    assert!(a["seq"].as_u64().unwrap() > p["seq"].as_u64().unwrap(), "{a}");
+    assert_eq!((a["kind"].as_str(), a["show"]["library"].as_bool()), (Some("changes"), Some(true)), "{a}");
+    assert!(took < Duration::from_millis(1_800), "answered {took:?} after the change");
+    assert!(f.stop().success());
+}
+
+#[test]
 fn the_settings_answer_carries_a_boxs_ticks() {
     // A box's ticks to live, kept for the monitor (comet.ticks's shape): the
     // defaults, each command, a value not one of the steps refused.

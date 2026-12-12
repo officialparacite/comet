@@ -54,5 +54,7 @@
   {"path":"$TMPDIR/comet-workload.mg4Z0t/fakehome/.ssh/id_ed25519","proc":"45998@1796723343294/bash/cat","at":1796723343731}],
  "unseen": 2,
  "hidden_reads": 637,
- "missed": 0}
+ "missed": 0,
+ "show": {"library":false,"repeats":false,"backups":false,"shells":false,"others":false,"values":false},
+ "held": {"others":0,"backups":0,"idle":0}}
 ]

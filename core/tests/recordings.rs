@@ -392,6 +392,67 @@ fn replay_the_scene() {
 }
 
 #[test]
+fn replay_the_scene_with_every_show_switch_on() {
+    // (SHOW-E) Settings › Show, every engine switch on (the contract's
+    // mac-scene-show.json, which SHOW-M's show.mjs draws): library reads as
+    // flagged rows last in the budget, each run its own comet, every
+    // terminal's shell in every picture, values as typed. The recording
+    // holds only the space's processes (comet-scrub), so other accounts'
+    // programs show nothing here (their tests use made-up events).
+    let p = run_replay(&[
+        "mac-scene.jsonl.gz",
+        "--herdr",
+        "mac-scene.herdr.json",
+        "--files",
+        "rift-acdc3be.files.json",
+        "--settings",
+        "mac-scene.show.settings.json",
+        "--at",
+        NVIM_SAVED,
+        "--at",
+        CAT_READ,
+        "--at",
+        RUSTC_SCAN,
+        "--at",
+        SCENE_END,
+    ]);
+    check_answer("mac-scene-show", &p);
+    let all_on = serde_json::json!({"library": true, "repeats": true, "backups": true, "shells": true, "others": true, "values": true});
+    for pic in &p {
+        assert_eq!(pic["show"], all_on);
+        assert_eq!((pic["held"]["others"].as_u64(), pic["held"]["idle"].as_u64()), (Some(0), Some(0)), "{}", pic["held"]);
+        assert!(pic["lib_left"].is_u64());
+        assert_eq!(pic["hidden_reads"], 0, "nothing hidden while library reads are on");
+        let entries = || pic["files"].as_array().unwrap().iter().chain(pic["outside"].as_array().unwrap());
+        assert!(entries().any(|e| e["library"] == true), "library rows");
+        let procs = pic["procs"].as_array().unwrap();
+        assert!(procs.iter().any(|c| c["shell"] == true), "a terminal's shell flagged");
+        for c in procs.iter().filter(|c| c["idle"] != true) {
+            assert!(c["places"].as_array().unwrap().iter().all(|pl| entries().find(|e| e["path"] == pl[0]).is_none_or(|e| e["library"] != true)), "no library read is a place: {c}");
+        }
+    }
+    // Each rustc its own comet while it runs (and 5 s after).
+    let scan = &p[2];
+    // (A run that ended over 5 s before joined its name's record, `.../rustc`.)
+    let runs: Vec<&Value> = scan["procs"].as_array().unwrap().iter().filter(|c| c["name"] == "rustc" && c["id"].as_str().unwrap().contains("/rustc@")).collect();
+    assert!(runs.len() > 1 && runs.iter().all(|c| c["count"].as_u64() <= Some(1)), "{} runs", runs.len());
+    assert!(runs.iter().any(|c| c["running"] == true), "a running one");
+    // The same scene with every switch off is the saved mac-scene.json.
+    let off = run_replay(&[
+        "mac-scene.jsonl.gz",
+        "--herdr",
+        "mac-scene.herdr.json",
+        "--files",
+        "rift-acdc3be.files.json",
+        "--settings",
+        "mac-scene.settings.json",
+        "--at",
+        SCENE_END,
+    ]);
+    assert_eq!(off[0]["show"]["library"], false);
+}
+
+#[test]
 fn replay_the_scene_with_exact_changes() {
     let p = run_replay(&[
         "mac-scene.jsonl.gz",

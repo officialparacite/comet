@@ -2519,7 +2519,7 @@ fn bash_assignments_and_nested_quotes_are_hidden_too() {
     for deep in ["A=".to_string() + &"$(".repeat(500_000), "A=(".to_string() + &"(\"$(".repeat(300_000), "A[".repeat(200_000), "A[B]".repeat(250_000) + "=1"] {
         for script in [true, false] {
             let out = crate::picture::hide_values(&deep, script);
-            assert!(out.len() <= deep.len() + 3, "{}", out.len());
+            assert!(out.len() <= deep.len() + crate::picture::HELD_VALUE.len(), "{}", out.len());
         }
     }
     assert!(t.elapsed() < std::time::Duration::from_secs(10), "{:?}", t.elapsed());

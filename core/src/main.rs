@@ -9,7 +9,8 @@
 //!     comet-core track --space mac [--terminal T on|off]
 //!     comet-core settings [trail N | kind KIND on|off | trail-style lines|dots
 //!                          | box-life SECONDS|never | places fixed|packed
-//!                          | rank busiest|recent | grid-motion on|off]
+//!                          | rank busiest|recent | grid-motion on|off
+//!                          | show KEY on|off]
 //!     comet-core execs [--after N [--run RUN]] [--wait SECONDS]
 //!     comet-core doctor [--quick]
 //!     comet-core replay EVENTS... --herdr HERDR.json [options]
@@ -77,14 +78,20 @@ Herdr space for comet's monitor to draw.
 
   comet-core settings [trail N | kind KIND on|off | trail-style lines|dots
                       | box-life SECONDS|never | places fixed|packed
-                      | rank busiest|recent | grid-motion on|off]
+                      | rank busiest|recent | grid-motion on|off
+                      | show KEY on|off]
       comet's settings: the trail's length (2 to 50), the event kinds
       switched on (close, write, readdir, stat), and the monitor's view:
       trails drawn as lines or dots (lines), how long a box stays after
       its last touch in the touched view (10 to 3600 s, or never; 60),
       boxes in their places in the whole space or packed (fixed), which
       comets the comet count keeps, the busiest over the last 10 s or the
-      most recent (busiest), the grid's dots twinkling (off).
+      most recent (busiest), the grid's dots twinkling (off). Show's
+      switches (all off at first) show what comet holds back: library
+      (library reads drawn), repeats (each run its own comet), backups
+      (backup files in saves), shells (every terminal's shell, idle ones
+      too), others (other accounts' programs), values (NAME=value values
+      in commands, else NAME=•••).
 
   comet-core execs [--after N [--run RUN]] [--wait SECONDS]
       The programs started in the terminals of the spaces comet watches

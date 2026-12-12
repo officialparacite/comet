@@ -2212,3 +2212,176 @@ fn e10f_reads_from_before_a_step_back_drain_from_last30() {
     }
     assert_eq!(out, want, "reads that come back into last30");
 }
+
+// ---------------------------------------------------------------- SHOW-E: the Show switches and the seq
+
+/// Switches Show's `key` on or off now, as serve does on a settings change.
+fn show_switch(s: &mut S, key: &str, on: bool) {
+    let mut settings = s.e.settings.clone();
+    assert!(settings.show.set(key, on));
+    s.e.set_settings(settings);
+}
+
+#[test]
+fn show_a_switch_changed_counts_a_new_seq_carrying_it() {
+    // A caller holding the newest picture of a quiet space gets the next at
+    // once when a switch changes: its seq is new, its `show` the new one.
+    let mut s = listed(&["src/a.rs"]);
+    let cat = family(&mut s, "cat");
+    s.open(10, &cat, "/w/p/src/a.rs", false);
+    // 40 s on, last30 has moved out: quiet.
+    let h = whole(&s.changes(40_000, None));
+    let before = parse(&s.changes(40_100, Some(h.seq)));
+    assert_eq!(before["seq"].as_u64(), Some(h.seq), "nothing new while quiet");
+    for (key, n) in [("library", 1), ("values", 2), ("library", 3)] {
+        let on = n != 3;
+        show_switch(&mut s, key, on);
+        let c = parse(&s.changes(40_000 + 200 * n, Some(h.seq)));
+        assert!(c["seq"].as_u64().unwrap() > h.seq, "{key} {on}: a new seq");
+        assert_eq!(c["show"][key], on, "{key}: {}", c["show"]);
+        // Every field but files and outside comes whole: show and held too.
+        assert!(c["held"].is_object());
+    }
+}
+
+#[test]
+fn show_an_entry_whose_library_flag_drops_gets_a_new_v() {
+    let mut s = listed(&["src/a.rs"]);
+    show_switch(&mut s, "library", true);
+    let cc = family(&mut s, "cc");
+    s.open(10, &cc, "/usr/lib/libSystem.B.dylib", false);
+    let h = whole(&s.changes(100, None));
+    let lib = &h.lists[1]["/usr/lib/libSystem.B.dylib"];
+    assert!(lib.contains(r#""library":true"#), "{lib}");
+    // A write (or any touch that's no library read) ends the flag for good.
+    s.open(2_000, &cc, "/usr/lib/libSystem.B.dylib", true);
+    let c = s.changes(2_100, Some(h.seq));
+    let m = parse(&c);
+    let set = m["outside"]["set"].as_array().unwrap();
+    let e = set.iter().find(|e| e["path"] == "/usr/lib/libSystem.B.dylib").expect("in set");
+    assert!(e.get("library").is_none() && e["v"].as_u64().unwrap() > h.seq, "{e}");
+    assert_eq!(apply(&h, &c), s.whole_for(2_100, Some(h.seq)), "the digest still checks");
+}
+
+#[test]
+fn show_held_changing_alone_counts_a_seq_at_most_once_in_5_s() {
+    // Root's indexer reads the project's files ten times a second: held.others
+    // grows each time, a seq for it alone once in 5 s at most.
+    use crate::event::Proc;
+    let mut s = listed(&["src/a.rs", "src/b.rs"]);
+    let md = Proc { ruid: 0, euid: 0, auid: 4_294_967_295, ..crate::rules_tests::proc(30, 1, "/usr/libexec/mdworker_shared") };
+    let h = whole(&s.changes(100, None));
+    let mut seqs = vec![h.seq];
+    for k in 1..=120 {
+        let ms = 100 + 100 * k;
+        s.open(ms, &md, if k % 2 == 0 { "/w/p/src/a.rs" } else { "/w/p/src/b.rs" }, false);
+        let c = parse(&s.changes(ms, None));
+        if *seqs.last().unwrap() != c["seq"].as_u64().unwrap() {
+            seqs.push(c["seq"].as_u64().unwrap());
+        }
+    }
+    // 12 s of it: the first change at once, then one each 5 s.
+    assert_eq!(seqs.len(), 4, "{seqs:?}");
+    // The newest picture is the seq's (built once): what was held back then.
+    let last = parse(&s.changes(12_100, None));
+    assert_eq!(last["held"]["others"], 101, "as of 10.2 s: {}", last["held"]);
+    // A change of the record meanwhile carries held along at once.
+    let cat = family(&mut s, "cat");
+    s.open(12_200, &cat, "/w/p/src/a.rs", false);
+    s.open(12_250, &md, "/w/p/src/a.rs", false);
+    let c = parse(&s.changes(12_400, None));
+    assert_eq!(c["held"]["others"], 121, "{}", c["held"]);
+}
+
+#[test]
+#[ignore]
+fn show_cost_of_each_switch() {
+    // (SHOW-E) The scene with each Show switch on alone and all on, against
+    // every switch off: a picture every 0.1 s, each asked with --changes
+    // after the one before. Best of 3:
+    // cargo test --release --lib -- --ignored show_cost_of_each_switch --nocapture
+    let ms = |t: std::time::Instant| t.elapsed().as_secs_f64() * 1000.0;
+    let d = crate::temp::TempDir::new("show-cost");
+    let base: Value = serde_json::from_str(&std::fs::read_to_string(fixture("mac-scene.settings.json")).unwrap()).unwrap();
+    let configs: Vec<(&str, Vec<&str>)> = vec![
+        ("off", vec![]),
+        ("library", vec!["library"]),
+        ("repeats", vec!["repeats"]),
+        ("backups", vec!["backups"]),
+        ("shells", vec!["shells"]),
+        ("others", vec!["others"]),
+        ("values", vec!["values"]),
+        ("all", crate::settings::SHOW_KEYS.to_vec()),
+    ];
+    for (name, keys) in configs {
+        let mut s = base.clone();
+        if !keys.is_empty() {
+            s["show"] = Value::Object(keys.iter().map(|k| (k.to_string(), Value::Bool(true))).collect());
+        }
+        let path = d.path().join(format!("{name}.json"));
+        std::fs::write(&path, s.to_string()).unwrap();
+        let (mut whole_max, mut changes_max, mut first_max, mut first_sum, mut n, mut engine) = (0usize, 0usize, 0f64, 0f64, 0usize, f64::MAX);
+        let mut firsts: Vec<f64> = Vec::new();
+        for round in 0..3 {
+            let mut prev: Option<u64> = None;
+            let (mut wm, mut cm, mut fm, mut fs, mut k) = (0usize, 0usize, 0f64, 0f64, 0usize);
+            let mut fl: Vec<f64> = Vec::new();
+            scene_with(&path, Some(0.1), &mut |e, space, t| {
+                let t0 = std::time::Instant::now();
+                let c = e.changes_line(space, t, &[], prev, None).unwrap();
+                let first = ms(t0);
+                let w = whole_line(e, space, &[], prev);
+                wm = wm.max(w.len());
+                if prev.is_some() {
+                    cm = cm.max(c.len());
+                }
+                fm = fm.max(first);
+                fs += first;
+                fl.push(first);
+                k += 1;
+                prev = Some(parse(&c)["seq"].as_u64().unwrap());
+            });
+            // The engine alone: every event taken, one picture at the end.
+            let run = scene_with(&path, None, &mut |_, _, _| {});
+            engine = engine.min(run.stats.engine);
+            if round == 0 || fs / (k as f64) < first_sum / (n.max(1) as f64) {
+                (whole_max, changes_max, first_max, first_sum, n) = (wm, cm, fm, fs, k);
+                firsts = fl;
+            }
+        }
+        firsts.sort_by(|a, b| a.total_cmp(b));
+        let median = firsts[firsts.len() / 2];
+        eprintln!(
+            "{name:8} whole picture at most {:>5} KB, busiest changes answer {:>4} KB, first ask at a seq {:.2} ms median, {:.2} ms most ({} pictures); engine {:.0} ms for the scene's events",
+            whole_max / 1024,
+            changes_max / 1024,
+            median,
+            first_max,
+            n,
+            engine * 1000.0
+        );
+    }
+}
+
+/// The scene's replay with settings file `settings` and a picture every
+/// `every` seconds (None: one at its end), as `the_scene`.
+fn scene_with(settings: &std::path::Path, every: Option<f64>, at_print: &mut dyn FnMut(&mut crate::engine::Engine, usize, i64)) -> crate::replay::Run {
+    let o = crate::replay::Options {
+        events: vec![fixture("mac-scene.jsonl.gz")],
+        herdr: fixture("mac-scene.herdr.json"),
+        space: None,
+        at: if every.is_none() { vec![crate::replay::When::parse("2026-12-08T12:09:08.707Z").unwrap()] } else { Vec::new() },
+        every,
+        files: Some(fixture("rift-acdc3be.files.json")),
+        settings: Some(settings.to_path_buf()),
+        always: None,
+        open: None,
+        seen: Vec::new(),
+        home: None,
+        tmp: None,
+        uid: None,
+        unfold: Vec::new(),
+        track: Vec::new(),
+    };
+    crate::replay::run_with(&o, at_print).unwrap()
+}
