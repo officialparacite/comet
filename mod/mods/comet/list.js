@@ -16,7 +16,7 @@ import { shared, setShared, settings as hostSettings } from "herdr";
 import { geoOf, geoKey, placeRows, Scroll, rowScreen, rowAt, textOf, textStep, textLabel, TEXT_KEY, TEXT_LEAST, TEXT_MOST, STRIP_W, compact,
   pocketAt, pocketScreen, pocketRowBox, pocketMost, Glide, geoChannels, slotPoint, glided, guideIn, GLIDE_SPRING, GLIDE_FRAME_MS } from "./screen.js";
 import { gridBandEls, edgesEl } from "./canvas.js";
-import { BG, HEADER_BG, HEADER_LINE, FRAME_STROKE, RAISED, FG, MUTED, DIM, U, alpha, textW, see } from "./look.js";
+import { BG, HEADER_BG, HEADER_LINE, FRAME_STROKE, RAISED, FG, MUTED, DIM, WHITE, U, alpha, textW, see } from "./look.js";
 import { procColor } from "./hues.js";
 import { listRowEl, listLightEl, KIND_COLOR, pocketEl, listLife } from "./treedraw.js";
 import { lifeOf } from "./life.js";
@@ -87,6 +87,18 @@ export function busyEntries(row, L, pic) {
   // (The newest first; two touched at once by path, code unit order: Herdr's engine has no working localeCompare.)
   out.sort((x, y) => y.t - x.t || (x.real < y.real ? -1 : x.real > y.real ? 1 : 0));
   return out;
+}
+// ((FIXF-2, item 62; video 36 at 11 s, real_view3.py procs_strip: head(cx, y + 16, MUTED, 3.2)) The process strip's header
+// as the video's ◎: a comet head (real_view.py head: three soft glows, the core with a white middle, a ring 4.5 px out,
+// 2.6 px wide), centred at CX, CY in the strip; no handlers (the strip's own hover takes the pointer).
+export const STRIP_HEAD_Y = 16, STRIP_HEAD_R = 3.2;
+export function stripHeadEl(cx, cy, color = MUTED, r = STRIP_HEAD_R) {
+  const ring = r + 4.5, rw = 2.6, out = ring + rw / 2, S = 2 * Math.max(out, r * 3), kids = [];
+  const dot = (rr, c, o) => div().absolute().left(S / 2 - rr).top(S / 2 - rr).size(2 * rr).rounded(rr).bg(alpha(c, o));
+  for (const [k, o] of [[3.0, 0.07], [2.1, 0.14], [1.45, 0.28]]) kids.push(dot(r * k, color, o));
+  kids.push(dot(r, color, 1), dot(r * 0.45, WHITE, 0.85));
+  kids.push(div().absolute().left(S / 2 - out).top(S / 2 - out).size(2 * out).rounded(out).border(rw).border_color(alpha(color, 0.9)));
+  return div().id("strip-head").absolute().left(cx - S / 2).top(cy - S / 2).size(S).children(kids);
 }
 // ((FIXF-2) ms past its time after which a still pointer's re-hit timer that never ran is let go: rehitAt.)
 const REHIT_LOST_MS = 250;
@@ -686,7 +698,7 @@ export class List {
     const kids = [];
     if (which === "procs") {
       const live = this.liveProcs();
-      kids.push(div().absolute().left(cxm - 4).top(14).size(8).rounded(4).bg(MUTED));
+      kids.push(stripHeadEl(cxm, STRIP_HEAD_Y));
       kids.push(div().absolute().left(0).top(29).w(b.w).flex().justify_center().text_size(13).text_color(MUTED).child(compact(live.length)));
       kids.push(div().absolute().left(8).top(52).w(b.w - 16).h(1).bg(HEADER_LINE));
       live.slice(0, Math.max(0, Math.floor((b.h - DOT_TOP) / DOT_STEP))).forEach((p, i) => {

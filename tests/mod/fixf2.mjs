@@ -139,3 +139,46 @@ if (on()) {
   }
   pass("(item 55, N5, N6) on the tree at 1,800, 1,440 and 640 px no frame grips and no free-map words in any hover; any hover's words go idle after 5 s with no move over comet (pill and pointing kept) and come back with a move; a files row entered while the moment column slides back names itself at once");
 }
+
+// ---- 3. (items 61, 62) the strips' chips keep their counts inside their frames as the video's (whole under 10,000,
+// ---- compact above, at the video's size or smaller until they fit); the process strip's header is the video's ◎ ------
+if (on()) {
+  const CH = await import(modFile("chips")), LK = await import(modFile("look"));
+  const kidsOf = n => (n?.kidsResolved ?? n?.kids ?? []).filter(k => k && typeof k === "object");
+  const walk = (x, out = []) => { if (!x || typeof x !== "object") return out; out.push(x); for (const k of kidsOf(x)) walk(k, out); return out; };
+  const EDGE = 1.2 + 2;   // the box's frame and the flash's 2 px edge, inside the box
+  const w0 = await treeWorld({ size: [1440, 900] }), m0 = w0.monitor(), W = m0.list.geo().files.strip.w - 8;
+  const cases = [[[7, 11, 354, 1306, 1], ["7", "11", "354", "1,306", "1"]], [[1798, 2882, 9999, 12345, 1234567], ["1,798", "2,882", "9,999", "12k", "1.2M"]]];
+  for (const [ns, labels] of cases) {
+    m0.chipsWas = { read: ns[0], write: ns[1], new: ns[2], gone: ns[3], alert: ns[4] };
+    m0.over?.set_props({ key: m0.pk }); await w0.frame(0);
+    ["read", "write", "new", "gone", "alert"].forEach((k, i) => {
+      const num = w0.byId(`strip-kind:${k}:n`), label = labels[i];
+      assert.equal(text(num), label, `${ns[i]}: written ${label} (the strips' rule)`);
+      const size = opv(num, "text_size"), wd = LK.textW(label, size);
+      assert(size <= ([...label].length > 4 ? 10 : 11) && size >= 8, `${label}: at the video's size or smaller, 8 px at the least (${size})`);
+      // (Linux rounds a run's width up to a whole window px, then a screen px: one more px at the most.)
+      assert(wd + 1 <= W - 2 * EDGE, `${label}: inside the frame and the flash's edge (${wd.toFixed(1)} px at ${size} px in ${W - 2 * EDGE})`);
+    });
+  }
+  noErrors(w0);
+  // (In the real strips: medium's files strip and narrow's two, the counts by the same rule; the process strip's header.)
+  for (const size of [[1440, 900], [640, 900]]) {
+    const w = await treeWorld({ size }), m = w.monitor(), G = m.list.geo();
+    assert(G.files.strip, `(${size[0]} px: the files strip)`);
+    for (const k of ["read", "write", "new", "gone", "alert"]) {
+      const n = w.byId(`strip-kind:${k}:n`);
+      assert(n, `${size[0]} px: the ${k} chip's count drawn`);
+      assert.equal(opv(n, "text_size"), CH.stackSize(text(n), G.files.strip.w - 8), `${size[0]} px: ${k}'s count at its fitting size`);
+    }
+    if (G.procs.strip) {
+      const head = w.byId("strip-head"), strip = w.byId("list-strip:procs");
+      assert(head && w.ancestors(head).includes(strip), `${size[0]} px: the process strip's header drawn in it`);
+      const parts = walk(head), ring = parts.find(x => opv(x, "border") === 2.6), core = parts.filter(x => opv(x, "bg") && !opv(x, "border"));
+      assert(ring && core.length >= 5, `${size[0]} px: a ring round a core with its glows and white middle, the video's ◎ (${parts.length} parts)`);
+      assert(!kidsOf(strip).some(x => !S.idOf(x) && opv(x, "size") === 8 && opv(x, "rounded") === 4), `${size[0]} px: no plain 8 px dot for a header`);
+    }
+    noErrors(w);
+  }
+  pass("(items 61, 62) the strips' chip counts written whole under 10,000 and compact above, at the video's size or smaller until they fit inside the frame and the flash's edge (1,798, 2,882, 9,999); the process strip's header the video's ◎ (ring, core, glows), not a plain dot");
+}

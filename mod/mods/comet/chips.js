@@ -134,12 +134,23 @@ export function barChip(k, n, flash, o = {}) {
 // The files strip's chips (35 at 16 s, 36 at 5.5 s): stacked boxes 40 px tall, 46 px apart, as wide as the strip less
 // 4 px each side; the icon (12 px) over the count (11 px, 10 px when it's 5 letters or more). W: the box's width.
 export const STACK_CHIP_H = 40, STACK_CHIP_STEP = 46, STACK_CHIP_R = 8;
+// ((FIXF-2, items 61-62) Its count inside the box's frame as the video's (VR6: `1,798` ran into the frame left, right and
+// over the flash's 2 px edge): the video's size (11 px, 10 from 5 letters), smaller by half a px while it's wider than the
+// box less STACK_PAD a side (the frame, the flash's edge and a margin; Linux rounds each letter's advance up to a whole
+// screen px, so 10 px letters there come out wider than the model's), 8 px at the least. The rule for what's written
+// stays the strips' (stripNum: whole under 10,000, compact above).)
+export const STACK_PAD = 4;
+export const stackSize = (label, w) => {
+  let size = [...label].length > 4 ? 10 : 11;
+  while (size > 8 && textW(label, size) > w - 2 * STACK_PAD) size -= 0.5;
+  return size;
+};
 export function stackChip(k, n, w, flash, o = {}) {
   const L = chipVideoLook(k, n), id = o.id ?? `strip-kind:${k}`, c = KIND_COLOR[k], dim = o.on === false && n > 0, col = dim ? alpha(L.color, 0.5) : L.color, label = stripNum(n);
   const el = div().id(id).relative().flex_none().w(w).h(STACK_CHIP_H).rounded(STACK_CHIP_R)
     .bg(o.picked ? alpha(c, 0.2) : L.fill).border(o.picked ? 1.6 : 1.2).border_color(o.picked ? alpha(c, 0.95) : L.border)
     .child(svg(CHIP_ICON[k]).absolute().left(w / 2 - 6).top(6).size(12).text_color(col))
-    .child(div().id(`${id}:n`).absolute().left(0).top(22).w(w).h(14).flex().items_center().justify_center().text_size([...label].length > 4 ? 10 : 11)
+    .child(div().id(`${id}:n`).absolute().left(0).top(22).w(w).h(14).flex().items_center().justify_center().text_size(stackSize(label, w))
       .whitespace_nowrap().text_color(col).child(label))
     .child(chipFlash(id, STACK_CHIP_R, c, flash));
   return chipActs(el, k, id, o.act);
