@@ -15,7 +15,7 @@ import { div, svg } from "gpui-kit";
 import { shared, setShared, settings as hostSettings } from "herdr";
 import { geoOf, geoKey, placeRows, Scroll, rowScreen, rowAt, textOf, textStep, textLabel, TEXT_KEY, TEXT_LEAST, TEXT_MOST, STRIP_W, compact,
   pocketAt, pocketScreen, pocketRowBox, pocketMost, Glide, geoChannels, slotPoint, glided, guideIn, GLIDE_SPRING, GLIDE_FRAME_MS } from "./screen.js";
-import { gridBandEls, edgesEl } from "./canvas.js";
+import { gridBandEls } from "./canvas.js";
 import { BG, HEADER_BG, HEADER_LINE, FRAME_STROKE, RAISED, FG, MUTED, DIM, U, alpha, textW, see } from "./look.js";
 import { procColor } from "./hues.js";
 import { listRowEl, listLightEl, KIND_COLOR, pocketEl, listLife, FB2 } from "./treedraw.js";
@@ -590,7 +590,9 @@ export class List {
       .on_mouse_move((e, cx) => this.move(e, cx))
       .on_hover((on, cx) => { if (!on) this.left(cx); })
       .on_scroll_wheel((e, cx) => this.wheel(e, cx));
-    if (W > 0 && H > 0) el = el.children(edgesEl(W, H)).child(this.gridLayer(G, s));
+    // ((FIXF-1, item 4) No darker edges under the tree (the free map's, verify #30): the videos' background is even, the
+    // edges' gradients drew a lighter band across the tree's middle (VR6 N7).)
+    if (W > 0 && H > 0) el = el.child(this.gridLayer(G, s));
     if (L?.mode === "tree" && part?.world) {
       const layer = div().id("list-rows").absolute().left(0).top(-s).spring("top", SCROLL_SPRING).w(W).h(Math.max(P.height, G.tree.h) + G.tree.h)
         .child(part.world);

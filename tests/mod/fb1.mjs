@@ -149,7 +149,8 @@ async function glideFrames(w, G, n, ms = 16, act = null) {
 }
 async function gridWorld() {
   const pics = series(7, { n: 14, np: 180, burst: 40 });
-  const w = await treeWorld({ pics: [pics[0]], size: [1500, 820], shared: { "comet.ticks": { tick_s: null } } }), m = w.monitor();
+  // ((FIXF-1, item 4) 12 px shorter than 820: the list's first slot now at the map area's top, so the same 648 px view.)
+  const w = await treeWorld({ pics: [pics[0]], size: [1500, 808], shared: { "comet.ticks": { tick_s: null } } }), m = w.monitor();
   m.flowFollow = () => {};
   for (const p of pics.slice(1)) { w.core.push(p); await w.frame(250); }
   for (let k = 0; k < 400 && m.flow?.moving?.(m.flow.now); k++) await w.frame(16);

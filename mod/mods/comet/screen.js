@@ -34,7 +34,9 @@ export const PILLAR_IN = 24;
 export const PITCH = 26, BOX_H = 22, NAME_PX = 13, INDENT = { wide: 16, medium: 10, narrow: 6 }, TREE_GAP = 14;
 // The tree's own top and the bottom controls' row under the list (real_view3: the list ends 46 px above the hint
 // line, its controls 38 px above it, 30 px tall).
-export const TREE_TOP = 12, CTL_H = 30, CTL_ROOM = 40;
+// ((FIXF-1, item 4) The list's first slot at the body's top (real_view3 Geo: tree_top = top_h + 14, the body's 12 px
+// margin and the row's box 2 px into its slot): `/`'s box 66 px from the window's top as the videos', not 78.)
+export const TREE_TOP = 0, CTL_H = 30, CTL_ROOM = 40;
 // The text size: 80% to 160% in 10% steps, 100% at first; kept per form (comet's own layout, a pane).
 export const TEXT_LEAST = 0.8, TEXT_MOST = 1.6, TEXT_STEP = 0.1, TEXT_KEY = "comet.text.";
 export const textOf = v => { const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN; return Number.isFinite(n) ? Math.round(Math.min(TEXT_MOST, Math.max(TEXT_LEAST, n)) * 10) / 10 : 1; };
