@@ -99,6 +99,8 @@ LIST_SUITES["muts-fix.json"] = "fix.mjs"
 LIST_SUITES["muts-motion.json"] = "motion.mjs"
 # ((FRAMES-B1) Busy frames cheaper: the grid band, the flow's keys, the chips' part: tests/mod/fb1.mjs.)
 LIST_SUITES["muts-fb1.json"] = "fb1.mjs"
+# ((FIXF-2) Round 2's last fixes: hover words, strips, heads at `/`, process rows, the idle hint, gray rows: fixf2.mjs.)
+LIST_SUITES["muts-fixf2.json"] = "fixf2.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 MSG = 220
 

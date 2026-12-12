@@ -228,10 +228,10 @@
   "export const GLASS_W = 38, LINE_W = 6,"
  ],
  [
-  "P2-38 the heads a column down the cables",
+  "P2-38 (re-aimed FIXF-2: HEAD_U, the video's place) the heads a column down the cables",
   "flow.js",
-  "export const HEAD_BACK = 12, HEAD_STEP = 8, HEAD_FAR = 0.6;",
-  "export const HEAD_BACK = 12, HEAD_STEP = 30, HEAD_FAR = 0.6;"
+  "export const HEAD_U = 0.875, HEAD_U_NARROW = 0.84375;",
+  "export const HEAD_U = 0.6, HEAD_U_NARROW = 0.84375;"
  ],
  [
   "P2-39 the heads large at wide",

@@ -9,8 +9,8 @@
 //   before the root `/`'s input (G.rowBox(L.root.key): `/` is pinned at the tree's top, so every cable lands on it). The
 //   joined stretch from the join to the input carries beads of each flowing cable's colour; the port at the input is the
 //   cable's colour, white when several. Each cable grows from its exit (GROW_MS), its comet's head at its tip until the
-//   head reaches its place: HEAD_BACK px back from the join, each next cable's HEAD_STEP further back (closer when many),
-//   so the heads sit at the cables' tips without covering each other. A head whose place moves (a resize, cables coming
+//   head reaches its place: ((FIXF-2) the video's, HEAD_U of the way along its own cable, where the cables merge, so
+//   heads sharing the input meet in one as real_view3.py draws them). A head whose place moves (a resize, cables coming
 //   or going) glides there on W1's spring (canvas.js glideStep's curve), the cable drawn through it.
 // - A process that ends: its cable and head fade out over GONE_MS and go (video 21 at 15.8-16.4 s, spec-checklist 79; no
 //   dim cable after its end), from when the flow first sees the end, or from when the cable reaches the join if it's still
@@ -55,13 +55,13 @@ const GW = 2 * Math.PI / FLOW_SPRING.response;
 // when narrow.
 export const JOIN_IN = 40, JOIN_IN_NARROW = 26, EXIT_STEP = 18, EXIT_ROOM = 360, NARROW_STEP = 10, NARROW_ROOM = 200,
   NARROW_TOP = 44, EXIT_PAD = 16, NARROW_BEND = 22;
-// Heads (px along the cable from its join): the first's place, each next one's further back, never past HEAD_FAR of the
-// shortest cable; their size: headR(generation) x HEAD_K by tier, x the text size. ((P2, item 5; real-wide at 4 s, 28 at
-// 17 s, 35 at 15 s) The heads sit together where the cables merge, just before the joined stretch to `/`'s input, each
-// next one HEAD_STEP back so they overlap a little as the videos' (not a column of rings down the cables), as small as the
-// videos' (manim real_view3 draw_cables: a core 3.6 px across its radius at wide and medium, 2.6 narrow; a root comet's
-// headR 15 x 0.25 = 3.75, x 0.18 = 2.7).)
-export const HEAD_BACK = 12, HEAD_STEP = 8, HEAD_FAR = 0.6;
+// Heads: ((FIXF-2, item 74; real_view3.py draw_cables, video real-wide at 4 s) each where the video puts it, the point 80%
+// of the way through its own cable's flattened points: for these cubics (cairo's flattening halves u) u = 7/8 at wide and
+// medium, 27/32 narrow. Cables into `/`'s input merge there, so their heads meet in one glowing head as the video's (P2's
+// first 12 px back from the join, each next 8 px further, stacked three rings; VR6). Their size: headR(generation) x
+// HEAD_K by tier, x the text size ((P2, item 5) as small as the videos': a core 3.6 px across its radius at wide and
+// medium, 2.6 narrow; a root comet's headR 15 x 0.25 = 3.75, x 0.18 = 2.7).
+export const HEAD_U = 0.875, HEAD_U_NARROW = 0.84375;
 export const HEAD_K = Object.freeze({ wide: 0.25, medium: 0.25, narrow: 0.18 });
 // ms: a cable's growth from its exit; a ripple from `/` to its row (whatever the depth); a row's flash as the ripple
 // passes; a folded busy row's pulse; the trace's fade once there; a spark, its light where it lands; touches of one
@@ -319,10 +319,9 @@ export class Flow {
     else { const room = Math.max(0, Math.min(EXIT_ROOM, P.h - 2 * EXIT_PAD)); step = n > 1 ? Math.min(EXIT_STEP, room / (n - 1)) : 0; y0 = P.y + P.h / 2 - step * (n - 1) / 2; }
     const bend = narrow ? NARROW_BEND : null, ex = P.x + P.w;
     this.cables.forEach((c, i) => { c.exit = { x: ex, y: y0 + step * i }; c.bend = bend; c.acc = arcOf(c.exit, J, bend); c.J = J; });
-    const shortest = Math.min(...this.cables.map(c => c.acc[ARC_N])), hs = n > 1 ? Math.min(HEAD_STEP, Math.max(0, (HEAD_FAR * shortest - HEAD_BACK) / (n - 1))) : 0;
     const K = (HEAD_K[geo.tier] ?? HEAD_K.wide) * (Number.isFinite(geo.text) ? geo.text : 1);
-    this.cables.forEach((c, i) => {
-      c.u = uBack(c.acc, Math.min(HEAD_BACK + hs * i, HEAD_FAR * c.acc[ARC_N]));
+    this.cables.forEach(c => {
+      c.u = narrow ? HEAD_U_NARROW : HEAD_U;
       c.to = cubicAt(c.exit, J, c.u, bend);
       c.r = headR(c.gen) * K;
       c.drawn = null;

@@ -30,10 +30,10 @@
   "y0 = P.y + P.h / 2;"
  ],
  [
-  "F2-5 every head at the first's place",
+  "F2-5 (re-aimed FIXF-2: the heads at the video's place) the heads halfway down their cables at wide",
   "flow.js",
-  "c.u = uBack(c.acc, Math.min(HEAD_BACK + hs * i, HEAD_FAR * c.acc[ARC_N]));",
-  "c.u = uBack(c.acc, Math.min(HEAD_BACK, HEAD_FAR * c.acc[ARC_N]));"
+  "c.u = narrow ? HEAD_U_NARROW : HEAD_U;",
+  "c.u = narrow ? HEAD_U_NARROW : 0.5;"
  ],
  [
   "F2-6 exits in the picture's order, not by hue",

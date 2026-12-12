@@ -79,8 +79,12 @@ const arcBack = (c, u) => { const acc = F.arcOf(c.exit, c.J, c.bend); let s = 0,
   f.cables.forEach((c, i) => {
     assert(c.grown && c.head.landed && c.head.x === c.to.x && c.head.y === c.to.y, `${c.pr.name}: grown, its head on its place`);
     assert(offCubic(c, c.head) < 0.5, `${c.pr.name}: its head on its cable (${offCubic(c, c.head).toFixed(2)} px off)`);
-    assert(near(arcBack(c, c.u), F.HEAD_BACK + F.HEAD_STEP * i, 1.5), `${c.pr.name}: its head ${F.HEAD_BACK + F.HEAD_STEP * i} px back from the join (${arcBack(c, c.u).toFixed(1)})`);
+    // ((FIXF-2, item 74) re-aimed: each head where the video puts it, HEAD_U of the way along its own cable (real_view3.py:
+    // 80% of its flattened points), so heads sharing the input meet where the cables merge.)
+    assert(c.u === F.HEAD_U && arcBack(c, c.u) < 0.2 * c.acc[F.ARC_N], `${c.pr.name}: its head ${F.HEAD_U} of the way along its cable (${c.u}, ${arcBack(c, c.u).toFixed(1)} px back from the join)`);
   });
+  { const xs = f.cables.map(c => c.head.x), ys = f.cables.map(c => c.head.y);
+    assert(Math.max(...xs) - Math.min(...xs) <= 4 && Math.max(...ys) - Math.min(...ys) <= 6, `the heads meet in one where the cables merge (${(Math.max(...xs) - Math.min(...xs)).toFixed(1)} x ${(Math.max(...ys) - Math.min(...ys)).toFixed(1)} px)`); }
   assert.deepEqual(L.circles.map(c => c.id), ["b", "c", "a"], "the heads are the layout's circles");
   assert(L.circles.every(c => c.on === L.root), "each head on the root row");
   assert(f.flows(t - 16) && !f.flows(NOW + 3000 + 1000), "beads flow while a cable touches within 3 s");
@@ -88,8 +92,8 @@ const arcBack = (c, u) => { const acc = F.arcOf(c.exit, c.J, c.bend); let s = 0,
   const f1 = new Flow(), L1 = t2L(SPEC);
   f1.take(L1, { at: NOW, alerts: [], procs: [pic.procs[0]] }, NOW, { G: geoOf(L1) });
   settle(f1, NOW);
-  assert(f1.cables.length === 1 && near(arcBack(f1.cables[0], f1.cables[0].u), F.HEAD_BACK, 1.5), "one cable: its head 12 px before the join");
-  pass("comets hit the root: every cable from its prism exit to the join 40 px before /'s input, one join, the heads at their tips 12 px back and 30 px apart, on their cables");
+  assert(f1.cables.length === 1 && f1.cables[0].u === F.HEAD_U, "one cable: its head the video's place on it (HEAD_U)");
+  pass("comets hit the root: every cable from its prism exit to the join 40 px before /'s input, one join, the heads at the video's place on their cables (HEAD_U), meeting where the cables merge");
 }
 
 // ---- the exits by width: centred on the prism's middle, 18 px apart; thin pillars: from the tree's top, short --------

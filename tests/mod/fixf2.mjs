@@ -20,7 +20,8 @@ const herdrSpace = (id, name, folder) => ({ id, index: 1, name, named: true, fol
   tabs: [{ id: `tab-${id}`, index: 1, name: "1", active: true }] });
 const SP = herdrSpace("sp", "sp", SPF);
 const proc = (id, name, files, o = {}) => ({ id, name, argv: [name, ...(o.args ?? [])], parent: o.parent ?? null, running: o.running ?? true, started: o.started ?? T0 - 5000,
-  ended: o.ended ?? null, count: o.count ?? 1, at: files.at(-1)?.[0] ?? null, files: files.map(f => [f[0], 1, f[2]]), terminal: o.terminal ?? "t9", pid: o.pid ?? 100 });
+  ended: o.ended ?? null, count: o.count ?? 1, at: files.at(-1)?.[2] ?? null, files: files.map(f => [f[0], 1, f[2]]),
+  places: files.map(f => [f[0], f[1], f[2]]), terminal: o.terminal ?? "t9", pid: o.pid ?? 100 });
 const file = (path, who) => ({ path, did: who.at(-1)[1], last: Math.max(...who.map(w => w[3])), score: 1, who });
 const picOf = (seq, at, procs, files, outside = []) => ({ comet: 1, kind: "picture", seq, at, space: { id: "sp", name: "sp", folder: SPF, home: HOME, tmp: TMP, always: false, open: true },
   procs, files, outside, alerts: [], unseen: 0, missed: 0, hidden_reads: 0 });
@@ -181,4 +182,35 @@ if (on()) {
     noErrors(w);
   }
   pass("(items 61, 62) the strips' chip counts written whole under 10,000 and compact above, at the video's size or smaller until they fit inside the frame and the flash's edge (1,798, 2,882, 9,999); the process strip's header the video's ◎ (ring, core, glows), not a plain dot");
+}
+
+// ---- 4. (item 74) heads that share `/`'s input are drawn where the video draws them: each HEAD_U of the way along its
+// ---- own cable (real_view3.py draw_cables: 80% of the cable's flattened points), so they meet in one where the cables
+// ---- merge (VR6: three rings stacked 8 px apart down the cables) -----------------------------------------------------
+if (on()) {
+  const FL = await import(modFile("flow"));
+  // (At the harness's own clock (p2.mjs's start): cables are for touches in the flow's last 3 s.)
+  const three = (at = 1796731733998 + 400) => {
+    const k = proc("k1", "kiro", [["src/m00.rs", "read", at - 900]], { pid: 101 }), c = proc("c1", "cargo", SRC.slice(1, 6).map((p, i) => [p, "read", at - 500 + i]), { parent: "k1", pid: 102 });
+    const r = proc("r1", "rustc", SRC.slice(6, 10).map((p, i) => [p, "write", at - 200 + i]), { parent: "c1", pid: 103 });
+    return picOf(1, at, [k, c, r], [file("src/m00.rs", [["k1", "read", 1, at - 900]]), ...SRC.slice(1, 6).map((p, i) => file(p, [["c1", "read", 1, at - 500 + i]])),
+      ...SRC.slice(6, 10).map((p, i) => file(p, [["r1", "write", 1, at - 200 + i]]))]);
+  };
+  for (const size of [[1800, 1100], [1440, 900], [640, 900]]) {
+    main.forgetHistories?.();
+    const w = await world({ spaces: [SP], pics: [three()], history: 300, size, shared: { "comet.safety": false } }), m = w.monitor();
+    await w.frame(5);
+    for (let i = 0; i < 120 && !(m.flow?.cables?.length === 3 && m.flow.cables.every(c => c.grown && c.head?.landed)); i++) await w.frame(16);
+    const cs = m.flow.cables, narrow = m.list.geo().tier === "narrow";
+    assert(cs.length === 3 && cs.every(c => c.grown && c.head?.landed), `${size[0]} px: (three cables grown, their heads landed: ${cs.length})`);
+    for (const c of cs) assert.equal(c.u, narrow ? FL.HEAD_U_NARROW : FL.HEAD_U, `${size[0]} px: ${c.pr.name}'s head the video's place on its cable`);
+    const xs = cs.map(c => c.head.x), ys = cs.map(c => c.head.y), rb = m.rowBox(m.L.root.key);
+    assert(Math.max(...xs) - Math.min(...xs) <= 4 && Math.max(...ys) - Math.min(...ys) <= 6, `${size[0]} px: the three heads meet in one (spread ${(Math.max(...xs) - Math.min(...xs)).toFixed(1)} x ${(Math.max(...ys) - Math.min(...ys)).toFixed(1)} px)`);
+    assert(cs.every(c => Math.abs(c.head.y - (rb.y + rb.h / 2)) <= 30 && c.head.x < rb.x), `${size[0]} px: where the cables merge, before /'s input`);
+    // (Drawn there: the heads' elements in the circles' layer at those places, no words on them.)
+    const layer = w.byId("flow-circles");
+    assert(layer && cs.every(c => w.byId(c.id) && w.ancestors(w.byId(c.id)).includes(layer)), `${size[0]} px: (the heads drawn in the circles' layer)`);
+    noErrors(w);
+  }
+  pass("(item 74) at 1,800, 1,440 and 640 px the heads of three comets sharing /'s input sit at the video's place on their own cables (HEAD_U; narrow HEAD_U_NARROW) and meet in one where the cables merge, before /'s input");
 }
