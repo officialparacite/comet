@@ -549,12 +549,14 @@ fn repeats_42000_runs_leave_the_record_small() {
 /// runs: a loop under one sh starts `git status` every 2 ms for 5 s, each
 /// of the 2,500 runs reading the same 100 files outside the project (the
 /// upkeep every 50 runs, as serve ticks). The time the engine takes, in
-/// ms, and the most `who` rows a file held.
-fn git_burst(repeats: bool) -> (f64, usize) {
+/// ms, the most `who` rows a file held, and the rows `cap` sorted and
+/// walked meanwhile.
+fn git_burst(repeats: bool) -> (f64, usize, u64) {
     let mut s = if repeats { with_show(&["repeats"]) } else { S::new() };
     let sh = family(&mut s, "sh");
     let paths: Vec<String> = (0..100).map(|f| format!("/w/q/f{f}")).collect();
     let mut most = 0;
+    let capped = crate::touch::CAPPED.with(|n| n.get());
     let t0 = std::time::Instant::now();
     for i in 0..2_500 {
         let (pid, ms) = (1_000 + i, 10 + i as i64 * 2);
@@ -571,7 +573,8 @@ fn git_burst(repeats: bool) -> (f64, usize) {
             most = most.max(s.e.watched[0].out.iter().filter_map(|f| f.state.as_ref()).map(|t| t.who.len()).max().unwrap_or(0));
         }
     }
-    (t0.elapsed().as_secs_f64() * 1000.0, most)
+    let took = t0.elapsed().as_secs_f64() * 1000.0;
+    (took, most, crate::touch::CAPPED.with(|n| n.get()) - capped)
 }
 
 #[test]
@@ -579,18 +582,23 @@ fn repeats_a_burst_of_one_names_runs_on_shared_files_costs_about_what_it_does_of
     // Every run keeps its own row on each file it read till it joins its
     // name, 5 s after its end (none does within the burst): ~2,450 rows a
     // file. A touch must still cost about what it does with the switch
-    // off: the burst within 2× (the best of three each; when every touch
-    // sorted and walked every row, 6-9×).
-    let (mut off, mut on, mut rows) = (f64::MAX, f64::MAX, 0);
+    // off: fewer rows sorted and walked than touches (every touch sorted
+    // and walked all of a file's rows: ~300 million), and the burst within
+    // 4× of the switch off, the best of three each (1.4× on a quiet
+    // machine, 2.7× seen beside two other test runs and others' builds;
+    // 6.7× quiet and 10× so loaded when every touch sorted every row).
+    let (mut off, mut on, mut rows, mut capped) = (f64::MAX, f64::MAX, 0, 0);
     for _ in 0..3 {
         off = off.min(git_burst(false).0);
-        let (took, most) = git_burst(true);
+        let (took, most, walked) = git_burst(true);
         on = on.min(took);
         rows = rows.max(most);
+        capped = capped.max(walked);
     }
     assert!(rows > 2_000, "{rows} rows: each run keeps its own till it joins");
-    eprintln!("the burst: {on:.0} ms with Every run its own comet on, {off:.0} ms off; {rows} rows a file at most");
-    assert!(on < 2.0 * off, "Every run its own comet on: {on:.0} ms, off: {off:.0} ms");
+    eprintln!("the burst: {on:.0} ms with Every run its own comet on, {off:.0} ms off; {rows} rows a file at most, {capped} rows sorted and walked");
+    assert!(capped < 250_000, "{capped} rows sorted and walked for 250,000 touches");
+    assert!(on < 4.0 * off, "Every run its own comet on: {on:.0} ms, off: {off:.0} ms");
 }
 
 // ---------------------------------------------------------------- 4.4 shells and idle terminals

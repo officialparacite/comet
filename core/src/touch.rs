@@ -297,6 +297,8 @@ impl Touched {
 /// it does with the switch off. A picture sends the newest WHO rows.
 /// Bounded: a run joins its name's 5 s after its end.
 pub fn cap<'c>(who: &mut VecDeque<Who>, group: &dyn Fn(usize) -> &'c str) {
+    #[cfg(test)]
+    CAPPED.with(|n| n.set(n.get() + who.len() as u64));
     who.make_contiguous().sort_by(|a, b| b.last.cmp(&a.last).then(a.circle.cmp(&b.circle)));
     if who.len() <= WHO {
         return;
@@ -313,6 +315,12 @@ pub fn cap<'c>(who: &mut VecDeque<Who>, group: &dyn Fn(usize) -> &'c str) {
         }
         false
     });
+}
+
+#[cfg(test)]
+thread_local! {
+    /// (Tests) How many rows `cap` sorted and walked on this thread.
+    pub static CAPPED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
 /// A score as pictures print it: two decimals.
