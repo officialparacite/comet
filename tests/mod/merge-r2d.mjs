@@ -22,6 +22,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
+import { createHash } from "node:crypto";
 import * as H from "./harness.mjs";
 import { changesSeries, digestOf } from "./fakecore.mjs";
 
@@ -634,7 +635,7 @@ if (existsSync(REAL) && (on("d") || on("f"))) {
       for (let i = 0; i < 400 && !(m.seq === r.seq && w.core.waiting.some(x => !x.drop && !x.done)); i++) await w.frame(5);
       assert.equal(m.seq, r.seq, `(${way}: seq ${r.seq} taken)`);
       if (look) seen.push(await look(w, m, r));
-      if (wins) W.push(serW(w.tree().root));
+      if (wins) W.push(digestW(w.tree().root));
       out.push(noV(own(fields(m))));
     }
     noErrors(w);
@@ -806,7 +807,8 @@ function serW(n) {
   const kids = n.kidsResolved ?? n.kids ?? [];
   return `[${JSON.stringify(n.kind)},[${(n.ops ?? []).map(o => `[${o.map(val).join(",")}]`).join(",")}],${JSON.stringify(Object.keys(n.handlers ?? {}).sort())},[${kids.map(serW).join(",")}]]`;
 }
-const partAt = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return `at ${i}: ${a.slice(Math.max(0, i - 120), i + 60)} | ${b.slice(Math.max(0, i - 120), i + 60)}`; };
+// (A window kept as its digest: hundreds of whole windows would outgrow node's heap beside the real engine's answers.)
+const digestW = n => createHash("sha1").update(serW(n)).digest("base64");
 const setFrames = on => { main.FRAMES.keys = on; main.FRAMES.chips = on; };
 if (on("f")) {
   const said = [];
@@ -817,17 +819,17 @@ if (on("f")) {
     w.core.changes = true; w.core.home = HOME; w.core.tmp = TMP; w.open();
     const frames = [];
     w.core.push(sceneB(1, T0)); await w.frame(5);
-    for (let t = 0; t < 1600; t += 16) { await w.frame(16); frames.push(serW(w.tree().root)); }
+    for (let t = 0; t < 1600; t += 16) { await w.frame(16); frames.push(digestW(w.tree().root)); }
     for (const k of [2, 3]) {
       w.core.push(sceneB(k, T0 + (k - 1) * 1700));
-      for (let t = 0; t <= 1400; t += 8) { await w.frame(t ? 8 : 1); frames.push(serW(w.tree().root)); }
+      for (let t = 0; t <= 1400; t += 8) { await w.frame(t ? 8 : 1); frames.push(digestW(w.tree().root)); }
     }
     noErrors(w); setFrames(true);
     return { frames, delta: w.monitor().changesN?.changes ?? 0 };
   };
   const B1 = await runB(true), B0 = await runB(false);
   assert.equal(B1.frames.length, B0.frames.length);
-  for (let i = 0; i < B1.frames.length; i++) if (B1.frames[i] !== B0.frames[i]) assert.fail(`b's scene, frame ${i}: the window differs with the cuts' skips on and off (${partAt(B1.frames[i], B0.frames[i])})`);
+  for (let i = 0; i < B1.frames.length; i++) if (B1.frames[i] !== B0.frames[i]) assert.fail(`b's scene, frame ${i}: the window differs with the cuts' skips on and off`);
   assert(B1.delta >= 2, `(b's scene taken as changes: ${B1.delta})`);
   said.push(`b's scene ${B1.frames.length} frames`);
   // (Section e's scene, cut 6's fold on: every 16 ms.)
@@ -840,19 +842,19 @@ if (on("f")) {
     for (let t = 0; t <= BUSY_E * 600 + 4000; t += 16) {
       if (k < BUSY_E && w.h.clock >= at0 + k * 600) w.core.push(sceneE(k++, at0));
       await w.frame(t ? 16 : 1);
-      frames.push(serW(w.tree().root));
+      frames.push(digestW(w.tree().root));
     }
     noErrors(w); setFrames(true);
     return frames;
   };
   const E1 = await runE(true), E0 = await runE(false);
-  for (let i = 0; i < E1.length; i++) if (E1[i] !== E0[i]) assert.fail(`e's scene, frame ${i}: the window differs with the cuts' skips on and off (${partAt(E1[i], E0[i])})`);
+  for (let i = 0; i < E1.length; i++) if (E1[i] !== E0[i]) assert.fail(`e's scene, frame ${i}: the window differs with the cuts' skips on and off`);
   said.push(`e's scene ${E1.length} frames`);
   // (engine-e10d's replay as changes, the window at each seq: section d's run with the skips on and off.)
   if (typeof runReal === "function") {
     setFrames(true); const R1 = await runReal("changes", null, true);
     setFrames(false); const R0 = await runReal("changes", null, true); setFrames(true);
-    for (let i = 0; i < R1.wins.length; i++) if (R1.wins[i] !== R0.wins[i]) assert.fail(`the real engine's seq ${i}: the window differs with the cuts' skips on and off (${partAt(R1.wins[i], R0.wins[i])})`);
+    for (let i = 0; i < R1.wins.length; i++) if (R1.wins[i] !== R0.wins[i]) assert.fail(`the real engine's seq ${i}: the window differs with the cuts' skips on and off`);
     said.push(`engine-e10d's replay, ${R1.wins.length} seqs`);
   } else said.push("engine-e10d's replay not here");
   pass(`f: FRAMES-B1's skips (the flow's parts by their keys, the chips' own part) on and off: the same window at every step (${said.join("; ")})`);
