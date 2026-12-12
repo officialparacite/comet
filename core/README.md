@@ -153,8 +153,8 @@ open at once).
   (library reads drawn as dim rows) or false (counted, not drawn) at line 1 column 25`).
   `comet-core settings show KEY on|off` changes that key alone (off removes it, and `show` with
   its last key); every settings answer carries `"show": {six booleans}` and `"show_why": {six:
-  null|TEXT}` (null when the switch can act here; on Linux `others` says the watcher leaves other
-  accounts out in the kernel until the Linux port's wide mode). A change counts a new seq in
+  null|TEXT}` (null when the switch can act here: every switch acts on both systems now; on
+  Linux `others` asks for the watcher's wide copies, `want-others`). A change counts a new seq in
   every record (serve takes it within a second); doctor's settings line names each switch on.
   - `library` (Library reads): a library read is recorded as a read like any (its entry, its
     `who`, the circle's counts, trail and `at`), the entry flagged `"library": true` while every
@@ -576,6 +576,44 @@ launchctl it asks.
 phase 2's live check. `tests/agent-check.sh` checks the launch agent once it's installed:
 launchd's view of it, doctor, and the time from a file written in the terminal's space to the
 picture that shows it, through the agent's own serve.
+
+## Linux
+
+The Linux watcher is bpftrace (watch/linux/: its scripts, root's units and the install paste;
+CONTRACT.md is the interface). The engine is the same; what differs is read at run time, or
+picked by `$COMET_WATCHER` (`bt` or `eslogger`; the system's by default), so either system's
+tests run on either:
+
+- **Lines** (src/bt.rs): bpftrace's text lines, `N:BYTES` strings read by lengths (a path may
+  hold a newline), become the same events eslogger's do. Lines before a `# comet` header are
+  skipped (bpftrace's warnings), a header starts a run (each CPU's SEQ again), `# h` beats map
+  the boot clock (T, START) to the wall clock: one clock for every pipe, so a process has one
+  start everywhere. Cut paths (no leading `/`, a walked `?…`) and pseudo files (`pipe:[123]`)
+  are counted, never matched to a space. A lost line shows as a gap in each CPU's SEQ, counted
+  in `missed`. The program of a process older than the watcher comes from `/proc/PID/exe`.
+- **Pipes** (serve): a kind's pipe in `/run/comet` is opened only while it's wanted (opening one
+  wakes its launcher: bpftrace compiles its script, ~4 s): `want-others` first (show.others),
+  the read end, then `want-KIND` (`want-events` for the default kinds). Stopping removes the
+  want file, then closes the read end, which ends bpftrace at its next write (SIGPIPE): no
+  `comet.stop`, no renewal. A read end is opened again only once systemd's MainPID of the old
+  run has changed, at most 5 times a minute; a run whose header's `wide` isn't show.others is
+  switched after 10 s. status's `kinds` say `wide` and what came (`lines`).
+- **The system's tree**: `/proc/PID/stat` in place of `ps`.
+- **doctor** (src/doctor_linux.rs): bpftrace, the kernel (BTF, lockdown, changed since the last
+  self-test), root's files against installed.sha256, `/run/comet` by lstat only, the `.err`
+  files, each kind's systemd units, the engine and its user service, and a live self-test:
+  doctor does each kind once in `~/.cache/comet-selftest.PID` while serve probes every
+  watcher (`{"op":"probe","kind":"all","pid":PID}`), and names any kind that didn't come.
+  Before the root paste it says so once and skips what depends on it.
+- **The engine as a user service**: `watch/linux/install-engine.sh` (no sudo) copies the build
+  to `~/.local/libexec/comet/comet-core`, links `~/.local/bin/comet-core`, writes
+  `~/.config/systemd/user/comet.service` (comet.service.in) and enables and restarts it;
+  `--remove` undoes it. `comet-core status` prints serve's status.
+- **Tests**: `tests/linux_trial.rs` replays the bpftrace trial's workload
+  (tests/fixtures/linux-trial-*: 101 processes, scrubbed to /home/owner) through the reader
+  (the 49 steps' events) and the engine (answers/linux-trial.json), and measures the reader
+  (`cargo test --release --test linux_trial the_reader -- --nocapture`); `serve_linux.rs` and
+  `doctor_linux.rs` run serve and doctor with COMET_WATCHER=bt on fakes.
 
 ## Replay
 
