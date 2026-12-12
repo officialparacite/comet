@@ -72,10 +72,10 @@
   "  // A narrow pane's Inspector shows when the owner clicked something; its \\u2715 hides it.\n"
  ],
  [
-  "M1 the … menu empty (moved from muts-ftop: ftop's skipped sections went)",
+  "M1 the … menu empty (moved from muts-ftop: ftop's skipped sections went; (M7b) re-aimed to P1's moreItems, tree mode's \"…\" rows)",
   "main.js",
-  "hint: { kind: \"find\" }, run: cx => a.find(cx) },\n    };\n    return (this.overGone ?? []).filter(id => all[id])",
-  "hint: { kind: \"find\" }, run: cx => a.find(cx) },\n    };\n    return [].filter(id => all[id])"
+  "    kinds: { label: \"Kinds\", icon: ICON.eye, state: F.kinds ? F.kinds.map(k => KIND_MENU_WORDS[k]).join(\", \") : \"all\", lit: Boolean(F.kinds), hint: { kind: \"kinds-all\" }, run: cx => F.openMenu(cx), sub: true },\n    };\n    return (this.overGone ?? []).filter(id => all[id])",
+  "    kinds: { label: \"Kinds\", icon: ICON.eye, state: F.kinds ? F.kinds.map(k => KIND_MENU_WORDS[k]).join(\", \") : \"all\", lit: Boolean(F.kinds), hint: { kind: \"kinds-all\" }, run: cx => F.openMenu(cx), sub: true },\n    };\n    return [].filter(id => all[id])"
  ],
  [
   "M10 the chips without their counts (moved from muts-ftop: ftop's skipped sections went)",

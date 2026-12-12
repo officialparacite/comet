@@ -23,7 +23,7 @@
  ["KB5 j closes the open menu as Esc does", "main.js", "    if (e?.key !== \"escape\") return;", "    if (e?.key !== \"escape\" && e?.key !== \"j\") return;"],
  ["KB6 a ⌘ chord typed in the search bar", "main.js", "    if (m.control || m.platform || m.alt || m.function) return;", "    if (m.control || m.alt || m.function) return;"],
  ["KB8 the Look menu's first row lit for the keyboard", "draw.js", "gap(8 * u).items_center().rounded(6 * u).cursor_pointer()\n      .bg(CLEAR).hover(st => st.bg(RAISED))", "gap(8 * u).items_center().rounded(6 * u).cursor_pointer()\n      .bg(k === 0 ? RAISED : CLEAR).hover(st => st.bg(RAISED))"],
- ["KB9 the mark list's marked row not lit", "draw.js", "row = row.cursor_pointer().bg(i === M.i ? RAISED : CLEAR)", "row = row.cursor_pointer().bg(CLEAR)"],
+ ["KB9 the mark list's marked row not lit ((M7b) re-aimed to P1's menus: topbar.js moreMenuEl draws the spaces' list)", "topbar.js", "row = row.cursor_pointer().bg(!more && i === M.i ? RAISED : CLEAR)", "row = row.cursor_pointer().bg(CLEAR)"],
  ["KB10 backspace doesn't erase a preset's name", "settings.js", "      else if (k === \"backspace\") this.naming = [...this.naming].slice(0, -1).join(\"\");\n", ""],
  ["KB11 a chord typed into a preset's name", "settings.js", "chord = /(^|-)(cmd|ctrl|alt|fn)-/.test(e.keystroke ?? \"\");", "chord = false;"],
  ["KB12 a preset's name doesn't type", "settings.js", "    if (this.naming !== null) {", "    if (false) {"]
