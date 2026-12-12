@@ -1930,9 +1930,16 @@ fn e10d_cost_of_a_tick_with_closed_terminals() {
 
 /// What a caller holds but its seq and time: the same after an answer, a
 /// seq that changed nothing.
-fn shown(h: &Held) -> (Vec<&(String, String)>, &[BTreeMap<String, String>; 2]) {
-    (h.fields.iter().filter(|f| f.0 != "seq" && f.0 != "at").collect(), &h.lists)
+fn shown(h: &Held) -> Held {
+    let mut h = h.clone();
+    h.seq = 0;
+    h.fields.retain(|f| f.0 != "seq" && f.0 != "at");
+    h
 }
+
+/// An answer to a waiting caller: when (ms), whether it shows anything new
+/// (else a seq that changed nothing), cat's last30 reads.
+type Answer = (i64, bool, Vec<u64>);
 
 /// cat's last30 reads in a picture held.
 fn cat_reads(h: &Held) -> Vec<u64> {
@@ -1948,10 +1955,9 @@ const TEN_H: i64 = 10 * 3_600_000;
 /// clock for `secs` s from the step's own tick. `late` (ms, on the old
 /// clock): a read of src/b.rs stamped before the step that is taken after
 /// the step's first tick (the merger holds the newest lines up to 50 ms,
-/// merge.rs). The answers on the new clock: (ms, whether it shows anything
-/// new, cat's last30 reads); and the space, the picture held and cat, to
-/// go on.
-fn stepped_back(back: i64, secs: i64, late: Option<i64>) -> (S, Held, crate::event::Proc, Vec<(i64, bool, Vec<u64>)>) {
+/// merge.rs). The space, the picture held and cat, to go on, and the
+/// answers on the new clock.
+fn stepped_back(back: i64, secs: i64, late: Option<i64>) -> (S, Held, crate::event::Proc, Vec<Answer>) {
     let mut e = crate::rules_tests::engine();
     e.live = true;
     let mut s = S::with(e);
@@ -2031,7 +2037,7 @@ fn e10e_a_wall_clock_stepped_back_30_s_or_less_counts_as_before() {
     // in them (2 s back: one; 30 s back: 29). 31 s ahead or more, the step
     // counts its seq and nothing more by time alone: the read comes back
     // into last30 at the next picture made for another reason (none here).
-    let as_before = |from: i64| -> Vec<(i64, bool, Vec<u64>)> {
+    let as_before = |from: i64| -> Vec<Answer> {
         let mut v = vec![(from, true, vec![0; 30])];
         let mut ms = (from.div_euclid(1_000) + 1) * 1_000;
         while ms <= TEN_H + 30_000 {
