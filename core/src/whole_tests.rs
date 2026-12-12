@@ -126,7 +126,7 @@ fn whole_mac_follows_a_tracked_terminal_all_over_the_mac_and_nothing_else() {
     s.at(35, &zsh, What::Create { path: "/private/tmp/made-by-t2".into(), node: Node::Folder });
     s.at(36, &zsh, What::Unlink { path: "/private/tmp/build/out.o".into(), node: Node::File });
     let mac = s.pic(1, 100);
-    assert_eq!((mac["space"]["id"].as_str(), mac["space"]["name"].as_str(), mac["space"]["folder"].as_str()), (Some("mac"), Some("Whole Mac"), Some("/")));
+    assert_eq!((mac["space"]["id"].as_str(), mac["space"]["name"].as_str(), mac["space"]["folder"].as_str()), (Some("mac"), Some("Init"), Some("/")));
     // Deeper than three folders (the temp folder's file), the deepest folder
     // shown is folded, and (E8) the file has its own entry, its exact path,
     // as in any space; (E9) the fold has no touch of its own.

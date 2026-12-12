@@ -533,7 +533,7 @@ fn a_change_serve_cant_write_to_track_json_is_said_in_the_answer_and_status() {
     if comet_core::paths::current_uid() == 0 {
         return; // root writes in a folder of mode 500 all the same
     }
-    let why = "track.json can't be written: if serve starts again, Whole Mac goes back to the terminals the file last kept";
+    let why = "track.json can't be written: if serve starts again, Init goes back to the terminals the file last kept";
     let mut f = Fake::new("track-unwritable");
     let file = f.state.join("track.json");
     f.start();
@@ -587,11 +587,11 @@ fn whole_mac_pictures_only_a_tracked_terminals_programs_live() {
     let (ok, opened) = f.run(&["open", "--space", "mac"]);
     assert!(ok, "{opened}");
     let spaces: Vec<(&str, &str, u64)> = opened["spaces"].as_array().unwrap().iter().map(|s| (s["id"].as_str().unwrap(), s["name"].as_str().unwrap(), s["unseen"].as_u64().unwrap())).collect();
-    assert_eq!(spaces, [("mac", "Whole Mac", 0)]);
+    assert_eq!(spaces, [("mac", "Init", 0)]);
     // Its first picture: the folder /, its top level listed with every
     // folder folded, no programs.
     let p = f.next(&["--wait", "5"]);
-    assert_eq!((p["space"]["id"].as_str(), p["space"]["name"].as_str(), p["space"]["folder"].as_str()), (Some("mac"), Some("Whole Mac"), Some("/")), "{}", p["space"]);
+    assert_eq!((p["space"]["id"].as_str(), p["space"]["name"].as_str(), p["space"]["folder"].as_str()), (Some("mac"), Some("Init"), Some("/")), "{}", p["space"]);
     let usr = p["files"].as_array().unwrap().iter().find(|x| x["path"] == "usr").unwrap_or_else(|| panic!("/usr at the top: {}", p["files"]));
     assert_eq!(usr["folded"], true, "{usr}");
     assert!(p["files"].as_array().unwrap().iter().all(|x| !x["path"].as_str().unwrap().contains('/')), "the top level only");

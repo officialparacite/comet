@@ -65,7 +65,7 @@ Herdr space for comet's monitor to draw.
       The spaces watched all the time, or one switched on or off.
 
   comet-core track --space mac [--terminal T on|off]
-      The terminals Whole Mac (the space mac, its folder /) tracks, or one
+      The terminals Init (the space mac, its folder /) tracks, or one
       tracked or no longer (kept across restarts of serve). It records only
       the programs started in them, with every path they touch anywhere.
 
@@ -123,7 +123,7 @@ Herdr space for comet's monitor to draw.
         --tmp DIR           its temp folder (/private/var/folders/00/owner/T)
         --uid N             the owner's uid (the terminals' shells' uid)
         --unfold PATH       a folded folder's own entries listed (any number)
-        --track T           a terminal Whole Mac (--space mac) tracks (any number)
+        --track T           a terminal Init (--space mac) tracks (any number)
         --pretty            pictures on several lines each
         --stats             how fast it went, on stderr
       TIME: +SECONDS after the first event (+7.5), a time

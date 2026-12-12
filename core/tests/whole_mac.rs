@@ -29,7 +29,7 @@ fn touched(p: &Value) -> Vec<String> {
 fn whole_mac_replays_only_the_tracked_terminal() {
     // Nothing tracked: no programs, no files touched, nothing outside.
     let p = &replay(&[])[0];
-    assert_eq!((p["space"]["id"].as_str(), p["space"]["name"].as_str(), p["space"]["folder"].as_str()), (Some("mac"), Some("Whole Mac"), Some("/")));
+    assert_eq!((p["space"]["id"].as_str(), p["space"]["name"].as_str(), p["space"]["folder"].as_str()), (Some("mac"), Some("Init"), Some("/")));
     assert!(p["procs"].as_array().unwrap().is_empty() && touched(p).is_empty() && p["outside"].as_array().unwrap().is_empty(), "{p}");
     assert_eq!(p["hidden_reads"], 0);
     // t1 tracked: Kiro's build, every path it touched from /, the home

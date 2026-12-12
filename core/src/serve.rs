@@ -2024,17 +2024,17 @@ impl Server {
     /// Mac once Herdr's spaces are read with one of Herdr's own as `mac`.
     fn track(&mut self, space: &str, t: Option<&str>, on: Option<bool>) -> std::result::Result<Value, Error> {
         if space != crate::track::MAC {
-            return Err(Error::new(Code::BadArgs, "only Whole Mac tracks terminals: --space mac").help("a space of Herdr's records its own terminals"));
+            return Err(Error::new(Code::BadArgs, "only Init tracks terminals: --space mac").help("a space of Herdr's records its own terminals"));
         }
         let change = match (t, on) {
             (Some(t), Some(on)) => Some((t, on)),
             (None, None) => None,
-            _ => return Err(Error::new(Code::BadArgs, "a change of what Whole Mac tracks names a terminal and on or off").help("comet-core track --space mac --terminal T on|off")),
+            _ => return Err(Error::new(Code::BadArgs, "a change of what Init tracks names a terminal and on or off").help("comet-core track --space mac --terminal T on|off")),
         };
         let h = &self.engine.herdr;
         if self.herdr_ready && !h.spaces.iter().position(|s| s.id == crate::track::MAC && !s.gone).is_some_and(|i| self.engine.is_whole(i)) {
-            return Err(Error::new(Code::NoSpace, "no Whole Mac here: one of Herdr's own spaces has the id mac")
-                .help("Whole Mac stands aside for it, and that space records its own terminals"));
+            return Err(Error::new(Code::NoSpace, "no Init here: one of Herdr's own spaces has the id mac")
+                .help("Init stands aside for it, and that space records its own terminals"));
         }
         if let Some((t, on)) = change {
             if self.tracked.set(t, on)? {

@@ -1170,20 +1170,20 @@ fn track_said(serve: Option<Option<String>>, file: Option<crate::err::Error>) ->
     let fix = |e: &crate::err::Error| e.help.clone().unwrap_or_default();
     Some(match (serve, file) {
         (None | Some(None), None) => return None,
-        (None, Some(e)) => format!("{}, so serve tracks none of its terminals in Whole Mac when it starts: {}", e.message, fix(&e)),
-        (Some(None), Some(e)) => format!("serve tracks its terminals in Whole Mac now, but {}, so it tracks none of them when it starts again: {}", e.message, fix(&e)),
+        (None, Some(e)) => format!("{}, so serve tracks none of its terminals in Init when it starts: {}", e.message, fix(&e)),
+        (Some(None), Some(e)) => format!("serve tracks its terminals in Init now, but {}, so it tracks none of them when it starts again: {}", e.message, fix(&e)),
         (Some(Some(why)), file) if why == crate::track::UNWRITABLE => match file {
             None => format!("serve says {why}"),
-            Some(e) => format!("serve says {why}; and {}, so serve tracks none of its terminals in Whole Mac when it starts again: {}", e.message, fix(&e)),
+            Some(e) => format!("serve says {why}; and {}, so serve tracks none of its terminals in Init when it starts again: {}", e.message, fix(&e)),
         },
         (Some(Some(why)), None) => {
-            format!("serve tracks none of track.json's terminals in Whole Mac: as it started, {why}; the file is fine now, so serve takes it when it starts again")
+            format!("serve tracks none of track.json's terminals in Init: as it started, {why}; the file is fine now, so serve takes it when it starts again")
         }
         (Some(Some(why)), Some(e)) if e.message == why => {
-            format!("serve tracks none of track.json's terminals in Whole Mac, and won't when it starts again: {why}: {}", fix(&e))
+            format!("serve tracks none of track.json's terminals in Init, and won't when it starts again: {why}: {}", fix(&e))
         }
         (Some(Some(why)), Some(e)) => format!(
-            "serve tracks none of track.json's terminals in Whole Mac: as it started, {why}; now {}, so it won't when it starts again either: {}",
+            "serve tracks none of track.json's terminals in Init: as it started, {why}; now {}, so it won't when it starts again either: {}",
             e.message,
             fix(&e)
         ),
@@ -1411,11 +1411,11 @@ mod tests {
         let space = |id: &str, name: &str, open: bool| json!({"id": id, "name": name, "local": true, "open": open, "always": !open, "watched": true});
         let said = |spaces: Vec<Value>| open_said(&json!({"spaces": spaces}));
         assert_eq!(said(vec![]), "no space open");
-        assert_eq!(said(vec![space("s1", "p", false), space("mac", "Whole Mac", false)]), "no space open", "watched all the time isn't open");
+        assert_eq!(said(vec![space("s1", "p", false), space("mac", "Init", false)]), "no space open", "watched all the time isn't open");
         assert_eq!(said(vec![space("s1", "p", true)]), "1 space open");
         assert_eq!(said(vec![space("s1", "p", true), space("s2", "q", true)]), "2 spaces open");
-        assert_eq!(said(vec![space("mac", "Whole Mac", true)]), "1 space open: Whole Mac");
-        assert_eq!(said(vec![space("s1", "p", true), space("s2", "q", false), space("mac", "Whole Mac", true)]), "2 spaces open, Whole Mac among them");
+        assert_eq!(said(vec![space("mac", "Init", true)]), "1 space open: Init");
+        assert_eq!(said(vec![space("s1", "p", true), space("s2", "q", false), space("mac", "Init", true)]), "2 spaces open, Init among them");
         // A space of Herdr's with the id mac (Herdr's then, not Whole Mac): not named.
         assert_eq!(said(vec![space("s1", "p", true), space("mac", "work", true)]), "2 spaces open");
         assert_eq!(open_said(&json!({})), "no space open", "a serve that doesn't say");

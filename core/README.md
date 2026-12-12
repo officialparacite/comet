@@ -332,9 +332,11 @@ open at once).
   once its folder is found again); a space Herdr no longer has, or that isn't on this machine any
   more, is closed and leaves the list. As serve starts, they wait up to 5 s for Herdr's spaces,
   then answer `io`. Without serve: `no_engine`.
-- **Whole Mac** is the space `mac` (named "Whole Mac", its folder `/`, on this machine, with no
-  terminals of its own) that serve adds after Herdr's own spaces at every read of Herdr; when Herdr
-  has a space of its own with the id `mac`, that space stays Herdr's and there's no Whole Mac. It
+- **Whole Mac** is the space `mac` (named "Init": the owner's name for it since Dec 13 2026, which
+  every word the engine says to the user uses, the code and this file still saying Whole Mac; its
+  folder `/`, on this machine, with no terminals of its own) that serve adds after Herdr's own
+  spaces at every read of Herdr; when Herdr has a space of its own with the id `mac`, that space
+  stays Herdr's and there's no Whole Mac. It
   opens, closes and is listed as any space (open.json keeps it open across restarts). A space is
   found by its id before its name, so `--space mac` names Whole Mac (or Herdr's space with that
   id), never a Herdr space only named `mac`: name that one by its id. Whole Mac records only what
@@ -386,7 +388,7 @@ open at once).
   writes serve's own list over it, none of the refused file's entries in it. A change serve can't
   write (a full disk, the state folder made unwritable) is Whole Mac's all the same, not the
   file's: serve's log says so once, and `track_why` and the answer's `why` say "track.json can't be
-  written: if serve starts again, Whole Mac goes back to the terminals the file last kept" until a
+  written: if serve starts again, Init goes back to the terminals the file last kept" until a
   change is written.
 - **`ls PATH [--space ID]`** (the monitor's tree from `/`: opening a folder lists its real
   files): one level of the folder PATH, given whole (`/usr/lib`) or as pictures spell paths
