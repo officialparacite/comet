@@ -1,10 +1,13 @@
-// Review probe (scratch only): the real engine's every-switch scene (show-engine's recording, whole pictures) through the
-// monitor, Busy folders open off and on: rows, a frame's render (node), the heap after a collection.
+// (SHOW-M2, from the review's zz-busyreal probe) The real engine's every-switch scene (show-engine's recording, whole
+// pictures: REC, else $REAL/scene-show.jsonl; PICS: the first N) through the monitor, Busy folders open off and on (BUSY=1|0:
+// one): rows, a frame's render after each picture (node), a picture's stages summed, the heap after a collection. A
+// measurement, not a suite (tests/mod's runners don't run it): show-m2-report.md has its numbers.
+//   REAL=<folder with scene-show.jsonl> node tests/probes/comet-busy/busy-real.mjs
 process.env.TZ = "UTC";
 import { readFileSync } from "node:fs";
 import v8 from "node:v8"; import vm from "node:vm";
 import { performance } from "node:perf_hooks";
-import { world, S, loadMod, riftSpace } from "./harness.mjs";
+import { world, S, loadMod, riftSpace } from "../../mod/harness.mjs";
 v8.setFlagsFromString("--expose-gc"); const gc = vm.runInNewContext("gc");
 const heapMb = () => { gc(); gc(); return process.memoryUsage().heapUsed / 1048576; };
 const main = (await loadMod()).main;

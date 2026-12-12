@@ -38,14 +38,14 @@
  [
   "MD-6 a changed entry's old part not taken out of the digest",
   "changes.js",
-  "      if (i !== undefined) { const h = this.e[i]; d ^= partOf(this.L, h); if (x.folded && !h.folded) folds.push(i); }",
-  "      if (i !== undefined) { const h = this.e[i]; if (x.folded && !h.folded) folds.push(i); }"
+  "      if (i !== undefined) { const h = this.e[i]; d ^= partOf(this.L, h); if (x.folded && !h.folded) folds.push(i); if (h.last !== x.last) this.fresh.add(x); }",
+  "      if (i !== undefined) { const h = this.e[i]; if (x.folded && !h.folded) folds.push(i); if (h.last !== x.last) this.fresh.add(x); }"
  ],
  [
   "MD-7 a new entry's slot not kept by path",
   "changes.js",
-  "      else { i = this.e.length; this.e.push(HOLE); this.at.set(x.path, i); if (x.folded) folds.push(i); }",
-  "      else { i = this.e.length; this.e.push(HOLE); if (x.folded) folds.push(i); }"
+  "      else { i = this.e.length; this.e.push(HOLE); this.at.set(x.path, i); if (x.folded) folds.push(i); this.fresh.add(x); }",
+  "      else { i = this.e.length; this.e.push(HOLE); if (x.folded) folds.push(i); this.fresh.add(x); }"
  ],
  [
   "MD-8 the counts not checked",

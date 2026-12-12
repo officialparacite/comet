@@ -14,8 +14,8 @@
  [
   "FIXF2-2 a row's words its path, its folder and its process again",
   "main.js",
-  "    return { text: r.sens ? `${pillName(r)}  \\u26a0 a sensitive file` : pillName(r), click };",
-  "    return { text: r.sens ? `${pillName(r)}  \\u26a0 a sensitive file` : `${pillName(r)} \\u00b7 in ${shown(String(r.parent ?? \"/\"))}`, click };"
+  "    return { text: (r.sens ? `${pillName(r)}  \\u26a0 a sensitive file` : pillName(r)) + late, click };",
+  "    return { text: (r.sens ? `${pillName(r)}  \\u26a0 a sensitive file` : `${pillName(r)} \\u00b7 in ${shown(String(r.parent ?? \"/\"))}`) + late, click };"
  ],
  [
   "FIXF2-3 the words never rest",
