@@ -91,7 +91,7 @@ import { presetsFor, sameIn } from "./settings.js";
 import { History, HISTORY, historyOf, filesAt, agoOf, ageTickMs, procWords, fileWords } from "./history.js";
 // ((SPEED-2b) The visible set's change log of a picture: history.js, tabs.js's counts and files.js's rows follow it.)
 import { logOf } from "./treevis.js";
-import { whoFiles, halfFit, halfWindow, halfAnchor, halfTopOf, halfLine, halfList, histProcRow, momentEl, momentPlace, momentRows, clearEl, HALF_STEP, HALF_GAP, MOMENT_ROWS, MOMENT_LEAST, momentFitW } from "./halves.js";
+import { whoFiles, halfSizes, halfWindow, halfAnchor, halfTopOf, halfLine, halfList, histProcRow, momentEl, momentPlace, momentRows, clearEl, HALF_STEP, HALF_GAP, MOMENT_ROWS, MOMENT_LEAST, momentFitW } from "./halves.js";
 import { wrapperOf } from "./words.js";
 import { LIST_GAP } from "./draw.js";
 // ((R2F-a, round 2's hovering and history) The guides from / traced in a pointed process's colour (trace.js), a process's
@@ -3151,8 +3151,8 @@ export class Monitor {
     D.title = num(live.length);
     D.procs = this.spaceGroups(live, this.procSpace());
     D.hist = this.spaceGroups(this.histHeld("procs", this.histProcs()), h => h.space);
-    // ((P3b) The line rides on the history rows: each half its rows' height, the middle when both overflow (halfFit).)
-    D.half = halfFit(listBoxH(this.inspH()) - 2 * LIST_GAP, D.procs.length, D.hist.length);
+    // ((FIX) The line fixed in the middle whatever the counts (the owner's choice; P3b's halfFit reverted).)
+    D.half = halfSizes(listBoxH(this.inspH()) - 2 * LIST_GAP, true);
     D.hlist = halfWindow(D.hist.length, D.half.hist, halfTopOf(D.hist, this.histScroll.procs, this.space?.id ?? null, h => h.id), true);
     this.histScroll.procs = halfAnchor(D.hist, D.hlist.top, this.space?.id ?? null, h => h.id);
     // ((R2F-a) What just ended slides across the line from its live row (slideCheck).)
@@ -3409,8 +3409,8 @@ export class Monitor {
       if (h?.group || i === undefined || had.has(id) || S.has(id)) continue;
       const y = i * LIST_STEP - was.list.top;
       if (y < -0.5 || y > was.list.h - LIST_STEP + LIST_GAP + 0.5) continue;
-      // ((P3b) From the line as it is now: it rides on the history rows, so it moves as a row crosses it.)
-      S.set(id, { id, p: was.procs[i], from: y - LIST_GAP - (D.half?.live ?? was.half.live), drawn: false, go: false, at: null });
+      // ((FIX) From the fixed line: it never moves as a row crosses it.)
+      S.set(id, { id, p: was.procs[i], from: y - LIST_GAP - was.half.live, drawn: false, go: false, at: null });
     }
   }
   slidesNow(D, inner, now, cx) {
@@ -4034,10 +4034,11 @@ export class Monitor {
     const base = this.treeOn() ? filesRows(this.L, this.pic, { group: this.T?.group, cache: this.filesCache ??= new FilesCache(), log: logOf(this.pic) }) : [];
     const all = this.treeOn() ? filesAll(this.L, this.pic, base, this.filters?.last ?? null, { group: this.T?.group, cache: this.filesOwn ??= new FilesOwn() }) : [], rows = this.filesHeld(on ? all.filter(r => !this.L?.row?.get?.(r.key)?.gray) : all);
     // ((H2) With History on: the live half's window, the line, the history half's (newest first, its own scroll).)
-    // ((P3b) The line rides on the history rows, in a column and slid out (videos 35 and 36; the lead, Dec 12 ~03:45): each
-    // half its rows' height, the middle when both overflow (halves.js halfFit).)
+    // ((FIX) The line fixed in the middle, in a column and slid out alike (the owner's choice in the design questions; the
+    // lead's corrected bullet, Dec 12 ~04:30): P3's halfRide and P3b's halfFit reverted. Slid out, its live half lists every
+    // live file and scrolls (checklist 67).)
     const hist0 = on ? this.histHeld("files", this.histFiles()) : null, box = filesBoxH(this.filesAt().h);
-    const half = !on ? null : halfFit(box - 2 * FILES_GAP, rows.length, hist0.length);
+    const half = !on ? null : halfSizes(box - 2 * FILES_GAP, true);
     const W = filesWindow(rows.length, half ? half.live : box, filesTopOf(rows, this.filesScroll, here));
     this.filesScroll = filesAnchor(rows, W.top, here);
     // ((P3) Rows never overlap: they glide to their new places only when none passes another and none new is placed on a

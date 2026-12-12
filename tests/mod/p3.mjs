@@ -6,8 +6,9 @@
 // and an engine's folded folder is never a row; (3) it lists every live file, the programs' own included; (4) a process
 // row's current file whole when it fits, else cut in the middle; (5) history rows 28 px apart (the videos' pitch) and a
 // live process's hover words count every file it touched in its last row life, not the engine's 50; (P3b: the lead's
-// answers, Dec 12) (6) the line between live and history rides on the history rows in both Inspectors at every width,
-// the middle when both overflow, and a row crossing it starts where its live row was though the line moves; (7) live
+// answers, Dec 12) (6) ((FIX) re-aimed: the lead's corrected bullet, Dec 12 ~04:30, the owner's fixed middle) the line
+// between live and history fixed in the middle of both Inspectors, columns and slid out, at every width, whatever the
+// counts, each half scrolling on its own, and a row crossing it starts where its live row was, the line staying; (7) live
 // rows 28 px apart in both Inspectors (36 at 5.5 s), as the history rows. Made-up pictures
 // (names and paths made up) on the real mod in the strict stub; each section fails on the base (merge-r2b 5aedcb1) or on
 // a planted bug (tests/mod/muts-p3.json).
@@ -61,14 +62,10 @@ const treeWorld = async (o = {}) => {
   await w.frame(400);
   return w;
 };
-// ((P3b) The line between live and history as the lead's rule places it (Dec 12 ~03:45): ROOM px for the two halves, NL
-// live and NH history rows 28 px apart (26 px rows, 2 px gaps): each half its rows' height, the live half the rest; one
-// needing more than its half: the other keeps its rows' height; both overflowing: the line at the middle.)
-const rideOf = (room, nl, nh) => {
-  const need = n => n > 0 ? n * 28 - 2 : 0, L = need(nl), H = need(nh), mid = Math.floor(room / 2);
-  const hist = L + H <= room || H <= room - mid ? H : L <= mid ? room - L : room - mid;
-  return { live: room - hist, hist };
-};
+// ((FIX) The line between live and history fixed in the middle (the owner's choice in the design questions; the lead's
+// corrected bullet, Dec 12 ~04:30): BOX px hold two halves of one height (a px apart at most) and the line between,
+// whatever the rows' counts. HALVES: {live, hist, line}; true when they are so.)
+const fixedMid = (box, H) => Boolean(H?.line) && Math.abs(H.live - H.hist) <= 1 && near(H.live + H.line + H.hist, Math.floor(box), 0.01);
 // A part's box from its ancestors' lefts and tops up to (not including) STOP.
 const absOf = (w, n, stop) => { let x = opv(n, "left") ?? 0, y = opv(n, "top") ?? 0; for (const a of w.ancestors(n)) { if (a === stop) break; x += opv(a, "left") ?? 0; y += opv(a, "top") ?? 0; } return { x, y, w: opv(n, "w"), h: opv(n, "h") }; };
 
@@ -96,17 +93,22 @@ if (on()) {
   // (Its slot stays at the strip's inner edge: no beam across the panel, no slot on the panel's tree side.)
   assert.deepEqual(m.slotOf("files"), edge("files"), `slid out: the files slot stays at the strip's inner edge (${JSON.stringify(m.slotOf("files"))})`);
   { const s = slotAt("files-slot", "files"), e = edge("files"); assert(near(s.x, e.x) && !s.inPanel, `slid out: the slot drawn at the strip's edge, not on the panel (${s.x} vs ${e.x})`); }
-  // (Its live files down the whole panel while its history is short: the line rides on at most four history rows.)
-  const F = m.F, box = FL.filesBoxH(m.filesAt().h);
+  // ((FIX) The line fixed in the middle slid out too, though nothing is below it yet (P3's four-row ride reverted): every
+  // live file listed in the live half, which scrolls (checklist 67).)
+  const F = m.F, box = FL.filesBoxH(m.filesAt().h) - 2 * FL.FILES_GAP, liveN = p0.files.length + p0.outside.length;
   assert(F.half?.line && F.hist.length === 0, `History on, nothing below the line yet (${F.hist?.length})`);
-  assert(F.list.h >= box - 2 * FL.FILES_GAP - HV.LINE_H - 1, `the live list takes the whole panel (${F.list.h} of ${box}: only its top half before)`);
-  // (Once files pass their row life, the line rides on the history's rows ((P3b) the lead's rule, the columns' too: section
-  // 6), the live list above them.)
+  assert(fixedMid(box, F.half) && near(F.list.h, F.half.live), `slid out, the line fixed in the middle with nothing below it (${F.half.live} / ${F.half.hist} px of ${box}; the live list ${F.list.h} px)`);
+  assert(F.rows.length === liveN, `every live file listed in the live half (${F.rows.length} of ${liveN})`);
+  assert(F.rows.length * FL.FILES_STEP - FL.FILES_GAP > F.list.h, `(more live files than the half shows: ${F.rows.length} rows, ${F.list.h} px)`);
+  w.fire(w.byId("files-list"), "on_scroll_wheel", { delta: { y: -40 }, modifiers: {} });
+  await w.frame(40);
+  assert(m.F.list.top > 0, `the live half scrolls on its own (${m.F.list.top} px)`);
+  // (Once files pass their row life, they go below the line, which stays in the middle.)
   w.core.push({ ...p0, seq: 2, at: T0 + 12_000, files: [...p0.files, file("src/late.rs", [["r1", "write", 1, T0 + 11_900]])] });
   await w.frame(120); await w.frame(400);
-  const F2 = m.F, ride = rideOf(Math.floor(box - 2 * FL.FILES_GAP) - HV.LINE_H, F2.rows.length, F2.hist.length);
-  assert(F2.hist.length > 4 && near(F2.half.hist, ride.hist) && near(F2.list.h, ride.live, 1),
-    `history (${F2.hist.length} files under ${F2.rows.length} live) with the line riding on its rows (${F2.half.hist} px, the rule's ${ride.hist}), the live list above them (${F2.list.h} px)`);
+  const F2 = m.F;
+  assert(F2.hist.length > 4 && fixedMid(box, F2.half) && near(F2.half.live, F.half.live) && near(F2.list.h, F2.half.live),
+    `history (${F2.hist.length} files under ${F2.rows.length} live) below the line, which stayed in the middle (${F2.half.live} / ${F2.half.hist} px; before ${F.half.live})`);
   noErrors(w);
   // (Narrow, a 640 px pane's width: the process Inspector slides out 330 px wide, its card clear, its slot on the strip.)
   const n = await treeWorld({ size: [640, 900], history: 300 }), mn = n.monitor();
@@ -120,7 +122,7 @@ if (on()) {
   assert(pc && alphaOf(opv(pc, "bg")) === 0, `the process Inspector's own card is clear over the tree (${opv(pc, "bg")})`);
   assert.deepEqual(mn.slotOf("procs"), { x: ps.x + ps.w, y: ps.y + ps.h / 2 }, "its slot stays at the process strip's inner edge");
   noErrors(n);
-  pass("(1) a slid-out Inspector: 84% with Tint's wash and its own card clear, so the tree shows through; its slot stays at the strip's inner edge, folded or out (no beam across the panel); the files one's live list down the whole panel while its history is short; 400 px at medium, the process one 330 px at narrow");
+  pass("(1) a slid-out Inspector: 84% with Tint's wash and its own card clear, so the tree shows through; its slot stays at the strip's inner edge, folded or out (no beam across the panel); (FIX) the line fixed in the middle slid out too, every live file listed in the live half, scrolling; 400 px at medium, the process one 330 px at narrow");
 }
 
 // ---- 2. the files Inspector's rows never overlap (no row glides where another is placed or passes it), never clip (cut
@@ -311,11 +313,11 @@ if (on()) {
   pass(`(5) history rows 28 px apart (${seen} in view of ${H.h} px where ${at325} fit at 32.5 px); a live process's hover words count every file it touched in its last row life: "${hint.slice(0, 60)}"`);
 }
 
-// ---- 6. (P3b: the lead, Dec 12 ~03:45, "this replaces fixed in the middle") the line between live and history rides on
-// the history rows in both Inspectors, columns and slid out, at every width, as the real-data videos draw it (35 at 16 s:
-// no live process, the line right above its 15 history rows; 36 at 5.5 s: right above 5, under 4 live rows): each half
-// its rows' height, the live half the rest; one needing more than its half, the other keeps its rows' height; both
-// overflowing, the line at the middle and each half scrolls
+// ---- 6. ((FIX) re-aimed from P3b's riding line: the lead's corrected bullet, Dec 12 ~04:30, "the line between live
+// and history stays FIXED IN THE MIDDLE of each Inspector, columns and slide-outs alike, as the owner decided in the
+// design questions") whatever the counts (35 at 16 s's none live and 15 ended, 36 at 5.5 s's 4 and 5, both overflowing,
+// only the history, only the live rows), at every width: live rows down from the top of their half, history rows up
+// from the bottom of theirs (the newest on top of them), each half scrolling on its own
 // (A crowd: NL running processes and NH ended ones, each with a file of its own; 12 s on (past the 10 s row life) the
 // running ones touch theirs again, so NL files are live and the NH ended ones' files have moved below the line too.)
 const crowd = (at, nl, nh, seq, again) => {
@@ -331,17 +333,26 @@ const crowdWorld = async (size, nl, nh) => {
   return w;
 };
 // (One Inspector's halves against the rule, as described and as drawn: the live half's part (its list, or its room kept
-// while it's empty), the history half's, its newest row right under the line.)
-const rides = (w, which, nl, nh, where) => {
-  const m = w.monitor(), procs = which === "procs", D = procs ? m.D : m.F;
-  const box = procs ? DR.listBoxH(m.inspH()) - 2 * DR.LIST_GAP : FL.filesBoxH(m.filesAt().h) - 2 * FL.FILES_GAP, want = rideOf(Math.floor(box) - HV.LINE_H, nl, nh);
+// while it's empty), the history half's, its rows sitting at its bottom while they don't fill it; each overflowing half
+// scrolled a step by the wheel over it, on its own.)
+const fixedAt = (w, which, nl, nh, where) => {
+  const m = w.monitor(), procs = which === "procs", D = procs ? m.D : m.F, ROW = 26, STEP = 28;
+  const box = procs ? DR.listBoxH(m.inspH()) - 2 * DR.LIST_GAP : FL.filesBoxH(m.filesAt().h) - 2 * FL.FILES_GAP;
   const live = procs ? D?.procs?.length : D?.rows?.length, hist = D?.hist?.length;
   assert(live === nl && hist === nh, `${where}: the ${which} Inspector's ${live} live and ${hist} history rows (${nl} and ${nh} made)`);
-  assert(D.half?.line && near(D.half.hist, want.hist) && near(D.half.live, want.live), `${where}: the ${which} Inspector's halves ${D.half?.live} / ${D.half?.hist} px; the line riding on the history rows: ${want.live} / ${want.hist}`);
+  assert(fixedMid(box, D.half), `${where}: the ${which} Inspector's halves ${D.half?.live} / ${D.half?.hist} px of ${Math.floor(box)}: the line fixed in the middle`);
   const lEl = w.byId(procs ? (nl ? "insp-list" : "insp-live-empty") : (nl ? "files-list" : "files-live-empty")), hEl = w.byId(procs ? "insp-hist" : "files-hist");
-  assert(lEl && hEl && near(opv(lEl, "h"), want.live) && near(opv(hEl, "h"), want.hist), `${where}: the ${which} Inspector's halves drawn so (${opv(lEl, "h")} / ${opv(hEl, "h")})`);
-  if (nh) { const tops = kidsOf(kidsOf(hEl)[0]).map(n => opv(n, "top")).sort((a, b) => a - b); assert(near(tops[0], 0), `${where}: the ${which} Inspector's newest history row right under the line (${tops[0]} px below it)`); }
-  return `${which} ${nl}/${nh}: ${Math.round(want.live)}/${Math.round(want.hist)}`;
+  assert(lEl && hEl && near(opv(lEl, "h"), D.half.live) && near(opv(hEl, "h"), D.half.hist), `${where}: the ${which} Inspector's halves drawn so (${opv(lEl, "h")} / ${opv(hEl, "h")})`);
+  if (nh) {
+    const tops = kidsOf(kidsOf(hEl)[0]).map(n => opv(n, "top")).sort((a, b) => a - b), need = nh * STEP - 2;
+    const first = need < D.half.hist ? D.half.hist - need : 0;
+    assert(near(tops[0], first), `${where}: the ${which} Inspector's history grows up from its half's bottom (its newest row ${tops[0]} px below the line, ${first} wanted)`);
+    if (need <= D.half.hist) assert(near(tops.at(-1) + ROW, D.half.hist), `${where}: its oldest row at the half's bottom edge (${tops.at(-1) + ROW} of ${D.half.hist})`);
+  }
+  const wheel = (id, W) => { const n = w.byId(id); assert(n?.handlers?.on_scroll_wheel, `${where}: ${id} scrolls`); w.fire(n, "on_scroll_wheel", { delta: { y: -30 }, modifiers: {} }); return W(); };
+  if (nl * STEP - 2 > D.half.live) assert(wheel(procs ? "insp-list" : "files-list", () => (procs ? m.D : m.F).list.top) > 0, `${where}: the ${which} Inspector's live half scrolls on its own`);
+  if (nh * STEP - 2 > D.half.hist) assert(wheel(procs ? "insp-hist" : "files-hist", () => (procs ? m.D : m.F).hlist.top) > 0, `${where}: the ${which} Inspector's history half scrolls on its own`);
+  return `${which} ${nl}/${nh}: ${Math.round(D.half.live)}/${Math.round(D.half.hist)}`;
 };
 if (on()) {
   const got = [];
@@ -349,23 +360,23 @@ if (on()) {
   // live rows; wide with both columns; medium with the process column and the files Inspector slid out; narrow with both
   // slid out in turn.)
   const A = [0, 15], B = [4, 5], C = [40, 40], D = [3, 60], E = [60, 3];
-  for (const [size, tier, crowds] of [[[1920, 1080], "wide", [A, B, C, D, E]], [[1440, 900], "medium", [A, C, D]], [[640, 900], "narrow", [B, C, E]]]) {
+  for (const [size, tier, crowds] of [[[1920, 1080], "wide", [A, B, C, D, E]], [[1440, 900], "medium", [A, C, D, E]], [[640, 900], "narrow", [B, C, E]]]) {
     for (const [nl, nh] of crowds) {
       const w = await crowdWorld(size, nl, nh), m = w.monitor(), where = `${tier} ${nl} live, ${nh} ended`;
       assert.equal(m.geo.tier, tier, `${size.join("x")}: ${tier}`);
       if (tier === "narrow") { await w.hover("list-strip:procs", true); await w.frame(400); }
-      got.push(rides(w, "procs", nl, nh, where + (tier === "narrow" ? " (slid out)" : "")));
+      got.push(fixedAt(w, "procs", nl, nh, where + (tier === "narrow" ? " (slid out)" : "")));
       if (tier === "narrow") { await w.hover("list-strip:procs", false); await w.frame(400); }
       if (tier !== "wide") { await w.hover("list-strip:files", true); await w.frame(400); }
-      got.push(rides(w, "files", nl, nh, where + (tier !== "wide" ? " (slid out)" : "")));
+      got.push(fixedAt(w, "files", nl, nh, where + (tier !== "wide" ? " (slid out)" : "")));
       noErrors(w);
     }
   }
-  pass(`(6) the line rides on the history rows in both Inspectors, columns and slid out, wide, medium and narrow: each half its rows' height (35 at 16 s: none live, the line right above 15 history rows; 36 at 5.5 s: 4 above, 5 under), one overflowing its half the other keeping its rows' height, both overflowing the line at the middle (${got.slice(0, 4).join("; ")} ...)`);
+  pass(`(6) (FIX) the line fixed in the middle of both Inspectors, columns and slid out, wide, medium and narrow, whatever the counts (35 at 16 s's 0 and 15, 36 at 5.5 s's 4 and 5, both overflowing, one alone): live rows down from the top, history up from its half's bottom, each half scrolling on its own (${got.slice(0, 4).join("; ")} ...)`);
 }
 
-// ---- 6b. (P3b) a process that ends slides across the line from where its live row was on screen, though the line moves
-// as it crosses (riding on the history rows, one more history row lifts it a row: R2F-a's slide drawn in the line's part)
+// ---- 6b. ((FIX) re-aimed) a process that ends slides across the line from where its live row was on screen, the line
+// staying where it is as it crosses (R2F-a's slide drawn in the line's part)
 if (on()) {
   const w = await crowdWorld([1920, 1080], 4, 5), m = w.monitor(), live0 = m.D.half.live, row = w.byId("insp-proc:l3"), top0 = opv(row, "top");
   assert(row && w.byId("insp-hist:h0") && !w.byId("insp-hist:l3"), "run3 running: its live row above the line");
@@ -373,12 +384,12 @@ if (on()) {
   Object.assign(l3, { running: false, ended: end });
   w.core.push(p);
   for (let k = 0; k < 20 && !m.slides?.size && !w.byId("insp-hist:l3"); k++) await w.frame(16);
-  const g = w.byId("insp-slide:l3"), from = top0 - DR.LIST_GAP - m.D.half.live;
+  const g = w.byId("insp-slide:l3"), from = top0 - DR.LIST_GAP - live0;
   assert(g && w.ancestors(g).includes(w.byId("insp-line")), "it ended: its row sliding in the line's part");
-  assert(near(live0 - m.D.half.live, HV.HALF_STEP), `the line rode up a row as it crossed (the live half ${live0} -> ${m.D.half.live} px)`);
-  assert(near(opv(g, "top"), from), `drawn first where its live row was on screen: ${opv(g, "top")} px from the line as it is now (${from}; ${top0 - DR.LIST_GAP - live0} from the line before it moved)`);
+  assert(near(live0, m.D.half.live, 0.01), `the line stayed in the middle as it crossed (the live half ${live0} -> ${m.D.half.live} px)`);
+  assert(near(opv(g, "top"), from), `drawn first where its live row was on screen: ${opv(g, "top")} px from the line (${from})`);
   noErrors(w);
-  pass(`(6b) a process that ends slides across the line from where its live row was, the line riding up a row as it crosses (${live0} -> ${m.D.half.live} px)`);
+  pass(`(6b) (FIX) a process that ends slides across the line from where its live row was, the line staying in the middle as it crosses (${live0} px)`);
 }
 
 // ---- 7. (P3b, the lead's answer to P3's question 2) live rows at the videos' pitch, 28 px, as history rows are, in both
