@@ -12,6 +12,10 @@ export const STAGES = ["visible", "tree", "history", "files", "counts"];
 // A staged picture's first layout (no layout of its space to work from) with this many entries or more takes two turns:
 // half its entries, then the whole from them (main.js treeHalf).
 export const COLD_SPLIT = 1000;
+// ((M7) SPEED-2b's cold parts in the stages: a space's first big picture's visible set over COLD_PARTS turns (treevis.js
+// coldParts), its first files rows WARM_MAX a turn (files.js filesWarm), for WARM_TURNS turns at the most (past them
+// filesRows makes the rest at once).
+export const COLD_PARTS = 4, WARM_MAX = 500, WARM_TURNS = 16;
 // The pause between two stages (ms): a later main-thread task on macOS and on Linux.
 export const STAGE_GAP_MS = 1;
 // The loop's pace: after a picture the next ask waits until PACE_MS after its answer, so pictures that keep coming are

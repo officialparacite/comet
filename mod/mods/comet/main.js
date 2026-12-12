@@ -35,7 +35,7 @@ import { FIRST_PROCS, FIRST_FILES, firstW } from "./panel.js";
 import { ICON } from "./look.js";
 import { placeOf, keptOf, boundsOf, dragged, freeOf, sideFacing, under, edgeOut, offRoom, gripIds, onScreen, onGrid, chipOf, chipEl, slotEl, SLOT_DIM } from "./panel.js";
 // (FI) The files Inspector.
-import { filesRows, FilesCache, filesInspector, filesChipEl, filesWindow, filesBoxH, filesAnchor, filesTopOf, filesIds, FILES_W, FILES_W_PANE, FILES_H_LEAST, FILES_GAP } from "./files.js";
+import { filesRows, filesWarm, FilesCache, filesInspector, filesChipEl, filesWindow, filesBoxH, filesAnchor, filesTopOf, filesIds, FILES_W, FILES_W_PANE, FILES_H_LEAST, FILES_GAP } from "./files.js";
 // ((R2F-c) The picture's budget: the touched files comet-core left out.)
 import { leftOf } from "./files.js";
 // ((P3) Rows never overlap: when a list's rows may glide; the files Inspector's row height.)
@@ -90,7 +90,7 @@ import { presetsFor, sameIn } from "./settings.js";
 // ((M5) Row life read once, by the tree's own rule: tree.js's rowLifeOf and ROWLIFE (the same key, comet.rowlife).)
 import { History, HISTORY, historyOf, filesAt, agoOf, ageTickMs, procWords, fileWords } from "./history.js";
 // ((SPEED-2b) The visible set's change log of a picture: history.js, tabs.js's counts and files.js's rows follow it.)
-import { logOf } from "./treevis.js";
+import { logOf, coldOf, coldParts } from "./treevis.js";
 import { whoFiles, halfFit, halfWindow, halfAnchor, halfTopOf, halfLine, halfList, histProcRow, momentEl, momentPlace, momentRows, clearEl, HALF_STEP, HALF_GAP, MOMENT_ROWS, MOMENT_LEAST, momentFitW } from "./halves.js";
 import { wrapperOf } from "./words.js";
 import { LIST_GAP } from "./draw.js";
@@ -102,7 +102,7 @@ import { groupRow } from "./draw.js";
 import { procColor } from "./hues.js";
 import { MUTED } from "./look.js";
 // ((S2A) A picture's work in stages on separate turns, the loop's pace, the safety limit's clock, the list's scroll as a gesture.)
-import { STAGES, COLD_SPLIT, STAGE_GAP_MS, STAGE_WORK_MS, STAGE_READ_MS, PACE_WORK_MS, PACE_MS, PACE_SAFE_MS, SCROLL_SETTLE_MS, SAFE_STAGE_MS, SAFE_SHARE, SAFE_WINDOW_MS, stageOf, stageIn, stageSet, beforeOf, cacheCopy, shareOf, RELAY_WHAT, whatOf } from "./stage.js";
+import { STAGES, COLD_SPLIT, COLD_PARTS, WARM_MAX, WARM_TURNS, STAGE_GAP_MS, STAGE_WORK_MS, STAGE_READ_MS, PACE_WORK_MS, PACE_MS, PACE_SAFE_MS, SCROLL_SETTLE_MS, SAFE_STAGE_MS, SAFE_SHARE, SAFE_WINDOW_MS, stageOf, stageIn, stageSet, beforeOf, cacheCopy, shareOf, RELAY_WHAT, whatOf } from "./stage.js";
 // ((P4) The safety words' width on the hint line.)
 import { textW } from "./look.js";
 
@@ -701,6 +701,24 @@ export class Monitor {
   // (A relayout came between two stages: this picture's stages begin again from the visible set, from what's drawn now.)
   stageAgain(St) {
     St.again = false; St.v = { pic: St.pic }; St.f = {}; St.vis = null; St.hues = null; St.bar = null; St.half = null; St.restarts = (St.restarts ?? 0) + 1;
+    // ((M7) The cold parts and the warm begun again too (the parts fed already leave the Health's index made: the whole
+    // picture's pass then makes the rest at once).)
+    St.coldI = 0; St.cold = null; St.warm = 0;
+  }
+  // ((M7) Whether picture PIC's visible set is a cold one worth SPEED-2b's parts: no index on the filters' Health for its
+  // space yet (treevis.js coldOf) and COLD_SPLIT entries or more.)
+  coldVisible(pic) {
+    const H = this.filters?.health;
+    return Boolean(H) && coldOf(H, pic) && (pic?.files?.length ?? 0) + (pic?.outside?.length ?? 0) >= COLD_SPLIT;
+  }
+  // ((M7) Whether the files rows for the staged layout start from nothing: the cache doesn't follow its index's log (a space's
+  // first rows), and the layout has COLD_SPLIT members or more.)
+  coldFiles(pic) {
+    const L = this.L, C = this.filesCache, log = logOf(pic);
+    if (L?.mode !== "tree" || !L.ix || !log || !(C instanceof FilesCache) || C.lix === log.ix) return false;
+    let n = 0;
+    for (const r of L.rows ?? []) if ((n += r?.members?.length ?? 0) >= COLD_SPLIT) return true;
+    return false;
   }
   // ((S2C) A relayout from a timer or a setting (the fade's, the life's, a hold's end, a setting changed), with WHAT the
   // parts it draws again (refresh): in stages on separate turns as a picture's (relayStaged) when the latest layout's work
@@ -805,14 +823,24 @@ export class Monitor {
     stageIn(this, St, () => {
       const pic = St.pic, base = St.base;
       if (name === "visible") {
-        // (The circles' hues taken on a copy: a picture that can't be laid out changes nothing.)
-        const hues = this.hues.copy();
         // (The Try switches, comet.try: one reader, comets.js tries, for the drawing and the visible set alike.)
         const T = tries(shared("comet.try"));
         this.T = T;
         // ((Merge 6) What the top bar draws of the filters, before: a picture can change it (the match count; since RX3 a
-        // pass going on or done, or a pattern refused), and the bar is drawn again then.)
-        St.bar = JSON.stringify(this.filters.bar());
+        // pass going on or done, or a pattern refused), and the bar is drawn again then. (M7) Before the first cold part.)
+        St.bar ??= JSON.stringify(this.filters.bar());
+        // ((M7) SPEED-2b's cold parts in SPEED-2a's stages: a space's first big picture (no index on the filters' Health for
+        // its space: treevis.js coldOf; COLD_SPLIT entries or more) has its visible set made over COLD_PARTS turns, the
+        // first 1/4, 2/4, 3/4 of its entries a turn each (coldParts), then the picture itself, whose pass finds their records
+        // unchanged and makes the rest: the same Health and answers as at once (s2b.mjs 5), each turn about a quarter.)
+        if (St.copy && ((St.coldI ?? 0) > 0 || this.coldVisible(pic)) && (St.coldI ?? 0) < COLD_PARTS - 1) {
+          St.cold ??= coldParts(pic, COLD_PARTS);
+          this.filters.visible(St.cold[St.coldI ?? 0], base, T);
+          St.coldI = (St.coldI ?? 0) + 1; St.repeat = true;
+          return;
+        }
+        // (The circles' hues taken on a copy: a picture that can't be laid out changes nothing.)
+        const hues = this.hues.copy();
         hues.take(pic, base, T);
         St.vis = this.filters.visible(pic, base, T);
         St.hues = hues;
@@ -837,8 +865,15 @@ export class Monitor {
         this.histTake(pic, base);
       } else if (name === "files") {
         // ((FI, R2F-d) The files Inspector's rows for the staged layout, kept in a copy of the cache the drawn ones are in:
-        // the commit's refresh finds them made.)
-        this.filesCache = cacheCopy(this.filesCache ??= new FilesCache());
+        // the commit's refresh finds them made. (M7) Copied once, on the stage's first turn.)
+        if (!St.warm) this.filesCache = cacheCopy(this.filesCache ??= new FilesCache());
+        // ((M7) SPEED-2b's warm in SPEED-2a's stages: when the cache doesn't follow the layout's index (a space's first rows:
+        // every row to make, 37-61 ms in Herdr's engine with 3,500 files), WARM_MAX members' rows a turn (files.js filesWarm)
+        // until every member has its row, then filesRows keeps them (its quick way) and makes what's left.)
+        if (St.copy && this.filesPart && this.treeOn() && (St.warm || this.coldFiles(pic)) && (St.warm ?? 0) < WARM_TURNS) {
+          St.warm = (St.warm ?? 0) + 1;
+          if (!filesWarm(this.L, pic, this.filesCache, { log: logOf(pic), group: this.T?.group, max: WARM_MAX })) { St.repeat = true; return; }
+        }
         if (this.filesPart && this.treeOn()) this.filesDescribe();
       } else if (name === "counts") this.counts();
     });
