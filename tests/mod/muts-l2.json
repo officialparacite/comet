@@ -110,8 +110,8 @@
  [
   "L2-18 follow doesn't wait for the owner's scroll",
   "screen.js",
-  "    if (this.waits) { this.pending = key; return false; }\n",
-  ""
+  "    if (this.waits || now - this.followAt < FOLLOW_EVERY_MS) { this.pending = key; this.pendingAt = now; return false; }",
+  "    if (now - this.followAt < FOLLOW_EVERY_MS) { this.pending = key; this.pendingAt = now; return false; }"
  ],
  [
   "L2-19 follow to the edge",
@@ -158,8 +158,8 @@
  [
   "L2-26 the scroll's spring without epsilon",
   "list.js",
-  "SCROLL_SPRING = Object.freeze({ response: 300, damping: 1, epsilon: 0.5 });",
-  "SCROLL_SPRING = Object.freeze({ response: 300, damping: 1 });"
+  "SCROLL_SPRING = Object.freeze({ response: 418, damping: 1, epsilon: 0.5 });",
+  "SCROLL_SPRING = Object.freeze({ response: 418, damping: 1 });"
  ],
  [
   "L2-27 the dot grid doesn't scroll",

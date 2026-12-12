@@ -98,8 +98,8 @@
  [
   "P2-16 a fold drawn with the plain folder icon",
   "treedraw.js",
-  "parts.push(svg(fold ? TREE_ICON.folders : r.kind",
-  "parts.push(svg(false ? TREE_ICON.folders : r.kind"
+  "out.push(svg(fold ? TREE_ICON.folders : r.kind",
+  "out.push(svg(false ? TREE_ICON.folders : r.kind"
  ],
  [
   "P2-17 a fold's name regular",
@@ -164,8 +164,8 @@
  [
   "P2-27 a gray chevron muted green",
   "treedraw.js",
-  "text_color(c.chev ?? (c.icon === RED ? RED : MUTED))",
-  "text_color(c.icon === RED ? RED : MUTED)"
+  "const chevOf = cc => cc.chev ?? (cc.icon === RED ? RED : MUTED);",
+  "const chevOf = cc => (cc.icon === RED ? RED : MUTED);"
  ],
  [
   "P2-28 the +N pill gray and dim",

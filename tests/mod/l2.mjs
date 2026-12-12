@@ -200,12 +200,14 @@ const rowsOf = spec => spec.map(([key, depth, kind = "dir", more = {}]) => ({ id
   near(S.max, 2000 - 300 + 8, "the most it scrolls");
   assert.equal(S.follow({ top: 100 }, viewH, rh, 0, "a"), false, "a row in view: no scroll");
   assert.equal(S.follow({ top: 1000 }, viewH, rh, 1000, "b"), true, "a row below: scrolled");
-  near(S.s, 1000 + 26 - (300 - 52), "the least scroll: the row two rows above the bottom edge");
+  // ((FIXF-1, item 2) layout3's band (real_view3.py layout3: ty - view_h + 2 PITCH): the row's top two pitches above the
+  // bottom edge.)
+  near(S.s, 1000 - 300 + 52, "the least scroll: the row's top two pitches above the bottom edge (layout3's)");
   assert.equal(S.follow({ top: 1500 }, viewH, rh, 1500, "c"), false, "again within 0.8 s: kept for later");
   assert.equal(S.due(1500), null, "not yet");
   assert.equal(S.due(1800), "c", "0.8 s after the last follow: it may go");
   assert.equal(S.follow({ top: 1500 }, viewH, rh, 1800, "c"), true);
-  near(S.s, 1500 + 26 - 248, "scrolled to it");
+  near(S.s, 1500 - 300 + 52, "scrolled to it");
   assert.equal(S.follow({ top: 0 }, viewH, rh, 2700, "d"), true, "a row above: scrolled up");
   near(S.s, 0, "to the top (clamped)");
   // the owner's own scroll: follow waits until the "↓"

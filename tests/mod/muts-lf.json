@@ -146,8 +146,8 @@
  [
   "LF25 the guides inside the life div",
   "treedraw.js",
-  "  return el.children([...guides, V.glide ? lifeEl(r.key, life, null, null, look) : lifeEl(r.key, life, w, h, look), ...words]);",
-  "  return el.children([V.glide ? lifeEl(r.key, life, null, null, box => look(box).children(guides)) : lifeEl(r.key, life, w, h, box => look(box).children(guides)), ...words]);"
+  "  const look = box => dress(box, parts), lit = V.glide",
+  "  const look = box => dress(box, [...guides, ...parts]), lit = V.glide"
  ],
  [
   "LF26 no life timer",
