@@ -226,6 +226,17 @@ export class RowMove {
     if (s && t < s.still) { const q = Math.max(0, t - s.at); return s.to + (s.c1 + s.c2 * q) * Math.exp(-W * q); }
     return this.given.get(k) ?? null;
   }
+  /** ((FRAMES-B2, cut 1) Where row K's top can be from T on: [least, most] of its spring's way as modelled (where it is,
+   * where it goes, and the one turn a spring with speed can make between: x(q) - to = (c1 + c2 q) e^(-W q) is at its
+   * extreme at q = 1/W - c1/c2), its given top at rest; null when it was never given one. */
+  reach(k, t) {
+    const s = this.spr.get(k);
+    if (!s || t >= s.still) { const g = this.given.get(k); return g === undefined ? null : [g, g]; }
+    const q = Math.max(0, t - s.at), x = s.to + (s.c1 + s.c2 * q) * Math.exp(-W * q);
+    let lo = Math.min(x, s.to), hi = Math.max(x, s.to);
+    if (s.c2 !== 0) { const qe = 1 / W - s.c1 / s.c2; if (qe > q) { const e = s.to + (s.c2 / W) * Math.exp(-W * qe); lo = Math.min(lo, e); hi = Math.max(hi, e); } }
+    return [lo, hi];
+  }
   /** Row K's top every STEP ms from NOW until its spring rests (one sample: at rest), and its height. */
   track(k, now) {
     const p = this.prev.at.get(k), h = p?.h ?? 0, s = this.spr.get(k);

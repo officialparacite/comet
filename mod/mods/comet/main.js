@@ -2856,7 +2856,7 @@ export class Monitor {
   listWorld(cx) {
     const P = this.list.places();
     const el = listRows(this.L, this.list.geo(), P, { sel: this.sel, fade: this.fadeHook(), waits: this.rowWaits(), was: this.rowsWas ??= new Map(), see: this.see.nodes,
-      life: this.lifeUi("rows", cx), built: this.list.window(), pinned: this.list.pinned(), kinds: r => this.list.kindsOf(r) });
+      life: this.lifeUi("rows", cx), built: this.list.window(), pinned: this.list.pinned(), kinds: r => this.list.kindsOf(r), shows: this.list.shows() });
     // ((MOTION) The rows' motion's next render, once this one has drawn it (a set of places taken here sets a move).)
     this.list.moveNext(cx);
     return el;

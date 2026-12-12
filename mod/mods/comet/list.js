@@ -18,7 +18,7 @@ import { geoOf, geoKey, placeRows, Scroll, rowScreen, rowAt, textOf, textStep, t
 import { gridBandEls, edgesEl } from "./canvas.js";
 import { BG, HEADER_BG, HEADER_LINE, FRAME_STROKE, RAISED, FG, MUTED, DIM, U, alpha, textW, see } from "./look.js";
 import { procColor } from "./hues.js";
-import { listRowEl, listLightEl, KIND_COLOR, pocketEl, listLife } from "./treedraw.js";
+import { listRowEl, listLightEl, KIND_COLOR, pocketEl, listLife, FB2 } from "./treedraw.js";
 import { lifeOf } from "./life.js";
 import { slotEl } from "./panel.js";
 import { leftOf, stripCount } from "./files.js";
@@ -41,6 +41,11 @@ export const BUILT_VIEWS = 1, BUILT_MOST = 700;
 // ((FRAMES-B1, cut 2) The dot grid's reach: how long the scroll's spring takes to rest, at the most (ms: SCROLL_SPRING
 // rests from 100,000 px off in under 0.95 s), and the scrolls kept to tell it.)
 export const GRID_SETTLE_MS = 1500, GRID_SEEN_MOST = 64;
+// ((FRAMES-B2, cut 1) The rows drawn whole: those whose way can meet the view wherever the list's layer can be until the
+// rows are drawn again, FULL_SPARE rows more above and below; the rest of what's built drawn as their moving divs only
+// (treedraw.js listRows). How long the layer's spring takes to rest at the most (as the grid's reach: SCROLL_SPRING rests
+// from 100,000 px off in under 0.95 s), and the scrolls kept to tell where it can be.)
+export const FULL_SPARE = 3, ROWS_SETTLE_MS = 1500, ROWS_SEEN_MOST = 64;
 // The process strip: one dot per live process, this far apart, under its count (s32 proc_strip_at).
 export const DOT_STEP = 24, DOT_TOP = 72, DOT_R = 5.5, HALO_R = 11;
 
@@ -260,6 +265,9 @@ export class List {
     this.m.map?.set_props(key);
     // ((MOTION) The list's move due: the rows drawn with their meters, so both start their springs in one frame.)
     if (out || this.rowMove.dueNow(Date.now())) part?.world?.set_props(key);
+    // ((FRAMES-B2, cut 1) The layer can reach past the rows drawn whole (or the owner's own scroll began): the rows drawn
+    // again, as they were if nothing else asked for them since (a keep render: shows()).)
+    else if (this.pastFull(s)) { this.keepAsk = true; this.worldRaw?.(key); }
     // (The meters' view every time: its layer's top, the pinned `/`'s shade.)
     part?.meters?.set_props(key);
     part?.tails?.set_props(key); part?.circles?.set_props(key); part?.light?.set_props(key);
@@ -270,9 +278,59 @@ export class List {
    * ((MOTION, item 2) at most BUILT_MOST px above and below: a tall narrow pane built 221 rows for its 74 on screen, 9 of
    * its 11 ms in Herdr's engine), kept to tell when the scroll leaves them. */
   window() {
+    // ((FRAMES-B2, cut 1) A keep render: what's built stays as it was (listRows draws its kept rows again).)
+    if (this.keepAsked()) return this.built;
     const G = this.geo(), s = this.scroll.s, h = G.tree.h, m = Math.min(BUILT_VIEWS * h, BUILT_MOST);
     this.built = { y0: Math.max(0, s - m), y1: s + h + m };
     return this.built;
+  }
+  // ---------------------------------------------------------------- ((FRAMES-B2, cut 1) the rows drawn whole
+  /** The rows' render's band (main.js listWorld: treedraw.js listRows' UI.shows): {band: the list's px the view can reach
+   * until the rows are drawn again (the layer's reach, a view tall, FULL_SPARE rows more each way), or null: every row
+   * built drawn whole (while the owner's own scroll goes on, or when the rows' asks can't be told); keep: only a scroll
+   * past the band asked for this render (nothing else since the rows' last render)}. Read once a render of the rows. */
+  shows(now = Date.now()) {
+    const keep = this.keepAsked();
+    this.watchWorld();
+    this.keepAsk = false; this.asksSeen = this.worldAsks;
+    const G = this.geo(), [lo, hi] = this.rowsReach(this.scroll.s, now), m = FULL_SPARE * G.rowH;
+    const band = FB2.rows && this.worldRaw && !(now - this.scroll.byHand < ROWS_SETTLE_MS) ? { y0: lo - m, y1: hi + G.tree.h + m } : null;
+    this.full = band;
+    return { band, keep };
+  }
+  /** Whether only a scroll past what's drawn whole asked for the rows' render now. */
+  keepAsked() { return Boolean(this.keepAsk && this.built && this.worldRaw) && this.worldAsks === this.asksSeen; }
+  /** Whether the layer, gliding to scroll S, can reach past the band drawn whole (or the owner's own scroll began while
+   * one was). */
+  pastFull(s, now = Date.now()) {
+    const F = this.full;
+    if (!F || !FB2.rows) return false;
+    const [lo, hi] = this.rowsReach(s, now);
+    return lo < F.y0 || hi + this.geo().tree.h > F.y1 || now - this.scroll.byHand < ROWS_SETTLE_MS;
+  }
+  /** Every ask for the rows' render (their view's set_props) counted, so a keep render knows nothing else asked since the
+   * last; worldRaw asks without counting. Not counted (an entity that can't be watched): no band, every row whole. */
+  watchWorld() {
+    const w = this.m.mapPart?.world;
+    if (!w || w === this.worldWatched) return;
+    const raw = w.set_props;
+    if (typeof raw !== "function") return;
+    this.worldWatched = w; this.worldRaw = null; this.worldAsks = 0; this.asksSeen = 0;
+    try { w.set_props = p => { this.worldAsks++; return raw.call(w, p); }; } catch { return; }
+    if (w.set_props !== raw) this.worldRaw = p => raw.call(w, p);
+  }
+  /** Where the list's layer can be while it glides to scroll S (seen now): [least, most] of the scrolls seen since its
+   * spring last rested (one it held ROWS_SETTLE_MS before the next came: it was there then), as the grid's reach. Its
+   * spring (SCROLL_SPRING, damping 1) keeps it between where it rested and every scroll given since. */
+  rowsReach(s, now = Date.now()) {
+    const T = this.rowsSeen ??= [];
+    if (!T.length || T[T.length - 1].lo !== s || T[T.length - 1].hi !== s) T.push({ lo: s, hi: s, at: now });
+    if (T.length > ROWS_SEEN_MOST) { const [a, b] = T.splice(0, 2); T.unshift({ lo: Math.min(a.lo, b.lo), hi: Math.max(a.hi, b.hi), at: b.at }); }
+    for (let i = T.length - 2; i > 0; i--) if (T[i + 1].at - T[i].at >= ROWS_SETTLE_MS) { T.splice(0, i); break; }
+    if (now - T[T.length - 1].at >= ROWS_SETTLE_MS) T.splice(0, T.length - 1);
+    let lo = Infinity, hi = -Infinity;
+    for (const t of T) { lo = Math.min(lo, t.lo); hi = Math.max(hi, t.hi); }
+    return [lo, hi];
   }
 
   // ---------------------------------------------------------------- the pointer (no keys: wheel, hover, click)

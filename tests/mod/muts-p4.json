@@ -20,14 +20,14 @@
  [
   "P4-10 a row's share of its level ignored (coming rows full at once)",
   "treedraw.js",
-  "(typeof fade === \"function\" ? fade(\"row\", r.key) : 1) * (mo ? mo.o : 1)))).transition(\"opacity\", mo?.tr ?? POINT_FADE);",
-  "(typeof fade === \"function\" ? fade(\"row\", r.key) : 1)))).transition(\"opacity\", mo?.tr ?? POINT_FADE);"
+  "(typeof fade === \"function\" ? fade(\"row\", r.key) : typeof fade === \"number\" ? fade : 1) * (mo ? mo.o : 1)))).transition(\"opacity\", mo?.tr ?? POINT_FADE);",
+  "(typeof fade === \"function\" ? fade(\"row\", r.key) : typeof fade === \"number\" ? fade : 1)))).transition(\"opacity\", mo?.tr ?? POINT_FADE);"
  ],
  [
   "P4-11 a coming row drawn at its place (its start ignored)",
   "treedraw.js",
-  "    if (mo) { row.move = mo; row.y = mo.y / z; }",
-  "    if (mo) { row.move = mo; }"
+  "row.move = mo; row.y = mo.y / z; }",
+  "row.move = mo; }"
  ],
  [
   "P4-13 the motion stepped on places made inside the flow's take",

@@ -18,10 +18,10 @@
   "export const TILES_KEPT = 9, GRID_REACH = 0;"
  ],
  [
-  "FB1-3 the reach without the glide (the target alone)",
+  "FB1-3 the reach without the glide (the target alone) ((M8c) re-aimed: gridReach's own lines; rowsReach has the same rule)",
   "list.js",
-  "    for (const t of T) { lo = Math.min(lo, t.lo); hi = Math.max(hi, t.hi); }\n    return [lo, hi];",
-  "    for (const t of T) { lo = Math.min(lo, t.lo); hi = Math.max(hi, t.hi); }\n    return [s, s];"
+  "    if (now - T[T.length - 1].at >= GRID_SETTLE_MS) T.splice(0, T.length - 1);\n    let lo = Infinity, hi = -Infinity;\n    for (const t of T) { lo = Math.min(lo, t.lo); hi = Math.max(hi, t.hi); }\n    return [lo, hi];",
+  "    if (now - T[T.length - 1].at >= GRID_SETTLE_MS) T.splice(0, T.length - 1);\n    let lo = Infinity, hi = -Infinity;\n    for (const t of T) { lo = Math.min(lo, t.lo); hi = Math.max(hi, t.hi); }\n    return [s, s];"
  ],
  [
   "FB1-4 the spring taken to rest far too soon",
@@ -48,10 +48,10 @@
   ""
  ],
  [
-  "FB1-8 the newest scroll not taken into the reach",
+  "FB1-8 the newest scroll not taken into the reach ((M8c) re-aimed: gridReach's own lines; rowsReach has the same rule)",
   "list.js",
-  "    if (!T.length || T[T.length - 1].lo !== s || T[T.length - 1].hi !== s) T.push({ lo: s, hi: s, at: now });",
-  "    if (!T.length) T.push({ lo: s, hi: s, at: now });"
+  "    if (!T.length || T[T.length - 1].lo !== s || T[T.length - 1].hi !== s) T.push({ lo: s, hi: s, at: now });\n    if (T.length > GRID_SEEN_MOST)",
+  "    if (!T.length) T.push({ lo: s, hi: s, at: now });\n    if (T.length > GRID_SEEN_MOST)"
  ],
  [
   "FB1-9 the rested scroll dropped from the reach",
