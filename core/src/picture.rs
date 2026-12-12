@@ -11,7 +11,7 @@ use crate::space::{display, Spot, Watched, What, GONE_NS, KEEP_NS, LAST30};
 use crate::time::{ms, NS_PER_S};
 use crate::touch::{Did, Touched, Who, WHO};
 use serde::Serialize;
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 /// A circle's files in the Inspector, the most recent first, at most.
 pub const PROC_FILES: usize = 50;
@@ -487,7 +487,7 @@ impl Build<'_> {
         self.w.listing.folded(n) && !self.open.contains(&n)
     }
 
-    fn who(&mut self, who: &[Who]) -> Option<Vec<(String, Did, u32, i64)>> {
+    fn who(&mut self, who: &VecDeque<Who>) -> Option<Vec<(String, Did, u32, i64)>> {
         if who.is_empty() {
             return None;
         }
@@ -593,7 +593,7 @@ impl Build<'_> {
         let mut newest: Vec<Option<(Rank, usize)>> = vec![None; w.circles.len()];
         for (i, &(spot, _, _, state)) in all.iter().enumerate() {
             // (The rows a picture sends: `who`.)
-            for x in state.map_or(&[][..], |t| &t.who[..t.who.len().min(WHO)]) {
+            for x in state.into_iter().flat_map(|t| t.who.iter().take(WHO)) {
                 let k = rank(x.last, spot);
                 let best = &mut newest[x.circle];
                 if now - x.last <= ROW_LIFE_AND_HISTORY_NS && best.is_none_or(|b| k < b.0) {

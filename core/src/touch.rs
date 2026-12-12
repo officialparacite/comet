@@ -1,6 +1,7 @@
 //! What was done to one file: its color (`did`), when (`last`), how often
 //! (the meter's score, halving every half-life) and by whom.
 use serde::Serialize;
+use std::collections::VecDeque;
 
 /// The most that was done to a file while watched. A file written and then
 /// read stays written: the color says what was done, the brightness how
@@ -40,8 +41,8 @@ pub struct Touched {
     pub score: f64,
     pub score_at: i64,
     pub touches: u64,
-    /// Most recent first.
-    pub who: Vec<Who>,
+    /// Most recent first (a deque: a burst of new rows comes in front).
+    pub who: VecDeque<Who>,
     /// The processes whose touch counted in the last second (it moves with
     /// the file's history, so a save that renames counts once).
     pub recent: Vec<Recent>,
@@ -79,7 +80,7 @@ pub fn decay(from: i64, to: i64, half_life_ns: f64) -> f64 {
 
 impl Touched {
     pub fn new(did: Did, at: i64) -> Touched {
-        Touched { did, last: at, score: 0.0, score_at: at, touches: 0, who: Vec::new(), recent: Vec::new(), lib: false }
+        Touched { did, last: at, score: 0.0, score_at: at, touches: 0, who: VecDeque::new(), recent: Vec::new(), lib: false }
     }
 
     /// Would a touch by process `p` at `at` count, or did `p`'s last counted
@@ -122,7 +123,7 @@ impl Touched {
                 w.count += count;
                 w.last = w.last.max(last);
             }
-            None => self.who.push(Who { circle: to, did, count, last }),
+            None => self.who.push_back(Who { circle: to, did, count, last }),
         }
         cap(&mut self.who, group);
     }
@@ -137,16 +138,46 @@ impl Touched {
 
     /// What a touch does without counting as one: a close saying the file
     /// changed, a write call, after the open that was the touch.
+    ///
+    /// `who` is in `cap`'s order and holds its groups already, so a touch
+    /// that lets no group come or go needs no sort and no walk (the review
+    /// of SHOW-E2, its finding 1: with Every run its own comet on, a burst
+    /// of one name's runs keeps a row each on every file they share till
+    /// they join): its row's time not moved (it keeps its place), its row
+    /// now the newest (to the front), or a new row newer than the newest
+    /// and in its group (in front of it). Any other goes through `cap`.
+    /// (`who` a deque, so a row comes in front without moving the rest; its
+    /// two halves looked through as slices, faster than its own iterator.)
     pub fn mark<'c>(&mut self, did: Did, at: i64, circle: usize, counted: bool, group: &dyn Fn(usize) -> &'c str) {
         self.did = self.did.max(did);
         self.last = self.last.max(at);
-        match self.who.iter_mut().find(|w| w.circle == circle) {
-            Some(w) => {
+        let (a, b) = self.who.as_slices();
+        let found = a.iter().position(|w| w.circle == circle).or_else(|| b.iter().position(|w| w.circle == circle).map(|i| a.len() + i));
+        match found {
+            Some(i) => {
+                let newest = self.who[0].last;
+                let w = &mut self.who[i];
                 w.did = w.did.max(did);
                 w.count += counted as u32;
-                w.last = w.last.max(at);
+                if at <= w.last {
+                    return;
+                }
+                w.last = at;
+                if i == 0 || at > newest {
+                    if let Some(w) = self.who.remove(i) {
+                        self.who.push_front(w);
+                    }
+                    return;
+                }
             }
-            None => self.who.push(Who { circle, did, count: counted as u32, last: at }),
+            None => {
+                let row = Who { circle, did, count: counted as u32, last: at };
+                if self.who.front().is_some_and(|w| at > w.last && group(w.circle) == group(circle)) {
+                    self.who.push_front(row);
+                    return;
+                }
+                self.who.push_back(row);
+            }
         }
         cap(&mut self.who, group);
     }
@@ -175,7 +206,7 @@ impl Touched {
         if !moved {
             return;
         }
-        let mut rows: Vec<Who> = Vec::with_capacity(self.who.len());
+        let mut rows: VecDeque<Who> = VecDeque::with_capacity(self.who.len());
         for w in self.who.drain(..) {
             match rows.iter_mut().find(|x| x.circle == w.circle) {
                 Some(x) => {
@@ -183,7 +214,7 @@ impl Touched {
                     x.count += w.count;
                     x.last = x.last.max(w.last);
                 }
-                None => rows.push(w),
+                None => rows.push_back(w),
             }
         }
         cap(&mut rows, group);
@@ -221,7 +252,7 @@ impl Touched {
                     x.count += w.count;
                     x.last = x.last.max(w.last);
                 }
-                None => self.who.push(w.clone()),
+                None => self.who.push_back(w.clone()),
             }
         }
         let mut undone = Vec::new();
@@ -265,8 +296,8 @@ impl Touched {
 /// join_runs, `repoint`) its row counts every run's touches of the file, as
 /// it does with the switch off. A picture sends the newest WHO rows.
 /// Bounded: a run joins its name's 5 s after its end.
-pub fn cap<'c>(who: &mut Vec<Who>, group: &dyn Fn(usize) -> &'c str) {
-    who.sort_by(|a, b| b.last.cmp(&a.last).then(a.circle.cmp(&b.circle)));
+pub fn cap<'c>(who: &mut VecDeque<Who>, group: &dyn Fn(usize) -> &'c str) {
+    who.make_contiguous().sort_by(|a, b| b.last.cmp(&a.last).then(a.circle.cmp(&b.circle)));
     if who.len() <= WHO {
         return;
     }
@@ -440,6 +471,74 @@ mod tests {
             on.repoint(|k| (name_of(k) != k).then(|| name_of(k)), &by_name);
             assert_eq!(rows(&on), rows(&off), "round {round}");
         }
+    }
+
+    #[test]
+    fn a_touch_marked_without_cap_leaves_who_as_cap_would() {
+        // (SHOW-E3, the review of SHOW-E2, its finding 1) Touches by other
+        // circles and by the runs of A and B, in time order with ties and
+        // late ones, rows new and old, the runs joining their names now
+        // and then: after every one, `who` is what the row updated or
+        // pushed and then `cap` gives, and each of mark's three ways round
+        // `cap` was taken.
+        fn by_cap(t: &mut Touched, did: Did, at: i64, circle: usize, counted: bool) {
+            t.did = t.did.max(did);
+            t.last = t.last.max(at);
+            match t.who.iter_mut().find(|w| w.circle == circle) {
+                Some(w) => {
+                    w.did = w.did.max(did);
+                    w.count += counted as u32;
+                    w.last = w.last.max(at);
+                }
+                None => t.who.push_back(Who { circle, did, count: counted as u32, last: at }),
+            }
+            cap(&mut t.who, &by_name);
+        }
+        let mut seed: u64 = 11;
+        let mut next = |n: u64| {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            (seed >> 33) % n
+        };
+        // (its time kept, to the front, a new row in front)
+        let mut ways = [0usize; 3];
+        for round in 0..300 {
+            let mut fast = Touched::new(Did::Read, 0);
+            let mut slow = Touched::new(Did::Read, 0);
+            let mut t = 1_000i64;
+            for step in 0..80 {
+                let c = match next(4) {
+                    0 => 1 + next(8) as usize,
+                    1 => 10 + next(20) as usize,
+                    2 => 40 + next(20) as usize,
+                    _ => 10 + next(3) as usize,
+                };
+                t += next(3) as i64; // 0: a tie
+                let at = if next(6) == 0 { t - next(12) as i64 } else { t };
+                let did = [Did::Read, Did::Read, Did::Write, Did::New][next(4) as usize];
+                let counted = next(3) != 0;
+                match slow.who.iter().position(|w| w.circle == c) {
+                    Some(i) if at <= slow.who[i].last => ways[0] += 1,
+                    Some(i) if i == 0 || at > slow.who[0].last => ways[1] += 1,
+                    None if slow.who.front().is_some_and(|w| at > w.last && by_name(w.circle) == by_name(c)) => ways[2] += 1,
+                    _ => {}
+                }
+                fast.mark(did, at, c, counted, &by_name);
+                by_cap(&mut slow, did, at, c, counted);
+                assert_eq!((rows(&fast), fast.did, fast.last), (rows(&slow), slow.did, slow.last), "round {round} step {step}: {c} at {at}");
+                if next(10) == 0 {
+                    let lo = 10 + next(50) as usize;
+                    let hi = lo + next(10) as usize;
+                    let to = |k: usize| match k {
+                        10..30 if (lo..hi).contains(&k) => Some(99),
+                        40..60 if (lo..hi).contains(&k) => Some(98),
+                        _ => None,
+                    };
+                    fast.repoint(to, &by_name);
+                    slow.repoint(to, &by_name);
+                }
+            }
+        }
+        assert!(ways.iter().all(|&n| n > 500), "{ways:?}");
     }
 
     #[test]
