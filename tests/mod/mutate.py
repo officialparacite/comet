@@ -83,6 +83,8 @@ LIST_SUITES["muts-p3.json"] = "p3.mjs"
 # ((FIX) Round 2's last fix pass: the fixed middle, step 2's kept rows, the hole, deleted names, rings, the hover list's
 # edges, the wheels as gestures, Whole Mac's name, M6b's missing checks: tests/mod/fix.mjs.)
 LIST_SUITES["muts-fix.json"] = "fix.mjs"
+# ((MOTION) Rows that fold and open as the videos draw them, the PC's last small bugs: tests/mod/motion.mjs.)
+LIST_SUITES["muts-motion.json"] = "motion.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 MSG = 220
 
