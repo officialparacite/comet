@@ -10,6 +10,11 @@
 # Restart=on-failure: started again when it dies (a crash, a kill), not when
 # it stopped well (TERM: logging out, `systemctl --user stop`) or ended at
 # once because another serve runs on its state folder (`running`, exit 0).
+# Each start of serve can start each wanted watcher once, and the watcher's
+# units fail after ten starts in a minute (start-limit-hit, which only root
+# can reset): so 10 s between starts, and at most 5 starts in 2 minutes,
+# after which this unit stops (`systemctl --user reset-failed comet.service`
+# lets it start again; doctor says so).
 # Its errors go to serve.err beside the socket, in a folder only the owner
 # can open (install-engine.sh makes it, mode 700); serve logs errors only,
 # never a file path, each at most once a minute, and empties the file as it
@@ -17,12 +22,14 @@
 # sudo).
 [Unit]
 Description=comet's engine (comet-core serve)
+StartLimitIntervalSec=120
+StartLimitBurst=5
 
 [Service]
 Type=simple
 ExecStart="%h/.local/libexec/comet/comet-core" serve
 Restart=on-failure
-RestartSec=2
+RestartSec=10
 TimeoutStopSec=10
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 StandardInput=null

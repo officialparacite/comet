@@ -6,8 +6,9 @@
 # copy's `serve` as you from login on and starts it again if it dies. Then it
 # enables and (re)starts the service and says whether it runs.
 #   watch/linux/install-engine.sh            install, or again after a build or a change
-#   watch/linux/install-engine.sh --remove   stop it, remove the service, the copy, the link
-#                                            and ~/.local/state/comet (your settings stay)
+#   watch/linux/install-engine.sh --remove   stop it, remove the service, the copy, the link,
+#                                            ~/.local/state/comet and a self-test's folder a
+#                                            stopped doctor left (your settings stay)
 # Build first: (cd core && cargo build --release). Run it again after each
 # build: the service runs the copy, not the build. The watcher's root side is
 # a separate paste of its own (watch/linux/README.md); the engine runs without
@@ -80,6 +81,8 @@ if [ "${1:-}" = --remove ]; then
   fi
   /usr/bin/rm -f "$unit"
   user daemon-reload > /dev/null 2>&1 || true
+  # A unit that kept failing stays listed as failed until it's reset.
+  user reset-failed comet.service > /dev/null 2>&1 || true
   if [ -d "$link" ] && [ ! -L "$link" ]; then
     say "$link is a folder: left as it is"
   else
@@ -88,6 +91,8 @@ if [ "${1:-}" = --remove ]; then
   /usr/bin/rm -f "$copy"
   [ ! -d "$libexec" ] || /usr/bin/rmdir "$libexec" 2> /dev/null || say "$libexec has other files: left as it is"
   /usr/bin/rm -rf "$state"
+  # A doctor stopped in its self-test leaves its folder of work.
+  /usr/bin/rm -rf "$HOME"/.cache/comet-selftest.*
   say "removed the service, $copy, $link and $state"
   say "left: your settings in ~/.config/comet; the watcher's root side (watch/linux/README.md's removal paste)"
   exit 0
@@ -168,7 +173,8 @@ if [ -n "$answered" ]; then
   fi
 fi
 say "comet.service: $(unit_state)"
-other=$(sock_pid)
+# A socket left by a serve that died makes status fail: no answer is no pid.
+other=$(sock_pid || true)
 if [ -n "$other" ] && [ "$other" != "$(main_pid)" ]; then
   say "another comet-core serve (pid $other) answers on $state/sock, so the service's ended at once: stop that one (kill $other), then run this again"
 elif [ -z "$answered" ] && [ "$(main_pid)" != 0 ] && [ -n "$(main_pid)" ]; then
