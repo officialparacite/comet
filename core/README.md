@@ -216,13 +216,13 @@ open at once).
   ahead of the clock, out of `last30` until it comes to them: while the newest is more than
   30 s ahead, a seq comes each second while a touch is in `last30` and at the second the next
   one ahead comes back into it, none in between (an hour back: none for the hour); 30 s ahead
-  or less, a seq each second until the newest is 30 s old, as before. A step taken while nothing
-  was due (no touch in the 30 s before it, no process end in the 5 s) counts no seq of its own:
-  the touches it brings back into `last30`, or that come back later, show from the next seq
-  counted for another reason and move on from there.
-  Two don't count at their moment: a touch past the 35-minute window counts none (the monitor
-  ages its rows on its own clock), and a deleted file's box past its 10 s counts at serve's
-  next upkeep (10 s late at most).
+  or less, a seq each second until the newest is 30 s old, as before.
+  Three don't count at their moment: a touch past the 35-minute window counts none (the monitor
+  ages its rows on its own clock); a deleted file's box past its 10 s counts at serve's next
+  upkeep (10 s late at most); and the touches a wall clock step back brings into `last30`, or
+  that come back into it later, when nothing was due at the step (no touch in the 30 s before
+  it, no process end in the 5 s): the step counts no seq of its own, so they show from the next
+  seq counted for another reason and move on from there.
   serve keeps, per entry,
   the seq it last changed and, per path that left, the seq it left, while a picture of the
   window can need them, 50,000 of those tombstones at most (past them the oldest go with the
