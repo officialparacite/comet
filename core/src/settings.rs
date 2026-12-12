@@ -332,6 +332,12 @@ pub struct Show {
 pub const SHOW_KEYS: [&str; 6] = ["library", "repeats", "backups", "shells", "others", "values"];
 /// A word that isn't a Show switch, or a value that isn't on or off.
 pub const SHOW_HOLDS: &str = "library, repeats, backups, shells, others and values";
+/// Why Other accounts' programs can't act on Linux yet (the settings
+/// answer's `show_why.others`): serve does act on show.others (want-others,
+/// CONTRACT.md §6), but the watcher's wide mode hasn't been checked on a
+/// real install (LW4), so the monitor doesn't offer it until then.
+pub const OTHERS_ON_LINUX: &str =
+    "Linux's watcher leaves other accounts out in the kernel; its wide mode, which sees them, isn't checked on a real install yet (`comet-core settings show others on` turns it on to try)";
 
 /// What a Show switch's true and false are, for a value that's neither.
 fn show_is(key: &str) -> &'static str {
@@ -380,11 +386,10 @@ impl Show {
     }
 
     /// Each switch's reason it can't act on `platform`, None when it can
-    /// (the settings answer's `show_why`): every switch acts on both systems
-    /// now (Linux's watcher has its wide copies for `others`, CONTRACT.md §6).
+    /// (the settings answer's `show_why`): today only `others` on Linux,
+    /// until its wide mode is checked on a real install.
     pub fn why(platform: Platform) -> Vec<(&'static str, Option<&'static str>)> {
-        let _ = platform;
-        SHOW_KEYS.into_iter().map(|k| (k, None)).collect()
+        SHOW_KEYS.into_iter().map(|k| (k, (k == "others" && platform == Platform::Linux).then_some(OTHERS_ON_LINUX))).collect()
     }
 }
 
@@ -1328,12 +1333,13 @@ mod tests {
         let e = Settings::change(&path, Platform::Mac, &Change::Show("values", false)).unwrap_err();
         assert!(e.message.contains("show is 3"), "{}", e.message);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\"show\": 3}");
-        // Every switch acts on both systems: Linux's watcher has its wide
-        // copies for others (CONTRACT.md §6).
+        // Why a switch can't act: only others, on Linux (its wide mode not
+        // checked on a real install yet).
         assert!(Show::why(Platform::Mac).iter().all(|(_, w)| w.is_none()));
         let linux = Show::why(Platform::Linux);
         assert_eq!(linux.iter().map(|w| w.0).collect::<Vec<_>>(), SHOW_KEYS);
-        assert!(linux.iter().all(|(_, w)| w.is_none()), "{linux:?}");
+        assert_eq!(linux.iter().filter(|w| w.1.is_some()).map(|w| w.0).collect::<Vec<_>>(), ["others"]);
+        assert_eq!(linux[4].1, Some(OTHERS_ON_LINUX));
     }
 
     #[test]
@@ -1709,7 +1715,8 @@ mod tests {
             let load = Settings::load_or_default(&path, Platform::Mac).unwrap_err();
             for (e, says) in [(change, change_says), (load, load_says)] {
                 assert!(e.message.contains(says), "{text}: {}", e.message);
-                assert_eq!(e.help.as_deref(), Some(format!("fix or remove {}", path.display()).as_str()), "{text}");
+                // `~/...` when the file is under the home (a TMPDIR there, as on the PC's test runs).
+                assert_eq!(e.help.as_deref(), Some(format!("fix or remove {}", shown(&path)).as_str()), "{text}");
                 assert_eq!(e.at.as_deref(), Some(path.display().to_string().as_str()));
             }
         }

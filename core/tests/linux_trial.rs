@@ -1,5 +1,5 @@
 //! comet-core on the Linux watcher's recording (tests/fixtures/linux-trial-*):
-//! the bpftrace trial's workload on the owner's PC (run 20261213-013740), its
+//! the bpftrace trial's workload on the owner's PC (run 20261212-200740), its
 //! workload's lines only, scrubbed to /home/owner (DESIGN.md §6, §11):
 //! - each of the 49 steps gives the events the Mac's eslogger would (bt.rs
 //!   reads the lines into the engine's events), and what the trial's probes

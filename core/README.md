@@ -153,8 +153,9 @@ open at once).
   (library reads drawn as dim rows) or false (counted, not drawn) at line 1 column 25`).
   `comet-core settings show KEY on|off` changes that key alone (off removes it, and `show` with
   its last key); every settings answer carries `"show": {six booleans}` and `"show_why": {six:
-  null|TEXT}` (null when the switch can act here: every switch acts on both systems now; on
-  Linux `others` asks for the watcher's wide copies, `want-others`). A change counts a new seq in
+  null|TEXT}` (null when the switch can act here; on Linux `others` says why not yet: its wide
+  mode isn't checked on a real install, so the monitor doesn't offer it, though serve acts on
+  it, asking for the watcher's wide copies with `want-others`). A change counts a new seq in
   every record (serve takes it within a second); doctor's settings line names each switch on.
   - `library` (Library reads): a library read is recorded as a read like any (its entry, its
     `who`, the circle's counts, trail and `at`), the entry flagged `"library": true` while every
@@ -586,34 +587,58 @@ tests run on either:
 
 - **Lines** (src/bt.rs): bpftrace's text lines, `N:BYTES` strings read by lengths (a path may
   hold a newline), become the same events eslogger's do. Lines before a `# comet` header are
-  skipped (bpftrace's warnings), a header starts a run (each CPU's SEQ again), `# h` beats map
-  the boot clock (T, START) to the wall clock: one clock for every pipe, so a process has one
-  start everywhere. Cut paths (no leading `/`, a walked `?…`) and pseudo files (`pipe:[123]`)
-  are counted, never matched to a space. A lost line shows as a gap in each CPU's SEQ, counted
-  in `missed`. The program of a process older than the watcher comes from `/proc/PID/exe`.
+  skipped (bpftrace's warnings), and bpftrace's ready marker (`__BPFTRACE_NOTIFY_PROBES_ATTACHED`,
+  whichever run's) is when a run's events became whole. A header starts a run (each CPU's SEQ
+  again). The boot clock (T, START) becomes the wall clock through one clock for every pipe:
+  live, each header and beat takes comet-core's own reading of CLOCK_BOOTTIME and the wall
+  clock (a replay, the `# h` beats' own); a reading 50 ms or more from the offset in effect at
+  its time is the clock set, which holds from past every boot time turned already, so a
+  process has one start everywhere (256 offsets at most). Cut paths (no leading `/`, 1,023
+  bytes, a walked `?…`) and pseudo files (`pipe:[123]`, an open of a deleted file) are counted,
+  never matched to a space; ` (deleted)` comes off other paths. A RENAME_EXCHANGE is both names
+  written. A lost line shows as a gap in each CPU's SEQ, counted in `missed`. The program of a
+  process older than the watcher comes from `/proc/PID/exe`.
 - **Pipes** (serve): a kind's pipe in `/run/comet` is opened only while it's wanted (opening one
   wakes its launcher: bpftrace compiles its script, ~4 s): `want-others` first (show.others),
   the read end, then `want-KIND` (`want-events` for the default kinds). Stopping removes the
   want file, then closes the read end, which ends bpftrace at its next write (SIGPIPE): no
-  `comet.stop`, no renewal. A read end is opened again only once systemd's MainPID of the old
-  run has changed, at most 5 times a minute; a run whose header's `wide` isn't show.others is
-  switched after 10 s. status's `kinds` say `wide` and what came (`lines`).
+  `comet.stop`, no renewal (one taken away is made again). A read end is opened again only once
+  systemd's MainPID of the old run has changed (one that can't be read is no answer: 3 s at
+  most), at most 5 times a minute; one that has beats but no header 3 s after its open went to
+  a run past its header and is closed again; a reader thread never waits to hand on a batch
+  once told to stop. A run whose header's `wide` isn't show.others is switched after 10 s
+  (`$COMET_WIDE_SWITCH_MS`), twice at most since show.others changed, then kept and said in
+  the kind's complaint; the time between a close and the next open while wanted is counted in
+  `missed_ms`. Only the serve holding the pipe lock touches `want-others`. status's `kinds`
+  say `wide` and what came (`lines`), on Linux only.
 - **The system's tree**: `/proc/PID/stat` in place of `ps`.
 - **doctor** (src/doctor_linux.rs): bpftrace, the kernel (BTF, lockdown, changed since the last
-  self-test), root's files against installed.sha256, `/run/comet` by lstat only, the `.err`
-  files, each kind's systemd units, the engine and its user service, and a live self-test:
-  doctor does each kind once in `~/.cache/comet-selftest.PID` while serve probes every
-  watcher (`{"op":"probe","kind":"all","pid":PID}`), and names any kind that didn't come.
-  Before the root paste it says so once and skips what depends on it.
+  self-test), root's files against installed.sha256, the folders above them (`/` to
+  `/usr/local/libexec`: root's, not writable by group or others), `/etc/fuse.conf`'s
+  `user_allow_other` (a FUSE mount on `user/` can hang systemd), `/run/comet` by lstat only
+  (doctor never opens a pipe), the `.err` files, each kind's systemd units (what they run from,
+  no drop-ins, IgnoreSIGPIPE=no; each systemctl answer within 5 s), the engine and its user
+  service, and a live self-test: doctor does each kind in `~/.cache/comet-selftest.PID` while
+  serve probes every watcher (`{"op":"probe","kind":"all","pid":PID}`); serve answers 3 s after
+  the last one's events became whole (20 s at most, `$COMET_SELFTEST_MS`), with each watcher's
+  `opened` and `ready_ms`, and doctor names what didn't come by watcher: one that didn't start,
+  or one that started and missed some (a kernel update may have inlined a function its probe
+  attaches to). Skipped while another serve holds the pipes. Before the root paste it says so
+  once and skips what depends on it.
 - **The engine as a user service**: `watch/linux/install-engine.sh` (no sudo) copies the build
   to `~/.local/libexec/comet/comet-core`, links `~/.local/bin/comet-core`, writes
-  `~/.config/systemd/user/comet.service` (comet.service.in) and enables and restarts it;
-  `--remove` undoes it. `comet-core status` prints serve's status.
+  `~/.config/systemd/user/comet.service` (comet.service.in: started again 10 s after it dies,
+  5 times in 2 minutes at most, so its watchers' units never reach their start limit) and
+  enables and restarts it; `--remove` undoes it. `comet-core status` prints serve's status.
 - **Tests**: `tests/linux_trial.rs` replays the bpftrace trial's workload
   (tests/fixtures/linux-trial-*: 101 processes, scrubbed to /home/owner) through the reader
   (the 49 steps' events) and the engine (answers/linux-trial.json), and measures the reader
   (`cargo test --release --test linux_trial the_reader -- --nocapture`); `serve_linux.rs` and
-  `doctor_linux.rs` run serve and doctor with COMET_WATCHER=bt on fakes.
+  `doctor_linux.rs` run serve and doctor with COMET_WATCHER=bt on fakes (on Linux with the real
+  boot clock, which serve reads itself); `install_linux.rs` runs install-engine.sh against a fake
+  systemctl (Linux only). `$COMET_WATCHER` is a test's, as `$COMET_RUN` is: a shell that has it
+  set runs serve and doctor with that watcher (the installed engine runs from its user service
+  or launch agent, which never has it).
 
 ## Replay
 

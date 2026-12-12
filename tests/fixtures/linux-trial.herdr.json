@@ -1,5 +1,5 @@
 {
-  "note": "Hand-written Herdr state for linux-trial-*.bt.gz (the bpftrace trial's workload on the Linux PC, run 20261213-013740, scrubbed): the made-up space trial, whose folder is the workload's project, and one terminal, t1, marked as Kiro's, whose shell is the workload script itself (2220345). The ids are made up.",
+  "note": "Hand-written Herdr state for linux-trial-*.bt.gz (the bpftrace trial's workload on the Linux PC, run 20261212-200740, scrubbed): the made-up space trial, whose folder is the workload's project, and one terminal, t1, marked as Kiro's, whose shell is the workload script itself (2220345). The ids are made up.",
   "herdr-app ls": {
     "spaces": [
       {

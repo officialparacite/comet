@@ -528,9 +528,11 @@ fn the_settings_answer_carries_the_show_switches() {
     for k in KEYS {
         let why = &s["show_why"][k];
         assert!(s["show_why"].as_object().unwrap().contains_key(k), "{k}");
-        // Every switch acts on both systems (Linux's watcher has its wide copies).
-        let _ = linux;
-        assert!(why.is_null(), "{k}: {why}");
+        // Only others can't act, on Linux (its wide mode not checked on a real install yet).
+        match (k, linux) {
+            ("others", true) => assert!(why.as_str().is_some_and(|w| w.contains("wide mode")), "{why}"),
+            _ => assert!(why.is_null(), "{k}: {why}"),
+        }
     }
     let mut on: Vec<&str> = Vec::new();
     for k in KEYS {
@@ -1146,8 +1148,9 @@ fn settings_are_never_written_in_the_current_folder() {
     std::fs::create_dir_all(&home).unwrap();
     let run = |vars: &[(&str, &Path)]| {
         let mut c = Command::new(BIN);
-        c.env("COMET_WATCHER", "eslogger");
         c.args(["settings", "rank", "recent"]).current_dir(&here).env_clear().stdin(Stdio::null());
+        // After env_clear, which would drop it: the Mac's watcher on either system.
+        c.env("COMET_WATCHER", "eslogger");
         for (k, v) in vars {
             c.env(k, v);
         }
