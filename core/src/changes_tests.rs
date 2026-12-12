@@ -1452,6 +1452,12 @@ fn e10c_changes_go_whole_exactly_when_they_would_be_no_smaller() {
     assert_eq!(s.base(Some(2), now), None, "2 gone of 2");
     let s = series_of(&[(&["a", "b", "c"], &[]), (&["a", "b", "c", "z", "w"], &[]), (&["a", "b", "c"], &[])]);
     assert_eq!(set_and_gone(&s.line(s.base(Some(1), now), 1)), (vec![], vec!["z".into(), "w".into()]), "2 gone of 3: changes");
+    // d left, came back and left again since picture 1 (a lock file made
+    // and deleted at every command): once in gone and once in the count:
+    // 0 set + 2 gone (d, e) = 2 of 3, changes.
+    let s = series_of(&[(&["a", "b", "c", "d", "e"], &[]), (&["a", "b", "c", "e"], &[]), (&["a", "b", "c", "d", "e"], &[]), (&["a", "b", "c"], &[])]);
+    assert_eq!(s.base(Some(1), now), Some(1), "d counted once");
+    assert_eq!(set_and_gone(&s.line(Some(1), 1)), (vec![], vec!["d".into(), "e".into()]), "d listed once");
 }
 
 #[test]
