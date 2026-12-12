@@ -296,8 +296,8 @@
  [
   "SH-49 procs not in the whole picture's order",
   "changes.js",
-  "    this.list = [...this.by.values()].sort(procOrder);",
-  "    this.list = [...this.by.values()];"
+  "    this.list = reorder ? [...this.by.values()].sort(procOrder) : this.list.map(e => this.by.get(e.id));",
+  "    this.list = reorder ? [...this.by.values()] : this.list.map(e => this.by.get(e.id));"
  ],
  [
   "SH-50 procs_n not checked",
@@ -334,5 +334,11 @@
   "changes.js",
   "    if (!ch || typeof ch !== \"object\" || !Array.isArray(ch.set) || !Array.isArray(ch.gone)) return \"its procs aren't {set, gone}\";",
   "    if (Array.isArray(ch)) ch = { set: ch, gone: [] };\n    if (!ch || typeof ch !== \"object\" || !Array.isArray(ch.set) || !Array.isArray(ch.gone)) return \"its procs aren't {set, gone}\";"
+ ],
+ [
+  "SH-56 a newcomer keeps the held order (no sort)",
+  "changes.js",
+  "      if (h === undefined || h.started !== x.started) reorder = true;",
+  "      if (h !== undefined && h.started !== x.started) reorder = true;"
  ]
 ]
