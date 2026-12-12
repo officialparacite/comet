@@ -13,9 +13,10 @@
 //! caller at that seq gets the same one (the 20 s wait running out too),
 //! only `places` following each caller's `--after`. Per entry it keeps the
 //! seq its sent form last changed and, per path that left, the seq of the
-//! first picture without it (a tombstone), for the window: the pictures of
-//! the last WINDOW_NS, the newest WINDOW_PICTURES at most, the newest one
-//! always (a quiet space's callers hold it). A base is a picture the series
+//! first picture without it (a tombstone), for the window: the newest
+//! picture always (a quiet space's callers hold it, however old), each one
+//! before it for WINDOW_NS after the next one replaced it, the newest
+//! WINDOW_PICTURES at most. A base is a picture the series
 //! built, exactly: a caller whose `--unfold` list changed had none of them
 //! (unless another caller had its new list then: the counts and the digest
 //! then say so, and it asks a whole picture).
@@ -25,9 +26,9 @@ use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
-/// The window a caller's picture is answered with changes in: made in the
-/// last 60 s, among the newest 600 pictures (10 a second at most: both
-/// bite at once).
+/// The window a caller's picture is answered with changes in: the newest,
+/// or replaced by the next one in the last 60 s, among the newest 600
+/// pictures (10 a second at most: both bite at once).
 pub const WINDOW_NS: i64 = 60 * NS_PER_S;
 pub const WINDOW_PICTURES: usize = 600;
 /// A series keeps at most this many tombstones (about 10 MB): past it the
@@ -106,8 +107,9 @@ struct Built {
 #[derive(Debug)]
 pub struct Series {
     pub key: Vec<String>,
-    /// The pictures it built (seq, when, ns), oldest first, within the
-    /// window: the pictures a changes answer can be from.
+    /// The pictures it built, oldest first, within the window: the
+    /// pictures a changes answer can be from. Each (seq, ns): when the next
+    /// one replaced it (the newest: when it was built).
     built: VecDeque<(u64, i64)>,
     tracks: [HashMap<Arc<str>, Track>; 2],
     /// (the seq it left at, list, path), in the order they left.
@@ -221,6 +223,13 @@ impl Series {
             let digest = lists.iter().enumerate().flat_map(|(l, list)| list.iter().map(move |(p, _, v)| digest_part(LETTERS[l], p, *v))).fold(0, |a, d| a ^ d);
             self.newest = Some(Built { seq, pic, lists, srcs, since, digest });
             return;
+        }
+        // The newest so far stops being the newest now: a picture's 60 s
+        // count from the moment the next one replaced it, so a quiet
+        // space's newest, which its monitors hold however old it is, is a
+        // base for a minute after the next seq too.
+        if let Some(b) = self.built.back_mut() {
+            b.1 = now;
         }
         self.built.push_back((seq, now));
         while self.built.len() > WINDOW_PICTURES || (self.built.len() > 1 && self.built[0].1 < now - WINDOW_NS) {

@@ -182,8 +182,9 @@ open at once).
   gives `["deep","ignored"]`.
 - **`next --changes`** (the socket's next with `"changes": true`): pictures of what changed. A
   caller that has picture SEQ of RUN asks `--after SEQ --run RUN --changes`; while serve still
-  knows SEQ (a picture of this record's series for the same `--unfold` folders, in any order,
-  made in the last 60 s and among the newest 600, or the newest), it answers kind `changes`:
+  knows SEQ (a picture of this record's series for the same `--unfold` folders, in any order:
+  the newest, however old, or one the next replaced in the last 60 s, among the newest 600), it
+  answers kind `changes`:
   every field of a picture as it would be for that caller (its `places` since SEQ), but `files`
   and `outside`, each `{"set": [ENTRY, ...], "gone": [PATH, ...]}` (`set`: every entry whose
   sent form differs from what picture SEQ sent or that it didn't send, whole, in the picture's

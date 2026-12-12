@@ -240,6 +240,52 @@ fn e10_entries_carry_no_score_and_folds_no_dots_so_a_read_changes_one_entry() {
     assert!(!c.contains(r#""score":"#) && !c.contains(r#""cells":"#));
 }
 
+// ---------------------------------------------------------------- E10b, item 1
+
+#[test]
+fn e10b_a_quiet_spaces_newest_picture_is_a_base_at_any_age_and_60_s_after_the_next() {
+    // A quiet space's newest picture, which its monitors hold while they
+    // wait out their 20 s, is a base however old it is. When the next seq
+    // comes five quiet minutes on, a caller holding it gets the changes
+    // (the one file read), not a whole picture, and it stays a base for
+    // 60 s after that: 59 s on the changes, 61 s on a whole picture, while
+    // the picture that replaced it still answers with changes.
+    let mut s = listed(&["src/a.rs", "src/b.rs", "src/c.rs"]);
+    let cat = family(&mut s, "cat");
+    s.open(10, &cat, "/w/p/src/a.rs", false);
+    let h0 = whole(&s.changes(100, None));
+    let mut t = 100;
+    for _ in 0..15 {
+        t += 20_000;
+        let c = parse(&s.changes(t, Some(h0.seq)));
+        assert_eq!((c["kind"].as_str(), c["seq"].as_u64(), c["files"]["set"].as_array().map(Vec::len)), (Some("changes"), Some(h0.seq), Some(0)), "quiet at {t} ms");
+    }
+    let set = |c: &str| -> Vec<String> { parse(c)["files"]["set"].as_array().unwrap().iter().map(|e| e["path"].as_str().unwrap().to_string()).collect() };
+    // Five minutes on, cat reads b.rs: its picture replaces h0's.
+    s.open(t + 10, &cat, "/w/p/src/b.rs", false);
+    let t1 = t + 100;
+    let c1 = s.changes(t1, Some(h0.seq));
+    assert_eq!(parse(&c1)["kind"], "changes", "after five quiet minutes: {}", &c1[..c1.len().min(200)]);
+    assert_eq!(set(&c1), ["src/b.rs"]);
+    let h1 = apply(&h0, &c1);
+    assert_eq!(h1, s.whole_for(t1, Some(h0.seq)));
+    // 59 s after that, c.rs read: h0 still a base.
+    s.open(t1 + 58_900, &cat, "/w/p/src/c.rs", false);
+    let c2 = s.changes(t1 + 59_000, Some(h0.seq));
+    assert_eq!(parse(&c2)["kind"], "changes", "59 s after it was replaced");
+    assert_eq!(apply(&h0, &c2), s.whole_for(t1 + 59_000, Some(h0.seq)));
+    // 61 s after, a.rs written: h0 is no base now; h1, replaced 2 s ago, is.
+    s.open(t1 + 60_900, &cat, "/w/p/src/a.rs", true);
+    let t3 = t1 + 61_000;
+    assert_eq!(parse(&s.changes(t3, Some(h0.seq)))["kind"], "picture", "61 s after it was replaced");
+    let c3 = s.changes(t3, Some(h1.seq));
+    assert_eq!(parse(&c3)["kind"], "changes");
+    let mut got = set(&c3);
+    got.sort();
+    assert_eq!(got, ["src/a.rs", "src/c.rs"]);
+    assert_eq!(apply(&h1, &c3), s.whole_for(t3, Some(h1.seq)));
+}
+
 // ---------------------------------------------------------------- E10, item 3
 
 /// A changes answer applied to `held` (as `apply`) is `cur`, checked
@@ -288,8 +334,9 @@ pub(crate) fn applies(held: &Held, line: &str, cur: &Held, cur_digest: &str) -> 
 
 /// Callers of `next --changes`, one at every picture of a series: each
 /// keeps the whole picture it got, and at every moment asks the changes
-/// after its own; one in the window (made in the last 60 s or the newest,
-/// among the newest 600) applies them and must get the whole picture of
+/// after its own; one in the window (the newest, or replaced by the next
+/// one in the last 60 s, among the newest 600) applies them and must get
+/// the whole picture of
 /// that moment exactly (`applies`; the one just before, and the oldest at
 /// every tenth moment, its places since its own picture too: `apply`), one
 /// out of it must get a whole picture. `all`: every caller asks at every
@@ -328,11 +375,15 @@ impl Callers {
         let dig = digest_of(&cur);
         let n = self.held.len();
         let everyone = self.moments.is_multiple_of(self.all);
-        let oldest = self.held.iter().position(|(_, at)| *at >= now - crate::changes::WINDOW_NS).unwrap_or(n);
-        for (i, (h, at)) in self.held.iter().enumerate() {
+        // When each picture stopped being the newest (the next one came;
+        // the last one now, if cur is newer): its 60 s count from there.
+        let held = &self.held;
+        let replaced = |i: usize| held.get(i + 1).map_or(now, |x| x.1);
+        let oldest = (0..n).position(|i| replaced(i) >= now - crate::changes::WINDOW_NS).unwrap_or(n);
+        for (i, (h, _)) in held.iter().enumerate() {
             let back = n - i;
             let newest = i + 1 == n && h.seq == cur.seq;
-            let inside = newest || (*at >= now - crate::changes::WINDOW_NS && back + usize::from(h.seq != cur.seq) <= crate::changes::WINDOW_PICTURES);
+            let inside = newest || (replaced(i) >= now - crate::changes::WINDOW_NS && back + usize::from(h.seq != cur.seq) <= crate::changes::WINDOW_PICTURES);
             if !(everyone || [1, 2, 5, 20].contains(&back) || i == oldest || (!inside && i + 1 == oldest)) {
                 continue;
             }
@@ -369,7 +420,8 @@ impl Callers {
         }
         // Callers long out of the window ask no more (one stays, to be
         // answered whole).
-        let old = self.held.iter().position(|(_, at)| *at >= now - crate::changes::WINDOW_NS - 5 * crate::time::NS_PER_S).unwrap_or(self.held.len());
+        let edge = now - crate::changes::WINDOW_NS - 5 * crate::time::NS_PER_S;
+        let old = (0..self.held.len()).position(|i| self.held.get(i + 1).map_or(now, |x| x.1) >= edge).unwrap_or(self.held.len());
         let cut = old.saturating_sub(1).max(self.held.len().saturating_sub(crate::changes::WINDOW_PICTURES + 2));
         self.held.drain(..cut);
     }
@@ -624,7 +676,8 @@ fn e10_every_caller_gets_the_whole_picture_as_the_35_minute_window_passes() {
         (T0 + 1, cat.clone(), What::Open { path: "/w/p/target/x/a.o".into(), write: false, node: Node::File }),
         (T0 + 2, cat, What::Open { path: "/Users/o/notes.txt".into(), write: false, node: Node::File }),
     ];
-    let steps: Vec<i64> = (-20..=20).map(|k| T0 + window + k * 100).collect();
+    // (and one 62 s past the edge: see the end)
+    let steps: Vec<i64> = (-20..=20).map(|k| T0 + window + k * 100).chain([T0 + window + 62_000]).collect();
     for &t in &steps {
         ev.push((t - 50, me.clone(), What::Open { path: "/w/p/README.md".into(), write: false, node: Node::File }));
     }
@@ -634,9 +687,11 @@ fn e10_every_caller_gets_the_whole_picture_as_the_35_minute_window_passes() {
     let last = &c.held.last().unwrap().0;
     assert!(first.lists[0]["src/a.rs"].contains(r#""did":"read""#) && first.lists[0].contains_key("target/x/a.o") && first.lists[1].contains_key("~/notes.txt"));
     assert!(!last.lists[0]["src/a.rs"].contains("did") && !last.lists[0].contains_key("target/x/a.o") && last.lists[1].is_empty(), "{:?}", last.lists);
-    // The picture of T0 + 0.1 s, 35 minutes before: out of the window, a
-    // whole picture every time it asks.
-    assert!(c.applied > 500 && c.old >= 40, "{} applied, {} whole", c.applied, c.old);
+    // The picture of T0 + 0.1 s was the newest for 35 minutes: a base for
+    // 60 s after the edge's first picture replaced it, so its caller applied
+    // the changes across the edge with the others (E10b); 62 s on it and the
+    // 39 replaced before the last 60 s get a whole picture.
+    assert!(c.applied > 500 && c.old == 40, "{} applied, {} whole", c.applied, c.old);
 }
 
 #[test]
