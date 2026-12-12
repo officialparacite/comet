@@ -14,17 +14,25 @@
 //! - `# h` heartbeats map the boot clock to the wall clock; other `# ` lines
 //!   are comments.
 //! - T and START are CLOCK_BOOTTIME nanoseconds: both become wall time
-//!   through the offset (wall − boot) of the run's header, kept in `Shared`
-//!   for every pipe of a serve. bpftrace's two readings of the clocks differ
-//!   by microseconds between runs, so an offset closer than STEP to the one
-//!   in use is the same clock; a farther one (the wall clock was set) holds
+//!   through an offset (wall − boot) kept in `Shared` for every pipe of a
+//!   serve. Live, each header and beat takes comet-core's own reading of the
+//!   two clocks (the same for every pipe, so a wall clock set shows at once,
+//!   whatever each bpftrace's own delta says); a replay takes the lines' own.
+//!   A reading is compared with the offset in effect at its own time (one
+//!   older than the newest offset is old news, a beat read late): closer than
+//!   STEP it's the same clock; a farther one (the wall clock was set) holds
 //!   from a boot time past every one turned into wall time so far. So one
 //!   process (its pid and START) has one start time in every pipe and run,
-//!   the key procs.rs knows it by.
+//!   the key procs.rs knows it by. At most EPOCHS offsets are kept.
 //! - Paths are bytes, read lossily (`not_utf8` counts the others). One from
-//!   path() that doesn't start with `/` is cut at the front or a pseudo file
-//!   (`pipe:[123]`), and a walked one starting with `?` is cut: counted,
-//!   never matched to a space.
+//!   path() that doesn't start with `/`, or is 1,023 bytes long (path()'s
+//!   most: a path cut at the front may start at a `/`), is cut or a pseudo
+//!   file (`pipe:[123]`), and a walked one starting with `?` is cut: counted,
+//!   never matched to a space. path()'s ` (deleted)` (a file deleted while
+//!   open) is taken off its name; an open of such a file (O_TMPFILE, a
+//!   reopen through /proc/PID/fd) names no file in a folder: counted as
+//!   pseudo. A RENAME_EXCHANGE swaps two names' contents: each given as
+//!   opened to write.
 //! - SEQ: a gap on a CPU is lines lost. A hole is counted once its CPU has
 //!   gone HOLES lines past it (or at the run's end), so a line that comes a
 //!   little late fills it instead. Each event gets a number of the reader's
@@ -50,6 +58,13 @@ const LONGEST: usize = 4096;
 
 /// A line that runs on this long without ending is dropped.
 const LONGEST_LINE: usize = 1 << 20;
+
+/// path()'s strings are at most this long (its buffer's 1,024 bytes): one
+/// this long was cut at the front (the trial's two cut paths were).
+const PATH_MOST: usize = 1023;
+
+/// What path() puts after the name of a file deleted while open.
+const DELETED: &str = " (deleted)";
 
 /// An offset this close to the one in use is the same clock (bpftrace reads
 /// the boot and wall clocks a few microseconds apart).
@@ -98,6 +113,11 @@ pub struct Counts {
     /// Time no run could see (boot ns): from a header to its first beat, and
     /// from a run's last line to the next run's header.
     pub missed_ns: u64,
+    /// Runs whose events became whole (the ready marker at its header, or
+    /// its first beat): serve's self-test says when each watcher attached.
+    pub attached: u64,
+    /// Renames that swapped two names (RENAME_EXCHANGE): each given as written.
+    pub exchanges: u64,
 }
 
 impl Counts {
@@ -119,6 +139,8 @@ impl Counts {
             args_cut: self.args_cut - before.args_cut,
             missed: self.missed - before.missed,
             missed_ns: self.missed_ns - before.missed_ns,
+            attached: self.attached - before.attached,
+            exchanges: self.exchanges - before.exchanges,
         }
     }
 
@@ -138,6 +160,8 @@ impl Counts {
         self.args_cut += o.args_cut;
         self.missed += o.missed;
         self.missed_ns += o.missed_ns;
+        self.attached += o.attached;
+        self.exchanges += o.exchanges;
     }
 }
 
@@ -158,6 +182,11 @@ pub struct Header {
 #[derive(Default)]
 pub struct Shared(Mutex<Inner>);
 
+/// The clock's offsets kept at most: a wall clock set this many times in one
+/// serve's life. Past it the oldest goes (the processes started before the
+/// second oldest then take its offset).
+const EPOCHS: usize = 256;
+
 #[derive(Default)]
 struct Inner {
     /// (from this boot time on, wall − boot), oldest first.
@@ -169,21 +198,36 @@ struct Inner {
 }
 
 impl Inner {
+    /// A reading of the clocks at boot time `from`: wall − boot was `off`.
+    /// It is compared with the offset in effect at its own time (a reading
+    /// older than the newest offset's start is old news: a beat read late),
+    /// and one farther than STEP from it (the wall clock was set) holds from
+    /// a boot time past every one turned already, so a process keeps the
+    /// start it was first given.
     fn offset(&mut self, from: i64, off: i64) {
-        match self.epochs.last() {
-            None => self.epochs.push((i64::MIN, off)),
-            Some(&(_, now)) if (off - now).abs() <= STEP => {}
-            Some(_) => {
-                let at = from.max(self.high.saturating_add(1));
-                self.epochs.push((at, off));
-            }
+        let Some(&(newest, _)) = self.epochs.last() else {
+            self.epochs.push((i64::MIN, off));
+            return;
+        };
+        if from < newest || (off - self.in_effect(from)).abs() <= STEP {
+            return;
         }
+        let at = from.max(self.high.saturating_add(1));
+        self.epochs.push((at, off));
+        if self.epochs.len() > EPOCHS {
+            self.epochs.remove(0);
+            self.epochs[0].0 = i64::MIN;
+        }
+    }
+
+    /// The offset for boot time `boot`.
+    fn in_effect(&self, boot: i64) -> i64 {
+        self.epochs.iter().rev().find(|e| e.0 <= boot).or(self.epochs.first()).map_or(0, |e| e.1)
     }
 
     fn wall(&mut self, boot: i64) -> i64 {
         self.high = self.high.max(boot);
-        let off = self.epochs.iter().rev().find(|e| e.0 <= boot).or(self.epochs.first()).map_or(0, |e| e.1);
-        boot.saturating_add(off)
+        boot.saturating_add(self.in_effect(boot))
     }
 
     fn keep(&mut self, key: (i32, i64), exe: String) {
@@ -260,6 +304,10 @@ pub struct Reader {
     pub ready: Option<i64>,
     /// The boot clock now (live; None in a replay, which has no marker's time).
     boot_now: Option<fn() -> i64>,
+    /// Live: comet-core's own reading of the boot and wall clocks, taken at
+    /// each header and beat in place of the line's own (None: a replay, or a
+    /// system without CLOCK_BOOTTIME).
+    clock: Option<fn() -> (i64, i64)>,
     pub counts: Counts,
     /// What was wrong first (no path in it).
     pub complaint: Option<String>,
@@ -414,28 +462,51 @@ fn field<'a>(words: &[&'a str], key: &str) -> Option<&'a str> {
 /// (CONTRACT.md §7.1).
 pub const READY: &[u8] = b"__BPFTRACE_NOTIFY_PROBES_ATTACHED";
 
+/// CLOCK_BOOTTIME now, nanoseconds.
+#[cfg(target_os = "linux")]
+fn boot_ns() -> i64 {
+    #[repr(C)]
+    struct Ts {
+        s: i64,
+        ns: i64,
+    }
+    extern "C" {
+        fn clock_gettime(clock: i32, ts: *mut Ts) -> i32;
+    }
+    const CLOCK_BOOTTIME: i32 = 7;
+    let mut ts = Ts { s: 0, ns: 0 };
+    // SAFETY: clock_gettime writes only the struct it's given.
+    if unsafe { clock_gettime(CLOCK_BOOTTIME, &mut ts) } != 0 {
+        return 0;
+    }
+    ts.s * NS_PER_S + ts.ns
+}
+
 /// CLOCK_BOOTTIME now, nanoseconds (Linux; None elsewhere).
 pub fn boot_clock() -> Option<fn() -> i64> {
     #[cfg(target_os = "linux")]
     {
-        fn now() -> i64 {
-            #[repr(C)]
-            struct Ts {
-                s: i64,
-                ns: i64,
-            }
-            extern "C" {
-                fn clock_gettime(clock: i32, ts: *mut Ts) -> i32;
-            }
-            const CLOCK_BOOTTIME: i32 = 7;
-            let mut ts = Ts { s: 0, ns: 0 };
-            // SAFETY: clock_gettime writes only the struct it's given.
-            if unsafe { clock_gettime(CLOCK_BOOTTIME, &mut ts) } != 0 {
-                return 0;
-            }
-            ts.s * NS_PER_S + ts.ns
-        }
-        Some(now)
+        Some(boot_ns)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        None
+    }
+}
+
+/// comet-core's own reading of the clocks (Linux; None elsewhere): the boot
+/// clock either side of the wall clock (pipes::now_ns, which tests can set),
+/// the middle of the two taken. Every pipe's reader takes the same, so a
+/// wall clock set shows at once, whatever each bpftrace's own delta says.
+pub fn own_clock() -> Option<fn() -> (i64, i64)> {
+    #[cfg(target_os = "linux")]
+    {
+        Some(|| {
+            let a = boot_ns();
+            let wall = crate::pipes::now_ns();
+            let b = boot_ns();
+            (a + (b - a) / 2, wall)
+        })
     }
     #[cfg(not(target_os = "linux"))]
     {
@@ -462,6 +533,7 @@ impl Reader {
             next: 1,
             ready: None,
             boot_now: if live { boot_clock() } else { None },
+            clock: if live { own_clock() } else { None },
             counts: Counts::default(),
             complaint: None,
         }
@@ -471,6 +543,24 @@ impl Reader {
     pub fn with_boot_clock(mut self, now: fn() -> i64) -> Reader {
         self.boot_now = Some(now);
         self
+    }
+
+    /// The boot and wall clocks read at each header and beat (tests: their own).
+    pub fn with_clock(mut self, now: fn() -> (i64, i64)) -> Reader {
+        self.clock = Some(now);
+        self
+    }
+
+    /// The clocks' reading a header or beat gives (boot time, wall − boot):
+    /// live, comet-core's own, else the line's.
+    fn reading(&self, boot: i64, wall: i64) -> (i64, i64) {
+        match self.clock {
+            Some(f) => {
+                let (b, w) = f();
+                (b, w - b)
+            }
+            None => (boot, wall - boot),
+        }
     }
 
     fn complain(&mut self, why: impl Into<String>) {
@@ -530,13 +620,22 @@ impl Reader {
             self.hash_line(&text, sh);
             return Some(n);
         }
+        if b[0] == b'_' {
+            // The ready marker, whichever run it's of (no event line starts
+            // with `_`): the next run's comes under the last one's header
+            // when a run ends while the read end stays open.
+            let m = READY.len();
+            if b.len() <= m && READY.starts_with(b) {
+                return None;
+            }
+            if b.len() > m && &b[..m] == READY && b[m] == b'\n' {
+                self.ready = self.boot_now.map(|f| f());
+                return Some(m + 1);
+            }
+        }
         if self.header.is_none() || !self.known {
             let n = to_eol()?;
-            if &b[..n - 1] == READY {
-                self.ready = self.boot_now.map(|f| f());
-            } else {
-                self.counts.skipped += 1;
-            }
+            self.counts.skipped += 1;
             return Some(n);
         }
         let mut c = Cur { b, i: 0 };
@@ -592,14 +691,17 @@ impl Reader {
                 self.complain(format!("the watcher's lines are of version {version}; this comet-core reads version {VERSION}: comet-core needs updating for it"));
                 return;
             }
-            sh.offset(boot, wall - boot);
+            let (from, off) = self.reading(boot, wall);
+            sh.offset(from, off);
             self.newest = Some(boot);
             // Read the probes' ready marker first: events are whole from its
-            // time on, and the first beat says nothing more.
+            // time on, and the first beat says nothing more. A marker from
+            // before this run's start is a run's that never printed its header.
             self.beat_seen = false;
-            if let Some(at) = self.ready.take() {
+            if let Some(at) = self.ready.take().filter(|&at| at >= boot) {
                 self.counts.missed_ns += (at - boot).max(0) as u64;
                 self.beat_seen = true;
+                self.counts.attached += 1;
             }
         } else if text.starts_with("# h ") {
             let boot = field(&words, "boot_ns").and_then(|v| v.parse::<i64>().ok());
@@ -614,12 +716,14 @@ impl Reader {
             }
             if !self.beat_seen {
                 self.beat_seen = true;
+                self.counts.attached += 1;
                 if let Some(h) = &self.header {
                     self.counts.missed_ns += (boot - h.boot_ns).max(0) as u64;
                 }
             }
             self.newest = Some(self.newest.map_or(boot, |n| n.max(boot)));
-            sh.offset(boot, wall - boot);
+            let (from, off) = self.reading(boot, wall);
+            sh.offset(from, off);
         } else if let Some(why) = text.strip_prefix("# comet-error ") {
             self.counts.comments += 1;
             self.complain(format!("the watcher says: {why}"));
@@ -640,11 +744,25 @@ impl Reader {
         }
     }
 
-    /// A path from path(): one not starting with `/` is cut or a pseudo
-    /// file (None, counted).
-    fn got_path(&mut self, s: &[u8]) -> Option<String> {
+    /// A path from path(): one not starting with `/`, or as long as path()
+    /// prints at most, is cut or a pseudo file (None, counted). ` (deleted)`
+    /// (a file deleted while open) is taken off; an open's is a pseudo file
+    /// (`open`: an O_TMPFILE file, or one reopened through /proc/PID/fd).
+    fn got_path(&mut self, s: &[u8], open: bool) -> Option<String> {
+        if s.len() >= PATH_MOST {
+            self.counts.cut += 1;
+            return None;
+        }
         if s.first() == Some(&b'/') {
-            return Some(self.text(s));
+            let path = self.text(s);
+            return match path.strip_suffix(DELETED) {
+                Some(_) if open => {
+                    self.counts.pseudo += 1;
+                    None
+                }
+                Some(p) => Some(p.to_string()),
+                None => Some(path),
+            };
         }
         let pseudo = s.iter().position(|&c| c == b':').is_some_and(|p| p > 0 && s[..p].iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_') && s.get(p + 1) == Some(&b'['));
         if pseudo {
@@ -853,7 +971,7 @@ impl Reader {
             Body::Open(flags, mode, p) => {
                 if flags & 16 != 0 {
                     self.counts.exec_opens += 1;
-                } else if let Some(path) = self.got_path(p) {
+                } else if let Some(path) = self.got_path(p, true) {
                     let node = node_of(mode);
                     if flags & 4 != 0 {
                         give(self, What::Create { path: path.clone(), node });
@@ -871,9 +989,16 @@ impl Reader {
                     give(self, What::Unlink { path, node: node_of(mode) });
                 }
             }
-            Body::Renamed(_flags, existed, from, to) => {
+            Body::Renamed(flags, existed, from, to) => {
                 if let (Some(from), Some(to)) = (self.walked(from), self.walked(to)) {
-                    give(self, What::Rename { from, to, existed: existed == 1, node: Node::Unknown });
+                    if flags & 2 != 0 {
+                        // RENAME_EXCHANGE: both names stay, each with the other's contents.
+                        self.counts.exchanges += 1;
+                        give(self, What::Open { path: from, write: true, node: Node::Unknown });
+                        give(self, What::Open { path: to, write: true, node: Node::Unknown });
+                    } else {
+                        give(self, What::Rename { from, to, existed: existed == 1, node: Node::Unknown });
+                    }
                 }
             }
             Body::Linked(from, to) => {
@@ -883,7 +1008,7 @@ impl Reader {
             }
             Body::Cut(p) => {
                 // From path() (truncate by path) or walked (ftruncate, O_TRUNC).
-                let path = if p.first() == Some(&b'?') { self.walked(p) } else { self.got_path(p) };
+                let path = if p.first() == Some(&b'?') { self.walked(p) } else { self.got_path(p, false) };
                 if let Some(path) = path {
                     give(self, What::Truncate { path, node: Node::Unknown });
                 }
@@ -929,22 +1054,18 @@ impl Reader {
                 give(self, What::Exit);
             }
             Body::Closed(changed, p) => {
-                if let Some(path) = self.got_path(p) {
-                    // A file deleted while open: path() says so after its name.
-                    let path = match path.strip_suffix(" (deleted)") {
-                        Some(p) => p.to_string(),
-                        None => path,
-                    };
+                // A file deleted while open: its name, path()'s ` (deleted)` off.
+                if let Some(path) = self.got_path(p, false) {
                     give(self, What::Close { path, modified: changed, node: Node::File });
                 }
             }
             Body::Listed(p) => {
-                if let Some(path) = self.got_path(p) {
+                if let Some(path) = self.got_path(p, false) {
                     give(self, What::Readdir { path });
                 }
             }
             Body::Looked(mode, p) => {
-                if let Some(path) = self.got_path(p) {
+                if let Some(path) = self.got_path(p, false) {
                     give(self, What::Stat { path, node: node_of(mode) });
                 }
             }
@@ -1247,5 +1368,190 @@ mod tests {
         b.feed(format!("{h3}{} 0\n{} 0\n", head('e', 0, 1, 7_000_000_100, 7), head('e', 0, 2, 7_000_000_200, 9)).as_bytes(), &mut eb);
         assert_eq!(eb[1].proc.start, ea[0].proc.start, "a process from before the step keeps its start");
         assert_eq!(eb[1].time, OFF + 3_600_000_000_000 + 7_000_000_100, "times after the step are on the new clock");
+    }
+
+    /// A wall time as bpftrace prints it (`%f%z`: microseconds, +0000).
+    fn wall_text(ns: i64) -> String {
+        let t = crate::time::fmt_ms(ns / 1_000_000);
+        format!("{}000+0000", &t[..t.len() - 1])
+    }
+
+    fn line(seq: u64, t: i64, start: i64) -> String {
+        format!("e 0 {seq} {t} 7 {start} 1 1000 1000 1000 4:bash 0\n")
+    }
+
+    #[test]
+    fn a_later_runs_ready_marker_on_the_same_pipe_is_its_start() {
+        // A run ends while the read end stays open: the next run's marker
+        // comes under the old header, then its own header (the review's R1).
+        let mut r = Reader::new(Shared::new(), false).with_boot_clock(|| 9_036_000_000);
+        let mut out = Vec::new();
+        let h2 = "# comet 1 kind=events uid=1000 wide=0 boot_ns=9000000000 wall=2026-12-13T01:37:44.000000+0100\n";
+        let t = format!("{H}{}__BPFTRACE_NOTIFY_PROBES_ATTACHED\n{h2}# h boot_ns=9900000000 wall=2026-12-13T01:37:44.900000+0100\n", line(1, 6_000_000_000, 4_000_000_000));
+        // In pieces: a marker cut between two reads waits for the rest.
+        for ch in t.as_bytes().chunks(5) {
+            r.feed(ch, &mut out);
+        }
+        assert_eq!((r.counts.bad, r.complaint.as_deref(), r.counts.runs), (0, None, 2));
+        // Between the runs (6 s to 9 s) and the second's 36 ms to its marker; not up to its beat.
+        assert_eq!(r.counts.missed_ns, 3_000_000_000 + 36_000_000);
+        assert_eq!(r.counts.attached, 1);
+        // A marker whose run never printed its header (bpftrace died after
+        // attaching) isn't the next run's.
+        let mut r = Reader::new(Shared::new(), false).with_boot_clock(|| 8_000_000_000);
+        r.feed(format!("__BPFTRACE_NOTIFY_PROBES_ATTACHED\n{h2}# h boot_ns=9900000000 wall=2026-12-13T01:37:44.900000+0100\n").as_bytes(), &mut out);
+        assert_eq!((r.counts.missed_ns, r.counts.skipped, r.counts.bad), (900_000_000, 0, 0), "up to its first beat");
+    }
+
+    #[test]
+    fn an_epoch_starts_past_every_boot_time_any_reader_converted() {
+        // The review's R2 (planted bug 4: a new offset from its header's boot time alone).
+        let sh = Shared::new();
+        let (mut a, mut b) = (Reader::new(sh.clone(), false), Reader::new(sh.clone(), false));
+        let (mut ea, mut eb) = (Vec::new(), Vec::new());
+        a.feed(format!("{H}{}", line(1, 10_000_000_000, 9_500_000_000)).as_bytes(), &mut ea);
+        // Another pipe's new run: its header (boot 7 s, before A's lines) says the wall clock was set an hour on.
+        b.feed(b"# comet 1 kind=close uid=1000 wide=0 boot_ns=7000000000 wall=2026-12-13T02:37:42.000000+0100\n", &mut eb);
+        a.feed(line(2, 10_100_000_000, 9_500_000_000).as_bytes(), &mut ea);
+        assert_eq!(ea[0].proc.start, ea[1].proc.start, "one process, one start");
+        assert_eq!(ea[1].time, OFF + 3_600_000_000_000 + 10_100_000_000, "a time past the step is on the new clock");
+    }
+
+    #[test]
+    fn a_beat_read_late_from_before_a_step_is_old_news() {
+        // The review's R3: the events pipe's beat after the step pushes the new
+        // offset, then the close pipe's beat from before it is read.
+        let sh = Shared::new();
+        let (mut a, mut b) = (Reader::new(sh.clone(), false), Reader::new(sh.clone(), false));
+        let (mut ea, mut eb) = (Vec::new(), Vec::new());
+        a.feed(H.as_bytes(), &mut ea);
+        b.feed(b"# comet 1 kind=close uid=1000 wide=0 boot_ns=5000000000 wall=2026-12-13T01:37:40.000000+0100\n", &mut eb);
+        a.feed(b"# h boot_ns=21000000000 wall=2026-12-13T02:37:56.000000+0100\n", &mut ea);
+        b.feed(b"# h boot_ns=20500000000 wall=2026-12-13T01:37:55.500000+0100\n", &mut eb);
+        a.feed(line(1, 22_000_000_000, 4_000_000_000).as_bytes(), &mut ea);
+        assert_eq!(ea[0].time - (22_000_000_000 + OFF), 3_600 * NS_PER_S, "after the step, on the new clock");
+        assert_eq!(sh.0.lock().unwrap().epochs.len(), 2);
+    }
+
+    #[test]
+    fn a_reading_within_50_ms_is_the_same_clock() {
+        // bpftrace's runs read the clocks microseconds apart: a beat 20 µs off
+        // moves nothing, whichever boot time it's from (planted bug 3).
+        let sh = Shared::new();
+        let mut a = Reader::new(sh.clone(), false);
+        let mut ea = Vec::new();
+        a.feed(format!("{H}# h boot_ns=6000000000 wall=2026-12-13T01:37:41.000020+0100\n{}", line(1, 6_500_000_000, 4_000_000_000)).as_bytes(), &mut ea);
+        assert_eq!(ea[0].time, OFF + 6_500_000_000);
+        // 60 ms off is the clock set (slewed past STEP): from past what was turned.
+        a.feed(format!("# h boot_ns=7000000000 wall=2026-12-13T01:37:42.060000+0100\n{}", line(2, 7_500_000_000, 4_000_000_000)).as_bytes(), &mut ea);
+        assert_eq!(ea[1].time, OFF + 60_000_000 + 7_500_000_000);
+        assert_eq!(ea[1].proc.start, ea[0].proc.start);
+    }
+
+    /// The test's own clocks for a live reader: boot and wall, set by the test.
+    static BOOT: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+    static WALL: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+    fn clocks() -> (i64, i64) {
+        use std::sync::atomic::Ordering::SeqCst;
+        (BOOT.load(SeqCst), WALL.load(SeqCst))
+    }
+
+    #[test]
+    fn live_every_pipe_takes_comet_cores_own_clock_and_two_runs_never_fight() {
+        use std::sync::atomic::Ordering::SeqCst;
+        // Two runs either side of a wall clock set an hour on: bpftrace keeps
+        // the delta it took at its start, so the old run's beats say the old
+        // clock and the new run's the new one, for as long as both live.
+        // Live, each reading is comet-core's own: one clock, nothing grows.
+        let sh = Shared::new();
+        let (mut a, mut b) = (Reader::new(sh.clone(), false).with_clock(clocks), Reader::new(sh.clone(), false).with_clock(clocks));
+        let (mut ea, mut eb) = (Vec::new(), Vec::new());
+        BOOT.store(5_000_000_000, SeqCst);
+        WALL.store(OFF + 5_000_000_000, SeqCst);
+        a.feed(format!("{H}{}", line(1, 5_500_000_000, 4_000_000_000)).as_bytes(), &mut ea);
+        // The clock set at boot 20 s; the next reading (a's beat at 21 s) sees it.
+        BOOT.store(21_000_000_000, SeqCst);
+        WALL.store(OFF + 3_600_000_000_000 + 21_000_000_000, SeqCst);
+        let hb = "# comet 1 kind=close uid=1000 wide=0 boot_ns=20800000000 wall=2026-12-13T02:37:55.800000+0100\n";
+        b.feed(hb.as_bytes(), &mut eb);
+        for i in 0..500i64 {
+            let t = 21_000_000_000 + i * NS_PER_S;
+            BOOT.store(t, SeqCst);
+            WALL.store(OFF + 3_600_000_000_000 + t, SeqCst);
+            // The old run's beat says the old clock, the new run's the new one.
+            a.feed(format!("# h boot_ns={t} wall={}\n", wall_text(OFF + t)).as_bytes(), &mut ea);
+            b.feed(format!("# h boot_ns={t} wall={}\n", wall_text(OFF + 3_600_000_000_000 + t)).as_bytes(), &mut eb);
+        }
+        a.feed(line(2, 600_000_000_000, 4_000_000_000).as_bytes(), &mut ea);
+        b.feed(line(1, 600_000_000_001, 4_000_000_000).as_bytes(), &mut eb);
+        assert_eq!(sh.0.lock().unwrap().epochs.len(), 2, "one step, one new offset");
+        assert_eq!(ea[1].time, OFF + 3_600_000_000_000 + 600_000_000_000);
+        assert_eq!(eb[0].time, ea[1].time + 1);
+        assert_eq!((ea[0].proc.start, ea[1].proc.start), (eb[0].proc.start, eb[0].proc.start), "one start");
+        assert_eq!(ea[0].time, OFF + 5_500_000_000, "before the step, the old clock");
+    }
+
+    #[test]
+    fn the_offsets_kept_are_bounded() {
+        // A replay of runs that disagree for good (each file read whole in a
+        // replay, so this is a test's own worst case): never more than EPOCHS.
+        let sh = Shared::new();
+        let (mut a, mut b) = (Reader::new(sh.clone(), false), Reader::new(sh.clone(), false));
+        let mut e = Vec::new();
+        a.feed(H.as_bytes(), &mut e);
+        b.feed(H.as_bytes(), &mut e);
+        for i in 1..2_000i64 {
+            let t = 5_000_000_000 + i * 500_000_000;
+            let (r, off) = if i % 2 == 0 { (&mut a, 0) } else { (&mut b, 3_600_000_000_000) };
+            r.feed(format!("# h boot_ns={t} wall={}\n", wall_text(OFF + off + t)).as_bytes(), &mut e);
+        }
+        assert_eq!(sh.0.lock().unwrap().epochs.len(), EPOCHS);
+    }
+
+    #[test]
+    fn a_path_as_long_as_path_prints_is_cut_whatever_its_first_byte() {
+        // The review's R4: a path cut at the front whose tail starts at a `/`.
+        let tail = format!("/{}", "y".repeat(1022));
+        let t = format!("{H}{} 1 100644 {}:{tail}\n{} 1 100644 {}:{}\n", head('o', 0, 1, 6_000_000_000, 7), tail.len(), head('o', 0, 2, 6_000_000_001, 7), 1022, &tail[..1022]);
+        let (ev, r) = read(t.as_bytes());
+        assert_eq!(ev.len(), 1, "1,022 bytes is a whole path");
+        assert_eq!(r.counts.cut, 1);
+    }
+
+    #[test]
+    fn deleted_is_taken_off_every_path_and_an_open_of_one_is_pseudo() {
+        // The review's R5: O_TMPFILE (glibc's tmpfile()) and an fstat of an unlinked open file.
+        let p = "/tmp/#1234 (deleted)";
+        let mut t = String::from(H);
+        t += &format!("{} 2 100600 {}\n", head('o', 0, 1, 6_000_000_000, 7), s(p.as_bytes()));
+        t += &format!("{} 100600 {}\n", head('S', 0, 2, 6_000_000_001, 7), s(p.as_bytes()));
+        t += &format!("{} {}\n", head('D', 0, 3, 6_000_000_002, 7), s(b"/d (deleted)"));
+        t += &format!("{} {}\n", head('t', 0, 4, 6_000_000_003, 7), s(p.as_bytes()));
+        let (ev, r) = read(t.as_bytes());
+        let what: Vec<What> = ev.iter().map(|e| e.what.clone()).collect();
+        assert_eq!(
+            what,
+            vec![
+                What::Stat { path: "/tmp/#1234".into(), node: Node::File },
+                What::Readdir { path: "/d".into() },
+                What::Truncate { path: "/tmp/#1234".into(), node: Node::Unknown },
+            ]
+        );
+        assert_eq!(r.counts.pseudo, 1, "the open names no file in a folder");
+    }
+
+    #[test]
+    fn an_exchange_is_both_names_written() {
+        // renameat2(RENAME_EXCHANGE): both names still there, each with the other's contents.
+        let t = format!("{H}{} 2 1 {} {}\n{} 3 1 {} {}\n", head('r', 0, 1, 6_000_000_000, 7), s(b"/a"), s(b"/b"), head('r', 0, 2, 6_000_000_001, 7), s(b"/a"), s(b"/b"));
+        let (ev, r) = read(t.as_bytes());
+        let what: Vec<What> = ev.iter().map(|e| e.what.clone()).collect();
+        assert_eq!(
+            what,
+            vec![What::Open { path: "/a".into(), write: true, node: Node::Unknown }, What::Open { path: "/b".into(), write: true, node: Node::Unknown }, What::Open { path: "/a".into(), write: true, node: Node::Unknown }, What::Open { path: "/b".into(), write: true, node: Node::Unknown }]
+        );
+        assert_eq!(r.counts.exchanges, 2);
+        let (ev, _) = read(format!("{H}{} 1 1 {} {}\n", head('r', 0, 1, 6_000_000_000, 7), s(b"/a"), s(b"/b")).as_bytes());
+        assert_eq!(ev[0].what, What::Rename { from: "/a".into(), to: "/b".into(), existed: true, node: Node::Unknown }, "NOREPLACE is a rename");
     }
 }
