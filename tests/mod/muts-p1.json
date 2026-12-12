@@ -58,5 +58,8 @@
 ["P1-56 (P1b item 3) the shown tab's dot red while its alerts aren't seen", "topbar.js", "} else if (t.here) { if (T.live)", "} else if (t.here && !(t.unseen > 0)) { if (T.live)"],
 ["P1-57 (P1b item 3) a tab not shown: no red dot for its alerts", "topbar.js", "else if (t.unseen > 0) slot = slot.child(div().id(`top-tab-dot:", "else if (false) slot = slot.child(div().id(`top-tab-dot:"],
 ["P1-58 (P1b item 3) a tab not shown: a red dot without alerts", "topbar.js", "else if (t.unseen > 0) slot = slot.child(div().id(`top-tab-dot:", "else if (t.unseen >= 0) slot = slot.child(div().id(`top-tab-dot:"],
-["P1-59 (P1b item 3) the shown tab's dot not FG", "topbar.js", ".size(TAB_DOT).rounded(TAB_DOT / 2).bg(FG)); }", ".size(TAB_DOT).rounded(TAB_DOT / 2).bg(WHITE)); }"]
+["P1-59 (P1b item 3) the shown tab's dot not FG", "topbar.js", ".size(TAB_DOT).rounded(TAB_DOT / 2).bg(FG)); }", ".size(TAB_DOT).rounded(TAB_DOT / 2).bg(WHITE)); }"],
+["FT-M2 a … row's click does nothing (from muts-ftop M2: p1.mjs kills it)", "main.js", "if (M.kind === \"overflow\") { it.run?.(cx); return; }", "if (M.kind === \"overflow\") { return; }"],
+["FT-M3 a … row says nothing (from muts-ftop M3: p1.mjs kills it)", "main.js", "if (M.kind === \"overflow\") return it.hint ? this.hintOf(it.hint) : null;", "if (M.kind === \"overflow\") return null;"],
+["FT-D2 the tree bar's tab ✕ never drawn (muts-ftop D2 on topbar.js: the old bar's code no longer runs)", "topbar.js", "    if (hot && t.close) {", "    if (false) {"]
 ]

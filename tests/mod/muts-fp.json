@@ -6,18 +6,6 @@
   "a path stays while its last touch is younger than the row life"
  ],
  [
-  "FP14 the row under the pointer kept as it was before the click",
-  "main.js",
-  "    this.relayout();\n    this.rowsHovered();\n",
-  "    this.relayout();\n"
- ],
- [
-  "FP15 rowsHovered re-points nothing",
-  "main.js",
-  "R.has(h.it?.key) ? { ...h, it: R.get(h.it.key) } : h",
-  "false ? { ...h, it: R.get(h.it.key) } : h"
- ],
- [
   "FP16 a ripple by the product again",
   "flowdraw.js",
   "const o = fade(\"proc\", r.by), going = age < RIPPLE_MS;",

@@ -398,3 +398,94 @@ if (on(7)) {
   noErrors(w);
   pass(`(7) Whole Mac's space keeps its own name in the tree's layout ("${m.L.spaces[0].name}"), its root row the pinned "/"`);
 }
+
+// ---- 8. the checks M6b found missing on live code (each list rerun on this build on the Cloud Desktop first): the top
+// bar's tabs (the shown one lit), another tab's ✕ (that space stopped, comet.open from comet-core's answer, the layout's
+// own kept), Whole Mac never a lost space; a click on an engine's fold, a row's "in <folder>", the Group row; the rows
+// drawn again once a pulse arrives; the row under the pointer re-pointed after a click
+const SP2 = { id: "sp2", index: 2, name: "beta", named: true, folder: `${HOME}/w/beta`, machine: null, branch: null, active: false, status: null, tabs: [{ id: "tab-b", index: 1, name: "1", active: true }] };
+if (on(8)) {
+  mod.main.forgetHistories?.();
+  const w = await world({ spaces: [SP, SP2], pics: [crowd(T0, 2, 0, 1)], history: 300, size: [1920, 1080], opened: ["sp", "sp2"], shared: { "comet.safety": false } });
+  await w.frame(5); await w.frame(400);
+  const m = w.monitor(), tab = id => w.byId(`top-tab:${id}`);
+  // (a) The shown tab lit (raised, its frame green), another plain.
+  assert(tab("sp") && tab("sp2"), `(two tabs: ${w.ids(x => x.startsWith("top-tab:"))})`);
+  assert(opv(tab("sp"), "bg") === LK.RAISED && opv(tab("sp"), "border_color") === LK.alpha(LK.GREEN, 0.8), `the shown tab lit: raised, its frame green (${opv(tab("sp"), "bg")}, ${opv(tab("sp"), "border_color")})`);
+  assert(opv(tab("sp2"), "bg") === LK.CLEAR && opv(tab("sp2"), "border_color") === LK.FRAME_STROKE, `another tab plain (${opv(tab("sp2"), "bg")}, ${opv(tab("sp2"), "border_color")})`);
+  // (b) Another tab's ✕: that space stopped (comet.open from comet-core's answer), the layout's own still shown.
+  assert(w.h.shared.get("comet.open")?.spaces?.some(s => s.id === "sp2"), "(comet.open lists beta)");
+  await w.hover("top-tab:sp2");
+  assert(w.byId("top-tab-x:sp2"), "(beta's ✕ under the pointer)");
+  await w.click("top-tab-x:sp2");
+  await w.frame(); await w.frame(20);
+  const open1 = w.h.shared.get("comet.open")?.spaces?.map(s => s.id) ?? [];
+  assert(!m.closed && m.space?.id === "sp" && m.pic, `another tab's ✕ leaves the layout's own space shown (${m.space?.id}, closed ${m.closed})`);
+  assert(!open1.includes("sp2") && open1.includes("sp"), `beta stopped: comet.open from comet-core's answer (${open1})`);
+  // (c) Whole Mac: comet-core's own space, never one Herdr lost.
+  const mac = m.nav.spaceOf("mac");
+  assert(mac?.id === "mac" && !mac.missing && mac.name === "Whole Mac", `Whole Mac's record its own, not a lost space (${JSON.stringify(mac)})`);
+  noErrors(w);
+  pass("(8a) the shown tab lit, another plain; another tab's ✕ stops that space (comet.open from comet-core's answer), the layout's own kept; Whole Mac never a lost space");
+}
+if (on(8)) {
+  const at = T0, deps = [];
+  for (let i = 0; i < 70; i++) deps.push([`target/debug/deps/lib${"abcdefghij"[i % 10]}${"klmnopqrst"[Math.floor(i / 10)]}.rlib`, "new", at - 3000 + i * 20]);
+  const pic = picOf(at, [proc("c1", "cargo", [...deps, ["src/a.rs", "read", at - 200]], { places: true })], [...deps.map(([p, k, t]) => file(p, [["c1", k, 1, t]])), file("src/a.rs", [["c1", "read", 1, at - 200]])]);
+  const w = await treeWorld({ pics: [pic], size: [1800, 1100] }), m = w.monitor(), opened = () => w.h.shared.get("comet.tree.open.sp") ?? {};
+  for (let k = 0; k < 200 && m.flow?.moving?.(m.flow.now); k++) await w.frame(16);
+  const pick = id => S.call(w.root, "event", cx => m.pick({ id }, cx, { click_count: 1 }));
+  // (b) A click on a folder the engine folded (busy: it can't open) leaves it as it is; one on a live folder opens or closes it.
+  const busy = m.L.rows.find(r => r.busy && r.kind === "dir");
+  assert(busy && !busy.canOpen, `(a busy fold: ${m.L.rows.filter(r => r.busy).map(r => r.key)})`);
+  pick(busy.id); await w.frame(20);
+  assert(!(busy.key in opened()), `a click on the engine's fold opens nothing (${JSON.stringify(opened())})`);
+  // (c) A file row's words name its folder; (FP) the row under the pointer re-pointed after a click, so its words name the
+  // next click.
+  const hint = r => m.rowHint(r);
+  assert(hint(m.L.row.get("src/a.rs")).text.includes(" \u00b7 in src"), `a row's words name its folder (${hint(m.L.row.get("src/a.rs")).text})`);
+  { const b = m.rowBox("src"); assert(b, "(src/'s row on screen)"); await w.pointAt({ x: b.x + 30, y: b.y + b.h / 2 }); await w.frame(5); }
+  const top = () => m.hovers.find(h => String(h.el) === "row:src")?.it;
+  assert(top()?.key === "src" && hint(top()).click === "close it", `(src/ under the pointer, open: ${top()?.key} ${top() && hint(top()).click}; ${m.hovers.map(h => h.el)})`);
+  // (In the click's own turn, as the hint line it draws then reads it.)
+  let now = null;
+  S.call(w.root, "event", cx => { m.pick({ id: "row:src" }, cx, { click_count: 1 }); const it = top(); now = [it === m.L.row.get("src"), it && hint(it).click]; });
+  assert(now[0] && now[1] === "open it", `after the click the row under the pointer is the new layout's at once: its words name the next click (${now})`);
+  await w.frame(20);
+  assert("src" in opened() && opened().src === false && m.L.row.get("src").closed, `(src/ closed by the click: ${JSON.stringify(opened())})`);
+  assert(top() === m.L.row.get("src") && hint(top()).click === "open it", `after the click the row under the pointer is the new layout's: its words name the next click (${top() === m.L.row.get("src")}, ${top() && hint(top()).click})`);
+  // (d) The Group row in Settings › Map writes comet.try.group, the map regrouped.
+  const SW = await import(modFile("settings")), g0 = SW.SettingsWindow.prototype.groupRow.call({});
+  assert(g0.id === "group" && g0.on === true, `(the Group row on: ${JSON.stringify([g0.id, g0.on])})`);
+  S.call(w.root, "event", cx => g0.act(cx)); await w.frame(20);
+  const g1 = SW.SettingsWindow.prototype.groupRow.call({});
+  assert(w.h.shared.get("comet.try")?.group === false && g1.on === false, `its click writes comet.try.group off (${JSON.stringify(w.h.shared.get("comet.try"))})`);
+  S.call(w.root, "event", cx => g1.act(cx)); await w.frame(20);
+  assert(w.h.shared.get("comet.try")?.group === true, "and on again");
+  noErrors(w);
+  pass("(8b) a click on the engine's fold opens nothing; a row's words name its folder; after a click the row under the pointer is the new layout's (\"open it\" once closed); the Group row writes comet.try.group");
+}
+if (on(8)) {
+  // (c) A row touched again: its light waits for its pulse (the ripple to it); once that has arrived the rows are drawn
+  // again (flowNext), the row lit.
+  const at = T0;
+  const P = (t, seq, did) => picOf(t, [proc("r1", "rg", [["src/a.rs", did, t - 5]], { places: true }), proc("c1", "cc", [["zz.txt", "read", at - 250]], { pid: 301, places: true })],
+    [file("src/a.rs", [["r1", did, 1, t - 5]]), file("zz.txt", [["c1", "read", 1, at - 250]])], { seq });
+  const w = await treeWorld({ pics: [P(at, 1, "read")] }), m = w.monitor();
+  for (let k = 0; k < 200 && (m.flow?.moving?.(m.flow.now) || m.flow?.lightWaits?.(m.flow.now)?.size); k++) await w.frame(16);
+  const shows = [], fr = m.flowRowsShow;
+  m.flowRowsShow = function (...a) { shows.push(w.h.clock); return fr.apply(this, a); };
+  w.core.push(P(m.now() + 10, 2, "write"));
+  let waited = false, arrived = null;
+  for (let k = 0; k < 150 && arrived === null; k++) {
+    await w.frame(8);
+    const on = m.flow.lightWaits(m.flow.now).has("src/a.rs");
+    if (on) { waited = true; shows.length = 0; } else if (waited) arrived = w.h.clock;
+  }
+  assert(waited && arrived !== null, `(src/a.rs's light waited for its pulse, then it arrived: ${waited}, ${arrived})`);
+  for (let k = 0; k < 3; k++) await w.frame(16);
+  assert(shows.length > 0, `once the pulse arrived the rows were drawn again (${shows.length} redraws after it)`);
+  m.flowRowsShow = fr;
+  noErrors(w);
+  pass(`(8c) a row's light waits for its pulse; once that has arrived the rows are drawn again (${shows.length} redraws)`);
+}

@@ -12,12 +12,6 @@
   "export const groupOf = t => true;"
  ],
  [
-  "F3 $TMPDIR before ~",
-  "tree.js",
-  "export const ROOTS = [\"\", \"~\", \"$TMPDIR\", \"/\"];",
-  "export const ROOTS = [\"\", \"$TMPDIR\", \"~\", \"/\"];"
- ],
- [
   "F13 the group's name keeps its numbers",
   "tree.js",
   "export const groupName = pat => `${String(pat).replace(/(#[-_.]?)+.*$/, \"\").replace(/[-_.]+$/, \"\")}-\\u2026`;",
@@ -28,23 +22,5 @@
   "tree.js",
   "replace(/\\d{9,}/g, \"\\u2026\")",
   "replace(/\\d{5,}/g, \"\\u2026\")"
- ],
- [
-  "F44 an engine's fold opens on a click",
-  "main.js",
-  "if (n < 2 && found.canOpen) this.toggleRow(found, cx);",
-  "if (n < 2) this.toggleRow(found, cx);"
- ],
- [
-  "F47 the hint without its folder",
-  "main.js",
-  "    if (up) parts.push(`in ${shown(up.name)}`);\n",
-  ""
- ],
- [
-  "F56 the Group row writes nothing",
-  "settings.js",
-  "act: _cx => setShared(TRY, { ...now, group: !on }) };",
-  "act: _cx => {} };"
  ]
 ]
