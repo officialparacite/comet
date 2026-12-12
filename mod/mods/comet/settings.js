@@ -52,7 +52,6 @@ export const TRY_ROWS = [
   ["wrappers", "Wrappers in the chain", "node, bun and sh that only run another program fold into its chain (off: each gets a comet)."],
   ["family", "Family dimming", "Hovering or picking a comet dims everything outside its family."],
   ["rest", "Idle agents rest", "An agent doing nothing rests in the strip left of the frame (off: it stays on its last file)."],
-  ["own", "Programs' own files as +N", "A program's own files (cargo's ~/.cargo, kiro's ~/.kiro) fold into a +N on its comet (off: they're boxes)."],
   // (UX1) comet.try.rings, a missing key on.
   ["rings", "Rings", "A thick ring in its comet's hue round every head, a little out from it, dim with a dim head; the one under the pointer brighter, the picked one's white (off: only the picked one's)."],
   // (U1) comet.try.glow, off at first (comets.js TRY_OFF): a missing key off. (G1) With every Trail width.
@@ -119,13 +118,13 @@ const reserved = name => name.toLowerCase() === "custom" || PRESETS.some(p => p.
 // The same values: every view setting and every Try switch.
 export const same = (p, c) => VIEW_ROWS.every(v => p.settings[v.field] === c.settings[v.field]) && TRY_KEYS.every(k => p.try[k] === c.try[k]) && widthOf(p.try) === widthOf(c.try);
 // ((CUR) Whether preset P holds the values C as the settings show them (Group numbered folders, Cable width (thin or
-// thick), Glow, Moving dots, the see-throughs, Tint, Programs' own files, Which comets win).
+// thick), Glow, Moving dots, the see-throughs, Tint, Which comets win). ((M8) Programs' own files went: they're tree rows.)
 // C: { settings, try, see, tint, group }.)
 const cableOf = t => widthOf(t) === "thick" ? "thick" : "thin";
 export function sameIn(p, c) {
   if (!(seesAlike(seesOf(p), seesOf(c)) && tintOf(p.tint) === tintOf(c.tint))) return false;
   return p.settings.rank === c.settings.rank && p.settings.grid_motion === c.settings.grid_motion && tryOn(p.try, "glow") === tryOn(c.try, "glow")
-    && tryOn(p.try, "own") === tryOn(c.try, "own") && cableOf(p.try) === cableOf(c.try) && (p.group !== false) === (c.group !== false);
+    && cableOf(p.try) === cableOf(c.try) && (p.group !== false) === (c.group !== false);
 }
 // A saved preset in words: how it differs from Default ((CUR) the words name what the settings show).
 const differs = p => {
@@ -135,8 +134,7 @@ const differs = p => {
   for (const v of VIEW_ROWS) if (p.settings[v.field] !== DEFAULTS[v.field]) d.push(`${v.title.toLowerCase()} ${v.options.find(o => o[0] === p.settings[v.field])?.[2]}`);
   // ((U1) Against each switch's own start: the glow is off at first, so a preset with it on says so.)
   for (const [k, title] of TRY_ROWS) if (k === "glow" && p.try[k] !== !TRY_OFF.includes(k)) d.push(`${title.toLowerCase()} ${p.try[k] ? "on" : "off"}`);
-  // ((CUR) Programs' own files shown, the cable thick.)
-  if (!tryOn(p.try, "own")) d.push("programs' own files shown");
+  // ((CUR) The cable thick.)
   if (cableOf(p.try) !== "thin") d.push("cable width thick");
   // ((CUR) Tint against its on, Group numbered folders too.)
   if (!tintOf(p.tint)) d.push("tint off");
@@ -401,8 +399,8 @@ export class SettingsWindow {
     return this.treeRows(rows);
   }
   // ((CUR, the owner's bar, contract.md Dec 11 2026 later) Settings › Map, curated: the Look menu's items in its order
-  // (Group numbered folders, Cable width, Glow, Moving dots, Rows and Panels see-through, Tint), then Programs' own files,
-  // Slide the view and Which comets win. Every either/or setting one choice row. ROWS: comet-core's rows (Moving dots,
+  // (Group numbered folders, Cable width, Glow, Moving dots, Rows and Panels see-through, Tint), then Which comets win
+  // ((M8) Programs' own files went: tree rows, as any; P1: no Slide the view). Every either/or setting one choice row. ROWS: comet-core's rows (Moving dots,
   // Which comets win and Slide the view taken from it); the rest made here.)
   treeRows(rows) {
     const by = id => rows.find(r => r.id === id);
@@ -410,7 +408,7 @@ export class SettingsWindow {
     // the window (row life and fold back replace them).)
     return [...this.round2Rows(), this.groupRow(), this.cableRow(), this.glowRow(), by("grid-motion"), ...SEE_ROWS.map(x => this.seeRow(x, true)), this.tintRow(true),
       // ((P1) Not Slide the view: it's the free map's, which tree mode doesn't have.)
-      this.ownRow(), by("rank")].filter(Boolean);
+      by("rank")].filter(Boolean);
   }
   // ((C2, round 2: contract.md "the tree from /") Row life (shared comet.rowlife, seconds: 10 at first; the stepper in the
   // tree's bottom-left corner is the same), Old rows fold to (comet.foldto: the top, 1, 2 or 3 levels; 1), History
@@ -459,12 +457,6 @@ export class SettingsWindow {
     return { id: "glow", title: "Glow", about: "A soft glow round each cable. The Look menu switches it too.", cost: "on, off \u00b7 off at first", note: null, type: "switch",
       options: [[true, "on", "on"], [false, "off", "off"]], at: on ? 0 : 1, value: on ? "on" : "off", on, can: true,
       set: (i, _cx) => { if ((i === 0) !== on) setShared(TRY, { ...now, glow: i === 0 }); }, act: _cx => setShared(TRY, { ...now, glow: !on }) };
-  }
-  // ((CUR) Programs' own files: fold (comet.try.own on, at first) or show.)
-  ownRow() {
-    const now = objOf(shared(TRY)), on = tryOn(now, "own");
-    return this.ownChoice("own", "Programs' own files", "A program's own files (cargo's ~/.cargo, kiro's ~/.kiro and its logs) fold into a +N on its row in the process Inspector, so the tree shows what it works on. Show: they're rows of the tree too. A sensitive file is never folded.",
-      [[true, "fold", "fold"], [false, "show", "show"]], on ? 0 : 1, "fold", x => { const t = objOf(shared(TRY)); if (tryOn(t, "own") !== x) setShared(TRY, { ...t, own: x }); });
   }
   groupRow() {
     const t = shared(TRY), now = t && typeof t === "object" ? t : {}, on = groupOf(now);

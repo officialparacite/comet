@@ -122,8 +122,8 @@
  [
   "R12 rings not a Try key",
   "comets.js",
-  "\"own\", \"glow\", \"rings\"];",
-  "\"own\", \"glow\"];"
+  "\"rest\", \"glow\", \"rings\"];",
+  "\"rest\", \"glow\"];"
  ],
  [
   "R13 no Rings row in the settings window",

@@ -47,7 +47,7 @@ async function settingsWin(w, overlay = "ov1") {
 const TREE_LOOK = ["group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "see-tint", "presets"];
 // ((C2, round 2: re-aimed) The round 2 rows first; the Map choice, Dead boxes and the ticks gone from the window. (B2-Xb)
 // Bursts, Travel speed and Trail fade gone with the travel.)
-const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text-pane", "group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "see-tint", "own", "rank"]; // ((P1) no "slide": the free map's, which tree mode doesn't have)
+const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text-pane", "group", "width", "glow", "grid-motion", "see-nodes", "see-panels", "see-tint", "rank"]; // ((P1) no "slide": the free map's, which tree mode doesn't have)
 
 // ---- the Look menu in tree mode: the owner's list in his order, Cable width thin | thick, the
 // ---- presets Default and Space; each click one write, shown at once; boxes mode keeps its own menu ------------------
@@ -115,10 +115,9 @@ const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text
   await W.click("settings-section-map");
   assert.deepEqual(W.rows(), TREE_MAP, `Settings › Map in tree mode (${W.rows()})`);
   const title = id => text(W.sid(`settings-row-${id}`));
-  for (const [id, words] of [["width", "Cable width"], ["see-nodes", "Rows see-through"], ["own", "Programs' own files"],
+  for (const [id, words] of [["width", "Cable width"], ["see-nodes", "Rows see-through"],
     ["rank", "Which comets win"]]) assert(title(id).startsWith(words), `${id}: ${title(id)}`);
-  assert(title("own").includes("fold at first"), "own files fold first");
-  for (const [id, opts] of [["width", ["thin", "thick"]], ["own", ["fold", "show"]], ["rank", ["busiest", "recent"]]]) assert.deepEqual(W.pills(id), opts, `${id}: one choice row (${W.pills(id)})`);
+  for (const [id, opts] of [["width", ["thin", "thick"]], ["rank", ["busiest", "recent"]]]) assert.deepEqual(W.pills(id), opts, `${id}: one choice row (${W.pills(id)})`);
   for (const id of ["group", "glow", "grid-motion", "see-tint"]) assert(W.sid(`settings-${id}`), `${id}: a switch`);
   assert(!W.sid("settings-row-slide") && !W.sid("settings-slide"), "(P1) no Slide the view in tree mode: the free map's");
   let k = w.h.sharedWrites.length;
@@ -136,17 +135,15 @@ const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text
   const VW = w.mod.view, byId = new Map(m.pic.procs.map(p => [p.id, p]));
   const own0 = new Set(m.pic.outside.filter(e => !e.sensitive && (e.who ?? []).some(x => byId.has(x[0]) && VW.ownedBy(e.path, VW.namesOf(byId.get(x[0]))))).map(e => e.path));
   const alive = p => m.L.rows.some(r => (r.members ?? []).includes(p)), ownRow = () => [...own0].filter(p => m.L.rowOf.has(p)).every(alive) && [...own0].some(alive);
-  assert(own0.size > 0 && ownRow(), `(the programs' own files are rows at first: ${own0.size} of them)`);
-  await W.click("settings-own-show");
-  assert(w.h.shared.get("comet.try")?.own === false && ownRow(), "show: still rows");
-  await W.click("settings-own-fold");
-  assert(w.h.shared.get("comet.try")?.own === true && ownRow(), "fold: still rows (round 2: none folded in tree mode)");
+  assert(own0.size > 0 && ownRow(), `(the programs' own files are rows: ${own0.size} of them)`);
+  // ((M8) Their "Programs' own files" row went (fold | show did nothing in tree mode, the only mode): no row, no switch.)
+  assert(!W.sid("settings-row-own") && !W.sid("settings-own-show") && !W.sid("settings-own-fold"), "no Programs' own files row");
   // ((C2, round 2: re-aimed) The ticks and Dead boxes left the window (Row life and Old rows fold to replace them:
   // c2.mjs); their rows' writes are obsolete in round 2.)
   assert(!W.sid("settings-ticks-start-more") && !W.sid("settings-row-dead"), "no ticks or Dead boxes rows in tree mode");
   await S.closeCopy(W.win);
   noErrors(w);
-  pass(`Settings › Map in tree mode: Watch and Map only; ${TREE_MAP.length} rows in the owner's order (the round 2 rows, the Look menu's, then Programs' own files fold | show, Slide the view, Which comets win; no Bursts, Travel speed or Trail fade); every either/or one choice row; each click one write, shown at once;`);
+  pass(`Settings › Map in tree mode: Watch and Map only; ${TREE_MAP.length} rows in the owner's order (the round 2 rows, the Look menu's, then Which comets win (no Programs' own files row: they're tree rows); no Bursts, Travel speed or Trail fade); every either/or one choice row; each click one write, shown at once;`);
 }
 
 // ---- the presets in the settings window, tree mode: Default and Space, carrying Tint and Group; Slide the view,
@@ -173,16 +170,16 @@ const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text
   assert.deepEqual([w.h.shared.get("comet.see.tint"), W.lit()], [false, ["settings-preset-custom"]], "Tint off: custom (presets carry Tint)");
   await W.click("settings-preset-space");
   assert.deepEqual([w.h.shared.get("comet.see.tint"), W.lit()], [true, ["settings-preset-space"]], "Space again: its Tint on, lit");
-  // (A Try switch the settings don't show changed (rings): still Space; one they show (own files) makes it custom.)
+  // (A Try switch the settings don't show changed (rings): still Space; one they show (Glow) makes it custom.)
   S.setShared("comet.try", { ...(w.h.shared.get("comet.try") ?? {}), rings: false });
   await W.draw(); await W.draw();
   assert.deepEqual(W.lit(), ["settings-preset-space"], "a switch the settings don't show: still Space");
-  await W.click("settings-own-show");
-  assert.deepEqual(W.lit(), ["settings-preset-custom"], "own files shown: custom");
+  await W.click("settings-row-glow");
+  assert.deepEqual(W.lit(), ["settings-preset-custom"], "Glow on: custom");
   await W.click("settings-row-group");
   await W.click("settings-preset-default");
   const t = w.h.shared.get("comet.try") ?? {};
-  assert(t.group !== false && t.own !== false && t.rings !== false && w.h.shared.get("comet.see.nodes") === 0, "Default: grouped, every Try switch as it comes, solid");
+  assert(t.group !== false && t.glow !== true && t.rings !== false && w.h.shared.get("comet.see.nodes") === 0, "Default: grouped, every Try switch as it comes, solid");
   const sent = w.core.calls.filter(x => x[0] === "settings" && x.length > 1).map(x => x[1]);
   assert(sent.length && sent.every(x => x === "rank" || x === "grid-motion"), `the presets sent only the settings shown (${sent})`);
   assert.deepEqual([W.lit(), w.h.shared.get("comet.map"), w.h.shared.get("comet.slide")], [["settings-preset-default"], undefined, false], "Default lit; Map and Slide the view as they were");

@@ -126,7 +126,8 @@ export class Filters {
   }
   // (main.js readSettings reads `comet-core settings`, as the copy first asks for a picture and again when shared
   // comet.settings.at changes, and hands the answer to took().)
-  // The visible set for PIC at NOW (view.js), the picked circle always in it; T the Try switches (comets.js tries).
+  // The visible set for PIC at NOW (view.js), the picked circle always in it; T the Try switches (comets.js tries: none
+  // narrows the set since own files are tree rows, M8).
   // (RX2) One pass of the search over the picture's texts, within rx.js's budget: a pattern past it is refused as too
   // slow for these command lines (rx.js keeps that: the bar red, the reason on the hint line, never kept in
   // comet.place), and the pass made again with the pattern the last visible set was made with (none once that set
@@ -147,7 +148,7 @@ export class Filters {
     // ((R2F-d) The tree's visible set: treevis.js's, from what changed since the picture before. ((M6b) The tree is the
     // only map since B2-X: view.js's visibleSet, afresh, was the boxes'.)
     const set = (find, ids) => treeVisible(pic, { now, find, ids, kinds: this.kinds, count, rank: this.settings.rank, pick,
-      whole: this.whole, ticks: this.ticks(), places: this.settings.places, own: T?.own !== false, track: this.m.tracked?.()?.terminal ?? null,
+      whole: this.whole, ticks: this.ticks(), places: this.settings.places, track: this.m.tracked?.()?.terminal ?? null,
       health: this.health, point: this.m.pointed?.() ?? null });
     const g0 = this.going;
     if (!tick && g0 && g0.find === this.good && g0.space === (this.m.space?.id ?? null) && this.lastPic === pic && pattern(this.good).ok) return this.kept(pic, set);

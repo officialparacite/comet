@@ -33,7 +33,7 @@
 ["P1-31 (item 4) the files head without live files", "chrome.js", "`${num(n)} live files`", "num(n)"],
 ["P1-32 (item 4) the process head a dot", "chrome.js", "HEAD_ICON = \"mods/comet/icons/head.svg\"", "HEAD_ICON = \"mods/comet/icons/eye.svg\""],
 ["P1-33 (item 4) the chips' boxes words in the tree", "filter.js", "their rows in the tree and the processes that did it", "their boxes, the trails through them and the processes that did it"],
-["P1-34 (item 4) Slide the view back in tree mode", "settings.js", "this.ownRow(), by(\"rank\")].filter(Boolean);", "this.ownRow(), by(\"slide\"), by(\"rank\")].filter(Boolean);"],
+["P1-34 (item 4) Slide the view back in tree mode", "settings.js", "      by(\"rank\")].filter(Boolean);", "      by(\"slide\"), by(\"rank\")].filter(Boolean);"],
 ["P1-35 (item 4) a group's ×N without separators", "treedraw.js", "if (r.group) return `${slashed(r)} \\u00d7${num(r.group)}`;", "if (r.group) return `${slashed(r)} \\u00d7${r.group}`;"],
 ["P1-36 (item 4) history's ×N without separators", "history.js", "(h.count > 1 ? ` \\u00d7${num(h.count)}` : \"\")", "(h.count > 1 ? ` \\u00d7${h.count}` : \"\")"],
 ["P1-37 (item 4) a gray row's +N without separators", "treedraw.js", "const label = `+${num(r.folded)}`, bw", "const label = `+${r.folded}`, bw"],

@@ -55,13 +55,14 @@ export function isRoot(pr, byId) {
 
 // The owner's "Try" section (Dec 10 2026, ~04:40): look choices still open, in shared comet.try (each a boolean,
 // a missing key on): wrappers (off: node, bun, sh get comets of their own), family (off: pointing or picking dims
-// nothing), rest (off: idle agents stay on their last file), own (part B2's: programs' own files folded).
+// nothing), rest (off: idle agents stay on their last file). ((M8) own (programs' own files folded) went: in tree mode
+// they're rows like any others (the owner's rule), and the switch did nothing there.)
 // (U1) glow: a soft glow round each cable (GLOW_O and HALO); the one switch off at first (TRY_OFF: on f2000 at fit it
 // took a new picture's render past 15 ms in Herdr's engine), on only once switched on.
 // (G1) Not a switch: comet.try.width, the Trail width (widthOf: thin or thick), in tries()'s `width`.
 // (UX1) rings: a thick ring round every comet's head in its hue (draw.js circleEl), on at first.
 // ((B2-X) The boxes' launch arcs, sizes by generation and lines from the Inspector went with boxes mode.)
-export const TRY = ["wrappers", "family", "rest", "own", "glow", "rings"];
+export const TRY = ["wrappers", "family", "rest", "glow", "rings"];
 export const TRY_OFF = ["glow"];
 /** Whether Try switch K is on in shared comet.try's value T: a missing key on, but TRY_OFF's off. */
 export const tryOn = (t, k) => { const v = t && typeof t === "object" ? t[k] : undefined; return TRY_OFF.includes(k) ? v === true : v !== false; };

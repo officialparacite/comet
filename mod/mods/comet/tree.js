@@ -18,8 +18,8 @@
 //   `busy {count, kinds, meter}`, deepest first, reopening below BUSY_OPEN; never `/`, a space's folder or its parents, a
 //   folder holding a sensitive file, one opened by hand. (M6: R2F-b's hover list shows a busy folder's rows; nothing
 //   opens one in place.)
-// - Programs' own files (view.js ownFiles, the `own` Try switch: V.folded) are no rows: they're the +N on their
-//   process's Inspector row. A sensitive file is never folded.
+// - Programs' own files are rows like any others (round 2: nothing is exempt; MD made it so, M8 took the `own` Try switch
+//   and its settings row away: they did nothing in tree mode).
 // - Group numbered folders (o.group, the `group` Try switch, on when absent): sibling folders whose names are the same
 //   once digit runs are replaced, 3 or more alive, share one row "prefix-…" ×N; ((FP) a click opens it as a folder's:
 //   O.open by the group's key, closed when absent). Digit runs of 9 or more in a shown name read "…".

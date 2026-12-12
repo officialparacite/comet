@@ -184,7 +184,6 @@ export const LOOK = [
   { id: "family", kind: "switch", try: "family", label: "Family dimming" },
   { id: "rest", kind: "switch", try: "rest", label: "Idle agents rest" },
   { id: "wrappers", kind: "switch", try: "wrappers", label: "Wrappers in the chain" },
-  { id: "own", kind: "switch", try: "own", label: "Programs' own files as +N" },
   { id: "presets", kind: "presets", label: "Presets" },
 ];
 // ((FT, the owner's bar, contract.md Dec 11 2026 later) The Look menu, in his order: Group numbered folders (the tree's
