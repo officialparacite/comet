@@ -220,6 +220,8 @@ const wheel = dy => async w => { const n = w.byId("map-scroll"); if (n) w.fire(n
 const viaCx = (w, fn) => S.call(w.root, "event", fn);
 const followTo = pick => async w => { const m = w.monitor(), k = pick(m); if (k != null) await viaCx(w, cx => m.followTo(k, cx)); };
 const reveal = pick => async w => { const m = w.monitor(), k = pick(m); if (k != null) await viaCx(w, cx => m.treeReveal(k, cx)); };
+// (A click on the list at X, Y (its press, then the click, as GPUI sends them): a row picked, or the pick cleared.)
+const clickAt = (x, y) => async w => { const n = w.byId("map-scroll"); if (!n) return; w.bubble(n, "on_mouse_down:left", { button: "left", click_count: 1, position: { x, y }, local_position: { x, y }, modifiers: {} }); w.bubble(n, "on_click", { click_count: 1, modifiers: {} }); };
 const lastRow = m => m.L?.rows?.at(-1)?.key ?? null, midRow = m => m.L?.rows?.[Math.floor((m.L?.rows?.length ?? 0) / 2)]?.key ?? null;
 const push = make => async w => { w.core.push(make(w.h.clock)); };
 const madeWorld = size => async () => {
@@ -304,6 +306,8 @@ const MADE = [
   { at: 4000, act: wheel(-420) }, { at: 4300, act: wheel(-420) }, { at: 5200, act: wheel(700) },
   { at: 7000, act: followTo(lastRow) }, { at: 8000, act: followTo(midRow) },
   { at: 9000, act: push(at => sceneC(at, 5)) },
+  // (The owner's wheel and a click picking a row in one turn: the rows drawn once for both, the pick with them.)
+  { at: 9600, act: async w => { await wheel(-90)(w); await clickAt(400, 330)(w); } },
   { at: 10600, act: reveal(lastRow) },
   { at: 12000, act: push(at => sceneB(at, 6, "undo", 30)) },
 ];
