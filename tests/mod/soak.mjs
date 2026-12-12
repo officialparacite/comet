@@ -693,6 +693,13 @@ if (on(15)) {
   const P = await import(modFile("point")), L = { rows: [], rowOf: new Map(), row: new Map() }, T = { L, pic: null, by: new Map(), of: new Map(), sens: new Set(), at: new Map(), own: new Map() };
   const lit = P.linked(L, null, { kind: "proc", ref: "rustc-0@1" }, T, { proc: id => H.proc(id, ["sp"]), file: () => null, touchers: () => [] }).paths;
   assert(lit.size === reach, `the history process lights ${lit.size} of its files (fd83063: ${HM.HIST_PATHS})`);
+  // (The paths past the files have a budget of their own: over a build of big processes, the oldest let go of theirs
+  // first, their rows kept; the rows as many as fd83063 kept.)
+  const HB = new History();
+  for (let sec = 0; sec <= 40; sec++) HB.take("sp", buildPic(sec), T0 + sec * 1000, opts);
+  const procs = [...HB.by.get("sp").procs.values()].sort((a, b) => a.ended - b.ended), held = procs.reduce((n, h) => n + (h.paths?.length ?? 0), 0);
+  const budget = HM.HIST_REACH_TOTAL ?? 6000;
+  assert(procs.length >= 10 && held <= budget && procs.at(-1).paths?.length === reach - HM.HIST_PATHS && !procs[0].paths, `the paths past the files within their budget (${held} of ${budget}), the oldest processes' let go first, ${procs.length} rows kept`);
   pass(`(CRASH2) pointing reaches a big process's files as far as f135b06 did: its newest ${HM.HIST_PATHS} as files, the rest to ${reach} as paths alone, both ways (a file lights the history process, the process its files)`);
 }
 

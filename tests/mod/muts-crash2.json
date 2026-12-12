@@ -47,5 +47,7 @@
  ["CR2-64 histories let go as the next build loads", "main.js", "const HISTORIES = new Map();", "const HISTORIES = (() => { const old = globalThis[\"comet.histories\"]; if (old instanceof Map) old.clear(); return new Map(); })();"],
  ["CR2-65 caches emptied as the next build loads", "build.js", "/** Cache M (a Map or a Set), kept for this build only: emptied when the next build takes over. */", "takeOver();\n/** Cache M (a Map or a Set), kept for this build only: emptied when the next build takes over. */"],
  ["CR2-66 polls let go as the next build loads", "polls.js", "const POLLS = new Map();\n", "const POLLS = new Map();\npollsTakeOver();\n"],
- ["CR2-67 the first Monitor doesn't take over", "main.js", "    takeOver();\n    this.pk = `comet-${++copies}`;", "    this.pk = `comet-${++copies}`;"]
+ ["CR2-67 the first Monitor doesn't take over", "main.js", "    takeOver();\n    this.pk = `comet-${++copies}`;", "    this.pk = `comet-${++copies}`;"],
+ ["CR2-68 the paths past the files over their budget", "history.js", "    if (reach > HIST_REACH_TOTAL) {", "    if (false) {"],
+ ["CR2-69 the newest processes' paths let go first", "history.js", "      all.sort((a, b) => a.ended - b.ended);\n      for (const h of all) { if (reach <= HIST_REACH_TOTAL) break;", "      all.sort((a, b) => b.ended - a.ended);\n      for (const h of all) { if (reach <= HIST_REACH_TOTAL) break;"]
 ]

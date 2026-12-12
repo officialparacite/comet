@@ -19,9 +19,10 @@ export const HISTORY_STEPS = [0, 10, 30, 60, 120, 300, 600, 1800], HISTORY_DEFAU
 export const HIST_PATHS = 600, HIST_PROCS = 1000, HIST_FILES = 2000, HIST_TOTAL = 6000;
 // ((CRASH2, the lead's call on the review's L10) Past its newest HIST_PATHS, a process keeps the paths alone (no file
 // objects) of its next files up to HIST_REACH in all, so pointing reaches as many of a big process's files as f135b06
-// did (its 2,000 file objects): a file on the tree lights the history process (touchers), the process its files. Each
-// counts half a path toward HIST_TOTAL (pathsOf).)
-export const HIST_REACH = 2000;
+// did (its 2,000 file objects): a file on the tree lights the history process (touchers), the process its files. They
+// have a budget of their own, HIST_REACH_TOTAL strings a view, the oldest processes' let go first (their rows stay,
+// reaching their newest HIST_PATHS then), so HIST_TOTAL and the rows it keeps are as fd83063's.)
+export const HIST_REACH = 2000, HIST_REACH_TOTAL = 6000;
 // The kinds a row shows, left to right (files.js FILES_KINDS).
 export const HIST_KINDS = ["read", "write", "new", "gone"];
 
@@ -124,9 +125,8 @@ export function procEntry(pr, end, byPath, life, color) {
   if (paths !== null) h.paths = paths;
   return h;
 }
-// ((CRASH2) A history process's paths toward HIST_TOTAL: its files, and its paths past them (HIST_REACH) at half (a string
-// each, no file object).)
-const pathsOf = h => h.files.length + Math.ceil((h.paths?.length ?? 0) / 2);
+// (A history process's paths toward HIST_TOTAL: its files.)
+const pathsOf = h => h.files.length;
 /** A history file: entry E last touched at LAST, its row's life out at MOVED; who touched it ([{id, k, n, at, name}],
  * oldest first), its kinds, its last toucher's colour (COLOR(id)), NAMES(id): a process's name. */
 export function fileEntry(e, last, moved, color, names) {
@@ -695,6 +695,16 @@ export class History {
         const [, m, k, n, w, h] = q.list[q.i++];
         this.jot(q.sid, w, h, undefined); m.delete(k); total -= n; q.n -= n; q.S.dropped[w]++;
       }
+      gone = true;
+    }
+    // ((CRASH2) The processes' paths past their files (HIST_REACH) within HIST_REACH_TOTAL: the oldest let go first.)
+    let reach = 0;
+    for (const S of this.by.values()) for (const h of S.procs.values()) if (h.paths) reach += h.paths.length;
+    if (reach > HIST_REACH_TOTAL) {
+      const all = [];
+      for (const S of this.by.values()) for (const h of S.procs.values()) if (h.paths) all.push(h);
+      all.sort((a, b) => a.ended - b.ended);
+      for (const h of all) { if (reach <= HIST_REACH_TOTAL) break; reach -= h.paths.length; delete h.paths; }
       gone = true;
     }
     if (gone) for (const S of this.by.values()) S.by = null;
