@@ -1482,3 +1482,41 @@ fn e10c_after_a_quiet_spell_past_the_35_minute_window_a_caller_gets_the_whole_pi
     assert_eq!(set_and_gone(&c3), (vec!["src/a.rs".to_string()], vec![]));
     assert_eq!(apply(&h2, &c3), s.whole_for(t + 300, Some(h2.seq)));
 }
+
+#[test]
+fn e10c_a_caller_whose_unfold_list_changed_at_an_unchanged_seq_gets_a_whole_picture() {
+    // (The review of E10b, its finding 2.) A plain caller holds the
+    // record's newest picture (target folded) and, the seq unchanged, asks
+    // with --unfold target: that series builds the seq in this very call, a
+    // picture no caller had, so the answer is a whole picture (before:
+    // changes against it, the counts and digest the target picture's),
+    // its places since the caller's picture as for any caller. Asked again
+    // with target, it holds that picture now: changes, nothing set.
+    let files = [".gitignore", "src/a.rs", "target/x/a.o", "target/x/b.o"];
+    let (_d, mut s) = crate::rules_tests::walked(&files, "/target/\n");
+    let cat = family(&mut s, "cat");
+    s.open(10, &cat, "/w/p/src/a.rs", false);
+    s.open(12, &cat, "/w/p/target/x/a.o", false);
+    let plain = whole(&s.changes(100, None));
+    assert!(plain.lists[0]["target"].contains(r#""folded":true"#), "{}", plain.lists[0]["target"]);
+    let target: Vec<String> = vec!["target".into()];
+    let sensitive = crate::settings::Places::new(&s.e.settings.sensitive, &s.e.home, &s.e.tmp);
+    for w in &mut s.e.watched {
+        w.unfold_now(&target, &sensitive, 100 * NS_PER_MS);
+    }
+    let ask = |s: &mut S, ms: i64, unfold: &[String], after: Option<u64>| -> String {
+        s.e.tick(ms * NS_PER_MS);
+        s.e.changes_line(0, ms * NS_PER_MS, unfold, after, None).unwrap()
+    };
+    // (unfold_now listed target's own entries: the record's seq moves on;
+    // the plain caller takes that picture first.)
+    let plain = whole(&ask(&mut s, 200, &[], None));
+    let a = ask(&mut s, 210, &target, Some(plain.seq));
+    assert_eq!(parse(&a)["seq"].as_u64(), Some(plain.seq), "the seq unchanged");
+    let opened = whole(&a);
+    assert!(!opened.lists[0]["target"].contains(r#""folded":true"#) && opened.lists[0].contains_key("target/x"), "{:?}", opened.lists[0].keys().collect::<Vec<_>>());
+    assert_eq!(held_circle(&opened, "cat")["places"], serde_json::json!([]), "places since the caller's picture");
+    let b = ask(&mut s, 220, &target, Some(plain.seq));
+    assert_eq!(set_and_gone(&b), (vec![], vec![]));
+    assert_eq!(apply(&opened, &b), whole(&whole_line(&s.e, 0, &target, Some(plain.seq))));
+}

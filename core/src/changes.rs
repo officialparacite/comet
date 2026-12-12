@@ -19,7 +19,8 @@
 //! WINDOW_PICTURES at most. A base is a picture the series
 //! built, exactly: a caller whose `--unfold` list changed had none of them
 //! (unless another caller had its new list then: the counts and the digest
-//! then say so, and it asks a whole picture). A caller gets changes only
+//! then say so, and it asks a whole picture; one built in the very call is
+//! never a base: engine.rs `changes_line`). A caller gets changes only
 //! when they're the smaller answer (fewer set and gone than the whole
 //! picture's entries).
 use crate::picture::{Picture, PlaceSrc};

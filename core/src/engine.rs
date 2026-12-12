@@ -1065,10 +1065,15 @@ impl Engine {
         };
         let s = &mut w.series[i];
         s.asked = now;
+        // A picture built in this call is one no caller had: a caller after
+        // its seq holds another series' picture (its --unfold list changed
+        // at an unchanged seq) and gets a whole one (the review of E10b,
+        // its finding 2).
+        let fresh = built.is_some();
         if let Some((pic, srcs)) = built {
             s.register(pic, srcs, since, now);
         }
-        let base = if same_run { s.base(seen, now) } else { None };
+        let base = if same_run && !(fresh && seen == Some(seq)) { s.base(seen, now) } else { None };
         Some(s.line(base, since))
     }
 }
