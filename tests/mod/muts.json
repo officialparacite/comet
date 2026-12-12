@@ -86,7 +86,7 @@
  [
   "next asked without --after",
   "main.js",
-  "      if (this.seq !== null && way !== \"whole\") args.push(\"--after\", String(this.seq));\n",
+  "      if (named.seq !== null && way !== \"whole\") args.push(\"--after\", String(named.seq));\n",
   ""
  ],
  [
@@ -500,8 +500,8 @@
  [
   "U3 asked at once without --after (FXJ: a call at once names its picture too)",
   "main.js",
-  "if (this.seq !== null && way !== \"whole\") args.push(",
-  "if (this.seq !== null && way !== \"whole\" && !this.asap) args.push("
+  "if (named.seq !== null && way !== \"whole\") args.push(",
+  "if (named.seq !== null && way !== \"whole\" && !this.asap) args.push("
  ],
  [
   "U4 a woken call taken as an answer",

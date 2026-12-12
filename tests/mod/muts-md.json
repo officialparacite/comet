@@ -74,8 +74,8 @@
  [
   "MD-12 changes asked for other folders taken",
   "changes.js",
-  "    if (ask !== this.ask) return \"asked for other folders",
-  "    if (false) return \"asked for other folders"
+  "    if (ask !== this.ask) return UNFOLD_MISFIT;",
+  "    if (false) return UNFOLD_MISFIT;"
  ],
  [
   "MD-13 a whole picture's same-v entry not the held object",
@@ -140,8 +140,8 @@
  [
   "MD-23 the whole picture after a misfit asked with --after",
   "main.js",
-  "      if (this.seq !== null && way !== \"whole\") args.push(\"--after\", String(this.seq));",
-  "      if (this.seq !== null) args.push(\"--after\", String(this.seq));"
+  "      if (named.seq !== null && way !== \"whole\") args.push(\"--after\", String(named.seq));",
+  "      if (named.seq !== null) args.push(\"--after\", String(named.seq));"
  ],
  [
   "MD-24 misfits never stop --changes",

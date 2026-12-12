@@ -260,7 +260,7 @@
  [
   "T2-46 index: rowOf keeps the paths that left",
   "tree.js",
-  "  if (patchOf) for (const p of gone) rowOf.delete(p);\n",
+  "  if (patchOf) for (const p of gone) if (rowOf.delete(p) && rlog !== null) rlog.push(p);\n",
   "\n"
  ],
  [
@@ -272,8 +272,8 @@
  [
   "T2-48 index: a busy row's paths never made again",
   "tree.js",
-  "n.mv === n.v && n.mm ? n.mm",
-  "n.mm ? n.mm"
+  "      if (ix.kept.size && (x.on0 !== x.on || (x.on && x.kd !== k1))) for (let a = x.n; a; a = a.up0) if (a.mb !== undefined) keptPatch(a, x, k1, w0);",
+  "      if (false) for (let a = x.n; a; a = a.up0) if (a.mb !== undefined) keptPatch(a, x, k1, w0);"
  ],
  [
   "T2-49 whole path: a gray folder's +N not counted",

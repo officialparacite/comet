@@ -98,8 +98,8 @@
  [
   "S2B-19 the log's entries out of the picture's order",
   "history.js",
-  "  if (list.length > 1) list.sort((a, b) => a.t.k - b.t.k);",
-  "  if (list.length > 1) list.sort((a, b) => b.t.k - a.t.k);"
+  "  const ord = list.length > 1 ? byPlace(list) : list;",
+  "  const ord = list.length > 1 ? byPlace(list).reverse() : list;"
  ],
  [
   "S2B-19b the entries on the tree not asked again from the log",

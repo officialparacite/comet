@@ -38,14 +38,14 @@
  [
   "MF3-20 the run never sent",
   "main.js",
-  "      if (this.seq !== null && this.run !== null && way !== \"whole\") args.push(\"--run\", String(this.run));\n",
+  "      if (named.seq !== null && named.run !== null && way !== \"whole\") args.push(\"--run\", String(named.run));\n",
   ""
  ],
  [
   "MF3-21 --run sent to an engine before E6",
   "main.js",
-  "if (this.seq !== null && this.run !== null && way !== \"whole\") args.push(\"--run\", String(this.run));",
-  "if (this.seq !== null && way !== \"whole\") args.push(\"--run\", String(this.run ?? 0));"
+  "if (named.seq !== null && named.run !== null && way !== \"whole\") args.push(\"--run\", String(named.run));",
+  "if (named.seq !== null && way !== \"whole\") args.push(\"--run\", String(named.run ?? 0));"
  ],
  [
   "MF3-22 the run not kept with the picture taken",

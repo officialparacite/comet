@@ -32,8 +32,8 @@
  [
   "FI5 each who row counted once",
   "files.js",
-  "n[w[1]] += Math.max(1, Number(w[2]) || 0);",
-  "n[w[1]] += 1;"
+  "if (k === \"read\") r += Math.max(1, Number(x[2]) || 0); else if (k === \"write\") w += Math.max(1, Number(x[2]) || 0); else if (k === \"new\") nw += Math.max(1, Number(x[2]) || 0);",
+  "if (k === \"read\") r += 1; else if (k === \"write\") w += 1; else if (k === \"new\") nw += 1;"
  ],
  [
   "FI6 a sensitive file in its toucher's colour",

@@ -1,0 +1,308 @@
+[
+ [
+  "comment only (must survive)",
+  "files.js",
+  "// (The layout's rowOf state the rows are made for: none for a held tree's layout (point.js heldTree: its own rowOf).)",
+  "// (The layout's rowOf state the rows are made for: none for a held tree's layout (point.js heldTree, its own rowOf).)"
+ ],
+ [
+  "S3-1 deltaRows on a held tree's layout",
+  "files.js",
+  "  if (!L.ix || L.held || !R || R.map !== L.rowOf ||",
+  "  if (!L.ix || !R ||"
+ ],
+ [
+  "S3-2 deltaRows without the rowLog's state checked",
+  "files.js",
+  "!C.out || C.lid == null || C.lid !== R.from || C.lix !== log.ix",
+  "!C.out || C.lix !== log.ix"
+ ],
+ [
+  "S3-3 the log's changed entries not looked at",
+  "files.js",
+  "  if (log.n !== C.ln) for (const t of log.changed) want(t.p);\n",
+  ""
+ ],
+ [
+  "S3-4 rowOf's changes not looked at",
+  "files.js",
+  "  for (const p of R.paths) want(p);\n",
+  ""
+ ],
+ [
+  "S3-5 a recoloured process's rows kept",
+  "files.js",
+  "  for (const [id, c] of hc) if (C.hc.get(id) !== c || !C.hc.has(id)) by(id);",
+  "  for (const [id, c] of hc) if (!C.hc.has(id)) by(id);"
+ ],
+ [
+  "S3-6 a process gone: its rows kept",
+  "files.js",
+  "  for (const id of C.hc.keys()) if (!hc.has(id)) by(id);\n",
+  ""
+ ],
+ [
+  "S3-7 an alert come: its row kept",
+  "files.js",
+  "  for (const p of alerts) if (!C.al.has(p)) want(p);\n",
+  ""
+ ],
+ [
+  "S3-8 an alert gone: its row kept",
+  "files.js",
+  "  for (const p of C.al) if (!alerts.has(p)) want(p);\n",
+  ""
+ ],
+ [
+  "S3-9 a row kept though its tree row changed",
+  "files.js",
+  "    if (w !== undefined && w.row.key === key && w.row.alert === alert && w.row.color === color && sameKc(w.row.kc, kc) && sameEntry(w.e, e)) continue;\n    // (A path's words",
+  "    if (w !== undefined && w.row.alert === alert && w.row.color === color && sameKc(w.row.kc, kc) && sameEntry(w.e, e)) continue;\n    // (A path's words"
+ ],
+ [
+  "S3-10 a new path's name not grouped",
+  "files.js",
+  "name = WORDS_ODD.test(view) ? (group ? shortDigits(shown(view)) : shown(view)) : view;",
+  "name = WORDS_ODD.test(view) ? shown(view) : view;"
+ ],
+ [
+  "S3-11 the words test missing the ellipsis",
+  "files.js",
+  "const WORDS_ODD = /[\\u0000-\\u001f\\u007f\\u2026]|\\d{9}/;",
+  "const WORDS_ODD = /[\\u0000-\\u001f\\u007f]|\\d{9}/;"
+ ],
+ [
+  "S3-12 a spliced row put one place late",
+  "files.js",
+  "    for (const r of made) a.splice(placeIn(a, r), 0, r);",
+  "    for (const r of made) a.splice(placeIn(a, r) + 1, 0, r);"
+ ],
+ [
+  "S3-13 the merge loses the last new rows",
+  "files.js",
+  "  while (j < made.length) a[k++] = made[j++];\n  a.length = k;",
+  "  a.length = k;"
+ ],
+ [
+  "S3-14 the colour index not made again after another way",
+  "files.js",
+  "  if (!C.dep || C.depOut !== C.out || C.depN > 4 * C.rows.size + 1000) depMake(C);",
+  "  if (!C.dep) depMake(C);"
+ ],
+ [
+  "S3-15 a made row's processes not indexed",
+  "files.js",
+  "    rows.set(p, { row, e });\n    depAdd(C, p, e);",
+  "    rows.set(p, { row, e });"
+ ],
+ [
+  "S3-16 a held tree's rows given the tree's state",
+  "files.js",
+  "const stateOf = L => L && !L.held && (L.rowLog == null || L.rowLog.map === L.rowOf) ? L.lid ?? null : null;",
+  "const stateOf = L => L ? L.lid ?? null : null;"
+ ],
+ [
+  "S3-17 a row let go stays in the order",
+  "files.js",
+  "    if (t === undefined || noRow(t.e, p, alerts)) { if (w !== undefined) { rows.delete(p); gone.push(w.row); } continue; }",
+  "    if (t === undefined || noRow(t.e, p, alerts)) { if (w !== undefined) rows.delete(p); continue; }"
+ ],
+ [
+  "S3-18 kindsOf: a write counted as a read",
+  "files.js",
+  "else if (k === \"write\") w += Math.max(1, Number(x[2]) || 0);",
+  "else if (k === \"write\") r += Math.max(1, Number(x[2]) || 0);"
+ ],
+ [
+  "S3-19 kindsOf: did read with who rows",
+  "files.js",
+  "  if (!who || !who.length) { const d = e?.did;",
+  "  if (!who || who.length < 2) { const d = e?.did;"
+ ],
+ [
+  "S3-20 rowLog: a path let go not logged",
+  "tree.js",
+  "  if (patchOf) for (const p of gone) if (rowOf.delete(p) && rlog !== null) rlog.push(p);",
+  "  if (patchOf) for (const p of gone) rowOf.delete(p);"
+ ],
+ [
+  "S3-21 rowLog: a path set to another row not logged",
+  "tree.js",
+  "else for (const p of r.members) if (rowOf.get(p) !== r.key) { rowOf.set(p, r.key); rlog.push(p); } }",
+  "else for (const p of r.members) if (rowOf.get(p) !== r.key) rowOf.set(p, r.key); }"
+ ],
+ [
+  "S3-22 rowOf patched from any layout before",
+  "tree.js",
+  "  const patchOf = Boolean(IX && oldRow && B.rowOf instanceof Map && IX.lay === B.lid);",
+  "  const patchOf = Boolean(IX && oldRow && B.rowOf instanceof Map);"
+ ],
+ [
+  "S3-23 the index's last layout not kept",
+  "tree.js",
+  "  if (ix) { ix.lay = L.lid; for (const n of ix.kept)",
+  "  if (ix) { for (const n of ix.kept)"
+ ],
+ [
+  "S3-24 keptPatch: a path gone left in the list",
+  "tree.js",
+  "    if (i !== undefined) { const last = a.mb.pop(); if (last !== p) { a.mb[i] = last; a.mi.set(last, i); } a.mi.delete(p); }",
+  "    if (i !== undefined) a.mi.delete(p);"
+ ],
+ [
+  "S3-25 keptPatch: a kind change ignored",
+  "tree.js",
+  "  else if (x.on && x.kd !== k1) { mk[x.kd] = (mk[x.kd] ?? 0) - 1; mk[k1] = (mk[k1] ?? 0) + 1; }\n",
+  ""
+ ],
+ [
+  "S3-26 keptPatch: the drawn list changed in place",
+  "tree.js",
+  "  if (a.mw !== w0) { a.mf = a.mb; a.mb = a.mb.slice(); a.ma = []; a.mw = w0; }",
+  "  if (a.mw !== w0) { a.mf = a.mb; a.ma = []; a.mw = w0; }"
+ ],
+ [
+  "S3-27 a record's kind not kept",
+  "tree.js",
+  "      if (ix.kept.size && (x.on0 !== x.on || (x.on && x.kd !== k1))) for (let a = x.n; a; a = a.up0) if (a.mb !== undefined) keptPatch(a, x, k1, w0);\n      x.kd = k1;",
+  "      if (ix.kept.size && (x.on0 !== x.on || (x.on && x.kd !== k1))) for (let a = x.n; a; a = a.up0) if (a.mb !== undefined) keptPatch(a, x, k1, w0);"
+ ],
+ [
+  "S3-28 keptOf: kinds not counted",
+  "tree.js",
+  "mi.set(p, mb.length); mb.push(p); x.kd = k; mk[k] = (mk[k] ?? 0) + 1; }",
+  "mi.set(p, mb.length); mb.push(p); x.kd = k; }"
+ ],
+ [
+  "S3-29 the kept-list shortcut's paths not logged",
+  "tree.js",
+  "    if (kn !== null) { for (const p of kn.ma) if (rowOf.get(p) !== r.key) { rowOf.set(p, r.key); if (rlog !== null) rlog.push(p); } }",
+  "    if (kn !== null) { for (const p of kn.ma) if (rowOf.get(p) !== r.key) rowOf.set(p, r.key); }"
+ ],
+ [
+  "S3-30 a touch's kind change not marked",
+  "tree.js",
+  "    const touch = (x, t) => {\n      mark(x);",
+  "    const touch = (x, t) => {"
+ ],
+ [
+  "S3-31 the kept-list shortcut without the list before",
+  "tree.js",
+  "d.node?.mb === f.members && d.node.mw === mw && r.members === d.node.mf ? d.node : null;",
+  "d.node?.mb === f.members && d.node.mw === mw ? d.node : null;"
+ ],
+ [
+  "S3-32 a busy row's kinds from a stale list",
+  "tree.js",
+  "  const kindsOf = n => !ix ? kindsIn(n) : keptKinds(keptOf(ix, n, mw).mk);",
+  "  const kindsOf = n => !ix ? kindsIn(n) : keptKinds(n.mk ?? keptOf(ix, n, mw).mk);"
+ ],
+ [
+  "S3-40 asks name the drawn picture while the Book's is staged",
+  "main.js",
+  "    if (!this.noChanges && B?.holds && St && !St.relay && !St.dead && St.pic && Number(St.pic.seq) === B.seq",
+  "    if (false && !this.noChanges && B?.holds && St && !St.relay && !St.dead && St.pic && Number(St.pic.seq) === B.seq"
+ ],
+ [
+  "S3-41 an --unfold misfit counted",
+  "main.js",
+  "        if (B.why !== UNFOLD_MISFIT) this.changesMisfits = (this.changesMisfits ?? 0) + 1;",
+  "        this.changesMisfits = (this.changesMisfits ?? 0) + 1;"
+ ],
+ [
+  "S3-42 the gray filter skipped with gray rows",
+  "main.js",
+  "    const out = gray === null ? all : all.filter(r => !gray.has(r.key));",
+  "    const out = all;"
+ ],
+ [
+  "S3-43 a history copy kept though its alert changed",
+  "main.js",
+  "      if (v === undefined || v.alert !== h.alert || v.space !== h.space) { v = { ...h, view: this.pathView(h.path, h.space) }; if (mine) M.by.set(h, v); }",
+  "      if (v === undefined || v.space !== h.space) { v = { ...h, view: this.pathView(h.path, h.space) }; if (mine) M.by.set(h, v); }"
+ ],
+ [
+  "S3-44 the history copies kept for another answer",
+  "main.js",
+  "    if (M.src === rows) return M.out;\n    const out = new Array(rows.length);",
+  "    if (M.src !== null) return M.out;\n    const out = new Array(rows.length);"
+ ],
+ [
+  "S3-45 the files rows' gray filter kept for another layout",
+  "main.js",
+  "    if (M && M.all === all && M.L === L) return M.out;",
+  "    if (M && M.all === all) return M.out;"
+ ],
+ [
+  "S3-50 History.rows kept after a change",
+  "history.js",
+  "    if (m !== undefined && m.rev === this.rev) return m.out;",
+  "    if (m !== undefined) return m.out;"
+ ],
+ [
+  "S3-51 an ended process not journaled",
+  "history.js",
+  "      this.jot(space, \"procs\", was, h);\n",
+  ""
+ ],
+ [
+  "S3-52 a file back on the tree not journaled",
+  "history.js",
+  "      if (moved > now || alv) { if (was) { this.jot(space, \"files\", was, undefined); S.files.delete(p);",
+  "      if (moved > now || alv) { if (was) { S.files.delete(p);"
+ ],
+ [
+  "S3-53 a file set below the line not journaled",
+  "history.js",
+  "      this.jot(space, \"files\", was, h);\n      fileSet(S, p, h);",
+  "      fileSet(S, p, h);"
+ ],
+ [
+  "S3-54 a file aged out not journaled",
+  "history.js",
+  "if (!h.alert && now - h.moved >= keep) { this.jot(sid, \"files\", h, undefined); S.files.delete(p);",
+  "if (!h.alert && now - h.moved >= keep) { S.files.delete(p);"
+ ],
+ [
+  "S3-55 a cap's drop not journaled",
+  "history.js",
+  "{ this.jot(sid, w, h, undefined); m.delete(k); }",
+  "{ m.delete(k); }"
+ ],
+ [
+  "S3-56 a clear keeps the journal",
+  "history.js",
+  "    this.jotAll();\n    for (const s of spaces ?? []) {",
+  "    for (const s of spaces ?? []) {"
+ ],
+ [
+  "S3-57 a patched entry's space not set",
+  "history.js",
+  "    if (h.space !== id) Object.assign(h, { space: id });\n    const i = place(out, h);",
+  "    const i = place(out, h);"
+ ],
+ [
+  "S3-58 a twin patched in",
+  "history.js",
+  "    if (i < out.length && rel(out[i], h) === 0) return null;\n",
+  ""
+ ],
+ [
+  "S3-59 a run of one time left unsorted",
+  "history.js",
+  "      run.sort(cmp);\n      for (let q = 0; q < run.length; q++) s[i + q] = run[q];",
+  "      for (let q = 0; q < run.length; q++) s[i + q] = run[q];"
+ ],
+ [
+  "S3-60 an entry let go stays in the patched order",
+  "history.js",
+  "  for (const h of del) { let i = place(out, h); if (out[i] !== h) i = out.indexOf(h); if (i >= 0) out.splice(i, 1); }",
+  "  for (const h of del) { const i = place(out, h); if (out[i] === h) out.splice(i + 1, 1); }"
+ ],
+ [
+  "S3-61 an age older than the keys allow sorted by them",
+  "history.js",
+  "  if (hi - lo >= 2 ** 36) return out.sort(cmp);",
+  "  if (hi - lo >= 2 ** 60) return out.sort(cmp);"
+ ]
+]
