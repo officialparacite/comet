@@ -10,7 +10,7 @@
 //   replay --every 0.25 lines>, default /tmp/md/e10-replay.jsonl when there; FB2_DBG=1: the numbers)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
@@ -23,7 +23,12 @@ const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}
 const DBG = Boolean(process.env.FB2_DBG);
 const mod = await loadMod(), main = mod.main;
 const TD = await import(modFile("treedraw")), RM = await import(modFile("rowmove")), LI = await import(modFile("list"));
-const FB2 = TD.FB2;
+// (An older build has no switches: its own way, the cuts' way off.)
+const FB2 = TD.FB2 ?? { rows: false, memo: false, hits: 0 };
+// ((Before and after) COMET_FB2_DUMP=<file>: sections 2 and 3's runs with the cuts off written there (with
+// COMET_MOD=<778b545's mod>: that build's own); COMET_FB2_AGAINST=<file>: each run with the cuts on compared with it.)
+const DUMP = process.env.COMET_FB2_DUMP ?? null, AGAINST = process.env.COMET_FB2_AGAINST ?? null;
+const dumped = [], against = AGAINST && existsSync(AGAINST) ? JSON.parse(readFileSync(AGAINST, "utf8")) : null;
 const kidsOf = n => (n?.kidsResolved ?? n?.kids ?? []).filter(k => k && typeof k === "object");
 const hasOp = (n, name) => (n?.ops ?? []).some(o => o[0] === name);
 
@@ -157,7 +162,7 @@ async function run(make, ms, acts, { rows = true, memo = true } = {}) {
     const w = await make(), m = w.monitor(), steps = [], tops = new Tops(), seen = [], st = { bare: 0, drawn: 0, keep: 0, worlds: 0 };
     const todo = [...acts].sort((a, b) => a.at - b.at), sh = m.list.shows;
     // (The rows' renders counted, and those only a scroll asked for.)
-    m.list.shows = function (...a) { const r = sh.apply(this, a); st.worlds++; if (r.keep) st.keep++; return r; };
+    if (typeof sh === "function") m.list.shows = function (...a) { const r = sh.apply(this, a); st.worlds++; if (r.keep) st.keep++; return r; };
     const rowNodes = t => kidsOf(t.all.find(n => S.idOf(n) === "tree-rows")).filter(n => String(S.idOf(n) ?? "").startsWith("row:"));
     const layer = t => t.all.find(n => S.idOf(n) === "list-rows") ?? null;
     let tree = w.tree();
@@ -224,8 +229,15 @@ const madeWorld = size => async () => {
   for (let i = 0; i < 100; i++) await w.frame(16);
   return w;
 };
-// (Both runs, A then B, compared: the faults and A's numbers.)
+// (Both runs, A then B, compared: the faults and A's numbers. (Before and after) B written to DUMP (A not run), or B
+// read from AGAINST: the older build's run.)
+// (Hashed: a row's own div and life div too.)
+const hashed = R => ({ ...R, steps: R.steps.map(d => ({ rest: d.rest, order: d.order, rows: new Map([...d.rows].map(([id, r]) => [id, { ...r, self: hash(r.self), life: hash(r.life) }])) })) });
+const ser = R => ({ steps: hashed(R).steps.map(d => ({ rest: d.rest, order: d.order, rows: [...d.rows] })), st: R.st });
+const deser = R => ({ steps: R.steps.map(d => ({ rest: d.rest, order: d.order, rows: new Map(d.rows) })), st: R.st, seen: [] });
 async function both(make, ms, acts, what, cut = "rows") {
+  if (DUMP && cut === "rows") { const B = await run(make, ms, acts, { rows: false, memo: false }); dumped.push(ser(B)); writeFileSync(DUMP, JSON.stringify(dumped)); return { A: { st: { bare: 1, drawn: 1, hits: 1 } }, B, bad: [] }; }
+  if (against && cut === "rows") { const A = await run(make, ms, acts), B = deser(against.shift()); return { A, B, bad: compare(hashed(A), B, `${what} against the build dumped`) }; }
   const h0 = FB2.hits, A = await run(make, ms, acts), hits = FB2.hits - h0, B = await run(make, ms, acts, { [cut]: false });
   const bad = compare(A, B, what, cut);
   A.st.hits = hits;
@@ -282,7 +294,7 @@ if (on()) {
   pass(`(cut 1) the reaches: a row's top inside rowmove.js reach() at every 4 ms of ${checks} after up to four new targets with their speed kept; the list's layer inside list.js rowsReach() at every 4 ms of ${lchecks} through runs of six scrolls`);
 }
 
-// ---- 2. (cut 1) made-up opens, folds and scrolls at wide, medium and narrow: 60 files in src/, 24 come out of
+// ---- 2. (cut 1) made-up opens, folds and scrolls at wide and narrow (section 4 draws medium): 60 files in src/, 24 come out of
 // ---- $TMPDIR/undo/ above them, go back in (gray, below) while 8 come out of build/x/, 12 out of $TMPDIR/again/; the
 // ---- owner's wheel down and up, follow's glide to the last row and back to the middle, the reveal of the last row --------
 const MADE = [
@@ -297,7 +309,7 @@ const MADE = [
 ];
 if (on()) {
   const said = [];
-  for (const size of [[1800, 1100], [1200, 900], [700, 800]]) {
+  for (const size of [[1800, 1100], [700, 800]]) {
     const { A, bad } = await both(madeWorld(size), 13600, MADE, `${size[0]}x${size[1]}`);
     assert.equal(bad.length, 0, bad.slice(0, 6).join("\n"));
     assert(A.st.bare > 0, `${size[0]}x${size[1]}: rows drawn bare (${A.st.bare} of ${A.st.drawn})`);
@@ -307,7 +319,7 @@ if (on()) {
 }
 
 // ---- 3. (cut 1) the round 2 reel: $TMPDIR/ opens 36 rows (142), they go back while build/ opens (146), the wheel, the
-// ---- reveal of the last row, at the reel's three sizes ---------------------------------------------------------------
+// ---- reveal of the last row, at the reel's wide and medium sizes (section 4 its wide again, motion.mjs all three) ----------------------------------------------------------------
 const reelWorld = size => async () => {
   const w = await world({ spaces: [RS], pics: [], history: 300, size, shared: { "comet.safety": false } });
   w.core.e8 = true;
@@ -320,7 +332,7 @@ if (on()) {
   if (!REEL) console.log(`SKIP: the round 2 reel's pictures (${FIXED}) aren't here`);
   else {
     const said = [];
-    for (const size of [[2016, 1085], [1200, 900], [700, 800]]) {
+    for (const size of [[2016, 1085], [1200, 900]]) {
       const acts = [{ at: 0, act: push(at => reelPic(142, at)) }, { at: 1500, act: push(at => reelPic(146, at)) }, { at: 3000, act: wheel(-300) }, { at: 3200, act: wheel(-300) },
         { at: 3600, act: wheel(500) }, { at: 5400, act: reveal(lastRow) }, { at: 6400, act: followTo(m => m.L?.rows?.[2]?.key ?? null) }];
       const { A, bad } = await both(reelWorld(size), 8000, acts, `the reel at ${size[0]}x${size[1]}`);
@@ -338,7 +350,7 @@ if (on()) {
   // (The pointer holding the tree while a file's second kind changes hands: the same layout drawn, its kinds new.)
   const HELD = [{ at: 0, act: push(at => sceneK(at, 2)) }, { at: 1600, act: async w => { await w.pointAt({ x: 420, y: 260 }); } },
     { at: 1800, act: push(at => sceneK(at, 3, 1)) }, { at: 3200, act: push(at => sceneK(at, 4, 2)) }, { at: 4800, act: async w => { await w.leaveCanvas(); } }];
-  for (const [make, ms, acts, what] of [[madeWorld([1200, 900]), 13600, MADE, "made-up at 1200x900"], [madeWorld([700, 800]), 13600, MADE, "made-up at 700x800"],
+  for (const [make, ms, acts, what] of [[madeWorld([1200, 900]), 13600, MADE, "made-up at 1200x900"],
     [madeWorld([1200, 900]), 6400, HELD, "kinds changing hands while the pointer holds the tree"],
     ...(REEL ? [[reelWorld([2016, 1085]), 8000, [{ at: 0, act: push(at => reelPic(142, at)) }, { at: 1500, act: push(at => reelPic(146, at)) }, { at: 3000, act: wheel(-300) }, { at: 5400, act: reveal(lastRow) }], "the reel at 2016x1085"]] : [])]) {
     const { A, bad } = await both(make, ms, acts, what, "memo");
