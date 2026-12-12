@@ -136,5 +136,17 @@
   "treedraw.js",
   "  let cut = CUTS.get(ck);",
   "  let cut = undefined;"
+ ],
+ [
+  "MO-24 (3) a folder takes deleted from its newest entry below again",
+  "tree.js",
+  "gone: own?.e?.gone ?? null, sens,",
+  "gone: past ? null : be?.gone ?? null, sens,"
+ ],
+ [
+  "MO-25 (3) a row's own entries not looked at: nothing deleted",
+  "tree.js",
+  "if (!always && !past) for (const n of ns) for (const it of n.items)",
+  "if (false) for (const n of ns) for (const it of n.items)"
  ]
 ]

@@ -288,4 +288,37 @@ if (on()) {
   noErrors(w);
   pass("(MOTION, item 2) the list builds only what's near its view (BUILT_MOST px above and below: a tall narrow pane's 221 rows built for its 74 on screen were 9 of its 11 ms in Herdr's engine), its meters ask the rows' motion only for rows built, names cut once for their room");
 }
+// ---- 5. (item 3) a folder never takes "deleted" from a file below it: the reel's picture 146 (the temp repos' rm under
+// ---- `$TMPDIR/`, the newest touch under `/`): `/`, `$TMPDIR/` and every folder read as their own entries say, a deleted
+// ---- file's own row deleted; a folder deleted itself (its own entry gone) deleted ------------------------------------
+if (on()) {
+  if (!existsSync(FIXED)) console.log(`SKIP: the round 2 reel's pictures (${FIXED}) aren't here`);
+  else {
+    main.forgetHistories?.();
+    const RS = herdrSpace("sp3f1c9a7e5b2d4f6081a3c5e7d9b1f2a4", "rift", "/Users/me/Repos/rift");
+    const w = await world({ spaces: [RS], pics: [], history: 300, size: [2016, 1085], shared: { "comet.safety": false } });
+    w.core.e8 = true;
+    const m = w.monitor();
+    w.core.push(reelPic(146, w.h.clock));
+    await w.frame(5); await steps(w, 600);
+    const rows = m.L.rows, root = rows.find(r => r.pinned), tmp = rows.find(r => String(r.path ?? "").replace(/\/$/, "") === "$TMPDIR");
+    assert(root && tmp, `(the root and $TMPDIR/ rows: ${root?.key}, ${tmp?.key})`);
+    const wrong = rows.filter(r => r.gone && r.kind !== "file" && !(m.pic.files ?? []).concat(m.pic.outside ?? []).some(f => f.gone && r.path && f.path && String(r.path).replace(/\/$/, "").endsWith(String(f.path).replace(/\/$/, ""))));
+    assert(!root.gone && !tmp.gone && TD.kindIcon(root) !== TD.kindIcon({ gone: 1 }) && TD.kindIcon(tmp) !== TD.kindIcon({ gone: 1 }), `\`/\` and $TMPDIR/ not deleted (${root.gone}, ${tmp.gone})`);
+    assert.equal(wrong.length, 0, `no folder deleted by a file below it: ${wrong.slice(0, 3).map(r => r.path).join(", ")}`);
+    noErrors(w);
+  }
+  // (Made up: a folder deleted itself, a file deleted below a folder that isn't.)
+  const w = await treeWorld(), m = w.monitor(), at = m.now();
+  const c = proc("c1", "cargo", [["src/a.rs", "read", at - 30], ["old/x.rs", "write", at - 20]]);
+  const pic = picOf(9, at, [c], [file("src/a.rs", [["c1", "read", 1, at - 30]]), { ...file("old", [["c1", "write", 1, at - 10]]), gone: at - 10 },
+    { ...file("old/x.rs", [["c1", "write", 1, at - 20]]), gone: at - 20 }, { ...file("src/b.rs", [["c1", "write", 1, at - 5]]), gone: at - 5 }]);
+  w.core.push(pic);
+  await steps(w, 600);
+  const row = k => m.L.row.get(k) ?? m.L.rows.find(r => String(r.path ?? "").endsWith(k));
+  assert(row("old")?.gone && row("src/b.rs")?.gone, `a folder deleted itself, and a deleted file: deleted (${row("old")?.gone}, ${row("src/b.rs")?.gone})`);
+  assert(row("src") && !row("src").gone && !m.L.rows.find(r => r.pinned)?.gone, `src/ (its newest below deleted) and / not (${row("src")?.gone})`);
+  noErrors(w);
+  pass("(MOTION, item 3) only a row's own entry says it's deleted: `/`, `$TMPDIR/` and the folders above the reel's deleted temp files plain (146), a deleted file's row and a folder deleted itself deleted");
+}
 console.log(`motion: ${passed} passed`);
