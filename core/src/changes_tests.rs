@@ -794,7 +794,7 @@ fn e10_every_caller_of_the_reviews_40000_file_install_gets_the_whole_picture() {
     assert!(c.applied + c.bigger > 500 && c.applied > 200 && c.most_set >= 3_000 && c.left.len() >= 36_000, "{} applied, {} whole, the biggest set {}, {} left", c.applied, c.bigger, c.most_set, c.left.len());
     let p = &c.held.last().unwrap().0;
     assert!(p.lists[0]["src/main.rs"].contains(r#""did":"write""#), "the agent's newest stays");
-    eprintln!("install: {} applied, the biggest set {}; a series kept at most {} entries ({} tombstones), {} pictures, ~{} KB", c.applied, c.most_set, most.0, most.1, most.2, most.3 / 1024);
+    eprintln!("install: {} applied, {} whole (no smaller), the biggest set {}; a series kept at most {} entries ({} tombstones), {} pictures, ~{} KB", c.applied, c.bigger, c.most_set, most.0, most.1, most.2, most.3 / 1024);
     assert!(most.0 < 60_000 && most.3 < 32 << 20, "{most:?}");
 }
 
@@ -1559,4 +1559,29 @@ fn e10c_a_quiet_space_keeps_only_what_its_newest_needs_and_gives_back_a_bursts_r
     assert_eq!((kept.1, kept.2), (0, 1), "80 s on, the newest alone: {kept:?}");
     assert!(kept.0 < 10 && slots < 200, "{kept:?}, {slots} slots (the burst's {room})");
     assert_eq!(parse(&s.changes(t, Some(c.held[0].0.seq)))["kind"], "picture");
+}
+
+#[test]
+fn e10c_a_picture_with_a_path_twice_starts_its_series_again() {
+    // (The review of E10b, its finding 4: register's branch for a path
+    // twice in one list, which no picture has today.) Picture 2 sends a
+    // twice: no caller could map it, so it's answered whole, every entry
+    // with v 2 and its digest over all three; it is no base, nor is any
+    // picture before it. The series starts again from picture 3 (every v
+    // 3); a caller of picture 3 gets changes from picture 4 on.
+    let now = 2_000 * NS_PER_MS;
+    let mut s = series_of(&[(&["a", "b"], &["o"]), (&["a", "b", "a:1"], &["o"])]);
+    assert_eq!((s.base(Some(1), now), s.base(Some(2), now)), (None, None));
+    let w2 = s.line(None, 1);
+    let m = parse(&w2);
+    let vs: Vec<(String, u64)> = m["files"].as_array().unwrap().iter().chain(m["outside"].as_array().unwrap()).map(|e| (e["path"].as_str().unwrap().to_string(), e["v"].as_u64().unwrap())).collect();
+    assert_eq!(vs, [("a".to_string(), 2), ("b".to_string(), 2), ("a".to_string(), 2), ("o".to_string(), 2)]);
+    s.register(made(3, &["a", "b"], &["o"]), Vec::new(), 2, now);
+    assert_eq!((s.base(Some(1), now), s.base(Some(2), now), s.base(Some(3), now)), (None, None, Some(3)));
+    let h3 = whole(&s.line(None, 2));
+    assert!(h3.lists.iter().flat_map(|l| l.values()).all(|e| e.ends_with(r#""v":3}"#)), "{:?}", h3.lists);
+    s.register(made(4, &["a", "b", "c"], &[]), Vec::new(), 3, now);
+    let c4 = s.line(s.base(Some(3), now), 3);
+    assert_eq!(set_and_gone(&c4), (vec!["c".to_string()], vec!["o".to_string()]));
+    assert_eq!(apply(&h3, &c4), whole(&s.line(None, 3)));
 }
