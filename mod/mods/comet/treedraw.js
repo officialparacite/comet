@@ -32,6 +32,9 @@ export const GUIDE_W = 1.2, GUIDE_COLOR = DEAD_LINE;
 export const FILL_MIX = 0.1, FRAME_MIX = 0.75;
 // A meter's middle, above the row's bottom edge.
 export const ROW_METER = 4 * U;
+// ((FIXF-1, item 1) A dying row's floor: its frame's and icons' least strength (real_view3 draw_row: the frame 0.25 +
+// 0.65 lit, the icons 0.4 + 0.6 lit, lit flick()'s 0.12 at a dark blink).)
+export const DYING_FRAME = 0.25, DYING_ICON = 0.4;
 const line = (w, V) => Math.max(1, w * V.z);
 const inR = (V, x, y, w, h) => { const r = V.region; return !r || (x + w >= r.x0 && x <= r.x1 && y + h >= r.y0 && y <= r.y1); };
 // The fewest letters a name shows in its row: fewer, it shows only in the hover pill.
@@ -189,14 +192,20 @@ function rowEl(r, above, V, picked, fade = null, life = { level: 1, ms: 0, dying
   const dress = (box, parts) => { const b = box.rounded(6 * U * z).bg(see(c.fill, V.see)).border(bw).border_color(picked ? FG : c.frame); return parts.length ? b.children(parts) : b; };
   if (bare) return el.child(V.glide ? lifeEl(r.key, life, null, null, box => dress(box, NO_PARTS)) : lifeEl(r.key, life, w, h, box => dress(box, NO_PARTS)));
   const guides = above !== null && V.small ? guideEls(r, above, V) : [], parts = [], words = [];
+  let floor = null;
   if (V.names) {
     const s = ICON * z, mid = h / 2;
     // ((CUR) A group row's too once tree.js lets it open (its canOpen): its folders listed under it.)
-    if (r.kind === "dir" && r.canOpen !== false && !r.engine)
-      parts.push(svg(r.open ? ICONS.down : ICONS.chevron).absolute().left(ROW_PAD * z).top(mid - 6 * U * z).size(12 * U * z).text_color(c.chev ?? (c.icon === RED ? RED : MUTED)));
+    // ((FIXF-1, item 1) The chevron and icon, and the kind icons below, in colours CC: the row's own, or a dying row's floor's.)
+    const chevOf = cc => cc.chev ?? (cc.icon === RED ? RED : MUTED);
+    const heads = (cc, out) => {
+      if (r.kind === "dir" && r.canOpen !== false && !r.engine)
+        out.push(svg(r.open ? ICONS.down : ICONS.chevron).absolute().left(ROW_PAD * z).top(mid - 6 * U * z).size(12 * U * z).text_color(chevOf(cc)));
+      out.push(svg(fold ? TREE_ICON.folders : r.kind === "dir" ? TREE_ICON.folder : TREE_ICON.file).absolute().left((ROW_PAD + CHEV_W) * z).top(mid - s / 2).size(s).text_color(cc.icon));
+    };
     // ((P2, item 3) A folded busy row in the list: the stacked folders.)
     const fold = V.list && Boolean(r.busy);
-    parts.push(svg(fold ? TREE_ICON.folders : r.kind === "dir" ? TREE_ICON.folder : TREE_ICON.file).absolute().left((ROW_PAD + CHEV_W) * z).top(mid - s / 2).size(s).text_color(c.icon));
+    heads(c, parts);
     const name = rowName(r);
     if (name !== null) {
       // ((P2, item 1) In the list the name's line is the box's height, so its letters sit in the box's middle (baseline
@@ -211,10 +220,23 @@ function rowEl(r, above, V, picked, fade = null, life = { level: 1, ms: 0, dying
     // ((R2F-b, video 25 at 23 s) Several kinds done to a file (the list's rows, R.kinds: [{k, color}], its own kind
     // first): each kind's icon in the colour of the process that did it last, its own at the right end, the rest to its left.)
     const many = V.glide && !c.plain && !fold && Array.isArray(r.kinds) && r.kinds.length > 1 && !r.sens && !r.gone;
-    if (many) r.kinds.forEach((x, i) => { const ic = DID_ICON[x.k]; if (ic) parts.push(svg(ic).absolute().right((ROW_PAD + KIND_W / 2 - 7 * U + i * KIND_STEP) * z).top(mid - 7 * U * z).size(14 * U * z).text_color(x.color ?? c.icon)); });
     // ((P2, item 3) A fold's kinds are its own, left of its count (busyEl): no kind icon at its right end.)
     const k = many || c.plain || fold ? null : kindIcon(r);
-    if (k) parts.push((V.glide ? svg(k).absolute().right((ROW_PAD + KIND_W / 2 - 7 * U) * z) : svg(k).absolute().left(w - (ROW_PAD + KIND_W / 2 + 7 * U) * z)).top(mid - 7 * U * z).size(14 * U * z).text_color(c.icon));
+    const kindEls = (cc, out, tint = x => x) => {
+      if (many) r.kinds.forEach((x, i) => { const ic = DID_ICON[x.k]; if (ic) out.push(svg(ic).absolute().right((ROW_PAD + KIND_W / 2 - 7 * U + i * KIND_STEP) * z).top(mid - 7 * U * z).size(14 * U * z).text_color(tint(x.color ?? cc.icon))); });
+      if (k) out.push((V.glide ? svg(k).absolute().right((ROW_PAD + KIND_W / 2 - 7 * U) * z) : svg(k).absolute().left(w - (ROW_PAD + KIND_W / 2 + 7 * U) * z)).top(mid - 7 * U * z).size(14 * U * z).text_color(cc.icon));
+    };
+    kindEls(c, parts);
+    // ((FIXF-1, item 1) A dying row (life.dying: its life div's bulb going down to DIE_FRAC of its level, deep loops in
+    // it) over a floor: its frame and icons at the videos' least (real_view3 draw_row under flick(): the frame (0.25 + 0.65
+    // lit), the icons (0.4 + 0.6 lit)) under its life div, whose bulb adds the rest: its box and icons never leave its
+    // light name bare (VR6 N1: build/'s rows opening in their last second, drawn as names alone).)
+    if (life?.dying) {
+      const fc = { chev: alpha(chevOf(c), DYING_ICON), icon: alpha(c.icon, DYING_ICON) }, fl = [];
+      heads(fc, fl); kindEls(fc, fl, x => alpha(x, DYING_ICON));
+      const box = div().absolute().left(0).top(0).rounded(6 * U * z).border(bw).border_color(alpha(picked ? FG : c.frame, DYING_FRAME)).children(fl);
+      floor = V.glide ? box.size_full() : box.w(w).h(h);
+    }
     // ((P2, item 3) A folded busy row says its count once (busyEl), no +N pill under its meter.)
     if (r.folded > 0 && V.small && !fold) {
       // ((P2, item 4; video 24 at 5 and 26 s: s06_tree badge) In the list a +N pill as the videos draw it: raised green-dark,
@@ -226,8 +248,8 @@ function rowEl(r, above, V, picked, fade = null, life = { level: 1, ms: 0, dying
         .text_size(11 * U * z).text_color(V.list ? MUTED : r.gray ? DEAD_NAME : MUTED).child(label));
     }
   }
-  const look = box => dress(box, parts);
-  return el.children([...guides, V.glide ? lifeEl(r.key, life, null, null, look) : lifeEl(r.key, life, w, h, look), ...words]);
+  const look = box => dress(box, parts), lit = V.glide ? lifeEl(r.key, life, null, null, look) : lifeEl(r.key, life, w, h, look);
+  return el.children(floor ? [...guides, floor, lit, ...words] : [...guides, lit, ...words]);
 }
 const NO_PARTS = Object.freeze([]);
 
