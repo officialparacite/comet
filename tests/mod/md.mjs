@@ -320,4 +320,44 @@ if (on(3)) {
   pass(`the monitor: the same series as changes, as whole pictures, from an engine before E10 and with a mismatch injected: an engine ignoring --changes: every field renders read identical at every step, History's own order and the places too (${sets.length} series, ${pictures} pictures, ${MODES.length} runs each)`);
 }
 
+// ---- 4. (item 5) round 2's "nothing is exempt": a program's own files are tree rows and files Inspector rows as any
+// others; a history process's words count every file it touched (from every entry's `who`, not the engine's newest 50) -----
+if (on(4)) {
+  const { world, riftSpace, text } = await import("./harness.mjs");
+  const RS = riftSpace(), T0 = 1796731740000;
+  const sp = { id: RS.id, name: RS.name, folder: RS.folder };
+  const touch = (path, t, did, by) => ({ path, did, last: t, who: [[by, did, 1, t]] });
+  // (cargo reading its own ~/.cargo bookkeeping and writing the build; rg reading 120 files, the engine's list of its
+  // files only its newest 50 (core picture.rs PROC_FILES).)
+  const own = Array.from({ length: 30 }, (_, i) => `~/.cargo/registry/index/cache/c${String(i).padStart(2, "0")}`);
+  const read = Array.from({ length: 120 }, (_, i) => `src/r${String(i).padStart(3, "0")}.rs`);
+  const pic1 = (at, rgRunning) => ({ seq: rgRunning ? 1 : 2, at, run: 7, space: sp, alerts: [], unseen: 0, hidden_reads: 0, missed: 0, files_left: 0, outside_left: 0,
+    files: [{ path: "src", folder: true }, ...read.map((p, i) => touch(p, T0 - 1000 + i, "read", "rg1")), { path: "target", folder: true, folded: true, why: ["ignored"], count: 400, more: false }, touch("target/debug/app", T0 - 10, "write", "c1")],
+    outside: own.map((p, i) => touch(p, T0 - 500 + i, "read", "c1")),
+    procs: [{ id: "c1", name: "cargo", pid: 11, running: true, started: T0 - 5000, parent: null, terminal: "t1", files: own.map((p, i) => [p, 1, T0 - 500 + i]) },
+      { id: "rg1", name: "rg", pid: 12, running: rgRunning, started: T0 - 2000, ...(rgRunning ? {} : { ended: T0 + 200 }), parent: null, terminal: "t1", files: read.slice(-50).map((p, i) => [p, 1, T0 - 1000 + 70 + i]) }] });
+  const w = await world({ pics: [], history: 300, spaces: [RS], start: false });
+  w.open();
+  const m = w.monitor();
+  m.histDrop();
+  w.core.push(pic1(T0, true)); await w.frame(); await w.frame(5); await w.frame(5);
+  assert(m.seq === 1, "(picture 1 taken)");
+  const V = m.filters.last;
+  assert(V.folded instanceof Set && V.folded.size === 0, `the visible set folds no program's own files in tree mode (${V.folded?.size})`);
+  assert(own.every(p => m.L.rowOf.has(p)), `cargo's own files are tree rows (${own.filter(p => m.L.rowOf.has(p)).length} of ${own.length})`);
+  const listed = new Set((m.filesDescribe()?.rows ?? []).map(r => r.path));
+  assert(own.every(p => listed.has(p)), `and files Inspector rows (${own.filter(p => listed.has(p)).length} of ${own.length})`);
+  w.core.push(pic1(T0 + 1000, false)); await w.frame(1000); await w.frame(5); await w.frame(5);
+  assert(m.seq === 2, "(picture 2 taken: rg ended)");
+  // (Its row life over: rg below the line, its words.)
+  await w.frame(12_000); await w.frame(5);
+  const hv = m.histView(), h = hv.proc("rg1", m.histSpaces());
+  assert(h, "(rg in the history)");
+  assert.equal(h.files.length + (h.more ?? 0), 120, `a history process counts every file it touched: 120, not the engine's newest 50 (${h.files.length} + ${h.more})`);
+  const words = w.mod.history.procWords(h, m.now(), 10);
+  assert(/rg read .* and 118 more/.test(words), `its words: ${words}`);
+  if (w.h.errors.length) throw w.h.errors[0];
+  pass(`round 2's "nothing is exempt": a program's own files are tree rows and files Inspector rows (cargo's 30 under ~/.cargo, none folded); a history process counts every file it touched from every entry's who (rg: 120, its own list the engine's newest 50): "${words}"`);
+}
+
 console.log(`${passed} passed`);

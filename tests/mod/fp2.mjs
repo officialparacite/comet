@@ -25,8 +25,10 @@ writeFileSync(join(RUN, "life.mjs"), readFileSync(join(MOD, "life.js"), "utf8").
 const LF = await import(pathToFileURL(join(RUN, "life.mjs")).href);
 // The owner's tick settings in the reference renders: a new file lives 2.5 s, a tick each 0.25 s.
 const FAST = { start: 10, feed: 5, tick_s: 0.25 };
+// ((MD, round 2: own files are tree rows) The scene's last picture lays out 142 rows now (83 with own files left out): a
+// window tall enough for all of them, so the row a check follows isn't scrolled out by the follow.)
 const treeWorld = async (o = {}) => {
-  const w = await world({ pics: [lastPic()], ...o, shared: { "comet.ticks": FAST, ...(o.shared ?? {}) } });
+  const w = await world({ pics: [lastPic()], size: [1800, 4400], ...o, shared: { "comet.ticks": FAST, ...(o.shared ?? {}) } });
   await w.frame();
   return w;
 };
@@ -122,7 +124,11 @@ if (on(3)) {
   const end = u0.ends.get(dying.key);
   await w.frame(Math.round(end - F - m.now()) + 40); await w.frame(30);
   const l1 = loopsIn(rowLife(w, dying.key));
-  assert(l1.length === 1 && l1[0].easing === "ease-in-out" && m.lifeDue != null && near(m.lifeDue - Date.now(), Math.round(end - F / 2 - m.now()), 25), `first half: one loop, a timer at its middle (${l1.length}, ${m.lifeDue - Date.now()} ms)`);
+  // ((MD, round 2: own files are tree rows) One timer for every row: at this row's middle, or sooner for another row's own
+  // window (the scene's rows with own files shown: 142, some of them dying in between).)
+  const mids = m.L.rows.map(r => u0.ends.get(r.key)).filter(Number.isFinite).flatMap(e => [e - F, e - F / 2, e]).map(t => Math.round(t - m.now())).filter(t => t > 0);
+  const due = m.lifeDue - Date.now(), mine = Math.round(end - F / 2 - m.now());
+  assert(l1.length === 1 && l1[0].easing === "ease-in-out" && m.lifeDue != null && due <= mine + 25 && (near(due, mine, 25) || mids.some(t => near(due, t, 25))), `first half: one loop, a timer at its middle or another row's sooner event (${l1.length}, ${due} ms, its middle ${mine} ms)`);
   await w.frame(Math.round(end - F / 2 - m.now()) + 10); await w.frame(10);
   assert.equal(loopsIn(rowLife(w, dying.key)).length, LF.LOOPS, "from its middle: every loop");
   assert(near(opv(rowLife(w, dying.key), "opacity"), LF.DIE_FRAC * LF.rowLevel(m.L.row.get(dying.key))), "its wrapper going to a third of its level");

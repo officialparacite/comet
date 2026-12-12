@@ -272,6 +272,56 @@ function logIndex(log) {
   let F = null;
   return { get: p => { const t = log.recs.get(p); if (t !== undefined) return t.e; if (F === null) { F = new Map(); for (const e of log.folders) F.set(e.path, e); } return F.get(p); } };
 }
+// ((MD) Each process's files as a process's own `files` list is ([path, count, its last touch], each kind's counts summed),
+// from every entry's `who` (halves.js whoFiles' rule: not a folder's own entry, not an engine's fold unless it was listed
+// itself), for the whole space S: kept from picture to picture along the visible set's change log LOG (the entries it
+// names, the paths gone; the same log the take before took, or the next one), else made from every entry of PIC. The
+// engine lists a process's newest 50 only (core picture.rs PROC_FILES).)
+function whoIndex(S, pic, log) {
+  let W = S.who;
+  // (Made from every entry (a path twice in a picture: both entries' rows summed, as whoFiles sums them) when the log can't
+  // say: none, another index, a gap, a path twice.)
+  if (!W || !log || log.dup || W.lid !== log.ix || !(log.n === W.ln + 1 || log.n === W.ln)) {
+    W = S.who = { lid: null, ln: null, ids: new Map(), by: new Map(), any: false };
+    for (const l of [pic.files, pic.outside]) if (Array.isArray(l)) for (const e of l) whoSee(W, e, true);
+  } else if (log.n !== W.ln) {
+    for (const p of log.gone) whoDrop(W, p);
+    for (const t of log.changed) whoSee(W, t.e);
+  }
+  W.lid = log?.ix ?? null; W.ln = log?.n ?? null;
+  return W;
+}
+function whoDrop(W, p) {
+  const ids = W.ids.get(p);
+  if (!ids) return;
+  for (const id of ids) { const m = W.by.get(id); if (m) { m.delete(p); if (!m.size) W.by.delete(id); } }
+  W.ids.delete(p);
+}
+function whoSee(W, e, sum = false) {
+  const p = e?.path;
+  if (typeof p !== "string") return;
+  if (!sum) whoDrop(W, p);
+  const who = e.who;
+  if (!Array.isArray(who) || (e.folder && !e.folded) || (e.folded && !e.did)) return;
+  const ids = [];
+  for (const w of who) {
+    if (!Array.isArray(w)) continue;
+    W.any = true;
+    if (typeof w[0] !== "string") continue;
+    let m = W.by.get(w[0]);
+    if (!m) W.by.set(w[0], m = new Map());
+    const t = Number.isFinite(w[3]) ? w[3] : -Infinity, n = Math.max(1, Number(w[2]) || 1), f = m.get(p);
+    if (f) { f[1] += n; if (t > f[2]) f[2] = t; } else { m.set(p, [p, n, t]); ids.push(w[0]); }
+  }
+  if (ids.length) { const had = sum ? W.ids.get(p) : undefined; W.ids.set(p, had ? [...had, ...ids] : ids); }
+}
+// (Process PR's files from the index, by path (the same whatever order the pictures came in); its own list when the
+// pictures carry no `who` (an engine before E8) or name none of its touches.)
+function whoOf(W, pr) {
+  const m = W.any ? W.by.get(pr.id) : null;
+  if (!m || !m.size) return Array.isArray(pr.files) ? pr.files : [];
+  return [...m.values()].map(f => [...f]).sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+}
 // (A history file set: the lowest row-life end of the space's files (an unseen alert's too: looked at, kept), for prune.)
 const fileSet = (S, p, h) => { S.files.set(p, h); if (h.moved < S.loF) S.loF = h.moved; };
 
@@ -286,7 +336,7 @@ export class History {
   take(space, pic, now, o = {}) {
     if (space == null || !pic) return false;
     const keep = Math.max(0, Number(o.keep ?? HISTORY_DEFAULT)) * 1000, life = rowLifeOf(o.life) * 1000, S = this.space(space);
-    if (!keep) { const had = S.procs.size + S.files.size; S.procs.clear(); S.files.clear(); S.live.clear(); S.by = null; S.ix = null; S.loF = S.loP = Infinity; if (had) this.rev++; return had > 0; }
+    if (!keep) { const had = S.procs.size + S.files.size; S.procs.clear(); S.files.clear(); S.live.clear(); S.by = null; S.ix = null; S.who = null; S.loF = S.loP = Infinity; if (had) this.rev++; return had > 0; }
     let changed = false;
     // ((SPEED-2b) The picture's entries first, against their records (ixPass): which to look at again; the records are
     // the paths index the processes' files read (the newest entry of a path, as indexOf's).)
@@ -294,6 +344,9 @@ export class History {
     let cand = ixLog(S, now, life, keep, o), byPath;
     if (cand !== null) byPath = logIndex(o.log);
     else { cand = ixPass(S, pic, now, life, keep, o); byPath = recsIndex(S.ix.recs); }
+    // ((MD) Each process's files from every entry's `who`, kept along the log (whoIndex): an ended process counts every
+    // file it touched, not the engine's newest 50 (its own `files`).)
+    const W = whoIndex(S, pic, o.log ?? null);
     const ix = S.ix, seen = new Set();
     for (const pr of Array.isArray(pic.procs) ? pic.procs : []) {
       if (!pr || typeof pr.id !== "string") continue;
@@ -302,10 +355,10 @@ export class History {
       seen.add(pr.id);
       if (pr.running) { S.live.set(pr.id, { pr, pic, seen: now }); continue; }
       S.live.delete(pr.id);
-      const end = Number.isFinite(pr.ended) ? pr.ended : now, was = S.procs.get(pr.id);
-      if (end <= S.cleared || now - end >= keep || (was && was.ended === end && was.n === pr.files?.length)) continue;
-      const h = procEntry(pr, end, byPath, life, o.color);
-      h.n = pr.files?.length ?? 0;
+      const end = Number.isFinite(pr.ended) ? pr.ended : now, was = S.procs.get(pr.id), pf = whoOf(W, pr);
+      if (end <= S.cleared || now - end >= keep || (was && was.ended === end && was.n === pf.length)) continue;
+      const h = procEntry(pf === pr.files ? pr : { ...pr, files: pf }, end, byPath, life, o.color);
+      h.n = pf.length;
       S.procs.set(pr.id, h);
       if (end < S.loP) S.loP = end;
       changed = true;
@@ -313,7 +366,7 @@ export class History {
     // (A running one gone from the picture without an end: ended when it was last seen, its files as then.)
     for (const [id, s] of S.live) if (!seen.has(id)) {
       S.live.delete(id);
-      if (s.seen > S.cleared && now - s.seen < keep) { S.procs.set(id, procEntry(s.pr, s.seen, indexOf(s.pic), life, o.color)); if (s.seen < S.loP) S.loP = s.seen; changed = true; }
+      if (s.seen > S.cleared && now - s.seen < keep) { const pf = whoOf(W, s.pr); S.procs.set(id, procEntry(pf === s.pr.files ? s.pr : { ...s.pr, files: pf }, s.seen, indexOf(s.pic), life, o.color)); if (s.seen < S.loP) S.loP = s.seen; changed = true; }
     }
     // (The entries looked at again, in the picture's order: each by the rule every take had for every entry.)
     for (let c = 0; c < cand.length; c += 2) {

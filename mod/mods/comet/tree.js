@@ -30,6 +30,8 @@
 import { tries } from "./comets.js";
 import { procColor } from "./hues.js";
 import { U, RED, textW, num } from "./look.js";
+// ((MD) The own files tree mode leaves out: none (round 2).)
+const NO_OWN = new Set();
 
 // ((B2-X) The Map choice went with boxes mode (round 2): the tree is the only map.)
 // The `group` switch in shared comet.try: on when absent.
@@ -166,7 +168,9 @@ export function treeLayout(pic, o = {}) {
   const procs = (pic?.procs ?? []).filter(p => p && typeof p.id === "string"), byId = new Map(procs.map(p => [p.id, p]));
   const alerted = new Set((pic?.alerts ?? []).map(a => a?.path).filter(Boolean));
   const isSens = e => Boolean(e?.sensitive) || (alerted.size > 0 && alerted.has(e?.path));
-  const ownOut = V?.folded instanceof Set ? V.folded : new Set();
+  // ((MD, round 2: "nothing is exempt"; P2's and P3's finding) A program's own files are tree rows as any others: none
+  // left out (the visible set folds none in tree mode, treevis.js).)
+  const ownOut = NO_OWN;
   const lit = V?.lit instanceof Set ? V.lit : null, held = V?.held instanceof Set ? V.held : new Set(), whole = Boolean(V?.gray);
   const lastOf = e => Number.isFinite(e?.last) ? e.last : typeof e?.gone === "number" ? e.gone : null;
   // (Which of two entries lights a folder: the newer touch, the first path by name between two touched at once.)

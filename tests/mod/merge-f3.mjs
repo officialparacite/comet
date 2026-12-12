@@ -33,7 +33,9 @@ const imp = n => import(pathToFileURL(join(RUN, `${n}.mjs`)).href);
 const mod = await loadMod(), LF = await imp("life");
 // The owner's tick settings in the reference renders: a new file lives 2.5 s, a tick each 0.25 s.
 const FAST = { start: 10, feed: 5, tick_s: 0.25 };
-const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()], ...o, shared: { "comet.ticks": FAST, ...(o.shared ?? {}) } }); await w.frame(); return w; };
+// ((MD, round 2: own files are tree rows) The scene's last picture lays out 142 rows now (83 with own files left out): a
+// window tall enough for all of them, so the row a check follows isn't scrolled out by the follow.)
+const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()], size: [1800, 4400], ...o, shared: { "comet.ticks": FAST, ...(o.shared ?? {}) } }); await w.frame(); return w; };
 const kidsOf = n => n?.kidsResolved ?? n?.kids ?? [];
 const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object") return out; out.push(n); for (const k of kidsOf(n)) walk(k, out); return out; };
 const loopsIn = n => walk(n).flatMap(x => (x.ops ?? []).filter(o => o[0] === "loop").map(o => o[2]));

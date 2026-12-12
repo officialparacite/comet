@@ -177,7 +177,9 @@ export function treeVisible(pic, o = {}) {
   const matched = searched ? shownProcs.length : null;
   const kinds = Array.isArray(o.kinds) && o.kinds.length && KINDS.some(k => !o.kinds.includes(k)) ? new Set(o.kinds.filter(k => KINDS.includes(k))) : null;
   const count = Number.isInteger(o.count) && o.count >= 1 ? o.count : null;
-  const T = ticksOf(o.ticks), tick = T.tick_s, whole = Boolean(o.whole), own = o.own !== false;
+  // ((MD, round 2: "nothing is exempt") Tree mode folds no program's own files: every outside entry is a box as any other,
+  // and nothing of the own-files rule is worked out (its cost: ~34 ms on a cargo build's busiest pictures once).)
+  const T = ticksOf(o.ticks), tick = T.tick_s, whole = Boolean(o.whole), own = false;
   const alerts = pic.alerts ?? [], unseen = unseenAlerts(pic);
   const alertProcs = new Set(alerts.map(a => a?.proc).filter(Boolean)), alertPaths = new Set(unseen.map(a => a?.path).filter(Boolean));
   const allAlertPaths = new Set(alerts.map(a => a?.path).filter(Boolean));
@@ -215,16 +217,17 @@ export function treeVisible(pic, o = {}) {
   const todo = viaDelta ? new Set() : null;
   // ---- own files: what can change a path's answer since the set before (its own entry's change is found as it's seen):
   // a process came, went or was renamed (its paths by BY), a process's `files` listing it, its alert, the Try switch.
-  const nm = new Map();
+  // ((MD) Only while own files fold (never in tree mode now: own is false): the rest of this part is the rule's.)
+  const nm = new Map(), hasNow = new Map();
+  const redo = r => { if (r) { r.od = true; if (todo !== null) todo.add(r); } };
+  if (own || tv.own !== own) {
   for (const pr of procs) nm.set(pr.id, namesKey(pr));
-  const hasNow = new Map();
   for (const pr of procs) for (const f of pr.files ?? []) {
     if (!Array.isArray(f)) continue;
     let l = hasNow.get(f[0]);
     if (l === undefined) hasNow.set(f[0], l = []);
     if (l[l.length - 1] !== pr.id) l.push(pr.id);
   }
-  const redo = r => { if (r) { r.od = true; if (todo !== null) todo.add(r); } };
   if (tv.own !== own) { for (const r of recs.values()) r.od = true; tv.own = own; }
   for (const [id, n] of nm) if (tv.ids.get(id) !== n.key) for (const r of tv.by.get(id) ?? []) redo(r);
   for (const id of tv.ids.keys()) if (!nm.has(id)) for (const r of tv.by.get(id) ?? []) redo(r);
@@ -235,6 +238,7 @@ export function treeVisible(pic, o = {}) {
   for (const p of allAlertPaths) if (!tv.alerts.has(p)) redo(recs.get(p));
   for (const p of tv.alerts) if (!allAlertPaths.has(p)) redo(recs.get(p));
   tv.alerts = allAlertPaths;
+  }
   // (The unseen alerts' boxes, marked on their records: no lookup per box.)
   for (const p of alertPaths) { const r = recs.get(p); if (r) { r.pa = r.ag; r.ag = gen; } }
   // ---- each box of the picture against its record.
@@ -291,7 +295,7 @@ export function treeVisible(pic, o = {}) {
   const make = (p, e, out) => {
     const last = Number.isFinite(e.last) ? e.last : typeof e.gone === "number" ? e.gone : null;
     const r = { p, e, out, last, who: whoOf(e), act: !!(e.did || e.gone), sens: !!e.sensitive, st: undefined, end: -Infinity, g: gen,
-      ag: alertPaths.has(p) ? gen : -1, pa: -1, mine: false, cand: null, od: out };
+      ag: alertPaths.has(p) ? gen : -1, pa: -1, mine: false, cand: null, od: out && own };
     recs.set(p, r);
     seen++;
     if (log !== null) { log.changed.push(r); r.lc = log.n; }
@@ -319,7 +323,7 @@ export function treeVisible(pic, o = {}) {
       || oe.folder !== e.folder || oe.folded !== e.folded || oe.count !== e.count)) { log.changed.push(r); r.lc = log.n; if (again) log.dup = true; }
     if (feed && (again || !same || last !== r.last || act !== r.act)) { healthOf(r, e, last); moved = true; }
     if (!same) r.who = whoOf(e);
-    if (out && (again || !same || sens !== r.sens || out !== r.out)) r.od = true;
+    if (own && out && (again || !same || sens !== r.sens || out !== r.out)) r.od = true;
     r.e = e;
     if (last !== r.last) r.last = last;
     if (act !== r.act) r.act = act;

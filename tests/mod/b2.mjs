@@ -4160,7 +4160,9 @@ if (run100) {
     P2.unseen = (P2.unseen ?? 0) + 1;
     w.core.push(P2); await w.frame(); await w.frame(1);
     assert(F.going?.find === P, `(still unfinished on the new picture: ${JSON.stringify(F.going)})`);
-    assert.deepEqual([F.last.procs.has(CAT), F.last.boxes?.has(PATH) ?? null, Boolean(w.byId(`insp-proc:${CAT}`)), m.L.row.has(PATH)], [true, true, true, true], "the alert's process and file in the set, its process row drawn and its row laid out at once");
+    // ((MD, round 2: own files are tree rows) In the whole space's view with no own files folded the set's boxes are null:
+    // every box (treevis.js), the alert's among them.)
+    assert.deepEqual([F.last.procs.has(CAT), F.last.boxes === null ? true : F.last.boxes?.has(PATH) ?? null, Boolean(w.byId(`insp-proc:${CAT}`)), m.L.row.has(PATH)], [true, true, true, true], "the alert's process and file in the set, its process row drawn and its row laid out at once");
     assert.deepEqual([...F.last.procs].filter(id => id !== CAT).sort(), kept, "the kept set's comets, no new one before the pass is done");
     await w.click("top-kind:alert");
     assert.equal(m.sel, `row:${PATH}`, "the ⚠ chip finds the alert's row");
@@ -4862,7 +4864,8 @@ if (on()) {
     writeFileSync(join(RUN, f.replace(/\.js$/, ".mjs")), src.replace(/from "\.\/([a-z]+)\.js"/g, 'from "./$1.mjs"'));
   }
   const LF = await import(pathToFileURL(join(RUN, "life.mjs")).href);
-  const w = await tw({ pics: [pic], claim: true }), m = w.monitor();
+  // ((MD, round 2: own files are tree rows) ~160 rows now: a window tall enough for all of them.)
+  const w = await tw({ pics: [pic], claim: true, size: [1800, 4600] }), m = w.monitor();
   await w.frame(); await w.frame(16);
   const kidsOf = n => n?.kidsResolved ?? n?.kids ?? [];
   const walk = (n, out = []) => { n = n?.node ?? n; if (!n || typeof n !== "object") return out; out.push(n); for (const k of kidsOf(n)) walk(k, out); return out; };

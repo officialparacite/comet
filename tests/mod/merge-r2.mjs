@@ -337,7 +337,8 @@ if (on()) {
   w.core.push(later);
   await w.frame(100); await w.frame(); await settle(w);
   const gray = m.L.rows.filter(r => r.gray && r.folded > 0 && m.rowBox(r.key) && w.byId(`row:${r.key}`));
-  assert(gray.length > 0 && gray.every(r => text(w.byId(`row:${r.key}`)).includes(`+${r.folded}`)), `a gray folder's +N drawn (${gray.map(r => `${r.key} +${r.folded}`).slice(0, 3)})`);
+  // ((MD, round 2: own files are tree rows) ~'s +N counts its own files too now (1,231): written as num() writes it.)
+  assert(gray.length > 0 && gray.every(r => text(w.byId(`row:${r.key}`)).replace(/,/g, "").includes(`+${r.folded}`)), `a gray folder's +N drawn (${gray.map(r => `${r.key} +${r.folded}`).slice(0, 3)})`);
   // H2: a history process under the pointer: its files' rows on T2's tree while it's there, folded back as it leaves.
   // (git: its files are the space's own .git files, never a program's own files, which are no rows.)
   const h = m.D.hist?.find(x => x.id === GIT);

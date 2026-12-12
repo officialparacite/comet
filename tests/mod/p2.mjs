@@ -177,8 +177,11 @@ if (on()) {
     assert(g.some(r => r.key === `$TMPDIR/${newest}` && r.name.startsWith("$TMPDIR/rift-wt19-37885-")) && !g.some(r => r.key === "$TMPDIR"),
       `the dead fold's gray row its last label, a chain to its newest member's folder (${names})`);
     noErrors(w2); }
+  // ((MD, round 2: "nothing is exempt"; P2's KNOWN line made a check) git's own temp repos are tree rows as any others:
+  // $TMPDIR folds into one busy row with its count, as the videos draw it.)
   { const w3 = await treeWorld({ pics: [gitPic(18, 20, "git")] }), t3 = w3.monitor().L.row.get("$TMPDIR");
-    if (!t3?.busy) console.log(`KNOWN (P2, for the lead): git's own temp repos under $TMPDIR are left out of the tree (the visible set's own files, tree.js ownOut = V.folded), so $TMPDIR never folds as the videos' (${t3 ? "open" : "no row"}); the videos draw them`); }
+    assert(t3?.busy && t3.busy.count === 18 + 60, `git's own temp repos are tree rows: $TMPDIR folds as the videos' (${t3 ? t3.busy ? t3.busy.count : "open" : "no row"})`);
+    noErrors(w3); }
   pass("(item 3) a busy fold as the videos draw it: the stacked-folder icon, its name bold, its count once (1,069, no +N pill), one 6 px meter split by kind on a faint track, no kind icon at its right end; numbered temp repos share a row and $TMPDIR folds into one row with its count; after the burst the dead fold keeps its last label (its newest member's folder as a chain from /), not $TMPDIR/");
 }
 

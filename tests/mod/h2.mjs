@@ -428,7 +428,10 @@ if (on(11)) {
   await wu.frame();
   assert(inPic.every(p => mu.L.rowOf.has(p)), "pointed at: its files back on the tree (held while it's pointed at)");
   const hrow = mu.F.hist.find(h => gp.has(h.path)), orow = mu.F.hist.find(h => !gp.has(h.path) && !h.sens);
-  assert(hrow && mu.fadeAt("file", hrow.path) === 1 && (!orow || mu.fadeAt("file", orow.path) === FADED), "its files below the line lit (the history's links), the others faded");
+  // ((MD, round 2: "nothing is exempt") The programs' own files are history files too now: the scene's 250 s on holds more
+  // than the History's 2,000 files (history.js HIST_FILES), git's oldest among those let go; its files lit where they're
+  // drawn (back on the tree while pointed at), the others faded.)
+  assert((hrow ? mu.fadeAt("file", hrow.path) === 1 : mu.F.hist.length === mod.history.HIST_FILES && inPic.every(p => mu.fadeAt("file", p) === 1)) && (!orow || mu.fadeAt("file", orow.path) === FADED), "its files below the line lit (the history's links), the others faded");
   await wu.hover(`insp-hist:${GIT}`, false);
   await wu.frame(main.LET_GO_MS + 50);
   await wu.frame();

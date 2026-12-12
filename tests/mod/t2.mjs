@@ -329,7 +329,8 @@ const named = L => L.rows.map(r => `${"  ".repeat(r.depth)}${r.name}${r.gray ? "
   const T1 = lay(pic(two)), T2 = lay(pic([two[0]], [], { at: AT + 100 }), { before: T1 });
   assert(T2.ix && T2.row.get("src").ends === AT + 5000 && T2.row.get("src").by === "p1" && T2.row.get("src").did === "read", `src's newest left: its end and light the older file's (${T2.row.get("src").ends - AT}, ${T2.row.get("src").by})`);
   const T3 = lay(pic(two, [], { at: AT + 200 }), { before: T2, visible: { folded: new Set(["src/b.rs"]) } });
-  assert(T3.ix && T3.row.get("src").ends === AT + 5000 && T3.row.get("src").by === "p1", "the newest one a program's own file now: the same");
+  // ((MD, round 2: "nothing is exempt") A program's own file is a row as any other: the folder's newest stays b.rs.)
+  assert(T3.ix && T3.row.get("src").ends === T1.row.get("src").ends && T3.row.get("src").by === "p2", `the newest one a program's own file now: still the folder's newest (${T3.row.get("src").ends - AT}, ${T3.row.get("src").by})`);
   for (const o of [{}, { cap: 5 }, { foldto: "top" }, { foldto: 3, group: false }, { busy: true }]) {
     let bq = null, bw = null, n = 0;
     for (const [k, { p, own }] of seqPics.entries()) for (const dt of [0, 4000, 9500]) {

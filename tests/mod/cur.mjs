@@ -131,12 +131,16 @@ const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text
   // Programs' own files shown: their rows at once (cargo's ~/.cargo under ~/), folded again: gone.
   // ((M5) E8's exact files: rustc's reads of the crates under ~/.cargo are rows of their own (they're no program's own);
   // the programs' own files are the visible set's folded ones (cargo's ~/.cargo bookkeeping, xcrun's db, ...).)
-  const own0 = (V => V?.folded instanceof Set ? V.folded : new Set())(m.filters.visible(m.pic, m.now(), m.L.tries)), ownRow = () => m.L.rows.some(r => (r.members ?? []).some(p => own0.has(p)));
-  assert(own0.size > 0 && !ownRow(), `(fold at first: no row of a program's own files: ${own0.size} folded)`);
+  // ((MD, round 2: "nothing is exempt") A program's own files are tree rows as any others, whichever way the Try switch is
+  // set (the tree folds none: tree.js, treevis.js). Its own files as the rule names them: view.js ownedBy over its toucher.)
+  const VW = w.mod.view, byId = new Map(m.pic.procs.map(p => [p.id, p]));
+  const own0 = new Set(m.pic.outside.filter(e => !e.sensitive && (e.who ?? []).some(x => byId.has(x[0]) && VW.ownedBy(e.path, VW.namesOf(byId.get(x[0]))))).map(e => e.path));
+  const alive = p => m.L.rows.some(r => (r.members ?? []).includes(p)), ownRow = () => [...own0].filter(p => m.L.rowOf.has(p)).every(alive) && [...own0].some(alive);
+  assert(own0.size > 0 && ownRow(), `(the programs' own files are rows at first: ${own0.size} of them)`);
   await W.click("settings-own-show");
-  assert(w.h.shared.get("comet.try")?.own === false && ownRow(), "show: the programs' own files are rows at once");
+  assert(w.h.shared.get("comet.try")?.own === false && ownRow(), "show: still rows");
   await W.click("settings-own-fold");
-  assert(w.h.shared.get("comet.try")?.own === true && !ownRow(), "fold: gone again");
+  assert(w.h.shared.get("comet.try")?.own === true && ownRow(), "fold: still rows (round 2: none folded in tree mode)");
   // ((C2, round 2: re-aimed) The ticks and Dead boxes left the window (Row life and Old rows fold to replace them:
   // c2.mjs); their rows' writes are obsolete in round 2.)
   assert(!W.sid("settings-ticks-start-more") && !W.sid("settings-row-dead"), "no ticks or Dead boxes rows in tree mode");
