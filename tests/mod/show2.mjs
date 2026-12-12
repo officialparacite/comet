@@ -518,7 +518,9 @@ if (on(12)) {
     if (form === "layout") {
       // (The late touch: a row for its 10 s from its arrival, its real time in its words; then below the line with it.)
       const arrived = H().clock;
-      assert(m.L.rowOf.has("src/late.rs"), "the late touch is a row (a1a2f74: 30 s old, never shown)");
+      // (A live row: the tree also keeps rows past their life, gray, so liveness is its `live`.)
+      const liveRow = p => { const k = m.L.rowOf.get(p), r = k === undefined ? null : m.L.row.get(k); return Boolean(r?.live && !r.gray); };
+      assert(liveRow("src/late.rs"), "the late touch is a live row (a1a2f74: 30 s old, never shown)");
       const r = m.L.row.get(m.L.rowOf.get("src/late.rs")), words = m.rowHint(r).text;
       assert(words.endsWith(` \u00b7 ${new Date(t - 30_000).toTimeString().slice(0, 8)}, ${mod.history.agoOf(m.now() - (t - 30_000))}`), `its words say when it really happened: ${words}`);
       // (8 s on, comet-core still behind: still a row; 3 s more: gone below the line, its real time kept.)
@@ -526,14 +528,15 @@ if (on(12)) {
       await w.frame(7750 - (H().clock - arrived));
       w.core.push({ ...m.pic, behind_ms: undefined, seq: 3, at: H().clock + 250, procs: m.pic.procs.map(p => ({ ...p, places: [] })), files: [entry("src/a.rs", "1@1/kiro", "read", B0 + 200), entry("src/late.rs", "1@1/kiro", "write", t - 30_000)] });
       await w.frame(250); await w.frame(); await w.frame();
-      assert(m.pic.seq === 3 && m.L.rowOf.has("src/late.rs"), `8 s after it arrived: still a row (seq ${m.pic.seq})`);
+      assert(m.pic.seq === 3 && liveRow("src/late.rs"), `8 s after it arrived: still a live row (seq ${m.pic.seq})`);
+      assert(!m.histView().file("src/late.rs", [RIFT]) && m.counts().write >= 1, "nor below the line meanwhile, and the ✎ chip counts it");
       w.core.behind = 0;
       await w.frame(11_250 - (H().clock - arrived));
       w.core.push({ ...m.pic, behind_ms: undefined, seq: 4, at: H().clock + 250, files: [entry("src/a.rs", "1@1/kiro", "read", B0 + 200), entry("src/late.rs", "1@1/kiro", "write", t - 30_000)] });
       await w.frame(250); await w.frame(); await w.frame(); await w.frame(200);
-      assert(!m.L.rowOf.has("src/late.rs"), "11.5 s after it arrived: no longer a row");
+      assert(!liveRow("src/late.rs"), "11.5 s after it arrived: no longer a live row");
       const hf = m.histView().file("src/late.rs", [RIFT]);
-      assert(hf && hf.last === t - 30_000, `below the line with its real time (${hf?.last} want ${t - 30_000})`);
+      assert(hf && hf.last === t - 30_000 && hf.who[0]?.at === t - 30_000, `below the line with its real time, its toucher's too (${hf?.last} ${hf?.who?.[0]?.at} want ${t - 30_000})`);
       assert(!w.byId("top-behind"), "caught up: the badge gone");
     }
     // (Under 2 s: no badge.)

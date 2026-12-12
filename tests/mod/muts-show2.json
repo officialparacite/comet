@@ -252,15 +252,15 @@
   "C.x, C.y, C.w, C.h, this.list.text(),"
  ],
  [
-  "SM2-45 the bottom controls drawn again without the text size",
-  "main.js",
-  "shared(ROWLIFE_KEY) ?? null, this.list.text(), this.histAny(),",
-  "shared(ROWLIFE_KEY) ?? null, this.histAny(),"
+  "SM2-45 a late touch's who rows keep their own times",
+  "changes.js",
+  "m.copy = { ...e, last: m.at, real: t, ...(Array.isArray(e.who) ? { who: e.who.map(w => Array.isArray(w) && typeof w[3] === \"number\" ? [w[0], w[1], w[2], w[3] + d, ...w.slice(4)] : w) } : {}) };",
+  "m.copy = { ...e, last: m.at, real: t };"
  ],
  [
-  "SM2-46 the bottom controls drawn again without the 🧹's state",
-  "main.js",
-  "this.list.text(), this.histAny(), this.form,",
-  "this.list.text(), this.form,"
+  "SM2-46 History's late entry not read back as it happened",
+  "history.js",
+  "fileEntry(real !== last ? realOf(e) : e, real, moved,",
+  "fileEntry(e, real, moved,"
  ]
 ]

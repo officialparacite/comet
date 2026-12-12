@@ -67,7 +67,9 @@ export function filesAt(pr, byPath, when, life) {
     if (typeof path !== "string" || !path) continue;
     const at = Number.isFinite(f[2]) ? f[2] : -Infinity;
     if (at > -Infinity && at < from) continue;
-    pick.push(i); es.push(byPath.get(path)); ats.push(at);
+    // ((SHOW-M2) A late touch's entry as it really happened.)
+    const be = byPath.get(path);
+    pick.push(i); es.push(typeof be?.real === "number" ? realOf(be) : be); ats.push(at);
     if (at > top) top = at;
   }
   const n = pick.length, keys = new Float64Array(n), SPAN = 1e11, B = 16384, order = new Array(n);
@@ -138,6 +140,13 @@ export function fileEntry(e, last, moved, color, names) {
   return { path: e.path, last, moved, kinds: kindsList(n).map(x => ({ ...x, c: col(kb[x.k]?.id) })), who, by, sens: Boolean(e.sensitive), color: col(by), ...(e.library === true && !e.sensitive ? { lib: true } : {}) };
 }
 
+// ((SHOW-M2, part ENG-LAG) A late touch's entry (changes.js: `last` its arrival, `real` its own time, its `who` times moved
+// by the same delay) as it really happened: History and the moment column keep real times.)
+export const realOf = e => {
+  if (typeof e?.real !== "number" || typeof e.last !== "number") return e;
+  const d = e.last - e.real;
+  return { ...e, last: e.real, who: Array.isArray(e.who) ? e.who.map(w => Array.isArray(w) && typeof w[3] === "number" ? [w[0], w[1], w[2], w[3] - d, ...w.slice(4)] : w) : e.who };
+};
 // ((SHOW-M, show-contract.md §5) LOST: how many processes and files History's caps let go (HIST_PROCS, HIST_FILES,
 // HIST_TOTAL; not those that aged out), since the space's history was last cleared: each Inspector's "+N older let go".)
 // ((SHOW-M2, the review's finding 1) GONE: what the caps let go, by key (a process's id, a file's path), each with the time
@@ -542,7 +551,7 @@ export class History {
       // ((SHOW-M2, part ENG-LAG) A late touch (changes.js: its entry's `last` its arrival, `real` its own time) moves below
       // the line its Row life after its arrival and keeps its real time there (t: the arrival, for the look above).)
       const real = typeof e.real === "number" && e.real - e.real === 0 ? e.real : last;
-      const h = Object.assign(fileEntry(e, real, moved, o.color, id => S.names.get(id) ?? null), real !== last ? { alert, t: last } : { alert });
+      const h = Object.assign(fileEntry(real !== last ? realOf(e) : e, real, moved, o.color, id => S.names.get(id) ?? null), real !== last ? { alert, t: last } : { alert });
       this.jot(space, "files", was, h);
       fileSet(S, p, h);
       changed = true;

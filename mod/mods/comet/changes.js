@@ -309,7 +309,9 @@ export class Book {
       let m = was.get(e.path);
       if (m !== undefined && m.t !== t) m = undefined;
       if (m === undefined) { if (!S.fresh.has(e) || !(now - t >= LATE_MS && now - t <= lag + LATE_MS)) continue; m = { t, at: now, src: null, copy: null }; }
-      if (m.src !== e) { m.src = e; m.copy = { ...e, last: m.at, real: t }; }
+      // (Its `who` rows' times moved by the same delay, so whatever counts a touch within the row life (the chips, the rows'
+      // kinds) counts it; a reader of real times takes the delay off again (history.js realOf).)
+      if (m.src !== e) { m.src = e; const d = m.at - t; m.copy = { ...e, last: m.at, real: t, ...(Array.isArray(e.who) ? { who: e.who.map(w => Array.isArray(w) && typeof w[3] === "number" ? [w[0], w[1], w[2], w[3] + d, ...w.slice(4)] : w) } : {}) }; }
       came.set(e.path, m); sub.set(e, m.copy); l[i] = m.copy;
     }
     if (sub.size && D) for (const x of [D[0], D[1]]) if (x && Array.isArray(x.set)) x.set = x.set.map(e => sub.get(e) ?? e);
