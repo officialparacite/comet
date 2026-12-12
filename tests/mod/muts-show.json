@@ -1,0 +1,338 @@
+[
+ [
+  "SH-0 comment only (must survive)",
+  "settings.js",
+  "// ((SHOW-M) Opened on a section's page: that one, once.)",
+  "// ((SHOW-M) Opened on a section's page: that one, once only.)"
+ ],
+ [
+  "SH-1 two Show rows swapped (Library reads after Busy folders open)",
+  "settings.js",
+  "  { id: \"show-library\", key: \"library\", title: \"Library reads\", about: \"Reads of the system's own files and toolchains (/usr, /System, ~/.rustup, a program reading its own file) are counted, not drawn. On, they're dim rows.\",\n    cost: \"Hundreds more rows while a build runs; off at first.\" },\n  { id: \"show-busy\", shared: SHOW_BUSY, title: \"Busy folders open\", about: \"A folder with more than 40 live rows folds into one row with its count. On, it stays open.\",\n    cost: \"Thousands of rows in a big build; the safety limit may then show +N more; off at first.\" },\n",
+  "  { id: \"show-busy\", shared: SHOW_BUSY, title: \"Busy folders open\", about: \"A folder with more than 40 live rows folds into one row with its count. On, it stays open.\",\n    cost: \"Thousands of rows in a big build; the safety limit may then show +N more; off at first.\" },\n  { id: \"show-library\", key: \"library\", title: \"Library reads\", about: \"Reads of the system's own files and toolchains (/usr, /System, ~/.rustup, a program reading its own file) are counted, not drawn. On, they're dim rows.\",\n    cost: \"Hundreds more rows while a build runs; off at first.\" },\n"
+ ],
+ [
+  "SH-2 a click sending the wrong key",
+  "settings.js",
+  "this.change([\"show\", R.key, on ? \"off\" : \"on\"], cx);",
+  "this.change([\"show\", \"library\", on ? \"off\" : \"on\"], cx);"
+ ],
+ [
+  "SH-3 a click sending the wrong word (on kept on)",
+  "settings.js",
+  "this.change([\"show\", R.key, on ? \"off\" : \"on\"], cx);",
+  "this.change([\"show\", R.key, \"on\"], cx);"
+ ],
+ [
+  "SH-4 a preset changing a Show switch",
+  "settings.js",
+  "      // ((CUR) Its Tint, only on a change. Never Slide the view.)\n      this.putTint(p.tint);",
+  "      // ((CUR) Its Tint, only on a change. Never Slide the view.)\n      this.putTint(p.tint); setShared(SHOW_BUSY, false);"
+ ],
+ [
+  "SH-5 a mod row's shared key written at every draw",
+  "settings.js",
+  "      const { on, why } = showState(R, a), can = R.shared ? true : !why || on;",
+  "      const { on, why } = showState(R, a), can = R.shared ? true : !why || on;\n      if (R.shared) setShared(R.shared, on);"
+ ],
+ [
+  "SH-6 show_why ignored (the row can be switched on)",
+  "settings.js",
+  "can = R.shared ? true : !why || on;",
+  "can = true;"
+ ],
+ [
+  "SH-7 the window not opened on Show",
+  "settings.js",
+  "    if (this.sectionId !== null) { const i = list.findIndex(x => x.id === this.sectionId); if (i >= 0) this.section = i; this.sectionId = null; }",
+  ""
+ ],
+ [
+  "SH-8 the mark shown at zero",
+  "files.js",
+  "  return H.reads + H.others + H.backups + H.idle > 0 ? H : null;",
+  "  return H;"
+ ],
+ [
+  "SH-9 a count read from the wrong field",
+  "files.js",
+  "others: n(pic.held?.others)",
+  "others: n(pic.held?.backups)"
+ ],
+ [
+  "SH-10 joined counts not summed",
+  "join.js",
+  "    for (const k of HELD_KEYS) held[k] += ph[k];",
+  "    for (const k of HELD_KEYS) held[k] = ph[k];"
+ ],
+ [
+  "SH-11 the mark's click not on Show",
+  "main.js",
+  "      showHeld: cx => this.settings(cx, \"show\"),",
+  "      showHeld: cx => this.settings(cx),"
+ ],
+ [
+  "SH-12 Library reads on: the words not saying from before",
+  "files.js",
+  "${H.libraryOn ? \" from before Library reads was on\" : \"\"}",
+  "${\"\"}"
+ ],
+ [
+  "SH-13 History's N counted twice",
+  "history.js",
+  "m.delete(k); if (t(h) > S.cut[w]) { S.lost[w]++; S.cut[w] = t(h); } }",
+  "m.delete(k); S.lost[w]++; if (t(h) > S.cut[w]) { S.cut[w] = t(h); } }"
+ ],
+ [
+  "SH-14 History's N not cleared by the 🧹",
+  "history.js",
+  "S.cleared = now; S.lost = { procs: 0, files: 0 }; S.cut",
+  "S.cleared = now; S.cut"
+ ],
+ [
+  "SH-15 the lost row counted as a process",
+  "main.js",
+  "const n = D.hist.reduce((a, h) => a + (h.group || h.lost ? 0 : 1), 0);",
+  "const n = D.hist.reduce((a, h) => a + (h.group ? 0 : 1), 0);"
+ ],
+ [
+  "SH-16 no lost row (the count not read)",
+  "main.js",
+  "  histDropped(which) { const hv = this.histView(); return this.histSpaces().reduce((n, s) => n + hv.droppedOf(s, which), 0); }",
+  "  histDropped(which) { return 0; }"
+ ],
+ [
+  "SH-17 a library row at full (list)",
+  "treedraw.js",
+  "  if (r.lib) { const half = libOf(r.color, fill); return { frame: alpha(r.color, LIST_FRAME_A), fill, name: half, icon: half, w: LIST_FRAME_W, lib: true }; }",
+  ""
+ ],
+ [
+  "SH-18 a library row's meter at full",
+  "treedraw.js",
+  "r.lib && !wait && r.color ? libOf",
+  "false && r.color ? libOf"
+ ],
+ [
+  "SH-19 a ripple for a library read",
+  "flow.js",
+  "        if (libs !== null && libs.has(t.path)) continue;",
+  ""
+ ],
+ [
+  "SH-20 a library read takes a ripple slot",
+  "flow.js",
+  "        if (libs !== null && libs.has(t.path)) continue;",
+  "        if (libs !== null && libs.has(t.path)) { this.ripples.push({ key: `@lib:${t.path}`, chain: [], n: 1, by: pr.id, color: pr.hue ?? \"#000000\", did: null, start: now, busy: false }); continue; }"
+ ],
+ [
+  "SH-21 pointing lights a library row to full",
+  "point.js",
+  "if (lit.rows.has(ref)) return this.L?.row?.get?.(ref)?.lib ? LIB_LEVEL : 1;",
+  "if (lit.rows.has(ref)) return 1;"
+ ],
+ [
+  "SH-22 pointing lights a library file row to full",
+  "point.js",
+  "return r?.lib && r.real === ref ? LIB_LEVEL : 1; }",
+  "return 1; }"
+ ],
+ [
+  "SH-23 the files Inspector's library row at full",
+  "files.js",
+  "const lib = Boolean(row?.lib) && !r.sens && !row?.gray,",
+  "const lib = false,"
+ ],
+ [
+  "SH-24 History's library row at full",
+  "history.js",
+  "...(e.library === true && !e.sensitive ? { lib: true } : {})",
+  "...({})"
+ ],
+ [
+  "SH-25 a folder on a library path drawn as a library row",
+  "tree.js",
+  "const lib = r.kind === \"file\" && !sens && be?.library === true;",
+  "const lib = !sens && be?.library === true;"
+ ],
+ [
+  "SH-26 the read chip's library count missing",
+  "filter.js",
+  "const libs = libN > 0 ? ` \\u00b7 ${num(libN)} of them library reads` : \"\";",
+  "const libs = \"\";"
+ ],
+ [
+  "SH-27 a library row's words missing",
+  "main.js",
+  "      if (e.library === true) return { text:",
+  "      if (false) return { text:"
+ ],
+ [
+  "SH-28 the cap ignored with the Safety limit on",
+  "main.js",
+  "cap: safetyOf(shared(SAFETY)) ? CABLES_MOST : Infinity",
+  "cap: Infinity"
+ ],
+ [
+  "SH-29 the cap applied with the Safety limit off",
+  "main.js",
+  "cap: safetyOf(shared(SAFETY)) ? CABLES_MOST : Infinity",
+  "cap: CABLES_MOST"
+ ],
+ [
+  "SH-30 the pill's count off by one",
+  "flowdraw.js",
+  "const label = `+${num(flow.capped)}`",
+  "const label = `+${num(flow.capped + 1)}`"
+ ],
+ [
+  "SH-31 the oldest-touching kept instead of the newest",
+  "flow.js",
+  "(Number(b.at) || 0) - (Number(a.at) || 0)",
+  "(Number(a.at) || 0) - (Number(b.at) || 0)"
+ ],
+ [
+  "SH-32 an alerted process's cable cut by the cap",
+  "flow.js",
+  "      const firm = c => C.alarmed.has(c.id) || C.keepIds.has(c.id);",
+  "      const firm = c => C.keepIds.has(c.id);"
+ ],
+ [
+  "SH-33 the busy key ignored",
+  "main.js",
+  "busyOpen: showOn(shared(SHOW_BUSY)) };",
+  "busyOpen: false };"
+ ],
+ [
+  "SH-34 the busy key read inverted",
+  "tree.js",
+  "return (cur.busyD = !busyOpen && cur.dir",
+  "return (cur.busyD = busyOpen && cur.dir"
+ ],
+ [
+  "SH-35 a change waiting for the next picture",
+  "main.js",
+  "    if (showKey !== this.showKey) { const was = this.showKey; this.showKey = showKey; if (was !== undefined && this.pic) cx.timer.after",
+  "    if (showKey !== this.showKey) { const was = this.showKey; this.showKey = showKey; if (false) cx.timer.after"
+ ],
+ [
+  "SH-36 the tree's kept plans not keyed by the switch",
+  "tree.js",
+  "[...wasBusy], busyOpen]) : null;",
+  "[...wasBusy]]) : null;"
+ ],
+ [
+  "SH-37 shells still folded while on",
+  "comets.js",
+  "&& !(shellOf(pr) ? fold?.shells === true : fold?.wrappers === true);",
+  "&& !(shellOf(pr) ? false : fold?.wrappers === true);"
+ ],
+ [
+  "SH-38 an idle row with no hue",
+  "hues.js",
+  "    if (showShells) for (const pr of pic?.procs ?? []) if (pr.shell === true && !pr.outside && pr.running) live.add(pr.id);",
+  ""
+ ],
+ [
+  "SH-39 a shell not generation 0",
+  "comets.js",
+  "  if (pr.shell === true) return true;",
+  ""
+ ],
+ [
+  "SH-40 an idle row not reading idle",
+  "words.js",
+  "file: pr.at ? shown(baseName(pr.at)) : idle ? \"idle\" : null",
+  "file: pr.at ? shown(baseName(pr.at)) : null"
+ ],
+ [
+  "SH-41 the wrappers key inverted",
+  "comets.js",
+  "&& !(shellOf(pr) ? fold?.shells === true : fold?.wrappers === true);",
+  "&& !(shellOf(pr) ? fold?.shells === true : fold?.wrappers !== true);"
+ ],
+ [
+  "SH-42 wrappers shown while off",
+  "comets.js",
+  "&& !(shellOf(pr) ? fold?.shells === true : fold?.wrappers === true);",
+  "&& !(shellOf(pr) ? fold?.shells === true : true);"
+ ],
+ [
+  "SH-43 the Inspector not given Wrappers",
+  "main.js",
+  "inspectSpace(pic, now, this.L, { wrappers: showOn(shared(SHOW_WRAPPERS)) })",
+  "inspectSpace(pic, now, this.L, {})"
+ ],
+ [
+  "SH-44 a backup row's words missing",
+  "main.js",
+  "    if (!r.sens && e && (e.library === true || typeof e.backup_of === \"string\")) {",
+  "    if (!r.sens && e && e.library === true) {"
+ ],
+ [
+  "SH-45 another account's name missing from its row",
+  "draw.js",
+  ".when(typeof p.account === \"string\" && p.account !== \"\", el =>",
+  ".when(false, el =>"
+ ],
+ [
+  "SH-46 another account's words without the account",
+  "words.js",
+  "    if (typeof pr.account === \"string\" && pr.account && pr.outside) return { text: accountWords(pr, pic, now), click };",
+  ""
+ ],
+ [
+  "SH-47 held procs keep their places",
+  "changes.js",
+  "...(pl || \"places\" in h ? { places: [] } : {})",
+  "...({})"
+ ],
+ [
+  "SH-48 held procs' last30 not moved",
+  "changes.js",
+  "...(mv ? { last30: moved30(h.last30, m) } : {})",
+  "...({})"
+ ],
+ [
+  "SH-49 procs not in the whole picture's order",
+  "changes.js",
+  "    this.list = [...this.by.values()].sort(procOrder);",
+  "    this.list = [...this.by.values()];"
+ ],
+ [
+  "SH-50 procs_n not checked",
+  "changes.js",
+  " || this.P.size !== nP) {",
+  ") {"
+ ],
+ [
+  "SH-51 the digest without procs",
+  "changes.js",
+  "const dig = hex8(this.F.digest() ^ this.O.digest() ^ this.P.dig);",
+  "const dig = hex8(this.F.digest() ^ this.O.digest());"
+ ],
+ [
+  "SH-52 the held picture's time never moved on",
+  "changes.js",
+  "    if (Number.isFinite(Number(a.at))) this.at = Number(a.at);",
+  ""
+ ],
+ [
+  "SH-53 a set proc without v taken",
+  "changes.js",
+  "      if (!Number.isFinite(x.v)) return `${x.id} without v`;",
+  ""
+ ],
+ [
+  "SH-54 last30 moved one place too many",
+  "changes.js",
+  "    const m = Math.max(0, Math.floor(Number(k) || 0));",
+  "    const m = Math.max(0, Math.floor(Number(k) || 0)) + 1;"
+ ],
+ [
+  "SH-55 procs whole (the old shape) taken as changes",
+  "changes.js",
+  "    if (!ch || typeof ch !== \"object\" || !Array.isArray(ch.set) || !Array.isArray(ch.gone)) return \"its procs aren't {set, gone}\";",
+  "    if (Array.isArray(ch)) ch = { set: ch, gone: [] };\n    if (!ch || typeof ch !== \"object\" || !Array.isArray(ch.set) || !Array.isArray(ch.gone)) return \"its procs aren't {set, gone}\";"
+ ]
+]

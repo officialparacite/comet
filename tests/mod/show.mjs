@@ -243,6 +243,7 @@ if (on(3)) {
   const lr = rowOf(LIBS[0]), rr = rowOf("src/a.rs");
   assert(lr && rr, "(both rows on the tree)");
   assert(lr.lib === true && !rr.lib, `a library entry's file row is a library row (${lr.lib}), a real one isn't (${rr.lib})`);
+  assert(!m.L.rows.some(r => r.kind !== "file" && r.lib), `folders on a library path are plain folder rows (${m.L.rows.filter(r => r.kind !== "file" && r.lib).map(r => r.key)})`);
   // Half bright: its name, kind icon and meter in its hue mixed 50% toward its own fill; its frame and card a live row's.
   const lc = TD.listColors(lr), rc = TD.listColors(rr), half = LK.libOf(lr.color, lc.fill);
   assert.equal(LK.LIB_LEVEL, 0.5, "LIB_LEVEL 0.5 (look.js)");
@@ -320,6 +321,14 @@ if (on(4)) {
     // (The newest-touching kept: the 36 oldest runs and kiro (oldest of all) left out.)
     assert(!m.flow.byId.has(kiro.id) && !m.flow.byId.has("1@1/kiro/cargo/rustc@2000@" + T0) && m.flow.byId.has("1@1/kiro/cargo/rustc@2099@" + (T0 + 99)), "the newest-touching first");
     noErrors(w);
+    // (A process with an alert keeps its cable: kiro, the oldest, alerted: drawn, one more rustc left out.)
+    const pa = picOf(100);
+    pa.alerts = [{ path: "src/k.rs", kind: "read", proc: kiro.id, at: at - 500, seen: false }];
+    pa.files.find(e => e.path === "src/k.rs").sensitive = true;
+    const wa = await world({ pics: [pa], shared: { "comet.safety": true }, size: [2000, 1100] }), ma = wa.monitor();
+    await wa.frame(); await wa.frame(700); await wa.frame();
+    assert(ma.flow.byId.has(kiro.id) && ma.flow.cables.length === 64 && ma.flow.capped === 37, `an alerted process keeps its cable under the cap (${ma.flow.byId.has(kiro.id)}, ${ma.flow.cables.length}, ${ma.flow.capped})`);
+    noErrors(wa);
     const w2 = await world({ pics: [picOf(100)], shared: { "comet.safety": false }, size: [2000, 1100] }), m2 = w2.monitor();
     await w2.frame(); await w2.frame(700); await w2.frame();
     assert(m2.flow.cables.length === 101 && m2.flow.capped === 0 && !w2.byId("flow-capped"), `the Safety limit off: every cable (${m2.flow.cables.length})`);

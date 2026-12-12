@@ -73,6 +73,8 @@ LIST_SUITES = {"muts-crash.json": "soak.mjs", "muts-ft.json": "tree.mjs", "muts-
 LIST_SUITES["muts-ff.json"] = "f2.mjs"
 # ((R2F-e) The tree-mode bugs B2-Y's moved checks found: tests/mod/r2fe.mjs.)
 LIST_SUITES["muts-r2fe.json"] = "r2fe.mjs"
+# ((SHOW-M) Settings › Show and each switch's mod half, the held-back counts, processes as changes: tests/mod/show.mjs.)
+LIST_SUITES["muts-show.json"] = "show.mjs"
 # ((S2A) The loop's pace, a picture's stages, the safety limit's clock, a scroll as a gesture: tests/mod/s2a.mjs.)
 LIST_SUITES["muts-s2a.json"] = "s2a.mjs"
 # ((SPEED-2b) History from what changed, the chips counting live files, the tree's and the files rows' work cut: s2b.mjs.)
