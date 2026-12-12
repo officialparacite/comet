@@ -261,9 +261,16 @@ export { FIELD_REST, FIELD_LIT };
 // round dots just behind it move with it. Its core keeps 8 px at the least (V.k), its glow, tag and bubble
 // only where the zoom shows them.
 const R = 40 * U;
-// (UX1) Rings: a head's ring's width (design px at 100%), the one under the pointer's (and the picked one's), the least
-// on screen, its brightness against its head's.
-export const RING_W = 3, RING_HOT = 4, RING_LEAST = 1.5, RING_O = 0.6;
+// (UX1) Rings: a head's ring's width, the one under the pointer's (and the picked one's), the least on screen, its
+// brightness against its head's. ((FIX, item 4) As the videos draw it (manim real_view.py head(): a 2.6 px stroke whose
+// middle is 4.5 px out from the core's edge; real-wide at 4 s): RING_GAP and the widths in the heads' own px (the tree's
+// heads are drawn at flowdraw.js HEADS_VIEW, with no zoom of their own: boxes mode is gone), from the core's edge as it's
+// drawn (r q); the hot and the picked one a third wider. Before: a 2 r + 12 U box with a 3 U border, 6 px out and 4 px wide.)
+// ((FIX, the lead's answer) RING_O as the videos draw it too: 0.9 of its head's brightness (real_view.py head(): the ring's
+// alpha 0.9 a); was 0.6.)
+export const RING_GAP = 4.5, RING_W = 2.6, RING_HOT = 3.4, RING_LEAST = 1.5, RING_O = 0.9;
+// A ring BW px wide round a core R (design) at scale Q, its middle RING_GAP out from the core's edge (K: circleEl's placing).
+const ringOf = (k, r, q, bw) => k(0, 0, 2 * r + (2 * RING_GAP + bw) / q).border(bw);
 // A comet's head (the owner's pick, mockup-comets.png): round and glowing in its hue, its size its generation
 // (comets.js headR), a light spot on it, the picked one ringed in white; ended ones faint; outside its lit family
 // (FAM: a Set, or null for all) dim; a dim head (`dim`, where shown comets came from) faint and without a tail.
@@ -278,7 +285,7 @@ function circleEl(c, act, sel, V = AT_100, fam = null, lab = null, ring = null, 
   const kids = [], outsider = Boolean(c.pr.outside);
   if (run && !outsider && V.glows && !c.dim) kids.push(k(0, 0, r * 6.6).bg(alpha(color, 0.06 * op)), k(0, 0, r * 4.2).bg(alpha(color, 0.1 * op)),
     k(0, 0, r * 2.8).bg(alpha(color, 0.18 * op)));
-  if (c.alert) kids.push(k(0, 0, 2 * r + 10 * U).border(Math.max(1, 2 * U * q)).border_color(RED));
+  if (c.alert) kids.push(ringOf(k, r, q, RING_W).border_color(RED));
   const me = { ...c, id: `circle:${c.id}`, kind: "circle" };
   kids.push(live(outsider ? k(0, 0, 2 * r).bg(BG).border(Math.max(1, 3 * U * q)).border_color(color).opacity(op)
     : k(0, 0, 2 * r).bg(color).opacity(op), me, 10, act, `core:${c.id}`));
@@ -286,11 +293,12 @@ function circleEl(c, act, sel, V = AT_100, fam = null, lab = null, ring = null, 
   // ((UX1, the owner: "I once saw a thick circle drawn around the comet circle and it looked cool. do that for all comets")
   // Rings on: every head ringed as the picked one is, in its own hue, RING_O as bright as its head (an ended one's, one
   // outside the lit family and a dim head's dimmer with it), RING_W thick; the one under the pointer (or its row's) at
-  // full and RING_HOT; the picked one's white, RING_HOT too. Scaled with the head at every zoom, RING_LEAST px at the
-  // least; its brightness in the border's colour (no opacity). A head with an alert keeps its red ring alone.)
-  if (sel) kids.push(k(0, 0, 2 * r + 12 * U).border(Math.max(1, (ring ? RING_HOT : 2) * U * q)).border_color(WHITE));
+  // full and RING_HOT; the picked one's white, RING_HOT too. ((FIX) In the heads' own px, RING_GAP from the core's edge,
+  // RING_LEAST px at the least); its brightness in the border's colour (no opacity). A head with an alert keeps its red
+  // ring alone, at the same place.)
+  if (sel) kids.push(ringOf(k, r, q, ring ? RING_HOT : RING_W).border_color(WHITE));
   else if (ring && !c.alert) { const hot = ring.hot === c.id;
-    kids.push(k(0, 0, 2 * r + 12 * U).border(Math.max(RING_LEAST, (hot ? RING_HOT : RING_W) * U * q)).border_color(alpha(color, hot ? (run ? 1 : 0.6) : RING_O * op))); }
+    kids.push(ringOf(k, r, q, Math.max(RING_LEAST, hot ? RING_HOT : RING_W)).border_color(alpha(color, hot ? (run ? 1 : 0.6) : RING_O * op))); }
   // (An ended comet among three or more on one file shows its name only while picked: layout.js `tag`.)
   // (Its name where the map's names leave it room, labelsOf; the picked one's always. Far out at its own 100% size.)
   const P = !c.name ? null : lab?.pills.get(c.id) ?? (sel || !lab && c.tag !== false ? pillAt(c, z, lab?.L) : null);
@@ -1122,8 +1130,7 @@ export function inspector(D, act, w, o = {}) {
     if (list.length) kids.push(div().id("insp-list").relative().flex_none().w_full().h(W.h).overflow_hidden()
       .on_hover((on, cx) => act.hover({ id: "insp-list", kind: "insp-list", n: list.length }, 1, on, cx)).on_scroll_wheel((e, cx) => act.listWheel(e, cx)).children(rows));
     // ((H2) Tree mode with History on (O.halves {live, line, hist}: main.js drawInsp): the live half above (W.h is its
-    // height; its room kept while it's empty), the line, the history half (halves.js; (P3b) the line rides on the history
-    // rows: halfFit).)
+    // height; its room kept while it's empty, so the line never moves), the line, the history half (halves.js).)
     if (o.halves && !(o.drop && (!list.length || o.drop.hot))) {
       if (!list.length) kids.push(div().id("insp-live-empty").h(o.halves.live).flex_none());
       kids.push(o.halves.line, o.halves.hist);

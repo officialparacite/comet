@@ -16,10 +16,15 @@ import { POINT_FADE, POINT_MS } from "./point.js";
 // A leaving row's fold and fade; a coming row's fade in is the rows' own (point.js POINT_FADE), so once in it draws as
 // any row, nothing left to change.
 export const LEAVE_MS = 300, ENTER_MS = POINT_MS;
+// ((FIX, the 0.24 s hole) A move waits for rows that come in after it was set at most MOVE_MOST from its first ones: a
+// ripple's waves let rows in every few tens of ms while it runs (flow.js waits, list.js hidden), and each put the whole
+// list's move off another LATER_MS, so the list stood still with the new rows at 0 under their folders until the last
+// wave had passed (P4's fine burst at 15.36-15.60 s; tests/mod/fix.mjs section 2: ten waves 40 ms apart held it 528 ms).)
+export const MOVE_MOST = 2 * LATER_MS;
 
 export class RowMove {
   constructor() { this.clear(); }
-  clear() { this.prev = null; this.enter = new Map(); this.leave = new Map(); this.given = new Map(); this.due = -Infinity; this.ends = new Map(); this.meterDue = -Infinity; }
+  clear() { this.prev = null; this.enter = new Map(); this.leave = new Map(); this.given = new Map(); this.due = -Infinity; this.dueFrom = -Infinity; this.movedAt = -Infinity; this.ends = new Map(); this.meterDue = -Infinity; }
   /** A new set of places P for ROWS (the rows placed, in order) at NOW. SAME: the same space shown as before (else nothing
    * moves: a first layout, another space). */
   take(rows, P, now, same = true) {
@@ -34,7 +39,7 @@ export class RowMove {
     if (renewed) this.meterDue = now + LATER_MS;
     for (const [k, e] of this.leave) if (at.has(k) || e.until <= now) this.leave.delete(k);
     for (const [k, e] of this.enter) if (!at.has(k) || now >= e.at + LATER_MS + ENTER_MS) this.enter.delete(k);
-    if (!same || !prev) { this.enter.clear(); this.leave.clear(); this.given.clear(); this.due = -Infinity; return; }
+    if (!same || !prev) { this.enter.clear(); this.leave.clear(); this.given.clear(); this.due = this.dueFrom = -Infinity; return; }
     const was = k => this.given.get(k) ?? prev.at.get(k)?.y;
     // ((M7) A row that stays but takes another place in the order (P2's order: a folder turning gray goes below the live
     // rows) would glide across every row between: it leaves its old place at once and comes in at its new one as a new
@@ -51,8 +56,13 @@ export class RowMove {
       this.enter.set(k, { at: now, start: above == null ? at.get(k).y : was(above), jump: moved.has(k) });
       fresh++;
     }
-    // (The layout moves when the new rows can: at once, or a render on.)
-    if (fresh) this.due = now + LATER_MS;
+    // (The layout moves when the new rows can: a render on; ((FIX) a move already set, or due and not drawn yet (movedAt),
+    // is put off for later rows at most MOVE_MOST from its first ones: rows too late for it move a render after their own
+    // coming, as any.)
+    if (fresh) {
+      if (!(this.due > now) && !(this.movedAt < this.due)) this.dueFrom = now;
+      this.due = Math.min(now + LATER_MS, this.dueFrom + MOVE_MOST);
+    }
     // (Leaving: drawn before, placed no more; folding under the last row above it that stays (else the top), from the
     // moment the layout moves.)
     let stays = null;
@@ -75,6 +85,8 @@ export class RowMove {
     const fading = Boolean(e) && now < e.at + LATER_MS + ENTER_MS;
     if (now < this.due && this.given.has(key)) return { y: this.given.get(key), o: 1, tr: fading ? ENTER_FADE : null };
     this.given.set(key, y);
+    // ((FIX) The move drawn (a row given its new place at or past the due): take() knows it's done.)
+    if (now > this.movedAt) this.movedAt = now;
     return fading ? { y, o: 1, tr: ENTER_FADE } : null;
   }
   /** The rows still leaving at NOW: [{key, row, y (the top to draw), place (its last place: x, w, h), o, tr}], drawn behind

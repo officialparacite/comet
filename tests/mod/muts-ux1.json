@@ -80,8 +80,8 @@
  [
   "R4 the one under the pointer no thicker",
   "draw.js",
-  "(hot ? RING_HOT : RING_W) * U * q",
-  "RING_W * U * q"
+  "Math.max(RING_LEAST, hot ? RING_HOT : RING_W)",
+  "Math.max(RING_LEAST, RING_W)"
  ],
  [
   "R5 the one under the pointer no brighter",
@@ -92,14 +92,14 @@
  [
   "R6 the picked one's ring no thicker with rings",
   "draw.js",
-  "border(Math.max(1, (ring ? RING_HOT : 2) * U * q))",
-  "border(Math.max(1, 2 * U * q))"
+  "ringOf(k, r, q, ring ? RING_HOT : RING_W).border_color(WHITE)",
+  "ringOf(k, r, q, RING_W).border_color(WHITE)"
  ],
  [
   "R7 the ring on the head's edge",
   "draw.js",
-  "kids.push(k(0, 0, 2 * r + 12 * U).border(Math.max(RING_LEAST",
-  "kids.push(k(0, 0, 2 * r).border(Math.max(RING_LEAST"
+  "const ringOf = (k, r, q, bw) => k(0, 0, 2 * r + (2 * RING_GAP + bw) / q).border(bw);",
+  "const ringOf = (k, r, q, bw) => k(0, 0, 2 * r).border(bw);"
  ],
  [
   "R8 the switch ignored",

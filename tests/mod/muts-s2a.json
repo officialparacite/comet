@@ -188,20 +188,20 @@
  [
   "S2C-1 relayouts never staged (the gate always light)",
   "main.js",
-  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { this.relayout();",
-  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < 1e9) { this.relayout();"
+  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { this.relayout(vis);",
+  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < 1e9) { this.relayout(vis);"
  ],
  [
   "S2C-2 light relayouts staged too",
   "main.js",
-  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { this.relayout();",
-  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < 0) { this.relayout();"
+  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { this.relayout(vis);",
+  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < 0) { this.relayout(vis);"
  ],
  [
   "S2C-3 the gate reads the picture's whole work, not the layout's",
   "main.js",
-  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { this.relayout();",
-  "if (!this.pic || !cx?.spawn || (this.workWas ?? 0) < STAGE_WORK_MS) { this.relayout();"
+  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { this.relayout(vis);",
+  "if (!this.pic || !cx?.spawn || (this.workWas ?? 0) < STAGE_WORK_MS) { this.relayout(vis);"
  ],
  [
   "S2C-4 a picture's commit doesn't tell the gate its layout's work",
@@ -260,14 +260,14 @@
  [
   "S2C-13 a relayout wanted during another doesn't begin it again",
   "main.js",
-  "      if (this.relayWant) { St.what = whatOf(St.what, this.relayWant.what); this.relayWant = null; this.stageAgain(St); St.base = this.now(); i = -1; continue; }\n",
+  "      if (this.relayWant) { St.what = whatOf(St.what, this.relayWant.what); if (this.relayWant.vis !== undefined) St.given = this.relayWant.vis; this.relayWant = null; this.stageAgain(St); St.base = this.now(); i = -1; continue; }\n",
   "\n"
  ],
  [
   "S2C-14 two relayouts' parts replaced, not merged",
   "main.js",
-  "    this.relayWant = { what: whatOf(this.relayWant?.what, what), by: null };",
-  "    this.relayWant = { what: { ...what }, by: null };"
+  "    this.relayWant = { what: whatOf(this.relayWant?.what, what), by: null, vis: vis !== undefined ? vis : this.relayWant?.vis };",
+  "    this.relayWant = { what: { ...what }, by: null, vis: vis !== undefined ? vis : this.relayWant?.vis };"
  ],
  [
   "S2C-15 a relayout at once meanwhile not noticed",
@@ -296,8 +296,8 @@
  [
   "S2C-19 a relayout asked for during a staged job spawns a second job",
   "main.js",
-  "    this.relayWant = { what: whatOf(this.relayWant?.what, what), by: null };\n    if (this.staging) return;\n",
-  "    this.relayWant = { what: whatOf(this.relayWant?.what, what), by: null };\n"
+  "    this.relayWant = { what: whatOf(this.relayWant?.what, what), by: null, vis: vis !== undefined ? vis : this.relayWant?.vis };\n    if (this.staging) return;\n",
+  "    this.relayWant = { what: whatOf(this.relayWant?.what, what), by: null, vis: vis !== undefined ? vis : this.relayWant?.vis };\n"
  ],
  [
   "S2C-20 the files Inspector's wheel no gesture",
@@ -308,8 +308,8 @@
  [
   "S2C-21 the files Inspector's history half's wheel no gesture",
   "main.js",
-  "    if (which === \"files\") this.wheelAt = Date.now();\n",
-  "\n"
+  "    this.wheelAt = Date.now();\n    const N = halfWindow(",
+  "    if (which === \"procs\") this.wheelAt = Date.now();\n    const N = halfWindow("
  ],
  [
   "S2C-23 two relayouts' parts: the first's alone",
@@ -320,7 +320,7 @@
  [
   "S2C-24 a task that can't be started leaves the copy staging",
   "main.js",
-  "    try { cx.spawn(async cx => this.stagedJobs({ relay: true }, cx)); }\n    catch (err) { this.staging = false; this.relayWant = null; this.relayout(); this.refresh(what, cx); }\n",
+  "    try { cx.spawn(async cx => this.stagedJobs({ relay: true }, cx)); }\n    catch (err) { this.staging = false; this.relayWant = null; this.relayout(vis); this.refresh(what, cx); }\n",
   "    cx.spawn(async cx => this.stagedJobs({ relay: true }, cx));\n"
  ]
 ]

@@ -420,7 +420,8 @@ export function treeLayout(pic, o = {}) {
       if (a === undefined) { a = PL.abs(e.path); ABS.set(e.path, a); }
       if (!live && !isHeld && !inFirst(a)) return;
       const dir = folder || Boolean(e.folded) || placeFolded(e);
-      items.push({ e, a, t, live, sens, dir, held: isHeld, unlit, w: 1 });
+      // ((FIX) HOLD: the pointer (or the ⚠ chip's pick) holds its path in the visible set, live or not: never in "+N more".)
+      items.push({ e, a, t, live, sens, dir, held: isHeld, hold: held.size > 0 && held.has(e.path), unlit, w: 1 });
     };
     for (const e of pic?.files ?? []) take(e, true);
     for (const e of pic?.outside ?? []) take(e, false);
@@ -452,11 +453,12 @@ export function treeLayout(pic, o = {}) {
     // engine's folded folder 1, (R2F-c) its files counted by their own entries), a sensitive file below, its newest entry
     // (its light), all held, lit.
     const stat = n => {
-      let live = false, newest = -Infinity, count = 0, sens = false, sensLive = false, best = null, allHeld = n.items.length + n.kids.length > 0, isLit = !lit;
+      let live = false, newest = -Infinity, count = 0, sens = false, sensLive = false, best = null, allHeld = n.items.length + n.kids.length > 0, isLit = !lit, hold = false;
       const newer = x => !best || beats(x, best);
       for (const it of n.items) {
         if (it.live) { live = true; count += it.w; if (it.t > newest) newest = it.t; }
         if (it.sens) { sens = true; if (it.live) sensLive = true; }
+        if (it.hold) hold = true;
         if ((it.e.did || it.e.gone) && newer(it)) best = it;
         if (!it.held) allHeld = false;
         if (!it.unlit) isLit = true;
@@ -466,11 +468,12 @@ export function treeLayout(pic, o = {}) {
         if (k.live) { live = true; count += k.count; if (k.newest > newest) newest = k.newest; }
         if (k.sens) sens = true;
         if (k.sensLive) sensLive = true;
+        if (k.hold) hold = true;
         if (k.best && newer(k.best)) best = k.best;
         if (!k.allHeld) allHeld = false;
         if (k.lit) isLit = true;
       }
-      Object.assign(n, { live, newest, count, sens, sensLive, best, allHeld, lit: isLit });
+      Object.assign(n, { live, newest, count, sens, sensLive, best, allHeld, lit: isLit, hold });
     };
     stat(top);
     for (const n of roots) if (n !== top) stat(n);
@@ -478,6 +481,10 @@ export function treeLayout(pic, o = {}) {
   // (The folders never folded busy: /, each space's folder and its parents.)
   const keepOpen = new Set(["/"]);
   for (const s of spaces) for (let q = s.folder; q !== "/"; q = upA(q)) keepOpen.add(q);
+  // ((FIX) The way to each joined space's row from `/` (its folder and its parents): the safety limit's step 2 never puts
+  // one in "+N more", so the space row (a chain row too: `w/sp/` is its head `w`'s) always shows.)
+  const spaceWay = new Set();
+  for (const s of spaces) if (s.joined) for (let q = s.folder; q !== "/"; q = upA(q)) spaceWay.add(q);
   // (A node's life left: its newest live touch's; its busy row's paths and kinds, kept by the index while nothing below
   // it changed (its version v).)
   const leftOf = n => n.live ? Math.min(life, life - (now - n.newest)) : 0;
@@ -496,7 +503,7 @@ export function treeLayout(pic, o = {}) {
   // (The inputs of the folders' plans: the folders opened or closed by hand, the safety limit's cap, groups, the
   // spaces. A node's plan, chain, live rows and busy fold kept by the index while they and
   // its version are the same: fresh.)
-  const sig = ix ? JSON.stringify([[...open], Number.isFinite(cap) ? cap : 0, group, spaces.map(s => s.folder), [...wasBusy]]) : null;
+  const sig = ix ? JSON.stringify([[...open], Number.isFinite(cap) ? cap : 0, group, spaces.map(s => s.joined ? s.folder : `${s.folder}\u2063`), [...wasBusy]]) : null;
   const fresh = n => {
     if (n.cg === gen) return;
     n.cg = gen;
@@ -606,8 +613,11 @@ export function treeLayout(pic, o = {}) {
       }
     }
     let more = null;
+    // ((FIX) Step 2 never folds `/` (never a kid), the way to a joined space's row (its folder, its chain's head and the
+    // folders above: spaceWay), a folder holding a sensitive or alerted file (isSens: sens), or a row the pointer holds
+    // (V.held: hold); the newest fill the rest of the cap.)
     if (kids.length + groups.length > cap) {
-      const keep = new Set(kids.filter(k => k.sens || k.space));
+      const keep = new Set(kids.filter(k => k.sens || k.hold || spaceWay.has(k.a)));
       for (const k of kids.slice().sort((a, b) => (b.best?.t ?? 0) - (a.best?.t ?? 0) || byText(a.a, b.a))) { if (keep.size >= cap) break; keep.add(k); }
       const hid = kids.filter(k => !keep.has(k));
       if (hid.length) { more = hid; kids = kids.filter(k => keep.has(k)); }

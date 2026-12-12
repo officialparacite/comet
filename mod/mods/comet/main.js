@@ -91,7 +91,7 @@ import { presetsFor, sameIn } from "./settings.js";
 import { History, HISTORY, historyOf, filesAt, agoOf, ageTickMs, procWords, fileWords } from "./history.js";
 // ((SPEED-2b) The visible set's change log of a picture: history.js, tabs.js's counts and files.js's rows follow it.)
 import { logOf, coldOf, coldParts } from "./treevis.js";
-import { whoFiles, halfFit, halfWindow, halfAnchor, halfTopOf, halfLine, halfList, histProcRow, momentEl, momentPlace, momentRows, clearEl, HALF_STEP, HALF_GAP, MOMENT_ROWS, MOMENT_LEAST, momentFitW } from "./halves.js";
+import { whoFiles, halfSizes, halfWindow, halfAnchor, halfTopOf, halfLine, halfList, histProcRow, momentEl, momentPlace, momentRows, clearEl, HALF_STEP, HALF_GAP, MOMENT_ROWS, MOMENT_LEAST, momentFitW } from "./halves.js";
 import { wrapperOf } from "./words.js";
 import { LIST_GAP } from "./draw.js";
 // ((R2F-a, round 2's hovering and history) The guides from / traced in a pointed process's colour (trace.js), a process's
@@ -842,14 +842,16 @@ export class Monitor {
   // picture or no task to run them in: at once as before (relayout() and WHAT's refresh, in this turn). While a staged job
   // goes on it's wanted (relayWant): a picture being taken takes it in (picStaged), a relayout being made begins again
   // with it (relayStaged); else it's a job of its own.)
-  relaySoon(cx, what = RELAY_WHAT) {
-    if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { this.relayout(); this.refresh(what, cx); return; }
-    this.relayWant = { what: whatOf(this.relayWant?.what, what), by: null };
+  // ((FIX, item 6) VIS: the visible set to lay it out with (the search pass's end hands its finished set: a visible stage
+  // made afresh would run the whole pass again), kept through a staged relayout's new beginnings.)
+  relaySoon(cx, what = RELAY_WHAT, vis = undefined) {
+    if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { this.relayout(vis); this.refresh(what, cx); return; }
+    this.relayWant = { what: whatOf(this.relayWant?.what, what), by: null, vis: vis !== undefined ? vis : this.relayWant?.vis };
     if (this.staging) return;
     this.staging = true;
     // (A task that can't be started leaves nothing staging: the relayout made at once instead.)
     try { cx.spawn(async cx => this.stagedJobs({ relay: true }, cx)); }
-    catch (err) { this.staging = false; this.relayWant = null; this.relayout(); this.refresh(what, cx); }
+    catch (err) { this.staging = false; this.relayWant = null; this.relayout(vis); this.refresh(what, cx); }
   }
   // ((S2C) The drawn picture laid out again in stages, each on its own turn (the job relaySoon wants): the visible set, the
   // tree from a copy of the drawn rows, the history, the files Inspector's rows, the chips' counts (stageRun, as a
@@ -862,11 +864,12 @@ export class Monitor {
     this.relayWant = null;
     if (!R || !this.pic) return;
     const St = this.relayBegin(R.what);
+    if (R.vis !== undefined) St.given = R.vis;
     this.stage = St;
     for (let i = 0; i <= STAGES.length; i++) {
       await this.stageGap(St, cx);
       if (St.dead) return;
-      if (this.relayWant) { St.what = whatOf(St.what, this.relayWant.what); this.relayWant = null; this.stageAgain(St); St.base = this.now(); i = -1; continue; }
+      if (this.relayWant) { St.what = whatOf(St.what, this.relayWant.what); if (this.relayWant.vis !== undefined) St.given = this.relayWant.vis; this.relayWant = null; this.stageAgain(St); St.base = this.now(); i = -1; continue; }
       if (St.again) { this.refresh(St.what, cx); return; }
       if (i === STAGES.length) this.relayCommit(St, cx); else this.stageRun(St, STAGES[i], cx);
       if (St.repeat) { St.repeat = false; i--; }
@@ -958,7 +961,7 @@ export class Monitor {
         // (The circles' hues taken on a copy: a picture that can't be laid out changes nothing.)
         const hues = this.hues.copy();
         hues.take(pic, base, T);
-        St.vis = this.filters.visible(pic, base, T);
+        St.vis = St.given !== undefined ? St.given : this.filters.visible(pic, base, T);
         St.hues = hues;
       } else if (name === "tree") {
         const T = this.T;
@@ -1118,6 +1121,9 @@ export class Monitor {
     // ((S2A) A picture taken in stages meanwhile: this relayout is the drawn picture's, as before, and the staged one's
     // stages begin again from what it changed (takeStaged).)
     if (this.stage) this.stage.again = true;
+    // ((FIX, item 6) A set handed to a staged relayout not begun yet (relaySoon's VIS) is older than this layout's: let
+    // go, so that relayout makes its own.)
+    if (this.relayWant) this.relayWant.vis = undefined;
     if (!this.pic) { this.L = null; return; }
     // ((R2F-d) The layout's whole work on the safety limit's clock too (a timer's, a setting's, a pass's): (S2A) its turn
     // in the share of the last 2 s (safeTurn).)
@@ -1143,9 +1149,8 @@ export class Monitor {
   // (treeOpen) and the group switch. A new picture in tree mode is laid out as a tree at once, not as boxes until the
   // next relayout.)
   treeLay(pic, now, T, vis, cx = null) {
-    // ((FW) Whole Mac's root row reads "/" (tree.js names the space's root row by the space's name): its picture handed to
-    // the tree as the space named "/", nothing else of it changed.)
-    if (isMac(pic?.space?.id)) pic = { ...pic, space: { ...pic.space, name: "/" } };
+    // ((FIX, item 7) Whole Mac's space keeps its own name (a group head says "Whole Mac"): its folder is /, the tree's
+    // pinned root, which reads "/" by itself (FW handed the tree the space renamed "/").)
     // ((S2A) The safety limit's step 1 paces the loop's asks now (paceMs); no picture waits for a mark here. A staged
     // picture's layout before is given as a copy (layCopy, stage.js beforeOf): tree.js patches its rows in place, and the
     // drawn one stays whole until the commit; laid out and drawn in one turn, its own rows are patched as before.)
@@ -1175,8 +1180,7 @@ export class Monitor {
   // ((S2A) St's picture's first half laid out (its files and outside entries' first halves; nobody draws it), as the
   // layout before its whole: its fold-back memory and busy folders let go, so the whole is laid out as from none.)
   treeHalf(St, T) {
-    let pic = St.pic;
-    if (isMac(pic?.space?.id)) pic = { ...pic, space: { ...pic.space, name: "/" } };
+    const pic = St.pic;
     const half = l => Array.isArray(l) ? l.slice(0, Math.ceil(l.length / 2)) : l;
     const L1 = treeLayout({ ...pic, files: half(pic.files), outside: half(pic.outside) }, { before: null, ...this.treeOpts(St.base, T, St.vis) });
     L1.clearKept?.();
@@ -1247,7 +1251,8 @@ export class Monitor {
   paceLeft() { return this.paceOn && Number.isFinite(this.paceFrom) ? Math.max(0, this.paceFrom + this.paceMs() - Date.now()) : 0; }
   // ((S2A, B2-Y's finding) A gesture going on: the free map's (a drag, the Inspector's edge, a wheel or pinch step within
   // HOLD_MS: canvas.js busy) or a scroll of the list (a wheel over it within SCROLL_SETTLE_MS: the list's own scroll, a
-  // busy row's hover list; (S2C) or over the files Inspector: its list, its history half, wheelAt). The heavy passes wait
+  // busy row's hover list; (S2C) or over the files Inspector: its list, its history half; (FIX) or over the process
+  // Inspector: its comet list, its history half; wheelAt). The heavy passes wait
   // for its end (a picture's stages, the search's pass, a timer's relayout):
   // gestureLeft, the ms until it may have ended (0: none).)
   gestureLeft() {
@@ -1298,7 +1303,9 @@ export class Monitor {
       const ans = a.ok && a.answer.kind === "ls" ? a.answer : null;
       got.set(r.key, { entries: Array.isArray(ans?.entries) ? ans.entries : [], why: ans ? ans.why ?? null : a.message ?? null, more: Number(ans?.more) || 0 });
       if (ans?.why) this.say(`${shown(r.name)} ${ans.why}`, cx);
-      if (this.pic && (this.space?.id ?? null) === sid) { this.relayout(); this.refresh({ map: true, insp: true, hint: true }, cx); }
+      // ((FIX, item 6) Its arrival laid out in stages when the latest layout was heavy (relaySoon, as a timer's); the click
+      // that opened it was laid out at once (toggleRow).)
+      if (this.pic && (this.space?.id ?? null) === sid) this.relaySoon(cx, { map: true, insp: true, hint: true });
     });
   }
   // ((T2b, E8) The space an ls of row R goes with (--space): the space whose folder holds R's place (the deepest: an
@@ -3308,8 +3315,8 @@ export class Monitor {
     D.title = num(live.length);
     D.procs = this.spaceGroups(live, this.procSpace());
     D.hist = this.spaceGroups(this.histHeld("procs", this.histProcs()), h => h.space);
-    // ((P3b) The line rides on the history rows: each half its rows' height, the middle when both overflow (halfFit).)
-    D.half = halfFit(listBoxH(this.inspH()) - 2 * LIST_GAP, D.procs.length, D.hist.length);
+    // ((FIX) The line fixed in the middle whatever the counts (the owner's choice; P3b's halfFit reverted).)
+    D.half = halfSizes(listBoxH(this.inspH()) - 2 * LIST_GAP, true);
     D.hlist = halfWindow(D.hist.length, D.half.hist, halfTopOf(D.hist, this.histScroll.procs, this.space?.id ?? null, h => h.id), true);
     this.histScroll.procs = halfAnchor(D.hist, D.hlist.top, this.space?.id ?? null, h => h.id);
     // ((R2F-a) What just ended slides across the line from its live row (slideCheck).)
@@ -3340,8 +3347,9 @@ export class Monitor {
     cx.stop_propagation();
     const dy = fin(e?.delta?.y), D = which === "procs" ? this.D : this.F, rows = D?.hist ?? [], W = D?.hlist;
     if (!dy || !W || !rows.length) return;
-    // ((S2C) The files Inspector's history half's wheel is that Inspector's too: a gesture until it settles (filesWheel).)
-    if (which === "files") this.wheelAt = Date.now();
+    // ((S2C, FIX item 6) A history half's wheel, the files Inspector's or the process Inspector's, is that Inspector's too:
+    // a gesture until it settles (filesWheel).)
+    this.wheelAt = Date.now();
     const N = halfWindow(rows.length, W.h, W.top - dy / (this.zoom || 1), true);
     if (N.top === W.top) return;
     D.hlist = N;
@@ -3566,8 +3574,8 @@ export class Monitor {
       if (h?.group || i === undefined || had.has(id) || S.has(id)) continue;
       const y = i * LIST_STEP - was.list.top;
       if (y < -0.5 || y > was.list.h - LIST_STEP + LIST_GAP + 0.5) continue;
-      // ((P3b) From the line as it is now: it rides on the history rows, so it moves as a row crosses it.)
-      S.set(id, { id, p: was.procs[i], from: y - LIST_GAP - (D.half?.live ?? was.half.live), drawn: false, go: false, at: null });
+      // ((FIX) From the fixed line: it never moves as a row crosses it.)
+      S.set(id, { id, p: was.procs[i], from: y - LIST_GAP - was.half.live, drawn: false, go: false, at: null });
     }
   }
   slidesNow(D, inner, now, cx) {
@@ -3904,6 +3912,8 @@ export class Monitor {
     if (D?.kind !== "space" || !D.list) return;
     const dy = fin(e?.delta?.y);
     if (!dy) return;
+    // ((FIX, item 6) A wheel over the process Inspector's comet list is a gesture until it settles, as the files Inspector's.)
+    this.wheelAt = Date.now();
     const W = listWindow(D.procs.length, D.list.h, D.list.top - dy / (this.zoom || 1));
     if (W.top === D.list.top) return;
     D.list = W;
@@ -4191,10 +4201,11 @@ export class Monitor {
     const base = this.treeOn() ? filesRows(this.L, this.pic, { group: this.T?.group, cache: this.filesCache ??= new FilesCache(), log: logOf(this.pic) }) : [];
     const all = this.treeOn() ? filesAll(this.L, this.pic, base, this.filters?.last ?? null, { group: this.T?.group, cache: this.filesOwn ??= new FilesOwn() }) : [], rows = this.filesHeld(on ? this.filesLive(all) : all);
     // ((H2) With History on: the live half's window, the line, the history half's (newest first, its own scroll).)
-    // ((P3b) The line rides on the history rows, in a column and slid out (videos 35 and 36; the lead, Dec 12 ~03:45): each
-    // half its rows' height, the middle when both overflow (halves.js halfFit).)
+    // ((FIX) The line fixed in the middle, in a column and slid out alike (the owner's choice in the design questions; the
+    // lead's corrected bullet, Dec 12 ~04:30): P3's halfRide and P3b's halfFit reverted. Slid out, its live half lists every
+    // live file and scrolls (checklist 67).)
     const hist0 = on ? this.histHeld("files", this.histFiles()) : null, box = filesBoxH(this.filesAt().h);
-    const half = !on ? null : halfFit(box - 2 * FILES_GAP, rows.length, hist0.length);
+    const half = !on ? null : halfSizes(box - 2 * FILES_GAP, true);
     const W = filesWindow(rows.length, half ? half.live : box, filesTopOf(rows, this.filesScroll, here));
     this.filesScroll = filesAnchor(rows, W.top, here);
     // ((P3) Rows never overlap: they glide to their new places only when none passes another and none new is placed on a

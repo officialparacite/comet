@@ -14,7 +14,6 @@
  ["MF13 a row's light doesn't wait", "treedraw.js", "    const wait = !r.sens && Boolean(ui.waits?.(r.key));\n    if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone });\n    const row = wait ? asBefore(at, ui.was) : at, mo = mv ? mv.rowOf(r.key, p.y, now) : null;", "    const wait = false;\n    if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone });\n    const row = wait ? asBefore(at, ui.was) : at, mo = mv ? mv.rowOf(r.key, p.y, now) : null;"],
  ["MF14 a waiting row drawn lit", "treedraw.js", "return { ...r, color: b?.color ?? null, did: b?.did ?? null, gone: b?.gone ?? null, kinds: null }; };", "return r; };"],
  ["MF15 nothing waits", "main.js", "    return wait?.size ? key => wait.has(key) : null;\n", "    return null;\n"],
- ["MF16 the world not drawn again once the pulse arrived", "main.js", "      if (!rows && W) { const lit = F.lightWaits(F.now); for (const k of W.keys()) if (!lit.has(k)) { rows = true; break; } }\n", ""],
  ["MF17 process names white in tree mode", "draw.js", "o.tree && p.color ? (p.running ? p.color : mix(MUTED, p.color, 0.5)) : p.running ? FG : MUTED", "p.running ? FG : MUTED"],
  ["MF18 a dragged Inspector's right edge not written", "main.js", "if (this.treeOn()) g.rx = Math.round(", "if (false) g.rx = Math.round("],
  ["MF19 a kept right edge not read", "main.js", "if (this.treeOn() && fin(k.rx, NaN) === k.rx) { const hv", "if (false) { const hv"],
