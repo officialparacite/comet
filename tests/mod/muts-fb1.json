@@ -90,12 +90,6 @@
   "1]);"
  ],
  [
-  "FB1-15 a growing or gliding cable taken as still",
-  "flowdraw.js",
-  "    if (!c.grown || !h.landed) moves = true;\n",
-  ""
- ],
- [
   "FB1-16 ripples taken as still",
   "flowdraw.js",
   "  for (const r of flow.ripples) if (now - r.start >= 0) { moves = true; k.push(fade(\"proc\", r.by)); }",

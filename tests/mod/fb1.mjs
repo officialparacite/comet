@@ -3,15 +3,17 @@
 // dot was drawn, and its comparisons on a planted bug (tests/mod/muts-fb1.json); what's drawn is compared with the cuts'
 // skips off (main.js FRAMES, a check's switch) at every frame, over made-up series and E10's replay:
 //   1. (cut 2) the tree's dot grid band: at rest the view's rows alone, as kept paths at the band's own origin; while the
-//      layer glides (the wheel, a follow jump, a jump past a view), at every 4 ms of Herdr's spring (modelled) the dots
-//      that can show are the whole band's (2cc29ee's one path); the rows the glide needed go at the next map draw after
-//      it rests (none of its own);
-//      the stars as before;
+//      layer glides (the wheel, a step after a hold with no map draw, a follow jump, a jump past a view with a picture's
+//      map draw on the way, a step from a rest whose view edge is half a px past a tile's row), at every 4 ms of Herdr's
+//      spring (modelled) the dots that can show are the whole band's (2cc29ee's one path); the rows the glide needed go
+//      at the next map draw after it rests (none of its own); the stars as before;
 //   2. (cut 4) the flow's frames: the beams and the heads drawn again only when what they draw changed (counted over a
-//      stretch where only ripples and beads move), the tails while they move; their keys follow every input (a pick,
-//      the pointer, a head gliding, a spark's port, an ended process's fade);
+//      stretch where only beads move), the tails while they move (a ripple running alone counted too); their keys
+//      follow every input (a pick, its head ringed while picked, the pointer, a head gliding, a spark's port, an ended
+//      process's fade);
 //   3. (cut 5) the kind chips a part of their own: a count change draws them and the kinds menu alone, a flash step them
-//      alone, the bar when it's drawn otherwise (its room, the space's name, its tabs), the strip's chips below wide;
+//      alone, the bar when it's drawn otherwise (its room, the space's name, another space renamed in Herdr with no bar
+//      drawn for it), the strip's chips below wide;
 //   4. the whole window, element by element (kind, every builder call and its values, handlers by name, children), with
 //      FRAMES on and off: identical at every frame over the made-up series and E10's replay, pointer and scroll included.
 //   node tests/mod/fb1.mjs [SECTIONS]   (COMET_MOD=<a mod folder>: the planted bugs' copy; COMET_FB1_REPLAY=<comet-core
@@ -28,7 +30,7 @@ let passed = 0;
 const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
 const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
 const mod = await loadMod(), main = mod.main, FR = main.FRAMES ?? null;
-const CV = await import(modFile("canvas")), LI = await import(modFile("list"));
+const CV = await import(modFile("canvas")), LI = await import(modFile("list")), FL = await import(modFile("flow")), LK = await import(modFile("look"));
 // (Comet's own work timed by Herdr's clock here: a stage's budget never cuts a picture's take differently in two runs.)
 globalThis.performance.now = () => globalThis.__cometHost?.clock ?? 0;
 const DUMP = process.env.COMET_FB1_DUMP ?? null, AGAINST = process.env.COMET_FB1_AGAINST ?? null;
@@ -86,7 +88,7 @@ export function series(seed, { n = 30, step = 250, at = T0, np = 90, burst = 9 }
 }
 const treeWorld = async (o = {}) => {
   main.forgetHistories?.();
-  const w = await world({ spaces: [o.space ?? SP], pics: o.pics ?? [], history: o.history ?? 300, size: o.size ?? [1800, 1100], shared: { "comet.safety": false, ...(o.shared ?? {}) } });
+  const w = await world({ spaces: o.spaces ?? [o.space ?? SP], ...(o.opened ? { opened: o.opened } : {}), pics: o.pics ?? [], history: o.history ?? 300, size: o.size ?? [1800, 1100], shared: { "comet.safety": false, ...(o.shared ?? {}) } });
   await w.frame(5);
   return w;
 };
@@ -137,6 +139,7 @@ async function glideFrames(w, G, n, ms = 16, act = null) {
         assert.fail(`row ${i} of the band (${i * P26} px down it) can show at ${t - T0} ms (the layer at ${x.toFixed(1)}, the band from ${was.top}) but isn't drawn (${[...was.rows].length} rows drawn)`);
     }
     w.grid = gridNow(w);
+    if (w.grid.s !== was.s) w.scrolledAt = t1;
     w.glide.target(w.grid.s, t1);
     if (w.grid.paths.length > 1) wide++;
     noErrors(w);
@@ -146,7 +149,7 @@ async function glideFrames(w, G, n, ms = 16, act = null) {
 }
 async function gridWorld() {
   const pics = series(7, { n: 14, np: 180, burst: 40 });
-  const w = await treeWorld({ pics: [pics[0]], size: [1500, 820] }), m = w.monitor();
+  const w = await treeWorld({ pics: [pics[0]], size: [1500, 820], shared: { "comet.ticks": { tick_s: null } } }), m = w.monitor();
   m.flowFollow = () => {};
   for (const p of pics.slice(1)) { w.core.push(p); await w.frame(250); }
   for (let k = 0; k < 400 && m.flow?.moving?.(m.flow.now); k++) await w.frame(16);
@@ -168,13 +171,44 @@ if (on(1) && !DUMP && !AGAINST) {
   let wide = await glideFrames(w, G, 12, 16, () => wheel(-70));
   wide += await glideFrames(w, G, 30);
   assert(m.list.scroll.s > 700, `(the wheel scrolled ${m.list.scroll.s} px)`);
-  // A follow jump to a row far down, the glide followed; then a jump back to the top past a view (the wheel's).
+  // Held GRID_SETTLE_MS (and a frame) past the last scroll with no map draw once it had held that long (the boxes'
+  // once-a-second relay or a picture would leave the newest scroll alone in the reach): the reach still holds the steps
+  // before; then one more step, the glide starting where it rested (a reach that drops that scroll leaves the rows above
+  // the view out). Retried after two more steps when such a draw came first.
+  const maps = () => rendersOf(w).MapPart ?? 0;
+  const hold = async () => {
+    const t0 = w.scrolledAt;
+    let late = 0;
+    while (w.h.clock - t0 < LI.GRID_SETTLE_MS + 16) { const n = maps(); wide += await glideFrames(w, G, 1); if (maps() > n && w.h.clock - t0 >= LI.GRID_SETTLE_MS - 16) late++; }
+    return late === 0;
+  };
+  let rested = await hold();
+  for (let k = 0; k < 3 && !rested; k++) { wide += await glideFrames(w, G, 2, 16, () => wheel(-20)); wide += await glideFrames(w, G, 30); rested = await hold(); }
+  assert(rested, "(held GRID_SETTLE_MS past its last scroll with no map draw since)");
+  wide += await glideFrames(w, G, 30, 16, k => { if (k === 0) wheel(-70); });
+  // A dot at a tile's edge: rested with the view's top half a px under the top tile's last row (as the next scroll's band
+  // cuts it), then a step down: the glide starts with half that row's dot in the view.
+  const y0 = CV.gridTiles(G.h * 3, G.h)[0][1] * P26, sOld = y0 + 0.5, sNew = sOld + (G.h - y0 + 5);
+  assert(Math.floor((sNew - G.h) / P26) === 0, "(the next scroll's band from the list's top)");
+  wide += await glideFrames(w, G, 40, 16, k => { if (k === 0) wheel(m.list.scroll.s - sOld); });
+  await hold();
+  assert(Math.abs(m.list.scroll.s - sOld) < 1e-9, `(rested at ${m.list.scroll.s})`);
+  wide += await glideFrames(w, G, 30, 16, k => { if (k === 0) wheel(sOld - sNew); });
+  assert(Math.abs(m.list.scroll.s - sNew) < 1e-9, `(stepped to ${m.list.scroll.s})`);
+  // A follow jump to a row far down, the glide followed; then a jump back to the top past a view (the wheel's), a
+  // picture's map draw in the middle of that glide (the layer still far from the top: the reach still holds the start).
   m.list.scroll.waits = false; m.list.scroll.followAt = -Infinity;
   const keys = [...P.at.keys()], far = keys[keys.length - 2];
   wide += await glideFrames(w, G, 50, 16, k => { if (k === 0) S.call(w.root, "event", cx => m.list.followTo(far, cx)); });
   assert(m.list.scroll.s > G.h * 1.5, `(the follow jump went ${Math.round(m.list.scroll.s)} px down)`);
-  wide += await glideFrames(w, G, 50, 16, k => { if (k === 0) wheel(100000); });
+  let onWay = null, m0 = 0;
+  wide += await glideFrames(w, G, 50, 16, k => {
+    if (k === 0) wheel(100000);
+    if (k === 1) { m0 = maps(); const p = m.pic; w.core.push({ ...p, seq: p.seq + 1, at: p.at + 400 }); }
+    if (k > 1 && !onWay && maps() > m0) onWay = { k, x: Math.round(w.glide.at_(w.h.clock).x) };
+  });
   assert(m.list.scroll.s === 0, "(back at the top)");
+  assert(onWay && onWay.x > 4 * P26, `(a picture's map draw while the layer was still rows away from the top: ${JSON.stringify(onWay)})`);
   assert(wide >= 6, `while it glides, more than the view's rows drawn (${wide} frames)`);
   // Rested (the newest scroll held GRID_SETTLE_MS): the next map draw (a picture's here) leaves the view's rows alone again,
   // its kept path; no map draw of its own (one more would move the rows' own timers).
@@ -216,6 +250,19 @@ function scene(n = 6, { step = 250, ends = 4, at = T0 } = {}) {
   }
   return out;
 }
+// A ripple that runs alone: after BASE (its processes kept, touching nothing now), a short process already ended (cat)
+// that touched two files 900 ms apart in one picture at AT. Its cable grows and fades out while its first ripple runs;
+// the second starts 900 ms in (a picture's touches replayed: flow.js REPLAY_MS), after the cable went and the first
+// spark ended: a stretch where nothing in the tails moves but that ripple.
+function lateRipple(base, seq, at) {
+  const pl = [["docs/late/a.md", "read", at - 940], ["docs/late/b.md", "read", at - 40]];
+  const cat = { id: "k1", name: "cat", argv: ["cat", "a.md", "b.md"], parent: null, running: false, started: at - 960, ended: at - 20, count: 1, terminal: "t1", pid: 31,
+    files: pl.map(([p, , t]) => [p, 1, t]), places: pl.map(x => [...x]), at: pl[1][0] };
+  return { ...base, seq, at, procs: [...base.procs.map(p => ({ ...p, places: [] })), cat],
+    files: [...base.files, ...pl.map(([path, did, t]) => ({ path, did, last: t, score: 1, who: [["k1", did, 1, t]] }))] };
+}
+// Whether the heads' layer draws head ID picked (last, ringed in white: draw.js circleEl).
+const headPicked = (w, id) => { const last = (w.byId("map-circles")?.kidsResolved ?? []).at(-1); return Boolean(last && S.idOf(last) === id && (last.kidsResolved ?? []).some(k => opv(k, "border_color") === LK.WHITE)); };
 // Plays PICS (each at its own time, the frames 16 ms apart), then FRAMES more; HOOK(w, k) before each frame (k counts them).
 async function play(w, pics, more = 0, hook = null) {
   let k = 0, t = pics[0].at;
@@ -249,6 +296,16 @@ if (on(2) && !DUMP && !AGAINST) {
   assert(!F.moving(F.now), "the flow's frames end once it rests");
   await w.frame(16); await w.frame(16);
   assert(!m.flowWait, "no flow frame waiting once it rests (one timer at most, none when still)");
+  // A ripple running alone (the tails' time its only change): drawn every frame it runs.
+  w.core.push(lateRipple(m.pic, m.pic.seq + 1, Math.round(m.now()) + 16));
+  let alone = 0, drawnAlone = 0;
+  for (let k = 0; k < 160; k++) {
+    const t = rendersOf(w).TailsPart ?? 0, now = F.now;
+    const only = F.cables.length === 0 && !F.flows(now) && !F.sparks.some(x => now - x.start >= 0) && F.ripples.some(r => now - r.start >= 0 && now - r.start < FL.RIPPLE_MS);
+    await w.frame(16);
+    if (only) { alone++; if ((rendersOf(w).TailsPart ?? 0) > t) drawnAlone++; }
+  }
+  assert(alone >= 8 && drawnAlone >= alone - 1, `a ripple running alone (its process ended, its cable gone): the tails drawn every frame it runs (${drawnAlone} of ${alone})`);
   noErrors(w);
   // The same scene with the keys off: what's drawn identical at every frame (a pick, the pointer on a row and off it, the
   // wheel in the middle of it).
@@ -257,24 +314,27 @@ if (on(2) && !DUMP && !AGAINST) {
     setFrames(keys, true);
     const w2 = await treeWorld({ pics: [pics[0]] }), m2 = w2.monitor();
     m2.flowFollow = () => {};
-    const seen = [];
-    await play(w2, [...pics.slice(1), ...scene(8, { at: pics.at(-1).at + 400, ends: 3 }).map((p, i) => ({ ...p, seq: 10 + i }))], 260, async (W, k) => {
+    const seen = [], picked = [], more = scene(8, { at: pics.at(-1).at + 400, ends: 3 }).map((p, i) => ({ ...p, seq: 10 + i }));
+    await play(w2, [...pics.slice(1), ...more, lateRipple(more.at(-1), 30, more.at(-1).at + 4000)], 260, async (W, k) => {
       const M = W.monitor();
       if (k === 40) S.call(W.root, "event", cx => M.select(`circle:c1`, cx));
+      // (The pick on its head, as the window: drawn ringed in white while picked, plain once let go.)
+      if (k === 45 || k === 75) picked.push(headPicked(W, "c1"));
       if (k === 70) S.call(W.root, "event", cx => M.clear?.(cx));
       if (k === 90) { const key = [...M.list.places().at.keys()][3]; if (key != null) await W.moveTo([`row:${key}`]).catch(() => null); }
       if (k === 120) await W.moveTo([]);
       if (k === 150) W.fire(W.byId("map-scroll"), "on_scroll_wheel", { position: { x: 300, y: 300 }, local_position: { x: 200, y: 200 }, modifiers: {}, delta: { x: 0, y: -40 } });
       seen.push(windowNow(W));
     });
-    runs.push({ seen, r: rendersOf(w2) });
+    runs.push({ seen, r: rendersOf(w2), picked });
   }
   setFrames(true, true);
   const [off, kept] = runs;
+  for (const R of runs) assert.deepEqual(R.picked, [true, false], `the picked head ringed in white while picked, plain once let go (${R.picked})`);
   assert.equal(off.seen.length, kept.seen.length, "(as many frames)");
   for (let i = 0; i < off.seen.length; i++) if (off.seen[i] !== kept.seen[i]) assert.fail(`frame ${i}: the window differs with the flow's keys on (${where(off.seen[i], kept.seen[i])})`);
   assert((kept.r.CirclesPart ?? 0) < (off.r.CirclesPart ?? 0) && (kept.r.LinesPart ?? 0) < (off.r.LinesPart ?? 0), `fewer draws with the keys (circles ${kept.r.CirclesPart} vs ${off.r.CirclesPart}, beams ${kept.r.LinesPart} vs ${off.r.LinesPart}, tails ${kept.r.TailsPart} vs ${off.r.TailsPart})`);
-  pass(`(cut 4) the flow's frames: where only beads move (${frames} frames) the tails drawn every frame, the heads and the beams not by the flow's frames; no frame waiting once it rests; with the keys off, the window identical at every frame of ${off.seen.length} (a pick, the pointer on a row and off, the wheel), the heads drawn ${kept.r.CirclesPart} times for ${off.r.CirclesPart}, the beams ${kept.r.LinesPart} for ${off.r.LinesPart}`);
+  pass(`(cut 4) the flow's frames: where only beads move (${frames} frames) the tails drawn every frame, the heads and the beams not by the flow's frames; no frame waiting once it rests; a ripple running alone drawn every frame (${drawnAlone} of ${alone}); with the keys off, the window identical at every frame of ${off.seen.length} (a pick, its head ringed while picked, the pointer on a row and off, the wheel, a ripple alone), the heads drawn ${kept.r.CirclesPart} times for ${off.r.CirclesPart}, the beams ${kept.r.LinesPart} for ${off.r.LinesPart}`);
 }
 
 // ---- Pictures whose chips count READS read files and WRITES written ones (all touched at AT by one running process).
@@ -314,6 +374,26 @@ if (on(3) && !DUMP && !AGAINST) {
   // The same counts again: neither.
   d = await step(countsPic(5, at0 + 1200, 11, 2, { name: "sp2", places: [] }));
   assert(!d.TopPart && !d.ChipsPart, `the same counts again: neither (${JSON.stringify(d)})`);
+  // One of the bar's own inputs changed with no draw of its own: another space's name in its tab (Herdr re-renders the
+  // mod's root when its spaces change, not the bar; a shared value would redraw the bar itself), then a count within its
+  // room: the bar too, the new name in the tab (2cc29ee drew the bar at every count change).
+  {
+    const nine = { ...SP, id: "sp9", index: 2, name: "nine", folder: `${HOME}/w/nine`, active: false, tabs: [{ id: "tab-9", index: 1, name: "1", active: true }] };
+    const W = await treeWorld({ pics: [countsPic(1, at0, 3, 2)], spaces: [SP, nine], opened: ["sp9"] }), M = W.monitor();
+    M.flowFollow = () => {};
+    for (let k = 0; k < 120 && M.flow?.moving?.(M.flow.now); k++) await W.frame(16);
+    await W.frame(600);
+    const textIn = n => typeof n === "string" ? n : (n?.kidsResolved ?? []).map(textIn).join(""), tabName = () => textIn(W.byId("top-tab-name:sp9"));
+    const rq = rendersOf(W), was = tabName();
+    W.h.spaces = W.h.spaces.map(x => x.id === "sp9" ? { ...x, name: "ninety" } : x);
+    await W.frame(); await W.frame(16); await W.frame(16);
+    assert(was === "nine" && tabName() === "nine" && (rendersOf(W).TopPart ?? 0) === (rq.TopPart ?? 0), `(the other space renamed in Herdr, no bar drawn for it: "${was}" -> "${tabName()}")`);
+    const r0 = rendersOf(W);
+    W.core.push(countsPic(2, at0 + 300, 4, 2)); await W.frame(); await W.frame(5); await W.frame(5);
+    const r1 = rendersOf(W);
+    assert((r1.TopPart ?? 0) > (r0.TopPart ?? 0) && (r1.ChipsPart ?? 0) > (r0.ChipsPart ?? 0) && tabName() === "ninety", `a count change after the bar's own words changed: the bar too, the new name in its tab ("${tabName()}"; the bar drawn ${(r1.TopPart ?? 0) - (r0.TopPart ?? 0)} times)`);
+    noErrors(W);
+  }
   noErrors(w);
   // Wide and below wide (the strip's chips), with FRAMES.chips on and off: what's drawn identical at every frame.
   const runs = [];
@@ -334,7 +414,7 @@ if (on(3) && !DUMP && !AGAINST) {
   }
   const [wo, wn] = runs;
   assert((wn.r.TopPart ?? 0) < (wo.r.TopPart ?? 0), `wide: the bar drawn fewer times (${wn.r.TopPart} vs ${wo.r.TopPart}, the chips ${wn.r.ChipsPart})`);
-  pass(`(cut 5) the kind chips their own part: a count up within its room draws the chips and the kinds menu alone (lit), the flash's next step the chips alone (fading natively); past its room or with the bar's own words the bar too; the same counts neither; wide and medium (the strip's chips), the window identical at every frame with them on and off (the bar drawn ${wn.r.TopPart} times for ${wo.r.TopPart})`);
+  pass(`(cut 5) the kind chips their own part: a count up within its room draws the chips and the kinds menu alone (lit), the flash's next step the chips alone (fading natively); past its room or with the bar's own words the bar too; the same counts neither; another space renamed in Herdr, the next count draws the bar with it; wide and medium (the strip's chips), the window identical at every frame with them on and off (the bar drawn ${wn.r.TopPart} times for ${wo.r.TopPart})`);
 }
 
 // ---- 4. The whole window at every frame: made-up series (the pointer on a row and off, a pick, the wheel, a follow) and
