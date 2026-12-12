@@ -134,8 +134,8 @@
  [
   "LF23 the rows without their life's moments",
   "treedraw.js",
-  "above / z, V, r.id === sel, ui.fade, listLife(r, lu)));",
-  "above / z, V, r.id === sel, ui.fade, listLife(r, null)));"
+  "above / z, r.id === sel, listLife(r, lu), wayOf(r.key, y, above));",
+  "above / z, r.id === sel, listLife(r, null), wayOf(r.key, y, above));"
  ],
  [
   "LF24 the meters without their life's moments",

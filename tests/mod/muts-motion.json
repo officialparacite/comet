@@ -248,7 +248,7 @@
  [
   "MB-21 (1) the list's rows without their fade on them at rest (a row going vanishes at once)",
   "treedraw.js",
-  "  if (typeof fade === \"function\" || mo || V.list) el = el.opacity(",
+  "  if (hooked || mo || V.list) el = el.opacity(",
   "  if (mo) el = el.opacity("
  ]
 ]

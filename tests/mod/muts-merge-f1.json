@@ -62,7 +62,7 @@
  [
   "MF11 tree rows not faded ((MOTION-b) re-aimed)",
   "treedraw.js",
-  "  if (typeof fade === \"function\" || mo || V.list) el = el.opacity(Math.max(0, Math.min(1, (typeof fade === \"function\" ? fade(\"row\", r.key) : 1) * (mo ? mo.o : 1)))).transition(\"opacity\", mo?.tr ?? POINT_FADE);\n",
+  "  if (hooked || mo || V.list) el = el.opacity(Math.max(0, Math.min(1, (typeof fade === \"function\" ? fade(\"row\", r.key) : typeof fade === \"number\" ? fade : 1) * (mo ? mo.o : 1)))).transition(\"opacity\", mo?.tr ?? POINT_FADE);\n",
   ""
  ],
  [

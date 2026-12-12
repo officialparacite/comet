@@ -36,6 +36,10 @@ const line = (w, V) => Math.max(1, w * V.z);
 const inR = (V, x, y, w, h) => { const r = V.region; return !r || (x + w >= r.x0 && x <= r.x1 && y + h >= r.y0 && y <= r.y1); };
 // The fewest letters a name shows in its row: fewer, it shows only in the hover pill.
 const LEAST = 3;
+// ((FRAMES-B2) TEST-ONLY switches, both on in the app: ROWS (cut 1: rows that can't show drawn bare, list.js's keep
+// renders), MEMO (cut 3: each row's work kept between renders). fb2.mjs draws with each off to compare: off is
+// 778b545's way.)
+export const FB2 = { rows: true, memo: true };
 
 /** A row's colours: its frame, fill, name, icons. Gray rows in Dead boxes' gray, sensitive ones red, untouched or
  * plain ones the cards' own. */
@@ -161,7 +165,7 @@ function farEl(L, V, fade = null) {
 // row's own div is its place (and the pointing part's level); its guides hang from it; its frame, fill and parts are in
 // its life div (life.js lifeEl: `life:<key>`, its brightness by its ticks, the dying bulb's loops), so the two levels
 // multiply. LIFE: lifeOf's {level, ms, dying}.
-function rowEl(r, above, V, picked, fade = null, life = { level: 1, ms: 0, dying: null }) {
+function rowEl(r, above, V, picked, fade = null, life = { level: 1, ms: 0, dying: null }, bare = false) {
   const z = V.z, c = V.list ? listColors(r) : rowColors(r), h = r.h * z, w = r.w * z;
   let el = div().id(r.id).absolute().left(r.x * z).top(r.y * z).w(w).h(h);
   // ((M1) The pointing part's hook: the row's brightness (a div's opacity; 1 when absent).) ((PT) Given, always drawn with
@@ -169,15 +173,21 @@ function rowEl(r, above, V, picked, fade = null, life = { level: 1, ms: 0, dying
   // div that had its opacity and fade in the draw before).) ((M3) On the row's own div; LF's life level on its life div
   // inside it: the two multiply.)
   // ((P4) A row coming in or leaving (rowmove.js, R.move {o, tr}): its share of that level, and its own fade.)
-  const mo = r.move ?? null;
+  // ((FRAMES-B2) FADE also the hook's level for this row, worked out by listRows (a number).)
+  const mo = r.move ?? null, hooked = typeof fade === "function" || typeof fade === "number";
   // ((MOTION-b) In the list always (its opacity and a fade on it at every draw, also at 1): Herdr fades only a div whose
   // fade was on it in the draw before, so a row going fades out from the first render it goes in.)
-  if (typeof fade === "function" || mo || V.list) el = el.opacity(Math.max(0, Math.min(1, (typeof fade === "function" ? fade("row", r.key) : 1) * (mo ? mo.o : 1)))).transition("opacity", mo?.tr ?? POINT_FADE);
+  if (hooked || mo || V.list) el = el.opacity(Math.max(0, Math.min(1, (typeof fade === "function" ? fade("row", r.key) : typeof fade === "number" ? fade : 1) * (mo ? mo.o : 1)))).transition("opacity", mo?.tr ?? POINT_FADE);
   // ((MOTION-b) A row coming in whose element was still drawn elsewhere goes to its start unseen first (mo.jump).)
   if (V.springs && !mo?.jump) el = el.spring("top", ROW_SPRING);
   // ((R2F-b) The list's rows (V.glide): their left edge and width glide on a resize (indents shrink, the tree narrows), the
   // parts at the right end placed from it and the frame filling the row, so all of it rides the springs.)
   if (V.glide) el = el.spring("left", GLIDE_SPRING).spring("width", GLIDE_SPRING);
+  // ((FRAMES-B2, cut 1) BARE: a row that can't show before the rows are drawn again: its own div and its life div only,
+  // as above (the same ids, places, springs, opacity and fades; its frame and fill), none of its parts.)
+  const bw = V.list ? Math.max(1, (picked ? 1.8 : c.w) * z * U) : line(r.sens ? 1.6 : picked ? 1.8 : 1.2, V);
+  const dress = (box, parts) => { const b = box.rounded(6 * U * z).bg(see(c.fill, V.see)).border(bw).border_color(picked ? FG : c.frame); return parts.length ? b.children(parts) : b; };
+  if (bare) return el.child(V.glide ? lifeEl(r.key, life, null, null, box => dress(box, NO_PARTS)) : lifeEl(r.key, life, w, h, box => dress(box, NO_PARTS)));
   const guides = above !== null && V.small ? guideEls(r, above, V) : [], parts = [], words = [];
   if (V.names) {
     const s = ICON * z, mid = h / 2;
@@ -216,10 +226,10 @@ function rowEl(r, above, V, picked, fade = null, life = { level: 1, ms: 0, dying
         .text_size(11 * U * z).text_color(V.list ? MUTED : r.gray ? DEAD_NAME : MUTED).child(label));
     }
   }
-  const bw = V.list ? Math.max(1, (picked ? 1.8 : c.w) * z * U) : line(r.sens ? 1.6 : picked ? 1.8 : 1.2, V);
-  const look = box => { const b = box.rounded(6 * U * z).bg(see(c.fill, V.see)).border(bw).border_color(picked ? FG : c.frame); return parts.length ? b.children(parts) : b; };
+  const look = box => dress(box, parts);
   return el.children([...guides, V.glide ? lifeEl(r.key, life, null, null, look) : lifeEl(r.key, life, w, h, look), ...words]);
 }
+const NO_PARTS = Object.freeze([]);
 
 /** The rows' meters (their own content over the rows: main.js MetersPart) at view UI.view: each touched row's along
  * its bottom, by its goal (the ticks it will have a second on), gliding natively; it rides its row's top spring. (LF) Its
@@ -291,15 +301,44 @@ export function busyKinds(b) {
   return out;
 }
 /** The rows of L at places P (geo G) in the list's own px: those whose slot is within BUILT ({y0, y1}) of the scroll, the
- * pinned root left out (list.js draws it fixed). UI as treeContent's (sel, fade, waits, was, see, life). */
+ * pinned root left out (list.js draws it fixed). UI as treeContent's (sel, fade, waits, was, see, life).
+ * ((FRAMES-B2, cut 1) UI.shows (list.js shows()): {band: the list's px the view can reach before the rows are drawn
+ * again, or null (all of what's built can), keep: a render only a scroll asked for}. A row whose way (where it is drawn,
+ * where its spring takes it, its guide's reach) can't meet the band is drawn bare (rowEl: its own div and life div, the
+ * same ids and motion). Each render's rows are kept (UI.was "@rows": what each was drawn with), so a keep render draws
+ * them again exactly so, a row coming within the band dressed: nothing of the rows' motion, life or bookkeeping is asked
+ * again, and every element with a motion is what it was.) */
 export function listRows(L, G, P, ui = {}) {
-  const z = G.text / U, V = { z, names: true, small: true, meters: true, springs: ui.springs !== false, glide: ui.springs !== false && Boolean(G.glides), region: null, see: ui.see ?? 0, list: true };
+  const z = G.text / U, S = ui.shows ?? null, band = S?.band ?? null, was = ui.was ?? null;
+  const last = was?.get(ROWS_KEPT) ?? null;
+  // ((FRAMES-B2) A keep render: the rows as last drawn, dressed by the band now.)
+  if (S?.keep && last && last.L === L && last.P === P && last.G === G && last.z === z) {
+    const lp = ui.life?.put, lw = ui.life?.was;
+    if (lp && lw) for (const [k, v] of lw) lp.set(k, v);
+    return rowsEl(G, P, last, band);
+  }
+  const V = { z, names: true, small: true, meters: true, springs: ui.springs !== false, glide: ui.springs !== false && Boolean(G.glides), region: null, see: ui.see ?? 0, list: true };
   const kids = [], sel = ui.sel ?? null, lu = ui.life ? { ...ui.life, waits: ui.waits } : null, B = ui.built ?? null, pin = ui.pinned ?? null;
   // ((P4, MOTION-b) rowmove.js: the rows going (into their folder, fading out) drawn over the kept rows, and the rows coming
   // in (out of their folder, fading in) over both, as layout3 draws its rows (oldest first); a row on its way drawn while
   // its way crosses what's built.)
   const mv = P.move ?? null, now = Date.now(), going = [], coming = [];
   const near = (a, b) => !B || (Math.max(a, b) + G.rowH >= B.y0 && Math.min(a, b) <= B.y1);
+  // ((FRAMES-B2) The hook's level, once a row (as rowEl asked it), kept with what it was drawn with.)
+  const fadeOf = typeof ui.fade === "function" ? k => ui.fade("row", k) : null;
+  // ((FRAMES-B2) Row KEY drawn at Y (the list's px), its guide from ABOVE (or null): [least, most] of what it can cover
+  // from now on (its spring's way as rowmove.js models it); every row whole without a band or a model of its way.)
+  const wayOf = (key, y, above) => {
+    if (!band || !mv) return null;
+    const r = mv.reach(key, now), lo = r ? Math.min(r[0], y) : y, hi = r ? Math.max(r[1], y) : y;
+    return [lo - (above === null ? 0 : Math.max(0, y - above)), hi + Math.max(G.rowH, above === null ? 0 : above - y + G.rowH)];
+  };
+  const keep = { L, P, G, z, V, sel, kept: [], going: [], coming: [] };
+  const draw = (list, out, row, above, picked, life, way) => {
+    const fv = fadeOf ? fadeOf(row.key) : null, bare = bareIn(way, band);
+    list.push({ row, above, picked, fv, life, way });
+    out.push(listRowEl(row, above, V, picked, fv, life, bare));
+  };
   if (mv) mv.drawing(now, "row");
   if (mv) for (const x of mv.leaving(now)) {
     const q = x.place;
@@ -307,7 +346,7 @@ export function listRows(L, G, P, ui = {}) {
     if (!near(mv.posAt(x.key, now) ?? x.y, x.way ?? x.y) && !mv.shownBefore.has(x.key)) continue;
     mv.mark(x.key, now);
     const at = { ...x.row, ...listGeo(x.row, { x: q.x, y: x.y, w: q.w, h: q.h, top: x.y }, null, G, z), kinds: null, move: { o: x.o, tr: x.tr } };
-    going.push(listRowEl(at, null, V, false, ui.fade, lifeOf(x.row, lu)));
+    draw(keep.going, going, at, null, false, lifeOf(x.row, lu), wayOf(x.key, x.y, null));
   }
   const prev = new Map();
   for (const r of L?.rows ?? []) {
@@ -335,9 +374,20 @@ export function listRows(L, G, P, ui = {}) {
     if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone });
     const row = wait ? asBefore(at, ui.was) : at, mo = mv ? mv.rowOf(r.key, p.y, now) : null;
     if (mo) { row.move = mo; row.y = mo.y / z; }
-    (mo?.tr ? coming : kids).push(listRowEl(row, above === null ? null : above / z, V, r.id === sel, ui.fade, listLife(r, lu)));
+    const y = mo ? mo.y : p.y;
+    draw(mo?.tr ? keep.coming : keep.kept, mo?.tr ? coming : kids, row, above === null ? null : above / z, r.id === sel, listLife(r, lu), wayOf(r.key, y, above));
   }
+  was?.set(ROWS_KEPT, keep);
   return div().id("tree-rows").absolute().left(0).top(0).w(G.w).h(Math.max(P.height, G.tree.h)).children(going.length || coming.length ? [...kids, ...going, ...coming] : kids);
+}
+// ((FRAMES-B2) Where a render's rows are kept in UI.was, and the rows of KEEP drawn again with BAND.)
+const ROWS_KEPT = "@rows";
+// (A row whose way WAY ([least, most], the list's px; null: not known) can't meet BAND: drawn bare.)
+const bareIn = (way, band) => Boolean(way && band) && !(way[1] >= band.y0 && way[0] <= band.y1);
+function rowsEl(G, P, keep, band) {
+  const { V } = keep, dress = x => listRowEl(x.row, x.above, V, x.picked, x.fv, x.life, bareIn(x.way, band));
+  const kids = keep.kept.map(dress), more = keep.going.length || keep.coming.length;
+  return div().id("tree-rows").absolute().left(0).top(0).w(G.w).h(Math.max(P.height, G.tree.h)).children(more ? [...kids, ...keep.going.map(dress), ...keep.coming.map(dress)] : kids);
 }
 // A row's place in rowEl's terms (layout px at zoom Z: the list's px / Z), its guide's x, its name's cut.
 // ((MOTION, item 2) A name's cut for its room, kept: the same name in the same room is cut once, not at every render
@@ -362,10 +412,11 @@ function listGeo(r, p, pp, G, z) {
   // ((P2, item 3) A folded busy row's name bold, as the videos'.)
   return { x: p.x / z, y: y / z, w: p.w / z, h: p.h / z, guideX: pp ? (pp.x + guideIn(G)) / z : p.x / z, cut, bold: r.bold || r.pinned || r.space || r.depth === 0 || Boolean(r.busy) };
 }
-/** One row of the list (rowEl's look; a busy row's count, kinds and meter added at its right end). */
-export function listRowEl(r, above, V, picked, fade, life) {
-  const el = rowEl(r, above, V, picked, fade, life);
-  return r.busy ? el.child(busyEl(r, V)) : el;
+/** One row of the list (rowEl's look; a busy row's count, kinds and meter added at its right end). ((FRAMES-B2) BARE: its
+ * moving divs only, rowEl's.) */
+export function listRowEl(r, above, V, picked, fade, life, bare = false) {
+  const el = rowEl(r, above, V, picked, fade, life, bare);
+  return r.busy && !bare ? el.child(busyEl(r, V)) : el;
 }
 // A folded busy row's right end: its live count (bold, its colour), its two commonest kinds' icons, a meter split by kind.
 function busyEl(r, V) {
