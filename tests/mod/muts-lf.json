@@ -147,7 +147,7 @@
   "LF25 the guides inside the life div",
   "treedraw.js",
   "  const look = box => dress(box, parts), lit = V.glide",
-  "  const look = box => dress(box, [...guides, ...parts]), lit = V.glide"
+  "  const look = box => dress(box, [...guides.splice(0), ...parts]), lit = V.glide"
  ],
  [
   "LF26 no life timer",
