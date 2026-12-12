@@ -207,7 +207,8 @@ if (on(3)) {
 }
 
 // ---- 4. the comets' heads' outer ring as the videos draw it (manim real_view.py head(): a 2.6 px stroke, its middle 4.5
-// px out from the core's edge; real-wide at 4 s), at every head size, the picked one's too; an alerted head's red ring there
+// px out from the core's edge, 0.9 as bright as its head; real-wide at 4 s), at every head size, the picked one's too; an
+// alerted head's red ring there
 if (on(4)) {
   const at = T0;
   const pic = picOf(at, [proc("c1", "cargo", [["src/a.rs", "read", at - 300]], { places: true }), proc("r1", "rustc", [["src/b.rs", "write", at - 200]], { parent: "c1", pid: 101, places: true }),
@@ -225,21 +226,27 @@ if (on(4)) {
     assert(ring, `${id}: a ring round its head`);
     const R = opv(ring, "size") / 2, bw = opv(ring, "border"), r0 = opv(core, "size") / 2, mid = R - bw / 2 - r0;
     got.push(`${id} ${mid.toFixed(2)}/${bw}`);
-    return { mid, bw, color: opv(ring, "border_color") };
+    // (Its head's hue and brightness: the core's fill and opacity.)
+    return { mid, bw, color: opv(ring, "border_color"), hue: opv(core, "bg"), o: opv(core, "opacity") ?? 1 };
   };
-  for (const id of ["c1", "r1"]) { const g = ringOf(id); assert(near(g.mid, 4.5, 0.05) && near(g.bw, 2.6, 0.05), `${id}: the ring's middle 4.5 px out from the core, 2.6 px wide (${g.mid.toFixed(2)}, ${g.bw})`); }
+  // (The ring 0.9 as bright as its head: alpha 0.9 a, real_view.py head().)
+  for (const id of ["c1", "r1"]) {
+    const g = ringOf(id);
+    assert(near(g.mid, 4.5, 0.05) && near(g.bw, 2.6, 0.05), `${id}: the ring's middle 4.5 px out from the core, 2.6 px wide (${g.mid.toFixed(2)}, ${g.bw})`);
+    assert(g.color === LK.alpha(g.hue, 0.9 * g.o), `${id}: its ring 0.9 as bright as its head, as the videos draw it (${g.color} for ${g.hue} at ${g.o})`);
+  }
   const a = ringOf("k1");
   assert(a.color === LK.RED && near(a.mid, 4.5, 0.05), `the alerted head's red ring at the same place (${a.color}, ${a.mid.toFixed(2)})`);
   // (The one under the pointer (its Inspector row's) and the picked one a third wider, at the same place; the picked one white.)
   await w.hover("insp-proc:r1"); await w.frame(40);
   const hot = ringOf("r1");
-  assert(near(hot.bw, 3.4, 0.05) && near(hot.mid, 4.5, 0.05), `rustc's row under the pointer: its ring 3.4 px wide, at the same place (${hot.bw}, ${hot.mid.toFixed(2)})`);
+  assert(near(hot.bw, 3.4, 0.05) && near(hot.mid, 4.5, 0.05) && hot.color === LK.alpha(hot.hue, 1), `rustc's row under the pointer: its ring 3.4 px wide, at the same place, at full (${hot.bw}, ${hot.mid.toFixed(2)}, ${hot.color})`);
   await w.hover("insp-proc:r1", false);
   S.call(w.root, "event", cx => m.select("circle:c1", cx)); await w.frame(40);
   const pk = ringOf("c1");
   assert(m.sel === "circle:c1" && pk.color === LK.WHITE && near(pk.bw, 3.4, 0.05) && near(pk.mid, 4.5, 0.05), `cargo picked: its ring white, 3.4 px wide, at the same place (${m.sel}, ${pk.color}, ${pk.bw}, ${pk.mid.toFixed(2)})`);
   noErrors(w);
-  pass(`(4) every head's ring 2.6 px wide, its middle 4.5 px out from the core as the videos draw it, the alerted head's red one there too (${got.join("; ")})`);
+  pass(`(4) every head's ring 2.6 px wide, its middle 4.5 px out from the core and 0.9 as bright as its head as the videos draw it (in tree mode every head is at full: an ended one fades whole, ring and all), the alerted head's red one there too (${got.join("; ")})`);
 }
 
 // ---- 5. a busy row's hover list fades its entries over its top and bottom 10 px while entries lie past that edge (video

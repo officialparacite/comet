@@ -266,7 +266,9 @@ const R = 40 * U;
 // middle is 4.5 px out from the core's edge; real-wide at 4 s): RING_GAP and the widths in the heads' own px (the tree's
 // heads are drawn at flowdraw.js HEADS_VIEW, with no zoom of their own: boxes mode is gone), from the core's edge as it's
 // drawn (r q); the hot and the picked one a third wider. Before: a 2 r + 12 U box with a 3 U border, 6 px out and 4 px wide.)
-export const RING_GAP = 4.5, RING_W = 2.6, RING_HOT = 3.4, RING_LEAST = 1.5, RING_O = 0.6;
+// ((FIX, the lead's answer) RING_O as the videos draw it too: 0.9 of its head's brightness (real_view.py head(): the ring's
+// alpha 0.9 a); was 0.6.)
+export const RING_GAP = 4.5, RING_W = 2.6, RING_HOT = 3.4, RING_LEAST = 1.5, RING_O = 0.9;
 // A ring BW px wide round a core R (design) at scale Q, its middle RING_GAP out from the core's edge (K: circleEl's placing).
 const ringOf = (k, r, q, bw) => k(0, 0, 2 * r + (2 * RING_GAP + bw) / q).border(bw);
 // A comet's head (the owner's pick, mockup-comets.png): round and glowing in its hue, its size its generation
