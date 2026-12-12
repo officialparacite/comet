@@ -26,7 +26,7 @@
  ["P3-27 the own files' cache by the same layout only", "files.js", "if (C && C.base === rows && C.own === own && C.lit === lit && C.pic === pic && C.L === L) return C.out;", "if (C && C.own === own) return C.out;"],
  ["P3-28 the file's room after the name's 40%", "draw.js", "const fileW = Math.max(fileMin, inner - fixed - textW(name, INSP_NAME) - PROC_ROUND);", "const fileW = Math.max(fileMin, inner - fixed - nameW - PROC_ROUND);"],
  ["P3-29 the file cut at its end in tree mode", "draw.js", "o.mid ? cutMiddle(String(p.file), INSP_SMALL, fileW) :", "o.mid ? fit(String(p.file), INSP_SMALL, fileW) :"],
- ["P3-30 cometRow not in tree mode's cut", "draw.js", "mid: Boolean(o.tree) });", "mid: false });"],
+ ["P3-30 cometRow not in tree mode's cut (re-aimed FIXF-2)", "draw.js", "mid: Boolean(o.tree), video: Boolean(o.tree) });", "mid: false, video: false });"],
  ["P3-31 the Inspector's border in its rows' room", "draw.js", "const inner = w - 40 * U - 3 * U, kids = [];", "const inner = w - 40 * U, kids = [];"],
  ["P3-32 a gap short", "draw.js", "const gaps = 3 + (o.port ? 1 : 0) + (o.stop ? 1 : 0)", "const gaps = 2 + (o.port ? 1 : 0) + (o.stop ? 1 : 0)"],
  ["P3-33 history rows 32.5 px apart", "halves.js", "HALF_ROW = 26, HALF_GAP = 2,", "HALF_ROW = 24 * U, HALF_GAP = 2 * U,"],
@@ -38,7 +38,7 @@
  ["P3-43 the live rows at the old 32.5 px", "draw.js", "LIST_ROW = 26, LIST_GAP = 2,", "LIST_ROW = 24 * U, LIST_GAP = 2 * U,"],
  ["P3-44 the comet list's rows placed a step apart of before", "draw.js", ".absolute().left(0).top(i * LIST_STEP - W.top));", ".absolute().left(0).top(i * (LIST_STEP + 4.5) - W.top));"],
  ["P3-45 the files Inspector's rows placed a step apart of before", "files.js", ".absolute().left(0).top(i * FILES_STEP);", ".absolute().left(0).top(i * 32.5);"],
- ["P3-46 a comet row's hover band as before", "draw.js", "return h_flex().id(id).h(LIST_ROW).flex_none().w_full().items_center().gap(8 * U).rounded(6 * U).pl(6 * U + C.indent)", "return h_flex().id(id).h(INSP_ROW).flex_none().w_full().items_center().gap(8 * U).rounded(6 * U).pl(6 * U + C.indent)"],
+ ["P3-46 a comet row's hover band as before (re-aimed FIXF-2)", "draw.js", "    return h_flex().id(id).h(LIST_ROW).flex_none().w_full().items_center().gap(8 * U).rounded(6 * U).pl(6 * U + C.indent)", "    return h_flex().id(id).h(INSP_ROW).flex_none().w_full().items_center().gap(8 * U).rounded(6 * U).pl(6 * U + C.indent)"],
  ["P3-47 a file row's hover band as before", "files.js", "h(FILES_ROW).flex_none().w_full().rounded(6 * U)", "h(24 * U).flex_none().w_full().rounded(6 * U)"],
  ["P3-48 the process Inspector's parts apart as before", "draw.js", "py(14 * U).gap(LIST_GAP).children(kids)", "py(14 * U).gap(2 * U).children(kids)"]
 ]

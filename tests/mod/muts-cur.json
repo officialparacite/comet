@@ -15,7 +15,7 @@
  ["C39 wrappers listed on the tree", "words.js", "!(L?.mode === \"tree\" && wrapperOf(c.pr))", "!(L?.mode === \"boxes\" && wrapperOf(c.pr))"],
  ["C40 an agent counted a wrapper", "words.js", " && !(pr.agent && plain(pr.name) === plain(pr.agent));", ";"],
  ["C41 a file of its own ignored", "words.js", " && !(Array.isArray(pr.files) && pr.files.length > 0)", ""],
- ["C46 a folder row's way says in", "main.js", "[\"click\", \"a folder row: open or close it\"], [\"double-click\", \"a file: $EDITOR\"]])", "[\"click\", \"a folder: in\"], [\"double-click\", \"a file: $EDITOR\"]])"],
+ ["C46 a folder row's way says in (re-aimed FIXF-2)", "main.js", ": [[\"scroll \\u2195\", \"the list\"], [\"hover\", \"a row: its full name here\"]])];", ": [[\"scroll \\u2195\", \"the list\"], [\"hover\", \"a folder: in\"]])];"],
  ["C47 no ✕ ((M7b) re-aimed to P1's search bar: topbar.js findEl)", "topbar.js", "if (clear) el = el.child(div().id(\"top-find-clear\")", "if (false) el = el.child(div().id(\"top-find-clear\")"],
  ["C48 a ✕ with no search ((M7b) re-aimed to P1's search bar: topbar.js findEl)", "topbar.js", "clear = Boolean(F.find), xw = clear ? 20 : 0;", "clear = true, xw = clear ? 20 : 0;"],
  ["C49 the ✕ clears nothing", "filter.js", "clear(cx) { if (this.find) this.setText(\"\", cx); }", "clear(cx) { }"],

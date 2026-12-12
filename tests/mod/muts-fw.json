@@ -372,9 +372,9 @@
   ""
  ],
  [
-  "FW63 the ✕ not at the row's end",
+  "FW63 the ✕ not at the row's end (re-aimed FIXF-2)",
   "draw.js",
-  "    .when(Boolean(stop), el => el.child(macStopX(p.id, stop.terminal, act)))\n",
-  ""
+  "      .when(Boolean(stop), el => el.child(macStopX(p.id, stop.terminal, act)))\n      .when(typeof o.fade",
+  "      .when(typeof o.fade"
  ]
 ]

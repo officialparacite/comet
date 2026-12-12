@@ -96,10 +96,10 @@
   ""
  ],
  [
-  "F22 a comet-list row's current file has no hover",
+  "F22 a comet-list row's current file has no hover (re-aimed FIXF-2)",
   "draw.js",
-  ".on_hover((on, cx) => act.hover({ id: `insp-procfile:${p.id}`, kind: \"place\", path: p.path, pid: p.id }, 3, on, cx))",
-  ""
+  "file.id(`insp-procfile:${p.id}`).on_hover((on, cx) => act.hover({ id: `insp-procfile:${p.id}`, kind: \"place\", path: p.path, pid: p.id }, 3, on, cx)) : file)",
+  "file.id(`insp-procfile:${p.id}`) : file)"
  ],
  [
   "F23 a row gone from the Inspector keeps its hover",

@@ -52,7 +52,7 @@
  ["FIX-51 (8a) a stopped space stays in comet.open (muts-ftop N1)", "nav.js", "      if (a.ok && a.answer?.kind === \"open\") this.share(a.answer);\n      this.unmark(id);", "      this.unmark(id);"],
  ["FIX-52 (8a) Whole Mac a lost space (muts-ftop N2)", "nav.js", "    if (id === MAC) return { ...MAC_SPACE };\n", ""],
  ["FIX-53 (8b) an engine's fold opens on a click (muts-ft F44)", "main.js", "if (n < 2 && found.canOpen) this.toggleRow(found, cx);", "if (n < 2) this.toggleRow(found, cx);"],
- ["FIX-54 (8b) the hint without its folder (muts-ft F47)", "main.js", "    if (up) parts.push(`in ${shown(up.name)}`);\n", ""],
+ ["FIX-54 (8b) the hint without its folder (muts-ft F47) (re-aimed FIXF-2)", "main.js", "return { text: r.sens ? `${pillName(r)}  \\u26a0 a sensitive file` : pillName(r), click:", "return { text: r.sens ? `${pillName(r)}  \\u26a0 a sensitive file` : r.name, click:"],
  ["FIX-55 (8b) the Group row writes nothing (muts-ft F56)", "settings.js", "act: _cx => setShared(TRY, { ...now, group: !on }) };", "act: _cx => {} };"],
  ["FIX-56 (8c) the rows not drawn again once the pulse arrived (muts-merge-f1 MF16)", "main.js", "      if (!rows && W) { const lit = F.lightWaits(F.now); for (const k of W.keys()) if (!lit.has(k)) { rows = true; break; } }\n", ""]
 ]

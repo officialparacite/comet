@@ -136,6 +136,9 @@ if (on()) {
     for (const id of [row, "files-list", "moment-head"]) { w.pointer.add(id); w.fire(w.byId(id), "on_hover", true); }
     await w.frame(0);
     assert(hint(w).includes(row.slice(10).replace(/^src/, "")) && !/cargo/.test(hint(w)), `the files row's words at once, not the closing column's (${hint(w).slice(0, 70)})`);
+    // (Gone (MOMENT_GONE_MS on), its parts' entries let go: none stands over the files row the pointer is on.)
+    await steps(w, main.MOMENT_GONE_MS + 100);
+    assert(!m.moment && !m.hovers.some(h => /^moment-/.test(h.el)) && hint(w).includes(row.slice(10).replace(/^src/, "")), `the column gone, its entries too (${m.hovers.map(h => h.el)})`);
     noErrors(w);
   }
   pass("(item 55, N5, N6) on the tree at 1,800, 1,440 and 640 px no frame grips and no free-map words in any hover; any hover's words go idle after 5 s with no move over comet (pill and pointing kept) and come back with a move; a files row entered while the moment column slides back names itself at once");
@@ -252,3 +255,20 @@ if (on()) {
   }
   pass("(item 86) process rows as the video's: the name in its colour (a ×N count kept whole, the name cut first), the run time dim in its own column where the video's starts, the current file in the column after it, no kind icon; at 1,440 and 1,800 px");
 }
+
+// ---- 6. (item 59) the idle hint says the videos' two ways and no more: wide "scroll ↕ the list · hover a row: its full
+// ---- name here", below wide and in a pane "scroll ↕ the list · hover a strip to slide its Inspector out" -----------
+if (on()) {
+  const WIDE = [["scroll \u2195", "the list"], ["hover", "a row: its full name here"]], BELOW = [["scroll \u2195", "the list"], ["hover", "a strip to slide its Inspector out"]];
+  for (const [form, tier, want] of [["layout", "wide", WIDE], ["layout", "medium", BELOW], ["layout", "narrow", BELOW], ["pane", "narrow", BELOW], ["layout", null, WIDE]]) {
+    assert.deepEqual(main.mouseWays(form, tier), want, `${form} ${tier}: the video's two ways`);
+  }
+  for (const [size, want] of [[[1800, 1100], "scroll \u2195the listhovera row: its full name here"], [[1440, 900], "scroll \u2195the listhovera strip to slide its Inspector out"]]) {
+    const w = await treeWorld({ size });
+    await w.moveTo([]); await w.frame(0);
+    assert.equal(text(w.byId("comet-hint")), want, `${size[0]} px: the idle line is the video's words alone`);
+    noErrors(w);
+  }
+  pass("(item 59) the idle hint says the videos' two ways and no more: wide \"scroll ↕ the list · hover a row: its full name here\", below wide and in a pane \"… hover a strip to slide its Inspector out\"");
+}
+console.log(`${passed} sections passed`);
