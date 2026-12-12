@@ -2289,6 +2289,7 @@ if (run102) {
     try {
       writeFileSync(join(dir, "view.js"), src.slice(0, a) + SCAN + src.slice(b + 3));
       writeFileSync(join(dir, "rx.js"), readFileSync(join(MOD, "rx.js"), "utf8"));
+      writeFileSync(join(dir, "build.js"), readFileSync(join(MOD, "build.js"), "utf8"));
       S2 = await import(pathToFileURL(join(dir, "view.js")).href);
     } finally { rmSync(dir, { recursive: true, force: true }); }
     const canon = v => v === null ? null : JSON.stringify({ procs: [...v.procs].sort(), dim: [...v.dim].sort(), boxes: v.boxes ? [...v.boxes] : null, lit: v.lit ? [...v.lit] : null,

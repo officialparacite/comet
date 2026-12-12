@@ -26,6 +26,7 @@
 //   picture only matches new processes; and so are the DFA's steps (DFA_STATES and FAR_STEPS at most, all dropped
 //   when full).
 //   Plain math: no Herdr calls, node runs it as it is.
+import { keep } from "./build.js";
 
 export const MAX_LENGTH = 200;
 export const MAX_REPEAT = 100;
@@ -96,7 +97,7 @@ export function merged(rs) {
 const isWord = c => (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || c === 95 || (c >= 97 && c <= 122);
 // JS's i flag without u (Canonicalize): a code unit as its capital, unless that's more than one unit, or ASCII for a
 // non-ASCII one.
-const CANON = new Map(), LOWER = new Map();
+const CANON = keep(new Map()), LOWER = keep(new Map());
 export function canon(c) {
   if (c < 128) return c >= 97 && c <= 122 ? c - 32 : c;
   let v = CANON.get(c);
@@ -503,7 +504,7 @@ function anchoredAt(nfa) {
   return true;
 }
 // The pattern texts refused as too slow (the newest SLOW_KEPT): search() answers so from then on.
-const SLOW = new Map(), SLOW_KEPT = 64;
+const SLOW = keep(new Map()), SLOW_KEPT = 64;
 function refuseSlow(t) {
   SLOW.delete(t);
   if (SLOW.size >= SLOW_KEPT) SLOW.delete(SLOW.keys().next().value);
@@ -556,7 +557,7 @@ function eitherOf(tree, fold) {
 // The search bar's text as a matcher: {ok: true, re} (re null: no text), or {ok: false, error} with the words the
 // hint bar says (slow: true too when a pass found it too slow). The last few are kept (the bar's text and its last
 // good one take turns), each with its answers.
-const MEMO = new Map();
+const MEMO = keep(new Map());
 export function search(text) {
   const t = String(text ?? "");
   if (!t) return { ok: true, re: null };

@@ -9,14 +9,15 @@
 //   4. the rows' and meters' last-drawn records: only for the layout's rows;
 //   5. a thrown value that isn't an Error (QuickJS's null when it can't make its out-of-memory error) goes on as an
 //      Error that says so;
-//   6. a hot deploy (the module loaded again into the same VM) lets go of the build before's histories.
+//   6. a hot deploy (the module loaded again into the same VM) lets go of the build before's histories;
+//   7. N deploys into one running VM: each new build empties the build before's module-scope caches.
 // Each fails on f135b06 (COMET_MOD=<f135b06's mod/mods/comet>).
 //   node tests/mod/soak.mjs        (SOAK_MIN=<simulated minutes> for section 1: 20)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { readFileSync, readdirSync, mkdirSync, copyFileSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import v8 from "node:v8";
 import vm from "node:vm";
 import { world, S, loadMod, riftSpace, modFile } from "./harness.mjs";
@@ -83,6 +84,8 @@ if (on(1)) {
   const held = [...S0.procs.values()].reduce((n, h) => n + h.files.length, 0);
   console.log(`  heap after a collection: ${at2.toFixed(1)} MB at 2 min, ${end.toFixed(1)} MB at ${minutes} min; journal at most ${most} entries holding ${mostW} entries and files; History holds ${S0.procs.size} processes, ${held} files`);
   assert(held <= HIST_TOTAL && S0.procs.size > 0, `History within its caps (${held} files)`);
+  // (The budget: a view's History keeps at most 6,000 paths in all, a process 600; f135b06 kept 20,000 and 2,000.)
+  assert(held <= 6000 && [...S0.procs.values()].every(h => h.files.length <= 600), `History's budget: ${held} paths in all (at most 6,000), each process at most 600 files`);
   assert.equal(afresh, 0, "the journal never started afresh (trimmed to what the memos read, its weight stays low)");
   assert(most <= 2 * 640 + 1, `the journal keeps at most what a memo can still patch with (${most} entries; f135b06: up to 20,000)`);
   assert(mostW <= HIST_TOTAL + 2 * (FILES + 1), `the journal holds at most about HIST_TOTAL entries and files (${mostW})`);
@@ -105,7 +108,8 @@ if (on(2)) {
   const next = { ...buildPic(0), seq: 2, at: T0 + 400, procs: [buildPic(0).procs[0]] };
   H.take("sp", next, T0 + 400, opts);
   const h = H.proc("rustc-0@1", ["sp"]);
-  assert(h && h.ended === T0 && h.files.length === FILES && h.files.every(f => f.kinds?.[0]?.k === "write"), `gone without an end: ended when last seen, its ${FILES} files written as then (${h?.files.length})`);
+  const kept = Math.min(FILES, HM.HIST_PATHS);
+  assert(h && h.ended === T0 && h.files.length === kept && h.files.length + (h.more ?? 0) === FILES && h.files.every(f => f.kinds?.[0]?.k === "write"), `gone without an end: ended when last seen, its files written as then (${h?.files.length} kept + ${h?.more} counted of ${FILES})`);
   pass("(CRASH) a running process's History record keeps its own files' entries, never the picture it was seen in; gone without an end it moves below the line with its files as then");
 }
 
@@ -189,6 +193,35 @@ if (on(6)) {
   assert.equal(kept.size, 0, "the build before's histories let go as the new build loads");
   assert(globalThis["comet.histories"] instanceof Map && globalThis["comet.histories"] !== kept, "the new build's own map");
   pass("(CRASH) a hot deploy (the module loaded again into the same VM) lets go of the build before's histories");
+}
+
+// ---- 7. N deploys into one running VM: each new build empties the build before's caches -------------------------
+if (on(7)) {
+  const w = await world({ pics: [lastPic()], history: 300 });
+  await w.frame(5); await w.frame(60);
+  const first = globalThis["comet.build"];
+  assert(first?.caches instanceof Set, `the build keeps its caches on globalThis["comet.build"] (f135b06: none)`);
+  const maps = [...first.caches], held = maps.reduce((n, m) => n + m.size, 0);
+  // (Every module-scope Map or Set cache is kept: 18 in canvas, draw, flow, flowdraw, look, rx, tree, treedraw and
+  // treevis. A new cache that isn't would stay full in the VM after every deploy: keep() it and count it here.)
+  assert(maps.length === 18 && maps.filter(m => m.size > 0).length >= 3, `the module-scope caches are kept (${maps.length}, ${maps.filter(m => m.size > 0).length} in use after a draw)`);
+  // (A deploy as Herdr does it: the whole build loaded again into the same VM, here from a copy of its files, so every
+  // module is a new one; the old ones stay, as QuickJS keeps them.)
+  const dir = dirname(fileURLToPath(modFile("main")));
+  let before = first;
+  for (let n = 1; n <= 5; n++) {
+    const dir2 = `${dir}-deploy${n}`;
+    mkdirSync(dir2, { recursive: true });
+    for (const f of readdirSync(dir)) if (f.endsWith(".mjs")) copyFileSync(join(dir, f), join(dir2, f));
+    await import(pathToFileURL(join(dir2, "main.mjs")).href);
+    const now = globalThis["comet.build"];
+    assert(now !== before && now.n === before.n + 1 && now.caches.size === maps.length, `deploy ${n}: a new build (${now.n}) with its own ${now.caches.size} caches`);
+    assert(before.caches.size === 0, `deploy ${n}: the build before let go of its caches`);
+    before = now;
+  }
+  assert(maps.every(m => m.size === 0), `the first build's caches emptied (${maps.map(m => m.size).filter(Boolean).length} not)`);
+  noErrors(w);
+  pass(`(CRASH) N deploys into one running VM: each build keeps its ${maps.length} module-scope caches on globalThis["comet.build"] and the next build to load empties them (${held} entries let go after the first; 5 deploys, each build's own caches)`);
 }
 
 console.log(`soak: ${passed} PASS`);

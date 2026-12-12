@@ -14,6 +14,7 @@
 // UI.fade(kind, ref) (the pointing part's hook; 1 when absent): "cable" and "proc" (a process id) are one level, taken
 // once by everything a process sends (its cable, its ripples, its sparks); "row" (a key) the rows' ports.
 // (Round 2 removed FXJ's trails, jumps and bursts' small comets with the travel between folders.)
+import { keep } from "./build.js";
 import { div, PathBuilder } from "gpui-kit";
 import { BG, WHITE, HUES, alpha } from "./look.js";
 import { pathPaint, circlesContent, AT_100 } from "./draw.js";
@@ -37,7 +38,7 @@ export function sizeOf(G, L) {
 }
 const fullOf = S => el => el.absolute().left(0).top(0).w(S.w).h(S.h);
 // Built paths by their points, width and kind (bounded; a still flow builds none).
-const PATHS = new Map();
+const PATHS = keep(new Map());
 export const PATHS_KEPT = 512;
 export const flowPathsKept = () => PATHS.size;
 const r2 = v => Math.round(v * 100) / 100;

@@ -17,6 +17,7 @@
 //   as a Set made only when something reads more of it than whether it holds a path (Drawn).
 // The search, the chips' kinds, the count, tracking and the whole space are as visibleSet works them: they narrow
 // which processes show and which boxes are lit, over the boxes (only while one of them is on).
+import { keep } from "./build.js";
 import { Health, KINDS, ticksOf, mostOf, fed, ticksLeft, lifeFrom, pattern, matches, ranked, unseenAlerts, pointedAt, namesOf } from "./view.js";
 // ((MD) A picture of what changed (changes.js): its delta against the picture the Book handed before it, and its entries'
 // places (slots) when its lists have holes.)
@@ -53,7 +54,7 @@ const whoOf = e => {
 // (OWN) ownedBy's answers by path and a process's names (namesOf joined), and each path's names as ownedBy reads them
 // (its parts, leading dots dropped, any case), made once a path: pure, so one for every copy; let go whole past OWN_MAX
 // paths. (view.js ownedBy's rule, step for step: a name of 2 or more letters a part starts with.)
-const OWN = new Map(), OWN_MAX = 20000;
+const OWN = keep(new Map()), OWN_MAX = 20000;
 function partsOf(path) {
   const out = [];
   for (const part of String(path ?? "").split("/")) {
@@ -116,7 +117,7 @@ export class Drawn extends Set {
 const endOf = (st, tick) => st === undefined || !(st.h > 0) ? -Infinity : tick === null ? Infinity : st.at + st.h * tick * 1000;
 
 // (A process's names as the own-files rule takes them, by its name and agent: namesOf's regexes once per name.)
-const NAMES = new Map(), NAMES_MAX = 2000;
+const NAMES = keep(new Map()), NAMES_MAX = 2000;
 function namesKey(pr) {
   const k = `${pr?.name ?? ""}\u0000${pr?.agent ?? ""}`;
   let v = NAMES.get(k);

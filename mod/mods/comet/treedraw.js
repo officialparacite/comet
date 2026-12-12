@@ -5,6 +5,7 @@
 // is one box at its place with its parts inside it, so a row glides to a new place on a native `top` spring keyed by
 // its stable id (its key); its meter rides the same spring. Matrix's dot grid stays the canvas's. Only building here:
 // every place and size was worked out with the layout (tree.js), and only the rows in the view's region are built.
+import { keep } from "./build.js";
 import { div, svg, PathBuilder, Background } from "gpui-kit";
 import {
   CARD_BG, CARD_STROKE, TILE_BG, FG, MUTED, DIM, RED, SENS_BG, SENS_TEXT, DID_ICON, ICON as ICONS, U, fit, mix, textW, see,
@@ -443,7 +444,7 @@ function rowsEl(G, P, keep, band) {
 // ((MOTION, item 2) A name's cut for its room, kept: the same name in the same room is cut once, not at every render
 // (shown's and keepsEnd's patterns and the cut's character arrays were ~1.1 ms of a narrow list's 221 rows in Herdr's
 // engine). Pure, so shared by every copy; let go whole past CUTS_MOST.)
-const CUTS = new Map(), CUTS_MOST = 4000;
+const CUTS = keep(new Map()), CUTS_MOST = 4000;
 let cutsMade = 0;
 /** (For the checks) How many names were cut so far. */
 export const cutsDone = () => cutsMade;
@@ -599,7 +600,7 @@ const FULL_LIFE = Object.freeze({ level: 1, ms: 0, dying: null });
 // (Herdr paints a gradient on a path: canvas.js's edges too); none at rest at the top, so the first entry stays crisp.
 // (The strips' paths kept by size, as the edges'.)
 export const POCKET_FADE = 10;
-const FADES = new Map();
+const FADES = keep(new Map());
 const fadeStrip = (id, y, w, h, angle) => {
   const k = `${Math.round(w * 2)}|${Math.round(h * 2)}`;
   let p = FADES.get(k);

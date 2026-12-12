@@ -12,8 +12,11 @@ export const HISTORY = "comet.history", ROW_LIFE = "comet.rowlife";
 // The History setting's steps (seconds; 0 is off) and its default; Row life's default (T2's setting, seconds).
 export const HISTORY_STEPS = [0, 10, 30, 60, 120, 300, 600, 1800], HISTORY_DEFAULT = 300, ROW_LIFE_DEFAULT = 10;
 // Caps: a history process's files kept (the rest counted), a space's history processes and files, the view's paths in
-// all (each process's files and every file; past it the oldest go first).
-export const HIST_PATHS = 2000, HIST_PROCS = 1000, HIST_FILES = 2000, HIST_TOTAL = 20000;
+// all (each process's files and every file; past it the oldest go first). ((CRASH, Dec 12 2026) The view's paths in all
+// 6,000 (was 20,000) and a process's 600 (was 2,000): History is a view's biggest keep in the VM every mod of Herdr's
+// window shares (a layout and a pane over 3 busy spaces). A process past 600 files keeps its newest 600 (alerts first)
+// and counts the rest, so its words and counts read as before; in a long busy build the oldest rows go sooner.)
+export const HIST_PATHS = 600, HIST_PROCS = 1000, HIST_FILES = 2000, HIST_TOTAL = 6000;
 // The kinds a row shows, left to right (files.js FILES_KINDS).
 export const HIST_KINDS = ["read", "write", "new", "gone"];
 

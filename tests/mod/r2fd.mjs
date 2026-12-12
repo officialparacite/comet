@@ -21,8 +21,10 @@ const RUN = mkdtempSync(join(realpathSync(process.env.TMPDIR ?? "/tmp"), "comet-
 process.on("exit", () => rmSync(RUN, { recursive: true, force: true }));
 const put = (dir, name, src) => { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, name), src.replace(/from "\.\/([a-z]+)\.js"/g, 'from "./$1.mjs"')); };
 // ((MD) treevis.js reads a picture's delta: changes.js beside it.)
-for (const f of ["rx", "view", "treevis", "changes"]) put(join(RUN, "mod"), `${f}.mjs`, readFileSync(join(MOD, `${f}.js`), "utf8"));
+// ((CRASH) build.js: the caches rx.js and treevis.js keep.)
+for (const f of ["rx", "view", "treevis", "changes", "build"]) put(join(RUN, "mod"), `${f}.mjs`, readFileSync(join(MOD, `${f}.js`), "utf8"));
 put(join(RUN, "ref"), "rx.mjs", readFileSync(join(MOD, "rx.js"), "utf8"));
+put(join(RUN, "ref"), "build.mjs", readFileSync(join(MOD, "build.js"), "utf8"));
 put(join(RUN, "ref"), "view.mjs", readFileSync(join(here, "ref", "view-r2.js"), "utf8"));
 const NEW = await import(pathToFileURL(join(RUN, "mod", "treevis.mjs")).href), NV = await import(pathToFileURL(join(RUN, "mod", "view.mjs")).href);
 const REF = await import(pathToFileURL(join(RUN, "ref", "view.mjs")).href);

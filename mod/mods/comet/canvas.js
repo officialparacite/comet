@@ -22,6 +22,7 @@
 // moves the view (⇧ sideways; a trackpad gives both); a press that moves more than 4 px drags it (the window's
 // moves follow it, and it ends on the release or on a move with no button held: a release can be lost); a
 // press that doesn't is a click: on a part it picks it, on the empty canvas it clears the pick.
+import { keep } from "./build.js";
 import { div, svg, PathBuilder, Background } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { shared, setShared, props, settings as hostSettings } from "herdr";
@@ -267,7 +268,7 @@ export const STAR_COLOR = "#9fe8c4", STAR_TILE = 16, STARS = [
 // which the canvas clips, so every place of the first dot in [0, p) draws the dots the canvas shows.
 // ((fix6) The stars' paths kept the same way, by the spacing, the canvas's size and the layer: a still grid and four
 // layers a size, two sizes kept.)
-const GRID_PATHS = new Map();
+const GRID_PATHS = keep(new Map());
 export const GRID_KEPT = 10;
 export const gridKept = () => GRID_PATHS.size;
 const keepPath = (key, path) => {
@@ -329,7 +330,7 @@ export function gridEl(v, w, h, moving = false) {
 // element's origin plus its offset, snapped to the screen's pixels: Herdr's path.rs build). Only the paths meeting band
 // px LO..HI (where the view can be in the scroll's glide: list.js gridReach) are drawn; at rest, the view's alone. The
 // stars as gridEl draws them, over the band. A size builds its three paths once (TILE_PATHS, bounded).)
-const TILE_PATHS = new Map();
+const TILE_PATHS = keep(new Map());
 export const TILES_KEPT = 9, GRID_REACH = GRID_DOT / 2 + 2;
 export const tilesKept = () => TILE_PATHS.size;
 function tilePath(p, w, i0, i1) {

@@ -35,6 +35,7 @@
 // - Follow: the newest ripple's row (newest), for main.js to hand to L2's monitor.followTo.
 // (Round 2 removed FXJ's travel between folders (the head stays at the root): flights, trails, jumps, the "−N s" marks and
 // the bursts' small comets; see f2-notes.md.)
+import { keep } from "./build.js";
 import { KEEP_MS, RED, HUES } from "./look.js";
 import { headR, folded, REST_MS } from "./comets.js";
 import { procColor } from "./hues.js";
@@ -42,7 +43,7 @@ import { procColor } from "./hues.js";
 // The prism's exits top to bottom by hue (look.js HUES names). White is the beams' (no process has it); a hue not in
 // the list (an outsider's gray, a missing hue) goes after them.
 export const SPECTRUM = ["pink", "violet", "periwinkle", "sky", "cyan", "green", "lime", "yellow", "amber"];
-const SPEC = new Map();
+const SPEC = keep(new Map());
 for (const [name, color] of HUES) { const i = SPECTRUM.indexOf(name); if (i >= 0) SPEC.set(color, i); }
 export const spectrumOf = color => SPEC.get(color) ?? SPECTRUM.length;
 // (W1's glide: canvas.js FOLLOW_SPRING, FRAME_MS.) A head this close to its target (px) and moving less than that a frame

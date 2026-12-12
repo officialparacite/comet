@@ -3,6 +3,7 @@
 // building here: every place and size was worked out when the picture came.
 // The map is drawn through a view (canvas.js): every place and size times its
 // zoom, and only the detail that zoom can show.
+import { keep } from "./build.js";
 import { div, svg, PathBuilder, Background } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import {
@@ -65,7 +66,7 @@ const inR = (V, x, y, w, h) => { const r = V.region; return !r || (x + w >= r.x0
 // whole sits in a div whose opacity Herdr paints: canvas.js's stars). Each paint kept by its color and brightness, so a
 // redraw makes none; PAINTS_KEPT at most (a tie's or a band's brightness can change with every picture), all let go
 // when full.
-const PAINTS = new Map();
+const PAINTS = keep(new Map());
 export const PAINTS_KEPT = 2048;
 let paints = 0;
 export const paintsKept = () => paints;
@@ -85,7 +86,7 @@ export function pathPaint(color, o) {
 // (LAG) Each color's channels parsed once (RGB: a few dozen colors, the palette's, the tiles', red; bounded), and a
 // mix worked out from them exactly as look.js mix() does (the same rounding): a cache of the mixes themselves, keyed by
 // a box's own t (its brightness), took new keys with every picture and was cleared every picture on a big map.
-const RGB = new Map(), RGB_KEPT = 256, HEX2 = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0"));
+const RGB = keep(new Map()), RGB_KEPT = 256, HEX2 = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0"));
 // (LAG) The module's caches' sizes (the checks read them).
 export const kept = () => ({ colors: RGB.size, letters: LETTERS.size, tails: TAILS.size });
 
@@ -144,7 +145,7 @@ const fits = (name, s, room) => room >= Math.min(textW(name, s), FIT_CHARS * s *
 // (R15c) The letters of a folder's or file's name as drawn (shown()), kept by the name across pictures and zooms: a new
 // picture's names are mostly the one's before, and measuring them was most of placing them far out (textW spreads the
 // text into its letters). Their widths are textW's: the letters times the size times 0.6.
-const LETTERS = new Map();
+const LETTERS = keep(new Map());
 const letters = name => { let n = LETTERS.get(name); if (n === undefined) { if (LETTERS.size > 8192) LETTERS.clear(); n = [...shown(name)].length; LETTERS.set(name, n); } return n; };
 function spots() {
   const cells = new Map();
@@ -324,7 +325,7 @@ function circleEl(c, act, sel, V = AT_100, fam = null, lab = null, ring = null, 
 // its place in the comet's tail before (TAILS: each comet's last drawn tail, by its id), at the same zoom, takes that
 // one's built path; only a comet that moved builds its bands again. Kept for the comets of the layout drawn last: a
 // comet that's gone is dropped with its bands.
-const TAILS = new Map();
+const TAILS = keep(new Map());
 // Whether circle C (with its glow and tag) is in the region view V builds.
 const circleIn = (c, V) => inR(V, c.x - 2 * R, c.y - 2 * R, 4 * R, 4 * R);
 

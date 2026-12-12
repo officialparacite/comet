@@ -1,5 +1,6 @@
 // Comet's look: the agreed picture's colors and sizes (mockup/make_mockup.py),
 // and small helpers every part uses. Nothing here talks to Herdr.
+import { keep } from "./build.js";
 
 // The mockup's colors (RAM's).
 export const BG = "#0a100d", HEADER_BG = "#0c1510", HEADER_LINE = "#1c2b22", FRAME_BG = "#0e1712",
@@ -117,7 +118,7 @@ export const seeOf = v => typeof v === "number" && v >= 0 && v <= SEE_MAX + 1e-9
  * at 0, so a solid setting draws exactly as before). Each result kept by its share and color (a far-out map of 2,000
  * tiles asks for a few hundred colors again at every draw: worked out each time they cost ~1.2 ms in Herdr's engine),
  * SEEN_KEPT at the most, all let go when full. */
-const SEEN = new Map();
+const SEEN = keep(new Map());
 export const SEEN_KEPT = 4096;
 let seenN = 0;
 export const seenKept = () => seenN;

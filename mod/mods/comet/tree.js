@@ -27,6 +27,7 @@
 // absolute folder or file), name (full), depth, parent, kind, live, gray, manual, listed, busy, chain, space, pinned,
 // ends (ms: when it dies; Infinity: it doesn't)} with today's places and lights for the drawing; surviving rows keep their
 // objects and ids from the layout before (L.how: fresh, kept, patched).
+import { keep } from "./build.js";
 import { tries } from "./comets.js";
 import { procColor } from "./hues.js";
 import { U, RED, textW, num } from "./look.js";
@@ -92,7 +93,7 @@ export const patternOf = name => String(name ?? "").replace(/\d+/g, "#");
 // The group row's name: the name up to its first digit run, then "-…" (rift-many-37885-… rift-many-…).
 export const groupName = pat => `${String(pat).replace(/(#[-_.]?)+.*$/, "").replace(/[-_.]+$/, "")}-\u2026`;
 // ((T2) patternOf for a folder's name, kept (names come again picture after picture; at most PAT_MAX kept).)
-const PATS = new Map(), PAT_MAX = 20000;
+const PATS = keep(new Map()), PAT_MAX = 20000;
 const patOf = name => { let v = PATS.get(name); if (v === undefined) { if (PATS.size >= PAT_MAX) PATS.clear(); v = patternOf(name); PATS.set(name, v); } return v; };
 // By UTF-16 code unit (Herdr's engine has no working localeCompare).
 const byText = (a, b) => a < b ? -1 : a > b ? 1 : 0;
