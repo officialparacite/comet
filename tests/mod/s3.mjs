@@ -42,6 +42,8 @@ export function* buildSeries(seed, o = {}) {
   const paths = [
     ...Array.from({ length: BIG }, (_, i) => `target/debug/deps/lib${i}.rlib`),
     ...Array.from({ length: NP }, (_, i) => i % 9 === 8 ? `~/.cargo/registry/c${i % 3}/f${i}.rs` : i % 9 === 7 ? `$TMPDIR/rift-${i % 4}/f${i}.o` : i % 23 === 5 ? `/etc/f${i}.conf` : `${dirs[i % dirs.length]}/f${i}.${i % 3 ? "rs" : "o"}`),
+    // (Names with a long digit run and with an ellipsis: their rows' words aren't the path's own.)
+    "target/debug/build/x-1765500000123/out.o", "$TMPDIR/rift-where-123456789012-1/a.o", "docs/a\u2026-\u2026b.md",
   ];
   const ent = new Map(), procs = [];
   let at = 1_000_000, pid = 0;
@@ -110,7 +112,7 @@ if (on(1)) {
   let n = 0, nd = 0, held = 0, copies = 0;
   const chain = (pics, o = {}) => {
     const Hh = new VW.Health(), R = rng(o.seed ?? 5);
-    let C = new FR.FilesCache(), before = null, group = true;
+    let C = new FR.FilesCache(), before = null, group = true, hold = null;
     for (const pic of pics) {
       const V = TV.treeVisible(pic, { ...FILTERS(pic.at), health: Hh }), log = TV.logOf(pic);
       // (The same picture laid out again later now and then: a relayout (a life's end).)
@@ -121,6 +123,18 @@ if (on(1)) {
         const staged = o.copies && R() < 0.3, B = staged ? ST.beforeOf(before) : before;
         const L = TR.treeLayout(pic, { now, rowlife: 10, foldto: 1, width: 1200, before: B, visible: V, log, group });
         const lg = o.gaps && R() < 0.1 ? null : log, D = staged ? ST.cacheCopy(C) : C;
+        // (The pointer resting on the tree now and then, for a few pictures (main.js treeHeldOf): each layout as the hold
+        // made from the layout before its first shows it (point.js heldTree: its own rowOf, the held rows' keys), its rows
+        // made in the cache as the monitor makes them; the layout after it is the tree's own again.)
+        if (o.holds && !hold && before && !staged && R() < 0.12) hold = { H: PT.treeHold(before, "k"), n: 1 + Math.floor(R() * 4) };
+        if (hold && !staged) {
+          const Lh = PT.heldTree(hold.H, L);
+          assert.deepEqual(FR.filesRows(Lh, pic, { cache: C, log: lg, group }), FR.filesRows(Lh, pic, { group }), `${o.name} picture ${pic.seq}: a held tree's rows`);
+          held++;
+          if (--hold.n <= 0) hold = null;
+          before = L;
+          continue;
+        }
         const a = FR.filesRows(L, pic, { cache: D, log: lg, group }), b = FR.filesRows(L, pic, { group });
         assert.deepEqual(a, b, `${o.name} picture ${pic.seq} at +${now - pic.at}${staged ? " (staged)" : ""}: the rows from what changed are those made afresh`);
         assert.equal(FR.filesRows(L, pic, { cache: D, log: lg, group }), a, `${o.name} picture ${pic.seq}: the same layout again, the rows made for it`);
@@ -128,19 +142,12 @@ if (on(1)) {
         n++;
         if (staged) { copies++; if (R() < 0.3) continue; C = D; }
         before = L;
-        // (The pointer on the tree now and then: the layout as the hold shows it (point.js heldTree, its own rowOf), its
-        // rows made in the same cache; the next layout is the tree's own again.)
-        if (o.holds && R() < 0.15) {
-          const Hd = PT.treeHold(L, "k"), Lh = PT.heldTree(Hd, L);
-          assert.deepEqual(FR.filesRows(Lh, pic, { cache: C, log, group }), FR.filesRows(Lh, pic, { group }), `${o.name} picture ${pic.seq}: a held tree's rows`);
-          held++;
-        }
       }
     }
   };
-  for (let s = 1; s <= 8; s++) for (const changes of [false, true]) {
-    const list = [...buildSeries(s + 300, { pictures: 40, marks: s % 2 === 0, big: s % 3 === 0 ? 120 : 70, recolour: s === 4 ? 0.3 : undefined, alertAny: s === 5 ? 0.8 : undefined, quiet: s === 6 ? 0.3 : undefined })];
-    chain(asTaken(list, changes), { name: `seed ${s}${changes ? " (changes)" : ""}`, seed: s, gaps: s > 6, copies: s % 2 === 1, holds: s % 4 === 3, groups: s === 2 });
+  for (let s = 1; s <= 9; s++) for (const changes of [false, true]) {
+    const list = [...buildSeries(s + 300, { pictures: 40, marks: s % 2 === 0, big: s === 9 ? 300 : s % 3 === 0 ? 120 : 70, burst: s === 9 ? 150 : undefined, step: s === 9 ? 150 : undefined, sens: s === 9 ? 0 : undefined, recolour: s === 4 ? 0.3 : undefined, alertAny: s === 5 ? 0.8 : undefined, quiet: s === 6 ? 0.3 : undefined })];
+    chain(asTaken(list, changes), { name: `seed ${s}${changes ? " (changes)" : ""}`, seed: s, gaps: s > 6 && s < 9, copies: s % 2 === 1, holds: s % 2 === 1 || s === 4, groups: s === 2 });
   }
   if (REPLAY) chain(asTaken(REPLAY, true), { name: "E10's replay (changes)", seed: 31, copies: true });
   assert(nd > n * 0.6, `(most from what changed: ${nd} of ${n})`);
@@ -288,11 +295,11 @@ if (on(5)) {
   const HM = await import(H.modFile("history"));
   const cmp = t => (a, b) => t(b) - t(a) || (String(a.id ?? a.path) < String(b.id ?? b.path) ? -1 : 1);
   const fresh = (h, spaces, which, t) => { const out = []; for (const id of spaces) { const S = h.by.get(id); if (S) for (const x of S[which].values()) out.push(x); } return out.sort(cmp(t)); };
-  let takes = 0, patched = 0;
+  let takes = 0, patched = 0, capped = false;
   for (let sd = 1; sd <= 10; sd++) {
     const R = rng(sd + 900), h = new HM.History(), A = "sa", B = "sb", spaces = [A, B];
-    const list = [...buildSeries(sd + 950, { pictures: sd === 3 ? 30 : 50, paths: sd === 3 ? 900 : 120, big: sd === 3 ? 1500 : 60, burst: sd === 3 ? 500 : 50, step: 400 })];
-    let keep = 300;
+    const list = [...buildSeries(sd + 950, { pictures: sd === 3 ? 30 : 50, paths: sd === 3 ? 900 : 120, big: sd === 3 ? 1500 : 60, burst: sd === 3 ? 500 : 50, step: sd === 3 ? 1000 : 400 })];
+    let keep = sd % 3 === 1 ? 10 : 300;
     for (const [k, pic] of list.entries()) {
       // (Every touch's time a whole second now and then: many rows of one time, the same paths in both spaces.)
       const p2 = R() < 0.3 ? JSON.parse(JSON.stringify(pic), (key, v) => key === "last" && typeof v === "number" ? Math.floor(v / 1000) * 1000 : v) : pic;
@@ -300,18 +307,42 @@ if (on(5)) {
       if (R() < 0.04) keep = pick(R, [10, 30, 300]);
       const o = { keep, life: 10, color: id => `#${id}`, skip: pr => pr.name === "sh", alerts, alive: R() < 0.5 ? (x => x.length % 3 === 0) : null };
       h.take(A, p2, now, o); h.take(B, R() < 0.5 ? p2 : pic, now, o);
+      if (h.by.get(A)?.files.size >= HM.HIST_FILES) capped = true;
       if (R() < 0.03) h.clear([R() < 0.5 ? A : B], now);
       if (R() < 0.02) h.drop(B);
       for (const sp of [[A], [B], spaces]) for (const [w, t] of [["files", x => x.last], ["procs", x => x.ended]]) {
         const before = h.memo?.get(`${w}\u0000${sp.join("\u0001")}`), got = w === "files" ? h.files(sp) : h.procs(sp), want = fresh(h, sp, w, t);
         assert(got.length === want.length && got.every((x, i) => x === want[i]), `seed ${sd} take ${k} ${w} of ${sp}: the journal's order is every entry's sorted afresh (${got.length} / ${want.length})`);
+        assert(got.every(x => h.by.get(x.space)?.[w].get(w === "files" ? x.path : x.id) === x), `seed ${sd} take ${k} ${w}: each entry names its space`);
         const after = h.memo?.get(`${w}\u0000${sp.join("\u0001")}`);
         if (before && after && before.jr === after.jr && before.rev !== after.rev && after.ok) patched++;
       }
       takes++;
     }
   }
-  assert(patched > takes, `(orders patched: ${patched}, takes ${takes})`);
+  assert(patched > takes && capped, `(orders patched: ${patched}, takes ${takes}; a cap reached: ${capped})`);
+  // (At the cap: a picture that sets a few more files below the line lets the oldest go (prune's cap), the order patched.)
+  {
+    const h = new HM.History(), at = 5_000_000, o = { keep: 300, life: 10, color: () => null, skip: () => false, alerts: new Set(), alive: null };
+    const old = n0 => Array.from({ length: n0 }, (_, i) => ({ path: `cap/f${i}.rs`, did: "read", last: at - 60000 + i, who: [["p1", "read", 1, at - 60000 + i]] }));
+    h.take("sc", { at, seq: 1, space: { id: "sc" }, files: old(HM.HIST_FILES), outside: [], procs: [], alerts: [] }, at, o);
+    assert.equal(h.files(["sc"]).length, HM.HIST_FILES, "(the cap's worth below the line)");
+    const more = [...old(HM.HIST_FILES), ...Array.from({ length: 6 }, (_, i) => ({ path: `cap/g${i}.rs`, did: "write", last: at - 30000 + i, who: [["p2", "write", 1, at - 30000 + i]] }))];
+    h.take("sc", { at: at + 100, seq: 2, space: { id: "sc" }, files: more, outside: [], procs: [], alerts: [] }, at + 100, o);
+    const got = h.files(["sc"]), want = fresh(h, ["sc"], "files", x => x.last);
+    assert(got.length === HM.HIST_FILES && got.length === want.length && got.every((x, i) => x === want[i]), `at the cap, six more: the oldest let go, the order patched as sorted afresh (${got.length} / ${want.length})`);
+  }
+  // (The History setting's age reached by the oldest few alone: they go (prune), the order patched.)
+  {
+    const h = new HM.History(), at = 9_000_000, o = { keep: 120, life: 10, color: () => null, skip: () => false, alerts: new Set(), alive: null };
+    const files = Array.from({ length: 200 }, (_, i) => ({ path: `age/f${i}.rs`, did: "read", last: at - 60000 + i * 100, who: [["p1", "read", 1, at - 60000 + i * 100]] }));
+    const P = t => ({ at: t, seq: 1, space: { id: "sg" }, files: files.map(e => ({ ...e })), outside: [], procs: [], alerts: [] });
+    h.take("sg", P(at), at, o);
+    const n0 = h.files(["sg"]).length;
+    h.take("sg", P(at + 70450), at + 70450, o);
+    const got = h.files(["sg"]), want = fresh(h, ["sg"], "files", x => x.last);
+    assert(n0 === 200 && got.length === 195 && got.length === want.length && got.every((x, i) => x === want[i]), `the oldest five aged out: the order patched as sorted afresh (${n0} -> ${got.length} / ${want.length})`);
+  }
   // (kindsOf: the one before (merge-r2c's), over odd entries: rows not lists, counts 0, NaN or negative, a kind "gone".)
   const oldKinds = e => { const n = { read: 0, write: 0, new: 0, gone: 0 }, who = Array.isArray(e?.who) ? e.who : null; if (who) for (const w of who) if (Array.isArray(w) && (w[1] === "read" || w[1] === "write" || w[1] === "new")) n[w[1]] += Math.max(1, Number(w[2]) || 0); if ((!who || !who.length) && (e?.did === "read" || e?.did === "write" || e?.did === "new")) n[e.did] = 1; if (e?.gone) n.gone = 1; return FR.FILES_KINDS.filter(k => n[k] > 0).map(k => ({ k, n: n[k] })); };
   const R = rng(77), odd = () => pick(R, ["read", "write", "new", "gone", "exec", null, 3]);
@@ -323,7 +354,7 @@ if (on(5)) {
   // (The files Inspector's describe in a monitor, History on, the whole space shown (gray rows) and not: its rows as the gray
   // filter gave them, its history half's rows each a copy with its place, as made anew each describe.)
   const { world, riftSpace, S } = H;
-  const RS = riftSpace(), pics = [...buildSeries(611, { pictures: 14, big: 40, paths: 60, step: 900 })].map(p => ({ ...p, space: { id: RS.id, name: RS.name, folder: RS.folder } }));
+  const RS = riftSpace(), pics = [...buildSeries(611, { pictures: 30, big: 40, paths: 60, step: 900, alertAny: 0.9 })].map(p => ({ ...p, space: { id: RS.id, name: RS.name, folder: RS.folder } }));
   for (const whole of [false, true]) {
     const w = await world({ pics: [], history: 300, spaces: [RS], shared: whole ? { "comet.dead": "gray" } : {} });
     const m = w.monitor();
@@ -339,8 +370,17 @@ if (on(5)) {
       if (F.half) assert.deepEqual(F.hist, hist0.map(h => ({ ...h, view: m.pathView(h.path, h.space) })), `picture ${p.seq}: the history half's rows`);
       n++;
     }
+    // (A history row's alert seen (History.take turns it off in place): its copy follows at the next describe.)
+    const rows = m.histFiles();
+    if (rows.length) {
+      m.histViews(rows);
+      const h = rows[0], was = h.alert;
+      h.alert = !was;
+      assert.equal(m.histViews(rows.slice())[0].alert, h.alert, "a history row's alert changed in place: its copy follows");
+      h.alert = was;
+    }
     if (w.h.errors.length) throw w.h.errors[0];
-    assert(n > 8, `(${n} pictures described)`);
+    assert(n > 8 && rows.length > 0, `(${n} pictures described, ${rows.length} history rows)`);
   }
   pass("5b: the files Inspector's describe keeps its gray filter's answer and its history copies only while they say the same: its rows and history half as made anew, picture by picture, the whole space shown and not");
 }

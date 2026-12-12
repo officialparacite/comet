@@ -216,12 +216,6 @@
   "    if (M.src !== null) return M.out;\n    const out = new Array(rows.length);"
  ],
  [
-  "S3-45 the files rows' gray filter kept for another layout",
-  "main.js",
-  "    if (M && M.all === all && M.L === L) return M.out;",
-  "    if (M && M.all === all) return M.out;"
- ],
- [
   "S3-50 History.rows kept after a change",
   "history.js",
   "    if (m !== undefined && m.rev === this.rev) return m.out;",
@@ -286,11 +280,5 @@
   "history.js",
   "  for (const h of del) { let i = place(out, h); if (out[i] !== h) i = out.indexOf(h); if (i >= 0) out.splice(i, 1); }",
   "  for (const h of del) { const i = place(out, h); if (out[i] === h) out.splice(i + 1, 1); }"
- ],
- [
-  "S3-61 an age older than the keys allow sorted by them",
-  "history.js",
-  "  if (hi - lo >= 2 ** 36) return out.sort(cmp);",
-  "  if (hi - lo >= 2 ** 60) return out.sort(cmp);"
  ]
 ]
