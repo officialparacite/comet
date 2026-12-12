@@ -300,7 +300,8 @@ fn e10b_a_series_nobody_asks_for_is_let_go_and_one_asked_at_its_longest_wait_sta
     // (maintain, every 10 s in serve) keeps the series 2 minutes (the
     // window and the longest wait), then lets it go; nothing changed, but
     // the seq moves on, so a caller still holding its picture gets a whole
-    // picture (no other series builds that seq again with its own v's).
+    // picture (no other series builds that seq again with its own v's). A
+    // pane asking all the while (another --unfold list) keeps its own.
     use crate::event::{Node, What};
     use crate::rules_tests::T0;
     assert_eq!(crate::changes::UNASKED_NS, crate::changes::WINDOW_NS + (crate::proto::MAX_WAIT * 1e9) as i64);
@@ -311,17 +312,28 @@ fn e10b_a_series_nobody_asks_for_is_let_go_and_one_asked_at_its_longest_wait_sta
     }
     let last = T0 + 1_000;
     let h = whole(&s.changes(last, None));
-    let bytes = |s: &S| s.e.watched(0).unwrap().series.iter().map(|x| x.kept().3).collect::<Vec<_>>();
+    // A docked pane with gen unfolded (another series) asks every 20 s.
+    let gen_list = vec!["gen".to_string()];
+    let pane = |s: &mut S, ms: i64, after: u64| s.e.changes_line(0, ms * NS_PER_MS, &gen_list, Some(after), None).unwrap();
+    let mut g = whole(&s.e.changes_line(0, last * NS_PER_MS, &gen_list, None, None).unwrap());
+    let bytes = |s: &S| s.e.watched(0).unwrap().series.iter().filter(|x| x.key.is_empty()).map(|x| x.kept().3).collect::<Vec<_>>();
     assert!(bytes(&s).len() == 1 && bytes(&s)[0] > 1 << 20, "{:?} bytes", bytes(&s));
     for k in 1..=12 {
         s.e.maintain((last + k * 10_000) * NS_PER_MS);
         assert_eq!(bytes(&s).len(), 1, "{} s after the last call", k * 10);
+        if k % 2 == 0 {
+            let c = pane(&mut s, last + k * 10_000, g.seq);
+            g = apply(&g, &c);
+        }
     }
     assert!(!s.e.watched(0).unwrap().is_dirty(), "nothing changed");
     s.e.maintain((last + 130_000) * NS_PER_MS);
     assert!(bytes(&s).is_empty() && s.e.watched(0).unwrap().is_dirty(), "let go 130 s after the last call, the seq to move on");
+    assert_eq!(s.e.watched(0).unwrap().series.len(), 1, "the pane's series stays");
     let a = parse(&s.changes(last + 131_000, Some(h.seq)));
     assert_eq!((a["kind"].as_str(), a["seq"].as_u64()), (Some("picture"), Some(h.seq + 1)));
+    let c = pane(&mut s, last + 131_000, g.seq);
+    assert_eq!(apply(&g, &c).seq, h.seq + 1, "the pane gets the changes");
     // A caller answered at the end of each 60 s wait (the longest) and
     // asking again 40 ms on, the upkeep every 10 s and just before each
     // answer: its series stays, every answer is changes.
