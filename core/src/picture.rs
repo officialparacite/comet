@@ -9,7 +9,7 @@ use crate::procs::{Pidx, Procs};
 use crate::settings::Show;
 use crate::space::{display, Spot, Watched, What, GONE_NS, KEEP_NS, LAST30};
 use crate::time::{ms, NS_PER_S};
-use crate::touch::{Did, Touched, Who};
+use crate::touch::{Did, Touched, Who, WHO};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 
@@ -491,8 +491,11 @@ impl Build<'_> {
         if who.is_empty() {
             return None;
         }
+        // The newest WHO rows (a file keeps every row of its WHO newest
+        // groups, a name's runs as one: touch.rs `cap`).
         Some(
             who.iter()
+                .take(WHO)
                 .map(|x| {
                     self.named.insert(x.circle);
                     (self.w.circles[x.circle].id.clone(), x.did, x.count, ms(x.last))
@@ -589,7 +592,8 @@ impl Build<'_> {
         // at each one's `who`.)
         let mut newest: Vec<Option<(Rank, usize)>> = vec![None; w.circles.len()];
         for (i, &(spot, _, _, state)) in all.iter().enumerate() {
-            for x in state.map_or(&[][..], |t| &t.who[..]) {
+            // (The rows a picture sends: `who`.)
+            for x in state.map_or(&[][..], |t| &t.who[..t.who.len().min(WHO)]) {
                 let k = rank(x.last, spot);
                 let best = &mut newest[x.circle];
                 if now - x.last <= ROW_LIFE_AND_HISTORY_NS && best.is_none_or(|b| k < b.0) {

@@ -25,6 +25,7 @@ use crate::time::{NS_PER_MS, NS_PER_S};
 use crate::touch::{Did, Touched, Undone, ONE_TOUCH_NS};
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::Arc;
 
 /// An ended process stays this long, dim, then goes with its trail (§3).
 pub const KEEP_NS: i64 = 5 * NS_PER_S;
@@ -408,6 +409,12 @@ pub struct Circle {
     pub other: bool,
     /// Let go: nothing points at it, and its slot goes to the next circle.
     pub dead: bool,
+    /// The circle it is with Every run its own comet off: its way down by
+    /// names (a run's by the name it joins), the same for a run, the
+    /// circle it joins and theirs below. A file's `who` keeps the rows of
+    /// its five newest (touch.rs `cap`), so a name's row counts every run's
+    /// touches once they've joined, as with the switch off.
+    pub group: Arc<str>,
 }
 
 /// What a circle did, as a picture shows it (Watched::view).
@@ -923,6 +930,7 @@ impl Watched {
             run: None,
             other: false,
             dead: false,
+            group: Arc::from(""),
         };
         match self.free_circles.pop() {
             Some(c) => {
@@ -943,7 +951,25 @@ impl Watched {
         let c = self.new_circle(id, name.to_string(), None, outsider, top);
         self.circles[c].top_key = Some(key.clone());
         self.tops.insert(key, c);
+        self.grouped(c);
         c
+    }
+
+    /// Circle `c`'s `group`, from its parent's (made first) and its own
+    /// name, or a run's the name it joins; a top's from its id, or a run's
+    /// from the way down it joins (outsiders apart).
+    fn grouped(&mut self, c: usize) {
+        let x = &self.circles[c];
+        let own = x.run.as_deref().unwrap_or(match x.parent {
+            Some(_) => &x.slot,
+            None => &x.id,
+        });
+        let group = match x.parent {
+            Some(up) => format!("{}/{own}", self.circles[up].group),
+            None if x.outsider => format!("out:{own}"),
+            None => own.to_string(),
+        };
+        self.circles[c].group = Arc::from(group);
     }
 
     fn child_circle(&mut self, up: usize, name: &str) -> usize {
@@ -966,6 +992,7 @@ impl Watched {
         self.circles[c].run = run;
         self.circles[c].slot = slot.clone();
         self.circles[up].children.insert(slot, c);
+        self.grouped(c);
         c
     }
 
@@ -1016,6 +1043,7 @@ impl Watched {
                     if self.circles[c].run.is_none() {
                         self.circles[c].run = Some(id);
                         self.runs.push(c);
+                        self.grouped(c);
                     }
                     c
                 }
@@ -1059,10 +1087,12 @@ impl Watched {
         if let Some(share) = self.shares.get_mut(&p) {
             share.circle = new;
             let files: Vec<(Spot, (u32, Did, i64))> = share.files.iter().map(|(&s, &v)| (s, v)).collect();
+            let circles = &self.circles;
+            let group = |c: usize| group_of(circles, c);
             for (spot, (n, did, last)) in files {
                 if n > 0 {
-                    if let Some(st) = self.state_opt_mut(spot) {
-                        st.shift(old, new, n, did, last);
+                    if let Some(st) = state_opt_in(&mut self.listing, &mut self.out, spot) {
+                        st.shift(old, new, n, did, last, &group);
                     }
                 }
             }
@@ -1189,23 +1219,6 @@ impl Watched {
         }
     }
 
-    fn state_opt_mut(&mut self, s: Spot) -> Option<&mut Touched> {
-        match s {
-            Spot::In(n) => self.listing.nodes[n].state.as_deref_mut(),
-            Spot::Out(o) => self.out[o].state.as_mut(),
-        }
-    }
-
-    fn state_mut(&mut self, s: Spot, did: Did, at: i64) -> &mut Touched {
-        match s {
-            Spot::In(n) => {
-                self.listing.stated.insert(n);
-                self.listing.nodes[n].state.get_or_insert_with(|| Box::new(Touched::new(did, at)))
-            }
-            Spot::Out(o) => self.out[o].state.get_or_insert_with(|| Touched::new(did, at)),
-        }
-    }
-
     fn take_state(&mut self, s: Spot) -> Option<Touched> {
         match s {
             Spot::In(n) => {
@@ -1229,11 +1242,13 @@ impl Watched {
         }
         let pcircle = &self.pcircle;
         let circle_of = |p: usize| pcircle.get(&p).copied();
+        let circles = &self.circles;
+        let group = |c: usize| group_of(circles, c);
         let dropped = match s {
             Spot::In(n) => {
                 self.listing.stated.insert(n);
                 match &mut self.listing.nodes[n].state {
-                    Some(st) => st.merge(&moved, half_life_ns, circle_of),
+                    Some(st) => st.merge(&moved, half_life_ns, circle_of, &group),
                     none => {
                         *none = Some(Box::new(moved));
                         Vec::new()
@@ -1241,7 +1256,7 @@ impl Watched {
                 }
             }
             Spot::Out(o) => match &mut self.out[o].state {
-                Some(st) => st.merge(&moved, half_life_ns, circle_of),
+                Some(st) => st.merge(&moved, half_life_ns, circle_of, &group),
                 none => {
                     *none = Some(moved);
                     Vec::new()
@@ -1428,7 +1443,9 @@ impl Watched {
         let opened_before = self.shares.get(&p).is_some_and(|s| s.files.contains_key(&spot));
         let half = ctx.half_life_ns;
         let fresh = self.state(spot).is_none();
-        let state = self.state_mut(spot, did, at);
+        let circles = &self.circles;
+        let group = |k: usize| group_of(circles, k);
+        let state = state_in(&mut self.listing, &mut self.out, spot, did, at);
         // A library entry while every touch it has had was a library read.
         state.lib = lib && (fresh || state.lib);
         let counted = state.counts(p, at) && !(act == Act::Changed && opened_before);
@@ -1436,10 +1453,10 @@ impl Watched {
         // read that counted, it counts as a write.
         let mut now_write = None;
         if counted {
-            state.touch(did, at, c, half);
+            state.touch(did, at, c, half, &group);
             state.note(p, at, did != Did::Read);
         } else {
-            state.mark(did, at, c, false);
+            state.mark(did, at, c, false, &group);
             if did != Did::Read {
                 now_write = state.now_write(p, at);
             }
@@ -1767,13 +1784,15 @@ impl Watched {
         let c = self.circle_of(procs, p, family);
         let half = ctx.half_life_ns;
         let fresh = self.state(Spot::In(n)).is_none();
-        let state = self.state_mut(Spot::In(n), Did::Read, at);
+        let circles = &self.circles;
+        let group = |k: usize| group_of(circles, k);
+        let state = state_in(&mut self.listing, &mut self.out, Spot::In(n), Did::Read, at);
         state.lib = lib && (fresh || state.lib);
         if state.counts(p, at) {
-            state.touch(Did::Read, at, c, half);
+            state.touch(Did::Read, at, c, half, &group);
             state.note(p, at, false);
         } else {
-            state.mark(Did::Read, at, c, false);
+            state.mark(Did::Read, at, c, false, &group);
         }
         self.dirty = true;
     }
@@ -2013,15 +2032,20 @@ impl Watched {
             }
             (c != first).then_some(c)
         };
+        // (A file's `who` kept the rows of its five newest groups, every
+        // run's of a name among them: the name's row counts them all now,
+        // touch.rs `cap`.)
+        let circles = &self.circles;
+        let group = |k: usize| group_of(circles, k);
         let stated: Vec<Nid> = self.listing.stated.iter().copied().collect();
         for n in stated {
             if let Some(t) = self.listing.nodes[n].state.as_deref_mut() {
-                t.repoint(to);
+                t.repoint(to, &group);
             }
         }
         for f in self.out.iter_mut().filter(|f| !f.free) {
             if let Some(t) = f.state.as_mut() {
-                t.repoint(to);
+                t.repoint(to, &group);
             }
         }
         for a in &mut self.alerts {
@@ -2042,6 +2066,7 @@ impl Watched {
             circle.trail = VecDeque::new();
             circle.visits = Visits::default();
             circle.run = None;
+            circle.group = Arc::from("");
             circle.other = false;
             self.free_circles.push(c);
         }
@@ -2291,6 +2316,7 @@ impl Watched {
             circle.trail = VecDeque::new();
             circle.visits = Visits::default();
             circle.run = None;
+            circle.group = Arc::from("");
             circle.other = false;
             self.free_circles.push(c);
         }
@@ -2427,6 +2453,32 @@ fn forget_in(a: &mut Agg, dead: &HashSet<Spot>) {
     a.boxes.retain(|s, _| !dead.contains(s));
     a.read.retain(|s| !dead.contains(s));
     a.written.retain(|s| !dead.contains(s));
+}
+
+/// Box `s`'s history in a record's listing or outside files, if it has one
+/// (a free function, so the record's circles can be read meanwhile).
+fn state_opt_in<'a>(listing: &'a mut Listing, out: &'a mut [OutFile], s: Spot) -> Option<&'a mut Touched> {
+    match s {
+        Spot::In(n) => listing.nodes[n].state.as_deref_mut(),
+        Spot::Out(o) => out[o].state.as_mut(),
+    }
+}
+
+/// Box `s`'s history, made (`did` at `at`) if it has none.
+fn state_in<'a>(listing: &'a mut Listing, out: &'a mut [OutFile], s: Spot, did: Did, at: i64) -> &'a mut Touched {
+    match s {
+        Spot::In(n) => {
+            listing.stated.insert(n);
+            listing.nodes[n].state.get_or_insert_with(|| Box::new(Touched::new(did, at)))
+        }
+        Spot::Out(o) => out[o].state.get_or_insert_with(|| Touched::new(did, at)),
+    }
+}
+
+/// Circle `c`'s group (Circle::group): what a file's `who` keeps its
+/// newest five of (touch.rs `cap`).
+fn group_of(circles: &[Circle], c: usize) -> &str {
+    circles.get(c).map_or("", |x| &x.group)
 }
 
 /// How many parents up to the root of `p`'s family (at most 64 counted).

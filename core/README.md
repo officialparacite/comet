@@ -169,7 +169,10 @@ open at once).
     (`{up}/{name}`, made if need be) 5 s after its end: its processes, counts, trail, places and
     their counts, its children (under the name's circle, each joined into a child of its key
     there) and every `who` row and alert naming it go there (this runs after the switch went off
-    too). A file keeps its newest 5 `who` rows, so the runs before them aren't in its count.
+    too). A file's `who` keeps the rows of its 5 newest circles as they'd be with the switch off
+    (a name's runs and its circle as one, as new as the newest of them), so every run's row of a
+    name among them stays until the run joins, and the name's row then counts every run's
+    touches, as the one circle does with the switch off; a picture sends the newest 5 rows.
   - `backups` (Backup files in saves): a save through a backup still brings the history home,
     and the backup gets its own touches too (made by the rename, at its time, by the renaming
     process; deleted, crossed out its 10 s), with its places, and `"backup_of": PATH` (the file

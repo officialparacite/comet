@@ -281,6 +281,36 @@ fn repeats_an_ended_runs_circle_joins_its_names_five_seconds_after() {
 }
 
 #[test]
+fn repeats_a_names_row_counts_every_run_once_they_joined_as_with_the_switch_off() {
+    // (SHOW-E2) 12 rustc runs read src/a.rs, ls and cat read it among
+    // them: while they run a picture names the newest five rows; 5 s after
+    // their ends they've joined `{cargo}/rustc`, whose row counts all 12,
+    // as the one circle does with the switch off (and ls's and cat's rows,
+    // older than the runs' newest, are still there).
+    let who_of = |on: bool| {
+        let mut s = if on { with_show(&["repeats"]) } else { S::new() };
+        let cargo = family(&mut s, "cargo");
+        s.open(5, &cargo, "/w/p/Cargo.toml", false);
+        let (ls, cat) = (proc(30, 11, "/usr/bin/ls"), proc(31, 11, "/usr/bin/cat"));
+        for (k, p) in [(0, &ls), (1, &cat)] {
+            s.fork(7 + k, &cargo, &proc(30 + k as i32, 11, "/usr/bin/cargo"));
+            s.exec(8 + k, &proc(30 + k as i32, 11, "/usr/bin/cargo"), &format!("/usr/bin/{}", ["ls", "cat"][k as usize]), &[["ls", "cat"][k as usize]]);
+            s.open(9 + k, p, "/w/p/src/a.rs", false);
+            s.exit(150, p);
+        }
+        rustcs(&mut s, 12, 10, true);
+        let running = s.pic(200);
+        assert_eq!(file(&running, "src/a.rs")["who"].as_array().unwrap().len(), if on { 5 } else { 3 }, "a picture sends five rows at most");
+        let p = s.pic(6_000);
+        let who: Vec<(String, u64)> = file(&p, "src/a.rs")["who"].as_array().unwrap().iter().map(|w| (w[0].as_str().unwrap().rsplit('/').next().unwrap().to_string(), w[2].as_u64().unwrap())).collect();
+        who
+    };
+    let off = who_of(false);
+    assert_eq!(off, [("rustc".to_string(), 12), ("cat".to_string(), 1), ("ls".to_string(), 1)]);
+    assert_eq!(who_of(true), off, "joined, as with the switch off");
+}
+
+#[test]
 fn repeats_joins_also_after_the_switch_went_off_and_bring_children_along() {
     // A per-run cargo (its own rustc runs under it) ends; the switch goes
     // off meanwhile: 5 s on, cargo's run joins cargo's circle with its
