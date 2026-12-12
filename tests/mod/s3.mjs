@@ -192,4 +192,48 @@ if (on(2)) {
   pass(`2: changes against another --unfold list's picture ask whole without stopping --changes (${A.quiet.misfits} folder toggles in a quiet stretch, the same ${A.took.length} pictures as whole answers); three bad digests running still stop it`);
 }
 
+
+// ---- 3. the tree's busy rows from what changed (tree.js keptOf/keptPatch): a folder shown as one row keeps its paths and
+// kinds, patched by what came on, went off or changed kind below it, not made again whenever anything below changed; the
+// layout is the whole path's (t2.mjs 7c's signature: rows, lights, +N, busy counts and kinds, members, rowOf) -----------
+if (on(3)) {
+  const byText = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+  const sig = L => JSON.stringify([L.rows.map(r => [r.key, r.name, r.depth, r.kind, r.live, r.gray, r.busy && [r.busy.count, r.busy.kinds, Math.round(r.busy.meter * 1e3)], Math.round(r.meter * 1e3), r.color, r.did,
+    r.folded, [...r.members].sort(), r.sens, r.sensIn, r.ends, r.by, r.chain, r.space, r.open, r.more, r.group]), [...L.rowOf].sort((a, b) => byText(a[0], b[0])), L.spaces.map(x => [x.key, x.joined])]);
+  // (Every live path in one row's members, each with that row in rowOf, and nothing else in rowOf.)
+  const exact = (L, where) => {
+    const of = new Map();
+    for (const r of L.rows) for (const p of r.members ?? []) { assert(!of.has(p), `${where}: ${p} in two rows`); of.set(p, r.key); }
+    assert.equal(L.rowOf.size, of.size, `${where}: rowOf holds the rows' paths alone (${L.rowOf.size} for ${of.size})`);
+    for (const [p, k] of of) assert.equal(L.rowOf.get(p), k, `${where}: ${p}'s row`);
+  };
+  let n = 0, patched = 0, kept = 0, again = 0, busy = 0;
+  const chain = (pics, o = {}) => {
+    const Hh = new VW.Health(), R = rng(o.seed ?? 3);
+    let bq = null, bw = null;
+    for (const [k, pic] of pics.entries()) {
+      const V = TV.treeVisible(pic, { ...FILTERS(pic.at), health: Hh }), log = TV.logOf(pic);
+      for (const now of R() < 0.2 ? [pic.at, pic.at + 600, pic.at + 9500] : [pic.at]) {
+        const x = { now, rowlife: 10, foldto: o.foldto ?? 1, cap: o.cap, width: 1200, open: o.closeAt !== undefined && k >= o.closeAt ? { "target/debug": false } : {} };
+        // (A staged picture's tree laid out from a copy of the layout before and let go now and then (stage.js: begun
+        // again after a relayout): the same picture laid out again from that layout.)
+        if (o.letGo && bq && R() < 0.2) { TR.treeLayout(pic, { ...x, before: ST.beforeOf(bq), visible: V, log }); again++; }
+        const q = TR.treeLayout(pic, { ...x, before: o.copies && bq ? ST.beforeOf(bq) : bq, visible: V, log }), w = TR.treeLayout(pic, { ...x, before: bw, visible: { ...V, held: new Set(["\u0000none"]) } });
+        assert(q.ix && !w.ix, "(the index, then the whole path)");
+        assert.equal(sig(q), sig(w), `${o.name} picture ${pic.seq} at +${now - pic.at} ms: the busy rows from what changed lay out what the whole path does`);
+        exact(q, `${o.name} picture ${pic.seq}`);
+        for (const r of q.rows) { const nd = r.busy ? q.nodes.get(r.real) : null; if (r.busy) busy++; if (nd?.mb === r.members) { if (nd.mw === q.ix.w) patched++; else if (bq?.row?.get(r.key)?.members === r.members) kept++; } }
+        bq = q; bw = w; n++;
+      }
+    }
+  };
+  for (let s = 1; s <= 8; s++) for (const changes of [false, true]) {
+    const list = [...buildSeries(s + 500, { pictures: 40, marks: s % 2 === 0, big: s % 3 === 0 ? 160 : 90, burst: s === 3 ? 90 : 40, quiet: s === 6 ? 0.3 : undefined })];
+    chain(asTaken(list, changes), { name: `seed ${s}${changes ? " (changes)" : ""}`, seed: s, copies: s % 2 === 1, letGo: s % 3 !== 0, cap: s === 5 ? 5 : undefined, foldto: s === 7 ? "top" : undefined, closeAt: s === 4 ? 20 : undefined });
+  }
+  if (REPLAY) chain(asTaken(REPLAY, true), { name: "E10's replay (changes)", seed: 41, copies: true, letGo: true });
+  assert(patched > 100 && kept > 0 && patched + kept > busy * 0.6, `(busy rows' lists patched ${patched} times, kept whole ${kept}, of ${busy} busy rows in ${n} layouts)`);
+  pass(`3: a busy folder's paths and kinds kept and patched by what changed below it lay out what the whole path does (${n} layouts, ${busy} busy rows: ${patched} patched, ${kept} kept whole; staged copies, ${again} pictures let go and laid out again, the cap, fold to the top, a busy folder closed by hand, whole and as changes${REPLAY ? ", E10's replay" : ""}); rowOf holds the rows' paths alone`);
+}
+
 console.log(`s3: ${passed} passed`);

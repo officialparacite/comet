@@ -202,10 +202,12 @@ export function treeLayout(pic, o = {}) {
   const known = a => nodes.get(a) ?? mk(a, a === "/" ? null : known(upA(a)));
   const top = known("/");
   // (The index's paths that left the map since the layout before (rowOf lets them go).)
-  let ix = null, gone = null;
+  let ix = null, gone = null, mw = 0;
   if (quick) {
-    ix = IX ?? { life, nodes, recs: new Map(), w: 0, marks: [], hk: [], hv: [], lid: null, ln: null, now: -Infinity, own: null, alerted: null };
+    ix = IX ?? { life, nodes, recs: new Map(), w: 0, marks: [], hk: [], hv: [], lid: null, ln: null, now: -Infinity, own: null, alerted: null, kept: new Set() };
+    ix.kept ??= new Set();
     const recs = ix.recs, w0 = ++ix.w;
+    mw = w0;
     let bulk = false;
     gone = [];
     let seen = 0;
@@ -231,8 +233,14 @@ export function treeLayout(pic, o = {}) {
       return n;
     };
     const lightsOf = x => Boolean(x.e.did || x.e.gone);
+    // ((SPEED-3) The records whose being on the tree or kind may have changed this layout, each once (on0: on before it),
+    // for the member lists and kind counts the index keeps of folders shown as one row (keptOf): patched by them, not made
+    // again whenever anything below changed.)
+    const chg = [];
+    const mark = x => { if (x.mg !== w0) { x.mg = w0; x.on0 = x.on; chg.push(x); } };
     // Live record X onto the tree: its node's entries; its counts, touch and light wait there for its folders.
     const add = x => {
+      mark(x);
       const n = known(x.a);
       x.n = n; x.ii = n.items.length; n.items.push(x); x.on = true;
       // ((SPEED-2b) Its row life's end in the heap: looked at again then (the log's layouts look at nothing else unchanged);
@@ -248,6 +256,7 @@ export function treeLayout(pic, o = {}) {
     // And off again. (AGAIN: it goes back on at once, touched as late or later and lighting as before or now: its
     // folders' newest touch and light it is again then.)
     const drop = (x, again = false) => {
+      mark(x);
       const n = x.n, its = n.items, last = its.pop();
       if (last !== x) { its[x.ii] = last; last.ii = x.ii; }
       x.on = false;
@@ -259,6 +268,7 @@ export function treeLayout(pic, o = {}) {
     };
     // (A touch again, alive still: its folders' newest touch and light move on, nothing else.)
     const touch = (x, t) => {
+      mark(x);
       x.t = t;
       if (!bulk) heapPush(ix, t + life, x);
       const n = queue(x.n);
@@ -372,6 +382,12 @@ export function treeLayout(pic, o = {}) {
       for (let i = (K.length >> 1) - 1; i >= 0; i--) heapDown(ix, i);
     }
     Object.assign(ix, { lid: log?.ix ?? null, ln: log?.n ?? null, now, own: ownOut, alerted });
+    // ((SPEED-3) Each record that came on, went off or changed its kind: the kept lists of the folders it's in follow.)
+    for (const x of chg) {
+      const k1 = x.on ? kindOf(x.e) : null;
+      if (ix.kept.size && (x.on0 !== x.on || (x.on && x.kd !== k1))) for (let a = x.n; a; a = a.up0) if (a.mb !== undefined) keptPatch(a, x, k1, w0);
+      x.kd = k1;
+    }
     settle();
     // (The spaces: joined while a live path is below their folder; their marks made again.)
     for (const s of spaces) if (!s.joined) s.joined = (nodes.get(s.folder)?.num ?? 0) > 0;
@@ -471,10 +487,12 @@ export function treeLayout(pic, o = {}) {
     for (const k of n.kids) kindsUnder(k, out);
     return out;
   };
-  const membersOf = n => !ix ? membersUnder(n) : n.mv === n.v && n.mm ? n.mm : (n.mv = n.v, n.mm = membersUnder(n));
+  // ((SPEED-3) With the index: the folder's kept list (keptOf: made once, then patched by what came on or went off below
+  // it), the same paths as membersUnder's, in another order.)
+  const membersOf = n => !ix ? membersUnder(n) : keptOf(ix, n, mw).mb;
   // (A busy row's kinds in one order whatever the order of its paths: KIND_ORDER's, then by name.)
   const kindsIn = n => { const k = kindsUnder(n), out = {}; for (const w of Object.keys(k).sort((a, b) => (KIND_RANK[a] ?? 9) - (KIND_RANK[b] ?? 9) || byText(a, b))) out[w] = k[w]; return out; };
-  const kindsOf = n => !ix ? kindsIn(n) : n.kv === n.v && n.kk ? { ...n.kk } : (n.kv = n.v, n.kk = kindsIn(n), { ...n.kk });
+  const kindsOf = n => !ix ? kindsIn(n) : keptKinds(keptOf(ix, n, mw).mk);
   // (The inputs of the folders' plans: the folders opened or closed by hand, the safety limit's cap, groups, the
   // spaces. A node's plan, chain, live rows and busy fold kept by the index while they and
   // its version are the same: fresh.)
@@ -788,6 +806,9 @@ export function treeLayout(pic, o = {}) {
     if (d.space !== null && !f.name) f.name = spaceName(spaces.find(s => (s.id ?? s.key) === d.space));
     let r = oldRow?.get(d.key);
     const sameM = patchOf && r !== undefined && r.members === f.members;
+    // ((SPEED-3) A folder shown as one row whose kept list was patched this layout, the row before showing that list as it
+    // was: rowOf takes the paths that came on below it (those that went off left with `gone`).)
+    const kn = patchOf && !sameM && r !== undefined && d.node?.mb === f.members && d.node.mw === mw && r.members === d.node.mf ? d.node : null;
     if (r && r.id === f.id) {
       if (r.w !== f.w || r.name !== f.name || r.folded !== f.folded || r.group !== f.group) r.cut = undefined;
       Object.assign(r, f); r.inp = f.inp; r.out = f.out;
@@ -795,7 +816,8 @@ export function treeLayout(pic, o = {}) {
     } else r = f;
     rows.push(r);
     row.set(r.key, r);
-    if (!sameM) { if (rlog === null) for (const p of r.members) rowOf.set(p, r.key); else for (const p of r.members) if (rowOf.get(p) !== r.key) { rowOf.set(p, r.key); rlog.push(p); } }
+    if (kn !== null) { for (const p of kn.ma) if (rowOf.get(p) !== r.key) { rowOf.set(p, r.key); if (rlog !== null) rlog.push(p); } }
+    else if (!sameM) { if (rlog === null) for (const p of r.members) rowOf.set(p, r.key); else for (const p of r.members) if (rowOf.get(p) !== r.key) { rowOf.set(p, r.key); rlog.push(p); } }
     if (d.node) for (const it of d.node.items) byPath.set(it.e.path, r);
   });
   const kept = oldRow && reused === rows.length && B.rows.length === rows.length && rows.every((r, i) => B.rows[i] === r);
@@ -829,9 +851,42 @@ export function treeLayout(pic, o = {}) {
     // (H2's 🧹: the tree's gray rows forgotten; the next layout shows none.)
     clearKept: () => { mem.clear(); },
   };
-  // ((SPEED-3) The layout the index made last: the next one patches rowOf only from it.)
-  if (ix) ix.lay = L.lid;
+  // ((SPEED-3) The layout the index made last: the next one patches rowOf only from it. The kept lists no row used this
+  // time let go (a folder no longer folded: made afresh if it folds again).)
+  if (ix) { ix.lay = L.lid; for (const n of ix.kept) if (n.mu !== mw) { n.mb = n.mi = n.mk = n.mf = n.ma = undefined; ix.kept.delete(n); } }
   return L;
+}
+// ((SPEED-3) A folder shown as one row (busy, or closed by hand): its paths (mb, each one's place in it: mi) and how many of
+// each kind (mk), kept on its node by index IX from the layout that first needs them (made from its subtree once), then
+// patched as records come on, go off or change kind below it (keptPatch: a copy of the list the first time a layout
+// changes it (mf: the one before, ma: the paths that came), so the drawn rows keep theirs); MW: the layout's stamp (mu:
+// last used). A record's kind as kindsUnder counts it: kindOf.)
+const kindOf = e => e.gone ? "gone" : e.did ?? "read";
+function keptOf(ix, n, mw) {
+  n.mu = mw;
+  if (n.mb !== undefined) return n;
+  const mb = [], mi = new Map(), mk = {};
+  const walk = c => { for (const x of c.items) { const p = x.e.path, k = kindOf(x.e); mi.set(p, mb.length); mb.push(p); x.kd = k; mk[k] = (mk[k] ?? 0) + 1; } for (const k of c.kids) walk(k); };
+  walk(n);
+  Object.assign(n, { mb, mi, mk, mw: -1, mf: null, ma: null });
+  ix.kept.add(n);
+  return n;
+}
+function keptPatch(a, x, k1, w0) {
+  if (a.mw !== w0) { a.mf = a.mb; a.mb = a.mb.slice(); a.ma = []; a.mw = w0; }
+  const p = x.e.path, mk = a.mk;
+  if (x.on0 && !x.on) {
+    const i = a.mi.get(p);
+    if (i !== undefined) { const last = a.mb.pop(); if (last !== p) { a.mb[i] = last; a.mi.set(last, i); } a.mi.delete(p); }
+    mk[x.kd] = (mk[x.kd] ?? 0) - 1;
+  } else if (!x.on0 && x.on) { a.mi.set(p, a.mb.length); a.mb.push(p); a.ma.push(p); mk[k1] = (mk[k1] ?? 0) + 1; }
+  else if (x.on && x.kd !== k1) { mk[x.kd] = (mk[x.kd] ?? 0) - 1; mk[k1] = (mk[k1] ?? 0) + 1; }
+}
+// (Its kinds as a busy row has them: KIND_RANK's order, then by name, those done at all.)
+function keptKinds(mk) {
+  const out = {};
+  for (const w of Object.keys(mk).filter(k => mk[k] > 0).sort((a, b) => (KIND_RANK[a] ?? 9) - (KIND_RANK[b] ?? 9) || byText(a, b))) out[w] = mk[w];
+  return out;
 }
 // ((SPEED-2b) A heap of [end, record] on O (hk, hv): the earliest first.)
 function heapPush(o, k, v) {
