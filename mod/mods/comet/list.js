@@ -15,7 +15,7 @@ import { div, svg } from "gpui-kit";
 import { shared, setShared, settings as hostSettings } from "herdr";
 import { geoOf, geoKey, placeRows, Scroll, rowScreen, rowAt, textOf, textStep, textLabel, TEXT_KEY, TEXT_LEAST, TEXT_MOST, STRIP_W, compact,
   pocketAt, pocketScreen, pocketRowBox, pocketMost, Glide, geoChannels, slotPoint, glided, guideIn, GLIDE_SPRING, GLIDE_FRAME_MS } from "./screen.js";
-import { gridEl, edgesEl } from "./canvas.js";
+import { gridBandEls, edgesEl } from "./canvas.js";
 import { BG, HEADER_BG, HEADER_LINE, FRAME_STROKE, RAISED, FG, MUTED, DIM, U, alpha, textW, see } from "./look.js";
 import { procColor } from "./hues.js";
 import { listRowEl, listLightEl, KIND_COLOR, pocketEl, listLife } from "./treedraw.js";
@@ -38,6 +38,9 @@ export const SLIDE_LET_MS = 160;
 export const WHEEL_PX = 1;
 // The rows built around the view: this many views above and below it (rebuilt when the scroll leaves them).
 export const BUILT_VIEWS = 1, BUILT_MOST = 700;
+// ((FRAMES-B1, cut 2) The dot grid's reach: how long the scroll's spring takes to rest, at the most (ms: SCROLL_SPRING
+// rests from 100,000 px off in under 0.95 s), and the scrolls kept to tell it.)
+export const GRID_SETTLE_MS = 1500, GRID_SEEN_MOST = 64;
 // The process strip: one dot per live process, this far apart, under its count (s32 proc_strip_at).
 export const DOT_STEP = 24, DOT_TOP = 72, DOT_R = 5.5, HALO_R = 11;
 
@@ -528,11 +531,30 @@ export class List {
   }
   // The dot grid behind the tree, scrolling with it: a band of Matrix's grid three views tall around the view, in a layer
   // gliding with the rows' (its path kept per size by canvas.js gridEl).
+  // ((FRAMES-B1, cut 2) The band's rows drawn only where the view can be while the layer glides (gridReach: band px from
+  // the reach's top to its bottom plus a view), as canvas.js gridBandEls cuts them: at rest the view's rows alone.)
   gridLayer(G, s) {
-    const gap = 26, h = G.h * 3, top = Math.floor((s - G.h) / gap) * gap;
-    const g = gridEl({ x: 0, y: 0, z: 1 }, G.w, h, Boolean(this.m.motion?.()));
+    const gap = 26, h = G.h * 3, top = Math.floor((s - G.h) / gap) * gap, [lo, hi] = this.gridReach(s);
+    const g = gridBandEls(G.w, h, G.h, lo - top, hi + G.h - top, Boolean(this.m.motion?.()));
     const band = div().id("list-grid-band").absolute().left(0).top(top).w(G.w).h(h);
-    return div().id("list-grid").absolute().left(0).top(-s).spring("top", SCROLL_SPRING).w(G.w).h(top + h).child(Array.isArray(g) ? band.children(g) : band.child(g));
+    return div().id("list-grid").absolute().left(0).top(-s).spring("top", SCROLL_SPRING).w(G.w).h(top + h).child(band.children(g));
+  }
+  /** ((FRAMES-B1, cut 2) Where the grid's layer can be while it glides to scroll S (drawn now): [least, most] of the
+   * scrolls drawn since the spring last rested (a scroll it held GRID_SETTLE_MS before the next came: it was there then).
+   * Its spring (SCROLL_SPRING) is critically damped, which keeps it between where it rested and every scroll given since
+   * (two first-order lags in a row: it never passes them). Once the newest has held that long, the reach is it alone: the
+   * next map draw leaves the rows the glide needed. (No timer of its own: a map draw more moves the rows' own timers.)) */
+  gridReach(s, now = Date.now()) {
+    const T = this.gridSeen ??= [];
+    // (Each scroll drawn: {lo, hi, at: when it was drawn}; past GRID_SEEN_MOST the two oldest one entry, its hull, at the
+    // newer's time: what's held is told by the newer of the two.)
+    if (!T.length || T[T.length - 1].lo !== s || T[T.length - 1].hi !== s) T.push({ lo: s, hi: s, at: now });
+    if (T.length > GRID_SEEN_MOST) { const [a, b] = T.splice(0, 2); T.unshift({ lo: Math.min(a.lo, b.lo), hi: Math.max(a.hi, b.hi), at: b.at }); }
+    for (let i = T.length - 2; i > 0; i--) if (T[i + 1].at - T[i].at >= GRID_SETTLE_MS) { T.splice(0, i); break; }
+    if (now - T[T.length - 1].at >= GRID_SETTLE_MS) T.splice(0, T.length - 1);
+    let lo = Infinity, hi = -Infinity;
+    for (const t of T) { lo = Math.min(lo, t.lo); hi = Math.max(hi, t.hi); }
+    return [lo, hi];
   }
   /** The meters' view in tree mode (MetersPart: main.js listMetersNow): METERS (treedraw listMeters, in the list's px)
    * in a layer riding the rows' scroll (its top on the same spring, clipped to the tree's viewport), and `/` pinned at

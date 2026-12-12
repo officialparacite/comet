@@ -1,0 +1,170 @@
+[
+ [
+  "FB1-0 comment only (must survive)",
+  "canvas.js",
+  "// px LO..HI (where the view can be in the scroll's glide: list.js gridReach) are drawn; at rest, the view's alone. The",
+  "// px LO..HI (where the view can be in the scroll's glide: list.js gridReach) are drawn; at rest the view's alone. The"
+ ],
+ [
+  "FB1-1 every tile drawn at rest (cut 2 does nothing)",
+  "canvas.js",
+  "if (i1 * p + m >= lo && i0 * p - m <= hi) out.push(",
+  "if (true) out.push("
+ ],
+ [
+  "FB1-2 no room around the view's edges",
+  "canvas.js",
+  "export const TILES_KEPT = 9, GRID_REACH = GRID_DOT / 2 + 2;",
+  "export const TILES_KEPT = 9, GRID_REACH = 0;"
+ ],
+ [
+  "FB1-3 the reach without the glide (the target alone)",
+  "list.js",
+  "    for (const t of T) { lo = Math.min(lo, t.lo); hi = Math.max(hi, t.hi); }\n    return [lo, hi];",
+  "    for (const t of T) { lo = Math.min(lo, t.lo); hi = Math.max(hi, t.hi); }\n    return [s, s];"
+ ],
+ [
+  "FB1-4 the spring taken to rest far too soon",
+  "list.js",
+  "export const GRID_SETTLE_MS = 1500, GRID_SEEN_MOST = 64;",
+  "export const GRID_SETTLE_MS = 100, GRID_SEEN_MOST = 64;"
+ ],
+ [
+  "FB1-5 the tiles at their own tops, not the band's origin",
+  "canvas.js",
+  "out.push(window.paint_path(tilePath(p, w, i0, i1), GRID_COLOR).absolute().left(0).top(0).w(w).h(h));",
+  "out.push(window.paint_path(tilePath(p, w, i0, i1), GRID_COLOR).absolute().left(0).top(i0 * p).w(w).h(h));"
+ ],
+ [
+  "FB1-6 the view's tile a row short at its top",
+  "canvas.js",
+  "Math.ceil((viewH - m) / p)",
+  "Math.ceil((viewH + m) / p)"
+ ],
+ [
+  "FB1-7 the reach never back to the newest alone",
+  "list.js",
+  "    if (now - T[T.length - 1].at >= GRID_SETTLE_MS) T.splice(0, T.length - 1);\n",
+  ""
+ ],
+ [
+  "FB1-8 the newest scroll not taken into the reach",
+  "list.js",
+  "    if (!T.length || T[T.length - 1].lo !== s || T[T.length - 1].hi !== s) T.push({ lo: s, hi: s, at: now });",
+  "    if (!T.length) T.push({ lo: s, hi: s, at: now });"
+ ],
+ [
+  "FB1-9 the rested scroll dropped from the reach",
+  "list.js",
+  "if (T[i + 1].at - T[i].at >= GRID_SETTLE_MS) { T.splice(0, i); break; }",
+  "if (T[i + 1].at - T[i].at >= GRID_SETTLE_MS) { T.splice(0, i + 1); break; }"
+ ],
+ [
+  "FB1-10 the tails' time left out while they move",
+  "flowdraw.js",
+  "  if (moves) k.push(now);\n",
+  ""
+ ],
+ [
+  "FB1-11 the heads' own fields left out of their key",
+  "flowdraw.js",
+  "    for (const f in c) { const v = c[f]; if (v === null || (typeof v !== \"object\" && typeof v !== \"function\")) own.push(f, v); }\n",
+  ""
+ ],
+ [
+  "FB1-12 the sparks' ports left out of the heads' key",
+  "flowdraw.js",
+  "rootPort(flow, now, fade), sparkPorts(flow, G, now, fade), placeKey(L, G)];",
+  "rootPort(flow, now, fade), placeKey(L, G)];"
+ ],
+ [
+  "FB1-13 a head's level left out of its key",
+  "flowdraw.js",
+  "c.own?.count ?? null, level(\"proc\", c.id));",
+  "c.own?.count ?? null);"
+ ],
+ [
+  "FB1-14 a cable's level left out of the tails' key",
+  "flowdraw.js",
+  "Math.min(1, q50(flow.level(c, now)) * fade(\"cable\", c.id))]);",
+  "1]);"
+ ],
+ [
+  "FB1-16 ripples taken as still",
+  "flowdraw.js",
+  "  for (const r of flow.ripples) if (now - r.start >= 0) { moves = true; k.push(fade(\"proc\", r.by)); }",
+  "  for (const r of flow.ripples) if (now - r.start >= 0) { k.push(fade(\"proc\", r.by)); }"
+ ],
+ [
+  "FB1-17 the beams' key always the one drawn",
+  "main.js",
+  "    return JSON.stringify(this.flowLinesIn());\n  }\n  flowAnew(p) {",
+  "    return this.flowDrawn?.lines?.k ?? null;\n  }\n  flowAnew(p) {"
+ ],
+ [
+  "FB1-18 a key compared with nothing (never drawn again)",
+  "main.js",
+  "return !FRAMES.keys || !was || was.L !== this.L || was.F !== this.flow || was.k !== this.flowKey(p);",
+  "return !FRAMES.keys || !was;"
+ ],
+ [
+  "FB1-19 no next frame when the tails skip",
+  "main.js",
+  "      if (!tails) this.flowNext(cx);",
+  "      if (!drawn) this.flowNext(cx);"
+ ],
+ [
+  "FB1-20 the heads' key kept before the pick's",
+  "main.js",
+  "  flowCirclesUi() { return { G: this.flowG(), sel: this.sel,",
+  "  flowCirclesUi() { return { G: this.flowG(), sel: null,"
+ ],
+ [
+  "FB1-21 counts drawing the bar again (cut 5 does nothing)",
+  "main.js",
+  "      this.chipsPart.set_props({ key: this.pk });\n      this.countsKey",
+  "      this.top.set_props({ key: this.pk });\n      this.countsKey"
+ ],
+ [
+  "FB1-22 the bar's key blind to the chips' room",
+  "topbar.js",
+  "filters: F ? { ...F, counts: null, flash: null, chipsW } : null });",
+  "filters: F ? { ...F, counts: null, flash: null } : null });"
+ ],
+ [
+  "FB1-23 the flash's step drawing the bar",
+  "main.js",
+  "(this.chipsHere() ? this.chipsPart : this.top)?.set_props({ key: this.pk });",
+  "this.top?.set_props({ key: this.pk });"
+ ],
+ [
+  "FB1-24 the bar's draws leaving the chips as they were",
+  "main.js",
+  "both = p => { set.call(T, p); if (this.chipsOwn) this.chipsPart.set_props(p); };",
+  "both = p => { set.call(T, p); };"
+ ],
+ [
+  "FB1-25 the strip's flashes forgotten below wide",
+  "main.js",
+  "if (!shown && T.filters) this.chipsBar(cx); }",
+  "}"
+ ],
+ [
+  "FB1-26 the chips taken as the bar's when it doesn't hold them",
+  "main.js",
+  "  chipsHere() { return Boolean(this.chipsOwn && FRAMES.chips && this.chipsInBar); }",
+  "  chipsHere() { return Boolean(this.chipsOwn && FRAMES.chips); }"
+ ],
+ [
+  "FB1-27 the bar's key blind to the bar itself",
+  "topbar.js",
+  "return JSON.stringify({ ...T, chipsView: null, filters:",
+  "return JSON.stringify({ chipsView: null, filters:"
+ ],
+ [
+  "FB1-28 the chips' row drawn by the bar too (twice)",
+  "topbar.js",
+  "const row = T.chipsView ?? topChipsRow(chips, F, pane, act);",
+  "const row = topChipsRow(chips, F, pane, act);"
+ ]
+]

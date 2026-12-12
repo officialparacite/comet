@@ -80,8 +80,8 @@
  [
   "M10 the chips without their counts (moved from muts-ftop: ftop's skipped sections went)",
   "main.js",
-  "return { counts: n, flash, round2: this.treeOn()",
-  "return { counts: null, flash, round2: this.treeOn()"
+  "return { counts: n, flash, ...this.chipsWay() };",
+  "return { counts: null, flash, ...this.chipsWay() };"
  ],
  [
   "M12 Whole Mac never asks which terminals comet-core records (moved from muts-ftop: ftop's skipped sections went)",

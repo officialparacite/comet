@@ -97,6 +97,8 @@ LIST_SUITES["muts-merge-r2d.json"] = "merge-r2d.mjs"
 LIST_SUITES["muts-fix.json"] = "fix.mjs"
 # ((MOTION) Rows that fold and open as the videos draw them, the PC's last small bugs: tests/mod/motion.mjs.)
 LIST_SUITES["muts-motion.json"] = "motion.mjs"
+# ((FRAMES-B1) Busy frames cheaper: the grid band, the flow's keys, the chips' part: tests/mod/fb1.mjs.)
+LIST_SUITES["muts-fb1.json"] = "fb1.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 MSG = 220
 

@@ -12,6 +12,7 @@
 //      (COMET_M8_REAL=<the probe's .jsonl>; skipped without it); (M8b) engine-e10d's, from M8b's probe (/tmp/m8b/probe:
 //      a quiet tail to +50 s), when there: then also the picked process's "last 30 s" bars empty within about 31 s of its
 //      last touch through the mod, the seqs from time alone (one a second, one 5 s after each end) all taken, no misfit;
+//   f. (M8b) FRAMES-B1's skips (cuts 4 and 5) on and off over b's and e's scenes and engine-e10d's replay: the same window;
 //   e. (M8b) FRAMES-A's cut 6, the files Inspector drawn once a picture: the same element tree at every picture, never over
 //      a second behind between pictures, the same at every frame once quiet, everything else the same at every frame.
 //   node tests/mod/merge-r2d.mjs [N,...]    (COMET_MOD=<a mod folder>: the planted bugs' copy, tests/mod/muts-merge-r2d.json)
@@ -594,47 +595,56 @@ function fields(m) {
 const noV = j => j.replace(/,"v":\d+/g, "");
 // ((M8b) engine-e10d's answers when M8b's probe made them (the merged engine: a quiet tail to +50 s too), else engine-e10c's.)
 const REAL_E10D = "/tmp/m8b/real/mac-scene-e10d.jsonl", REAL = process.env.COMET_M8_REAL ?? (existsSync(REAL_E10D) ? REAL_E10D : "/tmp/m8/real/mac-scene-e10c.jsonl");
-if (on("d")) {
-  if (!existsSync(REAL)) console.log(`SKIP: d (the real engine's answers, ${REAL}, aren't here: M8's probe makes them)`);
-  else {
-    // (A replay's record has no run (serve gives one when it starts): the mod asks --changes only of a picture with a run, so
-    // every line here is given the run 7, as serve's would carry one; the answers were worked out for that one record.)
-    const recs = readFileSync(REAL, "utf8").split("\n").filter(Boolean).map(l => JSON.parse(l)).map(r => { for (const k of ["whole", "changes", "first"]) if (r[k]) r[k].run ??= 7; return { ...r, run: r.run ?? 7 }; }), bySeq = new Map(recs.map((r, i) => [r.seq, { ...r, prev: i ? recs[i - 1].seq : null }]));
-    const sp0 = recs[0].whole.space, RS = herdrSpace(sp0.id, sp0.name, sp0.folder);
-    const run = async (way, look = null) => {
-      main.forgetHistories?.();
-      const w = await world({ spaces: [RS], pics: [], history: 300, size: [1920, 1100], start: false, shared: { "comet.safety": false } });
-      const asks = [], kinds = [], seen = [];
-      w.core.answerOf = (o, p) => {
-        const r = bySeq.get(p.seq);
-        if (!r || o.space !== RS.id) return null;
-        asks.push([p.seq, o.after ?? null, o.changes, o.unfold.length]);
-        if (way === "whole") return r.whole;
-        // (Asked again at its own seq (a --wait 0 ask after a relayout): E10c answers the picture it built for that seq as
-        // changes against itself, nothing set or gone, its counts and digest.)
-        const self = () => { const c = r.changes, n = c.kind === "changes" ? [c.files_n, c.outside_n, c.digest] : [c.files.length, c.outside.length, digestOf(c.files, c.outside)];
-          const { files: _f, outside: _o, ...head } = c; return { ...head, kind: "changes", after: p.seq, files: { set: [], gone: [] }, outside: { set: [], gone: [] }, files_n: n[0], outside_n: n[1], digest: n[2] }; };
-        const a = o.after === undefined ? r.first ?? null : !o.changes ? null : Number(o.after) === r.prev ? r.changes : Number(o.after) === p.seq ? self() : null;
-        kinds.push(a ? a.kind : "unrecorded");
-        return a ?? r.whole;
-      };
-      w.open();
-      const m = w.monitor(), out = [];
-      m.histDrop();
-      let t = recs[0].at;
-      for (const r of recs) {
-        await w.frame(Math.max(0, r.at - t)); t = r.at;
-        w.core.push({ comet: 1, kind: "picture", seq: r.seq, ...(r.run == null ? {} : { run: r.run }), at: r.at, space: r.whole.space });
-        // (The next picture once the loop asks after this one: the engine's answer to it is the one recorded (a loop that
-        // came later, past two prints, would name an older seq: the probe recorded each seq's answer to the one before).)
-        for (let i = 0; i < 400 && !(m.seq === r.seq && w.core.waiting.some(x => !x.drop && !x.done)); i++) await w.frame(5);
-        assert.equal(m.seq, r.seq, `(${way}: seq ${r.seq} taken)`);
-        if (look) seen.push(await look(w, m, r));
-        out.push(noV(own(fields(m))));
-      }
-      noErrors(w);
-      return { out, n: { ...m.changesN }, log: m.changesLog.map(x => `${x.kind}: ${x.why}`), asks, kinds, seen };
+// ((M8b) The real engine's recorded answers and a run of the mod over them (way "changes" or "whole"): sections d and f.)
+let recs = null, bySeqReal = null, runReal = null;
+if (existsSync(REAL) && (on("d") || on("f"))) {
+  // (A replay's record has no run (serve gives one when it starts): the mod asks --changes only of a picture with a run, so
+  // every line here is given the run 7, as serve's would carry one; the answers were worked out for that one record.)
+  recs = readFileSync(REAL, "utf8").split("\n").filter(Boolean).map(l => JSON.parse(l)).map(r => { for (const k of ["whole", "changes", "first"]) if (r[k]) r[k].run ??= 7; return { ...r, run: r.run ?? 7 }; });
+  const bySeq = new Map(recs.map((r, i) => [r.seq, { ...r, prev: i ? recs[i - 1].seq : null }]));
+  const sp0 = recs[0].whole.space, RS = herdrSpace(sp0.id, sp0.name, sp0.folder);
+  bySeqReal = bySeq;
+  // ((M8b) WINS: the whole window at each seq too (section f).)
+  runReal = async (way, look = null, wins = false) => {
+    main.forgetHistories?.();
+    const w = await world({ spaces: [RS], pics: [], history: 300, size: [1920, 1100], start: false, shared: { "comet.safety": false } });
+    const asks = [], kinds = [], seen = [], W = [];
+    w.core.answerOf = (o, p) => {
+      const r = bySeq.get(p.seq);
+      if (!r || o.space !== RS.id) return null;
+      asks.push([p.seq, o.after ?? null, o.changes, o.unfold.length]);
+      if (way === "whole") return r.whole;
+      // (Asked again at its own seq (a --wait 0 ask after a relayout): E10c answers the picture it built for that seq as
+      // changes against itself, nothing set or gone, its counts and digest.)
+      const self = () => { const c = r.changes, n = c.kind === "changes" ? [c.files_n, c.outside_n, c.digest] : [c.files.length, c.outside.length, digestOf(c.files, c.outside)];
+        const { files: _f, outside: _o, ...head } = c; return { ...head, kind: "changes", after: p.seq, files: { set: [], gone: [] }, outside: { set: [], gone: [] }, files_n: n[0], outside_n: n[1], digest: n[2] }; };
+      const a = o.after === undefined ? r.first ?? null : !o.changes ? null : Number(o.after) === r.prev ? r.changes : Number(o.after) === p.seq ? self() : null;
+      kinds.push(a ? a.kind : "unrecorded");
+      return a ?? r.whole;
     };
+    w.open();
+    const m = w.monitor(), out = [];
+    m.histDrop();
+    let t = recs[0].at;
+    for (const r of recs) {
+      await w.frame(Math.max(0, r.at - t)); t = r.at;
+      w.core.push({ comet: 1, kind: "picture", seq: r.seq, ...(r.run == null ? {} : { run: r.run }), at: r.at, space: r.whole.space });
+      // (The next picture once the loop asks after this one: the engine's answer to it is the one recorded (a loop that
+      // came later, past two prints, would name an older seq: the probe recorded each seq's answer to the one before).)
+      for (let i = 0; i < 400 && !(m.seq === r.seq && w.core.waiting.some(x => !x.drop && !x.done)); i++) await w.frame(5);
+      assert.equal(m.seq, r.seq, `(${way}: seq ${r.seq} taken)`);
+      if (look) seen.push(await look(w, m, r));
+      if (wins) W.push(serW(w.tree().root));
+      out.push(noV(own(fields(m))));
+    }
+    noErrors(w);
+    return { out, n: { ...m.changesN }, log: m.changesLog.map(x => `${x.kind}: ${x.why}`), asks, kinds, seen, wins: W };
+  };
+}
+if (on("d")) {
+  if (!runReal) console.log(`SKIP: d (the real engine's answers, ${REAL}, aren't here: M8's or M8b's probe makes them)`);
+  else {
+    const run = runReal;
     // ((M8b, E10d x the mod) cargo (the scene's busiest, its last touch 12.7 s in) picked once it shows: its "last 30 s"
     // bars (the Inspector's insp-bars: a lit bar for each second with a touch) and its last30 as the monitor's picture has
     // them, at every seq.)
@@ -782,6 +792,70 @@ if (on("e")) {
   assert(Off.ticks.list.filter(inKeep).length >= 3 && On.ticks.list.filter(inKeep).length === 0, `rows kept, pictures coming: the age tick draws the files Inspector ${On.ticks.list.filter(inKeep).length} times (without the cut ${Off.ticks.list.filter(inKeep).length})`);
   assert(On.ticks.list.filter(x => x < NEW_E * 600).length >= 2 && On.ticks.list.filter(x => x >= keep1 + 2000).length >= 3, `(rows placed at once, then quiet: the age tick draws (${On.ticks.list.map(x => Math.round(x / 100) / 10)} s))`);
   pass(`e: the files Inspector drawn once a picture (cut 6): its draws ${On.ticks.all} against ${Off.ticks.all} (the age tick's ${On.ticks.files} against ${Off.ticks.files}: none while pictures come and its rows keep their springs); the same at every picture and, quiet, at every frame; its motion the same at every frame; between pictures at most ${behind} ms behind; everything else the same at every frame`);
+}
+
+// ---- f. (M8b, FRAMES-B1 x M8's joins) the flow's frames drawing only the parts whose key changed (cut 4) and the kind
+// ---- chips their own part (cut 5) draw the same window as without them, at every step: over section b's scene as
+// ---- changes (MOTION-b's motion of rows SPEED-3 keeps, the flow's cables and ripples, the chips' counts and flashes),
+// ---- section e's (cut 6's fold, the history ageing), and engine-e10d's replay (its seqs from time alone), when there --
+// (fb1.mjs's serializer: every element's kind, ops (paths by their calls), handlers' names and children, nested views
+// resolved.)
+function serW(n) {
+  if (n == null || typeof n === "string") return JSON.stringify(n ?? null);
+  const val = v => typeof v === "function" ? "\"fn\"" : v && v.__path ? JSON.stringify([v.kind, v.w, v.dash, v.calls]) : JSON.stringify(v ?? null, (_k, x) => typeof x === "function" ? undefined : x);
+  const kids = n.kidsResolved ?? n.kids ?? [];
+  return `[${JSON.stringify(n.kind)},[${(n.ops ?? []).map(o => `[${o.map(val).join(",")}]`).join(",")}],${JSON.stringify(Object.keys(n.handlers ?? {}).sort())},[${kids.map(serW).join(",")}]]`;
+}
+const partAt = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return `at ${i}: ${a.slice(Math.max(0, i - 120), i + 60)} | ${b.slice(Math.max(0, i - 120), i + 60)}`; };
+const setFrames = on => { main.FRAMES.keys = on; main.FRAMES.chips = on; };
+if (on("f")) {
+  const said = [];
+  // (Section b's scene as changes: pictures 1, 2, 3, every 8 ms after each.)
+  const runB = async onoff => {
+    setFrames(onoff); main.forgetHistories?.();
+    const w = await world({ spaces: [SP], pics: [], history: 300, size: [1800, 1400], start: false, shared: { "comet.safety": false } });
+    w.core.changes = true; w.core.home = HOME; w.core.tmp = TMP; w.open();
+    const frames = [];
+    w.core.push(sceneB(1, T0)); await w.frame(5);
+    for (let t = 0; t < 1600; t += 16) { await w.frame(16); frames.push(serW(w.tree().root)); }
+    for (const k of [2, 3]) {
+      w.core.push(sceneB(k, T0 + (k - 1) * 1700));
+      for (let t = 0; t <= 1400; t += 8) { await w.frame(t ? 8 : 1); frames.push(serW(w.tree().root)); }
+    }
+    noErrors(w); setFrames(true);
+    return { frames, delta: w.monitor().changesN?.changes ?? 0 };
+  };
+  const B1 = await runB(true), B0 = await runB(false);
+  assert.equal(B1.frames.length, B0.frames.length);
+  for (let i = 0; i < B1.frames.length; i++) if (B1.frames[i] !== B0.frames[i]) assert.fail(`b's scene, frame ${i}: the window differs with the cuts' skips on and off (${partAt(B1.frames[i], B0.frames[i])})`);
+  assert(B1.delta >= 2, `(b's scene taken as changes: ${B1.delta})`);
+  said.push(`b's scene ${B1.frames.length} frames`);
+  // (Section e's scene, cut 6's fold on: every 16 ms.)
+  const runE = async onoff => {
+    setFrames(onoff); main.forgetHistories?.(); main.FILES_ONCE.on = true;
+    const w = await world({ spaces: [SP], pics: [], history: 300, size: [1800, 1100], start: false, shared: { "comet.safety": false, "comet.rowlife": 3 } });
+    w.core.home = HOME; w.core.tmp = TMP; w.open();
+    const at0 = w.h.clock + 100, frames = [];
+    let k = 0;
+    for (let t = 0; t <= BUSY_E * 600 + 4000; t += 16) {
+      if (k < BUSY_E && w.h.clock >= at0 + k * 600) w.core.push(sceneE(k++, at0));
+      await w.frame(t ? 16 : 1);
+      frames.push(serW(w.tree().root));
+    }
+    noErrors(w); setFrames(true);
+    return frames;
+  };
+  const E1 = await runE(true), E0 = await runE(false);
+  for (let i = 0; i < E1.length; i++) if (E1[i] !== E0[i]) assert.fail(`e's scene, frame ${i}: the window differs with the cuts' skips on and off (${partAt(E1[i], E0[i])})`);
+  said.push(`e's scene ${E1.length} frames`);
+  // (engine-e10d's replay as changes, the window at each seq: section d's run with the skips on and off.)
+  if (typeof runReal === "function") {
+    setFrames(true); const R1 = await runReal("changes", null, true);
+    setFrames(false); const R0 = await runReal("changes", null, true); setFrames(true);
+    for (let i = 0; i < R1.wins.length; i++) if (R1.wins[i] !== R0.wins[i]) assert.fail(`the real engine's seq ${i}: the window differs with the cuts' skips on and off (${partAt(R1.wins[i], R0.wins[i])})`);
+    said.push(`engine-e10d's replay, ${R1.wins.length} seqs`);
+  } else said.push("engine-e10d's replay not here");
+  pass(`f: FRAMES-B1's skips (the flow's parts by their keys, the chips' own part) on and off: the same window at every step (${said.join("; ")})`);
 }
 
 console.log(`\n${passed} sections passed`);
