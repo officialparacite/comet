@@ -7,12 +7,15 @@
 //    2. library files inside a folded busy folder: half bright in the files Inspector, under pointing, and in the 👁
 //       chip's words (finding 2);
 //    3. the moment column's library rows half bright (finding 4); 4. a held history half shows one lost row (finding 5);
-//    5. the lost row names the three caps (finding 6); 6. the cable cap keeps the cables it drew, fades the ones it cuts
-//       (finding 7); 7. a Show row on that can't act here (finding 8); 8. each picture's own process objects (finding 9);
-//    9. the strip's held-back mark, the pointed-at cable kept, the files half's lost row (finding 10's M3-M5);
+//    5. the lost row names the three caps (finding 6); 6. the cable cap keeps the cables it drew, fades the ones it cuts,
+//       and the picked keeps its cable (findings 7, 10's M4); 7. a Show row on that can't act here (finding 8); 8. each
+//       picture's own process objects (finding 9); 9. the files strip's held-back mark (finding 10's M3; M5, the files
+//       half's lost row, is in 4);
 //   10. the Book's apply in slices (an answer applied over several calls, the held picture the last whole one until it
 //       ends, let go cleanly mid-way);
-//   11. Busy folders open on a big build: the per-frame and per-picture work only on the rows in view (plus a margin).
+//   (11, Busy folders open's work on the rows in view only, isn't built: tests/probes/comet-busy/busy-real.mjs measures it)
+//   12. comet-core behind: the badge, late touches timed by their arrival; 13. the bottom controls drawn at once after a
+//       click (Row life, the text size, the 🧹); 14. Row life 0.5 s (its half steps).
 //   node tests/mod/show2.mjs        (SHOW2_ONLY=n: one section)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
