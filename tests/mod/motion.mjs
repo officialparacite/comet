@@ -209,4 +209,83 @@ if (on()) {
   }
   pass("(MOTION, item 1) the round 2 reel's pictures 134 -> 142 -> 146 at the rig's 2016 px and a 700 px pane: 0 rows over another at every 8 ms step, rows coming in only at their places, going ones fading where they were, meters inside their rows, no hole that isn't closing");
 }
+// ---- 3. (item 1) rowmove.js's own rules, on made-up places: its model of Herdr's spring keeps a row's speed when it's
+// ---- given a new top mid-way (as the stub's Motion and Herdr do); rows going out of view hold no move; a row drawn
+// ---- elsewhere before (waiting for room when its place changed) fades in no sooner than a render after the move ------
+if (on()) {
+  const RM = await import(modFile("rowmove")), { LATER_MS } = await import(modFile("life"));
+  const rowsOf = keys => keys.map(k => ({ key: k })), placesOf = (keys, pitch = 28) => ({ at: new Map(keys.map((k, i) => [k, { x: 0, y: i * pitch + 3, w: 400, h: 22, top: i * pitch }])) });
+  // (a) the model: a top given at T0, another 120 ms on (mid-way), against the stub's Motion fed the same targets.
+  {
+    const mv = new RM.RowMove(), M = new Motion(), T0 = 1000, el = y => ({ id: "row:a", kids: [], ops: [["id", "row:a"], ["top", y], ["spring", "top", TD.ROW_SPRING], ["opacity", 1], ["h", 22]] });
+    const kids = ["a"], P = placesOf(kids);
+    mv.take(rowsOf(kids), P, T0, true); mv.given.set("a", 3); M.see([el(3)], T0);
+    mv.aim("a", 603, T0); M.see([el(603)], T0);
+    mv.aim("a", 203, T0 + 120); M.see([el(203)], T0 + 120);
+    const off = [];
+    for (let t = T0 + 120; t <= T0 + 900; t += 40) { const want = M.at(t)[0].y, got = mv.track("a", t).y[0]; if (Math.abs(want - got) > 0.5) off.push(`${t - T0} ms: ${got.toFixed(1)} vs ${want.toFixed(1)}`); }
+    assert.equal(off.length, 0, `the spring as modelled keeps its speed when given a new top mid-way (${off.slice(0, 3).join("; ")})`);
+    assert(mv.moving("a", T0 + 300) && !mv.moving("a", T0 + 2000), "on its way until it rests");
+  }
+  // (b) rows going far out of view (the list scrolled down to the end): no fade to wait for, the move a render on.
+  {
+    const mv = new RM.RowMove(), A = Array.from({ length: 60 }, (_, i) => `r${String(i).padStart(2, "0")}`), B = [...A.slice(20), "n0"], T0 = 5000;
+    mv.take(rowsOf(A), placesOf(A), T0, true);
+    mv.take(rowsOf(B), placesOf(B), T0 + 10, true, { y0: 40 * 28, y1: 60 * 28 });
+    assert.equal(mv.leave.size, 0, `rows going out of view go at once (${mv.leave.size} fading)`);
+    assert(mv.due <= T0 + 10 + LATER_MS, `nothing waits for them: the move ${mv.due - T0 - 10} ms on`);
+  }
+  // (c) a row waiting for room whose place changes goes there unseen, then fades in a render after the move at the soonest,
+  // even where its new place is clear once the list moves (p goes, x moves up into p's place).
+  {
+    const mv = new RM.RowMove(), T0 = 9000, A = ["a", "b"], B = ["a", "p", "x", "b"], C = ["a", "x", "b"];
+    mv.take(rowsOf(A), placesOf(A), T0, true); for (const k of A) mv.rowOf(k, placesOf(A).at.get(k).y, T0);
+    mv.take(rowsOf(B), placesOf(B), T0 + 1000, true);
+    mv.rowOf("a", 3, T0 + 1000 + LATER_MS);
+    const e = mv.enter.get("x");
+    assert(e && e.start != null && e.start > T0 + 1000 + LATER_MS + 150, `(x waits for b to make room: ${e?.start - T0 - 1000 - LATER_MS} ms)`);
+    mv.take(rowsOf(C), placesOf(C), T0 + 1000 + LATER_MS + 150, true);
+    assert(mv.enter.get("x").start === null, "x's place changed while it waited: planned again");
+    const t1 = mv.due;
+    mv.rowOf("a", 3, t1);
+    assert(mv.enter.get("x").start >= t1 + LATER_MS, `and its fade begins a render after the move at the soonest (${mv.enter.get("x").start - t1} ms)`);
+  }
+  pass("(MOTION, item 1) rowmove.js: its model of Herdr's spring keeps a row's speed when it's given a new top mid-way, rows going out of view hold no move, a row waiting for room whose place changed fades in no sooner than a render after the move");
+}
+// ---- 4. (item 2) the list's render builds only what's near its view: about 2,000 rows (the probe's picture, every file a
+// ---- row), scrolled to the middle of a tall narrow pane and a wide area: rows built within BUILT_MOST px of the view, the
+// ---- meters ask the rows' motion only for rows built, a name's cut kept between renders (tests/probes/comet-list) --------
+if (on()) {
+  const w = await treeWorld();
+  const { treeLayout } = await import(modFile("tree")), { visibleSet, Health } = await import(modFile("view")), { tries } = await import(modFile("comets"));
+  const LI = await import(modFile("list")), { big } = await import("./pictures.mjs");
+  const pic = big({ folders: 80, per: 25 }), now = pic.at, Vs = visibleSet(pic, { now, whole: true, health: new Health() });
+  const L = treeLayout(pic, { now, nest: Infinity, visible: Vs, tries: tries(null), group: false });
+  for (const [W, H, open] of [[760, 1960, "files"], [1960, 1100, null]]) {
+    const part = { world: null, meters: null, tails: null, light: null, circles: null };
+    const m = { L, pic, winW: W + 40, form: "layout", pk: "p", see: { nodes: 0, panels: 0 }, F: { rows: L.rows.filter(r => r.kind === "file") }, treeOn: () => true,
+      viewWH: () => ({ w: W, h: H }), counts: () => ({ read: 5, write: 3, new: 1200, gone: 2, alert: 0 }), fadeHook: () => null, mapPart: part };
+    const list = new LI.List(m);
+    list.w = W; list.h = H;
+    if (open) list.open[open] = true;
+    const P = list.places(), G = list.geo();
+    list.scroll.s = Math.min(list.scroll.max, P.height / 2); G.scroll = list.scroll.s;
+    const B = list.window(), built = [...P.at.values()].filter(p => p.top + G.rowH >= B.y0 && p.top <= B.y1).length;
+    assert(L.rows.length > 1500 && B.y0 >= list.scroll.s - LI.BUILT_MOST - 1 && B.y1 <= list.scroll.s + G.tree.h + LI.BUILT_MOST + 1, `${W}x${H}: built within ${LI.BUILT_MOST} px of the view (${Math.round(B.y0 - list.scroll.s)}, ${Math.round(B.y1 - list.scroll.s - G.tree.h)})`);
+    let asked = 0;
+    const mv = P.move, ro = mv.rowOf.bind(mv);
+    mv.rowOf = (...a) => { asked++; return ro(...a); };
+    TD.listMeters(L, G, P, { built: B, pinned: list.pinned() });
+    mv.rowOf = ro;
+    assert(asked <= built, `${W}x${H}: the meters asked the motion for ${asked} rows, ${built} built`);
+  }
+  // (A name's cut kept: the second render asks no cut of a name already cut for its room.)
+  const G = w.monitor().list.geo(), P = w.monitor().list.places(), L0 = w.monitor().L;
+  TD.listRows(L0, G, P, {});
+  const cut0 = TD.cutsDone?.() ?? null;
+  TD.listRows(L0, G, P, {});
+  assert(cut0 !== null && cut0 > 0 && TD.cutsDone() === cut0, `names cut once for their room, kept (${cut0} cut, ${TD.cutsDone?.() - cut0} more at another render)`);
+  noErrors(w);
+  pass("(MOTION, item 2) the list builds only what's near its view (BUILT_MOST px above and below: a tall narrow pane's 221 rows built for its 74 on screen were 9 of its 11 ms in Herdr's engine), its meters ask the rows' motion only for rows built, names cut once for their room");
+}
 console.log(`motion: ${passed} passed`);

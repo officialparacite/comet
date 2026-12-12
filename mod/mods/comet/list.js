@@ -37,7 +37,7 @@ export const SLIDE_LET_MS = 160;
 // A wheel's line (a mouse wheel's notch, in px).
 export const WHEEL_PX = 1;
 // The rows built around the view: this many views above and below it (rebuilt when the scroll leaves them).
-export const BUILT_VIEWS = 1;
+export const BUILT_VIEWS = 1, BUILT_MOST = 700;
 // The process strip: one dot per live process, this far apart, under its count (s32 proc_strip_at).
 export const DOT_STEP = 24, DOT_TOP = 72, DOT_R = 5.5, HALO_R = 11;
 
@@ -262,10 +262,11 @@ export class List {
   }
   redraw(_cx) { this.m.map?.set_props({ key: this.m.pk }); }
   /** The rows the world builds now: those whose slot is within BUILT_VIEWS views of the view ({y0, y1} in the list's px),
-   * kept to tell when the scroll leaves them. */
+   * ((MOTION, item 2) at most BUILT_MOST px above and below: a tall narrow pane built 221 rows for its 74 on screen, 9 of
+   * its 11 ms in Herdr's engine), kept to tell when the scroll leaves them. */
   window() {
-    const G = this.geo(), s = this.scroll.s, h = G.tree.h;
-    this.built = { y0: Math.max(0, s - BUILT_VIEWS * h), y1: s + (1 + BUILT_VIEWS) * h };
+    const G = this.geo(), s = this.scroll.s, h = G.tree.h, m = Math.min(BUILT_VIEWS * h, BUILT_MOST);
+    this.built = { y0: Math.max(0, s - m), y1: s + h + m };
     return this.built;
   }
 

@@ -325,11 +325,25 @@ export function listRows(L, G, P, ui = {}) {
   return div().id("tree-rows").absolute().left(0).top(0).w(G.w).h(Math.max(P.height, G.tree.h)).children(back.length ? [...back, ...kids] : kids);
 }
 // A row's place in rowEl's terms (layout px at zoom Z: the list's px / Z), its guide's x, its name's cut.
+// ((MOTION, item 2) A name's cut for its room, kept: the same name in the same room is cut once, not at every render
+// (shown's and keepsEnd's patterns and the cut's character arrays were ~1.1 ms of a narrow list's 221 rows in Herdr's
+// engine). Pure, so shared by every copy; let go whole past CUTS_MOST.)
+const CUTS = new Map(), CUTS_MOST = 4000;
+let cutsMade = 0;
+/** (For the checks) How many names were cut so far. */
+export const cutsDone = () => cutsMade;
 function listGeo(r, p, pp, G, z) {
   const y = p.y;
   const room = p.w / z - NAME_X - ROW_PAD - KIND_W - (r.busy ? BUSY_ROOM * U : r.folded > 0 ? BADGE_W : 0);
-  const text = shown(slashed(r)) + (r.group ? ` \u00d7${num(r.group)}` : "");
-  const cut = room < textW("abc", NAME_SIZE) ? null : cutName(r, text, NAME_SIZE, room);
+  const ck = `${r.kind}|${r.chain ? 1 : 0}|${r.group ?? ""}|${Math.round(room * 64)}|${r.name}`;
+  let cut = CUTS.get(ck);
+  if (cut === undefined) {
+    const text = shown(slashed(r)) + (r.group ? ` \u00d7${num(r.group)}` : "");
+    cut = room < textW("abc", NAME_SIZE) ? null : cutName(r, text, NAME_SIZE, room);
+    cutsMade++;
+    if (CUTS.size >= CUTS_MOST) CUTS.clear();
+    CUTS.set(ck, cut);
+  }
   // ((P2, item 3) A folded busy row's name bold, as the videos'.)
   return { x: p.x / z, y: y / z, w: p.w / z, h: p.h / z, guideX: pp ? (pp.x + guideIn(G)) / z : p.x / z, cut, bold: r.bold || r.pinned || r.space || r.depth === 0 || Boolean(r.busy) };
 }
@@ -373,9 +387,11 @@ export function listMeters(L, G, P, ui = {}) {
   for (let i = 0; i < nG + rows.length; i++) {
     const lv = i < nG ? gone[i] : null, r = lv ? lv.row : rows[i - nG], p0 = lv ? { ...lv.place, y: lv.y } : null, m0 = lv ? { o: lv.o, tr: lv.tr } : null;
     let p = p0 ?? P.at.get(r.key);
-    const mo = m0 ?? (mv && p ? mv.rowOf(r.key, p.y, now) : null);
-    if (mo && !p0) p = { ...p, y: mo.y };
+    // ((MOTION, item 2) The rows with no meter, or out of what's built, left before their motion is asked: as listRows.)
     if (!p || r.key === pin || r.busy || !(r.meter > 0) || r.gray) continue;
+    if (B && !p0 && (p.top + G.rowH < B.y0 || p.top > B.y1)) continue;
+    const mo = m0 ?? (mv ? mv.rowOf(r.key, p.y, now) : null);
+    if (mo && !p0) p = { ...p, y: mo.y };
     if (B && (p.top + G.rowH < B.y0 || p.top > B.y1)) continue;
     const wait = !r.sens && Boolean(ui.waits?.(r.key)), b = wait ? ui.was?.get(r.id) : null, goal = wait ? b?.goal ?? 0 : r.goal ?? r.meter;
     if (!wait) ui.was?.set(r.id, { goal, color: r.color });

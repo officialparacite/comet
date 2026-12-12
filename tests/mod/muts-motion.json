@@ -118,5 +118,23 @@
   "list.js",
   "if (this.moveTask) { if (now + ms >= this.moveAt - 1) return; this.moveTask.cancel?.(); }",
   "if (this.moveTask) return;"
+ ],
+ [
+  "MO-20 (2) the list builds three views again",
+  "list.js",
+  "m = Math.min(BUILT_VIEWS * h, BUILT_MOST);",
+  "m = BUILT_VIEWS * h;"
+ ],
+ [
+  "MO-21 (2) the meters ask the motion for every lit row",
+  "treedraw.js",
+  "    if (B && !p0 && (p.top + G.rowH < B.y0 || p.top > B.y1)) continue;\n",
+  ""
+ ],
+ [
+  "MO-22 (2) names cut at every render",
+  "treedraw.js",
+  "  let cut = CUTS.get(ck);",
+  "  let cut = undefined;"
  ]
 ]
