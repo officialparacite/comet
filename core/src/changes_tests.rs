@@ -1636,3 +1636,138 @@ fn e10c_cost_of_a_tick() {
     }
     eprintln!("a tick with nothing new: the scene at most {scene:.2} us ({circles} circles at most), the install 9.5 s in {install:.2} us");
 }
+
+// ------------------------------------- E10d: the review of E10c, findings 1-3
+
+/// serve's step for a `--changes` caller waiting on space 0 after `h`'s
+/// seq, at `ms`: the tick, then, if the seq moved, its answer (serve
+/// answers it then), checked as head_changed checks one: changes that,
+/// applied, give the whole picture of now. The picture held after, or None
+/// (still waiting).
+fn answered(s: &mut S, h: &Held, ms: i64) -> Option<Held> {
+    s.e.tick(ms * NS_PER_MS);
+    if s.e.watched(0).unwrap().seq == h.seq {
+        return None;
+    }
+    let c = s.e.changes_line(0, ms * NS_PER_MS, &[], Some(h.seq), None).unwrap();
+    let held = apply(h, &c);
+    assert_eq!(held, whole(&whole_line(&s.e, 0, &[], Some(h.seq))), "applied at {ms} ms: the whole picture");
+    Some(held)
+}
+
+/// A space where cat read src/a.rs at 10 ms, as a caller holds it 40 s on,
+/// when nothing it shows moves with time any more (E10d: the read's
+/// seconds in `last30` until 30 s on).
+fn read_long_ago() -> (S, Held) {
+    let mut s = listed(&["src/a.rs"]);
+    let cat = family(&mut s, "cat");
+    s.open(10, &cat, "/w/p/src/a.rs", false);
+    let h = whole(&s.changes(40_000, None));
+    (s, h)
+}
+
+#[test]
+fn e10d_missed_growing_at_every_tick_counts_a_seq_at_most_once_a_second() {
+    // (The review of E10c, its finding 1) The watcher drops events only
+    // while the engine has fallen behind, and then `missed` grows at every
+    // tick (every 0.1 s in serve): one more each tick for 5 s here. A
+    // change of it alone counts a seq at most once a second: the first at
+    // the next tick, then one a second, the newest a second after the one
+    // before (the ⚠ chip within 0.1 s, then within 1 s), and nothing after.
+    // A waiting --changes caller is answered each time. Before: a seq at
+    // every tick (50 in 5 s), each a picture built for each monitor.
+    let (mut s, mut h) = read_long_ago();
+    assert_eq!(head(&h, "missed"), 0);
+    let mut moved = Vec::new();
+    for k in 1..=80 {
+        let ms = 40_000 + k * 100;
+        if k <= 50 {
+            s.e.missed += 1;
+        }
+        if let Some(n) = answered(&mut s, &h, ms) {
+            moved.push((ms, head(&n, "missed").as_u64().unwrap()));
+            h = n;
+        }
+    }
+    assert_eq!(moved, [(40_100, 1), (41_100, 11), (42_100, 21), (43_100, 31), (44_100, 41), (45_100, 50)]);
+    // Once more, after a quiet spell: at once.
+    s.e.missed += 4;
+    assert_eq!(answered(&mut s, &h, 60_000).map(|n| head(&n, "missed")), Some(serde_json::json!(54)));
+}
+
+#[test]
+fn e10d_closed_terminals_cost_a_tick_no_more() {
+    // (The review of E10c, its finding 2) Herdr's terminals never leave its
+    // list (a closed one is marked gone; its index stays for its processes'
+    // family), and the look hashed every terminal of the space at every
+    // tick, closed ones too: 302 us with 5,000 closed in the review's
+    // probe. A closed terminal changes no more, so the look skips it: with
+    // 5,000 closed, a tick with nothing new costs a few us at most (the
+    // quickest of 200). Opening and closing still count a seq (the
+    // terminals leave the set), and one coming back is looked at again.
+    use crate::herdr::Terminal;
+    use std::time::Instant;
+    let (mut s, _) = read_long_ago();
+    let quickest = |s: &mut S, from: i64| -> f64 {
+        let mut best = f64::MAX;
+        for k in 0..200 {
+            let t0 = Instant::now();
+            s.e.tick((from + k * 100) * NS_PER_MS);
+            best = best.min(t0.elapsed().as_secs_f64() * 1e6);
+        }
+        best
+    };
+    let seq = |s: &S| s.e.watched(0).unwrap().seq;
+    let none = quickest(&mut s, 40_100);
+    let mut h = crate::rules_tests::herdr();
+    let open = h.terminals.clone();
+    let term = |i: i32, agent: Option<&str>| Terminal { address: format!("c{i}"), shell: 1_000 + i, foreground: None, space: Some(0), tab: Some("1".into()), agent: agent.map(str::to_string), created_ms: 10 + i as i64, gone: false };
+    h.terminals.extend((0..5_000).map(|i| term(i, None)));
+    s.e.apply_herdr(h.clone());
+    let s0 = seq(&s);
+    s.e.tick(61_000 * NS_PER_MS);
+    assert_eq!(seq(&s), s0 + 1, "5,000 terminals opened in the space");
+    h.terminals = open;
+    s.e.apply_herdr(h.clone());
+    s.e.tick(62_000 * NS_PER_MS);
+    assert_eq!(seq(&s), s0 + 2, "and closed: they left the space's terminals");
+    let closed = quickest(&mut s, 62_100);
+    assert_eq!(seq(&s), s0 + 2, "nothing new");
+    assert!(closed < 5.0, "a tick with 5,000 closed terminals: {closed:.2} us (with none: {none:.2} us)");
+    h.terminals.push(term(7, Some("codex")));
+    s.e.apply_herdr(h);
+    s.e.tick(83_000 * NS_PER_MS);
+    assert_eq!(seq(&s), s0 + 3, "c7 back, running an agent");
+    assert!(s.pic(83_000)["space"]["agents"].as_array().unwrap().iter().any(|a| a == "codex"));
+}
+
+#[test]
+#[ignore]
+fn e10d_cost_of_a_tick_with_closed_terminals() {
+    // A tick with nothing new with N of the space's terminals closed (the
+    // review of E10c, its finding 2: 0.31 / 61.6 / 302 us for 0 / 1,000 /
+    // 5,000 before), 1,000 ticks within one tenth of a second, best of 3:
+    // cargo test --release --lib -- --ignored e10d_cost_of_a_tick --nocapture
+    use crate::herdr::Terminal;
+    let mut out = Vec::new();
+    for n in [0, 1_000, 5_000] {
+        let mut best = f64::MAX;
+        for _ in 0..3 {
+            let (mut s, _) = read_long_ago();
+            let mut h = crate::rules_tests::herdr();
+            let open = h.terminals.clone();
+            h.terminals.extend((0..n).map(|i| Terminal { address: format!("c{i}"), shell: 1_000 + i, foreground: None, space: Some(0), tab: Some("1".into()), agent: None, created_ms: 10 + i as i64, gone: false }));
+            s.e.apply_herdr(h.clone());
+            h.terminals = open;
+            s.e.apply_herdr(h);
+            s.e.tick(41_000 * NS_PER_MS);
+            let t0 = std::time::Instant::now();
+            for k in 0..1_000 {
+                s.e.tick(42_000 * NS_PER_MS + k);
+            }
+            best = best.min(t0.elapsed().as_secs_f64() * 1e6 / 1_000.0);
+        }
+        out.push(format!("{n} closed: {best:.2} us"));
+    }
+    eprintln!("a tick with nothing new: {}", out.join(", "));
+}

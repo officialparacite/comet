@@ -561,6 +561,11 @@ pub struct Watched {
     /// What its pictures carry from outside it, as Engine::look gave it at
     /// the last tick (a change there counts a new seq: E10c).
     pub look: u64,
+    /// The events missed since its monitor opened as a seq last counted
+    /// them, and when (None: never): a change of them alone counts a seq at
+    /// most once a second (Engine::look_again; E10d: the watcher drops
+    /// events only while the engine has fallen behind).
+    pub missed_seen: (u64, Option<i64>),
     /// Its pictures of what changed (`next --changes`, changes.rs): one
     /// series a `--unfold` list, each let go when no call asked for it in
     /// changes::UNASKED_NS (`maintain`).
@@ -595,6 +600,7 @@ impl Watched {
             bumped: None,
             dirty: true,
             look: 0,
+            missed_seen: (0, None),
             series: Vec::new(),
         };
         w.mark_under(crate::listing::ROOT, sensitive);
