@@ -20,9 +20,10 @@
 //! built, exactly: a caller whose `--unfold` list changed had none of them
 //! (unless another caller had its new list then: the counts and the digest
 //! then say so, and it asks a whole picture; one built in the very call is
-//! never a base: engine.rs `changes_line`). A caller gets changes only
-//! when they're the smaller answer (fewer set and gone than the whole
-//! picture's entries).
+//! never a base: engine.rs `changes_line`). A caller gets changes only when
+//! they're the smaller answer (fewer set and gone than the whole picture's
+//! entries), and the window moves on at each new picture and each upkeep
+//! (`trim`).
 use crate::picture::{Picture, PlaceSrc};
 use crate::time::NS_PER_S;
 use serde_json::Value;
@@ -243,6 +244,23 @@ impl Series {
             b.1 = now;
         }
         self.built.push_back((seq, now));
+        self.newest = Some(Built { seq, pic, lists, srcs, since, digest: self.digest });
+        self.trim(now);
+    }
+
+    /// Keeps the window: the pictures replaced over WINDOW_NS ago go (the
+    /// newest stays, a base at any age), and the oldest past
+    /// WINDOW_PICTURES; the tombstones no picture left needs go (past
+    /// TOMBS, the oldest, with the pictures that need them); and the maps
+    /// and deques give back the room they keep well past their length. At
+    /// every picture registered and at every upkeep (space.rs `maintain`,
+    /// every 10 s), so a quiet space keeps only what its newest needs and
+    /// a burst's room goes once the window is past it (the review of E10b,
+    /// its finding 3).
+    pub fn trim(&mut self, now: i64) {
+        if self.built.is_empty() {
+            return;
+        }
         while self.built.len() > WINDOW_PICTURES || (self.built.len() > 1 && self.built[0].1 < now - WINDOW_NS) {
             self.built.pop_front();
         }
@@ -272,7 +290,25 @@ impl Series {
                 self.tracks[l].remove(&*path);
             }
         }
-        self.newest = Some(Built { seq, pic, lists, srcs, since, digest: self.digest });
+        // Room kept past four times the length (a small one aside) goes,
+        // twice the length kept.
+        let roomy = |len: usize, room: usize| room > 64 && room > 4 * len;
+        for t in &mut self.tracks {
+            if roomy(t.len(), t.capacity()) {
+                t.shrink_to(2 * t.len());
+            }
+        }
+        if roomy(self.tombs.len(), self.tombs.capacity()) {
+            self.tombs.shrink_to(2 * self.tombs.len());
+        }
+        if roomy(self.built.len(), self.built.capacity()) {
+            self.built.shrink_to(2 * self.built.len());
+        }
+    }
+
+    /// The room its maps and deques keep, in slots (their capacities).
+    pub fn slots(&self) -> usize {
+        self.tracks.iter().map(HashMap::capacity).sum::<usize>() + self.tombs.capacity() + self.built.capacity()
     }
 
     /// The picture a caller that has picture `after` (this record's) gets

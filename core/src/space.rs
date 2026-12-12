@@ -1649,12 +1649,17 @@ impl Watched {
     /// One whose newest picture is of the record's seq makes the seq move
     /// on: no series builds that picture again, so a caller still holding
     /// it gets a whole picture, never changes against another series' `v`.
+    /// The others keep their window only (changes.rs `trim`).
     fn let_go_series(&mut self, now: i64) {
         let unasked = |s: &crate::changes::Series| now - s.asked > crate::changes::UNASKED_NS;
         if self.series.iter().any(|s| unasked(s) && s.seq() == Some(self.seq)) {
             self.changed();
         }
         self.series.retain(|s| !unasked(s));
+        // The others' window moves on in a quiet space too (changes.rs trim).
+        for s in &mut self.series {
+            s.trim(now);
+        }
     }
 
     pub fn sizes(&self) -> Sizes {

@@ -213,7 +213,9 @@ open at once).
   pictures before them, whose callers get a whole picture); a series no call asked for in 2
   minutes (the window and the longest wait) goes at serve's next upkeep (every 10 s), and if it
   held the record's seq the seq moves on (a caller still holding its picture gets a whole
-  one), so an always-on space whose monitor closed keeps its record, not its series. The
+  one), so an always-on space whose monitor closed keeps its record, not its series. Each
+  upkeep moves the other series' windows on too, so a quiet space keeps its newest picture and
+  what that needs, and a series gives back the room a burst took once the window is past it. The
   review's install (40,000 files made in 8 s) kept at most 40,006 entries in a
   series, 36,002 of them tombstones, about 9 MB. At the scene's busiest second a changes answer
   after the picture 0.1 s before is 52 KB (most of it `procs`, which come whole), the whole

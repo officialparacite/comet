@@ -1520,3 +1520,43 @@ fn e10c_a_caller_whose_unfold_list_changed_at_an_unchanged_seq_gets_a_whole_pict
     assert_eq!(set_and_gone(&b), (vec![], vec![]));
     assert_eq!(apply(&opened, &b), whole(&whole_line(&s.e, 0, &target, Some(plain.seq))));
 }
+
+#[test]
+fn e10c_a_quiet_space_keeps_only_what_its_newest_needs_and_gives_back_a_bursts_room() {
+    // (The review of E10b, its finding 3.) 3,000 files made in gen/, then
+    // deleted (crossed out their 10 s, then gone: tombstones), a picture
+    // every 0.1 s; then quiet, the caller asking every 20 s and serve's
+    // upkeep before each answer. Once the pictures before the newest were
+    // replaced over 60 s ago, the series keeps the newest alone: one
+    // picture, no tombstone (before: the window's pictures and the 3,000
+    // tombstones until the next picture), and its maps and deques give
+    // back the burst's room (before: kept). The newest stays a base.
+    use crate::event::{Node, What};
+    use crate::rules_tests::T0;
+    let mut s = listed(&["src/a.rs"]);
+    let rm = family(&mut s, "rm");
+    let mut ev = Vec::new();
+    for i in 0..3_000 {
+        ev.push((T0 + 10 + i as i64 / 10, rm.clone(), What::Create { path: format!("/w/p/gen/f{i:04}.js"), node: Node::File }));
+        ev.push((T0 + 1_000 + i as i64 / 10, rm.clone(), What::Unlink { path: format!("/w/p/gen/f{i:04}.js"), node: Node::File }));
+    }
+    ev.sort_by_key(|e| e.0);
+    let mut c = Callers::new(&[], 10);
+    drive(&mut s, ev, (1..=135).map(|k| T0 + k * 100), &mut [&mut c]);
+    let series = |s: &S| -> ((usize, usize, usize, usize), usize) {
+        let x = &s.e.watched(0).unwrap().series[0];
+        (x.kept(), x.slots())
+    };
+    let (peak, room) = series(&s);
+    assert!(peak.1 >= 3_000 && room >= 6_000, "the burst: {peak:?}, {room} slots");
+    let newest = c.held.last().unwrap().0.clone();
+    let mut t = T0 + 13_500;
+    for _ in 0..4 {
+        t += 20_000;
+        assert_eq!(parse(&s.changes(t, Some(newest.seq)))["kind"], "changes", "the newest stays a base");
+    }
+    let (kept, slots) = series(&s);
+    assert_eq!((kept.1, kept.2), (0, 1), "80 s on, the newest alone: {kept:?}");
+    assert!(kept.0 < 10 && slots < 200, "{kept:?}, {slots} slots (the burst's {room})");
+    assert_eq!(parse(&s.changes(t, Some(c.held[0].0.seq)))["kind"], "picture");
+}
