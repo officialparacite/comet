@@ -493,4 +493,57 @@ if (on(10)) {
   pass("10b-e: a slice keeps to its time; let go mid-way by a whole picture or another answer (null, nothing mixed), the next answer applies; one failing part way leaves no stale digest behind");
 }
 
+// ---- 12. comet-core behind: the badge, and late touches timed by their arrival --------------------------------------
+if (on(12)) {
+  const H = () => globalThis.__cometHost;
+  const kiro = (at, files) => proc("1@1/kiro", "kiro", { agent: "kiro", started: at - 60_000, at: files[0][0], trail: files.map(f => [f[0], f[2]]), files });
+  for (const [form, props, size] of [["layout", {}, [1800, 1100]], ["a narrow layout", {}, [760, 620]], ["a pane", { space: RIFT, dock: true }, [900, 700]]]) {
+    const w = await world({ pics: [], props, size, history: 300 }), m = w.monitor(), B0 = H().clock;
+    w.core.push(picture(1, B0 + 250, [kiro(B0 + 200, [["src/a.rs", 1, B0 + 200]])], [entry("src/a.rs", "1@1/kiro", "read", B0 + 200)]));
+    await w.frame(250); await w.frame(); await w.frame();
+    assert.equal(m.pic.behind_ms, 0, "(the fake's behind_ms: 0 at first)");
+    assert(!w.byId("top-behind"), `${form}: no badge while comet-core keeps up`);
+    w.core.behind = 30_000;
+    const t = H().clock + 250;
+    w.core.push(picture(2, t, [kiro(t - 30_000, [["src/late.rs", 1, t - 30_000], ["src/a.rs", 1, B0 + 200]])], [entry("src/a.rs", "1@1/kiro", "read", B0 + 200), entry("src/late.rs", "1@1/kiro", "write", t - 30_000)]));
+    await w.frame(250); await w.frame(); await w.frame();
+    assert.equal(m.pic.behind_ms, 30_000, "(behind_ms carried)");
+    const b = w.byId("top-behind");
+    assert(b && text(b) === "30 s" && w.byId("top-behind-icon"), `${form}: the badge, a clock and "30 s" (a1a2f74: none)`);
+    await w.hover("top-behind");
+    // (Its sentence, cut to a narrow hint line's room.)
+    const S30 = "comet-core is 30 s behind: what you see happened up to 30 s ago; late files still show for their 10 s from when they arrive", said = hintNow(w);
+    assert(said === S30 || (form !== "layout" && said.endsWith("\u2026") && S30.startsWith(said.slice(0, -1)) && said.length > 40), `${form}: its words on the hint line (${said})`);
+    await w.hover("top-behind", false);
+    if (form === "layout") {
+      // (The late touch: a row for its 10 s from its arrival, its real time in its words; then below the line with it.)
+      const arrived = H().clock;
+      assert(m.L.rowOf.has("src/late.rs"), "the late touch is a row (a1a2f74: 30 s old, never shown)");
+      const r = m.L.row.get(m.L.rowOf.get("src/late.rs")), words = m.rowHint(r).text;
+      assert(words.endsWith(` \u00b7 ${new Date(t - 30_000).toTimeString().slice(0, 8)}, ${mod.history.agoOf(m.now() - (t - 30_000))}`), `its words say when it really happened: ${words}`);
+      // (8 s on, comet-core still behind: still a row; 3 s more: gone below the line, its real time kept.)
+      w.core.behind = 25_000;
+      await w.frame(7750 - (H().clock - arrived));
+      w.core.push({ ...m.pic, behind_ms: undefined, seq: 3, at: H().clock + 250, procs: m.pic.procs.map(p => ({ ...p, places: [] })), files: [entry("src/a.rs", "1@1/kiro", "read", B0 + 200), entry("src/late.rs", "1@1/kiro", "write", t - 30_000)] });
+      await w.frame(250); await w.frame(); await w.frame();
+      assert(m.pic.seq === 3 && m.L.rowOf.has("src/late.rs"), `8 s after it arrived: still a row (seq ${m.pic.seq})`);
+      w.core.behind = 0;
+      await w.frame(11_250 - (H().clock - arrived));
+      w.core.push({ ...m.pic, behind_ms: undefined, seq: 4, at: H().clock + 250, files: [entry("src/a.rs", "1@1/kiro", "read", B0 + 200), entry("src/late.rs", "1@1/kiro", "write", t - 30_000)] });
+      await w.frame(250); await w.frame(); await w.frame(); await w.frame(200);
+      assert(!m.L.rowOf.has("src/late.rs"), "11.5 s after it arrived: no longer a row");
+      const hf = m.histView().file("src/late.rs", [RIFT]);
+      assert(hf && hf.last === t - 30_000, `below the line with its real time (${hf?.last} want ${t - 30_000})`);
+      assert(!w.byId("top-behind"), "caught up: the badge gone");
+    }
+    // (Under 2 s: no badge.)
+    w.core.behind = 1500;
+    w.core.push({ ...m.pic, behind_ms: undefined, seq: 9, at: H().clock + 250 });
+    await w.frame(250); await w.frame(); await w.frame();
+    assert(!w.byId("top-behind"), `${form}: 1.5 s behind: no badge`);
+    noErrors(w);
+  }
+  pass("12: comet-core behind 30 s: an amber clock badge \"30 s\" in the top bar (the layout, a narrow one, a pane), its sentence on the hint line, none under 2 s; a touch arriving 30 s late is a row for its 10 s from its arrival, its words and History keep its real time");
+}
+
 console.log(`\nshow2.mjs: ${passed} passed`);

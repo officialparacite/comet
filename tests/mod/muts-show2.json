@@ -202,5 +202,47 @@
   "changes.js",
   "      if (clockMs() - t0 >= ms) return undefined;",
   "      if (false) return undefined;"
+ ],
+ [
+  "SM2-37 the behind badge from any lag",
+  "topbar.js",
+  "export const behindSecs = ms => Number(ms) >= BEHIND_MS ? Math.round(Number(ms) / 1000) : null;",
+  "export const behindSecs = ms => Number(ms) > 0 ? Math.round(Number(ms) / 1000) : null;"
+ ],
+ [
+  "SM2-38 the behind badge left out of a pane",
+  "topbar.js",
+  "  const late = behindSecs(T.behind);\n  if (late !== null) {",
+  "  const late = behindSecs(T.behind);\n  if (late !== null && !pane) {"
+ ],
+ [
+  "SM2-39 late touches timed by their own time",
+  "changes.js",
+  "    if (was.size || lag >= LATE_MS) for (const [S, l]",
+  "    if (false) for (const [S, l]"
+ ],
+ [
+  "SM2-40 a late touch's arrival not kept",
+  "changes.js",
+  "      if (m !== undefined && m.t !== t) m = undefined;",
+  "      m = undefined;"
+ ],
+ [
+  "SM2-41 History keeps a late touch's arrival",
+  "history.js",
+  "      const real = typeof e.real === \"number\" && e.real - e.real === 0 ? e.real : last;",
+  "      const real = last;"
+ ],
+ [
+  "SM2-42 a late row's words without its real time",
+  "main.js",
+  "    const late = e && typeof e.real === \"number\" ? ` \\u00b7 ${lateWords(e.real, this.now())}` : \"\";",
+  "    const late = \"\";"
+ ],
+ [
+  "SM2-43 the bar's key without the behind seconds",
+  "main.js",
+  "const topKey = p => JSON.stringify([p.space?.name, p.space?.always, p.unseen, p.missed, behindSecs(p.behind_ms)]);",
+  "const topKey = p => JSON.stringify([p.space?.name, p.space?.always, p.unseen, p.missed]);"
  ]
 ]

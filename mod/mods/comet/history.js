@@ -538,8 +538,11 @@ export class History {
       if (alv !== r.alv) { r.alv = alv; if (alv) ix.alv.add(r); else ix.alv.delete(r); }
       if (moved > now || alv) { if (was) { this.jot(space, "files", was, undefined); S.files.delete(p); changed = true; } continue; }
       // ((SHOW-M2) One a cap let go at this move stays let go.)
-      if ((!alert && (moved <= S.cleared || now - moved >= keep)) || (was && was.last === last && was.alert === alert) || S.gone.files.get(p) === moved) continue;
-      const h = Object.assign(fileEntry(e, last, moved, o.color, id => S.names.get(id) ?? null), { alert });
+      if ((!alert && (moved <= S.cleared || now - moved >= keep)) || (was && (was.t ?? was.last) === last && was.alert === alert) || S.gone.files.get(p) === moved) continue;
+      // ((SHOW-M2, part ENG-LAG) A late touch (changes.js: its entry's `last` its arrival, `real` its own time) moves below
+      // the line its Row life after its arrival and keeps its real time there (t: the arrival, for the look above).)
+      const real = typeof e.real === "number" && e.real - e.real === 0 ? e.real : last;
+      const h = Object.assign(fileEntry(e, real, moved, o.color, id => S.names.get(id) ?? null), real !== last ? { alert, t: last } : { alert });
       this.jot(space, "files", was, h);
       fileSet(S, p, h);
       changed = true;

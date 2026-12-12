@@ -594,6 +594,10 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
           // core's now) and what's held back (its own, else zeros), on every picture, Whole Mac's too.)
           pic.show = { ...showOff(), ...(p.show && typeof p.show === "object" ? p.show : core.settings.show) };
           pic.held = { ...HELD_NONE(), ...(p.held && typeof p.held === "object" ? p.held : {}) };
+          // ((SHOW-M2, part ENG-LAG) How far behind comet-core's record is (behind_ms) and what waits (backlog), on every
+          // picture and changes answer: the test's picture's own, else the core's (core.behind, core.backlog: 0 at first).)
+          pic.behind_ms = Number.isFinite(p.behind_ms) ? p.behind_ms : Number(core.behind) || 0;
+          pic.backlog = Number.isFinite(p.backlog) ? p.backlog : Number(core.backlog) || 0;
           return { kind: "picture", ...pic, ...(runIn(p) === null ? {} : { run: runIn(p) }), ...(at === undefined ? {} : { at }) };
         };
         const now = newer();

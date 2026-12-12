@@ -66,6 +66,11 @@ const HOLE = null;
 // ~1-2 ms of Herdr's engine), and a slice's time at most by default (APPLY_SLICE_MS: the join 5 s after a build's runs
 // end sends 769-827 KB, ~66 ms of the Book's work in one turn in Herdr's engine).)
 export const APPLY_STEP = 64, APPLY_SLICE_MS = 10;
+// ((SHOW-M2, part ENG-LAG; the owner, Dec 13 2026) A touch that arrives late lives its Row life from its arrival, so nothing
+// late is skipped: one whose time is new in a picture and LATE_MS or more before the mod first sees it, within what the
+// engine says it's behind (behind_ms, plus LATE_MS: an old touch is no late one), is handed on as a copy of its entry with
+// `last` its arrival and `real` its own time (hover words and History read real), kept per path while its time is the same.)
+export const LATE_MS = 2000;
 const clockMs = () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());
 // A list's slots: entries in order with holes (HOLE), each path's slot (at), the holes' count, the XOR of its entries'
 // digest parts (dig: worked out when first needed; null too while an entry has no v: vOK false), a stamp per slot (mark:
@@ -73,6 +78,8 @@ const clockMs = () => (typeof performance !== "undefined" && typeof performance.
 class Slots {
   constructor(L, list) {
     this.L = L; this.e = list.slice(); this.at = new Map(); this.holes = 0; this.dig = null; this.bad = null; this.mark = []; this.g = 0; this.vOK = true;
+    // ((SHOW-M2, part ENG-LAG) The entries of the last apply or placing whose touch time is new (new, or `last` moved).)
+    this.fresh = new Set();
     for (let i = 0; i < this.e.length; i++) {
       const x = this.e[i];
       if (!x || typeof x !== "object" || typeof x.path !== "string") { this.bad = "an entry without a path"; return; }
@@ -106,6 +113,7 @@ class Slots {
     if (!ch || typeof ch !== "object" || !Array.isArray(ch.set) || !Array.isArray(ch.gone)) { this.g++; return "its changes aren't {set, gone}"; }
     while (!this.warm(4 * APPLY_STEP)) yield;
     this.g++;
+    this.fresh = new Set();
     let d = this.digest();
     const gone = [], was = [], set = [], at = [];
     for (let q = 0; q < ch.gone.length; q++) {
@@ -126,8 +134,8 @@ class Slots {
       if (!x || typeof x !== "object" || typeof x.path !== "string") return "a set entry without a path";
       if (!Number.isFinite(x.v)) return `${x.path} without v`;
       let i = this.at.get(x.path);
-      if (i !== undefined) { const h = this.e[i]; d ^= partOf(this.L, h); if (x.folded && !h.folded) folds.push(i); }
-      else { i = this.e.length; this.e.push(HOLE); this.at.set(x.path, i); if (x.folded) folds.push(i); }
+      if (i !== undefined) { const h = this.e[i]; d ^= partOf(this.L, h); if (x.folded && !h.folded) folds.push(i); if (h.last !== x.last) this.fresh.add(x); }
+      else { i = this.e.length; this.e.push(HOLE); this.at.set(x.path, i); if (x.folded) folds.push(i); this.fresh.add(x); }
       this.e[i] = x;
       d ^= partOf(this.L, x);
       set.push(x); at.push(i);
@@ -162,6 +170,7 @@ class Slots {
   // held object kept). {set, at, gone, was} as apply's, or a string (why it can't be: an entry without a path, one twice).
   place(list, same) {
     const g = ++this.g, set = [], at = [], gone = [], was = [], folds = [];
+    this.fresh = new Set();
     let d = this.dig, vOK = true;
     for (const x of list) {
       if (!x || typeof x !== "object" || typeof x.path !== "string") return "an entry without a path";
@@ -175,7 +184,8 @@ class Slots {
         if (same && v && h.v === x.v) continue;
         if (d !== null) d ^= partOf(this.L, h);
         if (x.folded && !h.folded) folds.push(i);
-      } else { i = this.e.length; this.e.push(HOLE); this.mark[i] = g; this.at.set(x.path, i); if (x.folded) folds.push(i); }
+        if (h.last !== x.last) this.fresh.add(x);
+      } else { i = this.e.length; this.e.push(HOLE); this.mark[i] = g; this.at.set(x.path, i); if (x.folded) folds.push(i); this.fresh.add(x); }
       this.e[i] = x;
       if (d !== null && v) d ^= partOf(this.L, x);
       set.push(x); at.push(i);
@@ -274,7 +284,7 @@ const CHANGES_ONLY = ["after", "files_n", "outside_n", "procs_n", "digest"];
  * asked then is placed in it (the order stays the one a series of whole pictures would have had). */
 export class Book {
   constructor() { this.id = ++NEXT_ID; this.n = 0; this.why = null; this.job = null; this.drop(null); }
-  drop(why) { this.end(); this.seq = null; this.run = null; this.ask = null; this.F = null; this.O = null; this.P = null; this.at = null; this.last = null; this.trust = false; if (why) this.why = why; }
+  drop(why) { this.end(); this.seq = null; this.run = null; this.ask = null; this.F = null; this.O = null; this.P = null; this.at = null; this.last = null; this.trust = false; this.came = new Map(); if (why) this.why = why; }
   clear(why) { this.end(); this.trust = false; if (why) this.why = why; }
   // ((SHOW-M2) An apply in slices (applyJob) let go before it ended: it answers null, and the held lists' digests are
   // worked out afresh (it may have changed some slots, not their digest yet).)
@@ -291,6 +301,18 @@ export class Book {
     const packed = [this.F, this.O].some(S => S.holes > PACK_MIN && S.holes > S.size);
     if (packed) { this.F.pack(); this.O.pack(); }
     const from = idOf(this.last), lf = this.F.list(), lo = this.O.list();
+    // ((SHOW-M2, part ENG-LAG) The late touches' entries as copies timed by their arrival (the delta names the copies).)
+    const now = Date.now(), lag = Math.max(0, Number(pic.behind_ms) || 0), was = this.came, came = this.came = new Map(), sub = new Map();
+    if (was.size || lag >= LATE_MS) for (const [S, l] of [[this.F, lf.list], [this.O, lo.list]]) for (let i = 0; i < l.length; i++) {
+      const e = l[i], t = e.last;
+      if (typeof t !== "number" || !(t - t === 0)) continue;
+      let m = was.get(e.path);
+      if (m !== undefined && m.t !== t) m = undefined;
+      if (m === undefined) { if (!S.fresh.has(e) || !(now - t >= LATE_MS && now - t <= lag + LATE_MS)) continue; m = { t, at: now, src: null, copy: null }; }
+      if (m.src !== e) { m.src = e; m.copy = { ...e, last: m.at, real: t }; }
+      came.set(e.path, m); sub.set(e, m.copy); l[i] = m.copy;
+    }
+    if (sub.size && D) for (const x of [D[0], D[1]]) if (x && Array.isArray(x.set)) x.set = x.set.map(e => sub.get(e) ?? e);
     for (const k of CHANGES_ONLY) delete pic[k];
     pic.kind = "picture";
     pic.files = lf.list;

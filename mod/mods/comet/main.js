@@ -62,7 +62,7 @@ import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneS
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow, CABLES_MOST } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
-import { BAR_H, BAR_H_PANE, MENU_ROW_H, HINT_TEXT, moreMenuEl, chromeOf, topChipsRow, topChips, topKey as barKeyOf } from "./topbar.js";
+import { BAR_H, BAR_H_PANE, MENU_ROW_H, HINT_TEXT, moreMenuEl, chromeOf, topChipsRow, topChips, topKey as barKeyOf, behindSecs } from "./topbar.js";
 import { lookSizes, lookFit } from "./draw.js";
 import { chipsColumn } from "./chips.js";
 import { TREE_HEAD } from "./chrome.js";
@@ -2310,13 +2310,15 @@ export class Monitor {
     // ((SHOW-M, show-contract.md §4.1, §4.6) A library read's row and a backup's row say what they are, who and when.)
     const at = r.kind === "file" && Array.isArray(r.members) ? r.members[0] : null;
     const e = typeof at === "string" ? (this.pic?.files ?? []).find(x => x?.path === at) ?? (this.pic?.outside ?? []).find(x => x?.path === at) ?? null : null;
+    // ((SHOW-M2, part ENG-LAG) A late touch's row says when it really happened (its row lives from its arrival).)
+    const late = e && typeof e.real === "number" ? ` \u00b7 ${lateWords(e.real, this.now())}` : "";
     if (!r.sens && e && (e.library === true || typeof e.backup_of === "string")) {
-      const pr = r.by ? (this.pic?.procs ?? []).find(p => p.id === r.by) : null, name = pr ? shown(pr.name) : null, t = Number(e.last ?? (typeof e.gone === "number" ? e.gone : NaN));
+      const pr = r.by ? (this.pic?.procs ?? []).find(p => p.id === r.by) : null, name = pr ? shown(pr.name) : null, t = Number(e.real ?? e.last ?? (typeof e.gone === "number" ? e.gone : NaN));
       const ago = Number.isFinite(t) ? agoOf(this.now() - t) : null;
       if (e.library === true) return { text: `${pillName(r)} \u00b7 read${name ? ` by ${name}` : ""}${ago ? ` ${ago}` : ""} \u00b7 a library read (Settings \u203a Show)`, click };
       return { text: `${pillName(r)} \u00b7 ${name ? `${name}'s` : "a"} backup while saving ${shown(baseName(e.backup_of))}${e.gone != null ? `, made and deleted${ago ? ` ${ago}` : ""}` : `, made${ago ? ` ${ago}` : ""}`}`, click };
     }
-    return { text: r.sens ? `${pillName(r)}  \u26a0 a sensitive file` : pillName(r), click };
+    return { text: (r.sens ? `${pillName(r)}  \u26a0 a sensitive file` : pillName(r)) + late, click };
   }
   clear(cx) {
     this.note = null;
@@ -2798,6 +2800,9 @@ export class Monitor {
         return { text: `${num(n)} ${n === 1 ? "alert" : "alerts"} since you last looked${what}`, click: "show the newest" };
       }
       case "missed": return { text: `missed ${num(pic?.missed ?? 0)}: the watcher dropped that many events because comet-core fell behind, so some touches aren't on the map` };
+      // ((SHOW-M2, part ENG-LAG; the owner's words) The behind badge's sentence (the panel shows the cue only).)
+      case "behind": { const s = behindSecs(pic?.behind_ms) ?? 0, life = Math.round(this.L?.rowlife ?? 10);
+        return { text: `comet-core is ${num(s)} s behind: what you see happened up to ${num(s)} s ago; late files still show for their ${num(life)} s from when they arrive` }; }
       case "mark": {
         if (this.state === "remote") return { text: `${space} is ${this.space.machine ? `on ${this.space.machine}` : "on another machine"}: comet watches this machine's spaces only` };
         const on = this.always ?? pic?.space?.always ?? false;
@@ -2868,7 +2873,8 @@ export class Monitor {
     // the window's own buttons where the system draws none. A pane's bar is smaller (nav.js).
     const mac = this.platform === "macos";
     const left = pane ? PANE_EDGE : mac ? Math.ceil(100 / (this.zoom || 1)) : 16 * U;
-    return { left, parts: this.nav.parts(), here: this.nav.folder, unseen: pic?.unseen ?? 0, missed: pic?.missed ?? 0,
+    // ((SHOW-M2, part ENG-LAG) How far behind comet-core is: the bar's badge from 2 s.)
+    return { left, parts: this.nav.parts(), here: this.nav.folder, unseen: pic?.unseen ?? 0, missed: pic?.missed ?? 0, behind: behindSecs(pic?.behind_ms) === null ? 0 : Number(pic.behind_ms),
       always: Boolean(this.always ?? pic?.space?.always), backName: this.backTo(), buttons: !pane && !mac && Boolean(this.buttons), pane, width: this.winW,
       mark: this.space ? { name: shown(pic?.space?.name ?? this.space.name) } : null, menu: this.menu?.kind ?? null, follow: this.followOn(), look: Boolean(this.look), places: p => { this.menuAt = p; },
       track: this.tracked() ? { label: shown(this.tracked().label) } : null, see: this.see.panels,
@@ -4564,7 +4570,9 @@ export class Monitor {
       case "files-row": {
         const r = (this.F?.rows ?? []).find(x => x.path === it.path);
         if (!r) return { text: shown(this.pathView(it.path)), click: null };
-        const did = r.kinds.map(x => `${KIND_SAID[x.k]} ${num(x.n)}\u00d7`).join(", "), when = r.last != null ? ` \u00b7 last ${ago(this.now() - r.last)}${ago(this.now() - r.last) === "now" ? "" : " ago"}` : "";
+        // ((SHOW-M2, part ENG-LAG) A late touch's real time.)
+        const e = (this.pic?.files ?? []).find(x => x?.path === r.path) ?? (this.pic?.outside ?? []).find(x => x?.path === r.path), real = typeof e?.real === "number" ? e.real : null;
+        const did = r.kinds.map(x => `${KIND_SAID[x.k]} ${num(x.n)}\u00d7`).join(", "), when = real !== null ? ` \u00b7 last ${lateWords(real, this.now())}` : r.last != null ? ` \u00b7 last ${ago(this.now() - r.last)}${ago(this.now() - r.last) === "now" ? "" : " ago"}` : "";
         return { text: `${shown(r.view ?? r.path)}${r.sens ? " \u00b7 a sensitive file" : ""}${did ? ` \u00b7 ${did}` : ""}${when}`, click: "show its row in the tree" };
       }
     }
@@ -4972,12 +4980,16 @@ export const LET_GO_MS = 120;
 // (F3) How long the hint line says since when a space is recorded again after a pane was off screen.
 export const SINCE_MS = 60000;
 const hhmm = t => { const d = new Date(t), p = n => String(n).padStart(2, "0"); return `${p(d.getHours())}:${p(d.getMinutes())}`; };
+// ((SHOW-M2, part ENG-LAG) A late touch's real time on the hint line: "03:49:00, 30 s ago".)
+const hhmmss = t => { const d = new Date(t), p = n => String(n).padStart(2, "0"); return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
+const lateWords = (real, now) => `${hhmmss(real)}, ${agoOf(now - real)}`;
 // (U1) The Inspector's lines' widths: a row's, the hovered row's.
 export const LINE_W = 1, LINE_HOT_W = 1.6;
 // (U1) A pointer event's number, or D when Herdr didn't give one.
 const fin = (v, d = 0) => typeof v === "number" && Number.isFinite(v) ? v : d;
 // What the top bar shows, to tell whether a picture changed it.
-const topKey = p => JSON.stringify([p.space?.name, p.space?.always, p.unseen, p.missed]);
+// ((SHOW-M2) The behind badge's seconds too.)
+const topKey = p => JSON.stringify([p.space?.name, p.space?.always, p.unseen, p.missed, behindSecs(p.behind_ms)]);
 // (LAG) Whether picture P has an alert the shown picture S hasn't (by its file, process and time).
 const alertKey = a => `${a?.path}\u0000${a?.proc}\u0000${a?.at}`;
 function newAlert(S, P) {
