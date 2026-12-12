@@ -99,6 +99,8 @@ import { presetsFor, sameIn } from "./settings.js";
 // ((H2, round 2) History per view, the Inspectors' halves, the moment column, the 🧹.)
 // ((M5) Row life read once, by the tree's own rule: tree.js's rowLifeOf and ROWLIFE (the same key, comet.rowlife).)
 import { History, HISTORY, historyOf, filesAt, agoOf, ageTickMs, procWords, fileWords } from "./history.js";
+// ((CRASH2) One background poll per space for every view (polls.js).)
+import { pollJoin, pollLeave, pollAsk, pollsNow, forgetPolls } from "./polls.js";
 // ((SPEED-2b) The visible set's change log of a picture: history.js, tabs.js's counts and files.js's rows follow it.)
 import { logOf, coldOf, coldParts } from "./treevis.js";
 import { whoFiles, halfSizes, halfWindow, halfAnchor, halfTopOf, halfLine, halfList, histProcRow, momentEl, momentPlace, momentRows, clearEl, HALF_STEP, HALF_GAP, MOMENT_ROWS, MOMENT_LEAST, momentFitW } from "./halves.js";
@@ -269,6 +271,8 @@ const HISTORIES = (() => { const K = "comet.histories", old = globalThis[K]; if 
 export const FRAMES = { keys: true, chips: true };
 // (TEST-ONLY: a check's world starts with no view's history, as a new Herdr does.)
 export const forgetHistories = () => HISTORIES.clear();
+// ((CRASH2) For the checks: the background polls by space; TEST-ONLY, a check's world starts with none.)
+export { pollsNow, forgetPolls };
 // ((R2F-a) Whether a view's History H keeps any added space (its joins: shown space -> [ids]).)
 const joinsIn = H => [...(H?.joins?.values() ?? [])].some(l => Array.isArray(l) && l.length > 0);
 export const MOMENT_GONE_MS = 400, MOMENT_TOP = 12 * U, UNFOLD_MOST = 200;
@@ -1651,8 +1655,9 @@ export class Monitor {
     const listen = this.histListens(), j0 = this.joinedNow();
     const want = new Set(pollIds(tabs.map(t => ({ ...t, remote: Boolean(this.nav.spaceOf(t.id)?.machine) })), here, j0).filter(id => listen || j0.includes(id)));
     this.bg ??= new Map();
-    for (const [id, b] of this.bg) if (!want.has(id)) { b.stop = true; b.wake?.(); this.bg.delete(id); }
-    for (const id of want) if (!this.bg.has(id)) { const b = { id, pic: null, got: false, seq: null, run: null, stop: false, wake: null }; this.bg.set(id, b); cx.spawn(async cx => this.bgLoop(b, cx)); }
+    // ((CRASH2) Each one this view's record of the space's one poll (polls.js), shared with every view polling it.)
+    for (const [id, b] of this.bg) if (!want.has(id)) { pollLeave(b); this.bg.delete(id); }
+    for (const id of want) if (!this.bg.has(id)) { const b = pollJoin(id); this.bg.set(id, b); cx.spawn(async cx => this.bgLoop(b, cx)); }
     // ((CRASH) A space added to the view since its last picture, whose picture wasn't kept (bgLoop): asked for it now.)
     for (const id of j0) { const b = this.bg.get(id); if (b && b.got && b.pic === null && b.seq !== null) { b.seq = null; b.wake?.(); } }
     const j = this.joinedNow(), keep = j.filter(id => tabs.some(t => t.id === id));
@@ -1668,10 +1673,11 @@ export class Monitor {
       if (b.seq !== null) args.push("--after", String(b.seq));
       if (b.seq !== null && b.run !== null) args.push("--run", String(b.run));
       args.push("--wait", String(b.seq === null ? 0 : WAIT));
-      const a = await Promise.race([core(args, NEXT_TIMEOUT), new Promise(r => { b.wake = r; })]);
+      // ((CRASH2) Another view's ask of the same picture of the space, if one is waiting: one answer for both (pollAsk).)
+      const a = await Promise.race([pollAsk(b, args, NEXT_TIMEOUT), new Promise(r => { b.wake = r; })]);
       b.wake = null;
       if (b.stop || this.closed) return;
-      if (a === undefined) continue; // (woken by bgSync: asked again)
+      if (a === undefined) continue; // (woken by bgSync: asked again; or the view that asked closed first)
       if (!a.ok && a.code === "bad_args" && args.includes("--run")) { b.run = null; continue; }
       if (a.ok && a.answer?.kind === "picture") {
         // ((CRASH) The whole picture kept only for a space added to the view (joinPics draws it); History's take keeps what
@@ -1682,7 +1688,8 @@ export class Monitor {
         b.got = true;
         if (same) continue;
         b.pic = joined ? pic : null;
-        this.onPicture?.(b.id, pic);
+        // ((CRASH2) History's index of the space made once for this answer, for every view taking it.)
+        this.onPicture?.(b.id, pic, b.poll?.ix ?? null, a.n);
         if (joined) this.rejoin(cx);
         continue;
       }
@@ -2130,8 +2137,10 @@ export class Monitor {
     // ((M5) Its added spaces no longer keep them recorded (comet.joined: this copy's entry dropped).) ((R2F-a) Unless the
     // view keeps them: joinsClose.)
     this.joinsClose();
-    // ((CRASH2) Its history stays for the next copy; what only this copy's pictures used goes (History.rest).)
+    // ((CRASH2) Its history stays for the next copy; what only this copy's pictures used goes (History.rest). Its
+    // background polls let go (the asks other views wait on given up: Herdr drops a closed copy's pending execs).)
     HISTORIES.get(this.histKey())?.rest?.();
+    for (const b of this.bg?.values() ?? []) pollLeave(b, true);
     // (M2) The place written once more (and a pane gone, its entry in comet.panes dropped), and the view as it
     // was left (the space's zoom and place), for the next time it opens.
     const myPane = this.nav.myPane(), gone = this.form === "pane" && Boolean(myPane) && !(panes() ?? []).some(p => p.pane === myPane);
@@ -3448,9 +3457,11 @@ export class Monitor {
   }
   /** (C2's interface) Every picture of each of the view's tabs' spaces, as they come in the background: its history kept
    * up to date (only the shown one draws). */
-  onPicture(space, pic) {
+  onPicture(space, pic, index = null, n = undefined) {
     if (space == null || !pic || space === this.space?.id) return;
-    this.histView().take(space, pic, Number.isFinite(Number(pic.at)) ? Number(pic.at) : this.now(), this.histOpts(pic, null));
+    // ((CRASH2) INDEX, N: the space's poll's History index and the answer's number (bgLoop): fed once for every view.)
+    const o = this.histOpts(pic, null);
+    this.histView().take(space, pic, Number.isFinite(Number(pic.at)) ? Number(pic.at) : this.now(), index ? { ...o, index, n } : o);
   }
   // (The holds of the history halves: while the pointer is on one, its rows keep their order (point.js listHold): new
   // ones wait, one gone keeps its last words; let go, the half takes its order now.)

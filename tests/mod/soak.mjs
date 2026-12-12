@@ -16,6 +16,9 @@
 //   9. History's index records keep no entry of a picture (each one's place in it), its who index of a background take
 //      isn't kept, its running processes keep only what History reads of them, and a closed copy's History lets go of
 //      that copy's visible set;
+//  10. two views of one space parse each background picture once: one poll per space for every view (one ask, one
+//      answer, one History index fed once a picture), the same History rows in both; a view closing hands the poll on,
+//      the last one leaving lets go of it, a deploy of everything the build before held;
 // Each of 1-8 fails on f135b06 (COMET_MOD=<f135b06's mod/mods/comet>).
 //   node tests/mod/soak.mjs        (SOAK_MIN=<simulated minutes> for section 1: 20)
 process.env.TZ = "UTC";
@@ -283,11 +286,30 @@ if (on(9)) {
   const T = T0 + 60000, cc = { id: "cc@1", name: "cc", argv: ["cc", "a.c"], running: false, started: T - 40000, ended: T, count: 1, at: null, files: [["a.c", 1, T - 100]], parent: null };
   const dupPic = { seq: 1, at: T + 100, space: { id: "dup", name: "dup", folder: "/w/dup" }, procs: [cc], alerts: [],
     files: [{ path: "a.c", did: "read", last: T - 100, who: [["cc@1", "read", 1, T - 100]] }, { path: "b.c", did: "read", last: T - 30000, who: [["cc@1", "read", 1, T - 30000]] }],
-    outside: [{ path: "b.c", did: "write", last: T - 500, who: [["cc@1", "write", 1, T - 500]] }] };
+    outside: [{ path: "b.c", did: "write", last: T - 500, who: [["cc@1", "write", 1, T - 500]] }, { path: "c.c", did: "read", last: T - 30000, who: [["cc@1", "read", 1, T - 30000]] }] };
   const HD = new History();
   HD.take("dup", dupPic, T + 100, opts);
   const hc = HD.proc("cc@1", ["dup"]);
-  assert(hc && hc.files.length === 1 && hc.more === 1, `a process's files counted by their last touch (${hc?.files.length} + ${hc?.more}: a.c named, b.c counted)`);
+  assert(hc && hc.files.length === 1 && hc.more === 1, `a process's files in its last row life counted by their last touch (${hc?.files.length} + ${hc?.more}: a.c named, b.c counted, c.c too old)`);
+  // (A path's place moves between pictures (a new file listed first): its record follows it, so an ended process's files
+  // read their own entries.)
+  const A = (running, at) => ({ id: "ar@1", name: "ar", argv: ["ar"], running, started: T, ended: running ? null : at, count: 1, at: null, files: [0, 1, 2, 3].map(k => [`x${k}.o`, 1, T + 50]), parent: null });
+  const xs = [0, 1, 2, 3].map(k => ({ path: `x${k}.o`, did: "write", last: T + 50, who: [["ar@1", "write", 1, T + 50]] }));
+  const q1 = { seq: 1, at: T + 100, space: { id: "mv", name: "mv", folder: "/w/mv" }, procs: [A(true)], alerts: [], files: xs, outside: [] };
+  const q2 = { ...q1, seq: 2, at: T + 200, procs: [A(false, T + 150), { id: "rd@1", name: "rd", argv: ["rd"], running: true, started: T, ended: null, count: 1, at: null, files: [["y.c", 1, T + 160]], parent: null }],
+    files: [{ path: "y.c", did: "read", last: T + 160, who: [["rd@1", "read", 1, T + 160]] }, ...xs] };
+  const HM2 = new History();
+  HM2.take("mv", q1, q1.at, opts); HM2.take("mv", q2, q2.at, opts);
+  const ha = HM2.proc("ar@1", ["mv"]);
+  assert(ha && ha.files.length === 4 && ha.files.every(f => f.kinds.length === 1 && f.kinds[0].k === "write"), `an ended process's files read their own entries after their places moved (${ha?.files.map(f => `${f.path}:${f.kinds.map(k => k.k)}`)})`);
+  // (A pass with no log after one with a log (its space no longer shown): the records' links to that log let go.)
+  const lg = { ix: 77, n: 1, recs: new Map(q1.files.map((e, k) => [e.path, { e, k }])), changed: [], gone: [], folders: [], dup: false };
+  const HL = new History();
+  HL.take("lg", q1, q1.at, { ...opts, log: lg });
+  const linked = [...HL.by.get("lg").ix.recs.values()].filter(r => r.t).length;
+  HL.take("lg", q2, q2.at, opts);
+  const viaLg = reaches(HL.by.get("lg").ix, new Set([...q1.files, ...q2.files]));
+  assert(linked === 4 && viaLg === null, `a pass with no log lets go of the records' links to the log before (${linked} linked, then ${viaLg})`);
   // (A closed copy's History: its records' links to the copy's visible set and its who index along its log let go.)
   const w = await world({ pics: [lastPic()], history: 300 });
   await w.frame(5); await w.frame(60);
@@ -297,6 +319,105 @@ if (on(9)) {
   assert(HV.by.get(m.space.id) === SV && SV.procs.size + SV.files.size + SV.ix.recs.size > 0, "its history stays for the next copy");
   assert(SV.who === null && [...SV.ix.recs.values()].every(r => r.t === null), `closed, it lets go of the copy's visible set (who ${Boolean(SV.who)}, links ${[...SV.ix.recs.values()].filter(r => r.t).length}; fd83063 kept both)`);
   pass(`(CRASH2) History's index records keep each entry's place in the picture, never the entry (${recs.length} records reach none of its entries); a background take's who index isn't kept; a running process's record keeps only what History reads; a closed copy's History lets go of that copy's visible set`);
+}
+
+// ---- 10. (CRASH2) two views of one space parse each background picture once ----------------------------------------
+if (on(10)) {
+  // (The shared index itself: two Histories taking one space's pictures through one SpaceIndex, the second missing two
+  // of every five (off screen) and clearing once (its 🧹), at History's caps: each one's rows are what a History of its
+  // own makes of the pictures it took. A build's files stay listed 60 s after their process's last touch (the engine's
+  // box life), so they move below the line too.)
+  assert(typeof HM.SpaceIndex === "function", "History has a background space's index to share (fd83063: none)");
+  {
+    const keptPic = sec => {
+      const now = T0 + sec * 1000, procs = [], files = [];
+      for (let n = Math.max(0, Math.floor((sec - 60) / 2)); n <= Math.floor(sec / 2); n++) {
+        const start = T0 + n * 2000, end = start + 1500, id = `cc-${n}@1`, at = Math.min(now, end), own = [];
+        if (now < start) continue;
+        for (let k = 0; k < 300; k++) { const path = `obj/n${n}-${k}.o`; own.push([path, 1, at]); files.push({ path, did: k % 7 ? "write" : "new", last: at, who: [[id, k % 7 ? "write" : "new", 1, at]] }); }
+        if (now <= end + 1000) procs.push({ id, name: "cc", argv: ["cc", `n${n}.c`], running: now <= end, started: start, ended: now <= end ? null : end, count: 1, at: own[0][0], files: own.slice(0, 50), parent: null });
+      }
+      return { seq: sec + 1, at: now, space: { id: "s", name: "s", folder: "/w/s" }, procs, files, outside: [], alerts: [] };
+    };
+    const X = new HM.SpaceIndex(), A = new HM.History(), B = new HM.History(), OA = new HM.History(), OB = new HM.History(), o = { keep: 300, life: 10 };
+    const rowsOf = H => JSON.stringify({ p: H.procs(["s"]).map(h => [h.id, h.ended, h.files.length, h.more ?? 0]), f: H.files(["s"]).map(h => [h.path, h.last, h.moved, h.kinds.map(x => x.k)]) });
+    let n = 0, most = 0;
+    // (Its first picture taken as a shown space's, with an index of its own: let go at the first shared take.)
+    A.take("s", keptPic(0), T0, o); OA.take("s", keptPic(0), T0, o);
+    for (let sec = 3; sec <= 150; sec += 3) {
+      const pic = keptPic(sec);
+      n++;
+      A.take("s", pic, pic.at, { ...o, index: X, n }); OA.take("s", keptPic(sec), pic.at, o);
+      if (sec % 15 !== 6 && sec % 15 !== 9) { B.take("s", pic, pic.at, { ...o, index: X, n }); OB.take("s", keptPic(sec), pic.at, o); }
+      if (sec === 75) { B.clear(["s"], pic.at); OB.clear(["s"], pic.at); }
+      assert.equal(rowsOf(A), rowsOf(OA), `the view taking every picture: its rows as its own History's (${sec} s)`);
+      assert.equal(rowsOf(B), rowsOf(OB), `the view missing some and clearing once: its rows as its own History's (${sec} s)`);
+      most = Math.max(most, A.by.get("s").files.size);
+    }
+    assert(most >= HM.HIST_FILES && X.fed === n, `(at the caps: ${most} history files; fed ${X.fed} of ${n})`);
+    assert(X.S.ix.hk.length === 0 && A.by.get("s").ix === null && A.by.get("s").who === null, "the shared index keeps no heap of row-life ends; a view's own index and who index let go");
+  }
+  const RIFT = riftSpace().id;
+  const BETA = { id: "sp2", index: 2, name: "beta", named: true, folder: "/Users/owner/work/beta", machine: null, branch: null, active: false, status: null, tabs: [{ id: "tc1", index: 1, name: "1", active: true }] };
+  // (Two comet panes docked beside one terminal, both on screen, both of rift; its other tab, beta, polled for History.)
+  const panes = [{ pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false },
+    { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false },
+    { pane: "p51", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const rec = { tok1: { pane: "p50", space: RIFT, beside: "p1" }, tok2: { pane: "p51", space: RIFT, beside: "p1" } };
+  const w = await world({ spaces: [riftSpace(), BETA], pics: [lastPic()], props: { space: RIFT, dock: "tok1" }, panes, size: [1800, 1100], claim: false,
+    focused: { space: RIFT, tab: "tb1", pane: "p1", terminal: "t1", shown: null, agent: null, cwd: "/" }, opened: [RIFT, "sp2"], history: 300, shared: { "comet.panes": rec } });
+  const m1 = w.monitor(), v2 = S.open(mod.main.default, { space: RIFT, dock: "tok2" }), m2 = v2.monitor;
+  const frame = async ms => { await S.settle(); if (ms) await S.advance(ms); await S.settle(); for (const v of [w.root, v2]) if (!w.h.dead.has(v)) S.draw(v); await S.settle(); };
+  const base = lastPic(), N = 120;
+  // (Beta busy: kiro writing N files of its own, a make that ran and ended, a new one every picture.)
+  const picB = seq => ({ comet: 1, kind: "picture", seq, at: base.at + seq * 100, space: { id: "sp2", name: "beta", folder: BETA.folder, always: false, open: true }, outside: [], alerts: [], unseen: 0, missed: 0, hidden_reads: 0,
+    files: Array.from({ length: N }, (_, k) => ({ path: `src/f${k}.rs`, did: "write", last: base.at + Math.min(seq, k) * 100, who: [["9101@77", "write", 1, base.at + Math.min(seq, k) * 100], [`make-${seq}@77`, "read", 1, base.at + seq * 100 - 50]] })),
+    procs: [{ ...base.procs[0], id: "9101@77", pid: 9101, name: "kiro", argv: ["kiro"], running: true, ended: null, terminal: "t9", parent: null, files: [] },
+      { ...base.procs[0], id: `make-${seq}@77`, pid: 9200 + seq, name: "make", argv: ["make", `t${seq}`], running: false, started: base.at + seq * 100 - 90, ended: base.at + seq * 100 - 40, terminal: "t9", parent: "9101@77", files: [[`src/f${seq % N}.rs`, 1, base.at + seq * 100 - 50]] }] });
+  w.core.bySpace = { sp2: [picB(1)] };
+  for (let i = 0; i < 12 && !(m1.bg?.get("sp2")?.seq >= 1 && m2.bg?.get("sp2")?.seq >= 1); i++) await frame(60);
+  const b1 = m1.bg?.get("sp2"), b2 = m2.bg?.get("sp2"), P = b1?.poll;
+  assert(b1 && b2 && b1.seq >= 1 && b2.seq >= 1, `both views poll beta (${b1?.seq}, ${b2?.seq})`);
+  assert(P && P === b2.poll && P.subs.size === 2 && mod.main.pollsNow?.().get("sp2") === P, "one poll of beta for both views (fd83063: one each)");
+  const asks = () => w.core.calls.filter(c => c[0] === "next" && c[2] === "sp2").length, at0 = asks(), fed0 = P.ix.fed, K = 12;
+  for (let k = 2; k <= K + 1; k++) {
+    w.core.pushTo("sp2", picB(k));
+    for (let i = 0; i < 12 && !(b1.seq === k && b2.seq === k); i++) await frame(60);
+    assert(b1.seq === k && b2.seq === k, `beta's picture ${k} reached both views (${b1.seq}, ${b2.seq})`);
+  }
+  const asked = asks() - at0, fed = P.ix.fed - fed0;
+  assert(asked <= K + 1, `${K} new pictures of beta asked for (and parsed) ${asked} times for both views (fd83063: each view its own, ~${2 * K})`);
+  assert.equal(fed, K, `History's index of beta fed once a picture (${fed} feeds for ${K} pictures)`);
+  // (Both views' history of beta the same as a History of their own gives it: every make below the line, kiro's files.)
+  const rows = m => ({ procs: m.histView().procs(["sp2"]).map(h => `${h.id}:${h.files.map(f => f.path)}:${h.more ?? 0}`), files: m.histView().files(["sp2"]).map(h => `${h.path}:${h.kinds.map(x => `${x.k}${x.n}`)}`) });
+  const own = new HM.History(), opts = m1.histOpts(picB(K + 1), null);
+  for (let k = 1; k <= K + 1; k++) own.take("sp2", picB(k), picB(k).at, opts);
+  const want = { procs: own.procs(["sp2"]).map(h => `${h.id}:${h.files.map(f => f.path)}:${h.more ?? 0}`), files: own.files(["sp2"]).map(h => `${h.path}:${h.kinds.map(x => `${x.k}${x.n}`)}`) };
+  assert(want.procs.length >= K - 1, `(the makes below the line: ${want.procs.length})`);
+  assert.deepEqual(rows(m1), want, "the first view's history of beta is what a History of its own makes");
+  assert.deepEqual(rows(m2), want, "the second view's too");
+  // (The view whose ask the other waits on closes (Herdr drops its pending exec): the other asks on, alone.)
+  const asker = [...P.asks.values()][0]?.by, [goV, goB, stayM, stayB] = asker === b1 ? [w.root, b1, m2, b2] : [v2, b2, m1, b1];
+  assert(asker === b1 || asker === b2, "(an ask of beta waited on)");
+  await S.closeCopy(goV);
+  assert(P.subs.size === 1 && !P.subs.has(goB) && goB.stop, `the closed view left the poll (${P.subs.size})`);
+  w.core.pushTo("sp2", picB(K + 2));
+  for (let i = 0; i < 12 && stayB.seq !== K + 2; i++) await frame(60);
+  assert.equal(stayB.seq, K + 2, "the other view goes on polling beta alone");
+  // (No view polls beta any more (History off): its poll and index let go.)
+  w.h.shared.set("comet.history", "off");
+  S.call(stayM === m1 ? w.root : v2, "event", cx => stayM.refresh({ top: true }, cx));
+  for (let i = 0; i < 6 && mod.main.pollsNow?.().has("sp2"); i++) await frame(60);
+  assert(!mod.main.pollsNow?.().has("sp2") && stayB.stop && P.ix === null && P.subs.size === 0, "nothing kept for a space no view polls (its poll and its index let go)");
+  noErrors(w);
+  // (A deploy: the whole build loaded again into the same VM (section 7's way): the build before's polls let go.)
+  const dir = dirname(fileURLToPath(modFile("polls")));
+  const build = async n => { const d = `${dir}-polls${n}`; mkdirSync(d, { recursive: true }); for (const f of readdirSync(dir)) if (f.endsWith(".mjs")) copyFileSync(join(dir, f), join(d, f)); return import(pathToFileURL(join(d, "polls.mjs")).href); };
+  const A1 = await build(1), bA = A1.pollJoin("sp9"), bB = A1.pollJoin("sp9");
+  assert(A1.pollsNow().get("sp9")?.subs.size === 2 && globalThis["comet.polls"] === A1.pollsNow(), "a build's polls on globalThis[\"comet.polls\"]");
+  const A2 = await build(2);
+  assert(bA.stop && bB.stop && A1.pollsNow().size === 0 && globalThis["comet.polls"] === A2.pollsNow() && A2.pollsNow().size === 0, "the next build to load lets go of the build before's polls (their loops end, their indexes go)");
+  pass(`(CRASH2) two views of one space parse each background picture once: one poll of it for both (${K} pictures asked ${asked} times, its History index fed ${fed} times), the same History rows in both as a History of their own makes (a view missing pictures or clearing too, at the caps); the view whose ask is waited on closing hands the poll on, the last one leaving lets go of it and its index, a deploy of every poll the build before held`);
 }
 
 console.log(`soak: ${passed} PASS`);

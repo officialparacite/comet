@@ -1,15 +1,158 @@
 [
-  ["CR2-0 (comment only) history.js's place words", "history.js", "// (lastIn and okIn, written out: this runs for every entry of every picture.)", "// (lastIn and okIn written out: this runs for every entry of every picture.)"],
-  ["CR2-1 a record keeps its entry again", "history.js", "      r.li = li; r.i = i;\n", "      r.li = li; r.i = i; r.e = e;\n"],
-  ["CR2-2 a record's place in the other list", "history.js", "const entryAt = (pic, li, i) => (li ? pic.outside : pic.files)[i];", "const entryAt = (pic, li, i) => (li ? pic.files : pic.outside)[i];"],
-  ["CR2-3 a new record without its place", "history.js", "if (r === undefined) { r = { p, li, i, t: null,", "if (r === undefined) { r = { p, li: 0, i: -1, t: null,"],
-  ["CR2-4 a background take's who index kept", "history.js", "    if (!o.log) S.who = null;\n", "    if (!o.log) S.who = W;\n"],
-  ["CR2-5 the who index by a file's first touch", "history.js", "      if (f === undefined || t > f) m.set(p, t);", "      if (f === undefined) m.set(p, t);"],
-  ["CR2-6 whoMore counts every file", "history.js", "  else for (let i = 0; i < m.length; i++) { const t = m[i]; if (!(t > -Infinity && t < from)) n++; }", "  else n = m.length;"],
-  ["CR2-7 a live record without its command line", "history.js", "started: pr.started, argv: pr.argv, files: pr.files });", "started: pr.started, files: pr.files });"],
-  ["CR2-8 a live record keeps the picture's process", "history.js", "      if (pr.running) { S.live.set(pr.id, { pr: liveProc(pr),", "      if (pr.running) { S.live.set(pr.id, { pr,"],
-  ["CR2-9 a closed copy keeps its visible-set links", "history.js", "S.ix.lid = null; for (const r of S.ix.recs.values()) r.t = null; }", "S.ix.lid = null; }"],
-  ["CR2-10 a closed copy keeps its who index", "history.js", "  rest() { for (const S of this.by.values()) { S.who = null; if (S.ix)", "  rest() { for (const S of this.by.values()) { if (S.ix)"],
-  ["CR2-11 a copy's close doesn't rest its history", "main.js", "    HISTORIES.get(this.histKey())?.rest?.();\n", "\n"],
-  ["CR2-12 a background pass keeps the visible-set links", "history.js", "if (T !== null) { if (r.t === null || r.t.e !== e) r.t = T.get(p) ?? null; } else if (r.t !== null) r.t = null;", "if (T !== null && (r.t === null || r.t.e !== e)) r.t = T.get(p) ?? null;"]
+ [
+  "CR2-0 (comment only) history.js's place words",
+  "history.js",
+  "// (lastIn and okIn, written out: this runs for every entry of every picture.)",
+  "// (lastIn and okIn written out: this runs for every entry of every picture.)"
+ ],
+ [
+  "CR2-1 a record keeps its entry again",
+  "history.js",
+  "      r.li = li; r.i = i;\n",
+  "      r.li = li; r.i = i; r.e = e;\n"
+ ],
+ [
+  "CR2-2 a record's place in the other list",
+  "history.js",
+  "const entryAt = (pic, li, i) => (li ? pic.outside : pic.files)[i];",
+  "const entryAt = (pic, li, i) => (li ? pic.files : pic.outside)[i];"
+ ],
+ [
+  "CR2-3 a record's place not followed when found again",
+  "history.js",
+  "      r.li = li; r.i = i;\n",
+  "      if (r.i < 0) { r.li = li; r.i = i; }\n"
+ ],
+ [
+  "CR2-4 a background take's who index kept",
+  "history.js",
+  "    if (!o.log) S.who = null;\n",
+  "    if (!o.log) S.who = W;\n"
+ ],
+ [
+  "CR2-5 the who index by a file's first touch",
+  "history.js",
+  "      if (f === undefined || t > f) m.set(p, t);",
+  "      if (f === undefined) m.set(p, t);"
+ ],
+ [
+  "CR2-6 whoMore counts every file",
+  "history.js",
+  "  else for (let i = 0; i < m.length; i++) { const t = m[i]; if (!(t > -Infinity && t < from)) n++; }",
+  "  else n = m.length;"
+ ],
+ [
+  "CR2-7 a live record without its command line",
+  "history.js",
+  "started: pr.started, argv: pr.argv, files: pr.files });",
+  "started: pr.started, files: pr.files });"
+ ],
+ [
+  "CR2-8 a live record keeps the picture's process",
+  "history.js",
+  "      if (pr.running) { S.live.set(pr.id, { pr: liveProc(pr),",
+  "      if (pr.running) { S.live.set(pr.id, { pr,"
+ ],
+ [
+  "CR2-9 a closed copy keeps its visible-set links",
+  "history.js",
+  "S.ix.lid = null; for (const r of S.ix.recs.values()) r.t = null; }",
+  "S.ix.lid = null; }"
+ ],
+ [
+  "CR2-10 a closed copy keeps its who index",
+  "history.js",
+  "  rest() { for (const S of this.by.values()) { S.who = null; if (S.ix)",
+  "  rest() { for (const S of this.by.values()) { if (S.ix)"
+ ],
+ [
+  "CR2-11 a copy's close doesn't rest its history",
+  "main.js",
+  "    HISTORIES.get(this.histKey())?.rest?.();\n",
+  "\n"
+ ],
+ [
+  "CR2-12 a background pass keeps the visible-set links",
+  "history.js",
+  "if (T !== null) { if (r.t === null || r.t.e !== e) r.t = T.get(p) ?? null; } else if (r.t !== null) r.t = null;",
+  "if (T !== null && (r.t === null || r.t.e !== e)) r.t = T.get(p) ?? null;"
+ ],
+ [
+  "CR2-20 no ask shared",
+  "polls.js",
+  "  if (was !== undefined) { P.shared++; return was.p; }",
+  "  if (false) { P.shared++; return was.p; }"
+ ],
+ [
+  "CR2-21 a closed copy's asks not given up",
+  "polls.js",
+  "  if (closed) for (const a of [...P.asks.values()]) if (a.by === b) a.end(undefined);\n",
+  "\n"
+ ],
+ [
+  "CR2-22 the last view's leave keeps the poll",
+  "polls.js",
+  "  if (!P.subs.size) { if (POLLS.get(b.id) === P) POLLS.delete(b.id); letGo(P); }",
+  "  if (!P.subs.size) { letGo(P); }"
+ ],
+ [
+  "CR2-23 a poll let go keeps its index",
+  "polls.js",
+  "  P.ix = null;\n}",
+  "}"
+ ],
+ [
+  "CR2-24 a new build keeps the build before's polls",
+  "polls.js",
+  "if (old instanceof Map) { for (const P of old.values()) letGo(P); old.clear(); }",
+  "if (old instanceof Map) { old.clear(); }"
+ ],
+ [
+  "CR2-25 the index fed at every take",
+  "history.js",
+  "    if (n !== undefined && n === this.n && this.F !== null) return this.F;\n",
+  "\n"
+ ],
+ [
+  "CR2-26 a view follows the feed after a gap",
+  "history.js",
+  "was.id === X.id && was.seq === F.seq - 1 && was.cleared === S.cleared)",
+  "was.id === X.id && was.cleared === S.cleared)"
+ ],
+ [
+  "CR2-27 a view follows the feed after its clear",
+  "history.js",
+  "was.id === X.id && was.seq === F.seq - 1 && was.cleared === S.cleared)",
+  "was.id === X.id && was.seq === F.seq - 1)"
+ ],
+ [
+  "CR2-28 the shared index keeps a heap",
+  "history.js",
+  "      if (r.pend && !ix.bulk && heap) heapPush(ix, moved, r);",
+  "      if (r.pend && !ix.bulk) heapPush(ix, moved, r);"
+ ],
+ [
+  "CR2-29 every touched entry made from the feed's candidates",
+  "history.js",
+  "? X.pairs(F, pic) : X.all(pic);",
+  "? X.pairs(F, pic) : X.pairs(F, pic);"
+ ],
+ [
+  "CR2-30 a background picture taken without the poll's index",
+  "main.js",
+  "        this.onPicture?.(b.id, pic, b.poll?.ix ?? null, a.n);",
+  "        this.onPicture?.(b.id, pic);"
+ ],
+ [
+  "CR2-31 a background take keeps its own index",
+  "history.js",
+  "      S.ix = null; S.who = null; S.xs = { id: X.id, seq: F.seq, cleared: S.cleared };",
+  "      S.xs = { id: X.id, seq: F.seq, cleared: S.cleared };"
+ ],
+ [
+  "CR2-32 the poll's view record made per view without the poll",
+  "main.js",
+  "    for (const id of want) if (!this.bg.has(id)) { const b = pollJoin(id);",
+  "    for (const id of want) if (!this.bg.has(id)) { const b = { ...pollJoin(id), poll: { subs: new Set(), asks: new Map(), ix: null, n: 0, asked: 0, shared: 0 } };"
+ ]
 ]

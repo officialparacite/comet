@@ -105,6 +105,9 @@ let current = null;
 export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", always = [], layouts, zoom = 1, size = [1800, 1100], start = true, win, claim = true, shared = {}, props = {}, panes, focused, slot, opened = props.space ? [props.space] : [], history = "off" } = {}) {
   const mod = await loadMod();
   if (current?.root && !current.h.dead.has(current.root)) await S.closeCopy(current.root);
+  // ((CRASH2) The background polls are the window's, shared by its views (polls.js): a world starts with none, as a new
+  // Herdr does, so no copy of a world before (one a check opened and left) shares an ask with this one's.)
+  mod.main.forgetPolls?.();
   const h = S.newHost({ methods: METHODS, commands: COMMANDS, spaces, layoutNames: layouts, zoom, win });
   Date.now = () => globalThis.__cometHost.clock;
   if (panes) h.panes = JSON.parse(JSON.stringify(panes));
