@@ -185,6 +185,9 @@ if (on(2)) {
   const hold = render(keys2, P2, q)["zz.txt"], later = render(keys2, P2, q + 70)["zz.txt"];
   assert(hold && hold.y === place(keys).at.get("zz.txt").y, `a new row after a quiet spell: the kept row waits for it a render (${JSON.stringify(hold)})`);
   assert(later === null || later.y === P2.at.get("zz.txt").y, `then it moves with it (${JSON.stringify(later)})`);
+  // ((MOTION-b) The move drawn is noted: once it's over, no render is asked for.)
+  render(keys2, P2, q + 2000);
+  assert.equal(mv.next(q + 2001), null, "then still: no render asked for");
   pass(`(2) a ripple's waves (ten new folders under src/, 40 ms apart) never hold the list still: the rows below moved ${moved - first} ms after the first came in; rowmove.js drawn only at the waves moves the kept rows at ${movedAt} ms (MOVE_MOST ${RM.MOVE_MOST}), and after a quiet spell a new row is waited for again`);
 }
 
