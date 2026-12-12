@@ -112,6 +112,10 @@ if (on()) {
   assert.equal(S0.follow({ top: 2000 }, viewH, rh, 3700, "f"), false, "within 0.8 s: held");
   assert.equal(S0.due(4400), "f", "held 0.7 s: due");
   assert.equal(S0.due(4701), null, "held over a second: dropped (layout3 follows only the newest touch of the last second)");
+  // (A row's top between 2 and 3 pitches under the scroll's top (one row clear of the pinned root): in view, as layout3's.)
+  const s1 = S0.s;
+  assert.equal(S0.follow({ top: s1 + 60 }, viewH, rh, 5000, "g"), false, "a row's top 60 px under the scroll's top: in view, no scroll");
+  assert.equal(S0.s, s1);
   // (The scroll's spring against layout3's ease, tau 0.16 s: a critically damped spring of SCROLL_SPRING's response.)
   const R = LI.SCROLL_SPRING.response, W = 2 * Math.PI * 1000 / R;
   let most = 0;
