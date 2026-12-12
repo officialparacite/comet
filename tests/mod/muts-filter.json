@@ -35,7 +35,7 @@
   ["G22 an invalid find restored as the filter", "filter.js", "if (pattern(p.find).ok) this.good = p.find;", "this.good = p.find;"],
   ["G24 the settings read before the first next", "main.js", "      if (!this.settingsRead) { this.settingsRead = true; cx.spawn(async cx => this.readSettings(cx)); }\n", ""],
   ["G25 the settings read for any space", "main.js", "    this.asksCore = false;\n    this.startLoop(cx);\n", "    this.asksCore = true;\n    cx.spawn(async cx => this.readSettings(cx));\n    this.startLoop(cx);\n"],
-  ["H1 the field never red", "draw.js", ".border(1).border_color(F.bad ? RED : F.typing || kept ? alpha(FG, 0.55) : FRAME_STROKE)", ".border(1).border_color(F.typing || kept ? alpha(FG, 0.55) : FRAME_STROKE)"],
+  ["H1 the field never red ((M7b) re-aimed to P1's search field: topbar.js findEl)", "topbar.js", "    .border_color(F.bad ? RED : F.typing || kept ? alpha(FG, 0.55) : FRAME_STROKE).bg(F.bad ? alpha(RED, 0.1) : kept ? alpha(FG, 0.12) : CLEAR)", "    .border_color(F.typing || kept ? alpha(FG, 0.55) : FRAME_STROKE).bg(F.bad ? alpha(RED, 0.1) : kept ? alpha(FG, 0.12) : CLEAR)"],
   ["H2 a count for an invalid pattern", "draw.js", "const badge = F.find && !F.bad && F.matches != null", "const badge = F.find && F.matches != null"],
   ["H3 no cursor while typing", "draw.js", "(F.typing ? \"\\u258f\" : \"\")", "\"\""],
   ["H4 ⌘-click ignored on a chip", "draw.js", "act.chip(k, Boolean(e?.modifiers?.platform || e?.modifiers?.control), cx)), cw, id]);", "act.chip(k, false, cx)), cw, id]);"],
