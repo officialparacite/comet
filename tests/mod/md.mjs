@@ -87,7 +87,8 @@ export function* series(seed, o = {}) {
       addDir(e.path.slice(0, e.path.lastIndexOf("/")));
       files.push(c);
     }
-    const alerts = [...ent.values()].filter(e => e.sensitive).map(e => ({ path: e.path, proc: procs[0]?.id ?? null, kind: "write", at }));
+    // (Alerts come and go: one seen drops out of the picture's alerts now and then, an unseen one comes back.)
+    const alerts = [...ent.values()].filter(e => e.sensitive && (o.alertsStay || R() < 0.7)).map(e => ({ path: e.path, proc: procs[0]?.id ?? null, kind: "write", at }));
     yield { comet: 1, kind: "picture", seq: k, run: o.run ?? 7, at, space: { id: o.space ?? "s1", name: "made-up", folder: "/x/made-up", home: "/x", tmp: "/x/T" },
       files, files_left: 0, outside, outside_left: 0, procs: procs.map(p => ({ ...copy(p), files: p.files.map(f => [...f]) })), alerts, unseen: alerts.length, hidden_reads: 0, missed: 0 };
   }
@@ -221,21 +222,27 @@ if (on(2)) {
   const lists = [];
   for (let seed = 1; seed <= 30; seed++) lists.push([`seed ${seed}`, [...series(seed + 100, { pictures: 40, drop: seed % 3 ? 0.03 : 0.2, quiet: seed % 4 ? 0 : 0.3 })]]);
   if (REPLAY) lists.push(["E9b's replay (E10's engine)", REPLAY]);
-  let steps = 0, viaDelta = 0, looked = 0, all = 0;
+  let steps = 0, viaDelta = 0, looked = 0, all = 0, heldSeen = 0, alertsMoved = 0;
   for (const [name, list] of lists) {
     const { whole, ans } = both(list), A = new CH.Book();
+    let prevAlerts = null;
     const HA = new VW.Health(), HC = new VW.Health();
     for (let k = 0; k < whole.length; k++) {
       const where = `${name}, picture ${k} (seq ${whole[k].seq})`;
       const pic = k === 0 ? A.whole(copy(whole[0]), "[]") : A.apply(copy(ans[k]), "[]");
       // (The monitor's options in tree mode: nothing narrows; now and then the pointer or a search makes every entry
       // worth a look (the delta not used then), and a tick setting changes once.)
-      const now = pic.at, o = { now, find: "", kinds: null, count: null, rank: "busiest", pick: null, whole: false, ticks: k > 30 ? { tick_s: 2 } : undefined, places: "fixed", own: true, track: null, point: null };
+      // (Odd series: fast ticks, so boxes die between two pictures while the pointer may hold them.)
+      const fast = Number(name.split(" ")[1]) % 2 === 1, ticks = fast ? { start: 3, feed: 2, tick_s: 0.25 } : k > 30 ? { tick_s: 2 } : undefined;
+      const now = pic.at, o = { now, find: "", kinds: null, count: null, rank: "busiest", pick: null, whole: false, ticks, places: "fixed", own: true, track: null, point: null };
       if (k % 9 === 5) o.find = "cargo";
-      if (k % 7 === 3) o.point = { paths: [pic.files.find(e => e.did)?.path, pic.outside[0]?.path].filter(Boolean) };
+      if (k % 4 === 3 || (fast && k % 2 === 1)) o.point = { paths: [...pic.files.filter(e => e.did).map(e => e.path), ...pic.outside.map(e => e.path)] };
       const fedA = HA.tv?.fed ?? 0;
       const va = TV.treeVisible(pic, { ...o, health: HA }), sa = stateOf(HA, pic), xa = visOf(va);
       const vc = TV.treeVisible(pic, { ...o, health: HC, delta: false }), sc = stateOf(HC, pic), xc = visOf(vc);
+      if (vc.held?.size) heldSeen++;
+      if (k > 0 && [...(pic.alerts ?? [])].length !== (prevAlerts ?? -1)) alertsMoved++;
+      prevAlerts = (pic.alerts ?? []).length;
       assert.deepEqual(xa, xc, `${where}: the same answers`);
       assert.deepEqual({ ...sa, log: sa.log && { ...sa.log, n: 0 } }, { ...sc, log: sc.log && { ...sc.log, n: 0 } }, `${where}: the same Health, records, latest end and change log`);
       const D = CH.deltaOf(pic);
@@ -244,6 +251,7 @@ if (on(2)) {
     }
   }
   assert(viaDelta > steps / 2, `most pictures by the delta (${viaDelta} of ${steps})`);
+  assert(alertsMoved > 0, `(the series reached alerts coming and going, ${alertsMoved}; boxes the pointer holds: ${heldSeen})`);
   pass(`the visible set by the delta = looking at every entry: its answers, Health, records' places and ends, the change log (${lists.length} series, ${steps} pictures, ${viaDelta} by the delta: ${looked} entries changed of ${all})`);
 }
 
