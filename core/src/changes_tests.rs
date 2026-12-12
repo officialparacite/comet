@@ -337,6 +337,114 @@ fn e10b_a_series_nobody_asks_for_is_let_go_and_one_asked_at_its_longest_wait_sta
     assert_eq!(s.e.watched(0).unwrap().series.len(), 1);
 }
 
+// ---------------------------------------------------------------- E10b, item 3
+
+/// A picture line (either kind, `v` or not) with every entry's `v` taken
+/// out, the rest in its order.
+fn without_v(line: &str) -> String {
+    let mut m = parse(line);
+    for key in LISTS {
+        let entries = match m.get_mut(key) {
+            Some(Value::Array(a)) => a.iter_mut().collect::<Vec<_>>(),
+            Some(Value::Object(c)) => c.get_mut("set").and_then(Value::as_array_mut).map(|a| a.iter_mut().collect()).unwrap_or_default(),
+            _ => Vec::new(),
+        };
+        for e in entries {
+            if let Value::Object(o) = e {
+                o.shift_remove("v");
+            }
+        }
+    }
+    serde_json::to_string(&Value::Object(m)).unwrap()
+}
+
+/// An entry's JSON with its `v` taken out, and that `v`.
+fn entry_without_v(json: &str) -> (String, Option<u64>) {
+    let mut o: serde_json::Map<String, Value> = serde_json::from_str(json).unwrap();
+    let v = o.shift_remove("v").and_then(|v| v.as_u64());
+    (serde_json::to_string(&o).unwrap(), v)
+}
+
+/// What a caller holds with every entry's `v` taken out.
+fn held_without_v(h: &Held) -> Held {
+    let lists = [0, 1].map(|l| h.lists[l].iter().map(|(p, j)| (p.clone(), entry_without_v(j).0)).collect());
+    Held { seq: h.seq, fields: h.fields.clone(), lists }
+}
+
+/// A picture `next` builds without --changes, as a caller would hold it
+/// (no `v` in it).
+fn held_of_picture(line: &str) -> Held {
+    let m = parse(line);
+    assert_eq!(m["kind"], "picture");
+    let mut lists = [BTreeMap::new(), BTreeMap::new()];
+    for (l, key) in LISTS.iter().enumerate() {
+        for e in m[*key].as_array().unwrap() {
+            assert!(e.get("v").is_none(), "{e}");
+            assert!(lists[l].insert(e["path"].as_str().unwrap().to_string(), e.to_string()).is_none());
+        }
+    }
+    Held { seq: m["seq"].as_u64().unwrap(), fields: fields_of(&m), lists }
+}
+
+#[test]
+fn e10b_every_answer_of_the_scene_is_the_picture_built_for_its_caller() {
+    // Not the series against itself: at each new seq of the scene at 0.1 s
+    // (no --unfold, and target unfolded), the whole answer, `v` taken out,
+    // is byte for byte the picture `next` builds without --changes at that
+    // moment; each entry's `v` is the seq its sent form last changed,
+    // worked out here from those pictures alone; and the callers holding
+    // the pictures 1, 2, 5 and 20 back apply the changes and get, `v` taken
+    // out, the picture `next --after` builds for each of them (every field,
+    // their places since their own picture too), `set` in its order.
+    let lists: [Vec<String>; 2] = [Vec::new(), vec!["target".to_string()]];
+    let mut held: [Vec<Held>; 2] = [Vec::new(), Vec::new()];
+    // Per series, per list, per path: the sent form (no `v`) and its v.
+    let mut vs: [[BTreeMap<String, (String, u64)>; 2]; 2] = Default::default();
+    let (mut fresh, mut applied, mut changed) = ([0usize; 2], [0usize; 2], [0usize; 2]);
+    the_scene(0.1, &mut |e, space, t| {
+        for (u, unfold) in lists.iter().enumerate() {
+            let w = e.watched(space).unwrap();
+            let new = !w.series.iter().any(|s| s.key == crate::changes::key(unfold) && s.seq() == Some(w.seq));
+            let line = e.changes_line(space, t, unfold, None, None).unwrap();
+            if !new {
+                continue;
+            }
+            fresh[u] += 1;
+            let today = crate::serve::picture_line(&e.picture_after(space, t, unfold, None).unwrap());
+            assert_eq!(without_v(&line), without_v(&today), "{unfold:?} at {t}: the whole answer, v taken out");
+            let cur = whole(&line);
+            for l in 0..2 {
+                let mut next = BTreeMap::new();
+                for (p, j) in &cur.lists[l] {
+                    let (bare, v) = entry_without_v(j);
+                    let v = v.unwrap();
+                    let want = match vs[u][l].get(p) {
+                        Some((was, v)) if *was == bare => *v,
+                        _ => cur.seq,
+                    };
+                    assert_eq!(v, want, "{unfold:?} at seq {}: v of {p}", cur.seq);
+                    changed[u] += usize::from(v == cur.seq && vs[u][l].contains_key(p));
+                    next.insert(p.clone(), (bare, v));
+                }
+                vs[u][l] = next;
+            }
+            for back in [1, 2, 5, 20] {
+                let Some(h) = held[u].len().checked_sub(back).map(|i| &held[u][i]) else { continue };
+                let c = e.changes_line(space, t, unfold, Some(h.seq), None).unwrap();
+                let mine = crate::serve::picture_line(&e.picture_after(space, t, unfold, Some(h.seq)).unwrap());
+                assert_eq!(held_without_v(&apply(h, &c)), held_of_picture(&mine), "{unfold:?} at seq {} after {}", cur.seq, h.seq);
+                in_order(&c, &mine);
+                applied[u] += 1;
+            }
+            held[u].push(cur);
+        }
+    });
+    for u in 0..2 {
+        assert!(fresh[u] > 100 && applied[u] > 400 && changed[u] > 1_000, "{:?}: {} pictures, {} applied, {} entries changed", lists[u], fresh[u], applied[u], changed[u]);
+    }
+    eprintln!("scene: {fresh:?} pictures, {applied:?} answers applied against the pictures built for their callers, {changed:?} entries changed in place");
+}
+
 // ---------------------------------------------------------------- E10, item 3
 
 /// A changes answer applied to `held` (as `apply`) is `cur`, checked
