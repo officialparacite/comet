@@ -937,8 +937,9 @@ export class Monitor {
         this.histTake(pic, base);
       } else if (name === "files") {
         // ((FI, R2F-d) The files Inspector's rows for the staged layout, kept in a copy of the cache the drawn ones are in:
-        // the commit's refresh finds them made.)
-        this.filesCache = cacheCopy(this.filesCache ??= new FilesCache());
+        // the commit's refresh finds them made. ((SPEED-3) A picture taken at once (take(): every stage and the commit in
+        // this turn, nothing drawn between) works on the cache itself: no copy of its 2,500 rows' Map each picture.)
+        this.filesCache = St.copy ? cacheCopy(this.filesCache ??= new FilesCache()) : (this.filesCache ??= new FilesCache());
         if (this.filesPart && this.treeOn()) this.filesDescribe();
       } else if (name === "counts") this.counts();
     });
@@ -4151,11 +4152,31 @@ export class Monitor {
     // ((R2F-c) The touched files comet-core left out of the picture (its budget), for the head's badge.)
     const left = this.treeOn() ? leftOf(this.pic) : null;
     if (!half) return { rows, list: W, half: null, left, glide };
-    const hist = hist0.map(h => ({ ...h, view: this.pathView(h.path, h.space) })), hlist = halfWindow(hist.length, half.hist, halfTopOf(hist, this.histScroll.files, here, h => h.path), true);
+    const hist = this.histViews(hist0), hlist = halfWindow(hist.length, half.hist, halfTopOf(hist, this.histScroll.files, here, h => h.path), true);
     const histTop = i => hlist.pad + i * HALF_STEP, hglide = glideOK(was?.hist, hist, hlist.from, hlist.to, histTop, HALF_STEP - HALF_GAP);
     this.filesGlide.hist = drawnTops(hist, hlist.from, hlist.to, histTop);
     this.histScroll.files = halfAnchor(hist, hlist.top, here, h => h.path);
     return { rows, list: W, half, hist, hlist, left, glide, hglide };
+  }
+  // ((SPEED-3) The history half's rows with their places as the tree writes them (pathView): the same answer for the same
+  // rows (History.rows keeps it while nothing changed), and each row's copy kept while it and the places are the same, so
+  // a picture's describes (the files stage's, the commit's) copy and place none of the 2,000 again. (A row of another
+  // space than the shown one placed each time: its folder may come from the navigation's list.))
+  histViews(rows) {
+    const PL = this.L?.mode === "tree" ? this.L.places : null, sid = this.space?.id ?? null;
+    const key = PL ? `${PL.home}\u0000${PL.tmp}\u0000${PL.F}\u0000${sid}\u0000${(this.L.spaces ?? []).map(s => `${s.id}\u0001${s.folder}`).join("\u0002")}` : "";
+    let M = this.histViewsOf;
+    if (!M || M.key !== key) M = this.histViewsOf = { key, src: null, out: null, by: new WeakMap() };
+    if (M.src === rows) return M.out;
+    const out = new Array(rows.length);
+    for (let i = 0; i < rows.length; i++) {
+      const h = rows[i], mine = h.space == null || h.space === sid;
+      let v = mine ? M.by.get(h) : undefined;
+      if (v === undefined || v.alert !== h.alert || v.space !== h.space) { v = { ...h, view: this.pathView(h.path, h.space) }; if (mine) M.by.set(h, v); }
+      out[i] = v;
+    }
+    M.src = rows; M.out = out;
+    return out;
   }
   // Its rows worked out again and drawn (a row no longer built: its hover ended, GPUI tells no exit for a part gone); the
   // slots drawn again when how bright they are changed. Nothing while not in tree mode (once as it ends).

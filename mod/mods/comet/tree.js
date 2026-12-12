@@ -53,6 +53,8 @@ const KIND_RANK = { read: 0, write: 1, new: 2, create: 3, gone: 4 };
 export const KEPT_MAX = 4000;
 // How many places the kept node tree may hold before it's made afresh (a long session's old paths let go).
 export const NODES_MAX = 60000;
+// ((SPEED-3) The layouts made, numbered: each one's rowOf state, L.lid.)
+let LAYOUT_N = 0;
 
 // ---- sizes (world design px)
 export const ROW_H = 30 * U, ROW_GAP = 6 * U, INDENT = 26 * U, ROOT_GAP = 16 * U;
@@ -762,9 +764,15 @@ export function treeLayout(pic, o = {}) {
   const oldRow = sameSpace && B.row instanceof Map ? B.row : null;
   // ((T2b) rowOf patched with the index: the paths that left let go, the rows whose paths changed (their members array
   // isn't the one before) set again.)
-  const patchOf = Boolean(IX && oldRow && B.rowOf instanceof Map);
+  // ((SPEED-3) Only from the layout the index made last (ix.lay): a staged picture's layout let go (stage.js: begun again
+  // after a relayout, the copy closed) has moved the index on, so the paths that left since B are more than this
+  // layout's; rowOf afresh then.)
+  const patchOf = Boolean(IX && oldRow && B.rowOf instanceof Map && IX.lay === B.lid);
   const rows = [], row = new Map(), rowOf = patchOf ? B.rowOf : new Map(), byPath = new Map();
-  if (patchOf) for (const p of gone) rowOf.delete(p);
+  // ((SPEED-3) What rowOf changed since the layout before's (its state: B.lid): every path let go or set to another row,
+  // so the files Inspector's rows follow it alone (files.js deltaRows); null when rowOf is made afresh.)
+  const rlog = patchOf && B.lid !== undefined ? [] : null;
+  if (patchOf) for (const p of gone) if (rowOf.delete(p) && rlog !== null) rlog.push(p);
   let y = PILLAR_PAD, reused = 0;
   list.forEach((d, i) => {
     if (d.depth === 0 && i > 0) y += ROOT_GAP;
@@ -787,7 +795,7 @@ export function treeLayout(pic, o = {}) {
     } else r = f;
     rows.push(r);
     row.set(r.key, r);
-    if (!sameM) for (const p of r.members) rowOf.set(p, r.key);
+    if (!sameM) { if (rlog === null) for (const p of r.members) rowOf.set(p, r.key); else for (const p of r.members) if (rowOf.get(p) !== r.key) { rowOf.set(p, r.key); rlog.push(p); } }
     if (d.node) for (const it of d.node.items) byPath.set(it.e.path, r);
   });
   const kept = oldRow && reused === rows.length && B.rows.length === rows.length && rows.every((r, i) => B.rows[i] === r);
@@ -815,9 +823,14 @@ export function treeLayout(pic, o = {}) {
     w: px + PILLAR_W, h: H0, cards: [], fields: [], boxes: [], oboxes: [], circles: [], trails: [], order: rowsL,
     more: [], frame: null, band: null, strip: null, tied: false, byTouch: [], auto: new Set(), seq: pic?.seq, at: pic?.at, missing: false,
     where, tries: T, fade: o.fade, now, group, how, kept: mem, busyKeys, spaceId, rowlife: life / 1000, foldto, places: PL, nodes, gen, absOf: ABS, ix,
+    // ((SPEED-3) Its rowOf's state (lid: one per layout) and what changed in it from the layout before's (rowLog: from that
+    // state, the paths, the Map they're in), for files.js deltaRows.)
+    lid: ++LAYOUT_N, rowLog: rlog === null ? null : { from: B.lid, paths: rlog, map: rowOf },
     // (H2's 🧹: the tree's gray rows forgotten; the next layout shows none.)
     clearKept: () => { mem.clear(); },
   };
+  // ((SPEED-3) The layout the index made last: the next one patches rowOf only from it.)
+  if (ix) ix.lay = L.lid;
   return L;
 }
 // ((SPEED-2b) A heap of [end, record] on O (hk, hv): the earliest first.)

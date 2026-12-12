@@ -442,9 +442,16 @@ export class History {
   /** History files of SPACES, newest touch first ({...entry, space}). */
   files(spaces) { return this.rows(spaces, "files", h => h.last); }
   rows(spaces, which, t) {
+    // ((SPEED-3) The same answer while nothing below the lines changed (rev) for the same spaces: its sort isn't redone for
+    // each reader of a picture (the files stage's describe, the commit's, the ticking ages, the 🧹's look).)
+    const key = `${which}\u0000${(spaces ?? []).join("\u0001")}`, M = this.memo ??= new Map(), m = M.get(key);
+    if (m !== undefined && m.rev === this.rev) return m.out;
     const out = [];
     for (const id of spaces ?? []) { const S = this.by.get(id); if (S) for (const h of S[which].values()) out.push(h.space === id ? h : Object.assign(h, { space: id })); }
-    return out.sort((a, b) => t(b) - t(a) || (String(a.id ?? a.path) < String(b.id ?? b.path) ? -1 : 1));
+    out.sort((a, b) => t(b) - t(a) || (String(a.id ?? a.path) < String(b.id ?? b.path) ? -1 : 1));
+    if (M.size >= 16 && m === undefined) M.clear();
+    M.set(key, { rev: this.rev, out });
+    return out;
   }
   /** History process ID (in SPACES), null: none. */
   proc(id, spaces) { for (const s of spaces ?? []) { const h = this.by.get(s)?.procs.get(id); if (h) return h; } return null; }

@@ -165,6 +165,9 @@ export function filesRows(L, pic, o = {}) {
   if (L?.mode !== "tree" || !pic || !Array.isArray(L.rows)) return [];
   const C = o.cache instanceof FilesCache ? o.cache : null, group = o.group === false ? false : true;
   if (C && C.L === L && C.pic === pic && C.group === group && !o.byId) return C.out;
+  // ((SPEED-3) From what changed alone when it can say (deltaRows), else SPEED-2b's quick way, else every row.)
+  const delta = C ? deltaRows(L, pic, C, group, o) : null;
+  if (delta !== null) return delta;
   const quick = C ? quickRows(L, pic, C, group, o) : null;
   if (quick !== null) return quick;
   const byPath = new Map(), byId = o.byId ?? new Map((pic.procs ?? []).map(p => [p.id, p]));
@@ -204,7 +207,7 @@ export function filesRows(L, pic, o = {}) {
     while (i < kept.length) sorted[k++] = kept[i++];
     while (j < made.length) sorted[k++] = made[j++];
   } else sorted = out.sort(filesOrder);
-  if (C) Object.assign(C, { L, pic, group, out: sorted, rows, rowsOwner: C, pk, lix: o.log?.ix ?? null, ln: o.log?.n ?? null, hm: huesOf(pic), ak: alertsKey(pic), recs: sorted.map(r => rows.get(r.path)) });
+  if (C) Object.assign(C, { L, pic, group, out: sorted, rows, rowsOwner: C, pk, lix: o.log?.ix ?? null, ln: o.log?.n ?? null, hm: huesOf(pic), ak: alertsKey(pic), recs: sorted.map(r => rows.get(r.path)), lid: o.byId ? null : stateOf(L) });
   return sorted;
 }
 // ((SPEED-2b) The rows of a layout of T2's index (L.ix: every row's members its live paths, each in one row, rowOf
@@ -215,6 +218,8 @@ export function filesRows(L, pic, o = {}) {
 // own way then.)
 function quickRows(L, pic, C, group, o) {
   const log = o.log ?? null;
+  // ((SPEED-3) After deltaRows (which keeps no records in order): the records in the rows' order again, by path.)
+  if (C.out && !C.recs && C.rows instanceof Map) C.recs = C.out.map(r => C.rows.get(r.path));
   if (!L.ix || !log || log.dup || o.byId || !C.out || !C.recs || C.lix !== log.ix || !(log.n === C.ln + 1 || log.n === C.ln) || C.group !== group) return null;
   const PL = L.places?.abs && L.places?.show ? L.places : null, pk = PL ? `${PL.home}\u0000${PL.tmp}\u0000${PL.F}` : "";
   const hm = huesOf(pic);
@@ -257,8 +262,111 @@ function quickRows(L, pic, C, group, o) {
   while (j < made.length) all[k++] = made[j++];
   const sorted = new Array(all.length);
   for (let q = 0; q < all.length; q++) sorted[q] = all[q].row;
-  Object.assign(C, { L, pic, group, out: sorted, pk, ln: log.n, gen, recs: all, hm });
+  Object.assign(C, { L, pic, group, out: sorted, pk, ln: log.n, gen, recs: all, hm, lid: stateOf(L) });
   return sorted;
+}
+// ((SPEED-3) The rows from what changed alone (a busy picture's 2,500 rows cost 5-16 ms in Herdr's engine each picture
+// when every member was looked at): the layout's rowOf (T2's index's) has every alive row's path with its tree row, and
+// what changed in it since the layout the cache's rows were made for (L.rowLog: tree.js); the visible set's change log
+// names the entries that changed; a row's looks read its entry, the alerts and the colours of the processes its `who`
+// rows name (C.dep: by process id, the paths whose rows read it; never fewer, maybe more). Only the paths one of them
+// names are looked at again (a row kept when it says the same, as filesRows keeps one), and the order is patched: the
+// rows let go taken out, the new ones put in at their places. The same rows as filesRows makes them all; null when it
+// can't say (no index, no log, a gap, a held tree's layout, other places or groups): the other ways then.)
+// (Patches of up to SPLICE_MAX rows are spliced in and out of a copy of the order; more, merged.)
+const SPLICE_MAX = 64;
+// (The layout's rowOf state the rows are made for: none for a held tree's layout (point.js heldTree: its own rowOf).)
+const stateOf = L => L && !L.held && (L.rowLog == null || L.rowLog.map === L.rowOf) ? L.lid ?? null : null;
+// (Every process id entry E's `who` rows name: lastBy's and kindColors' among them.)
+const NO_IDS = Object.freeze([]);
+function idsOf(e) {
+  const who = Array.isArray(e?.who) ? e.who : null;
+  if (!who || !who.length) return NO_IDS;
+  const ids = [];
+  for (const w of who) if (Array.isArray(w) && !ids.includes(w[0])) ids.push(w[0]);
+  return ids;
+}
+const colorsOf = pic => { const m = new Map(); for (const p of pic?.procs ?? []) m.set(p.id, procColor(p)); return m; };
+const alertSet = pic => new Set((pic?.alerts ?? []).map(a => a?.path).filter(p => typeof p === "string"));
+// (C.dep for C's rows as they are, with the colours and alerts of the picture they were made for.)
+function depMake(C) {
+  const dep = new Map();
+  for (const [p, x] of C.rows) for (const id of idsOf(x.e)) { const s = dep.get(id); if (s) s.add(p); else dep.set(id, new Set([p])); }
+  Object.assign(C, { dep, depN: C.rows.size, depOut: C.out, hc: colorsOf(C.pic), al: alertSet(C.pic) });
+}
+// (Path P's row now reads entry E: its ids added (the Sets are shared with the cache this one was copied from: one that
+// names a path more is harmless there; made afresh once they hold far more than the rows).)
+function depAdd(C, p, e) {
+  for (const id of idsOf(e)) { const s = C.dep.get(id); if (s) { if (!s.has(p)) { s.add(p); C.depN++; } } else { C.dep.set(id, new Set([p])); C.depN++; } }
+}
+// (The place of row X in ROWS (filesOrder's): the first not before it.)
+function placeIn(rows, x) {
+  let lo = 0, hi = rows.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (filesOrder(rows[mid], x) < 0) lo = mid + 1; else hi = mid; }
+  return lo;
+}
+// (ROWS in order with the rows GONE taken out and MADE put in: ROWS itself when neither has any.)
+function patchOrder(rows, gone, made) {
+  if (!gone.length && !made.length) return rows;
+  made.sort(filesOrder);
+  if (gone.length + made.length <= SPLICE_MAX) {
+    const a = rows.slice();
+    for (const r of gone) { let i = placeIn(a, r); if (a[i] !== r) i = a.indexOf(r); if (i >= 0) a.splice(i, 1); }
+    for (const r of made) a.splice(placeIn(a, r), 0, r);
+    return a;
+  }
+  const drop = new Set(gone), a = new Array(rows.length + made.length);
+  let i = 0, j = 0, k = 0;
+  while (i < rows.length) {
+    const r = rows[i];
+    if (drop.has(r)) { i++; continue; }
+    if (j < made.length && filesOrder(made[j], r) < 0) a[k++] = made[j++]; else { a[k++] = r; i++; }
+  }
+  while (j < made.length) a[k++] = made[j++];
+  a.length = k;
+  return a;
+}
+function deltaRows(L, pic, C, group, o) {
+  const log = o.log ?? null, R = L.rowLog;
+  if (!L.ix || L.held || !R || R.map !== L.rowOf || !log || log.dup || o.byId || !C.out || C.lid == null || C.lid !== R.from || C.lix !== log.ix
+    || !(log.n === C.ln + 1 || log.n === C.ln) || C.group !== group || !(C.rows instanceof Map)) return null;
+  const PL = L.places?.abs && L.places?.show ? L.places : null, pk = PL ? `${PL.home}\u0000${PL.tmp}\u0000${PL.F}` : "";
+  if (C.pk !== pk) return null;
+  if (!C.dep || C.depOut !== C.out || C.depN > 4 * C.rows.size + 1000) depMake(C);
+  // (Its own Map of the rows (a copy of the cache shares it: SPEED-2a's stages); the records are never changed.)
+  if (C.rowsOwner !== C) { C.rows = new Map(C.rows); C.rowsOwner = C; }
+  const T = log.recs, rows = C.rows, rowOf = L.rowOf, hc = colorsOf(pic), alerts = alertSet(pic), look = new Set(), todo = [];
+  const want = p => { if (!look.has(p)) { look.add(p); todo.push(p); } };
+  const by = id => { const s = C.dep.get(id); if (s) for (const p of s) want(p); };
+  if (log.n !== C.ln) for (const t of log.changed) want(t.p);
+  for (const p of R.paths) want(p);
+  for (const [id, c] of hc) if (C.hc.get(id) !== c || !C.hc.has(id)) by(id);
+  for (const id of C.hc.keys()) if (!hc.has(id)) by(id);
+  for (const p of alerts) if (!C.al.has(p)) want(p);
+  for (const p of C.al) if (!alerts.has(p)) want(p);
+  const gone = [], made = [];
+  let byId = null;
+  for (const p of todo) {
+    const w = rows.get(p), key = rowOf.get(p), t = key === undefined ? undefined : T.get(p);
+    // (Not on the map, or a plain folder (no record), or no row by the rows' rule: none.)
+    if (t === undefined || noRow(t.e, p, alerts)) { if (w !== undefined) { rows.delete(p); gone.push(w.row); } continue; }
+    const e = t.e;
+    byId ??= new Map((pic.procs ?? []).map(x => [x.id, x]));
+    const { sens, alert, color, kc } = looksOf(e, p, alerts, byId);
+    if (w !== undefined && w.row.key === key && w.row.alert === alert && w.row.color === color && sameKc(w.row.kc, kc) && sameEntry(w.e, e)) continue;
+    // (A path's words are its place's alone: a row made again keeps them (the same places and grouping: C.pk, C.group).)
+    let view, name;
+    if (w !== undefined) { view = w.row.view; name = w.row.name; }
+    else { view = PL ? PL.show(PL.abs(p)) : p; name = shown(view); if (group) name = shortDigits(name); }
+    const row = { path: p, view, key, name, sens, alert, last: lastOf(e), kinds: kindsOf(e), kc, color };
+    rows.set(p, { row, e });
+    depAdd(C, p, e);
+    if (w !== undefined) gone.push(w.row);
+    made.push(row);
+  }
+  const out = patchOrder(C.out, gone, made);
+  Object.assign(C, { L, pic, group, out, pk, ln: log.n, lix: log.ix, lid: stateOf(L), recs: null, hm: huesOf(pic), ak: alertsKey(pic), hc, al: alerts, depOut: out });
+  return out;
 }
 // ((SPEED-2b, for SPEED-2a's stages) A space's first rows (no layout before: every row made, 37-61 ms in Herdr's engine
 // with 3,500 files) over several turns: each filesWarm call makes the rows of the next MAX members of layout L (T2's index's,
@@ -268,7 +376,7 @@ export function filesWarm(L, pic, C, o = {}) {
   const log = o.log ?? null, group = o.group === false ? false : true, max = o.max ?? 600;
   if (L?.mode !== "tree" || !L.ix || !Array.isArray(L.rows) || !log || log.dup || !(C instanceof FilesCache) || C.L === L) return true;
   const PL = L.places?.abs && L.places?.show ? L.places : null, pk = PL ? `${PL.home}\u0000${PL.tmp}\u0000${PL.F}` : "";
-  if (C.wL !== L || C.lix !== log.ix || C.ln !== log.n) Object.assign(C, { L: null, pic: null, rows: new Map(), rowsOwner: C, out: [], recs: [], lix: log.ix, ln: log.n, hm: huesOf(pic), ak: alertsKey(pic), pk, group, gen: 0, wL: L, wr: 0, wm: 0 });
+  if (C.wL !== L || C.lix !== log.ix || C.ln !== log.n) Object.assign(C, { L: null, pic: null, rows: new Map(), rowsOwner: C, out: [], recs: [], lix: log.ix, ln: log.n, hm: huesOf(pic), ak: alertsKey(pic), pk, group, gen: 0, wL: L, wr: 0, wm: 0, lid: null });
   if (C.rowsOwner !== C) { C.rows = new Map(C.rows); C.rowsOwner = C; }
   const T = log.recs, rows = C.rows, made = [], alerts = new Set((pic.alerts ?? []).map(a => a?.path).filter(x => typeof x === "string")), byId = new Map((pic.procs ?? []).map(x => [x.id, x]));
   let ri = C.wr, mi = C.wm;

@@ -1,0 +1,151 @@
+// Part SPEED-3 (round 2, Dec 12 2026): a busy picture's work from what changed, so it's really fast; behaviour and looks
+// exactly as they were (each section compares the delta's way with the whole way, picture by picture).
+//   1. the files Inspector's rows from what changed (files.js deltaRows, tree.js's L.rowLog): the rows filesRows makes
+//      afresh, layout by layout, over made-up series (processes coming, going and recoloured, programs outside, alerts
+//      coming and going on any file, deletions, sensitive files, a busy folder, entries leaving, the same picture laid
+//      out again later, gaps in the log, the stages' copies of the cache kept or let go, a held tree's layout now and
+//      then), given whole and as changes (changes.js's Book, the fake engine's E10 rules), and E10's replay as changes.
+// Run: node tests/mod/s3.mjs [SECTIONS] (e.g. 1,2); COMET_S3_REPLAY=<comet-core replay --every 0.25 output> adds E10's
+// replay (/tmp/s3/e10-replay.jsonl when it's there); COMET_MOD=<a mod folder>: the planted bugs' copy (muts-s3.json).
+process.env.TZ = "UTC";
+import assert from "node:assert/strict";
+import { readFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { changesSeries } from "./fakecore.mjs";
+import * as H from "./harness.mjs";
+
+const here = fileURLToPath(new URL(".", import.meta.url));
+await H.loadMod();
+const TR = await import(H.modFile("tree")), TV = await import(H.modFile("treevis")), VW = await import(H.modFile("view"));
+const FR = await import(H.modFile("files")), CH = await import(H.modFile("changes")), ST = await import(H.modFile("stage")), PT = await import(H.modFile("point"));
+let passed = 0;
+const pass = what => { passed++; console.log(`PASS: ${what}`); };
+const only = process.argv[2] ? new Set(process.argv[2].split(",").map(Number)) : null;
+const on = n => !only || only.has(n);
+const copy = x => JSON.parse(JSON.stringify(x));
+function rng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
+const pick = (R, a) => a[Math.floor(R() * a.length)];
+const KINDS = ["read", "write", "new"];
+// (The visible set as the monitor asks for it in tree mode.)
+const FILTERS = now => ({ now, find: "", ids: undefined, kinds: null, count: null, rank: "busiest", pick: null, whole: false, ticks: undefined, places: "fixed", own: true, track: null, point: null });
+
+// A made-up busy build, every STEP ms (whole pictures as an engine sends them: plain folders before their files, an
+// engine's folded folder before what's in it): NP paths in the space (a deep target/debug/deps of BIG files that folds
+// busy in the tree, chains src/a/b/c), ~/ and $TMPDIR/ and /etc outside; processes start, end and leave the picture, each
+// with a hue that now and then changes (a programs outside the space: outside, gray), several of them touching one file
+// (its kinds' colours); files deleted, turned sensitive, left out of a picture now and then; alerts on sensitive files and
+// on any other now and then, coming and going.
+export function* buildSeries(seed, o = {}) {
+  const R = rng(seed), NP = o.paths ?? 120, BIG = o.big ?? 70, step = o.step ?? 250, n = o.pictures ?? 40;
+  const dirs = ["src", "src/a/b/c", "docs", "target/debug", "tests/it"];
+  const paths = [
+    ...Array.from({ length: BIG }, (_, i) => `target/debug/deps/lib${i}.rlib`),
+    ...Array.from({ length: NP }, (_, i) => i % 9 === 8 ? `~/.cargo/registry/c${i % 3}/f${i}.rs` : i % 9 === 7 ? `$TMPDIR/rift-${i % 4}/f${i}.o` : i % 23 === 5 ? `/etc/f${i}.conf` : `${dirs[i % dirs.length]}/f${i}.${i % 3 ? "rs" : "o"}`),
+  ];
+  const ent = new Map(), procs = [];
+  let at = 1_000_000, pid = 0;
+  const hue = () => `#${Math.floor(R() * 0xffffff).toString(16).padStart(6, "0")}`;
+  for (let k = 1; k <= n; k++) {
+    at += step;
+    const quiet = o.quiet && R() < o.quiet;
+    if (!quiet && (R() < 0.35 || !procs.length)) procs.push({ id: `p${++pid}@1`, name: pick(R, ["cargo", "rustc", "rg", "kiro", "zsh"]), running: true, files: [], started: at, parent: null, terminal: "t1", hue: hue(), outside: R() < 0.1 });
+    if (!quiet) for (const pr of procs) { if (pr.running && R() < 0.1) { pr.running = false; pr.ended = at - Math.floor(R() * step); } if (R() < (o.recolour ?? 0.04)) pr.hue = hue(); if (R() < 0.02) delete pr.hue; }
+    if (!quiet) for (let i = procs.length - 1; i >= 0; i--) if (!procs[i].running && R() < 0.12) procs.splice(i, 1);
+    if (!procs.length) procs.push({ id: `p${++pid}@1`, name: "sh", running: true, files: [], started: at, parent: null, terminal: "t1", hue: hue() });
+    const touches = quiet ? 0 : Math.floor(R() * (o.burst ?? 40));
+    for (let t = 0; t < touches; t++) {
+      const p = R() < 0.4 ? paths[Math.floor(R() * BIG)] : pick(R, paths), pr = pick(R, procs), did = pick(R, KINDS), w = at - Math.floor(R() * step);
+      const e = ent.get(p) ?? { path: p, who: [] };
+      e.last = Math.max(e.last ?? -Infinity, w); e.did = did; delete e.gone;
+      const row = e.who.find(x => x[0] === pr.id && x[1] === did);
+      if (row) { row[2]++; row[3] = Math.max(row[3], w); } else e.who.push([pr.id, did, 1, w]);
+      e.who.sort((a, b) => b[3] - a[3]); e.who.length = Math.min(e.who.length, 4);
+      if (R() < 0.04) e.gone = w;
+      if (R() < 0.015 && !p.startsWith("$")) e.sensitive = true;
+      ent.set(p, e);
+      const f = pr.files.find(x => x[0] === p);
+      if (f) f[2] = w; else pr.files.push([p, 1, w]);
+      if (pr.files.length > 30) pr.files.shift();
+    }
+    // (A touch time moved alone now and then (the engine's lines a little out of order), a kind changed without a touch.)
+    if (o.marks && !quiet) for (const e of ent.values()) if (R() < 0.03 && e.who.length) { const w = pick(R, e.who); if (R() < 0.5) w[1] = pick(R, KINDS); else w[3] = Math.min(e.last, w[3] + 1); }
+    const shown = [...ent.values()].filter(e => !(typeof e.gone === "number" && at - e.gone > 10000) && (quiet || R() > (o.drop ?? 0.03)));
+    const files = [], outside = [], seen = new Set();
+    const addDir = d => { if (seen.has(d)) return; const up = d.includes("/") ? d.slice(0, d.lastIndexOf("/")) : null; if (up) addDir(up); seen.add(d); files.push({ path: d, folder: true }); };
+    for (const e of shown.sort((a, b) => a.path < b.path ? -1 : 1)) {
+      const c = copy(e);
+      if (/^(~|\$TMPDIR|\/)/.test(e.path)) { outside.push(c); continue; }
+      addDir(e.path.slice(0, e.path.lastIndexOf("/")));
+      files.push(c);
+    }
+    const alerts = [...ent.values()].filter(e => e.sensitive && (o.alertsStay || R() < 0.7)).map(e => ({ path: e.path, proc: procs[0]?.id ?? null, kind: "write", at }));
+    if (!quiet && R() < (o.alertAny ?? 0.25) && ent.size) alerts.push({ path: pick(R, [...ent.keys()]), proc: procs[0]?.id ?? null, kind: "read", at });
+    yield { comet: 1, kind: "picture", seq: k, run: o.run ?? 7, at, space: { id: o.space ?? "s1", name: "made-up", folder: "/x/made-up", home: "/x", tmp: "/x/T" },
+      files, files_left: 0, outside, outside_left: 0, procs: procs.map(p => ({ ...copy(p), files: p.files.map(f => [...f]) })), alerts, unseen: alerts.length, hidden_reads: 0, missed: 0 };
+  }
+}
+// The series as the loop takes it: whole pictures, or (CHANGES) the first whole and each next one the changes against
+// the one before (the fake engine's E10 rules), through changes.js's Book: the pictures the mod takes, with their delta.
+export function asTaken(list, changes) {
+  const X = changesSeries([Infinity, Infinity]), B = new CH.Book(), out = [];
+  let was = null;
+  for (const p of list) {
+    const b = X.build(copy(p));
+    const pic = changes && was !== null ? B.apply(X.changes(was, b.seq), "[]") : B.whole({ comet: 1, kind: "picture", ...copy(b) }, "[]");
+    assert(pic, `(the Book took picture ${b.seq}: ${B.why})`);
+    out.push(pic);
+    was = b.seq;
+  }
+  return out;
+}
+// E10's replay (comet-core replay --every 0.25 lines, one picture per seq), when given.
+const REPLAY_AT = process.env.COMET_S3_REPLAY ?? "/tmp/s3/e10-replay.jsonl";
+export const REPLAY = existsSync(REPLAY_AT) ? (() => { const seen = new Set(); return readFileSync(REPLAY_AT, "utf8").split("\n").filter(Boolean).map(l => JSON.parse(l)).filter(p => !seen.has(p.seq) && seen.add(p.seq)); })() : null;
+
+// ---- 1. the files Inspector's rows from what changed: those filesRows makes afresh ---------------------------------
+// (Whether filesRows' last answer for cache C came from what changed alone (deltaRows keeps no records in order).)
+const viaDelta = C => C.recs === null && C.depOut === C.out && C.dep instanceof Map;
+if (on(1)) {
+  let n = 0, nd = 0, held = 0, copies = 0;
+  const chain = (pics, o = {}) => {
+    const Hh = new VW.Health(), R = rng(o.seed ?? 5);
+    let C = new FR.FilesCache(), before = null, group = true;
+    for (const pic of pics) {
+      const V = TV.treeVisible(pic, { ...FILTERS(pic.at), health: Hh }), log = TV.logOf(pic);
+      // (The same picture laid out again later now and then: a relayout (a life's end).)
+      for (const now of R() < 0.2 ? [pic.at, pic.at + 600, pic.at + 9500] : [pic.at]) {
+        if (o.groups && R() < 0.05) group = !group;
+        // (SPEED-2a's stages: a staged picture's tree from a copy of the layout before (stage.js beforeOf), its rows in a
+        // copy of the cache (cacheCopy), the copy taken (the commit) or let go (another picture came first).)
+        const staged = o.copies && R() < 0.3, B = staged ? ST.beforeOf(before) : before;
+        const L = TR.treeLayout(pic, { now, rowlife: 10, foldto: 1, width: 1200, before: B, visible: V, log, group });
+        const lg = o.gaps && R() < 0.1 ? null : log, D = staged ? ST.cacheCopy(C) : C;
+        const a = FR.filesRows(L, pic, { cache: D, log: lg, group }), b = FR.filesRows(L, pic, { group });
+        assert.deepEqual(a, b, `${o.name} picture ${pic.seq} at +${now - pic.at}${staged ? " (staged)" : ""}: the rows from what changed are those made afresh`);
+        assert.equal(FR.filesRows(L, pic, { cache: D, log: lg, group }), a, `${o.name} picture ${pic.seq}: the same layout again, the rows made for it`);
+        if (viaDelta(D)) nd++;
+        n++;
+        if (staged) { copies++; if (R() < 0.3) continue; C = D; }
+        before = L;
+        // (The pointer on the tree now and then: the layout as the hold shows it (point.js heldTree, its own rowOf), its
+        // rows made in the same cache; the next layout is the tree's own again.)
+        if (o.holds && R() < 0.15) {
+          const Hd = PT.treeHold(L, "k"), Lh = PT.heldTree(Hd, L);
+          assert.deepEqual(FR.filesRows(Lh, pic, { cache: C, log, group }), FR.filesRows(Lh, pic, { group }), `${o.name} picture ${pic.seq}: a held tree's rows`);
+          held++;
+        }
+      }
+    }
+  };
+  for (let s = 1; s <= 8; s++) for (const changes of [false, true]) {
+    const list = [...buildSeries(s + 300, { pictures: 40, marks: s % 2 === 0, big: s % 3 === 0 ? 120 : 70, recolour: s === 4 ? 0.3 : undefined, alertAny: s === 5 ? 0.8 : undefined, quiet: s === 6 ? 0.3 : undefined })];
+    chain(asTaken(list, changes), { name: `seed ${s}${changes ? " (changes)" : ""}`, seed: s, gaps: s > 6, copies: s % 2 === 1, holds: s % 4 === 3, groups: s === 2 });
+  }
+  if (REPLAY) chain(asTaken(REPLAY, true), { name: "E10's replay (changes)", seed: 31, copies: true });
+  assert(nd > n * 0.6, `(most from what changed: ${nd} of ${n})`);
+  pass(`1: the files Inspector's rows from what changed are those made afresh (${n} layouts, ${nd} from what changed, ${copies} staged copies, ${held} held trees; processes coming, going and recoloured, alerts coming and going, gaps, groups switched, pictures whole and as changes${REPLAY ? ", E10's replay" : ""})`);
+}
+
+
+console.log(`s3: ${passed} passed`);
