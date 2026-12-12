@@ -20,7 +20,7 @@ const herdrSpace = (id, name, folder) => ({ id, index: 1, name, named: true, fol
   tabs: [{ id: `tab-${id}`, index: 1, name: "1", active: true }] });
 const SP = herdrSpace("sp", "sp", SPF);
 const proc = (id, name, files, o = {}) => ({ id, name, argv: [name, ...(o.args ?? [])], parent: o.parent ?? null, running: o.running ?? true, started: o.started ?? T0 - 5000,
-  ended: o.ended ?? null, count: o.count ?? 1, at: files.at(-1)?.[2] ?? null, files: files.map(f => [f[0], 1, f[2]]),
+  ended: o.ended ?? null, count: o.count ?? 1, at: files.at(-1)?.[0] ?? null, files: files.map(f => [f[0], 1, f[2]]),
   places: files.map(f => [f[0], f[1], f[2]]), terminal: o.terminal ?? "t9", pid: o.pid ?? 100 });
 const file = (path, who) => ({ path, did: who.at(-1)[1], last: Math.max(...who.map(w => w[3])), score: 1, who });
 const picOf = (seq, at, procs, files, outside = []) => ({ comet: 1, kind: "picture", seq, at, space: { id: "sp", name: "sp", folder: SPF, home: HOME, tmp: TMP, always: false, open: true },
@@ -213,4 +213,42 @@ if (on()) {
     noErrors(w);
   }
   pass("(item 74) at 1,800, 1,440 and 640 px the heads of three comets sharing /'s input sit at the video's place on their own cables (HEAD_U; narrow HEAD_U_NARROW) and meet in one where the cables merge, before /'s input");
+}
+
+// ---- 5. (item 86) a process row as the video's: its name in its colour, the run time dim in a column of its own, then
+// ---- its current file; a ×N count kept whole (the name cut, not the count); no time right after the name -------------
+if (on()) {
+  const D = await import(modFile("draw"));
+  // (procCols: tight rooms keep the count.)
+  for (const [name, count, depth, inner] of [["rustc", 54, 2, 260], ["build-script-build-with-a-long-name", 3, 1, 240], ["rustc", 54, 2, 200], ["cargo", 1, 1, 220]]) {
+    const C = D.procCols({ name, count, depth, file: "target/debug/deps/libicu_segmenter-ae6e.d", time: "0:07" }, inner, { video: true });
+    const tail = count > 1 ? ` \u00d7${count}` : "";
+    assert(C.name.endsWith(tail) && (C.name === `${name}${tail}` || C.name.includes("\u2026")), `${name}${tail} in ${inner} px: the count whole, the name cut if anything (${C.name})`);
+    assert(C.fileW === D.PROC_FILE_W && C.file.length <= "target/debug/deps/libicu_segmenter-ae6e.d".length, `(${name}: the file in its column, ${C.file})`);
+  }
+  // (Drawn: kiro › cargo › rustc ×54 at medium, the process column.)
+  const at = 1796731733998 + 400;
+  const k = proc("k1", "kiro", [["src/m00.rs", "read", at - 900]], { pid: 101 }), c = proc("c1", "cargo", [["src/m01.rs", "read", at - 500]], { parent: "k1", pid: 102 });
+  const r = proc("r1", "rustc", [["src/m02.rs", "write", at - 200]], { parent: "c1", pid: 103, count: 54 });
+  const pic = picOf(1, at, [k, c, r], [file("src/m00.rs", [["k1", "read", 1, at - 900]]), file("src/m01.rs", [["c1", "read", 1, at - 500]]), file("src/m02.rs", [["r1", "write", 1, at - 200]])]);
+  for (const size of [[1440, 900], [1800, 1100]]) {
+    main.forgetHistories?.();
+    const w = await world({ spaces: [SP], pics: [pic], history: 300, size, shared: { "comet.safety": false } }), m = w.monitor();
+    await w.frame(5); await steps(w, 800);
+    const rows = w.ids(x => x.startsWith("insp-proc:"));
+    assert(rows.length >= 3, `${size[0]} px: (the three process rows: ${rows})`);
+    const rr = rows.find(x => x === "insp-proc:r1");
+    const rt = rr ? text(w.byId(rr)) : "";
+    assert(/^r[a-z]*(\u2026)? \u00d754/.test(rt), `${size[0]} px: rustc's row keeps its count whole, the name cut first if anything (${rt})`);
+    if (size[0] >= 1800) assert(rt.startsWith("rustc \u00d754"), `${size[0]} px: whole where the column has the room (${rt})`);
+    for (const id of rows) {
+      const row = w.byId(id), kids = (row.kidsResolved ?? row.kids).filter(x => x && typeof x === "object"), pid = id.slice(10), time = w.byId(`insp-time:${pid}`);
+      assert(time && kids[1] === time, `${size[0]} px: ${pid}: the time its row's second part, in a column of its own`);
+      assert(opv(time, "min_w") === D.PROC_TIME_W && opv(time, "text_color") === mod.look.DIM, `${size[0]} px: ${pid}: the time dim, ${D.PROC_TIME_W} px wide at least (${opv(time, "text_color")}, ${opv(time, "min_w")})`);
+      assert(opv(kids[0], "flex_1") !== undefined || kids[0].ops.some(o => o[0] === "flex_1"), `${size[0]} px: ${pid}: the name takes the room left`);
+      assert(opv(kids[2], "w") === D.PROC_FILE_W && !kids.some(x => x.kind === "svg"), `${size[0]} px: ${pid}: the file in its ${D.PROC_FILE_W} px column, no kind icon (as the video)`);
+    }
+    noErrors(w);
+  }
+  pass("(item 86) process rows as the video's: the name in its colour (a ×N count kept whole, the name cut first), the run time dim in its own column where the video's starts, the current file in the column after it, no kind icon; at 1,440 and 1,800 px");
 }

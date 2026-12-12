@@ -948,8 +948,26 @@ function listRow(id, act, it, kids) {
 // when it fits, else (O.mid, tree mode) cut in the middle keeping its start and end (screen.js cutMiddle; video 35 at 10 s and 36 at 5.5 s:
 // `err.rs`, `invoke…estamp`, `regex_…rcgu.o`). INNER: the row's room. {indent, name, file, nameW (the name's most), fileW}.
 export const PROC_ROUND = 1;
+// ((FIXF-2, item 86; video 35 at 11 s, real_view3.py proc_list) Tree mode's columns as the video's: the run time dim in a
+// column of its own, its left edge where the video's (tcol, 146 px before the panel's right edge: our row ends 34 px before
+// it, so 112 px before the row's end: the file's PROC_FILE_W, a gap, the time's PROC_TIME_W box, a gap); the current file
+// from the video's fcol (104 px before the panel's edge) to the row's end, cut in the middle; no kind icon; the name the
+// room left, cut before its ×N count, never through it (VR6: `rustc ×54` read `rustc …`, the time right after the name).
+export const PROC_TIME_W = 32, PROC_FILE_W = 70;
+// A process's label in ROOM px at SIZE: its name and its " ×N" count whole when they fit, else the name cut at its end
+// with "…" and the count kept.
+export const nameCount = (name, count, size, room) => {
+  const tail = (count ?? 1) > 1 ? ` \u00d7${num(count)}` : "", full = `${name}${tail}`;
+  if (textW(full, size) <= room) return full;
+  return `${fit(String(name), size, Math.max(textW("x\u2026", size), room - textW(tail, size)))}${tail}`;
+};
 export function procCols(p, inner, o = {}) {
   const indent = (Number(p?.depth) || 0) * LIST_INDENT, label = String(p?.name ?? "") + ((p?.count ?? 1) > 1 ? ` \u00d7${num(p.count)}` : "");
+  if (o.video) {
+    const gaps = 2 + (o.stop ? 1 : 0), room = inner - indent - 12 * U - PROC_TIME_W - PROC_FILE_W - gaps * 8 * U - (o.stop ? MAC_X : 0) - PROC_ROUND;
+    const nameW = Math.max(textW("x\u2026", INSP_NAME), room);
+    return { indent, name: nameCount(String(p?.name ?? ""), p?.count ?? 1, INSP_NAME, nameW), file: !p?.file ? "" : cutMiddle(String(p.file), INSP_SMALL, PROC_FILE_W - PROC_ROUND), nameW, fileW: PROC_FILE_W, video: true };
+  }
   const timeW = textW(String(p?.time ?? ""), INSP_SMALL), fileMin = textW("\u2026", INSP_SMALL);
   const gaps = 3 + (o.port ? 1 : 0) + (o.stop ? 1 : 0), fixed = indent + 12 * U + timeW + INSP_ICON + gaps * 8 * U + (o.port ? 12 * U : 0) + (o.stop ? MAC_X : 0);
   const nameW = Math.max(textW("x\u2026", INSP_NAME), Math.min(Math.max(40 * U, inner * 0.4 - indent), inner - fixed - fileMin)), name = fit(label, INSP_NAME, nameW);
@@ -967,8 +985,20 @@ function cometRow(p, act, inner, right = false, o = {}) {
   const stop = o.stop && o.stop.id === String(p.id) ? o.stop : null;
   // ((P3) The file's room is what the row really leaves it (procCols): `err.rs` whole where it fits, a long one cut in
   // the middle to that room, not cut to its first letters while the name's 40% stood empty.)
-  const C = procCols(p, inner, { port: !o.tree, stop: Boolean(stop), mid: Boolean(o.tree) });
+  const C = procCols(p, inner, { port: !o.tree, stop: Boolean(stop), mid: Boolean(o.tree), video: Boolean(o.tree) });
   const port = dotOf(p.dim ? DIM : p.color, live, 6 * U).id(`insp-port:${p.id}`);
+  // ((FIXF-2, item 86) Tree mode: the video's columns (procCols video): the name, the time dim in its own column, the file.)
+  if (o.tree) {
+    const file = div().flex_none().w(PROC_FILE_W).whitespace_nowrap().overflow_hidden().text_size(INSP_SMALL).text_color(live ? MUTED : DIM).child(C.file);
+    return h_flex().id(id).h(LIST_ROW).flex_none().w_full().items_center().gap(8 * U).rounded(6 * U).pl(6 * U + C.indent).pr(6 * U).hover(st => st.bg(RAISED))
+      .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((e, cx) => act.pick(it, cx, e))
+      .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_NAME).text_color(p.dim ? DIM : p.color ? (p.running ? p.color : mix(MUTED, p.color, 0.5)) : p.running ? FG : MUTED).child(C.name))
+      .child(div().id(`insp-time:${p.id}`).flex_none().min_w(PROC_TIME_W).whitespace_nowrap().text_size(INSP_SMALL).text_color(DIM).child(p.time))
+      // ((F3) Its current file, a place: resting the pointer on it shows it on the map, main.js placeHover.)
+      .child(p.file && p.path ? file.id(`insp-procfile:${p.id}`).on_hover((on, cx) => act.hover({ id: `insp-procfile:${p.id}`, kind: "place", path: p.path, pid: p.id }, 3, on, cx)) : file)
+      .when(Boolean(stop), el => el.child(macStopX(p.id, stop.terminal, act)))
+      .when(typeof o.fade === "function", el => el.opacity(Math.max(0, Math.min(1, o.fade("proc", String(p.id))))).transition("opacity", POINT_FADE));
+  }
   return h_flex().id(id).h(LIST_ROW).flex_none().w_full().items_center().gap(8 * U).rounded(6 * U).pl(6 * U + C.indent).pr(6 * U).hover(st => st.bg(RAISED))
     .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((e, cx) => act.pick(it, cx, e))
     .when(!right && !o.tree, el => el.child(port))
