@@ -407,7 +407,7 @@ export function listMeters(L, G, P, ui = {}) {
     let p = p0 ?? P.at.get(r.key);
     // ((MOTION, item 2) The rows with no meter, or out of what's built, left before their motion is asked: as listRows.)
     if (!p || r.key === pin || r.busy || !(r.meter > 0) || r.gray) continue;
-    if (p0 && !near(mv.posAt(lv.key, now) ?? lv.y, lv.way ?? lv.y)) continue;
+    if (p0 && !near(mv.posAt(lv.key, now) ?? lv.y, lv.way ?? lv.y) && !mv.shown.has(lv.key) && !mv.shownBefore.has(lv.key)) continue;
     if (B && !p0 && (p.top + G.rowH < B.y0 || p.top > B.y1)) {
       if (!mv?.active(now)) continue;
       const e = mv.enter.get(r.key);

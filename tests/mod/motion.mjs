@@ -234,7 +234,7 @@ async function watch(w, change, ms = 1400, step = 8, before = null, look = null)
   const A = m.L;
   M.see([...rowEls(w), ...meterEls(w)], w.h.clock, true);
   const L = new L3(m.list.places(), m.L.rows, pin), t0 = w.h.clock;
-  let moved = mv.movedAt, was = new Map(), wasSeen = new Map();
+  let moved = mv.movedAt, was = new Map(), wasSeen = new Map(), meterOf = new Map(meterEls(w).map(n => [rowIdOfMeter(S.idOf(n)), S.idOf(n)]));
   change();
   if (before) await before(w);
   for (let t = 0; t <= ms; t += step) {
@@ -264,6 +264,10 @@ async function watch(w, change, ms = 1400, step = 8, before = null, look = null)
       for (const [id, o] of wasSeen) if (!inB.has(id) && o - (os.get(id) ?? 0) > 0.5) bad.push(`${t} ms: pop: ${keyOf(id)} goes at once (${o.toFixed(2)} -> ${(os.get(id) ?? 0).toFixed(2)})`);
     }
     was = os; wasSeen = new Map(R.filter(seen).map(r => [r.id, r.o]));
+    // (A row going keeps its meter's element (it fades and goes into its folder with it): the same id while it shows.)
+    const mNow = new Map(MS.map(x => [rowIdOfMeter(x.id), x.id]));
+    for (const r of R) if (!inB.has(r.id) && r.o > 0.3 && meterOf.has(r.id) && mNow.get(r.id) !== meterOf.get(r.id)) bad.push(`${t} ms: meter: ${keyOf(r.id)} going, its meter ${meterOf.get(r.id)} now ${mNow.get(r.id) ?? "gone"}`);
+    meterOf = mNow;
     L.step(step);
   }
   return { bad, st };
@@ -381,6 +385,25 @@ if (on()) {
     const tm = t1 + LATER_MS + 70; mv.arm(tm); render(mv, tm, PA, A);
     const l = mv.leave.get("p"), want = RM.LEAVE_MS * (tm - t1 - LATER_MS) / RM.ENTER_MS;
     assert(l && l.go === tm && Math.abs(l.until - tm - want) <= 10, `going back mid-fade: its fade out ${Math.round(l?.until - tm)} ms (${Math.round(want)} and a little)`);
+  }
+  // (g) a fold that renews the meter of a row about to move: the move waits LATER_MS after the meters' first render since
+  // (its new element drawn there first); (h) one that draws a kept row for the first time (closing up from out of what's
+  // built): LATER_MS after that draw.
+  {
+    const K = ["a", "x", "b", "c"], A = ["a", "x", "b"], B = ["a", "b"], PA = placesOf(K), PB = placesOf(["a", "b", "c"]), T0 = 20000;
+    const lit = (keys, ends) => keys.map(k => ({ key: k, parent: null, meter: 0.5, ends: ends[k] ?? 1 }));
+    const mv = new RM.RowMove();
+    mv.take(lit(A, {}), { at: new Map(A.map(k => [k, PA.at.get(k)])) }, T0, true); render(mv, T0, PA, A);
+    mv.take(lit(B, { b: 2 }), { at: new Map(B.map(k => [k, PB.at.get(k)])) }, T0 + 100, true);
+    mv.drawing(T0 + 110, "row"); for (const k of B) mv.rowOf(k, PB.at.get(k).y, T0 + 110);
+    mv.drawing(T0 + 140, "meter");
+    assert(mv.dueAt() >= T0 + 140 + LATER_MS, `a renewed meter on a row about to move: the move LATER_MS after the meters' render (${mv.dueAt() - T0 - 140} ms)`);
+    // (c placed in both, out of what's built in the first render: drawn first after the take.)
+    const m2 = new RM.RowMove(), AB = ["a", "x", "b", "c"], BC = ["a", "b", "c"];
+    m2.take(lit(AB, {}), { at: new Map(AB.map(k => [k, PA.at.get(k)])) }, T0, true); render(m2, T0, PA, ["a", "x", "b"]);
+    m2.take(lit(BC, {}), { at: new Map(BC.map(k => [k, PB.at.get(k)])) }, T0 + 100, true);
+    render(m2, T0 + 110, PB, BC);
+    assert(m2.dueAt() >= T0 + 110 + LATER_MS, `a kept row drawn for the first time: the move LATER_MS after (${m2.dueAt() - T0 - 110} ms)`);
   }
   // (e) the model: a fade given its value with its first draw, or a frame after it, or on an element whose id changed, never
   // runs (shown at once); drawn at 0 and given 1 LATER_MS on, it runs its 150 ms.
