@@ -360,4 +360,35 @@ if (on(4)) {
   pass(`round 2's "nothing is exempt": a program's own files are tree rows and files Inspector rows (cargo's 30 under ~/.cargo, none folded); a history process counts every file it touched from every entry's who (rg: 120, its own list the engine's newest 50): "${words}"`);
 }
 
+// ---- 5. (item 6) the pace follows what pictures cost: light ones (15 ms or less of wall time) at most 10 a second,
+// heavy ones 4 a second, the safety limit's step 1 two a second --------------------------------------------------------
+if (on(5)) {
+  const { world, riftSpace } = await import("./harness.mjs");
+  const RS = riftSpace(), sp = { id: RS.id, name: RS.name, folder: RS.folder };
+  // (Pictures every 20 ms for 3 s; each take's cost set as the stub can't spend it: workWas after each commit.)
+  async function rate(work, safety = false) {
+    const w = await world({ pics: [], history: 300, spaces: [RS], start: false, shared: safety ? { "comet.safety": true } : {} });
+    w.open();
+    const m = w.monitor(), seqs = [];
+    const commit = m.stageCommit;
+    m.stageCommit = function (St, cx) { const r = commit.call(this, St, cx); this.workWas = work; seqs.push(St.pic.seq); return r; };
+    if (safety) m.safe = { ...(m.safe ?? {}), step: 1 };
+    const t0 = w.h.clock;
+    for (let k = 1; k <= 150; k++) {
+      const at = t0 + k * 20;
+      w.core.push({ seq: k, at, run: 7, space: sp, files: [{ path: `src/f${k}.rs`, did: "write", last: at, who: [["p1", "write", 1, at]] }], outside: [], alerts: [],
+        procs: [{ id: "p1", name: "cargo", pid: 1, running: true, started: t0, parent: null, terminal: "t1", places: [[`src/f${k}.rs`, "write", at]] }] });
+      await w.frame(20);
+    }
+    if (safety) assert(m.safe?.step >= 1, "(step 1 held)");
+    if (w.h.errors.length) throw w.h.errors[0];
+    return { n: seqs.length, pace: m.paceMs(), per: seqs.length / 3 };
+  }
+  const light = await rate(8), mid = await rate(24), heavy = await rate(60);
+  assert(light.pace === 100 && light.per >= 8 && light.per <= 10.5, `light pictures (8 ms): every 100 ms, about 10 a second (${light.per.toFixed(1)}/s, pace ${light.pace})`);
+  assert(mid.pace === 160 && mid.per >= 5 && mid.per <= 6.8, `a 24 ms picture: every 160 ms (${mid.per.toFixed(1)}/s, pace ${mid.pace})`);
+  assert(heavy.pace === 250 && heavy.per >= 3.3 && heavy.per <= 4.3, `heavy pictures (60 ms): every 250 ms, 4 a second (${heavy.per.toFixed(1)}/s, pace ${heavy.pace})`);
+  pass(`the pace follows what pictures cost (about 15% of the main thread): light ones ${light.per.toFixed(1)} a second (100 ms), 24 ms ones ${mid.per.toFixed(1)} (160 ms), heavy ones ${heavy.per.toFixed(1)} (250 ms)`);
+}
+
 console.log(`${passed} passed`);

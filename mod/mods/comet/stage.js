@@ -18,6 +18,11 @@ export const STAGE_GAP_MS = 1;
 // taken at most once a PACE_MS; after a quiet spell the ask is out already (a lone touch shows at once). PACE_SAFE_MS: the
 // safety limit's step 1.
 export const PACE_MS = 250, PACE_SAFE_MS = 500;
+// ((MD) With pictures of what changed a light picture costs a few ms: the pace follows what the last picture cost (its
+// stages' wall time), so pictures take about PACE_SHARE of the main thread while they keep coming: PACE_MIN_MS (at most 10
+// pictures a second: every touch's ripple near its time) for one of 15 ms or less, up to PACE_MS (4 a second) for a heavy
+// one (a whole picture, a cold space, a busy build's widest pictures).)
+export const PACE_MIN_MS = 100, PACE_SHARE = 0.15;
 // Light work fits one turn: a picture is taken in stages when the one before took STAGE_WORK_MS or more of wall time (its
 // turns together) or its answer's reading STAGE_READ_MS or more, and the loop's pace holds while pictures that cost
 // PACE_WORK_MS or more keep coming (a picture with less, a stub's, is taken at once and asked after at once, as before).

@@ -61,12 +61,24 @@ class Slots {
   }
   get size() { return this.e.length - this.holes; }
   digest() {
-    if (this.dig === null) { let d = 0; for (const x of this.e) if (x !== HOLE) d ^= partOf(this.L, x); this.dig = d >>> 0; }
+    if (this.dig === null) { let d = 0; for (const x of this.e) if (x !== HOLE) d ^= partOf(this.L, x); this.dig = d >>> 0; this.wi = 0; }
     return this.dig;
+  }
+  // The digest worked out N slots at a time (a whole picture's is ~8 us an entry in Herdr's engine: 27 ms for 3,500 at
+  // once): whether it's whole now. Any change of the slots meanwhile starts it again (wi: where it got to; wd its XOR).
+  warm(n) {
+    if (this.dig !== null || !this.vOK) return true;
+    if (this.wv !== this.g || this.wi === undefined || this.wl !== this.e.length) { this.wi = 0; this.wd = 0; this.wv = this.g; this.wl = this.e.length; }
+    const end = Math.min(this.e.length, this.wi + n);
+    for (let i = this.wi; i < end; i++) { const x = this.e[i]; if (x !== HOLE) this.wd ^= partOf(this.L, x); }
+    this.wi = end;
+    if (end === this.e.length) { this.dig = this.wd >>> 0; return true; }
+    return false;
   }
   // Changes CH ({set, gone}) applied in place: {set, at, gone, was} (what was really changed), or a string (why not: the
   // slots are then spoilt, the Book lets them go).
   apply(ch) {
+    this.g++;
     if (!this.vOK) return "the picture held has entries without v";
     if (!ch || typeof ch !== "object" || !Array.isArray(ch.set) || !Array.isArray(ch.gone)) return "its changes aren't {set, gone}";
     let d = this.digest();
@@ -159,7 +171,7 @@ class Slots {
   // Renumbered: the holes taken out, each entry's slot its index from now on.
   pack() {
     const { list } = this.list();
-    this.e = list; this.at = new Map(); this.holes = 0; this.mark = [];
+    this.e = list; this.at = new Map(); this.holes = 0; this.mark = []; this.g++;
     for (let i = 0; i < list.length; i++) this.at.set(list[i].path, i);
   }
 }
@@ -180,6 +192,9 @@ export class Book {
   drop(why) { this.seq = null; this.run = null; this.ask = null; this.F = null; this.O = null; this.last = null; this.trust = false; if (why) this.why = why; }
   clear(why) { this.trust = false; if (why) this.why = why; }
   get holds() { return this.F !== null && this.trust && this.F.vOK && this.O.vOK; }
+  /** The held lists' digest worked out N more entries (main.js's loop, between two asks): whether it's whole (nothing to
+   * do: none held, or done). */
+  warm(n) { return !this.holds || (this.F.warm(n) && this.O.warm(n)); }
   // (Picture PIC made from the Book's lists (whole: none of the changes-only fields), numbered; its places when its lists
   // have holes; its delta when given.)
   hand(pic, D) {

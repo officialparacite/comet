@@ -315,12 +315,21 @@ function whoSee(W, e, sum = false) {
   }
   if (ids.length) { const had = sum ? W.ids.get(p) : undefined; W.ids.set(p, had ? [...had, ...ids] : ids); }
 }
-// (Process PR's files from the index, by path (the same whatever order the pictures came in); its own list when the
-// pictures carry no `who` (an engine before E8) or name none of its touches.)
-function whoOf(W, pr) {
+// (History entry H of process PR (made from its own list: the engine's newest 50, each of them named) counting every file
+// it touched in its last LIFE ms before END (filesAt's window), from the index: the ones not named are its `more`.)
+function whoMore(h, W, pr, end, life) {
   const m = W.any ? W.by.get(pr.id) : null;
-  if (!m || !m.size) return Array.isArray(pr.files) ? pr.files : [];
-  return [...m.values()].map(f => [...f]).sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+  if (!m || !m.size) return h;
+  const from = Number.isFinite(end) && Number.isFinite(life) ? end - life : -Infinity;
+  let n = 0;
+  for (const f of m.values()) if (!(f[2] > -Infinity && f[2] < from)) n++;
+  if (n > h.files.length + (h.more ?? 0)) h.more = n - h.files.length;
+  return h;
+}
+// (The index's count of PR's files (its own list's length when it names none), for the check whether an entry is made again.)
+function whoCount(W, pr) {
+  const m = W.any ? W.by.get(pr.id) : null;
+  return m && m.size ? m.size : Array.isArray(pr.files) ? pr.files.length : 0;
 }
 // (A history file set: the lowest row-life end of the space's files (an unseen alert's too: looked at, kept), for prune.)
 const fileSet = (S, p, h) => { S.files.set(p, h); if (h.moved < S.loF) S.loF = h.moved; };
@@ -355,10 +364,10 @@ export class History {
       seen.add(pr.id);
       if (pr.running) { S.live.set(pr.id, { pr, pic, seen: now }); continue; }
       S.live.delete(pr.id);
-      const end = Number.isFinite(pr.ended) ? pr.ended : now, was = S.procs.get(pr.id), pf = whoOf(W, pr);
-      if (end <= S.cleared || now - end >= keep || (was && was.ended === end && was.n === pf.length)) continue;
-      const h = procEntry(pf === pr.files ? pr : { ...pr, files: pf }, end, byPath, life, o.color);
-      h.n = pf.length;
+      const end = Number.isFinite(pr.ended) ? pr.ended : now, was = S.procs.get(pr.id), n = whoCount(W, pr);
+      if (end <= S.cleared || now - end >= keep || (was && was.ended === end && was.n === n)) continue;
+      const h = whoMore(procEntry(pr, end, byPath, life, o.color), W, pr, end, life);
+      h.n = n;
       S.procs.set(pr.id, h);
       if (end < S.loP) S.loP = end;
       changed = true;
@@ -366,7 +375,7 @@ export class History {
     // (A running one gone from the picture without an end: ended when it was last seen, its files as then.)
     for (const [id, s] of S.live) if (!seen.has(id)) {
       S.live.delete(id);
-      if (s.seen > S.cleared && now - s.seen < keep) { const pf = whoOf(W, s.pr); S.procs.set(id, procEntry(pf === s.pr.files ? s.pr : { ...s.pr, files: pf }, s.seen, indexOf(s.pic), life, o.color)); if (s.seen < S.loP) S.loP = s.seen; changed = true; }
+      if (s.seen > S.cleared && now - s.seen < keep) { S.procs.set(id, whoMore(procEntry(s.pr, s.seen, indexOf(s.pic), life, o.color), W, s.pr, s.seen, life)); if (s.seen < S.loP) S.loP = s.seen; changed = true; }
     }
     // (The entries looked at again, in the picture's order: each by the rule every take had for every entry.)
     for (let c = 0; c < cand.length; c += 2) {

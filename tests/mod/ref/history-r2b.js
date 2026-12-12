@@ -127,6 +127,13 @@ function whoAfresh(pic, pr) {
   if (!any || !m.size) return Array.isArray(pr.files) ? pr.files : [];
   return [...m.values()].sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
 }
+// ((MD, applied to the reference) Its words count every file in PF (whoAfresh) touched in its last LIFE ms before END.)
+function moreAfresh(h, pf, end, life) {
+  const from = Number.isFinite(end) && Number.isFinite(life) ? end - life : -Infinity;
+  const n = pf.filter(f => !(f[2] > -Infinity && f[2] < from)).length;
+  if (n > h.files.length + (h.more ?? 0)) h.more = n - h.files.length;
+  return h;
+}
 export function procEntry(pr, end, byPath, life, color) {
   const { files, more } = filesAt(pr, byPath, end, life);
   return { ...procBits(pr), ended: end, files, more, color: typeof color === "function" ? color(pr.id) ?? null : null };
@@ -178,7 +185,7 @@ export class History {
       // ((MD, applied to the reference) An ended process's files from every entry's `who`, worked out afresh each take.)
       const end = Number.isFinite(pr.ended) ? pr.ended : now, was = S.procs.get(pr.id), pf = whoAfresh(pic, pr);
       if (end <= S.cleared || now - end >= keep || (was && was.ended === end && was.n === pf.length)) continue;
-      const h = procEntry({ ...pr, files: pf }, end, idx(), life, o.color);
+      const h = moreAfresh(procEntry(pr, end, idx(), life, o.color), pf, end, life);
       h.n = pf.length;
       S.procs.set(pr.id, h);
       changed = true;
@@ -186,7 +193,7 @@ export class History {
     // (A running one gone from the picture without an end: ended when it was last seen, its files as then.)
     for (const [id, s] of S.live) if (!seen.has(id)) {
       S.live.delete(id);
-      if (s.seen > S.cleared && now - s.seen < keep) { S.procs.set(id, procEntry({ ...s.pr, files: whoAfresh(pic, s.pr) }, s.seen, indexOf(s.pic), life, o.color)); changed = true; }
+      if (s.seen > S.cleared && now - s.seen < keep) { S.procs.set(id, moreAfresh(procEntry(s.pr, s.seen, indexOf(s.pic), life, o.color), whoAfresh(pic, s.pr), s.seen, life)); changed = true; }
     }
     for (const l of [pic.files, pic.outside]) for (const e of l ?? []) {
       if (!e || typeof e.path !== "string" || e.folder) continue;

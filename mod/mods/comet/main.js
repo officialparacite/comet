@@ -102,7 +102,7 @@ import { groupRow } from "./draw.js";
 import { procColor } from "./hues.js";
 import { MUTED } from "./look.js";
 // ((S2A) A picture's work in stages on separate turns, the loop's pace, the safety limit's clock, the list's scroll as a gesture.)
-import { STAGES, COLD_SPLIT, STAGE_GAP_MS, STAGE_WORK_MS, STAGE_READ_MS, PACE_WORK_MS, PACE_MS, PACE_SAFE_MS, SCROLL_SETTLE_MS, SAFE_STAGE_MS, SAFE_SHARE, SAFE_WINDOW_MS, stageOf, stageIn, stageSet, beforeOf, cacheCopy, shareOf, RELAY_WHAT, whatOf } from "./stage.js";
+import { STAGES, COLD_SPLIT, STAGE_GAP_MS, STAGE_WORK_MS, STAGE_READ_MS, PACE_WORK_MS, PACE_MS, PACE_SAFE_MS, PACE_MIN_MS, PACE_SHARE, SCROLL_SETTLE_MS, SAFE_STAGE_MS, SAFE_SHARE, SAFE_WINDOW_MS, stageOf, stageIn, stageSet, beforeOf, cacheCopy, shareOf, RELAY_WHAT, whatOf } from "./stage.js";
 // ((P4) The safety words' width on the hint line.)
 import { textW } from "./look.js";
 // ((MD) Pictures of what changed: the held picture each loop applies them to.)
@@ -142,6 +142,8 @@ export const WAIT = 20, NEXT_TIMEOUT = (WAIT + 15) * 1000;
 export const MAX_ASKS = 3, QUICK_WAIT = 2, QUICK_MS = 10000;
 // ((MD) The loop's wait for a queued picture to be drawn before it asks (ms, times running), and the fall backs' log kept.)
 export const CHANGES_WAIT_MS = 20, CHANGES_WAITS = 50, CHANGES_LOG = 20, CHANGES_MISFITS = 3;
+// ((MD) The digest's warm-up: entries a turn (~3 ms in Herdr's engine).
+export const CHANGES_WARM = 400;
 // ((FXJ) An answer that is the picture shown again lets the map be unless its time is this far past the copy's clock.)
 export const SAME_SLACK_MS = 1000;
 // ((T2) The safety limit: the work budget a picture (ms), how many pictures in a row decide, the step 1 rate, step 2's
@@ -558,6 +560,8 @@ export class Monitor {
       // them in their own rhythm. A wake (another space, the folders to unfold) asks at once.)
       const pace = this.paceLeft();
       if (pace > 0) {
+        // ((MD) The pace's wait used for the held digest's warm-up first, a chunk a turn.)
+        if (!this.book.warm(CHANGES_WARM)) { await cx.sleep(STAGE_GAP_MS); if (stale()) return; continue; }
         let woke = false;
         await Promise.race([cx.sleep(pace), new Promise(r => { this.wake = () => { woke = true; r(); }; })]);
         if (stale()) return;
@@ -569,6 +573,10 @@ export class Monitor {
       // picture is the one the copy names (else a whole picture would be asked).)
       if (this.changesWait(cx)) { await cx.sleep(CHANGES_WAIT_MS); continue; }
       const way = this.changesWay(), args = ["next", "--space", this.space.id];
+      // ((MD) The held picture's digest worked out a little a turn before changes are asked against it (a whole picture's
+      // is ~27 ms at once in Herdr's engine; the first changes answer would pay it in one turn): a chunk, then the loop's
+      // checks again.)
+      if (way === "changes" && !this.book.warm(CHANGES_WARM)) { await cx.sleep(STAGE_GAP_MS); if (stale()) return; continue; }
       // ((FXJ) Every call names the picture the copy has (--after), the one asking for the current picture at once too,
       // with no wait: the places since that picture come with it (comet-core picture.rs since: without --after, only
       // the newest picture's), so travelling comets lose none of what happened between.)
@@ -1178,7 +1186,11 @@ export class Monitor {
   }
   // ((S2A) The loop's pace (ms): PACE_MS, PACE_SAFE_MS at the safety limit's step 1; the wait left before the next ask,
   // PACE after the last picture's answer (paceFrom; paceOn: it cost PACE_WORK_MS or more), else none.)
-  paceMs() { return this.safe?.step >= 1 && safetyOf(shared(SAFETY)) ? PACE_SAFE_MS : PACE_MS; }
+  paceMs() {
+    if (this.safe?.step >= 1 && safetyOf(shared(SAFETY))) return PACE_SAFE_MS;
+    // ((MD) By what the last picture cost (wall time): about PACE_SHARE of the main thread, 100 ms to 250 ms.)
+    return Math.max(PACE_MIN_MS, Math.min(PACE_MS, Math.round((this.workWas ?? 0) / PACE_SHARE)));
+  }
   paceLeft() { return this.paceOn && Number.isFinite(this.paceFrom) ? Math.max(0, this.paceFrom + this.paceMs() - Date.now()) : 0; }
   // ((S2A, B2-Y's finding) A gesture going on: the free map's (a drag, the Inspector's edge, a wheel or pinch step within
   // HOLD_MS: canvas.js busy) or a scroll of the list (a wheel over it within SCROLL_SETTLE_MS: the list's own scroll, a
