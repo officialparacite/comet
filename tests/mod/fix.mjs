@@ -449,10 +449,11 @@ if (on(8)) {
   assert(busy && !busy.canOpen, `(a busy fold: ${m.L.rows.filter(r => r.busy).map(r => r.key)})`);
   pick(busy.id); await w.frame(20);
   assert(!(busy.key in opened()), `a click on the engine's fold opens nothing (${JSON.stringify(opened())})`);
-  // (c) A file row's words name its folder; (FP) the row under the pointer re-pointed after a click, so its words name the
+  // (c) A file row's words: its full name (FIXF-2); (FP) the row under the pointer re-pointed after a click, so its words name the
   // next click.
   const hint = r => m.rowHint(r);
-  assert(hint(m.L.row.get("src/a.rs")).text.includes(" \u00b7 in src"), `a row's words name its folder (${hint(m.L.row.get("src/a.rs")).text})`);
+  // ((FIXF-2, item 55) re-aimed: a row's words are its full name, as its pill and the videos' hint bar (34 at 14 s) say it.)
+  assert(hint(m.L.row.get("src/a.rs")).text === "~/w/sp/src/a.rs", `a row's words: its full name (${hint(m.L.row.get("src/a.rs")).text})`);
   { const b = m.rowBox("src"); assert(b, "(src/'s row on screen)"); await w.pointAt({ x: b.x + 30, y: b.y + b.h / 2 }); await w.frame(5); }
   const top = () => m.hovers.find(h => String(h.el) === "row:src")?.it;
   assert(top()?.key === "src" && hint(top()).click === "close it", `(src/ under the pointer, open: ${top()?.key} ${top() && hint(top()).click}; ${m.hovers.map(h => h.el)})`);
@@ -472,7 +473,7 @@ if (on(8)) {
   S.call(w.root, "event", cx => g1.act(cx)); await w.frame(20);
   assert(w.h.shared.get("comet.try")?.group === true, "and on again");
   noErrors(w);
-  pass("(8b) a click on the engine's fold opens nothing; a row's words name its folder; after a click the row under the pointer is the new layout's (\"open it\" once closed); the Group row writes comet.try.group");
+  pass("(8b) a click on the engine's fold opens nothing; a row's words are its full name (FIXF-2: as its pill); after a click the row under the pointer is the new layout's (\"open it\" once closed); the Group row writes comet.try.group");
 }
 if (on(8)) {
   // (c) A row touched again: its light waits for its pulse (the ripple to it); once that has arrived the rows are drawn

@@ -616,7 +616,8 @@ export function filesInspector(F, act, w, o = {}) {
     .child(v_flex().id("files-scroll").size_full().px(FILES_PX).py(FILES_PY).gap(FILES_GAP).overflow_hidden().children(kids));
   // (Its title moves it, every edge and corner resizes it, as the process Inspector's: panel.js frameGrips, its own drag.)
   // ((P1) No pin: tree mode's (round 2b: nothing is pinned).)
-  el = el.children(frameGrips("files", o.grips ?? act));
+  // ((FIXF-2, N5) O.frame false (tree mode): no grips, as the process Inspector's: nothing is moved or resized.)
+  if (o.frame !== false) el = el.children(frameGrips("files", o.grips ?? act));
   if (o.dragging) el = el.on_window_mouse_move((e, cx) => (o.grips ?? act).frameMove(e, cx)).on_window_mouse_up("left", (_e, cx) => (o.grips ?? act).frameUp(cx));
   return el;
 }

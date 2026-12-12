@@ -46,7 +46,7 @@ import { notice, topBar, hintLine, inspector, inspectorIds, menuEl, MENU_ROW, ki
 import { Canvas, KMIN, HOLD_MS, FRAME_MS, FIT_IN, CTRL_H } from "./canvas.js";
 // ((FT) The tree map: its layout and drawing, Map's shared key.)
 import { treeLayout, groupOf, ROWLIFE, FOLDTO, SAFETY, rowLifeOf, foldToOf, safetyOf } from "./tree.js";
-import { listRows, listMeters } from "./treedraw.js";
+import { listRows, listMeters, pillName } from "./treedraw.js";
 // ((L2) Tree mode on any screen: the file list, the strips, the text size (list.js, screen.js).)
 import { List } from "./list.js";
 import { endsOf, flickerMs, nextLife, lives, LATER_MS, LIFE_PAST, LEFTOVER_MS } from "./life.js";
@@ -87,6 +87,9 @@ const CHIP_FRAME_MS = 34;
 // ((MOTION, item 4) The kind chips' hover ids (the top bar's, the files strip's) and how long their words stay with no
 // pointer move over comet: main.js chipWatch.)
 const CHIP_HOVER = /^(top|strip)-kind:/, CHIP_REST_MS = 5000;
+// ((FIXF-2, item 55 and N5) Any hover's words, as the chips' since MOTION: with no pointer move over comet for HINT_REST_MS
+// (Herdr tells no part the pointer left the window) the hint bar goes back to its idle words: main.js hintWatch.)
+export const HINT_REST_MS = 5000;
 import { joinPics, joinMark, pollIds } from "./join.js";
 import { presetsFor, sameIn } from "./settings.js";
 // ((H2, round 2) History per view, the Inspectors' halves, the moment column, the 🧹.)
@@ -123,17 +126,18 @@ export const EDIT = 'p=$1; case $p in "~"/*) p=$HOME/${p#"~/"};; "\\$TMPDIR"/*) 
   + 'eval "exec ${VISUAL:-${EDITOR:-vi}} \\"\\$p\\""';
 // (FK) What the hint line lists while the pointer is on nothing: the mouse ways ([what, what it does]), in FORM: ((CUR)
 // the tree's: a file row or a comet picked, a folder row opened or closed. ((B2-X) The boxes' went with boxes mode.)
-export const mouseWays = (form, tier = null) => [
+export const mouseWays = (_form, tier = null) => [
   // ((L2) Round 2b: the tree is a list scrolled up and down, nothing dragged or zoomed; below wide TIER's strips slide
   // their Inspectors out (the ways that fit the line come first: spec-checklist 59).)
   // ((R2F-b) As the video's hint reads (real_view3.py): "scroll ↕ the list · hover a strip to slide its Inspector out" below
   // wide, "scroll ↕ the list" where there are no strips; the wheel and the trackpad only, no drag (the lead's answer).)
-  // ((P4) The videos' own words first at each width (real-wide: "scroll ↕ the list · hover a row: its full name here";
-  // 35/36 below wide: "scroll ↕ the list · hover a strip to slide its Inspector out"), comet's other ways after them.)
+  // ((FIXF-2, item 59) The videos' two ways and no more, at every width and in a pane (real-wide, real_view4.py: "scroll ↕
+  // the list · hover a row: its full name here"; 35 and 36, real_view3.py: "scroll ↕ the list · hover a strip to slide
+  // its Inspector out"): no lead bullet names the clicks, the double-click or a pane's click on its terminal for this
+  // line, so they went (P4 had put them after the videos' words). FORM is kept for the callers.)
   ...(tier && tier !== "wide"
-    ? [["scroll \u2195", "the list"], ["hover", "a strip to slide its Inspector out"], ["hover", "a row: its full name here"], ["click", "a file row or a comet: the Inspector"], ["click", "a folder row: open or close it"], ["double-click", "a file: $EDITOR"]]
-    : [["scroll \u2195", "the list"], ["hover", "a row: its full name here"], ["click", "a file row or a comet: the Inspector"], ["click", "a folder row: open or close it"], ["double-click", "a file: $EDITOR"]]),
-  ...(form === "pane" ? [["click", "the terminal: back to it"]] : [])];
+    ? [["scroll \u2195", "the list"], ["hover", "a strip to slide its Inspector out"]]
+    : [["scroll \u2195", "the list"], ["hover", "a row: its full name here"]])];
 export const NOTE_MS = 6000;
 // (FW1) The hint line's words while follow rests: no running comet shows on the map.
 export const FOLLOW_WAITS = "Follow waits";
@@ -2263,13 +2267,10 @@ export class Monitor {
   }
   // ((FT) A tree row's words: its full name, its folder, who touched it last and what it did, its +N.)
   rowHint(r) {
-    const pr = r.by ? this.pic?.procs?.find(p => p.id === r.by) : null, up = r.parent === null ? null : this.L?.row?.get(r.parent);
-    const did = r.sens ? "sensitive" : r.gone ? "deleted" : r.did === "write" ? "written" : r.did === "new" ? "new" : r.did === "read" ? "read" : null;
-    const parts = [shown(r.group ? `${r.name} \u00d7${num(r.group)}` : r.path ?? r.name)];
-    if (up) parts.push(`in ${shown(up.name)}`);
-    if (pr) parts.push(`${did ?? "touched"} by ${shown(pr.name)}`); else if (r.gray) parts.push("nothing alive here"); else if (did) parts.push(did);
-    if (r.folded > 0) parts.push(`${num(r.folded)} more folded in it`);
-    return { text: parts.join(" \u00b7 "), click: r.kind === "dir" && r.canOpen ? (r.open ? "close it" : "open it") : r.kind === "file" ? "show it in the Inspector" : null };
+    // ((FIXF-2, item 55; videos 34 at 14 and 27 s) Its full name as its pill writes it (treedraw.js pillName: "~/…",
+    // "$TMPDIR/…", "/…", a folder's with its slash, a group's with its count), and no more: the videos' hint bar names
+    // the row so. What a click does stays at the line's end.)
+    return { text: pillName(r), click: r.kind === "dir" && r.canOpen ? (r.open ? "close it" : "open it") : r.kind === "file" ? "show it in the Inspector" : null };
   }
   clear(cx) {
     this.note = null;
@@ -2489,6 +2490,10 @@ export class Monitor {
   // GPUI reports each part's entry and exit, top part first: they're kept until their exit
   // (or until the part goes away), and the deepest one speaks.
   hover(it, depth, on, cx, el = it.id) {
+    // ((FIXF-2, N6) The moment column sliding back (closed: drawn MOMENT_GONE_MS more, behind the files Inspector) takes no
+    // pointer: GPUI's hit test reaches it under the files Inspector's rows, and its head's words (a process's) stood in
+    // for a files row's for 0.25 s+ (VR6, t 6.5). momentNow drops its entries as it closes.)
+    if (on && /^moment-/.test(String(el)) && !this.moment?.open) return;
     const rest = this.hovers.filter(h => h.el !== el), gone = on ? null : this.hovers.find(h => h.el === el);
     this.hovers = on ? [...rest, { it, depth, el }] : rest;
     // ((H2) A box held at 0 ticks by what the pointer named goes once it names it no more.)
@@ -2510,6 +2515,7 @@ export class Monitor {
     if (drop) this.note = null;
     this.showHint(drop);
     if (on && CHIP_HOVER.test(el)) this.chipWatch(cx);
+    if (this.H) this.hintWatch(cx);
     // ((PT) Pointing: a part held at once, what's pointed at a rest later: pointHover.)
     this.pointHover(it, el, on, cx);
     // ((H2) A history half under the pointer holds still (its order kept, new entries waiting), let go as it leaves.)
@@ -2634,15 +2640,42 @@ export class Monitor {
     const top = this.topHover();
     // ((FK) The pointer on nothing while the Look menu is open: the mouse ways, as with no menu.)
     let H = top ? this.hintOf(top.it) : null;
+    // ((FIXF-2, item 55) The tree row whose pill shows (the list's own row under the pointer, list.hot: the pill's) names
+    // itself in the hint bar, in the same draw as its light: when the top entry is the list's row (its object may be an
+    // older layout's), and when no entry has words (VR6 saw the pill over Cargo.lock with the idle words).)
+    const hot = this.list?.on?.() ? this.list.hot : null;
+    if (hot && (!H || String(top?.el ?? "").startsWith("row:"))) H = this.rowHint(hot) ?? H;
     // ((MOTION, item 4) A files row the pointer rests on (the pointing part's: lit, the rest dimmed) says its full name
     // even when no hover entry names it (VR-PC1: the row lit, the hint bar on its idle words), as a tree row does.)
     const P = this.pointing?.P;
     if (!H && P?.kind === "file" && P.ref != null && this.treeOn() && (this.F?.rows ?? []).some(r => r.path === P.ref)) H = this.filesHint({ kind: "files-row", path: P.ref });
+    // ((FIXF-2) No pointer move over comet for HINT_REST_MS (hintWatch): the idle words, until the next move.)
+    if (this.hintRested) H = null;
     const key = JSON.stringify(H);
     if (!force && key === this.hintKey) return;
     this.hintKey = key;
     this.H = H;
     this.hint.set_props({ key: this.pk });
+  }
+  // ((FIXF-2, items 55 and N5) While a hover's words show, one timer: with no pointer move over comet for HINT_REST_MS (the
+  // pointer has left the window: Herdr tells no part so) the hint bar goes back to its idle words until the next move (the
+  // root's on_mouse_move); no timer once they rest or while no hover speaks.)
+  hintWatch(cx, ms = HINT_REST_MS) {
+    if (this.hintTask || this.hintRested || !cx?.timer || this.closed) return;
+    this.hintTask = cx.timer.after(ms, cx => {
+      this.hintTask = null;
+      if (this.closed || !this.H) return;
+      const idle = Date.now() - (this.movedAt ?? -Infinity);
+      if (idle < HINT_REST_MS - 1) { this.hintWatch(cx, HINT_REST_MS - idle); return; }
+      this.hintRested = true;
+      this.showHint(true);
+    });
+  }
+  // ((FIXF-2) A pointer move over comet (the root's on_mouse_move): resting words come back, and their watch goes on.)
+  hintMoved(cx) {
+    this.movedAt = Date.now();
+    if (this.hintRested) { this.hintRested = false; this.showHint(true); }
+    if (this.H) this.hintWatch(cx);
   }
   hintOf(it) {
     if (String(it?.id ?? "").startsWith("row:")) return this.rowHint(it);
@@ -3567,6 +3600,10 @@ export class Monitor {
     }
     if (!was?.open) return;
     this.moment = { ...was, open: false, at: Date.now() };
+    // ((FIXF-2, N6) Its parts' hovers go with it: it slides back under the files Inspector, taking no pointer (hover).)
+    const n = this.hovers.length;
+    this.hovers = this.hovers.filter(h => !/^moment-/.test(String(h.el)));
+    if (this.hovers.length !== n) this.showHint(false);
     cx?.timer?.after(MOMENT_GONE_MS, () => { if (this.moment && !this.moment.open && Date.now() - this.moment.at >= MOMENT_GONE_MS - 1) { this.moment = null; this.momentPart?.set_props({ key: this.pk }); } });
     this.momentPart?.set_props({ key: this.pk });
   }
@@ -3740,7 +3777,9 @@ export class Monitor {
     if (drop && !drop.no) { drop.rows = this.macList(); drop.why = this.macWhy ?? null; }
     const stop = this.macStopNow();
     // ((FI) Tree mode: no per-row ports; the pointing part's fade hook, when there.)
-    return inspector(this.D, this.act, this.panelAt().w, { edge: true, pin: this.pinned(), dragging: Boolean(this.edge), see: this.see.panels, ports, tree: this.treeOn(), fade: this.treeOn() ? this.fadeHook() : null, drop, stop, halves: this.histInspHalves(cx), over: this.slidOut("procs") });
+    // ((FIXF-2, N5) Tree mode: no frame grips (nothing is dragged, resized or put back: their move and resize cursors and
+    // the free map's words were left over, and their title band lay over the first rows).)
+    return inspector(this.D, this.act, this.panelAt().w, { edge: !this.treeOn(), pin: this.pinned(), dragging: Boolean(this.edge), see: this.see.panels, ports, tree: this.treeOn(), fade: this.treeOn() ? this.fadeHook() : null, drop, stop, halves: this.histInspHalves(cx), over: this.slidOut("procs") });
   }
   // (FP1) The Inspector floating over the map at its place and size now (a drag going on: the copy's, this.edge.r).
   // ((IG1) On the grid, at its place in the view now (drawn again with every move of the view, canvas.js redraw); off
@@ -4426,7 +4465,8 @@ export class Monitor {
   drawFiles(_cx) {
     if (!this.treeOn()) return div().id("comet-files-none").size(0);
     if (!this.F) this.F = this.filesDescribe();
-    return filesInspector(this.F, this.act, this.filesAt().w, { pin: this.filesPinned(), dragging: Boolean(this.fedge), see: this.see.panels, fade: this.fadeHook(), grips: this.filesGrips, life: this.lifeUi("files", _cx), row: k => this.L?.row?.get(k) ?? null, now: this.now(), over: this.slidOut("files") });
+    // ((FIXF-2, N5) Tree mode: no frame grips (files.js filesInspector's frame), as the process Inspector's.)
+    return filesInspector(this.F, this.act, this.filesAt().w, { frame: !this.treeOn(), pin: this.filesPinned(), dragging: Boolean(this.fedge), see: this.see.panels, fade: this.fadeHook(), grips: this.filesGrips, life: this.lifeUi("files", _cx), row: k => this.L?.row?.get(k) ?? null, now: this.now(), over: this.slidOut("files") });
   }
   // The files Inspector's words on the hint line.
   filesHint(it) {
@@ -4820,7 +4860,8 @@ export class Monitor {
       .on_size_change((size, cx) => this.sized(size, cx));
     // (A pane takes the keyboard only when clicked: a pointer passing over it leaves it with the terminal.)
     // ((MOTION, item 4) Every pointer move over comet marked: a chip's words go once there's been none for CHIP_REST_MS.)
-    root = root.on_mouse_move((_e, cx) => { this.movedAt = Date.now(); if (!pane) this.claim(cx); });
+    // ((FIXF-2) And any hover's words: hintMoved.)
+    root = root.on_mouse_move((_e, cx) => { this.hintMoved(cx); if (!pane) this.claim(cx); });
     if (heap) root = root.on_window_mouse_move((e, cx) => this.heapMove(e, cx)).on_window_mouse_up("left", (e, cx) => this.heapUp(e, cx));
     const ch = this.chrome(), body = h_flex().id("comet-body").relative().flex_1().min_h(0).w_full().overflow_hidden().px(ch.x).py(ch.y)
       .on_mouse_down("left", (_e, cx) => this.press(cx)).child(col);

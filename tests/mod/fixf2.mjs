@@ -1,0 +1,141 @@
+// Part FIXF-2 (round 2's last fixes, Dec 12 2026): the differences part VR6 found between the real app (merge-r2d 9d36b38)
+// and the approved videos in hover words, strips, heads and process rows (vr6-report.md, compare-cloud/r2d/findings.md).
+// Each section fails on 9d36b38 or on a planted bug (tests/mod/muts-fixf2.json). Made-up names only.
+//   node tests/mod/fixf2.mjs        (FIXF2_ONLY=N: one section; COMET_MOD=<a mod folder>)
+process.env.TZ = "UTC";
+import assert from "node:assert/strict";
+import { world, S, text, opv, loadMod, modFile, showRow } from "./harness.mjs";
+
+const ONLY = process.env.FIXF2_ONLY ? Number(process.env.FIXF2_ONLY) : null;
+let section = 0, passed = 0;
+const on = () => { ++section; return ONLY === null || ONLY === section; };
+const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
+const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; assert.deepEqual(w.h.twoHovers ?? [], [], "GPUI keeps one hover handler per element"); };
+const mod = await loadMod(), main = mod.main;
+const TD = await import(modFile("treedraw"));
+
+// ---- made-up places and pictures: a space "sp" at ~/w/sp, cargo reading src/ and writing target/debug/deps/ ----------
+const T0 = 1_800_000_000_000, HOME = "/Users/o", TMP = "/private/var/folders/xy/T", SPF = `${HOME}/w/sp`;
+const herdrSpace = (id, name, folder) => ({ id, index: 1, name, named: true, folder, machine: null, branch: null, active: true, status: null,
+  tabs: [{ id: `tab-${id}`, index: 1, name: "1", active: true }] });
+const SP = herdrSpace("sp", "sp", SPF);
+const proc = (id, name, files, o = {}) => ({ id, name, argv: [name, ...(o.args ?? [])], parent: o.parent ?? null, running: o.running ?? true, started: o.started ?? T0 - 5000,
+  ended: o.ended ?? null, count: o.count ?? 1, at: files.at(-1)?.[0] ?? null, files: files.map(f => [f[0], 1, f[2]]), terminal: o.terminal ?? "t9", pid: o.pid ?? 100 });
+const file = (path, who) => ({ path, did: who.at(-1)[1], last: Math.max(...who.map(w => w[3])), score: 1, who });
+const picOf = (seq, at, procs, files, outside = []) => ({ comet: 1, kind: "picture", seq, at, space: { id: "sp", name: "sp", folder: SPF, home: HOME, tmp: TMP, always: false, open: true },
+  procs, files, outside, alerts: [], unseen: 0, missed: 0, hidden_reads: 0 });
+const SRC = Array.from({ length: 30 }, (_, i) => `src/m${String(i).padStart(2, "0")}.rs`);
+const scene = (at = T0, seq = 1, n = 12) => {
+  const c = proc("c1", "cargo", SRC.slice(0, n).map((p, i) => [p, "read", at - 400 + i]));
+  return picOf(seq, at, [c], SRC.slice(0, n).map((p, i) => file(p, [["c1", "read", 1, at - 400 + i]])));
+};
+// (Frames as the app draws them: every 16 ms.)
+const steps = async (w, ms, step = 16) => { for (let t = 0; t < ms; t += step) await w.frame(step); };
+const treeWorld = async (o = {}) => {
+  main.forgetHistories?.();
+  const w = await world({ spaces: [SP], pics: o.pics ?? [scene()], history: o.history ?? 300, size: o.size ?? [1800, 1100],
+    shared: { "comet.safety": false, ...(o.shared ?? {}) }, ...(o.props ? { props: o.props } : {}) });
+  await w.frame(5);
+  await steps(w, 1600);
+  return w;
+};
+// ---- the list as GPUI sends its pointer (b2.mjs's helpers): map-scroll takes the move and the hover ------------------
+const listEl = w => w.byId("map-scroll");
+const evAt = (w, p, more = {}) => { const z = w.h.zoom ?? 1;
+  return { position: { x: 100 + p.x * z, y: 100 + p.y * z }, local_position: { x: p.x * z, y: p.y * z }, modifiers: {}, ...more }; };
+const spot = (m, k) => { const b = showRow(m, k); assert(b, `row ${k} on the list`); return { x: b.x + Math.min(b.w / 2, 80), y: b.y + b.h / 2 }; };
+const pointAt = async (w, p, wait = 0) => { const c = listEl(w); if (!w.pointer.has("map-scroll")) { w.pointer.add("map-scroll"); w.fire(c, "on_hover", true); }
+  w.fire(c, "on_mouse_move", evAt(w, p)); return w.frame(wait); };
+const rootMove = w => w.fire(w.byId("comet"), "on_mouse_move", { position: { x: 5, y: 5 }, local_position: { x: 5, y: 5 }, modifiers: {} });
+const hint = w => text(w.byId("hint-text") ?? w.byId("comet-hint"));
+const idle = s => /^scroll/.test(s) && !/click/.test(s);
+// The free map's words (the Inspectors' drag, resize, pin and put-back; Fit, zoom, the grid): none may be reachable on the tree.
+const FREE = /\bDrag\b|move it|resize|on the grid|over the map|\bFit\b|left edge|first size|default size|Stay on top|\bzoom\b|nesting/i;
+
+// ---- 1. (item 55) a tree row under the pointer names itself in the hint bar as its pill does, in the same draw; a lost
+// ---- entry or a still pointer over a list that scrolls by itself still names the row under it ------------------------
+if (on()) {
+  const w = await treeWorld(), m = w.monitor(), k = m.L.rows.find(r => r.kind === "file").key;
+  await pointAt(w, spot(m, k));
+  const r = m.L.row.get(k);
+  assert.equal(m.list.hot?.key, k, `(${k} under the pointer: its pill)`);
+  assert.equal(hint(w).replace(/click.*$/, "").trim(), TD.pillName(r), `the hint bar names the row as its pill, in the same draw (${hint(w)})`);
+  assert.equal(TD.pillName(r), "~/w/sp/src/m00.rs", "(its full name)");
+  // (Its entry lost (a layout without it, GPUI's order): the pill's row still names itself, at once and at the next move.)
+  m.hovers = m.hovers.filter(h => !String(h.el).startsWith("row:"));
+  m.showHint(true); await w.frame(0);
+  assert(hint(w).startsWith(TD.pillName(r)), `its entry gone, the pill's row still named (${hint(w).slice(0, 60)})`);
+  await pointAt(w, { ...spot(m, k), x: spot(m, k).x + 3 });
+  assert(m.hovers.some(h => h.el === `row:${k}`), `the next move tells the monitor again (${m.hovers.map(h => h.el)})`);
+  // (A part with no words over the row (an entry deeper than the list's): the row's words, not the idle line.)
+  m.hovers.push({ it: { id: "x-none", kind: "nothing-here" }, depth: 2, el: "x-none" }); m.showHint(true); await w.frame(0);
+  assert(hint(w).startsWith(TD.pillName(r)), `under a part with no words: the row's (${hint(w).slice(0, 60)})`);
+  m.hovers = m.hovers.filter(h => h.el !== "x-none");
+  noErrors(w);
+  // (The list scrolled by itself under the still pointer: the row now under it lit, its pill and words.)
+  const w2 = await treeWorld({ pics: [scene(T0, 1, 30)], size: [1800, 700] }), m2 = w2.monitor(), k2 = m2.L.rows.find(r => r.kind === "file").key;
+  const p2 = spot(m2, k2);
+  await pointAt(w2, p2); await w2.frame(20);
+  assert.equal(m2.list.hot?.key, k2, `(${k2} under the pointer)`);
+  m2.list.scroll.s += 3 * m2.list.geo().rowH;
+  m2.mapPart?.world?.set_props({ key: m2.pk }); m2.map?.set_props?.({ key: m2.pk });
+  await steps(w2, 200);
+  const under = m2.list.rowAt(p2);
+  assert(under && under !== k2, `(another row under the still pointer once scrolled: ${under})`);
+  assert.equal(m2.list.hot?.key, under, `the row now under the still pointer is the pill's (${m2.list.hot?.key}, ${under})`);
+  assert(hint(w2).startsWith(TD.pillName(m2.L.row.get(under))), `and the hint bar names it (${hint(w2).slice(0, 60)})`);
+  noErrors(w2);
+  pass("(item 55) a tree row under the pointer: its full name in the hint bar as its pill writes it, in the same draw; still named with its entry lost or a wordless part over it, told again at the next move; the row the list scrolls under a still pointer lit and named");
+}
+
+// ---- 2. (item 55, N5, N6) every hover on the tree says what tree mode does (no free-map words reachable, no grips drawn);
+// ---- any hover's words go back to the idle line after 5 s with no pointer move over comet and come back with a move; a
+// ---- files row entered while the moment column slides back names the files row at once ------------------------------
+if (on()) {
+  for (const [size, props] of [[[1800, 1100], null], [[1440, 900], null], [[640, 900], null]]) {
+    const w = await treeWorld({ size, ...(props ? { props } : {}) }), m = w.monitor(), said = [];
+    const grips = w.ids(x => /-grip:/.test(x));
+    assert.deepEqual(grips, [], `${size[0]} px: no frame grips on the tree (${grips.slice(0, 3)})`);
+    const ids = w.ids(x => Boolean(w.byId(x)?.handlers?.on_hover) && x !== "map-scroll");
+    for (const id of ids) { const n = w.byId(id); if (!n) continue; w.fire(n, "on_hover", true); await w.frame(0); said.push([id, hint(w)]); w.fire(n, "on_hover", false); await w.frame(0); }
+    const bad = said.filter(([, s]) => FREE.test(s));
+    assert.deepEqual(bad, [], `${size[0]} px: no free-map words in ${said.length} hovers (${bad.slice(0, 2).map(b => b.join(": ")).join(" | ")})`);
+    assert(said.length >= 8, `(${size[0]} px: parts hovered: ${said.length})`);
+    noErrors(w);
+  }
+  // (The 5 s rest: a row's words, then the idle line once nothing moved over comet for HINT_REST_MS; a move brings them back.)
+  {
+    const w = await treeWorld(), m = w.monitor(), k = m.L.rows.find(r => r.kind === "file").key;
+    rootMove(w); await pointAt(w, spot(m, k));
+    for (let i = 0; i < 6; i++) { await w.frame(1000); rootMove(w); }
+    assert(hint(w).startsWith(TD.pillName(m.L.row.get(k))), `moving over comet for 6 s: the row's words stay (${hint(w).slice(0, 50)})`);
+    await w.frame(main.HINT_REST_MS + 200);
+    assert(idle(hint(w)), `no move over comet for ${main.HINT_REST_MS / 1000} s (the pointer left the window): the idle words (${hint(w).slice(0, 60)})`);
+    assert(m.list.hot?.key === k, "(the row's pill and pointing stay: only the words rest)");
+    rootMove(w); await w.frame(0);
+    assert(hint(w).startsWith(TD.pillName(m.L.row.get(k))), `a move over comet: its words back at once (${hint(w).slice(0, 50)})`);
+    // (A chip's too, and the Inspector's parts: every hover.)
+    const proc = w.ids(x => x.startsWith("insp-proc:"))[0];
+    await w.moveTo([proc, "insp-list"]); rootMove(w); await w.frame(50);
+    assert(!idle(hint(w)), `(the process row's words: ${hint(w).slice(0, 50)})`);
+    await w.frame(main.HINT_REST_MS + 200);
+    assert(idle(hint(w)), `the process row's words rest too (${hint(w).slice(0, 60)})`);
+    noErrors(w);
+  }
+  // (The moment column closing behind the files Inspector: a files row entered then, GPUI telling the column's head after
+  // the row (reverse paint order), says the files row's words at once.)
+  {
+    const w = await treeWorld(), m = w.monitor(), proc = w.ids(x => x.startsWith("insp-proc:"))[0];
+    await w.moveTo([proc, "insp-list"]); await steps(w, 1500);
+    assert(m.moment?.open && w.byId("moment-head"), "(resting on the process row: its moment column out)");
+    await w.moveTo(["map-scroll"]); await steps(w, 32);
+    assert(m.moment && !m.moment.open && w.byId("moment-head"), "(left: the column closing, still drawn)");
+    const row = w.ids(x => x.startsWith("files-row:"))[0];
+    w.pointer.delete("map-scroll"); w.fire(listEl(w), "on_hover", false);
+    for (const id of [row, "files-list", "moment-head"]) { w.pointer.add(id); w.fire(w.byId(id), "on_hover", true); }
+    await w.frame(0);
+    assert(hint(w).includes(row.slice(10).replace(/^src/, "")) && !/cargo/.test(hint(w)), `the files row's words at once, not the closing column's (${hint(w).slice(0, 70)})`);
+    noErrors(w);
+  }
+  pass("(item 55, N5, N6) on the tree at 1,800, 1,440 and 640 px no frame grips and no free-map words in any hover; any hover's words go idle after 5 s with no move over comet (pill and pointing kept) and come back with a move; a files row entered while the moment column slides back names itself at once");
+}

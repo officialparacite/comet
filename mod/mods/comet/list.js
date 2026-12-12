@@ -88,6 +88,8 @@ export function busyEntries(row, L, pic) {
   out.sort((x, y) => y.t - x.t || (x.real < y.real ? -1 : x.real > y.real ? 1 : 0));
   return out;
 }
+// ((FIXF-2) ms past its time after which a still pointer's re-hit timer that never ran is let go: rehitAt.)
+const REHIT_LOST_MS = 250;
 export class List {
   constructor(m) {
     this.m = m;
@@ -150,6 +152,9 @@ export class List {
       // ((MOTION, item 4) New places under a still pointer: what's under it found again once these are drawn.)
       if (this.ptr) this.rehitWant = true;
     }
+    // ((FIXF-2, item 55) The list scrolled under a still pointer (follow, a glide's end): what's under it found again too
+    // (VR-PC3: rows under a resting pointer got no pill, no light and no words).)
+    if (this.ptr && this.hitS !== undefined && this.hitS !== this.scroll.s) this.rehitWant = true;
     // ((P4) A row that came in or left since the places before: rowmove.js, read by treedraw's listRows and listMeters
     // through P.move; stepped once a set of places, and only once the flow has taken this layout (places made inside the
     // flow's own take, before its waits are set, would show its waiting rows as come and gone); nothing moves for
@@ -353,6 +358,8 @@ export class List {
   rehitAt(t, cx) {
     if (!cx?.timer || this.m.closed) return;
     const now = Date.now();
+    // ((FIXF-2) A timer well past its time that never ran (its view gone) doesn't hold the next one back.)
+    if (this.rehitTask && now > this.rehitTime + REHIT_LOST_MS) this.rehitTask = null;
     if (this.rehitTask) { if (t >= this.rehitTime - 1) return; this.rehitTask.cancel?.(); }
     this.rehitTime = t;
     this.rehitTask = cx.timer.after(Math.max(0, Math.ceil(t - now)), cx => { this.rehitTask = null; if (!this.m.closed && this.ptr) this.rehit(cx); });
@@ -366,9 +373,12 @@ export class List {
     const pi = ok ? pocketAt(p, G, P, this.pocketS) : null, key = ok && pi === null ? rowAt(p, G, P, this.pinned()) : null;
     const r = key == null ? null : this.m.L?.row?.get(key) ?? null, E = pi != null && pi >= 0 ? this.pocketList()[pi] ?? null : null;
     const hot = r ?? (E ? this.entryHot(E, pi) : null), was = this.hot, hk = hot ? hot.hk ?? hot.key : null;
-    if (hk === (was ? was.hk ?? was.key : null)) { this.hot = hot; return; }
-    this.hot = hot;
     const el = it => it.id ?? `row:${it.key}`;
+    this.hitS = this.scroll.s;
+    // ((FIXF-2, item 55) The same row: the monitor told again when its entry went (a layout without it, GPUI's order), so
+    // its words and its pointing come back with its pill.)
+    if (hk === (was ? was.hk ?? was.key : null)) { this.hot = hot; if (hot && !(this.m.hovers ?? []).some(h => h.el === el(hot))) this.m.hover?.(hot, 1, true, cx, el(hot)); return; }
+    this.hot = hot;
     if (was && (!hot || el(was) !== el(hot))) this.m.hover?.(was, 1, false, cx, el(was));
     if (hot) this.m.hover?.(hot, 1, true, cx, el(hot));
     this.busyHover(r, pi !== null, cx);
