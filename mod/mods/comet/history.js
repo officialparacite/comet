@@ -606,6 +606,7 @@ export class History {
       if (end <= S.cleared || now - end >= keep || (was && was.ended === end && was.n === n)) continue;
       const h = whoMore(procEntry(pr, end, byPath, life, o.color), W, pr, end, life);
       h.n = n;
+      if (h.paths) this.reachNew = true;
       this.jot(space, "procs", was, h);
       S.procs.set(pr.id, h);
       if (end < S.loP) S.loP = end;
@@ -614,7 +615,7 @@ export class History {
     // (A running one gone from the picture without an end: ended when it was last seen, its files as then.)
     for (const [id, s] of S.live) if (!seen.has(id)) {
       S.live.delete(id);
-      if (s.seen > S.cleared && now - s.seen < keep) { const h = whoMore(procEntry(s.pr, s.seen, s.ix, life, o.color), W, s.pr, s.seen, life); this.jot(space, "procs", S.procs.get(id), h); S.procs.set(id, h); if (s.seen < S.loP) S.loP = s.seen; changed = true; }
+      if (s.seen > S.cleared && now - s.seen < keep) { const h = whoMore(procEntry(s.pr, s.seen, s.ix, life, o.color), W, s.pr, s.seen, life); if (h.paths) this.reachNew = true; this.jot(space, "procs", S.procs.get(id), h); S.procs.set(id, h); if (s.seen < S.loP) S.loP = s.seen; changed = true; }
     }
     // (The entries looked at again, in the picture's order: each by the rule every take had for every entry.)
     for (let c = 0; c < cand.length; c += 2) {
@@ -697,9 +698,11 @@ export class History {
       }
       gone = true;
     }
-    // ((CRASH2) The processes' paths past their files (HIST_REACH) within HIST_REACH_TOTAL: the oldest let go first.)
+    // ((CRASH2) The processes' paths past their files (HIST_REACH) within HIST_REACH_TOTAL, looked at when a process with
+    // some came below the line (reachNew): the oldest let go first.)
     let reach = 0;
-    for (const S of this.by.values()) for (const h of S.procs.values()) if (h.paths) reach += h.paths.length;
+    if (this.reachNew) for (const S of this.by.values()) for (const h of S.procs.values()) if (h.paths) reach += h.paths.length;
+    this.reachNew = false;
     if (reach > HIST_REACH_TOTAL) {
       const all = [];
       for (const S of this.by.values()) for (const h of S.procs.values()) if (h.paths) all.push(h);
