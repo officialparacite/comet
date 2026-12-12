@@ -236,4 +236,45 @@ if (on(3)) {
   pass(`3: a busy folder's paths and kinds kept and patched by what changed below it lay out what the whole path does (${n} layouts, ${busy} busy rows: ${patched} patched, ${kept} kept whole; staged copies, ${again} pictures let go and laid out again, the cap, fold to the top, a busy folder closed by hand, whole and as changes${REPLAY ? ", E10's replay" : ""}); rowOf holds the rows' paths alone`);
 }
 
+
+// ---- 4. (the lead, VR-PC2's re-asks) no ask names a picture older than the Book's while the Book's picture is being taken in
+// stages: a picture that came while a relayout's staged job ran waits (queued) and is then taken in stages by that job's
+// loop; the loop's asks meanwhile name the Book's picture, so no changes answer misfits and no whole picture is asked again
+if (on(4)) {
+  const { world, riftSpace, S } = H;
+  const RS = riftSpace(), list = [...buildSeries(904, { pictures: 16, big: 50, paths: 60 })].map(p => ({ ...p, space: { id: RS.id, name: RS.name, folder: RS.folder } }));
+  // (Each process's places since the picture before, as an engine sends them: kept as pushed, so the flow's are comparable.)
+  for (const p of list) for (const pr of p.procs) pr.places = pr.files.filter(f => f[2] > p.at - 250).map(f => [f[0], "read", f[2]]);
+  const run = async relays => {
+    const w = await world({ pics: [], history: 300, spaces: [RS], start: false });
+    w.core.changes = true;
+    w.open();
+    const m = w.monitor();
+    // (Every picture and relayout as heavy as a busy build's on a slow computer: in stages, 60 ms between two.)
+    const sc = m.stageCommit, rc = m.relayCommit, gap = m.stageGap, took = [];
+    m.stageCommit = function (St, cx) { const r = sc.call(this, St, cx); this.workWas = 100; this.layWas = 100; took.push(St.pic); return r; };
+    m.relayCommit = function (St, cx) { const r = rc.call(this, St, cx); this.layWas = 100; return r; };
+    m.stageGap = async function (St, cx) { await cx.sleep(60); return gap.call(this, St, cx); };
+    let t = list[0].at, k = 0;
+    for (const [i, p] of list.entries()) {
+      await w.frame(Math.max(0, p.at - t)); t = p.at;
+      // (A relayout begun just before the picture comes (a Try switch written: relaySoon, staged): the picture waits.)
+      if (relays && i > 0) { S.setShared("comet.try", { s3: ++k }); await w.frame(); }
+      w.core.push({ ...copy(p), comet: 1, kind: "picture" });
+      for (let j = 0; j < 20; j++) await w.frame(25);
+    }
+    for (let j = 0; j < 40; j++) await w.frame(25);
+    const nexts = w.core.calls.filter(c => c[0] === "next"), first = nexts.findIndex(c => c.includes("--after"));
+    const whole = nexts.slice(first).filter(c => c.includes("--changes") && !c.includes("--after")).length;
+    if (w.h.errors.length) throw w.h.errors[0];
+    return { took: took.filter(p => !p.__relay), misfits: m.changesN.misfit, whole, n: m.changesN, staged: took.length };
+  };
+  const A = await run(true), B = await run(false);
+  assert.equal(A.misfits, 0, `no changes answer misfits (${JSON.stringify(A.n)})`);
+  assert.equal(A.whole, 0, "no whole picture asked again after the first");
+  const sig = r => [...new Map(r.took.map(p => [p.seq, p])).values()].map(p => JSON.stringify([p.seq, ...[p.files, p.outside].map(l => l.map(e => { const { v: _v, ...x } = e; return JSON.stringify(x); }).sort()), p.procs.map(pr => [pr.id, pr.places])]));
+  assert.deepEqual(sig(A), sig(B), "the same pictures and places as without the relayouts");
+  pass(`4: a picture taken in stages after a relayout's staged job: the asks meanwhile name the Book's picture (${A.took.length} pictures, ${JSON.stringify(A.n)}: no misfit, no whole picture asked again), the same pictures and places as without the relayouts`);
+}
+
 console.log(`s3: ${passed} passed`);

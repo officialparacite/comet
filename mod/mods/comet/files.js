@@ -273,8 +273,8 @@ function quickRows(L, pic, C, group, o) {
 // names are looked at again (a row kept when it says the same, as filesRows keeps one), and the order is patched: the
 // rows let go taken out, the new ones put in at their places. The same rows as filesRows makes them all; null when it
 // can't say (no index, no log, a gap, a held tree's layout, other places or groups): the other ways then.)
-// (Patches of up to SPLICE_MAX rows are spliced in and out of a copy of the order; more, merged.)
-const SPLICE_MAX = 64;
+// (Patches of up to SPLICE_MAX rows are spliced in and out of a copy of the order (a native copy, a binary search each); more, merged.)
+const SPLICE_MAX = 160;
 // (The layout's rowOf state the rows are made for: none for a held tree's layout (point.js heldTree: its own rowOf).)
 const stateOf = L => L && !L.held && (L.rowLog == null || L.rowLog.map === L.rowOf) ? L.lid ?? null : null;
 // (Every process id entry E's `who` rows name: lastBy's and kindColors' among them.)

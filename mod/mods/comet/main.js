@@ -581,10 +581,12 @@ export class Monitor {
       // with no wait: the places since that picture come with it (comet-core picture.rs since: without --after, only
       // the newest picture's), so travelling comets lose none of what happened between.)
       // ((MD) But a whole picture asked for the Book (way "whole": none held, or it let go): no --after, as the contract says.)
-      if (this.seq !== null && way !== "whole") args.push("--after", String(this.seq));
+      // ((SPEED-3, VR-PC2) The picture named is the Book's while it's being taken in stages (afterOf).)
+      const named = this.afterOf();
+      if (named.seq !== null && way !== "whole") args.push("--after", String(named.seq));
       // ((M3, E6's run id) And its run, when its engine gives one (E6 on; an engine before it refuses --run): an engine
       // started again (or a record begun again) answers another run's --after at once, as if none was given.)
-      if (this.seq !== null && this.run !== null && way !== "whole") args.push("--run", String(this.run));
+      if (named.seq !== null && named.run !== null && way !== "whole") args.push("--run", String(named.run));
       args.push("--wait", String(this.asap && this.seq !== null ? 0 : Date.now() < this.quickUntil ? QUICK_WAIT : WAIT));
       this.asap = false;
       const unfolds = this.nav.unfolds();
@@ -672,6 +674,16 @@ export class Monitor {
     if (this.noChanges && this.run !== null && this.run !== this.noChangesRun) this.noChanges = false;
     if (this.noChanges) return null;
     return this.changesWhole ? "whole" : "changes";
+  }
+  // ((SPEED-3, VR-PC2's re-asks) The picture a call names ({seq, run}): the copy's (this.seq, moved at a commit), but the
+  // Book's while the Book's picture is the one being taken in stages (this.stage: a relayout's staged job had it wait in
+  // `queued`, then took it): named by the drawn seq, the changes answer would be against a picture the Book has moved past
+  // (a misfit: a whole picture asked again, 550-730 KB). Its places come with it when it commits (the answer's places are
+  // those since the picture named). A picture taken outside the loop (takeSoon) isn't the Book's: the copy's seq then.)
+  afterOf() {
+    const B = this.book, St = this.stage;
+    if (!this.noChanges && B?.holds && St && !St.relay && !St.dead && St.pic && Number(St.pic.seq) === B.seq && runOf(St.pic) === runOf({ run: B.run })) return { seq: B.seq, run: runOf({ run: B.run }) };
+    return { seq: this.seq, run: this.run };
   }
   // ((MD) Whether the loop waits a moment before it asks: the Book holds a newer picture than the copy names (this.seq), one
   // taken in while a staged job went on (queued), drawn in a few turns; at most CHANGES_WAITS times running.)
