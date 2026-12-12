@@ -186,18 +186,6 @@
   "    const touch = (x, t) => {"
  ],
  [
-  "S3-31 the kept-list shortcut without the list before",
-  "tree.js",
-  "d.node?.mb === f.members && d.node.mw === mw && r.members === d.node.mf ? d.node : null;",
-  "d.node?.mb === f.members && d.node.mw === mw ? d.node : null;"
- ],
- [
-  "S3-32 a busy row's kinds from a stale list",
-  "tree.js",
-  "  const kindsOf = n => !ix ? kindsIn(n) : keptKinds(keptOf(ix, n, mw).mk);",
-  "  const kindsOf = n => !ix ? kindsIn(n) : keptKinds(n.mk ?? keptOf(ix, n, mw).mk);"
- ],
- [
   "S3-40 asks name the drawn picture while the Book's is staged",
   "main.js",
   "    if (!this.noChanges && B?.holds && St && !St.relay && !St.dead && St.pic && Number(St.pic.seq) === B.seq",

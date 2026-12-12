@@ -62,7 +62,7 @@ export function* buildSeries(seed, o = {}) {
       if (row) { row[2]++; row[3] = Math.max(row[3], w); } else e.who.push([pr.id, did, 1, w]);
       e.who.sort((a, b) => b[3] - a[3]); e.who.length = Math.min(e.who.length, 4);
       if (R() < 0.04) e.gone = w;
-      if (R() < 0.015 && !p.startsWith("$")) e.sensitive = true;
+      if (R() < (o.sens ?? 0.015) && !p.startsWith("$")) e.sensitive = true;
       ent.set(p, e);
       const f = pr.files.find(x => x[0] === p);
       if (f) f[2] = w; else pr.files.push([p, 1, w]);
@@ -227,12 +227,15 @@ if (on(3)) {
       }
     }
   };
-  for (let s = 1; s <= 8; s++) for (const changes of [false, true]) {
-    const list = [...buildSeries(s + 500, { pictures: 40, marks: s % 2 === 0, big: s % 3 === 0 ? 160 : 90, burst: s === 3 ? 90 : 40, quiet: s === 6 ? 0.3 : undefined })];
+  // (Seeds 9 and 10: a build's deps folder of 300 files, 150 touches a picture, no file turning sensitive (a folder
+  // holding one never folds): busy rows on most layouts.)
+  for (let s = 1; s <= 10; s++) for (const changes of [false, true]) {
+    const list = [...buildSeries(s + 500, { pictures: 40, marks: s % 2 === 0, big: s >= 9 ? 300 : s % 3 === 0 ? 160 : 90, burst: s >= 9 ? 150 : s === 3 ? 90 : 40, quiet: s === 6 ? 0.3 : undefined, step: s >= 9 ? 150 : undefined, sens: s >= 9 ? 0 : undefined })];
     chain(asTaken(list, changes), { name: `seed ${s}${changes ? " (changes)" : ""}`, seed: s, copies: s % 2 === 1, letGo: s % 3 !== 0, cap: s === 5 ? 5 : undefined, foldto: s === 7 ? "top" : undefined, closeAt: s === 4 ? 20 : undefined });
   }
   if (REPLAY) chain(asTaken(REPLAY, true), { name: "E10's replay (changes)", seed: 41, copies: true, letGo: true });
-  assert(patched > 100 && kept > 0 && patched + kept > busy * 0.6, `(busy rows' lists patched ${patched} times, kept whole ${kept}, of ${busy} busy rows in ${n} layouts)`);
+  // (Without E10's replay (the Cloud Desktop's runs) the made-up series alone: fewer busy rows.)
+  assert(patched > (REPLAY ? 100 : 60) && kept > 0 && patched + kept > busy * 0.6, `(busy rows' lists patched ${patched} times, kept whole ${kept}, of ${busy} busy rows in ${n} layouts)`);
   pass(`3: a busy folder's paths and kinds kept and patched by what changed below it lay out what the whole path does (${n} layouts, ${busy} busy rows: ${patched} patched, ${kept} kept whole; staged copies, ${again} pictures let go and laid out again, the cap, fold to the top, a busy folder closed by hand, whole and as changes${REPLAY ? ", E10's replay" : ""}); rowOf holds the rows' paths alone`);
 }
 
