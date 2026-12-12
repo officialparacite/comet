@@ -52,6 +52,28 @@ pub fn output(program: &Path, args: &[&str], limit: Duration) -> std::io::Result
     }
 }
 
+/// The system's process tree now from /proc (Linux, in place of `ps`):
+/// each pid's parent, from `/proc/PID/stat` (anyone may read it).
+pub fn parents_proc() -> std::collections::HashMap<i32, i32> {
+    let mut map = std::collections::HashMap::new();
+    let Ok(dir) = std::fs::read_dir("/proc") else { return map };
+    for e in dir.flatten() {
+        let Some(pid) = e.file_name().to_str().and_then(|n| n.parse::<i32>().ok()) else { continue };
+        if let Some(ppid) = proc_ppid(&e.path().join("stat")) {
+            map.insert(pid, ppid);
+        }
+    }
+    map
+}
+
+/// The 4th field of a `/proc/PID/stat` (after the name, which may hold
+/// spaces and parentheses: it ends at the last `)`).
+fn proc_ppid(stat: &Path) -> Option<i32> {
+    let text = std::fs::read(stat).ok()?;
+    let end = text.iter().rposition(|&c| c == b')')?;
+    String::from_utf8_lossy(&text[end + 1..]).split_whitespace().nth(1)?.parse().ok()
+}
+
 /// The system's process tree now: each pid's parent (`ps`).
 pub fn parents() -> std::collections::HashMap<i32, i32> {
     let mut map = std::collections::HashMap::new();

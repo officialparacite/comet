@@ -332,10 +332,6 @@ pub struct Show {
 pub const SHOW_KEYS: [&str; 6] = ["library", "repeats", "backups", "shells", "others", "values"];
 /// A word that isn't a Show switch, or a value that isn't on or off.
 pub const SHOW_HOLDS: &str = "library, repeats, backups, shells, others and values";
-/// Why Other accounts' programs can't act on Linux yet (the settings
-/// answer's `show_why.others`).
-pub const OTHERS_ON_LINUX: &str =
-    "Linux's watcher leaves other accounts out in the kernel; seeing them needs its wide mode, which comes with the Linux port";
 
 /// What a Show switch's true and false are, for a value that's neither.
 fn show_is(key: &str) -> &'static str {
@@ -384,9 +380,11 @@ impl Show {
     }
 
     /// Each switch's reason it can't act on `platform`, None when it can
-    /// (the settings answer's `show_why`): today only `others` on Linux.
+    /// (the settings answer's `show_why`): every switch acts on both systems
+    /// now (Linux's watcher has its wide copies for `others`, CONTRACT.md §6).
     pub fn why(platform: Platform) -> Vec<(&'static str, Option<&'static str>)> {
-        SHOW_KEYS.into_iter().map(|k| (k, (k == "others" && platform == Platform::Linux).then_some(OTHERS_ON_LINUX))).collect()
+        let _ = platform;
+        SHOW_KEYS.into_iter().map(|k| (k, None)).collect()
     }
 }
 
@@ -1330,12 +1328,12 @@ mod tests {
         let e = Settings::change(&path, Platform::Mac, &Change::Show("values", false)).unwrap_err();
         assert!(e.message.contains("show is 3"), "{}", e.message);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\"show\": 3}");
-        // Why a switch can't act: only others, on Linux.
+        // Every switch acts on both systems: Linux's watcher has its wide
+        // copies for others (CONTRACT.md §6).
         assert!(Show::why(Platform::Mac).iter().all(|(_, w)| w.is_none()));
         let linux = Show::why(Platform::Linux);
         assert_eq!(linux.iter().map(|w| w.0).collect::<Vec<_>>(), SHOW_KEYS);
-        assert_eq!(linux.iter().filter(|w| w.1.is_some()).map(|w| w.0).collect::<Vec<_>>(), ["others"]);
-        assert_eq!(linux[4].1, Some(OTHERS_ON_LINUX));
+        assert!(linux.iter().all(|(_, w)| w.is_none()), "{linux:?}");
     }
 
     #[test]

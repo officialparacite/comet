@@ -13,6 +13,7 @@
 //!                          | show KEY on|off]
 //!     comet-core execs [--after N [--run RUN]] [--wait SECONDS]
 //!     comet-core doctor [--quick]
+//!     comet-core status
 //!     comet-core replay EVENTS... --herdr HERDR.json [options]
 //!     comet-core version
 //!
@@ -106,6 +107,10 @@ Herdr space for comet's monitor to draw.
       Checks every piece and says what's missing. --quick: no want file
       made to see events come.
 
+  comet-core status
+      serve's own account of itself: its pid, the watcher's pipes it reads
+      and what came on them, the spaces it watches.
+
   comet-core replay EVENTS... --herdr HERDR.json [options]
       Runs recorded watcher lines (eslogger's JSON, .gz too; one file a
       watcher) and a recorded Herdr state through the engine, and prints the
@@ -178,6 +183,7 @@ fn work(args: &[String], json_errors: bool) -> Result<()> {
         Some("settings") => settings_cmd(rest),
         Some("execs") => execs_cmd(rest, json_errors),
         Some("doctor") => doctor_cmd(rest, json_errors),
+        Some("status") => status_cmd(rest, json_errors),
         Some(other) => Err(Error::new(Code::BadArgs, format!("no such command: {other}")).help("comet-core --help lists them")),
     }
 }
@@ -280,6 +286,17 @@ fn execs_cmd(args: &[String], json_errors: bool) -> Result<()> {
     let paths = Paths::from_env();
     let limit = Duration::from_secs_f64(wait) + Duration::from_secs(50);
     let answer = proto::ask(&paths.sock(), &Request::Execs { after, run, wait }, limit)?;
+    print_answer(&answer, json_errors)
+}
+
+/// `status`: serve's own account of itself (its pid, the pipes it reads,
+/// the spaces it watches), as doctor reads it.
+fn status_cmd(args: &[String], json_errors: bool) -> Result<()> {
+    if !args.is_empty() {
+        return Err(Error::new(Code::BadArgs, "comet-core status takes no arguments"));
+    }
+    let paths = Paths::from_env();
+    let answer = proto::ask(&paths.sock(), &Request::Status, Duration::from_secs(5))?;
     print_answer(&answer, json_errors)
 }
 

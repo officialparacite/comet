@@ -527,10 +527,9 @@ fn the_settings_answer_carries_the_show_switches() {
     for k in KEYS {
         let why = &s["show_why"][k];
         assert!(s["show_why"].as_object().unwrap().contains_key(k), "{k}");
-        match (k, linux) {
-            ("others", true) => assert!(why.as_str().is_some_and(|w| w.contains("wide mode")), "{why}"),
-            _ => assert!(why.is_null(), "{k}: {why}"),
-        }
+        // Every switch acts on both systems (Linux's watcher has its wide copies).
+        let _ = linux;
+        assert!(why.is_null(), "{k}: {why}");
     }
     let mut on: Vec<&str> = Vec::new();
     for k in KEYS {

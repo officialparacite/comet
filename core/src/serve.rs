@@ -193,7 +193,29 @@ struct Pipe {
     bad: u64,
     complaint: Option<(Code, String)>,
     probe: Option<Instant>,
+    /// Linux (CONTRACT.md §5): the reading thread's stop (set: its read end
+    /// closes, which ends the watcher's run), when this read end was opened,
+    /// whether a header came since, the last run's `wide`, what its reader
+    /// counted, the run being waited out after a close (set once it ended:
+    /// MainPID changed, or 3 s), and the opens of the last minute (at most
+    /// OPENS: systemd's start limit counts every start).
+    stop: Option<Arc<std::sync::atomic::AtomicBool>>,
+    opened: Option<Instant>,
+    header: bool,
+    wide: Option<bool>,
+    bt: crate::bt::Counts,
+    ending: Option<Arc<std::sync::atomic::AtomicBool>>,
+    opens: VecDeque<Instant>,
 }
+
+/// Linux: a kind's read end is opened at most this many times a minute
+/// (each a start of its systemd unit; ten in a minute fail it until root
+/// resets it, CONTRACT.md §4).
+const OPENS: usize = 5;
+
+/// Linux: a run whose wide mode isn't what's asked for is switched no
+/// sooner than this after its read end was opened.
+const WIDE_SWITCH: Duration = Duration::from_secs(10);
 
 /// A want file serve made.
 #[derive(Clone, Copy)]
@@ -312,6 +334,8 @@ fn lock_pipes(run: &Path) -> Lock {
 }
 
 struct Server {
+    /// Linux's watcher: its clock and programs, one for every pipe.
+    bt_shared: Arc<crate::bt::Shared>,
     paths: Paths,
     timing: Timing,
     tx: SyncSender<Msg>,
@@ -535,8 +559,16 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
                 bad: 0,
                 complaint: None,
                 probe: None,
+                stop: None,
+                opened: None,
+                header: false,
+                wide: None,
+                bt: crate::bt::Counts::default(),
+                ending: None,
+                opens: VecDeque::new(),
             })
             .collect(),
+        bt_shared: crate::bt::Shared::new(),
         paths,
         timing,
         tx,
@@ -599,7 +631,7 @@ fn process_tree() -> impl FnMut(i32) -> Vec<i32> {
     let mut read: Option<Instant> = None;
     move |pid| {
         if !tree.contains_key(&pid) && read.is_none_or(|t| t.elapsed() > Duration::from_secs(1)) {
-            tree = crate::run::parents();
+            tree = if cfg!(target_os = "linux") { crate::run::parents_proc() } else { crate::run::parents() };
             read = Some(Instant::now());
         }
         let mut out = Vec::new();
@@ -1031,9 +1063,28 @@ impl Server {
         }
         let at = mono_ns();
         let p = &mut self.pipes[b.pipe];
+        if b.bt.is_some() && b.n == 0 {
+            // A Linux read end opened again numbers its batches from 0.
+            p.next_n = 0;
+            p.early.clear();
+        }
         p.early.insert(b.n, b);
         while let Some(b) = p.early.remove(&p.next_n) {
             p.next_n += 1;
+            if let Some(c) = &b.bt {
+                p.bt.add(c);
+                p.missed_ms += c.missed_ns / 1_000_000;
+            }
+            if let Some(h) = &b.header {
+                // A run's compile (from the open to its header) saw nothing.
+                if !p.header {
+                    p.header = true;
+                    if let Some(o) = p.opened {
+                        p.missed_ms += o.elapsed().as_millis() as u64;
+                    }
+                }
+                p.wide = Some(h.wide);
+            }
             p.bad += b.bad as u64;
             if let Some(c) = b.complaint {
                 p.complaint = Some(c);
@@ -1207,7 +1258,7 @@ impl Server {
                 let _ = reply.send(self.track(&space, terminal.as_deref(), on).unwrap_or_else(|e| e.json()).to_string());
             }
             Request::Ls { path, space } => self.ls(path, space, reply),
-            Request::Probe { kind, wait } => match self.pipes.iter().position(|p| p.kind == kind && p.reading) {
+            Request::Probe { kind, wait } => match self.pipes.iter().position(|p| p.kind == kind && (p.reading || (paths::linux_watcher() && is_fifo(&p.path)))) {
                 None => {
                     let e = Error::new(Code::BadArgs, format!("no watcher's pipe is read for {kind}"));
                     let _ = reply.send(e.json().to_string());
@@ -1268,6 +1319,13 @@ impl Server {
                     "complaint": p.complaint.as_ref().map(|c| json!({"code": c.0.as_str(), "message": c.1})),
                     "remade": p.remade,
                     "missed_ms": p.missed_ms,
+                    // Linux: the last run's wide mode and what its reader counted.
+                    "wide": p.wide,
+                    "lines": paths::linux_watcher().then(|| json!({
+                        "read": p.bt.lines, "skipped": p.bt.skipped, "runs": p.bt.runs, "beats": p.bt.beats,
+                        "cut": p.bt.cut, "pseudo": p.bt.pseudo, "refused": p.bt.refused, "not_utf8": p.bt.not_utf8,
+                        "args_cut": p.bt.args_cut, "lost": p.bt.missed,
+                    })),
                 })
             })
             .collect();
@@ -1421,6 +1479,11 @@ impl Server {
                     return;
                 }
             }
+        }
+        if paths::linux_watcher() {
+            // Never opened but to read the watcher: opening wakes its
+            // launcher (a compile). wants_linux opens each while it's wanted.
+            return;
         }
         for i in 0..self.pipes.len() {
             if self.pipes[i].reading || !self.pipes[i].path.exists() {
@@ -1711,6 +1774,9 @@ impl Server {
         let e = &self.engine;
         let whole = |id: &str| e.herdr.spaces.iter().position(|s| s.id == id).is_some_and(|i| e.is_whole(i));
         let any = e.watched.iter().any(|w| tracking || !w.whole) || self.listing.keys().any(|id| tracking || !whole(id));
+        if paths::linux_watcher() {
+            return self.wants_linux(any, now);
+        }
         for i in 0..self.pipes.len() {
             let p = &self.pipes[i];
             let on = p.kind == "events" || self.engine.settings.on(p.kind);
@@ -1761,11 +1827,116 @@ impl Server {
         }
     }
 
+    /// Linux's want files and read ends (CONTRACT.md §5): a kind is started
+    /// by `want-others` as `show.others` asks (made or removed first: each
+    /// launcher looks at it once its open returns), its read end opened,
+    /// then its want file made; stopped by its want file removed, then its
+    /// read end closed (that ends the run: bpftrace's next write gets
+    /// SIGPIPE). A read end is opened again only once the last run ended
+    /// (its MainPID changed: `closing`), at most OPENS times a minute. A run
+    /// whose header says another wide mode than asked for is closed and
+    /// opened again (its want file kept, so systemd starts the next run at
+    /// once), WIDE_SWITCH after its open at the soonest. Want files need no
+    /// renewal on Linux: one taken away while wanted is made again.
+    fn wants_linux(&mut self, any: bool, now: Instant) {
+        let lock = self.pipe_lock.is_some();
+        let others = self.engine.settings.show.others;
+        let wanted: Vec<bool> = self
+            .pipes
+            .iter()
+            .map(|p| {
+                let on = p.kind == "events" || self.engine.settings.on(p.kind);
+                lock && is_fifo(&p.path) && ((any && on) || p.probe.is_some())
+            })
+            .collect();
+        let wide = self.paths.want_others();
+        let wide_now = std::fs::symlink_metadata(&wide).is_ok_and(|m| m.is_file());
+        match (others && wanted.iter().any(|&w| w), wide_now) {
+            (true, false) => {
+                if make_want(&wide).is_err() {
+                    log_once(&mut self.logged, "a want file can't be made (`comet-core doctor` says why)");
+                }
+            }
+            (false, true) => {
+                let _ = std::fs::remove_file(&wide);
+            }
+            _ => {}
+        }
+        for i in 0..self.pipes.len() {
+            let file = self.paths.want(self.pipes[i].kind);
+            let p = &mut self.pipes[i];
+            if p.ending.as_ref().is_some_and(|e| e.load(Ordering::SeqCst)) {
+                p.ending = None;
+            }
+            while p.opens.front().is_some_and(|t| now.duration_since(*t) > Duration::from_secs(60)) {
+                p.opens.pop_front();
+            }
+            match (wanted[i], p.reading) {
+                (true, false) => {
+                    if p.ending.is_some() || p.opens.len() >= OPENS {
+                        continue;
+                    }
+                    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+                    match pipes::read_bt(i, &p.path, self.tx.clone(), Msg::Batch, self.bt_shared.clone(), stop.clone()) {
+                        Ok(()) => {
+                            (p.reading, p.stop, p.opened, p.header, p.wide) = (true, Some(stop), Some(now), false, None);
+                            p.since = Some(now);
+                            p.opens.push_back(now);
+                            match make_want(&file) {
+                                Ok(()) => p.want = Some(Want { seen: now, checked: now }),
+                                Err(_) => log_once(&mut self.logged, "a want file can't be made (`comet-core doctor` says why)"),
+                            }
+                        }
+                        Err(_) => log_once(&mut self.logged, "a watcher's pipe can't be read (`comet-core doctor` says which)"),
+                    }
+                }
+                (true, true) => {
+                    if p.want.is_none_or(|w| now.duration_since(w.checked) >= WANT_CHECK) {
+                        let gone = !std::fs::symlink_metadata(&file).is_ok_and(|m| m.is_file());
+                        if gone && make_want(&file).is_ok() && p.want.is_some() {
+                            p.remade += 1;
+                        }
+                        p.want = Some(Want { seen: now, checked: now });
+                    }
+                    let switch = p.wide.is_some_and(|w| w != others) && p.opened.is_some_and(|o| now.duration_since(o) >= WIDE_SWITCH);
+                    if switch && p.opens.len() < OPENS {
+                        // The want file stays: the next run starts as this one ends.
+                        let kind = p.kind;
+                        p.ending = Some(close_bt(p.stop.take(), kind, &self.paths.home));
+                        p.reading = false;
+                    }
+                }
+                (false, true) => {
+                    let _ = std::fs::remove_file(&file);
+                    p.want = None;
+                    let kind = p.kind;
+                    p.ending = Some(close_bt(p.stop.take(), kind, &self.paths.home));
+                    p.reading = false;
+                }
+                (false, false) => {
+                    if p.want.take().is_some() {
+                        let _ = std::fs::remove_file(&file);
+                    }
+                }
+            }
+        }
+    }
+
     /// Before ending: no want file left, no socket.
     fn stop(&mut self) {
         for p in self.pipes.iter_mut() {
             if p.want.take().is_some() {
                 let _ = std::fs::remove_file(self.paths.want(p.kind));
+            }
+        }
+        if paths::linux_watcher() {
+            // want-others too; then the read ends close (the process's end
+            // closes them anyway).
+            let _ = std::fs::remove_file(self.paths.want_others());
+            for p in self.pipes.iter_mut() {
+                if let Some(s) = p.stop.take() {
+                    s.store(true, Ordering::SeqCst);
+                }
             }
         }
         let _ = std::fs::remove_file(self.paths.sock());
@@ -1820,14 +1991,53 @@ fn running(e: Error) -> Result<()> {
 
 /// Want files left by a serve that died: no one wants them now. Only the
 /// serve that holds the pipe lock may say so (one that doesn't would take
-/// the reader's own want files away from it).
+/// the reader's own want files away from it). Linux's `want-others` too.
 fn remove_stale_wants(paths: &Paths) {
-    for kind in PIPES {
-        let w = paths.want(kind);
-        if std::fs::symlink_metadata(&w).is_ok_and(|m| m.is_file()) {
+    let others = paths::linux_watcher().then(|| paths.want_others());
+    for w in PIPES.iter().map(|k| paths.want(k)).chain(others) {
+        if std::fs::symlink_metadata(&w).is_ok_and(|m| m.is_file() || m.file_type().is_symlink()) {
             let _ = std::fs::remove_file(&w);
         }
     }
+}
+
+/// Is `p` a pipe (never followed, never opened)?
+fn is_fifo(p: &Path) -> bool {
+    use std::os::unix::fs::FileTypeExt;
+    std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_fifo())
+}
+
+/// Linux: closes a kind's read end, which ends its run, and says (the flag
+/// returned, set) once that run has ended: its unit's MainPID, read before
+/// the close, has changed (or is 0), 3 s at most; without systemctl to ask,
+/// after 1.5 s (a heartbeat a second: the run sees its reader gone at its
+/// next one). Opening again before would hand the old run a reader again.
+fn close_bt(stop: Option<Arc<std::sync::atomic::AtomicBool>>, kind: &'static str, home: &Path) -> Arc<std::sync::atomic::AtomicBool> {
+    let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let flag = done.clone();
+    let systemctl = paths::program("systemctl", home);
+    let _ = std::thread::Builder::new().name(format!("comet-close-{kind}")).spawn(move || {
+        let unit = format!("comet-watch@{kind}.service");
+        let main_pid = |s: &Path| crate::run::output(s, &["show", "-p", "MainPID", "--value", &unit], Duration::from_secs(2)).ok().and_then(|t| t.trim().parse::<u32>().ok());
+        let before = systemctl.as_deref().and_then(main_pid);
+        if let Some(s) = stop {
+            s.store(true, Ordering::SeqCst);
+        }
+        let started = Instant::now();
+        match (before, systemctl.as_deref()) {
+            (Some(old), Some(s)) if old != 0 => {
+                while started.elapsed() < Duration::from_secs(3) {
+                    std::thread::sleep(Duration::from_millis(100));
+                    if main_pid(s).is_none_or(|now| now != old) {
+                        break;
+                    }
+                }
+            }
+            _ => std::thread::sleep(Duration::from_millis(1500)),
+        }
+        flag.store(true, Ordering::SeqCst);
+    });
+    done
 }
 
 fn already_running() -> Error {
