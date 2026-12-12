@@ -213,14 +213,14 @@ class Procs {
   apply(ch, k) {
     if (!this.vOK) return "the picture held has processes without v";
     if (!ch || typeof ch !== "object" || !Array.isArray(ch.set) || !Array.isArray(ch.gone)) return "its procs aren't {set, gone}";
-    let d = this.dig;
+    let d = this.dig, reorder = false;
     const gone = [], set = [], inSet = new Set();
     for (const id of ch.gone) {
       if (typeof id !== "string") return "a gone process that isn't text";
       const h = this.by.get(id);
       // (One that came and went since the picture asked after: never held.)
       if (h === undefined) continue;
-      d ^= procPart(h); this.by.delete(id); gone.push(id);
+      d ^= procPart(h); this.by.delete(id); gone.push(id); reorder = true;
     }
     for (const x of ch.set) {
       if (!x || typeof x !== "object" || typeof x.id !== "string") return "a set process without an id";
@@ -229,6 +229,8 @@ class Procs {
       inSet.add(x.id);
       const h = this.by.get(x.id);
       if (h !== undefined) d ^= procPart(h);
+      // (A newcomer, or one whose start moved, puts the list in order again; else each keeps its place.)
+      if (h === undefined || h.started !== x.started) reorder = true;
       this.by.set(x.id, x); d ^= procPart(x); set.push(x.id);
     }
     // (Every other held one: it did nothing since (else it would be in set): no places, none skipped; its last30 moved on.)
@@ -238,7 +240,7 @@ class Procs {
       if (pl || sk || mv) this.by.set(id, { ...h, ...(pl || "places" in h ? { places: [] } : {}), ...(sk || "skipped" in h ? { skipped: 0 } : {}), ...(mv ? { last30: moved30(h.last30, m) } : {}) });
     }
     this.dig = d >>> 0;
-    this.list = [...this.by.values()].sort(procOrder);
+    this.list = reorder ? [...this.by.values()].sort(procOrder) : this.list.map(e => this.by.get(e.id));
     return { set, gone, moved: m };
   }
 }
