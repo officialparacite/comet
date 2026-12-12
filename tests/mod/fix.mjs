@@ -384,3 +384,17 @@ if (on(6)) {
   noErrors(w);
   pass("(6) the process Inspector's comet list's and history half's wheels are gestures (a picture meanwhile waits until they settle); with the latest layout heavy a folder's listing arriving and the search pass's end are laid out in stages, the pass's end with the set it made (no second pass, kept through a timer's relayout beginning it again), light or with no task at once with it; the clicks and the key at once");
 }
+
+// ---- 7. Whole Mac's space keeps its own name in the tree's layout (a group head says "Whole Mac"): its folder is /, the
+// tree's pinned root, which reads "/" by itself
+if (on(7)) {
+  const w = await treeWorld({ pics: [crowd(T0, 2, 0, 1)] }), m = w.monitor();
+  await w.click("top-tab-name:mac");
+  for (let k = 0; k < 20 && !(m.space?.id === "mac" && m.pic?.space?.id === "mac" && m.L?.mode === "tree"); k++) await w.frame(20);
+  assert(m.space?.id === "mac" && m.pic?.space?.name === "Whole Mac", `(Whole Mac shown, the fake engine's picture: ${m.space?.id}, ${m.pic?.space?.name})`);
+  const roots = m.L.rows.filter(r => r.depth === 0);
+  assert(roots.length === 1 && roots[0].key === "/" && roots[0].pinned && roots[0].name === "/", `one root, the pinned "/" (${roots.map(r => `${r.key}:${r.name}`)})`);
+  assert.deepEqual(m.L.spaces.map(s => [s.id, s.name, s.folder]), [["mac", "Whole Mac", "/"]], "the layout's space Whole Mac by its own name, its folder /");
+  noErrors(w);
+  pass(`(7) Whole Mac's space keeps its own name in the tree's layout ("${m.L.spaces[0].name}"), its root row the pinned "/"`);
+}

@@ -318,12 +318,6 @@
   ""
  ],
  [
-  "FW52 Whole Mac's root named as the space",
-  "main.js",
-  "    if (isMac(pic?.space?.id)) pic = { ...pic, space: { ...pic.space, name: \"/\" } };\n    // ((S2A) The safety limit's step 1",
-  "    // ((S2A) The safety limit's step 1"
- ],
- [
   "FW53 the ✕'s words",
   "main.js",
   "case \"mac-x\": return { text: `Stop recording this terminal in ${MAC_NAME}:",

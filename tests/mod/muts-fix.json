@@ -44,5 +44,6 @@
  ["FIX-43 (6) a click on a folder staged", "main.js", "    this.treeList(r, cx);\n    this.relayout();", "    this.treeList(r, cx);\n    this.relaySoon(cx);"],
  ["FIX-44 (6) a key in the search bar staged", "filter.js", "    m.canvas?.reaim?.();\n    m.relayout();\n    m.refresh({ top: true, map: true, insp: true, hint: true }, cx);\n    if (words)", "    m.canvas?.reaim?.();\n    m.relaySoon(cx, { top: true, map: true, insp: true, hint: true });\n    if (words)"],
  ["FIX-45 (4b) the ring 60% as bright as its head again", "draw.js", "RING_LEAST = 1.5, RING_O = 0.9;", "RING_LEAST = 1.5, RING_O = 0.6;"],
- ["FIX-46 (4b) the ring under the pointer no brighter than the rest", "draw.js", "alpha(color, hot ? (run ? 1 : 0.6) : RING_O * op)", "alpha(color, RING_O * op)"]
+ ["FIX-46 (4b) the ring under the pointer no brighter than the rest", "draw.js", "alpha(color, hot ? (run ? 1 : 0.6) : RING_O * op)", "alpha(color, RING_O * op)"],
+ ["FIX-47 (7) Whole Mac's space renamed \"/\" for the tree again", "main.js", "  treeLay(pic, now, T, vis, cx = null) {\n", "  treeLay(pic, now, T, vis, cx = null) {\n    if (isMac(pic?.space?.id)) pic = { ...pic, space: { ...pic.space, name: \"/\" } };\n"]
 ]

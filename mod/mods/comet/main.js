@@ -996,9 +996,8 @@ export class Monitor {
   // (treeOpen) and the group switch. A new picture in tree mode is laid out as a tree at once, not as boxes until the
   // next relayout.)
   treeLay(pic, now, T, vis, cx = null) {
-    // ((FW) Whole Mac's root row reads "/" (tree.js names the space's root row by the space's name): its picture handed to
-    // the tree as the space named "/", nothing else of it changed.)
-    if (isMac(pic?.space?.id)) pic = { ...pic, space: { ...pic.space, name: "/" } };
+    // ((FIX, item 7) Whole Mac's space keeps its own name (a group head says "Whole Mac"): its folder is /, the tree's
+    // pinned root, which reads "/" by itself (FW handed the tree the space renamed "/").)
     // ((S2A) The safety limit's step 1 paces the loop's asks now (paceMs); no picture waits for a mark here. A staged
     // picture's layout before is given as a copy (layCopy, stage.js beforeOf): tree.js patches its rows in place, and the
     // drawn one stays whole until the commit; laid out and drawn in one turn, its own rows are patched as before.)
@@ -1028,8 +1027,7 @@ export class Monitor {
   // ((S2A) St's picture's first half laid out (its files and outside entries' first halves; nobody draws it), as the
   // layout before its whole: its fold-back memory and busy folders let go, so the whole is laid out as from none.)
   treeHalf(St, T) {
-    let pic = St.pic;
-    if (isMac(pic?.space?.id)) pic = { ...pic, space: { ...pic.space, name: "/" } };
+    const pic = St.pic;
     const half = l => Array.isArray(l) ? l.slice(0, Math.ceil(l.length / 2)) : l;
     const L1 = treeLayout({ ...pic, files: half(pic.files), outside: half(pic.outside) }, { before: null, ...this.treeOpts(St.base, T, St.vis) });
     L1.clearKept?.();
