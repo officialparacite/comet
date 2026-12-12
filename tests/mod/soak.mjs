@@ -22,6 +22,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import v8 from "node:v8";
 import vm from "node:vm";
 import { world, S, loadMod, riftSpace, modFile } from "./harness.mjs";
+// ((SHOW-M) Section 9 lets go of each run's History between runs.)
+const main = (await loadMod()).main;
 
 v8.setFlagsFromString("--expose-gc");
 const gc = vm.runInNewContext("gc");
@@ -242,6 +244,97 @@ if (on(8)) {
   assert(m.pic.seq === next.seq && !m.staging, `once it's silent for STAGE_STUCK_MS it's let go and the next picture is drawn (seq ${m.pic.seq}, want ${next.seq}; f135b06: frozen)`);
   noErrors(w);
   pass("(CRASH) a staging chain Herdr cut off (its finally never ran) doesn't freeze the view: silent for STAGE_STUCK_MS it's let go and the next picture is drawn");
+}
+
+// ---- 9. (SHOW-M) every Show switch on: the monitor over a long build, its heap, renders and takes flat ----------------
+// (Three runs: every switch on; every switch on but Busy folders open; every switch off. Skipped in a planted-bug run of
+// CRASH's list (COMET_MOD set, SOAK9 unset): its bugs are sections 1-8's; SOAK9_MIN sets the build's minutes, 10.)
+// (show-contract.md §7's gate: a build through the whole monitor with every switch on (the engine's six as the picture's
+// own `show`, Busy folders open and Wrappers in shared state, the Safety limit on): library reads as rows, each run its own
+// comet, shells and an idle terminal, a backup a save, another account's indexer, values as typed; History 5 min; the
+// pictures asked as changes. The heap after a collection stays flat and within 15 MB of the same build with every switch
+// off; a frame's render and a picture's take (its stages summed, real time) stay within 1.25 times their early medians.
+// The fake engine's and the stub's own records are trimmed as it goes (they'd hold every picture: not the monitor's).)
+if (on(9) && process.env.COMET_MOD && !process.env.SOAK9) console.log("SKIP: 9 (every Show switch on: not in a planted-bug run of sections 1-8; SOAK9=1 runs it)");
+else if (on(9)) {
+  const { performance } = await import("node:perf_hooks");
+  const minutes = Number(process.env.SOAK9_MIN ?? 10), step = 2, steps = Math.floor(minutes * 60 / step), RUN_FILES = 200, KEEP_RUNS = 10, LIB = 80, CRATES = 40;
+  const SPACE = riftSpace(), ALL = { library: true, repeats: true, backups: true, shells: true, others: true, values: true };
+  const OFF = Object.fromEntries(Object.keys(ALL).map(k => [k, false]));
+  const zeros = () => ({ read: new Array(30).fill(0), written: new Array(30).fill(0) });
+  // (The picture at second SEC: kiro (in zsh's terminal) runs a rustc every 2 s for 1.5 s, writing RUN_FILES files (the
+  // last KEEP_RUNS runs' files still in the picture) and reading LIB library files; nvim saves main.rs through a backup
+  // every 10 s; Spotlight's indexer reads what was built every 6 s.)
+  function showPic(sec, on) {
+    const now = T0 + sec * 1000;
+    const shellP = { id: "100@1", pid: 100, name: "zsh", argv: ["zsh"], argc: 1, terminal: "w1:p1", tab: 1, agent: null, parent: null, running: true, started: T0 - 60_000, ended: null, count: 1, at: null, trail: [], files: [], places: [], skipped: 0, read: 0, written: 0, read_out: 0, written_out: 0, last30: zeros(), outside: false };
+    const kiro = { ...shellP, id: "100@1/kiro", pid: 101, name: "kiro", argv: ["kiro"], agent: "kiro", parent: "100@1", started: T0 - 50_000 };
+    const procs = [...(on ? [{ ...shellP, shell: true }] : []), kiro], files = [], outside = [];
+    const last = Math.floor(sec / 2);
+    for (let n = Math.max(0, last - KEEP_RUNS); n <= last; n++) {
+      const start = T0 + n * 2000, end = start + 1500;
+      if (now < start) continue;
+      const t = Math.min(now, end), id = on ? `100@1/kiro/rustc@${5000 + n}@${start}` : "100@1/kiro/rustc", own = [];
+      // (A crate a run, the build's 40 crates in turn: its files written again each time round, as a long session's are.)
+      for (let k = 0; k < RUN_FILES; k++) { const path = `target/debug/deps/n${n % CRATES}-f${k}.rmeta`; own.push([path, 1, t]); files.push({ path, did: "write", last: t, score: 1, who: [[id, "write", 1, t]] }); }
+      if (!(now <= end + 1000)) continue;
+      // (Each library file once in the picture: its newest reader's.)
+      if (on) for (let k = 0; k < LIB; k++) { const path = `/usr/lib/rustlib/lib${k}.rlib`; own.push([path, 1, t - 1]); const e = { path, did: "read", last: t - 1, score: 1, who: [[id, "read", 1, t - 1]], library: true }, j = outside.findIndex(x => x.path === path); if (j >= 0) outside[j] = e; else outside.push(e); }
+      if (!on && procs.some(p => p.id === id)) continue;
+      procs.push({ ...kiro, id, pid: 5000 + n, name: "rustc", argv: ["rustc", `--crate-name=n${n}`, on ? "RUSTC_TOKEN=abc" : "RUSTC_TOKEN=\u2022\u2022\u2022"], argc: 3, parent: kiro.id,
+        running: now <= end, started: start, ended: now <= end ? null : end, at: own[0][0], trail: own.slice(0, 8).map(f => [f[0], f[2]]), files: own.slice(0, 50), places: own.slice(0, 50).map(f => [f[0], "write", f[2]]) });
+    }
+    if (on) {
+      procs.push({ ...shellP, id: "term:w1:p2@" + (T0 - 30_000), pid: 200, terminal: "w1:p2", started: T0 - 30_000, idle: true, shell: true });
+      if (sec % 10 < 2) { const t = now - 100; files.push({ path: "src/main.rs~", did: "new", last: t, score: 1, gone: t + 5, backup_of: "src/main.rs", who: [["100@1/kiro/nvim", "new", 1, t]] }); }
+      if (sec % 6 < 2) { const t = now - 300; procs.push({ ...kiro, id: "0@9/mdworker_shared", pid: 900, name: "mdworker_shared", terminal: null, agent: null, parent: null, outside: true, account: "_spotlight", at: "src/main.rs", trail: [["src/main.rs", t]], files: [["src/main.rs", 1, t]], places: [["src/main.rs", "read", t]] }); files.push({ path: "src/main.rs", did: "read", last: t, score: 1, who: [["0@9/mdworker_shared", "read", 1, t]] }); }
+    }
+    return { comet: 1, kind: "picture", seq: sec + 1, at: now, space: { id: SPACE.id, name: SPACE.name, folder: SPACE.folder }, procs, files, outside, alerts: [], unseen: 0, missed: 0,
+      hidden_reads: on ? 0 : sec * LIB, show: on ? ALL : OFF, held: { others: on ? 0 : Math.floor(sec / 6), backups: on ? 0 : Math.floor(sec / 10), idle: on ? 0 : 1 }, ...(on ? { lib_left: 0 } : {}) };
+  }
+  const med = a => { const b = [...a].sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : 0; };
+  async function run(on, busy = on) {
+    main.forgetHistories?.();
+    const w = await world({ spaces: [SPACE], pics: [showPic(0, on)], history: 300, size: [1920, 1100], shared: { "comet.show.busy": busy, "comet.show.wrappers": on, "comet.safety": true } }), m = w.monitor();
+    await w.frame(); await w.frame(200);
+    // (Real time: each picture's stages summed (its take), each frame's draw.)
+    let work = 0;
+    for (const f of ["stageBegin", "stageRun", "stageCommit"]) { const g = m[f].bind(m); m[f] = (...a) => { const t = performance.now(); try { return g(...a); } finally { work += performance.now() - t; } }; }
+    const takes = [], renders = [], heaps = [];
+    const drawTimed = () => { const t = performance.now(); w.draw(); renders.push(performance.now() - t); };
+    for (let i = 1; i <= steps; i++) {
+      const sec = i * step;
+      work = 0;
+      w.core.push(showPic(sec, on));
+      for (let f = 0; f < 6; f++) { await S.settle(); await S.advance(40); await S.settle(); drawTimed(); }
+      takes.push(work);
+      // (The fake engine and the stub keep what a real engine and Herdr wouldn't: trimmed.)
+      w.core.pictures.splice(0, Math.max(0, w.core.pictures.length - 2));
+      for (const X of w.core.series.values()) while (X.S.order.length > 3) X.S.built.delete(X.S.order.shift());
+      for (const k of ["calls", "unfolds", "changesGiven", "notSmaller", "headSeqs", "timeCounted"]) if (Array.isArray(w.core[k])) w.core[k].length = 0;
+      for (const k of ["events", "sharedWrites", "execs", "ran", "setProps", "reads"]) if (Array.isArray(w.h[k])) w.h[k].length = 0;
+      // (The stub's exec time limits: one a call, cancelled when it answers but kept to their time, each holding its answer.)
+      w.h.timers = w.h.timers.filter(t => !t.cancelled);
+      if (sec % 120 === 0) heaps.push(heapMb());
+    }
+    const R = { takes, renders, heaps, changes: m.changesN?.changes ?? 0, misfits: m.changesN?.misfit ?? 0, rows: m.L?.rows?.length ?? 0, libRows: (m.L?.rows ?? []).filter(r => r.lib).length };
+    noErrors(w);
+    await S.closeCopy(w.root);
+    return R;
+  }
+  const allOn = await run(true), noBusy = await run(true, false), allOff = await run(false);
+  const early = a => med(a.slice(Math.floor(a.length * 0.1), Math.floor(a.length * 0.35))), late = a => med(a.slice(Math.floor(a.length * 0.75)));
+  for (const [name, R] of [["on", allOn], ["on but Busy folders open", noBusy], ["off", allOff]]) console.log(`  every switch ${name}: heap ${R.heaps.map(h => h.toFixed(1)).join(" ")} MB (every 2 min); take ${early(R.takes).toFixed(2)} -> ${late(R.takes).toFixed(2)} ms median (most ${Math.max(...R.takes).toFixed(1)}); a frame's render ${early(R.renders).toFixed(2)} -> ${late(R.renders).toFixed(2)} ms median (most ${Math.max(...R.renders).toFixed(1)}); ${R.changes} changes answers, ${R.misfits} misfits; ${R.rows} rows (${R.libRows} library) at the end`);
+  // (Flat once History holds its 5 minutes: from the 6-minute sample (the 4-minute one in a shorter run) to the end.)
+  const from = R => R.heaps[Math.min(R.heaps.length - 1, minutes >= 10 ? 2 : 1)], h0 = from(allOn), h1 = allOn.heaps.at(-1), hOff = allOff.heaps.at(-1), hNo = noBusy.heaps.at(-1);
+  assert(allOn.libRows > 0 && allOn.changes > steps / 2 && allOn.misfits === 0, `(every switch on: library rows drawn, pictures taken as changes, none a misfit: ${allOn.libRows}, ${allOn.changes}, ${allOn.misfits})`);
+  for (const [name, R] of [["on", allOn], ["on but Busy folders open", noBusy], ["off", allOff]]) assert(R.heaps.at(-1) - from(R) < 12, `every switch ${name}: the heap after a collection flat (${from(R).toFixed(1)} -> ${R.heaps.at(-1).toFixed(1)} MB)`);
+  assert(hNo - hOff < 15, `every switch on but Busy folders open: within 15 MB of the same build with every switch off (${hNo.toFixed(1)} against ${hOff.toFixed(1)} MB)`);
+  // (Busy folders open draws every live row: this build's ${allOn.rows}. Its heap is said, its flatness checked above.)
+  console.log(`  Busy folders open's own: ${(h1 - hNo).toFixed(1)} MB for ${allOn.rows - noBusy.rows} more rows (${((h1 - hNo) * 1024 / Math.max(1, allOn.rows - noBusy.rows)).toFixed(1)} KB a row)`);
+  assert(late(allOn.takes) <= 1.25 * early(allOn.takes) + 1, `a picture's take flat (${early(allOn.takes).toFixed(2)} -> ${late(allOn.takes).toFixed(2)} ms)`);
+  assert(late(allOn.renders) <= 1.25 * early(allOn.renders) + 0.5, `a render flat (${early(allOn.renders).toFixed(2)} -> ${late(allOn.renders).toFixed(2)} ms)`);
+  pass(`(SHOW-M) every Show switch on (and on but Busy folders open, and off), ${minutes} min of a build through the monitor (a ${RUN_FILES}-file run every 2 s over ${CRATES} crates, ${KEEP_RUNS} runs' files in the picture, ${LIB} library reads a run, shells and an idle terminal, a backup a save, another account's indexer; History 5 min; as changes): the heap after a collection ${h0.toFixed(1)} -> ${h1.toFixed(1)} MB (but Busy folders open ${hNo.toFixed(1)}, every switch off ${hOff.toFixed(1)}), a take ${early(allOn.takes).toFixed(1)} -> ${late(allOn.takes).toFixed(1)} ms, a frame's render ${early(allOn.renders).toFixed(1)} -> ${late(allOn.renders).toFixed(1)} ms, flat`);
 }
 
 console.log(`soak: ${passed} PASS`);

@@ -722,22 +722,36 @@ export function treeLayout(pic, o = {}) {
   // words of a subtree winning (a row its folder showed before that overlaps it goes).
   const byKey = new Map();
   for (const r of out) if (!byKey.has(r.key)) byKey.set(r.key, r);
+  // ((SHOW-M) Each parent's remembered rows by their first name below it, made when the parent is first met here: two of
+  // them overlap only when they share it, so a row looks at those alone (and a kept row's entry is changed in place, not
+  // looked for). With Settings › Show › Busy folders open a folder shows thousands of rows, and looking through all of its
+  // remembered rows for each was O(n²): 0.64 s a picture in node for 2,000 rows in target/debug/deps/.)
+  const segIdx = new Map();
+  const segOf = (P, a) => { const pre = P.a === "/" ? "/" : `${P.a}/`; if (typeof a !== "string" || !a.startsWith(pre)) return null; const q = a.slice(pre.length), i = q.indexOf("/"); return i < 0 ? q : q.slice(0, i); };
+  const idxAdd = (I, o) => { const g = segOf(I.P, o.a); if (g === null) I.odd.push(o); else (I.by.get(g) ?? I.by.set(g, []).get(g)).push(o); };
+  const idxDel = (I, o) => { const g = segOf(I.P, o.a), L = g === null ? I.odd : I.by.get(g); const j = L ? L.indexOf(o) : -1; if (j >= 0) L.splice(j, 1); };
+  const idxOf = (P, sib) => { let I = segIdx.get(P.key); if (!I) { I = { P, by: new Map(), odd: [] }; for (const o of sib) idxAdd(I, o); segIdx.set(P.key, I); } return I; };
   for (const r of out) {
     if (r.parent === null || r.gray || r.listed || r.kind === "more" || r.group || !r.node?.live) continue;
     const P = byKey.get(r.parent);
     if (!P || P.group || !(r.lvl <= 3 || P.manual)) continue;
-    const sib = memBy.get(P.key) ?? memBy.set(P.key, []).get(P.key);
-    for (let i = sib.length - 1; i >= 0; i--) {
-      const o = sib[i];
+    const sib = memBy.get(P.key) ?? memBy.set(P.key, []).get(P.key), I = idxOf(P, sib), g = segOf(P, r.a);
+    // (Those that can overlap R, in the order the list holds them, the last first, as the scan from its end went.)
+    const cand = g === null ? sib.slice() : [...(I.by.get(g) ?? []), ...I.odd];
+    if (g !== null && cand.length > 1) { const pos = new Map(cand.map(o => [o, sib.indexOf(o)])); cand.sort((x, y) => pos.get(x) - pos.get(y)); }
+    for (let c = cand.length - 1; c >= 0; c--) {
+      const o = cand[c];
       if (o.key === r.key || !overlaps(o.a, r.a)) continue;
-      sib.splice(i, 1);
+      const i = sib.indexOf(o);
+      if (i >= 0) sib.splice(i, 1);
+      idxDel(I, o);
       // ((T2b) A chain split by a second thing inside it (checklist 6, video 21 24-29 s): the old branch below the new
       // chain row stays under it, gray, named from it (`~/projects/testing/` becomes `testing/` under `~/projects/`).)
-      if (r.kind === "dir" && under(o.a, r.a) && o.a !== r.a) { o.parent = r.key; o.name = labelOf(r, o.a); (memBy.get(r.key) ?? memBy.set(r.key, []).get(r.key)).push(o); }
+      if (r.kind === "dir" && under(o.a, r.a) && o.a !== r.a) { o.parent = r.key; o.name = labelOf(r, o.a); (memBy.get(r.key) ?? memBy.set(r.key, []).get(r.key)).push(o); const Ir = segIdx.get(r.key); if (Ir) idxAdd(Ir, o); }
       else mem.delete(o.key);
     }
     const was = mem.get(r.key);
-    if (was && was.parent !== P.key) { const ws = memBy.get(was.parent); if (ws) { const j = ws.indexOf(was); if (j >= 0) ws.splice(j, 1); } }
+    if (was && was.parent !== P.key) { const ws = memBy.get(was.parent); if (ws) { const j = ws.indexOf(was); if (j >= 0) ws.splice(j, 1); } const Iw = segIdx.get(was.parent); if (Iw) idxDel(Iw, was); }
     const m = { key: r.key, parent: P.key, name: r.name, kind: r.kind === "dir" ? "dir" : "file", tree: r.tag, lvl: r.lvl, a: r.a };
     // ((P2, item 3; real-wide at 24.5-26 s) A folded busy row remembers its newest member's folder below it (its tail), so a
     // fold that dies whole leaves its last label, as the videos' (`$TMPDIR/ 270` ends as the gray `$TMPDIR/rift-where-…-46/`:
@@ -746,9 +760,12 @@ export function treeLayout(pic, o = {}) {
       const b = r.node?.best?.a, q = typeof b === "string" && under(b, r.a) ? rest(b, r.a) : "", i = q.indexOf("/");
       if (i > 0) { const ta = r.a === "/" ? `/${q.slice(0, i)}` : `${r.a}/${q.slice(0, i)}`; m.tail = { key: PL.key(ta), a: ta, name: labelOf(P, ta) }; }
     }
-    mem.delete(r.key); mem.set(r.key, m);
-    const j = sib.findIndex(x => x.key === r.key);
-    if (j >= 0) sib[j] = m; else sib.push(m);
+    // (Its entry in the list: the one there changed in place (the same key: the same place, the same first name), else
+    // added.)
+    const same = (g === null ? sib : I.by.get(g) ?? []).find(x => x.key === r.key);
+    if (same) { for (const k of Object.keys(same)) if (!(k in m)) delete same[k]; Object.assign(same, m); }
+    else { sib.push(m); idxAdd(I, m); }
+    mem.delete(r.key); mem.set(r.key, same ?? m);
   }
   while (mem.size > KEPT_MAX) mem.delete(mem.keys().next().value);
 
@@ -841,7 +858,11 @@ export function treeLayout(pic, o = {}) {
     else if (!sameM) { if (rlog === null) for (const p of r.members) rowOf.set(p, r.key); else for (const p of r.members) if (rowOf.get(p) !== r.key) { rowOf.set(p, r.key); rlog.push(p); } }
     if (d.node) for (const it of d.node.items) byPath.set(it.e.path, r);
   });
-  const kept = oldRow && reused === rows.length && B.rows.length === rows.length && rows.every((r, i) => B.rows[i] === r);
+  // ((SHOW-M) Compared in a plain loop: an arrow naming B put the layout before in this call's closures' context, so every
+  // layout kept the one before it alive through L.where (and that one its own): with Settings › Show › Busy folders open, a
+  // 1,200-row layout chained every picture, +2.3 MB a picture in node until nothing was left.)
+  let kept = Boolean(oldRow) && reused === rows.length && B.rows.length === rows.length;
+  for (let i = 0; kept && i < rows.length; i++) if (B.rows[i] !== rows[i]) kept = false;
   const how = !oldRow || !reused ? "fresh" : kept ? "kept" : "patched";
   // (Kept: the layout before's rows, the same array (TP's kept layout).)
   const rowsL = kept ? B.rows : rows;

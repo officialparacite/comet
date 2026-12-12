@@ -369,7 +369,8 @@ if (on(6) || on(7)) {
   // (A terminal: zsh › kiro-cli › bash › cargo; cargo touched src/a.rs; a second terminal idle (its entry made at picture
   // time). With Shells on the engine flags the shells.)
   const at = T0 + 720_000, t = at - 400;
-  const zsh = proc("100@1", "zsh", { pid: 100, terminal: "w1:p1", started: T0 });
+  // (The agent's terminal's shell carries the agent's name, as the engine sends it: a shell flagged is a root all the same.)
+  const zsh = proc("100@1", "zsh", { pid: 100, terminal: "w1:p1", agent: "kiro", started: T0 });
   const kiro = proc("100@1/kiro-cli", "kiro-cli", { parent: zsh.id, agent: "kiro", terminal: "w1:p1", started: T0 + 10 });
   const bash = proc("100@1/kiro-cli/bash", "bash", { parent: kiro.id, agent: "kiro", terminal: "w1:p1", started: at - 2000 });
   const cargo = proc("100@1/kiro-cli/bash/cargo", "cargo", { parent: bash.id, agent: "kiro", terminal: "w1:p1", started: at - 1500, at: "src/a.rs", trail: [["src/a.rs", t]], files: [["src/a.rs", 1, t]], places: [["src/a.rs", "read", t]] });
@@ -494,20 +495,22 @@ if (on(11)) {
     files: Array.from({ length: n }, (_, i) => [`src/c${n - i}.rs`, 1, sec(n - i) - 500]), places: [[`src/c${n}.rs`, "read", sec(n) - 500]], read: n, last30: lit });
   const git = ended => proc("1@1/kiro/git", "git", { pid: 400, parent: kiro.id, agent: "kiro", started: T0 - 3000, running: !ended, ended: ended ? T0 - 1000 : null, at: "src/k.rs", trail: [["src/k.rs", T0 - 2000]], files: [["src/k.rs", 1, T0 - 2000]] });
   const filesAt = n => [entry("src/k.rs", kiro.id, "read", T0 - 2000), ...Array.from({ length: n }, (_, i) => entry(`src/c${i + 1}.rs`, "1@1/kiro/cargo", "read", sec(i + 1) - 500))];
-  // (Procs given out of the engine's order: git, cargo, kiro: the fake sends them by started then id.)
+  // (Procs given out of the engine's order: git, cargo, kiro: the fake sends them by started then id. At 11 make comes, an
+  // older one than kiro: the held list put in order, make first.)
+  const make = proc("1@1/make", "make", { pid: 500, started: T0 - 20_000, at: "src/m.rs", trail: [["src/m.rs", sec(2) - 100]], files: [["src/m.rs", 1, sec(2) - 100]], places: [["src/m.rs", "read", sec(2) - 100]] });
   const pics = [
     picture(10, sec(1), [git(false), cargoAt(1, l30(1)), kiro], filesAt(1)),
-    picture(11, sec(2), [git(true), cargoAt(2, l30(1, 1)), kiro], filesAt(2)),
-    { ...picture(12, sec(4) + 100, [cargoAt(2, l30(1, 1, 0, 0)), kiro], filesAt(2)), procs: [{ ...cargoAt(2, l30(1, 1, 0, 0)), places: [] }, kiro] },
+    picture(11, sec(2), [git(true), cargoAt(2, l30(1, 1)), kiro, make], filesAt(2)),
+    { ...picture(12, sec(4) + 100, [cargoAt(2, l30(1, 1, 0, 0)), kiro], filesAt(2)), procs: [{ ...cargoAt(2, l30(1, 1, 0, 0)), places: [] }, kiro, { ...make, places: [] }] },
   ];
   const X = changesSeries(), sent = pics.map(p => X.build(JSON.parse(JSON.stringify(p)), p.at));
   assert.deepEqual(sent[0].procs.map(p => p.id), [kiro.id, "1@1/kiro/cargo", "1@1/kiro/git"], "the fake's whole picture: procs by started, then id");
   assert(sent.every(p => p.procs.every(x => Number.isFinite(x.v))), "every proc with v");
   const a1 = X.changes(10, 11), a2 = X.changes(11, 12);
-  assert.deepEqual(a1.procs.set.map(p => p.id), ["1@1/kiro/cargo", "1@1/kiro/git"], `after 10: cargo (a touch) and git (ended) set, kiro not (${a1.procs.set.map(p => p.id)})`);
+  assert.deepEqual(a1.procs.set.map(p => p.id), ["1@1/make", "1@1/kiro/cargo", "1@1/kiro/git"], `after 10: make (new), cargo (a touch) and git (ended) set in the whole picture's order, kiro not (${a1.procs.set.map(p => p.id)})`);
   assert.deepEqual(a1.procs.gone, [], "none gone");
   assert.deepEqual([a2.procs.set.map(p => p.id), a2.procs.gone], [[], ["1@1/kiro/git"]], "after 11: git gone; cargo's last30 moved on 2 s alone: no new v, not set");
-  assert.equal(a2.procs_n, 2, "procs_n");
+  assert.equal(a2.procs_n, 3, "procs_n");
   assert.equal(a2.digest, digestOf(sent[2].files, sent[2].outside, sent[2].procs), "the digest over files, outside and procs (p:id\\0v)");
   assert.equal(a2.digest, (() => { let d = 0; for (const e of sent[2].files) d ^= CH.partOf("f", e); for (const e of sent[2].procs) d ^= CH.procPart(e); return CH.hex8(d); })(), "the mod's parts give the same digest");
   // (The Book: whole, then each changes answer applied: the procs as the whole picture sends them, order and all; held ones
@@ -517,10 +520,11 @@ if (on(11)) {
   const p1 = B.apply(JSON.parse(JSON.stringify(a1)), key);
   assert(p1, `applied (${B.why})`);
   assert.deepEqual(noV(p1.procs), noV(sent[1].procs), "after 11: the procs as the whole picture's");
-  assert.deepEqual(p1.delta.procs, { set: ["1@1/kiro/cargo", "1@1/kiro/git"], gone: [], moved: 1 }, `delta.procs (${JSON.stringify(p1.delta.procs)})`);
+  assert.deepEqual(p1.delta.procs, { set: ["1@1/make", "1@1/kiro/cargo", "1@1/kiro/git"], gone: [], moved: 1 }, `delta.procs (${JSON.stringify(p1.delta.procs)})`);
+  assert.deepEqual(p1.procs.map(p => p.id), ["1@1/make", kiro.id, "1@1/kiro/cargo", "1@1/kiro/git"], "the newcomer older than all first: the held procs put in the whole picture's order");
   const p2 = B.apply(JSON.parse(JSON.stringify(a2)), key);
   assert(p2, `applied (${B.why})`);
-  assert.deepEqual(noV(p2.procs), noV(sent[2].procs), "after 12: git gone, cargo held with no places and its last30 moved 2 s");
+  assert.deepEqual(noV(p2.procs), noV(sent[2].procs), "after 12: git gone, cargo and make held with no places, cargo's last30 moved 2 s");
   assert.deepEqual(p2.procs.find(p => p.id === "1@1/kiro/cargo").last30.read.slice(-4), [1, 1, 0, 0], "the held cargo's last30 moved by the client");
   assert.deepEqual(p2.delta.procs, { set: [], gone: ["1@1/kiro/git"], moved: 2 }, "delta.procs: git gone, moved 2");
   // (Misfits: the Book lets go, a whole picture is asked.)
