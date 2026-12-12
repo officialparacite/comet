@@ -161,26 +161,28 @@ if (on(2)) {
   noErrors(w);
   // (rowmove.js alone, drawn only when the places change, as a ripple's waves draw it: one new row every 40 ms. The kept row
   // below moves by the second render past MOVE_MOST of the first new row, though the waves go on; once they stop and one more
-  // row comes, the kept rows wait for it again, LATER_MS, and all move together.)
-  const mv = new RM.RowMove(), place = keys => ({ at: new Map(keys.map((k, i) => [k, { x: 0, y: i * 28, w: 100, h: 26, depth: 1 }])) }), rowsOf = keys => keys.map(key => ({ key }));
+  // row comes, the kept rows wait for it again, LATER_MS, and all move together.) ((MOTION-b) Each render as list.js and
+  // treedraw.js make it: the timer's arm(), the rows' render (drawing, every row's rowOf), the meters' render.)
+  const mv = new RM.RowMove(), place = keys => ({ at: new Map(keys.map((k, i) => [k, { x: 0, y: i * 28, w: 100, h: 26, depth: 1 }])) }), rowsOf = keys => keys.map(key => ({ key, parent: key.startsWith("src/") ? "src" : key === "/" ? null : "/" }));
+  const render = (keys, P, now) => { mv.arm(now); mv.drawing(now, "row"); const out = Object.fromEntries(keys.map(k => [k, mv.rowOf(k, P.at.get(k).y, now)])); mv.drawing(now, "meter"); return out; };
   let keys = ["/", "src", "zz.txt"];
   mv.take(rowsOf(keys), place(keys), 0, true);
-  for (const k of keys) mv.rowOf(k, place(keys).at.get(k).y, 0);
+  render(keys, place(keys), 0);
   let movedAt = null;
   for (let i = 0; i < 10; i++) {
     const now = 1000 + i * 40;
     keys = ["/", "src", ...D.slice(0, i + 1).map(d => `src/${d}`), "zz.txt"];
     const P = place(keys);
     mv.take(rowsOf(keys), P, now, true);
-    const got = mv.rowOf("zz.txt", P.at.get("zz.txt").y, now);
+    const got = render(keys, P, now)["zz.txt"];
     if (movedAt === null && (got === null || got.y === P.at.get("zz.txt").y)) movedAt = now - 1000;
   }
   assert(movedAt !== null && movedAt <= 130, `rowmove.js: drawn only at each wave, the kept row moved ${movedAt === null ? "never while the waves went on" : `at ${movedAt} ms`} (the second wave past MOVE_MOST)`);
   // (Quiet, then one more row: the kept row holds for it a render, then all move.)
   const q = 1000 + 10 * 40 + 300, keys2 = [...keys.slice(0, -1), "src/kite", "zz.txt"], P2 = place(keys2);
-  for (const k of keys) mv.rowOf(k, place(keys).at.get(k).y, q - 10);
+  render(keys, place(keys), q - 10);
   mv.take(rowsOf(keys2), P2, q, true);
-  const hold = mv.rowOf("zz.txt", P2.at.get("zz.txt").y, q), later = mv.rowOf("zz.txt", P2.at.get("zz.txt").y, q + 70);
+  const hold = render(keys2, P2, q)["zz.txt"], later = render(keys2, P2, q + 70)["zz.txt"];
   assert(hold && hold.y === place(keys).at.get("zz.txt").y, `a new row after a quiet spell: the kept row waits for it a render (${JSON.stringify(hold)})`);
   assert(later === null || later.y === P2.at.get("zz.txt").y, `then it moves with it (${JSON.stringify(later)})`);
   pass(`(2) a ripple's waves (ten new folders under src/, 40 ms apart) never hold the list still: the rows below moved ${moved - first} ms after the first came in; rowmove.js drawn only at the waves moves the kept rows at ${movedAt} ms (MOVE_MOST ${RM.MOVE_MOST}), and after a quiet spell a new row is waited for again`);

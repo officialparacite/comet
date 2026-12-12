@@ -469,6 +469,8 @@ export class List {
     this.moveTask = cx.timer.after(ms, cx => {
       this.moveTask = null;
       if (this.m.closed) return;
+      // ((MOTION-b) The list's move, when due, made by the renders this asks for: the rows' and the meters' together.)
+      this.rowMove.arm(Date.now());
       const key = { key: this.m.pk }, part = this.m.mapPart;
       // (Their renders ask for the next one: none while the rows aren't drawn.)
       part?.world?.set_props(key); part?.meters?.set_props(key);

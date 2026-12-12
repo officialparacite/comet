@@ -398,8 +398,11 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
   // on the file list (L2's places: T2's own y isn't where round 2b draws a row).)
   // ((P4) With rows coming in the layout moves a render on (rowmove.js: LATER_MS), every row at once.) ((MOTION) After the
   // rows going (DESIGN.md out of order as it turns gray) have faded out where they were: LEAVE_MS.)
-  const { LEAVE_MS } = await import(modFile("rowmove"));
-  await w.frame(70 + LEAVE_MS);
+  // ((MOTION-b) Every row moves at once as the list moves: a render after the take, and LATER_MS after the first draw of
+  // anything new (the rows coming in, drawn at 0 at their folder's place): frames as the app draws them, so that render
+  // comes (the stub draws once at a frame's end).)
+  const { LEAVE_MS } = await import(modFile("rowmove")), { LATER_MS: LATER } = await import(modFile("life"));
+  for (let t = 0; t < 70 + LEAVE_MS + LATER; t += 16) await w.frame(16);
   const iN = m.L.rows.findIndex(r => r.key === "NEWS.md"), mv = m.L.rows.slice(iN + 1).find(r => y1.has(r.key) && w.byId(`row:${r.key}`))?.key;
   assert(mv && yAt(mv) > y1p.get(mv) && close(opv(w.byId(`row:${mv}`), "top"), yAt(mv)) && op(w.byId(`row:${mv}`), "spring")?.[1] === "top", `the rows below moved to their new places (gliding on their springs): ${mv}`);
   noErrors(w);
