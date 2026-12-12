@@ -373,8 +373,10 @@ export class Filters {
         // macOS, Ctrl elsewhere, as canvas.js hint writes it.)
         const key = this.m?.platform === "macos" ? "\u2318" : "Ctrl";
         // ((P1) The tree's words: rows and processes, not boxes and trails.)
-        // ((SHOW-M, show-contract.md §4.1) The 👁 chip counts library rows as reads: how many of them are, said.)
-        const libN = it.what === "read" && this.m?.treeOn?.() ? (this.m?.L?.rows ?? []).reduce((a, r) => a + (r?.kind === "file" && r.lib && r.live ? 1 : 0), 0) : 0;
+        // ((SHOW-M, show-contract.md §4.1) The 👁 chip counts library rows as reads: how many of them are, said. ((SHOW-M2, the
+        // review's finding 2) Counted where the chip counts its reads (tabs.js LiveCounts: the live entries, those in a folded
+        // busy folder too), not the tree's rows (a fold has none).)
+        const libN = it.what === "read" && this.m?.treeOn?.() ? Math.max(0, Number(this.m?.counts?.()?.lib) || 0) : 0;
         const libs = libN > 0 ? ` \u00b7 ${num(libN)} of them library reads` : "";
         return { text: this.m?.treeOn?.() ? `Only ${what[it.what]}${libs}: their rows in the tree and the processes that did it \u00b7 ${key}-click adds or removes it`
           : `Only ${what[it.what]}: their boxes, the trails through them and the processes that did it \u00b7 ${key}-click adds or removes it`,

@@ -151,4 +151,71 @@ if (on(1)) {
   pass("1f: the let-go keys are forgotten once older than the History setting (none could be taken again); the count stays");
 }
 
+// ---- 2. Library files inside a folded busy folder -------------------------------------------------------------------
+// (Library reads on, Busy folders open off (the default): cargo reads N files under /usr/lib (60 fold busy: more than 40
+// live rows) and 3 of the project's.)
+const SHOW_LIB = { ...SHOW_OFF, library: true };
+async function libWorld(n, o = {}) {
+  const t = T0 + 400, LIBS = Array.from({ length: n }, (_, i) => `/usr/lib/lib${i}.dylib`), REAL = ["src/a.rs", "src/b.rs", "src/c.rs"];
+  const places = [...LIBS.map((p, i) => [p, "read", t + i]), ...REAL.map((p, i) => [p, "read", t + 100 + i * 10])];
+  const cargo = proc("k@1/cargo", "cargo", { pid: 101, at: "src/c.rs", trail: places.map(x => [x[0], x[2]]), files: places.map(x => [x[0], 1, x[2]]).reverse().slice(0, 50), places, read: places.length });
+  const files = REAL.map((p, i) => entry(p, cargo.id, "read", t + 100 + i * 10));
+  const outside = LIBS.map((p, i) => entry(p, cargo.id, "read", t + i, { library: true }));
+  const pic = picture(1, T0 + 800, [cargo], files, { outside, show: SHOW_LIB });
+  const w = await world({ pics: [pic], history: 300, size: [2000, 1100], ...o }), m = w.monitor();
+  await w.frame(); await w.frame(30);
+  return { w, m, LIBS, REAL, cargo };
+}
+// (Every text colour drawn in part N and its children.)
+const under = n => { const out = []; const walk = x => { if (!x || typeof x === "string") return; out.push(x); for (const k of x.kidsResolved ?? []) walk(k); }; walk(n); return out; };
+const colorsIn = n => new Set(under(n).flatMap(x => x.ops.filter(o => o[0] === "text_color").map(o => String(o[1]))));
+if (on(2)) {
+  for (const n of [60, 30]) {
+    const { w, m, LIBS, REAL, cargo } = await libWorld(n);
+    const busy = m.L.rows.filter(r => r.busy);
+    if (n === 60) assert(busy.some(r => r.busy.count >= 60), `/usr/lib folds busy (${busy.map(r => `${r.name} ${r.busy.count}`).join(", ")})`);
+    else assert.equal(m.L.rows.filter(r => r.kind === "file" && r.lib).length, 30, "30 open: 30 library rows on the tree");
+    // (The files Inspector: each library file's row half bright (look.js libOf toward its fill), the project's at full.)
+    const hue = m.pic.procs[0].hue, half = LK.libOf(hue, LK.FRAME_BG);
+    // (The newest ones: the list draws the rows in its view.)
+    for (const p of [LIBS[n - 1], LIBS[n - 4]]) {
+      const fr = w.byId(`files-name:${p}`);
+      assert(fr, `${p}'s files row drawn`);
+      assert.deepEqual([...colorsIn(fr)], [half], `${p} half bright in the files Inspector (${n === 60 ? "folded: a1a2f74 drew it at full" : "open"})`);
+      const kind = w.byId(`files-kind:${p}:read`);
+      assert(kind && [...colorsIn(kind)].every(c => c === half), `${p}'s read icon and count half bright`);
+    }
+    assert.deepEqual([...colorsIn(w.byId(`files-name:${REAL[0]}`))], [hue], "a project file at full");
+    // (The 👁 chip's words: how many of its reads are library reads, counted as the chip counts.)
+    const counts = m.counts();
+    assert.equal(counts.read, n + 3, "the read chip counts every live read");
+    await w.hover("top-kind:read");
+    assert(hintNow(w).includes(`${n} of them library reads`), `the 👁 words say ${n} of them library reads (${n === 60 ? "folded: a1a2f74 said nothing" : "open"}): ${hintNow(w)}`);
+    await w.hover("top-kind:read", false);
+    // (Pointing at cargo: its library files lit to half, its project files to full.)
+    await w.hover(`insp-proc:${cargo.id}`);
+    await w.frame(mod.point.POINT_DWELL_MS + 20); await w.frame(); await w.frame(60); await w.frame();
+    assert.equal(m.fadeAt("file", LIBS[0]), LK.LIB_LEVEL, `pointing: ${LIBS[0]} lit to half (${n === 60 ? "folded: a1a2f74 lit it to 1" : "open"})`);
+    assert.equal(m.fadeAt("file", REAL[0]), 1, "a project file lit to 1");
+    noErrors(w);
+    if (n === 30) {
+      // (2b) The next picture drops one entry's flag at the same time (its v changed; a read that isn't a library read): its
+      // files row is made again at full, not kept from the picture before.
+      await w.hover(`insp-proc:${cargo.id}`, false);
+      await w.frame(mod.main.LET_GO_MS + 50); await w.frame();
+      const p = LIBS[n - 1], fresh = "/usr/lib/libnew.dylib", tn = m.pic.at + 150;
+      const next = { ...m.pic, seq: 2, at: m.pic.at + 200, outside: [...m.pic.outside.map(e => e.path === p ? (({ library, ...rest }) => rest)(e) : e), entry(fresh, cargo.id, "read", tn, { library: true })],
+        procs: m.pic.procs.map(x => x.id === cargo.id ? { ...x, places: [[fresh, "read", tn]], trail: [...x.trail, [fresh, tn]], files: [[fresh, 1, tn], ...x.files].slice(0, 50) } : x) };
+      w.core.push(next);
+      await w.frame(100); await w.frame(); await w.frame(30);
+      assert.equal(m.pic.seq, 2, "the next picture drawn");
+      assert.deepEqual([...colorsIn(w.byId(`files-name:${p}`))], [m.pic.procs[0].hue], `${p} no longer a library read: at full`);
+      // (A library read new in it: its row made from what changed, half bright too.)
+      assert.deepEqual([...colorsIn(w.byId(`files-name:${fresh}`))], [LK.libOf(m.pic.procs[0].hue, LK.FRAME_BG)], `${fresh}, new, half bright`);
+      noErrors(w);
+    }
+  }
+  pass("2: Library reads on, 60 library reads folded busy under /usr/lib (and 30 open): their files Inspector rows half bright, pointing lights them to half, the 👁 words count them; the project's files at full");
+}
+
 console.log(`\nshow2.mjs: ${passed} passed`);

@@ -218,8 +218,8 @@
  [
   "S2B-35 the log misses a fold",
   "treevis.js",
-  "      || oe.folder !== e.folder || oe.folded !== e.folded || oe.count !== e.count)",
-  "      || oe.folder !== e.folder || oe.count !== e.count)"
+  "      || oe.folder !== e.folder || oe.folded !== e.folded || oe.count !== e.count ||",
+  "      || oe.folder !== e.folder || oe.count !== e.count ||"
  ],
  [
   "S2B-36 the log's places not kept",
@@ -334,5 +334,23 @@
   "history.js",
   "      for (let i = (K.length >> 1) - 1; i >= 0; i--) heapDown(ix, i);\n    }\n    // (An alert seen since",
   "    }\n    // (An alert seen since"
+ ],
+ [
+  "S2B-SM2-17 filesRows' rows without the flag (SHOW-M2: the library flag on every way a files row is made)",
+  "files.js",
+  "kinds: kindsOf(e), kc, color, lib };\n      made.push(row);",
+  "kinds: kindsOf(e), kc, color };\n      made.push(row);"
+ ],
+ [
+  "S2B-SM2-18 quickRows' rows without the flag (SHOW-M2: the library flag on every way a files row is made)",
+  "files.js",
+  "kinds: kindsOf(e), kc, color, lib };\n    if (w !== undefined) w.s = gen;",
+  "kinds: kindsOf(e), kc, color };\n    if (w !== undefined) w.s = gen;"
+ ],
+ [
+  "S2B-SM2-20 filesWarm's rows without the flag (SHOW-M2: the library flag on every way a files row is made)",
+  "files.js",
+  "kinds: kindsOf(e), kc, color, lib }, e, g: 0 };",
+  "kinds: kindsOf(e), kc, color }, e, g: 0 };"
  ]
 ]

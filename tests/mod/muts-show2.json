@@ -58,5 +58,53 @@
   "history.js",
   "  if (m.get(k) === t) return;\n  S.lost[which]++;",
   "  if (m.has(k)) return;\n  S.lost[which]++;"
+ ],
+ [
+  "SM2-10 the files row's library flag from the tree row it hangs on",
+  "files.js",
+  "const lib = Boolean(r.lib) && !r.sens && !row?.gray,",
+  "const lib = Boolean(row?.lib) && !r.sens && !row?.gray,"
+ ],
+ [
+  "SM2-11 no files row a library one",
+  "files.js",
+  "return { sens, alert, color, kc, lib: !sens && e.library === true };",
+  "return { sens, alert, color, kc, lib: false };"
+ ],
+ [
+  "SM2-12 pointing keeps no library paths",
+  "point.js",
+  "    if (!this.lit) this.T = null;\n    this.L = L ?? null;\n    this.libs = this.lit ? libPaths(pic) : null;",
+  "    if (!this.lit) this.T = null;\n    this.L = L ?? null;\n    this.libs = null;"
+ ],
+ [
+  "SM2-13 the 👁 words count the tree's library rows",
+  "filter.js",
+  "Math.max(0, Number(this.m?.counts?.()?.lib) || 0)",
+  "(this.m?.L?.rows ?? []).reduce((a, r) => a + (r?.kind === \"file\" && r.lib && r.live ? 1 : 0), 0)"
+ ],
+ [
+  "SM2-14 no read counted a library read",
+  "tabs.js",
+  "  if ((m & 1) && e.library === true && !e.sensitive) m |= LIB_BIT;\n",
+  ""
+ ],
+ [
+  "SM2-15 a files row kept when its entry's library flag dropped",
+  "files.js",
+  " || (a.library === true) !== (b.library === true)) return false;",
+  ") return false;"
+ ],
+ [
+  "SM2-16 the visible set's log misses a library flag dropped",
+  "treevis.js",
+  " || oe.count !== e.count || (oe.library === true) !== (e.library === true))) {",
+  " || oe.count !== e.count)) {"
+ ],
+ [
+  "SM2-19 deltaRows' rows without the flag",
+  "files.js",
+  "kinds: kindsOf(e), kc, color, lib };\n    rows.set(p, { row, e });",
+  "kinds: kindsOf(e), kc, color };\n    rows.set(p, { row, e });"
  ]
 ]

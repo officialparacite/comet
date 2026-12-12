@@ -59,6 +59,9 @@ function* series(seed, o = {}) {
   const R = rng(seed), NP = o.paths ?? 60, step = o.step ?? 250, n = o.pictures ?? 60;
   const paths = Array.from({ length: NP }, (_, i) => (i % 10 === 9 ? `~/.cargo/registry/c${i % 3}/f${i}.rs` : i % 5 === 4 ? `~/.cache/x${i}/f${i}.o` : `src/d${i % 7}/f${i}.rs`));
   const ent = new Map(), procs = [];
+  // ((SHOW-M2) O.lib: a read of a ~/.cargo path is a library read until any other touch of it (the engine's rule: the flag
+  // drops for good); its entry carries `library` (no random draw of its own: the series is the same without it).)
+  const libs = new Set(), nolib = new Set();
   let at = 1_000_000, pid = 0;
   for (let k = 0; k < n; k++) {
     at += o.back && R() < (o.backP ?? 0.05) ? -(o.backBy ?? step * 2) : step;
@@ -80,6 +83,7 @@ function* series(seed, o = {}) {
       if (R() < 0.05) e.gone = w;
       if (R() < 0.03) e.sensitive = true;
       ent.set(p, e);
+      if (o.lib) { if (did === "read" && p.startsWith("~/.cargo") && !nolib.has(p)) libs.add(p); else { libs.delete(p); nolib.add(p); } }
       if (!pr.files.some(f => f[0] === p)) pr.files.push([p, 1, w]); else pr.files.find(f => f[0] === p)[2] = w;
       if (pr.files.length > 50) pr.files.shift();
     }
@@ -95,7 +99,7 @@ function* series(seed, o = {}) {
       if (R() < 0.01) e.folder = !e.folder;
       if (R() < 0.005) { delete e.last; }
     }
-    const shown = [...ent.values()].filter(() => quiet || R() > (o.drop ?? 0.03)).map(e => ({ ...e, who: e.who.map(w => [...w]) }));
+    const shown = [...ent.values()].filter(() => quiet || R() > (o.drop ?? 0.03)).map(e => ({ ...e, who: e.who.map(w => [...w]), ...(libs.has(e.path) && !e.sensitive ? { library: true } : {}) }));
     const files = shown.filter(e => !e.path.startsWith("~")), outside = shown.filter(e => e.path.startsWith("~"));
     if (o.dups && R() < 0.2 && files.length) files.push({ ...files[0], last: (files[0].last ?? at) - (R() < 0.5 ? 5 : 60000) });
     const alerts = [...ent.values()].filter(e => e.sensitive && (quiet || R() < 0.7)).map(e => ({ path: e.path, proc: procs[0]?.id }));
@@ -390,8 +394,9 @@ if (section(3)) {
       }
     }
   };
-  for (let s = 1; s <= 10; s++) filesChain([...series(s + 800, { pictures: 40, marks: s % 2 === 0, paths: 150, burst: 40 })], { name: `seed ${s}`, seed: s, gaps: s > 7, group: s === 4 ? false : undefined });
-  for (let s = 11; s <= 16; s++) filesChain([...series(s + 800, { pictures: 40, marks: true, paths: 150, burst: 40 })], { name: `seed ${s} (copies)`, seed: s, copies: true });
+  // ((SHOW-M2) Some with library reads: each way a row is made carries the flag as one made afresh does.)
+  for (let s = 1; s <= 10; s++) filesChain([...series(s + 800, { pictures: 40, marks: s % 2 === 0, paths: 150, burst: 40, lib: s % 3 === 0 })], { name: `seed ${s}`, seed: s, gaps: s > 7, group: s === 4 ? false : undefined });
+  for (let s = 11; s <= 16; s++) filesChain([...series(s + 800, { pictures: 40, marks: true, paths: 150, burst: 40, lib: s % 2 === 0 })], { name: `seed ${s} (copies)`, seed: s, copies: true });
   for (const [i, list] of real.entries()) filesChain(list.map(p => JSON.parse(JSON.stringify(p))), { name: i ? "the replay" : "E8's fixture", seed: 20 + i });
   assert(fq > fn * 0.4, `(most from the log: ${fq} of ${fn})`);
   pass(`4: the files Inspector's rows from the visible set's log are those made afresh (${fn} layouts, ${fq} from the log; hues changing, gaps, both groupings, the stages' copies of the cache kept or let go; E8's fixture${real.length > 1 ? ", the replay" : ""})`);
@@ -399,7 +404,7 @@ if (section(3)) {
   // warmed in parts; the same answers as at once, and after them the pictures that follow -------------------------
   const visSig = V => JSON.stringify(["procs", "dim", "lit", "found", "folded", "held"].map(k => V[k] ? [...V[k]].sort() : V[k]).concat([V.decaying, V.matches, V.gray]));
   let cold = 0;
-  for (const [i, list] of [...real, [...series(990, { pictures: 30, paths: 400, burst: 200, marks: true })]].entries()) for (const parts of [2, 3, 5]) {
+  for (const [i, list] of [...real, [...series(990, { pictures: 30, paths: 400, burst: 200, marks: true, lib: true })]].entries()) for (const parts of [2, 3, 5]) {
     const H1 = new VW.Health(), H2 = new VW.Health(), C1 = new FR.FilesCache(), C2 = new FR.FilesCache(), pics = list.slice(0, 8).map(p => JSON.parse(JSON.stringify(p)));
     let b1 = null, b2 = null;
     for (const [k, pic] of pics.entries()) {

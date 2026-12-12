@@ -302,8 +302,8 @@
  [
   "R2FD-60 files: a newer touch kept",
   "files.js",
-  "  if (a.last !== b.last || a.gone !== b.gone || a.did !== b.did || Boolean(a.sensitive) !== Boolean(b.sensitive)) return false;",
-  "  if (a.gone !== b.gone || a.did !== b.did || Boolean(a.sensitive) !== Boolean(b.sensitive)) return false;"
+  "  if (a.last !== b.last || a.gone !== b.gone || a.did !== b.did || Boolean(a.sensitive) !== Boolean(b.sensitive) ||",
+  "  if (a.gone !== b.gone || a.did !== b.did || Boolean(a.sensitive) !== Boolean(b.sensitive) ||"
  ],
  [
   "R2FD-61 files: other places kept",

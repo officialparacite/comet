@@ -18,6 +18,8 @@
 // The levels: what isn't linked, a lit row's parent folders.
 // ((SHOW-M) A library row's most when lit: half.)
 import { LIB_LEVEL } from "./look.js";
+// ((SHOW-M2) The picture's library paths (one Set a picture, made once).)
+import { libPaths } from "./flow.js";
 export const FADED = 0.22, UP = 0.8;
 // How long a fade takes each way (ms) and its curve: a div's native transition; fadeNow eases the same way.
 export const POINT_MS = 250;
@@ -126,6 +128,8 @@ export class Pointing {
     this.lit = null;
     this.T = null;
     this.L = null;
+    // ((SHOW-M2) The pointed picture's library paths (flow.js libPaths), null: none.)
+    this.libs = null;
     // (fadeNow) Each part's level as last drawn while pointing or easing back: "kind\0ref" -> {from, to, t0, v}; when
     // what's pointed at last changed; until when something drawn with fadeNow eases.
     this.cur = new Map();
@@ -149,6 +153,7 @@ export class Pointing {
     this.lit = this.P && L && L.mode === "tree" ? linked(L, pic, this.P, this.touches(L, pic), this.hist) : null;
     if (!this.lit) this.T = null;
     this.L = L ?? null;
+    this.libs = this.lit ? libPaths(pic) : null;
     if (Number.isFinite(now)) this.changed = now;
     return Boolean(was) || Boolean(this.lit);
   }
@@ -157,6 +162,7 @@ export class Pointing {
     if (!this.P) { this.L = L ?? null; return; }
     this.lit = L && L.mode === "tree" ? linked(L, pic, this.P, this.touches(L, pic), this.hist) : null;
     this.L = L ?? null;
+    this.libs = this.lit ? libPaths(pic) : null;
   }
   on() { return Boolean(this.lit); }
   /** The level part KIND REF fades to: "row" (a tree row's key), "file" (a path), "proc" | "cable" (a process id). */
@@ -172,8 +178,9 @@ export class Pointing {
         if (this.L?.row?.get?.(ref)?.sens) return 1;
         return lit.ups.has(ref) ? UP : FADED;
       }
-      // ((SHOW-M) A library file's own row (only a file's row is ever one: a busy fold's isn't) at half, as its tree row.)
-      case "file": { if (this.T?.sens.has(ref)) return 1; if (!lit.paths.has(ref)) return FADED; const k = this.L?.rowOf?.get?.(ref), r = k != null ? this.L?.row?.get?.(k) : null; return r?.lib ? LIB_LEVEL : 1; }
+      // ((SHOW-M) A library file at half, as its tree row. ((SHOW-M2, the review's finding 2) By the picture's own entry
+      // (libPaths): a file inside a folded busy folder hangs on the folder's row, never a library one.)
+      case "file": { if (this.T?.sens.has(ref)) return 1; if (!lit.paths.has(ref)) return FADED; return this.libs?.has(ref) ? LIB_LEVEL : 1; }
       case "proc": case "cable": return lit.procs.has(String(ref)) ? 1 : FADED;
     }
     return 1;

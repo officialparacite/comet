@@ -319,9 +319,10 @@ export function treeVisible(pic, o = {}) {
       if (w == null || kw[z] !== w[0] || kw[z + 1] !== w[2]) { same = false; break; }
       if (ow !== null && !wr) { const v = ow[q]; if (v[1] !== w[1] || v[3] !== w[3]) wr = true; }
     }
-    // (Anything else the log's readers read: what was done, the deletion, folder, fold and count.)
+    // (Anything else the log's readers read: what was done, the deletion, folder, fold and count; ((SHOW-M2)) whether it's a
+    // library read: the files rows, the tree's rows and the chips' count read it.)
     if (log !== null && (again || !same || wr || last !== r.last || act !== r.act || sens !== r.sens || out !== r.out || oe.did !== e.did || oe.gone !== e.gone
-      || oe.folder !== e.folder || oe.folded !== e.folded || oe.count !== e.count)) { log.changed.push(r); r.lc = log.n; if (again) log.dup = true; }
+      || oe.folder !== e.folder || oe.folded !== e.folded || oe.count !== e.count || (oe.library === true) !== (e.library === true))) { log.changed.push(r); r.lc = log.n; if (again) log.dup = true; }
     if (feed && (again || !same || last !== r.last || act !== r.act)) { healthOf(r, e, last); moved = true; }
     if (!same) r.who = whoOf(e);
     if (own && out && (again || !same || sens !== r.sens || out !== r.out)) r.od = true;

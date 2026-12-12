@@ -134,13 +134,13 @@
  [
   "SH-22 pointing lights a library file row to full",
   "point.js",
-  "return r?.lib ? LIB_LEVEL : 1; }",
+  "return this.libs?.has(ref) ? LIB_LEVEL : 1; }",
   "return 1; }"
  ],
  [
   "SH-23 the files Inspector's library row at full",
   "files.js",
-  "const lib = Boolean(row?.lib) && !r.sens && !row?.gray,",
+  "const lib = Boolean(r.lib) && !r.sens && !row?.gray,",
   "const lib = false,"
  ],
  [

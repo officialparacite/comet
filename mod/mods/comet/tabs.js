@@ -132,9 +132,11 @@ export function kindCounts(pic, V) {
 // is an older life's: the videos' rule; `who` keeps each process's newest touch of a kind); a file read and made counts
 // in both. Every touched file of the picture counts, programs' own files too (round 2: nothing is exempt); an engine's
 // folded folder only when it was listed itself (its touched files are entries of their own), a folder's own entry never.
-const KIND_BIT = { read: 1, write: 2, new: 4 }, GONE_BIT = 8;
-// Entry E's kinds in its row life as bits (read 1, write 2, new 4, gone 8), LAST its last touch (lastOf), LIFE ms; 0:
-// none (not a file that counts, or no kind).
+// ((SHOW-M2, the review's finding 2) LIB_BIT: a read that's a library read (its entry's `library`, Library reads on): the
+// 👁 chip's words say how many of its reads are, counted where the chip counts (its entries, folded busy folders' too).)
+const KIND_BIT = { read: 1, write: 2, new: 4 }, GONE_BIT = 8, LIB_BIT = 16;
+// Entry E's kinds in its row life as bits (read 1, write 2, new 4, gone 8; a library read's read 16 too), LAST its last
+// touch (lastOf), LIFE ms; 0: none (not a file that counts, or no kind).
 export function liveMask(e, last, life) {
   if (last === null || (e.folder && !e.folded) || (e.folded && !e.did)) return 0;
   const from = last - life, who = Array.isArray(e.who) ? e.who : null;
@@ -148,14 +150,16 @@ export function liveMask(e, last, life) {
     }
   } else if (KIND_BIT[e.did] !== undefined) m |= KIND_BIT[e.did];
   if (e.gone && !(typeof e.gone === "number" && e.gone <= from)) m |= GONE_BIT;
+  if ((m & 1) && e.library === true && !e.sensitive) m |= LIB_BIT;
   return m;
 }
 const lastIn = e => { const L = e.last; return typeof L === "number" && L - L === 0 ? L : typeof e.gone === "number" ? e.gone : null; };
-const countsOf = c => ({ read: c[0], write: c[1], new: c[2], gone: c[3] });
-const addMask = (c, m, d) => { if (m & 1) c[0] += d; if (m & 2) c[1] += d; if (m & 4) c[2] += d; if (m & 8) c[3] += d; };
+// ((SHOW-M2) lib: how many of the reads are library reads, there only while some are (Library reads on).)
+const countsOf = c => c[4] > 0 ? { read: c[0], write: c[1], new: c[2], gone: c[3], lib: c[4] } : { read: c[0], write: c[1], new: c[2], gone: c[3] };
+const addMask = (c, m, d) => { if (m & 1) c[0] += d; if (m & 2) c[1] += d; if (m & 4) c[2] += d; if (m & 8) c[3] += d; if (m & 16) c[4] += d; };
 /** The chips' counts of picture PIC at NOW (ms) with Row life LIFE (ms), worked out afresh: {read, write, new, gone}. */
 export function liveKindCounts(pic, now, life) {
-  const c = [0, 0, 0, 0];
+  const c = [0, 0, 0, 0, 0];
   if (!pic) return countsOf(c);
   // (A path twice: its later entry counts, as the paths' index everywhere takes it.)
   const by = new Map();
@@ -173,9 +177,9 @@ export function liveKindCounts(pic, now, life) {
  * afresh (liveKindCounts' pass, keeping what it found) when the log can't say: none, another index, a gap, a path twice,
  * another Row life, the clock going back. */
 export class LiveCounts {
-  constructor() { this.by = new Map(); this.c = [0, 0, 0, 0]; this.hk = []; this.hv = []; this.ix = null; this.n = null; this.now = -Infinity; this.life = null; this.pic = null; }
+  constructor() { this.by = new Map(); this.c = [0, 0, 0, 0, 0]; this.hk = []; this.hv = []; this.ix = null; this.n = null; this.now = -Infinity; this.life = null; this.pic = null; }
   take(pic, now, life, log = null) {
-    if (!pic) return countsOf([0, 0, 0, 0]);
+    if (!pic) return countsOf([0, 0, 0, 0, 0]);
     const ok = log !== null && !log.dup && this.ix === log.ix && this.life === life && now >= this.now && (log.n === this.n + 1 || (log.n === this.n && pic === this.pic));
     if (!ok) this.fresh(pic, now, life);
     else {
@@ -204,7 +208,7 @@ export class LiveCounts {
     }
   }
   fresh(pic, now, life) {
-    this.by = new Map(); this.c = [0, 0, 0, 0]; this.hk = []; this.hv = [];
+    this.by = new Map(); this.c = [0, 0, 0, 0, 0]; this.hk = []; this.hv = [];
     const by = new Map();
     for (const l of [pic.files, pic.outside]) if (Array.isArray(l)) for (const e of l) if (e && typeof e.path === "string") by.set(e.path, e);
     for (const e of by.values()) { const last = lastIn(e); if (last !== null) this.set(e.path, liveMask(e, last, life), last + life, now); }

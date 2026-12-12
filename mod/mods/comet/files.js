@@ -162,10 +162,11 @@ export class FilesCache { constructor() { this.L = null; this.pic = null; this.o
 const filesOrder = (a, b) => (Number(b.alert) - Number(a.alert)) || ((b.last ?? -Infinity) - (a.last ?? -Infinity)) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 // ((M6) Whether two kindColors answers (null or {read, write, new}) give the same colours.)
 const sameKc = (a, b) => a === b || (a !== null && b !== null && a.read === b.read && a.write === b.write && a.new === b.new);
-// (Whether entries A and B say the same for a row: its last touch, kinds and counts, deletion, sensitivity.)
+// (Whether entries A and B say the same for a row: its last touch, kinds and counts, deletion, sensitivity, ((SHOW-M2))
+// whether it's a library read.)
 function sameEntry(a, b) {
   if (a === b) return true;
-  if (a.last !== b.last || a.gone !== b.gone || a.did !== b.did || Boolean(a.sensitive) !== Boolean(b.sensitive)) return false;
+  if (a.last !== b.last || a.gone !== b.gone || a.did !== b.did || Boolean(a.sensitive) !== Boolean(b.sensitive) || (a.library === true) !== (b.library === true)) return false;
   const x = Array.isArray(a.who) ? a.who : null, y = Array.isArray(b.who) ? b.who : null;
   if (x === null || y === null) return x === y;
   if (x.length !== y.length) return false;
@@ -199,7 +200,9 @@ function looksOf(e, p, alerts, byId) {
   // ((M6) R2F-a's kinds in their processes' colours (only for a file with several who rows) are part of the reuse
   // condition: they follow who's circles and times, which sameEntry doesn't compare, and the processes' hues.)
   const kc = Array.isArray(e.who) && e.who.length > 1 ? kindColors(e, byId) : null;
-  return { sens, alert, color, kc };
+  // ((SHOW-M2, the review's finding 2) A library read's row is half bright by its own entry, whatever tree row it hangs on
+  // (a file in a folded busy folder hangs on the folder's row, never a library one).)
+  return { sens, alert, color, kc, lib: !sens && e.library === true };
 }
 export function filesRows(L, pic, o = {}) {
   if (L?.mode !== "tree" || !pic || !Array.isArray(L.rows)) return [];
@@ -222,7 +225,7 @@ export function filesRows(L, pic, o = {}) {
     const e = byPath.get(p);
     if (!e) continue;
     if (noRow(e, p, alerts)) continue;
-    const key = alive?.get(p) ?? r.key, { sens, alert, color, kc } = looksOf(e, p, alerts, byId);
+    const key = alive?.get(p) ?? r.key, { sens, alert, color, kc, lib } = looksOf(e, p, alerts, byId);
     const w = was?.get(p);
     let row;
     if (w !== undefined && w.row.key === key && w.row.alert === alert && w.row.color === color && sameKc(w.row.kc, kc) && sameEntry(w.e, e)) row = w.row;
@@ -230,7 +233,7 @@ export function filesRows(L, pic, o = {}) {
       // ((M5, the lead's ruling: checklist 58) Written from where the tree places it: ~/…, $TMPDIR/… or /…, the shown space's
       // own files too (T2's places: L.places.show of its absolute place); `view` for the hint bar.)
       const view = PL ? PL.show(PL.abs(p)) : p, name = shown(view);
-      row = { path: p, view, key, name: group ? shortDigits(name) : name, sens, alert, last: lastOf(e), kinds: kindsOf(e), kc, color };
+      row = { path: p, view, key, name: group ? shortDigits(name) : name, sens, alert, last: lastOf(e), kinds: kindsOf(e), kc, color, lib };
       made.push(row);
     }
     if (rows) rows.set(p, { row, e });
@@ -281,11 +284,11 @@ function quickRows(L, pic, C, group, o) {
     alerts ??= new Set((pic.alerts ?? []).map(a => a?.path).filter(x => typeof x === "string"));
     if (noRow(e, p, alerts)) continue;
     byId ??= new Map((pic.procs ?? []).map(x => [x.id, x]));
-    const key = r.key, { sens, alert, color, kc } = looksOf(e, p, alerts, byId);
+    const key = r.key, { sens, alert, color, kc, lib } = looksOf(e, p, alerts, byId);
     if (w !== undefined && w.row.key === key && w.row.alert === alert && w.row.color === color && sameKc(w.row.kc, kc) && sameEntry(w.e, e)) { w.g = gen; continue; }
     if (w === undefined && rows.get(p)?.g === gen) continue;
     const view = PL ? PL.show(PL.abs(p)) : p, name = shown(view);
-    const row = { path: p, view, key, name: group ? shortDigits(name) : name, sens, alert, last: lastOf(e), kinds: kindsOf(e), kc, color };
+    const row = { path: p, view, key, name: group ? shortDigits(name) : name, sens, alert, last: lastOf(e), kinds: kindsOf(e), kc, color, lib };
     if (w !== undefined) w.s = gen;
     const x = { row, e, g: gen };
     rows.set(p, x);
@@ -395,13 +398,13 @@ function deltaRows(L, pic, C, group, o) {
     if (t === undefined || noRow(t.e, p, alerts)) { if (w !== undefined) { rows.delete(p); gone.push(w.row); } continue; }
     const e = t.e;
     byId ??= new Map((pic.procs ?? []).map(x => [x.id, x]));
-    const { sens, alert, color, kc } = looksOf(e, p, alerts, byId);
+    const { sens, alert, color, kc, lib } = looksOf(e, p, alerts, byId);
     if (w !== undefined && w.row.key === key && w.row.alert === alert && w.row.color === color && sameKc(w.row.kc, kc) && sameEntry(w.e, e)) continue;
     // (A path's words are its place's alone: a row made again keeps them (the same places and grouping: C.pk, C.group).)
     let view, name;
     if (w !== undefined) { view = w.row.view; name = w.row.name; }
     else { view = PL ? PL.show(L.absOf?.get(p) ?? PL.abs(p)) : p; name = WORDS_ODD.test(view) ? (group ? shortDigits(shown(view)) : shown(view)) : view; }
-    const row = { path: p, view, key, name, sens, alert, last: lastOf(e), kinds: kindsOf(e), kc, color };
+    const row = { path: p, view, key, name, sens, alert, last: lastOf(e), kinds: kindsOf(e), kc, color, lib };
     rows.set(p, { row, e });
     depAdd(C, p, e);
     if (w !== undefined) gone.push(w.row);
@@ -430,8 +433,8 @@ export function filesWarm(L, pic, C, o = {}) {
       if (t === undefined || rows.has(p)) continue;
       const e = t.e;
       if (noRow(e, p, alerts)) continue;
-      const { sens, alert, color, kc } = looksOf(e, p, alerts, byId), view = PL ? PL.show(PL.abs(p)) : p, name = shown(view);
-      const x = { row: { path: p, view, key: r.key, name: group ? shortDigits(name) : name, sens, alert, last: lastOf(e), kinds: kindsOf(e), kc, color }, e, g: 0 };
+      const { sens, alert, color, kc, lib } = looksOf(e, p, alerts, byId), view = PL ? PL.show(PL.abs(p)) : p, name = shown(view);
+      const x = { row: { path: p, view, key: r.key, name: group ? shortDigits(name) : name, sens, alert, last: lastOf(e), kinds: kindsOf(e), kc, color, lib }, e, g: 0 };
       rows.set(p, x);
       made.push(x);
     }
@@ -477,10 +480,10 @@ export function filesAll(L, pic, rows, V, o = {}) {
     if ((e.folder && !e.folded) || noRow(e, p, alerts)) continue;
     const t = lastOf(e);
     if (t === null || !(life - (now - t) > 0)) continue;
-    const { sens, alert, color, kc } = looksOf(e, p, alerts, byId), w = was?.get(p);
+    const { sens, alert, color, kc, lib } = looksOf(e, p, alerts, byId), w = was?.get(p);
     let row;
     if (w !== undefined && w.row.alert === alert && w.row.color === color && sameKc(w.row.kc, kc) && sameEntry(w.e, e)) row = w.row;
-    else { const view = PL ? PL.show(PL.abs(p)) : p, name = shown(view); row = { path: p, view, key: null, own: true, name: group ? shortDigits(name) : name, sens, alert, last: t, kinds: kindsOf(e), kc, color }; }
+    else { const view = PL ? PL.show(PL.abs(p)) : p, name = shown(view); row = { path: p, view, key: null, own: true, name: group ? shortDigits(name) : name, sens, alert, last: t, kinds: kindsOf(e), kc, color, lib }; }
     made.set(p, { row, e });
     add.push(row);
   }
@@ -563,7 +566,8 @@ const kindsW = r => r.kinds.reduce((a, x) => a + KIND_S + 3 * U + textW(num(x.n)
 function fileRow(r, act, inner, fade, life = null, row = null) {
   const id = `files-row:${r.path}`, it = { id, kind: "files-row", path: r.path, key: r.key, sens: r.sens };
   // ((SHOW-M, show-contract.md §4.1) A library row's half bright as its tree row (look.js LIB_LEVEL toward the panel's fill).)
-  const lib = Boolean(row?.lib) && !r.sens && !row?.gray, nameW = Math.max(textW("x\u2026", FILES_NAME), inner - 12 * U - kindsW(r)), color = row?.gray && !r.sens ? DEAD_NAME : lib ? libOf(r.color, FRAME_BG) : r.color;
+  // ((SHOW-M2) By its own entry (filesRows' lib), not the tree row it hangs on: a file in a folded busy folder too.)
+  const lib = Boolean(r.lib) && !r.sens && !row?.gray, nameW = Math.max(textW("x\u2026", FILES_NAME), inner - 12 * U - kindsW(r)), color = row?.gray && !r.sens ? DEAD_NAME : lib ? libOf(r.color, FRAME_BG) : r.color;
   let el = h_flex().id(id).h(FILES_ROW).flex_none().w_full().rounded(6 * U).hover(st => st.bg(RAISED))
     .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((e, cx) => act.filesPick(r.path, cx, e));
   const parts = [div().id(`files-name:${r.path}`).flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(FILES_NAME).font_weight(r.sens ? 600 : 400).text_color(color)
