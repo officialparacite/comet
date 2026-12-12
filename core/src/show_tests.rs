@@ -694,7 +694,7 @@ fn show_cost_of_other_accounts_events() {
                 ASKED.fetch_add(1, Ordering::SeqCst);
                 vec![pid, 1]
             }));
-            let events: Vec<(i64, Proc, &str)> = (0..200_000)
+            let events: Vec<(i64, Proc, &str)> = (0..200_000i64)
                 .map(|i| {
                     let p = Proc { ppid: 900 + (i % 7) as i32, ..root(10_000 + (i / 1_000) as i32, "/usr/libexec/mdworker_shared") };
                     let path = match i % 4 {
@@ -703,7 +703,7 @@ fn show_cost_of_other_accounts_events() {
                         2 => "/private/var/db/x.db",
                         _ => "/System/Library/y",
                     };
-                    (1_000 + i as i64 / 100, p, path)
+                    (1_000 + i / 100, p, path)
                 })
                 .collect();
             let t = std::time::Instant::now();
