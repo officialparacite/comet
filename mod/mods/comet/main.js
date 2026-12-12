@@ -3487,7 +3487,8 @@ export class Monitor {
   // ones wait, one gone keeps its last words; let go, the half takes its order now.)
   histHold(el, on, cx) {
     const H = this.histHolds ??= { procs: null, files: null }, which = el === "insp-hist" ? "procs" : "files";
-    if (on && this.histOn()) { if (!H[which]) H[which] = listHold(which === "procs" ? this.D?.hist ?? [] : this.F?.hist ?? [], which === "procs" ? h => h.id : h => h.path); return; }
+    // ((SHOW-M2, the review's finding 5) Held without the lost row: withLost adds the count's row at the end afresh each time.)
+    if (on && this.histOn()) { if (!H[which]) H[which] = listHold((which === "procs" ? this.D?.hist ?? [] : this.F?.hist ?? []).filter(h => !h?.lost), which === "procs" ? h => h.id : h => h.path); return; }
     if (on || !H[which]) return;
     H[which] = null;
     if (this.pic) this.refresh({ insp: true }, cx);

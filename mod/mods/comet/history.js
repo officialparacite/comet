@@ -103,6 +103,8 @@ export function filesAt(pr, byPath, when, life) {
       if (gone) kinds.push({ k: "gone", n: 1 });
     }
     out[q] = { path, kinds, at: at > -Infinity ? at : null, sens: Boolean(e?.sensitive) };
+    // ((SHOW-M2, the review's finding 4) A library read half bright in the moment column too (halves.js momentEl).)
+    if (e?.library === true && !e.sensitive) out[q].lib = true;
   }
   return { files: out, more: n - keep };
 }

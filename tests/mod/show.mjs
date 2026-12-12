@@ -472,7 +472,8 @@ if (on(10)) {
   S.call(w.root, "event", cx => m.refresh({ insp: true }, cx)); await w.frame();
   const last = m.D.hist.at(-1);
   assert(last?.lost === N - HM.HIST_PROCS, `the history half's oldest end: the lost row (${JSON.stringify(last)})`);
-  assert.equal(mod.halves.lostWords(last.lost), "+50 older let go (History keeps 1,000 processes and 2,000 files)", "its words");
+  // ((SHOW-M2, the review's finding 6) The three caps named.)
+  assert.equal(mod.halves.lostWords(last.lost), "+50 older let go (History keeps 1,000 processes, 2,000 files and 6,000 paths in all)", "its words");
   m.D.hlist = mod.halves.halfWindow(m.D.hist.length, m.D.half.hist, 1e9, true);
   m.histScroll.procs = { scope: RIFT, top: 1e9, k: null, off: 0 };
   S.call(w.root, "event", cx => m.refresh({ insp: true }, cx)); await w.frame();

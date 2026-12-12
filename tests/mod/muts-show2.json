@@ -106,5 +106,29 @@
   "files.js",
   "kinds: kindsOf(e), kc, color, lib };\n    rows.set(p, { row, e });",
   "kinds: kindsOf(e), kc, color };\n    rows.set(p, { row, e });"
+ ],
+ [
+  "SM2-21 the moment column's library rows at full",
+  "halves.js",
+  "fc = f.sens ? RED : f.lib ? libOf(c, CARD_BG) : c,",
+  "fc = f.sens ? RED : c,"
+ ],
+ [
+  "SM2-22 filesAt carries no library flag",
+  "history.js",
+  "    if (e?.library === true && !e.sensitive) out[q].lib = true;\n",
+  ""
+ ],
+ [
+  "SM2-23 a held history half keeps its lost row",
+  "main.js",
+  "(which === \"procs\" ? this.D?.hist ?? [] : this.F?.hist ?? []).filter(h => !h?.lost)",
+  "(which === \"procs\" ? this.D?.hist ?? [] : this.F?.hist ?? [])"
+ ],
+ [
+  "SM2-24 the lost row's words name two caps",
+  "halves.js",
+  "History keeps ${num(HIST_PROCS)} processes, ${num(HIST_FILES)} files and ${num(HIST_TOTAL)} paths in all)",
+  "History keeps ${num(HIST_PROCS)} processes and ${num(HIST_FILES)} files)"
  ]
 ]

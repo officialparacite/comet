@@ -218,4 +218,71 @@ if (on(2)) {
   pass("2: Library reads on, 60 library reads folded busy under /usr/lib (and 30 open): their files Inspector rows half bright, pointing lights them to half, the 👁 words count them; the project's files at full");
 }
 
+// ---- 3. The moment column's library rows ----------------------------------------------------------------------------
+if (on(3)) {
+  for (const n of [60, 30]) {
+    const { w, m, LIBS, REAL, cargo } = await libWorld(n);
+    await w.hover(`insp-proc:${cargo.id}`);
+    await w.frame(mod.point.POINT_DWELL_MS + 20); await w.frame(); await w.frame(60); await w.frame();
+    assert(w.byId("comet-moment"), "pointing at cargo's row: the moment column");
+    const hue = m.pic.procs[0].hue, half = LK.libOf(hue, LK.CARD_BG);
+    const lib = w.ids(id => id.startsWith("moment-row:/usr/lib/")), real = w.byId(`moment-row:${REAL[2]}`);
+    assert(lib.length > 0 && real, `its library rows and project rows drawn (${lib.length})`);
+    // (Its name and kinds in the colour; its time dim. A colour with its alpha, ff, is the same colour.)
+    const tint = n => new Set([...colorsIn(n)].filter(c => c !== LK.DIM).map(c => c.slice(0, 7)));
+    for (const id of lib) assert.deepEqual([...tint(w.byId(id))], [half], `${id} half bright (a1a2f74: at full)`);
+    assert.deepEqual([...tint(real)], [hue], "a project file at full");
+    noErrors(w);
+  }
+  pass("3: the moment column (pointing at cargo's row) draws its library reads half bright, folded busy or open, its project files at full");
+}
+
+// ---- 4. A held history half shows one lost row ----------------------------------------------------------------------
+if (on(4)) {
+  const run = (i, path) => { const t = T0 + i * 100; return proc(`r@${i}`, "rustc", { running: false, started: t, ended: t + 50, at: path, files: [[path, 1, t]], read: 1 }); };
+  const at = T0 + 600_000, N = 1050, procs = [], files = [];
+  for (let i = 0; i < N; i++) { const p = `src/f${i}.rs`; procs.push(run(i, p)); files.push(entry(p, `r@${i}`, "read", T0 + i * 100)); }
+  const w = await world({ pics: [picture(1, at, procs.slice(0, 1), files.slice(0, 1))], history: 1800 }), m = w.monitor();
+  await w.frame(); await w.frame();
+  // (The view's History is kept across copies (globalThis): what the sections before left in it let go first.)
+  const hv = m.histView();
+  hv.dropAll();
+  hv.take(RIFT, picture(1, at, procs, files), at, { keep: 1800, life: 10, alive: () => false });
+  S.call(w.root, "event", cx => m.refresh({ insp: true, files: true }, cx)); await w.frame();
+  const lost = rows => (rows ?? []).filter(h => h.lost).map(h => h.lost);
+  assert.deepEqual(lost(m.D.hist), [50], "the process half's lost row: 50");
+  // (The pointer rests on both history halves while History lets 60 more processes and their files go.)
+  await w.hover("insp-hist"); await w.hover("files-hist");
+  const more = [], mf = [];
+  for (let i = N; i < N + 60; i++) { const p = `src/f${i}.rs`; more.push(run(i, p)); mf.push(entry(p, `r@${i}`, "read", T0 + i * 100)); }
+  hv.take(RIFT, picture(2, at + 200, [...procs, ...more], [...files, ...mf]), at + 200, { keep: 1800, life: 10, alive: () => false });
+  S.call(w.root, "event", cx => m.refresh({ insp: true, files: true }, cx)); await w.frame();
+  assert.deepEqual(lost(m.D.hist), [110], `held: one lost row in the process half, its count now (a1a2f74: [50, 110]): ${JSON.stringify(lost(m.D.hist))}`);
+  const fl = lost(m.F?.hist);
+  assert(fl.length <= 1, `held: at most one lost row in the files half (${JSON.stringify(fl)})`);
+  assert.equal(m.D.hist.at(-1)?.lost, 110, "at the oldest end");
+  // (Let go: the halves take their order now, still one lost row each.)
+  await w.hover("insp-hist", false); await w.hover("files-hist", false);
+  await w.frame(mod.main.LET_GO_MS + 50); await w.frame();
+  assert.deepEqual(lost(m.D.hist), [110], "let go: one lost row");
+  noErrors(w);
+  pass("4: a history half held under the pointer while History lets more go shows one \"+N older let go\" row, its count now, at its oldest end");
+}
+
+// ---- 5. The lost row's words name the three caps --------------------------------------------------------------------
+if (on(5)) {
+  // (900 ended runs of 6 files each: the 6,000-path cut lets 234 go, far below the 1,000 processes' cap.)
+  const H = new HM.History(), procs = [], files = [], at = T0 + 1_200_000;
+  for (let i = 0; i < 900; i++) {
+    const id = `r@${i}`, t = T0 + i * 1000, own = [];
+    for (let q = 0; q < 6; q++) { const p = `target/c${i}/f${q}.o`; own.push([p, 1, t + q]); files.push(entry(p, id, "write", t + q)); }
+    procs.push(proc(id, "rustc", { running: false, started: t, ended: t + 900, at: own[0][0], files: own, written: 6 }));
+  }
+  H.take(RIFT, picture(1, at, procs, files), at, { keep: 1800, life: 10, alive: () => false });
+  const n = H.droppedOf(RIFT, "procs");
+  assert(n > 0 && H.procs([RIFT]).length < HM.HIST_PROCS, `the paths' cap let ${n} processes go below the processes' cap`);
+  assert.equal(mod.halves.lostWords(n), `+${n} older let go (History keeps 1,000 processes, 2,000 files and 6,000 paths in all)`, "its words name the cap that let them go too (a1a2f74: only 1,000 processes and 2,000 files)");
+  pass(`5: the lost row's words name History's three caps: "${mod.halves.lostWords(n)}"`);
+}
+
 console.log(`\nshow2.mjs: ${passed} passed`);

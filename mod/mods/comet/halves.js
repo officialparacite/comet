@@ -10,12 +10,12 @@
 // tree's gray rows. Cues here, words on the hint line (main.js). Pure builders.
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { U, FG, MUTED, DIM, RED, FRAME_BG, FRAME_STROKE, CARD_BG, RAISED, ICON, alpha, mix, see, num, fit, textW } from "./look.js";
+import { U, FG, MUTED, DIM, RED, FRAME_BG, FRAME_STROKE, CARD_BG, RAISED, ICON, alpha, mix, see, num, fit, textW, libOf } from "./look.js";
 import { INSP_NAME, INSP_SMALL, INSP_ICON, KIND_ICON, procCols, PROC_TIME_W, PROC_FILE_W } from "./draw.js";
 // ((R2F-a) The slide's live look: a kind's icon.)
 import { DID_ICON } from "./look.js";
 import { POINT_FADE } from "./point.js";
-import { agoOf } from "./history.js";
+import { agoOf, HIST_PROCS, HIST_FILES, HIST_TOTAL } from "./history.js";
 import { CTL_BOX_H, CTL_R, CLEAR_W, CLEAR_W_PANE } from "./chrome.js";
 
 // The line's room (the line at its middle), its inset; a row's height and step (both Inspectors': 26 + 2 px); the rows
@@ -37,10 +37,11 @@ export const SLIDE = Object.freeze({ response: 250, damping: 1, epsilon: 0.5 });
 export const MOMENT_FADE = Object.freeze({ duration: 180, easing: "ease-out" });
 
 // ((SHOW-M, show-contract.md §5) History's caps keep their count: one gray row at a history half's oldest end (its bottom),
-// "+N older let go (History keeps 1,000 processes and 2,000 files)", N what the caps let go in the view's spaces since their
-// history was last cleared (history.js lost). LOST_ID: its rows' key (no process id or path is one).)
+// "+N older let go (History keeps ...)", N what the caps let go in the view's spaces since their history was last cleared
+// (history.js lost). LOST_ID: its rows' key (no process id or path is one). ((SHOW-M2, the review's finding 6) Its words
+// name the three caps: in a build the paths' cap in all (a process weighs its files) usually lets rows go first.)
 export const LOST_ID = "\u0000lost";
-export const lostWords = n => `+${num(n)} older let go (History keeps 1,000 processes and 2,000 files)`;
+export const lostWords = n => `+${num(n)} older let go (History keeps ${num(HIST_PROCS)} processes, ${num(HIST_FILES)} files and ${num(HIST_TOTAL)} paths in all)`;
 /** The history list ROWS (newest first) with its lost row at the end when N > 0 ({lost: N, id, path: LOST_ID}). */
 // (Its times the oldest of all, so the list stays newest first with it at the end.)
 export const withLost = (rows, n) => n > 0 ? [...rows, { lost: n, id: LOST_ID, path: LOST_ID, last: -Infinity, ended: -Infinity, moved: -Infinity }] : rows;
@@ -162,7 +163,9 @@ export function momentEl(M, place, W, act, now, shown = s => String(s ?? ""), o 
   const files = M?.files ?? [];
   for (let i = W.from; i < W.to; i++) {
     if (i >= files.length) { rows.push([i, div().id("moment-more").h(HALF_ROW).flex_none().w_full().px(6 * U).flex().items_center().text_size(INSP_SMALL).text_color(DIM).child(`+${num(M.more)}`)]); continue; }
-    const f = files[i], fc = f.sens ? RED : c, when = f.at != null ? agoOf(now - f.at) : "", whenW = textW(when, INSP_SMALL);
+    // ((SHOW-M2, the review's finding 4) A library read's row half bright (look.js libOf toward the column's card), as the
+    // tree's and the files Inspector's (contract §4.1: "the same 50% in ... the moment column").)
+    const f = files[i], fc = f.sens ? RED : f.lib ? libOf(c, CARD_BG) : c, when = f.at != null ? agoOf(now - f.at) : "", whenW = textW(when, INSP_SMALL);
     const nameW = Math.max(textW("x\u2026", INSP_NAME), inner - kindsWidth(f.kinds) - whenW - 16 * U - (f.sens ? INSP_ICON + 7 * U : 0)), id = `moment-row:${f.path}`;
     rows.push([i, h_flex().id(id).h(HALF_ROW).flex_none().w_full().items_center().gap(7 * U).rounded(6 * U).px(6 * U).hover(st => st.bg(RAISED))
       .on_hover((on, cx) => act.hover({ id, kind: "moment-row", path: f.path, pid: M.id }, 4, on, cx, id))
