@@ -594,4 +594,82 @@ if (on()) {
   noErrors(w);
   pass("(MOTION, item 6, checklist 82) follow scrolls the least amount that keeps the newest ripple's row in view: below, its row two rows above the view's bottom; in view, nothing moves; above, two rows under the pinned root");
 }
+// ---- 9. (M8c) rowmove.js's rules the round 2 reel no longer reaches on merge-r2d (its 146 only takes rows away there: MD's
+// ---- own files are rows), each on the real mod's layouts (sceneA's, then sceneB's with $TMPDIR/undo/'s 20 rows above)
+// ---- drawn by treedraw.js listRows with a RowMove of their own, Herdr's motion modelled strictly: (a) a row coming back
+// ---- while its old element is still drawn goes to its start unseen with no top spring for that render, gets its spring
+// ---- the render after, and the list moves LATER_MS after that first draw; (b) a row going from out of what's built
+// ---- whose way crosses it is drawn on its way; (c) a row going from rest with nothing coming in (the list moving at
+// ---- once) fades out over LEAVE_MS from where it was: the list's rows carry their fade at rest --------------------------
+if (on()) {
+  const RM = await import(modFile("rowmove"));
+  const w = await treeWorld({ size: [1200, 900] }), m = w.monitor(), G = m.list.geo(), pin = m.list.pinned();
+  const LA = m.L, PA = m.list.places();
+  w.core.push(sceneB());
+  for (let i = 0; i < 300 && m.seq !== 2; i++) await w.frame(16);
+  await steps(w, 1600);
+  const LB = m.L, PB = m.list.places(), host = globalThis.__cometHost, c0 = host.clock;
+  noErrors(w);
+  const inA = new Set(LA.rows.map(r => r.key)), undo = LB.rows.filter(r => !inA.has(r.key) && PB.at.has(r.key)).map(r => r.key);
+  assert(undo.length >= 20, `(sceneB's rows: ${undo.length})`);
+  // (A render of layout L at places P with MV at T: the rows' render (listRows, as main.js listWorld calls it), then the
+  // meters' (their RowMove step); BUILT: what's built. The row elements by key.)
+  const at = t => { host.clock = t; };
+  const draw = (L, P, mv, t, built = null) => {
+    at(t);
+    const el = TD.listRows(L, G, { ...P, move: mv }, { built, pinned: pin, springs: true });
+    mv.drawing(t, "meter");
+    return new Map(kidsOf(el.node).filter(n => (S.idOf(n) ?? "").startsWith("row:")).map(n => [keyOf(S.idOf(n)), n]));
+  };
+  // (The layout's rows as RowMove takes them, without their meters' ends (no meter waits: each case's own waits alone).)
+  const rowsOf = L => L.rows.map(r => ({ ...r, ends: undefined }));
+  const spring = n => (n?.ops ?? []).some(o => o[0] === "spring" && o[1] === "top");
+  try {
+    // (a) R (an undo row) drawn, then gone (its way out of the view: it goes at once), then placed again before the rows
+    // are drawn again: its element is still drawn, so it jumps to its start unseen.
+    {
+      const mv = new RM.RowMove(), t0 = c0 + 1000, R = undo[10];
+      at(t0); mv.take(rowsOf(LB), PB, t0, true); draw(LB, PB, mv, t0);
+      at(t0 + 10); mv.take(rowsOf(LA), PA, t0 + 10, true, { y0: 1e6, y1: 2e6 });
+      assert(!mv.leave.has(R), `(a: ${R} gone at once: its way out of the view)`);
+      at(t0 + 20); mv.take(rowsOf(LB), PB, t0 + 20, true);
+      const e = mv.enter.get(R);
+      assert(e && e.jump === true, `(a) ${R} placed again while its element is drawn: it jumps (${JSON.stringify(e && { jump: e.jump, back: e.back })})`);
+      const d1 = draw(LB, PB, mv, t0 + 30), n1 = d1.get(R);
+      assert(n1 && !spring(n1) && opv(n1, "opacity") === 0, `(a) its first render: at its start unseen, no top spring on it (spring ${spring(n1)}, opacity ${opv(n1, "opacity")})`);
+      const d2 = draw(LB, PB, mv, t0 + 46), n2 = d2.get(R);
+      assert(n2 && spring(n2) && opv(n2, "top") === opv(n1, "top"), `(a) the render after: there with its spring (spring ${spring(n2)}, ${opv(n1, "top")} -> ${opv(n2, "top")})`);
+      assert.equal(mv.dueAt(), t0 + 46 + LATER_MS, `(a) the list moves LATER_MS after its first draw with its spring (${mv.dueAt() - t0 - 46} ms after it)`);
+    }
+    // (b) R (an undo row) drawn, then out of what's built (the next render built only from $TMPDIR/undo/'s row up), then
+    // going: its way from where its spring has it into its folder (in what's built) crosses it, so it's drawn on its way.
+    {
+      const mv = new RM.RowMove(), t0 = c0 + 5000, f = PB.at.get("$TMPDIR/undo")?.y ?? PB.at.get("$TMPDIR")?.y;
+      const B = { y0: -1e6, y1: f + 3 * G.rowH }, out = undo.filter(k => PB.at.get(k).top > B.y1 + G.rowH);
+      at(t0); mv.take(rowsOf(LB), PB, t0, true); draw(LB, PB, mv, t0);
+      const d1 = draw(LB, PB, mv, t0 + 16, B);
+      at(t0 + 20); mv.take(rowsOf(LA), PA, t0 + 20, true, { y0: -1e6, y1: 1e6 });
+      const going = [...mv.leave.keys()].filter(k => out.includes(k) && !d1.has(k));
+      const d = draw(LA, PA, mv, t0 + 30, B), drawn = going.filter(k => d.has(k));
+      assert(Number.isFinite(f) && out.length >= 3 && going.length >= 3 && drawn.length === going.length, `(b) rows going from out of what's built, their way into it: drawn on their way (${drawn.length} of ${going.length}; ${out.length} out of it)`);
+    }
+    // (c) undo's rows going from rest, nothing coming in, the last new element over LATER_MS ago: the list moves at once
+    // (the render the take arms), and each fades out from 1 over LEAVE_MS.
+    {
+      const mv = new RM.RowMove(), M = new Motion(), t0 = c0 + 9000;
+      at(t0); mv.take(rowsOf(LB), PB, t0, true);
+      const d0 = draw(LB, PB, mv, t0); M.see([...d0.values()], t0, true);
+      const d1 = draw(LB, PB, mv, t0 + 16); M.see([...d1.values()], t0 + 16);
+      at(t0 + 100); mv.take(rowsOf(LA), PA, t0 + 100, true, { y0: -1e6, y1: 1e6 });
+      mv.arm(t0 + 100);
+      assert(mv.dueNow(), `(c: nothing waits: the list moves at once (due ${mv.dueAt() - t0 - 100} ms on))`);
+      const d2 = draw(LA, PA, mv, t0 + 100); M.see([...d2.values()], t0 + 100);
+      const R = undo[0], o = M.at(t0 + 200).find(x => x.id === `row:${R}`)?.o;
+      assert(d2.has(R) && opv(d2.get(R), "opacity") === 0 && o > 0.2 && o < 0.9, `(c) ${R} going from rest fades out over LEAVE_MS (100 ms in: ${o?.toFixed(2)}; drawn at ${opv(d2.get(R), "opacity")})`);
+      const rest = [...d0.values()].filter(n => !(n.ops ?? []).some(x => x[0] === "opacity") || !(n.ops ?? []).some(x => x[0] === "transition" && x[1] === "opacity")).map(n => S.idOf(n));
+      assert.equal(rest.length, 0, `(c) every row at rest carries its opacity and fade (${rest.slice(0, 3).join(", ")})`);
+    }
+  } finally { at(c0); }
+  pass("(M8c) rowmove.js's rules on the real layouts with treedraw's listRows (the reel no longer has these cases on merge-r2d): a row coming back while its old element is drawn goes to its start unseen without its top spring, has it the render after, the list moving LATER_MS after that draw; rows going from out of what's built into it drawn on their way; a row going from rest with nothing coming in (the list moving at once) fades out over LEAVE_MS, every row at rest carrying its fade");
+}
 console.log(`motion: ${passed} passed`);
