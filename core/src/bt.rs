@@ -1430,6 +1430,9 @@ mod tests {
         b.feed(b"# h boot_ns=20500000000 wall=2026-12-13T01:37:55.500000+0100\n", &mut eb);
         a.feed(line(1, 22_000_000_000, 4_000_000_000).as_bytes(), &mut ea);
         assert_eq!(ea[0].time - (22_000_000_000 + OFF), 3_600 * NS_PER_S, "after the step, on the new clock");
+        // One from between the step and the new offset's start, read late too:
+        // old news as well (the offsets stay in their boot times' order).
+        b.feed(b"# h boot_ns=20900000000 wall=2026-12-13T02:37:55.900000+0100\n", &mut eb);
         assert_eq!(sh.0.lock().unwrap().epochs.len(), 2);
     }
 

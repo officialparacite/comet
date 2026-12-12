@@ -281,6 +281,9 @@ fn circle<'a>(pic: &'a Value, name: &str) -> Option<&'a Value> {
 #[test]
 fn serve_answers_next_with_live_pictures() {
     let mut f = Fake::new("serve-live");
+    // The Mac's rule for want files a dead serve left, as it was: plain
+    // files only (a link stays; Linux's watcher removes links too).
+    std::os::unix::fs::symlink(f.root.join("nowhere"), f.run.join("user/want-stat")).unwrap();
     f.start();
     // The first call: the space's folder listed, no file touched yet.
     let p = f.next(&["--wait", "5"]);
@@ -296,6 +299,10 @@ fn serve_answers_next_with_live_pictures() {
     let want = f.run.join("user/want");
     wait_for("the want file", Duration::from_secs(3), || want.exists());
     assert!(!f.run.join("user/want-close").exists(), "exact changes are off");
+    assert!(std::fs::symlink_metadata(f.run.join("user/want-stat")).is_ok_and(|m| m.file_type().is_symlink()), "the Mac leaves a link");
+    // The Mac's status as it was: no Linux keys.
+    let st = f.status();
+    assert!(st["kinds"].as_array().unwrap().iter().all(|k| k.get("wide").is_none() && k.get("lines").is_none()), "{st}");
     // cat, in Kiro's terminal, reads a.rs: the next picture shows it.
     let lines = f.program(SHELL, f.shell_start, 4300, "/bin/cat", &[("src/a.rs", false)]);
     let seq = p["seq"].as_u64().unwrap().to_string();

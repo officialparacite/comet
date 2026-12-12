@@ -416,6 +416,13 @@ fn a_read_end_given_to_a_run_past_its_header_is_closed_again() {
     std::fs::remove_file(f.want("events")).unwrap();
     wait_for("want-events made again", Duration::from_secs(3), || f.want("events").exists());
     assert_eq!(f.status_of("events")["remade"], 1);
+    // One that can't be made (a folder with a file in it in its place): not said to be wanted.
+    std::fs::remove_file(f.want("events")).unwrap();
+    std::fs::create_dir(f.want("events")).unwrap();
+    std::fs::write(f.want("events").join("x"), "").unwrap();
+    wait_for("wanted false", Duration::from_secs(3), || f.status_of("events")["wanted"] == false);
+    std::fs::remove_dir_all(f.want("events")).unwrap();
+    wait_for("made again", Duration::from_secs(3), || f.want("events").is_file() && f.status_of("events")["wanted"] == true);
     f.stop();
 }
 
@@ -448,18 +455,15 @@ fn a_run_in_the_other_wide_mode_is_switched_twice_at_most_then_said() {
     f.stop();
 }
 
-#[test]
-fn doctors_self_test_says_by_watcher_whether_it_started_and_what_came() {
-    // serve wants every installed watcher while doctor works; the test is
-    // the watcher, writing for doctor's pid what each kind gives once that
-    // kind's read end is open: events misses truncate (its probe loaded and
-    // never fired), stat never starts (no header).
-    let mut f = Fake::new("serve-linux-selftest");
-    f.start();
+/// doctor's self-test against serve, the test as the watcher: it writes,
+/// for doctor's pid, what each kind gives once that kind's read end is open,
+/// but nothing for the kinds in `silent` (no header: they never start) and
+/// no `t` line when `truncate` is false. doctor's answer, and how long it took.
+fn selftest(f: &Fake, cap_ms: u32, silent: &[&str], truncate: bool) -> (Value, Duration) {
     let r = f.root.clone();
     let doctor = f
         .command(&["doctor", "--json"])
-        .env("COMET_SELFTEST_MS", "6000")
+        .env("COMET_SELFTEST_MS", cap_ms.to_string())
         .env("COMET_LIBEXEC_ROOT", r.join("none/libexec"))
         .env("COMET_UNITS", r.join("none/units"))
         .env("COMET_TMPFILES", r.join("none/tmpfiles"))
@@ -485,10 +489,9 @@ fn doctors_self_test_says_by_watcher_whether_it_started_and_what_came() {
     let (me, kid) = ((pid, 1000, 1), (77001, 2000, pid));
     let dir = f.root.join("home/.cache/x");
     let p = |n: &str| s(&format!("{}/{n}", dir.display()));
-    while t.elapsed() < Duration::from_secs(12) {
+    while t.elapsed() < Duration::from_millis(cap_ms as u64 + 6_000) {
         for k in ["events", "close", "readdir", "stat"] {
-            let pipe = format!("{k}.pipe");
-            if !f.want(k).exists() || k == "stat" {
+            if !f.want(k).exists() || silent.contains(&k) {
                 continue;
             }
             let mut text = String::new();
@@ -498,20 +501,21 @@ fn doctors_self_test_says_by_watcher_whether_it_started_and_what_came() {
             text += &f.beat();
             match k {
                 "events" => {
-                    for rest in [
-                        format!("6 100644 {}", p("f")),
-                        format!("0 0 {} {}", p("f"), p("g")),
-                        format!("{} {}", p("g"), p("h")),
-                        format!("120777 {} 1:g", p("s")),
-                        format!("40755 {} 0:", p("d")),
-                        format!("100644 {}", p("h")),
-                        format!("40755 {}", p("d")),
-                        format!("100600 {}", p("g")),
-                    ]
-                    .iter()
-                    .zip(["o", "r", "l", "c", "c", "u", "u", "m"])
-                    {
-                        text += &line(&mut seq, me, rest.1, rest.0);
+                    let mut kinds = vec![
+                        ("o", format!("6 100644 {}", p("f"))),
+                        ("r", format!("0 0 {} {}", p("f"), p("g"))),
+                        ("l", format!("{} {}", p("g"), p("h"))),
+                        ("c", format!("120777 {} 1:g", p("s"))),
+                        ("c", format!("40755 {} 0:", p("d"))),
+                        ("u", format!("100644 {}", p("h"))),
+                        ("u", format!("40755 {}", p("d"))),
+                        ("m", format!("100600 {}", p("g"))),
+                    ];
+                    if truncate {
+                        kinds.push(("t", p("g")));
+                    }
+                    for (k, rest) in kinds {
+                        text += &line(&mut seq, me, k, &rest);
                     }
                     text += &line(&mut seq, me, "f", &format!("77001 2000 {pid}"));
                     text += &line(&mut seq, kid, "x", &format!("1 {} 1 5 \\x74\\x72\\x75\\x65\\x00", s("/usr/bin/true")));
@@ -519,18 +523,31 @@ fn doctors_self_test_says_by_watcher_whether_it_started_and_what_came() {
                 }
                 "close" => text += &line(&mut seq, me, "C", &format!("1 {pid} {}", p("g"))),
                 "readdir" => text += &line(&mut seq, me, "D", &p("")),
-                _ => {}
+                _ => text += &line(&mut seq, me, "S", &format!("100600 {}", p("g"))),
             }
-            f.try_write(&pipe, &text);
+            f.try_write(&format!("{k}.pipe"), &text);
         }
         std::thread::sleep(Duration::from_millis(300));
-        if t.elapsed() > Duration::from_secs(1) && !f.want("events").exists() && !started.is_empty() {
+        // The probe answered: nothing wants the watchers any more.
+        if !started.is_empty() && !["events", "close", "readdir", "stat"].iter().any(|k| f.want(k).exists()) {
             break;
         }
     }
     let out = doctor.wait_with_output().unwrap();
+    let took = t.elapsed();
     let v: Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {}", String::from_utf8_lossy(&out.stdout)));
     let c = v["checks"].as_array().unwrap().iter().find(|c| c["name"] == "self-test").unwrap().clone();
+    (c, took)
+}
+
+#[test]
+fn doctors_self_test_says_by_watcher_whether_it_started_and_what_came() {
+    // events misses truncate (its probe loaded and never fired), stat never
+    // starts (no header): the kernel named for events alone, and the answer
+    // at the test's cap.
+    let mut f = Fake::new("serve-linux-selftest");
+    f.start();
+    let (c, _) = selftest(&f, 6_000, &["stat"], false);
     let say = c["say"].as_str().unwrap();
     assert_eq!(c["ok"], false, "{c}");
     assert!(say.contains("events started after") && say.contains("these didn't come: truncate (a kernel update may have inlined"), "{say}");
@@ -538,6 +555,14 @@ fn doctors_self_test_says_by_watcher_whether_it_started_and_what_came() {
     assert_eq!(say.matches("inlined").count(), 1, "the kernel only for the kind that started: {say}");
     assert!(!say.contains("close") && !say.contains("readdir"), "close and readdir came: {say}");
     assert!(!f.root.join("state/kernel").exists(), "no pass recorded");
+    // Every kind starts and gives all it should: a pass, answered a few
+    // seconds after the last one started, not at the cap; the kernel kept.
+    let (c, took) = selftest(&f, 25_000, &[], true);
+    let say = c["say"].as_str().unwrap();
+    assert_eq!(c["ok"], true, "{c}");
+    assert!(say.starts_with("every kind came (events after") && say.contains("stat after"), "{say}");
+    assert!(took < Duration::from_secs(15), "answered once all four started: {took:?}");
+    assert!(f.root.join("state/kernel").exists(), "the pass recorded");
     f.stop();
 }
 
@@ -565,6 +590,11 @@ fn a_serve_without_the_pipe_lock_leaves_want_others_alone() {
         assert!(m.as_ref().is_ok_and(|m| m.ino() == ino), "want-others taken away or made again: {m:?}");
         std::thread::sleep(Duration::from_millis(2));
     }
+    // doctor through the second serve: no self-test (it reads no pipe).
+    let out = f.command(&["doctor", "--json"]).env("COMET_STATE", f.root.join("state2")).env("COMET_SELFTEST_MS", "3000").env("COMET_FUSE_CONF", f.root.join("none")).output().unwrap();
+    let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let c = v["checks"].as_array().unwrap().iter().find(|c| c["name"] == "self-test").unwrap().clone();
+    assert!(c["skipped"] == true && c["say"].as_str().unwrap().contains("another comet-core serve"), "{c}");
     let _ = second.kill();
     let _ = second.wait();
     f.stop();

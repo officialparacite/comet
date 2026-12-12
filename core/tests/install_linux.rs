@@ -107,6 +107,12 @@ fn install_engine_installs_the_user_service_and_says_so_once_serve_answers() {
     assert_eq!(mode(&copy), 0o755);
     assert_eq!(std::fs::read_link(b.at(".local/bin/comet-core")).unwrap(), copy);
     assert_eq!(std::fs::read_to_string(b.at(".config/systemd/user/comet.service")).unwrap(), UNIT);
+    // A serve that keeps dying starts each wanted watcher at each start, and
+    // a watcher's units fail after ten starts a minute (only root resets
+    // that): at most 6 starts a minute (10 s apart), 5 in 2 minutes.
+    for l in ["RestartSec=10", "StartLimitIntervalSec=120", "StartLimitBurst=5", "Restart=on-failure"] {
+        assert!(UNIT.lines().any(|x| x == l), "{l}");
+    }
     assert_eq!(mode(&b.at(".local/state/comet")), 0o700);
     let calls = b.calls();
     let order: Vec<&str> = ["--user daemon-reload", "--user enable comet.service", "--user reset-failed comet.service", "--user restart comet.service"]

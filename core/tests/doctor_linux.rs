@@ -58,7 +58,7 @@ case "$*" in
     echo "FragmentPath={r}/units/comet-watch@.path"; echo DropInPaths= ;;
   *'comet-watch@'*'.service')
     printf 'ActiveState=active\nSubState=running\nResult=success\nMainPID=0\n'
-    echo "FragmentPath={r}/units/comet-watch@.service"
+    if is fragment; then echo FragmentPath=/etc/systemd/system/other@.service; else echo "FragmentPath={r}/units/comet-watch@.service"; fi
     if is dropin; then echo DropInPaths=/etc/systemd/system/comet-watch@.service.d/x.conf; else echo DropInPaths=; fi
     if is sigpipe; then echo IgnoreSIGPIPE=yes; else echo IgnoreSIGPIPE=no; fi ;;
   *) printf 'ActiveState=inactive\n' ;;
@@ -214,9 +214,18 @@ fn doctor_on_linux_says_what_could_give_root_away_or_hang_systemd() {
     let u = find(&s.doctor(), "watcher's units").clone();
     let say = u["say"].as_str().unwrap();
     assert!(u["ok"] == false && say.contains("comet-watch@events.service has drop-ins") && say.contains("comet-watch@close.service ignores SIGPIPE"), "{u}");
-    // systemctl stuck: said, within its time limit.
+    // A unit run from another file (an override of the whole unit).
     s.set("dropin", "");
     s.set("sigpipe", "");
+    s.set("fragment", "stat");
+    let u = find(&s.doctor(), "watcher's units").clone();
+    assert!(u["ok"] == false && u["say"].as_str().unwrap().contains("comet-watch@stat.service runs from /etc/systemd/system/other@.service"), "{u}");
+    s.set("fragment", "");
+    // A kernel other than the last self-test's: --quick says how to check again.
+    std::fs::write(s.root.join("state/kernel"), "an-older-kernel\n").unwrap();
+    let k = find(&s.doctor(), "kernel").clone();
+    assert!(k["say"].as_str().unwrap().contains("the last self-test ran on an-older-kernel: `comet-core doctor` without --quick checks every kind again"), "{k}");
+    // systemctl stuck: said, within its time limit.
     s.set("hang", "readdir");
     let t = std::time::Instant::now();
     let u = find(&s.doctor(), "watcher's units").clone();
