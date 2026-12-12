@@ -30,7 +30,7 @@ systemd's or bpftrace's documentation and is checked live after the install (LW4
 | path | owner, mode | what |
 |---|---|---|
 | `/usr/local/libexec/comet/` | root, 755 | |
-| `/usr/local/libexec/comet/comet-watch` | root, 755 | the launcher (§4), the owner's uid and gid written in |
+| `/usr/local/libexec/comet/comet-watch` | root, 644 | the launcher (§4), the owner's uid and gid written in; the unit runs it as `/usr/bin/sh comet-watch KIND`, so it has no `#!` line |
 | `/usr/local/libexec/comet/comet.bt`, `comet-close.bt`, `comet-readdir.bt`, `comet-stat.bt` | root, 644 | the scripts |
 | `/usr/local/libexec/comet/comet-wide.bt`, `comet-close-wide.bt`, `comet-readdir-wide.bt`, `comet-stat-wide.bt` | root, 644 | the same scripts with the account filter off (§6) |
 | `/usr/local/libexec/comet/installed.sha256` | root, 644 | `sha256sum` lines (`HASH  /full/path`) for every file in this table above it, written last |
@@ -41,8 +41,9 @@ systemd's or bpftrace's documentation and is checked live after the install (LW4
 - Enabled (and started by the paste): `comet-watch@events.path`, `comet-watch@close.path`,
   `comet-watch@readdir.path`, `comet-watch@stat.path` (`WantedBy=paths.target`).
 - The scripts as installed are the repo's files without their whole-line `//` comments (the paste carries them
-  that way), so their sha256 differs from the repo files'. `make-paste.sh hashes` prints the sha256 of each file as
-  the paste installs it, so doctor (or a test) can compare `installed.sha256` with what this comet would install.
+  that way), so their sha256 differs from the repo files'. `make-paste.sh hashes UID GID` prints the sha256 of each
+  file as the paste installs it for that account, so doctor (or a test) can compare `installed.sha256` with what
+  this comet would install.
 - bpftrace is `/usr/bin/bpftrace` from the system's packages (pacman on Arch), 0.27 or later.
 
 ## 3. /run/comet (made by systemd-tmpfiles at boot and by the paste)
@@ -71,7 +72,7 @@ systemd's or bpftrace's documentation and is checked live after the install (LW4
 - The path unit starts `comet-watch@KIND.service` while `/run/comet/user/want-KIND` exists (PathExists: any file;
   a link counts only if its target exists). It doesn't look at the file's time, so **want files need no renewal on
   Linux**. A path unit never stops its service when the file goes.
-- The service: `Type=simple`, `ExecStart=/usr/local/libexec/comet/comet-watch %i`, `IgnoreSIGPIPE=no`,
+- The service: `Type=simple`, `ExecStart=/usr/bin/sh /usr/local/libexec/comet/comet-watch %i`, `IgnoreSIGPIPE=no`,
   `KillSignal=SIGINT`, `TimeoutStopSec=10`, `Restart=no`, `StandardOutput=null`,
   `StandardError=truncate:/run/comet/watch-%i.err`, `LimitCORE=0`, `LimitFSIZE=16M`, `MemoryMax=1G`,
   `StartLimitIntervalSec=60`, `StartLimitBurst=10`.
@@ -83,8 +84,9 @@ systemd's or bpftrace's documentation and is checked live after the install (LW4
    then. A launcher blocked here is an idle sh (about 1-2 MB) and the service shows `active (running)`.
 3. Once the open returns, looks at `/run/comet/user/want-others` without following a link (`stat`, no `-L`): a
    plain file there means wide (§6).
-4. Becomes bpftrace: `exec /usr/bin/bpftrace -B line -q /usr/local/libexec/comet/SCRIPT UID`, its stdout the pipe.
-   The pid stays the same (`MainPID` is the launcher's, then bpftrace's).
+4. Becomes bpftrace: `exec /usr/bin/bpftrace -B line -q /usr/local/libexec/comet/SCRIPT UID`, its stdout the pipe,
+   with `__BPFTRACE_NOTIFY_PROBES_ATTACHED=1` in its environment (§7.1). The pid stays the same (`MainPID` is the
+   launcher's, then bpftrace's).
 
 **What ends a run:**
 - **The reader closing.** bpftrace's next write (a heartbeat comes every second) raises SIGPIPE, and it ends within
@@ -161,6 +163,12 @@ string starts.** Numbers are decimal unless noted. Lines from one run come in ab
 
 Skip everything until the first line starting `# comet `. bpftrace prints compile warnings there (none expected).
 Count what was skipped.
+
+One line there means something: `__BPFTRACE_NOTIFY_PROBES_ATTACHED`, which bpftrace 0.27 prints on stdout once every
+probe is attached, just before it prints the header and the events it holds (its `begin` output is printed after
+it). The moment it is read (the engine's own CLOCK_BOOTTIME) is when events became complete: events with an earlier
+T may be missing. It is a hook of bpftrace's own tests, not a documented API (expected; LW4 checks it): without it,
+use the first heartbeat (§7.2).
 
 ### 7.2 The header (first line of every run)
 
@@ -256,8 +264,8 @@ The fields after them, by kind:
 - `systemctl is-enabled` and `is-active` of each `comet-watch@KIND.path`, and `systemctl show -p
   ActiveState,SubState,Result,ExecMainCode,ExecMainStatus,NRestarts,MainPID comet-watch@KIND.service`. A path
   unit in `failed` with `unit-start-limit-hit` gets the reset sentence of §4 (root's).
-- Whether a kind runs or waits: `/proc/MAINPID/comm` is `comet-watch` while the launcher waits in open() and
-  `bpftrace` once it runs (anyone may read it). Its memory and CPU: `/proc/MAINPID/status` (VmRSS, RssAnon,
+- Whether a kind runs or waits: `/proc/MAINPID/comm` is `sh` while the launcher waits in open() (its `cmdline` is
+  `/usr/bin/sh /usr/local/libexec/comet/comet-watch KIND`) and `bpftrace` once it runs (anyone may read both). Its memory and CPU: `/proc/MAINPID/status` (VmRSS, RssAnon,
   RssFile) and `/proc/MAINPID/stat`.
 - The live self-test (LW5) is the only check of whether each kind's events really arrive. A later kernel can inline
   a function a probe attaches to, and the probe then loads but never fires (the trial found three).

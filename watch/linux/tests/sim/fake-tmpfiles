@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# fake-tmpfiles: systemd-tmpfiles --create CONF in the sim: makes what CONF's d, p and f lines name, with
+# /run/comet read as $SIM/run, as systemd-tmpfiles does (a folder before what is in it, then the lines in
+# their order; an existing entry of the right type keeps its contents and gets its mode; one of another type
+# is an error). Owners are left out (everything in the sim is the owner's). Logged in $SIM/calls.txt.
+#   SIM_TMPFILES_BAD  "NAME:MODE": after making NAME (e.g. close.pipe), give it MODE instead
+echo "systemd-tmpfiles $*" >> "$SIM/calls.txt"
+[ "$1" = --create ] && [ -f "$2" ] || { echo "fake-tmpfiles: usage: --create CONF" >&2; exit 1; }
+rc=0
+while read -r type path mode _owner _group _age; do
+  case $type in "" | "#"*) continue ;; esac
+  p=$SIM/run${path#/run/comet}
+  case $type in
+    d) if [ -e "$p" ] && [ ! -d "$p" ]; then echo "fake-tmpfiles: $p is not a folder" >&2; rc=1; continue; fi
+       mkdir -p "$p" && chmod "$mode" "$p" ;;
+    p) if [ -e "$p" ] && [ ! -p "$p" ]; then echo "fake-tmpfiles: $p already exists and is not a fifo" >&2; rc=1; continue; fi
+       [ -p "$p" ] || mkfifo -m "$mode" "$p"; chmod "$mode" "$p" ;;
+    f) if [ -e "$p" ] && [ ! -f "$p" ]; then echo "fake-tmpfiles: $p is not a file" >&2; rc=1; continue; fi
+       [ -f "$p" ] || : > "$p"; chmod "$mode" "$p" ;;
+    *) echo "fake-tmpfiles: type $type isn't simulated" >&2; rc=1 ;;
+  esac
+  case " ${SIM_TMPFILES_BAD:-} " in *" ${p##*/}:"*)
+    m=${SIM_TMPFILES_BAD#*"${p##*/}":}; chmod "${m%% *}" "$p" ;;
+  esac
+done < "$2"
+exit "$rc"

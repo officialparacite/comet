@@ -1,0 +1,32 @@
+# comet's Linux watcher: one kind (events, close, readdir or stat) as root, started by its path unit
+# (comet-watch@KIND.path) while its want file exists. It runs the launcher, root's sh with root's script,
+# which checks the pipe, waits in open() for comet-core to read it and then becomes bpftrace (CONTRACT.md 4).
+#   IgnoreSIGPIPE=no     bpftrace must die of SIGPIPE when its reader goes: that is the stop. With SIGPIPE
+#                        ignored (systemd's default) the trial's bpftrace ran on and wrote nothing ever again
+#   KillSignal=SIGINT    a stop lets bpftrace detach and say what it lost; SIGKILL after TimeoutStopSec
+#   Restart=no           the path unit starts it again while the want file is there
+#   StartLimit...        every start counts: an 11th start within 60 s fails the service and its path unit
+#                        (root resets them), which ends a loop of a script that doesn't load
+#   StandardError        the latest run's messages, for comet-core doctor: truncated at each start, capped
+#                        by LimitFSIZE (bpftrace dies of SIGXFSZ at 16 MB), so /run can't fill up
+#   StandardOutput=null  the launcher opens the pipe itself: systemd's file: would make a plain file
+#                        if the pipe were missing
+# (The install paste writes this file, its # lines left out: watch/linux/make-paste.sh puts its text in it.)
+[Unit]
+Description=comet: the %i watcher (bpftrace into /run/comet/%i.pipe)
+StartLimitIntervalSec=60
+StartLimitBurst=10
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/sh /usr/local/libexec/comet/comet-watch %i
+IgnoreSIGPIPE=no
+KillSignal=SIGINT
+TimeoutStopSec=10
+Restart=no
+StandardInput=null
+StandardOutput=null
+StandardError=truncate:/run/comet/watch-%i.err
+LimitCORE=0
+LimitFSIZE=16M
+MemoryMax=1G

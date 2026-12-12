@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# fake-bpftrace: bpftrace in the sim (never a real probe).
+#   --version              prints a version
+#   --dry-run SCRIPT UID   exits 0 at once; a script named in SIM_DRYFAIL prints an ERROR and exits 1, one in
+#                          SIM_DRYHANG hangs (a bash that sleeps 998 s, easy to find), one in SIM_DRYWARN
+#                          prints a WARNING line and exits 0
+#   -B line -q SCRIPT UID  a run: prints __BPFTRACE_NOTIFY_PROBES_ATTACHED when that is in its environment,
+#                          the header (its kind and wide from SCRIPT's name), writes its pid into
+#                          $SIM/bpftrace.pid, then a heartbeat every 0.2 s until a write fails: with SIGPIPE
+#                          at its default it dies of it, as bpftrace does with IgnoreSIGPIPE=no
+case $1 in
+  --version) echo "bpftrace v0.27.0 (sim)"; exit 0 ;;
+  --dry-run)
+    name=${2##*/}
+    case " ${SIM_DRYHANG:-} " in *" $name "*) exec /usr/bin/bash -c '/usr/bin/sleep 998; :' "fake-dry-run-of-$name" ;; esac
+    case " ${SIM_DRYFAIL:-} " in *" $name "*) echo "$2:12:3-9: ERROR: sim: this script does not load"; exit 1 ;; esac
+    case " ${SIM_DRYWARN:-} " in *" $name "*) echo "$2:9:3-8: WARNING: sim warning" ;; esac
+    echo "# dry run of $name for uid $3 (sim)"
+    exit 0 ;;
+esac
+[ "$1 $2 $3" = "-B line -q" ] || { echo "fake-bpftrace: unexpected arguments: $*" >&2; exit 64; }
+script=$4 uid=$5 name=${4##*/}
+base=${name%.bt}
+wide=0
+case $base in *-wide) wide=1 base=${base%-wide} ;; esac
+case $base in comet) kind=events ;; comet-*) kind=${base#comet-} ;; *) kind=unknown ;; esac
+echo "$$ $script" > "$SIM/bpftrace.pid"
+[ -z "${__BPFTRACE_NOTIFY_PROBES_ATTACHED:-}" ] || echo "__BPFTRACE_NOTIFY_PROBES_ATTACHED"
+echo "# comet 1 kind=$kind uid=$uid wide=$wide boot_ns=1 wall=2026-12-13T00:00:00.000000+0000"
+n=1
+while :; do
+  n=$((n + 1))
+  echo "# h boot_ns=$n wall=2026-12-13T00:00:00.000000+0000"
+  sleep 0.2
+done

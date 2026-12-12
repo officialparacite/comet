@@ -1,0 +1,16 @@
+# comet's Linux watcher: starts comet-watch@KIND.service while /run/comet/user/want-KIND exists. KIND is
+# events (the default kinds), close, readdir or stat; comet-core makes and removes the want files as the owner
+# (CONTRACT.md 5). A path unit never stops its service when the file goes: a run ends when its reader closes
+# the pipe (bpftrace dies of SIGPIPE at its next write, within about a second). While the want file is there,
+# the service starts again at once and its launcher waits for the next reader. The install paste enables and
+# starts this for the four kinds. (It writes this file, its # lines left out: watch/linux/make-paste.sh puts
+# its text in it.)
+[Unit]
+Description=comet: start the %i watcher while /run/comet/user/want-%i exists
+
+[Path]
+PathExists=/run/comet/user/want-%i
+Unit=comet-watch@%i.service
+
+[Install]
+WantedBy=paths.target

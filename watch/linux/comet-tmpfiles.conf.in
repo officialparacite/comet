@@ -1,0 +1,22 @@
+# comet's Linux watcher: /run/comet, made at every boot by systemd-tmpfiles (and by the install paste), in
+# this order (tmpfiles makes a folder before what is in it, then the lines in their order):
+#   /run/comet/            root's folder, 755: no program of the owner's can put a file or a link in it
+#   KIND.pipe              each watcher's pipe, the owner's (@UID@:@GID@), 600: bpftrace writes into it as
+#                          root through the launcher, comet-core reads it as the owner
+#   watch-KIND.err         each watcher's messages (the stderr of its latest run), root's, 644, so comet-core
+#                          doctor can read them
+#   user/                  the owner's folder, 700, for comet-core's want files; made after the pipes, so a
+#                          want file can't be there before its pipe
+# No line has an age, so systemd-tmpfiles --clean never removes anything here. /run empties at every boot.
+# (The install paste writes this file, its # lines left out: watch/linux/make-paste.sh puts its text in it,
+# with the owner's uid and gid from sudo.)
+d /run/comet 0755 root root -
+p /run/comet/events.pipe 0600 @UID@ @GID@ -
+p /run/comet/close.pipe 0600 @UID@ @GID@ -
+p /run/comet/readdir.pipe 0600 @UID@ @GID@ -
+p /run/comet/stat.pipe 0600 @UID@ @GID@ -
+f /run/comet/watch-events.err 0644 root root -
+f /run/comet/watch-close.err 0644 root root -
+f /run/comet/watch-readdir.err 0644 root root -
+f /run/comet/watch-stat.err 0644 root root -
+d /run/comet/user 0700 @UID@ @GID@ -
