@@ -288,10 +288,10 @@
   "live.push(p);"
  ],
  [
-  "H2-48 the head not the live count",
-  "main.js",
-  "    D.title = num(live.length);\n",
-  ""
+  "H2-48 the head not the live count ((M7b) re-aimed to P1's head: it counts the history's processes too; D.title feeds boxes mode's head only)",
+  "draw.js",
+  "const top = o.tree ? procsHead(runningOf(D?.procs), o.drop?.why ? macWhyEl(act) : null)",
+  "const top = o.tree ? procsHead(runningOf(D?.procs) + (D?.hist ?? []).length, o.drop?.why ? macWhyEl(act) : null)"
  ],
  [
   "H2-49 the files halves overflow",
