@@ -456,6 +456,30 @@ fn repeats_a_join_takes_places_trail_alerts_and_rows_to_the_names_record() {
 }
 
 #[test]
+fn repeats_a_join_keeps_the_trail_length_set_since() {
+    // (SHOW-E2, the review of SHOW-E, its finding 4) The trail set to 12
+    // steps (from 8): a rustc run reads 10 files, and joined into its
+    // name's circle its trail keeps all 10.
+    let mut s = with_show(&["repeats"]);
+    let mut settings = s.e.settings.clone();
+    settings.trail = 12;
+    s.e.set_settings(settings);
+    let cargo = family(&mut s, "cargo");
+    let r = proc(150, 11, "/usr/bin/cargo");
+    s.fork(100, &cargo, &r);
+    s.exec(101, &r, "/usr/bin/rustc", &["rustc"]);
+    let r = proc(150, 11, "/usr/bin/rustc");
+    for k in 0..10 {
+        s.open(200 + 10 * k, &r, &format!("/w/p/src/f{k}.rs"), false);
+    }
+    s.exit(400, &r);
+    let p = s.pic(6_000);
+    let c = circle(&p, "rustc");
+    assert!(!c["id"].as_str().unwrap().contains("@150@"), "joined: {}", c["id"]);
+    assert_eq!(c["trail"].as_array().map(Vec::len), Some(10), "{}", c["trail"]);
+}
+
+#[test]
 fn repeats_joins_also_after_the_switch_went_off_and_bring_children_along() {
     // A per-run cargo (its own rustc runs under it) ends; the switch goes
     // off meanwhile: 5 s on, cargo's run joins cargo's circle with its
