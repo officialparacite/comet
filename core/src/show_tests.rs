@@ -346,6 +346,35 @@ fn repeats_a_run_whose_process_ran_another_program_joins_its_name() {
 }
 
 #[test]
+fn repeats_a_run_its_process_left_waits_for_what_runs_below_it() {
+    // (SHOW-E2, the review of SHOW-E, its finding 1) `sh -c 'git log &
+    // exec cargo'`: git still runs under sh's run when sh runs cargo in its
+    // place. sh's run waits: git keeps its id while it runs, and 5 s after
+    // its end both have joined, git's record `10@10/sh/git`.
+    let mut s = with_show(&["repeats"]);
+    let shell = proc(10, 1, "/bin/zsh");
+    s.at(1, shell.clone(), What::Other("lookup".into()));
+    s.fork(2, &shell, &proc(11, 10, "/bin/zsh"));
+    s.exec(3, &proc(11, 10, "/bin/zsh"), "/bin/sh", &["sh", "-c", "git log & exec cargo build"]);
+    let sh = proc(11, 10, "/bin/sh");
+    s.fork(4, &sh, &proc(12, 11, "/bin/sh"));
+    s.exec(5, &proc(12, 11, "/bin/sh"), "/usr/bin/git", &["git", "log"]);
+    let git = proc(12, 11, "/usr/bin/git");
+    s.open(6, &git, "/w/p/src/a.rs", false);
+    s.exec(8, &sh, "/usr/bin/cargo", &["cargo", "build"]);
+    let id = |p: &Value| circle(p, "git")["id"].as_str().unwrap().to_string();
+    let first = id(&s.pic(100));
+    assert_eq!(first, "10@10/sh@11@11/git@12@12");
+    s.open(3_000, &git, "/w/p/src/b.rs", false);
+    assert_eq!(id(&s.pic(6_000)), first, "while git runs its id stays");
+    s.exit(7_000, &git);
+    assert_eq!(id(&s.pic(11_000)), first, "5 s after its end at most");
+    let p = s.pic(12_500);
+    assert_eq!(id(&p), "10@10/sh/git", "{}", p["procs"]);
+    assert_eq!(file(&p, "src/b.rs")["who"], json!([["10@10/sh/git", "read", 1, 3_000]]));
+}
+
+#[test]
 fn repeats_a_run_moved_by_the_flip_joins_its_name_with_its_children() {
     // (SHOW-E2, the review of SHOW-E, its finding 1) cargo runs, its two
     // rustc runs read src/a.rs and ended; the switch goes off while cargo
