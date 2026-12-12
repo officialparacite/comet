@@ -529,6 +529,9 @@ if (on(12)) {
       w.core.push({ ...m.pic, behind_ms: undefined, seq: 3, at: H().clock + 250, procs: m.pic.procs.map(p => ({ ...p, places: [] })), files: [entry("src/a.rs", "1@1/kiro", "read", B0 + 200), entry("src/late.rs", "1@1/kiro", "write", t - 30_000)] });
       await w.frame(250); await w.frame(); await w.frame();
       assert(m.pic.seq === 3 && liveRow("src/late.rs"), `8 s after it arrived: still a live row (seq ${m.pic.seq})`);
+      // (The picture drawn still holds it timed by its arrival, its own time kept: the same copy while its time is the same.)
+      const e3 = m.pic.files.find(x => x.path === "src/late.rs");
+      assert(e3 && e3.real === t - 30_000 && e3.last > t - 30_000 && e3.last <= arrived, `still timed by its arrival (${e3?.last} real ${e3?.real})`);
       assert(!m.histView().file("src/late.rs", [RIFT]) && m.counts().write >= 1, "nor below the line meanwhile, and the ✎ chip counts it");
       w.core.behind = 0;
       await w.frame(11_250 - (H().clock - arrived));
@@ -562,9 +565,12 @@ if (on(13)) {
   const label = id => text(w.byId(id));
   const settle = async () => { for (let i = 0; i < 6; i++) await w.frame(60); };
   // (Row life: each click's step drawn at once, whatever it was before (the owner: "10 s" stayed after he set 3 s).)
+  let first = true;
   for (const id of ["rowlife-less", "rowlife-less", "rowlife-more"]) {
     const was = label("rowlife-value");
     await w.click(id); await settle();
+    // ((SHOW-M2) The steps are halves: 10 s, then 9.5 s.)
+    if (first) { assert.equal(w.h.shared.get("comet.rowlife"), 9.5, "‹ from 10 s: 9.5 s"); first = false; }
     const want = C.lifeWords(C.rowLifeOf(w.h.shared.get("comet.rowlife")));
     assert.equal(label("rowlife-value"), want, `after ${id}: the label is the value now (${want}; a1a2f74: ${was} kept)`);
     assert.notEqual(label("rowlife-value"), was, `${id} changed it`);
