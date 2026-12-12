@@ -154,5 +154,23 @@
   "changes.js",
   "pic.procs = this.P.list.map(p => ({ ...p }));",
   "pic.procs = this.P.list;"
+ ],
+ [
+  "SM2-29 the cap prefers the newest-touching to the cables it drew",
+  "flow.js",
+  "Number(firm(b)) - Number(firm(a)) || drawn(b) - drawn(a) || (Number(b.at)",
+  "Number(firm(b)) - Number(firm(a)) || (Number(b.at)"
+ ],
+ [
+  "SM2-30 a drawn cable the cap cuts gone at once",
+  "flow.js",
+  "if (c.cut != null || was.has(c.id)) { c.cut ??=",
+  "if (false) { c.cut ??="
+ ],
+ [
+  "SM2-31 the +N leaves out the cut ones fading",
+  "flow.js",
+  "      this.capped = out.length;\n      for (const c of out) {",
+  "      this.capped = out.filter(c => !(c.cut != null || was.has(c.id))).length;\n      for (const c of out) {"
  ]
 ]

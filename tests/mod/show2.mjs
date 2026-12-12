@@ -285,6 +285,53 @@ if (on(5)) {
   pass(`5: the lost row's words name History's three caps: "${mod.halves.lostWords(n)}"`);
 }
 
+// ---- 6. The cable cap keeps the cables it drew, fades the ones it cuts ----------------------------------------------
+if (on(6)) {
+  // (The stub's clock as a new world starts it: the runs' times are of that clock.)
+  const H = () => globalThis.__cometHost;
+  let B0 = 0;
+  // (Every run its own comet: 100 rustc runs touching in every picture, which of them touched newest changing each time.)
+  const picOf = (seq, at, k, alerts = []) => {
+    const kiro = proc("1@1/kiro", "kiro", { agent: "kiro", started: B0 - 10_000, at: "src/k.rs", trail: [["src/k.rs", at - 100]], files: [["src/k.rs", 1, at - 100]] });
+    const runs = Array.from({ length: 100 }, (_, i) => { const path = `src/r${i}.rs`, tt = at - 20 - ((i + 13 * k) % 100) * 5;
+      return proc(`1@1/kiro/cargo/rustc@${2000 + i}@${B0 + i}`, "rustc", { pid: 2000 + i, agent: "kiro", parent: kiro.id, started: B0 + i, at: path, trail: [[path, tt]], files: [[path, 1, tt]], places: [[path, "read", tt]], read: 1 }); });
+    return picture(seq, at, [kiro, ...runs], [entry("src/k.rs", kiro.id, "read", at - 100), ...runs.map(r => entry(r.at, r.id, "read", r.trail[0][1]))], { alerts, show: { ...SHOW_OFF, repeats: true }, held: { others: 0, backups: 0, idle: 0 } });
+  };
+  const w = await world({ pics: [], shared: { "comet.safety": true }, size: [2000, 1100] }), m = w.monitor();
+  B0 = H().clock;
+  w.core.push(picOf(1, B0 + 250, 0));
+  await w.frame(250); await w.frame(); await w.frame(700); await w.frame();
+  assert.equal(m.flow.cables.length, mod.flow.CABLES_MOST, "64 cables drawn");
+  assert.equal(m.flow.capped, 37, "+37 (the 100 runs and kiro touching)");
+  let drawn = new Map(m.flow.cables.map(c => [c.id, c]));
+  for (let k = 1; k <= 6; k++) {
+    w.core.push(picOf(1 + k, H().clock + 250, k));
+    await w.frame(250); await w.frame(); await w.frame();
+    const now = new Map(m.flow.cables.map(c => [c.id, c]));
+    const lost = [...drawn.keys()].filter(id => now.get(id) !== drawn.get(id)), grew = [...now.keys()].filter(id => !drawn.has(id));
+    assert.deepEqual([lost.length, grew.length], [0, 0], `picture ${k + 1}: every cable drawn before kept, none grown anew (a1a2f74: ${lost.length} cut at once, ${grew.length} grown from the join)`);
+    assert.equal(m.flow.capped, 37, "still +37");
+    drawn = now;
+  }
+  // (An alert on a run whose cable isn't drawn: it takes a place; the cable it takes it from fades out, still counted.)
+  const pic7 = picOf(8, H().clock + 250, 7), undrawn = pic7.procs.find(p => p.id !== "1@1/kiro" && !drawn.has(p.id));
+  pic7.alerts = [{ path: undrawn.at, proc: undrawn.id }];
+  w.core.push(pic7);
+  await w.frame(250); await w.frame();
+  const cut = m.flow.cables.filter(c => c.cut != null), alerted = m.flow.byId.get(undrawn.id);
+  assert(alerted && m.flow.cables.includes(alerted), "the alerted run's cable drawn");
+  assert.equal(cut.length, 1, `one drawn cable cut for it (${cut.length})`);
+  assert(drawn.has(cut[0].id) && cut[0].ends != null, "it was drawn, and it fades (a1a2f74: gone at once)");
+  assert.equal(m.flow.capped, 37, "the +37 still counts it");
+  await w.frame(mod.flow.GONE_MS / 2);
+  const lv = m.flow.level(cut[0]);
+  assert(lv > 0 && lv < 1, `half way through its fade (${lv})`);
+  await w.frame(mod.flow.GONE_MS); await w.frame(); await w.frame();
+  assert(!m.flow.byId.has(cut[0].id) && m.flow.cables.length === mod.flow.CABLES_MOST, `faded and gone: 64 drawn (${m.flow.cables.length})`);
+  noErrors(w);
+  pass("6: with 100 runs touching and the newest 64 changing each picture, the cable cap keeps the cables it drew (none cut, none grown anew); one an alert's cable displaces fades out over GONE_MS, counted in the +N meanwhile");
+}
+
 // ---- 7. A Show row on that can't act here ---------------------------------------------------------------------------
 // (Comet's settings window over world W (show.mjs's): opened with PROPS (a section), its parts, a click, a hover's words.)
 async function settingsWin(w, props) {

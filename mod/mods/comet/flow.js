@@ -311,25 +311,37 @@ export class Flow {
         if (!pr.running && !(pr.ended != null && now - pr.ended < KEEP_MS)) continue;
         if (this.went.has(pr.id)) continue;
       }
-      if (!c) { c = { id: pr.id, born: now, g: 0, grown: false, ends: null }; this.byId.set(c.id, c); }
+      if (!c) { c = { id: pr.id, born: now, g: 0, grown: false, ends: null, cut: null }; this.byId.set(c.id, c); }
       Object.assign(c, { pr, color: procColor(pr), running: Boolean(pr.running), at: last ? last.t : c.at, gen: C.gen.get(pr.id) ?? 1, up: C.up.get(pr.id) ?? null });
       c.ends = pr.running && !rests ? null : c.ends ?? Math.max(now, c.born + GROW_MS);
       live.add(c.id);
       cables.push(c);
     }
     // ((SHOW-M, §4.2) The cap: past C.cap cables, those of a process with an alert or pointed at or picked kept, then the
-    // newest-touching (ties: the picture's order); the rest not drawn, counted.)
+    // newest-touching (ties: the picture's order); the rest not drawn, counted.) ((SHOW-M2, the review's finding 7) Then
+    // the ones drawn at the wiring before come before the newest-touching, so a newcomer takes the place of one that rests
+    // and goes, never of one drawn (in a storm the newest 64 changed every picture: a fifth vanished and as many grew from
+    // `/`'s join); a drawn one the cap cuts fades out over GONE_MS, as a resting one does (cut: when its fade began; still
+    // counted in the +N), and an undrawn one is simply not made.)
     this.capped = 0;
+    const fading = new Set();
     if (cables.length > C.cap) {
-      const firm = c => C.alarmed.has(c.id) || C.keepIds.has(c.id);
-      const pick = [...cables].sort((a, b) => Number(firm(b)) - Number(firm(a)) || (Number(b.at) || 0) - (Number(a.at) || 0) || C.order.get(a.id) - C.order.get(b.id));
+      const was = new Set();
+      for (const c of this.cables) if (c.cut == null) was.add(c.id);
+      const firm = c => C.alarmed.has(c.id) || C.keepIds.has(c.id), drawn = c => Number(c.cut == null && was.has(c.id));
+      const pick = [...cables].sort((a, b) => Number(firm(b)) - Number(firm(a)) || drawn(b) - drawn(a) || (Number(b.at) || 0) - (Number(a.at) || 0) || C.order.get(a.id) - C.order.get(b.id));
       const kept = new Set(pick.filter(firm).map(c => c.id));
       for (const c of pick) { if (kept.size >= C.cap) break; kept.add(c.id); }
       const out = cables.filter(c => !kept.has(c.id));
       this.capped = out.length;
-      for (const c of out) live.delete(c.id);
-      cables = cables.filter(c => kept.has(c.id));
+      for (const c of out) {
+        if (c.cut != null || was.has(c.id)) { c.cut ??= Math.max(now, c.born + GROW_MS); c.ends = c.ends != null && c.ends < c.cut ? c.ends : c.cut; fading.add(c.id); }
+        else live.delete(c.id);
+      }
+      cables = cables.filter(c => kept.has(c.id) || fading.has(c.id));
     }
+    // (One the cap let be again: its own fade's rule from now on.)
+    for (const c of cables) if (c.cut != null && !fading.has(c.id)) c.cut = null;
     cables.sort((a, b) => spectrumOf(a.color) - spectrumOf(b.color) || C.order.get(a.id) - C.order.get(b.id));
     for (const id of [...this.byId.keys()]) if (!live.has(id)) { this.byId.delete(id); this.heads.delete(id); this.circleOf.delete(id); }
     this.cables = cables;

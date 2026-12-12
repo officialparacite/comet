@@ -194,8 +194,8 @@
  [
   "SH-32 an alerted process's cable cut by the cap",
   "flow.js",
-  "      const firm = c => C.alarmed.has(c.id) || C.keepIds.has(c.id);",
-  "      const firm = c => C.keepIds.has(c.id);"
+  "      const firm = c => C.alarmed.has(c.id) || C.keepIds.has(c.id), drawn =",
+  "      const firm = c => C.keepIds.has(c.id), drawn ="
  ],
  [
   "SH-33 the busy key ignored",
