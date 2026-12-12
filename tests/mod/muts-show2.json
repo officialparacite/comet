@@ -244,5 +244,23 @@
   "main.js",
   "const topKey = p => JSON.stringify([p.space?.name, p.space?.always, p.unseen, p.missed, behindSecs(p.behind_ms)]);",
   "const topKey = p => JSON.stringify([p.space?.name, p.space?.always, p.unseen, p.missed]);"
+ ],
+ [
+  "SM2-44 the bottom controls drawn again without Row life's value",
+  "main.js",
+  "C.x, C.y, C.w, C.h, shared(ROWLIFE_KEY) ?? null, this.list.text(),",
+  "C.x, C.y, C.w, C.h, this.list.text(),"
+ ],
+ [
+  "SM2-45 the bottom controls drawn again without the text size",
+  "main.js",
+  "shared(ROWLIFE_KEY) ?? null, this.list.text(), this.histAny(),",
+  "shared(ROWLIFE_KEY) ?? null, this.histAny(),"
+ ],
+ [
+  "SM2-46 the bottom controls drawn again without the 🧹's state",
+  "main.js",
+  "this.list.text(), this.histAny(), this.form,",
+  "this.list.text(), this.form,"
  ]
 ]

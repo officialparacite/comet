@@ -1478,7 +1478,12 @@ export class Monitor {
   // while a folder is shown (and once as it goes), the nesting's control when its numbers or its eye change.
   fixedParts() {
     // (Part B2: the comet count beside them, while it fits, and its N.)
-    const plan = this.canvas.corners().nest, nk = this.L && plan ? `${this.canvas.span().x0}/${plan}/${this.canvas.countShows()}/${this.filters.count}/${this.canvas.lifeShows()}/${this.filters.ticks().tick_s}` : "";
+    const plan = this.canvas.corners().nest;
+    // ((SHOW-M2, the owner's bug: the Row life stepper kept showing 10 s after he set 3 s) Tree mode's bottom controls
+    // (drawNest: list.js ctlEl with the Row life stepper, the 🧹 and the text size): every value they draw, their place too.)
+    const C = this.treeOn() ? this.list?.geo?.()?.ctl ?? null : null;
+    const nk = this.L && C ? JSON.stringify(["tree", C.x, C.y, C.w, C.h, shared(ROWLIFE_KEY) ?? null, this.list.text(), this.histAny(), this.form, this.see?.panels ?? 0])
+      : this.L && plan ? `${this.canvas.span().x0}/${plan}/${this.canvas.countShows()}/${this.filters.count}/${this.canvas.lifeShows()}/${this.filters.ticks().tick_s}` : "";
     if (nk !== this.nestWas) { this.nestWas = nk; this.nest.set_props({ key: this.pk }); }
   }
   // (F3) Whether a view shows space ID: this copy (what it should show), the mark, a pane comet.panes names.

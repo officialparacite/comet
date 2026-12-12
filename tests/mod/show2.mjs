@@ -546,4 +546,37 @@ if (on(12)) {
   pass("12: comet-core behind 30 s: an amber clock badge \"30 s\" in the top bar (the layout, a narrow one, a pane), its sentence on the hint line, none under 2 s; a touch arriving 30 s late is a row for its 10 s from its arrival, its words and History keep its real time");
 }
 
+// ---- 13. The bottom controls show their value right after a click ---------------------------------------------------
+if (on(13)) {
+  const C = await import((await import("./harness.mjs")).modFile("chips"));
+  const kiro = proc("1@1/kiro", "kiro", { agent: "kiro", started: T0 - 60_000, at: "src/a.rs", trail: [["src/a.rs", T0 - 100]], files: [["src/a.rs", 1, T0 - 100]] });
+  const ended = proc("1@1/kiro/rg", "rg", { parent: kiro.id, agent: "kiro", running: false, started: T0 - 50_000, ended: T0 - 40_000, at: "src/b.rs", trail: [["src/b.rs", T0 - 45_000]], files: [["src/b.rs", 1, T0 - 45_000]] });
+  const w = await world({ pics: [picture(1, T0, [kiro, ended], [entry("src/a.rs", kiro.id, "read", T0 - 100), entry("src/b.rs", ended.id, "read", T0 - 45_000)])], history: 300 }), m = w.monitor();
+  await w.frame(); await w.frame(100); await w.frame();
+  // (Herdr didn't draw the part again for the shared value it read (the owner's bug: the stepper kept "10 s"); the stub
+  // redraws a view for a shared value it read, so here it doesn't: a part is drawn again only when it's told to.)
+  Object.defineProperty(w.h, "sharedReaders", { get: () => new Set(), set: () => {}, configurable: true });
+  const label = id => text(w.byId(id));
+  const settle = async () => { for (let i = 0; i < 6; i++) await w.frame(60); };
+  // (Row life: each click's step drawn at once, whatever it was before (the owner: "10 s" stayed after he set 3 s).)
+  for (const id of ["rowlife-less", "rowlife-less", "rowlife-more"]) {
+    const was = label("rowlife-value");
+    await w.click(id); await settle();
+    const want = C.lifeWords(C.rowLifeOf(w.h.shared.get("comet.rowlife")));
+    assert.equal(label("rowlife-value"), want, `after ${id}: the label is the value now (${want}; a1a2f74: ${was} kept)`);
+    assert.notEqual(label("rowlife-value"), was, `${id} changed it`);
+  }
+  // (The text size: the same.)
+  const t0 = label("list-text-value");
+  await w.click("list-text-more"); await settle();
+  assert.notEqual(label("list-text-value"), t0, `the text size's label after a click (${t0} -> ${label("list-text-value")})`);
+  // (The 🧹: lit while History holds something, dim at once once it's cleared.)
+  const tint = () => w.byId("tree-clear").kidsResolved.find(k => typeof k !== "string")?.ops.find(o => o[0] === "text_color")?.[1];
+  assert(m.histAny() && tint() === LK.MUTED, `the 🧹 lit with History holding rg (${tint()})`);
+  await w.click("tree-clear"); await settle();
+  assert(!m.histAny() && tint() === LK.DIM, `cleared: the 🧹 dim at once (${tint()})`);
+  noErrors(w);
+  pass("13: the bottom controls draw their value right after a click: Row life's ‹ and › (each step's label at once), the text size, the 🧹 dim once History is cleared");
+}
+
 console.log(`\nshow2.mjs: ${passed} passed`);
