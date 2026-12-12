@@ -33,7 +33,7 @@ systemd's or bpftrace's documentation and is checked live after the install (LW4
 | `/usr/local/libexec/comet/comet-watch` | root, 644 | the launcher (§4), the owner's uid and gid written in; the unit runs it as `/usr/bin/sh comet-watch KIND`, so it has no `#!` line |
 | `/usr/local/libexec/comet/comet.bt`, `comet-close.bt`, `comet-readdir.bt`, `comet-stat.bt` | root, 644 | the scripts |
 | `/usr/local/libexec/comet/comet-wide.bt`, `comet-close-wide.bt`, `comet-readdir-wide.bt`, `comet-stat-wide.bt` | root, 644 | the same scripts with the account filter off (§6) |
-| `/usr/local/libexec/comet/installed.sha256` | root, 644 | `sha256sum` lines (`HASH  /full/path`) for every file in this table above it, written last |
+| `/usr/local/libexec/comet/installed.sha256` | root, 644 | `sha256sum` lines (`HASH  /full/path`) of the launcher, the eight scripts, the two units and the tmpfiles conf, written once they are installed |
 | `/etc/systemd/system/comet-watch@.path` | root, 644 | `PathExists=/run/comet/user/want-%i` starts `comet-watch@%i.service` |
 | `/etc/systemd/system/comet-watch@.service` | root, 644 | runs `comet-watch %i` (§4) |
 | `/etc/tmpfiles.d/comet.conf` | root, 644 | makes `/run/comet` at boot (§3) |
