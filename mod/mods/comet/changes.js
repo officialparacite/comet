@@ -172,11 +172,14 @@ export const PACK_MIN = 256, DELTA_SHARE = 0.5;
 const CHANGES_ONLY = ["after", "files_n", "outside_n", "digest"];
 
 /** The copy's held picture for one space's asks (main.js's loop): its seq, run, the --unfold folders it was asked with
- * (ask: unfoldKey), its lists' slots; `why`: why it let go last. It holds one for changes (holds) while every entry has v. */
+ * (ask: unfoldKey), its lists' slots; `why`: why it let go last. It holds one for changes (holds) while every entry has v
+ * and nothing went wrong since its last whole picture (trust). Letting go keeps the slots' order: the whole picture
+ * asked then is placed in it (the order stays the one a series of whole pictures would have had). */
 export class Book {
-  constructor() { this.id = ++NEXT_ID; this.n = 0; this.why = null; this.clear(null); }
-  clear(why) { this.seq = null; this.run = null; this.ask = null; this.F = null; this.O = null; this.last = null; if (why) this.why = why; }
-  get holds() { return this.F !== null && this.F.vOK && this.O.vOK; }
+  constructor() { this.id = ++NEXT_ID; this.n = 0; this.why = null; this.drop(null); }
+  drop(why) { this.seq = null; this.run = null; this.ask = null; this.F = null; this.O = null; this.last = null; this.trust = false; if (why) this.why = why; }
+  clear(why) { this.trust = false; if (why) this.why = why; }
+  get holds() { return this.F !== null && this.trust && this.F.vOK && this.O.vOK; }
   // (Picture PIC made from the Book's lists (whole: none of the changes-only fields), numbered; its places when its lists
   // have holes; its delta when given.)
   hand(pic, D) {
@@ -204,17 +207,18 @@ export class Book {
    * that's at most DELTA_SHARE of it). One that can't be placed (an entry without a path, one twice): PIC as it came. */
   whole(pic, ask) {
     const files = Array.isArray(pic?.files) ? pic.files : [], outside = Array.isArray(pic?.outside) ? pic.outside : [], seq = Number(pic?.seq);
-    if (!Number.isFinite(seq)) { this.clear("a picture without a seq"); return pic; }
+    if (!Number.isFinite(seq)) { this.drop("a picture without a seq"); return pic; }
     const run = pic.run ?? null;
     if (this.F === null) {
       const F = new Slots("f", files), O = new Slots("o", outside);
-      if (F.bad || O.bad) { this.clear(F.bad ?? O.bad); return pic; }
-      this.F = F; this.O = O; this.seq = seq; this.run = run; this.ask = ask; this.why = null;
+      if (F.bad || O.bad) { this.drop(F.bad ?? O.bad); return pic; }
+      this.F = F; this.O = O; this.seq = seq; this.run = run; this.ask = ask; this.trust = true; this.why = null;
       return this.hand(pic, null);
     }
-    const same = this.ask === ask && this.run === run, f = this.F.place(files, same), o = typeof f === "string" ? null : this.O.place(outside, same);
-    if (typeof f === "string" || typeof o === "string") { this.clear(typeof f === "string" ? f : o); return pic; }
-    this.seq = seq; this.run = run; this.ask = ask; this.why = null;
+    // (The held object is kept for an entry with the same v only while the held lists are the series' own picture.)
+    const same = this.trust && this.ask === ask && this.run === run, f = this.F.place(files, same), o = typeof f === "string" ? null : this.O.place(outside, same);
+    if (typeof f === "string" || typeof o === "string") { this.drop(typeof f === "string" ? f : o); return pic; }
+    this.seq = seq; this.run = run; this.ask = ask; this.trust = true; this.why = null;
     const n = f.set.length + f.gone.length + o.set.length + o.gone.length;
     return this.hand(pic, n <= DELTA_SHARE * (this.F.size + this.O.size) ? [f, o] : null);
   }

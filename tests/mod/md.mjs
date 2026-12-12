@@ -6,6 +6,9 @@
 //      list, an entry without v: the Book lets go).
 //   2. treevis.js's change log from the delta: the visible set's answers, its Health, its records' places and its change
 //      log are those of looking at every entry, picture by picture, over made-up series.
+//   3. the monitor (the fake engine answering --changes by E10's rules, tests/mod/fakecore.mjs): the same series as
+//      changes, as whole pictures, from an engine before E10, with a mismatch injected and from one ignoring --changes:
+//      every field renders read identical at every step (s2a.mjs's list, History's own order and the places with it).
 // Run: node tests/mod/md.mjs [SECTIONS] (e.g. 1,2); COMET_MD_REPLAY=<comet-core replay --every 0.25 output> adds E9b's
 // replay (E10's engine) to the series.
 import assert from "node:assert/strict";
@@ -231,6 +234,90 @@ if (on(2)) {
   }
   assert(viaDelta > steps / 2, `most pictures by the delta (${viaDelta} of ${steps})`);
   pass(`the visible set by the delta = looking at every entry: its answers, Health, records' places and ends, the change log (${lists.length} series, ${steps} pictures, ${viaDelta} by the delta: ${looked} entries changed of ${all})`);
+}
+
+// ---- 3. the monitor: the same series as changes, as whole pictures, from an engine before E10 (it refuses --changes), a
+// mismatch injected (the digest a step off: a whole picture asked, then changes again), an engine ignoring --changes -----
+// Every field renders read (s2a.mjs's list), as JSON (Maps and Sets as sorted lists, functions left out), with History's
+// own order (each space's files in the order its looks made them: the E10 review's finding 5) and the visible set's
+// records' places.
+const own = v => JSON.stringify(v, function (k, x) {
+  if (typeof x === "function") return undefined;
+  if (x instanceof Map) return [...x].sort((a, b) => String(a[0]) < String(b[0]) ? -1 : 1);
+  if (x instanceof Set) return [...x].sort();
+  return x;
+});
+const rowOwn = r => Object.fromEntries(Object.entries(r).filter(([k, v]) => typeof v !== "function" && k !== "cut").map(([k, v]) => k === "members" && Array.isArray(v) ? [k, [...v].sort()] : [k, v]));
+const VIS = ["procs", "dim", "lit", "found", "folded", "held", "gray", "matches", "most", "packed", "decaying"];
+function fields(m) {
+  const L = m.L, F = m.flow, hv = m.histView(), sp = m.histSpaces();
+  return {
+    seq: m.seq, run: m.run, state: m.state, base: m.base, got: m.got, pic: m.pic?.seq, T: m.T,
+    rows: (L?.rows ?? []).map(rowOwn), rowOf: L?.rowOf, root: L?.root?.key ?? null, how: L?.how,
+    spaces: (L?.spaces ?? []).map(x => [x.id, x.key, x.joined, x.row?.key ?? null]), geo: [L?.prism, L?.pillar, L?.tree, L?.w, L?.h],
+    comets: (L?.comets ?? []).map(c => [c.id, c.color, c.dim]), circles: (L?.circles ?? []).map(c => c.id),
+    cables: (F?.cables ?? []).map(c => [c.id, c.color, c.running, c.gen, c.up, c.ends, c.born, c.at]),
+    ripples: (F?.ripples ?? []).map(r => [r.key, r.chain, r.by, r.color, r.did, r.start, r.busy]), sparks: F?.sparks ?? null, waiting: F?.waiting ?? null,
+    hist: [hv.procs(sp), hv.files(sp)], histOrder: [...hv.by].map(([id, S]) => [id, [...S.files.keys()], [...S.procs.keys()]]),
+    counts: m.counts(), vis: Object.fromEntries(VIS.map(k => [k, m.filters.last?.[k] ?? null])),
+    places: [...(m.filters.health?.tv?.recs?.values() ?? [])].map(r => [r.p, r.k]).sort((a, b) => a[0] < b[0] ? -1 : 1),
+    hues: m.hues, bar: m.filters.bar(), D: m.describe(), F: m.filesDescribe(), safe: m.safe?.step ?? 0,
+  };
+}
+// (The entries' v (a picture asked with --changes has it, an older engine's hasn't) is no field a render reads: left out.)
+const noV = j => j.replace(/,"v":\d+/g, "");
+if (on(3)) {
+  const { world, riftSpace } = await import("./harness.mjs");
+  const RS = riftSpace();
+  // MODES: how each world's engine takes --changes (fakecore `changes`), BAD: a seq whose changes answer is spoilt.
+  const MODES = [["changes", true, null], ["whole pictures", "whole", null], ["an engine before E10", "refuse", null], ["a mismatch injected", true, "third"], ["an engine ignoring --changes", "ignore", null]];
+  async function run(list, mode, bad, space) {
+    // (The engine's way set before the monitor opens: its first ask already meets it.)
+    const w = await world({ pics: [], history: 300, spaces: [space], start: false });
+    w.core.changes = mode;
+    if (bad === "third") w.core.changesBad = list[3]?.seq ?? null;
+    w.open();
+    const m = w.monitor();
+    m.histDrop();
+    const out = [];
+    let t = list[0].at;
+    for (const p of list) {
+      await w.frame(Math.max(0, p.at - t)); t = p.at;
+      w.core.push({ ...copy(p), comet: 1, kind: "picture" });
+      await w.frame(); await w.frame(5); await w.frame(5);
+      assert.equal(m.seq, p.seq, `(${mode}: picture ${p.seq} taken)`);
+      out.push(noV(own(fields(m))));
+    }
+    if (w.h.errors.length) throw w.h.errors[0];
+    return { out, n: { ...m.changesN }, log: m.changesLog.map(x => x.kind) };
+  }
+  const sets = [];
+  for (let seed = 1; seed <= 6; seed++) sets.push([`made-up ${seed}`, [...series(seed + 300, { pictures: 24, quiet: seed % 3 ? 0 : 0.3 })].map(p => ({ ...p, space: { id: RS.id, name: RS.name, folder: RS.folder } }))]);
+  const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
+  sets.push(["the engine's scene (E8's fixture)", scene]);
+  if (REPLAY) { const seen = new Set(); sets.push(["E9b's replay (E10's engine)", REPLAY.filter(p => !seen.has(p.seq) && seen.add(p.seq))]); }
+  let pictures = 0;
+  const stats = {};
+  for (const [name, list] of sets) {
+    const space = { ...RS, id: list[0].space.id, name: list[0].space.name ?? RS.name, folder: list[0].space.folder ?? RS.folder };
+    const runs = [];
+    for (const [label, mode, bad] of MODES) runs.push([label, await run(list, mode, bad, space)]);
+    const [, A] = runs[0];
+    for (const [label, B] of runs.slice(1)) for (let i = 0; i < A.out.length; i++) if (A.out[i] !== B.out[i]) {
+      const a = JSON.parse(A.out[i]), b = JSON.parse(B.out[i]), diff = Object.keys(a).filter(k => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
+      assert.fail(`${name}, picture ${i + 1}: changes and ${label} differ in ${diff} (${diff.slice(0, 1).map(k => `${JSON.stringify(a[k]).slice(0, 200)} vs ${JSON.stringify(b[k]).slice(0, 200)}`)})`);
+    }
+    stats[name] = runs.map(([label, r]) => `${label}: ${JSON.stringify(r.n)} ${r.log.join("/")}`);
+    const c = runs[0][1], x = runs[3][1], o = runs[2][1];
+    assert(c.n.changes >= list.length - 2 && c.n.misfit === 0, `${name}: the changes run took changes (${JSON.stringify(c.n)})`);
+    assert(o.n.refused === 1 && o.n.changes === 0, `${name}: an engine before E10 refused --changes once, then whole pictures (${JSON.stringify(o.n)})`);
+    if (list.length > 4) assert(x.n.misfit === 1 && x.n.changes >= list.length - 3, `${name}: a mismatch: one misfit, a whole picture, then changes again (${JSON.stringify(x.n)})`);
+    const ig = runs[4][1];
+    assert(ig.n.changes === 0 && ig.log.includes("ignored") && !ig.log.includes("misfit"), `${name}: an engine ignoring --changes (no v): asked as before (${JSON.stringify(ig.n)} ${ig.log})`);
+    pictures += list.length;
+  }
+  console.log(JSON.stringify(stats, null, 1).slice(0, 2000));
+  pass(`the monitor: the same series as changes, as whole pictures, from an engine before E10 and with a mismatch injected: an engine ignoring --changes: every field renders read identical at every step, History's own order and the places too (${sets.length} series, ${pictures} pictures, ${MODES.length} runs each)`);
 }
 
 console.log(`${passed} passed`);
