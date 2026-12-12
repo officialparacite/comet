@@ -23,7 +23,11 @@
 //        outside, files_n, outside_n, digest); else the whole picture with v. `changes`: true (the default), "refuse"
 //        (an engine before E10: it refuses --changes as any unknown option), "ignore" (one that takes it and answers as
 //        without it: no v) or "whole" (whole pictures with v only); `changesBad`: a seq whose changes answer is spoilt
-//        (the digest a step off), to check the fall back (true: every one).
+//        (the digest a step off), to check the fall back (true: every one). ((SHOW-M, changes-protocol.md "Processes as
+//        changes") procs too: a series' picture sends them by started then id, each with v (kept while its form without
+//        places, skipped and last30 is the one before and its last30 the one before moved by the whole seconds between
+//        the two pictures' `at`); a changes answer's procs are {set (newer v, or places since), gone (ids)}, with procs_n,
+//        and the digest has the procs' `p:id\0v` parts; an id twice is no base; the smaller rule counts the three lists.)
 //   open [--space ID] | close --space ID             the open monitors (contract.md ~17:05): every
 //        answer {kind: "open", spaces: [{id, name, since, unseen}]} after the change; without serve
 //        (no_engine) none of them; `noOpen`: a comet-core before them (it refuses them as any unknown
