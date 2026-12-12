@@ -146,8 +146,8 @@
  [
   "S2A-25 step 1 keeps the 250 ms pace",
   "main.js",
-  "  paceMs() { return this.safe?.step >= 1 && safetyOf(shared(SAFETY)) ? PACE_SAFE_MS : PACE_MS; }",
-  "  paceMs() { return PACE_MS; }"
+  "    if (this.safe?.step >= 1 && safetyOf(shared(SAFETY))) return PACE_SAFE_MS;",
+  "    if (false) return PACE_SAFE_MS;"
  ],
  [
   "S2A-26 a scroll of the list no gesture",

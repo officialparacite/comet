@@ -130,7 +130,7 @@ if (on(1)) {
   let steps = 0, sets = 0, kept = 0;
   for (const [name, list] of lists) {
     const { whole, ans } = both(list), A = new CH.Book(), B = new CH.Book();
-    let pa = null;
+    let pa = null, prevA = new Map(), prevB = new Map();
     for (let k = 0; k < whole.length; k++) {
       const where = `${name}, picture ${k} (seq ${whole[k].seq})`;
       pa = k === 0 ? A.whole(copy(whole[0]), "[]") : A.apply(copy(ans[k]), "[]");
@@ -147,10 +147,15 @@ if (on(1)) {
         const D = CH.deltaOf(pa);
         assert(D === null || D === pa.delta, `${where}: deltaOf is pic.delta`);
         if (D) { sets += D.files.set.length + D.outside.set.length; for (const [i, e] of D.files.set.entries()) assert.equal(pa.files[CH.placeOf(pa)?.[0]?.indexOf(D.files.at[i]) ?? D.files.at[i]], e, `${where}: a set entry at its slot`); }
-        // (An entry the changes don't name is the held object, as the whole picture's same-v entry is.)
-        const named = new Set(D ? D.files.set : pa.files);
-        for (let i = 0; i < pa.files.length; i++) if (!named.has(pa.files[i])) { kept++; assert.equal(pa.files[i], pb.files[i] === pa.files[i] ? pa.files[i] : pa.files[i], where); }
+        // (An entry the changes don't name is the held object, as the whole picture's same-v entry is: the whole picture's
+        // delta names the same entries as the changes' while it's given.)
+        const named = new Set(D ? D.files.set : pa.files), Db = CH.deltaOf(pb);
+        for (let i = 0; i < pa.files.length; i++) if (!named.has(pa.files[i])) { kept++; assert(pa.files[i] === prevA.get(pa.files[i].path), `${where}: ${pa.files[i].path} the held object`); }
+        if (D && Db) assert.deepEqual(names(Db.files.set).sort(), names(D.files.set).sort(), `${where}: the whole picture's delta names what the changes set`);
+        if (D && D.files.set.length + D.outside.set.length + D.files.gone.length + D.outside.gone.length <= 0.4 * (pa.files.length + pa.outside.length)) assert(Db, `${where}: a whole picture with few changes has its delta`);
+        if (Db) for (let i = 0; i < pb.files.length; i++) if (!Db.files.set.includes(pb.files[i])) assert(pb.files[i] === prevB.get(pb.files[i].path), `${where}: the whole picture's ${pb.files[i].path} the held object`);
       }
+      prevA = new Map(pa.files.map(e => [e.path, e])); prevB = new Map(pb.files.map(e => [e.path, e]));
       foldsFirst(pa.files, where);
       assert(A.holds && A.seq === whole[k].seq, `${where}: the Book holds it`);
       steps++;
@@ -179,7 +184,12 @@ if (on(1)) {
   { const X = fresh(); assert.equal(X.apply(copy(ans[1]), '["target"]'), null, "other --unfold folders: not applied"); assert(/unfold/.test(X.why), X.why); }
   { const X = new CH.Book(); const w = copy(whole[0]); for (const e of w.files) delete e.v; X.whole(w, "[]"); assert(!X.holds && X.F !== null, "a whole picture with no v: placed, not held for changes"); assert.equal(X.apply(copy(ans[1]), "[]"), null, "(so changes aren't applied)"); }
   { const X = new CH.Book(), w = copy(whole[0]); w.files.push({ ...w.files[0] }); const p = X.whole(w, "[]"); assert(p === w && !X.holds && /twice/.test(X.why), `a path twice: the picture as it came, nothing held (${X.why})`); }
-  pass("the counts, the digest, the base's seq, run and --unfold folders checked: anything off lets the Book go (a whole picture is asked); a whole picture with no v is placed but not held for changes; a path twice: nothing held");
+  assert.equal(CH.unfoldKey(["b/", "a", "b"]), CH.unfoldKey(["a", "b"]), "an --unfold list keyed as E10 keys it: trimmed, sorted, once");
+  // (The digest worked out a chunk at a time: a whole picture placed meanwhile starts it again.)
+  { const X = new CH.Book(); X.whole(copy(whole[0]), "[]"); X.warm(3); X.whole(copy(whole[1]), "[]");
+    for (let k = 0; k < 1000 && !X.warm(3); k++);
+    assert(X.apply(copy(ans[2]), "[]") !== null, `the digest warmed over a picture placed meanwhile: the next changes check out (${X.why})`); }
+  pass("the counts, the digest, the base's seq, run and --unfold folders checked: anything off lets the Book go (a whole picture is asked); a whole picture with no v is placed but not held for changes; a path twice: nothing held; the --unfold key; the digest's warm-up begun again by a change");
 
   // (Renumbered once its holes outnumber its entries: that picture has no delta, the next ones do.)
   const big = { seq: 1, run: 7, at: 1, space: { id: "s1" }, files: Array.from({ length: 700 }, (_, i) => ({ path: `f${String(i).padStart(4, "0")}`, did: "read", last: 1, who: [] })), outside: [], procs: [], alerts: [] };
@@ -222,6 +232,7 @@ if (on(2)) {
       // worth a look (the delta not used then), and a tick setting changes once.)
       const now = pic.at, o = { now, find: "", kinds: null, count: null, rank: "busiest", pick: null, whole: false, ticks: k > 30 ? { tick_s: 2 } : undefined, places: "fixed", own: true, track: null, point: null };
       if (k % 9 === 5) o.find = "cargo";
+      if (k % 7 === 3) o.point = { paths: [pic.files.find(e => e.did)?.path, pic.outside[0]?.path].filter(Boolean) };
       const fedA = HA.tv?.fed ?? 0;
       const va = TV.treeVisible(pic, { ...o, health: HA }), sa = stateOf(HA, pic), xa = visOf(va);
       const vc = TV.treeVisible(pic, { ...o, health: HC, delta: false }), sc = stateOf(HC, pic), xc = visOf(vc);
@@ -389,6 +400,24 @@ if (on(5)) {
   assert(mid.pace === 160 && mid.per >= 5 && mid.per <= 6.8, `a 24 ms picture: every 160 ms (${mid.per.toFixed(1)}/s, pace ${mid.pace})`);
   assert(heavy.pace === 250 && heavy.per >= 3.3 && heavy.per <= 4.3, `heavy pictures (60 ms): every 250 ms, 4 a second (${heavy.per.toFixed(1)}/s, pace ${heavy.pace})`);
   pass(`the pace follows what pictures cost (about 15% of the main thread): light ones ${light.per.toFixed(1)} a second (100 ms), 24 ms ones ${mid.per.toFixed(1)} (160 ms), heavy ones ${heavy.per.toFixed(1)} (250 ms)`);
+}
+
+// ---- 6. changes that never check out (a digest worked out wrong would double every call and show nothing): three misfits
+// running, then asked as before (whole pictures, --after kept), logged ---------------------------------------------------
+if (on(6)) {
+  const { world, riftSpace } = await import("./harness.mjs");
+  const RS = riftSpace(), list = [...series(611, { pictures: 10 })].map(p => ({ ...p, space: { id: RS.id, name: RS.name, folder: RS.folder } }));
+  const w = await world({ pics: [], history: 300, spaces: [RS], start: false });
+  w.core.changesBad = true;
+  w.open();
+  const m = w.monitor();
+  let t = list[0].at;
+  for (const p of list) { await w.frame(Math.max(0, p.at - t)); t = p.at; w.core.push({ ...copy(p), comet: 1, kind: "picture" }); await w.frame(); await w.frame(5); await w.frame(5); assert.equal(m.seq, p.seq, `(picture ${p.seq} taken)`); }
+  const nexts = w.core.calls.filter(c => c[0] === "next"), last = nexts.at(-1);
+  assert(m.changesN.misfit === 3 && m.noChanges && m.changesLog.some(x => x.kind === "stopped"), `three misfits, then --changes no more (${JSON.stringify(m.changesN)} ${m.changesLog.map(x => x.kind)})`);
+  assert(!last.includes("--changes") && last.includes("--after"), `asked as before: ${last.join(" ")}`);
+  if (w.h.errors.length) throw w.h.errors[0];
+  pass(`changes that never check out: three misfits running, then asked as before (${nexts.length} calls, the last: ${last.slice(3).join(" ")}), each picture taken`);
 }
 
 console.log(`${passed} passed`);

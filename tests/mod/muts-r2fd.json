@@ -20,8 +20,8 @@
  [
   "R2FD-3 the who kept stale",
   "treevis.js",
-  "          if (!same) r.who = whoOf(e);",
-  "          if (!same && false) r.who = whoOf(e);"
+  "    if (!same) r.who = whoOf(e);",
+  "    if (!same && false) r.who = whoOf(e);"
  ],
  [
   "R2FD-4 a new box's ticks start at 1",
@@ -102,18 +102,6 @@
   ": tick === null ? Infinity : st.at + (st.h - 1) * tick * 1000;"
  ],
  [
-  "R2FD-19 own files: a process gone not redone",
-  "treevis.js",
-  "  for (const id of tv.ids.keys()) if (!nm.has(id)) for (const r of tv.by.get(id) ?? []) r.od = true;\n",
-  "\n"
- ],
- [
-  "R2FD-20 own files: a rename not redone",
-  "treevis.js",
-  "  for (const [id, n] of nm) if (tv.ids.get(id) !== n.key) for (const r of tv.by.get(id) ?? []) r.od = true;\n",
-  "\n"
- ],
- [
   "R2FD-21 own files: a listing change not redone",
   "treevis.js",
   "  for (const [p, l] of hasNow) if (!sameList(tv.has.get(p), l)) redo(recs.get(p));",
@@ -142,12 +130,6 @@
   "treevis.js",
   "    if (hl) for (const id of hl) if (!cand.includes(id)) cand.push(id);",
   "    if (hl && false) for (const id of hl) if (!cand.includes(id)) cand.push(id);"
- ],
- [
-  "R2FD-26 own files: a sensitivity change not redone",
-  "treevis.js",
-  "if (out && (again || !same || sens !== r.sens || out !== r.out)) r.od = true;",
-  "if (out && (again || !same || out !== r.out)) r.od = true;"
  ],
  [
   "R2FD-27 own files: kept set changed in place",
@@ -290,8 +272,8 @@
  [
   "R2FD-54 an earlier alert's end not read again",
   "treevis.js",
-  "        if (r.ag === gen - 1) moved = true;\n",
-  "\n"
+  "between, which holds the same alerts' clocks): its end read again.)\n        if (r.ag === gen - 1) moved = true;\n",
+  "between, which holds the same alerts' clocks): its end read again.)\n"
  ],
  [
   "R2FD-55 files: the same layout made again",

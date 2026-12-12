@@ -218,14 +218,14 @@
  [
   "S2B-35 the log misses a fold",
   "treevis.js",
-  "            || oe.folder !== e.folder || oe.folded !== e.folded || oe.count !== e.count)",
-  "            || oe.folder !== e.folder || oe.count !== e.count)"
+  "      || oe.folder !== e.folder || oe.folded !== e.folded || oe.count !== e.count)",
+  "      || oe.folder !== e.folder || oe.count !== e.count)"
  ],
  [
   "S2B-36 the log's places not kept",
   "treevis.js",
-  "      if (!again) { r.k = li * 1e9 + i; ord[ord.length] = r; }",
-  "      if (!again) { if (r.k === undefined) r.k = li * 1e9 + i; ord[ord.length] = r; }"
+  "      if (!again) { r.k = li * 1e9 + (at !== null ? at[i] : i); ord[ord.length] = r; }",
+  "      if (!again) { if (r.k === undefined) r.k = li * 1e9 + (at !== null ? at[i] : i); ord[ord.length] = r; }"
  ],
  [
   "S2B-37 the log misses a path that came twice",

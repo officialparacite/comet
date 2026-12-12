@@ -134,8 +134,8 @@
  [
   "T2-23 safety step 1 doesn't pace the asks at 0.5 s (S2A: re-aimed from the 0.2 s mark)",
   "main.js",
-  "  paceMs() { return this.safe?.step >= 1 && safetyOf(shared(SAFETY)) ? PACE_SAFE_MS : PACE_MS; }",
-  "  paceMs() { return PACE_MS; }"
+  "    if (this.safe?.step >= 1 && safetyOf(shared(SAFETY))) return PACE_SAFE_MS;",
+  "    if (false) return PACE_SAFE_MS;"
  ],
  [
   "T2-24 safety step 1 holds a picture back (S2A: re-aimed from the layout at the mark)",

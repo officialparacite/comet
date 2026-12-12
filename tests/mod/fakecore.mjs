@@ -23,7 +23,7 @@
 //        outside, files_n, outside_n, digest); else the whole picture with v. `changes`: true (the default), "refuse"
 //        (an engine before E10: it refuses --changes as any unknown option), "ignore" (one that takes it and answers as
 //        without it: no v) or "whole" (whole pictures with v only); `changesBad`: a seq whose changes answer is spoilt
-//        (the digest a step off), to check the fall back.
+//        (the digest a step off), to check the fall back (true: every one).
 //   open [--space ID] | close --space ID             the open monitors (contract.md ~17:05): every
 //        answer {kind: "open", spaces: [{id, name, since, unseen}]} after the change; without serve
 //        (no_engine) none of them; `noOpen`: a comet-core before them (it refuses them as any unknown
@@ -361,7 +361,7 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
       if (!X) core.series.set(key, X = changesSeries());
       const B = X.S.built.has(p.seq) ? X.S.built.get(p.seq).pic : X.build(sent(p, at), host.clock);
       const has = o.after !== undefined && (run === null || (o.run !== undefined && Number(o.run) === Number(run)));
-      const a = has && core.changes !== "whole" ? X.changes(o.after, p.seq, core.changesBad !== null && Number(core.changesBad) === Number(p.seq)) : null;
+      const a = has && core.changes !== "whole" ? X.changes(o.after, p.seq, core.changesBad === true || (core.changesBad !== null && Number(core.changesBad) === Number(p.seq))) : null;
       if (!a) return B;
       core.changesGiven.push({ seq: p.seq, after: a.after, set: a.files.set.length + a.outside.set.length, gone: a.files.gone.length + a.outside.gone.length });
       return a;

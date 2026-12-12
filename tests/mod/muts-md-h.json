@@ -1,0 +1,38 @@
+[
+ [
+  "comment only (must survive)",
+  "history.js",
+  "// (The index's count of PR's files (its own list's length when it names none), for the check whether an entry is made again.)",
+  "// (The index's count of PR's files, for the check whether an entry is made again.)"
+ ],
+ [
+  "MDH-1 the who index: gone paths kept",
+  "history.js",
+  "    for (const p of log.gone) whoDrop(W, p);\n",
+  ""
+ ],
+ [
+  "MDH-2 the who index: an entry's old rows kept",
+  "history.js",
+  "  if (!sum) whoDrop(W, p);\n",
+  ""
+ ],
+ [
+  "MDH-3 an ended one not made again when its count changed",
+  "history.js",
+  "(was && was.ended === end && was.n === n)) continue;",
+  "(was && was.ended === end)) continue;"
+ ],
+ [
+  "MDH-4 the who index: a doubled path's rows not summed",
+  "history.js",
+  "W.ids.set(p, had ? [...had, ...ids] : ids); }",
+  "W.ids.set(p, ids); }"
+ ],
+ [
+  "MDH-5 the who index's window: touches before the process's last life counted",
+  "history.js",
+  "  for (const f of m.values()) if (!(f[2] > -Infinity && f[2] < from)) n++;",
+  "  for (const f of m.values()) n++;"
+ ]
+]

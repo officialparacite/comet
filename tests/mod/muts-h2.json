@@ -68,7 +68,7 @@
  [
   "H2-11 an ended one taken again each picture",
   "history.js",
-  "(was && was.ended === end && was.n === pr.files?.length)) continue;",
+  "(was && was.ended === end && was.n === n)) continue;",
   "false) continue;"
  ],
  [
