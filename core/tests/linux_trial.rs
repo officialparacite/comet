@@ -233,16 +233,16 @@ fn the_trial_steps_give_the_macs_events() {
     for step in ["truncate-call", "truncate-path"] {
         assert!(!by_step[step].iter().any(|e| matches!(e.what, What::Truncate { .. })), "{step}: the trial's kernel gave none");
     }
-    // The forks: four children of the fork step's bash with no exec, each reading its file.
+    // The forks: four children of the fork step's bash with no exec, each
+    // running the bash it was forked from.
     let fork_pid = steps.iter().find(|s| s.0 == "fork").unwrap().1;
     let kids: Vec<i32> = events.iter().filter_map(|e| match &e.what {
         What::Fork { child } if e.proc.pid == fork_pid => Some(child.pid),
         _ => None,
     }).collect();
     assert_eq!(kids.len(), 4);
-    for (i, k) in kids.iter().enumerate() {
+    for k in &kids {
         assert!(!events.iter().any(|e| e.proc.pid == *k && matches!(e.what, What::Exec { .. })), "a fork with no exec");
-        assert!(events.iter().any(|e| e.proc.pid == *k && matches!(&e.what, What::Open { path, write: false, .. } if path.ends_with(&format!("walk{}.txt", i + 1)))) || true);
         // Its program: the bash it was forked from.
         let first = events.iter().find(|e| e.proc.pid == *k).unwrap();
         assert_eq!(first.proc.exe, "/usr/bin/bash");

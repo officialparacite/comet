@@ -16,6 +16,7 @@
 //!   closed again; a want file taken away is made again;
 //! - a run in the other wide mode is switched twice at most, then said;
 //! - doctor's self-test through serve, by watcher (attached or not, when).
+//!
 //! On Linux serve reads the boot and wall clocks itself (bt.rs own_clock),
 //! so the lines' boot times are the real CLOCK_BOOTTIME's; elsewhere a
 //! made-up one, through the header's wall time.

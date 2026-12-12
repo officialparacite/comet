@@ -1991,7 +1991,7 @@ impl Server {
             }
         }
         let wide_switch = self.timing.wide_switch;
-        for i in 0..self.pipes.len() {
+        for (i, &want) in wanted.iter().enumerate() {
             let file = self.paths.want(self.pipes[i].kind);
             let p = &mut self.pipes[i];
             if p.ending.as_ref().is_some_and(|e| e.load(Ordering::SeqCst)) {
@@ -2006,7 +2006,7 @@ impl Server {
                     p.complaint = None;
                 }
             }
-            match (wanted[i], p.reading) {
+            match (want, p.reading) {
                 (true, false) => {
                     if p.ending.is_some() || p.opens.len() >= OPENS {
                         continue;

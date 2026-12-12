@@ -180,7 +180,7 @@ fn files_check(p: &Places, o: &Options) -> Check {
     check(
         "watcher's files",
         true,
-        format!("the launcher, 8 scripts, 2 units and the tmpfiles file are root's and as installed.sha256 says (watch/linux/make-paste.sh hashes UID GID says whether they're this comet's)"),
+        "the launcher, 8 scripts, 2 units and the tmpfiles file are root's and as installed.sha256 says (watch/linux/make-paste.sh hashes UID GID says whether they're this comet's)",
     )
 }
 
