@@ -29,7 +29,8 @@ const FL = await import(modFile("files")), TR = await import(modFile("tree"));
 const T0 = 1_800_000_000_000, HOME = "/Users/o", TMP = "/private/var/folders/xy/T", SPF = `${HOME}/w/sp`;
 const SP = { id: "sp", index: 1, name: "sp", named: true, folder: SPF, machine: null, branch: null, active: true, status: null, tabs: [{ id: "tab-sp", index: 1, name: "1", active: true }] };
 const proc = (id, name, files, o = {}) => ({ id, name, argv: [name, ...(o.args ?? [])], parent: o.parent ?? null, running: o.running ?? true, started: o.started ?? T0 - 5000,
-  ended: o.ended ?? null, count: o.count ?? 1, at: o.at ?? files.at(-1)?.[0] ?? null, files: files.map(f => [f[0], 1, f[2]]), terminal: o.terminal ?? "t9", pid: o.pid ?? 100 });
+  ended: o.ended ?? null, count: o.count ?? 1, at: o.at ?? files.at(-1)?.[0] ?? null, files: files.map(f => [f[0], 1, f[2]]), terminal: o.terminal ?? "t9", pid: o.pid ?? 100,
+  ...(o.places ? { places: files.map(f => [f[0], f[1], f[2]]) } : {}) });
 const file = (path, who, o = {}) => ({ path, did: who.at(-1)[1], last: Math.max(...who.map(w => w[3])), score: 1, who, ...o });
 const picOf = (at, procs, files, o = {}) => ({ comet: 1, kind: "picture", seq: o.seq ?? 1, at, space: { id: "sp", name: "sp", folder: SPF, home: HOME, tmp: TMP, always: false, open: true },
   procs, files, outside: o.outside ?? [], alerts: o.alerts ?? [], unseen: o.unseen ?? 0, missed: 0, hidden_reads: 0 });
@@ -120,4 +121,67 @@ if (on(1)) {
   assert(k !== undefined && !String(k).includes("\u2064more"), `pointed at: less's file back on the tree as its own row, though ~/ is capped (${k})`);
   noErrors(w);
   pass(`(1) step 2's "+N more" (${L.row.get(MORE("~")).name} under ~/, ${L.row.get(MORE("/")).name} under /) never holds / , the way to the space's row (${space.name}), a sensitive file, an alerted one or one the pointer holds (a history process pointed at in the monitor)`);
+}
+
+// ---- 2. (the 0.24 s hole at 15.36 s) a ripple's waves letting rows in one after another never hold the list still: the
+// rows below move to make room within MOVE_MOST of the first rows coming in, not a render after the last wave
+if (on(2)) {
+  const RM = await import(modFile("rowmove")), at = T0;
+  // (A first picture: src/a.rs and zz.txt in the space; then two processes touch ten new files in ten new folders under
+  // src/, 40 ms apart: each one's ripple lets its folder in once it passes src/, its file once it passes the folder.)
+  const p1 = picOf(at, [proc("r1", "rg", [["src/a.rs", "read", at - 300]]), proc("c1", "cc", [["src/a.rs", "read", at - 250]], { pid: 301 }), proc("c2", "ld", [["zz.txt", "read", at - 240]], { pid: 302 })],
+    [file("src/a.rs", [["r1", "read", 1, at - 300], ["c1", "read", 1, at - 250]]), file("zz.txt", [["r1", "read", 1, at - 200], ["c2", "read", 1, at - 240]])]);
+  const at2 = at + 3000, fresh = [], byA = [], byB = [], D = ["ant", "bee", "cow", "dog", "elk", "fox", "gnu", "hen", "ibis", "jay"];
+  for (let i = 0; i < 10; i++) { const t = at2 - 420 + i * 40, by = i % 2 ? "c2" : "c1"; fresh.push(file(`src/${D[i]}/f.rs`, [[by, "write", 1, t]])); (i % 2 ? byB : byA).push([`src/${D[i]}/f.rs`, "write", t]); }
+  const p2 = picOf(at2, [proc("r1", "rg", [["src/a.rs", "read", at2 - 100]], { places: true }), proc("c1", "cc", byA, { pid: 301, places: true }), proc("c2", "ld", byB, { pid: 302, places: true })],
+    [file("src/a.rs", [["r1", "read", 1, at2 - 100]]), file("zz.txt", [["r1", "read", 1, at2 - 90]]), ...fresh], { seq: 2 });
+  const w = await treeWorld({ pics: [p1], size: [1920, 1080] }), m = w.monitor();
+  const topOf = id => { const n = w.byId(id); return n ? opv(n, "top") : null; };
+  const z0 = topOf("row:zz.txt");
+  assert(Number.isFinite(z0), "(zz.txt drawn below src/)");
+  // (When the list last changed its places (a wave), and whether zz.txt was drawn at its place by then + a render's wait.)
+  let lastTake = null, late = [];
+  { const mv = m.list.rowMove, t0 = mv.take.bind(mv); mv.take = (r, P, now, same) => { t0(r, P, now, same); lastTake = now; }; }
+  w.core.push(p2);
+  let first = null, moved = null;
+  const t0 = w.h.clock;
+  for (let k = 0; k < 150 && w.h.clock - t0 < 1500; k++) {
+    await w.frame(8);
+    const t = w.h.clock - t0, inNow = fresh.some((_, i) => w.byId(`row:src/${D[i]}`));
+    if (inNow && first === null) first = t;
+    const z = topOf("row:zz.txt"), want = m.list.places().at.get("zz.txt")?.y;
+    if (first !== null && moved === null && Number.isFinite(z) && Math.abs(z - z0) > 1) moved = t;
+    if (lastTake !== null && w.h.clock - lastTake > 100 && Number.isFinite(z) && Math.abs(z - want) > 0.5) late.push(`${t} ms: ${z} for ${want}`);
+  }
+  assert.equal(late.length, 0, `zz.txt drawn at its place within 100 ms of the places' last change (${late.slice(0, 3).join("; ")})`);
+  const waits = m.flow?.waiting?.size ?? 0;
+  assert(first !== null, `the new folders came in (${fresh.filter((_, i) => w.byId(`row:src/${D[i]}`)).length} of 10)`);
+  assert(moved !== null && moved - first <= 150, `the rows below moved to make room ${moved === null ? "never" : `${moved - first} ms`} after the first new rows came in (at most 150 ms: no standing still while the waves come)`);
+  assert(fresh.every((_, i) => w.byId(`row:src/${D[i]}`)) && waits === 0, `in the end every new folder drawn, nothing waiting (${waits})`);
+  noErrors(w);
+  // (rowmove.js alone, drawn only when the places change, as a ripple's waves draw it: one new row every 40 ms. The kept row
+  // below moves by the second render past MOVE_MOST of the first new row, though the waves go on; once they stop and one more
+  // row comes, the kept rows wait for it again, LATER_MS, and all move together.)
+  const mv = new RM.RowMove(), place = keys => ({ at: new Map(keys.map((k, i) => [k, { x: 0, y: i * 28, w: 100, h: 26, depth: 1 }])) }), rowsOf = keys => keys.map(key => ({ key }));
+  let keys = ["/", "src", "zz.txt"];
+  mv.take(rowsOf(keys), place(keys), 0, true);
+  for (const k of keys) mv.rowOf(k, place(keys).at.get(k).y, 0);
+  let movedAt = null;
+  for (let i = 0; i < 10; i++) {
+    const now = 1000 + i * 40;
+    keys = ["/", "src", ...D.slice(0, i + 1).map(d => `src/${d}`), "zz.txt"];
+    const P = place(keys);
+    mv.take(rowsOf(keys), P, now, true);
+    const got = mv.rowOf("zz.txt", P.at.get("zz.txt").y, now);
+    if (movedAt === null && (got === null || got.y === P.at.get("zz.txt").y)) movedAt = now - 1000;
+  }
+  assert(movedAt !== null && movedAt <= 130, `rowmove.js: drawn only at each wave, the kept row moved ${movedAt === null ? "never while the waves went on" : `at ${movedAt} ms`} (the second wave past MOVE_MOST)`);
+  // (Quiet, then one more row: the kept row holds for it a render, then all move.)
+  const q = 1000 + 10 * 40 + 300, keys2 = [...keys.slice(0, -1), "src/kite", "zz.txt"], P2 = place(keys2);
+  for (const k of keys) mv.rowOf(k, place(keys).at.get(k).y, q - 10);
+  mv.take(rowsOf(keys2), P2, q, true);
+  const hold = mv.rowOf("zz.txt", P2.at.get("zz.txt").y, q), later = mv.rowOf("zz.txt", P2.at.get("zz.txt").y, q + 70);
+  assert(hold && hold.y === place(keys).at.get("zz.txt").y, `a new row after a quiet spell: the kept row waits for it a render (${JSON.stringify(hold)})`);
+  assert(later === null || later.y === P2.at.get("zz.txt").y, `then it moves with it (${JSON.stringify(later)})`);
+  pass(`(2) a ripple's waves (ten new folders under src/, 40 ms apart) never hold the list still: the rows below moved ${moved - first} ms after the first came in; rowmove.js drawn only at the waves moves the kept rows at ${movedAt} ms (MOVE_MOST ${RM.MOVE_MOST}), and after a quiet spell a new row is waited for again`);
 }
