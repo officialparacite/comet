@@ -49,6 +49,9 @@ if (on()) {
   const sp = scenePic(scene.length - 1);
   sp.seq = nx.seq; sp.space = { ...sp.space, always: !sp.space?.always };
   const l1 = laid;
+  // ((MD) An engine that sends whole pictures (as before E10): E10 builds a seq's picture once for every --changes caller,
+  // so the same seq never comes again changed from it.)
+  w.core.changes = "ignore";
   w.core.push(sp);
   w.core.timeout();
   await w.frame(); await w.frame(10);

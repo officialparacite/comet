@@ -209,8 +209,8 @@ if (on()) {
   const all = [...pic.files, ...pic.outside].filter(e => e.did || e.gone || e.sensitive), live = all.filter(e => life - (now - e.last) > 0);
   const own = live.filter(e => e.path.startsWith("~/.cargo/"));
   assert(own.length === 40 && live.length === 40 + 15 * 2 + 2, `(the picture: ${live.length} live files, ${own.length} of them cargo's own)`);
-  // (The tree folds cargo's own files into its comet's +N (the `own` Try switch, on): no tree rows for them.)
-  assert(own.every(e => !m.L.rowOf.has(e.path)), "(cargo's own files aren't tree rows)");
+  // ((MD, round 2: "nothing is exempt") The tree folds no program's own files now: cargo's are tree rows as any others.)
+  assert(own.every(e => m.L.rowOf.has(e.path)), "(cargo's own files are tree rows)");
   const rows = m.F.rows, listed = new Set(rows.map(r => r.path));
   assert.equal(rows.length, live.length, `every live file listed, the programs' own too (${rows.length} of ${live.length}; ${own.filter(e => !listed.has(e.path)).length} of cargo's own missing)`);
   assert(rows[0].path === "~/.ssh/id_test" && rows[0].sens, "the sensitive file first");

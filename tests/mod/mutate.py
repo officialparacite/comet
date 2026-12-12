@@ -74,6 +74,14 @@ LIST_SUITES["muts-r2fe.json"] = "r2fe.mjs"
 LIST_SUITES["muts-s2a.json"] = "s2a.mjs"
 # ((SPEED-2b) History from what changed, the chips counting live files, the tree's and the files rows' work cut: s2b.mjs.)
 LIST_SUITES["muts-s2b.json"] = "s2b.mjs"
+# ((MD) Pictures of what changed: the Book, the loop, the visible set by the delta, the pace (md.mjs); the history's who
+# index (s2b.mjs: History against its reference, which counts afresh).)
+LIST_SUITES["muts-md.json"] = "md.mjs"
+LIST_SUITES["muts-md-h.json"] = "s2b.mjs"
+# ((SPEED-3) The delta's files rows, the tree's busy rows, the loop's asks, History.rows' journal: s3.mjs; the order of
+# History's own maps: s2b.mjs (merge-r2b's History as the reference).)
+LIST_SUITES["muts-s3.json"] = "s3.mjs"
+LIST_SUITES["muts-s3-h.json"] = "s2b.mjs"
 # ((P4) Rows over each other, the tree collapsing, late ends, the hint bar, meters gliding: tests/mod/p4.mjs.)
 LIST_SUITES["muts-p4.json"] = "p4.mjs"
 # ((P2) The tree's rows as the 2b videos draw them: tests/mod/p2.mjs.)

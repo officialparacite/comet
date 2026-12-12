@@ -68,7 +68,7 @@
  [
   "H2-11 an ended one taken again each picture",
   "history.js",
-  "(was && was.ended === end && was.n === pr.files?.length)) continue;",
+  "(was && was.ended === end && was.n === n)) continue;",
   "false) continue;"
  ],
  [
@@ -98,7 +98,7 @@
  [
   "H2-16 a file touched again stays below",
   "history.js",
-  "{ if (was) { S.files.delete(p); changed = true; } continue; }",
+  "{ if (was) { this.jot(space, \"files\", was, undefined); S.files.delete(p); changed = true; } continue; }",
   "{ continue; }"
  ],
  [
@@ -110,8 +110,8 @@
  [
   "H2-18 an unseen alert pruned",
   "history.js",
-  "if (!h.alert && now - h.moved >= keep) { S.files.delete(p); gone = true; }",
-  "if (now - h.moved >= keep) { S.files.delete(p); gone = true; }"
+  "if (!h.alert && now - h.moved >= keep) { this.jot(sid, \"files\", h, undefined); S.files.delete(p); gone = true; }",
+  "if (now - h.moved >= keep) { this.jot(sid, \"files\", h, undefined); S.files.delete(p); gone = true; }"
  ],
  [
   "H2-19 the clear drops an unseen alert",
@@ -128,20 +128,20 @@
  [
   "H2-21 processes kept twice as long",
   "history.js",
-  "{ if (now - h.ended >= keep) { S.procs.delete(id); gone = true; }",
-  "{ if (now - h.ended >= 2 * keep) { S.procs.delete(id); gone = true; }"
+  "{ if (now - h.ended >= keep) { this.jot(sid, \"procs\", h, undefined); S.procs.delete(id); gone = true; }",
+  "{ if (now - h.ended >= 2 * keep) { this.jot(sid, \"procs\", h, undefined); S.procs.delete(id); gone = true; }"
  ],
  [
   "H2-22 no cap on a space's files",
   "history.js",
-  "[S.files, HIST_FILES, h => h.moved]",
-  "[S.files, HIST_FILES * 2, h => h.moved]"
+  "[S.files, HIST_FILES, h => h.moved, \"files\"]",
+  "[S.files, HIST_FILES * 2, h => h.moved, \"files\"]"
  ],
  [
   "H2-23 history oldest first",
   "history.js",
-  "return out.sort((a, b) => t(b) - t(a) ||",
-  "return out.sort((a, b) => t(a) - t(b) ||"
+  "const ROWS_CMP = t => (a, b) => t(b) - t(a) ||",
+  "const ROWS_CMP = t => (a, b) => t(a) - t(b) ||"
  ],
  [
   "H2-24 no history touchers",
@@ -158,8 +158,8 @@
  [
   "H2-26 a space not dropped",
   "history.js",
-  "drop(space) { if (this.by.delete(space)) this.rev++; }",
-  "drop(space) { if (this.by.has(space)) this.rev++; }"
+  "drop(space) { if (this.by.delete(space)) { this.rev++; this.jotAll(); } }",
+  "drop(space) { if (this.by.has(space)) { this.rev++; this.jotAll(); } }"
  ],
  [
   "H2-27 two files with a comma",
@@ -302,7 +302,7 @@
  [
   "H2-50 gray rows above the line",
   "main.js",
-  "rows = this.filesHeld(on ? all.filter(r => !this.L?.row?.get?.(r.key)?.gray) : all);",
+  "rows = this.filesHeld(on ? this.filesLive(all) : all);",
   "rows = this.filesHeld(all);"
  ],
  [

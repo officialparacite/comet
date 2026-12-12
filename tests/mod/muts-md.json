@@ -1,0 +1,212 @@
+[
+ [
+  "comment only (must survive)",
+  "changes.js",
+  "// An entry's part of the digest (L \"f\" files, \"o\" outside).",
+  "// An entry's part of the digest (L \"f\": files, \"o\": outside)."
+ ],
+ [
+  "MD-1 FNV's offset basis off by one",
+  "changes.js",
+  "  let h = 2166136261;",
+  "  let h = 2166136262;"
+ ],
+ [
+  "MD-2 the digest without the \\0 between path and v",
+  "changes.js",
+  "fnv(`${L}:${e.path}\\u0000${e.v}`)",
+  "fnv(`${L}:${e.path}${e.v}`)"
+ ],
+ [
+  "MD-3 the digest's hex not padded",
+  "changes.js",
+  "export const hex8 = h => (h >>> 0).toString(16).padStart(8, \"0\");",
+  "export const hex8 = h => (h >>> 0).toString(16);"
+ ],
+ [
+  "MD-4 the --unfold key not sorted",
+  "changes.js",
+  ".map(p => String(p).replace(/\\/+$/, \"\")))].sort());",
+  ".map(p => String(p).replace(/\\/+$/, \"\")))]);"
+ ],
+ [
+  "MD-5 a gone path's entry left in its slot",
+  "changes.js",
+  "      d ^= partOf(this.L, this.e[i]);\n      this.e[i] = HOLE; this.at.delete(p); this.holes++;\n      gone.push(p); was.push(i);\n    }\n    const folds = [];",
+  "      d ^= partOf(this.L, this.e[i]);\n      this.at.delete(p); this.holes++;\n      gone.push(p); was.push(i);\n    }\n    const folds = [];"
+ ],
+ [
+  "MD-6 a changed entry's old part not taken out of the digest",
+  "changes.js",
+  "      if (i !== undefined) { const h = this.e[i]; d ^= partOf(this.L, h); if (x.folded && !h.folded) folds.push(i); }",
+  "      if (i !== undefined) { const h = this.e[i]; if (x.folded && !h.folded) folds.push(i); }"
+ ],
+ [
+  "MD-7 a new entry's slot not kept by path",
+  "changes.js",
+  "      else { i = this.e.length; this.e.push(HOLE); this.at.set(x.path, i); if (x.folded) folds.push(i); }",
+  "      else { i = this.e.length; this.e.push(HOLE); if (x.folded) folds.push(i); }"
+ ],
+ [
+  "MD-8 the counts not checked",
+  "changes.js",
+  "    if (this.F.size !== nF || this.O.size !== nO) {",
+  "    if (false) {"
+ ],
+ [
+  "MD-9 the digest not checked",
+  "changes.js",
+  "    if (dig !== String(a.digest)) {",
+  "    if (false) {"
+ ],
+ [
+  "MD-10 changes against another seq taken",
+  "changes.js",
+  "if (!Number.isFinite(Number(a.seq)) || Number(a.after) !== this.seq) return",
+  "if (!Number.isFinite(Number(a.seq))) return"
+ ],
+ [
+  "MD-11 changes of another run taken",
+  "changes.js",
+  "    if ((a.run ?? null) !== this.run) return",
+  "    if (false) return"
+ ],
+ [
+  "MD-12 changes asked for other folders taken",
+  "changes.js",
+  "    if (ask !== this.ask) return UNFOLD_MISFIT;",
+  "    if (false) return UNFOLD_MISFIT;"
+ ],
+ [
+  "MD-13 a whole picture's same-v entry not the held object",
+  "changes.js",
+  "        if (same && v && h.v === x.v) continue;",
+  "        if (false) continue;"
+ ],
+ [
+  "MD-14 a whole picture's missing path kept",
+  "changes.js",
+  "    for (const [p, i] of this.at) if (this.mark[i] !== g) {",
+  "    for (const [p, i] of this.at) if (false) {"
+ ],
+ [
+  "MD-15 a new fold after what's in it",
+  "changes.js",
+  "    this.dig = d >>> 0;\n    if (folds.length) this.foldsFirst(folds, set, at);",
+  "    this.dig = d >>> 0;"
+ ],
+ [
+  "MD-16 one list renumbered alone",
+  "changes.js",
+  "    if (packed) { this.F.pack(); this.O.pack(); }",
+  "    if (packed) { if (this.F.holes > this.F.size) this.F.pack(); else this.O.pack(); }"
+ ],
+ [
+  "MD-17 the changes' own fields left on the picture",
+  "changes.js",
+  "    for (const k of CHANGES_ONLY) delete pic[k];\n",
+  ""
+ ],
+ [
+  "MD-18 the delta one of the picture's fields",
+  "changes.js",
+  "{ value: delta, enumerable: false, writable: true, configurable: true }",
+  "{ value: delta, enumerable: true, writable: true, configurable: true }"
+ ],
+ [
+  "MD-19 letting go drops the slots' order",
+  "changes.js",
+  "  clear(why) { this.trust = false; if (why) this.why = why; }",
+  "  clear(why) { this.drop(why); }"
+ ],
+ [
+  "MD-20 the digest's warm-up not begun again after a change",
+  "changes.js",
+  "    if (this.wv !== this.g || this.wi === undefined || this.wl !== this.e.length) {",
+  "    if (this.wi === undefined) {"
+ ],
+ [
+  "MD-21 --changes never asked",
+  "main.js",
+  "      if (way) args.push(\"--changes\");",
+  "      if (false) args.push(\"--changes\");"
+ ],
+ [
+  "MD-22 a refusal of --changes not taken",
+  "main.js",
+  "      if (!a.ok && a.code === \"bad_args\" && way && refusesChanges(a.message)) {",
+  "      if (false) {"
+ ],
+ [
+  "MD-23 the whole picture after a misfit asked with --after",
+  "main.js",
+  "      if (named.seq !== null && way !== \"whole\") args.push(\"--after\", String(named.seq));",
+  "      if (named.seq !== null) args.push(\"--after\", String(named.seq));"
+ ],
+ [
+  "MD-24 misfits never stop --changes",
+  "main.js",
+  "        if (this.changesMisfits >= CHANGES_MISFITS) {",
+  "        if (false) {"
+ ],
+ [
+  "MD-25 the pace fixed at 250 ms",
+  "main.js",
+  "    return Math.max(PACE_MIN_MS, Math.min(PACE_MS, Math.round((this.workWas ?? 0) / PACE_SHARE)));",
+  "    return PACE_MS;"
+ ],
+ [
+  "MD-26 the delta path: the alerts of the set before not looked at",
+  "treevis.js",
+  "    if (tv.ap) for (const p of tv.ap) also(recs.get(p));\n",
+  ""
+ ],
+ [
+  "MD-27 the delta path: looks not in the picture's order",
+  "treevis.js",
+  "    if (looks.length > 1) looks.sort((a, b) => a.k - b.k);\n",
+  ""
+ ],
+ [
+  "MD-28 the delta path: a record's place not kept",
+  "treevis.js",
+  "      r.k = x.k;\n      look(r, e, p, moved, had, prevEnd, false);",
+  "      look(r, e, p, moved, had, prevEnd, false);"
+ ],
+ [
+  "MD-29 the delta path taken with the pointer holding boxes",
+  "treevis.js",
+  "!narrowed && !whole && names === null;",
+  "!narrowed && !whole;"
+ ],
+ [
+  "MD-30 the delta path: gone records kept",
+  "treevis.js",
+  "    for (const r of gone) if (recs.get(r.p) === r) letGo(r);\n",
+  ""
+ ],
+ [
+  "MD-31 the delta path: a new plain folder not kept",
+  "treevis.js",
+  "        if (!out && e.folder && !e.folded) { plain.set(p, e); if (r !== undefined) drop.push(r); continue; }",
+  "        if (!out && e.folder && !e.folded) { if (r !== undefined) drop.push(r); continue; }"
+ ],
+ [
+  "MD-32 own files folded in tree mode again",
+  "treevis.js",
+  "whole = Boolean(o.whole), own = false;",
+  "whole = Boolean(o.whole), own = o.own !== false;"
+ ],
+ [
+  "MD-33 the delta path: an earlier alert's end not read again",
+  "treevis.js",
+  "        r.g = gen; seen++;\n        if (r.ag === gen - 1) moved = true;\n",
+  "        r.g = gen; seen++;\n"
+ ],
+ [
+  "MD-34 a history process's other files not counted",
+  "history.js",
+  "  if (n > h.files.length + (h.more ?? 0)) h.more = n - h.files.length;\n",
+  ""
+ ]
+]

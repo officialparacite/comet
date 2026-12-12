@@ -108,6 +108,32 @@ export function filesAt(pr, byPath, when, life) {
 const procBits = pr => ({ id: pr.id, name: String(pr.name ?? ""), count: Math.max(1, Number(pr.count) || 1), started: Number.isFinite(pr.started) ? pr.started : null,
   cmd: Array.isArray(pr.argv) && pr.argv.length ? pr.argv.map(String).join(" ") : String(pr.name ?? "") });
 /** A history process: PR ended at END (ms), its files then (filesAt), its colour from COLOR(id) (main.js: its hue). */
+// ((MD, applied to the reference) Process PR's files as its own list is, from every entry's `who` in PIC (halves.js
+// whoFiles' rule), by path; its own list when no entry has a `who` row or none names it.)
+function whoAfresh(pic, pr) {
+  let any = false;
+  const m = new Map();
+  for (const l of [pic.files, pic.outside]) for (const e of l ?? []) {
+    const who = e?.who;
+    if (!Array.isArray(who) || typeof e.path !== "string" || (e.folder && !e.folded) || (e.folded && !e.did)) continue;
+    for (const w of who) {
+      if (!Array.isArray(w)) continue;
+      any = true;
+      if (w[0] !== pr.id) continue;
+      const t = Number.isFinite(w[3]) ? w[3] : -Infinity, n = Math.max(1, Number(w[2]) || 1), f = m.get(e.path);
+      if (f) { f[1] += n; if (t > f[2]) f[2] = t; } else m.set(e.path, [e.path, n, t]);
+    }
+  }
+  if (!any || !m.size) return Array.isArray(pr.files) ? pr.files : [];
+  return [...m.values()].sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+}
+// ((MD, applied to the reference) Its words count every file in PF (whoAfresh) touched in its last LIFE ms before END.)
+function moreAfresh(h, pf, end, life) {
+  const from = Number.isFinite(end) && Number.isFinite(life) ? end - life : -Infinity;
+  const n = pf.filter(f => !(f[2] > -Infinity && f[2] < from)).length;
+  if (n > h.files.length + (h.more ?? 0)) h.more = n - h.files.length;
+  return h;
+}
 export function procEntry(pr, end, byPath, life, color) {
   const { files, more } = filesAt(pr, byPath, end, life);
   return { ...procBits(pr), ended: end, files, more, color: typeof color === "function" ? color(pr.id) ?? null : null };
@@ -156,17 +182,18 @@ export class History {
       seen.add(pr.id);
       if (pr.running) { S.live.set(pr.id, { pr, pic, seen: now }); continue; }
       S.live.delete(pr.id);
-      const end = Number.isFinite(pr.ended) ? pr.ended : now, was = S.procs.get(pr.id);
-      if (end <= S.cleared || now - end >= keep || (was && was.ended === end && was.n === pr.files?.length)) continue;
-      const h = procEntry(pr, end, idx(), life, o.color);
-      h.n = pr.files?.length ?? 0;
+      // ((MD, applied to the reference) An ended process's files from every entry's `who`, worked out afresh each take.)
+      const end = Number.isFinite(pr.ended) ? pr.ended : now, was = S.procs.get(pr.id), pf = whoAfresh(pic, pr);
+      if (end <= S.cleared || now - end >= keep || (was && was.ended === end && was.n === pf.length)) continue;
+      const h = moreAfresh(procEntry(pr, end, idx(), life, o.color), pf, end, life);
+      h.n = pf.length;
       S.procs.set(pr.id, h);
       changed = true;
     }
     // (A running one gone from the picture without an end: ended when it was last seen, its files as then.)
     for (const [id, s] of S.live) if (!seen.has(id)) {
       S.live.delete(id);
-      if (s.seen > S.cleared && now - s.seen < keep) { S.procs.set(id, procEntry(s.pr, s.seen, indexOf(s.pic), life, o.color)); changed = true; }
+      if (s.seen > S.cleared && now - s.seen < keep) { S.procs.set(id, moreAfresh(procEntry(s.pr, s.seen, indexOf(s.pic), life, o.color), whoAfresh(pic, s.pr), s.seen, life)); changed = true; }
     }
     for (const l of [pic.files, pic.outside]) for (const e of l ?? []) {
       if (!e || typeof e.path !== "string" || e.folder) continue;

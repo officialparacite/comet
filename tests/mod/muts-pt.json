@@ -278,8 +278,8 @@
  [
   "PT48 the files list not held",
   "main.js",
-  "rows = this.filesHeld(on ? all.filter(r => !this.L?.row?.get?.(r.key)?.gray) : all);",
-  "rows = on ? all.filter(r => !this.L?.row?.get?.(r.key)?.gray) : all;"
+  "rows = this.filesHeld(on ? this.filesLive(all) : all);",
+  "rows = on ? this.filesLive(all) : all;"
  ],
  [
   "PT49 tree rows without their fade",

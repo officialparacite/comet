@@ -20,7 +20,8 @@ const MOD = process.env.COMET_MOD ?? join(here, "..", "..", "mod", "mods", "come
 const RUN = mkdtempSync(join(realpathSync(process.env.TMPDIR ?? "/tmp"), "comet-r2fd."));
 process.on("exit", () => rmSync(RUN, { recursive: true, force: true }));
 const put = (dir, name, src) => { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, name), src.replace(/from "\.\/([a-z]+)\.js"/g, 'from "./$1.mjs"')); };
-for (const f of ["rx", "view", "treevis"]) put(join(RUN, "mod"), `${f}.mjs`, readFileSync(join(MOD, `${f}.js`), "utf8"));
+// ((MD) treevis.js reads a picture's delta: changes.js beside it.)
+for (const f of ["rx", "view", "treevis", "changes"]) put(join(RUN, "mod"), `${f}.mjs`, readFileSync(join(MOD, `${f}.js`), "utf8"));
 put(join(RUN, "ref"), "rx.mjs", readFileSync(join(MOD, "rx.js"), "utf8"));
 put(join(RUN, "ref"), "view.mjs", readFileSync(join(here, "ref", "view-r2.js"), "utf8"));
 const NEW = await import(pathToFileURL(join(RUN, "mod", "treevis.mjs")).href), NV = await import(pathToFileURL(join(RUN, "mod", "view.mjs")).href);
@@ -56,7 +57,9 @@ function series(name, pics, O = () => ({}), UNFOLD = null, OLD = null) {
   const Hr = new REF.Health(), Hn = new NV.Health();
   let i = 0, kept = null;
   for (const pic of pics) {
-    const o = { now: pic.at, ...O(pic, i) }, where = `${name}, picture ${i + 1}`;
+    // ((MD, round 2: "nothing is exempt") Tree mode folds no program's own files: merge-r2's set is asked with own off for
+    // every variant (ownOff and ownFlip are plain's now).)
+    const o = { now: pic.at, ...O(pic, i), own: false }, where = `${name}, picture ${i + 1}`;
     const r = REF.visibleSet(pic, { ...o, health: Hr }), n = (OLD?.(pic, i) ? NV.visibleSet : NEW.treeVisible)(pic, { ...o, health: Hn });
     const probe = [...(pic.procs ?? []).map(p => p.at).filter(x => typeof x === "string"), ...(pic.files ?? []).map(e => e.path), ...(pic.outside ?? []).map(e => e.path)];
     // (The set before's drawn set, not listed, answers no more once this one's made: nothing holds one so long.)
@@ -156,7 +159,7 @@ const VARIANTS = {
 {
   let n = 0, k = 0;
   for (let seed = 1; seed <= 24; seed++) for (const [name, O] of Object.entries(VARIANTS)) { n += series(`seed ${seed} ${name}`, made(seed, 14, { jump: seed % 3 ? 250 : 90000 }), O); k++; }
-  reached("held", "folded", "lit", "decaying", "still", "none", "matches");
+  reached("held", "lit", "decaying", "still", "none", "matches");
   pass(`made-up series: ${k} series, ${n} pictures, under ${Object.keys(VARIANTS).join(", ")}: the same answers and the same Health as merge-r2's visible set`);
 }
 // ---- 2. the history's unfold (main.js histUnfold adds a history entry's paths to boxes and held) and the pointer's hold ---
@@ -165,7 +168,7 @@ const VARIANTS = {
   for (let seed = 30; seed <= 41; seed++) n += series(`seed ${seed} history`, made(seed, 16, { jump: 60000 }),
     pic => ({ point: { paths: [pic.files[0]?.path, pic.outside[0]?.path].filter(Boolean) }, ticks: { start: 10, feed: 5, tick_s: 0.25 } }),
     (pic, i) => i % 2 ? [pic.files[1]?.path, pic.outside[1]?.path].filter(Boolean) : []);
-  reached("held", "folded", "decaying");
+  reached("held", "decaying");
   pass(`a history entry's unfold and the pointer's hold over ${n} pictures: the same held boxes the picture after (Health.kept)`);
 }
 // ---- 3. the mark moving (another space starts the Health again) and Whole Mac's pictures -------------------------------------
@@ -173,7 +176,7 @@ const VARIANTS = {
   const sp = i => i < 5 ? SPACE("proj") : i < 9 ? { ...SPACE("mac"), id: "mac", name: "/" , folder: "/" } : SPACE("other");
   let n = 0;
   for (let seed = 50; seed <= 57; seed++) for (const O of [VARIANTS.plain, VARIANTS.point, VARIANTS.whole]) n += series(`seed ${seed} spaces`, made(seed, 14, { space: sp }), O);
-  reached("held", "folded", "decaying");
+  reached("held", "decaying");
   pass(`the mark moving between spaces and Whole Mac's pictures (${n} pictures): each space's Health and index start again, the same answers`);
 }
 
@@ -194,7 +197,7 @@ const VARIANTS = {
     const twice = pics.flatMap(p => [p, p]);
     n += series(`${f} ${name}`, twice, (pic, i) => ({ ...O(pic, i), now: pic.at + (i % 2) * 1000 }));
   }
-  reached("folded", "decaying", "lit", "matches");
+  reached("decaying", "lit", "matches");
   pass(`the engine's real pictures (${lists.map(([f, p]) => `${f} ${p.length}`).join(", ")}): ${n} visible sets under every variant, each picture taken and laid out again a second on: the same answers and Health`);
 }
 

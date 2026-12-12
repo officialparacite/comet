@@ -35,7 +35,9 @@ const mod = await loadMod(), TR = await imp("tree"), TD = await imp("treedraw"),
 const { treeLayout } = TR, { AT_100 } = await imp("draw"), LK = mod.look;
 // The owner's tick settings in the reference renders: a new file lives 2.5 s, a tick each 0.25 s.
 const FAST = { start: 10, feed: 5, tick_s: 0.25 };
-const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()], ...o, shared: { "comet.ticks": FAST, ...(o.shared ?? {}) } }); await w.frame(); return w; };
+// ((MD, round 2: own files are tree rows) The scene's last picture lays out 142 rows now (83 with own files left out): a
+// window tall enough for all of them, so the row a check follows isn't scrolled out by the follow.)
+const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()], size: [1800, 4400], ...o, shared: { "comet.ticks": FAST, ...(o.shared ?? {}) } }); await w.frame(); return w; };
 
 // ---- the tree's own helpers: a replay of the scene, a row's spot on the canvas, a click on it as GPUI sends one --------
 // (Every picture of the scene in turn through one Health, as the monitor keeps one per space.)

@@ -102,9 +102,11 @@ import { groupRow } from "./draw.js";
 import { procColor } from "./hues.js";
 import { MUTED } from "./look.js";
 // ((S2A) A picture's work in stages on separate turns, the loop's pace, the safety limit's clock, the list's scroll as a gesture.)
-import { STAGES, COLD_SPLIT, COLD_PARTS, WARM_MAX, WARM_TURNS, STAGE_GAP_MS, STAGE_WORK_MS, STAGE_READ_MS, PACE_WORK_MS, PACE_MS, PACE_SAFE_MS, SCROLL_SETTLE_MS, SAFE_STAGE_MS, SAFE_SHARE, SAFE_WINDOW_MS, stageOf, stageIn, stageSet, beforeOf, cacheCopy, shareOf, RELAY_WHAT, whatOf } from "./stage.js";
+import { STAGES, COLD_SPLIT, COLD_PARTS, WARM_MAX, WARM_TURNS, STAGE_GAP_MS, STAGE_WORK_MS, STAGE_READ_MS, PACE_WORK_MS, PACE_MS, PACE_SAFE_MS, PACE_MIN_MS, PACE_SHARE, SCROLL_SETTLE_MS, SAFE_STAGE_MS, SAFE_SHARE, SAFE_WINDOW_MS, stageOf, stageIn, stageSet, beforeOf, cacheCopy, shareOf, RELAY_WHAT, whatOf } from "./stage.js";
 // ((P4) The safety words' width on the hint line.)
 import { textW } from "./look.js";
+// ((MD) Pictures of what changed: the held picture each loop applies them to.)
+import { Book, unfoldKey, refusesChanges, UNFOLD_MISFIT } from "./changes.js";
 
 // Each monitor copy's state, by a key its parts get as their props (module
 // scope is shared by every copy of the mod). A part keeps only the key, so a
@@ -138,6 +140,10 @@ export const WAIT = 20, NEXT_TIMEOUT = (WAIT + 15) * 1000;
 // next calls in flight a copy lets be at once (askNow); for QUICK_MS after a change of what to ask for (a folder
 // entered, the nesting), next waits QUICK_WAIT s instead, so a call left aside lets go of its connection soon.
 export const MAX_ASKS = 3, QUICK_WAIT = 2, QUICK_MS = 10000;
+// ((MD) The loop's wait for a queued picture to be drawn before it asks (ms, times running), and the fall backs' log kept.)
+export const CHANGES_WAIT_MS = 20, CHANGES_WAITS = 50, CHANGES_LOG = 20, CHANGES_MISFITS = 3;
+// ((MD) The digest's warm-up: entries a turn (~3 ms in Herdr's engine).
+export const CHANGES_WARM = 400;
 // ((FXJ) An answer that is the picture shown again lets the map be unless its time is this far past the copy's clock.)
 export const SAME_SLACK_MS = 1000;
 // ((T2) The safety limit: the work budget a picture (ms), how many pictures in a row decide, the step 1 rate, step 2's
@@ -302,6 +308,15 @@ export class Monitor {
     // ((FXJ) The folders each answer was asked for (--unfold), by its picture: an answer that is the picture shown again
     // is let be.)
     this.askedFor = new WeakMap();
+    // ((MD, changes-protocol.md) The loop's held picture (changes.js Book): once it holds one (seq, run), the loop asks with
+    // --changes and applies what changed to it; noChanges: this comet-core refuses --changes (asked as before until a picture
+    // of another run); changesLog: why the last whole pictures were asked instead (nothing on screen), changesN the counts.)
+    this.book = new Book();
+    this.noChanges = false;
+    this.noChangesRun = null;
+    this.changesWhole = false;
+    this.changesLog = [];
+    this.changesN = { changes: 0, whole: 0, refused: 0, misfit: 0 };
     this.kbAt = kbAt(shared(KB_BACK));
     const win = hostWindow();
     this.platform = win?.platform ?? "macos";
@@ -489,6 +504,10 @@ export class Monitor {
     this.L = null;
     this.seq = null;
     this.run = null;
+    // ((MD) Another space: its own held picture.)
+    this.book = new Book();
+    this.changesWhole = false;
+    this.changesMisfits = 0;
     this.sel = null;
     this.always = null;
     this.marked = null;
@@ -541,6 +560,8 @@ export class Monitor {
       // them in their own rhythm. A wake (another space, the folders to unfold) asks at once.)
       const pace = this.paceLeft();
       if (pace > 0) {
+        // ((MD) The pace's wait used for the held digest's warm-up first, a chunk a turn.)
+        if (!this.book.warm(CHANGES_WARM)) { await cx.sleep(STAGE_GAP_MS); if (stale()) return; continue; }
         let woke = false;
         await Promise.race([cx.sleep(pace), new Promise(r => { this.wake = () => { woke = true; r(); }; })]);
         if (stale()) return;
@@ -548,18 +569,30 @@ export class Monitor {
         if (woke) this.paceOn = false;
         continue;
       }
-      const args = ["next", "--space", this.space.id];
+      // ((MD) A picture taken in while a staged job went on waits for it (queued): asked after once it's drawn, so the Book's
+      // picture is the one the copy names (else a whole picture would be asked).)
+      if (this.changesWait(cx)) { await cx.sleep(CHANGES_WAIT_MS); continue; }
+      const way = this.changesWay(), args = ["next", "--space", this.space.id];
+      // ((MD) The held picture's digest worked out a little a turn before changes are asked against it (a whole picture's
+      // is ~27 ms at once in Herdr's engine; the first changes answer would pay it in one turn): a chunk, then the loop's
+      // checks again.)
+      if (way === "changes" && !this.book.warm(CHANGES_WARM)) { await cx.sleep(STAGE_GAP_MS); if (stale()) return; continue; }
       // ((FXJ) Every call names the picture the copy has (--after), the one asking for the current picture at once too,
       // with no wait: the places since that picture come with it (comet-core picture.rs since: without --after, only
       // the newest picture's), so travelling comets lose none of what happened between.)
-      if (this.seq !== null) args.push("--after", String(this.seq));
+      // ((MD) But a whole picture asked for the Book (way "whole": none held, or it let go): no --after, as the contract says.)
+      // ((SPEED-3, VR-PC2) The picture named is the Book's while it's being taken in stages (afterOf).)
+      const named = this.afterOf();
+      if (named.seq !== null && way !== "whole") args.push("--after", String(named.seq));
       // ((M3, E6's run id) And its run, when its engine gives one (E6 on; an engine before it refuses --run): an engine
       // started again (or a record begun again) answers another run's --after at once, as if none was given.)
-      if (this.seq !== null && this.run !== null) args.push("--run", String(this.run));
+      if (named.seq !== null && named.run !== null && way !== "whole") args.push("--run", String(named.run));
       args.push("--wait", String(this.asap && this.seq !== null ? 0 : Date.now() < this.quickUntil ? QUICK_WAIT : WAIT));
       this.asap = false;
       const unfolds = this.nav.unfolds();
       for (const p of unfolds) args.push("--unfold", p);
+      // ((MD) What changed since the picture held, or a whole picture whose entries carry v (the Book's start).)
+      if (way) args.push("--changes");
       // The call waits up to 20 s for something new; a change of the folders to unfold doesn't wait
       // for it (its answer, made for the folders before, is left aside: undefined here).
       const call = core(args, NEXT_TIMEOUT);
@@ -573,6 +606,9 @@ export class Monitor {
       if (stale()) return;
       this.wake = null;
       if (a === undefined) continue;
+      // ((MD) An engine from before E10 refuses --changes (bad_args, its words naming it): asked as before from now on (until a
+      // picture of another run: an engine started again may know it), again at once.)
+      if (!a.ok && a.code === "bad_args" && way && refusesChanges(a.message)) { this.noChanges = true; this.noChangesRun = this.run; this.changesNote("refused", a.message); this.asap = true; continue; }
       // ((FP, the lead) An engine from before E6 refuses --run (a rollback to the older comet-core while comet is open): the
       // run let go and asked again at once without it, the picture kept (it answers as engines before E6 did).)
       if (!a.ok && a.code === "bad_args" && args.includes("--run")) { this.run = null; this.asap = true; continue; }
@@ -588,6 +624,16 @@ export class Monitor {
       // again when a quiet spell ends; any other answer asks at once.)
       const answered = Date.now();
       this.paceOn = false;
+      // ((MD) A changes answer applied to the Book's picture (the whole picture handed on, with its delta); one that doesn't
+      // check out lets the Book go and a whole picture is asked at once, why logged (nothing on screen). A whole picture
+      // asked with --changes is the Book's from now on.)
+      // (Every picture goes through the Book: a whole one is placed in its order (the E10 review's finding 5: the same order
+      // whether a picture comes whole or as changes).)
+      if (a.ok) {
+        const pic = this.changesTake(a.answer, unfoldKey(unfolds), way);
+        if (pic === null) { this.asap = true; continue; }
+        a.answer = pic;
+      }
       if (a.ok && a.answer.kind === "picture") {
         try {
           this.askedFor.set(a.answer, JSON.stringify(unfolds));
@@ -618,6 +664,76 @@ export class Monitor {
       // (Not ready yet, the space's folder still being listed: comet-core answers that after its wait, so soon again.)
       await cx.sleep(a.code === "missing" ? 10000 : a.code === "io" ? 1000 : 3000);
     }
+  }
+  // ((MD, changes-protocol.md) How the loop asks: "changes" (--changes with the call as before: comet-core answers what
+  // changed since the picture the copy names when it built that one, else the whole picture, its entries with v: the Book's
+  // start), "whole" (once, after changes that didn't check out: a whole picture, no --after, as the contract says), null
+  // (as before: this comet-core refuses --changes; tried again once a picture of another run comes).)
+  changesWay() {
+    if (this.noChanges && this.noChangesRun === null) this.noChangesRun = this.run;
+    if (this.noChanges && this.run !== null && this.run !== this.noChangesRun) this.noChanges = false;
+    if (this.noChanges) return null;
+    return this.changesWhole ? "whole" : "changes";
+  }
+  // ((SPEED-3, VR-PC2's re-asks) The picture a call names ({seq, run}): the copy's (this.seq, moved at a commit), but the
+  // Book's while the Book's picture is the one being taken in stages (this.stage: a relayout's staged job had it wait in
+  // `queued`, then took it): named by the drawn seq, the changes answer would be against a picture the Book has moved past
+  // (a misfit: a whole picture asked again, 550-730 KB). Its places come with it when it commits (the answer's places are
+  // those since the picture named). A picture taken outside the loop (takeSoon) isn't the Book's: the copy's seq then.)
+  afterOf() {
+    const B = this.book, St = this.stage;
+    if (!this.noChanges && B?.holds && St && !St.relay && !St.dead && St.pic && Number(St.pic.seq) === B.seq && runOf(St.pic) === runOf({ run: B.run })) return { seq: B.seq, run: runOf({ run: B.run }) };
+    return { seq: this.seq, run: this.run };
+  }
+  // ((MD) Whether the loop waits a moment before it asks: the Book holds a newer picture than the copy names (this.seq), one
+  // taken in while a staged job went on (queued), drawn in a few turns; at most CHANGES_WAITS times running.)
+  changesWait() {
+    const B = this.book;
+    if (this.noChanges || !B.holds || this.seq === B.seq || !this.staging || Number(this.queued?.pic?.seq) !== B.seq) { this.changesWaits = 0; return false; }
+    this.changesWaits = (this.changesWaits ?? 0) + 1;
+    return this.changesWaits <= CHANGES_WAITS;
+  }
+  // ((MD) Answer A of a call asked with the --unfold folders KEY (changes.js unfoldKey) and WAY (changesWay): the picture to
+  // take (a changes answer applied to the Book's picture: the whole one with its delta; a whole picture placed in the
+  // Book's order, its from now on), or null: the changes didn't check out (the Book let go, why logged): a whole picture
+  // is asked at once; CHANGES_MISFITS running (a digest worked out wrong would double every call and show nothing): asked
+  // as before, on whole pictures (until a picture of another run).)
+  changesTake(a, key, way) {
+    const B = this.book;
+    this.changesWhole = false;
+    if (a?.kind === "changes") {
+      const pic = way ? B.apply(a, key) : null;
+      if (pic === null) {
+        if (!way) B.clear("changes it didn't ask for");
+        this.changesWhole = true;
+        // ((SPEED-3, the lead) Changes against the picture of other --unfold folders (a folder opened or closed in a quiet
+        // stretch: the engine built that list's picture at the same seq) ask a whole picture as any misfit, but don't count
+        // toward CHANGES_MISFITS: three folder toggles would stop --changes for the whole run. A digest, run or seq that
+        // doesn't check out counts as before (a digest worked out wrong would double every call).)
+        if (B.why !== UNFOLD_MISFIT) this.changesMisfits = (this.changesMisfits ?? 0) + 1;
+        this.changesNote("misfit", B.why);
+        if (this.changesMisfits >= CHANGES_MISFITS) { this.noChanges = true; this.noChangesRun = this.run; this.changesMisfits = 0; this.changesNote("stopped", `${CHANGES_MISFITS} changes running didn't check out: asked as before`); }
+        return null;
+      }
+      this.changesMisfits = 0;
+      this.changesN.changes++;
+      return pic;
+    }
+    if (a?.kind === "picture") {
+      const pic = B.whole(a, key);
+      this.changesN.whole++;
+      // (A comet-core whose next takes --changes but answers no v (it ignores it): asked as before.)
+      if (way && B.F !== null && !B.holds) { this.noChanges = true; this.noChangesRun = this.run; this.changesNote("ignored", "a whole picture without v"); }
+      return pic;
+    }
+    return a;
+  }
+  // ((MD) Why a whole picture was asked instead (KIND: refused, ignored, misfit), kept in memory for the probes and checks,
+  // never on screen (the contract: the fall back is quiet).)
+  changesNote(kind, why) {
+    this.changesN[kind] = (this.changesN[kind] ?? 0) + 1;
+    this.changesLog.push({ at: Date.now(), kind, why: String(why ?? "") });
+    if (this.changesLog.length > CHANGES_LOG) this.changesLog.shift();
   }
   // The engine's picture: always the newest it has (an engine started again
   // counts from 1: its pictures are taken all the same, and asked after).
@@ -865,8 +981,10 @@ export class Monitor {
         this.histTake(pic, base);
       } else if (name === "files") {
         // ((FI, R2F-d) The files Inspector's rows for the staged layout, kept in a copy of the cache the drawn ones are in:
-        // the commit's refresh finds them made. (M7) Copied once, on the stage's first turn.)
-        if (!St.warm) this.filesCache = cacheCopy(this.filesCache ??= new FilesCache());
+        // the commit's refresh finds them made. (M7) Copied once, on the stage's first turn. ((SPEED-3) A picture taken at
+        // once (take(): every stage and the commit in this turn, nothing drawn between) works on the cache itself: no copy
+        // of its 2,500 rows' Map each picture.))
+        if (!St.warm) this.filesCache = St.copy ? cacheCopy(this.filesCache ??= new FilesCache()) : (this.filesCache ??= new FilesCache());
         // ((M7) SPEED-2b's warm in SPEED-2a's stages: when the cache doesn't follow the layout's index (a space's first rows:
         // every row to make, 37-61 ms in Herdr's engine with 3,500 files), WARM_MAX members' rows a turn (files.js filesWarm)
         // until every member has its row, then filesRows keeps them (its quick way) and makes what's left.)
@@ -1121,7 +1239,11 @@ export class Monitor {
   }
   // ((S2A) The loop's pace (ms): PACE_MS, PACE_SAFE_MS at the safety limit's step 1; the wait left before the next ask,
   // PACE after the last picture's answer (paceFrom; paceOn: it cost PACE_WORK_MS or more), else none.)
-  paceMs() { return this.safe?.step >= 1 && safetyOf(shared(SAFETY)) ? PACE_SAFE_MS : PACE_MS; }
+  paceMs() {
+    if (this.safe?.step >= 1 && safetyOf(shared(SAFETY))) return PACE_SAFE_MS;
+    // ((MD) By what the last picture cost (wall time): about PACE_SHARE of the main thread, 100 ms to 250 ms.)
+    return Math.max(PACE_MIN_MS, Math.min(PACE_MS, Math.round((this.workWas ?? 0) / PACE_SHARE)));
+  }
   paceLeft() { return this.paceOn && Number.isFinite(this.paceFrom) ? Math.max(0, this.paceFrom + this.paceMs() - Date.now()) : 0; }
   // ((S2A, B2-Y's finding) A gesture going on: the free map's (a drag, the Inspector's edge, a wheel or pinch step within
   // HOLD_MS: canvas.js busy) or a scroll of the list (a wheel over it within SCROLL_SETTLE_MS: the list's own scroll, a
@@ -4067,7 +4189,7 @@ export class Monitor {
     // ((P3) Every live file, the programs' own included: filesAll adds those the tree folds into their comets (the visible
     // set's own files), filesRows' answer taken as it is.)
     const base = this.treeOn() ? filesRows(this.L, this.pic, { group: this.T?.group, cache: this.filesCache ??= new FilesCache(), log: logOf(this.pic) }) : [];
-    const all = this.treeOn() ? filesAll(this.L, this.pic, base, this.filters?.last ?? null, { group: this.T?.group, cache: this.filesOwn ??= new FilesOwn() }) : [], rows = this.filesHeld(on ? all.filter(r => !this.L?.row?.get?.(r.key)?.gray) : all);
+    const all = this.treeOn() ? filesAll(this.L, this.pic, base, this.filters?.last ?? null, { group: this.T?.group, cache: this.filesOwn ??= new FilesOwn() }) : [], rows = this.filesHeld(on ? this.filesLive(all) : all);
     // ((H2) With History on: the live half's window, the line, the history half's (newest first, its own scroll).)
     // ((P3b) The line rides on the history rows, in a column and slid out (videos 35 and 36; the lead, Dec 12 ~03:45): each
     // half its rows' height, the middle when both overflow (halves.js halfFit).)
@@ -4082,11 +4204,45 @@ export class Monitor {
     // ((R2F-c) The touched files comet-core left out of the picture (its budget), for the head's badge.)
     const left = this.treeOn() ? leftOf(this.pic) : null;
     if (!half) return { rows, list: W, half: null, left, glide };
-    const hist = hist0.map(h => ({ ...h, view: this.pathView(h.path, h.space) })), hlist = halfWindow(hist.length, half.hist, halfTopOf(hist, this.histScroll.files, here, h => h.path), true);
+    const hist = this.histViews(hist0), hlist = halfWindow(hist.length, half.hist, halfTopOf(hist, this.histScroll.files, here, h => h.path), true);
     const histTop = i => hlist.pad + i * HALF_STEP, hglide = glideOK(was?.hist, hist, hlist.from, hlist.to, histTop, HALF_STEP - HALF_GAP);
     this.filesGlide.hist = drawnTops(hist, hlist.from, hlist.to, histTop);
     this.histScroll.files = halfAnchor(hist, hlist.top, here, h => h.path);
     return { rows, list: W, half, hist, hlist, left, glide, hglide };
+  }
+  // ((H2, SPEED-3) The files rows ALL whose tree row isn't gray (History on: a gray row's files are below the line): all of
+  // them when the layout has no gray row (the tree index's layouts: a gray row holds no live path), with no lookup per
+  // row; the same answer for the same rows and layout.)
+  filesLive(all) {
+    const L = this.L, R = L?.row;
+    if (!(R instanceof Map)) return all.filter(r => !this.L?.row?.get?.(r.key)?.gray);
+    const M = this.filesLiveOf;
+    if (M && M.all === all && M.L === L) return M.out;
+    let gray = null;
+    for (const [k, r] of R) if (r?.gray) (gray ??= new Set()).add(k);
+    const out = gray === null ? all : all.filter(r => !gray.has(r.key));
+    this.filesLiveOf = { all, L, out };
+    return out;
+  }
+  // ((SPEED-3) The history half's rows with their places as the tree writes them (pathView): the same answer for the same
+  // rows (History.rows keeps it while nothing changed), and each row's copy kept while it and the places are the same, so
+  // a picture's describes (the files stage's, the commit's) copy and place none of the 2,000 again. (A row of another
+  // space than the shown one placed each time: its folder may come from the navigation's list.))
+  histViews(rows) {
+    const PL = this.L?.mode === "tree" ? this.L.places : null, sid = this.space?.id ?? null;
+    const key = PL ? `${PL.home}\u0000${PL.tmp}\u0000${PL.F}\u0000${sid}\u0000${(this.L.spaces ?? []).map(s => `${s.id}\u0001${s.folder}`).join("\u0002")}` : "";
+    let M = this.histViewsOf;
+    if (!M || M.key !== key) M = this.histViewsOf = { key, src: null, out: null, by: new WeakMap() };
+    if (M.src === rows) return M.out;
+    const out = new Array(rows.length);
+    for (let i = 0; i < rows.length; i++) {
+      const h = rows[i], mine = h.space == null || h.space === sid;
+      let v = mine ? M.by.get(h) : undefined;
+      if (v === undefined || v.alert !== h.alert || v.space !== h.space) { v = { ...h, view: this.pathView(h.path, h.space) }; if (mine) M.by.set(h, v); }
+      out[i] = v;
+    }
+    M.src = rows; M.out = out;
+    return out;
   }
   // Its rows worked out again and drawn (a row no longer built: its hover ended, GPUI tells no exit for a part gone); the
   // slots drawn again when how bright they are changed. Nothing while not in tree mode (once as it ends).

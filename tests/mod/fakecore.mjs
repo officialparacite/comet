@@ -16,6 +16,14 @@
 //        Each picture says space.open (the space opened by open, until close) and space.depth (how
 //        many folders deep its deepest file is, counted from the space's folder: `depth[ID]` when a
 //        test sets it, null for a home or / space; else worked out from the picture and `inside`).
+//   next ... --changes                               ((MD) E10, changes-protocol.md and e10-notes.md "The JSON") each
+//        picture built once per seq per series (space, run, --unfold list: changesKey), every entry with `v` (the seq
+//        of the series' first picture with that sent form); with --after SEQ of the run (--run; an engine with no runs:
+//        none) SEQ built in the window (CHANGES_WINDOW_MS, CHANGES_PICTURES): kind "changes" ({set, gone} for files and
+//        outside, files_n, outside_n, digest); else the whole picture with v. `changes`: true (the default), "refuse"
+//        (an engine before E10: it refuses --changes as any unknown option), "ignore" (one that takes it and answers as
+//        without it: no v) or "whole" (whole pictures with v only); `changesBad`: a seq whose changes answer is spoilt
+//        (the digest a step off), to check the fall back (true: every one).
 //   open [--space ID] | close --space ID             the open monitors (contract.md ~17:05): every
 //        answer {kind: "open", spaces: [{id, name, since, unseen}]} after the change; without serve
 //        (no_engine) none of them; `noOpen`: a comet-core before them (it refuses them as any unknown
@@ -98,6 +106,67 @@ export function protectedOf(P, home) {
 // the longest Row life, 5 min) but the always-sent ones (sensitive, alerted, each circle's newest); `files_left` and
 // `outside_left` count only those the cap left out.)
 export const TOUCHED = 4000, WINDOW_MS = 35 * 60 * 1000;
+// ((MD, E10) How far back a changes answer goes: the series' pictures built in the last minute, the newest 600.)
+export const CHANGES_WINDOW_MS = 60 * 1000, CHANGES_PICTURES = 600;
+// ((MD) The contract's digest, worked out apart from the mod's changes.js: FNV-1a 32 over the UTF-16 code units of
+// `L:path\0v`, XORed over every entry (L "f" files, "o" outside), 8 hex digits.)
+export function fnv1a(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h >>> 0; }
+export function digestOf(files, outside) {
+  let d = 0;
+  for (const [L, list] of [["f", files], ["o", outside]]) for (const e of list ?? []) if (e && typeof e.path === "string") d = (d ^ fnv1a(`${L}:${e.path}\u0000${e.v}`)) >>> 0;
+  return d.toString(16).padStart(8, "0");
+}
+// ((MD) A series' key: the space, the run and the --unfold list as E10 keys it (each trimmed of its trailing "/", sorted, once).)
+export const changesKey = (space, run, unfold) => JSON.stringify([space, run ?? null, [...new Set((unfold ?? []).map(p => String(p).replace(/\/+$/, "")))].sort()]);
+/** ((MD) One series of E10's, pure (the fake engine's, and the checks' that drive the Book without a world): build(pic,
+ * made) gives each entry of whole picture PIC (as sent; changed in place) its v (a path's sent form the same as in the
+ * picture built before it: its v kept, else PIC's seq), once per seq (a seq built again: the first build); changes(after,
+ * seq, spoil) the changes answer of picture SEQ against picture AFTER (null when AFTER isn't built in the window, or a
+ * picture is one no series can key: an entry without a path, a path twice). WINDOW: [ms, pictures]. */
+export function changesSeries(window = [CHANGES_WINDOW_MS, CHANGES_PICTURES]) {
+  const S = { built: new Map(), order: [], forms: [new Map(), new Map()] };
+  return {
+    S,
+    build(pic, made = 0) {
+      const B0 = S.built.get(pic.seq);
+      if (B0) return B0.pic;
+      let bad = false;
+      ["files", "outside"].forEach((k, li) => {
+        const was = S.forms[li], now = new Map();
+        if (!Array.isArray(pic[k])) pic[k] = [];
+        for (const e of pic[k]) {
+          if (!e || typeof e !== "object" || typeof e.path !== "string" || now.has(e.path)) { bad = true; if (e && typeof e === "object") e.v = pic.seq; continue; }
+          delete e.v;
+          const form = JSON.stringify(e), w = was.get(e.path), v = w && w.form === form ? w.v : pic.seq;
+          now.set(e.path, { form, v });
+          e.v = v;
+        }
+        S.forms[li] = now;
+      });
+      S.built.set(pic.seq, { pic, made, bad });
+      S.order.push(pic.seq);
+      // (The window: the newest picture always, the others while made in the last minute and among the newest 600.)
+      while (S.order.length > 1 && (S.order.length > window[1] || made - S.built.get(S.order[0]).made > window[0])) S.built.delete(S.order.shift());
+      return pic;
+    },
+    changes(after, seq, spoil = false) {
+      const A = S.built.get(Number(after)), B = S.built.get(Number(seq));
+      if (!A || !B || A.bad || B.bad) return null;
+      const out = {};
+      for (const k of ["files", "outside"]) {
+        const set = [], gone = [], now = new Set();
+        for (const e of B.pic[k]) { now.add(e.path); if (e.v > Number(after)) set.push(e); }
+        for (const e of A.pic[k]) if (!now.has(e.path)) gone.push(e.path);
+        out[k] = { set, gone };
+      }
+      const { kind: _k, files: _f, outside: _o, ...head } = B.pic;
+      let digest = digestOf(B.pic.files, B.pic.outside);
+      // (A spoilt answer, to check the mod's fall back: the digest a step off.)
+      if (spoil) digest = ((parseInt(digest, 16) ^ 1) >>> 0).toString(16).padStart(8, "0");
+      return JSON.parse(JSON.stringify({ kind: "changes", ...head, after: Number(after), files: out.files, outside: out.outside, files_n: B.pic.files.length, outside_n: B.pic.outside.length, digest }));
+    },
+  };
+}
 // A touched entry: one with a touch (`did`) or crossed out (`gone`), not a folded folder's own, not the untouched listing.
 export const touchedOf = e => Boolean(e) && typeof e.path === "string" && !e.folded && (e.did != null || e.gone != null);
 const under = (p, d) => typeof p === "string" && p.startsWith(`${d}/`);
@@ -216,6 +285,9 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
     tracks: [], noTrack: false, noMac: false, trackWhy: null,
     // ((M3, E6) The run its pictures carry (null: none, an engine before E6); an engine that refuses --run.)
     run: null, noRun: false,
+    // ((MD, E10) next --changes: how this engine takes it (true, "refuse", "ignore", "whole"), a seq whose changes answer
+    // is spoilt, the series built (changesKey -> {built: seq -> {pic, made}, order, forms}), every changes answer given.)
+    changes: true, changesBad: null, series: new Map(), changesGiven: [],
     // ((T2) E8: where the home and temp folders are (made-up, the fixtures' spelling), the folders `ls` lists, refusals.)
     home: "/Users/owner", tmp: "/private/var/folders/00/owner/T", dirs: {}, lsWhy: {}, noLs: false, lsCalls: [], lsSpaces: [], folders: {},
     // ((R2F-c) E9: an engine before it (e8: pictures as the test gives them, E8's), the folded folders listed themselves
@@ -271,13 +343,29 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
     // file, E7d's "Whole Mac goes back to the terminals the file last kept"), every track answer's why the new serve's
     // (WHY when given, else null: the file read fine; none still for an engine with none, E7c's).)
     restart(run, o = {}) {
-      core.run = run; core.pictures.length = 0;
+      core.run = run; core.pictures.length = 0; core.series.clear();
       core.mac = { procs: new Map(), files: new Map(), alerts: [], pics: [], seq: 0, hidden: 0 };
       if (Array.isArray(o.tracks)) core.tracks = [...o.tracks];
       if ("why" in o) core.trackWhy = o.why; else if (core.trackWhy !== undefined) core.trackWhy = null;
       for (const w of core.waiting.splice(0)) if (!w.drop) w.fail?.();
     },
     newest() { return core.pictures[core.pictures.length - 1] ?? null; },
+    // ((MD, E10's rules) Picture P answered to a `next --changes` call with options O (SENT(p, at): the whole picture as
+    // sent): the series' picture at P's seq (built once: a later call at that seq gets the same one, `at` too), each entry
+    // with v (the seq of the series' first picture with that sent form: a path missing from the picture built before it
+    // comes with this seq); kind "changes" against picture O.after when the series built it in the window and O.run is the
+    // run (an engine with no runs: any), else whole.
+    changesAnswer(o, sent, p, at) {
+      const run = p?.run ?? core.run ?? null, key = changesKey(o.space, run, o.unfold);
+      let X = core.series.get(key);
+      if (!X) core.series.set(key, X = changesSeries());
+      const B = X.S.built.has(p.seq) ? X.S.built.get(p.seq).pic : X.build(sent(p, at), host.clock);
+      const has = o.after !== undefined && (run === null || (o.run !== undefined && Number(o.run) === Number(run)));
+      const a = has && core.changes !== "whole" ? X.changes(o.after, p.seq, core.changesBad === true || (core.changesBad !== null && Number(core.changesBad) === Number(p.seq))) : null;
+      if (!a) return B;
+      core.changesGiven.push({ seq: p.seq, after: a.after, set: a.files.set.length + a.outside.set.length, gone: a.files.gone.length + a.outside.gone.length });
+      return a;
+    },
     exec(args, opts, rec) {
       core.calls.push(args);
       // Herdr can't start it (src/mods.rs run_blocking: "cannot run <program>: <the system's reason>").
@@ -304,8 +392,12 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
       };
       if (cmd === "next") {
         const o = { unfold: [] };
+        let changes = false;
         for (let i = 0; i < rest.length; i += 2) {
           const k = rest[i], v = rest[i + 1];
+          // ((MD, E10) --changes: a flag (no value); an engine before E10 (or before E6) refuses it as any unknown option,
+          // the first unknown one in the call's order as the real one does.)
+          if (k === "--changes") { if (core.changes === "refuse" || core.noRun) return refuse(`next: unknown option ${k}`); changes = true; i -= 1; continue; }
           if (!["--space", "--after", "--wait", "--unfold", "--run"].includes(k) || (k === "--unfold" && core.old) || (k === "--run" && core.noRun)) return refuse(`next: unknown option ${k}`);
           if (v === undefined) return refuse(`next: ${k} wants a value`);
           if (k === "--unfold") o.unfold.push(v);
@@ -330,7 +422,8 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
         const after = o.after === undefined || (o.run !== undefined && runNow !== null && Number(o.run) !== Number(runNow)) ? -1 : Number(o.after);
         // The engine has one picture a space, the newest: it answers that one when it's newer than SEQ.
         const newer = () => { const p = newest(); return p && p.seq > after ? p : null; };
-        const answer = (p, at) => {
+        const answer = (p, at) => changes && core.changes !== "ignore" ? ok(core.changesAnswer(o, sent, p, at)) : ok(sent(p, at));
+        const sent = (p, at) => {
           const pic = unfolded(JSON.parse(JSON.stringify(p)), o.unfold);
           // ((R2F-c) As E9's engine sends it (e9Picture: a fold's own state only, the budget, files_left and outside_left),
           // unless the engine is older (e8).)
@@ -340,7 +433,7 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
           // ((T2) E8's real places of ~ and $TMPDIR, unless the picture says or the engine is older (null).)
           if (pic.space && core.home && !("home" in pic.space)) pic.space.home = core.home;
           if (pic.space && core.tmp && !("tmp" in pic.space)) pic.space.tmp = core.tmp;
-          return ok({ kind: "picture", ...pic, ...(runIn(p) === null ? {} : { run: runIn(p) }), ...(at === undefined ? {} : { at }) });
+          return { kind: "picture", ...pic, ...(runIn(p) === null ? {} : { run: runIn(p) }), ...(at === undefined ? {} : { at }) };
         };
         const now = newer();
         if (now) return later(answer(now));

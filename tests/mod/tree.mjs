@@ -96,7 +96,8 @@ for (const name of ["mac-scene", "mac-scene-exact", "mac-scene-always", "mac-wor
   const seen = new Set();
   for (const r of L.rows) { assert(!seen.has(r.key), `${name}: ${r.key} twice`); seen.add(r.key); assert(Number.isFinite(r.x + r.y + r.w + r.h), `${name}: ${r.key} placed`); }
   for (const p of V.boxes ?? []) if (!V.folded.has(p)) assert(L.where(p), `${name}: ${p} has a row`);
-  for (const p of V.folded) if (!L.rows.some(r => r.sens && r.members.includes(p))) assert(!L.rowOf.has(p), `${name}: own file ${p} no row`);
+  // ((MD, round 2: "nothing is exempt") A program's own file (view.js's set still names them) is a row as any other.)
+  for (const p of V.folded) if ((V.boxes === null || V.boxes.has(p)) && [...pics.at(-1).files, ...pics.at(-1).outside].some(e => e.path === p && e.last && pics.at(-1).at - e.last < 10_000)) assert(L.rowOf.has(p), `${name}: own file ${p} has its row`);
   console.log(`  ${name}: ${pics.length} pictures, ${L.rows.length} rows`);
 }
 pass("every fixture answer replays: one row per key, placed, every drawn path on a row, own files on none");

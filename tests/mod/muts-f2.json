@@ -338,8 +338,8 @@
  [
   "F2-56 (FXJ30, moved from muts-fxj.json: its check went with the travel) the call at once without --after",
   "main.js",
-  "      if (this.seq !== null) args.push(\"--after\", String(this.seq));",
-  "      if (this.seq !== null && !this.asap) args.push(\"--after\", String(this.seq));"
+  "      if (named.seq !== null && way !== \"whole\") args.push(\"--after\", String(named.seq));",
+  "      if (named.seq !== null && way !== \"whole\" && !this.asap) args.push(\"--after\", String(named.seq));"
  ],
  [
   "F2-57 (FXJ43, moved from muts-fxj.json: its check went with the travel) a frame draws even when nothing changed",

@@ -1,0 +1,26 @@
+[
+ [
+  "comment only (must survive)",
+  "history.js",
+  "// ((SPEED-3) Records LIST in the picture's order (each one's place, t.k: a whole number, one per path): as they are when",
+  "// ((SPEED-3) Records LIST in the picture's order (each one's place t.k: a whole number, one per path): as they are when"
+ ],
+ [
+  "S3H-1 byPlace: out of order taken as in order",
+  "history.js",
+  "  for (let i = 1; i < n; i++) if (list[i - 1].t.k > list[i].t.k) { sorted = false; break; }",
+  "  for (let i = 2; i < n; i++) if (list[i - 1].t.k > list[i].t.k) { sorted = false; break; }"
+ ],
+ [
+  "S3H-2 byPlace: the keys without the index",
+  "history.js",
+  "keys[i] = k * 1048576 + i; }",
+  "keys[i] = k * 1048576; }"
+ ],
+ [
+  "S3H-3 sortRows: the newest last",
+  "history.js",
+  "  for (let i = 0; i < n; i++) keys[i] = (hi - ts[i]) * 65536 + i;",
+  "  for (let i = 0; i < n; i++) keys[i] = (ts[i] - lo) * 65536 + i;"
+ ]
+]

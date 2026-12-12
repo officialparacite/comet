@@ -21,7 +21,7 @@
  ["MR21 the files Inspector writes the picture's own spelling", "files.js", "      const view = PL ? PL.show(PL.abs(p)) : p, name = shown(view);", "      const view = p, name = shown(view);"],
  ["MR22 a picked comet's files in the picture's own spelling", "words.js", "    const view = L?.places?.abs && L?.places?.show ? L.places.show(L.places.abs(path)) : path;", "    const view = path;"],
  ["MR23 the moment column's rows in the picture's own spelling", "main.js", "files: files.map(f => ({ ...f, view: this.pathView(f.path, pr.space) })), more };", "files, more };"],
- ["MR24 the history rows in the picture's own spelling", "main.js", "    const hist = hist0.map(h => ({ ...h, view: this.pathView(h.path, h.space) })), hlist =", "    const hist = hist0, hlist ="],
+ ["MR24 the history rows in the picture's own spelling", "main.js", "    const hist = this.histViews(hist0), hlist =", "    const hist = hist0, hlist ="],
  ["MR25 a picked comet's files coloured by process ids (FXJ44)", "words.js", "(row ? it.color ?? null : touchColor(it))", "touchColor(it)"],
  ["MR26 an added space's folder sought nowhere", "main.js", "      const f = (this.L.spaces ?? []).find(s => s.id === space)?.folder ?? this.nav.spaceOf(space)?.folder ?? null;", "      const f = null;"],
  ["F63 no +N badge (moved from muts-ft: merge-r2.mjs kills it)", "treedraw.js", "    if (r.folded > 0 && V.small && !fold) {", "    if (false) {"]

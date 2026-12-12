@@ -98,8 +98,8 @@
  [
   "S2B-19 the log's entries out of the picture's order",
   "history.js",
-  "  if (list.length > 1) list.sort((a, b) => a.t.k - b.t.k);",
-  "  if (list.length > 1) list.sort((a, b) => b.t.k - a.t.k);"
+  "  const ord = list.length > 1 ? byPlace(list) : list;",
+  "  const ord = list.length > 1 ? byPlace(list).reverse() : list;"
  ],
  [
   "S2B-19b the entries on the tree not asked again from the log",
@@ -218,14 +218,14 @@
  [
   "S2B-35 the log misses a fold",
   "treevis.js",
-  "            || oe.folder !== e.folder || oe.folded !== e.folded || oe.count !== e.count)",
-  "            || oe.folder !== e.folder || oe.count !== e.count)"
+  "      || oe.folder !== e.folder || oe.folded !== e.folded || oe.count !== e.count)",
+  "      || oe.folder !== e.folder || oe.count !== e.count)"
  ],
  [
   "S2B-36 the log's places not kept",
   "treevis.js",
-  "      if (!again) { r.k = li * 1e9 + i; ord[ord.length] = r; }",
-  "      if (!again) { if (r.k === undefined) r.k = li * 1e9 + i; ord[ord.length] = r; }"
+  "      if (!again) { r.k = li * 1e9 + (at !== null ? at[i] : i); ord[ord.length] = r; }",
+  "      if (!again) { if (r.k === undefined) r.k = li * 1e9 + (at !== null ? at[i] : i); ord[ord.length] = r; }"
  ],
  [
   "S2B-37 the log misses a path that came twice",
