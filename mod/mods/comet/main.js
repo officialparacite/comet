@@ -149,6 +149,8 @@ export const CHANGES_WAIT_MS = 20, CHANGES_WAITS = 50, CHANGES_LOG = 20, CHANGES
 export const CHANGES_WARM = 400;
 // ((FXJ) An answer that is the picture shown again lets the map be unless its time is this far past the copy's clock.)
 export const SAME_SLACK_MS = 1000;
+// ((M8b, FRAMES-A's cut 6) TEST-ONLY switch, on in the app: the files Inspector drawn once a picture (Monitor.filesFolded).
+export const FILES_ONCE = { on: true };
 // ((T2) The safety limit: the work budget a picture (ms), how many pictures in a row decide, the step 1 rate, step 2's
 // newest rows a folder, how long a step holds before stepping back, the share of the budget that fits; its hint words.)
 // ((M5) Shared comet.joined: each copy's spaces added to its views ({view: [ids]}), so none of them stops being recorded
@@ -1412,8 +1414,9 @@ export class Monitor {
     // (A2b) The lines from the comet list: with the map and with the Inspector's rows; a row under the pointer gone, its
     // family no longer lit.
     if (what.map || what.insp) { this.lines.set_props({ key: this.pk }); this.relight(cx); }
-    // ((FI) The files Inspector's rows: what the map shows now.)
-    if (what.map || what.insp) this.filesShown(cx);
+    // ((FI) The files Inspector's rows: what the map shows now.) ((M8b, FRAMES-A's cut 6) Not at the history's age tick
+    // while pictures come: filesFolded.)
+    if (what.map || (what.insp && !this.filesFolded(what))) this.filesShown(cx);
     // ((M4: FP2's leave with the Inspectors' rows) A part pointed at gone from under the pointer with this redraw (a row of
     // either Inspector whose hover was dropped above, after pointTake looked): let go now, as a leave (pointLeft).)
     if ((what.map || what.insp) && this.hovers.length !== n) this.pointLeft(cx);
@@ -3408,12 +3411,14 @@ export class Monitor {
     if (this.histTicking || !cx?.timer || this.closed) return;
     const now = this.now(), ages = [...this.histProcs().map(h => now - h.ended), ...this.histFiles().map(h => now - h.last)];
     if (!ages.length) return;
-    const ms = ageTickMs(Math.min(...ages));
+    const young = Math.min(...ages), ms = ageTickMs(young), second = Math.round(Math.max(0, young) / 1000) < 59;
     this.histTicking = true;
     cx.timer.after(Math.max(50, ms), cx => {
       this.histTicking = false;
       if (this.closed || !this.pic || !this.histOn()) return;
-      if (hostWindow()?.visible !== false && this.nav.onScreen()) this.refresh({ insp: true }, cx);
+      // ((M8b) A second's step (SECOND: ageTickMs's) may leave the files Inspector to the pictures: filesFolded.)
+      if (hostWindow()?.visible !== false && this.nav.onScreen()) this.refresh({ insp: true, aged: second }, cx);
+      this.agedAt = Date.now();
       this.histTickSoon(cx);
     });
   }
@@ -4295,11 +4300,20 @@ export class Monitor {
     if (lit !== this.slotsKey) { this.slotsKey = lit; this.over?.set_props({ key: this.pk }); }
   }
   filesRedraw() {
+    // ((M8b) When it was last drawn (its words are as old as that draw: files.js reads the clock as it draws): filesFolded.)
+    this.filesDrewAt = Date.now();
     const ids = new Set([...filesIds(this.F), ...gripIds("files")]), n = this.hovers.length;
     this.hovers = this.hovers.filter(h => !h.el.startsWith("files-") || ids.has(h.el));
     this.filesPart.set_props({ key: this.pk });
     if (this.hovers.length !== n) this.showHint(false);
   }
+  // ((M8b, FRAMES-A's cut 6) The files Inspector drawn once a picture: at the history's age tick of a second's step (WHAT.aged:
+  // histTickSoon), while pictures come (one drew it since the tick before) it's left to the next picture's commit, so its
+  // words ("42 s ago") follow there or at the next tick, about a second later at most; with no picture since the tick
+  // before (quiet), or at a minute's step, the tick draws it as before. Only while its rows carry their springs (F's glide,
+  // hglide: the last draw didn't place them at once): the tick's draw is the one that puts them back on, at rest, so the
+  // next picture's rows glide (Herdr springs only a top given after a draw with the spring on, P3's glideOK).)
+  filesFolded(what) { return Boolean(what?.aged) && FILES_ONCE.on && this.filesDrewAt > (this.agedAt ?? Infinity) && this.F?.glide !== false && this.F?.hglide !== false; }
   // The wheel or the trackpad over its list: it scrolls (Herdr's px, its zoom taken off), at most once a frame.
   filesWheel(e, cx) {
     cx.stop_propagation();

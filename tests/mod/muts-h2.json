@@ -368,7 +368,7 @@
  [
   "H2-59 no ageing",
   "main.js",
-  "if (hostWindow()?.visible !== false && this.nav.onScreen()) this.refresh({ insp: true }, cx);",
+  "if (hostWindow()?.visible !== false && this.nav.onScreen()) this.refresh({ insp: true, aged: second }, cx);",
   ""
  ],
  [
@@ -380,8 +380,8 @@
  [
   "H2-61 an ageing timer with nothing below",
   "main.js",
-  "    if (!ages.length) return;\n    const ms = ageTickMs",
-  "    const ms = ageTickMs"
+  "    if (!ages.length) return;\n    const young = Math.min(...ages), ms = ageTickMs",
+  "    const young = Math.min(...ages), ms = ageTickMs"
  ],
  [
   "H2-62 background tabs not kept",

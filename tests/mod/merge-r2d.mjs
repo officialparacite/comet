@@ -9,7 +9,9 @@
 //   d. the mod against the real engine (engine-e10c's comet-core, M8's scratch probe /tmp/m8/probe: the mac scene replayed
 //      --every 0.1, each seq's whole picture and the changes answer to a caller holding the one before): the monitor fed
 //      either way has the same state at every step, every changes answer checks out, no whole ask after the first
-//      (COMET_M8_REAL=<the probe's .jsonl>; skipped without it).
+//      (COMET_M8_REAL=<the probe's .jsonl>; skipped without it);
+//   e. (M8b) FRAMES-A's cut 6, the files Inspector drawn once a picture: the same element tree at every picture, never over
+//      a second behind between pictures, the same at every frame once quiet, everything else the same at every frame.
 //   node tests/mod/merge-r2d.mjs [N,...]    (COMET_MOD=<a mod folder>: the planted bugs' copy, tests/mod/muts-merge-r2d.json)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -640,6 +642,112 @@ if (on("d")) {
     console.log(`d: ${recs.length} seqs; the changes caller's answers: ${C.kinds.length - 1 - wholeAnswers} changes, ${wholeAnswers} whole (E10c: changes no smaller)`);
     pass(`d: the real engine (engine-e10c) replaying the mac scene every 0.1 s, ${recs.length} seqs fed as changes and as whole pictures: every field renders read the same at every step, ${C.n.changes} changes answers all checked out, no whole ask after the first (${wholeAnswers} answered whole by the engine)`);
   }
+}
+
+// ---- e. (M8b, FRAMES-A's cut 6) the files Inspector drawn once a picture: the history's age tick leaves it to the next
+// ---- picture's commit while pictures come (main.js filesFolded), so its element tree at every picture is the one drawn
+// ---- without the cut, never more than about a second behind it between pictures, and the same at every frame once the
+// ---- space is quiet; the age tick draws no files Inspector while pictures come; nothing else drawn changes ------------
+const ser = n => n == null ? null : typeof n !== "object" ? String(n) : [S.idOf(n) ?? "", JSON.stringify(n.ops ?? []), (n.kidsResolved ?? n.kids ?? []).map(ser)];
+// (What Herdr's motion takes of a serialized tree: each element's id with its top, whether its top springs, its opacity
+// and loops (the values motion starts from or goes to; a transition's length aside: Herdr takes a new one only with a new
+// target).)
+function motionOf(its) {
+  const out = [], go = x => {
+    if (!Array.isArray(x)) return;
+    const ops = JSON.parse(x[1]), v = name => ops.find(o => o[0] === name)?.[1];
+    const sp = ops.some(o => o[0] === "spring" && o[1] === "top"), loops = ops.filter(o => o[0] === "loop").length;
+    if (v("top") !== undefined || v("opacity") !== undefined || sp || loops) out.push(`${x[0]}|${v("top")}|${sp}|${v("opacity")}|${loops}`);
+    for (const k of x[2]) go(k);
+  };
+  go(its == null ? null : JSON.parse(its));
+  return out.join("\n");
+}
+// (The window's tree with the files Inspector's own subtree cut out (ITS: that subtree, serialized), as JSON.)
+function windowWithout(w, id) {
+  let its = null;
+  const go = n => {
+    if (n == null || typeof n !== "object") return n == null ? null : String(n);
+    if (S.idOf(n) === id) { its = JSON.stringify(ser(n)); return "(cut)"; }
+    return [S.idOf(n) ?? "", JSON.stringify(n.ops ?? []), (n.kidsResolved ?? n.kids ?? []).map(go)];
+  };
+  const rest = JSON.stringify(go(w.tree().root));
+  return { rest, its };
+}
+// (cat read 10 files and ended at the start; cargo writes a new output every picture, 600 ms apart, for NEW pictures (a
+// new row on top: the rows below placed at once, P3's glideOK), then writes the newest again every picture (the rows keep
+// their places and their springs) up to BUSY pictures; then nothing more (quiet). Row life 3 s: the files cat read go
+// below the files Inspector's line 3 s on and age there. cargo ends with the last picture.)
+const NEW_E = 7, BUSY_E = 18;
+function sceneE(k, at0) {
+  const at = at0 + k * 600, CAT = Array.from({ length: 10 }, (_, i) => `src/f${i}.rs`), n = Math.min(k, NEW_E - 1) + 1, OUTS = Array.from({ length: n }, (_, i) => `out/o${String(i).padStart(2, "0")}.rs`);
+  const last = i => i === n - 1 ? at0 + k * 600 - 20 : at0 + i * 600 - 20;
+  const cat = proc("e1", "cat", CAT.map((p, i) => [p, "read", at0 - 300 + i]), { running: false, ended: at0 - 50, hue: "#4fb3ff", pid: 103 });
+  const cargo = proc("e2", "cargo", OUTS.map((p, i) => [p, "write", last(i)]), { hue: "#ffb347", pid: 104, ...(k === BUSY_E - 1 ? { running: false, ended: at - 10 } : {}) });
+  const files = [...CAT.map((p, i) => file(p, [["e1", "read", 1, at0 - 300 + i]])), ...OUTS.map((p, i) => file(p, [["e2", "write", 1, last(i)]]))];
+  return { ...picB(k + 1, at, [cat, cargo], [...dirsOf(files.map(f => f.path)), ...files]), seq: k + 1 };
+}
+if (on("e")) {
+  const BUSY = BUSY_E, FR = 16, QUIET = 8000;
+  const run = async fold => {
+    main.forgetHistories?.();
+    main.FILES_ONCE.on = fold;
+    const w = await world({ spaces: [SP], pics: [], history: 300, size: [1800, 1100], start: false, shared: { "comet.safety": false, "comet.rowlife": 3 } });
+    w.core.home = HOME; w.core.tmp = TMP;
+    w.open();
+    const m = w.monitor(), at0 = w.h.clock + 100, frames = [], ticks = { files: 0, all: 0, list: [], other: [] };
+    // (Who draws the files Inspector: the age tick's refresh (aged) or anything else.)
+    const refresh = m.refresh.bind(m), redraw = m.filesRedraw.bind(m);
+    let inTick = false;
+    m.refresh = (what, cx) => { inTick = Boolean(what?.aged !== undefined); try { return refresh(what, cx); } finally { inTick = false; } };
+    m.filesRedraw = () => { if (inTick) { ticks.files++; ticks.list.push(w.h.clock - at0); } else ticks.other.push(w.h.clock - at0); ticks.all++; return redraw(); };
+    let seq = 0, k = 0;
+    for (let t = 0; t <= BUSY * 600 + QUIET; t += FR) {
+      if (k < BUSY && w.h.clock >= at0 + k * 600) w.core.push(sceneE(k++, at0));
+      await w.frame(t ? FR : 1);
+      const { rest, its } = windowWithout(w, "comet-files-inspector"), took = m.seq !== seq;
+      seq = m.seq;
+      frames.push({ t: w.h.clock - at0, rest, its, took, hist: m.F?.hist?.length ?? 0 });
+    }
+    noErrors(w);
+    main.FILES_ONCE.on = true;
+    return { frames, ticks, seq };
+  };
+  const On = await run(true), Off = await run(false);
+  assert.equal(On.frames.length, Off.frames.length, "(the same frames)");
+  assert(On.seq === BUSY && Off.seq === BUSY, `(every picture taken: ${On.seq}, ${Off.seq})`);
+  const n = On.frames.length, lastTake = Math.max(...On.frames.map((f, i) => f.took ? i : -1));
+  let behind = 0, same = 0, took = 0, hist = 0;
+  for (let i = 0; i < n; i++) {
+    const a = On.frames[i], b = Off.frames[i];
+    assert.equal(a.rest, b.rest, `everything but the files Inspector drawn the same at ${a.t} ms`);
+    if (a.its === b.its) same++;
+    if (a.hist) hist++;
+    if (a.took) { took++; assert.equal(a.its, b.its, `the files Inspector at the picture taken at ${a.t} ms: the same as without the cut`); }
+    // (Its motion the same at every frame: the same tops, springs, opacities and loops; only its words may wait.)
+    assert.equal(motionOf(a.its), motionOf(b.its), `the files Inspector's motion at ${a.t} ms: the same tops, springs, opacities and loops as without the cut`);
+    // (Between pictures: what it shows now is what it showed without the cut a moment ago, at most a second and a frame.)
+    let j = i;
+    while (j >= 0 && Off.frames[j].its !== a.its) j--;
+    assert(j >= 0, `the files Inspector at ${a.t} ms shows what it showed without the cut at some moment before`);
+    behind = Math.max(behind, a.t - Off.frames[j].t);
+    assert(a.t - Off.frames[j].t <= 1000 + 2 * FR, `the files Inspector at ${a.t} ms no more than a second behind (${a.t - Off.frames[j].t} ms)`);
+  }
+  // (Quiet: once nothing but the age tick draws it (no picture, no relayout, no dying row's bulb), from the second tick on
+  // (the first still finds a draw since the tick before), the same at every frame.)
+  const lastOther = Math.max(...On.ticks.other), quietFrom = On.frames.findIndex(f => f.t >= lastOther + 2000 + 2 * FR);
+  const differ = quietFrom < 0 ? [] : On.frames.slice(quietFrom).filter((f, i) => f.its !== Off.frames[quietFrom + i].its).map(f => f.t);
+  assert(quietFrom > 0 && n - quietFrom > 30, `(quiet long enough: from ${On.frames[quietFrom]?.t} ms, the last other draw ${lastOther} ms, the last picture's ${On.frames[lastTake].t} ms)`);
+  assert.equal(differ.length, 0, `quiet: the same at every frame from two seconds after its last draw but the tick's (differs at ${differ.slice(0, 3)} ms)`);
+  assert(hist > 0 && took >= BUSY, `(history rows aged under the line: ${hist} frames; ${took} pictures drawn)`);
+  // (While its rows keep their springs and pictures come, the age tick draws none; after a picture placed them at once it
+  // draws as before (its draw puts the springs back on); quiet, it draws again.)
+  // ((cargo's first outputs leave the live half for the history's until 6 s: rows placed at once there too.)
+  // (Up to the last picture: cargo ends with it, and its own age's next step is a tick a moment later.)
+  const keep0 = 6600, keep1 = (BUSY - 1) * 600, inKeep = x => x >= keep0 && x < keep1;
+  assert(Off.ticks.list.filter(inKeep).length >= 3 && On.ticks.list.filter(inKeep).length === 0, `rows kept, pictures coming: the age tick draws the files Inspector ${On.ticks.list.filter(inKeep).length} times (without the cut ${Off.ticks.list.filter(inKeep).length})`);
+  assert(On.ticks.list.filter(x => x < NEW_E * 600).length >= 2 && On.ticks.list.filter(x => x >= keep1 + 2000).length >= 3, `(rows placed at once, then quiet: the age tick draws (${On.ticks.list.map(x => Math.round(x / 100) / 10)} s))`);
+  pass(`e: the files Inspector drawn once a picture (cut 6): its draws ${On.ticks.all} against ${Off.ticks.all} (the age tick's ${On.ticks.files} against ${Off.ticks.files}: none while pictures come and its rows keep their springs); the same at every picture and, quiet, at every frame; its motion the same at every frame; between pictures at most ${behind} ms behind; everything else the same at every frame`);
 }
 
 console.log(`\n${passed} sections passed`);
