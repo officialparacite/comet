@@ -564,11 +564,13 @@ pub(crate) struct Callers {
     /// its tombstones go: changes::TOMBS); counted in `cut`.
     pub lenient: bool,
     pub cut: usize,
+    /// Callers in the window answered whole, their changes no smaller.
+    pub bigger: usize,
 }
 
 impl Callers {
     pub(crate) fn new(unfold: &[&str], all: usize) -> Callers {
-        Callers { unfold: unfold.iter().map(|s| s.to_string()).collect(), run: None, held: Vec::new(), all, moments: 0, applied: 0, old: 0, most_set: 0, left: Default::default(), back: 0, lenient: false, cut: 0 }
+        Callers { unfold: unfold.iter().map(|s| s.to_string()).collect(), run: None, held: Vec::new(), all, moments: 0, applied: 0, old: 0, most_set: 0, left: Default::default(), back: 0, lenient: false, cut: 0, bigger: 0 }
     }
 
     /// Every caller at `now` (the engine's clock) on space `space`.
@@ -602,6 +604,28 @@ impl Callers {
                 self.old += 1;
                 continue;
             }
+            // In the window: changes, unless they wouldn't be the smaller
+            // answer: as many entries set and paths gone (since its picture,
+            // one that came and went since too) as the whole picture has
+            // entries (the review of E10b, its finding 1). Then whole.
+            let cur_n = cur.lists[0].len() + cur.lists[1].len();
+            if c.starts_with(r#"{"comet":1,"kind":"picture""#) {
+                let v = |json: &String| serde_json::from_str::<Value>(json).unwrap()["v"].as_u64().unwrap();
+                let set = cur.lists.iter().flat_map(|l| l.values()).filter(|j| v(j) > h.seq).count();
+                let mut gone = 0;
+                for l in 0..2 {
+                    let since: std::collections::BTreeSet<&String> = held[i..].iter().flat_map(|(x, _)| x.lists[l].keys()).collect();
+                    gone += since.iter().filter(|p| !cur.lists[l].contains_key(**p)).count();
+                }
+                assert!(set + gone >= cur_n, "in the window, answered whole with {set} set and {gone} gone for {cur_n} entries, after {} at {}", h.seq, cur.seq);
+                assert_eq!(whole(&c).lists, cur.lists);
+                self.bigger += 1;
+                continue;
+            }
+            let m = parse(&c);
+            let n = |key: &str, part: &str| m[key][part].as_array().map_or(0, Vec::len);
+            let (set, gone) = (n("files", "set") + n("outside", "set"), n("files", "gone") + n("outside", "gone"));
+            assert!(set + gone < cur_n, "changes with {set} set and {gone} gone for {cur_n} entries, after {} at {}", h.seq, cur.seq);
             self.most_set = self.most_set.max(applies(h, &c, &cur, &dig));
             if back == 1 || (i == oldest && self.moments.is_multiple_of(10)) {
                 let w = whole_line(e, space, &self.unfold, Some(h.seq));
@@ -765,7 +789,9 @@ fn e10_every_caller_of_the_reviews_40000_file_install_gets_the_whole_picture() {
             most = k;
         }
     }
-    assert!(c.applied > 500 && c.most_set >= 3_000 && c.left.len() >= 36_000, "{} applied, the biggest set {}, {} left", c.applied, c.most_set, c.left.len());
+    // (E10c: a caller whose changes would be no smaller, most of the 4,000
+    // sent new since its picture, gets the whole picture: `bigger`.)
+    assert!(c.applied + c.bigger > 500 && c.applied > 200 && c.most_set >= 3_000 && c.left.len() >= 36_000, "{} applied, {} whole, the biggest set {}, {} left", c.applied, c.bigger, c.most_set, c.left.len());
     let p = &c.held.last().unwrap().0;
     assert!(p.lists[0]["src/main.rs"].contains(r#""did":"write""#), "the agent's newest stays");
     eprintln!("install: {} applied, the biggest set {}; a series kept at most {} entries ({} tombstones), {} pictures, ~{} KB", c.applied, c.most_set, most.0, most.1, most.2, most.3 / 1024);
@@ -793,7 +819,9 @@ fn e10_every_caller_of_a_mass_delete_gets_the_whole_picture() {
         let mut c = Callers::new(&[], 10);
         drive(&mut s, ev, (1..=135).map(|k| T0 + k * 100), &mut [&mut c]);
         let last = &c.held.last().unwrap().0;
-        assert!(c.applied > 500 && c.left.len() >= 4_000 && last.lists[0].keys().all(|p| !p.starts_with("gen/f0")), "{keep}: {} applied, {} left", c.applied, c.left.len());
+        // (E10c: once the 5,000 left, a caller holding them gets the whole
+        // picture of the 41 or none, smaller than their `gone`: `bigger`.)
+        assert!(c.applied + c.bigger > 500 && c.bigger > 0 && c.left.len() >= 4_000 && last.lists[0].keys().all(|p| !p.starts_with("gen/f0")), "{keep}: {} applied, {} whole, {} left", c.applied, c.bigger, c.left.len());
     }
 }
 
@@ -908,7 +936,11 @@ fn e10_an_old_seq_gets_a_whole_picture_by_time_and_by_count() {
     // 600 a whole picture though under 60 s.
     use crate::event::{Node, What};
     use crate::rules_tests::T0;
-    let mut s = listed(&["src/a.rs", "src/b.rs"]);
+    // (E10c: 900 files no one touches beside them, so the changes, two
+    // reads and the files made and deleted since, stay the smaller answer.)
+    let mut files: Vec<String> = vec!["src/a.rs".into(), "src/b.rs".into()];
+    files.extend((0..900).map(|i| format!("lib/d{:02}/f{:02}.rs", i / 30, i % 30)));
+    let mut s = listed(&files.iter().map(String::as_str).collect::<Vec<_>>());
     let cat = family(&mut s, "cat");
     let read = |ms: i64, k: i64| (ms, cat.clone(), What::Open { path: format!("/w/p/src/{}.rs", if k % 2 == 0 { "a" } else { "b" }), write: false, node: Node::File });
     let mut c = Callers::new(&[], 50);
@@ -1340,4 +1372,113 @@ fn e10c_missed_events_count_a_new_seq() {
     assert_eq!(head(&h3, "missed"), 0);
     s.e.tick(24_000 * NS_PER_MS);
     assert_eq!(s.e.watched(0).unwrap().seq, h3.seq, "nothing new: no seq");
+}
+
+// ------------------------------------- E10c: the review of E10b, findings 1-4
+
+/// A picture of seq `seq` sending `files` and `outside` (each a path, or
+/// `path:N` for one whose sent form differs by its `last`, N), its other
+/// fields a real one's.
+fn made(seq: u64, files: &[&str], outside: &[&str]) -> crate::picture::Picture {
+    let mut s = listed(&["x"]);
+    let mut p = s.e.picture(0, 100 * NS_PER_MS, &[]).unwrap();
+    let entry = |f: &&str| {
+        let (path, last) = f.split_once(':').map_or((*f, None), |(p, n)| (p, Some(n.parse::<i64>().unwrap())));
+        crate::picture::Entry { path: path.into(), last, ..Default::default() }
+    };
+    p.seq = seq;
+    p.files = files.iter().map(entry).collect();
+    p.outside = outside.iter().map(entry).collect();
+    p
+}
+
+/// A series that registered these pictures (files, outside), seqs 1, 2, ...
+fn series_of(pictures: &[(&[&str], &[&str])]) -> crate::changes::Series {
+    let mut s = crate::changes::Series::new(Vec::new(), 0);
+    for (i, (f, o)) in pictures.iter().enumerate() {
+        s.register(made(i as u64 + 1, f, o), Vec::new(), i as u64, (1_000 + i as i64) * NS_PER_MS);
+    }
+    s
+}
+
+/// A changes answer's `set` paths and `gone` paths, files then outside.
+fn set_and_gone(line: &str) -> (Vec<String>, Vec<String>) {
+    let m = parse(line);
+    let paths = |part: &str| -> Vec<String> {
+        LISTS.iter().flat_map(|k| m[*k][part].as_array().unwrap().iter().map(|e| e.as_str().map_or_else(|| e["path"].as_str().unwrap().to_string(), str::to_string))).collect()
+    };
+    (paths("set"), paths("gone"))
+}
+
+#[test]
+fn e10c_changes_go_whole_exactly_when_they_would_be_no_smaller() {
+    // (The review of E10b, its finding 1.) The caller at picture 1 gets
+    // changes only while `set` and `gone` together are fewer than the
+    // whole picture's entries, counted in both lists, a path that came and
+    // went since in `gone` too: as many, a whole picture; one fewer,
+    // changes.
+    let now = 2_000 * NS_PER_MS;
+    // 2 set (x, y) + 3 gone (d, e, f) = 5 entries: whole.
+    let s = series_of(&[(&["a", "b", "c", "d", "e", "f"], &[]), (&["a", "b", "c", "x", "y"], &[])]);
+    assert_eq!(s.base(Some(1), now), None, "as many as the whole picture's entries");
+    assert_eq!(s.base(Some(2), now), Some(2), "the newest itself: nothing set or gone");
+    // 2 set + 2 gone = 4 of 5: changes.
+    let s = series_of(&[(&["a", "b", "c", "d", "e"], &[]), (&["a", "b", "c", "x", "y"], &[])]);
+    assert_eq!(s.base(Some(1), now), Some(1), "one fewer");
+    assert_eq!(set_and_gone(&s.line(Some(1), 1)), (vec!["x".into(), "y".into()], vec!["d".into(), "e".into()]));
+    // c changed in place counts in set: 2 set (c, x) + 2 gone (d, e) = 4 of 4.
+    let s = series_of(&[(&["a", "b", "c", "d", "e"], &[]), (&["a", "b", "c:1", "x"], &[])]);
+    assert_eq!(s.base(Some(1), now), None, "a changed entry is set");
+    // Outside counts too: 1 set (o2) + 2 gone (e, o1) = 3 of 4 entries, then of 3.
+    let s = series_of(&[(&["a", "b", "e"], &["o1"]), (&["a", "b"], &["o2", "o3:1"])]);
+    assert_eq!(s.base(Some(1), now), None, "2 set (o2, o3) and 2 gone (e, o1): 4 of 4");
+    let s = series_of(&[(&["a", "b", "e"], &["o1", "o3"]), (&["a", "b"], &["o2", "o3"])]);
+    assert_eq!(s.base(Some(1), now), Some(1), "1 set (o2) and 2 gone (e, o1): 3 of 4");
+    // z and w came and went since picture 1 (in gone, as the contract
+    // allows): 0 set + 2 gone = 2 of 2.
+    let s = series_of(&[(&["a", "b"], &[]), (&["a", "b", "z", "w"], &[]), (&["a", "b"], &[])]);
+    assert_eq!(s.base(Some(1), now), None, "came and went: in gone");
+    assert_eq!(s.base(Some(2), now), None, "2 gone of 2");
+    let s = series_of(&[(&["a", "b", "c"], &[]), (&["a", "b", "c", "z", "w"], &[]), (&["a", "b", "c"], &[])]);
+    assert_eq!(set_and_gone(&s.line(s.base(Some(1), now), 1)), (vec![], vec!["z".into(), "w".into()]), "2 gone of 3: changes");
+}
+
+#[test]
+fn e10c_after_a_quiet_spell_past_the_35_minute_window_a_caller_gets_the_whole_picture() {
+    // (The review of E10b, its finding 1.) cat read src/a.rs and 100
+    // outside files; a caller holds that picture. 61 s on, src/b.rs read:
+    // changes (b.rs set). Then 36 quiet minutes, the caller asking every
+    // 60 s as a monitor does: the next seq (src/c.rs read) finds the 100
+    // aged out of the 35-minute window, so its changes (100 gone, the reads
+    // aged out set) would outweigh the whole picture (src and its three
+    // files): whole (before: changes, 100 paths in gone). The caller of
+    // that picture gets changes again.
+    let mut s = listed(&["src/a.rs", "src/b.rs", "src/c.rs"]);
+    let cat = family(&mut s, "cat");
+    s.open(10, &cat, "/w/p/src/a.rs", false);
+    for i in 0..100 {
+        s.open(11 + i, &cat, &format!("/Users/o/data/f{i:03}"), false);
+    }
+    let h0 = whole(&s.changes(200, None));
+    assert!(h0.lists[1].len() >= 100, "{:?}", h0.lists[1].keys().take(3).collect::<Vec<_>>());
+    s.open(61_100, &cat, "/w/p/src/b.rs", false);
+    let c1 = s.changes(61_200, Some(h0.seq));
+    assert_eq!(set_and_gone(&c1), (vec!["src/b.rs".to_string()], vec![]), "61 s on");
+    let h1 = apply(&h0, &c1);
+    let mut t = 61_200;
+    while t < 61_200 + 36 * 60_000 {
+        t += 60_000;
+        let q = parse(&s.changes(t, Some(h1.seq)));
+        assert_eq!((q["kind"].as_str(), q["seq"].as_u64()), (Some("changes"), Some(h1.seq)), "quiet at {t} ms");
+    }
+    s.open(t + 10, &cat, "/w/p/src/c.rs", false);
+    let c2 = s.changes(t + 100, Some(h1.seq));
+    assert_eq!(parse(&c2)["kind"], "picture", "36 quiet minutes on: {} bytes", c2.len());
+    let h2 = whole(&c2);
+    assert!(h2.lists[1].is_empty() && h2.lists[0].len() <= 4, "{:?}", h2.lists);
+    assert_eq!(h2, s.whole_for(t + 100, Some(h1.seq)));
+    s.open(t + 200, &cat, "/w/p/src/a.rs", true);
+    let c3 = s.changes(t + 300, Some(h2.seq));
+    assert_eq!(set_and_gone(&c3), (vec!["src/a.rs".to_string()], vec![]));
+    assert_eq!(apply(&h2, &c3), s.whole_for(t + 300, Some(h2.seq)));
 }

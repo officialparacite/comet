@@ -19,7 +19,9 @@
 //! WINDOW_PICTURES at most. A base is a picture the series
 //! built, exactly: a caller whose `--unfold` list changed had none of them
 //! (unless another caller had its new list then: the counts and the digest
-//! then say so, and it asks a whole picture).
+//! then say so, and it asks a whole picture). A caller gets changes only
+//! when they're the smaller answer (fewer set and gone than the whole
+//! picture's entries).
 use crate::picture::{Picture, PlaceSrc};
 use crate::time::NS_PER_S;
 use serde_json::Value;
@@ -273,13 +275,29 @@ impl Series {
     }
 
     /// The picture a caller that has picture `after` (this record's) gets
-    /// changes from at `now`: `after` itself when this series built it and
-    /// it's in the window (the newest always), else none (a whole picture).
+    /// changes from at `now`: `after` itself when this series built it,
+    /// it's in the window (the newest always), and its changes are the
+    /// smaller answer: fewer entries set and paths gone together than the
+    /// whole picture has entries (after a quiet spell past the 35-minute
+    /// window the paths aged out would outweigh it: the review of E10b, its
+    /// finding 1); else none (a whole picture).
     pub fn base(&self, after: Option<u64>, now: i64) -> Option<u64> {
         let a = after?;
-        let newest = self.seq()?;
-        let &(seq, at) = self.built.get(self.built.partition_point(|b| b.0 < a))?;
-        (seq == a && (seq == newest || at >= now - WINDOW_NS)).then_some(a)
+        let b = self.newest.as_ref()?;
+        let &(seq, at) = self.built.get(self.built.partition_point(|x| x.0 < a))?;
+        if seq != a || (seq != b.seq && at < now - WINDOW_NS) {
+            return None;
+        }
+        let set = b.lists.iter().flatten().filter(|e| e.2 > a).count();
+        let gone: usize = (0..LISTS.len()).map(|l| self.gone(l, a).count()).sum();
+        (set + gone < b.lists[0].len() + b.lists[1].len()).then_some(a)
+    }
+
+    /// The paths of list `l` the newest picture doesn't send that left
+    /// since picture `a` (one that came and went since too), the last to
+    /// leave first, each once (at its last leaving).
+    fn gone(&self, l: usize, a: u64) -> impl Iterator<Item = &str> + '_ {
+        self.tombs.iter().rev().take_while(move |t| t.0 > a).filter(move |t| t.1 == l && self.tracks[l].get(&*t.2).is_some_and(|x| x.left == Some(t.0))).map(|t| &*t.2)
     }
 
     /// The answer line of its newest picture for a caller whose picture is
@@ -353,15 +371,7 @@ impl Series {
         s.push_str(r#"{"set":"#);
         entries(s, Some(a));
         s.push_str(r#","gone":["#);
-        let mut gone: Vec<&str> = Vec::new();
-        for (at, ll, path) in self.tombs.iter().rev() {
-            if *at <= a {
-                break;
-            }
-            if *ll == l && self.tracks[l].get(&**path).is_some_and(|t| t.left == Some(*at)) {
-                gone.push(path);
-            }
-        }
+        let gone: Vec<&str> = self.gone(l, a).collect();
         for (i, p) in gone.iter().rev().enumerate() {
             if i > 0 {
                 s.push(',');
