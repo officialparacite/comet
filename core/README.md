@@ -238,14 +238,23 @@ open at once).
   none) and changes are the smaller answer (fewer entries set and paths gone together than the
   whole picture has entries: after a quiet spell past the 35-minute window the paths aged out
   would outweigh it), it answers kind `changes`:
-  every field of a picture as it would be for that caller (its `places` since SEQ), but `files`
-  and `outside`, each `{"set": [ENTRY, ...], "gone": [PATH, ...]}` (`set`: every entry whose
-  sent form differs from what picture SEQ sent or that it didn't send, whole, in the picture's
-  order; `gone`: the paths picture SEQ sent that this one doesn't, and maybe some that came and
-  went since: no matter), and beside them `"after": SEQ`, `files_n` and `outside_n` (how many
-  entries the whole picture's lists hold) and `digest`: 8 lowercase hex digits, the XOR over
-  every entry of the whole picture's `files` and `outside` of FNV-1a 32-bit over the UTF-16
-  code units of `L:path\0v` (`L` is `f` or `o`, `v` in decimal). Otherwise (no `--after`, no
+  every field of a picture as it would be for that caller, but `files` and `outside`, each
+  `{"set": [ENTRY, ...], "gone": [PATH, ...]}`, and `procs`, `{"set": [ENTRY, ...], "gone":
+  [ID, ...]}` (`set`: every entry whose sent form differs from what picture SEQ sent or that it
+  didn't send, whole, in the picture's order; `gone`: the paths, or the procs' ids, picture SEQ
+  sent that this one doesn't, and maybe some that came and went since: no matter), and beside
+  them `"after": SEQ`, `files_n`, `outside_n` and `procs_n` (how many entries the whole
+  picture's lists hold) and `digest`: 8 lowercase hex digits, the XOR over every entry of the
+  whole picture's `files`, `outside` and `procs` of FNV-1a 32-bit over the UTF-16 code units of
+  `L:KEY\0v` (`L` is `f`, `o` or `p`, KEY the path or the proc's `id`, `v` in decimal). A proc's
+  sent form leaves out three fields that move without a change: `places` and `skipped` (what it
+  did since the caller's picture, so `set` also holds every proc with places since SEQ, whatever
+  its `v`) and `last30`'s move with time (each whole second its counts move one place toward the
+  start; a wall clock gone back a second or more gives every proc a new `v`). So a caller keeps
+  each proc not in `set` as it had it, but with `places` `[]`, `skipped` 0 and both `last30`
+  lists moved k places (k the whole seconds between the two pictures' `at`: the first k counts
+  go, k zeros come at the end), and orders its procs as a picture does: by `started`, then by
+  `id` in UTF-16 code units (JavaScript's `<`). Otherwise (no `--after`, no
   `--run` or another, a seq it never pictured or too old, a record begun again) a whole picture,
   kind `picture`. Every entry of both carries `"v": SEQ`, the seq its sent form last changed
   (the first picture with it as it is). A picture is built once for its seq (and `--unfold`
