@@ -454,7 +454,13 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
           list[list.length - 1] = q; core.headSeqs.push(q.seq);
           return q;
         };
-        const answer = (p, at) => changes && core.changes !== "ignore" ? ok(core.changesAnswer(o, sent, headMoved(p, at), at)) : ok(sent(p, at));
+        // ((M8) A real engine's recorded answers (answerOf(options, picture): its line for that ask, parsed), in place of the
+        // fake's own: tests/mod/merge-r2d.mjs section d.)
+        const answer = (p, at) => {
+          const x = typeof core.answerOf === "function" ? core.answerOf({ ...o, changes }, p) : null;
+          if (x) return ok(x);
+          return changes && core.changes !== "ignore" ? ok(core.changesAnswer(o, sent, headMoved(p, at), at)) : ok(sent(p, at));
+        };
         const sent = (p, at) => {
           const pic = unfolded(JSON.parse(JSON.stringify(p)), o.unfold);
           // ((R2F-c) As E9's engine sends it (e9Picture: a fold's own state only, the budget, files_left and outside_left),

@@ -90,6 +90,8 @@ LIST_SUITES["muts-p2.json"] = "p2.mjs"
 LIST_SUITES["muts-p3.json"] = "p3.mjs"
 # ((M7) The joins of round 2's speed and polish parts: tests/mod/merge-r2c.mjs.)
 LIST_SUITES["muts-merge-r2c.json"] = "merge-r2c.mjs"
+# ((M8) The joins of merge-r2d (E10c, SPEED-3 with MD, FIX, MOTION): tests/mod/merge-r2d.mjs.)
+LIST_SUITES["muts-merge-r2d.json"] = "merge-r2d.mjs"
 # ((FIX) Round 2's last fix pass: the fixed middle, step 2's kept rows, the hole, deleted names, rings, the hover list's
 # edges, the wheels as gestures, Whole Mac's name, M6b's missing checks: tests/mod/fix.mjs.)
 LIST_SUITES["muts-fix.json"] = "fix.mjs"

@@ -1,0 +1,14 @@
+[
+ ["comment-only (must survive): tree.js step 2's note", "tree.js", "the newest fill the rest of the cap.)", "the newest ones fill the rest of the cap.)"],
+ ["MR2D1 (a) step 2 folds the way to the space's row (FIX's spaceWay left out)", "tree.js", "const keep = new Set(kids.filter(k => k.sens || k.hold || spaceWay.has(k.a)));", "const keep = new Set(kids.filter(k => k.sens || k.hold));"],
+ ["MR2D2 (a) step 2 folds a folder holding a sensitive or alerted file", "tree.js", "const keep = new Set(kids.filter(k => k.sens || k.hold || spaceWay.has(k.a)));", "const keep = new Set(kids.filter(k => k.hold || spaceWay.has(k.a)));"],
+ ["MR2D3 (a) rowOf patched from any layout before (SPEED-3's staged-let-go bug)", "tree.js", "const patchOf = Boolean(IX && oldRow && B.rowOf instanceof Map && IX.lay === B.lid);", "const patchOf = Boolean(IX && oldRow && B.rowOf instanceof Map);"],
+ ["MR2D4 (a) the files rows from the delta miss the paths rowOf moved (a cap's +N more)", "files.js", "  for (const p of R.paths) want(p);", "  for (const p of R.paths) void p;"],
+ ["MR2D5 (b) a kept row keeps its old colour", "tree.js", "      Object.assign(r, f); r.inp = f.inp; r.out = f.out;", "      Object.assign(r, { ...f, color: r.color ?? f.color }); r.inp = f.inp; r.out = f.out;"],
+ ["MR2D6 (b) a kept row keeps its old place", "tree.js", "      Object.assign(r, f); r.inp = f.inp; r.out = f.out;", "      Object.assign(r, { ...f, y: r.y }); r.inp = f.inp; r.out = f.out;"],
+ ["MR2D7 (b) a kept row keeps its old fold", "tree.js", "      Object.assign(r, f); r.inp = f.inp; r.out = f.out;", "      Object.assign(r, { ...f, busy: r.busy }); r.inp = f.inp; r.out = f.out;"],
+ ["MR2D8 (b) rows jump to their new places (no spring on a row's top)", "treedraw.js", "  if (V.springs && !mo?.jump) el = el.spring(\"top\", ROW_SPRING);", "  if (false) el = el.spring(\"top\", ROW_SPRING);"],
+ ["MR2D9 (c) a picture taken at once copies the files cache (M7b's line alone)", "main.js", "if (!St.warm) this.filesCache = St.copy ? cacheCopy(this.filesCache ??= new FilesCache()) : (this.filesCache ??= new FilesCache());", "if (!St.warm) this.filesCache = cacheCopy(this.filesCache ??= new FilesCache());"],
+ ["MR2D10 (c) every files turn copies the cache again (SPEED-3's line alone: the warm turns' rows lost)", "main.js", "if (!St.warm) this.filesCache = St.copy ? cacheCopy(this.filesCache ??= new FilesCache()) : (this.filesCache ??= new FilesCache());", "this.filesCache = St.copy ? cacheCopy(this.filesCache ??= new FilesCache()) : (this.filesCache ??= new FilesCache());"],
+ ["MR2D11 (d, the real engine's answers: run on the Mac) the Book drops what left outside", "changes.js", "o = typeof f === \"string\" ? null : this.O.apply(a.outside);", "o = typeof f === \"string\" ? null : this.O.apply({ ...a.outside, gone: [] });"]
+]

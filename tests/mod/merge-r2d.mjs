@@ -18,7 +18,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import * as H from "./harness.mjs";
-import { changesSeries } from "./fakecore.mjs";
+import { changesSeries, digestOf } from "./fakecore.mjs";
 
 const { world, S, opv, text, loadMod, modFile } = H;
 const here = dirname(fileURLToPath(import.meta.url));
@@ -326,3 +326,138 @@ if (on("b")) {
   }
   pass(`b: rows SPEED-3 keeps (patched layouts, files rows from the delta) whose place, colour or fold changed glide, take the new colour and fold as MOTION draws them; new rows fade in at their places, going ones out in place: 0 faults, the same motion step for step as changes and whole`);
 }
+
+// ---- c. (M7b x SPEED-3, the files stage) a picture taken at once works on the files cache itself (SPEED-3: no copy of
+// ---- its rows' Map each picture); one taken in stages on one copy for all its turns, its warm turns too (M7b), the drawn
+// ---- cache never written through, the copy the monitor's at the commit ------------------------------------------------
+const bigPic = (seq, at, n = 1600, more = []) => {
+  const paths = Array.from({ length: n }, (_, i) => `src/m${Math.floor(i / 40)}/f${i}.rs`), files = [...dirsOf(paths), ...paths.map((p, i) => file(p, [["c1", "read", 1, T0 - 5000 + i]])), ...more];
+  return picB(seq, at, [proc("c1", "cargo", paths.slice(-30).map((p, i) => [p, "read", T0 - 5000 + n - 30 + i]), { hue: "#4fb3ff" })], files);
+};
+if (on("c")) {
+  main.forgetHistories?.();
+  const w = await world({ spaces: [SP], pics: [], history: 300, size: [1920, 1100], start: false, shared: { "comet.safety": false } });
+  w.core.home = HOME; w.core.tmp = TMP;
+  w.open();
+  const m = w.monitor();
+  // (Stages on turns of their own, a render between two: s2a.mjs's staged run.)
+  const seen = [];
+  const run0 = m.stageRun.bind(m);
+  m.stageRun = function (St, name, ...a) { const r = run0(St, name, ...a); if (name === "files") seen.push({ seq: St.pic?.seq, C: St.v?.filesCache, drawn: this.filesCache, warm: St.warm ?? 0, copy: Boolean(St.copy) }); return r; };
+  const commits = [];
+  const commit0 = m.stageCommit.bind(m);
+  let stagedOn = false;
+  m.stageCommit = function (St, cx) { const r = commit0(St, cx); commits.push({ seq: St.pic?.seq, C: this.filesCache, relay: Boolean(St.relay) }); if (stagedOn) this.workWas = 100; return r; };
+  const staged = on => { stagedOn = on; if (on) { m.workWas = 100; m.stageGap = async function (St) { await null; if (this.closed || this.gen !== St.gen) St.dead = true; else w.draw(); }; } else { m.workWas = 0; delete m.stageGap; } };
+  const until = async seq => { for (let i = 0; i < 4000 && m.seq !== seq; i++) await w.frame(1); assert.equal(m.seq, seq, `(picture ${seq} taken)`); for (let i = 0; i < 4; i++) await w.frame(5); };
+  // (A space's first big picture, staged: its files rows warmed over turns, one copy.)
+  staged(true);
+  w.core.push(bigPic(1, T0));
+  await until(1);
+  const s1 = seen.filter(x => x.seq === 1), objs = new Set(s1.map(x => x.C));
+  assert(s1.every(x => x.C && x.C !== x.drawn), "(each turn on the stage's copy, not the drawn cache)");
+  assert(s1.length >= 3 && s1.some(x => x.warm > 1) && s1.every(x => x.copy), `(the first big picture staged, its files rows warmed over turns: ${s1.length} files turns)`);
+  assert.equal(objs.size, 1, `one copy of the files cache for all ${s1.length} turns of the stage (${objs.size} made)`);
+  assert(m.filesCache === s1[0].C && commits.some(x => x.seq === 1 && x.C === s1[0].C), "the copy is the monitor's at the commit");
+  // (Its next picture staged: one copy again, the drawn cache's rows Map untouched until the commit.)
+  const drawn = m.filesCache, rows0 = drawn.rows;
+  w.core.push(bigPic(2, T0 + 400, 1600, [file("src/new.rs", [["c1", "new", 1, T0 + 380]])]));
+  await until(2);
+  const s2 = seen.filter(x => x.seq === 2);
+  assert(s2.length >= 1 && new Set(s2.map(x => x.C)).size === 1 && s2[0].C !== drawn && drawn.rows === rows0 && m.filesCache === s2[0].C, `a staged picture: one copy, the drawn cache untouched (${s2.length} turns; ${JSON.stringify([new Set(s2.map(x => x.C)).size, s2[0]?.C !== drawn, drawn.rows === rows0, m.filesCache === s2[0]?.C, s2[0]?.copy, commits.filter(x => x.seq === 2).length])})`);
+  // (The files stage's line itself on the monitor as it is, given a cache X: taken at once (St.copy false: take()) it
+  // works on X; staged, its first turn on a copy of X; a later (warm) turn on the copy it was given, no second one.)
+  staged(false);
+  const X = m.filesCache, turn = (copy, warm) => { const St = ST.stageOf(m.pic, { copy, gen: m.gen, base: m.now(), before: m.pic }); St.v.filesCache = X; if (warm) St.warm = warm; S.call(w.root, "event", cx => m.stageRun(St, "files", cx)); return St.v.filesCache; };
+  const once = turn(false), first = turn(true), later = turn(true, 1);
+  assert(once === X && X.rowsOwner === X, "a picture taken at once works on the cache itself (no copy of its rows' Map)");
+  assert(first !== X && first instanceof FR.FilesCache, "a staged picture's first files turn on a copy");
+  assert(later === X, "a later (warm) turn on the copy it was given: no second copy");
+  noErrors(w);
+  pass(`c: the files stage: a space's first big picture in stages warms its rows over ${s1.length} turns on one copy, the monitor's at the commit; a staged picture on one copy while the drawn cache stays untouched; taken at once, on the cache itself; a warm turn makes no second copy`);
+}
+
+// ---- d. the mod against the real engine: engine-e10c's comet-core replaying the mac scene --every 0.1 (M8's probe,
+// ---- /tmp/m8/probe), each seq's whole picture (next --after PREV) and its changes answer (next --after PREV --run RUN
+// ---- --changes) fed to the monitor through the fake's answerOf: every field renders read the same at every step, every
+// ---- changes answer checked out (counts and digest: no misfit), no whole ask after the first ---------------------------
+const own = v => JSON.stringify(v, function (k, x) {
+  if (typeof x === "function") return undefined;
+  if (x instanceof Map) return [...x].sort((a, b) => String(a[0]) < String(b[0]) ? -1 : 1);
+  if (x instanceof Set) return [...x].sort();
+  return x;
+});
+const rowOwn = r => Object.fromEntries(Object.entries(r).filter(([k, v]) => typeof v !== "function" && k !== "cut").map(([k, v]) => k === "members" && Array.isArray(v) ? [k, [...v].sort()] : [k, v]));
+const VIS = ["procs", "dim", "lit", "found", "folded", "held", "gray", "matches", "most", "packed", "decaying"];
+// (md.mjs section 3's: every field renders read, History's own order, the visible set's records' places.)
+function fields(m) {
+  const L = m.L, F = m.flow, hv = m.histView(), sp = m.histSpaces();
+  return {
+    seq: m.seq, run: m.run, state: m.state, base: m.base, got: m.got, pic: m.pic?.seq, T: m.T,
+    rows: (L?.rows ?? []).map(rowOwn), rowOf: L?.rowOf, root: L?.root?.key ?? null, how: L?.how,
+    spaces: (L?.spaces ?? []).map(x => [x.id, x.key, x.joined, x.row?.key ?? null]), geo: [L?.prism, L?.pillar, L?.tree, L?.w, L?.h],
+    comets: (L?.comets ?? []).map(c => [c.id, c.color, c.dim]), circles: (L?.circles ?? []).map(c => c.id),
+    cables: (F?.cables ?? []).map(c => [c.id, c.color, c.running, c.gen, c.up, c.ends, c.born, c.at]),
+    ripples: (F?.ripples ?? []).map(r => [r.key, r.chain, r.by, r.color, r.did, r.start, r.busy]), sparks: F?.sparks ?? null, waiting: F?.waiting ?? null,
+    hist: [hv.procs(sp), hv.files(sp)], histOrder: [...hv.by].map(([id, S]) => [id, [...S.files.keys()], [...S.procs.keys()]]),
+    counts: m.counts(), vis: Object.fromEntries(VIS.map(k => [k, m.filters.last?.[k] ?? null])),
+    places: [...(m.filters.health?.tv?.recs?.values() ?? [])].map(r => [r.p, r.k]).sort((a, b) => a[0] < b[0] ? -1 : 1),
+    hues: m.hues, bar: m.filters.bar(), D: m.describe(), F: m.filesDescribe(), safe: m.safe?.step ?? 0,
+  };
+}
+const noV = j => j.replace(/,"v":\d+/g, "");
+const REAL = process.env.COMET_M8_REAL ?? "/tmp/m8/real/mac-scene-e10c.jsonl";
+if (on("d")) {
+  if (!existsSync(REAL)) console.log(`SKIP: d (the real engine's answers, ${REAL}, aren't here: M8's probe makes them)`);
+  else {
+    // (A replay's record has no run (serve gives one when it starts): the mod asks --changes only of a picture with a run, so
+    // every line here is given the run 7, as serve's would carry one; the answers were worked out for that one record.)
+    const recs = readFileSync(REAL, "utf8").split("\n").filter(Boolean).map(l => JSON.parse(l)).map(r => { for (const k of ["whole", "changes", "first"]) if (r[k]) r[k].run ??= 7; return { ...r, run: r.run ?? 7 }; }), bySeq = new Map(recs.map((r, i) => [r.seq, { ...r, prev: i ? recs[i - 1].seq : null }]));
+    const sp0 = recs[0].whole.space, RS = herdrSpace(sp0.id, sp0.name, sp0.folder);
+    const run = async way => {
+      main.forgetHistories?.();
+      const w = await world({ spaces: [RS], pics: [], history: 300, size: [1920, 1100], start: false, shared: { "comet.safety": false } });
+      const asks = [], kinds = [];
+      w.core.answerOf = (o, p) => {
+        const r = bySeq.get(p.seq);
+        if (!r || o.space !== RS.id) return null;
+        asks.push([p.seq, o.after ?? null, o.changes, o.unfold.length]);
+        if (way === "whole") return r.whole;
+        // (Asked again at its own seq (a --wait 0 ask after a relayout): E10c answers the picture it built for that seq as
+        // changes against itself, nothing set or gone, its counts and digest.)
+        const self = () => { const c = r.changes, n = c.kind === "changes" ? [c.files_n, c.outside_n, c.digest] : [c.files.length, c.outside.length, digestOf(c.files, c.outside)];
+          const { files: _f, outside: _o, ...head } = c; return { ...head, kind: "changes", after: p.seq, files: { set: [], gone: [] }, outside: { set: [], gone: [] }, files_n: n[0], outside_n: n[1], digest: n[2] }; };
+        const a = o.after === undefined ? r.first ?? null : !o.changes ? null : Number(o.after) === r.prev ? r.changes : Number(o.after) === p.seq ? self() : null;
+        kinds.push(a ? a.kind : "unrecorded");
+        return a ?? r.whole;
+      };
+      w.open();
+      const m = w.monitor(), out = [];
+      m.histDrop();
+      let t = recs[0].at;
+      for (const r of recs) {
+        await w.frame(Math.max(0, r.at - t)); t = r.at;
+        w.core.push({ comet: 1, kind: "picture", seq: r.seq, ...(r.run == null ? {} : { run: r.run }), at: r.at, space: r.whole.space });
+        // (The next picture once the loop asks after this one: the engine's answer to it is the one recorded (a loop that
+        // came later, past two prints, would name an older seq: the probe recorded each seq's answer to the one before).)
+        for (let i = 0; i < 400 && !(m.seq === r.seq && w.core.waiting.some(x => !x.drop && !x.done)); i++) await w.frame(5);
+        assert.equal(m.seq, r.seq, `(${way}: seq ${r.seq} taken)`);
+        out.push(noV(own(fields(m))));
+      }
+      noErrors(w);
+      return { out, n: { ...m.changesN }, log: m.changesLog.map(x => `${x.kind}: ${x.why}`), asks, kinds };
+    };
+    const C = await run("changes"), Wh = await run("whole");
+    for (let i = 0; i < C.out.length; i++) if (C.out[i] !== Wh.out[i]) {
+      const a = JSON.parse(C.out[i]), b = JSON.parse(Wh.out[i]), diff = Object.keys(a).filter(k => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
+      assert.fail(`the real engine's seq ${recs[i].seq}: changes and whole pictures differ in ${diff} (${diff.slice(0, 1).map(k => `${JSON.stringify(a[k]).slice(0, 200)} vs ${JSON.stringify(b[k]).slice(0, 200)}`)})`);
+    }
+    const later = C.asks.filter(x => x[0] !== recs[0].seq), wholeAsks = later.filter(x => x[1] === null).length, unrec = C.kinds.filter(k => k === "unrecorded").length;
+    assert(C.n.misfit === 0 && C.n.refused === 0 && wholeAsks === 0 && unrec === 0 && later.every(x => x[2] && x[3] === 0), `every changes answer checked out, no whole ask after the first (${JSON.stringify(C.n)}; ${wholeAsks} whole asks, ${unrec} unrecorded; ${C.log.join(" | ")})`);
+    const wholeAnswers = C.kinds.slice(1).filter(k => k === "picture").length;
+    console.log(`d: ${recs.length} seqs; the changes caller's answers: ${C.kinds.length - 1 - wholeAnswers} changes, ${wholeAnswers} whole (E10c: changes no smaller)`);
+    pass(`d: the real engine (engine-e10c) replaying the mac scene every 0.1 s, ${recs.length} seqs fed as changes and as whole pictures: every field renders read the same at every step, ${C.n.changes} changes answers all checked out, no whole ask after the first (${wholeAnswers} answered whole by the engine)`);
+  }
+}
+
+console.log(`\n${passed} sections passed`);
