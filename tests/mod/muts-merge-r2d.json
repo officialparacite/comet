@@ -5,7 +5,7 @@
  ["MR2D3 (a) rowOf patched from any layout before (SPEED-3's staged-let-go bug)", "tree.js", "const patchOf = Boolean(IX && oldRow && B.rowOf instanceof Map && IX.lay === B.lid);", "const patchOf = Boolean(IX && oldRow && B.rowOf instanceof Map);"],
  ["MR2D4 (a) the files rows from the delta miss the paths rowOf moved (a cap's +N more)", "files.js", "  for (const p of R.paths) want(p);", "  for (const p of R.paths) void p;"],
  ["MR2D5 (b) a kept row keeps its old colour", "tree.js", "      Object.assign(r, f); r.inp = f.inp; r.out = f.out;", "      Object.assign(r, { ...f, color: r.color ?? f.color }); r.inp = f.inp; r.out = f.out;"],
- ["MR2D6 (b) a kept row keeps its old place", "tree.js", "      Object.assign(r, f); r.inp = f.inp; r.out = f.out;", "      Object.assign(r, { ...f, y: r.y }); r.inp = f.inp; r.out = f.out;"],
+ ["MR2D6 (b) the list's places not made again for a new layout (kept rows left where they were)", "list.js", "    if (this.pL !== L || this.pk !== k || !this.P) {", "    if (this.pk !== k || !this.P) {"],
  ["MR2D7 (b) a kept row keeps its old fold", "tree.js", "      Object.assign(r, f); r.inp = f.inp; r.out = f.out;", "      Object.assign(r, { ...f, busy: r.busy }); r.inp = f.inp; r.out = f.out;"],
  ["MR2D8 (b) rows jump to their new places (no spring on a row's top)", "treedraw.js", "  if (V.springs && !mo?.jump) el = el.spring(\"top\", ROW_SPRING);", "  if (false) el = el.spring(\"top\", ROW_SPRING);"],
  ["MR2D9 (c) a picture taken at once copies the files cache (M7b's line alone)", "main.js", "if (!St.warm) this.filesCache = St.copy ? cacheCopy(this.filesCache ??= new FilesCache()) : (this.filesCache ??= new FilesCache());", "if (!St.warm) this.filesCache = cacheCopy(this.filesCache ??= new FilesCache());"],

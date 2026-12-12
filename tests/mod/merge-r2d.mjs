@@ -140,6 +140,9 @@ if (on("a")) {
       const V = TV.treeVisible(pic, { ...FILTERS(pic.at), health: Hh }), log = TV.logOf(pic);
       for (const now of R() < 0.25 ? [pic.at, pic.at + 600, pic.at + 9800] : [pic.at]) {
         const x = { now, rowlife: 10, foldto: 1, cap: 5, width: 1200 }, staged = R() < 0.3;
+        // (A staged picture's tree laid out from a copy of the layout before and let go now and then (stage.js: begun
+        // again after a relayout): the same picture laid out again from that layout: SPEED-3's rowOf rule.)
+        if (bq && R() < 0.2) TR.treeLayout(pic, { ...x, before: ST.beforeOf(bq), visible: V, log });
         const q = TR.treeLayout(pic, { ...x, before: staged && bq ? ST.beforeOf(bq) : bq, visible: V, log }), w = TR.treeLayout(pic, { ...x, before: bw, visible: { ...V, held: new Set(["\u0000none"]) } });
         const where = `seed ${seed}${changes ? " (changes)" : ""}, picture ${pic.seq} at +${now - pic.at} ms`;
         assert(q.ix && !w.ix, "(the index, then the whole path)");
