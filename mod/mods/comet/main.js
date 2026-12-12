@@ -3440,7 +3440,8 @@ export class Monitor {
     const byId = new Map((pic?.procs ?? []).map(p => [p.id, p]));
     // ((H2) The unseen alerts: kept below the line until seen, through a clear too.)
     const alerts = new Set(unseenAlerts(pic ?? {}).map(a => a?.path).filter(p => typeof p === "string"));
-    return { keep: this.histSecs(), life: this.histLife(), color: id => { const pr = byId.get(id); return pr?.hue ?? null; }, skip: pr => wrapperOf(pr), alive, alerts };
+    // ((CRASH2, the review's L9) SHOWN: the spaces the view shows, whose entries History's caps let go last.)
+    return { keep: this.histSecs(), life: this.histLife(), color: id => { const pr = byId.get(id); return pr?.hue ?? null; }, skip: pr => wrapperOf(pr), alive, alerts, shown: this.histSpaces() };
   }
   // A picture of the space shown, taken (take): what ended or ran out moves below the line, kept per space.
   histTake(pic, now) {

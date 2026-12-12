@@ -17,6 +17,11 @@ export const HISTORY_STEPS = [0, 10, 30, 60, 120, 300, 600, 1800], HISTORY_DEFAU
 // window shares (a layout and a pane over 3 busy spaces). A process past 600 files keeps its newest 600 (alerts first)
 // and counts the rest, so its words and counts read as before; in a long busy build the oldest rows go sooner.)
 export const HIST_PATHS = 600, HIST_PROCS = 1000, HIST_FILES = 2000, HIST_TOTAL = 6000;
+// ((CRASH2, the lead's call on the review's L10) Past its newest HIST_PATHS, a process keeps the paths alone (no file
+// objects) of its next files up to HIST_REACH in all, so pointing reaches as many of a big process's files as f135b06
+// did (its 2,000 file objects): a file on the tree lights the history process (touchers), the process its files. Each
+// counts half a path toward HIST_TOTAL (pathsOf).)
+export const HIST_REACH = 2000;
 // The kinds a row shows, left to right (files.js FILES_KINDS).
 export const HIST_KINDS = ["read", "write", "new", "gone"];
 
@@ -79,7 +84,7 @@ export function filesAt(pr, byPath, when, life) {
     for (let j = 0; j < n; j++) order[j] = j;
     order.sort((a, b) => (Number(Boolean(es[b]?.sensitive)) - Number(Boolean(es[a]?.sensitive))) || (ats[b] - ats[a]) || a - b);
   }
-  const keep = Math.min(n, HIST_PATHS), out = new Array(keep);
+  const keep = Math.min(n, HIST_PATHS), out = new Array(keep), reach = Math.min(n, HIST_REACH);
   for (let q = 0; q < keep; q++) {
     const j = order[q], f = list[pick[j]], path = f[0], e = es[j], who = Array.isArray(e?.who) ? e.who : null;
     let at = ats[j], r = 0, wr = 0, nw = 0, mine = false;
@@ -104,16 +109,24 @@ export function filesAt(pr, byPath, when, life) {
     }
     out[q] = { path, kinds, at: at > -Infinity ? at : null, sens: Boolean(e?.sensitive) };
   }
-  return { files: out, more: n - keep };
+  // ((CRASH2) The next ones' paths alone, in the same order, up to HIST_REACH in all.)
+  let paths = null;
+  if (reach > keep) { paths = new Array(reach - keep); for (let q = keep; q < reach; q++) paths[q - keep] = list[pick[order[q]]][0]; }
+  return { files: out, more: n - keep, paths };
 }
 // A process's words: its name and count, its command line (the hint bar's), when it started.
 const procBits = pr => ({ id: pr.id, name: String(pr.name ?? ""), count: Math.max(1, Number(pr.count) || 1), started: Number.isFinite(pr.started) ? pr.started : null,
   cmd: Array.isArray(pr.argv) && pr.argv.length ? pr.argv.map(String).join(" ") : String(pr.name ?? "") });
 /** A history process: PR ended at END (ms), its files then (filesAt), its colour from COLOR(id) (main.js: its hue). */
 export function procEntry(pr, end, byPath, life, color) {
-  const { files, more } = filesAt(pr, byPath, end, life);
-  return { ...procBits(pr), ended: end, files, more, color: typeof color === "function" ? color(pr.id) ?? null : null };
+  const { files, more, paths } = filesAt(pr, byPath, end, life);
+  const h = { ...procBits(pr), ended: end, files, more, color: typeof color === "function" ? color(pr.id) ?? null : null };
+  if (paths !== null) h.paths = paths;
+  return h;
 }
+// ((CRASH2) A history process's paths toward HIST_TOTAL: its files, and its paths past them (HIST_REACH) at half (a string
+// each, no file object).)
+const pathsOf = h => h.files.length + Math.ceil((h.paths?.length ?? 0) / 2);
 /** A history file: entry E last touched at LAST, its row's life out at MOVED; who touched it ([{id, k, n, at, name}],
  * oldest first), its kinds, its last toucher's colour (COLOR(id)), NAMES(id): a process's name. */
 export function fileEntry(e, last, moved, color, names) {
@@ -135,7 +148,7 @@ export function fileEntry(e, last, moved, color, names) {
   return { path: e.path, last, moved, kinds: kindsList(n).map(x => ({ ...x, c: col(kb[x.k]?.id) })), who, by, sens: Boolean(e.sensitive), color: col(by) };
 }
 
-const newSpace = () => ({ procs: new Map(), files: new Map(), live: new Map(), names: new Map(), cleared: -Infinity, by: null, ix: null, loF: Infinity, loP: Infinity, xs: null });
+const newSpace = () => ({ procs: new Map(), files: new Map(), live: new Map(), names: new Map(), cleared: -Infinity, by: null, ix: null, loF: Infinity, loP: Infinity, xs: null, dropped: { procs: 0, files: 0 } });
 
 // ((SPEED-2b) The entries index of a space's history, kept from take to take (S.ix): a record per path of the picture
 // taken last ({p, e, last, ok, pend, alv, g}: its entry, its last touch, whether it's a touched file the history keeps,
@@ -382,6 +395,19 @@ function whoCount(W, pr) {
 }
 // (A history file set: the lowest row-life end of the space's files (an unseen alert's too: looked at, kept), for prune.)
 const fileSet = (S, p, h) => { S.files.set(p, h); if (h.moved < S.loF) S.loF = h.moved; };
+// ((CRASH2, the review's M3) A space's process names (fileEntry's `who` names), past NAMES_MOST: only those something can
+// still name kept: the picture's processes and its entries' touchers (a file moving below the line later is one of its
+// entries, its touchers among them, or a newer touch, whose process the picture lists then), the running ones, the history
+// processes and the history files' touchers. fd83063 kept every process id a space ever showed, for the view's life.)
+export const NAMES_MOST = 4 * HIST_PROCS;
+function pruneNames(S, pic) {
+  const keep = new Set(S.live.keys());
+  for (const id of S.procs.keys()) keep.add(id);
+  for (const pr of Array.isArray(pic.procs) ? pic.procs : []) if (pr && typeof pr.id === "string") keep.add(pr.id);
+  for (const l of [pic.files, pic.outside]) if (Array.isArray(l)) for (const e of l) if (Array.isArray(e?.who)) for (const w of e.who) if (Array.isArray(w) && typeof w[0] === "string") keep.add(w[0]);
+  for (const h of S.files.values()) for (const w of h.who ?? []) if (typeof w?.id === "string") keep.add(w.id);
+  for (const id of S.names.keys()) if (!keep.has(id)) S.names.delete(id);
+}
 // ((SPEED-3) History.rows' order: the newest (T) first, then by id or path. Herdr's engine calls a sort's comparator slowly
 // (2,000 rows: ~1.6 ms): sorted natively by number keys (the age from the newest, then the place in OUT), then each run of
 // rows of one time by the comparator; the comparator alone when a time isn't a whole number, the ages are too far apart for
@@ -395,7 +421,7 @@ const ROWS_CMP = t => (a, b) => t(b) - t(a) || (String(a.id ?? a.path) < String(
 // set or let go (a process with up to 2,000 files): tens of MB in the one VM every mod of Herdr's window shares.)
 const PATCH_MOST = 160, JOURNAL_KEEP = 4 * PATCH_MOST, JOURNAL_WEIGHT = HIST_TOTAL;
 // (What a journal entry's history entry holds: itself, its files and its touchers.)
-const weightOf = h => h === undefined || h === null ? 0 : 1 + (Array.isArray(h.files) ? h.files.length : 0) + (Array.isArray(h.who) ? h.who.length : 0);
+const weightOf = h => h === undefined || h === null ? 0 : 1 + (Array.isArray(h.files) ? h.files.length : 0) + (Array.isArray(h.paths) ? h.paths.length : 0) + (Array.isArray(h.who) ? h.who.length : 0);
 // ((CRASH) A running process's own files' entries in the picture it was last seen in: all procEntry reads of that picture
 // when the process leaves the pictures without an end. f135b06 kept the whole picture (up to ~870 KB of JSON) per space.)
 function liveFiles(pr, byPath) {
@@ -542,7 +568,7 @@ export class History {
   take(space, pic, now, o = {}) {
     if (space == null || !pic) return false;
     const keep = Math.max(0, Number(o.keep ?? HISTORY_DEFAULT)) * 1000, life = rowLifeOf(o.life) * 1000, S = this.space(space);
-    if (!keep) { const had = S.procs.size + S.files.size; if (had) this.jotAll(); S.procs.clear(); S.files.clear(); S.live.clear(); S.by = null; S.ix = null; S.who = null; S.xs = null; S.loF = S.loP = Infinity; if (had) this.rev++; return had > 0; }
+    if (!keep) { const had = S.procs.size + S.files.size; if (had) this.jotAll(); S.procs.clear(); S.files.clear(); S.live.clear(); S.by = null; S.ix = null; S.who = null; S.xs = null; S.dropped = { procs: 0, files: 0 }; S.loF = S.loP = Infinity; if (had) this.rev++; return had > 0; }
     let changed = false, cand, byPath, W;
     // ((CRASH2) A background space's picture from the space's one poll (main.js bgLoop): its index shared by every view
     // that takes the picture (O.index, fed once an answer, O.n), this view's own let go; the feed's candidates when this
@@ -614,14 +640,15 @@ export class History {
     }
     // (An alert seen since: kept by the time rule alone from now on.)
     if (o.alerts) for (const h of S.files.values()) if (h.alert && !o.alerts.has(h.path)) { h.alert = false; changed = true; }
-    if (this.prune(now, keep)) changed = true;
+    if (this.prune(now, keep, o.shown instanceof Set ? o.shown : Array.isArray(o.shown) ? new Set(o.shown) : null)) changed = true;
+    if (S.names.size > (S.namesMost ?? NAMES_MOST)) { pruneNames(S, pic); S.namesMost = Math.max(NAMES_MOST, 2 * S.names.size); }
     if (changed) { S.by = null; this.rev++; }
     return changed;
   }
   /** Everything older than KEEP ms dropped, then the caps (the oldest first). Whether anything went. ((SPEED-2b) A space's
    * processes and files looked through only when the oldest of them (loP, loF: never later than it) can have aged out;
    * what a cap let go is looked at again by the next take (full), as every take looked at every entry.) */
-  prune(now, keep) {
+  prune(now, keep, shown = null) {
     let gone = false, total = 0;
     for (const [sid, S] of this.by) {
       if (now - S.loP >= keep) {
@@ -635,19 +662,39 @@ export class History {
         S.loF = lo;
       }
       for (const [m, cap, t, w] of [[S.procs, HIST_PROCS, h => h.ended, "procs"], [S.files, HIST_FILES, h => h.moved, "files"]]) if (m.size > cap) {
-        for (const [k, h] of [...m].sort((a, b) => t(a[1]) - t(b[1])).slice(0, m.size - cap)) { this.jot(sid, w, h, undefined); m.delete(k); }
+        for (const [k, h] of [...m].sort((a, b) => t(a[1]) - t(b[1])).slice(0, m.size - cap)) { this.jot(sid, w, h, undefined); m.delete(k); S.dropped[w]++; }
         if (S.ix) S.ix.full = true;
         S.xs = null;
         gone = true;
       }
-      for (const h of S.procs.values()) total += h.files.length;
+      for (const h of S.procs.values()) total += pathsOf(h);
       total += S.files.size;
     }
     if (total > HIST_TOTAL) {
-      const all = [];
-      for (const [sid, S] of this.by) { if (S.ix) S.ix.full = true; S.xs = null; for (const [k, h] of S.procs) all.push([h.ended, S.procs, k, h.files.length, sid, "procs", h]); for (const [k, h] of S.files) all.push([h.moved, S.files, k, 1, sid, "files", h]); }
-      all.sort((a, b) => a[0] - b[0]);
-      for (const [, m, k, n, sid, w, h] of all) { if (total <= HIST_TOTAL) break; this.jot(sid, w, h, undefined); m.delete(k); total -= n; }
+      // ((CRASH2, the lead's call on the review's L9) Past the view's paths in all, the background spaces' entries go first
+      // (the spaces the view shows, SHOWN, last), and each space keeps its own share: the one holding the most loses its
+      // oldest first, so a busy tab's build never empties the shown space's rows or a quiet tab's. What the caps let go is
+      // counted per space (dropped: the "+N older let go" line). fd83063 let the oldest of every space go first.)
+      const per = [];
+      for (const [sid, S] of this.by) {
+        if (S.ix) S.ix.full = true;
+        S.xs = null;
+        const list = [];
+        for (const [k, h] of S.procs) list.push([h.ended, S.procs, k, pathsOf(h), "procs", h]);
+        for (const [k, h] of S.files) list.push([h.moved, S.files, k, 1, "files", h]);
+        if (!list.length) continue;
+        list.sort((a, b) => a[0] - b[0]);
+        let n = 0;
+        for (const x of list) n += x[3];
+        per.push({ sid, S, list, i: 0, n, shown: Boolean(shown?.has?.(sid)) });
+      }
+      while (total > HIST_TOTAL) {
+        let q = null;
+        for (const x of per) if (x.i < x.list.length && (q === null || (x.shown !== q.shown ? !x.shown : x.n > q.n))) q = x;
+        if (q === null) break;
+        const [, m, k, n, w, h] = q.list[q.i++];
+        this.jot(q.sid, w, h, undefined); m.delete(k); total -= n; q.n -= n; q.S.dropped[w]++;
+      }
       gone = true;
     }
     if (gone) for (const S of this.by.values()) S.by = null;
@@ -676,6 +723,9 @@ export class History {
     if (this.jr.length > 64) this.trimJournal();
     return sorted;
   }
+  /** ((CRASH2) What History's caps let go of SPACES' entries since each one's last clear ({procs, files}), for the "+N
+   * older let go" line, per space. */
+  dropped(spaces) { const d = { procs: 0, files: 0 }; for (const s of spaces ?? []) { const x = this.by.get(s)?.dropped; if (x) { d.procs += x.procs; d.files += x.files; } } return d; }
   /** History process ID (in SPACES), null: none. */
   proc(id, spaces) { for (const s of spaces ?? []) { const h = this.by.get(s)?.procs.get(id); if (h) return h; } return null; }
   /** History file PATH (in SPACES), null: none. */
@@ -686,7 +736,11 @@ export class History {
     for (const s of spaces ?? []) {
       const S = this.by.get(s);
       if (!S) continue;
-      if (!S.by) { S.by = new Map(); for (const h of S.procs.values()) for (const f of h.files) { const l = S.by.get(f.path); if (l) l.push(h.id); else S.by.set(f.path, [h.id]); } }
+      if (!S.by) {
+        S.by = new Map();
+        const add = (p, id) => { const l = S.by.get(p); if (l) l.push(id); else S.by.set(p, [id]); };
+        for (const h of S.procs.values()) { for (const f of h.files) add(f.path, h.id); for (const p of h.paths ?? []) add(p, h.id); }
+      }
       out.push(...(S.by.get(path) ?? []));
     }
     return out;
@@ -696,7 +750,7 @@ export class History {
     let had = 0;
     // (An unseen alert stays: listed below the line, counted by ⚠, until seen.)
     this.jotAll();
-    for (const s of spaces ?? []) { const S = this.space(s); had += S.procs.size + S.files.size; S.procs.clear(); for (const [p, h] of S.files) if (!h.alert) S.files.delete(p); S.by = null; S.cleared = now; }
+    for (const s of spaces ?? []) { const S = this.space(s); had += S.procs.size + S.files.size; S.procs.clear(); for (const [p, h] of S.files) if (!h.alert) S.files.delete(p); S.by = null; S.cleared = now; S.dropped = { procs: 0, files: 0 }; }
     this.rev++;
     return had > 0;
   }

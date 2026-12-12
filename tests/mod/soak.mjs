@@ -19,6 +19,11 @@
 //  10. two views of one space parse each background picture once: one poll per space for every view (one ask, one
 //      answer, one History index fed once a picture), the same History rows in both; a view closing hands the poll on,
 //      the last one leaving lets go of it, a deploy of everything the build before held;
+// and the review of fd83063 (semantic-review/2026-12-13-pr-comet-crash-fix.md), each failing on fd83063:
+//  13. History's process names stay bounded over 60,000 short processes (M3);
+//  14. a busy background tab doesn't empty the shown space's History or a quiet tab's, what the caps let go counted
+//      per space (L9);
+//  15. pointing reaches a big process's files as far as f135b06 did (L10).
 // Each of 1-8 fails on f135b06 (COMET_MOD=<f135b06's mod/mods/comet>).
 //   node tests/mod/soak.mjs        (SOAK_MIN=<simulated minutes> for section 1: 20)
 process.env.TZ = "UTC";
@@ -395,6 +400,8 @@ if (on(10)) {
   const want = { procs: own.procs(["sp2"]).map(h => `${h.id}:${h.files.map(f => f.path)}:${h.more ?? 0}`), files: own.files(["sp2"]).map(h => `${h.path}:${h.kinds.map(x => `${x.k}${x.n}`)}`) };
   assert(want.procs.length >= K - 1, `(the makes below the line: ${want.procs.length})`);
   assert.deepEqual(rows(m1), want, "the first view's history of beta is what a History of its own makes");
+  // ((CRASH2, the review's L9) Each view tells History which spaces it shows: their entries are let go last.)
+  assert.deepEqual(m1.histOpts(picB(1), null).shown, m1.histSpaces(), "the view tells History the spaces it shows");
   assert.deepEqual(rows(m2), want, "the second view's too");
   // (The view whose ask the other waits on closes (Herdr drops its pending exec): the other asks on, alone.)
   const asker = [...P.asks.values()][0]?.by, [goV, goB, stayM, stayB] = asker === b1 ? [w.root, b1, m2, b2] : [v2, b2, m1, b1];
@@ -418,6 +425,59 @@ if (on(10)) {
   const A2 = await build(2);
   assert(bA.stop && bB.stop && A1.pollsNow().size === 0 && globalThis["comet.polls"] === A2.pollsNow() && A2.pollsNow().size === 0, "the next build to load lets go of the build before's polls (their loops end, their indexes go)");
   pass(`(CRASH2) two views of one space parse each background picture once: one poll of it for both (${K} pictures asked ${asked} times, its History index fed ${fed} times), the same History rows in both as a History of their own makes (a view missing pictures or clearing too, at the caps); the view whose ask is waited on closing hands the poll on, the last one leaving lets go of it and its index, a deploy of every poll the build before held`);
+}
+
+// ---- 13. (CRASH2, the review's M3) History's process names stay bounded ---------------------------------------------
+if (on(13)) {
+  const { History } = HM, H = new History(), opts = { keep: 300, life: 10, alive: () => true }, N = 60000;
+  let most = 0;
+  for (let i = 0; i < N; i++) {
+    const now = T0 + i * 500, id = `cc1-${i}@7`, path = `obj/f${i % 50}.o`;
+    H.take("sp", { seq: i + 1, at: now, space: { id: "sp" }, outside: [], alerts: [], files: [{ path, did: "write", last: now, who: [[id, "write", 1, now]] }],
+      procs: [{ id, name: "cc1", running: false, started: now - 100, ended: now, files: [[path, 1, now]], count: 1 }] }, now, opts);
+    most = Math.max(most, H.by.get("sp").names.size);
+  }
+  const S0 = H.by.get("sp"), bound = HM.NAMES_MOST ?? 4000;
+  assert(most <= bound + 1, `a space's process names stay bounded: at most ${most} over ${N} short processes (fd83063: ${N}, one per id ever seen)`);
+  assert(S0.procs.size > 0 && [...S0.procs.keys()].every(id => S0.names.get(id) === "cc1"), "the history processes keep their names");
+  pass(`(CRASH2) History's process names stay bounded over ${N} short processes (at most ${most}; pruned past ${bound} to what something still names)`);
+}
+
+// ---- 14. (CRASH2, the lead's call on the review's L9) a busy background tab doesn't empty another space's History ----
+if (on(14)) {
+  const { History } = HM, H = new History(), opts = { keep: 1800, life: 10, alive: () => false, shown: ["here"] };
+  // (The shown space: 40 files touched once at the start, quiet since; a quiet background tab: 30.)
+  const quiet = (id, n, now) => ({ seq: 1, at: now, space: { id }, outside: [], alerts: [], procs: [], files: Array.from({ length: n }, (_, k) => ({ path: `src/${id}${k}.rs`, did: "write", last: T0 + k, who: [] })) });
+  for (const now of [T0 + 100, T0 + 20000]) { H.take("here", quiet("here", 40, now), now, opts); H.take("calm", quiet("calm", 30, now), now, opts); }
+  const before = [H.by.get("here").files.size, H.by.get("calm").files.size];
+  // (A background tab's build: a 1,500-file process ending every 2 s for 5 minutes.)
+  for (let sec = 20; sec <= 320; sec += 2) {
+    const now = T0 + sec * 1000, n = sec / 2, id = `rustc-${n}@9`, own = [], files = [];
+    for (let k = 0; k < 1500; k++) { const path = `target/n${n}-f${k}.rmeta`; own.push([path, 1, now - 500]); files.push({ path, did: "write", last: now - 500, who: [[id, "write", 1, now - 500]] }); }
+    H.take("bg", { seq: n, at: now, space: { id: "bg" }, outside: [], alerts: [], files, procs: [{ id, name: "rustc", running: false, started: now - 1500, ended: now - 500, files: own, count: 1 }] }, now, opts);
+  }
+  const after = [H.by.get("here").files.size, H.by.get("calm").files.size], d = H.dropped?.(["bg"]), dh = H.dropped?.(["here"]), bgKept = H.by.get("bg").procs.size;
+  assert(before[0] === 40 && after[0] === 40 && after[1] === 30, `the shown space's History (40 -> ${after[0]}) and a quiet tab's (30 -> ${after[1]}) kept through a busy tab's build (fd83063: 40 -> 0)`);
+  assert(H.by.get("bg").procs.size > 0 && d && d.procs + d.files > 0 && dh.procs + dh.files === 0, `what the caps let go counted per space (the busy tab ${JSON.stringify(d)}, the shown one ${JSON.stringify(dh)})`);
+  H.clear(["bg"], T0 + 330000);
+  assert.deepEqual(H.dropped(["bg"]), { procs: 0, files: 0 }, "a clear starts the count again");
+  pass(`(CRASH2) a busy background tab's build doesn't empty the shown space's History or a quiet tab's (40 and 30 kept; the busy tab keeps ${bgKept} processes); what the caps let go is counted per space (${d.procs} processes, ${d.files} files)`);
+}
+
+// ---- 15. (CRASH2, the lead's call on the review's L10) pointing reaches a big process's files as f135b06 did --------
+if (on(15)) {
+  const { History } = HM, H = new History(), opts = { keep: 300, life: 10, alive: () => true };
+  const p0 = buildPic(0), p1 = buildPic(2);
+  H.take("sp", p0, p0.at, opts); H.take("sp", p1, p1.at, opts);
+  const h = H.proc("rustc-0@1", ["sp"]);
+  assert(h && h.files.length === HM.HIST_PATHS && h.files.length + (h.more ?? 0) === FILES, `(rustc-0 below the line: ${h?.files.length} + ${h?.more})`);
+  const all = buildPic(0).procs.find(p => p.id === "rustc-0@1").files.map(f => f[0]), named = new Set([...h.files.map(f => f.path), ...(h.paths ?? [])]);
+  const reach = Math.min(FILES, HM.HIST_REACH ?? 2000), old = all.filter(p => !h.files.some(f => f.path === p));
+  assert(named.size === reach && old.slice(0, reach - HM.HIST_PATHS).every(p => H.touchers(p, ["sp"]).includes("rustc-0@1")), `a file past its newest ${HM.HIST_PATHS} on the tree still lights the history process (${named.size} of its ${FILES} files reach it; fd83063: ${HM.HIST_PATHS})`);
+  const P = await import(modFile("point")), L = { rows: [], rowOf: new Map(), row: new Map() }, T = { L, pic: null, by: new Map(), of: new Map(), sens: new Set(), at: new Map(), own: new Map() };
+  const lit = P.linked(L, null, { kind: "proc", ref: "rustc-0@1" }, T, { proc: id => H.proc(id, ["sp"]), file: () => null, touchers: () => [] }).paths;
+  assert(lit.size === reach, `the history process lights ${lit.size} of its files (fd83063: ${HM.HIST_PATHS})`);
+  pass(`(CRASH2) pointing reaches a big process's files as far as f135b06 did: its newest ${HM.HIST_PATHS} as files, the rest to ${reach} as paths alone, both ways (a file lights the history process, the process its files)`);
 }
 
 console.log(`soak: ${passed} PASS`);

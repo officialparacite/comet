@@ -154,5 +154,53 @@
   "main.js",
   "    for (const id of want) if (!this.bg.has(id)) { const b = pollJoin(id);",
   "    for (const id of want) if (!this.bg.has(id)) { const b = { ...pollJoin(id), poll: { subs: new Set(), asks: new Map(), ix: null, n: 0, asked: 0, shared: 0 } };"
+ ],
+ [
+  "CR2-55 names never pruned",
+  "history.js",
+  "    if (S.names.size > (S.namesMost ?? NAMES_MOST)) {",
+  "    if (false) {"
+ ],
+ [
+  "CR2-56 names pruned past the history processes",
+  "history.js",
+  "  for (const id of S.procs.keys()) keep.add(id);\n",
+  "\n"
+ ],
+ [
+  "CR2-57 the caps let the oldest of every space go first",
+  "history.js",
+  "(q === null || (x.shown !== q.shown ? !x.shown : x.n > q.n))",
+  "(q === null || x.list[x.i][0] < q.list[q.i][0])"
+ ],
+ [
+  "CR2-58 the view doesn't say which spaces it shows",
+  "main.js",
+  "alerts, shown: this.histSpaces() };",
+  "alerts };"
+ ],
+ [
+  "CR2-59 the caps' drops not counted",
+  "history.js",
+  " total -= n; q.n -= n; q.S.dropped[w]++;",
+  " total -= n; q.n -= n;"
+ ],
+ [
+  "CR2-60 touchers without the paths past 600",
+  "history.js",
+  "for (const p of h.paths ?? []) add(p, h.id);",
+  ""
+ ],
+ [
+  "CR2-61 a history process lights its 600 alone",
+  "point.js",
+  " for (const p of h.paths ?? []) paths.add(p);",
+  ""
+ ],
+ [
+  "CR2-62 no paths past 600 kept",
+  "history.js",
+  "  if (reach > keep) { paths = new Array(reach - keep);",
+  "  if (false) { paths = new Array(reach - keep);"
  ]
 ]
