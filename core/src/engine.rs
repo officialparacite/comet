@@ -1233,7 +1233,7 @@ impl Engine {
         let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
         for w in &mut self.watched {
             let Some(family) = takes(w, fam, tracked) else { continue };
-            if (family || w.rel_of(path).is_some()) && (family || !w.whole) {
+            if family || (!w.whole && w.rel_of(path).is_some()) {
                 w.held_details += 1;
             }
         }
