@@ -273,16 +273,25 @@ export class LiveCounts {
  * files ⚠ alone shows, each once, not its alerts: every unseen alert's file (held in the tree and the files Inspector
  * until it's seen, whatever its Row life: main.js alertUnfold, the history's hold), and each other file an alert of
  * picture PIC names while its row lives (LIVES(path): the lens shows an alert's file whole). Two alerts on one file
- * count 1; the hint bar's ⚠ sentence says the alerts too. */
-export function alertFiles(pic, lives) {
-  const all = Array.isArray(pic?.alerts) ? pic.alerts : null;
-  if (!all || !all.length) return 0;
-  const unseen = new Set(unseenAlerts(pic).map(a => a.path).filter(p => typeof p === "string")), seen = new Set();
+ * count 1; the hint bar's ⚠ sentence says the alerts too. ((SHOW-M8, the review of SHOW-M7's finding 6) P: PIC's
+ * alerted files as alertPaths makes them, kept a picture (main.js alertCount): only the LIVES pass a layout.) */
+export function alertFiles(pic, lives, P = alertPaths(pic)) {
+  let n = P.unseen.size;
+  for (const p of P.rest) if (lives(p)) n++;
+  return n;
+}
+/** ((SHOW-M8, finding 6) Picture PIC's alerted files for alertFiles, sorted out once a picture: unseen, the unseen
+ * alerts' files (a Set: view.js unseenAlerts sorts every alert); rest, each other file an alert names, once. */
+export function alertPaths(pic) {
+  const all = Array.isArray(pic?.alerts) ? pic.alerts : [], unseen = new Set(), rest = [];
+  if (!all.length) return { unseen, rest };
+  for (const a of unseenAlerts(pic)) if (typeof a.path === "string") unseen.add(a.path);
+  const had = new Set();
   for (const a of all) {
     const p = a && typeof a === "object" ? a.path : null;
-    if (typeof p === "string" && !unseen.has(p) && !seen.has(p) && lives(p)) seen.add(p);
+    if (typeof p === "string" && !unseen.has(p) && !had.has(p)) { had.add(p); rest.push(p); }
   }
-  return unseen.size + seen.size;
+  return { unseen, rest };
 }
 /** (alertFiles' LIVES without a tree layout's counts: each alert's file's entry in picture PIC (its later one, as the
  * paths' index takes it), its row living at NOW with Row life LIFE (ms).) */

@@ -78,10 +78,10 @@
   "        else { job = null; this.queued = null; }"
  ],
  [
-  "S2A-14 a relayout between two stages not noticed",
+  "S2A-14 a relayout between two stages not noticed (re-aimed by SHOW-M8)",
   "main.js",
-  "    if (this.stage) this.stage.again = true;\n",
-  "\n"
+  "    // stages begin again from what it changed (takeStaged).)\n    if (this.stage) this.stage.again = true;\n",
+  "    // stages begin again from what it changed (takeStaged).)\n"
  ],
  [
   "S2A-15 the commit puts nothing in",

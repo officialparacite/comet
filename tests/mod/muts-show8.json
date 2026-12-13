@@ -1,0 +1,92 @@
+[
+ [
+  "SM8-0 comment only (must survive)",
+  "main.js",
+  "    // ((SHOW-M8, finding 3) Let go before the layout (no render runs in between): one that throws or is cut off leaves the",
+  "    // ((SHOW-M8, finding 3) Let go before the layout (no render runs in between): one that fails or is cut off leaves the"
+ ],
+ [
+  "SM8-1 (finding 1) the files strip not drawn in the click's first turn",
+  "main.js",
+  "    // clicked chip lit with the dims.)\n    this.chipsDrawn();\n",
+  "    // clicked chip lit with the dims.)\n"
+ ],
+ [
+  "SM8-2 (finding 2) a staged job not begun again at the click",
+  "main.js",
+  "    // would put their dims and cables back.)\n    if (this.stage) this.stage.again = true;\n",
+  "    // would put their dims and cables back.)\n"
+ ],
+ [
+  "SM8-3 (finding 3) lensNow let go after the layout, as SHOW-M7 had it",
+  "main.js",
+  "    this.lensNow = null;\n    if (this.closed) return;\n    this.filters.changed(null, cx);\n  }",
+  "    if (this.closed) return;\n    this.filters.changed(null, cx);\n    this.lensNow = null;\n  }"
+ ],
+ [
+  "SM8-4 (finding 4) the flow's first layout starts each kind at full level",
+  "flow.js",
+  "this.kl[k] = { kFrom: to, kAt: now, kTo: to }; }",
+  "this.kl[k] = { kFrom: 1, kAt: now, kTo: to }; }"
+ ],
+ [
+  "SM8-5 (finding 4) only the monitor's first layout is a first (another space shown isn't)",
+  "flow.js",
+  "    if (this.sid !== sid) {",
+  "    if (this.sid === undefined) {"
+ ],
+ [
+  "SM8-6 (finding 4) an off touch whose kind keeps no level ripples at full level",
+  "flow.js",
+  "          if (off && !(K && this.lensAt(K, now) > 0)) { if (t.t < first) first = t.t; heldKeep(out, t); continue; }",
+  "          if (off && K && !(this.lensAt(K, now) > 0)) { if (t.t < first) first = t.t; heldKeep(out, t); continue; }"
+ ],
+ [
+  "SM8-7 (finding 5) a search takes the two-turn path",
+  "main.js",
+  "if (L?.mode !== \"tree\" || !pic || !cx?.timer || F.good || F.typing || this.tracked()) return false;",
+  "if (L?.mode !== \"tree\" || !pic || !cx?.timer || F.typing || this.tracked()) return false;"
+ ],
+ [
+  "SM8-8 (finding 5) typing takes the two-turn path",
+  "main.js",
+  "if (L?.mode !== \"tree\" || !pic || !cx?.timer || F.good || F.typing || this.tracked()) return false;",
+  "if (L?.mode !== \"tree\" || !pic || !cx?.timer || F.good || this.tracked()) return false;"
+ ],
+ [
+  "SM8-9 (finding 5) tracking takes the two-turn path",
+  "main.js",
+  "if (L?.mode !== \"tree\" || !pic || !cx?.timer || F.good || F.typing || this.tracked()) return false;",
+  "if (L?.mode !== \"tree\" || !pic || !cx?.timer || F.good || F.typing) return false;"
+ ],
+ [
+  "SM8-10 (finding 5) LiveCounts holding a staged picture taken for the drawn one",
+  "main.js",
+  "    if (!C || C.pic !== pic || C.now !== L.now) return false;",
+  "    if (!C || C.now !== L.now) return false;"
+ ],
+ [
+  "SM8-11 (finding 5) LiveCounts at a staged relayout's clock taken for the drawn layout's",
+  "main.js",
+  "    if (!C || C.pic !== pic || C.now !== L.now) return false;",
+  "    if (!C || C.pic !== pic) return false;"
+ ],
+ [
+  "SM8-12 (finding 6) the alerts' files sorted out again at every layout",
+  "main.js",
+  "    const P = c && c.p === p ? c.P : alertPaths(p);",
+  "    const P = alertPaths(p);"
+ ],
+ [
+  "SM8-13 (finding 6) a picture's alerts' files kept for the next picture",
+  "main.js",
+  "    const P = c && c.p === p ? c.P : alertPaths(p);",
+  "    const P = c ? c.P : alertPaths(p);"
+ ],
+ [
+  "SM8-14 (finding 6) the lives pass skipped at a layout (a seen alert's file counted after its row has gone)",
+  "tabs.js",
+  "  for (const p of P.rest) if (lives(p)) n++;",
+  "  for (const p of P.rest) n++;"
+ ]
+]

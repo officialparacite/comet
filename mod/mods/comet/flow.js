@@ -193,8 +193,11 @@ export function chainOf(L, row) {
 
 export class Flow {
   constructor() {
-    // ((SHOW-M7) Each touch kind's lens level ({kFrom, kAt, kTo}, set when the lens moves; none: 1).)
+    // ((SHOW-M7) Each touch kind's lens level ({kFrom, kAt, kTo}, set when the lens moves; none: 1).) ((SHOW-M8) The space
+    // of the layout taken last (sid: undefined before the first, and once cleared): a new one starts each level at its
+    // target (take).)
     this.kl = {};
+    this.sid = undefined;
     // Each cable's head by process id: {x, y, ux, uy (px a ms), to {x, y}, at (its last step), landed}.
     this.heads = new Map();
     // The cables top to bottom ({id, pr, color, running, at, gen, up, born, g (its growth 0..1), grown, exit, bend, acc,
@@ -232,6 +235,7 @@ export class Flow {
   clear() {
     this.heads.clear(); this.cables = []; this.byId.clear(); this.circleOf.clear(); this.join = null; this.ripples = []; this.sparks = []; this.held = [];
     this.waiting.clear(); this.known = new Set(); this.L = null; this.ctx = null; this.gsig = null;
+    this.kl = {}; this.sid = undefined;
   }
   /** Layout L (tree mode, T2's rows) of picture PIC at NOW (the monitor's clock): its cables into the root and the new
    * touches' ripples (rows new in L on their way waiting for them) and sparks. O: {visible: the visible set (procs: Set
@@ -257,6 +261,15 @@ export class Flow {
     // where it is, LENS_OUT_MS to nothing and LENS_IN_MS back (a kind turned off and on again comes back from where its
     // fade was); the touches it left out ripple mid-flight once their kind is turned on (unhold).)
     const lens = L.lens ?? null, bright = lens && L.bright instanceof Set ? L.bright : null;
+    // ((SHOW-M8, the review of SHOW-M7's finding 4) The flow's first layout of a space (the monitor opened, another space
+    // shown, the flow cleared): each touch kind's level starts at its target, as a new cable starts at its own (wire), so
+    // a space shown with chips kept on holds the first picture's left-out touches instead of rippling them from full.)
+    const sid = pic.space?.id ?? null;
+    if (this.sid !== sid) {
+      this.sid = sid;
+      this.kl = {};
+      for (const k of LEVEL_KINDS) { const to = lensShows(lens, k, null) ? 1 : 0; this.kl[k] = { kFrom: to, kAt: now, kTo: to }; }
+    }
     const lensMoved = (lens?.key ?? null) !== (this.lens?.key ?? null) || Boolean(lens && lens.alerts !== this.lens?.alerts);
     if (lensMoved) {
       for (const r of [...this.ripples, ...this.sparks]) {
@@ -301,9 +314,10 @@ export class Flow {
           if (libs !== null && libs.has(t.path)) continue;
           // ((SHOW-M6) One the lens leaves out: held (each process's newest HELD_PER), for its kind turned on mid-flight.)
           // ((SHOW-M7, the review of SHOW-M6, finding 5) Unless its kind is still fading out: it ripples at its kind's
-          // level, as V4 draws it (a row's one ripple a touch of a kind on's first: fl).)
-          const off = lens !== null && !lensShows(lens, t.did, t.path);
-          if (off && !(this.kindAt(t.did, now) > 0)) { if (t.t < first) first = t.t; heldKeep(out, t); continue; }
+          // level, as V4 draws it (a row's one ripple a touch of a kind on's first: fl).) ((SHOW-M8, finding 4) One whose
+          // kind keeps no level (none: an older engine's trail; a word the chips don't know) is held, as before SHOW-M7.)
+          const off = lens !== null && !lensShows(lens, t.did, t.path), K = off && typeof t.did === "string" ? this.kl[t.did] : undefined;
+          if (off && !(K && this.lensAt(K, now) > 0)) { if (t.t < first) first = t.t; heldKeep(out, t); continue; }
           const row = rowFor(L, t.path), M = off ? fl : last;
           if (row && !(M.get(row.key)?.t > t.t)) M.set(row.key, { ...t, pr, row });
         }
@@ -611,8 +625,6 @@ export class Flow {
       if (c.kTo !== to) { c.kFrom = this.lensAt(c, now); c.kAt = now; c.kTo = to; this.changed = true; }
     }
   }
-  // ((SHOW-M7, finding 5) Touch kind K's own level at NOW (1 for a kind never turned off, or none).)
-  kindAt(k, now = this.now) { const K = typeof k === "string" ? this.kl[k] : null; return K ? this.lensAt(K, now) : 1; }
   // ((F2c) Process ID's cable and head's level at NOW (1 with no cable); whether cable C's fade has run at NOW.)
   levelOf(id, now = this.now) { const c = this.byId.get(id); return c ? this.level(c, now) : 1; }
   over(c, now = this.now) { return c?.ends != null && now >= c.ends + GONE_MS; }

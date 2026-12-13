@@ -25,7 +25,7 @@ import { View, div, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, spaces, panes, window as hostWindow, settings as hostSettings } from "herdr";
 import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById, layoutWord } from "./words.js";
-import { MAC, MAC_NAME, isMac, tabsOf, tabsShow, tabClick, trackArgs, trackList, trackWhy, noMac, kindCounts, LiveCounts, alertFiles, entryLives } from "./tabs.js";
+import { MAC, MAC_NAME, isMac, tabsOf, tabsShow, tabClick, trackArgs, trackList, trackWhy, noMac, kindCounts, LiveCounts, alertFiles, alertPaths, entryLives } from "./tabs.js";
 // ((FW) Whole Mac finished: its running commands in the full layout, a terminal stopped, its processes then ended.)
 import { terminals } from "herdr";
 // ((SHOW-M5) `herdr-app status`: the overlays open (overlaysOpen).)
@@ -1829,7 +1829,10 @@ export class Monitor {
     if (c && c.p === p && c.L === L) return c.n;
     const C = L ? this.liveCounts : null;
     const lives = C ? q => C.lives(q, L.now) : entryLives(p, p?.at ?? Date.now(), rowLifeOf(stepLifeOf(shared(ROWLIFE))) * 1000);
-    this.alertsFor = { p, L, n: alertFiles(p, lives) };
+    // ((SHOW-M8, the review of SHOW-M7's finding 6) The alerts' files sorted out once a picture (tabs.js alertPaths: a
+    // death's layout, up to 30 a second with Busy folders open, sorted every alert again), the lives pass a layout.)
+    const P = c && c.p === p ? c.P : alertPaths(p);
+    this.alertsFor = { p, L, P, n: alertFiles(p, lives, P) };
     return this.alertsFor.n;
   }
   // ---------------------------------------------------------------- (C2, round 2) the kind chips coloured
@@ -3734,12 +3737,19 @@ export class Monitor {
     this.counts();
     const C = this.liveCounts;
     if (!C || C.pic !== pic || C.now !== L.now) return false;
+    // ((SHOW-M8, the review of SHOW-M7's finding 2) A staged picture or relayout begun before the click begins again from
+    // its visible set with the new chips, as relayout() has it: committed between the two turns with the old chips', it
+    // would put their dims and cables back.)
+    if (this.stage) this.stage.again = true;
     // (As of now, as the layout a frame on: the live files kept as of the drawn layout, those that ended since left out.)
     const lens = F.lens(pic), life = L.rowlife * 1000, now = Math.max(L.now, this.now());
     const bright = lens ? C.brightUnder(lens, now, life) : null;
     this.lensNow = { lens, bright, L };
     this.flow?.lensTargets?.(lens, bright, this.flowNow());
     this.refresh({ top: true, insp: true, hint: true }, cx);
+    // ((SHOW-M8, finding 1) Below wide the chips are the files strip's (stripChips): the strip drawn in this frame too, the
+    // clicked chip lit with the dims.)
+    this.chipsDrawn();
     // (The flow's parts drawn in that frame too: the cables' and ripples' fades are stepped by the flow's frames, and the
     // layout's turn after it would hold the next one back.)
     { const part = this.mapPart, key = { key: this.pk }; part?.tails?.set_props?.(key); part?.circles?.set_props?.(key); }
@@ -3755,9 +3765,11 @@ export class Monitor {
   clickRestNow(cx) {
     if (!this.clickRest) return;
     this.clickRest = null;
+    // ((SHOW-M8, finding 3) Let go before the layout (no render runs in between): one that throws or is cut off leaves the
+    // dims the drawn tree's, and keeps no layout alive.)
+    this.lensNow = null;
     if (this.closed) return;
     this.filters.changed(null, cx);
-    this.lensNow = null;
   }
   // The wheel over a history half (WHICH: "procs" | "files"): it scrolls on its own, at most once a frame.
   histWheel(which, e, cx) {

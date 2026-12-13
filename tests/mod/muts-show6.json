@@ -36,10 +36,10 @@
   "    .child(chipFlash(id, BAR_CHIP_R, c, flash, Boolean(o.anyOn)));"
  ],
  [
-  "SM6-6 the touches the lens leaves out not held (re-aimed by SHOW-M7)",
+  "SM6-6 the touches the lens leaves out not held (re-aimed by SHOW-M7) (re-aimed by SHOW-M8)",
   "flow.js",
-  "          if (off && !(this.kindAt(t.did, now) > 0)) { if (t.t < first) first = t.t; heldKeep(out, t); continue; }",
-  "          if (off && !(this.kindAt(t.did, now) > 0)) continue;"
+  "          if (off && !(K && this.lensAt(K, now) > 0)) { if (t.t < first) first = t.t; heldKeep(out, t); continue; }",
+  "          if (off && !(K && this.lensAt(K, now) > 0)) continue;"
  ],
  [
   "SM6-7 a lens change never ripples the held touches",

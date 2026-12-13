@@ -1,33 +1,33 @@
 [
  [
-  "SM7-0 comment only (must survive)",
+  "SM7-0 comment only (must survive) (re-aimed by SHOW-M8)",
   "tabs.js",
-  " * count 1; the hint bar's ⚠ sentence says the alerts too. */",
-  " * count 1; the hint bar's ⚠ sentence says the alerts as well. */"
+  " * count 1; the hint bar's ⚠ sentence says the alerts too. ((SHOW-M8, the review of SHOW-M7's finding 6) P: PIC's",
+  " * count 1; the hint bar's ⚠ sentence says the alerts as well. ((SHOW-M8, the review of SHOW-M7's finding 6) P: PIC's"
  ],
  [
-  "SM7-1 ⚠ counts alerts again (each unseen alert, not its file)",
+  "SM7-1 ⚠ counts alerts again (each unseen alert, not its file) (re-aimed by SHOW-M8)",
   "tabs.js",
-  "  return unseen.size + seen.size;",
-  "  return unseenAlerts(pic).length + seen.size;"
+  "  let n = P.unseen.size;",
+  "  let n = unseenAlerts(pic).length;"
  ],
  [
-  "SM7-2 a seen alert's file never counts, its row living or not",
+  "SM7-2 a seen alert's file never counts, its row living or not (re-aimed by SHOW-M8)",
   "tabs.js",
-  "    if (typeof p === \"string\" && !unseen.has(p) && !seen.has(p) && lives(p)) seen.add(p);",
-  "    if (typeof p === \"string\" && !unseen.has(p) && !seen.has(p) && false) seen.add(p);"
+  "  for (const p of P.rest) if (lives(p)) n++;",
+  "  for (const p of P.rest) if (false) n++;"
  ],
  [
-  "SM7-3 a seen alert's file counts after its row has gone",
+  "SM7-3 a seen alert's file counts after its row has gone (re-aimed by SHOW-M8)",
   "tabs.js",
-  "    if (typeof p === \"string\" && !unseen.has(p) && !seen.has(p) && lives(p)) seen.add(p);",
-  "    if (typeof p === \"string\" && !unseen.has(p) && !seen.has(p)) seen.add(p);"
+  "  for (const p of P.rest) if (lives(p)) n++;",
+  "  for (const p of P.rest) n++;"
  ],
  [
-  "SM7-4 a file both seen and unseen counted twice",
+  "SM7-4 a file both seen and unseen counted twice (re-aimed by SHOW-M8)",
   "tabs.js",
-  "    if (typeof p === \"string\" && !unseen.has(p) && !seen.has(p) && lives(p)) seen.add(p);",
-  "    if (typeof p === \"string\" && !seen.has(p) && lives(p)) seen.add(p);"
+  "    if (typeof p === \"string\" && !unseen.has(p) && !had.has(p)) { had.add(p); rest.push(p); }",
+  "    if (typeof p === \"string\" && !had.has(p)) { had.add(p); rest.push(p); }"
  ],
  [
   "SM7-5 lives reads read's end alone (a written alert's file never lives)",
@@ -42,10 +42,10 @@
   "return E[0] > now; };"
  ],
  [
-  "SM7-7 every alert's file counted as unseen (a seen one's after its row has gone too)",
+  "SM7-7 every alert's file counted as unseen (a seen one's after its row has gone too) (re-aimed by SHOW-M8)",
   "tabs.js",
-  "  const unseen = new Set(unseenAlerts(pic).map(a => a.path)",
-  "  const unseen = new Set(all.filter(a => a && typeof a === \"object\").map(a => a.path)"
+  "  for (const a of unseenAlerts(pic)) if (typeof a.path === \"string\") unseen.add(a.path);",
+  "  for (const a of all) if (a && typeof a === \"object\" && typeof a.path === \"string\") unseen.add(a.path);"
  ],
  [
   "SM7-8 the chip counts the alerts not seen again",
@@ -150,9 +150,9 @@
   "    const lv = !alertOn && K !== null && (K.kTo !== 1 || mid !== null) ?"
  ],
  [
-  "SM7-26 a touch of a kind fading out held again (no ripple)",
+  "SM7-26 a touch of a kind fading out held again (no ripple) (re-aimed by SHOW-M8)",
   "flow.js",
-  "          if (off && !(this.kindAt(t.did, now) > 0)) { if (t.t < first) first = t.t; heldKeep(out, t); continue; }",
+  "          if (off && !(K && this.lensAt(K, now) > 0)) { if (t.t < first) first = t.t; heldKeep(out, t); continue; }",
   "          if (off) { if (t.t < first) first = t.t; heldKeep(out, t); continue; }"
  ],
  [
@@ -246,10 +246,10 @@
   "  lensDim() { const S = this.L;"
  ],
  [
-  "SM7-41 the cables' fades wait for the layout",
+  "SM7-41 the cables' fades wait for the layout (re-aimed by SHOW-M8)",
   "flow.js",
-  "      if (c.kTo !== to) { c.kFrom = this.lensAt(c, now); c.kAt = now; c.kTo = to; this.changed = true; }\n    }\n  }\n  // ((SHOW-M7, finding 5)",
-  "      if (false) { c.kFrom = this.lensAt(c, now); c.kAt = now; c.kTo = to; this.changed = true; }\n    }\n  }\n  // ((SHOW-M7, finding 5)"
+  "      if (c.kTo !== to) { c.kFrom = this.lensAt(c, now); c.kAt = now; c.kTo = to; this.changed = true; }\n    }\n  }\n  // ((F2c) Process ID's cable and head's level",
+  "      if (false) { c.kFrom = this.lensAt(c, now); c.kAt = now; c.kTo = to; this.changed = true; }\n    }\n  }\n  // ((F2c) Process ID's cable and head's level"
  ],
  [
   "SM7-42 the second turn not asked by the frame that drew the dims (only its timer)",
@@ -258,10 +258,10 @@
   "if (false) { const R = this.clickRest; R.armed = true; cx?.timer?.after?.(0,"
  ],
  [
-  "SM7-43 the click's lens kept after its layout",
+  "SM7-43 the click's lens kept after its layout (re-aimed by SHOW-M8)",
   "main.js",
-  "    this.filters.changed(null, cx);\n    this.lensNow = null;\n  }",
-  "    this.filters.changed(null, cx);\n  }"
+  "    // dims the drawn tree's, and keeps no layout alive.)\n    this.lensNow = null;\n",
+  "    // dims the drawn tree's, and keeps no layout alive.)\n"
  ],
  [
   "SM7-44 each kind's level not set at the click",
