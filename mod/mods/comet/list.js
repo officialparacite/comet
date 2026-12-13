@@ -57,7 +57,7 @@ export const DOT_STEP = 24, DOT_TOP = 72, DOT_R = 5.5, HALO_R = 11;
 // Further than any list of comet's folded rows reaches (184 rows: ~6,600 px).
 export const GLIDE_MOST = 8000;
 // The spring as Herdr runs it (gpui-base motion::spring, damping 1): x(q) = to + (c1 + c2 q) e^(-W q), q in ms since given.
-const LAY_W = 2 * Math.PI / SCROLL_SPRING.response, LAY_EPS = SCROLL_SPRING.epsilon ?? 0.5;
+const LAY_W = 2 * Math.PI / SCROLL_SPRING.response, LAY_EPS = SCROLL_SPRING.epsilon ?? 0.5, LAY_LAG = 50;
 const layNew = (s, now) => ({ to: s, c1: 0, c2: 0, at: now, still: now, cut: 0 });
 // (How long a spring with these constants needs to come within LAY_EPS: (|c1| + |c2| / W)(1 + W q) e^(-W q) bounds it.)
 function layRest(d) {
@@ -396,8 +396,10 @@ export class List {
    * Show › Busy folders open, follow's scrolls across 100,000 px of rows never let it rest, and that spanned ~34,000 px
    * (~1,650 rows drawn a render). */
   rowsReach(s, now = Date.now()) {
-    const T = this.rowsSeen ??= [];
-    return layReach(layAim(T.lay ??= layNew(s, now), s, now), now);
+    const T = this.rowsSeen ??= [], M = layAim(T.lay ??= layNew(s, now), s, now), [lo, hi] = layReach(M, now), [lo2, hi2] = layReach(M, now - LAY_LAG);
+    // (And where it was LAY_LAG ms ago on the same way: Herdr takes a new scroll at its next frame, not when it's given, so
+    // the layer can trail the model by a frame or so.)
+    return [Math.min(lo, lo2), Math.max(hi, hi2)];
   }
   /** ((SHOW-M3) Whether layer WHICH ("rows", "grid", "meters": each rides the scroll's spring) is drawn cut in its render
    * now: its first render since the scroll was cut (layAim: a scroll farther than GLIDE_MOST px from where the layer is),
