@@ -1,7 +1,7 @@
 // Part SHOW-M8 (Dec 13 2026): the review of SHOW-M7 (semantic-review/2026-12-13-pr-comet-show-mod7.md), and the badge's
 // seconds from the engine (changes-protocol.md's last section). Each section fails on 888bf9e (SHOW-M7's head:
-// COMET_MOD=<its mod/mods/comet>) but 7, a guard of chipClick's fallbacks (888bf9e has them; its planted bugs are in
-// muts-show8.json):
+// COMET_MOD=<its mod/mods/comet>) but 7 and 14, guards (888bf9e has chipClick's fallbacks, and drew a new picture's lag
+// with its commit by behind_ms; their planted bugs are in muts-show8.json):
 //    1. (finding 1) below wide a chip's click lights the files strip's chip in its first frame, before the layout's turn;
 //    2. (finding 2) a staged picture whose visible set was made before the click begins again with the new chips, so its
 //       commit between the click's two turns keeps the click's dims and cables;
@@ -16,7 +16,9 @@
 //    9-13. the badge's seconds from the engine (lag_s): 9 the badge counts 2..10 and back from lag_s alone, each second
 //       once, and every --changes call sends --lag-drawn with what the view drew; 10 two views of one space, each
 //       answered by what it drew; 11 a hidden view; 12 the badge clears at once when the lag ends in a quiet stretch;
-//       13 late copies use behind_ms during the 200 ms rise, when lag_s is still 0.
+//       13 late copies use behind_ms during the 200 ms rise, when lag_s is still 0; 14 a new picture's own lag_s drawn
+//       in its commit's frame; 15 with frames 16 ms apart, one answer for the lag a badge change (the loop asks once the
+//       bar drew them).
 //   node tests/mod/show8.mjs        (SHOW8_ONLY=n: one section)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -329,6 +331,192 @@ if (on(8)) {
   assert.equal(chipN(), "1", "all seen: hosts.yml alone, its row living");
   noErrors(w);
   pass("8: ⚠'s count keeps the alerts' files a picture (no sort of every alert at a layout); the lives pass runs at every layout; a new picture's files sorted out again");
+}
+
+// ---- 9-13. The badge's seconds from the engine (changes-protocol.md "The badge's seconds come from the engine") ---------
+// (The badge's seconds drawn in tree T, 0 for none; every next call logged with its time, its copy and what that copy drew
+// last before it (drawn, set as each copy's frame is drawn).)
+const badgeIn = (w, t) => { const b = w.byId("top-behind", t); return b ? Number(text(b).replace(/[^0-9]/g, "")) : 0; };
+const lagArg = args => { const i = args.indexOf("--lag-drawn"); return i < 0 ? null : args.slice(i + 1).length ? args[i + 1] : ""; };
+async function lagWorld(o = {}) {
+  const w = await world({ pics: [], history: 300, ...o }), m = w.monitor();
+  await w.frame(100);
+  w.core.push(rwPic(1, H().clock + 50));
+  for (let i = 0; i < 20 && m.pic?.seq !== 1; i++) await w.frame(20);
+  const drawn = new Map(), log = [], ans = w.core.answer.bind(w.core);
+  // ((SHOW-M8) A call's copy: the stub's rec.task (crash-fix4's rec.view).)
+  w.core.answer = (args, opts, rec) => { const v = rec?.task ?? rec?.view ?? null; if (args[0] === "next") log.push({ at: H().clock, args: [...args], view: v, drew: drawn.get(v) ?? 0 }); return ans(args, opts, rec); };
+  const views = [w.root];
+  // (A frame of every copy, MS on: each one's badge noted as drawn.)
+  // (Calls name their copy (the stub's exec record: the copy's id, viewCopy).)
+  const frame = async (ms = 0) => { await S.settle(); if (ms) await S.advance(ms); await S.settle(); for (const v of views) { S.draw(v); drawn.set(w.h.viewCopy.get(v), badgeIn(w, S.tree(v))); } };
+  await frame();
+  return { w, m, drawn, log, views, frame };
+}
+// (The values a list of samples went through, repeats collapsed.)
+const runs = xs => xs.filter((x, i) => i === 0 || x !== xs[i - 1]);
+// (Every --changes call of copy V asks with --lag-drawn and what V drew last, a whole number; none without --changes.)
+function lagCalls(log, v, what) {
+  const id = H().viewCopy.get(v), mine = log.filter(c => c.view === id), ch = mine.filter(c => c.args.includes("--changes"));
+  assert(ch.length > 3, `${what}: (${ch.length} --changes calls)`);
+  for (const c of ch) assert(lagArg(c.args) === String(c.drew), `${what}: a --changes call with --lag-drawn ${lagArg(c.args)}, what it drew last ${c.drew} (888bf9e: none)`);
+  for (const c of mine.filter(c => !c.args.includes("--changes"))) assert.equal(lagArg(c.args), null, `${what}: --lag-drawn only with --changes`);
+  return ch.length;
+}
+// (Samples {t, s: the fake's lag_s, b: the badge}: the badge goes through exactly WANT; it never shows seconds the engine
+// didn't say within the last second; each of the engine's values shows within 0.8 s of its start.)
+function counts(xs, want, what) {
+  assert.deepEqual(runs(xs.map(x => x.b)), want, `${what}: the badge's seconds in order, each once`);
+  for (const [i, x] of xs.entries()) if (x.b) assert(xs.slice(Math.max(0, i - 10), i + 1).some(y => y.s === x.b), `${what}: ${x.b} s at ${i} is a lag_s comet-core said within the second before it (888bf9e: behind_ms rounded)`);
+  for (let i = 1; i < xs.length; i++) if (xs[i].s !== xs[i - 1].s) {
+    const v = xs[i].s, j = xs.findIndex((y, k) => k >= i && y.b === v);
+    assert(j >= 0 && xs[j].t - xs[i].t <= 800, `${what}: lag_s ${v} drawn ${j < 0 ? "never" : `${xs[j].t - xs[i].t} ms after it`}`);
+  }
+}
+if (on(9)) {
+  const { w, m, log, frame } = await lagWorld();
+  const xs = [], sample = () => xs.push({ t: H().clock, s: w.core.lagSNow(), b: badgeIn(w, w.tree()) });
+  w.core.behind = 1500; await frame(100); sample();
+  // (comet-core falls behind a second a second from 1.9 s to 10.9 s, then catches up as fast, then is caught up.)
+  for (let i = 0; i <= 90; i++) { w.core.behind = 1900 + 100 * i; await frame(100); sample(); }
+  for (let i = 1; i <= 90; i++) { w.core.behind = 10_900 - 100 * i; await frame(100); sample(); }
+  w.core.behind = 0;
+  for (let i = 0; i < 10; i++) { await frame(100); sample(); }
+  counts(xs, [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 9, 8, 7, 6, 5, 4, 3, 2, 0], "up and back");
+  const n = lagCalls(log, w.root, "the layout");
+  // (Its sentence says the same seconds.)
+  w.core.behind = 7600;
+  for (let i = 0; i < 20 && badgeIn(w, w.tree()) !== 7; i++) await frame(50);
+  await w.hover("top-behind");
+  const said = text(w.byId("hint-text"));
+  assert(said.startsWith("comet-core is 7 s behind: what you see happened up to 7 s ago"), `the hint line's words: ${said}`);
+  assert(m.lagS() === 7 && m.behindMs() === 7600, "(the monitor keeps lag_s and the raw behind_ms)");
+  noErrors(w);
+  pass(`9: the badge counts 2, 3, ... 10 and back to 2 from comet-core's lag_s alone, each second once and within 0.8 s, gone once caught up; all ${n} --changes calls send --lag-drawn with what the bar drew last; the hint line says the same seconds`);
+}
+if (on(10)) {
+  const { w, log, views, frame } = await lagWorld();
+  const pane = S.open(w.mod.main.default, { space: RIFT, dock: true });
+  views.push(pane);
+  for (let i = 0; i < 20 && pane.monitor.pic?.seq !== 1; i++) await frame(20);
+  assert.equal(pane.monitor.pic?.seq, 1, "(a pane of the same space, its own loop)");
+  const xs = new Map(views.map(v => [v, []])), sample = () => { for (const v of views) xs.get(v).push({ t: H().clock, s: w.core.lagSNow(), b: badgeIn(w, S.tree(v)) }); };
+  for (let i = 0; i <= 50; i++) { w.core.behind = 1900 + 100 * i; await frame(100); sample(); }
+  for (let i = 1; i <= 50; i++) { w.core.behind = 6900 - 100 * i; await frame(100); sample(); }
+  w.core.behind = 0;
+  for (let i = 0; i < 10; i++) { await frame(100); sample(); }
+  const want = [0, 2, 3, 4, 5, 6, 5, 4, 3, 2, 0];
+  counts(xs.get(w.root), want, "the layout");
+  counts(xs.get(pane), want, "the pane");
+  const a = lagCalls(log, w.root, "the layout"), b = lagCalls(log, pane, "the pane");
+  const told = new Set(w.core.lagAnswers.map(x => x.view));
+  assert(told.has(w.h.viewCopy.get(w.root)) && told.has(w.h.viewCopy.get(pane)), "each view answered for the lag by what it drew");
+  noErrors(w);
+  pass(`10: two views of one space (the layout and a pane) each count the badge 2..6 and back once a second, each asking with what it drew (${a} and ${b} --changes calls), answered for the lag by its own`);
+}
+if (on(11)) {
+  {
+    // (11a: another copy of the monitor in a hidden window, asking every 2 s with nothing drawn (--lag-drawn 0), while this
+    // one counts.)
+    const { w, frame } = await lagWorld();
+    let other = 0, stop = false;
+    const sleep = ms => new Promise(r => w.h.timers.push({ at: w.h.clock + ms, sleep: true, view: null, copy: null, fn: r }));
+    (async () => { while (!stop) { other++; await w.core.exec(["next", "--space", RIFT, "--after", String(w.core.pictures.at(-1).seq), "--wait", "20", "--changes", "--lag-drawn", "0"], {}, { view: null }); await sleep(2000); } })();
+    const xs = [];
+    for (let i = 0; i <= 40; i++) { w.core.behind = 1900 + 100 * i; await frame(100); xs.push({ t: H().clock, s: w.core.lagSNow(), b: badgeIn(w, w.tree()) }); }
+    for (let i = 1; i <= 40; i++) { w.core.behind = 5900 - 100 * i; await frame(100); xs.push({ t: H().clock, s: w.core.lagSNow(), b: badgeIn(w, w.tree()) }); }
+    stop = true;
+    counts(xs, [0, 2, 3, 4, 5, 4, 3, 2, 0], "beside a hidden copy");
+    assert(other >= 3 && other <= 6, `(the hidden copy asked every 2 s and some: ${other} calls)`);
+    assert(w.core.lagAnswers.some(x => x.view === null && x.drawn === 0), "the hidden copy answered by what it drew (nothing)");
+    noErrors(w);
+  }
+  {
+    // (11b: this copy's window hidden for 4 s while the lag goes up: it asks every 2 s and some with what it drew before;
+    // shown again, its badge says comet-core's seconds within a second.)
+    const { w, m, log, frame } = await lagWorld();
+    w.core.behind = 4500;
+    for (let i = 0; i < 20 && badgeIn(w, w.tree()) !== 4; i++) await frame(50);
+    assert.equal(badgeIn(w, w.tree()), 4, "(4 s behind)");
+    w.h.win = { visible: false };
+    const from = log.length, t0 = H().clock;
+    for (let i = 0; i < 40; i++) { w.core.behind = 4500 + 100 * i; await S.settle(); await S.advance(100); await S.settle(); }
+    const hidden = log.slice(from).filter(c => c.args.includes("--changes"));
+    assert(hidden.length >= 1 && hidden.length <= 3, `hidden 4 s: asked about every 2 s (${hidden.length} calls)`);
+    for (const c of hidden) assert.equal(lagArg(c.args), "4", "each with the seconds drawn before it hid");
+    assert(m.lagS() >= 6, `(the answers taken meanwhile: lag_s ${m.lagS()})`);
+    w.h.win = { visible: true };
+    const t1 = H().clock;
+    // (Its first frame draws the seconds taken while hidden; the hidden pace's sleep (2 s) and the tick (0.5 s) bound when
+    // comet-core's own come.)
+    await frame();
+    const first = badgeIn(w, w.tree());
+    assert(first >= 6 && first <= w.core.lagSNow(), `shown again, its first frame draws the seconds taken while hidden (${first}; comet-core says ${w.core.lagSNow()})`);
+    let ok = null;
+    for (let i = 0; i < 60 && ok === null; i++) { await frame(50); if (badgeIn(w, w.tree()) === w.core.lagSNow()) ok = H().clock - t1; }
+    assert(ok !== null && ok <= 2600, `then comet-core's seconds (${w.core.lagSNow()}) ${ok === null ? "never" : `${ok} ms on`}, within the hidden pace and the tick (hidden ${t1 - t0} ms)`);
+    noErrors(w);
+  }
+  pass("11: a hidden copy of the monitor asking every 2 s with nothing drawn leaves this one's badge counting each second once; this copy hidden asks every 2 s with the seconds it drew last, shown again draws those taken while hidden, then comet-core's within its hidden pace and the tick");
+}
+if (on(12)) {
+  const { w, m, frame } = await lagWorld();
+  w.core.behind = 5200;
+  for (let i = 0; i < 20 && badgeIn(w, w.tree()) !== 5; i++) await frame(50);
+  assert.equal(badgeIn(w, w.tree()), 5, "(5 s behind)");
+  const seq = m.pic.seq, t0 = H().clock;
+  w.core.behind = 300;
+  let gone = null;
+  for (let i = 0; i < 40 && gone === null; i++) { await frame(25); if (!w.byId("top-behind")) gone = H().clock - t0; }
+  assert(gone !== null && gone <= 100, `caught up in a quiet stretch: the badge gone ${gone === null ? "after a second still not" : `${gone} ms on`} (888bf9e: kept until the 20 s wait ran out)`);
+  assert.equal(m.pic.seq, seq, "(no new picture: told at the same seq)");
+  noErrors(w);
+  pass("12: comet-core caught up in a quiet stretch: the badge goes at once, told at the same seq (lag_s 0 is answered without waiting)");
+}
+if (on(13)) {
+  // (A touch 25 s old arriving as comet-core falls 30 s behind: in the 200 ms before lag_s counts, no badge, but behind_ms
+  // is raw and the touch is a late row from its arrival.)
+  const { w, m, frame } = await lagWorld();
+  w.core.behind = 30_000;
+  const at = H().clock + 50, t = at - 25_000;
+  w.core.push(picture(2, at, [proc(K, "kiro", { agent: "kiro", started: t - 60_000, at: "src/late.rs", places: [["src/late.rs", "write", t]] })], [entry("src/late.rs", [[K, "write", 1, t]])]));
+  for (let i = 0; i < 20 && m.pic?.seq !== 2; i++) await frame(10);
+  assert(m.pic.seq === 2 && H().clock - w.core.overAt < 200, `(picture 2 in the rise: ${H().clock - w.core.overAt} ms over the line)`);
+  assert(m.pic.lag_s === 0 && m.pic.behind_ms === 30_000, `(the answer: lag_s ${m.pic.lag_s}, behind_ms ${m.pic.behind_ms})`);
+  assert(!w.byId("top-behind"), "no badge while lag_s is 0 (888bf9e: \"30 s\" from behind_ms)");
+  const e = m.pic.files.find(f => f.path === "src/late.rs"), k = m.L.rowOf.get("src/late.rs"), r = k === undefined ? null : m.L.row.get(k);
+  assert(e && e.real === t && e.last > t && r?.live, `the late touch's copy from behind_ms: a live row timed by its arrival (${e?.real === t}, ${r?.live})`);
+  for (let i = 0; i < 20 && !w.byId("top-behind"); i++) await frame(50);
+  assert.equal(text(w.byId("top-behind")), "30 s", "then lag_s counts: \"30 s\"");
+  noErrors(w);
+  pass("13: in the 200 ms before lag_s counts a lag, no badge, while behind_ms is raw: a touch 25 s old is a late row from its arrival; then the badge says 30 s");
+}
+
+if (on(14)) {
+  // (comet-core behind while pictures keep coming: a new picture carries its own lag_s, drawn in its commit's frame.)
+  const { w, m, frame } = await lagWorld();
+  w.core.push({ ...rwPic(2, H().clock + 50), behind_ms: 6400, lag_s: 6 });
+  for (let i = 0; i < 20 && m.pic?.seq !== 2; i++) await frame(10);
+  assert.equal(m.pic.seq, 2, "(picture 2 taken)");
+  assert.equal(badgeIn(w, w.tree()), 6, "a new picture's lag_s drawn in its commit's frame");
+  w.core.push({ ...rwPic(3, H().clock + 50), behind_ms: 900, lag_s: 0 });
+  for (let i = 0; i < 20 && m.pic?.seq !== 3; i++) await frame(10);
+  assert(m.pic.seq === 3 && badgeIn(w, w.tree()) === 0, "and one with lag_s 0 clears it in its commit's frame");
+  noErrors(w);
+  pass("14: while pictures keep coming, each new picture's own lag_s is drawn in its commit's frame, 0 clearing the badge");
+}
+if (on(15)) {
+  // (Frames 16 ms apart, as Herdr draws them: the loop asks once the bar has drawn new seconds, so comet-core tells each
+  // badge change once; asked before the frame, it said the old seconds and was told every change twice.)
+  const { w } = await lagWorld();
+  const vsync = async ms => { for (let t = 0; t < ms; t += 16) { await S.settle(); await S.advance(16); await S.settle(); S.draw(w.root); } };
+  const a0 = w.core.lagAnswers.length, bs = [];
+  for (let i = 0; i <= 50; i++) { w.core.behind = 1900 + 100 * i; await vsync(100); bs.push(badgeIn(w, w.tree())); }
+  const seen = runs(bs), told = w.core.lagAnswers.slice(a0);
+  assert.deepEqual(seen, [0, 2, 3, 4, 5, 6], "(the badge counts 2..6)");
+  assert(told.length <= seen.length, `one answer for the lag a badge change: ${told.length} answers for ${seen.length - 1} changes (${JSON.stringify(told.map(x => [x.s, x.drawn]))})`);
+  noErrors(w);
+  pass(`15: with frames 16 ms apart the loop asks once the bar drew new seconds: ${told.length} answers for the lag for ${seen.length - 1} badge changes`);
 }
 
 console.log(`show8: ${passed} passed`);

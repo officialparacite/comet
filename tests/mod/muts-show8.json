@@ -88,5 +88,71 @@
   "tabs.js",
   "  for (const p of P.rest) if (lives(p)) n++;",
   "  for (const p of P.rest) n++;"
+ ],
+ [
+  "SM8-15 (the badge) its seconds from behind_ms rounded, as before",
+  "main.js",
+  "lag: lagSecs(this.lagS()) ?? 0,",
+  "lag: Number(this.behindMs()) >= 2000 ? Math.round(Number(this.behindMs()) / 1000) : 0,"
+ ],
+ [
+  "SM8-16 (the badge) 2 s not shown (the line taken as over 2)",
+  "topbar.js",
+  "export const lagSecs = s => Number.isInteger(s) && s >= BEHIND_MS / 1000 ? s : null;",
+  "export const lagSecs = s => Number.isInteger(s) && s > BEHIND_MS / 1000 ? s : null;"
+ ],
+ [
+  "SM8-17 (--lag-drawn) not sent",
+  "main.js",
+  "      if (way) args.push(\"--changes\", \"--lag-drawn\", String(this.lagDrawn ?? 0));",
+  "      if (way) args.push(\"--changes\");"
+ ],
+ [
+  "SM8-18 (--lag-drawn) the seconds taken sent, not those drawn",
+  "main.js",
+  "      if (way) args.push(\"--changes\", \"--lag-drawn\", String(this.lagDrawn ?? 0));",
+  "      if (way) args.push(\"--changes\", \"--lag-drawn\", String(lagSecs(this.lagS()) ?? 0));"
+ ],
+ [
+  "SM8-19 (--lag-drawn) the bar's drawn seconds never noted",
+  "main.js",
+  "    this.lagDrawn = T.lag;\n",
+  "\n"
+ ],
+ [
+  "SM8-20 (the badge) an answer for the lag alone never redraws the bar",
+  "main.js",
+  "      if (this.lagDue()) this.refresh({ top: true, hint: true }, cx);",
+  "      if (false) this.refresh({ top: true, hint: true }, cx);"
+ ],
+ [
+  "SM8-21 (the badge) an answer for the lag alone not kept",
+  "main.js",
+  "      this.lagNow = { seq: this.pic.seq, s: pic.lag_s, ms: pic.behind_ms };\n",
+  "\n"
+ ],
+ [
+  "SM8-22 (the badge) a new picture's lag_s not drawn with its commit",
+  "main.js",
+  "top: !before || topKey(before) !== topKey(pic) || this.lagDue() || JSON",
+  "top: !before || topKey(before) !== topKey(pic) || JSON"
+ ],
+ [
+  "SM8-23 (--lag-drawn) asked before the bar drew the new seconds (no frame wait)",
+  "main.js",
+  "export const LAG_DRAW_WAITS = 3;",
+  "export const LAG_DRAW_WAITS = 0;"
+ ],
+ [
+  "SM8-24 (the hint line) its seconds from behind_ms rounded",
+  "main.js",
+  "      case \"behind\": { const s = lagSecs(this.lagS()) ?? 0, life",
+  "      case \"behind\": { const s = Math.round(Number(this.behindMs()) / 1000), life"
+ ],
+ [
+  "SM8-25 (the badge) a repeat answer's lag_s not read (the picture's own)",
+  "main.js",
+  "  lagS() { const L = this.lagNow; return L && L.seq === this.pic?.seq ? L.s : this.pic?.lag_s; }",
+  "  lagS() { return this.pic?.lag_s; }"
  ]
 ]

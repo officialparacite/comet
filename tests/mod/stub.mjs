@@ -29,6 +29,10 @@
 // Everything lives on globalThis.__cometHost (made by newHost()).
 import { statSync, readFileSync, writeFileSync, mkdirSync, renameSync } from "node:fs";
 import { dirname } from "node:path";
+// ((CRASH3, the crash-fix2 review's L6) The copy each task's continuations belong to, as Herdr knows it: an exec made after an
+// await is that copy's, so a closed copy's pending exec never settles (Herdr drops it), whichever copy ran last.)
+import { AsyncLocalStorage } from "node:async_hooks";
+const TASK = new AsyncLocalStorage();
 const H = () => globalThis.__cometHost;
 // A host call's failure as Herdr words it: "`herdr.FN`: WORDS" (v0.1.21 crates/herdr-shell/src/engine/quickjs/host_modules.rs 148, 157, 358).
 export const hostError = (fn, words) => new Error(`\`herdr.${fn}\`: ${words}`);
@@ -261,7 +265,7 @@ function spawn(view, fn) {
   const run = () => {
     const was = [h.phase, h.copy];
     h.phase = "task"; h.copy = copyOf(view);
-    try { const p = fn(cx); if (p?.then) p.catch(e => h.errors.push(e)); } catch (e) { h.errors.push(e); }
+    try { const p = TASK.run(copyOf(view), () => fn(cx)); if (p?.then) p.catch(e => h.errors.push(e)); } catch (e) { h.errors.push(e); }
     finally { [h.phase, h.copy] = was; }
   };
   run();
@@ -271,7 +275,7 @@ function spawn(view, fn) {
 export function call(view, phase, fn, args = [], lasting = false) {
   const h = H(), { cx, end } = makeCx(view, phase, lasting), was = [h.phase, h.copy];
   h.phase = phase; h.copy = copyOf(view);
-  try { return fn(...args, cx); }
+  try { return TASK.run(copyOf(view), () => fn(...args, cx)); }
   catch (e) { throw e; }
   finally { [h.phase, h.copy] = was; end(); }
 }
@@ -497,7 +501,9 @@ export function exec(command, args = [], opts = {}) {
       fn: () => d > limit ? rej(hostError("exec", `herdr-app took longer than ${limit / 1000} s and was stopped`)) : res(answer()) }));
     return Promise.resolve(answer());
   }
-  const rec = { command, args, opts, view: h.copy, limit, timedOut: false };
+  // ((SHOW-M8) task: the copy whose task made the call (TASK; crash-fix4's rec.view, which stays h.copy here), for checks that
+  // tell two copies' calls apart (show8.mjs).)
+  const rec = { command, args, opts, view: h.copy, task: TASK.getStore() ?? h.copy, limit, timedOut: false };
   h.execs.push(rec);
   h.events.push(`exec ${args.join(" ")}`);
   if (!(h.core && command === `${h.home}/.local/bin/comet-core`)) {
@@ -604,7 +610,7 @@ export async function advance(ms) {
     if (due.sleep) { due.fn(); continue; }
     const was = [h.phase, h.copy], { cx } = makeCx(due.view, "task", true);
     h.phase = "task"; h.copy = copyOf(due.view);
-    try { const p = due.fn(cx); if (p?.then) p.catch(e => h.errors.push(e)); } catch (e) { h.errors.push(e); }
+    try { const p = TASK.run(copyOf(due.view), () => due.fn(cx)); if (p?.then) p.catch(e => h.errors.push(e)); } catch (e) { h.errors.push(e); }
     finally { [h.phase, h.copy] = was; }
   }
   h.clock = end;

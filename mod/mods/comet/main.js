@@ -65,7 +65,7 @@ import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneS
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow, CABLES_MOST } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
-import { BAR_H, BAR_H_PANE, MENU_ROW_H, HINT_TEXT, moreMenuEl, chromeOf, topChipsRow, topChips, topKey as barKeyOf, behindSecs } from "./topbar.js";
+import { BAR_H, BAR_H_PANE, MENU_ROW_H, HINT_TEXT, moreMenuEl, chromeOf, topChipsRow, topChips, topKey as barKeyOf, lagSecs } from "./topbar.js";
 import { lookSizes, lookFit } from "./draw.js";
 import { chipsColumn } from "./chips.js";
 import { TREE_HEAD } from "./chrome.js";
@@ -94,6 +94,8 @@ const CHIP_FRAME_MS = 34;
 // ((SHOW-M7, job 2) A chip's click's second turn at the latest this long after its first (chipClick), when no Inspector
 // draw asked for it sooner.)
 export const CLICK_REST_MS = 50;
+// ((SHOW-M8) The frames the picture loop waits at most for the bar to draw new badge seconds before it asks (loop).)
+export const LAG_DRAW_WAITS = 3;
 // ((MOTION, item 4) The kind chips' hover ids (the top bar's, the files strip's) and how long their words stay with no
 // pointer move over comet: main.js chipWatch.)
 const CHIP_HOVER = /^(top|strip)-kind:/, CHIP_REST_MS = 5000;
@@ -635,6 +637,10 @@ export class Monitor {
       // ((MD) A picture taken in while a staged job went on waits for it (queued): asked after once it's drawn, so the Book's
       // picture is the one the copy names (else a whole picture would be asked).)
       if (this.changesWait(cx)) { await cx.sleep(CHANGES_WAIT_MS); continue; }
+      // ((SHOW-M8) New badge seconds on their way to the screen (an answer just taken): asked once the bar has drawn them, a
+      // frame or two (LAG_DRAW_WAITS), so --lag-drawn says them and comet-core doesn't answer again for them; while the
+      // window is hidden nothing draws: asked with what was drawn.)
+      for (let i = 0; i < LAG_DRAW_WAITS && this.lagDue() && hostWindow()?.visible !== false; i++) { await cx.sleep(FRAME_MS); if (stale()) return; }
       const way = this.changesWay(), args = ["next", "--space", this.space.id];
       // ((MD) The held picture's digest worked out a little a turn before changes are asked against it (a whole picture's
       // is ~27 ms at once in Herdr's engine; the first changes answer would pay it in one turn): a chunk, then the loop's
@@ -654,8 +660,10 @@ export class Monitor {
       this.asap = false;
       const unfolds = this.nav.unfolds();
       for (const p of unfolds) args.push("--unfold", p);
-      // ((MD) What changed since the picture held, or a whole picture whose entries carry v (the Book's start).)
-      if (way) args.push("--changes");
+      // ((MD) What changed since the picture held, or a whole picture whose entries carry v (the Book's start).) ((SHOW-M8,
+      // changes-protocol.md's last section) With the badge's seconds the bar drew last (0: none): comet-core answers a
+      // waiting call as soon as its lag_s differs from them.)
+      if (way) args.push("--changes", "--lag-drawn", String(this.lagDrawn ?? 0));
       // The call waits up to 20 s for something new; a change of the folders to unfold doesn't wait
       // for it (its answer, made for the folders before, is left aside: undefined here).
       const call = core(args, NEXT_TIMEOUT);
@@ -1004,7 +1012,10 @@ export class Monitor {
       // its own: caught up in a quiet stretch, the same seq comes again with behind_ms 0, and the badge must go.)
       // ((SHOW-M5, the review of SHOW-M3/M4's finding 12) Kept on the monitor for the picture it came with (behindMs), not
       // written onto this.pic: under CRASH4's stage swap this.pic can be the staged picture, and the write was lost with it.)
-      if (behindSecs(pic.behind_ms) !== behindSecs(this.behindMs())) { this.lagNow = { seq: this.pic.seq, ms: pic.behind_ms }; this.refresh({ top: true, hint: true }, cx); }
+      // ((SHOW-M8, changes-protocol.md's last section) The badge's seconds (lag_s, comet-core's own count) with the raw lag:
+      // the bar and the hint line drawn again when they're not the seconds the bar drew last (lagDue).)
+      this.lagNow = { seq: this.pic.seq, s: pic.lag_s, ms: pic.behind_ms };
+      if (this.lagDue()) this.refresh({ top: true, hint: true }, cx);
       if (this.lag) { this.lag = null; this.showHint(true); }
       return null;
     }
@@ -1120,7 +1131,8 @@ export class Monitor {
     this.nav.took(this.L, cx);
     const before = St.before;
     // ((S2C) And what a relayout it took in draws again (picStaged: the top bar for one).)
-    this.refresh({ top: !before || topKey(before) !== topKey(pic) || JSON.stringify(this.filters.bar()) !== St.bar || Boolean(St.what?.top), map: true, insp: true, hint: true }, cx);
+    // ((SHOW-M8) The badge's seconds against what the bar drew last (lagDue): an answer at the same seq may have moved them.)
+    this.refresh({ top: !before || topKey(before) !== topKey(pic) || this.lagDue() || JSON.stringify(this.filters.bar()) !== St.bar || Boolean(St.what?.top), map: true, insp: true, hint: true }, cx);
     St.times.push(["commit", clockMs() - t0, Date.now() - w0]);
     this.safeTurn(Date.now() - w0);
     // ((S2A) Its whole work in wall time: whether the next one is taken in stages and paced; (S2C) its layout's (the
@@ -2913,7 +2925,7 @@ export class Monitor {
       case "missed": return { text: `missed ${num(pic?.missed ?? 0)}: the watcher dropped that many events because comet-core fell behind, so some touches aren't on the map` };
       // ((SHOW-M2, part ENG-LAG; the owner's words) The behind badge's sentence (the panel shows the cue only).)
       // ((SHOW-M4, the review of SHOW-M2's finding 9) Row life as it is: 0.5 s read "1 s".)
-      case "behind": { const s = behindSecs(this.behindMs()) ?? 0, life = this.L?.rowlife ?? 10;
+      case "behind": { const s = lagSecs(this.lagS()) ?? 0, life = this.L?.rowlife ?? 10;
         return { text: `comet-core is ${num(s)} s behind: what you see happened up to ${num(s)} s ago; late files still show for their ${lifeWords(life)} from when they arrive` }; }
       case "mark": {
         if (this.state === "remote") return { text: `${space} is ${this.space.machine ? `on ${this.space.machine}` : "on another machine"}: comet watches this machine's spaces only` };
@@ -2965,6 +2977,8 @@ export class Monitor {
     const T = this.topT(() => own ? this.chipsLaid() : this.chipsBar(cx), ids => { drawn = ids; });
     if (own) { T.chipsView = this.chipsPart; T.chipsShown = on => { shown = on; }; }
     const el = topBar(T, this.act);
+    // ((SHOW-M8) The badge's seconds this bar draws (0: none): the next --changes ask says them (--lag-drawn).)
+    this.lagDrawn = T.lag;
     if (own) { this.chipsInBar = shown; this.barKey = shown ? barKeyOf(T) : null; if (!shown && T.filters) this.chipsBar(cx); }
     if (!this.overGone?.length && this.menu?.kind === "overflow") cx?.timer?.after(0, cx => this.closeMenu(cx));
     // ((C2) The spaces polled in the background follow the tabs (bgSync), checked as they change.)
@@ -2986,8 +3000,8 @@ export class Monitor {
     const mac = this.platform === "macos";
     const left = pane ? PANE_EDGE : mac ? Math.ceil(100 / (this.zoom || 1)) : 16 * U;
     // ((SHOW-M2, part ENG-LAG) How far behind comet-core is: the bar's badge from 2 s.) ((SHOW-M4, finding 12) In the badge's
-    // whole seconds: the bar is keyed on all of this, and every answer while behind brings a new behind_ms.)
-    return { left, parts: this.nav.parts(), here: this.nav.folder, unseen: pic?.unseen ?? 0, missed: pic?.missed ?? 0, behind: (behindSecs(this.behindMs()) ?? 0) * 1000,
+    // whole seconds: the bar is keyed on all of this.) ((SHOW-M8) lag: the answer's lag_s (0: no badge), never behind_ms.)
+    return { left, parts: this.nav.parts(), here: this.nav.folder, unseen: pic?.unseen ?? 0, missed: pic?.missed ?? 0, lag: lagSecs(this.lagS()) ?? 0,
       always: Boolean(this.always ?? pic?.space?.always), backName: this.backTo(), buttons: !pane && !mac && Boolean(this.buttons), pane, width: this.winW,
       mark: this.space ? { name: shown(pic?.space?.name ?? this.space.name) } : null, menu: this.menu?.kind ?? null, follow: this.followOn(), look: Boolean(this.look), places: p => { this.menuAt = p; },
       track: this.tracked() ? { label: shown(this.tracked().label) } : null, see: this.see.panels,
@@ -3717,6 +3731,11 @@ export class Monitor {
   // ((SHOW-M5, finding 12) How far behind comet-core is now: a repeat answer's (lagNow) while its picture is the one shown,
   // else the shown picture's own.)
   behindMs() { const L = this.lagNow; return L && L.seq === this.pic?.seq ? L.ms : this.pic?.behind_ms; }
+  // ((SHOW-M8, changes-protocol.md's last section) The badge's seconds now (an answer's lag_s: comet-core counts them), the
+  // same way: a repeat answer's while its picture is the one shown, else the shown picture's own.)
+  lagS() { const L = this.lagNow; return L && L.seq === this.pic?.seq ? L.s : this.pic?.lag_s; }
+  // ((SHOW-M8) Whether the badge's seconds now aren't the ones the bar drew last (lagDrawn, drawTop's; 0: none drawn).)
+  lagDue() { return (lagSecs(this.lagS()) ?? 0) !== (this.lagDrawn ?? 0); }
   // ((SHOW-M5) The process Inspector's dimming by the chips (lens.js lensLevel on the tree's layout), in tree mode.)
   // ((SHOW-M7, job 2) Right after a chip's click, until the layout that comes with it, the click's own lens and bright
   // processes (chipClick: lensNow, made on this layout).)
@@ -5202,8 +5221,8 @@ export const LINE_W = 1, LINE_HOT_W = 1.6;
 // (U1) A pointer event's number, or D when Herdr didn't give one.
 const fin = (v, d = 0) => typeof v === "number" && Number.isFinite(v) ? v : d;
 // What the top bar shows, to tell whether a picture changed it.
-// ((SHOW-M2) The behind badge's seconds too.)
-const topKey = p => JSON.stringify([p.space?.name, p.space?.always, p.unseen, p.missed, behindSecs(p.behind_ms)]);
+// ((SHOW-M8) The badge's seconds no longer: main.js lagDue compares them with what the bar drew.)
+const topKey = p => JSON.stringify([p.space?.name, p.space?.always, p.unseen, p.missed]);
 // (LAG) Whether picture P has an alert the shown picture S hasn't (by its file, process and time).
 const alertKey = a => `${a?.path}\u0000${a?.proc}\u0000${a?.at}`;
 function newAlert(S, P) {

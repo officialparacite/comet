@@ -382,13 +382,18 @@ if (on(3)) {
     const at = H().clock + 50, t = at - 25_000;
     w.core.push(picture(2, at, [kiro(t, [["src/a.rs", 1, t]])], [entry("src/a.rs", "1@1/kiro", "write", t)]));
     await w.frame(250); await w.frame(); await w.frame();
+    // ((SHOW-M8) The badge once comet-core's lag_s counts it: 200 ms over the line, told at the same seq.)
+    for (let i = 0; i < 30 && !w.byId("top-behind"); i++) await w.frame(50);
     await w.hover("top-behind");
     const said = hintNow(w);
     assert(said.endsWith(`late files still show for their ${life} s from when they arrive`), `Row life ${life} s: its words (89707a0: rounded): ${said}`);
     // (3e, the review's 12) The bar's key by the badge's whole seconds: 30.2 s reads as 30 s, so a new behind_ms in the
     // same second redraws the chips alone.)
+    // ((SHOW-M8) The bar holds the badge's seconds, the answer's lag_s, never behind_ms (re-aimed: before, behind_ms's
+    // whole seconds).)
     m.pic.behind_ms = 30_240;
-    assert.equal(m.topT(() => m.chipsLaid()).behind, 30_000, "the bar's behind in whole seconds (89707a0: 30240, its key new at every answer)");
+    const T3 = m.topT(() => m.chipsLaid());
+    assert(T3.lag === 30 && !("behind" in T3), `the bar's T holds the badge's seconds alone, never behind_ms (89707a0: 30240, its key new at every answer; ${JSON.stringify({ lag: T3.lag, behind: T3.behind })})`);
     noErrors(w);
   }
   pass("3d: the badge's words say Row life as it is (0.5 s, 2.5 s), and the bar's key holds its whole seconds");
@@ -401,6 +406,7 @@ if (on(3)) {
     const at = H().clock + 50, t = at - 25_000;
     w.core.push(picture(2, at, [kiro(t, [["src/a.rs", 1, t]])], [entry("src/a.rs", "1@1/kiro", "write", t)]));
     await w.frame(250); await w.frame(); await w.frame();
+    for (let i = 0; i < 30 && !w.byId("top-behind"); i++) await w.frame(50);
     assert(w.byId("top-behind"), "(the badge at 30 s behind)");
     w.core.behind = 0;
     for (let i = 0; i < 26; i++) await w.frame(1000);

@@ -537,6 +537,9 @@ if (on(12)) {
     w.core.push(picture(2, t, [kiro(t - 30_000, [["src/late.rs", 1, t - 30_000], ["src/a.rs", 1, B0 + 200]])], [entry("src/a.rs", "1@1/kiro", "read", B0 + 200), entry("src/late.rs", "1@1/kiro", "write", t - 30_000)]));
     await w.frame(250); await w.frame(); await w.frame();
     assert.equal(m.pic.behind_ms, 30_000, "(behind_ms carried)");
+    // ((SHOW-M8) The badge's seconds are comet-core's lag_s: counted once the lag has been over the line for 200 ms, told
+    // in an answer at the same seq (changes-protocol.md's last section).)
+    for (let i = 0; i < 30 && !w.byId("top-behind"); i++) await w.frame(50);
     const b = w.byId("top-behind");
     assert(b && text(b) === "30 s" && w.byId("top-behind-icon"), `${form}: the badge, a clock and "30 s" (a1a2f74: none)`);
     await w.hover("top-behind");

@@ -180,9 +180,9 @@
   "    this.hovers = on ? [...rest, { it, depth, el }] : [];"
  ],
  [
-  "a picture always redraws the top bar",
+  "a picture always redraws the top bar (re-aimed by SHOW-M8)",
   "main.js",
-  "top: !before || topKey(before) !== topKey(pic) || JSON.stringify(this.filters.bar()) !== St.bar || Boolean(St.what?.top),",
+  "top: !before || topKey(before) !== topKey(pic) || this.lagDue() || JSON.stringify(this.filters.bar()) !== St.bar || Boolean(St.what?.top),",
   "top: true,"
  ],
  [

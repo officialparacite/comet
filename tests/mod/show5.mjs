@@ -417,6 +417,8 @@ if (on(9)) {
   const T2 = H().clock + 50;
   w.core.push(scene(T2, 2));
   await w.frame(250); await w.frame(); await w.frame();
+  // ((SHOW-M8) The badge once comet-core's lag_s counts it: 200 ms over the line, told at the same seq.)
+  for (let i = 0; i < 30 && !w.byId("top-behind"); i++) await w.frame(50);
   assert(w.byId("top-behind") && m.pic.seq === 2, "(the badge at 30 s behind)");
   // (Caught up in a quiet stretch: the same seq answered again when the wait runs out, behind_ms 0.)
   w.core.behind = 0;

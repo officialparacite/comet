@@ -129,6 +129,10 @@ export function protectedOf(P, home) {
 export const TOUCHED = 4000, WINDOW_MS = 35 * 60 * 1000;
 // ((MD, E10) How far back a changes answer goes: the series' pictures built in the last minute, the newest 600.)
 export const CHANGES_WINDOW_MS = 60 * 1000, CHANGES_PICTURES = 600;
+// ((SHOW-M8, changes-protocol.md's last section) The badge's line (serve.rs LAG_SHOWN_MS, the mod's topbar.js BEHIND_MS),
+// how long the lag stays over it before lag_s counts (LAG_RISE), and the soonest a waiting caller is answered for the lag
+// after its ask (LAG_TICK).)
+export const LAG_LINE_MS = 2000, LAG_RISE_MS = 200, LAG_TICK_MS = 500;
 // ((MD) The contract's digest, worked out apart from the mod's changes.js: FNV-1a 32 over the UTF-16 code units of
 // `L:path\0v`, XORed over every entry (L "f" files, "o" outside), 8 hex digits.)
 export function fnv1a(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h >>> 0; }
@@ -532,7 +536,8 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
       if (a && !core.anyChanges && a.files.set.length + a.outside.set.length + a.procs.set.length + a.files.gone.length + a.outside.gone.length + a.procs.gone.length >= a.files_n + a.outside_n + a.procs_n) { core.notSmaller.push(p.seq); a = null; }
       // ((SHOW-M4) behind_ms and backlog are the engine's state as it answers, never the built picture's (changes-protocol.md:
       // "they count no seq of their own"): a picture of a seq answered again after comet-core caught up says 0.)
-      const lag = x => ({ ...x, behind_ms: Number.isFinite(p.behind_ms) ? p.behind_ms : Number(core.behind) || 0, backlog: Number.isFinite(p.backlog) ? p.backlog : Number(core.backlog) || 0 });
+      // ((SHOW-M8) And lag_s, the badge's seconds: core.lagOf.)
+      const lag = x => ({ ...x, ...core.lagOf(p) });
       if (!a) return lag(B);
       core.changesGiven.push({ seq: p.seq, after: a.after, set: a.files.set.length + a.outside.set.length, gone: a.files.gone.length + a.outside.gone.length, procsSet: a.procs.set.length, procsGone: a.procs.gone.length });
       return lag(a);
@@ -569,7 +574,8 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
           // ((MD, E10) --changes: a flag (no value); an engine before E10 (or before E6) refuses it as any unknown option,
           // the first unknown one in the call's order as the real one does.)
           if (k === "--changes") { if (core.changes === "refuse" || core.noRun) return refuse(`next: unknown option ${k}`); changes = true; i -= 1; continue; }
-          if (!["--space", "--after", "--wait", "--unfold", "--run"].includes(k) || (k === "--unfold" && core.old) || (k === "--run" && core.noRun)) return refuse(`next: unknown option ${k}`);
+          // ((SHOW-M8) --lag-drawn N: the badge's seconds the caller drew last, 0 when none.)
+          if (!["--space", "--after", "--wait", "--unfold", "--run", "--lag-drawn"].includes(k) || (k === "--unfold" && core.old) || (k === "--run" && core.noRun)) return refuse(`next: unknown option ${k}`);
           if (v === undefined) return refuse(`next: ${k} wants a value`);
           if (k === "--unfold") o.unfold.push(v);
           else if (o[k.slice(2)] !== undefined) return refuse(`next: ${k} given twice`);
@@ -579,6 +585,7 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
         if (o.after !== undefined && !/^\d+$/.test(o.after)) return refuse("--after wants a number");
         if (o.wait !== undefined && !/^\d+$/.test(o.wait)) return refuse("--wait wants seconds");
         if (o.run !== undefined && !/^\d+$/.test(o.run)) return refuse("--run wants a number");
+        if (o["lag-drawn"] !== undefined && !/^\d+$/.test(o["lag-drawn"])) return refuse("--lag-drawn wants a whole number");
         if (core.mode === "no_engine") return later(err("no_engine", "comet-core serve isn't running", "start it: comet-core serve"));
         if (core.errors.next) { const e = core.errors.next; return (e.delay ? onClock(e.delay, rec) : later()).then(() => err(e.code, e.message, e.help ?? "")); }
         // ((FW) Whole Mac (`mac`): its own pictures, the first made when it's first asked (/'s top level, no procs).)
@@ -626,8 +633,8 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
           pic.held = { ...HELD_NONE(), ...(p.held && typeof p.held === "object" ? p.held : {}) };
           // ((SHOW-M2, part ENG-LAG) How far behind comet-core's record is (behind_ms) and what waits (backlog), on every
           // picture and changes answer: the test's picture's own, else the core's (core.behind, core.backlog: 0 at first).)
-          pic.behind_ms = Number.isFinite(p.behind_ms) ? p.behind_ms : Number(core.behind) || 0;
-          pic.backlog = Number.isFinite(p.backlog) ? p.backlog : Number(core.backlog) || 0;
+          // ((SHOW-M8) And lag_s, the badge's seconds (core.lagOf).)
+          Object.assign(pic, core.lagOf(p));
           // ((SHOW-M6) Its files' who rows with their kinds' times, as the engine sends them (whoKinds), on every answer.)
           for (const l of [pic.files, pic.outside]) for (const e of Array.isArray(l) ? l : []) whoKinds(e);
           return { kind: "picture", ...pic, ...(runIn(p) === null ? {} : { run: runIn(p) }), ...(at === undefined ? {} : { at }) };
@@ -639,12 +646,15 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
         // ((M3) FW's Whole Mac answers from its own list: newest(), not the space pictures'.)
         if (o.wait !== undefined && Number(o.wait) === 0 && newest()) return later(answer(newest(), host.clock));
         return new Promise(resolve => {
-          const w = { view: rec?.view, space: o.space, drop: false, done: false, answer: (late, at) => {
+          // ((SHOW-M8) A --changes call: what it drew (lag), answered for the lag alone by lagCheck.)
+          const drawn = Number(o["lag-drawn"] ?? 0) >= 2 ? Number(o["lag-drawn"]) : 0;
+          const w = { view: rec?.view, task: rec?.task ?? rec?.view ?? null, space: o.space, drop: false, done: false, lag: changes && core.changes === true && !whole ? { drawn, asked: host.clock, soon: false } : null, answer: (late, at) => {
             if (w.done) return;
             const p = newer() ?? (late ? newest() : null);
             if (p) { w.done = true; resolve(answer(p, late ? at : undefined)); } else core.waiting.push(w);
           }, fail: () => { if (!w.done) { w.done = true; resolve(err("io", "comet-core serve's socket closed", "ask again in a moment")); } } };
           core.waiting.push(w);
+          if (w.lag) core.lagCheck();
           // ((M8b, E10d) Time alone: at the newest picture's next moment (timeDue on its own clock, from when the fake had
           // it), the next seq built then, every waiting call answered.)
           const tw = core.timeWhen(newest(), whole);
@@ -780,6 +790,45 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
     }
     return d;
   }
+  // ((SHOW-M8, changes-protocol.md "The badge's seconds come from the engine") How far behind the fake is (core.behind, ms:
+  // a test sets it) and the badge's seconds every answer carries: lag_s = floor(behind / 1000) once behind has been over
+  // the 2,000 line for LAG_RISE_MS, else 0 (lagSNow). A --changes call waiting at an unchanged seq is answered for the lag
+  // alone (lagCheck: the current picture again, as a wait running out answers it) as soon as lag_s differs from the
+  // --lag-drawn it sent (under 2 reads as 0), at once when lag_s is 0, else LAG_TICK_MS after it asked at the soonest; no
+  // record of who was told what. lagAnswers: every such answer (its time, the seq, lag_s, what the caller drew).
+  let behindNow = 0;
+  core.overAt = null;
+  core.lagAnswers = [];
+  Object.defineProperty(core, "behind", {
+    enumerable: true,
+    get: () => behindNow,
+    set: v => {
+      const n = Number(v) || 0, was = behindNow;
+      behindNow = n;
+      if (n >= LAG_LINE_MS && !(was >= LAG_LINE_MS)) { core.overAt = host.clock; onClock(LAG_RISE_MS, null).then(() => core.lagCheck()); }
+      if (n < LAG_LINE_MS) core.overAt = null;
+      core.lagCheck();
+    },
+  });
+  core.lagSNow = () => behindNow >= LAG_LINE_MS && core.overAt !== null && host.clock - core.overAt >= LAG_RISE_MS ? Math.floor(behindNow / 1000) : 0;
+  core.lagCheck = () => {
+    const s = core.lagSNow();
+    for (const w of [...core.waiting]) {
+      if (!w.lag || w.done || w.drop || s === w.lag.drawn) continue;
+      if (s !== 0 && host.clock < w.lag.asked + LAG_TICK_MS) { if (!w.lag.soon) { w.lag.soon = true; onClock(w.lag.asked + LAG_TICK_MS - host.clock, null).then(() => { w.lag.soon = false; core.lagCheck(); }); } continue; }
+      const i = core.waiting.indexOf(w);
+      if (i >= 0) core.waiting.splice(i, 1);
+      core.lagAnswers.push({ at: host.clock, s, drawn: w.lag.drawn, view: w.task ?? null });
+      w.answer(true, host.clock);
+    }
+  };
+  // ((SHOW-M8) The lag fields of an answer for picture P: a test's picture that carries its own behind_ms has its own
+  // (its lag_s, else that behind_ms's seconds from the line), else the fake's state now.)
+  core.lagOf = p => {
+    const own = Number.isFinite(p?.behind_ms);
+    return { behind_ms: own ? p.behind_ms : behindNow, backlog: Number.isFinite(p?.backlog) ? p.backlog : Number(core.backlog) || 0,
+      lag_s: own ? (Number.isInteger(p.lag_s) ? p.lag_s : p.behind_ms >= LAG_LINE_MS ? Math.floor(p.behind_ms / 1000) : 0) : core.lagSNow() };
+  };
   host.core = core;
   return core;
 }

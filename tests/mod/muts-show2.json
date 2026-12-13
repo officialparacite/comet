@@ -204,16 +204,16 @@
   "      if (false) return undefined;"
  ],
  [
-  "SM2-37 the behind badge from any lag",
+  "SM2-37 the behind badge from any lag (re-aimed by SHOW-M8)",
   "topbar.js",
-  "export const behindSecs = ms => Number(ms) >= BEHIND_MS ? Math.round(Number(ms) / 1000) : null;",
-  "export const behindSecs = ms => Number(ms) > 0 ? Math.round(Number(ms) / 1000) : null;"
+  "export const lagSecs = s => Number.isInteger(s) && s >= BEHIND_MS / 1000 ? s : null;",
+  "export const lagSecs = s => Number.isInteger(s) && s >= 0 ? s : null;"
  ],
  [
-  "SM2-38 the behind badge left out of a pane",
+  "SM2-38 the behind badge left out of a pane (re-aimed by SHOW-M8)",
   "topbar.js",
-  "  const late = behindSecs(T.behind);\n  if (late !== null) {",
-  "  const late = behindSecs(T.behind);\n  if (late !== null && !pane) {"
+  "  const late = lagSecs(T.lag);\n  if (late !== null) {",
+  "  const late = lagSecs(T.lag);\n  if (late !== null && !pane) {"
  ],
  [
   "SM2-39 late touches timed by their own time",
@@ -240,10 +240,10 @@
   "    const late = \"\";"
  ],
  [
-  "SM2-43 the bar's key without the behind seconds",
+  "SM2-43 the bar's key without the behind seconds (re-aimed by SHOW-M8)",
   "main.js",
-  "const topKey = p => JSON.stringify([p.space?.name, p.space?.always, p.unseen, p.missed, behindSecs(p.behind_ms)]);",
-  "const topKey = p => JSON.stringify([p.space?.name, p.space?.always, p.unseen, p.missed]);"
+  "top: !before || topKey(before) !== topKey(pic) || this.lagDue() || JSON",
+  "top: !before || topKey(before) !== topKey(pic) || JSON"
  ],
  [
   "SM2-44 the bottom controls drawn again without Row life's value",

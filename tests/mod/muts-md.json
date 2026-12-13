@@ -126,10 +126,10 @@
   "    if (this.wi === undefined) {"
  ],
  [
-  "MD-21 --changes never asked",
+  "MD-21 --changes never asked (re-aimed by SHOW-M8)",
   "main.js",
-  "      if (way) args.push(\"--changes\");",
-  "      if (false) args.push(\"--changes\");"
+  "      if (way) args.push(\"--changes\", \"--lag-drawn\", String(this.lagDrawn ?? 0));",
+  "      if (false) args.push(\"--changes\", \"--lag-drawn\", String(this.lagDrawn ?? 0));"
  ],
  [
   "MD-22 a refusal of --changes not taken",

@@ -18,10 +18,13 @@ import { barChip, barChipW, CHIP_KINDS } from "./chips.js";
 // The bar's sizes (real_view3 Geo and draw_chrome): the layout's bar 52 px tall with 28 px parts, a pane's 38 with 26.
 export const BAR_H = 52, BAR_H_PANE = 38, PART_H = 28, PART_H_PANE = 26, PART_R = 8, PART_R_PANE = 7, BAR_GAP = 8;
 export const BAR_PAD = 14, BAR_PAD_PANE = 8;
-// ((SHOW-M2, part ENG-LAG; the owner, Dec 13 2026) comet-core BEHIND_MS or more behind (a picture's behind_ms): the bar's
-// badge, its seconds (null: none, under it).)
+// ((SHOW-M2, part ENG-LAG; the owner, Dec 13 2026) comet-core BEHIND_MS or more behind: the bar's badge (the engine answers
+// by the same line, serve.rs LAG_SHOWN_MS: change both or neither).)
 export const BEHIND_MS = 2000;
-export const behindSecs = ms => Number(ms) >= BEHIND_MS ? Math.round(Number(ms) / 1000) : null;
+// ((SHOW-M8, changes-protocol.md "The badge's seconds come from the engine") The badge's seconds: an answer's lag_s as it
+// is (comet-core's count: behind_ms's whole seconds rounded down, once over the line for 200 ms, else 0), from BEHIND_MS's
+// seconds on (null: no badge). Never worked out here from behind_ms: one rounding rule, the engine's.)
+export const lagSecs = s => Number.isInteger(s) && s >= BEHIND_MS / 1000 ? s : null;
 // The logo (real_view3 logo(): a tail and a glowing head, 0.7 of it in a pane) and the word after it.
 export const LOGO = { w: 47, h: 32, top: 4 }, LOGO_PANE = { w: 34, h: 22.4, top: 2.2, left: 1 }, WORD = 17, WORD_GAP = 21;
 export const LOGO_ICON = "mods/comet/icons/logo.svg", LOGO_CORE = "mods/comet/icons/logo-core.svg";
@@ -176,8 +179,9 @@ export function treeTopBar(T, act) {
   const right = [], rightIds = [];
   const add = (el, w, id) => { right.push([el, w]); rightIds.push(id); };
   // ((SHOW-M2, part ENG-LAG) While comet-core is behind: an amber clock and its seconds ("30 s"), first of the right end, in
-  // the layout and a pane alike (its sentence on the hint line: main.js "behind"; the panel a cue only).)
-  const late = behindSecs(T.behind);
+  // the layout and a pane alike (its sentence on the hint line: main.js "behind"; the panel a cue only).) ((SHOW-M8) T.lag:
+  // the answer's lag_s.)
+  const late = lagSecs(T.lag);
   if (late !== null) {
     const label = `${num(late)} s`, iw = pane ? 12 : 13, w = 8 + iw + 5 + textW(label, 12) + 9;
     add(box("top-behind", w, h - 4, (h - 4) / 2).pl(8).pr(9).gap(5).bg(alpha(AMBER, 0.1)).border(1).border_color(alpha(AMBER, 0.55))
