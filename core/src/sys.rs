@@ -736,13 +736,40 @@ mod proc_tests {
         // `ps -A` lists it with its parent, and so do /proc and libproc
         // (asked with a non-zero arg: ZOMBIES_TOO), so a walk through a
         // parent that just exited goes on. Once reaped: no process.
+        // (ENG-LAG3, the second review's finding E) It's waited for without
+        // being reaped first (waitid's WNOWAIT), so it's a zombie whatever
+        // the machine's load: a sleep alone could read it still running.
         let mut child = std::process::Command::new("/usr/bin/true").spawn().unwrap();
         let pid = child.id() as i32;
-        std::thread::sleep(std::time::Duration::from_millis(200));
+        ended_not_reaped(pid);
         let z = proc_info(pid).expect("a child that ended and isn't reaped yet");
         assert_eq!((z.ppid, z.uid), (std::process::id() as i32, crate::paths::current_uid()));
         child.wait().unwrap();
         assert_eq!(proc_info(pid), None, "reaped");
+    }
+
+    /// Waits until child `pid` has ended, leaving it a zombie: waitid(2)
+    /// with WEXITED | WNOWAIT, whose values differ between the two systems.
+    fn ended_not_reaped(pid: i32) {
+        extern "C" {
+            fn waitid(idtype: i32, id: u32, info: *mut u64, options: i32) -> i32;
+        }
+        const P_PID: i32 = 1;
+        const WEXITED: i32 = 0x04;
+        #[cfg(target_os = "macos")]
+        const WNOWAIT: i32 = 0x20;
+        #[cfg(not(target_os = "macos"))]
+        const WNOWAIT: i32 = 0x0100_0000;
+        // siginfo_t: 128 bytes on Linux, 104 on the Mac.
+        let mut info = [0u64; 16];
+        loop {
+            // SAFETY: waitid writes at most a siginfo_t into `info`.
+            if unsafe { waitid(P_PID, pid as u32, info.as_mut_ptr(), WEXITED | WNOWAIT) } == 0 {
+                return;
+            }
+            let e = std::io::Error::last_os_error();
+            assert_eq!(e.kind(), std::io::ErrorKind::Interrupted, "waitid: {e}");
+        }
     }
 
     #[test]
