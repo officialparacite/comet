@@ -783,4 +783,19 @@ mod tests {
         assert_eq!(bpftrace_version("bpftrace v0.21.2-1"), Some((0, 21)));
         assert_eq!(bpftrace_version("nope"), None);
     }
+
+    #[test]
+    fn the_self_tests_work_is_done_on_disk() {
+        // (ENG-2C3, the review of ENG-2C2, its finding 8: D3 needed no root)
+        // work() itself: the file written, renamed, linked and cut; the
+        // folder made and renamed, kept till the probe answers; the other
+        // folder made and removed.
+        let d = crate::temp::TempDir::new("work");
+        work(d.path(), 0);
+        let at = |name: &str| d.path().join(name);
+        assert!(at("n0").is_dir() && !at("e0").exists(), "the folder renamed and kept");
+        assert!(at("g0.txt").is_file() && !at("f0.txt").exists() && !at("h0.txt").exists() && !at("d0").exists());
+        assert_eq!(std::fs::metadata(at("g0.txt")).map(|m| m.len()).ok(), Some(0), "cut to nothing");
+        assert!(std::fs::symlink_metadata(at("s0.txt")).is_ok_and(|m| m.file_type().is_symlink()));
+    }
 }
