@@ -898,9 +898,16 @@ fn e9b_the_scene_half_an_hour_on_counts_nothing_left_out() {
     // (ENG-2C4) At its end the build's last seconds of renames' old names
     // and its folders made and removed are entries too, over the cap: what
     // it cuts is counted (the newest touches first, old names last).
+    // (ENG-2C5, the review of ENG-2C4, its issue 12: "nothing cut, or 3,990
+    // or more sent" passed whatever was cut, counted or not.) No live entry
+    // is cut (those 31 minutes on, below, are the end's), and every entry in
+    // the end's window is sent or counted: 4,074 (4,001 sent, the 73 cut all
+    // old names' marks), as measured at ENG-2C5's head; a cut left
+    // uncounted makes it fewer.
     let touched = |pic: &Value| ["files", "outside"].iter().map(|l| pic[*l].as_array().unwrap().iter().filter(|e| e.get("did").is_some()).count()).sum::<usize>();
     let left = |pic: &Value| pic["files_left"].as_u64().unwrap() + pic["outside_left"].as_u64().unwrap();
-    assert!(left(&p[0]) == 0 || touched(&p[0]) >= 4_000 - 10, "the end: {} cut with {} sent", left(&p[0]), touched(&p[0]));
+    assert_eq!(touched(&p[0]) as u64 + left(&p[0]), 4_074, "the end: {} sent, {} cut and counted", touched(&p[0]), left(&p[0]));
+    assert!(left(&p[0]) == 0 || touched(&p[0]) >= 4_000, "cut only when full: {} cut with {} sent", left(&p[0]), touched(&p[0]));
     for (pic, at) in p.iter().zip(["the end", "31 minutes on", "36 minutes on"]).skip(1) {
         assert_eq!((pic["files_left"].as_u64(), pic["outside_left"].as_u64()), (Some(0), Some(0)), "{at}");
     }
