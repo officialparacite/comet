@@ -2692,7 +2692,9 @@ impl Watched {
         }
         let (a, b) = (a.trim_end_matches('/'), b.trim_end_matches('/'));
         let under = |path: &str, top: &str, folder: bool| path == top || (folder && path.len() > top.len() && path.starts_with(top) && path.as_bytes()[top.len()] == b'/');
-        let c = self.circle_of(procs, p, family);
+        // `p`'s circle, once an alert needs it (a swap that alerts nothing
+        // gives a program no circle: a folder move isn't a touch).
+        let mut circle = None;
         let mut covered = Vec::new();
         match (self.inside(a).map(str::to_string), self.inside(b).map(str::to_string)) {
             (Some(ra), Some(rb)) => {
@@ -2728,6 +2730,7 @@ impl Watched {
                         }
                         let old = self.abs(&format!("{from}{}", &self.listing.path(f)[to.len()..]));
                         let spelled = self.spelled_from(ctx, &old);
+                        let c = *circle.get_or_insert(self.circle_of(procs, p, family));
                         self.alert(Spot::In(f), c, p, at, Some(spelled));
                         covered.push(old);
                     }
@@ -2757,6 +2760,7 @@ impl Watched {
                         }
                         if self.out[*o].sensitive && self.out[*o].gone.is_none() {
                             let spelled = self.spelled_from(ctx, q);
+                            let c = *circle.get_or_insert(self.circle_of(procs, p, family));
                             self.alert(Spot::Out(*o), c, p, at, Some(spelled));
                             covered.push(q.clone());
                         }
