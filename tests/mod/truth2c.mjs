@@ -34,6 +34,7 @@
 //      changed judged.
 //  13. (part MOD-2C4d: its issue 6) a details read folded into its read in place, with no copy, by every reader.
 //  14. (part MOD-2C4d: its issues 11 and 12) a move's old name says "moved away" everywhere; an unlisted folder's words and slash.
+//   (Part MOD-2C4d, its issue 13: in 3 a busy row's count and kinds are what's inside it, as its hover list; a closed row's +N too.)
 //   node tests/mod/truth2c.mjs        (T2C_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-mod2c4.json's copy)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -257,8 +258,19 @@ if (on(3)) {
   const many = Array.from({ length: 45 }, (_, i) => folder(`target/x${String.fromCharCode(97 + Math.floor(i / 26))}${String.fromCharCode(97 + i % 26)}`, [[FD, "read", 1, T3 - 100 + i]]));
   await show(w3, picture(1, T3, [proc(B, "bash", []), proc(FD, "find", [], { parent: B })], [folder("target", [[FD, "read", 1, T3 - 101]]), ...many]));
   const tg = row(m3, "target"), pocket = LI.busyEntries(tg, m3.L, m3.pic);
-  assert(tg?.busy && tg.busy.count === 46, `target/ folds busy with its 45 folders and its own touch (${JSON.stringify(tg?.busy)})`);
+  // ((MOD-2C4d, the review's issue 13) One count: the busy row's is what's inside it, its hover list's (7b60af7: 46, its own
+  // touch counted with them); its own touch is its row's own light.)
+  assert(tg?.busy && tg.busy.count === 45 && tg.busy.kinds?.read === 45 && tg.folded === 45, `target/ folds busy with its 45 folders: its count and kinds theirs, as its hover list (7b60af7: 46, its own touch among them) (${JSON.stringify(tg?.busy)}, +${tg?.folded})`);
+  assert(tg.did === "read" && tg.by === FD, `its own touch (find's listing of target/) lights its row (${JSON.stringify({ did: tg.did, by: tg.by })})`);
   assert(pocket.length === 45 && pocket.every(x => x.kind === "dir" && x.name.endsWith("/")), `its hover list: the 45 folders, each a folder (${pocket.slice(0, 2).map(x => x.name)})`);
+  {
+    // (The whole layout (a search) the same, and a folder closed by hand counts its insides alone too.)
+    const TRL = await import(modFile("tree")), lit = new Set(m3.pic.files.map(e => e.path));
+    const LW = TRL.treeLayout(m3.pic, { now: m3.pic.at, rowlife: 10, visible: { lit, held: new Set(), gray: false } }), tw = LW.row.get("target");
+    assert(tw?.busy?.count === 45 && tw.busy.kinds?.read === 45, `laid out whole: 45 (${JSON.stringify(tw?.busy)})`);
+    const LC = TRL.treeLayout(m3.pic, { now: m3.pic.at, rowlife: 10, open: { target: { runs: [[FD, 0]], at: m3.pic.at } } }), tc = LC.row.get("target");
+    assert(tc?.closed && tc.folded === 45, `closed by hand: +45, its insides (${tc?.closed}, +${tc?.folded})`);
+  }
   pass("3 (find): every folder find listed has a live row in its colour, its ripple (or past the caps its light with the one before it), .git/ stays folded with its count, find has its cable and comet; a busy folder of 45 folders folds, its hover list has them");
 }
 

@@ -201,7 +201,7 @@ export function placesOf(pic) {
 // A program here is a run: the command a terminal's shell or an agent started, by its circle's id and pid (a process's
 // topmost ancestor below a shell or an agent: rustc's run is its cargo's, so one build is one run; the next cargo build
 // in the same terminal has the same circle and another pid, so it's another run).
-// ((MOD-2C4d, the review of mod-2c-truth's issues 2-5, 13 and 16) What's inside a folder is by absolute place (placesOf's
+// ((MOD-2C4d, the review of mod-2c-truth's issues 2-5, 14 and 16) What's inside a folder is by absolute place (placesOf's
 // abs), so the project's paths are inside a folder above the project (~/projects/, ~/, /). A who row names a circle, and a
 // circle's pid, argv and start are its newest run's: a touch older than its run's start belongs to an earlier run of it,
 // no new program (the closing build's writes after `cargo --version`, or after an agent's next tool call). The programs
@@ -786,6 +786,10 @@ export function treeLayout(pic, o = {}) {
   // (A busy row's kinds in one order whatever the order of its paths: KIND_ORDER's, then by name.)
   const kindsIn = n => { const k = kindsUnder(n), out = {}; for (const w of Object.keys(k).sort((a, b) => (KIND_RANK[a] ?? 9) - (KIND_RANK[b] ?? 9) || byText(a, b))) out[w] = k[w]; return out; };
   const kindsOf = n => !ix ? kindsIn(n) : keptKinds(keptOf(ix, n, mw).mk);
+  // ((MOD-2C4d, issue 13) Node N's own entry's live weight (its folder's own touch, at its own place), and N's kinds K
+  // without it.)
+  const selfN = n => { let c = 0; for (const it of n.items) if (it.fo && it.live !== false) c += it.w; return c; };
+  const kindsLess = (k, n) => { for (const it of n.items) if (it.fo && it.live !== false) { const q = kindOf(it.e); k[q] = (k[q] ?? 0) - it.w; if (!(k[q] > 0)) delete k[q]; } return k; };
   // (The inputs of the folders' plans: the folders opened or closed by hand, the safety limit's cap, groups, the
   // spaces. A node's plan, chain, live rows and busy fold kept by the index while they and
   // its version are the same: fresh.)
@@ -1010,12 +1014,15 @@ export function treeLayout(pic, o = {}) {
       gray: false, listed: false, busy: null, group: 0, folded: 0 };
     out.push(r);
     if (!cur.dir) return r;
-    if (hand === false) { r.closed = true; r.members = membersOf(cur); r.folded = cur.count; return r; }
+    // ((MOD-2C4d, the review of mod-2c-truth's issue 13) A folder shown as one row (closed, busy) counts what's inside it, as
+    // its hover list (list.js busyEntries) and a gray folder's +N do: its own entry's touch is its row's own light.)
+    const ownN = selfN(cur);
+    if (hand === false) { r.closed = true; r.members = membersOf(cur); r.folded = cur.count - ownN; return r; }
     const kt = cur === top ? "/" : sp ? key : tag, kl = cur === top || sp ? 1 : lvl + 1;
     if (busyOf(cur)) {
-      r.busy = { count: cur.count, kinds: kindsOf(cur), meter: Math.max(0, Math.min(1, leftOf(cur) / life)) };
+      r.busy = { count: cur.count - ownN, kinds: ownN ? kindsLess(kindsOf(cur), cur) : kindsOf(cur), meter: Math.max(0, Math.min(1, leftOf(cur) / life)) };
       r.members = membersOf(cur);
-      r.folded = cur.count;
+      r.folded = cur.count - ownN;
       busyKeys.add(key);
       return r;
     }

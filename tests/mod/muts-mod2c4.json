@@ -832,5 +832,29 @@
 "history.js",
 "    if (e?.folder && (!e.folded || unlistedOf(e))) out[q].dir = true;",
 "    if (e?.folder && !e.folded) out[q].dir = true;"
+],
+[
+"MOD2C4-139 (MOD-2C4d, the review's issue 13) a busy row counts its own touch with what's inside it",
+"tree.js",
+"r.busy = { count: cur.count - ownN,",
+"r.busy = { count: cur.count,"
+],
+[
+"MOD2C4-140 (MOD-2C4d, issue 13) a busy row's kinds count its own touch",
+"tree.js",
+"kinds: ownN ? kindsLess(kindsOf(cur), cur) : kindsOf(cur),",
+"kinds: kindsOf(cur),"
+],
+[
+"MOD2C4-141 (MOD-2C4d, issue 13) a closed row's +N counts its own touch",
+"tree.js",
+"r.members = membersOf(cur); r.folded = cur.count - ownN; return r; }",
+"r.members = membersOf(cur); r.folded = cur.count; return r; }"
+],
+[
+"MOD2C4-142 (MOD-2C4d, issue 13) a busy row's +N counts its own touch",
+"tree.js",
+"      r.folded = cur.count - ownN;\n      busyKeys.add(key);",
+"      r.folded = cur.count;\n      busyKeys.add(key);"
 ]
 ]
