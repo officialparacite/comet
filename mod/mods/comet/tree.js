@@ -88,7 +88,14 @@ export function joinRoot(root, rel) {
 }
 // A name as a row shows it: digit runs of 9 or more read "…" (rift-pins-37885-1796731748233473-41 rift-pins-37885-…-41;
 // id_ed25519 stays), several in a row one "…".
-export const shortDigits = name => String(name ?? "").replace(/\d{9,}/g, "\u2026").replace(/\u2026([-_.]\u2026)+/g, "\u2026");
+// ((SHOW-M3) Kept by name (at most DIGITS_MAX): every row's name went through both patterns at every layout.)
+const DIGITS = keep(new Map()), DIGITS_MAX = 20000;
+export const shortDigits = name => {
+  const s = String(name ?? "");
+  let v = DIGITS.get(s);
+  if (v === undefined) { if (DIGITS.size >= DIGITS_MAX) DIGITS.clear(); v = s.replace(/\d{9,}/g, "\u2026").replace(/\u2026([-_.]\u2026)+/g, "\u2026"); DIGITS.set(s, v); }
+  return v;
+};
 // A folder name with its digit runs replaced: siblings with the same one are grouped.
 export const patternOf = name => String(name ?? "").replace(/\d+/g, "#");
 // The group row's name: the name up to its first digit run, then "-…" (rift-many-37885-… rift-many-…).
@@ -882,7 +889,7 @@ export function treeLayout(pic, o = {}) {
     const kn = patchOf && !sameM && r !== undefined && d.node?.mb === f.members && d.node.mw === mw && r.members === d.node.mf ? d.node : null;
     if (r && r.id === f.id) {
       if (r.w !== f.w || r.name !== f.name || r.folded !== f.folded || r.group !== f.group) r.cut = undefined;
-      Object.assign(r, f); r.inp = f.inp; r.out = f.out;
+      rowInto(r, f);
       reused++;
     } else r = f;
     rows.push(r);
@@ -930,6 +937,16 @@ export function treeLayout(pic, o = {}) {
   // time let go (a folder no longer folded: made afresh if it folds again).)
   if (ix) { ix.lay = L.lid; for (const n of ix.kept) if (n.mu !== mw) { n.mb = n.mi = n.mk = n.mf = n.ma = undefined; ix.kept.delete(n); } }
   return L;
+}
+// ((SHOW-M3) Row F's fields into the row before, R (as Object.assign did, field by field: its generic copy was half of a
+// layout of ~2,900 rows, Settings › Show › Busy folders open's).
+function rowInto(r, f) {
+  r.id = f.id; r.key = f.key; r.path = f.path; r.real = f.real; r.root = f.root; r.depth = f.depth; r.kind = f.kind; r.name = f.name;
+  r.open = f.open; r.canOpen = f.canOpen; r.folded = f.folded; r.group = f.group; r.members = f.members; r.gray = f.gray; r.manual = f.manual; r.listed = f.listed;
+  r.busy = f.busy; r.chain = f.chain; r.space = f.space; r.pinned = f.pinned; r.more = f.more; r.closed = f.closed; r.by = f.by; r.color = f.color;
+  r.sensIn = f.sensIn; r.did = f.did; r.gone = f.gone; r.sens = f.sens; r.lib = f.lib; r.ticks = f.ticks; r.meter = f.meter; r.goal = f.goal;
+  r.dead = f.dead; r.held = f.held; r.unlit = f.unlit; r.last = f.last; r.live = f.live; r.ends = f.ends; r.bold = f.bold; r.engine = f.engine;
+  r.parent = f.parent; r.x = f.x; r.y = f.y; r.w = f.w; r.h = f.h; r.inp = f.inp; r.out = f.out; r.guideX = f.guideX;
 }
 // ((SPEED-3) A folder shown as one row (busy, or closed by hand): its paths (mb, each one's place in it: mi) and how many of
 // each kind (mk), kept on its node by index IX from the layout that first needs them (made from its subtree once), then
