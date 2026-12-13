@@ -923,9 +923,16 @@ if (on(14)) {
     const held = S.gone.procs.size + S.gone.files.size;
     let most = 0;
     for (let sec = 421; sec <= 450; sec++) { visits = 0; G.take("bg", pic(sec), T0 + sec * 1000, o); most = Math.max(most, visits); }
-    const now = T0 + 450 * 1000, old = [...S.gone.procs.values(), ...S.gone.files.values()].filter(t => now - t >= 300 * 1000 + 2000).length;
+    // ((MERGE-2M, show-mod's let-go rule: SHOW-M4/M5, the lead's calls) A key stays History plus Row life's longest
+    // (GONE_PAST, 10 s: a file's move comes at most that after its touch, its key time), then only while the picture still
+    // has its entry at that time (held, looked at every 2 s); crash-fix3's rule forgot it at the History setting.)
+    const PAST = 300 * 1000 + 10 * 1000 + 2000;
+    const now = T0 + 450 * 1000, old = [...S.gone.procs.values(), ...S.gone.files.values()].filter(t => now - t >= PAST).length;
     assert(held > 2000 && most <= 200, `a take walks at most ${most} of the ${held} let-go keys (b447a67: every key at almost every take)`);
-    assert.equal(old, 0, "no key kept past the History setting (2 s of slack)");
+    assert.equal(old, 0, "no key kept past History and Row life's longest (2 s of slack)");
+    const last = pic(450), inPic = new Set(last.files.map(e => e.path)), ids = new Set(last.procs.map(p => p.id));
+    const stray = [...(S.held?.files?.keys() ?? [])].filter(p => !inPic.has(p)).length + [...(S.held?.procs?.keys() ?? [])].filter(id => !ids.has(id)).length;
+    assert.equal(stray, 0, `a key held past that only while the picture still has its entry (${stray} held without one)`);
     pass(`(CRASH3, the crash-fix2 review's L5) the let-go keys over a long busy build (History 5 min): a take walks at most ${most} of the ${held} keys held (each list in let-go order, the walk stopped at its first young key), none kept past the History setting`);
   }
 }

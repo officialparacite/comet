@@ -9,5 +9,5 @@
  ["M2C-7 the sleep between slices no wait to the cut watch (expected to survive: stale() beats every slice, so no work mark ages)", "main.js", "async () => { await idle(cx.sleep(STAGE_GAP_MS), \"sleep\"); return !stale(); }", "async () => { await cx.sleep(STAGE_GAP_MS); return !stale(); }"],
  ["M2C-8 a loop started again keeps the old loop's job", "main.js", "    if (this.book?.job) { this.book.clear(\"its loop was started again mid-apply\"); this.changesWhole = true; }\n", ""],
  ["M2C-9 a loop gone stale mid-apply keeps its job (expected to survive: loopAgain lets it go first, the other stale causes leave the Book)", "main.js", "          if (B.job === job) { B.clear(\"its loop stood down mid-apply\"); if (B === this.book) this.changesWhole = true; }\n", ""],
- ["M2C-10 the first picture's fresh made before its series is joined (expected to survive: a Book's first take owns its own entries)", "changes.js", "      this.join(run, ask);\n      // ((SHOW-M4, finding 6)", "      // ((SHOW-M4, finding 6)"]
+ ["M2C-10 a Book's first picture joins no series (its entries a copy each until its next whole picture)", "changes.js", "      this.join(run, ask);\n      // ((SHOW-M4, finding 6)", "      // ((SHOW-M4, finding 6)"]
 ]
