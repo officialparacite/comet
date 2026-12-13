@@ -146,7 +146,8 @@ export function fileEntry(e, last, moved, color, names) {
 export const realOf = e => {
   if (typeof e?.real !== "number" || typeof e.last !== "number") return e;
   const d = e.last - e.real;
-  return { ...e, last: e.real, who: Array.isArray(e.who) ? e.who.map(w => Array.isArray(w) && typeof w[3] === "number" ? [w[0], w[1], w[2], w[3] - d, ...w.slice(4)] : w) : e.who };
+  // ((SHOW-M4) A late delete's time back too.)
+  return { ...e, last: e.real, ...(typeof e.gone === "number" ? { gone: e.gone - d } : {}), who: Array.isArray(e.who) ? e.who.map(w => Array.isArray(w) && typeof w[3] === "number" ? [w[0], w[1], w[2], w[3] - d, ...w.slice(4)] : w) : e.who };
 };
 // ((SHOW-M, show-contract.md §5) LOST: how many processes and files History's caps let go (HIST_PROCS, HIST_FILES,
 // HIST_TOTAL; not those that aged out), since the space's history was last cleared: each Inspector's "+N older let go".)

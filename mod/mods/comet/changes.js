@@ -71,6 +71,18 @@ export const APPLY_STEP = 64, APPLY_SLICE_MS = 10;
 // engine says it's behind (behind_ms, plus LATE_MS: an old touch is no late one), is handed on as a copy of its entry with
 // `last` its arrival and `real` its own time (hover words and History read real), kept per path while its time is the same.)
 export const LATE_MS = 2000;
+// ((SHOW-M4, the review of SHOW-M2's finding 3) How late a touch must come to be handed on as a late copy, from Row life
+// (LIFE ms): half of it, from 250 ms to LATE_MS. With Row life 0.5-1.5 s a touch 0.5-2 s late was past its life when it
+// came, got no copy and no badge (that starts at 2 s): it never showed. LATE_MS stays the widest a touch may be older
+// than the engine says it's behind.)
+export const LATE_LEAST = 250;
+export const lateMsOf = life => Math.min(LATE_MS, Math.max(LATE_LEAST, (Number.isFinite(life) && life > 0 ? life : 10_000) / 2));
+// ((SHOW-M4, finding 6) The late copies of one space, kept across its Books (main.js: per space, from Book to Book and
+// through a drop): came, path -> {t (its real time), at (its arrival), src, copy}; procs, id -> {t, at}: a process's newest
+// late touch, which its trail's newest names while it's the same.)
+export const lateStore = () => ({ came: new Map(), procs: new Map() });
+// (A store for a space not shown: its copies let go, each path's arrival kept (copies are made again from it).)
+export const lateRest = L => { if (L) for (const m of L.came.values()) { m.src = null; m.copy = null; } };
 const clockMs = () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());
 // A list's slots: entries in order with holes (HOLE), each path's slot (at), the holes' count, the XOR of its entries'
 // digest parts (dig: worked out when first needed; null too while an entry has no v: vOK false), a stamp per slot (mark:
@@ -168,8 +180,12 @@ class Slots {
   // Whole list LIST placed in these slots by path (each held path keeps its slot, a new one takes the next at the end, a
   // held one it hasn't leaves a hole); SAME: the series is the held one's (an entry with the same v is the held one: the
   // held object kept). {set, at, gone, was} as apply's, or a string (why it can't be: an entry without a path, one twice).
-  place(list, same) {
-    const g = ++this.g, set = [], at = [], gone = [], was = [], folds = [];
+  // ((SHOW-M4, the review of SHOW-M2's finding 11) After an apply let go part way (cut, set by Book.end), the slots hold some
+  // of that answer's entries: what's new and what folded are taken against REF (the picture handed last, path -> its
+  // entry) instead, so a fold it brought still goes before what's in it and a touch it brought is still fresh.)
+  place(list, same, ref = null) {
+    const g = ++this.g, set = [], at = [], gone = [], was = [], folds = [], R = this.cut === true ? ref : null;
+    this.cut = false;
     this.fresh = new Set();
     let d = this.dig, vOK = true;
     for (const x of list) {
@@ -183,8 +199,9 @@ class Slots {
         const h = this.e[i];
         if (same && v && h.v === x.v) continue;
         if (d !== null) d ^= partOf(this.L, h);
-        if (x.folded && !h.folded) folds.push(i);
-        if (h.last !== x.last) this.fresh.add(x);
+        const r = R === null ? h : R.get(x.path);
+        if (x.folded && !r?.folded) folds.push(i);
+        if ((R === null ? h.last : typeof r?.real === "number" ? r.real : r?.last) !== x.last) this.fresh.add(x);
       } else { i = this.e.length; this.e.push(HOLE); this.mark[i] = g; this.at.set(x.path, i); if (x.folded) folds.push(i); this.fresh.add(x); }
       this.e[i] = x;
       if (d !== null && v) d ^= partOf(this.L, x);
@@ -278,17 +295,62 @@ export const PACK_MIN = 256, DELTA_SHARE = 0.5;
 // The fields a changes answer has that a picture hasn't (the picture handed on is shaped as a whole one).
 const CHANGES_ONLY = ["after", "files_n", "outside_n", "procs_n", "digest"];
 
+// ((SHOW-M4) The picture handed last's entries by path (files and outside), for a whole picture placed after a cut.)
+const refOf = pic => {
+  const m = new Map();
+  for (const l of [pic?.files, pic?.outside]) if (Array.isArray(l)) for (const e of l) if (e && typeof e.path === "string") m.set(e.path, e);
+  return m;
+};
+// ((SHOW-M4) Process copy C's places and trail with its late touches timed by their arrival: CAME (path -> {t, at}), Q its
+// newest late place in the picture before ({t, at}), OUT the records kept for the next, LATE(t): a place late by the rule.)
+function lateProc(c, came, q, out, late, now) {
+  const at = (p, t) => { const m = came.get(p); return m !== undefined && m.t === t ? m.at : null; };
+  let newest = null;
+  if (Array.isArray(c.places) && c.places.length) {
+    let moved = false, back = false, prev = -Infinity;
+    const pl = c.places.map(x => {
+      if (!Array.isArray(x) || !Number.isFinite(x[2])) return x;
+      const a = at(x[0], x[2]) ?? (late(x[2]) ? now : null);
+      if (a === null) { if (x[2] < prev) back = true; prev = Math.max(prev, x[2]); return x; }
+      moved = true;
+      if (!newest || x[2] >= newest.t) newest = { t: x[2], at: a };
+      if (a < prev) back = true;
+      prev = Math.max(prev, a);
+      return [x[0], x[1], a, ...x.slice(3)];
+    });
+    if (moved) c.places = back ? pl.map((x, i) => [x, i]).sort((a, b) => (Number(a[0]?.[2]) || 0) - (Number(b[0]?.[2]) || 0) || a[1] - b[1]).map(y => y[0]) : pl;
+  }
+  const rec = newest ?? q ?? null;
+  if (Array.isArray(c.trail) && c.trail.length) {
+    let moved = false, kept = false;
+    const tr = c.trail.map(x => {
+      if (!Array.isArray(x) || !Number.isFinite(x[1])) return x;
+      let a = at(x[0], x[1]);
+      if (a === null && rec !== null && rec.t === x[1]) { a = rec.at; kept = true; }
+      if (a === null) return x;
+      moved = true;
+      return [x[0], a, ...x.slice(2)];
+    });
+    if (moved) c.trail = tr;
+    if (kept || newest) out.set(c.id, rec);
+  } else if (newest) out.set(c.id, rec);
+}
+
 /** The copy's held picture for one space's asks (main.js's loop): its seq, run, the --unfold folders it was asked with
  * (ask: unfoldKey), its lists' slots; `why`: why it let go last. It holds one for changes (holds) while every entry has v
  * and nothing went wrong since its last whole picture (trust). Letting go keeps the slots' order: the whole picture
  * asked then is placed in it (the order stays the one a series of whole pictures would have had). */
 export class Book {
-  constructor() { this.id = ++NEXT_ID; this.n = 0; this.why = null; this.job = null; this.drop(null); }
-  drop(why) { this.end(); this.seq = null; this.run = null; this.ask = null; this.F = null; this.O = null; this.P = null; this.at = null; this.last = null; this.trust = false; this.came = new Map(); if (why) this.why = why; }
+  // ((SHOW-M4) LATE: the space's late copies (lateStore: main.js keeps one per space across its Books; a drop keeps it);
+  // LIFE(): Row life in ms (the late threshold's: lateMsOf).)
+  constructor(late = null, life = null) { this.id = ++NEXT_ID; this.n = 0; this.why = null; this.job = null; this.late = late ?? lateStore(); this.life = typeof life === "function" ? life : null; this.drop(null); }
+  get came() { return this.late.came; }
+  drop(why) { this.end(); this.seq = null; this.run = null; this.ask = null; this.F = null; this.O = null; this.P = null; this.at = null; this.last = null; this.trust = false; if (why) this.why = why; }
   clear(why) { this.end(); this.trust = false; if (why) this.why = why; }
   // ((SHOW-M2) An apply in slices (applyJob) let go before it ended: it answers null, and the held lists' digests are
-  // worked out afresh (it may have changed some slots, not their digest yet).)
-  end() { const j = this.job; if (!j) return; this.job = null; j.out = null; this.spoilt(); }
+  // worked out afresh (it may have changed some slots, not their digest yet). ((SHOW-M4) The slots marked cut: the next
+  // whole picture is placed against the picture handed last.)
+  end() { const j = this.job; if (!j) return; this.job = null; j.out = null; this.spoilt(); for (const S of [this.F, this.O]) if (S) S.cut = true; }
   spoilt() { for (const S of [this.F, this.O]) if (S) { S.dig = null; S.g++; } }
   get holds() { return this.job === null && this.F !== null && this.trust && this.F.vOK && this.O.vOK && this.P !== null && this.P.vOK; }
   /** The held lists' digest worked out N more entries (main.js's loop, between two asks): whether it's whole (nothing to
@@ -302,17 +364,42 @@ export class Book {
     if (packed) { this.F.pack(); this.O.pack(); }
     const from = idOf(this.last), lf = this.F.list(), lo = this.O.list();
     // ((SHOW-M2, part ENG-LAG) The late touches' entries as copies timed by their arrival (the delta names the copies).)
-    const now = Date.now(), lag = Math.max(0, Number(pic.behind_ms) || 0), was = this.came, came = this.came = new Map(), sub = new Map();
-    if (was.size || lag >= LATE_MS) for (const [S, l] of [[this.F, lf.list], [this.O, lo.list]]) for (let i = 0; i < l.length; i++) {
-      const e = l[i], t = e.last;
-      if (typeof t !== "number" || !(t - t === 0)) continue;
-      let m = was.get(e.path);
-      if (m !== undefined && m.t !== t) m = undefined;
-      if (m === undefined) { if (!S.fresh.has(e) || !(now - t >= LATE_MS && now - t <= lag + LATE_MS)) continue; m = { t, at: now, src: null, copy: null }; }
-      // (Its `who` rows' times moved by the same delay, so whatever counts a touch within the row life (the chips, the rows'
-      // kinds) counts it; a reader of real times takes the delay off again (history.js realOf).)
-      if (m.src !== e) { m.src = e; const d = m.at - t; m.copy = { ...e, last: m.at, real: t, ...(Array.isArray(e.who) ? { who: e.who.map(w => Array.isArray(w) && typeof w[3] === "number" ? [w[0], w[1], w[2], w[3] + d, ...w.slice(4)] : w) } : {}) }; }
-      came.set(e.path, m); sub.set(e, m.copy); l[i] = m.copy;
+    // ((SHOW-M4) Late from lateMsOf(Row life) on (finding 3); the copies the space's, kept across Books (finding 6); a late
+    // delete's time moved too (finding 7); only the paths that can be late looked at: those held late before and the
+    // entries whose time is new (finding 10: the pass went over every entry of every picture while one copy was held).)
+    const now = Date.now(), lag = Math.max(0, Number(pic.behind_ms) || 0), lateMs = lateMsOf(this.life?.()), lateOn = lag >= lateMs, LS = this.late;
+    const was = LS.came, came = LS.came = new Map(), sub = new Map();
+    const lateNew = t => lateOn && now - t >= lateMs && now - t <= lag + LATE_MS;
+    if (was.size || lateOn) for (const [S, li] of [[this.F, lf], [this.O, lo]]) {
+      const l = li.list, pl = li.place;
+      // (Path P's index in the list handed on: its slot, or with holes the slot's place in PL (a binary search).)
+      const indexOf = p => {
+        const k = S.at.get(p);
+        if (k === undefined || pl === null) return k ?? -1;
+        let lo2 = 0, hi = pl.length - 1;
+        while (lo2 <= hi) { const mid = (lo2 + hi) >> 1, v = pl[mid]; if (v === k) return mid; if (v < k) lo2 = mid + 1; else hi = mid - 1; }
+        return -1;
+      };
+      const look = p => {
+        if (came.has(p)) return;
+        const i = indexOf(p);
+        if (i < 0) return;
+        const e = l[i], t = e.last;
+        if (typeof t !== "number" || !(t - t === 0)) return;
+        let m = was.get(p);
+        if (m !== undefined && m.t !== t) m = undefined;
+        if (m === undefined) { if (!S.fresh.has(e) || !lateNew(t)) return; m = { t, at: now, src: null, copy: null }; }
+        // (Its `who` rows' times moved by the same delay, so whatever counts a touch within the row life (the chips, the rows'
+        // kinds) counts it; a reader of real times takes the delay off again (history.js realOf).)
+        if (m.src !== e) {
+          m.src = e;
+          const d = m.at - t;
+          m.copy = { ...e, last: m.at, real: t, ...(typeof e.gone === "number" ? { gone: e.gone + d } : {}), ...(Array.isArray(e.who) ? { who: e.who.map(w => Array.isArray(w) && typeof w[3] === "number" ? [w[0], w[1], w[2], w[3] + d, ...w.slice(4)] : w) } : {}) };
+        }
+        came.set(p, m); sub.set(e, m.copy); l[i] = m.copy;
+      };
+      if (lateOn) for (const e of S.fresh) look(e.path);
+      for (const p of was.keys()) look(p);
     }
     if (sub.size && D) for (const x of [D[0], D[1]]) if (x && Array.isArray(x.set)) x.set = x.set.map(e => sub.get(e) ?? e);
     for (const k of CHANGES_ONLY) delete pic[k];
@@ -322,7 +409,17 @@ export class Book {
     // ((SHOW-M) The procs as the Book holds them, in the whole picture's order. ((SHOW-M2, the review's finding 9) Each
     // picture its own objects (shallow copies): staging writes a process's hue on its picture's (hues.js), which must
     // never land on the drawn picture's while a newer one stages, is restarted or dropped.)
-    pic.procs = this.P.list.map(p => ({ ...p }));
+    // ((SHOW-M4, the lead's call on the review's 13: late activity shows when it arrives) A late touch's place and its trail
+    // step timed by its arrival too, so its cable and its ripple light with its row: by its path's late copy (the same
+    // real time), else a place by the late rule (places are new in this picture: they came now), and the trail's newest by
+    // the process's newest late place (LS.procs, kept while its trail holds that time). Its `ended` stays real (History
+    // reads it).)
+    const wasP = LS.procs, procsLate = LS.procs = new Map();
+    pic.procs = this.P.list.map(p => {
+      const c = { ...p };
+      if (came.size || wasP.size || lateOn) lateProc(c, came, wasP.get(c.id), procsLate, lateNew, now);
+      return c;
+    });
     IDS.set(pic, `${this.id}:${++this.n}`);
     if (!packed && (lf.place || lo.place)) PLACES.set(pic, [lf.place, lo.place]);
     if (!packed && D) {
@@ -351,10 +448,15 @@ export class Book {
       const F = new Slots("f", files), O = new Slots("o", outside);
       if (F.bad || O.bad) { this.drop(F.bad ?? O.bad); return pic; }
       this.F = F; this.O = O; this.P = P; this.at = Number(pic.at); this.seq = seq; this.run = run; this.ask = ask; this.trust = true; this.why = null;
+      // ((SHOW-M4, finding 6) Every entry of a Book's first picture is new to it: a late one among them is copied too (comet
+      // opened, or the space switched to, while comet-core is behind).)
+      F.fresh = new Set(F.e); O.fresh = new Set(O.e);
       return this.hand(pic, null);
     }
     // (The held object is kept for an entry with the same v only while the held lists are the series' own picture.)
-    const same = this.trust && this.ask === ask && this.run === run, f = this.F.place(files, same), o = typeof f === "string" ? null : this.O.place(outside, same);
+    // ((SHOW-M4, finding 11) After an apply let go part way: placed against the picture handed last (REF, made only then).)
+    const ref = this.F.cut || this.O.cut ? refOf(this.last) : null;
+    const same = this.trust && this.ask === ask && this.run === run, f = this.F.place(files, same, ref), o = typeof f === "string" ? null : this.O.place(outside, same, ref);
     if (typeof f === "string" || typeof o === "string") { this.drop(typeof f === "string" ? f : o); return pic; }
     this.P = P; this.at = Number(pic.at);
     this.seq = seq; this.run = run; this.ask = ask; this.trust = true; this.why = null;

@@ -118,7 +118,7 @@ import { STAGES, COLD_SPLIT, COLD_PARTS, WARM_MAX, WARM_TURNS, STAGE_GAP_MS, STA
 // ((P4) The safety words' width on the hint line.)
 import { textW } from "./look.js";
 // ((MD) Pictures of what changed: the held picture each loop applies them to.)
-import { Book, unfoldKey, refusesChanges, UNFOLD_MISFIT } from "./changes.js";
+import { Book, unfoldKey, refusesChanges, UNFOLD_MISFIT, lateStore, lateRest } from "./changes.js";
 // ((SHOW-M) Settings › Show: the monitor's own switches.)
 import { SHOW_BUSY, SHOW_WRAPPERS, showOn } from "./look.js";
 
@@ -157,6 +157,8 @@ export const WAIT = 20, NEXT_TIMEOUT = (WAIT + 15) * 1000;
 export const MAX_ASKS = 3, QUICK_WAIT = 2, QUICK_MS = 10000;
 // ((MD) The loop's wait for a queued picture to be drawn before it asks (ms, times running), and the fall backs' log kept.)
 export const CHANGES_WAIT_MS = 20, CHANGES_WAITS = 50, CHANGES_LOG = 20, CHANGES_MISFITS = 3;
+// ((SHOW-M4) The spaces whose late copies a copy keeps (lateOf): the newest shown.)
+export const LATE_SPACES = 8;
 // ((MD) The digest's warm-up: entries a turn (~3 ms in Herdr's engine).
 export const CHANGES_WARM = 400;
 // ((FXJ) An answer that is the picture shown again lets the map be unless its time is this far past the copy's clock.)
@@ -339,7 +341,7 @@ export class Monitor {
     // ((MD, changes-protocol.md) The loop's held picture (changes.js Book): once it holds one (seq, run), the loop asks with
     // --changes and applies what changed to it; noChanges: this comet-core refuses --changes (asked as before until a picture
     // of another run); changesLog: why the last whole pictures were asked instead (nothing on screen), changesN the counts.)
-    this.book = new Book();
+    this.book = new Book(null, () => this.histLife() * 1000);
     this.noChanges = false;
     this.noChangesRun = null;
     this.changesWhole = false;
@@ -541,8 +543,9 @@ export class Monitor {
     this.L = null;
     this.seq = null;
     this.run = null;
-    // ((MD) Another space: its own held picture.)
-    this.book = new Book();
+    // ((MD) Another space: its own held picture.) ((SHOW-M4) Its late copies kept from its Book before (lateOf); the late
+    // threshold from Row life (changes.js lateMsOf).)
+    this.book = new Book(this.lateOf(this.space?.id ?? null), () => this.histLife() * 1000);
     this.changesWhole = false;
     this.changesMisfits = 0;
     this.sel = null;
@@ -771,6 +774,19 @@ export class Monitor {
     this.changesN[kind] = (this.changesN[kind] ?? 0) + 1;
     this.changesLog.push({ at: Date.now(), kind, why: String(why ?? "") });
     if (this.changesLog.length > CHANGES_LOG) this.changesLog.shift();
+  }
+  // ((SHOW-M4, the review of SHOW-M2's finding 6) Space ID's late copies (changes.js lateStore), kept across its Books: a
+  // switch away and back while comet-core is behind keeps each late row's arrival (the copies of the space left are let
+  // go: lateRest keeps each path's arrival and the copies are made again); LATE_SPACES spaces' kept at most.)
+  lateOf(id) {
+    const M = this.lates ??= new Map();
+    if (this.book) lateRest(this.book.late);
+    if (id == null) return lateStore();
+    let L = M.get(id);
+    if (L) M.delete(id); else L = lateStore();
+    M.set(id, L);
+    while (M.size > LATE_SPACES) M.delete(M.keys().next().value);
+    return L;
   }
   // The engine's picture: always the newest it has (an engine started again
   // counts from 1: its pictures are taken all the same, and asked after).
