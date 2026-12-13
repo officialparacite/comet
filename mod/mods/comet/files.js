@@ -18,6 +18,8 @@ import { KIND_ICON, PIN_S, PIN_IN, INSP_K } from "./draw.js";
 import { shortDigits } from "./tree.js";
 import { ROW_SPRING } from "./treedraw.js";
 import { lifeOf, lifeEl } from "./life.js";
+// ((ROWLIFE-2C) Row life's floor: a change never brings dead rows back.)
+import { alive as lives } from "./rowlife.js";
 import { POINT_FADE } from "./point.js";
 import { stripNum } from "./chips.js";
 import { filesHead, TREE_HEAD } from "./chrome.js";
@@ -488,7 +490,7 @@ export function filesAll(L, pic, rows, V, o = {}) {
     // SPEED-2b's noRow and looksOf: the rows' rules in one place for filesRows, its quick way and this.)
     if ((e.folder && !e.folded) || noRow(e, p, alerts)) continue;
     const t = lastOf(e);
-    if (t === null || !(life - (now - t) > 0)) continue;
+    if (t === null || !lives(t, now, L)) continue;
     const { sens, alert, color, kc, lib } = looksOf(e, p, alerts, byId), w = was?.get(p);
     let row;
     if (w !== undefined && w.row.alert === alert && w.row.color === color && sameKc(w.row.kc, kc) && sameEntry(w.e, e)) row = w.row;

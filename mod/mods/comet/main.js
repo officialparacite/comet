@@ -89,6 +89,8 @@ import { alpha } from "./look.js";
 // ((M5) The stepper reads comet.rowlife by its own steps (chips.js: a value off its steps shows as 10 s); the tree and the
 // history by the tree's rule (tree.js rowLifeOf): one key, the same value for every value the settings write.)
 import { chipCounts, FLASH_MS, ROWLIFE_KEY, ROWLIFE_STEPS, rowLifeOf as stepLifeOf, lifeWords, stepOf, rowLifeStepper } from "./chips.js";
+// ((ROWLIFE-2C) Row life's floor: a change never brings dead rows back (rowlife.js).)
+import { FLOOR_KEY, floorAt, floorFor } from "./rowlife.js";
 // (C2) The chip flash's second draw, a frame after its rise (the fade then runs natively).
 const CHIP_FRAME_MS = 34;
 // ((SHOW-M7, job 2) A chip's click's second turn at the latest this long after its first (chipClick), when no Inspector
@@ -1583,7 +1585,7 @@ export class Monitor {
   treeOpts(now, T, vis) {
     const sid = this.space?.id ?? null;
     return { width: this.layWidth(), now, ...this.nav.opts(), tries: T, visible: vis, open: this.treeOpen(),
-      group: groupOf(shared("comet.try")), rowlife: rowLifeOf(stepLifeOf(shared(ROWLIFE))), foldto: shared(FOLDTO), listed: this.treeLs?.get(sid) ?? null,
+      group: groupOf(shared("comet.try")), rowlife: rowLifeOf(stepLifeOf(shared(ROWLIFE))), floor: shared(FLOOR_KEY), foldto: shared(FOLDTO), listed: this.treeLs?.get(sid) ?? null,
       cap: this.safe?.step >= 2 ? SAFE_NEWEST : undefined, busyOpen: showOn(shared(SHOW_BUSY)) };
   }
   // ((S2A) Whether staged picture St's tree is a cold one worth two turns: no layout of its space to work from,
@@ -2090,6 +2092,7 @@ export class Monitor {
   rowLifeStep(d, cx) {
     const now = stepLifeOf(shared(ROWLIFE_KEY)), next = stepOf(ROWLIFE_STEPS, now, d < 0 ? -1 : 1);
     if (next === now) { this.say(`Row life: ${lifeWords(now)}, the ${d < 0 ? "shortest" : "longest"}`, cx); return; }
+    setShared(FLOOR_KEY, floorAt(shared(FLOOR_KEY), this.now(), now));
     setShared(ROWLIFE_KEY, next);
     // ((S2C) A setting's relayout: in stages when heavy, relaySoon.)
     this.relaySoon(cx);
@@ -2152,7 +2155,7 @@ export class Monitor {
     // ((SPEED-2b, checklist 108) On the tree map the live files by kind (tabs.js LiveCounts: as of the layout's clock and
     // Row life, kept from picture to picture by the visible set's log); boxes as FTop built it.)
     const p = this.pic ?? null, V = this.filters?.last ?? null, L = this.L?.mode === "tree" ? this.L : null, c = this.countsFor;
-    if (!c || c.p !== p || c.V !== V || c.L !== L) this.countsFor = { p, V, L, n: L ? (this.liveCounts ??= new LiveCounts()).take(p, L.now, L.rowlife * 1000, logOf(p)) : kindCounts(p, V) };
+    if (!c || c.p !== p || c.V !== V || c.L !== L) this.countsFor = { p, V, L, n: L ? (this.liveCounts ??= new LiveCounts()).take(p, L.now, L.rowlife * 1000, logOf(p), L.floor) : kindCounts(p, V) };
     return this.countsFor.n;
   }
   // ((SHOW-M7, the lead's call: a chip's count is what that chip alone would show) The ⚠ chip's count: the files ⚠ alone
@@ -2173,7 +2176,7 @@ export class Monitor {
     const p = this.pic ?? null, L = this.L?.mode === "tree" ? this.L : null, c = this.alertsFor;
     if (c && c.p === p && c.L === L) return c.n;
     const C = L ? this.liveCounts : null;
-    const lives = C ? q => C.lives(q, L.now) : entryLives(p, p?.at ?? Date.now(), rowLifeOf(stepLifeOf(shared(ROWLIFE))) * 1000);
+    const lives = C ? q => C.lives(q, L.now) : entryLives(p, p?.at ?? Date.now(), rowLifeOf(stepLifeOf(shared(ROWLIFE))) * 1000, floorFor(shared(FLOOR_KEY), p?.at ?? Date.now()));
     // ((SHOW-M8, the review of SHOW-M7's finding 6) The alerts' files sorted out once a picture (tabs.js alertPaths: a
     // death's layout, up to 30 a second with Busy folders open, sorted every alert again), the lives pass a layout.)
     const P = c && c.p === p ? c.P : alertPaths(p);
@@ -3948,7 +3951,7 @@ export class Monitor {
     const fold = foldOf(pic, showOn(shared(SHOW_WRAPPERS)));
     // ((SHOW-M6, the review of SHOW-M5, finding 9; CRASH2, the review's L9) SHOWN: the spaces this view shows, whose entries
     // History's caps let go last (prune).)
-    return { keep: this.histSecs(), life: this.histLife(), color: id => { const pr = byId.get(id); return pr?.hue ?? null; }, skip: pr => wrapperOf(pr, fold, byId), alive, alerts, shown: this.histSpaces() };
+    return { keep: this.histSecs(), life: this.histLife(), floor: floorFor(shared(FLOOR_KEY), this.now()), color: id => { const pr = byId.get(id); return pr?.hue ?? null; }, skip: pr => wrapperOf(pr, fold, byId), alive, alerts, shown: this.histSpaces() };
   }
   // A picture of the space shown, taken (take): what ended or ran out moves below the line, kept per space.
   histTake(pic, now) {
@@ -3960,7 +3963,7 @@ export class Monitor {
     // ((SPEED-2b) History looks again only at what changed: the tree's answer is the same while the layout is (its key),
     // and none past the row life when the layout is the tree's own index of this very picture at this clock with the
     // same row life (aliveLife: its rowOf holds the live paths alone).)
-    const raw = this.rawOf?.get(this.pic) === undefined, life = alive !== null && L.ix && L === this.treeReal && L.now === now && L.rowlife === this.histLife() && raw;
+    const raw = this.rawOf?.get(this.pic) === undefined, life = alive !== null && L.ix && L === this.treeReal && L.now === now && L.rowlife === this.histLife() && L.floor === floorFor(shared(FLOOR_KEY), now) && raw;
     this.histView().take(id, pic, now, { ...this.histOpts(pic, alive), aliveKey: alive ? L : null, aliveLife: Boolean(life), log: logOf(pic) });
   }
   /** (C2's interface) Every picture of each of the view's tabs' spaces, as they come in the background: its history kept
@@ -4112,7 +4115,7 @@ export class Monitor {
     if (this.stage) this.stage.again = true;
     // (As of now, as the layout a frame on: the live files kept as of the drawn layout, those that ended since left out.)
     const lens = F.lens(pic), life = L.rowlife * 1000, now = Math.max(L.now, this.now());
-    const bright = lens ? C.brightUnder(lens, now, life) : null;
+    const bright = lens ? C.brightUnder(lens, now, life, L.floor) : null;
     this.lensNow = { lens, bright, L };
     this.flow?.lensTargets?.(lens, bright, this.flowNow());
     this.refresh({ top: true, insp: true, hint: true }, cx);
@@ -4234,7 +4237,7 @@ export class Monitor {
     // (The picture's files by path, made once a picture.)
     if (this.histIdx?.pic !== this.pic) { const m = new Map(); for (const l of [this.pic.files, this.pic.outside]) for (const e of l ?? []) if (e && typeof e.path === "string") m.set(e.path, e); this.histIdx = { pic: this.pic, idx: m }; }
     // ((P3) Its files from the picture's entries' `who` (halves.js whoFiles): the engine lists a process's newest 50 only.)
-    const mine = whoFiles(this.pic, pr.id), idx = this.histIdx.idx, now = this.now(), { files, more } = filesAt(mine ? { ...pr, files: mine } : pr, idx, pr.running ? now : pr.ended ?? now, this.histLife() * 1000);
+    const mine = whoFiles(this.pic, pr.id), idx = this.histIdx.idx, now = this.now(), { files, more } = filesAt(mine ? { ...pr, files: mine } : pr, idx, pr.running ? now : pr.ended ?? now, this.histLife() * 1000, pr.running ? floorFor(shared(FLOOR_KEY), now) : -Infinity);
     return { id: pr.id, name: String(pr.name ?? ""), count: Math.max(1, Number(pr.count) || 1), color: pr.hue ?? null, live: Boolean(pr.running), started: pr.started ?? null, ended: pr.ended ?? null, files: files.map(f => ({ ...f, view: this.pathView(f.path, pr.space) })), more };
   }
   // ((H2) What's pointed at changed (pointShown): a process entry, live or history, slides the moment column out with its

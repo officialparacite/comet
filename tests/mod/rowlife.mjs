@@ -1,0 +1,363 @@
+// Row life never brings dead rows back (part ROWLIFE-2C; show-contract.md's last section; the owner, Dec 13 2026 ~18:30:
+// "when I increase it, the dead rows come back again why? It should be increased for living ones and new ones right").
+// A change applies to the rows still alive and to new touches; rows already dead stay dead (until touched again);
+// lowering it shortens the living rows too. One floor (rowlife.js, shared comet.rowlife.floor) for every reader.
+// The stub world of the briefing: rows touched at 0 s, Row life 3 s; at 6 s raised to 10 s: no row that died comes back,
+// a row touched at 4 s lives to 14 s, a new touch at 7 s lives to 17 s; lowered 10 to 3 at 8 s: the rows touched before
+// 5 s go at once.
+//   node tests/mod/rowlife.mjs [a,b,...]   (COMET_MOD=<a mod folder>: the planted bugs' copy; tests/mod/muts-rowlife.json
+//   runs with COMET_SUITE=rowlife.mjs)
+import assert from "node:assert/strict";
+import * as H from "./harness.mjs";
+
+const { world, S, text, loadMod, modFile } = H;
+const mod = await loadMod(), main = mod.main;
+const RL = await import(modFile("rowlife")), TR = await import(modFile("tree")), TB = await import(modFile("tabs")), LE = await import(modFile("lens"));
+const FI = await import(modFile("files")), LI = await import(modFile("list")), PT = await import(modFile("point")), HI = await import(modFile("history"));
+const only = process.argv[2] ? new Set(process.argv[2].split(",")) : null;
+const on = n => !only || only.has(n);
+let passed = 0;
+const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
+const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
+const call = (w, fn) => { S.call(w.root, "event", fn); return w.frame(); };
+
+// ---- made-up places: a space "sp" at ~/w/sp; times from T0 (s: seconds after it) ----------------------------------------
+const T0 = 1_800_000_000_000, s = x => T0 + x * 1000, HOME = "/Users/o", TMP = "/private/var/folders/xy/T", SPF = `${HOME}/w/sp`;
+const SPACE = { id: "sp", name: "sp", folder: SPF, home: HOME, tmp: TMP };
+const SP = { id: "sp", index: 1, name: "sp", named: true, folder: SPF, machine: null, branch: null, active: true, status: null, tabs: [{ id: "tab-sp", index: 1, name: "1", active: true }] };
+// (TOUCHES: [path, at, pid, did]; each file's who rows those of its path; a folder entry for each folder on the way.)
+function picOf(seq, at, touches, o = {}) {
+  const by = new Map();
+  for (const [p, t, id, did = "read"] of touches) { const l = by.get(p) ?? []; l.push([id, did, 1, t]); by.set(p, l); }
+  const files = [...by].map(([path, who]) => ({ path, did: who.at(-1)[1], last: Math.max(...who.map(w => w[3])), score: 1, who }));
+  const dirs = [...new Set([...by.keys()].flatMap(p => { const out = []; for (let i = p.indexOf("/"); i > 0; i = p.indexOf("/", i + 1)) out.push(p.slice(0, i)); return out; }))].map(d => ({ path: d, folder: true }));
+  const ids = [...new Set(touches.map(x => x[2]))];
+  const procs = ids.map((id, i) => {
+    const mine = touches.filter(x => x[2] === id).sort((a, b) => a[1] - b[1]);
+    return { id, name: o.names?.[id] ?? id, argv: [o.names?.[id] ?? id], parent: null, running: o.running?.includes(id) ?? false, started: mine[0][1] - 50,
+      ended: o.running?.includes(id) ? null : mine.at(-1)[1] + 20, count: 1, at: mine.at(-1)[0], files: mine.map(x => [x[0], 1, x[1]]), terminal: "t1", pid: 200 + i,
+      ...(o.places?.[id] ? { places: o.places[id] } : {}) };
+  });
+  return { comet: 1, kind: "picture", seq, run: 7, at, space: { ...SPACE, always: false, open: true }, procs, files: [...dirs, ...files], outside: [], alerts: [], unseen: 0, missed: 0, hidden_reads: 0 };
+}
+// The owner's case: `ls` touches three files at 0 s; a 4 s touch; a 7 s touch.
+const LS0 = [["README.md", s(0), "ls"], ["Cargo.toml", s(0), "ls"], ["src/main.rs", s(0), "ls"]];
+const AT4 = ["src/four.rs", s(4), "cat"], AT7 = ["src/seven.rs", s(7), "vim", "write"];
+const ALL = ["README.md", "Cargo.toml", "src/main.rs", "src/four.rs", "src/seven.rs"];
+const fileRows = L => L.rows.filter(r => r.kind === "file" && !r.gray).map(r => r.name).sort();
+const NAMES = { "README.md": "README.md", "Cargo.toml": "Cargo.toml", "src/main.rs": "main.rs", "src/four.rs": "four.rs", "src/seven.rs": "seven.rs" };
+const named = paths => paths.map(p => NAMES[p]).sort();
+
+// ---- a. the helper: the floor, alive, a touch's end, the earliest live touch --------------------------------------------
+if (on("a")) {
+  const L3 = { rowlife: 3 }, f = RL.floorAt(undefined, s(6), 3), L10 = { rowlife: 10, floor: f };
+  assert.equal(f, s(3), "raised at 6 s from 3 s: the floor at 3 s");
+  assert(RL.alive(s(0), s(2.9), L3) && !RL.alive(s(0), s(3), L3), "(3 s: a 0 s touch lives to 3 s)");
+  assert(!RL.alive(s(0), s(6), L10) && !RL.alive(s(3), s(6), L10), "raised: the 0 s touch stays dead, one at the floor too");
+  assert(RL.alive(s(4), s(13.99), L10) && !RL.alive(s(4), s(14), L10), "the 4 s touch lives to 14 s");
+  assert(RL.alive(s(7), s(16.99), L10) && !RL.alive(s(7), s(17), L10), "a 7 s touch lives to 17 s");
+  const f2 = RL.floorAt(f, s(8), 10), L3b = { rowlife: 3, floor: f2 };
+  assert.equal(f2, s(3), "lowered at 8 s from 10 s: the floor stays at 3 s");
+  assert(!RL.alive(s(4), s(8), L3b) && !RL.alive(s(4.99), s(8), L3b) && RL.alive(s(5.01), s(8), L3b), "lowered: the touches before 5 s go at once");
+  assert(RL.alive(s(7), s(9.99), L3b) && !RL.alive(s(7), s(10), L3b), "the 7 s touch lives to 10 s");
+  assert.equal(RL.floorAt(f2, s(30), 3), s(27), "a later change moves it on");
+  assert(RL.alive(s(5), s(6), { rowlife: 3, floor: s(9) }), "a floor later than now and the computer's clock (a clock set back): none");
+  { const was = Date.now; Date.now = () => s(10); try { assert(!RL.alive(s(5), s(6), { rowlife: 3, floor: s(9) }), "one later than a copy's pictures' clock alone (an old first picture): kept"); } finally { Date.now = was; } }
+  assert.equal(RL.floorFor("x", s(1)), -Infinity, "(no floor: none)");
+  assert(RL.endOf(s(0), L10) === s(0) && RL.endOf(s(4), L10) === s(14), "a touch's end: its own time when the floor holds it dead, else its Row life on");
+  assert(RL.sinceOf(s(6), L10) === s(3) && RL.sinceOf(s(20), L10) === s(10), "the earliest live touch: the floor, then now less Row life");
+  pass("a: the floor (max(floor, C - L_old)), alive (after the floor, within Row life), a touch's end and the earliest live touch, as the rule reads");
+}
+
+// ---- b. the tree (tree.js): the owner's case in each of its ways: its index, its index through the log, the whole
+// ---- entries' way, the lens --------------------------------------------------------------------------------------------
+if (on("b")) {
+  const p1 = picOf(1, s(0), LS0), p2 = picOf(2, s(4), [...LS0, AT4]), p3 = picOf(3, s(7), [...LS0, AT4, AT7]);
+  const F = RL.floorAt(undefined, s(6), 3);
+  // (Each way: V for the layout's visible set; chained, each layout the one before's.)
+  const ways = {
+    index: () => null,
+    whole: () => ({ lit: null, held: new Set(["/nowhere"]), gray: false }),
+  };
+  for (const [way, V] of Object.entries(ways)) {
+    let B = null;
+    const lay = (pic, now, life, floor) => (B = TR.treeLayout(pic, { now, rowlife: life, floor, visible: V(), before: B }));
+    assert.deepEqual(fileRows(lay(p1, s(0.1), 3)), named(["README.md", "Cargo.toml", "src/main.rs"]), `${way}: ls's rows at first`);
+    assert.deepEqual(fileRows(lay(p1, s(3.1), 3)), [], `${way}: gone at 3 s`);
+    assert.deepEqual(fileRows(lay(p2, s(4.1), 3)), named(["src/four.rs"]), `${way}: the 4 s row`);
+    const L = lay(p2, s(6), 10, F);
+    assert.deepEqual(fileRows(L), named(["src/four.rs"]), `${way}: raised to 10 s at 6 s, no row that died comes back (${fileRows(L)})`);
+    assert.equal(L.floor, F, `${way}: the layout keeps the floor`);
+    const four = L.rows.find(r => r.name === "four.rs");
+    assert(four.ticks === 8 && Math.abs(four.meter - 0.8) < 1e-9 && four.ends === s(14), `${way}: the 4 s row's life is the new one: 8 s left, its end at 14 s (${four.ticks}, ${four.meter}, ${four.ends})`);
+    assert.deepEqual(fileRows(lay(p3, s(7.1), 10, F)), named(["src/four.rs", "src/seven.rs"]), `${way}: a new touch at 7 s`);
+    assert.deepEqual(fileRows(lay(p3, s(13.9), 10, F)), named(["src/four.rs", "src/seven.rs"]), `${way}: both at 13.9 s`);
+    assert.deepEqual(fileRows(lay(p3, s(14), 10, F)), named(["src/seven.rs"]), `${way}: the 4 s row goes at 14 s`);
+    assert.deepEqual(fileRows(lay(p3, s(16.9), 10, F)), named(["src/seven.rs"]), `${way}: the 7 s row at 16.9 s`);
+    assert.deepEqual(fileRows(lay(p3, s(17), 10, F)), [], `${way}: and gone at 17 s`);
+    // (Lowered: 10 to 3 at 8 s.)
+    B = null;
+    lay(p3, s(7.5), 10, F);
+    const F2 = RL.floorAt(F, s(8), 10), low = lay(p3, s(8), 3, F2);
+    assert.deepEqual(fileRows(low), named(["src/seven.rs"]), `${way}: lowered to 3 s at 8 s, the rows touched before 5 s go at once (${fileRows(low)})`);
+    assert.deepEqual(fileRows(lay(p3, s(9.9), 3, F2)), named(["src/seven.rs"]), `${way}: the 7 s row lives to 10 s`);
+    assert.deepEqual(fileRows(lay(p3, s(10), 3, F2)), [], `${way}: gone at 10 s`);
+  }
+  // (Through the visible set's log: a layout of the same picture again takes only what the log names and the ends due, so
+  // a floor moved with Row life back at its value (3 to 0.5 and back to 3 s, no layout between) takes every entry again.)
+  {
+    const logOf = n => ({ ix: 77, n, dup: false, recs: new Map(), gone: [], changed: [] });
+    const B = TR.treeLayout(p1, { now: s(2.5), rowlife: 3, log: logOf(1) });
+    assert.deepEqual(fileRows(B), named(["README.md", "Cargo.toml", "src/main.rs"]), "(the log's way: ls's rows at 2.5 s)");
+    const F3 = RL.floorAt(RL.floorAt(undefined, s(2.6), 3), s(2.7), 0.5), L = TR.treeLayout(p1, { now: s(2.8), rowlife: 3, floor: F3, log: logOf(1), before: B });
+    assert.equal(F3, s(2.2), "(3 to 0.5 s at 2.6 s, back to 3 s at 2.7 s: the floor at 2.2 s)");
+    assert.deepEqual(fileRows(L), [], `the log's way: lowered to 0.5 s and back to 3 s, ls's rows stay gone (${fileRows(L)})`);
+  }
+  // (The chips' lens: a row lives by its touches of the kinds on; a process is bright (its cable kept) only by a live touch.)
+  {
+    const pic = picOf(4, s(5), [["src/y.rs", s(0), "old"], ["src/y.rs", s(5), "new"], ["src/z.rs", s(0), "zed"]]);
+    const lens = LE.lensOf(["read"]), V = { lens, lit: new Set(["src/y.rs", "src/z.rs", "src", "src/y.rs"]), held: new Set(), gray: false };
+    const L = TR.treeLayout(pic, { now: s(6), rowlife: 10, floor: F, visible: V });
+    assert.deepEqual(fileRows(L), ["y.rs"], `the lens's way: z.rs (0 s) stays dead (${fileRows(L)})`);
+    assert.deepEqual([...L.bright].sort(), ["new"], `the lens's way: only the live touch's process is bright, not the one whose touch died (${[...L.bright]})`);
+  }
+  pass("b: the tree (its index, its log, the whole entries' way, the lens): raised 3 to 10 s at 6 s no row that died comes back, the 4 s row lives to 14 s, a 7 s touch to 17 s; lowered at 8 s the rows touched before 5 s go at once; a floor moved with Row life back at its value takes every entry again; the lens's bright processes by their live touches");
+}
+
+// ---- c. the monitor, the owner's case: a terminal's ls, its rows gone at 3 s, Row life raised to 10 s with the stepper: the
+// ---- drawn tree, the files Inspector's live half, History, the chips' counts --------------------------------------------
+async function owners({ history = 300, extra = null } = {}) {
+  main.forgetHistories?.();
+  const w = await world({ spaces: [SP], pics: [], history, size: [1800, 1100], start: false, shared: { "comet.safety": false, "comet.rowlife": 3 } });
+  w.core.home = HOME; w.core.tmp = TMP;
+  w.open();
+  await w.frame(5);
+  await w.resize(1800, 1100);
+  const m = w.monitor(), a0 = w.h.clock + 100, at = x => a0 + x * 1000;
+  const touches = list => list.map(([p, t, id, did]) => [p, a0 + (t - T0), id, did]);
+  const pic = (seq, x, list) => picOf(seq, at(x), touches(list));
+  // (Until A s after a0, a frame every 100 ms.)
+  const until = async x => { while (w.h.clock < at(x)) await w.frame(Math.min(100, at(x) - w.h.clock)); };
+  // (The tree's live file rows as drawn: the layout's, gray ones (fold back's, from the past) left out, each drawn.)
+  const drawnFiles = () => { const L = m.L, out = []; for (const r of L?.rows ?? []) if (r.kind === "file" && !r.gray) { const p = ALL.find(q => NAMES[q] === r.name); assert(w.byId(`row:${r.key}`), `(${r.key} drawn)`); if (p) out.push(p); } return out.sort(); };
+  const live = () => (m.F?.rows ?? []).map(r => r.path).filter(p => ALL.includes(p)).sort();
+  const hist = () => (m.F?.hist ?? []).map(h => h.path).filter(p => ALL.includes(p)).sort();
+  const step = async (d, n) => { for (let i = 0; i < n; i++) await w.click(d > 0 ? "rowlife-more" : "rowlife-less"); };
+  return { w, m, a0, at, pic, until, drawnFiles, live, hist, step, extra };
+}
+const sorted = l => [...l].sort();
+if (on("c")) {
+  const O = await owners(), { w, m, until, drawnFiles, live, hist, step, pic } = O;
+  await until(0); w.core.push(pic(1, 0, LS0));
+  await until(0.5);
+  assert.deepEqual(drawnFiles(), sorted(["Cargo.toml", "README.md", "src/main.rs"]), `ls's rows drawn (${drawnFiles()})`);
+  await until(3.3);
+  assert.deepEqual([drawnFiles(), live()], [[], []], "gone at 3 s: no row, none in the files Inspector's live half");
+  assert.deepEqual(hist(), sorted(["Cargo.toml", "README.md", "src/main.rs"]), `below the line in History (${hist()})`);
+  await until(4); w.core.push(pic(2, 4, [...LS0, AT4]));
+  await until(6);
+  assert.equal(text(w.byId("rowlife-value")), "3 s", "(the stepper at 3 s)");
+  const hist0 = m.F.hist.filter(h => ALL.includes(h.path)).map(h => JSON.stringify([h.path, h.last, h.moved]));
+  await step(1, 14);
+  assert.equal(text(w.byId("rowlife-value")), "10 s", "the stepper reads 10 s");
+  assert.equal(w.h.shared.get("comet.rowlife.floor"), O.at(3), "the floor written with the setting: 6 s less 3 s");
+  await w.frame(16);
+  assert.deepEqual(drawnFiles(), ["src/four.rs"], `raised to 10 s: no row that died comes back, the 4 s row stays (${drawnFiles()})`);
+  assert.deepEqual(live(), ["src/four.rs"], `the files Inspector's live half: the 4 s row alone (${live()})`);
+  assert.deepEqual(m.F.hist.filter(h => ALL.includes(h.path)).map(h => JSON.stringify([h.path, h.last, h.moved])), hist0, "History keeps the dead rows it let go, as they were (none taken back)");
+  const n = m.counts();
+  assert.deepEqual([n.read, n.write], [1, 0], `the chips count the tree's rows: 1 read (${JSON.stringify(n)})`);
+  await until(7); w.core.push(pic(3, 7, [...LS0, AT4, AT7]));
+  await until(7.5);
+  assert.deepEqual(drawnFiles(), ["src/four.rs", "src/seven.rs"], "a new touch at 7 s");
+  assert.deepEqual([m.counts().read, m.counts().write], [1, 1], "the chips: 1 read, 1 write");
+  await until(13.8);
+  assert.deepEqual(drawnFiles(), ["src/four.rs", "src/seven.rs"], "both at 13.8 s");
+  await until(14.3);
+  assert.deepEqual(drawnFiles(), ["src/seven.rs"], `the 4 s row gone at 14 s (${drawnFiles()})`);
+  assert.deepEqual(hist(), sorted(["Cargo.toml", "README.md", "src/main.rs", "src/four.rs"]), `History: each dead row let go once (${hist()})`);
+  assert.deepEqual([m.counts().read, m.counts().write], [0, 1], "the chips: 0 read, 1 write");
+  await until(16.8);
+  assert.deepEqual(drawnFiles(), ["src/seven.rs"], "the 7 s row at 16.8 s");
+  await until(17.3);
+  assert.deepEqual([drawnFiles(), live(), m.counts().write], [[], [], 0], "and gone at 17 s");
+  noErrors(w);
+  pass("c: the owner's case in the monitor: ls's rows gone at 3 s, Row life raised to 10 s with the stepper at 6 s: none comes back (tree, files Inspector, chips), History keeps them as let go, the 4 s row lives to 14 s, a 7 s touch to 17 s");
+}
+
+// ---- d. lowered 10 to 3 s at 8 s: the rows touched before 5 s go at once, into History once --------------------------
+if (on("d")) {
+  const O = await owners(), { w, m, until, drawnFiles, hist, step, pic } = O;
+  await until(0); w.core.push(pic(1, 0, LS0));
+  await until(3.3);
+  await until(4); w.core.push(pic(2, 4, [...LS0, AT4]));
+  await until(6);
+  await step(1, 14);
+  await until(7); w.core.push(pic(3, 7, [...LS0, AT4, AT7]));
+  await until(8);
+  assert.deepEqual(drawnFiles(), ["src/four.rs", "src/seven.rs"], "(both at 8 s)");
+  await step(-1, 14);
+  await w.frame(16);
+  assert.equal(text(w.byId("rowlife-value")), "3 s", "(the stepper reads 3 s)");
+  assert.deepEqual(drawnFiles(), ["src/seven.rs"], `lowered to 3 s at 8 s: the 4 s row goes at once (${drawnFiles()})`);
+  assert.deepEqual(hist(), sorted(["Cargo.toml", "README.md", "src/main.rs", "src/four.rs"]), `History: the 4 s row let go once (${hist()})`);
+  await until(9.8);
+  assert.deepEqual(drawnFiles(), ["src/seven.rs"], "the 7 s row at 9.8 s");
+  await until(10.3);
+  assert.deepEqual(drawnFiles(), [], "gone at 10 s");
+  const once = m.F.hist.filter(h => ALL.includes(h.path)).map(h => h.path);
+  assert.equal(once.length, new Set(once).size, `each let go once (${once})`);
+  noErrors(w);
+  pass("d: lowered 10 to 3 s at 8 s with the stepper: the rows touched before 5 s go at once (into History once), the 7 s row lives to 10 s");
+}
+
+// ---- e. a docked pane and a reopened window agree: the floor is shared -----------------------------------------------
+if (on("e")) {
+  const O = await owners(), { w, until, drawnFiles, step, pic } = O;
+  await until(0); w.core.push(pic(1, 0, LS0));
+  await until(3.3);
+  await until(4); w.core.push(pic(2, 4, [...LS0, AT4]));
+  // (The engine's answer at 6 s: the same touches, the picture made then, as comet-core stamps each answer.)
+  await until(6); w.core.push(pic(3, 6, [...LS0, AT4]));
+  await w.frame(16);
+  // (A pane of the same space docked beside the layout's copy: Herdr's second copy of the mod, one host's shared values.)
+  const pane = S.open(main.default, { space: "sp", dock: "right" });
+  await S.settle(); S.draw(pane); await w.frame(16);
+  await step(1, 14);
+  // (The pane draws, sees the setting, lays out again a turn on: Herdr draws each copy.)
+  for (let i = 0; i < 4; i++) { S.draw(pane); await S.advance(0); await S.settle(); await w.frame(16); }
+  S.draw(pane);
+  const pm = pane.monitor, paneFiles = () => (pm.L?.rows ?? []).filter(r => r.kind === "file" && !r.gray).map(r => r.name).sort();
+  assert(pm && pm.L?.rowlife === 10 && pm.L.now >= O.at(6), `(the docked pane laid out again with Row life 10 s: ${pm?.L?.rowlife}, ${pm?.L ? (pm.L.now - O.at(0)) / 1000 : null} s)`);
+  assert.deepEqual(paneFiles(), ["four.rs"], `the docked pane: no row that died comes back (${paneFiles()})`);
+  assert.deepEqual(drawnFiles(), ["src/four.rs"], "the layout's copy: the same");
+  await S.closeCopy(pane);
+  // (The window closed and opened again: a new copy, the same shared values.)
+  await S.closeCopy(w.root);
+  w.open();
+  await w.frame(5);
+  await w.resize(1800, 1100);
+  await w.frame(100);
+  assert.deepEqual(drawnFiles(), ["src/four.rs"], `the window opened again: no row that died comes back (${drawnFiles()})`);
+  noErrors(w);
+  pass("e: a docked pane and a window opened again after the change agree: the floor is shared (comet.rowlife.floor), no dead row comes back in either");
+}
+
+// ---- f. the settings window writes the floor with the setting -------------------------------------------------------
+if (on("f")) {
+  const O = await owners(), { w, until, drawnFiles, pic } = O;
+  await until(0); w.core.push(pic(1, 0, LS0));
+  await until(3.3);
+  await until(4); w.core.push(pic(2, 4, [...LS0, AT4]));
+  await until(6);
+  await w.click(await w.viaMore("top-gear"));
+  const spec = w.h.overlays.at(-1), win = S.open(main.default, spec.props);
+  w.h.copies.get([...w.h.copies.keys()].at(-1)).copy.props = { ...spec.props, overlay: "ov1" };
+  const draw = async () => { await S.settle(); S.draw(win); return S.tree(win); };
+  let t = await draw(); t = await draw();
+  const sid = id => t.all.find(n => S.idOf(n) === id);
+  const click = async id => { const n = sid(id); assert(n, `${id} drawn`); w.bubble(n, "on_click", { click_count: 1, modifiers: {} }, t); t = await draw(); t = await draw(); await w.frame(); await w.frame(16); t = await draw(); };
+  if (sid("settings-section-map")) await click("settings-section-map");
+  const k = w.h.sharedWrites.length, c0 = w.h.clock;
+  await click("settings-rowlife-more");
+  assert.equal(w.h.shared.get("comet.rowlife"), 3.5, "(the settings window: one step longer, 3.5 s)");
+  assert.deepEqual(w.h.sharedWrites.slice(k).map(x => x[0]), ["comet.rowlife.floor", "comet.rowlife"], "the floor written with it");
+  assert(c0 >= O.at(6) && w.h.shared.get("comet.rowlife.floor") === c0 - 3000, "the floor: the click's time (6 s) less 3 s");
+  await w.frame(100);
+  assert.deepEqual(drawnFiles(), ["src/four.rs"], `no row that died comes back (${drawnFiles()})`);
+  await S.closeCopy(win);
+  noErrors(w);
+  pass("f: the settings window's Row life writes the floor with the setting (6 s less 3 s): no dead row comes back");
+}
+
+// ---- g. the readers outside the tree: the files Inspector's own files, a busy row's list, the hover's links, the chips'
+// ---- counts and lens, the ⚠ count's lives, History's moment and let-go --------------------------------------------------
+if (on("g")) {
+  const F = RL.floorAt(undefined, s(6), 3);
+  // (A layout's few fields these readers take: Row life, the floor, the clock, the rows.)
+  const Lof = (now, rows = new Map()) => ({ mode: "tree", rowlife: 10, floor: F, now, rowOf: rows, rows: [], places: null });
+  const out = [{ path: "~/.cargo/old.rlib", did: "read", last: s(0), who: [["cargo", "read", 1, s(0)]] }, { path: "~/.cargo/new.rlib", did: "read", last: s(5), who: [["cargo", "read", 1, s(5)]] }];
+  const pic = { at: s(6), procs: [{ id: "cargo", name: "cargo", running: true }], files: [], outside: out, alerts: [] };
+  const own = new Set(out.map(e => e.path)), L = Lof(s(6));
+  // files.js filesAll: the programs' own files' rows while they live.
+  const rows = FI.filesAll(L, pic, [], { folded: own });
+  assert.deepEqual(rows.map(r => r.path), ["~/.cargo/new.rlib"], `the files Inspector's own files: the 0 s one stays dead (${rows.map(r => r.path)})`);
+  // point.js touchesOf: the hover's links to the own files that live.
+  const T = PT.touchesOf(L, pic, null, own);
+  assert.deepEqual([...T.by.keys()], ["~/.cargo/new.rlib"], `the hover's links: only the live own file (${[...T.by.keys()]})`);
+  // list.js busyEntries: a busy row's list (its live files).
+  const sp = { abs: p => p.startsWith("~/") ? `${HOME}/${p.slice(2)}` : p, show: a => a.startsWith(`${HOME}/`) ? `~/${a.slice(HOME.length + 1)}` : a };
+  const busy = { busy: { count: 2 }, real: `${HOME}/.cargo`, members: out.map(e => e.path) };
+  const list = LI.busyEntries(busy, { ...L, places: sp }, pic);
+  assert.deepEqual(list.map(e => e.real), [`${HOME}/.cargo/new.rlib`], `a busy row's list: only the live file (${list.map(e => e.real)})`);
+  // tabs.js: the chips' counts kept (LiveCounts), afresh (liveKindCounts), the lens's bright processes at a click
+  // (brightUnder), the ⚠ count's lives without a layout (entryLives).
+  const C = new TB.LiveCounts(), n = C.take(pic, s(6), 10000, null, F);
+  assert.deepEqual([n.read, TB.liveKindCounts(pic, s(6), 10000, F).read], [1, 1], `the chips: 1 read, the 0 s one dead (${JSON.stringify(n)})`);
+  assert(C.lives("~/.cargo/new.rlib", s(6)) && !C.lives("~/.cargo/old.rlib", s(6)), "the ⚠ count's lives as of the layout");
+  const C2 = new TB.LiveCounts();
+  C2.take(pic, s(6), 3000, null, -Infinity);
+  assert.equal(C2.take(pic, s(6), 3000, null, s(5.5)).read, 0, "a floor moved with Row life the same: the counts made afresh (the 5 s read dead too)");
+  const two = { ...pic, outside: [{ ...out[1], who: [["old", "read", 1, s(0)], ["cargo", "read", 1, s(5)]] }] };
+  const C3 = new TB.LiveCounts();
+  C3.take(two, s(6), 10000, null, F);
+  assert.deepEqual([...C3.brightUnder(LE.lensOf(["read"]), s(6), 10000, F)], ["cargo"], "a chip's click: only the live touch's process bright (its cable kept)");
+  const alerted = { ...pic, alerts: [{ path: "~/.cargo/old.rlib", kind: "read" }, { path: "~/.cargo/new.rlib", kind: "read" }] };
+  const lv = TB.entryLives(alerted, s(6), 10000, F);
+  assert(lv("~/.cargo/new.rlib") && !lv("~/.cargo/old.rlib"), "the ⚠ count's lives without a layout: the 0 s file dead");
+  // history.js filesAt: a live process's moment (its files in its last Row life), from the floor on.
+  const by = new Map(out.map(e => [e.path, e])), pr = { id: "cargo", files: out.map(e => [e.path, 1, e.last]) };
+  assert.deepEqual(HI.filesAt(pr, by, s(6), 10000, F).files.map(f => f.path), ["~/.cargo/new.rlib"], "a live process's moment: only the files whose rows live");
+  // history.js History.take: a raise takes no let-go row back; a change of the floor alone looks at every entry again.
+  const Hs = new HI.History(), sp1 = { files: [], outside: out.slice(0, 1), procs: [] };
+  Hs.take("s", sp1, s(3.5), { keep: 300, life: 3 });
+  const got = () => [...(Hs.space("s").files.keys())];
+  assert.deepEqual(got(), ["~/.cargo/old.rlib"], "(History: the 0 s file let go at 3 s)");
+  Hs.take("s", sp1, s(6), { keep: 300, life: 10, floor: F });
+  assert.deepEqual(got(), ["~/.cargo/old.rlib"], `History: raised to 10 s, the let-go row isn't taken back (${got()})`);
+  const H2 = new HI.History(), sp2 = { files: [], outside: out.slice(1), procs: [] };
+  H2.take("s", sp2, s(6), { keep: 300, life: 3 });
+  assert.equal(H2.space("s").files.size, 0, "(History: the 5 s file above the line at 6 s)");
+  H2.take("s", sp2, s(6.1), { keep: 300, life: 3, floor: s(5.5) });
+  assert.deepEqual([...H2.space("s").files.keys()], ["~/.cargo/new.rlib"], "History: a floor moved with Row life the same looks at every entry again (the 5 s file let go)");
+  pass("g: the readers outside the tree take the floor: the files Inspector's own files, the hover's links, a busy row's list, the chips' counts kept and afresh, a chip click's bright processes, the ⚠ count's lives, a live process's moment, History's let-go");
+}
+
+// ---- h. cables and ripples follow: under a chip a process whose touches died keeps no cable after a raise; a new touch
+// ---- ripples to its own row, one from before the floor to the row the tree has --------------------------------------
+if (on("h")) {
+  main.forgetHistories?.();
+  const w = await world({ spaces: [SP], pics: [], history: 300, size: [1800, 1100], start: false, shared: { "comet.safety": false, "comet.rowlife": 0.5 } });
+  w.core.home = HOME; w.core.tmp = TMP;
+  w.open();
+  await w.frame(5);
+  await w.resize(1800, 1100);
+  const m = w.monitor(), a0 = w.h.clock + 100, at = x => a0 + x * 1000, until = async x => { while (w.h.clock < at(x)) await w.frame(Math.min(50, at(x) - w.h.clock)); };
+  const cab = () => m.flow?.cables?.find(c => c.id === "cat") ?? null;
+  // (cat reads a.rs at 0 s and keeps running: its cable stays REST_MS (3 s) after its touch; Row life 0.5 s; the read
+  // chip alone on.)
+  await until(0);
+  w.core.push(picOf(1, at(0), [["src/a.rs", at(0), "cat"]], { running: ["cat"], places: { cat: [["src/a.rs", "read", at(0)]] } }));
+  await until(0.2);
+  await w.click("top-kind:read");
+  await w.frame(16);
+  assert(cab() && cab().kTo === 1 && m.L.bright?.has("cat"), `(read alone, a.rs alive: cat's cable on: ${cab()?.kTo})`);
+  await until(1);
+  assert(cab() && cab().kTo === 0, `(a.rs dead at 0.5 s: cat's cable out: ${cab()?.kTo})`);
+  for (let i = 0; i < 5; i++) await w.click("rowlife-more");
+  await w.frame(16);
+  assert.equal(m.L?.rowlife, 3, "(Row life 3 s)");
+  assert.deepEqual(fileRows(m.L), [], `raised to 3 s at 1 s: a.rs (0 s) stays dead (${fileRows(m.L)})`);
+  assert(!m.L.bright?.has("cat") && cab()?.kTo === 0, `cables follow: cat, whose only touch died, isn't bright and its cable stays out (${[...(m.L.bright ?? [])]}, ${cab()?.kTo})`);
+  // (A picture at 1.3 s: cat's touches since, a.rs at 0.1 s (before the floor at 0.5 s: dead) and b.rs at 1.2 s.)
+  await until(1.3);
+  w.core.push(picOf(2, at(1.3), [["src/a.rs", at(0.1), "cat"], ["src/b.rs", at(1.2), "cat"]], { running: ["cat"], places: { cat: [["src/a.rs", "read", at(0.1)], ["src/b.rs", "read", at(1.2)]] } }));
+  await w.frame(50); await w.frame(16);
+  assert.deepEqual(fileRows(m.L), ["b.rs"], `(the tree: b.rs alone: ${fileRows(m.L)})`);
+  const keys = (m.flow?.ripples ?? []).map(r => r.key);
+  assert(keys.some(k => k.endsWith("b.rs")) && !keys.some(k => k.endsWith("a.rs")), `ripples follow: one to b.rs's row, none to a.rs's (dead) (${keys})`);
+  noErrors(w);
+  pass("h: cables and ripples follow the tree: under a chip, a process whose touches died before a raise keeps no cable; a new touch ripples to its own row, one from before the floor to the row the tree has");
+}
+
+console.log(`${passed} passed`);

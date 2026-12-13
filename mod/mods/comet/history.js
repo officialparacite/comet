@@ -9,6 +9,8 @@
 import { timesOf, kindsDone, ownCount } from "./lens.js";
 import { movedTimes } from "./changes.js";
 import { ago, num, ROWLIFE_MOST } from "./look.js";
+// ((ROWLIFE-2C) Row life's floor: a change never brings dead rows back, nor takes a let-go row back (rowlife.js).)
+import { endOf, floorOf } from "./rowlife.js";
 
 export const HISTORY = "comet.history", ROW_LIFE = "comet.rowlife";
 // The History setting's steps (seconds; 0 is off) and its default; Row life's default (T2's setting, seconds).
@@ -61,8 +63,8 @@ const ONCE = Object.freeze({ read: Object.freeze([Object.freeze({ k: "read", n: 
  * entry of each path (the newest of a path in its files, then its outside: recsIndex, logIndex, liveFiles).
  * (A build's 3,600 files at a hover: one pass, no arrays per file, and the order by a native sort of numbers (each key
  * the file's place in the order and its index): Herdr's engine calls a sort's comparator slowly.) */
-export function filesAt(pr, byPath, when, life) {
-  const list = Array.isArray(pr?.files) ? pr.files : [], from = Number.isFinite(when) && Number.isFinite(life) ? when - life : -Infinity;
+export function filesAt(pr, byPath, when, life, floor = -Infinity) {
+  const list = Array.isArray(pr?.files) ? pr.files : [], from = Math.max(Number.isFinite(when) && Number.isFinite(life) ? when - life : -Infinity, floor);
   // (First its order alone, from each file's own time in the process's list (the engine's: its last touch of it), alerts
   // first: no objects yet; then the HIST_PATHS first in that order made whole.)
   const pick = [], es = [], ats = [];
@@ -258,14 +260,14 @@ function ixHead(S, now, life, keep, o) {
   // (The tree's answer, alive(path): unchanged while it's the same as the take before's (aliveKey), none past the row
   // life when the tree's own rule is the history's (aliveLife: its layout of this picture at this clock, H2's alive).)
   const aliveKey = o.alive ? o.aliveKey ?? null : null, aliveLife = Boolean(o.alive && o.aliveLife);
-  const full = !was || was.full || was.life !== life || was.keep !== keep || was.cleared !== S.cleared || now < was.now || Boolean(was.alive) !== Boolean(o.alive)
+  const full = !was || was.full || was.life !== life || was.floor !== floorOf(o.floor) || was.keep !== keep || was.cleared !== S.cleared || now < was.now || Boolean(was.alive) !== Boolean(o.alive)
     || (alerts !== null && A === null) || Boolean(was.alerts) !== Boolean(A) || (Boolean(o.alive) && !aliveLife && (aliveKey === null || aliveKey !== was.aliveKey));
   let flips = null;
   if (!full && A) {
     for (const p of A) if (!was.alerts.has(p)) (flips ??= new Set()).add(p);
     for (const p of was.alerts) if (!A.has(p)) (flips ??= new Set()).add(p);
   }
-  return { full, flips, aliveRedo: !full && aliveLife, next: { now, life, keep, cleared: S.cleared, alive: Boolean(o.alive), aliveKey, alerts: A ? new Set(A) : null, full: false } };
+  return { full, flips, aliveRedo: !full && aliveLife, next: { now, life, floor: floorOf(o.floor), keep, cleared: S.cleared, alive: Boolean(o.alive), aliveKey, alerts: A ? new Set(A) : null, full: false } };
 }
 // (The records still in their row life, by its end (a heap of [end, record]; one whose end moved or that went is let go
 // when it comes up), and those on the tree at the last look (alv).)
@@ -726,7 +728,7 @@ export class History {
     // (The entries looked at again, in the picture's order: each by the rule every take had for every entry.)
     for (let c = 0; c < cand.length; c += 2) {
       const r = cand[c], e = cand[c + 1], p = r.p, last = lastIn(e);
-      const moved = last + life, was = S.files.get(p), alert = Boolean(o.alerts?.has?.(p));
+      const moved = endOf(last, { rowlife: life / 1000, floor: o.floor }), was = S.files.get(p), alert = Boolean(o.alerts?.has?.(p));
       r.moved = moved; r.pend = moved > now;
       if (r.pend && !ix.bulk && heap) heapPush(ix, moved, r);
       const alv = !r.pend && Boolean(o.alive?.(p));

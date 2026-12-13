@@ -20,6 +20,8 @@ import { BG, HEADER_BG, HEADER_LINE, FRAME_STROKE, RAISED, FG, MUTED, DIM, WHITE
 import { procColor } from "./hues.js";
 import { listRowEl, listLightEl, KIND_COLOR, pocketEl, listLife, FB2 } from "./treedraw.js";
 import { lifeOf } from "./life.js";
+// ((ROWLIFE-2C) Row life's floor: a change never brings dead rows back.)
+import { alive } from "./rowlife.js";
 import { slotEl } from "./panel.js";
 import { leftOf, stripCount, heldBackOf, heldEl } from "./files.js";
 import { ICON as ICONS, DID_ICON } from "./look.js";
@@ -121,7 +123,7 @@ export function busyEntries(row, L, pic) {
     if (seen.has(path)) continue;
     seen.add(path);
     const e = ix.by.get(path), t = lastOf(e);
-    if (t === null || !(life - (now - t) > 0) || (e.folder && !e.folded)) continue;
+    if (t === null || !alive(t, now, L) || (e.folder && !e.folded)) continue;
     const a = PL.abs(path);
     if (typeof a !== "string" || !a.startsWith(`${base}/`)) continue;
     const dir = Boolean(e.folded) || (Number.isFinite(e.count) && e.count > 0), left = Math.min(life, life - (now - t)), w = whoLast(e), pr = w ? ix.procs.get(String(w[0])) : null;
