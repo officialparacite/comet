@@ -316,5 +316,11 @@
   "rowlife.js",
   "!(c > prev && c <= top)",
   "!(c > prev)"
+ ],
+ [
+  "RL-53 (ROWLIFE-2C2, finding H) the chips' counts kept by their log: a file's older kind ignores the floor",
+  "tabs.js",
+  "for (const t of log.changed) this.set(t.p, kindEnds(t.e, life, ENDS, floor), now, t.e);",
+  "for (const t of log.changed) this.set(t.p, kindEnds(t.e, life, ENDS), now, t.e);"
  ]
 ]

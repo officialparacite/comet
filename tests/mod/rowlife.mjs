@@ -537,4 +537,39 @@ if (on("l")) {
   pass("l: History dates a row by its real death: a row dead before a raise and not looked at since is dated at its death (after a 🧹 before it: below the line; a History of 10 s keeps it 10 s), a lowering's rows at the change (after a 🧹 just before it: below the line)");
 }
 
+// ---- m. (ROWLIFE-2C2, the review's finding H) the 🧹 with a raise: rows it cleared never come back, below the line or
+// ---- above; the chips' counts kept by their log count a file's older kind only after the floor -----------------------
+if (on("m")) {
+  const O = await owners(), { w, m, until, drawnFiles, hist, step, pic } = O;
+  await until(0); w.core.push(pic(1, 0, LS0));
+  await until(3.3);
+  assert.deepEqual(hist(), sorted(["Cargo.toml", "README.md", "src/main.rs"]), "(ls's rows below the line at 3 s)");
+  await until(4);
+  await w.click("tree-clear");
+  await w.frame(16);
+  assert.deepEqual(hist(), [], "(the 🧹 at 4 s: none below the line)");
+  await until(6);
+  await step(1, 14);
+  // (A picture each second or so, as comet-core sends while things happen: cat reads x.rs, a file of its own.)
+  let seq = 2;
+  for (const x of [6.2, 7, 8, 9, 10, 10.5, 11, 12, 13]) {
+    await until(x);
+    if (Number.isInteger(x)) w.core.push(pic(seq++, x, [...LS0, ["src/x.rs", s(x), "cat"]]));
+    await w.frame(16);
+    assert.deepEqual([drawnFiles(), hist()], [[], []], `raised to 10 s after the 🧹: ls's rows come back neither on the tree nor below the line (${x} s: ${drawnFiles()} | ${hist()})`);
+  }
+  noErrors(w);
+  // (The chips' counts kept from picture to picture (LiveCounts, by the visible set's log): a file read at 0 s and written
+  // at 7 s, changed in the log's picture: its read (before the floor at 3 s) never counts.)
+  const F = RL.floorAt(undefined, s(6), 3), e0 = { path: "src/y.rs", did: "read", last: s(0), who: [["old", "read", 1, s(0)]] };
+  const e1 = { path: "src/y.rs", did: "write", last: s(7), who: [["old", "read", 1, s(0)], ["vim", "write", 1, s(7)]] };
+  const C = new TB.LiveCounts(), lg = n => ({ ix: 9, n, dup: false, changed: n > 1 ? [{ p: e1.path, e: e1 }] : [], gone: [] });
+  const c1 = C.take({ files: [e0], outside: [] }, s(6.5), 10000, lg(1), F);
+  assert.deepEqual([c1.read, c1.write], [0, 0], "(at 6.5 s: the 0 s read dead)");
+  const c2 = C.take({ files: [e1], outside: [] }, s(7.5), 10000, lg(2), F);
+  assert.deepEqual([c2.read, c2.write], [0, 1], `the chips' counts kept by the log: the file's 7 s write counts, its 0 s read (before the floor) doesn't (${JSON.stringify(c2)})`);
+  assert.deepEqual([TB.liveKindCounts({ files: [e1], outside: [] }, s(7.5), 10000, F).read], [0], "(as the counts made afresh)");
+  pass("m: the 🧹 with a raise: the rows it cleared come back neither on the tree nor below the line; the chips' counts kept by their log count an older kind only after the floor");
+}
+
 console.log(`${passed} passed`);
