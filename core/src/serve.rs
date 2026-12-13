@@ -2366,7 +2366,9 @@ mod lag_tests {
         let t0 = Instant::now();
         let at = |t: u64| t0 + Duration::from_millis(t);
         let mut line = LagLine::default();
-        let (mut answers, mut asking, mut next_ask): (Vec<(u64, i64)>, Option<(u64, Told)>, u64) = (Vec::new(), None, 0);
+        let mut answers: Vec<(u64, i64)> = Vec::new();
+        let mut asking: Option<(u64, Told)> = None;
+        let mut next_ask = 0;
         let mut t = 0;
         while t <= ms {
             line.see(lag(t), at(t));
@@ -2464,12 +2466,12 @@ mod lag_tests {
         // (the first crossing aside, told at once), and each crossing's side
         // told within a second wherever it holds 3 s.
         for known in [true, false] {
-            let lag = |t: u64| if (5_000..25_000).contains(&t) && (t / 300) % 2 == 0 { 2_500 } else if (5_000..25_000).contains(&t) { 1_500 } else { 0 };
+            let lag = |t: u64| if (5_000..25_000).contains(&t) && (t / 300).is_multiple_of(2) { 2_500 } else if (5_000..25_000).contains(&t) { 1_500 } else { 0 };
             let a = play(lag, 40_000, 10, 50, known);
             let busy: Vec<u64> = a.iter().filter(|x| (5_000..25_000).contains(&x.0)).map(|x| x.0).collect();
             assert!(busy.len() <= 42, "{} answers in 20 s (known {known}): {busy:?}", busy.len());
             assert!(busy.windows(2).skip(1).all(|w| w[1] - w[0] >= LAG_TICK.as_millis() as u64), "known {known}: {busy:?}");
-            let flicker = |t: u64| if (5_000..25_000).contains(&t) && (t / 10) % 2 == 0 { 9_000 } else { 0 };
+            let flicker = |t: u64| if (5_000..25_000).contains(&t) && (t / 10).is_multiple_of(2) { 9_000 } else { 0 };
             let a = play(flicker, 40_000, 10, 50, known);
             assert!(a.iter().all(|x| x.1 < LAG_SHOWN_MS), "a reading over the line for 10 ms at a time counts (known {known}): {a:?}");
         }

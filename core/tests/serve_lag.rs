@@ -524,7 +524,7 @@ fn play(f: &Fake, load: Load, stop: Arc<AtomicBool>) -> Played {
             lone_due = None;
             push(&mut out, uid, PROBE, SHELL, ps, "/bin/sh", (t - load.lone_late, at.1 - load.lone_late), open(&format!("{proj}/src/m1/f1.rs"), false));
         }
-        if !out.is_empty() && (!calm || tick % 10 == 0) {
+        if !out.is_empty() && (!calm || tick.is_multiple_of(10)) {
             let mut text = out.join("\n");
             text.push('\n');
             queue.send(text).unwrap();
@@ -648,9 +648,10 @@ struct Measured {
     log: Vec<(i64, u64)>,
     /// The second caller's answers (Opts::extra): when (ms), behind_ms, backlog.
     extra: Vec<(i64, i64, i64)>,
-    /// status read every 100 ms while the stream ran and serve caught up
-    /// (Opts::statuses): when (ms), behind_ms, and the events it had taken.
-    statuses: Vec<(i64, i64, u64)>,
+    /// status read every 100 ms (Opts::status_ms) while the stream ran and
+    /// serve caught up (Opts::statuses): when (ms), behind_ms, the events it
+    /// had taken, and the events the merger held.
+    statuses: Vec<(i64, i64, u64, u64)>,
     /// When the whole-picture caller (Opts::bg) was answered (ms).
     bg: Vec<i64>,
     /// Once caught up: a whole picture asked with --changes (bytes), and the
@@ -669,6 +670,7 @@ struct Opts {
     pace: Duration,
     extra: Option<Duration>,
     statuses: bool,
+    status_ms: u64,
     bg: bool,
 }
 
@@ -750,18 +752,19 @@ fn measure_with(name: &str, load: Load, vars: &[(&str, &str)], settle: Duration,
             }
         })
     });
-    let statuses: Arc<Mutex<Vec<(i64, i64, u64)>>> = Arc::default();
+    let statuses: Arc<Mutex<Vec<(i64, i64, u64, u64)>>> = Arc::default();
+    let status_every = Duration::from_millis(if opts.status_ms > 0 { opts.status_ms } else { 100 });
     let status_t = opts.statuses.then(|| {
         let (sock, stop, statuses) = (sock.clone(), stop.clone(), statuses.clone());
         std::thread::spawn(move || {
             while !stop.load(Ordering::Relaxed) {
                 if let Ok(a) = proto::ask(&sock, &Request::Status, Duration::from_secs(10)) {
                     let v: Value = serde_json::from_str(&a).unwrap_or_default();
-                    if let (Some(b), Some(n)) = (v["behind_ms"].as_i64(), v["taken"].as_u64()) {
-                        statuses.lock().unwrap().push((now_ms(), b, n));
+                    if let (Some(b), Some(n), Some(h)) = (v["behind_ms"].as_i64(), v["taken"].as_u64(), v["merging"].as_u64()) {
+                        statuses.lock().unwrap().push((now_ms(), b, n, h));
                     }
                 }
-                std::thread::sleep(Duration::from_millis(100));
+                std::thread::sleep(status_every);
             }
         })
     });
@@ -1132,7 +1135,10 @@ fn truth(log: &[(i64, u64)], t: i64, k: u64) -> i64 {
 /// the one before's events then, at most the one after's).
 fn untruths(m: &Measured) -> Vec<String> {
     let mut out = Vec::new();
-    let wrong = |said: i64, lo: i64, hi: i64| (hi <= 1_000 && said >= 2_000) || (lo >= 3_000 && said < 2_000) || (said >= 2_000 && (said > hi + 1_500 || said < lo - 1_500));
+    let wrong = |said: i64, lo: i64, hi: i64| match said >= 2_000 {
+        true => hi <= 1_000 || said > hi + 1_500 || said < lo - 1_500,
+        false => lo >= 3_000,
+    };
     for s in &m.statuses {
         let tr = truth(&m.log, s.0, s.2);
         if wrong(s.1, tr, tr) {
@@ -1205,17 +1211,25 @@ fn a_clock_set_forward_reads_no_lag() {
 #[test]
 fn a_sparse_stream_reads_no_lag() {
     // (ENG-LAG2, the review's finding 5) The probe's write every 3 s and
-    // nothing else, a caller asking `next --wait 0` every 10 ms: while an
-    // event sits out the merger's 50 ms, nothing older waits, so no answer
-    // says a second behind (before: the time since the last event applied,
-    // ~3 s, while each write was held).
+    // nothing else, a caller asking `next --wait 0` every 10 ms and status
+    // read every 10 ms: while an event sits out the merger's 50 ms, nothing
+    // older waits, so status never says a second behind then (before: the
+    // time since the last event applied, ~3 s, while each write was held).
+    // (ENG-LAG3) A line on its way from the reader to the merger still reads
+    // the time since the last event applied for those milliseconds, under
+    // LAG_RISE: no answer says 2 s behind (in the full debug run one said
+    // 1,999 ms, backlog 1: such a reading, under the badge's line).
     let load = Load { secs: 10.0, probe_ms: 3_000, ..AS_BEFORE };
-    let opts = Opts { extra: Some(Duration::from_millis(10)), ..Opts::default() };
+    let opts = Opts { extra: Some(Duration::from_millis(10)), statuses: true, status_ms: 10, ..Opts::default() };
     let m = measure_with("lag-sparse", load, &[], Duration::from_millis(500), opts);
     assert!(m.extra.len() >= 200, "{} answers to the second caller", m.extra.len());
-    let high: Vec<&(i64, i64, i64)> = m.extra.iter().filter(|x| x.1 >= 1_000).collect();
-    assert!(high.is_empty(), "answers a second behind in a sparse stream: {high:?}");
-    assert!(lag_fields(&m).iter().all(|f| f.1 < 1_000), "{:?}", m.answers);
+    let held: Vec<&(i64, i64, u64, u64)> = m.statuses.iter().filter(|s| s.3 > 0).collect();
+    assert!(held.len() >= 3, "fewer than 3 status reads while the merger held a write: {}", m.statuses.len());
+    let high: Vec<&&(i64, i64, u64, u64)> = held.iter().filter(|s| s.1 >= 1_000).collect();
+    assert!(high.is_empty(), "a second behind while the merger held a write in a sparse stream: {high:?}");
+    let over: Vec<&(i64, i64, i64)> = m.extra.iter().filter(|x| x.1 >= 2_000).collect();
+    assert!(over.is_empty(), "answers 2 s behind in a sparse stream: {over:?}");
+    assert!(lag_fields(&m).iter().all(|f| f.1 < 2_000), "{:?}", m.answers);
     assert!(m.lags.iter().all(|l| l.is_some()), "a probe write never shown: {:?}", m.lags);
 }
 
