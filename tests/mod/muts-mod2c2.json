@@ -8,8 +8,8 @@
  [
   "MOD2C2-1 (REV-MOD-2C1 1) a whole picture after a cut-drop takes every entry as new (rows drawn on time come back as late copies) (re-aimed MOD-2C3: the store's seen took the kept picture's place)",
   "changes.js",
-  "const first = !LS.known, seen = (p, t) => LS.seen.has(seenKey(p, t));",
-  "const first = !LS.known, seen = (p, t) => false;"
+  "const first = !LS.known, seen = (p, t) => LS.seen.has(seenKey(p, t)), seenPlace",
+  "const first = !LS.known, seen = (p, t) => false, seenPlace"
  ],
  [
   "MOD2C2-2 (REV-MOD-2C1 1) cutSeen lets the picture handed last go with the drop (nothing to take the new touches against) (re-aimed MOD-2C3: the drop lets the space's seen go)",

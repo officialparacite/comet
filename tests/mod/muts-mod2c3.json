@@ -14,7 +14,7 @@
  [
   "MOD2C3-2 (the late rule, places) a place handed before is late again (its cable and ripple fire at a new arrival)",
   "changes.js",
-  "const latePlace = (t, p) => !seen(p, t) && lateNew(t);",
+  "const latePlace = (t, p) => !seenPlace(p, t) && lateNew(t);",
   "const latePlace = (t, p) => lateNew(t);"
  ],
  [
@@ -50,8 +50,8 @@
  [
   "MOD2C3-8 the newest touch handed never kept (seen never lets a touch go)",
   "changes.js",
-  "LS.adds = adds.length ? adds : null; LS.newest = top; LS.known = true;",
-  "LS.adds = adds.length ? adds : null; LS.known = true;"
+  "LS.addsP = addsP.length ? addsP : null; LS.newest = top; LS.known = true;",
+  "LS.addsP = addsP.length ? addsP : null; LS.known = true;"
  ],
  [
   "MOD2C3-9 seen let go by the newest touch with the computer's clock set back (what's handed after it goes at once)",
@@ -254,14 +254,14 @@
  [
   "MOD2C3B-11 (REV-MOD-2C3 4) a hand's places not kept in seen (a read before a write late again in a new Book: its cable and ripple fire again)",
   "changes.js",
-  "    for (const c of this.P.list) if (Array.isArray(c.places)) for (const x of c.places) if (Array.isArray(x) && typeof x[0] === \"string\" && typeof x[2] === \"number\" && x[2] >= keep) adds.push(x[0], x[2]);\n",
-  ""
+  "LS.addsP = addsP.length ? addsP : null;",
+  "LS.addsP = null;"
  ],
  [
   "MOD2C3B-12 (REV-MOD-2C3 4) seen by path alone (a path handed before at any time takes its new late touch for one handed: skipped)",
   "changes.js",
-  "const seenKey = (p, t) => `${p}\\u0000${t}`;",
-  "const seenKey = (p, t) => p;"
+  "const seenKey = (p, t) => `${p}\\u0000${t}`,",
+  "const seenKey = (p, t) => p,"
  ],
  [
   "MOD2C3B-13 (REV-MOD-2C3 3) seen's cap one picture's worth again (a heavy build's touches let go in the window: rows drawn on time and dead handed on late when the budget brings them back)",
@@ -298,5 +298,11 @@
   "changes.js",
   "    this.drop(\"cut off while it placed or handed a picture\");\n    this.busy = false;",
   "    const last = this.last;\n    this.drop(\"cut off while it placed or handed a picture\");\n    this.last = last;\n    this.busy = false;"
+ ],
+ [
+  "MOD2C3B-19 (REV-MOD-2C3 4) an entry's touch taken as handed when only a place had it (a touch whose entry the budget cut, late when the entry comes: skipped)",
+  "changes.js",
+  "seen = (p, t) => LS.seen.has(seenKey(p, t)), seenPlace",
+  "seen = (p, t) => LS.seen.has(seenKey(p, t)) || LS.seen.has(placeKey(p, t)), seenPlace"
  ]
 ]

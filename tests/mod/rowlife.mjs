@@ -861,6 +861,19 @@ if (on("q")) {
       const pic = book(st, () => X, () => X.life).whole(P(5000), "[]"), x = pic.procs.find(p => p.id === "x1"), pl = JSON.stringify(x?.places?.map(y => [y[1], y[2] - T])), tr = JSON.stringify(x?.trail?.map(y => y[1] - T));
       assert(fileOf(pic, "src/p.rs")?.real === undefined && pl === '[["read",0],["write",100]]' && tr === "[0,100]", `a place older than its path's newest touch, handed before, keeps its time in a new Book (places ${pl}, trail ${tr}; 7ff34cc: the read timed 4500)`);
     }
+    // (5c) (MOD-2C3b, finding 4) A touch handed only as a place (its file's entry not in the picture, as when the engine's
+    // budget cuts it) is late when the entry comes while comet-core is still behind: x1 read lib/x/one.rs at T - 2.5 s, the
+    // place handed late at T + 1 s; at T + 1.5 s the entry comes with that touch: a late copy timed by its arrival (a place's
+    // pair taken for an entry's: skipped, dead at its real time).
+    {
+      const X = { life: 3 }, B = book(null, () => X, () => X.life), x1 = (v, places) => ({ id: "x1", v, started: T - 9000, running: true, places, trail: [["lib/x/one.rs", T - 2500]] });
+      clk = T; B.whole(wpic(1, 0, [ent("src/a.rs", T - 60_000)]), "[]");
+      clk = T + 1000;
+      assert.equal(B.whole(wpic(2, 4000, [ent("src/a.rs", T - 60_000)], [x1(2, [["lib/x/one.rs", "read", T - 2500]])]), "[]").procs[0].places[0][2], T + 1000, "(x1's read late, timed T + 1 s)");
+      clk = T + 1500;
+      const e = fileOf(B.whole(wpic(3, 4000, [ent("src/a.rs", T - 60_000), ent("lib/x/one.rs", T - 2500, 3)], [x1(3, [])]), "[]"), "lib/x/one.rs");
+      assert(e?.real === T - 2500 && e.last === T + 1500, `a touch handed only as a place is late when its entry comes, timed by that arrival (${e ? `real ${e.real === T - 2500}, last ${e.last - T}` : "none"})`);
+    }
     // (6) Two views of a space sharing its store, one an answer behind: A takes z.rs late (and x1's read of lib/x/one.rs, a
     // file with no entry of its own), B hands the picture before (neither in it), then A's next keeps both arrivals.
     {
