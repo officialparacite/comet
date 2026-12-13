@@ -13,7 +13,7 @@
  ["CR4-11 an old exec's end taken for the wait the loop is in now (no token)", "main.js", "this.loopOn !== null && this.loopTok === tok) this.loopBack = Date.now(); };", "this.loopOn !== null) this.loopBack = Date.now(); };"],
  ["CR4-12 the loop's mark read for any run", "main.js", "(this.loopWork > 0 && this.loopWork === this.loopRun + 1 && now - (this.loopAt ?? now) >= LOOP_BACK_MS)", "(this.loopWork > 0 && now - (this.loopAt ?? now) >= LOOP_BACK_MS)"],
  ["CR4-14 loopCheck every 5 s again (a cut seen late)", "main.js", "export const LOOP_CHECK_MS = 1000,", "export const LOOP_CHECK_MS = 5000,"],
- ["CR4-15 the chips' live counts kept after a cut (survives: see crash4-report.md section 8)", "main.js", "    this.layCopy = false; this.layHalf = null;\n    this.liveCounts = null;", "    this.layCopy = false; this.layHalf = null;"],
+ ["CR4-15 the chips' live counts kept after a cut (killed by soak 16 part j, CRASH5: a relayout's counts stage cut in LiveCounts.expire)", "main.js", "    this.layCopy = false; this.layHalf = null;\n    this.liveCounts = null;", "    this.layCopy = false; this.layHalf = null;"],
  ["CR4-16 (review issue 2) a layout's gen from the layout before again", "tree.js", "new Map(), gen = ++GEN_N;", "new Map(), gen = (samePlaces ? B.gen ?? 0 : 0) + 1;"],
  ["CR4-17 (review issue 3) the whole path takes a map a quick index owns", "tree.js", "!quick && samePlaces && !B.ix && B.nodes.size < NODES_MAX", "!quick && samePlaces && B.nodes.size < NODES_MAX"],
  ["CR4-18 (review issue 5) a dead folder keeps its cached plan", "tree.js", "      c.end = c.plan = c.chain = c.liveIn = c.busyD = undefined;\n", ""],

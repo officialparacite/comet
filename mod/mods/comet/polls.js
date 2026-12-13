@@ -65,8 +65,18 @@ export function pollAsk(b, args, timeout) {
   a.end = x => { if (a.done) return; a.done = true; if (P.asks.get(key) === a) P.asks.delete(key); settle(x); };
   P.asks.set(key, a);
   P.asked++;
-  core(args, timeout).then(x => { if (x && x.ok) x.n = ++P.n; a.end(x); }, e => a.end({ ok: false, code: "exec", message: String(e?.message ?? e) }));
+  // ((CRASH5, REV-CRASH4 finding 2) Its exec's end stamped (core's BACK, before the answer's reading): Herdr's cut-off of
+  // that reading (a whole picture's parse, the likeliest long job) leaves the ask unsettled for good, its exec settled;
+  // every view's loopCheck ends such an ask LOOP_BACK_MS on (pollsCut), so its views ask again, not BG_STUCK_MS (45 s) on.)
+  core(args, timeout, () => { a.settled = Date.now(); }).then(x => { if (x && x.ok) x.n = ++P.n; a.end(x); }, e => a.end({ ok: false, code: "exec", message: String(e?.message ?? e) }));
   return a.p;
+}
+/** ((CRASH5, REV-CRASH4 finding 2) Poll P's asks whose exec settled over MS ago and that never ended (their reading cut
+ * off) ended with nothing: their views ask again at once. How many. */
+export function pollsCut(P, ms, now = Date.now()) {
+  let n = 0;
+  for (const a of [...(P?.asks?.values() ?? [])]) if (!a.done && a.settled != null && now - a.settled >= ms) { a.end(undefined); n++; }
+  return n;
 }
 /** (For the checks) the polls by space. */
 export const pollsNow = () => POLLS;

@@ -44,7 +44,10 @@ const gc = vm.runInNewContext("gc");
 const heapMb = () => { gc(); gc(); return process.memoryUsage().heapUsed / 1048576; };
 // ((CRASH4) The heap with the module caches every view shares (build.js keep) emptied: they're pure caches, made again
 // as needed.)
-const heapNoCaches = () => { for (const c of globalThis["comet.build"]?.caches ?? []) c.clear?.(); return heapMb(); };
+// ((CRASH5, REV-CRASH4 finding 6) The largest size a shared cache reached before heapNoCaches emptied it: soak 15's caps check
+// reads it (the caches it reads at the end were emptied at the reel's last picture).)
+const CACHE_MOST = { n: 0 };
+const heapNoCaches = () => { for (const c of globalThis["comet.build"]?.caches ?? []) { if ((c.size ?? 0) > CACHE_MOST.n) CACHE_MOST.n = c.size; c.clear?.(); } return heapMb(); };
 const here = fileURLToPath(new URL(".", import.meta.url));
 const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
 const lastPic = () => ({ ...JSON.parse(JSON.stringify(scene[scene.length - 1])), comet: 1, kind: "picture" });
@@ -878,6 +881,8 @@ if (on(15)) {
   const runReel = async (sweep, share = true) => {
     if (TM.SWEEP) TM.SWEEP.on = sweep;
     if (CH.SHARE_ON) CH.SHARE_ON.on = share;
+    // ((CRASH5) No table of an earlier section's views (a whole soak run leaves some open): this run's own are counted.)
+    CH.forgetShares?.();
     const w = await world({ spaces: [SP], start: false, history: 0, props: {}, panes: PANES, claim: false, opened: [SP.id],
       focused: { space: SP.id, tab: "tb1", pane: "p1", terminal: "t1", shown: null, agent: null, cwd: "/" }, shared: { "comet.panes": { tok1: { pane: "p50", space: SP.id, beside: "p1" } } } });
     const core = w.core, series = new Map();
@@ -927,7 +932,8 @@ if (on(15)) {
     // ((CRASH4) What the two views' Books hold of one picture as one object (changes.js SHARE).)
     { const [a, b] = roots.map(r => r.monitor.book), ids = new Set([...(a?.F?.e ?? []), ...(a?.O?.e ?? [])].filter(Boolean)); let same = 0, all = 0; for (const x of [...(b?.F?.e ?? []), ...(b?.O?.e ?? [])]) if (x) { all++; if (ids.has(x)) same++; } out.shared = [same, all]; }
     for (const r of roots) await S.closeCopy(r);
-    out.tables = CH.sharesNow ? CH.sharesNow().length : 0;
+    // ((CRASH5) Its own space's tables: a whole soak run's earlier sections leave views (and their tables) of other spaces.)
+    out.tables = CH.sharesNow ? CH.sharesNow().filter(t => String(t[0]).startsWith(`${SP.id}\u0000`)).length : 0;
     w.root = null;
     if (TM.SWEEP) TM.SWEEP.on = true;
     if (CH.SHARE_ON) CH.SHARE_ON.on = true;
@@ -946,7 +952,9 @@ if (on(15)) {
   // the check read 8,192 and passed only while 150 pictures didn't fill OWN.)
   const caches = [...(globalThis["comet.build"]?.caches ?? [])].map(c => c.size).sort((a, b) => b - a);
   // (A whole soak run's section 7 leaves a later build in the VM's registry, its caches let go: then nothing to read here.)
-  if (caches.length) assert(caches[0] <= (mod.treevis?.OWN_MAX ?? 20000), `the shared module caches hold at most ${caches[0]} entries each, within OWN's cap (${caches.slice(0, 4).join(", ")})`);
+  // ((CRASH5, REV-CRASH4 finding 6) The largest any reached over the reel, before the trend's samples emptied them.)
+  const most = Math.max(CACHE_MOST.n, caches[0] ?? 0);
+  if (caches.length) assert(most > 0 && most <= (mod.treevis?.OWN_MAX ?? 20000), `the shared module caches held at most ${most} entries each over the reel, within OWN's cap (${caches.slice(0, 4).join(", ")} at its end)`);
   // (The layout with a search typed that every path matches (the visible set's lit paths: the layout that takes the
   // entries whole, stamping the places it uses), laid out picture after picture from the one before: its kept places bounded too, its rows the same
   // as with every place kept.)
@@ -1118,6 +1126,12 @@ if (on(16)) {
     await call(w, cx => { m.loopRun++; m.looping = true; m.wake?.(); const gen = m.gen, run = m.loopRun; cx.spawn(async cx => { try { await m.loop(cx, gen, run); } finally { if (m.gen === gen && m.loopRun === run) m.looping = false; } }); });
     await w.frame(100);
     const ct = m.changesTake.bind(m);
+    // ((CRASH5, REV-CRASH4 finding 5) What cutOff does to the files rows' cache: a cut in the Book's apply leaves its quick
+    // ways (lix, the log it follows) as they were when cutOff's refresh makes the rows again.)
+    const co = m.cutOff.bind(m), r0 = m.refresh.bind(m), lids = [];
+    let inCut = null;
+    m.refresh = (...a) => { if (inCut && inCut.at === undefined) inCut.at = m.filesCache?.lix ?? null; return r0(...a); };
+    m.cutOff = cx => { inCut = { was: m.filesCache?.lix ?? null }; const r = co(cx); if (r) lids.push([inCut.was, inCut.at ?? null]); inCut = null; return r; };
     let cutAt = null;
     m.changesTake = (a, key, way) => {
       if (cutAt !== null || a?.kind !== "changes" || Number(a.seq) !== 6001) return ct(a, key, way);
@@ -1144,6 +1158,7 @@ if (on(16)) {
     const asks = w.core.calls.filter(c => c[0] === "next").slice(asks0);
     assert(none(bad), `every frame after the loop's cut holds: ${JSON.stringify(bad)}`);
     assert(drawn !== null && drawn <= 3000 && asks.length >= 1 && !asks[0].includes("--after"), `the loop asked again at once for a whole picture (${JSON.stringify(asks[0])}) and drew the newest ${drawn} ms after the cut (c385477: no ask for ~45 s)`);
+    assert(lids.length >= 1 && lids[0][0] !== null && lids[0][1] === lids[0][0], `a loop cut in the Book's apply keeps the files rows' cache's quick ways (its log before cutOff and at its refresh: ${JSON.stringify(lids[0])}; bb7a077: let go, every row made anew)`);
     noErrors(w);
   }
   if (part("c")) {
@@ -1274,6 +1289,181 @@ if (on(16)) {
     await drawNow(w);
     for (let t = 0; t <= 4000; t += 100) { await w.frame(100); m.counts(); holds(m, `${t} ms after the cut`, bad); if (t === 3000) w.core.sleep.next = 0; }
     assert(none(bad), `a counts stage cut off: the chips count as the picture says (${JSON.stringify(bad)})`);
+    noErrors(w);
+  }
+  if (part("j")) {
+    // (j) (CRASH5, settling CR4-15) A death's relayout cut off in its counts stage inside the chips' live counts' expiry
+    // (tabs.js LiveCounts.expire): a record taken off the heap of ends, its count not yet taken off. The space quiet: the
+    // next counts are of the same picture and its log (no gap that would start them afresh, as part f's newer picture
+    // does), so only cutOff's reset puts them right; without it the read chip counts a file whose row went, for as long as
+    // the picture stays.
+    const T = C0 + 1000;
+    const w = await world({ pics: [picN(9800, T, NAMES)], history: 0, size: [2400, 1300] });
+    await w.frame(5); await w.frame(60); await w.frame(60);
+    const m = w.monitor(), bad = {};
+    watch(m, bad);
+    m.counts(); await w.frame(60);
+    const LC = m.liveCounts;
+    assert(LC && LC.by.size === 300, `(the live counts hold P0's 300 files: ${LC?.by?.size})`);
+    // (Every record's kinds, read while the trap is on, spin: in expire, after the record left the heap, before its count
+    // is taken off.)
+    for (const x of LC.by.values()) { let v = x.m; Object.defineProperty(x, "m", { enumerable: true, configurable: true, get() { if (spin.on) { spin.hit++; for (;;) { /* past its budget */ } } return v; }, set(n) { v = n; } }); }
+    const sr = m.stageRun.bind(m);
+    let cutAt = null;
+    m.stageRun = (St, name, cx) => {
+      if (cutAt !== null || name !== "counts" || !St.relay || m.now() < T + 10000) return sr(St, name, cx);
+      cutAt = Date.now();
+      cutIn(() => sr(St, name, cx));
+      throw CUT;
+    };
+    const rs = m.relayStaged.bind(m);
+    m.relayStaged = cx => rs(cx).catch(e => (e === CUT ? never() : Promise.reject(e)));
+    m.layWas = 1000;
+    const hit0 = spin.hit;
+    // (Read as a render draws it: a stage's swap left by the cut is put back before anything is drawn, stageOut.)
+    for (let t = 0; t <= 16000; t += 100) {
+      await w.frame(100);
+      m.layWas = 1000;
+      if (m.swap) continue;
+      m.counts();
+      holds(m, `${t} ms on`, bad);
+    }
+    const c = m.countsFor?.n ?? null;
+    assert(cutAt !== null && spin.hit === hit0 + 1, `(the death's relayout cut off in its counts stage: ${cutAt !== null}, the trap hit ${spin.hit - hit0})`);
+    assert(none(bad) && members(m.L) === 0 && c?.read === 0, `a relayout's counts cut off in the live counts' expiry: the chips count as the picture says (${JSON.stringify(bad)}; ${members(m.L)} live, the read chip ${c?.read})`);
+    noErrors(w);
+  }
+  if (part("m")) {
+    // (m) (CRASH5, REV-CRASH4 finding 1) A picture a relayout chain took from the queue, cut off in its tree stage: the Book
+    // holds it and the loop isn't waiting on that chain (it waits on the engine's next answer: on a quiet space up to its
+    // 20 s). cutOff wakes the loop, which asks again with no wait and draws it within 3 s (bb7a077: 20 s; gate B's seq 1536
+    // never drawn).
+    const T = C0 + 1000;
+    const w = await world({ pics: [picN(9600, T, NAMES)], history: 0, size: [2400, 1300] });
+    await w.frame(5); await w.frame(60); await w.frame(60);
+    const m = w.monitor(), bad = {};
+    watch(m, bad);
+    const ct = m.changesTake.bind(m);
+    m.changesTake = (a, key, way) => { const set = a?.files?.set; if (a?.kind === "changes" && Number(a.seq) === 9601 && Array.isArray(set)) a.files.set = set.map(e => (e.path === "src/m2.rs" ? trapped(e) : e)); return ct(a, key, way); };
+    // (A relayout in stages begun just before the loop takes 9601: 9601 queued behind it, then taken by that chain.)
+    const ts = m.takeStaged.bind(m);
+    let queued = null;
+    m.takeStaged = (pic, cx) => { if (queued === null && Number(pic?.seq) === 9601) { m.layWas = 1000; m.relaySoon(cx); queued = Boolean(m.staging); } return ts(pic, cx); };
+    const sr = m.stageRun.bind(m);
+    let cutAt = null;
+    m.stageRun = (St, name, cx) => {
+      if (cutAt !== null || name !== "tree" || St.relay || Number(St.pic?.seq) !== 9601) return sr(St, name, cx);
+      cutAt = Date.now();
+      cutIn(() => sr(St, name, cx));
+      throw CUT;
+    };
+    const ps = m.picStaged.bind(m);
+    m.picStaged = (job, cx) => ps(job, cx).catch(e => (e === CUT ? never() : Promise.reject(e)));
+    const hit0 = spin.hit;
+    m.workWas = 1000;
+    w.core.push(picN(9601, T + 1000, [...NAMES.slice(0, 200).map(n => [n, T]), "src/m1.rs", "src/m2.rs"]));
+    for (let i = 0; i < 80 && cutAt === null; i++) { await S.settle(); await S.advance(5); }
+    assert(queued === true && cutAt !== null && spin.hit === hit0 + 1, `(9601 queued behind a relayout chain: ${queued}, cut off in its tree stage there: ${cutAt !== null}, the trap hit ${spin.hit - hit0})`);
+    let drawn = null;
+    for (let t = 0; t <= 6000 && drawn === null; t += 100) { await w.frame(100); holds(m, `${t} ms after the cut`, bad); if (Number(m.pic?.seq) >= 9601) drawn = t; }
+    assert(none(bad) && drawn !== null && drawn <= 3000, `a queued picture let go with a cut chain the loop isn't waiting on: asked again at once, drawn ${drawn} ms after (${JSON.stringify(bad)}; bb7a077: the engine's next answer, 20 s on a quiet space)`);
+    noErrors(w);
+  }
+  if (part("l")) {
+    // (l) (CRASH5, REV-CRASH4 finding 7) The loop's answer's reading cut off: its exec settled and told (core's BACK), then
+    // the job never goes on (CORE_TEST.hold, as Herdr's cut-off leaves it). The wait's end with no going on (loopBack) is
+    // seen within a second and the loop started again on a whole picture: the newest drawn within 3 s (without core's BACK:
+    // loopCheck's 45 s silence).
+    const E = await import(modFile("engine"));
+    assert(E.CORE_TEST && typeof E.CORE_TEST === "object", "(engine.js can hold an answer's reading for a check: CORE_TEST; bb7a077 has none)");
+    const T = C0 + 1000;
+    const w = await world({ pics: [picN(9650, T, NAMES)], history: 0, size: [2400, 1300] });
+    await w.frame(5); await w.frame(60); await w.frame(60);
+    const m = w.monitor(), bad = {};
+    watch(m, bad);
+    let held = 0;
+    E.CORE_TEST.hold = args => (held === 0 && args[0] === "next" ? (held++, never()) : undefined);
+    w.core.push(picN(9651, T + 1000, [...NAMES.map(n => [n, T]), "src/l1.rs"]));
+    for (let i = 0; i < 40 && held === 0; i++) await w.frame(50);
+    E.CORE_TEST.hold = null;
+    assert(held === 1, `(the loop's answer of 9651 held in its reading: ${held})`);
+    w.core.push(picN(9652, T + 1500, [...NAMES.map(n => [n, T]), ["src/l1.rs", T + 1000], "src/l2.rs"]));
+    let drawn = null;
+    for (let t = 0; t <= 6000 && drawn === null; t += 100) { await w.frame(100); holds(m, `${t} ms after`, bad); if (Number(m.pic?.seq) === 9652) drawn = t; }
+    assert(none(bad) && drawn !== null && drawn <= 3000, `the loop's answer's reading cut off: seen from the exec's end (core's BACK), the newest drawn ${drawn} ms after (${JSON.stringify(bad)}; without BACK: ~45 s)`);
+    noErrors(w);
+  }
+  // (k, n: a background space polled for History, beta: its pictures by the fake's bySpace.)
+  const bgWorld = async () => {
+    const BETA = { id: "sp2", index: 2, name: "beta", named: true, folder: "/Users/owner/work/beta", machine: null, branch: null, active: false, status: null, tabs: [{ id: "tc1", index: 1, name: "1", active: true }] };
+    // (Beta's pictures given before the view starts: a waiting call reads the list it was asked of.)
+    const w = await world({ spaces: [riftSpace(), BETA], pics: [lastPic()], opened: [riftSpace().id, "sp2"], history: 300, size: [1800, 1100], start: false });
+    const base = lastPic();
+    // (Its seqs past rift's (113): the poll's first ask may come before bySpace is set, answered from rift's picture.)
+    const picB = k => ({ comet: 1, kind: "picture", seq: 1000 + k, at: base.at + k * 100, space: { id: "sp2", name: "beta", folder: BETA.folder, always: false, open: true }, outside: [], alerts: [], unseen: 0, missed: 0, hidden_reads: 0,
+      files: [{ path: `src/k${k}.rs`, did: "write", last: base.at + k * 100, who: [["9101@77", "write", 1, base.at + k * 100]] }],
+      procs: [{ ...base.procs[0], id: "9101@77", pid: 9101, name: "kiro", argv: ["kiro"], running: true, ended: null, terminal: "t9", parent: null, files: [] }] });
+    w.core.bySpace = { sp2: [picB(1)] };
+    w.open(); await w.frame(); await w.resize(1800, 1100); await S.advance(200); await w.frame();
+    const m = w.monitor();
+    for (let i = 0; i < 30 && !(m.bg?.get("sp2")?.seq >= 1001); i++) await w.frame(60);
+    return { w, m, picB };
+  };
+  if (part("k")) {
+    // (k) (CRASH5, REV-CRASH4 findings 2 and 7) A background poll's answer's reading cut off (polls.js pollAsk: its exec
+    // settled and told, then the job never goes on): the ask ended LOOP_BACK_MS on, at the next check, and the space's next
+    // picture reaches the view within 3 s (bb7a077: the poll waited BG_STUCK_MS, 45 s).
+    const E = await import(modFile("engine"));
+    assert(E.CORE_TEST && typeof E.CORE_TEST === "object", "(engine.js can hold an answer's reading for a check: CORE_TEST; bb7a077 has none)");
+    const { w, m, picB } = await bgWorld();
+    assert((m.bg?.get("sp2")?.seq ?? 0) >= 1001, `(the view polls beta: ${m.bg?.get("sp2")?.seq})`);
+    let held = 0;
+    E.CORE_TEST.hold = args => (held === 0 && args.includes("sp2") ? (held++, never()) : undefined);
+    w.core.pushTo("sp2", picB(2));
+    for (let i = 0; i < 40 && held === 0; i++) await w.frame(50);
+    E.CORE_TEST.hold = null;
+    assert(held === 1, `(beta's answer of 2 held in its reading: ${held})`);
+    w.core.pushTo("sp2", picB(3));
+    let got = null;
+    for (let t = 0; t <= 6000 && got === null; t += 100) { await w.frame(100); if ((m.bg?.get("sp2")?.seq ?? 0) >= 1003) got = t; }
+    assert(got !== null && got <= 3000, `a background poll's answer's reading cut off: the ask ended and asked again, beta's next picture there ${got} ms on (bb7a077: BG_STUCK_MS, 45 s)`);
+    noErrors(w);
+  }
+  if (part("n")) {
+    // (n) (CRASH5, REV-CRASH4 finding 7) A background poll's own job cut off after its answer, in History's take of it
+    // (onPicture): its work mark left (b.work), seen at the next check and the poll's record made again: beta's next picture
+    // reaches the view within 3 s (without the marks: BG_STUCK_MS, 45 s).
+    const PL = await import(modFile("polls"));
+    const { w, m, picB } = await bgWorld();
+    const b0 = m.bg?.get("sp2");
+    assert((b0?.seq ?? 0) >= 1001 && typeof m.onPicture === "function", `(the view polls beta and takes its pictures into History: ${b0?.seq}, ${typeof m.onPicture})`);
+    // (The poll's loop run under a wrapper (a loop Herdr cuts off never settles; its finally never runs, so the marks it
+    // clears are put back as the cut job left them): its record made again as bgSync does.)
+    const proto = Object.getPrototypeOf(m);
+    let cutState = null;
+    m.bgLoop = (b, cx) => proto.bgLoop.call(m, b, cx).catch(e => { if (e !== CUT) return Promise.reject(e); if (cutState?.b === b) Object.assign(b, { work: cutState.work, on: cutState.on, back: cutState.back }); return never(); });
+    PL.pollLeave(b0); m.bg.delete("sp2");
+    const b1 = PL.pollJoin("sp2");
+    Object.assign(b1, { pic: b0.pic, got: b0.got, seq: b0.seq, run: b0.run });
+    m.bg.set("sp2", b1);
+    await call(w, cx => { cx.spawn(async cx => m.bgLoop(b1, cx)); });
+    const op = m.onPicture.bind(m);
+    let cutAt = null;
+    m.onPicture = (id, pic, ix, n) => {
+      if (cutAt !== null || id !== "sp2" || Number(pic?.seq) !== 1002) return op(id, pic, ix, n);
+      cutAt = Date.now();
+      cutIn(() => op(id, pic, ix, n));
+      const b = m.bg.get("sp2");
+      cutState = { b, work: b?.work, on: b?.on, back: b?.back };
+      throw CUT;
+    };
+    w.core.pushTo("sp2", picB(2));
+    for (let i = 0; i < 40 && cutAt === null; i++) await w.frame(50);
+    assert(cutAt !== null, `(beta's poll cut off in History's take of picture 2: ${cutAt !== null})`);
+    w.core.pushTo("sp2", picB(3));
+    let got = null;
+    for (let t = 0; t <= 6000 && got === null; t += 100) { await w.frame(100); if ((m.bg?.get("sp2")?.seq ?? 0) >= 1003) got = t; }
+    assert(got !== null && got <= 3000 && m.bg.get("sp2") !== b1, `a background poll's own job cut off: its record made again, beta's next picture there ${got} ms on (without its marks: BG_STUCK_MS, 45 s)`);
     noErrors(w);
   }
   if (part("h")) {
@@ -1449,7 +1639,49 @@ if (on(18)) {
     assert(!m.noChanges && m.changesN.changes > ch0 + 1, `--changes asked and taken again after its pause (${JSON.stringify(m.changesN)}; c385477: plain asks for good)`);
     noErrors(w);
   }
+  {
+    // (c) (CRASH5, REV-CRASH4 finding 3) An engine answering changes against another picture than the one named (the Book's,
+    // as afterOf names it): each a misfit of the engine's, and three pause --changes (bb7a077: none counted, every call a
+    // misfit and a whole picture with no pause).
+    const w = await world({ pics: [{ ...base, comet: 1, kind: "picture" }], history: 0 });
+    await w.frame(5); await w.frame(60); await w.frame(200);
+    const m = w.monitor(), ct = m.changesTake.bind(m);
+    let wrong = 0;
+    m.changesTake = (a, key, way) => { if (a?.kind === "changes" && wrong < 6) { wrong++; a = { ...a, after: Number(a.after) - 1 }; } return ct(a, key, way); };
+    let seq = (m.pic?.seq ?? 1) + 1, at = m.now();
+    for (let i = 0; i < 20 && !m.noChanges; i++) { at += 500; w.core.push(pic(seq++, at)); await w.frame(500); }
+    assert(m.noChanges && m.changesN.misfit >= 3, `changes against another picture than the Book's named (the engine's error): three pause --changes (${JSON.stringify(m.changesN)}, ${wrong} sent wrong; bb7a077: never counted)`);
+    noErrors(w);
+  }
   pass("(CRASH4, GATE-C3's run 1) a view never drops to whole pictures for good: its asks name the Book's picture through a long staged job with newer pictures meanwhile (no misfit), and three misfits pause --changes for CHANGES_PAUSE_MS, then it's asked and taken again");
+}
+
+// ---- 19. (CRASH5, REV-CRASH4 finding 4) a series table keeps nothing of a view that left -------------------------------
+// (A view's Book sets a path, the view leaves (the layout's copy closes at every switch away from it while a pane stays),
+// and the path goes before the Book left behind sets it again: unshare deleted the table's object only when it was the
+// unsharing Book's own, so it stayed to the series' end. A gone path now lets go of the table's object too when that is
+// no newer than the picture the Book now holds; one the Book never held as well.)
+if (on(19)) {
+  const CH = await import(modFile("changes"));
+  CH.forgetShares?.();
+  const dig = (F, O) => { let d = 0; for (const e of F) d ^= CH.partOf("f", e); for (const e of O) d ^= CH.partOf("o", e); return CH.hex8(d); };
+  const e = (path, v) => ({ path, v, did: "read", last: 1000 + v, who: [] });
+  const W1 = { kind: "picture", seq: 1, run: "r", at: 1000, files: [e("p1", 1), e("p2", 1)], outside: [], procs: [], alerts: [] };
+  const A = new CH.Book("sp19"), B = new CH.Book("sp19");
+  A.whole(JSON.parse(JSON.stringify(W1)), "[]"); B.whole(JSON.parse(JSON.stringify(W1)), "[]");
+  const tab = () => CH.sharesNow().find(t => String(t[0]).startsWith("sp19"));
+  assert(tab()?.[1] === 2 && tab()?.[2] === 2, `(one table for both Books: ${JSON.stringify(tab())})`);
+  const F2 = [e("p1", 1), e("p2", 2), e("p3", 2)];
+  const c2 = { kind: "changes", seq: 2, run: "r", at: 2000, after: 1, files: { set: [e("p2", 2), e("p3", 2)], gone: [] }, outside: { set: [], gone: [] }, files_n: 3, outside_n: 0, digest: dig(F2, []), procs: [], alerts: [] };
+  assert(A.apply(c2, "[]") !== null, `(A takes seq 2: ${A.why})`);
+  A.leave();
+  const c3 = { kind: "changes", seq: 3, run: "r", at: 3000, after: 1, files: { set: [], gone: ["p2", "p3"] }, outside: { set: [], gone: [] }, files_n: 1, outside_n: 0, digest: dig([e("p1", 1)], []), procs: [], alerts: [] };
+  assert(B.apply(c3, "[]") !== null, `(B takes seq 3: ${B.why})`);
+  assert(tab()?.[2] === 1, `a series table keeps nothing of a view that left: ${tab()?.[2]} entries for the 1 the Book left holds (bb7a077: A's p2 and p3 kept to the series' end)`);
+  B.leave();
+  assert(!tab(), "(the table goes with the series' last Book)");
+  CH.forgetShares?.();
+  pass("(CRASH5) a series table keeps nothing of a view that left: a path that view set, gone before the Book left behind set it again, is let go of with its gone");
 }
 
 console.log(`soak: ${passed} PASS`);

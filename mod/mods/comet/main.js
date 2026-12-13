@@ -100,7 +100,7 @@ import { presetsFor, sameIn } from "./settings.js";
 // ((M5) Row life read once, by the tree's own rule: tree.js's rowLifeOf and ROWLIFE (the same key, comet.rowlife).)
 import { History, HISTORY, historyOf, filesAt, agoOf, ageTickMs, procWords, fileWords } from "./history.js";
 // ((CRASH2) One background poll per space for every view (polls.js).)
-import { pollJoin, pollLeave, pollAsk, pollsNow, forgetPolls, pollsTakeOver } from "./polls.js";
+import { pollJoin, pollLeave, pollAsk, pollsNow, forgetPolls, pollsTakeOver, pollsCut } from "./polls.js";
 import { takeOver as cachesTakeOver } from "./build.js";
 // ((SPEED-2b) The visible set's change log of a picture: history.js, tabs.js's counts and files.js's rows follow it.)
 import { logOf, coldOf, coldParts } from "./treevis.js";
@@ -568,6 +568,9 @@ export class Monitor {
     const quiet = this.loopOn === "sleep" ? SLEEP_STUCK_MS : LOOP_STUCK_MS;
     if (this.looping && now - Math.max(this.loopAt ?? now, this.staging ? this.stagingAt ?? 0 : 0) > quiet) this.loopAgain(cx);
     for (const [id, b] of this.bg ?? []) {
+      // ((CRASH5, REV-CRASH4 finding 2) An ask of this poll whose exec settled LOOP_BACK_MS ago and that never ended (its
+      // answer's reading cut off): ended with nothing, so every view waiting on it asks again at once (its loop wasn't cut).)
+      if (!b.stop && b.poll) { const n = pollsCut(b.poll, LOOP_BACK_MS, now); if (n) { this.cuts = (this.cuts ?? 0) + n; this.stuckPolls = (this.stuckPolls ?? 0) + n; } }
       // ((CRASH4) A background poll's loop at work with nothing running, or its wait ended LOOP_BACK_MS ago with no beat
       // since (bgLoop's marks): replaced at once, as one silent for BG_STUCK_MS.)
       const cut = !b.stop && (b.work || (b.on && b.back != null && now - b.back >= LOOP_BACK_MS));
@@ -590,6 +593,16 @@ export class Monitor {
     this.looping = true;
     const gen = this.gen, run = this.loopRun;
     cx.spawn(async cx => { try { await this.loop(cx, gen, run); } finally { if (this.loopWork === run + 1) { this.loopWork = 0; this.loopOn = null; } if (this.gen === gen && this.loopRun === run) this.looping = false; } });
+  }
+  // ((CRASH5, REV-CRASH4 finding 1) A chain let go (cutOff, or stagingNow's silence) held a picture the loop isn't waiting
+  // on (one a relayout chain took from the queue, or one queued behind the dead chain): the Book holds it, nothing draws
+  // it, and the loop waits on the engine's next answer, named after the Book's picture (up to its 20 s on a quiet space;
+  // gate B: seq 1536 answered, never drawn). The loop asks again at once, with no wait: the engine's newest is drawn.)
+  bookUndrawn() {
+    if (!this.book?.holds || this.book.seq === null || this.book.seq === this.seq) return false;
+    this.asap = true;
+    this.wake?.();
+    return true;
   }
   // ((CRASH4) Herdr cuts off a job (an async function's tail after an await, a .then) that runs past its budget: "error in
   // a promise continuation: interrupted" in app.log, seen ~9 times in 45 minutes of the owner's real load on a loaded
@@ -633,7 +646,10 @@ export class Monitor {
     this.liveCounts = null;
     // (The files rows' cache changed in place only by a picture taken at once (take(): its stages on the cache itself, in
     // the loop's job); a staged one works on a copy, let go with it.)
-    if (this.filesCache && (c.loop || (was && was !== true && !was.copy))) { this.filesCache.lid = null; this.filesCache.lix = null; }
+    // ((CRASH5, REV-CRASH4 finding 5) Not after every loop cut: on his load every picture is staged (a copy), and a cut in the
+    // Book's apply or the answer's reading leaves the cache whole; only a take() at once that was cut (its mark).)
+    if (this.filesCache && ((c.loop && this.taking) || (was && was !== true && !was.copy))) { this.filesCache.lid = null; this.filesCache.lix = null; }
+    this.taking = false;
     const waits = this.looping && this.loopOn === "chain";
     if (this.staging) { this.staging = false; this.stage = null; if (this.relayWant) this.relayWant.by = null; this.chainRun = (this.chainRun ?? 0) + 1; this.stuckStages = (this.stuckStages ?? 0) + 1; }
     this.chainWork = 0; this.chainBack = null;
@@ -641,7 +657,7 @@ export class Monitor {
     if (c.loop || waits || (this.looping && this.loopWork > 0)) {
       this.book.clear("a job Herdr cut off"); this.changesWhole = true;
       this.loopAgain(cx);
-    }
+    } else this.bookUndrawn();
     // (What's drawn worked out again from the drawn fields now (a commit cut after its swap left the files Inspector's
     // rows of the picture before), then the drawn picture laid out again.)
     if (this.pic) { this.refresh({ top: true, map: true, insp: true, hint: true }, cx); this.relaySoon(cx); }
@@ -765,11 +781,19 @@ export class Monitor {
       // ((MD) But a whole picture asked for the Book (way "whole": none held, or it let go): no --after, as the contract says.)
       // ((SPEED-3, VR-PC2) The picture named is the Book's while it's being taken in stages (afterOf).)
       const named = this.afterOf();
+      // ((CRASH5, REV-CRASH4 finding 3) Whether the picture named is the Book's: a misfit of changes asked after another
+      // (our naming) doesn't count toward the stop; one against the Book's own picture (the engine's) does.)
+      this.namedBook = named.seq !== null && Boolean(this.book?.holds) && named.seq === this.book.seq;
       if (named.seq !== null && way !== "whole") args.push("--after", String(named.seq));
       // ((M3, E6's run id) And its run, when its engine gives one (E6 on; an engine before it refuses --run): an engine
       // started again (or a record begun again) answers another run's --after at once, as if none was given.)
       if (named.seq !== null && named.run !== null && way !== "whole") args.push("--run", String(named.run));
-      args.push("--wait", String(this.asap && this.seq !== null ? 0 : Date.now() < this.quickUntil ? QUICK_WAIT : WAIT));
+      // ((CRASH5) A copy that draws nothing (its picture let go: the engine stopped, or not drawn yet) whose Book holds one
+      // asks after the Book's picture with no wait, as it asked the current picture before bb7a077 named the Book's (with
+      // the drawn seq gone, no --after: answered at once); else the engine waits for something newer (r2fe.mjs: the
+      // engine back, nothing drawn for its 20 s).)
+      const blank = this.seq === null && named.seq !== null && way !== "whole";
+      args.push("--wait", String((this.asap && this.seq !== null) || blank ? 0 : Date.now() < this.quickUntil ? QUICK_WAIT : WAIT));
       this.asap = false;
       const unfolds = this.nav.unfolds();
       for (const p of unfolds) args.push("--unfold", p);
@@ -875,9 +899,11 @@ export class Monitor {
   // drawn. Named by the drawn seq once the Book had moved past the staged picture (a newer one queued during a long stage),
   // every answer misfit ("changes after 1911, the picture held is 1917"), and three of them stopped --changes for good: 848
   // whole pictures to the run's end. The places since the drawn picture come with the queued one's answer.)
+  // ((CRASH5) No run named while the copy has none (an engine from before E6 refused --run: this.run let go): bb7a077 named
+  // the Book's run all the same, so every ask was refused and asked again at once with --run (fp.mjs, merge-final.mjs).)
   afterOf() {
     const B = this.book;
-    if (!this.noChanges && B?.holds && B.seq !== null) return { seq: B.seq, run: runOf({ run: B.run }) };
+    if (!this.noChanges && B?.holds && B.seq !== null) return { seq: B.seq, run: this.run === null ? null : runOf({ run: B.run }) };
     return { seq: this.seq, run: this.run };
   }
   // ((MD) Whether the loop waits a moment before it asks: the Book holds a newer picture than the copy names (this.seq), one
@@ -906,7 +932,10 @@ export class Monitor {
         // toward CHANGES_MISFITS: three folder toggles would stop --changes for the whole run. A digest, run or seq that
         // doesn't check out counts as before (a digest worked out wrong would double every call).)
         // ((CRASH4) Nor do changes asked after another picture than the Book's (our naming, not the engine's digest).)
-        if (B.why !== UNFOLD_MISFIT && !/^changes (after|of run) /.test(String(B.why ?? ""))) this.changesMisfits = (this.changesMisfits ?? 0) + 1;
+        // ((CRASH5, REV-CRASH4 finding 3) Only when the picture named at the ask wasn't the Book's: since afterOf names the
+        // Book's whenever it holds one, a seq or run misfit then is the engine answering against another picture, which
+        // would double every call with no pause.)
+        if (B.why !== UNFOLD_MISFIT && !(/^changes (after|of run) /.test(String(B.why ?? "")) && this.namedBook === false)) this.changesMisfits = (this.changesMisfits ?? 0) + 1;
         this.changesNote("misfit", B.why);
         // ((CRASH4) Stopped for CHANGES_PAUSE_MS, not for good: tried again then (a digest worked out wrong stops it again
         // after CHANGES_MISFITS more).)
@@ -943,8 +972,12 @@ export class Monitor {
   take(pic, cx) {
     const St = this.stageBegin(pic, cx);
     if (!St) return;
+    // ((CRASH5, REV-CRASH4 finding 5) At work on the drawn fields' own files cache till its commit: a cut here leaves the
+    // mark, and only then (or a cut stage that wasn't a copy) cutOff makes the files rows anew.)
+    this.taking = true;
     for (const name of STAGES) this.stageRun(St, name, cx);
     this.stageCommit(St, cx);
+    this.taking = false;
   }
   // ((S2A) PIC taken in stages, each on its own turn (STAGE_GAP_MS apart, so Herdr can draw a frame between them); a
   // render between two draws the picture before, whole. A newer picture (rejoin, a held one let go) waits for the commit
@@ -966,6 +999,8 @@ export class Monitor {
     // ((CRASH4, the CRASH3 review's issue 6) A loop waiting on the chain let go waits on a promise that never settles:
     // loopCheck starts it again within a second (chainLost), not 45 s after its last beat.)
     this.chainLost = Date.now(); this.chainWork = 0; this.chainBack = null;
+    // ((CRASH5) A picture queued behind the chain let go: the loop isn't waiting on it (soak 8 since bb7a077's afterOf).)
+    this.bookUndrawn();
     return false;
   }
   async takeStaged(pic, cx) {

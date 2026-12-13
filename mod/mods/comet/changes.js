@@ -112,8 +112,14 @@ class Slots {
     if (M === null) return;
     for (let i = 0; i < this.e.length; i++) { const x = this.e[i]; if (x !== HOLE) this.e[i] = this.own(x); }
   }
-  // (Path P's held entry H let go: the table's too, when it's that object.)
-  unshare(p, h) { if (this.T !== null && this.T.get(p) === h) this.T.delete(p); }
+  // (Path P's held entry H let go: the table's too, when it's that object.) ((CRASH5, REV-CRASH4 finding 4) Or when the
+  // table's is no newer than SEQ, the picture this list now holds, in which P is gone: a view that left the series kept
+  // such objects in the table (a path set by it, then gone before the views left set it again), up to the series' end.)
+  unshare(p, h, seq = null) {
+    if (this.T === null) return;
+    const t = this.T.get(p);
+    if (t !== undefined && (t === h || (seq !== null && Number.isFinite(t.v) && t.v <= seq))) this.T.delete(p);
+  }
   digest() {
     if (this.dig === null) { let d = 0; for (const x of this.e) if (x !== HOLE) d ^= partOf(this.L, x); this.dig = d >>> 0; this.wi = 0; }
     return this.dig;
@@ -131,7 +137,7 @@ class Slots {
   }
   // Changes CH ({set, gone}) applied in place: {set, at, gone, was} (what was really changed), or a string (why not: the
   // slots are then spoilt, the Book lets them go).
-  apply(ch) {
+  apply(ch, seq = null) {
     this.g++;
     if (!this.vOK) return "the picture held has entries without v";
     if (!ch || typeof ch !== "object" || !Array.isArray(ch.set) || !Array.isArray(ch.gone)) return "its changes aren't {set, gone}";
@@ -140,10 +146,11 @@ class Slots {
     for (const p of ch.gone) {
       if (typeof p !== "string") return "a gone path that isn't text";
       const i = this.at.get(p);
-      // (One that came and went since the picture asked after: never held.)
-      if (i === undefined) continue;
+      // (One that came and went since the picture asked after: never held.) ((CRASH5) The table's, if no newer: another
+      // view of the series held it and left.)
+      if (i === undefined) { this.unshare(p, undefined, seq); continue; }
       d ^= partOf(this.L, this.e[i]);
-      this.unshare(p, this.e[i]);
+      this.unshare(p, this.e[i], seq);
       this.e[i] = HOLE; this.at.delete(p); this.holes++;
       gone.push(p); was.push(i);
     }
@@ -187,7 +194,7 @@ class Slots {
   // Whole list LIST placed in these slots by path (each held path keeps its slot, a new one takes the next at the end, a
   // held one it hasn't leaves a hole); SAME: the series is the held one's (an entry with the same v is the held one: the
   // held object kept). {set, at, gone, was} as apply's, or a string (why it can't be: an entry without a path, one twice).
-  place(list, same) {
+  place(list, same, seq = null) {
     const g = ++this.g, set = [], at = [], gone = [], was = [], folds = [];
     let d = this.dig, vOK = true;
     for (let x of list) {
@@ -210,7 +217,7 @@ class Slots {
     }
     for (const [p, i] of this.at) if (this.mark[i] !== g) {
       if (d !== null) d ^= partOf(this.L, this.e[i]);
-      this.unshare(p, this.e[i]);
+      this.unshare(p, this.e[i], seq);
       this.e[i] = HOLE; this.at.delete(p); this.holes++;
       gone.push(p); was.push(i);
     }
@@ -310,7 +317,7 @@ export class Book {
     }
     // (The held object is kept for an entry with the same v only while the held lists are the series' own picture.)
     if (this.shared !== null && this.shared.key !== `${this.space}\u0000${run ?? ""}\u0000${ask ?? ""}`) this.leave();
-    const same = this.trust && this.ask === ask && this.run === run, f = this.F.place(files, same), o = typeof f === "string" ? null : this.O.place(outside, same);
+    const sq = Number.isFinite(Number(seq)) ? Number(seq) : null, same = this.trust && this.ask === ask && this.run === run, f = this.F.place(files, same, sq), o = typeof f === "string" ? null : this.O.place(outside, same, sq);
     if (typeof f === "string" || typeof o === "string") { this.drop(typeof f === "string" ? f : o); return pic; }
     this.seq = seq; this.run = run; this.ask = ask; this.trust = true; this.why = null;
     this.join(run, ask);
@@ -322,7 +329,7 @@ export class Book {
   apply(a, ask) {
     const why = this.misfit(a, ask);
     if (why) { this.clear(why); return null; }
-    const f = this.F.apply(a.files), o = typeof f === "string" ? null : this.O.apply(a.outside);
+    const sq = Number.isFinite(Number(a.seq)) ? Number(a.seq) : null, f = this.F.apply(a.files, sq), o = typeof f === "string" ? null : this.O.apply(a.outside, sq);
     if (typeof f === "string" || typeof o === "string") { this.clear(`files: ${typeof f === "string" ? f : o}`); return null; }
     const nF = Number(a.files_n), nO = Number(a.outside_n);
     if (this.F.size !== nF || this.O.size !== nO) { this.clear(`the counts: ${this.F.size}/${this.O.size} held, ${a.files_n}/${a.outside_n} sent`); return null; }
