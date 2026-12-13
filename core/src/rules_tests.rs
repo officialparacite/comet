@@ -5074,3 +5074,39 @@ fn eng2c5_a_path_that_changes_kind_is_its_new_kinds_and_its_old_rows_go() {
     let alerts = alerts_of(&p);
     assert!(alerts.contains(&(".env".to_string(), String::new())) && alerts.contains(&("~/py/.env".to_string(), String::new())), "{alerts:?}");
 }
+
+#[test]
+fn eng2c5_a_folder_removed_and_made_again_is_made_new() {
+    // (The review of ENG-2C4, its issue 3) rimraf scripts and compilers
+    // renew an output folder with `rm -rf dist && mkdir dist`. The rmdir is
+    // a touch now, so mkdir's touch found the crossed-out folder's history
+    // and the file rule "deleted, then made again: a write" made it written:
+    // ✏ on a folder (the symptom of TRUTH-2C's finding 8). A folder made
+    // again is empty and keeps nothing of the old one: mkdir's touch is
+    // `new`, and so is the entry, in the project and outside it.
+    let mut s = listed(&["dist/a.js"]);
+    let rm = family(&mut s, "rm");
+    s.at(10, rm.clone(), What::Unlink { path: "/w/p/dist/a.js".into(), node: Node::File });
+    s.at(11, rm.clone(), What::Unlink { path: "/w/p/dist".into(), node: Node::Folder });
+    s.at(12, rm.clone(), What::Create { path: "/Users/o/out".into(), node: Node::Folder });
+    s.at(13, rm.clone(), What::Unlink { path: "/Users/o/out".into(), node: Node::Folder });
+    let mkdir = proc(12, 10, "/bin/mkdir");
+    s.fork(14, &proc(10, 1, "/bin/zsh"), &mkdir);
+    s.exec(15, &mkdir, "/bin/mkdir", &["mkdir"]);
+    s.at(16, mkdir.clone(), What::Create { path: "/w/p/dist".into(), node: Node::Folder });
+    s.at(17, mkdir.clone(), What::Create { path: "/Users/o/out".into(), node: Node::Folder });
+    let p = s.pic(100);
+    let id = circle(&p, "mkdir")["id"].clone();
+    let dist = file(&p, "dist");
+    assert_eq!((dist["folder"].as_bool(), dist["did"].as_str(), dist.get("gone")), (Some(true), Some("new"), None), "{dist}");
+    assert_eq!(who_of(dist, &id), serde_json::json!([id, "new", 1, 16]), "{dist}");
+    let out = outside_box(&p, "~/out").unwrap_or_else(|| panic!("{}", p["outside"]));
+    assert_eq!((out["did"].as_str(), out.get("gone")), (Some("new"), None), "{out}");
+    assert_eq!(who_of(out, &id), serde_json::json!([id, "new", 1, 17]), "{out}");
+    // A file deleted and made again is still written (an editor's save).
+    let mut s = listed(&["notes.txt"]);
+    let rm = family(&mut s, "rm");
+    s.at(10, rm.clone(), What::Unlink { path: "/w/p/notes.txt".into(), node: Node::File });
+    s.at(1_500, rm.clone(), What::Create { path: "/w/p/notes.txt".into(), node: Node::File });
+    assert_eq!(file(&s.pic(2_000), "notes.txt")["did"], "write");
+}

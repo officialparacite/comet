@@ -2042,7 +2042,14 @@ impl Watched {
                     self.listing.unlink(f);
                 }
                 let found = found.filter(|_| replaced.is_none());
-                let existed = found.is_some_and(|f| self.listing.nodes[f].gone.is_none() || had(self.listing.nodes[f].state.as_deref()));
+                // (A folder: only a live folder was there; one removed and
+                // made again is made new, empty, nothing of the old one in
+                // it: part ENG-2C5, the review of ENG-2C4, its issue 3:
+                // `rm -rf dist && mkdir dist` read written, ✏ on a folder.)
+                let existed = match folder {
+                    true => found.is_some_and(|f| self.listing.nodes[f].folder && self.listing.nodes[f].gone.is_none()),
+                    false => found.is_some_and(|f| self.listing.nodes[f].gone.is_none() || had(self.listing.nodes[f].state.as_deref())),
+                };
                 let n = self.node(&rel, folder, matches!(act, Act::New | Act::NewName), ctx.sensitive);
                 if let Some(f) = replaced {
                     // (What an alert said there stays said, at the new node.)
@@ -2066,7 +2073,9 @@ impl Watched {
                     lib = true;
                 }
                 let (o, before) = self.out_box(path, folder, sensitive, at);
-                (Spot::Out(o), before.is_some_and(|o| had(self.out[o].state.as_ref())))
+                // (A folder made again: new, as in the project.)
+                let existed = before.is_some_and(|o| had(self.out[o].state.as_ref()) && !(folder && self.out[o].gone.is_some()));
+                (Spot::Out(o), existed)
             }
         };
         // A save's backup is one no more once anything touches its path
