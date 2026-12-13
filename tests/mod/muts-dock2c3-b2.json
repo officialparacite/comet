@@ -1,0 +1,4 @@
+[
+ ["D2C3B-0 (comment only) must survive", "nav.js", "  // ((DOCK-2C3, the review of DOCK-2C2's issue 7) With no pane focused, the comet pane in the tab on screen first (F's", "  // ((DOCK-2C3,  the review of DOCK-2C2's issue 7) With no pane focused, the comet pane in the tab on screen first (F's"],
+ ["D2C3B-1 (issue 10) the dock takes a focused terminal block for a pane (Herdr's {pane: null, terminal}: the old b2 state, terminal null, can't tell)", "nav.js", "    const f = focused(), beside = f?.pane ?? null, before = panes() ?? [];", "    const f = focused(), beside = f?.pane ?? f?.terminal ?? null, before = panes() ?? [];"]
+]

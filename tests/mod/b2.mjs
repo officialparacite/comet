@@ -753,8 +753,9 @@ if (on()) {
     await S.advance(1);
     assert(pane.monitor.kb.is_focused(), "the pane's copy took the keyboard as it became the focused pane");
     // ((DOCK-2C) No focused pane (a layout's own terminal block has the keyboard): a new tab of the monitor in the space
-    // shown, as Dock where?'s New tab, recorded once Herdr has made it, then back.)
-    w.h.focused = { ...FOCUS, pane: null, terminal: null };
+    // shown, as Dock where?'s New tab, recorded once Herdr has made it, then back.) ((DOCK-2C3, the review of DOCK-2C2's
+    // issue 10) As Herdr v0.1.21 reports that block: {space, tab, pane: null, terminal} (window.rs 2196-2206).)
+    w.h.focused = { ...FOCUS, pane: null, terminal: "tblock" };
     w.h.ran.length = 0;
     await w.click(await w.viaMore("top-dock"));
     await w.click(menuRow(w));
@@ -762,7 +763,7 @@ if (on()) {
     // keyboard, no second comet tab; once it's gone from the records, a new tab.)
     assert.deepEqual(w.h.ran.map(x => [x.name, x.args.pane ?? x.args.name]), [["pane.focus", made.pane], ["layout.switch", "ram"]], `(DOCK-2C2) no focused pane, the space's comet pane there: it gets the keyboard (${hintText(w)})`);
     w.h.shared.set("comet.panes", {});
-    w.h.focused = { ...FOCUS, pane: null, terminal: null };
+    w.h.focused = { ...FOCUS, pane: null, terminal: "tblock" };
     w.h.ran.length = 0;
     await w.click(await w.viaMore("top-dock"));
     await w.click(menuRow(w));

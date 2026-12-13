@@ -74,8 +74,8 @@ LIST_SUITES = {"muts-crash.json": "soak.mjs", "muts-crash2.json": "soak.mjs", "m
                "muts-dock2c.json": "dock2c.mjs", "muts-dock2c-b2.json": "b2.mjs",
                # ((DOCK-2C2) The review of DOCK-2C: tests/mod/dock2c2.mjs.)
                "muts-dock2c2.json": "dock2c2.mjs",
-               # ((DOCK-2C3) The review of DOCK-2C2: tests/mod/dock2c3.mjs.)
-               "muts-dock2c3.json": "dock2c3.mjs"}
+               # ((DOCK-2C3) The review of DOCK-2C2: tests/mod/dock2c3.mjs; b2.mjs's real no-pane state.)
+               "muts-dock2c3.json": "dock2c3.mjs", "muts-dock2c3-b2.json": "b2.mjs"}
 LIST_SUITES["muts-ff.json"] = "f2.mjs"
 # ((R2F-e) The tree-mode bugs B2-Y's moved checks found: tests/mod/r2fe.mjs.)
 LIST_SUITES["muts-r2fe.json"] = "r2fe.mjs"
