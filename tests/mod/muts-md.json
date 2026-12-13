@@ -30,10 +30,10 @@
   ".map(p => String(p).replace(/\\/+$/, \"\")))]);"
  ],
  [
-  "MD-5 a gone path's entry left in its slot",
+  "MD-5 a gone path's entry left in its slot (re-aimed MERGE-2M: crash-fix's unshare)",
   "changes.js",
-  "      d ^= partOf(this.L, this.e[i]);\n      this.e[i] = HOLE; this.at.delete(p); this.holes++;\n      gone.push(p); was.push(i);\n    }\n    const folds = [];",
-  "      d ^= partOf(this.L, this.e[i]);\n      this.at.delete(p); this.holes++;\n      gone.push(p); was.push(i);\n    }\n    const folds = [];"
+  "      this.unshare(p, this.e[i]);\n      this.e[i] = HOLE; this.at.delete(p); this.holes++;\n      gone.push(p); was.push(i);\n    }\n    const folds = [];",
+  "      this.unshare(p, this.e[i]);\n      this.at.delete(p); this.holes++;\n      gone.push(p); was.push(i);\n    }\n    const folds = [];"
  ],
  [
   "MD-6 a changed entry's old part not taken out of the digest",

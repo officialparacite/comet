@@ -204,9 +204,9 @@
   "    if (gone && this.space && "
  ],
  [
-  "S34 a pane off screen asks all the same",
+  "S34 a pane off screen asks all the same (re-aimed MERGE-2M: crash-fix's idle)",
   "main.js",
-  "      if (this.form === \"pane\" && !this.nav.onScreen()) { this.nav.away = true; this.nav.offScreen(this.always ?? this.pic?.space?.always, cx); await cx.sleep(2000); continue; }\n",
+  "      if (this.form === \"pane\" && !this.nav.onScreen()) { this.nav.away = true; this.nav.offScreen(this.always ?? this.pic?.space?.always, cx); await idle(cx.sleep(2000), \"sleep\"); continue; }\n",
   ""
  ],
  [

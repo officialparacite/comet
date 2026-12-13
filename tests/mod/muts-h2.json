@@ -66,10 +66,10 @@
   ""
  ],
  [
-  "H2-11 an ended one taken again each picture",
+  "H2-11 an ended one taken again each picture (re-aimed MERGE-2M: show-mod's wentAt)",
   "history.js",
-  "(was && was.ended === end && was.n === n) || S.gone.procs",
-  "false || S.gone.procs"
+  "(was && was.ended === end && was.n === n) || wentAt(S, \"procs\"",
+  "false || wentAt(S, \"procs\""
  ],
  [
   "H2-12 the clear forgotten for processes",

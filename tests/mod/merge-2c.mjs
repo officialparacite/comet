@@ -1,0 +1,151 @@
+// Part MERGE-2M (Dec 13 2026): round 2c's mod merge (crash-fix4 into show-mod) checked where the two branches meet. Each
+// section fails on a build that leaves out the merge's piece it names (muts-merge-2c.json plants them):
+//    1. (SHOW-M6's merge note 1, the show-mod5 review's finding 2) a background space's let-go keys are held through
+//       the SpaceIndex its picture came from (S.six), so a longer History neither takes them back nor counts them again;
+//    2. (crash4-report §9, SHOW-M2's merge note) the Book's apply in slices runs from the loop: a changes answer taken a
+//       slice a turn with the loop's marks true (no cut seen), its entries one copy for both views of the space (own()
+//       in every slice) and the series table holding no entry a slice let go (unshare());
+//    3. a loop gone stale between two slices (started again by loopCheck) lets its job go: no misfit after it.
+//   node tests/mod/merge-2c.mjs        (M2C_ONLY=n: one section)
+process.env.TZ = "UTC";
+import assert from "node:assert/strict";
+import { world, S, loadMod, riftSpace, modFile } from "./harness.mjs";
+
+let passed = 0;
+const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
+const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
+const mod = await loadMod(), HM = mod.history, RIFT = riftSpace().id, FOLDER = riftSpace().folder;
+const CH = await import(modFile("changes"));
+const ONLY = process.env.M2C_ONLY ? Number(process.env.M2C_ONLY) : null;
+const on = n => ONLY === null || ONLY === n;
+const T0 = 1_800_000_000_000;
+const H = () => globalThis.__cometHost;
+const Z30 = () => ({ read: new Array(30).fill(0), written: new Array(30).fill(0) });
+function proc(id, name, o = {}) {
+  return { id, pid: o.pid ?? 100 + (proc.n = (proc.n ?? 0) + 1), name, argv: o.argv ?? [name], argc: (o.argv ?? [name]).length, terminal: o.terminal ?? "w1:p1", tab: 1, agent: o.agent ?? null,
+    parent: o.parent ?? null, running: o.running ?? true, started: o.started ?? T0, ended: o.ended ?? null, count: o.count ?? 1, at: o.at ?? null, trail: o.trail ?? [],
+    files: o.files ?? [], places: o.places ?? [], skipped: 0, read: o.read ?? 0, written: o.written ?? 0, read_out: 0, written_out: 0, last30: o.last30 ?? Z30(), outside: o.outside ?? false, ...(o.more ?? {}) };
+}
+const entry = (path, by, did, t, o = {}) => ({ path, did, last: t, score: 1, who: [[by, did, 1, t]], ...o });
+function picture(seq, at, procs, files, o = {}) {
+  return { comet: 1, kind: "picture", seq, at, space: { id: o.space ?? RIFT, name: "rift", folder: FOLDER }, procs, files, outside: o.outside ?? [], alerts: [],
+    unseen: 0, hidden_reads: 0, missed: 0, ...(o.more ?? {}) };
+}
+
+// ---- 1. A background space's let-go keys held through its SpaceIndex (S.six) --------------------------------------------
+if (on(1)) {
+  // (The show4 1c case taken as a background space's is: History 15 min, 2,100 files (the cap lets 100 go), 15 min on with
+  // the same entries in the picture, then History 30 min. Each take as main.js's onPicture makes one: no alive, the poll's
+  // SpaceIndex and the answer's number. 23052e5 without S.six: the held keys forgotten at 15 min and 10 s, then taken back
+  // at 30 min and counted again: 200.)
+  const BG = "sp-bg", k = proc("k@1", "kiro", { running: false, started: T0, ended: T0 + 5, at: "src/g0.rs" });
+  const H2 = new HM.History(), X = new HM.SpaceIndex(), files = [];
+  for (let i = 0; i < 2100; i++) files.push(entry(`src/g${i}.rs`, "k@1", "read", T0 + i));
+  let n = 0;
+  const take = (at, keep) => H2.take(BG, picture(++n, at, [k], files, { space: BG }), at, { keep, life: 10, alive: null, index: X, n });
+  take(T0 + 600_000, 900);
+  assert.equal(H2.droppedOf(BG, "files"), 100, "(the cap let 100 go)");
+  const S0 = H2.by.get(BG);
+  assert(S0.ix === null && S0.six === X, `(a background take: no index of its own, the shared one kept: ${S0.ix === null}, ${S0.six === X})`);
+  take(T0 + 915_000, 900);
+  const keys = () => S0.gone.files.size + S0.held.files.size;
+  assert.equal(keys(), 100, "past 15 min and 10 s: the keys held while the picture still has their entries (23052e5 without S.six: forgotten)");
+  take(T0 + 915_100, 1800);
+  assert.equal(H2.droppedOf(BG, "files"), 100, `History 30 min: the same 100 neither taken back nor counted again (${H2.droppedOf(BG, "files")})`);
+  assert(!H2.file("src/g0.rs", [BG]), "a let-go file not taken back");
+  // (Their entries leave the picture: the held keys go (looked at every 2 s), the count stays.)
+  const rest = files.slice(100);
+  for (const dt of [100, 2200]) { const at = T0 + 915_100 + dt; H2.take(BG, picture(++n, at, [k], rest, { space: BG }), at, { keep: 60, life: 10, alive: null, index: X, n }); }
+  assert.deepEqual([H2.droppedOf(BG, "files"), keys()], [100, 0], "History 1 min with the entries gone: the keys forgotten, the count kept");
+  // (Shown again, an index of its own: the shared one let go.)
+  H2.take(BG, picture(++n, T0 + 920_000, [k], rest, { space: BG }), T0 + 920_000, { keep: 60, life: 10, alive: () => false });
+  assert(S0.ix !== null && S0.six === null, "shown again (an index of its own): the shared one let go");
+  pass("1: a background space's let-go keys are held through the SpaceIndex its picture came from (S.six): past History plus 10 s they stay while the picture has their entries, so History 30 min neither takes the 100 back nor counts them again; they go once their entries leave; shown again, the shared index is let go");
+}
+
+// ---- 2. The Book's apply in slices, from the loop --------------------------------------------------------------------
+if (on(2)) {
+  // (600 files read; then 300 of them read again and 50 gone: a changes answer of 300 set and 50 gone (the fake answers
+  // changes only when they're smaller than the picture), applied a slice a turn: every run of the job gets 0 ms, so each slice is one step of APPLY_STEP entries, as on a slow engine. Both views
+  // of the space (the layout and a docked pane) take it.)
+  const K = "k@1", NAMES = Array.from({ length: 600 }, (_, i) => `src/m${i % 12}/f${i}.rs`);
+  const pic = (seq, at, names) => picture(seq, at, [proc(K, "kiro", { agent: "kiro", started: at - 60_000, at: names[0][0] })], names.map(([p, t]) => entry(p, K, "read", t)));
+  const w = await world({ pics: [], history: 0, size: [2400, 1300] }), m = w.monitor();
+  await w.frame(100);
+  const C0 = H().clock;
+  w.core.push(pic(1, C0 + 50, NAMES.map(p => [p, C0])));
+  for (let i = 0; i < 30 && m.pic?.seq !== 1; i++) await w.frame(50);
+  const pane = S.open(w.mod.main.default, { space: RIFT, dock: true });
+  for (let i = 0; i < 40 && pane.monitor.pic?.seq !== 1; i++) await w.frame(50);
+  assert(m.pic?.seq === 1 && pane.monitor.pic?.seq === 1, `(both views drew picture 1: ${m.pic?.seq}, ${pane.monitor.pic?.seq})`);
+  const jobs = [];
+  for (const v of [m, pane.monitor]) {
+    const B = v.book, aj = B.applyJob.bind(B);
+    B.applyJob = (a, key) => { const j = aj(a, key), r0 = j.run.bind(j); j.run = ms => r0(ms === Infinity ? ms : 0); jobs.push({ v, j }); return j; };
+  }
+  const cuts0 = (m.cuts ?? 0) + (pane.monitor.cuts ?? 0), loops0 = (m.stuckLoops ?? 0) + (pane.monitor.stuckLoops ?? 0);
+  const C1 = H().clock;
+  w.core.push(pic(2, C1 + 50, [...NAMES.slice(0, 300).map(p => [p, C1]), ...NAMES.slice(300, 550).map(p => [p, C0])]));
+  for (let i = 0; i < 80 && (m.pic?.seq !== 2 || pane.monitor.pic?.seq !== 2); i++) await w.frame(20);
+  assert(m.pic?.seq === 2 && pane.monitor.pic?.seq === 2, `(both views drew picture 2: ${m.pic?.seq}, ${pane.monitor.pic?.seq})`);
+  const mine = jobs.filter(x => x.v === m), theirs = jobs.filter(x => x.v === pane.monitor);
+  assert(mine.length >= 1 && theirs.length >= 1, `(each view applied a changes answer: ${mine.length}, ${theirs.length}; ${JSON.stringify(m.changesN)})`);
+  for (const [what, xs] of [["the layout", mine], ["the pane", theirs]]) {
+    const j = xs.at(-1).j;
+    assert(j.done && j.out && j.slices >= 4, `${what}: its answer applied in ${j.slices} slices, a turn each (changesTake without its slices: 1)`);
+  }
+  assert.equal((m.cuts ?? 0) + (pane.monitor.cuts ?? 0) - cuts0, 0, "no cut seen while the loops sliced (each slice after the loop's beat)");
+  assert.equal((m.stuckLoops ?? 0) + (pane.monitor.stuckLoops ?? 0) - loops0, 0, "no loop started again");
+  assert(m.changesN.changes >= 1 && !m.changesN.misfit, `(taken as changes: ${JSON.stringify(m.changesN)})`);
+  // (One copy of every entry for both views: each entry the layout's Book holds is the pane's Book's object.)
+  const ent = B => [...(B?.F?.e ?? []), ...(B?.O?.e ?? [])].filter(x => x && typeof x === "object" && typeof x.path === "string");
+  const a = ent(m.book), byPath = new Map(ent(pane.monitor.book).map(x => [x.path, x]));
+  const same = a.filter(x => byPath.get(x.path) === x).length;
+  assert(a.length === 550 && same === a.length, `both views hold one copy of each of the ${a.length} entries (${same} the same object; without own() in the sliced set: the 300 set apart)`);
+  // (The series table holds the picture's entries, none a slice let go.)
+  const tables = CH.sharesNow ? CH.sharesNow() : [];
+  const most = Math.max(0, ...tables.map(t => t[2]));
+  assert(tables.length >= 1 && most === 550, `the series table holds the picture's 550 entries, none of the 50 gone (${JSON.stringify(tables.map(t => [t[1], t[2]]))}; without unshare() in a slice: 600)`);
+  noErrors(w);
+  pass(`2: a changes answer of 300 set and 50 gone is applied a slice a turn from the loop (${mine.at(-1).j.slices} and ${theirs.at(-1).j.slices} slices), no cut seen, both views of the space hold one copy of each entry and the series table none of the gone ones`);
+}
+
+// ---- 3. A loop gone stale between two slices lets its job go -----------------------------------------------------------
+if (on(3)) {
+  // (The loop started again mid-apply (loopCheck's loopAgain, as after a Mac sleep): the old loop stands down at its next
+  // slice, its job let go and the Book's next picture asked whole, so the new loop's answer is no misfit. Without the
+  // let-go: the new loop's changes answer met the old job ("another changes answer was being applied"), a misfit counted
+  // toward stopping --changes.)
+  const K = "k@1", NAMES = Array.from({ length: 600 }, (_, i) => `src/m${i % 12}/f${i}.rs`);
+  const pic = (seq, at, names) => picture(seq, at, [proc(K, "kiro", { agent: "kiro", started: at - 60_000, at: names[0][0] })], names.map(([p, t]) => entry(p, K, "read", t)));
+  const w = await world({ pics: [], history: 0, size: [2400, 1300] }), m = w.monitor();
+  await w.frame(100);
+  const C0 = H().clock;
+  w.core.push(pic(1, C0 + 50, NAMES.map(p => [p, C0])));
+  for (let i = 0; i < 30 && m.pic?.seq !== 1; i++) await w.frame(50);
+  const B = m.book, aj = B.applyJob.bind(B), jobs = [];
+  let restarted = false;
+  B.applyJob = (a, key) => {
+    const j = aj(a, key), r0 = j.run.bind(j);
+    // (After its first slice, while the loop waits for the next: the loop started again, as loopCheck would between two
+    // turns.)
+    j.run = ms => { const r = r0(ms === Infinity ? ms : 0); if (!restarted && r === undefined) { restarted = true; queueMicrotask(() => S.call(w.root, "event", cx => m.loopAgain(cx))); } return r; };
+    jobs.push(j); return j;
+  };
+  const C1 = H().clock;
+  w.core.push(pic(2, C1 + 50, [...NAMES.slice(0, 300).map(p => [p, C1]), ...NAMES.slice(300, 550).map(p => [p, C0])]));
+  for (let i = 0; i < 80 && !restarted; i++) await w.frame(20);
+  assert(restarted, "(the loop started again in the middle of a sliced apply)");
+  const C2 = H().clock;
+  w.core.push(pic(3, C2 + 50, [...NAMES.slice(0, 300).map(p => [p, C2]), ...NAMES.slice(300, 550).map(p => [p, C0])]));
+  for (let i = 0; i < 120 && m.pic?.seq !== 3; i++) await w.frame(20);
+  assert.equal(m.pic?.seq, 3, `(the newest picture drawn: ${m.pic?.seq})`);
+  const why = m.changesLog.map(x => `${x.kind}: ${x.why}`);
+  assert(!m.changesN.misfit && m.changesMisfits === 0, `no misfit after the restart (${JSON.stringify(m.changesN)}; ${why.join(" | ")}; without the let-go: "another changes answer was being applied")`);
+  assert(B.job === null && jobs[0].done && jobs[0].out === null, "the old loop's job let go (its run answers null)");
+  noErrors(w);
+  pass(`3: a loop started again in the middle of a sliced apply: the old one stands down at its next slice and lets its job go, the Book's next picture asked whole, so the new loop's answers are no misfit (${JSON.stringify(m.changesN)})`);
+}
+
+console.log(`merge-2c: ${passed} passed`);
+process.exit(0);

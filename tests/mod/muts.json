@@ -96,10 +96,10 @@
   "export const coreBin = () => \"comet-core\";"
  ],
  [
-  "asked again at once when the engine is down",
+  "asked again at once when the engine is down (re-aimed MERGE-2M: crash-fix's idle)",
   "main.js",
-  "await cx.sleep(a.code === \"missing\" ? 10000 : a.code === \"io\" ? 1000 : 3000);",
-  "await cx.sleep(a.code === \"missing\" ? 10000 : a.code === \"io\" ? 1000 : 0);"
+  "await idle(cx.sleep(a.code === \"missing\" ? 10000 : a.code === \"io\" ? 1000 : 3000), \"sleep\");",
+  "await idle(cx.sleep(a.code === \"missing\" ? 10000 : a.code === \"io\" ? 1000 : 0), \"sleep\");"
  ],
  [
   "no seen on close",
@@ -444,16 +444,16 @@
   ""
  ],
  [
-  "16 no wait after a bad picture",
+  "16 no wait after a bad picture (re-aimed MERGE-2M: crash-fix's idle)",
   "main.js",
-  "          await cx.sleep(3000);\n          continue;\n        }",
+  "          await idle(cx.sleep(3000), \"sleep\");\n          continue;\n        }",
   "          continue;\n        }"
  ],
  [
-  "16 a bad picture falls through to a second fail",
+  "16 a bad picture falls through to a second fail (re-aimed MERGE-2M: crash-fix's idle)",
   "main.js",
-  "          await cx.sleep(3000);\n          continue;\n        }",
-  "          await cx.sleep(3000);\n        }"
+  "          await idle(cx.sleep(3000), \"sleep\");\n          continue;\n        }",
+  "          await idle(cx.sleep(3000), \"sleep\");\n        }"
  ],
  [
   "16 a bad picture replaces the good one",
@@ -492,10 +492,10 @@
   ""
  ],
  [
-  "U2 an unfold waits for the waiting call",
+  "U2 an unfold waits for the waiting call (re-aimed MERGE-2M: crash-fix's idle)",
   "main.js",
-  "const a = await Promise.race([call, new Promise(r => { this.wake = r; })]);",
-  "const a = await call;"
+  "const a = await idle(Promise.race([call, new Promise(r => { this.wake = r; })]), \"ask\", tok);",
+  "const a = await idle(call, \"ask\", tok);"
  ],
  [
   "U3 asked at once without --after (FXJ: a call at once names its picture too)",

@@ -60,10 +60,10 @@
   "if (true) { this.take(pic, cx); return; }"
  ],
  [
-  "S2A-11 no turn between two stages ((S2C) re-aimed: stagedJobs/picStaged)",
+  "S2A-11 no turn between two stages ((S2C) re-aimed: stagedJobs/picStaged) (re-aimed MERGE-2M: crash-fix's chainIdle)",
   "main.js",
-  "      await cx.sleep(STAGE_GAP_MS);\n      if (this.stage === St || !this.stage) this.stagingAt = Date.now();\n      if (this.closed || this.gen !== St.gen || (St.relay && this.pic !== St.pic) || (St.run !== undefined && St.run !== this.chainRun)) { St.dead = true; return; }",
-  "      await null;\n      if (this.stage === St || !this.stage) this.stagingAt = Date.now();\n      if (this.closed || this.gen !== St.gen || (St.relay && this.pic !== St.pic) || (St.run !== undefined && St.run !== this.chainRun)) { St.dead = true; return; }"
+  "      await this.chainIdle(St, cx.sleep(STAGE_GAP_MS));\n      if (this.stage === St || !this.stage) this.stagingAt = Date.now();",
+  "      await this.chainIdle(St, Promise.resolve());\n      if (this.stage === St || !this.stage) this.stagingAt = Date.now();"
  ],
  [
   "S2A-12 the answer's turn runs the first stage ((S2C) re-aimed: stagedJobs/picStaged)",

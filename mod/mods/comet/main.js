@@ -620,6 +620,9 @@ export class Monitor {
   loopAgain(cx) {
     this.loopRun++; this.looping = false; this.stuckLoops = (this.stuckLoops ?? 0) + 1; this.asap = true;
     this.loopWork = 0; this.loopOn = null; this.loopBack = null;
+    // ((MERGE-2M) A changes answer the old loop was applying in slices let go before the new one asks: its first answer
+    // would else meet that job (a misfit: "another changes answer was being applied"); the Book's next picture is whole.)
+    if (this.book?.job) { this.book.clear("its loop was started again mid-apply"); this.changesWhole = true; }
     if (checking() || this.closed) return;
     this.looping = true;
     const gen = this.gen, run = this.loopRun;

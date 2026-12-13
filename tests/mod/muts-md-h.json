@@ -18,10 +18,10 @@
   ""
  ],
  [
-  "MDH-3 an ended one not made again when its count changed",
+  "MDH-3 an ended one not made again when its count changed (re-aimed MERGE-2M: show-mod's wentAt)",
   "history.js",
-  "(was && was.ended === end && was.n === n) || S.gone.procs",
-  "(was && was.ended === end) || S.gone.procs"
+  "(was && was.ended === end && was.n === n) || wentAt(S, \"procs\"",
+  "(was && was.ended === end) || wentAt(S, \"procs\""
  ],
  [
   "MDH-4 the who index: a doubled path's rows not summed",

@@ -186,16 +186,16 @@
   "    const touch = (x, t) => {"
  ],
  [
-  "S3-40 asks name the drawn picture while the Book's is staged",
+  "S3-40 asks name the drawn picture while the Book's is staged (re-aimed MERGE-2M: CRASH4's afterOf)",
   "main.js",
-  "    if (!this.noChanges && B?.holds && St && !St.relay && !St.dead && St.pic && Number(St.pic.seq) === B.seq",
-  "    if (false && !this.noChanges && B?.holds && St && !St.relay && !St.dead && St.pic && Number(St.pic.seq) === B.seq"
+  "    if (!this.noChanges && B?.holds && B.seq !== null) return { seq: B.seq, run: runOf({ run: B.run }) };",
+  "    if (false && !this.noChanges && B?.holds && B.seq !== null) return { seq: B.seq, run: runOf({ run: B.run }) };"
  ],
  [
-  "S3-41 an --unfold misfit counted",
+  "S3-41 an --unfold misfit counted (re-aimed MERGE-2M: CRASH4's misfit rule)",
   "main.js",
-  "        if (B.why !== UNFOLD_MISFIT) this.changesMisfits = (this.changesMisfits ?? 0) + 1;",
-  "        this.changesMisfits = (this.changesMisfits ?? 0) + 1;"
+  "        if (B.why !== UNFOLD_MISFIT && !/^changes (after|of run) /.test(String(B.why ?? \"\"))) this.changesMisfits",
+  "        if (!/^changes (after|of run) /.test(String(B.why ?? \"\"))) this.changesMisfits"
  ],
  [
   "S3-42 the gray filter skipped with gray rows",
@@ -246,10 +246,10 @@
   "if (!h.alert && now - h.moved >= keep) { S.files.delete(p);"
  ],
  [
-  "S3-55 a cap's drop not journaled",
+  "S3-55 a cap's drop not journaled (re-aimed MERGE-2M: show-mod's caps)",
   "history.js",
-  "{ this.jot(sid, w, h, undefined); m.delete(k); letGo(S, w, k, t(h)); }",
-  "{ m.delete(k); letGo(S, w, k, t(h)); }"
+  "{ this.jot(sid, w, h, undefined); m.delete(k); letGo(S, w, k, keyTime(w, h)); }",
+  "{ m.delete(k); letGo(S, w, k, keyTime(w, h)); }"
  ],
  [
   "S3-56 a clear keeps the journal",

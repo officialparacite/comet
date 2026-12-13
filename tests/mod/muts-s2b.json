@@ -24,9 +24,9 @@
   ") {"
  ],
  [
-  "S2B-4 a cap's let-go file taken back (SHOW-M2: what a cap lets go is never taken back, so its old bug, the take-back's full look not made, is gone with it)",
+  "S2B-4 a cap's let-go file taken back (SHOW-M2: what a cap lets go is never taken back, so its old bug, the take-back's full look not made, is gone with it) (re-aimed MERGE-2M: show-mod's wentAt by touch)",
   "history.js",
-  " || S.gone.files.get(p) === moved) continue;",
+  " || wentAt(S, \"files\", p, last)) continue;",
   ") continue;"
  ],
  [

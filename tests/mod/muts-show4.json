@@ -66,10 +66,10 @@
   "lateMs = lateMsOf(undefined)"
  ],
  [
-  "SM4-11 main.js gives its Books no Row life",
+  "SM4-11 main.js gives its Books no Row life (re-aimed MERGE-2M: the merge's space id)",
   "main.js",
-  "  newBook(id) { return new Book(this.lateOf(id), () => this.histLife() * 1000); }",
-  "  newBook(id) { return new Book(this.lateOf(id)); }"
+  "  newBook(id) { return new Book(this.lateOf(id), () => this.histLife() * 1000, id ?? null); }",
+  "  newBook(id) { return new Book(this.lateOf(id), null, id ?? null); }"
  ],
  [
   "SM4-12 a Book's first picture marks nothing fresh",
@@ -276,9 +276,15 @@
   ""
  ],
  [
-  "SM4-46 (SHOW-M5) a longer History setting counts afresh again",
+  "SM4-46 (SHOW-M5) a longer History setting counts afresh again (re-aimed MERGE-2M: crash-fix's take header)",
   "history.js",
-  "    const ix = S.ix, seen = new Set(), ends = S.ends = new Map();",
-  "    const ix = S.ix, seen = new Set(), ends = S.ends = new Map();\n    if (S.keepW !== keep) { if (S.keepW !== undefined && keep > S.keepW) lostReset(S); S.keepW = keep; }"
+  "    const ix = X !== null ? X.S.ix : S.ix, heap = X === null, seen = new Set(), ends = S.ends = new Map();",
+  "    const ix = X !== null ? X.S.ix : S.ix, heap = X === null, seen = new Set(), ends = S.ends = new Map();\n    if (S.keepW !== keep) { if (S.keepW !== undefined && keep > S.keepW) lostReset(S); S.keepW = keep; }"
+ ],
+ [
+  "SM4-47 (MERGE-2M) crash-fix's whoTimes takes a late touch's who times as they came (its arrival)",
+  "history.js",
+  "      const t = Number.isFinite(w[3]) ? w[3] - d : -Infinity, f = m.get(p);",
+  "      const t = Number.isFinite(w[3]) ? w[3] : -Infinity, f = m.get(p);"
  ]
 ]

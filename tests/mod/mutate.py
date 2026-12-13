@@ -90,6 +90,9 @@ LIST_SUITES["muts-show6.json"] = "show6.mjs"
 LIST_SUITES["muts-show7.json"] = "show7.mjs"
 # ((SHOW-M8) The review of SHOW-M7, and the badge's seconds from the engine (lag_s, --lag-drawn): tests/mod/show8.mjs.)
 LIST_SUITES["muts-show8.json"] = "show8.mjs"
+# ((MERGE-2M) Round 2c's mod merge where its branches meet: a background space's held keys through its SpaceIndex, the
+# Book's apply in slices from the loop, a restart mid-apply: tests/mod/merge-2c.mjs.)
+LIST_SUITES["muts-merge-2c.json"] = "merge-2c.mjs"
 # ((S2A) The loop's pace, a picture's stages, the safety limit's clock, a scroll as a gesture: tests/mod/s2a.mjs.)
 LIST_SUITES["muts-s2a.json"] = "s2a.mjs"
 # ((SPEED-2b) History from what changed, the chips counting live files, the tree's and the files rows' work cut: s2b.mjs.)
