@@ -296,16 +296,13 @@ impl Engine {
     }
 
     /// Keeps memory bounded while serve runs for days: each watched space
-    /// trims its record (space.rs `maintain`; its Aways whose second is over
-    /// end first, on the events' clock: `end_aways`), and processes that ended over
+    /// trims its record (space.rs `maintain`), and processes that ended over
     /// PROC_KEEP_NS ago, that no space holds and with no child kept, are let
     /// go (their slots reused). Live, a process silent for SILENT_NS whose
     /// pid is gone has ended (its exit line was dropped).
     pub fn maintain(&mut self, now: i64) {
         let mut held: HashSet<Pidx> = HashSet::new();
-        let at = self.events_now(now);
         for w in &mut self.watched {
-            w.end_aways(at);
             held.extend(w.maintain(&self.procs, now));
         }
         if self.live {
@@ -1141,9 +1138,10 @@ impl Engine {
         self.look_again(now);
         let live = self.live;
         // A replay's moment is on the events' clock: its Aways end by it
-        // too (live, at the events: `take`).
+        // too (live, at the events only, `take`: the wall clock may be past
+        // events not read yet, a backup's delete).
         if !live {
-            let at = self.events_now(now);
+            let at = self.clock.max(now);
             for w in &mut self.watched {
                 w.end_aways(at);
             }
@@ -1178,16 +1176,6 @@ impl Engine {
         self.steady.map_or(given, |clock| clock())
     }
 
-    /// Now on the events' clock, the one an Away ends by (space.rs
-    /// `end_aways`): live, the newest event's (the wall clock `given` may be
-    /// past events not read yet: a backup's delete); a replay, `given` too
-    /// (the recording's clock, as the caller has it).
-    fn events_now(&self, given: i64) -> i64 {
-        match self.live {
-            true => self.clock,
-            false => self.clock.max(given),
-        }
-    }
 
     /// What a caller of `next --after` has seen of space `space`'s record:
     /// its `after`, unless the `run` it names (the `run` of the picture whose

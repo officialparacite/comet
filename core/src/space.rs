@@ -1744,8 +1744,8 @@ impl Watched {
     }
 
     /// The Aways whose second is over at `at`, a time on the events' clock:
-    /// the newest event's (Engine::take at every event, and serve's upkeep),
-    /// or a replay's moment (its ticks and upkeep). What one kept apart is
+    /// the newest event's (Engine::take, at every event), or a replay's
+    /// moment (Engine::tick). What one kept apart is
     /// back on its box from the first event after its second (the review of
     /// SHOW-E3, its finding 2: it waited for the next rename or delete, or
     /// the upkeep, unseen meanwhile), and never by the wall clock, which an
@@ -2134,8 +2134,8 @@ impl Watched {
     /// as its record), circles nothing points at any more are let go, and so
     /// are deleted boxes no longer drawn, outside files past OUT_CAP,
     /// alerts past ALERTS_CAP and series no call asks for. Returns the
-    /// processes it still holds. (The Aways whose second is over end before
-    /// it, on the events' clock: Engine::maintain, `end_aways`.)
+    /// processes it still holds. (Aways end on the events' clock, never on
+    /// this one: `end_aways`.)
     pub fn maintain(&mut self, procs: &Procs, now: i64) -> HashSet<Pidx> {
         self.let_go_series(now);
         self.trim_circles(procs, now);
