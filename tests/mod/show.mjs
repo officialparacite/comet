@@ -67,7 +67,8 @@ async function settingsWin(w, props = null) {
   await W.draw(); await W.draw();
   return W;
 }
-const SHOW_ROWS = ["show-library", "show-busy", "show-backups", "show-repeats", "show-shells", "show-wrappers", "show-others", "show-values"];
+// ((MOD-2C4c) And Devices after Library reads (engine-2c1 3c39cc2: show.devices).)
+const SHOW_ROWS = ["show-library", "show-devices", "show-busy", "show-backups", "show-repeats", "show-shells", "show-wrappers", "show-others", "show-values"];
 
 // ---- 1. Settings › Show ---------------------------------------------------------------------------------------------
 if (on(1)) {
@@ -89,7 +90,8 @@ if (on(1)) {
     c.refused.length = 0;
     // (Every picture carries show (the core's when the picture has none) and held (zeros unless given).)
     const p = JSON.parse((await c.exec(["next", "--space", RIFT, "--wait", "0"], {}, null)).stdout);
-    assert.deepEqual([p.show, p.held], [showWith({ repeats: true }), { others: 0, backups: 0, idle: 0 }], "a picture's show and held");
+    // ((MOD-2C4c) held.devices too, as engine-2c1 3c39cc2 sends it.)
+    assert.deepEqual([p.show, p.held], [showWith({ repeats: true }), { others: 0, backups: 0, idle: 0, devices: 0 }], "a picture's show and held");
     S.closeCopy(w.root);
   }
   const w = await world({ pics: [picture(1, T0, [], [])] }), m = w.monitor();
@@ -102,6 +104,7 @@ if (on(1)) {
   assert(page.includes("What comet holds back to keep the map readable. Each switch shows it; off is how comet starts. Whole environments are never kept or shown. The kinds of events are in Watch."), "its about line");
   const words = {
     "show-library": ["Library reads", "Reads of the system's own files and toolchains (/usr, /System, ~/.rustup, a program reading its own file) are counted, not drawn. On, they're dim rows.", "Hundreds more rows while a build runs; off at first."],
+    "show-devices": ["Devices", "Touches of devices, named pipes and sockets by their path (/dev/null, /dev/tty, a terminal's /dev/pts/2) are counted, not drawn. On, they're dim rows.", "A few more rows a command (most programs write to /dev/null or read /dev/tty); off at first."],
     "show-busy": ["Busy folders open", "A folder with more than 40 live rows folds into one row with its count. On, it stays open.", "Thousands of rows in a big build; the safety limit may then show +N more; off at first."],
     "show-backups": ["Backup files in saves", "An editor saving through a backup (nvim makes main.rs~ and deletes it) counts as main.rs's save. On, the backup gets its own row, made and deleted.", "One more row a save; off at first."],
     "show-repeats": ["Every run its own comet", "Programs of one name under one parent share one comet with their count (rustc 54). On, each run is its own comet while it runs.", "More comets and cables while a build runs; off at first."],
@@ -117,7 +120,7 @@ if (on(1)) {
   assert.deepEqual(w.core.calls.slice(n0).filter(a => a[0] === "settings" && a.length > 1), [["settings", "show", "library", "on"]], "Library reads' click: settings show library on");
   assert(W.on("show-library") && w.core.settings.show.library === true, "drawn on from the answer");
   assert.equal(w.h.shared.get("comet.settings.at")?.answer?.show?.library, true, "the answer carried in comet.settings.at");
-  for (const [id, key] of [["show-backups", "backups"], ["show-repeats", "repeats"], ["show-shells", "shells"], ["show-others", "others"], ["show-values", "values"]]) {
+  for (const [id, key] of [["show-devices", "devices"], ["show-backups", "backups"], ["show-repeats", "repeats"], ["show-shells", "shells"], ["show-others", "others"], ["show-values", "values"]]) {
     const k = w.core.calls.length;
     await W.click(`settings-row-${id}`);
     assert.deepEqual(w.core.calls.slice(k).filter(a => a[0] === "settings" && a.length > 1), [["settings", "show", key, "on"]], `${id}'s click: settings show ${key} on`);

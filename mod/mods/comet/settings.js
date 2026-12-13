@@ -53,6 +53,9 @@ export const NOT_WATCHED = "Not watched yet: the shell's PATH search and failed 
 export const SHOW_ROWS = [
   { id: "show-library", key: "library", title: "Library reads", about: "Reads of the system's own files and toolchains (/usr, /System, ~/.rustup, a program reading its own file) are counted, not drawn. On, they're dim rows.",
     cost: "Hundreds more rows while a build runs; off at first." },
+  // ((MOD-2C4c, changes-protocol.md "The truth check's engine findings" 3: comet-core's `show.devices`) Devices.)
+  { id: "show-devices", key: "devices", title: "Devices", about: "Touches of devices, named pipes and sockets by their path (/dev/null, /dev/tty, a terminal's /dev/pts/2) are counted, not drawn. On, they're dim rows.",
+    cost: "A few more rows a command (most programs write to /dev/null or read /dev/tty); off at first." },
   { id: "show-busy", shared: SHOW_BUSY, title: "Busy folders open", about: "A folder with more than 40 live rows folds into one row with its count. On, it stays open.",
     cost: "Thousands of rows in a big build; the safety limit may then show +N more; off at first." },
   { id: "show-backups", key: "backups", title: "Backup files in saves", about: "An editor saving through a backup (nvim makes main.rs~ and deletes it) counts as main.rs's save. On, the backup gets its own row, made and deleted.",

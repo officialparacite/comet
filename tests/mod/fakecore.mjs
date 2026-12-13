@@ -88,14 +88,15 @@ export const KINDS = [
 // ((SHOW-M, show-contract.md §2) The engine's Show switches in its answers' order (settings.rs SHOW_KEYS at show-engine
 // f912a6c), its words for a bad key or value, Linux's note for Other accounts' programs, and a picture's held-back counts
 // when it gives none.)
-export const SHOW_KEYS = ["library", "repeats", "backups", "shells", "others", "values"];
+// ((MOD-2C4c) And devices, last (engine-2c1 3c39cc2 settings.rs SHOW_KEYS).)
+export const SHOW_KEYS = ["library", "repeats", "backups", "shells", "others", "values", "devices"];
 export const SHOW_WORDS = {
-  key: k => `Show's switches are library, repeats, backups, shells, others and values, not ${k}`,
+  key: k => `Show's switches are library, repeats, backups, shells, others, values and devices, not ${k}`,
   on: v => `a Show switch is on or off, not ${v}`,
 };
 export const SHOW_WHY_LINUX = "Linux's watcher leaves other accounts out in the kernel; seeing them needs its wide mode, which comes with the Linux port";
 export const showOff = () => Object.fromEntries(SHOW_KEYS.map(k => [k, false]));
-export const HELD_NONE = () => ({ others: 0, backups: 0, idle: 0 });
+export const HELD_NONE = () => ({ others: 0, backups: 0, idle: 0, devices: 0 });
 
 // The engine's own words for next's errors (comet-core's serve.rs at 2ef559a).
 export const ENGINE_WORDS = {

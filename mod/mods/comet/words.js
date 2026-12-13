@@ -52,30 +52,52 @@ export function accountWords(pr, pic, now) {
   const last = at ? `, ${DID_VERB[did] ?? "touched"} ${shown(at)}${Number.isFinite(t) ? ` ${said(now - t)}` : ""}` : "";
   return `${shown(pr.name)}, run by the account ${shown(pr.account)}${last}`;
 }
-// ((MOD-2C4, TRUTH-2C's finding 5) The binary a process runs, as the engine names it (ENG-2C4: the path it was exec'd
-// with, `exe`, and its real path through links, `real`; `exe_real` read too until the contract settles the name):
-// "/opt/homebrew/bin/eza → /opt/homebrew/Cellar/eza/0.23.5/bin/eza", the path once when it's its own real path; null
-// when the picture sends none (an engine before ENG-2C4: the words as before).
+// ((MOD-2C4, TRUTH-2C's finding 5; MOD-2C4c, ENG-2C4's engine 3c39cc2: changes-protocol.md "The truth check's engine
+// findings" 4) The file a process runs, as the engine names it: `exe`, the path it was started by (the Mac; for a `#!`
+// script its interpreter as the line names it), `real`, that file through its links (Linux sends this alone), `script`,
+// the `#!` script it runs: "/opt/homebrew/bin/eza → …/Cellar/eza/0.23.5/bin/eza" (the folders both start with said once
+// as …, when that's more than / or ~), a path once when it's its own real path, the script first ("~/w/run.sh, a script
+// run by /usr/bin/env"); null when the picture names none.
+const elide = (a, b) => {
+  const A = a.split("/"), B = b.split("/");
+  let i = 0;
+  while (i < A.length - 1 && i < B.length - 1 && A[i] === B[i]) i++;
+  // (At least one named folder: "/opt/homebrew" or "~/.local" said once; "/" or "~" alone are no shorter as "…".)
+  return i >= 2 && B.slice(0, i).join("/").length > 1 ? `\u2026/${B.slice(i).join("/")}` : b;
+};
+const pathOf = x => typeof x === "string" && x ? x : null;
 export function binWords(pr) {
-  const exe = typeof pr?.exe === "string" && pr.exe ? pr.exe : null;
-  if (!exe) return null;
-  const real = [pr.real, pr.exe_real].find(x => typeof x === "string" && x) ?? null;
-  return real && real !== exe ? `${shown(exe)} \u2192 ${shown(real)}` : shown(exe);
+  const exe = pathOf(pr?.exe), real = pathOf(pr?.real), script = pathOf(pr?.script);
+  const bin = exe && real && real !== exe ? `${shown(exe)} \u2192 ${shown(elide(exe, real))}` : exe ?? real ? shown(exe ?? real) : null;
+  if (script) return bin ? `${shown(script)}, a script run by ${bin}` : `${shown(script)}, a script`;
+  return bin;
 }
 // How many touches a box's record has (its who list), and the latest toucher.
 const touches = e => (e?.who ?? []).reduce((a, w) => a + (w[2] ?? 0), 0);
 const latest = (e, byId) => byId.get(e?.who?.[0]?.[0]);
+// ((MOD-2C4c, changes-protocol.md "The truth check's engine findings" 3) What its newest toucher did to a device's entry E
+// (Settings › Show › Devices on): "its details read" when that's all it did ([id, "read", 1, T, {details: T}]), else its
+// kind's word ("read", "written", "made"), "deleted" once it's gone.)
+export function deviceDid(e) {
+  if (e?.gone != null && e.gone !== false) return "deleted";
+  const w = Array.isArray(e?.who) ? e.who.find(x => Array.isArray(x)) : null, o = w && w[4] && typeof w[4] === "object" ? w[4] : null;
+  if (o && Object.keys(o).length === 1 && o.details !== undefined) return "its details read";
+  return DID[w?.[1] ?? e?.did] ?? "touched";
+}
 
 // ((MOD-2C4b, the lead's item 5: round 3's V7, "~/projects/ · listed 1 s ago by eza (pid 7311): …") A folder row's own
 // touches in words, after its name, as a file's box says them (hintFor, DESIGN.md §2): what its toucher BY (the row's,
 // its colour's and icon's; else the newest) did to it, when and who it is ("eza (pid 7311), in your terminal"), then the
-// others that touched it, newest first (two, then "+N more"), then its removal when no toucher's kinds hold it. Today's
-// engines send a folder's listing and its details read alike (`read`: changes-protocol.md, ENG-2C2 and ENG-2C3), so a
-// read says either. A who row's kinds are its kinds' times (its fifth field) where it has them (rm's [id, "write", 1, T,
-// {read, gone}]: "listed or its details read and removed"), else its own kind. LATE: its row says the real time after
-// (main.js lateWords), so no "ago" here. E: the folder's own entry; null when it has no who row.
-const FOLDER_DID = { read: "listed or its details read", write: "written", new: "made", gone: "removed" };
-const FOLDER_KINDS = ["read", "write", "new", "gone"];
+// others that touched it, newest first (two, then "+N more"), then its removal when no toucher's kinds hold it. A who
+// row's kinds are its kinds' times (its fifth field) where it has them (rm's [id, "write", 1, T, {read, gone}]: "listed
+// and removed"), else its own kind. LATE: its row says the real time after (main.js lateWords), so no "ago" here. E: the
+// folder's own entry; null when it has no who row.
+// ((MOD-2C4c, ENG-2C4's engine 3c39cc2: changes-protocol.md "The truth check's engine findings" 1-2) A listing (kind
+// read) and a details read (kind details: [id, "read", 1, T, {details: T}]) said apart; a folder made (new) "made"; a
+// move's old name (the mover's mark, [id, "write", 0, T, {gone: T}]: a gone that counts nothing) "moved away", a removal
+// (rmdir, rm -r: counted) "removed".)
+const FOLDER_DID = { read: "listed", details: "its details read", write: "written", new: "made", gone: "removed" };
+const FOLDER_KINDS = ["read", "details", "write", "new", "gone"];
 export function folderWords(e, by, pic, now, late = false) {
   const byId = procsById(pic), rows = (Array.isArray(e?.who) ? e.who : []).filter(w => Array.isArray(w) && typeof w[0] === "string");
   if (!rows.length) return null;
@@ -83,12 +105,14 @@ export function folderWords(e, by, pic, now, late = false) {
     const t = w[4] && typeof w[4] === "object" ? FOLDER_KINDS.filter(k => Number.isFinite(Number(w[4][k]))) : [];
     return t.length ? t : FOLDER_DID[w[1]] ? [w[1]] : [];
   };
+  // (A gone row that counts nothing is a move's mark: its name moved away, nothing removed.)
+  const word = (w, k) => k === "gone" && Number(w[2]) === 0 ? "moved away" : FOLDER_DID[k];
   // (Each program once: its newest row.)
   const by1 = new Map();
   for (const w of rows) { const had = by1.get(w[0]); if (!had || (Number(w[3]) || 0) > (Number(had[3]) || 0)) by1.set(w[0], w); }
   const list = [...by1.values()].sort((a, b) => (Number(b[3]) || 0) - (Number(a[3]) || 0));
   const first = by1.get(by) ?? list[0], rest = list.filter(w => w !== first);
-  const did = w => kindsOf(w).map(k => FOLDER_DID[k]).join(" and ") || "touched";
+  const did = w => kindsOf(w).map(k => word(w, k)).join(" and ") || "touched";
   const when = w => late || !Number.isFinite(Number(w[3])) ? "" : ` ${said(now - Number(w[3]))}`;
   const name = w => { const pr = byId.get(w[0]); return pr ? `${shown(pr.name)} (pid ${pr.pid})` : "a process that's gone"; };
   let out = `${did(first)}${when(first)} by ${who(byId.get(first[0]), pic, byId)}`;

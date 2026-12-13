@@ -128,8 +128,8 @@
 [
 "MOD2C4-21 (item 1) a library folder's row at full brightness",
 "tree.js",
-"    const lib = (r.kind === \"file\" || Boolean(best?.fo)) && !sens && be?.library === true;",
-"    const lib = r.kind === \"file\" && !sens && be?.library === true;"
+"    const lib = (r.kind === \"file\" || Boolean(best?.fo)) && !sens && (be?.library === true || be?.device === true);",
+"    const lib = r.kind === \"file\" && !sens && (be?.library === true || be?.device === true);"
 ],
 [
 "MOD2C4-22 (item 2) a removed folder's row takes its deletion from nothing of its own (✏ again)",
@@ -170,8 +170,8 @@
 [
 "MOD2C4-28 (item 4) the binary's real path left out",
 "words.js",
-"  return real && real !== exe ? `${shown(exe)} \\u2192 ${shown(real)}` : shown(exe);",
-"  return shown(exe);"
+"  const bin = exe && real && real !== exe ? `${shown(exe)} \\u2192 ${shown(elide(exe, real))}` : exe ?? real ? shown(exe ?? real) : null;",
+"  const bin = exe ?? real ? shown(exe ?? real) : null;"
 ],
 [
 "MOD2C4-29 (item 4) the hint bar's words without the binary",
@@ -270,10 +270,10 @@
 "const fw = r.kind === \"dir\" && e && false && (Number.isFinite(e.last)"
 ],
 [
-"MOD2C4-45 (item 5) a folder's read said as a file's (\"read\": a listing and a details read alike)",
+"MOD2C4-45 (item 5; MOD-2C4c: 3c39cc2's listing and details read) a folder's read said as a file's (\"read\")",
 "words.js",
-"const FOLDER_DID = { read: \"listed or its details read\",",
-"const FOLDER_DID = { read: \"read\","
+"const FOLDER_DID = { read: \"listed\", details: \"its details read\",",
+"const FOLDER_DID = { read: \"read\", details: \"read\","
 ],
 [
 "MOD2C4-46 (item 5) the oldest toucher named first, not the row's",
@@ -328,5 +328,113 @@
 "flow.js",
 "if (after == null || (FT0 ? !(FT0.get(`${t.id}\\u0000${t.path}`) >= t.t) : t.t > after)) mine.push(t);",
 "if (after == null || (FT0 ? true : t.t > after)) mine.push(t);"
+],
+[
+"MOD2C4-55 (3c39cc2) a details read no read: timesOf leaves it its own kind",
+"lens.js",
+"  if (o.details === undefined) return o;\n",
+"  return o;\n"
+],
+[
+"MOD2C4-56 (3c39cc2) a details read's time not its read's when the row has an older read",
+"lens.js",
+"  if (Number.isFinite(d) && !(Number.isFinite(r) && r >= d)) rest.read = d;",
+"  if (Number.isFinite(d) && !Number.isFinite(r)) rest.read = d;"
+],
+[
+"MOD2C4-57 (3c39cc2) a details place's ripple its own kind",
+"flow.js",
+"export const placeDid = d => d === \"details\" ? \"read\" : d ?? null;",
+"export const placeDid = d => d ?? null;"
+],
+[
+"MOD2C4-58 (3c39cc2) a folder's listing said as fc1057d did",
+"words.js",
+"const FOLDER_DID = { read: \"listed\", details: \"its details read\",",
+"const FOLDER_DID = { read: \"listed or its details read\", details: \"its details read\","
+],
+[
+"MOD2C4-59 (3c39cc2) a folder's details read not among its kinds' words",
+"words.js",
+"const FOLDER_KINDS = [\"read\", \"details\", \"write\", \"new\", \"gone\"];",
+"const FOLDER_KINDS = [\"read\", \"write\", \"new\", \"gone\"];"
+],
+[
+"MOD2C4-60 (3c39cc2) a move's mark said removed",
+"words.js",
+"const word = (w, k) => k === \"gone\" && Number(w[2]) === 0 ? \"moved away\" : FOLDER_DID[k];",
+"const word = (w, k) => FOLDER_DID[k];"
+],
+[
+"MOD2C4-61 (3c39cc2) the real path whole, its shared folders not said once",
+"words.js",
+"return i >= 2 && B.slice(0, i).join(\"/\").length > 1 ?",
+"return false ?"
+],
+[
+"MOD2C4-62 (3c39cc2) ~ alone said as …",
+"words.js",
+"return i >= 2 && B.slice(0, i).join(\"/\").length > 1 ?",
+"return i >= 1 ?"
+],
+[
+"MOD2C4-63 (3c39cc2) Linux's real path alone not said",
+"words.js",
+": exe ?? real ? shown(exe ?? real) : null;",
+": exe ? shown(exe) : null;"
+],
+[
+"MOD2C4-64 (3c39cc2) a #! script not said",
+"words.js",
+"  if (script) return bin ? `${shown(script)}, a script run by ${bin}` : `${shown(script)}, a script`;\n",
+""
+],
+[
+"MOD2C4-65 (3c39cc2) Settings › Show without Devices",
+"settings.js",
+"  { id: \"show-devices\", key: \"devices\",",
+"  { id: \"show-devices-gone\", key: \"devices\","
+],
+[
+"MOD2C4-66 (3c39cc2) a device's row not dim in the tree",
+"tree.js",
+"&& !sens && (be?.library === true || be?.device === true);",
+"&& !sens && be?.library === true;"
+],
+[
+"MOD2C4-67 (3c39cc2) a device's files Inspector row not dim",
+"files.js",
+"lib: !sens && (e.library === true || e.device === true) };",
+"lib: !sens && e.library === true };"
+],
+[
+"MOD2C4-68 (3c39cc2) held.devices not held back",
+"files.js",
+"H.reads + H.others + H.backups + H.idle + H.devices > 0 ? H : null;",
+"H.reads + H.others + H.backups + H.idle > 0 ? H : null;"
+],
+[
+"MOD2C4-69 (3c39cc2) held.devices without its words",
+"files.js",
+"  if (H.devices) parts.push(",
+"  if (false) parts.push("
+],
+[
+"MOD2C4-70 (3c39cc2) joined spaces' devices not summed",
+"join.js",
+"export const HELD_KEYS = [\"others\", \"backups\", \"idle\", \"devices\"];",
+"export const HELD_KEYS = [\"others\", \"backups\", \"idle\"];"
+],
+[
+"MOD2C4-71 (3c39cc2) a device's row words as a file's",
+"main.js",
+"      if (e.device === true) return {",
+"      if (false) return {"
+],
+[
+"MOD2C4-72 (3c39cc2) a device's details read said as a read",
+"words.js",
+"  if (o && Object.keys(o).length === 1 && o.details !== undefined) return \"its details read\";\n",
+""
 ]
 ]

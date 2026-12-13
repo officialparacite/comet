@@ -24,7 +24,7 @@
 import { View, div, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, spaces, panes, window as hostWindow, settings as hostSettings } from "herdr";
-import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById, layoutWord, binWords, folderWords } from "./words.js";
+import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById, layoutWord, binWords, folderWords, deviceDid } from "./words.js";
 import { MAC, MAC_NAME, isMac, tabsOf, tabsShow, tabClick, trackArgs, trackList, trackWhy, noMac, kindCounts, LiveCounts, alertFiles, alertPaths, entryLives } from "./tabs.js";
 // ((FW) Whole Mac finished: its running commands in the full layout, a terminal stopped, its processes then ended.)
 import { terminals } from "herdr";
@@ -2788,9 +2788,11 @@ export class Monitor {
     const e = typeof at === "string" ? (this.pic?.files ?? []).find(x => x?.path === at) ?? (this.pic?.outside ?? []).find(x => x?.path === at) ?? null : null;
     // ((SHOW-M2, part ENG-LAG) A late touch's row says when it really happened (its row lives from its arrival).)
     const late = e && typeof e.real === "number" ? ` \u00b7 ${lateWords(e.real, this.now())}` : "";
-    if (!r.sens && e && (e.library === true || typeof e.backup_of === "string")) {
+    if (!r.sens && e && (e.library === true || typeof e.backup_of === "string" || e.device === true)) {
       const pr = r.by ? (this.pic?.procs ?? []).find(p => p.id === r.by) : null, name = pr ? shown(pr.name) : null, t = Number(e.real ?? e.last ?? (typeof e.gone === "number" ? e.gone : NaN));
       const ago = Number.isFinite(t) ? agoOf(this.now() - t) : null;
+      // ((MOD-2C4c) A device's row (Settings › Show › Devices on) says what it is, as a library read's.)
+      if (e.device === true) return { text: `${pillName(r)} \u00b7 ${deviceDid(e)}${name ? ` by ${name}` : ""}${ago ? ` ${ago}` : ""} \u00b7 a device (Settings \u203a Show)`, click };
       if (e.library === true) return { text: `${pillName(r)} \u00b7 read${name ? ` by ${name}` : ""}${ago ? ` ${ago}` : ""} \u00b7 a library read (Settings \u203a Show)`, click };
       return { text: `${pillName(r)} \u00b7 ${name ? `${name}'s` : "a"} backup while saving ${shown(baseName(e.backup_of))}${e.gone != null ? `, made and deleted${ago ? ` ${ago}` : ""}` : `, made${ago ? ` ${ago}` : ""}`}`, click };
     }

@@ -111,8 +111,8 @@ export function joinPics(shown, added = []) {
   return { ...shown, space: { ...shown.space, joined }, spaces, files, outside, procs, alerts, unseen, missed, hidden_reads: hidden, files_left: filesLeft, outside_left: outsideLeft, held };
 }
 // ((SHOW-M, show-contract.md §3) A picture's held-back counts ({others, backups, idle}: what its space's record holds
-// back while their Show switches are off), each a count (a missing or bad one 0).)
-export const HELD_KEYS = ["others", "backups", "idle"];
+// back while their Show switches are off), each a count (a missing or bad one 0). ((MOD-2C4c) And devices' touches.)
+export const HELD_KEYS = ["others", "backups", "idle", "devices"];
 export const heldOf = pic => Object.fromEntries(HELD_KEYS.map(k => { const v = Number(pic?.held?.[k]); return [k, Number.isFinite(v) && v > 0 ? Math.floor(v) : 0]; }));
 // What a tab's + / ✕ shows: "add" (its + on hover), "added" (its ✕), or null (none: the tab shown, Whole Mac, or the
 // view shows Whole Mac). JOINED: the ids added to this view.

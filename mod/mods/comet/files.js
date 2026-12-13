@@ -69,8 +69,8 @@ export function leftOf(pic) {
 export function heldBackOf(pic) {
   if (!pic || typeof pic !== "object") return null;
   const n = v => { const x = Number(v); return Number.isFinite(x) && x > 0 ? Math.floor(x) : 0; };
-  const H = { reads: n(pic.hidden_reads), others: n(pic.held?.others), backups: n(pic.held?.backups), idle: n(pic.held?.idle), libraryOn: pic.show?.library === true };
-  return H.reads + H.others + H.backups + H.idle > 0 ? H : null;
+  const H = { reads: n(pic.hidden_reads), others: n(pic.held?.others), backups: n(pic.held?.backups), idle: n(pic.held?.idle), devices: n(pic.held?.devices), libraryOn: pic.show?.library === true };
+  return H.reads + H.others + H.backups + H.idle + H.devices > 0 ? H : null;
 }
 /** The held-back mark's words (H: heldBackOf's; NAME: the view's space or spaces in words). */
 export function heldWords(H, name) {
@@ -79,6 +79,8 @@ export function heldWords(H, name) {
   if (H.others) parts.push(`${num(H.others)} ${H.others === 1 ? "touch" : "touches"} by other accounts' programs`);
   if (H.backups) parts.push(`${num(H.backups)} backup ${H.backups === 1 ? "file" : "files"} in saves`);
   if (H.idle) parts.push(`${num(H.idle)} idle ${H.idle === 1 ? "terminal" : "terminals"}`);
+  // ((MOD-2C4c) Devices' touches while Settings › Show › Devices is off (held.devices).)
+  if (H.devices) parts.push(`${num(H.devices)} ${H.devices === 1 ? "touch" : "touches"} of devices such as /dev/null`);
   return `Held back in ${name}: ${parts.join(" \u00b7 ")} \u00b7 a click opens Settings \u203a Show`;
 }
 /** The held-back mark (a small gray eye-off): ID its part's id, SIZE its icon's, HOVER(on, cx) its words, CLICK(cx). */
@@ -184,7 +186,7 @@ const sameKc = (a, b) => a === b || (a !== null && b !== null && a.read === b.re
 // whether it's a library read.)
 function sameEntry(a, b) {
   if (a === b) return true;
-  if (a.last !== b.last || a.gone !== b.gone || a.did !== b.did || Boolean(a.sensitive) !== Boolean(b.sensitive) || (a.library === true) !== (b.library === true) || dirOf(a) !== dirOf(b)) return false;
+  if (a.last !== b.last || a.gone !== b.gone || a.did !== b.did || Boolean(a.sensitive) !== Boolean(b.sensitive) || (a.library === true) !== (b.library === true) || (a.device === true) !== (b.device === true) || dirOf(a) !== dirOf(b)) return false;
   const x = Array.isArray(a.who) ? a.who : null, y = Array.isArray(b.who) ? b.who : null;
   if (x === null || y === null) return x === y;
   if (x.length !== y.length) return false;
@@ -220,7 +222,8 @@ function looksOf(e, p, alerts, byId) {
   const kc = Array.isArray(e.who) && e.who.length > 1 ? kindColors(e, byId) : null;
   // ((SHOW-M2, the review's finding 2) A library read's row is half bright by its own entry, whatever tree row it hangs on
   // (a file in a folded busy folder hangs on the folder's row, never a library one).)
-  return { sens, alert, color, kc, lib: !sens && e.library === true };
+  // ((MOD-2C4c) A device's row (Settings › Show › Devices on: its entry's `device`) dim as a library read's.)
+  return { sens, alert, color, kc, lib: !sens && (e.library === true || e.device === true) };
 }
 export function filesRows(L, pic, o = {}) {
   if (L?.mode !== "tree" || !pic || !Array.isArray(L.rows)) return [];

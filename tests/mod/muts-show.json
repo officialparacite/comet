@@ -8,8 +8,8 @@
  [
   "SH-1 two Show rows swapped (Library reads after Busy folders open)",
   "settings.js",
-  "  { id: \"show-library\", key: \"library\", title: \"Library reads\", about: \"Reads of the system's own files and toolchains (/usr, /System, ~/.rustup, a program reading its own file) are counted, not drawn. On, they're dim rows.\",\n    cost: \"Hundreds more rows while a build runs; off at first.\" },\n  { id: \"show-busy\", shared: SHOW_BUSY, title: \"Busy folders open\", about: \"A folder with more than 40 live rows folds into one row with its count. On, it stays open.\",\n    cost: \"Thousands of rows in a big build; the safety limit may then show +N more; off at first.\" },\n",
-  "  { id: \"show-busy\", shared: SHOW_BUSY, title: \"Busy folders open\", about: \"A folder with more than 40 live rows folds into one row with its count. On, it stays open.\",\n    cost: \"Thousands of rows in a big build; the safety limit may then show +N more; off at first.\" },\n  { id: \"show-library\", key: \"library\", title: \"Library reads\", about: \"Reads of the system's own files and toolchains (/usr, /System, ~/.rustup, a program reading its own file) are counted, not drawn. On, they're dim rows.\",\n    cost: \"Hundreds more rows while a build runs; off at first.\" },\n"
+  "  { id: \"show-library\", key: \"library\", title: \"Library reads\", about: \"Reads of the system's own files and toolchains (/usr, /System, ~/.rustup, a program reading its own file) are counted, not drawn. On, they're dim rows.\",\n    cost: \"Hundreds more rows while a build runs; off at first.\" },\n  // ((MOD-2C4c, changes-protocol.md \"The truth check's engine findings\" 3: comet-core's `show.devices`) Devices.)\n  { id: \"show-devices\", key: \"devices\", title: \"Devices\", about: \"Touches of devices, named pipes and sockets by their path (/dev/null, /dev/tty, a terminal's /dev/pts/2) are counted, not drawn. On, they're dim rows.\",\n    cost: \"A few more rows a command (most programs write to /dev/null or read /dev/tty); off at first.\" },\n  { id: \"show-busy\", shared: SHOW_BUSY, title: \"Busy folders open\", about: \"A folder with more than 40 live rows folds into one row with its count. On, it stays open.\",\n    cost: \"Thousands of rows in a big build; the safety limit may then show +N more; off at first.\" },\n",
+  "  { id: \"show-busy\", shared: SHOW_BUSY, title: \"Busy folders open\", about: \"A folder with more than 40 live rows folds into one row with its count. On, it stays open.\",\n    cost: \"Thousands of rows in a big build; the safety limit may then show +N more; off at first.\" },\n  // ((MOD-2C4c, changes-protocol.md \"The truth check's engine findings\" 3: comet-core's `show.devices`) Devices.)\n  { id: \"show-devices\", key: \"devices\", title: \"Devices\", about: \"Touches of devices, named pipes and sockets by their path (/dev/null, /dev/tty, a terminal's /dev/pts/2) are counted, not drawn. On, they're dim rows.\",\n    cost: \"A few more rows a command (most programs write to /dev/null or read /dev/tty); off at first.\" },\n  { id: \"show-library\", key: \"library\", title: \"Library reads\", about: \"Reads of the system's own files and toolchains (/usr, /System, ~/.rustup, a program reading its own file) are counted, not drawn. On, they're dim rows.\",\n    cost: \"Hundreds more rows while a build runs; off at first.\" },\n"
  ],
  [
   "SH-2 a click sending the wrong key",
@@ -50,7 +50,7 @@
  [
   "SH-8 the mark shown at zero",
   "files.js",
-  "  return H.reads + H.others + H.backups + H.idle > 0 ? H : null;",
+  "  return H.reads + H.others + H.backups + H.idle + H.devices > 0 ? H : null;",
   "  return H;"
  ],
  [
@@ -152,8 +152,8 @@
  [
   "SH-25 a folder on a library path drawn as a library row",
   "tree.js",
-  "const lib = (r.kind === \"file\" || Boolean(best?.fo)) && !sens && be?.library === true;",
-  "const lib = !sens && be?.library === true;"
+  "const lib = (r.kind === \"file\" || Boolean(best?.fo)) && !sens && (be?.library === true || be?.device === true);",
+  "const lib = !sens && (be?.library === true || be?.device === true);"
  ],
  [
   "SH-26 the read chip's library count missing",
@@ -266,8 +266,8 @@
  [
   "SH-44 a backup row's words missing",
   "main.js",
-  "    if (!r.sens && e && (e.library === true || typeof e.backup_of === \"string\")) {",
-  "    if (!r.sens && e && e.library === true) {"
+  "    if (!r.sens && e && (e.library === true || typeof e.backup_of === \"string\" || e.device === true)) {",
+  "    if (!r.sens && e && (e.library === true || e.device === true)) {"
  ],
  [
   "SH-45 another account's name missing from its row",

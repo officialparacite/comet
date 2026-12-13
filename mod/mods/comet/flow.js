@@ -44,7 +44,7 @@ import { KEEP_MS, RED, HUES } from "./look.js";
 import { headR, folded, REST_MS } from "./comets.js";
 import { procColor } from "./hues.js";
 // ((SHOW-M5) The chips as toggles: what the lens leaves out fades as the video's, linear, 0.25 s out and 0.15 s back.)
-import { LENS_OUT_MS, LENS_IN_MS } from "./lens.js";
+import { LENS_OUT_MS, LENS_IN_MS, timesOf } from "./lens.js";
 
 // The prism's exits top to bottom by hue (look.js HUES names). White is the beams' (no process has it); a hue not in
 // the list (an outsider's gray, a missing hue) goes after them.
@@ -130,13 +130,16 @@ export function libPaths(pic) {
   LIBS.set(pic, s);
   return s;
 }
+// ((MOD-2C4c, changes-protocol.md "The truth check's engine findings" 1) A place's kind: a details read (`[path, "details", T]`)
+// a read, as its who row's (lens.js timesOf): its ripple a read's, shown under 👁.)
+export const placeDid = d => d === "details" ? "read" : d ?? null;
 // Process PR's last touch ({path, t, did}): the newest of its places since the picture before and its trail's last.
 export function lastTouch(pr) {
   let best = null;
   const tr = Array.isArray(pr?.trail) ? pr.trail[pr.trail.length - 1] : null;
   if (Array.isArray(tr) && typeof tr[0] === "string" && Number.isFinite(tr[1])) best = { path: tr[0], t: tr[1], did: null };
   const pl = Array.isArray(pr?.places) ? pr.places[pr.places.length - 1] : null;
-  if (Array.isArray(pl) && typeof pl[0] === "string" && Number.isFinite(pl[2]) && (!best || pl[2] >= best.t)) best = { path: pl[0], t: pl[2], did: pl[1] ?? null };
+  if (Array.isArray(pl) && typeof pl[0] === "string" && Number.isFinite(pl[2]) && (!best || pl[2] >= best.t)) best = { path: pl[0], t: pl[2], did: placeDid(pl[1]) };
   return best;
 }
 // Process PR's touches new since the picture at AFTER (ms, or null: none known): its `places` when the picture has them,
@@ -153,7 +156,7 @@ export function heldKeep(out, t) {
   if (out.length > HELD_PER) out.shift();
 }
 export function newTouches(pr, after) {
-  if (Array.isArray(pr?.places)) return pr.places.filter(p => Array.isArray(p) && typeof p[0] === "string" && Number.isFinite(p[2])).map(p => ({ path: p[0], did: p[1] ?? null, t: p[2] }));
+  if (Array.isArray(pr?.places)) return pr.places.filter(p => Array.isArray(p) && typeof p[0] === "string" && Number.isFinite(p[2])).map(p => ({ path: p[0], did: placeDid(p[1]), t: p[2] }));
   if (after == null || !Array.isArray(pr?.trail)) return [];
   return pr.trail.filter(p => Array.isArray(p) && typeof p[0] === "string" && Number.isFinite(p[1]) && p[1] > after).map(p => ({ path: p[0], did: null, t: p[1] }));
 }
@@ -174,7 +177,8 @@ export function folderTouches(pic) {
     for (const w of e.who) {
       if (!Array.isArray(w) || typeof w[0] !== "string") continue;
       let did = typeof w[1] === "string" ? w[1] : null, t = Number(w[3]);
-      const o = w[4] !== null && typeof w[4] === "object" && !Array.isArray(w[4]) ? w[4] : null;
+      // ((MOD-2C4c) A details read its read: lens.js timesOf.)
+      const o = timesOf(w);
       if (o) for (const k in o) { const at = Number(o[k]); if (Number.isFinite(at) && KIND_RANK[k] !== undefined && (at > t || !Number.isFinite(t) || (at === t && KIND_RANK[k] > (KIND_RANK[did] ?? 0)))) { t = at; did = k; } }
       if (!Number.isFinite(t)) continue;
       const x = { path: e.path, did, t, id: w[0] };

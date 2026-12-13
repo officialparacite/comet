@@ -1106,7 +1106,9 @@ export function treeLayout(pic, o = {}) {
     // ((SHOW-M, show-contract.md §4.1) A library read's file row (Library reads on: its entry carries `library`): a live row
     // drawn half bright (treedraw.js); a folder on a library path a plain folder row.)
     // ((MOD-2C4) A folder's row too while its own entry lights it (a system folder listed, Library reads on).)
-    const lib = (r.kind === "file" || Boolean(best?.fo)) && !sens && be?.library === true;
+    // ((MOD-2C4c, changes-protocol.md "The truth check's engine findings" 3) A device's row (Settings › Show › Devices on: its
+    // entry's `device`) drawn dim as a library read's.)
+    const lib = (r.kind === "file" || Boolean(best?.fo)) && !sens && (be?.library === true || be?.device === true);
     // ((MOD-2C4) A row lit by its own touch alone (self: `/`, a space's) ends with it: its light, not the row, goes then.)
     return { by: off ? null : pr?.id ?? null, color: off ? null : sens || sensIn ? RED : pr ? procColor(pr) : null, sensIn, did: off ? null : be?.did ?? null, gone: own?.e?.gone ?? null, sens, lib,
       gray: Boolean(r.gray) || past,

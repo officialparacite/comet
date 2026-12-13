@@ -117,7 +117,17 @@ function see(e, kinds) {
 
 // ((SHOW-M6) A who row's kinds and each one's newest time (the engine's fifth field), or null when it has none: then its
 // own kind (w[1]) at its time (w[3]) is all it says. RANK: the most a program did, as the engine orders them.)
-export const timesOf = w => { const o = Array.isArray(w) ? w[4] : null; return o !== null && typeof o === "object" && !Array.isArray(o) ? o : null; };
+// ((MOD-2C4c, changes-protocol.md "The truth check's engine findings" 1) A details read (stat: `{details: T}`, did "read")
+// is a read for every count, chip and lens: its time is the read's (the newer of the two when a row has both), so each
+// reader of a row's kinds takes it as a read; only a folder's words tell them apart (words.js folderWords reads w[4]).)
+export const timesOf = w => {
+  const o = Array.isArray(w) ? w[4] : null;
+  if (o === null || typeof o !== "object" || Array.isArray(o)) return null;
+  if (o.details === undefined) return o;
+  const { details, ...rest } = o, d = Number(details), r = Number(rest.read);
+  if (Number.isFinite(d) && !(Number.isFinite(r) && r >= d)) rest.read = d;
+  return rest;
+};
 export const RANK = Object.freeze({ read: 1, write: 2, new: 3, gone: 4 });
 /** ((SHOW-M7, the review of SHOW-M6, finding 3) The kinds who row W's program did, each at its own newest time, to F(kind,
  * ms): its kinds' times where it has them (a delete-only row, [id, "write", 1, T, {gone: T}], did no write), else its own
