@@ -4,7 +4,7 @@
 //   bpftrace -B line -q comet-stat.bt UID
 // watch/linux/CONTRACT.md is the format. The header, the heartbeat and the start of each line are those of
 // comet.bt, then
-//   S MODE N:PATH   (MODE: the inode mode, octal; the stat of a folder counts for nothing in the engine)
+//   S MODE N:PATH   (MODE: the inode mode, octal: the engine takes a folder's details read as a read of the folder)
 
 config = {
   print_maps_on_exit = false;
