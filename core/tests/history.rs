@@ -479,7 +479,17 @@ fn serve_answers_a_focus_over_history_on_disk_pages_and_a_caller_that_leaves() {
         s.write_all(format!("{req}\n").as_bytes()).unwrap();
         drop(s);
     }
-    let (ok, a) = f.run(&["history", "--space", "sp1", "--proc", &cat]);
+    // (Past 4 asks waiting, serve says it's busy: ask again in a moment.)
+    let mut answered = None;
+    wait_for("an ask answered after the callers left", Duration::from_secs(10), || {
+        let (ok, a) = f.run(&["history", "--space", "sp1", "--proc", &cat]);
+        let busy = !ok && a["code"] == "io";
+        if !busy {
+            answered = Some((ok, a));
+        }
+        !busy
+    });
+    let (ok, a) = answered.unwrap();
     assert!(ok && a["files"].as_array().unwrap().len() == 6, "{a}");
     let st = f.status();
     assert!(st["open_files"].as_u64() >= Some(256), "{st}");
