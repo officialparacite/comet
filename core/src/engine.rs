@@ -789,6 +789,16 @@ impl Engine {
                     }
                 } else if *node == Node::Other {
                     self.device(p, path, if *write { Act::Write } else { Act::Read }, t);
+                } else if *node == Node::Folder && self.settings.on("stat") {
+                    // A folder opened (O_DIRECTORY: to list it, or as the
+                    // place other paths start from) is a details read of the
+                    // folder, under Watch › File details as a stat is (the
+                    // lead's call on the review of ENG-2C4's open question,
+                    // part ENG-2C5: rustup opened ~/.rustup/toolchains/… to
+                    // find cargo's real binary, neither listing nor stat'ing
+                    // it, and the open was dropped with no count). Its
+                    // listing or its stat within the second is the same touch.
+                    self.listed(p, path, true, t);
                 }
             }
             What::Close { path, modified, node } => {

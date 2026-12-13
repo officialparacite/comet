@@ -5140,3 +5140,41 @@ fn eng2c5_a_renames_new_name_is_its_circles_always_sent_entry_not_its_old_names_
     let trail = circle(&p, "mv")["trail"].as_array().unwrap().clone();
     assert_eq!(trail.last().map(|t| t[0].clone()), Some(Value::from("READ.md")), "its comet rests on the new name: {trail:?}");
 }
+
+#[test]
+fn eng2c5_a_folder_opened_is_a_details_read_of_it_under_file_details() {
+    // (The lead's call on the review of ENG-2C4's open question; TRUTH-2C's
+    // command 16) rustup opened ~/.rustup/toolchains and its stable folder
+    // with O_DIRECTORY, to find cargo's real binary, and neither listed nor
+    // stat'ed them: the opens were dropped with no count. A folder opened is
+    // a details read of it now, under Watch › File details as a stat is: an
+    // entry with kind `details` in the project and outside it, a library
+    // place's counted as a library read, no alert for a sensitive folder;
+    // its listing within the second is the same touch. With File details off
+    // it isn't recorded, as a stat isn't.
+    let run = |kinds: &[&str]| {
+        let mut s = listed_with(with_kinds(kinds), &["src/a.rs"]);
+        let cargo = family(&mut s, "cargo");
+        let open = |path: &str| What::Open { path: path.into(), write: false, node: Node::Folder };
+        s.at(10, cargo.clone(), open("/w/p/src"));
+        s.at(11, cargo.clone(), open("/Users/o/proj2"));
+        s.at(12, cargo.clone(), open("/Users/o/.rustup/toolchains"));
+        s.at(13, cargo.clone(), open("/Users/o/.ssh"));
+        s.at(14, cargo.clone(), What::Readdir { path: "/Users/o/proj2".into() });
+        s.pic(100)
+    };
+    let p = run(&["stat", "readdir"]);
+    let id = circle(&p, "cargo")["id"].clone();
+    let src = file(&p, "src");
+    assert_eq!((src["folder"].as_bool(), src["did"].as_str()), (Some(true), Some("read")), "{src}");
+    assert_eq!(who_of(src, &id), serde_json::json!([id, "read", 1, 10, {"details": 10}]));
+    let proj = outside_box(&p, "~/proj2").unwrap_or_else(|| panic!("{}", p["outside"]));
+    assert_eq!(who_of(proj, &id), serde_json::json!([id, "read", 1, 14, {"read": 14, "details": 11}]), "its listing within the second: one touch, both kinds");
+    assert!(outside_box(&p, "~/.rustup/toolchains").is_none() && p["hidden_reads"].as_u64() >= Some(1), "a library place: counted, {}", p["hidden_reads"]);
+    let ssh = outside_box(&p, "~/.ssh").unwrap_or_else(|| panic!("{}", p["outside"]));
+    assert_eq!((ssh["sensitive"].as_bool(), &who_of(ssh, &id)[4]), (Some(true), &serde_json::json!({"details": 13})), "{ssh}");
+    assert_eq!(p["alerts"], serde_json::json!([]), "a details read alerts nothing");
+    // File details off: none of it.
+    let p = run(&[]);
+    assert!(file_opt(&p, "src").is_some_and(|e| e.get("who").is_none()) && outside_box(&p, "~/proj2").is_none() && outside_box(&p, "~/.ssh").is_none(), "{} {}", p["files"], p["outside"]);
+}
