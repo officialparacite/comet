@@ -2105,7 +2105,10 @@ impl Server {
     }
 
     /// How far behind the engine is at `now` (the wall clock, nanoseconds):
-    /// `now` less the time of the newest event it applied, in milliseconds,
+    /// `now` less the newer of the time of the newest event it applied and
+    /// the oldest one the merger holds (nothing older waits: a sparse
+    /// stream's event sitting out its 50 ms is no lag of the seconds since
+    /// the last one, the review of ENG-LAG's finding 5), in milliseconds,
     /// while lines it read wait to be applied or the watcher's own lines come
     /// late (WATCHER_LATE_NS); 0 when it's caught up. And its backlog: the
     /// lines read from the pipes and not applied yet (not parsed yet, parsed
@@ -2114,7 +2117,8 @@ impl Server {
         let done = self.taken + self.pipes.iter().map(|p| p.bad).sum::<u64>();
         let backlog = pipes::lines_read().saturating_sub(done);
         let late = self.late_at.is_some_and(|t| t.elapsed() < WATCHER_LATE_HOLD);
-        let behind = match self.applied {
+        let since = self.applied.max(self.merger.oldest());
+        let behind = match since {
             Some(a) if backlog > 0 || late => (now - a).max(0) / NS_PER_MS,
             _ => 0,
         };

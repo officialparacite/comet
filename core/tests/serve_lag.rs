@@ -1006,3 +1006,20 @@ fn a_clock_set_back_while_behind_hides_no_lag() {
     assert!(again.is_some_and(|d| d <= 3_000), "behind_ms a second or more again only {again:?} ms after the clock went back");
     assert_eq!((m.after["behind_ms"].as_i64(), m.after["backlog"].as_i64()), (Some(0), Some(0)), "{}", m.after);
 }
+
+#[test]
+fn a_sparse_stream_reads_no_lag() {
+    // (ENG-LAG2, the review's finding 5) The probe's write every 3 s and
+    // nothing else, a caller asking `next --wait 0` every 10 ms: while an
+    // event sits out the merger's 50 ms, nothing older waits, so no answer
+    // says a second behind (before: the time since the last event applied,
+    // ~3 s, while each write was held).
+    let load = Load { secs: 10.0, probe_ms: 3_000, ..AS_BEFORE };
+    let opts = Opts { extra: Some(Duration::from_millis(10)), ..Opts::default() };
+    let m = measure_with("lag-sparse", load, &[], Duration::from_millis(500), opts);
+    assert!(m.extra.len() >= 200, "{} answers to the second caller", m.extra.len());
+    let high: Vec<&(i64, i64, i64)> = m.extra.iter().filter(|x| x.1 >= 1_000).collect();
+    assert!(high.is_empty(), "answers a second behind in a sparse stream: {high:?}");
+    assert!(lag_fields(&m).iter().all(|f| f.1 < 1_000), "{:?}", m.answers);
+    assert!(m.lags.iter().all(|l| l.is_some()), "a probe write never shown: {:?}", m.lags);
+}

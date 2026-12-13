@@ -112,6 +112,11 @@ impl Merger {
         }
     }
 
+    /// The time of the oldest event held (None: none held).
+    pub fn oldest(&self) -> Option<i64> {
+        self.held.peek().map(|h| h.time)
+    }
+
     /// How many events are held.
     pub fn len(&self) -> usize {
         self.held.len()
