@@ -79,6 +79,8 @@ LIST_SUITES["muts-show.json"] = "show.mjs"
 LIST_SUITES["muts-show2.json"] = "show2.mjs"
 # ((SHOW-M3) Busy folders open without the cost: show3.mjs (its sections 1-3 need COMET_SHOW_REAL).)
 LIST_SUITES["muts-show3.json"] = "show3.mjs"
+# ((SHOW-M4) The review of SHOW-M2's mod half, its findings fixed, and BASH-T's mod bugs 3, 4 and 9: tests/mod/show4.mjs.)
+LIST_SUITES["muts-show4.json"] = "show4.mjs"
 # ((S2A) The loop's pace, a picture's stages, the safety limit's clock, a scroll as a gesture: tests/mod/s2a.mjs.)
 LIST_SUITES["muts-s2a.json"] = "s2a.mjs"
 # ((SPEED-2b) History from what changed, the chips counting live files, the tree's and the files rows' work cut: s2b.mjs.)

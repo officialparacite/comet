@@ -341,7 +341,7 @@ export class Monitor {
     // ((MD, changes-protocol.md) The loop's held picture (changes.js Book): once it holds one (seq, run), the loop asks with
     // --changes and applies what changed to it; noChanges: this comet-core refuses --changes (asked as before until a picture
     // of another run); changesLog: why the last whole pictures were asked instead (nothing on screen), changesN the counts.)
-    this.book = new Book(null, () => this.histLife() * 1000);
+    this.book = new Book(this.lateOf(this.space?.id ?? null), () => this.histLife() * 1000);
     this.noChanges = false;
     this.noChangesRun = null;
     this.changesWhole = false;

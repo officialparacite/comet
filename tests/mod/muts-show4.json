@@ -1,0 +1,254 @@
+[
+ [
+  "SM4-0 comment only (must survive)",
+  "history.js",
+  "// (How long a let-go key is kept past the History setting:",
+  "// (How long, past the History setting, a let-go key is kept:"
+ ],
+ [
+  "SM4-1 the files cap takes unseen alerts like any other",
+  "history.js",
+  "[...m].sort((a, b) => (a[1].alert === true) - (b[1].alert === true) || t(a[1]) - t(b[1]))",
+  "[...m].sort((a, b) => t(a[1]) - t(b[1]))"
+ ],
+ [
+  "SM4-2 the 6,000-path cut takes unseen alerts like any other",
+  "history.js",
+  "all.sort((a, b) => a[7] - b[7] || a[0] - b[0]);",
+  "all.sort((a, b) => a[0] - b[0]);"
+ ],
+ [
+  "SM4-3 a let-go file keyed by its move again",
+  "history.js",
+  "const keyTime = (w, h) => w === \"procs\" ? h.ended : h.t ?? h.last;",
+  "const keyTime = (w, h) => w === \"procs\" ? h.ended : h.moved;"
+ ],
+ [
+  "SM4-4 take skips a let-go file by its move",
+  "history.js",
+  "S.gone.files.get(p) === last) continue;",
+  "S.gone.files.get(p) === moved) continue;"
+ ],
+ [
+  "SM4-5 the keys kept History alone",
+  "history.js",
+  "const GONE_PAST = ROWLIFE_MOST * 1000;",
+  "const GONE_PAST = 0;"
+ ],
+ [
+  "SM4-6 a longer History setting keeps the count",
+  "history.js",
+  "if (S.keepWas !== keep) { if (S.keepWas !== null && keep > S.keepWas) lostReset(S); S.keepWas = keep; }",
+  "if (S.keepWas !== keep) S.keepWas = keep;"
+ ],
+ [
+  "SM4-7 the age-out walks every key again",
+  "history.js",
+  "  const Q = S.goneQ, end = keep + GONE_PAST;\n",
+  "  const Q = S.goneQ, end = keep + GONE_PAST;\n  for (const m of [S.gone.procs, S.gone.files]) for (const [k2, t2] of m) if (now - t2 >= end) m.delete(k2);\n"
+ ],
+ [
+  "SM4-8 the age-out forgets a key let go again since",
+  "history.js",
+  "    if (m.get(k) === t) m.delete(k);\n  }",
+  "    m.delete(k);\n  }"
+ ],
+ [
+  "SM4-9 the late threshold 2 s whatever Row life",
+  "changes.js",
+  "export const lateMsOf = life => Math.min(LATE_MS, Math.max(LATE_LEAST, (Number.isFinite(life) && life > 0 ? life : 10_000) / 2));",
+  "export const lateMsOf = life => LATE_MS;"
+ ],
+ [
+  "SM4-10 the Book doesn't ask Row life",
+  "changes.js",
+  "lateMs = lateMsOf(this.life?.())",
+  "lateMs = lateMsOf(undefined)"
+ ],
+ [
+  "SM4-11 main.js gives the Book no Row life",
+  "main.js",
+  "this.book = new Book(this.lateOf(this.space?.id ?? null), () => this.histLife() * 1000);",
+  "this.book = new Book(this.lateOf(this.space?.id ?? null));"
+ ],
+ [
+  "SM4-12 a Book's first picture marks nothing fresh",
+  "changes.js",
+  "      F.fresh = new Set(F.e); O.fresh = new Set(O.e);\n",
+  ""
+ ],
+ [
+  "SM4-13 lateOf gives every space a new store",
+  "main.js",
+  "    let L = M.get(id);\n    if (L) M.delete(id); else L = lateStore();",
+  "    let L = null;\n    if (L) M.delete(id); else L = lateStore();"
+ ],
+ [
+  "SM4-14 a drop empties the late copies",
+  "changes.js",
+  "this.at = null; this.last = null; this.trust = false; if (why) this.why = why; }",
+  "this.at = null; this.last = null; this.trust = false; this.late.came = new Map(); if (why) this.why = why; }"
+ ],
+ [
+  "SM4-15 a late delete's time not moved",
+  "changes.js",
+  "...(typeof e.gone === \"number\" ? { gone: e.gone + d } : {}), ",
+  ""
+ ],
+ [
+  "SM4-16 realOf leaves a late delete's time moved",
+  "history.js",
+  "...(typeof e.gone === \"number\" ? { gone: e.gone - d } : {}), ",
+  ""
+ ],
+ [
+  "SM4-17 the late pass looks at every entry",
+  "changes.js",
+  "      if (lateOn) for (const e of S.fresh) look(e.path);",
+  "      for (const e of l.slice()) look(e.path);"
+ ],
+ [
+  "SM4-18 an apply let go part way doesn't mark the slots cut",
+  "changes.js",
+  " this.spoilt(); for (const S of [this.F, this.O]) if (S) S.cut = true; }",
+  " this.spoilt(); }"
+ ],
+ [
+  "SM4-19 a cut place takes folds against the held slots",
+  "changes.js",
+  "        if (x.folded && !r?.folded) folds.push(i);",
+  "        if (x.folded && !h.folded) folds.push(i);"
+ ],
+ [
+  "SM4-20 a cut place takes fresh against the held slots",
+  "changes.js",
+  "        if ((R === null ? h.last : typeof r?.real === \"number\" ? r.real : r?.last) !== x.last) this.fresh.add(x);",
+  "        if (h.last !== x.last) this.fresh.add(x);"
+ ],
+ [
+  "SM4-21 the process copies keep real times",
+  "changes.js",
+  "      if (came.size || wasP.size || lateOn) lateProc(c, came, wasP.get(c.id), procsLate, lateNew, now);",
+  "      if (false) lateProc(c, came, wasP.get(c.id), procsLate, lateNew, now);"
+ ],
+ [
+  "SM4-22 a process's late record kept only the picture it came in",
+  "changes.js",
+  "    if (kept || newest) out.set(c.id, rec);",
+  "    if (newest) out.set(c.id, rec);"
+ ],
+ [
+  "SM4-23 places moved only by a path's late copy",
+  "changes.js",
+  "      const a = at(x[0], x[2]) ?? (late(x[2]) ? now : null);",
+  "      const a = at(x[0], x[2]);"
+ ],
+ [
+  "SM4-24 the repeat answer's behind_ms let be",
+  "main.js",
+  "      if (behindSecs(pic.behind_ms) !== behindSecs(this.pic.behind_ms)) { this.pic.behind_ms = pic.behind_ms; this.refresh({ top: true, hint: true }, cx); }\n",
+  ""
+ ],
+ [
+  "SM4-25 the badge's words round Row life",
+  "main.js",
+  "life = this.L?.rowlife ?? 10;\n        return { text: `comet-core is",
+  "life = Math.round(this.L?.rowlife ?? 10);\n        return { text: `comet-core is"
+ ],
+ [
+  "SM4-26 the bar keyed on raw behind_ms",
+  "main.js",
+  "behind: (behindSecs(pic?.behind_ms) ?? 0) * 1000,",
+  "behind: behindSecs(pic?.behind_ms) === null ? 0 : Number(pic.behind_ms),"
+ ],
+ [
+  "SM4-27 the moment column times a late touch by its arrival",
+  "history.js",
+  "let at = late ? -Infinity : ats[j], r = 0",
+  "let at = ats[j], r = 0"
+ ],
+ [
+  "SM4-28 History's more counts by arrival times",
+  "history.js",
+  "const t = Number.isFinite(w[3]) ? w[3] - d : -Infinity, n = Math.max(1, Number(w[2]) || 1), f = m.get(p);",
+  "const t = Number.isFinite(w[3]) ? w[3] : -Infinity, n = Math.max(1, Number(w[2]) || 1), f = m.get(p);"
+ ],
+ [
+  "SM4-29 NestPart's key without glides",
+  "main.js",
+  ", this.see?.panels ?? 0, Boolean(this.list.geo().glides)])",
+  ", this.see?.panels ?? 0])"
+ ],
+ [
+  "SM4-30 asBefore drops the kinds",
+  "treedraw.js",
+  "gone: b?.gone ?? null, kinds: b?.kinds ?? null }; };",
+  "gone: b?.gone ?? null, kinds: null }; };"
+ ],
+ [
+  "SM4-31 the list's last-drawn record without kinds",
+  "treedraw.js",
+  "ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone, kinds: at.kinds ?? null });",
+  "ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone });"
+ ],
+ [
+  "SM4-32 an agent by its name alone",
+  "comets.js",
+  "  if (pr.agent) return agentIds(byId).ids.has(pr.id);",
+  "  if (pr.agent) return plain(pr.name) === plain(pr.agent);"
+ ],
+ [
+  "SM4-33 no agent unless named after it",
+  "comets.js",
+  "  for (const [k, p] of lead) if (!named.has(k)) ids.add(p.id);",
+  "  for (const [k, p] of lead) if (false) ids.add(p.id);"
+ ],
+ [
+  "SM4-34 an agent's other roots taken for terminal shells",
+  "comets.js",
+  " && Boolean(pr.terminal) && !(pr.agent && !shellName(pr))));",
+  " && Boolean(pr.terminal)));"
+ ],
+ [
+  "SM4-35 folded() hangs nothing under the agent",
+  "comets.js",
+  "    if (!(a && ids.has(a.id))) { const l = isRoot(byId.get(id), byId) ? null : leadOf(last, byId); a = l !== null && ids.has(l) ? byId.get(l) : null; }\n",
+  ""
+ ],
+ [
+  "SM4-36 the Inspector hangs nothing under the agent",
+  "words.js",
+  "    return l !== null && on.has(l) ? l : null;",
+  "    return null;"
+ ],
+ [
+  "SM4-37 wrapperOf knows an agent by its name alone",
+  "comets.js",
+  "(byId ? agentIds(byId).ids.has(pr.id) : plain(pr.name) === plain(pr.agent))",
+  "plain(pr.name) === plain(pr.agent)"
+ ],
+ [
+  "SM4-38 an ended command before the agent taken for it",
+  "comets.js",
+  "(a.running ? 0 : 1) - (b.running ? 0 : 1) || (Number(a.started)",
+  "(Number(a.started)"
+ ],
+ [
+  "SM4-39 no subfolder folds for its parent",
+  "tree.js",
+  "    const big = bigKids(cur, most);",
+  "    const big = null;"
+ ],
+ [
+  "SM4-40 any subfolder folds for its parent",
+  "tree.js",
+  "if (e.dir && r - 1 >= BUSY_OPEN && foldable(e) && !busyOf(e))",
+  "if (e.dir && foldable(e) && !busyOf(e))"
+ ],
+ [
+  "SM4-41 the subfolders folded in name order",
+  "tree.js",
+  "    big.sort((a, b) => b[0] - a[0]);\n",
+  ""
+ ]
+]

@@ -61,8 +61,8 @@ export const wrapperOf = (pr, fold = null, byId = null) => Boolean(pr) && !pr.at
 // (Processes PROCS by id, kept while the list is the same array: a picture's.)
 const BY_ID = new WeakMap();
 export const byIdOf = procs => { if (!Array.isArray(procs)) return new Map(); let m = BY_ID.get(procs); if (!m || m.size > procs.length) BY_ID.set(procs, m = new Map(procs.map(p => [p?.id, p]))); return m; };
-// (The agents of BYID (a picture's processes by id): ids, the agent processes; lead, each terminal's agent by
-// `terminal\0agent` (the one its unparented processes hang under). Kept while BYID is the same Map.)
+// (The agents of BYID (a picture's processes by id): ids, the agent processes; lead, by `terminal\0agent`, the agent its
+// unparented processes hang under where it was known by its terminal alone. Kept while BYID is the same Map.)
 const AGENTS = new WeakMap();
 const leadKey = p => `${p.terminal ?? ""}\u0000${p.agent}`;
 export function agentIds(byId) {
@@ -83,13 +83,16 @@ export function agentIds(byId) {
     const b = lead.get(k);
     if (!b || (plain(b.name) !== plain(p.agent) && earlier(p, b) < 0)) lead.set(k, p);
   }
-  for (const [k, p] of lead) if (!named.has(k)) ids.add(p.id);
-  A = { ids, lead: new Map([...lead].map(([k, p]) => [k, p.id])), n: byId.size };
+  // (A terminal's lead, for leadOf, only where its agent was known by its terminal alone: an agent named after it keeps its
+  // family as its parents say, as before.)
+  const leads = new Map();
+  for (const [k, p] of lead) if (!named.has(k)) { ids.add(p.id); leads.set(k, p.id); }
+  A = { ids, lead: leads, n: byId.size };
   AGENTS.set(byId, A);
   return A;
 }
 /** The agent process PR hangs under when its family has no parent known (a root of an agent's terminal that isn't the
- * agent itself: Kiro's bun and node), else null. */
+ * agent itself: Kiro CLI 3.10's bun and node), where the agent was known by its terminal alone; else null. */
 export const leadOf = (pr, byId) => { if (!pr?.agent) return null; const id = agentIds(byId).lead.get(leadKey(pr)); return id && id !== pr.id ? id : null; };
 /** Picture PIC's folding switches: {shells (its own show.shells), wrappers (WRAPPERS: shared comet.show.wrappers)}. */
 export const foldOf = (pic, wrappers = false) => ({ shells: pic?.show?.shells === true, wrappers: wrappers === true });

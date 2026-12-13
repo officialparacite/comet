@@ -165,10 +165,10 @@ export const realOf = e => {
 // most Row life's longest after its touch, so a key is kept History plus ROWLIFE_MOST. (Finding 5) The keys in let-go
 // order (goneQ from goneH on: [which, key, time]), so the age-out takes the due ones off its front instead of walking
 // every key at nearly every take of a long build; one let go out of order is forgotten a little late, which takes
-// nothing back. A new History setting starts the count afresh, as History off does (take): lengthened, it would take
-// back files whose keys had gone and count them again.)
+// nothing back. A longer History setting starts the count afresh, as History off does (take): it takes back files whose
+// keys had gone (older than the setting before), and they'd be counted again; a shorter one takes nothing back.)
 const newSpace = () => ({ procs: new Map(), files: new Map(), live: new Map(), names: new Map(), cleared: -Infinity, by: null, ix: null, loF: Infinity, loP: Infinity, lost: { procs: 0, files: 0 }, gone: { procs: new Map(), files: new Map() }, goneQ: [], goneH: 0, keepWas: null });
-// (Space S's let-go count and keys forgotten: the 🧹, History off, a new History setting.)
+// (Space S's let-go count and keys forgotten: the 🧹, History off, a longer History setting.)
 const lostReset = S => { S.lost = { procs: 0, files: 0 }; S.gone = { procs: new Map(), files: new Map() }; S.goneQ = []; S.goneH = 0; };
 // (How long a let-go key is kept past the History setting: a file's move comes at most Row life's longest after its touch.)
 const GONE_PAST = ROWLIFE_MOST * 1000;
@@ -530,9 +530,9 @@ export class History {
     if (space == null || !pic) return false;
     const keep = Math.max(0, Number(o.keep ?? HISTORY_DEFAULT)) * 1000, life = rowLifeOf(o.life) * 1000, S = this.space(space);
     if (!keep) { const had = S.procs.size + S.files.size; if (had) this.jotAll(); S.procs.clear(); S.files.clear(); S.live.clear(); S.by = null; S.ix = null; S.who = null; S.loF = S.loP = Infinity; lostReset(S); S.keepWas = 0; if (had) this.rev++; return had > 0; }
-    // ((SHOW-M4) A new History setting: its let-go count afresh (the look at every entry it makes takes back what its keys
-    // no longer hold).)
-    if (S.keepWas !== keep) { if (S.keepWas !== null) lostReset(S); S.keepWas = keep; }
+    // ((SHOW-M4) A longer History setting: its let-go count afresh (the look at every entry it makes takes back what the keys
+    // no longer hold, and the caps let it go again).)
+    if (S.keepWas !== keep) { if (S.keepWas !== null && keep > S.keepWas) lostReset(S); S.keepWas = keep; }
     let changed = false;
     // ((SPEED-2b) The picture's entries first, against their records (ixPass): which to look at again; the records are
     // the paths index the processes' files read (the newest entry of a path, as indexOf's).)

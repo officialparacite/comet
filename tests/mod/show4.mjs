@@ -3,7 +3,7 @@
 // 89707a0 (SHOW-M3's head: COMET_MOD=<its mod/mods/comet>):
 //    1. History's "+N older let go": an old unseen alert in a full History isn't counted again at every full look (the
 //       caps take unseen alerts last), a Row life change and a new History setting don't count the let-go files again
-//       (files keyed by their touch time, the keys kept History plus Row life's longest, a new History setting counting
+//       (files keyed by their touch time, the keys kept History plus Row life's longest, a longer History setting counting
 //       afresh), the keys forgotten in let-go order without a walk over them all (the review's 1, 2, 5);
 //    2. late touches in the Book: the late threshold from Row life, a Book's first picture and a space switched back
 //       to, a late delete, the late pass walking only what can be late, a whole picture after an apply let go part way,
@@ -111,11 +111,11 @@ if (on(1)) {
     H.take(RIFT, picture(3, t3, [k], files), t3, { ...O, keep: 1800 });
     assert.equal(H.droppedOf(RIFT, "files"), 100, `History 30 min: the same 100 let go again count 100, not 200 (89707a0: ${200})`);
     assert.equal(H.files([RIFT]).length, HM.HIST_FILES, "the rest taken back under the longer setting");
-    // (Shorter again: counted afresh; nothing over the cap now, so none.)
+    // (Shorter again: it takes nothing back, so the count stays.)
     H.take(RIFT, picture(4, t3 + 100, [k], files), t3 + 100, { ...O, keep: 60 });
-    assert.equal(H.droppedOf(RIFT, "files"), 0, "History 1 min: counted afresh, none let go by a cap");
+    assert.equal(H.droppedOf(RIFT, "files"), 100, "History 1 min: the count kept (a shorter setting takes nothing back)");
   }
-  pass("1c: a new History setting counts afresh (as History off does): lengthened after the keys went, the same 100 count 100, not 200");
+  pass("1c: a longer History setting counts afresh (as History off does): lengthened after the keys went, the same 100 count 100, not 200; a shorter one keeps the count");
   {
     // (1d, the review's 2) The keys stay History plus Row life's longest (10 s) after their touch: a let-go file whose
     // move is still within History (its touch up to 10 s older) is never taken back by a full look meanwhile.
@@ -155,6 +155,23 @@ if (on(1)) {
     }
   }
   pass("1e: the let-go keys are forgotten from a queue in let-go order: 40 takes with 15,000 keys held walk none of them");
+  {
+    // (1f) One let go, touched again and let go again: when its first time comes due, the key of its second stays.
+    const H = new HM.History(), O = { keep: 60, life: 10, alive: () => false }, A = T0 + 600_000, files = [];
+    for (let i = 0; i < 2001; i++) files.push(entry(`src/g${i}.rs`, "k@1", "read", A - 30_000 + i));
+    H.take(RIFT, picture(1, A, [k], files), A, O);
+    assert.equal(H.by.get(RIFT).gone.files.get("src/g0.rs"), A - 30_000, "(g0 let go, keyed by its first touch)");
+    // (g0 touched again 1 s on, then 2,000 newer files: it's among the oldest below the line, let go again at its second touch.)
+    const t2 = A + 1000, again = files.map(e => e.path === "src/g0.rs" ? entry(e.path, "k@1", "write", t2) : e);
+    const all = [...again, ...Array.from({ length: 2000 }, (_, i) => entry(`src/h${i}.rs`, "k@1", "read", t2 + 1 + i))];
+    H.take(RIFT, picture(2, A + 14_000, [k], all), A + 14_000, O);
+    assert.equal(H.by.get(RIFT).gone.files.get("src/g0.rs"), t2, "(let go again, keyed by its second touch)");
+    // (Its first touch's 70 s come (History 60 s and Row life's longest): that queue entry goes, the second's key stays.)
+    const t3 = A - 30_000 + 70_500;
+    H.take(RIFT, picture(3, t3, [k], all), t3, O);
+    assert.equal(H.by.get(RIFT).gone.files.get("src/g0.rs"), t2, "its key for the second touch kept (forgotten at its first touch's due time, a full look would take it back and count it again)");
+  }
+  pass("1f: a file let go twice keeps its newer key when its older one comes due");
 }
 
 // ---- 2. Late touches in the Book ------------------------------------------------------------------------------------
@@ -281,6 +298,9 @@ if (on(2)) {
     const pic3 = B.apply(Z.ch(2, 3, 25_000), key), k3 = pic3.procs.find(p => p.id === "k@1");
     assert(k3.places.length === 0 && k3.trail[1][1] === arrived && k3.trail[2][1] === k2.trail[2][1], `the next picture: its trail still timed by the arrival (${k3.trail.map(x => x[1] - t)})`);
     assert(B.P.by.get("k@1").trail[2][1] === t, "the held process keeps its real times (each picture's copies are moved)");
+    Z.build({ ...clone(p2), seq: 4, at: Date.now() + 600, procs: [kiroAt(base, { trail, places: [] })] });
+    const k4 = B.apply(Z.ch(3, 4, 20_000), key).procs.find(p => p.id === "k@1");
+    assert(k4.trail[2][1] === k2.trail[2][1], `and the one after: the folded step's arrival kept while its trail holds it (${k4.trail[2][1] - t})`);
   }
   pass("2f: a late touch's places and trail steps are timed by their arrival in each picture's process copies (one in a folded folder by its process's newest late place), the held ones keep real times");
 }
@@ -316,6 +336,10 @@ if (on(3)) {
     w.core.push(picture(1, at, [kiro(t, [["src/d/a.rs", 1, t]])], [entry("src/d/a.rs", "1@1/kiro", "write", t)]));
     const { live } = await watch(w, m, "src/d/a.rs", 20);
     assert(live, "the late touch of comet's first picture is a live row (89707a0: none)");
+    // (main.js lateOf: the space's store again for it (a switch back), another's for another space.)
+    const store = m.book.late;
+    assert(store.came.has("src/d/a.rs"), "(its late copy in the space's store)");
+    assert(m.lateOf("sp-other") !== store && m.lateOf(RIFT) === store, "lateOf gives the space its own store back after another's");
     noErrors(w);
   }
   pass("3b: comet opened while comet-core is 30 s behind: a touch 25 s old in its first picture is a live row from its arrival");
@@ -483,6 +507,10 @@ if (on(7)) {
   ];
   const byId = new Map(procs.map(p => [p.id, p])), kiro = procs[0];
   assert(C.isRoot(kiro, byId), "chat-cli-3.10.0 is Kiro's agent comet (89707a0: a terminal's shell, no comet)");
+  // (An ended command of that terminal's from before Kiro started carries its agent too: still Kiro's comet, the running one.)
+  const withLs = [proc("47000@1/ls", "ls", { ...A, running: false, started: t - 4_000_000, ended: t - 3_999_000, at: "y.txt", files: [["y.txt", 1, t - 3_999_000]] }), ...procs];
+  const lsById = new Map(withLs.map(p => [p.id, p]));
+  assert(C.isRoot(kiro, lsById) && !C.isRoot(withLs[0], lsById), "an ended ls from before it isn't taken for the agent");
   for (const p of procs.slice(1, 4)) assert(!C.isRoot(p, byId), `${p.name} isn't another agent`);
   assert(!C.wrapperOf(kiro, null, byId), "the agent is never folded as a wrapper");
   for (const p of procs.slice(1, 3)) assert(C.wrapperOf(p, null, byId) && !C.shellOf(p), `${p.name}: one of the agent's wrappers (no files), not a terminal's shell`);
@@ -525,6 +553,16 @@ if (on(8)) {
   // (A folder whose own rows are many folds whole, as before: 50 files of its own.)
   const L50 = T.treeLayout(picture(1, t, [k], Array.from({ length: 50 }, (_, i) => entry(`bt/f${i}.sh`, k.id, "read", t - 60 + i))), { now: t + 100 });
   assert(!own(L50, "bt/f0.sh") && busy(L50).length === 1, "a folder of 50 files of its own folds whole");
+  // (Small subfolders (under BUSY_OPEN's 30 live rows each) don't fold for their parent: 5 of 8 files and 3 scripts, 48 rows
+  // (names without digits: numbered ones would group into one row).)
+  const SUB = ["alpha", "beta", "gamma", "delta", "kappa"];
+  const small = [...Array.from({ length: 3 }, (_, i) => entry(`bt/s${i}.sh`, k.id, "read", t - 90 + i)), ...Array.from({ length: 40 }, (_, i) => entry(`bt/${SUB[i % 5]}/f${i}.txt`, k.id, "new", t - 80 + i))];
+  const Ls = T.treeLayout(picture(1, t, [k], small), { now: t + 100 });
+  assert(!own(Ls, "bt/s0.sh") && busy(Ls).length === 1 && Ls.rows.find(r => r.busy).busy.count === 43, `small subfolders: the parent folds whole, as before (${JSON.stringify(busy(Ls))})`);
+  // (The biggest first: a-small (30 files) and b-big (40): b-big alone brings bt/ within 40, so a-small stays open.)
+  const two = [...Array.from({ length: 30 }, (_, i) => entry(`bt/a-small/f${i}.txt`, k.id, "new", t - 80 + i)), ...Array.from({ length: 40 }, (_, i) => entry(`bt/b-big/f${i}.txt`, k.id, "new", t - 40 + i))];
+  const L2 = T.treeLayout(picture(1, t, [k], two), { now: t + 100 });
+  assert.deepEqual(busy(L2), ["b-big"], `the biggest subfolder folds first, the next stays open (${JSON.stringify(busy(L2))})`);
   pass("8: a folder of exactly 40 files beside a few others folds itself, not its parent (the parent's own rows stay); 50 files of its own still fold whole");
 }
 
