@@ -328,5 +328,41 @@
   "history.js",
   "{ alerts: o.alerts ?? null, floor: o.floor, pos: cp }",
   "{ alerts: o.alerts ?? null, pos: cp }"
+ ],
+ [
+  "RL-55 (ROWLIFE-2C2, finding D) the Book hands on no touch at or below the floor (in flight at a quick run of raises: never shows)",
+  "changes.js",
+  "const lateNew = t => now - t <= lag + LATE_MS && ((lateOn && now - t >= lateMs) || (floorOn && t <= F && lateThen(t)));",
+  "const lateNew = t => lateOn && now - t >= lateMs && now - t <= lag + LATE_MS;"
+ ],
+ [
+  "RL-56 (ROWLIFE-2C2, finding D) the Book's floor rule in its first picture too (rows another Book saw die come back)",
+  "changes.js",
+  "floorOn = !first && F > now - lag - LATE_MS;",
+  "floorOn = F > now - lag - LATE_MS;"
+ ],
+ [
+  "RL-57 (ROWLIFE-2C2, finding D) the Book's floor rule for an old touch too",
+  "changes.js",
+  "const lateNew = t => now - t <= lag + LATE_MS && ((lateOn && now - t >= lateMs) || (floorOn && t <= F && lateThen(t)));",
+  "const lateNew = t => (lateOn && now - t >= lateMs && now - t <= lag + LATE_MS) || (floorOn && t <= F && lateThen(t));"
+ ],
+ [
+  "RL-58 (ROWLIFE-2C2, finding D) the view's Books given no floor",
+  "main.js",
+  "id ?? null, () => { const n = Date.now(); return { rowlife: this.histLife(), floor: floorFor(shared(FLOOR_KEY), n), steps: stepsOf(shared(STEPS_KEY), n) }; }); }",
+  "id ?? null); }"
+ ],
+ [
+  "RL-59 (ROWLIFE-2C2, finding D) a touch from before the floor late whatever comet-core's lag (one that would never have shown shows: section h's c.rs)",
+  "changes.js",
+  "const lateThen = t => { const m = lateMsOf(ruleAt(t, R).life); return lag >= m && now - t >= m; };",
+  "const lateThen = t => true;"
+ ],
+ [
+  "RL-60 (ROWLIFE-2C2, finding D) a touch from before the floor late by today's threshold, not its own Row life's (the quick run of raises hides it again)",
+  "changes.js",
+  "const m = lateMsOf(ruleAt(t, R).life);",
+  "const m = lateMs;"
  ]
 ]

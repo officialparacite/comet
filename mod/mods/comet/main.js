@@ -1063,7 +1063,9 @@ export class Monitor {
   // ((SHOW-M4) Space ID's held picture (changes.js Book): its late copies kept from its Book before (lateOf), the late
   // threshold from Row life (changes.js lateMsOf).)
   // ((CRASH4) Its space ID too: the series tables' key (changes.js SHARE).)
-  newBook(id) { return new Book(this.lateOf(id), () => this.histLife() * 1000, id ?? null); }
+  // ((ROWLIFE-2C2, the review's finding D) And Row life's rule (its floor and changes): a touch at or below the floor new in
+  // a picture is late by the threshold of the Row life it was made under.)
+  newBook(id) { return new Book(this.lateOf(id), () => this.histLife() * 1000, id ?? null, () => { const n = Date.now(); return { rowlife: this.histLife(), floor: floorFor(shared(FLOOR_KEY), n), steps: stepsOf(shared(STEPS_KEY), n) }; }); }
   lateOf(id) {
     const M = this.lates ??= new Map();
     if (this.book) lateRest(this.book.late);

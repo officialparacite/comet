@@ -20,6 +20,8 @@
 // seconds between the held picture's `at` and the answer's); then the procs go in the whole picture's order (by
 // `started`, then by id as JavaScript's < compares strings). The picture handed on has `procs` as an array, and
 // `delta.procs` {set, gone, moved}: the ids set and gone and that move (moved: 0 within a second).
+// ((ROWLIFE-2C2, the review's finding D) The rule at a moment, for a touch in flight at a change of Row life (Book.hand).)
+import { ruleAt } from "./rowlife.js";
 
 // FNV-1a 32 over the UTF-16 code units of S (Math.imul keeps it in 32 bits, as the engine's u32 wrapping multiply).
 // ((SHOW-M6) A who row's fields past its time (its kinds' newest times, changes-protocol.md "Per-kind times in a file's who
@@ -441,8 +443,9 @@ function lateProc(c, came, q, out, late, now) {
 export class Book {
   // ((SHOW-M4) LATE: the space's late copies (lateStore: main.js keeps one per space across its Books; a drop keeps it);
   // LIFE(): Row life in ms (the late threshold's: lateMsOf).) ((CRASH4) SPACE: the space whose pictures it holds (the
-  // series tables' key, with the run and the --unfold folders); null: none shared.)
-  constructor(late = null, life = null, space = null) { this.id = ++NEXT_ID; this.n = 0; this.why = null; this.job = null; this.busy = false; this.space = space; this.shared = null; this.late = late ?? lateStore(); this.life = typeof life === "function" ? life : null; this.drop(null); }
+  // series tables' key, with the run and the --unfold folders); null: none shared.) ((ROWLIFE-2C2, the review's finding D)
+  // RULE(): Row life's rule ({rowlife: s, floor: ms, steps}: rowlife.js's L, the floor as the readers take it).)
+  constructor(late = null, life = null, space = null, rule = null) { this.id = ++NEXT_ID; this.n = 0; this.why = null; this.job = null; this.busy = false; this.space = space; this.shared = null; this.late = late ?? lateStore(); this.life = typeof life === "function" ? life : null; this.rule = typeof rule === "function" ? rule : null; this.drop(null); }
   get came() { return this.late.came; }
   drop(why) { this.end(); this.leave(); this.seq = null; this.run = null; this.ask = null; this.F = null; this.O = null; this.P = null; this.at = null; this.last = null; this.trust = false; if (why) this.why = why; }
   // ((CRASH4) Its series' table joined (its held entries as the table holds them), or the one before left for another.)
@@ -486,7 +489,7 @@ export class Book {
   warm(n) { return !this.holds || (this.F.warm(n) && this.O.warm(n)); }
   // (Picture PIC made from the Book's lists (whole: none of the changes-only fields), numbered; its places when its lists
   // have holes; its delta when given.)
-  hand(pic, D, same = false) {
+  hand(pic, D, same = false, first = false) {
     // (Both lists renumbered together: the picture without a delta has every entry's place its index.)
     const packed = [this.F, this.O].some(S => S.holes > PACK_MIN && S.holes > S.size);
     if (packed) { this.F.pack(); this.O.pack(); }
@@ -499,8 +502,15 @@ export class Book {
     // ((MOD-2C1, REV-MOD-2C finding 1) The new maps in locals, the store's only once whole: cut part way, the store keeps
     // the last whole ones (each late row's arrival).)
     const was = LS.came, came = new Map(), sub = new Map();
-    const lateNew = t => lateOn && now - t >= lateMs && now - t <= lag + LATE_MS;
-    if (was.size || lateOn) for (const [S, li] of [[this.F, lf], [this.O, lo]]) {
+    // ((ROWLIFE-2C2, the review's finding D) A touch new in this picture and at or below Row life's floor came after the
+    // change that set the floor (the mod hadn't seen it), so it's late by the threshold of the Row life it was made under
+    // (rowlife.js ruleAt): a quick run of raises grows the threshold past comet-core's lag, and such a touch would never
+    // show. Not in a Book's first picture (FIRST: every entry is new to the Book, rows another Book saw die among them);
+    // looked for only while the floor is within the lag and LATE_MS of now.)
+    const R = this.rule?.() ?? null, F = R?.floor ?? -Infinity, floorOn = !first && F > now - lag - LATE_MS;
+    const lateThen = t => { const m = lateMsOf(ruleAt(t, R).life); return lag >= m && now - t >= m; };
+    const lateNew = t => now - t <= lag + LATE_MS && ((lateOn && now - t >= lateMs) || (floorOn && t <= F && lateThen(t)));
+    if (was.size || lateOn || floorOn) for (const [S, li] of [[this.F, lf], [this.O, lo]]) {
       const l = li.list, pl = li.place;
       // (Path P's index in the list handed on: its slot, or with holes the slot's place in PL (a binary search).)
       const indexOf = p => {
@@ -529,7 +539,7 @@ export class Book {
         }
         came.set(p, m); sub.set(e, m.copy); l[i] = m.copy;
       };
-      if (lateOn) for (const e of S.fresh) look(e.path);
+      if (lateOn || floorOn) for (const e of S.fresh) look(e.path);
       for (const p of was.keys()) look(p);
     }
     if (sub.size && D) for (const x of [D[0], D[1]]) if (x && Array.isArray(x.set)) x.set = x.set.map(e => sub.get(e) ?? e);
@@ -549,7 +559,7 @@ export class Book {
     const wasP = LS.procs, procsLate = new Map();
     pic.procs = this.P.list.map(p => {
       const c = { ...p };
-      if (came.size || wasP.size || lateOn) lateProc(c, came, wasP.get(c.id), procsLate, lateNew, now);
+      if (came.size || wasP.size || lateOn || floorOn) lateProc(c, came, wasP.get(c.id), procsLate, lateNew, now);
       return c;
     });
     LS.procs = procsLate;
@@ -600,7 +610,7 @@ export class Book {
       F.fresh = new Set(F.e); O.fresh = new Set(O.e);
       // ((MOD-2C1, REV-CRASH5 Low 4) What a view that left kept in the table and this picture doesn't hold, let go.)
       F.sweep(seq); O.sweep(seq);
-      return this.hand(pic, null);
+      return this.hand(pic, null, false, true);
     }
     // (The held object is kept for an entry with the same v only while the held lists are the series' own picture.)
     if (this.shared !== null && this.shared.key !== `${this.space}\u0000${run ?? ""}\u0000${ask ?? ""}`) this.leave();

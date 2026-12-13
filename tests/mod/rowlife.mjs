@@ -590,4 +590,56 @@ if (on("n")) {
   pass("n: a background space's History (its shared index) takes the floor: a floor moved with Row life back at its value lets the rows it killed go at once, dated at their death");
 }
 
+// ---- o. (ROWLIFE-2C2, the review's finding D) touches in flight at a quick run of raises: Row life 0.5 s, comet-core
+// ---- 1.5 s behind, six clicks to 3.5 s (the floor 0.5 s before them, the late threshold 1.75 s): a touch made 0.1 s
+// ---- before the floor and arriving 0.9 s after the clicks is handed on late, so it shows; not in a Book's first picture
+if (on("o")) {
+  const CH = await import(modFile("changes")), { changesSeries } = await import("./fakecore.mjs"), key = CH.unfoldKey([]);
+  const sp = { id: "sp", name: "sp", folder: SPF };
+  const P = (seq, at, files, more = {}) => ({ comet: 1, kind: "picture", seq, at, run: 1, space: sp, procs: [], files, outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0, ...more });
+  const E = (path, did, t) => ({ path, did, last: t, score: 1, who: [["cat", did, 1, t]] });
+  const now = Date.now(), C = now - 900, F = C - 500, t = C - 600, life = 3500;
+  const Z = changesSeries(), build = p => Z.build(JSON.parse(JSON.stringify(p)), p.at);
+  // (The rule as main.js hands it: the floor, the change at C from 0.5 s (six clicks at once: one change kept).)
+  const rule = () => ({ rowlife: life / 1000, floor: F, steps: [[C, null, 0.5]] }), B = new CH.Book(null, () => life, null, rule);
+  const p1 = build(P(1, now - 3000, [E("src/a.rs", "read", now - 60_000)]));
+  B.whole({ ...JSON.parse(JSON.stringify(p1)), kind: "picture", behind_ms: 1500 }, key); B.warm(1e9);
+  build(P(2, now, [E("src/a.rs", "read", now - 60_000), E("src/b.rs", "write", t), E("src/c.rs", "read", now - 4000)]));
+  const ch = JSON.parse(JSON.stringify(Z.changes(1, 2))); ch.behind_ms = 1500;
+  const pic = B.apply(ch, key), b = pic?.files.find(x => x.path === "src/b.rs"), c = pic?.files.find(x => x.path === "src/c.rs");
+  assert(pic && b && c, `(applied: ${B.why})`);
+  assert(b.real === t && b.last >= now, `a touch new in the picture, at or below the floor: handed on late, timed by its arrival (real ${b.real === t}, last - now ${b.last - now})`);
+  assert(c.real === undefined && c.last === now - 4000, "one older than the lag and 2 s: no late one");
+  {
+    // (comet-core not behind: a touch from before the floor isn't late by the threshold of the Row life it was made under
+    // (section h's c.rs): dead, as the rule says.)
+    const B0 = new CH.Book(null, () => life, null, rule);
+    B0.whole({ ...JSON.parse(JSON.stringify(p1)), kind: "picture", behind_ms: 0 }, key); B0.warm(1e9);
+    const ch0 = JSON.parse(JSON.stringify(Z.changes(1, 2))); ch0.behind_ms = 0;
+    const p0 = B0.apply(ch0, key);
+    assert.equal(p0?.files.find(x => x.path === "src/b.rs")?.real, undefined, "comet-core not behind: the touch from before the floor isn't late");
+  }
+  const L = TR.treeLayout(pic, { now, rowlife: life / 1000, floor: F });
+  assert.deepEqual(fileRows(L), ["b.rs"], `it shows on the tree (${fileRows(L)})`);
+  // (A Book's first picture with the same touch: every entry is new to the Book (a view opened or a space switched to just
+  // then, rows another Book saw die among them): not handed on by the floor.)
+  const B2 = new CH.Book(null, () => life, null, rule), w2 = B2.whole({ ...JSON.parse(JSON.stringify(Z.S.built.get(2).pic)), kind: "picture", behind_ms: 1500 }, key);
+  assert.equal(w2.files.find(x => x.path === "src/b.rs")?.real, undefined, "a Book's first picture: a touch at or below the floor isn't handed on late (only by the late threshold)");
+  // (Through the monitor: Row life 0.5 s, comet-core 1.5 s behind; six clicks on › at 6 s; a picture at 6.9 s with a read
+  // of b.rs made at 5.35 s, before the floor (5.5 s).)
+  {
+    const O = await owners({ shared: { "comet.rowlife": 0.5 } }), { w, m, until, drawnFiles, pic, step } = O;
+    const lagged = (seq, x, list) => ({ ...pic(seq, x, list), behind_ms: 1500 });
+    await until(0); w.core.push(lagged(1, 0, LS0));
+    await until(6);
+    await step(1, 6);
+    assert.equal(m.L?.rowlife, 3.5, "(raised to 3.5 s)");
+    await until(6.9); w.core.push(lagged(2, 6.9, [...LS0, ["src/four.rs", s(5.35), "cat"]]));
+    await until(7.2);
+    assert.deepEqual(drawnFiles(), ["src/four.rs"], `the monitor: a touch in flight at the clicks (made before the floor, arriving after) shows (${drawnFiles()})`);
+    noErrors(w);
+  }
+  pass("o: a touch in flight at a quick run of raises (new in the picture, at or below the floor, within the lag and 2 s) is handed on late, so it shows, in the Book and in the monitor; an older one or a Book's first picture's isn't");
+}
+
 console.log(`${passed} passed`);
