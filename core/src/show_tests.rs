@@ -388,6 +388,32 @@ fn repeats_a_shim_running_its_program_asks_for_a_join_pass_a_second() {
 }
 
 #[test]
+fn repeats_an_exec_never_puts_off_the_join_of_a_run_already_due() {
+    // (SHOW-E5) git's run ends at 0.5 s, due to join its name's at 6 s. At
+    // 6 s, before any pass, another run's process runs another program,
+    // which asks for a pass at 7 s: the pass due at 6 s still comes then,
+    // so by 6.5 s src/a.rs names git's name, not its run (an exec's pass
+    // put after the due one held the join back a second).
+    let mut s = with_show(&["repeats"]);
+    let sh = family(&mut s, "sh");
+    let g = Proc { start: 400 * NS_PER_MS, ..proc(2_000, 11, "/usr/bin/sh") };
+    s.fork(400, &sh, &g);
+    s.exec(401, &g, "/usr/bin/git", &["git", "status"]);
+    let git = Proc { start: 400 * NS_PER_MS, ..proc(2_000, 11, "/usr/bin/git") };
+    s.open(410, &git, "/w/p/src/a.rs", false);
+    s.exit(500, &git);
+    let b = Proc { start: 5_000 * NS_PER_MS, ..proc(2_001, 11, "/usr/bin/sh") };
+    s.fork(5_000, &sh, &b);
+    s.exec(5_001, &b, "/bin/bash", &["bash"]);
+    let bash = Proc { start: 5_000 * NS_PER_MS, ..proc(2_001, 11, "/bin/bash") };
+    s.open(5_010, &bash, "/w/p/src/b.rs", false);
+    s.exec(6_000, &bash, "/usr/bin/python3", &["python3"]);
+    let p = s.pic(6_500);
+    let row = file(&p, "src/a.rs")["who"][0][0].as_str().unwrap().to_string();
+    assert!(row.ends_with("/git") && !row.contains("git@"), "git's run joined its name by 6 s: {row}");
+}
+
+#[test]
 fn repeats_a_run_its_process_left_waits_for_what_runs_below_it() {
     // (SHOW-E2, the review of SHOW-E, its finding 1) `sh -c 'git log &
     // exec cargo'`: git still runs under sh's run when sh runs cargo in its
