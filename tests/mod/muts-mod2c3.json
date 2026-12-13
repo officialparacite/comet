@@ -286,5 +286,11 @@
   "main.js",
   "? Math.min(L.clockBase + (Date.now() - L.clockGot), Date.now()) : -Infinity; }",
   "? L.clockBase + (Date.now() - L.clockGot) : -Infinity; }"
+ ],
+ [
+  "MOD2C3B-17 (REV-MOD-2C3 7) a closed view's late store keeps its copies (to the build's end)",
+  "main.js",
+  "    lateRest(this.book?.late);\n    // ((M5) Its added spaces",
+  "    // ((M5) Its added spaces"
  ]
 ]

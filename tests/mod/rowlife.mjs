@@ -1169,7 +1169,7 @@ if (on("t")) {
 
 // ---- u. (MOD-2C3b, REV-MOD-2C3 findings 5-7) the build's late stores (main.js LATES), through the monitor: a store a live
 // ---- view's Book holds is never let go, and the one used longest ago goes first (finding 5); the space's clock handed on
-// ---- is no later than the computer's (finding 6)
+// ---- is no later than the computer's (finding 6); a closed view's store lets its copies go (finding 7)
 if (on("u")) {
   // (A view of sp, its Book on sp's store; one world for each part, each a new window's LATES.)
   const sp = async () => {
@@ -1223,7 +1223,20 @@ if (on("u")) {
     assert(drawn().includes("src/four.rs") && ahead <= 0, `after a picture 60 s ahead of the computer's clock, a reopened comet starts no later than the computer's clock and draws the new touch (its clock ${Math.round(ahead)} ms off, drawn ${drawn()}; 7ff34cc: +60,000 ms, none)`);
     noErrors(w);
   }
-  pass("u: the build's late stores: one a live view's Book holds is never let go (a new view of its space finds it after Books for 8 other spaces), and the one used longest ago goes first (finding 5); a space's clock handed on no later than the computer's (finding 6)");
+  {
+    // (Finding 7; the review's probe p4 through the monitor: comet-core 30 s behind, 200 late touches handed as copies;
+    // the view closed: its space's store keeps each arrival and no copy (7ff34cc: every copy and entry kept to the
+    // build's end).)
+    const { w, m, until, at, L0 } = await sp();
+    w.core.behind = 30_000;
+    w.core.push(picOf(2, at(1), [...LS0.map(([p, t, id]) => [p, at(0) + (t - T0), id]), ...Array.from({ length: 200 }, (_, i) => [`src/late/f${i}.rs`, at(-10) + i, "cargo", "write"])]));
+    await until(1.5);
+    const kept = () => [...L0.came.values()].filter(r => r.src != null || r.copy != null).length;
+    assert(m.pic?.seq === 2 && L0.came.size >= 200 && kept() >= 200, `(200 late copies held: ${L0.came.size} records, ${kept()} with their copy)`);
+    await S.closeCopy(w.root); await w.frame(5);
+    assert(L0.came.size >= 200 && kept() === 0, `a closed view's late store keeps each arrival and lets its copies go (${L0.came.size} records, ${kept()} still holding a copy; 7ff34cc: all of them)`);
+  }
+  pass("u: the build's late stores: one a live view's Book holds is never let go (a new view of its space finds it after Books for 8 other spaces), and the one used longest ago goes first (finding 5); a space's clock handed on no later than the computer's (finding 6); a closed view's store lets its copies go (finding 7)");
 }
 
 console.log(`${passed} passed`);

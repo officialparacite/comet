@@ -2614,6 +2614,10 @@ export class Monitor {
     PARTS.delete(this.pk);
     // ((CRASH4) Its series table left: gone with the space's last view.)
     this.book?.leave();
+    // ((MOD-2C3b, REV-MOD-2C3 finding 7) Its space's late store rests (its copies let go, each path's arrival kept, as at a
+    // switch away: lateOf): kept for the build, a closed view's late copies stayed to its end (~5 MB in node for 4,000). A
+    // view of the space still open makes its copies again once.)
+    lateRest(this.book?.late);
     // ((M5) Its added spaces no longer keep them recorded (comet.joined: this copy's entry dropped).) ((R2F-a) Unless the
     // view keeps them: joinsClose.)
     this.joinsClose();
