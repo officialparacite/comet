@@ -6,7 +6,7 @@
 // take), a clear (the 🧹) forgets what moved before it, and caps keep a long build from filling memory. A history
 // process keeps its files at that moment (those it touched in its last row life before it ended: the moment column
 // and the tree's lights read them); a history file keeps who touched it (hover lights and words). Pure: no Herdr calls.
-import { timesOf, foldedTimes, kindsDone, ownCount, alarmOf } from "./lens.js";
+import { timesOf, foldedTimes, kindsDone, ownCount, alarmOf, movedAway, markRow, unlistedOf } from "./lens.js";
 import { movedTimes } from "./changes.js";
 import { ago, num, ROWLIFE_MOST } from "./look.js";
 
@@ -94,11 +94,13 @@ export function filesAt(pr, byPath, when, life) {
     // ((SHOW-M4, the review of SHOW-M2's finding 8) A late touch's time from its real `who` rows (its list's time is its
     // arrival, which they could only raise); none of them its own: the earlier of the two.)
     const late = typeof e?.real === "number";
-    let at = late ? -Infinity : ats[j], r = 0, wr = 0, nw = 0, mine = false;
+    let at = late ? -Infinity : ats[j], r = 0, wr = 0, nw = 0, mine = false, mark = false;
     if (who) for (let k = 0; k < who.length; k++) {
       const w = who[k];
       if (!Array.isArray(w) || w[0] !== pr.id) continue;
       mine = true;
+      // ((MOD-2C4d, issue 11) Its row the move's mark: the old name moved away by it.)
+      if (markRow(w)) mark = true;
       // ((SHOW-M7, the review of SHOW-M6, finding 3) The row's own kind only when it's one of its kinds (ownCount: rm's
       // delete-only row wrote nothing), each other kind it did once, as the files list counts them.)
       const c = ownCount(w), o = timesOf(w);
@@ -117,11 +119,11 @@ export function filesAt(pr, byPath, when, life) {
       if (r) kinds.push({ k: "read", n: r });
       if (wr) kinds.push({ k: "write", n: wr });
       if (nw) kinds.push({ k: "new", n: nw });
-      if (gone) kinds.push({ k: "gone", n: 1 });
+      if (gone) kinds.push(mark && movedAway(e) ? { k: "gone", n: 1, moved: true } : { k: "gone", n: 1 });
     }
     out[q] = { path, kinds, at: at > -Infinity ? at : null, sens: alarmOf(e) };
     // ((MOD-2C4) A folder's own entry: its name written with its slash.)
-    if (e?.folder && !e.folded) out[q].dir = true;
+    if (e?.folder && (!e.folded || unlistedOf(e))) out[q].dir = true;
     // ((SHOW-M2, the review's finding 4) A library read half bright in the moment column too (halves.js momentEl).)
     if (e?.library === true && !e.sensitive) out[q].lib = true;
   }
@@ -153,7 +155,7 @@ export function fileEntry(e, last, moved, color, names) {
     // ((MOD-2C4d, issue 6) Kept with its details read folded into its read (History's lens and words read `t`'s kinds).)
     const o = foldedTimes(w);
     if (o !== null) for (const x in o) if (x !== k && x !== "gone" && x in n && Number.isFinite(Number(o[x]))) n[x] += 1;
-    who.push({ id: w[0], k, n: c, at, name: typeof names === "function" ? names(w[0]) ?? null : null, ...(o !== null ? { t: o } : {}) });
+    who.push({ id: w[0], k, n: c, at, name: typeof names === "function" ? names(w[0]) ?? null : null, ...(o !== null ? { t: o } : {}), ...(markRow(w) ? { moved: true } : {}) });
     if ((at ?? -Infinity) >= byAt) { byAt = at ?? -Infinity; by = w[0]; }
     // (Each kind in the colour of the process that did it last: (SHOW-M7, finding 3) each at its own newest time.)
     kindsDone(w, (q, t) => { if (q in n && q !== "gone" && (!kb[q] || t >= kb[q].at)) kb[q] = { id: w[0], at: t }; }, false);
@@ -161,11 +163,13 @@ export function fileEntry(e, last, moved, color, names) {
   if (!who.length && e.did in n) n[e.did] = 1;
   if (e.gone) n.gone = 1;
   who.sort((a, b) => (a.at ?? -Infinity) - (b.at ?? -Infinity));
+  // ((MOD-2C4d, issue 11) A move's old name: its ✕ said "moved away".)
+  const away = movedAway(e);
   const col = id => id && typeof color === "function" ? color(id) ?? null : null;
   // ((SHOW-M) A library read's entry (Library reads on) stays half bright below the line too: lib.)
   // ((MOD-2C4, TRUTH-2C's finding 1) A folder's own entry kept as a file's: dir, its name written with its slash.)
   // ((MOD-2C4d, the review's issue 1) Its triangle by lens.js alarmOf: a stat of .env is kept as the details read it was.)
-  return { path: e.path, last, moved, kinds: kindsList(n).map(x => ({ ...x, c: col(kb[x.k]?.id) })), who, by, sens: alarmOf(e), color: col(by), ...(e.library === true && !e.sensitive ? { lib: true } : {}),
+  return { path: e.path, last, moved, kinds: kindsList(n).map(x => ({ ...x, c: col(kb[x.k]?.id), ...(x.k === "gone" && away ? { moved: true } : {}) })), who, by, sens: alarmOf(e), color: col(by), ...(e.library === true && !e.sensitive ? { lib: true } : {}),
     ...(e.folder && !e.folded ? { dir: true } : {}) };
 }
 
@@ -892,10 +896,12 @@ export class History {
 
 // ---- words for the hint bar
 
-const KIND_VERB = { read: "read", write: "wrote", new: "made", gone: "deleted" };
+const KIND_VERB = { read: "read", write: "wrote", new: "made", gone: "deleted", moved: "moved" };
 const base = p => { const s = String(p ?? ""); const t = s.endsWith("/") ? s.slice(0, -1) : s; return t.slice(t.lastIndexOf("/") + 1) || s; };
 // One verb for kinds KS ([{k}]): one kind's own, else "touched".
-const verbOf = ks => { const set = new Set(ks.map(x => x.k)); return set.size === 1 ? KIND_VERB[[...set][0]] ?? "touched" : "touched"; };
+// ((MOD-2C4d, the review's issue 11) A move's old name's ✕ (its kind's `moved`) is "moved", said "moved … away".)
+const verbOf = ks => { const set = new Set(ks.map(x => x.moved ? "moved" : x.k)); return set.size === 1 ? KIND_VERB[[...set][0]] ?? "touched" : "touched"; };
+const away = verb => verb === "moved" ? " away" : "";
 /** A process entry's words: H {name, files, more, ended | live}, NOW, LIFE (s): "rg read main.c and util.c 42 s ago";
  * live: "cargo, live, touched 870 files in its last 10 s (newest x.d)". SHOWN: how a name is written. */
 export function procWords(h, now, life, shown = s => s) {
@@ -906,8 +912,8 @@ export function procWords(h, now, life, shown = s => s) {
   const list = n === 1 ? names[0] : n === 2 ? `${names[0]} and ${names[1]}` : `${names[0]}, ${names[1]} and ${num(n - 2)} more`;
   const verb = verbOf(h.files.flatMap(f => f.kinds));
   // ((MOD-2C4) Folders among them: "files and folders".)
-  if (h.live) return `${name}, live, ${verb} ${n === 1 ? list : `${num(n)} ${h.files.some(f => f.dir) ? "files and folders" : "files"}`} in its last ${life} s${n > 1 ? ` (newest ${names[0]})` : ""}`;
-  return `${name} ${verb} ${list} ${agoOf(now - h.ended)}`;
+  if (h.live) return `${name}, live, ${verb} ${n === 1 ? list : `${num(n)} ${h.files.some(f => f.dir) ? "files and folders" : "files"}`}${away(verb)} in its last ${life} s${n > 1 ? ` (newest ${names[0]})` : ""}`;
+  return `${name} ${verb} ${list}${away(verb)} ${agoOf(now - h.ended)}`;
 }
 /** A file's words from who touched it (WHO [{name, k, at}], oldest first): "kiro wrote util.c 1 min ago; rg read it 42 s
  * ago"; NAME: the file's path. */
@@ -916,8 +922,9 @@ export function fileWords(path, who, now, shown = s => s) {
   // ((SHOW-M7, the review of SHOW-M6, finding 3) Each kind the program did (its kinds' times, t, where the row has them):
   // rm's delete-only row "deleted", Kiro's read then edit "touched".)
   for (const w of who ?? []) { const k = w.name ?? w.id; const x = by.get(k) ?? { name: k, ks: [], at: -Infinity }; const t = w.t && typeof w.t === "object" ? Object.keys(w.t).filter(q => KIND_VERB[q] && Number.isFinite(Number(w.t[q]))) : [];
-    if (t.length) for (const q of t) x.ks.push({ k: q }); else x.ks.push({ k: w.k }); if ((w.at ?? -Infinity) > x.at) x.at = w.at ?? -Infinity; by.set(k, x); }
+    // ((MOD-2C4d, issue 11) A move's mark (w.moved): the name moved away by it.)
+    if (w.moved) x.ks.push({ k: "moved" }); else if (t.length) for (const q of t) x.ks.push({ k: q }); else x.ks.push({ k: w.k }); if ((w.at ?? -Infinity) > x.at) x.at = w.at ?? -Infinity; by.set(k, x); }
   const list = [...by.values()].sort((a, b) => a.at - b.at);
   if (!list.length) return shown(path);
-  return list.map((x, i) => `${shown(x.name)} ${verbOf(x.ks)} ${i ? "it" : shown(base(path))}${Number.isFinite(x.at) ? ` ${agoOf(now - x.at)}` : ""}`).join("; ");
+  return list.map((x, i) => { const v = verbOf(x.ks); return `${shown(x.name)} ${v} ${i ? "it" : shown(base(path))}${away(v)}${Number.isFinite(x.at) ? ` ${agoOf(now - x.at)}` : ""}`; }).join("; ");
 }

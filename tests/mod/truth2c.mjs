@@ -33,6 +33,7 @@
 //      reopen; a late touch's own time; Row life's floor; a reopened group let go; the space guard; a gone toucher; only what
 //      changed judged.
 //  13. (part MOD-2C4d: its issue 6) a details read folded into its read in place, with no copy, by every reader.
+//  14. (part MOD-2C4d: its issues 11 and 12) a move's old name says "moved away" everywhere; an unlisted folder's words and slash.
 //   node tests/mod/truth2c.mjs        (T2C_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-mod2c4.json's copy)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -1041,6 +1042,55 @@ if (on(13)) {
   assert(L1.row.get("docs/guide.md")?.live && grayIn(R, "docs") && !grayIn(W, "docs"), "a details read's gray folder kept under 👁 alone, not under ✏ alone");
   assert(grayIn(R, "src") && grayIn(W, "src") && !grayIn(N, "src"), "a write's with a details read beside it under 👁 alone and ✏ alone, not under + alone");
   pass("13 (a details read with no copy, MOD-2C4d): timesOf hands the row's own object; the chips' times, the files rows' and the moment column's counts, kindsDone, History's kept kinds and the fold-back memory each take a details read as a read in place");
+}
+
+// ---- 14. one word for a move's old name, and an unlisted folder's words and slash (part MOD-2C4d) ------------------------
+// (The review of mod-2c-truth's issues 11 and 12: a move's old name read "deleted 1×" in the files Inspector and mv's
+// moment column while its tree row said "moved away"; ENG-2C3's "unlisted" folder had only its place for words and no slash.)
+if (on(14)) {
+  const WD = await import(modFile("words")), HI = await import(modFile("history")), ago = "(?:just now|\\d+ s ago)", B = "1@1", MV = "1@1/mv", EZ = "1@1/eza", LIFE = 10_000;
+  const w = await treeWorld(), m = w.monitor(), T = H().clock + 50;
+  const mark = t => [MV, "write", 0, t, { gone: t }];
+  const files = [entry("notes.txt", [mark(T - 90)], { did: "write", last: T - 90, gone: T - 90 }), entry("notes-moved.txt", [[MV, "new", 1, T - 90]]),
+    entry("old.log", [["1@1/rm", "write", 1, T - 85, { gone: T - 85 }]], { did: "write", last: T - 85, gone: T - 85 }),
+    { path: "made-by-other", folder: true, folded: true, why: ["unlisted"], count: null, did: "read", last: T - 80, who: [[EZ, "read", 1, T - 80]] }];
+  const procs = [proc(B, "bash", []), proc(MV, "mv", [["notes.txt", "gone", T - 90], ["notes-moved.txt", "new", T - 90]], { parent: B, argv: ["mv", "notes.txt", "notes-moved.txt"] }), proc(EZ, "eza", [], { parent: B, pid: 4301 }),
+    proc("1@1/rm", "rm", [["old.log", "gone", T - 85]], { parent: B, argv: ["rm", "old.log"] })];
+  await show(w, picture(1, T, procs, files));
+  // (a) The move's old name: the files Inspector's words, mv's moment column, the box Inspector's row.
+  const fw = m.filesHint({ kind: "files-row", path: "notes.txt" }).text;
+  assert(/moved away/.test(fw) && !/deleted/.test(fw), `the files Inspector: notes.txt "moved away" (7b60af7: "deleted 1×") (${fw})`);
+  const dw = m.filesHint({ kind: "files-row", path: "old.log" }).text;
+  assert(/deleted 1\u00d7/.test(dw) && !/moved/.test(dw), `rm's delete still "deleted 1×" (${dw})`);
+  const M = m.momentOf(MV), mf = (M?.files ?? []).find(f => f.path === "notes.txt");
+  assert(mf?.kinds.some(k => k.k === "gone" && k.moved), `mv's moment: notes.txt's ✕ a move's (${JSON.stringify(mf?.kinds)})`);
+  m.moment = { M, W: null, open: true, at: Date.now() };
+  const hw = m.hintOf({ kind: "moment-row", path: "notes.txt" })?.text ?? "";
+  assert(/moved away/.test(hw) && !/deleted/.test(hw), `its words in the moment column (${hw})`);
+  const bx = WD.inspectBox(m.rowAsBox(row(m, "notes.txt")), m.pic, m.now());
+  assert(bx?.rows.some(r => r[0] === "moved away") && !bx.rows.some(r => r[0] === "deleted"), `the Inspector's rows say moved away (${JSON.stringify(bx?.rows)})`);
+  assert.equal(WD.deviceDid({ path: "/tmp/fifo", device: true, gone: T - 90, who: [mark(T - 90)] }), "moved away", "a device's old name (a FIFO's mv) moved away");
+  // (b) History, past Row life: the row's ✕ a move's, its words "mv moved notes.txt away".
+  w.core.push({ ...picture(2, T, procs, files), at: T + LIFE + 200 });
+  for (let i = 0; i < 60 && m.pic?.seq !== 2; i++) await w.frame(50);
+  H().clock = T + LIFE + 400;
+  await w.frame(100); await settle(w); await w.frame();
+  const h = (m.F?.hist ?? []).find(x => x.path === "notes.txt");
+  assert(h && h.kinds.some(k => k.k === "gone" && k.moved) && h.who.some(x => x.moved), `History keeps notes.txt's ✕ as a move's (${JSON.stringify(h && { kinds: h.kinds, who: h.who })})`);
+  const hs = HI.fileWords(h.path, h.who, T + LIFE + 400);
+  assert.match(hs, /^mv moved notes\.txt away \d+ s ago$/, `its words: mv moved it away (7b60af7: "mv deleted notes.txt") (${hs})`);
+  assert.match(HI.procWords({ name: "mv", files: [{ path: "notes.txt", kinds: [{ k: "gone", n: 1, moved: true }] }], ended: T, count: 1 }, T + 3000, 10), /^mv moved notes\.txt away \d+ s ago$/, "a moment of moves alone: moved … away");
+  // (c) The unlisted folder (a folder nobody was seen making, eza listed it): its words say what was done, its slash.
+  const w2 = await treeWorld(), m2 = w2.monitor(), T2 = H().clock + 50;
+  await show(w2, picture(1, T2, procs.map(p => ({ ...p })), [{ ...files[3], last: T2 - 80, who: [[EZ, "read", 1, T2 - 80]] }]));
+  const ur = row(m2, "made-by-other"), uw = ur ? m2.rowHint(ur).text : "";
+  assert.match(uw, new RegExp(`^~/w/sp/made-by-other/ \u00b7 listed ${ago} by eza \\(pid 4301\\), in your terminal$`), `an unlisted folder's words say eza listed it (7b60af7: its place alone) (${uw})`);
+  const uf = (m2.F?.rows ?? []).find(x => x.path === "made-by-other");
+  assert(uf?.dir && uf.name.endsWith("made-by-other/"), `its files Inspector row has its slash (${uf?.name})`);
+  const umf = (m2.momentOf(EZ)?.files ?? []).find(f => f.path === "made-by-other");
+  assert(umf?.dir === true, `and eza's moment writes it a folder (${JSON.stringify(umf)})`);
+
+  pass("14 (MOD-2C4d): a move's old name says \"moved away\" in the files Inspector, mv's moment column, the box Inspector, a device's words and History (its words \"mv moved notes.txt away\"); an unlisted folder's words say what was done to it, its files Inspector row has its slash");
 }
 
 console.log(`truth2c.mjs: ${passed} sections passed`);

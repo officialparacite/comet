@@ -7,6 +7,7 @@ import { procColor } from "./hues.js";
 import { plain, shellOf, wrapperOf, foldOf, isRoot, leadOf } from "./comets.js";
 // ((SHOW-M5) A late process's real end (its `ended` moved to its arrival).)
 import { realEnd } from "./history.js";
+import { movedAway } from "./lens.js";
 
 export const DID = { read: "read", write: "written", new: "made" };
 // A layout's name on screen: the ram layout is CATALYST, as its own strip says (the owner, Dec 10 2026: "The
@@ -88,7 +89,7 @@ const latest = (e, byId) => byId.get(e?.who?.[0]?.[0]);
 // (Settings › Show › Devices on): "its details read" when that's all it did ([id, "read", 1, T, {details: T}]), else its
 // kind's word ("read", "written", "made"), "deleted" once it's gone.)
 export function deviceDid(e) {
-  if (e?.gone != null && e.gone !== false) return "deleted";
+  if (e?.gone != null && e.gone !== false) return movedAway(e) ? "moved away" : "deleted";
   const w = Array.isArray(e?.who) ? e.who.find(x => Array.isArray(x)) : null, o = w && w[4] && typeof w[4] === "object" ? w[4] : null;
   if (o && Object.keys(o).length === 1 && o.details !== undefined) return "its details read";
   return DID[w?.[1] ?? e?.did] ?? "touched";
@@ -154,7 +155,8 @@ export function hintFor(it, pic, now) {
   const last = latest(e, byId), by = e.did && last ? ` by ${who(last, pic, byId)}` : "";
   const when = e.did ? `${DID[e.did] ?? e.did} ${said(now - (e.last ?? now))}${by}` : "not touched while watched";
   const n = touches(e), times = n > 1 ? ` · ${plural(n, "touch", "touches")}` : "";
-  const gone = e.gone ? ` · ${deleted(e.gone, now)}` : "";
+  // ((MOD-2C4d, issue 11) A move's old name moved away, not deleted.)
+  const gone = e.gone ? ` · ${movedAway(e) ? `moved away${typeof e.gone === "number" ? ` ${said(now - e.gone)}` : ""}` : deleted(e.gone, now)}` : "";
   const alert = it.sensitive || e.sensitive ? " · sensitive: reading or writing it is an alert" : "";
   // (H1) What it has left to live: its ticks (layout.js keepVisible).
   // ((H2) At 0, kept on the map while the pointer names it: view.js held.)
@@ -231,7 +233,7 @@ export function inspectBox(it, pic, now) {
   if (e.did) rows.push(["last", [`${DID[e.did] ?? e.did} ${said(now - e.last)}`]]);
   const n = touches(e);
   if (n) rows.push(["touched", [`${plural(n, "time")}`]]);
-  if (e.gone) rows.push(["deleted", [typeof e.gone === "number" ? said(now - e.gone) : "while watched"]]);
+  if (e.gone) rows.push([movedAway(e) ? "moved away" : "deleted", [typeof e.gone === "number" ? said(now - e.gone) : "while watched"]]);
   if (it.sensitive) rows.push(["alert", ["a sensitive file"]]);
   if (it.kind === "out") rows.push(["where", [`outside ${shown(pic?.space?.name ?? "")}`]]);
   if (it.kind === "else") rows.push(["where", [`elsewhere in ${shown(pic?.space?.name ?? "")}`]]);

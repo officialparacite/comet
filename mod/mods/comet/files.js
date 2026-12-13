@@ -29,7 +29,7 @@ import { libOf } from "./look.js";
 import { agoOf } from "./history.js";
 import { compact } from "./screen.js";
 // ((SHOW-M5) The chips' lens: the files Inspector lists the tree's files through it, only the kinds on.)
-import { lensEntry, timesOf, kindsDone, ownCount, alarmOf } from "./lens.js";
+import { lensEntry, timesOf, kindsDone, ownCount, alarmOf, movedAway, unlistedOf } from "./lens.js";
 
 // Its sizes: the Inspectors' text (INSP_K of what it was before the flow redesign), a row's fixed height (the windowing
 // relies on it), the head's, the padding. FILES_TOP: the list's top from the panel's top.
@@ -119,7 +119,8 @@ export function midFit(s, size, w) {
 export const lastOf = e => Number.isFinite(e?.last) ? e.last : typeof e?.gone === "number" ? e.gone : null;
 // ((MOD-2C4, TRUTH-2C's finding 1) A folder's own entry (one with a touch is a row as a file's: tree.js foOf): its row's
 // name ends in "/" (as its tree row's pill writes it), and the head counts it apart from the files (dirsOf).)
-export const dirOf = e => Boolean(e?.folder && !e.folded);
+// ((MOD-2C4d, issue 12) And an "unlisted" one's (lens.js unlistedOf).)
+export const dirOf = e => Boolean(e?.folder && (!e.folded || unlistedOf(e)));
 const slashOf = (name, dir) => dir && !name.endsWith("/") ? `${name}/` : name;
 // (How many of ROWS are folders' rows, once a list.)
 const DIRS = new WeakMap();
@@ -154,7 +155,8 @@ export function kindsOf(e) {
   if (r > 0) out.push({ k: "read", n: r });
   if (w > 0) out.push({ k: "write", n: w });
   if (nw > 0) out.push({ k: "new", n: nw });
-  if (e?.gone) out.push({ k: "gone", n: 1 });
+  // ((MOD-2C4d, issue 11) A move's old name crossed out by the mover's mark: moved away (its words say so), no delete.)
+  if (e?.gone) out.push(movedAway(e) ? { k: "gone", n: 1, moved: true } : { k: "gone", n: 1 });
   return out;
 }
 // ((R2F-a, round 2: checklist 88 and 100; videos 24 at 17.5 s, 25 at 21-24 s) The colour of each kind done to entry E:

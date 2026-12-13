@@ -171,6 +171,21 @@ export function detailsOnly(e) {
   }
   return any;
 }
+// ((MOD-2C4d, the review of mod-2c-truth's issue 11) Whether entry E's crossing out is a move's (its old name): the who row
+// that crossed it out (its newest with a `gone` kind) is the mover's mark, [ID, "write", 0, T, {gone: T}], counting
+// nothing (changes-protocol.md "The truth check's engine findings" 2). Every reader says "moved away" for it, never
+// "deleted" (words.js folderWords' rule).
+export function movedAway(e) {
+  if (e?.gone == null || e.gone === false || !Array.isArray(e.who)) return false;
+  let w0 = null, t0 = -Infinity;
+  for (const w of e.who) { const o = Array.isArray(w) ? w[4] : null; if (o && typeof o === "object" && o.gone !== undefined && Number(o.gone) >= t0) { t0 = Number(o.gone); w0 = w; } }
+  return w0 !== null && Number(w0[2]) === 0;
+}
+// ((MOD-2C4d, the review's issue 12) A folder nobody was seen making (ENG-2C3: `folded: true, why: ["unlisted"], count:
+// null`) is a folder's own entry for its words and its slash, as a listed one is; the tree draws it as the engine's fold.)
+export const unlistedOf = e => Boolean(e?.folder && e.folded) && Array.isArray(e.why) && e.why.includes("unlisted");
+/** Whether who row W is a move's mark (counting nothing, its kinds a `gone` alone). */
+export const markRow = w => Array.isArray(w) && Number(w[2]) === 0 && w[4] !== null && typeof w[4] === "object" && w[4].gone !== undefined;
 export const RANK = Object.freeze({ read: 1, write: 2, new: 3, gone: 4 });
 /** ((SHOW-M7, the review of SHOW-M6, finding 3) The kinds who row W's program did, each at its own newest time, to F(kind,
  * ms): its kinds' times where it has them (a delete-only row, [id, "write", 1, T, {gone: T}], did no write), else its own

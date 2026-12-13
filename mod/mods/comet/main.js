@@ -60,7 +60,7 @@ import { SettingsWindow, openSettings, TRY_KEYS, VIEW_ROWS, setTrailWidth, setti
 import { DEFAULTS, DEAD, deadOf } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters, chipsSaid } from "./filter.js";
-import { lensLevel } from "./lens.js";
+import { lensLevel, unlistedOf } from "./lens.js";
 import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, TRACK, MARK, OPEN, OPEN_TIMEOUT } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow, CABLES_MOST } from "./flow.js";
@@ -2802,7 +2802,8 @@ export class Monitor {
     // ((MOD-2C4b, the lead's item 5: round 3's V7) A folder's row by its own entry with a touch says what was done to it, when
     // and by whom (words.js folderWords), a sensitive place's ⚠ after; an engine's fold (.git/, target/: its entry's touches
     // are those inside it) and a file's row keep their name alone (FIXF-2).)
-    const fw = r.kind === "dir" && e && e.folder && !e.folded && (Number.isFinite(e.last) || typeof e.gone === "number") ? folderWords(e, r.by, this.pic, this.now(), late !== "") : null;
+    // ((MOD-2C4d, issue 12) An "unlisted" folder's (ENG-2C3's fold of a folder nobody was seen making) as a listed one's.)
+    const fw = r.kind === "dir" && e && e.folder && (!e.folded || unlistedOf(e)) && (Number.isFinite(e.last) || typeof e.gone === "number") ? folderWords(e, r.by, this.pic, this.now(), late !== "") : null;
     if (fw) return { text: `${pillName(r)} \u00b7 ${fw}${r.sens ? "  \u26a0 a sensitive place" : ""}${late}`, click };
     return { text: (r.sens ? `${pillName(r)}  \u26a0 ${r.kind === "dir" ? "a sensitive place" : "a sensitive file"}` : pillName(r)) + late, click };
   }
@@ -4359,7 +4360,7 @@ export class Monitor {
       case "hist-proc": { const h = this.histLinks().proc(String(it.pid)); return h ? { text: `${procWords(h, now, life, shown)}${h.cmd && h.cmd !== h.name ? ` \u00b7 ${shown(h.cmd)}` : ""}`, click: null } : null; }
       case "files-hist": { const h = this.histLinks().file(it.path); return h ? { text: `${fileWords(h.path, h.who, now, shown)} \u00b7 ${shown(this.pathView(h.path, h.space))}${h.dir ? "/" : ""}`, click: null } : { text: shown(this.pathView(it.path)), click: null }; }
       case "moment-head": { const M = this.moment?.M; return M ? { text: M.live ? procWords({ ...M, live: true }, now, life, shown) : procWords(M, now, life, shown), click: null } : null; }
-      case "moment-row": { const M = this.moment?.M, f = M?.files.find(x => x.path === it.path); return f ? { text: `${shown(f.view ?? f.path)} \u00b7 ${shown(M.name)}: ${f.kinds.map(k => `${KIND_SAID[k.k]} ${num(k.n)}\u00d7`).join(", ")}${f.at != null ? ` \u00b7 ${agoOf(now - f.at)}` : ""}`, click: null } : null; }
+      case "moment-row": { const M = this.moment?.M, f = M?.files.find(x => x.path === it.path); return f ? { text: `${shown(f.view ?? f.path)} \u00b7 ${shown(M.name)}: ${f.kinds.map(k => k.moved ? "moved away" : `${KIND_SAID[k.k]} ${num(k.n)}\u00d7`).join(", ")}${f.at != null ? ` \u00b7 ${agoOf(now - f.at)}` : ""}`, click: null } : null; }
       case "insp-hist-list": return { text: `History: the processes that ended in the last ${this.histWords()}, the newest at the top \u00b7 Scroll: more`, click: null };
       case "files-hist-list": return { text: `History: the files whose rows ran out in the last ${this.histWords()}, the newest at the top \u00b7 Scroll: more`, click: null };
       case "clear-history": return { text: "Clear history: both Inspectors and the tree's gray rows; from now on only new things show", click: "clear it" };
@@ -5208,7 +5209,8 @@ export class Monitor {
         if (!r) return { text: shown(this.pathView(it.path)), click: null };
         // ((SHOW-M2, part ENG-LAG) A late touch's real time.)
         const e = (this.pic?.files ?? []).find(x => x?.path === r.path) ?? (this.pic?.outside ?? []).find(x => x?.path === r.path), real = typeof e?.real === "number" ? e.real : null;
-        const did = r.kinds.map(x => `${KIND_SAID[x.k]} ${num(x.n)}\u00d7`).join(", "), when = real !== null ? ` \u00b7 last ${lateWords(real, this.now())}` : r.last != null ? ` \u00b7 last ${ago(this.now() - r.last)}${ago(this.now() - r.last) === "now" ? "" : " ago"}` : "";
+        // ((MOD-2C4d, issue 11) A move's old name "moved away", as its tree row's words say.)
+        const did = r.kinds.map(x => x.moved ? "moved away" : `${KIND_SAID[x.k]} ${num(x.n)}\u00d7`).join(", "), when = real !== null ? ` \u00b7 last ${lateWords(real, this.now())}` : r.last != null ? ` \u00b7 last ${ago(this.now() - r.last)}${ago(this.now() - r.last) === "now" ? "" : " ago"}` : "";
         // ((MOD-2C4) A folder's row: its name with its slash, "a sensitive place" when it's one (~/.ssh listed).)
         return { text: `${shown(r.view ?? r.path)}${r.dir ? "/" : ""}${r.sens ? (r.dir ? " \u00b7 a sensitive place" : " \u00b7 a sensitive file") : ""}${did ? ` \u00b7 ${did}` : ""}${when}`, click: "show its row in the tree" };
       }

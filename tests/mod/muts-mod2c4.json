@@ -748,5 +748,89 @@
 "tree.js",
 "m |= KM_BIT[k === \"details\" ? \"read\" : k] ?? 0;",
 "m |= KM_BIT[k] ?? 0;"
+],
+[
+"MOD2C4-125 (MOD-2C4d, the review's issue 11) the files rows' ✕ of a move's old name a delete's",
+"files.js",
+"out.push(movedAway(e) ? { k: \"gone\", n: 1, moved: true } : { k: \"gone\", n: 1 });",
+"out.push({ k: \"gone\", n: 1 });"
+],
+[
+"MOD2C4-126 (MOD-2C4d, issue 11) the files Inspector's words say deleted for a move's old name",
+"main.js",
+"r.kinds.map(x => x.moved ? \"moved away\" : `${KIND_SAID[x.k]}",
+"r.kinds.map(x => `${KIND_SAID[x.k]}"
+],
+[
+"MOD2C4-127 (MOD-2C4d, issue 11) the moment column's words say deleted for a move's old name",
+"main.js",
+"f.kinds.map(k => k.moved ? \"moved away\" : `${KIND_SAID[k.k]}",
+"f.kinds.map(k => `${KIND_SAID[k.k]}"
+],
+[
+"MOD2C4-128 (MOD-2C4d, issue 11) the moment column's ✕ of a move's old name a delete's",
+"history.js",
+"kinds.push(mark && movedAway(e) ? { k: \"gone\", n: 1, moved: true } : { k: \"gone\", n: 1 });",
+"kinds.push({ k: \"gone\", n: 1 });"
+],
+[
+"MOD2C4-129 (MOD-2C4d, issue 11) History's rows lose the mover's mark",
+"history.js",
+", ...(markRow(w) ? { moved: true } : {}) });",
+" });"
+],
+[
+"MOD2C4-130 (MOD-2C4d, issue 11) History's words say deleted for a move",
+"history.js",
+"    if (w.moved) x.ks.push({ k: \"moved\" }); else if (t.length)",
+"    if (t.length)"
+],
+[
+"MOD2C4-131 (MOD-2C4d, issue 11) History's words: moved, not moved away",
+"history.js",
+"${i ? \"it\" : shown(base(path))}${away(v)}",
+"${i ? \"it\" : shown(base(path))}"
+],
+[
+"MOD2C4-132 (MOD-2C4d, issue 11) the Inspector's row says deleted for a move's old name",
+"words.js",
+"rows.push([movedAway(e) ? \"moved away\" : \"deleted\",",
+"rows.push([\"deleted\","
+],
+[
+"MOD2C4-133 (MOD-2C4d, issue 11) a device's old name deleted",
+"words.js",
+"return movedAway(e) ? \"moved away\" : \"deleted\";",
+"return \"deleted\";"
+],
+[
+"MOD2C4-134 (MOD-2C4d, issue 11) every crossing out taken for a move",
+"lens.js",
+"  return w0 !== null && Number(w0[2]) === 0;",
+"  return w0 !== null;"
+],
+[
+"MOD2C4-135 (MOD-2C4d, issue 11) History's kinds lose the move",
+"history.js",
+"...(x.k === \"gone\" && away ? { moved: true } : {}) })),",
+" })),"
+],
+[
+"MOD2C4-136 (MOD-2C4d, the review's issue 12) an unlisted folder's files Inspector row has no slash",
+"files.js",
+"export const dirOf = e => Boolean(e?.folder && (!e.folded || unlistedOf(e)));",
+"export const dirOf = e => Boolean(e?.folder && !e.folded);"
+],
+[
+"MOD2C4-137 (MOD-2C4d, issue 12) an unlisted folder's words its place alone",
+"main.js",
+"e && e.folder && (!e.folded || unlistedOf(e)) && (Number.isFinite(e.last)",
+"e && e.folder && !e.folded && (Number.isFinite(e.last)"
+],
+[
+"MOD2C4-138 (MOD-2C4d, issue 12) the moment column writes an unlisted folder as a file",
+"history.js",
+"    if (e?.folder && (!e.folded || unlistedOf(e))) out[q].dir = true;",
+"    if (e?.folder && !e.folded) out[q].dir = true;"
 ]
 ]
