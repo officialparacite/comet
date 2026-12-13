@@ -723,7 +723,14 @@ impl Engine {
                 // of its own; the process still runs it (part ENG-2C5, the
                 // review of ENG-2C4, its issue 1: the script was lost). This
                 // exec doesn't read it to run it (bash opens it later).
-                let kept = self.procs.list[p].script.clone().filter(|s| script.is_none() && args.iter().skip(1).any(|a| names_script(a, s)));
+                // Only the process's own script, from an exec of its own: a
+                // fork carries its parent's `script` until it execs, and its
+                // first exec starts a program of its own (part ENG-2C6, the
+                // review of ENG-2C5, its issue 1: `grep -c x "$0"`, `cat
+                // "$0"` or `dirname "$0"` inside ./run.sh were said to run
+                // run.sh).
+                let own = self.procs.list[p].execs > 0;
+                let kept = self.procs.list[p].script.clone().filter(|s| own && script.is_none() && args.iter().skip(1).any(|a| names_script(a, s)));
                 if self.procs.exec(p, exe, args) {
                     self.moved(p, t);
                 }

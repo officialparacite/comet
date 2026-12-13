@@ -5335,3 +5335,58 @@ fn eng2c5_a_folder_seen_where_the_listing_has_a_file_is_an_entry() {
     let y = file(&p, "y");
     assert_eq!((y["folder"].as_bool(), y["did"].as_str(), &y["who"]), (Some(true), Some("new"), &serde_json::json!([[mid, "new", 1, 11]])), "{y}");
 }
+
+// ---------------------------------------------------------------- part ENG-2C6: the review of ENG-2C5
+
+#[test]
+fn eng2c6_a_scripts_own_programs_naming_it_dont_run_it() {
+    // (The review of ENG-2C5, its issue 1) Inside `./run.sh` (`#!/usr/bin/env
+    // bash`) on Linux, `grep -c x "$0"`, `cat "$0"`, `sed -n … "$0"` and
+    // `dirname "$0"`: bash forks, the child carries its parent's `script`
+    // until it execs, and that exec named ./run.sh, so it kept the script:
+    // grep's entry said `script: /w/p/run.sh`. Only a process's own exec
+    // keeps it now (env's exec of bash, its second); a fork's first exec
+    // starts a program of its own.
+    let mut s = S::with(engine_with(Settings::defaults(Platform::Linux), false));
+    let bash = proc(20, 1, "bash");
+    s.at(1, bash.clone(), What::Other("lookup".into()));
+    let run = proc(23, 20, "bash");
+    s.fork(10, &bash, &run);
+    for f in ["/w/p/run.sh", "/usr/bin/env", "/usr/lib/ld-linux-x86-64.so.2"] {
+        s.at(11, run.clone(), What::Run { path: f.into(), node: Node::File });
+    }
+    s.at(11, run.clone(), What::Exec { exe: "/usr/bin/env".into(), args: vec!["/usr/bin/env".into(), "bash".into(), "./run.sh".into()], given: None, real: Some("/usr/bin/env".into()), script: None });
+    for f in ["/usr/bin/bash", "/usr/lib/ld-linux-x86-64.so.2"] {
+        s.at(12, run.clone(), What::Run { path: f.into(), node: Node::File });
+    }
+    s.at(12, run.clone(), What::Exec { exe: "/usr/bin/bash".into(), args: vec!["bash".into(), "./run.sh".into()], given: None, real: Some("/usr/bin/bash".into()), script: None });
+    s.open(13, &run, "/w/p/run.sh", false);
+    let kids: [(i32, &str, &[&str]); 4] = [
+        (30, "grep", &["grep", "-c", "x", "./run.sh"]),
+        (31, "cat", &["cat", "./run.sh"]),
+        (32, "sed", &["sed", "-n", "/^__DATA__/,$p", "/w/p/run.sh"]),
+        (33, "dirname", &["dirname", "./run.sh"]),
+    ];
+    for (pid, name, args) in kids {
+        let kid = proc(pid, 23, "bash");
+        s.fork(pid as i64, &run, &kid);
+        let exe = format!("/usr/bin/{name}");
+        for f in [exe.as_str(), "/usr/lib/ld-linux-x86-64.so.2"] {
+            s.at(pid as i64 + 1, kid.clone(), What::Run { path: f.into(), node: Node::File });
+        }
+        s.at(pid as i64 + 1, kid.clone(), What::Exec { exe: exe.clone(), args: args.iter().map(|a| a.to_string()).collect(), given: None, real: Some(exe.clone()), script: None });
+        if name != "dirname" {
+            s.open(pid as i64 + 2, &kid, "/w/p/run.sh", false);
+        }
+        s.exit(pid as i64 + 3, &kid);
+    }
+    let p = s.pic(100);
+    for name in ["grep", "cat", "sed"] {
+        let c = child_circle(&p, name);
+        assert_eq!((c["real"].as_str(), c["script"].as_str()), (Some(format!("/usr/bin/{name}").as_str()), None), "{name} runs its own program: {c}");
+    }
+    // dirname touched no file (no circle), and its process runs no script.
+    let d = s.e.procs.find(33, 33 * NS_PER_MS).unwrap();
+    assert_eq!(s.e.procs.list[d].script, None);
+    assert_eq!(child_circle(&p, "bash")["script"].as_str(), Some("/w/p/run.sh"), "the script's own run keeps it");
+}
