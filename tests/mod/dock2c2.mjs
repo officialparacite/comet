@@ -1,0 +1,71 @@
+// The review of DOCK-2C (part DOCK-2C2, Dec 13 2026; semantic-review/2026-12-13-pr-dock2c.md): a pane's move onto a tab
+// that has a comet pane already is refused, its pick kept (finding 1, the lead's call); an older record left `closed`
+// shows nothing, whatever its point (finding 3); Dock where?'s and the dock button's words say what a click does: a dock
+// from the layout opens an empty comet, a pane's button moves it, with no pane focused the new tab or the new space
+// (finding 4); a pane whose picked space Herdr closed shows nothing, the hint line saying what to do (finding 5); a dock
+// with no pane focused into a space that has a comet pane gives that pane the keyboard (finding 7). Each section fails
+// on 2213345's mod (COMET_MOD=<its mod/mods/comet> DOCK2C2_ONLY=N). The mod over the strict stub, as dock2c.mjs.
+//   TZ=UTC node tests/mod/dock2c2.mjs
+process.env.TZ = "UTC";
+import assert from "node:assert/strict";
+import { world, picture, text, S, RIFT, riftSpace, modFile, loadMod } from "./harness.mjs";
+
+let passed = 0;
+const ONLY = process.env.DOCK2C2_ONLY ? Number(process.env.DOCK2C2_ONLY) : null;
+let section = 0;
+const on = () => { ++section; return ONLY === null || ONLY === section; };
+const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
+const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; assert.deepEqual(w.h.twoHovers ?? [], [], "GPUI keeps one hover handler per element");
+  assert.deepEqual((w.h.foreign ?? []).map(r => r.command), [], "comet runs no program but comet-core"); };
+const FAM = picture("families");
+const hintText = w => text(w.byId("hint-text"));
+const press = w => w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
+const TABS = [{ id: "tb1", index: 1, name: "1", active: true }, { id: "tb2", index: 2, name: "2", active: false }];
+const API = riftSpace({ id: "sp2", name: "api", active: false, folder: "/Users/owner/api", tabs: [{ id: "tb7", index: 1, name: "server", active: true }] });
+const WEB = riftSpace({ id: "sp3", name: "web", active: false, folder: "/Users/owner/web", tabs: [{ id: "tb8", index: 1, name: "1", active: true }] });
+const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "t1", shown: null, agent: null, cwd: "/" };
+const term = (pane, tab, focused = true) => ({ pane, terminal: `t${pane.slice(1)}`, tab, title: "zsh", name: null, focused, zoomed: false });
+const cpane = (pane, tab) => ({ pane, terminal: null, mod: "comet", tab, title: "comet", name: null, focused: false, zoomed: false });
+await loadMod();
+const NAV = await import(modFile("nav"));
+
+// ---- 1. (finding 1) a pane's move onto a tab with a comet pane already: refused, nothing run, both records kept, the
+// ---- hint line saying what that tab's comet shows; from the layout, Dock where? on that tab gives that pane the keyboard ----
+if (on()) {
+  const panes = [term("p1", "tb1"), cpane("p50", "tb1"), term("p70", "tb7"), cpane("p71", "tb7")];
+  for (const [there, says] of [[null, "no space"], ["sp3", "web"], [RIFT, "rift"]]) {
+    const rec = { tok1: { pane: "p50", beside: "p1", point: "sp2" }, tok2: { pane: "p71", beside: "p70", ...(there ? { point: there } : {}) } };
+    const w = await world({ spaces: [riftSpace({ tabs: TABS }), API, WEB], pics: [FAM], props: { dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [900, 700], opened: ["sp2"],
+      shared: { "comet.panes": rec } });
+    await w.frame(600);
+    const m = w.monitor();
+    assert.equal(m.space?.id, "sp2", "(the pane shows api)");
+    press(w);
+    await w.click(await w.viaMore("top-dock"));
+    w.h.ran.length = 0;
+    const n0 = w.core.calls.length;
+    await w.click(`menu-${m.menu.items.findIndex(x => x.kind === "tab" && x.tab === "tb7")}`);
+    await S.advance(60); await w.frame(10); await w.frame(600);
+    assert.deepEqual(w.h.ran.map(x => x.name), [], `a move onto api › server, where a comet pane is already (showing ${says}): nothing run, no split, no close, no focus`);
+    assert.deepEqual([w.h.shared.get("comet.panes"), (w.h.paneClosed ?? []).map(x => x.pane)], [rec, []], "both records as they were, no pane closed");
+    assert(!w.core.calls.slice(n0).some(c => c[0] === "close"), "comet-core keeps recording api (this pane still shows it)");
+    assert.equal(m.space?.id, "sp2", "this pane shows api still");
+    assert.equal(hintText(w), `api \u203a server has a comet already, showing ${says}: this pane stays here (one comet a tab)`, `the hint line says what that tab's comet shows (${hintText(w)})`);
+    noErrors(w);
+  }
+  // From the layout: that tab's comet pane gets the keyboard (a dock there: one comet a tab), the layout goes back.
+  const w = await world({ spaces: [riftSpace({ tabs: TABS }), API], pics: [FAM], panes: [term("p1", "tb1"), term("p70", "tb7"), cpane("p71", "tb7")], focused: FOCUS,
+    shared: { "comet.back": "ram", "comet.mark": null, "comet.panes": { tok2: { pane: "p71", beside: "p70", point: "sp2" } } } });
+  await w.frame(200);
+  const m = w.monitor();
+  await w.click(await w.viaMore("top-dock"));
+  w.h.ran.length = 0;
+  await w.click(`menu-${m.menu.items.findIndex(x => x.kind === "tab" && x.tab === "tb7")}`);
+  await S.advance(60);
+  assert.deepEqual(w.h.ran.map(x => [x.name, x.args?.pane ?? x.args?.name ?? null]), [["layout.switch", "ram"], ["pane.focus", "p71"]], `from the layout: back, the keyboard to the comet pane there (${hintText(w)})`);
+  assert.deepEqual(w.h.shared.get("comet.panes"), { tok2: { pane: "p71", beside: "p70", point: "sp2" } }, "its record as it was (it keeps showing api)");
+  noErrors(w);
+  pass("(DOCK-2C2, finding 1) a pane's move onto a tab that has a comet pane already is refused: nothing run, both records and picks kept, comet-core still records its space, the hint line names what that tab's comet shows (no space, web, rift); from the layout that pane gets the keyboard and keeps its pick");
+}
+
+console.log(`\n${passed} sections passed`);

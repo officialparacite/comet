@@ -174,6 +174,9 @@ export class Nav {
     cx.spawn(async () => { const a = await core(["close", "--space", s.id], OPEN_TIMEOUT); if (a.ok && a.answer?.kind === "open") this.share(a.answer); });
     return true;
   }
+  // ((DOCK-2C2) Space ID in words: Herdr's name for it (Init for Whole Mac; its id once Herdr no longer has it), "no
+  // space" for none.)
+  spaceWord(id) { return id ? shown(String(this.spaceOf(id).name ?? id)) : "no space"; }
   // Space ID as spaces() has it (one Herdr no longer has: missing), or null.
   spaceOf(id) {
     if (!id) return null;
@@ -649,7 +652,8 @@ export class Nav {
   // IT.space (tab.new with the comet mod), recorded as dock() records; then (moved()) the old pane closed by its id
   // in the pane form (that is the move), the layout's copy back to comet.back's layout, and the keyboard to the pane
   // beside the new one (pane.focus also shows that tab). Where the monitor has a pane in that tab already, that pane
-  // gets the keyboard instead (and keeps what it shows). ((DOCK-2C) In every state, as dock().)
+  // gets the keyboard instead (and keeps what it shows); ((DOCK-2C2) a pane's move there is refused, the hint line saying
+  // what that pane shows). ((DOCK-2C) In every state, as dock().)
   moveTo(it, cx) {
     const m = this.m;
     if (this.docking) return;
@@ -668,6 +672,9 @@ export class Nav {
         this.docking = { token, beside: null, tab: null, now, tries: 0, move: true, point };
       } else {
         const there = Object.values(keep).find(r => r.pane !== mine && tabOf(r.pane) === it.tab);
+        // ((DOCK-2C2, the lead's call on the review's finding 1) A pane's move onto a tab with a comet pane already is
+        // refused: neither pane's pick is dropped (one comet a tab until round 3's tabs), this one stays where it is.)
+        if (there && this.form === "pane") { m.say(`${it.spaceName} \u203a ${it.label} has a comet already, showing ${this.spaceWord(paneShows(there))}: this pane stays here (one comet a tab)`, cx); return; }
         if (there) { this.moved(there.pane, null, cx, true); return; }
         const list = before.filter(p => p.tab === it.tab && p.pane !== mine);
         const at = list.find(p => p.terminal && p.focused) ?? list.find(p => p.terminal) ?? list[0];
