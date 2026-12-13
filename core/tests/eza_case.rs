@@ -146,7 +146,7 @@ fn check(sys: &str, init: bool) {
 fn mac_eza_in_a_folder_outside_the_project_and_in_its_own() {
     let p = pictures("mac", false);
     // The root entry: the project's own folder, read by eza in the second scene.
-    assert_eq!(p[0]["files"][0]["path"] != "", true, "none before: {}", p[0]["files"][0]);
+    assert_ne!(p[0]["files"][0]["path"], "", "none before: {}", p[0]["files"][0]);
     let root = &p[1]["files"][0];
     assert_eq!((root["path"].as_str(), root["folder"].as_bool(), root["did"].as_str()), (Some(""), Some(true), Some("read")), "{root}");
     // `~/projects` itself and its folders: outside boxes, folders.
