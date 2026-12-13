@@ -22,7 +22,7 @@ process.on("exit", () => rmSync(RUN, { recursive: true, force: true }));
 const put = (dir, name, src) => { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, name), src.replace(/from "\.\/([a-z]+)\.js"/g, 'from "./$1.mjs"')); };
 // ((MD) treevis.js reads a picture's delta: changes.js beside it.)
 // ((CRASH) build.js: the caches rx.js and treevis.js keep.)
-for (const f of ["rx", "view", "treevis", "changes", "build"]) put(join(RUN, "mod"), `${f}.mjs`, readFileSync(join(MOD, `${f}.js`), "utf8"));
+for (const f of ["rx", "view", "treevis", "changes", "build", "lens"]) put(join(RUN, "mod"), `${f}.mjs`, readFileSync(join(MOD, `${f}.js`), "utf8"));
 put(join(RUN, "ref"), "rx.mjs", readFileSync(join(MOD, "rx.js"), "utf8"));
 put(join(RUN, "ref"), "build.mjs", readFileSync(join(MOD, "build.js"), "utf8"));
 put(join(RUN, "ref"), "view.mjs", readFileSync(join(here, "ref", "view-r2.js"), "utf8"));

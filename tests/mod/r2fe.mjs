@@ -235,8 +235,9 @@ if (on()) {
   pass("(item 5; SHOW-M5) the ⚠ chip at 0 says there are no alerts since you last looked; a click turns it on (the fifth toggle), never a pick; above 0 its count's words and the toggle");
 }
 
-// ---- 6. The ⚠ chip with an alert whose row has gone (its life over): the tree unfolds to the alert's own row (held while
-// ---- it stays picked, as pointing at a file holds one), picks it and brings it into view; never `/` or a folder. -----
+// ---- 6. ((SHOW-M5, round 3's V4: "rows keep their Row life under any filter") The ⚠ chip with an alert whose row has
+// ---- gone (its life over): ⚠ alone shows the files alerts name with Row life left, so its row doesn't come back and
+// ---- nothing is picked (round 2's unfold-and-pick went with "a click on ⚠ shows the newest alert"). ------------------
 if (on()) {
   const dead = P => { const a = P.alerts[0], e = P.outside.find(x => x.path === a.path); a.at = P.at - 30000; e.last = P.at - 30000;
     e.who = (e.who ?? []).map(x => [x[0], x[1], x[2], P.at - 30000]); return a.path; };
@@ -245,20 +246,11 @@ if (on()) {
   await w.frame();
   assert(!m.L.rowOf.has(path), `the alert's row has gone (${path})`);
   await w.click("top-kind:alert");
-  const key = m.L.rowOf.get(path);
-  assert(key !== undefined, "the tree unfolded to the alert's own row");
-  assert.equal(m.sel, `row:${key}`, `picked: the alert's row, not ${m.sel}`);
-  assert(m.L.row.get(key).sens && m.rowBox(key) && w.byId(`row:${key}`), "its row red, on screen");
-  assert(text(w.byId("comet-inspector")).includes("id_ed25519"), "the Inspector shows it");
-  // Kept while picked through the next picture; let go once the pick moves (the next layout leaves it out).
-  w.core.push({ ...newerOf(P), alerts: P.alerts, outside: P.outside });
-  await w.frame();
-  assert(m.L.rowOf.has(path) && m.sel === `row:${key}`, "a picture later: still there, still picked");
-  await clickAt(w, emptySpot(m));
-  assert.equal(m.sel, null, "a click on the list's empty space clears the pick");
-  w.core.push({ ...newerOf(P), seq: P.seq + 2000 });
-  await w.frame();
-  assert(!m.L.rowOf.has(path), "the next layout lets the row go");
+  assert.deepEqual(m.filters.kinds, ["alert"], "⚠ on");
+  assert(!m.L.rowOf.has(path) && m.sel === null, "its row keeps its Row life: not back, nothing picked");
+  assert(!(m.L.rows ?? []).some(r => r.kind === "file" && r.live && !r.gray), "no live file row: only the alerts' files show, and none has life left");
+  await w.click("top-kind:alert");
+  assert.equal(m.filters.kinds, null, "off again");
   noErrors(w);
   // A list scrolled away from it: the row brought into view.
   const B = big({ top: 60 }), bp = dead(B), w2 = await tw({ pics: [B], claim: false, size: [1400, 700] }), m2 = w2.monitor(), Li = m2.list;
@@ -269,11 +261,9 @@ if (on()) {
   assert(Li.scroll.s > 0 && Li.scroll.waits, `scrolled down by hand (${Li.scroll.s})`);
   // (Medium: the kind chips live in the files strip.)
   await w2.click(w2.byId("top-kind:alert") ? "top-kind:alert" : "strip-kind:alert");
-  const k2 = m2.L.rowOf.get(bp);
-  assert(k2 !== undefined && m2.sel === `row:${k2}` && m2.rowBox(k2), `the alert's row picked and in view (${m2.sel}, scroll ${Li.scroll.s})`);
-  assert(Li.scroll.waits, "follow still waits (a jump isn't follow)");
+  assert(m2.filters.kinds?.[0] === "alert" && !m2.L.rowOf.has(bp) && m2.sel === null, `the strip's ⚠ chip: on, the dead alert's row not back, nothing picked (${m2.sel})`);
   noErrors(w2);
-  pass("(item 6) the ⚠ chip with an alert whose row has gone: the tree unfolds to the alert's own row (red), picks it and brings it into view even with the list scrolled away, never `/`; kept while picked through a picture, let go at the next layout once the pick moves");
+  pass("(item 6; SHOW-M5) the ⚠ chip with an alert whose row has gone: ⚠ alone shows the alerts' files with Row life left, so the row stays gone and nothing is picked (the bar's chip and the strip's); round 2's unfold-and-pick went with the old click (replaced by the toggle)");
 }
 
 // ---- 7. Process rows on the tree draw no kind icon, live or history (videos 24 at 17.5 s, 25 at 21 s, 35 at 11.5 s, 36

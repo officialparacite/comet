@@ -240,6 +240,22 @@ const partWords = (p, failed, set, refused, left, tries, platform) => {
   return { line: set.length ? `${name} was applied only in part` : `${name} wasn't applied`, hint: `${why}${set.length ? ` \u00b7 set: ${all(set)}` : ""} \u00b7 not set: ${all(not)}` };
 };
 
+// ((SHOW-M5, the keyboard's gaps: memory "ram-dialog-keyboard-after-key-bar") The settings windows open now, each with
+// when it opened, shared by every copy of the mod (on globalThis: a build reloaded into a running Herdr gets a module
+// scope of its own while the VM stays, and Herdr swaps a reloaded view without calling the old one's close(), so an
+// older build's windows could stay counted for good). The new build's first use (Comet's first constructor) drops the
+// registry an older build left. While one is open the monitor takes no keyboard (main.js claim()), and the newest takes
+// it back on a newer shared comet.kb (SettingsWindow keepKeys(), as RAM's dialogs do on ram.kb.took).
+const OPEN_KEY = "__cometSettingsOpen", BUILD = Object.freeze({});
+export function settingsOpen() {
+  const g = globalThis[OPEN_KEY];
+  if (g && g.build === BUILD && g.open instanceof Map) return g.open;
+  return (globalThis[OPEN_KEY] = { build: BUILD, open: new Map() }).open;
+}
+// (The stamp a popup over comet writes as it closes: main.js KB_BACK's name, read here too.)
+const COMET_KB = "comet.kb";
+const kbOf = v => Number.isFinite(Number(v?.at)) ? Number(v.at) : 0;
+
 /** The settings window opened ((SHOW-M) on SECTION's page when given: a section's id, e.g. "show"). */
 export function openSettings(section = null) {
   const at = Date.now();
@@ -276,6 +292,10 @@ export class SettingsWindow {
     this.handle = cx.focus_handle();
     this.handle.focus();
     try { cx.bind_keys?.(BINDINGS); } catch (_) { /* Esc then closes the window while naming, as Herdr's does */ }
+    // ((SHOW-M5) Counted open (settingsOpen), and the comet.kb stamp there is now: only a newer one hands the keys back.)
+    this.openedAt = Date.now();
+    this.kbSeen = kbOf(shared(COMET_KB));
+    settingsOpen().set(this, this.openedAt);
     // ((FP) Whether Whole Mac records the terminals serve kept: the track answer's why (status's track_why), read once as
     // the window opens, before the settings (an engine before Whole Mac refuses track: no line).)
     this.trackWhy = null;
@@ -559,6 +579,18 @@ export class SettingsWindow {
     const o = props()?.overlay;
     if (o) closeOverlay(o);
   }
+  // ((SHOW-M5) Gone (main.js Comet.close, before it writes comet.kb for the monitor): no longer counted open.)
+  closed() { this.leaving = true; settingsOpen().delete(this); }
+  // ((SHOW-M5) The keyboard back on a newer comet.kb (a popup over the window closed, as ^b's bar with Esc: Herdr gave the
+  // keyboard to the window's frame, so no key reached the window and Esc no longer closed it), once a stamp, only while
+  // it's the newest window open (RAM's keepKeys rule: one under another never takes them).)
+  keepKeys(cx) {
+    const kb = kbOf(shared(COMET_KB));
+    if (!(kb > this.kbSeen) || this.leaving) return;
+    this.kbSeen = kb;
+    for (const [w, at] of settingsOpen()) if (w !== this && at > this.openedAt) return;
+    cx.timer.after(0, () => { if (!this.leaving && !this.handle.is_focused()) this.handle.focus(); });
+  }
 
   // (FK) The keyboard only types a preset's name (no other key of comet's: the owner, Dec 10 2026).
   key(e, cx) {
@@ -719,6 +751,9 @@ export class SettingsWindow {
   render(cx) {
     const p = props() ?? {};
     if (p.at && shared(SETTINGS_TOP) !== p.at && !this.leaving) { this.leaving = true; cx.spawn(async () => this.close()); }
+    // ((SHOW-M5) Still counted open (a copy reloaded puts itself back), and the keyboard back on a newer comet.kb.)
+    if (!this.leaving && !settingsOpen().has(this)) settingsOpen().set(this, this.openedAt);
+    this.keepKeys(cx);
     const list = this.sections();
     // ((SHOW-M) Opened on a section's page: that one, once.)
     if (this.sectionId !== null) { const i = list.findIndex(x => x.id === this.sectionId); if (i >= 0) this.section = i; this.sectionId = null; }

@@ -194,7 +194,7 @@ if (on(2)) {
     const counts = m.counts();
     assert.equal(counts.read, n + 3, "the read chip counts every live read");
     await w.hover("top-kind:read");
-    assert(hintNow(w).includes(`${n} of them library reads`), `the 👁 words say ${n} of them library reads (${n === 60 ? "folded: a1a2f74 said nothing" : "open"}): ${hintNow(w)}`);
+    assert(hintNow(w).includes(`${n} of the reads are library reads`), `the 👁 words say ${n} of them library reads (${n === 60 ? "folded: a1a2f74 said nothing" : "open"}): ${hintNow(w)}`);
     await w.hover("top-kind:read", false);
     // (Pointing at cargo: its library files lit to half, its project files to full.)
     await w.hover(`insp-proc:${cargo.id}`);

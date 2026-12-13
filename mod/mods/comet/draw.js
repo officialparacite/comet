@@ -995,20 +995,22 @@ function cometRow(p, act, inner, right = false, o = {}) {
   // ((FIXF-2, item 86) Tree mode: the video's columns (procCols video): the name, the time dim in its own column, the file.)
   if (o.tree) {
     const file = div().flex_none().w(PROC_FILE_W).whitespace_nowrap().overflow_hidden().text_size(INSP_SMALL).text_color(live ? MUTED : DIM).child(C.file);
-    // ((SHOW-M5) The chips' dimming (lens.js lensLevel, given as O.lensDim): the row inside a layer of its own that fades
-    // natively, linear, drawn always with its transition so a click's change eases.)
+    // ((SHOW-M5) The chips' dimming (lens.js lensLevel, given as O.lensDim): the row's contents in a layer of their own
+    // inside it (the row keeps its place, its hover and the pointing's fade), fading natively, linear, drawn always with
+    // its transition so a click's change eases.)
     const kl = typeof o.lensDim === "function" ? o.lensDim(String(p.id)) : null;
-    const row = h_flex().id(id).h(LIST_ROW).flex_none().w_full().items_center().gap(8 * U).rounded(6 * U).pl(6 * U + C.indent).pr(6 * U).hover(st => st.bg(RAISED))
-      .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((e, cx) => act.pick(it, cx, e))
-      .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_NAME).text_color(p.dim ? DIM : p.color ? (p.running ? p.color : mix(MUTED, p.color, 0.5)) : p.running ? FG : MUTED).child(C.name)
+    const kids = [
+      div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_NAME).text_color(p.dim ? DIM : p.color ? (p.running ? p.color : mix(MUTED, p.color, 0.5)) : p.running ? FG : MUTED).child(C.name)
         // ((SHOW-M, show-contract.md §4.7) Another account's process: its account after the name, muted.)
-        .when(typeof p.account === "string" && p.account !== "", el => el.child(div().id(`insp-account:${p.id}`).text_color(MUTED).child(` \u00b7 ${p.account}`))))
-      .child(div().id(`insp-time:${p.id}`).flex_none().min_w(PROC_TIME_W).whitespace_nowrap().text_size(INSP_SMALL).text_color(DIM).child(p.time))
+        .when(typeof p.account === "string" && p.account !== "", el => el.child(div().id(`insp-account:${p.id}`).text_color(MUTED).child(` \u00b7 ${p.account}`))),
+      div().id(`insp-time:${p.id}`).flex_none().min_w(PROC_TIME_W).whitespace_nowrap().text_size(INSP_SMALL).text_color(DIM).child(p.time),
       // ((F3) Its current file, a place: resting the pointer on it shows it on the map, main.js placeHover.)
-      .child(p.file && p.path ? file.id(`insp-procfile:${p.id}`).on_hover((on, cx) => act.hover({ id: `insp-procfile:${p.id}`, kind: "place", path: p.path, pid: p.id }, 3, on, cx)) : file)
-      .when(Boolean(stop), el => el.child(macStopX(p.id, stop.terminal, act)))
+      p.file && p.path ? file.id(`insp-procfile:${p.id}`).on_hover((on, cx) => act.hover({ id: `insp-procfile:${p.id}`, kind: "place", path: p.path, pid: p.id }, 3, on, cx)) : file,
+      ...(stop ? [macStopX(p.id, stop.terminal, act)] : [])];
+    return h_flex().id(id).h(LIST_ROW).flex_none().w_full().items_center().gap(8 * U).rounded(6 * U).pl(6 * U + C.indent).pr(6 * U).hover(st => st.bg(RAISED))
+      .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((e, cx) => act.pick(it, cx, e))
+      .children(kl === null ? kids : [h_flex().id(`insp-kind:${p.id}`).flex_1().min_w(0).h_full().items_center().gap(8 * U).opacity(kl).transition("opacity", lensFade(kl)).children(kids)])
       .when(typeof o.fade === "function", el => el.opacity(Math.max(0, Math.min(1, o.fade("proc", String(p.id))))).transition("opacity", POINT_FADE));
-    return kl === null ? row : div().id(`insp-kind:${p.id}`).h(LIST_ROW).flex_none().w_full().opacity(kl).transition("opacity", lensFade(kl)).child(row);
   }
   return h_flex().id(id).h(LIST_ROW).flex_none().w_full().items_center().gap(8 * U).rounded(6 * U).pl(6 * U + C.indent).pr(6 * U).hover(st => st.bg(RAISED))
     .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((e, cx) => act.pick(it, cx, e))

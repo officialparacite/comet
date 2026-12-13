@@ -28,6 +28,8 @@ import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById, 
 import { MAC, MAC_NAME, isMac, tabsOf, tabsShow, tabClick, trackArgs, trackList, trackWhy, noMac, kindCounts, LiveCounts } from "./tabs.js";
 // ((FW) Whole Mac finished: its running commands in the full layout, a terminal stopped, its processes then ended.)
 import { terminals } from "herdr";
+// ((SHOW-M5) `herdr-app status`: the overlays open (overlaysOpen).)
+import { exec } from "herdr";
 import { macRows, macEnded, topRows } from "./mac.js";
 // ((FW) The Inspectors' first places in tree mode: pinned at the view's sides, the reference's widths.)
 import { FIRST_PROCS, FIRST_FILES, firstW } from "./panel.js";
@@ -54,7 +56,7 @@ import { unseenAlerts } from "./view.js";
 import { Hues } from "./hues.js";
 import { tries, familyOf, tryOn, widthOf } from "./comets.js";
 import { core, trouble, hostWords } from "./engine.js";
-import { SettingsWindow, openSettings, TRY_KEYS, VIEW_ROWS, setTrailWidth } from "./settings.js";
+import { SettingsWindow, openSettings, TRY_KEYS, VIEW_ROWS, setTrailWidth, settingsOpen } from "./settings.js";
 import { DEFAULTS, DEAD, deadOf } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters, chipsSaid } from "./filter.js";
@@ -184,6 +186,19 @@ export const KB_BACK = "comet.kb";
 // `comet-core always` again only when it changes.
 export const ALWAYS_AT = "comet.always.at";
 const kbAt = v => Number.isFinite(Number(v?.at)) ? Number(v.at) : 0;
+// ((SHOW-M5) The overlays that never hold the keyboard (RAM's bar's TOASTS, part L-RAM8: Herdr's and RAM's cards, Herdr's
+// What's new, Welcome and Feedback windows); how often a pointer move may ask; how long `herdr-app status` may take.)
+export const NO_KEYS = Object.freeze(new Set(["toast", "ram-toast", "frame-whatsnew", "frame-welcome", "frame-feedback"]));
+export const OVERLAY_ASK_MS = 400, STATUS_WAIT_MS = 150;
+/** ((SHOW-M5) The overlays open now that may hold the keyboard (`herdr-app status`'s overlays, by mod name, less NO_KEYS),
+ * or null when it can't say (no answer in STATUS_WAIT_MS, not JSON, no list). */
+export async function overlaysOpen() {
+  try {
+    const r = await exec("herdr-app", ["status"], { timeout: STATUS_WAIT_MS });
+    const list = JSON.parse(r?.stdout ?? "")?.overlays;
+    return Array.isArray(list) ? list.filter(m => typeof m === "string" && !NO_KEYS.has(m)) : null;
+  } catch (_e) { return null; }
+}
 // (LM1) The Look menu's items (the owner's "I'm good with the suggestions", Dec 10 ~19:05), the menu's order being
 // TREE_LOOK's. TRY: a Try switch's key (shared comet.try); ENGINE: a comet-core setting (its command's name); (TR1) SEE:
 // a see-through (shared comet.see.<see>, the monitor's own). (A menu taller than its room shows the rows that fit and
@@ -2182,7 +2197,25 @@ export class Monitor {
 
   // ---------------------------------------------------------------- the keyboard and the pointer
 
-  claim(_cx) { if (!this.closed && !this.kb.is_focused()) this.kb.focus(); }
+  // ((SHOW-M5) Never while one of comet's settings windows is open (settings.js settingsOpen): it holds the keyboard, and Esc
+  // must still close it (the monitor took it on the ^b bar's comet.kb, so Esc went to the monitor).)
+  claim(_cx) { if (!this.closed && !this.kb.is_focused() && settingsOpen().size === 0) this.kb.focus(); }
+  // ((SHOW-M5) A pointer move over the monitor while it hasn't the keyboard: taken only when no other overlay holds it
+  // (Herdr's palette, its settings or a rename prompt, another mod's dialog: a popup's backdrop doesn't stop the pointer,
+  // so a move over comet took the keyboard from the palette's field). No mod API lists overlays, so `herdr-app status`
+  // says (its `overlays`, as RAM's ^b bar asks it: part L-RAM7), at most once in flight and once every OVERLAY_ASK_MS,
+  // the ones that never hold the keyboard left out (overlaysOpen); no answer in time: taken, as before.)
+  claimMoved(cx) {
+    if (this.closed || this.kb.is_focused() || settingsOpen().size > 0) return;
+    const now = Date.now();
+    if (this.overlayAsk || now - (this.overlayAsked ?? -Infinity) < OVERLAY_ASK_MS) return;
+    this.overlayAsk = true; this.overlayAsked = now;
+    cx.spawn(async cx => {
+      let open = null;
+      try { open = await overlaysOpen(); } finally { this.overlayAsk = false; }
+      if (open === null || open.length === 0) this.claim(cx);
+    });
+  }
   // (B1) A press anywhere but on a menu's own button (KEEP: the chip, the dock button: their click opens or closes it)
   // closes the open menu.
   press(cx, keep = false) {
@@ -5016,7 +5049,7 @@ export class Monitor {
     // (A pane takes the keyboard only when clicked: a pointer passing over it leaves it with the terminal.)
     // ((MOTION, item 4) Every pointer move over comet marked: a chip's words go once there's been none for CHIP_REST_MS.)
     // ((FIXF-2) And any hover's words: hintMoved.)
-    root = root.on_mouse_move((_e, cx) => { this.hintMoved(cx); if (!pane) this.claim(cx); });
+    root = root.on_mouse_move((_e, cx) => { this.hintMoved(cx); if (!pane) this.claimMoved(cx); });
     if (heap) root = root.on_window_mouse_move((e, cx) => this.heapMove(e, cx)).on_window_mouse_up("left", (e, cx) => this.heapUp(e, cx));
     const ch = this.chrome(), body = h_flex().id("comet-body").relative().flex_1().min_h(0).w_full().overflow_hidden().px(ch.x).py(ch.y)
       .on_mouse_down("left", (_e, cx) => this.press(cx)).child(col);
@@ -5105,6 +5138,8 @@ const roundG = g => ({ x: Math.round(g.x * 100) / 100, y: Math.round(g.y * 100) 
 
 export default class Comet extends View {
   init(_p, cx) {
+    // ((SHOW-M5) The first constructor of a new build drops what an older build left counted open (settings.js).)
+    settingsOpen();
     const p = props() ?? {};
     if (p.role === "settings") this.window = new SettingsWindow(cx, p);
     else this.monitor = new Monitor(cx);
@@ -5112,7 +5147,8 @@ export default class Comet extends View {
   render(cx) { return this.window ? this.window.render(cx) : this.monitor.render(cx); }
   async close(cx) {
     if (this.monitor) await this.monitor.close(cx);
-    else if (this.window) setShared(KB_BACK, { at: Date.now() });
+    // ((SHOW-M5) No longer counted open, then the stamp: the monitor takes the keyboard back on it.)
+    else if (this.window) { this.window.closed(); setShared(KB_BACK, { at: Date.now() }); }
   }
 }
 export { PARTS };

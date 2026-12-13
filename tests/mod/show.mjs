@@ -273,7 +273,7 @@ if (on(3)) {
   assert(fname && colorsIn(fname).has(LK.libOf(lr.color, LK.FRAME_BG)) && rname && colorsIn(rname).has(rr.color), "the files Inspector's library row half bright, a real one in its hue");
   // The 👁 chip's words and the row's words.
   await w.hover("top-kind:read");
-  assert(hintNow(w).includes("12 of them library reads"), `the read chip says how many are library reads (${hintNow(w)})`);
+  assert(hintNow(w).includes("12 of the reads are library reads"), `the read chip says how many are library reads (${hintNow(w)})`);
   await w.hover("top-kind:read", false);
   assert.equal(m.rowHint(lr).text, `/usr/lib/liba.dylib \u00b7 read by cargo ${mod.history.agoOf(m.now() - t)} \u00b7 a library read (Settings \u203a Show)`, "a library row's words");
   // History: once its row's life ran out, its history row half bright too.

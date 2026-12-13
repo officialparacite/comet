@@ -485,6 +485,13 @@ export function exec(command, args = [], opts = {}) {
   const t = opts?.timeout;
   if (t !== undefined && t !== null && !(typeof t === "number" && Number.isFinite(t) && t > 0)) throw hostError("exec", "timeout must be a positive number of milliseconds");
   const limit = Math.min(t ?? 30000, 600000);
+  // ((SHOW-M5) `herdr-app status`: the overlays open (host.statusOverlays, bottom to top by mod name; none by default), as
+  // v0.1.21's control answer has them; host.statusFails: no answer (an error); its asks counted (host.statusAsks).)
+  if (command === "herdr-app" && args[0] === "status") {
+    h.statusAsks = (h.statusAsks ?? 0) + 1;
+    if (h.statusFails) return Promise.reject(hostError("exec", "herdr-app took longer than 0.15 s and was stopped"));
+    return Promise.resolve({ code: 0, stdout: JSON.stringify({ overlays: [...(h.statusOverlays ?? [])] }), stderr: "" });
+  }
   const rec = { command, args, opts, view: h.copy, limit, timedOut: false };
   h.execs.push(rec);
   h.events.push(`exec ${args.join(" ")}`);

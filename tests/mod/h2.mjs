@@ -399,7 +399,8 @@ if (on(11)) {
   assert(text(w.byId("comet-inspector")).startsWith(String(m.D.procs.length)), "the process Inspector's head: its live count");
   const F = m.F, fb = mod.files.filesBoxH(m.filesAt().h);
   assert(F.half.live + F.half.line + F.half.hist + 2 * mod.files.FILES_GAP === fb && opv(w.byId("files-list"), "h") === F.half.live, "the files Inspector's halves fill its list's room");
-  const nameEl = kidsOf(w.byId(`insp-hist:${GIT}`))[0], g = m.D.hist.find(h => h.id === GIT);
+  // ((SHOW-M5) Its name and time inside the chips' dimming layer (insp-hkind:<id>).)
+  const hk = kidsOf(w.byId(`insp-hist:${GIT}`))[0], nameEl = S.idOf(hk)?.startsWith("insp-hkind:") ? kidsOf(hk)[0] : hk, g = m.D.hist.find(h => h.id === GIT);
   assert(op(nameEl, "text_color")?.[1] === mod.look.alpha(g.color ?? mod.look.MUTED, HV.HIST_NAME), "a history row's name in its colour, dimmed");
   // 12 s later: files whose life ran out but the tree still shows them stay above the line, none in both halves. ((M5) 8 s
   // later on T2's row life (10 s) and E8's exact files: some lives ran out, some files still live above the line.)

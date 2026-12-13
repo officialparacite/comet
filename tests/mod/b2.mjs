@@ -72,6 +72,8 @@ if (on()) {
   assert(m.kb.is_focused(), "the monitor takes the keyboard once it's shown");
   w.h.keyboard = null;
   w.fire(w.tree().root, "on_mouse_move", { position: { x: 1, y: 1 }, modifiers: {} });
+  // ((SHOW-M5) Once `herdr-app status` says no overlay holds it: a turn later.)
+  await w.frame();
   assert(m.kb.is_focused(), "a pointer move takes the keyboard back");
   w.h.keyboard = null;
   await w.command("focus");
@@ -2900,20 +2902,20 @@ if (on()) {
     assert(!w.byId(`insp-proc:${cat.id}`) && !m.hovers.some(h => h.el === `insp-proc:${cat.id}`) && !hintText(w).startsWith("cat (pid"), `the row gone from under the pointer: dropped, its words with it (${m.hovers.map(h => h.el)})`);
     await w.moveTo(["top-kind:alert"]);
     assert.equal(m.topHover()?.el, "top-kind:alert", `the ⚠ chip found by the pointer (${m.hovers.map(h => h.el)})`);
-    assert(hintText(w).startsWith("1 alert since you last looked"), hintText(w));
+    assert(hintText(w).includes("1 alert since you last looked"), hintText(w));
     noErrors(w);
   }
   {
     const w = await tw({ pics: [FAM], claim: false });
     await w.moveTo(["top-kind:alert"]);
-    assert(hintText(w).startsWith("1 alert since you last looked"));
+    assert(hintText(w).includes("1 alert since you last looked"));
     w.core.push({ ...JSON.parse(JSON.stringify(FAM)), seq: FAM.seq + 4 });
     await w.frame();
-    assert(hintText(w).startsWith("1 alert since you last looked"), `the chip still under the pointer speaks: ${hintNow(w)}`);
+    assert(hintText(w).includes("1 alert since you last looked"), `the chip still under the pointer speaks: ${hintNow(w)}`);
     w.core.push({ ...JSON.parse(JSON.stringify(FAM)), seq: FAM.seq + 5, unseen: 0, alerts: [] });
     await w.frame();
     // ((M6b) Re-aimed to R2F-e's words at 0 (its item 5: "No alerts since you last looked", what the ⚠ counts; no click).)
-    assert(w.byId("top-kind:alert") && hintText(w).startsWith("No alerts since you last looked"), `nothing unseen: the chip stays (gray at 0), its words say so (${hintText(w)})`);
+    assert(w.byId("top-kind:alert") && hintText(w).includes("no alerts since you last looked"), `nothing unseen: the chip stays (gray at 0), its words say so (${hintText(w)})`);
     await w.moveTo([]);
     assert(hintNow(w).includes(IDLE), `off it: the idle words again (${hintNow(w)})`);
     noErrors(w);

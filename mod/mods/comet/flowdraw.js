@@ -172,7 +172,7 @@ export function flowTails(L, flow, ui) {
     const W = wayOf(r, G);
     if (!W || W.pts.length < 2) continue;
     // ((SHOW-M5) A ripple of a kind the chips turned off fades out: flow.rippleLevel.)
-    const o = fade("proc", r.by) * flow.rippleLevel(r, now), going = age < RIPPLE_MS;
+    const o = fade("proc", r.by) * (flow.rippleLevel?.(r, now) ?? 1), going = age < RIPPLE_MS;
     if (!(o > 0)) continue;
     if (going) {
       const f = frontOf(r, W, age);
@@ -199,7 +199,7 @@ export function flowTails(L, flow, ui) {
     if (age < 0) continue;
     const b = G.rowBox(s.key);
     if (!b) continue;
-    const o = fade("proc", s.by) * flow.rippleLevel(s, now), a = outOf(b), x1 = P2.x + Math.min(4, P2.w / 2);
+    const o = fade("proc", s.by) * (flow.rippleLevel?.(s, now) ?? 1), a = outOf(b), x1 = P2.x + Math.min(4, P2.w / 2);
     if (!(o > 0)) continue;
     if (age < SPARK_MS) {
       const u = age / SPARK_MS, sx = a.x + (x1 - a.x) * u;
@@ -300,8 +300,8 @@ export function tailsKey(L, flow, ui) {
   // ((SHOW-M) The cap's pill.)
   k.push(flow.capped ?? 0);
   if (flow.flows(now)) { moves = true; for (const c of flow.cables) if (c.running && c.grown) k.push([c.color, fade("cable", c.id)]); }
-  for (const r of flow.ripples) if (now - r.start >= 0) { moves = true; k.push(fade("proc", r.by) * flow.rippleLevel(r, now)); }
-  for (const s of flow.sparks) if (now - s.start >= 0) { moves = true; k.push(fade("proc", s.by) * flow.rippleLevel(s, now)); }
+  for (const r of flow.ripples) if (now - r.start >= 0) { moves = true; k.push(fade("proc", r.by) * (flow.rippleLevel?.(r, now) ?? 1)); }
+  for (const s of flow.sparks) if (now - s.start >= 0) { moves = true; k.push(fade("proc", s.by) * (flow.rippleLevel?.(s, now) ?? 1)); }
   if (moves) k.push(now);
   return JSON.stringify(k);
 }

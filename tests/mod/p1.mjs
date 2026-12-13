@@ -249,7 +249,8 @@ if (on("4")) {
   // The kind chips' words for the tree.
   await w.hover("top-kind:read");
   const kw = hintNow(w);
-  assert(kw.includes("rows in the tree") && !/boxes|trails/.test(kw), `the chip's tree words (${kw})`);
+  // ((SHOW-M5) The video's words: the chips' state, the click's toggle; nothing of boxes or trails.)
+  assert(kw.includes("None on: everything shows") && kw.includes("turn read on") && !/boxes|trails/.test(kw), `the chip's tree words (${kw})`);
   await w.hover("top-kind:read", false);
   noErrors(w);
   // An empty process Inspector (no process in the picture): its head and nothing more.

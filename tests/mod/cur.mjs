@@ -284,7 +284,8 @@ const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text
   S.call(w.root, "event", cx => F.openMenu(cx));
   await w.frame();
   const kinds = w.ids(x => x.startsWith("kind-menu:"));
-  assert(kinds.length === 4 && kinds.every(id => opv(w.byId(id), "bg") !== LK.RAISED), `the kinds menu: no row lit (${kinds.map(id => opv(w.byId(id), "bg"))})`);
+  // ((SHOW-M5) Five rows: ⚠ is the fifth toggle.)
+  assert(kinds.length === 5 && kinds.every(id => opv(w.byId(id), "bg") !== LK.RAISED), `the kinds menu: no row lit (${kinds.map(id => opv(w.byId(id), "bg"))})`);
   F.menu = null;
   await w.frame();
   // The menus' words: a row's click, and a click outside closes it.

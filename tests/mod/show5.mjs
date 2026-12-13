@@ -11,7 +11,10 @@
 //       writes since dims under read;
 //    4. the cables and ripples: a left-out program's cable fades out over 0.25 s and back over 0.15 s, keeping its exit;
 //       only the kinds on start ripples; one in flight of a kind turned off fades out;
-//    5. a chip that's off flashes fainter when its count rises (never as bright as a lit chip); one that's on flashes whole.
+//    5. a chip that's off flashes fainter when its count rises (never as bright as a lit chip); one that's on flashes whole;
+//    6. the keyboard: with comet's settings window open the monitor claims nothing, the window takes the keyboard back
+//       on a newer comet.kb, the registry of open windows survives a reload only as the new build's; a pointer move
+//       over the monitor never takes the keyboard while another overlay holds it.
 //   node tests/mod/show5.mjs        (SHOW5_ONLY=n: one section)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -254,6 +257,71 @@ if (on(5)) {
   assert(C.FLASH_FAINT * C.FLASH_FILL * 0.9 + 0.1 < 0.2, "a faint flash's fill stays under a lit chip's");
   noErrors(w);
   pass("5: a chip that's off flashes at a quarter when its count rises (never as bright as a lit chip); a chip that's on flashes whole");
+}
+
+// ---- 6. The keyboard's two gaps (memory "ram-dialog-keyboard-after-key-bar", its comet bullet) -------------------------
+if (on(6)) {
+  const { w, m } = await open();
+  await S.advance(200);
+  assert(m.kb.is_focused(), "(the monitor has the keyboard)");
+  // (Comet's settings window over it, a copy of the mod as Herdr opens it: settings.js openSettings's props.)
+  const at = Date.now(), win = S.open(mod.main.default, { role: "settings", at });
+  H().copies.get([...H().copies.keys()].at(-1)).copy.props = { role: "settings", at, overlay: "ov1" };
+  S.setShared("comet.settings.top", at);
+  const drawWin = async () => { await S.settle(); S.draw(win); };
+  await drawWin();
+  const wh = win.window.handle;
+  assert(H().keyboard === wh, "(the window took the keyboard as it opened)");
+  // (6a) ^b's bar over it, closed with Esc: Herdr gives the keyboard to the window's frame, and the bar writes comet.kb.
+  H().keyboard = null;
+  S.setShared("comet.kb", { at: Date.now() + 1 });
+  await w.frame(5); await drawWin(); await w.frame(5); await drawWin(); await w.frame(5);
+  assert(H().keyboard === wh, `the settings window takes the keyboard back, not the monitor (9944572: the monitor's: ${H().keyboard === m.kb ? "monitor" : H().keyboard === null ? "none" : "other"})`);
+  // (6b) A press on the monitor or a pointer move over it while the window is open: the window keeps it.
+  S.call(w.root, "event", cx => m.claim(cx));
+  w.fire(w.tree().root, "on_mouse_move", { position: { x: 1, y: 1 }, modifiers: {} });
+  await w.frame(5);
+  assert(H().keyboard === wh && !m.kb.is_focused(), "no claim of the monitor's while the window is open");
+  // (6c) The window closed: no longer counted, and its stamp hands the monitor the keyboard.
+  const SM = await import(modFile("settings"));
+  assert.equal(SM.settingsOpen().size, 1, "(one window counted open)");
+  await S.closeCopy(win);
+  assert.equal(SM.settingsOpen().size, 0, "none counted once it closed");
+  await w.frame(5); await w.frame(5);
+  assert(m.kb.is_focused(), "the monitor takes the keyboard back as the window closes");
+  noErrors(w);
+  pass("6a-c: with comet's settings window open the monitor claims nothing (a comet.kb stamp, a press, a pointer move), the window takes the keyboard back on a newer comet.kb (^b then Esc), and once it closes the monitor has it again");
+  // (6d) A registry an older build left (a window it counted that never closed): the new build's first use drops it.
+  globalThis.__cometSettingsOpen = { build: {}, open: new Map([[{}, 1]]) };
+  const w2 = await world({ pics: [], history: 300 }), m2 = w2.monitor();
+  await S.advance(300);
+  assert(SM.settingsOpen().size === 0 && m2.kb.is_focused(), "an older build's window doesn't keep the monitor from the keyboard");
+  noErrors(w2);
+  pass("6d: the registry lives on globalThis and the new build's first constructor drops an older build's (its window never closed)");
+  // (6e) A pointer move over the monitor while another overlay holds the keyboard (Herdr's palette): not taken.
+  const mv = () => w2.fire(w2.tree().root, "on_mouse_move", { position: { x: 1, y: 1 }, modifiers: {} });
+  const PAL = { palette: true };
+  H().keyboard = PAL; H().statusOverlays = ["frame-palette"]; H().statusAsks = 0;
+  mv(); await w2.frame(5);
+  assert(H().keyboard === PAL, "the palette keeps the keyboard under a pointer move (9944572: the monitor took it)");
+  assert.equal(H().statusAsks, 1, "one status ask");
+  mv(); mv(); await w2.frame(10);
+  assert.equal(H().statusAsks, 1, `no second ask within ${400} ms`);
+  for (const [list, why] of [[[], "none left"], [["toast"], "a toast only"], [["frame-whatsnew"], "Herdr's What's new only"]]) {
+    H().keyboard = PAL; H().statusOverlays = list;
+    await w2.frame(450); mv(); await w2.frame(5);
+    assert(m2.kb.is_focused(), `${why}: the move takes the keyboard`);
+  }
+  H().keyboard = PAL; H().statusOverlays = ["comet-open"]; await w2.frame(450); mv(); await w2.frame(5);
+  assert(H().keyboard === PAL, "another mod's popup keeps it");
+  H().keyboard = PAL; H().statusFails = true; await w2.frame(450); mv(); await w2.frame(5);
+  assert(m2.kb.is_focused(), "no answer: taken, as before");
+  H().statusFails = false; H().statusOverlays = [];
+  const asks = H().statusAsks;
+  await w2.frame(450); mv(); await w2.frame(5);
+  assert.equal(H().statusAsks, asks, "nothing asked while the monitor has the keyboard");
+  noErrors(w2);
+  pass("6e: a pointer move takes the keyboard only when `herdr-app status` names no overlay that holds it (Herdr's palette or another mod's popup keep it; toasts and Herdr's What's new don't count), asking at most once in 400 ms and never while the monitor has it; no answer: taken, as before");
 }
 
 console.log(`show5: ${passed} passed`);

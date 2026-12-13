@@ -522,11 +522,12 @@ if (on()) {
     assert(chip, "(the new files' chip drawn)");
     w.fire(root(), "on_mouse_move", {}); await w.hover(chip, true); await w.frame(50);
     const words = hint(w);
-    assert(/Only new files/.test(words), `the chip's words (${words.slice(0, 60)})`);
+    // ((SHOW-M5) The video's words: the chips' state, the click's toggle.)
+    assert(/None on: everything shows/.test(words), `the chip's words (${words.slice(0, 60)})`);
     for (let i = 0; i < 7; i++) { await w.frame(1000); w.fire(root(), "on_mouse_move", {}); }
-    assert(/Only new files/.test(hint(w)), "the pointer moving over comet: its words stay");
+    assert(/None on: everything shows/.test(hint(w)), "the pointer moving over comet: its words stay");
     await w.frame(6000);
-    assert(!/Only new files/.test(hint(w)) && !m.hovers.some(h => h.el === chip), `no move over comet for 6 s (the pointer left the window): its words go (${hint(w).slice(0, 60)})`);
+    assert(!/None on: everything shows/.test(hint(w)) && !m.hovers.some(h => h.el === chip), `no move over comet for 6 s (the pointer left the window): its words go (${hint(w).slice(0, 60)})`);
     noErrors(w);
   }
   // (c) the pointer still over the tree below its last row (nothing under it, nothing held) while rows come in under it:
