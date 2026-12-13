@@ -68,8 +68,9 @@ const IDS = { kiro: "1@1/kiro", nvim: "2@1/nvim", cargo: "3@1/cargo", rustc: "4@
 const open = async (o = {}) => {
   const w = await world({ pics: [], history: o.history ?? 300, shared: o.shared ?? {} }), m = w.monitor();
   await w.frame(100);
-  const T = H().clock + 50;
-  w.core.push(scene(T));
+  const T = H().clock + 50, pic = scene(T);
+  if (o.more) o.more(pic, T);
+  w.core.push(pic);
   await w.frame(250); await w.frame(); await w.frame();
   return { w, m, T };
 };
@@ -181,7 +182,14 @@ if (on(2)) {
 
 // ---- 3. The process Inspector -----------------------------------------------------------------------------------------
 if (on(3)) {
-  const { w, m } = await open(), chip = k => w.click(`top-kind:${k}`);
+  // (With two more: src/shared.rs read by cargo 20 s ago and by rustc now; git, ended a minute ago, its .git/HEAD read then.)
+  const GIT = "5@1/git";
+  const { w, m } = await open({ more: (pic, T) => {
+    pic.files.push(entry("src/shared.rs", [[IDS.cargo, "read", 1, T - 20_000], [IDS.rustc, "read", 1, T - 300]]), entry(".git/HEAD", [[GIT, "read", 1, T - 60_000]]));
+    pic.procs.push(proc(GIT, "git", { terminal: "w1:p3", running: false, started: T - 61_000, ended: T - 60_000, places: [[".git/HEAD", "read", T - 60_000]] }));
+  } }), chip = k => w.click(`top-kind:${k}`);
+  const hdim = () => { const el = w.byId(`insp-hkind:${GIT}`); return el ? opv(el, "opacity") : null; };
+  assert.equal(hdim(), 1, "(git's history row, bright with none on)");
   const dimOf = id => { const el = w.byId(`insp-kind:${id}`); return el ? opv(el, "opacity") : null; };
   const trOf = id => op(w.byId(`insp-kind:${id}`), "transition");
   assert.deepEqual(Object.values(IDS).map(dimOf), [1, 1, 1, 1], "none on: every program bright, each row in its fading layer (9944572: no layer)");
@@ -190,6 +198,11 @@ if (on(3)) {
   const tr = trOf(IDS.nvim);
   assert(tr && tr[1] === "opacity" && tr[2]?.duration === 250 && tr[2]?.easing === "linear", `fading out linear over 0.25 s (${JSON.stringify(tr)})`);
   assert(w.byId(`insp-proc:${IDS.nvim}`), "nvim still listed (9944572: gone from the list)");
+  assert.equal(hdim(), 0.28, "git (ended, no row in the tree now) dims under read too");
+  // (The four touch kinds on: every touch shows, so nothing dims, as with none on.)
+  for (const k of ["write", "new", "gone"]) await chip(k);
+  assert.deepEqual([...Object.values(IDS).map(dimOf), hdim()], [1, 1, 1, 1, 1], "the four touch kinds on: every program bright, git too");
+  for (const k of ["write", "new", "gone"]) await chip(k);
   await chip("read");
   assert.deepEqual(Object.values(IDS).map(dimOf), [1, 1, 1, 1], "none on again: all bright");
   const tb = trOf(IDS.nvim);
