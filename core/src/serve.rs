@@ -357,8 +357,8 @@ struct Told {
     known: bool,
 }
 
-/// The last `next` answer of a space: its record's `run` and `seq`, the
-/// `behind_ms` it said, when.
+/// The last `next --changes` answer of a space: its record's `run` and
+/// `seq`, the `behind_ms` it said, when.
 struct LastTold {
     run: Option<u64>,
     seq: u64,
@@ -495,7 +495,8 @@ struct Server {
     queued: i64,
     /// The side of LAG_SHOWN_MS the lag was on when last looked at (each
     /// step and each `next`), and when it last crossed it; and each open
-    /// space's last answer (a caller at its seq was told what it said).
+    /// space's last `--changes` answer (a caller at its seq was told what it
+    /// said).
     lag_line: LagLine,
     told: HashMap<String, LastTold>,
     open: HashMap<String, Instant>,
@@ -1741,7 +1742,12 @@ impl Server {
             if (newer && !hold) || lag || now >= w.deadline {
                 if let Some(line) = self.next_line(i, &w, after) {
                     let _ = w.reply.send(with_lag(line, shown, backlog));
-                    self.told.insert(id.clone(), LastTold { run, seq, said: shown, at: now });
+                    // What a `--changes` caller at this seq was told (a
+                    // whole-picture caller's answer, another's, says nothing
+                    // of the badge's).
+                    if w.changes {
+                        self.told.insert(id.clone(), LastTold { run, seq, said: shown, at: now });
+                    }
                     // Only a newer picture starts the hold's second: an
                     // answer at the wait's end is paced by its caller's
                     // wait, and one for the lag alone builds nothing.

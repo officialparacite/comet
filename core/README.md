@@ -249,8 +249,8 @@ open at once).
   told move, so the badge counts every second at the mod's pace (a changes answer at its own seq
   with nothing set or gone, from the picture its series keeps: nothing is built or kept for it; one
   such answer each half second at most a caller, `LAG_TICK`, after the answer before it; serve keeps
-  each open space's last answer to know what the caller was told; a whole-picture caller gets
-  none). The watcher counts as late once two batches in a row came over a second after their own
+  each open space's last `--changes` answer to know what the caller was told; a whole-picture
+  caller gets none). The watcher counts as late once two batches in a row came over a second after their own
   time (one alone, as a lone exec eslogger sent late, says nothing of its queue). `behind_ms` above
   0 with `backlog` near 0 means the watcher is late, not comet-core. While the engine itself is a second or more behind (its last batch merged waited a
   second or more inside comet-core, from its read to its merge) with lines waiting beyond the
