@@ -23,6 +23,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, realpathSync, mkdtempSync, chmodSync, createWriteStream } from "node:fs";
 import { join } from "node:path";
 import net from "node:net";
+import { gunzipSync } from "node:zlib";
 import { world, S, text, loadMod, HERE, REPO, modFile } from "./harness.mjs";
 
 const BIN = process.env.COMET_CORE_BIN;
@@ -95,9 +96,13 @@ esac
   P.env = { PATH: process.env.PATH, LANG: process.env.LANG ?? "C", HOME: P.home, TMPDIR: P.tmp, COMET_WATCHER: "eslogger", COMET_RUN: P.run, COMET_STATE: P.state, COMET_CONFIG: P.config,
     COMET_HC: join(P.bin, "hc"), COMET_HERDR_APP: join(P.bin, "herdr-app"), COMET_LAUNCH_DAEMONS: join(root, "daemons"), COMET_LAUNCH_AGENTS: join(root, "agents"), COMET_BIN: P.bin,
     COMET_ROOT_UID: String(UID), COMET_PROBE_MS: "3000", COMET_RENEW_MS: "300", COMET_FIRSTS_MS: "600000" };
+  // (macOS checks a new program the first time it runs, most of a second: run the fakes once, as serve.rs does.)
+  for (const [b, a] of [["hc", "ls"], ["herdr-app", "ls"]]) spawnSync(join(P.bin, b), [a], { stdio: "ignore" });
   // (The recording's pids that are real processes here: serve walks the system's process tree for a process first seen
   // with no parent kept, so one of them would give that process a real family.)
-  P.pidsHere = [];
+  const pids = new Set([...gunzipSync(readFileSync(join(FX, `${scene}.jsonl.gz`))).toString("utf8").matchAll(/"pid":(\d+)/g)].map(x => Number(x[1])));
+  P.pidsHere = [...pids].filter(pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } });
+  P.pids = pids.size;
   return P;
 }
 function startServe(P, extra = {}) {
@@ -323,9 +328,14 @@ const chipText = (w, k, t = w.tree()) => { const n = w.byId(`top-kind:${k}`, t) 
 const fromChip = s => { if (s === null) return null; const m = /^([\d,.]+)(k|M)?$/.exec(s.trim()); if (!m) return NaN; const v = Number(m[1].replace(/,/g, "")); return m[2] === "k" ? v * 1000 : m[2] === "M" ? v * 1e6 : v; };
 const badgeIn = (w, t = w.tree()) => { const b = w.byId("top-behind", t); return b ? Number(text(b).replace(/[^0-9]/g, "")) : 0; };
 // The engine's fields of an entry the mod holds against the rebuild's (a late copy, `real` set, by its real time).
+// A process's late touches (changes.js lateProc): its trail's times moved to their arrival (later, the same paths), its
+// end moved with them (real_ended the engine's).
+const lateTrail = (mine, his) => Array.isArray(mine) && Array.isArray(his) && mine.length === his.length && mine.every((x, i) => Array.isArray(x) && x[0] === his[i][0] && x[1] >= his[i][1] && JSON.stringify(x.slice(2)) === JSON.stringify(his[i].slice(2)));
 function sameEntry(mine, his, kind) {
   for (const [k, v] of Object.entries(his)) {
     if (kind === "procs" && (k === "places" || k === "skipped")) continue;
+    if (kind === "procs" && k === "trail" && lateTrail(mine.trail, v)) { if (JSON.stringify(mine.trail) !== JSON.stringify(v)) LATE.trails++; continue; }
+    if (kind === "procs" && k === "ended" && mine.real_ended !== undefined) { if (mine.real_ended !== v) return `real_ended ${mine.real_ended} held, ended ${v} sent`; LATE.ended++; continue; }
     if (mine.real !== undefined && (k === "last" || k === "who" || k === "gone")) continue;
     if (JSON.stringify(mine[k]) !== JSON.stringify(v)) return `${k}: ${JSON.stringify(mine[k])?.slice(0, 160)} held, ${JSON.stringify(v)?.slice(0, 160)} sent`;
   }
@@ -355,8 +365,10 @@ async function openWorld(P, o = {}) {
   const C = realCore(P);
   h.core = C; w.core = C;
   const R = new Rebuild("loop");
-  // (Only the monitor's copy asks next here: one space, so no background polls.)
-  C.onAnswer = e => { if (e.args[0] === "next") e.pic = R.take(e); };
+  // (The monitor's own space's answers in one series; another space's (the background polls: Init, the space mac) each
+  // in its own.)
+  w.others = {};
+  C.onAnswer = e => { if (e.args[0] !== "next") return; const sp = e.args[e.args.indexOf("--space") + 1]; e.pic = (sp === P.space.id ? R : (w.others[sp] ??= new Rebuild(sp))).take(e); };
   w.R = R;
   w.open();
   await w.frame();
@@ -446,6 +458,7 @@ function sample(w, S0) {
   if (missing || extra) { S0.rowBad++; if (S0.rowWhy.length < 12) S0.rowWhy.push(`seq ${p.seq}: ${missing} missing, ${extra} extra: ${why.join("; ")}`); }
   S0.liveMax = Math.max(S0.liveMax, live.size);
 }
+const LATE = { trails: 0, ended: 0 };
 const newSample = () => ({ byKinds: {}, frames: 0, seqs: 0, noRebuild: 0, heldBad: 0, heldWhy: [], chipFrames: 0, chipBad: 0, chipWhy: [], rowFrames: 0, rowBad: 0, rowWhy: [], lateFrames: 0, lastSeq: null, liveMax: 0 });
 function report(S0, w, what) {
   const m = w.monitor(), R = w.R;
@@ -455,7 +468,8 @@ function report(S0, w, what) {
   check(`${what}: the chips' counts drawn are the rule's at the layout's clock in ${S0.chipFrames} frames`, S0.chipBad === 0 && S0.chipFrames > 0, S0.chipWhy.slice(0, 4).join(" | "));
   check(`${what}: the live rows are the files the engine's answers make live in ${S0.rowFrames} frames (up to ${S0.liveMax} live)`, S0.rowBad === 0 && S0.rowFrames > 0, S0.rowWhy.slice(0, 4).join(" | "));
   check(`${what}: +N, the budget's cut, drawn as the engine's files_left and outside_left (${S0.plusFrames ?? 0} frames with a badge drawn; the most left out ${S0.leftMax ?? 0})`, !(S0.plusBad > 0), (S0.plusWhy ?? []).join(" | "));
-  if (S0.lateFrames) note(`${S0.lateFrames} frames held a late copy (their chips and rows not checked by the rule)`);
+  if (S0.lateFrames) note(`${S0.lateFrames} frames held a late copy (their chips and rows not checked by the rule); late procs held: ${LATE.trails} trails and ${LATE.ended} ends moved to their arrival`);
+  for (const [sp, O] of Object.entries(w.others)) check(`${what}: the background polls' answers for ${sp} (${O.n.picture} whole pictures, asked without --changes) check out`, O.bad.length === 0, O.bad.slice(0, 4).join(" | "));
   note(`who rows seen: ${R.who.four} of four elements, ${R.who.five} of five (${R.who.goneOnly} delete-only); answers' sizes: ${Math.max(0, ...R.sizes)} bytes at most`);
   const ks = Object.entries(S0.byKinds).filter(([k]) => k !== "null");
   if (ks.length) check(`${what}: the rows under each chip alone are the files whose own time of that kind is within Row life (${ks.map(([k, v]) => `${k} ${v.frames} frames`).join(", ")})`,
@@ -472,6 +486,7 @@ async function recordingPart(scene, tag, o = {}) {
   const w = await openWorld(P, o);
   const m = w.monitor();
   const S0 = newSample();
+  note(`${P.pidsHere.length} of the recording's ${P.pids} pids are processes here now${P.pidsHere.length ? ` (${P.pidsHere.slice(0, 8).join(", ")}${P.pidsHere.length > 8 ? " ..." : ""})` : ""}: serve may read their real parents for a process first seen without one`);
   // (Its first picture: the space's folder listed.)
   const t0 = REAL();
   await w.pump(20000, async () => { if (m.pic?.seq != null && REAL() - t0 > 1500) throw Object.assign(new Error("ready"), { ready: true }); }).catch(e => { if (!e.ready) throw e; });
@@ -546,7 +561,7 @@ async function afterScene(P, w, m, S0) {
   // (Row life's 20 steps by its stepper, the value drawn after each click.)
   if (TAIL.has("rowlife")) await rowLifeCheck(w, m);
   // (Every Show switch on and off, through the settings window; each answer after it applies.)
-  if (TAIL.has("show")) await showCheck(P, w, m);
+  if (TAIL.has("show")) { const S1 = newSample(); await showCheck(P, w, m, S1); report(S1, w, "scene with each Show switch on and off"); }
   // (A view hidden and shown again in a quiet stretch: nothing told while hidden, so Herdr renders nothing on showing.)
   if (TAIL.has("quiet")) await hiddenCheck(w, m, { quiet: true });
   // (serve stopped and started again (a new run): a whole picture, then changes answers again.)
@@ -574,10 +589,11 @@ async function settingsWin(w) {
   await W.draw(); await W.draw();
   return W;
 }
-async function showCheck(P, w, m) {
+async function showCheck(P, w, m, S1) {
   const W = await settingsWin(w);
+  const each = async () => { await W.draw(); sample(w, S1); };
   await W.click("settings-section-show");
-  await w.pump(300, W.draw);
+  await w.pump(300, each);
   const keys = ["library", "backups", "repeats", "shells", "others", "values"];
   const lines = [];
   for (const k of keys) {
@@ -585,7 +601,7 @@ async function showCheck(P, w, m) {
       const n0 = w.core.log.length;
       await W.click(`settings-row-show-${k}`);
       let got = null;
-      await w.pump(2500, async () => { await W.draw(); });
+      await w.pump(2500, each);
       const said = w.core.log.slice(n0).filter(e => e.args[0] === "settings");
       const asked = said.find(e => e.args.join(" ") === `settings show ${k} ${want ? "on" : "off"}`);
       got = asked?.a?.show?.[k];
@@ -607,9 +623,9 @@ async function showCheck(P, w, m) {
   for (const id of ["show-busy", "show-wrappers"]) {
     const k = id === "show-busy" ? "comet.show.busy" : "comet.show.wrappers";
     const before = w.h.shared.get(k) ?? null;
-    await W.click(`settings-row-${id}`); await w.pump(400, W.draw);
+    await W.click(`settings-row-${id}`); await w.pump(1500, each);
     const mid = w.h.shared.get(k) ?? null;
-    await W.click(`settings-row-${id}`); await w.pump(400, W.draw);
+    await W.click(`settings-row-${id}`); await w.pump(1500, each);
     const after = w.h.shared.get(k) ?? null;
     check(`Show › ${id.slice(5)} (the mod's own) on and off from the settings window (${JSON.stringify(before)} → ${JSON.stringify(mid)} → ${JSON.stringify(after)})`, Boolean(mid) && !after, "");
   }
@@ -641,17 +657,21 @@ async function hiddenCheck(w, m, o = {}) {
 async function restartCheck(P, w, m) {
   const run0 = m.pic?.run;
   w.R.stopped = true;
+  for (const R of Object.values(w.others)) R.stopped = true;
+  const n0 = w.core.log.length;
   await stopServe(P);
   await w.pump(1500);
   startServe(P);
   await waitServe(P);
   await w.pump(1500);
   w.R.stopped = false;
-  const n0 = w.core.log.length;
+  for (const R of Object.values(w.others)) R.stopped = false;
   let kinds = [];
   await w.pump(12000, async () => { kinds = w.core.log.slice(n0).filter(e => e.args[0] === "next" && e.a && e.a.comet === 1).map(e => `${e.a.kind}${e.a.kind === "error" ? `:${e.a.code}` : ""}@${e.a.run ?? "-"}`); });
-  const firstNew = w.core.log.slice(n0).find(e => e.args[0] === "next" && e.a && (e.a.kind === "picture" || e.a.kind === "changes") && e.a.run !== run0);
-  const after = firstNew ? w.core.log.slice(w.core.log.indexOf(firstNew) + 1).filter(e => e.args[0] === "next" && e.a?.kind === "changes" && e.a.run === firstNew.a.run) : [];
+  const mine = e => e.args[0] === "next" && e.args[e.args.indexOf("--space") + 1] === P.space.id;
+  kinds = w.core.log.slice(n0).filter(e => mine(e) && e.a && e.a.comet === 1).map(e => `${e.a.kind}${e.a.kind === "error" ? `:${e.a.code}` : ""}@${e.a.run ?? "-"}`);
+  const firstNew = w.core.log.slice(n0).find(e => mine(e) && e.a && (e.a.kind === "picture" || e.a.kind === "changes") && e.a.run !== run0);
+  const after = firstNew ? w.core.log.slice(w.core.log.indexOf(firstNew) + 1).filter(e => mine(e) && e.a?.kind === "changes" && e.a.run === firstNew.a.run) : [];
   check(`serve started again (a new run): its first answer to the mod is a whole picture of the new run, then changes answers again (${kinds.slice(0, 8).join(", ")})`,
     Boolean(firstNew) && firstNew.a.kind === "picture" && firstNew.a.run !== run0 && after.length > 0 && m.pic?.run === firstNew.a.run && w.R.bad.length === 0 && (m.changesN.misfit ?? 0) === 0,
     `run ${run0} -> ${firstNew?.a?.run}; ${after.length} changes after; ${w.R.bad.slice(-2).join(" | ")}`);
