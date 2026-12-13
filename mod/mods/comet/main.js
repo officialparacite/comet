@@ -2503,9 +2503,8 @@ export class Monitor {
     // newest first") While ⚠ is on, every unseen alert's file is held in the visible set, live or not: in the tree and the
     // files Inspector (alerts first, newest first) past its Row life, until it's seen.)
     if (this.filters?.isOn?.("alert") && vis && typeof vis === "object") {
-      const here = new Set();
-      for (const l of [pic?.files, pic?.outside]) for (const e of l ?? []) if (typeof e?.path === "string") here.add(e.path);
-      const hold = unseenAlerts(pic ?? {}).map(a => a?.path).filter(p => typeof p === "string" && here.has(p));
+      // (A path the picture doesn't list is held for nothing: the tree holds only entries it has.)
+      const hold = unseenAlerts(pic ?? {}).map(a => a?.path).filter(p => typeof p === "string");
       // (On a copy of the set: the set itself is the layout's input, kept, and the hold lasts only while ⚠ is on.)
       if (hold.length) vis = { ...vis, held: new Set([...(vis.held instanceof Set ? vis.held : []), ...hold]), ...(vis.boxes instanceof Set ? { boxes: new Set([...vis.boxes, ...hold]) } : {}) };
     }
