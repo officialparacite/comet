@@ -853,6 +853,11 @@ pub struct Watched {
     /// Alerts let go past ALERTS_CAP before the owner saw them: `unseen`
     /// counts them too (SHOW-E4, BASH-T's bug 8: it stayed at the cap).
     pub unseen_let_go: usize,
+    /// Those alerts' files and comets (paths and ids, as slots are reused),
+    /// UNSEEN_GONE at most: the same file and comet alerting again before
+    /// the owner looks is counted by its new alert alone (the review of
+    /// SHOW-E4, its finding 7: it counted twice). Past the cap, each counts.
+    pub unseen_gone: HashSet<(String, String)>,
     pub hidden_reads: u64,
     /// When watching began, when the monitor opened, and the owner last looked.
     pub since: i64,
@@ -927,6 +932,7 @@ impl Watched {
             away: Aways::default(),
             alerts: Vec::new(),
             unseen_let_go: 0,
+            unseen_gone: HashSet::new(),
             hidden_reads: 0,
             since: at,
             opened: at,
@@ -1688,8 +1694,21 @@ impl Watched {
     fn alert(&mut self, spot: Spot, circle: usize, by: Pidx, at: i64, from: Option<String>) {
         let seen = self.seen;
         if !self.alerts.iter().any(|a| a.spot == spot && a.circle == circle && a.at > seen) {
+            // One let go unseen for this file and comet: counted by this one now.
+            if !self.unseen_gone.is_empty() && self.unseen_gone.remove(&self.alert_key(spot, circle)) {
+                self.unseen_let_go = self.unseen_let_go.saturating_sub(1);
+            }
             self.alerts.push(Alert { spot, circle, at, by, from });
         }
+    }
+
+    /// An alert's file and comet, by path and id (`unseen_gone`).
+    fn alert_key(&self, spot: Spot, circle: usize) -> (String, String) {
+        let path = match spot {
+            Spot::In(n) => self.listing.path(n),
+            Spot::Out(o) => self.out[o].path.clone(),
+        };
+        (path, self.circles[circle].id.clone())
     }
 
     // ------------------------------------------------------------ touches
@@ -2372,6 +2391,8 @@ pub const OUT_CAP: usize = 20_000;
 pub const IN_CAP: usize = 20_000;
 /// At most this many alerts a space keeps, the newest.
 pub const ALERTS_CAP: usize = 200;
+/// The alerts let go unseen whose files and comets are remembered (`unseen_gone`).
+pub const UNSEEN_GONE: usize = 4_096;
 /// The process of an alert whose process was let go.
 pub const NOBODY: Pidx = usize::MAX;
 
@@ -2411,7 +2432,14 @@ impl Watched {
         if self.alerts.len() > ALERTS_CAP {
             let drop = self.alerts.len() - ALERTS_CAP;
             let seen = self.seen;
-            self.unseen_let_go += self.alerts[..drop].iter().filter(|a| a.at > seen).count();
+            let gone: Vec<(Spot, usize)> = self.alerts[..drop].iter().filter(|a| a.at > seen).map(|a| (a.spot, a.circle)).collect();
+            self.unseen_let_go += gone.len();
+            for (spot, circle) in gone {
+                if self.unseen_gone.len() < UNSEEN_GONE {
+                    let key = self.alert_key(spot, circle);
+                    self.unseen_gone.insert(key);
+                }
+            }
             self.alerts.drain(..drop);
             // Its pictures' alerts (and maybe unseen) changed (E10c).
             self.dirty = true;

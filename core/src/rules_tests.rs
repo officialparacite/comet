@@ -1073,8 +1073,20 @@ fn basht_8_unseen_counts_the_alerts_the_cap_let_go() {
     }
     s.e.maintain(3_000 * NS_PER_MS);
     assert_eq!(s.pic(3_000)["unseen"], 218);
-    s.e.seen(0, 3_500 * NS_PER_MS);
-    assert_eq!(s.pic(3_600)["unseen"], 0);
+    // (SHOW-E5, the review of SHOW-E4, its finding 7) The first file, its
+    // alert let go, read again by the same cat: its new alert
+    // shows, and `unseen` still counts it once (219 before: 218 files).
+    s.open(3_200, &cat, "/Users/o/.ssh/k0", false);
+    let p = s.pic(3_300);
+    assert_eq!(p["unseen"], 218, "{}", p["alerts"].as_array().map_or(0, Vec::len));
+    assert!(p["alerts"].as_array().unwrap().iter().any(|a| a.to_string().contains("k0\"")), "k0's new alert shows");
+    s.e.maintain(4_000 * NS_PER_MS);
+    assert_eq!(s.pic(4_000)["unseen"], 218, "let go again, counted once");
+    s.e.seen(0, 4_500 * NS_PER_MS);
+    assert_eq!(s.pic(4_600)["unseen"], 0);
+    assert!(s.e.watched[0].unseen_gone.is_empty(), "the owner looked: nothing let go is unseen");
+    s.open(5_000, &cat, "/Users/o/.ssh/k1", false);
+    assert_eq!(s.pic(5_100)["unseen"], 1, "after the owner looked, a new alert counts");
 }
 
 #[test]

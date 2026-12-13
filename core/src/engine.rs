@@ -630,6 +630,7 @@ impl Engine {
         if let Some(w) = self.watched_mut(space) {
             w.seen = at;
             w.unseen_let_go = 0;
+            w.unseen_gone.clear();
             w.changed();
         }
     }
