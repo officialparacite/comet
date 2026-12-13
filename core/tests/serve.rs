@@ -140,6 +140,7 @@ esac
 
     fn command(&self, args: &[&str]) -> Command {
         let mut c = Command::new(BIN);
+        c.env("COMET_WATCHER", "eslogger");
         c.args(args)
             .env("HOME", self.root.join("home"))
             .env("TMPDIR", self.root.join("tmp"))
@@ -280,6 +281,9 @@ fn circle<'a>(pic: &'a Value, name: &str) -> Option<&'a Value> {
 #[test]
 fn serve_answers_next_with_live_pictures() {
     let mut f = Fake::new("serve-live");
+    // The Mac's rule for want files a dead serve left, as it was: plain
+    // files only (a link stays; Linux's watcher removes links too).
+    std::os::unix::fs::symlink(f.root.join("nowhere"), f.run.join("user/want-stat")).unwrap();
     f.start();
     // The first call: the space's folder listed, no file touched yet.
     let p = f.next(&["--wait", "5"]);
@@ -295,6 +299,10 @@ fn serve_answers_next_with_live_pictures() {
     let want = f.run.join("user/want");
     wait_for("the want file", Duration::from_secs(3), || want.exists());
     assert!(!f.run.join("user/want-close").exists(), "exact changes are off");
+    assert!(std::fs::symlink_metadata(f.run.join("user/want-stat")).is_ok_and(|m| m.file_type().is_symlink()), "the Mac leaves a link");
+    // The Mac's status as it was: no Linux keys.
+    let st = f.status();
+    assert!(st["kinds"].as_array().unwrap().iter().all(|k| k.get("wide").is_none() && k.get("lines").is_none()), "{st}");
     // cat, in Kiro's terminal, reads a.rs: the next picture shows it.
     let lines = f.program(SHELL, f.shell_start, 4300, "/bin/cat", &[("src/a.rs", false)]);
     let seq = p["seq"].as_u64().unwrap().to_string();
@@ -527,6 +535,7 @@ fn the_settings_answer_carries_the_show_switches() {
     for k in KEYS {
         let why = &s["show_why"][k];
         assert!(s["show_why"].as_object().unwrap().contains_key(k), "{k}");
+        // Only others can't act, on Linux (its wide mode not checked on a real install yet).
         match (k, linux) {
             ("others", true) => assert!(why.as_str().is_some_and(|w| w.contains("wide mode")), "{why}"),
             _ => assert!(why.is_null(), "{k}: {why}"),
@@ -1186,6 +1195,8 @@ fn settings_are_never_written_in_the_current_folder() {
     let run = |vars: &[(&str, &Path)]| {
         let mut c = Command::new(BIN);
         c.args(["settings", "rank", "recent"]).current_dir(&here).env_clear().stdin(Stdio::null());
+        // After env_clear, which would drop it: the Mac's watcher on either system.
+        c.env("COMET_WATCHER", "eslogger");
         for (k, v) in vars {
             c.env(k, v);
         }

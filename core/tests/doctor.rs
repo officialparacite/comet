@@ -143,6 +143,11 @@ fn doctor_reads_what_launchd_loaded() {
     assert_eq!((ev["ok"].as_bool(), ev["skipped"].as_bool()), (Some(false), Some(true)), "{ev}");
     assert!(ev["say"].as_str().unwrap().starts_with("skipped (--quick)"), "{ev}");
     assert!(get(&q, "watcher's jobs").get("skipped").is_none(), "only what's skipped says so");
+    // The system's own doctor (no `$COMET_WATCHER`) is the Mac's alone (the
+    // round 2c merge; tests/doctor_linux.rs: Linux's alone there).
+    let own = doctor(&m, &["--quick"], &[("COMET_WATCHER", "")]);
+    let names_of = |d: &Value| d["checks"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    assert_eq!(names_of(&own), names_of(&q), "{own}");
 }
 
 #[test]

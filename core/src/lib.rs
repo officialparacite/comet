@@ -3,9 +3,11 @@
 //!
 //! Phase 1 runs it on recordings (`replay`); phase 2 adds live input and the
 //! socket on top of the same engine.
+pub mod bt;
 pub mod changes;
 pub mod engine;
 pub mod doctor;
+pub mod doctor_linux;
 pub mod err;
 pub mod folders;
 pub mod event;

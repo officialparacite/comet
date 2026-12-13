@@ -45,6 +45,13 @@ pub struct Batch {
     /// (no path in it: parse errors name only what's wrong).
     pub bad: u32,
     pub complaint: Option<(Code, String)>,
+    /// Linux (bt.rs): what the reader counted in these lines, and the last
+    /// run's header among them.
+    pub bt: Option<crate::bt::Counts>,
+    pub header: Option<crate::bt::Header>,
+    /// Linux: the number of the read end that read them (serve's `Pipe.gen`;
+    /// 0 for the Mac's).
+    pub gen: u64,
 }
 
 /// A line that grew this long without ending is dropped.
@@ -147,13 +154,160 @@ pub fn read_pipe(pipe: usize, path: &Path, jobs: SyncSender<Job>) -> std::io::Re
     Ok(())
 }
 
+/// A Linux watcher's pipe (CONTRACT.md §5), read on a thread of its own
+/// until `stop` is set: then its read end closes, which is what stops the
+/// watcher (bpftrace's next write gets SIGPIPE). Opened to read and write,
+/// without waiting: so a run that ends is no end of the pipe and nothing
+/// spins on its hang-up (a dead watcher shows as missing heartbeats), and a
+/// launcher waiting in its open() wakes. A plain file in a pipe's place is
+/// refused. Its lines are read by lengths (bt.rs) here, as they come: each
+/// batch goes to `out` parsed, carrying `gen` (the read end's number), made
+/// into the engine's message by `wrap`
+/// (waiting while `out` is full, so the pipe fills and bpftrace waits; once
+/// `stop` is set, the batch is dropped instead and the thread ends).
+pub fn read_bt<M: Send + 'static>(
+    pipe: usize,
+    gen: u64,
+    path: &Path,
+    out: SyncSender<M>,
+    wrap: fn(Batch) -> M,
+    shared: Arc<crate::bt::Shared>,
+    stop: Arc<std::sync::atomic::AtomicBool>,
+) -> std::io::Result<()> {
+    use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
+    use std::os::unix::io::AsRawFd;
+    use std::sync::atomic::Ordering;
+    use std::sync::mpsc::TrySendError;
+    let meta = std::fs::symlink_metadata(path)?;
+    if !meta.file_type().is_fifo() {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "not a pipe"));
+    }
+    let nonblock = if cfg!(target_os = "macos") { 0x0004 } else { 0o4000 };
+    let mut f = std::fs::OpenOptions::new().read(true).write(true).custom_flags(nonblock).open(path)?;
+    if !f.metadata()?.file_type().is_fifo() {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "not a pipe"));
+    }
+    grow_pipe(f.as_raw_fd());
+    std::thread::Builder::new().name(format!("comet-bt-{pipe}")).spawn(move || {
+        let mut reader = crate::bt::Reader::new(shared, true);
+        let mut buf = vec![0u8; READ];
+        let mut n = 0u64;
+        while !stop.load(Ordering::SeqCst) {
+            if !readable(f.as_raw_fd(), 100) {
+                continue;
+            }
+            match f.read(&mut buf) {
+                Ok(0) => std::thread::sleep(std::time::Duration::from_millis(50)),
+                Ok(k) => {
+                    // The clocks as this read finds them: each event's time
+                    // on the lag's clock comes from them (bt.rs `Read`).
+                    let at = crate::bt::Read::now();
+                    let before = reader.counts.clone();
+                    let mut events = Vec::new();
+                    reader.feed_read(&buf[..k], &at, &mut events);
+                    let counts = reader.counts.since(&before);
+                    if events.is_empty() && counts == crate::bt::Counts::default() {
+                        continue;
+                    }
+                    let complaint = reader.complaint.take().map(|c| (Code::BadEvents, c));
+                    let header = if counts.runs > 0 { reader.header.clone() } else { None };
+                    // What the engine counts done of it (each event and bad
+                    // line): read once it's handed on (`count_read`), never
+                    // for a batch dropped at a stop.
+                    let done = events.len() as u64 + counts.bad;
+                    let b = Batch {
+                        pipe,
+                        n,
+                        arrived: at.wall,
+                        arrived_mono: at.mono,
+                        lines: counts.lines as u32,
+                        events,
+                        bad: counts.bad as u32,
+                        complaint,
+                        bt: Some(counts),
+                        header,
+                        gen,
+                    };
+                    // Waits while `out` is full, but never once told to stop:
+                    // the batch is dropped and the read end closes, so a run
+                    // ended by its close never keeps a reader.
+                    let mut m = wrap(b);
+                    loop {
+                        match out.try_send(m) {
+                            Ok(()) => {
+                                count_read(done);
+                                break;
+                            }
+                            Err(TrySendError::Disconnected(_)) => return,
+                            Err(TrySendError::Full(back)) => {
+                                if stop.load(Ordering::SeqCst) {
+                                    return;
+                                }
+                                m = back;
+                                std::thread::sleep(std::time::Duration::from_millis(10));
+                            }
+                        }
+                    }
+                    n += 1;
+                }
+                Err(e) if matches!(e.kind(), std::io::ErrorKind::Interrupted | std::io::ErrorKind::WouldBlock) => {}
+                Err(_) => std::thread::sleep(std::time::Duration::from_secs(1)),
+            }
+        }
+        // Dropping `f` here closes the read end: the watcher ends at its next write.
+    })?;
+    Ok(())
+}
+
+/// Waits up to `ms` for `fd` to have something to read.
+fn readable(fd: i32, ms: i32) -> bool {
+    #[repr(C)]
+    struct PollFd {
+        fd: i32,
+        events: i16,
+        revents: i16,
+    }
+    #[cfg(target_os = "linux")]
+    type Nfds = std::ffi::c_ulong;
+    #[cfg(not(target_os = "linux"))]
+    type Nfds = std::ffi::c_uint;
+    extern "C" {
+        fn poll(fds: *mut PollFd, nfds: Nfds, timeout: i32) -> i32;
+    }
+    const POLLIN: i16 = 1;
+    let mut p = PollFd { fd, events: POLLIN, revents: 0 };
+    // SAFETY: poll reads and writes only the one struct it's given.
+    let r = unsafe { poll(&mut p, 1, ms) };
+    r > 0 && p.revents & POLLIN != 0
+}
+
+/// A pipe as big as the system lets the owner make it (Linux's 64 KB
+/// grows to `/proc/sys/fs/pipe-max-size`, 1 MB by default): bursts wait
+/// there rather than in bpftrace.
+fn grow_pipe(fd: i32) {
+    #[cfg(target_os = "linux")]
+    {
+        extern "C" {
+            fn fcntl(fd: i32, cmd: i32, ...) -> i32;
+        }
+        const F_SETPIPE_SZ: i32 = 1031;
+        let max = std::fs::read_to_string("/proc/sys/fs/pipe-max-size").ok().and_then(|t| t.trim().parse::<i32>().ok()).unwrap_or(1 << 20);
+        // SAFETY: fcntl on a pipe this process opened; a refusal changes nothing.
+        unsafe {
+            fcntl(fd, F_SETPIPE_SZ, max.min(1 << 20));
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = fd;
+}
+
 /// Parses one job's lines. Each event's time on the lag's clock
 /// (Event::mono) is eslogger's own (`mach_time`), else its `time` as the
 /// read found the wall clock and that one apart (right for a line read after
 /// a sleep or a clock set, not for one that waited in the watcher's queue
 /// across it); never later than the read.
 pub fn parse(job: Job) -> Batch {
-    let mut b = Batch { pipe: job.pipe, n: job.n, arrived: job.arrived, arrived_mono: job.arrived_mono, lines: 0, events: Vec::new(), bad: 0, complaint: None };
+    let mut b = Batch { pipe: job.pipe, n: job.n, arrived: job.arrived, arrived_mono: job.arrived_mono, lines: 0, events: Vec::new(), bad: 0, complaint: None, bt: None, header: None, gen: 0 };
     for line in job.bytes.split(|&c| c == b'\n').filter(|l| !l.is_empty()) {
         b.lines += 1;
         match event::parse(line) {
@@ -272,6 +426,78 @@ mod tests {
             }
         }
         assert!(full, "the pipe filled ({wrote} lines written)");
+        drop(rx);
+    }
+
+    #[test]
+    fn a_linux_pipe_is_read_by_lengths_and_closed_when_told() {
+        let d = crate::temp::TempDir::new("bt-pipe");
+        let p = d.path().join("events.pipe");
+        assert!(std::process::Command::new("/usr/bin/mkfifo").arg(&p).status().unwrap().success());
+        let (tx, rx) = sync_channel::<Batch>(JOBS);
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        read_bt(2, 1, &p, tx, |b| b, crate::bt::Shared::new(), stop.clone()).unwrap();
+        // A writer opens at once (the reader holds a reading end); a path with
+        // a newline in it comes whole although written in two pieces.
+        use std::io::Write;
+        let mut w = std::fs::OpenOptions::new().write(true).open(&p).unwrap();
+        let head = "# comet 1 kind=events uid=1000 wide=1 boot_ns=5000000000 wall=2026-12-13T01:37:40.000000+0000\n";
+        w.write_all(format!("{head}o 0 1 6000000000 7 4000000000 1 1000 1000 1000 2:sh 1 100644 6:/a\nb.t").as_bytes()).unwrap();
+        w.flush().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        w.write_all(b"\n").unwrap();
+        let mut got = Vec::new();
+        let mut header = None;
+        while got.is_empty() {
+            let b = rx.recv_timeout(std::time::Duration::from_secs(5)).expect("a batch");
+            assert_eq!(b.pipe, 2);
+            header = header.or(b.header);
+            got.extend(b.events);
+        }
+        assert_eq!(got[0].what, crate::event::What::Open { path: "/a\nb.t".into(), write: false, node: crate::event::Node::File });
+        assert!(header.unwrap().wide);
+        // Told to stop: the read end closes, and a writer that won't wait gets EPIPE (SIGPIPE, for bpftrace).
+        stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        drop(w);
+        use std::os::unix::fs::OpenOptionsExt;
+        let nonblock = if cfg!(target_os = "macos") { 0x0004 } else { 0o4000 };
+        let err = std::fs::OpenOptions::new().write(true).custom_flags(nonblock).open(&p).unwrap_err();
+        assert_eq!(err.raw_os_error(), Some(6), "ENXIO: no reader any more");
+        let plain = d.path().join("plain");
+        std::fs::write(&plain, "").unwrap();
+        assert!(read_bt(0, 1, &plain, sync_channel::<Batch>(1).0, |b| b, crate::bt::Shared::new(), stop).is_err());
+    }
+
+    #[test]
+    fn a_reader_held_back_by_a_full_engine_still_lets_go_when_told_to_stop() {
+        // serve's queue full (the engine behind): the reader waits to hand on
+        // its batch, and its read end stays open meanwhile. Told to stop, it
+        // drops the batch and closes, so the run it was reading ends.
+        let d = crate::temp::TempDir::new("bt-pipe-full");
+        let p = d.path().join("events.pipe");
+        assert!(std::process::Command::new("/usr/bin/mkfifo").arg(&p).status().unwrap().success());
+        let (tx, rx) = sync_channel::<Batch>(1);
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        read_bt(0, 1, &p, tx, |b| b, crate::bt::Shared::new(), stop.clone()).unwrap();
+        use std::io::Write;
+        let mut w = std::fs::OpenOptions::new().write(true).open(&p).unwrap();
+        let head = "# comet 1 kind=events uid=1000 wide=0 boot_ns=5000000000 wall=2026-12-13T01:37:40.000000+0000\n";
+        w.write_all(head.as_bytes()).unwrap();
+        // Three batches, one at a time: the queue holds one, the reader waits with the next.
+        for i in 1..=3 {
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            w.write_all(format!("e 0 {i} 6000000000 7 4000000000 1 1000 1000 1000 2:sh 0\n").as_bytes()).unwrap();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        drop(w);
+        use std::os::unix::fs::OpenOptionsExt;
+        let nonblock = if cfg!(target_os = "macos") { 0x0004 } else { 0o4000 };
+        let writer = || std::fs::OpenOptions::new().write(true).custom_flags(nonblock).open(&p);
+        assert!(writer().is_ok(), "waiting to hand on a batch, the read end is open");
+        stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert_eq!(writer().unwrap_err().raw_os_error(), Some(6), "ENXIO: told to stop, it let go while the queue was full");
         drop(rx);
     }
 
