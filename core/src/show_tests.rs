@@ -1642,12 +1642,16 @@ fn backups_an_upkeep_letting_a_renames_old_name_go_puts_back_what_was_kept_apart
     }
     s.at(5_000, logd.clone(), What::Rename { from: log.clone(), to: old.clone(), existed: false, node: Node::File });
     s.e.maintain(5_500 * NS_PER_MS);
+    // (ENG-2C5, the review of ENG-2C4, its issue 5) Two over OUT_CAP: the
+    // old name, crossed out with the rename's mark, goes first (crossed-out
+    // boxes before the live ones), then the oldest live box; the next oldest
+    // stays. (The pictures can't tell: their 4,000 cut the mark either way.)
+    let w = &s.e.watched[0];
+    assert!(!w.has_out_box("/Users/o/logs/app.log"), "the old name let go first");
+    assert!(!w.has_out_box("/Users/o/many/f0") && w.has_out_box("/Users/o/many/f1"), "then the oldest live box only");
     let p = s.pic(7_100);
-    // (ENG-2C5, the review of ENG-2C4, its issue 5) The old name, crossed
-    // out with the rename's mark, goes first (OUT_CAP's crossed-out boxes
-    // before the live ones), and with it the Away, whose kept-apart rows go
-    // back on their box.
-    assert!(outside_box(&p, "~/logs/app.log").is_none(), "the old name let go: {}", p["outside"]);
+    // The Away went with the old name: what it kept apart is back on its box.
+    assert!(outside_box(&p, "~/logs/app.log").is_none(), "{}", p["outside"]);
     let want = json!([["10@10/logd", "write", 2, 5_000], ["20@20/rm", "write", 1, 3_000, {"gone": 3_000}], ["20@20/cat", "read", 1, 1_010]]);
     assert_eq!(who_named(&p, "~/logs/app.log.1"), want);
     for name in ["cat", "rm"] {

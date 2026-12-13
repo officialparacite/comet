@@ -1199,6 +1199,12 @@ impl Watched {
         self.dirty
     }
 
+    /// (Tests) Does an outside box at `path` (absolute) have its slot still?
+    #[cfg(test)]
+    pub fn has_out_box(&self, path: &str) -> bool {
+        self.out_by_path.contains_key(path)
+    }
+
     /// (Tests) How many Aways are pending.
     #[cfg(test)]
     pub fn pending_aways(&self) -> usize {
