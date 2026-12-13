@@ -71,6 +71,14 @@ No old shape is kept for anything (nothing of this has shipped); every new field
   | curl's certificate password, after its first `:` | `--cert c.pem:pw`, `-E c.pem:pw`, `--cert=c.pem:pw`, `-Ec.pem:pw` | `--cert c.pem:***` |
   | A value in quotes, to its closing quote (libpq's conninfo, a script's flags) | `psql "dbname=x password='s3 cret'"`, `sh -c 'deploy --password="a b"'` | `password='***'`, `--password="***"` |
   | A flag's value that is itself `name=value` | `terraform apply -var=db_password=x` | `-var=db_password=***` |
+  | macOS's `security`, by its subcommand (part ENG-HIST6, the fourth review's finding 5): `-w` adding a password, `-p` unlocking or making a keychain or setting its password (`-o` the old one), `-P` an import's or export's passphrase, `-k` the keychain's password setting a partition list | `security add-generic-password -a me -s svc -w s`, `security unlock-keychain -p s k`, `security import c.p12 -P s`, `security set-key-partition-list -S apple: -s -k s k` | `-w ***`, `-p ***`, `-P ***`, `-k ***` |
+  | keytool's and jarsigner's passwords (`-storepass`, `-keypass`, `-srcstorepass`, `-deststorepass`, `-srckeypass`, `-destkeypass`, keytool's `-new`) | `keytool -genkey -storepass s -keypass t` | `-storepass *** -keypass ***` |
+  | HTTPie's and xh's `-a` (`--auth`, attached): after the first `:`; with no `:` (a bearer token, or a user it asks for) whole | `http -a user:s x.io`, `xh -a user:s`, `http -A bearer -a TOKEN` | `-a user:***`, `-a ***` |
+  | curl's `-E` and `-b` in a cluster of switches (`-kE`, `-kb`), the next word or attached | `curl -kE c.pem:pw`, `curl -kb sid=abc` | `-kE c.pem:***`, `-kb ***` |
+  | poetry's `publish -p`, mongosh's and mongo's `-p`, az's `login -p`, doctl's `-t`, RAR's attached `-pVALUE` | `poetry publish -u __token__ -p T`, `mongosh -u admin -p s`, `az login -u me -p s`, `doctl auth init -t T`, `unrar x -ps a.rar` | `-p ***`, `-t ***`, `-p***` |
+  | vault login's token: every word after `login` that isn't a flag and has no `=` | `vault login hvs.CAES…` | `login ***` |
+  | openssl's `-k`; its `-pass`, `-passin`, `-passout`: `pass:VALUE`'s value (`env:`, `file:`, `fd:`, `stdin` stay), anything else whole | `openssl enc -aes-256-cbc -k s`, `-passout pass:s`, `-passin s` | `-k ***`, `pass:***`, `-passin ***` |
+  | htpasswd `-b`'s password, its last word | `htpasswd -b .htpasswd user s`, `htpasswd -nbB user s` | `user ***` |
 
   A name is a secret's when its last part (cut at `-`, `_`, `.`, `:`, `/` and where a small letter meets a capital) is
   password, passwd, passphrase, pass, token, secret, apikey, signature, sig, credential(s), auth, pwd, cookie or
@@ -100,17 +108,29 @@ No old shape is kept for anything (nothing of this has shipped); every new field
   | curl's short flags with no `-u`, `-u` with a user alone; `--cert` with no password, `--cert-type`, `--cookie-jar` | `curl -sS -o out.txt`, `curl -ku admin`, `curl --cert c.pem --cert-type PEM --cookie-jar jar.txt` |
   | cargo without `login`, `login` as a crate's name; gh's other `--body`s; a config's other keys | `cargo build`, `cargo install login`, `gh pr create --body "Fixes it"`, `npm config set registry https://…`, `poetry config virtualenvs.in-project true` |
   | ssh-keygen's other flags; Secrets Manager's `--secret-id`; a flag's `name=value` of no secret's name; conninfo's other quoted values | `ssh-keygen -t ed25519 -C me@host`, `--secret-id prod/db`, `-var=region=eu-west-1`, `psql "dbname='my db'"` |
+  | curl's flags that take a value end a cluster: its value is theirs, a `u` in it no `-u` (part ENG-HIST6, the fourth review's finding 3) | `curl -omenu https://x.io/a`, `curl -sSLomenu …`, `curl -fsSLoupdate.sh …`, `curl -sSLH "Accept: …"`, `curl -kE c.pem` |
+  | Switches named like secrets (no value): wget's `--keep-session-cookies` and `--ask-password`, curl's `--junk-session-cookies`, npm's `--always-auth`; a config's yes or no (the fourth review's finding 4) | `wget --keep-session-cookies URL`, `npm install --always-auth left-pad`, `npm config set always-auth true` |
+  | security's other subcommands (`-w` a switch, `-p` a policy, `-k` a keychain); keytool's command words and its `-storepass:env`; HTTPie without `-a`; mongosh's `--port`; az, poetry and vault otherwise; openssl's `-kfile`, `env:` and `file:`; htpasswd without `-b`; doctl and unrar without a password | `security find-generic-password -s svc -w`, `security find-identity -v -p codesigning`, `keytool -storepasswd -keystore k.jks`, `keytool -list -storepass:env KS_PASS`, `poetry run pytest -p no:cacheprovider`, `vault login -method=oidc`, `openssl enc -kfile key.txt`, `-passout env:P12_PASS`, `htpasswd -c .htpasswd user` |
 
   Tests, one a line: secrets.rs's `each_shape_is_masked_and_says_what_was_there`, `the_second_reviews_shapes_are_masked`,
-  `the_third_reviews_shapes_are_masked`, `near_misses_stay`, `the_second_reviews_near_misses_stay`,
-  `the_third_reviews_near_misses_stay` and `a_percent_before_a_character_of_several_bytes_is_no_escape_and_never_panics`.
+  `the_third_reviews_shapes_are_masked`, `the_fourth_reviews_shapes_are_masked`, `near_misses_stay`,
+  `the_second_reviews_near_misses_stay`, `the_third_reviews_near_misses_stay`, `the_fourth_reviews_near_misses_stay` and
+  `a_percent_before_a_character_of_several_bytes_is_no_escape_and_never_panics`. A config's secret key whose value
+  can't be told from a secret stays masked (`npm config set auth-type legacy`: `auth` is one of its parts).
 
   Masking never ends serve (part ENG-HIST5, the third review's finding 1: `curl "…?q=5%€"` panicked serve's thread
   while its `%` escapes were read, and serve ended): a `%` is an escape only before two ASCII hex digits, read as bytes,
   and every masking entry point (pictures', `execs`' and History's command lines) runs guarded: a panic in it, whatever
-  its cause, masks the whole command line (every word `***`, its `argc` kept) and is never printed with its words (serve's
-  log says once a minute at most that masking failed). A property test runs 30,000 random command lines of any UTF-8
-  through every entry point (`masking_never_panics_on_any_utf8_through_any_entry_point`).
+  its cause, masks the whole command line (every word `***`, its `argc` kept) and is never printed with its words. A
+  property test runs 30,000 random command lines of any UTF-8 through every entry point
+  (`masking_never_panics_on_any_utf8_through_any_entry_point`). Part ENG-HIST6 (the fourth review's findings 1 and 2):
+  nothing in the panic hook can panic (its line goes out by the system's own write, its failure ignored: `eprintln!`
+  panicked on a full disk under serve.err, and a panic in a panic hook aborts the process), and a masking failure is
+  never lost from sight: counted since serve started with the newest one's place in the source (`file:line`, never its
+  message), in serve's status (`caught`, §3.6) and in `caught.json` beside the socket, which `doctor` says whether or
+  not serve runs; serve's log says each kind once a minute at most, with its place and its count
+  (src/caught.rs; tests `the_hook_says_a_masking_failure_with_its_place_once_a_minute`,
+  `a_masking_failure_while_stderr_fails_never_aborts`). serve's own log lines are written the same way.
 - **Program:** a circle, as the Inspector shows it and pictures name it (`4702@1765112538100/kiro/bash/rg`; with Every
   run its own comet on, `…/rg@3907@1765112540100`). A circle stands for one or more runs. A run belongs to the circles
   it stood for in this record (usually one; an exec or a late fork line moves it, a run's circle joins its name's: a
@@ -164,7 +184,9 @@ crash leaves the files for the next serve (finding 5).
   range (a record's in its answers, another's in its state file for its next record). Checked at most once a second.
   The files a hold keeps after their store let them go count toward the bound while they're on disk (part ENG-HIST5,
   the third review's finding 2), but for one the bound let go itself: it counted it once, when it went (counted again,
-  its hold would make the bound let one more go every second until the hold ended).
+  its hold would make the bound let one more go every second until the hold ended); and only while the file is still
+  there and the same one (part ENG-HIST6, the fourth review's finding 6: a 🧹 deletes the space's files whatever holds
+  them, and a queued job's hold kept their bytes counted, so the bound dropped other History for nothing).
 - **What a store says of itself** (`h-HASH.state`, 600, beside its segments; written whole, a new file renamed into its
   place): from when it's whole (`since`, and `kept_since` and `gaps` below), its last clear, what it dropped (ranges,
   256 at most: past that the oldest two are one, their counts summed), its segments then (each one's number, range and
@@ -233,9 +255,15 @@ Whole Mac: from `/` without the first `/`), and given back the same way. Every a
   (part ENG-HIST4, the second review's findings 2 and 6: every page walked every segment again, 91 pages of the burst
   took 210-220 s, each at its own moment): `next` is `c:ID:INDEX` (the parked answer and where the page after starts);
   a page of a parked answer needs no walk, no copy and no file, and carries the first page's `at`, `from`
-  and `to` (one moment: a file touched between pages is in none, as it's after `to`). At most 2 answers are parked
-  (about 256 MB at most, the least recently used going first), each 60 s after its last page, and a space's go at its
-  🧹, History off, a new length or its record let go. History's asks thread lets those past their time go every few
+  and `to` (one moment: a file touched between pages is in none, as it's after `to`). Answers are parked per caller
+  (part ENG-HIST6, the fourth review's finding 7: two hovers over big rows pushed out an agent's answer between its
+  pages, so its paging started over): an ask says who asks (`"caller":N`; the command line sends its parent process's
+  id, the program that ran it), and a caller's asks push out only its own answers, 2 at most (its least recently used
+  going); all callers' together are 16 and about 256 MB at most, and past them an answer nobody paged goes before one
+  someone pages, then one of the caller that keeps the most, then the least recently used (the newest stays). Each goes
+  60 s after its last page, and a space's go at its 🧹, History off, a new length or its record let go. (Per caller
+  rather than only "paged before unpaged": a pager's answer is unpaged until its second page, and two hovers in that
+  first gap still pushed it out; the CLI's parent names the caller with no change to any client.) History's asks thread lets those past their time go every few
   seconds, asks or none, and frees them there, never on serve's thread (part ENG-HIST5, the third review's finding 5);
   a walk whose caller left before its end is never parked (finding 4); a page is cut from its own hold on the answer, so
   an answer pushed out after serve took the page's ask still gives that page (finding 7). A cursor whose answer is no
@@ -349,8 +377,15 @@ end; with `--changes`, kind `changes` as changes-protocol.md says, its own serie
   findings 9 and 11), counted in `files_left` and `outside_left`, and merged into a file memory has too (its `who` counts
   its touches on disk as well). A part's job changes the part where it is, the slot giving it up meanwhile (the focus
   waits), so no job copies a part (the third review's finding 11), and History's parts thread takes a job that changes
-  a part a focus has (it grows or shrinks) before a part's first. A focus waits for its part (at most its `--wait` plus
-  10 s, then `io`, "still reading History's files");
+  a part a focus has (it grows or shrinks) before a part's first, and among new parts the newest first, the row under
+  the pointer (part ENG-HIST6, the fourth review's finding 8: oldest first, it waited behind every row the pointer had
+  left). A part that goes (the cap, idle, a 🧹, a new length, its record let go) cancels its job: one not yet run never
+  runs, one running stops at its next segment, and neither comes back. What a part that goes holds (its files, compact
+  rows, holds) is freed on History's drops thread, never on serve's (the fourth review's finding 9: about 20-30 ms a
+  part at the burst, 90 ms for four). A focus waits for its part (at most its `--wait` plus 10 s, then `io`, "still
+  reading History's files"); a part's job that fails (a bug the parts thread catches and counts: the fourth review's
+  finding 10) lets its slot go, and its focus answers `io` ("History failed to read its files for this focus") for 10 s,
+  then its part is made anew;
 - `since`, `kept_since`, `gaps`, `dropped`, `dropped_from` and `dropped_to`, as an ask's (finding 10);
 - `procs`: the focused circles, their kids' (with `--kids`) and the circles above them (so every `parent` is listed),
   as the whole picture has them; `alerts`, `unseen` and the counts as the whole picture's (`lib_left`, as above, only
@@ -362,7 +397,13 @@ takes no `--unfold` (`bad_args`), `--kids` needs a `--focus`.
 `status` carries `"history":[{"space":ID,"keep_s":300,"touches":N,"on_disk":N,"files":N,"paths":N,"runs":N,
 "bytes":N,"dropped":N,"why":null}]`, one a record: touches in memory and on disk, its segment files, paths and runs
 kept, about how many bytes it takes, what a full disk dropped and why the last file couldn't be written (no path);
-and `"open_files":N`, serve's soft limit on open files (raised at its start from launchd's 256 to 4,096 within the
+`"caught":{"masking":{"n":N,"at":"src/…:LINE"|null},"history_asks":{…},"history_parts":{…},"history_drops":{…}}`,
+the bugs caught since serve started (a panic in masking a command line, in an ask or a page on History's asks thread,
+in a focus's part on its parts thread, in a free on its drops thread: each caught where it happens, and the work goes
+on), with the newest one's place in the source and never its words (part ENG-HIST6, the fourth review's findings 2 and
+10); serve keeps them in `caught.json` beside the socket as they change (a new serve's start removes the last one's),
+and `comet-core doctor` says them in a line of their own when there are any, from status while serve runs, else from
+that file; and `"open_files":N`, serve's soft limit on open files (raised at its start from launchd's 256 to 4,096 within the
 hard limit, part ENG-HIST4); `"history_asks":{"parked":N,"parked_bytes":N,"waiting":N,"copies":N}`, the answers parked
 for their next pages (about their bytes), the asks waiting for History's asks thread, and the copies made for it (a busy
 ask makes none); and `"history_parts":[{"space":ID,"files":N,"compact":N,"bytes":N,"segments":N,"job":B}]`, the foci's
@@ -385,7 +426,9 @@ touches in memory in its own range and the paths and runs they name, and a hold 
 thread opens each as it reads it, one at a time, so serve opens a few dozen files at most whatever History holds, and
 raises its own limit on open files from launchd's 256 to 4,096 within the hard limit as it starts); a page of a parked
 answer copies nothing, and serve's thread frees no parked answer and waits on no cut (part ENG-HIST5: History's asks
-thread cuts each page from its own hold, and lets the answers past their time go every few seconds). On History's asks thread, the walk and the answer (parked if it has more pages). A focus while
+thread cuts each page from its own hold, and lets the answers past their time go every few seconds). On History's asks thread, the walk and the answer (parked if it has more pages); each ask runs guarded (part ENG-HIST6: a panic in one
+answers it `io`, is counted, and the thread goes on; before, it ended the thread and every later ask was "busy"). A
+focus's part that goes is freed on History's drops thread (part ENG-HIST6), never on serve's. A focus while
 it's asked: a walk of memory and its entries per seq; on History's parts thread (each job changing the part where it is,
 never a copy of it: part ENG-HIST5), its part made once, then each segment
 spilled since added and each gone taken away, one read each.
