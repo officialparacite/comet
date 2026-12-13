@@ -516,8 +516,8 @@ pub fn open_regular(p: &Path) -> std::io::Result<Option<(std::fs::File, std::fs:
 /// open_regular's open: a pipe or a device swapped in after the look could
 /// still be what's opened, so the open doesn't wait (O_NONBLOCK), a terminal
 /// doesn't become the caller's controlling terminal (O_NOCTTY), and what was
-/// opened is looked at again.
-fn open_checked(p: &Path) -> std::io::Result<Option<(std::fs::File, std::fs::Metadata)>> {
+/// opened is looked at again. (folders.rs looks first through its memo.)
+pub fn open_checked(p: &Path) -> std::io::Result<Option<(std::fs::File, std::fs::Metadata)>> {
     use std::os::unix::fs::OpenOptionsExt;
     let f = std::fs::OpenOptions::new().read(true).custom_flags(O_NONBLOCK | O_NOCTTY).open(p)?;
     let m = f.metadata()?;

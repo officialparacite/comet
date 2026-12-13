@@ -683,17 +683,88 @@ fn a_spaces_folder_follows_its_checkout_once_the_events_show_git_writing_it() {
         std::thread::sleep(Duration::from_millis(50));
     }
     wait_for("the want file", Duration::from_secs(3), || f.run.join("user/want").exists());
+    // (SHOW-E7) Asked all along, as a monitor asks, so the space stays open
+    // and its watcher wanted (one stopped and started again is a loss: a
+    // look). The watcher starting is a loss too (what changed before it
+    // isn't known): a look LOSS_WAIT (5 s) after the first, before the repo.
+    let keep = |f: &Fake, ms: u64, why: &str| {
+        let t = Instant::now();
+        while t.elapsed() < Duration::from_millis(ms) {
+            assert_eq!(folder(f), at_src, "{why}");
+        }
+    };
+    keep(&f, 6_500, "no repo yet");
     for d in [".git/objects", ".git/refs/heads"] {
         std::fs::create_dir_all(f.proj.join(d)).unwrap();
     }
     std::fs::write(f.proj.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
     std::fs::write(f.proj.join(".git/refs/heads/main"), format!("{}\n", "a".repeat(40))).unwrap();
-    std::thread::sleep(Duration::from_millis(2_500));
-    assert_eq!(folder(&f), at_src, "no event of the repo: not looked up again");
+    keep(&f, 2_500, "no event of the repo: not looked up again");
     let dot = f.proj.join(".git").display().to_string();
     let l = line(f.seq(), 4600, SHELL, f.shell_start + 10, "/usr/bin/git", json!({"create": {"destination_type": 0, "destination": {"existing_file": {"path": dot, "stat": {"st_mode": 16877}}}}}));
     f.watcher("events.pipe", &[l]);
     wait_for("the space at proj", Duration::from_secs(8), || folder(&f) == at_proj);
+    assert!(f.stop().success());
+}
+
+#[test]
+fn a_spaces_folder_follows_its_checkout_after_the_stream_lost_events() {
+    // (SHOW-E7, the review of SHOW-E6, its finding 5: the lead's rule for
+    // design item 22) A repo made at proj with no event of it, while the
+    // watcher reads and loses nothing: no look (10 minutes apart). Then the
+    // watcher's numbers skip 8 (the kernel's queue dropped them): looked up
+    // again within 5 s of the last look, and the space's folder is proj.
+    // Then proj/.git goes with no event, and the watcher's numbers begin
+    // again (it restarted): looked up again, the folder proj/src again.
+    let mut f = Fake::new("serve-tops-lost");
+    let src = f.proj.join("src");
+    let created = f.shell_start - 1_000;
+    let snap = json!({"channel": null, "seq": 0, "terminals": [
+        {"address": "t1", "pid": SHELL, "labels": {"herdr.space": "sp1", "herdr.tab": "tb1"}, "created_ms": created, "state": "live", "screen": "s1", "cwd": src.display().to_string()}]});
+    std::fs::write(f.herdr.join("snapshot.json"), format!("{snap}\n")).unwrap();
+    // (No watcher reading looks every second here: the rule that reading
+    // makes it 10 minutes is what this sees.)
+    f.start_with(&[("COMET_FOLDER_HOLD_MS", "200"), ("COMET_LOOK_AGAIN_MS", "1000")]);
+    let folder = |f: &Fake| f.next(&["--wait", "1"])["space"]["folder"].as_str().unwrap_or_default().to_string();
+    let (at_src, at_proj) = (src.display().to_string(), f.proj.display().to_string());
+    wait_for("the space at proj/src", Duration::from_secs(10), || folder(&f) == at_src);
+    wait_for("the want file", Duration::from_secs(3), || f.run.join("user/want").exists());
+    let exit = |f: &mut Fake, seq: u64| line(seq, 4700 + seq as i32, SHELL, f.shell_start + 20, "/bin/ls", json!({"exit": {"stat": 0}}));
+    // (Asked all along, as a monitor asks: the space stays open and its
+    // watcher wanted, so the only losses are the ones sent here.)
+    let keep = |f: &Fake, ms: u64, why: &str| {
+        let t = Instant::now();
+        while t.elapsed() < Duration::from_millis(ms) {
+            assert_eq!(folder(f), at_src, "{why}");
+        }
+    };
+    let n = f.seq();
+    let l = exit(&mut f, n);
+    f.watcher("events.pipe", &[l]);
+    // (The watcher's start was a loss: its look 5 s after the first.)
+    keep(&f, 6_500, "no repo yet");
+    // A line since it started (so a watcher reads, whenever its start was seen).
+    let n = f.seq();
+    let l = exit(&mut f, n);
+    f.watcher("events.pipe", &[l]);
+    keep(&f, 1_500, "no repo yet");
+    for d in [".git/objects", ".git/refs/heads"] {
+        std::fs::create_dir_all(f.proj.join(d)).unwrap();
+    }
+    std::fs::write(f.proj.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    std::fs::write(f.proj.join(".git/refs/heads/main"), format!("{}\n", "a".repeat(40))).unwrap();
+    keep(&f, 3_000, "a watcher reading, nothing lost: no look (10 minutes apart)");
+    for _ in 0..8 {
+        f.seq();
+    }
+    let n = f.seq();
+    let l = exit(&mut f, n);
+    f.watcher("events.pipe", &[l]);
+    wait_for("the space at proj (lines lost)", Duration::from_secs(8), || folder(&f) == at_proj);
+    std::fs::remove_dir_all(f.proj.join(".git")).unwrap();
+    let l = exit(&mut f, 1);
+    f.watcher("events.pipe", &[l]);
+    wait_for("the space at proj/src (the watcher began again)", Duration::from_secs(10), || folder(&f) == at_src);
     assert!(f.stop().success());
 }
 

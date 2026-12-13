@@ -95,9 +95,18 @@ open at once).
   (folders.rs, off the engine's thread): looked up again only when the events it takes show git
   changing a file that look asked (HEAD, the branch's ref, packed-refs, commondir, a `.git` on the
   way up: made, written, renamed or deleted; a read or a stat, comet-core's own among them, is no
-  change), and at the latest 30 s after its last look in case an event was missed, never at each
-  read of Herdr's spaces (SHOW-E6, the lead's call on design item 22); each look asks a file's
-  metadata once, 2 in a plain checkout and 4 in a linked worktree. A space is watched while its monitor calls `next` (25 s without a call: closed), while it's
+  change) or renaming or deleting a folder above one (the main checkout moved under a worktree),
+  never at each read of Herdr's spaces (SHOW-E6, the lead's call on design item 22, its exact rule
+  after the review of SHOW-E6, SHOW-E7): at once after the stream may have lost an event (a gap
+  in a watcher's numbers, its numbers begun again, a want file taken away, the events watcher
+  starting), but no sooner than 5 s after the last look; 30 s after the last look while no events
+  watcher reads (not wanted, or no line since it started, as eslogger without Full Disk Access);
+  10 minutes after it while one reads and has lost nothing (another account's git on Linux, a
+  network file system). A look asks git's files by their real paths, as the watchers name them (a
+  worktree's `commondir` `../..`, a submodule's relative `gitdir:` and a `.git` link followed: the
+  review's finding 4), and a path changed while its look was out has it looked up again. Each look
+  asks a file's metadata once (every metadata call in folders.rs goes through one counted
+  function), 2 in a plain checkout and 4 in a linked worktree, a file read again included. A space is watched while its monitor calls `next` (25 s without a call: closed), while it's
   open by `open` (until `close`), or while
   it's watched all the time; then serve opens the pipe, makes the want file, renews it every 20 s
   by the wall clock (made again at once when comet.stop took it away, as after a sleep: that time
@@ -172,7 +181,8 @@ open at once).
   "listing"|"done"|"cut"|"failed", "nodes": N, "counted": N, "why": TEXT|null}` (null when it
   isn't watched; `listing` with a why while its folder is still being looked for), and a listing
   cut or failed is logged once, by the space's name.
-- **A file's `who` rows** (`[circle, did, touches, last, kinds]`, the newest first, 5 at most):
+- **A file's `who` rows** (`[circle, did, touches, last, kinds]`, or `[circle, did, touches, last]`,
+  the newest first, 5 at most):
   one row a program (circle) that touched the file: `did` the most it did (read < write < new; a
   delete counts as a write), `touches` how many times (one program's touches of one file within
   a second are one), `last` its newest touch, and `kinds` (part SHOW-E6, for the monitor's kind
@@ -180,7 +190,11 @@ open at once).
   is kept, only the kinds it did, by the picture's own words, a delete its own kind as `places`
   name it: `{"read":1796784320479,"write":1796784321802,"gone":1796784323005}`. So a file Kiro
   read and then edited has one Kiro row, `write`, with both times. `did` is the most of the
-  kinds and `last` the newest of their times. The times go with the row: a rename brings them
+  kinds and `last` the newest of their times. A row that did one kind only, its `did`, at its
+  `last`, leaves `kinds` out (four elements: the lead's amendment of Dec 13 2026, from the review
+  of SHOW-E6, as 78% of the rows sent only repeated `did` and `last`); one that only deleted the
+  file (`did` "write", kind `gone`) always sends it. Readers take a row of four as one kind,
+  `did`, at `last`. The times go with the row: a rename brings them
   with the history (onto a file that was there nothing was made new, so a `new` time is a
   `write` time, as `did` is capped), and so does a save through a backup on its way home (the
   file made again is written, not new; with Backups in saves on, the backup's own rows say
@@ -191,7 +205,11 @@ open at once).
   the 5 newest circles, or Other accounts' programs turned off) takes them with it, and a program
   touching the file again starts a row with that touch's alone. With exact changes on, an opening
   to write is a read (as `did` says) until its close says the file changed, and then a write at
-  the opening's time, no read. A row whose kinds changed is a changed entry in a changes answer
+  the opening's time, no read; only a row's newest opening waits for its close, an older one that
+  changed nothing staying a read (two runs of one program, or one process opening the file
+  twice: the review of SHOW-E6, its finding 1), and a close that comes after its program's exit
+  (its pipe behind the exit's) still finds the opening, kept for the 2 s the engine waits for
+  closes (its finding 2). A row whose kinds changed is a changed entry in a changes answer
   (its `v` moves).
 - **Settings › Show** (part SHOW-E, Dec 12 2026; the owner: "We can't lie to users. We can have sane
   defaults but should not hide things from user"): six switches, each off at first (off is the

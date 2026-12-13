@@ -147,12 +147,16 @@ impl Merger {
 
 /// One watcher's `global_seq_num`s, in the order its lines came: a jump of
 /// more than one is that many events dropped (the kernel's queue filled up
-/// while comet-core fell behind). A number lower than the last one is a new
-/// eslogger starting over, which drops nothing.
+/// while comet-core fell behind). A number no higher than the last one is a
+/// new eslogger starting over: it counts no drop, but what happened while
+/// none ran isn't known (`restarts`: serve looks git's files up again).
 #[derive(Debug, Default, Clone)]
 pub struct Gaps {
     last: Option<u64>,
     pub missed: u64,
+    /// Times the numbers began again (a watcher restarted: what it missed
+    /// meanwhile isn't in `missed`).
+    pub restarts: u64,
 }
 
 impl Gaps {
@@ -163,6 +167,8 @@ impl Gaps {
         if let Some(last) = self.last {
             if seq > last + 1 {
                 self.missed += seq - last - 1;
+            } else if seq <= last {
+                self.restarts += 1;
             }
         }
         self.last = Some(seq);
@@ -306,8 +312,11 @@ mod tests {
             g.see(s);
         }
         assert_eq!(g.missed, 2 + 3);
+        assert_eq!(g.restarts, 0);
         g.see(3); // eslogger started over
         g.see(4);
         assert_eq!(g.missed, 5);
+        // (SHOW-E7) Counted as begun again: serve looks git's files up again.
+        assert_eq!(g.restarts, 1);
     }
 }

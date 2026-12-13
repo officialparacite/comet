@@ -15,7 +15,8 @@
 //! (`checkout_top`), looked up here too, off the engine's thread, by `top`.
 //!
 //! Tests make one folder's lookup slow (macOS asking): `$COMET_SLOW_FOLDER`
-//! names it, `$COMET_SLOW_FOLDER_MS` says how long.
+//! names it, `$COMET_SLOW_FOLDER_MS` says how long; `$COMET_LOOK_AGAIN_MS`
+//! makes LOOK_AGAIN shorter (serve's tests of the look rule).
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read};
 use std::os::unix::fs::MetadataExt;
@@ -103,14 +104,7 @@ fn git_meta(path: &Path, follow: bool) -> Option<std::fs::Metadata> {
     if let Some(m) = LOOK.with(|l| l.borrow().as_ref().and_then(|l| l.get(&key).cloned())) {
         return m;
     }
-    let m = match follow {
-        true => std::fs::metadata(path).ok(),
-        false => std::fs::symlink_metadata(path).ok(),
-    };
-    #[cfg(test)]
-    if m.as_ref().is_some_and(|m| m.is_file()) {
-        STATTED.with(|n| n.set(n.get() + 1));
-    }
+    let m = stat(path, follow);
     LOOK.with(|l| {
         if let Some(l) = l.borrow_mut().as_mut() {
             if !follow && m.as_ref().is_some_and(|m| !m.file_type().is_symlink()) {
@@ -120,6 +114,63 @@ fn git_meta(path: &Path, follow: bool) -> Option<std::fs::Metadata> {
         }
     });
     m
+}
+
+/// A path's metadata asked of the system (`follow`: through a link): the
+/// one place this module asks any (each a read of comet-core's, of a file,
+/// with the file-details kind on), so the tests count them all (the review
+/// of SHOW-E6, its finding 8: those that passed by the memo couldn't be
+/// counted).
+fn stat(path: &Path, follow: bool) -> Option<std::fs::Metadata> {
+    let m = match follow {
+        true => std::fs::metadata(path).ok(),
+        false => std::fs::symlink_metadata(path).ok(),
+    };
+    #[cfg(test)]
+    {
+        STATS.with(|n| n.set(n.get() + 1));
+        if m.as_ref().is_some_and(|m| m.is_file()) {
+            STATTED.with(|n| n.set(n.get() + 1));
+        }
+    }
+    m
+}
+
+/// A path as events name it (eslogger and the kernel give real paths): its
+/// links followed and its `..` gone (a linked worktree's `commondir` is
+/// `../..`, a submodule's `gitdir:` relative: asked as written, git's files
+/// there never matched an event: the review of SHOW-E6, its finding 4).
+/// What isn't there yet keeps its name after its real folder. Folders only
+/// are looked up (no file's metadata: `stat` counts those).
+fn real_path(path: &Path) -> PathBuf {
+    #[cfg(test)]
+    CANON.with(|n| n.set(n.get() + 1));
+    if let Ok(p) = std::fs::canonicalize(path) {
+        return p;
+    }
+    // The nearest folder up that's there, then the rest by name.
+    let mut parts: Vec<std::path::Component> = path.components().collect();
+    let mut rest = Vec::new();
+    while let Some(last) = parts.pop() {
+        rest.push(last);
+        let up: PathBuf = parts.iter().collect();
+        if up.as_os_str().is_empty() {
+            break;
+        }
+        if let Ok(mut real) = std::fs::canonicalize(&up) {
+            for c in rest.into_iter().rev() {
+                match c {
+                    std::path::Component::ParentDir => {
+                        real.pop();
+                    }
+                    std::path::Component::Normal(n) => real.push(n),
+                    _ => {}
+                }
+            }
+            return real;
+        }
+    }
+    path.to_path_buf()
 }
 
 /// `checkout_top`, with whose files count as the owner's (`mine`) given,
@@ -143,17 +194,28 @@ fn top_where(folder: &Path, home: &Path, mine: &dyn Fn(&Path) -> bool) -> PathBu
         // file (a linked worktree's was asked three times: the review of
         // SHOW-E5, its finding 4).
         let own = git_meta(&dot, false);
+        let link = own.as_ref().is_some_and(|m| m.file_type().is_symlink());
         let followed = match own {
-            Some(m) if m.file_type().is_symlink() => git_meta(&dot, true).ok_or(()),
+            Some(_) if link => git_meta(&dot, true).ok_or(()),
             Some(m) => Ok(m),
             None => Err(()),
         };
+        // The git folder by its real path, as events name its files (a
+        // `.git` link's target, a `.git` file's `gitdir:`: the review of
+        // SHOW-E6, its finding 4), and whether a `.git` file named it.
         let git_dir = match followed {
-            Ok(m) if m.is_dir() => is_git_dir(&dot).then(|| dot.clone()),
+            Ok(m) if m.is_dir() => {
+                let g = match link {
+                    // (Read, not stat'ed again: a link's own metadata is a file's to the watcher.)
+                    true => std::fs::read_link(&dot).map_or_else(|_| dot.clone(), |t| real_path(&d.join(t))),
+                    false => dot.clone(),
+                };
+                is_git_dir(&g).then_some((g, false))
+            }
             // A `.git` file git can't use stops git there with an error
             // (too large, not `gitdir: `, naming no git folder).
-            Ok(m) if m.is_file() => match read_small(&dot).as_deref().and_then(gitdir_of).map(|g| d.join(g)) {
-                Some(g) if is_git_dir(&g) => Some(g),
+            Ok(m) if m.is_file() => match read_small(&dot).as_deref().and_then(gitdir_of).map(|g| real_path(&d.join(g))) {
+                Some(g) if is_git_dir(&g) => Some((g, true)),
                 _ => return folder.to_path_buf(),
             },
             // A pipe or a device: git stops there ("not a regular file").
@@ -161,10 +223,10 @@ fn top_where(folder: &Path, home: &Path, mine: &dyn Fn(&Path) -> bool) -> PathBu
             // Not there (or a link to nothing): on upward.
             Err(_) => None,
         };
-        if let Some(g) = git_dir {
-            // The git folder a `.git` file names counts by its real path; a
-            // `.git` folder (or link) by itself.
-            let theirs = !mine(d) || !mine(&dot) || (g != dot && !mine(&std::fs::canonicalize(&g).unwrap_or_else(|_| g.clone())));
+        if let Some((g, named)) = git_dir {
+            // The git folder a `.git` file names counts (by its real path);
+            // a `.git` folder (or link) by itself.
+            let theirs = !mine(d) || !mine(&dot) || (named && !mine(&g));
             return if !theirs && has_commit(&g) { d.to_path_buf() } else { folder.to_path_buf() };
         }
         // A bare repo (or a git folder): no work tree.
@@ -185,13 +247,15 @@ const PACKED: u64 = 64 << 20;
 /// A line of packed-refs: an id and a ref's name.
 const LINE: u64 = 4096;
 
-/// A git file opened to read, if it's a regular file (sys.rs
-/// `open_regular`: a link followed; a pipe or a device is never opened,
-/// and nothing waits on one swapped in meanwhile), with its metadata.
+/// A git file opened to read, if it's a regular file (its metadata, a link
+/// followed, from the look's memo: `open_regular` asked it once more; then
+/// sys.rs `open_checked`: a pipe or a device is never opened, and nothing
+/// waits on one swapped in meanwhile), with its metadata.
 fn open_with(path: &Path) -> Option<(std::fs::File, std::fs::Metadata)> {
     #[cfg(test)]
     OPENED.with(|n| n.set(n.get() + 1));
-    crate::sys::open_regular(path).ok().flatten()
+    git_meta(path, true).filter(|m| m.is_file())?;
+    crate::sys::open_checked(path).ok().flatten()
 }
 
 /// What git's small files held when last read (`read_start`), each with
@@ -242,10 +306,13 @@ fn read_start(path: &Path, most: u64) -> Option<Vec<u8>> {
 
 #[cfg(test)]
 thread_local! {
-    /// (Tests) How many git files the lookups opened on this thread, and
-    /// how many times they asked a git file's metadata (a file there).
+    /// (Tests) How many git files the lookups opened on this thread, how
+    /// many times they asked a git file's metadata (a file there: `stat`),
+    /// any path's metadata, and a path's real path (`real_path`).
     static OPENED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     static STATTED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    static STATS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    static CANON: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
 /// A small git file's whole text: None if it isn't a regular file, or is
@@ -283,13 +350,14 @@ fn is_git_dir(dir: &Path) -> bool {
 }
 
 /// A git folder's common folder: a linked worktree's `commondir` names the
-/// main one's; else itself. None: a `commondir` that can't be read.
+/// main one's (by its real path: `commondir` is `../..`, `real_path`); else
+/// itself. None: a `commondir` that can't be read.
 fn common_dir(git_dir: &Path) -> Option<PathBuf> {
     let named = git_dir.join("commondir");
     if git_meta(&named, false).is_none() {
         return Some(git_dir.to_path_buf());
     }
-    Some(git_dir.join(read_small(&named)?.trim()))
+    Some(real_path(&git_dir.join(read_small(&named)?.trim())))
 }
 
 /// A name a HEAD (or a branch) may point at, as git takes one: under
@@ -349,7 +417,7 @@ fn packed_has(path: &Path, name: &str) -> bool {
         return has;
     }
     let Some((f, m)) = open_with(path) else { return false };
-    let has = packed_read(f, name);
+    let has = packed_read(f, m.len(), name);
     if let Ok(mut k) = PACKED_KEPT.lock() {
         let k = k.get_or_insert_with(HashMap::new);
         if k.len() >= KEPT_FILES {
@@ -360,9 +428,9 @@ fn packed_has(path: &Path, name: &str) -> bool {
     has
 }
 
-/// `packed_has`'s read of the file.
-fn packed_read(f: std::fs::File, name: &str) -> bool {
-    if f.metadata().map_or(true, |m| m.len() > PACKED) {
+/// `packed_has`'s read of the file (`len` long, as its open found it).
+fn packed_read(f: std::fs::File, len: u64, name: &str) -> bool {
+    if len > PACKED {
         return true;
     }
     let mut r = BufReader::new(f.take(PACKED));
@@ -384,6 +452,23 @@ fn packed_read(f: std::fs::File, name: &str) -> bool {
     }
 }
 
+/// The folders above `paths`, each once (`/` left out: never renamed).
+fn folders_above(paths: &[String]) -> Vec<String> {
+    let mut up: HashSet<String> = HashSet::new();
+    for p in paths {
+        let mut at = Path::new(p).parent();
+        while let Some(d) = at.filter(|d| d.parent().is_some()) {
+            if !up.insert(d.display().to_string()) {
+                break;
+            }
+            at = d.parent();
+        }
+    }
+    let mut up: Vec<String> = up.into_iter().collect();
+    up.sort_unstable();
+    up
+}
+
 pub struct Folders {
     /// Each folder looked up (as Herdr gives it, `~` spelled out): its real
     /// path, or itself when it can't be found.
@@ -395,24 +480,81 @@ pub struct Folders {
     tops: HashMap<String, String>,
     asked_tops: HashSet<String>,
     ask_top: Box<dyn Fn(String) + Send>,
-    /// Each top's last look: when, and the paths it asked (git's files).
-    /// A top is looked up again only once the events show one of those
-    /// paths changed (`saw`), or LOOK_AGAIN after its last look, in case an
-    /// event was missed (the lead's call on design item 22, Dec 13 2026:
-    /// comet-core's own reads of git's files rare at the source, nothing
-    /// hidden; before, every read of Herdr's spaces looked again).
-    looked: HashMap<String, std::time::Instant>,
-    asking: HashMap<String, Vec<String>>,
-    /// The folders whose tops' looks asked each path.
+    /// Each top's last look (`Looked`) and the paths it asked (git's files)
+    /// with the folders above them. A top is looked up again by the rule of
+    /// the lead's call on design item 22 (Dec 13 2026, its exact rule after
+    /// the review of SHOW-E6: comet-core's own reads of git's files rare at
+    /// the source, nothing hidden; before, every read of Herdr's spaces
+    /// looked again): at once when an event changes one of its paths or a
+    /// folder above one (`saw`); at once after the stream may have lost an
+    /// event, no sooner than LOSS_WAIT after its last look; LOOK_AGAIN after
+    /// its last look while no watcher reads, LOOK_QUIET while one does
+    /// (`due`).
+    looked: HashMap<String, Looked>,
+    asking: HashMap<String, (Vec<String>, Vec<String>)>,
+    /// The folders whose tops' looks asked each path, and those a path a
+    /// look asked is under.
     watching: HashMap<String, Vec<String>>,
+    above: HashMap<String, Vec<String>>,
     /// Tops one of whose paths changed since their last look.
     changed: HashSet<String>,
+    /// The paths events changed while a look was out (and whether each was a
+    /// folder renamed or deleted), DURING at most (`cut`: more came): a
+    /// look's paths are watched from its answer, so one changed between the
+    /// look's read and its answer is found here.
+    during: Vec<(String, bool)>,
+    during_cut: bool,
+    /// The losses' count when each look out was asked (`Looked`).
+    asked_losses: HashMap<String, u64>,
+    /// The stream as `due` last read it: its `lost` count, and the lines it
+    /// had sent when the events watcher was last wanted (None: not wanted);
+    /// whether a watcher reads (wanted, and a line came since); and how many
+    /// times the stream may have lost something (a watcher starting counts).
+    lost_seen: Option<u64>,
+    started_at: Option<u64>,
+    reading: bool,
+    losses: u64,
+    /// LOOK_AGAIN (`$COMET_LOOK_AGAIN_MS` for tests).
+    look_again: Duration,
 }
 
-/// The longest a top goes without a look while it's in use: an event missed
-/// (eslogger's drops, git run by another account on Linux) is caught up
-/// with within this.
+/// A top's last look: when its answer came, and the losses' count when it
+/// was asked (a loss since: looked again).
+#[derive(Debug, Clone, Copy)]
+struct Looked {
+    at: std::time::Instant,
+    losses: u64,
+}
+
+/// What serve's watcher pipes say now (`Folders::due`, about once a second).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Stream {
+    /// The events watcher is wanted (its want file made) and its pipe read.
+    pub wanted: bool,
+    /// The event lines it has sent since serve started.
+    pub lines: u64,
+    /// A count that only grows, and moves whenever the stream may have lost
+    /// events: lines missed (their numbers' gaps), a watcher's numbers begun
+    /// again (it restarted), ms a watcher may have been gone (a want file
+    /// taken away while wanted).
+    pub lost: u64,
+}
+
+/// The longest a top goes without a look while no events watcher reads (no
+/// space watched, the want file gone, or none of its lines came, as without
+/// Full Disk Access): nothing can show comet-core's own reads then.
 pub const LOOK_AGAIN: Duration = Duration::from_secs(30);
+/// The longest one goes without a look while a watcher reads and has lost
+/// nothing: what the stream can't carry (another account's git on Linux, a
+/// network file system, a path spelled another way) is caught up with
+/// within this.
+pub const LOOK_QUIET: Duration = Duration::from_secs(600);
+/// After the stream may have lost an event, a top is looked at again at
+/// once, but no sooner than this after its last look (a storm of drops costs
+/// one look per top in this long).
+pub const LOSS_WAIT: Duration = Duration::from_secs(5);
+/// The most paths kept while a look is out (`during`).
+const DURING: usize = 1024;
 
 impl Folders {
     /// Looks folders up, each on a thread of its own (one folder macOS asks
@@ -427,6 +569,7 @@ impl Folders {
     ) -> Folders {
         let slow = std::env::var("COMET_SLOW_FOLDER").ok().filter(|f| !f.is_empty());
         let slow_for = Duration::from_millis(std::env::var("COMET_SLOW_FOLDER_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0));
+        let look_again = std::env::var("COMET_LOOK_AGAIN_MS").ok().and_then(|v| v.parse().ok()).map_or(LOOK_AGAIN, Duration::from_millis);
         let (out2, slow2) = (out.clone(), slow.clone());
         let ask = move |folder: String| {
             let (out, slow) = (out.clone(), slow.clone());
@@ -460,7 +603,16 @@ impl Folders {
             looked: HashMap::new(),
             asking: HashMap::new(),
             watching: HashMap::new(),
+            above: HashMap::new(),
             changed: HashSet::new(),
+            during: Vec::new(),
+            during_cut: false,
+            asked_losses: HashMap::new(),
+            lost_seen: None,
+            started_at: None,
+            reading: false,
+            losses: 0,
+            look_again,
         }
     }
 
@@ -470,32 +622,60 @@ impl Folders {
         if let Some(t) = self.tops.get(folder) {
             return Some(t.clone());
         }
-        if self.asked_tops.insert(folder.to_string()) {
-            (self.ask_top)(folder.to_string());
+        if !self.asked_tops.contains(folder) {
+            self.ask_top_of(folder.to_string());
         }
         None
     }
 
+    /// Top `folder` looked up now (on its own thread), the losses' count
+    /// noted.
+    fn ask_top_of(&mut self, folder: String) {
+        self.asked_tops.insert(folder.clone());
+        self.asked_losses.insert(folder.clone(), self.losses);
+        (self.ask_top)(folder);
+    }
+
     /// A top's lookup answered, with the paths it asked. True when it's
-    /// new or changed.
+    /// new or changed. One of those paths changed while it was out (`saw`
+    /// watches them from now): looked up again at once.
     pub fn found_top(&mut self, folder: String, top: String, asked: Vec<String>) -> bool {
         self.asked_tops.remove(&folder);
-        self.looked.insert(folder.clone(), std::time::Instant::now());
+        let losses = self.asked_losses.remove(&folder).unwrap_or(self.losses);
+        self.looked.insert(folder.clone(), Looked { at: std::time::Instant::now(), losses });
         self.unwatch(&folder);
+        let above = folders_above(&asked);
         for path in &asked {
             self.watching.entry(path.clone()).or_default().push(folder.clone());
         }
-        self.asking.insert(folder.clone(), asked);
+        for path in &above {
+            self.above.entry(path.clone()).or_default().push(folder.clone());
+        }
+        if !self.during.is_empty() || self.during_cut {
+            let paths: HashSet<&str> = asked.iter().map(String::as_str).collect();
+            let ups: HashSet<&str> = above.iter().map(String::as_str).collect();
+            if self.during_cut || self.during.iter().any(|(p, renamed)| paths.contains(p.as_str()) || (*renamed && ups.contains(p.as_str()))) {
+                self.changed.insert(folder.clone());
+            }
+        }
+        if self.asked_tops.is_empty() {
+            self.during.clear();
+            self.during_cut = false;
+        }
+        self.asking.insert(folder.clone(), (asked, above));
         self.tops.insert(folder, top.clone()) != Some(top)
     }
 
     /// Top `folder`'s paths no longer watched for it.
     fn unwatch(&mut self, folder: &str) {
-        for path in self.asking.remove(folder).unwrap_or_default() {
-            if let Some(fs) = self.watching.get_mut(&path) {
-                fs.retain(|f| f != folder);
-                if fs.is_empty() {
-                    self.watching.remove(&path);
+        let (asked, above) = self.asking.remove(folder).unwrap_or_default();
+        for (map, paths) in [(&mut self.watching, asked), (&mut self.above, above)] {
+            for path in paths {
+                if let Some(fs) = map.get_mut(&path) {
+                    fs.retain(|f| f != folder);
+                    if fs.is_empty() {
+                        map.remove(&path);
+                    }
                 }
             }
         }
@@ -504,41 +684,81 @@ impl Folders {
     /// An event the engine takes (serve's step, before the engine): one
     /// that changes a path a top's look asked (made, written, renamed in or
     /// away, deleted, its mode or owner changed; never a read or a stat,
-    /// comet-core's own looks among them) has that top looked up again.
+    /// comet-core's own looks among them), or renames or deletes a folder
+    /// above one (the main checkout moved under a worktree, a repo's parent
+    /// renamed), has that top looked up again (`due`).
     pub fn saw(&mut self, what: &crate::event::What) {
         use crate::event::What;
-        if self.watching.is_empty() {
+        if self.watching.is_empty() && self.asked_tops.is_empty() {
             return;
         }
-        let (a, b): (&str, Option<&str>) = match what {
-            What::Open { path, write: true, .. } | What::Close { path, modified: true, .. } | What::Write { path, .. } | What::Create { path, .. } => (path.as_str(), None),
-            What::Unlink { path, .. } | What::Truncate { path, .. } | What::SetMode { path, .. } | What::SetOwner { path, .. } => (path.as_str(), None),
-            What::Rename { from, to, .. } => (from.as_str(), Some(to.as_str())),
-            What::Link { to, .. } | What::Clone { to, .. } | What::CopyFile { to, .. } => (to.as_str(), None),
+        // (`up`: a rename or a delete, which may take a folder above.)
+        let (a, b, up): (&str, Option<&str>, bool) = match what {
+            What::Open { path, write: true, .. } | What::Close { path, modified: true, .. } | What::Write { path, .. } | What::Create { path, .. } => (path.as_str(), None, false),
+            What::Truncate { path, .. } | What::SetMode { path, .. } | What::SetOwner { path, .. } => (path.as_str(), None, false),
+            What::Unlink { path, .. } => (path.as_str(), None, true),
+            What::Rename { from, to, .. } => (from.as_str(), Some(to.as_str()), true),
+            What::Link { to, .. } | What::Clone { to, .. } | What::CopyFile { to, .. } => (to.as_str(), None, false),
             _ => return,
         };
         for path in std::iter::once(a).chain(b) {
             if let Some(fs) = self.watching.get(path) {
                 self.changed.extend(fs.iter().cloned());
             }
+            if up {
+                if let Some(fs) = self.above.get(path) {
+                    self.changed.extend(fs.iter().cloned());
+                }
+            }
+            if !self.asked_tops.is_empty() {
+                match self.during.len() < DURING {
+                    true => self.during.push((path.to_string(), up)),
+                    false => self.during_cut = true,
+                }
+            }
         }
     }
 
-    /// The tops in use to look up again now: those one of whose paths
-    /// changed since their last look, and those last looked at LOOK_AGAIN
-    /// or more before `now` (serve asks about once a second).
-    pub fn due(&mut self, now: std::time::Instant) {
+    /// What the watcher pipes say now (`stream`), and the tops in use to
+    /// look up again now (serve asks about once a second): those one of
+    /// whose paths changed since their last look; those asked before the
+    /// stream may have lost something (a gap, a watcher started or begun
+    /// again, a want file taken away), LOSS_WAIT or more after their last
+    /// look; those last looked at LOOK_AGAIN or more before `now` while no
+    /// watcher reads, LOOK_QUIET while one does.
+    pub fn due(&mut self, now: std::time::Instant, stream: Stream) {
+        let started = stream.wanted && self.started_at.is_none();
+        self.started_at = match stream.wanted {
+            true => Some(self.started_at.unwrap_or(stream.lines)),
+            false => None,
+        };
+        if started || self.lost_seen.is_some_and(|l| l != stream.lost) {
+            self.losses += 1;
+        }
+        self.lost_seen = Some(stream.lost);
+        self.reading = self.started_at.is_some_and(|at| stream.lines > at);
+        self.ask_due(now);
+    }
+
+    /// `due`'s looks, by the stream as last read.
+    fn ask_due(&mut self, now: std::time::Instant) {
+        let every = if self.reading { LOOK_QUIET } else { self.look_again };
         let due: Vec<String> = self
             .tops
             .keys()
             .filter(|f| !self.asked_tops.contains(*f))
-            .filter(|f| self.changed.contains(*f) || self.looked.get(*f).is_none_or(|&t| now.saturating_duration_since(t) >= LOOK_AGAIN))
+            .filter(|f| match self.looked.get(*f) {
+                None => true,
+                Some(l) => {
+                    let since = now.saturating_duration_since(l.at);
+                    self.changed.contains(*f) || since >= every || (l.losses != self.losses && since >= LOSS_WAIT)
+                }
+            })
             .cloned()
             .collect();
         for f in due {
             self.changed.remove(&f);
-            self.asked_tops.insert(f.clone());
-            (self.ask_top)(f);
+            self.ask_top_of(f);
         }
     }
 
@@ -577,7 +797,7 @@ impl Folders {
             self.changed.remove(&f);
             self.unwatch(&f);
         }
-        self.due(std::time::Instant::now());
+        self.ask_due(std::time::Instant::now());
     }
 
     /// A lookup's answer. True when it's new or changed: the spaces should
@@ -967,6 +1187,222 @@ mod tests {
         }
         assert_eq!(opened() - at, 0, "a worktree unchanged: nothing read again");
         assert_eq!(statted() - stats, 40, "four a look: .git, its HEAD, commondir and the branch");
+        // (SHOW-E7, the review of SHOW-E6, its finding 8) A file read again
+        // (its metadata changed) is opened without asking it once more: a
+        // commit on the branch (git writes its lock and renames it in: a
+        // file rewritten in place within the clock's tick keeps its stamp on
+        // an older kernel's coarse clock), the next look asks four files'
+        // metadata, opens the branch, and asks nothing past `stat`.
+        let lock = main_git.join("refs/heads/side.lock");
+        std::fs::write(&lock, format!("{}\n", "f".repeat(40))).unwrap();
+        std::fs::rename(&lock, main_git.join("refs/heads/side")).unwrap();
+        let (at, stats) = (opened(), statted());
+        assert_eq!(checkout_top(&wt.join("src"), &home), wt);
+        assert_eq!((opened() - at, statted() - stats), (1, 4), "the branch read again, its metadata asked once");
+    }
+
+    #[test]
+    fn every_metadata_call_goes_through_the_counted_one() {
+        // (SHOW-E7, the review of SHOW-E6, its finding 8) The counts above
+        // see every file's metadata a look asks only while `stat` is the one
+        // place asking any: no other call in this file's code (5b56f19 asked
+        // `.git`'s past the memo, 620bea8 each file opened through sys.rs's
+        // open_regular, which asks again), its tests aside.
+        let src = include_str!("folders.rs");
+        let code = &src[..src.find("#[cfg(test)]\nmod tests {").unwrap()];
+        let at = code.find("fn stat(path: &Path, follow: bool)").expect("stat");
+        let stat_fn = &code[at..at + code[at..].find("\n}\n").unwrap()];
+        for call in ["std::fs::metadata(", "std::fs::symlink_metadata(", ".metadata()", "open_regular(", "fs::metadata(", "symlink_metadata("] {
+            assert_eq!(code.matches(call).count(), stat_fn.matches(call).count(), "{call} outside `stat`");
+        }
+    }
+
+    #[test]
+    fn a_looks_paths_are_real_paths_as_events_name_them() {
+        // (SHOW-E7, the review of SHOW-E6, its finding 4) A linked worktree
+        // (`commondir` `../..`), a submodule (`gitdir: ../.git/modules/x`,
+        // relative) and a checkout whose `.git` is a link: each look asks
+        // its git files by their real paths (no `..`, no link), as eslogger
+        // and the kernel name them, so git's own changes there reach `saw`.
+        let git = |dir: &Path, args: &[&str]| std::process::Command::new("git").arg("-C").arg(dir).args(args).output();
+        let d = crate::temp::TempDir::new("tops-real");
+        let root = std::fs::canonicalize(d.path()).unwrap();
+        let (p, home) = (root.join("p"), root.join("nohome"));
+        std::fs::create_dir_all(&p).unwrap();
+        if git(&p, &["init", "-q"]).map(|o| !o.status.success()).unwrap_or(true) {
+            eprintln!("no git here: skipped");
+            return;
+        }
+        let commit = |dir: &Path| {
+            std::fs::write(dir.join("f"), "x").unwrap();
+            git(dir, &["add", "f"]).unwrap();
+            git(dir, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"]).unwrap();
+        };
+        commit(&p);
+        git(&p, &["worktree", "add", "-q", "-b", "side", "../wt"]).unwrap();
+        // A submodule's checkout as git makes one: its git folder in the
+        // main one's modules/, named by a relative `gitdir:`.
+        let sub = p.join("sub");
+        std::fs::create_dir_all(&sub).unwrap();
+        git(&sub, &["init", "-q"]).unwrap();
+        commit(&sub);
+        std::fs::create_dir_all(p.join(".git/modules")).unwrap();
+        std::fs::rename(sub.join(".git"), p.join(".git/modules/sub")).unwrap();
+        std::fs::write(sub.join(".git"), "gitdir: ../.git/modules/sub\n").unwrap();
+        // A `.git` link to a git folder kept elsewhere.
+        let linked = root.join("linked");
+        std::fs::create_dir_all(&linked).unwrap();
+        git(&linked, &["init", "-q"]).unwrap();
+        commit(&linked);
+        std::fs::rename(linked.join(".git"), root.join("linked-git")).unwrap();
+        std::os::unix::fs::symlink("../linked-git", linked.join(".git")).unwrap();
+        let branch = |g: &Path| g.join(std::fs::read_to_string(g.join("HEAD")).unwrap().trim().strip_prefix("ref: ").unwrap());
+        for (folder, top, wants) in [
+            (root.join("wt"), root.join("wt"), vec![p.join(".git/worktrees/wt/HEAD"), p.join(".git/worktrees/wt/commondir"), p.join(".git/refs/heads/side"), p.join(".git/objects")]),
+            (sub.clone(), sub.clone(), vec![p.join(".git/modules/sub/HEAD"), branch(&p.join(".git/modules/sub"))]),
+            (linked.clone(), linked.clone(), vec![root.join("linked-git/HEAD"), branch(&root.join("linked-git"))]),
+        ] {
+            let (found, asked) = checkout_top_asking(&folder, &home);
+            assert_eq!(found, top, "{asked:?}");
+            assert!(asked.iter().all(|a| !a.contains("/../") && !a.ends_with("/..") && !a.contains("/./")), "{asked:#?}");
+            for w in wants {
+                let w = w.display().to_string();
+                assert!(asked.contains(&w), "{} asks {w}: {asked:#?}", folder.display());
+            }
+        }
+        assert!(!checkout_top_asking(&linked, &home).1.contains(&linked.join(".git/HEAD").display().to_string()), "not through the link");
+        // A `.git` file naming a git folder not there (yet): asked by the
+        // name it will have (its real folder, then the rest by name).
+        let gone = p.join("gone");
+        std::fs::create_dir_all(&gone).unwrap();
+        std::fs::write(gone.join(".git"), "gitdir: ../.git/modules/gone\n").unwrap();
+        let (found, asked) = checkout_top_asking(&gone, &home);
+        assert_eq!(found, gone);
+        assert!(asked.contains(&p.join(".git/modules/gone/HEAD").display().to_string()), "{asked:#?}");
+        assert!(asked.iter().all(|a| !a.contains("/../")), "{asked:#?}");
+        // `saw` with git's own rename onto the worktree's branch (a commit
+        // there), and the main checkout renamed above it, each a change.
+        use crate::event::{Node, What};
+        let (tx, rx) = std::sync::mpsc::sync_channel(8);
+        let mut f = Folders::start(tx, |folder, real| (folder, real, Vec::new()), |folder, top, asked| (folder, Some(top), asked), home.clone());
+        let wt = root.join("wt").display().to_string();
+        assert_eq!(f.top(&wt), None);
+        let (folder, top, asked) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        f.found_top(folder, top.unwrap(), asked);
+        let quiet = |rx: &std::sync::mpsc::Receiver<(String, Option<String>, Vec<String>)>| rx.recv_timeout(Duration::from_millis(300)).is_err();
+        let side = p.join(".git/refs/heads/side").display().to_string();
+        f.saw(&What::Rename { from: format!("{side}.lock"), to: side, existed: true, node: Node::File });
+        f.due(std::time::Instant::now(), Stream::default());
+        let (folder, top, asked) = rx.recv_timeout(Duration::from_secs(5)).expect("a commit on the worktree's branch: looked up again");
+        assert_eq!(folder, wt);
+        f.found_top(folder, top.unwrap(), asked);
+        f.saw(&What::Rename { from: p.display().to_string(), to: root.join("q").display().to_string(), existed: false, node: Node::Folder });
+        f.saw(&What::Rename { from: root.join("other").display().to_string(), to: root.join("other2").display().to_string(), existed: false, node: Node::Folder });
+        f.due(std::time::Instant::now(), Stream::default());
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).expect("the main checkout moved: looked up again").0, wt);
+        assert!(quiet(&rx));
+    }
+
+    #[test]
+    fn a_top_is_looked_up_again_by_what_the_stream_says() {
+        // (SHOW-E7, the review of SHOW-E6, its finding 5: the lead's rule for
+        // design item 22) A watcher reading and losing nothing: 10 minutes
+        // between looks (30 s doubled comet-core's own reads in a quiet
+        // session). Anything lost (a gap, its numbers begun again, a want
+        // file taken away, a watcher starting): at once, but no sooner than
+        // 5 s after the last look, once a loss. No watcher reading (not
+        // wanted, or no line since it started, as eslogger without Full
+        // Disk Access): every 30 s. A loss while a look is out: once more.
+        use std::time::Instant;
+        let d = crate::temp::TempDir::new("tops-stream");
+        let real = std::fs::canonicalize(d.path()).unwrap();
+        std::fs::create_dir_all(real.join("a")).unwrap();
+        let a = real.join("a").display().to_string();
+        let (tx, rx) = std::sync::mpsc::sync_channel(8);
+        let mut f = Folders::start(tx, |folder, real| (folder, real, Vec::new()), |folder, top, asked| (folder, Some(top), asked), real.join("nohome"));
+        let s = |wanted: bool, lines: u64, lost: u64| Stream { wanted, lines, lost };
+        let quiet = |rx: &std::sync::mpsc::Receiver<(String, Option<String>, Vec<String>)>| rx.recv_timeout(Duration::from_millis(200)).is_err();
+        // Its answer taken; the moment after it (its look's time is a little before).
+        let answer = |f: &mut Folders, rx: &std::sync::mpsc::Receiver<(String, Option<String>, Vec<String>)>, why: &str| {
+            let (folder, top, asked) = rx.recv_timeout(Duration::from_secs(5)).unwrap_or_else(|_| panic!("{why}: looked up"));
+            assert_eq!(folder, a, "{why}");
+            f.found_top(folder, top.unwrap(), asked);
+            Instant::now()
+        };
+        f.due(Instant::now(), s(true, 10, 0));
+        assert_eq!(f.top(&a), None);
+        let t = answer(&mut f, &rx, "first");
+        // Lines came since it started: a watcher reads.
+        let sec = Duration::from_secs(1);
+        f.due(t + LOOK_AGAIN, s(true, 50, 0));
+        f.due(t + LOOK_QUIET - sec, s(true, 90, 0));
+        assert!(quiet(&rx), "a watcher reading, nothing lost: no look under 10 minutes");
+        f.due(t + LOOK_QUIET, s(true, 90, 0));
+        let t = answer(&mut f, &rx, "10 minutes on");
+        // Lines lost: at once, but no sooner than 5 s after the last look.
+        f.due(t + sec, s(true, 95, 3));
+        f.due(t + LOSS_WAIT - sec, s(true, 96, 3));
+        assert!(quiet(&rx), "lines lost: not within 5 s of the last look");
+        f.due(t + LOSS_WAIT, s(true, 97, 3));
+        let t = answer(&mut f, &rx, "lines lost, 5 s on");
+        f.due(t + LOSS_WAIT * 2, s(true, 98, 3));
+        assert!(quiet(&rx), "one loss, one look");
+        // A loss while the look it caused is out: once more after it.
+        f.due(t + LOSS_WAIT * 3, s(true, 99, 4));
+        f.due(t + LOSS_WAIT * 3 + sec, s(true, 99, 5));
+        let t = answer(&mut f, &rx, "another loss");
+        f.due(t + LOSS_WAIT, s(true, 100, 5));
+        let t = answer(&mut f, &rx, "a loss while the look was out");
+        // The watcher no longer wanted (no space watched): every 30 s.
+        f.due(t + LOOK_AGAIN - sec, s(false, 100, 5));
+        assert!(quiet(&rx), "no watcher: not under 30 s");
+        f.due(t + LOOK_AGAIN, s(false, 100, 5));
+        let t = answer(&mut f, &rx, "no watcher, 30 s on");
+        // Wanted again (it starts): what happened meanwhile wasn't seen.
+        f.due(t + LOSS_WAIT, s(true, 100, 5));
+        let t = answer(&mut f, &rx, "the watcher started");
+        // Wanted, but no line since it started (no Full Disk Access): every 30 s.
+        f.due(t + LOOK_AGAIN, s(true, 100, 5));
+        let t = answer(&mut f, &rx, "a watcher sending nothing, 30 s on");
+        f.due(t + LOOK_AGAIN, s(true, 101, 5));
+        f.due(t + LOOK_AGAIN * 3, s(true, 102, 5));
+        assert!(quiet(&rx), "its first line: reading");
+    }
+
+    #[test]
+    fn a_path_changed_while_its_look_was_out_has_it_looked_up_again() {
+        // (SHOW-E7) A look's paths are watched from its answer: git init
+        // making proj/.git, looked up at once, and HEAD written while that
+        // look is out (a path only the new look asks): looked up again at
+        // once, not at the next 10 minutes; nothing written: no more looks.
+        use crate::event::{Node, What};
+        let d = crate::temp::TempDir::new("tops-during");
+        let real = std::fs::canonicalize(d.path()).unwrap();
+        std::fs::create_dir_all(real.join("a")).unwrap();
+        let a = real.join("a").display().to_string();
+        let (tx, rx) = std::sync::mpsc::sync_channel(8);
+        let mut f = Folders::start(tx, |folder, real| (folder, real, Vec::new()), |folder, top, asked| (folder, Some(top), asked), real.join("nohome"));
+        let reading = Stream { wanted: true, lines: 10, lost: 0 };
+        f.due(std::time::Instant::now(), reading);
+        let reading = Stream { lines: 20, ..reading };
+        assert_eq!(f.top(&a), None);
+        let (folder, top, asked) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        f.found_top(folder, top.unwrap(), asked);
+        let quiet = |rx: &std::sync::mpsc::Receiver<(String, Option<String>, Vec<String>)>| rx.recv_timeout(Duration::from_millis(300)).is_err();
+        std::fs::create_dir_all(real.join("a/.git/objects")).unwrap();
+        std::fs::create_dir_all(real.join("a/.git/refs/heads")).unwrap();
+        f.saw(&What::Create { path: format!("{a}/.git"), node: Node::Folder });
+        f.due(std::time::Instant::now(), reading);
+        // (Its answer waits in the channel: the look is out.)
+        std::thread::sleep(Duration::from_millis(300));
+        f.saw(&What::Create { path: format!("{a}/.git/HEAD"), node: Node::File });
+        let (folder, top, asked) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(asked.contains(&format!("{a}/.git/HEAD")), "{asked:?}");
+        f.found_top(folder, top.unwrap(), asked);
+        f.due(std::time::Instant::now(), reading);
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).expect("HEAD written while it was out: looked up again").0, a);
+        f.due(std::time::Instant::now(), reading);
+        assert!(quiet(&rx), "and asked once");
     }
 
     #[test]
@@ -1064,17 +1500,17 @@ mod tests {
         f.saw(&What::Open { path: format!("{a}/.git"), write: false, node: Node::Folder });
         f.saw(&What::Stat { path: format!("{a}/.git"), node: Node::Folder });
         f.saw(&What::Create { path: format!("{a}/other"), node: Node::File });
-        f.due(std::time::Instant::now());
+        f.due(std::time::Instant::now(), Stream::default());
         assert!(quiet(&rx), "a read, a stat, another file: no look");
         f.saw(&What::Create { path: dot.clone(), node: Node::Folder });
-        f.due(std::time::Instant::now());
+        f.due(std::time::Instant::now(), Stream::default());
         let (folder, top, asked) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
         assert_eq!(folder, a, "its .git made: looked up again");
         assert!(quiet(&rx), "and no other");
         f.found_top(folder, top.unwrap(), asked);
-        f.due(std::time::Instant::now() + LOOK_AGAIN - Duration::from_secs(1));
+        f.due(std::time::Instant::now() + LOOK_AGAIN - Duration::from_secs(1), Stream::default());
         assert!(quiet(&rx), "under LOOK_AGAIN since its last look");
-        f.due(std::time::Instant::now() + LOOK_AGAIN);
+        f.due(std::time::Instant::now() + LOOK_AGAIN, Stream::default());
         let (folder, top, asked) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
         assert_eq!(folder, a, "LOOK_AGAIN after its last look");
         f.found_top(folder, top.unwrap(), asked);
@@ -1082,7 +1518,7 @@ mod tests {
         let head = format!("{a}/HEAD");
         assert!(asked_a.contains(&head), "{asked_a:?}");
         f.saw(&What::Rename { from: format!("{a}/HEAD.lock"), to: head, existed: false, node: Node::File });
-        f.due(std::time::Instant::now());
+        f.due(std::time::Instant::now(), Stream::default());
         assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap().0, a, "a lock renamed onto HEAD: looked up again");
         assert_eq!(f.top(&a), Some(a.clone()), "kept meanwhile");
         assert_eq!(f.top(&b), None, "forgotten: looked up anew when in use again");

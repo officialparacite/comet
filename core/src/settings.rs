@@ -975,6 +975,18 @@ impl Places {
         }
         hit
     }
+
+    /// The places of these folder rules at `folder` or under it, still
+    /// places (an exception wins): what a move of `folder` takes along.
+    pub fn places_under<'a>(&'a self, folder: &str) -> Vec<&'a str> {
+        self.rules
+            .iter()
+            .filter_map(|(except, rule)| match (except, rule) {
+                (false, Rule::Under(p)) if under(p, folder) && self.has(p) => Some(p.as_str()),
+                _ => None,
+            })
+            .collect()
+    }
 }
 
 /// `path` is `folder` or inside it (whole names only: /usr isn't /usrx).

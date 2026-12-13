@@ -248,7 +248,7 @@ fn repeats_flip_moves_the_running_processes_with_what_they_did() {
     assert_eq!(named(&p, "rustc").len(), 1, "{}", p["procs"]);
     let c = circle(&p, "rustc");
     assert_eq!((c["id"].as_str(), c["count"].as_u64(), c["read"].as_u64()), (Some(shared.as_str()), Some(3), Some(1)));
-    assert_eq!(file(&p, "src/a.rs")["who"], json!([[shared, "read", 3, 32, {"read": 32}]]));
+    assert_eq!(file(&p, "src/a.rs")["who"], json!([[shared, "read", 3, 32]]));
     for r in runs {
         s.exit(400, &r);
     }
@@ -276,7 +276,7 @@ fn repeats_an_ended_runs_circle_joins_its_names_five_seconds_after() {
     let c = named(&p, "rustc");
     assert_eq!(c.len(), 1, "{}", p["procs"]);
     assert_eq!((c[0]["id"].as_str(), c[0]["count"].as_u64(), c[0]["running"].as_bool()), (Some(format!("{cargo_id}/rustc").as_str()), Some(0), Some(false)));
-    assert_eq!(file(&p, "src/a.rs")["who"], json!([[format!("{cargo_id}/rustc"), "read", 2, 22, {"read": 22}]]), "who names {{up}}/rustc");
+    assert_eq!(file(&p, "src/a.rs")["who"], json!([[format!("{cargo_id}/rustc"), "read", 2, 22]]), "who names {{up}}/rustc");
     assert_eq!(c[0]["read"], 1);
     // A seq counted the join, so a caller waiting gets it.
     let seq = p["seq"].as_u64().unwrap();
@@ -341,7 +341,7 @@ fn repeats_a_run_whose_process_ran_another_program_joins_its_name() {
     };
     for exec in [8, 10_000] {
         let (off, _) = who(false, exec);
-        assert_eq!(off, json!([["10@10/sh/git", "read", 1, 6, {"read": 6}]]));
+        assert_eq!(off, json!([["10@10/sh/git", "read", 1, 6]]));
         let (on, runs) = who(true, exec);
         assert_eq!(on, off, "exec at {exec} ms: joined, as with the switch off");
         assert_eq!(runs, 1, "only cargo's run (pid 11, running) has a run's id");
@@ -388,6 +388,37 @@ fn repeats_a_shim_running_its_program_asks_for_a_join_pass_a_second() {
         assert!(runs.is_empty(), "live {live}: every run joined its name: {runs:?}");
         assert_eq!(file(&p, "src/a.rs")["who"][0][2], 400, "live {live}: python's row counts every run");
     }
+}
+
+#[test]
+fn repeats_an_execs_join_pass_after_the_clock_was_set_back_comes_on_time() {
+    // (SHOW-E7, the review of SHOW-E6, its finding 3) Live, serve ticked at
+    // 100 s; then the wall clock is set back 60 s (by hand, or NTP mending
+    // a drift): events and ticks come from 40 s on. pyenv's shim runs the
+    // server in its place at 40.3 s, its bash run's circle left empty with
+    // nothing below it: the pass that lets it go is armed at 41 s and comes
+    // then, not at 101 s (armed past the latest tick ever given, 60 s late,
+    // it waited for another run's end).
+    let mut s = with_show(&["repeats"]);
+    s.e.live = true;
+    let sh = family(&mut s, "sh");
+    s.e.tick(100_000 * NS_PER_MS);
+    s.e.tick(40_000 * NS_PER_MS);
+    let start = 40_100 * NS_PER_MS;
+    let shim = Proc { start, ..proc(2_000, 11, "/usr/bin/sh") };
+    s.fork(40_100, &sh, &shim);
+    s.exec(40_100, &shim, "/bin/bash", &["bash", "/Users/o/.pyenv/shims/python"]);
+    let bash = Proc { start, ..proc(2_000, 11, "/bin/bash") };
+    s.open(40_200, &bash, "/Users/o/.pyenv/version", false);
+    s.exec(40_300, &bash, "/usr/bin/python3", &["python3", "-m", "http.server"]);
+    let py = Proc { start, ..proc(2_000, 11, "/usr/bin/python3") };
+    s.open(40_400, &py, "/w/p/src/a.rs", false);
+    assert_eq!(s.e.watched[0].join_at, Some(41_000 * NS_PER_MS), "armed at the next whole second after the exec, not after 100 s");
+    let calls = crate::space::JOIN_CALLS.with(|n| n.get());
+    s.e.tick(40_500 * NS_PER_MS);
+    assert_eq!(crate::space::JOIN_CALLS.with(|n| n.get()), calls, "not before");
+    s.e.tick(41_000 * NS_PER_MS);
+    assert_eq!(crate::space::JOIN_CALLS.with(|n| n.get()) - calls, 1, "its pass came at 41 s");
 }
 
 #[test]
@@ -443,7 +474,7 @@ fn repeats_a_run_its_process_left_waits_for_what_runs_below_it() {
     assert_eq!(id(&s.pic(12_999)), first, "5 s after its end, till the next whole second");
     let p = s.pic(13_000);
     assert_eq!(id(&p), "10@10/sh/git", "{}", p["procs"]);
-    assert_eq!(file(&p, "src/b.rs")["who"], json!([["10@10/sh/git", "read", 1, 3_000, {"read": 3_000}]]));
+    assert_eq!(file(&p, "src/b.rs")["who"], json!([["10@10/sh/git", "read", 1, 3_000]]));
 }
 
 #[test]
@@ -466,7 +497,7 @@ fn repeats_a_run_moved_by_the_flip_joins_its_name_with_its_children() {
     s.exec(60_001, &r, "/usr/bin/rustc", &["rustc"]);
     s.open(61_002, &proc(300, 11, "/usr/bin/rustc"), "/w/p/src/a.rs", false);
     let p = s.pic(62_000);
-    assert_eq!(file(&p, "src/a.rs")["who"], json!([["10@10/cargo/rustc", "read", 3, 61_002, {"read": 61_002}]]), "{}", p["procs"]);
+    assert_eq!(file(&p, "src/a.rs")["who"], json!([["10@10/cargo/rustc", "read", 3, 61_002]]), "{}", p["procs"]);
     let ids: Vec<&str> = p["procs"].as_array().unwrap().iter().map(|c| c["id"].as_str().unwrap()).collect();
     assert!(ids.iter().all(|id| !id.contains('@') || !id.contains("/cargo@")), "no run's id left: {ids:?}");
     assert_eq!(named(&p, "rustc").len(), 1, "{ids:?}");
@@ -522,7 +553,7 @@ fn repeats_a_join_takes_places_trail_alerts_and_rows_to_the_names_record() {
     let places: Vec<&str> = r["places"].as_array().unwrap().iter().map(|pl| pl[0].as_str().unwrap()).collect();
     assert_eq!((places, r["skipped"].as_u64()), (vec!["src/b.rs", "src/c.rs", "src/d.rs", "src/e.rs", "~/.ssh/id_ed25519"], Some(0)), "its places since the caller's picture");
     assert_eq!(p["alerts"][0]["proc"], "10@10/cargo/rustc");
-    assert_eq!(file(&p, "src/a.rs")["who"], json!([["10@10/cargo/rustc", "read", 1, 102, {"read": 102}]]));
+    assert_eq!(file(&p, "src/a.rs")["who"], json!([["10@10/cargo/rustc", "read", 1, 102]]));
     assert_eq!(file(&p, "src/b.rs")["who"][0][0], "10@10/cargo/rustc");
     assert_eq!(r["read"], 6, "the two runs' reads: {r}");
 }
@@ -580,8 +611,8 @@ fn repeats_joins_also_after_the_switch_went_off_and_bring_children_along() {
     let r = named(&p, "rustc");
     assert_eq!(r.len(), 1, "{}", p["procs"]);
     assert_eq!((r[0]["id"].as_str(), r[0]["parent"].as_str()), (Some(format!("{base}/rustc").as_str()), Some(base.as_str())));
-    assert_eq!(file(&p, "src/a.rs")["who"], json!([[format!("{base}/rustc"), "read", 2, 22, {"read": 22}]]));
-    assert_eq!(file(&p, "Cargo.toml")["who"], json!([[base, "read", 1, 4, {"read": 4}]]));
+    assert_eq!(file(&p, "src/a.rs")["who"], json!([[format!("{base}/rustc"), "read", 2, 22]]));
+    assert_eq!(file(&p, "Cargo.toml")["who"], json!([[base, "read", 1, 4]]));
     let _ = runs;
 }
 
@@ -958,10 +989,11 @@ fn backups_a_real_file_deleted_at_the_backups_name_keeps_its_own_rows() {
             assert_eq!(saved["who"], json!([[id("nvim"), "write", 4, 5_004, {"read": 3_500, "write": 5_004}]]), "{on} {shown}: its own history alone");
             let b = entry(&format!("{shown}~")).unwrap_or_else(|| panic!("{shown}~"));
             let rows: Vec<(Value, Value, Value)> = b["who"].as_array().unwrap().iter().map(|w| (w[0].clone(), w[1].clone(), w[2].clone())).collect();
-            for (name, did, kinds) in [("cp", "new", json!({"new": 500})), ("rm", "write", json!({"gone": 3_000})), ("cat", "read", json!({"read": 1_010}))] {
+            for (name, did, kinds) in [("cp", "new", None), ("rm", "write", Some(json!({"gone": 3_000}))), ("cat", "read", None)] {
                 assert!(rows.contains(&(id(name), json!(did), json!(1))), "{on} {shown}~ keeps {name}'s row: {b}");
                 let row = b["who"].as_array().unwrap().iter().find(|w| w[0] == id(name)).unwrap();
-                assert_eq!(row[4], kinds, "{on} {shown}~: {name}'s kinds kept apart and back: {b}");
+                // (SHOW-E7) A row of one kind, its `did` at its `last`, sends no kinds.
+                assert_eq!(row.get(4), kinds.as_ref(), "{on} {shown}~: {name}'s kinds kept apart and back: {b}");
                 let files: Vec<&str> = circle(&p, name)["files"].as_array().unwrap().iter().map(|f| f[0].as_str().unwrap()).collect();
                 assert_eq!(files, [format!("{shown}~")], "{on} {name} names the file it touched");
             }
@@ -1104,13 +1136,13 @@ fn backups_rows_kept_apart_while_runs_join_name_the_circles_they_joined() {
             s.exit(3_500, &rm);
             s.at(5_500, logd.clone(), What::Rename { from: log.clone(), to: old.clone(), existed: false, node: Node::File });
             s.at(5_501, logd.clone(), What::Create { path: log.clone(), node: Node::File });
-            let logd_row = json!(["10@10/logd@11@11", "write", 2, 5_500, {"write": 5_500}]);
+            let logd_row = json!(["10@10/logd@11@11", "write", 2, 5_500]);
             let at6 = s.pic(6_000);
             assert_eq!(who_named(&at6, &q), json!([logd_row]), "{live} {shown}: kept apart within the rename's second");
             if live {
                 s.open(6_550, &logd, &log, true);
             }
-            let want = json!([logd_row, ["20@20/rm@24@24", "write", 1, 3_000, {"gone": 3_000}], ["20@20/cat", "read", 1, 400, {"read": 400}]]);
+            let want = json!([logd_row, ["20@20/rm@24@24", "write", 1, 3_000, {"gone": 3_000}], ["20@20/cat", "read", 1, 400]]);
             let after = s.pic(6_600);
             assert_eq!(who_named(&after, &q), want, "{live} {shown} at 6.6 s");
             // (SHOW-E5) And the ended programs' parts kept apart follow the
@@ -1119,7 +1151,7 @@ fn backups_rows_kept_apart_while_runs_join_name_the_circles_they_joined() {
             assert!(after["seq"].as_u64() > at6["seq"].as_u64(), "{live} {shown}: a seq counts the rows back");
             assert_eq!(who_named(&s.pic(8_200), &q), want, "{live} {shown} at 8.2 s");
             s.e.maintain(9_000 * NS_PER_MS);
-            let want = json!([logd_row, ["20@20/rm", "write", 1, 3_000, {"gone": 3_000}], ["20@20/cat", "read", 1, 400, {"read": 400}]]);
+            let want = json!([logd_row, ["20@20/rm", "write", 1, 3_000, {"gone": 3_000}], ["20@20/cat", "read", 1, 400]]);
             assert_eq!(who_named(&s.pic(9_000), &q), want, "{live} {shown} at 9 s");
             for (pid, exe, f) in [(30, "/bin/ls", "other"), (31, "/bin/date", "other2")] {
                 let pr = proc(pid, 20, exe);
@@ -1421,7 +1453,7 @@ fn backups_a_reader_kept_apart_past_its_keep_is_named_when_its_rows_come_back() 
     s.fork(37_000, &zsh, &ls);
     s.open(37_010, &ls, "/w/p/logs/other", false);
     let p = s.pic(37_100);
-    let want = json!([["10@10/logd", "write", 2, 5_000, {"write": 5_000}], ["20@20/rm", "write", 1, 3_000, {"gone": 3_000}], ["20@20/cat", "read", 1, 1_010, {"read": 1_010}]]);
+    let want = json!([["10@10/logd", "write", 2, 5_000], ["20@20/rm", "write", 1, 3_000, {"gone": 3_000}], ["20@20/cat", "read", 1, 1_010]]);
     assert_eq!(who_named(&p, "logs/app.log.1"), want);
     assert_eq!(files_of(&p, "cat"), ["logs/app.log.1"], "cat's record names it");
 }
@@ -1478,7 +1510,7 @@ fn backups_an_upkeep_within_a_renames_second_keeps_the_circles_its_kept_apart_ro
     s.fork(41_500, &zsh, &ls);
     s.open(41_510, &ls, "/w/p/logs/other", false);
     let p = s.pic(41_600);
-    let want = json!([["10@10/logd", "write", 2, 40_000, {"write": 40_000}], ["20@20/rm", "write", 1, 35_000, {"gone": 35_000}], ["20@20/cat", "read", 1, 1_010, {"read": 1_010}]]);
+    let want = json!([["10@10/logd", "write", 2, 40_000], ["20@20/rm", "write", 1, 35_000, {"gone": 35_000}], ["20@20/cat", "read", 1, 1_010]]);
     assert_eq!(who_named(&p, "logs/app.log.1"), want);
 }
 
@@ -1502,7 +1534,7 @@ fn others_turned_off_within_a_renames_second_forget_its_rows_kept_apart_too() {
     s.fork(6_500, &zsh, &ls);
     s.open(6_510, &ls, "/w/p/logs/other", false);
     let p = s.pic(6_600);
-    assert_eq!(who_named(&p, "logs/app.log.1"), json!([["10@10/logd", "write", 2, 5_000, {"write": 5_000}], ["20@20/rm", "write", 1, 3_000, {"gone": 3_000}]]));
+    assert_eq!(who_named(&p, "logs/app.log.1"), json!([["10@10/logd", "write", 2, 5_000], ["20@20/rm", "write", 1, 3_000, {"gone": 3_000}]]));
 }
 
 #[test]
@@ -1529,9 +1561,9 @@ fn backups_a_process_running_another_program_while_its_rows_are_kept_apart_takes
         s.at(5_000, logd.clone(), What::Rename { from: log.clone(), to: old.clone(), existed: false, node: Node::File });
         s.exec(5_500, &cat, "/usr/bin/less", &["less"]);
         let p = s.pic(7_000);
-        let want = json!([["10@10/logd", "write", 2, 5_000, {"write": 5_000}], ["20@20/rm", "write", 1, 3_000, {"gone": 3_000}], ["20@20/less", "read", 1, 1_010, {"read": 1_010}]]);
+        let want = json!([["10@10/logd", "write", 2, 5_000], ["20@20/rm", "write", 1, 3_000, {"gone": 3_000}], ["20@20/less", "read", 1, 1_010]]);
         assert_eq!(who_named(&p, &q), want, "{shown}");
-        assert_eq!(who_named(&p, &other), json!([["20@20/less", "read", 1, 1_020, {"read": 1_020}]]), "{shown}");
+        assert_eq!(who_named(&p, &other), json!([["20@20/less", "read", 1, 1_020]]), "{shown}");
         let files: Vec<&str> = circle(&p, "less")["files"].as_array().unwrap().iter().map(|f| f[0].as_str().unwrap()).collect();
         assert!(files.contains(&q.as_str()) && files.contains(&other.as_str()), "{shown}: less lists both: {files:?}");
     }
@@ -1612,7 +1644,7 @@ fn backups_an_upkeep_letting_a_renames_old_name_go_puts_back_what_was_kept_apart
     s.e.maintain(5_500 * NS_PER_MS);
     let p = s.pic(7_100);
     assert!(outside_box(&p, "~/logs/app.log").is_none(), "the old name let go");
-    let want = json!([["10@10/logd", "write", 2, 5_000, {"write": 5_000}], ["20@20/rm", "write", 1, 3_000, {"gone": 3_000}], ["20@20/cat", "read", 1, 1_010, {"read": 1_010}]]);
+    let want = json!([["10@10/logd", "write", 2, 5_000], ["20@20/rm", "write", 1, 3_000, {"gone": 3_000}], ["20@20/cat", "read", 1, 1_010]]);
     assert_eq!(who_named(&p, "~/logs/app.log.1"), want);
     for name in ["cat", "rm"] {
         let files: Vec<&str> = circle(&p, name)["files"].as_array().unwrap().iter().map(|f| f[0].as_str().unwrap()).collect();
@@ -2127,5 +2159,5 @@ fn repeats_outsiders_runs_are_their_own_too_and_join_their_way_down() {
     let left = named(&p, "mdworker");
     assert_eq!(left.len(), 1, "{}", p["procs"]);
     assert_eq!((left[0]["id"].as_str(), left[0]["outside"].as_bool()), (Some("50@50/mdworker"), Some(true)));
-    assert_eq!(file(&p, "src/a.rs")["who"], json!([["50@50/mdworker", "read", 2, 12, {"read": 12}]]));
+    assert_eq!(file(&p, "src/a.rs")["who"], json!([["50@50/mdworker", "read", 2, 12]]));
 }

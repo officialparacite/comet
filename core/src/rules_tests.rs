@@ -249,7 +249,7 @@ fn an_ended_process_stays_five_seconds() {
     assert_eq!(circle(&later, "cat")["count"], 0);
     let c = circle(&later, "cat");
     assert!(later["at"].as_i64().unwrap() - c["ended"].as_i64().unwrap() > 5000);
-    assert_eq!(file(&later, "src/a.rs")["who"][0], serde_json::json!([c["id"], "read", 1, 10, {"read": 10}]));
+    assert_eq!(file(&later, "src/a.rs")["who"][0], serde_json::json!([c["id"], "read", 1, 10]));
 }
 
 #[test]
@@ -365,7 +365,7 @@ fn exact_changes_an_opening_to_write_that_changed_the_file_was_no_read() {
     s.open(1_000, &ed, "/w/p/src/a.rs", true);
     let p = s.pic(1_100);
     let id = circle(&p, "ed")["id"].clone();
-    assert_eq!(file(&p, "src/a.rs")["who"], serde_json::json!([[id, "read", 1, 1_000, {"read": 1_000}]]), "opened to write: a read till its close");
+    assert_eq!(file(&p, "src/a.rs")["who"], serde_json::json!([[id, "read", 1, 1_000]]), "opened to write: a read till its close");
     s.at(1_200, ed.clone(), close("/w/p/src/a.rs", true));
     s.open(2_000, &ed, "/w/p/src/b.rs", false);
     s.open(2_500, &ed, "/w/p/src/b.rs", true);
@@ -373,16 +373,91 @@ fn exact_changes_an_opening_to_write_that_changed_the_file_was_no_read() {
     s.open(3_000, &ed, "/w/p/src/c.rs", true);
     s.at(3_100, ed.clone(), close("/w/p/src/c.rs", false));
     let p = s.pic(3_500);
-    assert_eq!(file(&p, "src/a.rs")["who"], serde_json::json!([[id, "write", 1, 1_200, {"write": 1_200}]]), "the opening was the write");
+    assert_eq!(file(&p, "src/a.rs")["who"], serde_json::json!([[id, "write", 1, 1_200]]), "the opening was the write");
     assert_eq!(file(&p, "src/b.rs")["who"], serde_json::json!([[id, "write", 1, 2_600, {"read": 2_000, "write": 2_600}]]), "its real read stays");
-    assert_eq!(file(&p, "src/c.rs")["who"], serde_json::json!([[id, "read", 1, 3_000, {"read": 3_000}]]), "nothing changed: still a read");
+    assert_eq!(file(&p, "src/c.rs")["who"], serde_json::json!([[id, "read", 1, 3_000]]), "nothing changed: still a read");
     // ed runs vi in its place: its parts go to vi's row, as they are.
     s.exec(4_000, &ed, "/usr/bin/vi", &["vi"]);
     let p = s.pic(4_100);
     let vi = circle(&p, "vi")["id"].clone();
-    assert_eq!(file(&p, "src/a.rs")["who"], serde_json::json!([[vi, "write", 1, 1_200, {"write": 1_200}]]));
+    assert_eq!(file(&p, "src/a.rs")["who"], serde_json::json!([[vi, "write", 1, 1_200]]));
     assert_eq!(file(&p, "src/b.rs")["who"], serde_json::json!([[vi, "write", 1, 2_600, {"read": 2_000, "write": 2_600}]]));
-    assert_eq!(file(&p, "src/c.rs")["who"], serde_json::json!([[vi, "read", 1, 3_000, {"read": 3_000}]]));
+    assert_eq!(file(&p, "src/c.rs")["who"], serde_json::json!([[vi, "read", 1, 3_000]]));
+}
+
+#[test]
+fn exact_changes_an_older_opening_that_changed_nothing_keeps_its_read() {
+    // (SHOW-E7, the review of SHOW-E6, its finding 1) Two runs of sqlite3,
+    // one circle (Every run its own comet off): the first opens app.db to
+    // write at 10 s and closes it unchanged, a read; the second opens it at
+    // 20 s and its close says it changed. The row keeps the first one's
+    // read beside the second one's write (the circle's one opening lost
+    // it), with the switch on as off; so does one process opening a file to
+    // write twice, its second opening's close changing it.
+    for runs in [false, true] {
+        let mut settings = Settings::defaults(Platform::Mac);
+        settings.kinds = vec!["close".into()];
+        settings.show.repeats = runs;
+        let mut s = S::with(engine_with(settings, false));
+        let shell = proc(10, 1, "/bin/zsh");
+        s.at(1, shell.clone(), What::Other("lookup".into()));
+        let close = |path: &str, modified: bool| What::Close { path: path.into(), modified, node: Node::File };
+        for (pid, t, modified) in [(40, 10_000, false), (41, 20_000, true)] {
+            let run = proc(pid, 10, "/bin/zsh");
+            s.fork(t - 10, &shell, &run);
+            s.exec(t - 5, &run, "/usr/bin/sqlite3", &["sqlite3", "app.db"]);
+            let run = proc(pid, 10, "/usr/bin/sqlite3");
+            s.open(t, &run, "/w/p/app.db", true);
+            s.at(t + 100, run.clone(), close("/w/p/app.db", modified));
+            s.exit(t + 150, &run);
+        }
+        let ed = proc(42, 10, "/bin/zsh");
+        s.fork(29_990, &shell, &ed);
+        s.exec(29_995, &ed, "/usr/bin/ed", &["ed"]);
+        let ed = proc(42, 10, "/usr/bin/ed");
+        s.open(30_000, &ed, "/w/p/b.txt", true);
+        s.open(31_500, &ed, "/w/p/b.txt", true);
+        s.at(31_600, ed.clone(), close("/w/p/b.txt", true));
+        // (The runs joined their name's circle 5 s after their end.)
+        let p = s.pic(32_000);
+        let rows = |f: &str| file(&p, f)["who"].as_array().unwrap().iter().map(|w| (w[1].clone(), w[2].clone(), w[3].clone(), w[4].clone())).collect::<Vec<_>>();
+        let row = |did: &str, n: u32, last: i64, kinds: Value| (serde_json::json!(did), serde_json::json!(n), serde_json::json!(last), kinds);
+        assert_eq!(rows("app.db"), [row("write", 2, 20_100, serde_json::json!({"read": 10_000, "write": 20_100}))], "runs {runs}");
+        assert_eq!(rows("b.txt"), [row("write", 2, 31_600, serde_json::json!({"read": 30_000, "write": 31_600}))], "runs {runs}");
+    }
+}
+
+#[test]
+fn exact_changes_a_close_after_its_programs_exit_still_finds_its_opening() {
+    // (SHOW-E7, the review of SHOW-E6, its finding 2) `date > stamp.txt`:
+    // the child opens stamp.txt to write and runs date, which writes and
+    // exits; the close saying the file changed comes after the exit (its
+    // pipe a little behind the exit's). The opening is kept for the close's
+    // 2 s wait: date wrote the file and didn't read it, in its row and its
+    // counts, a close 1.4 s after its opening counts no second touch, and no
+    // part is made again for a program that ended (it was held for good).
+    let mut settings = Settings::defaults(Platform::Mac);
+    settings.kinds = vec!["close".into()];
+    let mut s = S::with(engine_with(settings, false));
+    let date = family(&mut s, "date");
+    let close = |path: &str| What::Close { path: path.into(), modified: true, node: Node::File };
+    s.open(1_000, &date, "/w/p/stamp.txt", true);
+    s.open(1_050, &date, "/w/p/log.txt", true);
+    s.exit(2_300, &date);
+    assert_eq!(s.e.watched[0].closing(), 1, "its openings kept for their closes");
+    s.at(2_350, date.clone(), close("/w/p/stamp.txt"));
+    s.at(2_400, date.clone(), close("/w/p/log.txt"));
+    let p = s.pic(2_500);
+    let c = circle(&p, "date");
+    assert_eq!(file(&p, "stamp.txt")["who"], serde_json::json!([[c["id"], "write", 1, 2_350]]));
+    assert_eq!(file(&p, "log.txt")["who"], serde_json::json!([[c["id"], "write", 1, 2_400]]));
+    assert_eq!((c["read"].as_u64(), c["written"].as_u64()), (Some(0), Some(2)));
+    let sum = |k: &str| c["last30"][k].as_array().unwrap().iter().map(|x| x.as_u64().unwrap()).sum::<u64>();
+    assert_eq!((sum("read"), sum("written")), (0, 2), "the openings' seconds are writes: {}", c["last30"]);
+    assert!(s.e.watched[0].shares.is_empty(), "no part made again for date");
+    // Past the close's wait, the openings kept go.
+    s.pic(5_000);
+    assert_eq!(s.e.watched[0].closing(), 0);
 }
 
 #[test]
@@ -741,7 +816,7 @@ fn fix_d5_a_program_that_turns_into_another_keeps_one_circle() {
     assert_eq!(c["argv"][1], "-cc1", "clang's command line");
     assert_eq!(c["trail"], serde_json::json!([["src/a.rs", 20_002]]), "the trail it made as cc");
     assert_eq!(c["read"], 1);
-    assert_eq!(file(&p, "src/a.rs")["who"], serde_json::json!([[c["id"], "read", 11, 20_002, {"read": 20_002}]]));
+    assert_eq!(file(&p, "src/a.rs")["who"], serde_json::json!([[c["id"], "read", 11, 20_002]]));
 }
 
 #[test]
@@ -1003,7 +1078,7 @@ fn fix_d8_a_file_renamed_onto_a_name_a_rename_took_reads_new() {
             e.cloned().unwrap_or_else(|| panic!("{q}"))
         };
         let id = circle(&p, "logd")["id"].clone();
-        assert_eq!((&get("app.log")["did"], &get("app.log")["who"]), (&serde_json::json!("new"), &serde_json::json!([[id, "new", 2, 5_001, {"new": 5_001}]])), "{shown}app.log");
+        assert_eq!((&get("app.log")["did"], &get("app.log")["who"]), (&serde_json::json!("new"), &serde_json::json!([[id, "new", 2, 5_001]])), "{shown}app.log");
         assert_eq!(get("app.log.1")["did"], "new", "{shown}app.log.1");
     }
 }
@@ -1078,7 +1153,7 @@ fn basht_1_a_folder_renamed_outside_the_project_takes_its_files_histories_along(
     let p = s.pic(1_200);
     assert!(outside_box(&p, "~/bt/d1/a.txt").is_none() && outside_box(&p, "~/bt/d1/b.txt").is_none(), "{}", p["outside"]);
     let made = |p: &Value, f: &str| outside_box(p, &format!("~/bt/d2/{f}.txt")).cloned().unwrap_or_else(|| panic!("~/bt/d2/{f}.txt: {}", p["outside"]));
-    assert_eq!((made(&p, "a")["did"].as_str(), &made(&p, "a")["who"]), (Some("new"), &serde_json::json!([["10@10/bash", "new", 1, 540, {"new": 540}]])));
+    assert_eq!((made(&p, "a")["did"].as_str(), &made(&p, "a")["who"]), (Some("new"), &serde_json::json!([["10@10/bash", "new", 1, 540]])));
     let cat = run(&mut s, 31, 1_560, "/bin/cat");
     s.open(1_570, &cat, "/Users/o/bt/d2/a.txt", false);
     let rm = run(&mut s, 32, 2_090, "/bin/rm");
@@ -1087,9 +1162,9 @@ fn basht_1_a_folder_renamed_outside_the_project_takes_its_files_histories_along(
     }
     let p = s.pic(2_200);
     let a = made(&p, "a");
-    assert_eq!((a["did"].as_str(), &a["who"]), (Some("new"), &serde_json::json!([[id("rm"), "write", 1, 2_100, {"gone": 2_100}], [id("cat"), "read", 1, 1_570, {"read": 1_570}], ["10@10/bash", "new", 1, 540, {"new": 540}]])), "{a}");
+    assert_eq!((a["did"].as_str(), &a["who"]), (Some("new"), &serde_json::json!([[id("rm"), "write", 1, 2_100, {"gone": 2_100}], [id("cat"), "read", 1, 1_570], ["10@10/bash", "new", 1, 540]])), "{a}");
     let b = made(&p, "b");
-    assert_eq!((b["did"].as_str(), &b["who"]), (Some("new"), &serde_json::json!([[id("rm"), "write", 1, 2_101, {"gone": 2_101}], ["10@10/bash", "new", 1, 541, {"new": 541}]])), "{b}");
+    assert_eq!((b["did"].as_str(), &b["who"]), (Some("new"), &serde_json::json!([[id("rm"), "write", 1, 2_101, {"gone": 2_101}], ["10@10/bash", "new", 1, 541]])), "{b}");
     assert!(p["procs"].as_array().unwrap().iter().all(|c| c["name"] != "mv"), "a folder move isn't a touch");
 }
 
@@ -1131,8 +1206,8 @@ fn basht_1_folders_moved_across_the_projects_edge_take_their_files_histories_alo
     let p = s.pic(1_200);
     assert!(outside_box(&p, "~/scratch/gen/a.ts").is_none() && outside_box(&p, "~/scratch/gen/b.ts").is_none(), "{}", p["outside"]);
     let a = file(&p, "src/gen/a.ts");
-    assert_eq!((a["did"].as_str(), &a["who"]), (Some("new"), &serde_json::json!([[id("cat"), "read", 1, 610, {"read": 610}], ["10@10/bash", "new", 1, 540, {"new": 540}]])), "{a}");
-    assert_eq!(file(&p, "src/gen/b.ts")["who"], serde_json::json!([["10@10/bash", "new", 1, 541, {"new": 541}]]));
+    assert_eq!((a["did"].as_str(), &a["who"]), (Some("new"), &serde_json::json!([[id("cat"), "read", 1, 610], ["10@10/bash", "new", 1, 540]])), "{a}");
+    assert_eq!(file(&p, "src/gen/b.ts")["who"], serde_json::json!([["10@10/bash", "new", 1, 541]]));
     assert_eq!(files_of(&p, "cat"), ["src/gen/a.ts"], "cat ended before the move: its record follows");
     // Out of the project.
     let cc = run(&mut s, 32, 2_000, "/usr/bin/cc");
@@ -1145,7 +1220,7 @@ fn basht_1_folders_moved_across_the_projects_edge_take_their_files_histories_alo
     let old = file_opt(&p, "build/x.o");
     assert!(old.is_none_or(|o| o.get("who").is_none()), "build/x.o's history moved: {old:?}");
     let x = outside_box(&p, "~/old/x.o").cloned().unwrap_or_else(|| panic!("~/old/x.o: {}", p["outside"]));
-    assert_eq!((x["did"].as_str(), &x["who"]), (Some("new"), &serde_json::json!([[id("cat"), "read", 1, 2_110, {"read": 2_110}], [id("cc"), "new", 1, 2_010, {"new": 2_010}]])), "{x}");
+    assert_eq!((x["did"].as_str(), &x["who"]), (Some("new"), &serde_json::json!([[id("cat"), "read", 1, 2_110], [id("cc"), "new", 1, 2_010]])), "{x}");
     let cats = files_of(&p, "cat");
     assert!(cats.contains(&"~/old/x.o".to_string()) && !cats.iter().any(|f| f.starts_with("build/")), "the second cat ended before the move: its record follows: {cats:?}");
     let head = run(&mut s, 34, 3_300, "/usr/bin/head");
@@ -1253,6 +1328,112 @@ fn basht_8_a_sensitive_file_nobody_read_moved_out_with_its_folder_is_an_alert() 
         assert!(a[0]["from"].as_str().is_some_and(|w| w.ends_with(&f[7..])), "{}", a[0]);
         assert_eq!(outside_box(&p, f).unwrap_or_else(|| panic!("{f}"))["sensitive"], true);
     }
+}
+
+#[test]
+fn basht_8_a_sensitive_folder_moved_with_nothing_in_it_known_is_an_alert() {
+    // (SHOW-E7, the review of SHOW-E6, its finding 6) An agent runs `mv
+    // ~/.ssh ~/.ssh-old` with nothing in ~/.ssh touched while watched: one
+    // alert at ~/.ssh-old (sensitive, its box shown) from ~/.ssh, mv's
+    // circle's (it showed nothing). `mv ~/.config ~/c` takes ~/.config/gh
+    // along: an alert at ~/c/gh from ~/.config/gh. Into the project (a
+    // replay's folder isn't there to list): at the folder's node. A plain
+    // folder moved raises nothing, nor a sensitive one whose known file
+    // alerted already (one alert, the file's).
+    let mut s = listed(&["src/a.rs"]);
+    let bash = family(&mut s, "bash");
+    let p = proc(30, 11, "/usr/bin/bash");
+    s.fork(1_000, &bash, &p);
+    s.exec(1_001, &p, "/bin/mv", &["mv"]);
+    let mv = proc(30, 11, "/bin/mv");
+    let alerts = |p: &Value| -> Vec<(String, String, String)> {
+        p["alerts"].as_array().unwrap().iter().map(|a| (a["path"].as_str().unwrap().to_string(), a["proc"].as_str().unwrap().to_string(), a["from"].as_str().unwrap_or("").to_string())).collect()
+    };
+    let folder = |from: &str, to: &str| What::Rename { from: from.into(), to: to.into(), existed: false, node: Node::Folder };
+    s.at(1_010, mv.clone(), folder("/Users/o/.ssh", "/Users/o/.ssh-old"));
+    s.at(1_020, mv.clone(), folder("/Users/o/notes", "/Users/o/notes2"));
+    let p = s.pic(1_100);
+    assert_eq!(alerts(&p), [("~/.ssh-old".to_string(), "10@10/bash/mv".to_string(), "~/.ssh".to_string())]);
+    assert_eq!(outside_box(&p, "~/.ssh-old").expect("its box at its new name")["sensitive"], true);
+    s.at(2_010, mv.clone(), folder("/Users/o/.config", "/Users/o/c"));
+    let p = s.pic(2_100);
+    assert_eq!(alerts(&p)[1], ("~/c/gh".to_string(), "10@10/bash/mv".to_string(), "~/.config/gh".to_string()), "{:?}", alerts(&p));
+    s.at(3_010, mv.clone(), folder("/Users/o/.aws", "/w/p/aws"));
+    let p = s.pic(3_100);
+    assert_eq!(alerts(&p)[2], ("aws".to_string(), "10@10/bash/mv".to_string(), "~/.aws".to_string()), "{:?}", alerts(&p));
+    // A file in it known: its own alert alone.
+    s.open(4_000, &bash, "/Users/o/.gnupg/pubring.kbx", false);
+    let before = alerts(&s.pic(4_100)).len();
+    s.at(4_010, mv.clone(), folder("/Users/o/.gnupg", "/Users/o/g"));
+    let p = s.pic(4_100);
+    assert_eq!(alerts(&p)[before..], [("~/g/pubring.kbx".to_string(), "10@10/bash/mv".to_string(), "~/.gnupg/pubring.kbx".to_string())], "{:?}", alerts(&p));
+    // A folder landing in a sensitive place, nothing in it known.
+    s.at(5_010, mv.clone(), folder("/Users/o/stuff", "/Users/o/.ssh/stuff"));
+    let p = s.pic(5_100);
+    assert_eq!(alerts(&p).last().unwrap(), &("~/.ssh/stuff".to_string(), "10@10/bash/mv".to_string(), "~/stuff".to_string()), "{:?}", alerts(&p));
+    assert_eq!(p["unseen"], alerts(&p).len());
+}
+
+#[test]
+fn basht_8_a_sensitive_folder_moved_in_the_project_is_an_alert() {
+    // (SHOW-E7, the review of SHOW-E6, its finding 6) In the project a
+    // folder named `.env` (a sensitive place by its name) moved, not listed
+    // (a stub), and one listed whose file isn't sensitive itself: each one
+    // alert at the folder's new node, from its old path.
+    let mut s = listed(&["src/a.rs", "conf/.env/x.txt"]);
+    let mv = family(&mut s, "mv");
+    let folder = |from: &str, to: &str| What::Rename { from: from.into(), to: to.into(), existed: false, node: Node::Folder };
+    s.at(1_010, mv.clone(), folder("/w/p/.env", "/w/p/env-old"));
+    s.at(1_020, mv.clone(), folder("/w/p/conf/.env", "/w/p/conf/env2"));
+    let p = s.pic(1_100);
+    let alerts: Vec<(String, String)> = p["alerts"].as_array().unwrap().iter().map(|a| (a["path"].as_str().unwrap().to_string(), a["from"].as_str().unwrap_or("").to_string())).collect();
+    assert_eq!(alerts, [("env-old".to_string(), "/w/p/.env".to_string()), ("conf/env2".to_string(), "/w/p/conf/.env".to_string())], "{}", p["alerts"]);
+}
+
+#[test]
+fn fix_d10_a_link_or_copy_into_a_sensitive_place_says_where_from() {
+    // (SHOW-E7, the review of SHOW-E6, its nit) `ln x ~/.ssh/x`, `cp`'s
+    // copy and a clone into ~/.ssh: each an alert at the new file saying
+    // where it came from, as a rename there does (the touch after alerted
+    // without `from`).
+    let mut s = S::new();
+    let cp = family(&mut s, "cp");
+    s.at(100, cp.clone(), What::Link { from: "/w/p/a.txt".into(), to: "/Users/o/.ssh/a".into() });
+    s.at(200, cp.clone(), What::CopyFile { from: "/w/p/b.txt".into(), to: "/Users/o/.ssh/b".into(), existed: false });
+    s.at(300, cp.clone(), What::Clone { from: "/w/p/c.txt".into(), to: "/Users/o/.ssh/c".into() });
+    let p = s.pic(400);
+    let from: Vec<(String, String)> = p["alerts"].as_array().unwrap().iter().map(|a| (a["path"].as_str().unwrap().to_string(), a["from"].as_str().unwrap_or("").to_string())).collect();
+    assert_eq!(from, [("~/.ssh/a".to_string(), "/w/p/a.txt".to_string()), ("~/.ssh/b".to_string(), "/w/p/b.txt".to_string()), ("~/.ssh/c".to_string(), "/w/p/c.txt".to_string())], "{}", p["alerts"]);
+}
+
+#[test]
+fn basht_8_a_big_listed_folder_moved_builds_paths_only_for_what_it_must() {
+    // (SHOW-E7, the review of SHOW-E6, its nit) A listed folder of 2,000
+    // files nobody touched moved out of the project to a plain place: no
+    // file's path is built (it built two paths and asked two rules for each);
+    // one read is moved with its history; to ~/.ssh/ every file goes.
+    let names: Vec<String> = (0..2_000).map(|i| format!("big/f{i}.txt")).collect();
+    let mut s = listed(&names.iter().map(String::as_str).collect::<Vec<_>>());
+    let bash = family(&mut s, "bash");
+    s.open(500, &bash, "/w/p/big/f7.txt", false);
+    let built = crate::space::FOLDER_PATHS.with(|n| n.get());
+    s.at(1_000, bash.clone(), What::Rename { from: "/w/p/big".into(), to: "/Users/o/big".into(), existed: false, node: Node::Folder });
+    assert_eq!(crate::space::FOLDER_PATHS.with(|n| n.get()) - built, 1, "the read file's alone");
+    let p = s.pic(1_100);
+    assert!(outside_box(&p, "~/big/f7.txt").is_some(), "{}", p["outside"]);
+    let mut s = listed(&names.iter().map(String::as_str).collect::<Vec<_>>());
+    let bash = family(&mut s, "bash");
+    s.at(1_000, bash.clone(), What::Rename { from: "/w/p/big".into(), to: "/Users/o/.ssh/big".into(), existed: false, node: Node::Folder });
+    let p = s.pic(1_100);
+    assert_eq!(p["alerts"].as_array().unwrap().len(), 2_000, "each file landing in ~/.ssh");
+    // A folder holding a sensitive place below where it lands: the file
+    // that lands in it, nobody touched, is taken and alerts; not the other.
+    let mut s = listed(&["dock/config.json", "dock/other.txt"]);
+    let bash = family(&mut s, "bash");
+    s.at(1_000, bash.clone(), What::Rename { from: "/w/p/dock".into(), to: "/Users/o/.docker".into(), existed: false, node: Node::Folder });
+    let p = s.pic(1_100);
+    let paths: Vec<&str> = p["alerts"].as_array().unwrap().iter().map(|a| a["path"].as_str().unwrap()).collect();
+    assert_eq!(paths, ["~/.docker/config.json"], "{}", p["alerts"]);
 }
 
 #[test]
