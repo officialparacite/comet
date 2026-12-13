@@ -5178,3 +5178,27 @@ fn eng2c5_a_folder_opened_is_a_details_read_of_it_under_file_details() {
     let p = run(&[]);
     assert!(file_opt(&p, "src").is_some_and(|e| e.get("who").is_none()) && outside_box(&p, "~/proj2").is_none() && outside_box(&p, "~/.ssh").is_none(), "{} {}", p["files"], p["outside"]);
 }
+
+#[test]
+fn eng2c5_a_device_follows_its_own_rule_inside_the_project_too() {
+    // (The review of ENG-2C4, its issue 6) A device was meant never to be
+    // sensitive, and outside the project it wasn't; inside it, its node took
+    // the file rules' sensitivity: with Show › Devices on, in Init or a home
+    // folder's space, an ssh ControlMaster socket made in ~/.ssh/sockets
+    // raised ⚠, and its removal another. A device isn't a secret file: no
+    // alert and no `sensitive` in the project too, made fresh or met by the
+    // listing as a file of a sensitive name.
+    let mut settings = Settings::defaults(Platform::Mac);
+    settings.show.devices = true;
+    let mut s = listed_with(settings, &["src/a.rs", ".env.sock"]);
+    let ssh = family(&mut s, "ssh");
+    s.at(10, ssh.clone(), What::Create { path: "/w/p/.env".into(), node: Node::Other });
+    s.at(11, ssh.clone(), What::Open { path: "/w/p/.env.sock".into(), write: true, node: Node::Other });
+    s.at(1_500, ssh.clone(), What::Unlink { path: "/w/p/.env".into(), node: Node::Other });
+    let p = s.pic(2_000);
+    assert_eq!(p["alerts"], serde_json::json!([]), "a device's touch alerts nothing");
+    let made = file(&p, ".env");
+    assert_eq!((made["device"].as_bool(), made.get("sensitive"), made["gone"].as_i64()), (Some(true), None, Some(1_500)), "{made}");
+    let sock = file(&p, ".env.sock");
+    assert_eq!((sock["device"].as_bool(), sock.get("sensitive"), sock["did"].as_str()), (Some(true), None, Some("write")), "{sock}");
+}

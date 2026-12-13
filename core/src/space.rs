@@ -2051,6 +2051,15 @@ impl Watched {
                     false => found.is_some_and(|f| self.listing.nodes[f].gone.is_none() || had(self.listing.nodes[f].state.as_deref())),
                 };
                 let n = self.node(&rel, folder, matches!(act, Act::New | Act::NewName), ctx.sensitive);
+                // A device isn't a secret file: its node takes no file
+                // rule's sensitivity (one the listing met as a file, marked
+                // by its name, neither), while every touch it had was a
+                // device's (part ENG-2C5, the review of ENG-2C4, its issue 6:
+                // in Init or a home folder's space, an ssh ControlMaster
+                // socket made in ~/.ssh/sockets raised ⚠).
+                if device && self.listing.nodes[n].state.as_ref().is_none_or(|t| t.device) {
+                    self.listing.nodes[n].sensitive = false;
+                }
                 if let Some(f) = replaced {
                     // (What an alert said there stays said, at the new node.)
                     for a in self.alerts.iter_mut().filter(|a| a.spot == Spot::In(f)) {
@@ -2160,8 +2169,8 @@ impl Watched {
         // A details read of a sensitive file reads none of its secret: no
         // alert (its entry is sent all the same, `sensitive`); a rename's old
         // name neither, nor a moved folder's new name (the move's alerts say
-        // it: `quiet`).
-        if self.is_sensitive(spot) && !self.quiet && !matches!(act, Act::Details | Act::MovedFrom) {
+        // it: `quiet`), nor a device's touch (part ENG-2C5: no secret file).
+        if self.is_sensitive(spot) && !self.quiet && !device && !matches!(act, Act::Details | Act::MovedFrom) {
             self.alert(spot, c, p, at, None);
         }
         // Every touched file is a box of its own (inside a folded folder and
