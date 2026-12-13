@@ -4102,7 +4102,13 @@ export class Monitor {
     const bright = lens ? C.brightUnder(lens, now, life) : null;
     this.lensNow = { lens, bright, L };
     this.flow?.lensTargets?.(lens, bright, this.flowNow());
-    this.refresh({ top: true, insp: true, hint: true }, cx);
+    // ((LAYOUT-2C4, the review of LAYOUT-2C3's issue 4) A click before the click before's third turn (after its second, no
+    // frame between): that turn let go and the files rows left out of this refresh. They'd be the click before's lens's,
+    // made here by the full way (14-51 ms on the PC) before this click's dims are drawn; this click's own third turn makes
+    // its own.)
+    const late = this.filesRest ? { due: false, armed: false, over: 0 } : null;
+    if (late) this.filesRest = null;
+    this.refresh(late ? { top: true, insp: true, hint: true, filesLater: late } : { top: true, insp: true, hint: true }, cx);
     // ((SHOW-M8, finding 1) Below wide the chips are the files strip's (stripChips): the strip drawn in this frame too, the
     // clicked chip lit with the dims.)
     this.chipsDrawn();

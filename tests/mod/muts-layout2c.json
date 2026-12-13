@@ -532,5 +532,23 @@
   "main.js",
   "this.filesKept = Object.assign(cacheCopy(C), { L: null, pic: null, wL: null, rowsOwner: null });",
   "this.filesKept = Object.assign(cacheCopy(C), { L: null, pic: null, rowsOwner: null });"
+ ],
+ [
+  "L2C4-30 a click before the click before's third turn makes that click's files rows in its own turn (e522976)",
+  "main.js",
+  "    const late = this.filesRest ? { due: false, armed: false, over: 0 } : null;\n    if (late) this.filesRest = null;\n    this.refresh(late ? { top: true, insp: true, hint: true, filesLater: late } : { top: true, insp: true, hint: true }, cx);",
+  "    this.refresh({ top: true, insp: true, hint: true }, cx);"
+ ],
+ [
+  "L2C4-31 the click before's third turn kept waiting (the files rows left out all the same)",
+  "main.js",
+  "    const late = this.filesRest ? { due: false, armed: false, over: 0 } : null;\n    if (late) this.filesRest = null;\n    this.refresh(late ? { top: true, insp: true, hint: true, filesLater: late } : { top: true, insp: true, hint: true }, cx);",
+  "    const late = this.filesRest ? { due: false, armed: false, over: 0 } : null;\n    this.refresh(late ? { top: true, insp: true, hint: true, filesLater: late } : { top: true, insp: true, hint: true }, cx);"
+ ],
+ [
+  "L2C4-32 the click before's third turn let go but its files rows made in this click's own turn",
+  "main.js",
+  "    const late = this.filesRest ? { due: false, armed: false, over: 0 } : null;\n    if (late) this.filesRest = null;\n    this.refresh(late ? { top: true, insp: true, hint: true, filesLater: late } : { top: true, insp: true, hint: true }, cx);",
+  "    const late = this.filesRest ? { due: false, armed: false, over: 0 } : null;\n    if (late) this.filesRest = null;\n    this.refresh({ top: true, insp: true, hint: true }, cx);"
  ]
 ]
