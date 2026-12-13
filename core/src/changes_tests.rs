@@ -3028,3 +3028,28 @@ fn show_whole_macs_idle_tracked_terminals_tab_renamed_counts_a_new_seq() {
     let m1 = head_changed(&mut s, 1, &m0, 2_000);
     assert_eq!(idle(&m1)["tab"], "work");
 }
+
+#[test]
+fn eng2c3_a_kept_answer_is_never_older_than_the_callers_picture() {
+    // (ENG-2C3, the review of ENG-2C2, its finding 4) While the busy
+    // engine's hold is on, serve answers a caller for the lag alone from its
+    // series' kept picture (Engine::changes_kept). The monitor unfolded src
+    // (series [src] at seq A), folded it (series [] went on to B), and
+    // unfolded it again: the kept answer for [src] was a whole picture of A,
+    // older than the B it drew. Now there's none: it waits for the hold.
+    let mut s = listed(&["src/a.rs", "src/b.rs"]);
+    let cat = family(&mut s, "cat");
+    s.open(10, &cat, "/w/p/src/a.rs", false);
+    s.e.tick(100 * NS_PER_MS);
+    let src = ["src".to_string()];
+    let a = whole(&s.e.changes_line(0, 100 * NS_PER_MS, &src, None, None).unwrap());
+    s.open(200, &cat, "/w/p/src/b.rs", false);
+    let b = whole(&s.changes(300, None));
+    assert!(b.seq > a.seq, "{} {}", b.seq, a.seq);
+    assert_eq!(s.e.changes_kept(0, 300 * NS_PER_MS, &src, Some(b.seq), None), None, "nothing older than B");
+    // Its own picture A still answers (nothing set or gone), and so does
+    // an older one (the changes to A).
+    let own = parse(&s.e.changes_kept(0, 300 * NS_PER_MS, &src, Some(a.seq), None).unwrap());
+    assert_eq!((own["kind"].as_str(), own["seq"].as_u64()), (Some("changes"), Some(a.seq)), "{own:?}");
+    assert_eq!(own["files"]["set"].as_array().map(Vec::len), Some(0));
+}

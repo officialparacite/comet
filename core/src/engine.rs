@@ -1392,6 +1392,13 @@ impl Engine {
         let same_run = w.run == run;
         let s = w.series.iter_mut().find(|s| s.key == key)?;
         let seq = s.seq()?;
+        // A caller whose picture is newer than the series' newest (its
+        // --unfold list went back to one it used before) gets nothing from
+        // it: it waits for the hold's end (the review of ENG-2C2, its finding
+        // 4: it was answered a whole picture older than the one it drew).
+        if same_run && seen.is_some_and(|x| x > seq) {
+            return None;
+        }
         s.asked = now;
         let base = if same_run { s.base(seen, now) } else { None };
         Some(s.line(base, picture::since(seq, seen)))

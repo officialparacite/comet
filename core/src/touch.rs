@@ -130,8 +130,13 @@ impl Kinds {
     /// openings to write wait as `opened` keeps them). How many it let go
     /// past PENDING.
     pub fn join(&mut self, other: &Kinds) -> u64 {
+        // The kinds' own slots by their newest time; the openings (the
+        // newest and every one kept apart) one at a time, as `opened` keeps
+        // them (the review of ENG-2C2, its finding 2: slots 6 to 11 were
+        // taken by position, so a joined row lost openings and a run's row
+        // joining a full one counted its let-go twice).
         for (k, (a, &b)) in self.0.iter_mut().zip(&other.0).enumerate() {
-            if k != Kind::Opened as usize && k != APART {
+            if k < APART && k != Kind::Opened as usize {
                 *a = (*a).max(b);
             }
         }
@@ -837,6 +842,38 @@ mod tests {
         t.who[0].open_changed(40);
         assert_eq!(t.who[0].kinds().named().collect::<Vec<_>>(), [("write", 61)], "the opening at 40 changed it too");
         rows_agree(&t).unwrap();
+    }
+
+    #[test]
+    fn two_rows_of_openings_joined_keep_every_opening_and_count_one_let_go_once() {
+        // (ENG-2C3, the review of ENG-2C2, its finding 2) Rows of {10, 50,
+        // 60} and {30, 40, 70} joined: all six wait (10 was lost: 30 took its
+        // slot by position); 10's close never says changed, the rest do: a
+        // read at 10 and the writes, as the six openings kept in one row end.
+        let row = |ts: &[i64]| {
+            let mut k = Kinds::NONE;
+            for &t in ts {
+                k.add(Kind::Opened, t);
+            }
+            k
+        };
+        let mut a = row(&[10, 50, 60]);
+        assert_eq!(a.join(&row(&[30, 40, 70])), 0, "none let go");
+        assert_eq!(a, row(&[10, 30, 40, 50, 60, 70]), "the same as one row of the six");
+        for t in [30, 40, 50, 60, 70] {
+            a.add(Kind::Write, t);
+            a.open_changed(t);
+        }
+        assert_eq!(a.named().collect::<Vec<_>>(), [("read", 10), ("write", 70)]);
+        // A run's row of one opening (100) joins its name's full row (20 to
+        // 90): 20 is let go, once; either way round.
+        let full = row(&[20, 30, 40, 50, 60, 70, 80, 90]);
+        let mut run = row(&[100]);
+        assert_eq!(run.join(&full), 1, "one let go, counted once");
+        assert_eq!((run.get(Kind::Read), run, run.get(Kind::Opened)), (Some(20), row(&[20, 30, 40, 50, 60, 70, 80, 90, 100]), Some(100)));
+        let mut name = full;
+        assert_eq!(name.join(&row(&[100])), 1);
+        assert_eq!(name, run, "the same row");
     }
 
     #[test]
