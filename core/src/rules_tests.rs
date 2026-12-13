@@ -1331,6 +1331,112 @@ fn basht_8_a_sensitive_file_nobody_read_moved_out_with_its_folder_is_an_alert() 
 }
 
 #[test]
+fn basht_8_a_sensitive_folder_moved_with_nothing_in_it_known_is_an_alert() {
+    // (SHOW-E7, the review of SHOW-E6, its finding 6) An agent runs `mv
+    // ~/.ssh ~/.ssh-old` with nothing in ~/.ssh touched while watched: one
+    // alert at ~/.ssh-old (sensitive, its box shown) from ~/.ssh, mv's
+    // circle's (it showed nothing). `mv ~/.config ~/c` takes ~/.config/gh
+    // along: an alert at ~/c/gh from ~/.config/gh. Into the project (a
+    // replay's folder isn't there to list): at the folder's node. A plain
+    // folder moved raises nothing, nor a sensitive one whose known file
+    // alerted already (one alert, the file's).
+    let mut s = listed(&["src/a.rs"]);
+    let bash = family(&mut s, "bash");
+    let p = proc(30, 11, "/usr/bin/bash");
+    s.fork(1_000, &bash, &p);
+    s.exec(1_001, &p, "/bin/mv", &["mv"]);
+    let mv = proc(30, 11, "/bin/mv");
+    let alerts = |p: &Value| -> Vec<(String, String, String)> {
+        p["alerts"].as_array().unwrap().iter().map(|a| (a["path"].as_str().unwrap().to_string(), a["proc"].as_str().unwrap().to_string(), a["from"].as_str().unwrap_or("").to_string())).collect()
+    };
+    let folder = |from: &str, to: &str| What::Rename { from: from.into(), to: to.into(), existed: false, node: Node::Folder };
+    s.at(1_010, mv.clone(), folder("/Users/o/.ssh", "/Users/o/.ssh-old"));
+    s.at(1_020, mv.clone(), folder("/Users/o/notes", "/Users/o/notes2"));
+    let p = s.pic(1_100);
+    assert_eq!(alerts(&p), [("~/.ssh-old".to_string(), "10@10/bash/mv".to_string(), "~/.ssh".to_string())]);
+    assert_eq!(outside_box(&p, "~/.ssh-old").expect("its box at its new name")["sensitive"], true);
+    s.at(2_010, mv.clone(), folder("/Users/o/.config", "/Users/o/c"));
+    let p = s.pic(2_100);
+    assert_eq!(alerts(&p)[1], ("~/c/gh".to_string(), "10@10/bash/mv".to_string(), "~/.config/gh".to_string()), "{:?}", alerts(&p));
+    s.at(3_010, mv.clone(), folder("/Users/o/.aws", "/w/p/aws"));
+    let p = s.pic(3_100);
+    assert_eq!(alerts(&p)[2], ("aws".to_string(), "10@10/bash/mv".to_string(), "~/.aws".to_string()), "{:?}", alerts(&p));
+    // A file in it known: its own alert alone.
+    s.open(4_000, &bash, "/Users/o/.gnupg/pubring.kbx", false);
+    let before = alerts(&s.pic(4_100)).len();
+    s.at(4_010, mv.clone(), folder("/Users/o/.gnupg", "/Users/o/g"));
+    let p = s.pic(4_100);
+    assert_eq!(alerts(&p)[before..], [("~/g/pubring.kbx".to_string(), "10@10/bash/mv".to_string(), "~/.gnupg/pubring.kbx".to_string())], "{:?}", alerts(&p));
+    // A folder landing in a sensitive place, nothing in it known.
+    s.at(5_010, mv.clone(), folder("/Users/o/stuff", "/Users/o/.ssh/stuff"));
+    let p = s.pic(5_100);
+    assert_eq!(alerts(&p).last().unwrap(), &("~/.ssh/stuff".to_string(), "10@10/bash/mv".to_string(), "~/stuff".to_string()), "{:?}", alerts(&p));
+    assert_eq!(p["unseen"], alerts(&p).len());
+}
+
+#[test]
+fn basht_8_a_sensitive_folder_moved_in_the_project_is_an_alert() {
+    // (SHOW-E7, the review of SHOW-E6, its finding 6) In the project a
+    // folder named `.env` (a sensitive place by its name) moved, not listed
+    // (a stub), and one listed whose file isn't sensitive itself: each one
+    // alert at the folder's new node, from its old path.
+    let mut s = listed(&["src/a.rs", "conf/.env/x.txt"]);
+    let mv = family(&mut s, "mv");
+    let folder = |from: &str, to: &str| What::Rename { from: from.into(), to: to.into(), existed: false, node: Node::Folder };
+    s.at(1_010, mv.clone(), folder("/w/p/.env", "/w/p/env-old"));
+    s.at(1_020, mv.clone(), folder("/w/p/conf/.env", "/w/p/conf/env2"));
+    let p = s.pic(1_100);
+    let alerts: Vec<(String, String)> = p["alerts"].as_array().unwrap().iter().map(|a| (a["path"].as_str().unwrap().to_string(), a["from"].as_str().unwrap_or("").to_string())).collect();
+    assert_eq!(alerts, [("env-old".to_string(), "/w/p/.env".to_string()), ("conf/env2".to_string(), "/w/p/conf/.env".to_string())], "{}", p["alerts"]);
+}
+
+#[test]
+fn fix_d10_a_link_or_copy_into_a_sensitive_place_says_where_from() {
+    // (SHOW-E7, the review of SHOW-E6, its nit) `ln x ~/.ssh/x`, `cp`'s
+    // copy and a clone into ~/.ssh: each an alert at the new file saying
+    // where it came from, as a rename there does (the touch after alerted
+    // without `from`).
+    let mut s = S::new();
+    let cp = family(&mut s, "cp");
+    s.at(100, cp.clone(), What::Link { from: "/w/p/a.txt".into(), to: "/Users/o/.ssh/a".into() });
+    s.at(200, cp.clone(), What::CopyFile { from: "/w/p/b.txt".into(), to: "/Users/o/.ssh/b".into(), existed: false });
+    s.at(300, cp.clone(), What::Clone { from: "/w/p/c.txt".into(), to: "/Users/o/.ssh/c".into() });
+    let p = s.pic(400);
+    let from: Vec<(String, String)> = p["alerts"].as_array().unwrap().iter().map(|a| (a["path"].as_str().unwrap().to_string(), a["from"].as_str().unwrap_or("").to_string())).collect();
+    assert_eq!(from, [("~/.ssh/a".to_string(), "/w/p/a.txt".to_string()), ("~/.ssh/b".to_string(), "/w/p/b.txt".to_string()), ("~/.ssh/c".to_string(), "/w/p/c.txt".to_string())], "{}", p["alerts"]);
+}
+
+#[test]
+fn basht_8_a_big_listed_folder_moved_builds_paths_only_for_what_it_must() {
+    // (SHOW-E7, the review of SHOW-E6, its nit) A listed folder of 2,000
+    // files nobody touched moved out of the project to a plain place: no
+    // file's path is built (it built two paths and asked two rules for each);
+    // one read is moved with its history; to ~/.ssh/ every file goes.
+    let names: Vec<String> = (0..2_000).map(|i| format!("big/f{i}.txt")).collect();
+    let mut s = listed(&names.iter().map(String::as_str).collect::<Vec<_>>());
+    let bash = family(&mut s, "bash");
+    s.open(500, &bash, "/w/p/big/f7.txt", false);
+    let built = crate::space::FOLDER_PATHS.with(|n| n.get());
+    s.at(1_000, bash.clone(), What::Rename { from: "/w/p/big".into(), to: "/Users/o/big".into(), existed: false, node: Node::Folder });
+    assert_eq!(crate::space::FOLDER_PATHS.with(|n| n.get()) - built, 1, "the read file's alone");
+    let p = s.pic(1_100);
+    assert!(outside_box(&p, "~/big/f7.txt").is_some(), "{}", p["outside"]);
+    let mut s = listed(&names.iter().map(String::as_str).collect::<Vec<_>>());
+    let bash = family(&mut s, "bash");
+    s.at(1_000, bash.clone(), What::Rename { from: "/w/p/big".into(), to: "/Users/o/.ssh/big".into(), existed: false, node: Node::Folder });
+    let p = s.pic(1_100);
+    assert_eq!(p["alerts"].as_array().unwrap().len(), 2_000, "each file landing in ~/.ssh");
+    // A folder holding a sensitive place below where it lands: the file
+    // that lands in it, nobody touched, is taken and alerts; not the other.
+    let mut s = listed(&["dock/config.json", "dock/other.txt"]);
+    let bash = family(&mut s, "bash");
+    s.at(1_000, bash.clone(), What::Rename { from: "/w/p/dock".into(), to: "/Users/o/.docker".into(), existed: false, node: Node::Folder });
+    let p = s.pic(1_100);
+    let paths: Vec<&str> = p["alerts"].as_array().unwrap().iter().map(|a| a["path"].as_str().unwrap()).collect();
+    assert_eq!(paths, ["~/.docker/config.json"], "{}", p["alerts"]);
+}
+
+#[test]
 fn basht_8_unseen_counts_the_alerts_the_cap_let_go() {
     // (SHOW-E4: BASH-T's bug 8, its script 12) 210 sensitive files read,
     // each its own alert: the upkeep keeps the newest 200, and `unseen`

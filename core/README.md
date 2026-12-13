@@ -81,9 +81,18 @@ open at once).
   (folders.rs, off the engine's thread): looked up again only when the events it takes show git
   changing a file that look asked (HEAD, the branch's ref, packed-refs, commondir, a `.git` on the
   way up: made, written, renamed or deleted; a read or a stat, comet-core's own among them, is no
-  change), and at the latest 30 s after its last look in case an event was missed, never at each
-  read of Herdr's spaces (SHOW-E6, the lead's call on design item 22); each look asks a file's
-  metadata once, 2 in a plain checkout and 4 in a linked worktree. A space is watched while its monitor calls `next` (25 s without a call: closed), while it's
+  change) or renaming or deleting a folder above one (the main checkout moved under a worktree),
+  never at each read of Herdr's spaces (SHOW-E6, the lead's call on design item 22, its exact rule
+  after the review of SHOW-E6, SHOW-E7): at once after the stream may have lost an event (a gap
+  in a watcher's numbers, its numbers begun again, a want file taken away, the events watcher
+  starting), but no sooner than 5 s after the last look; 30 s after the last look while no events
+  watcher reads (not wanted, or no line since it started, as eslogger without Full Disk Access);
+  10 minutes after it while one reads and has lost nothing (another account's git on Linux, a
+  network file system). A look asks git's files by their real paths, as the watchers name them (a
+  worktree's `commondir` `../..`, a submodule's relative `gitdir:` and a `.git` link followed: the
+  review's finding 4), and a path changed while its look was out has it looked up again. Each look
+  asks a file's metadata once (every metadata call in folders.rs goes through one counted
+  function), 2 in a plain checkout and 4 in a linked worktree, a file read again included. A space is watched while its monitor calls `next` (25 s without a call: closed), while it's
   open by `open` (until `close`), or while
   it's watched all the time; then serve opens the pipe, makes the want file, renews it every 20 s
   by the wall clock (made again at once when comet.stop took it away, as after a sleep: that time

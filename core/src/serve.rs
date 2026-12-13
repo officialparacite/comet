@@ -1389,7 +1389,7 @@ impl Server {
         }
         if now.duration_since(self.tops_due) >= Duration::from_secs(1) {
             self.tops_due = now;
-            self.folders.due(now);
+            self.folders.due(now, self.git_stream());
         }
         if now.duration_since(self.pipes_checked) >= Duration::from_secs(5) {
             self.pipes_checked = now;
@@ -1407,6 +1407,17 @@ impl Server {
             self.maintained = now;
             self.engine.maintain(wall);
         }
+    }
+
+    /// What the watcher pipes say now, for the git looks (folders.rs `due`,
+    /// design item 22): whether the events watcher is wanted and read, the
+    /// lines it has sent, and a count that moves whenever the stream may
+    /// have lost events (gaps in its numbers, numbers begun again, the time
+    /// a want file was gone while wanted).
+    fn git_stream(&self) -> crate::folders::Stream {
+        let events = self.pipes.iter().find(|p| p.kind == "events");
+        let lost = self.engine.missed + self.pipes.iter().map(|p| p.missed_ms + p.gaps.restarts).sum::<u64>();
+        crate::folders::Stream { wanted: events.is_some_and(|p| p.reading && p.want.is_some()), lines: events.map_or(0, |p| p.events), lost }
     }
 
     /// Starts reading the pipes that are there and aren't read yet, once

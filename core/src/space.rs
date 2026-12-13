@@ -1673,22 +1673,10 @@ impl Watched {
         }
     }
 
-    /// File `x` is called `y` now: every running process's part of it goes
-    /// too, and so do the records of those whose closes may still come
-    /// (`ended_opens`).
+    /// File `x` is called `y` now: every running process's part of it goes too.
     fn rekey_shares(&mut self, x: Spot, y: Spot, cap: bool) {
         for sh in self.shares.values_mut() {
             sh.rekey(x, y, cap);
-        }
-        if x != y {
-            for e in self.ended_opens.values_mut() {
-                if let Some(f) = e.files.remove(&x) {
-                    e.files.entry(y).or_insert(f);
-                }
-                if let Some(o) = e.opens.remove(&x) {
-                    e.opens.insert(y, o);
-                }
-            }
         }
     }
 
@@ -2275,7 +2263,9 @@ impl Watched {
     }
 
     /// A hard link to `from` made at `to`: a new file there, sensitive (and
-    /// an alert) when `from` is (the owner's decision 10).
+    /// an alert saying where from) when `from` is (the owner's decision 10),
+    /// or when it lands in a sensitive place (the same rule as a rename:
+    /// the review of SHOW-E6, its nit).
     #[allow(clippy::too_many_arguments)]
     pub fn link(&mut self, ctx: &Ctx, procs: &Procs, p: Pidx, family: bool, from: &str, to: &str, at: i64) {
         if self.whole && !family {
@@ -2284,7 +2274,7 @@ impl Watched {
         if self.inside(to).is_none() && !family {
             return;
         }
-        let sensitive = ctx.sensitive.has(from) || self.find_spot(from).is_some_and(|s| self.is_sensitive(s));
+        let sensitive = ctx.sensitive.has(from) || self.find_spot(from).is_some_and(|s| self.is_sensitive(s)) || ctx.sensitive.has(to);
         if sensitive {
             if let Some(dst) = self.spot_for(ctx, to, family, true) {
                 self.make_sensitive(dst);
@@ -2293,6 +2283,22 @@ impl Watched {
             }
         }
         self.touch(ctx, procs, p, family, to, Act::New, at);
+    }
+
+    /// A copy (or a clone) of `from` made at `to` (`made`: no file was
+    /// there): one into a sensitive place is an alert there saying where it
+    /// came from, as a rename or a link there is (the review of SHOW-E6, its
+    /// nit: the touch after alerted without `from`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn copied(&mut self, ctx: &Ctx, procs: &Procs, p: Pidx, family: bool, from: &str, to: &str, made: bool, at: i64) {
+        if ((self.whole || self.inside(to).is_none()) && !family) || !ctx.sensitive.has(to) {
+            return;
+        }
+        if let Some(dst) = self.spot_for(ctx, to, family, made) {
+            self.make_sensitive(dst);
+            let c = self.circle_of(procs, p, family);
+            self.alert(dst, c, p, at, Some(self.spelled_from(ctx, from)));
+        }
     }
 
     /// A file deleted by process `p`: a touch, counted as a write (the
@@ -2386,6 +2392,8 @@ impl Watched {
                 let abs = self.abs(to);
                 self.folder_moved_in(to, &abs, ctx.sensitive);
             }
+            let (old, new) = (self.abs(from), self.abs(to));
+            self.folder_alert(ctx, procs, p, family, &old, &new, at);
             return;
         };
         self.listing.move_to(n, to);
@@ -2406,6 +2414,9 @@ impl Watched {
                 let spelled = self.spelled_from(ctx, &old);
                 self.alert(Spot::In(f), c, p, at, Some(spelled));
             }
+        } else if self.listing.nodes[n].folder {
+            let (old, new) = (self.abs(from), self.abs(to));
+            self.folder_alert(ctx, procs, p, family, &old, &new, at);
         }
         self.dirty = true;
     }
@@ -2441,18 +2452,26 @@ impl Watched {
         if let Some(n) = folder {
             let mut files = Vec::new();
             self.listing.files_under(n, &mut files);
+            // Can a file nobody touched land in a sensitive place here? (Its
+            // own place, and its name's rule, its node says already: listed
+            // nodes are marked. So a big listed folder's move builds paths
+            // only for its files with a history: the review of SHOW-E6, its
+            // nit.)
+            let lands = ctx.sensitive.has(to) || !ctx.sensitive.places_under(to).is_empty();
             for f in files {
                 let node = &self.listing.nodes[f];
-                if node.gone.is_some() {
-                    continue;
-                }
                 // A sensitive one nobody touched too, where it was or where
                 // it lands (the review of SHOW-E5, its finding 1: `mv deploy
                 // /tmp/stash` with a never read deploy/.env raised nothing).
                 let (had, sensitive) = (node.state.is_some(), node.sensitive);
+                if node.gone.is_some() || !(had || sensitive || lands) {
+                    continue;
+                }
+                #[cfg(test)]
+                FOLDER_PATHS.with(|k| k.set(k.get() + 1));
                 let old = self.abs(&self.listing.path(f));
                 let new = new_name(&old);
-                if had || sensitive || ctx.sensitive.has(&old) || ctx.sensitive.has(&new) {
+                if had || sensitive || ctx.sensitive.has(&new) {
                     moved.push((Spot::In(f), old, new));
                 }
             }
@@ -2511,8 +2530,47 @@ impl Watched {
                 let from = self.spelled_from(ctx, &old);
                 self.alert(dst, c, p, at, Some(from));
             }
+        } else {
+            self.folder_alert(ctx, procs, p, family, from, to, at);
         }
         self.dirty = true;
+    }
+
+    /// A folder moved from `from` to `to` (absolute) whose move raised no
+    /// alert for a file in it (none known: nothing in it listed or touched
+    /// while watched): one that's a sensitive place where it was or where it
+    /// lands is one alert at its new box, from its old path (`mv ~/.ssh
+    /// ~/.ssh-old` by an agent showed nothing: the review of SHOW-E6, its
+    /// finding 6); so is each sensitive place it holds (`mv ~/.config ~/c`
+    /// takes ~/.config/gh along: at `~/c/gh`). In the project the box is the
+    /// folder's (or that place's) node; outside, a sensitive box of a
+    /// family's move (an outsider's paths outside aren't the space's). A
+    /// sensitive file in it a rule names by name (a .env) shows only once
+    /// it's listed or touched.
+    #[allow(clippy::too_many_arguments)]
+    fn folder_alert(&mut self, ctx: &Ctx, procs: &Procs, p: Pidx, family: bool, from: &str, to: &str, at: i64) {
+        let moved: Vec<(String, String)> = match ctx.sensitive.has(from) || ctx.sensitive.has(to) {
+            true => vec![(from.to_string(), to.to_string())],
+            false => ctx.sensitive.places_under(from).into_iter().map(|place| (place.to_string(), format!("{to}{}", &place[from.len()..]))).collect(),
+        };
+        if moved.is_empty() {
+            return;
+        }
+        let c = self.circle_of(procs, p, family);
+        for (old, new) in moved {
+            let spot = match self.inside(&new).map(str::to_string) {
+                Some(rel) => Some(Spot::In(self.listing.ensure(&rel, true, false))),
+                None if family => Some(Spot::Out(self.out_file(&new, true))),
+                None => None,
+            };
+            let Some(spot) = spot else { continue };
+            self.make_sensitive(spot);
+            if let Spot::Out(o) = spot {
+                self.out[o].gone = None;
+            }
+            let spelled = self.spelled_from(ctx, &old);
+            self.alert(spot, c, p, at, Some(spelled));
+        }
     }
 
     /// A folder moved into the project from outside: its box, and its files
@@ -3380,6 +3438,8 @@ thread_local! {
     pub static JOIN_PASSES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     /// (Tests) How many `join_runs` passes looked, joining or not.
     pub static JOIN_CALLS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// (Tests) How many listed files' paths `folder_renamed` built.
+    pub static FOLDER_PATHS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
 /// How many parents up to the root of `p`'s family (at most 64 counted).

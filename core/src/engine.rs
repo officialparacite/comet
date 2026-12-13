@@ -127,8 +127,11 @@ pub struct Engine {
     /// engine 2 s or more behind its events lost the marks of touches it
     /// had just taken, and a save counted twice).
     pub last_time: i64,
-    /// The latest time `tick` was given (live: the wall clock).
+    /// The latest time `tick` was given (live: the wall clock), and the
+    /// time the last tick was given (after the wall clock was set back, the
+    /// clock's own: the review of SHOW-E6, its finding 3).
     ticked: i64,
+    last_tick: i64,
     /// Events taken, and dropped as another user's.
     pub taken: u64,
     pub others: u64,
@@ -257,6 +260,7 @@ impl Engine {
             clock: i64::MIN,
             last_time: i64::MIN,
             ticked: i64::MIN,
+            last_tick: i64::MIN,
             taken: 0,
             others: 0,
             pending: HashMap::new(),
@@ -802,10 +806,12 @@ impl Engine {
             }
             What::Clone { from, to } => {
                 self.file(p, from, Act::Read, t);
+                self.copied(p, from, to, true, t);
                 self.file(p, to, Act::New, t);
             }
             What::CopyFile { from, to, existed } => {
                 self.file(p, from, Act::Read, t);
+                self.copied(p, from, to, !*existed, t);
                 self.file(p, to, if *existed { Act::Write } else { Act::New }, t);
             }
             What::Truncate { path, node } | What::SetMode { path, node } | What::SetOwner { path, node } => {
@@ -985,14 +991,30 @@ impl Engine {
         // last tick: live the tick is the wall clock, which an engine
         // behind its events is past, so armed by the exec's own time the
         // pass was due at every step that took an exec (the review of
-        // SHOW-E5, its finding 3). A replay's ticks never pass its events.
-        let at = if at == i64::MIN { at } else { at.max(self.ticked) };
+        // SHOW-E5, its finding 3). The last tick's own time, not the
+        // latest ever given: after the wall clock was set back, that one
+        // armed it the step's length late (the review of SHOW-E6, its
+        // finding 3). A replay's ticks never pass its events.
+        let at = if at == i64::MIN { at } else { at.max(self.last_tick) };
         let fam = self.family_space(p);
         let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
         let trail = self.settings.trail;
         for w in &mut self.watched {
             let Some(family) = takes(w, fam, tracked) else { continue };
             w.moved(&self.procs, p, family, trail, at);
+        }
+    }
+
+    /// Process `p` copied (or cloned) `from` to `to` (`made`: no file was
+    /// there): one into a sensitive place says where it came from (space.rs
+    /// `copied`), before the copy's touch.
+    fn copied(&mut self, p: Pidx, from: &str, to: &str, made: bool, t: i64) {
+        let fam = self.family_space(p);
+        let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
+        let ctx = ctx!(self);
+        for w in &mut self.watched {
+            let Some(family) = takes(w, fam, tracked) else { continue };
+            w.copied(&ctx, &self.procs, p, family, from, to, made, t);
         }
     }
 
@@ -1173,6 +1195,7 @@ impl Engine {
     /// stepped back still counts.
     pub fn tick(&mut self, now: i64) {
         self.ticked = self.ticked.max(now);
+        self.last_tick = now;
         self.look_again(now);
         let live = self.live;
         // A replay's moment is on the events' clock: its Aways end by it

@@ -391,6 +391,37 @@ fn repeats_a_shim_running_its_program_asks_for_a_join_pass_a_second() {
 }
 
 #[test]
+fn repeats_an_execs_join_pass_after_the_clock_was_set_back_comes_on_time() {
+    // (SHOW-E7, the review of SHOW-E6, its finding 3) Live, serve ticked at
+    // 100 s; then the wall clock is set back 60 s (by hand, or NTP mending
+    // a drift): events and ticks come from 40 s on. pyenv's shim runs the
+    // server in its place at 40.3 s, its bash run's circle left empty with
+    // nothing below it: the pass that lets it go is armed at 41 s and comes
+    // then, not at 101 s (armed past the latest tick ever given, 60 s late,
+    // it waited for another run's end).
+    let mut s = with_show(&["repeats"]);
+    s.e.live = true;
+    let sh = family(&mut s, "sh");
+    s.e.tick(100_000 * NS_PER_MS);
+    s.e.tick(40_000 * NS_PER_MS);
+    let start = 40_100 * NS_PER_MS;
+    let shim = Proc { start, ..proc(2_000, 11, "/usr/bin/sh") };
+    s.fork(40_100, &sh, &shim);
+    s.exec(40_100, &shim, "/bin/bash", &["bash", "/Users/o/.pyenv/shims/python"]);
+    let bash = Proc { start, ..proc(2_000, 11, "/bin/bash") };
+    s.open(40_200, &bash, "/Users/o/.pyenv/version", false);
+    s.exec(40_300, &bash, "/usr/bin/python3", &["python3", "-m", "http.server"]);
+    let py = Proc { start, ..proc(2_000, 11, "/usr/bin/python3") };
+    s.open(40_400, &py, "/w/p/src/a.rs", false);
+    assert_eq!(s.e.watched[0].join_at, Some(41_000 * NS_PER_MS), "armed at the next whole second after the exec, not after 100 s");
+    let calls = crate::space::JOIN_CALLS.with(|n| n.get());
+    s.e.tick(40_500 * NS_PER_MS);
+    assert_eq!(crate::space::JOIN_CALLS.with(|n| n.get()), calls, "not before");
+    s.e.tick(41_000 * NS_PER_MS);
+    assert_eq!(crate::space::JOIN_CALLS.with(|n| n.get()) - calls, 1, "its pass came at 41 s");
+}
+
+#[test]
 fn repeats_an_exec_never_puts_off_the_join_of_a_run_already_due() {
     // (SHOW-E5) git's run ends at 0.5 s, due to join its name's at 6 s. At
     // 6 s, before any pass, another run's process runs another program,
