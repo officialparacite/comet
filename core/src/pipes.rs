@@ -45,6 +45,9 @@ pub struct Batch {
     /// run's header among them.
     pub bt: Option<crate::bt::Counts>,
     pub header: Option<crate::bt::Header>,
+    /// Linux: the number of the read end that read them (serve's `Pipe.gen`;
+    /// 0 for the Mac's).
+    pub gen: u64,
 }
 
 /// A line that grew this long without ending is dropped.
@@ -132,11 +135,13 @@ pub fn read_pipe(pipe: usize, path: &Path, jobs: SyncSender<Job>) -> std::io::Re
 /// spins on its hang-up (a dead watcher shows as missing heartbeats), and a
 /// launcher waiting in its open() wakes. A plain file in a pipe's place is
 /// refused. Its lines are read by lengths (bt.rs) here, as they come: each
-/// batch goes to `out` parsed, made into the engine's message by `wrap`
+/// batch goes to `out` parsed, carrying `gen` (the read end's number), made
+/// into the engine's message by `wrap`
 /// (waiting while `out` is full, so the pipe fills and bpftrace waits; once
 /// `stop` is set, the batch is dropped instead and the thread ends).
 pub fn read_bt<M: Send + 'static>(
     pipe: usize,
+    gen: u64,
     path: &Path,
     out: SyncSender<M>,
     wrap: fn(Batch) -> M,
@@ -188,6 +193,7 @@ pub fn read_bt<M: Send + 'static>(
                         complaint,
                         bt: Some(counts),
                         header,
+                        gen,
                     };
                     // Waits while `out` is full, but never once told to stop:
                     // the batch is dropped and the read end closes, so a run
@@ -261,7 +267,7 @@ fn grow_pipe(fd: i32) {
 
 /// Parses one job's lines.
 pub fn parse(job: Job) -> Batch {
-    let mut b = Batch { pipe: job.pipe, n: job.n, arrived: job.arrived, lines: 0, events: Vec::new(), bad: 0, complaint: None, bt: None, header: None };
+    let mut b = Batch { pipe: job.pipe, n: job.n, arrived: job.arrived, lines: 0, events: Vec::new(), bad: 0, complaint: None, bt: None, header: None, gen: 0 };
     for line in job.bytes.split(|&c| c == b'\n').filter(|l| !l.is_empty()) {
         b.lines += 1;
         match event::parse(line) {
@@ -380,7 +386,7 @@ mod tests {
         assert!(std::process::Command::new("/usr/bin/mkfifo").arg(&p).status().unwrap().success());
         let (tx, rx) = sync_channel::<Batch>(JOBS);
         let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        read_bt(2, &p, tx, |b| b, crate::bt::Shared::new(), stop.clone()).unwrap();
+        read_bt(2, 1, &p, tx, |b| b, crate::bt::Shared::new(), stop.clone()).unwrap();
         // A writer opens at once (the reader holds a reading end); a path with
         // a newline in it comes whole although written in two pieces.
         use std::io::Write;
@@ -410,7 +416,7 @@ mod tests {
         assert_eq!(err.raw_os_error(), Some(6), "ENXIO: no reader any more");
         let plain = d.path().join("plain");
         std::fs::write(&plain, "").unwrap();
-        assert!(read_bt(0, &plain, sync_channel::<Batch>(1).0, |b| b, crate::bt::Shared::new(), stop).is_err());
+        assert!(read_bt(0, 1, &plain, sync_channel::<Batch>(1).0, |b| b, crate::bt::Shared::new(), stop).is_err());
     }
 
     #[test]
@@ -423,7 +429,7 @@ mod tests {
         assert!(std::process::Command::new("/usr/bin/mkfifo").arg(&p).status().unwrap().success());
         let (tx, rx) = sync_channel::<Batch>(1);
         let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        read_bt(0, &p, tx, |b| b, crate::bt::Shared::new(), stop.clone()).unwrap();
+        read_bt(0, 1, &p, tx, |b| b, crate::bt::Shared::new(), stop.clone()).unwrap();
         use std::io::Write;
         let mut w = std::fs::OpenOptions::new().write(true).open(&p).unwrap();
         let head = "# comet 1 kind=events uid=1000 wide=0 boot_ns=5000000000 wall=2026-12-13T01:37:40.000000+0000\n";

@@ -14,6 +14,8 @@
 //!   can't be read is no answer: 3 s), at most 5 times a minute;
 //! - a read end that went to a run past its header (beats, no header) is
 //!   closed again; a want file taken away is made again;
+//! - batches the last read end left in the queue, taken after the next open,
+//!   say nothing of that open's run (its beats, its header);
 //! - a run in the other wide mode is switched twice at most, then said;
 //! - doctor's self-test through serve, by watcher (attached or not, when).
 //!
@@ -428,6 +430,54 @@ fn a_read_end_given_to_a_run_past_its_header_is_closed_again() {
     wait_for("wanted false", Duration::from_secs(3), || f.status_of("events")["wanted"] == false);
     std::fs::remove_dir_all(f.want("events")).unwrap();
     wait_for("made again", Duration::from_secs(3), || f.want("events").is_file() && f.status_of("events")["wanted"] == true);
+    f.stop();
+}
+
+#[test]
+fn batches_the_last_read_end_left_say_nothing_of_the_next_opens_run() {
+    // serve a second or more behind (a burst keeps its queue full; here each
+    // batch takes 400 ms): the batches the last read end left in the queue
+    // are taken after the next open. Their beats aren't the new run's, so a
+    // run still compiling (nothing written yet) isn't taken for one past its
+    // header and closed again; a header among them isn't the new run's
+    // (its wide mode stays unknown until the run's own header).
+    let mut f = Fake::new("serve-linux-gen");
+    f.env.push(("COMET_SLOW_BATCH_MS", "400".into()));
+    f.start();
+    let pipe = f.run.join("events.pipe");
+    f.run_ok(&["open", "--space", "sp1"]);
+    wait_for("events.pipe read", Duration::from_secs(8), || read_end(&pipe));
+    // A header, then beats, each write a batch of its own; then the monitor
+    // closed and opened again at once (the run's MainPID 1234, then 5678: it ended).
+    f.write("events.pipe", &f.header("events"));
+    for _ in 0..12 {
+        std::thread::sleep(Duration::from_millis(40));
+        f.write("events.pipe", &f.beat());
+    }
+    reopen_after(&f, "1234", "5678");
+    let reopened = Instant::now();
+    // The new run compiles, writing nothing: its read end stays.
+    while reopened.elapsed() < Duration::from_secs(5) {
+        assert!(read_end(&pipe), "closed again {:?} after the open: the last read end's beats taken for the new run's\n{}", reopened.elapsed(), f.log());
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let ev = f.status_of("events");
+    assert_eq!(ev["lines"]["beats"], 12, "every beat counted all the same: {ev}");
+    assert!(!f.log().contains("closed again"), "{}", f.log());
+    // Now a run that started again just before the close (wide, here): its
+    // header, taken after the next open, isn't that open's run's.
+    f.write("events.pipe", &f.header("events"));
+    for _ in 0..12 {
+        std::thread::sleep(Duration::from_millis(40));
+        f.write("events.pipe", &f.beat());
+    }
+    std::thread::sleep(Duration::from_millis(40));
+    f.write("events.pipe", &f.header_wide("events", true));
+    reopen_after(&f, "1234", "5678");
+    wait_for("the last read end's batches taken", Duration::from_secs(15), || f.status_of("events")["lines"]["runs"] == 3);
+    let ev = f.status_of("events");
+    assert!(ev["wide"].is_null(), "the last read end's header taken for the new run's: {ev}");
+    assert_eq!(ev["reading"], true, "{ev}");
     f.stop();
 }
 

@@ -216,6 +216,10 @@ struct Pipe {
     /// run's events became whole (its ready marker, else its first beat).
     beats: u64,
     ready: Option<Instant>,
+    /// The read end's number (one more at each open; its batches carry it):
+    /// batches the last read end left in the queue are taken after the next
+    /// open, and what they say of their run isn't that open's run.
+    gen: u64,
     /// Closed while still wanted (a wide switch, an old run's reader closed
     /// again): the time until the next open is missed.
     closed: Option<Instant>,
@@ -621,6 +625,7 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
                 opens: VecDeque::new(),
                 beats: 0,
                 ready: None,
+                gen: 0,
                 closed: None,
                 switches: 0,
                 switch_for: None,
@@ -1130,15 +1135,23 @@ impl Server {
         p.early.insert(b.n, b);
         while let Some(b) = p.early.remove(&p.next_n) {
             p.next_n += 1;
+            // What a batch says of its run (its beats, its events becoming
+            // whole, its header) is this read end's only when it's this read
+            // end's: one the last read end left in the queue (serve behind,
+            // as in a burst) is taken after the next open. Its events and
+            // counts are taken all the same.
+            let own = b.gen == p.gen;
             if let Some(c) = &b.bt {
                 p.bt.add(c);
                 p.missed_ms += c.missed_ns / 1_000_000;
-                p.beats += c.beats;
-                if c.attached > 0 {
-                    p.ready = Some(Instant::now());
+                if own {
+                    p.beats += c.beats;
+                    if c.attached > 0 {
+                        p.ready = Some(Instant::now());
+                    }
                 }
             }
-            if let Some(h) = &b.header {
+            if let Some(h) = b.header.as_ref().filter(|_| own) {
                 // A run's compile (from the open to its header) saw nothing.
                 if !p.header {
                     p.header = true;
@@ -2012,7 +2025,8 @@ impl Server {
                         continue;
                     }
                     let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
-                    match pipes::read_bt(i, &p.path, self.tx.clone(), Msg::Batch, self.bt_shared.clone(), stop.clone()) {
+                    p.gen = p.gen.wrapping_add(1);
+                    match pipes::read_bt(i, p.gen, &p.path, self.tx.clone(), Msg::Batch, self.bt_shared.clone(), stop.clone()) {
                         Ok(()) => {
                             (p.reading, p.stop, p.opened, p.header, p.wide) = (true, Some(stop), Some(now), false, None);
                             (p.beats, p.ready) = (0, None);
