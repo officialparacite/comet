@@ -1662,7 +1662,8 @@ impl Server {
                 continue;
             };
             // An `after` of another record (serve started again, or the
-            // space's record did) is none of this one's: answered at once.
+            // space's record did) is none of this one's: answered at once
+            // (within a second while the engine itself is behind: the hold).
             let after = self.engine.picture_seen(i, w.after, w.run);
             let newer = after.is_none_or(|a| watched.seq != a);
             let lag = w.changes && !newer && line.due(w.asked, w.lag_shown, w.lag_sure, now);

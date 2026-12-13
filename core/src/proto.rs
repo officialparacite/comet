@@ -7,7 +7,9 @@
 //!                                      the space's picture newer than SEQ;
 //!                                      RUN: the `run` of the picture SEQ
 //!                                      came with (another record's: none
-//!                                      of this one's seen, answered at once)
+//!                                      of this one's seen, answered at
+//!                                      once: within a second while the
+//!                                      engine itself is behind, the hold)
 //!   ..."changes":true}                 the same as a picture of what
 //!                                      changed since SEQ (kind "changes")
 //!                                      while serve knows SEQ of RUN, else a
