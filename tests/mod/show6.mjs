@@ -174,6 +174,8 @@ if (on(2)) {
   // (One a row: a held read of src/a.rs under a newer read ripple there makes none of its own.)
   await chip("read");
   assert.deepEqual(m.filters.kinds, ["write"], "(only written on)");
+  // ((SHOW-M7, the review of SHOW-M6, finding 5) Read's fade over first: a read during it ripples at its level, not held.)
+  await w.frame(260);
   const T4 = H().clock + 50;
   const p4 = picture(4, T4, [proc(K, "kiro", { agent: "kiro", started: T4 - 900_000, at: "src/a.rs", places: [["src/a.rs", "write", T4 - 10], ["src/a.rs", "read", T4 - 30]] })],
     [entry("src/a.rs", [[K, "read", 1, T4 - 30], [K, "write", 1, T4 - 10]])]);

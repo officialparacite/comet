@@ -197,7 +197,11 @@ if (on(3)) {
       entry("src/a.rs", [[K, "read", 1, T - 400]])]);
   w.core.push(p);
   await w.frame(250); await w.frame(); await w.frame();
-  await w.click("top-kind:gone");
+  // (The click's own turn: rm, the deleter, bright under deleted, as the layout a frame on has it.)
+  S.call(w.root, "event", cx => m.act.chip("gone", cx));
+  assert(m.lensNow?.bright?.has(RM), `the click's bright processes: rm, the deleter (${[...(m.lensNow?.bright ?? [])]})`);
+  await w.frame(); await S.advance(0); await w.frame();
+  assert(m.L.bright?.has(RM), "(and the layout's)");
   assert.deepEqual(m.filters.kinds, ["gone"], "(only deleted on)");
   const row = path => { const k = m.L.rowOf.get(path); return k === undefined ? null : m.L.row.get(k); };
   const gr = row("out/gone.txt"), out = gr && gr.parent != null ? m.L.row.get(gr.parent) : null;
@@ -230,10 +234,10 @@ if (on(5)) {
   const words = HI.fileWords("out/gone.txt", fe.who, T0 + 1000);
   assert(/rm deleted it/.test(words) || /rm deleted gone\.txt/.test(words), `the history's words: rm deleted it (dd5413b: rm wrote it) (${words})`);
   // (Each kind's colour from its own newest time: Kiro read the file last, rg before.)
-  const Z = { ...proc(K, "kiro", { agent: "kiro" }) }, R = { ...proc(RG, "rg") }, byId = new Map([[K, Z], [RG, R]]);
+  const Z = { ...proc(K, "kiro", { agent: "kiro" }), hue: "#a1a1a1" }, R = { ...proc(RG, "rg"), hue: "#b2b2b2" }, byId = new Map([[K, Z], [RG, R]]);
   const eKR = { path: "src/k.rs", did: "write", last: T0 - 500, score: 1, who: [[K, "write", 2, T0 - 500, { read: T0 - 500, write: T0 - 1000 }], [RG, "read", 1, T0 - 3000, { read: T0 - 3000 }]] };
   const cols = FI.kindColors(eKR, byId);
-  assert(cols && cols.read && cols.write && cols.read === cols.write, `read in Kiro's colour (its read is the newest), as its write (dd5413b: rg's) (${JSON.stringify(cols)})`);
+  assert(cols && cols.read === "#a1a1a1" && cols.write === "#a1a1a1", `read in Kiro's colour (its read is the newest), as its write (dd5413b: rg's) (${JSON.stringify(cols)})`);
   // (The moment column: Kiro's read-then-edited file, both kinds.)
   const pr = { ...proc(K, "kiro", { agent: "kiro" }), files: [["src/k.rs", 11, T0]] };
   const at = HI.filesAt(pr, new Map([["src/k.rs", eK()]]), T0 + 100, 10_000);
@@ -302,12 +306,18 @@ if (on(7)) {
   await w.click("top-kind:write");
   assert.deepEqual(m.filters.kinds, ["read"], "(only read again)");
   const C2 = Fl().kl?.write?.kAt ?? Fl().now, T3 = H().clock + 50;
+  // (Kiro read src/w2.rs and then wrote it: shown under read; the write's touch ripples with written's fade.)
   await take(picture(3, T3, [proc(K, "kiro", { agent: "kiro", started: T3 - 900_000, at: "src/w2.rs", places: [["src/w2.rs", "write", T3 - 5]] })],
-    [entry("src/w2.rs", [[K, "write", 1, T3 - 5]]), entry("src/b.rs", [[K, "read", 1, T - 1000]])]));
+    [{ path: "src/w2.rs", did: "write", last: T3 - 5, score: 1, who: [[K, "write", 2, T3 - 5, { read: T3 - 8, write: T3 - 5 }]] }, entry("src/b.rs", [[K, "read", 1, T - 1000]])]));
   const rx = Fl().ripples.find(r => r.path === "src/w2.rs" && r.did === "write"), t2 = Fl().now;
   assert(rx && rx.kTo === 0 && t2 - C2 < 250 && Math.abs(Fl().rippleLevel(rx, t2) - (1 - (t2 - C2) / 250)) < 0.02 && Fl().rippleLevel(rx, C2 + 250) === 0,
     `a write during written's fade out ripples at its level, fading out by 0.25 s (dd5413b: held, no ripple) (${rx ? Fl().rippleLevel(rx, t2).toFixed(2) : "none"} at ${t2 - C2} ms)`);
-  assert(rx.mid === true && rx.chain.every(k => Fl().waits(k, t2 + 1) === null), "it makes no row wait (as a mid ripple)");
+  assert(rx.key === m.L.rowOf.get("src/w2.rs") && rx.mid === true && rx.chain.every(k => Fl().waits(k, t2 + 1) === null), "to its own new row, which waits for nothing (as a mid ripple)");
+  // (A lens move with no click (the chips as a space keeps them, a relayout): each kind's level moves from where it is.)
+  m.filters.kinds = ["new"];
+  m.relayout();
+  const t3 = Fl().now;
+  assert(Fl().kl.new.kTo === 1 && Fl().kl.new.kAt === t3 && Fl().kl.read.kTo === 0 && Fl().kl.read.kAt === t3, `kinds' levels at a relayout's lens move (${JSON.stringify(Fl().kl)})`);
   noErrors(w);
   pass("7: a ripple that starts during its kind's fade starts at its kind's level (one level a kind, as V4): fading in from where written is, or fading out with it instead of held");
 }
@@ -337,26 +347,26 @@ if (on(9)) {
   const RGI = "5@1/rg", w = await world({ pics: [], history: 300 }), m = w.monitor();
   await w.frame(100);
   const T1 = H().clock + 50;
-  // (One picture: kiro writes src/w.rs, then rg reads src/x.rs and tests/y.rs: src's newest touch is a read.)
-  w.core.push(picture(1, T1, [proc(RGI, "rg", { started: T1 - 1000, at: "tests/y.rs" }), proc(K, "kiro", { agent: "kiro", started: T1 - 900_000, at: "src/w.rs" })],
-    [entry("src/w.rs", [[K, "write", 1, T1 - 40]]), entry("src/x.rs", [[RGI, "read", 1, T1 - 30]]), entry("tests/y.rs", [[RGI, "read", 1, T1 - 20]])]));
+  // (One picture: kiro writes src/sub/w.rs, then rg reads src/x.rs and tests/y.rs: src's newest touch is a read.)
+  w.core.push(picture(1, T1, [proc(RGI, "rg", { started: T1 - 1000, at: "tests/y.rs" }), proc(K, "kiro", { agent: "kiro", started: T1 - 900_000, at: "src/sub/w.rs" })],
+    [entry("src/sub/w.rs", [[K, "write", 1, T1 - 40]]), entry("src/x.rs", [[RGI, "read", 1, T1 - 30]]), entry("tests/y.rs", [[RGI, "read", 1, T1 - 20]])]));
   await w.frame(250); await w.frame(); await w.frame();
   // (A second later the engine adds nvim's older write of tests/y.rs (its last touch still rg's read): tests remembers
   // written too.)
   const T1b = H().clock + 50;
-  w.core.push(picture(2, T1b, [proc(RGI, "rg", { started: T1 - 1000, at: "tests/y.rs" }), proc(K, "kiro", { agent: "kiro", started: T1 - 900_000, at: "src/w.rs" }), proc(N, "nvim", { terminal: "w1:p2", started: T1 - 5000 })],
-    [entry("src/w.rs", [[K, "write", 1, T1 - 40]]), entry("src/x.rs", [[RGI, "read", 1, T1 - 30]]), entry("tests/y.rs", [[N, "write", 1, T1 - 25], [RGI, "read", 1, T1 - 20]])]));
+  w.core.push(picture(2, T1b, [proc(RGI, "rg", { started: T1 - 1000, at: "tests/y.rs" }), proc(K, "kiro", { agent: "kiro", started: T1 - 900_000, at: "src/sub/w.rs" }), proc(N, "nvim", { terminal: "w1:p2", started: T1 - 5000 })],
+    [entry("src/sub/w.rs", [[K, "write", 1, T1 - 40]]), entry("src/x.rs", [[RGI, "read", 1, T1 - 30]]), entry("tests/y.rs", [[N, "write", 1, T1 - 25], [RGI, "read", 1, T1 - 20]])]));
   for (let i = 0; i < 20 && m.pic?.seq !== 2; i++) await w.frame(20);
   await w.frame(15_000);
   const T2 = H().clock + 50;
   w.core.push(picture(3, T2, [proc(RGI, "rg", { started: T1 - 1000, running: false, ended: T1, at: "tests/y.rs" }), proc(K, "kiro", { agent: "kiro", started: T2 - 900_000, at: "mods/m.js" })],
-    [entry("src/w.rs", [[K, "write", 1, T1 - 40]]), entry("src/x.rs", [[RGI, "read", 1, T1 - 30]]), entry("tests/y.rs", [[N, "write", 1, T1 - 25], [RGI, "read", 1, T1 - 20]]), entry("mods/m.js", [[K, "write", 1, T2 - 10]])]));
+    [entry("src/sub/w.rs", [[K, "write", 1, T1 - 40]]), entry("src/x.rs", [[RGI, "read", 1, T1 - 30]]), entry("tests/y.rs", [[N, "write", 1, T1 - 25], [RGI, "read", 1, T1 - 20]]), entry("mods/m.js", [[K, "write", 1, T2 - 10]])]));
   for (let i = 0; i < 20 && m.pic?.seq !== 3; i++) await w.frame(20);
   await w.frame(250);
   const grays = () => (m.L.rows ?? []).filter(r => r.gray).map(r => r.name.replace(/\/$/, "")).sort();
   assert(grays().includes("src") && grays().includes("tests"), `(none on: src and tests gray: ${grays()})`);
   await w.click("top-kind:write");
-  assert(grays().includes("src") && grays().includes("tests"), `"Only written": src gray (kiro wrote src/w.rs) and tests (nvim's older write) (dd5413b: neither) (${grays()})`);
+  assert(grays().includes("src") && grays().includes("tests"), `"Only written": src gray (kiro wrote src/sub/w.rs, a level below) and tests (nvim's older write) (dd5413b: neither) (${grays()})`);
   await w.click("top-kind:write"); await w.click("top-kind:read");
   assert(grays().includes("src") && grays().includes("tests"), `"Only read": both (rg read in each) (${grays()})`);
   noErrors(w);
@@ -419,6 +429,38 @@ if (on(12)) {
   const r = HI.realOf(e);
   assert(r.who[0][3] === t && r.who[0][4]?.read === t - 100 && r.who[0][4]?.write === t, `realOf: its kinds' real times again (${JSON.stringify(r.who[0])})`);
   pass("12: movedTimes at both call sites: the Book's late copy moves each kind's time with its arrival, realOf takes them back");
+}
+
+
+// ---- 13. The tree's kept rows written in place (job 3, tree.js rowFill) --------------------------------------------------
+if (on(13)) {
+  const w = await world({ pics: [], history: 300 }), m = w.monitor();
+  await w.frame(100);
+  const T = H().clock + 50, life = 10_000;
+  // (src/a.rs read 9 s ago dies first; src/b.rs and src/c.rs stay. (A row's y is its tree's world place: list.js places
+  // the rows.))
+  w.core.push(picture(1, T, [proc(K, "kiro", { agent: "kiro", started: T - 900_000, at: "src/c.rs" })],
+    [entry("src/a.rs", [[K, "read", 1, T - 9000]]), entry("src/b.rs", [[K, "read", 1, T - 2000]]), entry("src/c.rs", [[K, "read", 1, T - 1000]])]));
+  await w.frame(250); await w.frame(); await w.frame();
+  const row = p => (m.L.rows ?? []).find(r => r.kind === "file" && r.name === p.slice(p.lastIndexOf("/") + 1)) ?? null;
+  const b0 = row("src/b.rs");
+  assert(b0 && row("src/a.rs"), "(a.rs's and b.rs's rows)");
+  b0.cut = "kept cut";
+  await w.frame(1500); await w.frame();
+  const b1 = row("src/b.rs");
+  assert(!row("src/a.rs"), "(a.rs's row died)");
+  assert(b1 === b0 && b1.live, "b.rs's row kept (the same object, written in place)");
+  assert.equal(b1.cut, "kept cut", "(its cut kept while its width and name hold)");
+  const w1 = b1.w;
+  // (A long name comes: the tree is wider, every row's width with it: a kept row's cut let go.)
+  const T2 = H().clock + 50;
+  w.core.push(picture(2, T2, [proc(K, "kiro", { agent: "kiro", started: T - 900_000, at: "src/c.rs" })],
+    [entry("src/b.rs", [[K, "read", 1, T - 2000]]), entry("src/c.rs", [[K, "read", 1, T - 1000]]), entry("src/a-much-longer-file-name-than-the-rest-of-them.rs", [[K, "read", 1, T2 - 10]])]));
+  for (let i = 0; i < 20 && m.pic?.seq !== 2; i++) await w.frame(20);
+  const b2 = row("src/b.rs");
+  assert(b2 === b0 && b2.w !== w1 && b2.cut === undefined, `the tree wider: b.rs's row kept, its width ${w1} -> ${b2?.w}, its cut let go (${b2?.cut})`);
+  noErrors(w);
+  pass("13: the tree's kept rows written in place: a kept row stays the same object through a death's layout, keeps its cut while its width holds and lets it go when the tree widens");
 }
 
 console.log(`show7: ${passed} passed`);

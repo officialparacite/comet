@@ -286,5 +286,29 @@
   "tree.js",
   "        else if (was !== e) for (let c = x.n; c && !c.kmd; c = c.up0) c.kmd = true;\n",
   "\n"
+ ],
+ [
+  "SM7T-1 a row's ticks never written",
+  "tree.js",
+  "o.lib = lt.lib; o.ticks = lt.ticks; o.meter = lt.meter;",
+  "o.lib = lt.lib; o.meter = lt.meter;"
+ ],
+ [
+  "SM7T-2 a kept row keeps its old name",
+  "tree.js",
+  "o.depth = d.depth; o.kind = d.kind; o.name = name;",
+  "o.depth = d.depth; o.kind = d.kind; if (!o.name) o.name = name;"
+ ],
+ [
+  "SM7T-4 a kept row keeps its old members",
+  "tree.js",
+  "o.folded = d.folded; o.group = d.group; o.members = d.members;",
+  "o.folded = d.folded; o.group = d.group; o.members = o.members ?? d.members;"
+ ],
+ [
+  "SM7T-5 a kept row's cut never let go",
+  "tree.js",
+  "      if (r.w !== w || r.name !== name || r.folded !== d.folded || r.group !== d.group) r.cut = undefined;\n",
+  "\n"
  ]
 ]

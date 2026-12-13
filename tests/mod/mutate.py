@@ -88,8 +88,6 @@ LIST_SUITES["muts-show6.json"] = "show6.mjs"
 # ((SHOW-M7) ⚠'s count (the files it would show), a click's fades in the next frame, Busy folders open's steady frames:
 # tests/mod/show7.mjs.)
 LIST_SUITES["muts-show7.json"] = "show7.mjs"
-# ((SHOW-M7, job 3) The tree layout's rows written in place (tree.js rowFill): against t2.mjs, the layout's kept rows.)
-LIST_SUITES["muts-show7t.json"] = "t2.mjs"
 # ((S2A) The loop's pace, a picture's stages, the safety limit's clock, a scroll as a gesture: tests/mod/s2a.mjs.)
 LIST_SUITES["muts-s2a.json"] = "s2a.mjs"
 # ((SPEED-2b) History from what changed, the chips counting live files, the tree's and the files rows' work cut: s2b.mjs.)
