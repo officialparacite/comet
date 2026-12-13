@@ -138,16 +138,16 @@
 "    if (!always && !past) for (const n of ns) for (const it of n.items) if (!it.fo && (it.e.did || it.e.gone) && (!own || beats(it, own))) own = it;"
 ],
 [
-"MOD2C4-23 (item 3) a touch past the caps lights at once again (ahead of the ripples before it)",
+"MOD2C4-23 (item 3) a touch past the caps lights at once again (ahead of the ripples before it) (re-aimed MOD-2C4d)",
 "flow.js",
-"        else if (lit > now && !sensT) this.lightLater(t.row.key, lit);",
-"        else if (false) this.lightLater(t.row.key, lit);"
+"        } else if (lit > now && !sensT) {\n          this.lightLater(t.row.key, lit);",
+"        } else if (false) {\n          this.lightLater(t.row.key, lit);"
 ],
 [
-"MOD2C4-24 (item 3) the latest light not moved on by the ripples",
+"MOD2C4-24 (item 3) the latest light not moved on by the ripples (re-aimed MOD-2C4d)",
 "flow.js",
-"        if (this.ripple(t.row, t.pr, t.did, start, fresh, sensT, t.path)) { if (start + RIPPLE_MS > lit) lit = start + RIPPLE_MS; }",
-"        if (this.ripple(t.row, t.pr, t.did, start, fresh, sensT, t.path)) { }"
+"          if (start + RIPPLE_MS > lit) lit = start + RIPPLE_MS;\n",
+""
 ],
 [
 "MOD2C4-25 (item 3) lightAt ignores the waiting lights",
