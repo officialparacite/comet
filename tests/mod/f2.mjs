@@ -198,7 +198,10 @@ const arcBack = (c, u) => { const acc = F.arcOf(c.exit, c.J, c.bend); let s = 0,
   // ((MOD-2C4) Touched at once (one time, 100), every ripple starts now: those past the caps light as the ripples land, with
   // no ripple of their own, not before them.)
   assert(bare.length > 0 && bare.every(k => f.lightAt(k, NOW) === NOW + F.RIPPLE_MS), `past the caps: lit with the ripples before them (${bare.map(k => f.lightAt(k, NOW) - NOW).slice(0, 3)})`);
-  assert(bare.every(k => f.waits(k, NOW) === f.waits("/d/", NOW)), "and shown with their folder, never before it");
+  // ((MOD-2C4d, the review of mod-2c-truth's issue 9) And shown with the rows their ripples reach (as those reach the folder),
+  // never before them nor before their folder: f2 had them shown with the folder, ahead of the rippled rows.)
+  const showAt = Math.max(...f.ripples.map(r => f.waits(r.key, NOW) ?? NOW));
+  assert(bare.every(k => f.waits(k, NOW) === showAt) && showAt >= (f.waits("/d/", NOW) ?? NOW), `and shown with the rippled rows touched with them, never before them nor their folder (${bare.slice(0, 2).map(k => f.waits(k, NOW) - NOW)}, ${showAt - NOW}, ${(f.waits("/d/", NOW) ?? NOW) - NOW})`);
   pass(`many touches: ${F.RIPPLES_PER} ripples of one process and ${F.RIPPLES_MAX} in all at once (a burst is several ripples at once); past that rows light with the ripples before them (never ahead), shown with their folder`);
 }
 
