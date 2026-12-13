@@ -1653,6 +1653,28 @@ if (on(18)) {
     assert(m.noChanges && m.changesN.misfit >= 3, `changes against another picture than the Book's named (the engine's error): three pause --changes (${JSON.stringify(m.changesN)}, ${wrong} sent wrong; bb7a077: never counted)`);
     noErrors(w);
   }
+  {
+    // (d) (CRASH5) The engine stops, then starts again with a new run whose seqs begin low (comet-core restarted): the copy
+    // has let its picture go, and names the Book's picture with its run, so the new engine answers its own at once (the
+    // first fix of bb7a077's afterOf for fp.mjs named no run here: the new engine waited for a seq past the old one).
+    const w = await world({ pics: [], history: 0 });
+    w.core.restart(5551);
+    w.core.push(pic(500, base.at));
+    const m = w.monitor();
+    for (let i = 0; i < 30 && Number(m.pic?.seq) !== 500; i++) await w.frame(200);
+    assert(Number(m.pic?.seq) === 500 && m.run !== null, `(the first run's picture drawn: ${m.pic?.seq}, run ${m.run})`);
+    w.core.mode = "no_engine";
+    w.core.push(pic(501, base.at + 500));
+    for (let i = 0; i < 20 && m.pic; i++) await w.frame(200);
+    assert(!m.pic, `(the engine stopped: the copy lets its picture go: ${m.pic?.seq})`);
+    w.core.mode = "ok";
+    w.core.restart(6662);
+    w.core.push(pic(3, m.now()));
+    let drawn = null;
+    for (let t = 0; t <= 8000 && drawn === null; t += 200) { await w.frame(200); if (Number(m.pic?.seq) === 3) drawn = t; }
+    assert(drawn !== null && drawn <= 4000, `the engine started again with a new run: its picture drawn ${drawn} ms after (asks ${JSON.stringify(w.core.calls.filter(c => c[0] === "next").slice(-3))})`);
+    noErrors(w);
+  }
   pass("(CRASH4, GATE-C3's run 1) a view never drops to whole pictures for good: its asks name the Book's picture through a long staged job with newer pictures meanwhile (no misfit), and three misfits pause --changes for CHANGES_PAUSE_MS, then it's asked and taken again");
 }
 

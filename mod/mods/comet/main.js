@@ -820,7 +820,8 @@ export class Monitor {
       if (!a.ok && a.code === "bad_args" && way && refusesChanges(a.message)) { this.noChanges = true; this.noChangesRun = this.run; this.noChangesUntil = null; this.changesNote("refused", a.message); this.asap = true; continue; }
       // ((FP, the lead) An engine from before E6 refuses --run (a rollback to the older comet-core while comet is open): the
       // run let go and asked again at once without it, the picture kept (it answers as engines before E6 did).)
-      if (!a.ok && a.code === "bad_args" && args.includes("--run")) { this.run = null; this.asap = true; continue; }
+      // ((CRASH5) Marked (noRun): afterOf names no run then, while the copy has none from that engine's pictures.)
+      if (!a.ok && a.code === "bad_args" && args.includes("--run")) { this.run = null; this.noRun = true; this.asap = true; continue; }
       if (!a.ok && a.code === "bad_args" && unfolds.length) {
         // A comet-core built before `next --unfold`: the folders it folds stay folded.
         this.nav.noUnfold = true;
@@ -899,11 +900,13 @@ export class Monitor {
   // drawn. Named by the drawn seq once the Book had moved past the staged picture (a newer one queued during a long stage),
   // every answer misfit ("changes after 1911, the picture held is 1917"), and three of them stopped --changes for good: 848
   // whole pictures to the run's end. The places since the drawn picture come with the queued one's answer.)
-  // ((CRASH5) No run named while the copy has none (an engine from before E6 refused --run: this.run let go): bb7a077 named
-  // the Book's run all the same, so every ask was refused and asked again at once with --run (fp.mjs, merge-final.mjs).)
+  // ((CRASH5) No run named after an engine from before E6 refused --run (noRun), while the copy has none from its pictures:
+  // bb7a077 named the Book's run all the same, so every ask was refused and asked again at once with --run (fp.mjs,
+  // merge-final.mjs). A copy whose picture was let go (fail: this.run null too) still names the Book's run: an engine
+  // started again answers another run's --after at once, where an --after with no run would wait for that old seq.)
   afterOf() {
     const B = this.book;
-    if (!this.noChanges && B?.holds && B.seq !== null) return { seq: B.seq, run: this.run === null ? null : runOf({ run: B.run }) };
+    if (!this.noChanges && B?.holds && B.seq !== null) return { seq: B.seq, run: this.noRun && this.run === null ? null : runOf({ run: B.run }) };
     return { seq: this.seq, run: this.run };
   }
   // ((MD) Whether the loop waits a moment before it asks: the Book holds a newer picture than the copy names (this.seq), one
