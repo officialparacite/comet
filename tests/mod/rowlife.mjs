@@ -962,7 +962,7 @@ if (on("q")) {
       console.log(`  q (8) the flood: came ${size} records (${gone.length} of paths gone, ${whole} holding more than t and at), the heap +${(h1 - h0).toFixed(1)} MB, a hand's time ${first5.toFixed(1)} ms (the first five's median) -> ${last5.toFixed(1)} ms (the last five's)`);
       assert(size <= 4000 + LM && gone.length === LM && whole === 0, `the flood: the records of paths that left kept as {t, at} alone, LEFT_MOST at most (came ${size}, ${gone.length} gone, ${whole} whole; 7ff34cc: 40,000, 36,000 whole)`);
       assert(of(13) === 4000 && of(12) === LM - 4000 && !of(11), `the paths that left last kept first (${[13, 12, 11].map(of)} of the pictures 13, 12, 11)`);
-      assert(h1 - h0 < 16, `the flood: the heap grows ${(h1 - h0).toFixed(1)} MB (7ff34cc: 39 MB)`);
+      assert(h1 - h0 < 20, `the flood: the heap grows ${(h1 - h0).toFixed(1)} MB (7ff34cc: 39 MB; with seen's 16,384 pairs 10 MB)`);
       assert(last5 < 3 * first5 + 20, `the flood: a hand's time stays bounded (${first5.toFixed(1)} -> ${last5.toFixed(1)} ms)`);
       st = null; B = null;
       // (Processes: 1,000 new ones a picture, each with a late place, the picture before's gone from it.)
@@ -976,8 +976,22 @@ if (on("q")) {
       const goneP = [...st2.procs.keys()].filter(id => !id.startsWith("p6-")), ofP = k => goneP.filter(id => id.startsWith(`p${k}-`)).length;
       assert(st2.procs.size === 1000 + LM && ofP(5) === 1000 && !ofP(0), `processes that left: LEFT_MOST at most, those that left last first (${st2.procs.size} records, ${[5, 0].map(ofP)} of the pictures 5 and 0; 7ff34cc: 7,000)`);
     }
+    // (9) (MOD-2C3b, REV-MOD-2C3 finding 3; the review's probe p3) A heavy build: 10,000 files written on time in 2 s (500
+    // every 100 ms, the picture the newest 4,000: the engine's budget); 10 s on, comet-core 10 s behind, the oldest 4,000
+    // back in the picture (newer entries left): none handed on late (7ff34cc: seen's 4,096 let 6,000 go while still in the
+    // window, and 3,500 rows drawn on time and dead were handed on late).
+    {
+      const X = { life: 3 }, st = CH.lateStore(), B = book(st, () => X, () => X.life), all = [];
+      const wr = (path, last) => ({ path, v: 1, did: "write", last, score: 1, who: [["cargo", "write", 1, last]] });
+      let seq = 0;
+      for (let k = 0; k < 20; k++) { clk = T + k * 100; for (let i = 0; i < 500; i++) all.push(wr(`target/f${k}-${i}.o`, clk - 50)); B.whole(wpic(++seq, 0, all.slice(-4000)), "[]"); }
+      clk += 100; B.whole(wpic(++seq, 0, all.slice(-4000)), "[]");
+      clk = T + 12_000;
+      const back = B.whole(wpic(++seq, 10_000, all.slice(0, 4000)), "[]"), late = back.files.filter(e => typeof e.real === "number").length;
+      assert(st.seen.size >= all.length && late === 0, `a heavy build's 10,000 touches kept in seen (${st.seen.size}, SEEN_MOST ${CH.SEEN_MOST}); the oldest 4,000 back 10 s on, 10 s behind: ${late} handed on late (7ff34cc: 3,500)`);
+    }
   } finally { Date.now = was; }
-  pass("q: the late rule in the Book: a touch in flight across a lowering and a raise shows (finding 1, three cases), one dead before any click doesn't; floorOn's lag term and lateProc's floor's way; a row drawn on time that leaves and comes back stays dead, a late one keeps its arrival, records and seen bounded (finding 4); a cut's drop and a new Book of a known space take the floor's way, a store that knows nothing doesn't (MERGE-2M2a §5); a place handed before isn't late again; two views sharing a store; the review's flood: the records of paths and processes that left small and capped (REV-MOD-2C3 finding 1)");
+  pass("q: the late rule in the Book: a touch in flight across a lowering and a raise shows (finding 1, three cases), one dead before any click doesn't; floorOn's lag term and lateProc's floor's way; a row drawn on time that leaves and comes back stays dead, a late one keeps its arrival, records and seen bounded (finding 4); a cut's drop and a new Book of a known space take the floor's way, a store that knows nothing doesn't (MERGE-2M2a §5); a place handed before isn't late again; two views sharing a store; the review's flood: the records of paths and processes that left small and capped (REV-MOD-2C3 finding 1); a heavy build's touches kept in seen (finding 3)");
 }
 
 // ---- r. (MOD-2C3, REV-MOD-2C2 finding 5) the owner's case with comet-core 5 s behind, through the monitor: ls's rows drawn

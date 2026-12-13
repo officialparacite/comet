@@ -124,14 +124,20 @@ export const lateStore = () => ({ came: new Map(), procs: new Map(), seen: new M
 // event comet-core applied (changes-protocol.md), which is no older than the newest touch it handed (newest): so no later
 // window starts before newest - LATE_MS, however the lag reads after a quiet spell. Kept from newest (now, when that's
 // earlier: the computer's clock set back) less LATE_MS and SEEN_SLACK_MS (the watcher's lines out of order, a picture's
-// clock beside the engine's); SEEN_MOST at most, the engine's 4,000 touches a picture with room. LIFE_MOST_MS:
+// clock beside the engine's); SEEN_MOST pairs at most. LIFE_MOST_MS:
 // Row life's longest step (chips.js ROWLIFE_STEPS): a late record whose path left the picture is kept this long after its
 // arrival, so a late row that leaves and comes back keeps its arrival (by then its copy is dead under any Row life, and
 // its own time with it), and a second view of the space an answer behind doesn't drop another's records of paths it
 // doesn't hold ((MOD-2C3b) and keeps those of paths it holds at an older touch as they are: the late rule's 1).)
 // ((MOD-2C3b, REV-MOD-2C3 finding 1) LEFT_MOST: how many records of paths (and processes) that left the picture are
 // kept, each as {t, at} alone: a picture's worth (the engine's 4,000 touches, TOUCHED) with room.)
-export const SEEN_SLACK_MS = 10_000, SEEN_MOST = 4096, LIFE_MOST_MS = 10_000, LEFT_MOST = 4096;
+// ((MOD-2C3b, REV-MOD-2C3 finding 3) SEEN_MOST: four pictures' worth, for seen's 12 s of pictures in a heavy build: one
+// that writes up to ~16,000 files in that time keeps them all, a faster one lets its oldest go first. At 4,096 (one
+// picture's worth), 10,000 files written in 2 s let 6,000 go while still in the window, and when the engine's budget
+// brought 4,000 of them back 10 s on with comet-core behind, 3,500 rows drawn on time and dead were handed on late. Each
+// pair is a key (its path, NUL and its time: 60-90 characters) and a number: at 16,384 the node heap holds 5.9 MB
+// (377 bytes a pair, a store whose Book has gone); QuickJS about half that (flat strings, numbers inline in its values).)
+export const SEEN_SLACK_MS = 10_000, SEEN_MOST = 16_384, LIFE_MOST_MS = 10_000, LEFT_MOST = 4096;
 // ((MOD-2C3b) A (path, time) pair's key in seen.)
 const seenKey = (p, t) => `${p}\u0000${t}`;
 // (Store L's seen with the last hand's adds put in (again, after a cut: putting one twice changes nothing), then each touch

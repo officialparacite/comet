@@ -262,5 +262,11 @@
   "changes.js",
   "const seenKey = (p, t) => `${p}\\u0000${t}`;",
   "const seenKey = (p, t) => p;"
+ ],
+ [
+  "MOD2C3B-13 (REV-MOD-2C3 3) seen's cap one picture's worth again (a heavy build's touches let go in the window: rows drawn on time and dead handed on late when the budget brings them back)",
+  "changes.js",
+  "SEEN_MOST = 16_384,",
+  "SEEN_MOST = 4096,"
  ]
 ]
