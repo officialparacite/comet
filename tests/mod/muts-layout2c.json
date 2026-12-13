@@ -484,5 +484,23 @@
   "tree.js",
   "d.kind !== \"more\" && !d.closed && oldRow !== null) {",
   "d.kind !== \"more\" && oldRow !== null) {"
+ ],
+ [
+  "L2C4-10 a cut job's files caches kept as the cut left them (cutOff starts none afresh)",
+  "main.js",
+  "    if (c.lay || (c.loop && this.taking) || (was && was !== true && !was.copy)) { this.filesCache = new FilesCache(); this.filesKept = null; }",
+  ""
+ ],
+ [
+  "L2C4-11 a cut job's files caches only let go of their log's marks (lid, lix: the full way still merges from their maps)",
+  "main.js",
+  "    if (c.lay || (c.loop && this.taking) || (was && was !== true && !was.copy)) { this.filesCache = new FilesCache(); this.filesKept = null; }",
+  "    if (c.lay || (c.loop && this.taking) || (was && was !== true && !was.copy)) for (const C of [this.filesCache, this.filesKept]) if (C) { C.lid = null; C.lix = null; }"
+ ],
+ [
+  "L2C4-12 a relayout's or a click turn's cut leaves the files caches (only a take() at once's starts them afresh)",
+  "main.js",
+  "    if (c.lay || (c.loop && this.taking) || (was && was !== true && !was.copy)) { this.filesCache = new FilesCache(); this.filesKept = null; }",
+  "    if ((c.loop && this.taking) || (was && was !== true && !was.copy)) { this.filesCache = new FilesCache(); this.filesKept = null; }"
  ]
 ]

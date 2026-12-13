@@ -685,7 +685,7 @@ export class Monitor {
   }
   // ((CRASH4) A cut-off undone (from loopCheck, or a turn after a render saw it): the drawn values back (stageOut); what
   // the job may have left half done made afresh (treeLay's flags; the chips' live counts, counted again whole; the files
-  // rows' cache, whose quick ways then refuse it, so its rows are made again in the next staged layout's turns; the tree's
+  // rows' caches, started afresh, so their rows are made again whole; the tree's
   // carried state marks itself, tree.js busy); the staging chain let go (the relayout it was to take in kept); the loop
   // started again when it was cut off or waits on that chain, asking a whole picture at once (the newest: none of the ones
   // between is worked through); the drawn picture laid out again now, so rows past their Row life go at once. True when
@@ -696,17 +696,21 @@ export class Monitor {
     this.swapCut = null;
     if (!was && !c.chain && !c.loop && !c.lay) return false;
     this.cuts = (this.cuts ?? 0) + 1;
+    // ((LAYOUT-2C4, the review of LAYOUT-2C3's issue 2) The files rows' caches started afresh after a job that may have changed
+    // one in place: a relayout's or a click's turn (their refresh; a chip-off click's third turn takes the no-lens cache
+    // back), or a picture taken at once (take(): its stages on the cache itself, in the loop's job; its mark). Cut there, a
+    // cache's map holds rows its order doesn't list (files.js quickRows writes them as it goes, the order at its end), which
+    // every later way skips (78 of 90 files listed until their entries changed); letting go of its log's marks (lid, lix)
+    // isn't enough, as filesRows' full way merges from that map. Its rows are made again whole in the next describe. (A
+    // staged picture works on a copy, let go with it; ((CRASH5, REV-CRASH4 finding 5)) a cut in the Book's apply or the
+    // answer's reading leaves the caches whole.)
+    if (c.lay || (c.loop && this.taking) || (was && was !== true && !was.copy)) { this.filesCache = new FilesCache(); this.filesKept = null; }
     this.layWork = 0; this.turnWork = 0;
     this.layCopy = false; this.layHalf = null;
     // ((LAYOUT-2C, finding 8) Only a relayout or a click's turn cut (no stage, chain or loop job): the drawn picture laid out
     // again and drawn; the loop and a staged job going on are theirs.)
     if (!was && !c.chain && !c.loop) { this.liveCounts = null; if (this.pic) { this.refresh({ top: true, map: true, insp: true, hint: true }, cx); this.relaySoon(cx); } return true; }
     this.liveCounts = null;
-    // (The files rows' cache changed in place only by a picture taken at once (take(): its stages on the cache itself, in
-    // the loop's job); a staged one works on a copy, let go with it.)
-    // ((CRASH5, REV-CRASH4 finding 5) Not after every loop cut: on his load every picture is staged (a copy), and a cut in the
-    // Book's apply or the answer's reading leaves the cache whole; only a take() at once that was cut (its mark).)
-    if (this.filesCache && ((c.loop && this.taking) || (was && was !== true && !was.copy))) { this.filesCache.lid = null; this.filesCache.lix = null; }
     this.taking = false;
     const waits = this.looping && this.loopOn === "chain";
     if (this.staging) { this.staging = false; this.stage = null; if (this.relayWant) this.relayWant.by = null; this.chainRun = (this.chainRun ?? 0) + 1; this.stuckStages = (this.stuckStages ?? 0) + 1; }

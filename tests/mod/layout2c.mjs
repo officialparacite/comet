@@ -1050,6 +1050,131 @@ if (on(10)) {
       await S.closeCopy(w.root);
       pass(`10e: a chip click's third turn cut off: its mark seen, the files rows of the new lens drawn ${seen} ms on`);
     }
+    // ((LAYOUT-2C4, the review of LAYOUT-2C3's issue 2) 10e with the chip going off after a picture taken under the lens: the
+    // third turn takes the no-lens cache back (filesKept), one feed behind, and its quick way (files.js quickRows) puts each
+    // row it makes again in the cache's map as it goes, the order only at its end. Cut off there (the trap on the last
+    // changed file in the rows' order), the files Inspector lists every file again once the check sees the cut, and after a
+    // picture that touches none of them (e522976: 78 of 90 rows, the 12 made before the cut missing until their entries
+    // changed: cutOff left both caches as the cut did).
+    {
+      main.forgetHistories?.();
+      setLater(true);
+      const FR = mod.files, AT0 = 1796731733998 - 100;
+      const SPk = { ...SPc, id: "sp2c0000000000000000000000000000012" };
+      const picAt = (k, at) => {
+        const files = [];
+        for (let i = 0; i < 90; i++) {
+          const did = i % 3 === 1 ? "write" : "read", t = k > 0 && i % 7 === k % 7 ? at - 20 : AT0 - 1000 - 5 * i;
+          files.push({ path: `src/m${i % 6}/f${i}.rs`, did, last: t, who: [[`p-${i % 3}@1`, did, 1, t]] });
+        }
+        return { comet: 1, kind: "picture", seq: 9201 + k, at, run: 9, space: SPk, files, outside: [], procs, alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+      };
+      const w = await world({ spaces: [{ ...SPACE, id: SPk.id }], pics: [picAt(0, AT0)], size: [1800, 1100] }), m = w.monitor(), Hh = globalThis.__cometHost;
+      await w.frame(5); await w.resize(1800, 1100); await w.frame(100);
+      m.keepFading = () => {};
+      const take = async p => { w.core.push(p); for (let s = 0; s < 400 && m.pic.seq !== p.seq; s++) { await S.settle(); await S.advance(20); await S.settle(); } assert.equal(m.pic.seq, p.seq, `(picture ${p.seq} taken at once)`); await w.frame(20); };
+      await w.moveTo(["top-kind:read"]); await w.click("top-kind:read"); await w.frame(30);
+      assert(m.L.lens?.key === "read" && m.filesKept, "(the lens on, the no-lens cache aside)");
+      const p1 = picAt(1, Hh.clock - 10);
+      await take(p1);
+      const K = m.filesKept, log = TV.logOf(m.pic);
+      assert(K && K.lix === log.ix && log.n === K.ln + 1, `(the kept cache one feed behind the picture's log: ${K?.ln} against ${log.n})`);
+      const real = m.filesRestNow.bind(m);
+      let cut = 0, hit = 0, written = 0, onK = false;
+      m.filesRestNow = cx => {
+        if (cut++ > 0) return real(cx);
+        const order = [];
+        for (const r of m.L.rows) for (const q of r.members ?? []) { const t = log.recs.get(q); if (t && t.lc === log.n && !order.includes(q)) order.push(q); }
+        const trapped = order[order.length - 1], e = log.recs.get(trapped).e, who0 = e.who;
+        let spin = true;
+        Object.defineProperty(e, "who", { configurable: true, enumerable: true, get() { if (spin) { hit++; for (;;) { /* past its budget */ } } return who0; } });
+        onK = m.filesKept === K;
+        globalThis.__l2c4cut = () => real(cx);
+        try { vm.runInThisContext("globalThis.__l2c4cut()", { timeout: 150 }); } catch (err) { if (err?.code !== "ERR_SCRIPT_EXECUTION_TIMEOUT") throw err; }
+        spin = false; delete globalThis.__l2c4cut;
+        Object.defineProperty(e, "who", { configurable: true, enumerable: true, writable: true, value: who0 });
+        written = order.slice(0, -1).filter(q => K.rows.get(q)?.row && !K.out.includes(K.rows.get(q).row)).length;
+      };
+      S.call(w.root, "event", cx => m.act.chip("read", cx));
+      await w.frame(); await S.advance(0); await w.frame(); await S.advance(0); await w.frame();
+      assert(cut === 1 && hit >= 1 && onK && !m.L.lens && written > 0, `(the chip off, its third turn cut off in the kept cache's quick way: ${cut} turn, trap ${hit}, ${written} rows written in its map before the cut)`);
+      const paths = rows => rows.map(r => r.path).join(" "), want = () => paths(FR.filesRows(m.L, m.pic, { group: m.T?.group, log: TV.logOf(m.pic) }));
+      let seen = null;
+      for (let t = 100; t <= 4000 && seen === null; t += 100) { await w.frame(100); if (m.cuts && paths(m.F?.rows ?? []) === want()) seen = t; }
+      assert(seen !== null && seen <= 2200, `10e: after the chip-off third turn's cut every file listed again ${seen} ms on (${m.F?.rows?.length} of ${want().split(" ").length})`);
+      // (A picture that touches none of those rows: still every file.)
+      const p2 = JSON.parse(JSON.stringify(m.pic)); p2.seq++; p2.at = Hh.clock - 10;
+      { const e = p2.files.find(x => x.path === "src/m0/f0.rs"); e.last = p2.at - 5; e.who = [[e.who[0][0], e.who[0][1], 2, p2.at - 5]]; }
+      await take(p2); await w.frame(100);
+      assert.equal(paths(m.F?.rows ?? []), want(), "10e: and after a picture that touches none of them");
+      assert(!m.turnWork && !m.layWork, "10e: no mark left after the recovery");
+      if (w.h.errors.length) throw w.h.errors[0];
+      await S.closeCopy(w.root);
+      pass(`10e: a chip-off click's third turn cut off in the kept cache's quick way (${written} rows written before the cut): every file listed again ${seen} ms on, and after a picture`);
+    }
+    // ((LAYOUT-2C4, the review of LAYOUT-2C3's issue 2: main.js:709's gap) A picture taken at once between a chip-off click's
+    // two turns (its layout without the lens, the drawn one still the lens's): its files stage takes the no-lens cache back
+    // and works on it in place; cut off there, the drawn values put back put that half-written cache aside again (filesKept),
+    // and the second turn's layout takes it back: every file listed all the same (e522976: those written before the cut
+    // missing).
+    {
+      main.forgetHistories?.();
+      setLater(true);
+      const FR = mod.files, AT0 = 1796731733998 - 100;
+      const SPk = { ...SPc, id: "sp2c0000000000000000000000000000013" };
+      const picAt = (k, at) => {
+        const files = [];
+        for (let i = 0; i < 90; i++) {
+          const did = i % 3 === 1 ? "write" : "read", t = k > 0 && i % 7 === k % 7 ? at - 20 : AT0 - 1000 - 5 * i;
+          files.push({ path: `src/m${i % 6}/f${i}.rs`, did, last: t, who: [[`p-${i % 3}@1`, did, 1, t]] });
+        }
+        return { comet: 1, kind: "picture", seq: 9301 + k, at, run: 9, space: SPk, files, outside: [], procs, alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+      };
+      const w = await world({ spaces: [{ ...SPACE, id: SPk.id }], pics: [picAt(0, AT0)], size: [1800, 1100] }), m = w.monitor(), Hh = globalThis.__cometHost;
+      await w.frame(5); await w.resize(1800, 1100); await w.frame(100);
+      m.keepFading = () => {};
+      await w.moveTo(["top-kind:read"]); await w.click("top-kind:read"); await w.frame(30);
+      const K = m.filesKept;
+      assert(m.L.lens?.key === "read" && K, "(the lens on, the no-lens cache aside)");
+      // (The chip off: its first turn only; then the picture taken at once, cut in its files stage's quick way on K.)
+      S.call(w.root, "event", cx => m.act.chip("read", cx));
+      assert(m.clickRest && m.L.lens?.key === "read", "(the chip-off click's second turn waits)");
+      const p1 = picAt(1, Hh.clock - 10), fl = m.filesLens.bind(m);
+      let hit = 0, onK = false, written = 0, trap = null;
+      m.filesLens = L => {
+        const C = fl(L);
+        if (trap === null && !L?.lens && C === K) {
+          onK = true;
+          const log = TV.logOf(m.pic), order = [];
+          for (const r of L.rows) for (const q of r.members ?? []) { const t = log.recs.get(q); if (t && t.lc === log.n && !order.includes(q)) order.push(q); }
+          const e = log.recs.get(order[order.length - 1]).e, who0 = e.who;
+          trap = { e, who0, before: order.slice(0, -1), spin: true };
+          Object.defineProperty(e, "who", { configurable: true, enumerable: true, get() { if (trap.spin) { hit++; for (;;) { /* past its budget */ } } return who0; } });
+        }
+        return C;
+      };
+      S.call(w.root, "event", cx => {
+        globalThis.__l2c4take = () => m.take(p1, cx);
+        try { vm.runInThisContext("globalThis.__l2c4take()", { timeout: 150 }); } catch (err) { if (err?.code !== "ERR_SCRIPT_EXECUTION_TIMEOUT") throw err; }
+        delete globalThis.__l2c4take;
+      });
+      m.filesLens = fl;
+      if (trap) { trap.spin = false; Object.defineProperty(trap.e, "who", { configurable: true, enumerable: true, writable: true, value: trap.who0 }); written = trap.before.filter(q => K.rows.get(q)?.row && !K.out.includes(K.rows.get(q).row)).length; }
+      assert(onK && hit >= 1 && written > 0 && m.swap, `(the picture taken at once cut in its files stage on the kept cache: ${onK}, trap ${hit}, ${written} rows written before the cut, the swap left: ${Boolean(m.swap)})`);
+      const paths = rows => rows.map(r => r.path).join(" "), want = () => paths(FR.filesRows(m.L, m.pic, { group: m.T?.group, log: TV.logOf(m.pic) }));
+      for (let t = 0; t < 2500 && !(m.cuts && !m.clickRest && !m.filesRest); t += 100) { await w.frame(100); await S.advance(0); }
+      assert(m.cuts && !m.L.lens, `(the cut seen and undone, the chip-off click's layout drawn: ${m.cuts} cut, lens ${m.L.lens?.key ?? "none"})`);
+      // (The engine's next answer: that very picture, now taken as it comes.)
+      w.core.push(p1);
+      for (let s = 0; s < 400 && m.pic.seq !== p1.seq; s++) { await S.settle(); await S.advance(20); await S.settle(); }
+      assert.equal(m.pic.seq, p1.seq, "(the picture taken after the cut)");
+      await w.frame(100); await S.advance(0); await w.frame(100);
+      const seen = m.F?.rows?.length ?? 0;
+      assert.equal(paths(m.F?.rows ?? []), want(), `10e: a picture taken at once cut in its files stage between a chip-off click's turns, then taken again: every file listed (${seen} of ${want().split(" ").length}; e522976: those written before the cut missing)`);
+      if (w.h.errors.length) throw w.h.errors[0];
+      await S.closeCopy(w.root);
+      pass(`10e: a picture taken at once between a chip-off click's turns, cut in its files stage on the kept cache (${written} rows written before the cut), then taken again: all ${seen} files listed`);
+    }
     const Po = await pointRun(false), Pn = await pointRun(true);
     assert(Po.lit && Po.gone && Po.P === null, `(the row pointed at, then gone with "Only read", the pointing let go: ${Po.lit} ${Po.gone} ${JSON.stringify(Po.P)})`);
     Pn.frames.forEach((x, k) => same(x, Po.frames[k], `10c: the pointed files row gone with the lens: the window as without the wait ${60 * k} ms after the third turn`));
