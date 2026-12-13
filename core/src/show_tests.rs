@@ -358,7 +358,10 @@ fn repeats_a_shim_running_its_program_asks_for_a_join_pass_a_second() {
     // a few passes, ticked as serve ticks (every 0.1 s) and at every event
     // as a replay is (a pass at the next tick was one at every tick, at
     // every event a replay takes: 400). By 10 s every run joined its name.
-    for live in [false, true] {
+    // And (SHOW-E6, the review of SHOW-E5, its finding 3) live with the
+    // engine 2 s behind its events, serve's ticks 2 s ahead of them: the
+    // exec's pass is armed past the last tick, not due at every one (20).
+    for (live, ahead) in [(false, 0), (true, 0), (true, 2_000)] {
         let mut s = with_show(&["repeats"]);
         s.e.live = live;
         let sh = family(&mut s, "sh");
@@ -375,11 +378,11 @@ fn repeats_a_shim_running_its_program_asks_for_a_join_pass_a_second() {
             s.open(ms + 2, &py, "/w/p/src/a.rs", false);
             s.exit(ms + 3, &py);
             if live && i % 20 == 19 {
-                s.e.tick((ms + 3) * NS_PER_MS);
+                s.e.tick((ms + 3 + ahead) * NS_PER_MS);
             }
         }
         let passes = crate::space::JOIN_CALLS.with(|n| n.get()) - calls;
-        assert!(passes <= 4, "live {live}: {passes} join passes for 400 execs in 2 s");
+        assert!(passes <= 4, "live {live}, ticks {ahead} ms ahead: {passes} join passes for 400 execs in 2 s");
         let p = s.pic(10_000);
         let runs: Vec<&str> = procs(&p).iter().filter_map(|c| c["id"].as_str()).filter(|id| id.contains("bash@") || id.contains("python3@")).collect();
         assert!(runs.is_empty(), "live {live}: every run joined its name: {runs:?}");
@@ -1056,12 +1059,12 @@ fn boxed(p: &Value, q: &str) -> Option<Value> {
     }
 }
 
-/// `q`'s `who`, each row's circle checked to be one the picture lists.
 /// The paths circle `name`'s entry lists among its files.
 fn files_of(p: &Value, name: &str) -> Vec<String> {
     circle(p, name)["files"].as_array().unwrap().iter().map(|f| f[0].as_str().unwrap().to_string()).collect()
 }
 
+/// `q`'s `who`, each row's circle checked to be one the picture lists.
 fn who_named(p: &Value, q: &str) -> Value {
     let b = boxed(p, q).unwrap_or_else(|| panic!("no box {q}"));
     let ids: Vec<&str> = procs(p).iter().map(|c| c["id"].as_str().unwrap()).collect();
@@ -1184,6 +1187,36 @@ fn backups_an_upkeep_after_the_clock_was_set_back_keeps_a_saves_marks() {
 }
 
 #[test]
+fn an_upkeep_after_a_late_event_keeps_the_newer_marks() {
+    // (SHOW-E6, the review of SHOW-E5, its finding 6) cat reads src/a.rs at
+    // 10 s; then an event 4 s late (its time 6 s) is the last one taken
+    // when the upkeep runs; cat reads a.rs again at 10.5 s: one touch in
+    // its second (the marks trimmed both ways from the late event's time
+    // dropped the one at 10 s: two). A mark more than 10 s ahead of the
+    // last event (the clock set back) goes.
+    let mut s = S::new();
+    let cat = proc(30, 20, "/bin/cat");
+    s.fork(9_990, &proc(20, 1, "/bin/zsh"), &cat);
+    s.open(10_000, &cat, "/w/p/src/a.rs", false);
+    s.at(6_000, cat.clone(), What::Other("lookup".into()));
+    s.e.maintain(10_200 * NS_PER_MS);
+    s.open(10_500, &cat, "/w/p/src/a.rs", false);
+    let p = s.pic(10_600);
+    assert_eq!(file(&p, "src/a.rs")["who"][0][2], 1, "one touch in its second: {}", file(&p, "src/a.rs"));
+    // The clock set back 20 s: a mark at 30 s, the last event at 10 s.
+    let marks = |s: &S, rel: &str| {
+        let w = &s.e.watched[0];
+        let n = w.listing.find(rel).expect("its node");
+        w.listing.nodes[n].state.as_ref().map_or(0, |t| t.recent.len())
+    };
+    s.open(30_000, &cat, "/w/p/src/b.rs", false);
+    s.open(14_000, &cat, "/w/p/src/c.rs", false);
+    s.at(10_000, cat.clone(), What::Other("lookup".into()));
+    s.e.maintain(30_100 * NS_PER_MS);
+    assert_eq!((marks(&s, "src/b.rs"), marks(&s, "src/c.rs")), (0, 1), "20 s ahead goes, 4 s ahead stays");
+}
+
+#[test]
 fn backups_a_save_after_the_clock_was_set_back_brings_the_files_history_home() {
     // (SHOW-E5, the review of SHOW-E4, its finding 2) The wall clock set
     // back 5 s after an event at 12 s: nvim saves through its backup at 7 s
@@ -1296,7 +1329,7 @@ fn renames_kept_a_second_end_once_the_clock_was_set_back_more_than_ten_seconds()
 /// are pending at a time. With `rename` off, the same files made at their
 /// names and written (the same number of events). The time the engine takes
 /// (ms), the Aways looked at to end or find one, and the most pending.
-fn store_install(n: usize, secs: usize, rename: bool) -> (f64, u64, usize) {
+fn store_install(n: usize, secs: usize, rename: bool, late: bool) -> (f64, u64, usize) {
     let mut s = S::new();
     let pnpm = family(&mut s, "pnpm");
     let looked = crate::space::AWAY_LOOKS.with(|c| c.get());
@@ -1304,6 +1337,9 @@ fn store_install(n: usize, secs: usize, rename: bool) -> (f64, u64, usize) {
     let t0 = std::time::Instant::now();
     for i in 0..n * secs {
         let ms = 10 + (i * 1_000 / n) as i64;
+        // (`late`) One rename's line 100 ms behind the others, past the
+        // merger's hold: taken after newer ones.
+        let ms = if late && i == n * secs / 2 { ms - 100 } else { ms };
         let name = format!("/Users/o/Library/pnpm/store/v10/files/{:02x}/{i:06x}", i % 256);
         match rename {
             true => {
@@ -1333,19 +1369,90 @@ fn renames_an_install_renaming_thousands_of_files_a_second_looks_at_each_away_a_
     // 2 Aways looked at a rename, the bounds following the list's first and
     // last (every event moved every pending Away into new lists, ~3,000 an
     // event), and within 4× the time, the best of three each.
+    // And (SHOW-E6, the review of SHOW-E5, its finding 2) with one rename
+    // taken 100 ms late: it goes in at its time, so the same few looks (it
+    // marked the list out of order, and every event rebuilt it for that
+    // rename's second: ~9 million looks).
     let (n, secs) = (3_000, 3);
     let (mut on, mut off, mut looked, mut most) = (f64::MAX, f64::MAX, 0, 0);
+    let (mut late, mut late_looked) = (f64::MAX, 0);
     for _ in 0..3 {
-        off = off.min(store_install(n, secs, false).0);
-        let (took, l, m) = store_install(n, secs, true);
+        off = off.min(store_install(n, secs, false, false).0);
+        let (took, l, m) = store_install(n, secs, true, false);
         on = on.min(took);
         looked = looked.max(l);
         most = most.max(m);
+        let (took, l, _) = store_install(n, secs, true, true);
+        late = late.min(took);
+        late_looked = late_looked.max(l);
     }
-    eprintln!("the install: {on:.0} ms through temp names, {off:.0} ms written in place; {looked} Aways looked at for {} renames, {most} pending at most", n * secs);
+    eprintln!("the install: {on:.0} ms through temp names, {off:.0} ms written in place; {looked} Aways looked at for {} renames, {most} pending at most; one rename late: {late:.0} ms, {late_looked} looked at", n * secs);
     assert!(most > 2_500, "{most} Aways pending");
     assert!(looked < 2 * (n * secs) as u64, "{looked} Aways looked at for {} renames", n * secs);
     assert!(on < 4.0 * off, "through temp names {on:.0} ms, in place {off:.0} ms");
+    assert!(late_looked < 2 * (n * secs) as u64, "one rename late: {late_looked} Aways looked at for {} renames", n * secs);
+    assert!(late < 4.0 * off, "one rename late: {late:.0} ms, in place {off:.0} ms");
+}
+
+#[test]
+fn backups_a_reader_kept_apart_past_its_keep_is_named_when_its_rows_come_back() {
+    // (SHOW-E6, the review of SHOW-E5, its finding 5: SHOW-E4's plant 5,
+    // the sweep not seeing the rows kept apart, survived) cat, running,
+    // reads logs/app.log.1 at 1 s; rm deletes it at 3 s; logd renames
+    // app.log onto it at 5 s while cat runs, so cat's part is kept apart by
+    // process, not in its circle's past; cat ends at 5.5 s. No event for 31
+    // s (on Linux only the owner's programs make events: a quiet session),
+    // the upkeep at 36.5 s: only the rows kept apart name cat's circle,
+    // and it stays. Then ls's start ends the Away: back on the box, cat's
+    // row names cat, and cat's record names the file.
+    let mut s = S::new();
+    let logd = family(&mut s, "logd");
+    let zsh = proc(20, 1, "/bin/zsh");
+    let (cat, rm, ls) = (proc(23, 20, "/bin/cat"), proc(24, 20, "/bin/rm"), proc(30, 20, "/bin/ls"));
+    s.open(100, &logd, "/w/p/logs/app.log", true);
+    s.fork(1_000, &zsh, &cat);
+    s.open(1_010, &cat, "/w/p/logs/app.log.1", false);
+    s.fork(2_990, &zsh, &rm);
+    s.at(3_000, rm.clone(), What::Unlink { path: "/w/p/logs/app.log.1".into(), node: Node::File });
+    s.exit(3_010, &rm);
+    s.at(5_000, logd.clone(), What::Rename { from: "/w/p/logs/app.log".into(), to: "/w/p/logs/app.log.1".into(), existed: false, node: Node::File });
+    s.exit(5_500, &cat);
+    s.e.maintain(36_500 * NS_PER_MS);
+    s.fork(37_000, &zsh, &ls);
+    s.open(37_010, &ls, "/w/p/logs/other", false);
+    let p = s.pic(37_100);
+    let want = json!([["10@10/logd", "write", 2, 5_000, {"write": 5_000}], ["20@20/rm", "write", 1, 3_000, {"gone": 3_000}], ["20@20/cat", "read", 1, 1_010, {"read": 1_010}]]);
+    assert_eq!(who_named(&p, "logs/app.log.1"), want);
+    assert_eq!(files_of(&p, "cat"), ["logs/app.log.1"], "cat's record names it");
+}
+
+#[test]
+fn backups_a_part_kept_apart_comes_back_with_its_kinds() {
+    // (SHOW-E6, after its planted bug 15 survived) cat, running, reads
+    // logs/app.log.1 at 1 s; rm deletes it at 3 s; logd rotates app.log onto
+    // it at 5 s, and cat writes app.log.1 at 5.2 s, within the rename's
+    // second (a part of the box of its own since); logd's write at 6.5 s
+    // ends the Away, and cat's part kept apart comes back beside the new
+    // one; at 7 s cat runs less: less's row of app.log.1 has cat's read
+    // and its write.
+    let mut s = S::new();
+    let logd = family(&mut s, "logd");
+    let zsh = proc(20, 1, "/bin/zsh");
+    let (cat, rm) = (proc(23, 20, "/bin/cat"), proc(24, 20, "/bin/rm"));
+    s.open(100, &logd, "/w/p/logs/app.log", true);
+    s.fork(1_000, &zsh, &cat);
+    s.open(1_010, &cat, "/w/p/logs/app.log.1", false);
+    s.fork(2_990, &zsh, &rm);
+    s.at(3_000, rm.clone(), What::Unlink { path: "/w/p/logs/app.log.1".into(), node: Node::File });
+    s.at(5_000, logd.clone(), What::Rename { from: "/w/p/logs/app.log".into(), to: "/w/p/logs/app.log.1".into(), existed: false, node: Node::File });
+    s.open(5_200, &cat, "/w/p/logs/app.log.1", true);
+    s.open(6_500, &logd, "/w/p/logs/other", true);
+    s.exec(7_000, &cat, "/usr/bin/less", &["less"]);
+    let p = s.pic(7_100);
+    let less = circle(&p, "less")["id"].clone();
+    let who = who_named(&p, "logs/app.log.1");
+    let row = who.as_array().unwrap().iter().find(|w| w[0] == less).unwrap_or_else(|| panic!("less's row: {who}"));
+    assert_eq!((&row[1], &row[2], &row[4]), (&json!("write"), &json!(2), &json!({"read": 1_010, "write": 5_200})), "{who}");
 }
 
 #[test]

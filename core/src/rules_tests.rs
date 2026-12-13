@@ -1213,6 +1213,49 @@ fn basht_8_a_sensitive_file_moved_with_its_folder_is_an_alert() {
 }
 
 #[test]
+fn basht_8_a_sensitive_file_nobody_read_moved_out_with_its_folder_is_an_alert() {
+    // (SHOW-E6, the review of SHOW-E5, its finding 1) `mv deploy
+    // ~/stash` with a deploy/.env no program read: the .env's box goes to
+    // ~/stash/.env, sensitive, and its move is an alert from mv's circle,
+    // its old place spelled, as `mv deploy/.env ~/stash/` raises one; the
+    // folder's other file, untouched, goes with the folder. And one rule
+    // for the new place: a file renamed alone into ~/.ssh is an alert
+    // saying where it was, as a folder moved there (the touch after alerted
+    // without it).
+    let mut s = listed(&["deploy/.env", "deploy/app.js", "x.txt", "keys/notes.txt", "keys/b.txt"]);
+    let bash = family(&mut s, "bash");
+    let p = proc(30, 11, "/usr/bin/bash");
+    s.fork(1_000, &bash, &p);
+    s.exec(1_001, &p, "/bin/mv", &["mv"]);
+    let mv = proc(30, 11, "/bin/mv");
+    s.at(1_010, mv.clone(), What::Rename { from: "/w/p/deploy".into(), to: "/Users/o/stash".into(), existed: false, node: Node::Folder });
+    let p = s.pic(1_100);
+    let alerts: Vec<(String, String, String)> = p["alerts"].as_array().unwrap().iter().map(|a| (a["path"].as_str().unwrap().to_string(), a["proc"].as_str().unwrap().to_string(), a["from"].as_str().unwrap_or("").to_string())).collect();
+    assert_eq!(alerts.len(), 1, "{alerts:?}");
+    assert_eq!((alerts[0].0.as_str(), alerts[0].1.as_str()), ("~/stash/.env", "10@10/bash/mv"), "{alerts:?}");
+    assert!(alerts[0].2.ends_with("deploy/.env"), "{alerts:?}");
+    assert_eq!(outside_box(&p, "~/stash/.env").expect("its box at its new name")["sensitive"], true);
+    assert!(outside_box(&p, "~/stash/app.js").is_none(), "an untouched file goes with its folder");
+    assert!(file_opt(&p, "deploy/.env").is_none_or(|e| e.get("gone").is_some()), "{:?}", file_opt(&p, "deploy/.env"));
+    s.at(2_010, mv.clone(), What::Rename { from: "/w/p/x.txt".into(), to: "/Users/o/.ssh/x.txt".into(), existed: false, node: Node::File });
+    let p = s.pic(2_100);
+    let x: Vec<&Value> = p["alerts"].as_array().unwrap().iter().filter(|a| a["path"] == "~/.ssh/x.txt").collect();
+    assert_eq!(x.len(), 1, "{}", p["alerts"]);
+    assert!(x[0]["from"].as_str().is_some_and(|f| f.ends_with("x.txt")), "{}", x[0]);
+    // A folder's files landing in a sensitive place, sensitive there only:
+    // one with a history, one nobody touched, each an alert of its move.
+    s.open(3_000, &bash, "/w/p/keys/notes.txt", false);
+    s.at(3_010, mv, What::Rename { from: "/w/p/keys".into(), to: "/Users/o/.ssh/keys".into(), existed: false, node: Node::Folder });
+    let p = s.pic(3_100);
+    for f in ["~/.ssh/keys/notes.txt", "~/.ssh/keys/b.txt"] {
+        let a: Vec<&Value> = p["alerts"].as_array().unwrap().iter().filter(|a| a["path"] == f && a["proc"] == "10@10/bash/mv").collect();
+        assert_eq!(a.len(), 1, "{f}: {}", p["alerts"]);
+        assert!(a[0]["from"].as_str().is_some_and(|w| w.ends_with(&f[7..])), "{}", a[0]);
+        assert_eq!(outside_box(&p, f).unwrap_or_else(|| panic!("{f}"))["sensitive"], true);
+    }
+}
+
+#[test]
 fn basht_8_unseen_counts_the_alerts_the_cap_let_go() {
     // (SHOW-E4: BASH-T's bug 8, its script 12) 210 sensitive files read,
     // each its own alert: the upkeep keeps the newest 200, and `unseen`

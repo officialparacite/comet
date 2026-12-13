@@ -614,28 +614,19 @@ fn away_looked(n: usize) {
     let _ = n;
 }
 
-/// The Aways in the order their renames were taken, and what finds the
-/// ones to end without a walk (the review of SHOW-E4, its finding 1: every
-/// event moved every pending Away into new lists, and an install renaming
-/// thousands of files a second keeps thousands pending): bounds on their
-/// renames' times, whether those rise in that order (unless the clock
-/// stepped back: then the ones due are the first and the last), how many
-/// name each old and each new box, and how many keep something apart.
-#[derive(Debug)]
+/// The Aways in the order of their renames' times, and what finds the ones
+/// to end without a walk (the review of SHOW-E4, its finding 1: every event
+/// moved every pending Away into new lists, and an install renaming
+/// thousands of files a second keeps thousands pending): in that order the
+/// ones over at any time are the first (their second over) and the last
+/// (the clock set back: more than STEP_BACK_NS ahead); how many name each
+/// old and each new box, and how many keep something apart.
+#[derive(Debug, Default)]
 struct Aways {
     list: VecDeque<Away>,
-    /// At most the earliest and at least the latest rename's time.
-    span: (i64, i64),
-    rising: bool,
     from: HashMap<Spot, u32>,
     to: HashMap<Spot, u32>,
     lefts: usize,
-}
-
-impl Default for Aways {
-    fn default() -> Aways {
-        Aways { list: VecDeque::new(), span: (i64::MAX, i64::MIN), rising: true, from: HashMap::new(), to: HashMap::new(), lefts: 0 }
-    }
 }
 
 impl Aways {
@@ -660,15 +651,23 @@ impl Aways {
         self.lefts > 0
     }
 
+    /// A rename taken late (a line behind its pipe, or after the clock was
+    /// set back) goes in at its time, after those of the same time (the
+    /// review of SHOW-E5, its finding 2: it marked the list out of order,
+    /// and every event rebuilt the whole list till it ended, ~18 million
+    /// hash inserts in a second of an install's 3,000 renames).
     fn push(&mut self, a: Away) {
-        if self.list.back().is_some_and(|b| a.at < b.at) {
-            self.rising = false;
-        }
-        self.span = (self.span.0.min(a.at), self.span.1.max(a.at));
         *self.from.entry(a.from).or_default() += 1;
         *self.to.entry(a.to).or_default() += 1;
         self.lefts += a.left.is_some() as usize;
-        self.list.push_back(a);
+        match self.list.back() {
+            Some(b) if a.at < b.at => {
+                let i = self.list.partition_point(|x| x.at <= a.at);
+                away_looked(i.min(self.list.len() - i));
+                self.list.insert(i, a);
+            }
+            _ => self.list.push_back(a),
+        }
     }
 
     /// Away `a` leaves the list: its counts go.
@@ -682,9 +681,6 @@ impl Aways {
             }
         }
         self.lefts -= a.left.is_some() as usize;
-        if self.list.is_empty() {
-            (self.span, self.rising) = ((i64::MAX, i64::MIN), true);
-        }
     }
 
     /// The Away at `i`, taken out (the rest keep their order).
@@ -703,8 +699,8 @@ impl Aways {
         self.list.iter().rposition(|a| a.to == s && ok(a))
     }
 
-    /// Every Away `ends` says ends, taken out in one walk; the bounds, the
-    /// order and the counts worked out again from the rest.
+    /// Every Away `ends` says ends, taken out in one walk; the counts worked
+    /// out again from the rest.
     fn take_where(&mut self, mut ends: impl FnMut(&Away) -> bool) -> Vec<Away> {
         away_looked(self.list.len());
         let all = std::mem::take(&mut self.list);
@@ -719,17 +715,11 @@ impl Aways {
         out
     }
 
-    /// The Aways over at `at` (`away_due`), taken out: none looked at while
-    /// the bounds say none can be; while the renames' times rise, only the
-    /// first ones (their second over) and the last (the clock set back).
+    /// The Aways over at `at` (`away_due`), taken out: in the order of
+    /// their times, only the first ones (their second over) and the last
+    /// (the clock set back), each looked at once, and the first and the
+    /// last that stay.
     fn take_due(&mut self, at: i64) -> Vec<Away> {
-        let (lo, hi) = self.span;
-        if self.list.is_empty() || (at.saturating_sub(lo) < ONE_TOUCH_NS && hi.saturating_sub(at) <= STEP_BACK_NS) {
-            return Vec::new();
-        }
-        if !self.rising {
-            return self.take_where(|a| away_due(a, at));
-        }
         let mut out = Vec::new();
         while self.list.front().is_some_and(|a| away_due(a, at)) {
             let a = self.list.pop_front().expect("a first Away");
@@ -741,9 +731,8 @@ impl Aways {
             self.gone(&a);
             out.push(a);
         }
-        away_looked(out.len() + 2);
-        if let (Some(f), Some(b)) = (self.list.front(), self.list.back()) {
-            self.span = (f.at, b.at);
+        if !out.is_empty() {
+            away_looked(out.len() + 2);
         }
         out
     }
@@ -2174,6 +2163,10 @@ impl Watched {
             self.forget_aways(s);
         }
         let Some(dst) = self.spot_for(ctx, to, family, fresh) else { return };
+        // Sensitive where it lands too (`~/.ssh/`, a .env): the move is an
+        // alert saying where it was, as a folder move's is (the review of
+        // SHOW-E5, its finding 1: the touch after alerted without `from`).
+        let sensitive = sensitive || self.is_sensitive(dst);
         // A box crossed out at `to` (a file deleted there within its 10 s):
         // what it has of its own stays apart while the file may go home.
         let left = match (src, away && !fresh) {
@@ -2362,7 +2355,7 @@ impl Watched {
         let mut moved: Vec<(Spot, String, String)> = self
             .out_by_path
             .iter()
-            .filter(|(path, &o)| under(path) && self.out[o].gone.is_none() && self.out[o].state.is_some())
+            .filter(|(path, &o)| under(path) && self.out[o].gone.is_none() && (self.out[o].state.is_some() || self.out[o].sensitive))
             .map(|(path, &o)| (Spot::Out(o), path.clone(), new_name(path)))
             .collect();
         let folder = self.inside(from).and_then(|rel| self.listing.find(rel)).filter(|&n| self.listing.nodes[n].folder);
@@ -2370,9 +2363,17 @@ impl Watched {
             let mut files = Vec::new();
             self.listing.files_under(n, &mut files);
             for f in files {
-                if self.listing.nodes[f].gone.is_none() && self.listing.nodes[f].state.is_some() {
-                    let old = self.abs(&self.listing.path(f));
-                    let new = new_name(&old);
+                let node = &self.listing.nodes[f];
+                if node.gone.is_some() {
+                    continue;
+                }
+                // A sensitive one nobody touched too, where it was or where
+                // it lands (the review of SHOW-E5, its finding 1: `mv deploy
+                // /tmp/stash` with a never read deploy/.env raised nothing).
+                let (had, sensitive) = (node.state.is_some(), node.sensitive);
+                let old = self.abs(&self.listing.path(f));
+                let new = new_name(&old);
+                if had || sensitive || ctx.sensitive.has(&old) || ctx.sensitive.has(&new) {
                     moved.push((Spot::In(f), old, new));
                 }
             }
@@ -2385,19 +2386,29 @@ impl Watched {
         let mut alerts = Vec::new();
         for (src, old, path) in moved {
             let Some(dst) = self.spot_for(ctx, &path, family, false).filter(|&d| d != src) else { continue };
-            let Some(state) = self.take_state(src) else { continue };
-            // A box at the new name from before (its file deleted: the folder
-            // there was empty or none) takes the moved file's history beside its own.
-            let was_there = self.state(dst).is_some() && self.there(dst);
-            let sensitive = self.is_sensitive(src) || ctx.sensitive.has(&old);
-            self.cross_out(src, at);
-            self.rekey_shares(src, dst, was_there);
-            self.rekey_pasts(src, dst);
-            self.put_state(dst, state, was_there, ctx.half_life_ns);
+            // Sensitive where it was or where it lands: its move is an alert
+            // (the same rule as a file renamed alone, `rename_file`).
+            let sensitive = self.is_sensitive(src) || ctx.sensitive.has(&old) || self.is_sensitive(dst);
+            match self.take_state(src) {
+                Some(state) => {
+                    // A box at the new name from before (its file deleted: the
+                    // folder there was empty or none) takes the moved file's
+                    // history beside its own.
+                    let was_there = self.state(dst).is_some() && self.there(dst);
+                    self.cross_out(src, at);
+                    self.rekey_shares(src, dst, was_there);
+                    self.rekey_pasts(src, dst);
+                    self.put_state(dst, state, was_there, ctx.half_life_ns);
+                }
+                // A sensitive file nobody touched: its box goes to its new
+                // name all the same (an outside one shows while sensitive).
+                None if sensitive => self.cross_out(src, at),
+                None => continue,
+            }
             if let Spot::Out(d) = dst {
                 self.out[d].gone = None;
             }
-            if sensitive || self.is_sensitive(dst) {
+            if sensitive {
                 self.make_sensitive(dst);
                 alerts.push((dst, old));
             }
@@ -3003,11 +3014,14 @@ impl Watched {
     /// or more behind its events dropped the marks of the touches it had
     /// just taken, so a program's next touch of a file within its second
     /// counted again (a save through a backup counted twice: the review of
-    /// SHOW-E4, its finding 5).
+    /// SHOW-E4, its finding 5). One way, by age: a mark newer than that time
+    /// stays (the last event taken may be a late one, seconds older than
+    /// the touches before it: the review of SHOW-E5, its finding 6), but one
+    /// more than STEP_BACK_NS ahead of it goes (the clock was set back).
     fn sweep_circles(&mut self, procs: &Procs, now: i64, events_at: i64) {
         let mut used: HashSet<usize> = HashSet::new();
         let recent = |t: &mut Touched, used: &mut HashSet<usize>| {
-            t.recent.retain(|r| events_at.saturating_sub(r.at).saturating_abs() < 2 * ONE_TOUCH_NS);
+            t.recent.retain(|r| events_at.saturating_sub(r.at) < 2 * ONE_TOUCH_NS && r.at.saturating_sub(events_at) <= STEP_BACK_NS);
             used.extend(t.who.iter().map(|w| w.circle));
         };
         let stated: Vec<Nid> = self.listing.stated.iter().copied().collect();
@@ -3344,5 +3358,29 @@ mod tests {
             a.bump(100 + s, 1, 0);
         }
         assert_eq!((a.secs.len(), a.secs.front().unwrap().0), (SECS, 109));
+    }
+
+    #[test]
+    fn aways_over_are_the_first_and_the_last_by_their_renames_times() {
+        // (SHOW-E6, the review of SHOW-E5, its findings 7 and 2) Renames at
+        // 20.0, 20.5 and 21.0 s; the clock set back to 10.2 s: the two more
+        // than 10 s ahead end, the last ones, without a walk. Then one taken
+        // late (19.8 s) goes in at its time, and at 20.9 s the first ones
+        // whose second is over end (19.8 s), and nothing else.
+        let away = |n: usize, ms: i64| Away { from: Spot::In(n), to: Spot::In(n + 100), at: ms * NS_PER_MS, by: 0, left: None };
+        let times = |v: &[Away]| v.iter().map(|a| a.at / NS_PER_MS).collect::<Vec<_>>();
+        let mut aways = Aways::default();
+        for (n, ms) in [(1, 20_000), (2, 20_500), (3, 21_000)] {
+            aways.push(away(n, ms));
+        }
+        assert_eq!(times(&aways.take_due(10_200 * NS_PER_MS)), [21_000, 20_500], "the clock set back: the last ones end");
+        assert_eq!((times(aways.list.make_contiguous()), aways.has_from(Spot::In(1)), aways.has_to(Spot::In(103))), (vec![20_000], true, false));
+        aways.push(away(4, 19_800));
+        aways.push(away(5, 20_600));
+        assert_eq!(times(aways.list.make_contiguous()), [19_800, 20_000, 20_600], "in the order of their times");
+        assert_eq!(times(&aways.take_due(20_900 * NS_PER_MS)), [19_800]);
+        assert_eq!(times(&aways.take_due(21_100 * NS_PER_MS)), [20_000]);
+        assert!(aways.take_due(21_200 * NS_PER_MS).is_empty());
+        assert_eq!(times(aways.list.make_contiguous()), [20_600]);
     }
 }

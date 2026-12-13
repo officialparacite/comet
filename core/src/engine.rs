@@ -972,6 +972,12 @@ impl Engine {
     /// `at`: the event's time (a run's circle left empty joins at the next
     /// whole second), or i64::MIN (not an event's: at once).
     fn moved(&mut self, p: Pidx, at: i64) {
+        // The next whole second after the later of the exec's time and the
+        // last tick: live the tick is the wall clock, which an engine
+        // behind its events is past, so armed by the exec's own time the
+        // pass was due at every step that took an exec (the review of
+        // SHOW-E5, its finding 3). A replay's ticks never pass its events.
+        let at = if at == i64::MIN { at } else { at.max(self.ticked) };
         let fam = self.family_space(p);
         let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
         let trail = self.settings.trail;
