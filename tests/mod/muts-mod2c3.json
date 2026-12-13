@@ -280,5 +280,11 @@
   "main.js",
   "const lateUsed = B => { const id = B?.space,",
   "const lateUsed = B => { return; const id = B?.space,"
+ ],
+ [
+  "MOD2C3B-16 (REV-MOD-2C3 6) the space's clock handed on past the computer's (a reopened comet after a picture ahead draws no new row)",
+  "main.js",
+  "? Math.min(L.clockBase + (Date.now() - L.clockGot), Date.now()) : -Infinity; }",
+  "? L.clockBase + (Date.now() - L.clockGot) : -Infinity; }"
  ]
 ]

@@ -1168,7 +1168,8 @@ if (on("t")) {
 }
 
 // ---- u. (MOD-2C3b, REV-MOD-2C3 findings 5-7) the build's late stores (main.js LATES), through the monitor: a store a live
-// ---- view's Book holds is never let go, and the one used longest ago goes first (finding 5)
+// ---- view's Book holds is never let go, and the one used longest ago goes first (finding 5); the space's clock handed on
+// ---- is no later than the computer's (finding 6)
 if (on("u")) {
   // (A view of sp, its Book on sp's store; one world for each part, each a new window's LATES.)
   const sp = async () => {
@@ -1207,7 +1208,22 @@ if (on("u")) {
     const again = newView("sp");
     assert(again === L0, `the store let go first is the one used longest ago: sp's, handed after 7 other spaces' Books were made, kept when an 8th comes (${again === L0 ? "the same" : "an empty one"}; by when its Book was made, sp's went)`);
   }
-  pass("u: the build's late stores: one a live view's Book holds is never let go (a new view of its space finds it after Books for 8 other spaces), and the one used longest ago goes first (finding 5)");
+  {
+    // (Finding 6; the review's probe z: a picture 60 s ahead of the computer's clock at 4 s (built before a clock set back,
+    // answered after it), a touch at 4.9 s pushed at 5 s, comet reopened at 6 s: the new copy starts no later than the
+    // computer's clock and draws the touch (7ff34cc: the space's clock handed on 60 s ahead, nothing drawn).)
+    const { w, until, at, touches } = await sp();
+    const drawn = () => { const out = []; for (const r of w.monitor().L?.rows ?? []) if (r.kind === "file" && !r.gray) { const p = ALL.find(q => NAMES[q] === r.name); if (p) out.push(p); } return out.sort(); };
+    await until(4); w.core.push(picOf(2, at(64), touches(LS0)));
+    await until(5); w.core.push(picOf(3, at(5), touches([...LS0, AT4.map((x, i) => i === 1 ? s(4.9) : x)])));
+    await until(5.5);
+    await S.closeCopy(w.root); w.open(); await w.frame(5); await w.resize(1800, 1100);
+    await until(6.2);
+    const ahead = w.monitor().now() - Date.now();
+    assert(drawn().includes("src/four.rs") && ahead <= 0, `after a picture 60 s ahead of the computer's clock, a reopened comet starts no later than the computer's clock and draws the new touch (its clock ${Math.round(ahead)} ms off, drawn ${drawn()}; 7ff34cc: +60,000 ms, none)`);
+    noErrors(w);
+  }
+  pass("u: the build's late stores: one a live view's Book holds is never let go (a new view of its space finds it after Books for 8 other spaces), and the one used longest ago goes first (finding 5); a space's clock handed on no later than the computer's (finding 6)");
 }
 
 console.log(`${passed} passed`);

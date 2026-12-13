@@ -796,7 +796,10 @@ export class Monitor {
   // the build's, every view of the space): a view whose first picture is an old one (comet-core stuck: the picture it
   // keeps carries its old `at`) starts from it, not from that `at` (the space switched back to, comet reopened or its layout
   // shown again ran their clock seconds behind, and rows drawn on time and dead were young again in it). None known: none.)
-  spaceNow() { const L = this.book?.late; return Number.isFinite(L?.clockGot) ? L.clockBase + (Date.now() - L.clockGot) : -Infinity; }
+  // ((MOD-2C3b, REV-MOD-2C3 finding 6) At most the computer's clock: a view whose clock ran ahead of it (a picture's `at`
+  // ahead of the computer's clock, after a clock set back) handed that to every later view of the space, where a reopened
+  // comet drew no new row.)
+  spaceNow() { const L = this.book?.late; return Number.isFinite(L?.clockGot) ? Math.min(L.clockBase + (Date.now() - L.clockGot), Date.now()) : -Infinity; }
   spaceClock() { const L = this.book?.late; if (L) { L.clockBase = this.base; L.clockGot = this.got; } }
 
   async loop(cx, gen = this.gen, run = this.loopRun) {
