@@ -235,23 +235,25 @@ open at once).
   reads no sleep's length and a clock set back or forward hides no lag and makes none,
   while events are still waiting (lines read and not applied, or the watcher's own lines coming
   over a second after their time: its queue behind, which serve can't count, until a second after
-  such a line), else 0; and `backlog`, the lines serve has read from the watcher's pipes and not
-  applied yet (not parsed, parsed and queued, or held by the merger). They're the engine's state
-  when the answer goes out (two callers at one seq may read different ones), count no seq of their
-  own and are in no digest; status says them too. A steady stream keeps `backlog` above 0 and
-  `behind_ms` around 50-150 (the merger holds each event 50 ms): the monitor shows the lag only
-  past a second or two. The mod's badge shows from 2,000 (serve.rs `LAG_SHOWN_MS`, the same line
-  as the mod's `BEHIND_MS`). The lag counts as over it once it has read over it for 200 ms
-  (`LAG_RISE`), and until then every answer says 1,999 at most (status says the reading itself),
-  so a reading over the line for milliseconds shows no badge; the way back counts at once. A
-  `--changes` caller is answered when the lag crosses the line either way, though its seq hasn't
-  moved, and while it's over it whenever the whole seconds of the `behind_ms` the caller was last
-  told move, so the badge counts every second at the mod's pace (a changes answer at its own seq
-  with nothing set or gone, from the picture its series keeps: nothing is built or kept for it; one
-  such answer each half second at most a caller, `LAG_TICK`, after the answer before it; serve keeps
-  each open space's last `--changes` answer to know what the caller was told; a whole-picture
-  caller gets none). The watcher counts as late once two batches in a row came over a second after their own
-  time (one alone, as a lone exec eslogger sent late, says nothing of its queue). `behind_ms` above
+  such a line), else 0; `backlog`, the lines serve has read from the watcher's pipes and not
+  applied yet (not parsed, parsed and queued, or held by the merger); and `lag_s`, the seconds the
+  mod's lag badge shows (0: none), `behind_ms`'s whole seconds rounded down once the lag counts
+  as over 2,000 (serve.rs `LAG_SHOWN_MS`), else 0. The lag counts as over it once it has read over
+  it for 200 ms at every look (`LAG_RISE`), so a reading over the line for milliseconds shows no
+  badge; the way back counts at once. The mod draws the badge from `lag_s` alone and computes no
+  seconds itself; `behind_ms` is the reading itself, which its late copies go by. They're the
+  engine's state when the answer goes out (two callers at one seq may read different ones), count
+  no seq of their own and are in no digest; status says them too. A steady stream keeps `backlog`
+  above 0 and `behind_ms` around 50-150 (the merger holds each event 50 ms). A `--changes` caller
+  sends the `lag_s` it drew from its last answer (`--lag-drawn N`, 0 for none; the socket's
+  `"lag_drawn"`), and is answered at its own seq, though the seq hasn't moved, as soon as `lag_s`
+  isn't that: half a second after it asked at the soonest (`LAG_TICK`), and at once when `lag_s`
+  is 0 (the badge it drew should go). So the badge counts every second at the mod's pace, and two
+  monitors of one space (one in a hidden window, asking every 2 s) are each answered by their own
+  (a changes answer at its own seq with nothing set or gone, from the picture its series keeps:
+  nothing is built or kept for it, and serve keeps nothing of what it told; a whole-picture caller
+  gets none). The watcher counts as late once two batches in a row came over a second after their
+  own time (one alone, as a lone exec eslogger sent late, says nothing of its queue). `behind_ms` above
   0 with `backlog` near 0 means the watcher is late, not comet-core. While the engine itself is a second or more behind (its last batch merged waited a
   second or more inside comet-core, from its read to its merge) with lines waiting beyond the
   merger's hold, a newer picture is answered at most once a second (a wait that runs out is

@@ -1,7 +1,7 @@
 //! comet-core: comet's engine, as a command.
 //!
 //!     comet-core serve
-//!     comet-core next --space ID [--after SEQ [--run RUN]] [--wait SECONDS] [--unfold PATH]... [--changes]
+//!     comet-core next --space ID [--after SEQ [--run RUN]] [--wait SECONDS] [--unfold PATH]... [--changes [--lag-drawn N]]
 //!     comet-core seen --space ID
 //!     comet-core open [--space ID]
 //!     comet-core close --space ID
@@ -40,7 +40,7 @@ Herdr space for comet's monitor to draw.
       The engine itself (its launch agent runs it at login): reads the
       watchers' pipes and Herdr, answers on ~/.local/state/comet/sock.
 
-  comet-core next --space ID [--after SEQ [--run RUN]] [--wait SECONDS] [--unfold PATH]... [--changes]
+  comet-core next --space ID [--after SEQ [--run RUN]] [--wait SECONDS] [--unfold PATH]... [--changes [--lag-drawn N]]
       The space's picture, as soon as there's one newer than SEQ, or the
       current one after the wait (20 s). RUN: the run of the picture SEQ
       came with (a picture of another run or record: answered at once, as
@@ -48,7 +48,11 @@ Herdr space for comet's monitor to draw.
       listed this time (any number; a PATH that isn't such a folder is no
       matter). --changes: what changed since picture SEQ of RUN (kind
       changes) while serve still knows it (60 s), else a whole picture;
-      both with each entry's v.
+      both with each entry's v. Every answer ends with behind_ms, backlog
+      and lag_s (the seconds the lag badge shows, 0: none); --lag-drawn N:
+      the lag_s this caller drew (0: none), and with --changes it's also
+      answered at its own SEQ once lag_s isn't N (half a second after it
+      asked at the soonest; at once when lag_s is 0, the lag ended).
 
   comet-core seen --space ID
       The owner looked: the alert count starts again from now.
@@ -231,17 +235,21 @@ fn print_answer(answer: &str, json_errors: bool) -> Result<()> {
 }
 
 fn next_cmd(args: &[String], json_errors: bool) -> Result<()> {
-    let (opts, words) = options(args, &["--space", "--after", "--run", "--wait", "--unfold"], &["--changes"])?;
+    let usage = "comet-core next --space ID [--after SEQ [--run RUN]] [--wait SECONDS] [--changes [--lag-drawn N]]";
+    let (opts, words) = options(args, &["--space", "--after", "--run", "--wait", "--unfold", "--lag-drawn"], &["--changes"])?;
     if !words.is_empty() {
-        return Err(Error::new(Code::BadArgs, format!("what's {}?", words[0])).help("comet-core next --space ID [--after SEQ [--run RUN]] [--wait SECONDS] [--changes]"));
+        return Err(Error::new(Code::BadArgs, format!("what's {}?", words[0])).help(usage));
     }
-    let (mut space, mut after, mut run, mut wait, mut unfold, mut changes) = (None, None, None, 20.0, Vec::new(), false);
+    let (mut space, mut after, mut run, mut wait, mut unfold, mut changes, mut lag_drawn) = (None, None, None, 20.0, Vec::new(), false, 0);
     for (k, v) in opts {
         match k.as_str() {
             "--space" => space = Some(v),
             "--changes" => changes = true,
             "--after" => after = Some(v.parse::<u64>().map_err(|_| Error::new(Code::BadArgs, format!("--after wants a picture's seq, not {v}")))?),
             "--run" => run = Some(v.parse::<u64>().map_err(|_| Error::new(Code::BadArgs, format!("--run wants a picture's run, not {v}")))?),
+            "--lag-drawn" => {
+                lag_drawn = v.parse::<u64>().map_err(|_| Error::new(Code::BadArgs, format!("--lag-drawn wants the seconds the badge shows (the last answer's lag_s, 0 for none), not {v}")).help(usage))?
+            }
             "--wait" => {
                 wait = v.parse::<f64>().ok().filter(|w| w.is_finite() && *w >= 0.0).ok_or_else(|| Error::new(Code::BadArgs, format!("--wait wants seconds, not {v}")))?;
                 wait = wait.min(proto::MAX_WAIT);
@@ -252,7 +260,7 @@ fn next_cmd(args: &[String], json_errors: bool) -> Result<()> {
     let space = space.ok_or_else(|| Error::new(Code::BadArgs, "next needs --space ID"))?;
     let paths = Paths::from_env();
     let limit = Duration::from_secs_f64(wait) + Duration::from_secs(50);
-    let answer = proto::ask(&paths.sock(), &Request::Next { space, after, run, wait, unfold, changes }, limit)?;
+    let answer = proto::ask(&paths.sock(), &Request::Next { space, after, run, wait, unfold, changes, lag_drawn }, limit)?;
     print_answer(&answer, json_errors)
 }
 

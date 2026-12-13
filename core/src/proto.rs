@@ -14,6 +14,10 @@
 //!                                      changed since SEQ (kind "changes")
 //!                                      while serve knows SEQ of RUN, else a
 //!                                      whole one; each entry with its `v`
+//!   ..."changes":true,"lag_drawn":N}   N: the `lag_s` the caller drew from
+//!                                      its last answer (0: no badge): it's
+//!                                      answered at its own seq once the
+//!                                      engine's `lag_s` isn't N
 //! {"op":"seen","space":ID}
 //! {"op":"open","space":ID}             the space's monitor open until
 //! {"op":"close","space":ID}            closed; both answer the open ones,
@@ -85,6 +89,12 @@ pub enum Request {
         /// with each entry's `v`. Left out: false (a whole picture, no `v`).
         #[serde(default, skip_serializing_if = "no")]
         changes: bool,
+        /// The badge's seconds the caller drew from its last answer (that
+        /// answer's `lag_s`; 0: no badge drawn). A `--changes` caller whose
+        /// seq hasn't moved is answered once the engine's `lag_s` isn't
+        /// this (serve.rs `lag_due`). Left out: 0.
+        #[serde(default, skip_serializing_if = "zero")]
+        lag_drawn: u64,
     },
     Seen {
         space: String,
@@ -138,6 +148,10 @@ pub enum Request {
 
 fn no(b: &bool) -> bool {
     !*b
+}
+
+fn zero(n: &u64) -> bool {
+    *n == 0
 }
 
 fn twenty() -> f64 {
@@ -209,15 +223,20 @@ mod tests {
     #[test]
     fn requests_read_back() {
         let r: Request = serde_json::from_str(r#"{"op":"next","space":"sp1"}"#).unwrap();
-        assert_eq!(r, Request::Next { space: "sp1".into(), after: None, run: None, wait: 20.0, unfold: Vec::new(), changes: false });
-        let r = Request::Next { space: "sp1".into(), after: Some(4), run: None, wait: 2.5, unfold: vec!["target".into()], changes: false };
+        assert_eq!(r, Request::Next { space: "sp1".into(), after: None, run: None, wait: 20.0, unfold: Vec::new(), changes: false, lag_drawn: 0 });
+        let r = Request::Next { space: "sp1".into(), after: Some(4), run: None, wait: 2.5, unfold: vec!["target".into()], changes: false, lag_drawn: 0 };
         assert_eq!(serde_json::to_string(&r).unwrap(), r#"{"op":"next","space":"sp1","after":4,"wait":2.5,"unfold":["target"]}"#);
         let back: Request = serde_json::from_str(&serde_json::to_string(&r).unwrap()).unwrap();
         assert_eq!(back, r);
         // The run `after` is of, when the caller names it (serve's start in µs: JavaScript's numbers hold it whole).
-        let r = Request::Next { space: "sp1".into(), after: Some(4), run: Some(1_796_784_258_810_123), wait: 2.5, unfold: Vec::new(), changes: false };
+        let r = Request::Next { space: "sp1".into(), after: Some(4), run: Some(1_796_784_258_810_123), wait: 2.5, unfold: Vec::new(), changes: false, lag_drawn: 0 };
         assert_eq!(serde_json::to_string(&r).unwrap(), r#"{"op":"next","space":"sp1","after":4,"run":1796784258810123,"wait":2.5,"unfold":[]}"#);
         assert_eq!(serde_json::from_str::<Request>(&serde_json::to_string(&r).unwrap()).unwrap(), r);
+        // (ENG-LAG4) The badge's seconds a --changes caller drew: sent when not 0, 0 when left out.
+        let r = Request::Next { space: "sp1".into(), after: Some(4), run: None, wait: 20.0, unfold: Vec::new(), changes: true, lag_drawn: 3 };
+        assert_eq!(serde_json::to_string(&r).unwrap(), r#"{"op":"next","space":"sp1","after":4,"wait":20.0,"unfold":[],"changes":true,"lag_drawn":3}"#);
+        assert_eq!(serde_json::from_str::<Request>(&serde_json::to_string(&r).unwrap()).unwrap(), r);
+        assert!(serde_json::from_str::<Request>(r#"{"op":"next","space":"sp1","lag_drawn":-1}"#).is_err(), "a whole number, 0 or more");
         assert!(serde_json::from_str::<Request>(r#"{"op":"reboot"}"#).is_err());
         // open with a space or alone, close with one.
         assert_eq!(serde_json::to_string(&Request::Open { space: None }).unwrap(), r#"{"op":"open"}"#);
