@@ -1,0 +1,123 @@
+{
+  "note": "Hand-written Herdr state for the owner's `ls` case (eza-case.py): the space herdr-ram, its project ~/Desktop/Projects/herdr-ram (its first terminal t1, a plain zsh, sits there), and its terminal t2, a plain zsh (pid 7100) sitting in ~/projects, outside the project, where eza runs. The ids are made up.",
+  "herdr-app ls": {
+    "spaces": [
+      {
+        "id": "sp3e2c3a1b2c3d4e5f60718293a4b5c6d",
+        "name": "herdr-ram",
+        "folder": "/home/owner/Desktop/Projects/herdr-ram",
+        "machine": null,
+        "active": true,
+        "tabs": [
+          {
+            "id": "tb3e2c3a1b2c3d4e5f60718293a4b5c6d",
+            "name": "1",
+            "active": false,
+            "settled": true,
+            "terminals": [
+              {
+                "terminal": "t1",
+                "pane": 1,
+                "app": "zsh",
+                "name": "zsh",
+                "status": "idle",
+                "sub_agents": []
+              }
+            ]
+          },
+          {
+            "id": "tb3e2c3b1b2c3d4e5f60718293a4b5c6d",
+            "name": "2",
+            "active": true,
+            "settled": true,
+            "terminals": [
+              {
+                "terminal": "t2",
+                "pane": 2,
+                "app": "zsh",
+                "name": "zsh",
+                "status": "idle",
+                "sub_agents": []
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "recent": []
+  },
+  "hc ls --json": {
+    "terminals": [
+      {
+        "address": "t1",
+        "agent": "zsh",
+        "cwd": "/home/owner/Desktop/Projects/herdr-ram",
+        "state": "live",
+        "status": "idle",
+        "turn": 0,
+        "where": "herdr-ram / 1"
+      },
+      {
+        "address": "t2",
+        "agent": "zsh",
+        "cwd": "/home/owner/projects",
+        "state": "live",
+        "status": "idle",
+        "turn": 0,
+        "where": "herdr-ram / 2"
+      }
+    ]
+  },
+  "hc events --json": {
+    "channel": null,
+    "seq": 0,
+    "terminals": [
+      {
+        "address": "t1",
+        "pid": 7050,
+        "labels": {
+          "herdr.space": "sp3e2c3a1b2c3d4e5f60718293a4b5c6d",
+          "herdr.tab": "tb3e2c3a1b2c3d4e5f60718293a4b5c6d",
+          "where": "herdr-ram / 1"
+        },
+        "foreground": {
+          "argv": [
+            "zsh"
+          ],
+          "cwd": "/home/owner/Desktop/Projects/herdr-ram",
+          "name": "zsh",
+          "pid": 7050
+        },
+        "state": "live",
+        "status": {
+          "app": "zsh",
+          "state": "idle"
+        },
+        "created_ms": 1797167200000
+      },
+      {
+        "address": "t2",
+        "pid": 7100,
+        "labels": {
+          "herdr.space": "sp3e2c3a1b2c3d4e5f60718293a4b5c6d",
+          "herdr.tab": "tb3e2c3b1b2c3d4e5f60718293a4b5c6d",
+          "where": "herdr-ram / 2"
+        },
+        "foreground": {
+          "argv": [
+            "zsh"
+          ],
+          "cwd": "/home/owner/projects",
+          "name": "zsh",
+          "pid": 7100
+        },
+        "state": "live",
+        "status": {
+          "app": "zsh",
+          "state": "idle"
+        },
+        "created_ms": 1797167300000
+      }
+    ]
+  }
+}

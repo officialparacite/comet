@@ -1,0 +1,674 @@
+{
+ "linux": {
+  "home": "/home/owner",
+  "outside": {
+   "end_ns": 1797167400010400000,
+   "folder": "/home/owner/projects",
+   "touched": {
+    "/": {
+     "folder": true,
+     "library": false
+    },
+    "/etc/ld.so.cache": {
+     "folder": false,
+     "library": true
+    },
+    "/home/owner/.gitconfig": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/projects": {
+     "folder": true,
+     "library": false
+    },
+    "/home/owner/projects/.env": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/projects/.git": {
+     "folder": true,
+     "library": false
+    },
+    "/home/owner/projects/.git/HEAD": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/projects/.git/config": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/projects/.git/index": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/projects/.git/info/exclude": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/projects/.git/objects": {
+     "folder": true,
+     "library": false
+    },
+    "/home/owner/projects/.git/objects/3f/1a2b4c5d6e7f8091a2b3c4d5e6f708192a3b4c": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/projects/.git/objects/4b/825dc642cb6eb9a060e54bf8d69288fbee4904": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/projects/.git/objects/9c/4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/projects/.git/refs": {
+     "folder": true,
+     "library": false
+    },
+    "/home/owner/projects/.git/refs/heads/main": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/projects/.gitignore": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/projects/.hidden": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/projects/README.md": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/projects/app.log": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/projects/crate": {
+     "folder": true,
+     "library": false
+    },
+    "/home/owner/projects/crate/Cargo.toml": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/projects/crate/src": {
+     "folder": true,
+     "library": false
+    },
+    "/home/owner/projects/crate/src/main.rs": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/projects/data.csv": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/projects/docs": {
+     "folder": true,
+     "library": false
+    },
+    "/home/owner/projects/docs/guide.md": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/projects/empty": {
+     "folder": true,
+     "library": false
+    },
+    "/home/owner/projects/link-to-notes": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/projects/notes.txt": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/projects/run.sh": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/projects/src": {
+     "folder": true,
+     "library": false
+    },
+    "/home/owner/projects/src/lib": {
+     "folder": true,
+     "library": false
+    },
+    "/home/owner/projects/src/lib/helper.txt": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/projects/src/main.py": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/projects/src/tool.js": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/projects/untracked.txt": {
+     "folder": false,
+     "library": false
+    },
+    "/usr/lib/libc.so.6": {
+     "folder": false,
+     "library": true
+    },
+    "/usr/lib/libgcc_s.so.1": {
+     "folder": false,
+     "library": true
+    },
+    "/usr/share/zoneinfo/Asia/Kolkata": {
+     "folder": false,
+     "library": true
+    }
+   }
+  },
+  "own": {
+   "end_ns": 1797167405010400000,
+   "folder": "/home/owner/Desktop/Projects/herdr-ram",
+   "touched": {
+    "/": {
+     "folder": true,
+     "library": false
+    },
+    "/etc/ld.so.cache": {
+     "folder": false,
+     "library": true
+    },
+    "/home/owner/.gitconfig": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/Desktop/Projects/herdr-ram": {
+     "folder": true,
+     "library": false
+    },
+    "/home/owner/Desktop/Projects/herdr-ram/.env": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/Desktop/Projects/herdr-ram/.git": {
+     "folder": true,
+     "library": false
+    },
+    "/home/owner/Desktop/Projects/herdr-ram/.git/HEAD": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/Desktop/Projects/herdr-ram/.git/config": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/Desktop/Projects/herdr-ram/.git/index": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/Desktop/Projects/herdr-ram/.git/info/exclude": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/Desktop/Projects/herdr-ram/.git/objects": {
+     "folder": true,
+     "library": false
+    },
+    "/home/owner/Desktop/Projects/herdr-ram/.git/objects/3f/1a2b4c5d6e7f8091a2b3c4d5e6f708192a3b4c": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/Desktop/Projects/herdr-ram/.git/objects/4b/825dc642cb6eb9a060e54bf8d69288fbee4904": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/Desktop/Projects/herdr-ram/.git/objects/9c/4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/Desktop/Projects/herdr-ram/.git/refs": {
+     "folder": true,
+     "library": false
+    },
+    "/home/owner/Desktop/Projects/herdr-ram/.git/refs/heads/main": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/Desktop/Projects/herdr-ram/.gitignore": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/Desktop/Projects/herdr-ram/.hidden": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/Desktop/Projects/herdr-ram/README.md": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/Desktop/Projects/herdr-ram/app.log": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/Desktop/Projects/herdr-ram/crate": {
+     "folder": true,
+     "library": false
+    },
+    "/home/owner/Desktop/Projects/herdr-ram/crate/Cargo.toml": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/Desktop/Projects/herdr-ram/crate/src": {
+     "folder": true,
+     "library": false
+    },
+    "/home/owner/Desktop/Projects/herdr-ram/crate/src/main.rs": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/Desktop/Projects/herdr-ram/data.csv": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/Desktop/Projects/herdr-ram/docs": {
+     "folder": true,
+     "library": false
+    },
+    "/home/owner/Desktop/Projects/herdr-ram/docs/guide.md": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/Desktop/Projects/herdr-ram/empty": {
+     "folder": true,
+     "library": false
+    },
+    "/home/owner/Desktop/Projects/herdr-ram/link-to-notes": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/Desktop/Projects/herdr-ram/notes.txt": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/Desktop/Projects/herdr-ram/run.sh": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/Desktop/Projects/herdr-ram/src": {
+     "folder": true,
+     "library": false
+    },
+    "/home/owner/Desktop/Projects/herdr-ram/src/lib": {
+     "folder": true,
+     "library": false
+    },
+    "/home/owner/Desktop/Projects/herdr-ram/src/lib/helper.txt": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/Desktop/Projects/herdr-ram/src/main.py": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/Desktop/Projects/herdr-ram/src/tool.js": {
+     "folder": false,
+     "library": false
+    },
+    "/home/owner/Desktop/Projects/herdr-ram/untracked.txt": {
+     "folder": false,
+     "library": false
+    },
+    "/usr/lib/libc.so.6": {
+     "folder": false,
+     "library": true
+    },
+    "/usr/lib/libgcc_s.so.1": {
+     "folder": false,
+     "library": true
+    },
+    "/usr/share/zoneinfo/Asia/Kolkata": {
+     "folder": false,
+     "library": true
+    }
+   }
+  },
+  "project": "/home/owner/Desktop/Projects/herdr-ram"
+ },
+ "mac": {
+  "home": "/Users/owner",
+  "outside": {
+   "end_ns": 1797167400010400000,
+   "folder": "/Users/owner/projects",
+   "touched": {
+    "/": {
+     "folder": true,
+     "library": false
+    },
+    "/Users/owner/.gitconfig": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/projects": {
+     "folder": true,
+     "library": false
+    },
+    "/Users/owner/projects/.env": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/projects/.git": {
+     "folder": true,
+     "library": false
+    },
+    "/Users/owner/projects/.git/HEAD": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/projects/.git/config": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/projects/.git/index": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/projects/.git/info/exclude": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/projects/.git/objects": {
+     "folder": true,
+     "library": false
+    },
+    "/Users/owner/projects/.git/objects/3f/1a2b4c5d6e7f8091a2b3c4d5e6f708192a3b4c": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/projects/.git/objects/4b/825dc642cb6eb9a060e54bf8d69288fbee4904": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/projects/.git/objects/9c/4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/projects/.git/refs": {
+     "folder": true,
+     "library": false
+    },
+    "/Users/owner/projects/.git/refs/heads/main": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/projects/.gitignore": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/projects/.hidden": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/projects/README.md": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/projects/app.log": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/projects/crate": {
+     "folder": true,
+     "library": false
+    },
+    "/Users/owner/projects/crate/Cargo.toml": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/projects/crate/src": {
+     "folder": true,
+     "library": false
+    },
+    "/Users/owner/projects/crate/src/main.rs": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/projects/data.csv": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/projects/docs": {
+     "folder": true,
+     "library": false
+    },
+    "/Users/owner/projects/docs/guide.md": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/projects/empty": {
+     "folder": true,
+     "library": false
+    },
+    "/Users/owner/projects/link-to-notes": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/projects/notes.txt": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/projects/run.sh": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/projects/src": {
+     "folder": true,
+     "library": false
+    },
+    "/Users/owner/projects/src/lib": {
+     "folder": true,
+     "library": false
+    },
+    "/Users/owner/projects/src/lib/helper.txt": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/projects/src/main.py": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/projects/src/tool.js": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/projects/untracked.txt": {
+     "folder": false,
+     "library": false
+    },
+    "/opt/homebrew/Cellar/libgit2/1.9.1/lib/libgit2.1.9.dylib": {
+     "folder": false,
+     "library": true
+    },
+    "/opt/homebrew/Cellar/libssh2/1.11.1/lib/libssh2.1.dylib": {
+     "folder": false,
+     "library": true
+    },
+    "/opt/homebrew/Cellar/openssl@3/3.6.0/lib/libcrypto.3.dylib": {
+     "folder": false,
+     "library": true
+    },
+    "/private/var/db/timezone/tz/2025b.1.0/zoneinfo/Asia/Kolkata": {
+     "folder": false,
+     "library": true
+    }
+   }
+  },
+  "own": {
+   "end_ns": 1797167405010400000,
+   "folder": "/Users/owner/Desktop/Projects/herdr-ram",
+   "touched": {
+    "/": {
+     "folder": true,
+     "library": false
+    },
+    "/Users/owner/.gitconfig": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/Desktop/Projects/herdr-ram": {
+     "folder": true,
+     "library": false
+    },
+    "/Users/owner/Desktop/Projects/herdr-ram/.env": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/Desktop/Projects/herdr-ram/.git": {
+     "folder": true,
+     "library": false
+    },
+    "/Users/owner/Desktop/Projects/herdr-ram/.git/HEAD": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/Desktop/Projects/herdr-ram/.git/config": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/Desktop/Projects/herdr-ram/.git/index": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/Desktop/Projects/herdr-ram/.git/info/exclude": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/Desktop/Projects/herdr-ram/.git/objects": {
+     "folder": true,
+     "library": false
+    },
+    "/Users/owner/Desktop/Projects/herdr-ram/.git/objects/3f/1a2b4c5d6e7f8091a2b3c4d5e6f708192a3b4c": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/Desktop/Projects/herdr-ram/.git/objects/4b/825dc642cb6eb9a060e54bf8d69288fbee4904": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/Desktop/Projects/herdr-ram/.git/objects/9c/4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/Desktop/Projects/herdr-ram/.git/refs": {
+     "folder": true,
+     "library": false
+    },
+    "/Users/owner/Desktop/Projects/herdr-ram/.git/refs/heads/main": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/Desktop/Projects/herdr-ram/.gitignore": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/Desktop/Projects/herdr-ram/.hidden": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/Desktop/Projects/herdr-ram/README.md": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/Desktop/Projects/herdr-ram/app.log": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/Desktop/Projects/herdr-ram/crate": {
+     "folder": true,
+     "library": false
+    },
+    "/Users/owner/Desktop/Projects/herdr-ram/crate/Cargo.toml": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/Desktop/Projects/herdr-ram/crate/src": {
+     "folder": true,
+     "library": false
+    },
+    "/Users/owner/Desktop/Projects/herdr-ram/crate/src/main.rs": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/Desktop/Projects/herdr-ram/data.csv": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/Desktop/Projects/herdr-ram/docs": {
+     "folder": true,
+     "library": false
+    },
+    "/Users/owner/Desktop/Projects/herdr-ram/docs/guide.md": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/Desktop/Projects/herdr-ram/empty": {
+     "folder": true,
+     "library": false
+    },
+    "/Users/owner/Desktop/Projects/herdr-ram/link-to-notes": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/Desktop/Projects/herdr-ram/notes.txt": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/Desktop/Projects/herdr-ram/run.sh": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/Desktop/Projects/herdr-ram/src": {
+     "folder": true,
+     "library": false
+    },
+    "/Users/owner/Desktop/Projects/herdr-ram/src/lib": {
+     "folder": true,
+     "library": false
+    },
+    "/Users/owner/Desktop/Projects/herdr-ram/src/lib/helper.txt": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/Desktop/Projects/herdr-ram/src/main.py": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/Desktop/Projects/herdr-ram/src/tool.js": {
+     "folder": false,
+     "library": false
+    },
+    "/Users/owner/Desktop/Projects/herdr-ram/untracked.txt": {
+     "folder": false,
+     "library": false
+    },
+    "/opt/homebrew/Cellar/libgit2/1.9.1/lib/libgit2.1.9.dylib": {
+     "folder": false,
+     "library": true
+    },
+    "/opt/homebrew/Cellar/libssh2/1.11.1/lib/libssh2.1.dylib": {
+     "folder": false,
+     "library": true
+    },
+    "/opt/homebrew/Cellar/openssl@3/3.6.0/lib/libcrypto.3.dylib": {
+     "folder": false,
+     "library": true
+    },
+    "/private/var/db/timezone/tz/2025b.1.0/zoneinfo/Asia/Kolkata": {
+     "folder": false,
+     "library": true
+    }
+   }
+  },
+  "project": "/Users/owner/Desktop/Projects/herdr-ram"
+ }
+}
