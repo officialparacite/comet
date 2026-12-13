@@ -724,12 +724,13 @@ impl Engine {
                 // A `#!/usr/bin/env bash` script: env's exec of bash names
                 // the script in its arguments (`bash ./run.sh`) and has none
                 // of its own; the process still runs it (part ENG-2C5, the
-                // review of ENG-2C4, its issue 1: the script was lost).
-                let script = script.or_else(|| self.procs.list[p].script.clone().filter(|s| args.iter().skip(1).any(|a| names_script(a, s))));
+                // review of ENG-2C4, its issue 1: the script was lost). This
+                // exec doesn't read it to run it (bash opens it later).
+                let kept = self.procs.list[p].script.clone().filter(|s| script.is_none() && args.iter().skip(1).any(|a| names_script(a, s)));
                 if self.procs.exec(p, exe, args) {
                     self.moved(p, t);
                 }
-                self.procs.ran(p, given.clone(), real.clone(), script.clone());
+                self.procs.ran(p, given.clone(), real.clone(), script.clone().or(kept));
                 // Without the watcher's opens, when its exec names the file
                 // it runs (the Mac's): its script and its program's own file,
                 // read to run it.
