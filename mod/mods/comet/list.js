@@ -203,6 +203,8 @@ export class List {
       G.scroll = this.scroll.s;
       this.pocketS = Math.min(Math.max(0, this.pocketS), pocketMost(E.length, G));
       this.P.move = this.rowMove;
+      // ((SHOW-M3) The rows placed, in order: treedraw.js draws those near the view by index.)
+      this.P.order = placed;
       this.placed = placed; this.moved = false;
       // ((MOTION, item 4) New places under a still pointer: what's under it found again once these are drawn.)
       if (this.ptr) this.rehitWant = true;

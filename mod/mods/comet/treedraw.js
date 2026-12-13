@@ -398,13 +398,17 @@ export function listRows(L, G, P, ui = {}) {
     const at = { ...x.row, ...listGeo(x.row, { x: q.x, y: x.y, w: q.w, h: q.h, top: x.y }, null, G, z), kinds: null, move: { o: x.o, tr: x.tr } };
     draw(keep.going, going, at, null, false, lifeOf(x.row, lu), wayOf(x.key, x.y, null));
   }
-  const prev = new Map();
-  for (const r of L?.rows ?? []) {
-    const p = P.at.get(r.key);
+  // ((SHOW-M3) The rows that can be drawn, in their order: those whose place or guide meets what's built, and while rows
+  // move, those coming in or drawn the last two renders (rowsNear); the rest can't pass the checks below. Without the
+  // places' own list of rows (P.order), every row as before.)
+  const RI = rowsIndex(P, G), prev = RI ? null : new Map();
+  for (const i of RI ? rowsNear(RI, B, G, mv, now) : (L?.rows ?? []).keys()) {
+    const r = RI ? RI.list[i] : L.rows[i], p = P.at.get(r.key);
     if (!p) continue;
     const pp = r.parent == null ? null : P.at.get(r.parent);
-    const above = pp ? prev.get(r.parent) ?? pp.y + pp.h : null;
-    if (pp) prev.set(r.parent, p.y + p.h / 2);
+    let above;
+    if (RI) { const a = RI.above[i]; above = a === a ? a : null; }
+    else { above = pp ? prev.get(r.parent) ?? pp.y + pp.h : null; if (pp) prev.set(r.parent, p.y + p.h / 2); }
     if (r.key === pin) continue;
     if (B && (p.top + G.rowH < B.y0 || (above ?? p.top) > B.y1)) {
       // ((MOTION-b) A row on its way across what's built while the rows move (coming out of its folder, or a kept row
@@ -439,6 +443,50 @@ export function listRows(L, G, P, ui = {}) {
 }
 // ((FRAMES-B2) Where a render's rows are kept in UI.was, and the rows of KEEP drawn again with BAND.)
 const ROWS_KEPT = "@rows";
+// ((SHOW-M3) Places P's rows by index, made once a set of places (P.order: the rows placed, in order; list.js places):
+// each one's top, its guide's start as listRows works it out (its sibling before's middle, else its folder's bottom; NaN:
+// none), its index by key, and the rows whose guide starts more than a pitch above them (a sibling after its sibling's
+// rows). With Settings › Show › Busy folders open the list holds thousands of rows, and the rows' and meters' renders
+// went through all of them every time.)
+const RIDX = new WeakMap();
+function rowsIndex(P, G) {
+  if (!P || !Array.isArray(P.order)) return null;
+  let I = RIDX.get(P);
+  if (I) return I;
+  const rows = P.order, n = rows.length, tops = new Float64Array(n), above = new Float64Array(n), keyed = new Map(), long = [], list = [], prev = new Map();
+  for (const r of rows) {
+    const p = r?.key == null ? null : P.at.get(r.key);
+    if (!p) continue;
+    const pp = r.parent == null ? null : P.at.get(r.parent), a = pp ? prev.get(r.parent) ?? pp.y + pp.h : NaN, m = list.length;
+    if (pp) prev.set(r.parent, p.y + p.h / 2);
+    list.push(r); tops[m] = p.top; above[m] = a; keyed.set(r.key, m);
+    if (a < p.top - G.rowH) long.push(m);
+  }
+  RIDX.set(P, I = { list, tops: tops.subarray(0, list.length), above: above.subarray(0, list.length), keyed, long });
+  return I;
+}
+/** ((SHOW-M3) The indices (in I.list's order) of the rows a render may draw with B built: those whose place meets it (or
+ * is a pitch below it), those further below whose guide starts in it or above, and while the rows move (MV at NOW), those coming in and those drawn the
+ * last two renders (rowmove.js shown, shownBefore): only these can pass listRows' and listMeters' checks. Every row
+ * without B. */
+function rowsNear(I, B, G, mv, now) {
+  const n = I.list.length, T = I.tops;
+  if (!B) return Array.from({ length: n }, (_, i) => i);
+  let lo = 0, hi = n;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (T[mid] + G.rowH < B.y0) lo = mid + 1; else hi = mid; }
+  const i0 = lo;
+  hi = n;
+  // (To a pitch below it: a row there can have its guide start in it; one further down only from far above (I.long).)
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (T[mid] <= B.y1 + G.rowH) lo = mid + 1; else hi = mid; }
+  const i1 = lo, more = new Set();
+  for (const j of I.long) if (j >= i1 && I.above[j] <= B.y1) more.add(j);
+  if (mv?.active(now)) for (const ks of [mv.enter.keys(), mv.shown, mv.shownBefore]) for (const k of ks) { const j = I.keyed.get(k); if (j !== undefined && (j < i0 || j >= i1)) more.add(j); }
+  const out = [];
+  for (let i = i0; i < i1; i++) out.push(i);
+  if (!more.size) return out;
+  for (const j of more) out.push(j);
+  return out.sort((a, b) => a - b);
+}
 // ((FRAMES-B2, cut 3) Each row's work for layout L at places P, geometry G and zoom Z, kept in UI.was (made afresh when
 // any of them is another); a row's colours by the row drawn (the kept ones' objects never change).)
 const MEMO_KEPT = "@memo", COLORS = new WeakMap();
@@ -519,8 +567,10 @@ export function listMeters(L, G, P, ui = {}) {
   const drew = ui.was?.get("@ids") ?? NO_IDS, ids = new Set();
   const near = (a, b) => !B || (Math.max(a, b) + G.rowH >= B.y0 && Math.min(a, b) <= B.y1);
   if (mv) mv.drawing(now, "meter");
-  for (let i = 0; i < nG + rows.length; i++) {
-    const lv = i < nG ? gone[i] : null, r = lv ? lv.row : rows[i - nG], p0 = lv ? { ...lv.place, y: lv.y } : null, m0 = lv ? { o: lv.o, tr: lv.tr } : null;
+  // ((SHOW-M3) As listRows: the rows going, then those that can be drawn (rowsNear), in their order.)
+  const RI = rowsIndex(P, G), near2 = RI ? rowsNear(RI, B, G, mv, now) : null, nR = near2 ? near2.length : rows.length;
+  for (let i = 0; i < nG + nR; i++) {
+    const lv = i < nG ? gone[i] : null, r = lv ? lv.row : near2 ? RI.list[near2[i - nG]] : rows[i - nG], p0 = lv ? { ...lv.place, y: lv.y } : null, m0 = lv ? { o: lv.o, tr: lv.tr } : null;
     let p = p0 ?? P.at.get(r.key);
     // ((MOTION, item 2) The rows with no meter, or out of what's built, left before their motion is asked: as listRows.)
     if (!p || r.key === pin || r.busy || !(r.meter > 0) || r.gray) continue;

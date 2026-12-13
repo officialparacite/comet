@@ -117,6 +117,18 @@ function inViewDrawn(X, what) {
     if (!(Math.abs(opv(el, "top") - p.y) < 1)) { const M = m.list.rowMove, now = Date.now(); assert.fail(`${what}: ${r.key} at its place (${opv(el, "top")} for ${p.y}; the move pending ${M.pending}, armed ${M.armed}, due in ${M.dueAt() - now}, given ${M.given.get(r.key)}, moving ${M.moving(r.key, now)}, entering ${JSON.stringify(M.enter.get(r.key) ?? null)})`); }
     n++;
   }
+  // ((SHOW-M3) And every row below the view whose guide comes down into it from its sibling before (or its folder) above
+  // the view's bottom: drawn, so the guide is.)
+  const prev = new Map(), B = m.list.built;
+  for (const r of P.order ?? []) {
+    const p = P.at.get(r.key);
+    if (!p) continue;
+    const pp = r.parent == null ? null : P.at.get(r.parent), above = pp ? prev.get(r.parent) ?? pp.y + pp.h : null;
+    if (pp) prev.set(r.parent, p.y + p.h / 2);
+    if (r.key === pin || above === null || !B || p.top <= B.y1 || above > B.y1) continue;
+    assert(byId.has(`row:${r.key}`), `${what}: ${r.key} below what's built (top ${Math.round(p.top)}) drawn for its guide from ${Math.round(above)}`);
+    n++;
+  }
   return n;
 }
 if (on(2) && haveReal) {

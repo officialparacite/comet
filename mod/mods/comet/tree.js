@@ -861,11 +861,17 @@ export function treeLayout(pic, o = {}) {
     if (d.depth === 0 && i > 0) y += ROOT_GAP;
     const x = TX + d.depth * INDENT, w = RX - x;
     const isOpen = d.kind === "dir" ? (d.group ? Boolean(d.open2) : !d.busy && !d.closed && list[i + 1]?.parent === d.key) : undefined;
+    // ((SHOW-M3) The light's fields written out, not spread into the row's 60-odd: an object built so went slow (V8's
+    // dictionary properties), and copying it into the row before was most of a layout's ~25 ms for Settings › Show › Busy
+    // folders open's ~2,900 rows. The same fields and values: the light's `gray` wins over the row's, as the spread did.)
+    const lt = lightOf(d);
     const f = {
       id: `row:${d.key}`, key: d.key, path: d.kind === "more" ? null : d.group ? null : PL.show(d.a), real: d.group || d.kind === "more" ? null : d.a, root: d.depth === 0 ? d.key : (d.tag === "/" ? "/" : d.tag),
       depth: d.depth, kind: d.kind, name: d.name, open: isOpen, canOpen: d.kind === "dir" && !d.busy, folded: d.folded, group: d.group, members: d.members,
-      gray: d.gray, manual: d.manual, listed: d.listed, busy: d.busy, chain: d.chain, space: d.space, pinned: d.pinned, more: d.more ?? 0, closed: Boolean(d.closed),
-      ...lightOf(d), bold: d.depth === 0, engine: Boolean(d.node?.engine), parent: d.parent, x, y, w, h: ROW_H,
+      gray: lt.gray ?? d.gray, manual: d.manual, listed: d.listed, busy: d.busy, chain: d.chain, space: d.space, pinned: d.pinned, more: d.more ?? 0, closed: Boolean(d.closed),
+      by: lt.by, color: lt.color, sensIn: lt.sensIn, did: lt.did, gone: lt.gone, sens: lt.sens, lib: lt.lib, ticks: lt.ticks, meter: lt.meter, goal: lt.goal, dead: lt.dead,
+      held: lt.held, unlit: lt.unlit, last: lt.last, live: lt.live, ends: lt.ends,
+      bold: d.depth === 0, engine: Boolean(d.node?.engine), parent: d.parent, x, y, w, h: ROW_H,
       inp: { x, y: y + ROW_H / 2 }, out: { x: RX, y: y + ROW_H / 2 }, guideX: d.depth === 0 ? null : TX + (d.depth - 1) * INDENT + GUIDE_IN,
     };
     if (d.space !== null && !f.name) f.name = spaceName(spaces.find(s => (s.id ?? s.key) === d.space));

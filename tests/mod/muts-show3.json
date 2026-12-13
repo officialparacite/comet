@@ -76,5 +76,23 @@
   "rowmove.js",
   "      if (V && !this.moving(k, now)) { const g = this.given.get(k);",
   "      if (false) { const g = this.given.get(k);"
+ ],
+ [
+  "SM3-13 a row below what's built not drawn for its guide from far above",
+  "treedraw.js",
+  "  for (const j of I.long) if (j >= i1 && I.above[j] <= B.y1) more.add(j);\n",
+  "\n"
+ ],
+ [
+  "SM3-14 the rows a pitch below what's built not looked at",
+  "treedraw.js",
+  "if (T[mid] <= B.y1 + G.rowH) lo = mid + 1; else hi = mid; }",
+  "if (T[mid] <= B.y1) lo = mid + 1; else hi = mid; }"
+ ],
+ [
+  "SM3-15 rows coming in or drawn before not looked at while rows move",
+  "treedraw.js",
+  "  if (mv?.active(now)) for (const ks of [mv.enter.keys(), mv.shown, mv.shownBefore])",
+  "  if (false) for (const ks of [mv.enter.keys(), mv.shown, mv.shownBefore])"
  ]
 ]
