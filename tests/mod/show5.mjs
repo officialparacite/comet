@@ -308,9 +308,12 @@ if (on(6)) {
   noErrors(w);
   pass("6a-c: with comet's settings window open the monitor claims nothing (a comet.kb stamp, a press, a pointer move), the window takes the keyboard back on a newer comet.kb (^b then Esc), and once it closes the monitor has it again");
   // (6d) A registry an older build left (a window it counted that never closed): the new build's first use drops it.
-  globalThis.__cometSettingsOpen = { build: {}, open: new Map([[{}, 1]]) };
   const w2 = await world({ pics: [], history: 300 }), m2 = w2.monitor();
   await S.advance(300);
+  // (An older build's registry with a window it counted that never closed: the new build's first use drops it.)
+  globalThis.__cometSettingsOpen = { build: {}, open: new Map([[{}, 1]]) };
+  H().keyboard = null;
+  S.call(w2.root, "event", cx => m2.claim(cx));
   assert(SM.settingsOpen().size === 0 && m2.kb.is_focused(), "an older build's window doesn't keep the monitor from the keyboard");
   noErrors(w2);
   pass("6d: the registry lives on globalThis and the new build's first constructor drops an older build's (its window never closed)");

@@ -105,6 +105,9 @@ let current = null;
 export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", always = [], layouts, zoom = 1, size = [1800, 1100], start = true, win, claim = true, shared = {}, props = {}, panes, focused, slot, opened = props.space ? [props.space] : [], history = "off" } = {}) {
   const mod = await loadMod();
   if (current?.root && !current.h.dead.has(current.root)) await S.closeCopy(current.root);
+  // ((SHOW-M5) A world is a new Herdr window: a new VM, so no settings window an earlier world left open is counted
+  // (comet's settings.js keeps them on globalThis; the stub never closes a world's overlay copies).)
+  delete globalThis.__cometSettingsOpen;
   const h = S.newHost({ methods: METHODS, commands: COMMANDS, spaces, layoutNames: layouts, zoom, win });
   Date.now = () => globalThis.__cometHost.clock;
   if (panes) h.panes = JSON.parse(JSON.stringify(panes));

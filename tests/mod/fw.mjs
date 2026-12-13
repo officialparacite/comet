@@ -224,7 +224,8 @@ const macIds = w => w.ids(x => /^insp-mac:/.test(x)).map(x => x.slice(9));
   await w.moveTo([`insp-proc:${topId}`]);
   const xs = w.ids(x => x.startsWith("insp-mac-x:"));
   assert.deepEqual(xs, [`insp-mac-x:${topId}`], `the pointer on it: its ✕ (${xs})`);
-  const row = w.byId(`insp-proc:${topId}`);
+  // ((SHOW-M5) The row's parts inside the chips' dimming layer (insp-kind:<id>).)
+  const row0 = w.byId(`insp-proc:${topId}`), row = w.byId(`insp-kind:${topId}`) ?? row0;
   assert.equal(S.idOf(row.kidsResolved.at(-1)), `insp-mac-x:${topId}`, "at the row's right end");
   await w.moveTo([other]);
   assert.equal(w.ids(x => x.startsWith("insp-mac-x:")).length, 0, "the pointer on to another row: the ✕ gone");

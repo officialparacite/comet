@@ -260,7 +260,9 @@ if (on()) {
     assert(/^r[a-z]*(\u2026)? \u00d754/.test(rt), `${size[0]} px: rustc's row keeps its count whole, the name cut first if anything (${rt})`);
     if (size[0] >= 1800) assert(rt.startsWith("rustc \u00d754"), `${size[0]} px: whole where the column has the room (${rt})`);
     for (const id of rows) {
-      const row = w.byId(id), kids = (row.kidsResolved ?? row.kids).filter(x => x && typeof x === "object"), pid = id.slice(10), time = w.byId(`insp-time:${pid}`);
+      // ((SHOW-M5) Its parts inside the chips' dimming layer (insp-kind:<id>).)
+      const row0 = w.byId(id), k0 = (row0.kidsResolved ?? row0.kids).filter(x => x && typeof x === "object"), row = k0.length === 1 && String(S.idOf(k0[0]) ?? "").startsWith("insp-kind:") ? k0[0] : row0;
+      const kids = (row.kidsResolved ?? row.kids).filter(x => x && typeof x === "object"), pid = id.slice(10), time = w.byId(`insp-time:${pid}`);
       assert(time && kids[1] === time, `${size[0]} px: ${pid}: the time its row's second part, in a column of its own`);
       assert(opv(time, "min_w") === D.PROC_TIME_W && opv(time, "text_color") === mod.look.DIM, `${size[0]} px: ${pid}: the time dim, ${D.PROC_TIME_W} px wide at least (${opv(time, "text_color")}, ${opv(time, "min_w")})`);
       assert(opv(kids[0], "flex_1") !== undefined || kids[0].ops.some(o => o[0] === "flex_1"), `${size[0]} px: ${pid}: the name takes the room left`);
