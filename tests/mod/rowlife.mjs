@@ -67,7 +67,14 @@ if (on("a")) for (const clock of [s(-30 * 86400), s(400 * 86400)]) withClock(clo
   assert.equal(RL.floorAt(f2, s(30), 3), s(27), "a later change moves it on");
   withClock(s(6), () => assert(RL.alive(s(5), s(6), { rowlife: 3, floor: s(9) }), "a floor later than now and the computer's clock (a clock set back): none"));
   withClock(s(10), () => assert(!RL.alive(s(5), s(6), { rowlife: 3, floor: s(9) }), "one later than a copy's pictures' clock alone (an old first picture): kept"));
+  withClock(s(6), () => assert(!RL.alive(s(8), s(10), { rowlife: 3, floor: s(9) }), "one the reader's clock has passed, not the computer's (a picture's clock ahead): kept"));
   assert.equal(RL.floorFor("x", s(1)), -Infinity, "(no floor: none)");
+  // ((ROWLIFE-2C2, the review's finding A) A change while the floor is from the future (written ahead, the clock set back
+  // since) replaces it with its own; one later than the change's clock alone (a copy's pictures' clock behind) is kept.)
+  withClock(s(10), () => {
+    assert.equal(RL.floorAt(s(99), s(10), 3), s(7), "a change with a floor from the future: this change's floor (10 s less 3 s)");
+    assert.equal(RL.floorAt(s(9), s(8), 3), s(9), "(a floor later than the change's clock alone, not the computer's: kept)");
+  });
   assert(RL.endOf(s(0), L10) === s(0) && RL.endOf(s(4), L10) === s(14), "a touch's end: its own time when the floor holds it dead, else its Row life on");
   assert(RL.sinceOf(s(6), L10) === s(3) && RL.sinceOf(s(20), L10) === s(10), "the earliest live touch: the floor, then now less Row life");
 });
@@ -130,9 +137,9 @@ if (on("b")) {
 
 // ---- c. the monitor, the owner's case: a terminal's ls, its rows gone at 3 s, Row life raised to 10 s with the stepper: the
 // ---- drawn tree, the files Inspector's live half, History, the chips' counts --------------------------------------------
-async function owners({ history = 300, extra = null } = {}) {
+async function owners({ history = 300, extra = null, shared = {} } = {}) {
   main.forgetHistories?.();
-  const w = await world({ spaces: [SP], pics: [], history, size: [1800, 1100], start: false, shared: { "comet.safety": false, "comet.rowlife": 3 } });
+  const w = await world({ spaces: [SP], pics: [], history, size: [1800, 1100], start: false, shared: { "comet.safety": false, "comet.rowlife": 3, ...shared } });
   w.core.home = HOME; w.core.tmp = TMP;
   w.open();
   await w.frame(5);
@@ -395,6 +402,27 @@ if (on("i")) {
   assert.equal(n, 0, `without a tree layout: the same (${n})`);
   noErrors(w);
   pass("i: the ⚠ count without a tree layout's counts takes the floor: a seen alert's dead row counts nothing after a raise");
+}
+
+// ---- j. (ROWLIFE-2C2, the review's findings A and H) a change while the floor is from the future: the stepper's floor
+// ---- replaces it, so no dead row comes back ------------------------------------------------------------------------
+if (on("j")) {
+  // (The floor written a day ahead (a clock that was ahead, set back since): every reader takes it as none.)
+  const w0 = await owners({ shared: { "comet.rowlife.floor": 1796731733998 + 86_400_000 } }), { w, m, until, drawnFiles, live, step, pic, at } = w0;
+  assert(w.h.shared.get("comet.rowlife.floor") > at(3600), "(the floor from the future)");
+  await until(0); w.core.push(pic(1, 0, LS0));
+  await until(3.3);
+  assert.deepEqual(drawnFiles(), [], "(ls's rows gone at 3 s)");
+  await until(4); w.core.push(pic(2, 4, [...LS0, AT4]));
+  await until(6);
+  await step(1, 14);
+  assert.equal(text(w.byId("rowlife-value")), "10 s", "(the stepper reads 10 s)");
+  await w.frame(16);
+  assert.deepEqual([drawnFiles(), live()], [["src/four.rs"], ["src/four.rs"]], `raised to 10 s with a floor from the future: no row that died comes back (${drawnFiles()})`);
+  assert.equal(w.h.shared.get("comet.rowlife.floor"), at(3), "the floor from the future replaced by the change's: 6 s less 3 s");
+  assert.deepEqual([m.counts().read, m.counts().write], [1, 0], "the chips: the 4 s read alone");
+  noErrors(w);
+  pass("j: a change of Row life while the floor is from the future (a clock set back) puts this change's floor in its place: no dead row comes back");
 }
 
 console.log(`${passed} passed`);

@@ -208,5 +208,17 @@
   "rowlife.js",
   "typeof t === \"number\" && t > floorFor(L?.floor, now) && lifeMs(L) - (now - t) > 0;",
   "typeof t === \"number\" && lifeMs(L) - (now - t) > 0;"
+ ],
+ [
+  "RL-35 (ROWLIFE-2C2, finding G) the floor's guard by the computer's clock alone (section a, now run at two computer clocks, kills it whatever today's date)",
+  "rowlife.js",
+  "return f <= now || f <= Date.now() ? f : -Infinity;",
+  "return f <= Date.now() ? f : -Infinity;"
+ ],
+ [
+  "RL-36 (ROWLIFE-2C2, finding A) a change keeps a floor from the future (a clock set back: a raise brings dead rows back)",
+  "rowlife.js",
+  "  const f = floorFor(floor, at), c = Number(at) - Number(lifeS) * 1000;",
+  "  const f = floorOf(floor), c = Number(at) - Number(lifeS) * 1000;"
  ]
 ]

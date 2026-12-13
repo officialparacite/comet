@@ -18,7 +18,9 @@ export const floorFor = (v, now) => { const f = floorOf(v); return f <= now || f
 /** The floor after a change of Row life at AT (ms) from LIFE_S (s, the setting before it): every touch up to AT - LIFE_S
  * was dead then, and stays dead. */
 export function floorAt(floor, at, lifeS) {
-  const f = floorOf(floor), c = Number(at) - Number(lifeS) * 1000;
+  // ((ROWLIFE-2C2, the review's finding A) The floor before it as every reader takes it: one from the future (later than
+  // the change's clock and the computer's: a clock set back) is none, so this change's floor replaces it.)
+  const f = floorFor(floor, at), c = Number(at) - Number(lifeS) * 1000;
   return Number.isFinite(c) && c > f ? c : f;
 }
 /** L's Row life in ms: L.rowlife (s), else 10 s. */
