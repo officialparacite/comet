@@ -1304,6 +1304,28 @@ fn a_clock_set_forward_reads_no_lag() {
 }
 
 #[test]
+fn a_clock_set_forward_with_seconds_of_lines_unread_reads_no_lag() {
+    // (ENG-LAG4, the third review of ENG-LAG, its finding N) As the forward
+    // step's test, serve stopped for the 3 s before the second step: the
+    // lines of those seconds wait unread at the step, stamped before it, as
+    // when comet-core is behind as the clock moves (or the Mac sleeps with
+    // a backlog). Their mach_time keeps their time on the lag's clock. Taken
+    // from their wall time at their read (planted bug A1, mach_time
+    // ignored), they read an hour older: `applied` stops for their drain
+    // and behind_ms counts up past the truth (the three tests above have
+    // ~300 ms of lines on their way at each move, within their tolerance).
+    clock_moves_with("lag-forward-unread", 3_600_000, false, 3.0);
+}
+
+#[test]
+fn a_clock_set_back_with_seconds_of_lines_unread_hides_no_lag() {
+    // As above with the clock set a minute back: taken from their wall time
+    // at their read, the unread lines would read a minute newer, be held to
+    // their read, and behind_ms would read 0 for their drain.
+    clock_moves_with("lag-back-unread", -60_000, false, 3.0);
+}
+
+#[test]
 fn a_sparse_stream_reads_no_lag() {
     // (ENG-LAG2, the review's finding 5) The probe's write every 3 s and
     // nothing else, a caller asking `next --wait 0` every 10 ms and status
