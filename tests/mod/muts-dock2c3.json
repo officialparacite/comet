@@ -4,5 +4,6 @@
  ["D2C3-2 (issue 2) the loop's no_space for a space Herdr closed goes to fail() (the old notice, asked again every 3 s)", "main.js", "      if (!a.ok && a.code === \"no_space\" && this.paneLost()) { this.follow(cx, true); return; }", "      if (false) { this.follow(cx, true); return; }"],
  ["D2C3-3 (issue 2) a gone pane whose space Herdr lists again stays gone", "main.js", "  paneBack() { return this.paneGone() &&", "  paneBack() { return false && this.paneGone() &&"],
  ["D2C3-4 (issue 2) follow's SAME lets the closed space go and writes its place (a close --space for it)", "main.js", "    if (!again) {\n      if (this.space && !this.space.missing) this.nav.save();", "    if (true) {\n      if (this.space && !this.space.missing) this.nav.save();"],
- ["D2C3-5 (issue 2) follow's SAME ignored (the same id returns at once)", "main.js", "    const id = this.nav.want(), again = same && id !== null && id === (this.space?.id ?? null);", "    const id = this.nav.want(), again = false;"]
+ ["D2C3-5 (issue 2) follow's SAME ignored (the same id returns at once)", "main.js", "    const id = this.nav.want(), again = same && id !== null && id === (this.space?.id ?? null);", "    const id = this.nav.want(), again = false;"],
+ ["D2C3-11 (issue 6) the first row says beside when the click goes to this tab's comet", "nav.js", ": \"In this tab's comet\",", ": \"Beside the terminal you came from\","]
 ]

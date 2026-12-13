@@ -634,7 +634,8 @@ export class Nav {
   besideRow(P = this.dockPlace()) {
     const name = P.sp ? shown(String(P.sp.name ?? P.sp.id)) : null;
     if (P.kind === "beside") return { label: "Beside the terminal you came from", hint: { text: "Dock an empty comet beside the terminal you came from, as a pane (Herdr's dots at its top move it in its tab)", click: "dock it there" } };
-    if (P.kind === "there") return { label: name ? `In ${name}'s comet` : "Beside the terminal you came from",
+    // ((DOCK-2C3, the review of DOCK-2C2's issue 6) The focused pane's tab has a comet: the click gives it the keyboard.)
+    if (P.kind === "there") return { label: name ? `In ${name}'s comet` : "In this tab's comet",
       hint: { text: `${name ? `${name} has` : "This tab has"} a comet already, showing ${this.spaceWord(paneShows(P.there))} (one comet a tab): the keyboard goes to it`, click: "go there" } };
     if (P.kind === "tab") return { label: `In a new tab in ${name}`, hint: { text: `No pane is focused: dock an empty comet in a new tab in ${name}`, click: "dock it there" } };
     return { label: "In a new space", hint: { text: "Herdr has no space: dock an empty comet in a new space, beside its terminal", click: "dock it there" } };

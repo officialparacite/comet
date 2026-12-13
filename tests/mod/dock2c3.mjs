@@ -1,6 +1,7 @@
 // The review of DOCK-2C2 (part DOCK-2C3, Dec 14 2026; semantic-review/2026-12-13-pr-dock2c2.md): a pane whose picked space
 // Herdr closes while it shows it goes to the gone state at once and asks no more, and comes back if Herdr lists it again
-// (issue 2, sections 1-2). Each section fails on the mod of the commit before its fix, d5becdb's for all
+// (issue 2, sections 1-2); Dock where?'s first row says "In this tab's comet" when the click only gives that comet the
+// keyboard (issue 6, section 3). Each section fails on the mod of the commit before its fix, d5becdb's for all
 // (COMET_MOD=<its mod/mods/comet> DOCK2C3_ONLY=N). The mod over the strict stub, as dock2c2.mjs.
 //   TZ=UTC node tests/mod/dock2c3.mjs
 process.env.TZ = "UTC";
@@ -89,6 +90,26 @@ if (on()) {
   assert.equal(hintText(w), GONE("api"), hintText(w));
   noErrors(w);
   pass("(DOCK-2C3, issue 2) the loop's no_space for a space Herdr no longer lists (no draw meanwhile): the gone state, not the no_space notice, asked no more");
+}
+
+// ---- 3. (issue 6) the focused pane's tab has a comet already: Dock where?'s first row and the dock button say the click
+// ---- goes to this tab's comet, and it does ----
+if (on()) {
+  const panes = [term("p1", "tb1"), cpane("p50", "tb1")];
+  const w = await world({ spaces: [riftSpace({ tabs: TABS }), API()], pics: [FAM], panes, focused: FOCUS, shared: { "comet.back": "ram", "comet.mark": null, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: "sp2" } } } });
+  await w.frame(200);
+  await w.hover(await w.viaMore("top-dock"));
+  assert.equal(hintText(w), "Dock where? In this tab's comet, or in another tab or space", hintText(w));
+  await w.hover(await w.viaMore("top-dock"), false);
+  await w.click(await w.viaMore("top-dock"));
+  const m = w.monitor(), i = m.menu.items.findIndex(x => x.kind === "beside");
+  assert.deepEqual([i, m.menu.items[i]?.label, m.menuHint(i)?.text], [0, "In this tab's comet", "This tab has a comet already, showing api (one comet a tab): the keyboard goes to it"], "its first row");
+  w.h.ran.length = 0;
+  await w.click(`menu-${i}`);
+  await S.advance(60);
+  assert.deepEqual(w.h.ran.map(x => [x.name, x.args?.pane ?? x.args?.name ?? null]), [["pane.focus", "p50"], ["layout.switch", "ram"]], "the click: that comet gets the keyboard, the layout goes back");
+  noErrors(w);
+  pass("(DOCK-2C3, issue 6) the focused pane's tab has a comet: Dock where?'s first row says \"In this tab's comet\" and the dock button says so; the click gives that comet the keyboard");
 }
 
 console.log(`\n${passed} sections passed`);
