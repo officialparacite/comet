@@ -979,6 +979,13 @@ if (on(15)) {
   // each picture what each view drew (its rows, as laid out and as drawn) and its tree's kept places; the heap after a
   // collection at the reel's middle and end.)
   const CH = await import(modFile("changes"));
+  // ((MERGE-2M) The merged loop applies a changes answer a slice a turn, the slices cut by real time (changes.js
+  // APPLY_SLICE_MS on performance.now), so two runs took a picture after different numbers of turns and drew rows of
+  // other seqs at one picture ("picture 44 differs" on the look-alike, with sharing on against off). Here each apply
+  // runs to its end in its first turn, as crash-fix4's did, so the runs compare the same seqs; merge-2c.mjs 2 checks
+  // the slices with one copy of each entry.)
+  const aj0 = CH.Book?.prototype?.applyJob;
+  if (typeof aj0 === "function") CH.Book.prototype.applyJob = function (...a) { const j = aj0.apply(this, a), r0 = j.run.bind(j); j.run = () => r0(Infinity); return j; };
   const runReel = async (sweep, share = true) => {
     if (TM.SWEEP) TM.SWEEP.on = sweep;
     if (CH.SHARE_ON) CH.SHARE_ON.on = share;
@@ -1106,6 +1113,8 @@ if (on(15)) {
     assert(all.most.nodes > cut.most.nodes, `(kept, the tree held ${all.most.nodes} nodes against ${cut.most.nodes})`);
     pass(`(CRASH3) ${REEL ? "his own pictures" : "a look-alike of the owner's real load"} (${N15} pictures, the layout and a pane): each view's tree keeps at most ${cut.most.nodes} places and ${cut.most.abs} cached (every place kept: ${all.most.nodes}), the heap after a collection ${cut.heap.map(x => x.toFixed(1)).join(" -> ")} MB, the same rows laid out and drawn at every picture as with every place kept`);
   }
+  // ((MERGE-2M) The Book's own applyJob back for the sections after.)
+  if (typeof aj0 === "function") CH.Book.prototype.applyJob = aj0;
 }
 
 // ---- 16. (CRASH4) a job Herdr cut off mid-way is seen at once and undone ---------------------------------------------
