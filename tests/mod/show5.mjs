@@ -186,7 +186,9 @@ if (on(3)) {
   const GIT = "5@1/git";
   const { w, m } = await open({ more: (pic, T) => {
     pic.files.push(entry("src/shared.rs", [[IDS.cargo, "read", 1, T - 20_000], [IDS.rustc, "read", 1, T - 300]]), entry(".git/HEAD", [[GIT, "read", 1, T - 60_000]]));
-    pic.procs.push(proc(GIT, "git", { terminal: "w1:p3", running: false, started: T - 61_000, ended: T - 60_000, places: [[".git/HEAD", "read", T - 60_000]] }));
+    const g = proc(GIT, "git", { terminal: "w1:p3", running: false, started: T - 61_000, ended: T - 60_000, at: ".git/HEAD", files: [[".git/HEAD", 1, T - 60_000]], trail: [[".git/HEAD", T - 60_000]], places: [[".git/HEAD", "read", T - 60_000]] });
+    g.read = 1;
+    pic.procs.push(g);
   } }), chip = k => w.click(`top-kind:${k}`);
   const hdim = () => { const el = w.byId(`insp-hkind:${GIT}`); return el ? opv(el, "opacity") : null; };
   assert.equal(hdim(), 1, "(git's history row, bright with none on)");
@@ -364,7 +366,7 @@ if (on(7)) {
 
 // ---- 8. Its finding 6: kept rows whose move crosses the whole built band are drawn on their way --------------------------
 if (on(8)) {
-  const sp = riftSpace(), T0 = H().clock, at = T0 + 600, files = [];
+  const sp = riftSpace(), T0 = 1796731733998, at = T0 + 600, files = [];
   for (let i = 0; i < 600; i++) files.push({ path: `aaa/f${String(i).padStart(3, "0")}.rs`, did: "read", last: T0 + 500, score: 1, who: [["p1", "read", 1, T0 + 500]] });
   const nm = d => `z${String.fromCharCode(97 + Math.floor(d / 26))}${String.fromCharCode(97 + d % 26)}`;
   for (let d = 0; d < 60; d++) for (let i = 0; i < 10; i++) files.push({ path: `${nm(d)}/g${i}.rs`, did: "read", last: T0 + 500, score: 1, who: [["p1", "read", 1, T0 + 500]] });
