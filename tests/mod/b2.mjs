@@ -32,8 +32,9 @@ const tw = ({ whole = true, ...o } = {}) => world({ ...o, shared: { ...(whole ? 
 const call = (w, fn) => { S.call(w.root, "event", fn); return w.frame(); };
 // A next call as the monitor makes it (verify.mjs nx): --after when it has a picture, its wait (20 s); no folder to unfold
 // in the tree (round 2: live paths unfold to their file).
-// ((MD) Every next asks --changes (E10's pictures of what changed; the fake engine answers it).)
-const nx = (space, after) => ["next", "--space", space, ...(after == null ? [] : ["--after", String(after)]), "--wait", "20", "--changes"];
+// ((MD) Every next asks --changes (E10's pictures of what changed; the fake engine answers it).) ((SHOW-M8) With
+// --lag-drawn, the badge's seconds the bar drew last: 0 here, no lag.)
+const nx = (space, after) => ["next", "--space", space, ...(after == null ? [] : ["--after", String(after)]), "--wait", "20", "--changes", "--lag-drawn", "0"];
 const nextsOf = w => w.core.calls.filter(c => c[0] === "next");
 const newerOf = p => ({ ...p, seq: p.seq + 1000 });
 
@@ -809,7 +810,7 @@ if (on()) {
   {
     // A pane off screen (another tab shown, the monitor's own layout shown) asks nothing; back on screen, the current
     // picture at once (naming the picture it has, no wait).
-    const na = (space, after) => ["next", "--space", space, "--after", String(after), "--wait", "0", "--changes"];
+    const na = (space, after) => ["next", "--space", space, "--after", String(after), "--wait", "0", "--changes", "--lag-drawn", "0"];
     const w = await tw({ pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes: P50(), focused: FOCUS, claim: false, shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
     w.h.spaces = [{ ...riftSpace(), tabs: [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }] }];
     const n = nextsOf(w).length;
