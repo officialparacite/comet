@@ -421,4 +421,32 @@ if (on(11)) {
   pass(`11: deaths within a frame batched: a death's layout no sooner than ${MN.DEATH_EVERY_MS} ms after the last one, else at its own time`);
 }
 
+// ---- 12. (MOD-2C1, REV-MOD-2C finding 10) a flag a cut job left set holds nothing back for good -----------------------
+if (on(12)) {
+  // (A pointer move's status ask whose job never goes on after its await (Herdr's cut runs no finally): a move
+  // OVERLAY_STALE_MS later asks again and takes the keyboard. 57b3d06: overlayAsk stayed set, and no move ever claimed it
+  // again for the view's life. And a mark of a space cut off after one of its awaits, as the cut leaves it (nav.marking set
+  // MARK_STALE_MS ago): the next mark marks (57b3d06: every mark after did nothing).)
+  const w = await world({ pics: [], history: 300 }), m = w.monitor(), MN = await import(modFile("main")), NV = await import(modFile("nav"));
+  await w.frame(300);
+  const mv = () => w.fire(w.tree().root, "on_mouse_move", { position: { x: 1, y: 1 }, modifiers: {} });
+  const OTHER = { terminal: true };
+  H().keyboard = OTHER; H().statusOverlays = []; H().statusDelay = 0; H().statusHang = true;
+  const a0 = H().statusAsks ?? 0;
+  mv(); await w.frame(60);
+  assert(H().keyboard === OTHER && (H().statusAsks ?? 0) === a0 + 1, `(the stranded ask claimed nothing: ${(H().statusAsks ?? 0) - a0} asks)`);
+  await w.frame((MN.OVERLAY_STALE_MS ?? 2000) + 100);
+  const a1 = H().statusAsks ?? 0;
+  mv(); await w.frame(40);
+  assert((H().statusAsks ?? 0) === a1 + 1 && m.kb.is_focused(), `a move after a status ask cut off asks again and takes the keyboard (${(H().statusAsks ?? 0) - a1} asks, focused ${m.kb.is_focused()}; 57b3d06: never again)`);
+  m.nav.marking = Date.now() - (NV.MARK_STALE_MS ?? 21000) - 1;
+  const want = (H().spaces ?? []).find(s => s.id !== m.space?.id) ?? null;
+  const sp2 = want ?? { id: "sp-m12", name: "beta" };
+  await call(w, cx => m.nav.markSpace(sp2.id, sp2.name, cx));
+  for (let i = 0; i < 20 && w.h.shared.get("comet.mark")?.space !== sp2.id; i++) await w.frame(50);
+  assert.equal(w.h.shared.get("comet.mark")?.space, sp2.id, "a mark after one cut off marks (57b3d06: nav.marking stayed set, every mark after did nothing)");
+  noErrors(w);
+  pass("12: a status ask or a mark whose job a cut left unfinished holds nothing back for good: past their stale time a pointer move asks again and claims the keyboard, and a mark marks");
+}
+
 console.log(`show6: ${passed} passed`);

@@ -244,5 +244,17 @@
   "main.js",
   "      if (death) { this.lifeAfter = this.now(); this.deathAt = Date.now(); this.relaySoon(cx); }",
   "      if (death) { this.lifeAfter = this.now(); this.relaySoon(cx); }"
+ ],
+ [
+  "MOD2C1-29 (REV-MOD-2C 10) a status ask's mark never goes stale (one a cut left set blocks every claim for the view's life)",
+  "main.js",
+  "    if (this.overlayAsk && now - this.overlayAsk >= OVERLAY_STALE_MS) this.overlayAsk = false;\n",
+  ""
+ ],
+ [
+  "MOD2C1-30 (REV-MOD-2C 10) a mark's stamp never goes stale (one a cut left set blocks every mark after)",
+  "nav.js",
+  "    if (this.marking && Date.now() - this.marking < MARK_STALE_MS) return;",
+  "    if (this.marking) return;"
  ]
 ]

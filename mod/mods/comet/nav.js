@@ -76,6 +76,9 @@ export const DOCK_STEP = 50, DOCK_TRIES = 40;
 export const OPEN_AGAIN = 10000;
 // open and close answer at once (a file and a socket): Herdr stops them after this.
 export const OPEN_TIMEOUT = 10000;
+// ((MOD-2C1, REV-MOD-2C finding 10) A mark's stamp older than both its calls' timeouts is free (the job that would have
+// cleared it was cut off).)
+export const MARK_STALE_MS = 2 * OPEN_TIMEOUT + 1000;
 // (F3) How long a docked pane stays off screen before comet-core stops recording its space for it (offScreen).
 export const OFF_CLOSE_MS = 25000;
 // The codes a failed open can't go past (next would fail the same way): asked again after this long.
@@ -401,8 +404,10 @@ export class Nav {
   markSpace(id, name, cx, then = null) {
     const m = this.m, old = markOf();
     if (old === id) { m.say(`${name} is the marked space already`, cx); return; }
-    if (this.marking) return;
-    this.marking = true;
+    // ((MOD-2C1, REV-MOD-2C finding 10) A stamp, not a flag: a mark cut off after one of its awaits (no finally runs) left it
+    // set, and every mark after it did nothing for the view's life. Past MARK_STALE_MS it's free.)
+    if (this.marking && Date.now() - this.marking < MARK_STALE_MS) return;
+    this.marking = Date.now();
     cx.spawn(async cx => {
       try {
         // ((PS) Nor while a pane shows it: each pane shows its own space.)

@@ -503,6 +503,8 @@ export function exec(command, args = [], opts = {}) {
   if (command === "herdr-app" && args[0] === "status") {
     h.statusAsks = (h.statusAsks ?? 0) + 1;
     if (h.statusFails) return Promise.reject(hostError("exec", "herdr-app took longer than 0.15 s and was stopped"));
+    // ((MOD-2C1) host.statusHang: one ask whose job never goes on (as Herdr's cut of the job after its await: no finally).)
+    if (h.statusHang) { h.statusHang = false; return new Promise(() => {}); }
     // ((SHOW-M6) host.statusDelay: the answer that many ms on the clock the test moves (the overlays as they are then); one
     // past the call's own limit: its timeout's error then, as Herdr gives it.)
     const d = Number(h.statusDelay) || 0, answer = () => ({ code: 0, stdout: JSON.stringify({ overlays: [...(h.statusOverlays ?? [])] }), stderr: "" });

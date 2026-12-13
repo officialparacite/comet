@@ -222,6 +222,9 @@ const kbAt = v => Number.isFinite(Number(v?.at)) ? Number(v.at) : 0;
 // What's new, Welcome and Feedback windows); how often a pointer move may ask; how long `herdr-app status` may take.)
 export const NO_KEYS = Object.freeze(new Set(["toast", "ram-toast", "frame-whatsnew", "frame-welcome", "frame-feedback"]));
 export const OVERLAY_ASK_MS = 400, STATUS_WAIT_MS = 150;
+// ((MOD-2C1, REV-MOD-2C finding 10) A status ask's stamp older than this is free (its exec's 150 ms long past: the job that
+// would have cleared it was cut off).)
+export const OVERLAY_STALE_MS = 2000;
 // ((SHOW-M6) How fresh the pointer's last move over comet must be when a status answer comes, for a claim (claimMoved).)
 export const MOVE_FRESH_MS = 50;
 // ((SHOW-M6) The least time between two layouts for rows' deaths: about a frame (lifeNext).)
@@ -2581,8 +2584,11 @@ export class Monitor {
     if (this.closed || this.kb.is_focused() || settingsOpen().size > 0) return;
     const now = Date.now();
     this.movedOver = now;
+    // ((MOD-2C1, REV-MOD-2C finding 10) A stamp, not a flag: an ask cut off after its await (no finally runs) left it set for
+    // the view's life, and no pointer move claimed the keyboard again. Past OVERLAY_STALE_MS it's free.)
+    if (this.overlayAsk && now - this.overlayAsk >= OVERLAY_STALE_MS) this.overlayAsk = false;
     if (this.overlayAsk || now - (this.overlayAsked ?? -Infinity) < OVERLAY_ASK_MS) return;
-    this.overlayAsk = true; this.overlayAsked = now;
+    this.overlayAsk = now; this.overlayAsked = now;
     cx.spawn(async cx => {
       let open = null;
       try { open = await overlaysOpen(); } finally { this.overlayAsk = false; }
