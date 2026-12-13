@@ -2822,8 +2822,16 @@ fn show_what_letting_four_big_parts_go_costs_serves_thread() {
         }
         ms
     });
-    let (mut bytes, mut steps) = (0, Vec::new());
-    for (round, length) in [1200, 1800, 1200].into_iter().enumerate() {
+    // (Rounds with no parts first and between: what a new length costs
+    // serve's step without them, its record's own work.)
+    let (mut bytes, mut steps, mut bare) = (0, Vec::new(), Vec::new());
+    for (round, (length, with)) in [(1200, false), (1800, true), (1200, false), (1800, true), (1200, true)].into_iter().enumerate() {
+        if !with {
+            let t = std::time::Instant::now();
+            s.e.set_settings(keeping(length));
+            bare.push(t.elapsed().as_secs_f64() * 1e3);
+            continue;
+        }
         for (ids, kids) in &foci {
             let mut j = part_job(&mut s, ids, *kids, 62_000);
             let part = crate::history::part_work(&mut j);
@@ -2838,5 +2846,5 @@ fn show_what_letting_four_big_parts_go_costs_serves_thread() {
     }
     drop(tx);
     let freed = drops.join().unwrap();
-    eprintln!("four parts (about {} MB each) let go at once, three times: serve's step {steps:.2?} ms; freed on History's drops thread in {freed:.1?} ms", bytes / 1_000_000);
+    eprintln!("four parts (about {} MB each) let go at once, three times: serve's step {steps:.2?} ms (with no parts {bare:.2?} ms); freed on History's drops thread in {freed:.1?} ms", bytes / 1_000_000);
 }

@@ -480,6 +480,32 @@ fn serve_answers_a_focus_over_history_on_disk_pages_and_a_caller_that_leaves() {
     for (p, b) in &saved {
         std::fs::write(p, b).unwrap();
     }
+    // (Part ENG-HIST6, the fourth review's finding 7) Parked answers are
+    // each caller's: an agent's first page (its command line run by a shell
+    // of its own, its caller), then three hovers of another caller's (this
+    // test's): the agent's next page is still there.
+    let by_shell = |args: &[&str]| {
+        let c = f.command(args);
+        let mut sh = Command::new("sh");
+        sh.arg("-c").arg("\"$0\" \"$@\"; true").arg(BIN).args(args);
+        for (k, v) in c.get_envs() {
+            match v {
+                Some(v) => sh.env(k, v),
+                None => sh.env_remove(k),
+            };
+        }
+        let out = sh.output().unwrap();
+        let v: Value = serde_json::from_str(String::from_utf8_lossy(&out.stdout).trim()).unwrap();
+        v
+    };
+    let agent = by_shell(&["history", "--space", "sp1", "--proc", &cat, "--limit", "2"]);
+    let next = agent["next"].as_str().unwrap().to_string();
+    for _ in 0..3 {
+        let (ok, h) = f.run(&["history", "--space", "sp1", "--proc", &cat, "--limit", "2"]);
+        assert!(ok && h["next"].is_string(), "{h}");
+    }
+    let p2 = by_shell(&["history", "--space", "sp1", "--proc", &cat, "--limit", "2", "--after", &next]);
+    assert!(p2["files"].as_array().is_some_and(|a| !a.is_empty()), "the agent's next page, past three hovers of another's: {p2}");
     // Callers that leave before their answer (History's thread lets each
     // go): serve answers the next one as ever.
     use std::io::Write;
@@ -503,6 +529,13 @@ fn serve_answers_a_focus_over_history_on_disk_pages_and_a_caller_that_leaves() {
     assert!(ok && a["files"].as_array().unwrap().len() == 6, "{a}");
     let st = f.status();
     assert!(st["open_files"].as_u64() >= Some(256), "{st}");
+    // (Part ENG-HIST6, the fourth review's finding 9) A 🧹 lets the focus's
+    // part go: handed to History's drops thread after that step, none left
+    // waiting on serve's.
+    assert!(f.run_ok(&["history", "--space", "sp1", "--clear"]).is_some());
+    let st = f.status();
+    assert_eq!(st["history_parts"].as_array().map(Vec::len), Some(0), "{st}");
+    assert_eq!(st["history_freeing"].as_u64(), Some(0), "{st}");
     assert!(f.stop().success(), "{}", f.log());
 }
 
@@ -640,6 +673,22 @@ fn serve_keeps_running_and_masks_a_command_line_with_a_percent_before_a_characte
     for kind in ["masking", "history_asks", "history_parts", "history_drops"] {
         assert_eq!((caught[kind]["n"].as_u64(), caught[kind]["at"].is_null()), (Some(0), true), "{caught}");
     }
+    // And doctor: no line while this serve runs (none caught); after it
+    // stopped, the caught.json the last serve wrote (one put here as serve
+    // writes it); a new serve's start forgets the last one's.
+    let doctor = |f: &Fake| -> Value {
+        let out = f.command(&["doctor", "--quick"]).output().unwrap();
+        serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("doctor ({e}): {}", String::from_utf8_lossy(&out.stdout)))
+    };
+    let caught_line = |d: &Value| d["checks"].as_array().unwrap().iter().find(|c| c["name"] == "caught bugs").cloned();
+    assert!(caught_line(&doctor(&f)).is_none(), "none caught: no line");
     assert!(f.stop().success(), "{}", f.log());
     assert!(!f.log().contains("panicked") && !f.log().contains("s3cret"), "{}", f.log());
+    std::fs::write(f.state.join("caught.json"), r#"{"comet":1,"kind":"caught","pid":1,"started":1,"masking":{"n":2,"at":"src/secrets.rs:9"}}"#).unwrap();
+    let c = caught_line(&doctor(&f)).expect("the last serve's");
+    assert!(c["say"].as_str().unwrap().contains("masking a command line failed 2 times, the newest at src/secrets.rs:9") && c["ok"] == false, "{c}");
+    f.start();
+    f.next(&["--wait", "5"]);
+    assert!(!f.state.join("caught.json").exists(), "a new serve's start forgets the last one's");
+    assert!(f.stop().success(), "{}", f.log());
 }

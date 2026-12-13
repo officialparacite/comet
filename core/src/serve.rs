@@ -1704,6 +1704,10 @@ impl Server {
             // foci's parts from disk (part ENG-HIST5).
             "history_asks": {"parked": parked.0, "parked_bytes": parked.1, "waiting": self.hist_queued.load(Ordering::Relaxed), "copies": self.hist_copies},
             "history_parts": self.engine.parts_status(),
+            // What History let go waits to be freed here: none, as each
+            // message and step hands it to History's drops thread (part
+            // ENG-HIST6, the fourth review's finding 9).
+            "history_freeing": self.engine.part_drops.len(),
             // The bugs caught since this serve started, each kind's count and
             // its newest place in the source, never its words (part ENG-HIST6,
             // the fourth review's findings 2 and 10: caught.rs).
