@@ -674,6 +674,9 @@ fn pct(v: &mut [i64], q: f64) -> i64 {
 /// the events the merger held, and the lag_s an answer would say then.
 type StatusRead = (i64, i64, u64, u64, i64);
 
+/// An answer's lag fields: when (ms), its behind_ms, backlog and lag_s.
+type LagRead = (i64, i64, i64, i64);
+
 /// What a run under a load measured.
 struct Measured {
     /// Each probe write's lag (ms; None: never shown).
@@ -695,7 +698,7 @@ struct Measured {
     log: Vec<(i64, u64)>,
     /// The second caller's answers (Opts::extra): when (ms), behind_ms,
     /// backlog, lag_s.
-    extra: Vec<(i64, i64, i64, i64)>,
+    extra: Vec<LagRead>,
     /// A second `--changes` monitor's (Opts::second), as the monitor's.
     second: Seen,
     /// status read every 100 ms (Opts::status_ms) while the stream ran and
@@ -789,7 +792,7 @@ fn measure_with(name: &str, load: Load, vars: &[(&str, &str)], settle: Duration,
         })
     };
     // The second caller, and status every 100 ms, until the end of `settle`.
-    let extra: Arc<Mutex<Vec<(i64, i64, i64, i64)>>> = Arc::default();
+    let extra: Arc<Mutex<Vec<LagRead>>> = Arc::default();
     let extra_t = opts.extra.map(|every| {
         let (sock, stop, extra) = (sock.clone(), stop.clone(), extra.clone());
         std::thread::spawn(move || {
@@ -965,11 +968,11 @@ fn probe_lag_under_a_busy_mac() {
 /// or `behind_ms`'s whole seconds rounded down, 2 or more (part ENG-LAG4:
 /// the badge's seconds come from the engine). (when, behind_ms, backlog,
 /// lag_s)
-fn lag_fields(m: &Measured) -> Vec<(i64, i64, i64, i64)> {
+fn lag_fields(m: &Measured) -> Vec<LagRead> {
     fields_of(&m.answers)
 }
 
-fn fields_of(answers: &[Answer]) -> Vec<(i64, i64, i64, i64)> {
+fn fields_of(answers: &[Answer]) -> Vec<LagRead> {
     answers
         .iter()
         .map(|a| {
@@ -1060,7 +1063,7 @@ fn a_late_watcher_shows_in_behind_ms_with_nothing_waiting_here() {
     let load = Load { fam: 0.0, opens: 0, bg: 0.0, orphans: 0.0, root: 0.0, secs: 3.0, outside: 1, late: 5_000, old: 0, ..AS_BEFORE };
     let m = measure("lag-late", load, &[], Duration::from_millis(1_600));
     let fields = lag_fields(&m);
-    let late: Vec<&(i64, i64, i64, i64)> = fields.iter().filter(|f| f.1 >= 4_500).collect();
+    let late: Vec<&LagRead> = fields.iter().filter(|f| f.1 >= 4_500).collect();
     assert!(late.len() >= 3, "fewer than 3 answers said 5 s behind: {fields:?}");
     assert!(late.iter().all(|f| f.1 < 7_000 && f.2 < 2_000), "{late:?}");
     assert!(late.iter().any(|f| f.2 == 0), "5 s behind with nothing waiting here: {late:?}");
@@ -1079,7 +1082,7 @@ fn a_line_older_than_the_rest_of_its_batch_is_no_lag() {
     let load = Load { fam: 0.0, opens: 0, bg: 0.0, orphans: 0.0, root: 0.0, secs: 3.0, outside: 1, late: 0, old: 3_000, ..AS_BEFORE };
     let m = measure("lag-old", load, &[], Duration::from_millis(500));
     let fields = lag_fields(&m);
-    let idle: Vec<&(i64, i64, i64, i64)> = fields.iter().filter(|f| f.2 == 0).collect();
+    let idle: Vec<&LagRead> = fields.iter().filter(|f| f.2 == 0).collect();
     assert!(idle.len() >= 3, "fewer than 3 answers with nothing waiting: {fields:?}");
     assert!(idle.iter().all(|f| f.1 == 0), "behind with nothing waiting and the watcher on time: {idle:?}");
 }
@@ -1345,7 +1348,7 @@ fn a_sparse_stream_reads_no_lag() {
     assert!(held.len() >= 3, "fewer than 3 status reads while the merger held a write: {}", m.statuses.len());
     let high: Vec<&&StatusRead> = held.iter().filter(|s| s.1 >= 1_000).collect();
     assert!(high.is_empty(), "a second behind while the merger held a write in a sparse stream: {high:?}");
-    let over: Vec<&(i64, i64, i64, i64)> = m.extra.iter().filter(|x| x.3 != 0).collect();
+    let over: Vec<&LagRead> = m.extra.iter().filter(|x| x.3 != 0).collect();
     assert!(over.is_empty(), "a badge in a sparse stream: {over:?}");
     assert!(lag_fields(&m).iter().all(|f| f.3 == 0), "{:?}", m.answers);
     assert!(m.lags.iter().all(|l| l.is_some()), "a probe write never shown: {:?}", m.lags);
@@ -1369,9 +1372,9 @@ fn a_lone_late_line_or_one_on_its_way_shows_no_badge() {
     let opts = Opts { wait: 20.0, extra: Some(Duration::from_millis(10)), ..Opts::default() };
     let m = measure_with("lag-lone", load, &[("COMET_SLOW_PARSE_MS", "60")], Duration::from_millis(500), opts);
     assert!(m.extra.len() >= 300, "{} answers to the second caller", m.extra.len());
-    let high: Vec<&(i64, i64, i64, i64)> = m.extra.iter().filter(|x| x.3 != 0).collect();
+    let high: Vec<&LagRead> = m.extra.iter().filter(|x| x.3 != 0).collect();
     assert!(high.is_empty(), "a badge in a quiet stream: {high:?}");
-    let told: Vec<(i64, i64, i64, i64)> = lag_fields(&m).into_iter().filter(|f| f.3 != 0).collect();
+    let told: Vec<LagRead> = lag_fields(&m).into_iter().filter(|f| f.3 != 0).collect();
     assert!(told.is_empty(), "the quiet monitor shown a badge: {told:?}");
     assert!(m.lags.iter().all(|l| l.is_some()), "a probe write never shown: {:?}", m.lags);
 }
@@ -1554,9 +1557,9 @@ fn two_lone_late_lines_with_a_beat_between_make_no_late_watcher() {
     let opts = Opts { wait: 20.0, extra: Some(Duration::from_millis(10)), ..Opts::default() };
     let m = measure_with("lag-beat", load, &[], Duration::from_millis(500), opts);
     assert!(m.extra.len() >= 300, "{} answers to the second caller", m.extra.len());
-    let high: Vec<&(i64, i64, i64, i64)> = m.extra.iter().filter(|x| x.3 != 0).collect();
+    let high: Vec<&LagRead> = m.extra.iter().filter(|x| x.3 != 0).collect();
     assert!(high.is_empty(), "a badge in a quiet stream: {high:?}");
-    let told: Vec<(i64, i64, i64, i64)> = lag_fields(&m).into_iter().filter(|f| f.3 != 0).collect();
+    let told: Vec<LagRead> = lag_fields(&m).into_iter().filter(|f| f.3 != 0).collect();
     assert!(told.is_empty(), "the quiet monitor shown a badge: {told:?}");
     // The late flag never set: behind_ms over a second only while a lone
     // line is on its way (~100 ms each, three a probe write at most).
