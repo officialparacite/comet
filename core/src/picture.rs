@@ -1056,8 +1056,9 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> (Vec<ProcEntry>, Vec
         let name = if circle.top { rname.to_string() } else { circle.name.clone() };
         // A record also counts the processes let go (the circle's aggregates).
         let record = shown.is_empty();
-        // A record's start and end are the ones of the process it names (the
-        // newest: its pid, name and command line), not the first its circle
+        // A record's start and end are the ones of the process it names
+        // (`named_by`'s: the newest that ran a program of its own, else the
+        // newest; its pid, name and command line), not the first its circle
         // ever stood for, minutes before (SHOW-E4: BASH-T's bug 2, `started`
         // jumping back 5 s after the last end), nor another's end (SHOW-E5,
         // the review of SHOW-E4, its finding 3: two at once, cargo's rustcs,

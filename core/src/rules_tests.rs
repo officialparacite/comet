@@ -5490,3 +5490,16 @@ fn eng2c6_the_16_command_lines_are_whole_in_a_picture_and_in_execs() {
         assert_eq!(list.iter().map(|e| e["argv"].clone()).collect::<Vec<_>>(), [serde_json::json!(argv)], "execs: {line}");
     }
 }
+
+#[test]
+fn eng2c6_the_engines_readme_describes_no_mask() {
+    // (The review of ENG-2C5, its issue 2) core/README.md still said values
+    // were hidden (the `values` switch, execs' "the value of each NAME=value
+    // hidden", "Hidden values"): a reader was told tokens are masked while
+    // command lines are shown whole. It says the contract's words now.
+    let readme = include_str!("../README.md");
+    for old in ["•••", "NAME=value hidden", "Hidden values", "Values in commands", "values hidden", "`values` ("] {
+        assert!(!readme.contains(old), "the README still says {old:?}");
+    }
+    assert!(readme.contains("Command lines are whole") && readme.contains("Command lines, whole"));
+}
