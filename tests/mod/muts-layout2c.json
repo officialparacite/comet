@@ -1,0 +1,134 @@
+[
+ [
+  "L2C-0 comment only (must survive)",
+  "tree.js",
+  "    // (B's rows by key, by their place (a chain's by its end) and by their head's key; the folders holding a group.)",
+  "    // (B's rows by key, by their place (a chain's by its end) and by their head's key; and the folders holding a group.)"
+ ],
+ [
+  "L2C-1 a chain that would grow through a folder left with one folder isn't looked for",
+  "tree.js",
+  "      if (An !== top && An.dir && !An.space && !An.items.length && An.kids.length === 1 && An.kids[0].dir && open.get(kOf(An)) === undefined) return no(\"a chain\");",
+  "      if (false) return no(\"a chain\");"
+ ],
+ [
+  "L2C-2 a remembered row a dead row hid isn't looked for (it would show gray)",
+  "tree.js",
+  "      for (const m of memBy.get(d.key) ?? NO_MEM) if (m.lvl <= foldto && overlaps(m.a, a)) return no(\"a gray row\");",
+  "      for (const m of memBy.get(d.key) ?? NO_MEM) if (m.lvl < 0 && overlaps(m.a, a)) return no(\"a gray row\");"
+ ],
+ [
+  "L2C-3 the folder row's remembered rows below a folder that lost rows aren't looked for",
+  "tree.js",
+  "      if (d.parent !== null) for (const m of memBy.get(d.parent) ?? NO_MEM) if (m.lvl <= foldto && m.a !== d.a && under(m.a, d.a) && overlaps(m.a, a)) return no(\"a gray row\");",
+  "      if (d.parent !== null) for (const m of memBy.get(d.parent) ?? NO_MEM) if (m.lvl < 0 && m.a !== d.a && under(m.a, d.a) && overlaps(m.a, a)) return no(\"a gray row\");"
+ ],
+ [
+  "L2C-4 a group among the dead rows' folder isn't looked for",
+  "tree.js",
+  "      if (groupIn.has(d.key)) return no(\"a group\");",
+  "      if (false) return no(\"a group\");"
+ ],
+ [
+  "L2C-5 the tree's width isn't looked at again",
+  "tree.js",
+  "    if (Math.min(TREE_MAX, Math.max(TREE_MIN, need)) !== B.tree?.w) return no(\"the width\");",
+  "    if (false) return no(\"the width\");"
+ ],
+ [
+  "L2C-6 the memory's rows aren't moved to its end",
+  "tree.js",
+  "  if (FAST) { DEATHS.n++; for (const d of FAST.list) out.push(d); memBump(FAST.list); }",
+  "  if (FAST) { DEATHS.n++; for (const d of FAST.list) out.push(d); }"
+ ],
+ [
+  "L2C-7 a kept row's meter keeps the layout before's",
+  "tree.js",
+  "    r.ticks = live ? Math.ceil(left / 1000) : 0; r.meter = live ? Math.min(1, left / life) : 0; r.goal = live ? Math.max(0, (left - 1000) / life) : 0;",
+  "    r.ticks = live ? Math.ceil(left / 1000) : 0; r.goal = live ? Math.max(0, (left - 1000) / life) : 0;"
+ ],
+ [
+  "L2C-8 the ancestors of a dead row aren't made again (their light, their own paths)",
+  "tree.js",
+  "      if (up.has(i)) break;\n      up.add(i);",
+  "      if (up.has(i)) break;\n      void i;"
+ ],
+ [
+  "L2C-9 a dead row's rows below it stay",
+  "tree.js",
+  "      for (let j = i + 1; j < n && ds[j].depth > dep; j++) cut[j] = 1;",
+  "      for (let j = i + 1; j < n && ds[j].depth > dep; j++) void j;"
+ ],
+ [
+  "L2C-10 a path come on doesn't count as a change (add)",
+  "tree.js",
+  "    const add = x => {\n      mark(x);\n      grew = true;",
+  "    const add = x => {\n      mark(x);"
+ ],
+ [
+  "L2C-11 a path touched again doesn't count as a change (touch)",
+  "tree.js",
+  "    const touch = (x, t) => {\n      mark(x);\n      grew = true;",
+  "    const touch = (x, t) => {\n      mark(x);"
+ ],
+ [
+  "L2C-12 the rows of a process whose colour moved aren't made again",
+  "tree.js",
+  "    if (moved !== null) for (let i = 0; i < n; i++) if (!cut[i] && moved.has(B.rows[i].by)) up.add(i);",
+  "    if (moved !== null) for (let i = 0; i < n; i++) void i;"
+ ],
+ [
+  "L2C-13 the plans' inputs (a folder closed by hand) aren't compared",
+  "tree.js",
+  "    if (IX.lay !== B.lid || B.dup !== false || B.sig !== sig || B.foldto !== foldto || !(B.colors instanceof Map)) return no(\"inputs\");",
+  "    if (IX.lay !== B.lid || B.dup !== false || B.foldto !== foldto || !(B.colors instanceof Map)) return no(\"inputs\");"
+ ],
+ [
+  "L2C-14 the paths that went keep their rows in byPath",
+  "tree.js",
+  "  if (FAST) for (const p of gone) byPath.delete(p);",
+  "  if (FAST) void gone;"
+ ],
+ [
+  "L2C-15 an ancestor keeps the layout before's own paths",
+  "tree.js",
+  "      if (up.has(i)) { d = { ...d, members: membersNow(d.node) }; aff.add(d); }",
+  "      if (up.has(i)) { d = { ...d }; aff.add(d); }"
+ ],
+ [
+  "L2C-16 the memory's rows of a tree's third level aren't moved",
+  "tree.js",
+  "    return Boolean(P) && !P.group && (d.lvl <= 3 || P.manual);",
+  "    return Boolean(P) && !P.group && (d.lvl <= 2 || P.manual);"
+ ],
+ [
+  "L2C-17 no death's layout from the layout before (every one whole)",
+  "tree.js",
+  "  const FAST = deathsAlone(B);",
+  "  const FAST = null;"
+ ],
+ [
+  "L2C-18 the space's and the root's rows get an end",
+  "tree.js",
+  "    r.ends = live && !(d.pinned || d.space !== null) ? now + left : Infinity;",
+  "    r.ends = live ? now + left : Infinity;"
+ ],
+ [
+  "L2C-19 a folder closed by hand loses its kept list",
+  "tree.js",
+  "        if (d.closed) keptOf(ix, m, mw);",
+  "        if (d.closed) void m;"
+ ],
+ [
+  "L2C-20 the memory's rows set again in place, not moved",
+  "tree.js",
+  "    for (const d of list) { if (!memSets(d, keys)) continue; const m = mem.get(d.key); mem.delete(d.key); mem.set(d.key, m); }",
+  "    for (const d of list) { if (!memSets(d, keys)) continue; const m = mem.get(d.key); mem.set(d.key, m); }"
+ ],
+ [
+  "L2C-21 a new picture's same log taken for the same picture",
+  "tree.js",
+  "    same = viaLog && log.n === ix.ln;",
+  "    same = viaLog;"
+ ]
+]

@@ -88,6 +88,8 @@ LIST_SUITES["muts-show6.json"] = "show6.mjs"
 # ((SHOW-M7) ⚠'s count (the files it would show), a click's fades in the next frame, Busy folders open's steady frames:
 # tests/mod/show7.mjs.)
 LIST_SUITES["muts-show7.json"] = "show7.mjs"
+# ((LAYOUT-2C) The deaths' layout from the layout before's rows and the rows written only when they change.)
+LIST_SUITES["muts-layout2c.json"] = "layout2c.mjs"
 # ((SHOW-M8) The review of SHOW-M7, and the badge's seconds from the engine (lag_s, --lag-drawn): tests/mod/show8.mjs.)
 LIST_SUITES["muts-show8.json"] = "show8.mjs"
 # ((MERGE-2M) Round 2c's mod merge where its branches meet: a background space's held keys through its SpaceIndex, the

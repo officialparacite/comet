@@ -66,6 +66,10 @@ export const NODES_MAX = 60000;
 export const NODES_SWEEP = 4096, NODES_SLACK = 1.25;
 // (TEST-ONLY switch, on in the app: soak.mjs draws a reel with it off and on and compares what's drawn.)
 export const SWEEP = { on: true, n: 0 };
+// ((LAYOUT-2C) TEST-ONLY switch, on in the app: a death's layout from the layout before's rows (treeLayout's deathsAlone); n
+// counts them. layout.mjs lays scenes out with it off and on and compares every layout's rows.)
+export const DEATHS = { on: true, n: 0, why: {} };
+const NO_MEM = Object.freeze([]);
 /** The nodes of NODES that needn't stay (STAYS(n) false) and that nothing staying is under: let go, deepest first (a node
  * never goes while a node of the map sits under it, so a folder found again is the one its places point to). TOP stays.
  * How many went. */
@@ -223,6 +227,10 @@ export function treeLayout(pic, o = {}) {
   const samePlaces = sameSpace && B.places?.home === PL.home && B.places?.tmp === PL.tmp && B.places?.F === PL.F && B.nodes instanceof Map && !B.nodes.busy;
   const ABS = samePlaces && B.absOf instanceof Map && B.absOf.size < NODES_MAX ? B.absOf : new Map();
   const procs = (pic?.procs ?? []).filter(p => p && typeof p.id === "string"), byId = new Map(procs.map(p => [p.id, p]));
+  // ((LAYOUT-2C) Each process's colour as the rows take it (hues.js procColor): a death's layout makes the rows of one whose
+  // colour moved again (the monitor frees a hue once its circle has left the map).)
+  const colors = new Map();
+  for (const p of procs) colors.set(p.id, procColor(p));
   const alerted = new Set((pic?.alerts ?? []).map(a => a?.path).filter(Boolean));
   const isSens = e => Boolean(e?.sensitive) || (alerted.size > 0 && alerted.has(e?.path));
   // ((MD, round 2: "nothing is exempt"; P2's and P3's finding) A program's own files are tree rows as any others: none
@@ -267,6 +275,11 @@ export function treeLayout(pic, o = {}) {
   const top = known("/");
   // (The index's paths that left the map since the layout before (rowOf lets them go).)
   let ix = null, gone = null, mw = 0;
+  // ((LAYOUT-2C) What the index's update did this layout, for the deaths' layout (deathsAlone below): GREW, a path came on or
+  // was touched; SAME, the log was the layout before's own (the same picture again: only row lives ran out); DIED, the
+  // places that went off the tree (their last live path gone).)
+  let grew = false, same = false, chgs = null;
+  const died = [];
   if (quick) {
     ix = IX ?? { life, nodes, recs: new Map(), w: 0, marks: [], hk: [], hv: [], lid: null, ln: null, now: -Infinity, own: null, alerted: null, kept: new Set() };
     ix.kept ??= new Set();
@@ -313,11 +326,12 @@ export function treeLayout(pic, o = {}) {
     // ((SPEED-3) The records whose being on the tree or kind may have changed this layout, each once (on0: on before it),
     // for the member lists and kind counts the index keeps of folders shown as one row (keptOf): patched by them, not made
     // again whenever anything below changed.)
-    const chg = [];
+    const chg = chgs = [];
     const mark = x => { if (x.mg !== w0) { x.mg = w0; x.on0 = x.on; chg.push(x); } };
     // Live record X onto the tree: its node's entries; its counts, touch and light wait there for its folders.
     const add = x => {
       mark(x);
+      grew = true;
       const n = known(x.a);
       x.n = n; x.ii = n.items.length; n.items.push(x); x.on = true;
       // ((SPEED-2b) Its row life's end in the heap: looked at again then (the log's layouts look at nothing else unchanged);
@@ -346,6 +360,7 @@ export function treeLayout(pic, o = {}) {
     // (A touch again, alive still: its folders' newest touch and light move on, nothing else.)
     const touch = (x, t) => {
       mark(x);
+      grew = true;
       x.t = t;
       if (!bulk) heapPush(ix, t + life, x);
       const n = queue(x.n);
@@ -369,7 +384,7 @@ export function treeLayout(pic, o = {}) {
           const was = c.num;
           c.num += c.pNum; c.count += c.pCount; c.sensN += c.pSens; c.allN += c.pAll;
           c.sens = c.sensLive = c.sensN > 0;
-          if (c.num <= 0) { c.live = false; c.newest = -Infinity; c.best = null; if (was > 0) unlink(c); }
+          if (c.num <= 0) { c.live = false; c.newest = -Infinity; c.best = null; if (was > 0) { unlink(c); died.push(c); } }
           else {
             c.live = true;
             if (was <= 0) link(c);
@@ -441,6 +456,7 @@ export function treeLayout(pic, o = {}) {
     const log = o.log ?? null, A0 = ix.alerted, own0 = ix.own;
     const viaLog = IX !== null && log !== null && !log.dup && ix.lid === log.ix && (log.n === ix.ln + 1 || log.n === ix.ln) && now >= ix.now && A0 !== null && own0 !== null;
     bulk = !viaLog;
+    same = viaLog && log.n === ix.ln;
     if (viaLog) {
       const again = p => { const t = log.recs.get(p); if (t !== undefined) see(t.e); else { const x = recs.get(p); if (x !== undefined) see(x.e); } };
       if (log.n !== ix.ln) {
@@ -869,7 +885,126 @@ export function treeLayout(pic, o = {}) {
     under2(r, shownA, kt, kl, hand === true, grays, true);
     return r;
   }
+  // ((LAYOUT-2C, SHOW-M7's plan for Busy folders open's steady frames) A death's layout: with Settings › Show › Busy folders
+  // open's ~2,900 rows about 290 die a second, and each death's layout (DEATH_EVERY_MS apart) emitted every row again, looked
+  // for every folder's gray rows, set every remembered row again and made every row's light (16-19 ms in node, a third of
+  // the steady frames). When nothing but row lives ran out since layout B (the index's update took the same picture's
+  // log again: no path came on or was touched) and nothing of its shape can follow from that, the rows are B's less the
+  // dead ones and their rows below, each kept row as the emit would make it again: an ancestor of a dead row made again
+  // (its light, its own paths), every other one with only its life's clock moved (ticks, meter, goal, ends: rowTimes).
+  // What could change the shape, each a reason for the whole layout: a chain that would grow (an ancestor left with one
+  // folder and nothing of its own), a gray or listed row that would show (a remembered row at the fold level under an
+  // ancestor, a folder opened by hand), a group's or a closed folder's count, the safety limit's "+N more", a busy fold
+  // (Busy folders open only), the tree's width, the spaces joined, the processes' hues, a dead row whose place the layout
+  // didn't draw on its own. layout.mjs's two worlds compare every layout's rows field by field with this off.)
+  // (B, the layout before, given as an argument: no closure of treeLayout's reads it (CRASH3: in node's V8 one that did kept
+  // every layout before alive through L.where).)
+  function deathsAlone(B) {
+    // (Why not, counted for the probes (DEATHS.why).)
+    const no = w => { DEATHS.why[w] = (DEATHS.why[w] ?? 0) + 1; return null; };
+    if (!DEATHS.on || !ix || IX === null || !B) return null;
+    if (!same || grew) return no("a picture");
+    if (LENS !== null || !busyOpen || cap !== Infinity) return no("lens, busy or cap");
+    if (IX.lay !== B.lid || B.dup !== false || B.sig !== sig || B.foldto !== foldto || !(B.colors instanceof Map)) return no("inputs");
+    const ds = B.ds, needs = B.needs, n = Array.isArray(ds) ? ds.length : -1;
+    if (n !== B.rows.length || !(needs instanceof Float64Array) || needs.length !== n || !(B.row instanceof Map)) return no("inputs");
+    for (const v of open.values()) if (v === true) return no("opened by hand");
+    // (B's rows by key, by their place (a chain's by its end) and by their head's key; the folders holding a group.)
+    const byNode = new Map(), byHead = new Map(), byKeyI = new Map(), groupIn = new Set();
+    for (let i = 0; i < n; i++) {
+      const d = ds[i];
+      byKeyI.set(d.key, i);
+      if (d.group) groupIn.add(d.parent);
+      if (d.node) { byNode.set(d.node, i); byHead.set(d.chain ? d.chain[0] : d.key, i); }
+    }
+    // (Each place that went off with its folder still on: its row and the rows below it go. The rows of every place still on
+    // whose paths changed below it (up to its tree's root): ancestors, made again.)
+    const cut = new Uint8Array(n), up = new Set(), dead = [];
+    for (const c of died) {
+      const p = c.up0;
+      if (!p || !p.live) continue;
+      const pi = byNode.get(p), i = byHead.get(kOf(c));
+      if (pi === undefined || i === undefined || ds[i].parent !== ds[pi].key || ds[i].node?.live !== false) return no("a dead row not drawn on its own");
+      const dep = ds[i].depth;
+      cut[i] = 1;
+      for (let j = i + 1; j < n && ds[j].depth > dep; j++) cut[j] = 1;
+      dead.push([pi, c.a]);
+    }
+    for (const x of chgs ?? NO_MEM) for (let a = x.n; a; a = a.up0) {
+      if (!a.live) continue;
+      const i = byNode.get(a);
+      if (i === undefined) continue;
+      if (up.has(i)) break;
+      up.add(i);
+    }
+    // (A process whose colour moved: its rows made again, as an ancestor's are.)
+    let moved = null;
+    for (const [id, c] of colors) if (B.colors.get(id) !== c) (moved ??= new Set()).add(id);
+    for (const id of B.colors.keys()) if (!colors.has(id)) (moved ??= new Set()).add(id);
+    if (moved !== null) for (let i = 0; i < n; i++) if (!cut[i] && moved.has(B.rows[i].by)) up.add(i);
+    for (const a of up) {
+      const d = ds[a], An = d.node;
+      if (cut[a] || !An || !An.live || d.manual || d.closed || d.group || d.busy || d.gray || d.listed || d.kind === "more") return no("an ancestor not a plain folder");
+    }
+    // (A folder that lost rows: no group among them, no chain growing through it (endOf's walk), no remembered row at the
+    // fold level that a dead row hid and that would show gray now (graysOf: its own, and its folder row's below it).)
+    for (const [pi, a] of dead) {
+      const d = ds[pi], An = d.node;
+      if (groupIn.has(d.key)) return no("a group");
+      if (An !== top && An.dir && !An.space && !An.items.length && An.kids.length === 1 && An.kids[0].dir && open.get(kOf(An)) === undefined) return no("a chain");
+      for (const m of memBy.get(d.key) ?? NO_MEM) if (m.lvl <= foldto && overlaps(m.a, a)) return no("a gray row");
+      if (d.parent !== null) for (const m of memBy.get(d.parent) ?? NO_MEM) if (m.lvl <= foldto && m.a !== d.a && under(m.a, d.a) && overlaps(m.a, a)) return no("a gray row");
+    }
+    // (The tree's width: its longest kept row's.)
+    let need = 0;
+    for (let i = 0; i < n; i++) if (!cut[i] && needs[i] > need) need = needs[i];
+    if (Math.min(TREE_MAX, Math.max(TREE_MIN, need)) !== B.tree?.w) return no("the width");
+    // (Every remembered row the memory's loop would set: there, under its folder row.)
+    const keyAt = new Map();
+    for (let i = 0; i < n; i++) if (!cut[i]) keyAt.set(ds[i].key, ds[i]);
+    for (let i = 0; i < n; i++) {
+      if (cut[i] || !memSets(ds[i], keyAt)) continue;
+      const was = mem.get(ds[i].key);
+      if (!was || was.parent !== ds[i].parent) return no("the memory");
+    }
+    const list = [], nd = new Float64Array(n), aff = new Set();
+    for (let i = 0; i < n; i++) {
+      if (cut[i]) continue;
+      let d = ds[i];
+      // (An ancestor's own paths as the emit takes them; its descriptor a copy: B's stay B's.)
+      if (up.has(i)) { d = { ...d, members: membersNow(d.node) }; aff.add(d); }
+      else if (d.node) {
+        const m = d.node;
+        // (As membersNow keeps a place's paths while its version holds: the next layout finds them kept.)
+        if (m.memV === m.v && m.memG === mw - 1) m.memG = mw;
+        if (d.closed) keptOf(ix, m, mw);
+      }
+      nd[list.length] = needs[i];
+      list.push(d);
+    }
+    return { list, needs: nd.slice(0, list.length), aff, need };
+  }
+  // (Whether the memory's loop below sets row D's remembered row (KEYS: the rows by key): a live row under a row that isn't
+  // a group's, in a tree's first 3 levels or under a folder opened by hand.)
+  function memSets(d, keys) {
+    if (d.parent === null || d.gray || d.listed || d.kind === "more" || d.group || !d.node?.live) return false;
+    const P = keys.get(d.parent);
+    return Boolean(P) && !P.group && (d.lvl <= 3 || P.manual);
+  }
+  // (The memory as the loop leaves it for LIST's rows when each one's remembered row is already as the loop would set it:
+  // each moved to the memory's end, in the rows' order.)
+  function memBump(list) {
+    const keys = new Map();
+    for (const d of list) if (!keys.has(d.key)) keys.set(d.key, d);
+    for (const d of list) { if (!memSets(d, keys)) continue; const m = mem.get(d.key); mem.delete(d.key); mem.set(d.key, m); }
+  }
+
   // ---- the trees: `/`'s first (pinned), then each space standing alone.
+  // ((LAYOUT-2C) Or, when only row lives ran out since the layout before (deathsAlone), its rows less the dead ones: nothing
+  // emitted again, the memory's rows only moved to its end in the order the emit would set them (memBump).)
+  const FAST = deathsAlone(B);
+  if (FAST) { DEATHS.n++; for (const d of FAST.list) out.push(d); memBump(FAST.list); }
+  else {
   const root = emit(top, null, 0, "/", 0);
   for (const s of alone) { const n = nodes.get(s.folder); if (n) emit(n, null, 0, s.key, 0); }
   // (A live row's words, worked out for the rows shown only: a chain's from below its parent row.)
@@ -961,6 +1096,7 @@ export function treeLayout(pic, o = {}) {
     mem.delete(r.key); mem.set(r.key, same ?? m);
   }
   while (mem.size > KEPT_MAX) mem.delete(mem.keys().next().value);
+  }
 
   // ---- each row's light: who touched it last, what was done, its life left (the meter), when it dies.
   const lightOf = r => {
@@ -1001,14 +1137,18 @@ export function treeLayout(pic, o = {}) {
   // row ending at the tree's right edge, a gap before each tree after the first; rows of the layout before kept by key.
   const spaceName = s => s?.name || s?.folder?.slice(s.folder.lastIndexOf("/") + 1) || "space";
   const needOf = r => r.lvl0 * INDENT + 2 * ROW_PAD + CHEV_W + ICON + ICON_GAP + textW(r.name + (r.group ? ` \u00d7${num(r.group)}` : ""), NAME_SIZE) + KIND_W + BADGE_W;
-  const seenKey = new Set(), list = [];
-  for (const r of out) {
+  const seenKey = new Set(), list = FAST ? FAST.list : [];
+  if (!FAST) for (const r of out) {
     if (seenKey.has(r.key)) continue;
     seenKey.add(r.key); r.lvl0 = r.depth;
     list.push(r);
   }
+  // ((LAYOUT-2C) Each row's need kept with the layout (L.needs, by row): a death's layout takes its width from the rows it
+  // keeps.)
   let need = 0;
-  for (const r of list) need = Math.max(need, needOf(r));
+  const needs = FAST ? FAST.needs : new Float64Array(list.length);
+  if (FAST) need = FAST.need;
+  else for (let i = 0; i < list.length; i++) { const v = needOf(list[i]); needs[i] = v; if (v > need) need = v; }
   const treeW = Math.min(TREE_MAX, Math.max(TREE_MIN, need)), TX = PRISM_W + CABLE_ROOM, RX = TX + treeW;
   const oldRow = sameSpace && B.row instanceof Map ? B.row : null;
   // ((T2b) rowOf patched with the index: the paths that left let go, the rows whose paths changed (their members array
@@ -1017,11 +1157,13 @@ export function treeLayout(pic, o = {}) {
   // after a relayout, the copy closed) has moved the index on, so the paths that left since B are more than this
   // layout's; rowOf afresh then.)
   const patchOf = Boolean(IX && oldRow && B.rowOf instanceof Map && IX.lay === B.lid);
-  const rows = [], row = new Map(), rowOf = patchOf ? B.rowOf : new Map(), byPath = new Map();
+  // ((LAYOUT-2C) A death's layout keeps the layout before's paths' rows less those that went (its rows are the same).)
+  const rows = [], row = new Map(), rowOf = patchOf ? B.rowOf : new Map(), byPath = FAST ? new Map(B.byPath) : new Map();
   // ((SPEED-3) What rowOf changed since the layout before's (its state: B.lid): every path let go or set to another row,
   // so the files Inspector's rows follow it alone (files.js deltaRows); null when rowOf is made afresh.)
   const rlog = patchOf && B.lid !== undefined ? [] : null;
   if (patchOf) for (const p of gone) if (rowOf.delete(p) && rlog !== null) rlog.push(p);
+  if (FAST) for (const p of gone) byPath.delete(p);
   // ((SHOW-M7, job 3) Row O's fields from emitted row D, its light LT, NAME, IS_OPEN and its place (X, Y, W): the row
   // literal's fields and order before SHOW-M7, written into O (a kept row, or a new object).)
   const rowFill = (o, d, lt, name, isOpen, x, y, w) => {
@@ -1034,11 +1176,32 @@ export function treeLayout(pic, o = {}) {
     o.inp = { x, y: y + ROW_H / 2 }; o.out = { x: RX, y: y + ROW_H / 2 }; o.guideX = d.depth === 0 ? null : TX + (d.depth - 1) * INDENT + GUIDE_IN;
     return o;
   };
+  // ((LAYOUT-2C) Row R's life's clock from emitted row D, as lightOf has it (its places' newest live touch): the fields a
+  // death's layout writes into a row that keeps its light.)
+  const rowTimes = (r, d) => {
+    if (!d.node && !d.gnodes) return;
+    let live = false, newest = -Infinity;
+    if (d.node) { if (d.node.live) { live = true; newest = d.node.newest; } }
+    else for (const n of d.gnodes) if (n.live) { live = true; if (n.newest > newest) newest = n.newest; }
+    const left = live ? Math.min(life, life - (now - newest)) : 0;
+    r.ticks = live ? Math.ceil(left / 1000) : 0; r.meter = live ? Math.min(1, left / life) : 0; r.goal = live ? Math.max(0, (left - 1000) / life) : 0;
+    r.ends = live && !(d.pinned || d.space !== null) ? now + left : Infinity;
+  };
   let y = PILLAR_PAD, reused = 0;
   list.forEach((d, i) => {
     if (d.depth === 0 && i > 0) y += ROOT_GAP;
     const x = TX + d.depth * INDENT, w = RX - x;
     const isOpen = d.kind === "dir" ? (d.group ? Boolean(d.open2) : !d.busy && !d.closed && list[i + 1]?.parent === d.key) : undefined;
+    // ((LAYOUT-2C) A death's layout: a kept row that isn't an ancestor of a dead one, at its place, open as before: its life's
+    // clock alone (its light, paths and words are as they were).)
+    if (FAST && !FAST.aff.has(d)) {
+      const r0 = oldRow.get(d.key);
+      if (r0 !== undefined && r0.key === d.key && r0.open === isOpen && r0.x === x && r0.y === y && r0.w === w && r0.members === d.members) {
+        rowTimes(r0, d);
+        reused++; rows.push(r0); row.set(r0.key, r0);
+        return;
+      }
+    }
     // ((SHOW-M3) The light's fields written out, not spread into the row's 60-odd: an object built so went slow (V8's
     // dictionary properties), and copying it into the row before was most of a layout's ~25 ms for Settings › Show › Busy
     // folders open's ~2,900 rows. The same fields and values: the light's `gray` wins over the row's, as the spread did.)
@@ -1100,6 +1263,9 @@ export function treeLayout(pic, o = {}) {
     // ((SPEED-3) Its rowOf's state (lid: one per layout) and what changed in it from the layout before's (rowLog: from that
     // state, the paths, the Map they're in), for files.js deltaRows.)
     lid: ++LAYOUT_N, rowLog: rlog === null ? null : { from: B.lid, paths: rlog, map: rowOf },
+    // ((LAYOUT-2C) What a death's layout after it starts from: its emitted rows (ds, one a row), their needs, the plans'
+    // inputs, whether a key came twice, the processes' colours.)
+    ds: list, needs, sig, dup: out.length !== list.length, colors,
     // (H2's 🧹: the tree's gray rows forgotten; the next layout shows none.)
     clearKept: () => { mem.clear(); },
     // ((SHOW-M5) The chips' lens this layout saw its entries through (null: everything shows), and the processes bright under
