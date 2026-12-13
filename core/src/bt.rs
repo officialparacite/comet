@@ -41,6 +41,13 @@
 //!   reopen through /proc/PID/fd) names no file in a folder: counted as
 //!   pseudo. A RENAME_EXCHANGE swaps two names' contents: each given as
 //!   opened to write.
+//! - A rename says what moved from version 2 on (DIRS: a folder or not,
+//!   CONTRACT.md §7.4). A version 1 line (the watcher before it) doesn't:
+//!   live, an lstat of where it went says (it's there a moment after, as a
+//!   rule), else its node is Unknown and the engine's own records decide
+//!   (engine.rs `rename`; the review of engine-2c, its issue 1: on Linux no
+//!   rename was a folder's, so a moved folder's files and sensitive places
+//!   went unsaid).
 //! - SEQ: a gap on a CPU is lines lost. A hole is counted once its CPU has
 //!   gone HOLES lines past it (or at the run's end), so a line that comes a
 //!   little late fills it instead. Each event gets a number of the reader's
@@ -54,8 +61,10 @@ use crate::time::{NS_PER_MS, NS_PER_S};
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
-/// The format this reader reads (the header's first number).
-pub const VERSION: u32 = 1;
+/// The formats this reader reads (the header's first number): OLDEST to
+/// VERSION. Version 2's `r` lines say what moved (DIRS); version 1's don't.
+pub const VERSION: u32 = 2;
+pub const OLDEST: u32 = 1;
 
 /// An exec's argument area is printed up to this many bytes.
 pub const ARGS_KEPT: usize = 1020;
@@ -362,6 +371,10 @@ pub struct Reader {
     /// The clocks of the read being fed (`feed_read`): its events' times on
     /// the lag's clock come from them (None: `feed`, which gives none).
     at: Option<Read>,
+    /// The newest heartbeat of the reads fed since it was taken, on the lag's
+    /// clock as an event's time is (pipes.rs `read_bt` hands it on with its
+    /// batch: serve's late check, the review of engine-2c, its issues 2 and 3).
+    pub beat_mono: Option<i64>,
     pub counts: Counts,
     /// What was wrong first (no path in it).
     pub complaint: Option<String>,
@@ -621,6 +634,7 @@ impl Reader {
             boot_now: if live { boot_clock() } else { None },
             clock: if live { own_clock() } else { None },
             at: None,
+            beat_mono: None,
             counts: Counts::default(),
             complaint: None,
         }
@@ -795,9 +809,9 @@ impl Reader {
                 boot_ns: boot,
                 wall_ns: wall,
             });
-            self.known = version == VERSION;
+            self.known = (OLDEST..=VERSION).contains(&version);
             if !self.known {
-                self.complain(format!("the watcher's lines are of version {version}; this comet-core reads version {VERSION}: comet-core needs updating for it"));
+                self.complain(format!("the watcher's lines are of version {version}; this comet-core reads versions {OLDEST} to {VERSION}: comet-core needs updating for it"));
                 return;
             }
             let (from, off) = self.reading(boot, wall);
@@ -835,6 +849,14 @@ impl Reader {
             let (from, off) = self.reading(boot, wall);
             sh.offset(from, off);
             self.mono_said(&words, boot, sh);
+            // Its time on the lag's clock, by an event's rule (`event`).
+            if let Some(at) = self.at {
+                let m = match at.boot {
+                    Some(b) => sh.mono(boot, b, at.mono),
+                    None => boot.saturating_add(sh.in_effect(boot)).saturating_sub(at.wall - at.mono).min(at.mono),
+                };
+                self.beat_mono = Some(self.beat_mono.map_or(m, |x| x.max(m)));
+            }
         } else if let Some(why) = text.strip_prefix("# comet-error ") {
             self.counts.comments += 1;
             self.complain(format!("the watcher says: {why}"));
@@ -921,7 +943,7 @@ impl Reader {
             Open(u32, u32, &'a [u8]),
             Made(u32, &'a [u8]),
             Gone(u32, &'a [u8]),
-            Renamed(u64, u64, &'a [u8], &'a [u8]),
+            Renamed(u64, u64, Option<u64>, &'a [u8], &'a [u8]),
             Linked(&'a [u8], &'a [u8]),
             Cut(&'a [u8]),
             Mode(u32, &'a [u8]),
@@ -964,9 +986,18 @@ impl Reader {
                 c.sp()?;
                 let existed = c.num()?;
                 c.sp()?;
+                // What moved (DIRS), from version 2 on.
+                let dirs = match self.header.as_ref().is_some_and(|h| h.version >= 2) {
+                    true => {
+                        let d = c.num()?;
+                        c.sp()?;
+                        Some(d)
+                    }
+                    false => None,
+                };
                 let from = c.string()?;
                 c.sp()?;
-                Body::Renamed(flags, existed, from, c.string()?)
+                Body::Renamed(flags, existed, dirs, from, c.string()?)
             }
             b'l' => {
                 c.sp()?;
@@ -1105,15 +1136,24 @@ impl Reader {
                     give(self, What::Unlink { path, node: node_of(mode) });
                 }
             }
-            Body::Renamed(flags, existed, from, to) => {
+            Body::Renamed(flags, existed, dirs, from, to) => {
                 if let (Some(from), Some(to)) = (self.walked(from), self.walked(to)) {
                     if flags & 2 != 0 {
-                        // RENAME_EXCHANGE: both names stay, each with the other's contents.
+                        // RENAME_EXCHANGE: both names stay, each with the other's
+                        // contents (DIRS's kinds of the two aren't used yet).
                         self.counts.exchanges += 1;
                         give(self, What::Open { path: from, write: true, node: Node::Unknown });
                         give(self, What::Open { path: to, write: true, node: Node::Unknown });
                     } else {
-                        give(self, What::Rename { from, to, existed: existed == 1, node: Node::Unknown });
+                        // What moved: as the line says (version 2), else as an
+                        // lstat of where it went finds it (live), else unknown.
+                        let node = match dirs {
+                            Some(d) if d & 1 != 0 => Node::Folder,
+                            Some(_) => Node::File,
+                            None if self.live => moved_node(&to),
+                            None => Node::Unknown,
+                        };
+                        give(self, What::Rename { from, to, existed: existed == 1, node });
                     }
                 }
             }
@@ -1187,6 +1227,20 @@ impl Reader {
             }
         }
         Ok(())
+    }
+}
+
+/// What a version 1 rename (no DIRS) moved, as an lstat of where it went
+/// finds it now (live): Unknown when nothing can be looked at there (moved
+/// on already, or another account's).
+fn moved_node(to: &str) -> Node {
+    use std::os::unix::fs::MetadataExt;
+    match std::fs::symlink_metadata(to) {
+        Ok(m) => match node_of(m.mode()) {
+            Node::Unknown => Node::File,
+            n => n,
+        },
+        Err(_) => Node::Unknown,
     }
 }
 
@@ -1443,11 +1497,11 @@ mod tests {
 
     #[test]
     fn another_version_is_refused_and_bad_lines_are_counted() {
-        let t = format!("# comet 2 kind=events uid=1000 wide=0 boot_ns=1 wall=2026-12-13T01:37:40.000000+0000\n{} 0\n", head('e', 0, 1, 2, 7));
+        let t = format!("# comet 3 kind=events uid=1000 wide=0 boot_ns=1 wall=2026-12-13T01:37:40.000000+0000\n{} 0\n", head('e', 0, 1, 2, 7));
         let (ev, r) = read(t.as_bytes());
         assert!(ev.is_empty());
         assert_eq!(r.counts.skipped, 1);
-        assert!(r.complaint.unwrap().contains("version 2"));
+        assert!(r.complaint.unwrap().contains("version 3"));
         let t = format!("{H}z 0 1 2 3\n{} x\n{} 0\n", head('e', 0, 1, 6_000_000_000, 7), head('e', 0, 2, 6_000_000_001, 7));
         let (ev, r) = read(t.as_bytes());
         assert_eq!((ev.len(), r.counts.bad), (1, 2));
@@ -1685,6 +1739,69 @@ mod tests {
         assert_eq!(r.counts.exchanges, 2);
         let (ev, _) = read(format!("{H}{} 1 1 {} {}\n", head('r', 0, 1, 6_000_000_000, 7), s(b"/a"), s(b"/b")).as_bytes());
         assert_eq!(ev[0].what, What::Rename { from: "/a".into(), to: "/b".into(), existed: true, node: Node::Unknown }, "NOREPLACE is a rename");
+    }
+
+    /// A run's header of format version 2 (its `r` lines say DIRS).
+    const H2: &str = "# comet 2 kind=events uid=1000 wide=0 boot_ns=5000000000 wall=2026-12-13T01:37:40.000000+0100\n";
+
+    #[test]
+    fn a_rename_says_what_moved_from_version_2_on() {
+        // (ENG-2C1, the review of engine-2c, its issue 1) DIRS 1: a folder
+        // moved; 0: not one (2, a folder replaced at TO, says nothing of
+        // what moved); an exchange stays both names written. Version 1's
+        // line says nothing (a replay: no lstat), and version 2's without
+        // DIRS isn't the contract's.
+        let r = |seq: u64, rest: &str| format!("{} {rest}\n", head('r', 0, seq, 6_000_000_000 + seq as i64, 7));
+        let t = format!("{H2}{}{}{}{}", r(1, &format!("1 0 1 {} {}", s(b"/d"), s(b"/e"))), r(2, &format!("0 1 2 {} {}", s(b"/a"), s(b"/b"))), r(3, &format!("2 1 3 {} {}", s(b"/x"), s(b"/y"))), r(4, &format!("1 0 {} {}", s(b"/p"), s(b"/q"))));
+        let (ev, rd) = read(t.as_bytes());
+        let what: Vec<What> = ev.iter().map(|e| e.what.clone()).collect();
+        assert_eq!(
+            what,
+            vec![
+                What::Rename { from: "/d".into(), to: "/e".into(), existed: false, node: Node::Folder },
+                What::Rename { from: "/a".into(), to: "/b".into(), existed: true, node: Node::File },
+                What::Open { path: "/x".into(), write: true, node: Node::Unknown },
+                What::Open { path: "/y".into(), write: true, node: Node::Unknown },
+            ]
+        );
+        assert_eq!((rd.counts.bad, rd.counts.exchanges, rd.header.as_ref().unwrap().version), (1, 1, 2));
+        let (ev, rd) = read(format!("{H}{}", r(1, &format!("1 0 {} {}", s(b"/d"), s(b"/e")))).as_bytes());
+        assert_eq!(ev[0].what, What::Rename { from: "/d".into(), to: "/e".into(), existed: false, node: Node::Unknown });
+        assert_eq!(rd.counts.bad, 0);
+    }
+
+    #[test]
+    fn a_live_reader_looks_where_a_version_1_rename_went() {
+        // Live, a version 1 line's rename is what an lstat of where it went
+        // finds: a folder, a file, or nothing there (Unknown: the engine's
+        // own records decide, engine.rs `rename`).
+        let dir = crate::temp::TempDir::new("bt-moved");
+        let (d, f) = (dir.path().join("d"), dir.path().join("f"));
+        std::fs::create_dir(&d).unwrap();
+        std::fs::write(&f, "x").unwrap();
+        let line = |seq: u64, to: &std::path::Path| format!("{} 1 0 {} {}\n", head('r', 0, seq, 6_000_000_000, 7), s(b"/from"), s(to.to_str().unwrap().as_bytes()));
+        let t = format!("{H}{}{}{}", line(1, &d), line(2, &f), line(3, &dir.path().join("none")));
+        let mut r = Reader::new(Shared::new(), true);
+        let mut out = Vec::new();
+        r.feed(t.as_bytes(), &mut out);
+        let nodes: Vec<Node> = out.iter().map(|e| match &e.what { What::Rename { node, .. } => *node, w => panic!("{w:?}") }).collect();
+        assert_eq!(nodes, [Node::Folder, Node::File, Node::Unknown]);
+    }
+
+    #[test]
+    fn a_beat_has_its_time_on_the_lags_clock() {
+        // (ENG-2C1, the review of engine-2c, its issues 2 and 3) A beat read
+        // live gets its time on the lag's clock by an event's rule (its read
+        // at boot 6.0 s was monotonic 5.0 s: boot 5.5 s is 4.5 s), the newest
+        // of the reads fed since it was taken (pipes.rs hands it on with its
+        // batch); none without a read's clocks.
+        let mut r = Reader::new(Shared::new(), false);
+        let mut out = Vec::new();
+        let beat = |b: i64| format!("# h boot_ns={b} wall=2026-12-13T01:37:40.000000+0100\n");
+        r.feed_read(format!("{H}{}{}", beat(5_200_000_000), beat(5_500_000_000)).as_bytes(), &at(6_000, 5_000), &mut out);
+        assert_eq!(r.beat_mono.take(), Some(4_500 * NS_PER_MS));
+        r.feed(beat(5_800_000_000).as_bytes(), &mut out);
+        assert_eq!(r.beat_mono, None);
     }
 
     /// Exits at boot times `ms`, SEQ from `seq`.

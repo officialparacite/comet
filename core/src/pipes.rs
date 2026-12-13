@@ -49,6 +49,9 @@ pub struct Batch {
     /// run's header among them.
     pub bt: Option<crate::bt::Counts>,
     pub header: Option<crate::bt::Header>,
+    /// Linux: the newest heartbeat among them, on the lag's clock (bt.rs
+    /// `Reader::beat_mono`; None on the Mac).
+    pub beat_mono: Option<i64>,
     /// Linux: the number of the read end that read them (serve's `Pipe.gen`;
     /// 0 for the Mac's).
     pub gen: u64,
@@ -226,6 +229,7 @@ pub fn read_bt<M: Send + 'static>(
                         complaint,
                         bt: Some(counts),
                         header,
+                        beat_mono: reader.beat_mono.take(),
                         gen,
                     };
                     // Waits while `out` is full, but never once told to stop:
@@ -307,7 +311,7 @@ fn grow_pipe(fd: i32) {
 /// a sleep or a clock set, not for one that waited in the watcher's queue
 /// across it); never later than the read.
 pub fn parse(job: Job) -> Batch {
-    let mut b = Batch { pipe: job.pipe, n: job.n, arrived: job.arrived, arrived_mono: job.arrived_mono, lines: 0, events: Vec::new(), bad: 0, complaint: None, bt: None, header: None, gen: 0 };
+    let mut b = Batch { pipe: job.pipe, n: job.n, arrived: job.arrived, arrived_mono: job.arrived_mono, lines: 0, events: Vec::new(), bad: 0, complaint: None, bt: None, header: None, beat_mono: None, gen: 0 };
     for line in job.bytes.split(|&c| c == b'\n').filter(|l| !l.is_empty()) {
         b.lines += 1;
         match event::parse(line) {

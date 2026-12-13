@@ -447,11 +447,53 @@ pub struct Share {
     /// Per file: its touches, the most it did, the last time and the newest
     /// of each kind (its part of each file's `who`).
     pub files: HashMap<Spot, Mine>,
-    /// Opened to write with exact changes on: the second counted as a read
-    /// until a close says the file changed (none: the opening didn't count,
-    /// a touch of the second before's), and the opening's time (its row's
-    /// read till then: `Kinds::open_changed`).
-    open_writes: HashMap<Spot, (Option<i64>, i64)>,
+    /// Opened to write with exact changes on, no close has said changed yet
+    /// (`OpenWrite`).
+    open_writes: HashMap<Spot, OpenWrite>,
+}
+
+/// A process's openings to write of one file with exact changes on: the
+/// second counted as a read until a close says the file changed (none: the
+/// opening didn't count, a touch of the second before's), the newest
+/// opening's time, and an older one kept apart (two at once: a second fd),
+/// each its row's read till then (`Kinds::open_changed`, `Kinds::opened`;
+/// the review of engine-2c, its issue 4).
+#[derive(Debug, Clone, Copy)]
+struct OpenWrite {
+    sec: Option<i64>,
+    at: i64,
+    older: Option<i64>,
+}
+
+impl OpenWrite {
+    /// Another opening at `at` (`counted`: in second `sec`): the newest
+    /// waits as the one, an older one apart; of two older ones the older is
+    /// a read for good, as in the row (`Kinds::keep_apart`).
+    fn opened(e: &mut OpenWrite, at: i64, sec: Option<i64>) {
+        if sec.is_some() {
+            e.sec = sec;
+        }
+        if at != e.at {
+            let older = e.at.min(at);
+            e.at = e.at.max(at);
+            e.older = Some(e.older.map_or(older, |o| o.max(older)));
+        }
+    }
+
+    /// The opening a close that says the file changed names, taken: the
+    /// newest, with the second its touch counted in (the next such close
+    /// takes the one kept apart).
+    fn take(opens: &mut HashMap<Spot, OpenWrite>, spot: Spot) -> Option<(Option<i64>, i64)> {
+        let e = opens.get_mut(&spot)?;
+        let got = (e.sec.take(), e.at);
+        match e.older.take() {
+            Some(o) => e.at = o,
+            None => {
+                opens.remove(&spot);
+            }
+        }
+        Some(got)
+    }
 }
 
 /// A process's part of one file's `who` row: its touches, the most it did,
@@ -464,7 +506,7 @@ pub type Mine = (u32, Did, i64, Kinds);
 #[derive(Debug, Default)]
 struct Closing {
     files: HashMap<Spot, Mine>,
-    opens: HashMap<Spot, (Option<i64>, i64)>,
+    opens: HashMap<Spot, OpenWrite>,
 }
 
 impl Share {
@@ -789,7 +831,7 @@ struct Part {
     boxed: Option<(u32, i64)>,
     read: bool,
     written: bool,
-    open_write: Option<(Option<i64>, i64)>,
+    open_write: Option<OpenWrite>,
 }
 
 impl Part {
@@ -1895,7 +1937,7 @@ impl Watched {
         // (the review of SHOW-E6, its finding 2).
         let late = match self.shares.contains_key(&p) {
             true => None,
-            false => self.ended_opens.get_mut(&p).map(|e| (e.files.contains_key(&spot), if act == Act::Changed { e.opens.remove(&spot) } else { None })),
+            false => self.ended_opens.get_mut(&p).map(|e| (e.files.contains_key(&spot), if act == Act::Changed { OpenWrite::take(&mut e.opens, spot) } else { None })),
         };
         let opened_before = match late {
             Some((touched, _)) => touched,
@@ -1956,17 +1998,14 @@ impl Watched {
         if let (Act::OpenWrite, Some((_, open_writes))) = (act, own.as_mut()) {
             // (Its second only when it counted, as before: else the second's
             // touch counted before, as whatever it was.)
-            let e = open_writes.entry(spot).or_insert((None, at));
-            if counted {
-                e.0 = Some(sec);
-            }
-            e.1 = e.1.max(at);
+            let e = open_writes.entry(spot).or_insert(OpenWrite { sec: None, at, older: None });
+            OpenWrite::opened(e, at, counted.then_some(sec));
         }
         // An opening to write the file changed after: no read (part SHOW-E6).
         let mut changed_open = None;
         if act == Act::Changed {
             let open = match own.as_mut() {
-                Some((_, open_writes)) => open_writes.remove(&spot),
+                Some((_, open_writes)) => OpenWrite::take(open_writes, spot),
                 None => late.and_then(|l| l.1),
             };
             if let Some((s, opened)) = open {
@@ -2262,6 +2301,31 @@ impl Watched {
         self.touch(ctx, procs, p, family, to, if fresh { Act::NewName } else { Act::Write }, at);
     }
 
+    /// Is `path` (absolute) a file this space knows, there now: a touched
+    /// file's box outside the project, or a file's node in it? (A rename
+    /// that doesn't say what moved: Engine::rename.)
+    pub fn knows_file(&self, path: &str) -> bool {
+        if let Some(&o) = self.out_by_path.get(path) {
+            return self.out[o].state.is_some() && self.out[o].gone.is_none();
+        }
+        self.inside(path).and_then(|rel| self.listing.find(rel)).is_some_and(|n| !self.listing.nodes[n].folder && self.listing.nodes[n].gone.is_none())
+    }
+
+    /// Does a box of this space outside the project lie in folder `path`
+    /// (absolute), crossed out or not? (In the project the listing's folder
+    /// node says so: Engine::rename.)
+    pub fn holds_boxes(&self, path: &str) -> bool {
+        let path = path.trim_end_matches('/');
+        self.out_by_path.keys().any(|p| p.len() > path.len() && p.starts_with(path) && p.as_bytes()[path.len()] == b'/')
+    }
+
+    /// Is `to` (absolute) sensitive where something lands: a sensitive place,
+    /// or a box made sensitive by an earlier move (`rename_file`'s rule too:
+    /// the review of engine-2c, its nit 8).
+    fn lands_sensitive(&self, ctx: &Ctx, to: &str) -> bool {
+        ctx.sensitive.has(to) || self.find_spot(to).is_some_and(|s| self.is_sensitive(s))
+    }
+
     /// A hard link to `from` made at `to`: a new file there, sensitive (and
     /// an alert saying where from) when `from` is (the owner's decision 10),
     /// or when it lands in a sensitive place (the same rule as a rename:
@@ -2274,7 +2338,7 @@ impl Watched {
         if self.inside(to).is_none() && !family {
             return;
         }
-        let sensitive = ctx.sensitive.has(from) || self.find_spot(from).is_some_and(|s| self.is_sensitive(s)) || ctx.sensitive.has(to);
+        let sensitive = ctx.sensitive.has(from) || self.find_spot(from).is_some_and(|s| self.is_sensitive(s)) || self.lands_sensitive(ctx, to);
         if sensitive {
             if let Some(dst) = self.spot_for(ctx, to, family, true) {
                 self.make_sensitive(dst);
@@ -2291,7 +2355,7 @@ impl Watched {
     /// nit: the touch after alerted without `from`).
     #[allow(clippy::too_many_arguments)]
     pub fn copied(&mut self, ctx: &Ctx, procs: &Procs, p: Pidx, family: bool, from: &str, to: &str, made: bool, at: i64) {
-        if ((self.whole || self.inside(to).is_none()) && !family) || !ctx.sensitive.has(to) {
+        if ((self.whole || self.inside(to).is_none()) && !family) || !self.lands_sensitive(ctx, to) {
             return;
         }
         if let Some(dst) = self.spot_for(ctx, to, family, made) {
@@ -2393,7 +2457,7 @@ impl Watched {
                 self.folder_moved_in(to, &abs, ctx.sensitive);
             }
             let (old, new) = (self.abs(from), self.abs(to));
-            self.folder_alert(ctx, procs, p, family, &old, &new, at);
+            self.folder_alert(ctx, procs, p, family, &old, &new, at, &[]);
             return;
         };
         self.listing.move_to(n, to);
@@ -2408,15 +2472,20 @@ impl Watched {
             .filter(|&f| self.listing.nodes[f].sensitive && self.listing.nodes[f].gone.is_none())
             .map(|f| (f, self.abs(&format!("{from}{}", &self.listing.path(f)[to.len()..]))))
             .collect();
+        let mut covered = Vec::new();
         if !moved.is_empty() {
             let c = self.circle_of(procs, p, family);
             for (f, old) in moved {
                 let spelled = self.spelled_from(ctx, &old);
                 self.alert(Spot::In(f), c, p, at, Some(spelled));
+                covered.push(old);
             }
-        } else if self.listing.nodes[n].folder {
+        }
+        // Every sensitive place it took along, but one a file's alert above
+        // said already (the review of engine-2c, its issue 5).
+        if self.listing.nodes[n].folder {
             let (old, new) = (self.abs(from), self.abs(to));
-            self.folder_alert(ctx, procs, p, family, &old, &new, at);
+            self.folder_alert(ctx, procs, p, family, &old, &new, at, &covered);
         }
         self.dirty = true;
     }
@@ -2524,35 +2593,40 @@ impl Watched {
                 }
             }
         }
+        let mut covered = Vec::new();
         if !alerts.is_empty() {
             let c = self.circle_of(procs, p, family);
             for (dst, old) in alerts {
                 let from = self.spelled_from(ctx, &old);
                 self.alert(dst, c, p, at, Some(from));
+                covered.push(old);
             }
-        } else {
-            self.folder_alert(ctx, procs, p, family, from, to, at);
         }
+        // Every sensitive place it took along, but one a file's alert above
+        // said already (the review of engine-2c, its issue 5: once one file
+        // alerted, the folder's other places moved unsaid).
+        self.folder_alert(ctx, procs, p, family, from, to, at, &covered);
         self.dirty = true;
     }
 
-    /// A folder moved from `from` to `to` (absolute) whose move raised no
-    /// alert for a file in it (none known: nothing in it listed or touched
-    /// while watched): one that's a sensitive place where it was or where it
-    /// lands is one alert at its new box, from its old path (`mv ~/.ssh
-    /// ~/.ssh-old` by an agent showed nothing: the review of SHOW-E6, its
-    /// finding 6); so is each sensitive place it holds (`mv ~/.config ~/c`
-    /// takes ~/.config/gh along: at `~/c/gh`). In the project the box is the
-    /// folder's (or that place's) node; outside, a sensitive box of a
-    /// family's move (an outsider's paths outside aren't the space's). A
-    /// sensitive file in it a rule names by name (a .env) shows only once
-    /// it's listed or touched.
+    /// A folder moved from `from` to `to` (absolute), its known files' alerts
+    /// raised already (`covered`: their old paths): one that's a sensitive
+    /// place where it was or where it lands is one alert at its new box, from
+    /// its old path (`mv ~/.ssh ~/.ssh-old` by an agent showed nothing: the
+    /// review of SHOW-E6, its finding 6); so is each sensitive place it holds
+    /// (`mv ~/.config ~/c` takes ~/.config/gh along: at `~/c/gh`), but one
+    /// holding a file whose alert said it (the review of engine-2c, its
+    /// issue 5). In the project the box is the folder's (or that place's)
+    /// node; outside, a sensitive box of a family's move (an outsider's paths
+    /// outside aren't the space's). A sensitive file in it a rule names by
+    /// name (a .env) shows only once it's listed or touched.
     #[allow(clippy::too_many_arguments)]
-    fn folder_alert(&mut self, ctx: &Ctx, procs: &Procs, p: Pidx, family: bool, from: &str, to: &str, at: i64) {
+    fn folder_alert(&mut self, ctx: &Ctx, procs: &Procs, p: Pidx, family: bool, from: &str, to: &str, at: i64, covered: &[String]) {
         let moved: Vec<(String, String)> = match ctx.sensitive.has(from) || ctx.sensitive.has(to) {
             true => vec![(from.to_string(), to.to_string())],
             false => ctx.sensitive.places_under(from).into_iter().map(|place| (place.to_string(), format!("{to}{}", &place[from.len()..]))).collect(),
         };
+        let moved: Vec<(String, String)> = moved.into_iter().filter(|(old, _)| !covered.iter().any(|c| crate::settings::under(c, old))).collect();
         if moved.is_empty() {
             return;
         }

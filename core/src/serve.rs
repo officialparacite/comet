@@ -80,12 +80,19 @@ const WANT_CHECK: Duration = Duration::from_millis(100);
 /// The watcher counts as late (its own queue holds events comet-core can't
 /// count) once the newest lines of two batches in a row came over
 /// WATCHER_LATE_NS after their own time (both on the lag's clock,
-/// `sys::uptime_ns`), and for WATCHER_LATE_HOLD after the last such batch:
-/// the answers' `behind_ms` says how far behind the engine is then, its
-/// backlog empty. A late batch alone (a lone exec eslogger sent late, in a
-/// quiet stream) says nothing of the watcher's queue (the second review of
-/// ENG-LAG, its finding C: it made the badge flash for a second), nor do
-/// two with a batch of no events between (finding L of the third review).
+/// `sys::uptime_ns`), and for WATCHER_LATE_HOLD after the last such batch
+/// (each pipe its own): the answers' `behind_ms` says how far behind the
+/// engine is then, its backlog empty. A late batch alone (a lone exec
+/// eslogger sent late, in a quiet stream) says nothing of the watcher's
+/// queue (the second review of ENG-LAG, its finding C: it made the badge
+/// flash for a second), nor do two with a batch of no timed line between
+/// (finding L of the third review). Linux's watcher beats each second, in T
+/// order with its events (Batch.beat_mono): a beat on time ends its pipe's
+/// late stretch at once (nothing waits a second behind it: the review of
+/// engine-2c, its issue 2: the hold after a drain read the stopped stream's
+/// newest event's age, a false badge), and a late one is a late batch's
+/// newest line (issue 3, the lead's call: a late watcher with few events,
+/// each alone between beats, never made two late batches in a row).
 const WATCHER_LATE_NS: i64 = NS_PER_S;
 const WATCHER_LATE_HOLD: Duration = Duration::from_secs(1);
 
@@ -257,8 +264,14 @@ struct Pipe {
     complaint: Option<(Code, String)>,
     probe: Option<Instant>,
     /// Whether the last batch came late (WATCHER_LATE_NS): one more in a
-    /// row makes the watcher late. A batch with no events isn't late.
+    /// row makes the watcher late, from then (`late_at`) for
+    /// WATCHER_LATE_HOLD. A batch with no events and no beat isn't late.
     was_late: bool,
+    late_at: Option<Instant>,
+    /// Linux: the newest late beat taken, on the lag's clock (the engine has
+    /// seen this late pipe's lines up to it: `lag`; one on time ends the
+    /// late stretch instead).
+    beat: Option<i64>,
     /// Linux (CONTRACT.md §5): the reading thread's stop (set: its read end
     /// closes, which ends the watcher's run), when this read end was opened,
     /// whether a header came since, the last run's `wide`, what its reader
@@ -538,11 +551,9 @@ struct Server {
     /// Events the engine took (out of the merge).
     taken: u64,
     /// When the newest event the engine took happened, on the lag's clock
-    /// (Event::mono, `sys::uptime_ns`'s nanoseconds), when the last batch
-    /// whose lines came late arrived (WATCHER_LATE_NS), and when a monitor
+    /// (Event::mono, `sys::uptime_ns`'s nanoseconds), and when a monitor
     /// was last answered: the answers' `behind_ms` and `backlog`.
     applied: Option<i64>,
-    late_at: Option<Instant>,
     answered_at: Option<Instant>,
     /// How long the last batch merged waited inside comet-core (from its
     /// read to its merge, on the lag's clock: a sleep meanwhile doesn't
@@ -754,6 +765,8 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
                 complaint: None,
                 probe: None,
                 was_late: false,
+                late_at: None,
+                beat: None,
                 stop: None,
                 opened: None,
                 header: false,
@@ -788,7 +801,6 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         merger: Merger::new(WINDOW_NS),
         taken: 0,
         applied: None,
-        late_at: None,
         answered_at: None,
         queued: 0,
         lag_line: LagLine::default(),
@@ -1328,20 +1340,30 @@ impl Server {
             // row: the watcher's own queue is behind (or this pipe was full
             // while serve was). On the lag's clock: a line stamped before a
             // sleep or a clock set and read after it is no later than it was.
-            // A batch with no events between ends the row (Linux after the
-            // merge: each second's beat comes alone, read_bt's batch with
-            // none): two lone late lines minutes apart with only beats
-            // between say nothing of the watcher's queue (the third review
-            // of ENG-LAG, its finding L).
-            match b.events.iter().filter_map(|e| e.mono).max() {
-                Some(newest) => {
-                    let late = b.arrived_mono - newest > WATCHER_LATE_NS;
-                    if late && p.was_late {
-                        self.late_at = Some(Instant::now());
+            // A batch's newest line is its newest event or beat (Linux: each
+            // second's beat, in T order with the events, often alone in its
+            // batch). A beat on time ends the row and the hold: nothing waits
+            // a second behind it (WATCHER_LATE_NS). A batch with no line
+            // timed ends the row: two lone late lines minutes apart with only
+            // beats on time between say nothing of the watcher's queue (the
+            // third review of ENG-LAG, its finding L).
+            if let Some(m) = b.beat_mono.filter(|&m| b.arrived_mono - m > WATCHER_LATE_NS) {
+                p.beat = Some(p.beat.map_or(m, |x| x.max(m)));
+            }
+            if b.beat_mono.is_some_and(|m| b.arrived_mono - m <= WATCHER_LATE_NS) {
+                p.was_late = false;
+                p.late_at = None;
+            } else {
+                match b.events.iter().filter_map(|e| e.mono).chain(b.beat_mono).max() {
+                    Some(newest) => {
+                        let late = b.arrived_mono - newest > WATCHER_LATE_NS;
+                        if late && p.was_late {
+                            p.late_at = Some(Instant::now());
+                        }
+                        p.was_late = late;
                     }
-                    p.was_late = late;
+                    None => p.was_late = false,
                 }
-                None => p.was_late = false,
             }
             for e in b.events {
                 let before = p.gaps.missed;
@@ -2588,19 +2610,23 @@ impl Server {
 
     /// The `next` calls waiting on space `i`, just closed, are answered with
     /// its picture now: a monitor pane learns at once that its monitor
-    /// closed. (One waiting for a space not pictured yet waits on.)
+    /// closed. (One waiting for a space not pictured yet waits on.) Each
+    /// says how far behind the engine is, as every answer does (`with_lag`;
+    /// the review of engine-2c, its nit 7).
     fn answer_closed(&mut self, i: usize) {
         // A `--changes` caller's seq's picture is built once: what changed
         // (`space.open` false) is counted now, in a picture of its own.
         if self.waiting.iter().any(|w| w.changes && self.engine.herdr.space(&w.id) == Some(i)) {
             self.engine.count_now(i, now_ns());
         }
+        let (behind, backlog, _) = self.lag_seen(Instant::now());
+        let lag_s = self.lag_line.lag_s(behind);
         let mut left = Vec::new();
         for w in std::mem::take(&mut self.waiting) {
             if self.engine.herdr.space(&w.id) == Some(i) {
                 let after = self.engine.picture_seen(i, w.after, w.run);
                 if let Some(line) = self.next_line(i, &w, after) {
-                    let _ = w.reply.send(line);
+                    let _ = w.reply.send(with_lag(line, behind, backlog, lag_s));
                     continue;
                 }
             }
@@ -2613,19 +2639,23 @@ impl Server {
     /// `sys::uptime_ns`: it stands still while the machine sleeps and is
     /// never set, so a wake reads no sleep's length and a clock set back
     /// hides nothing; the second review of ENG-LAG, its findings A and B):
-    /// `now` less the newer of when the newest event it applied happened and
+    /// `now` less the newest of when the newest event it applied happened,
     /// when the oldest one the merger holds did (nothing older waits: a
     /// sparse stream's event sitting out its 50 ms is no lag of the seconds
-    /// since the last one, the review of ENG-LAG's finding 5), in
-    /// milliseconds, while lines it read wait to be applied or the watcher's
-    /// own lines come late (WATCHER_LATE_NS); 0 when it's caught up. And its
+    /// since the last one, the review of ENG-LAG's finding 5) and when the
+    /// newest late beat it took was written (Linux: a late watcher with few
+    /// events is as late as its beats, not as old as its last event: the
+    /// review of engine-2c, its issue 3), in milliseconds, while lines it
+    /// read wait to be applied or a watcher's own lines come late
+    /// (WATCHER_LATE_NS, each pipe's hold); 0 when it's caught up. And its
     /// backlog: the lines read from the pipes and not applied yet (not parsed
     /// yet, parsed and queued, or held by the merger).
     fn lag(&self, now: i64) -> (i64, u64) {
         let done = self.taken + self.pipes.iter().map(|p| p.bad + p.dropped).sum::<u64>();
         let backlog = pipes::lines_read().saturating_sub(done);
-        let late = self.late_at.is_some_and(|t| t.elapsed() < WATCHER_LATE_HOLD);
-        let since = self.applied.max(self.merger.oldest_mono());
+        let late = self.pipes.iter().any(|p| p.late_at.is_some_and(|t| t.elapsed() < WATCHER_LATE_HOLD));
+        let beat = self.pipes.iter().filter_map(|p| p.beat).max();
+        let since = self.applied.max(self.merger.oldest_mono()).max(beat);
         let behind = match since {
             Some(a) if backlog > 0 || late => (now - a).max(0) / NS_PER_MS,
             _ => 0,

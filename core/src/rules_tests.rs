@@ -3778,3 +3778,217 @@ fn e9b_a_crossed_out_folder_the_cap_leaves_out_isnt_sent() {
     let c = circle(&p, "rm");
     assert!(c["trail"].as_array().unwrap().iter().chain(c["files"].as_array().unwrap()).all(|x| !x[0].as_str().unwrap().starts_with("src/old") || x[0] == "src/old/.env"), "{c}");
 }
+
+/// A rename's event as Linux's watcher gives it: a one-line stream of
+/// format `version` (2: its `r` line says DIRS, `dirs`), read by bt.rs's
+/// reader (a replay's: no lstat).
+fn bt_rename(version: u32, dirs: u64, from: &str, to: &str) -> What {
+    let s = |b: &str| format!("{}:{b}", b.len());
+    let dirs = if version >= 2 { format!("{dirs} ") } else { String::new() };
+    let text = format!(
+        "# comet {version} kind=events uid=501 wide=0 boot_ns=5000000000 wall=2026-12-13T01:37:40.000000+0100\nr 0 1 6000000000 30 4000000000 11 501 501 501 2:mv 1 0 {dirs}{} {}\n",
+        s(from),
+        s(to)
+    );
+    let (ev, counts, complaint) = crate::bt::read_all(text.as_bytes(), crate::bt::Shared::new());
+    assert_eq!((ev.len(), counts.bad, complaint), (1, 0, None), "{text}");
+    ev[0].what.clone()
+}
+
+/// No live box at this outside path: none, or one crossed out.
+fn gone_or_none(p: &Value, path: &str) -> bool {
+    outside_box(p, path).is_none_or(|b| b.get("gone").is_some())
+}
+
+fn alerts_of(p: &Value) -> Vec<(String, String)> {
+    p["alerts"].as_array().unwrap().iter().map(|a| (a["path"].as_str().unwrap().to_string(), a["from"].as_str().unwrap_or("").to_string())).collect()
+}
+
+/// The space `p` with these settings, its folder listed with these files.
+fn listed_with(settings: Settings, files: &[&str]) -> S {
+    let mut e = Engine::new(Config { settings, always: Always::default(), herdr: herdr(), platform: Platform::Mac, home: "/Users/o".into(), tmp: "/tmp/T".into(), uid: Some(UID) });
+    let mut l = Listing::empty();
+    for f in files {
+        l.ensure(f, false, true);
+    }
+    e.watch(0, l, 0);
+    S::with(e)
+}
+
+#[test]
+fn eng2c1_linux_renames_say_what_moved_or_comet_knows_it() {
+    // (ENG-2C1, the review of engine-2c, its issue 1) On Linux every rename
+    // was a file's (bt.rs gave no node): `mv ~/.config ~/.config.bak` moved
+    // gh's token with no alert, and a moved folder's touched files kept
+    // their boxes at their old paths. Each move here as the watcher's
+    // version 2 says it (DIRS: a folder) and as its version 1 does (no
+    // DIRS: the engine's own records, then the sensitive places, decide).
+    for version in [2, 1] {
+        let folder = |from: &str, to: &str| bt_rename(version, 1, from, to);
+        let node = if version == 2 { Node::Folder } else { Node::Unknown };
+        assert_eq!(folder("/a", "/b"), What::Rename { from: "/a".into(), to: "/b".into(), existed: false, node });
+        let start = |s: &mut S| {
+            let bash = family(s, "bash");
+            let mv = proc(30, 11, "/bin/mv");
+            s.fork(900, &bash, &mv);
+            s.exec(901, &mv, "/bin/mv", &["mv"]);
+            (bash, mv)
+        };
+        // The review's case, nothing in ~/.config known: gh's place it holds
+        // alerts where it went.
+        let mut s = listed(&["src/a.rs"]);
+        let (bash, mv) = start(&mut s);
+        s.at(1_010, mv.clone(), folder("/Users/o/.config", "/Users/o/.config.bak"));
+        let p = s.pic(1_100);
+        assert_eq!(alerts_of(&p), [("~/.config.bak/gh".to_string(), "~/.config/gh".to_string())], "version {version}");
+        // A plain folder with a file read in it: the box moves, no alert,
+        // and no file's box at the folder's new name.
+        s.open(3_000, &bash, "/Users/o/work/a/x.txt", false);
+        s.at(3_200, mv.clone(), folder("/Users/o/work/a", "/Users/o/work/b"));
+        let p = s.pic(3_300);
+        assert_eq!(alerts_of(&p).len(), 1, "version {version}: {}", p["alerts"]);
+        assert!(gone_or_none(&p, "~/work/a/x.txt") && outside_box(&p, "~/work/b/x.txt").is_some(), "version {version}: {}", p["outside"]);
+        assert!(outside_box(&p, "~/work/b").is_none(), "version {version}: {}", p["outside"]);
+        // `mv ~/.ssh ~/.ssh-old`, nothing in it known: one alert at its new name.
+        s.at(4_000, mv.clone(), folder("/Users/o/.ssh", "/Users/o/.ssh-old"));
+        let p = s.pic(4_100);
+        assert_eq!(alerts_of(&p).last().unwrap(), &("~/.ssh-old".to_string(), "~/.ssh".to_string()), "version {version}");
+        // gh's token read, then its folder moved: its box and history go
+        // along, one alert from where it was (its place said by it).
+        let mut s = listed(&["src/a.rs"]);
+        let (bash, mv) = start(&mut s);
+        s.open(2_000, &bash, "/Users/o/.config/gh/hosts.yml", false);
+        let before = alerts_of(&s.pic(2_100)).len();
+        s.at(2_300, mv.clone(), folder("/Users/o/.config", "/Users/o/.config.bak"));
+        let p = s.pic(2_400);
+        assert_eq!(alerts_of(&p)[before..], [("~/.config.bak/gh/hosts.yml".to_string(), "~/.config/gh/hosts.yml".to_string())], "version {version}: {}", p["alerts"]);
+        assert!(gone_or_none(&p, "~/.config/gh/hosts.yml"), "version {version}: the old box live: {}", p["outside"]);
+        assert_eq!(outside_box(&p, "~/.config.bak/gh/hosts.yml").expect("its box at its new name")["did"], "read");
+    }
+    // Files the version 1 line doesn't name as such stay files' renames: a
+    // place a rule names by its path, known as a file (its history goes
+    // with it), and a file inside a sensitive place (a save through a
+    // temporary name).
+    let mut s = S::new();
+    let bash = family(&mut s, "bash");
+    s.open(1_000, &bash, "/Users/o/.netrc", false);
+    s.at(1_100, bash.clone(), bt_rename(1, 0, "/Users/o/.netrc", "/Users/o/.netrc.bak"));
+    s.at(1_200, bash.clone(), bt_rename(1, 0, "/Users/o/.ssh/known_hosts.tmp", "/Users/o/.ssh/known_hosts"));
+    let p = s.pic(1_300);
+    assert_eq!(outside_box(&p, "~/.netrc.bak").expect("its box at its new name")["who"][0][4]["read"], 1_000, "its read went with it: {}", p["outside"]);
+    assert!(gone_or_none(&p, "~/.netrc"), "{}", p["outside"]);
+    assert_eq!(outside_box(&p, "~/.ssh/known_hosts").expect("the file renamed")["did"], "new", "{}", p["outside"]);
+    let mut from: Vec<(String, String)> = alerts_of(&p).into_iter().filter(|a| !a.1.is_empty()).collect();
+    from.sort();
+    assert_eq!(from, [("~/.netrc.bak".to_string(), "~/.netrc".to_string()), ("~/.ssh/known_hosts".to_string(), "~/.ssh/known_hosts.tmp".to_string())], "{}", p["alerts"]);
+}
+
+#[test]
+fn eng2c1_exact_changes_an_older_openings_own_close_makes_it_a_write() {
+    // (ENG-2C1, the review of engine-2c, its issue 4) One process with two
+    // descriptors open to write a file (at 30 s and 31.5 s), each one's
+    // close saying it changed the file: the older opening, displaced into
+    // a read by the newer one, is a write once the second close comes, and
+    // the row says write alone (it said {"read": 30 s, "write": 32.5 s}).
+    // So do two runs of one circle that open a log to write at 20 s and 30
+    // s, both before either closes, each one's close saying changed (35 s
+    // and 40 s).
+    let mut settings = Settings::defaults(Platform::Mac);
+    settings.kinds = vec!["close".into()];
+    let mut s = S::with(engine_with(settings, false));
+    let shell = proc(10, 1, "/bin/zsh");
+    s.at(1, shell.clone(), What::Other("lookup".into()));
+    let close = |path: &str| What::Close { path: path.into(), modified: true, node: Node::File };
+    let mut runs = Vec::new();
+    for (pid, t) in [(40, 20_000), (41, 30_000)] {
+        let run = proc(pid, 10, "/bin/zsh");
+        s.fork(t - 10, &shell, &run);
+        s.exec(t - 5, &run, "/usr/bin/logger", &["logger"]);
+        let run = proc(pid, 10, "/usr/bin/logger");
+        s.open(t, &run, "/w/p/app.log", true);
+        runs.push(run);
+    }
+    s.at(35_000, runs[0].clone(), close("/w/p/app.log"));
+    s.at(40_000, runs[1].clone(), close("/w/p/app.log"));
+    let ed = proc(42, 10, "/bin/zsh");
+    s.fork(29_990, &shell, &ed);
+    s.exec(29_995, &ed, "/usr/bin/ed", &["ed"]);
+    let ed = proc(42, 10, "/usr/bin/ed");
+    s.open(30_000, &ed, "/w/p/b.txt", true);
+    s.open(31_500, &ed, "/w/p/b.txt", true);
+    s.at(32_000, ed.clone(), close("/w/p/b.txt"));
+    s.at(32_500, ed.clone(), close("/w/p/b.txt"));
+    let p = s.pic(41_000);
+    let rows = |f: &str| file(&p, f)["who"].as_array().unwrap().iter().map(|w| w.as_array().unwrap()[1..].to_vec()).collect::<Vec<_>>();
+    let write = |n: u32, last: i64| vec![serde_json::json!("write"), serde_json::json!(n), serde_json::json!(last)];
+    assert_eq!(rows("b.txt"), [write(2, 32_500)], "{}", file(&p, "b.txt"));
+    assert!(rows("app.log").iter().all(|r| r.len() == 3 && r[0] == "write"), "{}", file(&p, "app.log"));
+}
+
+#[test]
+fn eng2c1_every_sensitive_place_a_folder_takes_along_alerts() {
+    // (ENG-2C1, the review of engine-2c, its issue 5) A folder holding two
+    // sensitive places, a file in one of them known: its move alerted that
+    // file and said nothing of the other place. Outside the project
+    // (`mv ~/.config ~/c` with gh's token read, gcloud's place beside it)
+    // and in it (conf/keys/k.pem listed, conf/certs a place too).
+    let mut settings = Settings::defaults(Platform::Mac);
+    settings.sensitive.extend(["~/.config/gcloud".to_string(), "/w/p/conf/keys".to_string(), "/w/p/conf/certs".to_string()]);
+    let mut s = listed_with(settings, &["src/a.rs", "conf/keys/k.pem", "conf/notes.txt"]);
+    let mv = family(&mut s, "mv");
+    s.open(1_000, &mv, "/Users/o/.config/gh/hosts.yml", false);
+    let before = alerts_of(&s.pic(1_100)).len();
+    s.at(1_200, mv.clone(), What::Rename { from: "/Users/o/.config".into(), to: "/Users/o/c".into(), existed: false, node: Node::Folder });
+    let p = s.pic(1_300);
+    assert_eq!(
+        alerts_of(&p)[before..],
+        [("~/c/gh/hosts.yml".to_string(), "~/.config/gh/hosts.yml".to_string()), ("~/c/gcloud".to_string(), "~/.config/gcloud".to_string())],
+        "{}",
+        p["alerts"]
+    );
+    let before = alerts_of(&p).len();
+    s.at(2_000, mv.clone(), What::Rename { from: "/w/p/conf".into(), to: "/w/p/conf2".into(), existed: false, node: Node::Folder });
+    let p = s.pic(2_100);
+    assert_eq!(
+        alerts_of(&p)[before..],
+        [("conf2/keys/k.pem".to_string(), "/w/p/conf/keys/k.pem".to_string()), ("conf2/certs".to_string(), "/w/p/conf/certs".to_string())],
+        "{}",
+        p["alerts"]
+    );
+}
+
+#[test]
+fn eng2c1_a_copy_or_link_onto_a_box_a_move_made_sensitive_says_where_from() {
+    // (ENG-2C1, the review of engine-2c, its nit 8) `mv ~/.ssh/id_ed ~/k`
+    // made ~/k sensitive; a copy onto it, by another program, alerts saying
+    // where the copy came from, as a rename onto it does (it alerted through
+    // the touch, without `from`); so does a link made at ~/k2, sensitive by
+    // a move the same way, after its file was deleted.
+    let mut s = S::new();
+    let mv = family(&mut s, "mv");
+    // Each program its own process of the same shell (pid 10).
+    let shell = proc(10, 1, "/bin/zsh");
+    let run = |s: &mut S, pid: i32, name: &str, t: i64| {
+        let child = proc(pid, 10, "/bin/zsh");
+        s.fork(t, &shell, &child);
+        s.exec(t + 1, &child, &format!("/usr/bin/{name}"), &[name]);
+        proc(pid, 10, &format!("/usr/bin/{name}"))
+    };
+    s.at(100, mv.clone(), What::Rename { from: "/Users/o/.ssh/id_ed".into(), to: "/Users/o/k".into(), existed: false, node: Node::File });
+    s.at(110, mv.clone(), What::Rename { from: "/Users/o/.ssh/id_rsa".into(), to: "/Users/o/k2".into(), existed: false, node: Node::File });
+    let cp = run(&mut s, 31, "cp", 190);
+    s.at(200, cp.clone(), What::CopyFile { from: "/w/p/x.txt".into(), to: "/Users/o/k".into(), existed: true });
+    let rm = run(&mut s, 32, "rm", 290);
+    s.at(300, rm.clone(), What::Unlink { path: "/Users/o/k2".into(), node: Node::File });
+    let ln = run(&mut s, 33, "ln", 390);
+    s.at(400, ln.clone(), What::Link { from: "/w/p/y.txt".into(), to: "/Users/o/k2".into() });
+    let p = s.pic(500);
+    let by: Vec<(String, String, String)> = p["alerts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| (a["path"].as_str().unwrap().to_string(), a["proc"].as_str().unwrap().rsplit('/').next().unwrap().to_string(), a["from"].as_str().unwrap_or("").to_string()))
+        .collect();
+    assert!(by.contains(&("~/k".to_string(), "cp".to_string(), "/w/p/x.txt".to_string())), "{by:?}");
+    assert!(by.contains(&("~/k2".to_string(), "ln".to_string(), "/w/p/y.txt".to_string())), "{by:?}");
+}

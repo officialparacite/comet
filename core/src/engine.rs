@@ -1158,7 +1158,8 @@ impl Engine {
 
     fn rename(&mut self, p: Pidx, from: &str, to: &str, existed: bool, node: Node, t: i64) {
         let folder = node == Node::Folder
-            || self.watched.iter().any(|w| w.inside(from).and_then(|f| w.listing.find(f)).is_some_and(|n| w.listing.nodes[n].folder));
+            || self.watched.iter().any(|w| w.inside(from).and_then(|f| w.listing.find(f)).is_some_and(|n| w.listing.nodes[n].folder))
+            || (node == Node::Unknown && self.unknown_is_folder(from));
         let fam = self.family_space(p);
         let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
         let ctx = ctx!(self);
@@ -1185,6 +1186,22 @@ impl Engine {
                 (None, None) => {}
             }
         }
+    }
+
+    /// A rename that doesn't say what moved (Node::Unknown: Linux's watcher
+    /// before its version 2, where no lstat found it, bt.rs) is a folder's
+    /// when a watched space has a box in `from` (its own record of a file
+    /// there, crossed out or not), or, when none knows `from` as a file, when
+    /// `from` is or holds a sensitive place: `mv ~/.config ~/.config.bak`,
+    /// gh's token in it, raised nothing, and a moved folder's touched files
+    /// kept their boxes at their old paths (the review of engine-2c, its
+    /// issue 1). A sensitive file a rule names by its path (`~/.netrc`) known
+    /// as a file stays a file's rename, its history moving with it.
+    fn unknown_is_folder(&self, from: &str) -> bool {
+        if self.watched.iter().any(|w| w.knows_file(from)) {
+            return false;
+        }
+        self.watched.iter().any(|w| w.holds_boxes(from)) || !self.sensitive.places_under(from).is_empty()
     }
 
     /// Lets each watched space's `seq` count what changed by `now` (the

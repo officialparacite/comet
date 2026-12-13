@@ -46,14 +46,18 @@ impl Kind {
 /// A kind a row's program didn't do.
 const NOT: i64 = i64::MIN;
 
+/// The slot after the kinds': an older opening to write that a newer one
+/// displaced (`Kinds::opened`), a read until a close names its time.
+const APART: usize = 5;
+
 /// The newest time (ns) of each kind a program did to a file while its row
-/// is kept, by `Kind` (NOT: not done). A row's `did` is the most of them and
-/// its `last` the newest.
+/// is kept, by `Kind` (NOT: not done), and an opening to write kept apart
+/// (APART). A row's `did` is the most of them and its `last` the newest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Kinds([i64; 5]);
+pub struct Kinds([i64; 6]);
 
 impl Kinds {
-    pub const NONE: Kinds = Kinds([NOT; 5]);
+    pub const NONE: Kinds = Kinds([NOT; 6]);
 
     pub fn of(kind: Kind, at: i64) -> Kinds {
         let mut k = Kinds::NONE;
@@ -69,12 +73,15 @@ impl Kinds {
         *t = (*t).max(at);
     }
 
-    /// An opening to write at `at`: only the newest waits for its close,
-    /// an older one stays the read it was (the review of SHOW-E6, its
-    /// finding 1: a circle keeps one opening, so two runs of a program
-    /// opening a file to write, the first leaving it unchanged and the
-    /// second changing it, lost the first one's read; so did one process
-    /// opening it twice). Two openings at one time are one.
+    /// An opening to write at `at`: the newest waits for its close, an
+    /// older one is kept apart, a read until a close names its time (the
+    /// review of SHOW-E6, its finding 1: a circle kept one opening, so two
+    /// runs of a program opening a file to write, the first leaving it
+    /// unchanged and the second changing it, lost the first one's read; so
+    /// did one process opening it twice; the review of engine-2c, its issue
+    /// 4: an older opening turned into a read at once stayed one when its own
+    /// close came after the newer opening and said it changed the file).
+    /// Two openings at one time are one.
     fn opened(&mut self, at: i64) {
         let o = &mut self.0[Kind::Opened as usize];
         let older = match *o {
@@ -83,6 +90,21 @@ impl Kinds {
             was => Some(was.min(at)),
         };
         *o = (*o).max(at);
+        if let Some(t) = older {
+            self.keep_apart(t);
+        }
+    }
+
+    /// An older opening to write at `t`, apart (`opened`): one at most, so
+    /// of two the older is a read for good.
+    fn keep_apart(&mut self, t: i64) {
+        let a = &mut self.0[APART];
+        let older = match *a {
+            NOT => None,
+            was if was == t => None,
+            was => Some(was.min(t)),
+        };
+        *a = (*a).max(t);
         if let Some(t) = older {
             let r = &mut self.0[Kind::Read as usize];
             *r = (*r).max(t);
@@ -93,12 +115,15 @@ impl Kinds {
     /// their openings to write, only the newest waits: `opened`).
     pub fn join(&mut self, other: &Kinds) {
         for (k, (a, &b)) in self.0.iter_mut().zip(&other.0).enumerate() {
-            if k != Kind::Opened as usize {
+            if k != Kind::Opened as usize && k != APART {
                 *a = (*a).max(b);
             }
         }
         if let Some(t) = other.get(Kind::Opened) {
             self.opened(t);
+        }
+        if other.0[APART] != NOT {
+            self.keep_apart(other.0[APART]);
         }
     }
 
@@ -111,12 +136,15 @@ impl Kinds {
     }
 
     /// The opening to write at `at` changed the file (exact changes): it
-    /// was a write, not a read. An opening since (newer) still waits.
+    /// was a write, not a read, the newest one or the one kept apart. An
+    /// opening since (newer) still waits.
     pub fn open_changed(&mut self, at: i64) {
-        let t = &mut self.0[Kind::Opened as usize];
-        if *t == at {
-            *t = NOT;
-            self.add(Kind::Write, at);
+        for slot in [Kind::Opened as usize, APART] {
+            if self.0[slot] == at {
+                self.0[slot] = NOT;
+                self.add(Kind::Write, at);
+                return;
+            }
         }
     }
 
@@ -129,13 +157,15 @@ impl Kinds {
     /// read, write, new, gone (an opening to write not changed yet is a
     /// read).
     pub fn named(&self) -> impl Iterator<Item = (&'static str, i64)> {
-        let [read, write, new, gone, opened] = self.0;
-        [("read", read.max(opened)), ("write", write), ("new", new), ("gone", gone)].into_iter().filter(|&(_, t)| t != NOT)
+        let [read, write, new, gone, opened, apart] = self.0;
+        [("read", read.max(opened).max(apart)), ("write", write), ("new", new), ("gone", gone)].into_iter().filter(|&(_, t)| t != NOT)
     }
 
-    /// The most it did, as `did` says it (none: nothing).
+    /// The most it did, as `did` says it (none: nothing; an opening apart
+    /// is a read).
     pub fn most(&self) -> Option<Did> {
-        [Kind::Read, Kind::Opened, Kind::Write, Kind::Gone, Kind::New].iter().filter(|&&k| self.get(k).is_some()).map(|k| k.did()).max()
+        let apart = (self.0[APART] != NOT).then_some(Did::Read);
+        [Kind::Read, Kind::Opened, Kind::Write, Kind::Gone, Kind::New].iter().filter(|&&k| self.get(k).is_some()).map(|k| k.did()).max().max(apart)
     }
 
     /// The newest touch of any kind, as `last` says it.
@@ -143,11 +173,11 @@ impl Kinds {
         self.0.iter().copied().filter(|&t| t != NOT).max()
     }
 
-    /// The one kind done, if only one was.
+    /// The one kind done, if only one was (an opening apart is one more).
     fn only(&self) -> Option<Kind> {
         let mut done = [Kind::Read, Kind::Write, Kind::New, Kind::Gone, Kind::Opened].into_iter().filter(|&k| self.get(k).is_some());
-        match (done.next(), done.next()) {
-            (Some(k), None) => Some(k),
+        match (done.next(), done.next(), self.0[APART]) {
+            (Some(k), None, NOT) => Some(k),
             _ => None,
         }
     }
@@ -171,8 +201,9 @@ pub struct Who {
     pub last: i64,
     /// Its kind, while it did one only (`more` none).
     kind: Kind,
-    /// Each kind's newest time, once it did more than one.
-    more: Option<Box<[i64; 5]>>,
+    /// Each kind's newest time, once it did more than one (and an opening
+    /// kept apart).
+    more: Option<Box<[i64; 6]>>,
 }
 
 /// Two rows are one when they say the same (a row's kind is stale once
@@ -713,25 +744,42 @@ mod tests {
         k.open_changed(20);
         assert_eq!(k.named().collect::<Vec<_>>(), [("read", 5), ("write", 20)], "the read at 5 was one");
         // (SHOW-E7, the review of SHOW-E6, its finding 1) Only the newest
-        // opening waits for its close: one at 30 after one at 20 that
-        // changed nothing leaves 20 a read, whichever line came first, and
-        // so does a row's newer opening joined in; two at one time are one.
+        // opening waits as the one: one at 30 after one at 20 that changed
+        // nothing leaves 20 a read, whichever line came first, and so does a
+        // row's newer opening joined in; two at one time are one. (ENG-2C1,
+        // the review of engine-2c, its issue 4) The older one is kept apart,
+        // so its own close, coming after the newer opening and saying it
+        // changed the file, makes it a write; of two older ones the older is
+        // a read for good.
         let mut k = Kinds::of(Kind::Opened, 20);
         k.add(Kind::Opened, 30);
-        assert_eq!((k.get(Kind::Read), k.get(Kind::Opened)), (Some(20), Some(30)));
+        assert_eq!((k.get(Kind::Read), k.get(Kind::Opened), k.0[APART]), (None, Some(30), 20));
+        assert_eq!((k.named().collect::<Vec<_>>(), k.most()), (vec![("read", 30)], Some(Did::Read)));
         k.add(Kind::Write, 31);
         k.open_changed(30);
         assert_eq!(k.named().collect::<Vec<_>>(), [("read", 20), ("write", 31)]);
+        k.open_changed(20);
+        assert_eq!(k.named().collect::<Vec<_>>(), [("write", 31)], "its own close said it changed the file");
         let mut k = Kinds::of(Kind::Opened, 30);
         k.add(Kind::Opened, 20);
-        assert_eq!((k.get(Kind::Read), k.get(Kind::Opened)), (Some(20), Some(30)), "a late line's older opening");
+        assert_eq!((k.get(Kind::Read), k.get(Kind::Opened), k.0[APART]), (None, Some(30), 20), "a late line's older opening");
+        k.open_changed(20);
+        assert_eq!(k.named().collect::<Vec<_>>(), [("read", 30), ("write", 20)], "the late line's own close");
         let mut k = Kinds::of(Kind::Opened, 10);
         k.join(&Kinds::of(Kind::Opened, 15));
-        assert_eq!((k.get(Kind::Read), k.get(Kind::Opened)), (Some(10), Some(15)), "joined");
+        assert_eq!((k.get(Kind::Read), k.get(Kind::Opened), k.0[APART]), (None, Some(15), 10), "joined");
+        let mut j = Kinds::of(Kind::Opened, 5);
+        j.join(&k);
+        assert_eq!((j.get(Kind::Opened), j.0[APART]), (Some(15), 10), "joined with its opening apart");
+        assert_eq!(j.get(Kind::Read), Some(5), "of two apart, the older a read for good");
+        let mut k = Kinds::of(Kind::Opened, 10);
+        k.add(Kind::Opened, 20);
+        k.add(Kind::Opened, 30);
+        assert_eq!((k.get(Kind::Read), k.get(Kind::Opened), k.0[APART]), (Some(10), Some(30), 20), "three openings");
         let mut k = Kinds::of(Kind::Opened, 10);
         k.add(Kind::Opened, 10);
         k.join(&Kinds::of(Kind::Opened, 10));
-        assert_eq!((k.get(Kind::Read), k.get(Kind::Opened)), (None, Some(10)), "one opening");
+        assert_eq!((k.get(Kind::Read), k.get(Kind::Opened), k.0[APART]), (None, Some(10), NOT), "one opening");
         // A row of one opening takes a second one boxed (it kept one).
         let mut t = Touched::new(Did::Read, 0);
         t.touch(Kind::Opened, 40, 1, HALF, &own);
@@ -739,6 +787,9 @@ mod tests {
         t.mark(Kind::Write, 61, 1, false, &own);
         t.who[0].open_changed(60);
         assert_eq!(t.who[0].kinds().named().collect::<Vec<_>>(), [("read", 40), ("write", 61)], "the opening at 40 a read");
+        rows_agree(&t).unwrap();
+        t.who[0].open_changed(40);
+        assert_eq!(t.who[0].kinds().named().collect::<Vec<_>>(), [("write", 61)], "the opening at 40 changed it too");
         rows_agree(&t).unwrap();
     }
 

@@ -309,8 +309,13 @@ open at once).
   (a changes answer at its own seq with nothing set or gone, from the picture its series keeps:
   nothing is built or kept for it, and serve keeps nothing of what it told; a whole-picture caller
   gets none). The watcher counts as late once two batches in a row came over a second after their
-  own time (one alone, as a lone exec eslogger sent late, says nothing of its queue; a batch with
-  no events between, as Linux's beat alone, ends the row). `behind_ms` above
+  own time, each by its newest line (one alone, as a lone exec eslogger sent late, says nothing
+  of its queue; a batch with no timed line between ends the row), for a second after the last
+  such pair, each pipe its own. Linux's watcher beats each second in T order with its lines, and
+  each beat gets its time on the lag's clock as a line does: one on time ends its pipe's late
+  stretch at once (nothing waits a second behind it: a drained backlog shows no badge for the
+  hold's second), and a late one is a late line (a late watcher with few events, each alone
+  between beats, reads late, as late as its newest beat). `behind_ms` above
   0 with `backlog` near 0 means the watcher is late, not comet-core. While the engine itself is a second or more behind (its last batch merged waited a
   second or more inside comet-core, from its read to its merge) with lines waiting beyond the
   merger's hold, a newer picture is answered at most once a second (a wait that runs out is
@@ -718,7 +723,11 @@ tests run on either:
   process has one start everywhere (256 offsets at most). Cut paths (no leading `/`, 1,023
   bytes, a walked `?…`) and pseudo files (`pipe:[123]`, an open of a deleted file) are counted,
   never matched to a space; ` (deleted)` comes off other paths. A RENAME_EXCHANGE is both names
-  written. A lost line shows as a gap in each CPU's SEQ, counted in `missed`. The program of a
+  written. A rename says what moved from the format's version 2 on (DIRS: a folder or not); a
+  version 1 line doesn't, and live an lstat of where it went says, else the engine counts it a
+  folder's when a space has a box in it or, none knowing it as a file, when it is or holds a
+  sensitive place (so `mv ~/.config ~/.config.bak` alerts for gh's token, and a moved folder's
+  touched files go with it). A lost line shows as a gap in each CPU's SEQ, counted in `missed`. The program of a
   process older than the watcher comes from `/proc/PID/exe`. Live, each event's time on the
   lag's clock (CLOCK_MONOTONIC, which a suspend doesn't move and `behind_ms` is measured on) is
   its T less boot − monotonic as the newest reading of the two clocks at or before T says: each

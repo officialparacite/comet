@@ -210,8 +210,13 @@ impl Fake {
 
     /// A run's header, the boot clock now (`wide` its wide mode).
     fn header_wide(&self, kind: &str, wide: bool) -> String {
+        self.header_of(kind, wide, 1)
+    }
+
+    /// A run's header of format `version` (2: events' `r` lines say DIRS).
+    fn header_of(&self, kind: &str, wide: bool, version: u32) -> String {
         let b = boot_ns();
-        format!("# comet 1 kind={kind} uid={} wide={} boot_ns={b} wall={}\n", comet_core::paths::current_uid(), wide as u8, self.wall_text(b))
+        format!("# comet {version} kind={kind} uid={} wide={} boot_ns={b} wall={}\n", comet_core::paths::current_uid(), wide as u8, self.wall_text(b))
     }
 
     fn header(&self, kind: &str) -> String {
@@ -219,7 +224,11 @@ impl Fake {
     }
 
     fn beat(&self) -> String {
-        let b = boot_ns();
+        self.beat_at(boot_ns())
+    }
+
+    /// A heartbeat bpftrace wrote at boot time `b`.
+    fn beat_at(&self, b: i64) -> String {
         format!("# h boot_ns={b} wall={}\n", self.wall_text(b))
     }
 
@@ -932,5 +941,183 @@ fn a_slow_engine_on_linux_reads_how_far_behind_it_is_and_its_backlog_empties() {
         let st = f.run_ok(&["status"]);
         st["behind_ms"] == 0 && st["backlog"] == 0 && st["taken"] == times.len()
     });
+    f.stop();
+}
+
+/// (ENG-2C1, the review of engine-2c, its issue 2) A watcher whose lines
+/// came 3 s late, then caught up: its next beat comes on time a moment after
+/// its last late line (bpftrace's beat, in T order with its lines). That beat
+/// ends the late hold at once: `behind_ms` is 0 once the merger let the last
+/// line go, not the stopped stream's newest event's age for the hold's
+/// second (a false badge, "⏱ 3 s").
+#[test]
+fn a_beat_on_time_ends_a_late_watchers_hold_at_once() {
+    let mut f = Fake::new("serve-linux-beat-on-time");
+    f.start();
+    let pipe = f.run.join("events.pipe");
+    f.run_ok(&["open", "--space", "sp1"]);
+    wait_for("events.pipe read", Duration::from_secs(8), || read_end(&pipe));
+    f.write("events.pipe", &(f.header("events") + &f.beat()));
+    let start = f.boot0 - 30_000_000_000;
+    let file = s(&format!("{}/src/a.rs", f.proj.display()));
+    let mut said = Vec::new();
+    for _ in 0..10 {
+        let line = f.line_at(boot_ns() - 3_000_000_000, 'o', 4243, start, SHELL, &format!("1 100644 {file}"));
+        f.write("events.pipe", &line);
+        std::thread::sleep(Duration::from_millis(150));
+        said.push(f.run_ok(&["status"])["behind_ms"].as_i64().unwrap());
+    }
+    assert!(said.iter().skip(4).all(|&b| (2_700..=4_500).contains(&b)), "the watcher read late first: {said:?}\n{}", f.log());
+    // Caught up: its beat on time, 50 ms after the last late line.
+    std::thread::sleep(Duration::from_millis(50));
+    f.write("events.pipe", &f.beat());
+    let t = Instant::now();
+    let mut after = Vec::new();
+    while t.elapsed() < Duration::from_millis(900) {
+        let st = f.run_ok(&["status"]);
+        after.push((t.elapsed().as_millis() as i64, st["behind_ms"].as_i64().unwrap(), st["backlog"].as_u64().unwrap()));
+        std::thread::sleep(Duration::from_millis(30));
+    }
+    let late: Vec<&(i64, i64, u64)> = after.iter().filter(|x| x.0 >= 300 && x.1 != 0).collect();
+    assert!(late.is_empty(), "behind_ms after the beat on time (ms after it, behind_ms, backlog): {after:?}\n{}", f.log());
+    f.stop();
+}
+
+/// (ENG-2C1, the review of engine-2c, its issue 3, and the lead's call) A
+/// late watcher with few events: each line 3 s late comes alone, a beat as
+/// late alone between them (bpftrace's queue holds both). The late beat
+/// counts as a late batch, so the watcher reads late, as late as its beats
+/// (not as old as its last event), and the badge shows; it used to end the
+/// row (a batch with no events), so two late batches never came in a row.
+/// And finding L's case still: lone late lines with beats on time between
+/// make no late watcher.
+#[test]
+fn a_late_beat_is_a_late_batch_and_a_beat_on_time_is_none() {
+    let mut f = Fake::new("serve-linux-late-beat");
+    f.start();
+    let pipe = f.run.join("events.pipe");
+    f.run_ok(&["open", "--space", "sp1"]);
+    wait_for("events.pipe read", Duration::from_secs(8), || read_end(&pipe));
+    f.write("events.pipe", &(f.header("events") + &f.beat()));
+    let start = f.boot0 - 30_000_000_000;
+    let file = s(&format!("{}/src/a.rs", f.proj.display()));
+    let ask = |f: &Fake| f.run_ok(&["next", "--space", "sp1", "--wait", "0", "--changes", "--lag-drawn", "0"]);
+    for (late_beats, what) in [(true, "late beats"), (false, "beats on time")] {
+        // A line every 2 s or so, three beats between (each alone).
+        let mut said = Vec::new();
+        let t = Instant::now();
+        while t.elapsed() < Duration::from_millis(5_500) {
+            let line = f.line_at(boot_ns() - 3_000_000_000, 'o', 4243, start, SHELL, &format!("1 100644 {file}"));
+            f.write("events.pipe", &line);
+            for _ in 0..3 {
+                for _ in 0..2 {
+                    std::thread::sleep(Duration::from_millis(250));
+                    let st = f.run_ok(&["status"]);
+                    let lag_s = ask(&f)["lag_s"].as_u64().unwrap_or(0);
+                    said.push((t.elapsed().as_millis() as i64, st["behind_ms"].as_i64().unwrap(), lag_s));
+                }
+                let b = if late_beats { boot_ns() - 3_000_000_000 } else { boot_ns() };
+                f.write("events.pipe", &f.beat_at(b));
+            }
+        }
+        if late_beats {
+            // As late as its newest beat (3 s and under a second since it),
+            // not as old as its last line (up to 5 s).
+            let late: Vec<&(i64, i64, u64)> = said.iter().filter(|x| x.0 >= 1_500).collect();
+            assert!(late.iter().all(|x| (2_500..=4_300).contains(&x.1)), "{what}: behind_ms (ms in, behind_ms, lag_s): {said:?}\n{}", f.log());
+            assert!(late.iter().any(|x| x.2 >= 2), "{what}: no badge: {said:?}");
+            wait_for("behind_ms back to 0", Duration::from_secs(5), || {
+                f.write("events.pipe", &f.beat());
+                std::thread::sleep(Duration::from_millis(100));
+                f.run_ok(&["status"])["behind_ms"] == 0
+            });
+        } else {
+            assert!(said.iter().all(|x| x.2 == 0), "{what}: a badge: {said:?}\n{}", f.log());
+            assert!(said.iter().filter(|x| x.1 >= 2_000).count() <= 1, "{what}: read late: {said:?}");
+        }
+    }
+    f.stop();
+}
+
+/// (ENG-2C1, the review of engine-2c, its issue 1) A folder moved into the
+/// project, nothing in it known: version 1's line (no DIRS) by an lstat of
+/// where it went, version 2's by DIRS (the folder gone from disk again
+/// meanwhile). Each is drawn as a folder, its files listed from disk where
+/// they are, not as a file made new at its name. And the review's case:
+/// `mv ~/.config ~/.config.bak` with gh's place in it alerts where it went.
+#[test]
+fn a_folders_rename_is_a_folders_by_its_line_or_where_it_went() {
+    let mut f = Fake::new("serve-linux-rename");
+    f.start();
+    let pipe = f.run.join("events.pipe");
+    f.run_ok(&["open", "--space", "sp1"]);
+    wait_for("events.pipe read", Duration::from_secs(8), || read_end(&pipe));
+    let home = f.root.join("home");
+    std::fs::create_dir_all(home.join("stash1")).unwrap();
+    std::fs::write(home.join("stash1/f1.txt"), "x\n").unwrap();
+    std::fs::rename(home.join("stash1"), f.proj.join("in1")).unwrap();
+    std::fs::create_dir_all(home.join(".config/gh")).unwrap();
+    std::fs::write(home.join(".config/gh/hosts.yml"), "token\n").unwrap();
+    std::fs::rename(home.join(".config"), home.join(".config.bak")).unwrap();
+    let shell_start = f.boot0 - 30_000_000_000;
+    let kid = f.boot0 - 1_000_000_000;
+    let p = |path: PathBuf| s(&path.display().to_string());
+    let mut text = f.header("events");
+    text += &f.line('f', SHELL, shell_start, 1, &format!("4243 {kid} {SHELL}"));
+    text += &f.line('x', 4243, kid, SHELL, &format!("1 {} 1 3 \\x6d\\x76\\x00", s("/usr/bin/mv")));
+    text += &f.line('r', 4243, kid, SHELL, &format!("1 0 {} {}", p(home.join("stash1")), p(f.proj.join("in1"))));
+    text += &f.line('r', 4243, kid, SHELL, &format!("1 0 {} {}", p(home.join(".config")), p(home.join(".config.bak"))));
+    text += &f.header_of("events", false, 2);
+    text += &f.line('r', 4243, kid, SHELL, &format!("1 0 1 {} {}", p(home.join("stash2")), p(f.proj.join("in2"))));
+    f.write("events.pipe", &text);
+    let entry = |pic: &Value, path: &str| pic["files"].as_array().and_then(|a| a.iter().find(|x| x["path"] == path).cloned());
+    wait_for("the picture", Duration::from_secs(10), || {
+        let pic = f.run_ok(&["next", "--space", "sp1"]);
+        entry(&pic, "in1/f1.txt").is_some() || entry(&pic, "in1").is_some_and(|e| e.get("did").is_some())
+    });
+    std::thread::sleep(Duration::from_millis(300));
+    let pic = f.run_ok(&["next", "--space", "sp1"]);
+    assert!(entry(&pic, "in1/f1.txt").is_some(), "its file listed from disk: {}", pic["files"]);
+    for name in ["in1", "in2"] {
+        // (An empty folder may be left out of the picture: no file box.)
+        if let Some(e) = entry(&pic, name) {
+            assert!(e["folder"] == true && e.get("did").is_none(), "{name}: drawn as a folder, no file made: {e}\n{}", pic["files"]);
+        }
+    }
+    assert!(entry(&pic, "in1").is_some(), "{}", pic["files"]);
+    let alerts: Vec<(String, String)> = pic["alerts"].as_array().unwrap().iter().map(|a| (a["path"].as_str().unwrap().to_string(), a["from"].as_str().unwrap_or("").to_string())).collect();
+    assert_eq!(alerts, [("~/.config.bak/gh".to_string(), "~/.config/gh".to_string())], "{}", pic["alerts"]);
+    f.stop();
+}
+
+/// (ENG-2C1, the review of engine-2c, its nit 7) A `next` waiting on a space
+/// whose monitor closes is answered at once with the space's picture, and
+/// says how far behind the engine is, as every answer does (`behind_ms`,
+/// `backlog`, `lag_s`): a whole picture's and a changes answer's.
+#[test]
+fn a_closing_spaces_answer_says_how_far_behind_the_engine_is() {
+    let mut f = Fake::new("serve-linux-closing");
+    f.start();
+    for changes in [false, true] {
+        f.run_ok(&["open", "--space", "sp1"]);
+        let first = f.run_ok(&["next", "--space", "sp1"]);
+        let (seq, run) = (first["seq"].as_u64().expect("a picture").to_string(), first["run"].as_u64().unwrap().to_string());
+        let mut args = vec!["next", "--space", "sp1", "--after", seq.as_str(), "--run", run.as_str(), "--wait", "20"];
+        if changes {
+            args.extend(["--changes", "--lag-drawn", "0"]);
+        }
+        let child = f.command(&args).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+        std::thread::sleep(Duration::from_millis(700));
+        let t = Instant::now();
+        f.run_ok(&["close", "--space", "sp1"]);
+        let out = child.wait_with_output().unwrap();
+        assert!(t.elapsed() < Duration::from_secs(5), "changes {changes}: answered at once: {:?}", t.elapsed());
+        let text = String::from_utf8_lossy(&out.stdout);
+        let ans: Value = serde_json::from_str(text.trim()).unwrap_or_else(|e| panic!("{e}: {text}"));
+        assert!(text.contains(r#""open":false"#), "changes {changes}: the closed space's picture: {text}");
+        for k in ["behind_ms", "backlog", "lag_s"] {
+            assert!(ans[k].is_number(), "changes {changes}: no {k}: {text}");
+        }
+    }
     f.stop();
 }
