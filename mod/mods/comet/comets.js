@@ -60,7 +60,7 @@ export const wrapperOf = (pr, fold = null, byId = null) => Boolean(pr) && !pr.at
   && !(shellOf(pr) ? fold?.shells === true : fold?.wrappers === true);
 // (Processes PROCS by id, kept while the list is the same array: a picture's.)
 const BY_ID = new WeakMap();
-export const byIdOf = procs => { if (!Array.isArray(procs)) return new Map(); let m = BY_ID.get(procs); if (!m || m.size > procs.length) BY_ID.set(procs, m = new Map(procs.map(p => [p?.id, p]))); return m; };
+export const byIdOf = procs => { if (!Array.isArray(procs)) return new Map(); let m = BY_ID.get(procs); if (!m || m.len !== procs.length) { BY_ID.set(procs, m = new Map(procs.map(p => [p?.id, p]))); m.len = procs.length; } return m; };
 // (The agents of BYID (a picture's processes by id): ids, the agent processes; lead, by `terminal\0agent`, the agent its
 // unparented processes hang under where it was known by its terminal alone. Kept while BYID is the same Map.)
 const AGENTS = new WeakMap();
