@@ -978,17 +978,27 @@ fn a_late_watcher_holds_no_answer_back_in_a_busy_stream() {
     // stream (~4,700 lines a second), each job's parse 15 ms slower (as a
     // loaded Mac's cores parse: COMET_SLOW_PARSE_MS), comet-core keeping
     // up: lines being parsed or queued are no backlog of the engine's own,
-    // so no answer is held. At least 80% of consecutive answers that say
-    // 5 s behind come under 600 ms apart (before, a job in transit at each
-    // pass, read and not merged yet, engaged the hold: a second apart).
+    // so no answer is held: at least 80% of consecutive answers that say
+    // 5 s behind come under 600 ms apart, and as many are the very next
+    // picture (before, a pass that found a job between the reader and the
+    // merger held the newer picture: on the cloud ~half the pictures were
+    // skipped, the gaps 40-600 ms; on the Mac, with more in transit, longer).
     let load = Load { fam: 150.0, opens: 20, bg: 20.0, orphans: 5.0, root: 1_000.0, secs: 4.0, outside: 2_000, late: 5_000, ..AS_BEFORE };
     let m = measure("lag-late-busy", load, &[("COMET_SLOW_PARSE_MS", "15")], Duration::from_millis(500));
     let fields = lag_fields(&m);
-    let late: Vec<&(i64, i64, i64)> = fields.iter().filter(|f| f.1 >= 4_500).collect();
-    let gaps: Vec<i64> = late.windows(2).map(|w| w[1].0 - w[0].0).collect();
+    let late: Vec<usize> = (0..fields.len()).filter(|&i| fields[i].1 >= 4_500).collect();
+    let gaps: Vec<i64> = late.windows(2).map(|w| fields[w[1]].0 - fields[w[0]].0).collect();
     assert!(gaps.len() >= 5, "fewer than 6 answers said 5 s behind: {fields:?}");
     let quick = gaps.iter().filter(|&&g| g < 600).count();
+    // ...and none of the pictures between is skipped: each answer is the
+    // next seq (held, the monitor got the newest after the hold, the ones
+    // between skipped; on the cloud's fast cores the hold let go within a
+    // few passes, so the gaps alone stayed under 600 ms before too).
+    let steps: Vec<u64> = late.windows(2).map(|w| m.more[w[1]].0.unwrap_or(0).saturating_sub(m.more[w[0]].0.unwrap_or(0))).collect();
+    let next = steps.iter().filter(|&&s| s == 1).count();
+    eprintln!("lag-late-busy: {quick} of {} gaps under 600 ms: {gaps:?}; {next} of them the next picture: {steps:?}", gaps.len());
     assert!(quick * 5 >= gaps.len() * 4, "{quick} of {} gaps under 600 ms: {gaps:?}", gaps.len());
+    assert!(next * 5 >= steps.len() * 4, "{next} of {} answers the next picture, the others held: {steps:?} ({gaps:?})", steps.len());
 }
 
 #[test]
