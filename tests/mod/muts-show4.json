@@ -72,9 +72,9 @@
   "  newBook(id) { return new Book(this.lateOf(id), null, id ?? null); }"
  ],
  [
-  "SM4-12 a Book's first picture marks nothing fresh",
+  "SM4-12 a Book's first picture marks nothing fresh (re-aimed MOD-2C2: its fresh worked out against the picture kept after a cut)",
   "changes.js",
-  "      F.fresh = new Set(F.e); O.fresh = new Set(O.e);\n",
+  "      F.fresh = fresh(F); O.fresh = fresh(O);\n",
   ""
  ],
  [

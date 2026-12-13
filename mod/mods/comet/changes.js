@@ -475,10 +475,14 @@ export class Book {
   // finally, so each marks the Book busy and clears the mark at its end: a Book found busy (whole, applyJob) was cut off
   // there, and is let go (its next picture whole and placed afresh), never placed from half-changed slots (a stale digest:
   // three misfits and 60 s of whole pictures; a short `at` after pack: paths twice until the space changed).)
+  // ((MOD-2C2, REV-MOD-2C1 finding 1) The picture handed last kept through the drop: the next whole picture's new touches
+  // are taken against it (wholeIn), so a row drawn on time doesn't come back as a late one.)
   cutSeen() {
     if (!this.busy) return false;
+    const last = this.last;
     this.busy = false;
     this.drop("cut off while it placed or handed a picture");
+    this.last = last;
     return true;
   }
   /** The held lists' digest worked out N more entries (main.js's loop, between two asks): whether it's whole (nothing to
@@ -597,7 +601,13 @@ export class Book {
       // ((SHOW-M4, finding 6) Every entry of a Book's first picture is new to it: a late one among them is copied too (comet
       // opened, or the space switched to, while comet-core is behind).) ((MERGE-2M) After join: fresh holds the entries as
       // the slots hold them (the series table's objects), which the late look finds by identity.)
-      F.fresh = new Set(F.e); O.fresh = new Set(O.e);
+      // ((MOD-2C2, REV-MOD-2C1 finding 1) After a cut let the Book go (cutSeen kept the picture handed last): only the
+      // entries whose touch time isn't the one handed (a late copy's: real) are new, as place() takes them against REF.
+      // Every entry was, so while comet-core was behind, rows drawn on time came back lit as late copies timed now, dead
+      // ones among them.)
+      const R = this.last !== null ? refOf(this.last) : null;
+      const fresh = S => R === null ? new Set(S.e) : new Set(S.e.filter(x => { const r = R.get(x.path); return r === undefined || (typeof r.real === "number" ? r.real : r.last) !== x.last; }));
+      F.fresh = fresh(F); O.fresh = fresh(O);
       // ((MOD-2C1, REV-CRASH5 Low 4) What a view that left kept in the table and this picture doesn't hold, let go.)
       F.sweep(seq); O.sweep(seq);
       return this.hand(pic, null);

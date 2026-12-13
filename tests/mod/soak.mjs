@@ -1404,6 +1404,33 @@ if (on(16)) {
     const P3 = { kind: "picture", seq: 3, run: 1, at: now + 200, behind_ms: 0, files: [e("p1", 1, now - 5000), e("p2", 1, now - 60000), e("p3", 2, now - 4000)], outside: [], procs: [], alerts: [] };
     const c3 = B.whole(P3, "[]").files.find(x => x.path === "p1");
     assert(c3?.real === now - 5000 && c3.last === c1.last, `a cut in the late look keeps each late row's arrival: p1 still timed by its arrival (last ${c3 && c3.last - now} ms, want ${c1.last - now}; 57b3d06: its own time, ${-5000})`);
+    // ((MOD-2C2, REV-MOD-2C1 finding 1) b4's variant: comet-core 30 s behind when a cut in a whole picture's placing lets the
+    // Book go at the next one, still behind. A row drawn on time keeps its own time (a dead one stays dead), a late one its
+    // arrival, and a touch only the cut picture brought comes late when it's first handed (f238fa4: the drop's
+    // first-picture path took every entry as new, and the late look made p0 and p1 late copies timed now: the dead p0 lit
+    // again for a Row life, the chips counting both).)
+    {
+      const was = Date.now, T0 = 1796731800000;
+      let clk = T0;
+      Date.now = () => clk;
+      try {
+        const B2 = new CH.Book(null, () => 10000, null), pic = (seq, behind, files) => ({ kind: "picture", seq, run: 1, at: clk, behind_ms: behind, files, outside: [], procs: [], alerts: [] });
+        const f0 = () => e("p0", 1, T0 - 15000), f1 = () => e("p1", 1, T0 - 3000), f2 = () => e("p2", 2, T0 - 3500), f3 = () => e("p3", 3, T0 - 4000);
+        const h1 = B2.whole(pic(1, 0, [f0(), f1()]), "[]").files;
+        assert(h1.every(x => x.real === undefined), "(seq 1 on time: p0 and p1 drawn at their own times)");
+        clk += 500;
+        const h2 = B2.whole(pic(2, 30000, [f0(), f1(), f2()]), "[]").files, by2 = new Map(h2.map(x => [x.path, x]));
+        assert(by2.get("p2")?.real === T0 - 3500 && by2.get("p2").last === T0 + 500 && by2.get("p1").real === undefined, `(seq 2, 30 s behind: p2 a late copy, p1 its own time: ${JSON.stringify(h2.map(x => [x.path, x.last - T0, x.real ?? null]))})`);
+        clk += 500;
+        const hit1 = spin.hit;
+        cutIn(() => B2.whole(pic(3, 30000, [f0(), f1(), f2(), trapped(f3())]), "[]"));
+        assert(spin.hit > hit1 && B2.busy, `(seq 3's placing cut off: the trap hit ${spin.hit - hit1}, busy ${B2.busy})`);
+        clk += 500;
+        const h4 = B2.whole(pic(4, 30000, [f0(), f1(), f2(), f3()]), "[]").files, by4 = new Map(h4.map(x => [x.path, x])), say = JSON.stringify(h4.map(x => [x.path, x.last - T0, x.real === undefined ? null : x.real - T0]));
+        assert(B2.why === null && by4.get("p0")?.last === T0 - 15000 && by4.get("p0").real === undefined && by4.get("p1")?.last === T0 - 3000 && by4.get("p1").real === undefined, `after a cut let the Book go while comet-core is 30 s behind, rows drawn on time keep their own times: p0 (dead at Row life 10 s) stays dead, p1 as drawn (path, last, real from T0: ${say}; f238fa4: both late copies timed now, +1500)`);
+        assert(by4.get("p2")?.real === T0 - 3500 && by4.get("p2").last === T0 + 500 && by4.get("p3")?.real === T0 - 4000 && by4.get("p3").last === T0 + 1500, `and a late row keeps its arrival (p2), a touch only the cut picture brought comes late as it's first handed (p3): ${say}`);
+      } finally { Date.now = was; }
+    }
   }
   if (part("c")) {
     // (c) A loop that's only slow is never started again: a quiet space (each ask waits its 20 s), the window hidden a while
