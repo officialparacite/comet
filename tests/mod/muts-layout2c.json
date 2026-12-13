@@ -502,5 +502,35 @@
   "main.js",
   "    if (c.lay || (c.loop && this.taking) || (was && was !== true && !was.copy)) { this.filesCache = new FilesCache(); this.filesKept = null; }",
   "    if ((c.loop && this.taking) || (was && was !== true && !was.copy)) { this.filesCache = new FilesCache(); this.filesKept = null; }"
+ ],
+ [
+  "L2C4-20 the no-lens cache aside is the cache itself (its L the last no-lens layout)",
+  "main.js",
+  "this.filesKept = Object.assign(cacheCopy(C), { L: null, pic: null, wL: null, rowsOwner: null });",
+  "this.filesKept = C;"
+ ],
+ [
+  "L2C4-21 the cache aside keeps its layout",
+  "main.js",
+  "this.filesKept = Object.assign(cacheCopy(C), { L: null, pic: null, wL: null, rowsOwner: null });",
+  "this.filesKept = Object.assign(cacheCopy(C), { pic: null, wL: null, rowsOwner: null });"
+ ],
+ [
+  "L2C4-22 the cache aside keeps the cache it was copied from (rowsOwner)",
+  "main.js",
+  "this.filesKept = Object.assign(cacheCopy(C), { L: null, pic: null, wL: null, rowsOwner: null });",
+  "this.filesKept = Object.assign(cacheCopy(C), { L: null, pic: null, wL: null });"
+ ],
+ [
+  "L2C4-23 the cache aside keeps its picture",
+  "main.js",
+  "this.filesKept = Object.assign(cacheCopy(C), { L: null, pic: null, wL: null, rowsOwner: null });",
+  "this.filesKept = Object.assign(cacheCopy(C), { L: null, wL: null, rowsOwner: null });"
+ ],
+ [
+  "L2C4-24 the cache aside keeps the warm's layout (wL)",
+  "main.js",
+  "this.filesKept = Object.assign(cacheCopy(C), { L: null, pic: null, wL: null, rowsOwner: null });",
+  "this.filesKept = Object.assign(cacheCopy(C), { L: null, pic: null, rowsOwner: null });"
  ]
 ]

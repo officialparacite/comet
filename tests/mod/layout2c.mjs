@@ -1215,15 +1215,23 @@ if (on(11)) {
   const click = async kind => { await w.moveTo([`top-kind:${kind}`]); await w.click(`top-kind:${kind}`); await w.frame(30); };
   // (11a: on and off on the same picture.)
   const R0 = new Map(m.filesCache.out.map(r => [r.path, r]));
+  // ((LAYOUT-2C4) The cache as a space's first rows warmed in stages leave it: the warm's layout on it (files.js filesWarm's
+  // wL, which nothing on this branch lets go).)
+  m.filesCache.wL ??= m.L;
   await click("read");
   assert(m.L.lens?.key === "read" && rowsNow(m) === fresh(m), "(the lens's rows as made afresh)");
+  // ((LAYOUT-2C4, the review of LAYOUT-2C3's issue 3) What the no-lens cache aside holds: its rows, records and marks, not
+  // the last no-lens layout (its quick index and node tree with it, which a search, a tracked terminal or the whole space
+  // with the lens otherwise lets go), its picture, nor a cache that does (e522976: the cache itself aside, its L the layout).)
+  const pins = C => Object.entries(C).filter(([, v]) => v && typeof v === "object" && (v.mode === "tree" || v.kind === "picture" || (v instanceof FR.FilesCache && v !== C))).map(([k]) => k);
+  assert.deepEqual(pins(m.filesKept), [], "11: the no-lens cache aside holds no layout, picture or other cache");
   await click("read");
   assert(!m.L.lens, "(the lens off)");
   assert.equal(rowsNow(m), fresh(m), "11a: the rows after the lens as made afresh");
   const kept = m.filesCache.out.filter(r => R0.get(r.path) === r).length;
   assert.equal(kept, m.filesCache.out.length, `11a: every row after the lens the one made before it (${kept} of ${m.filesCache.out.length}; d9d14fe: made again from the lens's rows)`);
   assert(!m.filesKept, "(nothing kept aside with no lens)");
-  pass(`11a: a chip on and off on one picture: all ${kept} files rows after it the very rows made before it, the same as made afresh`);
+  pass(`11a: a chip on and off on one picture: the cache aside holding no layout or picture, all ${kept} files rows after it the very rows made before it, the same as made afresh`);
   // (11b: the lens on, pictures taken meanwhile (staged: the one before took STAGE_WORK_MS or more; then at once), then off.)
   for (const staged of [true, false]) {
     const R1 = new Map(m.filesCache.out.map(r => [r.path, [r, m.pic.files.find(e => e.path === r.path)]]));
@@ -1237,6 +1245,7 @@ if (on(11)) {
       assert.equal(m.pic.seq, p.seq, `(picture ${p.seq} taken)`);
       await w.frame(20);
       assert(m.filesKept === was && was.out === wasOut, `11b: the no-lens cache waits untouched under the lens (${staged ? "staged" : "at once"})`);
+      assert.deepEqual(pins(m.filesKept), [], `11b: the cache aside holds no layout, picture or other cache (${staged ? "staged" : "at once"})`);
       assert.equal(rowsNow(m), fresh(m), `11b: the lens's rows as made afresh at picture ${p.seq}`);
     }
     await click("write");

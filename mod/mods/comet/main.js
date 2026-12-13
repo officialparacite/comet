@@ -5068,9 +5068,14 @@ export class Monitor {
   // layout left them), taken back once the lens is off, so the rows after a chip goes off are mostly that cache's (its
   // quick way on the same picture; else each kept row whose entry is the same) instead of made again from the lens's rows.
   // Both are staged fields (stage.js ST_KEYS): a staged picture's files stage copies the one it takes.)
+  // ((LAYOUT-2C4, the review of LAYOUT-2C3's issue 3) Kept aside as a copy that holds no layout or picture: its L (the last
+  // no-lens layout, with its quick index and node tree, otherwise let go under a search, a tracked terminal or the whole
+  // space with the lens), its pic, the warm's layout (wL) and the cache it was copied from (rowsOwner, which holds them).
+  // Its first use after the lens sets them again; until then nothing reads them (filesRows' first test fails, quickRows and
+  // the full way read none, and deltaRows stops at the layout's rowLog, which is from the lens's layout).)
   filesLens(L) {
     const C = this.filesCache;
-    if (L?.lens) { if (C instanceof FilesCache && (C.lk ?? null) === null && C.L) { this.filesKept = C; this.filesCache = new FilesCache(); } }
+    if (L?.lens) { if (C instanceof FilesCache && (C.lk ?? null) === null && C.L) { this.filesKept = Object.assign(cacheCopy(C), { L: null, pic: null, wL: null, rowsOwner: null }); this.filesCache = new FilesCache(); } }
     else if (this.filesKept) { this.filesCache = this.filesKept; this.filesKept = null; }
     return this.filesCache ??= new FilesCache();
   }
