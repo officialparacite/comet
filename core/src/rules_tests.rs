@@ -5110,3 +5110,33 @@ fn eng2c5_a_folder_removed_and_made_again_is_made_new() {
     s.at(1_500, rm.clone(), What::Create { path: "/w/p/notes.txt".into(), node: Node::File });
     assert_eq!(file(&s.pic(2_000), "notes.txt")["did"], "write");
 }
+
+#[test]
+fn eng2c5_a_renames_new_name_is_its_circles_always_sent_entry_not_its_old_names_mark() {
+    // (The review of ENG-2C4, its issues 4 and 12) A picture sends each
+    // circle's newest touched entry whatever the cap. A rename's mark and its
+    // new name carry one time, and the lower index won the tie: README.md's
+    // mark (listed first) was mv's always-sent entry, so past the 4,000 cap
+    // (an `rm -rf` of a big tree in the same window) the moved file was cut
+    // and mv's comet rested on the crossed-out old name. The new name is
+    // sent now, and the mark ranks after every live touch: it's what the cap
+    // cuts, counted.
+    let mut s = S::new();
+    let rm = family(&mut s, "rm");
+    let n = crate::picture::TOUCHED + 100;
+    for i in 0..n {
+        s.at(10 + i as i64 / 100, rm.clone(), What::Unlink { path: format!("/Users/o/old/f{i:05}"), node: Node::File });
+    }
+    let mv = proc(12, 10, "/bin/mv");
+    s.fork(100, &proc(10, 1, "/bin/zsh"), &mv);
+    s.exec(101, &mv, "/bin/mv", &["mv"]);
+    s.at(102, mv.clone(), What::Rename { from: "/w/p/README.md".into(), to: "/w/p/READ.md".into(), existed: false, node: Node::File });
+    let p = s.pic(200);
+    let id = circle(&p, "mv")["id"].clone();
+    let moved = file_opt(&p, "READ.md").unwrap_or_else(|| panic!("the moved file cut: {}", p["files"]));
+    assert_eq!(who_of(moved, &id), serde_json::json!([id, "new", 1, 102]));
+    assert!(file_opt(&p, "README.md").is_none(), "its old name's mark is what the cap cut");
+    assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(1), Some(101)), "every cut counted");
+    let trail = circle(&p, "mv")["trail"].as_array().unwrap().clone();
+    assert_eq!(trail.last().map(|t| t[0].clone()), Some(Value::from("READ.md")), "its comet rests on the new name: {trail:?}");
+}

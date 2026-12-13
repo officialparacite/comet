@@ -715,8 +715,12 @@ impl Build<'_> {
         // at each one's `who`.)
         let mut newest: Vec<Option<(Rank, usize)>> = vec![None; w.circles.len()];
         for (i, &(spot, _, _, state)) in all.iter().enumerate() {
-            // (The rows a picture sends: `who`.)
-            for x in state.into_iter().flat_map(|t| t.who.iter().take(WHO)) {
+            // (The rows a picture sends: `who`. A rename's mark on its old
+            // name is never it: the new name carries the same time, and the
+            // mark ranks after every live touch; part ENG-2C5, the review of
+            // ENG-2C4, its issue 4: past the cap the moved file was cut and
+            // the comet rested on the crossed-out old name.)
+            for x in state.into_iter().filter(|t| !t.moved).flat_map(|t| t.who.iter().take(WHO)) {
                 let k = rank(x.last, spot);
                 let best = &mut newest[x.circle];
                 if now - x.last <= ROW_LIFE_AND_HISTORY_NS && best.is_none_or(|b| k < b.0) {
