@@ -329,6 +329,10 @@ impl Engine {
         let procs = &self.procs;
         let closing: HashSet<Pidx> = self.ended_pending.iter().map(|e| e.1).collect();
         self.pending.retain(|&p, _| !procs.list[p].free && (procs.list[p].ended.is_none() || closing.contains(&p)));
+        let pending = &self.pending;
+        for w in &mut self.watched {
+            w.closes_over(|q| pending.contains_key(&q));
+        }
         loop {
             let mut freed = 0;
             for i in (0..self.procs.list.len()).rev() {
@@ -945,6 +949,11 @@ impl Engine {
             self.ended_pending.pop_front();
             if self.procs.list[p].ended.is_some() {
                 self.pending.remove(&p);
+                // Its openings the spaces kept for its closes go too.
+                let pending = &self.pending;
+                for w in &mut self.watched {
+                    w.closes_over(|q| pending.contains_key(&q));
+                }
             }
         }
         while let Some((came, p, from)) = self.moved_order.front().cloned() {

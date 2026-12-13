@@ -386,6 +386,81 @@ fn exact_changes_an_opening_to_write_that_changed_the_file_was_no_read() {
 }
 
 #[test]
+fn exact_changes_an_older_opening_that_changed_nothing_keeps_its_read() {
+    // (SHOW-E7, the review of SHOW-E6, its finding 1) Two runs of sqlite3,
+    // one circle (Every run its own comet off): the first opens app.db to
+    // write at 10 s and closes it unchanged, a read; the second opens it at
+    // 20 s and its close says it changed. The row keeps the first one's
+    // read beside the second one's write (the circle's one opening lost
+    // it), with the switch on as off; so does one process opening a file to
+    // write twice, its second opening's close changing it.
+    for runs in [false, true] {
+        let mut settings = Settings::defaults(Platform::Mac);
+        settings.kinds = vec!["close".into()];
+        settings.show.repeats = runs;
+        let mut s = S::with(engine_with(settings, false));
+        let shell = proc(10, 1, "/bin/zsh");
+        s.at(1, shell.clone(), What::Other("lookup".into()));
+        let close = |path: &str, modified: bool| What::Close { path: path.into(), modified, node: Node::File };
+        for (pid, t, modified) in [(40, 10_000, false), (41, 20_000, true)] {
+            let run = proc(pid, 10, "/bin/zsh");
+            s.fork(t - 10, &shell, &run);
+            s.exec(t - 5, &run, "/usr/bin/sqlite3", &["sqlite3", "app.db"]);
+            let run = proc(pid, 10, "/usr/bin/sqlite3");
+            s.open(t, &run, "/w/p/app.db", true);
+            s.at(t + 100, run.clone(), close("/w/p/app.db", modified));
+            s.exit(t + 150, &run);
+        }
+        let ed = proc(42, 10, "/bin/zsh");
+        s.fork(29_990, &shell, &ed);
+        s.exec(29_995, &ed, "/usr/bin/ed", &["ed"]);
+        let ed = proc(42, 10, "/usr/bin/ed");
+        s.open(30_000, &ed, "/w/p/b.txt", true);
+        s.open(31_500, &ed, "/w/p/b.txt", true);
+        s.at(31_600, ed.clone(), close("/w/p/b.txt", true));
+        // (The runs joined their name's circle 5 s after their end.)
+        let p = s.pic(32_000);
+        let rows = |f: &str| file(&p, f)["who"].as_array().unwrap().iter().map(|w| (w[1].clone(), w[2].clone(), w[3].clone(), w[4].clone())).collect::<Vec<_>>();
+        let row = |did: &str, n: u32, last: i64, kinds: Value| (serde_json::json!(did), serde_json::json!(n), serde_json::json!(last), kinds);
+        assert_eq!(rows("app.db"), [row("write", 2, 20_100, serde_json::json!({"read": 10_000, "write": 20_100}))], "runs {runs}");
+        assert_eq!(rows("b.txt"), [row("write", 2, 31_600, serde_json::json!({"read": 30_000, "write": 31_600}))], "runs {runs}");
+    }
+}
+
+#[test]
+fn exact_changes_a_close_after_its_programs_exit_still_finds_its_opening() {
+    // (SHOW-E7, the review of SHOW-E6, its finding 2) `date > stamp.txt`:
+    // the child opens stamp.txt to write and runs date, which writes and
+    // exits; the close saying the file changed comes after the exit (its
+    // pipe a little behind the exit's). The opening is kept for the close's
+    // 2 s wait: date wrote the file and didn't read it, in its row and its
+    // counts, a close 1.4 s after its opening counts no second touch, and no
+    // part is made again for a program that ended (it was held for good).
+    let mut settings = Settings::defaults(Platform::Mac);
+    settings.kinds = vec!["close".into()];
+    let mut s = S::with(engine_with(settings, false));
+    let date = family(&mut s, "date");
+    let close = |path: &str| What::Close { path: path.into(), modified: true, node: Node::File };
+    s.open(1_000, &date, "/w/p/stamp.txt", true);
+    s.open(1_050, &date, "/w/p/log.txt", true);
+    s.exit(2_300, &date);
+    assert_eq!(s.e.watched[0].closing(), 1, "its openings kept for their closes");
+    s.at(2_350, date.clone(), close("/w/p/stamp.txt"));
+    s.at(2_400, date.clone(), close("/w/p/log.txt"));
+    let p = s.pic(2_500);
+    let c = circle(&p, "date");
+    assert_eq!(file(&p, "stamp.txt")["who"], serde_json::json!([[c["id"], "write", 1, 2_350, {"write": 2_350}]]));
+    assert_eq!(file(&p, "log.txt")["who"], serde_json::json!([[c["id"], "write", 1, 2_400, {"write": 2_400}]]));
+    assert_eq!((c["read"].as_u64(), c["written"].as_u64()), (Some(0), Some(2)));
+    let sum = |k: &str| c["last30"][k].as_array().unwrap().iter().map(|x| x.as_u64().unwrap()).sum::<u64>();
+    assert_eq!((sum("read"), sum("written")), (0, 2), "the openings' seconds are writes: {}", c["last30"]);
+    assert!(s.e.watched[0].shares.is_empty(), "no part made again for date");
+    // Past the close's wait, the openings kept go.
+    s.pic(5_000);
+    assert_eq!(s.e.watched[0].closing(), 0);
+}
+
+#[test]
 fn exact_changes_a_close_that_comes_before_its_opening_waits_for_it() {
     // The close watcher's pipe ahead of the main one's: a modified close
     // reaches the engine before the opening to write it closes.

@@ -458,6 +458,15 @@ pub struct Share {
 /// its last touch and the newest of each kind.
 pub type Mine = (u32, Did, i64, Kinds);
 
+/// What a process that ended still needs while its closes may come (exact
+/// changes: `Watched::ended_opens`): the files it touched (its share's
+/// records), and its openings to write that no close has said changed.
+#[derive(Debug, Default)]
+struct Closing {
+    files: HashMap<Spot, Mine>,
+    opens: HashMap<Spot, (Option<i64>, i64)>,
+}
+
 impl Share {
     fn new(circle: usize) -> Share {
         Share { circle, agg: Agg::default(), files: HashMap::new(), open_writes: HashMap::new() }
@@ -852,6 +861,15 @@ pub struct Watched {
     pcircle: HashMap<Pidx, usize>,
     /// The running processes' parts.
     pub shares: HashMap<Pidx, Share>,
+    /// Exact changes: what a process still had when it ended (its share's
+    /// records and its openings to write waiting for their closes), while
+    /// the engine waits for its closes (a close can be overtaken by its
+    /// exit: engine.rs EARLY_CLOSE_NS). A late close saying a file changed
+    /// clears its opening's read through them and makes no share again
+    /// (the review of SHOW-E6, its finding 2: it found no opening, so the
+    /// writer read the file too); let go with the engine's wait
+    /// (`closes_over`).
+    ended_opens: HashMap<Pidx, Closing>,
     away: Aways,
     pub alerts: Vec<Alert>,
     /// Alerts let go past ALERTS_CAP before the owner saw them: `unseen`
@@ -938,6 +956,7 @@ impl Watched {
             tops: HashMap::new(),
             pcircle: HashMap::new(),
             shares: HashMap::new(),
+            ended_opens: HashMap::new(),
             away: Aways::default(),
             alerts: Vec::new(),
             unseen_let_go: 0,
@@ -1033,6 +1052,13 @@ impl Watched {
     #[cfg(test)]
     pub fn pending_aways(&self) -> usize {
         self.away.list.len()
+    }
+
+    /// (Tests) The ended processes whose openings are kept for their
+    /// closes (`ended_opens`).
+    #[cfg(test)]
+    pub fn closing(&self) -> usize {
+        self.ended_opens.len()
     }
 
     /// `seq` grows by one for each tenth of a second (SEQ_NS) in which
@@ -1477,8 +1503,13 @@ impl Watched {
     /// own circle joins its name's KEEP_NS later, at the next whole second
     /// (`join_due`, `join_runs`).
     pub fn ended(&mut self, p: Pidx, at: i64) {
-        if let Some(share) = self.shares.remove(&p) {
+        if let Some(mut share) = self.shares.remove(&p) {
             self.circles[share.circle].past.add(&share.agg);
+            // Its openings still waiting for their closes (exact changes).
+            if !share.open_writes.is_empty() {
+                let closing = Closing { files: std::mem::take(&mut share.files), opens: std::mem::take(&mut share.open_writes) };
+                self.ended_opens.insert(p, closing);
+            }
         }
         if let Some(&c) = self.pcircle.get(&p) {
             self.dirty = true;
@@ -1486,6 +1517,15 @@ impl Watched {
                 let due = join_due(at);
                 self.join_at = Some(self.join_at.map_or(due, |t| t.min(due)));
             }
+        }
+    }
+
+    /// The engine no longer waits for the closes of the ended processes
+    /// `waits` doesn't name (engine.rs `let_early_go`): their openings kept
+    /// (`ended_opens`) go.
+    pub fn closes_over(&mut self, waits: impl Fn(Pidx) -> bool) {
+        if !self.ended_opens.is_empty() {
+            self.ended_opens.retain(|&p, _| waits(p));
         }
     }
 
@@ -1633,10 +1673,22 @@ impl Watched {
         }
     }
 
-    /// File `x` is called `y` now: every running process's part of it goes too.
+    /// File `x` is called `y` now: every running process's part of it goes
+    /// too, and so do the records of those whose closes may still come
+    /// (`ended_opens`).
     fn rekey_shares(&mut self, x: Spot, y: Spot, cap: bool) {
         for sh in self.shares.values_mut() {
             sh.rekey(x, y, cap);
+        }
+        if x != y {
+            for e in self.ended_opens.values_mut() {
+                if let Some(f) = e.files.remove(&x) {
+                    e.files.entry(y).or_insert(f);
+                }
+                if let Some(o) = e.opens.remove(&x) {
+                    e.opens.insert(y, o);
+                }
+            }
         }
     }
 
@@ -1850,7 +1902,17 @@ impl Watched {
         };
         // One program doing several things to one file within a second is
         // one touch; a change confirmed after its open isn't one of its own.
-        let opened_before = self.shares.get(&p).is_some_and(|s| s.files.contains_key(&spot));
+        // A process that ended with closes still to come (`ended_opens`):
+        // whether it touched the file, and its opening of it still waiting
+        // (the review of SHOW-E6, its finding 2).
+        let late = match self.shares.contains_key(&p) {
+            true => None,
+            false => self.ended_opens.get_mut(&p).map(|e| (e.files.contains_key(&spot), if act == Act::Changed { e.opens.remove(&spot) } else { None })),
+        };
+        let opened_before = match late {
+            Some((touched, _)) => touched,
+            None => self.shares.get(&p).is_some_and(|s| s.files.contains_key(&spot)),
+        };
         let half = ctx.half_life_ns;
         let fresh = self.state(spot).is_none();
         let circles = &self.circles;
@@ -1882,22 +1944,31 @@ impl Watched {
         }
         // Every touched file is a box of its own (inside a folded folder and
         // outside the space too): its trail's step, its place, its count.
-        let share = self.shares.entry(p).or_insert_with(|| Share::new(c));
+        // Its part: its share; for a process that ended with closes still to
+        // come, its circle's past, where its share went (`ended`), and no
+        // share made again (it would be held for good).
+        let (agg, mut own) = match late {
+            Some(_) => (&mut self.circles[c].past, None),
+            None => {
+                let share = self.shares.entry(p).or_insert_with(|| Share::new(c));
+                (&mut share.agg, Some((&mut share.files, &mut share.open_writes)))
+            }
+        };
         let sec = at.div_euclid(NS_PER_S);
         if counted {
-            let f = share.agg.boxes.entry(spot).or_insert((0, at));
+            let f = agg.boxes.entry(spot).or_insert((0, at));
             f.0 += 1;
             f.1 = f.1.max(at);
             let write = did != Did::Read;
-            share.agg.bump(sec, (!write) as u32, write as u32);
+            agg.bump(sec, (!write) as u32, write as u32);
             self.last_sec = self.last_sec.max(sec);
-        } else if let Some(f) = share.agg.boxes.get_mut(&spot) {
+        } else if let Some(f) = agg.boxes.get_mut(&spot) {
             f.1 = f.1.max(at);
         }
-        if act == Act::OpenWrite {
+        if let (Act::OpenWrite, Some((_, open_writes))) = (act, own.as_mut()) {
             // (Its second only when it counted, as before: else the second's
             // touch counted before, as whatever it was.)
-            let e = share.open_writes.entry(spot).or_insert((None, at));
+            let e = open_writes.entry(spot).or_insert((None, at));
             if counted {
                 e.0 = Some(sec);
             }
@@ -1906,39 +1977,47 @@ impl Watched {
         // An opening to write the file changed after: no read (part SHOW-E6).
         let mut changed_open = None;
         if act == Act::Changed {
-            if let Some((s, opened)) = share.open_writes.remove(&spot) {
+            let open = match own.as_mut() {
+                Some((_, open_writes)) => open_writes.remove(&spot),
+                None => late.and_then(|l| l.1),
+            };
+            if let Some((s, opened)) = open {
                 if let Some(s) = s {
                     // The opening to write was the touch, a read until now.
-                    share.agg.was_a_write(s);
+                    agg.was_a_write(s);
                     now_write = None;
                 }
                 changed_open = Some(opened);
             }
         }
         if let Some(t) = now_write {
-            share.agg.was_a_write(t.div_euclid(NS_PER_S));
-        }
-        let fe = share.files.entry(spot).or_insert((0, did, at, Kinds::NONE));
-        fe.0 += counted as u32;
-        fe.1 = fe.1.max(did);
-        fe.2 = fe.2.max(at);
-        fe.3.add(kind, at);
-        if let Some(t) = changed_open {
-            // Its own record's, and its circle's row of the file (where
-            // its opening went, with it if it turned into another program
-            // since: `moved`).
-            fe.3.open_changed(t);
-            if let Some(w) = state_opt_in(&mut self.listing, &mut self.out, spot).and_then(|st| st.who.iter_mut().find(|w| w.circle == c)) {
-                w.open_changed(t);
-            }
+            agg.was_a_write(t.div_euclid(NS_PER_S));
         }
         // An opening to write that hasn't changed anything (exact changes on)
         // is neither a read nor a write yet.
         if act != Act::OpenWrite {
             if did == Did::Read {
-                share.agg.read.insert(spot);
+                agg.read.insert(spot);
             } else {
-                share.agg.written.insert(spot);
+                agg.written.insert(spot);
+            }
+        }
+        if let Some((files, _)) = own {
+            let fe = files.entry(spot).or_insert((0, did, at, Kinds::NONE));
+            fe.0 += counted as u32;
+            fe.1 = fe.1.max(did);
+            fe.2 = fe.2.max(at);
+            fe.3.add(kind, at);
+            if let Some(t) = changed_open {
+                fe.3.open_changed(t);
+            }
+        }
+        if let Some(t) = changed_open {
+            // Its own record's (above), and its circle's row of the file
+            // (where its opening went, with it if it turned into another
+            // program since: `moved`).
+            if let Some(w) = state_opt_in(&mut self.listing, &mut self.out, spot).and_then(|st| st.who.iter_mut().find(|w| w.circle == c)) {
+                w.open_changed(t);
             }
         }
         let circle = &mut self.circles[c];
@@ -2916,6 +2995,7 @@ impl Watched {
                 if self.shares.get(&p).is_some_and(|sh| sh.circle == c) {
                     self.shares.remove(&p);
                 }
+                self.ended_opens.remove(&p);
             }
         }
         // Let go at once, as the upkeep lets go of a circle nothing names
@@ -3203,6 +3283,10 @@ impl Watched {
             forget_in(&mut sh.agg, &dead);
             sh.files.retain(|s, _| !dead.contains(s));
             sh.open_writes.retain(|s, _| !dead.contains(s));
+        }
+        for e in self.ended_opens.values_mut() {
+            e.files.retain(|s, _| !dead.contains(s));
+            e.opens.retain(|s, _| !dead.contains(s));
         }
         // An Away whose old or new name goes ends; what it kept apart goes
         // back on its box if that stays (the review of SHOW-E3, its finding
