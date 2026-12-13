@@ -5286,3 +5286,30 @@ fn eng2c5_a_device_renamed_is_a_devices_touch_of_both_names() {
     assert_eq!((old["device"].as_bool(), old["gone"].as_i64(), &who_of(old, &id)), (Some(true), Some(10), &serde_json::json!([id, "write", 0, 10, {"gone": 10}])), "{old}");
     assert_eq!((new["device"].as_bool(), new["did"].as_str(), new.get("gone")), (Some(true), Some("new"), None), "{new}");
 }
+
+#[test]
+fn eng2c5_what_a_kind_change_unlinked_takes_no_room_in_the_budget() {
+    // (Part ENG-2C5, with the review of ENG-2C4's issues 2 and 7) A node out
+    // of the tree (a kind change or a folder moved onto its name unlinked
+    // it) and what's under it aren't sent: they take no room in the 4,000
+    // either, so a picture at the cap cuts and counts only what it could
+    // have sent. Here the venv folder `.env`'s crossed-out bin/python, under
+    // the node the file `.env` replaced, with an `rm` of 4,010 outside files
+    // after it.
+    let mut s = listed(&[".env/bin/python"]);
+    let sh = family(&mut s, "sh");
+    s.at(10, sh.clone(), What::Unlink { path: "/w/p/.env/bin/python".into(), node: Node::File });
+    s.at(11, sh.clone(), What::Unlink { path: "/w/p/.env/bin".into(), node: Node::Folder });
+    s.at(12, sh.clone(), What::Unlink { path: "/w/p/.env".into(), node: Node::Folder });
+    s.at(13, sh.clone(), What::Create { path: "/w/p/.env".into(), node: Node::File });
+    let rm = proc(12, 10, "/bin/rm");
+    s.fork(14, &proc(10, 1, "/bin/zsh"), &rm);
+    s.exec(15, &rm, "/bin/rm", &["rm"]);
+    let n = crate::picture::TOUCHED + 10;
+    for i in 0..n {
+        s.at(20 + i as i64 / 100, rm.clone(), What::Unlink { path: format!("/Users/o/old/f{i:05}"), node: Node::File });
+    }
+    let p = s.pic(200);
+    assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(0), Some(11)), "only rm's deletes past the room are cut: {} sent", p["outside"].as_array().unwrap().len());
+    assert_eq!(file(&p, ".env")["did"], "new");
+}
