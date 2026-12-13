@@ -625,6 +625,16 @@ export class Nav {
     const tabs = new Set((sp.tabs ?? []).map(t => t.id)), there = recs.find(r => tabs.has(tabOf(r.pane)));
     return there ? { kind: "there", there, sp } : { kind: "tab", sp };
   }
+  // ((DOCK-2C2, the review's finding 4) Dock where?'s first row in the layout, by where it docks now (dockPlace()): its
+  // label and its words on the hint line.)
+  besideRow(P = this.dockPlace()) {
+    const name = P.sp ? shown(String(P.sp.name ?? P.sp.id)) : null;
+    if (P.kind === "beside") return { label: "Beside the terminal you came from", hint: { text: "Dock an empty comet beside the terminal you came from, as a pane (Herdr's dots at its top move it in its tab)", click: "dock it there" } };
+    if (P.kind === "there") return { label: name ? `In ${name}'s comet` : "Beside the terminal you came from",
+      hint: { text: `${name ? `${name} has` : "This tab has"} a comet already, showing ${this.spaceWord(paneShows(P.there))} (one comet a tab): the keyboard goes to it`, click: "go there" } };
+    if (P.kind === "tab") return { label: `In a new tab in ${name}`, hint: { text: `No pane is focused: dock an empty comet in a new tab in ${name}`, click: "dock it there" } };
+    return { label: "In a new space", hint: { text: "Herdr has no space: dock an empty comet in a new space, beside its terminal", click: "dock it there" } };
+  }
   docked(cx) {
     const d = this.docking, m = this.m;
     if (!d || m.closed) return;
@@ -658,7 +668,7 @@ export class Nav {
   // as before; (DOCK-2C) a pane is beside one already, and has no terminal it came from: its own press took the
   // keyboard); then each space with its tabs, by the names Herdr gives them, and "New tab" in each.
   dockItems() {
-    const out = this.form === "pane" ? [] : [{ kind: "beside", label: "Beside the terminal you came from" }];
+    const out = this.form === "pane" ? [] : [{ kind: "beside", label: this.besideRow().label }];
     for (const sp of spaces() ?? []) {
       out.push({ kind: "head", label: shown(String(sp.name ?? sp.id)), space: sp.id });
       for (const t of sp.tabs ?? []) out.push({ kind: "tab", label: shown(String(t.name ?? t.index ?? t.id)), space: sp.id, spaceName: shown(String(sp.name ?? sp.id)), tab: t.id });

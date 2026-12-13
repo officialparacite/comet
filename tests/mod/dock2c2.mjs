@@ -130,4 +130,63 @@ if (on()) {
   pass("(DOCK-2C2, finding 7) a dock with no pane focused (a layout's terminal block has the keyboard) into a space with a comet pane already gives that pane the keyboard and goes back, press after press, no second comet tab; a comet pane in another space only: a new tab in the space shown");
 }
 
+// ---- 4. (finding 4) the words say what a click does: from the layout Dock where?'s rows dock an empty comet (a tab with
+// ---- one already: the keyboard goes to it); in a pane its dock button and rows move this pane (its own tab, a tab with a
+// ---- comet: said); with no pane focused, the first row and the dock button name the new tab or the new space ----
+if (on()) {
+  const panes = [term("p1", "tb1"), term("p70", "tb7"), term("p80", "tb8"), cpane("p81", "tb8")];
+  const rec = { tok8: { pane: "p81", beside: "p80", point: "sp2" } };
+  // (A row's words in full (a pane's hint line cuts them with …), the hint line showing them as it's hovered.)
+  const rowHint = async (w, pick) => { const m = w.monitor(), i = m.menu.items.findIndex(pick); assert(i >= 0, "(the row)"); await w.hover(`menu-${i}`);
+    const t = m.menuHint(i)?.text ?? null, drawn = hintText(w).replace(/\u2026$/, ""); assert(t && t.startsWith(drawn) && drawn.length > 20, `(the hint line shows it: ${drawn})`); await w.hover(`menu-${i}`, false); return t; };
+  const isTab = id => x => x.kind === "tab" && x.tab === id, isNew = sp => x => x.kind === "new" && x.space === sp;
+  // The layout, a pane focused.
+  const w = await world({ spaces: [riftSpace({ tabs: TABS }), API, WEB], pics: [FAM], panes, focused: FOCUS, shared: { "comet.back": "ram", "comet.mark": null, "comet.panes": rec } });
+  await w.frame(200);
+  await w.hover(await w.viaMore("top-dock"));
+  assert.equal(hintText(w), "Dock where? Beside the terminal you came from, or in another tab or space", hintText(w));
+  await w.hover(await w.viaMore("top-dock"), false);
+  await w.click(await w.viaMore("top-dock"));
+  assert.deepEqual([await rowHint(w, x => x.kind === "beside"), await rowHint(w, isTab("tb7")), await rowHint(w, isNew("sp2")), await rowHint(w, isTab("tb8"))], [
+    "Dock an empty comet beside the terminal you came from, as a pane (Herdr's dots at its top move it in its tab)",
+    "Dock an empty comet in api \u203a server, beside one of its terminals (the keyboard goes to that terminal)",
+    "Dock an empty comet in a new tab in api",
+    "web \u203a 1 has a comet already, showing api (one comet a tab): the keyboard goes to it"], "the layout's Dock where?: a dock of an empty comet");
+  noErrors(w);
+  // A pane.
+  const pp = [...panes, cpane("p50", "tb1")];
+  const p = await world({ spaces: [riftSpace({ tabs: TABS }), API, WEB], pics: [FAM], props: { dock: "tok1" }, panes: pp, focused: FOCUS, claim: false, size: [900, 700],
+    shared: { "comet.panes": { ...rec, tok1: { pane: "p50", beside: "p1" } } } });
+  await p.frame(600);
+  press(p);
+  await p.hover(await p.viaMore("top-dock"));
+  assert.equal(hintText(p), "Move this pane to another tab or space", hintText(p));
+  await p.hover(await p.viaMore("top-dock"), false);
+  await p.click(await p.viaMore("top-dock"));
+  assert.deepEqual([await rowHint(p, isTab("tb7")), await rowHint(p, isNew("sp2")), await rowHint(p, isTab("tb1")), await rowHint(p, isTab("tb8"))], [
+    "Move this pane to api \u203a server, beside one of its terminals (the keyboard goes to that terminal)",
+    "Move this pane to a new tab in api",
+    "This pane is in rift \u203a 1",
+    "web \u203a 1 has a comet already, showing api (one comet a tab): this pane can't move there"], "a pane's Dock where?: a move of this pane");
+  noErrors(p);
+  // The layout, no pane focused: a new tab in the space shown; its comet pane once it has one; no space at all: a new space.
+  for (const [label, o, button, row, words] of [
+    ["no pane focused", { spaces: [riftSpace({ tabs: TABS }), API], panes: [term("p1", "tb1")], focused: BLOCK, shared: {} },
+      "Dock where? In a new tab in rift, or in another tab or space", "In a new tab in rift", "No pane is focused: dock an empty comet in a new tab in rift"],
+    ["no pane focused, rift has a comet", { spaces: [riftSpace({ tabs: TABS }), API], panes: [term("p1", "tb1"), term("p9", "tb2"), cpane("p51", "tb2")], focused: BLOCK, shared: { "comet.panes": { tok2: { pane: "p51", beside: "p9" } } } },
+      "Dock where? In rift's comet, or in another tab or space", "In rift's comet", "rift has a comet already, showing no space (one comet a tab): the keyboard goes to it"],
+    ["no space at all", { spaces: [], panes: [], focused: null, shared: {} }, "Dock where? In a new space, beside its terminal", "In a new space", "Herdr has no space: dock an empty comet in a new space, beside its terminal"]]) {
+    const v = await world({ pics: [FAM], ...o, shared: { "comet.back": "ram", "comet.mark": null, ...o.shared } });
+    await v.frame(200);
+    await v.hover(await v.viaMore("top-dock"));
+    assert.equal(hintText(v), button, `${label}: the dock button's words`);
+    await v.hover(await v.viaMore("top-dock"), false);
+    await v.click(await v.viaMore("top-dock"));
+    const m = v.monitor();
+    assert.deepEqual([m.menu.items[0]?.kind, m.menu.items[0]?.label, await rowHint(v, x => x.kind === "beside")], ["beside", row, words], `${label}: its first row`);
+    noErrors(v);
+  }
+  pass("(DOCK-2C2, finding 4) Dock where?'s words: from the layout its rows dock an empty comet (beside, in a tab, in a new tab; a tab with a comet already: the keyboard goes to it); a pane's dock button and rows move that pane (its own tab and a tab with a comet said); with no pane focused the dock button and the first row name the new tab, the space's comet, or the new space");
+}
+
 console.log(`\n${passed} sections passed`);

@@ -1018,7 +1018,8 @@ if (on()) {
     const box = w.byId("comet-menu-dock");
     assert(box && box.ops.some(o => o[0] === "right") && box.ops.some(o => o[0] === "top" && o[1] > 0), "under the dock button");
     await w.hover("menu-6");
-    assert(hintText(w).startsWith("Move the monitor to api › server, beside one of its terminals"), hintText(w));
+    // ((DOCK-2C2, the review's finding 4) From the layout a dock: an empty comet there.)
+    assert(hintText(w).startsWith("Dock an empty comet in api › server, beside one of its terminals"), hintText(w));
     await w.hover("menu-6", false);
     w.h.ran.length = 0;
     await w.click("menu-6");

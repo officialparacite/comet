@@ -2970,10 +2970,21 @@ export class Monitor {
       : { text: it.own ? `Show ${it.label} in this pane alone \u00b7 the space it sits in` : `Show ${it.label} in this pane alone (the mark and the other panes stay as they are)`, click: "show it" };
     if (M.kind === "mark") return it.marked ? { text: `${it.label} is the marked space: the comet layout shows it (each pane shows the space picked in it)` }
       : { text: `Mark ${it.label}: the comet layout shows it (each pane shows the space picked in it)${markOf() ? ", and comet stops watching the space marked now (unless it's watched all the time or a pane shows it)" : ""}`, click: "mark it" };
-    if (it.kind === "beside") return { text: "Put the monitor beside the terminal you came from, as a pane (Herdr's dots at its top move it in its tab)", click: "put it there" };
+    // ((DOCK-2C2, the review's finding 4) What a click does: from the layout a dock (an empty comet), in a pane a move of
+    // this pane; a tab with a comet pane already gives it the keyboard (the layout) or refuses (a pane: nav.js moveTo).)
+    if (it.kind === "beside") return this.nav.besideRow().hint;
     if (it.kind === "head") return { text: `${it.label}: its tabs, then a new tab` };
-    if (it.kind === "tab") return { text: `Move the monitor to ${it.spaceName} › ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`, click: "move it there" };
-    return { text: `Move the monitor to a new tab in ${it.spaceName}`, click: "move it there" };
+    const pane = this.form === "pane";
+    if (it.kind === "tab") {
+      const all = panes() ?? [], tabOf = id => all.find(p => p.pane === id)?.tab, mine = this.nav.myPane();
+      if (pane && mine && tabOf(mine) === it.tab) return { text: `This pane is in ${it.spaceName} \u203a ${it.label}` };
+      const there = Object.values(record()).find(r => r && typeof r === "object" && r.pane !== mine && tabOf(r.pane) === it.tab);
+      if (there) return pane ? { text: `${it.spaceName} \u203a ${it.label} has a comet already, showing ${this.nav.spaceWord(paneShows(there))} (one comet a tab): this pane can't move there` }
+        : { text: `${it.spaceName} \u203a ${it.label} has a comet already, showing ${this.nav.spaceWord(paneShows(there))} (one comet a tab): the keyboard goes to it`, click: "go there" };
+      return pane ? { text: `Move this pane to ${it.spaceName} \u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`, click: "move it there" }
+        : { text: `Dock an empty comet in ${it.spaceName} \u203a ${it.label}, beside one of its terminals (the keyboard goes to that terminal)`, click: "dock it there" };
+    }
+    return pane ? { text: `Move this pane to a new tab in ${it.spaceName}`, click: "move it there" } : { text: `Dock an empty comet in a new tab in ${it.spaceName}`, click: "dock it there" };
   }
   drawMenu(_cx) {
     if (!this.menu) return div().id("comet-menu-none").absolute().left(0).top(0).size(0);
@@ -3225,7 +3236,10 @@ export class Monitor {
       case "close": return this.form === "pane"
         ? (this.space ? { text: `Close this pane: comet stops watching ${space} unless the mark or another pane shows it (or it's watched all the time)`, click: "close it" } : { text: "Close this pane", click: "close it" })
         : { text: `Close the monitor for ${space} and clear the mark: comet stops watching it (unless it's watched all the time), and the panes showing it stay, showing nothing · \u2190 ${layoutWord(this.backTo())} keeps it`, click: "close it" };
-      case "dock": return { text: "Dock where? Beside the terminal you came from, or in another tab or space", click: "choose" };
+      // ((DOCK-2C2, the review's finding 4) In a pane a move; in the layout where its first row docks now (nav.js dockPlace).)
+      case "dock": { if (this.form === "pane") return { text: "Move this pane to another tab or space", click: "choose" };
+        const P = this.nav.dockPlace(), first = P.kind === "space" ? "In a new space, beside its terminal" : this.nav.besideRow(P).label;
+        return { text: `Dock where? ${first}${P.kind === "space" ? "" : ", or in another tab or space"}`, click: "choose" }; }
       case "expand": return { text: `The monitor for ${space} in its own layout, filling the window`, click: "open it" };
       // (B1) the mark chip, the Inspector's button, a menu's item.
       case "chip": return this.form === "pane" ? (this.space ? { text: `This pane shows ${space}`, click: "show another here" } : { text: "This pane shows no space", click: "pick one" })
