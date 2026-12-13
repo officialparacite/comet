@@ -418,5 +418,11 @@
   "rowlife.js",
   "i === 0 && S.length >= STEPS_MOST ?",
   "S.length >= STEPS_MOST ?"
+ ],
+ [
+  "RL-71 (MOD-2C3, REV-ROWLIFE2 finding 5) an ended process's moment with the window of today's Row life (the rule at its end's floor only)",
+  "main.js",
+  "const { files, more } = filesAt(mine ? { ...pr, files: mine } : pr, idx, end, R.life, R.floor);",
+  "const { files, more } = filesAt(mine ? { ...pr, files: mine } : pr, idx, end, this.histLife() * 1000, R.floor);"
  ]
 ]

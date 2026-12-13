@@ -455,31 +455,35 @@ if (on("j")) {
 // ---- change, keeps a.txt (alive at its end), in its moment and in a History that first takes it after the change ------
 if (on("k")) {
   const CFG = ["config.toml", s(0), "vim"], NOTES = ["notes.md", s(7), "vim", "write"], CAT = ["a.txt", s(1), "cat"];
+  // ((MOD-2C3, REV-ROWLIFE2 finding 5) And ls, which read b.txt at 0 s and ended at 3.5 s, b.txt dead then under Row life
+  // 3 s (alive under today's 10 s): its moment lists nothing.)
+  const LS = ["b.txt", s(0), "ls"];
   for (const history of [300, 0]) {
     const O = await owners({ history }), { w, m, until, step } = O;
     const tt = list => list.map(([p, t, id, did]) => [p, O.a0 + (t - T0), id, did]);
     // (VIM running until ENDED (s, null: running); cat ended at 2 s.)
     const P = (seq, x, list, ended = null) => {
       const p = picOf(seq, O.at(x), tt(list), { running: ended === null ? ["vim"] : [] });
-      for (const q of p.procs) { if (q.id === "cat") q.ended = O.at(2); if (q.id === "vim" && ended !== null) q.ended = O.at(ended); }
+      for (const q of p.procs) { if (q.id === "cat") q.ended = O.at(2); if (q.id === "ls") q.ended = O.at(3.5); if (q.id === "vim" && ended !== null) q.ended = O.at(ended); }
       return p;
     };
     const paths = M => (M?.files ?? []).map(f => f.path).sort();
-    await until(0); w.core.push(P(1, 0, [CFG]));
-    await until(1); w.core.push(P(2, 1, [CFG, CAT]));
+    await until(0); w.core.push(P(1, 0, [CFG, LS]));
+    await until(1); w.core.push(P(2, 1, [CFG, CAT, LS]));
     await until(3.3);
     assert.deepEqual(paths(m.momentOf("vim")), [], `(${history}: vim's config.toml dead at 3 s)`);
     assert.deepEqual(paths(m.momentOf("cat")), ["a.txt"], `(${history}: cat's moment, ended at 2 s: a.txt)`);
     await until(6);
     await step(1, 14);
     assert.equal(m.L?.rowlife, 10, "(raised to 10 s)");
-    await until(7); w.core.push(P(3, 7, [CFG, CAT, NOTES]));
-    await until(8); w.core.push(P(4, 8, [CFG, CAT, NOTES], 8));
+    await until(7); w.core.push(P(3, 7, [CFG, CAT, LS, NOTES]));
+    await until(8); w.core.push(P(4, 8, [CFG, CAT, LS, NOTES], 8));
     await until(8.6);
     const V = m.momentOf("vim");
     assert(V && !V.live, `(${history}: vim ended)`);
     assert.deepEqual([paths(V), V.more ?? 0], [["notes.md"], 0], `History ${history}: vim ended after the raise: its moment lists notes.md alone, config.toml (dead at the change) neither listed nor counted (${paths(V)}, +${V.more})`);
     assert.deepEqual(paths(m.momentOf("cat")), ["a.txt"], `History ${history}: cat, ended before the raise, keeps a.txt, alive at its end (${paths(m.momentOf("cat"))})`);
+    assert.deepEqual(paths(m.momentOf("ls")), [], `History ${history}: ls, ended at 3.5 s before the raise, lists b.txt (0 s) neither: dead at its end under the Row life then, whatever today's (${paths(m.momentOf("ls"))})`);
     noErrors(w);
   }
   // (History first taking cat after two changes (a window opened again, a view that was off screen): the rule at its end.)
