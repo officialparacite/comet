@@ -569,6 +569,11 @@ if (on("m")) {
   const c2 = C.take({ files: [e1], outside: [] }, s(7.5), 10000, lg(2), F);
   assert.deepEqual([c2.read, c2.write], [0, 1], `the chips' counts kept by the log: the file's 7 s write counts, its 0 s read (before the floor) doesn't (${JSON.stringify(c2)})`);
   assert.deepEqual([TB.liveKindCounts({ files: [e1], outside: [] }, s(7.5), 10000, F).read], [0], "(as the counts made afresh)");
+  // (A chip's click lights the lens's processes from these records (brightUnder): a read exactly at the floor, on a file
+  // alive by its write, lights no process under the read chip (the review's note on RL-18).)
+  const e2 = { path: "src/q.rs", did: "write", last: s(7), who: [["old", "read", 1, F], ["vim", "write", 1, s(7)]] }, C4 = new TB.LiveCounts();
+  C4.take({ files: [e2], outside: [] }, s(7.5), 10000, null, F);
+  assert.deepEqual([...C4.brightUnder(LE.lensOf(["read"]), s(7.5), 10000, F)], [], "a chip's click: a read at the floor's very ms lights nothing");
   pass("m: the 🧹 with a raise: the rows it cleared come back neither on the tree nor below the line; the chips' counts kept by their log count an older kind only after the floor");
 }
 
