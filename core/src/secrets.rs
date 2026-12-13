@@ -13,6 +13,63 @@
 /// What a masked value reads.
 pub const MASK: &str = "***";
 
+thread_local! {
+    /// Masking under way on this thread (`caught`): a panic in it is said
+    /// without its words.
+    static MASKING: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+thread_local! {
+    /// (Tests) Makes masking panic where it says (1: in `mask`'s words, 2:
+    /// in picture.rs `hide_values`), as a bug would.
+    pub(crate) static FAIL: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
+}
+
+/// What a command line of `n` words reads when masking it failed: every
+/// word masked (nothing of it can be trusted to be no secret).
+pub fn masked_whole(n: usize) -> Vec<String> {
+    vec![MASK.to_string(); n]
+}
+
+/// `f` run as masking runs (part ENG-HIST5, the third review's finding 1: a
+/// `%` before a character of several bytes panicked serve's thread, and
+/// serve with it): a panic in it, whatever its cause, is caught here and
+/// never reaches the thread that asked (serve's), and its message, which
+/// could quote the words, is never printed (a fixed line, at most once a
+/// minute, instead). None then: the caller masks the whole command line.
+/// (Cargo.toml keeps Rust's unwinding panics: with `panic = "abort"`
+/// nothing could catch one.)
+pub fn caught<T>(f: impl FnOnce() -> T + std::panic::UnwindSafe) -> Option<T> {
+    if !std::thread::panicking() {
+        quiet_panics();
+    }
+    MASKING.with(|m| m.set(m.get() + 1));
+    let r = std::panic::catch_unwind(f);
+    MASKING.with(|m| m.set(m.get() - 1));
+    r.ok()
+}
+
+/// The panic hook, once: a panic in masking says nothing of what it was
+/// masking; every other panic goes to the hook there was before.
+fn quiet_panics() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let before = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            if MASKING.try_with(std::cell::Cell::get).unwrap_or(0) == 0 {
+                return before(info);
+            }
+            static SAID: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+            let mut said = SAID.lock().unwrap_or_else(|e| e.into_inner());
+            if said.is_none_or(|t| t.elapsed() >= std::time::Duration::from_secs(60)) {
+                *said = Some(std::time::Instant::now());
+                eprintln!("comet-core: masking a command line failed (a bug): its words were masked whole");
+            }
+        }));
+    });
+}
+
 /// Programs that mean a password by an attached `-pVALUE` (mysql's family,
 /// 7-Zip's); sshpass means one by `-p VALUE` too.
 const ATTACHED_P: [&str; 15] = [
@@ -22,17 +79,23 @@ const ATTACHED_P: [&str; 15] = [
 /// Programs whose `login` takes a password as `-p VALUE` (or `-pVALUE`).
 const LOGIN_P: [&str; 8] = ["docker", "podman", "nerdctl", "buildah", "skopeo", "oras", "helm", "finch"];
 
-/// A program's own short flag that takes a password as the next word (or
-/// attached): twine's `-p`, redis-cli's `-a`, zip's and unzip's `-P`.
-const PASSWORD_FLAG: [(&str, &str); 5] = [("twine", "-p"), ("redis-cli", "-a"), ("zip", "-P"), ("unzip", "-P"), ("zipcloak", "-P")];
+/// A program's own short flags that take a password as the next word (or
+/// attached): twine's `-p`, redis-cli's `-a`, zip's and unzip's `-P`,
+/// ssh-keygen's new and old passphrases `-N` and `-P`.
+const PASSWORD_FLAGS: [(&str, &[&str]); 6] = [("twine", &["-p"]), ("redis-cli", &["-a"]), ("zip", &["-P"]), ("unzip", &["-P"]), ("zipcloak", &["-P"]), ("ssh-keygen", &["-N", "-P"])];
 
 /// Authorization schemes kept in front of their masked value.
 const SCHEMES: [&str; 7] = ["bearer", "basic", "token", "digest", "negotiate", "aws4-hmac-sha256", "bot"];
 
 /// A name's last part that makes it a secret's (`--api-token`,
 /// `access_token`, `X-Amz-Signature`, `clientSecret`, `keyStorePassword`,
-/// Azure's `sig`, a `Cookie`).
-const SECRET_PARTS: [&str; 15] = ["password", "passwd", "passphrase", "pass", "token", "secret", "apikey", "signature", "sig", "credential", "credentials", "auth", "pwd", "cookie", "authorization"];
+/// Azure's `sig`, a `Cookie`, ffmpeg's `-cookies`, curl's
+/// `--oauth2-bearer`).
+const SECRET_PARTS: [&str; 17] = ["password", "passwd", "passphrase", "pass", "token", "secret", "apikey", "signature", "sig", "credential", "credentials", "auth", "pwd", "cookie", "cookies", "authorization", "bearer"];
+
+/// Whole names that are secrets' though their last part isn't (AWS Secrets
+/// Manager's `--secret-string` and `--secret-binary`).
+const SECRET_NAMES: [&str; 2] = ["secret-string", "secret-binary"];
 
 /// The parts before a last `key` that make it a secret's whatever its
 /// value (`api_key`, `aws_secret_access_key`, `X-Api-Key`, `privateKey`).
@@ -90,6 +153,9 @@ fn secret_of(name: &str) -> Secret {
     let low = n.to_ascii_lowercase();
     if low.is_empty() || low.starts_with("no-") || low.starts_with("no_") {
         return Secret::No;
+    }
+    if SECRET_NAMES.contains(&low.as_str()) {
+        return Secret::Yes;
     }
     let p = parts(n);
     let Some(last) = p.last().map(String::as_str) else { return Secret::No };
@@ -153,14 +219,37 @@ fn looks_like_path(v: &str) -> bool {
 }
 
 /// A command line with its secrets' values masked: each word on its own,
-/// and a flag's or a header's value in the word after it.
+/// and a flag's or a header's value in the word after it; every word masked
+/// if masking it failed (`caught`).
 pub fn mask(argv: &[String]) -> Vec<String> {
+    caught(|| masked(argv)).unwrap_or_else(|| masked_whole(argv.len()))
+}
+
+/// One word's secrets masked where they sit in it (`word_masked`); the word
+/// masked whole if that failed (`caught`).
+pub fn mask_word(w: &str) -> String {
+    caught(|| word_masked(w)).unwrap_or_else(|| MASK.to_string())
+}
+
+/// `mask`'s work (a panic in it is `mask`'s to catch).
+fn masked(argv: &[String]) -> Vec<String> {
     let prog = argv.first().map(|a| a.rsplit('/').next().unwrap_or(a).to_string()).unwrap_or_default();
     let attached_p = ATTACHED_P.contains(&prog.as_str());
     let login = LOGIN_P.contains(&prog.as_str()) && argv.iter().skip(1).any(|w| w == "login");
-    let own_flag = PASSWORD_FLAG.iter().find(|(p, _)| *p == prog).map(|(_, f)| *f);
+    let own_flags: &[&str] = PASSWORD_FLAGS.iter().find(|(p, _)| *p == prog).map_or(&[], |(_, f)| *f);
+    let login_flags: &[&str] = if login { &["-p"] } else { &[] };
     let curl = prog == "curl";
     let aws_set = prog == "aws" && argv.get(1).is_some_and(|w| w == "configure") && argv.get(2).is_some_and(|w| w == "set");
+    // `cargo login TOKEN` (`cargo +nightly login`): every word after `login`
+    // that isn't a flag (the third review's finding 12).
+    let cargo_login = (prog == "cargo").then(|| argv.iter().skip(1).position(|w| !w.starts_with('+') && !w.starts_with('-')).map(|k| k + 1)).flatten().filter(|&k| argv[k] == "login");
+    // `gh secret set NAME --body VALUE` (or `-b VALUE`).
+    let gh_secret = prog == "gh" && argv.get(1).is_some_and(|w| w == "secret") && argv.get(2).is_some_and(|w| w == "set");
+    // A config's value under a secret's key: `npm|pnpm|yarn config set KEY
+    // VALUE`, `npm set KEY VALUE`, `poetry config KEY VALUE` (and
+    // `http-basic.NAME USER PASSWORD`'s password): the key's place, and
+    // whether its second value is the secret one.
+    let config = config_key(&prog, argv);
     let mut out = Vec::with_capacity(argv.len());
     // What the word before asks of this one: a flag's value (and what kind
     // of name it was), a header's (after `Authorization:`, or a scheme).
@@ -174,9 +263,10 @@ pub fn mask(argv: &[String]) -> Vec<String> {
                         out.push(w.clone());
                         want = Some(Want::AfterScheme);
                     }
-                    Want::Flag(s) if !secret_value(s, w) => out.push(mask_word(w)),
+                    Want::Flag(s) if !secret_value(s, w) => out.push(word_masked(w)),
                     Want::User => out.push(user_masked(w)),
-                    Want::Cookie if !w.contains('=') => out.push(mask_word(w)),
+                    Want::Cert => out.push(cert_masked(w)),
+                    Want::Cookie if !w.contains('=') => out.push(word_masked(w)),
                     Want::Literal => out.push(literal_masked(w)),
                     _ => out.push(MASK.to_string()),
                 }
@@ -184,7 +274,7 @@ pub fn mask(argv: &[String]) -> Vec<String> {
             }
         }
         if i == 0 {
-            out.push(mask_word(w));
+            out.push(word_masked(w));
             continue;
         }
         // mysql's -pVALUE (and sshpass's -pVALUE and -p VALUE, 7-Zip's).
@@ -201,15 +291,39 @@ pub fn mask(argv: &[String]) -> Vec<String> {
             continue;
         }
         // docker login's -p VALUE (podman's, helm registry's, ...), twine's
-        // -p, redis-cli's -a, zip's -P: the next word, or attached.
-        if let Some(f) = own_flag.or(if login { Some("-p") } else { None }) {
-            if w == f {
+        // -p, redis-cli's -a, zip's -P, ssh-keygen's -N and -P: the next
+        // word, or attached.
+        if let Some(f) = own_flags.iter().chain(login_flags).find(|f| w == **f || (w.len() > f.len() && w.starts_with(**f) && !w.starts_with("--"))) {
+            match w == f {
+                true => {
+                    out.push(w.clone());
+                    want = Some(Want::Always);
+                }
+                false => out.push(format!("{f}{MASK}")),
+            }
+            continue;
+        }
+        // cargo login's token.
+        if cargo_login.is_some_and(|k| i > k) && !w.starts_with('-') {
+            out.push(MASK.to_string());
+            continue;
+        }
+        // gh secret set's value.
+        if gh_secret {
+            if w == "--body" || w == "-b" {
                 out.push(w.clone());
                 want = Some(Want::Always);
                 continue;
             }
-            if w.len() > f.len() && w.starts_with(f) && !w.starts_with("--") {
+            if let Some(f) = ["--body=", "-b"].iter().find(|f| w.len() > f.len() && w.starts_with(**f) && (f.starts_with("--") || !w.starts_with("--"))) {
                 out.push(format!("{f}{MASK}"));
+                continue;
+            }
+        }
+        // A config's secret value.
+        if let Some((k, basic)) = config {
+            if i > k && !w.starts_with('-') && argv[k + 1..i].iter().filter(|v| !v.starts_with('-')).count() == basic as usize {
+                out.push(MASK.to_string());
                 continue;
             }
         }
@@ -226,8 +340,29 @@ pub fn mask(argv: &[String]) -> Vec<String> {
                 out.push(format!("{name}{}", user_masked(v)));
                 continue;
             }
-            if (w.starts_with("-u") || w.starts_with("-U")) && w.len() > 2 && !w.starts_with("--") {
-                out.push(format!("{}{}", &w[..2], user_masked(&w[2..])));
+            // `-u` in a cluster of short flags too (`-ku`, `-sSu`, `-fsSLu`,
+            // `-kuadmin:x`: the third review's finding 12): what follows it,
+            // in the word or the next one.
+            if let Some(p) = cluster_user(w) {
+                match p + 1 == w.len() {
+                    true => {
+                        out.push(w.clone());
+                        want = Some(Want::User);
+                    }
+                    false => out.push(format!("{}{}", &w[..p + 1], user_masked(&w[p + 1..]))),
+                }
+                continue;
+            }
+            // A client certificate's password, after its first `:`
+            // (`--cert c.pem:pw`, `-E c.pem:pw`, `--proxy-cert`).
+            if matches!(w.as_str(), "-E" | "--cert" | "--proxy-cert") {
+                out.push(w.clone());
+                want = Some(Want::Cert);
+                continue;
+            }
+            if let Some(v) = w.strip_prefix("--cert=").or_else(|| w.strip_prefix("--proxy-cert=")).or_else(|| w.strip_prefix("-E").filter(|v| !v.is_empty() && !v.starts_with('-'))) {
+                let name = &w[..w.len() - v.len()];
+                out.push(format!("{name}{}", cert_masked(v)));
                 continue;
             }
             // `-b name=value` sends cookies (without `=`: a file of them).
@@ -266,7 +401,7 @@ pub fn mask(argv: &[String]) -> Vec<String> {
             if name.len() > 2 && s != Secret::No && plain {
                 match value {
                     Some(v) if !v.is_empty() && secret_value(s, v) => out.push(format!("{name}={MASK}")),
-                    Some(_) => out.push(mask_word(w)),
+                    Some(_) => out.push(word_masked(w)),
                     None => {
                         out.push(w.clone());
                         want = Some(match name {
@@ -287,7 +422,7 @@ pub fn mask(argv: &[String]) -> Vec<String> {
                 continue;
             }
         }
-        out.push(mask_word(w));
+        out.push(word_masked(w));
     }
     out
 }
@@ -306,6 +441,8 @@ enum Want {
     User,
     /// curl's `-b`: cookies (with `=`), else a file.
     Cookie,
+    /// curl's `--cert`: a password after its first `:`.
+    Cert,
     /// kubectl's `--from-literal KEY=VALUE`.
     Literal,
 }
@@ -317,8 +454,46 @@ fn user_masked(v: &str) -> String {
     match v.split_once(':') {
         Some((u, p)) if !p.is_empty() => format!("{u}:{MASK}"),
         Some(_) => format!("{MASK}:"),
-        None => mask_word(v),
+        None => word_masked(v),
     }
+}
+
+/// Where curl's `-u` (or `-U`) sits in a cluster of short flags (`-ku`,
+/// `-sSu`, `-kuadmin:x`), every one before it a letter or a digit.
+fn cluster_user(w: &str) -> Option<usize> {
+    let b = w.as_bytes();
+    if b.len() < 2 || b[0] != b'-' || b[1] == b'-' {
+        return None;
+    }
+    let p = b[1..].iter().position(|&c| c == b'u' || c == b'U' || !c.is_ascii_alphanumeric())? + 1;
+    matches!(b[p], b'u' | b'U').then_some(p)
+}
+
+/// curl's `certificate[:password]`: the password masked.
+fn cert_masked(v: &str) -> String {
+    match v.split_once(':') {
+        Some((c, p)) if !p.is_empty() => format!("{c}:{MASK}"),
+        _ => word_masked(v),
+    }
+}
+
+/// A config-setting command's key: its place, and whether its secret is the
+/// second value (poetry's `http-basic.NAME USER PASSWORD`); None: no such
+/// command, or the key isn't a secret's (any of its parts: `_auth`,
+/// `_authToken`, `pypi-token.pypi`).
+fn config_key(prog: &str, argv: &[String]) -> Option<(usize, bool)> {
+    let word = |k: usize| argv.get(k).map(String::as_str);
+    let after = match (prog, word(1), word(2)) {
+        ("npm" | "pnpm" | "yarn", Some("config"), Some("set")) => 3,
+        ("npm", Some("set"), _) => 2,
+        ("poetry", Some("config"), _) => 2,
+        _ => return None,
+    };
+    let k = (after..argv.len()).find(|&k| !argv[k].starts_with('-'))?;
+    let key = &argv[k];
+    let basic = prog == "poetry" && key.starts_with("http-basic.");
+    let secret = secret_name(key) || parts(key).iter().any(|p| SECRET_PARTS.contains(&p.as_str()));
+    (basic || secret).then_some((k, basic))
 }
 
 /// `KEY=VALUE` with VALUE masked (kubectl's literals), or the word masked.
@@ -337,7 +512,11 @@ fn is_header_name(s: &str) -> bool {
 /// many): headers, Bearer values, URLs' passwords, token users and query
 /// values, JSON's and assignments' values, flags' values, known tokens, AWS
 /// key ids and secret keys.
-pub fn mask_word(w: &str) -> String {
+fn word_masked(w: &str) -> String {
+    #[cfg(test)]
+    if FAIL.with(std::cell::Cell::get) == 1 {
+        panic!("a planted panic while masking {w:?}");
+    }
     let b = w.as_bytes();
     // Ranges of `w` to mask (start, end), found in one pass each, then
     // joined; each range is masked once.
@@ -489,15 +668,27 @@ fn pairs(w: &str, from: usize, to: usize, cut: &mut Vec<(usize, usize)>) {
     }
 }
 
-/// A query's name with its %-escapes read (`X%2DAmz%2DSignature`).
+/// A query's name or value with its %-escapes read (`X%2DAmz%2DSignature`):
+/// a `%` and two ASCII hex digits, read as bytes (part ENG-HIST5, the third
+/// review's finding 1: `%€` sliced a character's bytes and panicked); any
+/// other `%` stays as it is.
 fn percent_decoded(s: &str) -> String {
     let b = s.as_bytes();
+    if !b.contains(&b'%') {
+        return s.to_string();
+    }
+    let hex = |c: u8| match c {
+        b'0'..=b'9' => Some(c - b'0'),
+        b'a'..=b'f' => Some(c - b'a' + 10),
+        b'A'..=b'F' => Some(c - b'A' + 10),
+        _ => None,
+    };
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
         if b[i] == b'%' && i + 2 < b.len() {
-            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
-                out.push(v);
+            if let (Some(h), Some(l)) = (hex(b[i + 1]), hex(b[i + 2])) {
+                out.push(h << 4 | l);
                 i += 3;
                 continue;
             }
@@ -595,19 +786,38 @@ fn assignments(w: &str, cut: &mut Vec<(usize, usize)>) {
         let start = b[..eq].iter().rposition(|&c| !name_char(c)).map_or(0, |p| p + 1);
         let name = &w[start..eq];
         let before = start.checked_sub(1).map(|p| b[p]);
+        // (After a flag's own `=` too: terraform's `-var=db_password=x`,
+        // the third review's finding 12.)
+        let after_flag = before == Some(b'=') && b[0] == b'-' && !w[..start - 1].contains('=');
         let placed = match before {
             None => spaced,
-            Some(c) => (spaced && (c.is_ascii_whitespace() || matches!(c, b'"' | b'\''))) || matches!(c, b':' | b'/'),
+            Some(c) => (spaced && (c.is_ascii_whitespace() || matches!(c, b'"' | b'\''))) || matches!(c, b':' | b'/') || after_flag,
         };
         if name.is_empty() || name.starts_with('-') || !placed || env_style(name) {
             continue;
         }
         let s = secret_of(name);
-        let e = value_end(b, eq + 1, b"&;,");
-        if e > eq + 1 && secret_value(s, &w[eq + 1..e]) {
-            cut.push((eq + 1, e));
+        // A value in quotes runs to its closing quote (libpq's
+        // `password='s3 cret'`: the third review's finding 12).
+        let (v, e) = match b.get(eq + 1) {
+            Some(&q) if q == b'"' || q == b'\'' => (eq + 2, quote_end(b, eq + 1)),
+            _ => (eq + 1, value_end(b, eq + 1, b"&;,")),
+        };
+        if e > v && secret_value(s, &w[v..e]) {
+            cut.push((v, e));
         }
     }
+}
+
+/// Where a value in quotes that opens at `open` closes (its quote's place,
+/// past escaped ones), or the word's end.
+fn quote_end(b: &[u8], open: usize) -> usize {
+    let q = b[open];
+    let mut e = open + 1;
+    while e < b.len() && b[e] != q {
+        e += if b[e] == b'\\' { 2 } else { 1 };
+    }
+    e.min(b.len())
 }
 
 /// Flags inside a word (a shell's script: `… --password=x …`, `--token x`).
@@ -628,7 +838,7 @@ fn flags(w: &str, cut: &mut Vec<(usize, usize)>) {
         let quoted = matches!(b[i], b'"' | b'\'');
         if let Some(s) = want.take() {
             if !tok.starts_with('-') {
-                let (vs, ve) = if quoted { (i + 1, value_end(b, i + 1, b"")) } else { (i, value_end(b, i, b";|&)")) };
+                let (vs, ve) = if quoted { (i + 1, quote_end(b, i)) } else { (i, value_end(b, i, b";|&)")) };
                 if ve > vs && secret_value(s, &w[vs..ve]) {
                     cut.push((vs, ve));
                 }
@@ -646,8 +856,10 @@ fn flags(w: &str, cut: &mut Vec<(usize, usize)>) {
             if name.len() > 2 && s != Secret::No && name[1..].bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.')) {
                 if has_value {
                     let v = i + name.len() + 1;
-                    let v = if matches!(b.get(v), Some(b'"' | b'\'')) { v + 1 } else { v };
-                    let e = value_end(b, v, b";|&)");
+                    let (v, e) = match b.get(v) {
+                        Some(b'"' | b'\'') => (v + 1, quote_end(b, v)),
+                        _ => (v, value_end(b, v, b";|&)")),
+                    };
                     if e > v && secret_value(s, &w[v..e]) {
                         cut.push((v, e));
                     }
@@ -908,5 +1120,207 @@ mod tests {
         assert_eq!(m(&["kubectl", "create", "secret", "generic", "db", "--from-file=key=./k.pem"]), ["kubectl", "create", "secret", "generic", "db", "--from-file=key=./k.pem"]);
         // A yes or no is no secret (git's own config words, a flag's switch).
         assert_eq!(m(&["git", "-c", "log.showSignature=false", "log", "--use-token=true"]), ["git", "-c", "log.showSignature=false", "log", "--use-token=true"]);
+    }
+
+    /// Part ENG-HIST5, the third review's finding 1: a `%` before a
+    /// character of several bytes (or before one letter and such a
+    /// character) sliced the character and panicked serve's thread.
+    #[test]
+    fn a_percent_before_a_character_of_several_bytes_is_no_escape_and_never_panics() {
+        for w in ["https://example.com/search?q=5%€", "https://example.com/?q=%a€", "https://x.io/?q=%✅&x=%折", "https://x.io/?q=%aé&r=%", "https://x.io/?q=100%", "https://x.io/?%€=1"] {
+            assert_eq!(m(&["curl", w]), ["curl", w], "{w}");
+        }
+        assert_eq!(m(&["git", "commit", "-m", "price=50%€"]), ["git", "commit", "-m", "price=50%€"]);
+        assert_eq!(m(&["curl", "-d", "q=5%€&password=hunter2"]), ["curl", "-d", "q=5%€&password=***"]);
+        // A secret's value after such a `%` is masked still; a name escaped
+        // as `%XX` is read (`pass%77ord` is `password`), and only `%` with
+        // two hex digits is an escape (`%+5` isn't).
+        assert_eq!(m(&["curl", "https://x.io/?q=5%€&token=abc"]), ["curl", "https://x.io/?q=5%€&token=***"]);
+        assert_eq!(m(&["curl", "https://x.io/?pass%77ord=x&a=%+5"]), ["curl", "https://x.io/?pass%77ord=***&a=%+5"]);
+        assert_eq!(percent_decoded("X%2DAmz%2dSignature%€%e2%82%ac%+5%4"), "X-Amz-Signature%€€%+5%4");
+        // exec_args (pictures', execs' and History's command lines) too.
+        let argv: Vec<String> = ["curl", "https://example.com/search?q=5%€"].iter().map(|w| w.to_string()).collect();
+        assert_eq!(crate::picture::exec_args(&argv, false), argv);
+    }
+
+    /// xorshift64: the fuzz's next number.
+    fn next(r: &mut u64) -> u64 {
+        *r ^= *r << 13;
+        *r ^= *r >> 7;
+        *r ^= *r << 17;
+        *r
+    }
+
+    /// A random word, valid UTF-8: mostly the pieces masking looks at (`%`
+    /// and hex digits, `=` `&` `?` `:` `/` `@`, flags, quotes, blanks,
+    /// secrets' names, tokens' prefixes) and characters of two, three and
+    /// four bytes, besides any character and any bytes read as UTF-8.
+    fn fuzz_word(r: &mut u64) -> String {
+        const PIECES: [&str; 64] = [
+            "%", "%%", "%2", "%2D", "%e2", "%€", "%a€", "%aé", "%✅", "€", "折", "✅", "é", "😀", "\u{fffd}", "=", "&", ";", "?", "://", ":", "@", "/", "-", "--", " ", "\t", "\n", "\"", "'", "`",
+            "\\", "$(", "${", "(", ")", "{", "}", "[", "]", ",", "password", "token", "key", "pass", "Bearer ", "Authorization: ", "https://", "u:p@", "AKIA", "ghp_", "sk_live_", "X-Amz-Signature", "sig",
+            "_auth", "-p", "-u", "a", "Z", "0", "9", "F", "+", ".",
+        ];
+        let n = (next(r) % 14) as usize;
+        let mut w = String::new();
+        for _ in 0..n {
+            match next(r) % 10 {
+                0 => w.push(char::from_u32((next(r) % 0x11_0000) as u32).unwrap_or('\u{fffd}')),
+                1 => {
+                    let bytes: Vec<u8> = (0..(next(r) % 6)).map(|_| next(r) as u8).collect();
+                    w.push_str(&String::from_utf8_lossy(&bytes));
+                }
+                2 => w.push_str(&"0123456789abcdefABCDEF"[(next(r) % 22) as usize..][..1]),
+                _ => w.push_str(PIECES[(next(r) % PIECES.len() as u64) as usize]),
+            }
+        }
+        w
+    }
+
+    /// Part ENG-HIST5, the third review's finding 1: a property over random
+    /// UTF-8 through every masking entry point, the inner ones unguarded:
+    /// none panics (a panic `caught` would have masked hides nothing here),
+    /// each keeps a command line's words, and each word comes back as it was
+    /// or with `***` in it.
+    #[test]
+    fn masking_never_panics_on_any_utf8_through_any_entry_point() {
+        const PROGS: [&str; 18] = ["curl", "mysql", "sshpass", "docker", "aws", "git", "bash", "kubectl", "zip", "ssh-keygen", "cargo", "gh", "npm", "poetry", "terraform", "psql", "7z", "/usr/bin/redis-cli"];
+        const WORDS: [&str; 16] = ["login", "configure", "set", "config", "secret", "-u", "-H", "-c", "--password", "-p", "--from-literal", "-b", "--cert", "-var", "--body", "-N"];
+        let mut r: u64 = 0x9e37_79b9_7f4a_7c15;
+        let mut masked_words = 0;
+        for case in 0..30_000 {
+            let prog = match next(&mut r) % 4 {
+                0 => fuzz_word(&mut r),
+                _ => PROGS[(next(&mut r) % PROGS.len() as u64) as usize].to_string(),
+            };
+            let mut argv = vec![prog];
+            for _ in 0..(next(&mut r) % 7) {
+                argv.push(match next(&mut r) % 3 {
+                    0 => WORDS[(next(&mut r) % WORDS.len() as u64) as usize].to_string(),
+                    _ => fuzz_word(&mut r),
+                });
+            }
+            let out = caught(|| masked(&argv)).unwrap_or_else(|| panic!("case {case}: masking panicked on {argv:?}"));
+            assert_eq!(out.len(), argv.len(), "{argv:?}");
+            for (a, b) in argv.iter().zip(&out) {
+                assert!(a == b || b.contains(MASK), "case {case}: {a:?} came back as {b:?}");
+                masked_words += (a != b) as usize;
+            }
+            for w in &argv {
+                assert!(caught(|| word_masked(w)).is_some(), "case {case}: {w:?}");
+                assert!(caught(|| percent_decoded(w)).is_some(), "case {case}: {w:?}");
+                for script in [false, true] {
+                    assert!(caught(|| crate::picture::hide_values(w, script)).is_some(), "case {case}: {w:?}");
+                }
+            }
+            // The guarded ones, as their callers call them.
+            assert_eq!(mask(&argv), out);
+            let shown = crate::picture::exec_args(&argv, false);
+            assert_eq!(shown.len(), argv.len().min(crate::picture::ARGS));
+            assert_eq!(crate::picture::exec_args(&argv, true).len(), argv.len().min(crate::picture::ARGS));
+        }
+        assert!(masked_words > 1_000, "the fuzz reaches masking's shapes: {masked_words} words masked");
+    }
+
+    /// Part ENG-HIST5, the third review's finding 1: a panic in masking, for
+    /// any reason (planted here), masks the whole command line where its
+    /// callers ask (pictures, execs, History's runs) and goes no further.
+    #[test]
+    fn a_panic_while_masking_masks_the_whole_command_line() {
+        let argv: Vec<String> = ["curl", "-u", "alice:s3cret", "https://x.io"].iter().map(|w| w.to_string()).collect();
+        assert_eq!(caught(|| -> u8 { panic!("planted") }), None);
+        FAIL.with(|f| f.set(1));
+        assert_eq!(mask(&argv), ["***", "***", "***", "***"]);
+        assert_eq!(mask_word("alice:s3cret"), "***");
+        assert_eq!(crate::picture::exec_args(&argv, false), ["***", "***", "***", "***"]);
+        // A panic in the NAME=value rule (the step before) too.
+        FAIL.with(|f| f.set(2));
+        assert_eq!(crate::picture::exec_args(&argv, false), ["***", "***", "***", "***"]);
+        // (Shown whole with Values in commands on: nothing masked, nothing to fail.)
+        assert_eq!(crate::picture::exec_args(&argv, true), argv);
+        FAIL.with(|f| f.set(0));
+        assert_eq!(mask(&argv), ["curl", "-u", "alice:***", "https://x.io"]);
+        // What a panic says: a fixed line, never the words (run in a child,
+        // whose panic hook this changes, not the tests').
+        let out = crate::sys::in_child("secrets::tests::child_a_panic_while_masking_says_none_of_its_words");
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{err}");
+        assert!(err.contains("masking a command line failed") && !err.contains("s3cret") && !err.contains("planted panic"), "{err}");
+        assert!(err.contains("an ordinary panic, said as ever"), "other panics still reach the hook before: {err}");
+    }
+
+    /// (The child of `a_panic_while_masking_masks_the_whole_command_line`.)
+    #[test]
+    #[ignore]
+    fn child_a_panic_while_masking_says_none_of_its_words() {
+        if !crate::sys::is_child() {
+            return;
+        }
+        FAIL.with(|f| f.set(1));
+        assert_eq!(mask(&["curl".to_string(), "-ualice:s3cret".to_string()]), ["***", "***"]);
+        FAIL.with(|f| f.set(0));
+        assert!(std::panic::catch_unwind(|| panic!("an ordinary panic, said as ever")).is_err());
+    }
+
+    /// Part ENG-HIST5, the third review's finding 12: the command lines that
+    /// still went through whole, a line each (the near miss beside each in
+    /// `the_third_reviews_near_misses_stay`).
+    #[test]
+    fn the_third_reviews_shapes_are_masked() {
+        // curl's -u in a cluster of short flags, the next word or attached.
+        assert_eq!(m(&["curl", "-ku", "admin:pw", "https://localhost:9200"]), ["curl", "-ku", "admin:***", "https://localhost:9200"]);
+        assert_eq!(m(&["curl", "-sSu", "admin:pw", "https://x.io"]), ["curl", "-sSu", "admin:***", "https://x.io"]);
+        assert_eq!(m(&["curl", "-fsSLu", "admin:pw", "https://x.io"]), ["curl", "-fsSLu", "admin:***", "https://x.io"]);
+        assert_eq!(m(&["curl", "-kuadmin:pw", "https://x.io"]), ["curl", "-kuadmin:***", "https://x.io"]);
+        // Positional secrets: cargo login, gh secret set's body, a config's
+        // secret key (npm's, poetry's; http-basic's password).
+        assert_eq!(m(&["cargo", "login", "cio_abcdef123"]), ["cargo", "login", "***"]);
+        assert_eq!(m(&["cargo", "+nightly", "login", "--registry", "my-reg", "cio_x"]), ["cargo", "+nightly", "login", "--registry", "***", "***"]);
+        assert_eq!(m(&["gh", "secret", "set", "API_KEY", "--body", "s3cret"]), ["gh", "secret", "set", "API_KEY", "--body", "***"]);
+        assert_eq!(m(&["gh", "secret", "set", "API_KEY", "-b", "s3cret", "--body=s4cret", "-bs5cret"]), ["gh", "secret", "set", "API_KEY", "-b", "***", "--body=***", "-b***"]);
+        assert_eq!(m(&["npm", "config", "set", "_auth", "dXNlcjpwYXNz"]), ["npm", "config", "set", "_auth", "***"]);
+        assert_eq!(m(&["npm", "config", "set", "_password", "pw"]), ["npm", "config", "set", "_password", "***"]);
+        assert_eq!(m(&["npm", "set", "//registry.npmjs.org/:_authToken", "npm_x"]), ["npm", "set", "//registry.npmjs.org/:_authToken", "***"]);
+        assert_eq!(m(&["poetry", "config", "pypi-token.pypi", "pypi-AgEIcHlw"]), ["poetry", "config", "pypi-token.pypi", "***"]);
+        assert_eq!(m(&["poetry", "config", "http-basic.myrepo", "me", "pw"]), ["poetry", "config", "http-basic.myrepo", "me", "***"]);
+        // ssh-keygen's new and old passphrases.
+        assert_eq!(m(&["ssh-keygen", "-t", "ed25519", "-N", "pw", "-f", "k"]), ["ssh-keygen", "-t", "ed25519", "-N", "***", "-f", "k"]);
+        assert_eq!(m(&["ssh-keygen", "-p", "-P", "old", "-N", "new", "-f", "k"]), ["ssh-keygen", "-p", "-P", "***", "-N", "***", "-f", "k"]);
+        // Names whose last part is a bearer's or cookies, Secrets Manager's.
+        assert_eq!(m(&["curl", "--oauth2-bearer", "tok", "https://x.io"]), ["curl", "--oauth2-bearer", "***", "https://x.io"]);
+        assert_eq!(m(&["ffmpeg", "-cookies", "s=1; path=/", "-i", "https://x.io/v.m3u8"]), ["ffmpeg", "-cookies", "***", "-i", "https://x.io/v.m3u8"]);
+        assert_eq!(m(&["aws", "secretsmanager", "create-secret", "--name", "db", "--secret-string", "s3cret"]), ["aws", "secretsmanager", "create-secret", "--name", "db", "--secret-string", "***"]);
+        assert_eq!(m(&["aws", "secretsmanager", "put-secret-value", "--secret-binary", "fileb://k.bin"]), ["aws", "secretsmanager", "put-secret-value", "--secret-binary", "***"]);
+        // curl's certificate password, after its first `:`.
+        assert_eq!(m(&["curl", "--cert", "c.pem:pw", "https://x.io"]), ["curl", "--cert", "c.pem:***", "https://x.io"]);
+        assert_eq!(m(&["curl", "-E", "c.pem:pw", "--cert=d.pem:pw2", "-Ee.pem:pw3"]), ["curl", "-E", "c.pem:***", "--cert=d.pem:***", "-Ee.pem:***"]);
+        // A value in quotes, to its closing quote (libpq's, a script's).
+        assert_eq!(m(&["psql", "dbname=x password='s3 cret' host=db"]), ["psql", "dbname=x password='***' host=db"]);
+        assert_eq!(m(&["sh", "-c", "deploy --password=\"a b\" --token 'c d' ok"]), ["sh", "-c", "deploy --password=\"***\" --token '***' ok"]);
+        // A flag's value that is itself name=value.
+        assert_eq!(m(&["terraform", "apply", "-var=db_password=x", "-var", "db_password=y"]), ["terraform", "apply", "-var=db_password=***", "-var", "db_password=***"]);
+    }
+
+    /// Part ENG-HIST5: what stays beside each of the third review's shapes.
+    #[test]
+    fn the_third_reviews_near_misses_stay() {
+        for line in [
+            &["curl", "-sS", "-o", "out.txt", "https://x.io"][..],
+            &["curl", "-ku", "admin", "https://x.io"],
+            &["curl", "--cert", "c.pem", "--cert-type", "PEM", "--cookie-jar", "jar.txt", "https://x.io"],
+            &["curl", "https://x.io/?token_type=bearer"],
+            &["cargo", "build", "--release"],
+            &["cargo", "install", "login"],
+            &["gh", "secret", "list"],
+            &["gh", "pr", "create", "--body", "Fixes it"],
+            &["npm", "config", "set", "registry", "https://registry.npmjs.org/"],
+            &["poetry", "config", "virtualenvs.in-project", "true"],
+            &["ssh-keygen", "-t", "ed25519", "-C", "me@host", "-f", "k"],
+            &["aws", "secretsmanager", "get-secret-value", "--secret-id", "prod/db"],
+            &["terraform", "apply", "-var=region=eu-west-1"],
+            &["psql", "dbname='my db' host=db"],
+        ] {
+            assert_eq!(m(line), line, "{line:?}");
+        }
     }
 }

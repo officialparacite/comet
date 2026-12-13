@@ -62,6 +62,15 @@ No old shape is kept for anything (nothing of this has shipped); every new field
   | kubectl's literals, always | `--from-literal=password=s3cret`, `--from-literal user=app` | `--from-literal=password=***`, `user=***` |
   | mysql's family's and 7-Zip's attached `-pVALUE`; sshpass's `-p VALUE` too | `mysql -pS3cret db`, `7z a -ps3cret x.7z`, `sshpass -p pw ssh h` | `-p***`, `-p ***` |
   | Each of these inside a shell's script (`bash -c '…'`); a header there not in quotes up to the next blank | `curl -H "Authorization: Bearer a" https://u:p@x/?token=t`, `echo token: abc; ls` | each where it sits, `token: ***; ls` |
+  | curl's `-u` in a cluster of short flags, the next word or attached (part ENG-HIST5, the third review's finding 12) | `curl -ku admin:pw`, `-sSu`, `-fsSLu`, `-kuadmin:pw` | `-ku admin:***`, `-kuadmin:***` |
+  | cargo login's token: every word after `login` that isn't a flag | `cargo login cio_x`, `cargo +nightly login --registry r cio_x` | `login ***`, `--registry *** ***` |
+  | gh secret set's value | `gh secret set K --body s`, `-b s`, `--body=s`, `-bs` | `--body ***`, `-b ***`, `--body=***`, `-b***` |
+  | A config's value under a secret's key (any of its parts: npm's `_auth`, `_password`, `_authToken`, poetry's `pypi-token.*`), poetry's `http-basic.NAME USER PASSWORD`'s password | `npm config set _auth V`, `npm set //r/:_authToken V`, `poetry config pypi-token.pypi V`, `poetry config http-basic.r me pw` | `_auth ***`, `pypi-token.pypi ***`, `http-basic.r me ***` |
+  | ssh-keygen's new and old passphrases | `ssh-keygen -N pw`, `-P old` | `-N ***`, `-P ***` |
+  | A name ending in `bearer` or `cookies`; Secrets Manager's `--secret-string`, `--secret-binary` | `curl --oauth2-bearer T`, `ffmpeg -cookies "s=1"`, `aws secretsmanager create-secret --secret-string s` | `--oauth2-bearer ***`, `-cookies ***`, `--secret-string ***` |
+  | curl's certificate password, after its first `:` | `--cert c.pem:pw`, `-E c.pem:pw`, `--cert=c.pem:pw`, `-Ec.pem:pw` | `--cert c.pem:***` |
+  | A value in quotes, to its closing quote (libpq's conninfo, a script's flags) | `psql "dbname=x password='s3 cret'"`, `sh -c 'deploy --password="a b"'` | `password='***'`, `--password="***"` |
+  | A flag's value that is itself `name=value` | `terraform apply -var=db_password=x` | `-var=db_password=***` |
 
   A name is a secret's when its last part (cut at `-`, `_`, `.`, `:`, `/` and where a small letter meets a capital) is
   password, passwd, passphrase, pass, token, secret, apikey, signature, sig, credential(s), auth, pwd, cookie or
@@ -87,9 +96,21 @@ No old shape is kept for anything (nothing of this has shipped); every new field
   | A word that starts like a token but is short | `ghp_notes.txt`, `sk_live_x` |
   | A Java property of no secret's name; kubectl's `--from-file` | `-Dfile.encoding=UTF-8`, `--from-file=key=./k.pem` |
   | A yes or no (true, false, yes, no, on, off) after any name | `git -c log.showSignature=false`, `--use-token=true` |
+  | A `%` not followed by two hex digits (no escape: `%€`, `%a€`, `%+5`, `100%`), and what follows it | `curl "https://example.com/search?q=5%€"`, `git commit -m "price=50%€"` |
+  | curl's short flags with no `-u`, `-u` with a user alone; `--cert` with no password, `--cert-type`, `--cookie-jar` | `curl -sS -o out.txt`, `curl -ku admin`, `curl --cert c.pem --cert-type PEM --cookie-jar jar.txt` |
+  | cargo without `login`, `login` as a crate's name; gh's other `--body`s; a config's other keys | `cargo build`, `cargo install login`, `gh pr create --body "Fixes it"`, `npm config set registry https://…`, `poetry config virtualenvs.in-project true` |
+  | ssh-keygen's other flags; Secrets Manager's `--secret-id`; a flag's `name=value` of no secret's name; conninfo's other quoted values | `ssh-keygen -t ed25519 -C me@host`, `--secret-id prod/db`, `-var=region=eu-west-1`, `psql "dbname='my db'"` |
 
   Tests, one a line: secrets.rs's `each_shape_is_masked_and_says_what_was_there`, `the_second_reviews_shapes_are_masked`,
-  `near_misses_stay` and `the_second_reviews_near_misses_stay`.
+  `the_third_reviews_shapes_are_masked`, `near_misses_stay`, `the_second_reviews_near_misses_stay`,
+  `the_third_reviews_near_misses_stay` and `a_percent_before_a_character_of_several_bytes_is_no_escape_and_never_panics`.
+
+  Masking never ends serve (part ENG-HIST5, the third review's finding 1: `curl "…?q=5%€"` panicked serve's thread
+  while its `%` escapes were read, and serve ended): a `%` is an escape only before two ASCII hex digits, read as bytes,
+  and every masking entry point (pictures', `execs`' and History's command lines) runs guarded: a panic in it, whatever
+  its cause, masks the whole command line (every word `***`, its `argc` kept) and is never printed with its words (serve's
+  log says once a minute at most that masking failed). A property test runs 30,000 random command lines of any UTF-8
+  through every entry point (`masking_never_panics_on_any_utf8_through_any_entry_point`).
 - **Program:** a circle, as the Inspector shows it and pictures name it (`4702@1765112538100/kiro/bash/rg`; with Every
   run its own comet on, `…/rg@3907@1765112540100`). A circle stands for one or more runs. A run belongs to the circles
   it stood for in this record (usually one; an exec or a late fork line moves it, a run's circle joins its name's: a

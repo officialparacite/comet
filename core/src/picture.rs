@@ -66,13 +66,19 @@ pub fn exec_args(argv: &[String], values: bool) -> Vec<String> {
     if values {
         return short_args(argv);
     }
-    let hidden: Vec<String> = argv
-        .iter()
-        .take(ARGS)
-        .enumerate()
-        .map(|(i, a)| hide_values(a, i > 0 && is_script_flag(&argv[i - 1])))
-        .collect();
-    short_args(&crate::secrets::mask(&hidden))
+    // A panic anywhere in masking, whatever its cause, masks the whole
+    // command line and never reaches serve's thread (part ENG-HIST5, the
+    // third review's finding 1).
+    crate::secrets::caught(|| {
+        let hidden: Vec<String> = argv
+            .iter()
+            .take(ARGS)
+            .enumerate()
+            .map(|(i, a)| hide_values(a, i > 0 && is_script_flag(&argv[i - 1])))
+            .collect();
+        short_args(&crate::secrets::mask(&hidden))
+    })
+    .unwrap_or_else(|| crate::secrets::masked_whole(argv.len().min(ARGS)))
 }
 
 /// `-c`, or a cluster of short options ending in it (`-lc`, `-ec`): the word
@@ -90,6 +96,10 @@ fn is_script_flag(w: &str) -> bool {
 /// in any other word it runs to the word's end, since the shell that made the
 /// word took its quotes (`env 'PASSWORD=a b c' cmd`).
 pub fn hide_values(word: &str, script: bool) -> String {
+    #[cfg(test)]
+    if crate::secrets::FAIL.with(std::cell::Cell::get) == 2 {
+        panic!("a planted panic while hiding the values of {word:?}");
+    }
     let b = word.as_bytes();
     let mut out = String::with_capacity(word.len());
     let (mut i, mut copied) = (0, 0);

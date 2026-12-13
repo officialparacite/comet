@@ -76,7 +76,27 @@ pub fn stop() {
     STOP.store(true, Ordering::SeqCst);
 }
 
-/// Asks process `pid` to end (TERM): serve's own children, when it stops.
+/// (Tests) This test binary run again for test `name` alone (an ignored
+/// one, its output not captured), with COMET_IN_CHILD set: a test of what
+/// a process does to itself (its panic hook, its limit on open files) never
+/// changes the process the other tests run in (part ENG-HIST5, the third
+/// review's finding 14).
+#[cfg(test)]
+pub fn in_child(name: &str) -> std::process::Output {
+    std::process::Command::new(std::env::current_exe().expect("the test binary"))
+        .args(["--exact", name, "--ignored", "--nocapture", "--test-threads", "1"])
+        .env("COMET_IN_CHILD", "1")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .expect("the test binary runs")
+}
+
+/// (Tests) Whether this process is `in_child`'s child.
+#[cfg(test)]
+pub fn is_child() -> bool {
+    std::env::var_os("COMET_IN_CHILD").is_some()
+}
+
 /// The soft limit on files a process opens that serve raises itself to at
 /// most (part ENG-HIST4, the review's finding 4: launchd starts a job with
 /// 256; comet-core opens a few dozen at most, History one segment at a time
@@ -131,6 +151,7 @@ pub fn raise_open_files() -> Option<u64> {
     Some(cur)
 }
 
+/// Asks process `pid` to end (TERM): serve's own children, when it stops.
 pub fn terminate(pid: i32) {
     if pid > 0 {
         // SAFETY: sends TERM to a pid serve started itself.
