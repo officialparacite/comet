@@ -382,5 +382,17 @@
   "tree.js",
   "left = t === null || folder || !(t > LF.floor) ? 0 :",
   "left = t === null || folder || t < LF.floor ? 0 :"
+ ],
+ [
+  "RL-64 (ROWLIFE-2C2) Row life's changes kept with no cap",
+  "rowlife.js",
+  "  return out.slice(-STEPS_MOST);\n",
+  "  return out;\n"
+ ],
+ [
+  "RL-65 (ROWLIFE-2C2) Row life's changes kept however old",
+  "rowlife.js",
+  ".filter(x => x[0] >= c - STEPS_KEEP_MS);",
+  ";"
  ]
 ]

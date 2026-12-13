@@ -89,6 +89,10 @@ if (on("a")) for (const clock of [s(-30 * 86400), s(400 * 86400)]) withClock(clo
     assert.deepEqual([4.8, 5.2, 4].map(x => (RL.endOf(s(x), low) - T0) / 1000), [8, 8.2, 7.5], "lowered 3.5 to 3 s at 8 s: a 4.8 s row goes at the change, a 5.2 s one at 8.2 s, a 4 s one at its own death before it (7.5 s)");
     assert.equal(RL.endOf(s(4), { rowlife: 3, floor: low.floor }), s(4), "(with no change kept, one the floor holds dead: its touch)");
     withClock(s(10), () => assert.deepEqual(RL.stepsOf([[s(99), null, 3], "x", [s(5), 1, 0]], s(10)), [], "a change from the future (a clock set back) or a bad one: none"));
+    // (Kept: STEPS_MOST, none an hour older than the newest.)
+    let many; for (let i = 0; i < 300; i++) many = RL.stepsAt(many, s(i), null, 3);
+    assert.deepEqual([many.length, many[0][0]], [RL.STEPS_MOST, s(300 - RL.STEPS_MOST)], "the newest STEPS_MOST changes kept");
+    assert.deepEqual(RL.stepsAt([[s(0), null, 3]], s(3601), null, 3).map(x => x[0]), [s(3601)], "none an hour older than the newest");
   }
 });
 if (on("a")) pass("a: the floor (max(floor, C - L_old)), alive (after the floor, within Row life), a touch's end and the earliest live touch, as the rule reads, whatever the computer's clock says");

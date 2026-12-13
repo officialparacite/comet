@@ -28,9 +28,10 @@ export function floorAt(floor, at, lifeS) {
   return Number.isFinite(c) && c > f ? c : f;
 }
 // (Row life's changes: [[C, F, L], ...] oldest first, one a change: at C (epoch ms) from Row life L (s), the floor before
-// it F (epoch ms; null: none). STEPS_MOST kept at most, none more than STEPS_KEEP_MS before the newest change: past
-// History's longest keep (30 min) and the engine's ended processes nothing reads them.)
-export const STEPS_MOST = 64, STEPS_KEEP_MS = 3_600_000;
+// it F (epoch ms; null: none). STEPS_MOST kept at most (a sweep from 0.5 s to 10 s is 19 clicks, each a change: 256 is a
+// dozen sweeps; ~8 KB shared), none more than STEPS_KEEP_MS before the newest change: past History's longest keep
+// (30 min) and the engine's ended processes nothing reads them.)
+export const STEPS_MOST = 256, STEPS_KEEP_MS = 3_600_000;
 const NO_STEPS = Object.freeze([]);
 /** The changes in V a reader at NOW takes: well formed, oldest first, none from the future (later than NOW and the
  * computer's clock: a clock set back, as floorFor). */
