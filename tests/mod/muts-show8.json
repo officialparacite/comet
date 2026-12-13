@@ -78,7 +78,7 @@
   "    const P = alertPaths(p);"
  ],
  [
-  "SM8-13 (finding 6) a picture's alerts' files kept for the next picture",
+  "SM8-13 (finding 6) a picture's alerts' files kept for the next picture (must survive (equivalent since MOD-2C1's c3c3c91: alertsMoved lets the memo go whole at a new picture, so none of another picture is left to reuse))",
   "main.js",
   "    const P = c && c.p === p ? c.P : alertPaths(p);",
   "    const P = c ? c.P : alertPaths(p);"
