@@ -218,10 +218,15 @@ export class LiveCounts {
   lives(p, now) { const x = this.by.get(p); if (x === undefined) return false; for (let j = 0; j < 4; j++) if (x.end[j] > now) return true; return false; }
   take(pic, now, life, log = null) {
     if (!pic) return countsOf([0, 0, 0, 0, 0]);
-    const ok = log !== null && !log.dup && this.ix === log.ix && this.life === life && now >= this.now && (log.n === this.n + 1 || (log.n === this.n && pic === this.pic));
+    // ((LAYOUT-2C2) The picture the counts took last, fed to the index again (a relayout of the drawn picture after a staged
+    // one's visible stage fed the newer: a log number skipped, as a chip click's second turn does): its records are that
+    // picture's already, so only what ran out is taken (580c15a counted every entry afresh: ~20 ms of the click's turn in
+    // the PC's real app).)
+    const again = pic === this.pic;
+    const ok = log !== null && !log.dup && this.ix === log.ix && this.life === life && now >= this.now && (log.n === this.n + 1 || again);
     if (!ok) this.fresh(pic, now, life);
     else {
-      if (log.n !== this.n) {
+      if (log.n !== this.n && !again) {
         for (const p of log.gone) this.set(p, null, now);
         for (const t of log.changed) this.set(t.p, kindEnds(t.e, life, ENDS), now, t.e);
       }

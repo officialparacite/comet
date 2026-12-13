@@ -190,5 +190,23 @@
   "main.js",
   "    if (!was && !c.chain && !c.loop) { this.liveCounts = null; if (this.pic) { this.refresh({ top: true, map: true, insp: true, hint: true }, cx); this.relaySoon(cx); } return true; }",
   "    if (!was && !c.chain && !c.loop) { this.liveCounts = null; return true; }"
+ ],
+ [
+  "L2C2-1 the drawn picture fed again after a staged one is counted afresh (the again shortcut gone)",
+  "tabs.js",
+  "    const ok = log !== null && !log.dup && this.ix === log.ix && this.life === life && now >= this.now && (log.n === this.n + 1 || again);",
+  "    const ok = log !== null && !log.dup && this.ix === log.ix && this.life === life && now >= this.now && (log.n === this.n + 1 || (log.n === this.n && again));"
+ ],
+ [
+  "L2C2-2 the drawn picture fed again takes the log's changes too (made against the staged picture)",
+  "tabs.js",
+  "      if (log.n !== this.n && !again) {",
+  "      if (log.n !== this.n) {"
+ ],
+ [
+  "L2C2-3 any picture taken as the one counted last",
+  "tabs.js",
+  "    const again = pic === this.pic;",
+  "    const again = true;"
  ]
 ]

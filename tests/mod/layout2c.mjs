@@ -308,6 +308,76 @@ if (on(4)) {
   await S.closeCopy(w.root);
 }
 
+// ---- 5. (LAYOUT-2C2) a chip click's second turn between a staged picture's stages: the chips' counts not taken afresh ----
+// The click's second turn (main.js clickRestNow) lays out the drawn picture again with the new chips; its visible set feeds
+// that picture to the index again (treevis.js: a new log number), after a staged picture's "visible" stage fed the newer
+// one. The chips' counts (tabs.js LiveCounts, the read chip's hint words: how many of the reads are library reads) are
+// still the drawn picture's, so they take only what ran out (57b3d06 and 580c15a: a gap of two in the log's numbers, the
+// whole picture counted afresh, ~20 ms of showHint's 22 in the PC's real app). Each window between two stages, the read
+// chip under the pointer: no count afresh in the turn, the counts and the hint's library reads as a fresh count gives them
+// (tabs.js liveKindCounts), and again once the staged picture is committed.
+if (on(5)) {
+  const TB = await import(modFile("tabs")), LC = TB.LiveCounts.prototype, fresh0 = LC.fresh, set0 = LC.set;
+  let freshN = 0, setN = 0;
+  LC.fresh = function (...a) { freshN++; return fresh0.apply(this, a); };
+  LC.set = function (...a) { setN++; return set0.apply(this, a); };
+  const T0 = 1_796_731_700_000, HOME = "/Users/owner", F = `${HOME}/w/rift`;
+  const SPc = { id: "sp2c0000000000000000000000000000005", name: "rift", folder: F, home: HOME, tmp: "/private/var/folders/00/owner/T", always: false, open: true, agents: [], depth: 3, depth_all: 6 };
+  const procs = [0, 1, 2].map(i => ({ id: `p-${i}@1`, pid: 10 + i, name: "cargo", argv: ["cargo"], argc: 1, parent: null, running: true, started: T0, ended: null, count: 1, at: null, files: [] }));
+  // (Picture K at AT: 60 files in 6 folders, reads and writes, a third of the reads library reads; each picture after the
+  // first touches a few of them again and adds two.)
+  const picAt = (k, at) => {
+    const files = [];
+    for (let i = 0; i < 60 + 2 * k; i++) {
+      const did = i % 3 === 1 ? "write" : "read", t = i >= 60 || i % 7 === k % 7 ? at - 20 : at - 4000 - 90 * i;
+      files.push({ path: `src/m${i % 6}/f${i}.rs`, did, last: t, who: [[`p-${i % 3}@1`, did, 1, t]], ...(did === "read" && i % 3 === 0 ? { library: true } : {}) });
+    }
+    return { comet: 1, kind: "picture", seq: 8001 + k, at, run: 8, space: SPc, files, outside: [], procs, alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+  };
+  const SPACE = { ...riftSpace(), id: SPc.id, folder: F, name: "rift" };
+  const w = await world({ spaces: [SPACE], pics: [picAt(0, 1796731733998 - 100)], size: [1800, 1100] }), m = w.monitor(), H = globalThis.__cometHost;
+  await w.frame(); await w.frame(100);
+  assert(m.L?.mode === "tree" && m.liveCounts, "the picture laid out, its chips counted");
+  const fresh = () => TB.liveKindCounts(m.pic, m.L.now, m.L.rowlife * 1000);
+  const said = c => !c.lib ? !/library reads/.test(m.H?.text ?? "") : (m.H?.text ?? "").includes(` ${c.lib} of the reads are library reads`);
+  let k = 0, windows = 0, libs = 0;
+  for (const after of ["visible", "tree", "history", "files", "counts", "visible", "files"]) {
+    await w.moveTo(["top-kind:read"]);
+    assert.equal(m.topHover()?.el, "top-kind:read", "the pointer on the read chip");
+    const n = w.byId("top-kind:read");
+    w.bubble(n, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
+    w.bubble(n, "on_click", { click_count: 1, modifiers: {} });
+    assert(m.clickRest, `the click in two turns (${after})`);
+    // (The next picture staged: the picture before took STAGE_WORK_MS or more; the stub's clock 1 ms a step until the stage
+    // named has run.)
+    k++;
+    w.core.push(picAt(k, H.clock - 30));
+    for (let s = 0; s < 400 && !(m.stage && m.stage.pic?.seq === 8001 + k); s++) { m.workWas = 20; await S.settle(); await S.advance(1); await S.settle(); }
+    for (let s = 0; s < 400 && m.stage && m.stage.times.at(-1)?.[0] !== after; s++) { await S.settle(); await S.advance(1); await S.settle(); }
+    assert(m.stage?.times.at(-1)?.[0] === after && m.clickRest, `the staged picture's ${after} stage run, the click's second turn still waiting`);
+    freshN = 0; setN = 0;
+    S.call(w.root, "event", cx => m.clickRestNow(cx));
+    assert.equal(freshN, 0, `the second turn after the staged picture's ${after} stage counts nothing afresh (the drawn picture's counts kept: what ran out taken; 580c15a: ${freshN} afresh)`);
+    // (Before the staged picture's counts stage the counts are the drawn picture's already: no record set again. After it,
+    // the drawn picture's log (made against the staged one) takes them back.)
+    if (after !== "counts") assert.equal(setN, 0, `and sets no record again (the drawn picture's own: ${setN} set)`);
+    assert.deepEqual(m.counts(), fresh(), `the chips' counts after the ${after} stage: as a fresh count of the drawn picture`);
+    assert(said(m.counts()), `the read chip's hint words say the library reads a fresh count gives (${m.counts().lib}): ${m.H?.text}`);
+    if (m.counts().lib > 0) libs++;
+    for (let s = 0; s < 400 && m.stage; s++) { await S.settle(); await S.advance(1); await S.settle(); }
+    assert(!m.stage && m.pic.seq === 8001 + k, `the staged picture committed (${m.pic.seq})`);
+    w.draw();
+    assert.deepEqual(m.counts(), fresh(), `and the committed picture's counts as a fresh count (${after})`);
+    windows++;
+    await w.frame(300);
+  }
+  if (w.h.errors.length) throw w.h.errors[0];
+  assert(libs >= 3, `the hint's library reads looked at with some (${libs} of ${windows} windows)`);
+  pass(`5: a chip click's second turn in ${windows} windows of a staged picture (after its visible, tree, history, files and counts stages): nothing counted afresh in the turn, the chips' counts and the read chip's library reads as a fresh count, before and after the commit`);
+  LC.fresh = fresh0; LC.set = set0;
+  await S.closeCopy(w.root);
+}
+
 // ---- 2. show-engine's real scene ----------------------------------------------------------------------------------
 if (on(2)) {
   if (!existsSync(REAL)) console.log(`SKIP: 2 (${REAL} isn't here: COMET_SHOW_REAL names show-engine's scene-show.jsonl)`);
