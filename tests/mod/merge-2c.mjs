@@ -6,6 +6,8 @@
 //       slice a turn with the loop's marks true (no cut seen), its entries one copy for both views of the space (own()
 //       in every slice) and the series table holding no entry a slice let go (unshare());
 //    3. a loop gone stale between two slices (started again by loopCheck) lets its job go: no misfit after it.
+//    4. History's "and N more" counts a late process's files by their real times both ways the merged take makes its
+//       who index: no log (crash-fix's whoTimes) and the visible set's log (show-mod's whoSee).
 //   node tests/mod/merge-2c.mjs        (M2C_ONLY=n: one section)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -145,6 +147,29 @@ if (on(3)) {
   assert(B.job === null && jobs[0].done && jobs[0].out === null, "the old loop's job let go (its run answers null)");
   noErrors(w);
   pass(`3: a loop started again in the middle of a sliced apply: the old one stands down at its next slice and lets its job go, the Book's next picture asked whole, so the new loop's answers are no misfit (${JSON.stringify(m.changesN)})`);
+}
+
+// ---- 4. History's "and N more" for a late process, both ways the merged take makes its who index ----------------------
+if (on(4)) {
+  // (show4 4b's case: a process whose 20 files came 25 s late counts as it would on time. With no log the take makes its
+  // index for itself (crash-fix's whoTimes, a background space's take); with the visible set's log the view keeps one
+  // (whoIndex: on a first take made from every entry by show-mod's whoSee). show4 4b takes no log, so on the merged mod it
+  // checks whoTimes alone, and SM4-28 (whoSee's arrival times) survived it.)
+  const E = T0 + 100_000, d = 25_000, life = 10, own = [], late = [];
+  for (let i = 0; i < 20; i++) { const t = E - 30_000 + i * 1500, p = `src/f${i}.rs`; own.push([p, 1, t]); late.push({ path: p, did: "read", last: t + d, real: t, score: 1, who: [["r@1", "read", 1, t + d]] }); }
+  const pr = proc("r@1", "rg", { running: false, started: E - 31_000, ended: E, at: own[19][0], files: own });
+  const plain = late.map(f => ({ path: f.path, did: "read", last: f.real, score: 1, who: [["r@1", "read", 1, f.real]] }));
+  const words = (list, log) => {
+    const H2 = new HM.History(), now = E + 100;
+    H2.take(RIFT, picture(1, now, [pr], list), now, { keep: 300, life, alive: () => false, ...(log ? { log: { ix: 1, n: 1, dup: false, changed: [], gone: [] } } : {}) });
+    const h = H2.proc("r@1", [RIFT]);
+    return [h.files.length, h.more ?? 0, HM.procWords(h, now, life)];
+  };
+  for (const log of [false, true]) {
+    const [n0, m0, w0] = words(plain, log), [n1, m1, w1] = words(late, log);
+    assert.deepEqual([n1, m1], [n0, m0], `${log ? "with the visible set's log (whoIndex, whoSee)" : "no log (whoTimes)"}: late, ${n1} files and ${m1} more; on time ${n0} and ${m0}: ${w1} | ${w0}`);
+  }
+  pass("4: History's \"and N more\" counts a late process's files by their real times both ways the merged take makes its who index: no log (crash-fix's whoTimes) and the visible set's log (show-mod's whoSee)");
 }
 
 console.log(`merge-2c: ${passed} passed`);
