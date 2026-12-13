@@ -208,5 +208,35 @@
   "tabs.js",
   "    const again = pic === this.pic;",
   "    const again = true;"
+ ],
+ [
+  "L2C2-10 a quick layout never takes the index a lens's layout kept",
+  "tree.js",
+  "  const KI = B?.ix ? { ix: B.ix, nodes: B.nodes } : LENSIX.on && B?.ix0 && !B.ix0.nodes.busy ? B.ix0 : null;",
+  "  const KI = B?.ix ? { ix: B.ix, nodes: B.nodes } : null;"
+ ],
+ [
+  "L2C2-11 a kept index a cut-off layout left busy is taken",
+  "tree.js",
+  "  const KI = B?.ix ? { ix: B.ix, nodes: B.nodes } : LENSIX.on && B?.ix0 && !B.ix0.nodes.busy ? B.ix0 : null;",
+  "  const KI = B?.ix ? { ix: B.ix, nodes: B.nodes } : LENSIX.on && B?.ix0 ? B.ix0 : null;"
+ ],
+ [
+  "L2C2-12 a kept index of another Row life is taken",
+  "tree.js",
+  "  const IX = quick && samePlaces && KI && KI.ix.life === life && KI.ix.nodes === KI.nodes && KI.nodes.size < NODES_MAX ? KI.ix : null;",
+  "  const IX = quick && samePlaces && KI && KI.ix.nodes === KI.nodes && KI.nodes.size < NODES_MAX ? KI.ix : null;"
+ ],
+ [
+  "L2C2-13 a whole-path layout keeps no index",
+  "tree.js",
+  "    ix0: ix === null && LENSIX.on && samePlaces && KI !== null ? KI : null,",
+  "    ix0: null,"
+ ],
+ [
+  "L2C2-14 a whole-path layout lays its tree out in the kept index's nodes",
+  "tree.js",
+  "  const nodes = IX ? KI.nodes : !quick && samePlaces && !B.ix && B.nodes.size < NODES_MAX ? B.nodes : new Map(), gen = ++GEN_N;",
+  "  const nodes = IX ? KI.nodes : !quick && samePlaces && KI ? KI.nodes : !quick && samePlaces && !B.ix && B.nodes.size < NODES_MAX ? B.nodes : new Map(), gen = ++GEN_N;"
  ]
 ]

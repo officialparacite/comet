@@ -69,6 +69,10 @@ export const SWEEP = { on: true, n: 0 };
 // ((LAYOUT-2C) TEST-ONLY switch, on in the app: a death's layout from the layout before's rows (treeLayout's deathsAlone); n
 // counts them. layout.mjs lays scenes out with it off and on and compares every layout's rows.)
 export const DEATHS = { on: true, n: 0, rows: 0, why: {} };
+// ((LAYOUT-2C2) TEST-ONLY switch, on in the app: a layout that takes the whole path (a chip's lens, a search, held rows, the
+// whole space) keeps the quick index of the layout before it (L.ix0) for the next quick one; resumed counts the quick
+// layouts that took such a kept index. layout2c.mjs lays lens scenes out with it off and on and compares every layout.)
+export const LENSIX = { on: true, resumed: 0 };
 const NO_MEM = Object.freeze([]);
 // ((LAYOUT-2C) TEST-ONLY counts: the rows a staged layout copied from the drawn one (own), the clocks it kept for the commit.)
 export const COW = { copied: 0, settled: 0 };
@@ -267,13 +271,21 @@ export function treeLayout(pic, o = {}) {
   // deltas up its folders; the folders' plans and busy folds kept while nothing below them changed (fresh). Else (and
   // the first time of a space and places) the entries are taken whole, as below.)
   const quick = !lit && held.size === 0 && !whole;
-  const IX = quick && samePlaces && B.ix?.life === life && B.ix.nodes === B.nodes && B.nodes.size < NODES_MAX ? B.ix : null;
+  // ((LAYOUT-2C2) The quick index to go on from: the layout before's own, or the one a whole-path layout before kept for
+  // the next quick layout (B.ix0: a chip's lens on, then off). Each layout of the whole path made it a node tree from
+  // scratch and dropped the index, so the next quick layout made the index again over every entry and every place (a chip
+  // click's turn back to no lens: ~150 ms in the PC's real app, of a second turn of 190). A kept index is as the last quick
+  // layout left it: the change log goes on from it (the same picture again: nothing to look at but what ran out), else
+  // every entry is looked at against its records, as for any log it can't follow.)
+  const KI = B?.ix ? { ix: B.ix, nodes: B.nodes } : LENSIX.on && B?.ix0 && !B.ix0.nodes.busy ? B.ix0 : null;
+  const IX = quick && samePlaces && KI && KI.ix.life === life && KI.ix.nodes === KI.nodes && KI.nodes.size < NODES_MAX ? KI.ix : null;
+  if (IX && !B.ix) LENSIX.resumed++;
   // ---- the node tree (absolute places): `/`'s, and each standing space's own (its folder its root). (Its nodes are kept
   // from layout to layout of one space with the same places (L.nodes, by place, each knowing its folder up0): taken
   // whole, each layout stamps the ones it uses (gen), their kids and entries made again; the rest wait, unused.)
   // ((CRASH4, the CRASH3 review's issues 3 and 4) The whole path never takes a map a quick index owns (B.ix): it resets
   // every node it stamps and sweeps the rest, and a quick layout later made from the same layout before went on from it.)
-  const nodes = IX ? B.nodes : !quick && samePlaces && !B.ix && B.nodes.size < NODES_MAX ? B.nodes : new Map(), gen = ++GEN_N;
+  const nodes = IX ? KI.nodes : !quick && samePlaces && !B.ix && B.nodes.size < NODES_MAX ? B.nodes : new Map(), gen = ++GEN_N;
   // ((CRASH4) Busy from the first change of what's carried (the node tree, the index, the places, rowOf) until this layout
   // is whole (its end, below): a layout that finds it still busy was cut off or threw, and takes nothing carried.)
   nodes.busy = true;
@@ -1345,6 +1357,9 @@ export function treeLayout(pic, o = {}) {
     w: px + PILLAR_W, h: H0, cards: [], fields: [], boxes: [], oboxes: [], circles: [], trails: [], order: rowsL,
     more: [], frame: null, band: null, strip: null, tied: false, byTouch: [], auto: new Set(), seq: pic?.seq, at: pic?.at, missing: false,
     where, tries: T, fade: o.fade, now, group, how, kept: mem, busyKeys, spaceId, rowlife: life / 1000, foldto, places: PL, nodes, gen, absOf: ABS, ix,
+    // ((LAYOUT-2C2) A whole-path layout's kept quick index (the layout before's, or the one it kept), for the next quick
+    // layout of the same places: untouched here (its own node tree is another map).)
+    ix0: ix === null && LENSIX.on && samePlaces && KI !== null ? KI : null,
     // ((SPEED-3) Its rowOf's state (lid: one per layout) and what changed in it from the layout before's (rowLog: from that
     // state, the paths, the Map they're in), for files.js deltaRows.)
     lid: ++LAYOUT_N, rowLog: rlog === null ? null : { from: B.lid, paths: rlog, map: rowOf },

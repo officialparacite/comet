@@ -378,6 +378,88 @@ if (on(5)) {
   await S.closeCopy(w.root);
 }
 
+// ---- 6. (LAYOUT-2C2) a chip's lens on and off: the quick index kept through the lens's layouts -----------------------
+// The made-up build with chips turned on and off as a click does (the same picture laid out again through a lens 50 ms on,
+// then without it 50 ms after), and stretches of pictures and deaths with a lens on: two worlds, one with tree.js LENSIX
+// off (every layout of the whole path drops the quick index, as 580c15a), each layout compared field by field. With it on
+// the layout back to no lens goes on from the index the last quick layout left (the same index object; 580c15a: one made
+// again over every entry and place).
+if (on(6)) {
+  const LN = await import(modFile("lens"));
+  assert(TR.LENSIX, "tree.js keeps the quick index through a lens's layouts (LENSIX: 580c15a has none)");
+  const base = madeUp(), steps = [], cyc = [["read"], ["write"], ["new"], ["read", "write"], ["alert"], ["gone"]];
+  let c = 0, stretch = 0;
+  base.forEach((st, i) => {
+    // (A stretch of pictures and deaths with a lens on: from step 300 to 420.)
+    const lensOn = i >= 300 && i < 420 ? cyc[stretch % cyc.length] : null;
+    if (i === 300) stretch++;
+    steps.push({ ...st, kinds: lensOn });
+    if (!lensOn && !st.death && i % 3 === 0) {
+      const k = cyc[c++ % cyc.length];
+      steps.push({ pic: st.pic, now: st.now + 50, kinds: k, click: "on", what: `${st.what}: ${k} on` });
+      steps.push({ pic: st.pic, now: st.now + 100, click: "off", what: `${st.what}: ${k} off` });
+    }
+  });
+  // (A folded row's paths (members) in the order its kept list has them: an index kept through the lens patches its lists
+  // as before, one made again lists them afresh. Every reader of a folder's members sorts them or takes them as a set (the
+  // pocket by touch, the files Inspector by its total order, the pointing as sets, the row's end as their latest), so
+  // they're compared as sets there; a file row's members (its own paths: the hint's words read the first) exactly.)
+  // (And the paths whose row changed (rowLog) as a set: files.js deltaRows looks at each once, in any order.)
+  const sigOf = L => { const s = layoutSig({ ...L, rowLog: L.rowLog ? { ...L.rowLog, paths: [...L.rowLog.paths].sort() } : L.rowLog }); s.rows = L.rows.map((r, i) => r.kind === "file" ? s.rows[i] : rowSig({ ...r, members: [...(r.members ?? [])].sort() })); return s; };
+  const W = [false, true].map(keep => ({ keep, H: new VW.Health(), B: null, pics: new Map(), ix: null }));
+  let k = 0, resumedSame = 0, offs = 0, most = 0;
+  const r0 = TR.LENSIX.resumed;
+  for (const st of steps) {
+    const sigs = [];
+    for (const w of W) {
+      let p = w.pics.get(st.pic);
+      if (!p) { p = JSON.parse(JSON.stringify(st.pic)); w.pics.clear(); w.pics.set(st.pic, p); }
+      if (st.pre) st.pre(p);
+      const lens = st.kinds ? LN.lensOf(st.kinds, LN.alertPathsOf(p)) : null;
+      const V = TV.treeVisible(p, { now: st.now, lens, count: null, whole: false, health: w.H, point: null });
+      TR.LENSIX.on = w.keep;
+      w.B = TR.treeLayout(p, { before: w.B, now: st.now, visible: V, log: TV.logOf(p), busyOpen: true, rowlife: 10, foldto: 1, ...st.o });
+      if (!lens && w.B.ix && st.click !== "off") w.ix = w.B.ix;
+      // (Back to no lens after a click's lens on the same picture: the index the last quick layout left, kept.)
+      if (w.keep && st.click === "off") { offs++; if (w.B.ix && w.B.ix === w.ix) resumedSame++; }
+      sigs.push(sigOf(w.B));
+    }
+    TR.LENSIX.on = true;
+    const d = differs(sigs[0], sigs[1]);
+    if (d) assert.fail(`step ${k} (${st.what ?? ""}, ${W[0].B.rows.length} rows): the layouts differ with the index kept through the lens and not: ${d}`);
+    most = Math.max(most, W[1].B.rows.length);
+    k++;
+  }
+  pass(`6: the made-up build with chips on and off (${offs} clicks' lens on and off, a stretch of ${120} layouts under lenses), ${k} layouts up to ${most} rows: every layout the same with the quick index kept through the lens's layouts and not`);
+  assert(resumedSame === offs && offs >= 15, `each layout back to no lens after a click went on from the index the last quick layout left (${resumedSame} of ${offs}; 580c15a: a new index each time)`);
+  assert(TR.LENSIX.resumed - r0 >= offs, `the kept index taken (${TR.LENSIX.resumed - r0})`);
+  pass(`6: ${resumedSame} of ${offs} layouts back to no lens went on from the kept index`);
+  // (6b: what must not be taken: an index kept from another Row life (it's set with the lens on), and one whose node tree a
+  // cut-off layout left busy (CRASH4's mark). Both worlds lay those out afresh and the same.)
+  const pic = base.find(s => !s.death && s.what === "picture 30")?.pic ?? base[0].pic, at = pic.at;
+  const r1 = TR.LENSIX.resumed;
+  for (const [what, o, cut] of [["Row life 5 s after the lens", { rowlife: 5 }, false], ["a cut-off index", {}, true]]) {
+    const sigs = [];
+    for (const w of W) {
+      TR.LENSIX.on = w.keep;
+      const p = JSON.parse(JSON.stringify(pic));
+      const lay = (now, lens, oo = {}) => { const V = TV.treeVisible(p, { now, lens, count: null, whole: false, health: w.H, point: null }); return (w.B = TR.treeLayout(p, { before: w.B, now, visible: V, log: TV.logOf(p), busyOpen: true, rowlife: 10, foldto: 1, ...oo })); };
+      lay(at, null);
+      const ix = w.B.ix;
+      lay(at + 50, LN.lensOf(["read"], LN.alertPathsOf(p)));
+      if (cut && w.B.ix0) w.B.ix0.nodes.busy = true;
+      lay(at + 100, null, o);
+      if (w.keep) assert(w.B.ix && w.B.ix !== ix, `${what}: the layout back to no lens makes its index again`);
+      sigs.push(sigOf(w.B));
+    }
+    TR.LENSIX.on = true;
+    const d = differs(sigs[0], sigs[1]);
+    if (d) assert.fail(`6b ${what}: the layouts differ with the index kept through the lens and not: ${d}`);
+  }
+  assert.equal(TR.LENSIX.resumed, r1, "neither kept index taken");
+  pass("6b: an index kept from another Row life, and one a cut-off layout left busy, not taken: the layout back to no lens the same as one made afresh");
+}
+
 // ---- 2. show-engine's real scene ----------------------------------------------------------------------------------
 if (on(2)) {
   if (!existsSync(REAL)) console.log(`SKIP: 2 (${REAL} isn't here: COMET_SHOW_REAL names show-engine's scene-show.jsonl)`);
