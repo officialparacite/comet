@@ -54,7 +54,7 @@ const LOGIN_P: [&str; 8] = ["docker", "podman", "nerdctl", "buildah", "skopeo", 
 /// jarsigner's store and key passwords, mongosh's `-p`, doctl's `-t` (its
 /// token), openssl's `-k` and its `-pass`, `-passin` and `-passout` (part
 /// ENG-HIST6, the fourth review's finding 5).
-const PASSWORD_FLAGS: [(&str, &[&str]); 12] = [
+const PASSWORD_FLAGS: [(&str, &[&str]); 13] = [
     ("twine", &["-p"]),
     ("redis-cli", &["-a"]),
     ("zip", &["-P"]),
@@ -66,7 +66,10 @@ const PASSWORD_FLAGS: [(&str, &[&str]); 12] = [
     ("mongosh", &["-p"]),
     ("mongo", &["-p"]),
     ("doctl", &["-t"]),
-    ("openssl", &["-k", "-pass", "-passin", "-passout"]),
+    ("openssl", &["-k", "-pass", "-passin", "-passout", "-hmac", "-K", "-macopt"]),
+    // (curl's TLS-SRP passwords, openssl's HMAC key, raw key and a MAC's
+    // key: the fifth review's finding 6.)
+    ("curl", &["--tlspassword", "--proxy-tlspassword"]),
 ];
 
 /// A program's password flags that depend on its subcommand: macOS's
@@ -80,7 +83,8 @@ fn sub_flags(prog: &str, argv: &[String]) -> &'static [&'static str] {
     let has = |w: &str| argv.iter().skip(1).any(|a| a == w);
     match prog {
         "security" => match argv.iter().skip(1).find(|a| !a.starts_with('-')).map(String::as_str) {
-            Some("add-generic-password" | "add-internet-password") => &["-w"],
+            // (`-X`: the password in hex, the fifth review's finding 6.)
+            Some("add-generic-password" | "add-internet-password") => &["-w", "-X"],
             Some("unlock-keychain" | "create-keychain") => &["-p"],
             Some("set-keychain-password") => &["-o", "-p"],
             Some("import" | "export") => &["-P"],
@@ -471,6 +475,7 @@ fn rules(argv: &[String]) -> Vec<String> {
                     Want::Literal => out.push(literal_masked(w)),
                     Want::HttpAuth => out.push(httpie_auth(w)),
                     Want::OpensslPass => out.push(openssl_pass(w)),
+                    Want::MacOpt => out.push(macopt_masked(w)),
                     _ => out.push(MASK.to_string()),
                 }
                 continue;
@@ -478,6 +483,11 @@ fn rules(argv: &[String]) -> Vec<String> {
         }
         if i == 0 {
             out.push(word_masked(w));
+            continue;
+        }
+        // RAR's `-hpVALUE` (names encrypted too: the fifth review's finding 6).
+        if matches!(prog.as_str(), "rar" | "unrar") && w.starts_with("-hp") && w.len() > 3 {
+            out.push(format!("-hp{MASK}"));
             continue;
         }
         // mysql's -pVALUE (and sshpass's -pVALUE and -p VALUE, 7-Zip's).
@@ -502,6 +512,7 @@ fn rules(argv: &[String]) -> Vec<String> {
         // `-storepasswd` is a command).
         if let Some(f) = own_flags.iter().chain(login_flags).chain(sub).find(|f| w == **f || (attaches && f.len() == 2 && w.len() > 2 && w.starts_with(**f) && !w.starts_with("--"))) {
             let openssl = prog == "openssl" && f.starts_with("-pass");
+            let macopt = prog == "openssl" && *f == "-macopt";
             // az's `-p`: a password, or a service principal's certificate,
             // a file that's plainly one kept (the fifth review's finding 4).
             let az = prog == "az";
@@ -510,6 +521,8 @@ fn rules(argv: &[String]) -> Vec<String> {
                     out.push(w.clone());
                     want = Some(if openssl {
                         Want::OpensslPass
+                    } else if macopt {
+                        Want::MacOpt
                     } else if az {
                         Want::Flag(Secret::NamedKey)
                     } else {
@@ -544,6 +557,16 @@ fn rules(argv: &[String]) -> Vec<String> {
             if let Some(v) = w.strip_prefix("--auth=").or_else(|| w.strip_prefix("-a").filter(|v| !v.is_empty() && !w.starts_with("--"))) {
                 let name = &w[..w.len() - v.len()];
                 out.push(format!("{name}{}", httpie_auth(v)));
+                continue;
+            }
+            if let Some(p) = httpie_cluster(w) {
+                match p + 1 == w.len() {
+                    true => {
+                        out.push(w.clone());
+                        want = Some(Want::HttpAuth);
+                    }
+                    false => out.push(format!("{}{}", &w[..=p], httpie_auth(&w[p + 1..]))),
+                }
                 continue;
             }
         }
@@ -705,6 +728,8 @@ enum Want {
     HttpAuth,
     /// openssl's `-pass`, `-passin`, `-passout`: `pass:VALUE`'s value.
     OpensslPass,
+    /// openssl's `-macopt`: `key:VALUE`'s and `hexkey:VALUE`'s value.
+    MacOpt,
 }
 
 /// HTTPie's `user:password`: the password masked; with no `:`, a token or
@@ -727,6 +752,30 @@ fn openssl_pass(v: &str) -> String {
     } else {
         MASK.to_string()
     }
+}
+
+/// openssl's `-macopt OPT:VALUE`: a key's value masked (`key:`, `hexkey:`),
+/// another option's kept (`digest:SHA256`).
+fn macopt_masked(v: &str) -> String {
+    match v.split_once(':') {
+        Some((k @ ("key" | "hexkey"), _)) => format!("{k}:{MASK}"),
+        _ => word_masked(v),
+    }
+}
+
+/// HTTPie's and xh's short switches, which take no value: a cluster of them
+/// ending in `a` (`-Fa user:pw`, `-vFauser:pw`) is `-a`'s (the fifth
+/// review's finding 6).
+const HTTPIE_SWITCHES: &[u8] = b"vhbmFIdcSqjfx46";
+
+/// Where `-a` sits in a cluster of HTTPie's switches (`-Fa`, `-vFa…`).
+fn httpie_cluster(w: &str) -> Option<usize> {
+    let b = w.as_bytes();
+    if b.len() < 3 || b[0] != b'-' || b[1] == b'-' {
+        return None;
+    }
+    let p = b[1..].iter().position(|c| !HTTPIE_SWITCHES.contains(c))? + 1;
+    (p >= 2 && b[p] == b'a').then_some(p)
 }
 
 /// curl's `user:password`: the password masked; `user:` alone (an API key
@@ -1971,6 +2020,15 @@ mod tests {
             &["mysql", "--skip-password", "mydb"],
             &["wget", "--keep-session-cookies", "https://x.io/file.zip"],
             &["npm", "install", "--always-auth", "left-pad"],
+            // Beside finding 6's: add-internet-password's port, RAR's -hp
+            // alone (it asks), HTTPie's other clusters, openssl's other MAC
+            // options and its hex output.
+            &["security", "add-internet-password", "-a", "me", "-s", "x.io", "-P", "443"],
+            &["rar", "a", "-hp", "a.rar", "dir"],
+            &["http", "-Fv", "x.io"],
+            &["http", "-A", "bearer", "x.io"],
+            &["openssl", "dgst", "-sha256", "-mac", "HMAC", "-macopt", "digest:SHA256", "f"],
+            &["openssl", "rand", "-hex", "16"],
         ] {
             assert_eq!(m(line), line, "{line:?}");
         }
@@ -1986,6 +2044,18 @@ mod tests {
         assert_eq!(m(&["az", "acr", "login", "-n", "reg", "-u", "me", "-ps3cret"]), ["az", "acr", "login", "-n", "reg", "-u", "me", "-p***"]);
         assert_eq!(m(&["unrar", "x", "-ps3cret", "a.rar"]), ["unrar", "x", "-p***", "a.rar"]);
         assert_eq!(m(&["poetry", "-v", "publish", "-u", "__token__", "-p", "pypi-AgEIcHlw"]), ["poetry", "-v", "publish", "-u", "__token__", "-p", "***"]);
+        // Leaks beside the new rules (finding 6): security's -X (hex),
+        // RAR's -hp, HTTPie's -a at a cluster's end, curl's TLS password,
+        // openssl's HMAC key, raw key and MAC key.
+        assert_eq!(m(&["security", "add-generic-password", "-a", "me", "-s", "svc", "-X", "73336372657421"]), ["security", "add-generic-password", "-a", "me", "-s", "svc", "-X", "***"]);
+        assert_eq!(m(&["rar", "a", "-hps3cret", "a.rar", "dir"]), ["rar", "a", "-hp***", "a.rar", "dir"]);
+        assert_eq!(m(&["https", "-Fa", "user:s3cret", "x.io"]), ["https", "-Fa", "user:***", "x.io"]);
+        assert_eq!(m(&["http", "-vFauser:s3cret", "x.io"]), ["http", "-vFauser:***", "x.io"]);
+        assert_eq!(m(&["xh", "-Fa", "TOKEN123", "x.io"]), ["xh", "-Fa", "***", "x.io"]);
+        assert_eq!(m(&["curl", "-ksSL", "--tlspassword", "s3cret", "--proxy-tlspassword", "p2", "https://x.io"]), ["curl", "-ksSL", "--tlspassword", "***", "--proxy-tlspassword", "***", "https://x.io"]);
+        assert_eq!(m(&["openssl", "dgst", "-sha256", "-hmac", "s3cret", "file"]), ["openssl", "dgst", "-sha256", "-hmac", "***", "file"]);
+        assert_eq!(m(&["openssl", "enc", "-aes-256-cbc", "-K", "00112233445566778899aabbccddeeff", "-iv", "0102", "-in", "f"]), ["openssl", "enc", "-aes-256-cbc", "-K", "***", "-iv", "0102", "-in", "f"]);
+        assert_eq!(m(&["openssl", "dgst", "-mac", "HMAC", "-macopt", "hexkey:00112233", "-macopt", "key:s3cret", "f"]), ["openssl", "dgst", "-mac", "HMAC", "-macopt", "hexkey:***", "-macopt", "key:***", "f"]);
     }
 
     /// Part ENG-HIST6, the fourth review's findings 1 and 2 (and its question
