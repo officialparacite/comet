@@ -11,17 +11,25 @@ No old shape is kept for anything (nothing of this has shipped); every new field
 - **Touch:** what the record counts as one (DESIGN §3, space.rs `Watched::touch`): a program's acts on one file within
   a second are one touch, the most done in it (a read written within its second is a write; with exact changes on, an
   opening to write is a read until its close says it changed, then a write). A rename onto a file and a link are
-  touches of the new name, a delete is a touch of the deleted file (kind `gone`). What the record never takes is never
+  touches of the new name, a delete is a touch of the deleted file (kind `gone`). A rename's touch is the new name's
+  own even when the record folds it into the history the rename moved there (a file written as `.x.tmp` and renamed
+  onto `x` keeps its write where it happened, and `x` gets the rename's); a file made and deleted within one second is
+  one touch, `gone`, that made the file (`did` new, as its box says). A save through a backup (the editor renames `a`
+  to `a~`, makes `a` again and deletes `a~` within the second) is a write of `a`: the backup gets no touch of its own
+  while Backup files in saves is off, and its two (made, deleted: one touch) while it's on. What the record never takes is never
   stored either: other accounts' events (unless Settings › Show › Other accounts' programs is on), library reads while
   Library reads is off (`hidden_reads` counts those, as now), a save's backup while Backup files in saves is off (the
   save is the file's touch, `held.backups` counts it). So a History answer and the pictures always agree on what was a
   touch.
 - **Kind:** `read`, `write`, `new` (made at a path with no box), `gone` (deleted), as a picture's `places` say them.
 - **Run:** one process, from its exec to its exit: its key `PID@START_MS` (as a family root's circle id spells it),
-  pid, name (the newest, an exec renames it), command line (cut and hidden as pictures cut and hide it), start, end.
+  pid, name (the newest, an exec renames it), command line (cut as pictures cut it; `NAME=value` values always hidden,
+  Show › values or not, since a run can go to disk), start, end.
 - **Program:** a circle, as the Inspector shows it and pictures name it (`4702@1765112538100/kiro/bash/rg`; with Every
   run its own comet on, `…/rg@3907@1765112540100`). A circle stands for one or more runs. A run belongs to the circles
-  it stood for in this record (usually one; an exec or a late fork line moves it, a run's circle joins its name's).
+  it stood for in this record (usually one; an exec or a late fork line moves it, a run's circle joins its name's: a
+  run's own circle is among its name's, so `…/rg` names `…/rg@3907@1765112540100` too, and `…/bash` with its kids
+  names `…/bash@11@12/rg@13@14`; a run's own circle names that run alone).
 - **Kids:** the programs a program started: the runs whose circle lies under the program's circle (its id followed by
   `/`), at any depth. Kiro's kids are its commands and theirs; cargo's are its rustc runs and build scripts.
 - **The History length:** `history_s` in settings.json: 0 (History off) or 10 to 1800 seconds, 300 by default (the
@@ -41,8 +49,9 @@ view.
   answer, leaves memory at the next upkeep (once a second), and a file on disk goes once its newest touch is past the
   length (each file spans at most 10 s, so nothing stays on disk more than 11 s past the length). With History off
   the store keeps only the last 10 s (the live focus needs them: §4) and History asks answer nothing.
-- **Memory and disk:** in memory up to 1,048,576 touches a space (16 MiB); past that, the oldest touches go to disk
-  as a segment file of at most 65,536 touches or 10 s (1 MiB), written once, in `~/.local/state/comet/history/`
+- **Memory and disk:** in memory up to 1,048,576 touches a space, and 16 MiB with the paths and runs they name (each
+  path once: its letters and about 72 bytes; each run about 200 bytes with its command line); past either, the oldest
+  touches go to disk as a segment file of at most 65,536 touches or 10 s (1 MiB with its paths), written once, in `~/.local/state/comet/history/`
   (the state folder's, made mode 700; each file `h-HASH-N.seg`, mode 600, made new: never through a link). The bound:
   at the owner's measured rates (§7, filled in with the build) a normally busy space keeps all 30 minutes in memory;
   only a long build-farm-like burst spills, and comet-core's memory then grows by at most 16 MiB a space. A segment
@@ -64,8 +73,8 @@ view.
 
 All answer one JSON line, `{"comet":1,"kind":"history","ask":ASK,...}`, from serve (without serve: `no_engine`; a
 space Herdr doesn't have: `no_space`; a space with no record now, not open nor watched all the time: the answer with
-empty lists and `"watched":false`, else `"watched":true`; a bad combination: `bad_args`). Times are
-ms since 1970, a path is spelled as pictures spell it (in the space: relative; outside: `~/…`, `$TMPDIR/…` or whole;
+empty lists and `"watched":false`, else `"watched":true`; a bad combination: `bad_args`, with what's wrong). Times are
+ms since 1970 (`--to` takes its whole millisecond), a path is spelled as pictures spell it (in the space: relative; outside: `~/…`, `$TMPDIR/…` or whole;
 Whole Mac: from `/` without the first `/`), and given back the same way. Every answer carries:
 - `space` (its id), `at` (when it was answered), `keep_s` (the History length), `from` and `to` (the time range it
   covers: `--from`/`--to` given, else the whole length: `from` is `at - keep_s`, or the last clear if later);
@@ -106,15 +115,17 @@ Socket: `{"op":"history","space":ID,"file":PATH,"from":MS,"to":MS}`.
 old name stay there (that's where they happened); its new name's start with the rename's.
 
 ### 3.3 A moment: `history --space ID --at MS [--life SECONDS]`
-Socket: `{"op":"history","space":ID,"at":MS,"life":S}` (life 0.5 to 300, 10 by default: Row life's default).
+Socket: `{"op":"history","space":ID,"at":MS,"life":S}` (life 0.5 to 300, 10 by default: Row life's default; no
+`from` or `to`).
 What was live at that moment: the files touched in the `life` seconds up to it (each as in 3.1, over every run) and the
 runs then: those running at it (`"live":true`) and those that touched one of the files.
 ```json
 {"comet":1,"kind":"history","ask":"at","space":"sp1","t":1765112551000,"life_s":10, ...the common fields...,
  "runs":[{"run":…,"live":true, ...}],"files":[...],"outside":[...],"touches":N}
 ```
-`from` and `to` are `t - life` and `t`. A moment past the length (or before the last clear) answers nothing but the
-common fields, `from`/`to` saying what's kept.
+`from` and `to` are `t - life` (or the oldest kept, if later) and `t`; `t` and `life_s` echo the ask. A moment past
+the length (or before the last clear, or after now) answers nothing but the common fields, `from`/`to` saying what's
+kept.
 
 ### 3.4 Clear: `history [--space ID] --clear`
 Socket: `{"op":"history","space":ID,"clear":true}` (no space: every space). Answers
@@ -133,8 +144,15 @@ end; with `--changes`, kind `changes` as changes-protocol.md says, its own serie
   focus 10 s after, as from a picture), `sensitive`, `library`; in the space, each folder above a file as a plain
   folder entry (`{"path":"src","folder":true}`) before its files, in path order;
 - `procs`: the focused circles, their kids' (with `--kids`) and the circles above them (so every `parent` is listed),
-  as the whole picture has them; `alerts`, `unseen` and the counts as the whole picture's.
-A circle that isn't in the record (yet, or any more) is no error: its files are those the store has of it.
+  as the whole picture has them; `alerts`, `unseen` and the counts as the whole picture's; `lib_left` 0 while Library
+  reads is on.
+A circle that isn't in the record (yet, or any more) is no error: its files are those the store has of it. `--focus`
+takes no `--unfold` (`bad_args`), `--kids` needs a `--focus`.
+
+### 3.6 serve's status
+`status` carries `"history":[{"space":ID,"keep_s":300,"touches":N,"on_disk":N,"files":N,"paths":N,"runs":N,
+"bytes":N,"dropped":N,"why":null}]`, one a record: touches in memory and on disk, its segment files, paths and runs
+kept, about how many bytes it takes, what a full disk dropped and why the last file couldn't be written (no path).
 
 ## 4. How the History length reaches the engine
 settings.json `history_s` (0, or 10 to 1800; 300 when missing), changed with `comet-core settings history

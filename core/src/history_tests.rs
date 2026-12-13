@@ -726,17 +726,19 @@ fn show_what_history_costs_at_the_owners_rates() {
                     None => crate::space::display(&abs, &e.home, &e.tmp),
                 };
                 let (ft, fs, _) = time(e, &file_ask(&spelled));
-                let moment = Ask::from_parts(None, false, None, Some(peak_sec * 1000 + 999), Some(10.0), None, None).unwrap();
+                let moment = Ask::from_parts(None, false, None, Some((peak_sec * 1000 + 999).min(t / NS_PER_MS)), Some(10.0), None, None).unwrap();
                 let (mt, msz, _) = time(e, &moment);
                 let t0 = std::time::Instant::now();
                 let f = e.focus_line(space, t, std::slice::from_ref(&id), true, None, None, false).unwrap();
                 let fo = ms(t0);
+                let t0 = std::time::Instant::now();
                 let p = e.picture(space, t, &[]).unwrap();
                 let whole = crate::serve::picture_line(&p).len();
+                let wt = ms(t0);
                 said = format!(
                     "{ev}: {secs:.1} s recorded from {first_ms}, {touches} touches kept ({:.0}/s on average, {peak} in its busiest second), {bytes} bytes ({:.1} B a touch); \
                      the busiest program {id} {n} touches; its family's whole life {} files, {} touches: {ls} B in {lt:.2} ms; the busiest file {:?}: {fs} B in {ft:.2} ms; \
-                     the busiest second's moment {msz} B in {mt:.2} ms; the busiest program's focus {} B in {fo:.2} ms (the whole picture {whole} B)",
+                     the busiest second's moment {msz} B in {mt:.2} ms; the busiest program's focus {} B in {fo:.2} ms (the whole picture {whole} B in {wt:.2} ms)",
                     touches as f64 / secs.max(1.0),
                     bytes as f64 / touches.max(1) as f64,
                     life["files"].as_array().unwrap().len() + life["outside"].as_array().unwrap().len(),

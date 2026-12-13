@@ -33,9 +33,15 @@ pub const MAX_S: u64 = 1800;
 /// focus's touches (a deleted file shows 10 s). History asks never answer
 /// below the length.
 pub const LIVE_NS: i64 = 10 * NS_PER_S;
-/// Touches a space keeps in memory (16 bytes each: 16 MiB); past it, the
-/// oldest go to disk (core/HISTORY.md §2 and §7 say why this many).
+/// Touches a space keeps in memory (16 bytes each: 16 MiB), and the bytes
+/// it keeps in memory at most with the paths and runs they name (each path
+/// once, a run once); past either, the oldest go to disk (core/HISTORY.md
+/// §2 and §7 say why this much).
 pub const MEM_TOUCHES: usize = 1 << 20;
+pub const MEM_BYTES: usize = 16 << 20;
+/// What a path kept costs beside its letters: its shared string's counts,
+/// its slot in `paths` and in `by_path`.
+const PATH_SLOT: usize = 16 + 24 + 32;
 /// A segment file's touches at most, and the time they span at most (so a
 /// file past the length goes at most this long after its oldest touch did).
 pub const SEG_TOUCHES: usize = 1 << 16;
@@ -246,8 +252,14 @@ pub struct Store {
     /// only (a replay, tests), nothing dropped.
     pub dir: Option<PathBuf>,
     keep_ns: i64,
-    /// The touches it keeps in memory at most (MEM_TOUCHES; tests set fewer).
+    /// The touches it keeps in memory at most (MEM_TOUCHES), and the bytes
+    /// (MEM_BYTES) with its paths and runs (tests set fewer).
     pub mem_cap: usize,
+    pub mem_bytes: usize,
+    /// The bytes its paths take (PATH_SLOT each beside its letters), and its
+    /// runs (counted at each upkeep).
+    path_bytes: usize,
+    run_bytes: usize,
     mem: VecDeque<Rec>,
     /// The number of the touch at `mem`'s front (every touch taken is numbered).
     base: u64,
@@ -286,6 +298,9 @@ impl Default for Store {
             dir: None,
             keep_ns: DEFAULT_S as i64 * NS_PER_S,
             mem_cap: MEM_TOUCHES,
+            mem_bytes: MEM_BYTES,
+            path_bytes: 0,
+            run_bytes: 0,
             mem: VecDeque::new(),
             base: 0,
             paths: Vec::new(),
@@ -319,6 +334,11 @@ impl Drop for Store {
             }
         }
     }
+}
+
+/// What a run kept costs: its slot, its words and their slots.
+fn run_bytes(r: &Run) -> usize {
+    std::mem::size_of::<Run>() + 24 + r.info.key.len() + r.info.name.len() + r.info.ids.iter().map(|i| i.len() + 24).sum::<usize>() + r.info.argv.iter().map(|a| a.len() + 24).sum::<usize>()
 }
 
 /// FNV-1a 64 over the space's id and folder: its segments' names.
@@ -376,14 +396,17 @@ impl Store {
     /// About how many bytes it keeps in memory (the touches' room, each
     /// path and run with its map slots, the maps).
     pub fn bytes(&self) -> usize {
-        let paths: usize = self.paths.iter().map(|(p, _)| p.len() + 16 + 24 + 32).sum();
-        let runs: usize = self
-            .runs
-            .iter()
-            .filter(|r| !r.free)
-            .map(|r| std::mem::size_of::<Run>() + 24 + r.info.key.len() + r.info.name.len() + r.info.ids.iter().map(|i| i.len() + 24).sum::<usize>() + r.info.argv.iter().map(|a| a.len() + 24).sum::<usize>())
-            .sum();
+        let paths: usize = self.paths.iter().map(|(p, _)| p.len() + PATH_SLOT).sum();
+        let runs: usize = self.runs.iter().filter(|r| !r.free).map(run_bytes).sum();
         self.mem.capacity() * std::mem::size_of::<Rec>() + paths + runs + (self.pend.capacity() + self.opens.capacity()) * 24 + self.by_pidx.capacity() * 16
+    }
+
+    /// Past what it may keep in memory: the oldest go to disk. What its
+    /// maps hold room for counts (`bytes` says the same, its paths and runs
+    /// counted as they come and go rather than walked).
+    fn over(&self) -> bool {
+        let maps = (self.pend.capacity() + self.opens.capacity()) * 24 + self.by_pidx.capacity() * 16;
+        self.mem.len() > self.mem_cap || self.mem.capacity() * std::mem::size_of::<Rec>() + self.path_bytes + self.run_bytes + maps > self.mem_bytes
     }
 
     fn path_of(&mut self, path: &str) -> u32 {
@@ -391,6 +414,7 @@ impl Store {
             return i;
         }
         let p: Arc<str> = Arc::from(path);
+        self.path_bytes += path.len() + PATH_SLOT;
         let i = match self.free_paths.pop() {
             Some(i) => {
                 self.paths[i as usize] = (p.clone(), 0);
@@ -411,6 +435,7 @@ impl Store {
         p.1 = p.1.saturating_sub(n);
         if p.1 == 0 {
             let key = std::mem::replace(&mut p.0, Arc::from(""));
+            self.path_bytes = self.path_bytes.saturating_sub(key.len() + PATH_SLOT);
             self.by_path.remove(&*key);
             self.free_paths.push(f);
         }
@@ -646,9 +671,6 @@ impl Store {
             keep
         });
         self.dropped.retain(|d| d.1 >= cut);
-        while self.mem.len() > self.mem_cap {
-            self.spill();
-        }
         // An act within a second of a touch is all that looks a touch up
         // (and an opening's close, while the opening is in memory).
         let (base, mem) = (self.base, &self.mem);
@@ -658,10 +680,17 @@ impl Store {
         if self.pend.capacity() > 4 * self.pend.len().max(1024) {
             self.pend.shrink_to_fit();
         }
-        if self.mem.capacity() > 2 * self.mem.len().max(4096) {
-            self.mem.shrink_to_fit();
-        }
         self.free_old_runs(cut);
+        self.run_bytes = self.runs.iter().filter(|r| !r.free).map(run_bytes).sum();
+        loop {
+            if self.mem.capacity() > 2 * self.mem.len().max(4096) {
+                self.mem.shrink_to_fit();
+            }
+            if self.mem.is_empty() || !self.over() {
+                break;
+            }
+            self.spill();
+        }
     }
 
     /// Runs no touch in memory names, ended before `cut`, go.
