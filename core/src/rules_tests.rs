@@ -971,6 +971,32 @@ fn fix_d8_a_file_renamed_onto_a_name_a_rename_took_reads_new() {
 }
 
 #[test]
+fn basht_2_a_record_keeps_the_start_of_the_process_it_names() {
+    // (SHOW-E4: BASH-T's bug 2, its scripts 10 and 11) The owner's shell
+    // runs cat at 1 s and again at 200 s: one circle. While the second runs
+    // and for 5 s after its end, its entry says it started at 200 s; once
+    // its count drops to 0 the entry is the circle's record, naming the
+    // same process, and its start stays 200 s (it said the first cat's,
+    // minutes before), its end 200.1 s.
+    let mut s = S::new();
+    let zsh = proc(20, 1, "/bin/zsh");
+    let first = Proc { start: 1_000 * NS_PER_MS, ..proc(23, 20, "/bin/cat") };
+    s.fork(1_000, &zsh, &first);
+    s.open(1_010, &first, "/w/p/src/a.rs", false);
+    s.exit(1_100, &first);
+    let second = Proc { start: 200_000 * NS_PER_MS, ..proc(24, 20, "/bin/cat") };
+    s.fork(200_000, &zsh, &second);
+    s.open(200_010, &second, "/w/p/src/b.rs", false);
+    s.exit(200_100, &second);
+    let entry = |p: &Value| {
+        let c = circle(p, "cat");
+        (c["pid"].as_i64(), c["started"].as_i64(), c["ended"].as_i64(), c["count"].as_u64())
+    };
+    assert_eq!(entry(&s.pic(203_000)), (Some(24), Some(200_000), Some(200_100), Some(1)), "shown");
+    assert_eq!(entry(&s.pic(206_000)), (Some(24), Some(200_000), Some(200_100), Some(0)), "its record: the process it names, its start");
+}
+
+#[test]
 fn fix_d7_a_save_through_a_temp_file_is_one_touch() {
     // An editor reads a.rs, writes its new text to a.rs.tmp and moves that
     // onto a.rs, all within a second: when the two histories meet, the
@@ -1484,10 +1510,12 @@ fn bounded_ended_processes_are_let_go() {
     let p = s.pic(60_000);
     let took = t.elapsed().as_secs_f64() * 1000.0;
     assert!(took < 20.0, "a picture took {took:.1} ms");
-    // rustc's circle is a record now: its newest process, the first start and the last end.
+    // rustc's circle is a record now: its newest process, that one's start
+    // (SHOW-E4, BASH-T's bug 2: the first process's start before) and the
+    // last end.
     let r = circle(&p, "rustc");
     assert_eq!((r["count"].as_u64(), r["running"].as_bool(), r["pid"].as_i64()), (Some(0), Some(false), Some(51_999)));
-    assert_eq!((r["started"].as_i64(), r["ended"].as_i64()), (Some(50_000), Some(30 + 1999)));
+    assert_eq!((r["started"].as_i64(), r["ended"].as_i64()), (Some(51_999), Some(30 + 1999)));
     assert_eq!(file(&p, "src/a.rs")["who"][0][2], 2000, "the file's record keeps every touch");
     // New processes take the freed slots and are themselves: no history of the old.
     let fresh = a_rustc(&mut s, &cargo, 60_000, 61_000, true);

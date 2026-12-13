@@ -1020,7 +1020,11 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> (Vec<ProcEntry>, Vec
             false => group.iter().filter_map(|&p| ps.list[p].ended).max().max(if record { circle.last_end } else { None }).map(ms),
         };
         let first = group.iter().map(|&p| ps.list[p].start).min().unwrap_or(i64::MAX);
-        let started = ms(if record { first.min(circle.first) } else { first }.min(i64::MAX / 2));
+        // A record's start is the one of the process it names (the newest:
+        // its pid, name and command line), not the first its circle ever
+        // stood for, minutes before (SHOW-E4: BASH-T's bug 2, `started`
+        // jumping back 5 s after the last end while `ended` stayed).
+        let started = ms(if record { r.start } else { first }.min(i64::MAX / 2));
         let (term, tab, agent) = match r.terminal.filter(|_| !circle.outsider) {
             Some(t) => {
                 let t = &inp.herdr.terminals[t];
