@@ -570,7 +570,41 @@ if (on(16)) {
     b = await shownAgain(w, log, frame, "16b");
     noErrors(w);
   }
-  pass(`16: a view shown again after a hidden spell asks comet-core at once (--wait 0): its badge says comet-core's seconds ${a} ms on after a hidden sleep's start, ${b} ms on when the lag came back to the seconds drawn before it hid (72a4f4c: the sleep and the tick, or the waiting call's 20 s)`);
+  let c;
+  {
+    // (16c: (MOD-2C1, REV-MOD-2C finding 6) a docked pane: off screen while the window is hidden, so its loop asks nothing
+    // and sleeps 2 s at a time; shown again 0.3 s into such a sleep. 57b3d06: that sleep had no wake and no hidden spell
+    // marked, so its old badge stayed up to 2 s and an answer.)
+    const { w, m, log, frame } = await lagWorld({ props: { space: RIFT, dock: true } });
+    w.core.behind = 4500;
+    for (let i = 0; i < 20 && badgeIn(w, w.tree()) !== 4; i++) await frame(50);
+    assert(m.form === "pane" && badgeIn(w, w.tree()) === 4, `(16c: the pane 4 s behind: ${m.form}, ${badgeIn(w, w.tree())})`);
+    w.h.win = { visible: false };
+    for (let i = 0; i < 30; i++) { w.core.behind = 4500 + 100 * i; await S.settle(); await S.advance(100); await S.settle(); }
+    for (let i = 0; i < 40 && !m.nav.away; i++) { await S.settle(); await S.advance(50); await S.settle(); }
+    assert(m.nav.away, "(16c: the pane off screen with the window hidden, its loop sleeping)");
+    await S.settle(); await S.advance(300); await S.settle();
+    w.core.behind = 9500;
+    c = await shownAgain(w, log, frame, "16c");
+    noErrors(w);
+  }
+  pass(`16: a view shown again after a hidden spell asks comet-core at once (--wait 0): its badge says comet-core's seconds ${a} ms on after a hidden sleep's start, ${b} ms on when the lag came back to the seconds drawn before it hid, ${c} ms on for a docked pane (72a4f4c: the sleep and the tick, or the waiting call's 20 s)`);
+}
+
+if (on(17)) {
+  // ((MOD-2C1, REV-MOD-2C finding 7) An engine from before ENG-LAG4 refuses --lag-drawn, as any option it doesn't know: the
+  // view stops sending that option alone and asks again at once, its pictures as changes on (ENG-LAG4 §6). 57b3d06:
+  // refusesChanges took it for a refusal of --changes, and the view ran on whole pictures for the run.)
+  const { w, m, log, frame } = await lagWorld();
+  const c0 = { ...m.changesN }, n0 = log.length;
+  w.core.noLagDrawn = true;
+  for (let s = 2; s <= 6; s++) { w.core.push(rwPic(s, H().clock + 50)); for (let i = 0; i < 20 && m.pic?.seq !== s; i++) await frame(50); }
+  const calls = log.slice(n0).map(x => x.args), k = calls.findIndex(x => x.includes("--lag-drawn"));
+  assert.equal(w.core.refused.filter(x => x.includes("--lag-drawn")).length, 1, `(--lag-drawn refused once: ${JSON.stringify(calls.slice(0, 3))})`);
+  assert(k >= 0 && calls.length > k + 3 && calls.slice(k + 1).every(x => x.includes("--changes") && !x.includes("--lag-drawn")), `after a refusal of --lag-drawn the view asks with --changes and without it (${JSON.stringify(calls.slice(k, k + 3))}; 57b3d06: plain asks, no --changes)`);
+  assert(m.pic?.seq === 6 && !m.noChanges && (m.changesN.refused ?? 0) === (c0.refused ?? 0), `--changes never taken for refused: its pictures drawn as before (${JSON.stringify(m.changesN)} from ${JSON.stringify(c0)}, drawn ${m.pic?.seq}, noChanges ${m.noChanges})`);
+  noErrors(w);
+  pass("17: an engine that refuses --lag-drawn: the view stops sending that option and keeps --changes, asked again at once, its pictures as changes on");
 }
 
 console.log(`show8: ${passed} passed`);

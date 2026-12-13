@@ -160,7 +160,10 @@ class Slots {
   share(M) {
     this.T = M;
     if (M === null) return;
-    for (let i = 0; i < this.e.length; i++) { const x = this.e[i]; if (x !== HOLE) this.e[i] = this.own(x); }
+    // ((MOD-2C1, REV-MOD-2C finding 4) An entry swapped for the table's object stays fresh as that object: the late look
+    // finds fresh entries by identity, so a view changing series (a new run, other --unfold folders) after another view of
+    // the space joined it lost its late copies.)
+    for (let i = 0; i < this.e.length; i++) { const x = this.e[i]; if (x !== HOLE) { const y = this.own(x); if (y !== x && this.fresh.delete(x)) this.fresh.add(y); this.e[i] = y; } }
   }
   // (Path P's held entry H let go: the table's too, when it's that object.) ((CRASH5, REV-CRASH4 finding 4) Or when the
   // table's is no newer than SEQ, the picture this list now holds, in which P is gone: a view that left the series kept
@@ -483,7 +486,7 @@ export class Book {
   warm(n) { return !this.holds || (this.F.warm(n) && this.O.warm(n)); }
   // (Picture PIC made from the Book's lists (whole: none of the changes-only fields), numbered; its places when its lists
   // have holes; its delta when given.)
-  hand(pic, D) {
+  hand(pic, D, same = false) {
     // (Both lists renumbered together: the picture without a delta has every entry's place its index.)
     const packed = [this.F, this.O].some(S => S.holes > PACK_MIN && S.holes > S.size);
     if (packed) { this.F.pack(); this.O.pack(); }
@@ -550,7 +553,11 @@ export class Book {
       return c;
     });
     LS.procs = procsLate;
-    IDS.set(pic, `${this.id}:${++this.n}`);
+    // ((MOD-2C1, REV-MOD-2C finding 5) An answer that changed nothing at the same seq (one for the lag alone: drawn or
+    // not, the same picture) keeps the number of the one handed before, so the next picture's delta names the one drawn
+    // and the visible set goes by the delta, not its whole pass.)
+    const kept = same ? idOf(this.last) : undefined;
+    IDS.set(pic, kept !== undefined ? kept : `${this.id}:${++this.n}`);
     if (!packed && (lf.place || lo.place)) PLACES.set(pic, [lf.place, lo.place]);
     if (!packed && D) {
       // ((SHOW-M) procs: {set, gone, moved} for a changes answer; null (look at every one) for a whole picture's.)
@@ -637,13 +644,15 @@ export class Book {
     return out;
   }
   stepsEnd(a, ask, f, o, pr) {
+    // ((MOD-2C1, REV-MOD-2C finding 5) Nothing set, gone or moved at the seq held: the same picture (hand keeps its number).)
+    const same = Number(a.seq) === this.seq && (a.run ?? null) === this.run && !(f.set.length + f.gone.length + o.set.length + o.gone.length + pr.set.length + pr.gone.length) && !(pr.moved > 0);
     const nF = Number(a.files_n), nO = Number(a.outside_n), nP = Number(a.procs_n);
     if (this.F.size !== nF || this.O.size !== nO || this.P.size !== nP) { this.clear(`the counts: ${this.F.size}/${this.O.size}/${this.P.size} held, ${a.files_n}/${a.outside_n}/${a.procs_n} sent`); return null; }
     const dig = hex8(this.F.digest() ^ this.O.digest() ^ this.P.dig);
     if (dig !== String(a.digest)) { this.clear(`the digest: ${dig} held, ${a.digest} sent`); return null; }
     this.seq = Number(a.seq); this.run = a.run ?? null; this.ask = ask; this.why = null;
     if (Number.isFinite(Number(a.at))) this.at = Number(a.at);
-    return this.hand(a, [f, o, pr]);
+    return this.hand(a, [f, o, pr], same);
   }
   // Why answer A can't be applied to the held picture (null: it can).
   misfit(a, ask) {

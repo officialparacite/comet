@@ -212,5 +212,46 @@ if (on(5)) {
   pass("5: a background space's shared index (S.six) is let go when the view stops polling it (History.unshare) and when the view closes (rest); with no index its let-go keys stay, so a poll started again with History 30 min neither takes the 100 back nor counts them again");
 }
 
+// ---- 6. (MOD-2C1, REV-MOD-2C finding 4) a series change keeps the late copies when another view joined it first ------
+if (on(6)) {
+  // (Two views' Books of one space (each its own late store) on run 1; comet-core started again (run 2) while 6 s behind,
+  // a file touched 5 s ago in its first picture. The first Book into run 2 hands a late copy of it; so must the second,
+  // whose entries the series table swaps for the first one's (57b3d06: its fresh set kept its own objects, so the late
+  // look found none fresh: no copy, the touch never shown late).)
+  const now = Date.now(), e = (path, v, last) => ({ path, v, did: "read", last, who: [] });
+  const W1 = () => ({ kind: "picture", seq: 1, run: 1, at: now - 60_000, files: [e("p1", 1, now - 90_000), e("p2", 1, now - 90_000)], outside: [], procs: [], alerts: [] });
+  const R2 = () => ({ kind: "picture", seq: 1, run: 2, at: now, behind_ms: 6000, files: [e("p1", 1, now - 5000), e("p2", 1, now - 90_000)], outside: [], procs: [], alerts: [] });
+  const A = new CH.Book(null, () => 10_000, "sp6"), B = new CH.Book(null, () => 10_000, "sp6");
+  A.whole(W1(), "[]"); B.whole(W1(), "[]");
+  const a = A.whole(R2(), "[]").files.find(x => x.path === "p1"), b = B.whole(R2(), "[]").files.find(x => x.path === "p1");
+  assert(a?.real === now - 5000, `(the first Book into run 2 hands p1 as a late copy: real ${a?.real})`);
+  assert(b?.real === now - 5000 && b.last >= now - 1000, `the second Book into run 2, the table's entries swapped in, hands p1 as a late copy too (real ${b?.real}, last ${b && b.last - now} ms; 57b3d06: none)`);
+  assert(B.F.e[B.F.at.get("p1")] === A.F.e[A.F.at.get("p1")], "(both Books hold one copy of p1: the table's)");
+  A.leave(); B.leave();
+  pass("6: a Book that changes series after another view of the space joined it keeps its fresh entries as the table's objects: its late copies made as the first Book's");
+}
+
+// ---- 7. (MOD-2C1, REV-MOD-2C finding 5) an answer for the lag alone keeps the picture's number --------------------------
+if (on(7)) {
+  // (Picture P handed (drawn); an answer at P's seq with nothing set or gone (comet-core's lag changed: ENG-LAG4); then Q.
+  // The lag answer is the same picture, so it keeps P's number and Q's delta names P, the picture drawn: the visible set goes
+  // by the delta (57b3d06: a new number for the undrawn lag answer, Q's delta named it, every picture after a lag answer
+  // took the visible set's whole pass).)
+  const dig = (F, O, P) => { let d = 0; for (const x of F) d ^= CH.partOf("f", x); for (const x of O) d ^= CH.partOf("o", x); for (const x of P) d ^= CH.procPart(x); return CH.hex8(d); };
+  const e = (path, v, last) => ({ path, v, did: "read", last, who: [] });
+  const F1 = [e("p1", 1, 1000), e("p2", 1, 1000)];
+  const B = new CH.Book(null, () => 10_000, null);
+  const P = B.whole({ kind: "picture", seq: 1, run: 1, at: 1000, files: F1.map(x => ({ ...x })), outside: [], procs: [], alerts: [] }, "[]");
+  const lagOnly = { kind: "changes", seq: 1, run: 1, after: 1, at: 1000, behind_ms: 3000, lag_s: 3, files: { set: [], gone: [] }, outside: { set: [], gone: [] }, procs: { set: [], gone: [] }, files_n: 2, outside_n: 0, procs_n: 0, digest: dig(F1, [], []), alerts: [] };
+  const X = B.apply(lagOnly, "[]");
+  assert(X && CH.idOf(X) !== undefined, `(the lag answer taken: ${B.why})`);
+  assert.equal(CH.idOf(X), CH.idOf(P), "an answer at the seq held that changed nothing keeps the number of the picture handed before (57b3d06: a new one)");
+  const F2 = [e("p1", 1, 1000), e("p2", 2, 1500)];
+  const Q = B.apply({ kind: "changes", seq: 2, run: 1, after: 1, at: 1500, files: { set: [e("p2", 2, 1500)], gone: [] }, outside: { set: [], gone: [] }, procs: { set: [], gone: [] }, files_n: 2, outside_n: 0, procs_n: 0, digest: dig(F2, [], []), alerts: [] }, "[]");
+  assert(Q && CH.deltaOf(Q)?.from === CH.idOf(P), `the next picture's delta names the picture drawn (from ${CH.deltaOf(Q)?.from}, drawn ${CH.idOf(P)}; 57b3d06: the lag answer's ${CH.idOf(X)})`);
+  assert.notEqual(CH.idOf(Q), CH.idOf(P), "(a picture that changed: a number of its own)");
+  pass("7: an answer for the lag alone (the seq held, nothing set, gone or moved) keeps the number of the picture handed before, so the next picture's delta names the one drawn");
+}
+
 console.log(`merge-2c: ${passed} passed`);
 process.exit(0);

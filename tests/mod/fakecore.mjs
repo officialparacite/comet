@@ -413,6 +413,8 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
     tracks: [], noTrack: false, noMac: false, trackWhy: null,
     // ((M3, E6) The run its pictures carry (null: none, an engine before E6); an engine that refuses --run.)
     run: null, noRun: false,
+    // ((MOD-2C1, REV-MOD-2C finding 7) An engine from before ENG-LAG4: it refuses --lag-drawn as any unknown option.)
+    noLagDrawn: false,
     // ((MD, E10) next --changes: how this engine takes it (true, "refuse", "ignore", "whole"), a seq whose changes answer
     // is spoilt, the series built (changesKey -> {built: seq -> {pic, made}, order, forms}), every changes answer given.)
     changes: true, changesBad: null, series: new Map(), changesGiven: [],
@@ -575,7 +577,7 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
           // the first unknown one in the call's order as the real one does.)
           if (k === "--changes") { if (core.changes === "refuse" || core.noRun) return refuse(`next: unknown option ${k}`); changes = true; i -= 1; continue; }
           // ((SHOW-M8) --lag-drawn N: the badge's seconds the caller drew last, 0 when none.)
-          if (!["--space", "--after", "--wait", "--unfold", "--run", "--lag-drawn"].includes(k) || (k === "--unfold" && core.old) || (k === "--run" && core.noRun)) return refuse(`next: unknown option ${k}`);
+          if (!["--space", "--after", "--wait", "--unfold", "--run", "--lag-drawn"].includes(k) || (k === "--unfold" && core.old) || (k === "--run" && core.noRun) || (k === "--lag-drawn" && core.noLagDrawn)) return refuse(`next: unknown option ${k}`);
           if (v === undefined) return refuse(`next: ${k} wants a value`);
           if (k === "--unfold") o.unfold.push(v);
           else if (o[k.slice(2)] !== undefined) return refuse(`next: ${k} given twice`);

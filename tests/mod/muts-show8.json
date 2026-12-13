@@ -184,5 +184,23 @@
   "main.js",
   "what you see happened ${num(s)} s or more ago;",
   "what you see happened up to ${num(s)} s ago;"
+ ],
+ [
+  "MOD2C1-20 (REV-MOD-2C 7) a refusal of --lag-drawn taken for one of --changes (whole pictures for the run)",
+  "main.js",
+  "      if (!a.ok && a.code === \"bad_args\" && args.includes(\"--lag-drawn\") && /--lag-drawn/.test(String(a.message ?? \"\"))) { this.noLagDrawn = true; this.noLagDrawnRun = this.run; this.asap = true; continue; }\n",
+  ""
+ ],
+ [
+  "MOD2C1-22 (REV-MOD-2C 6) a docked pane's off-screen sleep can't be woken (shown again, up to 2 s on)",
+  "main.js",
+  "this.hidSpell = true; await idle(Promise.race([cx.sleep(2000), new Promise(r => { this.wake = r; })]), \"sleep\"); if (stale()) return; this.wake = null; continue; }",
+  "this.hidSpell = true; await idle(cx.sleep(2000), \"sleep\"); continue; }"
+ ],
+ [
+  "MOD2C1-23 (REV-MOD-2C 6) a docked pane's hidden spell never marked",
+  "main.js",
+  "cx); if (this.pic && hostWindow()?.visible === false) this.hidSpell = true; await idle(Promise.race(",
+  "cx); await idle(Promise.race("
  ]
 ]

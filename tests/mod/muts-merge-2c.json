@@ -12,5 +12,7 @@
  ["M2C-10 a Book's first picture joins no series (its entries a copy each until its next whole picture)", "changes.js", "      this.join(run, ask);\n      // ((SHOW-M4, finding 6)", "      // ((SHOW-M4, finding 6)"],
  ["M2C-11 (SM4-28 on the log path) whoSee takes a late touch's who times as they came (its arrival): History's \"more\" counts them", "history.js", "const t = Number.isFinite(w[3]) ? w[3] - d : -Infinity, n = Math.max(1, Number(w[2]) || 1), f = m.get(p);", "const t = Number.isFinite(w[3]) ? w[3] : -Infinity, n = Math.max(1, Number(w[2]) || 1), f = m.get(p);"],
  ["MOD2C1-18 (REV-MOD-2C 2) a space with no index lets its let-go keys go (a poll started again takes them back, counted twice)", "history.js", "  if (S.ix == null && S.six == null) return;\n", ""],
- ["MOD2C1-19 (REV-MOD-2C 2) History.unshare lets nothing go", "history.js", "unshare(id) { const S = this.by.get(id); if (S) S.six = null; }", "unshare(id) { void id; }"]
+ ["MOD2C1-19 (REV-MOD-2C 2) History.unshare lets nothing go", "history.js", "unshare(id) { const S = this.by.get(id); if (S) S.six = null; }", "unshare(id) { void id; }"],
+ ["MOD2C1-24 (REV-MOD-2C 4) a series change keeps the picture's own objects fresh (its late copies lost when another view joined first)", "changes.js", "if (x !== HOLE) { const y = this.own(x); if (y !== x && this.fresh.delete(x)) this.fresh.add(y); this.e[i] = y; }", "if (x !== HOLE) this.e[i] = this.own(x);"],
+ ["MOD2C1-25 (REV-MOD-2C 5) an answer for the lag alone takes a number of its own (the next delta names an undrawn picture)", "changes.js", "    const kept = same ? idOf(this.last) : undefined;", "    const kept = undefined;"]
 ]

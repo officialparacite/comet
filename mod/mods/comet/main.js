@@ -668,7 +668,9 @@ export class Monitor {
   seenAgain(cx) {
     if (!this.hidSpell || this.closed || hostWindow()?.visible === false) return;
     this.hidSpell = false;
-    cx?.timer?.after?.(0, () => { if (!this.closed) this.askNow(); });
+    // ((MOD-2C1, REV-MOD-2C finding 6) And no pace wait before it (the loop woken from its sleep would else wait out the
+    // pace after the last picture: up to 250 ms, 500 at the safety limit's step 1).)
+    cx?.timer?.after?.(0, () => { if (!this.closed) { this.paceOn = false; this.askNow(); } });
   }
   cutSeen(cx) {
     if (this.swap) this.swapCut = stageOut(this) ?? true;
@@ -783,7 +785,9 @@ export class Monitor {
       // it's back, then the current picture at once: not even open (with the engine down, it would be asked every
       // 3 s for nobody).
       // ((F3) Off screen about 25 s: comet-core stops recording the space, unless something else shows it: nav.offScreen.)
-      if (this.form === "pane" && !this.nav.onScreen()) { this.nav.away = true; this.nav.offScreen(this.always ?? this.pic?.space?.always, cx); await idle(cx.sleep(2000), "sleep"); continue; }
+      // ((MOD-2C1, REV-MOD-2C finding 6) Its sleep a wake ends, and a hidden window's spell marked (hidSpell), as the
+      // layout's below: shown again, a docked pane asks at once (seenAgain), not up to 2 s on.)
+      if (this.form === "pane" && !this.nav.onScreen()) { this.nav.away = true; this.nav.offScreen(this.always ?? this.pic?.space?.always, cx); if (this.pic && hostWindow()?.visible === false) this.hidSpell = true; await idle(Promise.race([cx.sleep(2000), new Promise(r => { this.wake = r; })]), "sleep"); if (stale()) return; this.wake = null; continue; }
       // (M2) The space's monitor opened first (comet-core open), and again if it was closed while shown here.
       if (this.nav.mayOpen()) {
         const { a, wait } = await idle(this.nav.open(cx), "ask");
@@ -859,6 +863,9 @@ export class Monitor {
       // changes-protocol.md's last section) With the badge's seconds the bar drew last (0: none): comet-core answers a
       // waiting call as soon as its lag_s differs from them.)
       if (way) args.push("--changes", "--lag-drawn", String(this.lagDrawn ?? 0));
+      // ((MOD-2C1, REV-MOD-2C finding 7) Not to an engine that refused it (one from before ENG-LAG4): --changes asked all
+      // the same (ENG-LAG4 §6), the badge then moving with pictures only.)
+      if (way && this.noLagDrawn) args.splice(args.indexOf("--lag-drawn"), 2);
       // The call waits up to 20 s for something new; a change of the folders to unfold doesn't wait
       // for it (its answer, made for the folders before, is left aside: undefined here).
       // ((CRASH4) Its exec's end marked at once (core's BACK, the token of the wait below): a cut-off of the answer's
@@ -879,6 +886,9 @@ export class Monitor {
       // picture of another run: an engine started again may know it), again at once.)
       // ((MOD-2C1) An engine with no runs (noRun: it refused --run) RUNLESS: with null, changesWay took the next picture's run
       // for the refusing engine's, and after a rollback to one before E6 and a reinstall every answer stayed whole.)
+      // ((MOD-2C1, REV-MOD-2C finding 7) A refusal naming --lag-drawn is of that option alone: it goes, --changes stays, and
+      // the call goes again at once (refusesChanges took it for one of --changes: whole pictures for the run).)
+      if (!a.ok && a.code === "bad_args" && args.includes("--lag-drawn") && /--lag-drawn/.test(String(a.message ?? ""))) { this.noLagDrawn = true; this.noLagDrawnRun = this.run; this.asap = true; continue; }
       if (!a.ok && a.code === "bad_args" && way && refusesChanges(a.message)) { this.noChanges = true; this.noChangesRun = this.run ?? (this.noRun ? RUNLESS : null); this.noChangesUntil = null; this.changesNote("refused", a.message); this.asap = true; continue; }
       // ((FP, the lead) An engine from before E6 refuses --run (a rollback to the older comet-core while comet is open): the
       // run let go and asked again at once without it, the picture kept (it answers as engines before E6 did).)
@@ -1406,6 +1416,8 @@ export class Monitor {
     // refusal's mark ends. Kept, a blank after a rollback and a reinstall named no run for the copy's life (afterOf), and
     // the engine answered a whole picture where changes would do (~449 KB on his engine).)
     if (this.run !== null) this.noRun = false;
+    // ((MOD-2C1, REV-MOD-2C finding 7) A picture of another run than the one that refused --lag-drawn: asked with it again.)
+    if (this.noLagDrawn && this.run !== this.noLagDrawnRun) this.noLagDrawn = false;
     this.state = "ok";
     this.problem = null;
     this.lag = null;
