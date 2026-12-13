@@ -15,7 +15,8 @@
 //! (`checkout_top`), looked up here too, off the engine's thread, by `top`.
 //!
 //! Tests make one folder's lookup slow (macOS asking): `$COMET_SLOW_FOLDER`
-//! names it, `$COMET_SLOW_FOLDER_MS` says how long.
+//! names it, `$COMET_SLOW_FOLDER_MS` says how long; `$COMET_LOOK_AGAIN_MS`
+//! makes LOOK_AGAIN shorter (serve's tests of the look rule).
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read};
 use std::os::unix::fs::MetadataExt;
@@ -513,6 +514,8 @@ pub struct Folders {
     started_at: Option<u64>,
     reading: bool,
     losses: u64,
+    /// LOOK_AGAIN (`$COMET_LOOK_AGAIN_MS` for tests).
+    look_again: Duration,
 }
 
 /// A top's last look: when its answer came, and the losses' count when it
@@ -566,6 +569,7 @@ impl Folders {
     ) -> Folders {
         let slow = std::env::var("COMET_SLOW_FOLDER").ok().filter(|f| !f.is_empty());
         let slow_for = Duration::from_millis(std::env::var("COMET_SLOW_FOLDER_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0));
+        let look_again = std::env::var("COMET_LOOK_AGAIN_MS").ok().and_then(|v| v.parse().ok()).map_or(LOOK_AGAIN, Duration::from_millis);
         let (out2, slow2) = (out.clone(), slow.clone());
         let ask = move |folder: String| {
             let (out, slow) = (out.clone(), slow.clone());
@@ -608,6 +612,7 @@ impl Folders {
             started_at: None,
             reading: false,
             losses: 0,
+            look_again,
         }
     }
 
@@ -737,7 +742,7 @@ impl Folders {
 
     /// `due`'s looks, by the stream as last read.
     fn ask_due(&mut self, now: std::time::Instant) {
-        let every = if self.reading { LOOK_QUIET } else { LOOK_AGAIN };
+        let every = if self.reading { LOOK_QUIET } else { self.look_again };
         let due: Vec<String> = self
             .tops
             .keys()
@@ -1183,10 +1188,14 @@ mod tests {
         assert_eq!(opened() - at, 0, "a worktree unchanged: nothing read again");
         assert_eq!(statted() - stats, 40, "four a look: .git, its HEAD, commondir and the branch");
         // (SHOW-E7, the review of SHOW-E6, its finding 8) A file read again
-        // (its metadata changed) is opened without asking it once more: the
-        // branch rewritten, the next look asks four files' metadata, opens
-        // the branch, and asks nothing past `stat`.
-        std::fs::write(main_git.join("refs/heads/side"), format!("{}\n", "f".repeat(40))).unwrap();
+        // (its metadata changed) is opened without asking it once more: a
+        // commit on the branch (git writes its lock and renames it in: a
+        // file rewritten in place within the clock's tick keeps its stamp on
+        // an older kernel's coarse clock), the next look asks four files'
+        // metadata, opens the branch, and asks nothing past `stat`.
+        let lock = main_git.join("refs/heads/side.lock");
+        std::fs::write(&lock, format!("{}\n", "f".repeat(40))).unwrap();
+        std::fs::rename(&lock, main_git.join("refs/heads/side")).unwrap();
         let (at, stats) = (opened(), statted());
         assert_eq!(checkout_top(&wt.join("src"), &home), wt);
         assert_eq!((opened() - at, statted() - stats), (1, 4), "the branch read again, its metadata asked once");
