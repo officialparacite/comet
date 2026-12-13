@@ -24,7 +24,7 @@
 import { View, div, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, spaces, panes, window as hostWindow, settings as hostSettings } from "herdr";
-import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById, layoutWord } from "./words.js";
+import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById, layoutWord, binWords } from "./words.js";
 import { MAC, MAC_NAME, isMac, tabsOf, tabsShow, tabClick, trackArgs, trackList, trackWhy, noMac, kindCounts, LiveCounts, alertFiles, alertPaths, entryLives } from "./tabs.js";
 // ((FW) Whole Mac finished: its running commands in the full layout, a terminal stopped, its processes then ended.)
 import { terminals } from "herdr";
@@ -4249,7 +4249,8 @@ export class Monitor {
     if (this.histIdx?.pic !== this.pic) { const m = new Map(); for (const l of [this.pic.files, this.pic.outside]) for (const e of l ?? []) if (e && typeof e.path === "string") m.set(e.path, e); this.histIdx = { pic: this.pic, idx: m }; }
     // ((P3) Its files from the picture's entries' `who` (halves.js whoFiles): the engine lists a process's newest 50 only.)
     const mine = whoFiles(this.pic, pr.id), idx = this.histIdx.idx, now = this.now(), { files, more } = filesAt(mine ? { ...pr, files: mine } : pr, idx, pr.running ? now : pr.ended ?? now, this.histLife() * 1000);
-    return { id: pr.id, name: String(pr.name ?? ""), count: Math.max(1, Number(pr.count) || 1), color: pr.hue ?? null, live: Boolean(pr.running), started: pr.started ?? null, ended: pr.ended ?? null, files: files.map(f => ({ ...f, view: this.pathView(f.path, pr.space) + (f.dir ? "/" : "") })), more };
+    return { id: pr.id, name: String(pr.name ?? ""), count: Math.max(1, Number(pr.count) || 1), color: pr.hue ?? null, live: Boolean(pr.running), started: pr.started ?? null, ended: pr.ended ?? null, files: files.map(f => ({ ...f, view: this.pathView(f.path, pr.space) + (f.dir ? "/" : "") })), more,
+      bin: binWords(pr) };
   }
   // ((H2) What's pointed at changed (pointShown): a process entry, live or history, slides the moment column out with its
   // files; anything else slides it back (kept drawn while it slides, then gone). A history process whose files aren't on

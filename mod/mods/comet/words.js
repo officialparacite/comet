@@ -52,6 +52,16 @@ export function accountWords(pr, pic, now) {
   const last = at ? `, ${DID_VERB[did] ?? "touched"} ${shown(at)}${Number.isFinite(t) ? ` ${said(now - t)}` : ""}` : "";
   return `${shown(pr.name)}, run by the account ${shown(pr.account)}${last}`;
 }
+// ((MOD-2C4, TRUTH-2C's finding 5) The binary a process runs, as the engine names it (ENG-2C4: the path it was exec'd
+// with, `exe`, and its real path through links, `real`; `exe_real` read too until the contract settles the name):
+// "/opt/homebrew/bin/eza → /opt/homebrew/Cellar/eza/0.23.5/bin/eza", the path once when it's its own real path; null
+// when the picture sends none (an engine before ENG-2C4: the words as before).
+export function binWords(pr) {
+  const exe = typeof pr?.exe === "string" && pr.exe ? pr.exe : null;
+  if (!exe) return null;
+  const real = [pr.real, pr.exe_real].find(x => typeof x === "string" && x) ?? null;
+  return real && real !== exe ? `${shown(exe)} \u2192 ${shown(real)}` : shown(exe);
+}
 // How many touches a box's record has (its who list), and the latest toucher.
 const touches = e => (e?.who ?? []).reduce((a, w) => a + (w[2] ?? 0), 0);
 const latest = (e, byId) => byId.get(e?.who?.[0]?.[0]);
@@ -70,7 +80,10 @@ export function hintFor(it, pic, now) {
     if (typeof pr.account === "string" && pr.account && pr.outside) return { text: accountWords(pr, pic, now), click };
     const as = typeof pr.account === "string" && pr.account ? ` · run by the account ${shown(pr.account)}` : "";
     if (pr.idle === true && !pr.at) return { text: `${shown(pr.name)} · ${idleWords(pr, now)}: nothing in its terminal touched a file yet${as}`, click };
-    return { text: `${who(pr, pic, byId)}${as} · ${state}${many}${pr.at ? ` · on ${shown(pr.at)}` : ""}`, click };
+    // ((MOD-2C4) Its binary first when the engine names it: "eza · /opt/homebrew/bin/eza → … · pid 7311, in your terminal".)
+    const bin = binWords(pr), w = who(pr, pic, byId), base = `${shown(pr.name)} (pid ${pr.pid})`;
+    const lead = bin ? `${shown(pr.name)} \u00b7 ${bin} \u00b7 pid ${pr.pid}${w.startsWith(base) ? w.slice(base.length) : ""}` : w;
+    return { text: `${lead}${as} · ${state}${many}${pr.at ? ` · on ${shown(pr.at)}` : ""}`, click };
   }
   const e = it.entry ?? {}, path = shown(it.path);
   const last = latest(e, byId), by = e.did && last ? ` by ${who(last, pic, byId)}` : "";

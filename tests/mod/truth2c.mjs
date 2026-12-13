@@ -9,6 +9,7 @@
 //    4. (finding 8, `rm -rf src`) a removed folder draws ✕, not ✏ (its own entry's deletion), its files ✕, ✕ counts them;
 //    5. (finding 10) one program's touches past the ripple caps light in the order they were touched, none later than the
 //       last ripple's light, none lost;
+//    6. (finding 5) a process's binary in its hover words ("eza · /opt/homebrew/bin/eza → …"), unchanged without it;
 //   node tests/mod/truth2c.mjs        (T2C_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-mod2c4.json's copy)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -259,6 +260,27 @@ if (on(5)) {
   for (let i = 0; i < 400 && a.f.moving(t); i++) { t += 16; a.f.step(t); }
   assert(!a.f.moving(t) && a.f.lightWaits(t).size === 0, "every light come, nothing left waiting");
   pass("5 (ripple order): eza's 7 touches light in the order they came (the 5 rippled, the 2 past the caps with the last of them), none later than the last ripple's light; spread over a second the same; nothing left waiting");
+}
+
+// ---- 6. the binary in a process's hover words (ENG-2C4's exe and its real path) ----------------------------------------
+if (on(6)) {
+  const w = await treeWorld(), m = w.monitor();
+  const T = H().clock + 50;
+  const pic = lsPicture(1, T, { more: { exe: "/opt/homebrew/bin/eza", real: "/opt/homebrew/Cellar/eza/0.23.5/bin/eza" } });
+  await show(w, pic);
+  const E = "1@1/eza", said = id => { const c = m.L.comets.find(x => x.id === id); return mod.words.hintFor({ kind: "circle", pr: c.pr, id: `circle:${id}` }, m.pic, T).text; };
+  assert(/^eza · \/opt\/homebrew\/bin\/eza → \/opt\/homebrew\/Cellar\/eza\/0\.23\.5\/bin\/eza · /.test(said(E)), `eza's words name its binary and where its links go (${said(E)})`);
+  assert(!/·.*\/opt/.test(said("1@1")), `bash, no binary sent: its words as before (${said("1@1")})`);
+  const w2 = await treeWorld(), m2 = w2.monitor();
+  await show(w2, lsPicture(1, H().clock + 50, { more: { exe: "/usr/bin/ls", real: "/usr/bin/ls" } }));
+  const c2 = m2.L.comets.find(x => x.id === E), t2 = mod.words.hintFor({ kind: "circle", pr: c2.pr, id: `circle:${E}` }, m2.pic, H().clock).text;
+  assert(/^eza · \/usr\/bin\/ls · /.test(t2), `a binary that is its own real path once (${t2})`);
+  // (The moment column's words (History on, the live comet's row pointed at): its binary after its name too.)
+  const M = m.momentOf(E);
+  assert.equal(M.bin, "/opt/homebrew/bin/eza \u2192 /opt/homebrew/Cellar/eza/0.23.5/bin/eza", `(its moment carries it: ${M.bin})`);
+  const pw = mod.history.procWords(M, T, 10, s => s);
+  assert(/^eza · \/opt\/homebrew\/bin\/eza → \/opt\/homebrew\/Cellar\/eza\/0\.23\.5\/bin\/eza, live, read 12 files and folders in its last 10 s/.test(pw), `the moment's words (${pw})`);
+  pass("6 (the binary): a process's words start with its name, its binary and where its links lead (eza · /opt/homebrew/bin/eza → …/Cellar/eza/0.23.5/bin/eza); one with no link says the path once; one with none sent reads as before; its moment's words the same, its files and folders counted as such");
 }
 
 console.log(`truth2c.mjs: ${passed} sections passed`);

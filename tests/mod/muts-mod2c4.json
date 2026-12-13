@@ -166,5 +166,23 @@
 "flow.js",
 "    if (this.lights.size) for (const [k, t] of this.lights) if (t <= now) { this.lights.delete(k); this.changed = true; }",
 "    if (this.lights.size) for (const [k, t] of this.lights) if (t <= now) { this.changed = true; }"
+],
+[
+"MOD2C4-28 (item 4) the binary's real path left out",
+"words.js",
+"  return real && real !== exe ? `${shown(exe)} \\u2192 ${shown(real)}` : shown(exe);",
+"  return shown(exe);"
+],
+[
+"MOD2C4-29 (item 4) the hint bar's words without the binary",
+"words.js",
+"    const lead = bin ? `${shown(pr.name)} \\u00b7 ${bin} \\u00b7 pid ${pr.pid}${w.startsWith(base) ? w.slice(base.length) : \"\"}` : w;",
+"    const lead = w;"
+],
+[
+"MOD2C4-30 (item 4) the moment's words without the binary",
+"history.js",
+"+ (typeof h.bin === \"string\" && h.bin ? ` \\u00b7 ${h.bin}` : \"\"), n = h.files.length",
+", n = h.files.length"
 ]
 ]
