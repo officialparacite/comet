@@ -311,6 +311,31 @@ fn e10_a_picture_is_built_once_for_its_seq() {
 // ---------------------------------------------------------------- E10, item 2
 
 #[test]
+fn an_answer_at_an_unchanged_seq_builds_and_keeps_nothing() {
+    // (ENG-LAG2) While it's 2 s behind, serve answers a `--changes` caller
+    // at its own seq once a second, for the lag alone: each such answer is
+    // the series' newest picture again (its `at` the same: not built
+    // again), nothing set or gone, and nothing is kept for it (entries,
+    // tombstones, pictures, bytes: Series::kept), however many there are.
+    let mut s = listed(&["src/a.rs", "src/b.rs"]);
+    let cat = family(&mut s, "cat");
+    s.open(10, &cat, "/w/p/src/a.rs", false);
+    let one = whole(&s.changes(100, None));
+    let kept = s.e.watched(0).unwrap().series[0].kept();
+    for k in 0..800 {
+        // (Within the second: at the next whole second the procs' last30
+        // moves, a picture of its own though nothing in it changes.)
+        let c = parse(&s.changes(110 + k, Some(one.seq)));
+        assert_eq!((c["kind"].as_str(), c["seq"].as_u64(), c["at"].as_i64()), (Some("changes"), Some(one.seq), Some(100)), "{c:?}");
+        for key in ["files", "outside", "procs"] {
+            assert_eq!((c[key]["set"].as_array().map(Vec::len), c[key]["gone"].as_array().map(Vec::len)), (Some(0), Some(0)), "{key}: {c:?}");
+        }
+    }
+    assert_eq!(s.e.watched(0).unwrap().series.len(), 1);
+    assert_eq!(s.e.watched(0).unwrap().series[0].kept(), kept, "kept for answers at an unchanged seq");
+}
+
+#[test]
 fn e10_entries_carry_no_score_and_folds_no_dots_so_a_read_changes_one_entry() {
     // Nothing in the mod reads `score` or a folded folder's `cells` (the
     // tree is the only map): neither is sent, in a picture or a changes

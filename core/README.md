@@ -237,7 +237,12 @@ open at once).
   when the answer goes out (two callers at one seq may read different ones), count no seq of their
   own and are in no digest; status says them too. A steady stream keeps `backlog` above 0 and
   `behind_ms` around 50-150 (the merger holds each event 50 ms): the monitor shows the lag only
-  past a second or two. `behind_ms` above 0 with `backlog` near 0 means the watcher is late, not
+  past a second or two. The mod's badge shows from 2,000 (serve.rs `LAG_SHOWN_MS`, the same line
+  as the mod's `BEHIND_MS`): a `--changes` caller is answered when `behind_ms` crosses it either
+  way, though its seq hasn't moved, and at least once a second while it's over it, so the badge's
+  seconds count on (a changes answer at its own seq with nothing set or gone, from the picture its
+  series keeps: nothing is built or kept for it; one such answer a second at most a caller, but at
+  once for a crossing it surely hasn't been told of; a whole-picture caller gets none). `behind_ms` above 0 with `backlog` near 0 means the watcher is late, not
   comet-core. While the engine itself is a second or more behind with lines waiting beyond the
   merger's hold, a newer picture is answered at most once a second (a wait that runs out is
   answered on time): a busy space's picture is the dearest thing the engine's thread makes, and the

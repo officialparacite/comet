@@ -93,6 +93,27 @@ const WATCHER_LATE_HOLD: Duration = Duration::from_secs(1);
 const BUSY_BEHIND_MS: i64 = 1_000;
 const ANSWER_GAP: Duration = Duration::from_secs(1);
 
+/// The mod's lag badge shows while an answer's `behind_ms` is LAG_SHOWN_MS
+/// or more (show-contract item 7: "⏱ N s"; the mod's topbar.js BEHIND_MS
+/// is the same line, and changes-protocol.md's lag section says the two
+/// share it). A `--changes` caller is answered when the lag crosses it,
+/// either way, though its seq hasn't moved: else a quiet monitor kept the
+/// badge for its 20 s wait after a lag ended, and got none for as long
+/// when one began (the review of ENG-LAG, its finding 1).
+const LAG_SHOWN_MS: i64 = 2_000;
+/// While the lag is over that line, a `--changes` caller is answered at
+/// least once each LAG_EVERY, its seq moved or not, so the badge's seconds
+/// count on (events stuck in the backlog move no seq); and an answer for
+/// the lag alone comes at most once each LAG_EVERY after a caller asked
+/// (but at once for a crossing it surely hasn't been told of: LAG_SURE).
+const LAG_EVERY: Duration = Duration::from_secs(1);
+/// A caller that asked within LAG_SURE after the lag crossed the line may
+/// have been told either side (its last answer went out just before the
+/// crossing or after it: the mod asks again within 0.5 s of an answer, 2.5 s
+/// while its window is hidden): it's answered once it has waited LAG_EVERY,
+/// whatever the lag. One that asked later holds the side it asked on.
+const LAG_SURE: Duration = Duration::from_secs(5);
+
 /// The state folder's lock: one serve a state folder.
 const LOCK: &str = "serve.lock";
 
@@ -233,7 +254,61 @@ struct Waiting {
     unfold: Vec<String>,
     /// `next --changes`: answered by the record's series (changes.rs).
     changes: bool,
+    /// When it asked, whether the lag was over LAG_SHOWN_MS then, and
+    /// whether it had been on that side for LAG_SURE before (then the
+    /// caller's last answer said so too): `LagLine::due`.
+    asked: Instant,
+    lag_shown: bool,
+    lag_sure: bool,
     reply: Sender<String>,
+}
+
+/// Whether a `--changes` caller whose seq hasn't moved is answered now for
+/// the lag alone: the side of LAG_SHOWN_MS the lag is on, and when it last
+/// crossed it (`see`, every step and every `next`; `asked`, what a `next` is
+/// told it asked on). `due`: at once when the lag crossed to the side the
+/// caller surely wasn't told; else once the caller has waited LAG_EVERY,
+/// while the lag is over the line (the badge's seconds count on) or crossed
+/// it within LAG_SURE before the caller asked, or since (it may hold either
+/// side). So each caller gets at most one such answer a LAG_EVERY, but for
+/// one at a crossing after LAG_SURE on one side, and nothing is kept for
+/// any: a changes answer with nothing set or gone, from the picture its
+/// series keeps.
+#[derive(Debug, Default, Clone, Copy)]
+struct LagLine {
+    over: bool,
+    crossed: Option<Instant>,
+}
+
+impl LagLine {
+    /// The lag `behind` (ms) at `now`: whether it's over the line, a crossing
+    /// either way noted.
+    fn see(&mut self, behind: i64, now: Instant) -> bool {
+        let over = behind >= LAG_SHOWN_MS;
+        if over != self.over {
+            self.over = over;
+            self.crossed = Some(now);
+        }
+        over
+    }
+
+    /// A `next` asking at `now` (just after `see`): the side it asked on,
+    /// and whether the lag had been on it for LAG_SURE (then its last answer
+    /// said so too).
+    fn asked(&self, now: Instant) -> (bool, bool) {
+        (self.over, self.crossed.is_none_or(|c| now.saturating_duration_since(c) >= LAG_SURE))
+    }
+
+    /// Whether a caller that asked at `asked` on side `shown` (`sure` of it)
+    /// is due an answer for the lag alone at `now`.
+    fn due(&self, asked: Instant, shown: bool, sure: bool, now: Instant) -> bool {
+        if self.over != shown && sure {
+            return true;
+        }
+        let waited = now.saturating_duration_since(asked) >= LAG_EVERY;
+        let unsure = self.crossed.is_some_and(|c| c + LAG_SURE > asked);
+        waited && (self.over || unsure)
+    }
 }
 
 /// An `execs` call waiting for an exec numbered after `after`.
@@ -358,6 +433,9 @@ struct Server {
     applied: Option<i64>,
     late_at: Option<Instant>,
     answered_at: Option<Instant>,
+    /// The side of LAG_SHOWN_MS the lag was on when last looked at (each
+    /// step and each `next`), and when it last crossed it.
+    lag_line: LagLine,
     open: HashMap<String, Instant>,
     /// The spaces open by `open` until `close` (each is in `open` too, which
     /// the 25 s rule doesn't close), and the `open` and `close` calls waiting
@@ -577,6 +655,7 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         applied: None,
         late_at: None,
         answered_at: None,
+        lag_line: LagLine::default(),
         open: HashMap::new(),
         opened,
         opening: Vec::new(),
@@ -1205,7 +1284,9 @@ impl Server {
             Request::Next { space, after, run, wait, unfold, changes } => {
                 let wait = Duration::from_secs_f64(wait.clamp(0.0, MAX_WAIT));
                 let hard = now + wait + self.timing.listing;
-                self.waiting.push(Waiting { id: space, after, run, deadline: now + wait, hard, unfold, changes, reply });
+                self.lag_seen(now);
+                let (lag_shown, lag_sure) = self.lag_line.asked(now);
+                self.waiting.push(Waiting { id: space, after, run, deadline: now + wait, hard, unfold, changes, asked: now, lag_shown, lag_sure, reply });
             }
             Request::Seen { space } => {
                 let answer = match self.space_of(&space) {
@@ -1417,6 +1498,9 @@ impl Server {
             self.pipes_checked = now;
             self.open_pipes();
         }
+        // The lag's side of the badge's line, looked at every step (a `next`
+        // that comes later is told whether it crossed lately: LagLine).
+        self.lag_seen(now);
         self.answer_waiting(now);
         self.answer_execs(now);
         self.answer_probes(now);
@@ -1507,15 +1591,18 @@ impl Server {
     }
 
     /// Answers the `next` calls whose space has a newer picture, or whose
-    /// wait ran out.
+    /// wait ran out; and the `--changes` calls the lag alone is due for
+    /// (`LagLine::due`: a changes answer with nothing set or gone, from the
+    /// picture the series keeps, so nothing is built or kept for it).
     fn answer_waiting(&mut self, now: Instant) {
         if self.waiting.is_empty() {
             return;
         }
         // Every answer says how far behind the engine is as it's made.
-        let (behind, backlog) = self.lag(now_ns());
+        let (behind, backlog, _) = self.lag_seen(now);
         let engine_behind = behind >= BUSY_BEHIND_MS && backlog > self.merger.len() as u64;
         let hold = engine_behind && self.answered_at.is_some_and(|t| now.saturating_duration_since(t) < ANSWER_GAP);
+        let line = self.lag_line;
         let waiting = std::mem::take(&mut self.waiting);
         for w in waiting {
             if !self.herdr_ready {
@@ -1562,10 +1649,16 @@ impl Server {
             // space's record did) is none of this one's: answered at once.
             let after = self.engine.picture_seen(i, w.after, w.run);
             let newer = after.is_none_or(|a| watched.seq != a);
-            if (newer && !hold) || now >= w.deadline {
+            let lag = w.changes && !newer && line.due(w.asked, w.lag_shown, w.lag_sure, now);
+            if (newer && !hold) || lag || now >= w.deadline {
                 if let Some(line) = self.next_line(i, &w, after) {
                     let _ = w.reply.send(with_lag(line, behind, backlog));
-                    self.answered_at = Some(now);
+                    // Only a newer picture starts the hold's second: an
+                    // answer at the wait's end is paced by its caller's
+                    // wait, and one for the lag alone builds nothing.
+                    if newer && !hold {
+                        self.answered_at = Some(now);
+                    }
                 }
             } else {
                 self.waiting.push(w);
@@ -2012,6 +2105,15 @@ impl Server {
         (behind, backlog)
     }
 
+    /// The lag now (`lag`) and whether it's over LAG_SHOWN_MS, the moment it
+    /// crosses that line, either way, noted (`LagLine::see`): each step
+    /// looks, and each `next` as it comes.
+    fn lag_seen(&mut self, now: Instant) -> (i64, u64, bool) {
+        let (behind, backlog) = self.lag(now_ns());
+        let over = self.lag_line.see(behind, now);
+        (behind, backlog, over)
+    }
+
     /// A `next` call's answer line now: its record's series' picture for a
     /// `--changes` call (changes.rs), else a picture built for it (`after`
     /// as `picture_seen` takes the call's). None: the space isn't watched.
@@ -2143,5 +2245,113 @@ mod tree_tests {
         assert!(t.elapsed() < std::time::Duration::from_millis(500), "2,000 walks in {:?}", t.elapsed());
         assert_eq!(up.get(..2), Some(&[me, std::os::unix::process::parent_id() as i32][..]), "this process, then its parent: {up:?}");
         assert!(!up.contains(&1) && !up.contains(&0), "launchd or init never in it: {up:?}");
+    }
+}
+
+#[cfg(test)]
+mod lag_tests {
+    //! Answers for the lag alone (the review of ENG-LAG, its finding 1): a
+    //! caller as the mod's loop is, whose space's seq never moves, against
+    //! made-up lags (part ENG-LAG2).
+    use super::{LagLine, LAG_EVERY, LAG_SURE};
+    use std::time::{Duration, Instant};
+
+    /// A `--changes` caller at a quiet space: it asks, is answered when
+    /// `LagLine::due` says so or at its 20 s wait's end, and asks again
+    /// `turn` ms after each answer; serve looks every `step` ms. `over(t)`:
+    /// the lag over the badge's line at `t` ms. Each answer: (ms, the side it said).
+    fn play(over: impl Fn(u64) -> bool, ms: u64, step: u64, turn: u64) -> Vec<(u64, bool)> {
+        let t0 = Instant::now();
+        let at = |t: u64| t0 + Duration::from_millis(t);
+        let mut line = LagLine::default();
+        let (mut answers, mut asking, mut next_ask) = (Vec::new(), None::<(u64, bool, bool)>, 0);
+        let mut t = 0;
+        while t <= ms {
+            line.see(if over(t) { 3_000 } else { 0 }, at(t));
+            if asking.is_none() && t >= next_ask {
+                let (shown, sure) = line.asked(at(t));
+                asking = Some((t, shown, sure));
+            }
+            if let Some((a, shown, sure)) = asking {
+                if line.due(at(a), shown, sure, at(t)) || t >= a + 20_000 {
+                    answers.push((t, line.over));
+                    (asking, next_ask) = (None, t + turn);
+                }
+            }
+            t += step;
+        }
+        answers
+    }
+
+    /// How long after each crossing of `over` the caller held the other
+    /// side (from the crossing to the first answer saying the new one, the
+    /// lag staying there; None: it held it to the end).
+    fn wrong_for(over: &impl Fn(u64) -> bool, answers: &[(u64, bool)], ms: u64, step: u64) -> Vec<Option<u64>> {
+        let mut out = Vec::new();
+        let mut t = step;
+        while t <= ms {
+            if over(t) != over(t - step) {
+                let next = (t..=ms).step_by(step as usize).find(|&u| over(u) != over(t)).unwrap_or(ms + 1);
+                let told = answers.iter().find(|a| a.0 >= t && a.1 == over(t)).map(|a| a.0 - t);
+                if next > t + 3_000 {
+                    out.push(told.filter(|&d| d < next - t));
+                }
+            }
+            t += step;
+        }
+        out
+    }
+
+    #[test]
+    fn a_lag_that_starts_and_ends_reaches_a_quiet_caller_at_once_and_its_seconds_count_on() {
+        // 10 s caught up, 8 s behind, caught up again: a quiet caller is told
+        // at once both times (it asked long after the last crossing), and
+        // answered every second meanwhile; after the end, for LAG_SURE (it
+        // may have been told either side then), then nothing but its wait's end.
+        let over = |t: u64| (10_000..18_000).contains(&t);
+        let a = play(over, 40_000, 10, 50);
+        assert_eq!(a.iter().find(|x| x.1).map(|x| x.0), Some(10_000), "{a:?}");
+        assert_eq!(a.iter().find(|x| x.0 >= 18_000).copied(), Some((18_000, false)), "{a:?}");
+        let during: Vec<u64> = a.iter().filter(|x| (10_000..18_000).contains(&x.0)).map(|x| x.0).collect();
+        assert!(during.windows(2).all(|w| w[1] - w[0] <= LAG_EVERY.as_millis() as u64 + 60), "{during:?}");
+        assert!(during.len() >= 8, "{during:?}");
+        let tail = a.iter().filter(|x| x.0 > 18_000).count();
+        assert!(tail <= LAG_SURE.as_secs() as usize, "{tail} answers after the end: {a:?}");
+        assert!(a.iter().all(|x| !(24_000..38_000).contains(&x.0)), "answers once the lag is over and told: {a:?}");
+    }
+
+    #[test]
+    fn a_crossing_just_after_an_answer_is_still_told_within_a_second() {
+        // The lag ends 20 ms after an answer that said it was behind, before
+        // the caller asks again (the mod asks 0.1-0.5 s after an answer, 2.5 s
+        // while its window is hidden): the next ask is on the side it wasn't
+        // told, and it's answered within LAG_EVERY of asking.
+        for turn in [50, 300, 2_500] {
+            let first = play(|t| (10_000..18_000).contains(&t), 40_000, 10, turn);
+            let last = first.iter().rev().find(|x| x.0 < 18_000 && x.1).map(|x| x.0).unwrap();
+            let end = last + 20;
+            let over = move |t: u64| t >= 10_000 && t < end;
+            let a = play(over, 60_000, 10, turn);
+            for w in wrong_for(&over, &a, 60_000, 10) {
+                let w = w.unwrap_or_else(|| panic!("a crossing never told (turn {turn}): {a:?}"));
+                assert!(w <= turn + LAG_EVERY.as_millis() as u64 + 20, "told {w} ms after a crossing (turn {turn}): {a:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_lag_on_the_line_is_answered_once_a_second_at_most() {
+        // The lag crossing the line at every step (an engine about 2 s
+        // behind) for 20 s: never more than one answer a second (the first
+        // crossing aside, told at once), and every crossing's side told
+        // within a second wherever it holds.
+        let over = |t: u64| (5_000..25_000).contains(&t) && (t / 10).is_multiple_of(2);
+        let a = play(over, 40_000, 10, 50);
+        let busy: Vec<u64> = a.iter().filter(|x| (5_000..25_000).contains(&x.0)).map(|x| x.0).collect();
+        assert!(busy.len() <= 22, "{} answers in 20 s: {busy:?}", busy.len());
+        assert!(busy.windows(2).skip(1).all(|w| w[1] - w[0] >= LAG_EVERY.as_millis() as u64), "{busy:?}");
+        // Never behind: nothing but the wait's end, every 20 s.
+        let a = play(|_| false, 60_000, 10, 50);
+        assert_eq!(a.iter().map(|x| x.0).collect::<Vec<_>>(), [20_000, 40_050], "{a:?}");
     }
 }

@@ -252,15 +252,57 @@ struct Load {
     /// With each probe write, a line this many milliseconds older than the
     /// rest of its batch (an exec of a freshly built program comes so); 0: none.
     old: i64,
+    /// The probe writes this often (ms).
+    probe_ms: i64,
+    /// After this many seconds the space's own lines stop (the family's,
+    /// launchd's children's, the orphans' and the probe's writes): root's
+    /// alone go on, and the space's seq stands still (0: never).
+    quiet_after: f64,
+    /// This many seconds into the stream the wall clock is set back by
+    /// `shift_ms` (COMET_CLOCK_FILE, which serve reads; the lines' own times
+    /// follow it, as eslogger's follow the Mac's clock); 0: never.
+    shift_at: f64,
+    shift_ms: i64,
+    /// Each of the family's processes also reads one of this many files in
+    /// ~/.ssh (sensitive: alerts, 200 kept at most); 0: none.
+    secrets: usize,
+    /// Each of the family's processes also reads this many outside files
+    /// no other has read (a wide build's sources), and lives `life_ms`.
+    wide: usize,
+    life_ms: i64,
+}
+
+/// What a Load leaves as it was before part ENG-LAG2.
+const AS_BEFORE: Load = Load {
+    fam: 0.0,
+    opens: 0,
+    bg: 0.0,
+    orphans: 0.0,
+    root: 0.0,
+    secs: 0.0,
+    outside: 1,
+    late: 0,
+    old: 0,
+    probe_ms: 500,
+    quiet_after: 0.0,
+    shift_at: 0.0,
+    shift_ms: 0,
+    secrets: 0,
+    wide: 0,
+    life_ms: 300,
+};
+
+/// The file serve's wall clock is shifted by (COMET_CLOCK_FILE).
+fn clock_file(f: &Fake) -> PathBuf {
+    f.root.join("clock-ms")
 }
 
 /// Plays the watcher: makes the stream in real time, 10 ms at a time, and
 /// the probe's writes every half second, and writes it into the events pipe
 /// as eslogger does (what a full pipe holds back waits in the writer's
-/// queue), and a line that isn't eslogger's every second. Gives the probe's
-/// write times (ms) and the event lines written (the bad ones aside), once
-/// all are written.
-fn play(f: &Fake, load: Load, stop: Arc<AtomicBool>) -> (Vec<i64>, u64) {
+/// queue), and a line that isn't eslogger's every second. Gives what it
+/// wrote once all is written (`Played`).
+fn play(f: &Fake, load: Load, stop: Arc<AtomicBool>) -> Played {
     let uid = comet_core::paths::current_uid();
     // The writer, as eslogger: it queues what it can't write yet (a pipe
     // that's full holds it back) and writes it when it can, every line with
@@ -295,17 +337,28 @@ fn play(f: &Fake, load: Load, stop: Arc<AtomicBool>) -> (Vec<i64>, u64) {
     let mut ending: Vec<(i64, i32, i32, i64, String, u32)> = Vec::new();
     let (mut fam_due, mut bg_due, mut orphan_due, mut root_due) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
     let mut probes = Vec::new();
-    let mut next_probe = t0 + 500;
+    let mut next_probe = now_ms() + load.probe_ms;
     let mut written = 0u64;
     let mut bad = 0u64;
     let mut k = 0usize;
     let start = Instant::now();
     let mut tick = 0u64;
+    // The clock serve reads, and the lines' own times: set back at shift_at.
+    let mut shift = 0i64;
+    let mut shifted_at = None;
     while start.elapsed().as_secs_f64() < load.secs && !stop.load(Ordering::Relaxed) {
-        let t = now_ms() - load.late;
-        fam_due += load.fam / 100.0;
-        bg_due += load.bg / 100.0;
-        orphan_due += load.orphans / 100.0;
+        if load.shift_at > 0.0 && shifted_at.is_none() && start.elapsed().as_secs_f64() >= load.shift_at {
+            std::fs::write(clock_file(f), load.shift_ms.to_string()).unwrap();
+            (shift, shifted_at) = (load.shift_ms, Some(now_ms()));
+        }
+        let t = now_ms() - load.late + shift;
+        // The space's own lines only until quiet_after (root's go on).
+        let space = load.quiet_after <= 0.0 || start.elapsed().as_secs_f64() < load.quiet_after;
+        if space {
+            fam_due += load.fam / 100.0;
+            bg_due += load.bg / 100.0;
+            orphan_due += load.orphans / 100.0;
+        }
         root_due += load.root / 100.0;
         while fam_due >= 1.0 {
             fam_due -= 1.0;
@@ -325,7 +378,13 @@ fn play(f: &Fake, load: Load, stop: Arc<AtomicBool>) -> (Vec<i64>, u64) {
                 };
                 push(&mut out, uid, pid, CARGO, t, &exe, t, ev);
             }
-            ending.push((t + 300, pid, CARGO, t, exe, uid));
+            if load.secrets > 0 {
+                push(&mut out, uid, pid, CARGO, t, &exe, t, open(&format!("{home}/.ssh/key{}", pid as usize % load.secrets), false));
+            }
+            for w in 0..load.wide {
+                push(&mut out, uid, pid, CARGO, t, &exe, t, open(&format!("{home}/src/wide/p{pid}/f{w}.rs"), false));
+            }
+            ending.push((t + load.life_ms, pid, CARGO, t, exe, uid));
         }
         while bg_due >= 1.0 {
             bg_due -= 1.0;
@@ -368,8 +427,8 @@ fn play(f: &Fake, load: Load, stop: Arc<AtomicBool>) -> (Vec<i64>, u64) {
                 true
             }
         });
-        if t >= next_probe {
-            next_probe += 500;
+        if space && now_ms() >= next_probe {
+            next_probe += load.probe_ms;
             push(&mut out, uid, PROBE, SHELL, ps, "/bin/sh", t, open(&format!("{proj}/probe.txt"), true));
             probes.push(t);
             if load.old > 0 {
@@ -396,28 +455,40 @@ fn play(f: &Fake, load: Load, stop: Arc<AtomicBool>) -> (Vec<i64>, u64) {
     }
     drop(queue);
     writer.join().unwrap();
-    (probes, written - bad)
+    Played { probes, events: written - bad, shifted_at }
 }
 
-/// What the monitor saw: each answer's time (ms), the probe file's newest
-/// write in the picture it holds, and the answer's lag fields.
+/// What `play` wrote: the probe's write times (ms, as its lines say them),
+/// the event lines written (the bad ones aside), and when the clock was set
+/// back (ms, the real clock).
+struct Played {
+    probes: Vec<i64>,
+    events: u64,
+    shifted_at: Option<i64>,
+}
+
 /// An answer the monitor got: when (ms), the probe's newest write its
 /// picture held, its behind_ms and its backlog.
 type Answer = (i64, Option<i64>, Option<i64>, Option<i64>);
 
+/// More of each answer the monitor got: its seq, kind, size (bytes), and
+/// whether a changes answer had nothing set or gone in any list.
+type More = (Option<u64>, String, usize, bool);
+
 #[derive(Default, Clone, Debug)]
 struct Seen {
     answers: Vec<Answer>,
+    more: Vec<More>,
 }
 
 /// Asks `next --changes` again and again, as the mod does (the whole
-/// picture first, then what changed since it).
-fn monitor(sock: PathBuf, stop: Arc<AtomicBool>, seen: Arc<Mutex<Seen>>) {
+/// picture first, then what changed since it), each with `wait` seconds.
+fn monitor(sock: PathBuf, wait: f64, stop: Arc<AtomicBool>, seen: Arc<Mutex<Seen>>) {
     let (mut after, mut run): (Option<u64>, Option<u64>) = (None, None);
     let mut probe_last: Option<i64> = None;
     while !stop.load(Ordering::Relaxed) {
-        let req = Request::Next { space: "sp1".into(), after, run, wait: 2.0, unfold: vec![], changes: true };
-        let Ok(a) = proto::ask(&sock, &req, Duration::from_secs(30)) else {
+        let req = Request::Next { space: "sp1".into(), after, run, wait, unfold: vec![], changes: true };
+        let Ok(a) = proto::ask(&sock, &req, Duration::from_secs(90)) else {
             std::thread::sleep(Duration::from_millis(50));
             continue;
         };
@@ -439,7 +510,11 @@ fn monitor(sock: PathBuf, stop: Arc<AtomicBool>, seen: Arc<Mutex<Seen>>) {
                 probe_last = Some(probe_last.map_or(l, |p| p.max(l)));
             }
         }
-        seen.lock().unwrap().answers.push((got, probe_last, v["behind_ms"].as_i64(), v["backlog"].as_i64()));
+        let empty = v["kind"] == "changes"
+            && ["files", "outside", "procs"].iter().all(|k| ["set", "gone"].iter().all(|w| v[k][w].as_array().is_some_and(|x| x.is_empty())));
+        let mut s = seen.lock().unwrap();
+        s.answers.push((got, probe_last, v["behind_ms"].as_i64(), v["backlog"].as_i64()));
+        s.more.push((v["seq"].as_u64(), v["kind"].as_str().unwrap_or("").to_string(), a.len(), empty));
     }
 }
 
@@ -461,14 +536,40 @@ fn pct(v: &mut [i64], q: f64) -> i64 {
 struct Measured {
     /// Each probe write's lag (ms; None: never shown).
     lags: Vec<Option<i64>>,
-    /// Each answer the monitor got.
+    /// Each answer the monitor got, and more of it.
     answers: Vec<Answer>,
+    more: Vec<More>,
     /// serve's `spawned` when the stream began and when every line was taken.
     spawned: (Option<u64>, Option<u64>),
-    /// serve's status once every line was taken and half a second passed,
-    /// and a next answer then.
+    /// serve's status once every line was taken and `settle` passed, and a
+    /// next answer then.
     after: Value,
     after_next: Value,
+    /// When (ms) serve had taken every line, and the clock was set back.
+    caught_at: i64,
+    shifted_at: Option<i64>,
+    /// The second caller's answers (Opts::extra): when (ms), behind_ms, backlog.
+    extra: Vec<(i64, i64, i64)>,
+    /// status's behind_ms read every 100 ms while the stream ran and serve
+    /// caught up (Opts::statuses): when (ms), behind_ms.
+    statuses: Vec<(i64, i64)>,
+    /// When the whole-picture caller (Opts::bg) was answered (ms).
+    bg: Vec<i64>,
+    /// Once caught up: a whole picture asked with --changes (bytes), and the
+    /// changes answer at its own seq right after (bytes, its kind).
+    sizes: (usize, usize, String),
+}
+
+/// More of a run: the monitor's wait (2 s when 0), a second caller asking
+/// `next --wait 0` (a whole picture) every `extra`, status read every 100 ms,
+/// and a caller asking whole pictures after its own with a 20 s wait, as the
+/// mod's bgLoop does for its other tabs (`bg`).
+#[derive(Default, Clone, Copy)]
+struct Opts {
+    wait: f64,
+    extra: Option<Duration>,
+    statuses: bool,
+    bg: bool,
 }
 
 /// One run at a time: each measures serve's speed.
@@ -477,15 +578,26 @@ static ONE: Mutex<()> = Mutex::new(());
 /// Runs serve (with `vars` besides) under `load`, and prints what it
 /// measured; `settle`: how long after every line was taken `after` is read.
 fn measure(name: &str, load: Load, vars: &[(&str, &str)], settle: Duration) -> Measured {
+    measure_with(name, load, vars, settle, Opts::default())
+}
+
+fn measure_with(name: &str, load: Load, vars: &[(&str, &str)], settle: Duration, opts: Opts) -> Measured {
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     let mut f = Fake::new(name);
-    f.start_with(vars);
+    let clock = clock_file(&f).display().to_string();
+    let mut vars = vars.to_vec();
+    if load.shift_at > 0.0 {
+        std::fs::write(clock_file(&f), "0").unwrap();
+        vars.push(("COMET_CLOCK_FILE", &clock));
+    }
+    f.start_with(&vars);
     let sock = f.state.join("sock");
     let stop = Arc::new(AtomicBool::new(false));
     let seen = Arc::new(Mutex::new(Seen::default()));
+    let wait = if opts.wait > 0.0 { opts.wait } else { 2.0 };
     let mon = {
         let (sock, stop, seen) = (sock.clone(), stop.clone(), seen.clone());
-        std::thread::spawn(move || monitor(sock, stop, seen))
+        std::thread::spawn(move || monitor(sock, wait, stop, seen))
     };
     wait_for("the want file", Duration::from_secs(10), || f.run.join("user/want").exists());
     // The monitor's first answer (its folder listed), before the stream.
@@ -520,24 +632,91 @@ fn measure(name: &str, load: Load, vars: &[(&str, &str)], settle: Duration) -> M
             }
         })
     };
-    let (probes, written) = play(&f, load, play_stop.clone());
+    // The second caller, and status every 100 ms, until the end of `settle`.
+    let extra: Arc<Mutex<Vec<(i64, i64, i64)>>> = Arc::default();
+    let extra_t = opts.extra.map(|every| {
+        let (sock, stop, extra) = (sock.clone(), stop.clone(), extra.clone());
+        std::thread::spawn(move || {
+            while !stop.load(Ordering::Relaxed) {
+                let req = Request::Next { space: "sp1".into(), after: None, run: None, wait: 0.0, unfold: vec![], changes: false };
+                if let Ok(a) = proto::ask(&sock, &req, Duration::from_secs(30)) {
+                    let v: Value = serde_json::from_str(&a).unwrap_or_default();
+                    if let (Some(b), Some(n)) = (v["behind_ms"].as_i64(), v["backlog"].as_i64()) {
+                        extra.lock().unwrap().push((now_ms(), b, n));
+                    }
+                }
+                std::thread::sleep(every);
+            }
+        })
+    });
+    let statuses: Arc<Mutex<Vec<(i64, i64)>>> = Arc::default();
+    let status_t = opts.statuses.then(|| {
+        let (sock, stop, statuses) = (sock.clone(), stop.clone(), statuses.clone());
+        std::thread::spawn(move || {
+            while !stop.load(Ordering::Relaxed) {
+                if let Ok(a) = proto::ask(&sock, &Request::Status, Duration::from_secs(10)) {
+                    let v: Value = serde_json::from_str(&a).unwrap_or_default();
+                    if let Some(b) = v["behind_ms"].as_i64() {
+                        statuses.lock().unwrap().push((now_ms(), b));
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        })
+    });
+    let bg: Arc<Mutex<Vec<i64>>> = Arc::default();
+    let bg_t = opts.bg.then(|| {
+        let (sock, stop, bg) = (sock.clone(), stop.clone(), bg.clone());
+        std::thread::spawn(move || {
+            let (mut after, mut run) = (None, None);
+            while !stop.load(Ordering::Relaxed) {
+                let req = Request::Next { space: "sp1".into(), after, run, wait: 20.0, unfold: vec![], changes: false };
+                let Ok(a) = proto::ask(&sock, &req, Duration::from_secs(90)) else { break };
+                let v: Value = serde_json::from_str(&a).unwrap_or_default();
+                if v["kind"] != "picture" {
+                    break;
+                }
+                (after, run) = (v["seq"].as_u64(), v["run"].as_u64());
+                bg.lock().unwrap().push(now_ms());
+            }
+        })
+    });
+    let played_out = play(&f, load, play_stop.clone());
+    let (probes, written) = (played_out.probes, played_out.events);
     let played = t.elapsed().as_secs_f64();
     // The stream ends: how long the engine takes to catch up.
     let caught = Instant::now();
     wait_for("serve to take every line", Duration::from_secs(120), || f.status()["taken"].as_u64().unwrap_or(0) >= written);
+    let caught_at = now_ms();
     let catch_up = caught.elapsed().as_secs_f64();
     let spawned1 = f.status()["spawned"].as_u64();
     std::thread::sleep(settle);
     play_stop.store(true, Ordering::Relaxed);
     stop.store(true, Ordering::Relaxed);
     let _ = sampler.join();
-    let _ = mon.join();
+    for h in [extra_t, status_t].into_iter().flatten() {
+        let _ = h.join();
+    }
     let cpu = f.cpu().zip(cpu0).map(|(a, b)| a - b);
     let after = f.status();
     let after_next: Value = serde_json::from_str(
         &proto::ask(&sock, &Request::Next { space: "sp1".into(), after: None, run: None, wait: 0.0, unfold: vec![], changes: false }, Duration::from_secs(30)).unwrap(),
     )
     .unwrap();
+    let ask = |after: Option<u64>, run: Option<u64>| {
+        proto::ask(&sock, &Request::Next { space: "sp1".into(), after, run, wait: 0.0, unfold: vec![], changes: true }, Duration::from_secs(30)).unwrap()
+    };
+    let whole_line = ask(None, None);
+    let wv: Value = serde_json::from_str(&whole_line).unwrap();
+    let same_line = ask(wv["seq"].as_u64(), wv["run"].as_u64());
+    let same_kind = serde_json::from_str::<Value>(&same_line).unwrap()["kind"].as_str().unwrap_or("").to_string();
+    let sizes = (whole_line.len(), same_line.len(), same_kind);
+    // The monitor's call out now waits up to its wait: serve stops under it.
+    f.stop();
+    let _ = mon.join();
+    if let Some(h) = bg_t {
+        let _ = h.join();
+    }
     let seen = seen.lock().unwrap().clone();
     let lag = lags(&probes, &seen);
     let mut shown: Vec<i64> = lag.iter().flatten().copied().collect();
@@ -558,8 +737,40 @@ fn measure(name: &str, load: Load, vars: &[(&str, &str)], settle: Duration) -> M
     for s in samples.lock().unwrap().iter() {
         eprintln!("  {s}");
     }
-    f.stop();
-    Measured { lags: lag, answers: seen.answers, spawned: (spawned0, spawned1), after, after_next }
+    let extra = extra.lock().unwrap().clone();
+    let statuses = statuses.lock().unwrap().clone();
+    let bg = bg.lock().unwrap().clone();
+    Measured {
+        lags: lag,
+        answers: seen.answers,
+        more: seen.more,
+        spawned: (spawned0, spawned1),
+        after,
+        after_next,
+        caught_at,
+        shifted_at: played_out.shifted_at,
+        extra,
+        statuses,
+        bg,
+        sizes,
+    }
+}
+
+#[test]
+#[ignore]
+fn probe_answer_sizes() {
+    // (ENG-LAG2) What an answer for the lag alone (a changes answer at the
+    // caller's own seq, nothing set or gone) weighs beside a whole picture
+    // of about the owner's real size (his herdr-ram space: ~1.3 MB, ~4,000
+    // outside files, 127-171 processes): 200 processes living through it,
+    // each reading 60 outside files no other reads, and 200 files in ~/.ssh
+    // (200 alerts, the most a space keeps: they come whole in every answer).
+    let load = Load { fam: 100.0, opens: 20, secs: 2.0, outside: 2_000, secrets: 200, wide: 60, life_ms: 60_000, ..AS_BEFORE };
+    let m = measure_with("lag-sizes", load, &[], Duration::from_millis(500), Opts::default());
+    let alerts = m.after_next["alerts"].as_array().map_or(0, Vec::len);
+    let (outside, procs) = (m.after_next["outside"].as_array().map_or(0, Vec::len), m.after_next["procs"].as_array().map_or(0, Vec::len));
+    eprintln!("lag-sizes: a whole picture {} bytes ({outside} outside files, {procs} processes, {alerts} alerts); the changes answer at its own seq {} bytes ({})", m.sizes.0, m.sizes.1, m.sizes.2);
+    assert_eq!(m.sizes.2, "changes");
 }
 
 fn env_f(name: &str, default: f64) -> f64 {
@@ -579,6 +790,7 @@ fn probe_lag_under_a_busy_mac() {
         outside: env_f("COMET_LAG_OUTSIDE", 2_000.0) as usize,
         late: 0,
         old: 0,
+        ..AS_BEFORE
     };
     measure("lag-probe", load, &[], Duration::from_millis(500));
 }
@@ -606,7 +818,7 @@ fn serve_keeps_up_with_a_busy_stream_and_says_how_far_behind_it_is() {
     // half; every answer says how far behind the engine is, never over a
     // second and a half; no program is started for the tree; once the stream
     // ends the engine is caught up: behind_ms and backlog 0.
-    let load = Load { fam: 150.0, opens: 20, bg: 20.0, orphans: 5.0, root: 1_000.0, secs: 6.0, outside: 2_000, late: 0, old: 0 };
+    let load = Load { fam: 150.0, opens: 20, bg: 20.0, orphans: 5.0, root: 1_000.0, secs: 6.0, outside: 2_000, late: 0, old: 0, ..AS_BEFORE };
     let m = measure("lag-busy", load, &[], Duration::from_millis(500));
     let fields = lag_fields(&m);
     assert!(fields.len() >= 10, "{} answers", fields.len());
@@ -632,8 +844,14 @@ fn answers_say_how_far_behind_an_engine_held_back_is_and_come_once_a_second() {
     // more behind with lines waiting beyond the merger's hold, a monitor's
     // answers come a second apart at least (the events go first). Once the
     // stream is taken, behind_ms and backlog are 0 again.
-    let load = Load { fam: 100.0, opens: 20, bg: 10.0, orphans: 2.0, root: 500.0, secs: 3.0, outside: 500, late: 0, old: 0 };
-    let m = measure("lag-held", load, &[("COMET_SLOW_BATCH_MS", "40")], Duration::from_millis(500));
+    // (ENG-LAG2, the review's finding 2) A second caller asks `next --wait
+    // 0` every 300 ms meanwhile (the mod's other views after an unfold, a
+    // person at a terminal): an answer at its wait's end starts no hold, so
+    // the monitor's answers still come a second apart, not at its wait's end.
+    let load = Load { fam: 100.0, opens: 20, bg: 10.0, orphans: 2.0, root: 500.0, secs: 3.0, outside: 500, late: 0, old: 0, ..AS_BEFORE };
+    let opts = Opts { extra: Some(Duration::from_millis(300)), ..Opts::default() };
+    let m = measure_with("lag-held", load, &[("COMET_SLOW_BATCH_MS", "40")], Duration::from_millis(500), opts);
+    assert!(m.extra.len() >= 8, "the second caller's answers: {:?}", m.extra);
     let fields = lag_fields(&m);
     let behind = fields.iter().map(|f| f.1).max().unwrap();
     assert!(behind >= 1_000, "behind_ms only up to {behind}: {fields:?}");
@@ -658,7 +876,7 @@ fn a_late_watcher_shows_in_behind_ms_with_nothing_waiting_here() {
     // when an answer goes out nothing waits here (backlog 0), but it says
     // the engine is 5 s behind; a second and a half after the last late
     // line, 0.
-    let load = Load { fam: 0.0, opens: 0, bg: 0.0, orphans: 0.0, root: 0.0, secs: 3.0, outside: 1, late: 5_000, old: 0 };
+    let load = Load { fam: 0.0, opens: 0, bg: 0.0, orphans: 0.0, root: 0.0, secs: 3.0, outside: 1, late: 5_000, old: 0, ..AS_BEFORE };
     let m = measure("lag-late", load, &[], Duration::from_millis(1_600));
     let fields = lag_fields(&m);
     let late: Vec<&(i64, i64, i64)> = fields.iter().filter(|f| f.1 >= 4_500).collect();
@@ -677,10 +895,76 @@ fn a_line_older_than_the_rest_of_its_batch_is_no_lag() {
     // freshly built program comes so late) says nothing of the watcher: it's
     // late by its batch's newest line. With nothing waiting here, the
     // engine is caught up: behind_ms 0.
-    let load = Load { fam: 0.0, opens: 0, bg: 0.0, orphans: 0.0, root: 0.0, secs: 3.0, outside: 1, late: 0, old: 3_000 };
+    let load = Load { fam: 0.0, opens: 0, bg: 0.0, orphans: 0.0, root: 0.0, secs: 3.0, outside: 1, late: 0, old: 3_000, ..AS_BEFORE };
     let m = measure("lag-old", load, &[], Duration::from_millis(500));
     let fields = lag_fields(&m);
     let idle: Vec<&(i64, i64, i64)> = fields.iter().filter(|f| f.2 == 0).collect();
     assert!(idle.len() >= 3, "fewer than 3 answers with nothing waiting: {fields:?}");
     assert!(idle.iter().all(|f| f.1 == 0), "behind with nothing waiting and the watcher on time: {idle:?}");
 }
+
+/// The answers that came while the lag was over the badge's line, and the
+/// moments status first said it was over it and back under it (ms).
+fn crossings(m: &Measured) -> (Option<i64>, Option<i64>) {
+    let up = m.statuses.iter().find(|s| s.1 >= 2_000).map(|s| s.0);
+    let down = up.and_then(|u| m.statuses.iter().find(|s| s.0 > u && s.1 < 2_000).map(|s| s.0));
+    (up, down)
+}
+
+#[test]
+fn a_quiet_monitor_is_told_when_the_lag_crosses_the_badges_line_and_each_second_meanwhile() {
+    // (ENG-LAG2, the review's finding 1) No line of the space's own after
+    // its terminal's first ones (its processes read and write nothing, so
+    // no seq moves with time either: a process's last30 moving each second
+    // is a picture of its own), then root's alone (another account's: read,
+    // parsed, dropped), into an engine held back 40 ms a batch: it falls
+    // over 2 s behind while the space's seq stands still. A monitor asking
+    // as the mod does, with its 20 s wait, is told as soon as the lag
+    // crosses the badge's line (2,000 ms) either way, and at least once a
+    // second while it's over it (the badge's seconds count on: a changes
+    // answer at the same seq with nothing set or gone); once serve has
+    // caught up, an answer under the line within a second and a half; and
+    // past LAG_SURE (5 s) after that, nothing till its wait's end: no loop,
+    // no flood. Before, a quiet monitor waited out its 20 s both times.
+    let load = Load { root: 3_000.0, secs: 6.0, quiet_after: 0.2, ..AS_BEFORE };
+    let opts = Opts { wait: 20.0, statuses: true, bg: true, ..Opts::default() };
+    let m = measure_with("lag-quiet", load, &[("COMET_SLOW_BATCH_MS", "40")], Duration::from_millis(8_000), opts);
+    let fields = lag_fields(&m);
+    let (up, down) = crossings(&m);
+    let (up, down) = (up.expect("serve never 2 s behind"), down.expect("serve never back under 2 s"));
+    let t0 = fields.first().map_or(0, |f| f.0);
+    let at = |t: i64| t - t0;
+    eprintln!("lag-quiet: over 2 s at +{} ms, under at +{} ms, caught up at +{} ms", at(up), at(down), at(m.caught_at));
+    for (f, x) in fields.iter().zip(&m.more) {
+        eprintln!("  +{} ms: behind {} backlog {} seq {:?} {} {} B{}", at(f.0), f.1, f.2, x.0, x.1, x.2, if x.3 { " (nothing set or gone)" } else { "" });
+    }
+    // Told as soon as it went over the line, and again once it was under it.
+    let told_up = fields.iter().find(|f| f.1 >= 2_000).map(|f| f.0).expect("no answer said 2 s behind");
+    assert!(told_up - up <= 1_500, "told {} ms after the lag went over 2 s", told_up - up);
+    let told_down = fields.iter().find(|f| f.0 > told_up && f.1 < 2_000).map(|f| f.0).expect("no answer said it was caught up");
+    assert!(told_down - down <= 1_500 && told_down - m.caught_at <= 1_500, "told {} ms after the lag went under 2 s, {} ms after serve caught up", told_down - down, told_down - m.caught_at);
+    // Meanwhile at least once a second, at an unchanged seq too: changes
+    // answers with nothing set or gone.
+    let over: Vec<usize> = (0..fields.len()).filter(|&i| fields[i].0 >= told_up && fields[i].0 < told_down).collect();
+    let gaps: Vec<i64> = over.windows(2).map(|w| fields[w[1]].0 - fields[w[0]].0).collect();
+    assert!(gaps.iter().all(|&g| g <= 1_600), "answers over a second and a half apart while 2 s behind: {gaps:?}");
+    let same: Vec<usize> = over.iter().copied().filter(|&i| i > 0 && m.more[i].0 == m.more[i - 1].0).collect();
+    assert!(same.len() >= 2, "no answer at an unchanged seq while behind: {:?}", &m.more);
+    assert!(same.iter().all(|&i| m.more[i].1 == "changes" && m.more[i].3), "an answer at an unchanged seq with something in it: {:?}", &m.more);
+    // Bounded: answers at an unchanged seq a second apart (the two at a
+    // crossing aside), and none past LAG_SURE after the last crossing.
+    let quiet: Vec<i64> = (1..fields.len()).filter(|&i| m.more[i].0 == m.more[i - 1].0).map(|i| fields[i].0).collect();
+    let quick = quiet.windows(2).filter(|w| w[1] - w[0] < 900).count();
+    assert!(quick <= 2, "answers at an unchanged seq less than a second apart: {quiet:?}");
+    let late: Vec<i64> = fields.iter().map(|f| f.0).filter(|&t| t > down + 6_500).collect();
+    assert!(late.is_empty(), "answers {} s and more after the lag ended: {late:?}", 6.5);
+    // A whole-picture caller (the mod's bgLoop: no badge drawn from it) gets
+    // none for the lag: each would be its whole picture built again. (Its
+    // first picture came before the stream; its seq never moved since.)
+    let bg: Vec<i64> = m.bg.windows(2).filter(|w| w[1] > up && w[1] - w[0] < 19_000).map(|w| w[1]).collect();
+    assert!(!m.bg.is_empty() && bg.is_empty(), "whole pictures for the lag alone: {bg:?} (all: {:?})", m.bg);
+    // What such an answer weighs beside a whole picture of this space.
+    let most = same.iter().map(|&i| m.more[i].2).max().unwrap();
+    eprintln!("lag-quiet: an answer at an unchanged seq {most} bytes at most; a whole picture of this space {} bytes", m.sizes.0);
+}
+
