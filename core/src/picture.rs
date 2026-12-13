@@ -243,13 +243,17 @@ pub struct Picture {
 }
 
 /// What a focus's range lost, counted: touches, and the range they covered
-/// (null when none), and from when its History is whole (`since`, ms).
+/// (null when none), and from when its History is whole (`since`, ms; the
+/// History taken back across restarts from `kept_since`, but in `gaps`:
+/// core/HISTORY.md §3).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Drops {
     pub dropped: u64,
     pub dropped_from: Option<i64>,
     pub dropped_to: Option<i64>,
     pub since: i64,
+    pub kept_since: Option<i64>,
+    pub gaps: Vec<[i64; 2]>,
 }
 
 /// The programs a focus picture shows the files of (circles' ids), and

@@ -77,6 +77,60 @@ pub fn stop() {
 }
 
 /// Asks process `pid` to end (TERM): serve's own children, when it stops.
+/// The soft limit on files a process opens that serve raises itself to at
+/// most (part ENG-HIST4, the review's finding 4: launchd starts a job with
+/// 256; comet-core opens a few dozen at most, History one segment at a time
+/// a thread, so this is room to spare, and small enough for the programs it
+/// starts, which inherit it).
+pub const OPEN_FILES: u64 = 4096;
+
+#[repr(C)]
+struct Rlimit {
+    cur: u64,
+    max: u64,
+}
+
+extern "C" {
+    fn getrlimit(resource: i32, rlp: *mut Rlimit) -> i32;
+    fn setrlimit(resource: i32, rlp: *const Rlimit) -> i32;
+}
+
+#[cfg(target_os = "macos")]
+const RLIMIT_NOFILE: i32 = 8;
+#[cfg(target_os = "linux")]
+const RLIMIT_NOFILE: i32 = 7;
+
+/// This process's limit on open files: (soft, hard).
+pub fn open_files() -> Option<(u64, u64)> {
+    let mut r = Rlimit { cur: 0, max: 0 };
+    // SAFETY: `r` is a valid rlimit for the call to fill in.
+    (unsafe { getrlimit(RLIMIT_NOFILE, &mut r) } == 0).then_some((r.cur, r.max))
+}
+
+/// (Tests) The soft limit on open files set to `n` (a launchd job's 256).
+#[cfg(test)]
+pub fn lower_open_files(n: u64) -> bool {
+    let Some((_, max)) = open_files() else { return false };
+    let r = Rlimit { cur: n.min(max), max };
+    // SAFETY: `r` is a valid rlimit; the hard limit stays as it is.
+    unsafe { setrlimit(RLIMIT_NOFILE, &r) == 0 }
+}
+
+/// The soft limit on open files raised to OPEN_FILES, never past the hard
+/// limit (which needs no privilege): the soft limit it is then.
+pub fn raise_open_files() -> Option<u64> {
+    let (cur, max) = open_files()?;
+    let want = max.min(OPEN_FILES);
+    if want > cur {
+        let r = Rlimit { cur: want, max };
+        // SAFETY: `r` is a valid rlimit; the hard limit stays as it is.
+        if unsafe { setrlimit(RLIMIT_NOFILE, &r) } == 0 {
+            return Some(want);
+        }
+    }
+    Some(cur)
+}
+
 pub fn terminate(pid: i32) {
     if pid > 0 {
         // SAFETY: sends TERM to a pid serve started itself.

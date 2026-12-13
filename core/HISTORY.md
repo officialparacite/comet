@@ -31,30 +31,65 @@ No old shape is kept for anything (nothing of this has shipped); every new field
   pid, name (the newest, an exec renames it), command line (cut as pictures cut it; `NAME=value` values always hidden
   as `•••` and well-known secrets' values masked as `***`, Show › values or not, since a run can go to disk), start,
   end.
-- **Secrets in command lines** (part ENG-HIST3, the review's finding 15; src/secrets.rs): before a command line goes
+- **Secrets in command lines** (part ENG-HIST3, the review's finding 15; part ENG-HIST4, the second review's findings 13
+  and 14; src/secrets.rs): before a command line goes
   into History (memory, its files, any answer) and into pictures and `execs` while Settings › Show › Values in commands
   is off, these values read `***`, what names them staying:
 
   | Shape | Example | Masked |
   |---|---|---|
   | Authorization, Proxy-Authorization header (its scheme kept) | `-H "Authorization: Bearer abc"` | `Authorization: Bearer ***` |
-  | A secret's header (name's last part a secret word, below) | `X-Api-Key: k1`, `X-Amz-Security-Token: F` | `X-Api-Key: ***` |
+  | A secret's header (name's last part a secret word, below), at a word's start or after a blank, a quote or `=` | `X-Api-Key: k1`, `X-Amz-Security-Token: F` | `X-Api-Key: ***` |
+  | A Cookie header | `-H "Cookie: session=abc; theme=dark"` | `Cookie: ***` |
   | A Bearer value at a word's or a value's start | `"Bearer abc"` | `Bearer ***` |
   | A URL's password | `https://me:tok@github.com/o/r` | `https://me:***@github.com/o/r` |
-  | A query's or a form's value named like a secret | `?access_token=t&page=2`, `-d user=me&password=p` | `access_token=***`, `password=***` |
+  | A token as a URL's user (a known token's prefix, or 20 letters or more) | `https://ghp_…@github.com/o/r` | `https://***@github.com/o/r` |
+  | A query's or a form's value named like a secret (Azure's `sig` too) | `?access_token=t&page=2`, `-d user=me&password=p`, `?sv=…&sig=x` | `access_token=***`, `password=***`, `sig=***` |
   | X-Amz-* signing values | `X-Amz-Credential=…&X-Amz-Signature=…` | `X-Amz-Credential=***&X-Amz-Signature=***` |
+  | JSON's `"name": value` named like a secret | `-d '{"username":"me","password":"hunter2"}'` | `"password":"***"` |
+  | `name=value` named like a secret inside a word with blanks (libpq's conninfo, a script) or after `:` or `/` (npm's `.npmrc` keys) | `psql "host=db password=s3cret"`, `//registry.npmjs.org/:_authToken=npm_x` | `password=***`, `_authToken=***` |
   | An AWS access key id (its kind kept) | `AKIAIOSFODNN7EXAMPLE` | `AKIA***` |
-  | An AWS secret access key (40 of A-Z a-z 0-9 / +, mixed, at most two `/`) | `wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY` | `***` |
-  | A secret's flag | `--password p`, `--token=t`, `--api-key k`, `--db-password p`, `--with-token t` | `--password ***`, `--token=***` |
-  | mysql's family's attached `-pVALUE`; sshpass's `-p VALUE` too | `mysql -pS3cret db`, `sshpass -p pw ssh h` | `-p***`, `-p ***` |
-  | Each of these inside a shell's script (`bash -c '…'`) | `curl -H "Authorization: Bearer a" https://u:p@x/?token=t` | each where it sits |
+  | An AWS secret access key (40 of A-Z a-z 0-9 / +, mixed, at most two `/`, not from one) | `wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY` | `***` |
+  | An AWS secret key after its name, any `/` | `aws configure set aws_secret_access_key /a/b/c…`, `--secret-access-key …` | `***` |
+  | Known tokens anywhere (ghp_ gho_ ghu_ ghs_ ghr_ github_pat_ glpat- xoxa- xoxb- xoxp- xoxr- xoxs- sk_live_ sk_test_ rk_live_ rk_test_ AIza npm_, then 16 or more letters; the prefix kept) | `echo ghp_abc…`, `xoxb-123…` | `ghp_***`, `xoxb-***` |
+  | A secret's flag (camelCase names split; Java's `-D` properties) | `--password p`, `--token=t`, `--api-key k`, `--passphrase p`, `--accessToken t`, `--clientSecret=s`, `-Dpassword=x`, `-Djavax.net.ssl.keyStorePassword=y` | `--password ***`, `--token=***`, `-Dpassword=***` |
+  | `key` alone (or a key of no secret's kind) whose value isn't a path, a number or JSON | `--key Zm9vYmFy` | `--key ***` |
+  | A key of a secret's kind (api, secret, access, private, client, auth, signing, encryption, session, master, account, app) unless plainly a file | `--private-key Zm9v`, `"apiKey":987` | `--private-key ***`, `"apiKey":***` |
+  | `pass` alone unless a small number | `--pass hunter2` | `--pass ***` |
+  | curl's user and password, after the first `:` (`-u`, `--user`, `-U`, `--proxy-user`, attached `-ualice:x`); an API key as the user (`sk_live_…:`) whole | `curl -u alice:s3cret`, `curl -u sk_live_…:` | `-u alice:***`, `-u ***:` |
+  | curl's cookies (`-b`, `--cookie` with `name=value`) | `curl -b sid=abc` | `-b ***` |
+  | A registry's login `-p` (docker, podman, nerdctl, buildah, skopeo, oras, helm registry, finch), twine's `-p`, redis-cli's `-a`, zip's and unzip's `-P` (and attached) | `docker login -u me -p s3cret`, `redis-cli -a s3cret`, `zip -P s3cret` | `-p ***`, `-a ***`, `-P ***` |
+  | kubectl's literals, always | `--from-literal=password=s3cret`, `--from-literal user=app` | `--from-literal=password=***`, `user=***` |
+  | mysql's family's and 7-Zip's attached `-pVALUE`; sshpass's `-p VALUE` too | `mysql -pS3cret db`, `7z a -ps3cret x.7z`, `sshpass -p pw ssh h` | `-p***`, `-p ***` |
+  | Each of these inside a shell's script (`bash -c '…'`); a header there not in quotes up to the next blank | `curl -H "Authorization: Bearer a" https://u:p@x/?token=t`, `echo token: abc; ls` | each where it sits, `token: ***; ls` |
 
-  A name is a secret's when its last part (cut at `-`, `_`, `.`) is password, passwd, pass, token, secret, key, apikey,
-  signature, credential(s), auth or pwd (`access_token`, `X-Amz-Signature`, `--api-key`); near misses stay as they are:
-  `ssh -p 22`, `mkdir -p`, `rsync -pav`, `mysql -p db` (it asks), `--token-file f`, `--keyboard`, `--no-password`,
-  `token_type=bearer`, `monkey=1`, `Content-Type: …`, `git@github.com:o/r`, a git hash (small hex), a 40-letter path,
-  "the bearer of news", `TOKEN=v` (the `•••` rule's). A table of tests, one a shape and one a near miss:
-  secrets.rs's `each_shape_is_masked_and_says_what_was_there` and `near_misses_stay`.
+  A name is a secret's when its last part (cut at `-`, `_`, `.`, `:`, `/` and where a small letter meets a capital) is
+  password, passwd, passphrase, pass, token, secret, apikey, signature, sig, credential(s), auth, pwd, cookie or
+  authorization (`access_token`, `X-Amz-Signature`, `--api-key`, `keyStorePassword`), or `key` as above. Where a value
+  can't be told apart from a secret, it's masked: a `***` costs little, a leaked secret a lot. Near misses stay as they
+  are, a line each:
+
+  | Near miss | Stays |
+  |---|---|
+  | ssh's, rsync's and mkdir's `-p`; mysql's `-p` alone (it asks) | `ssh -p 22`, `rsync -pav`, `mkdir -p a/b`, `mysql -p db` |
+  | A name whose last part isn't a secret's; a flag with no value | `--token-file f`, `--keyboard`, `--no-password`, `--hotkey F5`, `--monkeyBusiness 1` |
+  | A query of no secret's name | `token_type=bearer`, `monkey=1`, `sort=key` |
+  | A header that isn't a secret's; a URL's short user; scp's shape | `Content-Type: …`, `https://me@x.io`, `https://bob@git.example.net`, `git@github.com:o/r` |
+  | A git hash (small hex), a 40-letter path, a key id's look-alike longer than one | `0123…cdef01234567`, `src/app/Main2Window/…`, `AKIAIOSFODNN7EXAMPLEXX` |
+  | An AWS-key-shaped run with three or more `/` and no secret's name before it | `aaaa/bbbb/cccc/dddd/Eeee1/ffff/gggg/hhh1` |
+  | "Bearer" in prose, a time, a port | "the bearer of news", `10:30`, `http://localhost:8080/x` |
+  | `TOKEN=v` (the `•••` rule's) | `env TOKEN=abc gh` |
+  | `key` with a path, an S3 object's key, a file, a number | `--key reports/2026/q4.csv`, `curl --key client.pem`, `openssl req -key private.pem`, `sort --key=2`, `--sort-key 2`, `--ssh-key ~/.ssh/id_ed25519`, `--key -` |
+  | ffmpeg's `-pass 1` (a small number) and `-passlogfile` | `ffmpeg -pass 1 -passlogfile log` |
+  | `name:` inside a word (a key's parts) | `redis-cli GET cache:key:42`, `user:token:7` |
+  | curl's `-u` with a user alone (curl asks), `-b` with a file; other programs' `-u` and `-p` | `curl -u alice`, `curl -b cookies.txt`, `docker run -u 1000 -p 8080:80`, `mysql -u root --port=3306` |
+  | JSON and conninfo with no secret's name | `{"username":"me","keyboard":"us","sort_key":3}`, `host=db user=app port=5432` |
+  | A word that starts like a token but is short | `ghp_notes.txt`, `sk_live_x` |
+  | A Java property of no secret's name; kubectl's `--from-file` | `-Dfile.encoding=UTF-8`, `--from-file=key=./k.pem` |
+  | A yes or no (true, false, yes, no, on, off) after any name | `git -c log.showSignature=false`, `--use-token=true` |
+
+  Tests, one a line: secrets.rs's `each_shape_is_masked_and_says_what_was_there`, `the_second_reviews_shapes_are_masked`,
+  `near_misses_stay` and `the_second_reviews_near_misses_stay`.
 - **Program:** a circle, as the Inspector shows it and pictures name it (`4702@1765112538100/kiro/bash/rg`; with Every
   run its own comet on, `…/rg@3907@1765112540100`). A circle stands for one or more runs. A run belongs to the circles
   it stood for in this record (usually one; an exec or a late fork line moves it, a run's circle joins its name's: a
@@ -90,7 +125,8 @@ crash leaves the files for the next serve (finding 5).
   processes', those within their 5 s) count up to 4 MiB of the bound, and past it the bound grows by what they take
   beyond, since spilling can't free them (finding 7: runs alone past the bound made every upkeep spill everything
   while memory grew). Past the bound, the oldest
-  touches go to disk as a segment file of at most 65,536 touches or 10 s (1 MiB with its paths), written once, in `~/.local/state/comet/history/`
+  touches go to disk as a segment file of at most 65,536 touches or 10 s (1 MiB of touches, and its paths and runs:
+  2.6 MB on average at the burst of §7), written once, in `~/.local/state/comet/history/`
   (the state folder's, made mode 700; each file `h-HASH-N.seg`, mode 600, made new: never through a link). The bound:
   at the owner's measured rates (§7, filled in with the build) a normally busy space keeps all 30 minutes in memory;
   only a long build-farm-like burst spills, and comet-core's memory then grows by at most 16 MiB a space. A segment
@@ -103,13 +139,19 @@ crash leaves the files for the next serve (finding 5).
   first, whichever space's (a space with no record now too); every touch in them is counted in `dropped` with its
   range (a record's in its answers, another's in its state file for its next record). Checked at most once a second.
 - **What a store says of itself** (`h-HASH.state`, 600, beside its segments; written whole, a new file renamed into its
-  place): from when it's whole (`since`), its last clear, what it dropped (ranges, 256 at most: past that the oldest two
-  are one, their counts summed), and whether the serve that wrote it stopped as it should. While serve runs it's the
-  crash marker: written at the record's start and at most every 10 s while what the store holds changes, with what
-  memory holds then. The next record of the space reads it: a clean stop at the same folder keeps `since`; a crash or a
-  kill counts what memory held at the marker as dropped (its range: memory's oldest touch to the marker's time; what came
-  after the marker is before the new `since`); another folder's (or a record let go) counts what it held and its files
-  go. Never written while History is off.
+  place): from when it's whole (`since`, and `kept_since` and `gaps` below), its last clear, what it dropped (ranges,
+  256 at most: past that the oldest two are one, their counts summed), its segments then (each one's number, range and
+  touches) and the next one's number, and whether the serve that wrote it stopped as it should. While serve runs it's
+  the crash marker: written at the record's start and at most every 10 s while what the store holds changes, with what
+  memory holds then. The next record of the space reads it (part ENG-HIST4, the second review's findings 9, 10 and 11):
+  at the same folder, it's whole from its own start (`since`; after a clean stop `since` claimed serve's downtime), the
+  History it takes back whole from the first record's start (`kept_since`) but for `gaps`, the times nothing was
+  watched (the stop, or the crash's last marker, to this start); a crash or a kill counts what memory held at the marker
+  less what the segments written after it hold (they were memory's then, and are taken back and answered: they were
+  counted twice), its range from the newest of those to the marker's time (what came after the marker is in the gap);
+  a segment the state listed that's missing, or whose head can't be read, is counted by its listed range, and a file
+  whose head says another size than the file's by its head (never read, and gone); another folder's (or a record let
+  go) counts what it held and its files go. Never written while History is off.
 - **Restart of serve:** told to stop (TERM, INT, HUP), serve writes each store's touches in memory as segments too,
   and the next serve's record of that space (the same Herdr space id and the same folder) takes them back as it
   starts: History survives an update or a launchd restart. Segments and state files no record takes go when they're
@@ -117,7 +159,9 @@ crash leaves the files for the next serve (finding 5).
   (or a crash) loses what was in memory, counted (the crash marker above); what was on disk comes back. Each segment's
   head says when it was written: a run with no end in it that this serve doesn't see was known to run until then
   (`seen_to`, finding 12). On macOS the history folder carries Time Machine's backup-exclude attribute (the one `tmutil
-  addexclusion` sets, set without a command or root), so no backup or local snapshot copies it (finding 14). A file
+  addexclusion` sets, set without a command or root), so no Time Machine backup copies it (finding 14). APFS's local
+  snapshots are of the whole volume and keep excluded items too: a History file deleted (a 🧹, the length) stays in the
+  local snapshots taken while it was there until macOS deletes them (about a day; the second review's finding 15). A file
   under a segment's name of another size than its head says, a link, a pipe: never read, its touches counted dropped
   (finding 16).
 - **Clears:** the 🧹 (`history --space ID --clear`) drops every touch of that space up to now, in memory and on disk
@@ -140,9 +184,11 @@ ms since 1970 (`--to` takes its whole millisecond), a path is spelled as picture
 Whole Mac: from `/` without the first `/`), and given back the same way. Every answer carries:
 - `space` (its id), `at` (when it was answered), `keep_s` (the History length), `from` and `to` (the time range it
   covers: `--from`/`--to` given, else the whole length: `from` is `at - keep_s`, or the last clear if later);
-- `since` (part ENG-HIST3, finding 6): from when this History is whole: the record's start, or, after a clean stop,
-  the start of the History it took back. Before it, what's known lost is in `dropped`; what isn't known (the touches
-  after a crash marker's last count) is before it, so no answer claims it;
+- `since` (part ENG-HIST3, finding 6): from when this History is whole: the record's start (part ENG-HIST4: a restart's
+  too). Before it, what's known lost is in `dropped`; `kept_since` (null if none) says from when the History it took
+  back across restarts is whole, but in `gaps` (`[[FROM, TO], ...]`, those in the answer's range: a stop, or a crash's
+  last marker, to the next start, when nothing was watched; the touches after a crash's last marker are lost there,
+  uncounted, so no answer claims them);
 - `dropped`: touches in that range the engine had to drop, 0 when none, and `dropped_from` and `dropped_to` (the range
   they covered, null when none): a full disk, the disk's bound, the memory bound while History is off, a segment that
   can't be read, a record let go (a close, a folder change), a crash or kill (what memory held at the marker). The
@@ -150,10 +196,24 @@ Whole Mac: from `/` without the first `/`), and given back the same way. Every a
 - Pages (finding 3: one hover answered 79 MB): an answer's entries and their `who` rows (a file's touches) are
   `--limit N` at most (20,000 without it, about 1 MB; 1 to 200,000; one entry at least). `files_left` and
   `outside_left` (`touches_left`) count what comes after the page, and `next` is the cursor that asks for it
-  (`--after NEXT`; null on the last page). `touches` and `runs` are the whole answer's on every page.
-- `runs`: the runs the answer names, each `{"run":"3907@1765112540100","id":CIRCLE,"pid":3907,"name":"rg","argv":[…],
-  "argc":5,"started":MS,"ended":MS|null,"touches":N}` (`id` its circle now, or when it was last seen; `touches` its
-  touches in the range), oldest start first; lists below name a run by its index in `runs`.
+  (`--after NEXT`; null on the last page). An answer with more pages is walked once and parked on History's thread
+  (part ENG-HIST4, the second review's findings 2 and 6: every page walked every segment again, 91 pages of the burst
+  took 210-220 s, each at its own moment): `next` is `c:ID:TO:INDEX:` and where the page ended (`f:PATH`, `o:PATH`,
+  `t:MS:K`); a page of a parked answer needs no walk, no copy and no file, and carries the first page's `at`, `from`
+  and `to` (one moment: a file touched between pages is in none, as it's after `to`). At most 2 answers are parked
+  (about 256 MB at most, the least recently used going first), each 60 s after its last page, and a space's go at its
+  🧹, History off, a new length or its record let go; a cursor whose answer is gone walks again with `to` pinned to
+  its `TO`, from where its page ended. `touches` is the whole answer's on every page (a `--file` page's touches are
+  its own).
+- `runs`: the runs the page's rows name for the first time (each run is sent once, on the page whose rows name it
+  first; the runs no row names on the first page), each `{"place":0,"run":"3907@1765112540100","id":CIRCLE,"pid":3907,
+  "name":"rg","argv":[…],"argc":5,"started":MS,"ended":MS|null,"touches":N}` (`place` its place in the whole list,
+  which rows name it by; `id` its circle now, or when it was last seen; `touches` its touches in the range), oldest
+  start first; `runs_total` the whole list's length.
+- An answer to an ask copied before a 🧹, History off or its record let go, made after it, is the common fields with
+  every list empty and `"cleared":true` (the second review's finding 12: it was sent with what was cleared). Past 4
+  asks waiting for History's thread an ask answers `io` ("busy: ask again in a moment"). serve waits 30 s for a History
+  answer (the command line 40 s), then `no_engine`.
 
 ### 3.1 A program's whole life: `history --space ID --proc CIRCLE [--kids] [--from MS] [--to MS]`
 Socket: `{"op":"history","space":ID,"proc":CIRCLE,"kids":B,"from":MS,"to":MS}` (kids, from, to optional).
@@ -229,17 +289,27 @@ end; with `--changes`, kind `changes` as changes-protocol.md says, its own serie
   read): the outermost folded folder above a file is its folded box (`{"path":".git","folder":true,"folded":true,
   "why":[…],"count":N}`), its files after it at their own paths, as in a picture; every other folder above a file a
   plain folder entry (`{"path":"src","folder":true}`) before its files, in path order;
-- what's on disk in its range is read once for the focus (on History's own thread, part ENG-HIST3) and kept while the
-  focus is asked (two minutes after its last ask at most): each seq walks memory alone. A segment spilled since is read
-  then, that one alone, once (at most a segment's 1 MiB), so no touch is missing between memory and the part; one gone
-  past the length makes the part again on History's thread, the old one standing in meanwhile (it has more, never
-  less: a touch on disk can show until its segment goes, at most 10 s past the length). The part keeps every detail of
-  its newest 100,000 files and counts the rest. A focus waits for its first part (at most its `--wait` plus 10 s, then
-  `io`, "still reading History's files");
-- `since`, `dropped`, `dropped_from` and `dropped_to`, as an ask's (finding 10);
+- what's on disk is read for the focus on History's parts thread (part ENG-HIST4: a thread of its own, so its work never
+  holds an ask up; serve's thread reads no segment) and kept while the focus is asked (two minutes after its last ask
+  at most): each seq walks memory alone. The part is kept by the space's record, its last clear and its length (the
+  second review's finding 1: one made before a 🧹, History off or a shorter length brought the cleared touches back
+  once the store spilled again), and goes at a 🧹, History off or a new length. When the store's segments change (a
+  generation number, not a compare of every segment), the part is made anew from the one it is, never read again
+  whole (findings 3 and 7): a segment spilled since is read and added, that one alone, the focus waiting for it (no
+  touch missing between memory and the part); one gone past the length is read and taken away, that one alone, its
+  file held until then, the part standing in meanwhile (what it has from before the focus's range is left out, a
+  segment's 10 s at most); one the disk's bound let go within the range is waited for too (its touches are counted
+  dropped, so the part doesn't show them). Each segment is read whole for the part, so taking one away is exact (a
+  file's rows count each kind of touch). The part keeps every detail of 100,000 files at most, cut back after each
+  change (finding 5): those a picture always sends whatever their number (sensitive, alerted, each circle's newest,
+  those deleted within the last 10 s), then the newest; the rest keep compact rows (by their path's hash, about 40
+  bytes a circle), counted in `files_left` and `outside_left`, and merged into a file memory has too (its `who` counts
+  its touches on disk as well). A focus waits for its part (at most its `--wait` plus 10 s, then `io`, "still reading
+  History's files");
+- `since`, `kept_since`, `gaps`, `dropped`, `dropped_from` and `dropped_to`, as an ask's (finding 10);
 - `procs`: the focused circles, their kids' (with `--kids`) and the circles above them (so every `parent` is listed),
-  as the whole picture has them; `alerts`, `unseen` and the counts as the whole picture's; `lib_left` 0 while Library
-  reads is on.
+  as the whole picture has them; `alerts`, `unseen` and the counts as the whole picture's (`lib_left`, as above, only
+  while Library reads is on).
 A circle that isn't in the record (yet, or any more) is no error: its files are those the store has of it. `--focus`
 takes no `--unfold` (`bad_args`), `--kids` needs a `--focus`.
 
@@ -259,9 +329,13 @@ engine's); `comet.history` (the mod's own key) goes in round 3.
 ## 5. What it costs (measured with the build: §7)
 Per touch: one append (no allocation once its path and run are known) and, for a read, an entry in a small map so a
 write within its second can make it a write. Per second: the upkeep (touches past the length leave; a segment written
-when over the bound; the state file at most every 10 s). Per ask: on serve's thread, a copy of the touches in memory in
-its range that it wants and its segments opened; on History's own thread, a walk of them and the answer. A focus while
-it's asked: a walk of memory and its entries per seq (its part from disk made once, on History's thread).
+when over the bound; the state file at most every 10 s). Per ask (part ENG-HIST4): on serve's thread, a copy of the
+touches in memory in its own range and the paths and runs they name, and a hold on its segments (none opened: History's
+thread opens each as it reads it, one at a time, so serve opens a few dozen files at most whatever History holds, and
+raises its own limit on open files from launchd's 256 to 4,096 within the hard limit as it starts); a page of a parked
+answer copies nothing. On History's asks thread, the walk and the answer (parked if it has more pages). A focus while
+it's asked: a walk of memory and its entries per seq; on History's parts thread, its part made once, then each segment
+spilled since added and each gone taken away, one read each.
 
 ## 6. What the mod's round 3 parts need
 - the stepper writes `settings history N|off`; the 🧹 runs `history --space ID --clear` for each space it clears;

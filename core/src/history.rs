@@ -23,7 +23,8 @@ use serde_json::{json, Map, Value};
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 
 /// The History length: 300 s when settings.json doesn't say; 0 (off) or
 /// MIN_S to MAX_S (the mod's stepper: 10 s, 30 s, 1, 2, 5, 10 and 30 min).
@@ -59,7 +60,10 @@ const RUN_GRACE_NS: i64 = 5 * NS_PER_S;
 /// every touch while memory went on growing). Every other run counts, and
 /// goes with its touches.
 pub const RUN_BYTES: usize = 4 << 20;
-const MAGIC: &[u8; 5] = b"CMHS\x02";
+/// A segment file's first bytes (`\x03`: its runs before its paths, part
+/// ENG-HIST4, so an ask skips a segment none of whose runs it wants
+/// without reading its paths and touches).
+const MAGIC: &[u8; 5] = b"CMHS\x03";
 /// A segment file's size at most: its head says its own size, and a file of
 /// another size (or past this) is no segment, never read whole (the
 /// review's finding 16).
@@ -114,6 +118,9 @@ impl Kind {
 thread_local! {
     /// (Tests) The store takes nothing: the cost test's engine without it.
     pub(crate) static OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// (Tests) How often History's folder was listed for files no record
+    /// holds (the disk bound's).
+    pub(crate) static ORPHAN_SCANS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// How the record took an act (space.rs `Watched::touch`).
@@ -258,8 +265,86 @@ struct Seg {
     n: u32,
     seq: u64,
     bytes: u64,
-    /// A job's copy: the file, opened on the engine's thread.
-    open: Option<Arc<std::fs::File>>,
+    /// Who holds the file (a job reading it on History's thread).
+    pin: Arc<SegPin>,
+    /// A job's copy: its hold on the file, so the store doesn't unlink it
+    /// before the job has read it (opened then, one at a time). (Kept for
+    /// its Drop: the hold ends with the copy.)
+    #[allow(dead_code)]
+    hold: Option<Pinned>,
+}
+
+/// A segment file's holds (part ENG-HIST4, the review's finding 4: every
+/// queued ask held every segment of the length open, past the Mac's 256
+/// files). A job holds the segments it will read and opens each only when
+/// it reads it, on History's thread, one at a time; the store lets a file
+/// go (the length, the disk bound, a clear, a record let go) at once when no
+/// job holds it, else when its last job is done. The store counts the
+/// touches it let go as it always did; only the unlink waits.
+#[derive(Debug)]
+pub struct SegPin {
+    file: PathBuf,
+    /// (jobs holding it, the store let it go).
+    state: Mutex<(u32, bool)>,
+}
+
+impl SegPin {
+    fn new(file: PathBuf) -> Arc<SegPin> {
+        Arc::new(SegPin { file, state: Mutex::new((0, false)) })
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, (u32, bool)> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The store lets it go: unlinked now if no job holds it (true), else
+    /// by the last job's end.
+    fn let_go(&self) -> bool {
+        let mut s = self.lock();
+        s.1 = true;
+        if s.0 == 0 {
+            let _ = std::fs::remove_file(&self.file);
+        }
+        s.0 == 0
+    }
+
+    fn held(&self) -> bool {
+        self.lock().0 > 0
+    }
+}
+
+/// A job's hold on a segment file (SegPin). Only a file the store already
+/// let go (its touches gone from the store, counted) is unlinked when the
+/// last hold goes; no Drop deletes anything else (the review's finding 5).
+pub struct Pinned(Arc<SegPin>);
+
+impl Pinned {
+    fn on(p: &Arc<SegPin>) -> Pinned {
+        p.lock().0 += 1;
+        Pinned(p.clone())
+    }
+}
+
+impl Clone for Pinned {
+    fn clone(&self) -> Pinned {
+        Pinned::on(&self.0)
+    }
+}
+
+impl Drop for Pinned {
+    fn drop(&mut self) {
+        let mut s = self.0.lock();
+        s.0 = s.0.saturating_sub(1);
+        if s.0 == 0 && s.1 {
+            let _ = std::fs::remove_file(&self.0.file);
+        }
+    }
+}
+
+impl std::fmt::Debug for Pinned {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Pinned")
+    }
 }
 
 /// A segment read back: its paths, runs, touches, the renames' new names
@@ -313,6 +398,22 @@ struct State {
     touches: u64,
     first: i64,
     last: i64,
+    /// Its segments then, each (number, first, last, touches), and the
+    /// next one's number (part ENG-HIST4, the review's findings 9 and 10):
+    /// the next record counts a listed segment that's missing or bad by its
+    /// listed range, and after a crash subtracts the segments written after
+    /// the marker (numbered from `seg_n`) from what memory held then.
+    #[serde(default)]
+    segs: Vec<(u64, i64, i64, u32)>,
+    #[serde(default)]
+    seg_n: u64,
+    /// From when the History taken back across restarts is whole, and the
+    /// times nothing was watched between (a stop or the last marker, and the
+    /// next start: the review's finding 11).
+    #[serde(default)]
+    kept_since: Option<i64>,
+    #[serde(default)]
+    gaps: Vec<(i64, i64)>,
 }
 
 /// One space's History.
@@ -358,11 +459,28 @@ pub struct Store {
     moves: HashMap<u64, u32>,
     segs: VecDeque<Seg>,
     seg_n: u64,
+    /// Counts each change of `segs` (a focus's part compares its segments
+    /// with the store's only when it moved: the review's finding 7).
+    pub segs_gen: u64,
+    /// Segment files let go while a job still held them (unlinked by its
+    /// end): serve's sweep and the disk bound leave them.
+    doomed: Vec<Arc<SegPin>>,
+    /// Counts the clears and lets go (shared with its jobs' copies): an
+    /// answer copied before one is never sent after it (the review's
+    /// finding 12); `gen_at`, a copy's count when it was made.
+    pub gen: Arc<AtomicU64>,
+    pub gen_at: u64,
     /// The last clear (ns): History asks answer nothing before it.
     pub cleared: i64,
-    /// From when this History is whole (ns): the record's start, or what a
-    /// serve before kept of it when it stopped as it should (§2).
+    /// From when this History is whole (ns): the record's start (part
+    /// ENG-HIST4: a restart's too, the review's finding 11). What a serve
+    /// before kept of it when it stopped as it should (or what a crash's
+    /// segments kept) is answered too: whole from `kept_since` but in `gaps`
+    /// (when nothing watched: a stop, or a crash's last marker, to the next
+    /// start).
     pub since: i64,
+    pub kept_since: Option<i64>,
+    pub gaps: Vec<(i64, i64)>,
     /// What it had to drop (a full disk): (from, to, touches).
     pub dropped: Vec<(i64, i64, u64)>,
     /// Why the last segment couldn't be written (None: it could), how many
@@ -405,8 +523,14 @@ impl Default for Store {
             moves: HashMap::new(),
             segs: VecDeque::new(),
             seg_n: 0,
+            segs_gen: 0,
+            doomed: Vec::new(),
+            gen: Arc::new(AtomicU64::new(0)),
+            gen_at: 0,
             cleared: i64::MIN,
             since: 0,
+            kept_since: None,
+            gaps: Vec::new(),
             dropped: Vec::new(),
             why: None,
             fails: 0,
@@ -455,6 +579,11 @@ impl Store {
 
     pub fn keep_s(&self) -> u64 {
         (self.keep_ns / NS_PER_S) as u64
+    }
+
+    /// The History length (ns; 0: off).
+    pub fn keep_ns(&self) -> i64 {
+        self.keep_ns
     }
 
     /// The History length is `keep_s` from `now` on: shorter, what's past it
@@ -830,14 +959,20 @@ impl Store {
             self.base += 1;
             self.unref(x, self.base - 1);
         }
+        let mut gone = Vec::new();
         self.segs.retain(|s| {
             let keep = s.last >= cut;
             if !keep {
-                let _ = std::fs::remove_file(&s.file);
+                gone.push(s.pin.clone());
             }
             keep
         });
+        for p in gone {
+            self.seg_let_go(p);
+        }
+        self.doomed.retain(|p| p.held());
         self.dropped.retain(|d| d.1 >= cut);
+        self.gaps.retain(|g| g.1 >= cut);
         // An act within a second of a touch is all that looks a touch up
         // (and an opening's close, while the opening is in memory).
         let (base, mem) = (self.base, &self.mem);
@@ -924,14 +1059,27 @@ impl Store {
                 None => false,
             });
         }
-        for s in self.segs.drain(..) {
-            let _ = std::fs::remove_file(&s.file);
+        for s in std::mem::take(&mut self.segs) {
+            self.seg_let_go(s.pin);
         }
+        self.gen.fetch_add(1, Ordering::Relaxed);
         self.dropped.clear();
+        self.gaps.clear();
+        self.kept_since = None;
         self.mem.shrink_to_fit();
         self.free_old_runs(now);
         // The clear stays done (its time, in the state file).
         self.save_state(now, false);
+    }
+
+    /// Segment file `p` is the store's no more: unlinked now, or once the
+    /// jobs holding it are done (kept listed meanwhile, so the sweep and
+    /// the disk bound leave it).
+    fn seg_let_go(&mut self, p: Arc<SegPin>) {
+        self.segs_gen += 1;
+        if !p.let_go() {
+            self.doomed.push(p);
+        }
     }
 
     /// The oldest touches in memory (SEG_TOUCHES at most, SEG_SPAN_NS at most)
@@ -959,7 +1107,10 @@ impl Store {
         match not_disk {
             true => self.dropped.push((lo, hi, n as u64)),
             false => match self.write_seg(&chunk, lo, hi, now) {
-                Ok(seg) => self.segs.push_back(seg),
+                Ok(seg) => {
+                    self.segs.push_back(seg);
+                    self.segs_gen += 1;
+                }
                 Err(why) => {
                     self.fails += 1;
                     self.why = Some(why);
@@ -1000,9 +1151,10 @@ impl Store {
     /// own start (the review's finding 6: those answers claimed the length).
     pub fn let_go(&mut self, now: i64) {
         let held = self.held_since_clear();
-        for s in self.segs.drain(..) {
-            let _ = std::fs::remove_file(&s.file);
+        for s in std::mem::take(&mut self.segs) {
+            self.seg_let_go(s.pin);
         }
+        self.gen.fetch_add(1, Ordering::Relaxed);
         let Some(dir) = self.dir.clone().filter(|_| self.keep_ns > 0) else { return };
         let mut st = self.state(now, true);
         if let Some((first, last, n)) = held {
@@ -1010,6 +1162,7 @@ impl Store {
         }
         st.key = None;
         (st.since, st.mem, st.touches) = (now, 0, 0);
+        (st.kept_since, st.gaps) = (None, Vec::new());
         squeeze(&mut st.dropped);
         let _ = write_state(&dir, &st);
     }
@@ -1047,6 +1200,10 @@ impl Store {
             touches,
             first,
             last,
+            segs: self.segs.iter().map(|s| (s.seq, s.first, s.last, s.n)).collect(),
+            seg_n: self.seg_n,
+            kept_since: self.kept_since,
+            gaps: self.gaps.clone(),
         }
     }
 
@@ -1100,14 +1257,15 @@ impl Store {
         let h = serde_json::to_vec(&head).unwrap_or_default();
         out.extend_from_slice(&(h.len() as u32).to_le_bytes());
         out.extend_from_slice(&h);
-        for p in &paths {
-            out.extend_from_slice(&(p.len() as u32).to_le_bytes());
-            out.extend_from_slice(p.as_bytes());
-        }
+        // Its runs first: an ask that wants none of them reads no further.
         for r in &runs {
             let j = serde_json::to_vec(r).unwrap_or_default();
             out.extend_from_slice(&(j.len() as u32).to_le_bytes());
             out.extend_from_slice(&j);
+        }
+        for p in &paths {
+            out.extend_from_slice(&(p.len() as u32).to_le_bytes());
+            out.extend_from_slice(p.as_bytes());
         }
         out.extend_from_slice(&recs);
         for (k, t) in &moves {
@@ -1127,7 +1285,7 @@ impl Store {
             .open(&file)
             .and_then(|mut f| f.write_all(&out).and_then(|_| f.flush()));
         match wrote {
-            Ok(()) => Ok(Seg { file, first: lo, last: hi, n: chunk.len() as u32, seq, bytes: size, open: None }),
+            Ok(()) => Ok(Seg { pin: SegPin::new(file.clone()), file, first: lo, last: hi, n: chunk.len() as u32, seq, bytes: size, hold: None }),
             Err(e) => {
                 // Not one made through a link: create_new refused what was there.
                 if e.kind() != std::io::ErrorKind::AlreadyExists {
@@ -1144,23 +1302,32 @@ impl Store {
     pub fn adopt(&mut self, now: i64) {
         self.since = now;
         let Some(dir) = self.dir.clone() else { return };
+        let cut = self.cutoff(now);
         // What the space's History said of itself: its last clear, what it
-        // dropped; whole from its own `since` only if the serve before
-        // stopped as it should at this folder. A crash or a kill: what was
-        // in memory then is counted dropped; another folder's (or one let
-        // go): what it held is the space's no more, counted.
+        // dropped, its segments then. The same folder's (a stop or a crash):
+        // whole from this start (part ENG-HIST4, the review's finding 11:
+        // `since` spanned serve's downtime), what it takes back whole from
+        // its own `kept_since` but in `gaps` (the stop, or the crash's last
+        // marker, to this start); a crash counts what memory held at the
+        // marker less what segments written after it took (finding 10).
+        // Another folder's (or one let go): what it held is the space's no
+        // more, counted.
+        let mut listed: HashMap<u64, (i64, i64, u32)> = HashMap::new();
+        let mut crash: Option<(u64, i64, i64, u64)> = None;
         if let Some(st) = read_state(&dir, &self.id) {
-            let cut = self.cutoff(now);
             self.cleared = self.cleared.max(st.cleared);
             self.dropped = st.dropped.iter().copied().filter(|d| d.1 >= cut).collect();
-            match (st.key.as_deref() == Some(self.key.as_str()), st.clean) {
-                (true, true) => self.since = st.since.min(now),
-                (true, false) => {
-                    if st.mem > 0 {
-                        self.dropped.push((st.mem_first, st.at, st.mem));
+            match st.key.as_deref() == Some(self.key.as_str()) {
+                true => {
+                    self.kept_since = Some(st.kept_since.unwrap_or(st.since).min(now));
+                    self.gaps = st.gaps.iter().copied().filter(|g| g.1 >= cut).collect();
+                    self.gaps.push((st.at.min(now), now));
+                    listed = st.segs.iter().map(|&(q, f, l, n)| (q, (f, l, n))).collect();
+                    if !st.clean && st.mem > 0 {
+                        crash = Some((st.seg_n, st.mem_first, st.at, st.mem));
                     }
                 }
-                (false, _) => {
+                false => {
                     if st.touches > 0 {
                         self.dropped.push((st.first, st.last, st.touches));
                     }
@@ -1170,12 +1337,31 @@ impl Store {
                 }
             }
         }
-        self.adopt_files(&dir, now);
+        self.adopt_files(&dir, now, &mut listed);
+        // A segment the state file listed that isn't there (or whose head
+        // can't be read): counted by its listed range (finding 9).
+        let gone_cut = cut.max(self.cleared);
+        let mut lost: Vec<(i64, i64, u32)> = listed.into_values().filter(|&(_, l, n)| l >= gone_cut && n > 0).collect();
+        lost.sort_unstable();
+        self.dropped.extend(lost.into_iter().map(|(f, l, n)| (f, l, n as u64)));
+        if let Some((seg_n, mem_first, at, mem)) = crash {
+            // What segments written after the marker hold was memory's then:
+            // answered, so not counted (the lost ones are memory's newest).
+            let after = self.segs.iter().filter(|s| s.seq >= seg_n);
+            let (saved, newest) = after.fold((0u64, mem_first), |a, s| (a.0 + s.n as u64, a.1.max(s.last)));
+            if mem > saved {
+                self.dropped.push((newest.min(at), at, mem - saved));
+            }
+        }
+        self.segs_gen += 1;
         self.save_state(now, false);
     }
 
-    /// The segments a serve before left for this space at this folder.
-    fn adopt_files(&mut self, dir: &Path, now: i64) {
+    /// The segments a serve before left for this space at this folder; a
+    /// file under one's name whose head says another size is counted by its
+    /// head and goes (finding 9); `listed` keeps the state file's segments
+    /// not found here.
+    fn adopt_files(&mut self, dir: &Path, now: i64, listed: &mut HashMap<u64, (i64, i64, u32)>) {
         let Ok(rd) = std::fs::read_dir(dir) else { return };
         let prefix = format!("h-{:016x}-", space_hash(&self.id, &self.key));
         let cut = self.cutoff(now).max(self.cleared);
@@ -1184,13 +1370,28 @@ impl Store {
             let name = e.file_name().to_string_lossy().to_string();
             let Some(seq) = name.strip_prefix(&prefix).and_then(|s| s.strip_suffix(".seg")).and_then(|s| s.parse::<u64>().ok()) else { continue };
             if self.segs.iter().any(|s| s.seq == seq) {
+                listed.remove(&seq);
                 continue;
             }
             let file = e.path();
-            match read_head(&file) {
-                Ok((h, bytes)) if h.space == self.id && h.key == self.key && h.last >= cut => found.push(Seg { file, first: h.first, last: h.last, n: h.n, seq, bytes, open: None }),
-                Ok((h, _)) if h.space != self.id || h.key != self.key => {}
-                _ => {
+            match read_head_said(&file) {
+                Ok((h, said, len)) if h.space == self.id && h.key == self.key => {
+                    listed.remove(&seq);
+                    match size_ok(said, len) {
+                        true if h.last >= cut => found.push(Seg { pin: SegPin::new(file.clone()), file, first: h.first, last: h.last, n: h.n, seq, bytes: said, hold: None }),
+                        true => {
+                            let _ = std::fs::remove_file(&file);
+                        }
+                        false => {
+                            if h.last >= cut && h.n > 0 {
+                                self.dropped.push((h.first, h.last, h.n as u64));
+                            }
+                            let _ = std::fs::remove_file(&file);
+                        }
+                    }
+                }
+                Ok(_) => {}
+                Err(_) => {
                     let _ = std::fs::remove_file(&file);
                 }
             }
@@ -1216,8 +1417,8 @@ impl Store {
     /// goes, its touches counted dropped with their range. Its bytes.
     pub fn drop_oldest_seg(&mut self) -> u64 {
         let Some(s) = self.segs.pop_front() else { return 0 };
-        let _ = std::fs::remove_file(&s.file);
         self.dropped.push((s.first, s.last, s.n as u64));
+        self.seg_let_go(s.pin);
         s.bytes
     }
 
@@ -1242,45 +1443,106 @@ impl Store {
     /// A copy of what an ask about [lo, hi] needs, for History's own thread
     /// (part ENG-HIST3, the review's finding 3): the touches in memory in
     /// the range (`mem`) whose runs `keep` wants (of `path` alone, if
-    /// given), with the paths, runs and new names they name, and the
-    /// segments overlapping it, each opened now (an open file outlives the
-    /// sweep's unlink; one that can't be opened is counted when it's read).
+    /// given), with only the paths, runs and new names they name (and the
+    /// runs running at `hi`, which a moment names), and the segments
+    /// overlapping it, held, not opened (part ENG-HIST4, the review's
+    /// finding 4: History's thread opens each when it reads it; the store
+    /// unlinks none a job holds).
     pub fn job_copy(&self, lo: i64, hi: i64, mem: bool, keep: &dyn Fn(&RunInfo) -> bool, path: Option<&str>) -> Store {
         let only = path.map(|p| self.by_path.get(p).copied());
-        let wanted: Vec<bool> = self.runs.iter().map(|r| !r.free && keep(&r.info)).collect();
         let mut st = Store {
             id: self.id.clone(),
             key: self.key.clone(),
             keep_ns: self.keep_ns,
             cleared: self.cleared,
             since: self.since,
+            kept_since: self.kept_since,
+            gaps: self.gaps.clone(),
             dropped: self.dropped.clone(),
+            gen: self.gen.clone(),
+            gen_at: self.gen.load(Ordering::Relaxed),
             ..Store::default()
         };
         if mem {
-            st.paths = self.paths.clone();
-            st.sens = self.sens.clone();
-            st.runs = self.runs.clone();
+            let mut wanted: Vec<Option<bool>> = vec![None; self.runs.len()];
+            let mut pmap: HashMap<u32, u32> = HashMap::new();
+            let mut rmap: HashMap<u32, u32> = HashMap::new();
+            let mut path_at = |st: &mut Store, f: u32| -> u32 {
+                *pmap.entry(f).or_insert_with(|| {
+                    st.paths.push((self.paths[f as usize].0.clone(), 0));
+                    st.sens.push(self.sens.get(f as usize).copied().unwrap_or(false));
+                    (st.paths.len() - 1) as u32
+                })
+            };
+            let mut run_at = |st: &mut Store, r: u32| -> u32 {
+                *rmap.entry(r).or_insert_with(|| {
+                    st.runs.push(self.runs[r as usize].clone());
+                    (st.runs.len() - 1) as u32
+                })
+            };
             for (i, x) in self.mem.iter().enumerate() {
-                if x.at < lo || x.at > hi || !wanted[x.run()] || only.is_some_and(|p| p != Some(x.path)) {
+                if x.at < lo || x.at > hi || only.is_some_and(|p| p != Some(x.path)) {
                     continue;
                 }
-                if let Some(&t) = x.moved().then(|| self.moves.get(&(self.base + i as u64))).flatten() {
-                    st.moves.insert(st.mem.len() as u64, t);
+                let r = x.run();
+                if !*wanted[r].get_or_insert_with(|| !self.runs[r].free && keep(&self.runs[r].info)) {
+                    continue;
                 }
-                st.mem.push_back(*x);
+                let lp = path_at(&mut st, x.path);
+                let lr = run_at(&mut st, r as u32);
+                if let Some(&t) = x.moved().then(|| self.moves.get(&(self.base + i as u64))).flatten() {
+                    let lt = path_at(&mut st, t);
+                    st.moves.insert(st.mem.len() as u64, lt);
+                }
+                st.mem.push_back(Rec { path: lp, ..x.with_run(lr) });
+            }
+            for (r, run) in self.runs.iter().enumerate() {
+                if !run.free && run.info.start <= hi && run.info.ended.is_none_or(|e| e >= hi) && *wanted[r].get_or_insert_with(|| keep(&run.info)) {
+                    run_at(&mut st, r as u32);
+                }
             }
         }
-        st.segs = self.segs.iter().filter(|s| s.last >= lo && s.first <= hi).map(|s| Seg { open: open_seg(&s.file).ok().map(Arc::new), ..s.clone() }).collect();
+        st.segs = self.segs.iter().filter(|s| s.last >= lo && s.first <= hi).map(|s| Seg { hold: Some(Pinned::on(&s.pin)), ..s.clone() }).collect();
         st
     }
 
-    /// A copy holding only segments `seqs`, opened now (a focus's part
-    /// grows by the segments spilled since it was made).
+    /// A copy holding only segments `seqs`, held (a focus's part grows by
+    /// the segments spilled since it was made, and lets go of those gone
+    /// past its range).
     pub fn seg_copy(&self, seqs: &[u64]) -> Store {
         let mut st = Store { id: self.id.clone(), key: self.key.clone(), keep_ns: self.keep_ns, cleared: self.cleared, since: self.since, ..Store::default() };
-        st.segs = self.segs.iter().filter(|s| seqs.contains(&s.seq)).map(|s| Seg { open: open_seg(&s.file).ok().map(Arc::new), ..s.clone() }).collect();
+        st.segs = self.segs.iter().filter(|s| seqs.binary_search(&s.seq).is_ok()).map(|s| Seg { hold: Some(Pinned::on(&s.pin)), ..s.clone() }).collect();
         st
+    }
+
+    /// How many segment files it has.
+    pub fn seg_count(&self) -> usize {
+        self.segs.len()
+    }
+
+    /// Its segments' numbers, oldest first.
+    pub fn seg_seqs(&self) -> Vec<u64> {
+        self.segs.iter().map(|s| s.seq).collect()
+    }
+
+    /// Its segments' numbers and newest touches.
+    pub fn seg_spans(&self) -> Vec<(u64, i64)> {
+        self.segs.iter().map(|s| (s.seq, s.last)).collect()
+    }
+
+    /// (A part's holds) copy `c`'s segments held too, in order.
+    pub fn hold(&mut self, c: Store) {
+        for s in c.segs {
+            if !self.segs.iter().any(|x| x.seq == s.seq) {
+                self.segs.push_back(s);
+            }
+        }
+        self.segs.make_contiguous().sort_by_key(|s| s.seq);
+    }
+
+    /// (A part's holds) segments `seqs` (in order) held no more.
+    pub fn release(&mut self, seqs: &[u64]) {
+        self.segs.retain(|s| seqs.binary_search(&s.seq).is_err());
     }
 
     /// Its runs' processes (pid, start, place in the engine's table).
@@ -1288,9 +1550,11 @@ impl Store {
         self.runs.iter().filter(|r| !r.free).map(|r| (r.info.pid, r.info.start, r.pidx)).collect()
     }
 
-    /// Its segment files and its state file (serve's sweep leaves them).
+    /// Its segment files (those let go that a job still holds too) and its
+    /// state file (serve's sweep and the disk bound leave them).
     pub fn files(&self) -> Vec<PathBuf> {
         let mut v: Vec<PathBuf> = self.segs.iter().map(|s| s.file.clone()).collect();
+        v.extend(self.doomed.iter().filter(|p| p.held()).map(|p| p.file.clone()));
         if let Some(dir) = &self.dir {
             v.push(state_file(dir, &self.id));
         }
@@ -1324,9 +1588,12 @@ fn open_seg(file: &Path) -> std::io::Result<std::fs::File> {
 
 /// A segment file no record holds now (a space not watched since a restart,
 /// waiting for its next record).
+#[derive(Debug, Clone)]
 pub struct Orphan {
     file: PathBuf,
     space: String,
+    key: String,
+    seq: Option<u64>,
     pub first: i64,
     last: i64,
     n: u32,
@@ -1335,20 +1602,27 @@ pub struct Orphan {
 
 /// The segments in `dir` no record holds (`kept` names those that are),
 /// the oldest first.
-pub fn orphans(dir: &Path, kept: &[PathBuf]) -> Vec<Orphan> {
+pub fn orphans(dir: &Path, kept: &HashSet<PathBuf>) -> Vec<Orphan> {
+    #[cfg(test)]
+    ORPHAN_SCANS.with(|n| n.set(n.get() + 1));
     let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
     let mut v: Vec<Orphan> = rd
         .flatten()
         .map(|e| e.path())
         .filter(|f| f.extension().is_some_and(|x| x == "seg") && !kept.contains(f))
-        .filter_map(|file| read_head(&file).ok().map(|(h, bytes)| Orphan { file, space: h.space, first: h.first, last: h.last, n: h.n, bytes }))
+        .filter_map(|file| {
+            let (h, bytes) = read_head(&file).ok()?;
+            let seq = file.file_name().and_then(|n| n.to_str()).and_then(|n| n.strip_suffix(".seg")).and_then(|n| n.rsplit('-').next()).and_then(|s| s.parse().ok());
+            Some(Orphan { file, space: h.space, key: h.key, seq, first: h.first, last: h.last, n: h.n, bytes })
+        })
         .collect();
     v.sort_by_key(|o| (o.first, o.last));
     v
 }
 
 /// History's disk bound let orphan `o` go: its touches counted dropped in
-/// its space's state file (its next record says so). Its bytes.
+/// its space's state file (its next record says so), and the file no more
+/// in its list there (it's counted once). Its bytes.
 pub fn drop_orphan(dir: &Path, o: Orphan, now: i64) -> u64 {
     if std::fs::remove_file(&o.file).is_err() {
         return 0;
@@ -1356,6 +1630,9 @@ pub fn drop_orphan(dir: &Path, o: Orphan, now: i64) -> u64 {
     let mut st = read_state(dir, &o.space).unwrap_or_else(|| State { space: o.space.clone(), since: now, at: now, cleared: i64::MIN, ..State::default() });
     st.dropped.push((o.first, o.last, o.n as u64));
     st.touches = st.touches.saturating_sub(o.n as u64);
+    if st.key.as_deref() == Some(o.key.as_str()) {
+        st.segs.retain(|s| Some(s.0) != o.seq);
+    }
     squeeze(&mut st.dropped);
     let _ = write_state(dir, &st);
     o.bytes
@@ -1367,9 +1644,32 @@ fn read_head(file: &Path) -> Result<(SegHead, u64), String> {
     head_of(&mut &f)
 }
 
+/// A segment's head, the size it says and the file's (another size: no
+/// segment to read, but its head says what it held: the review's finding 9).
+fn read_head_said(file: &Path) -> Result<(SegHead, u64, u64), String> {
+    let f = open_seg(file).map_err(|e| e.to_string())?;
+    head_said(&mut &f)
+}
+
 /// The head of segment `f` (at its start), and its size: a file whose size
 /// isn't the one it says, or past SEG_MAX_BYTES, is no segment.
 fn head_of(f: &mut &std::fs::File) -> Result<(SegHead, u64), String> {
+    let (h, size, len) = head_said(f)?;
+    if !size_ok(size, len) {
+        return Err("a History file of another size than its head says".into());
+    }
+    Ok((h, size))
+}
+
+/// A segment's size as its head says it is the file's (and SEG_MAX_BYTES at
+/// most): every reader of a head checks it here (the review of ENG-HIST3's
+/// finding 16).
+fn size_ok(said: u64, len: u64) -> bool {
+    said == len && said <= SEG_MAX_BYTES
+}
+
+/// The head of segment `f`, the size it says, the file's size.
+fn head_said(f: &mut &std::fs::File) -> Result<(SegHead, u64, u64), String> {
     use std::io::Read;
     let len = f.metadata().map_err(|e| e.to_string())?.len();
     let mut b = [0u8; 17];
@@ -1378,30 +1678,29 @@ fn head_of(f: &mut &std::fs::File) -> Result<(SegHead, u64), String> {
         return Err("not a History file".into());
     }
     let size = u64::from_le_bytes(b[5..13].try_into().expect("8 bytes"));
-    if size != len || size > SEG_MAX_BYTES {
-        return Err("a History file of another size than its head says".into());
-    }
     let n = u32::from_le_bytes(b[13..17].try_into().expect("4 bytes")) as usize;
-    if n > 1 << 20 || 17 + n as u64 > size {
+    if n > 1 << 20 || 17 + n as u64 > len {
         return Err("its head is too long".into());
     }
     let mut h = vec![0u8; n];
     f.read_exact(&mut h).map_err(|e| e.to_string())?;
-    Ok((serde_json::from_slice(&h).map_err(|e| e.to_string())?, size))
+    Ok((serde_json::from_slice(&h).map_err(|e| e.to_string())?, size, len))
 }
 
-fn read_seg(file: &Path) -> Result<SegData, String> {
+/// Segment `file` read whole, or None when `want` takes none of its runs
+/// (`want` sees each run once, with when the segment was written).
+fn read_seg(file: &Path, want: &mut dyn FnMut(&RunInfo, i64) -> bool) -> Result<Option<(SegData, Vec<bool>)>, String> {
     let f = open_seg(file).map_err(|e| e.to_string())?;
-    read_seg_file(&f)
+    read_seg_file(&f, want)
 }
 
-/// Segment `f` read whole (opened by `open_seg`, at its start), its head
-/// checked first: nothing of another size is read (the review's finding 16).
-fn read_seg_file(f: &std::fs::File) -> Result<SegData, String> {
-    use std::io::{Read, Seek};
-    // (A file opened for a job may have been read before: from its start.)
+/// Segment `f` read (opened by `open_seg`, at its start), its head checked
+/// first: nothing of another size is read (the review's finding 16). Its
+/// runs come first: when `want` takes none, its paths and touches aren't
+/// read (None; part ENG-HIST4, the review's finding 2).
+fn read_seg_file(f: &std::fs::File, want: &mut dyn FnMut(&RunInfo, i64) -> bool) -> Result<Option<(SegData, Vec<bool>)>, String> {
+    use std::io::Read;
     let mut r = f;
-    r.seek(std::io::SeekFrom::Start(0)).map_err(|e| e.to_string())?;
     let (head, size) = head_of(&mut r)?;
     let mut b = Vec::with_capacity(size as usize);
     r.take(size).read_to_end(&mut b).map_err(|e| e.to_string())?;
@@ -1412,15 +1711,19 @@ fn read_seg_file(f: &std::fs::File) -> Result<SegData, String> {
         Ok(s)
     };
     let u32_of = |s: &[u8]| u32::from_le_bytes([s[0], s[1], s[2], s[3]]) as usize;
-    let mut paths = Vec::with_capacity((head.paths as usize).min(SEG_TOUCHES));
-    for _ in 0..head.paths {
-        let n = u32_of(take(4)?);
-        paths.push(String::from_utf8_lossy(take(n)?).into_owned());
-    }
     let mut runs = Vec::with_capacity((head.runs as usize).min(SEG_TOUCHES));
     for _ in 0..head.runs {
         let n = u32_of(take(4)?);
         runs.push(serde_json::from_slice::<RunInfo>(take(n)?).map_err(|e| e.to_string())?);
+    }
+    let wanted: Vec<bool> = runs.iter().map(|r| want(r, head.wrote)).collect();
+    if !wanted.iter().any(|&w| w) {
+        return Ok(None);
+    }
+    let mut paths = Vec::with_capacity((head.paths as usize).min(SEG_TOUCHES));
+    for _ in 0..head.paths {
+        let n = u32_of(take(4)?);
+        paths.push(String::from_utf8_lossy(take(n)?).into_owned());
     }
     let mut recs = Vec::with_capacity((head.n as usize).min(SEG_TOUCHES));
     for _ in 0..head.n {
@@ -1447,7 +1750,7 @@ fn read_seg_file(f: &std::fs::File) -> Result<SegData, String> {
     if at != b.len() {
         return Err("a History file longer than its head says".into());
     }
-    Ok(SegData { paths, runs, recs, moves, wrote: head.wrote })
+    Ok(Some((SegData { paths, runs, recs, moves, wrote: head.wrote }, wanted)))
 }
 
 /// History's folder made (700, the owner's) and, on macOS, kept out of
@@ -1567,7 +1870,7 @@ fn clear_key_files(dir: &Path, id: &str, key: &str) {
 /// Segments and state files in `dir` no store took that are past `keep_ns`
 /// at `now` go (serve's sweep, at its start too: a space no longer watched
 /// after a restart, files that outlived their serve).
-pub fn sweep(dir: &Path, now: i64, keep_ns: i64, kept: &[PathBuf]) -> usize {
+pub fn sweep(dir: &Path, now: i64, keep_ns: i64, kept: &HashSet<PathBuf>) -> usize {
     let Ok(rd) = std::fs::read_dir(dir) else { return 0 };
     let cut = now.saturating_sub(keep_ns.max(LIVE_NS));
     let mut gone = 0;
@@ -1642,6 +1945,9 @@ pub struct Ctx {
     pub circles: HashMap<(i32, i64), String>,
     /// (pid, start) to its end, of every process the engine knows.
     pub procs: HashMap<(i32, i64), Option<i64>>,
+    /// The files the record's alerts name, absolute (a focus's part keeps
+    /// their detail whatever its size).
+    pub alerted: HashSet<String>,
 }
 
 impl Ctx {
@@ -1777,9 +2083,13 @@ impl Ask {
             self.limit = n;
         }
         if let Some(a) = &after {
+            // A parked answer's cursor (`c:ID:HI:INDEX:` and where the page
+            // ends, as below), or where a page ends: a path (`f:`, `o:`), a
+            // file's touch (`t:MS:K`).
+            let rest = parse_cursor(a).map_or(a.as_str(), |c| c.3);
             let ok = match self.what {
-                Asked::File(_) => a.strip_prefix("t:").and_then(|r| r.split_once(':')).is_some_and(|(t, k)| t.parse::<i64>().is_ok() && k.parse::<usize>().is_ok()),
-                _ => a.starts_with("f:") || a.starts_with("o:"),
+                Asked::File(_) => rest.strip_prefix("t:").and_then(|r| r.split_once(':')).is_some_and(|(t, k)| t.parse::<i64>().is_ok() && k.parse::<usize>().is_ok()),
+                _ => rest.starts_with("f:") || rest.starts_with("o:"),
             };
             if !ok {
                 return Err(format!("--after takes an answer's `next`, not {a}"));
@@ -1787,6 +2097,16 @@ impl Ask {
         }
         self.after = after;
         Ok(self)
+    }
+
+    /// The ask a parked answer's cursor resumes: its range's end pinned to
+    /// the first page's (every page shows one moment), else itself.
+    pub fn pinned(&self) -> Ask {
+        let mut a = self.clone();
+        if let (Some((_, hi, _, _)), false) = (self.after.as_deref().and_then(parse_cursor), matches!(self.what, Asked::At { .. })) {
+            a.to = Some(a.to.map_or(hi, |t| t.min(hi)));
+        }
+        a
     }
 
     fn word(&self) -> &'static str {
@@ -1964,9 +2284,11 @@ enum Src {
     Mem,
 }
 
-/// `walk`, from `src` only. A job's copy of a store reads its segments
-/// through the files opened for it (the sweep may have unlinked them since);
-/// a job given up on (its caller gone) reads no more.
+/// `walk`, from `src` only. Segments are opened as they're read, one at a
+/// time (a job's copy holds them, so the store unlinks none it will read:
+/// part ENG-HIST4, the review's finding 4); one none of whose runs `keep`
+/// wants is skipped past its runs; a job given up on (its caller gone)
+/// reads no more.
 fn walk_from(st: &Store, lo: i64, hi: i64, src: Src, keep: &mut dyn FnMut(&RunInfo, i64) -> bool, f: &mut dyn FnMut(Touch<'_>)) -> (u64, i64, i64) {
     let mut bad = (0u64, i64::MAX, i64::MIN);
     let disk = if src == Src::Mem { 0 } else { st.segs.len() };
@@ -1974,13 +2296,9 @@ fn walk_from(st: &Store, lo: i64, hi: i64, src: Src, keep: &mut dyn FnMut(&RunIn
         if st.cancel.as_ref().is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed)) {
             return bad;
         }
-        let read = match &s.open {
-            Some(file) => read_seg_file(file),
-            None => read_seg(&s.file),
-        };
-        match read {
-            Ok(d) => {
-                let wanted: Vec<bool> = d.runs.iter().map(|r| keep(r, d.wrote)).collect();
+        match read_seg(&s.file, keep) {
+            Ok(None) => {}
+            Ok(Some((d, wanted))) => {
                 for (i, x) in d.recs.iter().enumerate().filter(|(_, x)| x.at >= lo && x.at <= hi && wanted[x.run()]) {
                     let src = (k + 1, x.path, x.run() as u32);
                     let moved_to = x.moved().then(|| d.moves.get(&(i as u32)).map(|&t| d.paths[t as usize].as_str())).flatten();
@@ -2054,7 +2372,7 @@ fn path_order(a: &str, b: &str) -> std::cmp::Ordering {
 
 /// An answer's common fields (§3).
 #[allow(clippy::too_many_arguments)]
-fn head(space: &str, ask: &str, now: i64, keep_s: u64, from: i64, to: i64, watched: bool, bad: (u64, i64, i64), since: i64) -> Map<String, Value> {
+fn head(space: &str, ask: &str, now: i64, keep_s: u64, from: i64, to: i64, watched: bool, bad: (u64, i64, i64)) -> Map<String, Value> {
     let mut m = Map::new();
     m.insert("comet".into(), json!(1));
     m.insert("kind".into(), json!("history"));
@@ -2065,12 +2383,21 @@ fn head(space: &str, ask: &str, now: i64, keep_s: u64, from: i64, to: i64, watch
     m.insert("keep_s".into(), json!(keep_s));
     m.insert("from".into(), json!(ms(from)));
     m.insert("to".into(), json!(ms(to)));
-    // From when this History is whole (the record's start, or what a serve
-    // before kept when it stopped as it should): before it, `dropped` says
-    // what was lost where it's known.
-    m.insert("since".into(), json!(ms(since)));
     put_dropped(&mut m, bad);
     m
+}
+
+/// From when an answer's History is whole: this record's start (`since`;
+/// before it, `dropped` says what was lost where it's known), the History
+/// it took back across restarts (whole from `kept_since`), and the times in
+/// the answer's range nothing was watched (`gaps`: a stop, or a crash's
+/// last marker, to the next start). Part ENG-HIST4, the review's finding
+/// 11: after a clean restart `since` claimed serve's downtime.
+fn put_whole(m: &mut Map<String, Value>, since: i64, kept_since: Option<i64>, gaps: &[(i64, i64)], lo: i64, hi: i64) {
+    m.insert("since".into(), json!(ms(since)));
+    m.insert("kept_since".into(), kept_since.map_or(Value::Null, |k| json!(ms(k))));
+    let gaps: Vec<Value> = gaps.iter().filter(|g| g.1 >= lo && g.0 <= hi).map(|g| json!([ms(g.0), ms(g.1)])).collect();
+    m.insert("gaps".into(), Value::from(gaps));
 }
 
 /// `dropped` and its range (§2, a full disk): (touches, from, to).
@@ -2089,9 +2416,10 @@ fn add_bad(a: (u64, i64, i64), b: (u64, i64, i64)) -> (u64, i64, i64) {
     (a.0 + b.0, a.1.min(b.1), a.2.max(b.2))
 }
 
-/// The answer to `ask` about store `st` (a record's, or a job's copy of
-/// it) at `now` (ns).
-pub fn answer(ctx: &Ctx, st: &Store, ask: &Ask, now: i64) -> Value {
+/// The time range `ask` covers in store `st` at `now` (ns): [lo, hi], and
+/// whether it's empty (History off, a moment not kept). A job copies only
+/// this range (part ENG-HIST4, the review's finding 4).
+pub fn ask_range(st: &Store, ask: &Ask, now: i64) -> (i64, i64, bool) {
     let keep_s = st.keep_s();
     // What's kept: the length up to now, from the last clear on (History
     // off: nothing).
@@ -2099,7 +2427,7 @@ pub fn answer(ctx: &Ctx, st: &Store, ask: &Ask, now: i64) -> Value {
         0 => now,
         _ => now.saturating_sub(st.keep_ns).max(st.cleared),
     };
-    let (lo, hi, empty) = match &ask.what {
+    match &ask.what {
         Asked::At { t, life_ms } => {
             let t = t.saturating_mul(NS_PER_MS);
             match t < kept_lo || t > now || keep_s == 0 {
@@ -2112,8 +2440,70 @@ pub fn answer(ctx: &Ctx, st: &Store, ask: &Ask, now: i64) -> Value {
             let hi = ask.to.map_or(now, |t| t.saturating_mul(NS_PER_MS).saturating_add(NS_PER_MS - 1).min(now));
             (lo, hi.max(lo), lo > hi || keep_s == 0)
         }
-    };
-    let mut m = head(&st.id, ask.word(), now, keep_s, lo, hi, true, (0, 0, 0), st.since);
+    }
+}
+
+/// One file of an answer, walked: its entry's words (spelled as the space
+/// spells paths), its `who` rows by their runs' places, the newest first.
+struct FileDone {
+    path: String,
+    n: [u32; 4],
+    did: Did,
+    first: i64,
+    last: i64,
+    gone: Option<i64>,
+    moved_to: Option<String>,
+    sensitive: bool,
+    lib: bool,
+    folder: bool,
+    rows: Vec<(u32, Did, u32, i64)>,
+}
+
+/// An answer walked whole (part ENG-HIST4, the review's findings 2 and 6):
+/// its pages are cut from it, so a page after the first needs no walk, no
+/// copy and no file; every page shows the walk's moment (its `at`, `from`
+/// and `to`); and each run is sent once, on the page whose rows name it
+/// first (the runs no row names on the first page), with its place in the
+/// whole list (`place`) that rows name it by.
+pub struct Walked {
+    head: Map<String, Value>,
+    hi: i64,
+    runs: Vec<Value>,
+    /// The files in the space, then those outside, each in path order.
+    files: Vec<FileDone>,
+    inside: usize,
+    /// A file's touches, oldest first: [run's place, kind, when, new name].
+    touches: Vec<(u32, Kind, i64, Option<String>)>,
+    total: u64,
+    /// Each run's first row (a place in `files`, or in `touches`); never
+    /// named: usize::MAX.
+    first_named: Vec<usize>,
+    file_ask: bool,
+}
+
+impl Walked {
+    /// About the bytes it holds.
+    fn bytes(&self) -> usize {
+        let files: usize = self.files.iter().map(|f| 120 + f.path.len() + f.moved_to.as_ref().map_or(0, |m| m.len()) + f.rows.len() * 24).sum();
+        let touches: usize = self.touches.iter().map(|t| 48 + t.3.as_ref().map_or(0, |m| m.len())).sum();
+        let runs: usize = self.runs.iter().map(|r| 300 + r["argv"].as_array().map_or(0, |a| a.iter().map(|w| w.as_str().map_or(0, str::len) + 8).sum())).sum();
+        files + touches + runs + self.first_named.len() * 8
+    }
+}
+
+/// The answer to `ask` about store `st` (a record's, or a job's copy of
+/// it) at `now` (ns): its first page (the cursor History parks it under
+/// aside: `Asks`).
+pub fn answer(ctx: &Ctx, st: &Store, ask: &Ask, now: i64) -> Value {
+    Asks::default().answer(ctx, st, ask, now)
+}
+
+/// `ask` walked whole over store `st` at `now`.
+fn walk_answer(ctx: &Ctx, st: &Store, ask: &Ask, now: i64) -> Walked {
+    let keep_s = st.keep_s();
+    let (lo, hi, empty) = ask_range(st, ask, now);
+    let mut m = head(&st.id, ask.word(), now, keep_s, lo, hi, true, (0, 0, 0));
+    put_whole(&mut m, st.since, st.kept_since, &st.gaps, lo, hi);
     match &ask.what {
         Asked::Proc { id, kids } => {
             m.insert("proc".into(), json!(id));
@@ -2220,7 +2610,8 @@ pub fn answer(ctx: &Ctx, st: &Store, ask: &Ask, now: i64) -> Value {
     let is_at = matches!(ask.what, Asked::At { .. });
     let run_list: Vec<Value> = order
         .iter()
-        .map(|&r| {
+        .enumerate()
+        .map(|(i, &r)| {
             let x = &runs[r];
             // A run known only from segments with no end (a serve before
             // wrote them while it ran): running still if this serve sees it,
@@ -2234,7 +2625,7 @@ pub fn answer(ctx: &Ctx, st: &Store, ask: &Ask, now: i64) -> Value {
                     None => (None, (x.seen > i64::MIN).then_some(x.seen)),
                 },
             };
-            let mut v = json!({"run": x.info.key, "id": x.id, "pid": x.info.pid, "name": x.info.name, "argv": x.info.argv, "argc": x.info.argc,
+            let mut v = json!({"place": i, "run": x.info.key, "id": x.id, "pid": x.info.pid, "name": x.info.name, "argv": x.info.argv, "argc": x.info.argc,
                 "started": ms(x.info.start), "ended": ended.map(ms), "touches": x.touches});
             if let Some(s) = seen_to {
                 v["seen_to"] = json!(ms(s));
@@ -2245,96 +2636,343 @@ pub fn answer(ctx: &Ctx, st: &Store, ask: &Ask, now: i64) -> Value {
             v
         })
         .collect();
-    m.insert("runs".into(), Value::from(run_list));
-    match &ask.what {
-        Asked::File(_) => {
-            touches.sort_by_key(|t| (t.2, place[t.0]));
-            // A page: from after the cursor (ms, and how many at that ms the
-            // page before gave), `limit` touches at most.
-            let (from_ms, skip) = ask.after.as_deref().and_then(|a| a.strip_prefix("t:")).and_then(|r| r.split_once(':')).map_or((i64::MIN, 0), |(t, k)| (t.parse().unwrap_or(i64::MIN), k.parse().unwrap_or(0)));
-            let start = touches.iter().position(|t| ms(t.2) >= from_ms).unwrap_or(touches.len());
-            let start = (start + skip).min(touches.len()).max(start);
-            let start = touches[start..].iter().position(|t| ms(t.2) >= from_ms).map_or(touches.len(), |p| start + p);
-            let page = &touches[start..(start + ask.limit).min(touches.len())];
-            // A rename's departure says where the file went: [run, "gone", ms, NEW NAME].
-            let list: Vec<Value> = page
-                .iter()
-                .map(|(r, k, at, to)| match to {
-                    Some(to) => json!([place[*r], k.word(), ms(*at), to]),
-                    None => json!([place[*r], k.word(), ms(*at)]),
-                })
-                .collect();
-            let left = touches.len() - start - page.len();
-            let next = page.last().filter(|_| left > 0).map(|last| {
-                let t = ms(last.2);
-                let at_t = touches[..start + page.len()].iter().rev().take_while(|x| ms(x.2) == t).count();
-                format!("t:{t}:{at_t}")
-            });
-            m.insert("touches".into(), Value::from(list));
-            m.insert("touches_left".into(), json!(left));
-            m.insert("next".into(), json!(next));
+    put_dropped(&mut m, bad);
+    let mut first_named = vec![usize::MAX; run_list.len()];
+    let file_ask = matches!(ask.what, Asked::File(_));
+    let mut done: Vec<FileDone> = Vec::new();
+    let mut inside_n = 0;
+    let mut sorted: Vec<(u32, Kind, i64, Option<String>)> = Vec::new();
+    let mut total = 0;
+    if file_ask {
+        touches.sort_by_key(|t| (t.2, place[t.0]));
+        sorted = touches.into_iter().map(|(r, k, at, to)| (place[r] as u32, k, at, to)).collect();
+        for (i, t) in sorted.iter().enumerate() {
+            let f = &mut first_named[t.0 as usize];
+            *f = (*f).min(i);
         }
-        _ => {
-            // Each file spelled and put in path order, its entry made only if
-            // it's on this page: from after the cursor, entries and their
-            // `who` rows `limit` at most (one entry at least); what's after it
-            // counted.
-            let total: u64 = files.iter().map(FileAcc::total).sum();
-            let mut inside: Vec<(String, usize)> = Vec::new();
-            let mut outside: Vec<(String, usize)> = Vec::new();
-            for (i, abs) in paths.names.iter().enumerate() {
-                match ctx.spelled(abs) {
-                    (p, true) => inside.push((p, i)),
-                    (p, false) => outside.push((p, i)),
-                }
+    } else {
+        // Each file spelled and put in path order (in the space first).
+        total = files.iter().map(FileAcc::total).sum();
+        let mut inside: Vec<(String, usize)> = Vec::new();
+        let mut outside: Vec<(String, usize)> = Vec::new();
+        for (i, abs) in paths.names.iter().enumerate() {
+            match ctx.spelled(abs) {
+                (p, true) => inside.push((p, i)),
+                (p, false) => outside.push((p, i)),
             }
-            inside.sort_by(|a, b| path_order(&a.0, &b.0));
-            outside.sort_by(|a, b| path_order(&a.0, &b.0));
-            let after = |list: Vec<(String, usize)>, a: &str| list.into_iter().filter(|e| path_order(&e.0, a) == std::cmp::Ordering::Greater).collect::<Vec<_>>();
-            let (inside, outside) = match ask.after.as_deref() {
-                Some(a) if a.starts_with("o:") => (Vec::new(), after(outside, &a[2..])),
-                Some(a) => (after(inside, &a[2..]), outside),
-                None => (inside, outside),
-            };
-            let (mut room, mut last) = (ask.limit, None);
-            let mut page = |list: &[(String, usize)], tag: &str, out: &mut Vec<Value>| -> usize {
-                for (k, (path, i)) in list.iter().enumerate() {
-                    let cost = 1 + files[*i].who.len();
-                    if cost > room && last.is_some() {
-                        return list.len() - k;
-                    }
-                    room = room.saturating_sub(cost);
-                    last = Some(format!("{tag}:{path}"));
-                    out.push(entry_of(ctx, path, &paths.names[*i], &files[*i], &|r| json!(place[r])));
-                }
-                0
-            };
-            let (mut a, mut b) = (Vec::new(), Vec::new());
-            let files_left = page(&inside, "f", &mut a);
-            let outside_left = if files_left > 0 { outside.len() } else { page(&outside, "o", &mut b) };
-            let next = (files_left + outside_left > 0).then_some(last).flatten();
-            m.insert("files".into(), Value::from(a));
-            m.insert("outside".into(), Value::from(b));
-            m.insert("files_left".into(), json!(files_left));
-            m.insert("outside_left".into(), json!(outside_left));
-            m.insert("next".into(), json!(next));
-            m.insert("touches".into(), json!(total));
+        }
+        inside.sort_by(|a, b| path_order(&a.0, &b.0));
+        outside.sort_by(|a, b| path_order(&a.0, &b.0));
+        inside_n = inside.len();
+        for (path, i) in inside.into_iter().chain(outside) {
+            let f = &files[i];
+            let gone = f.gone();
+            let rows: Vec<(u32, Did, u32, i64)> = f.rows().into_iter().map(|(r, d, c, t)| (place[r] as u32, d, c, t)).collect();
+            for r in &rows {
+                let g = &mut first_named[r.0 as usize];
+                *g = (*g).min(done.len());
+            }
+            done.push(FileDone {
+                path,
+                n: f.n,
+                did: f.did(),
+                first: f.first,
+                last: f.last,
+                gone,
+                moved_to: gone.and(f.moved_to.as_ref()).map(|to| ctx.spelled(to).0),
+                sensitive: ctx.sensitive(&paths.names[i]),
+                lib: f.lib,
+                folder: f.folder,
+                rows,
+            });
         }
     }
-    put_dropped(&mut m, bad);
+    Walked { head: m, hi, runs: run_list, files: done, inside: inside_n, touches: sorted, total, first_named, file_ask }
+}
+
+/// A page of walked answer `w` from place `start` (in its files, or its
+/// touches): `limit` entries and their `who` rows at most (one entry at
+/// least), or `limit` touches; the runs first named on it; `next`, the
+/// cursor of the page after it (parked answer `id`, its moment, where the
+/// page ends: what a walk again resumes from if it's no longer parked).
+fn cut(w: &Walked, start: usize, limit: usize, id: u64) -> Value {
+    let mut m = w.head.clone();
+    let carried = |a: usize, b: usize| -> Vec<Value> {
+        w.first_named.iter().enumerate().filter(|&(_, &g)| (g >= a && g < b) || (a == 0 && g == usize::MAX)).map(|(r, _)| w.runs[r].clone()).collect()
+    };
+    let hi = ms(w.hi);
+    if w.file_ask {
+        let start = start.min(w.touches.len());
+        let end = (start + limit).min(w.touches.len());
+        // A rename's departure says where the file went: [run, "gone", ms, NEW NAME].
+        let list: Vec<Value> = w.touches[start..end]
+            .iter()
+            .map(|(r, k, at, to)| match to {
+                Some(to) => json!([r, k.word(), ms(*at), to]),
+                None => json!([r, k.word(), ms(*at)]),
+            })
+            .collect();
+        let left = w.touches.len() - end;
+        let next = (left > 0 && end > 0).then(|| {
+            let t = ms(w.touches[end - 1].2);
+            let k = w.touches[..end].iter().rev().take_while(|x| ms(x.2) == t).count();
+            format!("c:{id:016x}:{hi}:{end}:t:{t}:{k}")
+        });
+        m.insert("runs".into(), Value::from(carried(start, end)));
+        m.insert("touches".into(), Value::from(list));
+        m.insert("touches_left".into(), json!(left));
+        m.insert("next".into(), json!(next));
+    } else {
+        let len = w.files.len();
+        let start = start.min(len);
+        let (mut room, mut end) = (limit, start);
+        while end < len {
+            let cost = 1 + w.files[end].rows.len();
+            if cost > room && end > start {
+                break;
+            }
+            room = room.saturating_sub(cost);
+            end += 1;
+        }
+        let entries = |a: usize, b: usize| -> Vec<Value> { w.files[a..b].iter().map(entry_of).collect() };
+        let (ia, ib) = (start.min(w.inside), end.min(w.inside));
+        let (oa, ob) = (start.max(w.inside), end.max(w.inside));
+        let next = (end < len && end > 0).then(|| {
+            let tag = if end - 1 < w.inside { "f" } else { "o" };
+            format!("c:{id:016x}:{hi}:{end}:{tag}:{}", w.files[end - 1].path)
+        });
+        m.insert("runs".into(), Value::from(carried(start, end)));
+        m.insert("files".into(), Value::from(entries(ia, ib)));
+        m.insert("outside".into(), Value::from(entries(oa, ob)));
+        m.insert("files_left".into(), json!(w.inside - ib));
+        m.insert("outside_left".into(), json!(len - ob));
+        m.insert("next".into(), json!(next));
+        m.insert("touches".into(), json!(w.total));
+    }
+    m.insert("runs_total".into(), json!(w.runs.len()));
     Value::Object(m)
 }
 
-/// The `files` and `outside` lists of an answer (each in path order), and
-/// every touch counted.
-/// A file's entry in an answer (§3.1): spelled `path`, absolute `abs`.
-fn entry_of(ctx: &Ctx, path: &str, abs: &str, f: &FileAcc, who: &dyn Fn(usize) -> Value) -> Value {
+/// Where a page of a walk starts after the place cursor `rest` names (`f:PATH`,
+/// `o:PATH`: the file after it; `t:MS:K`: the touch after the K-th at MS).
+fn resume(w: &Walked, rest: &str) -> usize {
+    use std::cmp::Ordering::Greater;
+    if let Some((t, k)) = rest.strip_prefix("t:").and_then(|r| r.split_once(':')) {
+        let (t, k): (i64, usize) = (t.parse().unwrap_or(i64::MIN), k.parse().unwrap_or(0));
+        let start = w.touches.partition_point(|x| ms(x.2) < t);
+        let at_t = w.touches[start..].iter().take_while(|x| ms(x.2) == t).count();
+        return start + k.min(at_t);
+    }
+    if let Some(p) = rest.strip_prefix("f:") {
+        return w.files[..w.inside].partition_point(|f| path_order(&f.path, p) != Greater);
+    }
+    if let Some(p) = rest.strip_prefix("o:") {
+        return w.inside + w.files[w.inside..].partition_point(|f| path_order(&f.path, p) != Greater);
+    }
+    0
+}
+
+/// A parked answer's cursor: its id, its moment (ms), where its next page
+/// starts, and the place a walk again resumes from (`f:PATH`, `o:PATH`,
+/// `t:MS:K`).
+fn parse_cursor(a: &str) -> Option<(u64, i64, usize, &str)> {
+    let mut it = a.strip_prefix("c:")?.splitn(4, ':');
+    let id = u64::from_str_radix(it.next()?, 16).ok()?;
+    let hi = it.next()?.parse().ok()?;
+    let at = it.next()?.parse().ok()?;
+    Some((id, hi, at, it.next()?))
+}
+
+/// Answers parked at most, their bytes at most (about), and how long one
+/// waits for its next page (part ENG-HIST4, the review's finding 6).
+pub const PARKED: usize = 2;
+pub const PARKED_BYTES: usize = 256 << 20;
+pub const PARKED_NS: i64 = 60 * NS_PER_S;
+
+/// A walked answer kept for its next pages, with what it answered.
+struct Parked {
+    id: u64,
+    space: String,
+    since: i64,
+    cleared: i64,
+    keep_s: u64,
+    what: Asked,
+    from: Option<i64>,
+    gen: Arc<AtomicU64>,
+    gen_at: u64,
+    walked: Walked,
+    bytes: usize,
+    used: i64,
+}
+
+/// History's asks and the answers parked for their next pages (History's own
+/// thread in serve; the engine's own for a replay and tests).
+pub struct Asks {
+    parked: Vec<Parked>,
+    seed: u64,
+}
+
+impl Default for Asks {
+    fn default() -> Asks {
+        let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
+        Asks { parked: Vec::new(), seed: t ^ ((std::process::id() as u64) << 32) | 1 }
+    }
+}
+
+/// The steady clock (ns) parked answers age by.
+fn steady_ns() -> i64 {
+    use std::sync::OnceLock;
+    static START: OnceLock<std::time::Instant> = OnceLock::new();
+    START.get_or_init(std::time::Instant::now).elapsed().as_nanos() as i64
+}
+
+impl Asks {
+    /// The answer to `ask` about store `st` (a job's copy, or a record's
+    /// store) at `now`: the page its cursor names of an answer parked here,
+    /// else walked (a parked answer's cursor that's gone walks again, its
+    /// moment pinned, from where its page ended); an answer with more pages
+    /// is parked. One copied before a clear (or its record let go) answers
+    /// nothing of it (the review's finding 12).
+    pub fn answer(&mut self, ctx: &Ctx, st: &Store, ask: &Ask, now: i64) -> Value {
+        if let Some(v) = self.page(&st.id, st.since, st.cleared, st.keep_s(), ask) {
+            return v;
+        }
+        let pinned = ask.pinned();
+        let w = walk_answer(ctx, st, &pinned, now);
+        if st.gen.load(Ordering::Relaxed) != st.gen_at {
+            return cleared(st, ask, now);
+        }
+        let rest = ask.after.as_deref().map(|a| parse_cursor(a).map_or(a, |c| c.3));
+        let start = rest.map_or(0, |r| resume(&w, r));
+        let id = self.new_id();
+        let v = cut(&w, start, ask.limit, id);
+        if !v["next"].is_null() {
+            let bytes = w.bytes();
+            self.parked.push(Parked { id, space: st.id.clone(), since: st.since, cleared: st.cleared, keep_s: st.keep_s(), what: ask.what.clone(), from: ask.from, gen: st.gen.clone(), gen_at: st.gen_at, walked: w, bytes, used: steady_ns() });
+            self.prune();
+        }
+        v
+    }
+
+    /// Whether `ask`'s cursor names an answer parked here for space `id`
+    /// (its page needs no walk, no copy and no file).
+    pub fn has(&mut self, id: &str, ask: &Ask) -> bool {
+        self.prune();
+        let Some((c, ..)) = ask.after.as_deref().and_then(parse_cursor) else { return false };
+        self.parked.iter_mut().find(|p| p.id == c && p.space == id && p.what == ask.what && p.from == ask.from).map(|p| p.used = steady_ns()).is_some()
+    }
+
+    /// The page `ask`'s cursor names, of an answer parked here for space
+    /// `id` as its store is now (its record, its last clear, its length);
+    /// None: not parked (or another record's, or before a clear).
+    pub fn page(&mut self, id: &str, since: i64, cleared: i64, keep_s: u64, ask: &Ask) -> Option<Value> {
+        let (c, _, at, _) = ask.after.as_deref().and_then(parse_cursor)?;
+        let i = self.parked.iter().position(|p| p.id == c && p.space == id && p.what == ask.what && p.from == ask.from)?;
+        let p = &self.parked[i];
+        if p.since != since || p.cleared != cleared || p.keep_s != keep_s || p.gen.load(Ordering::Relaxed) != p.gen_at {
+            self.parked.remove(i);
+            return None;
+        }
+        let v = cut(&p.walked, at, ask.limit, c);
+        self.parked[i].used = steady_ns();
+        Some(v)
+    }
+
+    /// The page a parked answer's cursor names, with nothing to check its
+    /// store against (History's thread: serve checked it as it sent the
+    /// job); a page of one gone since answers `io` (ask from the first page).
+    pub fn page_job(&mut self, id: &str, ask: &Ask) -> Value {
+        let found = ask.after.as_deref().and_then(parse_cursor).and_then(|(c, _, at, _)| {
+            let p = self.parked.iter_mut().find(|p| p.id == c && p.space == id && p.what == ask.what && p.from == ask.from)?;
+            if p.gen.load(Ordering::Relaxed) != p.gen_at {
+                return None;
+            }
+            p.used = steady_ns();
+            Some(cut(&p.walked, at, ask.limit, c))
+        });
+        found.unwrap_or_else(|| crate::err::Error::new(crate::err::Code::Io, "this answer's next pages are no longer kept").help("ask again from its first page").json())
+    }
+
+    /// The answers parked for space `id` (None: every space's) go: its 🧹,
+    /// History off, a new length, its record let go.
+    pub fn forget(&mut self, id: Option<&str>) {
+        self.parked.retain(|p| id.is_some_and(|i| i != p.space));
+    }
+
+    /// The answer `ask`'s cursor names goes (another record's, or from before
+    /// a clear).
+    pub fn forget_one(&mut self, ask: &Ask) {
+        if let Some((c, ..)) = ask.after.as_deref().and_then(parse_cursor) {
+            self.parked.retain(|p| p.id != c);
+        }
+    }
+
+    /// Whether the answer `ask`'s cursor names (parked for space `id`) is of
+    /// the store as it is now: its record, its last clear, its length, no
+    /// clear since its walk.
+    pub fn fresh(&self, id: &str, since: i64, cleared: i64, keep_s: u64, ask: &Ask) -> bool {
+        let Some((c, ..)) = ask.after.as_deref().and_then(parse_cursor) else { return false };
+        self.parked.iter().any(|p| p.id == c && p.space == id && p.since == since && p.cleared == cleared && p.keep_s == keep_s && p.gen.load(Ordering::Relaxed) == p.gen_at)
+    }
+
+    /// The answers `other` parked, parked here too.
+    pub fn adopt(&mut self, other: Asks) {
+        self.parked.extend(other.parked);
+        self.prune();
+    }
+
+    /// How many answers are parked, and about their bytes.
+    pub fn parked(&self) -> (usize, usize) {
+        (self.parked.len(), self.parked.iter().map(|p| p.bytes).sum())
+    }
+
+    /// Answers past PARKED_NS since their last page go; then the least
+    /// recently used past PARKED, or past PARKED_BYTES (the newest stays).
+    fn prune(&mut self) {
+        let now = steady_ns();
+        self.parked.retain(|p| now - p.used < PARKED_NS);
+        self.parked.sort_by_key(|p| std::cmp::Reverse(p.used));
+        let mut bytes = 0;
+        let mut keep = 0;
+        for p in &self.parked {
+            if keep >= PARKED || (keep > 0 && bytes + p.bytes > PARKED_BYTES) {
+                break;
+            }
+            bytes += p.bytes;
+            keep += 1;
+        }
+        self.parked.truncate(keep);
+    }
+
+    fn new_id(&mut self) -> u64 {
+        // xorshift64*: a cursor's id (the socket is the owner's alone).
+        let mut x = self.seed;
+        x ^= x >> 12;
+        x ^= x << 25;
+        x ^= x >> 27;
+        self.seed = x;
+        x.wrapping_mul(0x2545_f491_4f6c_dd1d)
+    }
+}
+
+/// The answer to a job copied before a clear, History off or its record let
+/// go, made after it: its common fields, every list empty, `cleared` true
+/// (what was cleared never shows after its 🧹: the review's finding 12).
+fn cleared(st: &Store, ask: &Ask, now: i64) -> Value {
+    let mut v = unwatched(&st.id, ask, st.keep_s(), now);
+    v["watched"] = json!(true);
+    v["cleared"] = json!(true);
+    v
+}
+
+/// A file's entry in an answer (§3.1).
+fn entry_of(f: &FileDone) -> Value {
     let mut e = Map::new();
-    e.insert("path".into(), json!(path));
+    e.insert("path".into(), json!(f.path));
     if f.folder {
         e.insert("folder".into(), json!(true));
     }
-    e.insert("did".into(), serde_json::to_value(f.did()).unwrap_or_default());
+    e.insert("did".into(), serde_json::to_value(f.did).unwrap_or_default());
     let mut n = Map::new();
     for k in [Kind::Read, Kind::Write, Kind::New, Kind::Gone] {
         if f.n[k as usize] > 0 {
@@ -2344,19 +2982,19 @@ fn entry_of(ctx: &Ctx, path: &str, abs: &str, f: &FileAcc, who: &dyn Fn(usize) -
     e.insert("n".into(), Value::Object(n));
     e.insert("first".into(), json!(ms(f.first)));
     e.insert("last".into(), json!(ms(f.last)));
-    if let Some(g) = f.gone() {
+    if let Some(g) = f.gone {
         e.insert("gone".into(), json!(ms(g)));
         if let Some(to) = &f.moved_to {
-            e.insert("moved_to".into(), json!(ctx.spelled(to).0));
+            e.insert("moved_to".into(), json!(to));
         }
     }
-    if ctx.sensitive(abs) {
+    if f.sensitive {
         e.insert("sensitive".into(), json!(true));
     }
     if f.lib {
         e.insert("library".into(), json!(true));
     }
-    let rows: Vec<Value> = f.rows().into_iter().map(|(r, d, c, t)| json!([who(r), d, c, ms(t)])).collect();
+    let rows: Vec<Value> = f.rows.iter().map(|&(r, d, c, t)| json!([r, d, c, ms(t)])).collect();
     e.insert("who".into(), Value::from(rows));
     Value::Object(e)
 }
@@ -2368,7 +3006,8 @@ pub fn unwatched(id: &str, ask: &Ask, keep_s: u64, now: i64) -> Value {
         Asked::At { t, life_ms } => (t.saturating_sub(*life_ms).saturating_mul(NS_PER_MS), t.saturating_mul(NS_PER_MS)),
         _ => (ask.from.map_or(now.saturating_sub(keep_ns(keep_s)), |f| f.saturating_mul(NS_PER_MS)), ask.to.map_or(now, |t| t.saturating_mul(NS_PER_MS))),
     };
-    let mut m = head(id, ask.word(), now, keep_s, lo, hi, false, (0, 0, 0), now);
+    let mut m = head(id, ask.word(), now, keep_s, lo, hi, false, (0, 0, 0));
+    put_whole(&mut m, now, None, &[], lo, hi);
     match &ask.what {
         Asked::Proc { id, kids } => {
             m.insert("proc".into(), json!(id));
@@ -2384,6 +3023,7 @@ pub fn unwatched(id: &str, ask: &Ask, keep_s: u64, now: i64) -> Value {
         }
     }
     m.insert("runs".into(), json!([]));
+    m.insert("runs_total".into(), json!(0));
     match ask.what {
         Asked::File(_) => {
             m.insert("touches".into(), json!([]));
@@ -2406,8 +3046,12 @@ pub fn focus_key(ids: &[String], kids: bool) -> Vec<String> {
     k
 }
 
-/// A focus's files with every detail at most in its part from disk (the
-/// newest); the rest of its files on disk are counted (`files_left`).
+/// A focus's files with every detail at most in its part from disk; the
+/// rest keep compact rows (by their path's hash): counted, and merged into
+/// a file memory has too, never sent on their own. Those a picture always
+/// sends (sensitive, alerted, each circle's newest, the recent deletes)
+/// keep their detail whatever their number (part ENG-HIST4, the review's
+/// finding 5).
 pub const PART_FILES: usize = 100_000;
 
 /// One file of a focus: the focused programs' touches of it, per circle.
@@ -2452,31 +3096,158 @@ impl FocusFile {
     }
 }
 
+/// A circle's touches of a file in a focus's part, by what each did (read,
+/// write, new), and its newest: exact as segments come and go.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Row {
+    c: u32,
+    n: [u32; 3],
+    last: i64,
+}
+
+impl Row {
+    fn did(&self) -> Did {
+        match self.n {
+            [_, _, n] if n > 0 => Did::New,
+            [_, n, _] if n > 0 => Did::Write,
+            _ => Did::Read,
+        }
+    }
+
+    fn total(&self) -> u32 {
+        self.n.iter().sum()
+    }
+}
+
+/// A file of a focus's part: its circles' rows, its newest touch (when,
+/// what), and how many of its touches were library reads and listings.
+#[derive(Debug, Default, Clone)]
+struct PFile {
+    rows: Vec<Row>,
+    newest: (i64, Option<Kind>),
+    lib_n: u32,
+    folder_n: u32,
+}
+
+impl PFile {
+    fn touch(&mut self, c: u32, t: &Touch) {
+        let d = t.did as usize;
+        match self.rows.iter_mut().find(|r| r.c == c) {
+            Some(r) => {
+                r.n[d] += 1;
+                r.last = r.last.max(t.at);
+            }
+            None => {
+                let mut n = [0; 3];
+                n[d] = 1;
+                self.rows.push(Row { c, n, last: t.at });
+            }
+        }
+        if self.newest.1.is_none() || t.at >= self.newest.0 {
+            self.newest = (t.at, Some(t.kind));
+        }
+        self.lib_n += t.lib as u32;
+        self.folder_n += t.folder as u32;
+    }
+
+    fn total(&self) -> u32 {
+        self.rows.iter().map(Row::total).sum()
+    }
+
+    fn last(&self) -> i64 {
+        self.rows.iter().map(|r| r.last).max().unwrap_or(i64::MIN)
+    }
+
+    fn lib(&self) -> bool {
+        self.lib_n > 0 && self.lib_n == self.total()
+    }
+
+    fn gone(&self) -> Option<i64> {
+        (self.newest.1 == Some(Kind::Gone)).then_some(self.newest.0)
+    }
+
+    /// `o`'s touches added (its circles are this part's).
+    fn add(&mut self, o: &PFile) {
+        for r in &o.rows {
+            match self.rows.iter_mut().find(|x| x.c == r.c) {
+                Some(x) => {
+                    for k in 0..3 {
+                        x.n[k] += r.n[k];
+                    }
+                    x.last = x.last.max(r.last);
+                }
+                None => self.rows.push(*r),
+            }
+        }
+        if self.newest.1.is_none() || (o.newest.1.is_some() && o.newest.0 >= self.newest.0) {
+            self.newest = o.newest;
+        }
+        self.lib_n += o.lib_n;
+        self.folder_n += o.folder_n;
+    }
+
+    /// `o`'s touches taken away (its segment gone past the length): the
+    /// counts exact; its newest a later segment's while touches remain.
+    fn take(&mut self, o: &PFile) {
+        for r in &o.rows {
+            if let Some(x) = self.rows.iter_mut().find(|x| x.c == r.c) {
+                for k in 0..3 {
+                    x.n[k] = x.n[k].saturating_sub(r.n[k]);
+                }
+            }
+        }
+        self.rows.retain(|r| r.total() > 0);
+        self.lib_n = self.lib_n.saturating_sub(o.lib_n);
+        self.folder_n = self.folder_n.saturating_sub(o.folder_n);
+        if self.rows.is_empty() {
+            self.newest = (i64::MIN, None);
+        }
+    }
+}
+
+/// A row of a file past a part's detail: its path's hash, kept compact
+/// (about 40 bytes), sorted by hash and circle.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Far {
+    hash: u64,
+    last: i64,
+    n: [u32; 3],
+    c: u32,
+    lib_n: u32,
+    inside: bool,
+    gone: bool,
+    folder: bool,
+}
+
 /// A live focus's part from disk: the focused programs' touches in the
-/// segments of its range, made once for the focus (on History's own thread
-/// in serve) and kept while it's asked, so each seq walks memory alone (the
-/// review's finding 2: every seq read every segment again). Segments never
-/// change once written; a new set (one spilled, one gone) makes a new part.
+/// store's segments, made on History's own thread in serve and kept while
+/// the focus is asked, so each seq walks memory alone (the review of
+/// ENG-HIST's finding 2). A segment spilled since is added and one gone past
+/// the length taken away, each read alone on that thread (part ENG-HIST4,
+/// the review's findings 3 and 7: never on serve's thread, never the whole
+/// part read again), each whole (a touch of it before the focus's range is
+/// skipped as each seq takes the part: at most a segment's 10 s).
+#[derive(Clone)]
 pub struct FocusPart {
-    /// The segments it holds (their numbers), and its range's start (ns).
+    /// The segments it holds (their numbers, in order).
     pub segs: Vec<u64>,
-    pub lo: i64,
     circles: Vec<String>,
+    by_circle: HashMap<String, u32>,
+    /// Each run's circle in it (a run's touches are its circle's in every
+    /// segment, so taking a segment away finds the rows it added).
+    runs: HashMap<String, u32>,
     paths: Vec<Arc<str>>,
-    files: Vec<FocusFile>,
+    files: Vec<PFile>,
     by_path: HashMap<Arc<str>, usize>,
-    /// Its files past PART_FILES (touched longest ago): each path's hash
-    /// and whether it's in the space, and how many are and aren't. Counted,
-    /// never sent.
-    beyond: HashMap<u64, bool>,
-    beyond_n: (usize, usize),
-    /// What it couldn't read (a segment gone bad): touches, from, to.
-    unread: (u64, i64, i64),
-    /// How the space spells paths (to rank it again when it grows).
-    key: String,
-    whole: bool,
-    home: String,
-    tmp: String,
+    /// Each file a sensitive place (settings' list, the record's marks).
+    sens: Vec<bool>,
+    /// Its files past PART_FILES (touched longest ago, none a picture
+    /// always sends): compact rows, and how many files in the space and out.
+    far: Vec<Far>,
+    far_n: (usize, usize),
+    /// What it couldn't read (a segment gone bad), by segment: touches,
+    /// from, to.
+    unread: Vec<(u64, (u64, i64, i64))>,
     /// Its files ranked once, so a seq looks at TOUCHED of them at most
     /// beside memory's: the others by their newest touch, the newest first,
     /// the library reads apart; each circle's newest; those deleted (or
@@ -2486,28 +3257,255 @@ pub struct FocusPart {
     firm: Vec<usize>,
     gones: Vec<usize>,
     inside: Vec<bool>,
-    /// Each file a sensitive place (settings' list), looked up once.
-    sens: Vec<bool>,
 }
 
 fn path_hash(p: &str) -> u64 {
     space_hash(p, "")
 }
 
+/// A segment's touches by the focused runs, file by file, with the part's
+/// circles (each run's, named once).
+type SegFiles = Vec<(Arc<str>, PFile)>;
+
 impl FocusPart {
+    fn new() -> FocusPart {
+        FocusPart {
+            segs: Vec::new(),
+            circles: Vec::new(),
+            by_circle: HashMap::new(),
+            runs: HashMap::new(),
+            paths: Vec::new(),
+            files: Vec::new(),
+            by_path: HashMap::new(),
+            sens: Vec::new(),
+            far: Vec::new(),
+            far_n: (0, 0),
+            unread: Vec::new(),
+            order: Vec::new(),
+            lib_order: Vec::new(),
+            firm: Vec::new(),
+            gones: Vec::new(),
+            inside: Vec::new(),
+        }
+    }
+
+    /// The touches of segment `st` (a copy holding it alone) by the runs
+    /// `want` wants, file by file, each run's circle the part's; and what
+    /// couldn't be read.
+    fn read(&mut self, ctx: &Ctx, st: &Store, want: &Want) -> (SegFiles, (u64, i64, i64)) {
+        let mut by_path: HashMap<Arc<str>, usize> = HashMap::new();
+        let mut out: Vec<(Arc<str>, PFile)> = Vec::new();
+        let mut run_c: HashMap<(usize, u32), u32> = HashMap::new();
+        let (circles, by_circle, runs) = (&mut self.circles, &mut self.by_circle, &mut self.runs);
+        let bad = walk_from(st, i64::MIN, i64::MAX, Src::Disk, &mut |r, _| want.run(r), &mut |t| {
+            let c = *run_c.entry((t.src.0, t.src.2)).or_insert_with(|| {
+                *runs.entry(t.info.key.clone()).or_insert_with(|| {
+                    let name = ctx.circle_now(t.info);
+                    *by_circle.entry(name.clone()).or_insert_with(|| {
+                        circles.push(name);
+                        (circles.len() - 1) as u32
+                    })
+                })
+            });
+            let f = match by_path.get(t.path) {
+                Some(&f) => f,
+                None => {
+                    let p: Arc<str> = Arc::from(t.path);
+                    by_path.insert(p.clone(), out.len());
+                    out.push((p, PFile::default()));
+                    out.len() - 1
+                }
+            };
+            out[f].1.touch(c, &t);
+        });
+        (out, bad)
+    }
+
+    /// Segment `seq`'s files added.
+    fn merge_in(&mut self, seq: u64, files: SegFiles, bad: (u64, i64, i64), ctx: &Ctx) {
+        let mut pulled: HashSet<u64> = HashSet::new();
+        for (path, f) in files {
+            let i = match self.by_path.get(&path) {
+                Some(&i) => i,
+                None => {
+                    // Past the detail before: its compact rows come back.
+                    let h = path_hash(&path);
+                    let mut back = PFile::default();
+                    let at = self.far.partition_point(|x| x.hash < h);
+                    for x in self.far[at..].iter().take_while(|x| x.hash == h) {
+                        back.rows.push(Row { c: x.c, n: x.n, last: x.last });
+                        back.lib_n += x.lib_n;
+                        back.folder_n += x.folder as u32;
+                        back.newest = back.newest.max((x.last, Some(if x.gone { Kind::Gone } else { Kind::Read })));
+                    }
+                    if !back.rows.is_empty() {
+                        pulled.insert(h);
+                    }
+                    self.by_path.insert(path.clone(), self.paths.len());
+                    self.sens.push(ctx.sensitive(&path));
+                    self.paths.push(path);
+                    self.files.push(back);
+                    self.files.len() - 1
+                }
+            };
+            self.files[i].add(&f);
+        }
+        if !pulled.is_empty() {
+            self.far.retain(|x| !pulled.contains(&x.hash));
+        }
+        if bad.0 > 0 {
+            self.unread.push((seq, bad));
+        }
+        if let Err(at) = self.segs.binary_search(&seq) {
+            self.segs.insert(at, seq);
+        }
+    }
+
+    /// Segment `seq`'s files taken away (it went past the length).
+    fn take_away(&mut self, seq: u64, files: SegFiles) {
+        let mut far_hit = false;
+        for (path, f) in files {
+            match self.by_path.get(&path) {
+                Some(&i) => self.files[i].take(&f),
+                None => {
+                    let h = path_hash(&path);
+                    let at = self.far.partition_point(|x| x.hash < h);
+                    for x in self.far[at..].iter_mut().take_while(|x| x.hash == h) {
+                        if let Some(r) = f.rows.iter().find(|r| r.c == x.c) {
+                            for k in 0..3 {
+                                x.n[k] = x.n[k].saturating_sub(r.n[k]);
+                            }
+                            far_hit = true;
+                        }
+                    }
+                    if let Some(x) = self.far[at..].iter_mut().take_while(|x| x.hash == h).next() {
+                        x.lib_n = x.lib_n.saturating_sub(f.lib_n);
+                    }
+                }
+            }
+        }
+        if far_hit {
+            self.far.retain(|x| x.n.iter().sum::<u32>() > 0);
+        }
+        // Files no touch is left of go.
+        if self.files.iter().any(|f| f.rows.is_empty()) {
+            let mut k = 0;
+            let (paths, files, sens) = (std::mem::take(&mut self.paths), std::mem::take(&mut self.files), std::mem::take(&mut self.sens));
+            self.by_path.clear();
+            for ((p, f), s) in paths.into_iter().zip(files).zip(sens) {
+                if f.rows.is_empty() {
+                    continue;
+                }
+                self.by_path.insert(p.clone(), k);
+                self.paths.push(p);
+                self.files.push(f);
+                self.sens.push(s);
+                k += 1;
+            }
+        }
+        self.unread.retain(|u| u.0 != seq);
+        self.segs.retain(|&s| s != seq);
+    }
+
+    /// Back to PART_FILES with every detail: the files a picture always
+    /// sends stay (sensitive, alerted, each circle's newest, deleted within
+    /// GONE_NS of `now`), then the newest; the rest keep compact rows.
+    fn cut(&mut self, ctx: &Ctx, now: i64, most: usize) {
+        if self.files.len() <= most {
+            self.count_far();
+            return;
+        }
+        let mut newest: HashMap<u32, (i64, usize)> = HashMap::new();
+        for (i, f) in self.files.iter().enumerate() {
+            for r in &f.rows {
+                let e = newest.entry(r.c).or_insert((r.last, i));
+                if r.last > e.0 || (r.last == e.0 && i < e.1) {
+                    *e = (r.last, i);
+                }
+            }
+        }
+        let mut keep = vec![false; self.files.len()];
+        for &(_, i) in newest.values() {
+            keep[i] = true;
+        }
+        for (i, f) in self.files.iter().enumerate() {
+            if self.sens[i] || ctx.alerted.contains(&*self.paths[i]) || f.gone().is_some_and(|g| now - g <= GONE_NS) {
+                keep[i] = true;
+            }
+        }
+        let firm = keep.iter().filter(|&&k| k).count();
+        let mut rest: Vec<usize> = (0..self.files.len()).filter(|&i| !keep[i]).collect();
+        rest.sort_unstable_by_key(|&i| (std::cmp::Reverse(self.files[i].last()), i));
+        for &i in rest.iter().take(most.saturating_sub(firm)) {
+            keep[i] = true;
+        }
+        let mut far: Vec<Far> = Vec::new();
+        let (paths, files, sens) = (std::mem::take(&mut self.paths), std::mem::take(&mut self.files), std::mem::take(&mut self.sens));
+        self.by_path.clear();
+        for (i, ((p, f), s)) in paths.into_iter().zip(files).zip(sens).enumerate() {
+            if keep[i] {
+                self.by_path.insert(p.clone(), self.paths.len());
+                self.paths.push(p);
+                self.files.push(f);
+                self.sens.push(s);
+                continue;
+            }
+            let (h, inside, gone) = (path_hash(&p), ctx.is_inside(&p), f.gone().is_some());
+            for (k, r) in f.rows.iter().enumerate() {
+                far.push(Far { hash: h, last: r.last, n: r.n, c: r.c, lib_n: if k == 0 { f.lib_n } else { 0 }, inside, gone, folder: f.folder_n > 0 });
+            }
+        }
+        far.sort_unstable_by_key(|x| (x.hash, x.c));
+        // Merged with the rows already compact (both sorted).
+        let old = std::mem::take(&mut self.far);
+        let mut out = Vec::with_capacity(old.len() + far.len());
+        let (mut a, mut b) = (old.into_iter().peekable(), far.into_iter().peekable());
+        loop {
+            let pick_a = match (a.peek(), b.peek()) {
+                (Some(x), Some(y)) => (x.hash, x.c) <= (y.hash, y.c),
+                (Some(_), None) => true,
+                (None, Some(_)) => false,
+                (None, None) => break,
+            };
+            out.push(if pick_a { a.next() } else { b.next() }.expect("one"));
+        }
+        self.far = out;
+        self.count_far();
+    }
+
+    /// Its compact files counted (each once; one deleted is gone from it,
+    /// as from a picture).
+    fn count_far(&mut self) {
+        let mut n = (0, 0);
+        let mut last = None;
+        for x in &self.far {
+            if last == Some(x.hash) {
+                continue;
+            }
+            last = Some(x.hash);
+            if !x.gone {
+                match x.inside {
+                    true => n.0 += 1,
+                    false => n.1 += 1,
+                }
+            }
+        }
+        self.far_n = n;
+    }
+
     /// Its files ranked (`order` and the rest).
     fn rank(&mut self, ctx: &Ctx) {
         let f = &self.files;
-        let mut order: Vec<usize> = (0..f.len()).filter(|&i| !f[i].lib).collect();
-        order.sort_unstable_by_key(|&i| (std::cmp::Reverse(f[i].last), i));
-        let mut lib_order: Vec<usize> = (0..f.len()).filter(|&i| f[i].lib).collect();
-        lib_order.sort_unstable_by_key(|&i| (std::cmp::Reverse(f[i].last), i));
+        let mut order: Vec<usize> = (0..f.len()).filter(|&i| !f[i].lib()).collect();
+        order.sort_unstable_by_key(|&i| (std::cmp::Reverse(f[i].last()), i));
+        let mut lib_order: Vec<usize> = (0..f.len()).filter(|&i| f[i].lib()).collect();
+        lib_order.sort_unstable_by_key(|&i| (std::cmp::Reverse(f[i].last()), i));
         let mut newest: HashMap<u32, (i64, usize)> = HashMap::new();
         for (i, x) in f.iter().enumerate() {
-            for &(c, _, _, l) in &x.who {
-                let e = newest.entry(c).or_insert((l, i));
-                if l > e.0 || (l == e.0 && i < e.1) {
-                    *e = (l, i);
+            for r in &x.rows {
+                let e = newest.entry(r.c).or_insert((r.last, i));
+                if r.last > e.0 || (r.last == e.0 && i < e.1) {
+                    *e = (r.last, i);
                 }
             }
         }
@@ -2515,73 +3513,77 @@ impl FocusPart {
         firm.sort_unstable();
         firm.dedup();
         self.gones = (0..f.len()).filter(|&i| f[i].gone().is_some()).collect();
-        self.inside = self.paths.iter().map(|p| ctx.spelled(p).1).collect();
+        // (Whether a path is in the space, as the context says it: the
+        // review's finding 5, no path spelled for it.)
+        self.inside = self.paths.iter().map(|p| ctx.is_inside(p)).collect();
         (self.order, self.lib_order, self.firm) = (order, lib_order, firm);
     }
 
-    /// Part `d` (segments spilled since this one was made) joined to it.
-    pub fn merge_in(&mut self, d: FocusPart) {
-        let mut names: HashMap<String, u32> = self.circles.iter().enumerate().map(|(i, c)| (c.clone(), i as u32)).collect();
-        let map: Vec<u32> = d
-            .circles
-            .into_iter()
-            .map(|c| {
-                *names.entry(c.clone()).or_insert_with(|| {
-                    self.circles.push(c);
-                    (self.circles.len() - 1) as u32
-                })
-            })
-            .collect();
-        for ((path, f), sens) in d.paths.into_iter().zip(d.files).zip(d.sens) {
-            let i = match self.by_path.get(&path) {
-                Some(&i) => i,
-                None => {
-                    self.by_path.insert(path.clone(), self.paths.len());
-                    self.paths.push(path);
-                    self.files.push(FocusFile::default());
-                    self.sens.push(false);
-                    self.paths.len() - 1
-                }
-            };
-            self.sens[i] |= sens;
-            for &(c, did, n, last) in &f.who {
-                self.files[i].add(map[c as usize], did, n, last, f.newest, f.lib, f.folder);
-            }
-        }
-        self.beyond.extend(d.beyond);
-        self.beyond_n = (self.beyond.values().filter(|&&x| x).count(), self.beyond.values().filter(|&&x| !x).count());
-        self.unread = add_bad(self.unread, d.unread);
-        self.segs.extend(d.segs);
-        self.segs.sort_unstable();
-        self.segs.dedup();
-        let ctx = Ctx { key: self.key.clone(), whole: self.whole, home: self.home.clone(), tmp: self.tmp.clone(), ..Ctx::default() };
-        self.rank(&ctx);
+    /// The touches it couldn't read: touches, from, to.
+    fn unread(&self) -> (u64, i64, i64) {
+        self.unread.iter().fold((0, i64::MAX, i64::MIN), |a, u| add_bad(a, u.1))
+    }
+
+    /// (Tests) Files with every detail, files kept compact, compact rows.
+    pub fn sizes(&self) -> (usize, usize, usize) {
+        (self.files.len(), self.far_n.0 + self.far_n.1, self.far.len())
     }
 }
 
-/// A focus's part from disk as the engine keeps it: by space, record (its
-/// start) and focus key; made, or being made.
-pub struct PartSlot {
+/// What a focus's part is kept by: its space, record (its start), the
+/// store's last clear and length (part ENG-HIST4, the review's finding 1: a
+/// part made before a 🧹 brought cleared files back once the store spilled
+/// again), and the focus.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PartKey {
     pub space: usize,
     pub since: i64,
+    pub cleared: i64,
+    pub keep_ns: i64,
     pub key: Vec<String>,
-    pub part: Option<FocusPart>,
-    pub loading: bool,
+}
+
+/// A focus's part from disk as the engine keeps it: made, or being made
+/// (the job that will make it anew: its number, and whether it adds
+/// segments the part lacks), compared with its store's segments when they
+/// change (`gen`).
+pub struct PartSlot {
+    pub key: PartKey,
+    pub part: Option<Arc<FocusPart>>,
+    pub job: Option<(u64, bool)>,
+    pub gen: u64,
+    /// The segments the part has, or will have once its job is done; and
+    /// those it holds (a segment gone past the length stays on disk until
+    /// its part has taken it away).
+    pub target: Vec<u64>,
+    pub held: Store,
     pub asked: i64,
 }
 
-/// The work that makes a focus's part from disk (History's thread): the
-/// focus, its range's start, the context and a copy of the store with its
-/// segments opened.
+/// The work that makes a focus's part from disk (History's parts thread):
+/// the focus, its slot's key and the job's number, the context, the part
+/// it starts from (None: a new one), and copies of the store holding the
+/// segments to add and to take away (held, opened one at a time there).
 pub struct PartJob {
-    pub space: usize,
-    pub since: i64,
-    pub key: Vec<String>,
+    pub slot: PartKey,
+    pub n: u64,
+    /// Its files with every detail at most (PART_FILES; tests set fewer).
+    pub most: usize,
     pub ids: Vec<String>,
     pub kids: bool,
-    pub lo: i64,
     pub ctx: Ctx,
-    pub store: Store,
+    pub base: Option<Arc<FocusPart>>,
+    pub add: Store,
+    pub take: Store,
+    pub now: i64,
+}
+
+impl PartJob {
+    /// Whether it only takes away (a part standing in meanwhile has more,
+    /// never less), else it adds segments the part lacks.
+    pub fn adds(&self) -> bool {
+        !self.add.segs.is_empty()
+    }
 }
 
 /// Whether a focus can be answered now (with the job that makes its part
@@ -2602,45 +3604,66 @@ pub fn focus_lo(st: &Store, now: i64) -> i64 {
     now.saturating_sub(st.keep_ns.max(LIVE_NS)).max(st.cleared.min(now.saturating_sub(LIVE_NS)))
 }
 
-/// The part from disk of a focus on `ids` (with `kids`) from `lo`: store
-/// `st`'s segments read (its own, or a job's copy with them open), memory
-/// left to each seq.
-pub fn focus_part(ctx: &Ctx, st: &Store, ids: &[String], kids: bool, lo: i64, now: i64) -> FocusPart {
-    let want = Want::new(ids, kids);
-    let mut circles = Slots::default();
-    let mut run_circle: HashMap<(usize, u32), u32> = HashMap::new();
-    let mut by_path: HashMap<Arc<str>, usize> = HashMap::new();
-    let mut paths: Vec<Arc<str>> = Vec::new();
-    let mut files: Vec<FocusFile> = Vec::new();
-    let unread = walk_from(st, lo, now, Src::Disk, &mut |r, _| want.run(r), &mut |t| {
-        let c = *run_circle.entry((t.src.0, t.src.2)).or_insert_with(|| circles.named(&ctx.circle_now(t.info)) as u32);
-        let f = match by_path.get(t.path) {
-            Some(&f) => f,
-            None => {
-                let p: Arc<str> = Arc::from(t.path);
-                by_path.insert(p.clone(), paths.len());
-                paths.push(p);
-                files.push(FocusFile::default());
-                paths.len() - 1
+/// Segment numbers in `want` and not in `have`, and in `have` and not in
+/// `want` (both in order).
+pub fn seg_diff(have: &[u64], want: &[u64]) -> (Vec<u64>, Vec<u64>) {
+    let (mut add, mut take) = (Vec::new(), Vec::new());
+    let (mut i, mut j) = (0, 0);
+    while i < have.len() || j < want.len() {
+        match (have.get(i), want.get(j)) {
+            (Some(a), Some(b)) if a == b => {
+                i += 1;
+                j += 1;
             }
-        };
-        files[f].touch(c, &t);
-    });
-    let mut part = FocusPart { segs: focus_segs(st, lo), lo, circles: circles.names, paths, files, by_path, beyond: HashMap::new(), beyond_n: (0, 0), unread, key: ctx.key.clone(), whole: ctx.whole, home: ctx.home.clone(), tmp: ctx.tmp.clone(), order: Vec::new(), lib_order: Vec::new(), firm: Vec::new(), gones: Vec::new(), inside: Vec::new(), sens: Vec::new() };
-    if part.files.len() > PART_FILES {
-        // The newest PART_FILES with every detail, the rest counted.
-        let mut order: Vec<usize> = (0..part.files.len()).collect();
-        order.sort_by_key(|&i| std::cmp::Reverse(part.files[i].last));
-        let (keep, rest) = order.split_at(PART_FILES);
-        part.beyond = rest.iter().map(|&i| (path_hash(&part.paths[i]), ctx.is_inside(&part.paths[i]))).collect();
-        part.beyond_n = (part.beyond.values().filter(|&&x| x).count(), part.beyond.values().filter(|&&x| !x).count());
-        let (paths, files): (Vec<Arc<str>>, Vec<FocusFile>) = keep.iter().map(|&i| (part.paths[i].clone(), std::mem::take(&mut part.files[i]))).unzip();
-        part.by_path = paths.iter().enumerate().map(|(i, p)| (p.clone(), i)).collect();
-        (part.paths, part.files) = (paths, files);
+            (Some(a), Some(b)) if a < b => {
+                take.push(*a);
+                i += 1;
+            }
+            (Some(_), Some(b)) => {
+                add.push(*b);
+                j += 1;
+            }
+            (Some(a), None) => {
+                take.push(*a);
+                i += 1;
+            }
+            (None, Some(b)) => {
+                add.push(*b);
+                j += 1;
+            }
+            (None, None) => break,
+        }
     }
-    part.sens = part.paths.iter().map(|p| ctx.sensitive.has(p)).collect();
-    part.rank(ctx);
-    part
+    (add, take)
+}
+
+/// A part job's work (History's parts thread, or the engine itself in a
+/// replay and tests): its base part (or a new one) with the segments to take
+/// away read and taken, those to add read and added, each one alone; cut
+/// back to PART_FILES and ranked once.
+pub fn part_work(job: &PartJob) -> FocusPart {
+    let want = Want::new(&job.ids, job.kids);
+    let mut p = job.base.as_deref().cloned().unwrap_or_else(FocusPart::new);
+    for s in &job.take.segs {
+        let one = Store { segs: VecDeque::from([s.clone()]), ..Store::default() };
+        let (files, _) = p.read(&job.ctx, &one, &want);
+        p.take_away(s.seq, files);
+    }
+    for s in &job.add.segs {
+        let one = Store { segs: VecDeque::from([s.clone()]), ..Store::default() };
+        let (files, bad) = p.read(&job.ctx, &one, &want);
+        p.merge_in(s.seq, files, bad, &job.ctx);
+    }
+    p.cut(&job.ctx, job.now, job.most);
+    p.rank(&job.ctx);
+    p
+}
+
+/// The part from disk of a focus on `ids` (with `kids`): store `st`'s
+/// segments read, memory left to each seq (tests, and the cost test).
+pub fn focus_part(ctx: &Ctx, st: &Store, ids: &[String], kids: bool, now: i64) -> FocusPart {
+    let job = PartJob { slot: PartKey { space: 0, since: st.since, cleared: st.cleared, keep_ns: st.keep_ns, key: Vec::new() }, n: 0, most: PART_FILES, ids: ids.to_vec(), kids, ctx: ctx.clone(), base: None, add: st.seg_copy(&st.seg_seqs()), take: Store::default(), now };
+    part_work(&job)
 }
 
 /// The live focus's picture (`next --focus`, §3.5): the whole picture's
@@ -2687,34 +3710,61 @@ pub fn focus(w: &Watched, inp: &Inputs, ctx: &Ctx, now: i64, ids: &[String], kid
         });
         files[f].touch(c, &t);
     });
-    // What's on disk: merged where memory has the file too; of the rest,
-    // only what could take a place (its TOUCHED newest, each circle's
-    // newest, those deleted, those alerts name), the others counted (and
-    // those past its detail, once beside memory's). A seq's work is memory's
-    // and TOUCHED's, whatever the part holds.
+    // What's on disk: merged where memory has the file too (its detail,
+    // or its compact rows: the review's finding 5, the `who` gap); of the
+    // rest, only what could take a place (its TOUCHED newest, each circle's
+    // newest, those deleted, those alerts name), the others counted. A
+    // seq's work is memory's and TOUCHED's, whatever the part holds; what
+    // the part has from before the focus's range (a segment not yet taken
+    // away, its oldest at most its 10 s) is left out.
     let mut beyond = (0usize, 0usize);
     let mut part_names: Vec<&str> = Vec::new();
     let alerted: HashSet<String> = w.alerts.iter().map(|a| w.abs_path(a.spot)).collect();
     if let Some(p) = part {
         let mut taken: Vec<bool> = vec![false; p.files.len()];
-        let merge = |files: &mut Vec<FocusFile>, f: usize, pf: &FocusFile| {
+        let merge = |files: &mut Vec<FocusFile>, f: usize, pf: &PFile| {
             // (Its circles are the focus's first ones, in its order.)
-            for &(c, d, n, l) in &pf.who {
-                files[f].add(c, d, n, l, pf.newest, pf.lib, pf.folder);
+            let (lib, folder) = (pf.lib(), pf.folder_n > 0);
+            for r in pf.rows.iter().filter(|r| r.last >= lo) {
+                files[f].add(r.c, r.did(), r.total(), r.last, pf.newest, lib, folder);
             }
         };
+        let live = |i: usize| p.files[i].last() >= lo;
+        let mut far_in = (0usize, 0usize);
         for (f, name) in names.iter().enumerate() {
-            if let Some(&i) = p.by_path.get(*name) {
-                taken[i] = true;
-                sens[f] |= p.sens[i];
-                merge(&mut files, f, &p.files[i]);
+            match p.by_path.get(*name) {
+                Some(&i) => {
+                    taken[i] = true;
+                    sens[f] |= p.sens[i];
+                    merge(&mut files, f, &p.files[i]);
+                }
+                None if !p.far.is_empty() => {
+                    let h = path_hash(name);
+                    let at = p.far.partition_point(|x| x.hash < h);
+                    let rows: Vec<&Far> = p.far[at..].iter().take_while(|x| x.hash == h).collect();
+                    if let Some(x) = rows.first() {
+                        if !x.gone {
+                            match x.inside {
+                                true => far_in.0 += 1,
+                                false => far_in.1 += 1,
+                            }
+                        }
+                    }
+                    let lib_n: u32 = rows.iter().map(|x| x.lib_n).sum();
+                    let total: u32 = rows.iter().map(|x| x.n.iter().sum::<u32>()).sum();
+                    for x in rows.iter().filter(|x| x.last >= lo) {
+                        let r = Row { c: x.c, n: x.n, last: x.last };
+                        files[f].add(r.c, r.did(), r.total(), r.last, (x.last, None), lib_n == total, x.folder);
+                    }
+                }
+                None => {}
             }
         }
-        let mut wanted: Vec<usize> = p.order.iter().copied().filter(|&i| !taken[i]).take(TOUCHED).collect();
-        wanted.extend(p.lib_order.iter().copied().filter(|&i| !taken[i]).take(TOUCHED));
-        wanted.extend(p.firm.iter().copied().filter(|&i| !taken[i]));
-        wanted.extend(p.gones.iter().copied().filter(|&i| !taken[i] && p.files[i].gone().is_some_and(|g| now - g <= GONE_NS)));
-        wanted.extend(alerted.iter().filter_map(|a| p.by_path.get(a.as_str()).copied()).filter(|&i| !taken[i]));
+        let mut wanted: Vec<usize> = p.order.iter().copied().filter(|&i| !taken[i] && live(i)).take(TOUCHED).collect();
+        wanted.extend(p.lib_order.iter().copied().filter(|&i| !taken[i] && live(i)).take(TOUCHED));
+        wanted.extend(p.firm.iter().copied().filter(|&i| !taken[i] && live(i)));
+        wanted.extend(p.gones.iter().copied().filter(|&i| !taken[i] && live(i) && p.files[i].gone().is_some_and(|g| now - g <= GONE_NS)));
+        wanted.extend(alerted.iter().filter_map(|a| p.by_path.get(a.as_str()).copied()).filter(|&i| !taken[i] && live(i)));
         wanted.sort_unstable();
         wanted.dedup();
         for &i in &wanted {
@@ -2727,32 +3777,16 @@ pub fn focus(w: &Watched, inp: &Inputs, ctx: &Ctx, now: i64, ids: &[String], kid
         }
         // The rest of its detail: counted, those deleted past GONE_NS not.
         for (i, t) in taken.iter().enumerate() {
-            if !t && p.files[i].gone().is_none_or(|g| now - g <= GONE_NS) {
+            if !t && live(i) && p.files[i].gone().is_none_or(|g| now - g <= GONE_NS) {
                 match p.inside[i] {
                     true => beyond.0 += 1,
                     false => beyond.1 += 1,
                 }
             }
         }
-        // Past its detail: counted, less those memory has too (each
-        // memory file not in its detail looked up once).
-        if !p.beyond.is_empty() {
-            let (mut bin, mut bout) = p.beyond_n;
-            for name in &names {
-                // (One of its detail is none of these.)
-                if p.by_path.contains_key(*name) {
-                    continue;
-                }
-                if let Some(&inside) = p.beyond.get(&path_hash(name)) {
-                    match inside {
-                        true => bin = bin.saturating_sub(1),
-                        false => bout = bout.saturating_sub(1),
-                    }
-                }
-            }
-            beyond.0 += bin;
-            beyond.1 += bout;
-        }
+        // Past its detail: counted, less those memory has too.
+        beyond.0 += p.far_n.0.saturating_sub(far_in.0);
+        beyond.1 += p.far_n.1.saturating_sub(far_in.1);
     }
     names.extend(part_names);
     // A picture's budget, its ranking: sensitive ones, those an alert
@@ -2926,9 +3960,10 @@ pub fn focus(w: &Watched, inp: &Inputs, ctx: &Ctx, now: i64, ids: &[String], kid
     pic.focus = Some(Focus { ids: ids.to_vec(), kids });
     // What History dropped in its range, counted, as an ask says it (the
     // review's finding 10: the focus showed fewer files and nothing said why).
-    let unread = part.map_or((0, i64::MAX, i64::MIN), |p| p.unread);
+    let unread = part.map_or((0, i64::MAX, i64::MIN), |p| p.unread());
     let bad = add_bad(dropped_in(st, lo, now), unread);
-    pic.drops = Some(Drops { dropped: bad.0, dropped_from: (bad.0 > 0).then(|| ms(bad.1)), dropped_to: (bad.0 > 0).then(|| ms(bad.2)), since: ms(st.since) });
+    let gaps = st.gaps.iter().filter(|g| g.1 >= lo && g.0 <= now).map(|g| [ms(g.0), ms(g.1)]).collect();
+    pic.drops = Some(Drops { dropped: bad.0, dropped_from: (bad.0 > 0).then(|| ms(bad.1)), dropped_to: (bad.0 > 0).then(|| ms(bad.2)), since: ms(st.since), kept_since: st.kept_since.map(ms), gaps });
     (pic, kept_srcs)
 }
 
@@ -3009,15 +4044,15 @@ mod tests {
         drop(st);
         std::fs::write(dir.join("notes.txt"), "x").unwrap();
         // Within the length: kept; one store's files listed as its own: kept.
-        assert_eq!(sweep(&dir, 40 * NS_PER_S, 60 * NS_PER_S, &[]), 0);
+        assert_eq!(sweep(&dir, 40 * NS_PER_S, 60 * NS_PER_S, &HashSet::new()), 0);
         assert!(files.iter().all(|f| f.exists()));
         // Past it: every file whose newest touch is older goes, the rest stay.
-        let gone = sweep(&dir, 85 * NS_PER_S, 60 * NS_PER_S, &files[..1]);
+        let gone = sweep(&dir, 85 * NS_PER_S, 60 * NS_PER_S, &files[..1].iter().cloned().collect());
         assert!(gone >= 1 && files[0].exists() && !files[1].exists(), "{gone}");
         assert!(dir.join("notes.txt").exists(), "not History's");
         // Later, the one that was kept (no store lists it now) and the newest.
         // (Its state file too: it has nothing to say past the length.)
-        assert_eq!(sweep(&dir, 200 * NS_PER_S, 60 * NS_PER_S, &[]), 3);
+        assert_eq!(sweep(&dir, 200 * NS_PER_S, 60 * NS_PER_S, &HashSet::new()), 3);
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "notes.txt alone");
     }
 

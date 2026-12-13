@@ -410,3 +410,78 @@ fn serve_answers_history_and_keeps_it_across_a_restart() {
     assert!(segs(&hist).is_empty(), "swept at serve's start: {:?}", segs(&hist));
     assert!(f.stop().success());
 }
+
+#[test]
+fn serve_answers_a_focus_over_history_on_disk_pages_and_a_caller_that_leaves() {
+    // Part ENG-HIST4, the second review's finding 17: serve's own path (a
+    // copy, History's two threads, a part from disk, a parked answer, a
+    // caller that leaves early) had almost no test.
+    let mut f = Fake::new("serve-history-disk");
+    f.start();
+    let p = f.next(&["--wait", "5"]);
+    let files = [("src/a.rs", false), ("src/b.rs", false), ("src/c.rs", false), ("src/d.rs", false), ("src/e.rs", false), ("README.md", true)];
+    let lines = f.program(SHELL, f.shell_start, 4400, "/bin/cat", &files);
+    f.watcher("events.pipe", &lines);
+    let mut seq = p["seq"].as_u64().unwrap();
+    let cat = loop {
+        let p = f.next(&["--after", &seq.to_string(), "--wait", "5"]);
+        seq = p["seq"].as_u64().unwrap();
+        if let (Some(c), Some(_)) = (circle(&p, "cat"), find(&p, "files", "README.md")) {
+            break c["id"].as_str().unwrap().to_string();
+        }
+    };
+    // TERM: History to disk, and the next serve's record takes it back: all
+    // of cat's touches are on disk now.
+    assert!(f.stop().success(), "{}", f.log());
+    f.start();
+    f.next(&["--wait", "5"]);
+    let hist = f.state.join("history");
+    assert!(!segs(&hist).is_empty());
+    // The live focus over History on disk: its part made on History's parts
+    // thread, the focus waiting for it.
+    let (ok, fp) = f.run(&["next", "--space", "sp1", "--focus", &cat, "--wait", "0"]);
+    assert!(ok, "{fp}");
+    assert_eq!(paths(&fp["files"]), ["README.md", "src", "src/a.rs", "src/b.rs", "src/c.rs", "src/d.rs", "src/e.rs"], "{fp}");
+    assert_eq!((fp["dropped"].as_u64(), fp["gaps"].as_array().map(Vec::len)), (Some(0), Some(1)), "the restart's gap said: {fp}");
+    // A paged ask: two rows a page (an entry and its `who`), one moment,
+    // its run sent once; its files gone from under it after the first page:
+    // the next pages are the parked answer's.
+    let (ok, p1) = f.run(&["history", "--space", "sp1", "--proc", &cat, "--limit", "2"]);
+    assert!(ok, "{p1}");
+    assert_eq!((p1["files"].as_array().unwrap().len(), p1["runs"].as_array().unwrap().len(), p1["runs_total"].as_u64()), (1, 1, Some(1)), "{p1}");
+    let mut after = p1["next"].as_str().unwrap().to_string();
+    assert!(after.starts_with("c:"), "{after}");
+    let saved: Vec<(PathBuf, Vec<u8>)> = segs(&hist).into_iter().map(|p| (p.clone(), std::fs::read(&p).unwrap())).collect();
+    for (p, _) in &saved {
+        std::fs::remove_file(p).unwrap();
+    }
+    let mut got: Vec<String> = paths(&p1["files"]).iter().map(|p| p.to_string()).collect();
+    loop {
+        let (ok, p) = f.run(&["history", "--space", "sp1", "--proc", &cat, "--limit", "2", "--after", &after]);
+        assert!(ok, "{p}");
+        assert_eq!((p["to"].clone(), p["at"].clone(), p["dropped"].as_u64(), p["runs"].as_array().map(Vec::len)), (p1["to"].clone(), p1["at"].clone(), Some(0), Some(0)), "{p}");
+        got.extend(paths(&p["files"]).iter().map(|p| p.to_string()));
+        match p["next"].as_str() {
+            Some(n) => after = n.to_string(),
+            None => break,
+        }
+    }
+    assert_eq!(got, ["README.md", "src/a.rs", "src/b.rs", "src/c.rs", "src/d.rs", "src/e.rs"]);
+    for (p, b) in &saved {
+        std::fs::write(p, b).unwrap();
+    }
+    // Callers that leave before their answer (History's thread lets each
+    // go): serve answers the next one as ever.
+    use std::io::Write;
+    for _ in 0..12 {
+        let mut s = std::os::unix::net::UnixStream::connect(f.state.join("sock")).unwrap();
+        let req = json!({"op": "history", "space": "sp1", "proc": cat});
+        s.write_all(format!("{req}\n").as_bytes()).unwrap();
+        drop(s);
+    }
+    let (ok, a) = f.run(&["history", "--space", "sp1", "--proc", &cat]);
+    assert!(ok && a["files"].as_array().unwrap().len() == 6, "{a}");
+    let st = f.status();
+    assert!(st["open_files"].as_u64() >= Some(256), "{st}");
+    assert!(f.stop().success(), "{}", f.log());
+}

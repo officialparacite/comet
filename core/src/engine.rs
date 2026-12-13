@@ -187,8 +187,21 @@ pub struct Engine {
     /// (serve sets it); else here, at once (a replay, tests).
     pub hist_async: bool,
     /// The live foci's parts from disk (history.rs FocusPart), by space,
-    /// record and focus.
+    /// record, last clear, length and focus, and the next part job's number.
     pub focus_parts: Vec<crate::history::PartSlot>,
+    part_n: u64,
+    /// A focus's part's files with every detail at most (history.rs
+    /// PART_FILES; tests set fewer).
+    pub part_files: usize,
+    /// The answers parked for their next pages here (a replay, tests: serve
+    /// parks them on History's thread), and the spaces whose parked answers
+    /// serve tells History's thread to let go (None: every space's).
+    pub asks: crate::history::Asks,
+    pub hist_forget: Vec<Option<String>>,
+    /// History's files no record holds (the disk bound's), when they were
+    /// listed, and their bytes; None: to be listed again (a record started
+    /// or went, a clear, a sweep).
+    orphans: Option<(i64, Vec<crate::history::Orphan>, u64)>,
 }
 
 /// The paths a file event of another account's would have touched (the
@@ -289,6 +302,11 @@ impl Engine {
             hist_disk_at: i64::MIN / 2,
             hist_async: false,
             focus_parts: Vec::new(),
+            part_n: 0,
+            part_files: crate::history::PART_FILES,
+            asks: crate::history::Asks::default(),
+            hist_forget: Vec::new(),
+            orphans: None,
         }
     }
 
@@ -527,8 +545,17 @@ impl Engine {
         self.library = Places::new(&s.library, &self.home, &self.tmp);
         self.sensitive = Places::new(&s.sensitive, &self.home, &self.tmp);
         let was: Show = self.settings.show;
+        let was_length = self.settings.history_s;
         self.settings = s;
         let now = self.ticked.max(self.clock);
+        // A new length (History off too): the foci's parts are made anew,
+        // and the answers parked for their next pages go (part ENG-HIST4,
+        // the review's findings 1 and 6).
+        if was_length != self.settings.history_s {
+            self.focus_parts.clear();
+            self.forget_parked(None);
+            self.orphans = None;
+        }
         // History off clears every space's, on disk too (history.rs).
         if self.settings.history_s == 0 {
             if let Some(dir) = &self.hist_dir {
@@ -589,13 +616,34 @@ impl Engine {
     fn let_records_go(&mut self, gone: impl Fn(&Watched) -> bool) {
         let now = self.ticked.max(self.clock);
         let mut kept = Vec::with_capacity(self.watched.len());
+        let mut went = Vec::new();
         for mut w in std::mem::take(&mut self.watched) {
             match gone(&w) {
-                true => w.hist.let_go(now),
+                true => {
+                    w.hist.let_go(now);
+                    went.push(w.hist.id.clone());
+                }
                 false => kept.push(w),
             }
         }
         self.watched = kept;
+        if !went.is_empty() {
+            self.orphans = None;
+            // Their foci's parts and parked answers go with them.
+            let live: Vec<(usize, i64)> = self.watched.iter().map(|w| (w.space, w.since)).collect();
+            self.focus_parts.retain(|p| live.contains(&(p.key.space, p.key.since)));
+            for id in went {
+                self.forget_parked(Some(id));
+            }
+        }
+    }
+
+    /// The answers parked for space `id`'s next pages (None: every space's)
+    /// go, here and on serve's History thread (part ENG-HIST4, the review's
+    /// finding 6: its 🧹, History off, a new length, its record let go).
+    fn forget_parked(&mut self, id: Option<String>) {
+        self.asks.forget(id.as_deref());
+        self.hist_forget.push(id);
     }
 
     /// A space's record went: its execs go with it (as its pictures did).
@@ -642,6 +690,7 @@ impl Engine {
         let key = w.key.clone();
         w.hist.configure(&self.herdr.spaces[space].id, &key, self.hist_dir.clone(), self.settings.history_s);
         w.hist.adopt(at);
+        self.orphans = None;
         self.watched.push(w);
     }
 
@@ -1301,33 +1350,44 @@ impl Engine {
     }
 
     /// `history` (part ENG-HIST, core/HISTORY.md §3) of space `space` at
-    /// `now`: its store's answer, or one saying it has no record now.
-    pub fn history(&self, space: usize, ask: &crate::history::Ask, now: i64) -> serde_json::Value {
-        let id = &self.herdr.spaces[space].id;
-        match self.watched(space) {
-            Some(w) => crate::history::answer(&self.hist_ctx(w, true), &w.hist, ask, now),
-            None => crate::history::unwatched(id, ask, self.settings.history_s, now),
+    /// `now`, answered as serve's History thread answers it (part ENG-HIST4,
+    /// the review's finding 17: tests answered another way than serve): a
+    /// page of an answer parked here, else from a copy of what the ask needs
+    /// (`history_job`), its next pages parked; a space with no record now
+    /// says so.
+    pub fn history(&mut self, space: usize, ask: &crate::history::Ask, now: i64) -> serde_json::Value {
+        let id = self.herdr.spaces[space].id.clone();
+        if let Some(w) = self.watched(space) {
+            let (since, cleared, keep_s) = (w.hist.since, w.hist.cleared, w.hist.keep_s());
+            if let Some(v) = self.asks.page(&id, since, cleared, keep_s, ask) {
+                return v;
+            }
+        }
+        match self.history_job(space, ask, now) {
+            Ok((ctx, store)) => self.asks.answer(&ctx, &store, ask, now),
+            Err(v) => v,
         }
     }
 
     /// `history`'s work for History's own thread (part ENG-HIST3, the
     /// review's finding 3): the context and a copy of what the ask needs of
-    /// the store, its segments opened now; or, for a space with no record,
-    /// the answer itself.
+    /// the store, its own time range only (a cursor's moment pinned), its
+    /// segments held, not opened (part ENG-HIST4, the review's finding 4);
+    /// or, for a space with no record, the answer itself.
     pub fn history_job(&self, space: usize, ask: &crate::history::Ask, now: i64) -> Result<(crate::history::Ctx, crate::history::Store), serde_json::Value> {
         use crate::history::Asked;
-        let Some(w) = self.watched(space) else { return Err(self.history(space, ask, now)) };
+        let Some(w) = self.watched(space) else { return Err(crate::history::unwatched(&self.herdr.spaces[space].id, ask, self.settings.history_s, now)) };
         let st = &w.hist;
-        let lo = now.saturating_sub(crate::history::keep_ns(st.keep_s()).max(crate::history::LIVE_NS)).max(st.cleared.min(now));
+        let (lo, hi, _) = crate::history::ask_range(st, &ask.pinned(), now);
         let ctx = self.hist_ctx(w, true);
         let copy = match &ask.what {
             Asked::Proc { id, kids } => {
                 let ids = [id.clone()];
                 let want = crate::history::Want::new(&ids, *kids);
-                st.job_copy(lo, now, true, &|r| want.run(r), None)
+                st.job_copy(lo, hi, true, &|r| want.run(r), None)
             }
-            Asked::File(path) => st.job_copy(lo, now, true, &|_| true, Some(&ctx.abs(path))),
-            Asked::At { .. } => st.job_copy(lo, now, true, &|_| true, None),
+            Asked::File(path) => st.job_copy(lo, hi, true, &|_| true, Some(&ctx.abs(path))),
+            Asked::At { .. } => st.job_copy(lo, hi, true, &|_| true, None),
         };
         Ok((ctx, copy))
     }
@@ -1348,11 +1408,14 @@ impl Engine {
             true => self.procs.list.iter().filter(|p| !p.free).map(|p| ((p.pid, p.start), p.ended)).collect(),
             false => HashMap::new(),
         };
-        crate::history::Ctx { key: w.key.clone(), whole: w.whole, home: self.home.clone(), tmp: self.tmp.clone(), sensitive: self.sensitive.clone(), marked, circles, procs }
+        let alerted = w.alerts.iter().map(|a| w.abs_path(a.spot)).collect();
+        crate::history::Ctx { key: w.key.clone(), whole: w.whole, home: self.home.clone(), tmp: self.tmp.clone(), sensitive: self.sensitive.clone(), marked, circles, procs, alerted }
     }
 
     /// The 🧹 (space `space`'s History), or every space's (None: History
-    /// off, Close every comet): cleared at `now`.
+    /// off, Close every comet): cleared at `now`. The foci's parts made
+    /// before it go and the answers parked for their next pages (part
+    /// ENG-HIST4, the review's findings 1 and 6).
     pub fn history_clear(&mut self, space: Option<usize>, now: i64) -> serde_json::Value {
         let mut ids = Vec::new();
         // What a serve before kept on disk for the space goes, at any folder
@@ -1373,6 +1436,9 @@ impl Engine {
                 ids.push(w.hist.id.clone());
             }
         }
+        self.focus_parts.retain(|p| space.is_some_and(|s| s != p.key.space));
+        self.orphans = None;
+        self.forget_parked(space.map(|s| self.herdr.spaces[s].id.clone()));
         serde_json::json!({"comet": 1, "kind": "history", "ask": "clear", "spaces": ids, "at": crate::time::ms(now)})
     }
 
@@ -1382,20 +1448,21 @@ impl Engine {
     /// whole, or with `changes` as `next --changes` answers, in a series of
     /// its own (built once a seq, as changes_line builds a picture). Its
     /// part from disk is the cached one (`focus_prepare`); without serve's
-    /// History thread (a replay, tests) it's made here when it's missing.
+    /// History thread (a replay, tests) its job is done here.
     #[allow(clippy::too_many_arguments)]
     pub fn focus_line(&mut self, space: usize, now: i64, ids: &[String], kids: bool, after: Option<u64>, run: Option<u64>, changes: bool) -> Option<String> {
         if !self.hist_async {
             if let crate::history::Prep::Wait(Some(job)) | crate::history::Prep::Ready(Some(job)) = self.focus_prepare(space, ids, kids, now) {
-                let part = crate::history::focus_part(&job.ctx, &job.store, &job.ids, job.kids, job.lo, now);
-                self.focus_part_done(job.space, job.since, job.key, part);
+                let part = crate::history::part_work(&job);
+                self.focus_part_done(&job.slot, job.n, part);
             }
         }
         let seen = self.picture_seen(space, after, run);
+        let slot = self.part_key(space, ids, kids)?;
         let w = self.watched(space)?;
         let ctx = self.hist_ctx(w, false);
         let key = crate::history::focus_key(ids, kids);
-        let part = self.focus_parts.iter().find(|p| p.space == space && p.since == w.since && p.key == key).and_then(|p| p.part.as_ref());
+        let part = self.focus_parts.iter().find(|p| p.key == slot).and_then(|p| p.part.as_deref());
         // (Nothing on disk in its range: no part.)
         let lo = crate::history::focus_lo(&w.hist, now);
         let part = part.filter(|_| !crate::history::focus_segs(&w.hist, lo).is_empty());
@@ -1428,72 +1495,107 @@ impl Engine {
     }
 
     /// Whether a focus of space `space` on `ids` can be answered at `now`:
-    /// its part from disk is ready (or nothing of it is on disk), or a stale
-    /// one stands in while the new one is made; else it waits. The job that
-    /// makes it (its segments opened now) comes once, when it's needed.
+    /// its part from disk has every segment the store holds (or nothing is
+    /// on disk), or it only waits to take away segments gone past the length
+    /// (it stands in: what's before the focus's range is left out); else it
+    /// waits. A part's job comes once its store's segments changed (`gen`,
+    /// part ENG-HIST4, the review's finding 7: no compare of every segment
+    /// at every step), with the segments to add and to take away held (the
+    /// part holds its own, so one gone past the length is still there to
+    /// take away), never read here: History's parts thread reads them (the
+    /// review's findings 3 and 7).
     pub fn focus_prepare(&mut self, space: usize, ids: &[String], kids: bool, now: i64) -> crate::history::Prep {
-        use crate::history::Prep;
+        use crate::history::{PartSlot, Prep};
         // Parts no focus asked for in two minutes go.
         self.focus_parts.retain(|p| now - p.asked < 120 * NS_PER_S);
-        let Some(w) = self.watched(space) else { return Prep::Ready(None) };
-        let lo = crate::history::focus_lo(&w.hist, now);
-        let need = crate::history::focus_segs(&w.hist, lo);
-        if need.is_empty() {
-            return Prep::Ready(None);
-        }
-        let key = crate::history::focus_key(ids, kids);
-        let since = w.since;
-        let i = match self.focus_parts.iter().position(|p| p.space == space && p.since == since && p.key == key) {
+        let Some(wi) = self.watched.iter().position(|w| w.space == space) else { return Prep::Ready(None) };
+        let Some(key) = self.part_key(space, ids, kids) else { return Prep::Ready(None) };
+        let (gen, on_disk) = {
+            let st = &self.watched[wi].hist;
+            (st.segs_gen, st.seg_count() > 0)
+        };
+        let i = match self.focus_parts.iter().position(|p| p.key == key) {
             Some(i) => i,
             None => {
-                self.focus_parts.push(crate::history::PartSlot { space, since, key: key.clone(), part: None, loading: false, asked: now });
+                if !on_disk {
+                    return Prep::Ready(None);
+                }
+                self.focus_parts.push(PartSlot { key: key.clone(), part: None, job: None, gen: u64::MAX, target: Vec::new(), held: crate::history::Store::default(), asked: now });
                 self.focus_parts.len() - 1
             }
         };
         self.focus_parts[i].asked = now;
-        // Segments spilled since it was made: read here, each once (at most
-        // a segment's 1 MiB a spill), so no touch is missing between memory
-        // and the part.
-        if let Some(p) = &self.focus_parts[i].part {
-            let new: Vec<u64> = need.iter().filter(|s| !p.segs.contains(s)).copied().collect();
-            if !new.is_empty() {
-                let w = self.watched(space).expect("watched");
-                let ctx = self.hist_ctx(w, false);
-                let d = crate::history::focus_part(&ctx, &w.hist.seg_copy(&new), ids, kids, lo, now);
-                self.focus_parts[i].part.as_mut().expect("a part").merge_in(d);
-            }
-        }
-        // Segments gone past the length: a part made anew drops them (this
-        // one stands in meanwhile: it has more, never less).
-        let fresh = self.focus_parts[i].part.as_ref().is_some_and(|p| p.segs.iter().all(|s| need.contains(s)));
-        if fresh {
-            return Prep::Ready(None);
-        }
-        let job = match self.focus_parts[i].loading {
-            true => None,
-            false => {
-                self.focus_parts[i].loading = true;
-                let w = self.watched(space).expect("watched");
-                let ctx = self.hist_ctx(w, false);
-                let want_ids = ids.to_vec();
-                let want = crate::history::Want::new(&want_ids, kids);
-                let store = w.hist.job_copy(lo, now, false, &|r| want.run(r), None);
-                Some(crate::history::PartJob { space, since, key, ids: want_ids, kids, lo, ctx, store })
-            }
+        let (has, busy, adding, same) = {
+            let s = &self.focus_parts[i];
+            (s.part.is_some(), s.job.is_some(), s.job.is_some_and(|j| j.1), s.gen == gen)
         };
-        match self.focus_parts[i].part.is_some() {
-            true => Prep::Ready(job),
-            false => Prep::Wait(job),
+        if same {
+            return match !has || adding {
+                true => Prep::Wait(None),
+                false => Prep::Ready(None),
+            };
+        }
+        let (want, lo) = {
+            let st = &self.watched[wi].hist;
+            (st.seg_seqs(), crate::history::focus_lo(st, now))
+        };
+        let (add, take) = crate::history::seg_diff(&self.focus_parts[i].target, &want);
+        // Taken away within the focus's range: the disk bound let them go,
+        // counted dropped, so the part mustn't show them meanwhile.
+        let dropped_in_range = self.focus_parts[i].held.seg_spans().iter().any(|&(q, last)| last >= lo && take.binary_search(&q).is_ok());
+        if busy {
+            // Its job lands first; the next one makes it what the store has.
+            return match !has || adding || !add.is_empty() || dropped_in_range {
+                true => Prep::Wait(None),
+                false => Prep::Ready(None),
+            };
+        }
+        if add.is_empty() && take.is_empty() {
+            self.focus_parts[i].gen = gen;
+            return match has {
+                true => Prep::Ready(None),
+                false => Prep::Wait(None),
+            };
+        }
+        let n = self.part_n;
+        self.part_n += 1;
+        let (ctx, add_copy) = {
+            let w = &self.watched[wi];
+            (self.hist_ctx(w, true), w.hist.seg_copy(&add))
+        };
+        let slot = &mut self.focus_parts[i];
+        let take_copy = slot.held.seg_copy(&take);
+        slot.held.hold(add_copy.seg_copy(&add));
+        slot.held.release(&take);
+        let job = crate::history::PartJob { slot: key, n, most: self.part_files, ids: ids.to_vec(), kids, ctx, base: slot.part.clone(), add: add_copy, take: take_copy, now };
+        slot.job = Some((n, !add.is_empty()));
+        slot.target = want;
+        slot.gen = gen;
+        match !has || !add.is_empty() || dropped_in_range {
+            true => Prep::Wait(Some(job)),
+            false => Prep::Ready(Some(job)),
         }
     }
 
-    /// A focus's part from disk was made (History's thread, or here).
-    pub fn focus_part_done(&mut self, space: usize, since: i64, key: Vec<String>, part: crate::history::FocusPart) {
-        if let Some(p) = self.focus_parts.iter_mut().find(|p| p.space == space && p.since == since && p.key == key) {
-            p.part = Some(part);
-            p.loading = false;
+    /// What a focus's part of space `space` on `ids` is kept by: the
+    /// space's record, its store's last clear and length, the focus (part
+    /// ENG-HIST4, the second review's finding 1).
+    fn part_key(&self, space: usize, ids: &[String], kids: bool) -> Option<crate::history::PartKey> {
+        let w = self.watched(space)?;
+        Some(crate::history::PartKey { space, since: w.since, cleared: w.hist.cleared, keep_ns: w.hist.keep_ns(), key: crate::history::focus_key(ids, kids) })
+    }
+
+    /// Part job `n` of slot `key` was done (History's parts thread, or
+    /// here): its part stands for the focus now (a job of a slot gone, or of
+    /// another job than the one waited for, is let go).
+    pub fn focus_part_done(&mut self, key: &crate::history::PartKey, n: u64, part: crate::history::FocusPart) {
+        if let Some(p) = self.focus_parts.iter_mut().find(|p| p.key == *key && p.job.is_some_and(|j| j.0 == n)) {
+            p.part = Some(std::sync::Arc::new(part));
+            p.job = None;
+            // (Its store may have moved meanwhile: looked at again.)
+            p.gen = u64::MAX;
         }
-        if let Some(w) = self.watched_mut(space) {
+        if let Some(w) = self.watched_mut(key.space) {
             w.changed();
         }
     }
@@ -1505,6 +1607,14 @@ impl Engine {
         for w in &mut self.watched {
             w.hist.persist(now);
         }
+    }
+
+    /// The files every record holds (and the foci's parts), for the sweep
+    /// and the disk bound to leave.
+    fn hist_kept(&self) -> HashSet<std::path::PathBuf> {
+        let mut kept: HashSet<std::path::PathBuf> = self.watched.iter().flat_map(|w| w.hist.files()).collect();
+        kept.extend(self.focus_parts.iter().flat_map(|p| p.held.files()));
+        kept
     }
 
     /// History's files no record took that are past the length go; a
@@ -1522,28 +1632,47 @@ impl Engine {
                 }
             }
         }
-        let kept: Vec<std::path::PathBuf> = self.watched.iter().flat_map(|w| w.hist.files()).collect();
-        crate::history::sweep(&dir, now, crate::history::keep_ns(self.settings.history_s), &kept)
+        let kept = self.hist_kept();
+        let gone = crate::history::sweep(&dir, now, crate::history::keep_ns(self.settings.history_s), &kept);
+        if gone > 0 {
+            self.orphans = None;
+        }
+        gone
     }
 
-    /// History's disk bound (settings history_disk_mb, 2 GiB; the review's
-    /// finding 8): past it, the oldest segment files go first, whichever
-    /// space's (a space with no record now too), each one's touches counted
-    /// dropped with their range (a record's in its answers; another's in its
-    /// state file, for its next record). How many bytes went.
+    /// History's disk bound (settings history_disk_mb, 2 GiB; the review of
+    /// ENG-HIST's finding 8): past it, the oldest segment files go first,
+    /// whichever space's (a space with no record now too), each one's
+    /// touches counted dropped with their range (a record's in its answers;
+    /// another's in its state file, for its next record). The files no
+    /// record holds are listed at most once a minute, or after a record
+    /// started or went, a clear or a sweep, and nothing is listed while the
+    /// known total is under the bound (part ENG-HIST4, the review's finding
+    /// 8: every second, every such file's head was read). How many bytes
+    /// went.
     pub fn history_disk(&mut self, now: i64) -> u64 {
         let Some(dir) = self.hist_dir.clone() else { return 0 };
         let cap = self.hist_disk_cap.unwrap_or(self.settings.history_disk_mb.saturating_mul(1 << 20));
-        let kept: Vec<std::path::PathBuf> = self.watched.iter().flat_map(|w| w.hist.files()).collect();
-        let mut others = crate::history::orphans(&dir, &kept);
-        let mut total: u64 = self.watched.iter().map(|w| w.hist.disk_bytes()).sum::<u64>() + others.iter().map(|o| o.bytes).sum::<u64>();
+        let mine: u64 = self.watched.iter().map(|w| w.hist.disk_bytes()).sum();
+        let stale = self.orphans.as_ref().is_none_or(|o| now - o.0 >= 60 * NS_PER_S || now < o.0);
+        if stale {
+            let list = crate::history::orphans(&dir, &self.hist_kept());
+            let bytes = list.iter().map(|o| o.bytes).sum();
+            self.orphans = Some((now, list, bytes));
+        }
+        let (_, others, theirs) = self.orphans.as_mut().expect("listed");
+        let mut total = mine + *theirs;
         let mut freed = 0;
         while total > cap {
             let mine = self.watched.iter().enumerate().filter_map(|(i, w)| w.hist.oldest_seg().map(|f| (f, i))).min();
-            let theirs = others.first().map(|o| o.first);
-            let bytes = match (mine, theirs) {
+            let oldest = others.first().map(|o| o.first);
+            let bytes = match (mine, oldest) {
                 (Some((f, i)), t) if t.is_none_or(|t| f <= t) => self.watched[i].hist.drop_oldest_seg(),
-                (_, Some(_)) => crate::history::drop_orphan(&dir, others.remove(0), now),
+                (_, Some(_)) => {
+                    let o = others.remove(0);
+                    *theirs = theirs.saturating_sub(o.bytes);
+                    crate::history::drop_orphan(&dir, o, now)
+                }
                 _ => break,
             };
             total = total.saturating_sub(bytes.max(1));
