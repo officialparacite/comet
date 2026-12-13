@@ -7,7 +7,7 @@
  ["CR3-6 the layout before kept by a closure again (node's V8)", "tree.js", "  for (let i = 0; kept && i < rows.length; i++) if (B.rows[i] !== rows[i]) kept = false;", "  if (kept && !rows.every((r, i) => B.rows[i] === r)) kept = false;"],
  ["CR3-7 the sweep triggered by the records alone (it sweeps at every picture on his real tree)", "tree.js", "nodes.size > NODES_SLACK * Math.max(recs.size, ix.swept ?? 0)) {", "nodes.size > NODES_SLACK * recs.size) {"],
  ["CR3-10 (M1) a record let go keeps its ask in the poll", "polls.js", "  for (const a of [...P.asks.values()]) if (a.by === b) a.end(undefined);", "  if (closed) for (const a of [...P.asks.values()]) if (a.by === b) a.end(undefined);"],
- ["CR3-11 (L2) the loop asks after its hidden sleep though started again", "main.js", "{ await cx.sleep(2000); if (stale()) return; }", "{ await cx.sleep(2000); }"],
+ ["CR3-11 (L2) the loop asks after its hidden sleep though started again (re-aimed MERGE-2M: crash-fix's idle, the hidden sleep a wake ends)", "main.js", "\"sleep\"); if (stale()) return; this.wake = null; }", "\"sleep\"); this.wake = null; }"],
  ["CR3-12 (L3) the take-over as the Monitor is made", "main.js", "  constructor(cx) {\n    this.pk = `comet-${++copies}`;", "  constructor(cx) {\n    takeOver();\n    this.pk = `comet-${++copies}`;"],
  ["CR3-14 (L5) the age-out walks every key (re-aimed MERGE-2M: show-mod's lostAge)", "history.js", "      if (now - t < end) { if (t < lo) lo = t; break; }", "      if (now - t < end) { if (t < lo) lo = t; continue; }"],
  ["CR3-15 (L6) a live staging chain's beat not counted (re-aimed MERGE-2M: CRASH4's quiet)", "main.js", "now - Math.max(this.loopAt ?? now, this.staging ? this.stagingAt ?? 0 : 0) > quiet", "now - Math.max(this.loopAt ?? now, 0) > quiet"],

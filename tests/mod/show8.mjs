@@ -19,6 +19,8 @@
 //       13 late copies use behind_ms during the 200 ms rise, when lag_s is still 0; 14 a new picture's own lag_s drawn
 //       in its commit's frame; 15 with frames 16 ms apart, one answer for the lag a badge change (the loop asks once the
 //       bar drew them).
+//   16. ((MERGE-2M) the lead's call on SHOW-M8's question) a view shown again after a hidden spell asks comet-core at once,
+//       so its badge says comet-core's seconds within an answer, not the hidden spell's (fails on 72a4f4c).
 //   node tests/mod/show8.mjs        (SHOW8_ONLY=n: one section)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -517,6 +519,58 @@ if (on(15)) {
   assert(told.length <= seen.length, `one answer for the lag a badge change: ${told.length} answers for ${seen.length - 1} changes (${JSON.stringify(told.map(x => [x.s, x.drawn]))})`);
   noErrors(w);
   pass(`15: with frames 16 ms apart the loop asks once the bar drew new seconds: ${told.length} answers for the lag for ${seen.length - 1} badge changes`);
+}
+
+if (on(16)) {
+  // ((MERGE-2M, the lead's call on SHOW-M8's question) A view shown again after a hidden spell asks comet-core at once (the
+  // first render after it wakes the loop: askNow), so its badge says comet-core's seconds within an answer. 72a4f4c: the
+  // hidden pace's sleep and the tick first (16a: ~2.3 s), or, when the lag came back to the seconds drawn before it hid,
+  // the call waiting until its --wait ran out (16b: 20 s).)
+  const shownAgain = async (w, log, frame, what) => {
+    const n0 = log.length, t1 = H().clock;
+    w.h.win = { visible: true };
+    await frame();
+    let ok = null;
+    for (let i = 0; i < 40 && ok === null; i++) { await frame(50); if (badgeIn(w, w.tree()) === w.core.lagSNow()) ok = H().clock - t1; }
+    const first = log.slice(n0).find(c => c.args.includes("--changes"));
+    assert(first && first.at - t1 <= 100 && first.args[first.args.indexOf("--wait") + 1] === "0", `${what}: shown again, comet-core asked at once (${first ? `${first.at - t1} ms on, --wait ${first.args[first.args.indexOf("--wait") + 1]}` : "no call"})`);
+    assert(ok !== null && ok <= 400, `${what}: then the badge says comet-core's ${w.core.lagSNow()} s ${ok === null ? "not within 2 s" : `${ok} ms on`} (72a4f4c: the hidden sleep and the tick first, or the waiting call's --wait)`);
+    return ok;
+  };
+  let a, b;
+  {
+    // (16a: hidden while the lag rises; shown 0.2 s after a hidden call was answered, the loop in its 2 s sleep.)
+    const { w, m, log, frame } = await lagWorld();
+    w.core.behind = 4500;
+    for (let i = 0; i < 20 && badgeIn(w, w.tree()) !== 4; i++) await frame(50);
+    assert.equal(badgeIn(w, w.tree()), 4, "(16a: 4 s behind)");
+    w.h.win = { visible: false };
+    for (let i = 0; i < 30; i++) { w.core.behind = 4500 + 100 * i; await S.settle(); await S.advance(100); await S.settle(); }
+    const n = w.core.lagAnswers.length;
+    for (let i = 0; i < 60 && w.core.lagAnswers.length === n; i++) { await S.settle(); await S.advance(50); await S.settle(); }
+    assert(w.core.lagAnswers.length > n, "(16a: a hidden call answered for the lag)");
+    await S.settle(); await S.advance(200); await S.settle();
+    w.core.behind = 9500;
+    assert(m.lagS() !== w.core.lagSNow(), `(16a: comet-core's seconds now (${w.core.lagSNow()}) not those taken while hidden (${m.lagS()}))`);
+    a = await shownAgain(w, log, frame, "16a");
+    noErrors(w);
+  }
+  {
+    // (16b: hidden while the lag goes up to 7 s and back to the 4 s drawn before it hid: the hidden call waits, since
+    // comet-core's seconds are those it said it drew.)
+    const { w, m, log, frame } = await lagWorld();
+    w.core.behind = 4500;
+    for (let i = 0; i < 20 && badgeIn(w, w.tree()) !== 4; i++) await frame(50);
+    w.h.win = { visible: false };
+    for (let i = 0; i <= 30; i++) { w.core.behind = 4500 + 100 * i; await S.settle(); await S.advance(100); await S.settle(); }
+    for (let i = 0; i < 60 && m.lagS() < 6; i++) { await S.settle(); await S.advance(100); await S.settle(); }
+    w.core.behind = 4500;
+    for (let i = 0; i < 40; i++) { await S.settle(); await S.advance(100); await S.settle(); }
+    assert(m.lagS() >= 6 && w.core.lagSNow() === 4, `(16b: taken while hidden ${m.lagS()} s, comet-core back at ${w.core.lagSNow()} s)`);
+    b = await shownAgain(w, log, frame, "16b");
+    noErrors(w);
+  }
+  pass(`16: a view shown again after a hidden spell asks comet-core at once (--wait 0): its badge says comet-core's seconds ${a} ms on after a hidden sleep's start, ${b} ms on when the lag came back to the seconds drawn before it hid (72a4f4c: the sleep and the tick, or the waiting call's 20 s)`);
 }
 
 console.log(`show8: ${passed} passed`);

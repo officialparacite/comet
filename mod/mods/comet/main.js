@@ -275,7 +275,7 @@ class Part extends View {
   init(p) { this.key = p?.key; }
   // ((CRASH4) Each part's render looks first for a job of its copy Herdr cut off (cutSeen): the drawn values back before
   // anything is drawn.)
-  render(cx) { const m = PARTS.get(this.key); m?.cutSeen?.(cx); return m?.[this.constructor.draw]?.(cx, this) ?? div(); }
+  render(cx) { const m = PARTS.get(this.key); m?.cutSeen?.(cx); m?.seenAgain?.(cx); return m?.[this.constructor.draw]?.(cx, this) ?? div(); }
 }
 class TopPart extends Part { static draw = "drawTop"; }
 // ((FRAMES-B1, cut 5) The kind chips in the bar: a part of their own, so a count or a flash draws them alone.)
@@ -645,6 +645,15 @@ export class Monitor {
   }
   // ((CRASH4) In every render of the copy and its parts (render must not start tasks or notify): a stage's swap left behind
   // put back at once (stageOut: only fields), so nothing half applied is drawn; the rest of the undoing a turn on (cutOff).)
+  // ((MERGE-2M, the lead's call on SHOW-M8's question) In every render of the copy and its parts, as cutSeen: the first one
+  // after a hidden spell the loop slept through (hidSpell; Herdr draws nothing while the window is hidden, and on showing
+  // it renders what was told to, the top bar with its seconds among them) asks comet-core at once (askNow, a turn on:
+  // render must not start work), so the badge says comet-core's seconds within an answer. No host read otherwise.)
+  seenAgain(cx) {
+    if (!this.hidSpell || this.closed || hostWindow()?.visible === false) return;
+    this.hidSpell = false;
+    cx?.timer?.after?.(0, () => { if (!this.closed) this.askNow(); });
+  }
   cutSeen(cx) {
     if (this.swap) this.swapCut = stageOut(this) ?? true;
     if (this.cutDue || this.closed) return;
@@ -772,7 +781,11 @@ export class Monitor {
       // While the window isn't on screen the space stays open, asked slowly.
       // ((CRASH3, the crash-fix2 review's L2) Checked again after it: a loop restarted meanwhile (loopCheck, after a Mac sleep)
       // would else make one more ask of its own, taking this.wake and this.asap from the new loop.)
-      if (this.pic && hostWindow()?.visible === false) { await idle(cx.sleep(2000), "sleep"); if (stale()) return; }
+      // ((MERGE-2M, the lead's call on SHOW-M8's question) Its sleep a wake ends: the first render after a hidden spell
+      // (hidSpell) asks at once (askNow: --wait 0, the call waiting left aside), so a view shown again draws comet-core's
+      // seconds within an answer, not the hidden spell's for the sleep and a tick (up to 2.5 s; or, when the lag came back
+      // to the seconds drawn before it hid, until the waiting call ran out).)
+      if (this.pic && hostWindow()?.visible === false) { this.hidSpell = true; await idle(Promise.race([cx.sleep(2000), new Promise(r => { this.wake = r; })]), "sleep"); if (stale()) return; this.wake = null; }
       // ((S2A) The pace: after a picture the next ask waits until PACE_MS after its answer (PACE_SAFE_MS at the safety
       // limit's step 1), so while pictures keep coming they're taken at most once a pace; after a quiet spell the ask is out
       // already, so a lone touch shows with no wait. Nothing is lost: --after brings the places since, the flow replays
@@ -5344,6 +5357,7 @@ export class Monitor {
     takeOver();
     // ((CRASH4) A job of this copy Herdr cut off: the drawn values back first (cutSeen).)
     this.cutSeen(cx);
+    this.seenAgain(cx);
     // A popup over the monitor closed (comet's settings, the prefix mod's ^b bar: shared comet.kb's
     // `at` is newer than the last one seen): Herdr gave the keyboard to the window; take it back (a pane
     // only while it's the focused pane: the owner was in it).

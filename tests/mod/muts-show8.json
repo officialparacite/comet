@@ -154,5 +154,29 @@
   "main.js",
   "  lagS() { const L = this.lagNow; return L && L.seq === this.pic?.seq ? L.s : this.pic?.lag_s; }",
   "  lagS() { return this.pic?.lag_s; }"
+ ],
+ [
+  "SM8-26 (MERGE-2M) seenAgain does nothing: shown again, no ask at once",
+  "main.js",
+  "    if (!this.hidSpell || this.closed || hostWindow()?.visible === false) return;\n    this.hidSpell = false;",
+  "    return;\n    this.hidSpell = false;"
+ ],
+ [
+  "SM8-27 (MERGE-2M) the hidden sleep can't be woken",
+  "main.js",
+  "{ this.hidSpell = true; await idle(Promise.race([cx.sleep(2000), new Promise(r => { this.wake = r; })]), \"sleep\"); if (stale()) return; this.wake = null; }",
+  "{ this.hidSpell = true; await idle(cx.sleep(2000), \"sleep\"); if (stale()) return; }"
+ ],
+ [
+  "SM8-28 (MERGE-2M) only the Monitor's own render looks for a hidden spell's end, not its parts'",
+  "main.js",
+  "m?.cutSeen?.(cx); m?.seenAgain?.(cx); return",
+  "m?.cutSeen?.(cx); return"
+ ],
+ [
+  "SM8-29 (MERGE-2M) the hidden spell never marked",
+  "main.js",
+  "{ this.hidSpell = true; await idle(Promise.race(",
+  "{ await idle(Promise.race("
  ]
 ]
