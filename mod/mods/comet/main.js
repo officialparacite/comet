@@ -710,6 +710,13 @@ export class Monitor {
     // had already made again from scratch (a timer's relayout within LOOP_BACK_MS) had every row made a second time.)
     if (this.filesCache?.busy) this.filesCache = new FilesCache();
     if (this.filesKept?.busy) this.filesKept = null;
+    // ((LAYOUT-2C6, the review of LAYOUT-2C5's issue 1) And a whole cache aside holds no layout or picture, as filesLens
+    // leaves it (LAYOUT-2C4: nothing reads them before its first use sets them again): a picture taken at once between a
+    // chip-off click's first and second turns (its layout without the lens: its files stage took the bare cache aside back
+    // and its way wrote that picture's layout and picture into it), cut past its files stage, is put back aside by stageOut
+    // as that very object; with the chip clicked on again before the cache was taken back, it held them until the lens went
+    // off (2.7-11 MB on the real scene). (Its own statement, so a planted bug on the busy line above still parses.)
+    if (this.filesKept && (this.filesKept.L || this.filesKept.pic)) Object.assign(this.filesKept, { L: null, pic: null, wL: null });
     this.layWork = 0; this.turnWork = 0;
     this.layCopy = false; this.layHalf = null;
     // ((LAYOUT-2C, finding 8) Only a relayout or a click's turn cut (no stage, chain or loop job): the drawn picture laid out

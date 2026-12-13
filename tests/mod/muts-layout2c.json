@@ -610,5 +610,29 @@
   "tree.js",
   "d.kind !== \"more\" && d.members === d.node.mem0 && oldRow !== null) {",
   "d.kind !== \"more\" && !d.closed && oldRow !== null) {"
+ ],
+ [
+  "L2C6-1 cutOff leaves a whole cache aside as the cut take left it (the cut take's layout and picture held until the lens goes off)",
+  "main.js",
+  "    if (this.filesKept && (this.filesKept.L || this.filesKept.pic)) Object.assign(this.filesKept, { L: null, pic: null, wL: null });\n",
+  ""
+ ],
+ [
+  "L2C6-2 cutOff lets the whole cache aside's layout go but keeps its picture",
+  "main.js",
+  "    if (this.filesKept && (this.filesKept.L || this.filesKept.pic)) Object.assign(this.filesKept, { L: null, pic: null, wL: null });\n",
+  "    if (this.filesKept && (this.filesKept.L || this.filesKept.pic)) Object.assign(this.filesKept, { L: null, wL: null });\n"
+ ],
+ [
+  "L2C6-3 cutOff lets the whole cache aside's picture go but keeps its layout",
+  "main.js",
+  "    if (this.filesKept && (this.filesKept.L || this.filesKept.pic)) Object.assign(this.filesKept, { L: null, pic: null, wL: null });\n",
+  "    if (this.filesKept && (this.filesKept.L || this.filesKept.pic)) Object.assign(this.filesKept, { pic: null, wL: null });\n"
+ ],
+ [
+  "L2C6-4 cutOff drops a whole cache aside holding a layout (f229bb6's way: its rows not back when the lens goes off, made again)",
+  "main.js",
+  "    if (this.filesKept && (this.filesKept.L || this.filesKept.pic)) Object.assign(this.filesKept, { L: null, pic: null, wL: null });\n",
+  "    if (this.filesKept && (this.filesKept.L || this.filesKept.pic)) this.filesKept = null;\n"
  ]
 ]
