@@ -96,7 +96,7 @@ const opOf = (n, name) => n?.ops?.filter(o => o[0] === name).at(-1)?.[1];
   assert(many.length > 0, "(a row standing for several touched files)");
   assert(n.read + n.write + n.new + n.gone >= many[0].members.length, `each of a row's files counted (${JSON.stringify(n)} for ${many[0].members.length})`);
   // A kind picked alone: every chip keeps its count (on or off).
-  S.call(w.root, "event", cx => m.filters.chip("write", false, cx));
+  S.call(w.root, "event", cx => m.filters.chip("write", cx));
   await w.frame(20);
   assert.deepEqual(m.counts(), want(m.L, m.pic), "a kind picked: the counts stay the live files' (on or off)");
   noErrors(w);

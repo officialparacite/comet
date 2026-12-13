@@ -57,7 +57,8 @@ import { core, trouble, hostWords } from "./engine.js";
 import { SettingsWindow, openSettings, TRY_KEYS, VIEW_ROWS, setTrailWidth } from "./settings.js";
 import { DEFAULTS, DEAD, deadOf } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
-import { Filters } from "./filter.js";
+import { Filters, chipsSaid } from "./filter.js";
+import { lensLevel } from "./lens.js";
 import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, TRACK, MARK, OPEN, OPEN_TIMEOUT } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow, CABLES_MOST } from "./flow.js";
@@ -410,7 +411,8 @@ export class Monitor {
       find: cx => { cx.stop_propagation(); this.claim(cx); this.filters.focus(cx); },
       // ((CUR) the search field's ✕: the search cleared.)
       findClear: cx => { cx.stop_propagation(); this.claim(cx); this.filters.clear(cx); },
-      chip: (k, add, cx) => { cx.stop_propagation(); this.claim(cx); if (!add) this.filters.menu = null; this.filters.chip(k, add, cx); },
+      // ((SHOW-M5) A chip or a kinds menu row: its kind on or off (⚠ too); the menu stays open for the next.)
+      chip: (k, cx) => { cx.stop_propagation(); this.claim(cx); this.filters.chip(k, cx); },
       whole: cx => { cx.stop_propagation(); this.claim(cx); this.filters.toggleWhole(cx); },
       fewerComets: cx => { cx.stop_propagation(); this.claim(cx); this.filters.fewer(cx); },
       moreComets: cx => { cx.stop_propagation(); this.claim(cx); this.filters.more(cx); },
@@ -2814,13 +2816,19 @@ export class Monitor {
       // (FTop2) The "…" button.
       case "overflow": return this.treeOn() ? { text: `More: ${this.overItems().map(x => x.label).join(" \u00b7 ")}`, click: "the menu" }
         : { text: `What doesn't fit in this bar: ${this.overItems().map(x => x.label).join(", ")}`, click: "the menu" };
-      case "kinds-all": return { text: "The kinds: an eye read, a pencil written, a plus new, a \u2715 deleted, each with how many rows on the map it touched; their menu shows one alone or adds one", click: "the menu" };
+      // ((SHOW-M5) The kinds' menu: its rows turn kinds on or off, as the chips.)
+      case "kinds-all": return { text: `The kinds: an eye read, a pencil written, a plus new, a \u2715 deleted, \u26a0 alerts, each with how many rows it counts \u00b7 ${chipsSaid(this.filters.kinds)} \u00b7 a row turns its kind on or off`, click: "the menu" };
       // (A2b) The tracking chip and its ✕.
       case "track": { const t = this.tracked(); return t ? { text: `Tracking ${shown(t.label)}: comet shows only what runs in that terminal, and where it came from (dim)` } : null; }
       case "track-x": { const t = this.tracked(); return t ? { text: `Stop tracking ${shown(t.label)}: every comet shows again, ${space} stays marked`, click: "stop" } : null; }
       case "alerts": {
         const byId = procsById(pic), list = [...(pic?.alerts ?? [])].sort((a, b) => b.at - a.at);
         const n = pic?.unseen ?? 0, a = list[0];
+        // ((SHOW-M5) The ⚠ chip is the fifth toggle: the chips' words (filter.js), then what it counts.)
+        if (this.treeOn()) {
+          const F = this.filters.hint(it, space), what = a ? `: ${who(byId.get(a.proc), pic, byId)} touched ${shown(a.path)}` : "";
+          return { ...F, text: `${F.text} \u00b7 ${n > 0 ? `${num(n)} ${n === 1 ? "alert" : "alerts"} since you last looked${what}` : "no alerts since you last looked"}` };
+        }
         // ((R2F-e) The ⚠ chip at 0 (tree mode's top bar shows it at 0, gray): nothing to show, said so.)
         if (!(n > 0)) return { text: "No alerts since you last looked \u00b7 the \u26a0 counts each sensitive file touched (a key, a .env) until you've seen it" };
         const what = a ? `: ${who(byId.get(a.proc), pic, byId)} touched ${shown(a.path)}` : "";
@@ -3533,6 +3541,30 @@ export class Monitor {
   // The history rows of the spaces shown, newest first.
   histProcs() { return this.histOn() ? this.histView().procs(this.histSpaces()) : []; }
   histFiles() { return this.histOn() ? this.histView().files(this.histSpaces()) : []; }
+  // ((SHOW-M5) The files history half through the chips' lens (the tree's, L.lens), as the video's files Inspector lists
+  // the kinds on below its line too: a file with a touch of a kind on, its kinds and touches only those, its time its newest
+  // kept touch's, newest first; an alert's file whole while ⚠ is on. Kept while the rows and the lens are the same.)
+  histLens(rows) {
+    const lens = this.L?.lens ?? null;
+    if (!lens) return rows;
+    const c = this.histLensMemo;
+    if (c && c.rows === rows && c.key === lens.key && c.alerts === lens.alerts) return c.out;
+    const out = [];
+    for (const h of rows) {
+      if (!h || h.lost || h.group || typeof h.path !== "string") { out.push(h); continue; }
+      if (lens.alert && lens.alerts.has(h.path)) { out.push(h); continue; }
+      const kinds = (h.kinds ?? []).filter(x => lens.kinds.has(x.k));
+      if (!kinds.length) continue;
+      if (kinds.length === (h.kinds ?? []).length) { out.push(h); continue; }
+      const who = (h.who ?? []).filter(w => lens.kinds.has(w.k)), at = who.reduce((a, w) => Number.isFinite(w.at) && w.at > a ? w.at : a, -Infinity);
+      out.push({ ...h, kinds, who, last: Number.isFinite(at) ? Math.min(at, h.last ?? at) : h.last });
+    }
+    // (Newest first by the kept touches' times; a list with group rows keeps its order.)
+    const sorted = out.some(h => h?.group) ? out
+      : [...out.filter(h => h && !h.lost).sort((a, b) => (b.last ?? -Infinity) - (a.last ?? -Infinity)), ...out.filter(h => h?.lost)];
+    this.histLensMemo = { rows, key: lens.key, alerts: lens.alerts, out: sorted };
+    return sorted;
+  }
   // ((M5, the lead's ruling: checklist 58) Path P (of SPACE's picture: the shown one's when absent) as the tree places it:
   // ~/…, $TMPDIR/… or /… (T2's places), the shown space's own files too; an added space's relative path from its folder.)
   pathView(p, space = null) {
@@ -3582,7 +3614,7 @@ export class Monitor {
       const h = D.hist[i];
       if (h.group) rows.push([i, groupRow(h, "insp-hgroup", inner)]);
       else if (h.lost) rows.push([i, lostRow(h, "insp-hlost", inner)]);
-      else if (!sliding?.has(String(h.id))) rows.push([i, histProcRow({ ...h, color: h.color ?? this.histColor(h.id) }, this.act, inner, now, { fade })]);
+      else if (!sliding?.has(String(h.id))) rows.push([i, histProcRow({ ...h, color: h.color ?? this.histColor(h.id) }, this.act, inner, now, { fade, lensDim: this.lensDim() })]);
     }
     // ((R2F-a) The history's count: its processes, not the spaces' groups ((SHOW-M) nor the lost row).)
     const n = D.hist.reduce((a, h) => a + (h.group || h.lost ? 0 : 1), 0);
@@ -3590,6 +3622,8 @@ export class Monitor {
       hist: halfList("insp-hist", D.hlist, rows, (e, cx) => this.histWheel("procs", e, cx), (on, cx) => this.act.hover({ id: "insp-hist", kind: "insp-hist-list", n }, 1, on, cx)) };
   }
   histColor(id) { const pr = (this.pic?.procs ?? []).find(p => p.id === id); return pr?.hue ?? null; }
+  // ((SHOW-M5) The process Inspector's dimming by the chips (lens.js lensLevel on the tree's layout), in tree mode.)
+  lensDim() { return this.treeOn() ? id => lensLevel(this.L, id) : null; }
   // The wheel over a history half (WHICH: "procs" | "files"): it scrolls on its own, at most once a frame.
   histWheel(which, e, cx) {
     cx.stop_propagation();
@@ -3887,7 +3921,7 @@ export class Monitor {
     // ((FI) Tree mode: no per-row ports; the pointing part's fade hook, when there.)
     // ((FIXF-2, N5) Tree mode: no frame grips (nothing is dragged, resized or put back: their move and resize cursors and
     // the free map's words were left over, and their title band lay over the first rows).)
-    return inspector(this.D, this.act, this.panelAt().w, { edge: !this.treeOn(), pin: this.pinned(), dragging: Boolean(this.edge), see: this.see.panels, ports, tree: this.treeOn(), fade: this.treeOn() ? this.fadeHook() : null, drop, stop, halves: this.histInspHalves(cx), over: this.slidOut("procs") });
+    return inspector(this.D, this.act, this.panelAt().w, { edge: !this.treeOn(), pin: this.pinned(), dragging: Boolean(this.edge), see: this.see.panels, ports, tree: this.treeOn(), fade: this.treeOn() ? this.fadeHook() : null, drop, stop, halves: this.histInspHalves(cx), over: this.slidOut("procs"), lensDim: this.lensDim() });
   }
   // (FP1) The Inspector floating over the map at its place and size now (a drag going on: the copy's, this.edge.r).
   // ((IG1) On the grid, at its place in the view now (drawn again with every move of the view, canvas.js redraw); off
@@ -4464,7 +4498,7 @@ export class Monitor {
     // ((FIX) The line fixed in the middle, in a column and slid out alike (the owner's choice in the design questions; the
     // lead's corrected bullet, Dec 12 ~04:30): P3's halfRide and P3b's halfFit reverted. Slid out, its live half lists every
     // live file and scrolls (checklist 67).)
-    const hist0 = on ? this.histHeld("files", this.histFiles()) : null, box = filesBoxH(this.filesAt().h);
+    const hist0 = on ? this.histHeld("files", this.histLens(this.histFiles())) : null, box = filesBoxH(this.filesAt().h);
     const half = !on ? null : halfSizes(box - 2 * FILES_GAP, true);
     const W = filesWindow(rows.length, half ? half.live : box, filesTopOf(rows, this.filesScroll, here));
     this.filesScroll = filesAnchor(rows, W.top, here);

@@ -147,19 +147,22 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
 if (on()) {
   const w = await tw({ pics: [FAM], claim: true });
   const m = w.monitor();
-  const alertRow = p => `row:${p}`;
+  // ((SHOW-M5, round 3's V4) The ⚠ chip is the fifth toggle: alone, only the files alerts name show (a click no longer
+  // picks the newest alert); a second click turns it off.)
+  const liveP = p => { const k = m.L?.rowOf?.get(p), r = k === undefined ? null : m.L.row.get(k); return Boolean(r?.live && !r.gray); };
+  const fileRows = () => (m.L?.rows ?? []).filter(r => r.kind === "file" && r.live && !r.gray).flatMap(r => r.members ?? []);
   await w.click("top-kind:alert");
-  assert.equal(m.sel, alertRow("~/.ssh/id_ed25519"), `the ⚠ chip: the newest alert's file (${m.sel})`);
+  assert.deepEqual(m.filters.kinds, ["alert"], "the ⚠ chip turned on");
+  assert(fileRows().every(p => (m.pic.alerts ?? []).some(a => a.path === p)), `⚠ alone: only the alerts' files (${fileRows()})`);
   const two = JSON.parse(JSON.stringify(FAM));
   two.seq += 1;
   two.alerts.unshift({ path: "~/.gitconfig", proc: FAM.procs.find(p => p.name === "git").id, at: FAM.at - 2000 });
-  two.alerts.push({ path: "$TMPDIR/rustdoctest", proc: FAM.procs.find(p => p.name === "cargo").id, at: FAM.at - 12000 });
   w.core.push(two);
   await w.frame();
-  await clickAt(w, emptySpot(m));
-  assert.equal(m.sel, null, "(cleared)");
+  assert(fileRows().every(p => (m.pic.alerts ?? []).some(a => a.path === p)), `of several alerts, their files only (${fileRows()})`);
   await w.click("top-kind:alert");
-  assert.equal(m.sel, alertRow("~/.gitconfig"), `of several alerts, the newest (${m.sel})`);
+  assert.equal(m.filters.kinds, null, "a second click: off, everything shows");
+  void liveP;
   // The gear: comet's settings window (a dialog of comet's own).
   w.h.overlays.length = 0;
   await w.click(await w.viaMore("top-gear"));
@@ -2960,7 +2963,7 @@ if (on()) {
 // ---- 33. (verify #69) the filters (filter.js): the settings read after the first next and on a newer
 // ---- comet.settings.at, the defaults from an older engine; the search field's typing (a pick unmoved), an invalid
 // ---- pattern keeping the last good one, Esc leaving it kept, written as the field is left, emptied: cleared; the kinds'
-// ---- menu (a click alone, ⌘-click adds or removes, all four: every kind, Esc closes); restored from comet.place (an
+// ---- menu ((SHOW-M5) a click on or off, the menu open, all four kept, Esc closes); restored from comet.place (an
 // ---- invalid or refused pattern kept as text only). (Round 2: the whole-space button's Dead boxes (comet.dead) and the
 // ---- comet count, not drawn on the tree, aren't checked here: b2y-notes.md.) ---------------------------------------
 if (on()) {
@@ -3001,25 +3004,27 @@ if (on()) {
     await w.key("escape");
     assert.deepEqual([F.typing, F.find, F.good], [false, "", ""], "emptied in the field: cleared");
     assert(!("find" in place()), "and the place forgets it");
-    // The kinds as a menu: a click on a row shows that kind alone (again: all), a ⌘-click adds or removes it.
+    // The kinds as a menu: ((SHOW-M5, round 3's V4)) a click on a row turns its kind on or off as its chip's (⌘ the same),
+    // the menu staying open; the kinds on kept in the place, all of them too (chips that are on stay on).
     const openKinds = () => call(w, cx => { m.closeLook(cx); F.openMenu(cx); });
     await openKinds();
     assert.deepEqual(F.menu, {}, "the kinds' menu open");
     const row = async (k, modifiers = {}) => { if (!F.menu) await openKinds(); await w.click(`kind-menu:${k}`, 1, modifiers); };
     await row("write");
-    assert.deepEqual([F.menu, F.kinds, place().kinds], [null, ["write"], ["write"]], "a click: written alone, the menu closed, kept");
+    assert.deepEqual([Boolean(F.menu), F.kinds, place().kinds], [true, ["write"], ["write"]], "a click: written on, the menu open, kept");
     await row("read", { platform: true });
-    assert.deepEqual(F.kinds, ["read", "write"], "a \u2318-click adds read");
-    await row("gone", { platform: true });
-    await row("new", { platform: true });
-    assert.equal(F.kinds, null, "all four: every kind (left out of the place)");
+    assert.deepEqual(F.kinds, ["read", "write"], "a \u2318-click: as a click, read on too");
+    await row("gone");
+    await row("new");
+    assert.deepEqual([F.kinds, place().kinds], [["read", "write", "new", "gone"], ["read", "write", "new", "gone"]], "all four on: kept as they are");
+    for (const k of ["read", "write", "new", "gone"]) await row(k);
+    assert.equal(F.kinds, null, "each again: none on (left out of the place)");
     assert(!("kinds" in place()));
-    await openKinds();
     await w.key("escape");
     assert.equal(F.menu, null, "Esc closes the menu");
     await row("read");
     await row("read");
-    assert.equal(F.kinds, null, "read alone, again: all");
+    assert.equal(F.kinds, null, "read on, again: off");
     noErrors(w);
   }
   {
@@ -3831,7 +3836,7 @@ if (on()) {
   await w.frame();
   // ((M7) P1's bar: the mark and the gear are rows of the "…" menu, their words on the hint line as their own.)
   const top = async (id, want, right) => { const el = await w.viaMore(id); await w.hover(el); const s = hintText(w); assert(want.test(s), `${id}: ${s}`); if (right) assert(hintNow(w).endsWith(right), `${id}: ${hintNow(w)}`); await w.hover(el, false); if (el !== id && m.menu) await w.click("top-overflow"); };
-  await top("top-kind:alert", /^1 alert since you last looked: cat \(pid 5120\), which kiro ran touched ~\/\.ssh\/id_ed25519$/, "click  show the newest");
+  await top("top-kind:alert", /^None on: everything shows · click a chip to show only its kind · 1 alert since you last looked: cat \(pid 5120\), which kiro ran touched ~\/\.ssh\/id_ed25519$/, "click  turn alerts on");
   await top("top-missed", /^missed 120: the watcher dropped that many events because comet-core fell behind/);
   await top("top-mark", /^Watched all the time: off · rift is watched only while this monitor is open$/, "click  turn it on");
   await top("top-gear", /^comet's settings/, "click  open");
@@ -3909,38 +3914,42 @@ if (on()) {
   assert.equal(text(w.byId("top-find-count")), String(F.last.matches), "its count back");
   await w.key("escape");
   call(w, cx => F.setText("", cx)); await w.frame();
-  // The kind chips: the boxes' icons; a click shows that kind alone, again all; ⌘-click takes one out and puts it back.
+  // The kind chips: the boxes' icons; ((SHOW-M5, round 3's V4) a click turns its kind on or off, several at once; ⌘-click
+  // is a plain click.)
   const icons = ["read", "write", "new", "gone"].map(k => opv(svgOf(w.byId(`top-kind:${k}`)), "src"));
   assert.deepEqual(icons, ["mods/comet/icons/eye.svg", "mods/comet/icons/pencil.svg", "mods/comet/icons/plus.svg", "mods/comet/icons/close.svg"], "eye, pencil, plus, ✕");
-  // ((M7) P1's chips (the videos'): each kind its own tint; the picked one lit by its frame, 1.6 px in its colour.)
+  // ((M7) P1's chips (the videos'): each kind its own tint; one turned on lit by its frame, 1.6 px in its colour.)
   const lit = k => opv(w.byId(`top-kind:${k}`), "border") === 1.6;
-  assert(!lit("read") && !lit("write"), "(none lit while every kind shows)");
+  assert(!lit("read") && !lit("write"), "(none lit while none is on)");
   await w.click("top-kind:read");
-  assert.deepEqual(F.kinds, ["read"], "a click: read alone");
-  assert(lit("read") && !lit("write"), "the picked chip lit");
+  assert.deepEqual(F.kinds, ["read"], "a click: read on");
+  assert(lit("read") && !lit("write"), "its chip lit");
   await w.click("top-kind:read");
-  assert.equal(F.kinds, null, "a second click: all");
+  assert.equal(F.kinds, null, "a second click: off");
   assert(!lit("read") && !lit("write"), "none lit again");
   await w.click("top-kind:write", 1, { platform: true });
-  assert.deepEqual(F.kinds, ["read", "new", "gone"], "⌘-click takes one out");
-  await w.click("top-kind:write", 1, { platform: true });
-  assert.equal(F.kinds, null, "⌘-click again puts it back: all");
+  assert.deepEqual(F.kinds, ["write"], "⌘-click: as a click, written on");
+  await w.click("top-kind:new");
+  assert.deepEqual(F.kinds, ["write", "new"], "a second chip on beside it");
+  await w.click("top-kind:write"); await w.click("top-kind:new");
+  assert.equal(F.kinds, null);
   await w.hover("top-kind:new");
-  assert(hintText(w).startsWith("Only new files") && hintNow(w).includes("click  new files only"), hintNow(w));
+  assert(hintText(w).startsWith("None on: everything shows") && hintNow(w).includes("click  turn new on"), hintNow(w));
   await w.hover("top-kind:new", false);
-  // The kinds' menu (no key opens it now): under the chips, where the bar says they end; a row's click: that kind alone,
-  // the menu closed.
+  // The kinds' menu (no key opens it now): under the chips, where the bar says they end; ((SHOW-M5)) a row's click turns
+  // its kind on or off as its chip's, the menu staying open.
   await call(w, cx => { m.closeLook(cx); F.openMenu(cx); });
   const t = w.tree(), menu = w.byId("kind-menu", t);
   assert(menu && has(menu, "absolute") && near(opv(menu, "right"), m.chipsRight) && opv(menu, "top") > 0, `the menu under the chips (${opv(menu, "right")} vs ${m.chipsRight})`);
-  assert.deepEqual(menu.kidsResolved.map(k => S.idOf(k)), ["kind-menu:read", "kind-menu:write", "kind-menu:new", "kind-menu:gone"]);
+  assert.deepEqual(menu.kidsResolved.map(k => S.idOf(k)), ["kind-menu:read", "kind-menu:write", "kind-menu:new", "kind-menu:gone", "kind-menu:alert"]);
   await w.click("kind-menu:new");
-  assert.deepEqual([F.kinds, F.menu, w.byId("kind-menu")], [["new"], null, null], "a click on a row: that kind alone, the menu closed");
+  assert.deepEqual([F.kinds, Boolean(F.menu), Boolean(w.byId("kind-menu"))], [["new"], true, true], "a click on a row: its kind on, the menu still open");
   assert(lit("new") && !lit("read"), "its chip lit");
   await w.click("top-kind:new");
   assert.equal(F.kinds, null);
+  await call(w, cx => { F.menu = null; m.refresh({ top: true }, cx); });
   noErrors(w);
-  pass("(verify #74, on the tree) the top bar's filters: the magnifier, the field with its cursor, the match count, red while invalid (its words on the hint line), its count back once good; the kind chips with the boxes' icons (a click alone, again all, ⌘-click out and back in, lit while picked, their words); the kinds' menu under the chips, a row's click alone with its chip lit");
+  pass("(verify #74, on the tree) the top bar's filters: the magnifier, the field with its cursor, the match count, red while invalid (its words on the hint line), its count back once good; the kind chips with the boxes' icons ((SHOW-M5) a click on or off, several at once, ⌘-click a plain click, lit while on, their words); the kinds' menu under the chips, five rows, a row's click on or off with its chip lit, the menu kept open");
 }
 
 // ---- 48. (verify #99, on the tree: in a pane, the comets drawn are the visible set's; its follow block went: follow on
@@ -4182,8 +4191,10 @@ if (run100) {
     // every box (treevis.js), the alert's among them.)
     assert.deepEqual([F.last.procs.has(CAT), F.last.boxes === null ? true : F.last.boxes?.has(PATH) ?? null, Boolean(w.byId(`insp-proc:${CAT}`)), m.L.row.has(PATH)], [true, true, true, true], "the alert's process and file in the set, its process row drawn and its row laid out at once");
     assert.deepEqual([...F.last.procs].filter(id => id !== CAT).sort(), kept, "the kept set's comets, no new one before the pass is done");
+    // ((SHOW-M5) The ⚠ chip alone: the alert's row in the tree while the pass goes on.)
     await w.click("top-kind:alert");
-    assert.equal(m.sel, `row:${PATH}`, "the ⚠ chip finds the alert's row");
+    assert(m.L.rowOf?.has(PATH) && m.filters.kinds?.[0] === "alert", "the ⚠ chip alone keeps the alert's row");
+    await w.click("top-kind:alert");
     for (let k = 0; k < 20 && F.going; k++) await w.frame(FL.GO_ON_MS);
     assert(!F.going && F.last.procs.has(CAT) && F.last.procs.has("7179@1"), "done: the new lines too");
     noErrors(w);

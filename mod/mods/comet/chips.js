@@ -113,25 +113,32 @@ export const chipVideoLook = (k, n) => n > 0 ? { color: KIND_COLOR[k], border: a
 // The top bar's chip: 28 px tall, its icon 16 px in, its count 30 px in (12 px), 44 px plus the count's width.
 export const BAR_CHIP_H = 28, BAR_CHIP_R = 8, BAR_CHIP_TEXT = 12;
 export const barChipW = n => 44 + textW(stripNum(n), BAR_CHIP_TEXT);
-function chipFlash(id, r, c, flash) {
+// ((SHOW-M5, the owner on V4: "a chip that's off flashes fainter when its count rises, so it never looks on") A chip that
+// isn't turned on flashes at FLASH_FAINT of the flash: its fill and edge stay under a lit chip's (fill 20%, edge 95% at
+// 1.6 px: the flash's layer at a quarter adds about 9% fill and 25% edge), whatever the other chips are; one turned on
+// flashes whole.)
+export const FLASH_FAINT = 0.25;
+function chipFlash(id, r, c, flash, faint = false) {
   return div().id(`flash:${id}`).absolute().left(0).top(0).size_full().rounded(r).bg(alpha(c, FLASH_FILL)).border(2).border_color(c)
-    .opacity(flash === "lit" ? 1 : 0).transition("opacity", { duration: flash === "fading" ? FLASH_MS : 0, easing: "ease-out" });
+    .opacity(flash === "lit" ? (faint ? FLASH_FAINT : 1) : 0).transition("opacity", { duration: flash === "fading" ? FLASH_MS : 0, easing: "ease-out" });
 }
+// ((SHOW-M5) A click turns the chip's kind on or off, ⚠'s too (round 2's ⌘/Ctrl-click and "a click on ⚠ shows the newest
+// alert" went).)
 function chipActs(el, k, id, act) {
   if (!act) return el;
   return el.cursor_pointer().hover(st => st.border_color(MUTED))
     .on_hover((on, cx) => act.hover({ id, kind: k === "alert" ? "alerts" : "kind", what: k }, 1, on, cx))
     .on_mouse_down("left", (_e, cx) => act.press(cx))
-    .on_click((e, cx) => k === "alert" ? act.alerts(cx) : act.chip(k, Boolean(e?.modifiers?.platform || e?.modifiers?.control), cx));
+    .on_click((_e, cx) => act.chip(k, cx));
 }
-// O: { id, picked (lit as the kind shown alone), on (false: dimmed, another kind shown alone), act }.
+// O: { id, picked (lit: turned on), on (false: dimmed, other chips on and not this one), act }.
 export function barChip(k, n, flash, o = {}) {
   const L = chipVideoLook(k, n), id = o.id ?? `top-kind:${k}`, c = KIND_COLOR[k], dim = o.on === false && n > 0, col = dim ? alpha(L.color, 0.5) : L.color;
   const el = h_flex().id(id).relative().flex_none().h(BAR_CHIP_H).w(barChipW(n)).rounded(BAR_CHIP_R).items_center()
     .bg(o.picked ? alpha(c, 0.2) : L.fill).border(o.picked ? 1.6 : 1.2).border_color(o.picked ? alpha(c, 0.95) : L.border)
     .child(svg(CHIP_ICON[k]).absolute().left(10).top(8).size(12).text_color(col))
     .child(div().absolute().left(30).top(0).h_full().flex().items_center().text_size(BAR_CHIP_TEXT).whitespace_nowrap().text_color(col).child(stripNum(n)))
-    .child(chipFlash(id, BAR_CHIP_R, c, flash));
+    .child(chipFlash(id, BAR_CHIP_R, c, flash, !o.picked));
   return chipActs(el, k, id, o.act);
 }
 // The files strip's chips (35 at 16 s, 36 at 5.5 s): stacked boxes 40 px tall, 46 px apart, as wide as the strip less
@@ -155,11 +162,12 @@ export function stackChip(k, n, w, flash, o = {}) {
     .child(svg(CHIP_ICON[k]).absolute().left(w / 2 - 6).top(6).size(12).text_color(col))
     .child(div().id(`${id}:n`).absolute().left(0).top(22).w(w).h(14).flex().items_center().justify_center().text_size(stackSize(label, w))
       .whitespace_nowrap().text_color(col).child(label))
-    .child(chipFlash(id, STACK_CHIP_R, c, flash));
+    .child(chipFlash(id, STACK_CHIP_R, c, flash, !o.picked));
   return chipActs(el, k, id, o.act);
 }
+// ((SHOW-M5) Each chip turned on lit, ⚠ too; the others at half while any is on.)
 export function chipsColumn(counts, flash = {}, o = {}) {
   const w = Number.isFinite(o.w) ? o.w : 36;
   return v_flex().id("strip-kinds").flex_none().w(w).gap(STACK_CHIP_STEP - STACK_CHIP_H)
-    .children(CHIP_KINDS.map(k => stackChip(k, counts?.[k] ?? 0, w, flash?.[k] ?? null, { ...o, picked: k !== "alert" && Boolean(o.kinds?.includes(k)), on: k === "alert" || !o.kinds || o.kinds.includes(k) })));
+    .children(CHIP_KINDS.map(k => stackChip(k, counts?.[k] ?? 0, w, flash?.[k] ?? null, { ...o, picked: Boolean(o.kinds?.includes(k)), on: !o.kinds || o.kinds.includes(k) })));
 }

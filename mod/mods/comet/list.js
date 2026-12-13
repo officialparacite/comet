@@ -26,6 +26,8 @@ import { ICON as ICONS, DID_ICON } from "./look.js";
 // ((P4) Rows coming in and leaving, never drawn over each other: rowmove.js.)
 import { RowMove } from "./rowmove.js";
 import { CTL_BOX_H, CTL_R, CTL_TEXT, TEXT_CTL_W } from "./chrome.js";
+// ((SHOW-M5) A row's kinds through the chips' lens.)
+import { lensEntry } from "./lens.js";
 
 // The list's scroll and a strip's slide: native springs on pixel properties (contract: epsilon 0.5).
 // ((FIXF-1, item 2) The scroll's response the closest a damping 1 spring comes to layout3's ease (tau 0.16 s): 418 ms,
@@ -244,11 +246,13 @@ export class List {
     if (r?.kind !== "file" || r.sens || r.gone || !r.did) return null;
     const pic = this.m.pic, ix = picIndex(pic);
     if (!ix) return null;
-    if (this.kindsPic !== pic) { this.kindsPic = pic; this.kindsMemo = new Map(); }
+    // ((SHOW-M5) Seen through the layout's lens (tree.js L.lens): only the kinds on; kept a picture and a lens.)
+    const lens = this.m.L?.lens ?? null, lk = lens?.key ?? null;
+    if (this.kindsPic !== pic || this.kindsLens !== lk) { this.kindsPic = pic; this.kindsLens = lk; this.kindsMemo = new Map(); }
     const path = Array.isArray(r.members) ? r.members[0] : null, memo = this.kindsMemo;
     if (path == null) return null;
     if (memo.has(path)) return memo.get(path);
-    const e = ix.by.get(path), by = {};
+    const e0 = ix.by.get(path), e = lens && e0 ? lensEntry(e0, lens) : e0, by = {};
     for (const w of Array.isArray(e?.who) ? e.who : []) {
       if (!Array.isArray(w) || !(w[1] === "read" || w[1] === "write" || w[1] === "new")) continue;
       const t = Number(w[3]) || 0;

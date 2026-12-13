@@ -13,6 +13,8 @@ import { treeVisible } from "./treevis.js";
 import { placeKey } from "./nav.js";
 import { NAME } from "./draw.js";
 import { U, asError, num } from "./look.js";
+// ((SHOW-M5) The chips as toggles: the lens the tree, the files Inspector and the cables see the picture through.)
+import { LENS_KINDS, lensOf, alertPathsOf } from "./lens.js";
 
 // The comet count's steps: 1 up to MAX_COUNT, then all (null).
 export const MAX_COUNT = 20;
@@ -59,6 +61,22 @@ export function wholeTreeWords(whole, space, life) {
     : { text: `Touched only: a row shows for ${seconds(life)} (Row life) after its last touch \u00b7 again: every file and folder in ${space}'s folder, touched or not`, click: "whole space" };
 }
 
+// ((SHOW-M5) The chips' words, as the video's hint bar has them (r3v4_view.py WORD, hint): a chip's name; what the chips
+// on show (CHIPS_STATE, said on a click and on a chip's hover); none on, all five on and the four touch kinds on each
+// show everything.)
+export const CHIP_WORDS = Object.freeze({ read: "read", write: "written", new: "new", gone: "deleted", alert: "alerts" });
+const NO_PATHS = [];
+const listWords = ws => ws.length === 1 ? ws[0] : `${ws.slice(0, -1).join(", ")} and ${ws[ws.length - 1]}`;
+export function chipsState(on) {
+  const k = LENS_KINDS.filter(x => Array.isArray(on) && on.includes(x));
+  if (!k.length) return "None on: everything shows \u00b7 click a chip to show only its kind";
+  if (k.length === LENS_KINDS.length) return "All five on: everything shows, as with none on \u00b7 click a lit chip to turn it off";
+  if (KINDS.every(x => k.includes(x))) return "Read, written, new and deleted on: every touch shows \u00b7 click a lit chip to turn it off";
+  return `Only ${listWords(k.map(x => CHIP_WORDS[x]))} \u00b7 click a lit chip to turn it off`;
+}
+// (What a click says: the state's first part, the part before " \u00b7 click".)
+export const chipsSaid = on => chipsState(on).split(" \u00b7 click")[0];
+
 export class Filters {
   constructor(m) {
     this.m = m;
@@ -102,7 +120,8 @@ export class Filters {
     const p = this.m.space ? shared(placeKey(this.m.space.id)) : null;
     if (!p || typeof p !== "object") return;
     if (typeof p.find === "string") { this.find = p.find; if (pattern(p.find).ok) this.good = p.find; }
-    if (Array.isArray(p.kinds)) { const k = KINDS.filter(x => p.kinds.includes(x)); this.kinds = k.length && k.length < KINDS.length ? k : null; }
+    // ((SHOW-M5) The chips turned on, ⚠ among them, all five kept on: chips that are on never turn themselves off.)
+    if (Array.isArray(p.kinds)) { const k = LENS_KINDS.filter(x => p.kinds.includes(x)); this.kinds = k.length ? k : null; }
     if (Number.isInteger(p.count) && p.count >= 1) this.count = Math.min(p.count, MAX_COUNT);
   }
   // What comet.place keeps of them: only what isn't the default.
@@ -147,7 +166,8 @@ export class Filters {
     const count = this.m.treeOn?.() ? null : this.count;
     // ((R2F-d) The tree's visible set: treevis.js's, from what changed since the picture before. ((M6b) The tree is the
     // only map since B2-X: view.js's visibleSet, afresh, was the boxes'.)
-    const set = (find, ids) => treeVisible(pic, { now, find, ids, kinds: this.kinds, count, rank: this.settings.rank, pick,
+    // ((SHOW-M5) The chips' lens (lens.js), not a list of kinds: the processes stay, the tree's entries are the lens's.)
+    const set = (find, ids) => treeVisible(pic, { now, find, ids, lens: this.lens(pic), count, rank: this.settings.rank, pick,
       whole: this.whole, ticks: this.ticks(), places: this.settings.places, track: this.m.tracked?.()?.terminal ?? null,
       health: this.health, point: this.m.pointed?.() ?? null });
     const g0 = this.going;
@@ -296,18 +316,23 @@ export class Filters {
     return true;
   }
 
-  // ---- the kind chips: a click shows that kind alone, a second click all; ⌘-click adds or removes it.
-  chip(kind, add, cx) {
-    if (!KINDS.includes(kind)) return;
-    const now = this.kinds ?? [...KINDS];
-    let next;
-    if (add) next = now.includes(kind) ? now.filter(k => k !== kind) : KINDS.filter(k => now.includes(k) || k === kind);
-    else next = this.kinds && this.kinds.length === 1 && this.kinds[0] === kind ? null : [kind];
-    this.kinds = next && next.length && next.length < KINDS.length ? next : null;
-    const words = this.kinds ? `Only ${this.kinds.map(k => KIND_WORDS[k]).join(", ")}` : "Every kind: read, written, new and deleted";
-    this.changed(words, cx);
+  // ---- ((SHOW-M5, round 3's V4) the kind chips as toggles: a click turns that kind on or off, several at once, ⚠ the
+  // fifth; none on or all on shows everything (lens.js). (Round 2's "a click shows that kind alone, ⌘-click adds or
+  // removes it" and "a click on ⚠ shows the newest alert" went with it.) The chips that are on stay on, all five too.)
+  chip(kind, cx) {
+    if (!LENS_KINDS.includes(kind)) return;
+    const now = this.kinds ?? [];
+    const next = now.includes(kind) ? now.filter(k => k !== kind) : LENS_KINDS.filter(k => now.includes(k) || k === kind);
+    this.kinds = next.length ? next : null;
+    // (Nothing said: the hint bar's words for the chip under the pointer say the new state, as the video's.)
+    this.changed(null, cx);
   }
-  shows(kind) { return !this.kinds || this.kinds.includes(kind); }
+  // (Whether chip KIND is turned on.)
+  isOn(kind) { return Boolean(this.kinds?.includes(kind)); }
+  // (Whether the view shows touches of KIND: none on, all on, or KIND on.)
+  shows(kind) { const L = lensOf(this.kinds, NO_PATHS); return !L || L.kinds.has(kind); }
+  // (The lens picture PIC is seen through now (lens.js lensOf), null while everything shows.)
+  lens(pic) { return lensOf(this.kinds, alertPathsOf(pic)); }
   // ---- what the top bar draws of them (draw.js filterEls), and the hint line's words for their parts.
   // (RX3) The match count waits while a pass goes on.
   bar() { return { find: this.find, bad: this.bad(), typing: this.typing, matches: this.going ? null : this.last?.matches ?? null, kinds: this.kinds, whole: this.whole }; }
@@ -357,7 +382,6 @@ export class Filters {
     return `Searching names and command lines (no capital: any case)${this.find && n != null ? `: ${n} ${n === 1 ? "process matches" : "processes match"}` : ""} \u00b7 esc or \u23ce leaves the bar, the search kept`;
   }
   hint(it, space) {
-    const what = { read: "files read", write: "files written", new: "new files", gone: "deleted files" };
     switch (it.kind) {
       // ((Merge 5) A kept search drawn as its magnifier in a pane: its text first, then how many match (a narrow pane's hint
       // line has room for little else).)
@@ -367,20 +391,13 @@ export class Filters {
         : { text: `Search ${space}'s processes: a pattern over each one's name and command line, no capital for any case${this.good ? ` \u00b7 now: ${this.good}` : ""}`, click: "type in it" };
       // ((CUR) The search field's ✕.)
       case "findClear": return { text: `Clear the search${this.good ? ` (${this.good})` : ""}: every process shows again`, click: "clear it" };
-      case "kind": case "kindRow": {
-        const alone = this.kinds?.length === 1 && this.kinds[0] === it.what;
-        // ((MOTION, item 5) The platform's own spelling of the key the click takes (chips.js: platform or control): \u2318 on
-        // macOS, Ctrl elsewhere, as canvas.js hint writes it.)
-        const key = this.m?.platform === "macos" ? "\u2318" : "Ctrl";
-        // ((P1) The tree's words: rows and processes, not boxes and trails.)
-        // ((SHOW-M, show-contract.md §4.1) The 👁 chip counts library rows as reads: how many of them are, said. ((SHOW-M2, the
-        // review's finding 2) Counted where the chip counts its reads (tabs.js LiveCounts: the live entries, those in a folded
-        // busy folder too), not the tree's rows (a fold has none).)
-        const libN = it.what === "read" && this.m?.treeOn?.() ? Math.max(0, Number(this.m?.counts?.()?.lib) || 0) : 0;
-        const libs = libN > 0 ? ` \u00b7 ${num(libN)} of them library reads` : "";
-        return { text: this.m?.treeOn?.() ? `Only ${what[it.what]}${libs}: their rows in the tree and the processes that did it \u00b7 ${key}-click adds or removes it`
-          : `Only ${what[it.what]}: their boxes, the trails through them and the processes that did it \u00b7 ${key}-click adds or removes it`,
-          click: alone ? "show every kind" : `${what[it.what]} only` };
+      // ((SHOW-M5, V4's hint words: r3v4_view.py hint) A chip or a kinds menu row: what the chips on show now, and what a
+      // click does to this one. ((SHOW-M, §4.1) The 👁 chip's library reads counted after them.)
+      case "kind": case "kindRow": case "alerts": {
+        const k = it.kind === "alerts" ? "alert" : it.what;
+        const libN = k === "read" && this.m?.treeOn?.() ? Math.max(0, Number(this.m?.counts?.()?.lib) || 0) : 0;
+        const libs = libN > 0 ? ` \u00b7 ${num(libN)} of the reads are library reads` : "";
+        return { text: `${chipsState(this.kinds)}${libs}`, click: `turn ${CHIP_WORDS[k]} ${this.isOn(k) ? "off" : "on"}` };
       }
       // ((GR1) Dead boxes, go or gray: every space's, as Settings › Map and the Look menu set it; no key.)
       // ((CUR) On the tree map, rows.)
@@ -404,7 +421,7 @@ export class Filters {
     }
     return null;
   }
-  // ---- The chips as a small menu (a click: that kind alone; Esc closes it). ((FK) No key opens it now.)
+  // ---- The chips as a small menu (a click turns that kind on or off, as a chip's; Esc closes it). ((FK) No key opens it now.)
   // (One menu at a time: the mark's list or "Dock where?" closes as this one opens.)
   openMenu(cx) { this.m.closeMenu(cx); this.menu = {}; this.m.refresh({ top: true, hint: true }, cx); }
   menuKey(e, cx) {

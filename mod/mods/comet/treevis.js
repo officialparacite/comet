@@ -22,6 +22,8 @@ import { Health, KINDS, ticksOf, mostOf, fed, ticksLeft, lifeFrom, pattern, matc
 // ((MD) A picture of what changed (changes.js): its delta against the picture the Book handed before it, and its entries'
 // places (slots) when its lists have holes.)
 import { deltaOf, idOf, placeOf } from "./changes.js";
+// ((SHOW-M5) The chips as toggles: the tree's entries seen through the lens.)
+import { lensEntry } from "./lens.js";
 
 // (view.js touchesOf) A box's touches by process: the most any of its `who` rows says; null: no `who`.
 function touchesOf(e) {
@@ -176,7 +178,11 @@ export function treeVisible(pic, o = {}) {
   const found = searched ? new Set(searchedProcs.map(p => p.id)) : null;
   let shownProcs = track === null ? searchedProcs : searchedProcs.filter(pr => pr.terminal === track);
   const matched = searched ? shownProcs.length : null;
-  const kinds = Array.isArray(o.kinds) && o.kinds.length && KINDS.some(k => !o.kinds.includes(k)) ? new Set(o.kinds.filter(k => KINDS.includes(k))) : null;
+  // ((SHOW-M5) The chips' lens (lens.js lensOf; null: everything shows). A list of kinds (O.kinds, the checks' older way)
+  // is taken as the lens of those chips.)
+  const lens = o.lens !== undefined ? o.lens ?? null : Array.isArray(o.kinds) && o.kinds.length && KINDS.some(k => !o.kinds.includes(k))
+    ? { kinds: new Set(o.kinds.filter(k => KINDS.includes(k))), alert: false, alerts: new Set(), key: o.kinds.filter(k => KINDS.includes(k)).join(",") } : null;
+  const kinds = lens ? lens.kinds : null;
   const count = Number.isInteger(o.count) && o.count >= 1 ? o.count : null;
   // ((MD, round 2: "nothing is exempt") Tree mode folds no program's own files: every outside entry is a box as any other,
   // and nothing of the own-files rule is worked out (its cost: ~34 ms on a cargo build's busiest pictures once).)
@@ -190,20 +196,15 @@ export function treeVisible(pic, o = {}) {
   H.retick(now, tick);
   const feed = pic !== H.pic, tv = indexOf(H), fresh = tv.fresh, gen = ++tv.gen, recs = tv.recs;
   tv.fresh = false;
-  // (The comets: the chips (each process's kinds over the boxes), the count; the picked one and those with an alert.)
-  if (kinds) {
-    const boxes = [];
-    for (const e of pic.files ?? []) if (e && typeof e.path === "string" && (!e.folder || e.folded)) boxes.push(e);
-    for (const e of pic.outside ?? []) if (e && typeof e.path === "string") boxes.push(e);
-    shownProcs = shownProcs.filter(pr => boxes.some(e => [...kindsAt(e, pr.id)].some(k => kinds.has(k))));
-  }
+  // (The comets: the count; the picked one and those with an alert. ((SHOW-M5) The chips no longer hide processes: every
+  // one stays listed, those with no row of a kind on in the tree now dimmed there (tree.js L.bright).)
   if (count !== null) shownProcs = ranked(shownProcs, o.rank === "recent" ? "recent" : "busiest").slice(0, count);
   const P = new Set(shownProcs.map(p => p.id));
   if (o.pick && byId.has(o.pick)) P.add(o.pick);
   for (const id of alertProcs) if (byId.has(id)) P.add(id);
   const dim = new Set();
   for (const id of P) for (let up = byId.get(id)?.parent, k = 0; up && k < 64; up = byId.get(up)?.parent, k++) if (!P.has(up) && byId.has(up)) dim.add(up);
-  const narrowed = searched || count !== null || kinds !== null || track !== null;
+  const narrowed = searched || count !== null || lens !== null || track !== null;
   const on = new Set();
   for (const id of [...P, ...dim]) { const at = byId.get(id)?.at; if (typeof at === "string") on.add(at); }
   const held = new Set(), names = whole ? null : pointedAt(pic, o.point), before = H.kept ?? null;
@@ -243,7 +244,20 @@ export function treeVisible(pic, o = {}) {
   // (The unseen alerts' boxes, marked on their records: no lookup per box.)
   for (const p of alertPaths) { const r = recs.get(p); if (r) { r.pa = r.ag; r.ag = gen; } }
   // ---- each box of the picture against its record.
-  const lit = narrowed ? new Set() : null, ok = k => !kinds || kinds.has(k), wholeList = whole ? [] : null;
+  const lit = narrowed ? new Set() : null, wholeList = whole ? [] : null;
+  // ((SHOW-M5) Whether the lens keeps a touch of entry E by one of the processes shown: any process while nothing but the
+  // chips narrows (its lens entry has a touch left), else a kept `who` row (a deletion: its last toucher) of one of them.)
+  const allShown = !searched && count === null && track === null;
+  const lensLit = e => {
+    const le = lensEntry(e, lens);
+    if (le === null) return false;
+    if (allShown) return true;
+    const who = Array.isArray(le.who) ? le.who : null;
+    if (!who) return false;
+    for (const w of who) if (Array.isArray(w) && P.has(w[0])) return true;
+    if (le.gone && who.length) { let last = who[0]; for (const w of who) if ((w?.[3] ?? 0) > (last?.[3] ?? 0)) last = w; if (Array.isArray(last) && P.has(last[0])) return true; }
+    return false;
+  };
   // (The latest end of a box's ticks among those not held by an alert: some box still loses ticks while it's ahead of
   // NOW. Kept from set to set (a feed only moves an end on); looked for again over every record when the box that had it
   // went or turned alert (BAD), and afresh with the clock's speed changed.)
@@ -360,9 +374,14 @@ export function treeVisible(pic, o = {}) {
     if (r.mine) return;
     let isLit = true;
     if (lit !== null) {
-      const who = Array.isArray(e.who) ? e.who : null;
-      const did = who ? [...P].some(id => [...kindsAt(e, id)].some(ok)) : (!searched && count === null && track === null && [...kindsAt(e, null)].some(ok));
-      isLit = did || allAlertPaths.has(p);
+      // ((SHOW-M5) Through the chips' lens: an alert's file only while ⚠ is on (the lens keeps it whole then) or a kind of
+      // its touches is; without the lens, as before: a shown process touched it, or an alert names it.)
+      if (lens !== null) isLit = lensLit(e);
+      else {
+        const who = Array.isArray(e.who) ? e.who : null;
+        const did = who ? [...P].some(id => kindsAt(e, id).size > 0) : (!searched && count === null && track === null && kindsAt(e, null).size > 0);
+        isLit = did || allAlertPaths.has(p);
+      }
       if (isLit) lit.add(p);
     }
     if (whole) { wholeList.push(p); return; }
@@ -464,5 +483,5 @@ export function treeVisible(pic, o = {}) {
   if (whole && drawn) for (const at of on) drawn.add(at);
   H.kept = whole ? null : drawn;
   return { procs: P, dim, boxes: drawn, lit, ticks: null, next: null, most: mostOf(T), decaying, own: null, packed: !whole && o.places === "packed",
-    matches: matched, found, folded, held, gray: whole };
+    matches: matched, found, folded, held, gray: whole, lens };
 }

@@ -147,7 +147,8 @@ export function flowTails(L, flow, ui) {
     kids.push(full(window.paint_path(straight(J, J.inp, JOINED_W), pathPaint(WHITE, JOINED_O * top))));
     // (Each bead at its own cable's level, as everything its process sends.)
     if (flow.flows(now)) {
-      const on = flow.cables.filter(c => c.running && c.grown), n = Math.min(BEADS_MOST, BEADS * on.length);
+      // ((SHOW-M5) Not those of a cable the chips leave out.)
+      const on = flow.cables.filter(c => c.running && c.grown && (c.kTo ?? 1) > 0), n = Math.min(BEADS_MOST, BEADS * on.length);
       for (let b = 0; b < n; b++) {
         const u = ((now / 1000) * BEAD_HZ + b / n) % 1, c = on[b % on.length];
         kids.push(dotEl(J.x + (J.inp.x - J.x) * u, J.y, BEAD_R * text, alpha(c.color, Math.min(1, fade("cable", c.id)))));
@@ -170,7 +171,9 @@ export function flowTails(L, flow, ui) {
     if (age < 0) continue;
     const W = wayOf(r, G);
     if (!W || W.pts.length < 2) continue;
-    const o = fade("proc", r.by), going = age < RIPPLE_MS;
+    // ((SHOW-M5) A ripple of a kind the chips turned off fades out: flow.rippleLevel.)
+    const o = fade("proc", r.by) * flow.rippleLevel(r, now), going = age < RIPPLE_MS;
+    if (!(o > 0)) continue;
     if (going) {
       const f = frontOf(r, W, age);
       kids.push(full(window.paint_path(tracePath(W.pts, f.i, f), pathPaint(r.color, TRACE_O * o))));
@@ -196,7 +199,8 @@ export function flowTails(L, flow, ui) {
     if (age < 0) continue;
     const b = G.rowBox(s.key);
     if (!b) continue;
-    const o = fade("proc", s.by), a = outOf(b), x1 = P2.x + Math.min(4, P2.w / 2);
+    const o = fade("proc", s.by) * flow.rippleLevel(s, now), a = outOf(b), x1 = P2.x + Math.min(4, P2.w / 2);
+    if (!(o > 0)) continue;
     if (age < SPARK_MS) {
       const u = age / SPARK_MS, sx = a.x + (x1 - a.x) * u;
       if (sx > a.x) kids.push(full(window.paint_path(PathBuilder.stroke(SPARK_W).move_to(a.x, a.y).line_to(sx, a.y).build(), pathPaint(s.color, q50(0.55 * (1 - u) * o)))));
@@ -227,7 +231,8 @@ const HEADS_VIEW = Object.freeze({ ...AT_100, z: 1, k: 1, region: null, springs:
 // ((FRAMES-B1, cut 4) The Circles part's ports, for its draw and its key alike: `/`'s input port while a cable reaches it
 // ({x, y, color, o}, null without), the rows' output ports while a spark leaves ([{x, y, color, o}]).)
 function rootPort(flow, now, fade) {
-  const on = flow.cables.filter(c => flow.plugged(c)), J = flow.join;
+  // ((SHOW-M5) The cables the chips leave out don't count once faded.)
+  const on = flow.cables.filter(c => flow.plugged(c) && flow.level(c, now) > 0), J = flow.join;
   return J && on.length ? { x: J.inp.x, y: J.inp.y, color: on.length === 1 ? on[0].color : WHITE, o: Math.min(1, Math.max(...on.map(c => flow.level(c, now) * fade("cable", c.id)))) } : null;
 }
 function sparkPorts(flow, G, now, fade) {
@@ -295,8 +300,8 @@ export function tailsKey(L, flow, ui) {
   // ((SHOW-M) The cap's pill.)
   k.push(flow.capped ?? 0);
   if (flow.flows(now)) { moves = true; for (const c of flow.cables) if (c.running && c.grown) k.push([c.color, fade("cable", c.id)]); }
-  for (const r of flow.ripples) if (now - r.start >= 0) { moves = true; k.push(fade("proc", r.by)); }
-  for (const s of flow.sparks) if (now - s.start >= 0) { moves = true; k.push(fade("proc", s.by)); }
+  for (const r of flow.ripples) if (now - r.start >= 0) { moves = true; k.push(fade("proc", r.by) * flow.rippleLevel(r, now)); }
+  for (const s of flow.sparks) if (now - s.start >= 0) { moves = true; k.push(fade("proc", s.by) * flow.rippleLevel(s, now)); }
   if (moves) k.push(now);
   return JSON.stringify(k);
 }

@@ -28,6 +28,8 @@ import { lostRow } from "./halves.js";
 import { libOf } from "./look.js";
 import { agoOf } from "./history.js";
 import { compact } from "./screen.js";
+// ((SHOW-M5) The chips' lens: the files Inspector lists the tree's files through it, only the kinds on.)
+import { lensEntry } from "./lens.js";
 
 // Its sizes: the Inspectors' text (INSP_K of what it was before the flow redesign), a row's fixed height (the windowing
 // relies on it), the head's, the padding. FILES_TOP: the list's top from the panel's top.
@@ -208,10 +210,13 @@ export function filesRows(L, pic, o = {}) {
   if (L?.mode !== "tree" || !pic || !Array.isArray(L.rows)) return [];
   const C = o.cache instanceof FilesCache ? o.cache : null, group = o.group === false ? false : true;
   if (C && C.L === L && C.pic === pic && C.group === group && !o.byId) return C.out;
+  // ((SHOW-M5) The layout's lens (tree.js L.lens): each row from its entry's lens entry. The quick ways only while the
+  // rows kept were made through the same lens (none: both null).)
+  const lens = L.lens ?? null, lk = lens?.key ?? null;
   // ((SPEED-3) From what changed alone when it can say (deltaRows), else SPEED-2b's quick way, else every row.)
-  const delta = C ? deltaRows(L, pic, C, group, o) : null;
+  const delta = C && !lens && (C.lk ?? null) === null ? deltaRows(L, pic, C, group, o) : null;
   if (delta !== null) return delta;
-  const quick = C ? quickRows(L, pic, C, group, o) : null;
+  const quick = C && !lens && (C.lk ?? null) === null ? quickRows(L, pic, C, group, o) : null;
   if (quick !== null) return quick;
   const byPath = new Map(), byId = o.byId ?? new Map((pic.procs ?? []).map(p => [p.id, p]));
   for (const l of [pic.files ?? [], pic.outside ?? []]) for (let i = 0; i < l.length; i++) { const e = l[i]; if (e && typeof e.path === "string") byPath.set(e.path, e); }
@@ -222,7 +227,7 @@ export function filesRows(L, pic, o = {}) {
   for (const r of L.rows) for (const p of r?.members ?? []) {
     if (seen.has(p) || (alive && !alive.has(p))) continue;
     seen.add(p);
-    const e = byPath.get(p);
+    const e0 = byPath.get(p), e = lens && e0 ? lensEntry(e0, lens) : e0;
     if (!e) continue;
     if (noRow(e, p, alerts)) continue;
     const key = alive?.get(p) ?? r.key, { sens, alert, color, kc, lib } = looksOf(e, p, alerts, byId);
@@ -250,7 +255,7 @@ export function filesRows(L, pic, o = {}) {
     while (i < kept.length) sorted[k++] = kept[i++];
     while (j < made.length) sorted[k++] = made[j++];
   } else sorted = out.sort(filesOrder);
-  if (C) Object.assign(C, { L, pic, group, out: sorted, rows, rowsOwner: C, pk, lix: o.log?.ix ?? null, ln: o.log?.n ?? null, hm: huesOf(pic), ak: alertsKey(pic), recs: sorted.map(r => rows.get(r.path)), lid: o.byId ? null : stateOf(L) });
+  if (C) Object.assign(C, { L, pic, group, out: sorted, rows, rowsOwner: C, pk, lix: o.log?.ix ?? null, ln: o.log?.n ?? null, hm: huesOf(pic), ak: alertsKey(pic), recs: sorted.map(r => rows.get(r.path)), lid: o.byId ? null : stateOf(L), lk });
   return sorted;
 }
 // ((SPEED-2b) The rows of a layout of T2's index (L.ix: every row's members its live paths, each in one row, rowOf

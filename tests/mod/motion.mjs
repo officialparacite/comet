@@ -547,19 +547,20 @@ if (on()) {
   pass("(MOTION, item 4) hover words: a files row the pointer rests on says its full name while it's lit, a chip's words go once nothing has moved over comet for 5 s (the pointer left the window) and stay while it moves, the row that comes to rest under a still pointer is hovered and named");
 }
 
-// ---- 7. (item 5) the kind chip's words spell the click's key as the platform does: Ctrl off macOS, ⌘ on it ----------
+// ---- 7. (item 5) the kind chip's words: ((SHOW-M5, round 3's V4) a plain click turns its kind on or off on both systems,
+// ---- so they name no modifier: the video's words, "click: turn read on") ----------------------------------------------
 if (on()) {
-  for (const [platform, key] of [["linux", "Ctrl-click"], ["macos", "\u2318-click"]]) {
+  for (const [platform, key] of [["linux", "turn read on"], ["macos", "turn read on"]]) {
     main.forgetHistories?.();
     const w = await world({ spaces: [SP], pics: [sceneA()], history: 300, size: [1800, 1100], shared: { "comet.safety": false }, win: { platform } });
     await w.frame(5); await steps(w, 600);
     const chip = w.ids(x => /^(top|strip)-kind:read$/.test(x))[0];
     await w.hover(chip, true); await w.frame(50);
     const t = text(w.byId("hint-text") ?? w.byId("comet-hint"));
-    assert(t.includes(key) && (platform === "macos" || !t.includes("\u2318")), `${platform}: "${key} adds or removes it" (${t.slice(0, 120)})`);
+    assert(t.includes(key) && !t.includes("\u2318") && !t.includes("Ctrl"), `${platform}: "${key}", no modifier named (${t.slice(0, 160)})`);
     noErrors(w);
   }
-  pass("(MOTION, item 5) the kind chip's words: \"Ctrl-click adds or removes it\" off macOS, \"\u2318-click\" on it (canvas.js's spelling)");
+  pass("(MOTION, item 5; SHOW-M5) the kind chip's words on both systems: \"turn read on\", no ⌘- or Ctrl-click (a plain click toggles)");
 }
 // ---- 8. (item 6, checklist 82) follow scrolls the least amount that keeps the newest ripple's row in view: a touch far
 // ---- below the view brings its row's top in two pitches above the view's bottom edge (real_view3.py layout3's band, FIXF-1),

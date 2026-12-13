@@ -404,7 +404,7 @@ if (on(3) && !DUMP && !AGAINST) {
     M.flowFollow = () => {};
     const seen = [], pics = [];
     for (let k = 2; k <= 16; k++) pics.push(countsPic(k, at0 + k * 250, 3 + Math.floor(k * 1.7), 2 + (k % 5 === 0 ? 7 : k % 3), { unseen: k > 12 ? 1 : 0 }));
-    await play(W, pics, 60, async (Wd, k) => { if (k === 30) S.call(Wd.root, "event", cx => Wd.monitor().act.chip("read", false, cx)); if (k === 50) S.call(Wd.root, "event", cx => Wd.monitor().act.chip("read", false, cx)); seen.push(windowNow(Wd)); });
+    await play(W, pics, 60, async (Wd, k) => { if (k === 30) S.call(Wd.root, "event", cx => Wd.monitor().act.chip("read", cx)); if (k === 50) S.call(Wd.root, "event", cx => Wd.monitor().act.chip("read", cx)); seen.push(windowNow(Wd)); });
     runs.push({ label, chips, seen, r: rendersOf(W) });
   }
   setFrames(true, true);

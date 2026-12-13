@@ -216,20 +216,23 @@ if (on()) {
     const w = await tw({ pics: [P], claim: false }), m = w.monitor();
     await w.frame();
     assert.equal(text(w.byId("top-kind:alert")).trim(), "0", `${what}: the chip reads 0`);
+    // ((SHOW-M5, round 3's V4) The ⚠ chip is the fifth toggle: its words are the chips' state and its count's, its click
+    // turns it on or off (at 0 too: alone, the files alerts name, here none), never a pick.)
     await hoverPart(w, "top-kind:alert");
     const h = hintNow(w);
-    assert(h.startsWith("No alerts since you last looked") && !/show the newest|click/.test(h), `${what}: no alerts said, no click offered (${h})`);
-    await hoverPart(w, "top-kind:alert", false);
+    assert(h.includes("no alerts since you last looked") && h.includes("turn alerts on") && !/show the newest/.test(h), `${what}: no alerts said, the toggle offered (${h})`);
     await w.click("top-kind:alert");
-    assert(m.sel === null && hintNow(w).startsWith("No alerts"), `${what}: a click picks nothing (${m.sel}: ${hintNow(w)})`);
+    assert(m.sel === null && m.filters.kinds?.[0] === "alert", `${what}: a click turns ⚠ on and picks nothing (${m.sel})`);
+    await w.click("top-kind:alert");
+    await hoverPart(w, "top-kind:alert", false);
     noErrors(w);
   }
   const w = await tw({ pics: [FAM], claim: false });
   await w.frame();
   await hoverPart(w, "top-kind:alert");
-  assert(hintNow(w).startsWith("1 alert since you last looked: cat") && hintNow(w).includes("show the newest"), `above 0 as before (${hintNow(w)})`);
+  assert(hintNow(w).includes("1 alert since you last looked: cat") && hintNow(w).includes("turn alerts on"), `above 0: its count's words, the toggle (${hintNow(w)})`);
   noErrors(w);
-  pass("(item 5) the ⚠ chip at 0 says there are no alerts since you last looked and offers no click (none at all, or one seen already), a click picks nothing; above 0 its words as before");
+  pass("(item 5; SHOW-M5) the ⚠ chip at 0 says there are no alerts since you last looked; a click turns it on (the fifth toggle), never a pick; above 0 its count's words and the toggle");
 }
 
 // ---- 6. The ⚠ chip with an alert whose row has gone (its life over): the tree unfolds to the alert's own row (held while

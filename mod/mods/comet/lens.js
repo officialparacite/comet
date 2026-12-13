@@ -1,0 +1,97 @@
+// ((SHOW-M5) The kind chips as toggles, round 3's V4 (manim/out/round3/v4-chip-toggles.mp4, its renderer r3v4_view.py;
+// round3-notes.md item 5 and "V4 approved") Each click on a chip turns its kind on or off, several at once; none on or all
+// on shows everything. While the chips narrow, the tree, its follow, the files Inspector and the cables are "the same view
+// fed only the touches of the kinds that are on", as the video's renderer feeds them: an entry seen through the lens keeps
+// only its touches of the kinds on (its `who` rows of those kinds, its deletion only while deleted is on), so its life and
+// its icon come from its newest touch of a kind on; an entry with none of them isn't in that view. ⚠ is a fifth toggle:
+// on, every file an alert names is in the view whole (alone: only those). The chips keep counting the whole space (V1's
+// rule), and History, the counts and everything else read the picture as it is. No Herdr calls: pure, so node runs it.
+export const TOUCH_KINDS = Object.freeze(["read", "write", "new", "gone"]);
+export const LENS_KINDS = Object.freeze(["read", "write", "new", "gone", "alert"]);
+
+/** The chips turned on (ON: a list of LENS_KINDS, null or empty: none) as a lens, or null while everything shows: none on,
+ * or every touch kind on (each touched file then shows: an alert's file too, it was touched), as the renderer's
+ * shown_kinds. ALERTS: the paths the picture's alerts name. */
+export function lensOf(on, alerts) {
+  if (!Array.isArray(on) || !on.length) return null;
+  const kinds = new Set(TOUCH_KINDS.filter(k => on.includes(k)));
+  if (kinds.size === TOUCH_KINDS.length) return null;
+  const alert = on.includes("alert");
+  if (!kinds.size && !alert) return null;
+  const paths = alert ? new Set([...(alerts ?? [])].filter(p => typeof p === "string")) : NONE;
+  return { kinds, alert, alerts: paths, key: `${TOUCH_KINDS.filter(k => kinds.has(k)).join(",")}${alert ? "+alert" : ""}` };
+}
+const NONE = new Set();
+// The paths picture PIC's alerts name.
+export const alertPathsOf = pic => (pic?.alerts ?? []).map(a => a?.path).filter(p => typeof p === "string");
+
+// Each lens key's lens entries, by the entry they were made from (an unchanged entry keeps its lens entry from picture to
+// picture, so what keeps records by entry sees it unchanged); NO_ENTRY: none of its touches is of a kind on.
+const MADE = new Map(), NO_ENTRY = Object.freeze({});
+const madeFor = key => { let m = MADE.get(key); if (!m) { if (MADE.size >= 32) MADE.clear(); MADE.set(key, m = new WeakMap()); } return m; };
+
+/** Entry E as lens LENS sees it: E itself when every touch of it is of a kind on (or an alert names it while ⚠ is on),
+ * a copy with only those touches (`who` rows of the kinds on; `gone` only while deleted is on; `last` its newest kept
+ * touch's time; `did` that touch's kind), or null when none is. A folder (no touch of its own) is itself. */
+export function lensEntry(e, lens) {
+  if (!lens || !e || typeof e !== "object") return e ?? null;
+  if (lens.alert && lens.alerts.has(e.path)) return e;
+  const m = madeFor(lens.key), had = m.get(e);
+  if (had !== undefined) return had === NO_ENTRY ? null : had;
+  const out = see(e, lens.kinds);
+  m.set(e, out ?? NO_ENTRY);
+  return out;
+}
+function see(e, kinds) {
+  const who = Array.isArray(e.who) ? e.who : null, gone = e.gone !== undefined && e.gone !== null && e.gone !== false;
+  const keepGone = gone && kinds.has("gone");
+  if (!who || !who.length) {
+    // (An older shape without `who`, or a folder: its own kind once.)
+    const did = typeof e.did === "string" ? e.did : null;
+    if (did === null && !gone) return e.folder && !e.folded ? e : null;
+    const keepDid = did !== null && kinds.has(did);
+    if ((did === null || keepDid) && (!gone || keepGone)) return e;
+    if (!keepDid && !keepGone) return null;
+    const c = { ...e };
+    if (!keepDid) delete c.did;
+    if (!keepGone) delete c.gone;
+    return c;
+  }
+  let kept = null, all = true, t = -Infinity, did = null;
+  for (let i = 0; i < who.length; i++) {
+    const w = who[i];
+    if (!Array.isArray(w) || !kinds.has(w[1])) { all = false; continue; }
+    (kept ??= []).push(w);
+    const at = Number(w[3]);
+    if (Number.isFinite(at) && at >= t) { t = at; did = w[1]; }
+  }
+  if (all && (!gone || keepGone)) return e;
+  if (!kept && !keepGone) return null;
+  const c = { ...e, who: kept ?? [] };
+  if (!keepGone) delete c.gone;
+  const tg = keepGone && typeof e.gone === "number" ? e.gone : -Infinity, last = Math.max(t, tg);
+  if (Number.isFinite(last)) c.last = last; else delete c.last;
+  // (Its own kind: its newest kept touch's; a deletion alone has none (its ✕ says it).)
+  if (did !== null && did !== "gone") c.did = did; else delete c.did;
+  return c;
+}
+
+/** The processes behind lens entry E's touches (its kept `who` rows' ids; a deletion's: the last toucher of ORIG, the
+ * entry E was made from) no older than SINCE (ms), added to OUT: the ids a row of E in the tree now owes to them. */
+export function lensTouchers(e, since, out, orig = e) {
+  for (const w of Array.isArray(e?.who) ? e.who : []) if (Array.isArray(w) && typeof w[0] === "string" && (Number(w[3]) || 0) >= since) out.add(w[0]);
+  if (typeof e?.gone === "number" && e.gone >= since) {
+    let last = null;
+    for (const w of Array.isArray(orig?.who) ? orig.who : []) if (Array.isArray(w) && typeof w[0] === "string" && (!last || (Number(w[3]) || 0) >= (Number(last[3]) || 0))) last = w;
+    if (last) out.add(last[0]);
+  }
+  return out;
+}
+
+// ((SHOW-M5) How a part the chips leave out dims, as the video's (r3v4_view.py DIM_TO, OUT_T, IN_T): a program with no row of
+// a kind on in the tree now to 0.28 in the process Inspector (its live row and its history row), linear, 0.25 s out and
+// 0.15 s back; its cable fades out and back the same way (flow.js).)
+export const LENS_DIM = 0.28, LENS_OUT_MS = 250, LENS_IN_MS = 150;
+export const lensFade = level => ({ duration: level < 1 ? LENS_OUT_MS : LENS_IN_MS, easing: "linear" });
+/** The level of process ID in layout L: LENS_DIM while L's lens leaves it out (no row of a kind on in the tree now), else 1. */
+export const lensLevel = (L, id) => L?.lens && L.bright instanceof Set && !L.bright.has(String(id)) ? LENS_DIM : 1;

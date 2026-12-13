@@ -15,6 +15,8 @@ import { INSP_NAME, INSP_SMALL, INSP_ICON, KIND_ICON, procCols, PROC_TIME_W, PRO
 // ((R2F-a) The slide's live look: a kind's icon.)
 import { DID_ICON } from "./look.js";
 import { POINT_FADE } from "./point.js";
+// ((SHOW-M5) The chips' dimming of the programs they leave out.)
+import { lensFade } from "./lens.js";
 import { agoOf, HIST_PROCS, HIST_FILES, HIST_TOTAL } from "./history.js";
 import { CTL_BOX_H, CTL_R, CLEAR_W, CLEAR_W_PANE } from "./chrome.js";
 
@@ -95,12 +97,15 @@ const levelOf = (fade, kind, ref) => { if (typeof fade !== "function") return 1;
 export function histProcRow(h, act, inner, now, o = {}) {
   const id = `insp-hist:${h.id}`, it = { id, kind: "hist-proc", pid: h.id }, when = agoOf(now - h.ended), c = h.color ?? MUTED;
   const timeW = textW(when, INSP_SMALL), nameW = Math.max(textW("x\u2026", INSP_NAME), inner - timeW - 24 * U);
-  return h_flex().id(id).h(HALF_ROW).flex_none().w_full().items_center().gap(8 * U).rounded(6 * U).px(6 * U).hover(st => st.bg(RAISED))
+  const row = h_flex().id(id).h(HALF_ROW).flex_none().w_full().items_center().gap(8 * U).rounded(6 * U).px(6 * U).hover(st => st.bg(RAISED))
     .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down("left", (_e, cx) => act.press(cx))
     .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_NAME).text_color(alpha(c, HIST_NAME))
       .child(fit(h.name + (h.count > 1 ? ` \u00d7${num(h.count)}` : ""), INSP_NAME, nameW)))
     .child(div().flex_none().whitespace_nowrap().text_size(INSP_SMALL).text_color(alpha(DIM, HIST_TIME)).child(when))
     .opacity(levelOf(o.fade, "proc", String(h.id))).transition("opacity", POINT_FADE);
+  // ((SHOW-M5) The chips' dimming (O.lensDim, lens.js lensLevel): an ended program too, by its rows in the tree now.)
+  const kl = typeof o.lensDim === "function" ? o.lensDim(String(h.id)) : null;
+  return kl === null ? row : div().id(`insp-hkind:${h.id}`).h(HALF_ROW).flex_none().w_full().opacity(kl).transition("opacity", lensFade(kl)).child(row);
 }
 /** Kinds KS ([{k, n}]) as icons with counts in colour C at strength A, right to left as the files Inspector's. */
 // (Each kind in the colour of the process that did it, x.c, when known: a row's kinds keep their processes' colours.)

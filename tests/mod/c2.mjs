@@ -117,18 +117,20 @@ const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()],
   const { liveKindCounts: live } = await import(modFile("tabs")), life = m.L.rowlife * 1000;
   const withThem = live(m.pic, m.L.now, life).read, without = live({ ...m.pic, files: m.pic.files.filter(e => !e.path.startsWith("c2-added-")) }, m.L.now, life).read;
   assert(m.pic.seq === p2.seq && m.chipsWas.read === withThem && withThem === without + 200 && withThem > n.read, `the new reads counted (${n.read} -> ${m.chipsWas.read}; ${without} without them)`);
-  assert(m.chipFlash.read === "lit" && opv(flash("read"), "opacity") === 1, `the read chip lit at once by the rise (${opv(flash("read"), "opacity")})`);
+  // ((SHOW-M5, the owner on V4) A chip that's off flashes fainter (none is on here): its layer at FLASH_FAINT.)
+  assert(m.chipFlash.read === "lit" && opv(flash("read"), "opacity") === C.FLASH_FAINT, `the read chip lit at once by the rise, faint while it's off (${opv(flash("read"), "opacity")})`);
   await w.frame(40);
   const tr = op => op?.[2] ?? null, fo = w.byId("flash:top-kind:read").ops.find(o => o[0] === "transition");
   assert(opv(flash("read"), "opacity") === 0 && fo && (tr(fo)?.duration ?? fo[2]?.duration) === C.FLASH_MS, `a frame on: fading out over half a second (${JSON.stringify(fo)})`);
   assert(opv(flash("write"), "opacity") === 0 && m.chipFlash.write !== "lit", "the write chip didn't flash");
   await w.frame(C.FLASH_MS + 50);
   assert(!m.chipLit?.read || Date.now() - m.chipLit.read >= C.FLASH_MS, "over after half a second");
-  // The ⚠ chip's click: the newest alert's file picked.
+  // ((SHOW-M5) The ⚠ chip's click turns it on (the fifth toggle; it no longer picks the newest alert), lit.)
   await w.click("top-kind:alert");
-  assert(m.sel, `the ⚠ chip: the newest alert picked (${m.sel})`);
+  assert(m.filters.kinds?.includes("alert") && opv(chip("alert"), "border") === 1.6, `the ⚠ chip turned on, lit (${JSON.stringify(m.filters.kinds)})`);
+  await w.click("top-kind:alert");
   noErrors(w);
-  pass("(C2) tree mode's top bar: five chips (read, written, new, deleted, alerts), each in its colour with its count, gray at 0; the ⚠ chip counts the alerts not seen (no separate button) and its click shows the newest; a rise lights its chip at once and fades it out over half a second the next frame, the others still");
+  pass("(C2) tree mode's top bar: five chips (read, written, new, deleted, alerts), each in its colour with its count, gray at 0; the ⚠ chip counts the alerts not seen (no separate button) and ((SHOW-M5)) its click turns it on; a rise lights its chip at once (faint while it's off) and fades it out over half a second the next frame, the others still");
 }
 
 // ---- below wide the chips leave the top bar for L2's files strip (stripChips: stacked); in a narrow bar they're the last

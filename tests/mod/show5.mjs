@@ -1,0 +1,259 @@
+// Part SHOW-M5 (Dec 13 2026): comet's kind chips as toggles (round 3's V4, approved for round 2c: the video
+// manim/out/round3/v4-chip-toggles.mp4, its renderer manim/r3v4_*.py, round3-notes.md item 5 and "V4 approved"); each
+// section fails on 9944572 (SHOW-M4's head: COMET_MOD=<its mod/mods/comet>):
+//    1. a click turns a chip's kind on or off, several at once, ⚠ the fifth; none on and all on show everything; the
+//       chips that are on stay lit (all five too, through comet.place); the hint bar's words are the video's; the kinds'
+//       menu rows toggle the same way and keep the menu open;
+//    2. the tree, the files Inspector (both halves) and the rows' kinds follow the chips: a row's life and kind from its
+//       newest touch of a kind on; ⚠ alone shows only the files alerts name; ⚠ with read, the union;
+//    3. the process Inspector: every program stays listed, the ones without a row of a kind on in the tree now dimmed to
+//       0.28 (live and history rows), linear, 0.25 s out and 0.15 s back; cargo that read Cargo.toml 30 s ago and only
+//       writes since dims under read;
+//    4. the cables and ripples: a left-out program's cable fades out over 0.25 s and back over 0.15 s, keeping its exit;
+//       only the kinds on start ripples; one in flight of a kind turned off fades out;
+//    5. a chip that's off flashes fainter when its count rises (never as bright as a lit chip); one that's on flashes whole.
+//   node tests/mod/show5.mjs        (SHOW5_ONLY=n: one section)
+process.env.TZ = "UTC";
+import assert from "node:assert/strict";
+import { world, S, text, opv, op, loadMod, riftSpace, modFile } from "./harness.mjs";
+
+let passed = 0;
+const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
+const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
+const mod = await loadMod(), RIFT = riftSpace().id, FOLDER = riftSpace().folder;
+const C = await import(modFile("chips")), LK = await import(modFile("look"));
+const ONLY = process.env.SHOW5_ONLY ? Number(process.env.SHOW5_ONLY) : null;
+const on = n => ONLY === null || ONLY === n;
+const H = () => globalThis.__cometHost;
+const hintNow = w => text(w.byId("comet-hint"));
+const Z30 = () => ({ read: new Array(30).fill(0), written: new Array(30).fill(0) });
+function proc(id, name, o = {}) {
+  return { id, pid: o.pid ?? 100 + (proc.n = (proc.n ?? 0) + 1), name, argv: o.argv ?? [name], argc: (o.argv ?? [name]).length, terminal: o.terminal ?? "w1:p1", tab: 1, agent: o.agent ?? null,
+    parent: o.parent ?? null, running: o.running ?? true, started: o.started ?? 0, ended: o.ended ?? null, count: 1, at: o.at ?? null, trail: o.trail ?? [],
+    files: o.files ?? [], places: o.places ?? [], skipped: 0, read: 0, written: 0, read_out: 0, written_out: 0, last30: Z30(), outside: false };
+}
+// An entry touched by WHO: [[id, kind, count, t], ...] (its own kind and time its newest's), O on top.
+const entry = (path, who, o = {}) => { const top = who.reduce((a, w) => w[3] >= a[3] ? w : a); return { path, did: top[1], last: top[3], score: 1, who, ...o }; };
+function picture(seq, at, procs, files, o = {}) {
+  return { comet: 1, kind: "picture", seq, at, space: { id: RIFT, name: "rift", folder: FOLDER }, procs, files, outside: o.outside ?? [], alerts: o.alerts ?? [],
+    unseen: o.unseen ?? (o.alerts ?? []).length, hidden_reads: 0, missed: 0 };
+}
+const SECRET = "/Users/x/.ssh/id_rsa";
+// The scene (times back from T): kiro reads src/a.rs, writes src/b.rs, read src/m.rs 8 s ago and wrote it 1 s ago, read
+// ~/.ssh/id_rsa (an alert); nvim writes src/c.rs; cargo read Cargo.toml 30 s ago and writes target/y now; rustc reads
+// deps/z.rs, made target/o.rcgu and deleted target/old.o.
+function scene(T, seq = 1) {
+  const K = "1@1/kiro", N = "2@1/nvim", G = "3@1/cargo", R = "4@1/rustc";
+  const procs = [
+    proc(K, "kiro", { agent: "kiro", started: T - 900_000, at: "src/b.rs", places: [["src/a.rs", "read", T - 1000], ["src/b.rs", "write", T - 500], ["src/m.rs", "write", T - 1000]] }),
+    proc(N, "nvim", { terminal: "w1:p2", started: T - 300_000, at: "src/c.rs", places: [["src/c.rs", "write", T - 800]] }),
+    proc(G, "cargo", { parent: K, started: T - 31_000, at: "target/y", places: [["target/y", "write", T - 300]] }),
+    proc(R, "rustc", { parent: G, started: T - 5000, at: "deps/z.rs", places: [["deps/z.rs", "read", T - 200], ["target/o.rcgu", "new", T - 100]] }),
+  ];
+  const files = [
+    entry("src/a.rs", [[K, "read", 1, T - 1000]]), entry("src/b.rs", [[K, "write", 1, T - 500]]),
+    entry("src/m.rs", [[K, "read", 1, T - 8000], [K, "write", 1, T - 1000]]), entry("src/c.rs", [[N, "write", 1, T - 800]]),
+    entry("Cargo.toml", [[G, "read", 1, T - 30_000]]), entry("target/y", [[G, "write", 1, T - 300]]),
+    entry("deps/z.rs", [[R, "read", 1, T - 200]]), entry("target/o.rcgu", [[R, "new", 1, T - 100]]),
+    entry("target/old.o", [[R, "write", 1, T - 2000]], { gone: T - 150 }),
+  ];
+  const outside = [entry(SECRET, [[K, "read", 1, T - 400]], { sensitive: true })];
+  return picture(seq, T, procs, files, { outside, alerts: [{ path: SECRET, proc: K, at: T - 400 }] });
+}
+const IDS = { kiro: "1@1/kiro", nvim: "2@1/nvim", cargo: "3@1/cargo", rustc: "4@1/rustc" };
+const open = async (o = {}) => {
+  const w = await world({ pics: [], history: o.history ?? 300, shared: o.shared ?? {} }), m = w.monitor();
+  await w.frame(100);
+  const T = H().clock + 50;
+  w.core.push(scene(T));
+  await w.frame(250); await w.frame(); await w.frame();
+  return { w, m, T };
+};
+const live = (m, p) => { const k = m.L?.rowOf?.get(p), r = k === undefined ? null : m.L.row.get(k); return r?.live && !r.gray ? r : null; };
+const livePaths = (m, paths) => paths.filter(p => live(m, p));
+const ALL = ["src/a.rs", "src/b.rs", "src/m.rs", "src/c.rs", "Cargo.toml", "target/y", "deps/z.rs", "target/o.rcgu", "target/old.o", SECRET];
+const lit = (w, k) => opv(w.byId(`top-kind:${k}`), "border") === 1.6;
+const filesList = m => (m.F?.rows ?? []).map(r => r.path);
+
+// ---- 1. Toggles ------------------------------------------------------------------------------------------------------
+if (on(1)) {
+  const { w, m } = await open(), F = m.filters;
+  assert.deepEqual(livePaths(m, ALL), ["src/a.rs", "src/b.rs", "src/m.rs", "src/c.rs", "target/y", "deps/z.rs", "target/o.rcgu", "target/old.o", SECRET], "(the scene: every touch within Row life a live row)");
+  await w.hover("top-kind:read");
+  assert(hintNow(w).includes("None on: everything shows \u00b7 click a chip to show only its kind") && hintNow(w).includes("turn read on"), `none on: the video's words (${hintNow(w)})`);
+  await w.click("top-kind:read");
+  assert.deepEqual(F.kinds, ["read"], "a click: read on");
+  assert(lit(w, "read") && !lit(w, "write"), "read lit");
+  await w.hover("top-kind:read");
+  assert(hintNow(w).includes("Only read \u00b7 click a lit chip to turn it off") && hintNow(w).includes("turn read off"), `only read (${hintNow(w)})`);
+  await w.click("top-kind:write");
+  assert.deepEqual(F.kinds, ["read", "write"], "a second chip: both on (9944572: write alone)");
+  assert(lit(w, "read") && lit(w, "write"), "both lit");
+  await w.hover("top-kind:write");
+  assert(hintNow(w).includes("Only read and written \u00b7 click a lit chip to turn it off") && hintNow(w).includes("turn written off"), hintNow(w));
+  await w.click("top-kind:read");
+  assert.deepEqual(F.kinds, ["write"], "read again: off, written stays");
+  await w.click("top-kind:write");
+  assert.equal(F.kinds, null, "written again: none on");
+  // (The others at half while some are on: the video's dim.)
+  await w.click("top-kind:new");
+  const half = LK.alpha(C.KIND_COLOR.read, 0.5), icon = el => (el.kidsResolved ?? []).find(k => k.kind === "svg");
+  assert.equal(opv(icon(w.byId("top-kind:read")), "text_color"), half, "a chip that's off at half while another is on");
+  for (const k of ["read", "write", "gone", "alert"]) await w.click(`top-kind:${k}`);
+  assert.deepEqual(F.kinds, ["read", "write", "new", "gone", "alert"], "all five on");
+  assert(["read", "write", "new", "gone", "alert"].every(k => lit(w, k)), "all five lit, ⚠ too (9944572: ⚠ never lit)");
+  await w.hover("top-kind:alert");
+  assert(hintNow(w).includes("All five on: everything shows, as with none on \u00b7 click a lit chip to turn it off") && hintNow(w).includes("turn alerts off"), hintNow(w));
+  assert.equal(livePaths(m, ALL).length, 9, "all five on: everything shows");
+  // (Kept for the space: all five, ⚠ among them; a copy started again takes them back.)
+  m.nav.save();
+  const kept = H().shared.get(`comet.place.${RIFT}`);
+  assert.deepEqual(kept?.kinds, ["read", "write", "new", "gone", "alert"], `comet.place keeps the five on (${JSON.stringify(kept)})`);
+  F.kinds = null; F.restore();
+  assert.deepEqual(F.kinds, ["read", "write", "new", "gone", "alert"], "restore() keeps them on: chips that are on never turn themselves off (9944572: all became none)");
+  for (const k of ["read", "write", "new", "gone", "alert"]) await w.click(`top-kind:${k}`);
+  assert.equal(F.kinds, null);
+  // (⌘-click is gone: it toggles as a plain click.)
+  await w.click("top-kind:gone", 1, { platform: true });
+  assert.deepEqual(F.kinds, ["gone"], "⌘-click: the same as a click (9944572: all but deleted)");
+  await w.click("top-kind:gone");
+  // (The kinds' menu: five rows, ⚠ last, ticked while on; a click toggles and the menu stays open.)
+  S.call(w.root, "event", cx => { m.closeLook(cx); F.openMenu(cx); }); await w.frame();
+  const menu = w.byId("kind-menu");
+  assert.deepEqual(menu.kidsResolved.map(k => S.idOf(k)), ["kind-menu:read", "kind-menu:write", "kind-menu:new", "kind-menu:gone", "kind-menu:alert"], "the menu's five rows");
+  await w.click("kind-menu:new");
+  await w.click("kind-menu:alert");
+  assert.deepEqual([F.kinds, Boolean(F.menu), Boolean(w.byId("kind-menu"))], [["new", "alert"], true, true], "two rows clicked: both on, the menu still open");
+  assert(lit(w, "new") && lit(w, "alert"), "their chips lit");
+  noErrors(w);
+}
+on(1) && pass("1: a click turns a chip's kind on or off, several at once, ⚠ the fifth (lit too); none on and all five on show everything, all five kept through comet.place; ⌘-click is a plain click; the video's hint words; the kinds' menu has five rows that toggle and stays open");
+
+// ---- 2. The tree and the files Inspector through the chips -----------------------------------------------------------
+if (on(2)) {
+  const { w, m, T } = await open(), F = m.filters, chip = k => w.click(`top-kind:${k}`);
+  await chip("read");
+  assert.deepEqual(livePaths(m, ALL), ["src/a.rs", "src/m.rs", "deps/z.rs", SECRET], `only read: the files read (${livePaths(m, ALL)})`);
+  const mr = live(m, "src/m.rs");
+  assert.equal(mr.did, "read", "src/m.rs's row is a read row under read (9944572: its write's)");
+  assert.equal(mr.ends, T - 8000 + 10_000, `its life from its read 8 s ago: 2 s left (9944572: 9 s, from its write; ends ${mr.ends - T})`);
+  assert.deepEqual(filesList(m).sort(), ["src/a.rs", "src/m.rs", "deps/z.rs", SECRET].sort(), `the files Inspector lists the reads (${filesList(m)})`);
+  const fm = m.F.rows.find(r => r.path === "src/m.rs");
+  assert.deepEqual(fm.kinds.map(x => x.k), ["read"], `its kinds: read alone (${JSON.stringify(fm.kinds)})`);
+  await chip("write");
+  assert.deepEqual(livePaths(m, ALL), ["src/a.rs", "src/b.rs", "src/m.rs", "src/c.rs", "target/y", "deps/z.rs", "target/old.o", SECRET], "read and written (target/old.o was written 2 s ago: a write row, its deletion out)");
+  assert(!live(m, "target/old.o").gone, "target/old.o's row isn't a deleted one while deleted is off");
+  assert.equal(live(m, "src/m.rs").ends, T - 1000 + 10_000, "src/m.rs's life from its newest touch of the two");
+  assert.deepEqual(m.list.kindsOf(live(m, "src/m.rs")).map(x => x.k), ["write", "read"], "its row's two kinds");
+  await chip("read");
+  assert.deepEqual(livePaths(m, ALL), ["src/b.rs", "src/m.rs", "src/c.rs", "target/y", "target/old.o"], `only written: the alert's file (read) is out too (${livePaths(m, ALL)})`);
+  assert.equal(m.list.kindsOf(live(m, "src/m.rs")), null, "its row's kinds: written alone (one kind: the row's own icon)");
+  await chip("write"); await chip("gone");
+  assert.deepEqual(livePaths(m, ALL), ["target/old.o"], "only deleted");
+  await chip("gone"); await chip("alert");
+  assert.deepEqual(livePaths(m, ALL), [SECRET], "⚠ alone: only the file an alert names (9944572: the click picked the newest alert, nothing filtered)");
+  assert.deepEqual(filesList(m), [SECRET], "and the files Inspector lists it alone");
+  await chip("new");
+  assert.deepEqual(livePaths(m, ALL), ["target/o.rcgu", SECRET], "⚠ with new: the union");
+  // (The history half: the kinds on, newest first.)
+  await chip("new"); await chip("alert");
+  noErrors(w);
+  pass("2: the tree and the files Inspector follow the chips: only read, read and written, only written (the alert's read file out), only deleted, ⚠ alone (only the alert's file), ⚠ with new (the union); a row's life and kind from its newest touch of a kind on (src/m.rs 2 s left under read, 9 s under both); its kinds and the files rows' kinds only those on");
+  // (2b) The files history half through the chips: a file that died is listed under the kinds on only.
+  const later = H().clock + 12_000;
+  for (let i = 0; i < 30 && H().clock < later; i++) await w.frame(500);
+  const hist = () => (m.F?.hist ?? []).filter(h => h && !h.lost && typeof h.path === "string").map(h => h.path);
+  const was = hist();
+  assert(was.includes("src/b.rs") && was.includes("src/a.rs"), `(the history half has the files that died: ${was})`);
+  await chip("read");
+  const h2 = hist();
+  assert(h2.includes("src/a.rs") && !h2.includes("src/b.rs") && !h2.includes("src/c.rs"), `under read: the reads only (${h2})`);
+  const hm = (m.F?.hist ?? []).find(h => h?.path === "src/m.rs");
+  assert(hm && hm.kinds.every(x => x.k === "read"), `src/m.rs below the line: its read only (${JSON.stringify(hm?.kinds)})`);
+  await chip("read");
+  noErrors(w);
+  pass("2b: the files Inspector's history half follows the chips: under read only the files read are below the line, each with its reads only");
+}
+
+// ---- 3. The process Inspector -----------------------------------------------------------------------------------------
+if (on(3)) {
+  const { w, m } = await open(), chip = k => w.click(`top-kind:${k}`);
+  const dimOf = id => { const el = w.byId(`insp-kind:${id}`); return el ? opv(el, "opacity") : null; };
+  const trOf = id => op(w.byId(`insp-kind:${id}`), "transition");
+  assert.deepEqual(Object.values(IDS).map(dimOf), [1, 1, 1, 1], "none on: every program bright, each row in its fading layer (9944572: no layer)");
+  await chip("read");
+  assert.deepEqual(Object.values(IDS).map(dimOf), [1, 0.28, 0.28, 1], `only read: kiro and rustc bright; nvim, and cargo (Cargo.toml read 30 s ago, writes since) at 0.28 (${Object.values(IDS).map(dimOf)})`);
+  const tr = trOf(IDS.nvim);
+  assert(tr && tr[1] === "opacity" && tr[2]?.duration === 250 && tr[2]?.easing === "linear", `fading out linear over 0.25 s (${JSON.stringify(tr)})`);
+  assert(w.byId(`insp-proc:${IDS.nvim}`), "nvim still listed (9944572: gone from the list)");
+  await chip("read");
+  assert.deepEqual(Object.values(IDS).map(dimOf), [1, 1, 1, 1], "none on again: all bright");
+  const tb = trOf(IDS.nvim);
+  assert(tb[2]?.duration === 150 && tb[2]?.easing === "linear", `back over 0.15 s (${JSON.stringify(tb)})`);
+  await chip("write");
+  assert.deepEqual(Object.values(IDS).map(dimOf), [1, 1, 1, 1], "only written: all bright (rustc wrote target/old.o 2 s ago)");
+  await chip("write"); await chip("new");
+  assert.deepEqual(Object.values(IDS).map(dimOf), [0.28, 0.28, 0.28, 1], "only new: rustc alone bright");
+  await chip("new"); await chip("gone");
+  assert.deepEqual(Object.values(IDS).map(dimOf), [0.28, 0.28, 0.28, 1], "only deleted: rustc (its last toucher) bright");
+  await chip("gone");
+  noErrors(w);
+  pass("3: the process Inspector lists every program; those with no row of a kind on in the tree now dim to 0.28 (cargo, which read Cargo.toml 30 s ago and only writes since, under read), linear, 0.25 s out and 0.15 s back");
+}
+
+// ---- 4. Cables and ripples ---------------------------------------------------------------------------------------------
+if (on(4)) {
+  const { w, m } = await open(), chip = k => w.click(`top-kind:${k}`), Fl = m.flow;
+  const cab = id => Fl.byId.get(id);
+  assert(cab(IDS.nvim) && cab(IDS.kiro), "(cables for nvim and kiro)");
+  const exit0 = { ...cab(IDS.nvim).exit };
+  await chip("read");
+  const c = cab(IDS.nvim), t0 = c?.kAt;
+  assert(c && c.kTo === 0, "nvim's cable stays while it fades (its exit kept)");
+  assert(Math.abs(Fl.lensAt(c, t0 + 125) - 0.5) < 0.02 && Fl.lensAt(c, t0 + 250) === 0, `linear to 0 over 0.25 s (${Fl.lensAt(c, t0 + 125)}, ${Fl.lensAt(c, t0 + 250)})`);
+  assert.deepEqual(c.exit, exit0, "its exit where it was");
+  assert(Fl.level(cab(IDS.kiro), t0 + 250) === 1, "kiro's cable stays whole");
+  assert(Fl.moving(t0 + 100), "the flow draws frames while it fades");
+  await w.frame(300);
+  await chip("read");
+  const t1 = cab(IDS.nvim).kAt;
+  assert(Math.abs(Fl.lensAt(cab(IDS.nvim), t1 + 75) - 0.5) < 0.03 && Fl.lensAt(cab(IDS.nvim), t1 + 150) === 1, "back over 0.15 s");
+  // (Ripples: a picture of new touches under only written: the write's ripple, none for the read.)
+  await chip("write");
+  assert(Fl.ripples.filter(r => r.did === "read").every(r => r.outAt != null), "(the first picture's read ripples still in flight fading out)");
+  const before = new Set(Fl.ripples), T2 = H().clock + 50, p2 = scene(T2, 2);
+  for (const p of p2.procs) p.places = [];
+  p2.procs[0].places = [["src/a.rs", "read", T2 - 20], ["src/b.rs", "write", T2 - 10]];
+  w.core.push(p2);
+  for (let i = 0; i < 20 && m.pic?.seq !== 2; i++) await w.frame(20);
+  const made = Fl.ripples.filter(r => !before.has(r)), rowB = m.L.rowOf.get("src/b.rs");
+  assert(rowB !== undefined && made.some(r => r.key === rowB), `the write's ripple (${JSON.stringify(made.map(r => [r.key, r.did]))})`);
+  assert(!made.some(r => r.did === "read"), `no new ripple for the read while written alone is on (9944572: one to its folder) (${JSON.stringify(made.map(r => [r.key, r.did]))})`);
+  const rb = Fl.ripples.find(r => r.key === rowB);
+  await chip("write");
+  await chip("read");
+  const t3 = rb.outAt;
+  assert(rb.outAt != null && Math.abs(Fl.rippleLevel(rb, t3 + 125) - 0.5) < 0.05 && Fl.rippleLevel(rb, t3 + 250) === 0, `the write's ripple in flight fades out once only read is on (${rb.outAt}, ${Fl.rippleLevel(rb, t3 + 125)})`);
+  noErrors(w);
+  pass("4: a left-out program's cable fades out linear over 0.25 s keeping its exit and comes back over 0.15 s; only the kinds on start ripples (no ripple to a read's folder under written); a ripple in flight of a kind turned off fades out over 0.25 s");
+}
+
+// ---- 5. Flashes ---------------------------------------------------------------------------------------------------------
+if (on(5)) {
+  const { w, m } = await open(), chip = k => w.click(`top-kind:${k}`), flash = k => w.byId(`flash:top-kind:${k}`);
+  await chip("write");
+  const T2 = H().clock + 50, p2 = scene(T2, 2);
+  p2.files.push(entry("src/n1.rs", [[IDS.kiro, "read", 1, T2 - 5]]), entry("src/n2.rs", [[IDS.kiro, "write", 1, T2 - 5]]), entry("src/n3.rs", [[IDS.kiro, "write", 1, T2 - 4]]));
+  w.core.push(p2);
+  let seen = false;
+  for (let i = 0; i < 40 && !seen; i++) { await w.frame(2); seen = m.chipFlash?.read === "lit" && m.chipFlash?.write === "lit"; }
+  assert(seen, `(both counts rose: ${JSON.stringify(m.chipFlash)})`);
+  assert.equal(opv(flash("read"), "opacity"), C.FLASH_FAINT, `the read chip (off) flashes faint: ${opv(flash("read"), "opacity")} (9944572: 1, brighter than a lit chip)`);
+  assert.equal(opv(flash("write"), "opacity"), 1, "the write chip (on) flashes whole");
+  // (Faint stays under lit: the flash's fill at its peak under a lit chip's 20%.)
+  assert(C.FLASH_FAINT * C.FLASH_FILL * 0.9 + 0.1 < 0.2, "a faint flash's fill stays under a lit chip's");
+  noErrors(w);
+  pass("5: a chip that's off flashes at a quarter when its count rises (never as bright as a lit chip); a chip that's on flashes whole");
+}
+
+console.log(`show5: ${passed} passed`);

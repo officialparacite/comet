@@ -31,6 +31,8 @@ import { keep } from "./build.js";
 import { tries } from "./comets.js";
 import { procColor } from "./hues.js";
 import { U, RED, textW, num } from "./look.js";
+// ((SHOW-M5) The chips' lens: the tree's entries as it sees them, and the processes a row in the tree owes to them.)
+import { lensEntry, lensTouchers } from "./lens.js";
 // ((MD) The own files tree mode leaves out: none (round 2).)
 const NO_OWN = new Set();
 
@@ -185,6 +187,10 @@ export function treeLayout(pic, o = {}) {
   // left out (the visible set folds none in tree mode, treevis.js).)
   const ownOut = NO_OWN;
   const lit = V?.lit instanceof Set ? V.lit : null, held = V?.held instanceof Set ? V.held : new Set(), whole = Boolean(V?.gray);
+  // ((SHOW-M5) The chips' lens (treevis.js hands it with the set): each entry the tree takes is its lens entry (lens.js), so
+  // a row's life and kinds are its touches of the kinds on; BRIGHT: the processes with a touch of a kind on behind a live
+  // row of this layout (the process Inspector lights only them, and only they keep a cable: the list matches the tree).)
+  const LENS = V?.lens ?? null, bright = LENS ? new Set() : null;
   const lastOf = e => Number.isFinite(e?.last) ? e.last : typeof e?.gone === "number" ? e.gone : null;
   // (Which of two entries lights a folder: the newer touch, the first path by name between two touched at once.)
   const tOf = x => x.t ?? 0, beats = (x, b) => tOf(x) > tOf(b) || (tOf(x) === tOf(b) && x.e.path < b.e.path);
@@ -416,15 +422,19 @@ export function treeLayout(pic, o = {}) {
     // space (V.gray) every file and folder of the first space; own files left out, a search's unlit ones too (but whole).
     const items = [], F = PL.F;
     const inFirst = a => F !== null && under(a, F);
-    const take = (e, mine) => {
-      if (!e || typeof e.path !== "string" || !e.path) return;
-      const sens = isSens(e);
-      const folder = Boolean(e.folder && !e.folded);
+    const take = (e0, mine) => {
+      if (!e0 || typeof e0.path !== "string" || !e0.path) return;
+      const sens = isSens(e0);
+      const folder = Boolean(e0.folder && !e0.folded);
       if (folder && !(whole && mine)) return;
-      if (!sens && ownOut.size > 0 && ownOut.has(e.path)) return;
-      const t = lastOf(e), left = t === null || folder ? 0 : Math.min(life, life - (now - t));
-      const live = left > 0, unlit = lit ? !lit.has(e.path) : false;
+      if (!sens && ownOut.size > 0 && ownOut.has(e0.path)) return;
+      const unlit = lit ? !lit.has(e0.path) : false;
       if (unlit && !whole) return;
+      // ((SHOW-M5) Through the lens: its touches of the kinds on (none: the whole space's untouched row).)
+      const le = LENS && !folder ? lensEntry(e0, LENS) : e0, e = le ?? e0;
+      const t = LENS && (le === null || unlit) ? null : lastOf(e), left = t === null || folder ? 0 : Math.min(life, life - (now - t));
+      const live = left > 0;
+      if (bright !== null && live && !unlit) lensTouchers(e, now - life, bright, e0);
       const isHeld = !live && held.size > 0 && held.has(e.path);
       if (!live && !isHeld && !(whole && mine)) return;
       let a = ABS.get(e.path);
@@ -971,6 +981,9 @@ export function treeLayout(pic, o = {}) {
     lid: ++LAYOUT_N, rowLog: rlog === null ? null : { from: B.lid, paths: rlog, map: rowOf },
     // (H2's 🧹: the tree's gray rows forgotten; the next layout shows none.)
     clearKept: () => { mem.clear(); },
+    // ((SHOW-M5) The chips' lens this layout saw its entries through (null: everything shows), and the processes bright under
+    // it (null without one).)
+    lens: LENS, bright,
   };
   // ((SPEED-3) The layout the index made last: the next one patches rowOf only from it. The kept lists no row used this
   // time let go (a folder no longer folded: made afresh if it folds again).)

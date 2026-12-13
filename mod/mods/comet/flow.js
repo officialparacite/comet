@@ -39,6 +39,8 @@ import { keep } from "./build.js";
 import { KEEP_MS, RED, HUES } from "./look.js";
 import { headR, folded, REST_MS } from "./comets.js";
 import { procColor } from "./hues.js";
+// ((SHOW-M5) The chips as toggles: what the lens leaves out fades as the video's, linear, 0.25 s out and 0.15 s back.)
+import { LENS_OUT_MS, LENS_IN_MS } from "./lens.js";
 
 // The prism's exits top to bottom by hue (look.js HUES names). White is the beams' (no process has it); a hue not in
 // the list (an outsider's gray, a missing hue) goes after them.
@@ -130,6 +132,9 @@ export function lastTouch(pr) {
 }
 // Process PR's touches new since the picture at AFTER (ms, or null: none known): its `places` when the picture has them,
 // else its trail's steps after AFTER.
+// ((SHOW-M5) Whether lens LENS (lens.js; null: everything) shows a touch of kind DID at PATH: its kind on, or an alert's
+// file while ⚠ is on.)
+export const lensShows = (lens, did, path) => !lens || (typeof did === "string" && lens.kinds.has(did)) || (lens.alert && typeof path === "string" && lens.alerts.has(path));
 export function newTouches(pr, after) {
   if (Array.isArray(pr?.places)) return pr.places.filter(p => Array.isArray(p) && typeof p[0] === "string" && Number.isFinite(p[2])).map(p => ({ path: p[0], did: p[1] ?? null, t: p[2] }));
   if (after == null || !Array.isArray(pr?.trail)) return [];
@@ -228,7 +233,18 @@ export class Flow {
     const sens = new Set([...(pic.alerts ?? []).map(a => a?.path), ...(pic.files ?? []).filter(f => f?.sensitive).map(f => f.path)].filter(p => typeof p === "string"));
     const alarmed = new Set((pic.alerts ?? []).map(a => a?.proc).filter(x => typeof x === "string"));
     const cap = Number.isFinite(o.cap) && o.cap >= 0 ? Math.floor(o.cap) : Infinity, keepIds = o.keep instanceof Set ? o.keep : new Set();
-    this.ctx = { procs, up, gen, order: new Map(procs.map((p, i) => [p.id, i])), alarmed, sens, listed: new Set((pic.procs ?? []).map(p => p?.id)), cap, keepIds };
+    // ((SHOW-M5) The chips' lens (tree.js L.lens, L.bright): the cables of the processes it leaves out fade to nothing and
+    // keep their places (the video's: every cable's exit is worked out, the left-out ones drawn at 0), the ripples and
+    // sparks of a kind turned off fade out, and only the touches it shows start new ones.)
+    const lens = L.lens ?? null, bright = lens && L.bright instanceof Set ? L.bright : null;
+    if ((lens?.key ?? null) !== (this.lens?.key ?? null) || (lens && lens.alerts !== this.lens?.alerts)) {
+      for (const r of [...this.ripples, ...this.sparks]) {
+        const on = lensShows(lens, r.did, r.path);
+        if (!on && r.outAt == null) { r.outAt = now; this.changed = true; } else if (on && r.outAt != null) { r.outAt = null; this.changed = true; }
+      }
+    }
+    this.lens = lens;
+    this.ctx = { procs, up, gen, order: new Map(procs.map((p, i) => [p.id, i])), alarmed, sens, listed: new Set((pic.procs ?? []).map(p => p?.id)), cap, keepIds, bright: lens ? bright ?? new Set() : null };
     // (The rows new in this layout: not shown yet, so a ripple's way may make them wait.)
     const rows = Array.isArray(L.rows) ? L.rows : [], fresh = new Set();
     for (const r of rows) if (!this.known.has(r.key)) fresh.add(r.key);
@@ -252,11 +268,12 @@ export class Flow {
       for (const pr of procs) for (const t of newTouches(pr, after)) {
         if (now - t.t > REST_MS) continue;
         if (libs !== null && libs.has(t.path)) continue;
+        if (lens && !lensShows(lens, t.did, t.path)) continue;
         const row = rowFor(L, t.path);
         if (row && !(last.get(row.key)?.t > t.t)) last.set(row.key, { ...t, pr, row });
       }
       const list = [...last.values()].sort((a, b) => a.t - b.t), t0 = list.length ? list[0].t : 0;
-      for (const t of list) this.ripple(t.row, t.pr, t.did, now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), fresh, sens.has(t.path) || Boolean(t.row.sens));
+      for (const t of list) this.ripple(t.row, t.pr, t.did, now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), fresh, sens.has(t.path) || Boolean(t.row.sens), t.path);
       // (A new row with no ripple of its own shows with its parent, never before it.)
       if (this.waiting.size) for (const r of rows) {
         if (!fresh.has(r.key) || r.parent == null) continue;
@@ -271,16 +288,16 @@ export class Flow {
   // Row ROW's ripple by process PR (DID: what it did) from START: its way from the root (chainOf), the rows on it not shown
   // yet (FRESH, or waiting already) waiting until it reaches their parents; one a row (the newest); none past the caps
   // (RIPPLES_PER of one process, RIPPLES_MAX in all, at once): the row then lights at once. Whether it got one.
-  ripple(row, pr, did, start, fresh, sens = false) {
+  ripple(row, pr, did, start, fresh, sens = false, path = null) {
     const chain = chainOf(this.L, row);
     if (!chain || chain.length < 2) return false;
     const was = this.ripples.filter(r => r.key !== row.key), end = r => r.start + RIPPLE_MS + TRACE_MS;
     const at = was.filter(r => r.start < start + RIPPLE_MS && end(r) > start);
     if (at.length >= RIPPLES_MAX || at.filter(r => r.by === pr.id).length >= RIPPLES_PER) return false;
     const n = chain.length - 1, color = sens ? RED : procColor(pr);
-    const r = { key: row.key, chain, n, by: pr.id, color, did: did ?? null, start, busy: Boolean(row.busy) };
+    const r = { key: row.key, chain, n, by: pr.id, color, did: did ?? null, start, busy: Boolean(row.busy), path, outAt: null };
     this.ripples = [...was, r];
-    this.sparks = [...this.sparks.filter(s => s.key !== row.key), { key: row.key, by: pr.id, color, start: start + RIPPLE_MS }];
+    this.sparks = [...this.sparks.filter(s => s.key !== row.key), { key: row.key, by: pr.id, color, start: start + RIPPLE_MS, did: did ?? null, path, outAt: null }];
     for (let i = 1; i <= n; i++) {
       const k = chain[i];
       if (!fresh?.has(k) && !this.waiting.has(k)) continue;
@@ -311,7 +328,10 @@ export class Flow {
         if (!pr.running && !(pr.ended != null && now - pr.ended < KEEP_MS)) continue;
         if (this.went.has(pr.id)) continue;
       }
-      if (!c) { c = { id: pr.id, born: now, g: 0, grown: false, ends: null, cut: null }; this.byId.set(c.id, c); }
+      // ((SHOW-M5) Its lens level's target: 1, or 0 while the chips leave its process out (C.bright); a new cable starts at it.)
+      const kTo = C.bright === null || C.bright === undefined || C.bright.has(pr.id) ? 1 : 0;
+      if (!c) { c = { id: pr.id, born: now, g: 0, grown: false, ends: null, cut: null, kFrom: kTo, kAt: now, kTo }; this.byId.set(c.id, c); }
+      else if (c.kTo !== kTo) { c.kFrom = this.lensAt(c, now); c.kAt = now; c.kTo = kTo; this.changed = true; }
       Object.assign(c, { pr, color: procColor(pr), running: Boolean(pr.running), at: last ? last.t : c.at, gen: C.gen.get(pr.id) ?? 1, up: C.up.get(pr.id) ?? null });
       c.ends = pr.running && !rests ? null : c.ends ?? Math.max(now, c.born + GROW_MS);
       live.add(c.id);
@@ -468,17 +488,28 @@ export class Flow {
   // (FXJ's travel is gone: nothing's due without frames.)
   due() { return null; }
   // Whether the joined stretch's beads move at NOW: a running cable touching within REST_MS.
-  flows(now = this.now) { return this.cables.some(c => c.running && c.grown && now - c.at <= REST_MS); }
+  flows(now = this.now) { return this.cables.some(c => c.running && c.grown && now - c.at <= REST_MS && (c.kTo ?? 1) > 0); }
   /** Whether a frame is needed at NOW: a cable growing, a head gliding, a ripple or a spark to come or going on, a row
    * waiting to show, beads on the joined stretch, ((F2c) a cable whose process ended, to fade out and go). */
   moving(now = this.now) {
     for (const c of this.cables) if (c.exit && (!c.grown || !c.head?.landed)) return true;
     if (this.ripples.length || this.sparks.length || this.waiting.size) return true;
     if (this.cables.some(c => c.ends != null)) return true;
+    // ((SHOW-M5) A cable's lens fade going on.)
+    if (this.cables.some(c => this.lensAt(c, now) !== (c.kTo ?? 1))) return true;
     return this.flows(now);
   }
-  /** (F2c) Cable C's level at NOW: 1, or once its process ended and its fade began (c.ends), down to 0 over GONE_MS. */
-  level(c, now = this.now) { return c?.ends == null || now <= c.ends ? 1 : Math.max(0, 1 - smooth((now - c.ends) / GONE_MS)); }
+  /** (F2c) Cable C's level at NOW: 1, or once its process ended and its fade began (c.ends), down to 0 over GONE_MS.
+   * ((SHOW-M5) Times its lens level, lensAt.) */
+  level(c, now = this.now) { return (c?.ends == null || now <= c.ends ? 1 : Math.max(0, 1 - smooth((now - c.ends) / GONE_MS))) * this.lensAt(c, now); }
+  /** ((SHOW-M5) Cable C's lens level at NOW: from where it was when its target last changed toward it, linear, LENS_OUT_MS
+   * from 1 to 0 and LENS_IN_MS back.) */
+  lensAt(c, now = this.now) {
+    const to = c?.kTo ?? 1, from = c?.kFrom ?? to, t = Math.max(0, now - (c?.kAt ?? now));
+    return to >= from ? Math.min(to, from + t / LENS_IN_MS) : Math.max(to, from - t / LENS_OUT_MS);
+  }
+  /** ((SHOW-M5) Ripple or spark R's lens level at NOW: 1, or fading out over LENS_OUT_MS since its kind was turned off.) */
+  rippleLevel(r, now = this.now) { return r?.outAt == null ? 1 : Math.max(0, 1 - (now - r.outAt) / LENS_OUT_MS); }
   // ((F2c) Process ID's cable and head's level at NOW (1 with no cable); whether cable C's fade has run at NOW.)
   levelOf(id, now = this.now) { const c = this.byId.get(id); return c ? this.level(c, now) : 1; }
   over(c, now = this.now) { return c?.ends != null && now >= c.ends + GONE_MS; }

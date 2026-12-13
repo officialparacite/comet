@@ -21,6 +21,8 @@ import { procsHead, runningOf } from "./chrome.js";
 const NAME_U = 13 * U;
 import { VIOLET } from "./look.js";
 import { POINT_FADE } from "./point.js";
+// ((SHOW-M5) The chips' dimming of the process rows they leave out.)
+import { lensFade } from "./lens.js";
 // ((P3) A process row's file cut in the middle, as the tree's names.)
 import { cutMiddle } from "./screen.js";
 import { familyOf, DIM_HEAD, DIM_NAME, PILL_X, HEAD_R, lineW } from "./comets.js";
@@ -780,7 +782,7 @@ export function filterEls(F, act, pane, narrow = false, W = 1600, room = Infinit
       .when(words !== null, el => el.child(div().flex_none().text_size(pane ? 11 * U : 12 * U).font_weight(700).whitespace_nowrap()
         .text_color(n === 0 ? alpha(DIM, 0.5) : picked ? FG : on ? MUTED : DIM).child(words)))
       .on_hover(hover(id, "kind", { what: k })).on_mouse_down("left", press)
-      .on_click((e, cx) => act.chip(k, Boolean(e?.modifiers?.platform || e?.modifiers?.control), cx)), cw, id]);
+      .on_click((_e, cx) => act.chip(k, cx)), cw, id]);
   }
   out.push([h_flex().id("top-whole").flex_none().h(bh).w(side).rounded(r).items_center().justify_center().cursor_pointer()
     .bg(F.whole ? alpha(FG, 0.12) : CLEAR).border(1).border_color(F.whole ? alpha(FG, 0.55) : FRAME_STROKE).hover(st => st.border_color(MUTED))
@@ -791,20 +793,22 @@ export function filterEls(F, act, pane, narrow = false, W = 1600, room = Infinit
 // The kind chips' menu, under the chips: a row a kind (its icon, its word, a tick while it shows), lit only under the
 // pointer ((CUR) no first row lit: there's no keyboard). M: { kinds (null: all), top, right: where the chips end, from the
 // window's right edge }.
-export const KIND_MENU_WORDS = { read: "read", write: "written", new: "new", gone: "deleted" };
+export const KIND_MENU_WORDS = { read: "read", write: "written", new: "new", gone: "deleted", alert: "alerts" };
 // ((P1b) M.tree: at the videos' px as the "…" menu (topbar.js moreMenuEl): its 28 px rows, 13 px icons and words, 10 px
 // in and 8 apart, every other size the one written here (no 1.25x).)
+// ((SHOW-M5) The chips as toggles: a row for each of the five, ⚠ last, its tick while it's turned on (none ticked: none on,
+// everything shows); a click turns it on or off, as its chip's.)
 export function kindMenu(M, act) {
   const u = M.tree ? 1 : U;
-  const rows = FILTER_KINDS.map(k => {
-    const on = !M.kinds || M.kinds.includes(k), id = `kind-menu:${k}`;
+  const rows = [...FILTER_KINDS, "alert"].map(k => {
+    const on = Boolean(M.kinds?.includes(k)), id = `kind-menu:${k}`;
     return h_flex().id(id).h(M.tree ? MENU_ROW_H : 28 * U).px(10 * u).gap(M.tree ? 8 : 10 * U).items_center().rounded(6 * u).cursor_pointer()
       .bg(CLEAR).hover(st => st.bg(RAISED))
-      .child(svg(KIND_ICON[k]).flex_none().size(M.tree ? 13 : 14 * U).text_color(on ? FG : DIM))
-      .child(div().flex_1().text_size(M.tree ? MENU_TEXT : 13 * U).text_color(on ? FG : MUTED).child(KIND_MENU_WORDS[k]))
+      .child(svg(k === "alert" ? ICON.alert : KIND_ICON[k]).flex_none().size(M.tree ? 13 : 14 * U).text_color(on || !M.kinds ? FG : DIM))
+      .child(div().flex_1().text_size(M.tree ? MENU_TEXT : 13 * U).text_color(on || !M.kinds ? FG : MUTED).child(KIND_MENU_WORDS[k]))
       .child(on ? svg(ICON.check).flex_none().size(12 * u).text_color(MUTED) : div().flex_none().size(12 * u))
       .on_hover((h, cx) => act.hover({ id, kind: "kindRow", what: k }, 1, h, cx)).on_mouse_down("left", (_e, cx) => act.press(cx))
-      .on_click((e, cx) => act.chip(k, Boolean(e?.modifiers?.platform || e?.modifiers?.control), cx));
+      .on_click((_e, cx) => act.chip(k, cx));
   });
   return v_flex().id("kind-menu").absolute().top(M.top).right(Math.max(0, M.right)).w(170 * u).p(4 * u).gap(2 * u).rounded(8 * u)
     .bg(see(HEADER_BG, M.see)).border(1).border_color(FRAME_STROKE).children(rows);
@@ -991,7 +995,10 @@ function cometRow(p, act, inner, right = false, o = {}) {
   // ((FIXF-2, item 86) Tree mode: the video's columns (procCols video): the name, the time dim in its own column, the file.)
   if (o.tree) {
     const file = div().flex_none().w(PROC_FILE_W).whitespace_nowrap().overflow_hidden().text_size(INSP_SMALL).text_color(live ? MUTED : DIM).child(C.file);
-    return h_flex().id(id).h(LIST_ROW).flex_none().w_full().items_center().gap(8 * U).rounded(6 * U).pl(6 * U + C.indent).pr(6 * U).hover(st => st.bg(RAISED))
+    // ((SHOW-M5) The chips' dimming (lens.js lensLevel, given as O.lensDim): the row inside a layer of its own that fades
+    // natively, linear, drawn always with its transition so a click's change eases.)
+    const kl = typeof o.lensDim === "function" ? o.lensDim(String(p.id)) : null;
+    const row = h_flex().id(id).h(LIST_ROW).flex_none().w_full().items_center().gap(8 * U).rounded(6 * U).pl(6 * U + C.indent).pr(6 * U).hover(st => st.bg(RAISED))
       .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((e, cx) => act.pick(it, cx, e))
       .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(INSP_NAME).text_color(p.dim ? DIM : p.color ? (p.running ? p.color : mix(MUTED, p.color, 0.5)) : p.running ? FG : MUTED).child(C.name)
         // ((SHOW-M, show-contract.md §4.7) Another account's process: its account after the name, muted.)
@@ -1001,6 +1008,7 @@ function cometRow(p, act, inner, right = false, o = {}) {
       .child(p.file && p.path ? file.id(`insp-procfile:${p.id}`).on_hover((on, cx) => act.hover({ id: `insp-procfile:${p.id}`, kind: "place", path: p.path, pid: p.id }, 3, on, cx)) : file)
       .when(Boolean(stop), el => el.child(macStopX(p.id, stop.terminal, act)))
       .when(typeof o.fade === "function", el => el.opacity(Math.max(0, Math.min(1, o.fade("proc", String(p.id))))).transition("opacity", POINT_FADE));
+    return kl === null ? row : div().id(`insp-kind:${p.id}`).h(LIST_ROW).flex_none().w_full().opacity(kl).transition("opacity", lensFade(kl)).child(row);
   }
   return h_flex().id(id).h(LIST_ROW).flex_none().w_full().items_center().gap(8 * U).rounded(6 * U).pl(6 * U + C.indent).pr(6 * U).hover(st => st.bg(RAISED))
     .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down("left", (_e, cx) => act.press(cx)).on_click((e, cx) => act.pick(it, cx, e))
