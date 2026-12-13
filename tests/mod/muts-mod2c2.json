@@ -14,7 +14,19 @@
  [
   "MOD2C2-2 (REV-MOD-2C1 1) cutSeen lets the picture handed last go with the drop (nothing to take the new touches against)",
   "changes.js",
-  "    this.last = last;\n    return true;",
-  "    return true;"
+  "    this.last = last;\n    this.busy = false;",
+  "    this.busy = false;"
+ ],
+ [
+  "MOD2C2-3 (REV-MOD-2C1 2) cutSeen clears the mark before the drop (a cut in it: the Book goes on, placed on half-changed slots)",
+  "changes.js",
+  "    this.drop(\"cut off while it placed or handed a picture\");\n    this.last = last;\n    this.busy = false;",
+  "    this.busy = false;\n    this.drop(\"cut off while it placed or handed a picture\");\n    this.last = last;"
+ ],
+ [
+  "MOD2C2-4 (REV-MOD-2C1 2) leave lets go of its table before it takes its user off the count (cut there: the table stays to the build's end)",
+  "changes.js",
+  "    const gone = T.users > 0 && --T.users === 0;\n    this.shared = null;",
+  "    this.shared = null;\n    const gone = T.users > 0 && --T.users === 0;"
  ]
 ]

@@ -1431,6 +1431,46 @@ if (on(16)) {
         assert(by4.get("p2")?.real === T0 - 3500 && by4.get("p2").last === T0 + 500 && by4.get("p3")?.real === T0 - 4000 && by4.get("p3").last === T0 + 1500, `and a late row keeps its arrival (p2), a touch only the cut picture brought comes late as it's first handed (p3): ${say}`);
       } finally { Date.now = was; }
     }
+    // ((MOD-2C2, REV-MOD-2C1 finding 2) b4's second variant: a cut in the drop itself, as the Book leaves its series table
+    // (at shareLeave's start, its first read the table's count). The Book stays marked, so the next whole picture lets it go
+    // again: placed afresh, its digest right, the changes after it taken; and the table counts the Book once (f238fa4: the
+    // mark cleared before the drop, so the next picture was placed on the slots the first cut half changed and the changes
+    // after it failed the digest; and the cut leave's user stayed on the table's count, the table to the build's end).)
+    {
+      const was = Date.now, T0 = 1796731900000, share0 = CH.SHARE_ON.on;
+      let clk = T0;
+      Date.now = () => clk;
+      CH.SHARE_ON.on = true;
+      try {
+        const sp = "sp16b4c", key = `${sp}\u00001\u0000[]`, tab = () => CH.sharesNow().find(x => x[0] === key) ?? null;
+        const B3 = new CH.Book(null, () => 10000, sp), g = (path, v) => e(path, v, T0 - 60000);
+        const pic = (seq, files) => ({ kind: "picture", seq, run: 1, at: clk, behind_ms: 0, files, outside: [], procs: [], alerts: [] });
+        B3.whole(pic(1, [g("a1", 1), g("a2", 1)]), "[]");
+        B3.whole(pic(2, [g("a1", 2), g("a2", 1)]), "[]");
+        // (The loop works the held digest out between two asks: warm.)
+        B3.warm(1e9);
+        assert(B3.holds && B3.F.dig !== null && tab()?.[1] === 1, `(seq 2 held, its digest worked out, its series table joined once: ${JSON.stringify(tab())})`);
+        const hit1 = spin.hit;
+        cutIn(() => B3.whole(pic(3, [g("a1", 3), g("a2", 1), trapped(g("a3", 3))]), "[]"));
+        assert(spin.hit > hit1 && B3.busy, "(seq 3's placing cut off, a1 already changed)");
+        const T = B3.shared;
+        let u = T.users;
+        Object.defineProperty(T, "users", { configurable: true, enumerable: true, get() { if (spin.on) { spin.hit++; for (;;) { /* the job runs past its budget */ } } return u; }, set(v) { u = v; } });
+        const hit2 = spin.hit;
+        cutIn(() => B3.whole(pic(4, [g("a1", 3), g("a2", 1), g("a3", 3)]), "[]"));
+        Object.defineProperty(T, "users", { configurable: true, enumerable: true, writable: true, value: u });
+        assert(spin.hit > hit2, "(seq 4's drop cut off as it left the series table)");
+        const files5 = [g("a1", 3), g("a2", 1), g("a3", 3), g("a4", 5)];
+        B3.whole(pic(5, files5), "[]");
+        const set6 = [g("a2", 6)], all6 = [files5[0], set6[0], files5[2], files5[3]];
+        const ch6 = { kind: "changes", seq: 6, after: 5, run: 1, at: clk, behind_ms: 0, files: { set: set6, gone: [] }, outside: { set: [], gone: [] }, procs: { set: [], gone: [] }, files_n: 4, outside_n: 0, procs_n: 0, digest: CH.hex8(all6.reduce((d, x) => d ^ CH.partOf("f", x), 0)), alerts: [] };
+        const p6 = B3.apply(ch6, "[]");
+        assert(p6 !== null && Number(p6.seq) === 6, `a cut in the Book's drop leaves it marked: the next whole picture is placed afresh and the changes after it are taken (${p6 === null ? `refused: ${B3.why}` : "taken"}; f238fa4: the mark cleared first, the next picture placed on the slots the first cut half changed, the changes refused on the digest)`);
+        assert(tab()?.[1] === 1, `and the series table counts the Book once (${JSON.stringify(tab())}; f238fa4: the cut leave's user kept on its count, the table to the build's end)`);
+        B3.drop("done");
+        assert.equal(tab(), null, "(the Book let go: its series table goes)");
+      } finally { Date.now = was; CH.SHARE_ON.on = share0; }
+    }
   }
   if (part("c")) {
     // (c) A loop that's only slow is never started again: a quiet space (each ask waits its 20 s), the window hidden a while

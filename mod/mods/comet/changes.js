@@ -115,9 +115,10 @@ export function shareJoin(key) {
 export function shareLeave(T) {
   if (!T || T.users <= 0) return;
   if (--T.users > 0) return;
-  if (SHARES.get(T.key) === T) SHARES.delete(T.key);
-  T.f.clear(); T.o.clear();
+  shareGone(T);
 }
+// (Series table T, with no user left, let go.)
+const shareGone = T => { if (SHARES.get(T.key) === T) SHARES.delete(T.key); T.f.clear(); T.o.clear(); };
 const forget = R => { for (const T of R.values()) { T.f.clear(); T.o.clear(); T.users = 0; } R.clear(); };
 /** (main.js takeOver) The build before's series tables let go (its module stays in the VM after a reload); this
  * build's on globalThis from now. */
@@ -455,13 +456,17 @@ export class Book {
     this.F.share(this.shared.f); this.O.share(this.shared.o);
   }
   /** ((CRASH4) Its series' table left (a view closed, another space, the Book let go). */
+  // ((MOD-2C2, REV-MOD-2C1 finding 2) Its user taken off the count before `shared` goes, with no call between (Herdr's
+  // cut lands at a call): cut at shareLeave's start, `shared` was null and the count still had it, so no later leave took
+  // it off and the table stayed to the build's end.)
   leave() {
-    if (this.shared === null) return;
     const T = this.shared;
-    this.shared = null;
+    if (T === null) return;
     if (this.F) this.F.T = null;
     if (this.O) this.O.T = null;
-    shareLeave(T);
+    const gone = T.users > 0 && --T.users === 0;
+    this.shared = null;
+    if (gone) shareGone(T);
   }
   clear(why) { this.end(); this.trust = false; if (why) this.why = why; }
   // ((SHOW-M2) An apply in slices (applyJob) let go before it ended: it answers null, and the held lists' digests are
@@ -476,13 +481,14 @@ export class Book {
   // there, and is let go (its next picture whole and placed afresh), never placed from half-changed slots (a stale digest:
   // three misfits and 60 s of whole pictures; a short `at` after pack: paths twice until the space changed).)
   // ((MOD-2C2, REV-MOD-2C1 finding 1) The picture handed last kept through the drop: the next whole picture's new touches
-  // are taken against it (wholeIn), so a row drawn on time doesn't come back as a late one.)
+  // are taken against it (wholeIn), so a row drawn on time doesn't come back as a late one.) ((Finding 2) The mark cleared
+  // once the drop is done: a cut in it (its end or leave) leaves the Book marked, seen and let go again at the next.)
   cutSeen() {
     if (!this.busy) return false;
     const last = this.last;
-    this.busy = false;
     this.drop("cut off while it placed or handed a picture");
     this.last = last;
+    this.busy = false;
     return true;
   }
   /** The held lists' digest worked out N more entries (main.js's loop, between two asks): whether it's whole (nothing to
