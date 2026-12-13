@@ -188,14 +188,14 @@
  [
   "S3-40 asks name the drawn picture while the Book's is staged (re-aimed MERGE-2M: CRASH4's afterOf)",
   "main.js",
-  "    if (!this.noChanges && B?.holds && B.seq !== null) return { seq: B.seq, run: runOf({ run: B.run }) };",
-  "    if (false && !this.noChanges && B?.holds && B.seq !== null) return { seq: B.seq, run: runOf({ run: B.run }) };"
+  "    if (!this.noChanges && B?.holds && B.seq !== null) return { seq: B.seq, run: this.noRun && this.run === null ? null : runOf({ run: B.run }) };",
+  "    if (false && !this.noChanges && B?.holds && B.seq !== null) return { seq: B.seq, run: this.noRun && this.run === null ? null : runOf({ run: B.run }) };"
  ],
  [
   "S3-41 an --unfold misfit counted (re-aimed MERGE-2M: CRASH4's misfit rule)",
   "main.js",
-  "        if (B.why !== UNFOLD_MISFIT && !/^changes (after|of run) /.test(String(B.why ?? \"\"))) this.changesMisfits",
-  "        if (!/^changes (after|of run) /.test(String(B.why ?? \"\"))) this.changesMisfits"
+  "        if (B.why !== UNFOLD_MISFIT && !(/^changes (after|of run) /.test(String(B.why ?? \"\")) && this.namedBook === false)) this.changesMisfits",
+  "        if (!(/^changes (after|of run) /.test(String(B.why ?? \"\")) && this.namedBook === false)) this.changesMisfits"
  ],
  [
   "S3-42 the gray filter skipped with gray rows",

@@ -588,9 +588,9 @@
   "secs: NaN };"
  ],
  [
-  "F5 next without its wait",
+  "F5 next without its wait (re-aimed MERGE-2M: CRASH5's blank)",
   "main.js",
-  "      args.push(\"--wait\", String(this.asap && this.seq !== null ? 0 : Date.now() < this.quickUntil ? QUICK_WAIT : WAIT));\n",
+  "      args.push(\"--wait\", String((this.asap && this.seq !== null) || blank ? 0 : Date.now() < this.quickUntil ? QUICK_WAIT : WAIT));\n",
   ""
  ],
  [

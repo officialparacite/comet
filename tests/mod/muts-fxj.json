@@ -6,9 +6,9 @@
   "// the space shown when it opened, or a mod pane next to a terminal (props"
  ],
  [
-  "FXJ31 the call at once waits",
+  "FXJ31 the call at once waits (re-aimed MERGE-2M: CRASH5's blank)",
   "main.js",
-  "String(this.asap && this.seq !== null ? 0 : Date.now()",
+  "String((this.asap && this.seq !== null) || blank ? 0 : Date.now()",
   "String(false ? 0 : Date.now()"
  ],
  [

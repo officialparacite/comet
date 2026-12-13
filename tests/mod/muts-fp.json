@@ -180,21 +180,21 @@
   "    d.wait = true;\n    d.later = false;\n    this.inspSized(cx, d.kind === \"move\");"
  ],
  [
-  "FP43 the run kept after --run is refused",
+  "FP43 the run kept after --run is refused (re-aimed MERGE-2M: CRASH5's noRun)",
   "main.js",
-  "args.includes(\"--run\")) { this.run = null; this.asap = true; continue; }",
-  "args.includes(\"--run\")) { this.asap = true; continue; }"
+  "args.includes(\"--run\")) { this.run = null; this.noRun = true; this.asap = true; continue; }",
+  "args.includes(\"--run\")) { this.noRun = true; this.asap = true; continue; }"
  ],
  [
-  "FP44 asked again without --run but not at once",
+  "FP44 asked again without --run but not at once (re-aimed MERGE-2M: CRASH5's noRun)",
   "main.js",
-  "args.includes(\"--run\")) { this.run = null; this.asap = true; continue; }",
-  "args.includes(\"--run\")) { this.run = null; continue; }"
+  "args.includes(\"--run\")) { this.run = null; this.noRun = true; this.asap = true; continue; }",
+  "args.includes(\"--run\")) { this.run = null; this.noRun = true; continue; }"
  ],
  [
-  "FP45 --run's refusal shown as a failure",
+  "FP45 --run's refusal shown as a failure (re-aimed MERGE-2M: CRASH5's noRun)",
   "main.js",
-  "      if (!a.ok && a.code === \"bad_args\" && args.includes(\"--run\")) { this.run = null; this.asap = true; continue; }\n",
+  "      if (!a.ok && a.code === \"bad_args\" && args.includes(\"--run\")) { this.run = null; this.noRun = true; this.asap = true; continue; }\n",
   ""
  ],
  [
