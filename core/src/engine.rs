@@ -516,6 +516,12 @@ impl Engine {
         let was: Show = self.settings.show;
         self.settings = s;
         let now = self.ticked.max(self.clock);
+        // History off clears every space's, on disk too (history.rs).
+        if self.settings.history_s == 0 {
+            if let Some(dir) = &self.hist_dir {
+                crate::history::clear_files(dir, None);
+            }
+        }
         for w in &mut self.watched {
             w.show = self.settings.show;
             w.trail_len = self.settings.trail;
@@ -1280,6 +1286,21 @@ impl Engine {
             if space.is_none_or(|s| s == w.space) {
                 w.hist.clear(now);
                 ids.push(w.hist.id.clone());
+            }
+        }
+        // What a serve before kept on disk for a space with no record now
+        // goes too (it would come back with its next record).
+        if let Some(dir) = self.hist_dir.clone() {
+            match space {
+                None => {
+                    crate::history::clear_files(&dir, None);
+                }
+                Some(s) if self.watched(s).is_none() => {
+                    let sp = &self.herdr.spaces[s];
+                    crate::history::clear_files(&dir, Some((&sp.id, &sp.key)));
+                    ids.push(sp.id.clone());
+                }
+                Some(_) => {}
             }
         }
         serde_json::json!({"comet": 1, "kind": "history", "ask": "clear", "spaces": ids, "at": crate::time::ms(now)})

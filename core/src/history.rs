@@ -999,6 +999,36 @@ pub fn sweep(dir: &Path, now: i64, keep_ns: i64, kept: &[PathBuf]) -> usize {
     gone
 }
 
+/// A clear on disk (the 🧹 of a space with no record now, History off,
+/// Close every comet): the segments a serve before left for space `id` at
+/// folder `key` (None: every space's) go, so what was cleared never comes
+/// back with the space's next record. How many went.
+pub fn clear_files(dir: &Path, only: Option<(&str, &str)>) -> usize {
+    let Ok(rd) = std::fs::read_dir(dir) else { return 0 };
+    let prefix = match only {
+        Some((id, key)) => format!("h-{:016x}-", space_hash(id, key)),
+        None => "h-".to_string(),
+    };
+    let mut gone = 0;
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        if !name.starts_with(&prefix) || !name.ends_with(".seg") {
+            continue;
+        }
+        let file = e.path();
+        // Another space's under the same name (two hashes alike) stays.
+        if let (Some((id, key)), Ok(h)) = (only, read_head(&file)) {
+            if h.space != id || h.key != key {
+                continue;
+            }
+        }
+        if std::fs::remove_file(&file).is_ok() {
+            gone += 1;
+        }
+    }
+    gone
+}
+
 // ------------------------------------------------------------------ asks
 
 /// How answers spell paths (as pictures do) and know a sensitive one.

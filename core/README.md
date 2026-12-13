@@ -47,6 +47,7 @@ git diff ../tests/fixtures/answers
 ```sh
 comet-core serve
 comet-core next --space ID [--after SEQ [--run RUN]] [--wait SECONDS] [--unfold PATH]... [--changes]
+comet-core next --space ID --focus CIRCLE [--focus CIRCLE]... [--kids] [--after SEQ [--run RUN]] [--wait SECONDS] [--changes]
 comet-core seen --space ID
 comet-core open [--space ID]
 comet-core close --space ID
@@ -55,7 +56,11 @@ comet-core track --space mac [--terminal T on|off]
 comet-core ls PATH [--space ID]
 comet-core settings [trail N | kind KIND on|off | trail-style lines|dots | box-life SECONDS|never
                     | places fixed|packed | rank busiest|recent | grid-motion on|off
-                    | start TICKS | feed TICKS | tick SECONDS|stopped | show KEY on|off]
+                    | start TICKS | feed TICKS | tick SECONDS|stopped | show KEY on|off
+                    | history SECONDS|off]
+comet-core history --space ID (--proc CIRCLE [--kids] | --file PATH) [--from MS] [--to MS]
+comet-core history --space ID --at MS [--life SECONDS]
+comet-core history [--space ID] --clear
 comet-core execs [--after N [--run RUN]] [--wait SECONDS]
 comet-core doctor [--quick]
 ```
@@ -326,6 +331,33 @@ open at once).
   (a picture and its line without `--changes`: 3.6 and 11.4 ms), 0.1 ms for every call after
   it at that seq.
   Without `--changes`, nothing changes: no `v`, a picture built for each call.
+- **History** (part ENG-HIST, Dec 13 2026; the contract is `HISTORY.md`): each record keeps every
+  touch it counts for the History length (`settings history SECONDS|off`: 10 to 1800 s, 300 at
+  first; off keeps only the last 10 s, for the live focus), 16 bytes a touch with each path and
+  run kept once (`src/history.rs`). Past 1,048,576 touches or 16 MiB a space (paths, runs and
+  maps counted), the oldest go to segment files in the state folder's `history/` (700; each file
+  600, made new, never through a link), at most 65,536 touches or 10 s each, read back by the asks
+  that need them and deleted once their newest touch is past the length; a file that can't be
+  written (a full disk) is dropped all the same and counted in every answer's `dropped` and its
+  range, and serve's log says so once a minute, without a path. On TERM, INT or HUP serve writes
+  what's in memory to segments too, and its next record of the same space id and folder takes
+  them back; segments no record takes go once they're past the length. A close, a folder change
+  or `unwatch` drops the record's History with it. The asks: **`history --space ID --proc CIRCLE
+  [--kids] [--from MS] [--to MS]`** (every file a program's runs touched, with the programs it
+  started: each file's kinds, counts, first and last, `gone`, and every run's row; a run's own
+  circle is among its name's), **`history --space ID --file PATH`** (every touch of a file:
+  [run, kind, ms]), **`history --space ID --at MS [--life SECONDS]`** (what was live then),
+  **`history [--space ID] --clear`** (the 🧹; no space: Close every comet), and **`next --space ID
+  --focus CIRCLE... [--kids] [--changes]`** (a picture of only those programs' files, every one,
+  polled as `next`, `--changes` in a series of its own). Its cost (cloud, release; the owner's
+  recordings with History 30 min): 0.06-0.14 µs an event more in the engine (6-10%), about 220
+  bytes a touch in memory with its paths at the scene's rates (369 touches a second on average,
+  684 in its busiest second: 30 minutes of that is about 664,000 touches, kept in memory); the
+  scene's Kiro family's whole life (3,798 files, 5,416 touches) answers 985 KB in 21 ms, its
+  busiest file's touches 53 KB in 0.4 ms, the focus on cargo with its kids 866 KB in 24 ms (the
+  whole picture 820 KB). A build-farm-like burst (1,200,000 touches on 600,000 paths in 60 s) costs
+  0.8 µs a touch, keeps 16 MiB in memory and the rest on disk, and its family's whole life
+  (600,000 files) is 79 MB, read in 3.8 s: the mod asks for a row's own program, or a range.
 - **`seen`**: the owner looked; the alert count starts again from now.
 - **`open --space ID`** opens the space's monitor until **`close --space ID`**, whether or not
   anything calls `next`: the space is watched (its folder looked for and listed at once), its
@@ -654,7 +686,8 @@ text (`null` for an empty file; a path ending in `/` is a folder).
 - `src/procs.rs` keeps the process tree and the families; `src/herdr.rs` reads Herdr's state.
 - `src/listing.rs` lists the project (following .gitignore, within its caps; a folded folder's
   entries read when the monitor unfolds it); `src/space.rs` keeps a watched space's record and its
-  rules; `src/picture.rs` builds the picture.
+  rules; `src/picture.rs` builds the picture; `src/history.rs` keeps each record's History (its
+  store, its segment files, the asks and the live focus's picture).
 - `src/engine.rs` takes the events one by one; `src/replay.rs` is the replay command;
   `src/track.rs` keeps the terminals Whole Mac tracks (`track.json`); `src/ls.rs` lists one
   level of a folder (`ls`).
@@ -668,4 +701,6 @@ text (`null` for an empty file; a path ending in `/` is a folder).
 - `tests/recordings.rs` runs everything on the Mac's recordings; `src/rules_tests.rs` checks the
   rules on small made-up streams (`src/whole_tests.rs` Whole Mac's); `tests/serve.rs` runs serve and
   the commands on a fake system (`tests/serve_track.rs` `track` and Whole Mac live;
-  `tests/whole_mac.rs` replays the scene as Whole Mac).
+  `tests/whole_mac.rs` replays the scene as Whole Mac; `tests/history.rs` History's asks, the
+  focus and a restart); `src/history_tests.rs` checks History on made-up streams (its two ignored
+  tests measure what it costs).

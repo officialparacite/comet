@@ -290,6 +290,75 @@ fn clears_drop_every_touch_up_to_now_and_history_off_answers_nothing() {
     assert_eq!(all["spaces"], json!(["sp1"]));
 }
 
+/// An engine whose space isn't watched yet, its History's files in `dir`,
+/// watched at `ms` (its record takes back what a serve before kept).
+fn restarted(dir: &std::path::Path, ms: i64) -> S {
+    let mut s = S::new();
+    s.e.close(0);
+    s.e.hist_dir = Some(dir.to_path_buf());
+    let mut l = crate::listing::Listing::empty();
+    for f in ["src/a.rs", "src/b.rs", "README.md"] {
+        l.ensure(f, false, true);
+    }
+    s.e.watch(0, l, ms * NS_PER_MS);
+    s
+}
+
+#[test]
+fn history_kept_on_disk_comes_back_with_the_space_and_a_clear_reaches_it() {
+    let d = TempDir::new("hist-restart");
+    let dir = d.path().join("history");
+    let mut a = S::new();
+    a.e.hist_dir = Some(dir.clone());
+    a.e.watched[0].hist.dir = Some(dir.clone());
+    let cc = family(&mut a, "cc");
+    for i in 0..5 {
+        a.open(1_000 + i * 1_000, &cc, &format!("/w/p/src/f{i}.rs"), i == 4);
+    }
+    let id = circle(&a.pic(6_000), "cc")["id"].as_str().unwrap().to_string();
+    // serve stopping: memory to disk, kept when the record goes.
+    a.e.history_persist();
+    drop(a);
+    assert_eq!(segs(&dir).len(), 1);
+    let mut b = restarted(&dir, 7_000);
+    let back = ask(&mut b, 8_000, &proc_ask(&id, false));
+    assert_eq!((back["touches"].as_u64(), back["runs"][0]["name"].as_str(), back["runs"][0]["run"].as_str()), (Some(5), Some("cc"), Some("11@11")), "{back}");
+    assert_eq!(entry(&back, "src/f4.rs")["did"], "write");
+    // Another space, or the same id at another folder: none of it.
+    let mut other = S::new();
+    other.e.close(0);
+    other.e.hist_dir = Some(dir.clone());
+    other.e.herdr.spaces[0].key = "/w/elsewhere".into();
+    other.e.watch(0, crate::listing::Listing::empty(), 7_000 * NS_PER_MS);
+    assert_eq!(ask(&mut other, 8_000, &proc_ask(&id, false))["touches"], 0);
+    drop(other);
+    assert_eq!(segs(&dir).len(), 1, "another folder's record leaves them");
+    // Kept again; a 🧹 of the space while it has no record reaches its files.
+    b.e.history_persist();
+    drop(b);
+    let mut c = S::new();
+    c.e.close(0);
+    c.e.hist_dir = Some(dir.clone());
+    let cleared = c.e.history_clear(Some(0), 9_000 * NS_PER_MS);
+    assert_eq!(cleared["spaces"], json!(["sp1"]));
+    assert!(segs(&dir).is_empty(), "what was cleared never comes back");
+    drop(c);
+    // History off reaches every space's files too.
+    let mut e = restarted(&dir, 10_000);
+    let cc = family(&mut e, "cc");
+    e.open(10_500, &cc, "/w/p/src/x.rs", false);
+    e.e.history_persist();
+    drop(e);
+    assert_eq!(segs(&dir).len(), 1);
+    let mut f = S::new();
+    f.e.close(0);
+    f.e.hist_dir = Some(dir.clone());
+    let mut settings = f.e.settings.clone();
+    settings.history_s = 0;
+    f.e.set_settings(settings);
+    assert!(segs(&dir).is_empty());
+}
+
 // ---------------------------------------------------------------- §3 the asks
 
 #[test]
