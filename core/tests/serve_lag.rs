@@ -627,6 +627,10 @@ fn pct(v: &mut [i64], q: f64) -> i64 {
     v[((v.len() - 1) as f64 * q).round() as usize]
 }
 
+/// A status read: when (ms), its behind_ms, the events serve had taken,
+/// and the events the merger held.
+type StatusRead = (i64, i64, u64, u64);
+
 /// What a run under a load measured.
 struct Measured {
     /// Each probe write's lag (ms; None: never shown).
@@ -649,9 +653,8 @@ struct Measured {
     /// The second caller's answers (Opts::extra): when (ms), behind_ms, backlog.
     extra: Vec<(i64, i64, i64)>,
     /// status read every 100 ms (Opts::status_ms) while the stream ran and
-    /// serve caught up (Opts::statuses): when (ms), behind_ms, the events it
-    /// had taken, and the events the merger held.
-    statuses: Vec<(i64, i64, u64, u64)>,
+    /// serve caught up (Opts::statuses).
+    statuses: Vec<StatusRead>,
     /// When the whole-picture caller (Opts::bg) was answered (ms).
     bg: Vec<i64>,
     /// Once caught up: a whole picture asked with --changes (bytes), and the
@@ -752,7 +755,7 @@ fn measure_with(name: &str, load: Load, vars: &[(&str, &str)], settle: Duration,
             }
         })
     });
-    let statuses: Arc<Mutex<Vec<(i64, i64, u64, u64)>>> = Arc::default();
+    let statuses: Arc<Mutex<Vec<StatusRead>>> = Arc::default();
     let status_every = Duration::from_millis(if opts.status_ms > 0 { opts.status_ms } else { 100 });
     let status_t = opts.statuses.then(|| {
         let (sock, stop, statuses) = (sock.clone(), stop.clone(), statuses.clone());
@@ -1223,9 +1226,9 @@ fn a_sparse_stream_reads_no_lag() {
     let opts = Opts { extra: Some(Duration::from_millis(10)), statuses: true, status_ms: 10, ..Opts::default() };
     let m = measure_with("lag-sparse", load, &[], Duration::from_millis(500), opts);
     assert!(m.extra.len() >= 200, "{} answers to the second caller", m.extra.len());
-    let held: Vec<&(i64, i64, u64, u64)> = m.statuses.iter().filter(|s| s.3 > 0).collect();
+    let held: Vec<&StatusRead> = m.statuses.iter().filter(|s| s.3 > 0).collect();
     assert!(held.len() >= 3, "fewer than 3 status reads while the merger held a write: {}", m.statuses.len());
-    let high: Vec<&&(i64, i64, u64, u64)> = held.iter().filter(|s| s.1 >= 1_000).collect();
+    let high: Vec<&&StatusRead> = held.iter().filter(|s| s.1 >= 1_000).collect();
     assert!(high.is_empty(), "a second behind while the merger held a write in a sparse stream: {high:?}");
     let over: Vec<&(i64, i64, i64)> = m.extra.iter().filter(|x| x.1 >= 2_000).collect();
     assert!(over.is_empty(), "answers 2 s behind in a sparse stream: {over:?}");
