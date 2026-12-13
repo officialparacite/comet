@@ -172,6 +172,12 @@ pub enum Request {
         to: Option<i64>,
         #[serde(default, skip_serializing_if = "no")]
         clear: bool,
+        /// A page (part ENG-HIST3): its entries and rows at most, and the
+        /// cursor (`next`) it starts after.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        limit: Option<usize>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        after: Option<String>,
     },
 }
 

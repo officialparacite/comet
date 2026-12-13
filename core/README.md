@@ -57,9 +57,10 @@ comet-core ls PATH [--space ID]
 comet-core settings [trail N | kind KIND on|off | trail-style lines|dots | box-life SECONDS|never
                     | places fixed|packed | rank busiest|recent | grid-motion on|off
                     | start TICKS | feed TICKS | tick SECONDS|stopped | show KEY on|off
-                    | history SECONDS|off]
+                    | history SECONDS|off | history-disk MIB]
 comet-core history --space ID (--proc CIRCLE [--kids] | --file PATH) [--from MS] [--to MS]
-comet-core history --space ID --at MS [--life SECONDS]
+                   [--limit N] [--after NEXT]
+comet-core history --space ID --at MS [--life SECONDS] [--limit N] [--after NEXT]
 comet-core history [--space ID] --clear
 comet-core execs [--after N [--run RUN]] [--wait SECONDS]
 comet-core doctor [--quick]
@@ -341,15 +342,23 @@ open at once).
   written (a full disk) is dropped all the same and counted in every answer's `dropped` and its
   range, and serve's log says so once a minute, without a path. On TERM, INT or HUP serve writes
   what's in memory to segments too, and its next record of the same space id and folder takes
-  them back; segments no record takes go once they're past the length. A close, a folder change
-  or `unwatch` drops the record's History with it. The asks: **`history --space ID --proc CIRCLE
+  them back; segments no record takes go once they're past the length (at serve's start too).
+  A close, a folder change or `unwatch` drops the record's History with it, and the space's next
+  record counts what went (`dropped`) and is whole only from its start (`since`, in every
+  answer); a crash or a kill is counted from a marker written at most every 10 s (part
+  ENG-HIST3). History keeps at most `history_disk_mb` on disk, all spaces together (2 GiB; the
+  oldest files go first, counted). Command lines' secrets are masked as `***` before History
+  keeps them (HISTORY.md §1's table). Asks are answered on a thread of History's own, in pages
+  (`--limit`, `--after`; 20,000 entries and rows a page). The asks: **`history --space ID --proc CIRCLE
   [--kids] [--from MS] [--to MS]`** (every file a program's runs touched, with the programs it
   started: each file's kinds, counts, first and last, `gone`, and every run's row; a run's own
   circle is among its name's), **`history --space ID --file PATH`** (every touch of a file:
   [run, kind, ms]), **`history --space ID --at MS [--life SECONDS]`** (what was live then),
-  **`history [--space ID] --clear`** (the 🧹; no space: Close every comet), and **`next --space ID
-  --focus CIRCLE... [--kids] [--changes]`** (a picture of only those programs' files, every one,
-  polled as `next`, `--changes` in a series of its own). Its cost (cloud, release, load 4-5; the
+  **`history [--space ID] --clear`** (the 🧹; no space: Close every comet; with serve down it
+  clears the files itself), and **`next --space ID --focus CIRCLE... [--kids] [--changes]`** (a
+  picture of only those programs' files, a picture's 4,000 entries spent on them alone, folded
+  and counted as a picture is, polled as `next`, `--changes` in a series of its own; what's on
+  disk read once for the focus, memory walked each seq). Its cost (cloud, release, load 4-5; the
   owner's recordings with History 30 min; `HISTORY.md` §7): 0.03-0.16 µs an event more in the
   engine (6-12%), about 220 bytes a touch in memory with its paths at the scene's rates (369
   touches a second on average, 684 in its busiest second: 30 minutes of that is about 664,000

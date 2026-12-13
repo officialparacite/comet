@@ -160,6 +160,16 @@ enum Msg {
     Ask {
         req: Request,
         reply: Sender<String>,
+        /// Set when its caller gave up (left, or waited its limit out):
+        /// History's thread makes no answer for it.
+        gone: Arc<std::sync::atomic::AtomicBool>,
+    },
+    /// A focus's part from disk, made on History's thread.
+    FocusPart {
+        space: usize,
+        since: i64,
+        key: Vec<String>,
+        part: Box<crate::history::FocusPart>,
     },
     /// A question came on its own channel: the engine's thread looks.
     Wake,
@@ -394,6 +404,8 @@ struct Server {
     firsts_read: Instant,
     started: Instant,
     logged: HashMap<&'static str, Instant>,
+    /// History's own thread (`start_history`).
+    hist: Sender<HistWork>,
 }
 
 /// Errors go to stderr: what went wrong in plain words, never a path, and
@@ -489,7 +501,10 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
     };
     let mut engine = Engine::new(Config { settings, always, herdr: Herdr::default(), platform, home, tmp, uid: Some(paths::current_uid()) });
     // History's segment files (part ENG-HIST): in the state folder, 700.
+    // Those past the length go at once, whatever the last serve did (the
+    // review's finding 14: they waited for a serve to run long enough).
     engine.hist_dir = Some(paths.state.join("history"));
+    engine.history_sweep(now_ns());
     engine.run = Some(run_id());
     engine.live = true;
     engine.steady = Some(mono_ns);
@@ -504,6 +519,9 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
     // The socket's questions have a channel of their own, taken first, so
     // the pipes' batches filling the engine's channel never hold them back.
     let (asks, asked) = channel::<Msg>();
+    // History's asks and focus parts are made on a thread of their own.
+    let hist = start_history(asks.clone(), tx.clone());
+    engine.hist_async = true;
     accept(listener, asks, tx.clone(), conns.clone());
     // The monitors open when serve last ran.
     let (opened, unusable) = OpenSpaces::load(&paths.state);
@@ -589,6 +607,7 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         firsts_read: now,
         started: now,
         logged,
+        hist,
     };
     s.settings_stamp = stamp(&s.paths.settings());
     s.always_stamp = stamp(&s.paths.always());
@@ -788,18 +807,95 @@ fn answer(stream: UnixStream, asks: Sender<Msg>, wake: SyncSender<Msg>) {
                 };
                 let (rtx, rrx) = channel();
                 let late = || Error::new(Code::NoEngine, "comet's engine didn't answer in time").json().to_string();
-                if asks.send(Msg::Ask { req, reply: rtx }).is_err() {
+                let history = matches!(req, Request::History { .. });
+                let gone = Arc::new(std::sync::atomic::AtomicBool::new(false));
+                if asks.send(Msg::Ask { req, reply: rtx, gone: gone.clone() }).is_err() {
                     late()
                 } else {
                     // Wakes the engine's thread if it waits; a full channel
                     // means it's busy, and it looks at the questions first.
                     let _ = wake.try_send(Msg::Wake);
-                    rrx.recv_timeout(limit).unwrap_or_else(|_| late())
+                    let got = match history {
+                        true => wait_while_there(&stream, &rrx, limit),
+                        false => rrx.recv_timeout(limit).ok(),
+                    };
+                    // Given up on (or answered): History's thread lets it go.
+                    gone.store(true, std::sync::atomic::Ordering::Relaxed);
+                    match got {
+                        Some(a) => a,
+                        None => late(),
+                    }
                 }
             }
         },
     };
     write_answer(&stream, &text);
+}
+
+/// An answer from `rx` within `limit`, while the caller at `stream` is still
+/// there (it closed: none, and History's thread is told to let it go).
+fn wait_while_there(stream: &UnixStream, rx: &Receiver<String>, limit: Duration) -> Option<String> {
+    let end = Instant::now() + limit;
+    let _ = stream.set_nonblocking(true);
+    let mut byte = [0u8; 1];
+    let got = loop {
+        let left = end.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            break None;
+        }
+        match rx.recv_timeout(left.min(Duration::from_millis(100))) {
+            Ok(a) => break Some(a),
+            Err(RecvTimeoutError::Disconnected) => break None,
+            Err(RecvTimeoutError::Timeout) => {}
+        }
+        // Closed by the caller (a read of 0 bytes): it left.
+        if matches!((&*stream).read(&mut byte), Ok(0)) {
+            break None;
+        }
+    };
+    let _ = stream.set_nonblocking(false);
+    got
+}
+
+/// What `history` answers now, or the work History's thread makes it from.
+enum Hist {
+    Now(Value),
+    Job(crate::history::Ctx, crate::history::Store, crate::history::Ask, i64),
+}
+
+/// History's own thread's work (part ENG-HIST3, the review's findings 2 and
+/// 3): an ask's answer, or a focus's part from disk.
+enum HistWork {
+    Ask { ctx: crate::history::Ctx, store: Box<crate::history::Store>, ask: crate::history::Ask, now: i64, reply: Sender<String>, gone: Arc<std::sync::atomic::AtomicBool> },
+    Part(Box<crate::history::PartJob>, i64),
+}
+
+/// History's own thread: one, taking its work in order, so reading segments
+/// never holds serve's thread; a focus's part goes back on `back`.
+fn start_history(back: Sender<Msg>, wake: SyncSender<Msg>) -> Sender<HistWork> {
+    let (tx, rx) = channel::<HistWork>();
+    let _ = std::thread::Builder::new().name("comet-history".into()).spawn(move || {
+        while let Ok(w) = rx.recv() {
+            match w {
+                HistWork::Ask { ctx, mut store, ask, now, reply, gone } => {
+                    if gone.load(std::sync::atomic::Ordering::Relaxed) {
+                        continue;
+                    }
+                    store.cancel = Some(gone.clone());
+                    let answer = crate::history::answer(&ctx, &store, &ask, now);
+                    if !gone.load(std::sync::atomic::Ordering::Relaxed) {
+                        let _ = reply.send(answer.to_string());
+                    }
+                }
+                HistWork::Part(job, now) => {
+                    let part = crate::history::focus_part(&job.ctx, &job.store, &job.ids, job.kids, job.lo, now);
+                    let _ = back.send(Msg::FocusPart { space: job.space, since: job.since, key: job.key, part: Box::new(part) });
+                    let _ = wake.try_send(Msg::Wake);
+                }
+            }
+        }
+    });
+    tx
 }
 
 /// A connection's request line: at most MAX_REQUEST bytes, its newline
@@ -1013,7 +1109,8 @@ impl Server {
                     false => self.unfolding.remove(&(id, rel)),
                 };
             }
-            Msg::Ask { req, reply } => self.ask(req, reply),
+            Msg::Ask { req, reply, gone } => self.ask(req, reply, gone),
+            Msg::FocusPart { space, since, key, part } => self.engine.focus_part_done(space, since, key, *part),
             Msg::Wake => {}
             Msg::Folder { folder, real } => {
                 if self.folders.found(folder, real) {
@@ -1181,7 +1278,7 @@ impl Server {
         out
     }
 
-    fn ask(&mut self, req: Request, reply: Sender<String>) {
+    fn ask(&mut self, req: Request, reply: Sender<String>, gone: Arc<std::sync::atomic::AtomicBool>) {
         let now = Instant::now();
         match req {
             Request::Next { space, after, run, wait, unfold, changes } => {
@@ -1198,9 +1295,23 @@ impl Server {
                 let hard = now + wait + self.timing.listing;
                 self.waiting.push(Waiting { id: space, after, run, deadline: now + wait, hard, unfold: Vec::new(), changes, focus, kids, reply });
             }
-            Request::History { space, proc, kids, file, at, life, from, to, clear } => {
-                let answer = self.history(space, proc, kids, file, at, life, from, to, clear);
-                let _ = reply.send(answer.unwrap_or_else(|e| e.json()).to_string());
+            Request::History { space, proc, kids, file, at, life, from, to, clear, limit, after } => {
+                // (Asks are made on History's thread: this one opens their
+                // segments and copies what they need of memory.)
+                match self.history(space, proc, kids, file, at, life, from, to, clear, limit, after) {
+                    Ok(Hist::Now(v)) => {
+                        let _ = reply.send(v.to_string());
+                    }
+                    Ok(Hist::Job(ctx, store, ask, wall)) => {
+                        let job = HistWork::Ask { ctx, store: Box::new(store), ask, now: wall, reply, gone };
+                        if let Err(std::sync::mpsc::SendError(HistWork::Ask { reply, .. })) = self.hist.send(job) {
+                            let _ = reply.send(Error::new(Code::NoEngine, "comet's History thread stopped").json().to_string());
+                        }
+                    }
+                    Err(e) => {
+                        let _ = reply.send(e.json().to_string());
+                    }
+                }
             }
             Request::Seen { space } => {
                 let answer = match self.space_of(&space) {
@@ -1356,23 +1467,26 @@ impl Server {
     /// `history` (part ENG-HIST, core/HISTORY.md §3): answered at once from
     /// the space's store; a clear names its space, or every one.
     #[allow(clippy::too_many_arguments)]
-    fn history(&mut self, space: Option<String>, proc: Option<String>, kids: bool, file: Option<String>, at: Option<i64>, life: Option<f64>, from: Option<i64>, to: Option<i64>, clear: bool) -> std::result::Result<Value, Error> {
+    fn history(&mut self, space: Option<String>, proc: Option<String>, kids: bool, file: Option<String>, at: Option<i64>, life: Option<f64>, from: Option<i64>, to: Option<i64>, clear: bool, limit: Option<usize>, after: Option<String>) -> std::result::Result<Hist, Error> {
         let wall = now_ns();
         let bad = |m: String| Error::new(Code::BadArgs, m).help(crate::history::USAGE);
         if clear {
-            if proc.is_some() || file.is_some() || at.is_some() || kids || life.is_some() || from.is_some() || to.is_some() {
+            if proc.is_some() || file.is_some() || at.is_some() || kids || life.is_some() || from.is_some() || to.is_some() || limit.is_some() || after.is_some() {
                 return Err(bad("--clear clears a space's History (or every space's): it takes nothing else".into()));
             }
             let i = match &space {
                 Some(id) => Some(self.space_of(id)?),
                 None => None,
             };
-            return Ok(self.engine.history_clear(i, wall));
+            return Ok(Hist::Now(self.engine.history_clear(i, wall)));
         }
         let space = space.ok_or_else(|| bad("history needs --space ID".into()))?;
-        let ask = crate::history::Ask::from_parts(proc, kids, file, at, life, from, to).map_err(bad)?;
+        let ask = crate::history::Ask::from_parts(proc, kids, file, at, life, from, to).and_then(|a| a.paged(limit, after)).map_err(bad)?;
         let i = self.space_of(&space)?;
-        Ok(self.engine.history(i, &ask, wall))
+        Ok(match self.engine.history_job(i, &ask, wall) {
+            Ok((ctx, store)) => Hist::Job(ctx, store, ask, wall),
+            Err(v) => Hist::Now(v),
+        })
     }
 
     /// Events a second over the last minute, while the kind is on (null when off).
@@ -1555,7 +1669,7 @@ impl Server {
                 self.open.insert(id.clone(), now);
             }
             self.start_unfolds(i, &w.unfold);
-            let Some(watched) = self.engine.watched(i) else {
+            if self.engine.watched(i).is_none() {
                 if now >= w.hard {
                     let e = match self.unknown.contains(&id) {
                         true => Error::new(Code::Io, "comet-core is still looking for the space's folder")
@@ -1567,7 +1681,28 @@ impl Server {
                     self.waiting.push(w);
                 }
                 continue;
-            };
+            }
+            // A focus waits for its part from disk (made on History's
+            // thread), unless nothing of it is on disk or one stands in.
+            if !w.focus.is_empty() {
+                let (ready, job) = match self.engine.focus_prepare(i, &w.focus, w.kids, now_ns()) {
+                    crate::history::Prep::Ready(job) => (true, job),
+                    crate::history::Prep::Wait(job) => (false, job),
+                };
+                if let Some(job) = job {
+                    let _ = self.hist.send(HistWork::Part(Box::new(job), now_ns()));
+                }
+                if !ready {
+                    if now >= w.hard {
+                        let e = Error::new(Code::Io, "comet-core is still reading History's files for this focus").help("ask again in a moment");
+                        let _ = w.reply.send(e.json().to_string());
+                    } else {
+                        self.waiting.push(w);
+                    }
+                    continue;
+                }
+            }
+            let Some(watched) = self.engine.watched(i) else { continue };
             // An `after` of another record (serve started again, or the
             // space's record did) is none of this one's: answered at once.
             let after = self.engine.picture_seen(i, w.after, w.run);

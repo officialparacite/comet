@@ -1445,6 +1445,20 @@ impl Watched {
         self.find_spot(path).is_some_and(|s| self.is_sensitive(s))
     }
 
+    /// The box of `path` (absolute), if the record has one (History's focus).
+    pub fn spot_of(&self, path: &str) -> Option<Spot> {
+        self.find_spot(path)
+    }
+
+    /// The absolute paths of the boxes marked sensitive (History's answers,
+    /// made off the engine's thread), and of the boxes alerts name.
+    pub fn marked_paths(&self) -> (HashSet<String>, HashSet<String>) {
+        let mut marked: HashSet<String> = self.listing.nodes.iter().enumerate().filter(|(_, n)| n.sensitive && !n.free).map(|(i, _)| self.abs(&self.listing.path(i))).collect();
+        marked.extend(self.out.iter().filter(|f| f.sensitive && !f.free).map(|f| f.path.clone()));
+        let alerted = self.alerts.iter().map(|a| self.abs_of(a.spot)).collect();
+        (marked, alerted)
+    }
+
     /// Box `s`'s file's absolute path, as the watcher writes it.
     fn abs_of(&self, s: Spot) -> String {
         match s {
@@ -1702,6 +1716,9 @@ impl Watched {
             (true, _) => Take::Counted,
             (false, _) if confirmed => Take::Confirmed,
             (false, Act::Changed) => Take::Change,
+            // An opening to write merged into the run's touch within its
+            // second: that touch waits for the close (history.rs).
+            (false, Act::OpenWrite) => Take::Reopened,
             (false, _) => Take::Again,
         };
         self.hist.touch(procs, p, &self.circles[c].id, path, kind, lib, false, at, take);
@@ -1827,6 +1844,10 @@ impl Watched {
         let moved = src.and_then(|s| self.take_state(s));
         if let Some(s) = src {
             self.cross_out(s, at);
+            // History: the old name's departure, crossed out as here (the
+            // review's finding 9).
+            let c = self.circle_of(procs, p, family);
+            self.hist.departed(procs, p, &self.circles[c].id, from, to, at);
         }
         self.forget_aways(at, src);
         let Some(dst) = self.spot_for(ctx, to, family, fresh) else { return };

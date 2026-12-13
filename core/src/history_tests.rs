@@ -298,15 +298,377 @@ fn clears_drop_every_touch_up_to_now_and_history_off_answers_nothing() {
     let a = ask(&mut s, 27_000, &proc_ask(&id, false));
     assert_eq!((a["keep_s"].as_u64(), a["files"].clone(), a["touches"].as_u64()), (Some(0), json!([]), Some(0)), "{a}");
     assert!(s.e.watched[0].hist.sizes().0 >= 1, "History off keeps the last 10 s for the live focus");
-    // On again: what came before it went off never comes back.
+    // On again: it starts as a clear does: what came while it was off (or
+    // before) is never answered (the review's finding 4).
     let mut settings = s.e.settings.clone();
     settings.history_s = 300;
     s.e.set_settings(settings);
     let a = ask(&mut s, 27_500, &proc_ask(&id, false));
-    assert_eq!(paths(&a["files"]), ["src/off.rs"], "{a}");
+    assert_eq!((a["from"].as_i64(), a["files"].clone()), (Some(27_000), json!([])), "{a}");
+    s.open(28_000, &cc, "/w/p/src/on.rs", false);
+    assert_eq!(paths(&ask(&mut s, 28_500, &proc_ask(&id, false))["files"]), ["src/on.rs"]);
     // Close every comet: every space's.
-    let all = s.e.history_clear(None, 28_000 * NS_PER_MS);
+    let all = s.e.history_clear(None, 29_000 * NS_PER_MS);
     assert_eq!(all["spaces"], json!(["sp1"]));
+}
+
+#[test]
+fn a_clear_keeps_the_names_of_the_files_it_keeps() {
+    // The review's finding 1: the 🧹 freed the paths of the touches it keeps
+    // for the live focus, the next new files took their slots, and answers
+    // named the wrong files (or none).
+    for off in [false, true] {
+        let mut s = S::new();
+        let cc = family(&mut s, "cc");
+        s.open(100_000, &cc, "/w/p/src/a.rs", false);
+        s.open(101_000, &cc, "/w/p/src/k.rs", false);
+        let id = circle(&s.pic(104_000), "cc")["id"].as_str().unwrap().to_string();
+        s.e.tick(105_000 * NS_PER_MS);
+        match off {
+            // History off at 105 s, on again at 105.5 s: the same clear.
+            true => {
+                let mut settings = s.e.settings.clone();
+                settings.history_s = 0;
+                s.e.set_settings(settings.clone());
+                settings.history_s = 300;
+                s.e.set_settings(settings);
+            }
+            false => {
+                s.e.history_clear(Some(0), 105_000 * NS_PER_MS);
+            }
+        }
+        s.open(106_000, &cc, "/w/p/src/b.rs", false);
+        // The focus at once: the kept touches under their own names, and the
+        // new file under its own.
+        let f = focus(&mut s, 106_500, &[&id], false);
+        assert_eq!(paths(&f["files"]), ["src", "src/a.rs", "src/b.rs", "src/k.rs"], "{off}: {f}");
+        for (p, t) in [("src/a.rs", 100_000), ("src/b.rs", 106_000), ("src/k.rs", 101_000)] {
+            let e = f["files"].as_array().unwrap().iter().find(|e| e["path"] == p).unwrap();
+            assert_eq!((e["last"].as_i64(), e["who"][0][2].as_u64()), (Some(t), Some(1)), "{off}: {e}");
+        }
+        // Once the kept touches are past their 10 s they go, and the files
+        // touched since keep their names; new files take new slots.
+        s.e.tick(112_000 * NS_PER_MS);
+        s.open(113_000, &cc, "/w/p/src/c.rs", false);
+        s.open(113_100, &cc, "/w/p/src/d.rs", false);
+        let a = ask(&mut s, 114_000, &proc_ask(&id, false));
+        assert_eq!(paths(&a["files"]), ["src/b.rs", "src/c.rs", "src/d.rs"], "{off}: {a}");
+        assert_eq!((entry(&a, "src/b.rs")["last"].as_i64(), entry(&a, "src/d.rs")["last"].as_i64()), (Some(106_000), Some(113_100)));
+        let f = focus(&mut s, 114_000, &[&id], false);
+        assert_eq!(paths(&f["files"]), ["src", "src/b.rs", "src/c.rs", "src/d.rs"], "{off}: {f}");
+        assert_eq!(s.e.watched[0].hist.sizes().3, 3, "{off}: three paths kept, each once");
+    }
+}
+
+#[test]
+fn a_clear_and_history_off_never_reach_the_disk_and_stay_done_across_a_restart() {
+    // The review's finding 4: a 🧹 came back after a restart (the 10 s it
+    // keeps for the focus went to disk at TERM), and History off still
+    // wrote the last 10 s at TERM; finding 13: the 🧹 missed the space's
+    // files kept at another folder.
+    let d = TempDir::new("hist-clear-restart");
+    let dir = d.path().join("history");
+    let mut a = S::new();
+    a.e.hist_dir = Some(dir.clone());
+    a.e.watched[0].hist.dir = Some(dir.clone());
+    let cc = family(&mut a, "cc");
+    for i in 0..5 {
+        a.open(1_000 + i * 1_000, &cc, &format!("/w/p/src/f{i}.rs"), false);
+    }
+    let id = circle(&a.pic(5_500), "cc")["id"].as_str().unwrap().to_string();
+    a.e.history_clear(Some(0), 6_000 * NS_PER_MS);
+    a.open(7_000, &cc, "/w/p/src/after.rs", false);
+    a.e.tick(7_500 * NS_PER_MS);
+    a.e.history_persist();
+    drop(a);
+    let mut b = restarted(&dir, 8_000);
+    let back = ask(&mut b, 9_000, &proc_ask(&id, false));
+    assert_eq!(paths(&back["files"]), ["src/after.rs"], "what was cleared never comes back: {back}");
+    // History off, then serve stops: nothing goes to disk.
+    b.e.history_persist();
+    drop(b);
+    let mut c = restarted(&dir, 10_000);
+    let mut settings = c.e.settings.clone();
+    settings.history_s = 0;
+    c.e.set_settings(settings);
+    assert!(segs(&dir).is_empty(), "History off clears the disk");
+    let cc = family(&mut c, "cc");
+    c.open(10_500, &cc, "/w/p/src/off.rs", false);
+    c.e.watched[0].hist.mem_cap = 0;
+    c.e.tick(11_000 * NS_PER_MS);
+    c.e.history_persist();
+    assert!(segs(&dir).is_empty(), "History off keeps nothing on disk, past the bound or at TERM");
+    let f = focus(&mut c, 11_000, &[&id], false);
+    assert_eq!((f["files"].clone(), f["dropped"].as_u64()), (json!([]), Some(1)), "the bound let it go, counted: {f}");
+    drop(c);
+    // The 🧹 reaches the space's files at another folder too.
+    let mut e = restarted(&dir, 20_000);
+    let cc = family(&mut e, "cc");
+    e.open(20_500, &cc, "/w/p/src/x.rs", false);
+    e.e.history_persist();
+    drop(e);
+    assert_eq!(segs(&dir).len(), 1);
+    let mut g = S::new();
+    g.e.close(0);
+    g.e.hist_dir = Some(dir.clone());
+    g.e.herdr.spaces[0].key = "/w/elsewhere".into();
+    g.e.watch(0, crate::listing::Listing::empty(), 21_000 * NS_PER_MS);
+    g.e.history_clear(Some(0), 22_000 * NS_PER_MS);
+    assert!(segs(&dir).is_empty(), "the space's files at /w/p went with the 🧹 at /w/elsewhere");
+}
+
+#[test]
+fn runs_count_toward_the_bound_and_go_once_their_touches_have() {
+    // The review's finding 7: an ended run stayed for the whole length, so
+    // runs alone passed the bound, and every upkeep spilled every touch
+    // while memory went on growing; a read and its write within a second
+    // stopped merging.
+    let dir = TempDir::new("hist-runs");
+    let mut s = S::with(engine_with(keeping(1800), false));
+    s.e.watched[0].hist.dir = Some(dir.path().join("history"));
+    s.e.watched[0].hist.mem_bytes = 400_000;
+    let make = family(&mut s, "make");
+    let long: Vec<String> = (0..16).map(|k| format!("-I{}{k}", "x".repeat(200))).collect();
+    let mut args: Vec<&str> = vec!["cc"];
+    args.extend(long.iter().map(String::as_str));
+    for r in 0..400i64 {
+        let t = 1_000 + r * 100;
+        let pid = 2_000 + r as i32;
+        s.fork(t, &make, &proc(pid, 11, "/usr/bin/make"));
+        let cc = proc(pid, 11, "/usr/bin/cc");
+        s.exec(t + 1, &cc, "/usr/bin/cc", &args);
+        s.open(t + 10, &cc, &format!("/w/p/src/u{r:03}.c"), false);
+        s.exit(t + 50, &cc);
+        if r % 5 == 4 {
+            s.e.tick((t + 60) * NS_PER_MS);
+        }
+    }
+    let id = circle(&s.pic(41_000), "cc")["id"].as_str().unwrap().to_string();
+    // The last: a read, an upkeep, its write within the second.
+    s.fork(50_000, &make, &proc(3_000, 11, "/usr/bin/make"));
+    let ed = proc(3_000, 11, "/usr/bin/ed");
+    s.exec(50_001, &ed, "/usr/bin/ed", &["ed"]);
+    s.open(50_100, &ed, "/w/p/src/w.rs", false);
+    s.e.tick(50_200 * NS_PER_MS);
+    s.open(50_400, &ed, "/w/p/src/w.rs", true);
+    s.e.tick(60_000 * NS_PER_MS);
+    let st = &s.e.watched[0].hist;
+    assert!(st.held() <= 400_000, "the bound holds with the runs in it: {}", st.held());
+    // (The 400 runs alone take about 1.4 MB: those kept still have a touch in memory.)
+    assert!(st.sizes().4 < 400, "ended runs whose touches went are let go: {} kept", st.sizes().4);
+    let w = ask(&mut s, 60_000, &file_ask("src/w.rs"));
+    assert_eq!(w["touches"], json!([[0, "write", 50_100]]), "a read written within its second is one touch: {w}");
+    let all = ask(&mut s, 60_000, &proc_ask(&id, false));
+    assert_eq!((all["touches"].as_u64(), all["runs"].as_array().unwrap().len(), all["dropped"].as_u64()), (Some(400), 400, Some(0)), "whole, each run from its segment");
+    assert_eq!(all["runs"][0]["argv"].as_array().unwrap().len(), 16, "the segment's copy of the run");
+}
+
+#[test]
+fn history_keeps_at_most_its_disk_bound_the_oldest_files_going_first_counted() {
+    // The review's finding 8: nothing bounded the disk.
+    assert_eq!(Settings::defaults(Platform::Mac).history_disk_mb, 2048, "2 GiB by default");
+    let d = TempDir::new("hist-disk");
+    let dir = d.path().join("history");
+    let mut s = S::with(engine_with(keeping(1800), false));
+    s.e.hist_dir = Some(dir.clone());
+    s.e.watched[0].hist.dir = Some(dir.clone());
+    s.e.watched[0].hist.mem_cap = 500;
+    let cargo = cargo_build_until(&mut s, 0..300);
+    let id = circle(&s.pic(302_000), "cargo")["id"].as_str().unwrap().to_string();
+    let total = s.e.watched[0].hist.disk_bytes();
+    let n = segs(&dir).len();
+    assert!(n >= 6 && total > 0, "{n} {total}");
+    // Half of it may stay: the oldest go first, every touch in them counted.
+    s.e.hist_disk_cap = Some(total / 2);
+    s.e.tick(303_000 * NS_PER_MS);
+    let st = &s.e.watched[0].hist;
+    assert!(st.disk_bytes() <= total / 2 && segs(&dir).len() < n, "{} {}", st.disk_bytes(), segs(&dir).len());
+    let a = ask(&mut s, 303_000, &proc_ask(&id, true));
+    let dropped = a["dropped"].as_u64().unwrap();
+    assert!(dropped > 0 && a["touches"].as_u64().unwrap() + dropped == 3_300, "{} + {dropped}", a["touches"]);
+    assert_eq!(a["dropped_from"], 1_010, "the oldest went first: {a}");
+    // A space with no record now (its files waiting for its next record):
+    // its oldest go too, counted for that next record.
+    drop(cargo);
+    s.e.history_persist();
+    drop(s);
+    let mut c = S::new();
+    c.e.close(0);
+    c.e.hist_dir = Some(dir.clone());
+    c.e.hist_disk_cap = Some(0);
+    c.e.tick(304_000 * NS_PER_MS);
+    assert!(segs(&dir).is_empty(), "nothing may stay");
+    drop(c);
+    let mut b = restarted(&dir, 305_000);
+    let back = ask(&mut b, 306_000, &proc_ask(&id, true));
+    assert_eq!((back["touches"].as_u64(), back["dropped"].as_u64()), (Some(0), Some(3_300)), "{back}");
+}
+
+#[test]
+fn a_panic_keeps_whats_on_disk_and_the_next_serve_counts_what_memory_lost() {
+    // The review's findings 5 and 6: a panic unwound every store, whose Drop
+    // deleted every segment; a kill or a crash lost memory with no count.
+    let d = TempDir::new("hist-crash");
+    let dir = d.path().join("history");
+    let mut a = S::new();
+    a.e.hist_dir = Some(dir.clone());
+    a.e.watched[0].hist.dir = Some(dir.clone());
+    a.e.watched[0].hist.mem_cap = 10;
+    let cc = family(&mut a, "cc");
+    let mut marked = None;
+    for i in 0..30 {
+        a.open(1_000 + i * 1_000, &cc, &format!("/w/p/src/f{i:02}.rs"), false);
+        a.e.tick((1_500 + i * 1_000) * NS_PER_MS);
+        // The crash marker is written at most every 10 s (at 1.5, 11.5 and
+        // 21.5 s here): what memory held then.
+        if i == 20 {
+            marked = Some(a.e.watched[0].hist.sizes().0 as u64);
+        }
+    }
+    let id = circle(&a.pic(31_000), "cc")["id"].as_str().unwrap().to_string();
+    let (_, on_disk, files, _, _) = a.e.watched[0].hist.sizes();
+    assert!(on_disk >= 19 && files >= 2, "{on_disk} {files}");
+    let marked = marked.unwrap();
+    assert!(marked >= 1, "memory held something at 21.5 s");
+    // serve's thread panics: the engine and its stores unwind.
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        let _gone = a;
+        panic!("serve's thread panics (a test)");
+    }));
+    assert!(r.is_err());
+    assert_eq!(segs(&dir).len(), files, "a panic keeps what's on disk");
+    let mut b = restarted(&dir, 40_000);
+    let back = ask(&mut b, 41_000, &proc_ask(&id, false));
+    assert_eq!(back["touches"].as_u64(), Some(on_disk), "what was on disk comes back: {back}");
+    assert_eq!(back["dropped"].as_u64(), Some(marked), "what memory held at the marker is counted dropped: {back}");
+    assert!(back["dropped_from"].as_i64().unwrap() >= 1_000 && back["dropped_to"].as_i64() == Some(21_500), "{back}");
+    assert_eq!(back["since"], 40_000, "whole only from its own start");
+}
+
+#[test]
+fn a_close_or_a_folder_change_says_what_it_let_go() {
+    // The review's finding 6: a close, a folder change or a removed space
+    // threw the record's History away and the next record's answers claimed
+    // the whole length.
+    let d = TempDir::new("hist-letgo");
+    let dir = d.path().join("history");
+    let mut s = S::new();
+    s.e.hist_dir = Some(dir.clone());
+    s.e.watched[0].hist.dir = Some(dir.clone());
+    s.e.watched[0].hist.mem_cap = 3;
+    let cc = family(&mut s, "cc");
+    for i in 0..5 {
+        s.open(1_000 + i * 1_000, &cc, &format!("/w/p/src/f{i}.rs"), false);
+        s.e.tick((1_500 + i * 1_000) * NS_PER_MS);
+    }
+    let id = circle(&s.pic(6_000), "cc")["id"].as_str().unwrap().to_string();
+    assert!(!segs(&dir).is_empty());
+    // The monitor closes (the space isn't watched all the time): its record
+    // and its History go, its files too.
+    s.e.tick(6_000 * NS_PER_MS);
+    s.e.close(0);
+    assert!(segs(&dir).is_empty(), "its files went with it");
+    // Watched again at 8 s: whole from then, what went counted.
+    s.e.watch(0, crate::listing::Listing::empty(), 8_000 * NS_PER_MS);
+    let a = ask(&mut s, 9_000, &proc_ask(&id, false));
+    let got = (a["touches"].as_u64(), a["dropped"].as_u64(), a["dropped_from"].as_i64(), a["dropped_to"].as_i64(), a["since"].as_i64());
+    assert_eq!(got, (Some(0), Some(5), Some(1_000), Some(5_000), Some(8_000)), "{a}");
+    // Its folder changes (unwatched, then watched at its new folder): the
+    // same, and across a restart too (the next serve's record at another
+    // folder lets that folder's History go, counted).
+    let cc = family(&mut s, "cc");
+    s.open(10_000, &cc, "/w/p/src/x.rs", false);
+    s.e.tick(11_000 * NS_PER_MS);
+    s.e.history_persist();
+    drop(s);
+    assert_eq!(segs(&dir).len(), 1);
+    let mut q = S::new();
+    q.e.close(0);
+    q.e.hist_dir = Some(dir.clone());
+    q.e.herdr.spaces[0].key = "/w/q".into();
+    q.e.watch(0, crate::listing::Listing::empty(), 12_000 * NS_PER_MS);
+    assert!(segs(&dir).is_empty(), "/w/p's History is the space's no more");
+    let b = ask(&mut q, 13_000, &proc_ask(&id, false));
+    assert_eq!((b["dropped"].as_u64(), b["dropped_to"].as_i64(), b["since"].as_i64()), (Some(6), Some(10_000), Some(12_000)), "the close's 5 and x.rs: {b}");
+}
+
+#[test]
+fn a_run_that_ended_while_serve_was_down_is_live_only_until_its_last_file_was_written() {
+    // The review's finding 12: a run with no end in a segment read as live
+    // after the restart, past its real end.
+    let d = TempDir::new("hist-seen");
+    let dir = d.path().join("history");
+    let mut a = S::new();
+    a.e.hist_dir = Some(dir.clone());
+    a.e.watched[0].hist.dir = Some(dir.clone());
+    let shell = proc(20, 1, "/bin/zsh");
+    a.at(20, shell.clone(), What::Other("lookup".into()));
+    a.fork(1_000, &shell, &proc(30, 20, "/bin/zsh"));
+    let rg = proc(30, 20, "/usr/bin/rg");
+    a.exec(1_001, &rg, "/usr/bin/rg", &["rg", "x"]);
+    a.open(1_100, &rg, "/w/p/src/a.rs", false);
+    let cc = family(&mut a, "cc");
+    a.open(2_000, &cc, "/w/p/src/b.rs", false);
+    let id = circle(&a.pic(2_100), "rg")["id"].as_str().unwrap().to_string();
+    a.e.tick(2_500 * NS_PER_MS);
+    // serve stops at 2.5 s; rg ends at 3 s, unseen.
+    a.e.history_persist();
+    drop(a);
+    let mut b = restarted(&dir, 5_000);
+    let life = ask(&mut b, 6_000, &proc_ask(&id, false));
+    assert_eq!((life["runs"][0]["ended"].clone(), life["runs"][0]["seen_to"].as_i64()), (Value::Null, Some(2_500)), "{life}");
+    assert_eq!(life["runs"].as_array().unwrap().len(), 1, "rg alone: {life}");
+    let at = |t: i64| Ask::from_parts(None, false, None, Some(t), Some(5.0), None, None).unwrap();
+    let rg_of = |a: &Value| a["runs"].as_array().unwrap().iter().find(|r| r["name"] == "rg").cloned().unwrap_or_default();
+    let then = ask(&mut b, 6_000, &at(1_400));
+    assert_eq!(rg_of(&then)["live"], true, "it ran at 1.4 s: {then}");
+    let later = ask(&mut b, 6_000, &at(4_000));
+    assert_eq!((rg_of(&later)["name"].as_str(), rg_of(&later).get("live")), (Some("rg"), None), "not known to run at 4 s: {later}");
+    // A run known only from a segment, that touched nothing in a moment's
+    // range, is listed as running then all the same (the review's finding 17).
+    let a_bit = Ask::from_parts(None, false, None, Some(2_100), Some(0.5), None, None).unwrap();
+    let m = ask(&mut b, 6_000, &a_bit);
+    let rg_run = m["runs"].as_array().unwrap().iter().find(|r| r["name"] == "rg").cloned().unwrap_or_default();
+    assert_eq!((paths(&m["files"]), rg_run["live"].as_bool()), (vec!["src/b.rs"], Some(true)), "{m}");
+}
+
+#[test]
+fn a_bad_or_linked_segment_is_never_read_and_its_touches_are_counted() {
+    // The review's findings 16 and 18: read_seg read any size; nothing read a
+    // bad or linked segment, or checked walk's count of one.
+    let d = TempDir::new("hist-bad");
+    let dir = d.path().join("history");
+    let mut s = S::new();
+    s.e.watched[0].hist.dir = Some(dir.clone());
+    s.e.watched[0].hist.mem_cap = 3;
+    let cc = family(&mut s, "cc");
+    for i in 0..40 {
+        s.open(1_000 + i * 500, &cc, &format!("/w/p/src/f{i:02}.rs"), false);
+        s.e.tick((1_250 + i * 500) * NS_PER_MS);
+    }
+    let id = circle(&s.pic(21_000), "cc")["id"].as_str().unwrap().to_string();
+    let whole = ask(&mut s, 21_000, &proc_ask(&id, false));
+    assert_eq!((whole["touches"].as_u64(), whole["dropped"].as_u64()), (Some(40), Some(0)));
+    let files = segs(&dir);
+    assert!(files.len() >= 3, "{files:?}");
+    // One grown past what its head says (a big file under its name), one a
+    // link to a good copy, one a pipe.
+    use std::io::Write;
+    std::fs::OpenOptions::new().append(true).open(&files[0]).unwrap().write_all(&vec![0u8; 1 << 20]).unwrap();
+    let copy = d.path().join("copy.seg");
+    std::fs::copy(&files[1], &copy).unwrap();
+    std::fs::remove_file(&files[1]).unwrap();
+    std::os::unix::fs::symlink(&copy, &files[1]).unwrap();
+    std::fs::remove_file(&files[2]).unwrap();
+    assert!(std::process::Command::new("/usr/bin/mkfifo").arg(&files[2]).status().unwrap().success());
+    let a = ask(&mut s, 21_000, &proc_ask(&id, false));
+    let lost = 40 - a["touches"].as_u64().unwrap();
+    assert!(lost >= 3, "{a}");
+    assert_eq!(a["dropped"].as_u64(), Some(lost), "every touch it can't read counted: {a}");
+    assert_eq!(a["dropped_from"].as_i64(), Some(1_000), "{a}");
+    // The focus counts them too.
+    let f = focus(&mut s, 21_000, &[&id], false);
+    assert_eq!(f["dropped"].as_u64(), Some(lost), "{f}");
 }
 
 /// An engine whose space isn't watched yet, its History's files in `dir`,
@@ -343,15 +705,8 @@ fn history_kept_on_disk_comes_back_with_the_space_and_a_clear_reaches_it() {
     let back = ask(&mut b, 8_000, &proc_ask(&id, false));
     assert_eq!((back["touches"].as_u64(), back["runs"][0]["name"].as_str(), back["runs"][0]["run"].as_str()), (Some(5), Some("cc"), Some("11@11")), "{back}");
     assert_eq!(entry(&back, "src/f4.rs")["did"], "write");
-    // Another space, or the same id at another folder: none of it.
-    let mut other = S::new();
-    other.e.close(0);
-    other.e.hist_dir = Some(dir.clone());
-    other.e.herdr.spaces[0].key = "/w/elsewhere".into();
-    other.e.watch(0, crate::listing::Listing::empty(), 7_000 * NS_PER_MS);
-    assert_eq!(ask(&mut other, 8_000, &proc_ask(&id, false))["touches"], 0);
-    drop(other);
-    assert_eq!(segs(&dir).len(), 1, "another folder's record leaves them");
+    // A clean stop: whole from the first record's start, nothing dropped.
+    assert_eq!((back["since"].as_i64(), back["dropped"].as_u64()), (Some(0), Some(0)), "{back}");
     // Kept again; a 🧹 of the space while it has no record reaches its files.
     b.e.history_persist();
     drop(b);
@@ -518,7 +873,18 @@ fn a_rename_touches_the_new_name_and_a_save_through_a_backup_is_one_write() {
     s.at(5_100, vim.clone(), What::Rename { from: "/w/p/src/.x.rs.tmp".into(), to: "/w/p/src/x.rs".into(), existed: true, node: Node::File });
     let x = ask(&mut s, 6_000, &file_ask("src/x.rs"));
     assert_eq!(x["touches"], json!([[0, "read", 1_000], [0, "write", 5_100]]), "{x}");
-    assert_eq!(ask(&mut s, 6_000, &file_ask("src/.x.rs.tmp"))["touches"], json!([[0, "write", 5_000]]), "where it happened");
+    // The temp file, written and renamed away within its second: one touch,
+    // gone to its new name (the review's finding 9: it looked alive).
+    assert_eq!(ask(&mut s, 6_000, &file_ask("src/.x.rs.tmp"))["touches"], json!([[0, "gone", 5_100, "src/x.rs"]]), "where it happened");
+    let id = circle(&s.pic(6_000), "vim")["id"].as_str().unwrap().to_string();
+    let life = ask(&mut s, 6_000, &proc_ask(&id, false));
+    let t = entry(&life, "src/.x.rs.tmp");
+    assert_eq!((t["did"].as_str(), t["gone"].as_i64(), t["moved_to"].as_str(), t["n"].clone()), (Some("write"), Some(5_100), Some("src/x.rs"), json!({"gone": 1})), "{t}");
+    // git's lock, written 2 s before it's renamed onto the index: its own
+    // departure.
+    s.open(30_000, &vim, "/w/p/.git/index.lock", true);
+    s.at(32_000, vim.clone(), What::Rename { from: "/w/p/.git/index.lock".into(), to: "/w/p/.git/index".into(), existed: true, node: Node::File });
+    assert_eq!(ask(&mut s, 33_000, &file_ask(".git/index.lock"))["touches"], json!([[0, "write", 30_000], [0, "gone", 32_000, ".git/index"]]));
     // nvim's :w through a backup (rules_tests fix_d8): three reads, one save,
     // the backup no touch of its own.
     for ms in [10_100, 12_000, 13_500] {
@@ -564,6 +930,14 @@ fn exact_changes_an_opening_to_write_is_a_read_until_its_close_says_it_changed()
     s.at(3_001, ed.clone(), What::Close { path: "/w/p/src/b.rs".into(), modified: false, node: Node::File });
     assert_eq!(ask(&mut s, 3_100, &file_ask("src/a.rs"))["touches"], json!([[0, "write", 10]]), "the opening was the touch: one save");
     assert_eq!(ask(&mut s, 3_100, &file_ask("src/b.rs"))["touches"], json!([[0, "read", 11]]));
+    // A read, then an opening to write merged into it within its second,
+    // closed changed 3 s later: the touch is a write, as the box says (the
+    // review's finding 11: History said read).
+    s.open(5_000, &ed, "/w/p/src/c.rs", false);
+    s.open(5_400, &ed, "/w/p/src/c.rs", true);
+    s.at(8_000, ed.clone(), What::Close { path: "/w/p/src/c.rs".into(), modified: true, node: Node::File });
+    assert_eq!(ask(&mut s, 8_100, &file_ask("src/c.rs"))["touches"], json!([[0, "write", 5_000]]));
+    assert_eq!(file(&s.pic(8_100), "src/c.rs")["did"], "write", "the picture's box");
 }
 
 #[test]
@@ -708,7 +1082,8 @@ fn the_live_focus_answers_changes_in_a_series_of_its_own() {
     let c: Value = serde_json::from_str(&line).unwrap();
     assert_eq!((c["kind"].as_str(), c["after"].as_u64()), (Some("changes"), seq), "{line}");
     let set: Vec<&str> = c["files"]["set"].as_array().unwrap().iter().map(|e| e["path"].as_str().unwrap()).collect();
-    assert_eq!(set, ["src/deep/new.rs"], "{line}");
+    // (src/deep, 121 files now, is folded as a picture folds it: its count changed.)
+    assert_eq!(set, ["src/deep", "src/deep/new.rs"], "{line}");
     assert_eq!(c["files_n"], 123);
     // The whole space's series is another.
     let whole = s.e.changes_line(0, now, &[], seq, run).unwrap();
@@ -717,8 +1092,132 @@ fn the_live_focus_answers_changes_in_a_series_of_its_own() {
 }
 
 #[test]
+fn the_focus_spends_a_pictures_budget_on_the_focused_files_folds_as_a_picture_and_counts_the_rest() {
+    // The lead's call on the review's finding 2: a focus on a program that
+    // touched 600,000 files was a picture of every one (79 MB).
+    use crate::picture::TOUCHED;
+    let mut s = S::new();
+    let cc = family(&mut s, "cc");
+    for i in 0..5_000i64 {
+        s.open(1_000 + i, &cc, &format!("/w/p/out/d{}/f{i:04}.o", i / 100), true);
+    }
+    // Inside .git (a folder a picture folds), and outside.
+    for i in 0..3 {
+        s.open(7_000 + i, &cc, &format!("/w/p/.git/objects/o{i}"), true);
+    }
+    s.open(7_100, &cc, "/Users/o/notes/x.txt", false);
+    let p = s.pic(8_000);
+    let id = circle(&p, "cc")["id"].as_str().unwrap().to_string();
+    let line = s.e.focus_line(0, 8_000 * NS_PER_MS, std::slice::from_ref(&id), false, None, None, false).unwrap();
+    let f: Value = serde_json::from_str(&line).unwrap();
+    let touched = |l: &Value| l.as_array().unwrap().iter().filter(|e| e["folder"] != true || e.get("did").is_some()).count();
+    let kept = touched(&f["files"]) + touched(&f["outside"]);
+    assert_eq!(kept, TOUCHED, "a picture's budget, every entry the focused program's");
+    let left = f["files_left"].as_u64().unwrap() + f["outside_left"].as_u64().unwrap();
+    assert_eq!(kept as u64 + left, 5_000 + 3 + 1, "the rest counted, none hidden without a count");
+    assert!(line.len() < 4 << 20, "no answer tens of MB: {} bytes", line.len());
+    // The newest kept: the .git files, the outside one, the last .o files.
+    let files = paths(&f["files"]);
+    assert!(files.contains(&".git/objects/o2") && files.contains(&"out/d49/f4999.o") && !files.contains(&"out/d0/f0000.o"), "{:?}", &files[..5]);
+    assert_eq!(paths(&f["outside"]), ["~/notes/x.txt"]);
+    // .git folds as a picture folds it: its own box, folded, its touched
+    // files after it at their own paths.
+    let git = f["files"].as_array().unwrap().iter().find(|e| e["path"] == ".git").unwrap();
+    assert_eq!((git["folder"].as_bool(), git["folded"].as_bool()), (Some(true), Some(true)), "{git}");
+    assert!(git["why"].as_array().is_some_and(|w| !w.is_empty()), "{git}");
+    assert!(f["files"].as_array().unwrap().iter().all(|e| e["path"] != ".git/objects"), "no inner folder of a folded box");
+}
+
+#[test]
+fn the_focus_reads_its_files_on_disk_once_and_walks_memory_each_seq() {
+    // The review's finding 2: a resting focus read every segment again on
+    // every seq.
+    let d = TempDir::new("hist-focus-disk");
+    let dir = d.path().join("history");
+    let mut s = S::with(engine_with(keeping(1800), false));
+    s.e.watched[0].hist.dir = Some(dir.clone());
+    s.e.watched[0].hist.mem_cap = 100;
+    let cc = family(&mut s, "cc");
+    for i in 0..400i64 {
+        s.open(1_000 + i * 10, &cc, &format!("/w/p/src/f{i:03}.rs"), false);
+        s.e.tick((1_005 + i * 10) * NS_PER_MS);
+    }
+    let id = circle(&s.pic(6_000), "cc")["id"].as_str().unwrap().to_string();
+    let f = focus(&mut s, 6_000, &[&id], false);
+    let n = |f: &Value| paths(&f["files"]).iter().filter(|p| p.ends_with(".rs")).count();
+    assert_eq!((n(&f), f["dropped"].as_u64()), (400, Some(0)), "memory and disk");
+    let files = segs(&dir);
+    assert!(files.len() >= 2);
+    // The next seqs read nothing from disk: with its files gone from under
+    // it, the focus still has them (its part is kept), and counts no drop.
+    let saved: Vec<(std::path::PathBuf, Vec<u8>)> = files.iter().map(|p| (p.clone(), std::fs::read(p).unwrap())).collect();
+    for p in &files {
+        std::fs::remove_file(p).unwrap();
+    }
+    s.open(6_500, &cc, "/w/p/src/new.rs", false);
+    let g = focus(&mut s, 7_000, &[&id], false);
+    assert_eq!((n(&g), g["dropped"].as_u64()), (401, Some(0)), "{}", g["dropped"]);
+    for (p, b) in &saved {
+        std::fs::write(p, b).unwrap();
+    }
+    // A segment spilled since: the part reads that one alone, once.
+    for i in 0..150i64 {
+        s.open(8_000 + i * 10, &cc, &format!("/w/p/src/g{i:03}.rs"), false);
+        s.e.tick((8_005 + i * 10) * NS_PER_MS);
+    }
+    let h = focus(&mut s, 10_000, &[&id], false);
+    assert_eq!(n(&h), 551, "every file, those spilled since among them");
+}
+
+#[test]
+fn history_asks_come_in_pages_that_add_up_to_the_whole() {
+    // The review's finding 3: one hover answered 79 MB.
+    let mut s = S::with(engine_with(keeping(1800), false));
+    cargo_build(&mut s);
+    let cargo = circle(&s.pic(302_000), "cargo")["id"].as_str().unwrap().to_string();
+    let whole = ask(&mut s, 303_000, &proc_ask(&cargo, true));
+    assert_eq!((whole["files"].as_array().unwrap().len(), whole["next"].clone(), whole["files_left"].as_u64()), (3_001, Value::Null, Some(0)), "under a page's 20,000 rows: whole");
+    let mut got: Vec<String> = Vec::new();
+    let mut after: Option<String> = None;
+    let mut pages = 0;
+    loop {
+        let a = proc_ask(&cargo, true).paged(Some(1_000), after.clone()).unwrap();
+        let p = s.e.history(0, &a, 303_000 * NS_PER_MS);
+        let rows: usize = p["files"].as_array().unwrap().iter().map(|e| 1 + e["who"].as_array().unwrap().len()).sum();
+        assert!(rows <= 1_000 || p["files"].as_array().unwrap().len() == 1, "a page's rows: {rows}");
+        got.extend(p["files"].as_array().unwrap().iter().map(|e| e["path"].as_str().unwrap().to_string()));
+        pages += 1;
+        match p["next"].as_str() {
+            Some(n) => after = Some(n.to_string()),
+            None => {
+                assert_eq!(p["files_left"], 0);
+                break;
+            }
+        }
+        assert!(pages < 20);
+    }
+    assert_eq!(got, paths(&whole["files"]), "the pages, in order, are the whole");
+    assert!(pages >= 6, "{pages}");
+    // A file's touches in pages too.
+    let mut ts: Vec<Value> = Vec::new();
+    let mut after: Option<String> = None;
+    loop {
+        let a = file_ask("Cargo.lock").paged(Some(70), after.clone()).unwrap();
+        let p = s.e.history(0, &a, 303_000 * NS_PER_MS);
+        ts.extend(p["touches"].as_array().unwrap().iter().cloned());
+        match p["next"].as_str() {
+            Some(n) => after = Some(n.to_string()),
+            None => break,
+        }
+    }
+    assert_eq!(ts.len(), 300);
+    assert_eq!(ts, ask(&mut s, 303_000, &file_ask("Cargo.lock"))["touches"].as_array().unwrap().clone());
+    assert!(proc_ask(&cargo, true).paged(Some(0), None).is_err() && proc_ask(&cargo, true).paged(None, Some("x".into())).is_err());
+}
+
+#[test]
 fn the_store_costs_16_bytes_a_touch() {
-    assert_eq!(std::mem::size_of::<[u8; 16]>(), 16);
+    // (The touch's own 16 bytes: history.rs `a_touch_is_16_bytes`.)
     let mut s = S::with(engine_with(keeping(1800), false));
     cargo_build(&mut s);
     s.e.tick(302_000 * NS_PER_MS);

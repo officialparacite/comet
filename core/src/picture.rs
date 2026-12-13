@@ -58,8 +58,10 @@ pub const HELD_VALUE: &str = "•••";
 /// A command as `comet-core execs` and a picture answer it: the value of each
 /// environment-style assignment hidden (NAME=••• for `[A-Z_][A-Z0-9_]*=` and
 /// a value: `env GITHUB_TOKEN=••• gh api`, `bash -c 'API_KEY=••• ./deploy'`)
-/// unless `values` (Settings › Show › Values in commands) shows them, then
-/// cut as pictures cut one.
+/// and each well-known secret's value masked (`***`: secrets.rs, part
+/// ENG-HIST3) unless `values` (Settings › Show › Values in commands) shows
+/// them, then cut as pictures cut one. History always hides and masks them
+/// (a run can go to disk).
 pub fn exec_args(argv: &[String], values: bool) -> Vec<String> {
     if values {
         return short_args(argv);
@@ -70,7 +72,7 @@ pub fn exec_args(argv: &[String], values: bool) -> Vec<String> {
         .enumerate()
         .map(|(i, a)| hide_values(a, i > 0 && is_script_flag(&argv[i - 1])))
         .collect();
-    short_args(&hidden)
+    short_args(&crate::secrets::mask(&hidden))
 }
 
 /// `-c`, or a cluster of short options ending in it (`-lc`, `-ec`): the word
@@ -234,6 +236,20 @@ pub struct Picture {
     /// programs it shows the files of. Not sent in a whole space's picture.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub focus: Option<Focus>,
+    /// A live focus's: what History had to drop within its range (a full
+    /// disk, the bounds), as History's answers say it (core/HISTORY.md §2).
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    pub drops: Option<Drops>,
+}
+
+/// What a focus's range lost, counted: touches, and the range they covered
+/// (null when none), and from when its History is whole (`since`, ms).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Drops {
+    pub dropped: u64,
+    pub dropped_from: Option<i64>,
+    pub dropped_to: Option<i64>,
+    pub since: i64,
 }
 
 /// The programs a focus picture shows the files of (circles' ids), and
@@ -868,30 +884,33 @@ pub fn picture(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> Pictur
     build(w, inp, now, unfold).0
 }
 
-/// The picture, and what each of its circles' `places` came from (in the
-/// order of `procs`), so a picture built once for its seq (`next
-/// --changes`, changes.rs) gives every caller the places since its own.
-pub fn build(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> (Picture, Vec<PlaceSrc>) {
-    let open = unfolded(&w.listing, unfold);
+/// A live focus's picture (history.rs `focus`, part ENG-HIST3): the whole
+/// picture's fields but its boxes, which the focus made (`files`,
+/// `outside`, what its budget cut: `left`, by list and the library's), its
+/// circles' trails, places and files through those boxes (`paths`), and the
+/// circles its boxes name (`named`) listed with the rest. The whole
+/// picture's files are never ranked or built for it.
+#[allow(clippy::too_many_arguments)]
+pub fn build_focus(w: &Watched, inp: &Inputs, now: i64, files: Vec<Entry>, outside: Vec<Entry>, left: (usize, usize, usize), named: HashSet<usize>, paths: HashMap<Spot, String>) -> (Picture, Vec<PlaceSrc>) {
     let mut b = Build {
         w,
         inp,
         now,
-        named: HashSet::new(),
-        paths: HashMap::new(),
-        open,
+        named,
+        paths,
+        open: HashSet::new(),
         in_box: HashMap::new(),
         touched: Vec::new(),
         left: HashSet::new(),
-        files_left: 0,
-        outside_left: 0,
-        lib_left: 0,
+        files_left: left.0,
+        outside_left: left.1,
+        lib_left: left.2,
     };
-    b.group();
-    b.budget();
-    let mut files = Vec::new();
-    b.files(ROOT, &mut files);
-    let outside = b.outside();
+    finish(&mut b, w, inp, now, files, outside)
+}
+
+/// The picture of `b`'s boxes: its alerts, circles and counts.
+fn finish(b: &mut Build, w: &Watched, inp: &Inputs, now: i64, files: Vec<Entry>, outside: Vec<Entry>) -> (Picture, Vec<PlaceSrc>) {
     let alerts: Vec<AlertEntry> = w
         .alerts
         .iter()
@@ -905,7 +924,7 @@ pub fn build(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> (Picture
         })
         .collect();
     let unseen = w.unseen();
-    let (procs, srcs, idle) = procs(&b, w, inp, now);
+    let (procs, srcs, idle) = procs(b, w, inp, now);
     let sp = &inp.herdr.spaces[w.space];
     let depths = w.listing.depths();
     let p = Picture {
@@ -937,8 +956,36 @@ pub fn build(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> (Picture
         show: inp.show,
         held: HeldBack { others: w.held_others, backups: w.held_backups, idle },
         focus: None,
+        drops: None,
     };
     (p, srcs)
+}
+
+/// The picture, and what each of its circles' `places` came from (in the
+/// order of `procs`), so a picture built once for its seq (`next
+/// --changes`, changes.rs) gives every caller the places since its own.
+pub fn build(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> (Picture, Vec<PlaceSrc>) {
+    let open = unfolded(&w.listing, unfold);
+    let mut b = Build {
+        w,
+        inp,
+        now,
+        named: HashSet::new(),
+        paths: HashMap::new(),
+        open,
+        in_box: HashMap::new(),
+        touched: Vec::new(),
+        left: HashSet::new(),
+        files_left: 0,
+        outside_left: 0,
+        lib_left: 0,
+    };
+    b.group();
+    b.budget();
+    let mut files = Vec::new();
+    b.files(ROOT, &mut files);
+    let outside = b.outside();
+    finish(&mut b, w, inp, now, files, outside)
 }
 
 /// What a circle's `places` are made from: every place it keeps up to the

@@ -373,4 +373,40 @@ fn serve_answers_history_and_keeps_it_across_a_restart() {
     assert!(!f.log().contains(&f.root.display().to_string()), "serve logs no path: {}", f.log());
     let (ok, e) = f.run(&["history", "--space", "sp1", "--file", "x"]);
     assert_eq!((ok, e["code"].as_str()), (false, Some("no_engine")));
+    // Kept at TERM again; with serve down, a clear clears the files itself
+    // (the review's finding 14: they waited for a serve).
+    f.start();
+    let p = f.next(&["--wait", "5"]);
+    let lines = f.program(SHELL, f.shell_start, 4302, "/bin/cat", &[("src/d.rs", false)]);
+    f.watcher("events.pipe", &lines);
+    let mut seq = p["seq"].as_u64().unwrap();
+    wait_for("cat's touch", Duration::from_secs(10), || {
+        let p = f.next(&["--after", &seq.to_string(), "--wait", "1"]);
+        seq = p["seq"].as_u64().unwrap_or(seq);
+        find(&p, "files", "src/d.rs").is_some()
+    });
+    assert!(f.stop().success(), "{}", f.log());
+    assert!(!segs(&hist).is_empty());
+    let (ok, c) = f.run(&["history", "--space", "sp1", "--clear"]);
+    assert_eq!((ok, c["engine"].as_bool(), c["spaces"].clone()), (true, Some(false), json!(["sp1"])), "{c}");
+    assert!(segs(&hist).is_empty(), "cleared with serve down");
+    // Files past the length go as serve starts, before any upkeep (its
+    // sweep held off here for 10 minutes): History 10 s, a file 11 s old.
+    f.start();
+    let p = f.next(&["--wait", "5"]);
+    let lines = f.program(SHELL, f.shell_start, 4303, "/bin/cat", &[("src/e.rs", false)]);
+    f.watcher("events.pipe", &lines);
+    let mut seq = p["seq"].as_u64().unwrap();
+    wait_for("cat's touch", Duration::from_secs(10), || {
+        let p = f.next(&["--after", &seq.to_string(), "--wait", "1"]);
+        seq = p["seq"].as_u64().unwrap_or(seq);
+        find(&p, "files", "src/e.rs").is_some()
+    });
+    assert!(f.stop().success(), "{}", f.log());
+    assert!(!segs(&hist).is_empty());
+    assert!(f.run(&["settings", "history", "10"]).0);
+    std::thread::sleep(Duration::from_secs(11));
+    f.start_with(&[("COMET_MAINTAIN_MS", "600000")]);
+    assert!(segs(&hist).is_empty(), "swept at serve's start: {:?}", segs(&hist));
+    assert!(f.stop().success());
 }

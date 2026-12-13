@@ -299,11 +299,12 @@ fn next_cmd(args: &[String], json_errors: bool) -> Result<()> {
 fn history_cmd(args: &[String], json_errors: bool) -> Result<()> {
     use comet_core::history::{Ask, USAGE};
     let bad = |m: String| Error::new(Code::BadArgs, m).help(USAGE);
-    let (opts, words) = options(args, &["--space", "--proc", "--file", "--at", "--life", "--from", "--to"], &["--kids", "--clear"])?;
+    let (opts, words) = options(args, &["--space", "--proc", "--file", "--at", "--life", "--from", "--to", "--limit", "--after"], &["--kids", "--clear"])?;
     if !words.is_empty() {
         return Err(bad(format!("what's {}?", words[0])));
     }
     let (mut space, mut proc, mut file, mut at, mut life, mut from, mut to, mut kids, mut clear) = (None, None, None, None, None, None, None, false, false);
+    let (mut limit, mut after): (Option<usize>, Option<String>) = (None, None);
     let ms = |k: &str, v: &str| v.parse::<i64>().ok().filter(|n| *n >= 0).ok_or_else(|| bad(format!("{k} wants ms since 1970, not {v}")));
     for (k, v) in opts {
         match k.as_str() {
@@ -314,22 +315,34 @@ fn history_cmd(args: &[String], json_errors: bool) -> Result<()> {
             "--from" => from = Some(ms(&k, &v)?),
             "--to" => to = Some(ms(&k, &v)?),
             "--life" => life = Some(v.parse::<f64>().map_err(|_| bad(format!("--life wants seconds, not {v}")))?),
+            "--limit" => limit = Some(v.parse::<usize>().map_err(|_| bad(format!("--limit wants a number, not {v}")))?),
+            "--after" => after = Some(v),
             "--kids" => kids = true,
             _ => clear = true,
         }
     }
     if clear {
-        if proc.is_some() || file.is_some() || at.is_some() || life.is_some() || from.is_some() || to.is_some() || kids {
+        if proc.is_some() || file.is_some() || at.is_some() || life.is_some() || from.is_some() || to.is_some() || kids || limit.is_some() || after.is_some() {
             return Err(bad("--clear clears a space's History (or every space's): it takes nothing else".into()));
         }
     } else {
         if space.is_none() {
             return Err(bad("history needs --space ID".into()));
         }
-        Ask::from_parts(proc.clone(), kids, file.clone(), at, life, from, to).map_err(bad)?;
+        Ask::from_parts(proc.clone(), kids, file.clone(), at, life, from, to).and_then(|a| a.paged(limit, after.clone())).map_err(bad)?;
     }
     let paths = Paths::from_env();
-    let answer = proto::ask(&paths.sock(), &Request::History { space, proc, kids, file, at, life, from, to, clear }, Duration::from_secs(30))?;
+    let asked = proto::ask(&paths.sock(), &Request::History { space: space.clone(), proc, kids, file, at, life, from, to, clear, limit, after }, Duration::from_secs(30));
+    // A clear with serve down: the files themselves (the review's finding
+    // 14: they'd wait for a serve), the space by its id.
+    let answer = match asked {
+        Err(e) if clear && e.code == Code::NoEngine => {
+            let n = comet_core::history::clear_files(&paths.state.join("history"), space.as_deref());
+            let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
+            serde_json::json!({"comet": 1, "kind": "history", "ask": "clear", "spaces": space.into_iter().collect::<Vec<_>>(), "at": at, "engine": false, "files": n}).to_string()
+        }
+        other => other?,
+    };
     print_answer(&answer, json_errors)
 }
 
@@ -489,7 +502,7 @@ fn settings_cmd(args: &[String]) -> Result<()> {
         "{}",
         json!({"comet": 1, "kind": "settings", "trail": s.trail, "trail_style": s.trail_style.word(), "box_life_s": s.box_life_s,
             "places": s.places.word(), "rank": s.rank.word(), "grid_motion": s.grid_motion, "ticks": s.ticks, "kinds": kinds,
-            "show": s.show, "show_why": show_why, "history_s": s.history_s, "why": why})
+            "show": s.show, "show_why": show_why, "history_s": s.history_s, "history_disk_mb": s.history_disk_mb, "why": why})
     );
     Ok(())
 }

@@ -23,6 +23,7 @@ pub mod proto;
 pub mod replay;
 pub mod run;
 pub mod scrub;
+pub mod secrets;
 pub mod serve;
 pub mod settings;
 pub mod space;
