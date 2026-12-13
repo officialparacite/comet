@@ -359,8 +359,8 @@ if (on(3) && !DUMP && !AGAINST) {
   let d = await step(countsPic(2, at0 + 300, 4, 2));
   const lit = chipsOf(w);
   assert(!d.TopPart && d.ChipsPart >= 1 && d.KindsPart >= 1, `a count up within its room: the chips and the kinds menu, not the bar (${JSON.stringify(d)})`);
-  // ((SHOW-M5) Lit faint: no chip is on, and a chip that's off flashes at FLASH_FAINT.)
-  assert(lit.read.flash === 0.25, `the risen chip lit, faint while it's off (${JSON.stringify(lit.read)})`);
+  // ((SHOW-M6, the lead's call) No chip is on: the risen chip flashes whole, as in round 2.)
+  assert(lit.read.flash === 1, `the risen chip lit (${JSON.stringify(lit.read)})`);
   const r0 = rendersOf(w);
   await w.frame(40);
   const r1 = rendersOf(w), fading = chipsOf(w);

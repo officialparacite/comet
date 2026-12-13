@@ -269,7 +269,7 @@ export function treeTopBar(T, act) {
 // flashes, the kinds shown alone), PANE, ACT. main.js's chips part draws it (drawChips), the bar keeps its room.)
 export function topChipsRow(chips, F, pane, act) {
   // ((SHOW-M5) Each chip turned on lit, ⚠ too; the others at half while any is on.)
-  const els = chips.map(([k, n]) => barChip(k, n, F.flash?.[k] ?? null, { pane, picked: Boolean(F.kinds?.includes(k)), on: !F.kinds || F.kinds.includes(k), act }));
+  const els = chips.map(([k, n]) => barChip(k, n, F.flash?.[k] ?? null, { pane, picked: Boolean(F.kinds?.includes(k)), on: !F.kinds || F.kinds.includes(k), anyOn: Boolean(F.kinds?.length), act }));
   return h_flex().id("top-chips").flex_none().gap(BAR_GAP).items_center().children(els);
 }
 // ((FRAMES-B1, cut 5) The chips treeTopBar lists for its filters F: [[kind, count], ...], none unless round 2's while wide.)

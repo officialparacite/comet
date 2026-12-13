@@ -1,0 +1,38 @@
+[
+ [
+  "SM6-0 comment only (must survive)",
+  "chips.js",
+  "// whole. (SHOW-M6, the lead's call: with none on no chip looks lit, so every chip flashes whole, as in round 2.))",
+  "// whole. (SHOW-M6, the lead's call: with none on, no chip looks lit, so every chip flashes whole as in round 2.))"
+ ],
+ [
+  "SM6-1 the bar's off chip flashes faint with none on (SHOW-M5's)",
+  "chips.js",
+  "    .child(chipFlash(id, BAR_CHIP_R, c, flash, !o.picked && Boolean(o.anyOn)));",
+  "    .child(chipFlash(id, BAR_CHIP_R, c, flash, !o.picked));"
+ ],
+ [
+  "SM6-2 the strip's off chip flashes faint with none on",
+  "chips.js",
+  "    .child(chipFlash(id, STACK_CHIP_R, c, flash, !o.picked && Boolean(o.anyOn)));",
+  "    .child(chipFlash(id, STACK_CHIP_R, c, flash, !o.picked));"
+ ],
+ [
+  "SM6-3 the strip's chips never told some chip is on (an off one flashes whole)",
+  "chips.js",
+  "on: !o.kinds || o.kinds.includes(k), anyOn: Boolean(o.kinds?.length) })));",
+  "on: !o.kinds || o.kinds.includes(k) })));"
+ ],
+ [
+  "SM6-4 the bar's chips never told some chip is on (an off one flashes whole)",
+  "topbar.js",
+  "on: !F.kinds || F.kinds.includes(k), anyOn: Boolean(F.kinds?.length), act }));",
+  "on: !F.kinds || F.kinds.includes(k), act }));"
+ ],
+ [
+  "SM6-5 a lit chip flashes faint too",
+  "chips.js",
+  "    .child(chipFlash(id, BAR_CHIP_R, c, flash, !o.picked && Boolean(o.anyOn)));",
+  "    .child(chipFlash(id, BAR_CHIP_R, c, flash, Boolean(o.anyOn)));"
+ ]
+]

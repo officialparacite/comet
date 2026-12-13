@@ -117,8 +117,8 @@ const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()],
   const { liveKindCounts: live } = await import(modFile("tabs")), life = m.L.rowlife * 1000;
   const withThem = live(m.pic, m.L.now, life).read, without = live({ ...m.pic, files: m.pic.files.filter(e => !e.path.startsWith("c2-added-")) }, m.L.now, life).read;
   assert(m.pic.seq === p2.seq && m.chipsWas.read === withThem && withThem === without + 200 && withThem > n.read, `the new reads counted (${n.read} -> ${m.chipsWas.read}; ${without} without them)`);
-  // ((SHOW-M5, the owner on V4) A chip that's off flashes fainter (none is on here): its layer at FLASH_FAINT.)
-  assert(m.chipFlash.read === "lit" && opv(flash("read"), "opacity") === C.FLASH_FAINT, `the read chip lit at once by the rise, faint while it's off (${opv(flash("read"), "opacity")})`);
+  // ((SHOW-M6, the lead's call) None is on here: the chip flashes whole, as in round 2; faint only while some chip is on.)
+  assert(m.chipFlash.read === "lit" && opv(flash("read"), "opacity") === 1, `the read chip lit at once by the rise (${opv(flash("read"), "opacity")})`);
   await w.frame(40);
   const tr = op => op?.[2] ?? null, fo = w.byId("flash:top-kind:read").ops.find(o => o[0] === "transition");
   assert(opv(flash("read"), "opacity") === 0 && fo && (tr(fo)?.duration ?? fo[2]?.duration) === C.FLASH_MS, `a frame on: fading out over half a second (${JSON.stringify(fo)})`);

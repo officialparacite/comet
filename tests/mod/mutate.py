@@ -82,6 +82,9 @@ LIST_SUITES["muts-show3.json"] = "show3.mjs"
 # ((SHOW-M4) The review of SHOW-M2's mod half, its findings fixed, and BASH-T's mod bugs 3, 4 and 9: tests/mod/show4.mjs.)
 LIST_SUITES["muts-show4.json"] = "show4.mjs"
 LIST_SUITES["muts-show5.json"] = "show5.mjs"
+# ((SHOW-M6) The chip flash with none on, a ripple in flight when its kind is turned on, Busy folders open's steady frames:
+# tests/mod/show6.mjs.)
+LIST_SUITES["muts-show6.json"] = "show6.mjs"
 # ((S2A) The loop's pace, a picture's stages, the safety limit's clock, a scroll as a gesture: tests/mod/s2a.mjs.)
 LIST_SUITES["muts-s2a.json"] = "s2a.mjs"
 # ((SPEED-2b) History from what changed, the chips counting live files, the tree's and the files rows' work cut: s2b.mjs.)
