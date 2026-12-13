@@ -77,6 +77,8 @@ export async function loadMod() {
     history: await import(pathToFileURL(join(out, "history.mjs")).href),
     halves: await import(pathToFileURL(join(out, "halves.mjs")).href),
   };
+  // ((LAYOUT-2C2) tree.js builds L.byPath (each path's row) only for the checks, which read it: off in the app.)
+  if (loaded.tree.BYPATH) loaded.tree.BYPATH.on = true;
   return loaded;
 }
 

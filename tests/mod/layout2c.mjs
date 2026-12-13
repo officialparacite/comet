@@ -627,6 +627,50 @@ if (on(8)) {
   await S.closeCopy(w.root);
 }
 
+// ---- 9. (LAYOUT-2C2, the review of LAYOUT-2C's issue 6) a death's layout's inputs kept only while Busy folders open is on --
+// L.ds (every emitted row's descriptor, ~21 fields), L.needs and L.colors are read by a death's layout alone, which runs only
+// with Busy folders open: without it a layout keeps none (they went with each layout before LAYOUT-2C).
+if (on(9)) {
+  const steps = madeUp().filter(s => !s.death).slice(10, 14);
+  for (const busyOpen of [false, true]) {
+    const H = new VW.Health();
+    let B = null;
+    for (const st of steps) {
+      const p = JSON.parse(JSON.stringify(st.pic)), V = TV.treeVisible(p, { now: st.now, lens: null, count: null, whole: false, health: H, point: null });
+      B = TR.treeLayout(p, { before: B, now: st.now, visible: V, log: TV.logOf(p), busyOpen, rowlife: 10, foldto: 1 });
+      if (busyOpen) assert(Array.isArray(B.ds) && B.ds.length === B.rows.length && B.needs instanceof Float64Array && B.colors instanceof Map, "with Busy folders open a layout keeps a death's layout's inputs");
+      else assert(B.ds === null && B.needs === null && B.colors === null, `without Busy folders open a layout keeps none of them (ds ${B.ds?.length}, needs ${B.needs?.length}, colors ${B.colors?.size})`);
+    }
+  }
+  pass("9: a death's layout's inputs (each row's descriptor, its need, the processes' colours) kept with Busy folders open alone");
+  // (9b: L.byPath built only for the checks (tree.js BYPATH, off in the app): the made-up build laid out with it off and on,
+  // every layout the same but for it, none kept with it off.)
+  if (TR.BYPATH) {
+    const all = madeUp(), W = [false, true].map(bp => ({ bp, H: new VW.Health(), B: null, pics: new Map() }));
+    let k = 0, fast0 = TR.DEATHS.n;
+    for (const st of all) {
+      const sigs = [];
+      for (const w of W) {
+        let p = w.pics.get(st.pic);
+        if (!p) { p = JSON.parse(JSON.stringify(st.pic)); w.pics.clear(); w.pics.set(st.pic, p); }
+        if (st.pre) st.pre(p);
+        const V = TV.treeVisible(p, { now: st.now, lens: null, count: null, whole: false, health: w.H, point: null });
+        TR.BYPATH.on = w.bp;
+        w.B = TR.treeLayout(p, { before: w.B, now: st.now, visible: V, log: TV.logOf(p), busyOpen: true, rowlife: 10, foldto: 1, ...st.o });
+        if (!w.bp) assert.equal(w.B.byPath, null, "with BYPATH off no layout keeps its paths' rows");
+        const sg = layoutSig({ ...w.B, byPath: new Map() });
+        sigs.push(sg);
+      }
+      TR.BYPATH.on = true;
+      const d = differs(sigs[0], sigs[1]);
+      if (d) assert.fail(`9b step ${k} (${st.what ?? ""}): the layouts differ with byPath built and not: ${d}`);
+      k++;
+    }
+    assert(TR.DEATHS.n - fast0 > 500, `the deaths' layout ran there (${TR.DEATHS.n - fast0})`);
+    pass(`9b: the made-up build's ${k} layouts the same with L.byPath built (the checks) and not (the app), none kept without it`);
+  }
+}
+
 // ---- 2. show-engine's real scene ----------------------------------------------------------------------------------
 if (on(2)) {
   if (!existsSync(REAL)) console.log(`SKIP: 2 (${REAL} isn't here: COMET_SHOW_REAL names show-engine's scene-show.jsonl)`);

@@ -36,9 +36,9 @@
   "    if (false) return no(\"the width\");"
  ],
  [
-  "L2C-6 the memory's rows aren't moved to its end",
+  "L2C-6 the memory's rows aren't moved to its end (re-aimed LAYOUT-2C2: its line changed)",
   "tree.js",
-  "  if (FAST) { DEATHS.n++; for (const d of FAST.list) out.push(d); memBump(FAST.list); }",
+  "  if (FAST) { DEATHS.n++; for (const d of FAST.list) out.push(d); memBump(FAST.mset); }",
   "  if (FAST) { DEATHS.n++; for (const d of FAST.list) out.push(d); }"
  ],
  [
@@ -84,10 +84,10 @@
   "    if (IX.lay !== B.lid || B.dup !== false || B.foldto !== foldto || !(B.colors instanceof Map)) return no(\"inputs\");"
  ],
  [
-  "L2C-14 the paths that went keep their rows in byPath",
+  "L2C-14 the paths that went keep their rows in byPath (re-aimed LAYOUT-2C2: its line changed)",
   "tree.js",
-  "  if (FAST) for (const p of gone) byPath.delete(p);",
-  "  if (FAST) void gone;"
+  "  if (FAST && byPath) for (const p of gone) byPath.delete(p);",
+  "  if (FAST && byPath) void gone;"
  ],
  [
   "L2C-15 an ancestor keeps the layout before's own paths",
@@ -120,10 +120,10 @@
   "        if (d.closed) void m;"
  ],
  [
-  "L2C-20 the memory's rows set again in place, not moved",
+  "L2C-20 the memory's rows set again in place, not moved (re-aimed LAYOUT-2C2: its line changed)",
   "tree.js",
-  "    for (const d of list) { if (!memSets(d, keys)) continue; const m = mem.get(d.key); mem.delete(d.key); mem.set(d.key, m); }",
-  "    for (const d of list) { if (!memSets(d, keys)) continue; const m = mem.get(d.key); mem.set(d.key, m); }"
+  "    for (const k of keys) { const m = mem.get(k); mem.delete(k); mem.set(k, m); }",
+  "    for (const k of keys) { const m = mem.get(k); mem.set(k, m); }"
  ],
  [
   "L2C-21 a new picture's same log taken for the same picture",
@@ -298,5 +298,17 @@
   "main.js",
   "{ const w0 = this.turnWork; this.turnWork = w0 || Date.now(); try { this.relayout(vis);",
   "{ const w0 = 0; this.turnWork = w0 || Date.now(); try { this.relayout(vis);"
+ ],
+ [
+  "L2C2-40 a layout keeps a death's layout's inputs without Busy folders open (the review's issue 6)",
+  "tree.js",
+  "    ds: busyOpen ? list : null, needs: busyOpen ? needs : null, sig, dup: out.length !== list.length, colors: busyOpen ? colors : null,",
+  "    ds: list, needs, sig, dup: out.length !== list.length, colors,"
+ ],
+ [
+  "L2C2-41 the app builds every layout's byPath again (the review's issue 8)",
+  "tree.js",
+  "byPath = !BYPATH.on ? null : FAST ? new Map(B.byPath ?? []) : new Map();",
+  "byPath = FAST ? new Map(B.byPath ?? []) : new Map();"
  ]
 ]
