@@ -745,6 +745,8 @@ export class Monitor {
     this.L = null;
     this.seq = null;
     this.run = null;
+    // ((MOD-2C2, REV-MOD-2C1 finding 4) The memos with them (alertsMoved), as fail() does.)
+    this.alertsMoved();
     // ((MD) Another space: its own held picture.) ((CRASH4) The space before's series table left.)
     this.book?.leave();
     this.book = this.newBook(this.space?.id ?? null);
@@ -1529,6 +1531,9 @@ export class Monitor {
       return;
     }
     if (this.pic) { this.pic = null; this.L = null; this.seq = null; this.run = null; }
+    // ((MOD-2C2, REV-MOD-2C1 finding 4) The ⚠ and chips' memos let go of the picture and layout gone, as at a commit: kept,
+    // they held them until the bar drew again (the whole spell while hidden), and ⚠'s memo was another picture's.)
+    this.alertsMoved();
     if (had !== this.state || hadWords !== said(a)) this.refresh({ top: true, map: true, insp: true, hint: true }, cx);
   }
   // ((Merge 6) V: a visible set made already (filter.js tick()), else visible() makes it.)

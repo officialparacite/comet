@@ -21,6 +21,7 @@
 //       bar drew them).
 //   16. ((MERGE-2M) the lead's call on SHOW-M8's question) a view shown again after a hidden spell asks comet-core at once,
 //       so its badge says comet-core's seconds within an answer, not the hidden spell's (fails on 72a4f4c).
+//   18. ((MOD-2C2, REV-MOD-2C1 finding 4) fail() and follow() let go of ⚠'s memo with the picture (fails on f238fa4).
 //   node tests/mod/show8.mjs        (SHOW8_ONLY=n: one section)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -605,6 +606,56 @@ if (on(17)) {
   assert(m.pic?.seq === 6 && !m.noChanges && (m.changesN.refused ?? 0) === (c0.refused ?? 0), `--changes never taken for refused: its pictures drawn as before (${JSON.stringify(m.changesN)} from ${JSON.stringify(c0)}, drawn ${m.pic?.seq}, noChanges ${m.noChanges})`);
   noErrors(w);
   pass("17: an engine that refuses --lag-drawn: the view stops sending that option and keeps --changes, asked again at once, its pictures as changes on");
+}
+
+// ---- 18. ⚠'s memo when the picture is let go (MOD-2C2, REV-MOD-2C1 finding 4) -------------------------------------------
+if (on(18)) {
+  // ((MOD-2C2, REV-MOD-2C1 finding 4) fail() (the engine stopped) and follow() (another space shown) let the picture go: the
+  // ⚠ and chips' memos let go of it there too, as at a commit (alertsMoved), and ⚠ counts the drawn picture's alerts'
+  // files whatever memo is left (18a: SM8-13, the memo's files reused for any picture, counted another picture's unseen).
+  // f238fa4 kept both memos of the picture let go until the bar drew again (the whole spell while the window is hidden),
+  // so SM8-13 showed the old unseen count while the engine was down.)
+  const BETA = { id: "sp2", index: 2, name: "beta", named: true, folder: "/Users/owner/work/beta", machine: null, branch: null, active: false, status: null, tabs: [{ id: "tc1", index: 1, name: "1", active: true }] };
+  const w = await world({ spaces: [riftSpace(), BETA], pics: [], history: 300, opened: [RIFT, "sp2"] }), m = w.monitor();
+  await w.frame(100);
+  w.core.push(alertScene(H().clock + 50, 1));
+  for (let i = 0; i < 20 && m.pic?.seq !== 1; i++) await w.frame(20);
+  await w.frame();
+  const chipN = () => text(w.byId("top-kind:alert"));
+  assert.equal(chipN(), "3", "(⚠ 3: id_rsa, credentials, hosts.yml)");
+  const A1 = m.alertsFor;
+  // (18a: a new picture, all seen but hosts.yml written again: ⚠ 1. Its memo then left as one of picture 1, as a path that
+  // let the picture go without alertsMoved would leave it: ⚠ still counts picture 2's own files.)
+  w.core.push(alertScene(H().clock + 50, 2, { unseen: 0, liveAgo: 500 }));
+  for (let i = 0; i < 20 && m.pic?.seq !== 2; i++) await w.frame(20);
+  await w.frame();
+  assert.equal(chipN(), "1", "(picture 2: hosts.yml alone)");
+  m.alertsFor = A1;
+  assert.equal(m.alertCount(), 1, "⚠ counts the drawn picture's alerts' files, whatever memo is left (SM8-13: picture 1's files, its unseen counted again)");
+  // (Each let-go's memo as it ends, before anything draws.)
+  const ends = [];
+  for (const name of ["fail", "follow"]) { const f0 = m[name].bind(m); m[name] = (...a) => { const r = f0(...a); ends.push({ name, pic: m.pic ?? null, memo: m.alertsFor ?? null, countsL: m.countsFor?.L }); return r; }; }
+  // (18b: the engine stops: its next answer an error that lets the picture go.)
+  w.core.mode = "no_engine";
+  w.core.timeout();
+  for (let i = 0; i < 40 && m.pic; i++) await w.frame(50);
+  const f = ends.find(x => x.name === "fail" && x.pic === null);
+  assert(f && f.memo === null && f.countsL === undefined, `the engine stopped: fail() lets go of the ⚠ memo with the picture (${f ? `⚠ memo ${f.memo ? `of seq ${f.memo.p?.seq}` : "none"}, counts' layout ${f.countsL === undefined ? "none" : "kept"}` : "no fail"}; f238fa4: picture 2's memo kept until the bar drew again)`);
+  assert(!/[1-9]/.test(chipN() ?? ""), `⚠ counts nothing while the engine is down (${JSON.stringify(chipN())})`);
+  // (18c: back, then beta marked (nothing of beta's yet): follow() lets rift's picture go.)
+  w.core.mode = "ok";
+  w.core.push(alertScene(H().clock + 50, 3));
+  for (let i = 0; i < 80 && m.pic?.seq !== 3; i++) await w.frame(50);
+  await w.frame();
+  assert.equal(chipN(), "3", "(the engine back: rift's picture 3, ⚠ 3)");
+  w.core.bySpace = { sp2: [] };
+  S.setShared("comet.mark", { space: "sp2", at: H().clock });
+  for (let i = 0; i < 30 && m.space?.id !== "sp2"; i++) await w.frame(20);
+  const g = ends.find(x => x.name === "follow" && x.pic === null);
+  assert(m.space?.id === "sp2" && g && g.memo === null && g.countsL === undefined, `another space shown: follow() lets go of the ⚠ memo with the picture (${g ? `⚠ memo ${g.memo ? `of seq ${g.memo.p?.seq}` : "none"}, counts' layout ${g.countsL === undefined ? "none" : "kept"}` : "no follow"}; f238fa4: rift's memo kept until the bar drew again)`);
+  assert(!/[1-9]/.test(chipN() ?? ""), `⚠ counts nothing before beta's first picture (${JSON.stringify(chipN())})`);
+  noErrors(w);
+  pass("18: fail() and follow() let go of ⚠'s and the chips' memos with the picture, and ⚠ counts the drawn picture's own alerts' files whatever memo is left");
 }
 
 console.log(`show8: ${passed} passed`);
