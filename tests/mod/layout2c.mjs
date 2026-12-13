@@ -1187,16 +1187,16 @@ if (on(10)) {
   // first frame as without the wait but for the files Inspector, and from its third turn's frame on the whole window as
   // without the wait, the files rows its own layout's.)
   {
-    const dbl = async later => {
+    const dbl = async (later, Wd, Hd, pre) => {
       main.forgetHistories?.();
       setLater(later);
-      const w = await world({ spaces: [SPACE], pics: [pic0(1796731733998 - 100)], size: [1800, 1100] }), m = w.monitor();
-      await w.frame(5); await w.resize(1800, 1100); await w.frame(100);
+      const w = await world({ spaces: [SPACE], pics: [pic0(1796731733998 - 100)], size: [Wd, Hd] }), m = w.monitor();
+      await w.frame(5); await w.resize(Wd, Hd); await w.frame(100);
       const fs = m.filesShown.bind(m), made = {};
       let phase = "before";
       m.filesShown = (...a) => { made[phase] = (made[phase] ?? 0) + 1; return fs(...a); };
-      await w.moveTo(["top-kind:read"]);
-      const n0 = w.byId("top-kind:read");
+      await w.moveTo([`${pre}-kind:read`]);
+      const n0 = w.byId(`${pre}-kind:read`), F0 = (m.F?.rows ?? []).map(r => r.path).join(" ");
       phase = "click 1";
       w.bubble(n0, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
       w.bubble(n0, "on_click", { click_count: 1, modifiers: {} });
@@ -1208,32 +1208,37 @@ if (on(10)) {
       S.call(w.root, "event", cx => m.act.chip("write", cx));
       const letGo = !m.filesRest;
       await w.frame();
-      const f1 = cut(w);
+      const f1 = cut(w), F1 = (m.F?.rows ?? []).map(r => r.path).join(" ");
       phase = "click 2's second turn"; await S.advance(0); await w.frame();
       phase = "click 2's third turn"; await S.advance(0); await w.frame();
       const f3 = cut(w), after = [];
       for (let k = 0; k < 3; k++) { await w.frame(60); after.push(cut(w)); }
-      const out = { made, waited, letGo, f1, f3, after, lens: m.L.lens?.key ?? null, rows: m.F.rows.map(r => r.path).join(" "), fresh: mod.files.filesRows(m.L, m.pic).map(r => r.path).join(" ") };
+      const out = { made, waited, letGo, f1, f3, after, kept: F1 === F0, lens: m.L.lens?.key ?? null, rows: m.F.rows.map(r => r.path).join(" "), fresh: mod.files.filesRows(m.L, m.pic).map(r => r.path).join(" ") };
       if (w.h.errors.length) throw w.h.errors[0];
       await S.closeCopy(w.root);
       setLater(true);
       return out;
     };
-    const Off = await dbl(false), On = await dbl(true);
-    assert(On.waited && (Off.made["click 2"] ?? 0) > 0, `(10f: the first click's third turn waiting when the second click comes; without the wait its own turn makes rows: ${On.waited} ${Off.made["click 2"]})`);
-    assert.equal(On.made["click 2"] ?? 0, 0, `10f: no files rows made in the second click's own turn (e522976: ${On.made["click 2"]})`);
-    assert(On.letGo, "10f: the first click's third turn let go");
-    same(On.f1.rest, Off.f1.rest, "10f: the second click's first frame (its dims, its chip, the fades) as without the wait but for the files Inspector");
-    assert.equal(On.lens, Off.lens, "(10f: the same lens laid out)");
-    // (The files Inspector's rows the same, in order with their kinds; their glide differs: they move from the rows drawn
-    // before the first click, which is what the window showed, where without the wait they move from the first click's
-    // rows, drawn in the second click's first frame.)
-    same(On.f3.rest, Off.f3.rest, "10f: from the second click's third turn's frame the window as without the wait but for the files Inspector");
-    same(rowsOf(On.f3.its), rowsOf(Off.f3.its), "10f: and the files Inspector's rows the same, in order, with their kinds");
-    On.after.forEach((x, k) => same(x.rest, Off.after[k].rest, `10f: the same ${60 * (k + 1)} ms on`));
-    On.after.forEach((x, k) => same(rowsOf(x.its), rowsOf(Off.after[k].its), `10f: its rows the same ${60 * (k + 1)} ms on`));
-    assert.equal(On.rows, On.fresh, "10f: the files rows the second click's layout's");
-    pass(`10f: a second chip clicked before the first click's third turn: that turn let go, no files rows made in the second click's own turn, its first frame as without the wait but for the files Inspector, then the window and the files rows the same (lens ${On.lens})`);
+    for (const [what, Wd, Hd, pre] of [["wide", 1800, 1100, "top"], ["below wide, the files strip's chips and count", 1440, 900, "strip"]]) {
+      const Off = await dbl(false, Wd, Hd, pre), On = await dbl(true, Wd, Hd, pre);
+      assert(On.waited && (Off.made["click 2"] ?? 0) > 0, `(10f: the first click's third turn waiting when the second click comes; without the wait its own turn makes rows: ${On.waited} ${Off.made["click 2"]})`);
+      assert.equal(On.made["click 2"] ?? 0, 0, `10f: no files rows made in the second click's own turn (e522976: ${On.made["click 2"]})`);
+      assert(On.letGo, "10f: the first click's third turn let go");
+      // (Below wide the files strip's count is the files rows': it stays as before the first click until the second click's third
+      // turn, where without the wait the first click's count showed in the second click's first frame.)
+      if (pre === "top") same(On.f1.rest, Off.f1.rest, "10f: the second click's first frame (its dims, its chip, the fades) as without the wait but for the files Inspector");
+      else assert(On.kept && !Off.kept, `10f: below wide, the files rows (the strip's count) as before the first click in the second click's first frame (without the wait the first click's: ${!Off.kept})`);
+      assert.equal(On.lens, Off.lens, "(10f: the same lens laid out)");
+      // (The files Inspector's rows the same, in order with their kinds; their glide differs: they move from the rows drawn
+      // before the first click, which is what the window showed, where without the wait they move from the first click's
+      // rows, drawn in the second click's first frame.)
+      same(On.f3.rest, Off.f3.rest, "10f: from the second click's third turn's frame the window as without the wait but for the files Inspector");
+      same(rowsOf(On.f3.its), rowsOf(Off.f3.its), "10f: and the files Inspector's rows the same, in order, with their kinds");
+      On.after.forEach((x, k) => same(x.rest, Off.after[k].rest, `10f: the same ${60 * (k + 1)} ms on`));
+      On.after.forEach((x, k) => same(rowsOf(x.its), rowsOf(Off.after[k].its), `10f: its rows the same ${60 * (k + 1)} ms on`));
+      assert.equal(On.rows, On.fresh, "10f: the files rows the second click's layout's");
+      pass(`10f: ${what}: a second chip clicked before the first click's third turn: that turn let go, no files rows made in the second click's own turn, its first frame as without the wait but for the files Inspector${pre === "top" ? "" : " and the strip's count"}, then the window and the files rows the same (lens ${On.lens})`);
+    }
   }
 }
 
