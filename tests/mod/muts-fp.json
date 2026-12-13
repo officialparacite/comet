@@ -238,5 +238,11 @@
   "main.js",
   "this.macNo) ids.push(\"insp-nomac\");",
   "this.macNo) ids.push(\"insp-nomac-gone\");"
+ ],
+ [
+  "CR5-16 (bb7a077's afterOf) the Book's run named after the engine refused --run",
+  "main.js",
+  "run: this.noRun && this.run === null ? null : runOf({ run: B.run }) };",
+  "run: runOf({ run: B.run }) };"
  ]
 ]

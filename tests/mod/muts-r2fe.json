@@ -178,5 +178,11 @@
 "main.js",
 "D.procs = this.procsHeld(this.endedGo(D.procs));",
 "D.procs = this.endedGo(this.procsHeld(D.procs));"
+],
+[
+"CR5-17 (bb7a077's afterOf) a copy that draws nothing asks after the Book's picture with the full wait",
+"main.js",
+"      const blank = this.seq === null && named.seq !== null && way !== \"whole\";",
+"      const blank = false;"
 ]
 ]
