@@ -78,10 +78,13 @@ const DRAIN: Duration = Duration::from_millis(20);
 const WANT_CHECK: Duration = Duration::from_millis(100);
 
 /// The watcher counts as late (its own queue holds events comet-core can't
-/// count) while its newest lines came over WATCHER_LATE_NS after their own
-/// time (both on the lag's clock, `sys::uptime_ns`), and for
-/// WATCHER_LATE_HOLD after the last such batch: the answers' `behind_ms`
-/// says how far behind the engine is then, its backlog empty.
+/// count) once the newest lines of two batches in a row came over
+/// WATCHER_LATE_NS after their own time (both on the lag's clock,
+/// `sys::uptime_ns`), and for WATCHER_LATE_HOLD after the last such batch:
+/// the answers' `behind_ms` says how far behind the engine is then, its
+/// backlog empty. A late batch alone (a lone exec eslogger sent late, in a
+/// quiet stream) says nothing of the watcher's queue (the second review of
+/// ENG-LAG, its finding C: it made the badge flash for a second).
 const WATCHER_LATE_NS: i64 = NS_PER_S;
 const WATCHER_LATE_HOLD: Duration = Duration::from_secs(1);
 
@@ -106,6 +109,14 @@ const ANSWER_GAP: Duration = Duration::from_secs(1);
 /// badge for its 20 s wait after a lag ended, and got none for as long
 /// when one began (the review of ENG-LAG, its finding 1).
 const LAG_SHOWN_MS: i64 = 2_000;
+/// The lag counts as over that line only once it has read over it for
+/// LAG_RISE, at every look between (each step and each `next`); until then
+/// every answer says LAG_SHOWN_MS - 1 at most. So a reading over the line
+/// for milliseconds (a sparse stream's line on its way from the reader to
+/// the merger, or sitting out the merger's 50 ms) shows no badge (the second
+/// review of ENG-LAG, its finding C): a real lag lasts far longer, and shows
+/// LAG_RISE later. The way back under the line counts at once.
+const LAG_RISE: Duration = Duration::from_millis(200);
 /// While the lag is over that line, a `--changes` caller is answered at
 /// least once each LAG_EVERY, its seq moved or not, so the badge's seconds
 /// count on (events stuck in the backlog move no seq); and an answer for
@@ -235,6 +246,9 @@ struct Pipe {
     bad: u64,
     complaint: Option<(Code, String)>,
     probe: Option<Instant>,
+    /// Whether the last batch with events came late (WATCHER_LATE_NS): one
+    /// more in a row makes the watcher late.
+    was_late: bool,
 }
 
 /// A want file serve made.
@@ -283,18 +297,36 @@ struct Waiting {
 struct LagLine {
     over: bool,
     crossed: Option<Instant>,
+    /// Since when the lag has read over the line at every look, while it
+    /// doesn't count as over yet (LAG_RISE).
+    rising: Option<Instant>,
 }
 
 impl LagLine {
-    /// The lag `behind` (ms) at `now`: whether it's over the line, a crossing
-    /// either way noted.
+    /// The lag `behind` (ms) at `now`: whether it counts as over the line
+    /// (it has read over it at every look for LAG_RISE), a crossing either
+    /// way noted.
     fn see(&mut self, behind: i64, now: Instant) -> bool {
-        let over = behind >= LAG_SHOWN_MS;
+        let above = behind >= LAG_SHOWN_MS;
+        if !above {
+            self.rising = None;
+        }
+        let over = above && (self.over || now.saturating_duration_since(*self.rising.get_or_insert(now)) >= LAG_RISE);
         if over != self.over {
             self.over = over;
             self.crossed = Some(now);
         }
         over
+    }
+
+    /// What an answer says of the lag `behind` (ms): under the line until
+    /// it counts as over it.
+    fn shown(&self, behind: i64) -> i64 {
+        if self.over {
+            behind
+        } else {
+            behind.min(LAG_SHOWN_MS - 1)
+        }
     }
 
     /// A `next` asking at `now` (just after `see`): the side it asked on,
@@ -645,6 +677,7 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
                 bad: 0,
                 complaint: None,
                 probe: None,
+                was_late: false,
             })
             .collect(),
         paths,
@@ -1163,12 +1196,16 @@ impl Server {
                 p.events += b.events.len() as u64;
                 p.last = Some(b.arrived);
             }
-            // Lines that came long after their own time: the watcher's own
-            // queue is behind (or this pipe was full while serve was). On
-            // the lag's clock: a line stamped before a sleep or a clock set
-            // and read after it is no later than it was.
-            if b.events.iter().filter_map(|e| e.mono).max().is_some_and(|newest| b.arrived_mono - newest > WATCHER_LATE_NS) {
-                self.late_at = Some(Instant::now());
+            // Lines that came long after their own time, two batches in a
+            // row: the watcher's own queue is behind (or this pipe was full
+            // while serve was). On the lag's clock: a line stamped before a
+            // sleep or a clock set and read after it is no later than it was.
+            if let Some(newest) = b.events.iter().filter_map(|e| e.mono).max() {
+                let late = b.arrived_mono - newest > WATCHER_LATE_NS;
+                if late && p.was_late {
+                    self.late_at = Some(Instant::now());
+                }
+                p.was_late = late;
             }
             for e in b.events {
                 let before = p.gaps.missed;
@@ -1447,7 +1484,9 @@ impl Server {
             // file taken away, as after a sleep): its events then aren't in `missed`.
             "missed_ms": self.pipes.iter().map(|p| p.missed_ms).sum::<u64>(),
             "merging": self.merger.len(),
-            // How far behind the engine is, and the lines waiting (as every next answer says them).
+            // How far behind the engine is, and the lines waiting (as every
+            // next answer says them, but the reading itself: an answer says
+            // under the badge's line until the lag counts as over it, LAG_RISE).
             "behind_ms": behind,
             "backlog": backlog,
             // The programs serve started so far (Herdr's commands; nothing on the events' path).
@@ -1618,8 +1657,10 @@ impl Server {
         if self.waiting.is_empty() {
             return;
         }
-        // Every answer says how far behind the engine is as it's made.
+        // Every answer says how far behind the engine is as it's made (under
+        // the badge's line until the lag counts as over it: LAG_RISE).
         let (behind, backlog, _) = self.lag_seen(now);
+        let shown = self.lag_line.shown(behind);
         let engine_behind = backlog > self.merger.len() as u64 && self.queued >= BUSY_BEHIND_MS * NS_PER_MS;
         let hold = engine_behind && self.answered_at.is_some_and(|t| now.saturating_duration_since(t) < ANSWER_GAP);
         let line = self.lag_line;
@@ -1673,7 +1714,7 @@ impl Server {
             let lag = w.changes && !newer && line.due(w.asked, w.lag_shown, w.lag_sure, now);
             if (newer && !hold) || lag || now >= w.deadline {
                 if let Some(line) = self.next_line(i, &w, after) {
-                    let _ = w.reply.send(with_lag(line, behind, backlog));
+                    let _ = w.reply.send(with_lag(line, shown, backlog));
                     // Only a newer picture starts the hold's second: an
                     // answer at the wait's end is paced by its caller's
                     // wait, and one for the lag alone builds nothing.
@@ -2281,7 +2322,7 @@ mod lag_tests {
     //! Answers for the lag alone (the review of ENG-LAG, its finding 1): a
     //! caller as the mod's loop is, whose space's seq never moves, against
     //! made-up lags (part ENG-LAG2).
-    use super::{LagLine, LAG_EVERY, LAG_SURE};
+    use super::{LagLine, LAG_EVERY, LAG_RISE, LAG_SHOWN_MS, LAG_SURE};
     use std::time::{Duration, Instant};
 
     /// A `--changes` caller at a quiet space: it asks, is answered when
@@ -2338,7 +2379,8 @@ mod lag_tests {
         // may have been told either side then), then nothing but its wait's end.
         let over = |t: u64| (10_000..18_000).contains(&t);
         let a = play(over, 40_000, 10, 50);
-        assert_eq!(a.iter().find(|x| x.1).map(|x| x.0), Some(10_000), "{a:?}");
+        let rise = LAG_RISE.as_millis() as u64;
+        assert_eq!(a.iter().find(|x| x.1).map(|x| x.0), Some(10_000 + rise), "{a:?}");
         assert_eq!(a.iter().find(|x| x.0 >= 18_000).copied(), Some((18_000, false)), "{a:?}");
         let during: Vec<u64> = a.iter().filter(|x| (10_000..18_000).contains(&x.0)).map(|x| x.0).collect();
         assert!(during.windows(2).all(|w| w[1] - w[0] <= LAG_EVERY.as_millis() as u64 + 60), "{during:?}");
@@ -2365,6 +2407,32 @@ mod lag_tests {
                 assert!(w <= turn + LAG_EVERY.as_millis() as u64 + 20, "told {w} ms after a crossing (turn {turn}): {a:?}");
             }
         }
+    }
+
+    #[test]
+    fn a_reading_over_the_line_counts_only_once_it_has_held_there_lag_rise() {
+        // (ENG-LAG3, the second review's finding C) Readings over the line
+        // for milliseconds (a sparse stream's line on its way to the merger,
+        // or in its 50 ms there) never count, and answers say under it.
+        let t0 = Instant::now();
+        let at = |ms: u64| t0 + Duration::from_millis(ms);
+        let rise = LAG_RISE.as_millis() as u64;
+        let mut line = LagLine::default();
+        for t in (0..rise - 10).step_by(10) {
+            assert!(!line.see(5_000, at(t)), "over at {t} ms");
+            assert_eq!(line.shown(5_000), LAG_SHOWN_MS - 1);
+        }
+        // One look under it, and the rise starts again.
+        assert!(!line.see(100, at(rise - 10)));
+        assert_eq!(line.shown(100), 100);
+        for t in (rise..2 * rise).step_by(10) {
+            assert!(!line.see(5_000, at(t)), "over at {t} ms");
+        }
+        assert!(line.see(5_000, at(2 * rise)), "held LAG_RISE over the line");
+        assert_eq!((line.shown(5_000), line.crossed), (5_000, Some(at(2 * rise))));
+        // Back under it at once.
+        assert!(!line.see(LAG_SHOWN_MS - 1, at(2 * rise + 10)));
+        assert_eq!(line.crossed, Some(at(2 * rise + 10)));
     }
 
     #[test]

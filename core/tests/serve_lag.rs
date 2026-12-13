@@ -1208,3 +1208,28 @@ fn a_sparse_stream_reads_no_lag() {
     assert!(lag_fields(&m).iter().all(|f| f.1 < 1_000), "{:?}", m.answers);
     assert!(m.lags.iter().all(|l| l.is_some()), "a probe write never shown: {:?}", m.lags);
 }
+
+#[test]
+fn a_lone_late_line_or_one_on_its_way_shows_no_badge() {
+    // (ENG-LAG3, the second review of ENG-LAG, its finding C) A quiet
+    // stream: the probe's write every 4 s, and 3 s after each a line alone
+    // that eslogger sent 2.5 s late (an exec of a freshly built program),
+    // each job's parse 60 ms slower (lines on their way from the reader to
+    // the merger longer). A line read after the quiet reads the seconds since
+    // the last event applied while on its way, and the lone late one 2.5 s
+    // while it sits out the merger's 50 ms: over the badge's line for about
+    // 110 ms each time, under LAG_RISE (200 ms), and one late batch alone
+    // makes no late watcher. So no answer says 2 s behind: not the quiet
+    // monitor's (told at once of a crossing), not those of a caller asking
+    // every 10 ms. Before: both said 2.5-4 s (a crossing at once, and the
+    // late flag's second).
+    let load = Load { secs: 13.0, probe_ms: 4_000, lone_at: 3_000, lone_late: 2_500, ..AS_BEFORE };
+    let opts = Opts { wait: 20.0, extra: Some(Duration::from_millis(10)), ..Opts::default() };
+    let m = measure_with("lag-lone", load, &[("COMET_SLOW_PARSE_MS", "60")], Duration::from_millis(500), opts);
+    assert!(m.extra.len() >= 300, "{} answers to the second caller", m.extra.len());
+    let high: Vec<&(i64, i64, i64)> = m.extra.iter().filter(|x| x.1 >= 2_000).collect();
+    assert!(high.is_empty(), "answers 2 s behind in a quiet stream: {high:?}");
+    let told: Vec<(i64, i64, i64)> = lag_fields(&m).into_iter().filter(|f| f.1 >= 2_000).collect();
+    assert!(told.is_empty(), "the quiet monitor told 2 s behind: {told:?}");
+    assert!(m.lags.iter().all(|l| l.is_some()), "a probe write never shown: {:?}", m.lags);
+}
