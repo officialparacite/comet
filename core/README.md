@@ -366,8 +366,10 @@ open at once).
   answers 985 KB in 21 ms, its busiest file's touches 53 KB in 0.4 ms, the focus on cargo with
   its kids 866 KB in 23 ms (the whole picture 820 KB in 8 ms). A build-farm-like burst (1,200,000
   touches on 600,000 paths in 60 s) costs 0.9 µs a touch, keeps 16 MiB in memory and the rest on
-  disk, and its family's whole life (600,000 files) is 79 MB, read in 4.2 s on serve's thread: the
-  mod asks for a row's own program, or a range.
+  disk; its family's whole life (600,000 files, 79 MB whole) answers in pages of 20,000 rows (1.1
+  MB, 2.3-2.7 s on History's own thread, never serve's), and the live focus on it is 4,000 files
+  and a count of the rest (381 KB; its part from disk made once in 1.2 s, then 130 ms a seq,
+  where the whole picture of that record takes 413 ms; part ENG-HIST3, HISTORY.md §7).
 - **`seen`**: the owner looked; the alert count starts again from now.
 - **`open --space ID`** opens the space's monitor until **`close --space ID`**, whether or not
   anything calls `next`: the space is watched (its folder looked for and listed at once), its

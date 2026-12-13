@@ -303,3 +303,24 @@ The tests that measure them are ignored ones in `src/history_tests.rs`:
   the burst's peak); disk 1,114,112 touches in 17 files, 44 MB; its family's whole life, 600,000 files and 1,200,000
   touches, read back from disk and memory whole (nothing dropped): 79 MB, in 4.2 s, on serve's thread. The mod never needs that one: a hover asks a row's own program
   (a run, or a range), and a family's whole life is that big only after such a burst.
+
+### Measured again with part ENG-HIST3's changes (Dec 13 2026, 05:30 UTC, the Cloud Desktop, release, `nice -n 19 -j 2`, load average 5.5-7.4 on 8 cores, a gate and other parts' runs beside it)
+
+- **The engine's time with the store and without it** (best of 5 each, the same recordings): the scene 45.2 against
+  43.6 ms (+3.6%, 0.07 µs an event), the cargo test 19.5 against 15.1 ms (+29.7%, 0.31 µs), the workload 3.2 against
+  2.4 ms (+35%, 0.22 µs). At this load the best of 5 swings by tens of percent between runs (an earlier run the same
+  hour, load 4.3-4.5: +16.2%, +13.4%, +15.9%); the per-touch work added (a departure's lookup at a rename, the state
+  file at most every 10 s, the sensitive flag) is a few comparisons a touch.
+- **Memory:** as before, about 220-280 bytes a touch with its paths and runs at the owner's rates (the scene 1.18 MB).
+- **The asks at the scene's end**, now answered on History's own thread (serve's thread copies what the ask needs and
+  opens its segments): Kiro's family's whole life 1.0 MB in 28 ms, the busiest file 53 KB in 0.7 ms, the busiest
+  second's moment 659 KB in 16 ms; the focus on cargo with its kids 830 KB in 30 ms on serve's thread (the whole
+  picture 820 KB in 8 ms: both carry about 3,800 files, all of the scene's: the focus within its 4,000 budget).
+- **The burst** (1,200,000 touches of 600,000 files by 2,000 runs in 60 s): 4.5-4.9 s with the store against 2.8-3.4 s
+  without (the run before: 4.33 against 3.23); memory held at the bound (17.7 MB as it walks every slot), disk
+  1,114,112 touches in 17 files, 44 MB. Its family's whole life: a page of 20,000 rows (1.1 MB) in 2.3-2.7 s; all 91
+  pages (600,000 files, the biggest 1.16 MB) in 210-220 s, one after another, each walking every segment again (a page
+  is its own answer). The live focus on that family: 381 KB, 4,008 entries (4,000 files and their folders) and 596,000
+  counted in `files_left`; its part from disk made once in 1.2-1.4 s (on History's thread in serve), then 130 ms a seq,
+  where the whole picture of that record takes 413 ms (the record's circle with 600,000 files: its procs alone cost
+  that much).
