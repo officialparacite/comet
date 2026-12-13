@@ -55,6 +55,13 @@ pub fn lines_read() -> u64 {
     LINES_READ.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// A reader handed on `lines` more (each an event or a bad line, as the
+/// engine counts them done): every reader says so as it hands them on, and
+/// never for lines it drops.
+pub fn count_read(lines: u64) {
+    LINES_READ.fetch_add(lines, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// The lines `bytes` holds that `parse` counts (whole ones, not empty).
 fn count_lines(bytes: &[u8]) -> u64 {
     bytes.split(|&c| c == b'\n').filter(|l| !l.is_empty()).count() as u64
@@ -118,7 +125,7 @@ pub fn read_pipe(pipe: usize, path: &Path, jobs: SyncSender<Job>) -> std::io::Re
                     if let Some(end) = rest.iter().rposition(|&b| b == b'\n') {
                         let tail = rest.split_off(end + 1);
                         let whole = std::mem::replace(&mut rest, tail);
-                        LINES_READ.fetch_add(count_lines(&whole), std::sync::atomic::Ordering::Relaxed);
+                        count_read(count_lines(&whole));
                         if jobs.send(Job { pipe, n, arrived, bytes: whole }).is_err() {
                             return;
                         }

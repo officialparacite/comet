@@ -249,6 +249,9 @@ struct Load {
     /// How late the watcher's lines come: each one's own time is this many
     /// milliseconds before it's written (eslogger's own queue behind).
     late: i64,
+    /// With each probe write, a line this many milliseconds older than the
+    /// rest of its batch (an exec of a freshly built program comes so); 0: none.
+    old: i64,
 }
 
 /// Plays the watcher: makes the stream in real time, 10 ms at a time, and
@@ -369,6 +372,9 @@ fn play(f: &Fake, load: Load, stop: Arc<AtomicBool>) -> (Vec<i64>, u64) {
             next_probe += 500;
             push(&mut out, uid, PROBE, SHELL, ps, "/bin/sh", t, open(&format!("{proj}/probe.txt"), true));
             probes.push(t);
+            if load.old > 0 {
+                push(&mut out, uid, PROBE, SHELL, ps, "/bin/sh", t - load.old, open(&format!("{proj}/src/m0/f0.rs"), false));
+            }
             // A line that isn't eslogger's now and then: read, counted bad, done with.
             if probes.len() % 2 == 0 {
                 out.push("not a line of eslogger's".to_string());
@@ -572,6 +578,7 @@ fn probe_lag_under_a_busy_mac() {
         secs: env_f("COMET_LAG_SECS", 20.0),
         outside: env_f("COMET_LAG_OUTSIDE", 2_000.0) as usize,
         late: 0,
+        old: 0,
     };
     measure("lag-probe", load, &[], Duration::from_millis(500));
 }
@@ -599,7 +606,7 @@ fn serve_keeps_up_with_a_busy_stream_and_says_how_far_behind_it_is() {
     // half; every answer says how far behind the engine is, never over a
     // second and a half; no program is started for the tree; once the stream
     // ends the engine is caught up: behind_ms and backlog 0.
-    let load = Load { fam: 150.0, opens: 20, bg: 20.0, orphans: 5.0, root: 1_000.0, secs: 6.0, outside: 2_000, late: 0 };
+    let load = Load { fam: 150.0, opens: 20, bg: 20.0, orphans: 5.0, root: 1_000.0, secs: 6.0, outside: 2_000, late: 0, old: 0 };
     let m = measure("lag-busy", load, &[], Duration::from_millis(500));
     let fields = lag_fields(&m);
     assert!(fields.len() >= 10, "{} answers", fields.len());
@@ -625,7 +632,7 @@ fn answers_say_how_far_behind_an_engine_held_back_is_and_come_once_a_second() {
     // more behind with lines waiting beyond the merger's hold, a monitor's
     // answers come a second apart at least (the events go first). Once the
     // stream is taken, behind_ms and backlog are 0 again.
-    let load = Load { fam: 100.0, opens: 20, bg: 10.0, orphans: 2.0, root: 500.0, secs: 3.0, outside: 500, late: 0 };
+    let load = Load { fam: 100.0, opens: 20, bg: 10.0, orphans: 2.0, root: 500.0, secs: 3.0, outside: 500, late: 0, old: 0 };
     let m = measure("lag-held", load, &[("COMET_SLOW_BATCH_MS", "40")], Duration::from_millis(500));
     let fields = lag_fields(&m);
     let behind = fields.iter().map(|f| f.1).max().unwrap();
@@ -646,17 +653,34 @@ fn answers_say_how_far_behind_an_engine_held_back_is_and_come_once_a_second() {
 #[test]
 fn a_late_watcher_shows_in_behind_ms_with_nothing_waiting_here() {
     // (ENG-LAG) The watcher's lines come 5 s after their own time (its own
-    // queue behind, which comet-core can't count): the engine takes them at
-    // once, so its backlog stays small, but the answers say it's 5 s behind;
-    // a second and a half after the last late line, 0.
-    let load = Load { fam: 20.0, opens: 10, bg: 5.0, orphans: 0.0, root: 200.0, secs: 2.0, outside: 200, late: 5_000 };
+    // queue behind, which comet-core can't count), a few at a time (the
+    // probe's write each half second): the engine takes each at once, so
+    // when an answer goes out nothing waits here (backlog 0), but it says
+    // the engine is 5 s behind; a second and a half after the last late
+    // line, 0.
+    let load = Load { fam: 0.0, opens: 0, bg: 0.0, orphans: 0.0, root: 0.0, secs: 3.0, outside: 1, late: 5_000, old: 0 };
     let m = measure("lag-late", load, &[], Duration::from_millis(1_600));
     let fields = lag_fields(&m);
     let late: Vec<&(i64, i64, i64)> = fields.iter().filter(|f| f.1 >= 4_500).collect();
-    assert!(!late.is_empty(), "no answer said 5 s behind: {fields:?}");
+    assert!(late.len() >= 3, "fewer than 3 answers said 5 s behind: {fields:?}");
     assert!(late.iter().all(|f| f.1 < 7_000 && f.2 < 2_000), "{late:?}");
+    assert!(late.iter().any(|f| f.2 == 0), "5 s behind with nothing waiting here: {late:?}");
     // A late watcher alone holds no answer back: they come as the seq moves.
     assert!(late.windows(2).any(|w| w[1].0 - w[0].0 < 600), "answers held back for a late watcher: {late:?}");
     assert_eq!((m.after["backlog"].as_i64(), m.after_next["backlog"].as_i64()), (Some(0), Some(0)));
     assert_eq!(m.after_next["behind_ms"].as_i64(), Some(0), "1.5 s after the last late line: {}", m.after_next);
+}
+
+#[test]
+fn a_line_older_than_the_rest_of_its_batch_is_no_lag() {
+    // (ENG-LAG) A line 3 s older than the others it came with (an exec of a
+    // freshly built program comes so late) says nothing of the watcher: it's
+    // late by its batch's newest line. With nothing waiting here, the
+    // engine is caught up: behind_ms 0.
+    let load = Load { fam: 0.0, opens: 0, bg: 0.0, orphans: 0.0, root: 0.0, secs: 3.0, outside: 1, late: 0, old: 3_000 };
+    let m = measure("lag-old", load, &[], Duration::from_millis(500));
+    let fields = lag_fields(&m);
+    let idle: Vec<&(i64, i64, i64)> = fields.iter().filter(|f| f.2 == 0).collect();
+    assert!(idle.len() >= 3, "fewer than 3 answers with nothing waiting: {fields:?}");
+    assert!(idle.iter().all(|f| f.1 == 0), "behind with nothing waiting and the watcher on time: {idle:?}");
 }
