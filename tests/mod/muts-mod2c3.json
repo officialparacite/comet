@@ -68,26 +68,26 @@
  [
   "MOD2C3-11 (REV-ROWLIFE2 4) a late record let go as its path leaves the picture (a late row back gets a new arrival; a view an answer behind drops another's)",
   "changes.js",
-  "    if (was.size) for (const [p, m] of was) if (!came.has(p) && !this.F.at.has(p) && !this.O.at.has(p) && now - m.at < LIFE_MOST_MS) came.set(p, m);\n",
+  "    if (was.size) { let n = 0; for (const [p, m] of was) if (!came.has(p) && !this.F.at.has(p) && !this.O.at.has(p) && now - m.at < LIFE_MOST_MS) { if (++n > LEFT_MOST) break; came.set(p, m.src == null && m.copy == null ? m : { t: m.t, at: m.at }); } }\n",
   ""
  ],
  [
   "MOD2C3-12 a late record whose path left kept however old",
   "changes.js",
-  "&& now - m.at < LIFE_MOST_MS) came.set(p, m);",
-  ") came.set(p, m);"
+  "&& now - m.at < LIFE_MOST_MS) { if (++n > LEFT_MOST) break; came.set(",
+  ") { if (++n > LEFT_MOST) break; came.set("
  ],
  [
   "MOD2C3-13 a process's late record let go as it leaves the picture (a view an answer behind drops another's)",
   "changes.js",
-  "    if (wasP.size) for (const [id, q] of wasP) if (!procsLate.has(id) && !this.P.by.has(id) && q && now - q.at < LIFE_MOST_MS) procsLate.set(id, q);\n",
+  "    if (wasP.size) { let n = 0; for (const [id, q] of wasP) if (!procsLate.has(id) && !this.P.by.has(id) && q && now - q.at < LIFE_MOST_MS) { if (++n > LEFT_MOST) break; procsLate.set(id, q); } }\n",
   ""
  ],
  [
   "MOD2C3-14 a process's late record kept however old",
   "changes.js",
-  "&& now - q.at < LIFE_MOST_MS) procsLate.set(id, q);",
-  ") procsLate.set(id, q);"
+  "&& now - q.at < LIFE_MOST_MS) { if (++n > LEFT_MOST) break; procsLate.set(id, q); }",
+  ") { if (++n > LEFT_MOST) break; procsLate.set(id, q); }"
  ],
  [
   "MOD2C3-15 the floor's way for a store that knows nothing (rows another build's view saw die)",
@@ -190,5 +190,29 @@
   "main.js",
   "k = a ? `${a.length}:${JSON.stringify(a[0] ?? null)}:${JSON.stringify(a[a.length - 1] ?? null)}` : \"\";",
   "k = a ? `${a.length}` : \"\";"
+ ],
+ [
+  "MOD2C3B-1 (REV-MOD-2C3 1) a left path's record kept whole, its entry and copy with it (a flood keeps 4,096 whole records)",
+  "changes.js",
+  "came.set(p, m.src == null && m.copy == null ? m : { t: m.t, at: m.at }); } }",
+  "came.set(p, m); } }"
+ ],
+ [
+  "MOD2C3B-2 (REV-MOD-2C3 1) the left paths' records never capped (a flood keeps ten pictures' records)",
+  "changes.js",
+  "{ if (++n > LEFT_MOST) break; came.set(p, m.src",
+  "{ ++n; came.set(p, m.src"
+ ],
+ [
+  "MOD2C3B-3 (REV-MOD-2C3 1) the left processes' records never capped",
+  "changes.js",
+  "{ if (++n > LEFT_MOST) break; procsLate.set(id, q); }",
+  "{ ++n; procsLate.set(id, q); }"
+ ],
+ [
+  "MOD2C3B-4 (REV-MOD-2C3 1) the left paths kept oldest-left first (the records of the picture before let go before the older ones)",
+  "changes.js",
+  "for (const [p, m] of was) if (!came.has(p) && !this.F.at.has(p)",
+  "for (const [p, m] of [...was].reverse()) if (!came.has(p) && !this.F.at.has(p)"
  ]
 ]

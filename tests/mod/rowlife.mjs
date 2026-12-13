@@ -870,8 +870,48 @@ if (on("q")) {
       const d2 = fileOf(B2.whole(wpic(2, 30_000, [ent("src/a.rs", T - 60_000), del(T - 3000, 2)]), "[]"), "src/d.rs");
       assert(d2?.real === T - 3000 && d2.gone === T + 1000, `a whole picture: the same (${d2 ? `real ${d2.real}, gone ${d2.gone - T}` : "none"})`);
     }
+    // (8) (MOD-2C3b, REV-MOD-2C3 finding 1) The review's flood: comet-core 5 s behind, one picture a second, each the newest
+    // 4,000 touches and all of them new (an npm install): the records of paths that left are kept as {t, at} alone,
+    // LEFT_MOST at most, those that left last first, and the heap and a hand's time stay bounded (7ff34cc: 40,000 records
+    // kept whole, the node heap +39 MB, each hand walking ten pictures' records). Processes that leave the same way:
+    // LEFT_MOST at most (7ff34cc: every one).
+    {
+      const v8 = await import("node:v8"), vm = await import("node:vm");
+      v8.setFlagsFromString("--expose-gc");
+      const gc = vm.runInNewContext("gc"), heap = () => { gc(); gc(); return process.memoryUsage().heapUsed / 1048576; };
+      const med = a => [...a].sort((x, y) => x - y)[a.length >> 1], X = { life: 3 }, LM = CH.LEFT_MOST ?? 4096;
+      const big = (k, i, last) => ({ path: `node_modules/p${k}/f${i}.js`, v: 1, did: "new", last, score: 1, who: [["100@1/kiro/npm", "new", 1, last], ["100@1/kiro/node", "write", 1, last]] });
+      let st = CH.lateStore(), B = book(st, () => X, () => X.life);
+      clk = T; B.whole(wpic(1, 0, []), "[]");
+      const h0 = heap(), times = [];
+      for (let k = 0; k < 15; k++) {
+        clk = T + 1000 + k * 1000;
+        const files = Array.from({ length: 4000 }, (_, i) => big(k, i, clk - 4000 + i / 10));
+        const t0 = performance.now();
+        B.whole(wpic(2 + k, 5000, files), "[]");
+        times.push(performance.now() - t0);
+      }
+      const h1 = heap(), gone = [...st.came].filter(([p]) => !p.startsWith("node_modules/p14/")), of = k => gone.filter(([p]) => p.startsWith(`node_modules/p${k}/`)).length;
+      const whole = gone.filter(([, m]) => Object.keys(m).some(k => k !== "t" && k !== "at")).length, size = st.came.size, first5 = med(times.slice(0, 5)), last5 = med(times.slice(-5));
+      console.log(`  q (8) the flood: came ${size} records (${gone.length} of paths gone, ${whole} holding more than t and at), the heap +${(h1 - h0).toFixed(1)} MB, a hand's time ${first5.toFixed(1)} ms (the first five's median) -> ${last5.toFixed(1)} ms (the last five's)`);
+      assert(size <= 4000 + LM && gone.length === LM && whole === 0, `the flood: the records of paths that left kept as {t, at} alone, LEFT_MOST at most (came ${size}, ${gone.length} gone, ${whole} whole; 7ff34cc: 40,000, 36,000 whole)`);
+      assert(of(13) === 4000 && of(12) === LM - 4000 && !of(11), `the paths that left last kept first (${[13, 12, 11].map(of)} of the pictures 13, 12, 11)`);
+      assert(h1 - h0 < 16, `the flood: the heap grows ${(h1 - h0).toFixed(1)} MB (7ff34cc: 39 MB)`);
+      assert(last5 < 3 * first5 + 20, `the flood: a hand's time stays bounded (${first5.toFixed(1)} -> ${last5.toFixed(1)} ms)`);
+      st = null; B = null;
+      // (Processes: 1,000 new ones a picture, each with a late place, the picture before's gone from it.)
+      const st2 = CH.lateStore(), B2 = book(st2, () => X, () => X.life);
+      clk = T; B2.whole(wpic(1, 0, [ent("src/a.rs", T - 60_000)]), "[]");
+      for (let k = 0; k < 7; k++) {
+        clk = T + 1000 + k * 1000;
+        const procs = Array.from({ length: 1000 }, (_, i) => ({ id: `p${k}-${i}`, v: 1, started: clk - 5000, running: true, places: [[`lib/f${i}.rs`, "read", clk - 4000]], trail: [[`lib/f${i}.rs`, clk - 4000]] }));
+        B2.whole(wpic(2 + k, 5000, [ent("src/a.rs", T - 60_000)], procs), "[]");
+      }
+      const goneP = [...st2.procs.keys()].filter(id => !id.startsWith("p6-")), ofP = k => goneP.filter(id => id.startsWith(`p${k}-`)).length;
+      assert(st2.procs.size === 1000 + LM && ofP(5) === 1000 && !ofP(0), `processes that left: LEFT_MOST at most, those that left last first (${st2.procs.size} records, ${[5, 0].map(ofP)} of the pictures 5 and 0; 7ff34cc: 7,000)`);
+    }
   } finally { Date.now = was; }
-  pass("q: the late rule in the Book: a touch in flight across a lowering and a raise shows (finding 1, three cases), one dead before any click doesn't; floorOn's lag term and lateProc's floor's way; a row drawn on time that leaves and comes back stays dead, a late one keeps its arrival, records and seen bounded (finding 4); a cut's drop and a new Book of a known space take the floor's way, a store that knows nothing doesn't (MERGE-2M2a §5); a place handed before isn't late again; two views sharing a store");
+  pass("q: the late rule in the Book: a touch in flight across a lowering and a raise shows (finding 1, three cases), one dead before any click doesn't; floorOn's lag term and lateProc's floor's way; a row drawn on time that leaves and comes back stays dead, a late one keeps its arrival, records and seen bounded (finding 4); a cut's drop and a new Book of a known space take the floor's way, a store that knows nothing doesn't (MERGE-2M2a §5); a place handed before isn't late again; two views sharing a store; the review's flood: the records of paths and processes that left small and capped (REV-MOD-2C3 finding 1)");
 }
 
 // ---- r. (MOD-2C3, REV-MOD-2C2 finding 5) the owner's case with comet-core 5 s behind, through the monitor: ls's rows drawn

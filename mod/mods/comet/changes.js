@@ -124,7 +124,9 @@ export const lateStore = () => ({ came: new Map(), procs: new Map(), seen: new M
 // Row life's longest step (chips.js ROWLIFE_STEPS): a late record whose path left the picture is kept this long after its
 // arrival, so a late row that leaves and comes back keeps its arrival (by then its copy is dead under any Row life, and
 // its own time with it), and a second view of the space an answer behind doesn't drop another's records.)
-export const SEEN_SLACK_MS = 10_000, SEEN_MOST = 4096, LIFE_MOST_MS = 10_000;
+// ((MOD-2C3b, REV-MOD-2C3 finding 1) LEFT_MOST: how many records of paths (and processes) that left the picture are
+// kept, each as {t, at} alone: a picture's worth (the engine's 4,000 touches, TOUCHED) with room.)
+export const SEEN_SLACK_MS = 10_000, SEEN_MOST = 4096, LIFE_MOST_MS = 10_000, LEFT_MOST = 4096;
 // (Store L's seen with the last hand's adds put in (again, after a cut: putting one twice changes nothing), then each touch
 // older than FROM let go, oldest put in first, and SEEN_MOST kept at most.)
 function seenTake(L, from) {
@@ -136,7 +138,8 @@ function seenTake(L, from) {
 // (An entry's touch time: its `last`, else (one known only by its delete) its `gone`; null: none.)
 const touchOf = e => { const t = typeof e?.last === "number" ? e.last : e?.gone; return typeof t === "number" && t - t === 0 ? t : null; };
 // (A store for a space not shown: its copies let go, each path's arrival kept (copies are made again from it).)
-export const lateRest = L => { if (L) for (const m of L.came.values()) { m.src = null; m.copy = null; } };
+// ((MOD-2C3b) A record that holds none (a left path's {t, at}) left as it is.)
+export const lateRest = L => { if (L) for (const m of L.came.values()) if (m.src != null || m.copy != null) { m.src = null; m.copy = null; } };
 const clockMs = () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());
 // ((CRASH4) One copy of what didn't change for every view of a space: each view's Book parsed and kept its own copy of
 // every entry (the owner's picture: ~4,150 entries, 1.2-1.5 MB of JSON; the pictures were half of what two views kept).
@@ -609,7 +612,12 @@ export class Book {
       for (const p of was.keys()) look(p);
     }
     // ((MOD-2C3, the late rule's LIFE_MOST_MS) A record whose path this picture doesn't hold kept from its arrival that long.)
-    if (was.size) for (const [p, m] of was) if (!came.has(p) && !this.F.at.has(p) && !this.O.at.has(p) && now - m.at < LIFE_MOST_MS) came.set(p, m);
+    // ((MOD-2C3b, REV-MOD-2C3 finding 1) As {t, at} alone (its entry and copy are made again if the path comes back: its src
+    // isn't that entry), LEFT_MOST at most, the paths that left last first: was holds the picture before's records first,
+    // then those kept before it in this order, so the ones that left longest ago go first. Kept whole and with no count, a
+    // flood of new files while comet-core was behind kept ten pictures' records: 40,000, the node heap 10 -> 49 MB, each
+    // hand's walk over them 3.5 times slower.)
+    if (was.size) { let n = 0; for (const [p, m] of was) if (!came.has(p) && !this.F.at.has(p) && !this.O.at.has(p) && now - m.at < LIFE_MOST_MS) { if (++n > LEFT_MOST) break; came.set(p, m.src == null && m.copy == null ? m : { t: m.t, at: m.at }); } }
     // ((MOD-2C3) This hand's touches, for seen: each entry whose time is new here, kept as seen keeps them.)
     let top = LS.newest;
     for (const S of [this.F, this.O]) for (const e of S.fresh) { const t = touchOf(e); if (t !== null && t > top) top = t; }
@@ -637,7 +645,8 @@ export class Book {
       return c;
     });
     // ((MOD-2C3) A process this picture doesn't hold: its record kept from its arrival LIFE_MOST_MS, as a path's.)
-    if (wasP.size) for (const [id, q] of wasP) if (!procsLate.has(id) && !this.P.by.has(id) && q && now - q.at < LIFE_MOST_MS) procsLate.set(id, q);
+    // ((MOD-2C3b, REV-MOD-2C3 finding 1) LEFT_MOST at most, as a path's (a build's thousands of short processes).)
+    if (wasP.size) { let n = 0; for (const [id, q] of wasP) if (!procsLate.has(id) && !this.P.by.has(id) && q && now - q.at < LIFE_MOST_MS) { if (++n > LEFT_MOST) break; procsLate.set(id, q); } }
     // ((MOD-2C2, REV-MOD-2C1 finding 3) Both maps stored together, with no call between: cut in the processes' map, the store
     // kept the new arrivals with the processes' records of the hand before.) ((MOD-2C3) This hand's touches with them, and
     // the space known from now.)
