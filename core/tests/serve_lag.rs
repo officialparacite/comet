@@ -1248,14 +1248,17 @@ fn a_lone_late_line_or_one_on_its_way_shows_no_badge() {
 fn a_quiet_monitors_badge_counts_every_second_at_the_mods_pace() {
     // (ENG-LAG3, the second review of ENG-LAG, its finding F) The space quiet
     // (no line of its own after its terminal's first ones), root's lines
-    // alone, 200 a second, coming late from 2.5 s and a second later each
+    // alone, 200 a second, coming late from 2.6 s and a second later each
     // second (eslogger's queue growing): behind_ms grows a second a second
     // with nothing new in the space. A monitor asking again 300 ms after each
-    // answer, as the mod does, is answered each time the whole seconds move
-    // (LAG_TICK, 500 ms, after the answer before at the soonest), so its
-    // badge shows every second on the way up, none skipped. Before, answers
-    // came a second after each ask, 1.3 s apart, and the seconds skipped.
-    let load = Load { root: 200.0, secs: 7.0, quiet_after: 0.2, late: 2_500, late_grow: 1_000.0, ..AS_BEFORE };
+    // answer, as the mod does, is told at 2 s (the badge's line, the mod's
+    // BEHIND_MS) and then each time the whole seconds move (LAG_TICK, 500 ms,
+    // after the answer before at the soonest), so its badge shows every
+    // second on the way up, none skipped: the first answer says ~2.8 s and
+    // the next ask comes at ~3.1 s, so serve must go by what it told (its
+    // record of the answer), not by the lag at the ask. Before, answers came
+    // a second after each ask, 1.3 s apart, and the seconds skipped.
+    let load = Load { root: 200.0, secs: 7.0, quiet_after: 0.2, late: 2_600, late_grow: 1_000.0, ..AS_BEFORE };
     let opts = Opts { wait: 20.0, pace: Duration::from_millis(300), ..Opts::default() };
     let m = measure_with("lag-count", load, &[], Duration::from_millis(1_500), opts);
     let fields = lag_fields(&m);
@@ -1263,6 +1266,7 @@ fn a_quiet_monitors_badge_counts_every_second_at_the_mods_pace() {
     let badges: Vec<(i64, i64)> = fields.iter().filter(|f| f.1 >= 2_000).map(|f| (f.0 - t0, f.1 / 1_000)).collect();
     eprintln!("lag-count: badges (ms in, seconds) {badges:?}");
     assert!(badges.len() >= 5, "fewer than 5 answers over the line: {fields:?}");
+    assert_eq!(badges[0].1, 2, "the first badge: {badges:?}");
     let first = badges[0].1;
     let last = badges[badges.len() - 1].1;
     assert!(last - first >= 4, "the badge counted only {first} to {last}: {badges:?}");
