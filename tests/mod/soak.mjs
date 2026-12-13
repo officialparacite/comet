@@ -1409,5 +1409,48 @@ if (on(17)) {
   pass(`(CRASH4, the CRASH3 review's issues 2-5, 11) two layouts made from one layout before each draw their own picture's rows: a staged picture's layout let go between (quick, and with a search on), a held layout between (sweep on and off); a dead folder keeps no cached plan; a fresh index's first layout sweeps nothing`);
 }
 
+// ---- 18. (CRASH4, GATE-C3's run 1) a view never drops to whole pictures for good ---------------------------------------
+// (The pane asked changes after its drawn seq 1911 while its Book held 1917 (newer pictures taken in during a long staged
+// job): each answer misfit, and after three --changes stopped for the rest of the run: 848 whole pictures.)
+if (on(18)) {
+  const base = lastPic();
+  const pic = (seq, at) => { const p = lastPic(); p.seq = seq; p.at = at; const f = p.files.find(e => e && !e.folder && e.last); if (f) { f.last = at; f.did = "read"; } return p; };
+  {
+    // (a) A staged relayout whose turns are slow (1.5 s each, a marked wait) while pictures keep coming every 400 ms: the
+    // loop takes them in (queued), the Book moves on, and its asks name the Book's picture: no misfit, --changes all along.
+    const w = await world({ pics: [{ ...base, comet: 1, kind: "picture" }], history: 0 });
+    await w.frame(5); await w.frame(60); await w.frame(200);
+    const m = w.monitor(), gap = m.stageGap;
+    m.stageGap = async function (St, cx) { if (St.relay) await (this.chainIdle ? this.chainIdle(St, cx.sleep(1500)) : cx.sleep(1500)); return gap.call(this, St, cx); };
+    m.layWas = 1000;
+    await call(w, cx => m.relaySoon(cx));
+    let seq = (m.pic?.seq ?? 1) + 1, at = m.now();
+    for (let t = 0; t < 9000; t += 400) { at += 400; w.core.push(pic(seq++, at)); await w.frame(400); }
+    for (let i = 0; i < 30; i++) await w.frame(200);
+    const nexts = w.core.calls.filter(c => c[0] === "next"), plain = nexts.slice(1).filter(c => !c.includes("--changes")).length;
+    assert(m.changesN.misfit === 0 && !m.noChanges && plain === 0, `a long staged job with newer pictures meanwhile: no misfit, --changes all along (${JSON.stringify(m.changesN)}, ${plain} plain asks; c385477: misfits, then plain asks for good)`);
+    assert(Number(m.pic?.seq) === seq - 1, `the newest drawn after it (${m.pic?.seq}, want ${seq - 1})`);
+    noErrors(w);
+  }
+  {
+    // (b) Three changes that don't check out (a digest worked out wrong) stop --changes for CHANGES_PAUSE_MS, not for good:
+    // asked again after it, and taken.
+    const PAUSE = mod.main.CHANGES_PAUSE_MS ?? 60000;
+    const w = await world({ pics: [{ ...base, comet: 1, kind: "picture" }], history: 0 });
+    await w.frame(5); await w.frame(60); await w.frame(200);
+    const m = w.monitor();
+    w.core.changesBad = true;
+    let seq = (m.pic?.seq ?? 1) + 1, at = m.now();
+    for (let i = 0; i < 12 && !m.noChanges; i++) { at += 500; w.core.push(pic(seq++, at)); await w.frame(500); }
+    assert(m.noChanges, `(three misfits stopped --changes: ${JSON.stringify(m.changesN)})`);
+    w.core.changesBad = null;
+    const ch0 = m.changesN.changes;
+    for (let t = 0; t <= PAUSE + 20000; t += 1000) { at += 1000; w.core.push(pic(seq++, at)); await w.frame(1000); if (m.changesN.changes > ch0 + 1) break; }
+    assert(!m.noChanges && m.changesN.changes > ch0 + 1, `--changes asked and taken again after its pause (${JSON.stringify(m.changesN)}; c385477: plain asks for good)`);
+    noErrors(w);
+  }
+  pass("(CRASH4, GATE-C3's run 1) a view never drops to whole pictures for good: its asks name the Book's picture through a long staged job with newer pictures meanwhile (no misfit), and three misfits pause --changes for CHANGES_PAUSE_MS, then it's asked and taken again");
+}
+
 console.log(`soak: ${passed} PASS`);
 process.exit(0);

@@ -175,6 +175,8 @@ export const WAIT = 20, NEXT_TIMEOUT = (WAIT + 15) * 1000;
 export const MAX_ASKS = 3, QUICK_WAIT = 2, QUICK_MS = 10000;
 // ((MD) The loop's wait for a queued picture to be drawn before it asks (ms, times running), and the fall backs' log kept.)
 export const CHANGES_WAIT_MS = 20, CHANGES_WAITS = 50, CHANGES_LOG = 20, CHANGES_MISFITS = 3;
+// ((CRASH4) How long --changes rests after CHANGES_MISFITS misfits running, before it's tried again.)
+export const CHANGES_PAUSE_MS = 60000;
 // ((MD) The digest's warm-up: entries a turn (~3 ms in Herdr's engine).
 export const CHANGES_WARM = 400;
 // ((FXJ) An answer that is the picture shown again lets the map be unless its time is this far past the copy's clock.)
@@ -791,7 +793,7 @@ export class Monitor {
       if (a === undefined) continue;
       // ((MD) An engine from before E10 refuses --changes (bad_args, its words naming it): asked as before from now on (until a
       // picture of another run: an engine started again may know it), again at once.)
-      if (!a.ok && a.code === "bad_args" && way && refusesChanges(a.message)) { this.noChanges = true; this.noChangesRun = this.run; this.changesNote("refused", a.message); this.asap = true; continue; }
+      if (!a.ok && a.code === "bad_args" && way && refusesChanges(a.message)) { this.noChanges = true; this.noChangesRun = this.run; this.noChangesUntil = null; this.changesNote("refused", a.message); this.asap = true; continue; }
       // ((FP, the lead) An engine from before E6 refuses --run (a rollback to the older comet-core while comet is open): the
       // run let go and asked again at once without it, the picture kept (it answers as engines before E6 did).)
       if (!a.ok && a.code === "bad_args" && args.includes("--run")) { this.run = null; this.asap = true; continue; }
@@ -857,6 +859,8 @@ export class Monitor {
   // start), "whole" (once, after changes that didn't check out: a whole picture, no --after, as the contract says), null
   // (as before: this comet-core refuses --changes; tried again once a picture of another run comes).)
   changesWay() {
+    // ((CRASH4) A stop for misfits ends after its pause (an engine that refuses or ignores --changes stays as it was).)
+    if (this.noChanges && this.noChangesUntil != null && Date.now() >= this.noChangesUntil) { this.noChanges = false; this.noChangesUntil = null; }
     if (this.noChanges && this.noChangesRun === null) this.noChangesRun = this.run;
     if (this.noChanges && this.run !== null && this.run !== this.noChangesRun) this.noChanges = false;
     if (this.noChanges) return null;
@@ -867,9 +871,13 @@ export class Monitor {
   // `queued`, then took it): named by the drawn seq, the changes answer would be against a picture the Book has moved past
   // (a misfit: a whole picture asked again, 550-730 KB). Its places come with it when it commits (the answer's places are
   // those since the picture named). A picture taken outside the loop (takeSoon) isn't the Book's: the copy's seq then.)
+  // ((CRASH4, GATE-C3's run 1) The Book's whenever it holds one: changes are applied to the Book's picture, whichever is
+  // drawn. Named by the drawn seq once the Book had moved past the staged picture (a newer one queued during a long stage),
+  // every answer misfit ("changes after 1911, the picture held is 1917"), and three of them stopped --changes for good: 848
+  // whole pictures to the run's end. The places since the drawn picture come with the queued one's answer.)
   afterOf() {
-    const B = this.book, St = this.stage;
-    if (!this.noChanges && B?.holds && St && !St.relay && !St.dead && St.pic && Number(St.pic.seq) === B.seq && runOf(St.pic) === runOf({ run: B.run })) return { seq: B.seq, run: runOf({ run: B.run }) };
+    const B = this.book;
+    if (!this.noChanges && B?.holds && B.seq !== null) return { seq: B.seq, run: runOf({ run: B.run }) };
     return { seq: this.seq, run: this.run };
   }
   // ((MD) Whether the loop waits a moment before it asks: the Book holds a newer picture than the copy names (this.seq), one
@@ -897,9 +905,12 @@ export class Monitor {
         // stretch: the engine built that list's picture at the same seq) ask a whole picture as any misfit, but don't count
         // toward CHANGES_MISFITS: three folder toggles would stop --changes for the whole run. A digest, run or seq that
         // doesn't check out counts as before (a digest worked out wrong would double every call).)
-        if (B.why !== UNFOLD_MISFIT) this.changesMisfits = (this.changesMisfits ?? 0) + 1;
+        // ((CRASH4) Nor do changes asked after another picture than the Book's (our naming, not the engine's digest).)
+        if (B.why !== UNFOLD_MISFIT && !/^changes (after|of run) /.test(String(B.why ?? ""))) this.changesMisfits = (this.changesMisfits ?? 0) + 1;
         this.changesNote("misfit", B.why);
-        if (this.changesMisfits >= CHANGES_MISFITS) { this.noChanges = true; this.noChangesRun = this.run; this.changesMisfits = 0; this.changesNote("stopped", `${CHANGES_MISFITS} changes running didn't check out: asked as before`); }
+        // ((CRASH4) Stopped for CHANGES_PAUSE_MS, not for good: tried again then (a digest worked out wrong stops it again
+        // after CHANGES_MISFITS more).)
+        if (this.changesMisfits >= CHANGES_MISFITS) { this.noChanges = true; this.noChangesRun = this.run; this.noChangesUntil = Date.now() + CHANGES_PAUSE_MS; this.changesMisfits = 0; this.changesNote("stopped", `${CHANGES_MISFITS} changes running didn't check out: asked as before for ${CHANGES_PAUSE_MS / 1000} s`); }
         return null;
       }
       this.changesMisfits = 0;
@@ -910,7 +921,7 @@ export class Monitor {
       const pic = B.whole(a, key);
       this.changesN.whole++;
       // (A comet-core whose next takes --changes but answers no v (it ignores it): asked as before.)
-      if (way && B.F !== null && !B.holds) { this.noChanges = true; this.noChangesRun = this.run; this.changesNote("ignored", "a whole picture without v"); }
+      if (way && B.F !== null && !B.holds) { this.noChanges = true; this.noChangesRun = this.run; this.noChangesUntil = null; this.changesNote("ignored", "a whole picture without v"); }
       return pic;
     }
     return a;
