@@ -4,7 +4,7 @@ The watch side (`watch/linux/`: bpftrace scripts, root's files and the install p
 (`core/src/bt.rs`, pipes.rs, procs.rs, doctor.rs) meet here. Everything below is what the watch side promises. The
 engine reads the pipes as the owner and never needs root. Where the Mac differs, the difference is named.
 
-Sources: the bpftrace trial on the owner's PC (run 20261213-013740, kernel 7.2.15, bpftrace 0.27.0, systemd 262) and
+Sources: the bpftrace trial on the owner's PC (run 20261212-200740 UTC, kernel 7.2.15, bpftrace 0.27.0, systemd 262) and
 the plan made from it. "Checked" means the trial or a no-root check showed it; "expected" means it follows from
 systemd's or bpftrace's documentation and is checked live after the install (LW4).
 
