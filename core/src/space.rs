@@ -22,7 +22,7 @@ use crate::listing::{Listing, Nid};
 use crate::procs::{Pidx, Procs};
 use crate::settings::{under, Places, Show};
 use crate::time::{NS_PER_MS, NS_PER_S};
-use crate::touch::{Did, Touched, Undone, ONE_TOUCH_NS};
+use crate::touch::{Did, Kind, Kinds, Touched, Undone, ONE_TOUCH_NS};
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
@@ -444,13 +444,19 @@ pub struct View<'a> {
 pub struct Share {
     pub circle: usize,
     pub agg: Agg,
-    /// Per file: its touches, the most it did, the last time (its part of
-    /// each file's `who`).
-    pub files: HashMap<Spot, (u32, Did, i64)>,
-    /// Opened to write with exact changes on: counted as a read in this
-    /// second until a close says the file changed.
-    open_writes: HashMap<Spot, i64>,
+    /// Per file: its touches, the most it did, the last time and the newest
+    /// of each kind (its part of each file's `who`).
+    pub files: HashMap<Spot, Mine>,
+    /// Opened to write with exact changes on: the second counted as a read
+    /// until a close says the file changed (none: the opening didn't count,
+    /// a touch of the second before's), and the opening's time (its row's
+    /// read till then: `Kinds::open_changed`).
+    open_writes: HashMap<Spot, (Option<i64>, i64)>,
 }
+
+/// A process's part of one file's `who` row: its touches, the most it did,
+/// its last touch and the newest of each kind.
+pub type Mine = (u32, Did, i64, Kinds);
 
 impl Share {
     fn new(circle: usize) -> Share {
@@ -472,11 +478,12 @@ impl Share {
     /// A part of box `y` taken out before put back, with what it has there
     /// now.
     fn put_part(&mut self, y: Spot, part: Part) {
-        let (n, did, last) = part.file;
-        let e = self.files.entry(y).or_insert((0, did, last));
+        let (n, did, last, kinds) = part.file;
+        let e = self.files.entry(y).or_insert((0, did, last, kinds));
         e.0 += n;
         e.1 = e.1.max(did);
         e.2 = e.2.max(last);
+        e.3.join(&kinds);
         part.put_in(&mut self.agg, y);
         if let Some(s) = part.open_write {
             self.open_writes.entry(y).or_insert(s);
@@ -487,12 +494,16 @@ impl Share {
     /// its part goes with it, its touches to the box `y` shows in. `cap`: a
     /// file was at `y`, so nothing done to `x` made `y` new.
     fn rekey(&mut self, x: Spot, y: Spot, cap: bool) {
-        let Some((n, did, last)) = self.files.remove(&x) else { return };
+        let Some((n, did, last, mut kinds)) = self.files.remove(&x) else { return };
         let did = if cap { did.min(Did::Write) } else { did };
-        let e = self.files.entry(y).or_insert((0, did, last));
+        if cap {
+            kinds.no_new();
+        }
+        let e = self.files.entry(y).or_insert((0, did, last, kinds));
         e.0 += n;
         e.1 = e.1.max(did);
         e.2 = e.2.max(last);
+        e.3.join(&kinds);
         if x != y && n > 0 {
             if let Some(b) = self.agg.boxes.get_mut(&x) {
                 let moved = n.min(b.0);
@@ -776,11 +787,11 @@ struct Left {
 /// an opening to write.
 #[derive(Debug)]
 struct Part {
-    file: (u32, Did, i64),
+    file: Mine,
     boxed: Option<(u32, i64)>,
     read: bool,
     written: bool,
-    open_write: Option<i64>,
+    open_write: Option<(Option<i64>, i64)>,
 }
 
 impl Part {
@@ -1381,13 +1392,13 @@ impl Watched {
         self.circles[new].first = self.circles[new].first.min(procs.list[p].start);
         if let Some(share) = self.shares.get_mut(&p) {
             share.circle = new;
-            let files: Vec<(Spot, (u32, Did, i64))> = share.files.iter().map(|(&s, &v)| (s, v)).collect();
+            let files: Vec<(Spot, Mine)> = share.files.iter().map(|(&s, &v)| (s, v)).collect();
             let circles = &self.circles;
             let group = |c: usize| group_of(circles, c);
-            for (spot, (n, did, last)) in files {
+            for (spot, (n, did, last, kinds)) in files {
                 if n > 0 {
                     if let Some(st) = state_opt_in(&mut self.listing, &mut self.out, spot) {
-                        st.shift(old, new, n, did, last, &group);
+                        st.shift(old, new, n, did, last, &kinds, &group);
                     }
                 }
             }
@@ -1399,9 +1410,9 @@ impl Watched {
             let circles = &self.circles;
             let group = |c: usize| group_of(circles, c);
             for l in self.away.iter_mut().filter_map(|a| a.left.as_mut()) {
-                let Some(&(n, did, last)) = l.parts.iter().find(|(q, _)| *q == p).map(|(_, part)| &part.file) else { continue };
+                let Some(&(n, did, last, kinds)) = l.parts.iter().find(|(q, _)| *q == p).map(|(_, part)| &part.file) else { continue };
                 if let (true, Some(st)) = (n > 0, l.state.as_mut()) {
-                    st.shift(old, new, n, did, last, &group);
+                    st.shift(old, new, n, did, last, &kinds, &group);
                 }
             }
         }
@@ -1573,6 +1584,7 @@ impl Watched {
             moved.did = moved.did.min(Did::Write);
             for w in &mut moved.who {
                 w.did = w.did.min(Did::Write);
+                w.no_new();
             }
         }
         let pcircle = &self.pcircle;
@@ -1670,7 +1682,7 @@ impl Watched {
             let past = &mut c.past;
             let (boxed, read, written) = (past.boxes.remove(&s), past.read.remove(&s), past.written.remove(&s));
             if boxed.is_some() || read || written {
-                out.push((i, Part { file: (0, Did::Read, 0), boxed, read, written, open_write: None }));
+                out.push((i, Part { file: (0, Did::Read, 0, Kinds::NONE), boxed, read, written, open_write: None }));
             }
         }
         out
@@ -1837,6 +1849,16 @@ impl Watched {
             Act::New if existed => Did::Write,
             Act::New | Act::NewName => Did::New,
         };
+        // What its row's per-kind times take it as: as `did` says, but a
+        // delete is its own kind, and an opening to write (exact changes) a
+        // read only until its close says the file changed (part SHOW-E6).
+        let kind = match (act, did) {
+            (Act::Delete, _) => Kind::Gone,
+            (Act::OpenWrite, _) => Kind::Opened,
+            (_, Did::Read) => Kind::Read,
+            (_, Did::Write) => Kind::Write,
+            (_, Did::New) => Kind::New,
+        };
         // One program doing several things to one file within a second is
         // one touch; a change confirmed after its open isn't one of its own.
         let opened_before = self.shares.get(&p).is_some_and(|s| s.files.contains_key(&spot));
@@ -1852,10 +1874,10 @@ impl Watched {
         // read that counted, it counts as a write.
         let mut now_write = None;
         if counted {
-            state.touch(did, at, c, half, &group);
+            state.touch(kind, at, c, half, &group);
             state.note(p, at, did != Did::Read);
         } else {
-            state.mark(did, at, c, false, &group);
+            state.mark(kind, at, c, false, &group);
             if did != Did::Read {
                 now_write = state.now_write(p, at);
             }
@@ -1880,26 +1902,47 @@ impl Watched {
             let write = did != Did::Read;
             share.agg.bump(sec, (!write) as u32, write as u32);
             self.last_sec = self.last_sec.max(sec);
-            if act == Act::OpenWrite {
-                share.open_writes.insert(spot, sec);
-            }
         } else if let Some(f) = share.agg.boxes.get_mut(&spot) {
             f.1 = f.1.max(at);
         }
+        if act == Act::OpenWrite {
+            // (Its second only when it counted, as before: else the second's
+            // touch counted before, as whatever it was.)
+            let e = share.open_writes.entry(spot).or_insert((None, at));
+            if counted {
+                e.0 = Some(sec);
+            }
+            e.1 = e.1.max(at);
+        }
+        // An opening to write the file changed after: no read (part SHOW-E6).
+        let mut changed_open = None;
         if act == Act::Changed {
-            if let Some(s) = share.open_writes.remove(&spot) {
-                // The opening to write was the touch, a read until now.
-                share.agg.was_a_write(s);
-                now_write = None;
+            if let Some((s, opened)) = share.open_writes.remove(&spot) {
+                if let Some(s) = s {
+                    // The opening to write was the touch, a read until now.
+                    share.agg.was_a_write(s);
+                    now_write = None;
+                }
+                changed_open = Some(opened);
             }
         }
         if let Some(t) = now_write {
             share.agg.was_a_write(t.div_euclid(NS_PER_S));
         }
-        let fe = share.files.entry(spot).or_insert((0, did, at));
+        let fe = share.files.entry(spot).or_insert((0, did, at, Kinds::NONE));
         fe.0 += counted as u32;
         fe.1 = fe.1.max(did);
         fe.2 = fe.2.max(at);
+        fe.3.add(kind, at);
+        if let Some(t) = changed_open {
+            // Its own record's, and its circle's row of the file (where
+            // its opening went, with it if it turned into another program
+            // since: `moved`).
+            fe.3.open_changed(t);
+            if let Some(w) = state_opt_in(&mut self.listing, &mut self.out, spot).and_then(|st| st.who.iter_mut().find(|w| w.circle == c)) {
+                w.open_changed(t);
+            }
+        }
         // An opening to write that hasn't changed anything (exact changes on)
         // is neither a read nor a write yet.
         if act != Act::OpenWrite {
@@ -1957,10 +2000,12 @@ impl Watched {
             st.did = st.did.min(Did::Write);
             for w in &mut st.who {
                 w.did = w.did.min(Did::Write);
+                w.no_new();
             }
         }
         if let Some(f) = self.shares.get_mut(&a.by).and_then(|sh| sh.files.get_mut(&spot)) {
             f.1 = f.1.min(Did::Write);
+            f.3.no_new();
         }
         self.rekey_shares(a.to, spot, true);
         self.rekey_pasts(a.to, spot);
@@ -2427,10 +2472,10 @@ impl Watched {
         let state = state_in(&mut self.listing, &mut self.out, Spot::In(n), Did::Read, at);
         state.lib = lib && (fresh || state.lib);
         if state.counts(p, at) {
-            state.touch(Did::Read, at, c, half, &group);
+            state.touch(Kind::Read, at, c, half, &group);
             state.note(p, at, false);
         } else {
-            state.mark(Did::Read, at, c, false, &group);
+            state.mark(Kind::Read, at, c, false, &group);
         }
         self.dirty = true;
     }

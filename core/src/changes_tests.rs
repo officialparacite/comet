@@ -2534,6 +2534,82 @@ fn show_cost_of_each_switch() {
 /// comes after +14.75 s.
 const TAIL_FROM: f64 = 14.75;
 
+#[test]
+#[ignore]
+fn kinds_answer_sizes() {
+    // (SHOW-E6) The answers' sizes on the recorded scenes, a picture every
+    // 0.1 s, each asked with --changes after the one before: the biggest
+    // and the mean whole picture, the busiest changes answer and the mean
+    // one, with every Show switch off and all on. The same test on the
+    // tree before (5b56f19) gives the sizes without the per-kind times:
+    // cargo test --release --lib -- --ignored kinds_answer_sizes --nocapture
+    let d = crate::temp::TempDir::new("kinds-sizes");
+    let base: Value = serde_json::from_str(&std::fs::read_to_string(fixture("mac-scene.settings.json")).unwrap()).unwrap();
+    for (name, all) in [("off", false), ("all", true)] {
+        let mut s = base.clone();
+        if all {
+            s["show"] = Value::Object(crate::settings::SHOW_KEYS.iter().map(|k| (k.to_string(), Value::Bool(true))).collect());
+        }
+        let path = d.path().join(format!("{name}.json"));
+        std::fs::write(&path, s.to_string()).unwrap();
+        for scene in ["mac-scene", "mac-cargo-test"] {
+            let (mut prev, mut first_at): (Option<u64>, Option<i64>) = (None, None);
+            let (mut whole_max, mut whole_sum, mut wholes) = (0usize, 0usize, 0usize);
+            let (mut busiest, mut changes_sum, mut answers) = ((0usize, String::new(), 0f64), 0usize, 0usize);
+            let mut at_print = |e: &mut crate::engine::Engine, space: usize, t: i64| {
+                let c = e.changes_line(space, t, &[], prev, None).unwrap();
+                let w = whole_line(e, space, &[], prev);
+                (whole_max, whole_sum, wholes) = (whole_max.max(w.len()), whole_sum + w.len(), wholes + 1);
+                let start = *first_at.get_or_insert(t - crate::time::NS_PER_S / 10);
+                if prev.is_some() {
+                    (changes_sum, answers) = (changes_sum + c.len(), answers + 1);
+                    if c.len() > busiest.0 {
+                        busiest = (c.len(), parse(&c)["kind"].as_str().unwrap_or_default().to_string(), (t - start) as f64 / 1e9);
+                    }
+                }
+                prev = Some(parse(&c)["seq"].as_u64().unwrap());
+            };
+            match scene {
+                "mac-scene" => {
+                    scene_with(&path, Some(0.1), &mut at_print);
+                }
+                _ => {
+                    // The cargo test's recording, as the saved answer's replay
+                    // has it, then 10 s of quiet (the runs' joins).
+                    let tail = (34..=134).map(|k| crate::replay::When::parse(&format!("+{}.{}", k / 10, k % 10)).unwrap()).collect();
+                    let o = crate::replay::Options {
+                        events: vec![fixture("mac-cargo-test.jsonl.gz")],
+                        herdr: fixture("mac-cargo-test.herdr.json"),
+                        space: None,
+                        at: tail,
+                        every: Some(0.1),
+                        files: Some(fixture("rift-acdc3be.files.json")),
+                        settings: Some(path.clone()),
+                        always: None,
+                        open: None,
+                        seen: Vec::new(),
+                        home: None,
+                        tmp: None,
+                        uid: None,
+                        unfold: Vec::new(),
+                        track: Vec::new(),
+                    };
+                    crate::replay::run_with(&o, &mut at_print).unwrap();
+                }
+            }
+            eprintln!(
+                "SIZES {scene} switches {name}: whole picture at most {} B (mean {} B of {wholes}); busiest changes answer {} B, {} at +{:.1} s (mean {} B of {answers})",
+                whole_max,
+                whole_sum / wholes.max(1),
+                busiest.0,
+                busiest.1,
+                busiest.2,
+                changes_sum / answers.max(1)
+            );
+        }
+    }
+}
+
 /// The scene's replay with settings file `settings` and a picture every
 /// `every` seconds (None: one at its end), as `the_scene`, then (SHOW-E3)
 /// a picture every 0.1 s of its quiet tail, +14.8 s to +25 s: the build's
@@ -2560,6 +2636,30 @@ fn scene_with(settings: &std::path::Path, every: Option<f64>, at_print: &mut dyn
         track: Vec::new(),
     };
     crate::replay::run_with(&o, at_print).unwrap()
+}
+
+#[test]
+fn kinds_alone_changing_give_an_entry_a_new_v() {
+    // (SHOW-E6) A row's per-kind times are part of the entry's sent form:
+    // kiro writes src/a.rs at 1 s, and its read at 0.9 s comes late (the
+    // same second's touch: no count, no new `last`, `did` still written):
+    // the entry gets a new `v` and comes in `set`, its row's read added,
+    // nothing else changed.
+    let mut s = crate::rules_tests::listed(&["src/a.rs"]);
+    let kiro = crate::rules_tests::family(&mut s, "kiro");
+    s.open(1_000, &kiro, "/w/p/src/a.rs", true);
+    let h = whole(&s.changes(1_050, None));
+    let before = h.lists[0]["src/a.rs"].clone();
+    assert!(before.contains(r#""write",1,1000,{"write":1000}]"#), "{before}");
+    s.open(900, &kiro, "/w/p/src/a.rs", false);
+    let c = s.changes(1_200, Some(h.seq));
+    let m = parse(&c);
+    let e = m["files"]["set"].as_array().unwrap().iter().find(|e| e["path"] == "src/a.rs").unwrap_or_else(|| panic!("in set: {}", m["files"]));
+    assert!(e["v"].as_u64().unwrap() > h.seq, "{e}");
+    let now = entry_without_v(&e.to_string()).0;
+    assert!(now.contains(r#""write",1,1000,{"read":900,"write":1000}]"#), "{now}");
+    assert_eq!(entry_without_v(&before).0.replace(r#"{"write":1000}"#, r#"{"read":900,"write":1000}"#), now, "nothing else changed");
+    assert_eq!(apply(&h, &c), s.whole_for(1_200, Some(h.seq)));
 }
 
 #[test]

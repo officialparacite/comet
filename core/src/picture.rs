@@ -9,7 +9,7 @@ use crate::procs::{Pidx, Procs};
 use crate::settings::Show;
 use crate::space::{display, Spot, Watched, What, GONE_NS, KEEP_NS, LAST30};
 use crate::time::{ms, NS_PER_S};
-use crate::touch::{Did, Touched, Who, WHO};
+use crate::touch::{Did, Kinds, Touched, Who, WHO};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -313,9 +313,12 @@ pub struct Entry {
     /// Deleted at: drawn crossed out (§13.3).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gone: Option<i64>,
-    /// Who touched it, the most recent first: [circle, did, touches, last].
+    /// Who touched it, the most recent first: [circle, did, touches, last,
+    /// kinds], kinds the newest time of each kind it did while its row is
+    /// kept (part SHOW-E6): `{"read": MS, "write": MS, "new": MS, "gone":
+    /// MS}`, only the kinds it did.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub who: Option<Vec<(String, Did, u32, i64)>>,
+    pub who: Option<Vec<WhoRow>>,
     /// Every touch it has had in the record was a library read (Settings ›
     /// Show › Library reads on).
     #[serde(skip_serializing_if = "no")]
@@ -324,6 +327,26 @@ pub struct Entry {
     /// file it was saved as, as the picture spells paths.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub backup_of: Option<String>,
+}
+
+/// A `who` row as a picture sends it: [circle, did, touches, last, kinds].
+pub type WhoRow = (String, Did, u32, i64, KindTimes);
+
+/// A `who` row's per-kind times as a picture sends them (part SHOW-E6): an
+/// object of the kinds its program did, each its newest time in ms, in the
+/// order read, write, new, gone.
+#[derive(Debug)]
+pub struct KindTimes(pub Kinds);
+
+impl Serialize for KindTimes {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut m = s.serialize_map(None)?;
+        for (kind, t) in self.0.named() {
+            m.serialize_entry(kind, &ms(t))?;
+        }
+        m.end()
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -487,7 +510,7 @@ impl Build<'_> {
         self.w.listing.folded(n) && !self.open.contains(&n)
     }
 
-    fn who(&mut self, who: &VecDeque<Who>) -> Option<Vec<(String, Did, u32, i64)>> {
+    fn who(&mut self, who: &VecDeque<Who>) -> Option<Vec<WhoRow>> {
         if who.is_empty() {
             return None;
         }
@@ -498,7 +521,7 @@ impl Build<'_> {
                 .take(WHO)
                 .map(|x| {
                     self.named.insert(x.circle);
-                    (self.w.circles[x.circle].id.clone(), x.did, x.count, ms(x.last))
+                    (self.w.circles[x.circle].id.clone(), x.did, x.count, ms(x.last), KindTimes(x.kinds()))
                 })
                 .collect(),
         )

@@ -249,7 +249,7 @@ fn an_ended_process_stays_five_seconds() {
     assert_eq!(circle(&later, "cat")["count"], 0);
     let c = circle(&later, "cat");
     assert!(later["at"].as_i64().unwrap() - c["ended"].as_i64().unwrap() > 5000);
-    assert_eq!(file(&later, "src/a.rs")["who"][0], serde_json::json!([c["id"], "read", 1, 10]));
+    assert_eq!(file(&later, "src/a.rs")["who"][0], serde_json::json!([c["id"], "read", 1, 10, {"read": 10}]));
 }
 
 #[test]
@@ -348,6 +348,41 @@ fn exact_changes_count_an_opening_to_write_once_a_close_says_so() {
     let ed = family(&mut s, "ed");
     s.open(10, &ed, "/w/p/src/b.rs", true);
     assert_eq!(file(&s.pic(20), "src/b.rs")["did"], "write");
+}
+
+#[test]
+fn exact_changes_an_opening_to_write_that_changed_the_file_was_no_read() {
+    // (SHOW-E6) A row's per-kind times: an opening to write is a read (as
+    // its `did` says) until its close says the file changed, then a write,
+    // no read, in the row and in the program's own part (which an exec
+    // takes along); a real read within the same second stays one; a close
+    // with no change leaves the read.
+    let mut settings = Settings::defaults(Platform::Mac);
+    settings.kinds = vec!["close".into()];
+    let mut s = S::with(engine_with(settings, false));
+    let ed = family(&mut s, "ed");
+    let close = |path: &str, modified: bool| What::Close { path: path.into(), modified, node: Node::File };
+    s.open(1_000, &ed, "/w/p/src/a.rs", true);
+    let p = s.pic(1_100);
+    let id = circle(&p, "ed")["id"].clone();
+    assert_eq!(file(&p, "src/a.rs")["who"], serde_json::json!([[id, "read", 1, 1_000, {"read": 1_000}]]), "opened to write: a read till its close");
+    s.at(1_200, ed.clone(), close("/w/p/src/a.rs", true));
+    s.open(2_000, &ed, "/w/p/src/b.rs", false);
+    s.open(2_500, &ed, "/w/p/src/b.rs", true);
+    s.at(2_600, ed.clone(), close("/w/p/src/b.rs", true));
+    s.open(3_000, &ed, "/w/p/src/c.rs", true);
+    s.at(3_100, ed.clone(), close("/w/p/src/c.rs", false));
+    let p = s.pic(3_500);
+    assert_eq!(file(&p, "src/a.rs")["who"], serde_json::json!([[id, "write", 1, 1_200, {"write": 1_200}]]), "the opening was the write");
+    assert_eq!(file(&p, "src/b.rs")["who"], serde_json::json!([[id, "write", 1, 2_600, {"read": 2_000, "write": 2_600}]]), "its real read stays");
+    assert_eq!(file(&p, "src/c.rs")["who"], serde_json::json!([[id, "read", 1, 3_000, {"read": 3_000}]]), "nothing changed: still a read");
+    // ed runs vi in its place: its parts go to vi's row, as they are.
+    s.exec(4_000, &ed, "/usr/bin/vi", &["vi"]);
+    let p = s.pic(4_100);
+    let vi = circle(&p, "vi")["id"].clone();
+    assert_eq!(file(&p, "src/a.rs")["who"], serde_json::json!([[vi, "write", 1, 1_200, {"write": 1_200}]]));
+    assert_eq!(file(&p, "src/b.rs")["who"], serde_json::json!([[vi, "write", 1, 2_600, {"read": 2_000, "write": 2_600}]]));
+    assert_eq!(file(&p, "src/c.rs")["who"], serde_json::json!([[vi, "read", 1, 3_000, {"read": 3_000}]]));
 }
 
 #[test]
@@ -706,7 +741,7 @@ fn fix_d5_a_program_that_turns_into_another_keeps_one_circle() {
     assert_eq!(c["argv"][1], "-cc1", "clang's command line");
     assert_eq!(c["trail"], serde_json::json!([["src/a.rs", 20_002]]), "the trail it made as cc");
     assert_eq!(c["read"], 1);
-    assert_eq!(file(&p, "src/a.rs")["who"], serde_json::json!([[c["id"], "read", 11, 20_002]]));
+    assert_eq!(file(&p, "src/a.rs")["who"], serde_json::json!([[c["id"], "read", 11, 20_002, {"read": 20_002}]]));
 }
 
 #[test]
@@ -817,7 +852,7 @@ fn fix_d8_a_save_through_a_backup_keeps_the_files_history() {
     let a = file(&p, "src/a.rs");
     assert_eq!((a["did"].as_str(), a.get("gone")), (Some("write"), None), "{a}");
     let c = circles_named(&p, "nvim")[0];
-    assert_eq!(a["who"], serde_json::json!([[c["id"], "write", 4, 5_004]]), "three reads and one save");
+    assert_eq!(a["who"], serde_json::json!([[c["id"], "write", 4, 5_004, {"read": 3_500, "write": 5_004}]]), "three reads and one save");
     assert_eq!(c["at"], "src/a.rs");
     assert_eq!(c["trail"], serde_json::json!([["src/a.rs", 5_004]]));
     let backup = file(&p, "src/a.rs~");
@@ -844,7 +879,7 @@ fn fix_d8_an_outside_file_saved_through_a_backup_reads_written_as_a_project_file
     let x = outside_box(&p, "~/notes/x").expect("~/notes/x");
     let c = circles_named(&p, "nvim")[0];
     assert_eq!((x["did"].as_str(), x.get("gone")), (Some("write"), None), "{x}");
-    assert_eq!(x["who"], serde_json::json!([[c["id"], "write", 4, 5_004]]));
+    assert_eq!(x["who"], serde_json::json!([[c["id"], "write", 4, 5_004, {"read": 3_500, "write": 5_004}]]));
     assert!(outside_box(&p, "~/notes/x~").is_none_or(|b| b.get("who").is_none()));
     let places: Vec<&str> = c["places"].as_array().unwrap().iter().filter(|pl| pl[0] == "~/notes/x").map(|pl| pl[1].as_str().unwrap()).collect();
     assert!(places.iter().all(|w| *w != "new"), "the save's places write: {places:?}");
@@ -854,6 +889,9 @@ fn fix_d8_an_outside_file_saved_through_a_backup_reads_written_as_a_project_file
     let p = s.pic(6_100);
     let x = outside_box(&p, "~/notes/x").expect("~/notes/x");
     assert!(x["who"].as_array().unwrap().iter().all(|w| w[1] == "write") && x["did"] == "write", "{x}");
+    // (SHOW-E6) Its kinds went with its count to vi's row: nvim has none.
+    let vi = circles_named(&p, "vi")[0];
+    assert_eq!(x["who"], serde_json::json!([[vi["id"], "write", 4, 5_004, {"read": 3_500, "write": 5_004}]]), "{x}");
 }
 
 #[test]
@@ -965,7 +1003,7 @@ fn fix_d8_a_file_renamed_onto_a_name_a_rename_took_reads_new() {
             e.cloned().unwrap_or_else(|| panic!("{q}"))
         };
         let id = circle(&p, "logd")["id"].clone();
-        assert_eq!((&get("app.log")["did"], &get("app.log")["who"]), (&serde_json::json!("new"), &serde_json::json!([[id, "new", 2, 5_001]])), "{shown}app.log");
+        assert_eq!((&get("app.log")["did"], &get("app.log")["who"]), (&serde_json::json!("new"), &serde_json::json!([[id, "new", 2, 5_001, {"new": 5_001}]])), "{shown}app.log");
         assert_eq!(get("app.log.1")["did"], "new", "{shown}app.log.1");
     }
 }
@@ -1040,7 +1078,7 @@ fn basht_1_a_folder_renamed_outside_the_project_takes_its_files_histories_along(
     let p = s.pic(1_200);
     assert!(outside_box(&p, "~/bt/d1/a.txt").is_none() && outside_box(&p, "~/bt/d1/b.txt").is_none(), "{}", p["outside"]);
     let made = |p: &Value, f: &str| outside_box(p, &format!("~/bt/d2/{f}.txt")).cloned().unwrap_or_else(|| panic!("~/bt/d2/{f}.txt: {}", p["outside"]));
-    assert_eq!((made(&p, "a")["did"].as_str(), &made(&p, "a")["who"]), (Some("new"), &serde_json::json!([["10@10/bash", "new", 1, 540]])));
+    assert_eq!((made(&p, "a")["did"].as_str(), &made(&p, "a")["who"]), (Some("new"), &serde_json::json!([["10@10/bash", "new", 1, 540, {"new": 540}]])));
     let cat = run(&mut s, 31, 1_560, "/bin/cat");
     s.open(1_570, &cat, "/Users/o/bt/d2/a.txt", false);
     let rm = run(&mut s, 32, 2_090, "/bin/rm");
@@ -1049,9 +1087,9 @@ fn basht_1_a_folder_renamed_outside_the_project_takes_its_files_histories_along(
     }
     let p = s.pic(2_200);
     let a = made(&p, "a");
-    assert_eq!((a["did"].as_str(), &a["who"]), (Some("new"), &serde_json::json!([[id("rm"), "write", 1, 2_100], [id("cat"), "read", 1, 1_570], ["10@10/bash", "new", 1, 540]])), "{a}");
+    assert_eq!((a["did"].as_str(), &a["who"]), (Some("new"), &serde_json::json!([[id("rm"), "write", 1, 2_100, {"gone": 2_100}], [id("cat"), "read", 1, 1_570, {"read": 1_570}], ["10@10/bash", "new", 1, 540, {"new": 540}]])), "{a}");
     let b = made(&p, "b");
-    assert_eq!((b["did"].as_str(), &b["who"]), (Some("new"), &serde_json::json!([[id("rm"), "write", 1, 2_101], ["10@10/bash", "new", 1, 541]])), "{b}");
+    assert_eq!((b["did"].as_str(), &b["who"]), (Some("new"), &serde_json::json!([[id("rm"), "write", 1, 2_101, {"gone": 2_101}], ["10@10/bash", "new", 1, 541, {"new": 541}]])), "{b}");
     assert!(p["procs"].as_array().unwrap().iter().all(|c| c["name"] != "mv"), "a folder move isn't a touch");
 }
 
@@ -1093,8 +1131,8 @@ fn basht_1_folders_moved_across_the_projects_edge_take_their_files_histories_alo
     let p = s.pic(1_200);
     assert!(outside_box(&p, "~/scratch/gen/a.ts").is_none() && outside_box(&p, "~/scratch/gen/b.ts").is_none(), "{}", p["outside"]);
     let a = file(&p, "src/gen/a.ts");
-    assert_eq!((a["did"].as_str(), &a["who"]), (Some("new"), &serde_json::json!([[id("cat"), "read", 1, 610], ["10@10/bash", "new", 1, 540]])), "{a}");
-    assert_eq!(file(&p, "src/gen/b.ts")["who"], serde_json::json!([["10@10/bash", "new", 1, 541]]));
+    assert_eq!((a["did"].as_str(), &a["who"]), (Some("new"), &serde_json::json!([[id("cat"), "read", 1, 610, {"read": 610}], ["10@10/bash", "new", 1, 540, {"new": 540}]])), "{a}");
+    assert_eq!(file(&p, "src/gen/b.ts")["who"], serde_json::json!([["10@10/bash", "new", 1, 541, {"new": 541}]]));
     assert_eq!(files_of(&p, "cat"), ["src/gen/a.ts"], "cat ended before the move: its record follows");
     // Out of the project.
     let cc = run(&mut s, 32, 2_000, "/usr/bin/cc");
@@ -1107,7 +1145,7 @@ fn basht_1_folders_moved_across_the_projects_edge_take_their_files_histories_alo
     let old = file_opt(&p, "build/x.o");
     assert!(old.is_none_or(|o| o.get("who").is_none()), "build/x.o's history moved: {old:?}");
     let x = outside_box(&p, "~/old/x.o").cloned().unwrap_or_else(|| panic!("~/old/x.o: {}", p["outside"]));
-    assert_eq!((x["did"].as_str(), &x["who"]), (Some("new"), &serde_json::json!([[id("cat"), "read", 1, 2_110], [id("cc"), "new", 1, 2_010]])), "{x}");
+    assert_eq!((x["did"].as_str(), &x["who"]), (Some("new"), &serde_json::json!([[id("cat"), "read", 1, 2_110, {"read": 2_110}], [id("cc"), "new", 1, 2_010, {"new": 2_010}]])), "{x}");
     let cats = files_of(&p, "cat");
     assert!(cats.contains(&"~/old/x.o".to_string()) && !cats.iter().any(|f| f.starts_with("build/")), "the second cat ended before the move: its record follows: {cats:?}");
     let head = run(&mut s, 34, 3_300, "/usr/bin/head");
@@ -1222,7 +1260,9 @@ fn fix_d7_a_save_through_a_temp_file_is_one_touch() {
     let p = s.pic(1_400);
     let a = file(&p, "src/a.rs");
     let c = circle(&p, "ed");
-    assert_eq!(a["who"], serde_json::json!([[c["id"], "write", 1, 1_300]]));
+    // (SHOW-E6) The read at 1 s and the save: the temp file made and
+    // written (a write, as nothing was made new at a.rs), and the rename.
+    assert_eq!(a["who"], serde_json::json!([[c["id"], "write", 1, 1_300, {"read": 1_000, "write": 1_300}]]));
     assert_eq!(a.get("score"), None, "(E10) no score: nothing reads it");
     assert_eq!((sum(&c["last30"]["read"]), sum(&c["last30"]["written"])), (0, 1), "one touch, a write: {}", c["last30"]);
     assert_eq!(c["files"], serde_json::json!([["src/a.rs", 1, 1_300]]), "the temp file's touch went with its history");
@@ -1243,7 +1283,10 @@ fn fix_d7_a_touch_is_the_most_done_in_it() {
     let p = s.pic(1_500);
     let c = circle(&p, "kiro");
     assert_eq!((sum(&c["last30"]["read"]), sum(&c["last30"]["written"])), (0, 2), "{}", c["last30"]);
-    assert_eq!(file(&p, "src/a.rs")["who"], serde_json::json!([[c["id"], "write", 1, 1_050]]));
+    assert_eq!(file(&p, "src/a.rs")["who"], serde_json::json!([[c["id"], "write", 1, 1_050, {"read": 1_000, "write": 1_050}]]));
+    // (SHOW-E6, the review of SHOW-M5, its finding 4) Written and read back:
+    // the row says written, and its read is there too, at its own time.
+    assert_eq!(file(&p, "src/b.rs")["who"], serde_json::json!([[c["id"], "write", 1, 1_150, {"read": 1_150, "write": 1_100}]]));
 }
 
 #[test]
@@ -2121,7 +2164,8 @@ fn answer_a_delete_is_a_touch_counted_as_a_write() {
     assert_eq!(c["files"], serde_json::json!([["src/b.rs", 1, 10]]));
     let b = file(&p, "src/b.rs");
     assert_eq!((b["did"].as_str(), b["gone"].as_i64(), b.get("score")), (Some("write"), Some(10), None), "{b}");
-    assert_eq!(b["who"], serde_json::json!([[c["id"], "write", 1, 10]]));
+    // (SHOW-E6) A delete is its own kind in the row's per-kind times.
+    assert_eq!(b["who"], serde_json::json!([[c["id"], "write", 1, 10, {"gone": 10}]]));
     // Crossed out 10 s, then the box goes, and the step with it.
     assert_eq!(file(&s.pic(10_010), "src/b.rs")["gone"], 10);
     let p = s.pic(10_011);
@@ -2149,7 +2193,7 @@ fn answer_deletes_inside_and_outside_the_project() {
     let p = s.pic(30);
     let f = circle(&p, "Finder");
     assert_eq!((f["outside"].as_bool(), &f["trail"], f["at"].as_str(), f["written"].as_u64()), (Some(true), &serde_json::json!([]), Some("README.md"), Some(1)));
-    assert_eq!(file(&p, "README.md")["who"], serde_json::json!([[f["id"], "write", 1, 10]]));
+    assert_eq!(file(&p, "README.md")["who"], serde_json::json!([[f["id"], "write", 1, 10, {"gone": 10}]]));
     let c = circle(&p, "rm");
     assert_eq!(c["trail"], serde_json::json!([["~/notes/old.txt", 20], ["~/.ssh/known_hosts", 21]]));
     assert_eq!((c["written"].as_u64(), c["written_out"].as_u64()), (Some(2), Some(2)));
@@ -2175,7 +2219,9 @@ fn answer_a_backup_deleted_in_a_save_is_no_touch_of_its_own() {
     s.at(5_004, nvim.clone(), What::Unlink { path: "/w/p/src/a.rs~".into(), node: Node::File });
     let p = s.pic(5_100);
     let c = circle(&p, "nvim");
-    assert_eq!(file(&p, "src/a.rs")["who"], serde_json::json!([[c["id"], "write", 2, 5_001]]), "the read and the save");
+    // (SHOW-E6) Both kinds' times: the read at 0.1 s, and the save (the
+    // file made again, and the rename's touch of the backup, both writes).
+    assert_eq!(file(&p, "src/a.rs")["who"], serde_json::json!([[c["id"], "write", 2, 5_001, {"read": 100, "write": 5_001}]]), "the read and the save");
     let backup = file(&p, "src/a.rs~");
     assert!(backup.get("who").is_none() && backup.get("did").is_none(), "{backup}");
     assert_eq!(backup["gone"], 5_004);
@@ -2192,7 +2238,7 @@ fn answer_a_backup_deleted_in_a_save_is_no_touch_of_its_own() {
     let p = s.pic(7_600);
     let r = circle(&p, "rm");
     assert_eq!(r["trail"], serde_json::json!([["src/b.rs~", 7_500]]));
-    assert_eq!(file(&p, "src/b.rs~")["who"][0], serde_json::json!([r["id"], "write", 1, 7_500]));
+    assert_eq!(file(&p, "src/b.rs~")["who"][0], serde_json::json!([r["id"], "write", 1, 7_500, {"gone": 7_500}]));
 }
 
 #[test]
@@ -2211,9 +2257,10 @@ fn answer_deletes_keep_one_touch_a_second() {
     s.at(4_500, sh.clone(), What::Unlink { path: "/w/p/README.md".into(), node: Node::File });
     let p = s.pic(5_000);
     let c = circle(&p, "sh");
-    assert_eq!(file(&p, "src/a.rs")["who"], serde_json::json!([[c["id"], "write", 1, 900]]));
-    assert_eq!(file(&p, "tmp.txt")["who"], serde_json::json!([[c["id"], "new", 1, 2_300]]));
-    assert_eq!(file(&p, "README.md")["who"], serde_json::json!([[c["id"], "write", 2, 4_500]]));
+    // (SHOW-E6) One touch a second, every kind in it with its time.
+    assert_eq!(file(&p, "src/a.rs")["who"], serde_json::json!([[c["id"], "write", 1, 900, {"read": 500, "gone": 900}]]));
+    assert_eq!(file(&p, "tmp.txt")["who"], serde_json::json!([[c["id"], "new", 1, 2_300, {"write": 2_001, "new": 2_000, "gone": 2_300}]]));
+    assert_eq!(file(&p, "README.md")["who"], serde_json::json!([[c["id"], "write", 2, 4_500, {"read": 3_000, "gone": 4_500}]]));
     assert_eq!((sum(&c["last30"]["read"]), sum(&c["last30"]["written"])), (1, 3), "{}", c["last30"]);
     assert_eq!((c["read"].as_u64(), c["written"].as_u64()), (Some(2), Some(3)));
 }

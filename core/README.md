@@ -144,6 +144,27 @@ open at once).
   "listing"|"done"|"cut"|"failed", "nodes": N, "counted": N, "why": TEXT|null}` (null when it
   isn't watched; `listing` with a why while its folder is still being looked for), and a listing
   cut or failed is logged once, by the space's name.
+- **A file's `who` rows** (`[circle, did, touches, last, kinds]`, the newest first, 5 at most):
+  one row a program (circle) that touched the file: `did` the most it did (read < write < new; a
+  delete counts as a write), `touches` how many times (one program's touches of one file within
+  a second are one), `last` its newest touch, and `kinds` (part SHOW-E6, for the monitor's kind
+  chips: the review of SHOW-M5, its finding 4) the newest time of each kind it did while its row
+  is kept, only the kinds it did, by the picture's own words, a delete its own kind as `places`
+  name it: `{"read":1796784320479,"write":1796784321802,"gone":1796784323005}`. So a file Kiro
+  read and then edited has one Kiro row, `write`, with both times. `did` is the most of the
+  kinds and `last` the newest of their times. The times go with the row: a rename brings them
+  with the history (onto a file that was there nothing was made new, so a `new` time is a
+  `write` time, as `did` is capped), and so does a save through a backup on its way home (the
+  file made again is written, not new; with Backups in saves on, the backup's own rows say
+  `new` at the rename and `gone` at the delete), a folder moved, in the project or across its
+  edge, keeps them; a run joining its name's circle (Every run its own comet) and two histories
+  meeting join them kind by kind; a process turning into another program takes its own to its
+  new circle's row (the old row keeps what it had, as its `did` and `last` do); a row let go (past
+  the 5 newest circles, or Other accounts' programs turned off) takes them with it, and a program
+  touching the file again starts a row with that touch's alone. With exact changes on, an opening
+  to write is a read (as `did` says) until its close says the file changed, and then a write at
+  the opening's time, no read. A row whose kinds changed is a changed entry in a changes answer
+  (its `v` moves).
 - **Settings › Show** (part SHOW-E, Dec 12 2026; the owner: "We can't lie to users. We can have sane
   defaults but should not hide things from user"): six switches, each off at first (off is the
   rule as it was), each showing what one of the engine's rules holds back. settings.json's `show`
@@ -323,6 +344,10 @@ open at once).
   many entries changed as the picture has), and 839 KB with every switch on, whole too (SHOW-E4;
   827 KB as changes when the runs joined 5 s after, +19.8 s); before the runs join, 154 KB and
   277 KB (757 KB when procs came whole). The whole picture is 831 KB, 1,403 KB and 1,583 KB.
+  Each `who` row's per-kind times (SHOW-E6) add about 14% to the scene's whole picture with
+  every switch off (948 KB) and 8% with all on (1,717 KB); its busiest changes answer is 106 KB
+  off and 947 KB on (the join, whole), 15 KB and 53 KB on average; the cargo test's recording
+  is 389 KB whole (343 KB before) and 100 KB at most as changes (93 KB before), 7 KB on average.
   serve's cost
   for the first call at a seq (building, keeping, the line) was 2.3 ms there and 10.7 ms here
   (a picture and its line without `--changes`: 3.6 and 11.4 ms), 0.1 ms for every call after
