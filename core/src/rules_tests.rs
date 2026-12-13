@@ -994,6 +994,24 @@ fn basht_2_a_record_keeps_the_start_of_the_process_it_names() {
     };
     assert_eq!(entry(&s.pic(203_000)), (Some(24), Some(200_000), Some(200_100), Some(1)), "shown");
     assert_eq!(entry(&s.pic(206_000)), (Some(24), Some(200_000), Some(200_100), Some(0)), "its record: the process it names, its start");
+    // (SHOW-E5, the review of SHOW-E4, its finding 3) Two cats at once, as
+    // cargo's rustcs or make -j's compilers run: a long one from 300 s to
+    // 300.9 s and a short one from 300.1 s to 300.2 s. The record names the
+    // short one, the newest: its own start and end (its end was the long
+    // one's, so it said the short cat ran 800 ms), while it's shown, and
+    // once a record after the upkeep let the long one go.
+    let long = Proc { start: 300_000 * NS_PER_MS, ..proc(25, 20, "/bin/cat") };
+    let short = Proc { start: 300_100 * NS_PER_MS, ..proc(26, 20, "/bin/cat") };
+    s.fork(300_000, &zsh, &long);
+    s.open(300_010, &long, "/w/p/src/a.rs", false);
+    s.fork(300_100, &zsh, &short);
+    s.open(300_110, &short, "/w/p/src/b.rs", false);
+    s.exit(300_200, &short);
+    s.exit(300_900, &long);
+    assert_eq!(entry(&s.pic(304_000)).0, Some(26), "shown: the newest names it");
+    assert_eq!(entry(&s.pic(306_000)), (Some(26), Some(300_100), Some(300_200), Some(0)), "its record: one process's start and end");
+    s.e.maintain(340_000 * NS_PER_MS);
+    assert_eq!(entry(&s.pic(340_000)), (Some(26), Some(300_100), Some(300_200), Some(0)), "the upkeep kept the process it names");
 }
 
 #[test]
@@ -1560,8 +1578,16 @@ fn bounded_ended_processes_are_let_go() {
         s.fork(10, &cargo, &c);
         s.exit(11, &c);
     }
+    // Each rustc starts as it's forked (SHOW-E5, the review of SHOW-E4,
+    // its finding 16: their starts were their pids' 50-52 s, after their
+    // ends) and runs 10 ms, beside the next nine.
     for (k, pid) in (50_000..52_000).enumerate() {
-        let r = a_rustc(&mut s, &cargo, pid, 20 + k as i64, true);
+        let ms = 20 + k as i64;
+        let c = Proc { start: ms * NS_PER_MS, ..proc(pid, 11, "/usr/bin/cargo") };
+        s.fork(ms, &cargo, &c);
+        s.exec(ms + 1, &c, "/usr/bin/rustc", &["rustc"]);
+        let r = Proc { start: ms * NS_PER_MS, ..proc(pid, 11, "/usr/bin/rustc") };
+        s.open(ms + 2, &r, "/w/p/src/a.rs", false);
         s.exit(30 + k as i64, &r);
     }
     assert!(s.e.held().procs > 42_000);
@@ -1574,11 +1600,11 @@ fn bounded_ended_processes_are_let_go() {
     let took = t.elapsed().as_secs_f64() * 1000.0;
     assert!(took < 20.0, "a picture took {took:.1} ms");
     // rustc's circle is a record now: its newest process, that one's start
-    // (SHOW-E4, BASH-T's bug 2: the first process's start before) and the
-    // last end.
+    // (SHOW-E4, BASH-T's bug 2: the first process's start before) and its
+    // end (SHOW-E5, the review of SHOW-E4, its finding 3).
     let r = circle(&p, "rustc");
     assert_eq!((r["count"].as_u64(), r["running"].as_bool(), r["pid"].as_i64()), (Some(0), Some(false), Some(51_999)));
-    assert_eq!((r["started"].as_i64(), r["ended"].as_i64()), (Some(51_999), Some(30 + 1999)));
+    assert_eq!((r["started"].as_i64(), r["ended"].as_i64()), (Some(20 + 1999), Some(30 + 1999)));
     assert_eq!(file(&p, "src/a.rs")["who"][0][2], 2000, "the file's record keeps every touch");
     // New processes take the freed slots and are themselves: no history of the old.
     let fresh = a_rustc(&mut s, &cargo, 60_000, 61_000, true);

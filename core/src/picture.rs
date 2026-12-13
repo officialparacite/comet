@@ -1015,15 +1015,19 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> (Vec<ProcEntry>, Vec
         let name = if circle.top { rname.to_string() } else { circle.name.clone() };
         // A record also counts the processes let go (the circle's aggregates).
         let record = shown.is_empty();
-        let ended = match running {
-            true => None,
-            false => group.iter().filter_map(|&p| ps.list[p].ended).max().max(if record { circle.last_end } else { None }).map(ms),
+        // A record's start and end are the ones of the process it names (the
+        // newest: its pid, name and command line), not the first its circle
+        // ever stood for, minutes before (SHOW-E4: BASH-T's bug 2, `started`
+        // jumping back 5 s after the last end), nor another's end (SHOW-E5,
+        // the review of SHOW-E4, its finding 3: two at once, cargo's rustcs,
+        // and the newest's record said it ran till the other ended). The
+        // upkeep keeps that process (space.rs `trim_circles`).
+        let ended = match (running, record) {
+            (true, _) => None,
+            (false, true) => r.ended.map(ms),
+            (false, false) => group.iter().filter_map(|&p| ps.list[p].ended).max().map(ms),
         };
         let first = group.iter().map(|&p| ps.list[p].start).min().unwrap_or(i64::MAX);
-        // A record's start is the one of the process it names (the newest:
-        // its pid, name and command line), not the first its circle ever
-        // stood for, minutes before (SHOW-E4: BASH-T's bug 2, `started`
-        // jumping back 5 s after the last end while `ended` stayed).
         let started = ms(if record { r.start } else { first }.min(i64::MAX / 2));
         let (term, tab, agent) = match r.terminal.filter(|_| !circle.outsider) {
             Some(t) => {
