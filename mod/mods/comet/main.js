@@ -24,7 +24,7 @@
 import { View, div, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, spaces, panes, window as hostWindow, settings as hostSettings } from "herdr";
-import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById, layoutWord, binWords } from "./words.js";
+import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById, layoutWord, binWords, folderWords } from "./words.js";
 import { MAC, MAC_NAME, isMac, tabsOf, tabsShow, tabClick, trackArgs, trackList, trackWhy, noMac, kindCounts, LiveCounts, alertFiles, alertPaths, entryLives } from "./tabs.js";
 // ((FW) Whole Mac finished: its running commands in the full layout, a terminal stopped, its processes then ended.)
 import { terminals } from "herdr";
@@ -2794,6 +2794,10 @@ export class Monitor {
       if (e.library === true) return { text: `${pillName(r)} \u00b7 read${name ? ` by ${name}` : ""}${ago ? ` ${ago}` : ""} \u00b7 a library read (Settings \u203a Show)`, click };
       return { text: `${pillName(r)} \u00b7 ${name ? `${name}'s` : "a"} backup while saving ${shown(baseName(e.backup_of))}${e.gone != null ? `, made and deleted${ago ? ` ${ago}` : ""}` : `, made${ago ? ` ${ago}` : ""}`}`, click };
     }
+    // ((MOD-2C4b, the lead's item 5: round 3's V7) A folder's row with a touch of its own says what was done to it, when and
+    // by whom (words.js folderWords), a sensitive place's ⚠ after; a file's row keeps its name alone (FIXF-2).)
+    const fw = r.kind === "dir" && e && (Number.isFinite(e.last) || typeof e.gone === "number") ? folderWords(e, r.by, this.pic, this.now(), late !== "") : null;
+    if (fw) return { text: `${pillName(r)} \u00b7 ${fw}${r.sens ? "  \u26a0 a sensitive place" : ""}${late}`, click };
     return { text: (r.sens ? `${pillName(r)}  \u26a0 ${r.kind === "dir" ? "a sensitive place" : "a sensitive file"}` : pillName(r)) + late, click };
   }
   clear(cx) {

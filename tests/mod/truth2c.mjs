@@ -15,6 +15,8 @@
 //    9. (the owner's report, Dec 13 ~22:40; the lead's item 7) a folder closed by hand stays closed against the programs
 //       touching inside it then; another program's touch inside it opens it again (the ripple to the file) and the close
 //       is forgotten; the same program working on keeps it closed; groups too; the layout and a pane agree.
+//   (Part MOD-2C4b, Dec 14: in 1, 2 and 4 a folder row's hover words say what was done to it, when and by whom (round 3's
+//   V7; c282a6f said its place alone), and in 1 the chips' lens keeps the folders' rows (its item 4: lens.js, the chips).)
 //   node tests/mod/truth2c.mjs        (T2C_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-mod2c4.json's copy)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -129,8 +131,25 @@ if (on(1)) {
   // (e) the process Inspector's moment for eza: its folders as well as its files.
   const M = m.momentOf(E), mf = (M?.files ?? []).map(f => f.view);
   for (const f of FOLDERS4) assert(mf.includes(`~/w/sp/${f}/`), `eza's moment lists ${f}/ (${mf})`);
-  // (f) the hover words of a folder row.
-  assert.equal(m.rowHint(row(m, "docs")).text, "~/w/sp/docs/", `docs/'s words: its place (${m.rowHint(row(m, "docs")).text})`);
+  // (f) the hover words of a folder row: its place, then what was done to it, when and by whom (MOD-2C4b, the lead's item
+  // 5: round 3's V7, "~/projects/ · listed 1 s ago by eza (pid 7311): …"; c282a6f: the place alone). Today's engine
+  // sends a folder's listing and its details read alike, so the words say either. The project's own row the same: eza,
+  // its newest toucher, then the shell that read it before.
+  const ago = "(?:just now|\\d+ s ago)";
+  const dw = m.rowHint(row(m, "docs")).text;
+  assert.match(dw, new RegExp(`^~/w/sp/docs/ \u00b7 listed or its details read ${ago} by eza \\(pid ${eza.pid}\\), in your terminal$`), `docs/'s words: its place, then what eza did to it and when (${dw})`);
+  const bash = m.pic.procs.find(p => p.id === "1@1"), pw = m.rowHint(sp).text;
+  assert.match(pw, new RegExp(`^~/w/sp/ \u00b7 listed or its details read ${ago} by eza \\(pid ${eza.pid}\\), in your terminal; listed or its details read ${ago} by bash \\(pid ${bash.pid}\\)$`), `the project's row: eza's touch, then bash's (${pw})`);
+  assert.equal(m.rowHint(row(m, "notes.txt")).text, "~/w/sp/notes.txt", "a file's row as before: its full name (FIXF-2)");
+  // (g) through the chips (item 4: lens.js and the chips' counts keep folder entries): 👁 alone keeps the folders' rows and
+  // the project's, as many as its count, the files Inspector listing them; ✏ alone none of them.
+  await w.click("top-kind:read"); await w.frame(); await settle(w);
+  assert(FOLDERS4.every(f => row(m, f)?.live) && m.L.rows.find(r => r.space != null)?.self === true, `👁 alone: the 4 folders' rows live, the project's lit by its own touch (${m.L.rows.filter(r => r.live).map(r => r.key)})`);
+  assert.equal(m.L.rows.filter(r => r.live && r.key !== "/").length, 12, `👁 alone: 12 rows lit, its count (${m.L.rows.filter(r => r.live).map(r => r.key)})`);
+  assert(chip(w, "read") === "12" && FOLDERS4.every(f => (m.F?.rows ?? []).some(r => r.name === `~/w/sp/${f}/`)), `👁 12, the files Inspector lists the folders through the lens (${chip(w, "read")}, ${(m.F?.rows ?? []).map(r => r.name)})`);
+  await w.click("top-kind:read"); await w.click("top-kind:write"); await w.frame(); await settle(w);
+  assert(!FOLDERS4.some(f => row(m, f)?.live) && !(m.F?.rows ?? []).length, `✏ alone: no folder row, nothing listed (${m.L.rows.filter(r => r.live).map(r => r.key)})`);
+  await w.click("top-kind:write"); await w.frame(); await settle(w);
   // (h) Row life: past it, every folder row goes as the files' do, the project's row plain again; History keeps them.
   w.core.push({ ...lsPicture(2, T), at: T + LIFE + 200 });
   for (let i = 0; i < 60 && m.pic?.seq !== 2; i++) await w.frame(50);
@@ -144,7 +163,7 @@ if (on(1)) {
   assert.equal(chip(w, "read"), "0", `👁 0 once every row's life is over (${chip(w, "read")})`);
   const hist = (m.F?.hist ?? []).map(h => `${h.view ?? h.path}${h.dir ? "/" : ""}`);
   for (const f of FOLDERS4) assert(hist.some(h => h.endsWith(`${f}/`)), `History keeps ${f}/ (${hist})`);
-  pass("1 (the owner's ls in the project): each folder eza read has a row of its own (folder icon, chevron, 👁 in eza's colour, its meter), the listing's untouched folders none; the project's row lit by its own entry, drawn lit with its 👁 and meter; 👁 counts 12; the files Inspector lists the folders with their slash (its head 7 live files, its words 7 files and 5 folders); eza's moment lists them; a folder's words name it; past Row life they go, the project's row plain again, History keeps them");
+  pass("1 (the owner's ls in the project): each folder eza read has a row of its own (folder icon, chevron, 👁 in eza's colour, its meter), the listing's untouched folders none; the project's row lit by its own entry, drawn lit with its 👁 and meter; 👁 counts 12; the files Inspector lists the folders with their slash (its head 7 live files, its words 7 files and 5 folders); eza's moment lists them; a folder's words say what was done to it, when and by whom (the project's row eza's then bash's), a file's its name; 👁 alone keeps the 12 rows and lists the folders, ✏ alone none; past Row life they go, the project's row plain again, History keeps them");
 }
 
 // ---- 2. the lead's case a: the terminal outside its space's project --------------------------------------------------
@@ -166,6 +185,12 @@ if (on(2)) {
   assert.equal(chip(w, "read"), "13", `👁: 7 files, 4 folders, ~/w/elsewhere and / (${chip(w, "read")})`);
   const F = (m.F?.rows ?? []).map(r => r.name);
   for (const f of FOLDERS4) assert(F.includes(`~/w/elsewhere/${f}/`), `the files Inspector lists ~/w/elsewhere/${f}/ (${F})`);
+  // ((MOD-2C4b, item 5) An outside folder's words and `/`'s: what eza did to them.)
+  const eza = m.pic.procs.find(p => p.id === E), ago = "(?:just now|\\d+ s ago)";
+  for (const [r, name] of [[at(`${AWAY}/docs`), "~/w/elsewhere/docs/"], [root, "/"]]) {
+    const said = m.rowHint(r).text;
+    assert.match(said, new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")} \u00b7 listed or its details read ${ago} by eza \\(pid ${eza.pid}\\), in your terminal$`), `${name}'s words: what eza did to it (${said})`);
+  }
   // (A sensitive place listed (~/.ssh: its entry sensitive, an alert on it): its row red with ⚠, as a sensitive file's.)
   const w2 = await treeWorld(), m2 = w2.monitor(), T2 = H().clock + 50, LS = "1@1/ls";
   const lib = folder("/usr/lib", [[LS, "read", 1, T2 - 90]], { library: true });
@@ -174,11 +199,12 @@ if (on(2)) {
   const ssh = m2.L.rows.find(r => r.real === `${HOME}/.ssh`);
   assert(ssh && ssh.sens && ssh.color === LK.RED && drawnIcons(w2, ssh.key).includes(LK.ICON.alert), `~/.ssh/ listed: its row red with ⚠ (${JSON.stringify(ssh && { sens: ssh.sens, color: ssh.color })})`);
   assert(/\u26a0 a sensitive place$/.test(m2.rowHint(ssh).text), `its words (${m2.rowHint(ssh).text})`);
+  assert(/^~\/\.ssh\/ \u00b7 listed or its details read .* by ls \(pid \d+\), in your terminal {2}\u26a0 a sensitive place$/.test(m2.rowHint(ssh).text), `its words say what ls did to it before the ⚠ (${m2.rowHint(ssh).text})`);
   // (A system folder listed with Library reads on: its row half bright, its words say a library read.)
   const ul = m2.L.rows.find(r => r.real === "/usr/lib");
   assert(ul && ul.lib && ul.kind === "dir", `/usr/lib/ listed (Library reads on): a dim folder row (${JSON.stringify(ul && { lib: ul.lib, kind: ul.kind })})`);
   assert(/^\/usr\/lib\/ · read by ls .* · a library read \(Settings › Show\)$/.test(m2.rowHint(ul).text), `its words say it (${m2.rowHint(ul).text})`);
-  pass("2 (case a, outside the project): ~/w/elsewhere/ and its four folders have rows read by eza, `/` lit by its own touch, the space's row plain; 👁 13; the files Inspector lists the folders; ~/.ssh/ listed red with ⚠ (\"a sensitive place\"); /usr/lib/ listed with Library reads on dim, its words a library read");
+  pass("2 (case a, outside the project): ~/w/elsewhere/ and its four folders have rows read by eza, `/` lit by its own touch, the space's row plain; 👁 13; the files Inspector lists the folders; an outside folder's words and `/`'s say what eza did; ~/.ssh/ listed red with ⚠ (its words ls's touch, then \"a sensitive place\"); /usr/lib/ listed with Library reads on dim, its words a library read");
 }
 
 // ---- 3. `find`: folders alone; its ripples and cable; a folded folder stays folded ----------------------------------
@@ -228,12 +254,24 @@ if (on(4)) {
       const r = row(m, k), ic = drawnIcons(w, k);
       assert(r && typeof r.gone === "number", `${k}/ (${shape}): its row says removed (${JSON.stringify(r && { did: r.did, gone: r.gone })})`);
       assert(ic.includes(LK.ICON.close) && !ic.includes(LK.DID_ICON.write), `${k}/ (${shape}) drawn with ✕, not ✏ (05a289c: ✏, the deleted file below's write) (${ic})`);
+      // ((MOD-2C4b, item 5) Its words say rm read and removed it (today's engine sends no remover: the picture taken gives
+      // the removal to its last toucher, as its ✕ in rm's colour does).
+      const said = m.rowHint(r).text, rmPid = m.pic.procs.find(p => p.id === R).pid, ago = "(?:just now|\\d+ s ago)";
+      assert.match(said, new RegExp(`^~/w/sp/${k}/ \u00b7 listed or its details read and removed ${ago} by rm \\(pid ${rmPid}\\), in your terminal$`), `${k}/'s words (${shape}): what rm did (${said})`);
     }
     for (const k of ["src/lib/helper.txt", "src/main.py", "src/tool.js"]) assert(drawnIcons(w, k).includes(LK.ICON.close), `${k} ✕`);
     assert.equal(chip(w, "gone"), "5", `✕ counts the 3 files and the 2 folders (${shape}: ${chip(w, "gone")})`);
     assert.equal(chip(w, "write"), "0", `✏ counts none: rm wrote nothing (${shape}: ${chip(w, "write")})`);
   }
-  pass("4 (rm -rf src): src/ and src/lib/ drawn ✕ (their own entries' removal), not ✏; their files ✕; ✕ counts 5, ✏ 0; with today's engine and ENG-2C4's folder removal as a touch");
+  // ((MOD-2C4b, item 5) words.js folderWords alone: a removal no toucher's kinds hold is said after them; a late touch's
+  // words leave the time to the row's real-time words (main.js lateWords).)
+  {
+    const WD = await import(modFile("words")), T = 1_800_000_000_000, R = "1@1/rm";
+    const pic = { procs: [proc("1@1", "bash", []), proc(R, "rm", [], { parent: "1@1", pid: 7311 })] };
+    assert.equal(WD.folderWords({ path: "src", folder: true, who: [[R, "read", 1, T - 2000]], gone: T - 1000 }, R, pic, T), "listed or its details read 2 s ago by rm (pid 7311), in your terminal \u00b7 removed 1 s ago", "a removal no row holds, said after");
+    assert.equal(WD.folderWords({ path: "src", folder: true, who: [[R, "new", 1, T - 2000]], last: T - 2000 }, R, pic, T, true), "made by rm (pid 7311), in your terminal", "a late touch: no time (the row's real time is said after it)");
+  }
+  pass("4 (rm -rf src): src/ and src/lib/ drawn ✕ (their own entries' removal), not ✏, their words rm's read and the removal; their files ✕; ✕ counts 5, ✏ 0; with today's engine and ENG-2C4's folder removal as a touch");
 }
 
 // ---- 5. touches past the ripple caps light in the order they came ------------------------------------------------------

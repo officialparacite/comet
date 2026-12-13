@@ -66,6 +66,38 @@ export function binWords(pr) {
 const touches = e => (e?.who ?? []).reduce((a, w) => a + (w[2] ?? 0), 0);
 const latest = (e, byId) => byId.get(e?.who?.[0]?.[0]);
 
+// ((MOD-2C4b, the lead's item 5: round 3's V7, "~/projects/ · listed 1 s ago by eza (pid 7311): …") A folder row's own
+// touches in words, after its name, as a file's box says them (hintFor, DESIGN.md §2): what its toucher BY (the row's,
+// its colour's and icon's; else the newest) did to it, when and who it is ("eza (pid 7311), in your terminal"), then the
+// others that touched it, newest first (two, then "+N more"), then its removal when no toucher's kinds hold it. Today's
+// engines send a folder's listing and its details read alike (`read`: changes-protocol.md, ENG-2C2 and ENG-2C3), so a
+// read says either. A who row's kinds are its kinds' times (its fifth field) where it has them (rm's [id, "write", 1, T,
+// {read, gone}]: "listed or its details read and removed"), else its own kind. LATE: its row says the real time after
+// (main.js lateWords), so no "ago" here. E: the folder's own entry; null when it has no who row.
+const FOLDER_DID = { read: "listed or its details read", write: "written", new: "made", gone: "removed" };
+const FOLDER_KINDS = ["read", "write", "new", "gone"];
+export function folderWords(e, by, pic, now, late = false) {
+  const byId = procsById(pic), rows = (Array.isArray(e?.who) ? e.who : []).filter(w => Array.isArray(w) && typeof w[0] === "string");
+  if (!rows.length) return null;
+  const kindsOf = w => {
+    const t = w[4] && typeof w[4] === "object" ? FOLDER_KINDS.filter(k => Number.isFinite(Number(w[4][k]))) : [];
+    return t.length ? t : FOLDER_DID[w[1]] ? [w[1]] : [];
+  };
+  // (Each program once: its newest row.)
+  const by1 = new Map();
+  for (const w of rows) { const had = by1.get(w[0]); if (!had || (Number(w[3]) || 0) > (Number(had[3]) || 0)) by1.set(w[0], w); }
+  const list = [...by1.values()].sort((a, b) => (Number(b[3]) || 0) - (Number(a[3]) || 0));
+  const first = by1.get(by) ?? list[0], rest = list.filter(w => w !== first);
+  const did = w => kindsOf(w).map(k => FOLDER_DID[k]).join(" and ") || "touched";
+  const when = w => late || !Number.isFinite(Number(w[3])) ? "" : ` ${said(now - Number(w[3]))}`;
+  const name = w => { const pr = byId.get(w[0]); return pr ? `${shown(pr.name)} (pid ${pr.pid})` : "a process that's gone"; };
+  let out = `${did(first)}${when(first)} by ${who(byId.get(first[0]), pic, byId)}`;
+  for (const w of rest.slice(0, 2)) out += `; ${did(w)}${when(w)} by ${name(w)}`;
+  if (rest.length > 2) out += `; +${num(rest.length - 2)} more`;
+  if (e.gone != null && e.gone !== false && !list.some(w => kindsOf(w).includes("gone"))) out += ` \u00b7 ${typeof e.gone === "number" && !late ? `removed ${said(now - e.gone)}` : "removed"}`;
+  return out;
+}
+
 // The hint line for item IT of layout L (picture PIC, NOW on its clock):
 // { text, click } (what a click does).
 export function hintFor(it, pic, now) {

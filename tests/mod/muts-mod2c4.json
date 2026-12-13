@@ -262,5 +262,53 @@
 "tree.js",
 "  return [f === \"/\" ? \"/\" : f.replace(/\\/$/, \"\"), key.slice(i + 1)];",
 "  return [f.replace(/\\/$/, \"\"), key.slice(i + 1)];"
+],
+[
+"MOD2C4-44 (item 5) a folder's row says its place alone again (c282a6f's words)",
+"main.js",
+"const fw = r.kind === \"dir\" && e && (Number.isFinite(e.last)",
+"const fw = r.kind === \"dir\" && e && false && (Number.isFinite(e.last)"
+],
+[
+"MOD2C4-45 (item 5) a folder's read said as a file's (\"read\": a listing and a details read alike)",
+"words.js",
+"const FOLDER_DID = { read: \"listed or its details read\",",
+"const FOLDER_DID = { read: \"read\","
+],
+[
+"MOD2C4-46 (item 5) the oldest toucher named first, not the row's",
+"words.js",
+"const first = by1.get(by) ?? list[0]",
+"const first = list[list.length - 1]"
+],
+[
+"MOD2C4-47 (item 5) the other touchers left out",
+"words.js",
+"for (const w of rest.slice(0, 2))",
+"for (const w of rest.slice(0, 0))"
+],
+[
+"MOD2C4-48 (item 5) a sensitive folder's ⚠ words dropped when its touch is said",
+"main.js",
+"${r.sens ? \"  \\u26a0 a sensitive place\" : \"\"}",
+"${\"\"}"
+],
+[
+"MOD2C4-49 (item 5) a removal no toucher's kinds hold not said",
+"words.js",
+"if (e.gone != null && e.gone !== false && !list.some",
+"if (false && e.gone != null && e.gone !== false && !list.some"
+],
+[
+"MOD2C4-50 (item 5) a late touch's words keep their own ago",
+"words.js",
+"const when = w => late || !Number.isFinite",
+"const when = w => !Number.isFinite"
+],
+[
+"MOD2C4-51 (item 4) a lens drops a folder's own entry (lens.js see)",
+"lens.js",
+"function see(e, kinds) {\n",
+"function see(e, kinds) {\n  if (e.folder && !e.folded) return null;\n"
 ]
 ]
