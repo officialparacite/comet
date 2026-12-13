@@ -336,20 +336,26 @@ if (on(9)) {
   w.core.push(picture(1, T1, [proc(RGI, "rg", { started: T1 - 1000, at: "tests/y.rs" }), proc(K, "kiro", { agent: "kiro", started: T1 - 900_000, at: "src/w.rs" })],
     [entry("src/w.rs", [[K, "write", 1, T1 - 40]]), entry("src/x.rs", [[RGI, "read", 1, T1 - 30]]), entry("tests/y.rs", [[RGI, "read", 1, T1 - 20]])]));
   await w.frame(250); await w.frame(); await w.frame();
+  // (A second later the engine adds nvim's older write of tests/y.rs (its last touch still rg's read): tests remembers
+  // written too.)
+  const T1b = H().clock + 50;
+  w.core.push(picture(2, T1b, [proc(RGI, "rg", { started: T1 - 1000, at: "tests/y.rs" }), proc(K, "kiro", { agent: "kiro", started: T1 - 900_000, at: "src/w.rs" }), proc(N, "nvim", { terminal: "w1:p2", started: T1 - 5000 })],
+    [entry("src/w.rs", [[K, "write", 1, T1 - 40]]), entry("src/x.rs", [[RGI, "read", 1, T1 - 30]]), entry("tests/y.rs", [[N, "write", 1, T1 - 25], [RGI, "read", 1, T1 - 20]])]));
+  for (let i = 0; i < 20 && m.pic?.seq !== 2; i++) await w.frame(20);
   await w.frame(15_000);
   const T2 = H().clock + 50;
-  w.core.push(picture(2, T2, [proc(RGI, "rg", { started: T1 - 1000, running: false, ended: T1, at: "tests/y.rs" }), proc(K, "kiro", { agent: "kiro", started: T2 - 900_000, at: "mods/m.js" })],
-    [entry("src/w.rs", [[K, "write", 1, T1 - 40]]), entry("src/x.rs", [[RGI, "read", 1, T1 - 30]]), entry("tests/y.rs", [[RGI, "read", 1, T1 - 20]]), entry("mods/m.js", [[K, "write", 1, T2 - 10]])]));
-  for (let i = 0; i < 20 && m.pic?.seq !== 2; i++) await w.frame(20);
+  w.core.push(picture(3, T2, [proc(RGI, "rg", { started: T1 - 1000, running: false, ended: T1, at: "tests/y.rs" }), proc(K, "kiro", { agent: "kiro", started: T2 - 900_000, at: "mods/m.js" })],
+    [entry("src/w.rs", [[K, "write", 1, T1 - 40]]), entry("src/x.rs", [[RGI, "read", 1, T1 - 30]]), entry("tests/y.rs", [[N, "write", 1, T1 - 25], [RGI, "read", 1, T1 - 20]]), entry("mods/m.js", [[K, "write", 1, T2 - 10]])]));
+  for (let i = 0; i < 20 && m.pic?.seq !== 3; i++) await w.frame(20);
   await w.frame(250);
   const grays = () => (m.L.rows ?? []).filter(r => r.gray).map(r => r.name.replace(/\/$/, "")).sort();
   assert(grays().includes("src") && grays().includes("tests"), `(none on: src and tests gray: ${grays()})`);
   await w.click("top-kind:write");
-  assert(grays().includes("src") && !grays().includes("tests"), `"Only written": src gray (kiro wrote src/w.rs), tests not (dd5413b: neither) (${grays()})`);
+  assert(grays().includes("src") && grays().includes("tests"), `"Only written": src gray (kiro wrote src/w.rs) and tests (nvim's older write) (dd5413b: neither) (${grays()})`);
   await w.click("top-kind:write"); await w.click("top-kind:read");
   assert(grays().includes("src") && grays().includes("tests"), `"Only read": both (rg read in each) (${grays()})`);
   noErrors(w);
-  pass("9: a remembered first-level row keeps every kind shown below it, not only its newest entry's: a write followed by a newer read keeps src gray under Only written, as the video's written state");
+  pass("9: a remembered first-level row keeps every kind shown below it, not only its newest entry's: a write followed by a newer read keeps src gray under Only written, as the video's written state; a write the engine adds at an older time too");
 }
 
 // ---- 10. LiveCounts: no object a heap item, an unchanged kind's end not pushed again (finding 8) -----------------------

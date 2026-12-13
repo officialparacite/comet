@@ -368,6 +368,9 @@ export function treeLayout(pic, o = {}) {
       if (!show || !x.on) { off(x, p); set(x, t, w, sens, dir); if (show) add(x); return; }
       if (w === x.w && sens === x.sens && dir === x.dir && Boolean(was.did || was.gone) === Boolean(e.did || e.gone) && t >= x.t) {
         if (t > x.t || was.did !== e.did || was.gone !== e.gone) touch(x, t);
+        // ((SHOW-M7) Its entry new with nothing else moved (a who row added at an older time): the kinds kept below its
+        // folders (kmOf) looked at again.)
+        else if (was !== e) for (let c = x.n; c && !c.kmd; c = c.up0) c.kmd = true;
         return;
       }
       drop(x, t >= x.t && (Boolean(e.did || e.gone) || !(was.did || was.gone)));
@@ -832,10 +835,13 @@ export function treeLayout(pic, o = {}) {
   const kmOf = n => {
     if (!n) return 0;
     if (n.kmg === gen) return n.km;
+    // ((With the index, quick: kept while nothing below the node changed (its version v, and no entry below it new with
+    // nothing else moved: kmd); else once a layout.)
+    if (ix !== null && n.kmv === n.v && n.kmv !== undefined && !n.kmd) { n.kmg = gen; return n.km; }
     let km = 0;
     for (const it of n.items) if (it.live !== false) km |= kindMask(it.e);
     for (const k of n.kids) if (k.live) km |= kmOf(k);
-    n.kmg = gen; n.km = km;
+    n.kmg = gen; n.km = km; n.kmv = ix !== null ? n.v : undefined; n.kmd = false;
     return km;
   };
   for (const r of out) {

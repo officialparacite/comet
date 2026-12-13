@@ -274,5 +274,17 @@
   "tabs.js",
   "    if (e !== null) x.e = e;",
   "    if (false) x.e = e;"
+ ],
+ [
+  "SM7-46 the remembered kinds kept by version though an entry below came new (kmd ignored)",
+  "tree.js",
+  "if (ix !== null && n.kmv === n.v && n.kmv !== undefined && !n.kmd) { n.kmg = gen; return n.km; }",
+  "if (ix !== null && n.kmv === n.v && n.kmv !== undefined) { n.kmg = gen; return n.km; }"
+ ],
+ [
+  "SM7-47 an entry new with nothing else moved marks nothing",
+  "tree.js",
+  "        else if (was !== e) for (let c = x.n; c && !c.kmd; c = c.up0) c.kmd = true;\n",
+  "\n"
  ]
 ]

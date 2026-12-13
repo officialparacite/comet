@@ -31,7 +31,10 @@ for (const busy of (process.env.BUSY ? [process.env.BUSY === "1"] : [false, true
   const H = globalThis.__cometHost;
   let work = 0, stageMost = 0, lay = 0; const takes = [], lays = [];
   for (const f of ["stageBegin", "stageRun", "stageCommit"]) { const g = m[f].bind(m); m[f] = (...a) => { const t = clock(); try { return g(...a); } finally { const d = clock() - t; work += d; if (d > stageMost) stageMost = d; } }; }
-  let lays0 = 0;
+  let lays0 = 0, copies = 0, copied = 0;
+  // ((SHOW-M7) stage.js beforeOf's copies: a staged tree stage (a picture's or a relayout's) copies every row of the drawn
+  // layout once.)
+  { const g = m.stageRun.bind(m); m.stageRun = (St, name, cx) => { if (name === "tree" && St?.copy) { copies++; copied += m.L?.rows?.length ?? 0; } return g(St, name, cx); }; }
   { const g = m.treeLay.bind(m); m.treeLay = (...a) => { const t = clock(); try { return g(...a); } finally { lay += clock() - t; lays0++; } }; }
   let top = { rows: 0, i: 0 }, heapAtMost = null, steadyLays = null; const first = [], next = [], steady = [];
   for (let i = 1; i < pics.length; i++) {
@@ -44,8 +47,8 @@ for (const busy of (process.env.BUSY ? [process.env.BUSY === "1"] : [false, true
     takes.push([work, rows0]); lays.push([lay, rows0]);
     // ((SHOW-M6) And what the steady frames' 40 ms gaps hold: the tree's layouts (row deaths' relayouts: how many, their ms),
     // the stages' work, every frame's render.)
-    if (i === AT) { const l0 = lays0, lay0 = lay, w0 = work; for (let f = 0; f < STEADY; f++) { await S.advance(40); await S.settle(); const t = clock(); w.draw(); steady.push(clock() - t); }
-      steadyLays = { n: lays0 - l0, ms: lay - lay0, work: work - w0 }; }
+    if (i === AT) { const l0 = lays0, lay0 = lay, w0 = work, c0 = copies, d0 = copied; for (let f = 0; f < STEADY; f++) { await S.advance(40); await S.settle(); const t = clock(); w.draw(); steady.push(clock() - t); }
+      steadyLays = { n: lays0 - l0, ms: lay - lay0, work: work - w0, copies: copies - c0, copied: copied - d0 }; }
     w.core.pictures.splice(0, Math.max(0, w.core.pictures.length - 2));
     for (const X of w.core.series?.values?.() ?? []) while (X.S.order.length > 3) X.S.built.delete(X.S.order.shift());
     for (const k of ["calls", "unfolds", "changesGiven", "notSmaller", "headSeqs", "timeCounted"]) if (Array.isArray(w.core[k])) w.core[k].length = 0;
@@ -59,8 +62,9 @@ for (const busy of (process.env.BUSY ? [process.env.BUSY === "1"] : [false, true
   const big = a => a.filter(t => t[1] >= top.rows * 0.8).map(t => t[0]);
   const F = big(first), N = big(next), T = big(takes), Y = big(lays);
   console.log(`busyOpen ${busy}${CPU ? " (CPU time)" : ""}: most rows ${top.rows} (picture ${top.i}, ${pics[top.i].files.length + pics[top.i].outside.length} entries); heap after a collection there +${heapAtMost?.toFixed(1)} MB over the start; changes ${m.changesN?.changes ?? 0} misfits ${m.changesN?.misfit ?? 0}; safety step ${m.safe?.step ?? 0}`);
+  console.log(`  beforeOf's copies over the run: ${copies} staged tree stages, ${copied} rows copied`);
   console.log(`  over the ${F.length} pictures with >= 80% of those rows (medians, max): the first frame after a picture ${f1(med(F))} (${f1(most(F))}) ms; the next two ${f1(med(N))} (${f1(most(N))}); the tree's layout ${f1(med(Y))} (${f1(most(Y))}); a take, stages summed ${f1(med(T))} (${f1(most(T))}); the longest one stage ${f1(stageMost)}`);
-  if (steady.length) console.log(`  ${steady.length} steady frames after picture ${AT}: median ${steady.length ? med(steady).toFixed(2) : "-"} ms, max ${f1(most(steady))}${steadyLays ? `; meanwhile over the ${steady.length * 40} ms: ${steadyLays.n} tree layouts (${f1(steadyLays.ms)} ms), the stages ${f1(steadyLays.work)} ms, the frames ${f1(steady.reduce((a, x) => a + x, 0))} ms` : ""}`);
+  if (steady.length) console.log(`  ${steady.length} steady frames after picture ${AT}: median ${steady.length ? med(steady).toFixed(2) : "-"} ms, max ${f1(most(steady))}${steadyLays ? `; meanwhile over the ${steady.length * 40} ms: ${steadyLays.n} tree layouts (${f1(steadyLays.ms)} ms), the stages ${f1(steadyLays.work)} ms, the frames ${f1(steady.reduce((a, x) => a + x, 0))} ms; staged copies of the rows ${steadyLays.copies} (${steadyLays.copied} rows)` : ""}`);
   if (w.h.errors.length) console.log("errors:", String(w.h.errors[0]).slice(0, 300));
   await S.closeCopy(w.root);
 }
