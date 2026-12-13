@@ -1257,6 +1257,21 @@ impl Engine {
     }
 
     fn rename(&mut self, p: Pidx, from: &str, to: &str, existed: bool, node: Node, t: i64) {
+        if node == Node::Other {
+            // A named pipe or a socket renamed (`mv` of a FIFO): a device's
+            // touch of both names (part ENG-2C5, the review of ENG-2C4, its
+            // issue 8: it was a file's, whatever Show › Devices said).
+            let fam = self.family_space(p);
+            let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
+            let ctx = ctx!(self);
+            for w in &mut self.watched {
+                let Some(family) = takes(w, fam, tracked) else { continue };
+                if family || w.inside(from).is_some() || w.inside(to).is_some() {
+                    w.device_moved(&ctx, &self.procs, p, family, from, to, t);
+                }
+            }
+            return;
+        }
         let folder = node == Node::Folder
             || self.watched.iter().any(|w| w.inside(from).and_then(|f| w.listing.find(f)).is_some_and(|n| w.listing.nodes[n].folder))
             || (node == Node::Unknown && self.unknown_is_folder(from));

@@ -5260,3 +5260,29 @@ fn eng2c5_a_folder_moved_onto_a_just_removed_name_keeps_the_removals_touches() {
     // Past its 10 s the crossed-out file goes, as any.
     assert!(file_opt(&s.pic(11_000), "dist/old.js").is_none());
 }
+
+#[test]
+fn eng2c5_a_device_renamed_is_a_devices_touch_of_both_names() {
+    // (The review of ENG-2C4, its issue 8) A named pipe or a socket renamed
+    // (`mv` of a FIFO) went to rename_file as a file: entries whatever Show ›
+    // Devices said, and no count in `held.devices`. It's a device's touch of
+    // both names now: off, one count; on, its old name crossed out with the
+    // mover's mark and its new name new, both flagged `device`.
+    let run = |on: bool| {
+        let mut settings = Settings::defaults(Platform::Mac);
+        settings.show.devices = on;
+        let mut s = listed_with(settings, &["src/a.rs"]);
+        let mv = family(&mut s, "mv");
+        s.at(10, mv.clone(), What::Rename { from: "/Users/o/fifo.tmp".into(), to: "/Users/o/fifo".into(), existed: false, node: Node::Other });
+        s.open(11, &mv, "/w/p/src/a.rs", false);
+        s.pic(100)
+    };
+    let off = run(false);
+    assert_eq!(off["held"]["devices"], 1, "{}", off["held"]);
+    assert!(outside_box(&off, "~/fifo").is_none() && outside_box(&off, "~/fifo.tmp").is_none(), "{}", off["outside"]);
+    let on = run(true);
+    let id = circle(&on, "mv")["id"].clone();
+    let (old, new) = (outside_box(&on, "~/fifo.tmp").unwrap_or_else(|| panic!("{}", on["outside"])), outside_box(&on, "~/fifo").unwrap());
+    assert_eq!((old["device"].as_bool(), old["gone"].as_i64(), &who_of(old, &id)), (Some(true), Some(10), &serde_json::json!([id, "write", 0, 10, {"gone": 10}])), "{old}");
+    assert_eq!((new["device"].as_bool(), new["did"].as_str(), new.get("gone")), (Some(true), Some("new"), None), "{new}");
+}

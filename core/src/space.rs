@@ -3282,6 +3282,25 @@ impl Watched {
         }
     }
 
+    /// A device (a named pipe, a socket) renamed by `p` from `from` to `to`
+    /// (absolute): one event, counted in `held.devices` while Settings ›
+    /// Show › Devices is off; on, a device's touch of both names, its old
+    /// name crossed out with the mover's mark, its new name new (part
+    /// ENG-2C5, the review of ENG-2C4, its issue 8).
+    #[allow(clippy::too_many_arguments)]
+    pub fn device_moved(&mut self, ctx: &Ctx, procs: &Procs, p: Pidx, family: bool, from: &str, to: &str, at: i64) {
+        if self.whole && !family {
+            return;
+        }
+        if !self.show.devices {
+            self.held_devices += 1;
+            return;
+        }
+        self.touch_as(ctx, procs, p, family, from, Act::MovedFrom, Thing::Device, at);
+        self.cross_out_path(from, at);
+        self.touch_as(ctx, procs, p, family, to, Act::NewName, Thing::Device, at);
+    }
+
     /// The outside box of folder `path`, crossed out at `at`.
     fn cross_out_folder_box(&mut self, path: &str, at: i64) {
         if let Some(&o) = self.out_by_path.get(path) {
