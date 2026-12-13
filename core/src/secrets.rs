@@ -87,11 +87,19 @@ fn sub_flags(prog: &str, argv: &[String]) -> &'static [&'static str] {
             Some("set-key-partition-list" | "set-generic-password-partition-list" | "set-internet-password-partition-list") => &["-k"],
             _ => &[],
         },
-        "poetry" if has("publish") => &["-p"],
+        // (Its subcommand: `poetry run publish -p 8080` is no publish, the
+        // fifth review's finding 4.)
+        "poetry" if argv.iter().skip(1).find(|a| !a.starts_with('-')).is_some_and(|a| a == "publish") => &["-p"],
         "az" if has("login") => &["-p"],
         _ => &[],
     }
 }
+
+/// vault's flags that take a value, written `-flag value` too (Go's flags):
+/// after `login`, the word after one is its value, not a token (the fifth
+/// review's finding 4: a server's URL and an auth method were masked).
+/// `-mfa`'s (a passcode) stays masked.
+const VAULT_FLAGS: [&str; 16] = ["address", "agent-address", "method", "path", "namespace", "ns", "format", "field", "ca-cert", "ca-path", "client-cert", "client-key", "tls-server-name", "wrap-ttl", "header", "policy-override"];
 
 /// curl's short switches, which take no value: in a cluster (`-ksSL`) they
 /// come before the one that does, whose value is the rest of the word or
@@ -471,6 +479,8 @@ fn rules(argv: &[String]) -> Vec<String> {
         // mysql's -pVALUE (and sshpass's -pVALUE and -p VALUE, 7-Zip's).
         if attached_p && w.starts_with("-p") && !w.starts_with("--") {
             match w.len() > 2 {
+                // RAR's `-p-`: never ask for a password (the fifth review's finding 4).
+                true if w == "-p-" && matches!(prog.as_str(), "unrar" | "rar") => out.push(w.clone()),
                 true => out.push(format!("-p{MASK}")),
                 false => {
                     out.push(w.clone());
@@ -488,18 +498,31 @@ fn rules(argv: &[String]) -> Vec<String> {
         // `-storepasswd` is a command).
         if let Some(f) = own_flags.iter().chain(login_flags).chain(sub).find(|f| w == **f || (attaches && f.len() == 2 && w.len() > 2 && w.starts_with(**f) && !w.starts_with("--"))) {
             let openssl = prog == "openssl" && f.starts_with("-pass");
+            // az's `-p`: a password, or a service principal's certificate,
+            // a file that's plainly one kept (the fifth review's finding 4).
+            let az = prog == "az";
             match w == f {
                 true => {
                     out.push(w.clone());
-                    want = Some(if openssl { Want::OpensslPass } else { Want::Always });
+                    want = Some(if openssl {
+                        Want::OpensslPass
+                    } else if az {
+                        Want::Flag(Secret::NamedKey)
+                    } else {
+                        Want::Always
+                    });
                 }
+                false if az && !secret_value(Secret::NamedKey, &w[f.len()..]) => out.push(word_masked(w)),
                 false => out.push(format!("{f}{MASK}")),
             }
             continue;
         }
-        // vault login's token, htpasswd -b's password (its last word).
+        // vault login's token (not a flag's value: `-address URL`),
+        // htpasswd -b's password (its last word).
         if vault_login.is_some_and(|k| i > k) && !w.starts_with('-') && !w.contains('=') {
-            out.push(MASK.to_string());
+            let before = &argv[i - 1];
+            let valued = before.starts_with('-') && !before.contains('=') && VAULT_FLAGS.contains(&before.trim_start_matches('-'));
+            out.push(if valued { word_masked(w) } else { MASK.to_string() });
             continue;
         }
         if htpasswd_b == Some(i) {
@@ -1915,6 +1938,40 @@ mod tests {
         for bad in ["'", "\"", "$(", "`", "${", "$'", "$((", "a \"b $(c\" d", "<(x"] {
             assert!(crate::shell::commands(bad).is_none(), "{bad:?}");
         }
+    }
+
+    /// Part ENG-HIST7, the fifth review's findings 4, 5 and 6: what stays
+    /// beside the fourth review's rules (each masked at 1ebd08e: a URL, an
+    /// auth method, a certificate's path, a switch, a port, a playbook).
+    #[test]
+    fn the_fifth_reviews_near_misses_stay() {
+        for line in [
+            // vault's flags' values; az's certificate; RAR's `-p-`; poetry's
+            // other subcommands.
+            &["vault", "login", "-address", "https://vault.x.io:8200", "-method=oidc"][..],
+            &["vault", "login", "-method", "userpass", "username=me"],
+            &["vault", "login", "--namespace", "team", "-path", "oidc-prod", "-format", "json", "role=dev"],
+            &["az", "login", "--service-principal", "-u", "appid", "-p", "/Users/me/cert.pem", "--tenant", "t"],
+            &["az", "login", "--service-principal", "-u", "appid", "-p", "sp.pem"],
+            &["unrar", "x", "-p-", "a.rar"],
+            &["rar", "a", "-p-", "a.rar", "dir"],
+            &["poetry", "run", "publish", "-p", "8080"],
+            &["poetry", "-v", "run", "python", "publish.py", "-p", "8080"],
+        ] {
+            assert_eq!(m(line), line, "{line:?}");
+        }
+    }
+
+    /// Part ENG-HIST7, the fifth review's findings 4, 5 and 6: what is still
+    /// masked beside each near miss.
+    #[test]
+    fn the_fifth_reviews_shapes_are_masked() {
+        assert_eq!(m(&["vault", "login", "-address", "https://v:8200", "hvs.CAESIJ"]), ["vault", "login", "-address", "https://v:8200", "***"]);
+        assert_eq!(m(&["vault", "login", "-mfa", "totp:123456", "-method", "userpass", "username=me", "password=s3cret"]), ["vault", "login", "-mfa", "***", "-method", "userpass", "username=me", "password=***"]);
+        assert_eq!(m(&["az", "login", "--service-principal", "-u", "id", "-p", "s3cret", "--tenant", "t"]), ["az", "login", "--service-principal", "-u", "id", "-p", "***", "--tenant", "t"]);
+        assert_eq!(m(&["az", "acr", "login", "-n", "reg", "-u", "me", "-ps3cret"]), ["az", "acr", "login", "-n", "reg", "-u", "me", "-p***"]);
+        assert_eq!(m(&["unrar", "x", "-ps3cret", "a.rar"]), ["unrar", "x", "-p***", "a.rar"]);
+        assert_eq!(m(&["poetry", "-v", "publish", "-u", "__token__", "-p", "pypi-AgEIcHlw"]), ["poetry", "-v", "publish", "-u", "__token__", "-p", "***"]);
     }
 
     /// Part ENG-HIST6, the fourth review's findings 1 and 2 (and its question
