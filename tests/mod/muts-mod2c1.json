@@ -1,0 +1,7 @@
+[
+ ["MOD2C1-0 (comment only) the pocket memo's words", "list.js", "    // ((MOD-2C1, REV-CRASH5 Low 3) No list open: the memo let go.", "    // ((MOD-2C1, REV-CRASH5 Low 3) No list open: its memo let go."],
+ ["MOD2C1-1 (Low 3) the pocket's list memo kept after the pocket closes (57b3d06: until the next opening)", "list.js", "    if (key == null || L?.mode !== \"tree\") { this.pocketMemo = null; return NO_ENTRIES; }", "    if (key == null || L?.mode !== \"tree\") return NO_ENTRIES;"],
+ ["MOD2C1-2 (Low 3) a spread the pointer left keeps its places' memo (57b3d06: until the next spread)", "main.js", "      this.spreadMemo = null;\n      this.spread = null;\n      if (p.on) this.canvas.redraw({ light: true }, cx);", "      this.spread = null;\n      if (p.on) this.canvas.redraw({ light: true }, cx);"],
+ ["MOD2C1-3 (Low 3) another row's hover keeps the spread before's memo", "main.js", "    // ((MOD-2C1) Another row's hover ends the spread before it too.)\n    this.spreadMemo = null;\n", "    // ((MOD-2C1) Another row's hover ends the spread before it too.)\n"],
+ ["MOD2C1-4 (Low 3) the tree's box memo holds the layouts it was worked out for (57b3d06's treeBoxOf: its last)", "main.js", "const M = this.treeBoxes ??= new WeakMap(), had = M.get(L);", "const M = this.treeBoxes ??= new Map(), had = M.get(L);"]
+]

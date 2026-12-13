@@ -230,7 +230,9 @@ export class List {
    * when no busy row is open, or the row open is no longer a busy fold: its list closes then).) */
   pocketList() {
     const L = this.m.L, key = this.busyOpen, pic = this.m.pic;
-    if (key == null || L?.mode !== "tree") return NO_ENTRIES;
+    // ((MOD-2C1, REV-CRASH5 Low 3) No list open: the memo let go. It kept the layout and picture of the pocket's last
+    // opening, as hidL did: after a cut's fresh node tree, a second tree until the next opening.)
+    if (key == null || L?.mode !== "tree") { this.pocketMemo = null; return NO_ENTRIES; }
     const c = this.pocketMemo;
     if (c && c.L === L && c.key === key && c.pic === pic) return c.list;
     const r = L.row?.get?.(key) ?? null, list = r?.busy ? busyEntries(r, L, pic) : NO_ENTRIES;

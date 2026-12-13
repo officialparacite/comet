@@ -93,6 +93,9 @@ LIST_SUITES["muts-show8.json"] = "show8.mjs"
 # ((MERGE-2M) Round 2c's mod merge where its branches meet: a background space's held keys through its SpaceIndex, the
 # Book's apply in slices from the loop, a restart mid-apply: tests/mod/merge-2c.mjs.)
 LIST_SUITES["muts-merge-2c.json"] = "merge-2c.mjs"
+# ((MOD-2C1) REV-CRASH5's Lows 3-6 on the merged mod: memos that kept a layout after a cut (soak 16 parts p-r), a whole
+# picture's sweep of a series table (soak 19), the run named again after a blank (soak 18 e-f). Run with SOAK_ONLY=16,18,19.)
+LIST_SUITES["muts-mod2c1.json"] = "soak.mjs"
 # ((S2A) The loop's pace, a picture's stages, the safety limit's clock, a scroll as a gesture: tests/mod/s2a.mjs.)
 LIST_SUITES["muts-s2a.json"] = "s2a.mjs"
 # ((SPEED-2b) History from what changed, the chips counting live files, the tree's and the files rows' work cut: s2b.mjs.)

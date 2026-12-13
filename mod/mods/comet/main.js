@@ -3057,12 +3057,17 @@ export class Monitor {
     const p = this.spread;
     if (pid === undefined) {
       if (p?.el !== el) return;
+      // ((MOD-2C1, REV-CRASH5 Low 3) The spread ended: its places' memo let go. It kept the layout and picture they were
+      // worked out for, as list.js hidL did: after a cut's fresh node tree, a second tree until the next spread.)
+      this.spreadMemo = null;
       this.spread = null;
       if (p.on) this.canvas.redraw({ light: true }, cx);
       this.canvas.spreadBack(cx);
       return;
     }
     if (p?.on) this.canvas.redraw({ light: true }, cx);
+    // ((MOD-2C1) Another row's hover ends the spread before it too.)
+    this.spreadMemo = null;
     if (!pid) { this.spread = null; return; }
     const token = {};
     this.spread = { el, pid, on: false, token };
@@ -4859,16 +4864,19 @@ export class Monitor {
     return { x: v.x + Math.max(0, (this.viewWH().w - r.w)) / v.z, y: v.y };
   }
   // The tree's box in the map's px ({x0, y0, x1, y1}: its rows, the prism, the second pillar), worked out once a layout;
-  // null outside tree mode or with nothing in it.
+  // null outside tree mode or with nothing in it. ((MOD-2C1, REV-CRASH5 Low 3) Kept by the layout as a weak key: only
+  // an Inspector on the grid with no place kept asks it, so with both pinned or placed nothing asked again, and the layout
+  // of its last call (a second node tree after a cut's fresh one) stayed for good.)
   treeBox() {
     const L = this.L;
     if (!this.treeOn() || L?.mode !== "tree") return null;
-    if (this.treeBoxOf === L) return this.treeBoxIs;
+    const M = this.treeBoxes ??= new WeakMap(), had = M.get(L);
+    if (had !== undefined) return had;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const b of [L.prism, L.pillar, ...(L.rows ?? [])]) if (b && [b.x, b.y, b.w, b.h].every(Number.isFinite)) { x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h); }
-    this.treeBoxOf = L;
-    this.treeBoxIs = Number.isFinite(x0) ? { x0, y0, x1, y1 } : null;
-    return this.treeBoxIs;
+    const box = Number.isFinite(x0) ? { x0, y0, x1, y1 } : null;
+    M.set(L, box);
+    return box;
   }
   // The chip pointing to it while it's off screen (null: in view, pinned, or not in tree mode), as the Inspector's.
   filesChipNow() { if (!this.treeOn() || this.filesPinned()) return null; const cv = this.canvas, v = this.viewWH(); return chipOf(this.filesAt(), cv.w > 0 ? cv.w : v.w, cv.h > 0 ? cv.h : v.h); }

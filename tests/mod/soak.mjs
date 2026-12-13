@@ -1675,6 +1675,98 @@ if (on(16)) {
     assert(left.length === 0, `a cut leaves nothing of the layout drawn before it: its node tree let go once the pictures after it are drawn (kept: ${left.join(", ") || "none"}; 4bdd6c4: both, by list.hidL)`);
     noErrors(w);
   }
+  // ((MOD-2C1, REV-CRASH5 Low 3) Part o's cut with USE(m, w) done, and ended, on the layout drawn before it: which of that
+  // layout's node tree's parts are still alive once the pictures after the cut are drawn by a tree made afresh.)
+  // (O.names: the pictures' paths (part o's NAMES); O.who: the process every touch is by (the first's, else).)
+  const cutLeaves = async (use, o = {}) => {
+    const T = C0 + 1000, names = o.names ?? NAMES;
+    const pic = (seq, at, list) => { const p = picN(seq, at, list); if (o.who) for (const e of p.files) e.who = [[o.who, "read", 1, e.last]]; return p; };
+    const w = await world({ pics: [pic(5000, T, names)], history: 0, size: [2400, 1300] });
+    await w.frame(5); await w.frame(60); await w.frame(60);
+    const m = w.monitor();
+    const touch = (seq, at, hit) => pic(seq, at, names.map((n, i) => [n, hit(i) ? at : T]));
+    for (let k = 1; k <= 5; k++) { w.core.push(touch(5000 + k, T + k * 500, i => i % 50 === k)); for (let i = 0; i < 10; i++) { await S.settle(); await S.advance(50); } }
+    await w.frame(100);
+    assert(Number(m.pic?.seq) === 5005 && m.L?.mode === "tree" && m.L.nodes instanceof Map, `(P5 drawn: ${m.pic?.seq}, ${m.L?.mode})`);
+    // (Marked in a call of its own: nothing here holds the tree once it returns.)
+    const WR = {};
+    (() => { const N0 = m.L.nodes; N0.__crash5old = true; WR.node = new WeakRef(N0.get([...N0.keys()].find(a => a.endsWith(".rs")))); WR.top = new WeakRef(N0.get("/")); })();
+    await use(m, w);
+    assert(m.L?.nodes?.__crash5old === true && Number(m.pic?.seq) === 5005, `(the layout used still the one drawn: ${m.pic?.seq})`);
+    const hit0 = spin.hit;
+    const ct = m.changesTake.bind(m);
+    m.changesTake = (a, key, way) => { const set = a?.files?.set; if (a?.kind === "changes" && Number(a.seq) === 5006 && Array.isArray(set) && set.length) set[set.length - 1] = trapped(set[set.length - 1]); return ct(a, key, way); };
+    const sr = m.stageRun.bind(m);
+    let cutAt = null;
+    m.stageRun = (St, name, cx) => {
+      if (cutAt !== null || name !== "tree" || St.relay || Number(St.pic?.seq) !== 5006) return sr(St, name, cx);
+      cutAt = Date.now();
+      cutIn(() => sr(St, name, cx));
+      throw CUT;
+    };
+    const ps = m.picStaged.bind(m);
+    m.picStaged = (job, cx) => ps(job, cx).catch(e => (e === CUT ? never() : Promise.reject(e)));
+    m.workWas = 1000;
+    w.core.push(touch(5006, T + 3500, i => i % 3 === 0));
+    for (let i = 0; i < 100 && cutAt === null; i++) { await S.settle(); await S.advance(20); }
+    assert(cutAt !== null && spin.hit > hit0, `(5006's tree stage cut off: ${cutAt !== null}, the trap hit ${spin.hit - hit0})`);
+    for (let t = 0; t < 4000; t += 100) await w.frame(100);
+    let seq = 5007;
+    for (let t = 0; t < 10000; t += 500) { w.core.push(touch(seq, T + 4000 + t, i => i % 97 === seq % 97)); seq++; await w.frame(500); }
+    await w.frame(200);
+    assert(Number(m.pic?.seq) === seq - 1 && (m.cuts ?? 0) >= 1 && m.L?.mode === "tree" && m.L.nodes.__crash5old !== true, `(the cut seen (${m.cuts}), the pictures on drawn (${m.pic?.seq} of ${seq - 1}) by a node tree made afresh: ${m.L?.nodes?.__crash5old !== true})`);
+    for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r));
+    gc(); gc();
+    noErrors(w);
+    return ["node", "top"].filter(k => WR[k].deref() !== undefined);
+  };
+  if (part("p")) {
+    // (p) (MOD-2C1, REV-CRASH5 Low 3) A busy row's pocket opened and closed on the layout drawn before a cut: its list's
+    // memo goes with it, so the cut's fresh node tree is the only one (57b3d06: the layout of the pocket's last opening
+    // kept, its node tree with it, until the next opening).
+    const left = await cutLeaves(async (m, w) => {
+      const r = (m.L.rows ?? []).find(x => x.busy);
+      assert(r, `(a busy row to open: ${(m.L.rows ?? []).length} rows, none busy: ${JSON.stringify((m.L.rows ?? []).map(x => [x.key, x.kind, x.live, x.folded, Boolean(x.busy), x.members?.length]))})`);
+      await call(w, cx => m.list.busyHover(r, false, cx));
+      await w.frame(100);
+      const n = m.list.pocketList().length;
+      assert(m.list.busyOpen === r.key && n > 0, `(its pocket open: ${m.list.busyOpen}, ${n} entries)`);
+      await call(w, cx => m.list.busyHover(null, false, cx));
+      await w.frame(100);
+      assert(m.list.busyOpen === null, `(its pocket closed: ${m.list.busyOpen})`);
+    }, { names: [...NAMES, ...Array.from({ length: 60 }, (_, i) => `src/busy/b${i}.rs`)] });
+    assert(left.length === 0, `a pocket opened and closed before a cut keeps nothing of the layout it opened on: its node tree let go once the pictures after the cut are drawn (kept: ${left.join(", ") || "none"}; 57b3d06: both, by list.pocketMemo)`);
+  }
+  if (part("q")) {
+    // (q) (MOD-2C1, REV-CRASH5 Low 3) A comet row's places spread out on the layout drawn before a cut, the spread ended by
+    // the pointer leaving the row, then by another row's hover (one with no comet): the places' memo goes with it (57b3d06:
+    // kept, the layout and picture with it, until the next spread).
+    const DW = mod.main.SPREAD_DWELL_MS ?? 250, who = lastPic().procs.find(p => p.name === "kiro")?.id;
+    for (const how of ["left", "another row"]) {
+      const left = await cutLeaves(async (m, w) => {
+        const pid = String(who), el = `insp-proc:${pid}`;
+        assert((m.D?.procs ?? []).some(p => p.id === pid), `(the Inspector lists the process: ${pid})`);
+        await call(w, cx => m.spreadHover(pid, el, cx));
+        await w.frame(DW + 100);
+        assert(m.spread?.on === true, `(the row's places spread out: ${JSON.stringify(m.spread ? { on: m.spread.on, pid: m.spread.pid } : null)})`);
+        if (how === "left") await call(w, cx => m.spreadHover(undefined, el, cx));
+        else await call(w, cx => m.spreadHover(null, "insp-proc:", cx));
+        for (let i = 0; i < 20; i++) await w.frame(50);
+        assert(!m.spread, `(the spread ended: ${how})`);
+      }, { who });
+      assert(left.length === 0, `a comet row's spread ended (${how}) before a cut keeps nothing of the layout it spread on: its node tree let go once the pictures after the cut are drawn (kept: ${left.join(", ") || "none"}; 57b3d06: both, by spreadMemo)`);
+    }
+  }
+  if (part("r")) {
+    // (r) (MOD-2C1, REV-CRASH5 Low 3) The tree's box worked out on the layout drawn before a cut (an Inspector on the grid
+    // with no place kept), then nothing asks it (both Inspectors pinned, tree mode's first places): it keeps nothing of
+    // that layout (57b3d06: treeBoxOf kept it, its node tree with it, until the box was asked again).
+    const left = await cutLeaves(async m => {
+      const ok = (() => { const B = m.treeBox(); return Boolean(B) && Number.isFinite(B.x0) && B.x1 > B.x0; })();
+      assert(ok && m.pinned() && m.filesPinned(), `(the tree's box worked out (${ok}), both Inspectors pinned: ${m.pinned()}, ${m.filesPinned()})`);
+    });
+    assert(left.length === 0, `the tree's box worked out before a cut, then not asked again, keeps nothing of that layout: its node tree let go once the pictures after the cut are drawn (kept: ${left.join(", ") || "none"}; 57b3d06: both, by treeBoxOf)`);
+  }
   if (part("h")) {
     // (h) A chain that died with no mark of its own (a cut in a window no mark covers, or a wait lost): the 10 s let-go
     // (stagingNow) frees the view, and the loop that waited on that chain starts again within a second of it (the CRASH3
