@@ -449,4 +449,29 @@ if (on(12)) {
   pass("12: a status ask or a mark whose job a cut left unfinished holds nothing back for good: past their stale time a pointer move asks again and claims the keyboard, and a mark marks");
 }
 
+// ---- 13. (MOD-2C1, E2E-2C's M1) a who row whose per-kind times alone change reaches the chips' counts -----------------
+if (on(13)) {
+  // (Cargo made a build file at T: its row says new, one touch. The next picture's row says it was read at T too: one
+  // second's touches are one, so its kind, count and newest time stay and only its per-kind times change (its v moves).
+  // 👁 counts it from then, as a fresh count of the picture does (tabs.js liveKindCounts). 8c3b540: the visible set's
+  // change log missed the entry, so the kept counts held it as new only for its whole row life (the PC's 692 for 693).)
+  const TB = await import(modFile("tabs"));
+  const w = await world({ pics: [], history: 300 }), m = w.monitor();
+  await w.frame(100);
+  const T = H().clock + 50, P = "target/debug/.fingerprint/x/dep-build-script", made = [K, "new", 1, T];
+  w.core.push(scene(T, 1, [{ path: P, did: "new", last: T, score: 1, who: [made] }]));
+  for (let i = 0; i < 20 && m.pic?.seq !== 1; i++) await w.frame(50);
+  await w.frame();
+  const r0 = m.counts().read;
+  w.core.push(scene(T, 2, [{ path: P, did: "new", last: T, score: 1, who: [[...made, { read: T, new: T }]] }]));
+  for (let i = 0; i < 40 && m.pic?.seq !== 2; i++) await w.frame(50);
+  await w.frame();
+  const e2 = (m.pic?.files ?? []).find(e => e.path === P);
+  assert(m.pic?.seq === 2 && e2 && e2.who?.[0]?.length === 5, `(picture 2 drawn, its row with each kind's time: ${m.pic?.seq}, ${JSON.stringify(e2?.who)})`);
+  const want = TB.liveKindCounts(m.pic, m.L.now, m.L.rowlife * 1000).read, r1 = m.counts().read;
+  assert(r1 === r0 + 1 && r1 === want, `a who row whose per-kind times alone moved: 👁 counts the file read (${r0} -> ${r1}, a fresh count ${want}; 8c3b540: ${r0}, the entry not in the change log)`);
+  noErrors(w);
+  pass("13: a who row whose per-kind times alone change (its kind, count and newest time the same) reaches the chips' counts: 👁 counts the file read, as a fresh count does");
+}
+
 console.log(`show6: ${passed} passed`);

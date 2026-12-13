@@ -256,5 +256,11 @@
   "nav.js",
   "    if (this.marking && Date.now() - this.marking < MARK_STALE_MS) return;",
   "    if (this.marking) return;"
+ ],
+ [
+  "MOD2C1-31 (E2E-2C's M1) a who row whose per-kind times alone change misses the visible set's change log (👁 one low for its row life)",
+  "treevis.js",
+  "      if (ow !== null && !wr) { const v = ow[q]; if (v !== w && Array.isArray(v) && (v.length > 4 || w.length > 4) && !whoTail(v, w)) wr = true; }\n",
+  ""
  ]
 ]

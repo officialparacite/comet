@@ -319,6 +319,21 @@ export function treeVisible(pic, o = {}) {
     if (feed) healthOf(r, e, last); else r.st = H.boxes.get(p);
     return r;
   };
+  // ((MOD-2C1, E2E-2C's M1) Whether two who rows' fields past their time are the same: the per-kind times object
+  // (changes-protocol.md "Per-kind times in a file's who rows") by its kinds and times, any other field as it is.)
+  const whoTail = (a, b) => {
+    const n = Math.max(a.length, b.length);
+    for (let i = 4; i < n; i++) {
+      const x = a[i], y = b[i];
+      if (x === y) continue;
+      if (x === null || y === null || typeof x !== "object" || typeof y !== "object") return false;
+      let k = 0;
+      for (const p in x) { if (x[p] !== y[p]) return false; k++; }
+      for (const _p in y) k--;
+      if (k !== 0) return false;
+    }
+    return true;
+  };
   const seeAgain = (r, e, again, out) => {
     let moved = false;
     const L = e.last, last = typeof L === "number" && L - L === 0 ? L : typeof e.gone === "number" ? e.gone : null, act = !!(e.did || e.gone), sens = !!e.sensitive;
@@ -334,6 +349,10 @@ export function treeVisible(pic, o = {}) {
       const w = who[q];
       if (w == null || kw[z] !== w[0] || kw[z + 1] !== w[2]) { same = false; break; }
       if (ow !== null && !wr) { const v = ow[q]; if (v[1] !== w[1] || v[3] !== w[3]) wr = true; }
+      // ((MOD-2C1, E2E-2C's M1) And its per-kind times: a row whose kinds' times alone moved (one second's touches are one,
+      // so its kind, count and newest time stay) is a change the chips' counts read (tabs.js LiveCounts: before, the
+      // entry missed the log and 👁 stayed one low for its whole row life).)
+      if (ow !== null && !wr) { const v = ow[q]; if (v !== w && Array.isArray(v) && (v.length > 4 || w.length > 4) && !whoTail(v, w)) wr = true; }
     }
     // (Anything else the log's readers read: what was done, the deletion, folder, fold and count; ((SHOW-M2)) whether it's a
     // library read: the files rows, the tree's rows and the chips' count read it.)
