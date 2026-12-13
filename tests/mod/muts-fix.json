@@ -34,7 +34,7 @@
  ["FIX-33 (6) the search pass's end laid out at once again", "filter.js", "    m.relaySoon(cx, { top: true, map: true, insp: true, hint: true }, V);", "    m.relayout(V); m.refresh({ top: true, map: true, insp: true, hint: true }, cx);"],
  ["FIX-34 (6) the pass's end staged without its set (a second pass)", "filter.js", "    m.relaySoon(cx, { top: true, map: true, insp: true, hint: true }, V);", "    m.relaySoon(cx, { top: true, map: true, insp: true, hint: true });"],
  ["FIX-35 (6) the visible stage ignores a set handed", "main.js", "St.vis = St.given !== undefined ? St.given : this.filters.visible(pic, base, T);", "St.vis = this.filters.visible(pic, base, T);"],
- ["FIX-36 (6) light: laid out at once without the set (a second pass)", "main.js", "(this.layWas ?? 0) < STAGE_WORK_MS) { this.relayout(vis);", "(this.layWas ?? 0) < STAGE_WORK_MS) { this.relayout();"],
+ ["FIX-36 (6) light: laid out at once without the set (a second pass) (re-aimed LAYOUT-2C: its line moved)", "main.js", "{ this.turnWork = Date.now(); this.relayout(vis);", "{ this.turnWork = Date.now(); this.relayout();"],
  ["FIX-37 (6) no task: at once without the set", "main.js", "this.relayWant = null; this.relayout(vis); this.refresh(what, cx); }", "this.relayWant = null; this.relayout(); this.refresh(what, cx); }"],
  ["FIX-38 (6) the set not handed to the staged relayout", "main.js", "    if (R.vis !== undefined) St.given = R.vis;\n", ""],
  ["FIX-39 (6) a staged relayout begun again by a timer's drops the set", "main.js", "if (this.relayWant.vis !== undefined) St.given = this.relayWant.vis; ", "St.given = this.relayWant.vis; "],

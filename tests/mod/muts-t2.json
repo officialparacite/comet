@@ -48,10 +48,10 @@
   "const meter = live ? Math.min(1, 1 - left / life) : 0,"
  ],
  [
-  "T2-8 a space's row dies",
+  "T2-8 a space's row dies (re-aimed LAYOUT-2C: its line moved)",
   "tree.js",
-  "ends: live && !always ? now + left : Infinity };",
-  "ends: live ? now + left : Infinity };"
+  "LT.ends = live && !always ? now + left : Infinity;",
+  "LT.ends = live ? now + left : Infinity;"
  ],
  [
   "T2-9 endsOf ignores the row's own end",
@@ -114,10 +114,10 @@
   "kids.slice().sort((a, b) => (a.best?.t ?? 0) - (b.best?.t ?? 0) || byText(a.a, b.a))"
  ],
  [
-  "T2-20 kept: a new rows array",
+  "T2-20 kept: a new rows array (re-aimed LAYOUT-2C: its line moved)",
   "tree.js",
-  "const rowsL = kept ? B.rows : rows;",
-  "const rowsL = rows;"
+  "  const rowsL = kept && !cow ? B.rows : rows;",
+  "  const rowsL = rows;"
  ],
  [
   "T2-21 rows never kept by key (re-aimed by SHOW-M7: rowFill)",
@@ -174,10 +174,10 @@
   "rowlife: undefined,"
  ],
  [
-  "T2-32 listed rows under a folder not opened by hand",
+  "T2-32 listed rows under a folder not opened by hand (re-aimed LAYOUT-2C: its line moved)",
   "tree.js",
-  "    if (!manual) return;\n    const ls = listed.get(R.key)?.entries;",
-  "    const ls = listed.get(R.key)?.entries;"
+  "    if (!manual) { if (!drawn) for (const m of grays) stub(m, R, R.depth + 1, tag, lvl); return; }",
+  "    if (false) { if (!drawn) for (const m of grays) stub(m, R, R.depth + 1, tag, lvl); return; }"
  ],
  [
   "T2-33 clearKept forgets nothing",
@@ -192,10 +192,10 @@
   "        if (alive < 2) continue;"
  ],
  [
-  "T2-35 the folders above a sensitive file not red",
+  "T2-35 the folders above a sensitive file not red (re-aimed LAYOUT-2C: its line moved)",
   "tree.js",
-  "color: off ? null : sens || sensIn ? RED : pr ? procColor(pr) : null,",
-  "color: off ? null : sens ? RED : pr ? procColor(pr) : null,"
+  "LT.color = off ? null : sens || sensIn ? RED",
+  "LT.color = off ? null : sens ? RED"
  ],
  [
   "T2-36 a dead sensitive file keeps its folders red",

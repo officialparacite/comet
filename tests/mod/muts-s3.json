@@ -126,10 +126,10 @@
   "  if (patchOf) for (const p of gone) rowOf.delete(p);"
  ],
  [
-  "S3-21 rowLog: a path set to another row not logged",
+  "S3-21 rowLog: a path set to another row not logged (re-aimed LAYOUT-2C: its line moved)",
   "tree.js",
-  "else for (const p of r.members) if (rowOf.get(p) !== r.key) { rowOf.set(p, r.key); rlog.push(p); } }",
-  "else for (const p of r.members) if (rowOf.get(p) !== r.key) rowOf.set(p, r.key); }"
+  "    else if (!sameM) { if (rlog === null) for (const p of r.members) rowOf.set(p, r.key); else for (const p of r.members) if (rowOf.get(p) !== r.key) { rowOf.set(p, r.key); rlog.push(p); } }",
+  "    else if (!sameM) { if (rlog === null) for (const p of r.members) rowOf.set(p, r.key); else for (const p of r.members) if (rowOf.get(p) !== r.key) rowOf.set(p, r.key); }"
  ],
  [
   "S3-22 rowOf patched from any layout before",
