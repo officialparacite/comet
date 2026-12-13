@@ -3,8 +3,8 @@
 //! after, whether a process is still there and who its parent is (libproc
 //! on the Mac, /proc on Linux: never a program run), opening a plain file
 //! that's never a link or a pipe, and opening a regular file to read without
-//! ever waiting on a pipe put in its place, and an account's name. Unix
-//! only, as comet is.
+//! ever waiting on a pipe put in its place, an account's name, and the
+//! clock the engine's lag is measured on (`uptime_ns`). Unix only, as comet is.
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
@@ -356,6 +356,98 @@ impl<R: FnMut(i32) -> Option<ProcInfo>> Tree<R> {
         }
         out
     }
+}
+
+/// The clock comet-core's lag is measured on (serve.rs `lag`), in
+/// nanoseconds: it stands still while the machine sleeps and is never set,
+/// back or forward, so neither a sleep nor a clock set reads as lag or hides
+/// one (the second review of ENG-LAG, its findings A and B: the wall clock
+/// did both). The Mac: CLOCK_UPTIME_RAW, mach_absolute_time's clock, which
+/// eslogger's `mach_time` is on (event.rs). Linux: CLOCK_MONOTONIC, which
+/// stops in a suspend too (bpftrace's `nsecs(monotonic)`).
+#[cfg(target_os = "macos")]
+pub fn uptime_ns() -> i64 {
+    extern "C" {
+        fn clock_gettime_nsec_np(clock: u32) -> u64;
+    }
+    const CLOCK_UPTIME_RAW: u32 = 8;
+    // SAFETY: it only reads the clock.
+    unsafe { clock_gettime_nsec_np(CLOCK_UPTIME_RAW) as i64 }
+}
+
+#[cfg(target_os = "linux")]
+pub fn uptime_ns() -> i64 {
+    #[repr(C)]
+    struct Ts {
+        s: i64,
+        ns: i64,
+    }
+    extern "C" {
+        fn clock_gettime(clock: i32, ts: *mut Ts) -> i32;
+    }
+    const CLOCK_MONOTONIC: i32 = 1;
+    let mut ts = Ts { s: 0, ns: 0 };
+    // SAFETY: clock_gettime writes only the struct it's given.
+    if unsafe { clock_gettime(CLOCK_MONOTONIC, &mut ts) } != 0 {
+        return 0;
+    }
+    ts.s * crate::time::NS_PER_S + ts.ns
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+pub fn uptime_ns() -> i64 {
+    crate::pipes::mono_ns()
+}
+
+/// mach_absolute_time's ticks per nanosecond, as numer/denom: the Mac's
+/// mach_timebase_info (125/3 on Apple silicon, 1/1 on Intel), read once.
+/// Elsewhere 1/1: only tests write eslogger's lines there, with uptime_ns's
+/// nanoseconds as their ticks (`ns_mach`).
+fn timebase() -> (u32, u32) {
+    #[cfg(target_os = "macos")]
+    {
+        #[repr(C)]
+        struct Timebase {
+            numer: u32,
+            denom: u32,
+        }
+        extern "C" {
+            fn mach_timebase_info(info: *mut Timebase) -> i32;
+        }
+        static BASE: std::sync::OnceLock<(u32, u32)> = std::sync::OnceLock::new();
+        *BASE.get_or_init(|| {
+            let mut t = Timebase { numer: 0, denom: 0 };
+            // SAFETY: mach_timebase_info writes only the struct it's given.
+            let ok = unsafe { mach_timebase_info(&mut t) } == 0 && t.numer > 0 && t.denom > 0;
+            if ok {
+                (t.numer, t.denom)
+            } else {
+                (1, 1)
+            }
+        })
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        (1, 1)
+    }
+}
+
+/// `ticks` of mach_absolute_time at `numer/denom` nanoseconds a tick.
+fn scale(ticks: u64, (numer, denom): (u32, u32)) -> i64 {
+    (ticks as u128 * numer as u128 / denom.max(1) as u128).min(i64::MAX as u128) as i64
+}
+
+/// eslogger's `mach_time` (mach_absolute_time's ticks when the event
+/// happened) as nanoseconds on `uptime_ns`'s clock.
+pub fn mach_ns(ticks: u64) -> i64 {
+    scale(ticks, timebase())
+}
+
+/// `uptime_ns`'s nanoseconds as eslogger's `mach_time` ticks (tests write
+/// eslogger's lines with them).
+pub fn ns_mach(ns: i64) -> u64 {
+    let (numer, denom) = timebase();
+    (ns.max(0) as u128 * denom as u128 / numer.max(1) as u128) as u64
 }
 
 // open(2)'s flags Rust's OpenOptions has no names for (its own files are
@@ -748,5 +840,72 @@ mod proc_tests {
         std::thread::sleep(TREE_KEEP + std::time::Duration::from_millis(50));
         t.ancestors(9);
         assert_eq!(t.kept(), 0);
+    }
+}
+
+#[cfg(test)]
+mod clock_tests {
+    //! The clock the lag is measured on (the second review of ENG-LAG, its
+    //! findings A and B; part ENG-LAG3).
+    use super::*;
+
+    /// (mach_time, time in nanoseconds since 1970) of every line of a Mac
+    /// recording (tests/fixtures).
+    fn stamps(name: &str) -> Vec<(u64, i64)> {
+        use std::io::BufRead;
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures").join(name);
+        let gz = flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap());
+        std::io::BufReader::new(gz)
+            .lines()
+            .map_while(|l| l.ok())
+            .filter_map(|l| serde_json::from_str::<serde_json::Value>(&l).ok())
+            .map(|v| (v["mach_time"].as_u64().expect("a line without mach_time"), crate::time::parse_iso(v["time"].as_str().unwrap()).unwrap()))
+            .collect()
+    }
+
+    #[test]
+    fn eslogger_stamps_each_event_in_mach_ticks_beside_its_wall_time() {
+        // The Mac's recordings (macOS 26.7's eslogger, Apple silicon): every
+        // line has `mach_time`, mach_absolute_time's ticks at the event, 125/3
+        // ns a tick (its timebase there), read at the same moment as `time`:
+        // the two differ by one offset, the same within 0.2 ms in every line.
+        for name in ["mac-cargo-test.jsonl.gz", "mac-scene.jsonl.gz", "mac-workload.jsonl.gz", "mac-scene-close.jsonl.gz"] {
+            let s = stamps(name);
+            assert!(s.len() > 3_000, "{name}: {} lines", s.len());
+            let off: Vec<i64> = s.iter().map(|&(m, t)| t - scale(m, (125, 3))).collect();
+            let (lo, hi) = (off.iter().min().unwrap(), off.iter().max().unwrap());
+            assert!(hi - lo < 200_000, "{name}: wall less mach time spread {} us", (hi - lo) / 1_000);
+            // Ticks at 24 MHz, not nanoseconds: taken as nanoseconds, the
+            // spread is the recording's whole length.
+            let raw: Vec<i64> = s.iter().map(|&(m, t)| t - m as i64).collect();
+            assert!(raw.iter().max().unwrap() - raw.iter().min().unwrap() > 100_000_000, "{name}");
+        }
+    }
+
+    #[test]
+    fn the_uptime_clock_runs_and_mach_ticks_turn_into_it() {
+        let a = uptime_ns();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        let b = uptime_ns();
+        assert!(a > 0 && b - a >= 50_000_000 && b - a < 5_000_000_000, "{a} then {b}");
+        // ns_mach and mach_ns are each other's way back, to a tick.
+        for ns in [0, 41, 1_000_000_007, a, b] {
+            assert!((mach_ns(ns_mach(ns)) - ns).abs() < 50, "{ns}");
+        }
+        assert_eq!(scale(3, (125, 3)), 125);
+        assert_eq!(scale(u64::MAX, (125, 3)), i64::MAX);
+        // The Mac: eslogger's ticks now are this clock now (mach_absolute_time
+        // is CLOCK_UPTIME_RAW's source).
+        #[cfg(target_os = "macos")]
+        {
+            extern "C" {
+                fn mach_absolute_time() -> u64;
+            }
+            // SAFETY: it only reads the clock.
+            let (u0, m, u1) = (uptime_ns(), mach_ns(unsafe { mach_absolute_time() }), uptime_ns());
+            assert!(u0 - 1_000 <= m && m <= u1 + 1_000, "{u0} {m} {u1}");
+            let (numer, denom) = timebase();
+            assert!(numer > 0 && denom > 0);
+        }
     }
 }

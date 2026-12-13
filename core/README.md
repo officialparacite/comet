@@ -230,6 +230,9 @@ open at once).
   the current one after the wait (20 s, at most 60). `at` is when it was made. Every answer, a
   whole picture or a changes answer (below), ends with how far behind the engine is as it's sent:
   `behind_ms`, now less the time of the newest event the engine has applied, in milliseconds,
+  on a clock that stands still while the machine sleeps and is never set (the Mac: eslogger's
+  `mach_time` against CLOCK_UPTIME_RAW; Linux: CLOCK_MONOTONIC; sys.rs `uptime_ns`), so a wake
+  reads no sleep's length and a clock set back or forward hides no lag and makes none,
   while events are still waiting (lines read and not applied, or the watcher's own lines coming
   over a second after their time: its queue behind, which serve can't count, until a second after
   such a line), else 0; and `backlog`, the lines serve has read from the watcher's pipes and not
@@ -611,7 +614,8 @@ that much slower), `$COMET_SLOW_BATCH_MS` (each batch of a pipe's lines that muc
 for, as when macOS asks the owner whether comet-core may open it), `$COMET_LIST_NODES`,
 `$COMET_LIST_PER_FOLDER`, `$COMET_LIST_ENTRIES` (the listing's caps, smaller) and
 `$COMET_CLOCK_FILE` (a file holding milliseconds added to serve's wall clock: the clock set back
-or forward, as NTP or the owner may set it; the merger's hold runs on a clock that never steps);
+or forward, as NTP or the owner may set it, or a sleep's jump; the merger's hold and the lag run
+on clocks that never step);
 `$COMET_ROOT_UID` (0) is who doctor counts as root, `$COMET_LAUNCHCTL` (`/bin/launchctl`) the
 launchctl it asks.
 

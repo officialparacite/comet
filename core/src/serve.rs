@@ -79,8 +79,9 @@ const WANT_CHECK: Duration = Duration::from_millis(100);
 
 /// The watcher counts as late (its own queue holds events comet-core can't
 /// count) while its newest lines came over WATCHER_LATE_NS after their own
-/// time, and for WATCHER_LATE_HOLD after the last such batch: the answers'
-/// `behind_ms` says how far behind the engine is then, its backlog empty.
+/// time (both on the lag's clock, `sys::uptime_ns`), and for
+/// WATCHER_LATE_HOLD after the last such batch: the answers' `behind_ms`
+/// says how far behind the engine is then, its backlog empty.
 const WATCHER_LATE_NS: i64 = NS_PER_S;
 const WATCHER_LATE_HOLD: Duration = Duration::from_secs(1);
 
@@ -431,15 +432,16 @@ struct Server {
     merger: Merger,
     /// Events the engine took (out of the merge).
     taken: u64,
-    /// The time of the newest event the engine took (nanoseconds), when the
-    /// last batch whose lines came late arrived (WATCHER_LATE_NS), and when
-    /// a monitor was last answered: the answers' `behind_ms` and `backlog`.
+    /// When the newest event the engine took happened, on the lag's clock
+    /// (Event::mono, `sys::uptime_ns`'s nanoseconds), when the last batch
+    /// whose lines came late arrived (WATCHER_LATE_NS), and when a monitor
+    /// was last answered: the answers' `behind_ms` and `backlog`.
     applied: Option<i64>,
     late_at: Option<Instant>,
     answered_at: Option<Instant>,
     /// How long the last batch merged waited inside comet-core (from its
-    /// read to its merge: wall-clock nanoseconds, 0 for a clock set back
-    /// meanwhile): the engine itself is behind at BUSY_BEHIND_MS or more.
+    /// read to its merge, on the lag's clock: a sleep meanwhile doesn't
+    /// count): the engine itself is behind at BUSY_BEHIND_MS or more.
     queued: i64,
     /// The side of LAG_SHOWN_MS the lag was on when last looked at (each
     /// step and each `next`), and when it last crossed it.
@@ -1137,12 +1139,12 @@ impl Server {
             std::thread::sleep(self.timing.slow_batch);
         }
         let at = mono_ns();
-        let wall = now_ns();
+        let up = crate::sys::uptime_ns();
         let p = &mut self.pipes[b.pipe];
         p.early.insert(b.n, b);
         while let Some(b) = p.early.remove(&p.next_n) {
             p.next_n += 1;
-            self.queued = (wall - b.arrived).max(0);
+            self.queued = (up - b.arrived_mono).max(0);
             p.bad += b.bad as u64;
             if let Some(c) = b.complaint {
                 p.complaint = Some(c);
@@ -1162,8 +1164,10 @@ impl Server {
                 p.last = Some(b.arrived);
             }
             // Lines that came long after their own time: the watcher's own
-            // queue is behind (or this pipe was full while serve was).
-            if b.events.iter().map(|e| e.time).max().is_some_and(|newest| b.arrived - newest > WATCHER_LATE_NS) {
+            // queue is behind (or this pipe was full while serve was). On
+            // the lag's clock: a line stamped before a sleep or a clock set
+            // and read after it is no later than it was.
+            if b.events.iter().filter_map(|e| e.mono).max().is_some_and(|newest| b.arrived_mono - newest > WATCHER_LATE_NS) {
                 self.late_at = Some(Instant::now());
             }
             for e in b.events {
@@ -1419,7 +1423,7 @@ impl Server {
             })
             .collect();
         let held = self.engine.held();
-        let (behind, backlog) = self.lag(now_ns());
+        let (behind, backlog) = self.lag(crate::sys::uptime_ns());
         json!({
             "comet": 1, "kind": "status",
             "pid": std::process::id(),
@@ -1473,13 +1477,13 @@ impl Server {
             self.engine.take(e);
         }
         self.taken += ready.len() as u64;
-        if let Some(t) = ready.iter().map(|e| e.time).max() {
-            // A newest time ahead of the wall clock (the clock set back, or a
-            // line stamped ahead of it) is let go: else behind_ms read 0, and
-            // the hold couldn't engage, for as long as the clock went back
-            // (the review of ENG-LAG, its finding 4).
-            let kept = self.applied.filter(|&a| a <= wall);
-            self.applied = Some(kept.map_or(t, |a| a.max(t)));
+        // On the lag's clock, which is never set: no newest time is ever
+        // ahead of it (pipes::parse keeps each at or before its read), so a
+        // clock set back hides nothing (the second review of ENG-LAG, its
+        // finding B: on the wall clock, F4 let such a time go, and the
+        // lines from before the step read 0 while they were applied).
+        if let Some(t) = ready.iter().filter_map(|e| e.mono).max() {
+            self.applied = Some(self.applied.map_or(t, |a| a.max(t)));
         }
         self.engine.tick(wall);
         let now = Instant::now();
@@ -2105,20 +2109,23 @@ impl Server {
         self.waiting = left;
     }
 
-    /// How far behind the engine is at `now` (the wall clock, nanoseconds):
-    /// `now` less the newer of the time of the newest event it applied and
-    /// the oldest one the merger holds (nothing older waits: a sparse
-    /// stream's event sitting out its 50 ms is no lag of the seconds since
-    /// the last one, the review of ENG-LAG's finding 5), in milliseconds,
-    /// while lines it read wait to be applied or the watcher's own lines come
-    /// late (WATCHER_LATE_NS); 0 when it's caught up. And its backlog: the
-    /// lines read from the pipes and not applied yet (not parsed yet, parsed
-    /// and queued, or held by the merger).
+    /// How far behind the engine is at `now` (the lag's clock,
+    /// `sys::uptime_ns`: it stands still while the machine sleeps and is
+    /// never set, so a wake reads no sleep's length and a clock set back
+    /// hides nothing; the second review of ENG-LAG, its findings A and B):
+    /// `now` less the newer of when the newest event it applied happened and
+    /// when the oldest one the merger holds did (nothing older waits: a
+    /// sparse stream's event sitting out its 50 ms is no lag of the seconds
+    /// since the last one, the review of ENG-LAG's finding 5), in
+    /// milliseconds, while lines it read wait to be applied or the watcher's
+    /// own lines come late (WATCHER_LATE_NS); 0 when it's caught up. And its
+    /// backlog: the lines read from the pipes and not applied yet (not parsed
+    /// yet, parsed and queued, or held by the merger).
     fn lag(&self, now: i64) -> (i64, u64) {
         let done = self.taken + self.pipes.iter().map(|p| p.bad).sum::<u64>();
         let backlog = pipes::lines_read().saturating_sub(done);
         let late = self.late_at.is_some_and(|t| t.elapsed() < WATCHER_LATE_HOLD);
-        let since = self.applied.max(self.merger.oldest());
+        let since = self.applied.max(self.merger.oldest_mono());
         let behind = match since {
             Some(a) if backlog > 0 || late => (now - a).max(0) / NS_PER_MS,
             _ => 0,
@@ -2130,7 +2137,7 @@ impl Server {
     /// crosses that line, either way, noted (`LagLine::see`): each step
     /// looks, and each `next` as it comes.
     fn lag_seen(&mut self, now: Instant) -> (i64, u64, bool) {
-        let (behind, backlog) = self.lag(now_ns());
+        let (behind, backlog) = self.lag(crate::sys::uptime_ns());
         let over = self.lag_line.see(behind, now);
         (behind, backlog, over)
     }

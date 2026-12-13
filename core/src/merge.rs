@@ -112,9 +112,10 @@ impl Merger {
         }
     }
 
-    /// The time of the oldest event held (None: none held).
-    pub fn oldest(&self) -> Option<i64> {
-        self.held.peek().map(|h| h.time)
+    /// The oldest event held (by its time): when it happened on the lag's
+    /// clock (Event::mono; None: none held, or it has none).
+    pub fn oldest_mono(&self) -> Option<i64> {
+        self.held.peek().and_then(|h| h.event.mono)
     }
 
     /// How many events are held.
@@ -175,7 +176,7 @@ mod tests {
 
     fn ev(time: i64, seq: u64) -> Event {
         let proc = Proc { pid: 1, start: 0, ppid: 0, ruid: 0, euid: 0, auid: 0, exe: String::new() };
-        Event { time, seq, proc, what: What::Exit }
+        Event { time, mono: None, seq, proc, what: What::Exit }
     }
 
     #[test]

@@ -25,8 +25,11 @@ const READ: usize = 1 << 18;
 pub struct Job {
     pub pipe: usize,
     pub n: u64,
-    /// When they came (wall clock, nanoseconds).
+    /// When they came (wall clock, nanoseconds), and on the lag's clock
+    /// (`sys::uptime_ns`: it stands still while the machine sleeps and is
+    /// never set).
     pub arrived: i64,
+    pub arrived_mono: i64,
     pub bytes: Vec<u8>,
 }
 
@@ -35,6 +38,7 @@ pub struct Batch {
     pub pipe: usize,
     pub n: u64,
     pub arrived: i64,
+    pub arrived_mono: i64,
     pub lines: u32,
     pub events: Vec<Event>,
     /// Lines that weren't eslogger's JSON, and the first such complaint
@@ -120,13 +124,13 @@ pub fn read_pipe(pipe: usize, path: &Path, jobs: SyncSender<Job>) -> std::io::Re
             match f.read(&mut buf) {
                 Ok(0) => std::thread::sleep(std::time::Duration::from_millis(50)),
                 Ok(k) => {
-                    let arrived = now_ns();
+                    let (arrived, arrived_mono) = (now_ns(), crate::sys::uptime_ns());
                     rest.extend_from_slice(&buf[..k]);
                     if let Some(end) = rest.iter().rposition(|&b| b == b'\n') {
                         let tail = rest.split_off(end + 1);
                         let whole = std::mem::replace(&mut rest, tail);
                         count_read(count_lines(&whole));
-                        if jobs.send(Job { pipe, n, arrived, bytes: whole }).is_err() {
+                        if jobs.send(Job { pipe, n, arrived, arrived_mono, bytes: whole }).is_err() {
                             return;
                         }
                         n += 1;
@@ -143,13 +147,21 @@ pub fn read_pipe(pipe: usize, path: &Path, jobs: SyncSender<Job>) -> std::io::Re
     Ok(())
 }
 
-/// Parses one job's lines.
+/// Parses one job's lines. Each event's time on the lag's clock
+/// (Event::mono) is eslogger's own (`mach_time`), else its `time` as the
+/// read found the wall clock and that one apart (right for a line read after
+/// a sleep or a clock set, not for one that waited in the watcher's queue
+/// across it); never later than the read.
 pub fn parse(job: Job) -> Batch {
-    let mut b = Batch { pipe: job.pipe, n: job.n, arrived: job.arrived, lines: 0, events: Vec::new(), bad: 0, complaint: None };
+    let mut b = Batch { pipe: job.pipe, n: job.n, arrived: job.arrived, arrived_mono: job.arrived_mono, lines: 0, events: Vec::new(), bad: 0, complaint: None };
     for line in job.bytes.split(|&c| c == b'\n').filter(|l| !l.is_empty()) {
         b.lines += 1;
         match event::parse(line) {
-            Ok(e) => b.events.push(e),
+            Ok(mut e) => {
+                let mono = e.mono.unwrap_or(e.time.saturating_sub(job.arrived - job.arrived_mono));
+                e.mono = Some(mono.min(job.arrived_mono));
+                b.events.push(e)
+            }
             Err(e) => {
                 b.bad += 1;
                 if b.complaint.is_none() {
@@ -268,8 +280,32 @@ mod tests {
         let ok = br#"{"schema_version":1,"time":"2026-12-08T12:00:00Z","global_seq_num":1,"process":{"audit_token":{"pid":1},"start_time":"2026-12-08T11:00:00Z","executable":{"path":"/bin/sh"}},"event":{"exit":{"stat":0}}}"#;
         let mut bytes = ok.to_vec();
         bytes.extend_from_slice(b"\n{nope\n");
-        let b = parse(Job { pipe: 0, n: 7, arrived: 5, bytes });
+        let b = parse(Job { pipe: 0, n: 7, arrived: 5, arrived_mono: 5, bytes });
         assert_eq!((b.n, b.lines, b.events.len(), b.bad), (7, 2, 1, 1));
         assert_eq!(b.complaint.unwrap().0, Code::BadEvents);
+    }
+
+    #[test]
+    fn each_event_gets_its_time_on_the_lags_clock() {
+        // (ENG-LAG3) eslogger's own (`mach_time`), else the line's time as
+        // the read found the wall clock and the lag's apart; never after the
+        // read (a line stamped ahead of the wall clock: one set back while
+        // it was on its way).
+        let at = |time: &str, mach: Option<u64>| {
+            let mut v: serde_json::Value = serde_json::from_str(&format!(
+                r#"{{"schema_version":1,"time":"{time}","global_seq_num":1,"process":{{"audit_token":{{"pid":1}},"start_time":"2026-12-08T11:00:00Z","executable":{{"path":"/bin/sh"}}}},"event":{{"exit":{{"stat":0}}}}}}"#
+            ))
+            .unwrap();
+            if let Some(m) = mach {
+                v["mach_time"] = m.into();
+            }
+            v.to_string()
+        };
+        let wall = crate::time::parse_iso("2026-12-08T12:00:10Z").unwrap();
+        let bytes = [at("2026-12-08T12:00:07Z", Some(crate::sys::ns_mach(4_000_000_000))), at("2026-12-08T12:00:07Z", None), at("2026-12-08T12:01:00Z", None)].join("\n");
+        let b = parse(Job { pipe: 0, n: 0, arrived: wall, arrived_mono: 9_000_000_000, bytes: bytes.into_bytes() });
+        let mono: Vec<i64> = b.events.iter().map(|e| e.mono.unwrap()).collect();
+        assert!((mono[0] - 4_000_000_000).abs() < 50, "eslogger's own: {mono:?}");
+        assert_eq!(&mono[1..], [6_000_000_000, 9_000_000_000], "3 s before the read; one stamped ahead of the clock: the read's");
     }
 }
