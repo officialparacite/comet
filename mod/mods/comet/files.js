@@ -169,6 +169,7 @@ export function kindColors(e, byId) {
 // way Herdr cut off there (a job past its budget runs no finally), whether or not cutMark saw its job, left rows in the map
 // its order didn't list (31 or 78 of 90 files listed for good) or let a path go that its order lists (the next quick way
 // threw, 30 dead rows listed); filesRows makes a busy cache's rows again from scratch. FILES_BUSY.n: how many times.)
+// ((LAYOUT-2C6, the review of LAYOUT-2C5's issue 2) filesWarm's writes too, the third way that writes a cache in place.)
 export class FilesCache { constructor() { this.L = null; this.pic = null; this.out = null; this.rows = null; this.pk = null; this.group = undefined; this.busy = false; } }
 export const FILES_BUSY = { n: 0 };
 const filesOrder = (a, b) => (Number(b.alert) - Number(a.alert)) || ((b.last ?? -Infinity) - (a.last ?? -Infinity)) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
@@ -443,7 +444,13 @@ export function filesWarm(L, pic, C, o = {}) {
   const log = o.log ?? null, group = o.group === false ? false : true, max = o.max ?? 600;
   if (L?.mode !== "tree" || !L.ix || !Array.isArray(L.rows) || !log || log.dup || !(C instanceof FilesCache) || C.L === L) return true;
   const PL = L.places?.abs && L.places?.show ? L.places : null, pk = PL ? `${PL.home}\u0000${PL.tmp}\u0000${PL.F}` : "";
-  if (C.wL !== L || C.lix !== log.ix || C.ln !== log.n) Object.assign(C, { L: null, pic: null, rows: new Map(), rowsOwner: C, out: [], recs: [], lix: log.ix, ln: log.n, hm: huesOf(pic), ak: alertsKey(pic), pk, group, gen: 0, wL: L, wr: 0, wm: 0, lid: null });
+  // ((LAYOUT-2C6, the review of LAYOUT-2C5's issue 2) A busy cache started afresh too, its mark let go: a staged picture's
+  // copy of a busy drawn cache (stage.js cacheCopy copies the mark) kept it through the warm, so filesRows threw the warmed
+  // rows away (every row made again in one turn); a warm cut off mid-write (below) starts again from nothing.)
+  if (C.busy || C.wL !== L || C.lix !== log.ix || C.ln !== log.n) Object.assign(C, { L: null, pic: null, rows: new Map(), rowsOwner: C, out: [], recs: [], lix: log.ix, ln: log.n, hm: huesOf(pic), ak: alertsKey(pic), pk, group, gen: 0, wL: L, wr: 0, wm: 0, lid: null, busy: false });
+  // ((LAYOUT-2C6) Busy from its first write (its own Map, the rows) to its end, as the quick and delta ways: Herdr cutting it
+  // off there left rows in its map its order doesn't list, which filesRows' quick way then never listed.)
+  C.busy = true;
   if (C.rowsOwner !== C) { C.rows = new Map(C.rows); C.rowsOwner = C; }
   const T = log.recs, rows = C.rows, made = [], alerts = new Set((pic.alerts ?? []).map(a => a?.path).filter(x => typeof x === "string")), byId = new Map((pic.procs ?? []).map(x => [x.id, x]));
   let ri = C.wr, mi = C.wm;
@@ -470,6 +477,7 @@ export function filesWarm(L, pic, C, o = {}) {
   while (i < was.length) all[k++] = was[i++];
   while (j < made.length) all[k++] = made[j++];
   C.recs = all; C.out = all.map(x => x.row);
+  C.busy = false;
   return ri >= L.rows.length;
 }
 // ---- (P3) every live file, the programs' own included (round 2: "Nothing is exempt (a process's own files ...)";

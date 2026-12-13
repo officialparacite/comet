@@ -10,8 +10,8 @@
 //       each staged one, once committed, the same as the layout made in turn, a few rows copied (57b3d06: every one);
 //    4. a chip click's second turn cut off by Herdr: the new chips' tree laid out within a check (57b3d06: not until
 //       the next layout).
-//   (LAYOUT-2C2's 5-9, LAYOUT-2C3's 10-12, LAYOUT-2C5's 13 and LAYOUT-2C6's 13e say what they check, and on which build they
-//   fail, at their heads.)
+//   (LAYOUT-2C2's 5-9, LAYOUT-2C3's 10-12, LAYOUT-2C5's 13 and LAYOUT-2C6's 13e-13f say what they check, and on which build
+//   they fail, at their heads.)
 //   node tests/mod/layout2c.mjs        (LAYOUT2C_ONLY=n: one section; n,m: those)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -1822,6 +1822,89 @@ if (on(13)) {
     pass(where === "counts"
       ? `13e: a picture taken at once between a chip-off click's turns, cut past its files stage, the chip on again before cutOff: the cache aside kept whole holding no layout or picture (the cut take's both collected with the lens on), its rows back once the lens went off, all ${n} files listed`
       : `13e: the same picture cut in its files stage's quick way (the cache aside busy): that cache let go at cutOff (collected with the lens on), all ${n} files listed once the lens went off, none made again as busy`);
+  }
+  // ((13f) LAYOUT-2C6, the review of LAYOUT-2C5's issue 2 (its probe q1-warm-busy): files.js filesWarm, a space's first rows
+  // over several turns, writes its cache in place. It runs on a staged picture's copy of the drawn cache, which copies a busy
+  // mark (stage.js cacheCopy): a busy drawn cache (a cut no describe has seen since, as 13a's and 13b's leave it) copied for a
+  // cold picture. Its reset starts a busy cache afresh too and lets the mark go, so filesRows keeps the rows it warmed
+  // (3fd922f: the mark kept, the warm thrown away, every row made again in one call). And its own writes are marked as the
+  // quick ways' are: a warm Herdr cuts off mid-write leaves the cache busy, so filesRows makes every row again (unmarked: the
+  // rows that warm wrote missing), and a warm given that cache again starts afresh (else they're missing for good).
+  {
+    const sp = spaceOf("sp2c0000000000000000000000000000099").sp, N = 1200, MAX = 300, at = AT0 + 50000;
+    const bigOf = (seq, at, space) => {
+      const files = [];
+      for (let i = 0; i < N; i++) { const did = i % 3 === 1 ? "write" : "read", t = at - 100 - (i % 500); files.push({ path: `src/d${i % 40}/f${i}.rs`, did, last: t, who: [[`p-${i % 3}@1`, did, 1, t]] }); }
+      return { comet: 1, kind: "picture", seq, at, run: 9, space, files, outside: [], procs, alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+    };
+    const pw = bigOf(9851, at, sp), V = TV.treeVisible(pw, { now: at, lens: null, count: null, whole: false, health: new VW.Health(), point: null }), log = TV.logOf(pw);
+    const L = TR.treeLayout(pw, { before: null, now: at, visible: V, log, busyOpen: true, rowlife: 10, foldto: 1 });
+    const fresh = FR.filesRows(L, pw, { log }).map(r => r.path).join(" ");
+    assert(L.ix && fresh.split(" ").length === N, `(a layout of the index: ${fresh.split(" ").length} files rows made afresh)`);
+    // (Warmed to its end, MAX rows a turn; then the rows filesRows makes from it: as made afresh, how many the warm's.)
+    const warmAll = C => { let turns = 1; while (!FR.filesWarm(L, pw, C, { log, max: MAX })) if (++turns > 50) assert.fail(`13f: a warm of ${N} rows, ${MAX} a turn, never ends (over 50 turns)`); return turns; };
+    const rowsFrom = (C, what) => {
+      const warmed = new Map([...C.rows].map(([p, x]) => [p, x.row])), b0 = BUSY.n, out = FR.filesRows(L, pw, { cache: C, log });
+      assert.equal(out.map(r => r.path).join(" "), fresh, `13f: ${what}: the rows as made afresh`);
+      return { kept: out.filter(r => warmed.get(r.path) === r).length, again: BUSY.n - b0 };
+    };
+    for (const busy of [false, true]) {
+      const C = new FR.FilesCache();
+      // (A staged copy of a busy drawn cache.)
+      if (busy) C.busy = true;
+      const turns = warmAll(C), busyAfter = C.busy, r = rowsFrom(C, busy ? "a busy copy warmed" : "a whole cache warmed");
+      assert(turns >= 3 && !busyAfter && r.kept === N && r.again === 0, `13f: ${busy ? "a busy copy" : "a whole cache"} warmed over ${turns} turns, not busy after it (${busyAfter}): its ${N} rows kept by filesRows (${r.kept}; ${r.again} made again as busy; 3fd922f: a busy copy's mark kept, none kept, all made again)`);
+    }
+    // (A warm cut off in its second turn, half its rows written in the cache's map; then filesRows, or the warm again.)
+    const order = [];
+    for (const r of L.rows) for (const q of r.members ?? []) if (log.recs.get(q) && !order.includes(q)) order.push(q);
+    for (const again of [false, true]) {
+      const C = new FR.FilesCache();
+      assert.equal(FR.filesWarm(L, pw, C, { log, max: MAX }), false, "(the warm's first turn, not its last)");
+      const t = trapOn(log.recs.get(order[MAX + MAX / 2]).e);
+      t.spin = true;
+      cutIn(() => FR.filesWarm(L, pw, C, { log, max: MAX }));
+      trapOff(t);
+      const written = [...C.rows.keys()].length - C.out.length, leftBusy = C.busy;
+      assert(t.hit === 1 && written > 0, `(the warm's second turn cut off: trap ${t.hit}, ${written} rows in its map its order doesn't list)`);
+      if (!again) {
+        const r = rowsFrom(C, "filesRows after a warm cut off mid-write");
+        assert(leftBusy === true && r.again === 1, `13f: a warm cut off mid-write leaves its cache busy (${leftBusy}), its rows made again once from scratch (${r.again})`);
+        pass(`13f: a warm cut off mid-write (${written} rows written in its map): the cache left busy, filesRows makes every row again (all ${N} listed)`);
+      } else {
+        const turns = warmAll(C), r = rowsFrom(C, "a warm cut off mid-write, then warmed again");
+        assert(leftBusy === true && !C.busy && r.kept === N && r.again === 0, `13f: a warm cut off mid-write (left busy: ${leftBusy}), warmed again (${turns} turns): started afresh, all ${N} rows the warm's (${r.kept}; ${r.again} made again as busy)`);
+        pass(`13f: a warm cut off mid-write, then given that cache again: started afresh, all ${N} rows warmed and kept by filesRows`);
+      }
+    }
+    pass(`13f: files.js filesWarm: a whole cache and a busy copy warmed over turns keep all ${N} rows they warmed (3fd922f: the busy copy's thrown away)`);
+    // (The scene: the drawn cache busy (set by hand, as a cut no describe has seen leaves it) when a space's first big
+    // picture comes, staged: its files stage copies the drawn cache and warms the copy over turns; the commit's rows are the
+    // rows the warm made, none made again as busy (3fd922f: the copy's mark kept, its rows all made again in its last turn).)
+    main.forgetHistories?.();
+    const { sp: spB, SPACE } = spaceOf("sp2c00000000000000000000000000000aa");
+    const w = await world({ spaces: [SPACE], pics: [], size: [1800, 1100] }), m = w.monitor(), Hh = globalThis.__cometHost;
+    await w.frame(5); await w.resize(1800, 1100); await w.frame(100);
+    m.keepFading = () => {};
+    m.filesCache = new FR.FilesCache();
+    m.filesCache.busy = true;
+    const pB = bigOf(9861, Hh.clock - 10, spB), turnsB = [];
+    let warmedB = null;
+    const sr = m.stageRun.bind(m), fd = m.filesDescribe.bind(m);
+    m.stageRun = (St, name, cx) => { const r = sr(St, name, cx); if (name === "files" && Number(St.pic?.seq) === pB.seq) turnsB.push({ warm: St.warm ?? 0, copy: Boolean(St.copy) }); return r; };
+    m.filesDescribe = (...a) => { if (Number(m.pic?.seq) === pB.seq && warmedB === null && m.filesCache?.rows instanceof Map) warmedB = new Map([...m.filesCache.rows].map(([p, x]) => [p, x.row])); return fd(...a); };
+    const b0 = BUSY.n;
+    w.core.push(pB);
+    for (let s = 0; s < 2000 && Number(m.pic?.seq) !== pB.seq; s++) { m.workWas = 100; await S.settle(); await S.advance(5); await S.settle(); }
+    m.stageRun = sr; m.filesDescribe = fd;
+    assert.equal(Number(m.pic?.seq), pB.seq, "(the big picture taken)");
+    await w.frame(100);
+    assert(turnsB.length >= 2 && turnsB.every(x => x.copy) && turnsB.some(x => x.warm > 1), `(staged, its files rows warmed over turns on its copy: ${JSON.stringify(turnsB)})`);
+    const nB = listed(w, m, "f the first big picture"), outB = m.filesCache.out.length;
+    const keptB = m.filesCache.out.filter(r => warmedB?.get(r.path) === r).length;
+    assert(outB >= 1000 && keptB === outB && BUSY.n === b0 && !m.filesCache.busy, `13f: the committed rows the ones its warm made from a busy drawn cache's copy (${keptB} of ${outB}), none made again as busy (${BUSY.n - b0}; 3fd922f: all made again)`);
+    await S.closeCopy(w.root);
+    pass(`13f: a space's first big picture staged on a copy of a busy drawn cache: its files rows warmed over ${turnsB.length} turns and kept, all ${nB} listed`);
   }
 }
 

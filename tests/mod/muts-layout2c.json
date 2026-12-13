@@ -634,5 +634,23 @@
   "main.js",
   "    if (this.filesKept && (this.filesKept.L || this.filesKept.pic)) Object.assign(this.filesKept, { L: null, pic: null, wL: null });\n",
   "    if (this.filesKept && (this.filesKept.L || this.filesKept.pic)) this.filesKept = null;\n"
+ ],
+ [
+  "L2C6-10 filesWarm's reset leaves a busy cache as it is (a warm cut off mid-write, given that cache again, goes on over its half-written map: those rows missing for good)",
+  "files.js",
+  "  if (C.busy || C.wL !== L || C.lix !== log.ix || C.ln !== log.n) Object.assign(C, {",
+  "  if (C.wL !== L || C.lix !== log.ix || C.ln !== log.n) Object.assign(C, {"
+ ],
+ [
+  "L2C6-11 filesWarm writes its cache with no busy mark (a warm cut off mid-write read as whole: the rows it wrote missing)",
+  "files.js",
+  "  // off there left rows in its map its order doesn't list, which filesRows' quick way then never listed.)\n  C.busy = true;\n",
+  "  // off there left rows in its map its order doesn't list, which filesRows' quick way then never listed.)\n"
+ ],
+ [
+  "L2C6-12 filesWarm leaves its cache busy at its end (the warmed rows thrown away, every row made again in one turn)",
+  "files.js",
+  "  C.recs = all; C.out = all.map(x => x.row);\n  C.busy = false;\n",
+  "  C.recs = all; C.out = all.map(x => x.row);\n"
  ]
 ]
