@@ -127,9 +127,10 @@ function guideEls(r, prevMid, V) {
 }
 
 // ((M1) A row whose light waits for its pulse (UI.waits(key): FF's ripple to it hasn't arrived, flow.arrives): drawn as
-// it was last drawn (UI.was: key -> {color, did, gone}), plain when it wasn't; its colour and kind icon come with the
-// pulse (contract: "the row flashes and lights ... when the pulse arrives"). A sensitive row never waits.
-const asBefore = (r, was) => { const b = was?.get(r.key); return { ...r, color: b?.color ?? null, did: b?.did ?? null, gone: b?.gone ?? null, kinds: null }; };
+// it was last drawn (UI.was: key -> {color, did, gone, kinds}), plain when it wasn't; its colour and kind icon come with the
+// pulse (contract: "the row flashes and lights ... when the pulse arrives"). A sensitive row never waits. ((SHOW-M4, BASH-T's
+// bug 3) Its kinds as drawn too: a row with several showed its own kind's icon alone while its next ripple was in flight.)
+const asBefore = (r, was) => { const b = was?.get(r.key); return { ...r, color: b?.color ?? null, did: b?.did ?? null, gone: b?.gone ?? null, kinds: b?.kinds ?? null }; };
 /** ((CRASH, Dec 12 2026) Memory: the last-drawn records WAS (main.js rowsWas, metersWas: a row's key or id, a meter's
  * `run:` id, and the "@" entries) kept only for layout L's rows once they're more than twice its rows: one record per row
  * key ever drawn stayed for the copy's life before (a pane's copy lives for days).) */
@@ -159,7 +160,7 @@ export function treeContent(L, ui = {}) {
     const top = above ?? r.y;
     if (!inR(V, r.x - 40 * U, top, r.w + 40 * U, r.y + r.h - top)) continue;
     const wait = !r.sens && Boolean(ui.waits?.(r.key));
-    if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone });
+    if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone, kinds: r.kinds ?? null });
     kids.push(rowEl(wait ? asBefore(r, ui.was) : r, above, V, r.id === sel, ui.fade, lifeOf(r, lu)));
   }
   return div().id("tree-rows").absolute().left(0).top(0).w(L.w * z).h(L.h * z).children(kids);
@@ -430,7 +431,7 @@ export function listRows(L, G, P, ui = {}) {
     if (at) FB2.hits++;
     else { at = { ...r, ...listGeo(r, p, pp, G, z), kinds, ...busy }; memo?.rows.set(r.key, { kinds, at }); }
     const wait = !r.sens && Boolean(ui.waits?.(r.key));
-    if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone });
+    if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone, kinds: at.kinds ?? null });
     let row = wait ? asBefore(at, ui.was) : at;
     const mo = mv ? mv.rowOf(r.key, p.y, now) : null;
     // ((FRAMES-B2) A kept row's place is never changed: a row on its way drawn from a copy.)
