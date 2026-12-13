@@ -1532,7 +1532,7 @@ pub(crate) fn names_script(arg: &str, script: &str) -> bool {
         return false;
     }
     let parts: Vec<&str> = arg.split('/').filter(|s| !s.is_empty() && *s != ".").collect();
-    match parts.iter().any(|s| *s == "..") {
+    match parts.contains(&"..") {
         true => crate::procs::base(arg) == crate::procs::base(script),
         false => !parts.is_empty() && script.ends_with(&format!("/{}", parts.join("/"))),
     }
