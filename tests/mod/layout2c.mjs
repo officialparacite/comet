@@ -5,12 +5,17 @@
 //       sensitive file, hues that change, the tree's width), one with the deaths' layout off: every layout's rows field by
 //       field, their paths' rows, the fold-back memory in its order and the layout's other parts the same; most death
 //       layouts taken from the layout before (57b3d06: no deaths' layout at all);
-//    2. the same on show-engine's real scene (COMET_SHOW_REAL: scene-show.jsonl; skipped without it).
+//    2. the same on show-engine's real scene (COMET_SHOW_REAL: scene-show.jsonl; skipped without it);
+//    3. a staged layout from the drawn rows as they are (stage.js beforeOf, copy on write): the drawn layout untouched,
+//       each staged one, once committed, the same as the layout made in turn, a few rows copied (57b3d06: every one);
+//    4. a chip click's second turn cut off by Herdr: the new chips' tree laid out within a check (57b3d06: not until
+//       the next layout).
 //   node tests/mod/layout2c.mjs        (LAYOUT2C_ONLY=n: one section)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
-import { loadMod, modFile, S } from "./harness.mjs";
+import vm from "node:vm";
+import { loadMod, modFile, S, world, riftSpace } from "./harness.mjs";
 
 let passed = 0;
 const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
@@ -37,7 +42,11 @@ function layoutSig(L) {
 function differs(a, b) {
   for (const k of ["other", "rows", "rowOf", "byPath", "mem"]) {
     const x = a[k], y = b[k];
-    if (typeof x === "string") { if (x !== y) return `${k}: ${x.slice(0, 300)} | ${String(y).slice(0, 300)}`; continue; }
+    if (typeof x === "string") {
+      if (x === y) continue;
+      const X = JSON.parse(x), Y = JSON.parse(y), f = Object.keys(X).find(q => JSON.stringify(X[q]) !== JSON.stringify(Y[q]));
+      return `${k}.${f}: ${JSON.stringify(X[f]).slice(0, 400)} | ${JSON.stringify(Y[f]).slice(0, 400)}`;
+    }
     if (x.length !== y.length) return `${k}: ${x.length} against ${y.length}`;
     for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) {
       const f = x[i].split("|"), g = y[i].split("|"), j = f.findIndex((s, q) => s !== g[q]);
@@ -84,7 +93,7 @@ function twoWorlds(steps, base = {}) {
 // files at the fold level (they die gray), ~/.cargo's registry (chains), $TMPDIR's rustc folders, a sensitive ~/.ssh/id
 // with an alert, one long name that alone makes the tree its widest; each picture 500 ms after the last, some paths
 // touched again, a few new; between pictures a layout every 33 ms (the deaths').
-if (on(1)) {
+function madeUp() {
   const T0 = 1_796_731_700_000, HOME = "/Users/owner", TMP = "/private/var/folders/00/owner/T", F = `${HOME}/w/rift`;
   const SP = { id: "sp2c0000000000000000000000000000001", name: "rift", folder: F, home: HOME, tmp: TMP, always: false, open: true, agents: ["kiro"], depth: 3, depth_all: 6 };
   const LIFE = 10000;
@@ -123,7 +132,7 @@ if (on(1)) {
       if (t > at) return;
       if (p.endsWith("quiet/q1")) t = at - 200;
       if (p.startsWith("examples/")) t = T0 + 20000 + 1000 * Math.floor((at - T0 - 20000) / 17000) * 17;
-      if (p.endsWith("quiet/q2")) t = T0 + 20000 + 1000 * Math.floor((at - T0 - 20000) / 15000) * 15;
+      if (p.endsWith("quiet/q2")) t = T0 + 20250 + 15000 * Math.floor((at - T0 - 20250) / 15000);
       if (t > at) return;
       const e = did === null ? { path: p, last: t, who: [] } : { path: p.startsWith("~/w/rift/") ? p.slice(9) : p, did, last: t, who: [[pid(i), did, 1, t]] };
       (p.startsWith("~") || p.startsWith("$") ? outside : files).push(e);
@@ -133,13 +142,30 @@ if (on(1)) {
     outside.push({ path: SENS, did: "read", last: ts, sensitive: true, who: [["rustc-1@1", "read", 1, ts]] });
     // (incremental/ folded by the engine (its own entry, read at the scene's start) with its touched files below it: its own
     // path dies while the folder lives on.)
-    files.push({ path: "target/debug/incremental", folded: true, count: 7, did: "read", last: T0 + 20500, who: [["rustc-4@1", "read", 1, T0 + 20500]] });
+    files.push({ path: "target/debug/incremental", folded: true, count: 7, did: "read", last: T0 + 20750, who: [["rustc-4@1", "read", 1, T0 + 20750]] });
     return { comet: 1, kind: "picture", seq: 100 + k, at, run: 7, space: SP, files, outside, procs: procs(at), alerts: [{ path: SENS, proc: "rustc-1@1", at: ts }], unseen: 1, hidden_reads: 0, missed: 0 };
   };
   const steps = [];
+  // (Three more pictures between the regular ones, 100 ms after picture K: one path new (an add alone), one path touched
+  // again (a touch alone), one dead path gone from the picture; each with its deaths after it.)
+  const more = (base, k, how) => {
+    const p2 = JSON.parse(JSON.stringify(base)), at = base.at + 100;
+    Object.assign(p2, { seq: base.seq * 10 + how.length, at });
+    if (how === "add") p2.files.push({ path: "target/debug/new-one", did: "new", last: at - 10, who: [["rustc-2@1", "new", 1, at - 10]] });
+    if (how === "touch") { const e = p2.files.find(x => x.path.startsWith("target/debug/deps/")); e.last = at - 10; e.who = [[e.who[0][0], e.who[0][1], 2, at - 10]]; }
+    if (how === "gone") { const j = p2.files.findIndex(x => x.path.startsWith("src/") && at - x.last > 10000); if (j >= 0) p2.files.splice(j, 1); }
+    return p2;
+  };
   for (let k = 0; k < 60; k++) {
     const pic = picAt(k), at = pic.at;
     steps.push({ pic, now: at, what: `picture ${k}` });
+    if (k === 12 || k === 25 || k === 40) {
+      const how = k === 12 ? "add" : k === 25 ? "touch" : "gone", p2 = more(pic, k, how);
+      steps.push({ pic: p2, now: p2.at, what: `picture ${k} and one ${how}` });
+      for (let s = 1; s <= 3; s++) steps.push({ pic: p2, now: p2.at + s * 33, death: true, what: `picture ${k} and one ${how} + ${s * 33} ms` });
+      steps.push({ pic, now: at + 233, what: `picture ${k} again` });
+      continue;
+    }
     // (The deaths between this picture and the next: a layout every 33 ms; at 20 of them the hues change, at 6 a folder is
     // opened by hand, at others nothing died at all.)
     for (let s = 1; s * 33 < 500; s++) {
@@ -151,6 +177,10 @@ if (on(1)) {
       steps.push(st);
     }
   }
+  return steps;
+}
+if (on(1)) {
+  const steps = madeUp();
   const r = twoWorlds(steps);
   assert(TR.DEATHS, "tree.js has the deaths' layout (DEATHS: 57b3d06 has none)");
   assert(r.rows > 400, `the build shows many rows (${r.rows})`);
@@ -159,7 +189,117 @@ if (on(1)) {
   assert(r.fastN < r.deaths, `and some made whole (a chain that would grow, gray rows, a group, hues, a folder opened by hand: ${r.deaths - r.fastN} of ${r.deaths})`);
   assert(TR.DEATHS.rows > r.fastN * 100, `the kept rows given their life's clock alone, not written again (${TR.DEATHS.rows} over ${r.fastN} layouts)`);
   pass(`1: ${r.fastN} of the ${r.deaths} death layouts taken from the layout before's rows, the rest laid out whole; ${TR.DEATHS.rows} kept rows given their clock alone`);
+  // (1b: the widest row dying alone among short ones: the tree narrows, so that death's layout is made whole.)
+  {
+    const T0 = 1_796_731_700_000, HOME = "/Users/owner";
+    const SP = { id: "sp2c0000000000000000000000000000002", name: "rift", folder: `${HOME}/w/small`, home: HOME, tmp: "/private/var/folders/00/owner/T", always: false, open: true, agents: [], depth: 3, depth_all: 6 };
+    const procs = () => [{ id: "rustc-1@1", pid: 101, name: "rustc", argv: ["rustc"], argc: 1, parent: null, running: true, started: T0, ended: null, count: 1, at: null, files: [] }];
+    const at = T0 + 50000, mk = (path, t) => ({ path, did: "read", last: t, who: [["rustc-1@1", "read", 1, t]] });
+    const fs = [];
+    for (let i = 0; i < 6; i++) fs.push(mk(`a/f${i}`, at - 50));
+    fs.push(mk("a/a-much-longer-name-than-the-others-in-this-folder.txt", at - 9900));
+    const pic = { comet: 1, kind: "picture", seq: 9001, at, run: 7, space: SP, files: fs, outside: [], procs: procs(at), alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+    const st2 = [{ pic, now: at, what: "a small scene" }];
+    for (let s2 = 1; s2 <= 8; s2++) st2.push({ pic, now: at + s2 * 33, death: true, what: `the small scene + ${s2 * 33} ms` });
+    const w0 = TR.DEATHS.why["the width"] ?? 0, r2 = twoWorlds(st2);
+    assert((TR.DEATHS.why["the width"] ?? 0) > w0, `the widest row's death narrows the tree: made whole (${(TR.DEATHS.why["the width"] ?? 0) - w0})`);
+    pass(`1b: the widest row dying alone: the tree narrowed, that layout made whole, every layout the same (${r2.fastN} of ${r2.deaths} from the layout before)`);
+  }
   console.log(`(kept rows given their clock alone: ${TR.DEATHS.rows}; made whole, why: ${JSON.stringify(TR.DEATHS.why)})`);
+}
+
+// ---- 3. a staged layout from the drawn rows as they are (stage.js beforeOf, copy on write) ----------------------------
+// The made-up build laid out in turn (A) and staged (B: each layout from beforeOf(drawn, lazy), the drawn layout read
+// before and after it, the kept rows' clocks written at the commit, stage.js stageSet): the drawn layout untouched by
+// every staged one, each staged layout after its commit the same as A's field by field, and far fewer rows copied than
+// the drawn layouts held (57b3d06 copied every row of each).
+if (on(3)) {
+  const ST = await import(modFile("stage"));
+  const steps = madeUp();
+  const A = { H: new VW.Health(), B: null, pics: new Map() }, Bw = { H: new VW.Health(), B: null, pics: new Map() };
+  const c0 = TR.COW?.copied ?? 0, s0 = TR.COW?.settled ?? 0;
+  let k = 0, rowsSeen = 0, staged = 0;
+  for (const st of steps) {
+    const lay = (w, before) => {
+      let p = w.pics.get(st.pic);
+      if (!p) { p = JSON.parse(JSON.stringify(st.pic)); w.pics.clear(); w.pics.set(st.pic, p); }
+      if (st.pre) st.pre(p);
+      const V = TV.treeVisible(p, { now: st.now, lens: null, count: null, whole: false, health: w.H, point: null });
+      return TR.treeLayout(p, { before, now: st.now, visible: V, log: TV.logOf(p), busyOpen: true, rowlife: 10, foldto: 1, ...st.o });
+    };
+    A.B = lay(A, A.B);
+    const drawn = Bw.B, was = drawn ? layoutSig(drawn) : null;
+    const L = lay(Bw, drawn ? ST.beforeOf(drawn, true) : null);
+    if (drawn) {
+      staged++; rowsSeen += drawn.rows.length;
+      // (The rows, their paths' rows and the layout's parts: what renders read. The fold-back memory, the index and the node
+      // tree are shared by every layout of a space, as before.)
+      const now2 = layoutSig(drawn), d = differs({ ...was, mem: [] }, { ...now2, mem: [] });
+      if (d) assert.fail(`step ${k} (${st.what}): the drawn layout changed under a staged one: ${d}`);
+    }
+    // (The commit: its fields swapped in, then its kept rows' clocks.)
+    const St = { v: { L, treeReal: L }, f: {} }, m = {};
+    ST.stageSet(m, St);
+    assert.equal(m.L, L, "the commit swaps the staged layout in");
+    const d = differs(layoutSig(A.B), layoutSig(L));
+    if (d) assert.fail(`step ${k} (${st.what}, ${L.rows.length} rows): a staged layout after its commit isn't the one laid out in turn: ${d}`);
+    Bw.B = L;
+    k++;
+  }
+  assert(TR.COW, "tree.js copies a staged layout's rows on write (COW: 57b3d06 copies every row in beforeOf)");
+  const copied = TR.COW.copied - c0, settled = TR.COW.settled - s0;
+  pass(`3: ${staged} staged layouts of the made-up build: the drawn layout untouched by each, each the same as the layout made in turn once committed`);
+  assert(copied < rowsSeen / 5, `a staged layout copies the rows it changes, not the drawn layout's every row (${copied} copied of ${rowsSeen})`);
+  assert(settled > 0, `kept rows took their clocks at the commit (${settled})`);
+  pass(`3: ${copied} rows copied over ${staged} staged layouts of ${rowsSeen} drawn rows (57b3d06: all ${rowsSeen}); ${settled} kept rows' clocks written at their commits`);
+}
+
+// ---- 4. a chip click's second turn cut off (the review of mod-2c's finding 8) ------------------------------------------
+// Herdr cuts off a job past its budget and runs no finally (here: node's vm timeout, spinning in a picture entry's getter
+// while the layout reads it, as soak 16 cuts). The click's second turn (main.js clickRestNow: the layout with the new
+// chips and what it draws) cut there: the tree's rows still the old chips' until cutMark sees the turn's mark and cutOff
+// lays the picture out again, within a check (LOOP_CHECK_MS). The warm loop's own relayout each second (keepFading) is held
+// here, so only the cut's mark can bring the new chips' rows (57b3d06: none until the next layout).
+if (on(4)) {
+  const T0 = 1_796_731_700_000, HOME = "/Users/owner", F = `${HOME}/w/rift`;
+  const SPc = { id: "sp2c0000000000000000000000000000004", name: "rift", folder: F, home: HOME, tmp: "/private/var/folders/00/owner/T", always: false, open: true, agents: [], depth: 3, depth_all: 6 };
+  const at = T0 + 30000, files = [];
+  for (let i = 0; i < 60; i++) { const did = i % 2 ? "read" : "write"; files.push({ path: `src/m${i % 6}/f${i}.rs`, did, last: at - 50, who: [[`p-${i % 3}@1`, did, 1, at - 50]] }); }
+  const procs = [0, 1, 2].map(i => ({ id: `p-${i}@1`, pid: 10 + i, name: "cargo", argv: ["cargo"], argc: 1, parent: null, running: true, started: T0, ended: null, count: 1, at: null, files: [] }));
+  const pic = { comet: 1, kind: "picture", seq: 7001, at, run: 7, space: SPc, files, outside: [], procs, alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+  const SPACE = { ...riftSpace(), id: SPc.id, folder: F, name: "rift" };
+  const w = await world({ spaces: [SPACE], pics: [pic], size: [1800, 1100] }), m = w.monitor();
+  globalThis.__cometHost.clock = at;
+  await w.frame(); await w.frame(100);
+  assert(m.L?.mode === "tree" && !m.L.lens, "the picture laid out, no chip on");
+  m.keepFading = () => {};
+  // (The cut: an entry whose path spins while the trap is on, read by the layout's visible set or tree.)
+  const spin = { on: false, hit: 0 };
+  const i0 = m.pic.files.findIndex(e => e.path === "src/m3/f3.rs"), e0 = m.pic.files[i0], v0 = e0.path;
+  const trapped = { ...e0 };
+  Object.defineProperty(trapped, "path", { enumerable: true, get() { if (spin.on) { spin.hit++; for (;;) { /* past its budget */ } } return v0; } });
+  m.pic.files[i0] = trapped;
+  const cutIn = fn => {
+    globalThis.__l2ccut = () => { spin.on = true; fn(); };
+    try { vm.runInThisContext("globalThis.__l2ccut()", { timeout: 150 }); } catch (e) { if (e?.code !== "ERR_SCRIPT_EXECUTION_TIMEOUT") throw e; }
+    spin.on = false; delete globalThis.__l2ccut;
+  };
+  const real = m.clickRestNow.bind(m);
+  let cut = 0;
+  m.clickRestNow = cx => { if (cut++ === 0) cutIn(() => real(cx)); else real(cx); };
+  const cuts0 = m.cuts ?? 0;
+  S.call(w.root, "event", cx => m.act.chip("read", cx));
+  await w.frame(60);
+  assert(cut === 1 && spin.hit >= 1, `the click's second turn cut off in its layout (${cut}, the trap hit ${spin.hit})`);
+  assert(!m.L.lens, "right after the cut the tree is still the old chips' (the cut's layout never ended)");
+  let seen = null;
+  for (let t = 100; t <= 2000 && seen === null; t += 100) { await w.frame(100); if (m.L?.lens?.key === "read") seen = t; }
+  assert(seen !== null && seen <= 1200, `the tree laid out with the new chips ${seen} ms after the cut (within a check, LOOP_CHECK_MS; 57b3d06: not until the next layout)`);
+  assert((m.cuts ?? 0) > cuts0, `the cut counted (${(m.cuts ?? 0) - cuts0})`);
+  assert(!m.layWork && !m.turnWork, "no mark left after the recovery");
+  if (w.h.errors.length) throw w.h.errors[0];
+  pass(`4: a chip click's second turn cut off in its layout: the new chips' tree drawn ${seen} ms after (the mark seen by the check), the cut counted, no mark left`);
+  await S.closeCopy(w.root);
 }
 
 // ---- 2. show-engine's real scene ----------------------------------------------------------------------------------

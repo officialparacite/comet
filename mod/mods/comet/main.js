@@ -654,7 +654,10 @@ export class Monitor {
     // chainIdle) that ends sooner isn't taken for a cut.)
     const chain = Boolean(this.staging) && ((this.chainWork > 0 && this.chainWork === this.chainRun && now - (this.chainWorkAt ?? now) >= LOOP_BACK_MS) || (this.chainBack != null && now - this.chainBack >= LOOP_BACK_MS));
     const loop = Boolean(this.looping) && ((this.loopWork > 0 && this.loopWork === this.loopRun + 1 && now - (this.loopAt ?? now) >= LOOP_BACK_MS) || (this.loopOn != null && this.loopBack != null && now - this.loopBack >= LOOP_BACK_MS));
-    return { chain, loop };
+    // ((LAYOUT-2C, finding 8) A relayout or a click's second turn (layWork, turnWork: one job, no wait inside) seen marked
+    // from another job: cut off.)
+    const lay = this.layWork > 0 || this.turnWork > 0;
+    return { chain, loop, lay };
   }
   // ((CRASH4) In every render of the copy and its parts (render must not start tasks or notify): a stage's swap left behind
   // put back at once (stageOut: only fields), so nothing half applied is drawn; the rest of the undoing a turn on (cutOff).)
@@ -671,7 +674,7 @@ export class Monitor {
     if (this.swap) this.swapCut = stageOut(this) ?? true;
     if (this.cutDue || this.closed) return;
     const c = this.swapCut ? null : this.cutMark();
-    if (!this.swapCut && !c.chain && !c.loop) return;
+    if (!this.swapCut && !c.chain && !c.loop && !c.lay) return;
     this.cutDue = true;
     cx?.timer?.after?.(0, cx => { this.cutDue = false; this.cutOff(cx); });
   }
@@ -686,9 +689,13 @@ export class Monitor {
     if (this.closed) return false;
     const was = stageOut(this) ?? this.swapCut, c = this.cutMark();
     this.swapCut = null;
-    if (!was && !c.chain && !c.loop) return false;
+    if (!was && !c.chain && !c.loop && !c.lay) return false;
     this.cuts = (this.cuts ?? 0) + 1;
+    this.layWork = 0; this.turnWork = 0;
     this.layCopy = false; this.layHalf = null;
+    // ((LAYOUT-2C, finding 8) Only a relayout or a click's turn cut (no stage, chain or loop job): the drawn picture laid out
+    // again and drawn; the loop and a staged job going on are theirs.)
+    if (!was && !c.chain && !c.loop) { this.liveCounts = null; if (this.pic) { this.refresh({ top: true, map: true, insp: true, hint: true }, cx); this.relaySoon(cx); } return true; }
     this.liveCounts = null;
     // (The files rows' cache changed in place only by a picture taken at once (take(): its stages on the cache itself, in
     // the loop's job); a staged one works on a copy, let go with it.)
@@ -1217,7 +1224,8 @@ export class Monitor {
   // ((FIX, item 6) VIS: the visible set to lay it out with (the search pass's end hands its finished set: a visible stage
   // made afresh would run the whole pass again), kept through a staged relayout's new beginnings.)
   relaySoon(cx, what = RELAY_WHAT, vis = undefined) {
-    if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { this.relayout(vis); this.refresh(what, cx); return; }
+    // ((LAYOUT-2C, finding 8) A relayout at once and what it draws, marked (turnWork) as the click's second turn is.)
+    if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { this.turnWork = Date.now(); this.relayout(vis); this.refresh(what, cx); this.turnWork = 0; return; }
     // ((CRASH2, the review's L5) A dead chain let go first, so what's wanted now is kept for the chain started here.)
     const busy = this.stagingNow();
     this.relayWant = { what: whatOf(this.relayWant?.what, what), by: null, vis: vis !== undefined ? vis : this.relayWant?.vis };
@@ -1514,6 +1522,9 @@ export class Monitor {
     // go, so that relayout makes its own.)
     if (this.relayWant) this.relayWant.vis = undefined;
     if (!this.pic) { this.L = null; return; }
+    // ((LAYOUT-2C, the review of mod-2c's finding 8) Marked while it runs (layWork): a relayout Herdr cut off is seen by
+    // cutMark and laid out again (cutOff), not left with the old chips' tree until the next layout.)
+    this.layWork = Date.now();
     // ((R2F-d) The layout's whole work on the safety limit's clock too (a timer's, a setting's, a pass's): (S2A) its turn
     // in the share of the last 2 s (safeTurn).)
     const w0 = Date.now();
@@ -1533,6 +1544,7 @@ export class Monitor {
     this.safeTurn(Date.now() - w0);
     // ((S2C) Its work, whether the next relayout from a timer or a setting is made in stages: relaySoon.)
     this.layWas = Date.now() - w0;
+    this.layWork = 0;
   }
   // ((M1) The tree's layout (FT's tree.js) for take() and relayout() alike: layout()'s options, the folders' chevrons
   // (treeOpen) and the group switch. A new picture in tree mode is laid out as a tree at once, not as boxes until the
@@ -1543,7 +1555,8 @@ export class Monitor {
     // ((S2A) The safety limit's step 1 paces the loop's asks now (paceMs); no picture waits for a mark here. A staged
     // picture's layout before is given as a copy (layCopy, stage.js beforeOf): tree.js patches its rows in place, and the
     // drawn one stays whole until the commit; laid out and drawn in one turn, its own rows are patched as before.)
-    const B0 = this.L?.held ? this.treeReal ?? null : this.L, before = this.layHalf ?? (this.layCopy ? beforeOf(B0) : B0);
+    // ((LAYOUT-2C) Copy on write unless the pointer holds the tree (stage.js beforeOf).)
+    const B0 = this.L?.held ? this.treeReal ?? null : this.L, before = this.layHalf ?? (this.layCopy ? beforeOf(B0, !this.holds?.tree) : B0);
     // ((PT) The layout before is the tree's own, not the one a hold showed; while the pointer is on the tree, it holds
     // still: treeHeldOf.)
     // ((SPEED-2b) log: the visible set's change log of this picture, the index's entries follow it. (M7) Not in treeOpts:
@@ -4090,7 +4103,12 @@ export class Monitor {
     // dims the drawn tree's, and keeps no layout alive.)
     this.lensNow = null;
     if (this.closed) return;
+    // ((LAYOUT-2C, the review of mod-2c's finding 8) The layout and what it draws marked (turnWork): Herdr cutting this turn
+    // off (it took up to ~200 ms on the PC's busy reel) left the old chips' rows and dims until the next layout; cutMark sees
+    // the mark and cutOff lays the picture out again.)
+    this.turnWork = Date.now();
     this.filters.changed(null, cx);
+    this.turnWork = 0;
   }
   // The wheel over a history half (WHICH: "procs" | "files"): it scrolls on its own, at most once a frame.
   histWheel(which, e, cx) {

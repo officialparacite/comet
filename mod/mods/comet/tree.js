@@ -70,6 +70,18 @@ export const SWEEP = { on: true, n: 0 };
 // counts them. layout.mjs lays scenes out with it off and on and compares every layout's rows.)
 export const DEATHS = { on: true, n: 0, rows: 0, why: {} };
 const NO_MEM = Object.freeze([]);
+// ((LAYOUT-2C) TEST-ONLY counts: the rows a staged layout copied from the drawn one (own), the clocks it kept for the commit.)
+export const COW = { copied: 0, settled: 0 };
+/** ((LAYOUT-2C) Layout L's kept rows given the clocks it worked out for them (L.times), once: a staged layout's kept rows are
+ * the drawn layout's until its commit (stage.js stageSet). */
+export function settleTimes(L) {
+  const t = L?.times;
+  if (!Array.isArray(t)) return;
+  L.times = null;
+  const rows = L.rows;
+  for (let j = 0; j < t.length; j += 5) { const r = rows[t[j]]; r.ticks = t[j + 1]; r.meter = t[j + 2]; r.goal = t[j + 3]; r.ends = t[j + 4]; }
+  COW.settled += t.length / 5;
+}
 /** The nodes of NODES that needn't stay (STAYS(n) false) and that nothing staying is under: let go, deepest first (a node
  * never goes while a node of the map sits under it, so a folder found again is the one its places point to). TOP stays.
  * How many went. */
@@ -942,16 +954,18 @@ export function treeLayout(pic, o = {}) {
     for (const [id, c] of colors) if (B.colors.get(id) !== c) (moved ??= new Set()).add(id);
     for (const id of B.colors.keys()) if (!colors.has(id)) (moved ??= new Set()).add(id);
     if (moved !== null) for (let i = 0; i < n; i++) if (!cut[i] && moved.has(B.rows[i].by)) up.add(i);
+    // (An ancestor: a plain folder's row, and no chain growing through it now (endOf's walk: one that lost rows or its own
+    // paths can be left with one folder and nothing of its own).)
     for (const a of up) {
       const d = ds[a], An = d.node;
       if (cut[a] || !An || !An.live || d.manual || d.closed || d.group || d.busy || d.gray || d.listed || d.kind === "more") return no("an ancestor not a plain folder");
-    }
-    // (A folder that lost rows: no group among them, no chain growing through it (endOf's walk), no remembered row at the
-    // fold level that a dead row hid and that would show gray now (graysOf: its own, and its folder row's below it).)
-    for (const [pi, a] of dead) {
-      const d = ds[pi], An = d.node;
-      if (groupIn.has(d.key)) return no("a group");
       if (An !== top && An.dir && !An.space && !An.items.length && An.kids.length === 1 && An.kids[0].dir && open.get(kOf(An)) === undefined) return no("a chain");
+    }
+    // (A folder that lost rows: no group among them, no remembered row at the fold level that a dead row hid and that
+    // would show gray now (graysOf: its own, and its folder row's below it).)
+    for (const [pi, a] of dead) {
+      const d = ds[pi];
+      if (groupIn.has(d.key)) return no("a group");
       for (const m of memBy.get(d.key) ?? NO_MEM) if (m.lvl <= foldto && overlaps(m.a, a)) return no("a gray row");
       if (d.parent !== null) for (const m of memBy.get(d.parent) ?? NO_MEM) if (m.lvl <= foldto && m.a !== d.a && under(m.a, d.a) && overlaps(m.a, a)) return no("a gray row");
     }
@@ -1159,6 +1173,13 @@ export function treeLayout(pic, o = {}) {
   const patchOf = Boolean(IX && oldRow && B.rowOf instanceof Map && IX.lay === B.lid);
   // ((LAYOUT-2C) A death's layout keeps the layout before's paths' rows less those that went (its rows are the same).)
   const rows = [], row = new Map(), rowOf = patchOf ? B.rowOf : new Map(), byPath = FAST ? new Map(B.byPath) : new Map();
+  // ((LAYOUT-2C, SHOW-M7's merge note 1) A staged picture's or relayout's layout is made from the drawn one's rows as they
+  // are (stage.js beforeOf: COW): a row this layout changes is copied first (own: the one place a layout writes a kept
+  // row's fields), and a kept row whose only change is its life's clock (ticks, meter, goal, ends) keeps the drawn one's
+  // until the commit (TIMES: row index and its four values, written by settleTimes when the picture is swapped in). Before,
+  // every row of the drawn layout was copied for each staged layout (~60 fields, 2,863 rows at the real scene's most).)
+  const cow = Boolean(B?.cow), mine = cow ? new Map() : null, times = cow ? [] : null;
+  const own = r => { if (!cow || mine.has(r)) return r; const c = { ...r }; mine.set(c, r); COW.copied++; return c; };
   // ((SPEED-3) What rowOf changed since the layout before's (its state: B.lid): every path let go or set to another row,
   // so the files Inspector's rows follow it alone (files.js deltaRows); null when rowOf is made afresh.)
   const rlog = patchOf && B.lid !== undefined ? [] : null;
@@ -1195,7 +1216,35 @@ export function treeLayout(pic, o = {}) {
   const top0 = PILLAR_PAD, bottom = list.length ? yLast + ROW_H : PILLAR_PAD + ROW_H;
   const mid = (top0 + bottom) / 2, ph = Math.max(PILLAR_MIN, bottom - top0 + 2 * PILLAR_PAD);
   let py = mid - ph / 2;
-  const shift = py < 0 ? -py : 0, timed = FAST ? new Set() : null;
+  const shift = py < 0 ? -py : 0, timed = FAST || cow ? new Set() : null;
+  // ((LAYOUT-2C) Staged: row R's clock (from emitted row D, or light LT) kept for the commit as row I's, when it moved.)
+  const timesLater = (i, r, d, lt) => {
+    let tk, mt, gl, en;
+    if (lt) { tk = lt.ticks; mt = lt.meter; gl = lt.goal; en = lt.ends; }
+    else {
+      if (!d.node && !d.gnodes) return;
+      let live = false, newest = -Infinity;
+      if (d.node) { if (d.node.live) { live = true; newest = d.node.newest; } }
+      else for (const n of d.gnodes) if (n.live) { live = true; if (n.newest > newest) newest = n.newest; }
+      const left = live ? Math.min(life, life - (now - newest)) : 0;
+      tk = live ? Math.ceil(left / 1000) : 0; mt = live ? Math.min(1, left / life) : 0; gl = live ? Math.max(0, (left - 1000) / life) : 0;
+      en = live && !(d.pinned || d.space !== null) ? now + left : Infinity;
+    }
+    if (r.ticks !== tk || r.meter !== mt || r.goal !== gl || r.ends !== en) times.push(i, tk, mt, gl, en);
+  };
+  // ((LAYOUT-2C) Whether kept row O is what rowFill would make it from D, LT, NAME, IS_OPEN, X, Y, W but for its clock:
+  // every field it writes, the rows' shift down to the pillars counted.)
+  const sameButTimes = (o, d, lt, name, isOpen, x, y, w) => {
+    const yy = y + shift, mid = y + ROW_H / 2 + shift;
+    return o.key === d.key && o.real === (d.group || d.kind === "more" ? null : d.a) && (samePlaces || o.path === (d.kind === "more" ? null : d.group ? null : PL.show(d.a)))
+      && o.root === (d.depth === 0 ? d.key : (d.tag === "/" ? "/" : d.tag)) && o.depth === d.depth && o.kind === d.kind && o.name === name && o.open === isOpen
+      && o.canOpen === (d.kind === "dir" && !d.busy) && o.folded === d.folded && o.group === d.group && o.members === d.members && o.gray === (lt.gray ?? d.gray)
+      && o.manual === d.manual && o.listed === d.listed && o.busy === d.busy && o.chain === d.chain && o.space === d.space && o.pinned === d.pinned
+      && o.more === (d.more ?? 0) && o.closed === Boolean(d.closed) && o.by === lt.by && o.color === lt.color && o.sensIn === lt.sensIn && o.did === lt.did
+      && o.gone === lt.gone && o.sens === lt.sens && o.lib === lt.lib && o.dead === lt.dead && o.held === lt.held && o.unlit === lt.unlit && o.last === lt.last
+      && o.live === lt.live && o.bold === (d.depth === 0) && o.engine === Boolean(d.node?.engine) && o.parent === d.parent && o.x === x && o.y === yy && o.w === w
+      && o.h === ROW_H && o.guideX === (d.depth === 0 ? null : TX + (d.depth - 1) * INDENT + GUIDE_IN) && o.inp?.x === x && o.inp.y === mid && o.out?.x === RX && o.out.y === mid;
+  };
   let y = PILLAR_PAD, reused = 0;
   list.forEach((d, i) => {
     if (d.depth === 0 && i > 0) y += ROOT_GAP;
@@ -1206,7 +1255,7 @@ export function treeLayout(pic, o = {}) {
     if (FAST && !FAST.aff.has(d)) {
       const r0 = oldRow.get(d.key);
       if (r0 !== undefined && r0.key === d.key && r0.open === isOpen && r0.x === x && r0.y === y + shift && r0.w === w && r0.members === d.members) {
-        rowTimes(r0, d);
+        if (cow) timesLater(rows.length, r0, d, null); else rowTimes(r0, d);
         DEATHS.rows++; timed.add(r0);
         reused++; rows.push(r0); row.set(r0.key, r0);
         return;
@@ -1227,6 +1276,15 @@ export function treeLayout(pic, o = {}) {
     // was: rowOf takes the paths that came on below it (those that went off left with `gone`).)
     const kn = patchOf && !sameM && r !== undefined && d.node?.mb === d.members && d.node.mw === mw && r.members === d.node.mf ? d.node : null;
     if (r !== undefined && r.key === d.key) {
+      // ((LAYOUT-2C) Staged: a kept row the same but for its clock keeps the drawn one's fields until the commit.)
+      if (cow && !mine.has(r) && sameButTimes(r, d, lt, name, isOpen, x, y, w)) {
+        timesLater(rows.length, r, null, lt); timed.add(r);
+        reused++; rows.push(r); row.set(r.key, r);
+        if (!sameM) { if (rlog === null) for (const p of r.members) rowOf.set(p, r.key); else for (const p of r.members) if (rowOf.get(p) !== r.key) { rowOf.set(p, r.key); rlog.push(p); } }
+        if (d.node) for (const it of d.node.items) byPath.set(it.e.path, r);
+        return;
+      }
+      r = own(r);
       if (r.w !== w || r.name !== name || r.folded !== d.folded || r.group !== d.group) r.cut = undefined;
       rowFill(r, d, lt, name, isOpen, x, y, w);
       reused++;
@@ -1245,10 +1303,11 @@ export function treeLayout(pic, o = {}) {
   // every layout of the copy (+1.1 MB a picture on the owner's real pictures). QuickJS keeps only what each closure reads,
   // so Herdr never had the chain; the soak's heap checks run in node.)
   let kept = Boolean(oldRow) && reused === rows.length && B.rows.length === rows.length;
-  for (let i = 0; kept && i < rows.length; i++) if (B.rows[i] !== rows[i]) kept = false;
+  // ((LAYOUT-2C) A staged layout's copy of a drawn row counts as that row: the layout is kept as it was laid out in turn.)
+  for (let i = 0; kept && i < rows.length; i++) if (B.rows[i] !== rows[i] && (mine === null || mine.get(rows[i]) !== B.rows[i])) kept = false;
   const how = !oldRow || !reused ? "fresh" : kept ? "kept" : "patched";
   // (Kept: the layout before's rows, the same array (TP's kept layout).)
-  const rowsL = kept ? B.rows : rows;
+  const rowsL = kept && !cow ? B.rows : rows;
   // ---- the pillars, spanning the rows (at least PILLAR_MIN tall, round the rows' middle: py above).
   if (py < 0) { for (const r of rows) if (timed === null || !timed.has(r)) { r.y += shift; r.inp.y += shift; r.out.y += shift; } py = 0; }
   const prism = { x: 0, y: py, w: PRISM_W, h: ph, inp: { x: 0, y: py + ph / 2 } };
@@ -1273,6 +1332,8 @@ export function treeLayout(pic, o = {}) {
     // ((LAYOUT-2C) What a death's layout after it starts from: its emitted rows (ds, one a row), their needs, the plans'
     // inputs, whether a key came twice, the processes' colours.)
     ds: list, needs, sig, dup: out.length !== list.length, colors,
+    // ((LAYOUT-2C) Staged from the drawn rows: the clocks its kept rows take at the commit (settleTimes), or null.)
+    times: times && times.length ? times : null,
     // (H2's 🧹: the tree's gray rows forgotten; the next layout shows none.)
     clearKept: () => { mem.clear(); },
     // ((SHOW-M5) The chips' lens this layout saw its entries through (null: everything shows), and the processes bright under

@@ -6,7 +6,7 @@
   "    // (B's rows by key, by their place (a chain's by its end) and by their head's key; and the folders holding a group.)"
  ],
  [
-  "L2C-1 a chain that would grow through a folder left with one folder isn't looked for",
+  "L2C-1 a chain that would grow through an ancestor left with one folder isn't looked for",
   "tree.js",
   "      if (An !== top && An.dir && !An.space && !An.items.length && An.kids.length === 1 && An.kids[0].dir && open.get(kOf(An)) === undefined) return no(\"a chain\");",
   "      if (false) return no(\"a chain\");"
@@ -18,13 +18,13 @@
   "      for (const m of memBy.get(d.key) ?? NO_MEM) if (m.lvl < 0 && overlaps(m.a, a)) return no(\"a gray row\");"
  ],
  [
-  "L2C-3 the folder row's remembered rows below a folder that lost rows aren't looked for",
+  "L2C-3 the folder row's remembered rows below a folder that lost rows aren't looked for (must survive: equivalent in a death's layout: such rows are moved under the folder's own row by the memory's loop the layout a chain splits, and no chain splits when only lives run out)",
   "tree.js",
   "      if (d.parent !== null) for (const m of memBy.get(d.parent) ?? NO_MEM) if (m.lvl <= foldto && m.a !== d.a && under(m.a, d.a) && overlaps(m.a, a)) return no(\"a gray row\");",
   "      if (d.parent !== null) for (const m of memBy.get(d.parent) ?? NO_MEM) if (m.lvl < 0 && m.a !== d.a && under(m.a, d.a) && overlaps(m.a, a)) return no(\"a gray row\");"
  ],
  [
-  "L2C-4 a group among the dead rows' folder isn't looked for",
+  "L2C-4 a group among the dead rows' folder isn't looked for (must survive: equivalent: a group's dead member has no row under its folder's row (refused before), and a group beside a dead row keeps its members and counts)",
   "tree.js",
   "      if (groupIn.has(d.key)) return no(\"a group\");",
   "      if (false) return no(\"a group\");"
@@ -130,5 +130,65 @@
   "tree.js",
   "    same = viaLog && log.n === ix.ln;",
   "    same = viaLog;"
+ ],
+ [
+  "L2C-30 a staged layout writes the drawn layout's rows (no copy on write)",
+  "tree.js",
+  "  const own = r => { if (!cow || mine.has(r)) return r; const c = { ...r }; mine.set(c, r); COW.copied++; return c; };",
+  "  const own = r => r;"
+ ],
+ [
+  "L2C-31 a staged death's layout writes the drawn rows' clocks",
+  "tree.js",
+  "        if (cow) timesLater(rows.length, r0, d, null); else rowTimes(r0, d);",
+  "        rowTimes(r0, d);"
+ ],
+ [
+  "L2C-32 the commit leaves the kept rows' meters",
+  "tree.js",
+  "  for (let j = 0; j < t.length; j += 5) { const r = rows[t[j]]; r.ticks = t[j + 1]; r.meter = t[j + 2]; r.goal = t[j + 3]; r.ends = t[j + 4]; }",
+  "  for (let j = 0; j < t.length; j += 5) { const r = rows[t[j]]; r.ticks = t[j + 1]; r.goal = t[j + 3]; r.ends = t[j + 4]; }"
+ ],
+ [
+  "L2C-33 the commit doesn't give the kept rows their clocks",
+  "stage.js",
+  "  for (const k of [\"L\", \"treeReal\"]) if (has(St.v, k)) settleTimes(St.v[k]);",
+  "  void settleTimes;"
+ ],
+ [
+  "L2C-34 a staged kept row's colour isn't compared",
+  "tree.js",
+  "&& o.closed === Boolean(d.closed) && o.by === lt.by && o.color === lt.color && o.sensIn === lt.sensIn",
+  "&& o.closed === Boolean(d.closed) && o.by === lt.by && o.sensIn === lt.sensIn"
+ ],
+ [
+  "L2C-35 a staged copy of a drawn row counts as a new row (the layout patched, not kept)",
+  "tree.js",
+  "if (B.rows[i] !== rows[i] && (mine === null || mine.get(rows[i]) !== B.rows[i])) kept = false;",
+  "if (B.rows[i] !== rows[i]) kept = false;"
+ ],
+ [
+  "L2C-36 a row kept with its clock alone is shifted down to the pillars again",
+  "tree.js",
+  "  if (py < 0) { for (const r of rows) if (timed === null || !timed.has(r)) { r.y += shift; r.inp.y += shift; r.out.y += shift; } py = 0; }",
+  "  if (py < 0) { for (const r of rows) { r.y += shift; r.inp.y += shift; r.out.y += shift; } py = 0; }"
+ ],
+ [
+  "L2C-37 beforeOf copies every row again (lazy ignored)",
+  "stage.js",
+  "  if (lazy) return { ...B, cow: true, rowOf: B.rowOf instanceof Map ? new Map(B.rowOf) : B.rowOf };",
+  "  void lazy;"
+ ],
+ [
+  "L2C-40 a cut relayout's or click turn's mark isn't seen",
+  "main.js",
+  "    const lay = this.layWork > 0 || this.turnWork > 0;",
+  "    const lay = false;"
+ ],
+ [
+  "L2C-41 a cut relayout or click turn isn't laid out again",
+  "main.js",
+  "    if (!was && !c.chain && !c.loop) { this.liveCounts = null; if (this.pic) { this.refresh({ top: true, map: true, insp: true, hint: true }, cx); this.relaySoon(cx); } return true; }",
+  "    if (!was && !c.chain && !c.loop) { this.liveCounts = null; return true; }"
  ]
 ]
