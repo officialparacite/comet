@@ -1042,6 +1042,10 @@ if (on(13)) {
   const said = []; LN.kindsDone(both, (k, t) => said.push([k, t]));
   assert(said.some(([k, t]) => k === "read" && t === T0 + 3) && !said.some(([k]) => k === "details"), `kindsDone says the details read as a read (${JSON.stringify(said)})`);
   assert.deepEqual(LN.foldedTimes(both), { write: T0 + 9, read: T0 + 3 }, "History keeps the row's kinds with its details read folded");
+  // (A details read newer than the row's read is the read's time: through the lens (👁 alone) and kept by History.)
+  const oldRead = ["1@1/vim", "write", 1, T0 + 9, { write: T0 + 9, read: T0 - 60_000, details: T0 }];
+  const le = LN.lensEntry({ path: "b.rs", did: "write", last: T0 + 9, who: [oldRead] }, LN.lensOf(["read"], []));
+  assert(le?.last === T0 && le.who[0][3] === T0 && LN.foldedTimes(oldRead).read === T0, `a details read newer than the row's read: its read's time, through the lens and kept (${JSON.stringify(le && { last: le.last, who: le.who })})`);
   const he = HI.fileEntry({ path: "a.rs", did: "write", last: T0 + 9, who: [both] }, T0 + 9, T0 + 10_009, () => null, () => "vim");
   assert(he.kinds.some(x => x.k === "read" && x.n === 1) && he.who[0]?.t?.read === T0 + 3 && he.who[0].t.details === undefined, `History's row: the details read beside the write a read, kept folded (${JSON.stringify({ kinds: he.kinds, t: he.who[0]?.t })})`);
   // (The fold-back memory's kinds (tree.js kindMask): a details read's gray row is a read's, kept under 👁 alone, not ✏.)

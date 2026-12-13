@@ -78,9 +78,9 @@
   "  return p => false;"
  ],
  [
-  "SM7-13 a delete-only row kept whole again (did \"write\" under the deleted chip)",
+  "SM7-13 a delete-only row kept whole again (did \"write\" under the deleted chip) (re-aimed MOD-2C4d)",
   "lens.js",
-  "      if (!out && o[w[1]] !== undefined) {",
+  "      if (!out && Number.isFinite(timeOfKind(o, w[1]))) {",
   "      if (!out) {"
  ],
  [
@@ -90,10 +90,10 @@
   "  const kindAt = (k, at) => { if (Number.isFinite(at)"
  ],
  [
-  "SM7-15 the lens entry's kind from the newest kept row's own kind again",
+  "SM7-15 the lens entry's kind from the newest kept row's own kind again (re-aimed MOD-2C4d)",
   "lens.js",
-  "      for (const k in o) if (kinds.has(k) && Number.isFinite(Number(o[k]))) { on[k] = o[k]; kindAt(k, Number(o[k])); }",
-  "      for (const k in o) if (kinds.has(k) && Number.isFinite(Number(o[k]))) { on[k] = o[k]; kindAt(w[1], tOn); }"
+  "if (Number.isFinite(at)) { on[k] = at; kindAt(k, at); } } }",
+  "if (Number.isFinite(at)) { on[k] = at; kindAt(w[1], tOn); } } }"
  ],
  [
   "SM7-17 a partial row keeps the row's whole count",
@@ -120,9 +120,9 @@
   "    for (const w of Array.isArray(e?.who) ? e.who : []) { if (!Array.isArray(w) || !(w[1] === \"read\" || w[1] === \"write\" || w[1] === \"new\")) continue; const t = Number(w[3]) || 0; if (!by[w[1]] || t >= by[w[1]].t) by[w[1]] = { id: String(w[0]), t }; }"
  ],
  [
-  "SM7-21 the moment column leaves the other kinds out",
+  "SM7-21 the moment column leaves the other kinds out (re-aimed MOD-2C4d)",
   "history.js",
-  "      if (o !== null) for (const q in o) if (q !== w[1] && Number.isFinite(Number(o[q]))) { if (q === \"read\") r += 1; else if (q === \"write\") wr += 1; else if (q === \"new\") nw += 1; }\n",
+  "      if (o !== null) for (const q0 in o) { const q = q0 === \"details\" ? (o.read === undefined ? \"read\" : null) : q0; if (q !== null && q !== w[1] && Number.isFinite(Number(o[q0]))) { if (q === \"read\") r += 1; else if (q === \"write\") wr += 1; else if (q === \"new\") nw += 1; } }\n",
   "\n"
  ],
  [
@@ -132,10 +132,10 @@
   "    n[k] += c;"
  ],
  [
-  "SM7-23 the history's words by the row's kind alone",
+  "SM7-23 the history's words by the row's kind alone (re-aimed MOD-2C4d)",
   "history.js",
-  "    if (t.length) for (const q of t) x.ks.push({ k: q }); else x.ks.push({ k: w.k });",
-  "    x.ks.push({ k: w.k });"
+  "    if (w.moved) x.ks.push({ k: \"moved\" }); else if (t.length) for (const q of t) x.ks.push({ k: q }); else x.ks.push({ k: w.k });",
+  "    if (w.moved) x.ks.push({ k: \"moved\" }); else x.ks.push({ k: w.k });"
  ],
  [
   "SM7-24 unhold replaces a running ripple of a kind still on",

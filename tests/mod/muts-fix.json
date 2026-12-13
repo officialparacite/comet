@@ -9,7 +9,7 @@
  ["FIX-7 (1) a row the pointer holds folded", "tree.js", "k.sens || k.hold || spaceWay.has(k.a)", "k.sens || spaceWay.has(k.a)"],
  ["FIX-8 (1) a held file's hold not passed up its folders", "tree.js", "        if (k.hold) hold = true;\n", ""],
  ["FIX-9 (1) a held item not marked held", "tree.js", "hold: held.size > 0 && held.has(e.path),", "hold: false,"],
- ["FIX-10 (1) an alerted file not sensitive", "tree.js", "const isSens = e => Boolean(e?.sensitive) || (alerted.size > 0 && alerted.has(e?.path));", "const isSens = e => Boolean(e?.sensitive);"],
+ ["FIX-10 (1) an alerted file not sensitive (re-aimed MOD-2C4d)", "tree.js", "  const isSens = e => alarmOf(e, alerted);", "  const isSens = e => alarmOf(e, null);"],
  ["FIX-11 (1) the space's way only its folder", "tree.js", "for (const s of spaces) if (s.joined) for (let q = s.folder; q !== \"/\"; q = upA(q)) spaceWay.add(q);", "for (const s of spaces) if (s.joined) spaceWay.add(s.folder);"],
  ["FIX-13 (2) every wave puts the move off again ((MOTION-b) re-aimed)", "rowmove.js", "    const most = this.firstDraw == null ? Infinity : this.firstDraw + MOVE_MOST;", "    const most = Infinity;"],
  ["FIX-14 (2) a due move not drawn yet counts as done ((MOTION-b) re-aimed)", "rowmove.js", "    if (!this.pending) { this.pending = true; this.firstDraw = null; this.firstM = null; }", "    { this.pending = true; this.firstDraw = null; this.firstM = null; }"],

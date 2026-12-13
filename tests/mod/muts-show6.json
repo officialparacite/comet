@@ -150,10 +150,10 @@
   "  for (let j = 0; j < 4; j++) if (KT[j] > -Infinity) out[j] = lastIn(e) + life;"
  ],
  [
-  "SM6-25 the files list says only the most a program did (finding 4)",
+  "SM6-25 the files list says only the most a program did (finding 4) (re-aimed MOD-2C4d)",
   "files.js",
-  "    if (o !== null) for (const q in o) if (q !== k && Number.isFinite(Number(o[q]))) {",
-  "    if (false) for (const q in o) if (q !== k && Number.isFinite(Number(o[q]))) {"
+  "    if (o !== null) for (const q0 in o) { const q = q0 === \"details\" ? (o.read === undefined ? \"read\" : null) : q0; if (q !== null && q !== k &&",
+  "    if (false) for (const q0 in o) { const q = q0 === \"details\" ? (o.read === undefined ? \"read\" : null) : q0; if (q !== null && q !== k &&"
  ],
  [
   "SM6-26 a deletion's deleter from the kept rows only (finding 5)",

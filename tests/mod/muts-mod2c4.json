@@ -186,10 +186,10 @@
 ", n = h.files.length"
 ],
 [
-"MOD2C4-31 (item 5) a who row with kinds' times counted by its own kind too (rm's delete-only row a write)",
+"MOD2C4-31 (item 5) a who row with kinds' times counted by its own kind too (rm's delete-only row a write) (re-aimed MOD-2C4d)",
 "lens.js",
-"      if (o !== null) { for (const k in o) { const j = SLOT[k], at = Number(o[k]); if (j !== undefined && Number.isFinite(at) && at > out[j]) out[j] = at; } continue; }",
-"      if (o !== null) { for (const k in o) { const j = SLOT[k], at = Number(o[k]); if (j !== undefined && Number.isFinite(at) && at > out[j]) out[j] = at; } }"
+"      if (o !== null) { for (const k in o) { const j = k === \"details\" ? 0 : SLOT[k], at = Number(o[k]); if (j !== undefined && Number.isFinite(at) && at > out[j]) out[j] = at; } continue; }",
+"      if (o !== null) { for (const k in o) { const j = k === \"details\" ? 0 : SLOT[k], at = Number(o[k]); if (j !== undefined && Number.isFinite(at) && at > out[j]) out[j] = at; } }"
 ],
 [
 "MOD2C4-32 (item 6) Watch's closing line not drawn",
@@ -264,9 +264,9 @@
 "  return [PL.abs(f.replace(/\\/$/, \"\")), key.slice(i + 1)];"
 ],
 [
-"MOD2C4-44 (item 5) a folder's row says its place alone again (c282a6f's words)",
+"MOD2C4-44 (item 5) a folder's row says its place alone again (c282a6f's words) (re-aimed MOD-2C4d)",
 "main.js",
-"const fw = r.kind === \"dir\" && e && e.folder && !e.folded && (Number.isFinite(e.last)",
+"const fw = r.kind === \"dir\" && e && e.folder && (!e.folded || unlistedOf(e)) && (Number.isFinite(e.last)",
 "const fw = r.kind === \"dir\" && e && false && (Number.isFinite(e.last)"
 ],
 [
@@ -312,9 +312,9 @@
 "function see(e, kinds) {\n  if (e.folder && !e.folded) return null;\n"
 ],
 [
-"MOD2C4-52 (item 5) an engine's fold says its inside's touches as its own (6c5b6b9)",
+"MOD2C4-52 (item 5) an engine's fold says its inside's touches as its own (6c5b6b9) (re-aimed MOD-2C4d)",
 "main.js",
-"const fw = r.kind === \"dir\" && e && e.folder && !e.folded && (Number.isFinite(e.last)",
+"const fw = r.kind === \"dir\" && e && e.folder && (!e.folded || unlistedOf(e)) && (Number.isFinite(e.last)",
 "const fw = r.kind === \"dir\" && e && (Number.isFinite(e.last)"
 ],
 [
@@ -330,16 +330,16 @@
 "if (after == null || (FT0 ? true : t.t > after)) mine.push(t);"
 ],
 [
-"MOD2C4-55 (3c39cc2) a details read no read: timesOf leaves it its own kind",
+"MOD2C4-55 (3c39cc2) a details read no read: timesOf leaves it its own kind (re-aimed MOD-2C4d)",
 "lens.js",
-"  if (o.details === undefined) return o;\n",
-"  return o;\n"
+"export const kindOfKey = (o, k) => k === \"details\" ? (o.read === undefined ? \"read\" : null) : k;",
+"export const kindOfKey = (o, k) => k;"
 ],
 [
-"MOD2C4-56 (3c39cc2) a details read's time not its read's when the row has an older read",
+"MOD2C4-56 (3c39cc2) a details read's time not its read's when the row has an older read (re-aimed MOD-2C4d)",
 "lens.js",
-"  if (Number.isFinite(d) && !(Number.isFinite(r) && r >= d)) rest.read = d;",
-"  if (Number.isFinite(d) && !Number.isFinite(r)) rest.read = d;"
+"  return Number.isFinite(d) && !(Number.isFinite(v) && v >= d) ? d : v;",
+"  return Number.isFinite(d) && !Number.isFinite(v) ? d : v;"
 ],
 [
 "MOD2C4-57 (3c39cc2) a details place's ripple its own kind",

@@ -102,9 +102,9 @@
   "\n"
  ],
  [
-  "T2-18 busy count of rows, not files",
+  "T2-18 busy count of rows, not files (re-aimed MOD-2C4d)",
   "tree.js",
-  "r.busy = { count: cur.count,",
+  "r.busy = { count: cur.count - ownN,",
   "r.busy = { count: liveIn(cur),"
  ],
  [

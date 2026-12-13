@@ -108,10 +108,10 @@
   "export const slideOf = v => v === true;"
  ],
  [
-  "V5 no row",
+  "V5 no row (re-aimed MOD-2C4d)",
   "settings.js",
-  "...this.viewRows(a), this.slideRow()]) },",
-  "...this.viewRows(a)]) },"
+  "...this.viewRows(a), this.slideRow()]),",
+  "...this.viewRows(a)]),"
  ],
  [
   "V6 written at every pick (not only on a change)",
