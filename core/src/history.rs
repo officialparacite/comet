@@ -64,6 +64,10 @@ pub const RUN_BYTES: usize = 4 << 20;
 /// ENG-HIST4, so an ask skips a segment none of whose runs it wants
 /// without reading its paths and touches).
 const MAGIC: &[u8; 5] = b"CMHS\x03";
+/// The segment formats before (`\x02`: its paths before its runs, ENG-HIST3):
+/// never read, but their heads say what they held, so a record's start
+/// counts them (a format change loses nothing uncounted).
+const OLD_MAGIC: [&[u8; 5]; 1] = [b"CMHS\x02"];
 /// A segment file's size at most: its head says its own size, and a file of
 /// another size (or past this) is no segment, never read whole (the
 /// review's finding 16).
@@ -1668,13 +1672,15 @@ fn size_ok(said: u64, len: u64) -> bool {
     said == len && said <= SEG_MAX_BYTES
 }
 
-/// The head of segment `f`, the size it says, the file's size.
+/// The head of segment `f`, the size it says, the file's size (a head of
+/// an older format says the size 0: it's never read).
 fn head_said(f: &mut &std::fs::File) -> Result<(SegHead, u64, u64), String> {
     use std::io::Read;
     let len = f.metadata().map_err(|e| e.to_string())?.len();
     let mut b = [0u8; 17];
     f.read_exact(&mut b).map_err(|_| "not a History file".to_string())?;
-    if &b[..5] != MAGIC {
+    let old = OLD_MAGIC.iter().any(|m| &b[..5] == *m);
+    if &b[..5] != MAGIC && !old {
         return Err("not a History file".into());
     }
     let size = u64::from_le_bytes(b[5..13].try_into().expect("8 bytes"));
@@ -1684,7 +1690,7 @@ fn head_said(f: &mut &std::fs::File) -> Result<(SegHead, u64, u64), String> {
     }
     let mut h = vec![0u8; n];
     f.read_exact(&mut h).map_err(|e| e.to_string())?;
-    Ok((serde_json::from_slice(&h).map_err(|e| e.to_string())?, size, len))
+    Ok((serde_json::from_slice(&h).map_err(|e| e.to_string())?, if old { 0 } else { size }, len))
 }
 
 /// Segment `file` read whole, or None when `want` takes none of its runs
@@ -1880,8 +1886,10 @@ pub fn sweep(dir: &Path, now: i64, keep_ns: i64, kept: &HashSet<PathBuf>) -> usi
         if kept.contains(&file) {
             continue;
         }
+        // (A segment of another size or an older format within the length
+        // stays: its space's next record counts it by its head.)
         let keep = match (name.ends_with(".seg"), name.ends_with(".state")) {
-            (true, _) => read_head(&file).is_ok_and(|(h, _)| h.last >= cut),
+            (true, _) => read_head_said(&file).is_ok_and(|(h, _, _)| h.last >= cut),
             (_, true) => read_state_file(&file).is_some_and(|s| s.at >= cut),
             _ => true,
         };
@@ -3245,6 +3253,9 @@ pub struct FocusPart {
     /// always sends): compact rows, and how many files in the space and out.
     far: Vec<Far>,
     far_n: (usize, usize),
+    /// Its compact files' hashes (a memory file looks itself up here first:
+    /// most aren't).
+    far_set: HashSet<u64>,
     /// What it couldn't read (a segment gone bad), by segment: touches,
     /// from, to.
     unread: Vec<(u64, (u64, i64, i64))>,
@@ -3280,6 +3291,7 @@ impl FocusPart {
             sens: Vec::new(),
             far: Vec::new(),
             far_n: (0, 0),
+            far_set: HashSet::new(),
             unread: Vec::new(),
             order: Vec::new(),
             lib_order: Vec::new(),
@@ -3478,11 +3490,13 @@ impl FocusPart {
     fn count_far(&mut self) {
         let mut n = (0, 0);
         let mut last = None;
+        self.far_set.clear();
         for x in &self.far {
             if last == Some(x.hash) {
                 continue;
             }
             last = Some(x.hash);
+            self.far_set.insert(x.hash);
             if !x.gone {
                 match x.inside {
                     true => n.0 += 1,
@@ -3738,10 +3752,10 @@ pub fn focus(w: &Watched, inp: &Inputs, ctx: &Ctx, now: i64, ids: &[String], kid
                     sens[f] |= p.sens[i];
                     merge(&mut files, f, &p.files[i]);
                 }
-                None if !p.far.is_empty() => {
+                None if !p.far.is_empty() && p.far_set.contains(&path_hash(name)) => {
                     let h = path_hash(name);
                     let at = p.far.partition_point(|x| x.hash < h);
-                    let rows: Vec<&Far> = p.far[at..].iter().take_while(|x| x.hash == h).collect();
+                    let rows = &p.far[at..at + p.far[at..].iter().take_while(|x| x.hash == h).count()];
                     if let Some(x) = rows.first() {
                         if !x.gone {
                             match x.inside {

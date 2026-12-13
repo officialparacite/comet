@@ -1853,7 +1853,12 @@ fn the_focuss_part_keeps_at_most_its_detail_and_never_cuts_what_a_picture_always
     spilling(&mut s, &dir, 40);
     s.e.part_files = 50;
     let (bash, rg) = two_programs(&mut s);
-    let _ = bash;
+    // bash's other kid, cat, reads one file before all of rg's: its newest,
+    // which a focus on bash with its kids always sends.
+    s.fork(1_250, &bash, &proc(13, 11, "/bin/bash"));
+    let cat = proc(13, 11, "/bin/cat");
+    s.exec(1_251, &cat, "/bin/cat", &["cat", "early.txt"]);
+    s.open(1_260, &cat, "/w/p/early.txt", false);
     s.open(1_300, &rg, "/Users/o/.aws/credentials", false);
     // 210 more sensitive files: the credentials' alert is the oldest past
     // the record's 200, so the file is sensitive and no alert names it.
@@ -1882,6 +1887,10 @@ fn the_focuss_part_keeps_at_most_its_detail_and_never_cuts_what_a_picture_always
     let (kept, ..) = detail(&s);
     assert!(kept <= 50 + 213, "cut back after the merge: {kept}");
     assert!(g["outside"].as_array().unwrap().iter().any(|e| e["path"] == "~/.aws/credentials"), "{:?}", paths(&g["outside"]));
+    // Each circle's newest stays in the detail however old: cat's one file.
+    let bash_id = circle(&s.pic(33_000), "bash")["id"].as_str().unwrap().to_string();
+    let k = focus(&mut s, 33_000, &[&bash_id], true);
+    assert!(k["files"].as_array().unwrap().iter().any(|e| e["path"] == "early.txt"), "cat's newest: {} files", k["files"].as_array().unwrap().len());
     // A file past the detail read again from memory: its disk touches come
     // with it (its compact rows), not only memory's.
     s.open(34_000, &rg, "/w/p/src/n000.rs", false);
@@ -1931,14 +1940,14 @@ fn a_bad_segment_is_counted_at_the_next_start_by_its_head_or_the_state_files_lis
     s.e.history_persist();
     drop(s);
     let files = segs_by_seq(&dir);
-    assert!(files.len() >= 5, "{}", files.len());
+    assert!(files.len() >= 6, "{}", files.len());
     let head = |p: &std::path::Path| -> (i64, i64, u64) {
         let b = std::fs::read(p).unwrap();
         let n = u32::from_le_bytes(b[13..17].try_into().unwrap()) as usize;
         let h: Value = serde_json::from_slice(&b[17..17 + n]).unwrap();
         (h["first"].as_i64().unwrap(), h["last"].as_i64().unwrap(), h["n"].as_u64().unwrap())
     };
-    let bad: Vec<(i64, i64, u64)> = files[..4].iter().map(|p| head(p)).collect();
+    let bad: Vec<(i64, i64, u64)> = files[..5].iter().map(|p| head(p)).collect();
     use std::io::Write;
     // Grown, cut short, its magic changed, gone.
     std::fs::OpenOptions::new().append(true).open(&files[0]).unwrap().write_all(&[0u8; 100]).unwrap();
@@ -1948,13 +1957,20 @@ fn a_bad_segment_is_counted_at_the_next_start_by_its_head_or_the_state_files_lis
     b2[4] = b'\x7f';
     std::fs::write(&files[2], &b2).unwrap();
     std::fs::remove_file(&files[3]).unwrap();
+    // One of the format before (paths before runs): never read, counted by
+    // its head, kept by the sweep until then.
+    let mut b4 = std::fs::read(&files[4]).unwrap();
+    b4[4] = 2;
+    std::fs::write(&files[4], &b4).unwrap();
+    assert_eq!(crate::history::sweep(&dir, 15_000 * NS_PER_MS, 300 * NS_PER_S, &HashSet::new()), 1, "the one whose head can't be read goes");
+    assert!(files[0].exists() && files[1].exists() && files[4].exists(), "those whose heads say what they held stay");
     let lost: u64 = bad.iter().map(|b| b.2).sum();
     let mut b = restarted(&dir, 20_000);
-    assert_eq!(b.e.watched[0].hist.seg_count(), files.len() - 4, "none of the four taken back");
-    assert!(!files[0].exists() && !files[1].exists() && !files[2].exists(), "the bad ones go");
+    assert_eq!(b.e.watched[0].hist.seg_count(), files.len() - 5, "none of the five taken back");
+    assert!(!files[0].exists() && !files[1].exists() && !files[2].exists() && !files[4].exists(), "the bad ones go");
     let back = ask(&mut b, 21_000, &proc_ask(&id, false));
     assert_eq!((back["touches"].as_u64().unwrap() + back["dropped"].as_u64().unwrap(), back["dropped"].as_u64()), (12, Some(lost)), "{back}");
-    assert_eq!((back["dropped_from"].as_i64(), back["dropped_to"].as_i64()), (Some(bad[0].0 / NS_PER_MS), Some(bad[3].1 / NS_PER_MS)), "their ranges");
+    assert_eq!((back["dropped_from"].as_i64(), back["dropped_to"].as_i64()), (Some(bad[0].0 / NS_PER_MS), Some(bad[4].1 / NS_PER_MS)), "their ranges");
 }
 
 #[test]
