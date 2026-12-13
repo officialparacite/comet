@@ -45,12 +45,13 @@ async function apiPane(more = {}) {
   return w;
 }
 const GONE = (name, x = "its \u2715 closes this pane") => `${name} isn't in Herdr any more \u00b7 \u2026 \u203a Space shown picks another \u00b7 ${x}`;
-// Herdr's spaces change (SPACES): Herdr renders again the copies whose last render read spaces() (v0.1.21 mods.rs
-// snapshot_changed, window.rs refresh_mods_matching), which the stub doesn't: the root marked so, once the check has seen
-// that its last render read them.
+// Herdr's spaces change (SPACES): Herdr v0.1.21 draws a copy's root again at every change of a snapshot the copy has read
+// anywhere since it started (its constructor, a part's render, a timer, the loop: mods.rs LiveReads only adds and keeps
+// every read until the copy unloads, 890-907 and 977-984; window.rs refresh_mods_matching refreshes the root alone), which
+// the stub doesn't: the root marked so, once the check has seen that the copy read them at all. ((DOCK-2C4, the review of
+// DOCK-2C3's issue 3) Not "the root's own render read them": Herdr asks no such thing.)
 async function spacesNow(w, list) {
-  w.h.reads = []; w.h.dirty.add(w.root); w.draw();
-  assert(w.h.reads.some(r => r.name === "spaces" && r.view === w.root), "(the copy's render reads Herdr's spaces: Herdr draws it again when they change)");
+  assert(w.h.reads.some(r => r.name === "spaces"), "(the copy has read Herdr's spaces: Herdr draws its root again when they change)");
   w.h.spaces = list; w.h.dirty.add(w.root);
 }
 
