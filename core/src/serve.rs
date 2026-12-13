@@ -860,13 +860,24 @@ fn wait_while_there(stream: &UnixStream, rx: &Receiver<String>, limit: Duration)
 /// What `history` answers now, or the work History's thread makes it from.
 enum Hist {
     Now(Value),
-    Job(crate::history::Ctx, crate::history::Store, crate::history::Ask, i64),
+    Job(Box<(crate::history::Ctx, crate::history::Store, crate::history::Ask, i64)>),
+}
+
+/// An ask for History's thread: its context, the store's copy, the ask, its
+/// time, where its answer goes and whether its caller gave up.
+struct AskWork {
+    ctx: crate::history::Ctx,
+    store: crate::history::Store,
+    ask: crate::history::Ask,
+    now: i64,
+    reply: Sender<String>,
+    gone: Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// History's own thread's work (part ENG-HIST3, the review's findings 2 and
 /// 3): an ask's answer, or a focus's part from disk.
 enum HistWork {
-    Ask { ctx: crate::history::Ctx, store: Box<crate::history::Store>, ask: crate::history::Ask, now: i64, reply: Sender<String>, gone: Arc<std::sync::atomic::AtomicBool> },
+    Ask(Box<AskWork>),
     Part(Box<crate::history::PartJob>, i64),
 }
 
@@ -877,7 +888,8 @@ fn start_history(back: Sender<Msg>, wake: SyncSender<Msg>) -> Sender<HistWork> {
     let _ = std::thread::Builder::new().name("comet-history".into()).spawn(move || {
         while let Ok(w) = rx.recv() {
             match w {
-                HistWork::Ask { ctx, mut store, ask, now, reply, gone } => {
+                HistWork::Ask(w) => {
+                    let AskWork { ctx, mut store, ask, now, reply, gone } = *w;
                     if gone.load(std::sync::atomic::Ordering::Relaxed) {
                         continue;
                     }
@@ -1302,10 +1314,11 @@ impl Server {
                     Ok(Hist::Now(v)) => {
                         let _ = reply.send(v.to_string());
                     }
-                    Ok(Hist::Job(ctx, store, ask, wall)) => {
-                        let job = HistWork::Ask { ctx, store: Box::new(store), ask, now: wall, reply, gone };
-                        if let Err(std::sync::mpsc::SendError(HistWork::Ask { reply, .. })) = self.hist.send(job) {
-                            let _ = reply.send(Error::new(Code::NoEngine, "comet's History thread stopped").json().to_string());
+                    Ok(Hist::Job(job)) => {
+                        let (ctx, store, ask, wall) = *job;
+                        let work = HistWork::Ask(Box::new(AskWork { ctx, store, ask, now: wall, reply, gone }));
+                        if let Err(std::sync::mpsc::SendError(HistWork::Ask(w))) = self.hist.send(work) {
+                            let _ = w.reply.send(Error::new(Code::NoEngine, "comet's History thread stopped").json().to_string());
                         }
                     }
                     Err(e) => {
@@ -1484,7 +1497,7 @@ impl Server {
         let ask = crate::history::Ask::from_parts(proc, kids, file, at, life, from, to).and_then(|a| a.paged(limit, after)).map_err(bad)?;
         let i = self.space_of(&space)?;
         Ok(match self.engine.history_job(i, &ask, wall) {
-            Ok((ctx, store)) => Hist::Job(ctx, store, ask, wall),
+            Ok((ctx, store)) => Hist::Job(Box::new((ctx, store, ask, wall))),
             Err(v) => Hist::Now(v),
         })
     }

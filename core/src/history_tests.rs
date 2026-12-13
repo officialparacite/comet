@@ -378,12 +378,16 @@ fn a_clear_and_history_off_never_reach_the_disk_and_stay_done_across_a_restart()
     let id = circle(&a.pic(5_500), "cc")["id"].as_str().unwrap().to_string();
     a.e.history_clear(Some(0), 6_000 * NS_PER_MS);
     a.open(7_000, &cc, "/w/p/src/after.rs", false);
+    // The bound sends everything out: what the clear kept for the focus is
+    // let go, never written.
+    a.e.watched[0].hist.mem_cap = 0;
     a.e.tick(7_500 * NS_PER_MS);
     a.e.history_persist();
     drop(a);
     let mut b = restarted(&dir, 8_000);
     let back = ask(&mut b, 9_000, &proc_ask(&id, false));
     assert_eq!(paths(&back["files"]), ["src/after.rs"], "what was cleared never comes back: {back}");
+    assert_eq!(back["dropped"], 0, "and isn't counted lost: it was cleared");
     // History off, then serve stops: nothing goes to disk.
     b.e.history_persist();
     drop(b);
@@ -662,6 +666,7 @@ fn a_bad_or_linked_segment_is_never_read_and_its_touches_are_counted() {
     std::fs::remove_file(&files[2]).unwrap();
     assert!(std::process::Command::new("/usr/bin/mkfifo").arg(&files[2]).status().unwrap().success());
     let a = ask(&mut s, 21_000, &proc_ask(&id, false));
+    assert!(a["files"].as_array().unwrap().iter().all(|f| f["path"] != "src/f00.rs"), "the grown file isn't read: {a}");
     let lost = 40 - a["touches"].as_u64().unwrap();
     assert!(lost >= 3, "{a}");
     assert_eq!(a["dropped"].as_u64(), Some(lost), "every touch it can't read counted: {a}");
@@ -1216,6 +1221,44 @@ fn history_asks_come_in_pages_that_add_up_to_the_whole() {
 }
 
 #[test]
+fn secrets_in_command_lines_never_reach_historys_files_or_answers() {
+    // The review's finding 15 (ARCC asked first: nothing on argv; the
+    // lead's list of shapes).
+    let d = TempDir::new("hist-secrets");
+    let dir = d.path().join("history");
+    let mut s = S::new();
+    s.e.watched[0].hist.dir = Some(dir.clone());
+    let shell = proc(20, 1, "/bin/zsh");
+    s.at(20, shell.clone(), What::Other("lookup".into()));
+    s.fork(1_000, &shell, &proc(30, 20, "/bin/zsh"));
+    let curl = proc(30, 20, "/usr/bin/curl");
+    s.exec(1_001, &curl, "/usr/bin/curl", &["curl", "-H", "Authorization: Bearer tok3n-SECRET", "https://me:pa55w0rd@x.io/?access_token=QQQ"]);
+    s.open(1_100, &curl, "/w/p/src/a.rs", false);
+    let p = s.pic(1_200);
+    let id = circle(&p, "curl")["id"].as_str().unwrap().to_string();
+    let masked = json!(["curl", "-H", "Authorization: Bearer ***", "https://me:***@x.io/?access_token=***"]);
+    assert_eq!(circle(&p, "curl")["argv"], masked, "the picture, Values in commands off");
+    let a = ask(&mut s, 1_300, &proc_ask(&id, false));
+    assert_eq!(a["runs"][0]["argv"], masked);
+    // On disk: none of it.
+    s.e.watched[0].hist.mem_cap = 0;
+    s.e.tick(3_000 * NS_PER_MS);
+    let files = segs(&dir);
+    assert!(!files.is_empty());
+    for f in files {
+        let b = std::fs::read(f).unwrap();
+        let text = String::from_utf8_lossy(&b);
+        assert!(!text.contains("tok3n") && !text.contains("pa55w0rd") && !text.contains("QQQ"), "a secret on disk");
+    }
+    // Values in commands on: the picture shows it whole; History keeps it masked.
+    let mut settings = s.e.settings.clone();
+    settings.show.values = true;
+    s.e.set_settings(settings);
+    assert_eq!(circle(&s.pic(3_100), "curl")["argv"][2], "Authorization: Bearer tok3n-SECRET");
+    assert_eq!(ask(&mut s, 3_100, &proc_ask(&id, false))["runs"][0]["argv"], masked);
+}
+
+#[test]
 fn the_store_costs_16_bytes_a_touch() {
     // (The touch's own 16 bytes: history.rs `a_touch_is_16_bytes`.)
     let mut s = S::with(engine_with(keeping(1800), false));
@@ -1388,17 +1431,41 @@ fn show_what_a_million_touches_cost() {
         let du: u64 = std::fs::read_dir(d.path().join("history")).map(|rd| rd.flatten().map(|e| e.metadata().unwrap().len()).sum()).unwrap_or(0);
         let p = s.pic(62_000);
         let id = circle(&p, "make")["id"].as_str().unwrap().to_string();
+        let now = 62_000 * NS_PER_MS;
+        // The family's whole life: its first page (20,000 rows), then every
+        // page one after another (part ENG-HIST3: a page, not 79 MB).
         let t1 = std::time::Instant::now();
-        let a = s.e.history(0, &proc_ask(&id, true), 62_000 * NS_PER_MS);
+        let a = s.e.history(0, &proc_ask(&id, true), now);
         let at = t1.elapsed().as_secs_f64() * 1e3;
         let size = a.to_string().len();
+        let t1 = std::time::Instant::now();
+        let (mut pages, mut files, mut after, mut biggest) = (1, a["files"].as_array().unwrap().len() + a["outside"].as_array().unwrap().len(), a["next"].as_str().map(str::to_string), size);
+        while let Some(n) = after.take() {
+            let p = s.e.history(0, &proc_ask(&id, true).paged(None, Some(n)).unwrap(), now);
+            pages += 1;
+            files += p["files"].as_array().unwrap().len() + p["outside"].as_array().unwrap().len();
+            biggest = biggest.max(p.to_string().len());
+            after = p["next"].as_str().map(str::to_string);
+        }
+        let all = t1.elapsed().as_secs_f64() + at / 1e3;
+        // The focus on the family: its part from disk made once, then a seq.
+        let t2 = std::time::Instant::now();
+        let f1 = s.e.focus_line(0, now, std::slice::from_ref(&id), true, None, None, false).unwrap();
+        let first = t2.elapsed().as_secs_f64() * 1e3;
+        let t3 = std::time::Instant::now();
+        let f2 = s.e.focus_line(0, now, std::slice::from_ref(&id), true, None, None, false).unwrap();
+        let again = t3.elapsed().as_secs_f64() * 1e3;
+        let fv: Value = serde_json::from_str(&f2).unwrap();
         eprintln!(
-            "{}: 1,200,000 opens in {took:.2} s; kept {mem} in memory ({} bytes), {disk} on disk in {segs} files ({du} bytes), {paths} paths, {runs} runs; the family's whole life: {} files, {} touches, dropped {}, {size} B in {at:.0} ms",
+            "{}: 1,200,000 opens in {took:.2} s; kept {mem} in memory ({} bytes), {disk} on disk in {segs} files ({du} bytes), {paths} paths, {runs} runs; the family's whole life: {} touches, dropped {}, its first page {size} B in {at:.0} ms; all {pages} pages ({files} files, the biggest {biggest} B) in {all:.2} s; the focus on it: {} B, its part made in {first:.0} ms, a seq after {again:.1} ms ({} entries, {} + {} left)",
             if off { "store off" } else { "store on" },
             bytes,
-            a["files"].as_array().unwrap().len(),
             a["touches"],
-            a["dropped"]
+            a["dropped"],
+            f1.len(),
+            fv["files"].as_array().unwrap().len() + fv["outside"].as_array().unwrap().len(),
+            fv["files_left"],
+            fv["outside_left"]
         );
     }
     crate::history::OFF.with(|o| o.set(false));

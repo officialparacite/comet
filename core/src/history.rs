@@ -2406,6 +2406,7 @@ struct FocusFile {
 }
 
 impl FocusFile {
+    #[allow(clippy::too_many_arguments)]
     fn add(&mut self, c: u32, did: Did, n: u32, last: i64, newest: (i64, Option<Kind>), lib: bool, folder: bool) {
         let fresh = self.who.is_empty();
         self.did = Some(self.did.map_or(did, |d| d.max(did)));
