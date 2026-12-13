@@ -338,13 +338,43 @@
  [
   "L2C3-5 the third turn doesn't let go a pointed files row it drops",
   "main.js",
-  "      this.filesShown(cx, true);\n      if (this.hovers.length !== n) this.pointLeft(cx);\n",
-  "      this.filesShown(cx, true);\n"
+  "      this.filesShown(cx);\n      if (this.hovers.length !== n) this.pointLeft(cx);\n",
+  "      this.filesShown(cx);\n"
  ],
  [
   "L2C3-6 the third turn's timer never asked (nothing left waiting is checked)",
   "main.js",
   "      else cx?.timer?.after?.(FILES_REST_MS, cx => { if (this.filesRest === R) this.filesRestNow(cx); });",
   "      else cx?.timer?.after?.(FILES_REST_MS, cx => {});"
+ ],
+ [
+  "L2C3-7 the third turn not marked (Herdr cutting it off left the old rows until the next layout)",
+  "main.js",
+  "    this.turnWork = w0 || Date.now();\n    try {\n      const n = this.hovers.length;",
+  "    try {\n      const n = this.hovers.length;"
+ ],
+ [
+  "L2C3-10 a lens's files rows made in the no-lens cache (none set aside)",
+  "main.js",
+  "    if (L?.lens) { if (C instanceof FilesCache && (C.lk ?? null) === null && C.L) {",
+  "    if (L?.lens) { if (false) {"
+ ],
+ [
+  "L2C3-11 the no-lens cache never taken back",
+  "main.js",
+  "    else if (this.filesKept) { this.filesCache = this.filesKept; this.filesKept = null; }\n",
+  ""
+ ],
+ [
+  "L2C3-12 a staged files stage takes the kept cache back after its copy (the drawn one changed)",
+  "main.js",
+  "        if (!St.warm) { this.filesLens(this.L); this.filesCache = St.copy ? cacheCopy(this.filesCache ??= new FilesCache()) : (this.filesCache ??= new FilesCache()); }",
+  "        if (!St.warm) { this.filesCache = St.copy ? cacheCopy(this.filesCache ??= new FilesCache()) : (this.filesCache ??= new FilesCache()); this.filesLens(this.L); }"
+ ],
+ [
+  "L2C3-13 the kept cache not a staged field",
+  "stage.js",
+  "\"countsFor\", \"filesCache\", \"filesKept\"];",
+  "\"countsFor\", \"filesCache\"];"
  ]
 ]

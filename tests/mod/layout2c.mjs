@@ -834,12 +834,135 @@ if (on(10)) {
       await S.closeCopy(w.root);
       pass(`10d: no frame drawn after a chip click's second turn: its files rows made ${main.FILES_REST_MS} ms on`);
     }
+    // (10e: the third turn cut off by Herdr (node's vm timeout, spinning in an entry's getter as the lens's rows read it, as
+    // section 4 cuts): its mark seen and the picture laid out and drawn again within a check, the files rows the lens's.)
+    {
+      main.forgetHistories?.();
+      setLater(true);
+      const w = await world({ spaces: [SPACE], pics: [pic0(1796731733998 - 100)], size: [1800, 1100] }), m = w.monitor();
+      await w.frame(5); await w.resize(1800, 1100); await w.frame(100);
+      m.keepFading = () => {};
+      await w.frame(1100);
+      const spin = { on: false, hit: 0 }, i0 = m.pic.files.findIndex(e => e.path === "src/m2/f2.rs"), e0 = m.pic.files[i0], who0 = e0.who;
+      const trapped = { ...e0 };
+      Object.defineProperty(trapped, "who", { enumerable: true, get() { if (spin.on) { spin.hit++; for (;;) { /* past its budget */ } } return who0; } });
+      m.pic.files[i0] = trapped;
+      const real = m.filesRestNow.bind(m);
+      let cut = 0;
+      m.filesRestNow = cx => {
+        if (cut++ > 0) return real(cx);
+        globalThis.__l2c3cut = () => { spin.on = true; real(cx); };
+        try { vm.runInThisContext("globalThis.__l2c3cut()", { timeout: 150 }); } catch (e) { if (e?.code !== "ERR_SCRIPT_EXECUTION_TIMEOUT") throw e; }
+        spin.on = false; delete globalThis.__l2c3cut;
+      };
+      const F0 = () => m.F?.rows.map(r => r.path).join(" ");
+      const before = F0();
+      S.call(w.root, "event", cx => m.act.chip("read", cx));
+      await w.frame(); await S.advance(0); await w.frame(); await S.advance(0); await w.frame();
+      assert(cut === 1 && spin.hit >= 1 && m.L.lens?.key === "read", `(the third turn cut off in the lens's rows: ${cut}, the trap hit ${spin.hit})`);
+      assert.equal(F0(), before, "(right after the cut the files rows are the old ones)");
+      const want = () => mod.files.filesRows(m.L, m.pic).map(r => r.path).join(" ");
+      let seen = null;
+      for (let t = 100; t <= 4000 && seen === null; t += 100) { await w.frame(100); if (F0() === want()) seen = t; }
+      assert(seen !== null && seen <= 2200, `10e: the files rows of the new lens drawn ${seen} ms after the third turn's cut (its mark seen by the check)`);
+      assert(!m.turnWork && !m.layWork, "10e: no mark left after the recovery");
+      if (w.h.errors.length) throw w.h.errors[0];
+      await S.closeCopy(w.root);
+      pass(`10e: a chip click's third turn cut off: its mark seen, the files rows of the new lens drawn ${seen} ms on`);
+    }
     const Po = await pointRun(false), Pn = await pointRun(true);
     assert(Po.lit && Po.gone && Po.P === null, `(the row pointed at, then gone with "Only read", the pointing let go: ${Po.lit} ${Po.gone} ${JSON.stringify(Po.P)})`);
     Pn.frames.forEach((x, k) => same(x, Po.frames[k], `10c: the pointed files row gone with the lens: the window as without the wait ${60 * k} ms after the third turn`));
     assert.equal(Pn.P, null, "10c: the pointing let go");
     pass("10c: the pointer resting on a files row the new lens hides: the pointing let go in the third turn, the window as without the wait");
   }
+}
+
+// ---- 11. (LAYOUT-2C3, the lead's call on LAYOUT-2C2's option 4) the files rows' no-lens cache kept through a chip's lens ----
+// A lens's files rows are made in a cache of their own while the no-lens one waits aside (main.js filesLens, filesKept),
+// taken back once the lens is off: the rows after a chip goes off are that cache's, each row whose entry is the same the
+// very row made before the lens (d9d14fe: one cache, the lens's rows in it, so the rows after it were made again from
+// them). 11a: on and off on the same picture; 11b: pictures taken meanwhile (staged and at once), some entries touched
+// again; each time the rows the same as made afresh (files.js filesRows without a cache), field by field. 11c: a staged
+// picture's files stage taking the kept cache back copies it (the drawn one untouched until the commit).
+if (on(11)) {
+  const main = mod.main, FR = mod.files;
+  const T0 = 1_796_731_700_000, HOME = "/Users/owner", F = `${HOME}/w/rift`;
+  const SPc = { id: "sp2c0000000000000000000000000000011", name: "rift", folder: F, home: HOME, tmp: "/private/var/folders/00/owner/T", always: false, open: true, agents: [], depth: 3, depth_all: 6 };
+  const procs = [0, 1, 2].map(i => ({ id: `p-${i}@1`, pid: 10 + i, name: "cargo", argv: ["cargo"], argc: 1, parent: null, running: true, started: T0, ended: null, count: 1, at: null, files: [] }));
+  // (Picture K at AT: 90 files in 6 folders, reads and writes; each picture after the first touches every seventh again.)
+  const AT0 = 1796731733998 - 100;
+  const picAt = (k, at) => {
+    const files = [];
+    for (let i = 0; i < 90; i++) {
+      const did = i % 3 === 1 ? "write" : "read", t = k > 0 && i % 7 === k % 7 ? at - 20 : AT0 - 1000 - 5 * i;
+      files.push({ path: `src/m${i % 6}/f${i}.rs`, did, last: t, who: [[`p-${i % 3}@1`, did, 1, t]] });
+    }
+    return { comet: 1, kind: "picture", seq: 9101 + k, at, run: 9, space: SPc, files, outside: [], procs, alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+  };
+  const SPACE = { ...riftSpace(), id: SPc.id, folder: F, name: "rift" };
+  const fields = r => JSON.stringify(r, (k, v) => v instanceof Map || v instanceof Set ? [...v] : v);
+  const fresh = m => FR.filesRows(m.L, m.pic, { group: m.T?.group, log: TV.logOf(m.pic) }).map(fields).join("\n");
+  const rowsNow = m => (m.filesCache?.out ?? []).map(fields).join("\n");
+  const w = await world({ spaces: [SPACE], pics: [picAt(0, AT0)], size: [1800, 1100] }), m = w.monitor(), Hh = globalThis.__cometHost;
+  await w.frame(5); await w.resize(1800, 1100); await w.frame(100);
+  assert(m.L?.mode === "tree" && m.filesCache?.out?.length > 0, "(the picture laid out, its files rows made)");
+  const click = async kind => { await w.moveTo([`top-kind:${kind}`]); await w.click(`top-kind:${kind}`); await w.frame(30); };
+  // (11a: on and off on the same picture.)
+  const R0 = new Map(m.filesCache.out.map(r => [r.path, r]));
+  await click("read");
+  assert(m.L.lens?.key === "read" && rowsNow(m) === fresh(m), "(the lens's rows as made afresh)");
+  await click("read");
+  assert(!m.L.lens, "(the lens off)");
+  assert.equal(rowsNow(m), fresh(m), "11a: the rows after the lens as made afresh");
+  const kept = m.filesCache.out.filter(r => R0.get(r.path) === r).length;
+  assert.equal(kept, m.filesCache.out.length, `11a: every row after the lens the one made before it (${kept} of ${m.filesCache.out.length}; d9d14fe: made again from the lens's rows)`);
+  assert(!m.filesKept, "(nothing kept aside with no lens)");
+  pass(`11a: a chip on and off on one picture: all ${kept} files rows after it the very rows made before it, the same as made afresh`);
+  // (11b: the lens on, pictures taken meanwhile (staged: the one before took STAGE_WORK_MS or more; then at once), then off.)
+  for (const staged of [true, false]) {
+    const R1 = new Map(m.filesCache.out.map(r => [r.path, [r, m.pic.files.find(e => e.path === r.path)]]));
+    await click("write");
+    assert(m.filesKept && m.L.lens?.key === "write", "(the lens on, the no-lens cache aside)");
+    const was = m.filesKept, wasOut = was.out;
+    for (let k = 0; k < 3; k++) {
+      const p = picAt(m.pic.seq - 9100, Hh.clock - 10);
+      w.core.push(p);
+      for (let s = 0; s < 400 && m.pic.seq !== p.seq; s++) { if (staged) m.workWas = 20; await S.settle(); await S.advance(staged ? 1 : 20); await S.settle(); }
+      assert.equal(m.pic.seq, p.seq, `(picture ${p.seq} taken)`);
+      await w.frame(20);
+      assert(m.filesKept === was && was.out === wasOut, `11b: the no-lens cache waits untouched under the lens (${staged ? "staged" : "at once"})`);
+      assert.equal(rowsNow(m), fresh(m), `11b: the lens's rows as made afresh at picture ${p.seq}`);
+    }
+    await click("write");
+    assert(!m.L.lens && !m.filesKept, "(the lens off, the cache taken back)");
+    assert.equal(rowsNow(m), fresh(m), `11b: after pictures under the lens (${staged ? "staged" : "at once"}), the rows as made afresh`);
+    let same = 0, kept2 = 0;
+    for (const r of m.filesCache.out) { const b = R1.get(r.path), e = m.pic.files.find(x => x.path === r.path); if (b && b[1] && e && b[1].last === e.last && b[1].did === e.did) { same++; if (b[0] === r) kept2++; } }
+    assert(same > 30 && kept2 === same, `11b: each row whose entry is the same the very row made before the lens (${kept2} of ${same}; d9d14fe: made again)`);
+    pass(`11b: pictures ${staged ? "staged" : "taken at once"} under a lens, then off: the rows as made afresh, the ${kept2} whose entries held the rows made before the lens`);
+  }
+  // (11c: the lens turned off while a picture is staged: its files stage takes the kept cache back as a copy.)
+  {
+    await click("read");
+    const was = m.filesKept, wasL = was.L, wasPic = was.pic, wasOut = was.out;
+    const p = picAt(m.pic.seq - 9100, Hh.clock - 10);
+    m.workWas = 20;
+    w.core.push(p);
+    for (let s = 0; s < 400 && !(m.stage && m.stage.pic?.seq === p.seq); s++) { m.workWas = 20; await S.settle(); await S.advance(1); await S.settle(); }
+    assert(m.stage, "(the next picture staged)");
+    S.call(w.root, "event", cx => m.act.chip("read", cx));
+    for (let s = 0; s < 400 && m.stage && !m.stage.times.some(t => t[0] === "files"); s++) { await S.settle(); await S.advance(1); await S.settle(); }
+    assert(m.stage?.times.some(t => t[0] === "files"), "(its files stage run, not committed)");
+    assert(was.L === wasL && was.pic === wasPic && was.out === wasOut, "11c: the drawn kept cache untouched by the staged files stage (taken back as a copy)");
+    assert(m.filesKept === was, "11c: and still the drawn one's until the commit (a staged field)");
+    for (let s = 0; s < 400 && (m.stage || m.clickRest || m.filesRest); s++) { await S.settle(); await S.advance(1); await S.settle(); await w.frame(); }
+    assert(!m.L.lens && !m.filesKept, "(committed with no lens, nothing aside)");
+    assert.equal(rowsNow(m), fresh(m), "11c: the committed rows as made afresh");
+    pass("11c: a staged picture's files stage takes the kept cache back as a copy: the drawn one untouched until the commit, the rows as made afresh");
+  }
+  if (w.h.errors.length) throw w.h.errors[0];
+  await S.closeCopy(w.root);
 }
 
 // ---- 2. show-engine's real scene ----------------------------------------------------------------------------------

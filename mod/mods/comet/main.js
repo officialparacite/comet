@@ -1384,7 +1384,8 @@ export class Monitor {
         // the commit's refresh finds them made. (M7) Copied once, on the stage's first turn. ((SPEED-3) A picture taken at
         // once (take(): every stage and the commit in this turn, nothing drawn between) works on the cache itself: no copy
         // of its 2,500 rows' Map each picture.))
-        if (!St.warm) this.filesCache = St.copy ? cacheCopy(this.filesCache ??= new FilesCache()) : (this.filesCache ??= new FilesCache());
+        // ((LAYOUT-2C3, option 4) The lens's cache or the no-lens one first (filesLens), then copied.)
+        if (!St.warm) { this.filesLens(this.L); this.filesCache = St.copy ? cacheCopy(this.filesCache ??= new FilesCache()) : (this.filesCache ??= new FilesCache()); }
         // ((M7) SPEED-2b's warm in SPEED-2a's stages: when the cache doesn't follow the layout's index (a space's first rows:
         // every row to make, 37-61 ms in Herdr's engine with 3,500 files), WARM_MAX members' rows a turn (files.js filesWarm)
         // until every member has its row, then filesRows keeps them (its quick way) and makes what's left.)
@@ -4140,9 +4141,10 @@ export class Monitor {
   }
   // ((LAYOUT-2C3, option 1) The click's third turn: the files Inspector's rows for the layout the second turn drew, as its
   // refresh made them before (filesShown; a hovered row gone: the pointing let go, the hint's words again), marked as the
-  // second turn is (turnWork: Herdr cutting it off is seen and undone, cutOff; its describe's own mark, filesShown's MARK:
-  // the files rows' cache refused). The over part drawn since the second turn began (the flow's slots) drew the files
-  // strip's old count: drawn again.)
+  // second turn is (turnWork: Herdr cutting it off is seen and the picture laid out and drawn again, cutOff; the rows'
+  // cache is changed in place only by its quick way, which a lens's going off on the same picture keeps whole: no row
+  // made). The over part drawn since the second turn began (the flow's slots) drew the files strip's old count: drawn
+  // again.)
   filesRestNow(cx) {
     const R = this.filesRest;
     if (!R) return;
@@ -4152,7 +4154,7 @@ export class Monitor {
     this.turnWork = w0 || Date.now();
     try {
       const n = this.hovers.length;
-      this.filesShown(cx, true);
+      this.filesShown(cx);
       if (this.hovers.length !== n) this.pointLeft(cx);
       this.showHint(false);
       if ((this.overDrew ?? 0) !== R.over && this.geo?.files?.strip) this.over?.set_props({ key: this.pk });
@@ -5031,7 +5033,7 @@ export class Monitor {
     // ((R2F-d) Its rows kept from layout to layout (files.js FilesCache, this copy's): a refresh of the same one costs nothing.)
     // ((P3) Every live file, the programs' own included: filesAll adds those the tree folds into their comets (the visible
     // set's own files), filesRows' answer taken as it is.)
-    const base = this.treeOn() ? filesRows(this.L, this.pic, { group: this.T?.group, cache: this.filesCache ??= new FilesCache(), log: logOf(this.pic) }) : [];
+    const base = this.treeOn() ? filesRows(this.L, this.pic, { group: this.T?.group, cache: this.filesLens(this.L), log: logOf(this.pic) }) : [];
     const all = this.treeOn() ? filesAll(this.L, this.pic, base, this.filters?.last ?? null, { group: this.T?.group, cache: this.filesOwn ??= new FilesOwn() }) : [], rows = this.filesHeld(on ? this.filesLive(all) : all);
     // ((H2) With History on: the live half's window, the line, the history half's (newest first, its own scroll).)
     // ((FIX) The line fixed in the middle, in a column and slid out alike (the owner's choice in the design questions; the
@@ -5056,6 +5058,17 @@ export class Monitor {
     this.filesGlide.hist = drawnTops(hist, hlist.from, hlist.to, histTop);
     this.histScroll.files = halfAnchor(hist, hlist.top, here, h => h.path);
     return { rows, list: W, half, hist, hlist, left, held, glide, hglide };
+  }
+  // ((LAYOUT-2C3, the lead's call on LAYOUT-2C2's option 4) The files rows' cache for layout L: a chip's lens makes its rows
+  // in a cache of its own while the no-lens one waits aside (filesKept: its rows, records and log as the last no-lens
+  // layout left them), taken back once the lens is off, so the rows after a chip goes off are mostly that cache's (its
+  // quick way on the same picture; else each kept row whose entry is the same) instead of made again from the lens's rows.
+  // Both are staged fields (stage.js ST_KEYS): a staged picture's files stage copies the one it takes.)
+  filesLens(L) {
+    const C = this.filesCache;
+    if (L?.lens) { if (C instanceof FilesCache && (C.lk ?? null) === null && C.L) { this.filesKept = C; this.filesCache = new FilesCache(); } }
+    else if (this.filesKept) { this.filesCache = this.filesKept; this.filesKept = null; }
+    return this.filesCache ??= new FilesCache();
   }
   // ((H2, SPEED-3) The files rows ALL whose tree row isn't gray (History on: a gray row's files are below the line): all of
   // them when the layout has no gray row (the tree index's layouts: a gray row holds no live path), with no lookup per
@@ -5093,18 +5106,13 @@ export class Monitor {
   }
   // Its rows worked out again and drawn (a row no longer built: its hover ended, GPUI tells no exit for a part gone); the
   // slots drawn again when how bright they are changed. Nothing while not in tree mode (once as it ends).
-  filesShown(cx, mark = false) {
+  filesShown(cx) {
     // ((LAYOUT-2C3, option 1) Made now: a chip click's third turn waiting has nothing left to do.)
     this.filesRest = null;
-    // ((LAYOUT-2C3) A third turn's describe Herdr cut off (its mark, MARK's, left: no finally runs) changed the files rows'
-    // cache in place, maybe half: its quick ways refuse it, so the rows are made again whole.)
-    if (this.filesWork) { this.filesWork = false; if (this.filesCache) { this.filesCache.lid = null; this.filesCache.lix = null; } }
     const on = this.treeOn();
     if (!this.filesPart || (!on && !this.filesWas)) return;
     this.filesWas = on;
-    if (mark) this.filesWork = true;
     this.F = this.filesDescribe();
-    this.filesWork = false;
     this.filesRedraw();
     // (Tree mode begun or ended, or a slot lit or dimmed: the over part drawn again, with the files Inspector and the slots
     // or without them.)

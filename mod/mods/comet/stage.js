@@ -39,8 +39,9 @@ export const SCROLL_SETTLE_MS = 150;
 export const SAFE_STAGE_MS = 30, SAFE_SHARE = 0.5, SAFE_WINDOW_MS = 2000;
 
 // The monitor's fields a stage may change that renders read (main.js): the staged values live in St.v until the
-// commit. (filesCache and countsFor: the files Inspector's rows and the chips' counts made for the staged layout.)
-export const ST_KEYS = ["pic", "L", "hues", "T", "base", "got", "treeReal", "countsFor", "filesCache"];
+// commit. (filesCache and countsFor: the files Inspector's rows and the chips' counts made for the staged layout;
+// ((LAYOUT-2C3) filesKept: the no-lens rows' cache waiting aside while a chip's lens is on, main.js filesLens.)
+export const ST_KEYS = ["pic", "L", "hues", "T", "base", "got", "treeReal", "countsFor", "filesCache", "filesKept"];
 // The filters' fields the visible set changes (filter.js visible): its set, its picture, the drawn search, a pass.
 export const ST_FILTER_KEYS = ["last", "lastPic", "drawn", "going", "good"];
 // Fields a stage moves that the commit works out again from the drawn ones (the files Inspector's scroll anchors:
