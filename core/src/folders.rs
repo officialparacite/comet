@@ -44,7 +44,62 @@ use std::time::Duration;
 /// read without end or wait on a pipe.
 pub fn checkout_top(folder: &Path, home: &Path) -> PathBuf {
     let me = crate::paths::current_uid();
+    let _look = Look::start();
     top_where(folder, home, &|p: &Path| std::fs::symlink_metadata(p).is_ok_and(|m| m.uid() == me))
+}
+
+thread_local! {
+    /// What one look (`checkout_top`, on its own thread) found of each git
+    /// file's metadata, by path and whether a link is followed: each is
+    /// asked of the system once a look (HEAD was three times: with the
+    /// file-details kind on, each a read of comet-core's; the review of
+    /// SHOW-E4, its finding 6). None between looks.
+    static LOOK: std::cell::RefCell<Option<LookMemo>> = const { std::cell::RefCell::new(None) };
+}
+
+/// A look's memo: each git file's metadata by path and whether a link is followed.
+type LookMemo = HashMap<(PathBuf, bool), Option<std::fs::Metadata>>;
+
+/// A look's memo, there while it lasts.
+struct Look;
+
+impl Look {
+    fn start() -> Look {
+        LOOK.with(|l| *l.borrow_mut() = Some(HashMap::new()));
+        Look
+    }
+}
+
+impl Drop for Look {
+    fn drop(&mut self) {
+        LOOK.with(|l| *l.borrow_mut() = None);
+    }
+}
+
+/// A git file's metadata (`follow`: through a link), once a look: a file
+/// that isn't a link has the same either way.
+fn git_meta(path: &Path, follow: bool) -> Option<std::fs::Metadata> {
+    let key = (path.to_path_buf(), follow);
+    if let Some(m) = LOOK.with(|l| l.borrow().as_ref().and_then(|l| l.get(&key).cloned())) {
+        return m;
+    }
+    let m = match follow {
+        true => std::fs::metadata(path).ok(),
+        false => std::fs::symlink_metadata(path).ok(),
+    };
+    #[cfg(test)]
+    if m.as_ref().is_some_and(|m| m.is_file()) {
+        STATTED.with(|n| n.set(n.get() + 1));
+    }
+    LOOK.with(|l| {
+        if let Some(l) = l.borrow_mut().as_mut() {
+            if m.as_ref().is_some_and(|m| !m.file_type().is_symlink()) {
+                l.insert((key.0.clone(), !follow), m.clone());
+            }
+            l.insert(key, m.clone());
+        }
+    });
+    m
 }
 
 /// `checkout_top`, with whose files count as the owner's (`mine`) given,
@@ -109,10 +164,6 @@ fn open_with(path: &Path) -> Option<(std::fs::File, std::fs::Metadata)> {
     crate::sys::open_regular(path).ok().flatten()
 }
 
-fn open_regular(path: &Path) -> Option<std::fs::File> {
-    open_with(path).map(|(f, _)| f)
-}
-
 /// What git's small files held when last read (`read_start`), each with
 /// what its metadata said then: a lookup reads one again only once that
 /// changed (SHOW-E4, BASH-T's bug 5: serve looks each space's top up again
@@ -138,7 +189,7 @@ fn stamp(m: &std::fs::Metadata) -> Stamp {
 /// bytes are kept (`KEPT`) and read again only once its metadata changed.
 fn read_start(path: &Path, most: u64) -> Option<Vec<u8>> {
     let most = most.min(SMALL + 1) as usize;
-    let now = std::fs::metadata(path).ok().filter(|m| m.is_file())?;
+    let now = git_meta(path, true).filter(|m| m.is_file())?;
     let kept = KEPT.lock().ok().and_then(|k| k.as_ref()?.get(path).filter(|(s, _)| *s == stamp(&now)).map(|(_, b)| b.clone()));
     let bytes = match kept {
         Some(bytes) => bytes,
@@ -161,8 +212,10 @@ fn read_start(path: &Path, most: u64) -> Option<Vec<u8>> {
 
 #[cfg(test)]
 thread_local! {
-    /// (Tests) How many git files the lookups opened on this thread.
+    /// (Tests) How many git files the lookups opened on this thread, and
+    /// how many times they asked a git file's metadata (a file there).
     static OPENED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    static STATTED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
 /// A small git file's whole text: None if it isn't a regular file, or is
@@ -186,14 +239,14 @@ fn gitdir_of(text: &str) -> Option<&str> {
 /// commit's id), and `objects` and `refs` in its common folder.
 fn is_git_dir(dir: &Path) -> bool {
     let head = dir.join("HEAD");
-    let head_ok = match std::fs::symlink_metadata(&head) {
-        Ok(m) if m.file_type().is_symlink() => std::fs::read_link(&head).is_ok_and(|t| t.to_string_lossy().starts_with("refs/")),
+    let head_ok = match git_meta(&head, false) {
+        Some(m) if m.file_type().is_symlink() => std::fs::read_link(&head).is_ok_and(|t| t.to_string_lossy().starts_with("refs/")),
         // Its first 255 bytes, as git reads them here.
-        Ok(_) => read_start(&head, 255).is_some_and(|b| match b.strip_prefix(b"ref:") {
+        Some(_) => read_start(&head, 255).is_some_and(|b| match b.strip_prefix(b"ref:") {
             Some(name) => name.trim_ascii_start().starts_with(b"refs/"),
             None => b.len() >= 40 && b[..40].iter().all(|b| b.is_ascii_hexdigit()),
         }),
-        Err(_) => false,
+        None => false,
     };
     head_ok && common_dir(dir).is_some_and(|c| c.join("objects").is_dir() && c.join("refs").is_dir())
 }
@@ -202,7 +255,7 @@ fn is_git_dir(dir: &Path) -> bool {
 /// main one's; else itself. None: a `commondir` that can't be read.
 fn common_dir(git_dir: &Path) -> Option<PathBuf> {
     let named = git_dir.join("commondir");
-    if std::fs::symlink_metadata(&named).is_err() {
+    if git_meta(&named, false).is_none() {
         return Some(git_dir.to_path_buf());
     }
     Some(git_dir.join(read_small(&named)?.trim()))
@@ -247,10 +300,37 @@ fn has_commit(git_dir: &Path) -> bool {
     false
 }
 
+/// What `packed_has` answered for a packed-refs file and a branch, with the
+/// file's metadata then: asked again while that's the same, it opens
+/// nothing (the review of SHOW-E4, its finding 6: a packed branch opened
+/// packed-refs at every look). KEPT_FILES answers at most.
+static PACKED_KEPT: std::sync::Mutex<Option<PackedKept>> = std::sync::Mutex::new(None);
+type PackedKept = HashMap<(PathBuf, String), (Stamp, bool)>;
+
 /// Is branch `name` a line of packed-refs (`<id> <name>`)? Read a line at
 /// a time, stopping at it; one bigger than PACKED is taken as holding it.
+/// Read again only once the file's metadata changed (`PACKED_KEPT`).
 fn packed_has(path: &Path, name: &str) -> bool {
-    let Some(f) = open_regular(path) else { return false };
+    let Some(now) = git_meta(path, true).filter(|m| m.is_file()) else { return false };
+    let key = (path.to_path_buf(), name.to_string());
+    let kept = PACKED_KEPT.lock().ok().and_then(|k| k.as_ref()?.get(&key).filter(|(s, _)| *s == stamp(&now)).map(|&(_, has)| has));
+    if let Some(has) = kept {
+        return has;
+    }
+    let Some((f, m)) = open_with(path) else { return false };
+    let has = packed_read(f, name);
+    if let Ok(mut k) = PACKED_KEPT.lock() {
+        let k = k.get_or_insert_with(HashMap::new);
+        if k.len() >= KEPT_FILES {
+            k.clear();
+        }
+        k.insert(key, (stamp(&m), has));
+    }
+    has
+}
+
+/// `packed_has`'s read of the file.
+fn packed_read(f: std::fs::File, name: &str) -> bool {
     if f.metadata().map_or(true, |m| m.len() > PACKED) {
         return true;
     }
@@ -673,20 +753,46 @@ mod tests {
         std::fs::write(repo.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
         std::fs::write(repo.join(".git/refs/heads/main"), format!("{}\n", "a".repeat(40))).unwrap();
         let opened = || OPENED.with(|n| n.get());
-        let at = opened();
+        let statted = || STATTED.with(|n| n.get());
+        let (at, stats) = (opened(), statted());
         assert_eq!(checkout_top(&repo.join("src"), &home), repo);
         assert_eq!(opened() - at, 2, "HEAD and the branch, each once");
-        let at = opened();
+        // (SHOW-E5, the review of SHOW-E4, its finding 6) Each look asks
+        // their metadata once each (HEAD three times: with the file-details
+        // kind on, each a read of comet-core's).
+        assert_eq!(statted() - stats, 2, "HEAD's and the branch's metadata, each once");
+        let (at, stats) = (opened(), statted());
         for _ in 0..10 {
             assert_eq!(checkout_top(&repo.join("src"), &home), repo);
         }
         assert_eq!(opened() - at, 0, "nothing changed: nothing read again");
+        assert_eq!(statted() - stats, 20, "two a look");
         let new = repo.join(".git/refs/heads/main.lock");
         std::fs::write(&new, format!("{}\n", "b".repeat(40))).unwrap();
         std::fs::rename(&new, repo.join(".git/refs/heads/main")).unwrap();
         let at = opened();
         assert_eq!(checkout_top(&repo.join("src"), &home), repo);
         assert_eq!(opened() - at, 1, "the branch read again, HEAD not");
+        // A packed branch (git gc, git pack-refs): packed-refs is opened at
+        // the first look and again only once it changed (it was opened at
+        // every look).
+        std::fs::remove_file(repo.join(".git/refs/heads/main")).unwrap();
+        let packed = repo.join(".git/packed-refs");
+        std::fs::write(&packed, format!("# pack-refs with: peeled\n{} refs/heads/main\n", "c".repeat(40))).unwrap();
+        let at = opened();
+        assert_eq!(checkout_top(&repo.join("src"), &home), repo);
+        assert_eq!(opened() - at, 1, "packed-refs read once");
+        let at = opened();
+        for _ in 0..10 {
+            assert_eq!(checkout_top(&repo.join("src"), &home), repo);
+        }
+        assert_eq!(opened() - at, 0, "packed-refs unchanged: not read again");
+        let new = repo.join(".git/packed-refs.lock");
+        std::fs::write(&new, format!("{} refs/heads/other\n", "d".repeat(40))).unwrap();
+        std::fs::rename(&new, &packed).unwrap();
+        let at = opened();
+        assert_eq!(checkout_top(&repo.join("src"), &home), repo.join("src"), "the branch gone from packed-refs: no commit");
+        assert_eq!(opened() - at, 1, "packed-refs read again once it changed");
     }
 
     #[test]
