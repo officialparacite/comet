@@ -128,12 +128,14 @@ const LAG_SHOWN_MS: i64 = 2_000;
 /// its reading first passed the line, or LAG_TICK after the caller asked
 /// if that's later. The way back under the line counts at once.
 const LAG_RISE: Duration = Duration::from_millis(200);
-/// A `--changes` caller whose seq hasn't moved is answered for the lag
-/// alone as soon as the badge's seconds (`lag_s`) aren't what it says it
-/// drew (`--lag-drawn`): the lag crossed the line, or while it's over it,
-/// its whole seconds moved (events stuck in the backlog move no seq), so
-/// the badge counts every second at the mod's pace (it asks again 0.25-0.5
-/// s after an answer); once it has waited LAG_TICK since it asked, or at
+/// A `--changes` caller is answered for the lag alone as soon as the
+/// badge's seconds (`lag_s`) aren't what it says it drew (`--lag-drawn`):
+/// the lag crossed the line, or while it's over it, its whole seconds moved
+/// (events stuck in the backlog move no seq; a seq that moved while the
+/// busy engine's hold keeps its newer picture back, from the picture its
+/// series keeps: E2E-2C's M2), so the badge counts every second at the
+/// mod's pace (it asks again 0.25-0.5 s after an answer); once it has
+/// waited LAG_TICK since it asked, or at
 /// once when the badge it drew should go (`lag_s` 0: the third review of
 /// ENG-LAG, its finding O; a badge back needs LAG_RISE over the line).
 /// What a caller drew comes with its call, so two monitors of one space,
@@ -180,6 +182,9 @@ pub struct Timing {
     /// Linux: a run whose wide mode isn't what's asked for is switched no
     /// sooner than this after its read end was opened (10 s).
     pub wide_switch: Duration,
+    /// While comet-core itself is behind, the monitors' newer pictures come
+    /// at most once each this long (ANSWER_GAP; tests: longer).
+    pub answer_gap: Duration,
 }
 
 impl Timing {
@@ -199,6 +204,7 @@ impl Timing {
             firsts: ms("COMET_FIRSTS_MS", 3_000),
             folder_hold: ms("COMET_FOLDER_HOLD_MS", crate::herdr::FOLDER_HOLD.as_millis() as u64),
             wide_switch: ms("COMET_WIDE_SWITCH_MS", 10_000),
+            answer_gap: ms("COMET_ANSWER_GAP_MS", ANSWER_GAP.as_millis() as u64),
         }
     }
 }
@@ -396,8 +402,9 @@ impl LagLine {
     }
 }
 
-/// Whether a `--changes` caller whose seq hasn't moved, which asked at
-/// `asked` having drawn `drawn` (its `--lag-drawn`; under 2 is no badge),
+/// Whether a `--changes` caller with no newer picture to be sent now (its
+/// seq hasn't moved, or the hold keeps it back), which asked at `asked`
+/// having drawn `drawn` (its `--lag-drawn`; under 2 is no badge),
 /// is due an answer for the lag alone at `now`, the badge's seconds being
 /// `lag_s`: once they aren't what it drew, LAG_TICK after it asked at the
 /// soonest, or at once when the badge it drew should go (the lag is under
@@ -450,6 +457,8 @@ fn label(w: &crate::event::What) -> String {
     match w {
         What::Create { node: n, .. } => format!("create{}", node(n)),
         What::Unlink { node: n, .. } => format!("unlink{}", node(n)),
+        What::Rename { node: n, .. } => format!("rename{}", node(n)),
+        What::Stat { node: n, .. } => format!("stat{}", node(n)),
         What::Close { modified, .. } => (if *modified { "close-changed" } else { "close-same" }).to_string(),
         other => other.kind().to_string(),
     }
@@ -1672,6 +1681,9 @@ impl Server {
             "held": {"procs": held.procs, "pending": held.pending, "early": held.early, "nodes": held.spaces.nodes, "outside": held.spaces.outside,
                      "circles": held.spaces.circles, "members": held.spaces.members, "alerts": held.spaces.alerts},
             "missed": self.engine.missed,
+            // Openings to write a file's row let go past touch::PENDING
+            // waiting for their closes: each a read for good.
+            "openings_let_go": crate::touch::LET_GO.load(Ordering::Relaxed),
             // Time a watcher may have been stopped while wanted (its want
             // file taken away, as after a sleep): its events then aren't in `missed`.
             "missed_ms": self.pipes.iter().map(|p| p.missed_ms).sum::<u64>(),
@@ -1872,7 +1884,8 @@ impl Server {
     /// Answers the `next` calls whose space has a newer picture, or whose
     /// wait ran out; and the `--changes` calls the lag alone is due for
     /// (`lag_due`: a changes answer with nothing set or gone, from the
-    /// picture the series keeps, so nothing is built or kept for it).
+    /// picture the series keeps, so nothing is built or kept for it; one
+    /// whose newer picture the hold keeps back is answered so too).
     fn answer_waiting(&mut self, now: Instant) {
         if self.waiting.is_empty() {
             return;
@@ -1884,7 +1897,7 @@ impl Server {
         let (behind, backlog, _) = self.lag_seen(now);
         let lag_s = self.lag_line.lag_s(behind);
         let engine_behind = backlog > self.merger.len() as u64 && self.queued >= BUSY_BEHIND_MS * NS_PER_MS;
-        let hold = engine_behind && self.answered_at.is_some_and(|t| now.saturating_duration_since(t) < ANSWER_GAP);
+        let hold = engine_behind && self.answered_at.is_some_and(|t| now.saturating_duration_since(t) < self.timing.answer_gap);
         let waiting = std::mem::take(&mut self.waiting);
         for w in waiting {
             if !self.herdr_ready {
@@ -1933,8 +1946,12 @@ impl Server {
             let after = self.engine.picture_seen(i, w.after, w.run);
             let newer = after.is_none_or(|a| watched.seq != a);
             // What the caller drew comes with its call: nothing kept here.
-            let lag = w.changes && !newer && lag_due(lag_s, w.drawn, w.asked, now);
-            if (newer && !hold) || lag || now >= w.deadline {
+            // The lag alone is due whether its seq moved or not (E2E-2C's
+            // M2: while a newer picture waited out the hold, answers came
+            // 1.06-1.08 s apart and the badge skipped a second about every
+            // 14 s).
+            let lag = w.changes && lag_due(lag_s, w.drawn, w.asked, now);
+            if (newer && !hold) || (lag && !newer) || now >= w.deadline {
                 if let Some(line) = self.next_line(i, &w, after) {
                     let _ = w.reply.send(with_lag(line, behind, backlog, lag_s));
                     // Only a newer picture starts the hold's second: an
@@ -1944,6 +1961,10 @@ impl Server {
                         self.answered_at = Some(now);
                     }
                 }
+            } else if let Some(line) = lag.then(|| self.engine.changes_kept(i, now_ns(), &w.unfold, w.after, w.run)).flatten() {
+                // A newer picture held: the lag alone from the picture the
+                // caller's series keeps, nothing built (the events go first).
+                let _ = w.reply.send(with_lag(line, behind, backlog, lag_s));
             } else {
                 self.waiting.push(w);
             }

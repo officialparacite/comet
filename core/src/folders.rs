@@ -698,6 +698,7 @@ impl Folders {
             What::Truncate { path, .. } | What::SetMode { path, .. } | What::SetOwner { path, .. } => (path.as_str(), None, false),
             What::Unlink { path, .. } => (path.as_str(), None, true),
             What::Rename { from, to, .. } => (from.as_str(), Some(to.as_str()), true),
+            What::Exchange { a, b, .. } => (a.as_str(), Some(b.as_str()), true),
             What::Link { to, .. } | What::Clone { to, .. } | What::CopyFile { to, .. } => (to.as_str(), None, false),
             _ => return,
         };

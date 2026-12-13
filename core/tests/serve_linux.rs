@@ -646,6 +646,13 @@ fn the_wide_complaint_says_what_to_look_at_and_goes_only_as_its_own() {
 /// no `t` line when `truncate` is false; the kinds in `running` had their
 /// header before (their runs go on). doctor's answer, and how long it took.
 fn selftest(f: &Fake, cap_ms: u32, silent: &[&str], truncate: bool, running: &[&str]) -> (Value, Duration) {
+    selftest_with(f, cap_ms, silent, truncate, running, 1)
+}
+
+/// `selftest`, the folder's rename saying DIRS `dirs` (0: a watcher whose
+/// `r` line never says a folder moved, as the planted bug W4's, and whose
+/// `S` line's MODE never says a folder).
+fn selftest_with(f: &Fake, cap_ms: u32, silent: &[&str], truncate: bool, running: &[&str], dirs: u32) -> (Value, Duration) {
     let r = f.root.clone();
     let mut doctor = f
         .command(&["doctor", "--json"])
@@ -682,14 +689,16 @@ fn selftest(f: &Fake, cap_ms: u32, silent: &[&str], truncate: bool, running: &[&
             }
             let mut text = String::new();
             if started.insert(k) {
-                text += &f.header(k);
+                // (The events watcher's version 2: its `r` lines say DIRS.)
+                text += &f.header_of(k, false, if k == "events" { 2 } else { 1 });
             }
             text += &f.beat();
             match k {
                 "events" => {
                     let mut kinds = vec![
                         ("o", format!("6 100644 {}", p("f"))),
-                        ("r", format!("0 0 {} {}", p("f"), p("g"))),
+                        ("r", format!("0 0 0 {} {}", p("f"), p("g"))),
+                        ("r", format!("0 0 {dirs} {} {}", p("e"), p("n"))),
                         ("l", format!("{} {}", p("g"), p("h"))),
                         ("c", format!("120777 {} 1:g", p("s"))),
                         ("c", format!("40755 {} 0:", p("d"))),
@@ -709,7 +718,12 @@ fn selftest(f: &Fake, cap_ms: u32, silent: &[&str], truncate: bool, running: &[&
                 }
                 "close" => text += &line(&mut seq, me, "C", &format!("1 {pid} {}", p("g"))),
                 "readdir" => text += &line(&mut seq, me, "D", &p("")),
-                _ => text += &line(&mut seq, me, "S", &format!("100600 {}", p("g"))),
+                _ => {
+                    text += &line(&mut seq, me, "S", &format!("100600 {}", p("g")));
+                    // (dirs 0: a watcher that never says a folder, its MODE a file's.)
+                    let mode = if dirs == 0 { "100755" } else { "40755" };
+                    text += &line(&mut seq, me, "S", &format!("{mode} {}", p("")));
+                }
             }
             f.try_write(&format!("{k}.pipe"), &text);
         }
@@ -753,6 +767,13 @@ fn doctors_self_test_says_by_watcher_whether_it_started_and_what_came() {
     assert!(say.starts_with("every kind came (events after") && say.contains("stat after"), "{say}");
     assert!(took < Duration::from_secs(15), "answered once all four started: {took:?}");
     assert!(f.root.join("state/kernel").exists(), "the pass recorded");
+    // (ENG-2C2, the review of ENG-2C1, its issue 2) A watcher whose rename
+    // line never says a folder moved (its DIRS read from the new dentry, the
+    // planted bug W4) fails: doctor's work renames a folder, and its rename
+    // is labelled by node, as creates and unlinks are.
+    let (c, _) = selftest_with(&f, 6_000, &[], true, &[], 0);
+    let say = c["say"].as_str().unwrap();
+    assert!(c["ok"] == false && say.contains("these didn't come: rename-folder") && say.contains("these didn't come: stat-folder"), "{c}");
     f.stop();
 }
 
@@ -771,7 +792,7 @@ fn doctors_self_test_with_every_watcher_already_running() {
     let kinds = ["events", "close", "readdir", "stat"];
     for k in kinds {
         wait_for(&format!("{k}.pipe read"), Duration::from_secs(10), || read_end(&f.run.join(format!("{k}.pipe"))) && f.want(k).exists());
-        f.write(&format!("{k}.pipe"), &(f.header(k) + &f.beat()));
+        f.write(&format!("{k}.pipe"), &(f.header_of(k, false, if k == "events" { 2 } else { 1 }) + &f.beat()));
     }
     for k in kinds {
         wait_for(&format!("{k}'s beat taken"), Duration::from_secs(5), || f.status_of(k)["lines"]["beats"] == 1);
@@ -1039,6 +1060,65 @@ fn a_late_beat_is_a_late_batch_and_a_beat_on_time_is_none() {
     f.stop();
 }
 
+/// (ENG-2C2, ENG-2C1's limit: its tests used events.pipe alone) The late
+/// hold is each pipe's own. While the events watcher's lines come 3 s late,
+/// the close watcher's beat on time ends nothing of it: behind_ms stays
+/// about 3 s. And while the close watcher's beats come 3 s late (a late
+/// watcher with no events), the events watcher's beat on time ends nothing
+/// of that.
+#[test]
+fn one_kinds_beat_on_time_leaves_another_kinds_late_hold_alone() {
+    let mut f = Fake::new("serve-linux-two-pipes");
+    f.start();
+    f.run_ok(&["settings", "kind", "close", "on"]);
+    f.run_ok(&["open", "--space", "sp1"]);
+    let (events, close) = (f.run.join("events.pipe"), f.run.join("close.pipe"));
+    wait_for("both pipes read", Duration::from_secs(8), || read_end(&events) && read_end(&close));
+    f.write("events.pipe", &(f.header("events") + &f.beat()));
+    f.write("close.pipe", &(f.header("close") + &f.beat()));
+    let start = f.boot0 - 30_000_000_000;
+    let file = s(&format!("{}/src/a.rs", f.proj.display()));
+    // A beat on time into `pipe`, then behind_ms for 400 ms (well inside the
+    // late hold's second since the last late batch).
+    let after_beat = |f: &Fake, pipe: &str| {
+        f.write(pipe, &f.beat());
+        let t = Instant::now();
+        let mut said = Vec::new();
+        while t.elapsed() < Duration::from_millis(400) {
+            said.push((t.elapsed().as_millis() as i64, f.run_ok(&["status"])["behind_ms"].as_i64().unwrap()));
+            std::thread::sleep(Duration::from_millis(40));
+        }
+        said
+    };
+    // The events watcher late, then the close watcher's beat on time.
+    let mut said = Vec::new();
+    for _ in 0..10 {
+        let line = f.line_at(boot_ns() - 3_000_000_000, 'o', 4243, start, SHELL, &format!("1 100644 {file}"));
+        f.write("events.pipe", &line);
+        std::thread::sleep(Duration::from_millis(150));
+        said.push(f.run_ok(&["status"])["behind_ms"].as_i64().unwrap());
+    }
+    assert!(said.iter().skip(4).all(|&b| (2_700..=4_500).contains(&b)), "the events watcher read late first: {said:?}\n{}", f.log());
+    let held = after_beat(&f, "close.pipe");
+    assert!(held.iter().all(|x| (2_700..=4_500).contains(&x.1)), "the close watcher's beat on time ended the events watcher's hold (ms after it, behind_ms): {held:?}\n{}", f.log());
+    // Its own beat on time ends it.
+    let ended = after_beat(&f, "events.pipe");
+    assert!(ended.iter().filter(|x| x.0 >= 300).all(|x| x.1 == 0), "the events watcher's own beat on time: {ended:?}\n{}", f.log());
+    std::thread::sleep(Duration::from_millis(1_200));
+    // The close watcher late (its beats 3 s late, no lines), then the events
+    // watcher's beat on time.
+    let mut said = Vec::new();
+    for _ in 0..10 {
+        f.write("close.pipe", &f.beat_at(boot_ns() - 3_000_000_000));
+        std::thread::sleep(Duration::from_millis(150));
+        said.push(f.run_ok(&["status"])["behind_ms"].as_i64().unwrap());
+    }
+    assert!(said.iter().skip(4).all(|&b| (2_700..=4_500).contains(&b)), "the close watcher read late: {said:?}\n{}", f.log());
+    let held = after_beat(&f, "events.pipe");
+    assert!(held.iter().all(|x| (2_700..=4_500).contains(&x.1)), "the events watcher's beat on time ended the close watcher's hold: {held:?}\n{}", f.log());
+    f.stop();
+}
+
 /// (ENG-2C1, the review of engine-2c, its issue 1) A folder moved into the
 /// project, nothing in it known: version 1's line (no DIRS) by an lstat of
 /// where it went, version 2's by DIRS (the folder gone from disk again
@@ -1067,6 +1147,9 @@ fn a_folders_rename_is_a_folders_by_its_line_or_where_it_went() {
     text += &f.line('x', 4243, kid, SHELL, &format!("1 {} 1 3 \\x6d\\x76\\x00", s("/usr/bin/mv")));
     text += &f.line('r', 4243, kid, SHELL, &format!("1 0 {} {}", p(home.join("stash1")), p(f.proj.join("in1"))));
     text += &f.line('r', 4243, kid, SHELL, &format!("1 0 {} {}", p(home.join(".config")), p(home.join(".config.bak"))));
+    // (ENG-2C2, the review of ENG-2C1, its nit 6) stash2 has a touched box
+    // before it moves in: the box goes with it, under in2/.
+    text += &f.line('o', 4243, kid, SHELL, &format!("1 100644 {}", p(home.join("stash2/note.txt"))));
     text += &f.header_of("events", false, 2);
     text += &f.line('r', 4243, kid, SHELL, &format!("1 0 1 {} {}", p(home.join("stash2")), p(f.proj.join("in2"))));
     f.write("events.pipe", &text);
@@ -1079,12 +1162,12 @@ fn a_folders_rename_is_a_folders_by_its_line_or_where_it_went() {
     let pic = f.run_ok(&["next", "--space", "sp1"]);
     assert!(entry(&pic, "in1/f1.txt").is_some(), "its file listed from disk: {}", pic["files"]);
     for name in ["in1", "in2"] {
-        // (An empty folder may be left out of the picture: no file box.)
-        if let Some(e) = entry(&pic, name) {
-            assert!(e["folder"] == true && e.get("did").is_none(), "{name}: drawn as a folder, no file made: {e}\n{}", pic["files"]);
-        }
+        let e = entry(&pic, name).unwrap_or_else(|| panic!("{name} isn't in the picture: {}", pic["files"]));
+        assert!(e["folder"] == true && e.get("did").is_none(), "{name}: drawn as a folder, no file made: {e}\n{}", pic["files"]);
     }
-    assert!(entry(&pic, "in1").is_some(), "{}", pic["files"]);
+    let note = entry(&pic, "in2/note.txt").unwrap_or_else(|| panic!("stash2's box didn't move under in2/: {}", pic["files"]));
+    assert_eq!(note["did"], "read", "its history with it: {note}");
+    assert!(pic["outside"].as_array().unwrap().iter().all(|b| b["path"] != "~/stash2/note.txt" || b.get("gone").is_some()), "{}", pic["outside"]);
     let alerts: Vec<(String, String)> = pic["alerts"].as_array().unwrap().iter().map(|a| (a["path"].as_str().unwrap().to_string(), a["from"].as_str().unwrap_or("").to_string())).collect();
     assert_eq!(alerts, [("~/.config.bak/gh".to_string(), "~/.config/gh".to_string())], "{}", pic["alerts"]);
     f.stop();

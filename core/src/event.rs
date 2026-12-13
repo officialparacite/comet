@@ -87,6 +87,10 @@ pub enum What {
     /// `existed`: something was already at `to` (eslogger's destination is
     /// an existing file, not a new path).
     Rename { from: String, to: String, existed: bool, node: Node },
+    /// Linux's RENAME_EXCHANGE with a folder on a side (the watcher's
+    /// version 2 says which: `folders`, the thing that was at `a`, at `b`):
+    /// each is at the other's name now. Two files' are two names written.
+    Exchange { a: String, b: String, folders: [bool; 2] },
     Unlink { path: String, node: Node },
     Link { from: String, to: String },
     Clone { from: String, to: String },
@@ -115,6 +119,7 @@ impl What {
             What::Write { .. } => "write",
             What::Create { .. } => "create",
             What::Rename { .. } => "rename",
+            What::Exchange { .. } => "exchange",
             What::Unlink { .. } => "unlink",
             What::Link { .. } => "link",
             What::Clone { .. } => "clone",

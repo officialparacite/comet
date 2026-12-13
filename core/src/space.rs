@@ -455,39 +455,66 @@ pub struct Share {
 /// A process's openings to write of one file with exact changes on: the
 /// second counted as a read until a close says the file changed (none: the
 /// opening didn't count, a touch of the second before's), the newest
-/// opening's time, and an older one kept apart (two at once: a second fd),
-/// each its row's read till then (`Kinds::open_changed`, `Kinds::opened`;
-/// the review of engine-2c, its issue 4).
+/// opening's time, and the older ones kept apart (more at once: more fds),
+/// each with its own second, its row's read till then and its second's
+/// read in the meter (`Kinds::open_changed`, `Kinds::opened`; the review of
+/// engine-2c, its issue 4; ENG-2C1's limit: only the newest's second was
+/// kept; the review of ENG-2C1, its issue 3: one kept apart at most).
 #[derive(Debug, Clone, Copy)]
 struct OpenWrite {
     sec: Option<i64>,
     at: i64,
-    older: Option<i64>,
+    older: [Option<(i64, Option<i64>)>; crate::touch::PENDING - 1],
 }
 
 impl OpenWrite {
+    fn new(at: i64) -> OpenWrite {
+        OpenWrite { sec: None, at, older: [None; crate::touch::PENDING - 1] }
+    }
+
     /// Another opening at `at` (`counted`: in second `sec`): the newest
-    /// waits as the one, an older one apart; of two older ones the older is
-    /// a read for good, as in the row (`Kinds::keep_apart`).
+    /// waits as the one, an older one apart; past PENDING the oldest is a
+    /// read for good, as in the row (`Kinds::keep_apart`). A newer one that
+    /// didn't count is the touch of the one before it (within its second):
+    /// that second goes with the newest.
     fn opened(e: &mut OpenWrite, at: i64, sec: Option<i64>) {
-        if sec.is_some() {
-            e.sec = sec;
+        if at == e.at {
+            if sec.is_some() {
+                e.sec = sec;
+            }
+            return;
         }
-        if at != e.at {
-            let older = e.at.min(at);
-            e.at = e.at.max(at);
-            e.older = Some(e.older.map_or(older, |o| o.max(older)));
+        let (newest, other) = match (at > e.at, sec) {
+            (true, Some(_)) => ((at, sec), (e.at, e.sec)),
+            (true, None) => ((at, e.sec), (e.at, None)),
+            (false, _) => ((e.at, e.sec), (at, sec)),
+        };
+        (e.at, e.sec) = newest;
+        if e.older.iter().flatten().any(|o| o.0 == other.0) {
+            return;
+        }
+        match e.older.iter_mut().find(|o| o.is_none()) {
+            Some(free) => *free = Some(other),
+            None => {
+                let oldest = e.older.iter().enumerate().filter_map(|(i, o)| o.map(|o| (i, o.0))).min_by_key(|x| x.1);
+                if let Some((i, _)) = oldest.filter(|x| x.1 < other.0) {
+                    e.older[i] = Some(other);
+                }
+            }
         }
     }
 
     /// The opening a close that says the file changed names, taken: the
     /// newest, with the second its touch counted in (the next such close
-    /// takes the one kept apart).
+    /// takes the newest of those kept apart, with its own).
     fn take(opens: &mut HashMap<Spot, OpenWrite>, spot: Spot) -> Option<(Option<i64>, i64)> {
         let e = opens.get_mut(&spot)?;
         let got = (e.sec.take(), e.at);
-        match e.older.take() {
-            Some(o) => e.at = o,
+        match e.older.iter().enumerate().filter_map(|(i, o)| o.map(|o| (i, o))).max_by_key(|x| x.1 .0) {
+            Some((i, (at, sec))) => {
+                e.older[i] = None;
+                (e.at, e.sec) = (at, sec);
+            }
             None => {
                 opens.remove(&spot);
             }
@@ -1998,7 +2025,7 @@ impl Watched {
         if let (Act::OpenWrite, Some((_, open_writes))) = (act, own.as_mut()) {
             // (Its second only when it counted, as before: else the second's
             // touch counted before, as whatever it was.)
-            let e = open_writes.entry(spot).or_insert(OpenWrite { sec: None, at, older: None });
+            let e = open_writes.entry(spot).or_insert(OpenWrite::new(at));
             OpenWrite::opened(e, at, counted.then_some(sec));
         }
         // An opening to write the file changed after: no read (part SHOW-E6).
@@ -2645,6 +2672,113 @@ impl Watched {
             let spelled = self.spelled_from(ctx, &old);
             self.alert(spot, c, p, at, Some(spelled));
         }
+    }
+
+    /// A RENAME_EXCHANGE by process `p` that says what it swapped (Linux's
+    /// watcher from its version 2, a folder on one side at least): each
+    /// side's thing is at the other's name now, a folder with everything in
+    /// it (its boxes, their histories, as `folder_moved` and
+    /// `folder_renamed` move them: no touch), a file with its history,
+    /// written there. Each sensitive file that moved, and each sensitive
+    /// place a folder took along, is an alert saying where it was. Both names
+    /// in the project, or both outside it (a family's: an outsider's paths
+    /// outside aren't the space's); one of each is left to the caller
+    /// (Engine::exchange: both names written, as before). ENG-2C1's limit:
+    /// a folder side got a file box at its path, and its boxes stayed.
+    #[allow(clippy::too_many_arguments)]
+    pub fn exchanged(&mut self, ctx: &Ctx, procs: &Procs, p: Pidx, family: bool, a: &str, b: &str, folders: [bool; 2], at: i64) {
+        if self.whole && !family {
+            return;
+        }
+        let (a, b) = (a.trim_end_matches('/'), b.trim_end_matches('/'));
+        let under = |path: &str, top: &str, folder: bool| path == top || (folder && path.len() > top.len() && path.starts_with(top) && path.as_bytes()[top.len()] == b'/');
+        let c = self.circle_of(procs, p, family);
+        let mut covered = Vec::new();
+        match (self.inside(a).map(str::to_string), self.inside(b).map(str::to_string)) {
+            (Some(ra), Some(rb)) => {
+                let nodes = [self.listing.find(&ra), self.listing.find(&rb)];
+                // Each node to the other's name (the first one's move takes
+                // the second out of its folder; the second's puts it back).
+                for (n, to) in [(nodes[0], &rb), (nodes[1], &ra)] {
+                    if let Some(n) = n {
+                        self.listing.move_to(n, to);
+                    }
+                }
+                // A folder that had no node (inside a folded folder) is read
+                // where it landed when that's a listed folder, as
+                // `folder_moved` reads one.
+                for (n, folder, to) in [(nodes[0], folders[0], &rb), (nodes[1], folders[1], &ra)] {
+                    let up = to.rsplit_once('/').map_or("", |x| x.0);
+                    if n.is_none() && folder && self.listing.find(up).is_some_and(|d| self.listing.nodes[d].loaded) {
+                        let abs = self.abs(to);
+                        self.folder_moved_in(to, &abs, ctx.sensitive);
+                    }
+                }
+                for (n, from, to) in [(nodes[0], &ra, &rb), (nodes[1], &rb, &ra)] {
+                    let Some(n) = n else { continue };
+                    self.mark_under(n, ctx.sensitive);
+                    let mut files = Vec::new();
+                    match self.listing.nodes[n].folder {
+                        true => self.listing.files_under(n, &mut files),
+                        false => files.push(n),
+                    }
+                    for f in files {
+                        if !self.listing.nodes[f].sensitive || self.listing.nodes[f].gone.is_some() {
+                            continue;
+                        }
+                        let old = self.abs(&format!("{from}{}", &self.listing.path(f)[to.len()..]));
+                        let spelled = self.spelled_from(ctx, &old);
+                        self.alert(Spot::In(f), c, p, at, Some(spelled));
+                        covered.push(old);
+                    }
+                }
+            }
+            (None, None) if family => {
+                // The boxes each side takes along, out of the map first, so
+                // one landing where the other's was meets none of them.
+                let took: Vec<Vec<(String, usize)>> = [(a, folders[0]), (b, folders[1])]
+                    .iter()
+                    .map(|&(top, folder)| self.out_by_path.iter().filter(|(q, _)| under(q.as_str(), top, folder)).map(|(q, &o)| (q.clone(), o)).collect())
+                    .collect();
+                for (q, _) in took.iter().flatten() {
+                    self.out_by_path.remove(q);
+                }
+                for (list, from, to) in [(&took[0], a, b), (&took[1], b, a)] {
+                    for (q, o) in list {
+                        let new = format!("{to}{}", &q[from.len()..]);
+                        // A box at that path the swap didn't move: replaced.
+                        if let Some(old) = self.out_by_path.remove(&new) {
+                            self.out[old].gone = Some(at);
+                        }
+                        self.out[*o].path = new.clone();
+                        self.out_by_path.insert(new.clone(), *o);
+                        if ctx.sensitive.has(&new) {
+                            self.make_sensitive(Spot::Out(*o));
+                        }
+                        if self.out[*o].sensitive && self.out[*o].gone.is_none() {
+                            let spelled = self.spelled_from(ctx, q);
+                            self.alert(Spot::Out(*o), c, p, at, Some(spelled));
+                            covered.push(q.clone());
+                        }
+                    }
+                }
+            }
+            _ => return,
+        }
+        // Every sensitive place a folder took along, but one a file's alert
+        // above said already.
+        for (folder, from, to) in [(folders[0], a, b), (folders[1], b, a)] {
+            if folder {
+                self.folder_alert(ctx, procs, p, family, from, to, at, &covered);
+            }
+        }
+        // A file side: written at its new name.
+        for (folder, to) in [(folders[0], b), (folders[1], a)] {
+            if !folder {
+                self.touch(ctx, procs, p, family, to, Act::Write, at);
+            }
+        }
+        self.dirty = true;
     }
 
     /// A folder moved into the project from outside: its box, and its files

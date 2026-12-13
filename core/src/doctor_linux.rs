@@ -571,8 +571,17 @@ fn work(dir: &Path, round: usize) {
     let _ = std::fs::OpenOptions::new().append(true).open(&f).and_then(|mut h| h.write_all(b" again"));
     let _ = std::fs::read(&f);
     let _ = std::fs::metadata(&f);
+    // A folder's details read too (ENG-2C2: the stat line's MODE says
+    // whether it was one, as the rename's DIRS does).
+    let _ = std::fs::symlink_metadata(dir);
     let g = dir.join(format!("g{round}.txt"));
     let _ = std::fs::rename(&f, &g);
+    // A folder's rename too, the folder kept till the probe answers (a
+    // version 1 watcher's rename is what an lstat of where it went finds:
+    // the review of ENG-2C1, its issue 2: nothing checked DIRS on a kernel).
+    let e = dir.join(format!("e{round}"));
+    let _ = std::fs::create_dir(&e);
+    let _ = std::fs::rename(&e, dir.join(format!("n{round}")));
     let _ = std::fs::hard_link(&g, dir.join(format!("h{round}.txt")));
     let _ = std::os::unix::fs::symlink(format!("g{round}.txt"), dir.join(format!("s{round}.txt")));
     let d = dir.join(format!("d{round}"));
@@ -605,10 +614,10 @@ fn truncate_path(p: &Path, len: i64) {
 /// The self-test's expected labels, by the kind whose watcher gives them.
 fn expected(kind: &str) -> &'static [&'static str] {
     match kind {
-        "events" => &["open", "create", "rename", "link", "create-link", "create-folder", "unlink", "unlink-folder", "setmode", "truncate", "fork", "exec", "exit"],
+        "events" => &["open", "create", "rename", "rename-folder", "link", "create-link", "create-folder", "unlink", "unlink-folder", "setmode", "truncate", "fork", "exec", "exit"],
         "close" => &["close-changed"],
         "readdir" => &["readdir"],
-        "stat" => &["stat"],
+        "stat" => &["stat", "stat-folder"],
         _ => &[],
     }
 }

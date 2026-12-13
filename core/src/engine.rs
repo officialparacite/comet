@@ -195,6 +195,7 @@ fn touch_paths<'e>(what: &'e What, s: &Settings) -> [Option<&'e str>; 2] {
         What::Write { path, node } if file(node) && s.on("write") => [Some(path), None],
         What::Create { path, node } if !matches!(node, Node::Folder | Node::Other) => [Some(path), None],
         What::Rename { from, to, node, .. } if *node != Node::Folder => [Some(from), Some(to)],
+        What::Exchange { a, b, folders } if !folders[0] || !folders[1] => [Some(a), Some(b)],
         What::Unlink { path, node } if !matches!(node, Node::Folder | Node::Other) => [Some(path), None],
         What::Link { from, to } | What::Clone { from, to } | What::CopyFile { from, to, .. } => [Some(from), Some(to)],
         What::Truncate { path, node } | What::SetMode { path, node } | What::SetOwner { path, node } if file(node) => [Some(path), None],
@@ -780,6 +781,7 @@ impl Engine {
                 }
                 self.rename(p, from, to, *existed, *node, t)
             }
+            What::Exchange { a, b, folders } => self.exchange(p, a, b, *folders, t),
             What::Unlink { path, node } => match node {
                 Node::Folder => self.folder(p, path, false, t),
                 Node::Other => {}
@@ -1196,6 +1198,31 @@ impl Engine {
         }
     }
 
+    /// A RENAME_EXCHANGE that says what it swapped, a folder on a side
+    /// (Linux's watcher from its version 2): each side's thing at the
+    /// other's name, a folder with everything in it, a file with its history,
+    /// written there (Watched::exchanged), for both names in the project or
+    /// both outside it. One of each: both names written, as before (moving
+    /// a folder across the project's edge both ways at once has no rule
+    /// yet). ENG-2C1's limit: a folder side got a file box at its path.
+    fn exchange(&mut self, p: Pidx, a: &str, b: &str, folders: [bool; 2], t: i64) {
+        let fam = self.family_space(p);
+        let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
+        let ctx = ctx!(self);
+        for w in &mut self.watched {
+            let Some(family) = takes(w, fam, tracked) else { continue };
+            if w.inside(a).is_some() == w.inside(b).is_some() {
+                w.exchanged(&ctx, &self.procs, p, family, a, b, folders, t);
+                continue;
+            }
+            for path in [a, b] {
+                if family || w.inside(path).is_some() {
+                    w.touch(&ctx, &self.procs, p, family, path, Act::Write, t);
+                }
+            }
+        }
+    }
+
     /// A rename that doesn't say what moved (Node::Unknown: Linux's watcher
     /// before its version 2, where no lstat found it, bt.rs) is a folder's
     /// when a watched space has a box in `from` (its own record of a file
@@ -1344,6 +1371,24 @@ impl Engine {
         }
         let base = if same_run && !(fresh && seen == Some(seq)) { s.base(seen, now) } else { None };
         Some(s.line(base, since))
+    }
+
+    /// A `--changes` caller's answer from the picture its series keeps for
+    /// its `--unfold` list, never building one: serve's answer for the lag
+    /// alone while the space's newer picture waits out the busy engine's
+    /// hold (E2E-2C's M2). The caller's own picture when none was built
+    /// since (nothing set or gone), else what changed to the series' newest.
+    /// None: the series has no picture.
+    pub fn changes_kept(&mut self, space: usize, now: i64, unfold: &[String], after: Option<u64>, run: Option<u64>) -> Option<String> {
+        let seen = self.picture_seen(space, after, run);
+        let key = changes::key(unfold);
+        let w = self.watched_mut(space)?;
+        let same_run = w.run == run;
+        let s = w.series.iter_mut().find(|s| s.key == key)?;
+        let seq = s.seq()?;
+        s.asked = now;
+        let base = if same_run { s.base(seen, now) } else { None };
+        Some(s.line(base, picture::since(seq, seen)))
     }
 }
 

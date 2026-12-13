@@ -378,6 +378,15 @@ pub struct Reader {
     pub counts: Counts,
     /// What was wrong first (no path in it).
     pub complaint: Option<String>,
+    /// Live: the version 1 renames of the read being fed whose node an lstat
+    /// of where they went gives, by their events' numbers (Event::seq):
+    /// looked at once the lock every pipe's reader takes is let go (the
+    /// review of ENG-2C1, its issue 1: a rename on a hung FUSE or NFS mount
+    /// held all four pipes).
+    look: Vec<u64>,
+    /// What the lstat is, and where the mounts are read (tests: their own).
+    pub(crate) lstat: fn(&str) -> Node,
+    pub(crate) mountinfo: fn() -> String,
 }
 
 enum E {
@@ -637,6 +646,9 @@ impl Reader {
             beat_mono: None,
             counts: Counts::default(),
             complaint: None,
+            look: Vec::new(),
+            lstat: moved_node,
+            mountinfo: || std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default(),
         }
     }
 
@@ -699,6 +711,7 @@ impl Reader {
             }
         }
         drop(sh);
+        self.look_where_moved(out);
         buf.drain(..i);
         if buf.len() > LONGEST_LINE {
             self.counts.bad += 1;
@@ -1139,20 +1152,31 @@ impl Reader {
             Body::Renamed(flags, existed, dirs, from, to) => {
                 if let (Some(from), Some(to)) = (self.walked(from), self.walked(to)) {
                     if flags & 2 != 0 {
-                        // RENAME_EXCHANGE: both names stay, each with the other's
-                        // contents (DIRS's kinds of the two aren't used yet).
+                        // RENAME_EXCHANGE. With a folder on a side (version 2's
+                        // DIRS: 1 the one at FROM, 2 the one at TO), each is at
+                        // the other's name now; two files (or a version 1 line,
+                        // which doesn't say) stay both names written, each with
+                        // the other's contents.
                         self.counts.exchanges += 1;
-                        give(self, What::Open { path: from, write: true, node: Node::Unknown });
-                        give(self, What::Open { path: to, write: true, node: Node::Unknown });
+                        match dirs.filter(|&d| d & 3 != 0) {
+                            Some(d) => give(self, What::Exchange { a: from, b: to, folders: [d & 1 != 0, d & 2 != 0] }),
+                            None => {
+                                give(self, What::Open { path: from, write: true, node: Node::Unknown });
+                                give(self, What::Open { path: to, write: true, node: Node::Unknown });
+                            }
+                        }
                     } else {
                         // What moved: as the line says (version 2), else as an
                         // lstat of where it went finds it (live), else unknown.
+                        // (Live, the lstat comes once the lock is let go: `look`.)
                         let node = match dirs {
                             Some(d) if d & 1 != 0 => Node::Folder,
                             Some(_) => Node::File,
-                            None if self.live => moved_node(&to),
                             None => Node::Unknown,
                         };
+                        if dirs.is_none() && self.live {
+                            self.look.push(self.next);
+                        }
                         give(self, What::Rename { from, to, existed: existed == 1, node });
                     }
                 }
@@ -1228,6 +1252,61 @@ impl Reader {
         }
         Ok(())
     }
+}
+
+impl Reader {
+    /// The version 1 renames `feed` left to look at (`look`), each given what
+    /// an lstat of where it went finds, out of the lock; Unknown on a FUSE or
+    /// network mount, never looked at (an lstat there can wait on a daemon
+    /// or a server: the mounts read once a read that has any).
+    fn look_where_moved(&mut self, out: &mut [Event]) {
+        if self.look.is_empty() {
+            return;
+        }
+        let mounts = remote_mounts(&(self.mountinfo)());
+        let look = std::mem::take(&mut self.look);
+        for e in out.iter_mut() {
+            if let (true, What::Rename { to, node, .. }) = (look.contains(&e.seq), &mut e.what) {
+                *node = match mounts.iter().any(|m| crate::settings::under(to, m)) {
+                    true => Node::Unknown,
+                    false => (self.lstat)(to),
+                };
+            }
+        }
+    }
+}
+
+/// The mount points of /proc/self/mountinfo's text whose filesystem is FUSE
+/// or a network one (NFS, SMB, sshfs and the like): where an lstat can wait.
+fn remote_mounts(mountinfo: &str) -> Vec<String> {
+    const NET: [&str; 14] = ["nfs", "nfs4", "cifs", "smb3", "smbfs", "ncpfs", "9p", "ceph", "glusterfs", "afs", "lustre", "davfs", "coda", "beegfs"];
+    mountinfo
+        .lines()
+        .filter_map(|l| {
+            let f: Vec<&str> = l.split(' ').collect();
+            let dash = f.iter().position(|&x| x == "-")?;
+            let (point, kind) = (f.get(4)?, f.get(dash + 1)?);
+            (kind.starts_with("fuse") || NET.contains(kind)).then(|| unescape_mount(point))
+        })
+        .collect()
+}
+
+/// A mountinfo path, its `\040`-style octal escapes (space, tab, newline,
+/// backslash) read back.
+fn unescape_mount(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'\\' && i + 4 <= b.len() && b[i + 1..i + 4].iter().all(|c| (b'0'..=b'7').contains(c)) {
+            out.push((b[i + 1] - b'0') * 64 + (b[i + 2] - b'0') * 8 + (b[i + 3] - b'0'));
+            i += 4;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// What a version 1 rename (no DIRS) moved, as an lstat of where it went
@@ -1748,23 +1827,40 @@ mod tests {
     fn a_rename_says_what_moved_from_version_2_on() {
         // (ENG-2C1, the review of engine-2c, its issue 1) DIRS 1: a folder
         // moved; 0: not one (2, a folder replaced at TO, says nothing of
-        // what moved); an exchange stays both names written. Version 1's
-        // line says nothing (a replay: no lstat), and version 2's without
-        // DIRS isn't the contract's.
+        // what moved). (ENG-2C2, ENG-2C1's limit) An exchange with a folder
+        // on a side says which (1 the one at FROM, 2 the one at TO); two
+        // files' stay both names written. Version 1's line says nothing (a
+        // replay: no lstat), and version 2's without DIRS isn't the
+        // contract's.
         let r = |seq: u64, rest: &str| format!("{} {rest}\n", head('r', 0, seq, 6_000_000_000 + seq as i64, 7));
-        let t = format!("{H2}{}{}{}{}", r(1, &format!("1 0 1 {} {}", s(b"/d"), s(b"/e"))), r(2, &format!("0 1 2 {} {}", s(b"/a"), s(b"/b"))), r(3, &format!("2 1 3 {} {}", s(b"/x"), s(b"/y"))), r(4, &format!("1 0 {} {}", s(b"/p"), s(b"/q"))));
+        let ex = |seq: u64, dirs: u32, a: &[u8], b: &[u8]| r(seq, &format!("2 1 {dirs} {} {}", s(a), s(b)));
+        let t = format!(
+            "{H2}{}{}{}{}{}{}{}",
+            r(1, &format!("1 0 1 {} {}", s(b"/d"), s(b"/e"))),
+            r(2, &format!("0 1 2 {} {}", s(b"/a"), s(b"/b"))),
+            ex(3, 3, b"/x", b"/y"),
+            r(4, &format!("1 0 {} {}", s(b"/p"), s(b"/q"))),
+            ex(5, 0, b"/m", b"/n"),
+            ex(6, 1, b"/f", b"/g"),
+            ex(7, 2, b"/h", b"/i")
+        );
         let (ev, rd) = read(t.as_bytes());
         let what: Vec<What> = ev.iter().map(|e| e.what.clone()).collect();
+        let open = |p: &str| What::Open { path: p.into(), write: true, node: Node::Unknown };
+        let exchange = |a: &str, b: &str, folders: [bool; 2]| What::Exchange { a: a.into(), b: b.into(), folders };
         assert_eq!(
             what,
             vec![
                 What::Rename { from: "/d".into(), to: "/e".into(), existed: false, node: Node::Folder },
                 What::Rename { from: "/a".into(), to: "/b".into(), existed: true, node: Node::File },
-                What::Open { path: "/x".into(), write: true, node: Node::Unknown },
-                What::Open { path: "/y".into(), write: true, node: Node::Unknown },
+                exchange("/x", "/y", [true, true]),
+                open("/m"),
+                open("/n"),
+                exchange("/f", "/g", [true, false]),
+                exchange("/h", "/i", [false, true]),
             ]
         );
-        assert_eq!((rd.counts.bad, rd.counts.exchanges, rd.header.as_ref().unwrap().version), (1, 1, 2));
+        assert_eq!((rd.counts.bad, rd.counts.exchanges, rd.header.as_ref().unwrap().version), (1, 4, 2));
         let (ev, rd) = read(format!("{H}{}", r(1, &format!("1 0 {} {}", s(b"/d"), s(b"/e")))).as_bytes());
         assert_eq!(ev[0].what, What::Rename { from: "/d".into(), to: "/e".into(), existed: false, node: Node::Unknown });
         assert_eq!(rd.counts.bad, 0);
@@ -1786,6 +1882,42 @@ mod tests {
         r.feed(t.as_bytes(), &mut out);
         let nodes: Vec<Node> = out.iter().map(|e| match &e.what { What::Rename { node, .. } => *node, w => panic!("{w:?}") }).collect();
         assert_eq!(nodes, [Node::Folder, Node::File, Node::Unknown]);
+    }
+
+    #[test]
+    fn a_live_readers_lstat_holds_no_lock_and_none_is_made_on_a_fuse_or_network_mount() {
+        // (ENG-2C2, the review of ENG-2C1, its issue 1) A version 1 rename's
+        // lstat ran under the lock every Linux pipe's reader takes: a rename
+        // on a hung sshfs or NFS mount held all four pipes. Now it comes once
+        // the lock is let go, and on a FUSE or network mount there is none
+        // (Unknown: the engine's own records decide).
+        use std::cell::{Cell, RefCell};
+        thread_local! {
+            static SH: RefCell<Option<Arc<Shared>>> = const { RefCell::new(None) };
+            static LOOKED: Cell<u32> = const { Cell::new(0) };
+        }
+        fn lstat(to: &str) -> Node {
+            let free = SH.with(|s| s.borrow().as_ref().is_some_and(|s| s.0.try_lock().is_ok()));
+            assert!(free, "the lstat of {to} ran under the readers' lock");
+            LOOKED.with(|n| n.set(n.get() + 1));
+            Node::Folder
+        }
+        fn mountinfo() -> String {
+            "22 1 0:21 / / rw,relatime - btrfs /dev/root rw\n40 22 0:41 / /mnt/nas rw,nosuid - fuse.sshfs me@nas:/ rw\n41 22 0:42 / /mnt/my\\040share rw - cifs //srv/share rw\n42 22 0:43 / /srv/nfs rw - nfs4 srv:/x rw\n".to_string()
+        }
+        assert_eq!(remote_mounts(&mountinfo()), ["/mnt/nas", "/mnt/my share", "/srv/nfs"]);
+        let shared = Shared::new();
+        SH.with(|s| *s.borrow_mut() = Some(shared.clone()));
+        let mut r = Reader::new(shared, true);
+        r.lstat = lstat;
+        r.mountinfo = mountinfo;
+        let line = |seq: u64, to: &str| format!("{} 1 0 {} {}\n", head('r', 0, seq, 6_000_000_000, 7), s(b"/from"), s(to.as_bytes()));
+        let t = format!("{H}{}{}{}{}", line(1, "/home/o/d"), line(2, "/mnt/nas/d"), line(3, "/mnt/my share/d"), line(4, "/srv/nfs/x/d"));
+        let mut out = Vec::new();
+        r.feed(t.as_bytes(), &mut out);
+        let nodes: Vec<Node> = out.iter().map(|e| match &e.what { What::Rename { node, .. } => *node, w => panic!("{w:?}") }).collect();
+        assert_eq!(nodes, [Node::Folder, Node::Unknown, Node::Unknown, Node::Unknown]);
+        assert_eq!(LOOKED.with(Cell::get), 1, "one lstat, off the mounts");
     }
 
     #[test]

@@ -3922,7 +3922,20 @@ fn eng2c1_exact_changes_an_older_openings_own_close_makes_it_a_write() {
     let rows = |f: &str| file(&p, f)["who"].as_array().unwrap().iter().map(|w| w.as_array().unwrap()[1..].to_vec()).collect::<Vec<_>>();
     let write = |n: u32, last: i64| vec![serde_json::json!("write"), serde_json::json!(n), serde_json::json!(last)];
     assert_eq!(rows("b.txt"), [write(2, 32_500)], "{}", file(&p, "b.txt"));
-    assert!(rows("app.log").iter().all(|r| r.len() == 3 && r[0] == "write"), "{}", file(&p, "app.log"));
+    // (ENG-2C2, ENG-2C1's limit) Exactly: the two runs are one circle's
+    // (logger ×2), one row, its two openings written, its last the second
+    // close's time.
+    assert_eq!(rows("app.log"), [write(2, 40_000)], "{}", file(&p, "app.log"));
+    assert_eq!(circle(&p, "logger")["count"], 2, "{}", circle(&p, "logger"));
+    // (ENG-2C2, ENG-2C1's limit) The meter's seconds too: each opening's
+    // second turns from a read into a write as its own close comes, the
+    // older one's at the second close (ed's 30 s; it stayed a read).
+    let meter = |name: &str| {
+        let c = circle(&p, name);
+        (sum(&c["last30"]["read"]), sum(&c["last30"]["written"]))
+    };
+    assert_eq!(meter("ed"), (0, 2), "{}", circle(&p, "ed"));
+    assert_eq!(meter("logger"), (0, 2), "{}", circle(&p, "logger"));
 }
 
 #[test]
@@ -4078,4 +4091,126 @@ fn eng2c2_another_accounts_folder_details_read_counts_in_held_others() {
     let p = s.pic(10);
     assert_eq!(p["held"]["others"], 2, "the folder and the file: {}", p["held"]);
     assert!(folder_entries(&p).is_empty());
+}
+
+#[test]
+fn eng2c2_an_exchanges_folder_side_moves_as_a_folder() {
+    // (ENG-2C2, ENG-2C1's limit) Linux's RENAME_EXCHANGE with a folder on a
+    // side (the watcher's DIRS) was drawn as both names written: a folder
+    // side got a file box at its path, and its boxes stayed where they were.
+    // Now each side's thing is at the other's name: a folder with its boxes
+    // and their histories, a file with its history, written there.
+    let ex = |a: &str, b: &str, folders: [bool; 2]| What::Exchange { a: a.into(), b: b.into(), folders };
+    let mut s = listed(&["dist/app.js", "dist.new/app.js", "cache/x.bin", "cache.lock"]);
+    // The owner's cat touches them; Kiro's mv swaps (another comet).
+    let mv = family(&mut s, "mv");
+    let cat = owners(&mut s, "cat");
+    s.open(30, &cat, "/w/p/dist/app.js", false);
+    s.open(31, &cat, "/w/p/dist.new/app.js", true);
+    s.open(32, &cat, "/w/p/cache/x.bin", false);
+    s.open(33, &cat, "/w/p/cache.lock", false);
+    s.open(34, &cat, "/Users/o/stash/key.txt", false);
+    s.open(35, &cat, "/Users/o/stash2/notes.txt", true);
+    s.open(36, &cat, "/Users/o/.ssh/id_ed25519", false);
+    // Two folders in the project, a folder and a file, two folders outside,
+    // a sensitive folder outside (its new name nothing yet comet knows).
+    s.at(2_000, mv.clone(), ex("/w/p/dist", "/w/p/dist.new", [true, true]));
+    s.at(2_100, mv.clone(), ex("/w/p/cache", "/w/p/cache.lock", [true, false]));
+    s.at(2_200, mv.clone(), ex("/Users/o/stash", "/Users/o/stash2", [true, true]));
+    s.at(2_300, mv.clone(), ex("/Users/o/.ssh", "/Users/o/.ssh.new", [true, true]));
+    let p = s.pic(3_000);
+    let did = |f: &str| file(&p, f)["did"].as_str().map(str::to_string);
+    assert_eq!((did("dist/app.js"), did("dist.new/app.js")), (Some("write".into()), Some("read".into())), "the folders' histories swapped: {}", p["files"]);
+    for f in ["dist", "dist.new", "cache.lock"] {
+        assert_eq!((file(&p, f)["folder"].as_bool(), file(&p, f).get("did")), (Some(true), None), "a folder, untouched: {}", file(&p, f));
+    }
+    assert_eq!(did("cache.lock/x.bin"), Some("read".into()), "cache's file went with it: {}", p["files"]);
+    let lock = file(&p, "cache");
+    assert_eq!((lock["folder"].as_bool(), lock["did"].as_str()), (None, Some("write")), "the lock file's history at cache, written: {lock}");
+    let rows: Vec<&str> = lock["who"].as_array().unwrap().iter().map(|w| w[1].as_str().unwrap()).collect();
+    assert_eq!(rows, ["write", "read"], "mv's write, cat's read with it: {lock}");
+    assert_eq!(outside_box(&p, "~/stash2/key.txt").map(|b| b["did"].clone()), Some(Value::from("read")), "{}", p["outside"]);
+    assert_eq!(outside_box(&p, "~/stash/notes.txt").map(|b| b["did"].clone()), Some(Value::from("write")), "{}", p["outside"]);
+    assert!(gone_or_none(&p, "~/stash/key.txt") && gone_or_none(&p, "~/stash2/notes.txt"), "{}", p["outside"]);
+    // The key that moved: its box and an alert saying where it was (cat's
+    // read alerted it at its old name, which its box shows now); and the
+    // folder that took ~/.ssh's place, an alert at ~/.ssh saying where from.
+    assert!(outside_box(&p, "~/.ssh.new/id_ed25519").is_some_and(|b| b["sensitive"] == true), "{}", p["outside"]);
+    let mut alerts = alerts_of(&p);
+    alerts.sort();
+    let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
+    assert_eq!(alerts, [pair("~/.ssh", "~/.ssh.new"), pair("~/.ssh.new/id_ed25519", ""), pair("~/.ssh.new/id_ed25519", "~/.ssh/id_ed25519")], "{:?}", alerts_of(&p));
+    // Across the project's edge: both names written, as before.
+    s.at(4_000, mv.clone(), ex("/w/p/dist", "/Users/o/other", [true, false]));
+    let p = s.pic(5_000);
+    assert_eq!(file(&p, "dist")["did"], "write");
+    assert_eq!(outside_box(&p, "~/other").map(|b| b["did"].clone()), Some(Value::from("write")));
+}
+
+#[test]
+fn eng2c2_up_to_eight_openings_wait_for_their_closes_then_one_is_let_go_and_counted() {
+    // (ENG-2C2, the review of ENG-2C1, its issue 3) Three runs of one
+    // circle open app.log to write at 10, 20 and 30 s and close it changed
+    // at 35, 40 and 45 s: the row is a write alone (it ended {"read": 10,
+    // "write": 45}: one opening kept apart at most). One process with three
+    // descriptors on b.txt too, and its meter's seconds all writes. Nine
+    // runs' openings: the oldest is a read for good, counted.
+    let mut settings = Settings::defaults(Platform::Mac);
+    settings.kinds = vec!["close".into()];
+    let mut s = S::with(engine_with(settings, false));
+    let shell = proc(10, 1, "/bin/zsh");
+    s.at(1, shell.clone(), What::Other("lookup".into()));
+    let close = |path: &str| What::Close { path: path.into(), modified: true, node: Node::File };
+    let run = |s: &mut S, pid: i32, t: i64, name: &str| {
+        let r = proc(pid, 10, "/bin/zsh");
+        s.fork(t - 10, &shell, &r);
+        s.exec(t - 5, &r, &format!("/usr/bin/{name}"), &[name]);
+        proc(pid, 10, &format!("/usr/bin/{name}"))
+    };
+    let mut runs = Vec::new();
+    for (k, t) in [10_000, 20_000, 30_000].into_iter().enumerate() {
+        let r = run(&mut s, 40 + k as i32, t, "logger");
+        s.open(t, &r, "/w/p/app.log", true);
+        runs.push(r);
+    }
+    for (k, t) in [35_000, 40_000, 45_000].into_iter().enumerate() {
+        s.at(t, runs[k].clone(), close("/w/p/app.log"));
+    }
+    let ed = run(&mut s, 50, 29_000, "ed");
+    for t in [30_000, 31_500, 33_000] {
+        s.open(t, &ed, "/w/p/b.txt", true);
+    }
+    for t in [34_000, 34_500, 35_000] {
+        s.at(t, ed.clone(), close("/w/p/b.txt"));
+    }
+    let p = s.pic(46_000);
+    let rows = |f: &str| file(&p, f)["who"].as_array().unwrap().iter().map(|w| w.as_array().unwrap()[1..].to_vec()).collect::<Vec<_>>();
+    let write = |n: u32, last: i64| vec![serde_json::json!("write"), serde_json::json!(n), serde_json::json!(last)];
+    assert_eq!(rows("app.log"), [write(3, 45_000)], "{}", file(&p, "app.log"));
+    assert_eq!(rows("b.txt"), [write(3, 35_000)], "{}", file(&p, "b.txt"));
+    let c = circle(&p, "ed");
+    assert_eq!((sum(&c["last30"]["read"]), sum(&c["last30"]["written"])), (0, 3), "{c}");
+    // Nine runs of one circle opening one file, none closed yet: eight wait,
+    // the oldest is a read for good, and counted.
+    let before = crate::touch::LET_GO.load(std::sync::atomic::Ordering::Relaxed);
+    for k in 0..9 {
+        let t = 50_000 + k * 1_000;
+        let r = run(&mut s, 60 + k as i32, t, "tee");
+        s.open(t, &r, "/w/p/out.txt", true);
+    }
+    let gone = crate::touch::LET_GO.load(std::sync::atomic::Ordering::Relaxed) - before;
+    assert!(gone >= 1, "the ninth opening let one go: {gone}");
+    let p = s.pic(60_000);
+    let row = &file(&p, "out.txt")["who"][0];
+    assert_eq!((row[1].as_str(), row[2].as_u64(), row[3].as_i64()), (Some("read"), Some(9), Some(58_000)), "{row}");
+    assert_eq!(row.get(4), None, "read alone till their closes: {row}");
+    // The eight that waited close changed: writes, and the one let go a read
+    // for good, at its own time.
+    for k in 1..9 {
+        let r = proc(60 + k, 10, "/usr/bin/tee");
+        s.at(60_000 + k as i64 * 10, r, close("/w/p/out.txt"));
+    }
+    let p = s.pic(61_000);
+    let row = &file(&p, "out.txt")["who"][0];
+    assert_eq!(row[4], serde_json::json!({"read": 50_000, "write": 60_080}), "{row}");
 }

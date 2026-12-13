@@ -46,18 +46,28 @@ impl Kind {
 /// A kind a row's program didn't do.
 const NOT: i64 = i64::MIN;
 
-/// The slot after the kinds': an older opening to write that a newer one
-/// displaced (`Kinds::opened`), a read until a close names its time.
+/// The slots after the kinds': the older openings to write that newer ones
+/// displaced (`Kinds::opened`), each a read until a close names its time.
+/// With the newest (Opened), PENDING openings at most wait at once; past
+/// them the oldest is a read for good, counted in LET_GO (the review of
+/// ENG-2C1, its issue 3: with one kept apart, three runs of a program
+/// writing a log left the first run's opening a read).
 const APART: usize = 5;
+pub const PENDING: usize = 8;
+const SLOTS: usize = APART + PENDING - 1;
+
+/// Openings to write a row let go past PENDING, a read for good (serve's
+/// status says how many).
+pub static LET_GO: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// The newest time (ns) of each kind a program did to a file while its row
-/// is kept, by `Kind` (NOT: not done), and an opening to write kept apart
-/// (APART). A row's `did` is the most of them and its `last` the newest.
+/// is kept, by `Kind` (NOT: not done), and the openings to write kept apart
+/// (APART on). A row's `did` is the most of them and its `last` the newest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Kinds([i64; 6]);
+pub struct Kinds([i64; SLOTS]);
 
 impl Kinds {
-    pub const NONE: Kinds = Kinds([NOT; 6]);
+    pub const NONE: Kinds = Kinds([NOT; SLOTS]);
 
     pub fn of(kind: Kind, at: i64) -> Kinds {
         let mut k = Kinds::NONE;
@@ -65,12 +75,14 @@ impl Kinds {
         k
     }
 
-    pub fn add(&mut self, kind: Kind, at: i64) {
+    /// (True: an opening past PENDING was let go, a read for good.)
+    pub fn add(&mut self, kind: Kind, at: i64) -> bool {
         if kind == Kind::Opened {
             return self.opened(at);
         }
         let t = &mut self.0[kind as usize];
         *t = (*t).max(at);
+        false
     }
 
     /// An opening to write at `at`: the newest waits for its close, an
@@ -82,7 +94,7 @@ impl Kinds {
     /// 4: an older opening turned into a read at once stayed one when its own
     /// close came after the newer opening and said it changed the file).
     /// Two openings at one time are one.
-    fn opened(&mut self, at: i64) {
+    fn opened(&mut self, at: i64) -> bool {
         let o = &mut self.0[Kind::Opened as usize];
         let older = match *o {
             NOT => None,
@@ -90,41 +102,46 @@ impl Kinds {
             was => Some(was.min(at)),
         };
         *o = (*o).max(at);
-        if let Some(t) = older {
-            self.keep_apart(t);
-        }
+        older.is_some_and(|t| self.keep_apart(t))
     }
 
-    /// An older opening to write at `t`, apart (`opened`): one at most, so
-    /// of two the older is a read for good.
-    fn keep_apart(&mut self, t: i64) {
-        let a = &mut self.0[APART];
-        let older = match *a {
-            NOT => None,
-            was if was == t => None,
-            was => Some(was.min(t)),
-        };
-        *a = (*a).max(t);
-        if let Some(t) = older {
-            let r = &mut self.0[Kind::Read as usize];
-            *r = (*r).max(t);
+    /// An older opening to write at `t`, apart (`opened`): PENDING - 1 at
+    /// most, newest first (so two rows that kept the same are equal), and
+    /// past them the oldest is a read for good (true: one went).
+    fn keep_apart(&mut self, t: i64) -> bool {
+        let slots = &mut self.0[APART..];
+        if slots.contains(&t) {
+            return false;
         }
+        // The oldest of them and `t` goes when they're all taken.
+        let last = slots.len() - 1;
+        let gone = (slots[last] != NOT).then(|| slots[last].min(t));
+        if gone != Some(t) {
+            slots[last] = t;
+            slots.sort_unstable_by(|a, b| b.cmp(a));
+        }
+        let Some(gone) = gone else { return false };
+        let r = &mut self.0[Kind::Read as usize];
+        *r = (*r).max(gone);
+        true
     }
 
-    /// `other`'s too: two rows (or records) of one program made one (of
-    /// their openings to write, only the newest waits: `opened`).
-    pub fn join(&mut self, other: &Kinds) {
+    /// `other`'s too: two rows (or records) of one program made one (their
+    /// openings to write wait as `opened` keeps them). How many it let go
+    /// past PENDING.
+    pub fn join(&mut self, other: &Kinds) -> u64 {
         for (k, (a, &b)) in self.0.iter_mut().zip(&other.0).enumerate() {
             if k != Kind::Opened as usize && k != APART {
                 *a = (*a).max(b);
             }
         }
-        if let Some(t) = other.get(Kind::Opened) {
-            self.opened(t);
+        let mut gone = other.get(Kind::Opened).is_some_and(|t| self.opened(t)) as u64;
+        for &t in &other.0[APART..] {
+            if t != NOT {
+                gone += self.keep_apart(t) as u64;
+            }
         }
-        if other.0[APART] != NOT {
-            self.keep_apart(other.0[APART]);
-        }
+        gone
     }
 
     /// Nothing was made new after all (a history moved onto a file that was
@@ -139,7 +156,7 @@ impl Kinds {
     /// was a write, not a read, the newest one or the one kept apart. An
     /// opening since (newer) still waits.
     pub fn open_changed(&mut self, at: i64) {
-        for slot in [Kind::Opened as usize, APART] {
+        for slot in std::iter::once(Kind::Opened as usize).chain(APART..SLOTS) {
             if self.0[slot] == at {
                 self.0[slot] = NOT;
                 self.add(Kind::Write, at);
@@ -157,14 +174,20 @@ impl Kinds {
     /// read, write, new, gone (an opening to write not changed yet is a
     /// read).
     pub fn named(&self) -> impl Iterator<Item = (&'static str, i64)> {
-        let [read, write, new, gone, opened, apart] = self.0;
+        let [read, write, new, gone, opened] = [0, 1, 2, 3, 4].map(|k| self.0[k]);
+        let apart = self.apart();
         [("read", read.max(opened).max(apart)), ("write", write), ("new", new), ("gone", gone)].into_iter().filter(|&(_, t)| t != NOT)
+    }
+
+    /// The newest opening kept apart (NOT: none).
+    fn apart(&self) -> i64 {
+        self.0[APART..].iter().copied().max().unwrap_or(NOT)
     }
 
     /// The most it did, as `did` says it (none: nothing; an opening apart
     /// is a read).
     pub fn most(&self) -> Option<Did> {
-        let apart = (self.0[APART] != NOT).then_some(Did::Read);
+        let apart = (self.apart() != NOT).then_some(Did::Read);
         [Kind::Read, Kind::Opened, Kind::Write, Kind::Gone, Kind::New].iter().filter(|&&k| self.get(k).is_some()).map(|k| k.did()).max().max(apart)
     }
 
@@ -176,7 +199,7 @@ impl Kinds {
     /// The one kind done, if only one was (an opening apart is one more).
     fn only(&self) -> Option<Kind> {
         let mut done = [Kind::Read, Kind::Write, Kind::New, Kind::Gone, Kind::Opened].into_iter().filter(|&k| self.get(k).is_some());
-        match (done.next(), done.next(), self.0[APART]) {
+        match (done.next(), done.next(), self.apart()) {
             (Some(k), None, NOT) => Some(k),
             _ => None,
         }
@@ -203,7 +226,7 @@ pub struct Who {
     kind: Kind,
     /// Each kind's newest time, once it did more than one (and an opening
     /// kept apart).
-    more: Option<Box<[i64; 6]>>,
+    more: Option<Box<[i64; SLOTS]>>,
 }
 
 /// Two rows are one when they say the same (a row's kind is stale once
@@ -258,12 +281,12 @@ impl Who {
             None if kind == self.kind && (kind != Kind::Opened || at == self.last) => {}
             None => {
                 let mut t = Kinds::of(self.kind, self.last);
-                t.add(kind, at);
+                let_go(t.add(kind, at) as u64);
                 self.more = Some(Box::new(t.0));
             }
             Some(t) => {
                 let mut k = Kinds(**t);
-                k.add(kind, at);
+                let_go(k.add(kind, at) as u64);
                 **t = k.0;
             }
         }
@@ -272,7 +295,7 @@ impl Who {
     /// Another row (or record) of its program's, made one with it.
     fn absorb(&mut self, did: Did, count: u32, last: i64, kinds: &Kinds) {
         let mut k = self.kinds();
-        k.join(kinds);
+        let_go(k.join(kinds));
         self.did = self.did.max(did);
         self.count += count;
         self.last = self.last.max(last);
@@ -292,6 +315,14 @@ impl Who {
         let mut k = self.kinds();
         k.open_changed(at);
         self.set_kinds(k);
+    }
+}
+
+/// A file's row let `n` openings go past PENDING (each process's own
+/// record of them, its share, isn't counted: it's the same openings).
+fn let_go(n: u64) {
+    if n > 0 {
+        LET_GO.fetch_add(n, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
@@ -749,8 +780,8 @@ mod tests {
         // row's newer opening joined in; two at one time are one. (ENG-2C1,
         // the review of engine-2c, its issue 4) The older one is kept apart,
         // so its own close, coming after the newer opening and saying it
-        // changed the file, makes it a write; of two older ones the older is
-        // a read for good.
+        // changed the file, makes it a write; (ENG-2C2) up to PENDING wait,
+        // past them the oldest is a read for good.
         let mut k = Kinds::of(Kind::Opened, 20);
         k.add(Kind::Opened, 30);
         assert_eq!((k.get(Kind::Read), k.get(Kind::Opened), k.0[APART]), (None, Some(30), 20));
@@ -771,11 +802,26 @@ mod tests {
         let mut j = Kinds::of(Kind::Opened, 5);
         j.join(&k);
         assert_eq!((j.get(Kind::Opened), j.0[APART]), (Some(15), 10), "joined with its opening apart");
-        assert_eq!(j.get(Kind::Read), Some(5), "of two apart, the older a read for good");
+        // (ENG-2C2, the review of ENG-2C1, its issue 3) Up to PENDING wait
+        // (it was one apart, the older a read for good), newest first.
+        assert_eq!((j.get(Kind::Read), j.0[APART + 1]), (None, 5), "both kept apart");
         let mut k = Kinds::of(Kind::Opened, 10);
         k.add(Kind::Opened, 20);
         k.add(Kind::Opened, 30);
-        assert_eq!((k.get(Kind::Read), k.get(Kind::Opened), k.0[APART]), (Some(10), Some(30), 20), "three openings");
+        assert_eq!((k.get(Kind::Read), k.get(Kind::Opened), k.0[APART], k.0[APART + 1]), (None, Some(30), 20, 10), "three openings");
+        for t in [10, 20, 30] {
+            k.open_changed(t);
+        }
+        assert_eq!(k.named().collect::<Vec<_>>(), [("write", 30)], "each its own close: write alone");
+        let mut k = Kinds::NONE;
+        let gone: Vec<bool> = (1..=PENDING as i64 + 1).map(|t| k.add(Kind::Opened, t * 10)).collect();
+        assert_eq!(gone.iter().filter(|&&g| g).count(), 1, "the ninth let one go");
+        assert_eq!((k.get(Kind::Read), k.get(Kind::Opened), k.0[APART], k.0[SLOTS - 1]), (Some(10), Some(90), 80, 20), "the oldest a read for good");
+        let mut l = Kinds::NONE;
+        for t in [30, 90, 50, 10, 70, 20, 80, 40, 60] {
+            l.add(Kind::Opened, t);
+        }
+        assert_eq!(l, k, "in any order, the same");
         let mut k = Kinds::of(Kind::Opened, 10);
         k.add(Kind::Opened, 10);
         k.join(&Kinds::of(Kind::Opened, 10));

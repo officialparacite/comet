@@ -1160,6 +1160,51 @@ fn a_quiet_monitor_is_told_when_the_lag_crosses_the_badges_line_and_each_second_
 }
 
 #[test]
+fn a_monitor_is_told_every_second_of_the_lag_while_its_seq_moves() {
+    // (ENG-2C2, E2E-2C's M2) The space's own programs busy all along (its
+    // seq moves), into an engine held back 40 ms a batch: it falls seconds
+    // behind, so its newer pictures come once each ANSWER_GAP (the hold,
+    // made 3 s here, so the hold's pace can't pass for every second's). A
+    // monitor asking as the mod does, 300 ms after each answer with the
+    // badge it drew, was told only with each newer picture (an answer for
+    // the lag alone went only to a caller whose seq hadn't moved): at 1 s
+    // its badge skipped a second about every 14 s, at 3 s every answer.
+    // Now it's told as the badge's seconds move, its seq moved or not
+    // (LAG_TICK after it asked at the soonest), from the picture its series
+    // keeps, nothing set or gone: nothing is built in the hold, so the newer
+    // pictures still come a hold apart. (The watcher's lines come later each
+    // second too, 0.6 s more a second: a held-back engine alone settles a
+    // few seconds behind, and the lag must grow for seconds to count.)
+    let load = Load { fam: 100.0, opens: 20, bg: 10.0, orphans: 2.0, root: 500.0, secs: 8.0, outside: 500, late: 0, late_grow: 600.0, old: 0, ..AS_BEFORE };
+    let opts = Opts { wait: 20.0, pace: Duration::from_millis(300), ..Opts::default() };
+    let m = measure_with("lag-moving", load, &[("COMET_SLOW_BATCH_MS", "40"), ("COMET_ANSWER_GAP_MS", "3000")], Duration::from_millis(1_000), opts);
+    let fields = lag_fields(&m);
+    let t0 = fields.first().map_or(0, |f| f.0);
+    for (f, x) in fields.iter().zip(&m.more) {
+        eprintln!("  +{} ms: behind {} backlog {} lag_s {} seq {:?} {}{}", f.0 - t0, f.1, f.2, f.3, x.0, x.1, if x.3 { " (nothing set or gone)" } else { "" });
+    }
+    // The way up: from the first answer with a badge to the first with its
+    // most seconds.
+    let first = fields.iter().position(|f| f.3 >= 2).expect("no answer showed a badge");
+    let top = fields.iter().map(|f| f.3).max().unwrap();
+    let last = fields.iter().position(|f| f.3 == top).unwrap();
+    assert!(top >= 4, "the badge only up to {top} s: no seconds to count");
+    let skips: Vec<(i64, i64)> = fields[first..=last].windows(2).map(|w| (w[0].3, w[1].3)).filter(|(a, b)| *b > a + 1).collect();
+    assert!(skips.is_empty(), "the badge's seconds skipped on the way up: {skips:?}");
+    // Its seq moved meanwhile, and the answers for the lag alone came at
+    // the caller's own seq with nothing set or gone (nothing built)...
+    let newer: Vec<usize> = (first..=last).filter(|&i| i > 0 && m.more[i].0 != m.more[i - 1].0).collect();
+    let same: Vec<usize> = (first..=last).filter(|&i| i > 0 && m.more[i].0 == m.more[i - 1].0).collect();
+    assert!(!newer.is_empty() && same.len() >= 2, "newer {newer:?}, at an unchanged seq {same:?}");
+    assert!(same.iter().all(|&i| m.more[i].1 == "changes" && m.more[i].3), "an answer for the lag alone with something in it: {:?}", m.more);
+    // ...so the newer pictures still came a hold apart while it was behind
+    // (as the hold's own test reads it: a second behind, a thousand lines
+    // waiting).
+    let held: Vec<i64> = newer.windows(2).filter(|w| fields[w[1]].1 >= 1_250 && fields[w[1]].2 >= 1_000).map(|w| fields[w[1]].0 - fields[w[0]].0).collect();
+    assert!(held.iter().all(|&gap| gap >= 2_700), "newer pictures less than the hold apart: {held:?}");
+}
+
+#[test]
 fn a_late_watcher_holds_no_answer_back_in_a_busy_stream() {
     // (ENG-LAG2, the review's finding 3) The watcher 5 s late in a busy
     // stream (~4,700 lines a second), each job's parse 15 ms slower (as a
