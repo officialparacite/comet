@@ -383,6 +383,12 @@ fn a_clear_and_history_off_never_reach_the_disk_and_stay_done_across_a_restart()
     a.e.watched[0].hist.mem_cap = 0;
     a.e.tick(7_500 * NS_PER_MS);
     a.e.history_persist();
+    // Never on disk: the bound let them go (the focus's 10 s), counted.
+    for f in segs(&dir) {
+        let b = std::fs::read(f).unwrap();
+        assert!(!b.windows(8).any(|w| w == b"src/f0.r" || w == b"src/f4.r"), "a cleared touch on disk");
+    }
+    assert_eq!(crate::history::status(&a.e.watched[0].hist)["dropped"], 5);
     drop(a);
     let mut b = restarted(&dir, 8_000);
     let back = ask(&mut b, 9_000, &proc_ask(&id, false));
@@ -715,6 +721,18 @@ fn history_kept_on_disk_comes_back_with_the_space_and_a_clear_reaches_it() {
     // Kept again; a 🧹 of the space while it has no record reaches its files.
     b.e.history_persist();
     drop(b);
+    // Another space's History on disk too (a real segment of its own).
+    let mut o = S::new();
+    o.e.close(0);
+    o.e.hist_dir = Some(dir.clone());
+    o.e.herdr.spaces[0].id = "sp2".into();
+    o.e.watch(0, crate::listing::Listing::empty(), 8_500 * NS_PER_MS);
+    let occ = family(&mut o, "cc");
+    o.open(8_600, &occ, "/w/p/src/o.rs", false);
+    o.e.history_persist();
+    drop(o);
+    let theirs: Vec<std::path::PathBuf> = segs(&dir).into_iter().filter(|f| !std::fs::read(f).unwrap().windows(5).any(|w| w == b"\"sp1\"")).collect();
+    assert_eq!(theirs.len(), 1, "sp2's own segment");
     let mut c = S::new();
     c.e.close(0);
     c.e.hist_dir = Some(dir.clone());
@@ -722,7 +740,10 @@ fn history_kept_on_disk_comes_back_with_the_space_and_a_clear_reaches_it() {
     std::fs::write(&another, b"another space's").unwrap();
     let cleared = c.e.history_clear(Some(0), 9_000 * NS_PER_MS);
     assert_eq!(cleared["spaces"], json!(["sp1"]));
-    assert_eq!(segs(&dir), std::slice::from_ref(&another), "what was cleared never comes back; another space's stays");
+    let mut left = vec![another.clone(), theirs[0].clone()];
+    left.sort();
+    assert_eq!(segs(&dir), left, "what was cleared never comes back; another space's stays");
+    std::fs::remove_file(&theirs[0]).unwrap();
     drop(c);
     // History off reaches every space's files too.
     let mut e = restarted(&dir, 10_000);
@@ -1268,6 +1289,26 @@ fn secrets_in_command_lines_never_reach_historys_files_or_answers() {
     s.e.set_settings(settings);
     assert_eq!(circle(&s.pic(3_100), "curl")["argv"][2], "Authorization: Bearer tok3n-SECRET");
     assert_eq!(ask(&mut s, 3_100, &proc_ask(&id, false))["runs"][0]["argv"], masked);
+}
+
+#[test]
+fn a_file_is_a_library_read_only_while_every_touch_of_it_was_one() {
+    // (Library reads on: they're recorded. The review's M35 survived once the
+    // focus stopped using the asks' accumulator.)
+    let mut settings = Settings::defaults(Platform::Mac);
+    settings.show.library = true;
+    let mut s = S::with(engine_with(settings, false));
+    let cc = family(&mut s, "cc");
+    s.open(1_000, &cc, "/usr/lib/libz.dylib", false);
+    s.open(1_100, &cc, "/usr/lib/libc.dylib", false);
+    s.open(3_000, &cc, "/usr/lib/libz.dylib", true);
+    let id = circle(&s.pic(4_000), "cc")["id"].as_str().unwrap().to_string();
+    let a = ask(&mut s, 4_000, &proc_ask(&id, false));
+    assert_eq!(entry(&a, "/usr/lib/libc.dylib")["library"], true, "{a}");
+    assert!(entry(&a, "/usr/lib/libz.dylib").get("library").is_none(), "written after: no library file: {a}");
+    let f = focus(&mut s, 4_000, &[&id], false);
+    let e = |p: &str| f["outside"].as_array().unwrap().iter().find(|e| e["path"] == p).cloned().unwrap_or_default();
+    assert_eq!((e("/usr/lib/libc.dylib")["library"].as_bool(), e("/usr/lib/libz.dylib").get("library")), (Some(true), None), "{f}");
 }
 
 #[test]
