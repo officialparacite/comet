@@ -6,6 +6,7 @@
 //    2. (finding 1, the lead's case a) the same outside the project: the folders the terminal listed elsewhere, `/` too;
 //    3. (finding 1, `find`) a program that touched folders alone: its folder rows, its ripples and its cable; a folded
 //       folder stays folded with its count; a folder with no touch (the listing's) is no row, as before;
+//    4. (finding 8, `rm -rf src`) a removed folder draws ✕, not ✏ (its own entry's deletion), its files ✕, ✕ counts them;
 //    5. (finding 10) one program's touches past the ripple caps light in the order they were touched, none later than the
 //       last ripple's light, none lost;
 //   node tests/mod/truth2c.mjs        (T2C_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-mod2c4.json's copy)
@@ -198,6 +199,30 @@ if (on(3)) {
   assert(tg?.busy && tg.busy.count === 46, `target/ folds busy with its 45 folders and its own touch (${JSON.stringify(tg?.busy)})`);
   assert(pocket.length === 45 && pocket.every(x => x.kind === "dir" && x.name.endsWith("/")), `its hover list: the 45 folders, each a folder (${pocket.slice(0, 2).map(x => x.name)})`);
   pass("3 (find): every folder find listed has a live row in its colour, its ripple (or past the caps its light with the one before it), .git/ stays folded with its count, find has its cable and comet; a busy folder of 45 folders folds, its hover list has them");
+}
+
+// ---- 4. `rm -rf src`: the folders ✕, not ✏ -----------------------------------------------------------------------------
+if (on(4)) {
+  for (const shape of ["today", "eng2c4"]) {
+    const w = await treeWorld(), m = w.monitor();
+    const T = H().clock + 50, B = "1@1", R = "1@1/rm", del = t => [R, "write", 1, t, { gone: t }];
+    // (The engine at 6679f58-27528e8: a removed folder's entry keeps rm's details read and its `gone`, no touch of it;
+    // ENG-2C4's: its removal a touch, as a file's delete.)
+    const fo = (p, t) => shape === "today" ? folder(p, [[R, "read", 1, t - 1]], { gone: t }) : folder(p, [[R, "write", 1, t, { read: t - 1, gone: t }]], { did: "write", last: t, gone: t });
+    const files = [fo("src", T - 100), fo("src/lib", T - 101), entry("src/lib/helper.txt", [del(T - 102)], { gone: T - 102, did: "write" }),
+      entry("src/main.py", [del(T - 101)], { gone: T - 101, did: "write" }), entry("src/tool.js", [del(T - 101)], { gone: T - 101, did: "write" })];
+    const places = [["src/lib/helper.txt", "gone", T - 102], ["src/main.py", "gone", T - 101], ["src/tool.js", "gone", T - 101]];
+    await show(w, picture(1, T, [proc(B, "bash", []), proc(R, "rm", places, { parent: B, argv: ["rm", "-rf", "src"] })], files));
+    for (const k of ["src", "src/lib"]) {
+      const r = row(m, k), ic = drawnIcons(w, k);
+      assert(r && typeof r.gone === "number", `${k}/ (${shape}): its row says removed (${JSON.stringify(r && { did: r.did, gone: r.gone })})`);
+      assert(ic.includes(LK.ICON.close) && !ic.includes(LK.DID_ICON.write), `${k}/ (${shape}) drawn with ✕, not ✏ (05a289c: ✏, the deleted file below's write) (${ic})`);
+    }
+    for (const k of ["src/lib/helper.txt", "src/main.py", "src/tool.js"]) assert(drawnIcons(w, k).includes(LK.ICON.close), `${k} ✕`);
+    assert.equal(chip(w, "gone"), "5", `✕ counts the 3 files and the 2 folders (${shape}: ${chip(w, "gone")})`);
+    assert.equal(chip(w, "write"), "0", `✏ counts none: rm wrote nothing (${shape}: ${chip(w, "write")})`);
+  }
+  pass("4 (rm -rf src): src/ and src/lib/ drawn ✕ (their own entries' removal), not ✏; their files ✕; ✕ counts 5, ✏ 0; with today's engine and ENG-2C4's folder removal as a touch");
 }
 
 // ---- 5. touches past the ripple caps light in the order they came ------------------------------------------------------

@@ -132,6 +132,12 @@
 "    const lib = r.kind === \"file\" && !sens && be?.library === true;"
 ],
 [
+"MOD2C4-22 (item 2) a removed folder's row takes its deletion from nothing of its own (✏ again)",
+"tree.js",
+"    if (!always && !past) for (const n of ns) for (const it of n.items) if ((it.e.did || it.e.gone) && (!own || beats(it, own))) own = it;",
+"    if (!always && !past) for (const n of ns) for (const it of n.items) if (!it.fo && (it.e.did || it.e.gone) && (!own || beats(it, own))) own = it;"
+],
+[
 "MOD2C4-23 (item 3) a touch past the caps lights at once again (ahead of the ripples before it)",
 "flow.js",
 "        else if (lit > now && !sensT) this.lightLater(t.row.key, lit);",
