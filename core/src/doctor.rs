@@ -1197,7 +1197,7 @@ pub(crate) fn shared_checks(paths: &Paths, status: &Option<Value>, state_ok: boo
 /// (the Mac's eslogger isn't asked for utimes, readlink, access, chdir or
 /// lookup; Linux's probes see none of them), and comet adds no watcher kind
 /// in round 2c. The shell's words need its hook (round 3).
-pub const NOT_WATCHED: &str = "comet doesn't see these yet: a file's times set (touch on a file that's there: utimensat), a link's target read (readlink), a check that a file can be read or run (access), a folder entered (cd), a lookup of a path that isn't there, the shell's search through PATH, what the shell typed and how it read it (alias, function, builtin: its hook comes in round 3), pipes, sockets and connections, signals, exit codes, a program's environment, what programs print";
+pub const NOT_WATCHED: &str = "comet doesn't see these yet: a file's times set (touch on a file that's there: utimensat), a link's target read (readlink), a check that a file can be read or run (access), a folder entered (cd), a lookup of a path that isn't there, the shell's search through PATH, what the shell typed and how it read it (alias, function, builtin: its hook comes in round 3), pipes, sockets and connections, signals, exit codes, a program's environment, what programs print, a file's extended attributes, flags or ACL changed (xattr, chflags, chmod +a)";
 
 
 /// The settings line's words for track.json, None when there's nothing to

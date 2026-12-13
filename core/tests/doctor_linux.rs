@@ -196,7 +196,7 @@ fn doctor_on_linux_runs_only_linuxs_checks() {
     let last = checks.last().unwrap();
     assert_eq!((last["name"].as_str(), last["ok"].as_bool()), (Some("not watched"), Some(true)), "{last}");
     let said = last["say"].as_str().unwrap();
-    for words in ["utimensat", "readlink", "access", "a folder entered (cd)", "isn't there", "PATH", "alias, function, builtin", "pipes", "signals", "exit codes", "environment", "print"] {
+    for words in ["utimensat", "readlink", "access", "a folder entered (cd)", "isn't there", "PATH", "alias, function, builtin", "pipes", "signals", "exit codes", "environment", "print", "extended attributes, flags or ACL"] {
         assert!(said.contains(words), "{words}: {said}");
     }
 }
