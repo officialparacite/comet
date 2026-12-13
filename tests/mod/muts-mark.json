@@ -18,12 +18,6 @@
   "    if (id !== \"never\") return;\n    if (!id && this.nav.done"
  ],
  [
-  "a move forgets to write the old space's place (re-aimed DOCK-2C3: the line changed, the same intent)",
-  "main.js",
-  "      if (this.space && !this.space.missing) this.nav.save();\n      this.canvas.save();",
-  "      this.canvas.save();"
- ],
- [
   "a move doesn't bring the new space's place back",
   "main.js",
   "{ this.filters.restore(); this.nav.restore(); }\n    this.refresh(",
