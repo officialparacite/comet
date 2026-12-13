@@ -262,8 +262,10 @@ struct Load {
     /// Distinct outside files the family reads (cargo's registry).
     outside: usize,
     /// How late the watcher's lines come: each one's own time is this many
-    /// milliseconds before it's written (eslogger's own queue behind).
+    /// milliseconds before it's written (eslogger's own queue behind), and
+    /// this many more each second of the stream (its queue growing).
     late: i64,
+    late_grow: f64,
     /// With each probe write, a line this many milliseconds older than the
     /// rest of its batch (an exec of a freshly built program comes so); 0: none.
     old: i64,
@@ -320,6 +322,7 @@ const AS_BEFORE: Load = Load {
     secs: 0.0,
     outside: 1,
     late: 0,
+    late_grow: 0.0,
     old: 0,
     probe_ms: 500,
     quiet_after: 0.0,
@@ -421,8 +424,9 @@ fn play(f: &Fake, load: Load, stop: Arc<AtomicBool>) -> Played {
         if inflight.is_none() {
             stamped = shift;
         }
-        let real = now_ms() - load.late;
-        let at = (real + stamped, mono_ms() - load.late);
+        let late = load.late + (load.late_grow * secs) as i64;
+        let real = now_ms() - late;
+        let at = (real + stamped, mono_ms() - late);
         let t = at.0;
         let calm = secs < load.calm;
         // The space's own lines only until quiet_after (root's go on).
@@ -1031,8 +1035,12 @@ fn a_quiet_monitor_is_told_when_the_lag_crosses_the_badges_line_and_each_second_
     // caught up, an answer under the line within a second and a half; and
     // past LAG_SURE (5 s) after that, nothing till its wait's end: no loop,
     // no flood. Before, a quiet monitor waited out its 20 s both times.
+    // (ENG-LAG3, the second review's finding F) It asks again 300 ms after
+    // each answer, as the mod does, and its badge counts every second on the
+    // way up: it's answered when the whole seconds move, not a second after
+    // each ask (1.3 s apart at that pace: the seconds skipped).
     let load = Load { root: 3_000.0, secs: 6.0, quiet_after: 0.2, ..AS_BEFORE };
-    let opts = Opts { wait: 20.0, statuses: true, bg: true, ..Opts::default() };
+    let opts = Opts { wait: 20.0, pace: Duration::from_millis(300), statuses: true, bg: true, ..Opts::default() };
     let m = measure_with("lag-quiet", load, &[("COMET_SLOW_BATCH_MS", "40")], Duration::from_millis(8_000), opts);
     let fields = lag_fields(&m);
     let (up, down) = crossings(&m);
@@ -1048,19 +1056,21 @@ fn a_quiet_monitor_is_told_when_the_lag_crosses_the_badges_line_and_each_second_
     assert!(told_up - up <= 1_500, "told {} ms after the lag went over 2 s", told_up - up);
     let told_down = fields.iter().find(|f| f.0 > told_up && f.1 < 2_000).map(|f| f.0).expect("no answer said it was caught up");
     assert!(told_down - down <= 1_500 && told_down - m.caught_at <= 1_500, "told {} ms after the lag went under 2 s, {} ms after serve caught up", told_down - down, told_down - m.caught_at);
-    // Meanwhile at least once a second, at an unchanged seq too: changes
-    // answers with nothing set or gone.
+    // Meanwhile the badge counts every second on the way up (consecutive
+    // answers over the line a whole second apart at most while it grows),
+    // at an unchanged seq too: changes answers with nothing set or gone.
     let over: Vec<usize> = (0..fields.len()).filter(|&i| fields[i].0 >= told_up && fields[i].0 < told_down).collect();
-    let gaps: Vec<i64> = over.windows(2).map(|w| fields[w[1]].0 - fields[w[0]].0).collect();
-    assert!(gaps.iter().all(|&g| g <= 1_600), "answers over a second and a half apart while 2 s behind: {gaps:?}");
+    let skips: Vec<(i64, i64)> = over.windows(2).map(|w| (fields[w[0]].1, fields[w[1]].1)).filter(|(a, b)| b / 1_000 > a / 1_000 + 1).collect();
+    assert!(skips.is_empty(), "the badge's seconds skipped on the way up: {skips:?}");
     let same: Vec<usize> = over.iter().copied().filter(|&i| i > 0 && m.more[i].0 == m.more[i - 1].0).collect();
     assert!(same.len() >= 2, "no answer at an unchanged seq while behind: {:?}", &m.more);
     assert!(same.iter().all(|&i| m.more[i].1 == "changes" && m.more[i].3), "an answer at an unchanged seq with something in it: {:?}", &m.more);
-    // Bounded: answers at an unchanged seq a second apart (the two at a
-    // crossing aside), and none past LAG_SURE after the last crossing.
-    let quiet: Vec<i64> = (1..fields.len()).filter(|&i| m.more[i].0 == m.more[i - 1].0).map(|i| fields[i].0).collect();
-    let quick = quiet.windows(2).filter(|w| w[1] - w[0] < 900).count();
-    assert!(quick <= 2, "answers at an unchanged seq less than a second apart: {quiet:?}");
+    // Bounded: an answer at an unchanged seq comes half a second after the
+    // one before at the soonest (LAG_TICK; the one at a crossing aside), and
+    // none past LAG_SURE after the last crossing.
+    let quiet: Vec<i64> = (1..fields.len()).filter(|&i| m.more[i].0 == m.more[i - 1].0).map(|i| fields[i].0 - fields[i - 1].0).collect();
+    let quick = quiet.iter().filter(|&&g| g < 450).count();
+    assert!(quick <= 1, "answers at an unchanged seq under half a second after the one before: {quiet:?}");
     let late: Vec<i64> = fields.iter().map(|f| f.0).filter(|&t| t > down + 6_500).collect();
     assert!(late.is_empty(), "answers {} s and more after the lag ended: {late:?}", 6.5);
     // A whole-picture caller (the mod's bgLoop: no badge drawn from it) gets
@@ -1232,4 +1242,33 @@ fn a_lone_late_line_or_one_on_its_way_shows_no_badge() {
     let told: Vec<(i64, i64, i64)> = lag_fields(&m).into_iter().filter(|f| f.1 >= 2_000).collect();
     assert!(told.is_empty(), "the quiet monitor told 2 s behind: {told:?}");
     assert!(m.lags.iter().all(|l| l.is_some()), "a probe write never shown: {:?}", m.lags);
+}
+
+#[test]
+fn a_quiet_monitors_badge_counts_every_second_at_the_mods_pace() {
+    // (ENG-LAG3, the second review of ENG-LAG, its finding F) The space quiet
+    // (no line of its own after its terminal's first ones), root's lines
+    // alone, 200 a second, coming late from 2.5 s and a second later each
+    // second (eslogger's queue growing): behind_ms grows a second a second
+    // with nothing new in the space. A monitor asking again 300 ms after each
+    // answer, as the mod does, is answered each time the whole seconds move
+    // (LAG_TICK, 500 ms, after the answer before at the soonest), so its
+    // badge shows every second on the way up, none skipped. Before, answers
+    // came a second after each ask, 1.3 s apart, and the seconds skipped.
+    let load = Load { root: 200.0, secs: 7.0, quiet_after: 0.2, late: 2_500, late_grow: 1_000.0, ..AS_BEFORE };
+    let opts = Opts { wait: 20.0, pace: Duration::from_millis(300), ..Opts::default() };
+    let m = measure_with("lag-count", load, &[], Duration::from_millis(1_500), opts);
+    let fields = lag_fields(&m);
+    let t0 = fields.first().map_or(0, |f| f.0);
+    let badges: Vec<(i64, i64)> = fields.iter().filter(|f| f.1 >= 2_000).map(|f| (f.0 - t0, f.1 / 1_000)).collect();
+    eprintln!("lag-count: badges (ms in, seconds) {badges:?}");
+    assert!(badges.len() >= 5, "fewer than 5 answers over the line: {fields:?}");
+    let first = badges[0].1;
+    let last = badges[badges.len() - 1].1;
+    assert!(last - first >= 4, "the badge counted only {first} to {last}: {badges:?}");
+    let skips: Vec<(i64, i64)> = badges.windows(2).filter(|w| w[1].1 != w[0].1 + 1).map(|w| (w[0].1, w[1].1)).collect();
+    assert!(skips.is_empty(), "the badge didn't count every second once: {skips:?} ({badges:?})");
+    let gaps: Vec<i64> = fields.windows(2).map(|w| w[1].0 - w[0].0).filter(|&g| g < 450).collect();
+    assert!(gaps.len() <= 1, "answers under half a second apart: {gaps:?}");
+    assert_eq!(m.after_next["behind_ms"].as_i64(), Some(0), "caught up: {}", m.after_next);
 }

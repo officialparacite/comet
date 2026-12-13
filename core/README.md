@@ -241,12 +241,18 @@ open at once).
   own and are in no digest; status says them too. A steady stream keeps `backlog` above 0 and
   `behind_ms` around 50-150 (the merger holds each event 50 ms): the monitor shows the lag only
   past a second or two. The mod's badge shows from 2,000 (serve.rs `LAG_SHOWN_MS`, the same line
-  as the mod's `BEHIND_MS`): a `--changes` caller is answered when `behind_ms` crosses it either
-  way, though its seq hasn't moved, and at least once a second while it's over it, so the badge's
-  seconds count on (a changes answer at its own seq with nothing set or gone, from the picture its
-  series keeps: nothing is built or kept for it; one such answer a second at most a caller, but at
-  once for a crossing it surely hasn't been told of; a whole-picture caller gets none). `behind_ms` above 0 with `backlog` near 0 means the watcher is late, not
-  comet-core. While the engine itself is a second or more behind (its last batch merged waited a
+  as the mod's `BEHIND_MS`). The lag counts as over it once it has read over it for 200 ms
+  (`LAG_RISE`), and until then every answer says 1,999 at most (status says the reading itself),
+  so a reading over the line for milliseconds shows no badge; the way back counts at once. A
+  `--changes` caller is answered when the lag crosses the line either way, though its seq hasn't
+  moved, and while it's over it whenever the whole seconds of the `behind_ms` the caller was last
+  told move, so the badge counts every second at the mod's pace (a changes answer at its own seq
+  with nothing set or gone, from the picture its series keeps: nothing is built or kept for it; one
+  such answer each half second at most a caller, `LAG_TICK`, after the answer before it; serve keeps
+  each open space's last answer to know what the caller was told; a whole-picture caller gets
+  none). The watcher counts as late once two batches in a row came over a second after their own
+  time (one alone, as a lone exec eslogger sent late, says nothing of its queue). `behind_ms` above
+  0 with `backlog` near 0 means the watcher is late, not comet-core. While the engine itself is a second or more behind (its last batch merged waited a
   second or more inside comet-core, from its read to its merge) with lines waiting beyond the
   merger's hold, a newer picture is answered at most once a second (a wait that runs out is
   answered on time, and starts no hold): a busy space's picture is the dearest thing the engine's
