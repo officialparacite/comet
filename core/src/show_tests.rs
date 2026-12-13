@@ -1103,6 +1103,9 @@ fn backups_rows_kept_apart_while_runs_join_name_the_circles_they_joined() {
             let want = json!([logd_row, ["20@20/rm@24@24", "write", 1, 3_000], ["20@20/cat", "read", 1, 400]]);
             let after = s.pic(6_600);
             assert_eq!(who_named(&after, &q), want, "{live} {shown} at 6.6 s");
+            // (SHOW-E5) And the ended programs' parts kept apart follow the
+            // join too: cat's record (its name's now) names the file.
+            assert_eq!(files_of(&after, "cat"), [q.clone()], "{live} {shown}: cat's record, its run joined in the rename's second");
             assert!(after["seq"].as_u64() > at6["seq"].as_u64(), "{live} {shown}: a seq counts the rows back");
             assert_eq!(who_named(&s.pic(8_200), &q), want, "{live} {shown} at 8.2 s");
             s.e.maintain(9_000 * NS_PER_MS);
@@ -1113,7 +1116,9 @@ fn backups_rows_kept_apart_while_runs_join_name_the_circles_they_joined() {
                 s.fork(9_100, &zsh, &pr);
                 s.open(9_110, &pr, &format!("{dir}/{f}"), false);
             }
-            assert_eq!(who_named(&s.pic(9_200), &q), want, "{live} {shown}: ls and date took no row");
+            let p = s.pic(9_200);
+            assert_eq!(who_named(&p, &q), want, "{live} {shown}: ls and date took no row");
+            assert_eq!((files_of(&p, "cat"), files_of(&p, "rm")), (vec![q.clone()], vec![q.clone()]), "{live} {shown}: cat's and rm's records");
         }
     }
 }
@@ -1145,6 +1150,30 @@ fn backups_an_engine_behind_its_events_ends_no_away_by_the_wall_clock() {
     let p = s.pic(7_600);
     assert_eq!(file(&p, "src/a.rs")["who"], json!([[circle(&p, "nvim")["id"], "write", 4, 5_004]]), "a.rs keeps its history");
     assert_eq!(p["held"]["backups"], 1, "a save through a backup");
+}
+
+#[test]
+fn backups_an_upkeep_after_the_clock_was_set_back_keeps_a_saves_marks() {
+    // (SHOW-E5, the review of SHOW-E4, its finding 5) The clock set back 5 s
+    // after an event at 12 s; nvim saves a.rs through a.rs~ at 7 s, and the
+    // upkeep runs between the save's rename and its backup's delete: the
+    // one-second marks go by the last event's time (7.001 s), not the
+    // newest ever seen (12 s, 5 s past the rename's mark), so the save
+    // counts once: three reads and the save.
+    let mut s = S::new();
+    owners(&mut s, "nvim");
+    let nvim = proc(21, 20, "/usr/bin/nvim");
+    s.open(12_000, &nvim, "/w/p/README.md", false);
+    for ms in [2_100, 4_000, 5_500] {
+        s.open(ms, &nvim, "/w/p/src/a.rs", false);
+    }
+    s.at(7_000, nvim.clone(), What::Rename { from: "/w/p/src/a.rs".into(), to: "/w/p/src/a.rs~".into(), existed: false, node: Node::File });
+    s.at(7_001, nvim.clone(), What::Create { path: "/w/p/src/a.rs".into(), node: Node::File });
+    s.e.maintain(7_050 * NS_PER_MS);
+    s.at(7_004, nvim.clone(), What::SetMode { path: "/w/p/src/a.rs".into(), node: Node::File });
+    s.at(7_004, nvim.clone(), What::Unlink { path: "/w/p/src/a.rs~".into(), node: Node::File });
+    let p = s.pic(7_100);
+    assert_eq!(file(&p, "src/a.rs")["who"], json!([[circle(&p, "nvim")["id"], "write", 4, 7_004]]), "the save counted once");
 }
 
 #[test]

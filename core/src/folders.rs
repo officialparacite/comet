@@ -763,6 +763,22 @@ mod tests {
     }
 
     #[test]
+    fn a_head_that_is_a_link_to_its_branch_is_followed() {
+        // (SHOW-E5) Old gits made HEAD a link to refs/heads/<branch>, and
+        // git still takes one: a look reads the link, then follows it to the
+        // branch's commit (the link's own metadata isn't its file's).
+        let d = crate::temp::TempDir::new("headlink");
+        let root = std::fs::canonicalize(d.path()).unwrap();
+        let (repo, home) = (root.join("r"), root.join("home"));
+        for f in [".git/objects", ".git/refs/heads", "src"] {
+            std::fs::create_dir_all(repo.join(f)).unwrap();
+        }
+        std::fs::write(repo.join(".git/refs/heads/main"), format!("{}\n", "a".repeat(40))).unwrap();
+        std::os::unix::fs::symlink("refs/heads/main", repo.join(".git/HEAD")).unwrap();
+        assert_eq!(checkout_top(&repo.join("src"), &home), repo);
+    }
+
+    #[test]
     fn a_checkouts_git_files_are_read_again_only_once_they_changed() {
         // (SHOW-E4, BASH-T's bug 5) serve looks a space's top up again
         // whenever it reads Herdr's spaces: the first look reads HEAD and
