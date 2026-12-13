@@ -1176,7 +1176,7 @@ impl Watched {
     /// moved it. One that ended stays as it was kept.
     pub fn tracked_again(&mut self, procs: &Procs, p: Pidx, trail_len: usize) {
         if procs.list[p].ended.is_none() && self.kept.remove(&p).is_some() {
-            self.moved(procs, p, true, trail_len);
+            self.moved(procs, p, true, trail_len, i64::MIN);
         }
     }
 
@@ -1347,7 +1347,7 @@ impl Watched {
     /// Process `p` runs another program now, or its parent became known: it
     /// moves to the circle it belongs in, with what it did (its touches, its
     /// steps, its part of each file's record, the alerts it raised).
-    pub fn moved(&mut self, procs: &Procs, p: Pidx, family: bool, trail_len: usize) {
+    pub fn moved(&mut self, procs: &Procs, p: Pidx, family: bool, trail_len: usize, at: i64) {
         if self.whole && !family {
             return; // Whole Mac: a process no tracked terminal started (or no longer)
         }
@@ -1430,10 +1430,15 @@ impl Watched {
         }
         // A run's own circle its process left (an exec, or Every run its
         // own comet turned off while it runs) joins its name's once nothing
-        // below it runs or ended within KEEP_NS: the next tick looks
-        // (`join_runs`; the review of SHOW-E, its finding 1).
+        // below it runs or ended within KEEP_NS (`join_runs`; the review of
+        // SHOW-E, its finding 1): the pass at the first whole second after
+        // `at` looks, as the runs' joins come at whole seconds (pyenv's
+        // shims run their program in their place at every call, and a pass
+        // at the next tick was one every tick, at every event a replay
+        // takes: the review of SHOW-E4, its finding 10). i64::MIN: at once.
         if self.circles[old].procs.is_empty() && self.circles[old].run.is_some() {
-            self.join_at = Some(i64::MIN);
+            let due = whole_after(at);
+            self.join_at = Some(self.join_at.map_or(due, |t| t.min(due)));
         }
         self.dirty = true;
     }
@@ -2430,6 +2435,8 @@ impl Watched {
     /// left (it ran another program) just goes. Returns nothing; next due:
     /// `join_at`.
     pub fn join_runs(&mut self, procs: &Procs, now: i64) {
+        #[cfg(test)]
+        JOIN_CALLS.with(|n| n.set(n.get() + 1));
         self.join_at = None;
         self.runs.sort_unstable();
         self.runs.dedup();
@@ -3028,7 +3035,12 @@ fn group_of(circles: &[Circle], c: usize) -> &str {
 /// every event), each pass walking every row of the files they share (the
 /// review of SHOW-E3, its finding 1).
 fn join_due(end: i64) -> i64 {
-    let t = end.saturating_add(KEEP_NS + 1);
+    whole_after(end.saturating_add(KEEP_NS))
+}
+
+/// The first whole second after `t` (one far before any time for i64::MIN).
+fn whole_after(t: i64) -> i64 {
+    let t = t.saturating_add(1);
     let whole = t.div_euclid(NS_PER_S) + (t.rem_euclid(NS_PER_S) != 0) as i64;
     whole.saturating_mul(NS_PER_S)
 }
@@ -3037,6 +3049,8 @@ fn join_due(end: i64) -> i64 {
 thread_local! {
     /// (Tests) How many `join_runs` passes joined runs on this thread.
     pub static JOIN_PASSES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// (Tests) How many `join_runs` passes looked, joining or not.
+    pub static JOIN_CALLS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
 /// How many parents up to the root of `p`'s family (at most 64 counted).

@@ -394,7 +394,7 @@ fn whole_macs_own_gates_refuse_a_process_it_doesnt_take() {
     w.link(&ctx, &e.procs, mv, false, "/Users/o/.ssh/id_ed25519", "/private/tmp/key-copy", t);
     w.folder_listed(&ctx, &e.procs, mv, false, "private/tmp/build", t);
     w.delete(&ctx, &e.procs, mv, false, "/private/tmp/build/out.o", t);
-    w.moved(&e.procs, held, false, set.trail);
+    w.moved(&e.procs, held, false, set.trail, i64::MIN);
     // (Pictured at the same time, so nothing fades between the two.)
     let after = s.pic(1, 100);
     for k in ["files", "procs", "alerts", "hidden_reads"] {
@@ -445,7 +445,7 @@ fn a_kept_process_stays_in_its_circle_until_it_acts_while_tracked() {
     let e = &mut s.e;
     let (held, trail) = (e.procs.find(11, 11 * NS_PER_MS).unwrap(), e.settings.trail);
     let w = e.watched.iter_mut().find(|w| w.whole).unwrap();
-    w.moved(&e.procs, held, true, trail);
+    w.moved(&e.procs, held, true, trail, i64::MIN);
     // (Pictured at the same time, so nothing fades between the two.)
     let after = s.pic(1, 200);
     assert_eq!(after["procs"], before["procs"], "not moved to curl's circle");

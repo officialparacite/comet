@@ -413,7 +413,7 @@ impl Engine {
         }
         self.open_terms = open_terms(&self.herdr);
         for p in self.procs.set_terminals(&self.herdr.terminals) {
-            self.moved(p);
+            self.moved(p, i64::MIN);
         }
         for &i in change.moved.iter().chain(change.removed.iter()) {
             self.watched.retain(|w| w.space != i);
@@ -531,7 +531,7 @@ impl Engine {
             let mut running: Vec<Pidx> = running.into_iter().collect();
             running.sort_by_key(|&p| (crate::space::depth(&self.procs, p), p));
             for p in running {
-                self.moved(p);
+                self.moved(p, i64::MIN);
             }
         }
         if was.others && !self.settings.show.others {
@@ -688,12 +688,12 @@ impl Engine {
                     self.note_account(c, child.ruid, child.euid);
                 }
                 for k in moved {
-                    self.moved(k);
+                    self.moved(k, t);
                 }
             }
             What::Exec { exe, args } => {
                 if self.procs.exec(p, exe, args) {
-                    self.moved(p);
+                    self.moved(p, t);
                 }
                 self.touched_family(p);
                 self.saw_exec(p, t);
@@ -968,13 +968,15 @@ impl Engine {
 
     /// Process `p` runs another program, or its parent became known: in each
     /// space where it has a circle, it moves to the one it belongs in now.
-    fn moved(&mut self, p: Pidx) {
+    /// `at`: the event's time (a run's circle left empty joins at the next
+    /// whole second), or i64::MIN (not an event's: at once).
+    fn moved(&mut self, p: Pidx, at: i64) {
         let fam = self.family_space(p);
         let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
         let trail = self.settings.trail;
         for w in &mut self.watched {
             let Some(family) = takes(w, fam, tracked) else { continue };
-            w.moved(&self.procs, p, family, trail);
+            w.moved(&self.procs, p, family, trail, at);
         }
     }
 

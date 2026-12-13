@@ -349,6 +349,45 @@ fn repeats_a_run_whose_process_ran_another_program_joins_its_name() {
 }
 
 #[test]
+fn repeats_a_shim_running_its_program_asks_for_a_join_pass_a_second() {
+    // (SHOW-E5, the review of SHOW-E4, its finding 10) pyenv's shims are
+    // bash scripts that read a file and run the real program in their
+    // place: a test suite calls python through one 200 times a second for
+    // 2 s, each exec leaving its bash run's circle empty. The pass that
+    // joins it comes at the next whole second, as the runs' own joins do:
+    // a few passes, ticked as serve ticks (every 0.1 s) and at every event
+    // as a replay is (a pass at the next tick was one at every tick, at
+    // every event a replay takes: 400). By 10 s every run joined its name.
+    for live in [false, true] {
+        let mut s = with_show(&["repeats"]);
+        s.e.live = live;
+        let sh = family(&mut s, "sh");
+        let calls = crate::space::JOIN_CALLS.with(|n| n.get());
+        for i in 0..400 {
+            let (pid, ms) = (2_000 + i, 100 + i as i64 * 5);
+            let start = ms * NS_PER_MS;
+            s.fork(ms, &sh, &Proc { start, ..proc(pid, 11, "/usr/bin/sh") });
+            s.exec(ms, &Proc { start, ..proc(pid, 11, "/usr/bin/sh") }, "/bin/bash", &["bash", "/Users/o/.pyenv/shims/python"]);
+            let bash = Proc { start, ..proc(pid, 11, "/bin/bash") };
+            s.open(ms + 1, &bash, "/Users/o/.pyenv/version", false);
+            s.exec(ms + 1, &bash, "/usr/bin/python3", &["python3", "-c", "pass"]);
+            let py = Proc { start, ..proc(pid, 11, "/usr/bin/python3") };
+            s.open(ms + 2, &py, "/w/p/src/a.rs", false);
+            s.exit(ms + 3, &py);
+            if live && i % 20 == 19 {
+                s.e.tick((ms + 3) * NS_PER_MS);
+            }
+        }
+        let passes = crate::space::JOIN_CALLS.with(|n| n.get()) - calls;
+        assert!(passes <= 4, "live {live}: {passes} join passes for 400 execs in 2 s");
+        let p = s.pic(10_000);
+        let runs: Vec<&str> = procs(&p).iter().filter_map(|c| c["id"].as_str()).filter(|id| id.contains("bash@") || id.contains("python3@")).collect();
+        assert!(runs.is_empty(), "live {live}: every run joined its name: {runs:?}");
+        assert_eq!(file(&p, "src/a.rs")["who"][0][2], 400, "live {live}: python's row counts every run");
+    }
+}
+
+#[test]
 fn repeats_a_run_its_process_left_waits_for_what_runs_below_it() {
     // (SHOW-E2, the review of SHOW-E, its finding 1) `sh -c 'git log &
     // exec cargo'`: git still runs under sh's run when sh runs cargo in its
