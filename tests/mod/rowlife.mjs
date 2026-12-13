@@ -851,6 +851,59 @@ if (on("q")) {
       clk = T + 1000 + CH.LIFE_MOST_MS + 500; Bv.whole(p1(), "[]");
       assert(!st.came.has("src/z.rs") && !st.procs.has("x1"), `and lets them go LIFE_MOST_MS after their arrival (came ${[...st.came.keys()]}, procs ${[...st.procs.keys()]})`);
     }
+    // (6b) (MOD-2C3b, REV-MOD-2C3 finding 2; the review's probe p1) The same with B holding z.rs and x1 at older touches: A's
+    // records are kept as they are, so A keeps both arrivals and B shows z.rs late from A's arrival once it's at that
+    // touch (7ff34cc: B's hand dropped them: z.rs dead in A from T + 1.5 s, never shown in B); a record kept so goes
+    // LIFE_MOST_MS after its arrival.
+    {
+      const X = { life: 3 }, st = CH.lateStore(), A = book(st, () => X, () => X.life), Bv = book(st, () => X, () => X.life);
+      const x1 = (v, places, trail) => ({ id: "x1", v, started: T - 90_000, running: true, places, trail });
+      const p1 = behind => wpic(1, behind, [ent("src/a.rs", T - 60_000), ent("src/z.rs", T - 60_000)], [x1(1, [], [["lib/x/one.rs", T - 60_000]])]);
+      const pz = (seq, v, places) => wpic(seq, 4000, [ent("src/a.rs", T - 60_000), ent("src/z.rs", T - 2500, 2)], [x1(v, places, [["lib/x/one.rs", T - 60_000], ["lib/x/one.rs", T - 2500]])]);
+      clk = T; A.whole(p1(0), "[]"); Bv.whole(p1(0), "[]");
+      clk = T + 1000;
+      const a2 = A.whole(pz(2, 2, [["lib/x/one.rs", "read", T - 2500]]), "[]");
+      assert(fileOf(a2, "src/z.rs")?.last === T + 1000 && a2.procs[0].places[0][2] === T + 1000, "(A: z.rs and x1's read late, timed T + 1 s)");
+      clk = T + 1200; Bv.whole(p1(4000), "[]");
+      clk = T + 1500;
+      const a3 = A.whole(pz(3, 3, []), "[]"), step = a3.procs[0].trail.find(x => x[0] === "lib/x/one.rs" && x[1] !== T - 60_000);
+      assert(fileOf(a3, "src/z.rs")?.last === T + 1000 && step?.[1] === T + 1000, `a view an answer behind that holds the path and the process at older touches keeps another's late records as they are (z.rs ${fileOf(a3, "src/z.rs")?.last - T}, x1's step ${step?.[1] - T}; 7ff34cc: -2500, -2500)`);
+      clk = T + 1700;
+      const b2 = Bv.whole(pz(3, 3, []), "[]");
+      assert.equal(fileOf(b2, "src/z.rs")?.last, T + 1000, "and the view behind, at that touch now, shows it late from the other's arrival");
+      // (A record kept as it is goes LIFE_MOST_MS after its arrival: C holds z.rs at its old touch alone from then on.)
+      const st2 = CH.lateStore(), A2 = book(st2, () => X, () => X.life), C = book(st2, () => X, () => X.life);
+      clk = T; A2.whole(p1(0), "[]"); C.whole(p1(0), "[]");
+      clk = T + 1000; A2.whole(pz(2, 2, [["lib/x/one.rs", "read", T - 2500]]), "[]");
+      clk = T + 1200; C.whole(p1(4000), "[]");
+      assert(st2.came.has("src/z.rs") && st2.procs.has("x1"), "(kept by C's hand)");
+      clk = T + 1000 + CH.LIFE_MOST_MS + 500; C.whole(p1(0), "[]");
+      assert(!st2.came.has("src/z.rs") && !st2.procs.has("x1"), `a record kept as it is goes LIFE_MOST_MS after its arrival (came ${[...st2.came.keys()]}, procs ${[...st2.procs.keys()]})`);
+    }
+    // (6c) (MOD-2C3b, finding 2) B an answer behind with a touch new to it, older than A's record: A's record is still kept
+    // (the trial's way, a fresh entry not kept: B's own record replaced it and A's z.rs was dead from T + 2.5 s), and B takes
+    // it at its next answer. And a record from the future (the computer's clock set back since) isn't kept as it is: one
+    // view, z.rs touched again after a step back of a minute, 4 s behind, is late on its own.
+    {
+      const X = { life: 3 }, st = CH.lateStore(), A = book(st, () => X, () => X.life), Bv = book(st, () => X, () => X.life);
+      const z = (seq, t, v) => wpic(seq, 4000, [ent("src/a.rs", T - 60_000), ent("src/z.rs", t, v)]);
+      clk = T; A.whole(z(1, T - 60_000, 1), "[]"); Bv.whole(z(1, T - 60_000, 1), "[]");
+      clk = T + 1000; A.whole(z(2, T - 2500, 2), "[]");
+      clk = T + 2000;
+      assert.equal(fileOf(A.whole(z(3, T - 1000, 3), "[]"), "src/z.rs")?.last, T + 2000, "(A: z.rs touched again at T - 1 s, late, timed T + 2 s)");
+      clk = T + 2200; Bv.whole(z(2, T - 2500, 2), "[]");
+      clk = T + 2500;
+      const a4 = fileOf(A.whole(z(4, T - 1000, 3), "[]"), "src/z.rs");
+      assert(a4?.last === T + 2000, `a view an answer behind with a touch new to it, older than another's record: that record kept (A's z.rs ${a4?.last - T}; the trial's way: -1000)`);
+      clk = T + 3200;
+      assert.equal(fileOf(Bv.whole(z(4, T - 1000, 3), "[]"), "src/z.rs")?.last, T + 2000, "and the view behind takes it at its next answer");
+      const st2 = CH.lateStore(), V = book(st2, () => X, () => X.life);
+      clk = T; V.whole(z(1, T - 60_000, 1), "[]");
+      clk = T + 1000; V.whole(z(2, T - 2500, 2), "[]");
+      clk = T + 1500 - 60_000;
+      const back = fileOf(V.whole(z(3, clk - 3000, 3), "[]"), "src/z.rs");
+      assert(back?.real === clk - 3000 && back.last === clk, `the computer's clock set back a minute: a late touch older than the record is late on its own (real ${back?.real === clk - 3000}, last ${back && back.last - clk})`);
+    }
     // (7) REV-MOD-2C2 finding 4: a delete-only entry (no `last`) deleted again, 3 s ago with comet-core 30 s behind: its time is
     // new (its `gone`), so its late delete is copied, in a changes answer and in a whole picture (05a289c: neither).
     {

@@ -101,6 +101,8 @@ export const lateStore = () => ({ came: new Map(), procs: new Map(), seen: new M
 // owner: a touch comet gets late lives its Row life from when comet got it, so nothing late is skipped; changing Row life
 // never brings a dead row back, and a dead row stays dead until it's touched again). In this order:
 //  1. A late arrival already (the space's store has P's record with time T, came): it is one, at the record's arrival.
+//     ((MOD-2C3b, REV-MOD-2C3 finding 2) A record of a newer touch than T is another view's, an answer ahead: kept as it
+//     is, and P handed as it is here (it takes that record once this view is at that touch).)
 //  2. Not new to the Book (P's entry not in the slots' fresh set: its path held, its time the same): no.
 //  3. Handed before by a view of the space (seen: P's touch time handed, T): no. A row drawn on time that died stays dead
 //     when a Book takes the space again (a space switched back to, a reopened comet or comet's layout shown again, a cut's
@@ -123,7 +125,8 @@ export const lateStore = () => ({ came: new Map(), procs: new Map(), seen: new M
 // clock beside the engine's); SEEN_MOST at most, the engine's 4,000 touches a picture with room. LIFE_MOST_MS:
 // Row life's longest step (chips.js ROWLIFE_STEPS): a late record whose path left the picture is kept this long after its
 // arrival, so a late row that leaves and comes back keeps its arrival (by then its copy is dead under any Row life, and
-// its own time with it), and a second view of the space an answer behind doesn't drop another's records.)
+// its own time with it), and a second view of the space an answer behind doesn't drop another's records of paths it
+// doesn't hold ((MOD-2C3b) and keeps those of paths it holds at an older touch as they are: the late rule's 1).)
 // ((MOD-2C3b, REV-MOD-2C3 finding 1) LEFT_MOST: how many records of paths (and processes) that left the picture are
 // kept, each as {t, at} alone: a picture's worth (the engine's 4,000 touches, TOUCHED) with room.)
 export const SEEN_SLACK_MS = 10_000, SEEN_MOST = 4096, LIFE_MOST_MS = 10_000, LEFT_MOST = 4096;
@@ -451,8 +454,14 @@ const refOf = pic => {
 // call) A stopped process whose late steps moved gets its end at their newest arrival at the least (`ended`; its real end
 // kept as `real_ended`, which History and the time words read): its row, hue, Inspector row and cable come with its
 // arrival as an on-time process's do, for KEEP_MS.)
+// ((MOD-2C3b, REV-MOD-2C3 finding 2) Q newer than every place and trail step of C (its view an answer behind another):
+// another view's, kept as it is in OUT (neither replaced by C's older one nor dropped); not one after now, nor one
+// LIFE_MOST_MS past its arrival, as a path's.)
 function lateProc(c, came, q, out, late, now) {
   const at = (p, t) => { const m = came.get(p); return m !== undefined && m.t === t ? m.at : null; };
+  let mine = -Infinity;
+  if (q) { if (Array.isArray(c.places)) for (const x of c.places) if (Array.isArray(x) && x[2] > mine) mine = x[2]; if (Array.isArray(c.trail)) for (const x of c.trail) if (Array.isArray(x) && x[1] > mine) mine = x[1]; }
+  const ahead = Boolean(q) && q.t > mine && q.t <= now && now - q.at < LIFE_MOST_MS;
   let newest = null, lastAt = -Infinity;
   if (Array.isArray(c.places) && c.places.length) {
     let any = false;
@@ -486,6 +495,7 @@ function lateProc(c, came, q, out, late, now) {
     });
     if (kept || newest) out.set(c.id, rec);
   } else if (newest) out.set(c.id, rec);
+  if (ahead) out.set(c.id, q);
   if (!c.running && Number.isFinite(c.ended) && Number.isFinite(lastAt) && lastAt > c.ended) { c.real_ended = c.ended; c.ended = lastAt; }
 }
 
@@ -597,7 +607,12 @@ export class Book {
         const e = l[i], t = typeof e.last === "number" ? e.last : e.gone;
         if (typeof t !== "number" || !(t - t === 0)) return;
         let m = was.get(p);
-        if (m !== undefined && m.t !== t) m = undefined;
+        // ((MOD-2C3b, REV-MOD-2C3 finding 2) A record of a newer touch than this view's entry is another view's, an answer
+        // ahead (the space's views share the store): kept as it is, and the entry handed as it is (a touch newer to it than
+        // it held, too: it takes the record at the next answer). Dropped, the late touch went in both views for good. Not one
+        // whose touch is after now (the computer's clock set back since: a touch of the path older than it is new here), nor
+        // one LIFE_MOST_MS past its arrival (dead under any Row life).)
+        if (m !== undefined && m.t !== t) { if (m.t > t && m.t <= now && now - m.at < LIFE_MOST_MS) { came.set(p, m); return; } m = undefined; }
         if (m === undefined) { if (!S.fresh.has(e) || seen(p, t) || !lateNew(t)) return; m = { t, at: now, src: null, copy: null }; }
         // (Its `who` rows' times moved by the same delay, so whatever counts a touch within the row life (the chips, the rows'
         // kinds) counts it; a reader of real times takes the delay off again (history.js realOf).)

@@ -214,5 +214,41 @@
   "changes.js",
   "for (const [p, m] of was) if (!came.has(p) && !this.F.at.has(p)",
   "for (const [p, m] of [...was].reverse()) if (!came.has(p) && !this.F.at.has(p)"
+ ],
+ [
+  "MOD2C3B-5 (REV-MOD-2C3 2) a newer record than this view's entry dropped again (a view an answer behind loses another's late row in both views)",
+  "changes.js",
+  "if (m !== undefined && m.t !== t) { if (m.t > t && m.t <= now && now - m.at < LIFE_MOST_MS) { came.set(p, m); return; } m = undefined; }",
+  "if (m !== undefined && m.t !== t) m = undefined;"
+ ],
+ [
+  "MOD2C3B-6 (REV-MOD-2C3 2, the trial's way) a newer record kept only while this view's entry isn't fresh (a touch new to the view behind replaces it)",
+  "changes.js",
+  "{ if (m.t > t && m.t <= now && now - m.at < LIFE_MOST_MS) { came.set(p, m); return; }",
+  "{ if (m.t > t && !S.fresh.has(e) && m.t <= now && now - m.at < LIFE_MOST_MS) { came.set(p, m); return; }"
+ ],
+ [
+  "MOD2C3B-7 (REV-MOD-2C3 2) a record from the future kept as it is (the clock set back: the path's late touches skipped)",
+  "changes.js",
+  "{ if (m.t > t && m.t <= now && now - m.at",
+  "{ if (m.t > t && now - m.at"
+ ],
+ [
+  "MOD2C3B-8 (REV-MOD-2C3 2) a record kept as it is however old",
+  "changes.js",
+  "{ if (m.t > t && m.t <= now && now - m.at < LIFE_MOST_MS) { came.set(p, m); return; }",
+  "{ if (m.t > t && m.t <= now) { came.set(p, m); return; }"
+ ],
+ [
+  "MOD2C3B-9 (REV-MOD-2C3 2) a process's newer record dropped or replaced by the view behind",
+  "changes.js",
+  "  if (ahead) out.set(c.id, q);\n",
+  ""
+ ],
+ [
+  "MOD2C3B-10 (REV-MOD-2C3 2) a process's record kept as it is however old",
+  "changes.js",
+  "q.t > mine && q.t <= now && now - q.at < LIFE_MOST_MS;",
+  "q.t > mine && q.t <= now;"
  ]
 ]
