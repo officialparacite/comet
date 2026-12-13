@@ -56,13 +56,13 @@
  [
   "RL-9 the tree's index entries by their age alone",
   "tree.js",
-  "      const show = alive(t, now, LF);\n",
+  "      const show = t !== null && t > LF.floor && life - (now - t) > 0;\n",
   "      const show = t !== null && life - (now - t) > 0;\n"
  ],
  [
   "RL-10 the tree's whole way by age alone",
   "tree.js",
-  "left = t === null || folder || !alive(t, now, LF) ? 0 :",
+  "left = t === null || folder || !(t > LF.floor) ? 0 :",
   "left = t === null || folder ? 0 :"
  ],
  [
@@ -364,5 +364,23 @@
   "changes.js",
   "const m = lateMsOf(ruleAt(t, R).life);",
   "const m = lateMs;"
+ ],
+ [
+  "RL-61 (ROWLIFE-2C2, finding F) the tree's index way asks rowlife.js for the floor at every entry",
+  "tree.js",
+  "      const show = t !== null && t > LF.floor && life - (now - t) > 0;\n",
+  "      const show = t !== null && t > floorFor(o.floor, now) && life - (now - t) > 0;\n"
+ ],
+ [
+  "RL-62 (ROWLIFE-2C2, finding F) the tree's whole entries' way asks rowlife.js for the floor at every entry",
+  "tree.js",
+  "left = t === null || folder || !(t > LF.floor) ? 0 :",
+  "left = t === null || folder || !(t > floorFor(o.floor, now)) ? 0 :"
+ ],
+ [
+  "RL-63 (ROWLIFE-2C2, finding F) the whole entries' way: a touch at the floor alive",
+  "tree.js",
+  "left = t === null || folder || !(t > LF.floor) ? 0 :",
+  "left = t === null || folder || t < LF.floor ? 0 :"
  ]
 ]

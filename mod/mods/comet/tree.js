@@ -34,7 +34,7 @@ import { U, RED, textW, num } from "./look.js";
 // ((SHOW-M5) The chips' lens: the tree's entries as it sees them, and the processes a row in the tree owes to them.)
 import { lensEntry, lensTouchers, timesOf } from "./lens.js";
 // ((ROWLIFE-2C) Row life's floor: a change of Row life never brings dead rows back.)
-import { alive, floorFor, sinceOf } from "./rowlife.js";
+import { floorFor, sinceOf } from "./rowlife.js";
 // ((MD) The own files tree mode leaves out: none (round 2).)
 const NO_OWN = new Set();
 
@@ -407,7 +407,9 @@ export function treeLayout(pic, o = {}) {
       const t = Number.isFinite(e.last) ? e.last : typeof e.gone === "number" ? e.gone : null, sens = Boolean(e.sensitive) || (alerted.size > 0 && alerted.has(p));
       const counts = !(e.folder && !e.folded) && (sens || ownOut.size === 0 || !ownOut.has(p));
       if (!counts) { if (x !== undefined) { off(x, p); tally(x, -1); recs.delete(p); } return; }
-      const show = alive(t, now, LF);
+      // ((ROWLIFE-2C2, the review's finding F) rowlife.js alive() written out (LF.floor is floorFor's already): it ran for
+      // every entry of every layout, about a quarter of the whole entries' way in an interpreter.)
+      const show = t !== null && t > LF.floor && life - (now - t) > 0;
       // ((R2F-c, E9) Every entry weighs 1, an engine's folded folder too (its own listing's touch: its touched files are
       // entries of their own since E8, so weighing it by its count counted them twice, the review of E8's finding 2:
       // target read 3,103 for 1,675 files); one with no touch time is never a row and weighs nothing in a +N.)
@@ -510,7 +512,7 @@ export function treeLayout(pic, o = {}) {
       if (unlit && !whole) return;
       // ((SHOW-M5) Through the lens: its touches of the kinds on (none: the whole space's untouched row).)
       const le = LENS && !folder ? lensEntry(e0, LENS) : e0, e = le ?? e0;
-      const t = LENS && (le === null || unlit) ? null : lastOf(e), left = t === null || folder || !alive(t, now, LF) ? 0 : Math.min(life, life - (now - t));
+      const t = LENS && (le === null || unlit) ? null : lastOf(e), left = t === null || folder || !(t > LF.floor) ? 0 : Math.min(life, life - (now - t));
       const live = left > 0;
       if (bright !== null && live && !unlit) lensTouchers(e, sinceOf(now, LF), bright, e0);
       const isHeld = !live && held.size > 0 && held.has(e.path);

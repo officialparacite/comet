@@ -642,4 +642,37 @@ if (on("o")) {
   pass("o: a touch in flight at a quick run of raises (new in the picture, at or below the floor, within the lag and 2 s) is handed on late, so it shows, in the Book and in the monitor; an older one or a Book's first picture's isn't");
 }
 
+// ---- p. (ROWLIFE-2C2, the review's finding F) the tree's hot loops judge each entry inline: no rowlife.js call per entry
+// ---- (alive() made about six calls a check, a quarter of the whole entries' way in an interpreter) ---------------------
+if (on("p")) {
+  const fs = await import("node:fs"), os = await import("node:os"), path = await import("node:path"), { fileURLToPath, pathToFileURL } = await import("node:url");
+  // (The mod's modules copied with rowlife's alive and floorFor counting their calls.)
+  const from = path.dirname(fileURLToPath(modFile("tree"))), dir = fs.mkdtempSync(path.join(os.tmpdir(), "rl2c2-calls-"));
+  try {
+    fs.cpSync(from, dir, { recursive: true });
+    const rp = path.join(dir, "rowlife.mjs");
+    let src = fs.readFileSync(rp, "utf8");
+    src = src.replace("export const alive = (t, now, L) =>", "export const alive = (t, now, L) => (globalThis.__rlCalls++, 0) ||").replace("export const floorFor = (v, now) => {", "export const floorFor = (v, now) => { globalThis.__rlCalls++;");
+    assert(src.includes("__rlCalls++, 0)") && src.includes("{ globalThis.__rlCalls++;"), "(the counting copy made)");
+    fs.writeFileSync(rp, src);
+    const T2 = await import(pathToFileURL(path.join(dir, "tree.mjs")).href + "?calls");
+    // (2,000 files read at 0 s, dead at 20 s with Row life 10 s, the floor at 1 s; one read at 15 s.)
+    const N = 2000, files = [];
+    for (let i = 0; i < N; i++) files.push({ path: `src/m${i % 40}/f${i}.rs`, did: "read", last: s(0), score: 1, who: [["cat", "read", 1, s(0)]] });
+    files.push({ path: "src/live.rs", did: "read", last: s(15), score: 1, who: [["cat", "read", 1, s(15)]] });
+    const dirs = [...new Set(files.flatMap(e => { const out = []; for (let i = e.path.indexOf("/"); i > 0; i = e.path.indexOf("/", i + 1)) out.push(e.path.slice(0, i)); return out; }))].map(d => ({ path: d, folder: true }));
+    const pic = { comet: 1, kind: "picture", seq: 1, run: 7, at: s(20), space: { ...SPACE, always: false, open: true }, procs: [{ id: "cat", name: "cat", argv: ["cat"], parent: null, running: true, started: s(-1), ended: null, count: 1, at: "src/live.rs", files: [["src/live.rs", 1, s(15)]], terminal: "t1", pid: 300 }], files: [...dirs, ...files], outside: [], alerts: [], unseen: 0, missed: 0, hidden_reads: 0 };
+    for (const [way, V] of [["index", null], ["whole", { lit: null, held: new Set(["/nowhere"]), gray: false }]]) {
+      globalThis.__rlCalls = 0;
+      const L = T2.treeLayout(pic, { now: s(20), rowlife: 10, floor: s(1), visible: V });
+      assert.deepEqual(fileRows(L), ["live.rs"], `(${way}: the live row alone: ${fileRows(L).length})`);
+      assert(globalThis.__rlCalls < 20, `${way}: the tree's loop judges ${N} entries with no rowlife.js call each (${globalThis.__rlCalls} calls)`);
+      // (The rule written out as alive() reads it: a touch at the floor is dead, one a millisecond after it alive.)
+      const edge = { ...pic, files: [{ path: "src", folder: true }, { path: "src/at.rs", did: "read", last: s(1), score: 1, who: [["cat", "read", 1, s(1)]] }, { path: "src/after.rs", did: "read", last: s(1) + 1, score: 1, who: [["cat", "read", 1, s(1) + 1]] }] };
+      assert.deepEqual(fileRows(T2.treeLayout(edge, { now: s(5), rowlife: 10, floor: s(1), visible: V })), ["after.rs"], `${way}: a touch at the floor dead, one after it alive`);
+    }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); delete globalThis.__rlCalls; }
+  pass("p: the tree's index and whole entries' ways judge every entry inline, with no call into rowlife.js per entry");
+}
+
 console.log(`${passed} passed`);
