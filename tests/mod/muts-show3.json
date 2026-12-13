@@ -1,0 +1,80 @@
+[
+ [
+  "SM3-0 comment only (must survive)",
+  "list.js",
+  "// Further than any list of comet's folded rows reaches (184 rows: ~6,600 px).",
+  "// Further than any list of comet's folded rows reaches (184 rows, about 6,600 px)."
+ ],
+ [
+  "SM3-1 a far scroll never cut",
+  "list.js",
+  "  if (Math.abs(s - x) > GLIDE_MOST) { Object.assign(M,",
+  "  if (Math.abs(s - x) > Infinity) { Object.assign(M,"
+ ],
+ [
+  "SM3-2 a cut not counted (no layer drawn cut)",
+  "list.js",
+  "Object.assign(M, { to: s, c1: 0, c2: 0, at: now, still: now }); M.cut++; return M; }",
+  "Object.assign(M, { to: s, c1: 0, c2: 0, at: now, still: now }); return M; }"
+ ],
+ [
+  "SM3-3 the reach without the spring's one turn",
+  "list.js",
+  "  if (M.c2 !== 0) { const qe = 1 / LAY_W - M.c1 / M.c2;",
+  "  if (false) { const qe = 1 / LAY_W - M.c1 / M.c2;"
+ ],
+ [
+  "SM3-4 a new scroll aimed without the layer's speed",
+  "list.js",
+  "x = M.to + (M.c1 + M.c2 * q) * e; v = (M.c2 - LAY_W * (M.c1 + M.c2 * q)) * e; }",
+  "x = M.to + (M.c1 + M.c2 * q) * e; v = 0; }"
+ ],
+ [
+  "SM3-5 the reach the target alone",
+  "list.js",
+  "  if (now >= M.still) return [M.to, M.to];\n  const q = Math.max(0, now - M.at), x = M.to",
+  "  return [M.to, M.to];\n  const q = Math.max(0, now - M.at), x = M.to"
+ ],
+ [
+  "SM3-6 every row drawn last render drawn on (the ratchet back)",
+  "treedraw.js",
+  "seen = (k, a, b) => mv.shownBefore.has(k) && (!R ||",
+  "seen = (k, a, b) => mv.shownBefore.has(k) || (!R ||"
+ ],
+ [
+  "SM3-7 the grid's layer never cut",
+  "list.js",
+  "const cut = this.cutNow(\"grid\"), gap = 26",
+  "const cut = false, gap = 26"
+ ],
+ [
+  "SM3-8 the meters' layer never cut",
+  "list.js",
+  ".when(!this.cutNow(\"meters\"), el => el.spring(\"top\", SCROLL_SPRING))",
+  ".when(true, el => el.spring(\"top\", SCROLL_SPRING))"
+ ],
+ [
+  "SM3-9 every render of a layer cut",
+  "list.js",
+  "    if ((d[which] ?? 0) === M.cut) return false;\n",
+  "    if ((d[which] ?? 0) === M.cut + 1) return false;\n"
+ ],
+ [
+  "SM3-10 a gray row shown beside the live row it is",
+  "tree.js",
+  "return (f === null ? shown : odd).some(a => overlaps(a, m.a)) || (f !== null && firsts.has(f));",
+  "return (f === null ? shown : odd).some(a => overlaps(a, m.a));"
+ ],
+ [
+  "SM3-11 graysOf every pair again",
+  "tree.js",
+  "return (f === null ? shown : odd).some(a => overlaps(a, m.a)) || (f !== null && firsts.has(f));",
+  "return shown.some(a => overlaps(a, m.a)) || (f !== null && firsts.has(f));"
+ ],
+ [
+  "SM3-12 rows out of view given springs again (no row placed at once)",
+  "rowmove.js",
+  "      if (V && !this.moving(k, now)) { const g = this.given.get(k);",
+  "      if (false) { const g = this.given.get(k);"
+ ]
+]
