@@ -686,8 +686,12 @@ export function treeLayout(pic, o = {}) {
   // (R's remembered rows not shown (SHOWN: the live ones' places), gray: its own, to the fold level (all of them opened
   // by hand), and ((T2b) a chain split this layout, checklist 6) its folder row's that are below R now (the old
   // chain), named from R; the memory moves them there after the layout.)
+  // ((LAYOUT-2C) SHOWN, or a function giving it: R's live rows' places, looked at only when R has remembered rows (most folders
+  // have none: Busy folders open's thousands of rows, each folder's kids' places gathered and indexed at every layout).)
   function graysOf(R, shown, tag, manual) {
     const split = R.kind === "dir" && R.parent !== null ? splitOf(R).map(m => ({ ...m, name: labelOf(R, m.a) })) : [];
+    if (!split.length && !(memShown.get(R.key)?.length > 0)) return [];
+    if (typeof shown === "function") shown = shown();
     // ((P2, item 3) A dead fold's row is its tail's: its newest member's folder, named as a chain from R.)
     // ((SHOW-M3) Whether a remembered row overlaps a row shown below R: by its first name below R's place when it's below it
     // (SHOWN, R's live rows, are its folder's own: they overlap exactly the remembered rows inside them or at them), each
@@ -724,9 +728,11 @@ export function treeLayout(pic, o = {}) {
   // The rows under row R after its live ones: its gray ones (GRAYS; DRAWN: placed among the live ones already), then,
   // opened by hand, its listing's entries not shown (listed).
   function under2(R, shown, tag, lvl, manual, grays = graysOf(R, shown, tag, manual), drawn = false) {
+    // ((LAYOUT-2C) Not opened by hand: its gray rows alone (SHOWN not needed).)
+    if (!manual) { if (!drawn) for (const m of grays) stub(m, R, R.depth + 1, tag, lvl); return; }
+    if (typeof shown === "function") shown = shown();
     const seen = new Set(shown);
     for (const m of grays) { seen.add(m.a); if (!drawn) stub(m, R, R.depth + 1, tag, lvl); }
-    if (!manual) return;
     const ls = listed.get(R.key)?.entries;
     if (!Array.isArray(ls)) return;
     // (A listed entry stands for what's shown inside it already: the first name below R of every row shown.)
@@ -872,7 +878,9 @@ export function treeLayout(pic, o = {}) {
     // ((P2, item 4; real-wide at 16 and 26 s, 36 at 26 s: manim real_view3 flatten3) Its live rows first, folders first,
     // by name, then the rows kept from the past (gray) by name, folders and files mixed as `ls` lists them (T2b merged
     // the gray rows among the live ones, folders first: videos 21 at 29.5 s and 24 at 26 s, round 2's designed scenes).)
-    const shownA = PL2.kids.map(k => k.a).concat(PL2.groups.flatMap(g => g.ok.map(f => f.a))), grays = graysOf(r, shownA, kt, hand === true);
+    // ((LAYOUT-2C) Its live rows' places made only when its gray rows or its listing look at them (graysOf, under2).)
+    let sa = null;
+    const shownA = () => sa ??= PL2.kids.map(k => k.a).concat(PL2.groups.flatMap(g => g.ok.map(f => f.a))), grays = graysOf(r, shownA, kt, hand === true);
     const segOf = m => m.sg ?? (m.sg = (() => { const q = rest(m.a, cur.a), i = q.indexOf("/"); return lower(i < 0 ? q : q.slice(0, i)); })());
     const bySeg = (a, b) => byText(segOf(a), segOf(b)) || byText(a.a, b.a), gs = grays.slice().sort(bySeg);
     for (const k of kids) if (k.dir) emit(k, r, depth + 1, kt, kl);
@@ -1113,9 +1121,16 @@ export function treeLayout(pic, o = {}) {
   }
 
   // ---- each row's light: who touched it last, what was done, its life left (the meter), when it dies.
+  // ((LAYOUT-2C) One light object for the layout, written for each row and read by its row's writing alone (rowFill,
+  // sameButTimes, timesLater): ~2,900 objects of 17 fields a busy layout before. GRAY undefined: the row's own.)
+  const LT = { by: null, color: null, sensIn: false, did: null, gone: null, sens: false, lib: false, gray: undefined, ticks: 0, meter: 0, goal: 0, dead: false, held: false, unlit: false, last: null, live: false, ends: Infinity };
   const lightOf = r => {
     const ns = r.node ? [r.node] : r.gnodes ?? (r.kind === "more" ? [] : null);
-    if (!ns) return { by: null, color: null, did: null, gone: null, sens: false, sensIn: false, lib: false, ticks: 0, meter: 0, goal: 0, dead: false, held: false, unlit: false, last: null, live: false, ends: Infinity };
+    if (!ns) {
+      LT.by = null; LT.color = null; LT.sensIn = false; LT.did = null; LT.gone = null; LT.sens = false; LT.lib = false; LT.gray = undefined; LT.ticks = 0; LT.meter = 0; LT.goal = 0;
+      LT.dead = false; LT.held = false; LT.unlit = false; LT.last = null; LT.live = false; LT.ends = Infinity;
+      return LT;
+    }
     let live = false, newest = -Infinity, best = null, allHeld = ns.length > 0, isLit = !lit;
     for (const n of ns) {
       if (n.live) { live = true; if (n.newest > newest) newest = n.newest; }
@@ -1142,10 +1157,11 @@ export function treeLayout(pic, o = {}) {
     // ((SHOW-M, show-contract.md §4.1) A library read's file row (Library reads on: its entry carries `library`): a live row
     // drawn half bright (treedraw.js); a folder on a library path a plain folder row.)
     const lib = r.kind === "file" && !sens && be?.library === true;
-    return { by: off ? null : pr?.id ?? null, color: off ? null : sens || sensIn ? RED : pr ? procColor(pr) : null, sensIn, did: off ? null : be?.did ?? null, gone: own?.e?.gone ?? null, sens, lib,
-      gray: Boolean(r.gray) || past,
-      ticks: live ? Math.ceil(left / 1000) : 0, meter, goal: live ? Math.max(0, (left - 1000) / life) : 0, dead: false, held: !live && allHeld, unlit: !isLit, last: lastOf(be),
-      live, ends: live && !always ? now + left : Infinity };
+    LT.by = off ? null : pr?.id ?? null; LT.color = off ? null : sens || sensIn ? RED : pr ? procColor(pr) : null; LT.sensIn = sensIn; LT.did = off ? null : be?.did ?? null;
+    LT.gone = own?.e?.gone ?? null; LT.sens = sens; LT.lib = lib; LT.gray = Boolean(r.gray) || past;
+    LT.ticks = live ? Math.ceil(left / 1000) : 0; LT.meter = meter; LT.goal = live ? Math.max(0, (left - 1000) / life) : 0; LT.dead = false; LT.held = !live && allHeld; LT.unlit = !isLit; LT.last = lastOf(be);
+    LT.live = live; LT.ends = live && !always ? now + left : Infinity;
+    return LT;
   };
   // ---- the rows at their places (L2 places them on screen; these are the drawing's world places until then), every
   // row ending at the tree's right edge, a gap before each tree after the first; rows of the layout before kept by key.
@@ -1188,7 +1204,10 @@ export function treeLayout(pic, o = {}) {
   // ((SHOW-M7, job 3) Row O's fields from emitted row D, its light LT, NAME, IS_OPEN and its place (X, Y, W): the row
   // literal's fields and order before SHOW-M7, written into O (a kept row, or a new object).)
   const rowFill = (o, d, lt, name, isOpen, x, y, w) => {
-    o.id = `row:${d.key}`; o.key = d.key; o.path = d.kind === "more" ? null : d.group ? null : PL.show(d.a); o.real = d.group || d.kind === "more" ? null : d.a; o.root = d.depth === 0 ? d.key : (d.tag === "/" ? "/" : d.tag);
+    // ((LAYOUT-2C) A kept row's id and words for its place as they were: the same key, place and places.)
+    const same0 = o.key === d.key && o.id !== undefined, real = d.group || d.kind === "more" ? null : d.a;
+    if (!same0) o.id = `row:${d.key}`;
+    o.key = d.key; o.path = same0 && samePlaces && o.real === real && real !== null ? o.path : d.kind === "more" ? null : d.group ? null : PL.show(d.a); o.real = real; o.root = d.depth === 0 ? d.key : (d.tag === "/" ? "/" : d.tag);
     o.depth = d.depth; o.kind = d.kind; o.name = name; o.open = isOpen; o.canOpen = d.kind === "dir" && !d.busy; o.folded = d.folded; o.group = d.group; o.members = d.members;
     o.gray = lt.gray ?? d.gray; o.manual = d.manual; o.listed = d.listed; o.busy = d.busy; o.chain = d.chain; o.space = d.space; o.pinned = d.pinned; o.more = d.more ?? 0; o.closed = Boolean(d.closed);
     o.by = lt.by; o.color = lt.color; o.sensIn = lt.sensIn; o.did = lt.did; o.gone = lt.gone; o.sens = lt.sens; o.lib = lt.lib; o.ticks = lt.ticks; o.meter = lt.meter; o.goal = lt.goal; o.dead = lt.dead;
