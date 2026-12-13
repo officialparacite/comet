@@ -983,7 +983,11 @@ fn start_history(parked: Arc<std::sync::Mutex<crate::history::Asks>>, queued: Ar
         if let (None, Some(r)) = (done, reply) {
             let _ = r.send(crate::history::ask_failed().json().to_string());
         }
-        let _ = crate::caught::guarded(crate::caught::Where::Asks, std::panic::AssertUnwindSafe(|| drop(lock(&parked).prune())));
+        // (What goes is freed after the lock is let go: serve's thread takes it.)
+        let _ = crate::caught::guarded(crate::caught::Where::Asks, std::panic::AssertUnwindSafe(|| {
+            let out = lock(&parked).prune();
+            drop(out);
+        }));
     });
     tx
 }
