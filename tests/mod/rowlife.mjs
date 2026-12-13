@@ -49,7 +49,11 @@ const NAMES = { "README.md": "README.md", "Cargo.toml": "Cargo.toml", "src/main.
 const named = paths => paths.map(p => NAMES[p]).sort();
 
 // ---- a. the helper: the floor, alive, a touch's end, the earliest live touch --------------------------------------------
-if (on("a")) {
+// ((ROWLIFE-2C2, the review's finding G) Run at two computer clocks, a month before T0 and 400 days after it: an answer
+// that hangs on the computer's clock sets that clock itself (withClock). Section a once read the real one, so from
+// 2027-01-15 (T0 + 9 s) it failed on the real code and every planted bug read as killed.)
+const withClock = (ms, fn) => { const was = Date.now; Date.now = () => ms; try { return fn(); } finally { Date.now = was; } };
+if (on("a")) for (const clock of [s(-30 * 86400), s(400 * 86400)]) withClock(clock, () => {
   const L3 = { rowlife: 3 }, f = RL.floorAt(undefined, s(6), 3), L10 = { rowlife: 10, floor: f };
   assert.equal(f, s(3), "raised at 6 s from 3 s: the floor at 3 s");
   assert(RL.alive(s(0), s(2.9), L3) && !RL.alive(s(0), s(3), L3), "(3 s: a 0 s touch lives to 3 s)");
@@ -61,13 +65,13 @@ if (on("a")) {
   assert(!RL.alive(s(4), s(8), L3b) && !RL.alive(s(4.99), s(8), L3b) && RL.alive(s(5.01), s(8), L3b), "lowered: the touches before 5 s go at once");
   assert(RL.alive(s(7), s(9.99), L3b) && !RL.alive(s(7), s(10), L3b), "the 7 s touch lives to 10 s");
   assert.equal(RL.floorAt(f2, s(30), 3), s(27), "a later change moves it on");
-  assert(RL.alive(s(5), s(6), { rowlife: 3, floor: s(9) }), "a floor later than now and the computer's clock (a clock set back): none");
-  { const was = Date.now; Date.now = () => s(10); try { assert(!RL.alive(s(5), s(6), { rowlife: 3, floor: s(9) }), "one later than a copy's pictures' clock alone (an old first picture): kept"); } finally { Date.now = was; } }
+  withClock(s(6), () => assert(RL.alive(s(5), s(6), { rowlife: 3, floor: s(9) }), "a floor later than now and the computer's clock (a clock set back): none"));
+  withClock(s(10), () => assert(!RL.alive(s(5), s(6), { rowlife: 3, floor: s(9) }), "one later than a copy's pictures' clock alone (an old first picture): kept"));
   assert.equal(RL.floorFor("x", s(1)), -Infinity, "(no floor: none)");
   assert(RL.endOf(s(0), L10) === s(0) && RL.endOf(s(4), L10) === s(14), "a touch's end: its own time when the floor holds it dead, else its Row life on");
   assert(RL.sinceOf(s(6), L10) === s(3) && RL.sinceOf(s(20), L10) === s(10), "the earliest live touch: the floor, then now less Row life");
-  pass("a: the floor (max(floor, C - L_old)), alive (after the floor, within Row life), a touch's end and the earliest live touch, as the rule reads");
-}
+});
+if (on("a")) pass("a: the floor (max(floor, C - L_old)), alive (after the floor, within Row life), a touch's end and the earliest live touch, as the rule reads, whatever the computer's clock says");
 
 // ---- b. the tree (tree.js): the owner's case in each of its ways: its index, its index through the log, the whole
 // ---- entries' way, the lens --------------------------------------------------------------------------------------------
