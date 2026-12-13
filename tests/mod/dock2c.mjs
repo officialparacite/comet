@@ -78,7 +78,9 @@ if (on()) {
 // ---- 2. no focused pane: a new tab in the space shown; no space at all (Herdr's empty window): a new space, the monitor
 // ---- beside its terminal, the keyboard back to it ----
 if (on()) {
-  const w = await world({ spaces: [riftSpace({ tabs: TABS })], pics: [FAM], panes: PANES(), focused: null, shared: { "comet.back": "ram", "comet.mark": null } });
+  // ((DOCK-2C2, the review's finding 8) Herdr's real states only: with spaces, focused() is null never; a layout's own
+  // terminal block with the keyboard gives {space, tab, pane: null, terminal} (v0.1.21 window.rs 2159-2161, 2198-2206).)
+  const w = await world({ spaces: [riftSpace({ tabs: TABS })], pics: [FAM], panes: PANES(), focused: { ...FOCUS, pane: null, terminal: "tblock" }, shared: { "comet.back": "ram", "comet.mark": null } });
   w.h.ran.length = 0;
   await besideDock(w);
   const nt = w.h.ran[0]?.args;

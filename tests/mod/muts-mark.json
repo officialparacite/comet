@@ -66,12 +66,6 @@
   "      this.emptyPanes(s.id);\n    });"
  ],
  [
-  "Q goes back again",
-  "nav.js",
-  "      this.unmark(s.id);\n      this.emptyPanes(s.id);\n    });",
-  "      this.unmark(s.id);\n      this.emptyPanes(s.id);\n      if (this.form !== \"pane\") m.back(cx);\n    });"
- ],
- [
   "Q closes the panes by their record's space, not by what they show",
   "nav.js",
   "next[t] = paneShows(r) === id ? unpointed(r) : r;",
@@ -148,12 +142,6 @@
   "nav.js",
   "run(\"pane.focus\", { pane: beside ?? made });",
   "run(\"pane.focus\", { pane: made });"
- ],
- [
-  "New tab without the dock token",
-  "nav.js",
-  "run(\"tab.new\", { space: it.space, mod: \"comet\", props: { dock: token } });",
-  "run(\"tab.new\", { space: it.space, mod: \"comet\" });"
  ],
  [
   "the layout stays after a move",

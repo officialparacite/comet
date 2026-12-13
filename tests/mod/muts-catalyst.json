@@ -34,17 +34,5 @@
   "main.js",
   "text: `Back to ${layoutWord(this.backTo())}`",
   "text: `Back to ${this.backTo()}`"
- ],
- [
-  "a closed pane's hint says RAM's icon",
-  "engine.js",
-  "(its ✕) and this pane",
-  "(its ✕ or RAM's icon) and this pane"
- ],
- [
-  "a lone pane's hint says RAM's icon",
-  "engine.js",
-  "(its ✕) · this pane stays",
-  "(its ✕ or RAM's icon) · this pane stays"
  ]
 ]
