@@ -598,8 +598,10 @@ export class Monitor {
   // the 45 s check, and left the staged picture in the drawn fields.)
   cutMark() {
     const now = Date.now();
-    const chain = Boolean(this.staging) && ((this.chainWork > 0 && this.chainWork === this.chainRun) || (this.chainBack != null && now - this.chainBack >= LOOP_BACK_MS));
-    const loop = Boolean(this.looping) && ((this.loopWork > 0 && this.loopWork === this.loopRun + 1) || (this.loopOn != null && this.loopBack != null && now - this.loopBack >= LOOP_BACK_MS));
+    // (A work mark counts once it's LOOP_BACK_MS old: a wait no mark names (a test's, or one added later without idle or
+    // chainIdle) that ends sooner isn't taken for a cut.)
+    const chain = Boolean(this.staging) && ((this.chainWork > 0 && this.chainWork === this.chainRun && now - (this.chainWorkAt ?? now) >= LOOP_BACK_MS) || (this.chainBack != null && now - this.chainBack >= LOOP_BACK_MS));
+    const loop = Boolean(this.looping) && ((this.loopWork > 0 && this.loopWork === this.loopRun + 1 && now - (this.loopAt ?? now) >= LOOP_BACK_MS) || (this.loopOn != null && this.loopBack != null && now - this.loopBack >= LOOP_BACK_MS));
     return { chain, loop };
   }
   // ((CRASH4) In every render of the copy and its parts (render must not start tasks or notify): a stage's swap left behind
@@ -981,7 +983,7 @@ export class Monitor {
     const run = this.chainRun = (this.chainRun ?? 0) + 1;
     this.staging = true; this.stagingAt = Date.now();
     // ((CRASH4) At work (chainWork: its token) from its start and from each stage gap's end to the next gap (stageGap).)
-    this.chainWork = run; this.chainBack = null;
+    this.chainWork = run; this.chainBack = null; this.chainWorkAt = Date.now();
     try {
       while (job && !this.closed && run === this.chainRun) {
         if (job.relay) await this.relayStaged(cx); else await this.picStaged(job, cx);
@@ -1045,7 +1047,7 @@ export class Monitor {
     p.then(back, back);
     return p.then(() => this.chainOn(St));
   }
-  chainOn(St) { if (St.run === undefined || St.run === this.chainRun) { this.chainWork = St.run ?? this.chainRun; this.chainBack = null; } }
+  chainOn(St) { if (St.run === undefined || St.run === this.chainRun) { this.chainWork = St.run ?? this.chainRun; this.chainBack = null; this.chainWorkAt = Date.now(); } }
   // (A relayout came between two stages: this picture's stages begin again from the visible set, from what's drawn now.)
   stageAgain(St) {
     St.again = false; St.v = { pic: St.pic }; St.f = {}; St.vis = null; St.hues = null; St.bar = null; St.half = null; St.restarts = (St.restarts ?? 0) + 1;

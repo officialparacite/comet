@@ -8,12 +8,12 @@
  ["CR4-6 a cut-off's undoing doesn't start the loop again", "main.js", "      this.book.clear(\"a job Herdr cut off\"); this.changesWhole = true;\n      this.loopAgain(cx);", "      this.book.clear(\"a job Herdr cut off\"); this.changesWhole = true;"],
  ["CR4-7 the loop started again goes on from the half-applied Book (no whole picture)", "main.js", "      this.book.clear(\"a job Herdr cut off\"); this.changesWhole = true;\n", ""],
  ["CR4-8 the loop's work mark never set", "main.js", "if (!old) { this.loopWork = run + 1; this.loopOn = null; this.loopBack = null; } return old; };", "if (!old) { this.loopOn = null; this.loopBack = null; } return old; };"],
- ["CR4-9 the chain's work mark not set again after a gap", "main.js", "  chainOn(St) { if (St.run === undefined || St.run === this.chainRun) { this.chainWork = St.run ?? this.chainRun; this.chainBack = null; } }", "  chainOn(St) { if (St.run === undefined || St.run === this.chainRun) this.chainBack = null; }"],
+ ["CR4-9 the chain's work mark not set again after a gap", "main.js", "  chainOn(St) { if (St.run === undefined || St.run === this.chainRun) { this.chainWork = St.run ?? this.chainRun; this.chainBack = null; this.chainWorkAt = Date.now(); } }", "  chainOn(St) { if (St.run === undefined || St.run === this.chainRun) { this.chainBack = null; } }"],
  ["CR4-10 a wait's end never noted (loopBack)", "main.js", "    const back = tok => () => { if (this.loopRun === run && this.loopOn !== null && this.loopTok === tok) this.loopBack = Date.now(); };", "    const back = tok => () => {};"],
  ["CR4-11 an old exec's end taken for the wait the loop is in now (no token)", "main.js", "this.loopOn !== null && this.loopTok === tok) this.loopBack = Date.now(); };", "this.loopOn !== null) this.loopBack = Date.now(); };"],
- ["CR4-12 the loop's mark read for any run", "main.js", "(this.loopWork > 0 && this.loopWork === this.loopRun + 1)", "(this.loopWork > 0)"],
+ ["CR4-12 the loop's mark read for any run", "main.js", "(this.loopWork > 0 && this.loopWork === this.loopRun + 1 && now - (this.loopAt ?? now) >= LOOP_BACK_MS)", "(this.loopWork > 0 && now - (this.loopAt ?? now) >= LOOP_BACK_MS)"],
  ["CR4-14 loopCheck every 5 s again (a cut seen late)", "main.js", "export const LOOP_CHECK_MS = 1000,", "export const LOOP_CHECK_MS = 5000,"],
- ["CR4-15 the chips' live counts kept after a cut", "main.js", "    this.layCopy = false; this.layHalf = null;\n    this.liveCounts = null;", "    this.layCopy = false; this.layHalf = null;"],
+ ["CR4-15 the chips' live counts kept after a cut (survives: see crash4-report.md section 8)", "main.js", "    this.layCopy = false; this.layHalf = null;\n    this.liveCounts = null;", "    this.layCopy = false; this.layHalf = null;"],
  ["CR4-16 (review issue 2) a layout's gen from the layout before again", "tree.js", "new Map(), gen = ++GEN_N;", "new Map(), gen = (samePlaces ? B.gen ?? 0 : 0) + 1;"],
  ["CR4-17 (review issue 3) the whole path takes a map a quick index owns", "tree.js", "!quick && samePlaces && !B.ix && B.nodes.size < NODES_MAX", "!quick && samePlaces && B.nodes.size < NODES_MAX"],
  ["CR4-18 (review issue 5) a dead folder keeps its cached plan", "tree.js", "      c.end = c.plan = c.chain = c.liveIn = c.busyD = undefined;\n", ""],
@@ -22,5 +22,6 @@
  ["CR4-22 (step 3) no entry shared: each view a copy", "changes.js", "    if (t !== undefined && t.v === x.v) return t;\n    M.set(x.path, x);\n    return x;", "    M.set(x.path, x);\n    return x;"],
  ["CR4-23 (step 3) a closed view keeps its series table", "main.js", "    // ((CRASH4) Its series table left: gone with the space's last view.)\n    this.book?.leave();", "    // ((CRASH4) Its series table left: gone with the space's last view.)"],
  ["CR4-24 (step 3) an entry shared by its path alone (v not looked at)", "changes.js", "    if (t !== undefined && t.v === x.v) return t;", "    if (t !== undefined) return t;"],
- ["CR4-25 (step 3) what's gone stays in the series table", "changes.js", "  unshare(p, h) { if (this.T !== null && this.T.get(p) === h) this.T.delete(p); }", "  unshare(p, h) {}"]
+ ["CR4-25 (step 3) what's gone stays in the series table", "changes.js", "  unshare(p, h) { if (this.T !== null && this.T.get(p) === h) this.T.delete(p); }", "  unshare(p, h) {}"],
+ ["CR4-26 a work mark taken for a cut at once (no age: an unmarked wait read as one; COMET_SUITE=s3.mjs)", "main.js", " && this.chainWork === this.chainRun && now - (this.chainWorkAt ?? now) >= LOOP_BACK_MS)", " && this.chainWork === this.chainRun)"]
 ]

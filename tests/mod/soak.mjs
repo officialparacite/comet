@@ -1034,6 +1034,8 @@ if (on(16)) {
   // relayout later.)
   const LATE = 1200, PART = process.env.SOAK16_PART ?? null, part = x => PART === null || PART === x;
   // (Each kind's first failure, by kind: half, rowOf, files, late.)
+  // (Until FILES_LATE (a commit's cut: part d), the files Inspector may still list the picture before's rows.)
+  let FILES_LATE = -Infinity;
   const holds = (m, at, seen = {}, late = LATE) => {
     const L = m.L?.mode === "tree" ? m.L : null;
     if (!L || !m.pic) return seen;
@@ -1041,7 +1043,7 @@ if (on(16)) {
     if (L.rowOf.size !== members(L)) seen.rowOf ??= `${at}: rowOf holds ${L.rowOf.size} paths, the rows' members ${members(L)} (paths that left kept as live)`;
     // (The render that first sees a cut draws the rows it has; its undoing comes a turn on (cutDue meanwhile).)
     const n = m.F?.rows?.length;
-    if (m.F && n !== members(L) && !m.cutDue) seen.files ??= `${at}: the files Inspector lists ${n} files, the tree's rows hold ${members(L)} live ones`;
+    if (m.F && n !== members(L) && !m.cutDue && Date.now() >= FILES_LATE) seen.files ??= `${at}: the files Inspector lists ${n} files, the tree's rows hold ${members(L)} live ones`;
     // (Every file here is read: the chips' read count is the live files.)
     const c = m.countsFor?.L === L ? m.countsFor.n : null;
     if (c && c.read !== members(L) && !m.cutDue) seen.chips ??= `${at}: the read chip counts ${c.read}, the tree's rows hold ${members(L)} live files`;
@@ -1190,9 +1192,12 @@ if (on(16)) {
     w.core.push(picN(8001, T + 1000, [...NAMES.map(n => [n, T]), "src/d1.rs"]));
     for (let i = 0; i < 60 && cutAt === null; i++) { await S.settle(); await S.advance(5); }
     assert(cutAt !== null && !m.swap, `(the commit of 8001 cut off in the flow's take, no swap left: ${cutAt !== null})`);
+    FILES_LATE = Date.now() + (mod.main.LOOP_BACK_MS ?? 1000) + (mod.main.LOOP_CHECK_MS ?? 1000) + 100;
     await drawNow(w);
     w.core.push(picN(8002, T + 1500, [...NAMES.map(n => [n, T]), ["src/d1.rs", T + 1000], "src/d2.rs"]));
     let drawn = null;
+    // (A commit's cut shows only by the chain's own mark, which counts once LOOP_BACK_MS old: until the next check after
+    // that, the files Inspector may still list the picture before's rows.)
     for (let t = 0; t <= 6000; t += 100) {
       await w.frame(100);
       holds(m, `${t} ms after the cut`, bad);
@@ -1326,11 +1331,13 @@ if (on(16)) {
     const m = w.monitor(), BACK = mod.main.LOOP_BACK_MS ?? 1000;
     assert(typeof m.cutMark === "function", "(a copy can say whether a job of its was cut off: cutMark; c385477 has none)");
     const now = Date.now();
-    const at = o => { Object.assign(m, { looping: true, loopWork: 0, loopOn: "ask", loopBack: null, loopTok: 7, staging: false, chainWork: 0, chainBack: null }, o); return m.cutMark().loop; };
+    // (A work mark counts once LOOP_BACK_MS old: the beat (loopAt) that long ago.)
+    const at = o => { Object.assign(m, { looping: true, loopWork: 0, loopOn: "ask", loopBack: null, loopTok: 7, staging: false, chainWork: 0, chainBack: null, loopAt: now - BACK - 1 }, o); return m.cutMark().loop; };
     assert(at({ loopBack: now - BACK - 1 }) === true, "a wait that ended a second ago with no beat since: cut");
     assert(at({ loopBack: now - 100 }) === false, "one that ended a moment ago: not yet");
     assert(at({ loopBack: null }) === false && at({ loopOn: null, loopBack: now - 5000 }) === false, "no end noted, or the loop going on (its beat cleared the wait): no cut");
     assert(at({ loopWork: m.loopRun + 1 }) === true && at({ loopWork: m.loopRun + 2 }) === false && at({ loopWork: 0, loopOn: null }) === false, "a loop at work seen from outside: cut (its own run's mark only, the first run's too)");
+    assert(at({ loopWork: m.loopRun + 1, loopAt: now - 100 }) === false, "a work mark a moment old isn't a cut yet (an unmarked wait that ends soon)");
     // (The stale reaction: the loop's real idle and back, through a wake.)
     Object.assign(m, { loopWork: 0, loopOn: null, loopBack: null });
     await w.frame(100);
