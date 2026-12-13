@@ -684,4 +684,227 @@ if (on("p")) {
   pass("p: the tree's index and whole entries' ways judge every entry inline, with no call into rowlife.js per entry");
 }
 
+// ---- q. (MOD-2C3, the late rule: changes.js above lateStore) in the Book: REV-ROWLIFE2's finding 1 (a touch in flight
+// ---- across a lowering and a raise shows: three cases; one dead before any click stays dead), its finding 4 (a path drawn
+// ---- on time that leaves and comes back stays dead; a late row that does keeps its arrival; the records and seen bounded),
+// ---- its finding 5 (floorOn's lag term, lateProc with the floor's way), MERGE-2M2a §5 (a cut's drop and a new Book of a
+// ---- known space take the floor's way, a store that knows nothing doesn't), a place handed before isn't late again, and
+// ---- two views of a space sharing its store, one an answer behind
+if (on("q")) {
+  const CH = await import(modFile("changes"));
+  const was = Date.now, T = 1_800_000_000_000;
+  let clk = T;
+  Date.now = () => clk;
+  try {
+    const ent = (path, last, v = 1) => ({ path, v, did: "read", last, score: 1, who: [["cat", "read", 1, last]] });
+    const wpic = (seq, behind, files, procs = []) => ({ kind: "picture", seq, run: 1, at: clk, behind_ms: behind, files, outside: [], procs, alerts: [] });
+    const fileOf = (pic, p) => pic?.files.find(x => x.path === p);
+    // (Row life's clicks as the writers write them: [at, to s] from START s; the Book's rule as main.js hands it.)
+    const rules = (start, clicks) => { let steps, floor, life = start; for (const [at, to] of clicks) { steps = RL.stepsAt(steps, at, floor, life); floor = RL.floorAt(floor, at, life); life = to; } return { steps, floor, life }; };
+    const book = (st, R, life) => new CH.Book(st, () => life() * 1000, null, () => ({ rowlife: life(), floor: RL.floorFor(R().floor, Date.now()), steps: RL.stepsOf(R().steps, Date.now()) }));
+    const shows = (pic, p, life, floor) => fileRows(TR.treeLayout(pic, { now: clk, rowlife: life, floor: RL.floorFor(floor, clk) })).includes(p.split("/").at(-1));
+    // (1) Finding 1's three cases: the touch at t, the clicks, the lag, its arrival; each handed on late and shown.
+    const inFlight = [
+      ["3 s down to 1.5 s and up to 3.5 s, 1.4 s behind, arriving 2.0 s late", 3, [[100, 2.5], [200, 2], [300, 1.5], [1600, 2], [1700, 2.5], [1800, 3], [1900, 3.5]], 1400, 2000],
+      ["3 s to 2.5 s just after the touch, back to 3 s 2.5 s later, arriving 2.7 s late", 3, [[100, 2.5], [2600, 3]], 1400, 2700],
+      ["4 s down to 1.5 s and back up to 4 s, 1.9 s behind, arriving 3.0 s late", 4, [[100, 3.5], [200, 3], [300, 2.5], [400, 2], [500, 1.5], [2000, 2], [2100, 2.5], [2200, 3], [2300, 3.5], [2400, 4]], 1900, 3000],
+    ];
+    for (const [what, start, clicks, lag, late] of inFlight) {
+      const t = T + 10_000, X = rules(start, clicks.map(([d, to]) => [t + d, to]));
+      const B = book(null, () => X, () => X.life);
+      clk = t - 1000; B.whole(wpic(1, 0, [ent("src/a.rs", T)]), "[]");
+      clk = t + late;
+      const pic = B.whole(wpic(2, lag, [ent("src/a.rs", T), ent("src/b.rs", t, 2)]), "[]"), b = fileOf(pic, "src/b.rs");
+      assert(b?.real === t && b.last === clk && shows(pic, "src/b.rs", X.life, X.floor), `${what}: handed on late, timed by its arrival, and shown (23aa3bd: skipped: real ${b?.real === t}, shown ${shows(pic, "src/b.rs", X.life, X.floor)})`);
+    }
+    {
+      // (One already dead under its own Row life before any click, not late by its threshold: it stays dead.)
+      const t = T + 10_000, X = rules(3, [[t + 3500, 3.5]]), B = book(null, () => X, () => X.life);
+      clk = t - 1000; B.whole(wpic(1, 0, [ent("src/a.rs", T)]), "[]");
+      clk = t + 4000;
+      const pic = B.whole(wpic(2, 1000, [ent("src/a.rs", T), ent("src/b.rs", t, 2)]), "[]");
+      assert(fileOf(pic, "src/b.rs")?.real === undefined && !shows(pic, "src/b.rs", X.life, X.floor), "a touch dead under its own Row life when it came, 1 s behind: no late copy, not shown");
+    }
+    // (2) floorOn's lag term (finding 5): Row life 0.5 s, raised to 10 s at once 0.55 s after the touch (the floor 0.05 s
+    // after it), the touch arriving 2.1 s after the floor with comet-core 1.9 s behind (under today's 2 s threshold).
+    {
+      const t = T + 10_000, X = rules(0.5, Array.from({ length: 19 }, (_, i) => [t + 550, 1 + i * 0.5])), B = book(null, () => X, () => X.life);
+      assert(X.floor === t + 50 && X.life === 10, `(the floor ${X.floor - t} ms after the touch, Row life ${X.life} s)`);
+      clk = t - 1000; B.whole(wpic(1, 0, [ent("src/a.rs", T)]), "[]");
+      clk = X.floor + 2100;
+      const pic = B.whole(wpic(2, 1900, [ent("src/a.rs", T), ent("src/b.rs", t, 2)]), "[]");
+      assert(fileOf(pic, "src/b.rs")?.real === t && shows(pic, "src/b.rs", X.life, X.floor), "a touch arriving more than LATE_MS after the floor, within the lag and LATE_MS: handed on late and shown");
+      // (lateProc with the floor's way, today's threshold not reached and no late copy: x1 read c.rs at t (in flight, at the
+      // floor) and wrote it just now (on time), so c.rs's entry is no copy; the read's place is timed by its arrival.)
+      const B2 = book(null, () => X, () => X.life), x1 = places => ({ id: "x1", v: 1, started: T, running: true, places, trail: [] });
+      clk = t - 1000; B2.whole(wpic(1, 0, [ent("src/a.rs", T)], [x1([])]), "[]");
+      clk = X.floor + 2100;
+      const p2 = B2.whole(wpic(2, 1900, [ent("src/a.rs", T), ent("src/c.rs", clk - 100, 2)], [{ ...x1([["src/c.rs", "read", t], ["src/c.rs", "write", clk - 100]]), v: 2 }]), "[]");
+      const pl = p2.procs.find(p => p.id === "x1")?.places ?? [], at = did => pl.find(x => x[1] === did)?.[2];
+      assert(fileOf(p2, "src/c.rs")?.real === undefined && at("read") === clk && at("write") === clk - 100, `a place by the floor's way alone is timed by its arrival (its cable and ripple light), the on-time one keeps its time (${JSON.stringify(pl.map(x => [x[1], x[2] - t]))})`);
+    }
+    // (3) Finding 4: Row life 0.5 s; x.rs drawn on time at t + 0.1 s, dead at t + 0.5 s, gone from the picture at t + 0.7 s;
+    // raised to 1 s at t + 1.0 s (the floor at t + 0.5 s); back at t + 1.4 s with the same touch, 0.3 s behind: still dead.
+    {
+      const t = T + 10_000;
+      let X = { life: 0.5 };
+      const B = book(null, () => X, () => X.life);
+      clk = t - 1000; B.whole(wpic(1, 0, [ent("src/a.rs", T)]), "[]");
+      clk = t + 100; let pic = B.whole(wpic(2, 0, [ent("src/a.rs", T), ent("src/x.rs", t, 2)]), "[]");
+      assert(shows(pic, "src/x.rs", 0.5), "(x.rs drawn on time)");
+      clk = t + 700; B.whole(wpic(3, 0, [ent("src/a.rs", T)]), "[]");
+      X = rules(0.5, [[t + 1000, 1]]);
+      clk = t + 1400; pic = B.whole(wpic(4, 300, [ent("src/a.rs", T), ent("src/x.rs", t, 2)]), "[]");
+      assert(fileOf(pic, "src/x.rs")?.real === undefined && !shows(pic, "src/x.rs", X.life, X.floor), `a row drawn on time that died, left the picture and came back after a raise stays dead (23aa3bd: a late copy, drawn again for 1 s: real ${fileOf(pic, "src/x.rs")?.real === t})`);
+    }
+    {
+      // (A late row that leaves and comes back keeps its arrival: Row life 3 s, 4 s behind; y.rs 3.5 s old as it comes at
+      // T + 1 s, gone at T + 1.5 s, back at T + 2 s: its copy still timed T + 1 s (23aa3bd: T + 2 s, a second longer).)
+      const X = { life: 3 }, B = book(null, () => X, () => X.life), Y = () => ent("src/y.rs", T - 2500, 2);
+      clk = T; B.whole(wpic(1, 0, [ent("src/a.rs", T - 60_000)]), "[]");
+      clk = T + 1000; const arrived = fileOf(B.whole(wpic(2, 4000, [ent("src/a.rs", T - 60_000), Y()]), "[]"), "src/y.rs")?.last;
+      assert.equal(arrived, T + 1000, "(y.rs late, timed by its arrival)");
+      clk = T + 1500; B.whole(wpic(3, 4000, [ent("src/a.rs", T - 60_000)]), "[]");
+      assert(B.late.came.has("src/y.rs") && !B.late.seen.has("src/a.rs"), `(gone from the picture: its record kept; a.rs, a minute old, not kept as seen: ${[...B.late.seen.keys()]})`);
+      clk = T + 2000; const back = fileOf(B.whole(wpic(4, 4000, [ent("src/a.rs", T - 60_000), Y()]), "[]"), "src/y.rs");
+      assert(back?.real === T - 2500 && back.last === arrived, `a late row that left and came back keeps its arrival (last ${back && back.last - T}, want ${arrived - T}; 23aa3bd: its return's)`);
+      clk = T + 2500; B.whole(wpic(5, 0, [ent("src/a.rs", T - 60_000)]), "[]");
+      clk = arrived + CH.LIFE_MOST_MS + 500; B.whole(wpic(6, 0, [ent("src/a.rs", T - 60_000), ent("src/z.rs", clk - 50, 3)]), "[]");
+      clk += 500; B.whole(wpic(7, 0, [ent("src/a.rs", T - 60_000), ent("src/z.rs", clk - 550, 3)]), "[]");
+      assert(!B.late.came.has("src/y.rs") && !B.late.seen.has("src/y.rs") && B.late.seen.has("src/z.rs"), `and its record goes LIFE_MOST_MS after its arrival, its touch from seen once out of every window (came ${[...B.late.came.keys()]}, seen ${[...B.late.seen.keys()]})`);
+    }
+    {
+      // (A quiet spell, then comet-core stuck: no later window starts before the newest touch handed less LATE_MS, so seen
+      // keeps the touches near it however long the space is quiet. Comet opened at T + 30 s on a picture whose newest touch,
+      // x.rs, is from T (lag 0), the 20 s wait running out at T + 50 s (the same picture), then comet-core stuck since x.rs:
+      // the space switched back to at T + 55 s, 55 s behind, x.rs stays as it was.)
+      const X = { life: 3 }, st = CH.lateStore(), P = (behind, seq = 1) => wpic(seq, behind, [ent("src/old.rs", T - 600_000), ent("src/x.rs", T)]);
+      const A = book(st, () => X, () => X.life);
+      clk = T + 30_000; A.whole(P(0), "[]");
+      clk = T + 50_000; A.whole(P(0), "[]");
+      clk = T + 55_000;
+      const x = fileOf(book(st, () => X, () => X.life).whole(P(55_000), "[]"), "src/x.rs");
+      assert(x?.real === undefined && x?.last === T, `after a quiet spell, comet-core stuck: a row handed long ago at the newest touch stays as it was in a new Book (real ${x?.real === T})`);
+      // (The computer's clock set back an hour after T + 60 s, x.rs and y.rs touched again and w.rs touched after it: they're
+      // kept in seen as handed.)
+      clk = T + 60_000; A.whole(wpic(2, 0, [ent("src/old.rs", T - 600_000), ent("src/x.rs", T), ent("src/y.rs", T + 59_900, 2)]), "[]");
+      clk = T - 3_540_000;
+      const after = () => [ent("src/old.rs", T - 600_000), ent("src/x.rs", T - 3_540_100, 3), ent("src/y.rs", T - 3_540_100, 3), ent("src/w.rs", T - 3_540_100, 3)];
+      A.whole(wpic(3, 0, after()), "[]");
+      clk += 200; A.whole(wpic(4, 0, after()), "[]");
+      clk += 5000;
+      const wr = fileOf(book(st, () => X, () => X.life).whole(wpic(4, 5000, after()), "[]"), "src/w.rs");
+      assert(st.seen.get("src/w.rs") === T - 3_540_100 && wr?.real === undefined, `the computer's clock set back: touches handed after it are still kept as handed (seen ${st.seen.get("src/w.rs") === T - 3_540_100}, a late copy in a new Book: ${wr?.real !== undefined})`);
+    }
+    // (4) MERGE-2M2a §5: Row life 0.5 s raised to 3.5 s at once at C (the floor at C - 0.5 s), comet-core 1.5 s behind; b.rs
+    // read at C - 0.6 s arrives 0.9 s after the clicks.
+    {
+      const C = T + 10_000, t = C - 600, X = rules(0.5, Array.from({ length: 6 }, (_, i) => [C, 1 + i * 0.5]));
+      const p1 = () => wpic(1, 1500, [ent("src/a.rs", T)]), p2 = () => wpic(2, 1500, [ent("src/a.rs", T), ent("src/b.rs", t, 2)]);
+      // (A cut let the Book go while the floor is that recent: the next whole picture is its drop's first one.)
+      const B = book(null, () => X, () => X.life);
+      clk = C - 3000; B.whole(p1(), "[]");
+      B.busy = true;
+      clk = C + 900;
+      const pc = B.whole(p2(), "[]");
+      assert(B.why === null && fileOf(pc, "src/b.rs")?.real === t && shows(pc, "src/b.rs", X.life, X.floor), `after a cut's drop, a touch new to the view at or below the floor and in flight is handed on late, as a place hands it (real ${fileOf(pc, "src/b.rs")?.real === t})`);
+      // (A new Book of a space its store knows (the space switched back to, a reopened comet): the same.)
+      const st = CH.lateStore(), B4 = book(st, () => X, () => X.life);
+      clk = C - 3000; B4.whole(p1(), "[]");
+      const B5 = book(st, () => X, () => X.life);
+      clk = C + 900;
+      const pn = B5.whole(p2(), "[]");
+      assert(fileOf(pn, "src/b.rs")?.real === t && shows(pn, "src/b.rs", X.life, X.floor), "a new Book of a space its store knows: the same touch handed on late");
+      // (A store that knows nothing of the space (a new build, or a space never shown in it): not the floor's way.)
+      const pf = book(null, () => X, () => X.life).whole(p2(), "[]");
+      assert.equal(fileOf(pf, "src/b.rs")?.real, undefined, "a store that knows nothing of the space: not handed on by the floor's way (rows a view of another build saw die may be among them)");
+    }
+    // (5) A place handed before isn't late again: x1 read p.rs at T, handed on time; the space switched back to while
+    // comet-core is 5 s behind (a new Book over the space's store): p.rs and x1's place keep their times.
+    {
+      const X = { life: 3 }, st = CH.lateStore(), x1 = { id: "x1", v: 1, started: T - 1000, running: true, places: [["src/p.rs", "read", T]], trail: [["src/p.rs", T]] };
+      const P = behind => wpic(1, behind, [ent("src/p.rs", T)], [x1]);
+      clk = T + 100; book(st, () => X, () => X.life).whole(P(0), "[]");
+      clk = T + 4500;
+      const pic = book(st, () => X, () => X.life).whole(P(5000), "[]"), x = pic.procs.find(p => p.id === "x1");
+      assert(fileOf(pic, "src/p.rs")?.real === undefined && x?.places?.[0]?.[2] === T && x?.trail?.[0]?.[1] === T, `a space switched back to while comet-core is behind: a touch and a place handed before keep their times (23aa3bd: late copies timed now: real ${fileOf(pic, "src/p.rs")?.real === T}, place ${x?.places?.[0]?.[2] - T})`);
+    }
+    // (6) Two views of a space sharing its store, one an answer behind: A takes z.rs late (and x1's read of lib/x/one.rs, a
+    // file with no entry of its own), B hands the picture before (neither in it), then A's next keeps both arrivals.
+    {
+      const X = { life: 3 }, st = CH.lateStore(), A = book(st, () => X, () => X.life), Bv = book(st, () => X, () => X.life);
+      const x1 = (v, places) => ({ id: "x1", v, started: T - 9000, running: true, places, trail: [["lib/x/one.rs", T - 2500]] });
+      const p1 = () => wpic(1, 0, [ent("src/a.rs", T - 60_000)]);
+      clk = T; A.whole(p1(), "[]"); Bv.whole(p1(), "[]");
+      clk = T + 1000;
+      const a2 = A.whole(wpic(2, 4000, [ent("src/a.rs", T - 60_000), ent("src/z.rs", T - 2500, 2)], [x1(2, [["lib/x/one.rs", "read", T - 2500]])]), "[]");
+      assert(fileOf(a2, "src/z.rs")?.last === T + 1000 && a2.procs[0].places[0][2] === T + 1000, "(A: z.rs and x1's read late, timed T + 1 s)");
+      clk = T + 1200; Bv.whole(p1(), "[]");
+      clk = T + 1500;
+      const a3 = A.whole(wpic(3, 4000, [ent("src/a.rs", T - 60_000), ent("src/z.rs", T - 2500, 2)], [x1(3, [])]), "[]");
+      assert(fileOf(a3, "src/z.rs")?.last === T + 1000 && a3.procs[0].trail[0][1] === T + 1000, `a view an answer behind keeps another's late records: A's z.rs and x1's step still timed by their arrival (z.rs ${fileOf(a3, "src/z.rs")?.last - T}, step ${a3.procs[0].trail[0][1] - T})`);
+      clk = T + 1000 + CH.LIFE_MOST_MS + 500; Bv.whole(p1(), "[]");
+      assert(!st.came.has("src/z.rs") && !st.procs.has("x1"), `and lets them go LIFE_MOST_MS after their arrival (came ${[...st.came.keys()]}, procs ${[...st.procs.keys()]})`);
+    }
+  } finally { Date.now = was; }
+  pass("q: the late rule in the Book: a touch in flight across a lowering and a raise shows (finding 1, three cases), one dead before any click doesn't; floorOn's lag term and lateProc's floor's way; a row drawn on time that leaves and comes back stays dead, a late one keeps its arrival, records and seen bounded (finding 4); a cut's drop and a new Book of a known space take the floor's way, a store that knows nothing doesn't (MERGE-2M2a §5); a place handed before isn't late again; two views sharing a store");
+}
+
+// ---- r. (MOD-2C3, REV-MOD-2C2 finding 5) the owner's case with comet-core 5 s behind, through the monitor: ls's rows drawn
+// ---- on time at 0 s, comet-core stuck from then on (its answers for the lag alone), the rows gone at 3 s; the space
+// ---- switched away and back at 4.5 s, Row life raised to 10 s at 6 s, comet reopened at 6.5 s and comet's own layout
+// ---- shown again (a new copy) at 7.5 s: none comes back; a touch made at 5 s that comes at 10 s still shows (late)
+if (on("r")) {
+  const SP2 = { ...SP, id: "sp2", index: 2, name: "sp2", folder: `${HOME}/w/sp2`, active: false, tabs: [{ id: "tab-sp2", index: 1, name: "1", active: false }] };
+  main.forgetHistories?.();
+  const w = await world({ spaces: [SP, SP2], pics: [], history: 300, size: [1800, 1100], start: false, shared: { "comet.safety": false, "comet.rowlife": 3 } });
+  w.core.home = HOME; w.core.tmp = TMP;
+  w.open(); await w.frame(5); await w.resize(1800, 1100);
+  const a0 = w.h.clock + 100, at = x => a0 + x * 1000, touches = list => list.map(([p, t, id, did]) => [p, a0 + (t - T0), id, did]);
+  // (Until X s after a0, a frame every 100 ms; comet-core stuck since 0.2 s: its lag the time since then.)
+  let stuck = false;
+  const until = async x => { while (w.h.clock < at(x)) { await w.frame(Math.min(100, at(x) - w.h.clock)); if (stuck) w.core.behind = Math.max(0, w.h.clock - at(0.2)); } };
+  const drawn = () => { const m = w.monitor(), out = []; for (const r of m.L?.rows ?? []) if (r.kind === "file" && !r.gray) { const p = ALL.find(q => NAMES[q] === r.name); if (p) out.push(p); } return out.sort(); };
+  await until(0); w.core.push(picOf(1, at(0), touches(LS0)));
+  await until(0.5);
+  assert.deepEqual(drawn(), sorted(["Cargo.toml", "README.md", "src/main.rs"]), `(ls's rows drawn on time: ${drawn()})`);
+  stuck = true;
+  await until(3.3);
+  assert.deepEqual(drawn(), [], "(gone at 3 s)");
+  await until(4.5);
+  assert(w.monitor().book?.F && w.core.behind > 4000, `(comet-core ${w.core.behind} ms behind)`);
+  S.setShared("comet.mark", { space: "sp2", at: Date.now() }); await w.frame(); await w.frame(50);
+  S.setShared("comet.mark", { space: "sp", at: Date.now() }); await w.frame(); await w.frame(50);
+  await until(5.2);
+  assert.equal(w.monitor().space?.id, "sp", "(switched away and back)");
+  assert.deepEqual(drawn(), [], `the space switched away and back while comet-core is ${(w.core.behind / 1000).toFixed(1)} s behind: no dead row comes back (${drawn()}; 23aa3bd: ls's rows lit again as late copies timed now)`);
+  await until(6);
+  for (let i = 0; i < 14; i++) await w.click("rowlife-more");
+  await w.frame(16);
+  assert.equal(text(w.byId("rowlife-value")), "10 s", "(raised to 10 s)");
+  assert.deepEqual(drawn(), [], "raised to 10 s while behind: none comes back");
+  await until(6.5);
+  await S.closeCopy(w.root); w.open(); await w.frame(5); await w.resize(1800, 1100);
+  await until(7.2);
+  assert(w.monitor().pic && w.monitor().L, "(comet reopened: its first picture drawn)");
+  assert.deepEqual(drawn(), [], `comet reopened while comet-core is ${(w.core.behind / 1000).toFixed(1)} s behind: none comes back (${drawn()}; 23aa3bd: a new copy's empty stores, every row lit again)`);
+  await until(7.5);
+  await S.closeCopy(w.root); w.open(); await w.frame(5); await w.resize(1800, 1100);
+  await until(8.2);
+  assert.deepEqual(drawn(), [], `comet's layout shown again (a new copy): none comes back (${drawn()})`);
+  // (comet-core catches up at 10 s: the picture it then sends has a touch made at 5 s.)
+  await until(10);
+  stuck = false; w.core.behind = 5000;
+  w.core.push(picOf(2, at(10), touches([...LS0, AT4.map((x, i) => i === 1 ? s(5) : x)])));
+  await until(10.5);
+  assert.deepEqual(drawn(), ["src/four.rs"], `a touch made at 5 s that comes at 10 s shows, late (nothing late skipped): ${drawn()}`);
+  w.core.behind = 0;
+  await until(19.8);
+  assert.deepEqual(drawn(), ["src/four.rs"], "it lives Row life (10 s) from its arrival");
+  await until(20.6);
+  assert.deepEqual(drawn(), [], "and goes then");
+  noErrors(w);
+  pass("r: the owner's case with comet-core 5 s behind: ls's rows drawn on time die at 3 s; switched away and back, raised to 10 s, comet reopened, its layout shown again: none comes back; a touch made at 5 s arriving at 10 s shows late for its Row life");
+}
+
 console.log(`${passed} passed`);

@@ -111,6 +111,8 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
   // ((CRASH2) The background polls are the window's, shared by its views (polls.js): a world starts with none, as a new
   // Herdr does, so no copy of a world before (one a check opened and left) shares an ask with this one's.)
   mod.main.forgetPolls?.();
+  // ((MOD-2C3) And the spaces' late stores (main.js LATES, the window's): a world starts with none, as a new Herdr does.)
+  mod.main.forgetLates?.();
   const h = S.newHost({ methods: METHODS, commands: COMMANDS, spaces, layoutNames: layouts, zoom, win });
   Date.now = () => globalThis.__cometHost.clock;
   if (panes) h.panes = JSON.parse(JSON.stringify(panes));

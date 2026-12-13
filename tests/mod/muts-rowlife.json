@@ -354,16 +354,16 @@
   "id ?? null); }"
  ],
  [
-  "RL-59 (ROWLIFE-2C2, finding D) a touch from before the floor late whatever comet-core's lag (one that would never have shown shows: section h's c.rs)",
+  "RL-59 (ROWLIFE-2C2, finding D) a touch from before the floor late whatever comet-core's lag (one that would never have shown shows: section h's c.rs) (re-aimed MOD-2C3: the alive-on-arrival half beside it)",
   "changes.js",
-  "const lateThen = t => { const m = lateMsOf(ruleAt(t, R).life); return lag >= m && now - t >= m; };",
+  "const lateThen = t => { const r = ruleAt(t, R), m = lateMsOf(r.life); return now - t < r.life || (lag >= m && now - t >= m); };",
   "const lateThen = t => true;"
  ],
  [
-  "RL-60 (ROWLIFE-2C2, finding D) a touch from before the floor late by today's threshold, not its own Row life's (the quick run of raises hides it again)",
+  "RL-60 (ROWLIFE-2C2, finding D) a touch from before the floor late by today's threshold, not its own Row life's (the quick run of raises hides it again) (re-aimed MOD-2C3: the rule at its time in r)",
   "changes.js",
-  "const m = lateMsOf(ruleAt(t, R).life);",
-  "const m = lateMs;"
+  "m = lateMsOf(r.life);",
+  "m = lateMs;"
  ],
  [
   "RL-61 (ROWLIFE-2C2, finding F) the tree's index way asks rowlife.js for the floor at every entry",

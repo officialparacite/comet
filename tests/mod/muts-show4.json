@@ -72,9 +72,9 @@
   "new Book(this.lateOf(id), null, id ?? null, "
  ],
  [
-  "SM4-12 a Book's first picture marks nothing fresh (re-aimed MOD-2C2: its fresh worked out against the picture kept after a cut)",
+  "SM4-12 a Book's first picture marks nothing fresh (re-aimed MOD-2C2: its fresh worked out against the picture kept after a cut) (re-aimed MOD-2C3: every entry fresh again, seen sorts them)",
   "changes.js",
-  "      F.fresh = fresh(F); O.fresh = fresh(O);\n",
+  "      F.fresh = new Set(F.e); O.fresh = new Set(O.e);\n",
   ""
  ],
  [
@@ -126,10 +126,10 @@
   "        if (h.last !== x.last) this.fresh.add(x);"
  ],
  [
-  "SM4-21 the process copies keep real times (re-aimed MERGE-2M2a: ROWLIFE-2C2's `|| floorOn`)",
+  "SM4-21 the process copies keep real times (re-aimed MERGE-2M2a: ROWLIFE-2C2's `|| floorOn`) (re-aimed MOD-2C3: latePlace)",
   "changes.js",
-  "      if (came.size || wasP.size || lateOn || floorOn) lateProc(c, came, wasP.get(c.id), procsLate, lateNew, now);",
-  "      if (false) lateProc(c, came, wasP.get(c.id), procsLate, lateNew, now);"
+  "      if (came.size || wasP.size || lateOn || floorOn) lateProc(c, came, wasP.get(c.id), procsLate, latePlace, now);",
+  "      if (false) lateProc(c, came, wasP.get(c.id), procsLate, latePlace, now);"
  ],
  [
   "SM4-22 a process's late record kept only the picture it came in",
@@ -138,10 +138,10 @@
   "    if (newest) out.set(c.id, rec);"
  ],
  [
-  "SM4-23 places moved only by a path's late copy",
+  "SM4-23 places moved only by a path's late copy (re-aimed MOD-2C3: late(t, path))",
   "changes.js",
-  "      const a = at(x[0], x[2]) ?? (late(x[2]) ? now : null);",
-  "      const a = at(x[0], x[2]);"
+  "        const a = at(x[0], x[2]) ?? (late(x[2], x[0]) ? now : null);",
+  "        const a = at(x[0], x[2]);"
  ],
  [
   "SM4-24 the repeat answer's behind_ms let be (re-aimed by SHOW-M8)",

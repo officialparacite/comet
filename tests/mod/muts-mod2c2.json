@@ -6,16 +6,16 @@
   "  // ((MOD-2C2, REV-MOD-2C1 finding 1) The picture last handed kept through the drop: the next whole picture's new touches"
  ],
  [
-  "MOD2C2-1 (REV-MOD-2C1 1) a whole picture after a cut-drop takes every entry as new (rows drawn on time come back as late copies)",
+  "MOD2C2-1 (REV-MOD-2C1 1) a whole picture after a cut-drop takes every entry as new (rows drawn on time come back as late copies) (re-aimed MOD-2C3: the store's seen took the kept picture's place)",
   "changes.js",
-  "      const ref = this.last !== null ? refOf(this.last) : null;",
-  "      const ref = null;"
+  "const first = !LS.known, seen = (p, t) => LS.seen.get(p) === t;",
+  "const first = !LS.known, seen = (p, t) => false;"
  ],
  [
-  "MOD2C2-2 (REV-MOD-2C1 1) cutSeen lets the picture handed last go with the drop (nothing to take the new touches against)",
+  "MOD2C2-2 (REV-MOD-2C1 1) cutSeen lets the picture handed last go with the drop (nothing to take the new touches against) (re-aimed MOD-2C3: the drop lets the space's seen go)",
   "changes.js",
-  "    this.last = last;\n    this.busy = false;",
-  "    this.busy = false;"
+  "this.at = null; this.last = null; this.trust = false;",
+  "this.at = null; this.last = null; this.late.seen = new Map(); this.trust = false;"
  ],
  [
   "MOD2C2-3 (REV-MOD-2C1 2) cutSeen clears the mark before the drop (a cut in it: the Book goes on, placed on half-changed slots)",

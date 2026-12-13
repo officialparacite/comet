@@ -1,0 +1,152 @@
+[
+ [
+  "MOD2C3-0 (comment only, must survive) the late rule's words",
+  "changes.js",
+  "// ((MOD-2C3, the late rule above lateStore) What the space's views were handed: the last hand's touches put in, the",
+  "// ((MOD-2C3, the late rule above lateStore) What the space's views were handed: the last hand's touches added, the"
+ ],
+ [
+  "MOD2C3-1 (the late rule's 3; REV-MOD-2C2 5, REV-ROWLIFE2 4) the late look asks nothing of seen (rows drawn on time come back lit: a space switched back to, a reopened comet, a path back)",
+  "changes.js",
+  "if (!S.fresh.has(e) || seen(p, t) || !lateNew(t)) return;",
+  "if (!S.fresh.has(e) || !lateNew(t)) return;"
+ ],
+ [
+  "MOD2C3-2 (the late rule, places) a place handed before is late again (its cable and ripple fire at a new arrival)",
+  "changes.js",
+  "const latePlace = (t, p) => !seen(p, t) && lateNew(t);",
+  "const latePlace = (t, p) => lateNew(t);"
+ ],
+ [
+  "MOD2C3-3 a hand's touches never kept in seen",
+  "changes.js",
+  "LS.adds = adds.length ? adds : null;",
+  "LS.adds = null;"
+ ],
+ [
+  "MOD2C3-4 the last hand's touches never put in seen",
+  "changes.js",
+  "  if (a) for (let i = 0; i < a.length; i += 2)",
+  "  if (false) for (let i = 0; i < a.length; i += 2)"
+ ],
+ [
+  "MOD2C3-5 seen never lets a touch go (it grows to its cap)",
+  "changes.js",
+  "{ if (t >= from && M.size <= SEEN_MOST) break; M.delete(p); }",
+  "{ break; }"
+ ],
+ [
+  "MOD2C3-6 seen let go by now, not the newest touch (a quiet spell, then comet-core stuck: dead rows back in a new Book)",
+  "changes.js",
+  "seenTake(LS, Math.min(LS.newest, now) - LATE_MS - SEEN_SLACK_MS);",
+  "seenTake(LS, now - LATE_MS - SEEN_SLACK_MS);"
+ ],
+ [
+  "MOD2C3-7 a hand keeps its touches from now, not from its newest (a quiet space's first picture keeps none)",
+  "changes.js",
+  "const keep = Math.min(top, now) - LATE_MS - SEEN_SLACK_MS, adds = [];",
+  "const keep = now - LATE_MS - SEEN_SLACK_MS, adds = [];"
+ ],
+ [
+  "MOD2C3-8 the newest touch handed never kept (seen never lets a touch go)",
+  "changes.js",
+  "LS.adds = adds.length ? adds : null; LS.newest = top; LS.known = true;",
+  "LS.adds = adds.length ? adds : null; LS.known = true;"
+ ],
+ [
+  "MOD2C3-9 seen let go by the newest touch with the computer's clock set back (what's handed after it goes at once)",
+  "changes.js",
+  "seenTake(LS, Math.min(LS.newest, now) - LATE_MS - SEEN_SLACK_MS);",
+  "seenTake(LS, LS.newest - LATE_MS - SEEN_SLACK_MS);"
+ ],
+ [
+  "MOD2C3-10 a hand keeps touches from its newest with the clock set back (none handed after it kept)",
+  "changes.js",
+  "const keep = Math.min(top, now) - LATE_MS - SEEN_SLACK_MS, adds = [];",
+  "const keep = top - LATE_MS - SEEN_SLACK_MS, adds = [];"
+ ],
+ [
+  "MOD2C3-11 (REV-ROWLIFE2 4) a late record let go as its path leaves the picture (a late row back gets a new arrival; a view an answer behind drops another's)",
+  "changes.js",
+  "    if (was.size) for (const [p, m] of was) if (!came.has(p) && !this.F.at.has(p) && !this.O.at.has(p) && now - m.at < LIFE_MOST_MS) came.set(p, m);\n",
+  ""
+ ],
+ [
+  "MOD2C3-12 a late record whose path left kept however old",
+  "changes.js",
+  "&& now - m.at < LIFE_MOST_MS) came.set(p, m);",
+  ") came.set(p, m);"
+ ],
+ [
+  "MOD2C3-13 a process's late record let go as it leaves the picture (a view an answer behind drops another's)",
+  "changes.js",
+  "    if (wasP.size) for (const [id, q] of wasP) if (!procsLate.has(id) && !this.P.by.has(id) && q && now - q.at < LIFE_MOST_MS) procsLate.set(id, q);\n",
+  ""
+ ],
+ [
+  "MOD2C3-14 a process's late record kept however old",
+  "changes.js",
+  "&& now - q.at < LIFE_MOST_MS) procsLate.set(id, q);",
+  ") procsLate.set(id, q);"
+ ],
+ [
+  "MOD2C3-15 the floor's way for a store that knows nothing (rows another build's view saw die)",
+  "changes.js",
+  "const first = !LS.known, seen",
+  "const first = false, seen"
+ ],
+ [
+  "MOD2C3-16 (MERGE-2M2a §5, MERGE2M2A-1's intent: mod-2c-life's `true`) no floor's way after a cut's drop or in a new Book of a known space",
+  "changes.js",
+  "const first = !LS.known, seen",
+  "const first = true, seen"
+ ],
+ [
+  "MOD2C3-17 first by the Book's own first picture, not its store (a new Book of a known space: no floor's way)",
+  "changes.js",
+  "const first = !LS.known, seen",
+  "const first = this.last === null, seen"
+ ],
+ [
+  "MOD2C3-18 the store never knows its space (`known` never set)",
+  "changes.js",
+  "LS.newest = top; LS.known = true;",
+  "LS.newest = top;"
+ ],
+ [
+  "MOD2C3-19 (REV-ROWLIFE2 1) a touch at or below the floor still alive on arrival under its own Row life isn't handed on (skipped after a lowering and a raise)",
+  "changes.js",
+  "return now - t < r.life || (lag >= m && now - t >= m);",
+  "return lag >= m && now - t >= m;"
+ ],
+ [
+  "MOD2C3-20 (REV-ROWLIFE2 5) floorOn without its lag term (a touch arriving more than LATE_MS after the floor skipped)",
+  "changes.js",
+  "floorOn = !first && F > now - lag - LATE_MS;",
+  "floorOn = !first && F > now - LATE_MS;"
+ ],
+ [
+  "MOD2C3-21 (REV-ROWLIFE2 5) lateProc not run for the floor's way alone (a place in flight keeps its real time: its cable and ripple don't fire)",
+  "changes.js",
+  "if (came.size || wasP.size || lateOn || floorOn) lateProc(",
+  "if (came.size || wasP.size || lateOn) lateProc("
+ ],
+ [
+  "MOD2C3-22 (REV-MOD-2C2 5) a copy with no picture starts on its first picture's old time (comet-core stuck: dead rows young again)",
+  "main.js",
+  "this.pic ? this.now() : this.spaceNow());",
+  "this.pic ? this.now() : -Infinity);"
+ ],
+ [
+  "MOD2C3-23 the space's clock never kept for the next view",
+  "main.js",
+  "if (!St.relay) { this.base = base; this.got = St.got; this.spaceClock(); }",
+  "if (!St.relay) { this.base = base; this.got = St.got; }"
+ ],
+ [
+  "MOD2C3-24 the late stores per copy again (a reopened comet or comet's layout shown again knows nothing: dead rows back)",
+  "main.js",
+  "    const M = LATES;",
+  "    const M = this.lates ??= new Map();"
+ ]
+]

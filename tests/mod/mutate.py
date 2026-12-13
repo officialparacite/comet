@@ -102,6 +102,9 @@ LIST_SUITES["muts-mod2c2.json"] = "soak.mjs"
 # ((ROWLIFE-2C, ROWLIFE-2C2; joined by MERGE-2M2a) Row life never brings dead rows back: its floor and its kept changes in
 # every reader: tests/mod/rowlife.mjs.)
 LIST_SUITES["muts-rowlife.json"] = "rowlife.mjs"
+# ((MOD-2C3) The late rule (changes.js above lateStore: seen, the records kept, first by the store, the floor's way's
+# missing half) and a new view on its space's clock: tests/mod/rowlife.mjs q and r.)
+LIST_SUITES["muts-mod2c3.json"] = "rowlife.mjs"
 # ((S2A) The loop's pace, a picture's stages, the safety limit's clock, a scroll as a gesture: tests/mod/s2a.mjs.)
 LIST_SUITES["muts-s2a.json"] = "s2a.mjs"
 # ((SPEED-2b) History from what changed, the chips counting live files, the tree's and the files rows' work cut: s2b.mjs.)

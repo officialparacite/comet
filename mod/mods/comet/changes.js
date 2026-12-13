@@ -91,7 +91,50 @@ export const lateMsOf = life => Math.min(LATE_MS, Math.max(LATE_LEAST, (Number.i
 // ((SHOW-M4, finding 6) The late copies of one space, kept across its Books (main.js: per space, from Book to Book and
 // through a drop): came, path -> {t (its real time), at (its arrival), src, copy}; procs, id -> {t, at}: a process's newest
 // late touch, which its trail's newest names while it's the same.)
-export const lateStore = () => ({ came: new Map(), procs: new Map() });
+// ((MOD-2C3) And what the space's views were handed (Book.hand, the late rule below): seen, path -> the touch time handed
+// for it, for the touches that can still be in a late window; adds, the last hand's new ones ([path, t, ...]), put in seen
+// at the next hand's start; newest, the newest touch time handed; known: a picture of the space
+// was handed (main.js keeps one store per space for the whole build, every view of the space sharing it).)
+export const lateStore = () => ({ came: new Map(), procs: new Map(), seen: new Map(), adds: null, newest: -Infinity, known: false });
+// ((MOD-2C3; REV-ROWLIFE2 findings 1 and 4, REV-MOD-2C2 finding 5, MERGE-2M2a §5) THE LATE RULE: whether a touch (path P,
+// time T) in a picture being handed (Book.hand) is a late arrival, a copy of its entry handed on timed by its arrival (the
+// owner: a touch comet gets late lives its Row life from when comet got it, so nothing late is skipped; changing Row life
+// never brings a dead row back, and a dead row stays dead until it's touched again). In this order:
+//  1. A late arrival already (the space's store has P's record with time T, came): it is one, at the record's arrival.
+//  2. Not new to the Book (P's entry not in the slots' fresh set: its path held, its time the same): no.
+//  3. Handed before by a view of the space (seen: P's touch time handed, T): no. A row drawn on time that died stays dead
+//     when a Book takes the space again (a space switched back to, a reopened comet or comet's layout shown again, a cut's
+//     drop) and when its path leaves the picture and comes back.
+//  4. Else (new to every view of the space) late when it's within comet-core's lag (behind_ms) and LATE_MS of now, and
+//     either late by today's threshold (the lag and its age lateMsOf(Row life) or more), or at or below Row life's floor
+//     while that floor is within the lag and LATE_MS of now (floorOn: it came after the change that set the floor) and it
+//     would have shown under the rule at its own time (rowlife.js ruleAt): alive on arrival under that rule, or late by
+//     that rule's threshold. Never the floor's way for a space whose store knows nothing (first: no picture of it handed
+//     in this build: rows a view of another build saw die may be among them).
+// A process's place (P, T) by the same: its path's record, else late when not handed before and new by 4.
+// What a view was handed is kept by path and time, not as a time it covered (`at - behind_ms`): behind_ms is the engine's
+// reading as it answers, a lone late batch of the watcher's isn't counted in it and eslogger's lines come up to 4 s out of
+// order (core/src/merge.rs), so a touch older than `at - behind_ms` can still be new (judged seen, it would be skipped);
+// and an answer sent after its picture was built puts that picture's newest touches after it.
+// (How long seen keeps a touch: a late window starts at now - behind_ms - LATE_MS, and behind_ms counts from the newest
+// event comet-core applied (changes-protocol.md), which is no older than the newest touch it handed (newest): so no later
+// window starts before newest - LATE_MS, however the lag reads after a quiet spell. Kept from newest (now, when that's
+// earlier: the computer's clock set back) less LATE_MS and SEEN_SLACK_MS (the watcher's lines out of order, a picture's
+// clock beside the engine's); SEEN_MOST at most, the engine's 4,000 touches a picture with room. LIFE_MOST_MS:
+// Row life's longest step (chips.js ROWLIFE_STEPS): a late record whose path left the picture is kept this long after its
+// arrival, so a late row that leaves and comes back keeps its arrival (by then its copy is dead under any Row life, and
+// its own time with it), and a second view of the space an answer behind doesn't drop another's records.)
+export const SEEN_SLACK_MS = 10_000, SEEN_MOST = 4096, LIFE_MOST_MS = 10_000;
+// (Store L's seen with the last hand's adds put in (again, after a cut: putting one twice changes nothing), then each touch
+// older than FROM let go, oldest put in first, and SEEN_MOST kept at most.)
+function seenTake(L, from) {
+  const M = L.seen, a = L.adds;
+  if (a) for (let i = 0; i < a.length; i += 2) { M.delete(a[i]); M.set(a[i], a[i + 1]); }
+  for (const [p, t] of M) { if (t >= from && M.size <= SEEN_MOST) break; M.delete(p); }
+  L.adds = null;
+}
+// (An entry's touch time: its `last`, else (one known only by its delete) its `gone`; null: none.)
+const touchOf = e => { const t = typeof e?.last === "number" ? e.last : e?.gone; return typeof t === "number" && t - t === 0 ? t : null; };
 // (A store for a space not shown: its copies let go, each path's arrival kept (copies are made again from it).)
 export const lateRest = L => { if (L) for (const m of L.came.values()) { m.src = null; m.copy = null; } };
 const clockMs = () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());
@@ -393,7 +436,7 @@ const refOf = pic => {
   return m;
 };
 // ((SHOW-M4) Process copy C's places and trail with its late touches timed by their arrival: CAME (path -> {t, at}), Q its
-// newest late place in the picture before ({t, at}), OUT the records kept for the next, LATE(t): a place late by the rule.)
+// newest late place in the picture before ({t, at}), OUT the records kept for the next, LATE(t, path): a place late by the rule.)
 // ((SHOW-M5, the review of SHOW-M3/M4's finding 9) Each list scanned first and made anew only when a step moves (a late copy
 // can be held for the whole 35-minute window: a new array per process per picture meanwhile). (Finding 4, the lead's
 // call) A stopped process whose late steps moved gets its end at their newest arrival at the least (`ended`; its real end
@@ -404,12 +447,12 @@ function lateProc(c, came, q, out, late, now) {
   let newest = null, lastAt = -Infinity;
   if (Array.isArray(c.places) && c.places.length) {
     let any = false;
-    for (const x of c.places) if (Array.isArray(x) && Number.isFinite(x[2]) && (at(x[0], x[2]) !== null || late(x[2]))) { any = true; break; }
+    for (const x of c.places) if (Array.isArray(x) && Number.isFinite(x[2]) && (at(x[0], x[2]) !== null || late(x[2], x[0]))) { any = true; break; }
     if (any) {
       let back = false, prev = -Infinity;
       const pl = c.places.map(x => {
         if (!Array.isArray(x) || !Number.isFinite(x[2])) return x;
-        const a = at(x[0], x[2]) ?? (late(x[2]) ? now : null);
+        const a = at(x[0], x[2]) ?? (late(x[2], x[0]) ? now : null);
         if (a === null) { if (x[2] < prev) back = true; prev = Math.max(prev, x[2]); return x; }
         if (!newest || x[2] >= newest.t) newest = { t: x[2], at: a };
         if (a < prev) back = true;
@@ -499,7 +542,7 @@ export class Book {
   warm(n) { return !this.holds || (this.F.warm(n) && this.O.warm(n)); }
   // (Picture PIC made from the Book's lists (whole: none of the changes-only fields), numbered; its places when its lists
   // have holes; its delta when given.)
-  hand(pic, D, same = false, first = false) {
+  hand(pic, D, same = false) {
     // (Both lists renumbered together: the picture without a delta has every entry's place its index.)
     const packed = [this.F, this.O].some(S => S.holes > PACK_MIN && S.holes > S.size);
     if (packed) { this.F.pack(); this.O.pack(); }
@@ -512,13 +555,18 @@ export class Book {
     // ((MOD-2C1, REV-MOD-2C finding 1) The new maps in locals, the store's only once whole: cut part way, the store keeps
     // the last whole ones (each late row's arrival).)
     const was = LS.came, came = new Map(), sub = new Map();
+    // ((MOD-2C3, the late rule above lateStore) What the space's views were handed: the last hand's touches put in, the
+    // window's older ones let go. FIRST: the store knows nothing of the space.)
+    seenTake(LS, Math.min(LS.newest, now) - LATE_MS - SEEN_SLACK_MS);
+    const first = !LS.known, seen = (p, t) => LS.seen.get(p) === t;
     // ((ROWLIFE-2C2, the review's finding D) A touch new in this picture and at or below Row life's floor came after the
-    // change that set the floor (the mod hadn't seen it), so it's late by the threshold of the Row life it was made under
+    // change that set the floor (the mod hadn't seen it): it's late if it would have shown under the rule at its own time
     // (rowlife.js ruleAt): a quick run of raises grows the threshold past comet-core's lag, and such a touch would never
-    // show. Not in a Book's first picture (FIRST: every entry is new to the Book, rows another Book saw die among them);
-    // looked for only while the floor is within the lag and LATE_MS of now.)
+    // show. ((MOD-2C3, REV-ROWLIFE2 finding 1) Still alive on arrival under that rule, or late by its threshold: Row life
+    // lowered below its age and raised again while it was in flight, it was skipped.) Looked for only while the floor is
+    // within the lag and LATE_MS of now, and not for a space whose store knows nothing (the late rule's 4).)
     const R = this.rule?.() ?? null, F = R?.floor ?? -Infinity, floorOn = !first && F > now - lag - LATE_MS;
-    const lateThen = t => { const m = lateMsOf(ruleAt(t, R).life); return lag >= m && now - t >= m; };
+    const lateThen = t => { const r = ruleAt(t, R), m = lateMsOf(r.life); return now - t < r.life || (lag >= m && now - t >= m); };
     const lateNew = t => now - t <= lag + LATE_MS && ((lateOn && now - t >= lateMs) || (floorOn && t <= F && lateThen(t)));
     if (was.size || lateOn || floorOn) for (const [S, li] of [[this.F, lf], [this.O, lo]]) {
       const l = li.list, pl = li.place;
@@ -539,7 +587,7 @@ export class Book {
         if (typeof t !== "number" || !(t - t === 0)) return;
         let m = was.get(p);
         if (m !== undefined && m.t !== t) m = undefined;
-        if (m === undefined) { if (!S.fresh.has(e) || !lateNew(t)) return; m = { t, at: now, src: null, copy: null }; }
+        if (m === undefined) { if (!S.fresh.has(e) || seen(p, t) || !lateNew(t)) return; m = { t, at: now, src: null, copy: null }; }
         // (Its `who` rows' times moved by the same delay, so whatever counts a touch within the row life (the chips, the rows'
         // kinds) counts it; a reader of real times takes the delay off again (history.js realOf).)
         if (m.src !== e) {
@@ -552,6 +600,13 @@ export class Book {
       if (lateOn || floorOn) for (const e of S.fresh) look(e.path);
       for (const p of was.keys()) look(p);
     }
+    // ((MOD-2C3, the late rule's LIFE_MOST_MS) A record whose path this picture doesn't hold kept from its arrival that long.)
+    if (was.size) for (const [p, m] of was) if (!came.has(p) && !this.F.at.has(p) && !this.O.at.has(p) && now - m.at < LIFE_MOST_MS) came.set(p, m);
+    // ((MOD-2C3) This hand's touches, for seen: each entry whose time is new here, kept as seen keeps them.)
+    let top = LS.newest;
+    for (const S of [this.F, this.O]) for (const e of S.fresh) { const t = touchOf(e); if (t !== null && t > top) top = t; }
+    const keep = Math.min(top, now) - LATE_MS - SEEN_SLACK_MS, adds = [];
+    for (const S of [this.F, this.O]) for (const e of S.fresh) { const t = touchOf(e); if (t !== null && t >= keep) adds.push(e.path, t); }
     if (sub.size && D) for (const x of [D[0], D[1]]) if (x && Array.isArray(x.set)) x.set = x.set.map(e => sub.get(e) ?? e);
     for (const k of CHANGES_ONLY) delete pic[k];
     pic.kind = "picture";
@@ -566,14 +621,19 @@ export class Book {
     // the process's newest late place (LS.procs, kept while its trail holds that time). Its `ended` stays real (History
     // reads it).)
     const wasP = LS.procs, procsLate = new Map();
+    // ((MOD-2C3) A place by the late rule: its path's record (lateProc), else not handed before and new.)
+    const latePlace = (t, p) => !seen(p, t) && lateNew(t);
     pic.procs = this.P.list.map(p => {
       const c = { ...p };
-      if (came.size || wasP.size || lateOn || floorOn) lateProc(c, came, wasP.get(c.id), procsLate, lateNew, now);
+      if (came.size || wasP.size || lateOn || floorOn) lateProc(c, came, wasP.get(c.id), procsLate, latePlace, now);
       return c;
     });
+    // ((MOD-2C3) A process this picture doesn't hold: its record kept from its arrival LIFE_MOST_MS, as a path's.)
+    if (wasP.size) for (const [id, q] of wasP) if (!procsLate.has(id) && !this.P.by.has(id) && q && now - q.at < LIFE_MOST_MS) procsLate.set(id, q);
     // ((MOD-2C2, REV-MOD-2C1 finding 3) Both maps stored together, with no call between: cut in the processes' map, the store
-    // kept the new arrivals with the processes' records of the hand before.)
-    LS.came = came; LS.procs = procsLate;
+    // kept the new arrivals with the processes' records of the hand before.) ((MOD-2C3) This hand's touches with them, and
+    // the space known from now.)
+    LS.came = came; LS.procs = procsLate; LS.adds = adds.length ? adds : null; LS.newest = top; LS.known = true;
     // ((MOD-2C1, REV-MOD-2C finding 5) An answer that changed nothing at the same seq (one for the lag alone: drawn or
     // not, the same picture) keeps the number of the one handed before, so the next picture's delta names the one drawn
     // and the visible set goes by the delta, not its whole pass.)
@@ -618,19 +678,13 @@ export class Book {
       // ((SHOW-M4, finding 6) Every entry of a Book's first picture is new to it: a late one among them is copied too (comet
       // opened, or the space switched to, while comet-core is behind).) ((MERGE-2M) After join: fresh holds the entries as
       // the slots hold them (the series table's objects), which the late look finds by identity.)
-      // ((MOD-2C2, REV-MOD-2C1 finding 1) After a cut let the Book go (cutSeen kept the picture handed last): only the
-      // entries whose touch time isn't the one handed (a late copy's: real) are new, as place() takes them against REF.
-      // Every entry was, so while comet-core was behind, rows drawn on time came back lit as late copies timed now, dead
-      // ones among them.)
-      const ref = this.last !== null ? refOf(this.last) : null;
-      const fresh = S => ref === null ? new Set(S.e) : new Set(S.e.filter(x => { const r = ref.get(x.path); return r === undefined || (typeof r.real === "number" ? r.real : r.last) !== x.last; }));
-      F.fresh = fresh(F); O.fresh = fresh(O);
+      // ((MOD-2C3, the late rule's 3) Those a view of the space was handed (after a cut let the Book go too: MOD-2C2's kept
+      // picture, REV-MOD-2C1 finding 1) are let be by the store's seen, so rows drawn on time don't come back lit.)
+      F.fresh = new Set(F.e); O.fresh = new Set(O.e);
       // ((MOD-2C1, REV-CRASH5 Low 4) What a view that left kept in the table and this picture doesn't hold, let go.)
       F.sweep(seq); O.sweep(seq);
-      // ((MERGE-2M2a: MOD-2C2's kept picture with ROWLIFE-2C2's floor rule) A first picture only with no picture kept
-      // (REF null): after a cut-drop the fresh set holds only the touches new to the view, so the floor rule reaches them
-      // as it does in a place.)
-      return this.hand(pic, null, false, ref === null);
+      // ((MERGE-2M2a, MOD-2C3) No `first` here any more: whether the floor's way applies is the store's (the late rule's 4).)
+      return this.hand(pic, null);
     }
     // (The held object is kept for an entry with the same v only while the held lists are the series' own picture.)
     if (this.shared !== null && this.shared.key !== `${this.space}\u0000${run ?? ""}\u0000${ask ?? ""}`) this.leave();

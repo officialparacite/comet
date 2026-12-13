@@ -146,14 +146,17 @@ let copies = 0;
 // for the VM's life; and a reload that fails after its modules load keeps the last good build's views going, which keep
 // their History, caches and polls. On globalThis (one VM, one global object for every mod: names comet's alone): this
 // build's PARTS and HISTORIES, its caches (build.js) and its background polls (polls.js).)
-const PARTS_KEY = "comet.parts", HISTORIES_KEY = "comet.histories";
+const PARTS_KEY = "comet.parts", HISTORIES_KEY = "comet.histories", LATES_KEY = "comet.lates";
 function takeOver() {
   if (globalThis[PARTS_KEY] === PARTS) return;
-  const parts = globalThis[PARTS_KEY], hist = globalThis[HISTORIES_KEY];
+  const parts = globalThis[PARTS_KEY], hist = globalThis[HISTORIES_KEY], lates = globalThis[LATES_KEY];
   if (parts instanceof Map && parts !== PARTS) parts.clear();
   if (hist instanceof Map && hist !== HISTORIES) hist.clear();
+  // ((MOD-2C3) And the build before's late stores (LATES).)
+  if (lates instanceof Map && lates !== LATES) lates.clear();
   globalThis[PARTS_KEY] = PARTS;
   globalThis[HISTORIES_KEY] = HISTORIES;
+  globalThis[LATES_KEY] = LATES;
   cachesTakeOver();
   pollsTakeOver();
   // ((CRASH4) And the build before's series tables (changes.js SHARES).)
@@ -337,6 +340,13 @@ export const LOOP_BACK_MS = 1000;
 // ((CRASH4) The loop's longest sleep (a "missing" answer's 10 s) and STAGE_STUCK_MS: silent longer in a sleep, it's cut off.)
 export const SLEEP_STUCK_MS = 10000 + STAGE_STUCK_MS;
 const HISTORIES = new Map();
+// ((MOD-2C3, the late rule in changes.js) Each space's late store (changes.js lateStore: its late arrivals and what its
+// views were handed), the build's: every view of the space shares it, and a new copy (a reopened comet, comet's layout
+// shown again) finds it, so rows a view drew and saw die aren't taken for late ones (REV-MOD-2C2 finding 5). The newest
+// LATE_SPACES spaces' (lateOf); on globalThis as PARTS is, the build before's let go by this build's first Monitor.)
+const LATES = new Map();
+// (TEST-ONLY: a check's world starts with no space's late store, as a new Herdr does.)
+export const forgetLates = () => LATES.clear();
 // ((FRAMES-B1) TEST-ONLY switches, on in the app: keys, the flow's frames draw only the parts whose key changed (cut 4);
 // chips, the kind chips a part of their own, a count change or a flash step drawing them alone (cut 5). A check turns
 // one off to draw as before and compares what's drawn.)
@@ -777,6 +787,12 @@ export class Monitor {
   // never going back (the same picture sent again after the engine's 20 s wait may carry
   // its old `at`). The engine's clock, not this one's, so a replayed day reads as it was.
   now() { return this.pic ? this.base + (Date.now() - this.got) : Date.now(); }
+  // ((MOD-2C3, REV-MOD-2C2 finding 5) The space's pictures' clock as its views ran it, kept in its late store (main.js LATES:
+  // the build's, every view of the space): a view whose first picture is an old one (comet-core stuck: the picture it
+  // keeps carries its old `at`) starts from it, not from that `at` (the space switched back to, comet reopened or its layout
+  // shown again ran their clock seconds behind, and rows drawn on time and dead were young again in it). None known: none.)
+  spaceNow() { const L = this.book?.late; return Number.isFinite(L?.clockGot) ? L.clockBase + (Date.now() - L.clockGot) : -Infinity; }
+  spaceClock() { const L = this.book?.late; if (L) { L.clockBase = this.base; L.clockGot = this.got; } }
 
   async loop(cx, gen = this.gen, run = this.loopRun) {
     // ((CRASH2) Each check its beat (loopCheck): the loop checks after every wait.)
@@ -1076,7 +1092,8 @@ export class Monitor {
   // a picture is late by the threshold of the Row life it was made under.)
   newBook(id) { return new Book(this.lateOf(id), () => this.histLife() * 1000, id ?? null, () => { const n = Date.now(); return { rowlife: this.histLife(), floor: floorFor(shared(FLOOR_KEY), n), steps: stepsOf(shared(STEPS_KEY), n) }; }); }
   lateOf(id) {
-    const M = this.lates ??= new Map();
+    // ((MOD-2C3) The build's stores (LATES), not this copy's.)
+    const M = LATES;
     if (this.book) lateRest(this.book.late);
     if (id == null) return lateStore();
     let L = M.get(id);
@@ -1342,7 +1359,8 @@ export class Monitor {
     // ((FW) Whole Mac: a terminal it no longer records, its processes ended (macSeen; a picture held meanwhile when it's taken).)
     this.macSeen(pic);
     const at = Number(pic.at), got = Date.now();
-    const base = Math.max(Number.isFinite(at) ? at : got, this.pic ? this.now() : -Infinity);
+    // ((MOD-2C3, REV-MOD-2C2 finding 5) A copy with no picture yet starts no earlier than its space's clock (spaceNow).)
+    const base = Math.max(Number.isFinite(at) ? at : got, this.pic ? this.now() : this.spaceNow());
     const St = stageOf(pic, { gen: this.gen, read, base, got, before: this.pic, vis: null, hues: null, bar: null });
     St.v.pic = pic;
     // ((R2F-d) The answer's reading counts as the first stage on the safety limit's clock (its own turn, the loop's).)
@@ -1393,7 +1411,7 @@ export class Monitor {
         if (St.half && this.L?.mode === "tree") this.L.how = "fresh";
         this.hues = St.hues;
         // ((S2C) A relayout keeps the picture's clock: it's laid out as of its begin, the picture's time unchanged.)
-        if (!St.relay) { this.base = base; this.got = St.got; }
+        if (!St.relay) { this.base = base; this.got = St.got; this.spaceClock(); }
       } else if (name === "history") {
         // ((H2) What ended or ran out moves below the Inspectors' lines.)
         this.histTake(pic, base);
