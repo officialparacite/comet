@@ -439,7 +439,7 @@ export class Book {
   // ((SHOW-M4) LATE: the space's late copies (lateStore: main.js keeps one per space across its Books; a drop keeps it);
   // LIFE(): Row life in ms (the late threshold's: lateMsOf).) ((CRASH4) SPACE: the space whose pictures it holds (the
   // series tables' key, with the run and the --unfold folders); null: none shared.)
-  constructor(late = null, life = null, space = null) { this.id = ++NEXT_ID; this.n = 0; this.why = null; this.job = null; this.space = space; this.shared = null; this.late = late ?? lateStore(); this.life = typeof life === "function" ? life : null; this.drop(null); }
+  constructor(late = null, life = null, space = null) { this.id = ++NEXT_ID; this.n = 0; this.why = null; this.job = null; this.busy = false; this.space = space; this.shared = null; this.late = late ?? lateStore(); this.life = typeof life === "function" ? life : null; this.drop(null); }
   get came() { return this.late.came; }
   drop(why) { this.end(); this.leave(); this.seq = null; this.run = null; this.ask = null; this.F = null; this.O = null; this.P = null; this.at = null; this.last = null; this.trust = false; if (why) this.why = why; }
   // ((CRASH4) Its series' table joined (its held entries as the table holds them), or the one before left for another.)
@@ -466,7 +466,18 @@ export class Book {
   // whole picture is placed against the picture handed last.)
   end() { const j = this.job; if (!j) return; this.job = null; j.out = null; this.spoilt(); for (const S of [this.F, this.O]) if (S) S.cut = true; }
   spoilt() { for (const S of [this.F, this.O]) if (S) { S.dig = null; S.g++; } }
-  get holds() { return this.job === null && this.F !== null && this.trust && this.F.vOK && this.O.vOK && this.P !== null && this.P.vOK; }
+  get holds() { return this.job === null && this.F !== null && this.trust && this.F.vOK && this.O.vOK && this.P !== null && this.P.vOK && !this.busy; }
+  // ((MOD-2C1, REV-MOD-2C finding 1) A whole picture's placing, a picture's handing and an apply's end change the slots, their
+  // digests and the late store in place, each in one job (none sliced). Herdr cuts off a job past its budget and runs no
+  // finally, so each marks the Book busy and clears the mark at its end: a Book found busy (whole, applyJob) was cut off
+  // there, and is let go (its next picture whole and placed afresh), never placed from half-changed slots (a stale digest:
+  // three misfits and 60 s of whole pictures; a short `at` after pack: paths twice until the space changed).)
+  cutSeen() {
+    if (!this.busy) return false;
+    this.busy = false;
+    this.drop("cut off while it placed or handed a picture");
+    return true;
+  }
   /** The held lists' digest worked out N more entries (main.js's loop, between two asks): whether it's whole (nothing to
    * do: none held, or done). */
   warm(n) { return !this.holds || (this.F.warm(n) && this.O.warm(n)); }
@@ -482,7 +493,9 @@ export class Book {
     // delete's time moved too (finding 7); only the paths that can be late looked at: those held late before and the
     // entries whose time is new (finding 10: the pass went over every entry of every picture while one copy was held).)
     const now = Date.now(), lag = Math.max(0, Number(pic.behind_ms) || 0), lateMs = lateMsOf(this.life?.()), lateOn = lag >= lateMs, LS = this.late;
-    const was = LS.came, came = LS.came = new Map(), sub = new Map();
+    // ((MOD-2C1, REV-MOD-2C finding 1) The new maps in locals, the store's only once whole: cut part way, the store keeps
+    // the last whole ones (each late row's arrival).)
+    const was = LS.came, came = new Map(), sub = new Map();
     const lateNew = t => lateOn && now - t >= lateMs && now - t <= lag + LATE_MS;
     if (was.size || lateOn) for (const [S, li] of [[this.F, lf], [this.O, lo]]) {
       const l = li.list, pl = li.place;
@@ -517,6 +530,7 @@ export class Book {
       for (const p of was.keys()) look(p);
     }
     if (sub.size && D) for (const x of [D[0], D[1]]) if (x && Array.isArray(x.set)) x.set = x.set.map(e => sub.get(e) ?? e);
+    LS.came = came;
     for (const k of CHANGES_ONLY) delete pic[k];
     pic.kind = "picture";
     pic.files = lf.list;
@@ -529,12 +543,13 @@ export class Book {
     // real time), else a place by the late rule (places are new in this picture: they came now), and the trail's newest by
     // the process's newest late place (LS.procs, kept while its trail holds that time). Its `ended` stays real (History
     // reads it).)
-    const wasP = LS.procs, procsLate = LS.procs = new Map();
+    const wasP = LS.procs, procsLate = new Map();
     pic.procs = this.P.list.map(p => {
       const c = { ...p };
       if (came.size || wasP.size || lateOn) lateProc(c, came, wasP.get(c.id), procsLate, lateNew, now);
       return c;
     });
+    LS.procs = procsLate;
     IDS.set(pic, `${this.id}:${++this.n}`);
     if (!packed && (lf.place || lo.place)) PLACES.set(pic, [lf.place, lo.place]);
     if (!packed && D) {
@@ -551,6 +566,14 @@ export class Book {
    * (each path once). Returns the picture to take (PIC itself, its lists in the held order; delta: what changed, when
    * that's at most DELTA_SHARE of it). One that can't be placed (an entry without a path, one twice): PIC as it came. */
   whole(pic, ask) {
+    // ((MOD-2C1, REV-MOD-2C finding 1) Marked busy while it places and hands (cutSeen).)
+    this.cutSeen();
+    this.busy = true;
+    const out = this.wholeIn(pic, ask);
+    this.busy = false;
+    return out;
+  }
+  wholeIn(pic, ask) {
     // ((SHOW-M2) A changes answer being applied in slices lets go: this picture is the one taken.)
     if (this.job) this.clear("a whole picture came while changes were being applied");
     const files = Array.isArray(pic?.files) ? pic.files : [], outside = Array.isArray(pic?.outside) ? pic.outside : [], seq = Number(pic?.seq);
@@ -607,6 +630,13 @@ export class Book {
     const pr = yield* this.P.applySteps(a.procs, k);
     if (typeof pr === "string") { this.job = null; this.clear(`procs: ${pr}`); return null; }
     this.job = null;
+    // ((MOD-2C1, REV-MOD-2C finding 1) The apply's end, the slots changed and the picture not handed yet: marked busy.)
+    this.busy = true;
+    const out = this.stepsEnd(a, ask, f, o, pr);
+    this.busy = false;
+    return out;
+  }
+  stepsEnd(a, ask, f, o, pr) {
     const nF = Number(a.files_n), nO = Number(a.outside_n), nP = Number(a.procs_n);
     if (this.F.size !== nF || this.O.size !== nO || this.P.size !== nP) { this.clear(`the counts: ${this.F.size}/${this.O.size}/${this.P.size} held, ${a.files_n}/${a.outside_n}/${a.procs_n} sent`); return null; }
     const dig = hex8(this.F.digest() ^ this.O.digest() ^ this.P.dig);
@@ -631,6 +661,8 @@ export class Book {
 class ApplyJob {
   constructor(B, a, ask) {
     this.B = B; this.out = undefined; this.it = null; this.slices = 0;
+    // ((MOD-2C1, REV-MOD-2C finding 1) A Book cut off mid-way let go first: the answer then misfits, a whole picture asked.)
+    B.cutSeen();
     const why = B.misfit(a, ask);
     // (A misfit, or another answer still being applied: the Book lets go (that one too), a whole picture is asked.)
     if (why) { B.clear(why); this.out = null; return; }

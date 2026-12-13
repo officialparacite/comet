@@ -1320,7 +1320,77 @@ if (on(16)) {
     const asks = w.core.calls.filter(c => c[0] === "next").slice(asks0);
     assert(none(bad), `every frame after the cut mid-place holds: ${JSON.stringify(bad)}`);
     assert(drawn !== null && drawn <= 3000 && asks.length >= 1 && !asks[0].includes("--after"), `cut mid-place, the loop asked again at once for a whole picture (${JSON.stringify(asks[0])}) and drew the newest ${drawn} ms after the cut (CR4-7: asked after the half-placed Book's seq)`);
+    // ((MOD-2C1, REV-MOD-2C finding 1) And the changes answer after it is taken: the Book cut off mid-place is let go, not
+    // placed again from its half-changed slots (57b3d06: their digest stale, every changes answer refused, three misfits
+    // and CHANGES_PAUSE_MS of whole pictures).)
+    const n0 = { ...m.changesN };
+    w.core.push(picN(6503, T + 3000, [...old, ["src/w1.rs", T + 2000], ["src/w2.rs", T + 2000], ["src/w3.rs", T + 2500], "src/w4.rs"]));
+    for (let t = 0; t <= 4000 && Number(m.pic?.seq) !== 6503; t += 100) await w.frame(100);
+    assert(Number(m.pic?.seq) === 6503 && m.changesN.changes > n0.changes && m.changesN.misfit === n0.misfit && !m.noChanges, `the changes answer after a cut mid-place is taken as changes (${JSON.stringify(m.changesN)} from ${JSON.stringify(n0)}, the Book's why: ${m.book?.why}; 57b3d06: the digest refused)`);
     noErrors(w);
+  }
+  if (part("b3")) {
+    // ((MOD-2C1, REV-MOD-2C finding 1) b3: the loop's job cut off while the Book renumbers its lists (pack: a picture that
+    // left most of the held paths), as a whole picture and as a changes answer (its apply's end). The next whole picture
+    // holds each path once and the changes after it are taken (57b3d06: pack's short `at` gave every path left a second
+    // slot, each picture carried them twice and every changes answer failed the counts until the space changed).)
+    for (const way of ["whole", "changes"]) {
+      const T = C0 + 1000;
+      const w = await world({ pics: [picN(6600, T, NAMES)], history: 0, size: [2400, 1300] });
+      await w.frame(5); await w.frame(60); await w.frame(60);
+      const m = w.monitor(), proto = Object.getPrototypeOf(m);
+      m.loop = (cx, g, r) => proto.loop.call(m, cx, g, r).catch(e => (e === CUT ? never() : Promise.reject(e)));
+      await call(w, cx => { m.loopRun++; m.looping = true; m.wake?.(); const gen = m.gen, run = m.loopRun; cx.spawn(async cx => { try { await m.loop(cx, gen, run); } finally { if (m.gen === gen && m.loopRun === run) m.looping = false; } }); });
+      await w.frame(100);
+      const F0 = m.book.F, pk = F0.pack;
+      let packs = 0;
+      // (The renumbering's own loop spins at a middle entry while the trap is on: the cut lands there.)
+      F0.pack = function () { packs++; const k = this.e.findIndex((x, i) => x !== null && i > this.e.length / 2); if (k >= 0) this.e[k] = trapped(this.e[k]); return pk.call(this); };
+      const ct = m.changesTake.bind(m), kind = way === "whole" ? "picture" : "changes";
+      let cutAt = null;
+      m.changesTake = (a, key, wy, slice) => {
+        if (cutAt !== null || a?.kind !== kind || Number(a.seq) !== 6601) return ct(a, key, wy, slice);
+        cutAt = Date.now();
+        cutIn(() => ct(a, key, wy));
+        throw CUT;
+      };
+      const few = NAMES.filter((_, i) => i % 30 === 0).map(n => [n, T]);
+      // (As changes: the fake sends them however big, as E10 did (more gone than the picture holds).)
+      if (way === "whole") w.core.changes = "whole"; else w.core.anyChanges = true;
+      w.core.push(picN(6601, T + 2000, [...few, "src/p1.rs"]));
+      for (let i = 0; i < 60 && cutAt === null; i++) await w.frame(50);
+      w.core.changes = true; w.core.anyChanges = false;
+      assert(cutAt !== null && packs === 1, `(${way}: the loop cut off in the Book's renumbering for 6601: ${cutAt !== null}, packs ${packs})`);
+      await drawNow(w);
+      const sent = [...few, ["src/p1.rs", T + 2000], "src/p2.rs"];
+      w.core.push(picN(6602, T + 2500, sent));
+      for (let t = 0; t <= 6000 && Number(m.pic?.seq) !== 6602; t += 100) await w.frame(100);
+      const paths = (m.pic?.files ?? []).map(e => e.path);
+      assert(Number(m.pic?.seq) === 6602 && paths.length === sent.length && new Set(paths).size === paths.length, `cut while the Book renumbered (${way}), the next whole picture holds each path once (${paths.length} files drawn for ${sent.length} sent, ${paths.length - new Set(paths).size} twice; 57b3d06: the paths after the cut twice)`);
+      const n0 = { ...m.changesN };
+      w.core.push(picN(6603, T + 3000, [...sent.slice(0, -1), ["src/p2.rs", T + 2500], "src/p3.rs"]));
+      for (let t = 0; t <= 4000 && Number(m.pic?.seq) !== 6603; t += 100) await w.frame(100);
+      assert(Number(m.pic?.seq) === 6603 && m.changesN.changes > n0.changes && m.changesN.misfit === n0.misfit, `and the changes after it are taken (${way}: ${JSON.stringify(m.changesN)} from ${JSON.stringify(n0)}, the Book's why: ${m.book?.why}; 57b3d06: the counts refused)`);
+      noErrors(w);
+    }
+  }
+  if (part("b4")) {
+    // ((MOD-2C1, REV-MOD-2C finding 1) b4: a cut in the Book's late look (hand, a new late touch's entry first): the space's
+    // late store keeps the arrivals it had, so a late row keeps its arrival (57b3d06: the store's map replaced at the look's
+    // start, the cut kept it part made, and the row went back to its own, older time).)
+    const CH = await import(modFile("changes"));
+    const now = Date.now(), e = (path, v, last) => ({ path, v, did: "read", last, who: [] });
+    const B = new CH.Book(null, () => 10000, null);
+    const P1 = { kind: "picture", seq: 1, run: 1, at: now, behind_ms: 6000, files: [e("p1", 1, now - 5000), e("p2", 1, now - 60000)], outside: [], procs: [], alerts: [] };
+    const c1 = B.whole(P1, "[]").files.find(x => x.path === "p1");
+    assert(c1?.real === now - 5000 && c1.last >= now - 1000, `(p1 handed as a late copy, timed by its arrival: real ${c1?.real}, last ${c1 && c1.last - now})`);
+    const P2 = { kind: "picture", seq: 2, run: 1, at: now + 100, behind_ms: 6000, files: [e("p1", 1, now - 5000), e("p2", 1, now - 60000), trapped(e("p3", 2, now - 4000), "last")], outside: [], procs: [], alerts: [] };
+    const hit0 = spin.hit;
+    cutIn(() => B.whole(P2, "[]"));
+    assert(spin.hit > hit0, `(the late look cut off at p3: the trap hit ${spin.hit - hit0})`);
+    const P3 = { kind: "picture", seq: 3, run: 1, at: now + 200, behind_ms: 0, files: [e("p1", 1, now - 5000), e("p2", 1, now - 60000), e("p3", 2, now - 4000)], outside: [], procs: [], alerts: [] };
+    const c3 = B.whole(P3, "[]").files.find(x => x.path === "p1");
+    assert(c3?.real === now - 5000 && c3.last === c1.last, `a cut in the late look keeps each late row's arrival: p1 still timed by its arrival (last ${c3 && c3.last - now} ms, want ${c1.last - now}; 57b3d06: its own time, ${-5000})`);
   }
   if (part("c")) {
     // (c) A loop that's only slow is never started again: a quiet space (each ask waits its 20 s), the window hidden a while
