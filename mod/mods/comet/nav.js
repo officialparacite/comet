@@ -590,9 +590,15 @@ export class Nav {
   // with the comet mod), else, with no space at all, a new space (space.new: Herdr starts one so for a new tab asked with
   // no space open) and the monitor beside its terminal once that's there (docked()), the keyboard back to it.
   dockNowhere(f, before, cx) {
-    const m = this.m, list = spaces() ?? [], now = new Set(before.map(p => p.pane));
-    const sp = list.find(s => s.id === f?.space) ?? list.find(s => s.active) ?? list[0] ?? null;
+    const m = this.m, now = new Set(before.map(p => p.pane)), P = this.dockPlace(f), sp = P.sp ?? null;
     try {
+      // ((DOCK-2C2, the review's finding 7) A space with a comet pane already: that pane gets the keyboard, as a tab's
+      // does (dock()), and the layout goes back; no second comet tab at each press.)
+      if (P.kind === "there") {
+        run("pane.focus", { pane: P.there.pane });
+        run("layout.switch", { name: m.backTo() });
+        return;
+      }
       if (sp) {
         const token = newToken();
         run("tab.new", { space: sp.id, mod: "comet", props: { dock: token } });
@@ -603,6 +609,21 @@ export class Nav {
       }
       cx.timer.after(DOCK_STEP, cx => this.docked(cx));
     } catch (err) { m.say(`Couldn't dock the monitor: ${hostWords(err)}`, cx); }
+  }
+  // ((DOCK-2C2) Where the layout's dock goes now, as dock() and dockNowhere() choose it (F: focused()): {kind: "beside"}
+  // beside the focused pane; {kind: "there", there} the comet pane already in its tab (or, with no pane focused, in the
+  // space shown), which gets the keyboard; {kind: "tab", sp} a new tab in space SP; {kind: "space"} a new space.)
+  dockPlace(f = focused()) {
+    const before = panes() ?? [], tabOf = id => before.find(p => p.pane === id)?.tab;
+    const recs = Object.values(record()).filter(r => r && typeof r === "object" && before.some(p => p.pane === r.pane));
+    if (f?.pane) {
+      const tab = tabOf(f.pane) ?? f.tab, there = recs.find(r => tabOf(r.pane) === tab);
+      return there ? { kind: "there", there } : { kind: "beside" };
+    }
+    const list = spaces() ?? [], sp = list.find(s => s.id === f?.space) ?? list.find(s => s.active) ?? list[0] ?? null;
+    if (!sp) return { kind: "space" };
+    const tabs = new Set((sp.tabs ?? []).map(t => t.id)), there = recs.find(r => tabs.has(tabOf(r.pane)));
+    return there ? { kind: "there", there, sp } : { kind: "tab", sp };
   }
   docked(cx) {
     const d = this.docking, m = this.m;

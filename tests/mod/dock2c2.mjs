@@ -93,4 +93,41 @@ if (on()) {
   pass("(DOCK-2C2, finding 3) an older record left closed with its point shows nothing: no comet-core call, no view of that space (othersShow), the hint line says what to do; a pick in its @ list drops `closed` and shows the space picked");
 }
 
+// ---- 3. (finding 7) a dock with no pane focused (a layout's terminal block has the keyboard: Herdr's focused() is
+// ---- {space, tab, pane: null, terminal}) into a space that has a comet pane already: that pane gets the keyboard, the
+// ---- layout goes back, no second comet tab; a comet pane in another space only: a new tab as before ----
+const BLOCK = { space: RIFT, tab: "tb1", pane: null, terminal: "tblock", shown: null, agent: null, cwd: "/" };
+async function besideClick(w) {
+  await w.click(await w.viaMore("top-dock"));
+  const m = w.monitor();
+  assert.equal(m.menu?.kind, "dock", `Dock where? opens (${hintText(w)})`);
+  assert.equal(m.menu.items[m.menu.i]?.kind, "beside", "its first row: where the dock goes now");
+  w.h.ran.length = 0;
+  await w.click(`menu-${m.menu.i}`);
+}
+if (on()) {
+  const panes = [term("p1", "tb1"), term("p9", "tb2"), cpane("p51", "tb2"), term("p70", "tb7"), cpane("p71", "tb7")];
+  const rec = { tok2: { pane: "p51", beside: "p9", point: "sp3" }, tok3: { pane: "p71", beside: "p70" } };
+  const w = await world({ spaces: [riftSpace({ tabs: TABS }), API], pics: [FAM], panes, focused: BLOCK, shared: { "comet.back": "ram", "comet.mark": null, "comet.panes": rec } });
+  await w.frame(200);
+  for (let i = 0; i < 2; i++) {
+    await besideClick(w);
+    await S.advance(60);
+    assert.deepEqual(w.h.ran.map(x => [x.name, x.args?.pane ?? x.args?.name ?? null]), [["pane.focus", "p51"], ["layout.switch", "ram"]],
+      `press ${i + 1}: rift has a comet pane (in its tab 2): it gets the keyboard, the layout goes back, no new tab (${hintText(w)})`);
+    assert.deepEqual([w.h.shared.get("comet.panes"), w.h.newTabs?.length ?? 0], [rec, 0], "the records as they were, no comet tab made");
+    w.h.focused = { ...BLOCK };
+  }
+  noErrors(w);
+  // A comet pane in api only: the dock makes a new tab in rift, the space shown.
+  const v = await world({ spaces: [riftSpace({ tabs: TABS }), API], pics: [FAM], panes: [term("p1", "tb1"), term("p70", "tb7"), cpane("p71", "tb7")], focused: BLOCK,
+    shared: { "comet.back": "ram", "comet.mark": null, "comet.panes": { tok3: { pane: "p71", beside: "p70" } } } });
+  await v.frame(200);
+  await besideClick(v);
+  assert.deepEqual(v.h.ran.map(x => [x.name, x.args?.space ?? null]), [["tab.new", RIFT]], `a comet pane in api only: a new tab in rift (${hintText(v)})`);
+  await S.advance(60);
+  noErrors(v);
+  pass("(DOCK-2C2, finding 7) a dock with no pane focused (a layout's terminal block has the keyboard) into a space with a comet pane already gives that pane the keyboard and goes back, press after press, no second comet tab; a comet pane in another space only: a new tab in the space shown");
+}
+
 console.log(`\n${passed} sections passed`);

@@ -758,6 +758,14 @@ if (on()) {
     w.h.ran.length = 0;
     await w.click(await w.viaMore("top-dock"));
     await w.click(menuRow(w));
+    // ((DOCK-2C2, the review's finding 7) The space shown has a comet pane already (the one docked above): it gets the
+    // keyboard, no second comet tab; once it's gone from the records, a new tab.)
+    assert.deepEqual(w.h.ran.map(x => [x.name, x.args.pane ?? x.args.name]), [["pane.focus", made.pane], ["layout.switch", "ram"]], `(DOCK-2C2) no focused pane, the space's comet pane there: it gets the keyboard (${hintText(w)})`);
+    w.h.shared.set("comet.panes", {});
+    w.h.focused = { ...FOCUS, pane: null, terminal: null };
+    w.h.ran.length = 0;
+    await w.click(await w.viaMore("top-dock"));
+    await w.click(menuRow(w));
     const nt = w.h.ran[0]?.args;
     assert.deepEqual(w.h.ran.map(x => x.name), ["tab.new"], `(DOCK-2C) no focused pane: a new tab (${hintText(w)})`);
     assert.deepEqual(nt, { space: FOCUS.space, mod: "comet", props: { dock: nt.props.dock } }, "(DOCK-2C) in the space shown, its props the token alone");

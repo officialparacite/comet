@@ -34,5 +34,23 @@
 "nav.js",
 "    delete next.closed;\n    setShared(PANES, { ...rec, [t]: next });",
 "    setShared(PANES, { ...rec, [t]: next });"
+],
+[
+"D2C2-4 (finding 7) with no pane focused a space's comet pane is passed by: a new tab each press",
+"nav.js",
+"      if (P.kind === \"there\") {\n        run(\"pane.focus\", { pane: P.there.pane });",
+"      if (P.kind === \"there\" && false) {\n        run(\"pane.focus\", { pane: P.there.pane });"
+],
+[
+"D2C2-5 (finding 7) any space's comet pane taken for the shown space's",
+"nav.js",
+"there = recs.find(r => tabs.has(tabOf(r.pane)));",
+"there = recs[0];"
+],
+[
+"D2C2-6 (finding 7) the layout stays after the keyboard goes to the space's comet",
+"nav.js",
+"        run(\"pane.focus\", { pane: P.there.pane });\n        run(\"layout.switch\", { name: m.backTo() });\n",
+"        run(\"pane.focus\", { pane: P.there.pane });\n"
 ]
 ]
