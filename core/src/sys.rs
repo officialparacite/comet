@@ -226,8 +226,16 @@ pub fn proc_info(pid: i32) -> Option<ProcInfo> {
     }
     // SAFETY: mac_info gives a buffer of `size` bytes (a struct of plain
     // integers), and proc_pidinfo writes at most that many into it.
-    mac_info(pid, |pid, flavor, buffer, size| unsafe { proc_pidinfo(pid, flavor, 0, buffer.cast(), size) })
+    mac_info(pid, |pid, flavor, buffer, size| unsafe { proc_pidinfo(pid, flavor, ZOMBIES_TOO, buffer.cast(), size) })
 }
+
+/// proc_pidinfo's `arg` for both forms: not 0, so a process that ended and
+/// isn't reaped yet (a zombie) is read too (XNU's proc_pidinfo_internal sets
+/// `findzomb` for a non-zero arg, then proc_find_zombref), as `ps -A` lists
+/// it and Linux's /proc has it; with 0 a walk ended at a parent that had
+/// just exited (the review of ENG-LAG, its finding 6).
+#[cfg(target_os = "macos")]
+const ZOMBIES_TOO: u64 = 1;
 
 /// Process `pid` now, from /proc/PID/stat (anyone may read it): its parent
 /// is the 4th field, its start the 22nd (clock ticks since the boot,
@@ -628,6 +636,21 @@ mod proc_tests {
         // launchd or init: root's, parent 0.
         let one = proc_info(1).expect("pid 1");
         assert_eq!((one.ppid, one.uid), (0, 0));
+    }
+
+    #[test]
+    fn a_child_that_ended_and_isnt_reaped_yet_is_still_read() {
+        // (ENG-LAG2, the review's finding 6) A zombie: ended, not reaped.
+        // `ps -A` lists it with its parent, and so do /proc and libproc
+        // (asked with a non-zero arg: ZOMBIES_TOO), so a walk through a
+        // parent that just exited goes on. Once reaped: no process.
+        let mut child = std::process::Command::new("/usr/bin/true").spawn().unwrap();
+        let pid = child.id() as i32;
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let z = proc_info(pid).expect("a child that ended and isn't reaped yet");
+        assert_eq!((z.ppid, z.uid), (std::process::id() as i32, crate::paths::current_uid()));
+        child.wait().unwrap();
+        assert_eq!(proc_info(pid), None, "reaped");
     }
 
     #[test]
