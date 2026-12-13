@@ -1,8 +1,9 @@
 // The review of DOCK-2C2 (part DOCK-2C3, Dec 14 2026; semantic-review/2026-12-13-pr-dock2c2.md): a pane whose picked space
 // Herdr closes while it shows it goes to the gone state at once and asks no more, and comes back if Herdr lists it again
 // (issue 2, sections 1-2); Dock where?'s first row says "In this tab's comet" when the click only gives that comet the
-// keyboard (issue 6, section 3). Each section fails on the mod of the commit before its fix, d5becdb's for all
-// (COMET_MOD=<its mod/mods/comet> DOCK2C3_ONLY=N). The mod over the strict stub, as dock2c2.mjs.
+// keyboard (issue 6, section 3); with no pane focused the dock goes to the comet in the tab on screen (issue 7, section 4).
+// Each section fails on the mod of the commit before its fix, d5becdb's for all (COMET_MOD=<its mod/mods/comet>
+// DOCK2C3_ONLY=N). The mod over the strict stub, as dock2c2.mjs.
 //   TZ=UTC node tests/mod/dock2c3.mjs
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -110,6 +111,43 @@ if (on()) {
   assert.deepEqual(w.h.ran.map(x => [x.name, x.args?.pane ?? x.args?.name ?? null]), [["pane.focus", "p50"], ["layout.switch", "ram"]], "the click: that comet gets the keyboard, the layout goes back");
   noErrors(w);
   pass("(DOCK-2C3, issue 6) the focused pane's tab has a comet: Dock where?'s first row says \"In this tab's comet\" and the dock button says so; the click gives that comet the keyboard");
+}
+
+// ---- 4. (issue 7) no pane focused (a layout's terminal block has the keyboard), comets in rift's tab 1 (recorded first)
+// ---- and tab 2 (the one on screen): the dock goes to tab 2's, and its words say what that one shows ----
+if (on()) {
+  const tabs = [{ id: "tb1", index: 1, name: "1", active: false }, { id: "tb2", index: 2, name: "2", active: true }];
+  const panes = [term("p1", "tb1", false), cpane("p50", "tb1"), term("p9", "tb2", false), cpane("p51", "tb2")];
+  const BLOCK = { space: RIFT, tab: "tb2", pane: null, terminal: "tblock", shown: null, agent: null, cwd: "/" };
+  const rec = { tok1: { pane: "p50", beside: "p1", point: "sp2" }, tok2: { pane: "p51", beside: "p9" } };
+  const w = await world({ spaces: [riftSpace({ tabs }), API()], pics: [FAM], panes, focused: BLOCK, shared: { "comet.back": "ram", "comet.mark": null, "comet.panes": rec } });
+  await w.frame(200);
+  await w.click(await w.viaMore("top-dock"));
+  const m = w.monitor(), i = m.menu.items.findIndex(x => x.kind === "beside");
+  assert.deepEqual([m.menu.items[i]?.label, m.menuHint(i)?.text], ["In rift's comet", "rift has a comet already, showing no space (one comet a tab): the keyboard goes to it"], "its first row names the comet in the tab on screen (it shows no space)");
+  w.h.ran.length = 0;
+  await w.click(`menu-${i}`);
+  await S.advance(60);
+  assert.deepEqual(w.h.ran.map(x => [x.name, x.args?.pane ?? x.args?.name ?? null]), [["pane.focus", "p51"], ["layout.switch", "ram"]], "the dock: tab 2's comet (on screen) gets the keyboard, not tab 1's");
+  // focused() null with spaces (a block with no terminal has the keyboard: v0.1.21 window.rs 2198-2201): the active
+  // space's selected tab is the one on screen.
+  w.h.focused = null;
+  await w.frame(10);
+  await w.click(await w.viaMore("top-dock"));
+  w.h.ran.length = 0;
+  await w.click(`menu-${w.monitor().menu.items.findIndex(x => x.kind === "beside")}`);
+  await S.advance(60);
+  assert.deepEqual(w.h.ran.map(x => [x.name, x.args?.pane ?? x.args?.name ?? null]), [["pane.focus", "p51"], ["layout.switch", "ram"]], "focused() null: the comet in the active space's selected tab");
+  // The tab on screen with no comet: the space's other one, as before.
+  w.h.shared.set("comet.panes", { tok1: rec.tok1 }); w.h.focused = { ...BLOCK };
+  await w.frame(10);
+  await w.click(await w.viaMore("top-dock"));
+  w.h.ran.length = 0;
+  await w.click(`menu-${w.monitor().menu.items.findIndex(x => x.kind === "beside")}`);
+  await S.advance(60);
+  assert.deepEqual(w.h.ran.map(x => [x.name, x.args?.pane ?? x.args?.name ?? null]), [["pane.focus", "p50"], ["layout.switch", "ram"]], "no comet in the tab on screen: the space's other one");
+  noErrors(w);
+  pass("(DOCK-2C3, issue 7) no pane focused: the dock goes to the comet in the tab on screen (its words name what it shows), else to the space's other comet");
 }
 
 console.log(`\n${passed} sections passed`);

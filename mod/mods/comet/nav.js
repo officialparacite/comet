@@ -617,6 +617,8 @@ export class Nav {
   // ((DOCK-2C2) Where the layout's dock goes now, as dock() and dockNowhere() choose it (F: focused()): {kind: "beside"}
   // beside the focused pane; {kind: "there", there} the comet pane already in its tab (or, with no pane focused, in the
   // space shown), which gets the keyboard; {kind: "tab", sp} a new tab in space SP; {kind: "space"} a new space.)
+  // ((DOCK-2C3, the review of DOCK-2C2's issue 7) With no pane focused, the comet pane in the tab on screen first (F's
+  // tab, else the space's selected one), then any other of the space's: pane.focus shows the pane's tab.)
   dockPlace(f = focused()) {
     const before = panes() ?? [], tabOf = id => before.find(p => p.pane === id)?.tab;
     const recs = Object.values(record()).filter(r => r && typeof r === "object" && before.some(p => p.pane === r.pane));
@@ -626,7 +628,8 @@ export class Nav {
     }
     const list = spaces() ?? [], sp = list.find(s => s.id === f?.space) ?? list.find(s => s.active) ?? list[0] ?? null;
     if (!sp) return { kind: "space" };
-    const tabs = new Set((sp.tabs ?? []).map(t => t.id)), there = recs.find(r => tabs.has(tabOf(r.pane)));
+    const tabs = new Set((sp.tabs ?? []).map(t => t.id)), onScreen = f?.tab && tabs.has(f.tab) ? f.tab : (sp.tabs ?? []).find(t => t.active)?.id ?? null;
+    const there = recs.find(r => onScreen && tabOf(r.pane) === onScreen) ?? recs.find(r => tabs.has(tabOf(r.pane)));
     return there ? { kind: "there", there, sp } : { kind: "tab", sp };
   }
   // ((DOCK-2C2, the review's finding 4) Dock where?'s first row in the layout, by where it docks now (dockPlace()): its
