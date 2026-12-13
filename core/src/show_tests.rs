@@ -553,22 +553,30 @@ fn repeats_42000_runs_leave_the_record_small() {
 /// (SHOW-E3, the review of SHOW-E2, its finding 1) A burst of one name's
 /// runs: a loop under one sh starts `git status` every 2 ms for 5 s, each
 /// of the 2,500 runs reading the same 100 files outside the project (the
-/// upkeep every 50 runs, as serve ticks). The time the engine takes, in
-/// ms, the most `who` rows a file held, and the rows `cap` sorted and
-/// walked meanwhile.
-fn git_burst(repeats: bool) -> (f64, usize, u64) {
+/// upkeep every 50 runs, as serve ticks). `turns`: the runs take turns
+/// between sh and make, two names of git (SHOW-E4, the review of SHOW-E3,
+/// its finding 3). The time the engine takes, in ms, the most `who` rows a
+/// file held, and the rows `cap` sorted and walked meanwhile.
+fn git_burst(repeats: bool, turns: bool) -> (f64, usize, u64) {
     let mut s = if repeats { with_show(&["repeats"]) } else { S::new() };
     let sh = family(&mut s, "sh");
+    let make = proc(12, 10, "/usr/bin/make");
+    if turns {
+        let m = proc(12, 10, "/bin/zsh");
+        s.fork(4, &proc(10, 1, "/bin/zsh"), &m);
+        s.exec(5, &m, "/usr/bin/make", &["make"]);
+    }
     let paths: Vec<String> = (0..100).map(|f| format!("/w/q/f{f}")).collect();
     let mut most = 0;
     let capped = crate::touch::CAPPED.with(|n| n.get());
     let t0 = std::time::Instant::now();
     for i in 0..2_500 {
         let (pid, ms) = (1_000 + i, 10 + i as i64 * 2);
-        let g = Proc { start: ms * NS_PER_MS, ..proc(pid, 11, "/usr/bin/sh") };
-        s.fork(ms, &sh, &g);
+        let up = if turns && i % 2 == 1 { &make } else { &sh };
+        let g = Proc { start: ms * NS_PER_MS, ..proc(pid, up.pid, &up.exe) };
+        s.fork(ms, up, &g);
         s.exec(ms, &g, "/usr/bin/git", &["git", "status"]);
-        let g = Proc { start: ms * NS_PER_MS, ..proc(pid, 11, "/usr/bin/git") };
+        let g = Proc { start: ms * NS_PER_MS, ..proc(pid, up.pid, "/usr/bin/git") };
         for path in &paths {
             s.open(ms, &g, path, false);
         }
@@ -594,8 +602,8 @@ fn repeats_a_burst_of_one_names_runs_on_shared_files_costs_about_what_it_does_of
     // 6.7× quiet and 10× so loaded when every touch sorted every row).
     let (mut off, mut on, mut rows, mut capped) = (f64::MAX, f64::MAX, 0, 0);
     for _ in 0..3 {
-        off = off.min(git_burst(false).0);
-        let (took, most, walked) = git_burst(true);
+        off = off.min(git_burst(false, false).0);
+        let (took, most, walked) = git_burst(true, false);
         on = on.min(took);
         rows = rows.max(most);
         capped = capped.max(walked);
@@ -604,6 +612,14 @@ fn repeats_a_burst_of_one_names_runs_on_shared_files_costs_about_what_it_does_of
     eprintln!("the burst: {on:.0} ms with Every run its own comet on, {off:.0} ms off; {rows} rows a file at most, {capped} rows sorted and walked");
     assert!(capped < 250_000, "{capped} rows sorted and walked for 250,000 touches");
     assert!(on < 4.0 * off, "Every run its own comet on: {on:.0} ms, off: {off:.0} ms");
+    // Two names' runs taking turns (SHOW-E4, the review of SHOW-E3, its
+    // finding 3): each run's new row is the newest, in front whatever its
+    // group, its group's newest row found second; every touch went through
+    // `cap`, all of a file's rows sorted (12× the switch off).
+    let (took, most, walked) = git_burst(true, true);
+    eprintln!("taking turns: {took:.0} ms; {most} rows a file at most, {walked} rows sorted and walked");
+    assert!(most > 2_000, "taking turns: {most} rows");
+    assert!(walked < 250_000, "taking turns: {walked} rows sorted and walked for 250,000 touches");
 }
 
 /// (SHOW-E4, the review of SHOW-E3, its finding 1) The burst for 8 s: 4,000

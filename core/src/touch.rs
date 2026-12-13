@@ -144,10 +144,14 @@ impl Touched {
     /// of SHOW-E2, its finding 1: with Every run its own comet on, a burst
     /// of one name's runs keeps a row each on every file they share till
     /// they join): its row's time not moved (it keeps its place), its row
-    /// now the newest (to the front), or a new row newer than the newest
-    /// and in its group (in front of it). Any other goes through `cap`.
-    /// (`who` a deque, so a row comes in front without moving the rest; its
-    /// two halves looked through as slices, faster than its own iterator.)
+    /// now the newest (to the front), or a new row newer than the newest (in
+    /// front of it: its group is the file's already, looked for from the
+    /// front, where a burst's is, or new, and then the oldest group goes
+    /// past WHO, as `cap` lets it go, without a sort; the review of SHOW-E3,
+    /// its finding 3: two names' runs taking turns). Any other goes through
+    /// `cap`. (`who` a deque, so a row comes in front without moving the
+    /// rest; its two halves looked through as slices, faster than its own
+    /// iterator.)
     pub fn mark<'c>(&mut self, did: Did, at: i64, circle: usize, counted: bool, group: &dyn Fn(usize) -> &'c str) {
         self.did = self.did.max(did);
         self.last = self.last.max(at);
@@ -172,8 +176,13 @@ impl Touched {
             }
             None => {
                 let row = Who { circle, did, count: counted as u32, last: at };
-                if self.who.front().is_some_and(|w| at > w.last && group(w.circle) == group(circle)) {
+                if self.who.front().is_none_or(|w| at > w.last) {
+                    let g = group(circle);
+                    let known = self.who.iter().any(|w| group(w.circle) == g);
                     self.who.push_front(row);
+                    if !known && self.who.len() > WHO {
+                        keep_groups(&mut self.who, group);
+                    }
                     return;
                 }
                 self.who.push_back(row);
@@ -315,6 +324,11 @@ pub fn cap<'c>(who: &mut VecDeque<Who>, group: &dyn Fn(usize) -> &'c str) {
     if who.len() <= WHO {
         return;
     }
+    keep_groups(who, group);
+}
+
+/// `who`, in `cap`'s order, keeps the rows of its WHO newest groups.
+fn keep_groups<'c>(who: &mut VecDeque<Who>, group: &dyn Fn(usize) -> &'c str) {
     let mut kept: Vec<&str> = Vec::with_capacity(WHO);
     who.retain(|w| {
         let g = group(w.circle);
@@ -502,8 +516,9 @@ mod tests {
         // circles and by the runs of A and B, in time order with ties and
         // late ones, rows new and old, the runs joining their names now
         // and then: after every one, `who` is what the row updated or
-        // pushed and then `cap` gives, and each of mark's three ways round
-        // `cap` was taken.
+        // pushed and then `cap` gives, and each of mark's ways round `cap`
+        // was taken (a new row newest of all in front whatever its group:
+        // SHOW-E4, the review of SHOW-E3, its finding 3).
         fn by_cap(t: &mut Touched, did: Did, at: i64, circle: usize, counted: bool) {
             t.did = t.did.max(did);
             t.last = t.last.max(at);
@@ -522,8 +537,9 @@ mod tests {
             seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
             (seed >> 33) % n
         };
-        // (its time kept, to the front, a new row in front)
-        let mut ways = [0usize; 3];
+        // (its time kept, to the front, a new row in front of its group's
+        // rows, a new row of a group new here in front)
+        let mut ways = [0usize; 4];
         for round in 0..300 {
             let mut fast = Touched::new(Did::Read, 0);
             let mut slow = Touched::new(Did::Read, 0);
@@ -542,7 +558,7 @@ mod tests {
                 match slow.who.iter().position(|w| w.circle == c) {
                     Some(i) if at <= slow.who[i].last => ways[0] += 1,
                     Some(i) if i == 0 || at > slow.who[0].last => ways[1] += 1,
-                    None if slow.who.front().is_some_and(|w| at > w.last && by_name(w.circle) == by_name(c)) => ways[2] += 1,
+                    None if slow.who.front().is_none_or(|w| at > w.last) => ways[if slow.who.iter().any(|w| by_name(w.circle) == by_name(c)) { 2 } else { 3 }] += 1,
                     _ => {}
                 }
                 fast.mark(did, at, c, counted, &by_name);
