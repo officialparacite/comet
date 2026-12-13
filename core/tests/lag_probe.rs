@@ -34,10 +34,14 @@ struct Asked {
     read: Option<i64>,
 }
 
+/// A replay: its name, the recordings, Herdr's state, the files (unused
+/// here) and the settings.
+type Case<'a> = (&'a str, &'a [&'a str], &'a str, Option<&'a str>, Option<&'a str>);
+
 #[test]
 #[ignore]
 fn what_the_engine_waits_on_in_the_mac_recordings() {
-    let cases: [(&str, &[&str], &str, Option<&str>, Option<&str>); 4] = [
+    let cases: [Case; 4] = [
         ("cargo test", &["mac-cargo-test.jsonl.gz"], "mac-cargo-test.herdr.json", Some("rift-acdc3be.files.json"), None),
         ("scene", &["mac-scene.jsonl.gz"], "mac-scene.herdr.json", Some("rift-acdc3be.files.json"), Some("mac-scene.settings.json")),
         ("scene + close", &["mac-scene.jsonl.gz", "mac-scene-close.jsonl.gz"], "mac-scene.herdr.json", Some("rift-acdc3be.files.json"), Some("mac-scene.exact.settings.json")),
@@ -141,13 +145,20 @@ fn what_the_engine_waits_on_in_the_mac_recordings() {
             n as f64 / secs
         );
     }
-    // What one ps run costs here (the Mac's waits are longer: a process
-    // spawn under load, on a Mac with thousands of processes).
+    // What one run of the ps the engine used costs here (the Mac's waits
+    // are longer: a process spawn under load, on a Mac with thousands of
+    // processes), against a walk of the tree by system calls (sys.rs).
     let mut ms = Vec::new();
     for _ in 0..5 {
         let t = Instant::now();
-        let tree = comet_core::run::parents();
-        ms.push((t.elapsed().as_secs_f64() * 1000.0, tree.len()));
+        let out = comet_core::run::output(Path::new("/bin/ps"), &["-A", "-o", "pid=", "-o", "ppid="], std::time::Duration::from_secs(10));
+        ms.push((t.elapsed().as_secs_f64() * 1000.0, out.map(|o| o.lines().count()).unwrap_or(0)));
     }
-    eprintln!("ps -A here: {ms:?} (ms, processes)");
+    let mut tree = comet_core::sys::Tree::new(comet_core::sys::proc_info);
+    let me = std::process::id() as i32;
+    let t = Instant::now();
+    for k in 0..2_000 {
+        tree.ancestors(if k % 2 == 0 { me } else { 3_000_000 + k });
+    }
+    eprintln!("ps -A here: {ms:?} (ms, processes); 2,000 walks by system calls: {:.2} ms", t.elapsed().as_secs_f64() * 1000.0);
 }

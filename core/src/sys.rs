@@ -1,9 +1,11 @@
 //! The few things comet-core asks of the system that Rust's own library
 //! doesn't offer: being told to stop (TERM, INT, HUP) and ending as told
-//! after, whether a process is still there, opening a plain file that's
-//! never a link or a pipe, and opening a regular file to read without ever
-//! waiting on a pipe put in its place, and an account's name. Unix only, as
-//! comet is.
+//! after, whether a process is still there and who its parent is (libproc
+//! on the Mac, /proc on Linux: never a program run), opening a plain file
+//! that's never a link or a pipe, and opening a regular file to read without
+//! ever waiting on a pipe put in its place, and an account's name. Unix
+//! only, as comet is.
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
 
@@ -118,6 +120,234 @@ pub fn alive(pid: i32) -> bool {
     // SAFETY: kill with signal 0 sends nothing; it only checks the pid.
     let r = unsafe { kill(pid, 0) };
     r == 0 || std::io::Error::last_os_error().raw_os_error() != Some(ESRCH)
+}
+
+/// A process as the system has it now, for the tree serve walks when a
+/// process is first seen with no parent kept (procs.rs `get_live`): its
+/// parent now (launchd or init once the one that made it ended), when it
+/// started (nanoseconds since 1970; None on the Mac for another account's
+/// process, whose start only root may read) and its effective uid.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProcInfo {
+    pub ppid: i32,
+    pub start: Option<i64>,
+    pub uid: u32,
+}
+
+/// libproc's two answers about a process, as <sys/proc_info.h> lays them
+/// out (struct proc_bsdinfo and struct proc_bsdshortinfo). They're read on
+/// the Mac only, but built and tested everywhere (`mac_info`).
+mod libproc {
+    /// struct proc_bsdinfo: the owner's own processes (root's for root).
+    pub const PROC_PIDTBSDINFO: i32 = 3;
+    /// struct proc_bsdshortinfo: any process's, but with no start time.
+    pub const PROC_PIDT_SHORTBSDINFO: i32 = 13;
+    #[repr(C)]
+    #[derive(Default)]
+    pub struct BsdInfo {
+        pub pbi_flags: u32,
+        pub pbi_status: u32,
+        pub pbi_xstatus: u32,
+        pub pbi_pid: u32,
+        pub pbi_ppid: u32,
+        pub pbi_uid: u32,
+        pub pbi_gid: u32,
+        pub pbi_ruid: u32,
+        pub pbi_rgid: u32,
+        pub pbi_svuid: u32,
+        pub pbi_svgid: u32,
+        pub rfu_1: u32,
+        pub pbi_comm: [u8; 16],
+        pub pbi_name: [u8; 32],
+        pub pbi_nfiles: u32,
+        pub pbi_pgid: u32,
+        pub pbi_pjobc: u32,
+        pub e_tdev: u32,
+        pub e_tpgid: u32,
+        pub pbi_nice: i32,
+        pub pbi_start_tvsec: u64,
+        pub pbi_start_tvusec: u64,
+    }
+    #[repr(C)]
+    #[derive(Default)]
+    pub struct ShortInfo {
+        pub pbsi_pid: u32,
+        pub pbsi_ppid: u32,
+        pub pbsi_pgid: u32,
+        pub pbsi_status: u32,
+        pub pbsi_comm: [u8; 16],
+        pub pbsi_flags: u32,
+        pub pbsi_uid: u32,
+        pub pbsi_gid: u32,
+        pub pbsi_ruid: u32,
+        pub pbsi_rgid: u32,
+        pub pbsi_svuid: u32,
+        pub pbsi_svgid: u32,
+        pub pbsi_rfu: u32,
+    }
+    // Their sizes on the Mac: proc_pidinfo answers only a buffer of the
+    // exact size, and says how many bytes it wrote.
+    const _: () = assert!(std::mem::size_of::<BsdInfo>() == 136 && std::mem::size_of::<ShortInfo>() == 64);
+}
+
+/// Process `pid` as libproc's proc_pidinfo (`pidinfo`: pid, flavor, buffer,
+/// its size; the bytes written) says it: the full form for the owner's own
+/// processes, else the short one, with no start (another account's).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn mac_info(pid: i32, pidinfo: impl Fn(i32, i32, *mut u8, i32) -> i32) -> Option<ProcInfo> {
+    use libproc::*;
+    if pid <= 0 {
+        return None;
+    }
+    let mut b = BsdInfo::default();
+    let size = std::mem::size_of::<BsdInfo>() as i32;
+    if pidinfo(pid, PROC_PIDTBSDINFO, (&mut b as *mut BsdInfo).cast(), size) == size {
+        let start = i64::try_from(b.pbi_start_tvsec)
+            .ok()
+            .and_then(|s| s.checked_mul(crate::time::NS_PER_S))
+            .and_then(|s| s.checked_add(b.pbi_start_tvusec.min(999_999) as i64 * 1_000));
+        return Some(ProcInfo { ppid: b.pbi_ppid as i32, start, uid: b.pbi_uid });
+    }
+    let mut s = ShortInfo::default();
+    let size = std::mem::size_of::<ShortInfo>() as i32;
+    (pidinfo(pid, PROC_PIDT_SHORTBSDINFO, (&mut s as *mut ShortInfo).cast(), size) == size)
+        .then_some(ProcInfo { ppid: s.pbsi_ppid as i32, start: None, uid: s.pbsi_uid })
+}
+
+/// Process `pid` now, by a system call: libproc's proc_pidinfo on the Mac,
+/// /proc/PID/stat on Linux. No program is run for it: `ps` was one, a
+/// process spawn on the engine's thread, and on a busy Mac each run held
+/// every event behind it (part ENG-LAG). None: no such process now (or one
+/// the system won't describe).
+#[cfg(target_os = "macos")]
+pub fn proc_info(pid: i32) -> Option<ProcInfo> {
+    extern "C" {
+        fn proc_pidinfo(pid: i32, flavor: i32, arg: u64, buffer: *mut std::ffi::c_void, size: i32) -> i32;
+    }
+    // SAFETY: mac_info gives a buffer of `size` bytes (a struct of plain
+    // integers), and proc_pidinfo writes at most that many into it.
+    mac_info(pid, |pid, flavor, buffer, size| unsafe { proc_pidinfo(pid, flavor, 0, buffer.cast(), size) })
+}
+
+/// Process `pid` now, from /proc/PID/stat (anyone may read it): its parent
+/// is the 4th field, its start the 22nd (clock ticks since the boot,
+/// /proc/stat's `btime`), counted after the name, which may hold spaces and
+/// parentheses (it ends at the last `)`); its uid is its /proc folder's.
+#[cfg(target_os = "linux")]
+pub fn proc_info(pid: i32) -> Option<ProcInfo> {
+    use std::os::unix::fs::MetadataExt;
+    if pid <= 0 {
+        return None;
+    }
+    let dir = format!("/proc/{pid}");
+    let text = std::fs::read(format!("{dir}/stat")).ok()?;
+    let end = text.iter().rposition(|&c| c == b')')?;
+    let rest = std::str::from_utf8(text.get(end + 1..)?).ok()?;
+    let fields: Vec<&str> = rest.split_whitespace().collect();
+    let ppid: i32 = fields.get(1)?.parse().ok()?;
+    let ticks: i64 = fields.get(19)?.parse().ok()?;
+    let uid = std::fs::metadata(&dir).ok()?.uid();
+    let start = linux_clock().and_then(|(boot, tick)| ticks.checked_mul(tick)?.checked_add(boot));
+    Some(ProcInfo { ppid, start, uid })
+}
+
+/// The boot (nanoseconds since 1970) and a clock tick (nanoseconds), read once.
+#[cfg(target_os = "linux")]
+fn linux_clock() -> Option<(i64, i64)> {
+    extern "C" {
+        fn sysconf(name: i32) -> std::ffi::c_long;
+    }
+    const SC_CLK_TCK: i32 = 2;
+    static CLOCK: std::sync::OnceLock<Option<(i64, i64)>> = std::sync::OnceLock::new();
+    *CLOCK.get_or_init(|| {
+        let stat = std::fs::read_to_string("/proc/stat").ok()?;
+        let boot: i64 = stat.lines().find_map(|l| l.strip_prefix("btime "))?.trim().parse().ok()?;
+        // SAFETY: sysconf only reads a system setting.
+        let hz = unsafe { sysconf(SC_CLK_TCK) } as i64;
+        (hz > 0).then(|| (boot * crate::time::NS_PER_S, crate::time::NS_PER_S / hz))
+    })
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+pub fn proc_info(_pid: i32) -> Option<ProcInfo> {
+    None
+}
+
+/// How long a process read is kept, and how many are kept at most.
+pub const TREE_KEEP: std::time::Duration = std::time::Duration::from_secs(1);
+pub const TREE_MOST: usize = 4_096;
+
+/// The system's process tree as serve walks it: a process at a time, read
+/// by `read` (`proc_info`) and kept TREE_KEEP by its pid with its start, so
+/// the processes a walk passes through again and again (a terminal's shell,
+/// the agent in it) are read once a second at most; a pid read again as
+/// another process (its start changed) takes the new one. At most
+/// TREE_MOST are kept: past them, those older than TREE_KEEP go, then all.
+pub struct Tree<R: FnMut(i32) -> Option<ProcInfo>> {
+    read: R,
+    kept: HashMap<i32, (ProcInfo, std::time::Instant)>,
+}
+
+impl<R: FnMut(i32) -> Option<ProcInfo>> Tree<R> {
+    pub fn new(read: R) -> Self {
+        Tree { read, kept: HashMap::new() }
+    }
+
+    /// How many processes are kept now.
+    pub fn kept(&self) -> usize {
+        self.kept.len()
+    }
+
+    fn get(&mut self, pid: i32, now: std::time::Instant) -> Option<ProcInfo> {
+        if let Some((info, at)) = self.kept.get(&pid) {
+            if now.saturating_duration_since(*at) < TREE_KEEP {
+                return Some(*info);
+            }
+        }
+        let info = (self.read)(pid);
+        match info {
+            Some(i) => {
+                if self.kept.len() >= TREE_MOST && !self.kept.contains_key(&pid) {
+                    self.kept.retain(|_, (_, at)| now.saturating_duration_since(*at) < TREE_KEEP);
+                    if self.kept.len() >= TREE_MOST {
+                        self.kept.clear();
+                    }
+                }
+                self.kept.insert(pid, (i, now));
+            }
+            None => {
+                self.kept.remove(&pid);
+            }
+        }
+        info
+    }
+
+    /// `pid` and its parents, nearest first, up to launchd or init (pid 1,
+    /// never in it), 64 at most: what procs.rs `get_live` looks for a
+    /// terminal's shell among. A parent that started after the process
+    /// below it is another process that took the pid of one that ended: the
+    /// chain ends below it. `pid` comes first whatever the system says.
+    pub fn ancestors(&mut self, pid: i32) -> Vec<i32> {
+        let now = std::time::Instant::now();
+        let mut out = vec![pid];
+        let mut below = self.get(pid, now);
+        let mut at = pid;
+        while out.len() < 64 {
+            let Some(b) = below else { break };
+            let up = b.ppid;
+            if up <= 1 || up == at {
+                break;
+            }
+            let Some(p) = self.get(up, now) else { break };
+            if p.start.zip(b.start).is_some_and(|(ps, bs)| ps > bs) {
+                break;
+            }
+            out.push(up);
+            at = up;
+            below = Some(p);
+        }
+        out
+    }
 }
 
 // open(2)'s flags Rust's OpenOptions has no names for (its own files are
@@ -367,5 +597,133 @@ mod user_name_tests {
         let free = (60_000..4_000_000_000u32).step_by(7_919).find(|&u| std::process::Command::new("id").arg("-un").arg(u.to_string()).output().is_ok_and(|o| !o.status.success()));
         let free = free.expect("a free uid");
         assert_eq!(super::user_name(free), None, "uid {free}");
+    }
+}
+
+#[cfg(test)]
+mod proc_tests {
+    //! The process tree read by system calls (part ENG-LAG).
+    use super::*;
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+
+    #[test]
+    fn this_process_its_parent_and_a_finished_one() {
+        let me = proc_info(std::process::id() as i32).expect("this process");
+        assert_eq!(me.ppid, std::os::unix::process::parent_id() as i32);
+        assert_eq!(me.uid, crate::paths::current_uid());
+        let now = crate::pipes::now_ns();
+        // Linux counts the start from the boot's whole second: a second's slack.
+        let start = me.start.expect("its own start");
+        assert!(start <= now + crate::time::NS_PER_S && start > now - 30 * 86_400 * crate::time::NS_PER_S, "{start} against {now}");
+        // Its parent started before it.
+        let parent = proc_info(me.ppid).expect("its parent");
+        assert!(parent.start.is_none_or(|p| p <= start + crate::time::NS_PER_S));
+        // A child that ended and was reaped is no process; nor are 0 and -1.
+        let mut child = std::process::Command::new("/usr/bin/true").spawn().unwrap();
+        let pid = child.id() as i32;
+        child.wait().unwrap();
+        assert_eq!(proc_info(pid), None, "a reaped child");
+        assert_eq!((proc_info(0), proc_info(-1)), (None, None));
+        // launchd or init: root's, parent 0.
+        let one = proc_info(1).expect("pid 1");
+        assert_eq!((one.ppid, one.uid), (0, 0));
+    }
+
+    #[test]
+    fn libprocs_two_forms_read_as_the_mac_gives_them() {
+        // The full form: parent, start (seconds and microseconds) and uid.
+        let full = |pid: i32, flavor: i32, buf: *mut u8, size: i32| -> i32 {
+            if flavor != libproc::PROC_PIDTBSDINFO || pid != 77 {
+                return 0;
+            }
+            assert_eq!(size as usize, std::mem::size_of::<libproc::BsdInfo>());
+            let b = libproc::BsdInfo { pbi_pid: 77, pbi_ppid: 70, pbi_uid: 501, pbi_ruid: 502, pbi_start_tvsec: 1_797_000_000, pbi_start_tvusec: 123_456, ..Default::default() };
+            // SAFETY: the buffer is a BsdInfo of `size` bytes.
+            unsafe { std::ptr::write(buf.cast::<libproc::BsdInfo>(), b) };
+            size
+        };
+        assert_eq!(mac_info(77, full), Some(ProcInfo { ppid: 70, start: Some(1_797_000_000_123_456_000), uid: 501 }));
+        // Another account's: the full form is refused, the short one has no start.
+        let short = |pid: i32, flavor: i32, buf: *mut u8, size: i32| -> i32 {
+            if flavor != libproc::PROC_PIDT_SHORTBSDINFO {
+                return 0;
+            }
+            assert_eq!(size as usize, std::mem::size_of::<libproc::ShortInfo>());
+            let s = libproc::ShortInfo { pbsi_pid: pid as u32, pbsi_ppid: 1, pbsi_uid: 0, pbsi_ruid: 501, ..Default::default() };
+            // SAFETY: the buffer is a ShortInfo of `size` bytes.
+            unsafe { std::ptr::write(buf.cast::<libproc::ShortInfo>(), s) };
+            size
+        };
+        assert_eq!(mac_info(88, short), Some(ProcInfo { ppid: 1, start: None, uid: 0 }));
+        // Neither (no such process), a short answer, or no pid at all.
+        assert_eq!(mac_info(99, |_, _, _, _| 0), None);
+        assert_eq!(mac_info(99, |_, _, _, size| size - 8), None);
+        assert_eq!(mac_info(0, |_, _, _, _| panic!("asked for pid 0")), None);
+    }
+
+    /// The pids a made-up system was asked, in order.
+    type Reads = std::rc::Rc<RefCell<Vec<i32>>>;
+
+    /// A made-up system: pid to (parent, start), every read counted.
+    fn system(procs: &[(i32, i32, Option<i64>)]) -> (Tree<impl FnMut(i32) -> Option<ProcInfo>>, Reads) {
+        let map: HashMap<i32, (i32, Option<i64>)> = procs.iter().map(|&(p, pp, s)| (p, (pp, s))).collect();
+        let reads = std::rc::Rc::new(RefCell::new(Vec::new()));
+        let r = reads.clone();
+        (Tree::new(move |pid| {
+            r.borrow_mut().push(pid);
+            map.get(&pid).map(|&(ppid, start)| ProcInfo { ppid, start, uid: 501 })
+        }), reads)
+    }
+
+    #[test]
+    fn a_walk_goes_up_to_launchd_and_stops_at_a_reused_pid() {
+        // cargo (40) under kiro (30) under the shell (20) under herdr (10) under launchd.
+        let (mut t, reads) = system(&[(40, 30, Some(400)), (30, 20, Some(300)), (20, 10, Some(200)), (10, 1, Some(100)), (1, 0, None)]);
+        assert_eq!(t.ancestors(40), [40, 30, 20, 10]);
+        // Kept: the same walk again reads nothing.
+        let n = reads.borrow().len();
+        assert_eq!(t.ancestors(30), [30, 20, 10]);
+        assert_eq!(reads.borrow().len(), n, "kept a second");
+        // A pid no process has now: itself alone.
+        assert_eq!(t.ancestors(55), [55]);
+        // 31's parent pid 21 is a process that started after it (the parent
+        // ended, its pid went to another): the chain ends at 31.
+        let (mut t, _) = system(&[(31, 21, Some(300)), (21, 11, Some(900)), (11, 1, Some(100))]);
+        assert_eq!(t.ancestors(31), [31]);
+        // Another account's parent tells no start: taken as it says.
+        let (mut t, _) = system(&[(32, 22, Some(300)), (22, 12, None), (12, 1, Some(50))]);
+        assert_eq!(t.ancestors(32), [32, 22, 12]);
+        // A pid its own parent, and a loop: never more than 64.
+        let (mut t, _) = system(&[(5, 5, Some(1))]);
+        assert_eq!(t.ancestors(5), [5]);
+        let (mut t, _) = system(&[(6, 7, Some(1)), (7, 6, Some(1))]);
+        assert_eq!(t.ancestors(6).len(), 64);
+    }
+
+    #[test]
+    fn what_a_walk_keeps_goes_after_a_second_and_never_grows_past_its_bound() {
+        let (mut t, reads) = system(&[(40, 30, Some(4)), (30, 1, Some(3))]);
+        t.ancestors(40);
+        let n = reads.borrow().len();
+        std::thread::sleep(TREE_KEEP + std::time::Duration::from_millis(50));
+        t.ancestors(40);
+        assert_eq!(reads.borrow().len(), n * 2, "read again after TREE_KEEP");
+        // Many processes, each read once: at most TREE_MOST kept.
+        let many: Vec<(i32, i32, Option<i64>)> = (2..(TREE_MOST as i32 + 1_000)).map(|p| (p, 1, Some(1))).collect();
+        let (mut t, _) = system(&many);
+        for &(p, _, _) in &many {
+            t.ancestors(p);
+            assert!(t.kept() <= TREE_MOST);
+        }
+        // A process that ended is let go at once.
+        let gone = std::cell::Cell::new(false);
+        let mut t = Tree::new(|pid| (!gone.get()).then_some(ProcInfo { ppid: 1, start: Some(pid as i64), uid: 0 }));
+        t.ancestors(9);
+        assert_eq!(t.kept(), 1);
+        gone.set(true);
+        std::thread::sleep(TREE_KEEP + std::time::Duration::from_millis(50));
+        t.ancestors(9);
+        assert_eq!(t.kept(), 0);
     }
 }

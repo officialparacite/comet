@@ -99,7 +99,13 @@ open at once).
   hold the first look inside `~/Desktop` up until the owner answers its prompt, and meanwhile the
   other spaces are pictured, the want files renewed, TERM taken; such a space is watched once its
   folder is known. Its queues hold a few batches of the pipes' lines: an engine that falls behind
-  stops reading, and what eslogger then drops shows in `missed`. Exact changes' 2 s waits (a close
+  stops reading, and what eslogger then drops shows in `missed`. Nothing on the events' path waits
+  on another program: a process first seen with no parent kept (it started before serve, or its
+  parent's fork never came) finds its family through the system's process tree, read a process at
+  a time by a system call (libproc's `proc_pidinfo` on the Mac, `/proc/PID/stat` on Linux) and
+  kept a second, where it ran `/bin/ps -A` up to once a second before Dec 13 2026, each run a
+  process spawn that on a busy Mac held every event behind it for a second or more (status's
+  `spawned` counts the programs serve has started: Herdr's commands only). Exact changes' 2 s waits (a close
   ahead of its opening, a program's openings past its exit, a file renamed before its close came)
   run on a clock that never steps, as the merger's hold does.
 - **The listing** of a space's folder (when its watching starts, on a thread of its own) is
@@ -189,7 +195,7 @@ open at once).
     while Herdr hasn't given the terminal's shell pid). Off: `held.idle` counts those terminals.
   - `others` (Other accounts' programs): events of processes whose real, effective and audit uids
     are all others' than the owner's are taken, as outsiders' (touching only the space's files);
-    such a process never asks `/bin/ps` for its family, nor shares a circle with an owner's
+    such a process never walks the system's process tree for its family, nor shares a circle with an owner's
     process: its way down's first part carries its account (`1@1~_spotlight/mdworker_shared`).
     Off: dropped, and `held.others` counts each one that would have touched a watched space's
     files (of the kinds the engine takes; never Whole Mac's). Off after on: their circles are let
@@ -341,7 +347,7 @@ open at once).
   found by its id before its name, so `--space mac` names Whole Mac (or Herdr's space with that
   id), never a Herdr space only named `mac`: name that one by its id. Whole Mac records only what
   the terminals `track` names run: every process forked below a tracked terminal's shell (the
-  terminal's family, as for any space; one older than serve placed through `ps`), from when the
+  terminal's family, as for any space; one older than serve placed through the system's process tree), from when the
   terminal is tracked until it's turned off, with every path they touch anywhere, spelled from
   `/` without its slash (`Users/o/notes.txt`; an alert's `from` too). Its top level is listed one
   level, every folder folded, as for any space whose folder is `/`; library reads are hidden and
@@ -648,8 +654,9 @@ text (`null` for an empty file; a path ending in `/` is a folder).
   `src/open.rs` keeps the monitors open (`open.json`);
   `src/pipes.rs` reads a watcher's pipe and parses on a pool of threads; `src/proto.rs` is the
   socket's requests; `src/paths.rs` says where everything is and finds programs by full path;
-  `src/run.rs` runs Herdr's commands (Herdr's own copies under their links' names) and `ps`;
-  `src/sys.rs` catches TERM, INT and HUP, and opens want files and locks never through a link;
+  `src/run.rs` runs Herdr's commands (Herdr's own copies under their links' names);
+  `src/sys.rs` catches TERM, INT and HUP, opens want files and locks never through a link, and
+  reads the system's process tree a process at a time (`proc_info`, `Tree`);
   `src/doctor.rs` is doctor.
 - `tests/recordings.rs` runs everything on the Mac's recordings; `src/rules_tests.rs` checks the
   rules on small made-up streams (`src/whole_tests.rs` Whole Mac's); `tests/serve.rs` runs serve and

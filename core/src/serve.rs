@@ -592,32 +592,15 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
     result
 }
 
-/// The system's process tree, looked up as `ps` gives it, at most once a
-/// second (a process that started before the watcher: procs.rs `get_live`).
+/// The system's process tree, a pid's parents nearest first, for a process
+/// that started before the watcher (procs.rs `get_live`): each process read
+/// by a system call (sys::proc_info: libproc on the Mac, /proc on Linux) and
+/// kept a second (sys::Tree). No program runs on the engine's thread for it:
+/// `/bin/ps -A` did, up to once a second, and on a busy Mac each run held
+/// every event behind it (part ENG-LAG).
 fn process_tree() -> impl FnMut(i32) -> Vec<i32> {
-    let mut tree: HashMap<i32, i32> = HashMap::new();
-    let mut read: Option<Instant> = None;
-    move |pid| {
-        if !tree.contains_key(&pid) && read.is_none_or(|t| t.elapsed() > Duration::from_secs(1)) {
-            tree = crate::run::parents();
-            read = Some(Instant::now());
-        }
-        let mut out = Vec::new();
-        let mut at = pid;
-        while out.len() < 64 {
-            match tree.get(&at) {
-                Some(&up) if up > 0 && up != at => {
-                    out.push(at);
-                    at = up;
-                }
-                _ => break,
-            }
-        }
-        if out.is_empty() || out[0] != pid {
-            out.insert(0, pid);
-        }
-        out
-    }
+    let mut tree = crate::sys::Tree::new(crate::sys::proc_info);
+    move |pid| tree.ancestors(pid)
 }
 
 /// The children serve runs now (`hc events`), ended when it stops.
@@ -1326,6 +1309,8 @@ impl Server {
             // file taken away, as after a sleep): its events then aren't in `missed`.
             "missed_ms": self.pipes.iter().map(|p| p.missed_ms).sum::<u64>(),
             "merging": self.merger.len(),
+            // The programs serve started so far (Herdr's commands; nothing on the events' path).
+            "spawned": crate::run::spawned(),
             "taken": self.taken,
             "connections": {"open": self.conns.open.load(Ordering::SeqCst), "refused": self.conns.refused.load(Ordering::Relaxed)},
         })
@@ -2060,5 +2045,33 @@ impl Server {
         if self.opened.save().is_err() {
             log_once(&mut self.logged, "open.json can't be written: the monitors open now close if serve starts again");
         }
+    }
+}
+
+#[cfg(test)]
+mod tree_tests {
+    //! The process tree serve's engine walks (part ENG-LAG).
+
+    #[test]
+    fn the_process_tree_runs_no_program() {
+        // A process first seen with no parent kept asks the tree for its
+        // family on the engine's thread. It used to run `/bin/ps -A` (up to
+        // once a second); now each process is read by a system call, so the
+        // walk starts no child, whatever pids it's asked.
+        let mut tree = super::process_tree();
+        let before = crate::run::spawned_here();
+        let me = std::process::id() as i32;
+        let up = tree(me);
+        for pid in [3_000_001, 3_000_002, me, 1] {
+            tree(pid);
+        }
+        let t = std::time::Instant::now();
+        for k in 0..2_000 {
+            tree(3_100_000 + k);
+        }
+        assert_eq!(crate::run::spawned_here(), before, "no program started for the tree");
+        assert!(t.elapsed() < std::time::Duration::from_millis(500), "2,000 walks in {:?}", t.elapsed());
+        assert_eq!(up.get(..2), Some(&[me, std::os::unix::process::parent_id() as i32][..]), "this process, then its parent: {up:?}");
+        assert!(!up.contains(&1) && !up.contains(&0), "launchd or init never in it: {up:?}");
     }
 }
