@@ -183,6 +183,10 @@ esac
             // The first terminal isn't read again meanwhile (hc get): the
             // programs serve starts are Herdr's first looks alone.
             .env("COMET_FIRSTS_MS", "600000")
+            // The watcher is eslogger, on Linux too: linux-engine's serve
+            // picks the system's (bpftrace) unless told, and would read these
+            // lines as bpftrace's (the review of ENG-LAG, its finding 7).
+            .env("COMET_WATCHER", "eslogger")
             .stdin(Stdio::null());
         if let Ok(cpus) = std::env::var("COMET_LAG_TASKSET") {
             // The probe on one CPU shared with busy loops: serve gets a share
