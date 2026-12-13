@@ -5437,3 +5437,31 @@ fn eng2c6_a_carried_sensitive_delete_keeps_its_flag() {
     assert_eq!((env["sensitive"].as_bool(), env["gone"].as_i64()), (Some(true), Some(10)), "{env}");
     assert!(alerts_of(&p).iter().any(|a| a.0 == "dist/.env"), "its ⚠ stays: {:?}", alerts_of(&p));
 }
+
+#[test]
+fn eng2c6_a_folder_opened_while_file_details_is_off_is_counted_beside_the_switch() {
+    // (The review of ENG-2C5, its issue 6) A folder opened (O_DIRECTORY) is
+    // a details read under Watch › File details (ENG-2C5's 7b). With the
+    // switch off, the default, the watcher isn't asked for stats, but
+    // folders' opens still come with the opens, and they were dropped with
+    // no count. Each one the space would have taken counts in
+    // `held.details` now; with the switch on they're entries, uncounted.
+    let run = |kinds: &[&str]| {
+        let mut s = listed_with(with_kinds(kinds), &["src/a.rs", "x"]);
+        let ls = family(&mut s, "ls");
+        for (ms, path) in [(10, "/w/p/src"), (11, "/w/p"), (12, "/Users/o/notes")] {
+            s.at(ms, ls.clone(), What::Open { path: path.into(), write: false, node: Node::Folder });
+        }
+        // An outsider's open of a folder outside the project: none of the space's.
+        let other = proc(40, 1, "/usr/bin/mdworker");
+        s.at(13, other, What::Open { path: "/Users/o/elsewhere".into(), write: false, node: Node::Folder });
+        s.pic(100)
+    };
+    let off = run(&[]);
+    assert_eq!(off["held"]["details"], 3, "{}", off["held"]);
+    assert!(file(&off, "src").get("did").is_none() && outside_box(&off, "~/notes").is_none(), "not recorded: {}", off["files"]);
+    let on = run(&["stat"]);
+    assert_eq!(on["held"]["details"], 0, "{}", on["held"]);
+    assert_eq!(file(&on, "src")["who"][0][4]["details"], 10, "{}", file(&on, "src"));
+    assert!(outside_box(&on, "~/notes").is_some(), "{}", on["outside"]);
+}

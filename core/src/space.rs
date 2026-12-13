@@ -1031,12 +1031,15 @@ pub struct Watched {
     /// Devices' touches by the space's programs while Settings › Show ›
     /// Devices is off (part ENG-2C4).
     pub held_devices: u64,
+    /// Folders opened while Watch › File details is off, each a details
+    /// read the record didn't take (part ENG-2C6; Engine::held_details).
+    pub held_details: u64,
     /// A touch being made raises no alert of its own (a moved folder's new
     /// name: the move's alerts say it).
     quiet: bool,
-    /// Those two as the last seq counted them, and when a change of them
-    /// alone last counted one (at most once every HELD_NS: Engine::look_again).
-    pub held_seen: ((u64, u64, u64), Option<i64>),
+    /// Those as the last seq counted them, and when a change of them alone
+    /// last counted one (at most once every HELD_NS: Engine::look_again).
+    pub held_seen: ((u64, u64, u64, u64), Option<i64>),
     /// The runs' own circles (Every run its own comet), and the earliest
     /// time one of them is due to join its name's (`join_runs`).
     pub runs: Vec<usize>,
@@ -1116,8 +1119,9 @@ impl Watched {
             held_others: 0,
             held_backups: 0,
             held_devices: 0,
+            held_details: 0,
             quiet: false,
-            held_seen: ((0, 0, 0), None),
+            held_seen: ((0, 0, 0, 0), None),
             runs: Vec::new(),
             join_at: None,
             backup_of: HashMap::new(),
@@ -1224,6 +1228,11 @@ impl Watched {
     /// counted waits for the next slot. What its pictures show by time alone
     /// changes too once its due time passes; each time the seq moves, the
     /// next due time is worked out (`due_after`; E10d).
+    /// What it held back, as `held_seen` keeps it.
+    pub fn held(&self) -> (u64, u64, u64, u64) {
+        (self.held_others, self.held_backups, self.held_devices, self.held_details)
+    }
+
     pub fn tick(&mut self, procs: &Procs, now: i64) {
         if self.join_at.is_some_and(|t| t <= now) {
             self.join_runs(procs, now);
@@ -1238,7 +1247,7 @@ impl Watched {
                 self.bumped = Some(slot);
                 self.dirty = false;
                 self.due = self.due_after(procs, now);
-                self.held_seen.0 = (self.held_others, self.held_backups, self.held_devices);
+                self.held_seen.0 = self.held();
             }
         }
     }
@@ -1261,7 +1270,7 @@ impl Watched {
             self.bumped = Some(now.div_euclid(SEQ_NS));
             self.dirty = false;
             self.due = self.due_after(procs, now);
-            self.held_seen.0 = (self.held_others, self.held_backups, self.held_devices);
+            self.held_seen.0 = self.held();
         }
     }
 

@@ -513,7 +513,7 @@ impl Engine {
             }
             // What's held back (`held`) changing alone: at most once in
             // HELD_NS (it rides on any other seq meanwhile, Watched::tick).
-            let held = (w.held_others, w.held_backups, w.held_devices);
+            let held = w.held();
             if held != w.held_seen.0 && w.held_seen.1.is_none_or(|t| now < t || now - t >= HELD_NS) {
                 w.held_seen = (held, Some(now));
                 w.changed();
@@ -804,6 +804,13 @@ impl Engine {
                     // it, and the open was dropped with no count). Its
                     // listing or its stat within the second is the same touch.
                     self.listed(p, path, true, t);
+                } else if *node == Node::Folder {
+                    // Watch › File details off: the watcher isn't asked for
+                    // stats, but folders' opens come with the opens. Each one
+                    // a space would have taken is counted beside the switch,
+                    // `held.details` (part ENG-2C6, the review of ENG-2C5,
+                    // its issue 6: dropped with no count).
+                    self.held_details(p, path);
                 }
             }
             What::Close { path, modified, node } => {
@@ -1214,6 +1221,20 @@ impl Engine {
                 Some(rel) => w.folder_listed(&ctx, &self.procs, p, family, &rel, details, t),
                 None if family => w.folder_listed_out(&ctx, &self.procs, p, path, details, t),
                 None => {}
+            }
+        }
+    }
+
+    /// Process `p` opened folder `path` while Watch › File details is off:
+    /// each space that would have taken it as a details read (`listed`'s,
+    /// Whole Mac's only from its families) counts it in `held.details`.
+    fn held_details(&mut self, p: Pidx, path: &str) {
+        let fam = self.family_space(p);
+        let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
+        for w in &mut self.watched {
+            let Some(family) = takes(w, fam, tracked) else { continue };
+            if (family || w.rel_of(path).is_some()) && (family || !w.whole) {
+                w.held_details += 1;
             }
         }
     }

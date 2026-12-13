@@ -95,7 +95,8 @@ pub struct Picture {
 /// on the space's files dropped (`others`), saves through a backup merged
 /// into the saved file (`backups`), and the space's terminals none of whose
 /// processes is in this picture (`idle`, 0 while Shells and idle terminals
-/// is on: they're entries then).
+/// is on: they're entries then); devices' touches (`devices`); and, while
+/// Watch › File details is off, folders opened (`details`).
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct HeldBack {
     pub others: u64,
@@ -104,6 +105,11 @@ pub struct HeldBack {
     /// Devices', named pipes' and sockets' touches by the space's programs
     /// while Settings › Show › Devices is off (part ENG-2C4).
     pub devices: u64,
+    /// Folders opened while Watch › File details is off: each a details
+    /// read of the folder the record didn't take (part ENG-2C6, the review
+    /// of ENG-2C5, its issue 6). Stats aren't asked of the watcher then, so
+    /// only these come.
+    pub details: u64,
 }
 
 #[derive(Debug, Serialize)]
@@ -955,7 +961,7 @@ pub fn build(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> (Picture
         hidden_reads: w.hidden_reads,
         missed: inp.missed.saturating_sub(w.missed_at_open),
         show: inp.show,
-        held: HeldBack { others: w.held_others, backups: w.held_backups, idle, devices: w.held_devices },
+        held: HeldBack { others: w.held_others, backups: w.held_backups, idle, devices: w.held_devices, details: w.held_details },
     };
     (p, srcs)
 }

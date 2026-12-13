@@ -45,7 +45,7 @@ fn every_picture_says_its_switches_and_what_it_holds_back() {
     let p = s.pic(10);
     assert_eq!(p["show"], json!({"library": false, "repeats": false, "backups": false, "shells": false, "others": false, "devices": false}));
     // Two terminals, none of whose processes is in the picture: idle, held back.
-    assert_eq!(p["held"], json!({"others": 0, "backups": 0, "idle": 2, "devices": 0}));
+    assert_eq!(p["held"], json!({"others": 0, "backups": 0, "idle": 2, "devices": 0, "details": 0}));
     assert!(p.get("lib_left").is_none(), "lib_left only while library reads are on");
     let mut s = with_show(&["library", "devices"]);
     let p = s.pic(10);
