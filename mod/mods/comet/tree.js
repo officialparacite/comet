@@ -963,12 +963,18 @@ export function treeLayout(pic, o = {}) {
       for (let j = i + 1; j < n && ds[j].depth > dep; j++) cut[j] = 1;
       dead.push([pi, c.a]);
     }
-    for (const x of chgs ?? NO_MEM) for (let a = x.n; a; a = a.up0) {
-      if (!a.live) continue;
-      const i = byNode.get(a);
-      if (i === undefined) continue;
-      if (up.has(i)) break;
-      up.add(i);
+    // ((LAYOUT-2C2, the review's issue 1) A changed path whose place lives on without a row of its own sits in a fold: a
+    // closed group's member (its row sums the members' touches, counts and light: no node, never an ancestor here), or a
+    // folder closed by hand. Laid out whole.)
+    for (const x of chgs ?? NO_MEM) {
+      if (x.n?.live && !byNode.has(x.n)) return no("inside a fold");
+      for (let a = x.n; a; a = a.up0) {
+        if (!a.live) continue;
+        const i = byNode.get(a);
+        if (i === undefined) continue;
+        if (up.has(i)) break;
+        up.add(i);
+      }
     }
     // (A process whose colour moved: its rows made again, as an ancestor's are.)
     let moved = null;
@@ -980,6 +986,12 @@ export function treeLayout(pic, o = {}) {
     for (const a of up) {
       const d = ds[a], An = d.node;
       if (cut[a] || !An || !An.live || d.manual || d.closed || d.group || d.busy || d.gray || d.listed || d.kind === "more") return no("an ancestor not a plain folder");
+      // ((LAYOUT-2C2, the review's issue 3) A place whose folder side went (its kids gone, its own plain entry left): the emit
+      // makes it a file row among the files.)
+      if (An.dir !== (d.kind === "dir")) return no("a folder no more");
+      // ((LAYOUT-2C2, the review's issue 2) A numbered folder beside a group, red before and no longer sensitive: its folder's
+      // plan takes it into the group now (planOf leaves sensitive members out).)
+      if (groupIn.has(d.parent) && B.rows[a].sensIn && !An.sens) return no("a group");
       if (An !== top && An.dir && !An.space && !An.items.length && An.kids.length === 1 && An.kids[0].dir && open.get(kOf(An)) === undefined) return no("a chain");
     }
     // (A folder that lost rows: no group among them, no remembered row at the fold level that a dead row hid and that

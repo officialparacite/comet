@@ -18,13 +18,13 @@
   "      for (const m of memBy.get(d.key) ?? NO_MEM) if (m.lvl < 0 && overlaps(m.a, a)) return no(\"a gray row\");"
  ],
  [
-  "L2C-3 the folder row's remembered rows below a folder that lost rows aren't looked for (must survive: equivalent in a death's layout: such rows are moved under the folder's own row by the memory's loop the layout a chain splits, and no chain splits when only lives run out)",
+  "L2C-3 the folder row's remembered rows below a folder that lost rows aren't looked for (killed by layout2c.mjs 7's l2c3: the review's issue 4)",
   "tree.js",
   "      if (d.parent !== null) for (const m of memBy.get(d.parent) ?? NO_MEM) if (m.lvl <= foldto && m.a !== d.a && under(m.a, d.a) && overlaps(m.a, a)) return no(\"a gray row\");",
   "      if (d.parent !== null) for (const m of memBy.get(d.parent) ?? NO_MEM) if (m.lvl < 0 && m.a !== d.a && under(m.a, d.a) && overlaps(m.a, a)) return no(\"a gray row\");"
  ],
  [
-  "L2C-4 a group among the dead rows' folder isn't looked for (must survive: equivalent: a group's dead member has no row under its folder's row (refused before), and a group beside a dead row keeps its members and counts)",
+  "L2C-4 a group among the dead rows' folder isn't looked for (killed by layout2c.mjs 7's groupOrder: the review's issue 4)",
   "tree.js",
   "      if (groupIn.has(d.key)) return no(\"a group\");",
   "      if (false) return no(\"a group\");"
@@ -250,5 +250,23 @@
   "tree.js",
   "  const KN = !ix && LENSIX.on && samePlaces && KI !== null && !KI.nodes.busy && lg !== null && !lg.dup && KI.ix.lid === lg.ix && KI.ix.ln === lg.n ? KI.nodes : null;",
   "  const KN = null;"
+ ],
+ [
+  "L2C2-20 a changed path inside a fold (a closed group's member) isn't looked for (the review's issue 1)",
+  "tree.js",
+  "      if (x.n?.live && !byNode.has(x.n)) return no(\"inside a fold\");",
+  "      if (false) return no(\"inside a fold\");"
+ ],
+ [
+  "L2C2-21 a place whose folder side went isn't looked for (the review's issue 3)",
+  "tree.js",
+  "      if (An.dir !== (d.kind === \"dir\")) return no(\"a folder no more\");",
+  "      if (false) return no(\"a folder no more\");"
+ ],
+ [
+  "L2C2-22 a red numbered folder beside a group that's no longer sensitive isn't looked for (the review's issue 2)",
+  "tree.js",
+  "      if (groupIn.has(d.parent) && B.rows[a].sensIn && !An.sens) return no(\"a group\");",
+  "      if (false) return no(\"a group\");"
  ]
 ]

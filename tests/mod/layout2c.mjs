@@ -481,6 +481,79 @@ if (on(6)) {
   pass(`6c: ${picks.length} pictures shown under three lenses each: ${grayLay} lens layouts with gray folders, their +N from the kept index, every layout the same`);
 }
 
+// ---- 7. (LAYOUT-2C2, the review of LAYOUT-2C: semantic-review/2026-12-13-pr-comet-layout2c.md) shapes a death's layout must
+// lay out whole, each in two worlds with the deaths' layout off and on (twoWorlds: every layout field by field):
+//   groupFold, groupFoldLight (issue 1): a closed group's member holding the engine's folded entry, older than its file:
+//     the entry dies, the folder lives on (the group row kept its dead count, colour and kind; guard "inside a fold");
+//   groupSens (issue 2): a numbered folder kept out of its group by a sensitive file: the file dies (the folder stayed
+//     outside the group; guard "a group" on a red ancestor);
+//   dirToFile (issue 3): a place both a plain entry and a folder: the file below dies first (a closed folder row kept
+//     where a file row goes; guard "a folder no more");
+//   groupOrder (L2C-4's guard): a death beside a group: the swap-remove reorders the folder's kids and a whole layout its
+//     group row's members;
+//   l2c3 (L2C-3's guard): fold back 3, a chain split above level 3, then its old end dies: a whole layout shows it gray.
+// Each fails with its guard removed (muts-layout2c.json L2C2-20..22, L2C-3, L2C-4).
+if (on(7)) {
+  const T0 = 1_796_731_700_000, HOME = "/Users/owner", F = `${HOME}/w/p`;
+  const SP = { id: "spreview00000000000000000000000001", name: "p", folder: F, home: HOME, tmp: "/private/var/folders/00/owner/T", always: false, open: true, agents: [], depth: 3, depth_all: 6 };
+  const procs = [{ id: "cargo-1@1", pid: 11, name: "cargo", argv: ["cargo"], argc: 1, parent: null, running: true, started: T0, ended: null, count: 1, at: null, files: [], hue: "#7ee2a0" }];
+  const e = (path, did, t, more = {}) => ({ path, did, last: t, who: [["cargo-1@1", did, 1, t]], ...more });
+  const picOf = (at, files, seq = 500) => ({ comet: 1, kind: "picture", seq, at, run: 7, space: SP, files, outside: [], procs, alerts: [], unseen: 0, hidden_reads: 0, missed: 0 });
+  const deaths = (pic, at, what) => { const s = [{ pic, now: at, what: `${what}: the picture` }]; for (let k = 1; k <= 4; k++) s.push({ pic, now: at + 33 * k, death: true, what: `${what} +${33 * k} ms` }); return s; };
+  const at = T0 + 50000;
+  const SCENES = {
+    groupFold: ["inside a fold", () => {
+      const f = [];
+      for (let g = 1; g <= 4; g++) f.push(e(`build/rift-many-${g}/out`, "write", at - 100));
+      f.push({ path: "build/rift-many-2", folded: true, count: 5, did: "read", last: at - 9950, who: [["cargo-1@1", "read", 1, at - 9950]] });
+      f.push(e("src/a.rs", "read", at - 100), e("src/b.rs", "read", at - 100));
+      return deaths(picOf(at, f), at, "groupFold");
+    }],
+    groupFoldLight: ["inside a fold", () => {
+      const f = [];
+      for (let g = 1; g <= 4; g++) f.push({ path: `build/rift-many-${g}/out`, last: at - 100, who: [] });
+      f.push({ path: "build/rift-many-2", folded: true, count: 5, did: "write", last: at - 9950, who: [["cargo-1@1", "write", 1, at - 9950]] });
+      f.push(e("src/a.rs", "read", at - 100), e("src/b.rs", "read", at - 100));
+      return deaths(picOf(at, f), at, "groupFoldLight");
+    }],
+    groupSens: ["a group", () => {
+      const f = [];
+      for (let g = 1; g <= 4; g++) f.push(e(`build/rift-many-${g}/out`, "write", at - 100));
+      f.push(e("build/rift-many-5/out", "write", at - 100), e("build/rift-many-5/.env", "read", at - 9950, { sensitive: true }));
+      f.push(e("src/a.rs", "read", at - 100), e("src/b.rs", "read", at - 100));
+      return deaths(picOf(at, f), at, "groupSens");
+    }],
+    dirToFile: ["a folder no more", () => {
+      const f = [e("data/a.csv", "read", at - 9950), { path: "data", did: "gone", gone: at - 5000, last: at - 5000, who: [["cargo-1@1", "gone", 1, at - 5000]] }];
+      f.push(e("src/a.rs", "read", at - 100), e("src/b.rs", "read", at - 100), e("src/c/d.rs", "read", at - 100));
+      return deaths(picOf(at, f), at, "dirToFile");
+    }],
+    groupOrder: ["a group", () => {
+      const f = [e("build/aaa/f", "write", at - 9950)];
+      for (let g = 1; g <= 3; g++) f.push(e(`build/rift-many-${g}/out`, "write", at - 100 - g));
+      f.push(e("src/a.rs", "read", at - 100), e("src/b.rs", "read", at - 100));
+      return deaths(picOf(at, f), at, "groupOrder");
+    }],
+    l2c3: ["a gray row", () => {
+      const T = at, live = t => t - 50, old = T - 8000;
+      const base = [e("a/m.txt", "read", live(T)), e("a/b/z/k.txt", "read", live(T)), e("a/b/z/d/q/f1", "read", old), e("a/b/z/d/q/f2", "read", old)];
+      const p1 = picOf(T, [...base]), p2 = picOf(T + 500, [...base, e("a/b/n.txt", "read", live(T + 500))], 501);
+      const p3 = picOf(T + 1000, [...base, e("a/b/n.txt", "read", live(T + 500)), e("a/b/z/d/r.txt", "read", live(T + 1000))], 502);
+      const s = [{ pic: p1, now: T, what: "l2c3 p1", o: { foldto: 3 } }, { pic: p2, now: T + 500, what: "l2c3 p2", o: { foldto: 3 } }, { pic: p3, now: T + 1000, what: "l2c3 p3", o: { foldto: 3 } }];
+      for (let t = T + 1033; t <= T + 2200; t += 33) s.push({ pic: p3, now: t, death: true, what: `l2c3 +${t - T - 1000} ms`, o: { foldto: 3 } });
+      return s;
+    }],
+  };
+  const said = [];
+  for (const [name, [why, make]] of Object.entries(SCENES)) {
+    const w0 = TR.DEATHS.why[why] ?? 0;
+    const r = twoWorlds(make());
+    assert((TR.DEATHS.why[why] ?? 0) > w0, `${name}: a death's layout there laid out whole ("${why}": ${(TR.DEATHS.why[why] ?? 0) - w0})`);
+    said.push(`${name} (${r.steps} layouts, "${why}")`);
+  }
+  pass(`7: the review's shapes laid out whole where a death's layout can't follow them, every layout the same with the deaths' layout off and on: ${said.join(", ")}`);
+}
+
 // ---- 2. show-engine's real scene ----------------------------------------------------------------------------------
 if (on(2)) {
   if (!existsSync(REAL)) console.log(`SKIP: 2 (${REAL} isn't here: COMET_SHOW_REAL names show-engine's scene-show.jsonl)`);
