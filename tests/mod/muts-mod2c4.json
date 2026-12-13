@@ -184,5 +184,11 @@
 "history.js",
 "+ (typeof h.bin === \"string\" && h.bin ? ` \\u00b7 ${h.bin}` : \"\"), n = h.files.length",
 ", n = h.files.length"
+],
+[
+"MOD2C4-31 (item 5) a who row with kinds' times counted by its own kind too (rm's delete-only row a write)",
+"lens.js",
+"      if (o !== null) { for (const k in o) { const j = SLOT[k], at = Number(o[k]); if (j !== undefined && Number.isFinite(at) && at > out[j]) out[j] = at; } continue; }",
+"      if (o !== null) { for (const k in o) { const j = SLOT[k], at = Number(o[k]); if (j !== undefined && Number.isFinite(at) && at > out[j]) out[j] = at; } }"
 ]
 ]

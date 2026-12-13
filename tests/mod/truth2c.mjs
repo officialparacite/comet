@@ -10,6 +10,7 @@
 //    5. (finding 10) one program's touches past the ripple caps light in the order they were touched, none later than the
 //       last ripple's light, none lost;
 //    6. (finding 5) a process's binary in its hover words ("eza · /opt/homebrew/bin/eza → …"), unchanged without it;
+//    7. (TRUTH-2C §5's chips) each chip's count is what that chip alone would show, on truth 09, 08, 07, 05 and 06;
 //   node tests/mod/truth2c.mjs        (T2C_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-mod2c4.json's copy)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -281,6 +282,45 @@ if (on(6)) {
   const pw = mod.history.procWords(M, T, 10, s => s);
   assert(/^eza · \/opt\/homebrew\/bin\/eza → \/opt\/homebrew\/Cellar\/eza\/0\.23\.5\/bin\/eza, live, read 12 files and folders in its last 10 s/.test(pw), `the moment's words (${pw})`);
   pass("6 (the binary): a process's words start with its name, its binary and where its links lead (eza · /opt/homebrew/bin/eza → …/Cellar/eza/0.23.5/bin/eza); one with no link says the path once; one with none sent reads as before; its moment's words the same, its files and folders counted as such");
+}
+
+// ---- 7. the chips per kind on the truth's 09, 08, 07, 05 and 06 --------------------------------------------------------
+if (on(7)) {
+  const T = 1_800_000_000_000, LIFE = 10_000, B = "1@1";
+  const counts = (files, outside = []) => TB.liveKindCounts({ files, outside }, T + 100, LIFE);
+  const near = c => ({ read: c.read, write: c.write, new: c.new, gone: c.gone });
+  // 09 `touch new.txt README.md`: new.txt made (opened to write, O_CREAT), README.md opened to write: ✏ 2, + 1 (the
+  // contract: new.txt was opened for writing and made; TRUTH-2C's expect.py counted each entry once by its did).
+  const TU = "1@1/touch";
+  assert.deepEqual(near(counts([entry("new.txt", [[TU, "new", 1, T, { new: T, write: T }]]), entry("README.md", [[TU, "write", 1, T]])])), { read: 0, write: 2, new: 1, gone: 0 }, "09 touch: ✏ 2, + 1");
+  // 08 `mkdir -p a/b/c` (ENG-2C4: each folder made a "new" touch): + 3.
+  const MK = "1@1/mkdir";
+  assert.deepEqual(near(counts(["a", "a/b", "a/b/c"].map((p, i) => folder(p, [[MK, "new", 1, T + i]])))), { read: 0, write: 0, new: 3, gone: 0 }, "08 mkdir -p: + 3, the folders made");
+  // 07 `rm -rf src` (today's engine): ✕ 5 (3 files, 2 folders), 👁 2 (rm's details reads of the folders), ✏ 0.
+  const RM = "1@1/rm", del = t => [RM, "write", 1, t, { gone: t }];
+  const c07 = counts([folder("src", [[RM, "read", 1, T - 1]], { gone: T }), folder("src/lib", [[RM, "read", 1, T - 2]], { gone: T - 1 }),
+    entry("src/lib/helper.txt", [del(T - 2)], { gone: T - 2, did: "write" }), entry("src/main.py", [del(T - 1)], { gone: T - 1, did: "write" }), entry("src/tool.js", [del(T - 1)], { gone: T - 1, did: "write" })]);
+  assert.deepEqual(near(c07), { read: 2, write: 0, new: 0, gone: 5 }, `07 rm -rf: ✕ 5, 👁 2, ✏ 0 (expect.py: ✏ 3 from did "write" alone) (${JSON.stringify(c07)})`);
+  // 05 `mv notes.txt notes-moved.txt` (today: the new name new; ENG-2C4: the old name gone too): + 1 (+ ✕ 1 with ENG-2C4).
+  const MV = "1@1/mv";
+  assert.deepEqual(near(counts([entry("notes-moved.txt", [[MV, "new", 1, T]])])), { read: 0, write: 0, new: 1, gone: 0 }, "05 mv a file (today's engine): + 1");
+  assert.deepEqual(near(counts([entry("notes-moved.txt", [[MV, "new", 1, T]]), entry("notes.txt", [[MV, "write", 1, T, { gone: T }]], { gone: T, did: "write" })])), { read: 0, write: 0, new: 1, gone: 1 }, "05 mv a file (ENG-2C4): + 1, ✕ 1");
+  // 06 `mv docs docs-moved` (ENG-2C4: both names touched): + 1, ✕ 1.
+  assert.deepEqual(near(counts([folder("docs-moved", [[MV, "new", 1, T]]), folder("docs", [[MV, "write", 1, T, { gone: T }]], { gone: T, did: "write" })])), { read: 0, write: 0, new: 1, gone: 1 }, "06 mv a folder (ENG-2C4): + 1, ✕ 1");
+  // (Each count is what its chip alone shows: the tree's rows under that kind alone are as many.)
+  const w = await treeWorld(), m = w.monitor(), T2 = H().clock + 50;
+  const files = [folder("src", [[RM, "read", 1, T2 - 1]], { gone: T2 }), folder("src/lib", [[RM, "read", 1, T2 - 2]], { gone: T2 - 1 }),
+    entry("src/lib/helper.txt", [[RM, "write", 1, T2 - 2, { gone: T2 - 2 }]], { gone: T2 - 2, did: "write" }), entry("src/main.py", [[RM, "write", 1, T2 - 1, { gone: T2 - 1 }]], { gone: T2 - 1, did: "write" }),
+    entry("src/tool.js", [[RM, "write", 1, T2 - 1, { gone: T2 - 1 }]], { gone: T2 - 1, did: "write" })];
+  await show(w, picture(1, T2, [proc(B, "bash", []), proc(RM, "rm", [["src/main.py", "gone", T2 - 1]], { parent: B })], files));
+  for (const [k, n] of [["gone", 5], ["read", 2]]) {
+    await w.click(`top-kind:${k}`); await w.frame(); await settle(w);
+    const lit = m.L.rows.filter(r => r.live && r.space == null && !r.pinned && (r.kind === "file" || r.members?.includes(r.key))).length;
+    assert.equal(lit, n, `${k} alone shows ${n} rows: its chip's count (${m.L.rows.filter(r => r.live).map(r => r.key)})`);
+    assert.equal(chip(w, k), String(n), `(its chip ${chip(w, k)})`);
+    await w.click(`top-kind:${k}`); await w.frame(); await settle(w);
+  }
+  pass("7 (the chips per kind): 09 touch ✏2 +1 (new.txt opened to write and made: the contract; expect.py's ✏1 is its simplification), 08 mkdir -p +3, 07 rm -rf ✕5 👁2 ✏0 (expect.py's ✏3 took did alone: a delete-only row wrote nothing), 05 +1 (and ✕1 with ENG-2C4), 06 +1 ✕1; each count is what its chip alone shows in the tree");
 }
 
 console.log(`truth2c.mjs: ${passed} sections passed`);
