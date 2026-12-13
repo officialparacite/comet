@@ -62,7 +62,7 @@ export const NODES_MAX = 60000;
 // slack kept small (each sweep is one pass over the map, every ~1,000 new places on his load).)
 export const NODES_SWEEP = 4096, NODES_SLACK = 1.25;
 // (TEST-ONLY switch, on in the app: soak.mjs draws a reel with it off and on and compares what's drawn.)
-export const SWEEP = { on: true };
+export const SWEEP = { on: true, n: 0 };
 /** The nodes of NODES that needn't stay (STAYS(n) false) and that nothing staying is under: let go, deepest first (a node
  * never goes while a node of the map sits under it, so a folder found again is the one its places point to). TOP stays.
  * How many went. */
@@ -433,10 +433,13 @@ export function treeLayout(pic, o = {}) {
     }
     // ((CRASH3) What nothing alive uses let go once the kept tree or the places cache pass NODES_SWEEP and NODES_SLACK
     // times the picture's records (each made again, the same, when its path comes back).)
-    if (SWEEP.on && nodes.size > NODES_SWEEP && nodes.size > NODES_SLACK * recs.size) {
+    // ((CRASH3) Past NODES_SLACK times what the last sweep kept too: on his real tree the records' places and their folders
+    // are ~2x the records, and a trigger on the records alone swept at every picture for nothing.)
+    if (SWEEP.on && nodes.size > NODES_SWEEP && nodes.size > NODES_SLACK * Math.max(recs.size, ix.swept ?? 0)) {
       const used = new Set();
       for (const x of recs.values()) if (x.n) used.add(x.n);
       sweepNodes(nodes, top, staysIx(used));
+      ix.swept = nodes.size; SWEEP.n++;
     }
     if (SWEEP.on && ABS.size > NODES_SWEEP && ABS.size > NODES_SLACK * recs.size) for (const p of ABS.keys()) if (!recs.has(p)) ABS.delete(p);
   } else {
