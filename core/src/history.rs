@@ -3029,10 +3029,18 @@ mod tests {
 
     #[test]
     fn the_backup_exclude_value_is_tmutils() {
-        // A binary plist of one string, as `tmutil addexclusion` writes it.
-        assert_eq!(BACKUP_EXCLUDE.len(), 61);
-        assert!(BACKUP_EXCLUDE.starts_with(b"bplist00_\x10\x11com.apple.backupd\x08"));
-        assert_eq!((BACKUP_EXCLUDE[28], BACKUP_EXCLUDE[60]), (8, 28), "its one object at byte 8, its offset table at byte 28");
+        // A binary plist of one string, as `tmutil addexclusion` writes it:
+        // the string object (ASCII, 17 long) at byte 8, its offset table at
+        // byte 28, the trailer (1-byte offsets and refs, 1 object, top 0).
+        let mut want: Vec<u8> = b"bplist00".to_vec();
+        want.extend_from_slice(&[0x5f, 0x10, 0x11]);
+        want.extend_from_slice(b"com.apple.backupd");
+        want.push(0x08);
+        want.extend_from_slice(&[0, 0, 0, 0, 0, 0, 1, 1]);
+        want.extend_from_slice(&1u64.to_be_bytes());
+        want.extend_from_slice(&0u64.to_be_bytes());
+        want.extend_from_slice(&28u64.to_be_bytes());
+        assert_eq!(BACKUP_EXCLUDE, &want[..]);
     }
 
     #[cfg(target_os = "macos")]
