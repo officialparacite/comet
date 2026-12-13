@@ -635,6 +635,11 @@ fn serve_keeps_running_and_masks_a_command_line_with_a_percent_before_a_characte
     let argvs: Vec<Value> = m["runs"].as_array().unwrap().iter().map(|r| r["argv"].clone()).collect();
     assert!(argvs.contains(&json!(["curl", "https://example.com/search?q=5%€"])) && argvs.contains(&json!(["http", "https://x.io/?q=%a€&token=***", "price=50%€"])), "{argvs:?}");
     assert!(f.status()["history"].is_array());
+    // (Part ENG-HIST6) status says the bugs caught: none here, each kind.
+    let caught = f.status()["caught"].clone();
+    for kind in ["masking", "history_asks", "history_parts", "history_drops"] {
+        assert_eq!((caught[kind]["n"].as_u64(), caught[kind]["at"].is_null()), (Some(0), true), "{caught}");
+    }
     assert!(f.stop().success(), "{}", f.log());
     assert!(!f.log().contains("panicked") && !f.log().contains("s3cret"), "{}", f.log());
 }

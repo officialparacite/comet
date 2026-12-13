@@ -190,6 +190,16 @@ pub struct Engine {
     /// record, last clear, length and focus, and the next part job's number.
     pub focus_parts: Vec<crate::history::PartSlot>,
     part_n: u64,
+    /// What the engine let go of the foci's parts (their slots, a part that
+    /// landed for a slot gone), for serve to free on History's drops thread
+    /// after each message and step (part ENG-HIST6, the fourth review's
+    /// finding 9: about 20-30 ms a part at the burst, on serve's thread);
+    /// without serve's threads (`hist_async` off) freed at once.
+    pub part_drops: Vec<Dropped>,
+    /// The foci whose part's job failed (a bug the parts thread caught), and
+    /// when: answered `io` until PART_RETRY_NS later (the fourth review's
+    /// finding 10).
+    pub part_failed: Vec<(crate::history::PartKey, i64)>,
     /// A focus's part's files with every detail at most (history.rs
     /// PART_FILES; tests set fewer).
     pub part_files: usize,
@@ -203,6 +213,9 @@ pub struct Engine {
     /// or went, a clear, a sweep).
     orphans: Option<(i64, Vec<crate::history::Orphan>, u64)>,
 }
+
+/// Something the engine let go, to free off serve's thread (`part_drops`).
+pub type Dropped = Box<dyn std::any::Any + Send>;
 
 /// The paths a file event of another account's would have touched (the
 /// kinds switched on as the engine takes them): what `held.others` counts.
@@ -302,6 +315,8 @@ impl Engine {
             hist_disk_at: i64::MIN / 2,
             hist_async: false,
             focus_parts: Vec::new(),
+            part_drops: Vec::new(),
+            part_failed: Vec::new(),
             part_n: 0,
             part_files: crate::history::PART_FILES,
             asks: crate::history::Asks::default(),
@@ -552,7 +567,7 @@ impl Engine {
         // and the answers parked for their next pages go (part ENG-HIST4,
         // the review's findings 1 and 6).
         if was_length != self.settings.history_s {
-            self.focus_parts.clear();
+            self.let_parts_go(|_| true);
             self.forget_parked(None);
             self.orphans = None;
         }
@@ -631,7 +646,7 @@ impl Engine {
             self.orphans = None;
             // Their foci's parts and parked answers go with them.
             let live: Vec<(usize, i64)> = self.watched.iter().map(|w| (w.space, w.since)).collect();
-            self.focus_parts.retain(|p| live.contains(&(p.key.space, p.key.since)));
+            self.let_parts_go(|p| !live.contains(&(p.key.space, p.key.since)));
             for id in went {
                 self.forget_parked(Some(id));
             }
@@ -1442,7 +1457,7 @@ impl Engine {
                 ids.push(w.hist.id.clone());
             }
         }
-        self.focus_parts.retain(|p| space.is_some_and(|s| s != p.key.space));
+        self.let_parts_go(|p| space.is_none_or(|s| s == p.key.space));
         self.orphans = None;
         self.forget_parked(space.map(|s| self.herdr.spaces[s].id.clone()));
         serde_json::json!({"comet": 1, "kind": "history", "ask": "clear", "spaces": ids, "at": crate::time::ms(now)})
@@ -1458,9 +1473,17 @@ impl Engine {
     #[allow(clippy::too_many_arguments)]
     pub fn focus_line(&mut self, space: usize, now: i64, ids: &[String], kids: bool, after: Option<u64>, run: Option<u64>, changes: bool) -> Option<String> {
         if !self.hist_async {
-            if let crate::history::Prep::Wait(Some(mut job)) | crate::history::Prep::Ready(Some(mut job)) = self.focus_prepare(space, ids, kids, now) {
-                let part = crate::history::part_work(&mut job);
-                self.focus_part_done(&job.slot, job.n, part);
+            match self.focus_prepare(space, ids, kids, now) {
+                crate::history::Prep::Wait(Some(mut job)) | crate::history::Prep::Ready(Some(mut job)) => {
+                    let part = crate::caught::guarded(crate::caught::Where::Parts, std::panic::AssertUnwindSafe(|| crate::history::part_work(&mut job)));
+                    let failed = part.is_none();
+                    self.focus_part_done(&job.slot, job.n, part);
+                    if failed {
+                        return Some(crate::history::part_failed().json().to_string());
+                    }
+                }
+                crate::history::Prep::Failed => return Some(crate::history::part_failed().json().to_string()),
+                _ => {}
             }
         }
         let seen = self.picture_seen(space, after, run);
@@ -1519,6 +1542,11 @@ impl Engine {
         self.drop_idle_parts(now);
         let Some(wi) = self.watched.iter().position(|w| w.space == space) else { return Prep::Ready(None) };
         let Some(key) = self.part_key(space, ids, kids) else { return Prep::Ready(None) };
+        // A part whose job failed: `io` for a while, then made anew.
+        self.part_failed.retain(|(_, t)| now - t < crate::history::PART_RETRY_NS && now >= *t);
+        if self.part_failed.iter().any(|(k, _)| *k == key) {
+            return Prep::Failed;
+        }
         let (gen, on_disk) = {
             let st = &self.watched[wi].hist;
             (st.segs_gen, st.seg_count() > 0)
@@ -1533,10 +1561,11 @@ impl Engine {
                 // with it).
                 if self.focus_parts.len() >= crate::history::PART_SLOTS {
                     if let Some(old) = (0..self.focus_parts.len()).min_by_key(|&k| self.focus_parts[k].asked) {
-                        self.focus_parts.remove(old);
+                        let gone = self.focus_parts[old].key.clone();
+                        self.let_parts_go(|p| p.key == gone);
                     }
                 }
-                self.focus_parts.push(PartSlot { key: key.clone(), part: None, job: None, gen: u64::MAX, target: Vec::new(), held: crate::history::Store::default(), asked: now });
+                self.focus_parts.push(PartSlot { key: key.clone(), part: None, job: None, gen: u64::MAX, target: Vec::new(), held: crate::history::Store::default(), asked: now, cancel: Default::default() });
                 self.focus_parts.len() - 1
             }
         };
@@ -1572,7 +1601,9 @@ impl Engine {
         let take_copy = slot.held.seg_copy(&take);
         slot.held.hold(add_copy.seg_copy(&add));
         slot.held.release(&take);
-        let job = crate::history::PartJob { slot: key, n, most: self.part_files, ids: ids.to_vec(), kids, ctx, base: slot.part.take(), add: add_copy, take: take_copy, now };
+        // (A new flag for each job: a slot's earlier job never shares it.)
+        slot.cancel = Default::default();
+        let job = crate::history::PartJob { slot: key, n, most: self.part_files, ids: ids.to_vec(), kids, ctx, base: slot.part.take(), add: add_copy, take: take_copy, now, cancel: slot.cancel.clone() };
         slot.job = Some((n, !add.is_empty()));
         slot.target = want;
         slot.gen = gen;
@@ -1585,7 +1616,32 @@ impl Engine {
     /// segment they held on disk past the length meanwhile), and their
     /// holds with them (a segment the store let go is unlinked then).
     fn drop_idle_parts(&mut self, now: i64) {
-        self.focus_parts.retain(|p| now - p.asked < crate::history::PART_KEEP_NS);
+        self.let_parts_go(|p| now - p.asked >= crate::history::PART_KEEP_NS);
+    }
+
+    /// The foci's parts `gone` names go: their jobs are cancelled (one not
+    /// yet run never runs, one running stops at its next segment: part
+    /// ENG-HIST6, the fourth review's finding 8) and the slots, with their
+    /// parts and holds, are freed off serve's thread (finding 9).
+    fn let_parts_go(&mut self, gone: impl Fn(&crate::history::PartSlot) -> bool) {
+        if !self.focus_parts.iter().any(&gone) {
+            return;
+        }
+        let (out, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.focus_parts).into_iter().partition(|p| gone(p));
+        self.focus_parts = kept;
+        for p in out {
+            p.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+            self.let_be(Box::new(p));
+        }
+    }
+
+    /// `d` freed off serve's thread: on History's drops thread (serve takes
+    /// `part_drops` after each message and step), or here at once without
+    /// serve's threads (a replay, tests).
+    fn let_be(&mut self, d: Dropped) {
+        if self.hist_async {
+            self.part_drops.push(d);
+        }
     }
 
     /// The foci's parts, for serve's status: each one's space, its files with
@@ -1615,12 +1671,27 @@ impl Engine {
     /// Part job `n` of slot `key` was done (History's parts thread, or
     /// here): its part stands for the focus now (a job of a slot gone, or of
     /// another job than the one waited for, is let go).
-    pub fn focus_part_done(&mut self, key: &crate::history::PartKey, n: u64, part: crate::history::FocusPart) {
-        if let Some(p) = self.focus_parts.iter_mut().find(|p| p.key == *key && p.job.is_some_and(|j| j.0 == n)) {
-            p.part = Some(std::sync::Arc::new(part));
-            p.job = None;
-            // (Its store may have moved meanwhile: looked at again.)
-            p.gen = u64::MAX;
+    /// None: the job failed (a bug the parts thread caught, part ENG-HIST6,
+    /// the fourth review's finding 10): its slot goes, and its focus answers
+    /// `io` until PART_RETRY_NS later, when its part is made anew.
+    pub fn focus_part_done(&mut self, key: &crate::history::PartKey, n: u64, part: Option<crate::history::FocusPart>) {
+        let mine = self.focus_parts.iter().position(|p| p.key == *key && p.job.is_some_and(|j| j.0 == n));
+        match (mine, part) {
+            (Some(i), Some(part)) => {
+                let p = &mut self.focus_parts[i];
+                p.part = Some(std::sync::Arc::new(part));
+                p.job = None;
+                // (Its store may have moved meanwhile: looked at again.)
+                p.gen = u64::MAX;
+            }
+            (Some(_), None) => {
+                self.let_parts_go(|p| p.key == *key);
+                self.part_failed.push((key.clone(), self.ticked.max(self.clock)));
+            }
+            // A job of a slot gone (or of another job than the one waited
+            // for): its part is freed off serve's thread too.
+            (None, Some(part)) => self.let_be(Box::new(part)),
+            (None, None) => {}
         }
         if let Some(w) = self.watched_mut(key.space) {
             w.changed();
@@ -1654,7 +1725,9 @@ impl Engine {
                 let h = &mut w.hist;
                 if h.fails > h.logged {
                     self.hist_logged = now;
-                    eprintln!("comet-core serve: History dropped {} of a space's chunks of touches: {}", h.fails - h.logged, h.why.as_deref().unwrap_or("its files couldn't be written"));
+                    // (A full disk is when this is said: a write that fails
+                    // is ignored, part ENG-HIST6.)
+                    crate::sys::say(format_args!("comet-core serve: History dropped {} of a space's chunks of touches: {}", h.fails - h.logged, h.why.as_deref().unwrap_or("its files couldn't be written")));
                     h.logged = h.fails;
                 }
             }

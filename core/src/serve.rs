@@ -169,7 +169,8 @@ enum Msg {
     FocusPart {
         slot: crate::history::PartKey,
         n: u64,
-        part: Box<crate::history::FocusPart>,
+        /// None: its job failed (a bug the parts thread caught).
+        part: Option<Box<crate::history::FocusPart>>,
     },
     /// A question came on its own channel: the engine's thread looks.
     Wake,
@@ -414,14 +415,22 @@ struct Server {
     /// The copies made for History's asks thread (status: a busy ask makes
     /// none, the third review's finding 6).
     hist_copies: u64,
+    /// History's drops thread (part ENG-HIST6, the fourth review's finding
+    /// 9): what the engine let go of a focus's part is freed there.
+    drops: Sender<Vec<crate::engine::Dropped>>,
+    /// The bugs caught (caught.rs) as caught.json last said them, and when
+    /// this serve started (ms).
+    caught_saved: u64,
+    started_ms: i64,
 }
 
 /// Errors go to stderr: what went wrong in plain words, never a path, and
-/// each at most once a minute.
+/// each at most once a minute; a write that fails is ignored (part
+/// ENG-HIST6: `eprintln!` panicked on a full disk under serve.err).
 fn log_once(logged: &mut HashMap<&'static str, Instant>, what: &'static str) {
     if logged.get(what).is_none_or(|t| t.elapsed() > Duration::from_secs(60)) {
         logged.insert(what, Instant::now());
-        eprintln!("comet-core serve: {what}");
+        crate::sys::say(format_args!("comet-core serve: {what}"));
     }
 }
 
@@ -450,6 +459,7 @@ pub fn run_id() -> u64 {
 pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
     trim_stderr(1 << 20);
     paths::private_folder(&paths.state)?;
+    let started_ms = crate::time::ms(now_ns());
     // One serve a state folder: its lock is taken before the socket is
     // asked, removed or bound, so a second serve never takes the socket of a
     // first one that's too busy (or stopped) to answer. Locks go when serve
@@ -491,6 +501,8 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
     let home = canon(&paths.home);
     let tmp = canon(&std::env::temp_dir()).trim_end_matches('/').to_string();
     let mut logged = HashMap::new();
+    // The bugs a serve before caught were that serve's (caught.rs).
+    crate::caught::forget(&paths.state);
     // Only the owner's own settings, which no one else can change (they
     // decide what's an alert): else the defaults, and status says why.
     let (settings, settings_why) = match Settings::load_owned(&paths.settings(), platform, paths::current_uid()) {
@@ -539,6 +551,7 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
     let hist_queued = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let hist = start_history(parked.clone(), hist_queued.clone(), PRUNE_EVERY.min(Duration::from_nanos(parked_ns as u64 / 2)));
     let parts = start_parts(asks.clone(), tx.clone());
+    let drops = start_drops();
     engine.hist_async = true;
     accept(listener, asks, tx.clone(), conns.clone());
     // The monitors open when serve last ran.
@@ -630,6 +643,9 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         parked,
         hist_queued,
         hist_copies: 0,
+        drops,
+        caught_saved: 0,
+        started_ms,
     };
     s.settings_stamp = stamp(&s.paths.settings());
     s.always_stamp = stamp(&s.paths.always());
@@ -951,12 +967,36 @@ fn start_history(parked: Arc<std::sync::Mutex<crate::history::Asks>>, queued: Ar
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => None,
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
         };
-        match work {
+        // Each work item guarded (part ENG-HIST6, the fourth review's
+        // finding 10: a panic ended this thread, and every later ask was
+        // "busy" until serve restarted): a panic in it is caught and counted
+        // (caught.rs), its ask answered `io`, and the thread goes on.
+        let reply = match &work {
+            Some(HistWork::Ask(w)) => Some(w.reply.clone()),
+            Some(HistWork::Page(p)) => Some(p.1.clone()),
+            _ => None,
+        };
+        if matches!(work, Some(HistWork::Ask(_) | HistWork::Page(_))) {
+            queued.fetch_sub(1, Relaxed);
+        }
+        let done = crate::caught::guarded(crate::caught::Where::Asks, std::panic::AssertUnwindSafe(|| history_work(work, &parked, slow)));
+        if let (None, Some(r)) = (done, reply) {
+            let _ = r.send(crate::history::ask_failed().json().to_string());
+        }
+        let _ = crate::caught::guarded(crate::caught::Where::Asks, std::panic::AssertUnwindSafe(|| drop(lock(&parked).prune())));
+    });
+    tx
+}
+
+/// One work item of History's asks thread (`start_history`), its caller's
+/// place in the queue already given back.
+fn history_work(work: Option<HistWork>, parked: &std::sync::Mutex<crate::history::Asks>, slow: Duration) {
+    use std::sync::atomic::Ordering::Relaxed;
+    match work {
             Some(HistWork::Ask(w)) => {
-                queued.fetch_sub(1, Relaxed);
                 let AskWork { ctx, mut store, ask, now, reply, gone } = *w;
                 if gone.load(Relaxed) {
-                    continue;
+                    return;
                 }
                 store.cancel = Some(gone.clone());
                 // (Walked outside the lock: serve's thread looks at it.)
@@ -967,7 +1007,7 @@ fn start_history(parked: Arc<std::sync::Mutex<crate::history::Asks>>, queued: Ar
                 // A walk whose caller left is partial and nobody's: never
                 // parked (the third review's finding 4).
                 if !gone.load(Relaxed) {
-                    let out = lock(&parked).adopt(mine);
+                    let out = lock(parked).adopt(mine);
                     drop(out);
                     let line = answer.to_string();
                     // A 🧹 while it was cut and written: what it copied is
@@ -980,10 +1020,9 @@ fn start_history(parked: Arc<std::sync::Mutex<crate::history::Asks>>, queued: Ar
                 }
             }
             Some(HistWork::Page(p)) => {
-                queued.fetch_sub(1, Relaxed);
                 let (job, reply, gone) = *p;
                 if gone.load(Relaxed) {
-                    continue;
+                    return;
                 }
                 // Cut from its own hold on the answer, under no lock.
                 let line = job.cut().to_string();
@@ -991,15 +1030,11 @@ fn start_history(parked: Arc<std::sync::Mutex<crate::history::Asks>>, queued: Ar
                 let _ = reply.send(line);
             }
             Some(HistWork::Forget(id)) => {
-                let out = lock(&parked).forget(id.as_deref());
+                let out = lock(parked).forget(id.as_deref());
                 drop(out);
             }
             None => {}
-        }
-        let out = lock(&parked).prune();
-        drop(out);
-    });
-    tx
+    }
 }
 
 /// History's parts thread: a focus's part from disk made or made anew (the
@@ -1020,11 +1055,43 @@ fn start_parts(back: Sender<Msg>, wake: SyncSender<Msg>) -> Sender<Box<crate::hi
             while let Ok(j) = rx.try_recv() {
                 todo.push_back(j);
             }
+            // Jobs whose slot went (the cap, idle, a 🧹, a new length) never
+            // run, and are freed here (part ENG-HIST6, the fourth review's
+            // finding 8).
+            todo.retain(|j| !j.cancelled());
+            if todo.is_empty() {
+                continue;
+            }
             let at = crate::history::next_part(todo.iter().map(|j| &**j));
             let Some(mut job) = todo.remove(at) else { continue };
-            let part = crate::history::part_work(&mut job);
-            let _ = back.send(Msg::FocusPart { slot: job.slot.clone(), n: job.n, part: Box::new(part) });
+            // Guarded (the fourth review's finding 10): a panic in it is
+            // caught and counted, its slot let go and its focus answered `io`,
+            // and the thread goes on.
+            let part = crate::caught::guarded(crate::caught::Where::Parts, std::panic::AssertUnwindSafe(|| crate::history::part_work(&mut job)));
+            // One whose slot went meanwhile stopped: nobody waits for it.
+            if job.cancelled() {
+                continue;
+            }
+            let _ = back.send(Msg::FocusPart { slot: job.slot.clone(), n: job.n, part: part.map(Box::new) });
             let _ = wake.try_send(Msg::Wake);
+        }
+    });
+    tx
+}
+
+/// History's drops thread (part ENG-HIST6, the fourth review's finding 9):
+/// what the engine let go of the foci's parts (a part at the burst is about
+/// 200,000 small frees, 20-30 ms; four at once about 90 ms; and the unlinks
+/// of the segments their holds kept) is freed here, never on serve's
+/// thread. That is its only job; a panic in a drop is caught and counted,
+/// and it goes on.
+fn start_drops() -> Sender<Vec<crate::engine::Dropped>> {
+    let (tx, rx) = channel::<Vec<crate::engine::Dropped>>();
+    let _ = std::thread::Builder::new().name("comet-history-drops".into()).spawn(move || {
+        for list in rx {
+            for d in list {
+                let _ = crate::caught::guarded(crate::caught::Where::Drops, std::panic::AssertUnwindSafe(move || drop(d)));
+            }
         }
     });
     tx
@@ -1146,6 +1213,27 @@ impl Server {
     }
 
     fn take(&mut self, m: Msg) {
+        self.took(m);
+        self.hand_off();
+    }
+
+    /// After each message and step: what the engine let go of the foci's
+    /// parts goes to History's drops thread, freed there (part ENG-HIST6,
+    /// the fourth review's finding 9), and caught.json says the bugs caught
+    /// once their count changed (findings 2 and 10).
+    fn hand_off(&mut self) {
+        if !self.engine.part_drops.is_empty() {
+            // (Its thread never ends: were it gone, they'd be freed here.)
+            let _ = self.drops.send(std::mem::take(&mut self.engine.part_drops));
+        }
+        let n = crate::caught::total();
+        if n != self.caught_saved {
+            self.caught_saved = n;
+            crate::caught::save(&self.paths.state, self.started_ms);
+        }
+    }
+
+    fn took(&mut self, m: Msg) {
         match m {
             Msg::Batch(b) => self.batch(b),
             Msg::Hc(line) => match HcLine::parse(&line) {
@@ -1242,7 +1330,7 @@ impl Server {
                 };
             }
             Msg::Ask { req, reply, gone } => self.ask(req, reply, gone),
-            Msg::FocusPart { slot, n, part } => self.engine.focus_part_done(&slot, n, *part),
+            Msg::FocusPart { slot, n, part } => self.engine.focus_part_done(&slot, n, part.map(|p| *p)),
             Msg::Wake => {}
             Msg::Folder { folder, real } => {
                 if self.folders.found(folder, real) {
@@ -1427,14 +1515,14 @@ impl Server {
                 let hard = now + wait + self.timing.listing;
                 self.waiting.push(Waiting { id: space, after, run, deadline: now + wait, hard, unfold: Vec::new(), changes, focus, kids, reply });
             }
-            Request::History { space, proc, kids, file, at, life, from, to, clear, limit, after } => {
+            Request::History { space, proc, kids, file, at, life, from, to, clear, limit, after, caller } => {
                 // (Asks are made on History's thread: this one copies what
                 // they need of memory and holds their segments, unless the
                 // thread is busy, which it says before any copy (the third
                 // review's finding 6); a page of an answer parked there
                 // needs neither.)
                 let busy = self.hist_queued.load(std::sync::atomic::Ordering::Relaxed) >= HIST_QUEUE;
-                match self.history(space, proc, kids, file, at, life, from, to, clear, limit, after, busy) {
+                match self.history(space, proc, kids, file, at, life, from, to, clear, limit, after, caller, busy) {
                     Ok(Hist::Now(v)) => {
                         let _ = reply.send(v.to_string());
                     }
@@ -1444,12 +1532,15 @@ impl Server {
                         self.hist_queued.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                         let work = HistWork::Ask(Box::new(AskWork { ctx, store, ask, now: wall, reply, gone }));
                         if let Err(std::sync::mpsc::SendError(HistWork::Ask(w))) = self.hist.send(work) {
+                            // (Its place given back: the fourth review's finding 10.)
+                            self.hist_queued.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
                             let _ = w.reply.send(Error::new(Code::NoEngine, "comet's History thread stopped").json().to_string());
                         }
                     }
                     Ok(Hist::Page(job)) => {
                         self.hist_queued.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                         if let Err(std::sync::mpsc::SendError(HistWork::Page(p))) = self.hist.send(HistWork::Page(Box::new((*job, reply, gone)))) {
+                            self.hist_queued.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
                             let _ = p.1.send(Error::new(Code::NoEngine, "comet's History thread stopped").json().to_string());
                         }
                     }
@@ -1613,6 +1704,10 @@ impl Server {
             // foci's parts from disk (part ENG-HIST5).
             "history_asks": {"parked": parked.0, "parked_bytes": parked.1, "waiting": self.hist_queued.load(Ordering::Relaxed), "copies": self.hist_copies},
             "history_parts": self.engine.parts_status(),
+            // The bugs caught since this serve started, each kind's count and
+            // its newest place in the source, never its words (part ENG-HIST6,
+            // the fourth review's findings 2 and 10: caught.rs).
+            "caught": crate::caught::status(),
             // Its limit on open files (raised at its start: part ENG-HIST4).
             "open_files": crate::sys::open_files().map(|(soft, _)| soft),
         })
@@ -1623,7 +1718,7 @@ impl Server {
     /// History's asks thread `busy` (HIST_QUEUE asks waiting), an ask that
     /// needs it is answered so before anything's copied.
     #[allow(clippy::too_many_arguments)]
-    fn history(&mut self, space: Option<String>, proc: Option<String>, kids: bool, file: Option<String>, at: Option<i64>, life: Option<f64>, from: Option<i64>, to: Option<i64>, clear: bool, limit: Option<usize>, after: Option<String>, busy: bool) -> std::result::Result<Hist, Error> {
+    fn history(&mut self, space: Option<String>, proc: Option<String>, kids: bool, file: Option<String>, at: Option<i64>, life: Option<f64>, from: Option<i64>, to: Option<i64>, clear: bool, limit: Option<usize>, after: Option<String>, caller: Option<u64>, busy: bool) -> std::result::Result<Hist, Error> {
         let wall = now_ns();
         let bad = |m: String| Error::new(Code::BadArgs, m).help(crate::history::USAGE);
         if clear {
@@ -1637,7 +1732,8 @@ impl Server {
             return Ok(Hist::Now(self.engine.history_clear(i, wall)));
         }
         let space = space.ok_or_else(|| bad("history needs --space ID".into()))?;
-        let ask = crate::history::Ask::from_parts(proc, kids, file, at, life, from, to).and_then(|a| a.paged(limit, after)).map_err(bad)?;
+        let mut ask = crate::history::Ask::from_parts(proc, kids, file, at, life, from, to).and_then(|a| a.paged(limit, after)).map_err(bad)?;
+        ask.caller = caller.unwrap_or(0);
         let i = self.space_of(&space)?;
         let busy_now = || Error::new(Code::Io, "comet-core's History is busy with other asks").help("ask again in a moment");
         // A page of an answer parked on History's thread: no copy, no file;
@@ -1738,6 +1834,7 @@ impl Server {
             // restart) go once they're past the length.
             self.engine.history_sweep(wall);
         }
+        self.hand_off();
     }
 
     /// Starts reading the pipes that are there and aren't read yet, once
@@ -1869,6 +1966,11 @@ impl Server {
                 let (ready, job) = match self.engine.focus_prepare(i, &w.focus, w.kids, now_ns()) {
                     crate::history::Prep::Ready(job) => (true, job),
                     crate::history::Prep::Wait(job) => (false, job),
+                    // Its part's job failed (a bug the parts thread caught).
+                    crate::history::Prep::Failed => {
+                        let _ = w.reply.send(crate::history::part_failed().json().to_string());
+                        continue;
+                    }
                 };
                 if let Some(job) = job {
                     let _ = self.parts.send(Box::new(job));
@@ -2055,7 +2157,7 @@ impl Server {
             return;
         }
         let name = self.engine.herdr.space(id).map(|i| self.engine.herdr.spaces[i].name.clone()).unwrap_or_default();
-        eprintln!("comet-core serve: space {name:?}: the listing of its folder {what}");
+        crate::sys::say(format_args!("comet-core serve: space {name:?}: the listing of its folder {what}"));
         self.listing_logged.insert(id.to_string(), what);
     }
 
@@ -2179,7 +2281,7 @@ fn running(e: Error) -> Result<()> {
         eprintln!("{:?}", miette::Report::new(e));
     } else {
         println!("{}", e.json());
-        eprintln!("comet-core serve: {}", e.message);
+        crate::sys::say(format_args!("comet-core serve: {}", e.message));
     }
     Ok(())
 }
@@ -2429,5 +2531,100 @@ impl Server {
         if self.opened.save().is_err() {
             log_once(&mut self.logged, "open.json can't be written: the monitors open now close if serve starts again");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::Ordering::Relaxed;
+
+    /// An ask about space `id`'s store (empty), as serve sends it to
+    /// History's asks thread, and the line it answers.
+    fn ask_of(id: &str) -> (HistWork, Receiver<String>) {
+        let (tx, rx) = channel();
+        let mut store = crate::history::Store::default();
+        store.id = id.to_string();
+        let ask = crate::history::Ask::from_parts(Some("1@1".into()), false, None, None, None, None, None).unwrap();
+        let work = AskWork { ctx: crate::history::Ctx::default(), store, ask, now: 1_000 * NS_PER_S, reply: tx, gone: Arc::default() };
+        (HistWork::Ask(Box::new(work)), rx)
+    }
+
+    #[test]
+    fn historys_asks_thread_lives_through_a_panic_answers_io_and_goes_on() {
+        // Part ENG-HIST6, the fourth review's finding 10: a panic ended the
+        // thread for good, and every later ask was "busy" until serve
+        // restarted. A planted one: that ask answers io, it's counted, its
+        // place in the queue is back, and the next ask is answered.
+        let parked = Arc::new(std::sync::Mutex::new(crate::history::Asks::default()));
+        let queued = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let hist = start_history(parked, queued.clone(), Duration::from_secs(5));
+        let before = crate::caught::count(crate::caught::Where::Asks).0;
+        for round in 0..3 {
+            let (bad, bad_rx) = ask_of(crate::history::PLANT_PANIC);
+            let (good, good_rx) = ask_of("sp1");
+            queued.fetch_add(2, Relaxed);
+            hist.send(bad).unwrap();
+            hist.send(good).unwrap();
+            let said: Value = serde_json::from_str(&bad_rx.recv_timeout(Duration::from_secs(10)).expect("an answer")).unwrap();
+            assert_eq!(said["code"], "io", "round {round}: {said}");
+            let ok: Value = serde_json::from_str(&good_rx.recv_timeout(Duration::from_secs(10)).expect("the thread goes on")).unwrap();
+            assert_eq!(ok["kind"], "history", "round {round}: {ok}");
+        }
+        assert_eq!(queued.load(Relaxed), 0, "every place given back");
+        let (n, at) = crate::caught::count(crate::caught::Where::Asks);
+        assert!(n >= before + 3 && at.is_some_and(|a| a.starts_with("src/history.rs:")), "counted, with its place");
+    }
+
+    #[test]
+    fn historys_parts_thread_lives_through_a_panic_sends_back_none_and_lets_cancelled_jobs_be() {
+        // The fourth review's findings 8 and 10: a panic in a part's job
+        // ended the parts thread (its focus waited forever); a job whose slot
+        // went still ran. A planted panic: None comes back, counted, and the
+        // next job is done; a cancelled job never comes back.
+        let (back, msgs) = channel::<Msg>();
+        let (wake, _woken) = sync_channel::<Msg>(64);
+        let parts = start_parts(back, wake);
+        let job = |ids: &str, n: u64| {
+            let key = crate::history::PartKey { space: 0, since: 0, cleared: 0, keep_ns: 0, key: vec![ids.to_string()] };
+            crate::history::PartJob { slot: key, n, most: 10, ids: vec![ids.to_string()], kids: false, ctx: crate::history::Ctx::default(), base: None, add: crate::history::Store::default(), take: crate::history::Store::default(), now: 0, cancel: Arc::default() }
+        };
+        let before = crate::caught::count(crate::caught::Where::Parts).0;
+        let bad = job(crate::history::PLANT_PANIC, 1);
+        let gone = job("gone", 2);
+        gone.cancel.store(true, Relaxed);
+        parts.send(Box::new(bad)).unwrap();
+        parts.send(Box::new(gone)).unwrap();
+        parts.send(Box::new(job("next", 3))).unwrap();
+        let mut got = Vec::new();
+        while got.len() < 2 {
+            if let Msg::FocusPart { n, part, .. } = msgs.recv_timeout(Duration::from_secs(10)).expect("the thread goes on") {
+                got.push((n, part.is_some()));
+            }
+        }
+        got.sort();
+        assert_eq!(got, [(1, false), (3, true)], "the panic sends back None; the cancelled job never comes back");
+        assert!(msgs.recv_timeout(Duration::from_millis(300)).is_err(), "nothing for the cancelled job");
+        assert!(crate::caught::count(crate::caught::Where::Parts).0 > before);
+    }
+
+    #[test]
+    fn historys_drops_thread_frees_what_it_is_handed_off_serves_thread() {
+        // The fourth review's finding 9: what's handed over is freed on the
+        // drops thread (named so), never on the sender's.
+        struct Marks(Arc<std::sync::Mutex<Option<String>>>);
+        impl Drop for Marks {
+            fn drop(&mut self) {
+                *self.0.lock().unwrap() = std::thread::current().name().map(str::to_string);
+            }
+        }
+        let seen = Arc::new(std::sync::Mutex::new(None));
+        let drops = start_drops();
+        drops.send(vec![Box::new(Marks(seen.clone())) as crate::engine::Dropped]).unwrap();
+        let t = Instant::now();
+        while seen.lock().unwrap().is_none() && t.elapsed() < Duration::from_secs(10) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(seen.lock().unwrap().as_deref(), Some("comet-history-drops"));
     }
 }

@@ -13,12 +13,6 @@
 /// What a masked value reads.
 pub const MASK: &str = "***";
 
-thread_local! {
-    /// Masking under way on this thread (`caught`): a panic in it is said
-    /// without its words.
-    static MASKING: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
-}
-
 #[cfg(test)]
 thread_local! {
     /// (Tests) Makes masking panic where it says (1: in `mask`'s words, 2:
@@ -36,53 +30,80 @@ pub fn masked_whole(n: usize) -> Vec<String> {
 /// `%` before a character of several bytes panicked serve's thread, and
 /// serve with it): a panic in it, whatever its cause, is caught here and
 /// never reaches the thread that asked (serve's), and its message, which
-/// could quote the words, is never printed (a fixed line, at most once a
-/// minute, instead). None then: the caller masks the whole command line.
-/// (Cargo.toml keeps Rust's unwinding panics: with `panic = "abort"`
-/// nothing could catch one.)
+/// could quote the words, is never printed. None then: the caller masks the
+/// whole command line. Each one is counted since serve started with its
+/// place in the source (part ENG-HIST6, the fourth review's findings 1 and
+/// 2: caught.rs, serve's status and `doctor`), and serve's log says so once
+/// a minute at most.
 pub fn caught<T>(f: impl FnOnce() -> T + std::panic::UnwindSafe) -> Option<T> {
-    if !std::thread::panicking() {
-        quiet_panics();
-    }
-    MASKING.with(|m| m.set(m.get() + 1));
-    let r = std::panic::catch_unwind(f);
-    MASKING.with(|m| m.set(m.get() - 1));
-    r.ok()
-}
-
-/// The panic hook, once: a panic in masking says nothing of what it was
-/// masking; every other panic goes to the hook there was before.
-fn quiet_panics() {
-    static ONCE: std::sync::Once = std::sync::Once::new();
-    ONCE.call_once(|| {
-        let before = std::panic::take_hook();
-        std::panic::set_hook(Box::new(move |info| {
-            if MASKING.try_with(std::cell::Cell::get).unwrap_or(0) == 0 {
-                return before(info);
-            }
-            static SAID: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
-            let mut said = SAID.lock().unwrap_or_else(|e| e.into_inner());
-            if said.is_none_or(|t| t.elapsed() >= std::time::Duration::from_secs(60)) {
-                *said = Some(std::time::Instant::now());
-                eprintln!("comet-core: masking a command line failed (a bug): its words were masked whole");
-            }
-        }));
-    });
+    crate::caught::guarded(crate::caught::Where::Masking, f)
 }
 
 /// Programs that mean a password by an attached `-pVALUE` (mysql's family,
-/// 7-Zip's); sshpass means one by `-p VALUE` too.
-const ATTACHED_P: [&str; 15] = [
-    "mysql", "mysqldump", "mysqladmin", "mysqlimport", "mysqlcheck", "mysqlshow", "mysqlpump", "mysqlbinlog", "mariadb", "mariadb-dump", "mariadb-admin", "sshpass", "7z", "7za", "7zz",
+/// 7-Zip's, RAR's); sshpass means one by `-p VALUE` too.
+const ATTACHED_P: [&str; 17] = [
+    "mysql", "mysqldump", "mysqladmin", "mysqlimport", "mysqlcheck", "mysqlshow", "mysqlpump", "mysqlbinlog", "mariadb", "mariadb-dump", "mariadb-admin", "sshpass", "7z", "7za", "7zz", "unrar", "rar",
 ];
 
 /// Programs whose `login` takes a password as `-p VALUE` (or `-pVALUE`).
 const LOGIN_P: [&str; 8] = ["docker", "podman", "nerdctl", "buildah", "skopeo", "oras", "helm", "finch"];
 
-/// A program's own short flags that take a password as the next word (or
-/// attached): twine's `-p`, redis-cli's `-a`, zip's and unzip's `-P`,
-/// ssh-keygen's new and old passphrases `-N` and `-P`.
-const PASSWORD_FLAGS: [(&str, &[&str]); 6] = [("twine", &["-p"]), ("redis-cli", &["-a"]), ("zip", &["-P"]), ("unzip", &["-P"]), ("zipcloak", &["-P"]), ("ssh-keygen", &["-N", "-P"])];
+/// A program's own flags that take a password as the next word (a short
+/// one attached too): twine's `-p`, redis-cli's `-a`, zip's and unzip's
+/// `-P`, ssh-keygen's new and old passphrases `-N` and `-P`; keytool's and
+/// jarsigner's store and key passwords, mongosh's `-p`, doctl's `-t` (its
+/// token), openssl's `-k` and its `-pass`, `-passin` and `-passout` (part
+/// ENG-HIST6, the fourth review's finding 5).
+const PASSWORD_FLAGS: [(&str, &[&str]); 12] = [
+    ("twine", &["-p"]),
+    ("redis-cli", &["-a"]),
+    ("zip", &["-P"]),
+    ("unzip", &["-P"]),
+    ("zipcloak", &["-P"]),
+    ("ssh-keygen", &["-N", "-P"]),
+    ("keytool", &["-storepass", "-keypass", "-srcstorepass", "-deststorepass", "-srckeypass", "-destkeypass", "-new"]),
+    ("jarsigner", &["-storepass", "-keypass"]),
+    ("mongosh", &["-p"]),
+    ("mongo", &["-p"]),
+    ("doctl", &["-t"]),
+    ("openssl", &["-k", "-pass", "-passin", "-passout"]),
+];
+
+/// A program's password flags that depend on its subcommand: macOS's
+/// `security` (`-w` adding a password; `-p` unlocking, making a keychain or
+/// setting its password, with `-o` the old one; `-P` an import's or export's
+/// passphrase; `-k` the keychain's password setting a partition list; its
+/// other subcommands' `-w`, `-p` and `-k` are a switch, a policy and a
+/// keychain), poetry's `publish -p`, az's `login -p` (part ENG-HIST6, the
+/// fourth review's finding 5).
+fn sub_flags(prog: &str, argv: &[String]) -> &'static [&'static str] {
+    let has = |w: &str| argv.iter().skip(1).any(|a| a == w);
+    match prog {
+        "security" => match argv.iter().skip(1).find(|a| !a.starts_with('-')).map(String::as_str) {
+            Some("add-generic-password" | "add-internet-password") => &["-w"],
+            Some("unlock-keychain" | "create-keychain") => &["-p"],
+            Some("set-keychain-password") => &["-o", "-p"],
+            Some("import" | "export") => &["-P"],
+            Some("set-key-partition-list" | "set-generic-password-partition-list" | "set-internet-password-partition-list") => &["-k"],
+            _ => &[],
+        },
+        "poetry" if has("publish") => &["-p"],
+        "az" if has("login") => &["-p"],
+        _ => &[],
+    }
+}
+
+/// curl's short switches, which take no value: in a cluster (`-ksSL`) they
+/// come before the one that does, whose value is the rest of the word or
+/// the next one (part ENG-HIST6, the fourth review's finding 3: `-omenu`'s
+/// `u` was read as `-u`).
+const CURL_SWITCHES: &[u8] = b"#0123456aBfgGIijJklLMnNOpqRsSvVZ:";
+
+/// Flags whose name ends like a secret's but that take no value (wget's
+/// `--keep-session-cookies` and `--ask-password`, curl's
+/// `--junk-session-cookies`, npm's `--always-auth`): the word after them is
+/// their command's own (the fourth review's finding 4).
+const SWITCHES: [&str; 4] = ["--keep-session-cookies", "--junk-session-cookies", "--ask-password", "--always-auth"];
 
 /// Authorization schemes kept in front of their masked value.
 const SCHEMES: [&str; 7] = ["bearer", "basic", "token", "digest", "negotiate", "aws4-hmac-sha256", "bot"];
@@ -238,7 +259,16 @@ fn masked(argv: &[String]) -> Vec<String> {
     let login = LOGIN_P.contains(&prog.as_str()) && argv.iter().skip(1).any(|w| w == "login");
     let own_flags: &[&str] = PASSWORD_FLAGS.iter().find(|(p, _)| *p == prog).map_or(&[], |(_, f)| *f);
     let login_flags: &[&str] = if login { &["-p"] } else { &[] };
+    let sub = sub_flags(&prog, argv);
+    // (openssl's flags are words: `-kfile` is a flag of its own, not `-k`'s value.)
+    let attaches = !matches!(prog.as_str(), "openssl" | "keytool" | "jarsigner");
     let curl = prog == "curl";
+    // HTTPie's and xh's `-a user:password` (curl's `-u` by another name).
+    let httpie = matches!(prog.as_str(), "http" | "https" | "xh" | "xhs");
+    // `vault login TOKEN`: as cargo login's.
+    let vault_login = (prog == "vault").then(|| argv.iter().skip(1).position(|w| !w.starts_with('-')).map(|k| k + 1)).flatten().filter(|&k| argv[k] == "login");
+    // `htpasswd -b FILE USER PASSWORD` (`-nb USER PASSWORD`): its last word.
+    let htpasswd_b = (prog == "htpasswd" && argv.iter().skip(1).any(|w| w.starts_with('-') && !w.starts_with("--") && w.contains('b'))).then(|| argv.iter().rposition(|w| !w.starts_with('-'))).flatten().filter(|&k| k > 0);
     let aws_set = prog == "aws" && argv.get(1).is_some_and(|w| w == "configure") && argv.get(2).is_some_and(|w| w == "set");
     // `cargo login TOKEN` (`cargo +nightly login`): every word after `login`
     // that isn't a flag (the third review's finding 12).
@@ -268,6 +298,8 @@ fn masked(argv: &[String]) -> Vec<String> {
                     Want::Cert => out.push(cert_masked(w)),
                     Want::Cookie if !w.contains('=') => out.push(word_masked(w)),
                     Want::Literal => out.push(literal_masked(w)),
+                    Want::HttpAuth => out.push(httpie_auth(w)),
+                    Want::OpensslPass => out.push(openssl_pass(w)),
                     _ => out.push(MASK.to_string()),
                 }
                 continue;
@@ -291,17 +323,43 @@ fn masked(argv: &[String]) -> Vec<String> {
             continue;
         }
         // docker login's -p VALUE (podman's, helm registry's, ...), twine's
-        // -p, redis-cli's -a, zip's -P, ssh-keygen's -N and -P: the next
-        // word, or attached.
-        if let Some(f) = own_flags.iter().chain(login_flags).find(|f| w == **f || (w.len() > f.len() && w.starts_with(**f) && !w.starts_with("--"))) {
+        // -p, redis-cli's -a, zip's -P, ssh-keygen's -N and -P, keytool's
+        // -storepass, security's by its subcommand: the next word, or a short
+        // one's attached (`-pVALUE`; a long one never: keytool's
+        // `-storepasswd` is a command).
+        if let Some(f) = own_flags.iter().chain(login_flags).chain(sub).find(|f| w == **f || (attaches && f.len() == 2 && w.len() > 2 && w.starts_with(**f) && !w.starts_with("--"))) {
+            let openssl = prog == "openssl" && f.starts_with("-pass");
             match w == f {
                 true => {
                     out.push(w.clone());
-                    want = Some(Want::Always);
+                    want = Some(if openssl { Want::OpensslPass } else { Want::Always });
                 }
                 false => out.push(format!("{f}{MASK}")),
             }
             continue;
+        }
+        // vault login's token, htpasswd -b's password (its last word).
+        if vault_login.is_some_and(|k| i > k) && !w.starts_with('-') && !w.contains('=') {
+            out.push(MASK.to_string());
+            continue;
+        }
+        if htpasswd_b == Some(i) {
+            out.push(MASK.to_string());
+            continue;
+        }
+        // HTTPie's `-a user:password`, `--auth`, attached; a value with no
+        // `:` is a token (`-A bearer -a TOKEN`) or a user it asks for: masked.
+        if httpie {
+            if w == "-a" || w == "--auth" {
+                out.push(w.clone());
+                want = Some(Want::HttpAuth);
+                continue;
+            }
+            if let Some(v) = w.strip_prefix("--auth=").or_else(|| w.strip_prefix("-a").filter(|v| !v.is_empty() && !w.starts_with("--"))) {
+                let name = &w[..w.len() - v.len()];
+                out.push(format!("{name}{}", httpie_auth(v)));
+                continue;
+            }
         }
         // cargo login's token.
         if cargo_login.is_some_and(|k| i > k) && !w.starts_with('-') {
@@ -320,10 +378,11 @@ fn masked(argv: &[String]) -> Vec<String> {
                 continue;
             }
         }
-        // A config's secret value.
-        if let Some((k, basic)) = config {
+        // A config's secret value (a yes or no isn't one: `npm config set
+        // always-auth true`, the fourth review's finding 4).
+        if let Some((k, basic, kind)) = config {
             if i > k && !w.starts_with('-') && argv[k + 1..i].iter().filter(|v| !v.starts_with('-')).count() == basic as usize {
-                out.push(MASK.to_string());
+                out.push(if basic || secret_value(kind, w) { MASK.to_string() } else { w.clone() });
                 continue;
             }
         }
@@ -340,16 +399,25 @@ fn masked(argv: &[String]) -> Vec<String> {
                 out.push(format!("{name}{}", user_masked(v)));
                 continue;
             }
-            // `-u` in a cluster of short flags too (`-ku`, `-sSu`, `-fsSLu`,
-            // `-kuadmin:x`: the third review's finding 12): what follows it,
-            // in the word or the next one.
-            if let Some(p) = cluster_user(w) {
-                match p + 1 == w.len() {
-                    true => {
-                        out.push(w.clone());
-                        want = Some(Want::User);
-                    }
-                    false => out.push(format!("{}{}", &w[..p + 1], user_masked(&w[p + 1..]))),
+            // `-u` in a cluster of short switches too (`-ku`, `-sSu`,
+            // `-fsSLu`, `-kuadmin:x`: the third review's finding 12), `-E` a
+            // certificate's (`-kE c.pem:pw`) and `-b` cookies (`-kb a=b`: the
+            // fourth review's finding 5): what follows it, in the word or the
+            // next one. Only curl's switches come before it (`-omenu` is
+            // `-o menu`: the fourth review's finding 3).
+            if let Some((p, c)) = cluster(w) {
+                let (rest, whole) = (&w[p + 1..], p + 1 == w.len());
+                match (c, whole) {
+                    (b'u' | b'U', true) => want = Some(Want::User),
+                    (b'E', true) => want = Some(Want::Cert),
+                    (_, true) => want = Some(Want::Cookie),
+                    _ => {}
+                }
+                match (c, whole) {
+                    (_, true) => out.push(w.clone()),
+                    (b'u' | b'U', false) => out.push(format!("{}{}", &w[..p + 1], user_masked(rest))),
+                    (b'E', false) => out.push(format!("{}{}", &w[..p + 1], cert_masked(rest))),
+                    (_, false) => out.push(format!("{}{}", &w[..p + 1], if rest.contains('=') { MASK.to_string() } else { word_masked(rest) })),
                 }
                 continue;
             }
@@ -402,6 +470,8 @@ fn masked(argv: &[String]) -> Vec<String> {
                 match value {
                     Some(v) if !v.is_empty() && secret_value(s, v) => out.push(format!("{name}={MASK}")),
                     Some(_) => out.push(word_masked(w)),
+                    // A switch named like a secret: no value to mask.
+                    None if SWITCHES.contains(&name) => out.push(w.clone()),
                     None => {
                         out.push(w.clone());
                         want = Some(match name {
@@ -445,6 +515,32 @@ enum Want {
     Cert,
     /// kubectl's `--from-literal KEY=VALUE`.
     Literal,
+    /// HTTPie's `-a`: after the first `:`, or whole.
+    HttpAuth,
+    /// openssl's `-pass`, `-passin`, `-passout`: `pass:VALUE`'s value.
+    OpensslPass,
+}
+
+/// HTTPie's `user:password`: the password masked; with no `:`, a token or
+/// a user (it asks): masked whole, as they can't be told apart.
+fn httpie_auth(v: &str) -> String {
+    match v.split_once(':') {
+        Some((u, p)) if !p.is_empty() && !u.is_empty() => format!("{u}:{MASK}"),
+        _ => MASK.to_string(),
+    }
+}
+
+/// openssl's password argument: `pass:VALUE` masked after `pass:`;
+/// `env:VAR`, `file:PATH`, `fd:N` and `stdin` name where it is and stay;
+/// anything else masked.
+fn openssl_pass(v: &str) -> String {
+    if v.starts_with("pass:") {
+        format!("pass:{MASK}")
+    } else if ["env:", "file:", "fd:"].iter().any(|p| v.starts_with(p)) || v == "stdin" {
+        v.to_string()
+    } else {
+        MASK.to_string()
+    }
 }
 
 /// curl's `user:password`: the password masked; `user:` alone (an API key
@@ -458,15 +554,17 @@ fn user_masked(v: &str) -> String {
     }
 }
 
-/// Where curl's `-u` (or `-U`) sits in a cluster of short flags (`-ku`,
-/// `-sSu`, `-kuadmin:x`), every one before it a letter or a digit.
-fn cluster_user(w: &str) -> Option<usize> {
+/// Where curl's `-u` (or `-U`, `-E`, `-b`) sits in a cluster of short
+/// flags (`-ku`, `-sSu`, `-kuadmin:x`, `-kE`), and which: every one before
+/// it one of curl's switches (CURL_SWITCHES). Another flag that takes a
+/// value (`-o`, `-d`, `-H`, ...) ends the cluster: the rest is its value.
+fn cluster(w: &str) -> Option<(usize, u8)> {
     let b = w.as_bytes();
-    if b.len() < 2 || b[0] != b'-' || b[1] == b'-' {
+    if b.len() < 3 || b[0] != b'-' || b[1] == b'-' {
         return None;
     }
-    let p = b[1..].iter().position(|&c| c == b'u' || c == b'U' || !c.is_ascii_alphanumeric())? + 1;
-    matches!(b[p], b'u' | b'U').then_some(p)
+    let p = b[1..].iter().position(|c| !CURL_SWITCHES.contains(c))? + 1;
+    matches!(b[p], b'u' | b'U' | b'E' | b'b').then_some((p, b[p]))
 }
 
 /// curl's `certificate[:password]`: the password masked.
@@ -481,7 +579,7 @@ fn cert_masked(v: &str) -> String {
 /// second value (poetry's `http-basic.NAME USER PASSWORD`); None: no such
 /// command, or the key isn't a secret's (any of its parts: `_auth`,
 /// `_authToken`, `pypi-token.pypi`).
-fn config_key(prog: &str, argv: &[String]) -> Option<(usize, bool)> {
+fn config_key(prog: &str, argv: &[String]) -> Option<(usize, bool, Secret)> {
     let word = |k: usize| argv.get(k).map(String::as_str);
     let after = match (prog, word(1), word(2)) {
         ("npm" | "pnpm" | "yarn", Some("config"), Some("set")) => 3,
@@ -493,7 +591,12 @@ fn config_key(prog: &str, argv: &[String]) -> Option<(usize, bool)> {
     let key = &argv[k];
     let basic = prog == "poetry" && key.starts_with("http-basic.");
     let secret = secret_name(key) || parts(key).iter().any(|p| SECRET_PARTS.contains(&p.as_str()));
-    (basic || secret).then_some((k, basic))
+    // (Its value's kind: its name's, or a secret's for a part of one.)
+    let kind = match secret_of(key) {
+        Secret::No => Secret::Yes,
+        s => s,
+    };
+    (basic || secret).then_some((k, basic, kind))
 }
 
 /// `KEY=VALUE` with VALUE masked (kubectl's literals), or the word masked.
@@ -1322,5 +1425,167 @@ mod tests {
         ] {
             assert_eq!(m(line), line, "{line:?}");
         }
+    }
+
+    /// Part ENG-HIST6, the fourth review's finding 5: command lines that
+    /// still went through whole, a line each (the near miss beside each in
+    /// `the_fourth_reviews_near_misses_stay`).
+    #[test]
+    fn the_fourth_reviews_shapes_are_masked() {
+        // macOS's security, by its subcommand.
+        assert_eq!(m(&["security", "add-generic-password", "-a", "me", "-s", "svc", "-w", "s3cret"]), ["security", "add-generic-password", "-a", "me", "-s", "svc", "-w", "***"]);
+        assert_eq!(m(&["security", "add-internet-password", "-a", "me", "-s", "x.io", "-ws3cret"]), ["security", "add-internet-password", "-a", "me", "-s", "x.io", "-w***"]);
+        assert_eq!(m(&["security", "unlock-keychain", "-p", "s3cret", "login.keychain"]), ["security", "unlock-keychain", "-p", "***", "login.keychain"]);
+        assert_eq!(m(&["security", "create-keychain", "-p", "s3cret", "build.keychain"]), ["security", "create-keychain", "-p", "***", "build.keychain"]);
+        assert_eq!(m(&["security", "set-keychain-password", "-o", "old", "-p", "new", "k.keychain"]), ["security", "set-keychain-password", "-o", "***", "-p", "***", "k.keychain"]);
+        assert_eq!(
+            m(&["security", "import", "cert.p12", "-k", "build.keychain", "-P", "s3cret", "-T", "/usr/bin/codesign"]),
+            ["security", "import", "cert.p12", "-k", "build.keychain", "-P", "***", "-T", "/usr/bin/codesign"]
+        );
+        assert_eq!(
+            m(&["security", "set-key-partition-list", "-S", "apple-tool:,apple:", "-s", "-k", "s3cret", "build.keychain"]),
+            ["security", "set-key-partition-list", "-S", "apple-tool:,apple:", "-s", "-k", "***", "build.keychain"]
+        );
+        // keytool's and jarsigner's passwords (`storepass` is one word).
+        assert_eq!(m(&["keytool", "-genkey", "-keystore", "k.jks", "-storepass", "s3cret", "-keypass", "s3cret2"]), ["keytool", "-genkey", "-keystore", "k.jks", "-storepass", "***", "-keypass", "***"]);
+        assert_eq!(
+            m(&["keytool", "-importkeystore", "-srcstorepass", "a", "-deststorepass", "b", "-srckeypass", "c", "-destkeypass", "d"]),
+            ["keytool", "-importkeystore", "-srcstorepass", "***", "-deststorepass", "***", "-srckeypass", "***", "-destkeypass", "***"]
+        );
+        assert_eq!(m(&["keytool", "-storepasswd", "-keystore", "k.jks", "-storepass", "old", "-new", "new"]), ["keytool", "-storepasswd", "-keystore", "k.jks", "-storepass", "***", "-new", "***"]);
+        assert_eq!(m(&["jarsigner", "-keystore", "k.jks", "-storepass", "s3cret", "app.jar", "me"]), ["jarsigner", "-keystore", "k.jks", "-storepass", "***", "app.jar", "me"]);
+        // HTTPie's and xh's -a (curl's -u by another name); a token with no `:`.
+        assert_eq!(m(&["http", "-a", "user:s3cret", "https://x.io"]), ["http", "-a", "user:***", "https://x.io"]);
+        assert_eq!(m(&["xh", "-a", "user:s3cret", "https://x.io"]), ["xh", "-a", "user:***", "https://x.io"]);
+        assert_eq!(m(&["http", "--auth=user:s3cret", "-auser:pw", "x.io"]), ["http", "--auth=user:***", "-auser:***", "x.io"]);
+        assert_eq!(m(&["https", "--auth", "user:s3cret", "x.io"]), ["https", "--auth", "user:***", "x.io"]);
+        assert_eq!(m(&["http", "-A", "bearer", "-a", "eyJhbGciOiJIUzI1NiJ9.e30.x", "x.io"]), ["http", "-A", "bearer", "-a", "***", "x.io"]);
+        // curl's certificate password and cookies in a cluster of switches.
+        assert_eq!(m(&["curl", "-kE", "client.pem:s3cret", "https://x.io"]), ["curl", "-kE", "client.pem:***", "https://x.io"]);
+        assert_eq!(m(&["curl", "-sSkEc.pem:pw", "-kb", "sid=abc", "-sbsid=x", "https://x.io"]), ["curl", "-sSkEc.pem:***", "-kb", "***", "-sb***", "https://x.io"]);
+        // poetry publish, mongosh, az login, vault login, openssl, htpasswd -b.
+        assert_eq!(m(&["poetry", "publish", "-u", "__token__", "-p", "pypi-AgEIcHlw"]), ["poetry", "publish", "-u", "__token__", "-p", "***"]);
+        assert_eq!(m(&["mongosh", "-u", "admin", "-p", "s3cret", "mongodb://db"]), ["mongosh", "-u", "admin", "-p", "***", "mongodb://db"]);
+        assert_eq!(m(&["mongo", "-u", "admin", "-ps3cret"]), ["mongo", "-u", "admin", "-p***"]);
+        assert_eq!(m(&["az", "login", "-u", "me", "-p", "s3cret"]), ["az", "login", "-u", "me", "-p", "***"]);
+        assert_eq!(m(&["az", "login", "--service-principal", "-u", "id", "-p", "s3cret", "--tenant", "t"]), ["az", "login", "--service-principal", "-u", "id", "-p", "***", "--tenant", "t"]);
+        assert_eq!(m(&["vault", "login", "hvs.CAESIJ"]), ["vault", "login", "***"]);
+        assert_eq!(m(&["vault", "login", "-address=https://v:8200", "hvs.CAESIJ"]), ["vault", "login", "-address=https://v:8200", "***"]);
+        assert_eq!(m(&["openssl", "enc", "-aes-256-cbc", "-k", "s3cret", "-in", "a", "-out", "b"]), ["openssl", "enc", "-aes-256-cbc", "-k", "***", "-in", "a", "-out", "b"]);
+        assert_eq!(
+            m(&["openssl", "pkcs12", "-export", "-in", "c.pem", "-passout", "pass:s3cret", "-passin", "s3cret"]),
+            ["openssl", "pkcs12", "-export", "-in", "c.pem", "-passout", "pass:***", "-passin", "***"]
+        );
+        assert_eq!(m(&["openssl", "enc", "-pass", "pass:s3cret"]), ["openssl", "enc", "-pass", "pass:***"]);
+        assert_eq!(m(&["htpasswd", "-b", ".htpasswd", "user", "s3cret"]), ["htpasswd", "-b", ".htpasswd", "user", "***"]);
+        assert_eq!(m(&["htpasswd", "-nbB", "user", "s3cret"]), ["htpasswd", "-nbB", "user", "***"]);
+        // doctl's token, unrar's attached -p (the review's others).
+        assert_eq!(m(&["doctl", "auth", "init", "-t", "dop_v1_abc"]), ["doctl", "auth", "init", "-t", "***"]);
+        assert_eq!(m(&["unrar", "x", "-ps3cret", "a.rar"]), ["unrar", "x", "-p***", "a.rar"]);
+        // A config's secret key with a value that's no yes or no: masked still.
+        assert_eq!(m(&["npm", "config", "set", "_auth", "true1"]), ["npm", "config", "set", "_auth", "***"]);
+    }
+
+    /// Part ENG-HIST6, the fourth review's findings 3, 4 and 5: what stays
+    /// beside each new shape, and the review's over-masks (a URL lost after
+    /// `-omenu`, a switch, a yes or no).
+    #[test]
+    fn the_fourth_reviews_near_misses_stay() {
+        for line in [
+            // curl's flags that take a value end a cluster: its value is theirs.
+            &["curl", "-omenu", "https://x.io/a"][..],
+            &["curl", "-sSLomenu", "https://x.io/a"],
+            &["curl", "-fsSLoupdate.sh", "https://x.io/install"],
+            &["curl", "-sSLH", "Accept: text/plain", "https://x.io"],
+            &["curl", "-kE", "client.pem", "https://x.io"],
+            // Switches named like secrets; a yes or no in a config.
+            &["wget", "--keep-session-cookies", "https://x.io/file.zip"],
+            &["wget", "--ask-password", "--user=me", "https://x.io/f"],
+            &["curl", "--junk-session-cookies", "-b", "jar.txt", "https://x.io"],
+            &["npm", "config", "set", "always-auth", "true"],
+            &["npm", "install", "--always-auth", "left-pad"],
+            // security's other subcommands: -w a switch, -p a policy, -k a keychain.
+            &["security", "find-generic-password", "-s", "svc", "-w"],
+            &["security", "find-identity", "-v", "-p", "codesigning"],
+            &["security", "list-keychains", "-d", "user", "-s", "build.keychain"],
+            // keytool's command words, its password from elsewhere.
+            &["keytool", "-storepasswd", "-keystore", "k.jks"],
+            &["keytool", "-list", "-keystore", "k.jks", "-storepass:env", "KS_PASS"],
+            // HTTPie without -a; mongosh's port; az, poetry, vault, openssl,
+            // htpasswd, doctl and unrar otherwise.
+            &["http", "-v", "POST", "x.io", "name=me"],
+            &["mongosh", "--port", "27017", "-u", "admin"],
+            &["az", "group", "create", "-n", "rg", "-l", "westeurope"],
+            &["poetry", "run", "pytest", "-p", "no:cacheprovider"],
+            &["vault", "login", "-method=oidc"],
+            &["vault", "read", "secret/data/app"],
+            &["openssl", "enc", "-d", "-aes-256-cbc", "-in", "f", "-kfile", "key.txt"],
+            &["openssl", "pkcs12", "-export", "-passout", "env:P12_PASS", "-passin", "file:pw.txt"],
+            &["htpasswd", "-c", ".htpasswd", "user"],
+            &["doctl", "auth", "init"],
+            &["unrar", "x", "a.rar"],
+        ] {
+            assert_eq!(m(line), line, "{line:?}");
+        }
+    }
+
+    /// Part ENG-HIST6, the fourth review's findings 1 and 2 (and its question
+    /// 5: no test held the hook's once-a-minute limit): a masking failure is
+    /// said with its place in the source and how many there were since serve
+    /// started, once a minute at most, never with its words; and counted.
+    #[test]
+    fn the_hook_says_a_masking_failure_with_its_place_once_a_minute() {
+        let out = crate::sys::in_child("secrets::tests::child_the_hook_says_once_a_minute");
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{err}");
+        let said: Vec<&str> = err.lines().filter(|l| l.contains("masking a command line failed")).collect();
+        assert_eq!(said.len(), 2, "five over 61 s: said at the first and at 61 s alone: {err}");
+        assert!(said[0].contains("at src/secrets.rs:") && said[0].contains("(a bug; 1 since serve started)"), "{err}");
+        assert!(said[1].contains("(a bug; 5 since serve started)"), "{err}");
+        assert!(!err.contains("s3cret") && !err.contains("planted"), "{err}");
+    }
+
+    /// (The child of `the_hook_says_a_masking_failure_with_its_place_once_a_minute`.)
+    #[test]
+    #[ignore]
+    fn child_the_hook_says_once_a_minute() {
+        if !crate::sys::is_child() {
+            return;
+        }
+        use crate::caught::{count, Where, SKEW_S};
+        let argv = vec!["curl".to_string(), "-ualice:s3cret".to_string()];
+        FAIL.with(|f| f.set(1));
+        for skew in [0, 0, 0, 30, 61] {
+            SKEW_S.store(skew, std::sync::atomic::Ordering::Relaxed);
+            assert_eq!(mask(&argv), ["***", "***"]);
+        }
+        FAIL.with(|f| f.set(0));
+        let (n, at) = count(Where::Masking);
+        assert_eq!(n, 5);
+        assert!(at.is_some_and(|a| a.starts_with("src/secrets.rs:")), "the newest's place");
+    }
+
+    /// Part ENG-HIST6, the fourth review's finding 1: with stderr failing (a
+    /// full disk under serve.err), the hook's `eprintln!` panicked inside the
+    /// hook, and a panic there aborts the process: a masking failure ended
+    /// serve. Now the line is let be, and the failure counted.
+    #[test]
+    fn a_masking_failure_while_stderr_fails_never_aborts() {
+        let out = crate::sys::in_child_stderr_failing("secrets::tests::child_a_masking_failure_while_stderr_fails");
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success() && said.contains("1 passed"), "{:?}: {said}", out.status);
+    }
+
+    /// (The child of `a_masking_failure_while_stderr_fails_never_aborts`.)
+    #[test]
+    #[ignore]
+    fn child_a_masking_failure_while_stderr_fails() {
+        if !crate::sys::is_child() {
+            return;
+        }
+        FAIL.with(|f| f.set(1));
+        assert_eq!(mask(&["curl".to_string(), "-ualice:s3cret".to_string()]), ["***", "***"]);
+        FAIL.with(|f| f.set(0));
+        assert_eq!(crate::caught::count(crate::caught::Where::Masking).0, 1);
     }
 }

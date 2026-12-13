@@ -351,11 +351,26 @@ impl SegPin {
     /// then: counted again, its hold would make the bound let a segment go
     /// every second until the hold ends).
     fn held_bytes(&self) -> u64 {
-        let s = self.lock();
-        if s.holds > 0 && !s.bound {
+        let counted = {
+            let s = self.lock();
+            s.holds > 0 && !s.bound
+        };
+        // A file deleted while held (a 🧹 deletes the space's files whatever
+        // holds them) takes no room: counted, it made the bound drop other
+        // History for nothing (part ENG-HIST6, the fourth review's finding
+        // 6). One lstat a held file, looked at once a second at most.
+        if counted && self.there() {
             self.bytes
         } else {
             0
+        }
+    }
+
+    /// Its file is still on disk, the one it was (device, inode, size, time).
+    fn there(&self) -> bool {
+        match self.made {
+            Some(m) => file_id(&self.file) == Some(m),
+            None => self.file.symlink_metadata().is_ok(),
         }
     }
 }
@@ -2195,6 +2210,10 @@ pub struct Ask {
     /// `next`).
     pub limit: usize,
     pub after: Option<String>,
+    /// Who asks (part ENG-HIST6, the fourth review's finding 7: the command
+    /// line's parent process, 0 when not said): a caller's asks push out
+    /// only its own parked answers.
+    pub caller: u64,
 }
 
 /// A page's entries and their `who` rows (or a file's touches) at most,
@@ -2234,7 +2253,7 @@ impl Ask {
                 return Err(format!("--from {a} comes after --to {b}"));
             }
         }
-        Ok(Ask { what, from, to, limit: PAGE, after: None })
+        Ok(Ask { what, from, to, limit: PAGE, after: None, caller: 0 })
     }
 
     /// The ask paged: `limit` entries and rows at most (1 to PAGE_MAX),
@@ -2918,9 +2937,31 @@ pub fn gone_page() -> Value {
     crate::err::Error::new(crate::err::Code::Io, "this answer's next pages are no longer kept").help("ask again from its first page").json()
 }
 
-/// Answers parked at most, their bytes at most (about), and how long one
-/// waits for its next page (part ENG-HIST4, the review's finding 6).
+/// (Tests) A space id (an ask's) or a focus id (a part's job) that makes
+/// History's work panic there, as a bug would.
+#[cfg(test)]
+pub const PLANT_PANIC: &str = "plant-a-panic";
+
+/// What a focus whose part's job failed answers (a bug History's parts
+/// thread caught and counted: part ENG-HIST6, the fourth review's finding
+/// 10), until its part is made anew PART_RETRY_NS later.
+pub fn part_failed() -> crate::err::Error {
+    crate::err::Error::new(crate::err::Code::Io, "comet-core's History failed to read its files for this focus (a bug it caught: `comet-core doctor` says where)")
+        .help("ask again in a moment: its part is made anew 10 s after")
+}
+
+/// What an ask answers when History's asks thread failed on it (a bug it
+/// caught and counted: the fourth review's finding 10).
+pub fn ask_failed() -> crate::err::Error {
+    crate::err::Error::new(crate::err::Code::Io, "comet-core's History failed on this ask (a bug it caught: `comet-core doctor` says where)").help("ask again in a moment")
+}
+
+/// Answers parked at most for one caller and for all of them, their bytes
+/// at most (about), and how long one waits for its next page (part
+/// ENG-HIST4, the review's finding 6; part ENG-HIST6, the fourth review's
+/// finding 7: a caller's own).
 pub const PARKED: usize = 2;
+pub const PARKED_ALL: usize = 16;
 pub const PARKED_BYTES: usize = 256 << 20;
 pub const PARKED_NS: i64 = 60 * NS_PER_S;
 
@@ -2936,6 +2977,10 @@ pub struct Parked {
     walked: Arc<Walked>,
     bytes: usize,
     used: i64,
+    /// Who asked it (`Ask::caller`), and whether a page after its first was
+    /// asked (part ENG-HIST6, the fourth review's finding 7).
+    caller: u64,
+    paged: bool,
 }
 
 /// A page of a parked answer, to cut off any lock (History's asks thread):
@@ -3021,6 +3066,10 @@ impl Asks {
     /// (the review's finding 12). What it pushes out of the parked answers
     /// waits for `prune`.
     pub fn answer(&mut self, ctx: &Ctx, st: &Store, ask: &Ask, now: i64) -> Value {
+        #[cfg(test)]
+        if st.id == PLANT_PANIC {
+            panic!("a planted panic in an ask about {}", st.id);
+        }
         if ask.after.is_some() {
             return self.claim(&st.id, st.since, st.cleared, st.keep_s(), ask).map_or_else(gone_page, |j| j.cut());
         }
@@ -3033,7 +3082,7 @@ impl Asks {
         let left = st.cancel.as_ref().is_some_and(|c| c.load(Ordering::Relaxed));
         if !v["next"].is_null() && !left {
             let bytes = w.bytes();
-            self.parked.push(Parked { id, space: st.id.clone(), since: st.since, cleared: st.cleared, keep_s: st.keep_s(), what: ask.what.clone(), from: ask.from, walked: Arc::new(w), bytes, used: steady_ns() });
+            self.parked.push(Parked { id, space: st.id.clone(), since: st.since, cleared: st.cleared, keep_s: st.keep_s(), what: ask.what.clone(), from: ask.from, walked: Arc::new(w), bytes, used: steady_ns(), caller: ask.caller, paged: false });
         }
         v
     }
@@ -3053,6 +3102,7 @@ impl Asks {
             return None;
         }
         p.used = now;
+        p.paged = true;
         Some(PageJob { walked: p.walked.clone(), start: at, limit: ask.limit, id: c })
     }
 
@@ -3080,26 +3130,42 @@ impl Asks {
     }
 
     /// Answers past PARKED_NS since their last page, or of a store cleared
-    /// since, go; then the least recently used past PARKED, or past
-    /// PARKED_BYTES (the newest stays, so its pages can be had). Handed back,
-    /// for the caller to drop off any lock: History's asks thread prunes
-    /// every few seconds whether asks come or not (the third review's
-    /// finding 5: an answer stayed until the next ask, and was freed on
-    /// serve's thread).
+    /// since, go; then each caller's least recently used past PARKED, so a
+    /// caller's asks push out only its own answers (part ENG-HIST6, the
+    /// fourth review's finding 7: two hovers over big rows pushed out an
+    /// agent's answer between its pages, and its paging started over);
+    /// then, past PARKED_BYTES or PARKED_ALL for all callers together, an
+    /// answer nobody paged before one someone pages, then one of the caller
+    /// that keeps the most, then the least recently used (the newest stays,
+    /// so its pages can be had). Handed back, for the caller to drop off any
+    /// lock: History's asks thread prunes every few seconds whether asks
+    /// come or not (the third review's finding 5: an answer stayed until the
+    /// next ask, and was freed on serve's thread).
     #[must_use]
     pub fn prune(&mut self) -> Vec<Parked> {
         let now = steady_ns();
         let mut all = std::mem::take(&mut self.parked);
         all.sort_by_key(|p| std::cmp::Reverse(p.used));
-        let (mut bytes, mut gone) = (0, Vec::new());
+        let mut gone = Vec::new();
+        let mut mine: HashMap<u64, usize> = HashMap::new();
         for p in all {
             let fresh = now - p.used < self.keep_ns && !p.walked.stale();
-            if fresh && self.parked.len() < PARKED && (self.parked.is_empty() || bytes + p.bytes <= self.bytes_max) {
-                bytes += p.bytes;
+            let n = mine.entry(p.caller).or_default();
+            if fresh && *n < PARKED {
+                *n += 1;
                 self.parked.push(p);
             } else {
                 gone.push(p);
             }
+        }
+        loop {
+            let bytes: usize = self.parked.iter().map(|p| p.bytes).sum();
+            if self.parked.len() <= 1 || (bytes <= self.bytes_max && self.parked.len() <= PARKED_ALL) {
+                break;
+            }
+            let keeps = |c: u64| self.parked.iter().filter(|p| p.caller == c).count();
+            let Some(v) = (1..self.parked.len()).max_by_key(|&i| (!self.parked[i].paged, keeps(self.parked[i].caller), std::cmp::Reverse(self.parked[i].used))) else { break };
+            gone.push(self.parked.remove(v));
         }
         gone
     }
@@ -3710,6 +3776,21 @@ impl FocusPart {
         (self.files.len(), self.far_n.0 + self.far_n.1, self.far.len())
     }
 
+    /// (Tests) A path's rows, its detail's or its compact ones: each row's
+    /// circle, library reads and listings, by circle (part ENG-HIST6).
+    #[cfg(test)]
+    pub(crate) fn rows_of(&self, path: &str) -> Vec<(String, u32, u32)> {
+        let mut v: Vec<(String, u32, u32)> = match self.by_path.get(path) {
+            Some(&i) => self.files[i].rows.iter().map(|r| (self.circles[r.c as usize].clone(), r.lib, r.folder)).collect(),
+            None => {
+                let h = path_hash(path);
+                self.far.iter().filter(|x| x.hash == h).map(|x| (self.circles[x.c as usize].clone(), x.lib_n, x.folder_n)).collect()
+            }
+        };
+        v.sort();
+        v
+    }
+
     /// About the bytes it holds, all of it: its files with every detail
     /// (each path, its rows, its map slot, its places in the ranked lists),
     /// its compact rows, its circles and runs (the third review's finding
@@ -3753,6 +3834,10 @@ pub struct PartSlot {
     pub target: Vec<u64>,
     pub held: Store,
     pub asked: i64,
+    /// Its job's cancel flag, set when the slot goes (part ENG-HIST6, the
+    /// fourth review's finding 8): a job not yet run never runs, one running
+    /// stops at its next segment, and neither comes back.
+    pub cancel: Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// The work that makes a focus's part from disk (History's parts thread):
@@ -3771,9 +3856,16 @@ pub struct PartJob {
     pub add: Store,
     pub take: Store,
     pub now: i64,
+    /// Set when its slot goes (PartSlot::cancel).
+    pub cancel: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl PartJob {
+    /// Its slot went: nobody waits for it.
+    pub fn cancelled(&self) -> bool {
+        self.cancel.load(Ordering::Relaxed)
+    }
+
     /// Whether it only takes away (a part standing in meanwhile has more,
     /// never less), else it adds segments the part lacks.
     pub fn adds(&self) -> bool {
@@ -3786,7 +3878,15 @@ impl PartJob {
 pub enum Prep {
     Ready(Option<PartJob>),
     Wait(Option<PartJob>),
+    /// Its part's job failed (a bug History's parts thread caught: part
+    /// ENG-HIST6, the fourth review's finding 10): answered `io` now, and
+    /// made anew at an ask PART_RETRY_NS later.
+    Failed,
 }
+
+/// How long a focus whose part's job failed answers `io` before its part is
+/// made anew (a bug that comes back costs one job this often, at most).
+pub const PART_RETRY_NS: i64 = 10 * NS_PER_S;
 
 /// The segments of store `st` a focus from `lo` needs (their numbers).
 pub fn focus_segs(st: &Store, lo: i64) -> Vec<u64> {
@@ -3835,9 +3935,21 @@ pub fn seg_diff(have: &[u64], want: &[u64]) -> (Vec<u64>, Vec<u64>) {
 /// Which of the part jobs waiting goes next on History's parts thread: the
 /// first that changes a part a focus has (it grows or shrinks, and its
 /// focus waits for it: part ENG-HIST5, the third review's finding 10),
-/// before a new part (its first, the longest); else the oldest.
-pub fn next_part<'a>(mut todo: impl Iterator<Item = &'a PartJob>) -> usize {
-    todo.position(|j| j.base.is_some()).unwrap_or(0)
+/// before a new part (its first, the longest); among new parts the newest,
+/// the row under the pointer (part ENG-HIST6, the fourth review's finding
+/// 8: oldest first, it waited behind every row the pointer had left).
+/// (Cancelled jobs are let go before.)
+pub fn next_part<'a>(todo: impl Iterator<Item = &'a PartJob>) -> usize {
+    let mut newest: Option<(usize, u64)> = None;
+    for (i, j) in todo.enumerate() {
+        if j.base.is_some() {
+            return i;
+        }
+        if newest.is_none_or(|(_, n)| j.n > n) {
+            newest = Some((i, j.n));
+        }
+    }
+    newest.map_or(0, |(i, _)| i)
 }
 
 /// A part job's work (History's parts thread, or the engine itself in a
@@ -3847,15 +3959,26 @@ pub fn next_part<'a>(mut todo: impl Iterator<Item = &'a PartJob>) -> usize {
 /// gave it up for the job): changed where it is, never copied (the third
 /// review's finding 11: each job cloned the whole part beside the slot's).
 pub fn part_work(job: &mut PartJob) -> FocusPart {
+    #[cfg(test)]
+    if job.ids.iter().any(|i| i == PLANT_PANIC) {
+        panic!("a planted panic in a part's job");
+    }
     let base = job.base.take();
     let want = Want::new(&job.ids, job.kids);
     let mut p = base.map(|b| Arc::try_unwrap(b).unwrap_or_else(|b| (*b).clone())).unwrap_or_else(FocusPart::new);
     for s in &job.take.segs {
+        // (Its slot gone: nobody waits; stopped here, never sent back.)
+        if job.cancelled() {
+            return p;
+        }
         let one = Store { segs: VecDeque::from([s.clone()]), ..Store::default() };
         let (files, _) = p.read(&job.ctx, &one, &want);
         p.take_away(s.seq, files);
     }
     for s in &job.add.segs {
+        if job.cancelled() {
+            return p;
+        }
         let one = Store { segs: VecDeque::from([s.clone()]), ..Store::default() };
         let (files, bad) = p.read(&job.ctx, &one, &want);
         p.merge_in(s.seq, files, bad, &job.ctx);
@@ -3868,7 +3991,7 @@ pub fn part_work(job: &mut PartJob) -> FocusPart {
 /// The part from disk of a focus on `ids` (with `kids`): store `st`'s
 /// segments read, memory left to each seq (tests, and the cost test).
 pub fn focus_part(ctx: &Ctx, st: &Store, ids: &[String], kids: bool, now: i64) -> FocusPart {
-    let mut job = PartJob { slot: PartKey { space: 0, since: st.since, cleared: st.cleared, keep_ns: st.keep_ns, key: Vec::new() }, n: 0, most: PART_FILES, ids: ids.to_vec(), kids, ctx: ctx.clone(), base: None, add: st.seg_copy(&st.seg_seqs()), take: Store::default(), now };
+    let mut job = PartJob { slot: PartKey { space: 0, since: st.since, cleared: st.cleared, keep_ns: st.keep_ns, key: Vec::new() }, n: 0, most: PART_FILES, ids: ids.to_vec(), kids, ctx: ctx.clone(), base: None, add: st.seg_copy(&st.seg_seqs()), take: Store::default(), now, cancel: Arc::default() };
     part_work(&mut job)
 }
 

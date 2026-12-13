@@ -334,7 +334,10 @@ fn history_cmd(args: &[String], json_errors: bool) -> Result<()> {
     let paths = Paths::from_env();
     // (Longer than serve's own wait for History, serve.rs HIST_LIMIT, so its
     // answer or its `no_engine` comes first.)
-    let asked = proto::ask(&paths.sock(), &Request::History { space: space.clone(), proc, kids, file, at, life, from, to, clear, limit, after }, comet_core::serve::CLI_HIST_WAIT);
+    // (Its caller: the program that ran it, so another's asks never push
+    // out its parked answers: part ENG-HIST6.)
+    let caller = Some(u64::from(std::os::unix::process::parent_id()));
+    let asked = proto::ask(&paths.sock(), &Request::History { space: space.clone(), proc, kids, file, at, life, from, to, clear, limit, after, caller }, comet_core::serve::CLI_HIST_WAIT);
     // A clear with serve down: the files themselves (the review's finding
     // 14: they'd wait for a serve), the space by its id.
     let answer = match asked {

@@ -1077,6 +1077,10 @@ pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
         }
         None => check("engine", false, "comet-core serve isn't running: its launch agent starts it at login (watch/mac/install-engine.sh), or run `comet-core serve`"),
     });
+    // The bugs serve caught and lived through (part ENG-HIST6, the fourth
+    // review's findings 2 and 10), said only when there are some: from its
+    // status while it runs, else from the caught.json the last one wrote.
+    out.extend(caught_check(&status, &paths.state));
     out.push(agent_check(paths, o));
 
     // Events come once a want file is there.
@@ -1160,6 +1164,23 @@ pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
         (Err(e), _, t) | (_, Err(e), t) => check("settings", false, [Some(said(e)), t].into_iter().flatten().collect::<Vec<_>>().join("; ")),
     });
     out
+}
+
+/// The bugs comet-core caught and lived through (caught.rs: a panic in
+/// masking a command line or in one of History's threads), each kind's count
+/// and its newest place in the source; None when there are none. `status`
+/// is serve's answer while it runs (its counts since it started); without
+/// it, the last serve's, from its state folder's caught.json.
+fn caught_check(status: &Option<Value>, state: &Path) -> Option<Check> {
+    let (who, v) = match status {
+        Some(s) => (format!("comet-core serve (pid {}) caught bugs since it started and kept running", s["pid"]), s["caught"].clone()),
+        None => {
+            let v = crate::caught::load(state)?;
+            (format!("the last comet-core serve (pid {}) caught bugs and kept running", v["pid"]), v)
+        }
+    };
+    let said = crate::caught::said(&v)?;
+    Some(check("caught bugs", false, format!("{who}: {said}; please report it, with these places")))
 }
 
 /// The settings line's words for track.json, None when there's nothing to
@@ -1404,6 +1425,34 @@ pub fn lines(checks: &[Check]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn caught_bugs_are_said_from_status_or_the_last_serves_file_and_only_when_there_are_some() {
+        // Part ENG-HIST6, the fourth review's findings 2 and 10: whether or
+        // not serve runs, doctor says the bugs it caught (each kind's count
+        // and newest place), and nothing when there are none.
+        let d = crate::temp::TempDir::new("doctor-caught");
+        let none = serde_json::json!({"pid": 7, "caught": {"masking": {"n": 0, "at": null}, "history_asks": {"n": 0, "at": null}}});
+        assert!(caught_check(&Some(none), d.path()).is_none(), "none: no line");
+        let some = serde_json::json!({"pid": 7, "caught": {"masking": {"n": 3, "at": "src/secrets.rs:501"}, "history_asks": {"n": 1, "at": "src/history.rs:2400"}, "history_parts": {"n": 0, "at": null}}});
+        let c = caught_check(&Some(some), d.path()).expect("a line");
+        assert!(!c.ok && c.name == "caught bugs", "{}", c.say);
+        assert!(c.say.starts_with("comet-core serve (pid 7) caught bugs since it started") && c.say.contains("masking a command line failed 3 times, the newest at src/secrets.rs:501"), "{}", c.say);
+        assert!(c.say.contains("a History ask failed once, the newest at src/history.rs:2400") && !c.say.contains("part"), "{}", c.say);
+        // serve not running: the file the last one wrote, if any.
+        assert!(caught_check(&None, d.path()).is_none(), "no file: no line");
+        std::fs::write(d.path().join(crate::caught::FILE), r#"{"comet":1,"kind":"caught","pid":9,"started":1,"masking":{"n":2,"at":"src/secrets.rs:9"}}"#).unwrap();
+        let c = caught_check(&None, d.path()).expect("the last serve's");
+        assert!(c.say.starts_with("the last comet-core serve (pid 9) caught bugs") && c.say.contains("failed 2 times, the newest at src/secrets.rs:9"), "{}", c.say);
+        // And what serve writes is what doctor reads.
+        crate::caught::save(d.path(), 5);
+        let v = crate::caught::load(d.path()).expect("written");
+        assert_eq!((v["kind"].as_str(), v["pid"].as_u64(), v["started"].as_i64()), (Some("caught"), Some(std::process::id() as u64), Some(5)));
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(d.path().join(crate::caught::FILE)).unwrap().permissions().mode() & 0o777, 0o600);
+        crate::caught::forget(d.path());
+        assert!(caught_check(&None, d.path()).is_none(), "a new serve's start forgets it");
+    }
 
     #[test]
     fn the_engine_line_counts_the_open_spaces_and_names_whole_mac_among_them() {

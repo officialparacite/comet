@@ -1539,7 +1539,7 @@ fn show_what_a_million_touches_cost() {
                 let t = std::time::Instant::now();
                 let part = crate::history::part_work(&mut job);
                 grow_ms = t.elapsed().as_secs_f64() * 1e3;
-                s.e.focus_part_done(&job.slot, job.n, part);
+                s.e.focus_part_done(&job.slot, job.n, Some(part));
             }
             s.e.hist_dir = s.e.watched[0].hist.dir.clone();
             s.e.hist_disk_cap = Some(s.e.watched[0].hist.disk_bytes() - 1);
@@ -1548,7 +1548,7 @@ fn show_what_a_million_touches_cost() {
                 let t = std::time::Instant::now();
                 let part = crate::history::part_work(&mut job);
                 shrink_ms = t.elapsed().as_secs_f64() * 1e3;
-                s.e.focus_part_done(&job.slot, job.n, part);
+                s.e.focus_part_done(&job.slot, job.n, Some(part));
             }
         }
         eprintln!("{}: the part grew by a spill in {grow_ms:.0} ms and lost the oldest segment in {shrink_ms:.0} ms (on History's parts thread); the pages after the first {:.1} ms each", if off { "store off" } else { "store on" }, (all * 1e3 - at) / (pages.max(2) - 1) as f64);
@@ -1796,7 +1796,7 @@ fn a_focuss_part_adds_and_takes_away_one_segment_at_a_time_and_is_never_made_aga
     drop(had);
     assert!(s.e.focus_parts[0].part.is_none() && std::sync::Arc::strong_count(job.base.as_ref().unwrap()) == 1, "the job's own");
     let p = crate::history::part_work(&mut job);
-    s.e.focus_part_done(&job.slot, job.n, p);
+    s.e.focus_part_done(&job.slot, job.n, Some(p));
     // Past the length (30 s): the oldest segments go; the part takes them
     // away, each read alone, and the focus waits for it (part ENG-HIST5,
     // the third review's finding 10: a part standing in meanwhile counted
@@ -1809,11 +1809,12 @@ fn a_focuss_part_adds_and_takes_away_one_segment_at_a_time_and_is_never_made_aga
         crate::history::Prep::Ready(Some(j)) => panic!("stands in: adds {:?} takes {:?}; had {:?}, the store {:?} {:?}", j.add.seg_spans(), j.take.seg_spans(), before, now_segs, s.e.watched[0].hist.seg_spans()),
         crate::history::Prep::Ready(None) => panic!("ready, no job: {:?} {:?}", s.e.focus_parts[0].target, s.e.watched[0].hist.seg_seqs()),
         crate::history::Prep::Wait(None) => panic!("waits, no job"),
+        crate::history::Prep::Failed => panic!("failed"),
     };
     assert!(matches!(s.e.focus_prepare(0, &ids, false, 44_010 * NS_PER_MS), crate::history::Prep::Wait(None)), "waits while its job runs");
     assert!(job.base.is_some() && job.add.seg_count() == 0 && job.take.seg_count() >= 1, "taken away, not made again");
     let p = crate::history::part_work(&mut job);
-    s.e.focus_part_done(&job.slot, job.n, p);
+    s.e.focus_part_done(&job.slot, job.n, Some(p));
     let g = focus(&mut s, 44_000, &[&id], false);
     let names: Vec<String> = focus_counts(&g).into_iter().map(|c| c.0).collect();
     assert!(names.iter().all(|n| !n.contains("/a")), "the files gone past the length: {:?}", names.iter().find(|n| n.contains("/a")));
@@ -2335,7 +2336,7 @@ fn the_parts_thread_changes_a_part_a_focus_has_before_it_makes_a_new_one() {
     };
     let mut first = job(&mut s, std::slice::from_ref(&rg_id), false, 6_000);
     let part = crate::history::part_work(&mut first);
-    s.e.focus_part_done(&first.slot, first.n, part);
+    s.e.focus_part_done(&first.slot, first.n, Some(part));
     // A spill: rg's part grows; and a new focus's first part.
     reads(&mut s, &rg, 10_000, "q", 200);
     let new = job(&mut s, std::slice::from_ref(&bash_id), true, 13_000);
@@ -2521,4 +2522,321 @@ fn a_held_file_of_a_record_let_go_that_the_disk_bound_drops_is_not_counted_again
     let a = ask(&mut s, 12_600, &proc_ask(&id, false));
     assert_eq!((a["touches"].as_u64(), a["dropped"].as_u64()), (Some(0), Some(held)), "counted once: {a}");
     drop(copy);
+}
+
+/// A focus's part job of space 0, made now (or a panic: none due).
+fn part_job(s: &mut S, ids: &[String], kids: bool, ms: i64) -> crate::history::PartJob {
+    match s.e.focus_prepare(0, ids, kids, ms * NS_PER_MS) {
+        crate::history::Prep::Wait(Some(j)) | crate::history::Prep::Ready(Some(j)) => j,
+        p => panic!("no job at {ms} ms ({}): {} segments, {} slots", match p {
+            crate::history::Prep::Failed => "failed",
+            crate::history::Prep::Wait(_) => "waits",
+            _ => "ready",
+        }, s.e.watched.first().map_or(0, |w| w.hist.seg_count()), s.e.focus_parts.len()),
+    }
+}
+
+#[test]
+fn a_file_a_clear_deleted_while_a_job_held_it_takes_no_room_in_the_disk_bound() {
+    // The fourth review's finding 6: a 🧹 deletes the space's files whatever
+    // holds them; the bound kept counting a held one's bytes until the job
+    // ran, and dropped other History for them.
+    let d = TempDir::new("hist6-clear-held");
+    let dir = d.path().join("history");
+    let mut s = S::with(engine_with(keeping(1800), false));
+    spilling(&mut s, &dir, 20);
+    let cc = family(&mut s, "cc");
+    for k in 0..5 {
+        reads(&mut s, &cc, 1_000 + k * 2_000, &format!("a{k}-"), 30);
+    }
+    s.e.tick(11_000 * NS_PER_MS);
+    let id = circle(&s.pic(11_000), "cc")["id"].as_str().unwrap().to_string();
+    // A queued ask's copy holds every segment.
+    let (_ctx, copy) = s.e.history_job(0, &proc_ask(&id, false), 11_000 * NS_PER_MS).unwrap();
+    assert!(!segs_by_seq(&dir).is_empty() && s.e.watched[0].hist.disk_bytes() > 0);
+    s.e.history_clear(Some(0), 11_500 * NS_PER_MS);
+    assert!(segs_by_seq(&dir).is_empty(), "the 🧹 deleted them");
+    assert_eq!(s.e.watched[0].hist.disk_bytes(), 0, "deleted while held: no room taken, none counted");
+    drop(copy);
+    assert_eq!(s.e.watched[0].hist.disk_bytes(), 0);
+}
+
+#[test]
+fn a_callers_asks_push_out_only_its_own_parked_answers() {
+    // The fourth review's finding 7: an agent paging an answer while the
+    // owner's hovers over big rows parked two answers lost its answer
+    // between pages, and its paging started over, again and again.
+    let mut s = S::with(engine_with(keeping(600), false));
+    cargo_build_until(&mut s, 0..30);
+    let id = circle(&s.pic(31_500), "cargo")["id"].as_str().unwrap().to_string();
+    let paged = |n: usize, after: Option<&Value>, caller: u64| {
+        let mut a = proc_ask(&id, true).paged(Some(n), after.map(|a| a["next"].as_str().unwrap().to_string())).unwrap();
+        a.caller = caller;
+        a
+    };
+    // The agent's first page (caller 7), then three hovers of the mod's
+    // (caller 9): the mod's oldest goes, the agent's stays.
+    let agent = ask(&mut s, 32_000, &paged(10, None, 7));
+    let hovers: Vec<Value> = [11, 12, 13].iter().map(|&n| ask(&mut s, 32_000, &paged(n, None, 9))).collect();
+    assert_eq!(s.e.asks.parked().0, 3, "the agent's, and the mod's two newest");
+    assert!(ask(&mut s, 32_000, &paged(10, Some(&agent), 7))["files"].is_array(), "the agent's next page");
+    assert_eq!(ask(&mut s, 32_000, &paged(11, Some(&hovers[0]), 9))["code"], "io", "the mod's own oldest went");
+    // Past the bytes of all callers together (two answers' room): one
+    // nobody paged goes before one someone pages...
+    let one = s.e.asks.parked().1 / s.e.asks.parked().0;
+    s.e.asks = crate::history::Asks::with_bounds(crate::history::PARKED_NS, 2 * one + one / 2);
+    let a = ask(&mut s, 32_000, &paged(10, None, 7));
+    assert!(ask(&mut s, 32_000, &paged(10, Some(&a), 7))["files"].is_array());
+    let c = ask(&mut s, 32_000, &paged(10, None, 8));
+    let _newest = ask(&mut s, 32_000, &paged(10, None, 5));
+    assert_eq!(s.e.asks.parked().0, 2);
+    assert!(ask(&mut s, 32_000, &paged(10, Some(&a), 7))["files"].is_array(), "paged: it stays");
+    assert_eq!(ask(&mut s, 32_000, &paged(10, Some(&c), 8))["code"], "io", "nobody paged it: it went, though newer");
+    // ...and of those nobody paged, one of the caller that keeps the most.
+    s.e.asks = crate::history::Asks::with_bounds(crate::history::PARKED_NS, 3 * one + one / 2);
+    let agent = ask(&mut s, 32_000, &paged(10, None, 7));
+    let m1 = ask(&mut s, 32_000, &paged(10, None, 9));
+    let m2 = ask(&mut s, 32_000, &paged(10, None, 9));
+    let _newest = ask(&mut s, 32_000, &paged(10, None, 5));
+    assert_eq!(s.e.asks.parked().0, 3);
+    assert_eq!(ask(&mut s, 32_000, &paged(10, Some(&m1), 9))["code"], "io", "the mod's older went");
+    assert!(ask(&mut s, 32_000, &paged(10, Some(&agent), 7))["files"].is_array(), "the agent's, older still, stays");
+    assert!(ask(&mut s, 32_000, &paged(10, Some(&m2), 9))["files"].is_array());
+}
+
+#[test]
+fn a_part_job_whose_slot_went_never_runs_and_the_newest_new_part_goes_first() {
+    // The fourth review's finding 8: the cap let slots go while their jobs
+    // still waited, and new parts' jobs ran oldest first, so the row under
+    // the pointer waited behind every row the pointer had left.
+    let d = TempDir::new("hist6-part-cancel");
+    let dir = d.path().join("history");
+    let mut s = S::with(engine_with(keeping(1800), false));
+    spilling(&mut s, &dir, 50);
+    s.e.hist_async = true;
+    let cc = family(&mut s, "cc");
+    let mut ids = Vec::new();
+    for k in 0..6i32 {
+        let pid = 100 + k;
+        s.fork(1_000 + k as i64 * 1_000, &cc, &proc(pid, 11, "/usr/bin/cc"));
+        let kid = proc(pid, 11, &format!("/usr/bin/k{k}"));
+        s.exec(1_001 + k as i64 * 1_000, &kid, &format!("/usr/bin/k{k}"), &[&format!("k{k}")]);
+        reads(&mut s, &kid, 1_010 + k as i64 * 1_000, &format!("k{k}-"), 60);
+    }
+    s.e.tick(8_000 * NS_PER_MS);
+    let p = s.pic(8_000);
+    for k in 0..6 {
+        ids.push(circle(&p, &format!("k{k}"))["id"].as_str().unwrap().to_string());
+    }
+    // The pointer moves down six rows: six new parts' jobs, none run yet.
+    let jobs: Vec<crate::history::PartJob> = (0..6).map(|k| part_job(&mut s, std::slice::from_ref(&ids[k]), false, 8_000 + k as i64 * 300)).collect();
+    assert_eq!(s.e.focus_parts.len(), crate::history::PART_SLOTS);
+    assert_eq!(jobs.iter().map(|j| j.cancelled()).collect::<Vec<_>>(), [true, true, false, false, false, false], "the cap's slots' jobs cancelled");
+    assert_eq!(s.e.part_drops.len(), 2, "the cap's slots handed over, never freed by the engine");
+    // Of those still wanted, the newest first (the row under the pointer).
+    let live: Vec<&crate::history::PartJob> = jobs.iter().filter(|j| !j.cancelled()).collect();
+    assert_eq!(crate::history::next_part(live.iter().copied()), 3, "the newest new part");
+    // A cancelled job stops before reading a segment: an empty part, never
+    // sent back.
+    let mut first = jobs.into_iter().next().unwrap();
+    let part = crate::history::part_work(&mut first);
+    assert_eq!(part.sizes(), (0, 0, 0));
+    // A 🧹 cancels its space's jobs too.
+    let mut s2 = S::with(engine_with(keeping(1800), false));
+    spilling(&mut s2, &d.path().join("h2"), 50);
+    s2.e.hist_async = true;
+    let cc2 = family(&mut s2, "cc");
+    reads(&mut s2, &cc2, 1_000, "c", 80);
+    s2.e.tick(3_000 * NS_PER_MS);
+    let cid = circle(&s2.pic(3_000), "cc")["id"].as_str().unwrap().to_string();
+    let j = part_job(&mut s2, std::slice::from_ref(&cid), false, 3_000);
+    s2.e.history_clear(Some(0), 3_100 * NS_PER_MS);
+    assert!(j.cancelled());
+}
+
+#[test]
+fn the_foci_parts_let_go_are_handed_over_never_freed_by_the_engine_with_serves_threads() {
+    // The fourth review's finding 9: a part let go (a 🧹, a new length,
+    // records let go, the cap, idle, one landing for a slot gone) was freed
+    // on serve's thread: 20-30 ms a part at the burst. With serve's threads
+    // they go to part_drops, which serve hands to History's drops thread.
+    let d = TempDir::new("hist6-part-drops");
+    let dir = d.path().join("history");
+    let mut s = S::with(engine_with(keeping(1800), false));
+    spilling(&mut s, &dir, 50);
+    s.e.hist_async = true;
+    let cc = family(&mut s, "cc");
+    reads(&mut s, &cc, 1_000, "c", 80);
+    s.e.tick(3_000 * NS_PER_MS);
+    let id = circle(&s.pic(3_000), "cc")["id"].as_str().unwrap().to_string();
+    let ids = std::slice::from_ref(&id);
+    let made = |s: &mut S, ms: i64| {
+        let mut j = part_job(s, ids, false, ms);
+        let part = crate::history::part_work(&mut j);
+        s.e.focus_part_done(&j.slot, j.n, Some(part));
+        assert!(s.e.focus_parts[0].part.is_some());
+    };
+    let handed = |s: &mut S| std::mem::take(&mut s.e.part_drops).len();
+    // A 🧹.
+    made(&mut s, 3_000);
+    s.e.history_clear(Some(0), 3_100 * NS_PER_MS);
+    assert_eq!((s.e.focus_parts.len(), handed(&mut s)), (0, 1), "a 🧹");
+    // Idle, two minutes after its last ask, from the tick: its job still
+    // waiting; then the part landing for its slot gone. (After the 🧹's
+    // last 10 s left memory: they never go to disk.)
+    reads(&mut s, &cc, 14_000, "d", 80);
+    s.e.tick(15_100 * NS_PER_MS);
+    s.e.tick(16_200 * NS_PER_MS);
+    let mut j = part_job(&mut s, ids, false, 16_200);
+    s.e.tick(16_200 * NS_PER_MS + crate::history::PART_KEEP_NS + NS_PER_S);
+    assert_eq!((s.e.focus_parts.len(), handed(&mut s)), (0, 1), "idle");
+    let part = crate::history::part_work(&mut j);
+    s.e.focus_part_done(&j.slot, j.n, Some(part));
+    assert_eq!(handed(&mut s), 1, "a part for a slot gone");
+    // A new length.
+    let t = 16_200 + crate::history::PART_KEEP_NS / NS_PER_MS + 2_000;
+    reads(&mut s, &cc, t, "f", 80);
+    s.e.tick((t + 1_100) * NS_PER_MS);
+    s.e.tick((t + 2_200) * NS_PER_MS);
+    made(&mut s, t + 2_200);
+    s.e.set_settings(keeping(1200));
+    assert_eq!((s.e.focus_parts.len(), handed(&mut s)), (0, 1), "a new length");
+    // Records let go (the space closed).
+    reads(&mut s, &cc, t + 3_000, "g", 80);
+    s.e.tick((t + 4_100) * NS_PER_MS);
+    s.e.tick((t + 5_200) * NS_PER_MS);
+    made(&mut s, t + 5_200);
+    s.e.close(0);
+    assert_eq!((s.e.focus_parts.len(), handed(&mut s)), (0, 1), "its record let go");
+    // Without serve's threads, freed at once (nothing handed).
+    let mut s = S::with(engine_with(keeping(1800), false));
+    spilling(&mut s, &d.path().join("h2"), 50);
+    let cc = family(&mut s, "cc");
+    reads(&mut s, &cc, 1_000, "c", 80);
+    s.e.tick(3_000 * NS_PER_MS);
+    let id = circle(&s.pic(3_000), "cc")["id"].as_str().unwrap().to_string();
+    focus(&mut s, 3_000, &[&id], false);
+    s.e.history_clear(Some(0), 3_100 * NS_PER_MS);
+    assert!(s.e.part_drops.is_empty());
+}
+
+#[test]
+fn a_part_job_that_fails_lets_its_slot_go_and_its_focus_answers_io_then_tries_again() {
+    // The fourth review's finding 10: a panic in a part's job ended History's
+    // parts thread; its focus waited forever. A job that fails (planted
+    // here) answers io for PART_RETRY_NS, its slot gone; then its part is
+    // made anew.
+    let d = TempDir::new("hist6-part-fails");
+    let mut s = S::with(engine_with(keeping(1800), false));
+    spilling(&mut s, &d.path().join("history"), 50);
+    let cc = family(&mut s, "cc");
+    reads(&mut s, &cc, 1_000, "c", 80);
+    s.e.tick(3_000 * NS_PER_MS);
+    let ids = [crate::history::PLANT_PANIC.to_string()];
+    let before = crate::caught::count(crate::caught::Where::Parts).0;
+    let line = s.e.focus_line(0, 3_000 * NS_PER_MS, &ids, false, None, None, false).unwrap();
+    let v: Value = serde_json::from_str(&line).unwrap();
+    assert_eq!((v["code"].as_str(), s.e.focus_parts.len()), (Some("io"), 0), "{v}");
+    assert!(crate::caught::count(crate::caught::Where::Parts).0 > before, "counted");
+    assert!(matches!(s.e.focus_prepare(0, &ids, false, 5_000 * NS_PER_MS), crate::history::Prep::Failed), "io meanwhile, no job");
+    assert!(matches!(s.e.focus_prepare(0, &ids, false, 3_000 * NS_PER_MS + crate::history::PART_RETRY_NS + NS_PER_S), crate::history::Prep::Wait(Some(_))), "made anew after");
+}
+
+#[test]
+fn a_folders_listings_stay_with_their_own_circles_row_in_the_focuss_part() {
+    // The fourth review's question 5: no planted bug held the per-row
+    // listing count (Q25 planted the library count alone). Two programs list
+    // one folder in two segments, past the part's detail; the older's
+    // segment goes past the length: its row goes with its own listing, the
+    // other's keeps its own.
+    let d = TempDir::new("hist6-far-listing");
+    let dir = d.path().join("history");
+    let mut settings = keeping(30);
+    settings.kinds = vec!["readdir".into()];
+    let mut s = S::with(engine_with(settings, false));
+    spilling(&mut s, &dir, 40);
+    s.e.part_files = 10;
+    let (bash, rg) = two_programs(&mut s);
+    s.fork(1_100, &bash, &proc(13, 11, "/bin/bash"));
+    let ls = proc(13, 11, "/bin/ls");
+    s.exec(1_101, &ls, "/bin/ls", &["ls"]);
+    s.at(1_200, ls.clone(), What::Readdir { path: "/w/p/src".into() });
+    reads(&mut s, &ls, 1_300, "c", 50);
+    s.at(13_200, rg.clone(), What::Readdir { path: "/w/p/src".into() });
+    reads(&mut s, &rg, 13_300, "r", 50);
+    s.e.tick(15_000 * NS_PER_MS);
+    let p = s.pic(15_000);
+    let (bash_id, ls_id, rg_id) = (circle(&p, "bash")["id"].as_str().unwrap().to_string(), circle(&p, "ls")["id"].as_str().unwrap().to_string(), circle(&p, "rg")["id"].as_str().unwrap().to_string());
+    focus(&mut s, 15_000, &[&bash_id], true);
+    let rows = |s: &S| s.e.focus_parts[0].part.as_ref().unwrap().rows_of("/w/p/src");
+    assert!(s.e.focus_parts[0].part.as_ref().unwrap().sizes().1 > 0);
+    let mut both = vec![(ls_id.clone(), 0, 1), (rg_id.clone(), 0, 1)];
+    both.sort();
+    assert_eq!(rows(&s), both, "each circle's row its own listing");
+    s.e.tick(41_000 * NS_PER_MS);
+    focus(&mut s, 41_000, &[&bash_id], true);
+    assert_eq!(rows(&s), [(rg_id, 0, 1)], "the older row went with its own listing");
+}
+
+#[test]
+#[ignore]
+fn show_what_letting_four_big_parts_go_costs_serves_thread() {
+    // The fourth review's finding 9: four parts of the burst (each about
+    // 100,000 files with every detail and 500,000 compact) let go at once (a
+    // new length; History off and a 🧹 of every space do the same): serve's
+    // step, and the frees on History's drops thread.
+    // cargo test --release --lib -- --ignored show_what_letting_four --nocapture
+    let d = TempDir::new("hist-four-parts");
+    let mut s = S::with(engine_with(keeping(1800), false));
+    s.e.watched[0].hist.dir = Some(d.path().join("history"));
+    s.e.hist_async = true;
+    let make = family(&mut s, "make");
+    for r in 0..2_000i64 {
+        let t = 1_000 + r * 30;
+        let pid = 10_000 + r as i32;
+        s.fork(t, &make, &proc(pid, 11, "/usr/bin/make"));
+        let cc = proc(pid, 11, "/usr/bin/cc");
+        s.exec(t, &cc, "/usr/bin/cc", &["cc", "-c"]);
+        for k in 0..600 {
+            s.open(t + k / 25, &cc, &format!("/w/p/src/d{}/f{k}.c", r % 1_000), k % 300 == 299);
+        }
+        s.exit(t + 29, &cc);
+        if r % 33 == 0 {
+            s.e.tick((t + 29) * NS_PER_MS);
+        }
+    }
+    s.e.tick(62_000 * NS_PER_MS);
+    let p = s.pic(62_000);
+    let (make_id, cc_id) = (circle(&p, "make")["id"].as_str().unwrap().to_string(), circle(&p, "cc")["id"].as_str().unwrap().to_string());
+    let foci: [(Vec<String>, bool); 4] = [(vec![make_id.clone()], true), (vec![cc_id.clone()], false), (vec![cc_id.clone()], true), (vec![make_id, cc_id], true)];
+    // serve's step: the engine lets them go, and serve hands them over to
+    // History's drops thread, which frees them (three rounds, each four new
+    // parts, each let go by a new length).
+    let (tx, rx) = std::sync::mpsc::channel::<Vec<crate::engine::Dropped>>();
+    let drops = std::thread::spawn(move || {
+        let mut ms = Vec::new();
+        for list in rx {
+            let t = std::time::Instant::now();
+            drop(list);
+            ms.push(t.elapsed().as_secs_f64() * 1e3);
+        }
+        ms
+    });
+    let (mut bytes, mut steps) = (0, Vec::new());
+    for (round, length) in [1200, 1800, 1200].into_iter().enumerate() {
+        for (ids, kids) in &foci {
+            let mut j = part_job(&mut s, ids, *kids, 62_000);
+            let part = crate::history::part_work(&mut j);
+            bytes = bytes.max(part.bytes());
+            s.e.focus_part_done(&j.slot, j.n, Some(part));
+        }
+        assert_eq!(s.e.focus_parts.iter().filter(|p| p.part.is_some()).count(), 4, "round {round}");
+        let t = std::time::Instant::now();
+        s.e.set_settings(keeping(length));
+        tx.send(std::mem::take(&mut s.e.part_drops)).unwrap();
+        steps.push(t.elapsed().as_secs_f64() * 1e3);
+    }
+    drop(tx);
+    let freed = drops.join().unwrap();
+    eprintln!("four parts (about {} MB each) let go at once, three times: serve's step {steps:.2?} ms; freed on History's drops thread in {freed:.1?} ms", bytes / 1_000_000);
 }

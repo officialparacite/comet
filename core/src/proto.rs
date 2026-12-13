@@ -178,6 +178,11 @@ pub enum Request {
         limit: Option<usize>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         after: Option<String>,
+        /// Who asks (part ENG-HIST6, the fourth review's finding 7): the
+        /// command line sends its parent process's id (the program that ran
+        /// it). A caller's asks push out only its own parked answers.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        caller: Option<u64>,
     },
 }
 

@@ -23,6 +23,31 @@ extern "C" {
     fn signal(signum: i32, handler: usize) -> usize;
     fn kill(pid: i32, sig: i32) -> i32;
     fn raise(sig: i32) -> i32;
+    fn write(fd: i32, buf: *const u8, count: usize) -> isize;
+}
+
+/// A line to stderr (fd 2) by the system's own write, whatever fails
+/// ignored (part ENG-HIST6, the fourth review's finding 1): `eprintln!`
+/// panics when the write fails (a full disk under serve.err), and a panic
+/// in the panic hook, or in serve's own log line, ends serve. Never panics,
+/// never allocates.
+pub fn stderr_line(b: &[u8]) {
+    let mut at = 0;
+    while at < b.len() {
+        // SAFETY: the pointer and length are the slice's own, read only.
+        let n = unsafe { write(2, b[at..].as_ptr(), b.len() - at) };
+        if n <= 0 {
+            return;
+        }
+        at += n as usize;
+    }
+}
+
+/// serve's own log line (`stderr_line`), its words formatted first.
+pub fn say(line: std::fmt::Arguments<'_>) {
+    let mut s = line.to_string();
+    s.push('\n');
+    stderr_line(s.as_bytes());
 }
 
 const SIGHUP: i32 = 1;
@@ -95,6 +120,27 @@ pub fn in_child(name: &str) -> std::process::Output {
 #[cfg(test)]
 pub fn is_child() -> bool {
     std::env::var_os("COMET_IN_CHILD").is_some()
+}
+
+/// (Tests) `in_child` with the child's stderr failing every write, as on a
+/// full disk under serve.err (part ENG-HIST6, the fourth review's finding
+/// 1): /dev/full where there's one (Linux: ENOSPC), else a pipe no one
+/// reads (EPIPE; Rust's programs ignore SIGPIPE).
+#[cfg(test)]
+pub fn in_child_stderr_failing(name: &str) -> std::process::Output {
+    let mut c = std::process::Command::new(std::env::current_exe().expect("the test binary"));
+    c.args(["--exact", name, "--ignored", "--nocapture", "--test-threads", "1"])
+        .env("COMET_IN_CHILD", "1")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped());
+    match std::fs::OpenOptions::new().write(true).open("/dev/full") {
+        Ok(full) => c.stderr(full).output().expect("the test binary runs"),
+        Err(_) => {
+            let mut child = c.stderr(std::process::Stdio::piped()).spawn().expect("the test binary runs");
+            drop(child.stderr.take());
+            child.wait_with_output().expect("the test binary ends")
+        }
+    }
 }
 
 /// The soft limit on files a process opens that serve raises itself to at
