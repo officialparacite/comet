@@ -1441,7 +1441,9 @@ fn show_what_a_million_touches_cost() {
         let (mem, disk, segs, paths, runs) = s.e.watched[0].hist.sizes();
         let bytes = s.e.watched[0].hist.bytes();
         let du: u64 = std::fs::read_dir(d.path().join("history")).map(|rd| rd.flatten().map(|e| e.metadata().unwrap().len()).sum()).unwrap_or(0);
+        let t9 = std::time::Instant::now();
         let p = s.pic(62_000);
+        let whole_ms = t9.elapsed().as_secs_f64() * 1e3;
         let id = circle(&p, "make")["id"].as_str().unwrap().to_string();
         let now = 62_000 * NS_PER_MS;
         // The family's whole life: its first page (20,000 rows), then every
@@ -1469,7 +1471,7 @@ fn show_what_a_million_touches_cost() {
         let again = t3.elapsed().as_secs_f64() * 1e3;
         let fv: Value = serde_json::from_str(&f2).unwrap();
         eprintln!(
-            "{}: 1,200,000 opens in {took:.2} s; kept {mem} in memory ({} bytes), {disk} on disk in {segs} files ({du} bytes), {paths} paths, {runs} runs; the family's whole life: {} touches, dropped {}, its first page {size} B in {at:.0} ms; all {pages} pages ({files} files, the biggest {biggest} B) in {all:.2} s; the focus on it: {} B, its part made in {first:.0} ms, a seq after {again:.1} ms ({} entries, {} + {} left)",
+            "{}: 1,200,000 opens in {took:.2} s; kept {mem} in memory ({} bytes), {disk} on disk in {segs} files ({du} bytes), {paths} paths, {runs} runs; the family's whole life: {} touches, dropped {}, its first page {size} B in {at:.0} ms; all {pages} pages ({files} files, the biggest {biggest} B) in {all:.2} s; the focus on it: {} B, its part made in {first:.0} ms, a seq after {again:.1} ms ({} entries, {} + {} left); the whole picture {whole_ms:.0} ms",
             if off { "store off" } else { "store on" },
             bytes,
             a["touches"],

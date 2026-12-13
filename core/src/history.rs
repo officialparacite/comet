@@ -2465,10 +2465,10 @@ pub struct FocusPart {
     paths: Vec<Arc<str>>,
     files: Vec<FocusFile>,
     by_path: HashMap<Arc<str>, usize>,
-    /// Its files past PART_FILES (touched longest ago): each path's hash,
-    /// sorted, and whether it's in the space, and how many are and aren't.
-    /// Counted, never sent.
-    beyond: Vec<(u64, bool)>,
+    /// Its files past PART_FILES (touched longest ago): each path's hash
+    /// and whether it's in the space, and how many are and aren't. Counted,
+    /// never sent.
+    beyond: HashMap<u64, bool>,
     beyond_n: (usize, usize),
     /// What it couldn't read (a segment gone bad): touches, from, to.
     unread: (u64, i64, i64),
@@ -2549,9 +2549,7 @@ impl FocusPart {
             }
         }
         self.beyond.extend(d.beyond);
-        self.beyond.sort_unstable();
-        self.beyond.dedup_by_key(|x| x.0);
-        self.beyond_n = (self.beyond.iter().filter(|x| x.1).count(), self.beyond.iter().filter(|x| !x.1).count());
+        self.beyond_n = (self.beyond.values().filter(|&&x| x).count(), self.beyond.values().filter(|&&x| !x).count());
         self.unread = add_bad(self.unread, d.unread);
         self.segs.extend(d.segs);
         self.segs.sort_unstable();
@@ -2628,16 +2626,14 @@ pub fn focus_part(ctx: &Ctx, st: &Store, ids: &[String], kids: bool, lo: i64, no
         };
         files[f].touch(c, &t);
     });
-    let mut part = FocusPart { segs: focus_segs(st, lo), lo, circles: circles.names, paths, files, by_path, beyond: Vec::new(), beyond_n: (0, 0), unread, key: ctx.key.clone(), whole: ctx.whole, home: ctx.home.clone(), tmp: ctx.tmp.clone(), order: Vec::new(), lib_order: Vec::new(), firm: Vec::new(), gones: Vec::new(), inside: Vec::new(), sens: Vec::new() };
+    let mut part = FocusPart { segs: focus_segs(st, lo), lo, circles: circles.names, paths, files, by_path, beyond: HashMap::new(), beyond_n: (0, 0), unread, key: ctx.key.clone(), whole: ctx.whole, home: ctx.home.clone(), tmp: ctx.tmp.clone(), order: Vec::new(), lib_order: Vec::new(), firm: Vec::new(), gones: Vec::new(), inside: Vec::new(), sens: Vec::new() };
     if part.files.len() > PART_FILES {
         // The newest PART_FILES with every detail, the rest counted.
         let mut order: Vec<usize> = (0..part.files.len()).collect();
         order.sort_by_key(|&i| std::cmp::Reverse(part.files[i].last));
         let (keep, rest) = order.split_at(PART_FILES);
-        part.beyond = rest.iter().map(|&i| (path_hash(&part.paths[i]), ctx.spelled(&part.paths[i]).1)).collect();
-        part.beyond.sort_unstable();
-        part.beyond.dedup_by_key(|x| x.0);
-        part.beyond_n = (part.beyond.iter().filter(|x| x.1).count(), part.beyond.iter().filter(|x| !x.1).count());
+        part.beyond = rest.iter().map(|&i| (path_hash(&part.paths[i]), ctx.is_inside(&part.paths[i]))).collect();
+        part.beyond_n = (part.beyond.values().filter(|&&x| x).count(), part.beyond.values().filter(|&&x| !x).count());
         let (paths, files): (Vec<Arc<str>>, Vec<FocusFile>) = keep.iter().map(|&i| (part.paths[i].clone(), std::mem::take(&mut part.files[i]))).unzip();
         part.by_path = paths.iter().enumerate().map(|(i, p)| (p.clone(), i)).collect();
         (part.paths, part.files) = (paths, files);
@@ -2678,8 +2674,10 @@ pub fn focus(w: &Watched, inp: &Inputs, ctx: &Ctx, now: i64, ids: &[String], kid
     // part looked it up: what ranks it among those always sent.
     let mut sens: Vec<bool> = Vec::new();
     walk_from(st, lo, now, Src::Mem, &mut |r, _| want.run(r), &mut |t| {
-        let id = t.pidx.filter(|&p| inp.procs.list.get(p).is_some_and(|pr| pr.pid == t.info.pid && pr.start == t.info.start)).and_then(|p| w.circle_id(p));
-        let c = *run_circle.entry(t.src.2).or_insert_with(|| circles.named(&id.unwrap_or_else(|| ctx.circle_now(t.info))) as u32);
+        let c = *run_circle.entry(t.src.2).or_insert_with(|| {
+            let id = t.pidx.filter(|&p| inp.procs.list.get(p).is_some_and(|pr| pr.pid == t.info.pid && pr.start == t.info.start)).and_then(|p| w.circle_id(p));
+            circles.named(&id.unwrap_or_else(|| ctx.circle_now(t.info))) as u32
+        });
         let path: &str = &st.paths[t.src.1 as usize].0;
         let f = *by_path.entry(path).or_insert_with(|| {
             names.push(path);
@@ -2737,13 +2735,15 @@ pub fn focus(w: &Watched, inp: &Inputs, ctx: &Ctx, now: i64, ids: &[String], kid
             }
         }
         // Past its detail: counted, less those memory has too (each
-        // memory file looked up once in the sorted hashes).
+        // memory file not in its detail looked up once).
         if !p.beyond.is_empty() {
             let (mut bin, mut bout) = p.beyond_n;
             for name in &names {
-                let h = path_hash(name);
-                let at = p.beyond.partition_point(|x| x.0 < h);
-                if let Some(&(_, inside)) = p.beyond.get(at).filter(|x| x.0 == h) {
+                // (One of its detail is none of these.)
+                if p.by_path.contains_key(*name) {
+                    continue;
+                }
+                if let Some(&inside) = p.beyond.get(&path_hash(name)) {
                     match inside {
                         true => bin = bin.saturating_sub(1),
                         false => bout = bout.saturating_sub(1),
