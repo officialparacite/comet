@@ -460,5 +460,119 @@
 "words.js",
 "  if (script) out.push(shown(script));\n",
 ""
+],
+[
+"MOD2C4-77 (MOD-2C4d, the review's issue 1) the whole layout's records an alert by the entry's flag alone (a search, held rows)",
+"tree.js",
+"  const isSens = e => alarmOf(e, alerted);",
+"  const isSens = e => Boolean(e?.sensitive) || alarmOf(e, alerted);"
+],
+[
+"MOD2C4-78 (MOD-2C4d, issue 1) the index's records an alert by the entry's flag alone",
+"tree.js",
+"null, sens = alarmOf(e, alerted);",
+"null, sens = Boolean(e.sensitive) || alarmOf(e, alerted);"
+],
+[
+"MOD2C4-79 (MOD-2C4d, issue 1) a row red by its entry's flag (lightOf)",
+"tree.js",
+"sens = Boolean(r.node?.items.some(it => it.sens && (r.kind === \"file\" || it.fo)));",
+"sens = Boolean(r.node?.items.some(it => (it.sens || Boolean(it.e?.sensitive)) && (r.kind === \"file\" || it.fo)));"
+],
+[
+"MOD2C4-80 (MOD-2C4d, issue 1) the files Inspector's alert row by the entry's flag",
+"files.js",
+"  const alert = alarmOf(e, alerts), sens = alert,",
+"  const alert = Boolean(e.sensitive) || alarmOf(e, alerts), sens = alert,"
+],
+[
+"MOD2C4-81 (MOD-2C4d, issue 1) a red ripple for every sensitive file",
+"flow.js",
+".filter(f => alarmOf(f)).map(f => f.path)",
+".filter(f => f?.sensitive).map(f => f.path)"
+],
+[
+"MOD2C4-82 (MOD-2C4d, issue 1) the moment column puts a stat'ed sensitive file first",
+"history.js",
+"keys[j] = ((alarmOf(es[j]) ? 0 : SPAN + 1) + age) * B + j;",
+"keys[j] = ((es[j]?.sensitive ? 0 : SPAN + 1) + age) * B + j;"
+],
+[
+"MOD2C4-83 (MOD-2C4d, issue 1) a long moment (over 16,384 files) puts a stat'ed sensitive file first",
+"history.js",
+"order.sort((a, b) => (Number(alarmOf(es[b])) - Number(alarmOf(es[a]))) || (ats[b] - ats[a]) || a - b);",
+"order.sort((a, b) => (Number(Boolean(es[b]?.sensitive)) - Number(Boolean(es[a]?.sensitive))) || (ats[b] - ats[a]) || a - b);"
+],
+[
+"MOD2C4-84 (MOD-2C4d, issue 1) the moment column's triangle for a stat",
+"history.js",
+"sens: alarmOf(e) };",
+"sens: Boolean(e?.sensitive) };"
+],
+[
+"MOD2C4-85 (MOD-2C4d, issue 1) History's triangle for a stat",
+"history.js",
+"who, by, sens: alarmOf(e), color: col(by),",
+"who, by, sens: Boolean(e.sensitive), color: col(by),"
+],
+[
+"MOD2C4-86 (MOD-2C4d, issue 1) a busy row's hover list red for a stat",
+"list.js",
+"sens: alarmOf(e, alerted), t,",
+"sens: Boolean(e.sensitive), t,"
+],
+[
+"MOD2C4-87 (MOD-2C4d, issue 1) pointing keeps a stat'ed sensitive file lit as an alert",
+"point.js",
+"    if (alarmOf(e)) sens.add(e.path);",
+"    if (e.sensitive) sens.add(e.path);"
+],
+[
+"MOD2C4-88 (MOD-2C4d, issue 1) a stat'ed sensitive place's words say ⚠",
+"main.js",
+"${r.sens ? \"  \\u26a0 a sensitive place\" : \"\"}${late}",
+"${r.sens || e.sensitive ? \"  \\u26a0 a sensitive place\" : \"\"}${late}"
+],
+[
+"MOD2C4-89 (MOD-2C4d, issue 1) a stat'ed sensitive file's words say ⚠",
+"main.js",
+"return { text: (r.sens ? `${pillName(r)}  \\u26a0",
+"return { text: (r.sens || e?.sensitive ? `${pillName(r)}  \\u26a0"
+],
+[
+"MOD2C4-90 (MOD-2C4d, issue 1) the files Inspector's words say a sensitive file for a stat",
+"main.js",
+"${r.dir ? \"/\" : \"\"}${r.sens ? (r.dir ?",
+"${r.dir ? \"/\" : \"\"}${r.sens || e?.sensitive ? (r.dir ?"
+],
+[
+"MOD2C4-91 (MOD-2C4d, issue 1) a double-click opens a stat'ed sensitive file",
+"main.js",
+" || this.rowEntry(it)?.sensitive) { this.say(",
+") { this.say("
+],
+[
+"MOD2C4-92 (MOD-2C4d, issue 1) a content read beside a details read in one row taken for a details read",
+"lens.js",
+"    for (const k in o) if (k !== \"details\") return false;\n",
+""
+],
+[
+"MOD2C4-93 (MOD-2C4d, issue 1) a deleted sensitive file with details rows alone no alert",
+"lens.js",
+"  if (who === null || e.gone) return false;",
+"  if (who === null) return false;"
+],
+[
+"MOD2C4-94 (MOD-2C4d, issue 1) a content read's row (no kinds object) passed over among details reads",
+"lens.js",
+"o.details === undefined) return false;",
+"o.details === undefined) continue;"
+],
+[
+"MOD2C4-95 (MOD-2C4d, issue 1) an alert naming a stat'ed file not drawn",
+"lens.js",
+"(alerted !== null && alerted.size > 0 && alerted.has(e.path)) || ",
+""
 ]
 ]

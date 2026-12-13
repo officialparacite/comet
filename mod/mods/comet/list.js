@@ -27,7 +27,7 @@ import { ICON as ICONS, DID_ICON } from "./look.js";
 import { RowMove } from "./rowmove.js";
 import { CTL_BOX_H, CTL_R, CTL_TEXT, TEXT_CTL_W } from "./chrome.js";
 // ((SHOW-M5) A row's kinds through the chips' lens.)
-import { lensEntry, kindsDone } from "./lens.js";
+import { lensEntry, kindsDone, alarmOf } from "./lens.js";
 
 // The list's scroll and a strip's slide: native springs on pixel properties (contract: epsilon 0.5).
 // ((FIXF-1, item 2) The scroll's response the closest a damping 1 spring comes to layout3's ease (tau 0.16 s): 418 ms,
@@ -117,6 +117,8 @@ export function busyEntries(row, L, pic) {
   const PL = L?.places, base = typeof row?.real === "string" ? row.real : null, ix = picIndex(pic);
   if (!row?.busy || !PL || !base || base === "/" || !ix || !Array.isArray(row.members) || !row.members.length) return NO_ENTRIES;
   const life = (Number(L.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000, now = Number(L.now) || 0, out = [], seen = new Set();
+  // ((MOD-2C4d, the review's issue 1) Each one's red by lens.js alarmOf, as its tree row's would be.)
+  const alerted = new Set((pic?.alerts ?? []).map(a => a?.path).filter(p => typeof p === "string"));
   for (const path of row.members) {
     if (seen.has(path)) continue;
     seen.add(path);
@@ -127,7 +129,7 @@ export function busyEntries(row, L, pic) {
     if (typeof a !== "string" || !a.startsWith(`${base}/`)) continue;
     const dir = Boolean(e.folded) || Boolean(e.folder) || (Number.isFinite(e.count) && e.count > 0), left = Math.min(life, life - (now - t)), w = whoLast(e), pr = w ? ix.procs.get(String(w[0])) : null;
     out.push({ key: `pocket:${path}`, id: `pocket:${path}`, path: PL.show(a), real: a, name: a.slice(base.length + 1) + (dir ? "/" : ""), kind: dir ? "dir" : "file",
-      by: pr?.id ?? null, color: pr ? procColor(pr) : null, did: e.did ?? null, gone: e.gone ?? null, sens: Boolean(e.sensitive), t,
+      by: pr?.id ?? null, color: pr ? procColor(pr) : null, did: e.did ?? null, gone: e.gone ?? null, sens: alarmOf(e, alerted), t,
       meter: Math.min(1, left / life), goal: Math.max(0, (left - 1000) / life) });
   }
   // (The newest first; two touched at once by path, code unit order: Herdr's engine has no working localeCompare.)

@@ -29,7 +29,7 @@ import { libOf } from "./look.js";
 import { agoOf } from "./history.js";
 import { compact } from "./screen.js";
 // ((SHOW-M5) The chips' lens: the files Inspector lists the tree's files through it, only the kinds on.)
-import { lensEntry, timesOf, kindsDone, ownCount } from "./lens.js";
+import { lensEntry, timesOf, kindsDone, ownCount, alarmOf } from "./lens.js";
 
 // Its sizes: the Inspectors' text (INSP_K of what it was before the flow redesign), a row's fixed height (the windowing
 // relies on it), the head's, the padding. FILES_TOP: the list's top from the panel's top.
@@ -216,7 +216,9 @@ function noRow(e, p, alerts) {
   return false;
 }
 function looksOf(e, p, alerts, byId) {
-  const sens = Boolean(e.sensitive), alert = sens || alerts.has(p), color = sens ? RED : lastBy(e, byId) ?? DIM;
+  // ((MOD-2C4d, the review's issue 1) An alert's row (red, ⚠, first) by lens.js alarmOf, as the tree's: a sensitive file whose
+  // details alone were read (a stat) is a details read's row in its toucher's colour.)
+  const alert = alarmOf(e, alerts), sens = alert, color = sens ? RED : lastBy(e, byId) ?? DIM;
   // ((M6) R2F-a's kinds in their processes' colours (only for a file with several who rows) are part of the reuse
   // condition: they follow who's circles and times, which sameEntry doesn't compare, and the processes' hues.)
   const kc = Array.isArray(e.who) && e.who.length > 1 ? kindColors(e, byId) : null;

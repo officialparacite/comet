@@ -6,7 +6,7 @@
 // take), a clear (the 🧹) forgets what moved before it, and caps keep a long build from filling memory. A history
 // process keeps its files at that moment (those it touched in its last row life before it ended: the moment column
 // and the tree's lights read them); a history file keeps who touched it (hover lights and words). Pure: no Herdr calls.
-import { timesOf, kindsDone, ownCount } from "./lens.js";
+import { timesOf, kindsDone, ownCount, alarmOf } from "./lens.js";
 import { movedTimes } from "./changes.js";
 import { ago, num, ROWLIFE_MOST } from "./look.js";
 
@@ -80,12 +80,13 @@ export function filesAt(pr, byPath, when, life) {
   }
   const n = pick.length, keys = new Float64Array(n), SPAN = 1e11, B = 16384, order = new Array(n);
   if (n <= B) {
-    for (let j = 0; j < n; j++) { const age = ats[j] === -Infinity ? SPAN : Math.min(SPAN, Math.max(0, Math.round(top - ats[j]))); keys[j] = ((es[j]?.sensitive ? 0 : SPAN + 1) + age) * B + j; }
+    // ((MOD-2C4d, the review's issue 1) Alerts first: lens.js alarmOf (a stat of .env is a details read's row).)
+    for (let j = 0; j < n; j++) { const age = ats[j] === -Infinity ? SPAN : Math.min(SPAN, Math.max(0, Math.round(top - ats[j]))); keys[j] = ((alarmOf(es[j]) ? 0 : SPAN + 1) + age) * B + j; }
     keys.sort();
     for (let j = 0; j < n; j++) order[j] = keys[j] % B;
   } else {
     for (let j = 0; j < n; j++) order[j] = j;
-    order.sort((a, b) => (Number(Boolean(es[b]?.sensitive)) - Number(Boolean(es[a]?.sensitive))) || (ats[b] - ats[a]) || a - b);
+    order.sort((a, b) => (Number(alarmOf(es[b])) - Number(alarmOf(es[a]))) || (ats[b] - ats[a]) || a - b);
   }
   const keep = Math.min(n, HIST_PATHS), out = new Array(keep);
   for (let q = 0; q < keep; q++) {
@@ -117,7 +118,7 @@ export function filesAt(pr, byPath, when, life) {
       if (nw) kinds.push({ k: "new", n: nw });
       if (gone) kinds.push({ k: "gone", n: 1 });
     }
-    out[q] = { path, kinds, at: at > -Infinity ? at : null, sens: Boolean(e?.sensitive) };
+    out[q] = { path, kinds, at: at > -Infinity ? at : null, sens: alarmOf(e) };
     // ((MOD-2C4) A folder's own entry: its name written with its slash.)
     if (e?.folder && !e.folded) out[q].dir = true;
     // ((SHOW-M2, the review's finding 4) A library read half bright in the moment column too (halves.js momentEl).)
@@ -161,7 +162,8 @@ export function fileEntry(e, last, moved, color, names) {
   const col = id => id && typeof color === "function" ? color(id) ?? null : null;
   // ((SHOW-M) A library read's entry (Library reads on) stays half bright below the line too: lib.)
   // ((MOD-2C4, TRUTH-2C's finding 1) A folder's own entry kept as a file's: dir, its name written with its slash.)
-  return { path: e.path, last, moved, kinds: kindsList(n).map(x => ({ ...x, c: col(kb[x.k]?.id) })), who, by, sens: Boolean(e.sensitive), color: col(by), ...(e.library === true && !e.sensitive ? { lib: true } : {}),
+  // ((MOD-2C4d, the review's issue 1) Its triangle by lens.js alarmOf: a stat of .env is kept as the details read it was.)
+  return { path: e.path, last, moved, kinds: kindsList(n).map(x => ({ ...x, c: col(kb[x.k]?.id) })), who, by, sens: alarmOf(e), color: col(by), ...(e.library === true && !e.sensitive ? { lib: true } : {}),
     ...(e.folder && !e.folded ? { dir: true } : {}) };
 }
 

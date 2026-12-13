@@ -2823,7 +2823,9 @@ export class Monitor {
     if (it.gone) { this.say(`${shown(it.path)} was deleted`, cx); return; }
     // ((B2-Y) A tree row: sensitive by its `sens` (T2's rows), opened at its real place (`real`: its `path` is the tree's
     // spelling, ~/…, $TMPDIR/… or /…).)
-    if (it.sensitive || it.sens) { this.say(`${shown(it.path)} is a sensitive file: comet doesn't open it`, cx); return; }
+    // ((MOD-2C4d, the review's issue 1) And by its entry's own flag: a sensitive file whose details alone were read is drawn
+    // as a details read (no alert: lens.js alarmOf), and is still never opened.)
+    if (it.sensitive || it.sens || this.rowEntry(it)?.sensitive) { this.say(`${shown(it.path)} is a sensitive file: comet doesn't open it`, cx); return; }
     const path = typeof it.real === "string" && it.real ? it.real : it.kind === "out" ? it.path : `${this.pic.space.folder}/${it.path}`;
     const at = path.startsWith("/") ? { folder: parentOf(path) } : {};
     try {
@@ -4734,14 +4736,19 @@ export class Monitor {
     if (String(it.id).startsWith("row:")) return inspectBox(this.rowAsBox(it), pic, now);
     return it.kind === "circle" ? inspectProc(it.pr, pic, this.L, now) : inspectBox(it, pic, now);
   }
+  // ((B2-Y) Tree row R's picture entry by its key first, the engine's path (the space's own files are space-relative there;
+  // the row's `path` is the tree's spelling, ~/… or $TMPDIR/…), then by its path; null when none.)
+  rowEntry(r) {
+    const pic = this.pic;
+    if (!pic || !r) return null;
+    const at = p => p == null ? null : (pic.files ?? []).find(x => x?.path === p) ?? (pic.outside ?? []).find(x => x?.path === p) ?? null;
+    return at(r.key) ?? at(r.path);
+  }
   // ((M1) A picked tree row (a file row's click, a files Inspector row's) shown as the box it stands for (words.js
   // inspectBox): its picture entry, its colour as a box's (a box's by is its toucher's colour, a row's the process id), a
   // folder as a card, an engine's fold as folded, a file outside the space as an outside box.)
   rowAsBox(r) {
-    // ((B2-Y) The row's entry by its key first, the engine's path (the space's own files are space-relative there; the
-    // row's `path` is the tree's spelling, ~/… or $TMPDIR/…), then by its path.)
-    const pic = this.pic, at = p => p == null ? null : pic.files.find(x => x.path === p) ?? pic.outside.find(x => x.path === p) ?? null;
-    const e = at(r.key) ?? at(r.path);
+    const e = this.rowEntry(r);
     return { ...r, kind: r.kind === "dir" ? (r.engine ? "folded" : "card") : r.root === "" ? "file" : "out", by: r.color, sensitive: r.sens, entry: e ?? {}, count: e?.count ?? r.folded };
   }
   // (U2) The comet list's scroll, the copy's own (listAt {space, top, id, off}: px down the list, the row at its top and

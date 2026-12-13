@@ -128,6 +128,30 @@ export const timesOf = w => {
   if (Number.isFinite(d) && !(Number.isFinite(r) && r >= d)) rest.read = d;
   return rest;
 };
+// ((MOD-2C4d, the review of mod-2c-truth's issue 1; the lead's ruling, truth2c-fix-plan #9: a details read of a sensitive
+// file "shows as a details read and doesn't raise ⚠; reading its content still does") Whether entry E is drawn as an alert
+// (red, ⚠, an alert row, a red ripple, History's triangle): an alert names its path (ALERTED: a Set of the paths the
+// picture's alerts name, or null), or it's sensitive and one of its touches is more than a details read: a who row with a
+// kind other than `details` (a content read, a write, made, gone, a folder's listing), a deletion, or no who rows to say
+// (its own `did`). A sensitive entry whose every touch is a details read (ls -la, git status and the prompt stat'ing .env;
+// ls -la ~ stat'ing ~/.ssh) is drawn as the details read it is. Its `sensitive` alone still guards the file itself
+// (main.js never opens it in $EDITOR). Every reader that draws an alert asks this.
+export const alarmOf = (e, alerted = null) => Boolean(e) && ((alerted !== null && alerted.size > 0 && alerted.has(e.path)) || (Boolean(e.sensitive) && !detailsOnly(e)));
+/** Whether every touch of entry E is a details read: who rows whose only kind is `details`, no deletion. */
+export function detailsOnly(e) {
+  const who = Array.isArray(e?.who) ? e.who : null;
+  if (who === null || e.gone) return false;
+  let any = false;
+  for (let i = 0; i < who.length; i++) {
+    const w = who[i];
+    if (!Array.isArray(w)) continue;
+    const o = w[4];
+    if (o === null || typeof o !== "object" || Array.isArray(o) || o.details === undefined) return false;
+    for (const k in o) if (k !== "details") return false;
+    any = true;
+  }
+  return any;
+}
 export const RANK = Object.freeze({ read: 1, write: 2, new: 3, gone: 4 });
 /** ((SHOW-M7, the review of SHOW-M6, finding 3) The kinds who row W's program did, each at its own newest time, to F(kind,
  * ms): its kinds' times where it has them (a delete-only row, [id, "write", 1, T, {gone: T}], did no write), else its own

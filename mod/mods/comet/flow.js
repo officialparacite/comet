@@ -44,7 +44,7 @@ import { KEEP_MS, RED, HUES } from "./look.js";
 import { headR, folded, REST_MS } from "./comets.js";
 import { procColor } from "./hues.js";
 // ((SHOW-M5) The chips as toggles: what the lens leaves out fades as the video's, linear, 0.25 s out and 0.15 s back.)
-import { LENS_OUT_MS, LENS_IN_MS, timesOf } from "./lens.js";
+import { LENS_OUT_MS, LENS_IN_MS, timesOf, alarmOf } from "./lens.js";
 
 // The prism's exits top to bottom by hue (look.js HUES names). White is the beams' (no process has it); a hue not in
 // the list (an outsider's gray, a missing hue) goes after them.
@@ -312,7 +312,9 @@ export class Flow {
     const V = o.visible ?? L.visible ?? null, shown = V?.procs instanceof Set ? V.procs : null, dim = V?.dim instanceof Set ? V.dim : null;
     const procs = (pic.procs ?? []).filter(pr => pr && typeof pr.id === "string" && !pr.outside && (!shown || shown.has(pr.id)) && !dim?.has(pr.id));
     const ids = new Set(procs.map(p => p.id)), { up, gen } = folded(pic.procs, ids);
-    const sens = new Set([...(pic.alerts ?? []).map(a => a?.path), ...(pic.files ?? []).filter(f => f?.sensitive).map(f => f.path)].filter(p => typeof p === "string"));
+    // ((MOD-2C4d, the review's issue 1) Red ripples: the alerts' files and the project's alerts by lens.js alarmOf (a stat of
+    // .env ripples in its toucher's colour).)
+    const sens = new Set([...(pic.alerts ?? []).map(a => a?.path), ...(pic.files ?? []).filter(f => alarmOf(f)).map(f => f.path)].filter(p => typeof p === "string"));
     const alarmed = new Set((pic.alerts ?? []).map(a => a?.proc).filter(x => typeof x === "string"));
     const cap = Number.isFinite(o.cap) && o.cap >= 0 ? Math.floor(o.cap) : Infinity, keepIds = o.keep instanceof Set ? o.keep : new Set();
     // ((SHOW-M5) The chips' lens (tree.js L.lens, L.bright): the cables of the processes it leaves out fade to nothing and

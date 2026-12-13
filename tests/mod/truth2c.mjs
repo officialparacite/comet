@@ -25,6 +25,9 @@
 //   (Part MOD-2C4c: 1's `ls` takes 3c39cc2's shapes under his settings (kinds stat: every touch a details read), so 1
 //   checks a details read through the chips, the lens, both Inspectors and History; 6 says the real path's shared folders
 //   once, the lead's "eza · /opt/homebrew/bin/eza → …/Cellar/eza/0.23.5/bin/eza".)
+//  11. (part MOD-2C4d: the review of mod-2c-truth, its issue 1) a details read of a sensitive file or place (the prompt's
+//      stat of .env, ls -la ~'s of ~/.ssh) drawn as the details read it is, by one rule (lens.js alarmOf) in every reader;
+//      a content read brings the alert back.
 //   node tests/mod/truth2c.mjs        (T2C_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-mod2c4.json's copy)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -673,6 +676,130 @@ if (on(10)) {
     assert.equal(JN.joinPics(a, [{ id: "sp2", pic: b }]).held.devices, 20, "joined spaces' devices summed");
   }
   pass("10 (ENG-2C4's engine 3c39cc2): a folder's words say listed, its details read or both; a details read lit 👁, counted, kept under 👁 alone, its ripple a read's; mkdir's folders made (+, \"made\"); a move's old name ✕ in the mover's colour, \"moved away\", its new name made, ✕ 2 + 2 ✏ 0; rm -rf's 👁 2 ✕ 5; Show › Devices' switch, device rows dim with their words, held.devices said and summed");
+}
+
+// ---- 11. a details read of a sensitive file or place is drawn as the details read it is (part MOD-2C4d) ----------------
+// (The review of mod-2c-truth's issue 1; the lead's ruling, truth2c-fix-plan #9: "a details read of a sensitive file shows
+// as a details read and doesn't raise ⚠; reading its content still does". Engine-2c1 3c39cc2 sends starship's stat of .env
+// as {sensitive: true, who: [[id, "read", 1, T, {details: T}]]} with no alert, and ls -la ~'s stat of ~/.ssh the same in
+// `outside`. 7b60af7 drew both as alerts: red, ⚠, an alert row, a red ripple, History's triangle, the ⚠ chip at 0.)
+if (on(11)) {
+  const LN = await import(modFile("lens")), TR = await import(modFile("tree")), HI = await import(modFile("history")), LI = await import(modFile("list")), PT = await import(modFile("point"));
+  const ago = "(?:just now|\\d+ s ago)", B = "1@1", ST = "1@1/starship", LS = "1@1/ls", CAT = "1@1/cat", LIFE = 10_000;
+  const red = c => c === LK.RED;
+  // (a) The rule itself (lens.js alarmOf), every shape the engine sends.
+  {
+    const s = (who, o = {}) => ({ path: ".env", sensitive: true, did: "read", last: 1, who, ...o });
+    const A = new Set([".env"]), cases = [
+      ["a details read alone", s([[ST, "read", 1, 1, { details: 1 }]]), null, false],
+      ["two programs' details reads", s([[ST, "read", 1, 1, { details: 1 }], [LS, "read", 1, 2, { details: 2 }]]), null, false],
+      ["an alert names it", s([[ST, "read", 1, 1, { details: 1 }]]), A, true],
+      ["a content read (no kinds object)", s([[CAT, "read", 1, 1]]), null, true],
+      ["a details read and a content read by others, its alert gone from the picture", s([[ST, "read", 1, 1, { details: 1 }], [CAT, "read", 1, 2]]), null, true],
+      ["a content and a details read by one program within a second", s([[CAT, "read", 1, 2, { read: 2, details: 1 }]]), null, true],
+      ["a write", s([[CAT, "write", 1, 2]]), null, true],
+      ["a move's old name (the mover's mark)", s([[CAT, "write", 0, 2, { gone: 2 }]], { gone: 2 }), null, true],
+      ["deleted, its deleter's row not sent", s([[ST, "read", 1, 1, { details: 1 }]], { gone: 2 }), null, true],
+      ["no who rows (its own did)", s(undefined), null, true],
+      ["a folder listed (readdir)", s([[LS, "read", 1, 1, { read: 1 }]], { path: "~/.ssh", folder: true }), null, true],
+      ["a folder's details read", s([[LS, "read", 1, 1, { details: 1 }]], { path: "~/.ssh", folder: true }), null, false],
+      ["not sensitive", { path: "a.rs", did: "read", last: 1, who: [[CAT, "read", 1, 1]] }, null, false],
+    ];
+    for (const [what, e, al, want] of cases) assert.equal(LN.alarmOf(e, al), want, `alarmOf: ${what} ${want ? "is" : "isn't"} an alert`);
+  }
+  // (b) In the app: starship's prompt stats .env and README.md (his `git status`), ls -la ~ stats ~/.ssh. The tree's row
+  // (both layout paths), its icons and words, the files Inspector's row and words, the ripple, starship's moment, the
+  // pointer's lights, the double-click's guard, History past Row life, the ⚠ chip.
+  const w = await treeWorld(), m = w.monitor(), T = H().clock + 50;
+  const procsOf = (t, more = []) => [proc(B, "bash", [], { pid: 900 }), proc(ST, "starship", [[".env", "details", t - 300], ["README.md", "details", t - 200]], { parent: B, pid: 2001 }),
+    proc(LS, "ls", [], { parent: B, pid: 2101, argv: ["ls", "-la", "/Users/o"] }), ...more];
+  const pic1 = (seq, t) => picture(seq, t, procsOf(t), [entry(".env", [det(ST, t - 300)], { sensitive: true }), entry("README.md", [det(ST, t - 200)])],
+    { outside: [folder("~/.ssh", [det(LS, t - 250)], { sensitive: true })] });
+  let rip = null;
+  await show(w, pic1(1, T), { before: m => { rip = m.flow.ripples.find(r => r.key === ".env") ?? null; } });
+  const stp = m.pic.procs.find(p => p.id === ST), lsp = m.pic.procs.find(p => p.id === LS), stHue = mod.hues.procColor(stp), lsHue = mod.hues.procColor(lsp);
+  const env = row(m, ".env"), ssh = m.L.rows.find(r => r.real === `${HOME}/.ssh`);
+  // (The tree's index path: tree.js see and lightOf.)
+  assert(env?.live && !env.sens && env.did === "read" && env.color === stHue && !red(env.color), `.env stat'ed by the prompt: a details read's row in starship's colour, not an alert's (7b60af7: red) (${JSON.stringify(env && { sens: env.sens, color: env.color, did: env.did })})`);
+  const ic = drawnIcons(w, ".env");
+  assert(ic.includes(LK.DID_ICON.read) && !ic.includes(LK.ICON.alert), `.env drawn with 👁, no ⚠ (${ic})`);
+  assert(ssh?.live && !ssh.sens && ssh.color === lsHue, `~/.ssh/ stat'ed by ls -la ~: a details read's folder row in ls's colour (7b60af7: red ⚠) (${JSON.stringify(ssh && { sens: ssh.sens, color: ssh.color })})`);
+  assert(!drawnIcons(w, ssh.key).includes(LK.ICON.alert), `~/.ssh/ drawn with no ⚠ (${drawnIcons(w, ssh.key)})`);
+  // (The whole path, as a search or held rows lay the tree out: tree.js isSens.)
+  {
+    const LW = TR.treeLayout(m.pic, { now: m.pic.at, rowlife: 10, visible: { lit: new Set([".env", "README.md", "~/.ssh"]), held: new Set(), gray: false } });
+    const e2 = LW.row.get(".env"), s2 = LW.rows.find(r => r.real === `${HOME}/.ssh`);
+    assert(e2 && !e2.sens && e2.color === stHue && s2 && !s2.sens && s2.color === lsHue, `the tree laid out whole (a search): .env and ~/.ssh/ details reads' rows too (${JSON.stringify({ env: e2 && [e2.sens, e2.color], ssh: s2 && [s2.sens, s2.color] })})`);
+  }
+  // (Their words: no ⚠; a folder's say what was done.)
+  assert.equal(m.rowHint(env).text, "~/w/sp/.env", "its words: its name alone, no ⚠ (FIXF-2's file words)");
+  const sw = m.rowHint(ssh).text;
+  assert.match(sw, new RegExp(`^~/\\.ssh/ \u00b7 its details read ${ago} by ls \\(pid ${lsp.pid}\\), in your terminal$`), `~/.ssh/'s words: its details read, no ⚠ (${sw})`);
+  // (The files Inspector: files.js looksOf, its row's words main.js filesHint.)
+  const F = (m.F?.rows ?? []).find(x => x.path === ".env"), FS = (m.F?.rows ?? []).find(x => x.path === "~/.ssh");
+  assert(F && !F.sens && !F.alert && F.color === stHue && FS && !FS.sens && !FS.alert, `the files Inspector: .env and ~/.ssh/ no alert rows, .env in starship's colour (${JSON.stringify({ F: F && [F.sens, F.alert, F.color], FS: FS && [FS.sens, FS.alert] })})`);
+  assert(!w.byId("files-alert:.env") && !w.byId("files-alert:~/.ssh"), "no ⚠ drawn in the files Inspector");
+  const fw = m.filesHint({ kind: "files-row", path: ".env" }).text, fws = m.filesHint({ kind: "files-row", path: "~/.ssh" }).text;
+  assert(!/sensitive|\u26a0/.test(fw) && !/sensitive|\u26a0/.test(fws), `the files Inspector's words: no "a sensitive file/place" for a details read (${fw}; ${fws})`);
+  // (The ripple: flow.js take's red set.)
+  assert(rip && rip.color === stHue && !red(rip.color), `.env's ripple in starship's colour, not red (${rip?.color})`);
+  // (Starship's moment column: history.js filesAt, its order newest first with no alert ahead.)
+  const M = m.momentOf(ST), mf = M?.files ?? [];
+  assert(mf.length === 2 && mf[0].path === "README.md" && mf[1].path === ".env" && !mf[1].sens, `starship's moment: README.md (newest) then .env, no triangle (7b60af7: .env first, ⚠) (${JSON.stringify(mf.map(f => [f.path, f.sens]))})`);
+  // (Past a 16,384-file moment, sorted by its other way.)
+  {
+    const many = Array.from({ length: 16400 }, (_, i) => [`f${i}`, 1, 1000 + i]), byPath = new Map(many.map(([p, , t]) => [p, { path: p, did: "read", last: t, who: [[ST, "read", 1, t, { details: t }]] }]));
+    byPath.set("f0", { path: "f0", sensitive: true, did: "read", last: 1000, who: [[ST, "read", 1, 1000, { details: 1000 }]] });
+    const big = HI.filesAt({ id: ST, files: many }, byPath, 1000 + 16400, 1e9);
+    assert(big.files[0].path === "f16399" && !big.files.slice(0, 50).some(f => f.path === "f0"), `a moment of 16,400 files: newest first, the stat'ed sensitive file not put first (${big.files[0]?.path})`);
+  }
+  // (The pointer's lights: point.js touchesOf keeps alerts lit.)
+  const TO = PT.touchesOf(m.L, m.pic);
+  assert(!TO.sens.has(".env") && !TO.sens.has("~/.ssh"), `pointing keeps no details read lit as an alert (${[...TO.sens]})`);
+  // (A double-click still never opens it: its entry's own flag.)
+  w.h.ran.length = 0;
+  S.call(w.root, "event", cx => { m.select(env.id, cx); m.edit(cx); });
+  await w.frame();
+  assert(!w.h.ran.some(x => x.name === "tab.new") && hintText(w).includes("is a sensitive file: comet doesn't open it"), `a double-click on .env still refuses it (${hintText(w)})`);
+  assert.equal(chip(w, "alert"), "0", "the ⚠ chip 0");
+  // (History, past Row life: history.js fileEntry, no triangle.)
+  w.core.push({ ...pic1(2, T), at: T + LIFE + 200 });
+  for (let i = 0; i < 60 && m.pic?.seq !== 2; i++) await w.frame(50);
+  H().clock = T + LIFE + 400;
+  await w.frame(100); await settle(w); await w.frame();
+  const he = (m.F?.hist ?? []).find(h => h.path === ".env"), hs = (m.F?.hist ?? []).find(h => h.path === "~/.ssh");
+  assert(he && !he.sens && hs && !hs.sens, `History keeps .env and ~/.ssh/ with no triangle (7b60af7: ⚠) (${JSON.stringify({ he: he && he.sens, hs: hs && hs.sens })})`);
+  noErrors(w);
+  // (c) Then `cat .env` reads its content (an alert): the alert back everywhere.
+  {
+    const w = await treeWorld(), m = w.monitor(), T = H().clock + 50;
+    const cat = proc(CAT, "cat", [[".env", "read", T - 100]], { parent: B, pid: 2201 });
+    let rip = null;
+    await show(w, picture(1, T, [...procsOf(T), cat], [entry(".env", [det(ST, T - 300), [CAT, "read", 1, T - 100]], { sensitive: true }), entry("README.md", [det(ST, T - 200)])],
+      { alerts: [{ path: ".env", proc: CAT, at: T - 100 }], unseen: 1 }), { before: m => { rip = m.flow.ripples.find(r => r.key === ".env") ?? null; } });
+    const r = row(m, ".env"), F = (m.F?.rows ?? []).find(x => x.path === ".env");
+    assert(r?.sens && red(r.color) && drawnIcons(w, ".env").includes(LK.ICON.alert), `cat .env: its row red with ⚠ (${JSON.stringify(r && { sens: r.sens, color: r.color })})`);
+    assert(F?.sens && F.alert && red(F.color) && w.byId("files-alert:.env"), "the files Inspector's alert row");
+    assert(rip && red(rip.color), `its ripple red (${rip?.color})`);
+    assert(/\u26a0 a sensitive file/.test(m.rowHint(r).text) && /a sensitive file/.test(m.filesHint({ kind: "files-row", path: ".env" }).text), `its words say ⚠ a sensitive file (${m.rowHint(r).text})`);
+    assert(PT.touchesOf(m.L, m.pic).sens.has(".env"), "pointing keeps it lit");
+    assert.equal(chip(w, "alert"), "1", "the ⚠ chip 1");
+    noErrors(w);
+  }
+  // (d) A busy folder holding a stat'ed sensitive file folds as any other (a sensitive file stopped it before), and its
+  // hover list (list.js busyEntries) draws that file as the details read it is.
+  {
+    const w = await treeWorld(), m = w.monitor(), T = H().clock + 50;
+    const names = Array.from({ length: 45 }, (_, i) => `cfg/f${String(i).padStart(2, "0")}.toml`);
+    const p = picture(1, T, procsOf(T), [entry("cfg/.env", [det(ST, T - 300)], { sensitive: true }), ...names.map((n, i) => entry(n, [det(ST, T - 290 + i)]))]);
+    await show(w, p);
+    const c = row(m, "cfg");
+    assert(c?.busy && !c.sens, `cfg/ (46 live rows, a stat'ed .env among them) folds busy (${JSON.stringify(c && { busy: Boolean(c.busy), sens: c.sens })})`);
+    const pe = LI.busyEntries(c, m.L, m.pic).find(x => x.path.endsWith("cfg/.env"));
+    assert(pe && !pe.sens && pe.color === mod.hues.procColor(m.pic.procs.find(x => x.id === ST)), `its hover list: .env a details read in starship's colour, not red (${JSON.stringify(pe && { sens: pe.sens, color: pe.color })})`);
+    noErrors(w);
+  }
+  pass("11 (a details read of a sensitive file or place, MOD-2C4d): one rule (lens.js alarmOf) for every shape; the prompt's stat of .env and ls -la ~'s of ~/.ssh drawn as details reads in their toucher's colour (both layout paths, icons, words, the files Inspector's row and words, the ripple, the moment column in its order, the pointer, History), the double-click still refused, the ⚠ chip 0; cat .env brings the alert back everywhere; a busy folder folds over a stat'ed .env, its hover list not red");
 }
 
 console.log(`truth2c.mjs: ${passed} sections passed`);

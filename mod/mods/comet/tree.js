@@ -32,7 +32,7 @@ import { tries, shellOf, agentIds, byIdOf } from "./comets.js";
 import { procColor } from "./hues.js";
 import { U, RED, textW, num } from "./look.js";
 // ((SHOW-M5) The chips' lens: the tree's entries as it sees them, and the processes a row in the tree owes to them.)
-import { lensEntry, lensTouchers, timesOf } from "./lens.js";
+import { lensEntry, lensTouchers, timesOf, alarmOf } from "./lens.js";
 // ((MD) The own files tree mode leaves out: none (round 2).)
 const NO_OWN = new Set();
 
@@ -313,7 +313,9 @@ export function treeLayout(pic, o = {}) {
   const ABS = samePlaces && B.absOf instanceof Map && B.absOf.size < NODES_MAX ? B.absOf : new Map();
   const procs = (pic?.procs ?? []).filter(p => p && typeof p.id === "string"), byId = new Map(procs.map(p => [p.id, p]));
   const alerted = new Set((pic?.alerts ?? []).map(a => a?.path).filter(Boolean));
-  const isSens = e => Boolean(e?.sensitive) || (alerted.size > 0 && alerted.has(e?.path));
+  // ((MOD-2C4d, the review's issue 1) A row is an alert's (red, ⚠) by lens.js alarmOf: an alert names it, or it's sensitive
+  // and more than its details were read; a stat of .env or ~/.ssh is drawn as the details read it is.)
+  const isSens = e => alarmOf(e, alerted);
   // ((MD, round 2: "nothing is exempt"; P2's and P3's finding) A program's own files are tree rows as any others: none
   // left out (the visible set folds none in tree mode, treevis.js).)
   const ownOut = NO_OWN;
@@ -502,7 +504,7 @@ export function treeLayout(pic, o = {}) {
       const p = e.path;
       let x = recs.get(p);
       if (x !== undefined && x.s === w0) return;
-      const t = Number.isFinite(e.last) ? e.last : typeof e.gone === "number" ? e.gone : null, sens = Boolean(e.sensitive) || (alerted.size > 0 && alerted.has(p));
+      const t = Number.isFinite(e.last) ? e.last : typeof e.gone === "number" ? e.gone : null, sens = alarmOf(e, alerted);
       // ((MOD-2C4) A folder's own entry counts once it has a touch (foOf), as a file's.)
       const fo = foOf(e), counts = (fo || !(e.folder && !e.folded)) && (sens || ownOut.size === 0 || !ownOut.has(p));
       if (!counts) { if (x !== undefined) { off(x, p); tally(x, -1); recs.delete(p); } return; }
