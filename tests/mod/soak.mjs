@@ -894,7 +894,8 @@ if (on(15)) {
       const ms = roots.map(r => r.monitor);
       out.drawn.push(JSON.stringify(ms.map((m, i) => [m.seq, (m.L?.rows ?? []).map(proj), w.ids(id => id.startsWith("row:"), S.tree(roots[i]))])));
       for (const m of ms) {
-        const L = m.L, recs = L?.ix?.recs?.size ?? 0, room = Math.max(TM.NODES_SWEEP ?? 8192, (TM.NODES_SLACK ?? 2) * recs) + 400;
+        // (The budget: 4,096 places, or 1.25 times the picture's records and 400 more (cc6ae68 kept up to 2 times; b447a67 every one.)
+        const L = m.L, recs = L?.ix?.recs?.size ?? 0, room = Math.max(4096, 1.25 * recs) + 400;
         out.most.nodes = Math.max(out.most.nodes, L?.nodes?.size ?? 0); out.most.abs = Math.max(out.most.abs, L?.absOf?.size ?? 0);
         if ((L?.nodes?.size ?? 0) > room || (L?.absOf?.size ?? 0) > room) out.most.over++;
       }
@@ -909,7 +910,18 @@ if (on(15)) {
     if (TM.SWEEP) TM.SWEEP.on = true;
     return out;
   };
+  // (The sweep itself: a place that needn't stay goes only once nothing staying is under it, so a folder found again is
+  // the one its places point to.)
+  if (TM.sweepNodes) {
+    const mk = (a, up0) => ({ a, up0 }), top = mk("/", null), x = mk("/x", top), y = mk("/x/y", x), z = mk("/z", top), m = new Map([["/", top], ["/x", x], ["/x/y", y], ["/z", z]]);
+    TM.sweepNodes(m, top, n => n === y);
+    assert.deepEqual([...m.keys()].sort(), ["/", "/x", "/x/y"], `a folder with a staying place under it stays, an empty one goes (${[...m.keys()]})`);
+  }
   const cut = await runReel(true);
+  // ((CRASH3) The module caches every view shares (build.js keep) within their caps, the paths' own-file answers (treevis.js
+  // OWN) at most 8,192 (b447a67: 20,000, ~14 MB of the VM at the top of its saw on his load).)
+  const caches = [...(globalThis["comet.build"]?.caches ?? [])].map(c => c.size).sort((a, b) => b - a);
+  assert(caches.length > 0 && caches[0] <= 8192, `the shared module caches hold at most ${caches[0]} entries each (${caches.slice(0, 4).join(", ")})`);
   // (The layout with a search typed that every path matches (the visible set's lit paths: the layout that takes the
   // entries whole, stamping the places it uses), laid out picture after picture from the one before: its kept places bounded too, its rows the same
   // as with every place kept.)
@@ -932,7 +944,7 @@ if (on(15)) {
     assert(a.most <= TM.NODES_SWEEP + 2000 && b.most > a.most, `a search's layout keeps at most ${a.most} places (every place kept: ${b.most})`);
   }
   assert(cut.seqs.every(s => s === P0.seq + N15 || REEL), `(both views took the reel's last picture: ${cut.seqs})`);
-  assert.equal(cut.most.over, 0, `each view's kept places stay within max(${TM.NODES_SWEEP ?? 8192}, ${TM.NODES_SLACK ?? 2} x the picture's records): at most ${cut.most.nodes} nodes, ${cut.most.abs} places cached (b447a67: one for every place ever seen, to 60,000)`);
+  assert.equal(cut.most.over, 0, `each view's kept places stay within max(4096, 1.25 x the picture's records) + 400: at most ${cut.most.nodes} nodes, ${cut.most.abs} places cached (b447a67: one for every place ever seen, to 60,000; cc6ae68: up to 2 x)`);
   const grew = cut.heap[1] - cut.heap[0];
   assert(grew < 6, `the heap after a collection flat over the reel's second half (${cut.heap.map(x => x.toFixed(1)).join(" -> ")} MB)`);
   if (TM.SWEEP) {

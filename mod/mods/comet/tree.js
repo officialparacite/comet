@@ -58,8 +58,9 @@ export const NODES_MAX = 60000;
 // NODES_SWEEP and NODES_SLACK times what the picture has: on the owner's real load (every part's commands in one Kiro
 // terminal: ~4,000 outside files a picture, ~3,000 new places a minute) they grew to NODES_MAX in about 20 minutes, each
 // view its own (~1 KB a node in QuickJS: ~60-80 MB a view before it was made afresh, and the old one left as garbage that
-// only a collection frees), which filled the window's one VM with the layout and a pane open.)
-export const NODES_SWEEP = 8192, NODES_SLACK = 2;
+// only a collection frees), which filled the window's one VM with the layout and a pane open. A node is ~45 fields: the
+// slack kept small (each sweep is one pass over the map, every ~1,000 new places on his load).)
+export const NODES_SWEEP = 4096, NODES_SLACK = 1.25;
 // (TEST-ONLY switch, on in the app: soak.mjs draws a reel with it off and on and compares what's drawn.)
 export const SWEEP = { on: true };
 /** The nodes of NODES that needn't stay (STAYS(n) false) and that nothing staying is under: let go, deepest first (a node

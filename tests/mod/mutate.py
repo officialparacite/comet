@@ -110,6 +110,8 @@ LIST_SUITES["muts-fixf2.json"] = "fixf2.mjs"
 # ((FINAL) The deploy commit's checks of RERUN's test gaps a person would see: tests/mod/final.mjs.)
 LIST_SUITES["muts-final.json"] = "final.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
+# ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
+TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))
 MSG = 220
 # ((FINAL) The comment-only entry's name: "comment only", "comment-only" or "must survive" in it.)
 COMMENT = re.compile(r"comment[- ]only|must survive", re.I)
@@ -126,11 +128,11 @@ def suite():
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
         env = {**os.environ, "COMET_MOD": COPY, "COMET_OPEN": COPY_OPEN, "TZ": "UTC"}
         try:
-            r = subprocess.run(["node", os.path.join(HERE, SUITE)], env=env, stdout=out, stderr=err, stdin=subprocess.DEVNULL, timeout=90)
+            r = subprocess.run(["node", os.path.join(HERE, SUITE)], env=env, stdout=out, stderr=err, stdin=subprocess.DEVNULL, timeout=TIMEOUT)
             code = r.returncode
         except subprocess.TimeoutExpired:
             code = "timeout"
-            err.write(b"\nError: the checks ran past 90 s (a hang)\n")
+            err.write(f"\nError: the checks ran past {TIMEOUT:g} s (a hang)\n".encode())
         out.seek(0)
         err.seek(0)
         return code, out.read().decode("utf-8", "replace"), err.read().decode("utf-8", "replace")
