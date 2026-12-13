@@ -1041,7 +1041,7 @@
  "unseen": 0,
  "hidden_reads": 2615,
  "missed": 0,
- "show": {"library":false,"repeats":false,"backups":false,"shells":false,"others":false,"values":false,"devices":false},
+ "show": {"library":false,"repeats":false,"backups":false,"shells":false,"others":false,"devices":false},
  "held": {"others":0,"backups":1,"idle":0,"devices":140}},
 {"seq": 62,
  "at": 1796731741000,
@@ -3708,6 +3708,6 @@
  "unseen": 1,
  "hidden_reads": 5582,
  "missed": 0,
- "show": {"library":false,"repeats":false,"backups":false,"shells":false,"others":false,"values":false,"devices":false},
+ "show": {"library":false,"repeats":false,"backups":false,"shells":false,"others":false,"devices":false},
  "held": {"others":0,"backups":1,"idle":0,"devices":329}}
 ]
