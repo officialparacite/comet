@@ -17,10 +17,15 @@ export const hostWords = e => String(e?.message ?? e ?? "").replace(/^\s*`?herdr
 // When exec itself fails, Herdr says why (v0.1.21 src/mods.rs run_blocking): "<program> took longer than
 // N s and was stopped" (code "timeout", with secs), "cannot run <program>: No such file or directory (os
 // error 2)" (code "missing": comet-core isn't there), "cannot run <program>: <another reason>" ("unrunnable").
-export async function core(args, timeout = 30000) {
+export async function core(args, timeout = 30000, back = null) {
   let r;
   try {
-    r = await exec(coreBin(), args, { timeout });
+    // ((CRASH4) BACK told as soon as the exec settles, by a reaction queued before this function goes on: the loop's mark
+    // that its wait ended, should Herdr cut off the reading below (an answer of the owner's is up to 1.3 MB to split and
+    // parse), which would leave the loop waiting on a promise that never settles.)
+    const pr = exec(coreBin(), args, { timeout });
+    if (typeof back === "function") pr.then(back, back);
+    r = await pr;
   } catch (e) {
     const why = hostWords(e), slow = /took longer than ([\d.]+) s(?: on .+?)? and was stopped/.exec(why);
     if (slow) return { ok: false, code: "timeout", message: why, secs: Number(slow[1]) };

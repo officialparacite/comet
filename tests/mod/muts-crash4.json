@@ -1,0 +1,22 @@
+[
+ ["CR4-0 (comment only) stage.js stageIn's words", "stage.js", "// under the layout of 1916). Anything that runs while m.swap is set proves the stage was cut off (nothing else runs", "// under the layout of 1916). Whatever runs while m.swap is set proves the stage was cut off (nothing else runs"],
+ ["CR4-1 stageIn writes the drawn values down nowhere", "stage.js", "  m.swap = { St, keep, local, fkeep, hs };", "  m.swap = null;"],
+ ["CR4-2 stageOut doesn't put the drawn values back", "stage.js", "  for (const k of ST_KEYS) m[k] = w.keep[k];\n  for (const k of ST_LOCAL) m[k] = w.local[k];", "  for (const k of ST_LOCAL) m[k] = w.local[k];"],
+ ["CR4-3 a layout cut off mid-way still carried on (the busy mark never read)", "tree.js", " && B.nodes instanceof Map && !B.nodes.busy;", " && B.nodes instanceof Map;"],
+ ["CR4-4 the busy mark never set", "tree.js", "  nodes.busy = true;", "  nodes.busy = false;"],
+ ["CR4-5 a render doesn't put the drawn values back", "main.js", "    if (this.swap) this.swapCut = stageOut(this) ?? true;", "    if (this.swap) this.swapCut = true;"],
+ ["CR4-6 a cut-off's undoing doesn't start the loop again", "main.js", "      this.book.clear(\"a job Herdr cut off\"); this.changesWhole = true;\n      this.loopAgain(cx);", "      this.book.clear(\"a job Herdr cut off\"); this.changesWhole = true;"],
+ ["CR4-7 the loop started again goes on from the half-applied Book (no whole picture)", "main.js", "      this.book.clear(\"a job Herdr cut off\"); this.changesWhole = true;\n", ""],
+ ["CR4-8 the loop's work mark never set", "main.js", "if (!old) { this.loopWork = run + 1; this.loopOn = null; this.loopBack = null; } return old; };", "if (!old) { this.loopOn = null; this.loopBack = null; } return old; };"],
+ ["CR4-9 the chain's work mark not set again after a gap", "main.js", "  chainOn(St) { if (St.run === undefined || St.run === this.chainRun) { this.chainWork = St.run ?? this.chainRun; this.chainBack = null; } }", "  chainOn(St) { if (St.run === undefined || St.run === this.chainRun) this.chainBack = null; }"],
+ ["CR4-10 a wait's end never noted (loopBack)", "main.js", "    const back = tok => () => { if (this.loopRun === run && this.loopOn !== null && this.loopTok === tok) this.loopBack = Date.now(); };", "    const back = tok => () => {};"],
+ ["CR4-11 an old exec's end taken for the wait the loop is in now (no token)", "main.js", "this.loopOn !== null && this.loopTok === tok) this.loopBack = Date.now(); };", "this.loopOn !== null) this.loopBack = Date.now(); };"],
+ ["CR4-12 the loop's mark read for any run", "main.js", "(this.loopWork > 0 && this.loopWork === this.loopRun + 1)", "(this.loopWork > 0)"],
+ ["CR4-14 loopCheck every 5 s again (a cut seen late)", "main.js", "export const LOOP_CHECK_MS = 1000,", "export const LOOP_CHECK_MS = 5000,"],
+ ["CR4-15 the chips' live counts kept after a cut", "main.js", "    this.layCopy = false; this.layHalf = null;\n    this.liveCounts = null;", "    this.layCopy = false; this.layHalf = null;"],
+ ["CR4-16 (review issue 2) a layout's gen from the layout before again", "tree.js", "new Map(), gen = ++GEN_N;", "new Map(), gen = (samePlaces ? B.gen ?? 0 : 0) + 1;"],
+ ["CR4-17 (review issue 3) the whole path takes a map a quick index owns", "tree.js", "!quick && samePlaces && !B.ix && B.nodes.size < NODES_MAX", "!quick && samePlaces && B.nodes.size < NODES_MAX"],
+ ["CR4-18 (review issue 5) a dead folder keeps its cached plan", "tree.js", "      c.end = c.plan = c.chain = c.liveIn = c.busyD = undefined;\n", ""],
+ ["CR4-19 (review issue 6) a loop waiting on a chain let go waits for the 45 s", "main.js", "    if (this.looping && this.loopOn === \"chain\" && !this.staging && this.chainLost != null && now - this.chainLost >= LOOP_BACK_MS) { this.chainLost = null; this.loopAgain(cx); return; }\n", ""],
+ ["CR4-20 (review issue 11) a fresh index's first layout sweeps", "tree.js", "    if (IX === null && ix.swept === undefined) ix.swept = nodes.size;\n", ""]
+]

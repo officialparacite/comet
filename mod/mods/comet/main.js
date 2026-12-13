@@ -115,7 +115,7 @@ import { groupRow } from "./draw.js";
 import { procColor } from "./hues.js";
 import { MUTED } from "./look.js";
 // ((S2A) A picture's work in stages on separate turns, the loop's pace, the safety limit's clock, the list's scroll as a gesture.)
-import { STAGES, COLD_SPLIT, COLD_PARTS, WARM_MAX, WARM_TURNS, STAGE_GAP_MS, STAGE_WORK_MS, STAGE_READ_MS, PACE_WORK_MS, PACE_MS, PACE_SAFE_MS, PACE_MIN_MS, PACE_SHARE, SCROLL_SETTLE_MS, SAFE_STAGE_MS, SAFE_SHARE, SAFE_WINDOW_MS, stageOf, stageIn, stageSet, beforeOf, cacheCopy, shareOf, RELAY_WHAT, whatOf } from "./stage.js";
+import { STAGES, COLD_SPLIT, COLD_PARTS, WARM_MAX, WARM_TURNS, STAGE_GAP_MS, STAGE_WORK_MS, STAGE_READ_MS, PACE_WORK_MS, PACE_MS, PACE_SAFE_MS, PACE_MIN_MS, PACE_SHARE, SCROLL_SETTLE_MS, SAFE_STAGE_MS, SAFE_SHARE, SAFE_WINDOW_MS, stageOf, stageIn, stageOut, stageSet, beforeOf, cacheCopy, shareOf, RELAY_WHAT, whatOf } from "./stage.js";
 // ((P4) The safety words' width on the hint line.)
 import { textW } from "./look.js";
 // ((MD) Pictures of what changed: the held picture each loop applies them to.)
@@ -238,7 +238,9 @@ const inside = e => { const l = e?.local_position, b = e?.bounds; return Boolean
 
 class Part extends View {
   init(p) { this.key = p?.key; }
-  render(cx) { return PARTS.get(this.key)?.[this.constructor.draw]?.(cx, this) ?? div(); }
+  // ((CRASH4) Each part's render looks first for a job of its copy Herdr cut off (cutSeen): the drawn values back before
+  // anything is drawn.)
+  render(cx) { const m = PARTS.get(this.key); m?.cutSeen?.(cx); return m?.[this.constructor.draw]?.(cx, this) ?? div(); }
 }
 class TopPart extends Part { static draw = "drawTop"; }
 // ((FRAMES-B1, cut 5) The kind chips in the bar: a part of their own, so a count or a flash draws them alone.)
@@ -283,7 +285,14 @@ class MomentPart extends Part { static draw = "drawMoment"; }
 // ((CRASH) How long a staging chain may go without a beat (a turn of its own) before it's taken for one Herdr cut off.)
 export const STAGE_STUCK_MS = 10000;
 // ((CRASH2) How often the loops are checked, and how long each may be silent before it's taken for one Herdr cut off.)
-export const LOOP_CHECK_MS = 5000, LOOP_STUCK_MS = NEXT_TIMEOUT + STAGE_STUCK_MS, BG_STUCK_MS = NEXT_TIMEOUT + 10000;
+// ((CRASH4) Checked every second: a cut-off is seen from the marks the loop and the staging chain leave (cutMark), within a
+// check or a render; the silence stays as the last way, for what no mark shows.)
+export const LOOP_CHECK_MS = 1000, LOOP_STUCK_MS = NEXT_TIMEOUT + STAGE_STUCK_MS, BG_STUCK_MS = NEXT_TIMEOUT + 10000;
+// ((CRASH4) How long after a wait of the loop's (or the chain's, a poll's) ended it may go without going on: its going on is
+// the next job after the reaction that notes the end, so a second means it was cut off.)
+export const LOOP_BACK_MS = 1000;
+// ((CRASH4) The loop's longest sleep (a "missing" answer's 10 s) and STAGE_STUCK_MS: silent longer in a sleep, it's cut off.)
+export const SLEEP_STUCK_MS = 10000 + STAGE_STUCK_MS;
 const HISTORIES = new Map();
 // ((FRAMES-B1) TEST-ONLY switches, on in the app: keys, the flow's frames draw only the parts whose key changed (cut 4);
 // chips, the kind chips a part of their own, a count change or a flash step drawing them alone (cut 5). A check turns
@@ -534,7 +543,7 @@ export class Monitor {
     this.looping = true;
     this.asksCore = true;
     const gen = this.gen, run = this.loopRun;
-    cx.spawn(async cx => { try { await this.loop(cx, gen, run); } finally { if (this.gen === gen && this.loopRun === run) this.looping = false; } });
+    cx.spawn(async cx => { try { await this.loop(cx, gen, run); } finally { if (this.loopWork === run + 1) { this.loopWork = 0; this.loopOn = null; } if (this.gen === gen && this.loopRun === run) this.looping = false; } });
   }
   // ((CRASH2, the review's M1) Herdr cuts off a promise continuation that runs too long, and a cut-off chain never settles,
   // so whatever awaited it waits for ever: the loop waiting on a staged picture (looping stayed true: no picture was asked
@@ -544,24 +553,92 @@ export class Monitor {
   // for BG_STUCK_MS is replaced by a new one that goes on from its picture.)
   loopCheck(cx) {
     if (this.closed) return;
+    // ((CRASH4) A job cut off, seen from the marks it left: undone and gone on from at once (cutOff).)
+    this.cutOff(cx);
     const now = Date.now();
-    if (this.looping && now - Math.max(this.loopAt ?? now, this.staging ? this.stagingAt ?? 0 : 0) > LOOP_STUCK_MS) {
-      this.loopRun++; this.looping = false; this.stuckLoops = (this.stuckLoops ?? 0) + 1; this.asap = true;
-      if (!checking() && !this.closed) {
-        this.looping = true;
-        const gen = this.gen, run = this.loopRun;
-        cx.spawn(async cx => { try { await this.loop(cx, gen, run); } finally { if (this.gen === gen && this.loopRun === run) this.looping = false; } });
-      }
-    }
+    // ((CRASH4, the CRASH3 review's issue 6) A loop waiting on a chain let go (stagingNow): started again at once. The
+    // silence's 45 s is for a loop waiting on an ask (an exec may take NEXT_TIMEOUT) or of no known wait; one in a sleep
+    // gets its longest sleep and STAGE_STUCK_MS.)
+    if (this.looping && this.loopOn === "chain" && !this.staging && this.chainLost != null && now - this.chainLost >= LOOP_BACK_MS) { this.chainLost = null; this.loopAgain(cx); return; }
+    const quiet = this.loopOn === "sleep" ? SLEEP_STUCK_MS : LOOP_STUCK_MS;
+    if (this.looping && now - Math.max(this.loopAt ?? now, this.staging ? this.stagingAt ?? 0 : 0) > quiet) this.loopAgain(cx);
     for (const [id, b] of this.bg ?? []) {
-      if (b.stop || now - (b.at ?? now) <= BG_STUCK_MS) continue;
+      // ((CRASH4) A background poll's loop at work with nothing running, or its wait ended LOOP_BACK_MS ago with no beat
+      // since (bgLoop's marks): replaced at once, as one silent for BG_STUCK_MS.)
+      const cut = !b.stop && (b.work || (b.on && b.back != null && now - b.back >= LOOP_BACK_MS));
+      if (b.stop || (!cut && now - (b.at ?? now) <= BG_STUCK_MS)) continue;
       const nb = pollJoin(id);
       Object.assign(nb, { pic: b.pic, got: b.got, seq: b.seq, run: b.run });
       this.bg.set(id, nb);
       pollLeave(b, true);
       this.stuckPolls = (this.stuckPolls ?? 0) + 1;
+      if (cut) this.cuts = (this.cuts ?? 0) + 1;
       cx.spawn(async cx => this.bgLoop(nb, cx));
     }
+  }
+  // ((CRASH2, CRASH4) The loop started again under a new token, asking at once: the old one, should it ever go on, stands
+  // down at its next beat (stale), so two never ask at once.)
+  loopAgain(cx) {
+    this.loopRun++; this.looping = false; this.stuckLoops = (this.stuckLoops ?? 0) + 1; this.asap = true;
+    this.loopWork = 0; this.loopOn = null; this.loopBack = null;
+    if (checking() || this.closed) return;
+    this.looping = true;
+    const gen = this.gen, run = this.loopRun;
+    cx.spawn(async cx => { try { await this.loop(cx, gen, run); } finally { if (this.loopWork === run + 1) { this.loopWork = 0; this.loopOn = null; } if (this.gen === gen && this.loopRun === run) this.looping = false; } });
+  }
+  // ((CRASH4) Herdr cuts off a job (an async function's tail after an await, a .then) that runs past its budget: "error in
+  // a promise continuation: interrupted" in app.log, seen ~9 times in 45 minutes of the owner's real load on a loaded
+  // machine. No finally runs and whatever awaited it never goes on. JS runs one job at a time, so a mark seen from a
+  // render or a timer was left by a job cut off: a stage's swap (stage.js m.swap), the staging chain or the loop at work
+  // (chainWork, loopWork: their token), or a wait of theirs ended LOOP_BACK_MS ago with no going on (chainBack, loopBack).
+  // Before, such a cut froze the view until the 10 s let-go (rows kept past their Row life meanwhile) and its loop until
+  // the 45 s check, and left the staged picture in the drawn fields.)
+  cutMark() {
+    const now = Date.now();
+    const chain = Boolean(this.staging) && ((this.chainWork > 0 && this.chainWork === this.chainRun) || (this.chainBack != null && now - this.chainBack >= LOOP_BACK_MS));
+    const loop = Boolean(this.looping) && ((this.loopWork > 0 && this.loopWork === this.loopRun + 1) || (this.loopOn != null && this.loopBack != null && now - this.loopBack >= LOOP_BACK_MS));
+    return { chain, loop };
+  }
+  // ((CRASH4) In every render of the copy and its parts (render must not start tasks or notify): a stage's swap left behind
+  // put back at once (stageOut: only fields), so nothing half applied is drawn; the rest of the undoing a turn on (cutOff).)
+  cutSeen(cx) {
+    if (this.swap) this.swapCut = stageOut(this) ?? true;
+    if (this.cutDue || this.closed) return;
+    const c = this.swapCut ? null : this.cutMark();
+    if (!this.swapCut && !c.chain && !c.loop) return;
+    this.cutDue = true;
+    cx?.timer?.after?.(0, cx => { this.cutDue = false; this.cutOff(cx); });
+  }
+  // ((CRASH4) A cut-off undone (from loopCheck, or a turn after a render saw it): the drawn values back (stageOut); what
+  // the job may have left half done made afresh (treeLay's flags; the chips' live counts, counted again whole; the files
+  // rows' cache, whose quick ways then refuse it, so its rows are made again in the next staged layout's turns; the tree's
+  // carried state marks itself, tree.js busy); the staging chain let go (the relayout it was to take in kept); the loop
+  // started again when it was cut off or waits on that chain, asking a whole picture at once (the newest: none of the ones
+  // between is worked through); the drawn picture laid out again now, so rows past their Row life go at once. True when
+  // there was one.)
+  cutOff(cx) {
+    if (this.closed) return false;
+    const was = stageOut(this) ?? this.swapCut, c = this.cutMark();
+    this.swapCut = null;
+    if (!was && !c.chain && !c.loop) return false;
+    this.cuts = (this.cuts ?? 0) + 1;
+    this.layCopy = false; this.layHalf = null;
+    this.liveCounts = null;
+    // (The files rows' cache changed in place only by a picture taken at once (take(): its stages on the cache itself, in
+    // the loop's job); a staged one works on a copy, let go with it.)
+    if (this.filesCache && (c.loop || (was && was !== true && !was.copy))) { this.filesCache.lid = null; this.filesCache.lix = null; }
+    const waits = this.looping && this.loopOn === "chain";
+    if (this.staging) { this.staging = false; this.stage = null; if (this.relayWant) this.relayWant.by = null; this.chainRun = (this.chainRun ?? 0) + 1; this.stuckStages = (this.stuckStages ?? 0) + 1; }
+    this.chainWork = 0; this.chainBack = null;
+    this.queued = null;
+    if (c.loop || waits || (this.looping && this.loopWork > 0)) {
+      this.book.clear("a job Herdr cut off"); this.changesWhole = true;
+      this.loopAgain(cx);
+    }
+    // (What's drawn worked out again from the drawn fields now (a commit cut after its swap left the files Inspector's
+    // rows of the picture before), then the drawn picture laid out again.)
+    if (this.pic) { this.refresh({ top: true, map: true, insp: true, hint: true }, cx); this.relaySoon(cx); }
+    return true;
   }
   // (B1, PS) The space this copy shows changed (nav.js want(): the layout's the mark, from this copy or another, or
   // RAM; a pane's @'s point, or its record coming): the copy moves to it at once, its place and view for that space
@@ -617,7 +694,14 @@ export class Monitor {
 
   async loop(cx, gen = this.gen, run = this.loopRun) {
     // ((CRASH2) Each check its beat (loopCheck): the loop checks after every wait.)
-    const stale = () => { this.loopAt = Date.now(); return this.closed || this.gen !== gen || this.loopRun !== run; };
+    // ((CRASH4) And its marks (cutMark): at work from each beat to its next wait (loopWork: its run + 1), then what it waits on
+    // (loopOn, from idle) and when that wait ended (loopBack, a reaction queued before the loop's own): Herdr's cut-off of
+    // one of its jobs leaves loopWork set, or loopBack set with no beat after it, seen within a second.)
+    const stale = () => { this.loopAt = Date.now(); const old = this.closed || this.gen !== gen || this.loopRun !== run; if (!old) { this.loopWork = run + 1; this.loopOn = null; this.loopBack = null; } return old; };
+    // (Each wait its own token (loopTok): a reaction of a wait the loop has left (an exec under a race a wake ended) says
+    // nothing of the wait it's in now.)
+    const back = tok => () => { if (this.loopRun === run && this.loopOn !== null && this.loopTok === tok) this.loopBack = Date.now(); };
+    const idle = (p, on, tok = (this.loopTokN = (this.loopTokN ?? 0) + 1)) => { if (this.loopRun === run) { this.loopWork = 0; this.loopOn = on; this.loopBack = null; this.loopTok = tok; } const b = back(tok); p.then(b, b); return p; };
     for (;;) {
       if (stale() || this.nav.done) return;
       // ((FP) Whole Mac shown with a comet-core that has none (macLost): asked nothing more.)
@@ -626,13 +710,13 @@ export class Monitor {
       // it's back, then the current picture at once: not even open (with the engine down, it would be asked every
       // 3 s for nobody).
       // ((F3) Off screen about 25 s: comet-core stops recording the space, unless something else shows it: nav.offScreen.)
-      if (this.form === "pane" && !this.nav.onScreen()) { this.nav.away = true; this.nav.offScreen(this.always ?? this.pic?.space?.always, cx); await cx.sleep(2000); continue; }
+      if (this.form === "pane" && !this.nav.onScreen()) { this.nav.away = true; this.nav.offScreen(this.always ?? this.pic?.space?.always, cx); await idle(cx.sleep(2000), "sleep"); continue; }
       // (M2) The space's monitor opened first (comet-core open), and again if it was closed while shown here.
       if (this.nav.mayOpen()) {
-        const { a, wait } = await this.nav.open(cx);
+        const { a, wait } = await idle(this.nav.open(cx), "ask");
         if (stale() || this.nav.done) return;
         if (this.macGone(a, cx)) return;
-        if (wait) { this.fail(a, cx); await cx.sleep(wait); continue; }
+        if (wait) { this.fail(a, cx); await idle(cx.sleep(wait), "sleep"); continue; }
       }
       if (this.nav.away) {
         this.nav.away = false;
@@ -643,7 +727,7 @@ export class Monitor {
       // While the window isn't on screen the space stays open, asked slowly.
       // ((CRASH3, the crash-fix2 review's L2) Checked again after it: a loop restarted meanwhile (loopCheck, after a Mac sleep)
       // would else make one more ask of its own, taking this.wake and this.asap from the new loop.)
-      if (this.pic && hostWindow()?.visible === false) { await cx.sleep(2000); if (stale()) return; }
+      if (this.pic && hostWindow()?.visible === false) { await idle(cx.sleep(2000), "sleep"); if (stale()) return; }
       // ((S2A) The pace: after a picture the next ask waits until PACE_MS after its answer (PACE_SAFE_MS at the safety
       // limit's step 1), so while pictures keep coming they're taken at most once a pace; after a quiet spell the ask is out
       // already, so a lone touch shows with no wait. Nothing is lost: --after brings the places since, the flow replays
@@ -651,9 +735,9 @@ export class Monitor {
       const pace = this.paceLeft();
       if (pace > 0) {
         // ((MD) The pace's wait used for the held digest's warm-up first, a chunk a turn.)
-        if (!this.book.warm(CHANGES_WARM)) { await cx.sleep(STAGE_GAP_MS); if (stale()) return; continue; }
+        if (!this.book.warm(CHANGES_WARM)) { await idle(cx.sleep(STAGE_GAP_MS), "sleep"); if (stale()) return; continue; }
         let woke = false;
-        await Promise.race([cx.sleep(pace), new Promise(r => { this.wake = () => { woke = true; r(); }; })]);
+        await idle(Promise.race([cx.sleep(pace), new Promise(r => { this.wake = () => { woke = true; r(); }; })]), "sleep");
         if (stale()) return;
         this.wake = null;
         if (woke) this.paceOn = false;
@@ -661,12 +745,12 @@ export class Monitor {
       }
       // ((MD) A picture taken in while a staged job went on waits for it (queued): asked after once it's drawn, so the Book's
       // picture is the one the copy names (else a whole picture would be asked).)
-      if (this.changesWait(cx)) { await cx.sleep(CHANGES_WAIT_MS); continue; }
+      if (this.changesWait(cx)) { await idle(cx.sleep(CHANGES_WAIT_MS), "sleep"); continue; }
       const way = this.changesWay(), args = ["next", "--space", this.space.id];
       // ((MD) The held picture's digest worked out a little a turn before changes are asked against it (a whole picture's
       // is ~27 ms at once in Herdr's engine; the first changes answer would pay it in one turn): a chunk, then the loop's
       // checks again.)
-      if (way === "changes" && !this.book.warm(CHANGES_WARM)) { await cx.sleep(STAGE_GAP_MS); if (stale()) return; continue; }
+      if (way === "changes" && !this.book.warm(CHANGES_WARM)) { await idle(cx.sleep(STAGE_GAP_MS), "sleep"); if (stale()) return; continue; }
       // ((FXJ) Every call names the picture the copy has (--after), the one asking for the current picture at once too,
       // with no wait: the places since that picture come with it (comet-core picture.rs since: without --after, only
       // the newest picture's), so travelling comets lose none of what happened between.)
@@ -685,14 +769,17 @@ export class Monitor {
       if (way) args.push("--changes");
       // The call waits up to 20 s for something new; a change of the folders to unfold doesn't wait
       // for it (its answer, made for the folders before, is left aside: undefined here).
-      const call = core(args, NEXT_TIMEOUT);
+      // ((CRASH4) Its exec's end marked at once (core's BACK, the token of the wait below): a cut-off of the answer's
+      // reading is seen too.)
+      const tok = this.loopTokN = (this.loopTokN ?? 0) + 1;
+      const call = core(args, NEXT_TIMEOUT, back(tok));
       this.askAt = Date.now();
       this.asks++;
       // (comet-core's settings, read once the copy first asks comet-core for a picture, and again as they change:
       // render watches comet.settings.at; never for a space comet doesn't watch from here.)
       if (!this.settingsRead) { this.settingsRead = true; cx.spawn(async cx => this.readSettings(cx)); }
       call.then(() => { this.asks--; }, () => { this.asks--; });
-      const a = await Promise.race([call, new Promise(r => { this.wake = r; })]);
+      const a = await idle(Promise.race([call, new Promise(r => { this.wake = r; })]), "ask", tok);
       if (stale()) return;
       this.wake = null;
       if (a === undefined) continue;
@@ -734,7 +821,7 @@ export class Monitor {
           this.parseMs = Number.isFinite(a.ms) ? a.ms : 0;
           this.parseWall = Number.isFinite(a.wall) ? a.wall : 0;
           // ((S2A) Its work in stages, each on its own turn (takeStaged): the loop asks again once it's drawn.)
-          await this.takeStaged(a.answer, cx);
+          await idle(this.takeStaged(a.answer, cx), "chain");
           if (stale()) return;
           this.paceFrom = answered;
           this.paceOn = (this.workWas ?? 0) >= PACE_WORK_MS;
@@ -746,7 +833,7 @@ export class Monitor {
           if (Number.isFinite(Number(a.answer.seq))) { this.seq = Number(a.answer.seq); this.run = runOf(a.answer); }
           this.fail({ code: "undrawable", message: why }, cx);
           if (this.pic) this.say(`comet couldn't draw comet-core's newest picture (${why}): this is the one before it`, cx);
-          await cx.sleep(3000);
+          await idle(cx.sleep(3000), "sleep");
           continue;
         }
       }
@@ -756,7 +843,7 @@ export class Monitor {
       if (this.macGone(a, cx)) return;
       this.fail(a.ok ? { code: "garbled", message: `comet-core answered ${a.answer.kind}` } : a, cx);
       // (Not ready yet, the space's folder still being listed: comet-core answers that after its wait, so soon again.)
-      await cx.sleep(a.code === "missing" ? 10000 : a.code === "io" ? 1000 : 3000);
+      await idle(cx.sleep(a.code === "missing" ? 10000 : a.code === "io" ? 1000 : 3000), "sleep");
     }
   }
   // ((MD, changes-protocol.md) How the loop asks: "changes" (--changes with the call as before: comet-core answers what
@@ -859,6 +946,9 @@ export class Monitor {
     if (!this.staging) return false;
     if (Date.now() - (this.stagingAt ?? 0) < STAGE_STUCK_MS) return true;
     this.staging = false; this.stage = null; if (this.relayWant) this.relayWant.by = null; this.chainRun = (this.chainRun ?? 0) + 1; this.stuckStages = (this.stuckStages ?? 0) + 1;
+    // ((CRASH4, the CRASH3 review's issue 6) A loop waiting on the chain let go waits on a promise that never settles:
+    // loopCheck starts it again within a second (chainLost), not 45 s after its last beat.)
+    this.chainLost = Date.now(); this.chainWork = 0; this.chainBack = null;
     return false;
   }
   async takeStaged(pic, cx) {
@@ -886,6 +976,8 @@ export class Monitor {
     // ((CRASH2, the review's L6) This chain's token: let go (stagingNow), it takes no more jobs and leaves the flags be.)
     const run = this.chainRun = (this.chainRun ?? 0) + 1;
     this.staging = true; this.stagingAt = Date.now();
+    // ((CRASH4) At work (chainWork: its token) from its start and from each stage gap's end to the next gap (stageGap).)
+    this.chainWork = run; this.chainBack = null;
     try {
       while (job && !this.closed && run === this.chainRun) {
         if (job.relay) await this.relayStaged(cx); else await this.picStaged(job, cx);
@@ -895,7 +987,7 @@ export class Monitor {
       }
     } finally {
       if (run === this.chainRun) {
-        this.staging = false; this.stage = null;
+        this.staging = false; this.stage = null; this.chainWork = 0; this.chainBack = null;
         // (A relayout a picture took in that couldn't be drawn (it threw, or the copy moved meanwhile): asked again a turn on.)
         if (this.relayWant && !this.closed) cx?.timer?.after?.(0, cx => { const R = this.relayWant; if (R && !this.staging && !this.closed) { this.relayWant = null; this.relaySoon(cx, R.what); } });
       }
@@ -931,14 +1023,25 @@ export class Monitor {
   // another space, or its picture was dropped ((S2C) a relayout's: no longer the one drawn).)
   async stageGap(St, cx) {
     for (;;) {
-      await cx.sleep(STAGE_GAP_MS);
+      await this.chainIdle(St, cx.sleep(STAGE_GAP_MS));
       if (this.stage === St || !this.stage) this.stagingAt = Date.now();
       if (this.closed || this.gen !== St.gen || (St.relay && this.pic !== St.pic) || (St.run !== undefined && St.run !== this.chainRun)) { St.dead = true; return; }
       const left = this.gestureLeft();
       if (left <= 0) return;
-      await cx.sleep(left);
+      await this.chainIdle(St, cx.sleep(left));
     }
   }
+  // ((CRASH4) Stage St's chain waits on P (a gap's sleep): not at work meanwhile, and when P ends (a reaction queued before
+  // the chain's own) chainBack says so; the chain at work again once it goes on (chainOn). A chain Herdr cut off leaves
+  // chainWork set, or chainBack with no going on after it (cutMark).)
+  chainIdle(St, p) {
+    const run = St.run;
+    if (run === undefined || run === this.chainRun) { this.chainWork = 0; this.chainBack = null; }
+    const back = () => { if (run === undefined || run === this.chainRun) this.chainBack = Date.now(); };
+    p.then(back, back);
+    return p.then(() => this.chainOn(St));
+  }
+  chainOn(St) { if (St.run === undefined || St.run === this.chainRun) { this.chainWork = St.run ?? this.chainRun; this.chainBack = null; } }
   // (A relayout came between two stages: this picture's stages begin again from the visible set, from what's drawn now.)
   stageAgain(St) {
     St.again = false; St.v = { pic: St.pic }; St.f = {}; St.vis = null; St.hues = null; St.bar = null; St.half = null; St.restarts = (St.restarts ?? 0) + 1;
@@ -1748,20 +1851,27 @@ export class Monitor {
     if (keep.length !== j.length) { this.joinedBy.set(here, keep); this.joinShare(); this.rejoin(cx); }
   }
   async bgLoop(b, cx) {
+    // ((CRASH4) Its marks, as the view's loop's (loopCheck): at work from each beat to its next wait (b.work), what it waits
+    // on (b.on) and when that ended (b.back).)
+    const back = () => { if (b.on) b.back = Date.now(); };
+    const idle = (p, on) => { b.work = false; b.on = on; b.back = null; p.then(back, back); return p; };
+    try {
     for (;;) {
       // ((CRASH2) Its beat (loopCheck).)
       b.at = Date.now();
+      b.work = true; b.on = null; b.back = null;
       if (b.stop || this.closed) return;
       // (A pane off screen asks nothing, as its own loop; the window hidden: slowly.)
-      if (this.form === "pane" && !this.nav.onScreen()) { await cx.sleep(2000); continue; }
+      if (this.form === "pane" && !this.nav.onScreen()) { await idle(cx.sleep(2000), "sleep"); continue; }
       // ((CRASH3, L2) Checked again after it: a record replaced or let go meanwhile asks nothing (pollAsk refuses it too).)
-      if (b.got && hostWindow()?.visible === false) { await cx.sleep(2000); if (b.stop || this.closed) return; }
+      if (b.got && hostWindow()?.visible === false) { await idle(cx.sleep(2000), "sleep"); if (b.stop || this.closed) return; }
       const args = ["next", "--space", b.id];
       if (b.seq !== null) args.push("--after", String(b.seq));
       if (b.seq !== null && b.run !== null) args.push("--run", String(b.run));
       args.push("--wait", String(b.seq === null ? 0 : WAIT));
       // ((CRASH2) Another view's ask of the same picture of the space, if one is waiting: one answer for both (pollAsk).)
-      const a = await Promise.race([pollAsk(b, args, NEXT_TIMEOUT), new Promise(r => { b.wake = r; })]);
+      const a = await idle(Promise.race([pollAsk(b, args, NEXT_TIMEOUT), new Promise(r => { b.wake = r; })]), "ask");
+      b.work = true; b.on = null; b.back = null;
       b.wake = null;
       if (b.stop || this.closed) return;
       if (a === undefined) continue; // (woken by bgSync: asked again; or the view that asked closed first)
@@ -1781,8 +1891,9 @@ export class Monitor {
         continue;
       }
       // (Not recorded any more, the engine away or slow: asked again later, quietly; the view's own loop says why.)
-      await cx.sleep(a?.code === "missing" ? 10000 : 3000);
+      await idle(cx.sleep(a?.code === "missing" ? 10000 : 3000), "sleep");
     }
+    } finally { b.work = false; b.on = null; }
   }
   // ---------------------------------------------------------------- (C2, round 2) the Row life stepper
   // Its ‹ or › (D -1, +1): shared comet.rowlife a step shorter or longer (chips.js ROWLIFE_STEPS, held at the ends),
@@ -4910,6 +5021,8 @@ export class Monitor {
     // while it's made leaves the last good build's views as they were: their PARTS, polls, History and caches. Once taken
     // over, one property read.)
     takeOver();
+    // ((CRASH4) A job of this copy Herdr cut off: the drawn values back first (cutSeen).)
+    this.cutSeen(cx);
     // A popup over the monitor closed (comet's settings, the prefix mod's ^b bar: shared comet.kb's
     // `at` is newer than the last one seen): Herdr gave the keyboard to the window; take it back (a pane
     // only while it's the focused pane: the owner was in it).

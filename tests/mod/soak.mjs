@@ -46,12 +46,13 @@ const here = fileURLToPath(new URL(".", import.meta.url));
 const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
 const lastPic = () => ({ ...JSON.parse(JSON.stringify(scene[scene.length - 1])), comet: 1, kind: "picture" });
 let passed = 0;
-const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
+const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); if (process.env.SOAK_HEAP) console.log(`  (heap after a collection: ${heapMb().toFixed(1)} MB)`); };
 const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
 const mod = await loadMod(), HM = mod.history;
 const call = (w, fn) => { S.call(w.root, "event", fn); return w.frame(); };
-const ONLY = process.env.SOAK_ONLY ? Number(process.env.SOAK_ONLY) : null;
-const on = n => ONLY === null || ONLY === n;
+// ((CRASH4) One section, or several: SOAK_ONLY=16,17.)
+const ONLY = process.env.SOAK_ONLY ? new Set(String(process.env.SOAK_ONLY).split(",").map(Number)) : null;
+const on = n => ONLY === null || ONLY.has(n);
 const T0 = 1_800_000_000_000;
 
 // A made-up build in space "sp": a process "rustc-N" every 2 s, running for 1.5 s, writing FILES files of its own, then
@@ -571,7 +572,8 @@ if (on(11)) {
     m.workWas = 1000;
     const p1 = lastPic(); p1.seq = was + 1; p1.at = m.now(); w.core.push(p1);
     for (let i = 0; i < 6; i++) await w.frame(100);
-    assert(cut === 1 && m.looping && m.pic.seq === was, `the loop's chain cut off (cut ${cut}, looping ${m.looping}, drawn ${m.pic.seq})`);
+    // ((CRASH4) Seen at once since (the chain's mark: soak 16), so the next picture may be drawn already.)
+    assert(cut >= 1 && m.looping, `the loop's chain cut off (cut ${cut}, looping ${m.looping}, drawn ${m.pic.seq})`);
     let drawnAt = null, n = 2;
     for (let t = 0; t <= LS + 15000 && drawnAt === null; t += 1000) {
       if (t % 5000 === 0) { const p = lastPic(); p.seq = was + n++; p.at = m.now() + 1000; w.core.push(p); }
@@ -884,7 +886,8 @@ if (on(15)) {
     w.root = lay;
     await fr(200);
     const out = { drawn: [], most: { nodes: 0, abs: 0, over: 0 }, heap: [] }, sw0 = TM.SWEEP?.n ?? 0;
-    const proj = r => [r.key, r.kind, r.name, r.depth, r.y, r.open, r.busy, r.more, r.gray, r.members?.length ?? 0, r.by ?? null, r.color ?? null, r.did ?? null, r.gone ?? null, Boolean(r.sens), r.ticks ?? 0, r.dead ?? null, r.live ?? null];
+    // ((CRASH4, the CRASH3 review's issue 8) A gray folder's +N (r.folded) too.)
+    const proj = r => [r.key, r.kind, r.name, r.depth, r.y, r.open, r.busy, r.more, r.gray, r.folded ?? null, r.members?.length ?? 0, r.by ?? null, r.color ?? null, r.did ?? null, r.gone ?? null, Boolean(r.sens), r.ticks ?? 0, r.dead ?? null, r.live ?? null];
     for (let k = 1; k <= N15; k++) {
       const p = picOf(k);
       await fr(Math.max(50, Math.min(2000, p.at - w.h.clock)));
@@ -922,11 +925,12 @@ if (on(15)) {
     assert.deepEqual([...m.keys()].sort(), ["/", "/x", "/x/y"], `a folder with a staying place under it stays, an empty one goes (${[...m.keys()]})`);
   }
   const cut = await runReel(true);
-  // ((CRASH3) The module caches every view shares (build.js keep) within their caps, the paths' own-file answers (treevis.js
-  // OWN) at most 8,192 (b447a67: 20,000, ~14 MB of the VM at the top of its saw on his load).)
+  // ((CRASH3) The module caches every view shares (build.js keep) within their caps. ((CRASH4, the CRASH3 review's issue 7)
+  // The paths' own-file answers (treevis.js OWN) keep their cap of 20,000 (OWN_MAX: CRASH3's cut to 8,192 was held back);
+  // the check read 8,192 and passed only while 150 pictures didn't fill OWN.)
   const caches = [...(globalThis["comet.build"]?.caches ?? [])].map(c => c.size).sort((a, b) => b - a);
   // (A whole soak run's section 7 leaves a later build in the VM's registry, its caches let go: then nothing to read here.)
-  if (caches.length) assert(caches[0] <= 8192, `the shared module caches hold at most ${caches[0]} entries each (${caches.slice(0, 4).join(", ")})`);
+  if (caches.length) assert(caches[0] <= (mod.treevis?.OWN_MAX ?? 20000), `the shared module caches hold at most ${caches[0]} entries each, within OWN's cap (${caches.slice(0, 4).join(", ")})`);
   // (The layout with a search typed that every path matches (the visible set's lit paths: the layout that takes the
   // entries whole, stamping the places it uses), laid out picture after picture from the one before: its kept places bounded too, its rows the same
   // as with every place kept.)
@@ -963,6 +967,404 @@ if (on(15)) {
     assert(all.most.nodes > cut.most.nodes, `(kept, the tree held ${all.most.nodes} nodes against ${cut.most.nodes})`);
     pass(`(CRASH3) ${REEL ? "his own pictures" : "a look-alike of the owner's real load"} (${N15} pictures, the layout and a pane): each view's tree keeps at most ${cut.most.nodes} places and ${cut.most.abs} cached (every place kept: ${all.most.nodes}), the heap after a collection ${cut.heap.map(x => x.toFixed(1)).join(" -> ")} MB, the same rows laid out and drawn at every picture as with every place kept`);
   }
+}
+
+// ---- 16. (CRASH4) a job Herdr cut off mid-way is seen at once and undone ---------------------------------------------
+// (Herdr aborts a job (an async function's tail after an await) that runs past its budget, "error in a promise
+// continuation: interrupted", and runs no finally; whatever awaited it never goes on. In CRASH3's gate on the owner's
+// real load each such line was followed 10-14 s later by a tree layout whose rowOf kept paths that had left (its files
+// strip drew 1,297 of his files as live where none was, for the view's life; fd83063 and b447a67 the same), the view held
+// its picture ~48 s (its loop waited on the dead chain until loopCheck's 45 s) and its fields held the staged picture
+// under the layout before. Here a job is cut as Herdr cuts it: the work runs under node's vm timeout, whose termination
+// skips every finally as QuickJS's interrupt does, spinning in a trap entry's getter where the cut lands; the async
+// function that ran it never settles (CUT).)
+if (on(16)) {
+  // (The stub's clock as a world starts: the pictures' times from it.)
+  const CUT = Symbol("cut"), spin = { on: false, hit: 0 }, C0 = 1796731733998;
+  const cutIn = fn => {
+    globalThis.__crash4cut = () => { spin.on = true; fn(); };
+    try { vm.runInThisContext("globalThis.__crash4cut()", { timeout: 150 }); } catch (e) { if (e?.code !== "ERR_SCRIPT_EXECUTION_TIMEOUT") throw e; }
+    spin.on = false; delete globalThis.__crash4cut;
+  };
+  // (An entry whose path, read while the trap is on, spins until the vm's timeout ends the job.)
+  const trapped = (e, key = "path") => { const v = e[key], o = { ...e }; Object.defineProperty(o, key, { enumerable: true, get() { if (spin.on) { spin.hit++; for (;;) { /* the job runs past its budget */ } } return v; } }); return o; };
+  const never = () => new Promise(() => {});
+  const NAMES = Array.from({ length: 300 }, (_, i) => `src/m${i % 12}/f${i}.rs`);
+  // (A picture of N touched files: each NAMES entry a path, or [path, its touch].)
+  const picN = (seq, at, names) => { const b = lastPic(); return { ...b, seq, at, files: names.map(n => { const [path, t] = Array.isArray(n) ? n : [n, at]; return { path, did: "read", last: t, who: [[b.procs[0].id, "read", 1, t]] }; }), outside: [], alerts: [], unseen: 0, files_left: 0, outside_left: 0 }; };
+  const members = L => (L?.rows ?? []).reduce((n, r) => n + (r.members?.length ?? 0), 0);
+  // (What each frame must hold, whatever the loop does: the drawn picture and layout one pair; every path rowOf holds in
+  // a row's members, and the files Inspector listing those alone; no row drawn live past its end by more than LATE.)
+  // (LATE: a cut of the very relayout that lets a row go is seen at the next check (LOOP_CHECK_MS), the row gone a
+  // relayout later.)
+  const LATE = 1200, PART = process.env.SOAK16_PART ?? null, part = x => PART === null || PART === x;
+  // (Each kind's first failure, by kind: half, rowOf, files, late.)
+  const holds = (m, at, seen = {}, late = LATE) => {
+    const L = m.L?.mode === "tree" ? m.L : null;
+    if (!L || !m.pic) return seen;
+    if (Number(L.seq) !== Number(m.pic.seq)) seen.half ??= `${at}: the drawn picture is seq ${m.pic.seq} under the layout of seq ${L.seq} (half applied)`;
+    if (L.rowOf.size !== members(L)) seen.rowOf ??= `${at}: rowOf holds ${L.rowOf.size} paths, the rows' members ${members(L)} (paths that left kept as live)`;
+    // (The render that first sees a cut draws the rows it has; its undoing comes a turn on (cutDue meanwhile).)
+    const n = m.F?.rows?.length;
+    if (m.F && n !== members(L) && !m.cutDue) seen.files ??= `${at}: the files Inspector lists ${n} files, the tree's rows hold ${members(L)} live ones`;
+    // (Every file here is read: the chips' read count is the live files.)
+    const c = m.countsFor?.L === L ? m.countsFor.n : null;
+    if (c && c.read !== members(L) && !m.cutDue) seen.chips ??= `${at}: the read chip counts ${c.read}, the tree's rows hold ${members(L)} live files`;
+    const past = (L.rows ?? []).find(r => r.live && Number.isFinite(r.ends) && r.ends + late < m.now());
+    if (past) seen.late ??= `${at}: row ${past.key} drawn live ${Math.round(m.now() - past.ends)} ms past its end`;
+    return seen;
+  };
+  const none = o => Object.keys(o).length === 0;
+  // (Every render of M looks: the picture and layout it draws one pair, before any timer has run.)
+  // (And after every layout put in the drawn fields: a relayout made at once, a picture's commit, a relayout's commit.)
+  const watch = (m, seen) => {
+    const r0 = m.render.bind(m); m.render = cx => { const out = r0(cx); if (m.L?.mode === "tree" && m.pic && Number(m.L.seq) !== Number(m.pic.seq)) seen.drawnHalf ??= `a render drew seq ${m.pic.seq} under the layout of seq ${m.L.seq}`; return out; };
+    // (What the files Inspector draws, when it draws: a commit's refresh and a relayout's.)
+    const d0 = m.drawFiles.bind(m); m.drawFiles = (...a) => { const out = d0(...a); holds(m, "at the files Inspector's draw", seen); return out; };
+  };
+  // (A render of the copy now, as Herdr draws whenever anything notifies: the stub draws only views told to.)
+  const drawNow = w => call(w, cx => cx.notify());
+  if (part("a")) {
+    // (a) A staged picture's tree stage cut off in the middle of the index's changes (its paths that left handed on, ix.lay
+    // not moved): the next picture drawn within 3 s, and every frame meanwhile and after holds.
+    const T = C0 + 1000;
+    const w = await world({ pics: [picN(5000, T, NAMES)], history: 0, size: [2400, 1300] });
+    await w.frame(5); await w.frame(60); await w.frame(60);
+    const m = w.monitor();
+    assert(m.pic?.seq === 5000 && m.L?.mode === "tree" && members(m.L) === 300, `(P0 drawn: ${m.pic?.seq}, ${members(m.L)} live)`);
+    const bad = {};
+    watch(m, bad);
+    await w.frame(8600);
+    // (P1 at T + 9 s: 200 of P0's files gone, a new one (the trap) last.)
+    const P1 = picN(5001, T + 9000, [...NAMES.slice(0, 100), "src/trap.rs"]);
+    const ts = m.takeStaged.bind(m);
+    m.takeStaged = (pic, cx) => { if (Number(pic?.seq) === 5001) pic.files = pic.files.map(e => (e.path === "src/trap.rs" ? trapped(e) : e)); return ts(pic, cx); };
+    const sr = m.stageRun.bind(m);
+    let cutAt = null;
+    m.stageRun = (St, name, cx) => {
+      if (cutAt !== null || name !== "tree" || St.relay || Number(St.pic?.seq) !== 5001) return sr(St, name, cx);
+      cutAt = Date.now();
+      cutIn(() => sr(St, name, cx));
+      throw CUT;
+    };
+    const ps = m.picStaged.bind(m);
+    m.picStaged = (job, cx) => ps(job, cx).catch(e => (e === CUT ? never() : Promise.reject(e)));
+    m.workWas = 1000;
+    w.core.push(P1);
+    for (let i = 0; i < 40 && cutAt === null; i++) { await S.settle(); await S.advance(5); }
+    assert(cutAt !== null && spin.hit === 1, `(P1's tree stage cut off in the index's changes: ${cutAt !== null}, the trap hit ${spin.hit})`);
+    await drawNow(w);
+    const loops = m.stuckLoops ?? 0;
+    const P2 = picN(5002, T + 9500, [...NAMES.slice(0, 100), "src/trap.rs", "src/new.rs"]);
+    let drawn2 = null;
+    for (let t = 0; t <= 14000; t += 100) {
+      if (t === 500) w.core.push(P2);
+      await w.frame(100);
+      holds(m, `${t} ms after the cut`, bad);
+      if (drawn2 === null && Number(m.pic?.seq) === 5002) drawn2 = t;
+    }
+    assert(none(bad), `every frame after the cut holds: ${JSON.stringify(bad)}`);
+    assert(drawn2 !== null && drawn2 <= 3000, `the next picture drawn ${drawn2} ms after the cut (at most 3 s; c385477: ~45 s, the loop waiting on the dead chain)`);
+    assert((m.cuts ?? 0) >= 1 && (m.stuckLoops ?? 0) === loops + 1, `the cut seen (cuts ${m.cuts}) and the loop started again once (${(m.stuckLoops ?? 0) - loops})`);
+    noErrors(w);
+  }
+  if (part("b")) {
+    // (b) The loop's own job cut off in the middle of the Book's apply of a changes answer: within 3 s it asks again, a whole
+    // picture (the Book let go), and draws the newest; every frame holds.
+    const T = C0 + 1000;
+    const w = await world({ pics: [picN(6000, T, NAMES)], history: 0, size: [2400, 1300] });
+    await w.frame(5); await w.frame(60); await w.frame(60);
+    const m = w.monitor(), proto = Object.getPrototypeOf(m), bad = {};
+    watch(m, bad);
+    // (The loop started again under the wrapper below: a loop Herdr cuts off never settles.)
+    m.loop = (cx, g, r) => proto.loop.call(m, cx, g, r).catch(e => (e === CUT ? never() : Promise.reject(e)));
+    await call(w, cx => { m.loopRun++; m.looping = true; m.wake?.(); const gen = m.gen, run = m.loopRun; cx.spawn(async cx => { try { await m.loop(cx, gen, run); } finally { if (m.gen === gen && m.loopRun === run) m.looping = false; } }); });
+    await w.frame(100);
+    const ct = m.changesTake.bind(m);
+    let cutAt = null;
+    m.changesTake = (a, key, way) => {
+      if (cutAt !== null || a?.kind !== "changes" || Number(a.seq) !== 6001) return ct(a, key, way);
+      cutAt = Date.now();
+      const set = a.files?.set;
+      if (Array.isArray(set) && set.length) set[set.length - 1] = trapped(set[set.length - 1]);
+      cutIn(() => ct(a, key, way));
+      throw CUT;
+    };
+    // (Two new files: a changes answer of two entries set, the trap the last.)
+    const old = NAMES.map(n => [n, T]);
+    w.core.push(picN(6001, T + 2000, [...old, "src/b1.rs", "src/b2.rs"]));
+    for (let i = 0; i < 60 && cutAt === null; i++) await w.frame(50);
+    assert(cutAt !== null && spin.hit === (part("a") ? 2 : 1), `(the loop cut off in the Book's apply of 6001: ${cutAt !== null}, the trap hit ${spin.hit})`);
+    await drawNow(w);
+    const asks0 = w.core.calls.filter(c => c[0] === "next").length;
+    w.core.push(picN(6002, T + 2500, [...old, ["src/b1.rs", T + 2000], ["src/b2.rs", T + 2000], "src/b3.rs"]));
+    let drawn = null;
+    for (let t = 0; t <= 6000; t += 100) {
+      await w.frame(100);
+      holds(m, `${t} ms after the cut`, bad);
+      if (drawn === null && Number(m.pic?.seq) === 6002) drawn = t;
+    }
+    const asks = w.core.calls.filter(c => c[0] === "next").slice(asks0);
+    assert(none(bad), `every frame after the loop's cut holds: ${JSON.stringify(bad)}`);
+    assert(drawn !== null && drawn <= 3000 && asks.length >= 1 && !asks[0].includes("--after"), `the loop asked again at once for a whole picture (${JSON.stringify(asks[0])}) and drew the newest ${drawn} ms after the cut (c385477: no ask for ~45 s)`);
+    noErrors(w);
+  }
+  if (part("c")) {
+    // (c) A loop that's only slow is never started again: a quiet space (each ask waits its 20 s), the window hidden a while
+    // (2 s sleeps), a picture whose answer takes 8 s to come: no cut seen, no loop started again, one ask out at a time.
+    const T = C0 + 1000;
+    const w = await world({ pics: [picN(7000, T, NAMES)], history: 0, size: [2400, 1300] });
+    await w.frame(5); await w.frame(60); await w.frame(60);
+    const m = w.monitor(), loops = m.stuckLoops ?? 0;
+    let most = 0;
+    for (let t = 0; t < 70000; t += 250) {
+      // (A wake 5 s into an ask (the folders to unfold changed): the loop asks again; the first exec ends ~15 s on, during
+      // the second's wait, and says nothing of it.)
+      if (t === 5000) await call(w, () => m.wake?.());
+      if (t === 20000) w.h.win = { visible: false };
+      if (t === 30000) w.h.win = undefined;
+      if (t === 40000) { w.core.sleep.next = 8000; w.core.push(picN(7001, T + 40000, NAMES)); }
+      if (t === 52000) w.core.sleep.next = 0;
+      await w.frame(250);
+      most = Math.max(most, m.asks ?? 0);
+    }
+    assert((m.cuts ?? 0) === 0 && (m.stuckLoops ?? 0) === loops, `a slow loop is left alone: cuts ${m.cuts ?? 0}, loops started again ${(m.stuckLoops ?? 0) - loops}`);
+    // (A wake leaves the call it ended running (its answer left aside, as before): two out at most, then.)
+    assert(most <= 2 && Number(m.pic?.seq) === 7001, `at most the woken call and the new one out at once (${most}), the slow answer drawn (${m.pic?.seq})`);
+    noErrors(w);
+  }
+  if (part("d")) {
+    // (d) The commit cut off after its swap (in the flow's take): no stage's swap is left, only the chain's own mark shows
+    // it; the next picture drawn within 3 s all the same.
+    const T = C0 + 1000;
+    const w = await world({ pics: [picN(8000, T, NAMES)], history: 0, size: [2400, 1300] });
+    await w.frame(5); await w.frame(60); await w.frame(60);
+    const m = w.monitor(), bad = {};
+    watch(m, bad);
+    const ft = m.flowTake.bind(m);
+    let cutAt = null;
+    m.flowTake = (now, vis) => {
+      if (cutAt !== null || Number(m.pic?.seq) !== 8001 || !m.staging) return ft(now, vis);
+      cutAt = Date.now();
+      cutIn(() => { for (;;) { /* the commit runs past its budget */ } });
+      throw CUT;
+    };
+    const ps = m.picStaged.bind(m);
+    m.picStaged = (job, cx) => ps(job, cx).catch(e => (e === CUT ? never() : Promise.reject(e)));
+    m.workWas = 1000;
+    w.core.push(picN(8001, T + 1000, [...NAMES.map(n => [n, T]), "src/d1.rs"]));
+    for (let i = 0; i < 60 && cutAt === null; i++) { await S.settle(); await S.advance(5); }
+    assert(cutAt !== null && !m.swap, `(the commit of 8001 cut off in the flow's take, no swap left: ${cutAt !== null})`);
+    await drawNow(w);
+    w.core.push(picN(8002, T + 1500, [...NAMES.map(n => [n, T]), ["src/d1.rs", T + 1000], "src/d2.rs"]));
+    let drawn = null;
+    for (let t = 0; t <= 6000; t += 100) {
+      await w.frame(100);
+      holds(m, `${t} ms after the cut`, bad);
+      if (drawn === null && Number(m.pic?.seq) === 8002) drawn = t;
+    }
+    assert(none(bad) && drawn !== null && drawn <= 3000, `a commit cut off: every frame holds (${JSON.stringify(bad)}) and the next picture drawn ${drawn} ms after (c385477: ~45 s)`);
+    noErrors(w);
+  }
+  if (part("g")) {
+    // (g) A death's relayout cut off in its tree stage while the rows' ends are taken from the index's heap (some rows let
+    // go, rowOf not told), the space quiet (no newer picture): the rows go at their end all the same, and rowOf and the
+    // files Inspector hold no path whose row went.
+    const T = C0 + 1000;
+    const w = await world({ pics: [picN(9700, T, NAMES)], history: 0, size: [2400, 1300] });
+    await w.frame(5); await w.frame(60); await w.frame(60);
+    const m = w.monitor(), bad = {};
+    watch(m, bad);
+    assert(m.L?.ix?.recs?.size === 300, `(P0 laid out from the index: ${m.L?.ix?.recs?.size} records)`);
+    // (Every record's entry: its path, read while the trap is on, spins at the 120th read: past the first rows let go.)
+    let reads = 0;
+    for (const x of m.L.ix.recs.values()) { const e = x.e, v = e.path; Object.defineProperty(e, "path", { enumerable: true, configurable: true, get() { if (spin.on && ++reads === 120) { spin.hit++; for (;;) { /* past its budget */ } } return v; } }); }
+    const sr = m.stageRun.bind(m);
+    let cutAt = null;
+    m.stageRun = (St, name, cx) => {
+      if (cutAt !== null || name !== "tree" || !St.relay || m.now() < T + 10000) return sr(St, name, cx);
+      cutAt = Date.now();
+      cutIn(() => sr(St, name, cx));
+      throw CUT;
+    };
+    const rs = m.relayStaged.bind(m);
+    m.relayStaged = cx => rs(cx).catch(e => (e === CUT ? never() : Promise.reject(e)));
+    m.layWas = 1000;
+    const hit0 = spin.hit;
+    // (The cut of the very relayout that lets the rows go is seen at the next check (LOOP_CHECK_MS): rows go within LATE.)
+    for (let t = 0; t <= 14000; t += 100) {
+      await w.frame(100);
+      m.layWas = 1000;
+      holds(m, `${t} ms on`, bad);
+    }
+    assert(cutAt !== null && spin.hit === hit0 + 1, `(the death's relayout cut off in its tree stage: ${cutAt !== null}, the trap hit ${spin.hit - hit0})`);
+    assert(none(bad) && members(m.L) === 0, `a death's relayout cut off: the rows go at their end and nothing of them stays (${JSON.stringify(bad)}; ${members(m.L)} live at the end)`);
+    noErrors(w);
+  }
+  if (part("f")) {
+    // (f) A staged picture's counts stage cut off in the chips' live counts (tabs.js LiveCounts, kept from picture to
+    // picture, shared with the drawn one): the chips count as the picture says afterwards.
+    const T = C0 + 1000;
+    const w = await world({ pics: [picN(9500, T, NAMES)], history: 0, size: [2400, 1300] });
+    await w.frame(5); await w.frame(60); await w.frame(60);
+    const m = w.monitor(), bad = {};
+    watch(m, bad);
+    m.counts(); await w.frame(60);
+    const P1 = picN(9501, T + 1000, [...NAMES.slice(0, 200).map(n => [n, T]), "src/f1.rs", "src/f2.rs"]);
+    // (A changes answer: the Book keeps its entries, and the chips' counts read them through the picture's change log.)
+    const ct = m.changesTake.bind(m);
+    m.changesTake = (a, key, way) => { const set = a?.files?.set; if (a?.kind === "changes" && Number(a.seq) === 9501 && Array.isArray(set)) a.files.set = set.map(e => (e.path === "src/f2.rs" ? trapped(e, "last") : e)); return ct(a, key, way); };
+    const sr = m.stageRun.bind(m);
+    let cutAt = null;
+    m.stageRun = (St, name, cx) => {
+      if (cutAt !== null || name !== "counts" || St.relay || Number(St.pic?.seq) !== 9501) return sr(St, name, cx);
+      cutAt = Date.now();
+      cutIn(() => sr(St, name, cx));
+      throw CUT;
+    };
+    const ps = m.picStaged.bind(m);
+    m.picStaged = (job, cx) => ps(job, cx).catch(e => (e === CUT ? never() : Promise.reject(e)));
+    const hit0 = spin.hit;
+    m.workWas = 1000;
+    w.core.push(P1);
+    for (let i = 0; i < 60 && cutAt === null; i++) { await S.settle(); await S.advance(5); }
+    assert(cutAt !== null && spin.hit === hit0 + 1, `(9501's counts stage cut off in the live counts: ${cutAt !== null}, the trap hit ${spin.hit - hit0})`);
+    // (The whole picture asked after the cut comes 2.5 s later: the drawn picture's chips are counted meanwhile.)
+    w.core.sleep.next = 2500;
+    await drawNow(w);
+    for (let t = 0; t <= 4000; t += 100) { await w.frame(100); m.counts(); holds(m, `${t} ms after the cut`, bad); if (t === 3000) w.core.sleep.next = 0; }
+    assert(none(bad), `a counts stage cut off: the chips count as the picture says (${JSON.stringify(bad)})`);
+    noErrors(w);
+  }
+  if (part("h")) {
+    // (h) A chain that died with no mark of its own (a cut in a window no mark covers, or a wait lost): the 10 s let-go
+    // (stagingNow) frees the view, and the loop that waited on that chain starts again within a second of it (the CRASH3
+    // review's issue 6), not 45 s after its last beat.
+    const T = C0 + 1000;
+    const w = await world({ pics: [picN(9800, T, NAMES)], history: 0, size: [2400, 1300] });
+    await w.frame(5); await w.frame(60); await w.frame(60);
+    const m = w.monitor();
+    let lost = 0;
+    const ps = m.picStaged.bind(m);
+    m.picStaged = (job, cx) => (lost++ ? ps(job, cx) : (m.chainWork = 0, never()));
+    m.workWas = 1000;
+    w.core.push(picN(9801, T + 1000, [...NAMES.map(n => [n, T]), "src/h1.rs"]));
+    for (let i = 0; i < 40 && !lost; i++) { await S.settle(); await S.advance(5); }
+    assert(lost === 1 && m.staging, `(the chain died with no mark: ${lost}, staging ${m.staging})`);
+    w.core.push(picN(9802, T + 1500, [...NAMES.map(n => [n, T]), ["src/h1.rs", T + 1000], "src/h2.rs"]));
+    let drawn = null;
+    for (let t = 0; t <= 20000 && drawn === null; t += 250) { await w.frame(250); if (Number(m.pic?.seq) === 9802) drawn = t; }
+    const STUCK = mod.main.STAGE_STUCK_MS ?? 10000;
+    assert(drawn !== null && drawn <= STUCK + 2500, `a loop waiting on a chain let go goes on within a second or two of the let-go: drawn ${drawn} ms on (c385477: ~45 s)`);
+    noErrors(w);
+  }
+  if (part("i")) {
+    // (i) The loop's continuation cut off at its very first statement after a wait ended (the budget spent by the jobs
+    // before it in the batch): no mark of its own set, only the wait's end noted (loopBack). Started again within 3 s.
+    const T = C0 + 1000;
+    const w = await world({ pics: [picN(9900, T, NAMES)], history: 0, size: [2400, 1300] });
+    await w.frame(5); await w.frame(60); await w.frame(60);
+    const m = w.monitor(), proto = Object.getPrototypeOf(m), bad = {};
+    watch(m, bad);
+    m.loop = (cx, g, r) => proto.loop.call(m, cx, g, r).catch(e => (e === CUT ? never() : Promise.reject(e)));
+    await call(w, cx => { m.loopRun++; m.looping = true; m.wake?.(); const gen = m.gen, run = m.loopRun; cx.spawn(async cx => { try { await m.loop(cx, gen, run); } finally { if (m.gen === gen && m.loopRun === run) m.looping = false; } }); });
+    await w.frame(100);
+    // (m.closed, read by the loop's first statement (stale), throws once while armed: the job ends there.)
+    let armed = false, closedV = Boolean(m.closed), fired = 0;
+    Object.defineProperty(m, "closed", { configurable: true, get() { if (armed && /stale/.test(new Error().stack ?? "")) { armed = false; fired++; throw CUT; } return closedV; }, set(v) { closedV = v; } });
+    armed = true;
+    w.core.push(picN(9901, T + 1000, [...NAMES.map(n => [n, T]), "src/i1.rs"]));
+    for (let i = 0; i < 40 && !fired; i++) await w.frame(50);
+    assert(fired === 1, `(the loop's continuation cut off at its first statement: ${fired})`);
+    w.core.push(picN(9902, T + 1500, [...NAMES.map(n => [n, T]), ["src/i1.rs", T + 1000], "src/i2.rs"]));
+    let drawn = null;
+    for (let t = 0; t <= 6000 && drawn === null; t += 100) { await w.frame(100); holds(m, `${t} ms after`, bad); if (Number(m.pic?.seq) === 9902) drawn = t; }
+    assert(none(bad) && drawn !== null && drawn <= 3000, `a continuation cut at its first statement: seen from its wait's end (loopBack), the newest drawn ${drawn} ms after (${JSON.stringify(bad)}; c385477: ~45 s)`);
+    noErrors(w);
+  }
+  if (part("e")) {
+    // (e) The marks' rule (cutMark) where no trap can reach in node: a wait of the loop's that ended LOOP_BACK_MS ago with
+    // no going on (its answer's reading cut off: core's hook said the exec settled) is a cut; one that ended a moment ago
+    // isn't yet; an old exec's reaction after a wake ended its race says nothing of the wait the loop is in now.
+    const w = await world({ pics: [picN(9000, C0 + 1000, NAMES)], history: 0 });
+    await w.frame(5); await w.frame(60);
+    const m = w.monitor(), BACK = mod.main.LOOP_BACK_MS ?? 1000;
+    assert(typeof m.cutMark === "function", "(a copy can say whether a job of its was cut off: cutMark; c385477 has none)");
+    const now = Date.now();
+    const at = o => { Object.assign(m, { looping: true, loopWork: 0, loopOn: "ask", loopBack: null, loopTok: 7, staging: false, chainWork: 0, chainBack: null }, o); return m.cutMark().loop; };
+    assert(at({ loopBack: now - BACK - 1 }) === true, "a wait that ended a second ago with no beat since: cut");
+    assert(at({ loopBack: now - 100 }) === false, "one that ended a moment ago: not yet");
+    assert(at({ loopBack: null }) === false && at({ loopOn: null, loopBack: now - 5000 }) === false, "no end noted, or the loop going on (its beat cleared the wait): no cut");
+    assert(at({ loopWork: m.loopRun + 1 }) === true && at({ loopWork: m.loopRun + 2 }) === false && at({ loopWork: 0, loopOn: null }) === false, "a loop at work seen from outside: cut (its own run's mark only, the first run's too)");
+    // (The stale reaction: the loop's real idle and back, through a wake.)
+    Object.assign(m, { loopWork: 0, loopOn: null, loopBack: null });
+    await w.frame(100);
+    assert.equal(m.cutMark().loop, false, "(the live loop: no cut)");
+    noErrors(w);
+  }
+  pass("(CRASH4) a job Herdr cut off mid-way is seen at once and undone: a staged picture's tree stage cut in the index's changes, the loop's own job cut in the Book's apply and a commit cut after its swap each leave no half-applied picture, no path kept in rowOf or the files Inspector after it left, no row live past its end; the newest picture drawn within 3 s; the marks' rule; a slow loop never started again");
+}
+
+// ---- 17. (CRASH4, the CRASH3 review's issues 2-4 and 9) two layouts made from one layout before -----------------------
+// (A staged picture's layout is made from beforeOf(the drawn layout); when it's let go or begun again, the drawn picture
+// is laid out again from the same layout. Two layouts from one layout before: c385477 gave both the same gen, so the
+// second took the first's nodes for done (fresh's cg) and drew its plans, chains and counts; and a held or searched (whole)
+// layout reset and swept the node map the layout before's quick index owns, which a quick layout from it went on from.)
+if (on(17)) {
+  const TM = mod.tree, ST = await import(modFile("stage"));
+  const T = 1_800_000_000_000, SPC = { id: "sp17", name: "w", folder: "/w/sp", home: "/h", tmp: "/t", always: false, open: true };
+  const pic = (seq, at, list) => ({ comet: 1, kind: "picture", seq, at, space: SPC, procs: [{ id: "c@1", name: "cat", running: true, started: T - 100000, ended: null, count: 1, files: [] }], alerts: [], files: list.filter(([p]) => !p.startsWith("/")).map(([path, t]) => ({ path, did: "read", last: t, who: [["c@1", "read", 1, t]] })), outside: list.filter(([p]) => p.startsWith("/")).map(([path, t]) => ({ path, did: "read", last: t, who: [["c@1", "read", 1, t]] })) });
+  const DEAD = "/z/k3/m3/f3";
+  const P1 = pic(1, T, [["src/a.rs", T], ["/v/q/a/y1", T], ["/v/q/b/y3", T], ["/v/r/z1", T], [DEAD, T - 60000]]);
+  const P2 = pic(2, T + 500, [["src/a.rs", T - 60000], ["/v/q/a/y1", T + 500]]);
+  const rows = L => (L?.rows ?? []).map(r => [r.key, r.kind, r.depth, r.members?.length ?? 0, Boolean(r.gray), r.folded ?? null, Boolean(r.busy)].join(":")).join(" | ");
+  const lit = p => ({ lit: new Set([...(p.files ?? []), ...(p.outside ?? [])].map(e => e.path)), held: new Set(), gray: false });
+  // (A drawn quick layout of P1: its space's first layout, then one from it, with the index.)
+  const drawn = (V = null) => { const A = TM.treeLayout(P1, { before: null, now: T, visible: V }); return TM.treeLayout(P1, { before: A, now: T + 100, visible: V }); };
+  const sweeps = TM.SWEEP ? [true, false] : [true];
+  for (const sw of sweeps) {
+    if (TM.SWEEP) TM.SWEEP.on = sw;
+    // (Issue 2, quick: P2's staged layout from beforeOf(L1) let go, then P1 again from L1; against P1 again with nothing between.)
+    const ctl = TM.treeLayout(P1, { before: drawn(), now: T + 200 });
+    const L1 = drawn();
+    TM.treeLayout(P2, { before: ST.beforeOf(L1), now: T + 500 });
+    const got = TM.treeLayout(P1, { before: L1, now: T + 200 });
+    assert.equal(rows(got), rows(ctl), `(sweep ${sw}) P1 laid out again from its layout after P2's staged layout from it was let go draws P1's rows (c385477: the same gen, P2's chain drawn, P1's live rows missing)`);
+    assert(rows(ctl).includes("/v/r/z1") && rows(ctl).includes("/v/q/b/y3"), `(the control draws P1's rows: ${rows(ctl)})`);
+    // (Issue 2 with a search on (the whole path, every path lit).)
+    const ctlS = TM.treeLayout(P1, { before: drawn(lit(P1)), now: T + 200, visible: lit(P1) });
+    const S1 = drawn(lit(P1));
+    TM.treeLayout(P2, { before: ST.beforeOf(S1), now: T + 500, visible: lit(P2) });
+    const gotS = TM.treeLayout(P1, { before: S1, now: T + 200, visible: lit(P1) });
+    assert.equal(rows(gotS), rows(ctlS), `(sweep ${sw}) with a search on too (c385477: "/ | · | /v" and nothing below)`);
+    // (Issues 3-4: a whole layout with a held dead path made from the quick layout (its visible set holds DEAD), then quick
+    // layouts from the quick layout again (the stage begun again): P1's rows, never DEAD's, 15 s on too.)
+    const ctlQ = drawn(), Q0 = drawn();
+    TM.treeLayout(P1, { before: Q0, now: T + 300, visible: { lit: null, held: new Set([DEAD]), gray: false } });
+    for (const dt of [400, 15000]) {
+      const a = TM.treeLayout(P1, { before: Q0, now: T + dt }), b = TM.treeLayout(P1, { before: ctlQ, now: T + dt });
+      assert(!rows(a).includes("/z/k3"), `(sweep ${sw}) a quick layout after a held one from the same layout draws no held dead rows (${dt} ms; c385477: /z/k3/m3 and its file)`);
+      assert.equal(rows(a), rows(b), `(sweep ${sw}) and the rows of a quick layout with no held one between (${dt} ms)`);
+    }
+  }
+  if (TM.SWEEP) TM.SWEEP.on = true;
+  // (Issue 5: a folder whose last live path died lets go of its cached plan, end and chain, which held its old kids.)
+  {
+    const A = TM.treeLayout(P1, { before: null, now: T }), B1 = TM.treeLayout(P1, { before: A, now: T + 100 });
+    assert(B1.nodes.get("/v/r")?.plan, "(the live folder /v/r has a plan)");
+    const P3 = pic(3, T + 12000, [["src/a.rs", T + 12000], ["/v/q/a/y1", T + 12000]]);
+    const B2 = TM.treeLayout(P3, { before: B1, now: T + 12000 });
+    const r = B2.nodes.get("/v/r");
+    assert(!r || (r.plan === undefined && r.chain === undefined && r.end === undefined), `a folder whose live paths all died keeps no cached plan, chain or end (c385477: its last plan, holding its old kids)`);
+  }
+  // (Issue 11: a fresh index's first layout, past NODES_SWEEP places, sweeps nothing (its map holds only what it made).)
+  if (TM.SWEEP) {
+    const many = Array.from({ length: 2600 }, (_, i) => [`/m/d${i % 1300}/s${i}/f${i}`, T]);
+    const PB = pic(4, T, many), n0 = TM.SWEEP.n;
+    const L0 = TM.treeLayout(PB, { before: null, now: T });
+    assert(L0.nodes.size > (TM.NODES_SWEEP ?? 4096) && TM.SWEEP.n === n0, `a fresh index's first layout (${L0.nodes.size} places) sweeps nothing (${TM.SWEEP.n - n0} sweeps; c385477: one pass that let go of nothing)`);
+  }
+  pass(`(CRASH4, the CRASH3 review's issues 2-5, 11) two layouts made from one layout before each draw their own picture's rows: a staged picture's layout let go between (quick, and with a search on), a held layout between (sweep on and off); a dead folder keeps no cached plan; a fresh index's first layout sweeps nothing`);
 }
 
 console.log(`soak: ${passed} PASS`);

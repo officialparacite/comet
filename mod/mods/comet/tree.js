@@ -86,6 +86,10 @@ export function sweepNodes(nodes, top, stays) {
 const staysIx = used => n => used.has(n) || n.num > 0 || n.allN > 0 || n.dirN > 0 || n.items.length > 0 || n.kids.length > 0 || n.space !== null || n.mb !== undefined || n.ki !== -1;
 // ((SPEED-3) The layouts made, numbered: each one's rowOf state, L.lid.)
 let LAYOUT_N = 0;
+// ((CRASH4, the CRASH3 review's issue 2) Each layout's own stamp (gen): two layouts made from one layout before (a staged
+// picture's from beforeOf, let go or begun again, then the drawn one's) took the same gen, so the second took the first's
+// nodes for done (fresh's cg, nodeAt's g): its plans, chains, counts and busy folds, made for the other picture.)
+let GEN_N = 0;
 
 // ---- sizes (world design px)
 export const ROW_H = 30 * U, ROW_GAP = 6 * U, INDENT = 26 * U, ROOT_GAP = 16 * U;
@@ -196,7 +200,12 @@ export function treeLayout(pic, o = {}) {
   const mem = sameSpace && B.kept instanceof Map ? B.kept : new Map();
   const wasBusy = sameSpace && B.busyKeys instanceof Set ? B.busyKeys : new Set();
   // (The same places as the layout before: its node tree and its paths' places kept (L.nodes, L.absOf).)
-  const samePlaces = sameSpace && B.places?.home === PL.home && B.places?.tmp === PL.tmp && B.places?.F === PL.F && B.nodes instanceof Map;
+  // ((CRASH4) Not when a layout before was cut off while changing them (its node tree still marked busy, below): Herdr
+  // cuts off a job that runs past its budget and runs no finally, and a layout cut off between the index's changes and
+  // ix.lay left rowOf patched with only some of the paths that left: the files Inspector listed 1,297 of the owner's
+  // files as live where none was, for as long as the view lived (CRASH3's gate, 10 s after an "interrupted" line).
+  // Everything carried (node tree, index, places, rowOf) is then made afresh; the rows are still kept by key.)
+  const samePlaces = sameSpace && B.places?.home === PL.home && B.places?.tmp === PL.tmp && B.places?.F === PL.F && B.nodes instanceof Map && !B.nodes.busy;
   const ABS = samePlaces && B.absOf instanceof Map && B.absOf.size < NODES_MAX ? B.absOf : new Map();
   const procs = (pic?.procs ?? []).filter(p => p && typeof p.id === "string"), byId = new Map(procs.map(p => [p.id, p]));
   const alerted = new Set((pic?.alerts ?? []).map(a => a?.path).filter(Boolean));
@@ -223,7 +232,12 @@ export function treeLayout(pic, o = {}) {
   // ---- the node tree (absolute places): `/`'s, and each standing space's own (its folder its root). (Its nodes are kept
   // from layout to layout of one space with the same places (L.nodes, by place, each knowing its folder up0): taken
   // whole, each layout stamps the ones it uses (gen), their kids and entries made again; the rest wait, unused.)
-  const nodes = IX ? B.nodes : !quick && samePlaces && B.nodes.size < NODES_MAX ? B.nodes : new Map(), gen = (samePlaces ? B.gen ?? 0 : 0) + 1;
+  // ((CRASH4, the CRASH3 review's issues 3 and 4) The whole path never takes a map a quick index owns (B.ix): it resets
+  // every node it stamps and sweeps the rest, and a quick layout later made from the same layout before went on from it.)
+  const nodes = IX ? B.nodes : !quick && samePlaces && !B.ix && B.nodes.size < NODES_MAX ? B.nodes : new Map(), gen = ++GEN_N;
+  // ((CRASH4) Busy from the first change of what's carried (the node tree, the index, the places, rowOf) until this layout
+  // is whole (its end, below): a layout that finds it still busy was cut off or threw, and takes nothing carried.)
+  nodes.busy = true;
   const mk = (a, up0) => {
     const n = { a, name: a === "/" ? "/" : a.slice(a.lastIndexOf("/") + 1), up0, d: up0 ? up0.d + 1 : 0, g: 0, kids: [], items: [], dir: false, live: false, newest: -Infinity, count: 0, sens: false,
       sensLive: false, best: null, allHeld: false, lit: true, space: null, alone: false, num: 0, sensN: 0, dirN: 0, allN: 0, v: 0, ki: -1 };
@@ -250,6 +264,9 @@ export function treeLayout(pic, o = {}) {
       const k = p.kids, last = k.pop();
       if (last !== c) { k[c.ki] = last; last.ki = c.ki; }
       c.ki = -1;
+      // ((CRASH4, the CRASH3 review's issue 5) Its cached plan, end and chain let go with it (each made again when needed):
+      // a dead folder's kept plan held nodes the sweep let go.)
+      c.end = c.plan = c.chain = c.liveIn = c.busyD = undefined;
       p.dir = p === top || k.length > 0 || p.dirN > 0 || p.space !== null;
     };
     // (Each change waits at its node (queue: its pending counts, newest touch, light and the newest touch that left), and
@@ -435,6 +452,8 @@ export function treeLayout(pic, o = {}) {
     // times the picture's records (each made again, the same, when its path comes back).)
     // ((CRASH3) Past NODES_SLACK times what the last sweep kept too: on his real tree the records' places and their folders
     // are ~2x the records, and a trigger on the records alone swept at every picture for nothing.)
+    // ((CRASH4, the CRASH3 review's issue 11) A fresh index's map holds only what its first pass made: nothing to let go.)
+    if (IX === null && ix.swept === undefined) ix.swept = nodes.size;
     if (SWEEP.on && nodes.size > NODES_SWEEP && nodes.size > NODES_SLACK * Math.max(recs.size, ix.swept ?? 0)) {
       const used = new Set();
       for (const x of recs.values()) if (x.n) used.add(x.n);
@@ -924,6 +943,8 @@ export function treeLayout(pic, o = {}) {
   // ((SPEED-3) The layout the index made last: the next one patches rowOf only from it. The kept lists no row used this
   // time let go (a folder no longer folded: made afresh if it folds again).)
   if (ix) { ix.lay = L.lid; for (const n of ix.kept) if (n.mu !== mw) { n.mb = n.mi = n.mk = n.mf = n.ma = undefined; ix.kept.delete(n); } }
+  // ((CRASH4) Whole: what's carried may be taken by the next layout.)
+  nodes.busy = false;
   return L;
 }
 // ((SPEED-3) A folder shown as one row (busy, or closed by hand): its paths (mb, each one's place in it: mi) and how many of
