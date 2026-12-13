@@ -266,7 +266,7 @@
 [
 "MOD2C4-44 (item 5) a folder's row says its place alone again (c282a6f's words)",
 "main.js",
-"const fw = r.kind === \"dir\" && e && (Number.isFinite(e.last)",
+"const fw = r.kind === \"dir\" && e && e.folder && !e.folded && (Number.isFinite(e.last)",
 "const fw = r.kind === \"dir\" && e && false && (Number.isFinite(e.last)"
 ],
 [
@@ -310,5 +310,11 @@
 "lens.js",
 "function see(e, kinds) {\n",
 "function see(e, kinds) {\n  if (e.folder && !e.folded) return null;\n"
+],
+[
+"MOD2C4-52 (item 5) an engine's fold says its inside's touches as its own (6c5b6b9)",
+"main.js",
+"const fw = r.kind === \"dir\" && e && e.folder && !e.folded && (Number.isFinite(e.last)",
+"const fw = r.kind === \"dir\" && e && (Number.isFinite(e.last)"
 ]
 ]

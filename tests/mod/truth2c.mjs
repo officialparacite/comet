@@ -221,6 +221,10 @@ if (on(3)) {
   for (const d of dirs) assert(row(m, d)?.live && row(m, d).kind === "dir" && row(m, d).by === FD, `${d}/ a live row read by find (05a289c: only .git's fold)`);
   const git = row(m, ".git");
   assert(git && git.engine && !m.L.rows.some(r => r.key.startsWith(".git/")), `.git/ stays the engine's fold, nothing of it opened (${m.L.rows.map(r => r.key)})`);
+  // ((MOD-2C4b, item 5) A folder's words say what find did to it; the engine's fold keeps its place alone (its entry's
+  // touches are those inside it: 6c5b6b9 said ".git/ · listed or its details read … by find", target/ "written").)
+  assert.match(m.rowHint(row(m, "docs")).text, /^~\/w\/sp\/docs\/ \u00b7 listed or its details read .* by find \(pid \d+\), in your terminal$/, `docs/'s words: find's touch (${m.rowHint(row(m, "docs")).text})`);
+  assert.equal(m.rowHint(git).text, "~/w/sp/.git/", `.git/'s words: its place alone (${m.rowHint(git).text})`);
   assert(cables.includes(FD), `find's cable and comet as its touches came (05a289c: none: a process that touched no file gets none; ${cables})`);
   for (const d of dirs) assert(keys.has(d), `${d}/'s ripple or its light with one as the picture came (${[...keys]})`);
   const HV = await import(modFile("halves")), wf = (HV.whoFiles(m.pic, FD) ?? []).map(f => f[0]);

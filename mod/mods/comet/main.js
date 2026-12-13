@@ -2794,9 +2794,10 @@ export class Monitor {
       if (e.library === true) return { text: `${pillName(r)} \u00b7 read${name ? ` by ${name}` : ""}${ago ? ` ${ago}` : ""} \u00b7 a library read (Settings \u203a Show)`, click };
       return { text: `${pillName(r)} \u00b7 ${name ? `${name}'s` : "a"} backup while saving ${shown(baseName(e.backup_of))}${e.gone != null ? `, made and deleted${ago ? ` ${ago}` : ""}` : `, made${ago ? ` ${ago}` : ""}`}`, click };
     }
-    // ((MOD-2C4b, the lead's item 5: round 3's V7) A folder's row with a touch of its own says what was done to it, when and
-    // by whom (words.js folderWords), a sensitive place's ⚠ after; a file's row keeps its name alone (FIXF-2).)
-    const fw = r.kind === "dir" && e && (Number.isFinite(e.last) || typeof e.gone === "number") ? folderWords(e, r.by, this.pic, this.now(), late !== "") : null;
+    // ((MOD-2C4b, the lead's item 5: round 3's V7) A folder's row by its own entry with a touch says what was done to it, when
+    // and by whom (words.js folderWords), a sensitive place's ⚠ after; an engine's fold (.git/, target/: its entry's touches
+    // are those inside it) and a file's row keep their name alone (FIXF-2).)
+    const fw = r.kind === "dir" && e && e.folder && !e.folded && (Number.isFinite(e.last) || typeof e.gone === "number") ? folderWords(e, r.by, this.pic, this.now(), late !== "") : null;
     if (fw) return { text: `${pillName(r)} \u00b7 ${fw}${r.sens ? "  \u26a0 a sensitive place" : ""}${late}`, click };
     return { text: (r.sens ? `${pillName(r)}  \u26a0 ${r.kind === "dir" ? "a sensitive place" : "a sensitive file"}` : pillName(r)) + late, click };
   }
