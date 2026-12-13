@@ -2258,29 +2258,30 @@ fn a_cursor_whose_answer_is_gone_asks_again_from_the_first_page_and_each_page_se
 }
 
 #[test]
-fn parked_answers_are_two_at_most_and_their_bytes_bounded_and_go_60_s_after_their_last_page() {
+fn parked_answers_are_four_a_caller_at_most_their_bytes_bounded_and_go_60_s_after_their_last_page() {
     // The third review's finding 13: nothing tested PARKED, PARKED_BYTES or
-    // PARKED_NS.
+    // PARKED_NS (PARKED 4 a caller since part ENG-HIST7).
+    use crate::history::PARKED;
     let mut s = S::with(engine_with(keeping(600), false));
     cargo_build_until(&mut s, 0..30);
     let id = circle(&s.pic(31_500), "cargo")["id"].as_str().unwrap().to_string();
     let paged = |n: usize, after: Option<&Value>| proc_ask(&id, true).paged(Some(n), after.map(|a| a["next"].as_str().unwrap().to_string())).unwrap();
-    let a = ask(&mut s, 32_000, &paged(10, None));
-    let b = ask(&mut s, 32_000, &paged(11, None));
-    assert_eq!(s.e.asks.parked().0, 2);
-    // A third: the least recently paged (a) goes.
-    let c = ask(&mut s, 32_000, &paged(12, None));
-    assert_eq!(s.e.asks.parked().0, crate::history::PARKED);
-    assert_eq!(ask(&mut s, 32_000, &paged(10, Some(&a)))["code"], "io", "a went");
-    // A page marks its answer used: b paged, then a fourth: c goes.
-    assert!(ask(&mut s, 32_000, &paged(11, Some(&b)))["files"].is_array());
-    let _d = ask(&mut s, 32_000, &paged(13, None));
-    assert!(ask(&mut s, 32_000, &paged(11, Some(&b)))["files"].is_array(), "b stays");
-    assert_eq!(ask(&mut s, 32_000, &paged(12, Some(&c)))["code"], "io", "c went");
+    let first: Vec<Value> = (0..PARKED).map(|n| ask(&mut s, 32_000, &paged(10 + n, None))).collect();
+    assert_eq!(s.e.asks.parked().0, PARKED);
+    // One more: the least recently paged (the first) goes.
+    let _more = ask(&mut s, 32_000, &paged(20, None));
+    assert_eq!(s.e.asks.parked().0, PARKED);
+    assert_eq!(ask(&mut s, 32_000, &paged(10, Some(&first[0])))["code"], "io", "the first went");
+    // A page marks its answer used: the second paged, then one more: the
+    // third goes.
+    assert!(ask(&mut s, 32_000, &paged(11, Some(&first[1])))["files"].is_array());
+    let _d = ask(&mut s, 32_000, &paged(21, None));
+    assert!(ask(&mut s, 32_000, &paged(11, Some(&first[1])))["files"].is_array(), "the second stays");
+    assert_eq!(ask(&mut s, 32_000, &paged(12, Some(&first[2])))["code"], "io", "the third went");
     // 60 s after its last page an answer goes, at the next prune.
     crate::history::SKEW.with(|k| k.set(crate::history::PARKED_NS - NS_PER_S));
     drop(s.e.asks.prune());
-    assert_eq!(s.e.asks.parked().0, 2, "59 s: kept");
+    assert_eq!(s.e.asks.parked().0, PARKED, "59 s: kept");
     crate::history::SKEW.with(|k| k.set(crate::history::PARKED_NS + 2 * NS_PER_S));
     drop(s.e.asks.prune());
     crate::history::SKEW.with(|k| k.set(0));
