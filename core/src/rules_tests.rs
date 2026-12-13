@@ -943,6 +943,34 @@ fn fix_d8_a_file_made_again_after_a_rename_reads_new_and_after_a_delete_written(
 }
 
 #[test]
+fn fix_d8_a_file_renamed_onto_a_name_a_rename_took_reads_new() {
+    // (SHOW-E4, the review of SHOW-E3, its finding 4) A log rotated by
+    // renames, as JetBrains' safe write does before its delete: logd makes
+    // app.log and app.log.tmp, renames app.log to app.log.1 and then
+    // app.log.tmp to app.log. The first rename took app.log's file and
+    // history, so the file renamed there is the new one it was: new, its
+    // history uncapped, in the project as outside it.
+    for (dir, shown) in [("/w/p/logs", "logs/"), ("/Users/o/logs", "~/logs/")] {
+        let mut s = S::new();
+        let logd = family(&mut s, "logd");
+        let (log, tmp, old) = (format!("{dir}/app.log"), format!("{dir}/app.log.tmp"), format!("{dir}/app.log.1"));
+        s.at(100, logd.clone(), What::Create { path: log.clone(), node: Node::File });
+        s.at(200, logd.clone(), What::Create { path: tmp.clone(), node: Node::File });
+        s.at(5_000, logd.clone(), What::Rename { from: log.clone(), to: old.clone(), existed: false, node: Node::File });
+        s.at(5_001, logd.clone(), What::Rename { from: tmp.clone(), to: log.clone(), existed: false, node: Node::File });
+        let p = s.pic(5_300);
+        let get = |name: &str| {
+            let q = format!("{shown}{name}");
+            let e = if q.starts_with('~') { outside_box(&p, &q) } else { file_opt(&p, &q) };
+            e.cloned().unwrap_or_else(|| panic!("{q}"))
+        };
+        let id = circle(&p, "logd")["id"].clone();
+        assert_eq!((&get("app.log")["did"], &get("app.log")["who"]), (&serde_json::json!("new"), &serde_json::json!([[id, "new", 2, 5_001]])), "{shown}app.log");
+        assert_eq!(get("app.log.1")["did"], "new", "{shown}app.log.1");
+    }
+}
+
+#[test]
 fn fix_d7_a_save_through_a_temp_file_is_one_touch() {
     // An editor reads a.rs, writes its new text to a.rs.tmp and moves that
     // onto a.rs, all within a second: when the two histories meet, the

@@ -1687,8 +1687,8 @@ impl Watched {
     fn come_back(&mut self, a: Away, half_life_ns: f64) {
         let spot = a.from;
         // The save made the file again under its name: a write, not a file
-        // made new (a project file's is one already, its node listed; an
-        // outside one's was drawn new: part SHOW-E2), in its record, the
+        // made new (drawn new till now, in the project as outside it: the
+        // rename took the old file's history, `touch`), in its record, the
         // saving process's part and its places since the rename.
         if let Some(st) = state_opt_in(&mut self.listing, &mut self.out, spot) {
             st.did = st.did.min(Did::Write);
@@ -1799,7 +1799,11 @@ impl Watched {
             self.backup_of.remove(&b);
             self.take_state(b);
         }
-        let there = self.find_spot(to).is_some_and(|s| self.state(s).is_some() || matches!(s, Spot::In(_)));
+        // A file was at `to` as `touch` has it: a history, or a project
+        // file listed there now; a box a rename crossed out took nothing
+        // of the file renamed there now: new, in the project as outside it
+        // (SHOW-E4, the review of SHOW-E3, its finding 4).
+        let there = self.find_spot(to).is_some_and(|s| self.state(s).is_some() || matches!(s, Spot::In(n) if self.listing.nodes[n].gone.is_none()));
         let fresh = !existed && !there;
         // No file at `to` now (none, or its box crossed out): its old name
         // may come back, a save through a backup (part SHOW-E2, SHOW-E's
