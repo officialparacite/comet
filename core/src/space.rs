@@ -1913,15 +1913,48 @@ impl Watched {
     }
 
     /// The box for `path`, made if need be (an outside one only for the
-    /// space's families; `made`: a file new on disk).
-    fn spot_for(&mut self, ctx: &Ctx, path: &str, family: bool, made: bool) -> Option<Spot> {
+    /// space's families; `made`: a file new on disk), a file's or, with
+    /// `folder`, a folder's: one of the other kind there goes first, with its
+    /// rows, as `touch_as` takes it (part ENG-2C5, the review of ENG-2C4,
+    /// its issue 2: a file renamed onto a folder just removed revived the
+    /// folder's node and took its rows).
+    fn spot_for(&mut self, ctx: &Ctx, path: &str, family: bool, made: bool, folder: bool, at: i64) -> Option<Spot> {
         match self.inside(path).map(str::to_string) {
-            Some(rel) => Some(Spot::In(self.node(&rel, false, made, ctx.sensitive))),
+            Some(rel) => {
+                let replaced = self.unlink_other_kind(&rel, folder);
+                let n = self.node(&rel, folder, made, ctx.sensitive);
+                self.alerts_moved(replaced.map(Spot::In), Spot::In(n));
+                Some(Spot::In(n))
+            }
             None if family => {
-                let sensitive = ctx.sensitive.has(path);
-                Some(Spot::Out(self.out_file(path, sensitive)))
+                let sensitive = if folder { ctx.sensitive.has_folder(path) } else { ctx.sensitive.has(path) };
+                Some(Spot::Out(self.out_box(path, folder, sensitive, at).0))
             }
             None => None,
+        }
+    }
+
+    /// The crossed-out node at `rel` of the other kind than `folder` says (a
+    /// folder removed, then a file made or moved to its name, or the other
+    /// way), if any: it goes, its rows with it, as the new kind comes;
+    /// unlinked, as `move_to` does with a node it replaces (purge_spots frees
+    /// it after GONE_NS), so `ensure` makes a node of the right kind with
+    /// nothing of its kind there before (part ENG-2C5, the review of
+    /// ENG-2C4, its issue 2: `rm -rf .env && echo X=1 > .env` was a folder
+    /// entry reading written). Returned, unlinked.
+    fn unlink_other_kind(&mut self, rel: &str, folder: bool) -> Option<Nid> {
+        let f = self.listing.find(rel).filter(|&f| self.listing.nodes[f].gone.is_some() && self.listing.nodes[f].folder != folder)?;
+        self.take_state(Spot::In(f));
+        self.listing.unlink(f);
+        Some(f)
+    }
+
+    /// What an alert said at box `old` (one a kind change replaced) stays
+    /// said, at `new`.
+    fn alerts_moved(&mut self, old: Option<Spot>, new: Spot) {
+        let Some(old) = old else { return };
+        for a in self.alerts.iter_mut().filter(|a| a.spot == old) {
+            a.spot = new;
         }
     }
 
@@ -2028,19 +2061,9 @@ impl Watched {
                 if folder && found.is_some_and(|f| !self.listing.nodes[f].folder && self.listing.nodes[f].gone.is_none()) {
                     return; // known as a file there now (`folder_listed`'s rule)
                 }
-                // A crossed-out node of the other kind (a folder removed and
-                // a file made at its name, or the other way): it goes, its
-                // rows with it, as the new kind comes; unlinked, as `move_to`
-                // does with a node it replaces (purge_spots frees it after
-                // GONE_NS), so `ensure` makes a node of the right kind with
-                // nothing of its kind there before (part ENG-2C5, the review
-                // of ENG-2C4, its issue 2: `rm -rf .env && echo X=1 > .env`
-                // was a folder entry reading written).
-                let replaced = found.filter(|&f| self.listing.nodes[f].gone.is_some() && self.listing.nodes[f].folder != folder);
-                if let Some(f) = replaced {
-                    self.take_state(Spot::In(f));
-                    self.listing.unlink(f);
-                }
+                // (A crossed-out node of the other kind goes first:
+                // `unlink_other_kind`.)
+                let replaced = self.unlink_other_kind(&rel, folder);
                 let found = found.filter(|_| replaced.is_none());
                 // (A folder: only a live folder was there; one removed and
                 // made again is made new, empty, nothing of the old one in
@@ -2060,12 +2083,7 @@ impl Watched {
                 if device && self.listing.nodes[n].state.as_ref().is_none_or(|t| t.device) {
                     self.listing.nodes[n].sensitive = false;
                 }
-                if let Some(f) = replaced {
-                    // (What an alert said there stays said, at the new node.)
-                    for a in self.alerts.iter_mut().filter(|a| a.spot == Spot::In(f)) {
-                        a.spot = Spot::In(n);
-                    }
-                }
+                self.alerts_moved(replaced.map(Spot::In), Spot::In(n));
                 if folder && !self.listing.nodes[n].sensitive && sensitive_here(&self.abs(&rel)) {
                     self.listing.nodes[n].sensitive = true;
                 }
@@ -2484,7 +2502,7 @@ impl Watched {
             // (Those over by this rename's time ended as it was taken.)
             self.forget_aways(s);
         }
-        let Some(dst) = self.spot_for(ctx, to, family, fresh) else { return };
+        let Some(dst) = self.spot_for(ctx, to, family, fresh, false, at) else { return };
         // Sensitive where it lands too (`~/.ssh/`, a .env): the move is an
         // alert saying where it was, as a folder move's is (the review of
         // SHOW-E5, its finding 1: the touch after alerted without `from`).
@@ -2574,7 +2592,7 @@ impl Watched {
         }
         let sensitive = ctx.sensitive.has(from) || self.find_spot(from).is_some_and(|s| self.is_sensitive(s)) || self.lands_sensitive(ctx, to);
         if sensitive {
-            if let Some(dst) = self.spot_for(ctx, to, family, true) {
+            if let Some(dst) = self.spot_for(ctx, to, family, true, false, at) {
                 self.make_sensitive(dst);
                 let c = self.circle_of(procs, p, family);
                 self.alert(dst, c, p, at, Some(self.spelled_from(ctx, from)));
@@ -2592,7 +2610,7 @@ impl Watched {
         if ((self.whole || self.inside(to).is_none()) && !family) || !self.lands_sensitive(ctx, to) {
             return;
         }
-        if let Some(dst) = self.spot_for(ctx, to, family, made) {
+        if let Some(dst) = self.spot_for(ctx, to, family, made, false, at) {
             self.make_sensitive(dst);
             let c = self.circle_of(procs, p, family);
             self.alert(dst, c, p, at, Some(self.spelled_from(ctx, from)));
@@ -2693,11 +2711,7 @@ impl Watched {
             before = None;
         }
         let o = self.out_file(path, sensitive);
-        if let Some(b) = replaced {
-            for a in self.alerts.iter_mut().filter(|a| a.spot == Spot::Out(b)) {
-                a.spot = Spot::Out(o);
-            }
-        }
+        self.alerts_moved(replaced.map(Spot::Out), Spot::Out(o));
         self.out[o].sensitive |= sensitive;
         self.out[o].folder = folder;
         (o, before)
@@ -2890,11 +2904,11 @@ impl Watched {
         });
         let mut alerts = Vec::new();
         for (src, old, path) in moved {
-            let Some(dst) = self.spot_for(ctx, &path, family, false).filter(|&d| d != src) else { continue };
             // A folder's own box stays a folder's where it lands outside (in
             // the project the folder's node takes it: `folder_moved_in`),
             // sensitive by the folder rules alone (`Places::has_folder`).
             let was_folder = matches!(src, Spot::Out(o) if self.out[o].folder);
+            let Some(dst) = self.spot_for(ctx, &path, family, false, was_folder, at).filter(|&d| d != src) else { continue };
             if let (Spot::Out(d), true) = (dst, was_folder) {
                 self.out[d].sensitive = (self.out[d].state.is_some() && self.out[d].sensitive) || ctx.sensitive.has_folder(&path);
             }

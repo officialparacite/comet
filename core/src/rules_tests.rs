@@ -5313,3 +5313,36 @@ fn eng2c5_what_a_kind_change_unlinked_takes_no_room_in_the_budget() {
     assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(0), Some(11)), "only rm's deletes past the room are cut: {} sent", p["outside"].as_array().unwrap().len());
     assert_eq!(file(&p, ".env")["did"], "new");
 }
+
+#[test]
+fn eng2c5_a_file_renamed_onto_a_just_removed_folders_name_is_a_file_with_its_history() {
+    // (The review of ENG-2C4, its issue 2: "a file renamed onto that name
+    // goes the same way, through spot_for") `rm -rf out && mv notes.txt out`
+    // in the project: the rename's box was the folder's node, revived, so the
+    // file was a folder entry. Outside, the moved file's history went onto
+    // the folder's box, which the file's touch then replaced: the history was
+    // lost. Now the folder's node or box goes with its rows first, and the
+    // file lands on a file's, its history with it.
+    let mut s = listed(&["notes.txt", "out/x"]);
+    let cat = family(&mut s, "cat");
+    s.open(5, &cat, "/w/p/notes.txt", false);
+    s.open(6, &cat, "/Users/o/b2.txt", false);
+    let zsh = proc(10, 1, "/bin/zsh");
+    let (rm, mv) = (proc(12, 10, "/bin/rm"), proc(13, 10, "/bin/mv"));
+    s.fork(7, &zsh, &rm);
+    s.exec(8, &rm, "/bin/rm", &["rm"]);
+    s.at(10, rm.clone(), What::Unlink { path: "/w/p/out/x".into(), node: Node::File });
+    s.at(11, rm.clone(), What::Unlink { path: "/w/p/out".into(), node: Node::Folder });
+    s.at(12, rm.clone(), What::Create { path: "/Users/o/dir".into(), node: Node::Folder });
+    s.at(13, rm.clone(), What::Unlink { path: "/Users/o/dir".into(), node: Node::Folder });
+    s.fork(14, &zsh, &mv);
+    s.exec(15, &mv, "/bin/mv", &["mv"]);
+    s.at(20, mv.clone(), What::Rename { from: "/w/p/notes.txt".into(), to: "/w/p/out".into(), existed: false, node: Node::File });
+    s.at(21, mv.clone(), What::Rename { from: "/Users/o/b2.txt".into(), to: "/Users/o/dir".into(), existed: false, node: Node::File });
+    let p = s.pic(100);
+    let (cid, mid) = (circle(&p, "cat")["id"].clone(), circle(&p, "mv")["id"].clone());
+    for (e, read) in [(file(&p, "out"), 5), (outside_box(&p, "~/dir").unwrap_or_else(|| panic!("{}", p["outside"])), 6)] {
+        assert_eq!((e.get("folder"), e["did"].as_str(), e.get("gone")), (None, Some("new"), None), "{e}");
+        assert_eq!(e["who"], serde_json::json!([[mid, "new", 1, 20 + (read - 5)], [cid, "read", 1, read]]), "its history came, the folder's rows went: {e}");
+    }
+}
