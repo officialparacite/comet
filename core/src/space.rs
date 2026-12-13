@@ -2704,7 +2704,17 @@ impl Watched {
             sh.files.retain(|s, _| !dead.contains(s));
             sh.open_writes.retain(|s, _| !dead.contains(s));
         }
-        self.away.retain(|a| !dead.contains(&a.from) && !dead.contains(&a.to));
+        // An Away whose old or new name goes ends; what it kept apart goes
+        // back on its box if that stays (the review of SHOW-E3, its finding
+        // 6: OUT_CAP let a rename's stateless old name go, and the rows and
+        // parts kept apart went with its Away).
+        let (ended, kept): (Vec<Away>, Vec<Away>) = std::mem::take(&mut self.away).into_iter().partition(|a| dead.contains(&a.from) || dead.contains(&a.to));
+        self.away = kept;
+        for a in ended {
+            if let (Some(left), false) = (a.left, dead.contains(&a.to)) {
+                self.put_left(a.to, left);
+            }
+        }
         self.backup_of.retain(|b, saved| !dead.contains(b) && !dead.contains(saved));
         for spot in &dead {
             if let Spot::Out(o) = *spot {

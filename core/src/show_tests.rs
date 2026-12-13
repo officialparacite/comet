@@ -1160,6 +1160,38 @@ fn backups_on_ten_saves_count_the_backup_once_in_the_savers_records() {
 }
 
 #[test]
+fn backups_an_upkeep_letting_a_renames_old_name_go_puts_back_what_was_kept_apart() {
+    // (SHOW-E4, the review of SHOW-E3, its finding 6) The rotation outside
+    // with 20,000 other outside files: the upkeep within the rename's second
+    // lets the stateless old name ~/logs/app.log go (past OUT_CAP) and with
+    // it the rename's Away, whose kept-apart rows (cat's read and rm's
+    // delete of app.log.1) go back on their box, not with it.
+    let mut s = S::new();
+    let logd = family(&mut s, "logd");
+    let zsh = proc(20, 1, "/bin/zsh");
+    let (cat, rm) = (proc(23, 20, "/bin/cat"), proc(24, 20, "/bin/rm"));
+    let (log, old) = ("/Users/o/logs/app.log".to_string(), "/Users/o/logs/app.log.1".to_string());
+    s.open(100, &logd, &log, true);
+    s.fork(1_000, &zsh, &cat);
+    s.open(1_010, &cat, &old, false);
+    s.fork(2_990, &zsh, &rm);
+    s.at(3_000, rm.clone(), What::Unlink { path: old.clone(), node: Node::File });
+    for k in 0..20_000 {
+        s.open(3_100 + (k / 20) as i64, &logd, &format!("/Users/o/many/f{k}"), false);
+    }
+    s.at(5_000, logd.clone(), What::Rename { from: log.clone(), to: old.clone(), existed: false, node: Node::File });
+    s.e.maintain(5_500 * NS_PER_MS);
+    let p = s.pic(7_100);
+    assert!(outside_box(&p, "~/logs/app.log").is_none(), "the old name let go");
+    let want = json!([["10@10/logd", "write", 2, 5_000], ["20@20/rm", "write", 1, 3_000], ["20@20/cat", "read", 1, 1_010]]);
+    assert_eq!(who_named(&p, "~/logs/app.log.1"), want);
+    for name in ["cat", "rm"] {
+        let files: Vec<&str> = circle(&p, name)["files"].as_array().unwrap().iter().map(|f| f[0].as_str().unwrap()).collect();
+        assert_eq!(files, ["~/logs/app.log.1"], "{name} names the file it touched");
+    }
+}
+
+#[test]
 fn backups_a_real_file_at_the_backups_path_is_no_backup() {
     // (SHOW-E2, the review of SHOW-E, its finding 6) nvim saves src/a.rs
     // through src/a.rs~ at 5 s; at 8 s cp makes a real src/a.rs~ and writes
