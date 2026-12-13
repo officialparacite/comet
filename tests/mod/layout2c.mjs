@@ -143,6 +143,9 @@ function madeUp() {
     // (incremental/ folded by the engine (its own entry, read at the scene's start) with its touched files below it: its own
     // path dies while the folder lives on.)
     files.push({ path: "target/debug/incremental", folded: true, count: 7, did: "read", last: T0 + 20750, who: [["rustc-4@1", "read", 1, T0 + 20750]] });
+    // (fold2/: the same, with two folders below it: its own path dies and it lives on, no chain.)
+    files.push({ path: "target/debug/fold2", folded: true, count: 5, did: "read", last: T0 + 20900, who: [["rustc-4@1", "read", 1, T0 + 20900]] });
+    for (const q of ["p", "q"]) files.push({ path: `target/debug/fold2/${q}/f`, did: "write", last: at - 50, who: [["rustc-5@1", "write", 1, at - 50]] });
     return { comet: 1, kind: "picture", seq: 100 + k, at, run: 7, space: SP, files, outside, procs: procs(at), alerts: [{ path: SENS, proc: "rustc-1@1", at: ts }], unseen: 1, hidden_reads: 0, missed: 0 };
   };
   const steps = [];
@@ -153,14 +156,14 @@ function madeUp() {
     Object.assign(p2, { seq: base.seq * 10 + how.length, at });
     if (how === "add") p2.files.push({ path: "target/debug/new-one", did: "new", last: at - 10, who: [["rustc-2@1", "new", 1, at - 10]] });
     if (how === "touch") { const e = p2.files.find(x => x.path.startsWith("target/debug/deps/")); e.last = at - 10; e.who = [[e.who[0][0], e.who[0][1], 2, at - 10]]; }
-    if (how === "gone") { const j = p2.files.findIndex(x => x.path.startsWith("src/") && at - x.last > 10000); if (j >= 0) p2.files.splice(j, 1); }
+    if (how === "gone") { const j = p2.files.findIndex(x => x.path === "examples/a.rs" && at - x.last > 10000); assert(j >= 0, "examples/a.rs is dead at picture 25"); p2.files.splice(j, 1); }
     return p2;
   };
   for (let k = 0; k < 60; k++) {
     const pic = picAt(k), at = pic.at;
     steps.push({ pic, now: at, what: `picture ${k}` });
     if (k === 12 || k === 25 || k === 40) {
-      const how = k === 12 ? "add" : k === 25 ? "touch" : "gone", p2 = more(pic, k, how);
+      const how = k === 12 ? "add" : k === 25 ? "gone" : "touch", p2 = more(pic, k, how);
       steps.push({ pic: p2, now: p2.at, what: `picture ${k} and one ${how}` });
       for (let s = 1; s <= 3; s++) steps.push({ pic: p2, now: p2.at + s * 33, death: true, what: `picture ${k} and one ${how} + ${s * 33} ms` });
       steps.push({ pic, now: at + 233, what: `picture ${k} again` });

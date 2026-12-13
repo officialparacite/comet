@@ -60,13 +60,13 @@
   "      for (let j = i + 1; j < n && ds[j].depth > dep; j++) void j;"
  ],
  [
-  "L2C-10 a path come on doesn't count as a change (add)",
+  "L2C-10 a path come on doesn't count as a change (add) (must survive: equivalent: only a picture other than the layout before's brings a path on, and the deaths' layout takes only the same picture's log again)",
   "tree.js",
   "    const add = x => {\n      mark(x);\n      grew = true;",
   "    const add = x => {\n      mark(x);"
  ],
  [
-  "L2C-11 a path touched again doesn't count as a change (touch)",
+  "L2C-11 a path touched again doesn't count as a change (touch) (must survive: equivalent: as L2C-10, a touch comes only with another picture)",
   "tree.js",
   "    const touch = (x, t) => {\n      mark(x);\n      grew = true;",
   "    const touch = (x, t) => {\n      mark(x);"
