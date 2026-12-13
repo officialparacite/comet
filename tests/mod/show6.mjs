@@ -16,6 +16,7 @@
 //       rows per chip state; 7 (finding 7) a late status answer never claims; 8 (finding 9) History's shown spaces; 9
 //       (finding 11) the history half's lens kept across layouts; 10 (finding 2) stillIn by a record's own last, a
 //       background space's through its shared index;
+//    11. job 4: rows' deaths within a frame batched into one layout (no sooner than DEATH_EVERY_MS after the last);
 //   node tests/mod/show6.mjs        (SHOW6_ONLY=n: one section)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -390,6 +391,30 @@ if (on(10)) {
   assert.equal(HI.stillIn({ ix: null }, "files", "src/a.rs", 5000), false, "none: no");
   assert.equal(HI.stillIn({ ends: new Map([["1@1/x", 7000]]) }, "procs", "1@1/x", 7000), true, "a process by its end");
   pass("10: stillIn reads a record's own last (no entry needed), a background space's through its shared index, a process by its end");
+}
+
+// ---- 11. Deaths within a frame batched into one layout (job 4, SHOW-M3's next step 2) -----------------------------------
+if (on(11)) {
+  const { w, m } = await open(), MN = await import(modFile("main"));
+  // (The life timer's plan for a row whose end is 3 ms on, its dying window begun: a death.)
+  const calls = [], lt0 = m.lifeTimer, L0 = m.L;
+  m.lifeTimer = (_cx, ms, death) => calls.push([Math.round(ms), death]);
+  m.L = { mode: "tree", rows: [{ key: "a", ticks: 1 }] };
+  const u = { now: 1000, ends: new Map([["a", 1003]]), flicker: 1500, holds: false, after: -Infinity };
+  m.deathAt = Date.now();
+  call(w, cx => m.lifeNext(cx, u));
+  m.deathAt = Date.now() - 100;
+  call(w, cx => m.lifeNext(cx, u));
+  m.lifeTimer = lt0; m.L = L0;
+  assert(calls.length === 2 && calls[0][1] === true && calls[0][0] >= MN.DEATH_EVERY_MS - 1, `a death a frame after the last death's layout waits for it (${JSON.stringify(calls)}; bfbbc71: 11 ms)`);
+  assert(calls[1][0] === 11 && calls[1][1] === true, `one long after: its own time, 3 ms + 8 (${JSON.stringify(calls[1])})`);
+  // (A death's layout notes when it began.)
+  m.deathAt = undefined;
+  call(w, cx => m.lifeTimer(cx, 16, true));
+  await w.frame(40);
+  assert(Number.isFinite(m.deathAt) && Date.now() - m.deathAt < 40, `a death's layout notes its time (${m.deathAt})`);
+  noErrors(w);
+  pass(`11: deaths within a frame batched: a death's layout no sooner than ${MN.DEATH_EVERY_MS} ms after the last one, else at its own time`);
 }
 
 console.log(`show6: ${passed} passed`);

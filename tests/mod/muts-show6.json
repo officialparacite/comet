@@ -232,5 +232,17 @@
   "main.js",
   "      if (hold.length) vis = { ...vis, held: new Set([...(vis.held instanceof Set ? vis.held : []), ...hold]), ...(vis.boxes instanceof Set ? { boxes: new Set([...vis.boxes, ...hold]) } : {}) };",
   "      if (hold.length) { if (!(vis.held instanceof Set)) vis.held = new Set(); for (const p of hold) vis.held.add(p); }"
+ ],
+ [
+  "SM6-39 a death's layout at its own time whatever the last one (job 4)",
+  "main.js",
+  "Math.max(ev.at - u.now + LIFE_PAST, (this.deathAt ?? -Infinity) + DEATH_EVERY_MS - Date.now())",
+  "ev.at - u.now + LIFE_PAST"
+ ],
+ [
+  "SM6-40 a death's layout never noted (job 4)",
+  "main.js",
+  "      if (death) { this.lifeAfter = this.now(); this.deathAt = Date.now(); this.relaySoon(cx); }",
+  "      if (death) { this.lifeAfter = this.now(); this.relaySoon(cx); }"
  ]
 ]

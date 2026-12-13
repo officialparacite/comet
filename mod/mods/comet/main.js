@@ -192,6 +192,8 @@ export const NO_KEYS = Object.freeze(new Set(["toast", "ram-toast", "frame-whats
 export const OVERLAY_ASK_MS = 400, STATUS_WAIT_MS = 150;
 // ((SHOW-M6) How fresh the pointer's last move over comet must be when a status answer comes, for a claim (claimMoved).)
 export const MOVE_FRESH_MS = 50;
+// ((SHOW-M6) The least time between two layouts for rows' deaths: about a frame (lifeNext).)
+export const DEATH_EVERY_MS = 33;
 /** ((SHOW-M5) The overlays open now that may hold the keyboard (`herdr-app status`'s overlays, by mod name, less NO_KEYS),
  * or null when it can't say (no answer in STATUS_WAIT_MS, not JSON, no list). */
 export async function overlaysOpen() {
@@ -3330,8 +3332,11 @@ export class Monitor {
     // again for nothing); its commit's render looks again, from the new layout.)
     if (this.stagingNow()) return;
     const ev = nextLife(this.L, u);
-    // (A death's layout a little after the end, so the row's last tick has gone by then.)
-    if (ev) this.lifeTimer(cx, ev.at - u.now + (ev.death ? LIFE_PAST : 0), ev.death);
+    // (A death's layout a little after the end, so the row's last tick has gone by then.) ((SHOW-M6, SHOW-M3's next step 2)
+    // Deaths within a frame batched into one layout: a death's layout no sooner than DEATH_EVERY_MS after the last one
+    // began, so with Settings › Show › Busy folders open's ~290 deaths a second each layout takes every row that died
+    // in the frame before (a row goes at most that much later), not one or two of them.)
+    if (ev) this.lifeTimer(cx, ev.death ? Math.max(ev.at - u.now + LIFE_PAST, (this.deathAt ?? -Infinity) + DEATH_EVERY_MS - Date.now()) : ev.at - u.now, ev.death);
   }
   lifeTimer(cx, ms, death) {
     if (!cx?.timer || this.closed) return;
@@ -3346,7 +3351,7 @@ export class Monitor {
       // (LAG: not during a drag, a wheel or a pinch of the map ((S2A) or a scroll of the list): a little later.)
       if (this.gesture() || this.stagingNow()) { this.lifeTimer(cx, 250, death); return; }
       // ((S2C) In stages when heavy: relaySoon.)
-      if (death) { this.lifeAfter = this.now(); this.relaySoon(cx); }
+      if (death) { this.lifeAfter = this.now(); this.deathAt = Date.now(); this.relaySoon(cx); }
       else { this.canvas.redraw({ world: true }, cx); if (this.filesPart) this.filesRedraw(); }
     });
   }
