@@ -503,9 +503,12 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
       let a = has && core.changes !== "whole" ? X.changes(o.after, p.seq, core.changesBad === true || (core.changesBad !== null && Number(core.changesBad) === Number(p.seq))) : null;
       // ((SHOW-M) The three lists together, procs as changes too.)
       if (a && !core.anyChanges && a.files.set.length + a.outside.set.length + a.procs.set.length + a.files.gone.length + a.outside.gone.length + a.procs.gone.length >= a.files_n + a.outside_n + a.procs_n) { core.notSmaller.push(p.seq); a = null; }
-      if (!a) return B;
+      // ((SHOW-M4) behind_ms and backlog are the engine's state as it answers, never the built picture's (changes-protocol.md:
+      // "they count no seq of their own"): a picture of a seq answered again after comet-core caught up says 0.)
+      const lag = x => ({ ...x, behind_ms: Number.isFinite(p.behind_ms) ? p.behind_ms : Number(core.behind) || 0, backlog: Number.isFinite(p.backlog) ? p.backlog : Number(core.backlog) || 0 });
+      if (!a) return lag(B);
       core.changesGiven.push({ seq: p.seq, after: a.after, set: a.files.set.length + a.outside.set.length, gone: a.files.gone.length + a.outside.gone.length, procsSet: a.procs.set.length, procsGone: a.procs.gone.length });
-      return a;
+      return lag(a);
     },
     exec(args, opts, rec) {
       core.calls.push(args);
