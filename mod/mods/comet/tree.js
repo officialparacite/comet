@@ -675,11 +675,39 @@ export function treeLayout(pic, o = {}) {
     for (const g of P.groups) { if (g.ok.some(f => f.live)) n++; if (g.opened) for (const f of g.ok) n += rowsOf(f); if (n >= LIVE_CAP) return (cur.liveIn = LIVE_CAP); }
     return (cur.liveIn = n);
   };
+  // (Whether CUR may fold busy at all.)
+  const foldable = cur => !busyOpen && cur.dir && cur.live && !keepOpen.has(cur.a) && !cur.sens && byHand(cur) === undefined;
   const busyOf = cur => {
     fresh(cur);
     if (cur.busyD !== undefined) return cur.busyD;
-    const k = kOf(cur);
-    return (cur.busyD = !busyOpen && cur.dir && cur.live && !keepOpen.has(cur.a) && !cur.sens && byHand(cur) === undefined && liveIn(cur) > (wasBusy.has(k) ? BUSY_OPEN - 1 : BUSY_AT));
+    const k = kOf(cur), most = wasBusy.has(k) ? BUSY_OPEN - 1 : BUSY_AT;
+    if (!(foldable(cur) && liveIn(cur) > most)) return (cur.busyD = false);
+    // ((SHOW-M4, BASH-T's bug 9) Its biggest open subfolders of BUSY_OPEN live rows or more fold first, when that keeps it to
+    // MOST: a folder of exactly 40 files ("more than 40" isn't) beside a few others folded its parent instead, the others
+    // with it. Deepest first, as the rule says.)
+    const big = bigKids(cur, most);
+    if (big === null) return (cur.busyD = true);
+    for (const b of big) b.busyD = true;
+    cur.liveIn = undefined;
+    return (cur.busyD = false);
+  };
+  // (CUR's open subfolders to fold so its live rows are MOST or fewer: the biggest first, each of BUSY_OPEN live rows or more;
+  // null when they can't (its own rows too many). Looks at no more of its kids than that takes.)
+  const bigKids = (cur, most) => {
+    const P = planOf(cur), big = [];
+    let n = 0;
+    for (const k of P.kids) {
+      const e = endOf(k), r = rowsOf(k);
+      if (e.dir && r - 1 >= BUSY_OPEN && foldable(e) && !busyOf(e)) big.push([r, e]); else n += r;
+      if (n + big.length > most) return null;
+    }
+    for (const g of P.groups) { if (g.ok.some(f => f.live)) n++; if (g.opened) for (const f of g.ok) n += rowsOf(f); if (n + big.length > most) return null; }
+    let total = n;
+    for (const [r] of big) total += r;
+    big.sort((a, b) => b[0] - a[0]);
+    const out = [];
+    for (const [r, e] of big) { if (total <= most) break; total -= r - 1; out.push(e); }
+    return total <= most ? out : null;
   };
   // ((SHOW-M3) A node's own paths (its row's members): with the index, the array of the layout before while the node's
   // version is the same (nothing came on, went off or was touched below it), so the row's rowOf isn't set again
