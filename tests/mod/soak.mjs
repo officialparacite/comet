@@ -205,9 +205,10 @@ if (on(7)) {
   const first = globalThis["comet.build"];
   assert(first?.caches instanceof Set, `the build keeps its caches on globalThis["comet.build"] (f135b06: none)`);
   const maps = [...first.caches], held = maps.reduce((n, m) => n + m.size, 0);
-  // (Every module-scope Map or Set cache is kept: 18 in canvas, draw, flow, flowdraw, look, rx, tree, treedraw and
-  // treevis. A new cache that isn't would stay full in the VM after every deploy: keep() it and count it here.)
-  assert(maps.length === 18 && maps.filter(m => m.size > 0).length >= 3, `the module-scope caches are kept (${maps.length}, ${maps.filter(m => m.size > 0).length} in use after a draw)`);
+  // (Every module-scope Map or Set cache is kept: 19 in canvas, draw, flow, flowdraw, look, rx, tree, treedraw and
+  // treevis ((SHOW-M3) tree.js's shortDigits by name the 19th). A new cache that isn't would stay full in the VM after
+  // every deploy: keep() it and count it here.)
+  assert(maps.length === 19 && maps.filter(m => m.size > 0).length >= 3, `the module-scope caches are kept (${maps.length}, ${maps.filter(m => m.size > 0).length} in use after a draw)`);
   // (A deploy as Herdr does it: the whole build loaded again into the same VM, here from a copy of its files, so every
   // module is a new one; the old ones stay, as QuickJS keeps them.)
   const dir = dirname(fileURLToPath(modFile("main")));
