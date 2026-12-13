@@ -1324,7 +1324,7 @@ function kindMask(e) {
   for (const w of Array.isArray(e.who) ? e.who : []) {
     if (!Array.isArray(w)) continue;
     const o = timesOf(w);
-    if (o !== null) { for (const k in o) m |= KM_BIT[k] ?? 0; } else m |= KM_BIT[w[1]] ?? 0;
+    if (o !== null) { for (const k in o) m |= KM_BIT[k === "details" ? "read" : k] ?? 0; } else m |= KM_BIT[w[1]] ?? 0;
   }
   if (!m && typeof e.did === "string") m |= KM_BIT[e.did] ?? 0;
   if (e.gone) m |= KM_BIT.gone;

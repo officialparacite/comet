@@ -6,7 +6,7 @@
 // take), a clear (the 🧹) forgets what moved before it, and caps keep a long build from filling memory. A history
 // process keeps its files at that moment (those it touched in its last row life before it ended: the moment column
 // and the tree's lights read them); a history file keeps who touched it (hover lights and words). Pure: no Herdr calls.
-import { timesOf, kindsDone, ownCount, alarmOf } from "./lens.js";
+import { timesOf, foldedTimes, kindsDone, ownCount, alarmOf } from "./lens.js";
 import { movedTimes } from "./changes.js";
 import { ago, num, ROWLIFE_MOST } from "./look.js";
 
@@ -103,7 +103,8 @@ export function filesAt(pr, byPath, when, life) {
       // delete-only row wrote nothing), each other kind it did once, as the files list counts them.)
       const c = ownCount(w), o = timesOf(w);
       if (w[1] === "read") r += c; else if (w[1] === "write") wr += c; else if (w[1] === "new") nw += c;
-      if (o !== null) for (const q in o) if (q !== w[1] && Number.isFinite(Number(o[q]))) { if (q === "read") r += 1; else if (q === "write") wr += 1; else if (q === "new") nw += 1; }
+      // ((MOD-2C4d, issue 6) A details read a read, once, as files.js kindsOf counts it.)
+      if (o !== null) for (const q0 in o) { const q = q0 === "details" ? (o.read === undefined ? "read" : null) : q0; if (q !== null && q !== w[1] && Number.isFinite(Number(o[q0]))) { if (q === "read") r += 1; else if (q === "write") wr += 1; else if (q === "new") nw += 1; } }
       if (Number.isFinite(w[3]) && w[3] > at) at = w[3];
     }
     if (!mine) { const c = Math.max(1, Number(f[1]) || 1); if (e?.did === "write") wr = c; else if (e?.did === "new") nw = c; else r = c; }
@@ -149,7 +150,8 @@ export function fileEntry(e, last, moved, color, names) {
     n[k] += ownCount(w);
     // ((SHOW-M6, changes-protocol.md "Per-kind times in a file's who rows") Each other kind the program did counted once
     // (it did it at least once; its count is the row's), and its kinds' times kept for the history half's lens (t).)
-    const o = timesOf(w);
+    // ((MOD-2C4d, issue 6) Kept with its details read folded into its read (History's lens and words read `t`'s kinds).)
+    const o = foldedTimes(w);
     if (o !== null) for (const x in o) if (x !== k && x !== "gone" && x in n && Number.isFinite(Number(o[x]))) n[x] += 1;
     who.push({ id: w[0], k, n: c, at, name: typeof names === "function" ? names(w[0]) ?? null : null, ...(o !== null ? { t: o } : {}) });
     if ((at ?? -Infinity) >= byAt) { byAt = at ?? -Infinity; by = w[0]; }

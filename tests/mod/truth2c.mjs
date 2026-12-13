@@ -32,6 +32,7 @@
 //      absolute place (closes above the project); a circle's earlier run is no new program; the prompt's own programs never
 //      reopen; a late touch's own time; Row life's floor; a reopened group let go; the space guard; a gone toucher; only what
 //      changed judged.
+//  13. (part MOD-2C4d: its issue 6) a details read folded into its read in place, with no copy, by every reader.
 //   node tests/mod/truth2c.mjs        (T2C_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-mod2c4.json's copy)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -1007,6 +1008,39 @@ if (on(12)) {
     assert(L4.reopened.includes("docs") && !closedIn(L4, "docs"), `its write cut off, the next layout (nothing new) still finds docs/ given way (${JSON.stringify(L4.reopened)})`);
   }
   pass("12 (the close rule, MOD-2C4d): closes above the project (~/w/, ~/, /) hold against the project's programs and give way to another's touch in the project (in the app too, the ripple to the file); a circle's earlier runs are no new program (cargo --version, Kiro's next tool call), the next build reopens; the prompt's own programs (starship and its git, mise hook-env, zoxide add) never reopen, their touches counted inside, a typed mise install, z foo or eza --git does, Settings › Map says the list; a late touch made before the close reopens nothing; Row life's floor; a reopened group let go when its rows die; the space guard; a gone toucher; only what changed judged");
+}
+
+// ---- 13. a details read folded into its read with no copy (part MOD-2C4d: the review's issue 6) ------------------------
+// (timesOf made an object for every who row with a details read, and under his settings nearly every row has one: the
+// chips' counts over 8,000 rows 4.28 -> 5.43 ms, node --jitless. Each reader now takes `details` as a read in place.)
+if (on(13)) {
+  const LN = await import(modFile("lens")), TR = await import(modFile("tree")), HI = await import(modFile("history")), T0 = 1_800_000_000_000;
+  const d = [ "1@1/eza", "read", 1, T0, { details: T0 } ], both = ["1@1/vim", "write", 2, T0 + 9, { write: T0 + 9, read: T0 - 5, details: T0 + 3 }];
+  assert(LN.timesOf(d) === d[4] && LN.timesOf(both) === both[4], "timesOf: the row's own object, no copy (7b60af7: a copy for each details row)");
+  const KT = [0, 0, 0, 0];
+  LN.kindTimesOf({ who: [d] }, KT);
+  assert.deepEqual(KT, [T0, -Infinity, -Infinity, -Infinity], `a details read's time in the read's slot (${KT})`);
+  LN.kindTimesOf({ who: [both] }, KT);
+  assert.deepEqual(KT, [T0 + 3, T0 + 9, -Infinity, -Infinity], `beside a read, the newer of the two (${KT})`);
+  assert.deepEqual(FI.kindsOf({ who: [d] }), [{ k: "read", n: 1 }], "a details read counts as a read (ownCount)");
+  assert.deepEqual(FI.kindsOf({ who: [both] }), [{ k: "read", n: 1 }, { k: "write", n: 2 }], `a read and a details read beside a write: one read, its writes (${JSON.stringify(FI.kindsOf({ who: [both] }))})`);
+  const fa = HI.filesAt({ id: "1@1/vim", files: [["a.rs", 2, T0 + 9]] }, new Map([["a.rs", { path: "a.rs", did: "write", last: T0 + 9, who: [both] }]]), T0 + 10, 10_000);
+  assert.deepEqual(fa.files[0]?.kinds.map(x => [x.k, x.n]), [["read", 1], ["write", 2]], `the moment column the same (${JSON.stringify(fa.files[0]?.kinds)})`);
+  const said = []; LN.kindsDone(both, (k, t) => said.push([k, t]));
+  assert(said.some(([k, t]) => k === "read" && t === T0 + 3) && !said.some(([k]) => k === "details"), `kindsDone says the details read as a read (${JSON.stringify(said)})`);
+  assert.deepEqual(LN.foldedTimes(both), { write: T0 + 9, read: T0 + 3 }, "History keeps the row's kinds with its details read folded");
+  const he = HI.fileEntry({ path: "a.rs", did: "write", last: T0 + 9, who: [both] }, T0 + 9, T0 + 10_009, () => null, () => "vim");
+  assert(he.kinds.some(x => x.k === "read" && x.n === 1) && he.who[0]?.t?.read === T0 + 3 && he.who[0].t.details === undefined, `History's row: the details read beside the write a read, kept folded (${JSON.stringify({ kinds: he.kinds, t: he.who[0]?.t })})`);
+  // (The fold-back memory's kinds (tree.js kindMask): a details read's gray row is a read's, kept under 👁 alone, not ✏.)
+  const HOME0 = HOME, pic = at => ({ comet: 1, kind: "picture", seq: 1, at, space: { id: "sp", name: "sp", folder: SPF, home: HOME0, tmp: `${HOME0}/T` }, alerts: [],
+    procs: [{ id: "1@1", pid: 900, name: "bash", parent: null, terminal: "t1", running: true, count: 1 }, { id: "1@1/eza", pid: 901, name: "eza", parent: "1@1", terminal: "t1", running: true, count: 1 }],
+    files: [{ path: "docs/guide.md", did: "read", last: T0, who: [d] }, { path: "src/a.rs", did: "write", last: T0 + 9, who: [["1@1/vim", "write", 1, T0 + 9, { write: T0 + 9, details: T0 + 3 }]] }], outside: [] });
+  const L1 = TR.treeLayout(pic(T0 + 100), { now: T0 + 100, rowlife: 10 });
+  const grayIn = (lens, k) => TR.treeLayout(pic(T0 + 11_000), { now: T0 + 11_000, rowlife: 10, before: L1, visible: { lens } }).rows.some(r => r.key === k && r.gray);
+  const R = LN.lensOf(["read"], []), W = LN.lensOf(["write"], []), N = LN.lensOf(["new"], []);
+  assert(L1.row.get("docs/guide.md")?.live && grayIn(R, "docs") && !grayIn(W, "docs"), "a details read's gray folder kept under 👁 alone, not under ✏ alone");
+  assert(grayIn(R, "src") && grayIn(W, "src") && !grayIn(N, "src"), "a write's with a details read beside it under 👁 alone and ✏ alone, not under + alone");
+  pass("13 (a details read with no copy, MOD-2C4d): timesOf hands the row's own object; the chips' times, the files rows' and the moment column's counts, kindsDone, History's kept kinds and the fold-back memory each take a details read as a read in place");
 }
 
 console.log(`truth2c.mjs: ${passed} sections passed`);

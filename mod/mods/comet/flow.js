@@ -44,7 +44,7 @@ import { KEEP_MS, RED, HUES } from "./look.js";
 import { headR, folded, REST_MS } from "./comets.js";
 import { procColor } from "./hues.js";
 // ((SHOW-M5) The chips as toggles: what the lens leaves out fades as the video's, linear, 0.25 s out and 0.15 s back.)
-import { LENS_OUT_MS, LENS_IN_MS, timesOf, alarmOf } from "./lens.js";
+import { LENS_OUT_MS, LENS_IN_MS, timesOf, kindOfKey, timeOfKind, alarmOf } from "./lens.js";
 
 // The prism's exits top to bottom by hue (look.js HUES names). White is the beams' (no process has it); a hue not in
 // the list (an outsider's gray, a missing hue) goes after them.
@@ -179,7 +179,7 @@ export function folderTouches(pic) {
       let did = typeof w[1] === "string" ? w[1] : null, t = Number(w[3]);
       // ((MOD-2C4c) A details read its read: lens.js timesOf.)
       const o = timesOf(w);
-      if (o) for (const k in o) { const at = Number(o[k]); if (Number.isFinite(at) && KIND_RANK[k] !== undefined && (at > t || !Number.isFinite(t) || (at === t && KIND_RANK[k] > (KIND_RANK[did] ?? 0)))) { t = at; did = k; } }
+      if (o) for (const k0 in o) { const k = kindOfKey(o, k0); if (k === null) continue; const at = timeOfKind(o, k); if (Number.isFinite(at) && KIND_RANK[k] !== undefined && (at > t || !Number.isFinite(t) || (at === t && KIND_RANK[k] > (KIND_RANK[did] ?? 0)))) { t = at; did = k; } }
       if (!Number.isFinite(t)) continue;
       const x = { path: e.path, did, t, id: w[0] };
       (m ??= new Map()).has(w[0]) ? m.get(w[0]).push(x) : m.set(w[0], [x]);

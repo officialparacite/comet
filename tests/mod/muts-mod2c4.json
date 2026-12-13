@@ -700,5 +700,53 @@
 "tree.js",
 "{ gave = before.gave; if (!gave) for (const x of changed)",
 "{ gave = false; if (!gave) for (const x of changed)"
+],
+[
+"MOD2C4-117 (MOD-2C4d, the review's issue 6) timesOf copies each details row again",
+"lens.js",
+"  return o === null || typeof o !== \"object\" || Array.isArray(o) ? null : o;\n};",
+"  if (o === null || typeof o !== \"object\" || Array.isArray(o)) return null;\n  if (o.details === undefined) return o;\n  const { details, ...rest } = o, d = Number(details), r = Number(rest.read);\n  if (Number.isFinite(d) && !(Number.isFinite(r) && r >= d)) rest.read = d;\n  return rest;\n};"
+],
+[
+"MOD2C4-118 (MOD-2C4d, issue 6) the chips' times leave a details read out",
+"lens.js",
+"const j = k === \"details\" ? 0 : SLOT[k], at = Number(o[k]);",
+"const j = SLOT[k], at = Number(o[k]);"
+],
+[
+"MOD2C4-119 (MOD-2C4d, issue 6) a details read beside a read counted twice in the files rows",
+"files.js",
+"const q = q0 === \"details\" ? (o.read === undefined ? \"read\" : null) : q0; if (q !== null && q !== k &&",
+"const q = q0 === \"details\" ? \"read\" : q0; if (q !== null && q !== k &&"
+],
+[
+"MOD2C4-120 (MOD-2C4d, issue 6) a details read's own count none (ownCount)",
+"lens.js",
+" || (w[1] === \"read\" && Number.isFinite(Number(o.details)))",
+""
+],
+[
+"MOD2C4-121 (MOD-2C4d, issue 6) a details read beside a read counted twice in the moment column",
+"history.js",
+"const q = q0 === \"details\" ? (o.read === undefined ? \"read\" : null) : q0; if (q !== null && q !== w[1] &&",
+"const q = q0 === \"details\" ? \"read\" : q0; if (q !== null && q !== w[1] &&"
+],
+[
+"MOD2C4-122 (MOD-2C4d, issue 6) kindsDone says a details read as its own kind",
+"lens.js",
+"const k = k0 === \"details\" ? \"read\" : k0; if (k === \"gone\" && !gone) continue;",
+"const k = k0; if (k === \"gone\" && !gone) continue;"
+],
+[
+"MOD2C4-123 (MOD-2C4d, issue 6) History keeps a details read unfolded",
+"history.js",
+"    const o = foldedTimes(w);\n",
+"    const o = timesOf(w);\n"
+],
+[
+"MOD2C4-124 (MOD-2C4d, issue 6) the fold-back memory's kinds leave a details read out",
+"tree.js",
+"m |= KM_BIT[k === \"details\" ? \"read\" : k] ?? 0;",
+"m |= KM_BIT[k] ?? 0;"
 ]
 ]

@@ -77,23 +77,25 @@ function see(e, kinds) {
     const o = timesOf(w);
     if (o !== null) {
       let tOn = -Infinity, dOn = null, out = false;
-      for (const k in o) {
-        const at = Number(o[k]);
+      for (const k0 in o) {
+        const k = kindOfKey(o, k0);
+        if (k === null) continue;
+        const at = timeOfKind(o, k);
         if (!Number.isFinite(at)) continue;
         if (!kinds.has(k)) { out = true; continue; }
         if (at > tOn || (at === tOn && (RANK[k] ?? 0) > (RANK[dOn] ?? 0))) { tOn = at; dOn = k; }
       }
       if (dOn === null) { all = false; continue; }
-      if (!out && o[w[1]] !== undefined) {
+      if (!out && Number.isFinite(timeOfKind(o, w[1]))) {
         (kept ??= []).push(w);
         const at = Number(w[3]);
         if (Number.isFinite(at) && at >= t) t = at;
-        for (const k in o) kindAt(k, Number(o[k]));
+        for (const k0 in o) { const k = kindOfKey(o, k0); if (k !== null) kindAt(k, timeOfKind(o, k)); }
         continue;
       }
       all = false;
       const on = {};
-      for (const k in o) if (kinds.has(k) && Number.isFinite(Number(o[k]))) { on[k] = o[k]; kindAt(k, Number(o[k])); }
+      for (const k0 in o) { const k = kindOfKey(o, k0); if (k !== null && kinds.has(k)) { const at = timeOfKind(o, k); if (Number.isFinite(at)) { on[k] = at; kindAt(k, at); } } }
       (kept ??= []).push([w[0], dOn, dOn === w[1] ? w[2] : 1, tOn, on]);
       if (tOn >= t) t = tOn;
       continue;
@@ -120,13 +122,30 @@ function see(e, kinds) {
 // ((MOD-2C4c, changes-protocol.md "The truth check's engine findings" 1) A details read (stat: `{details: T}`, did "read")
 // is a read for every count, chip and lens: its time is the read's (the newer of the two when a row has both), so each
 // reader of a row's kinds takes it as a read; only a folder's words tell them apart (words.js folderWords reads w[4]).)
+// ((MOD-2C4d, the review of mod-2c-truth's issue 6) The object as sent, no copy (a copy for every details row cost the chips'
+// counts 4.28 -> 5.43 ms over 8,000 rows): each reader takes its keys through kindOfKey and their times through timeOfKind.)
 export const timesOf = w => {
   const o = Array.isArray(w) ? w[4] : null;
-  if (o === null || typeof o !== "object" || Array.isArray(o)) return null;
-  if (o.details === undefined) return o;
-  const { details, ...rest } = o, d = Number(details), r = Number(rest.read);
-  if (Number.isFinite(d) && !(Number.isFinite(r) && r >= d)) rest.read = d;
-  return rest;
+  return o === null || typeof o !== "object" || Array.isArray(o) ? null : o;
+};
+/** The kind key K of a per-kind object O (timesOf's) stands for: `details` is a read's, none (null) beside a read's own key
+ * (that key says both); any other itself. */
+export const kindOfKey = (o, k) => k === "details" ? (o.read === undefined ? "read" : null) : k;
+/** Kind K's time in per-kind object O: a read's the newer of its read and its details read; NaN when it has none. */
+export const timeOfKind = (o, k) => {
+  const v = Number(o[k]);
+  if (k !== "read" || o.details === undefined) return v;
+  const d = Number(o.details);
+  return Number.isFinite(d) && !(Number.isFinite(v) && v >= d) ? d : v;
+};
+/** Who row W's per-kind object with its details read folded into its read (a copy only when it has one): for what keeps it
+ * (History's rows, `t`). */
+export const foldedTimes = w => {
+  const o = timesOf(w);
+  if (o === null || o.details === undefined) return o;
+  const out = {};
+  for (const k in o) { const q = kindOfKey(o, k); if (q !== null) out[q] = timeOfKind(o, q); }
+  return out;
 };
 // ((MOD-2C4d, the review of mod-2c-truth's issue 1; the lead's ruling, truth2c-fix-plan #9: a details read of a sensitive
 // file "shows as a details read and doesn't raise ⚠; reading its content still does") Whether entry E is drawn as an alert
@@ -159,12 +178,13 @@ export const RANK = Object.freeze({ read: 1, write: 2, new: 3, gone: 4 });
 export function kindsDone(w, f, gone = true) {
   if (!Array.isArray(w)) return;
   const o = timesOf(w);
-  if (o !== null) { for (const k in o) { if (k === "gone" && !gone) continue; const at = Number(o[k]); if (Number.isFinite(at) && RANK[k] !== undefined) f(k, at); } return; }
+  // ((MOD-2C4d, issue 6) A details read F's read at its own time: F keeps a kind's newest, so a row with both gives the newer.)
+  if (o !== null) { for (const k0 in o) { const k = k0 === "details" ? "read" : k0; if (k === "gone" && !gone) continue; const at = Number(o[k0]); if (Number.isFinite(at) && RANK[k] !== undefined) f(k, at); } return; }
   if (typeof w[1] === "string" && (w[1] !== "gone" || gone)) f(w[1], Number(w[3]) || 0);
 }
 /** ((SHOW-M7, finding 3) The touches who row W counts under its own kind: its count when its kind is one of its kinds (or
  * it has no times), else none (a delete-only row's "write"); each other kind it did counts once. */
-export const ownCount = w => { const o = timesOf(w); return o === null || Number.isFinite(Number(o[w[1]])) ? Math.max(1, Number(w[2]) || 0) : 0; };
+export const ownCount = w => { const o = timesOf(w); return o === null || Number.isFinite(Number(o[w[1]])) || (w[1] === "read" && Number.isFinite(Number(o.details))) ? Math.max(1, Number(w[2]) || 0) : 0; };
 /** ((SHOW-M6, the lead's call on the review of SHOW-M5, finding 3) Entry E's newest time of each kind (read, write, new,
  * gone: its who rows' own times, its deletion; -Infinity for a kind it has none of), into OUT (a 4-slot array): each kind
  * is counted (the chips) and seen (the lens) while its own time is within Row life. */
@@ -176,7 +196,8 @@ export function kindTimesOf(e, out) {
       const w = who[i];
       if (!Array.isArray(w)) continue;
       const o = timesOf(w);
-      if (o !== null) { for (const k in o) { const j = SLOT[k], at = Number(o[k]); if (j !== undefined && Number.isFinite(at) && at > out[j]) out[j] = at; } continue; }
+      // ((MOD-2C4d, issue 6) A details read in the read's slot: the newer of the two stays.)
+      if (o !== null) { for (const k in o) { const j = k === "details" ? 0 : SLOT[k], at = Number(o[k]); if (j !== undefined && Number.isFinite(at) && at > out[j]) out[j] = at; } continue; }
       const j = SLOT[w[1]], at = Number(w[3]);
       if (j !== undefined && Number.isFinite(at) && at > out[j]) out[j] = at;
     }

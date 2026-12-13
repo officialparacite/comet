@@ -146,7 +146,8 @@ export function kindsOf(e) {
     // The row's own kind only when it's one of its kinds: rm's delete-only row ([rm, "write", 1, T, {gone: T}]) wrote
     // nothing (ownCount).)
     const o = timesOf(x);
-    if (o !== null) for (const q in o) if (q !== k && Number.isFinite(Number(o[q]))) { if (q === "read") r += 1; else if (q === "write") w += 1; else if (q === "new") nw += 1; }
+    // ((MOD-2C4d, issue 6) A details read a read: counted once, as a read beside the row's own key when it has no read key.)
+    if (o !== null) for (const q0 in o) { const q = q0 === "details" ? (o.read === undefined ? "read" : null) : q0; if (q !== null && q !== k && Number.isFinite(Number(o[q0]))) { if (q === "read") r += 1; else if (q === "write") w += 1; else if (q === "new") nw += 1; } }
   }
   if (!who || !who.length) { const d = e?.did; if (d === "read") r = 1; else if (d === "write") w = 1; else if (d === "new") nw = 1; }
   const out = [];
