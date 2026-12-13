@@ -1179,7 +1179,12 @@ impl Reader {
                             Some(_) => Node::File,
                             None => Node::Unknown,
                         };
-                        if dirs.is_none() && self.live {
+                        // (Version 2 says only whether a folder moved: live,
+                        // the lstat also tells a named pipe's or a socket's
+                        // from a file's, as the Mac's events say what moved;
+                        // part ENG-2C6, the review of ENG-2C5, its issue 5: a
+                        // FIFO's `mv` on Linux was a file's touch.)
+                        if node != Node::Folder && self.live {
                             self.look.push(self.next);
                         }
                         give(self, What::Rename { from, to, existed: existed == 1, node });
@@ -1263,10 +1268,12 @@ impl Reader {
 }
 
 impl Reader {
-    /// The version 1 renames `feed` left to look at (`look`), each given what
-    /// an lstat of where it went finds, out of the lock; Unknown on a FUSE or
-    /// network mount, never looked at (an lstat there can wait on a daemon
-    /// or a server: the mounts read once a read that has any).
+    /// The renames `feed` left to look at (`look`), each given what an lstat
+    /// of where it went finds, out of the lock: a version 1 rename's node
+    /// (Unknown on a FUSE or network mount, never looked at: an lstat there
+    /// can wait on a daemon or a server; the mounts read once a read that
+    /// has any), and a version 2 rename that wasn't a folder's a device's
+    /// when a named pipe or a socket is there, else a file's as it said.
     fn look_where_moved(&mut self, out: &mut [Event]) {
         if self.look.is_empty() {
             return;
@@ -1274,10 +1281,16 @@ impl Reader {
         let mounts = remote_mounts(&(self.mountinfo)());
         let look = std::mem::take(&mut self.look);
         for e in out.iter_mut() {
-            if let (true, What::Rename { to, node, .. }) = (look.contains(&e.seq), &mut e.what) {
-                *node = match mounts.iter().any(|m| crate::settings::under(to, m)) {
-                    true => Node::Unknown,
-                    false => (self.lstat)(to),
+            if let (true, What::Rename { to, node, .. }) = (look.binary_search(&e.seq).is_ok(), &mut e.what) {
+                let remote = mounts.iter().any(|m| crate::settings::under(to, m));
+                *node = match (*node, remote) {
+                    (Node::File, true) => Node::File,
+                    (Node::File, false) => match (self.lstat)(to) {
+                        Node::Other => Node::Other,
+                        _ => Node::File,
+                    },
+                    (_, true) => Node::Unknown,
+                    (_, false) => (self.lstat)(to),
                 };
             }
         }
@@ -1929,6 +1942,30 @@ mod tests {
         let nodes: Vec<Node> = out.iter().map(|e| match &e.what { What::Rename { node, .. } => *node, w => panic!("{w:?}") }).collect();
         assert_eq!(nodes, [Node::Folder, Node::Unknown, Node::Unknown, Node::Unknown]);
         assert_eq!(LOOKED.with(Cell::get), 1, "one lstat, off the mounts");
+    }
+
+    #[test]
+    fn a_live_reader_tells_a_device_renamed_from_a_file_by_version_2s_line() {
+        // (Part ENG-2C6, the review of ENG-2C5, its issue 5) Version 2's
+        // rename says only whether a folder moved, so a named pipe's `mv` on
+        // Linux was a file's touch, whatever Show › Devices said (the Mac's
+        // events say what moved: engine.rs `rename` sends a device's to
+        // `device_moved`). Live, an lstat of where it went tells now: a FIFO
+        // is Other; a file, or nothing there, stays a file's as the line
+        // says; a folder's line isn't looked at. A replay keeps the line's.
+        let dir = crate::temp::TempDir::new("bt-moved-dev");
+        let (fifo, f) = (dir.path().join("fifo"), dir.path().join("f"));
+        assert!(std::process::Command::new("/usr/bin/mkfifo").arg(&fifo).status().unwrap().success());
+        std::fs::write(&f, "x").unwrap();
+        let line = |seq: u64, dirs: u32, to: &std::path::Path| format!("{} 0 0 {dirs} {} {}\n", head('r', 0, seq, 6_000_000_000, 7), s(b"/from"), s(to.to_str().unwrap().as_bytes()));
+        let t = format!("{H2}{}{}{}{}", line(1, 0, &fifo), line(2, 0, &f), line(3, 0, &dir.path().join("none")), line(4, 1, &f));
+        let nodes = |out: &[Event]| -> Vec<Node> { out.iter().map(|e| match &e.what { What::Rename { node, .. } => *node, w => panic!("{w:?}") }).collect() };
+        let mut r = Reader::new(Shared::new(), true);
+        let mut out = Vec::new();
+        r.feed(t.as_bytes(), &mut out);
+        assert_eq!(nodes(&out), [Node::Other, Node::File, Node::File, Node::Folder]);
+        let (ev, _) = read(t.as_bytes());
+        assert_eq!(nodes(&ev), [Node::File, Node::File, Node::File, Node::Folder], "a replay: as the line says");
     }
 
     #[test]
