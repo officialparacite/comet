@@ -562,6 +562,31 @@ fn out_shown(f: &crate::space::OutFile, now: i64) -> bool {
     !f.free && showing(f.gone, now) && (f.state.is_some() || f.sensitive)
 }
 
+/// Is node `n` in the listing's tree: its folder's child by its name, and so
+/// on up to the space's folder (each answer kept in `links`)?
+fn linked(l: &crate::listing::Listing, n: Nid, links: &mut HashMap<Nid, bool>) -> bool {
+    let (mut chain, mut at, mut yes) = (Vec::new(), n, true);
+    loop {
+        if let Some(&k) = links.get(&at) {
+            yes = k;
+            break;
+        }
+        chain.push(at);
+        let Some(up) = l.nodes[at].parent else { break };
+        if l.nodes[up].children.get(&l.nodes[at].name) != Some(&at) {
+            yes = false;
+            break;
+        }
+        at = up;
+    }
+    // (Below a node out of the tree, all are; above where it broke, the
+    // chain's first part is in it only if `yes`: each answer as far as known.)
+    for x in chain {
+        links.insert(x, yes);
+    }
+    yes
+}
+
 impl Build<'_> {
     /// The file a save's backup `spot` was saved as (Settings › Show ›
     /// Backup files in saves), as the picture spells paths.
@@ -605,9 +630,15 @@ impl Build<'_> {
         stated.sort_unstable();
         // Each folder's outermost folded folder (itself among them), once.
         let mut tops: HashMap<Nid, Option<Nid>> = HashMap::new();
+        // Whether each node is in the tree still (one a kind change or a
+        // folder moved onto its name unlinked isn't, nor what's under it:
+        // the tree walk sends none of them, so they take no room in the
+        // budget either; part ENG-2C5, the review of ENG-2C4, its issues 2
+        // and 7).
+        let mut links: HashMap<Nid, bool> = HashMap::new();
         for f in stated {
             let node = &l.nodes[f];
-            if node.free || node.state.is_none() {
+            if node.free || node.state.is_none() || !linked(l, f, &mut links) {
                 continue;
             }
             // The box it shows in (Listing::shown_by): a file isn't folded.

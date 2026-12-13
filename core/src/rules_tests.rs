@@ -5032,3 +5032,45 @@ fn eng2c5_an_exec_names_the_script_by_its_path_or_its_last_parts() {
     assert!(names_script("../p/run.sh", "/w/p/run.sh"), "through .., by its name");
     assert!(!names_script("-run.sh", "/w/p/run.sh") && !names_script("un.sh", "/w/p/run.sh") && !names_script("/x/run.sh", "/w/p/run.sh") && !names_script("", "/w/p/run.sh"));
 }
+
+#[test]
+fn eng2c5_a_path_that_changes_kind_is_its_new_kinds_and_its_old_rows_go() {
+    // (The review of ENG-2C4, its issue 2) In the project, `rm -rf .env &&
+    // echo X=1 > .env` within the folder's 10 s: the file's Create revived
+    // the crossed-out folder node, a folder entry reading written with rm's
+    // gone in its rows, for as long as the file was there. The other way,
+    // `rm x && mkdir x`, hung what was made in it under a file node. Now the
+    // old node goes with its rows as the new kind comes: the file is a
+    // file's entry, new, sensitive by the file rules and alerting; the
+    // folder a folder's, new, with what's made in it. Outside, the same: the
+    // file made where a venv folder was listed and removed kept the
+    // folder's rows (under "Only gone" it read as removed by sh).
+    let mut s = listed_with(with_kinds(&["stat"]), &[".env/bin/python", "x"]);
+    let sh = family(&mut s, "sh");
+    s.at(10, sh.clone(), What::Unlink { path: "/w/p/.env/bin/python".into(), node: Node::File });
+    s.at(11, sh.clone(), What::Unlink { path: "/w/p/.env/bin".into(), node: Node::Folder });
+    s.at(12, sh.clone(), What::Unlink { path: "/w/p/.env".into(), node: Node::Folder });
+    s.at(13, sh.clone(), What::Unlink { path: "/w/p/x".into(), node: Node::File });
+    s.at(14, sh.clone(), What::Stat { path: "/Users/o/py/.env".into(), node: Node::Folder });
+    s.at(15, sh.clone(), What::Unlink { path: "/Users/o/py/.env".into(), node: Node::Folder });
+    s.at(1_500, sh.clone(), What::Create { path: "/w/p/.env".into(), node: Node::File });
+    s.at(1_501, sh.clone(), What::Create { path: "/w/p/x".into(), node: Node::Folder });
+    s.at(1_502, sh.clone(), What::Create { path: "/w/p/x/y".into(), node: Node::File });
+    s.at(1_503, sh.clone(), What::Create { path: "/Users/o/py/.env".into(), node: Node::File });
+    let p = s.pic(2_000);
+    let id = circle(&p, "sh")["id"].clone();
+    let env = file(&p, ".env");
+    assert_eq!((env.get("folder"), env["did"].as_str(), env["sensitive"].as_bool(), env.get("gone")), (None, Some("new"), Some(true), None), "{env}");
+    assert_eq!(env["who"], serde_json::json!([[id, "new", 1, 1_500]]), "the folder's rows went with it");
+    let x = file(&p, "x");
+    assert_eq!((x["folder"].as_bool(), x["did"].as_str(), x.get("gone")), (Some(true), Some("new"), None), "{x}");
+    assert_eq!(x["who"], serde_json::json!([[id, "new", 1, 1_501]]));
+    assert_eq!(file(&p, "x/y")["did"], "new");
+    let out = outside_box(&p, "~/py/.env").unwrap_or_else(|| panic!("{}", p["outside"]));
+    assert_eq!((out.get("folder"), out["did"].as_str(), out["sensitive"].as_bool()), (None, Some("new"), Some(true)), "{out}");
+    assert_eq!(out["who"], serde_json::json!([[id, "new", 1, 1_503]]), "{out}");
+    let paths: Vec<&str> = p["outside"].as_array().unwrap().iter().map(|e| e["path"].as_str().unwrap()).collect();
+    assert_eq!(paths.iter().filter(|q| **q == "~/py/.env").count(), 1, "one entry a path: {paths:?}");
+    let alerts = alerts_of(&p);
+    assert!(alerts.contains(&(".env".to_string(), String::new())) && alerts.contains(&("~/py/.env".to_string(), String::new())), "{alerts:?}");
+}

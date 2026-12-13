@@ -2028,8 +2028,28 @@ impl Watched {
                 if folder && found.is_some_and(|f| !self.listing.nodes[f].folder && self.listing.nodes[f].gone.is_none()) {
                     return; // known as a file there now (`folder_listed`'s rule)
                 }
+                // A crossed-out node of the other kind (a folder removed and
+                // a file made at its name, or the other way): it goes, its
+                // rows with it, as the new kind comes; unlinked, as `move_to`
+                // does with a node it replaces (purge_spots frees it after
+                // GONE_NS), so `ensure` makes a node of the right kind with
+                // nothing of its kind there before (part ENG-2C5, the review
+                // of ENG-2C4, its issue 2: `rm -rf .env && echo X=1 > .env`
+                // was a folder entry reading written).
+                let replaced = found.filter(|&f| self.listing.nodes[f].gone.is_some() && self.listing.nodes[f].folder != folder);
+                if let Some(f) = replaced {
+                    self.take_state(Spot::In(f));
+                    self.listing.unlink(f);
+                }
+                let found = found.filter(|_| replaced.is_none());
                 let existed = found.is_some_and(|f| self.listing.nodes[f].gone.is_none() || had(self.listing.nodes[f].state.as_deref()));
                 let n = self.node(&rel, folder, matches!(act, Act::New | Act::NewName), ctx.sensitive);
+                if let Some(f) = replaced {
+                    // (What an alert said there stays said, at the new node.)
+                    for a in self.alerts.iter_mut().filter(|a| a.spot == Spot::In(f)) {
+                        a.spot = Spot::In(n);
+                    }
+                }
                 if folder && !self.listing.nodes[n].sensitive && sensitive_here(&self.abs(&rel)) {
                     self.listing.nodes[n].sensitive = true;
                 }
@@ -2045,21 +2065,8 @@ impl Watched {
                     }
                     lib = true;
                 }
-                let before = self.out_by_path.get(path).copied();
-                let was = before.map(|o| self.out[o].folder);
-                let o = self.out_file(path, sensitive);
-                // A file's touch: a file's box (a folder listed here before
-                // was replaced by this file); a folder's, a folder's. A box
-                // that changes kind is judged by the new kind's rules, and
-                // nothing of its kind was there (the review of ENG-2C3, its
-                // finding 2: a `.env` file made where a venv folder `.env`
-                // was listed raised no ⚠ and read written).
-                match was {
-                    Some(w) if w != folder && self.out[o].state.is_some() => self.out[o].sensitive = sensitive,
-                    _ => self.out[o].sensitive |= sensitive,
-                }
-                self.out[o].folder = folder;
-                (Spot::Out(o), before.is_some_and(|o| had(self.out[o].state.as_ref())) && was == Some(folder))
+                let (o, before) = self.out_box(path, folder, sensitive, at);
+                (Spot::Out(o), before.is_some_and(|o| had(self.out[o].state.as_ref())))
             }
         };
         // A save's backup is one no more once anything touches its path
@@ -2645,6 +2652,38 @@ impl Watched {
         o
     }
 
+    /// The outside box at `path` for a touch of a folder (`folder`) or a
+    /// file, made if need be, and the box of its kind that was there
+    /// before. A box of the other kind there (a folder's listed or removed,
+    /// then a file made at its path, or the other way) goes with its rows,
+    /// as in the project (part ENG-2C5, the review of ENG-2C4, its issue 2:
+    /// the file carried the venv folder's details read and its removal): out
+    /// of the map, with no state, it's sent no more and let go after GONE_NS
+    /// (purge_spots); what an alert said there stays said, at the new box.
+    /// The new box is judged by its kind's rules (the review of ENG-2C3, its
+    /// finding 2).
+    fn out_box(&mut self, path: &str, folder: bool, sensitive: bool, at: i64) -> (usize, Option<usize>) {
+        let mut before = self.out_by_path.get(path).copied();
+        let replaced = before.filter(|&b| self.out[b].folder != folder);
+        if let Some(b) = replaced {
+            self.out_by_path.remove(path);
+            let old = &mut self.out[b];
+            old.state = None;
+            old.sensitive = false;
+            old.gone.get_or_insert(at);
+            before = None;
+        }
+        let o = self.out_file(path, sensitive);
+        if let Some(b) = replaced {
+            for a in self.alerts.iter_mut().filter(|a| a.spot == Spot::Out(b)) {
+                a.spot = Spot::Out(o);
+            }
+        }
+        self.out[o].sensitive |= sensitive;
+        self.out[o].folder = folder;
+        (o, before)
+    }
+
     // ------------------------------------------------------------ folders
 
     /// A folder renamed within the project: it moves with everything in it
@@ -3079,10 +3118,9 @@ impl Watched {
             }
             lib = true;
         }
-        let o = self.out_file(path, sensitive);
+        // (A file's box there goes first: `out_box`, part ENG-2C5.)
+        let (o, _) = self.out_box(path, true, sensitive, at);
         let f = &mut self.out[o];
-        f.folder = true;
-        f.sensitive |= sensitive;
         // Listed: it's there (crossed out before, it was made again).
         f.gone = None;
         let c = self.circle_of(procs, p, true);
