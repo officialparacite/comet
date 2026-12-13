@@ -121,6 +121,12 @@ pub struct Engine {
     pub missed: u64,
     /// The newest time seen.
     pub clock: i64,
+    /// The time of the event taken last: unlike `clock`, it follows the
+    /// wall clock set back. The upkeep trims the files' one-second marks
+    /// by it (the review of SHOW-E4, its finding 5: by the wall clock, an
+    /// engine 2 s or more behind its events lost the marks of touches it
+    /// had just taken, and a save counted twice).
+    pub last_time: i64,
     /// The latest time `tick` was given (live: the wall clock).
     ticked: i64,
     /// Events taken, and dropped as another user's.
@@ -249,6 +255,7 @@ impl Engine {
             watched: Vec::new(),
             missed: 0,
             clock: i64::MIN,
+            last_time: i64::MIN,
             ticked: i64::MIN,
             taken: 0,
             others: 0,
@@ -296,14 +303,16 @@ impl Engine {
     }
 
     /// Keeps memory bounded while serve runs for days: each watched space
-    /// trims its record (space.rs `maintain`), and processes that ended over
+    /// trims its record (space.rs `maintain`; the files' one-second marks
+    /// by the last event's time, `last_time`), and processes that ended over
     /// PROC_KEEP_NS ago, that no space holds and with no child kept, are let
     /// go (their slots reused). Live, a process silent for SILENT_NS whose
     /// pid is gone has ended (its exit line was dropped).
     pub fn maintain(&mut self, now: i64) {
         let mut held: HashSet<Pidx> = HashSet::new();
+        let events_at = self.last_time;
         for w in &mut self.watched {
-            held.extend(w.maintain(&self.procs, now));
+            held.extend(w.maintain(&self.procs, now, events_at));
         }
         if self.live {
             for i in 0..self.procs.list.len() {
@@ -632,6 +641,7 @@ impl Engine {
     /// One event, in time order (see merge.rs).
     pub fn take(&mut self, e: &Event) {
         self.clock = self.clock.max(e.time);
+        self.last_time = e.time;
         self.taken += 1;
         // An Away whose second is over ends at the first event after it, by
         // that event's own time (space.rs `end_aways`: one way, and a rename

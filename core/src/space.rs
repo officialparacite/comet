@@ -2388,11 +2388,12 @@ impl Watched {
     /// are deleted boxes no longer drawn, outside files past OUT_CAP,
     /// alerts past ALERTS_CAP and series no call asks for. Returns the
     /// processes it still holds. (Aways end on the events' clock, never on
-    /// this one: `end_aways`.)
-    pub fn maintain(&mut self, procs: &Procs, now: i64) -> HashSet<Pidx> {
+    /// this one: `end_aways`; and the files' one-second marks go by
+    /// `events_at`, the last event's time, `sweep_circles`.)
+    pub fn maintain(&mut self, procs: &Procs, now: i64, events_at: i64) -> HashSet<Pidx> {
         self.let_go_series(now);
         self.trim_circles(procs, now);
-        self.sweep_circles(procs, now);
+        self.sweep_circles(procs, now, events_at);
         let pcircle = &self.pcircle;
         self.kept.retain(|p, _| pcircle.contains_key(p));
         self.purge_spots(now);
@@ -2762,11 +2763,16 @@ impl Watched {
 
     /// Lets go of the circles nothing points at: no process of theirs ran in
     /// the last PROC_KEEP_NS, no box's `who` names them, no alert, and no
-    /// circle below is kept. Old one-second marks on boxes go meanwhile.
-    fn sweep_circles(&mut self, procs: &Procs, now: i64) {
+    /// circle below is kept. Old one-second marks on boxes go meanwhile, by
+    /// `events_at`, the last event's time: by the wall clock, an engine 2 s
+    /// or more behind its events dropped the marks of the touches it had
+    /// just taken, so a program's next touch of a file within its second
+    /// counted again (a save through a backup counted twice: the review of
+    /// SHOW-E4, its finding 5).
+    fn sweep_circles(&mut self, procs: &Procs, now: i64, events_at: i64) {
         let mut used: HashSet<usize> = HashSet::new();
         let recent = |t: &mut Touched, used: &mut HashSet<usize>| {
-            t.recent.retain(|r| (now - r.at).abs() < 2 * ONE_TOUCH_NS);
+            t.recent.retain(|r| events_at.saturating_sub(r.at).saturating_abs() < 2 * ONE_TOUCH_NS);
             used.extend(t.who.iter().map(|w| w.circle));
         };
         let stated: Vec<Nid> = self.listing.stated.iter().copied().collect();

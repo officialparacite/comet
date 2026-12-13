@@ -1012,13 +1012,15 @@ fn backups_rows_kept_apart_while_runs_join_name_the_circles_they_joined() {
 
 #[test]
 fn backups_an_engine_behind_its_events_ends_no_away_by_the_wall_clock() {
-    // (SHOW-E4, the review of SHOW-E3, its finding 2) Live, the engine 1.9 s
-    // behind its events: serve ticks and runs its upkeep at 6.9 s by the
+    // (SHOW-E4, the review of SHOW-E3, its finding 2) Live, the engine 2.5 s
+    // behind its events: serve ticks and runs its upkeep at 7.5 s by the
     // wall clock after taking nvim's rename of src/a.rs to src/a.rs~ (5 s)
     // and before its delete of the backup: an Away ends by the events'
     // clock, so the delete, read after, still brings a.rs's history home.
-    // (2 s behind or more, the upkeep's trim of the one-second marks by the
-    // wall clock would count the save's touch twice: as before.)
+    // And the upkeep trims the one-second marks by the last event's time
+    // (SHOW-E5, the review of SHOW-E4, its finding 5: by the wall clock, 2 s
+    // behind or more, it dropped the rename's mark, and the save counted
+    // twice: 5 touches, not 4).
     let mut s = S::new();
     s.e.live = true;
     owners(&mut s, "nvim");
@@ -1028,11 +1030,11 @@ fn backups_an_engine_behind_its_events_ends_no_away_by_the_wall_clock() {
     }
     s.at(5_000, nvim.clone(), What::Rename { from: "/w/p/src/a.rs".into(), to: "/w/p/src/a.rs~".into(), existed: false, node: Node::File });
     s.at(5_001, nvim.clone(), What::Create { path: "/w/p/src/a.rs".into(), node: Node::File });
-    s.e.tick(6_900 * NS_PER_MS);
-    s.e.maintain(6_900 * NS_PER_MS);
+    s.e.tick(7_500 * NS_PER_MS);
+    s.e.maintain(7_500 * NS_PER_MS);
     s.at(5_004, nvim.clone(), What::SetMode { path: "/w/p/src/a.rs".into(), node: Node::File });
     s.at(5_004, nvim.clone(), What::Unlink { path: "/w/p/src/a.rs~".into(), node: Node::File });
-    let p = s.pic(7_100);
+    let p = s.pic(7_600);
     assert_eq!(file(&p, "src/a.rs")["who"], json!([[circle(&p, "nvim")["id"], "write", 4, 5_004]]), "a.rs keeps its history");
     assert_eq!(p["held"]["backups"], 1, "a save through a backup");
 }
