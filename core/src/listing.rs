@@ -1694,6 +1694,26 @@ impl Listing {
         self.release(n);
     }
 
+    /// Folder `n`, listed or its details read inside a stub, let go (space.rs:
+    /// past IN_CAP, part ENG-2C3): its touch goes, and its node too when
+    /// nothing is known in it (a node of its own was all it had); one with
+    /// nodes in it keeps its node for them.
+    pub fn let_go_folder(&mut self, n: Nid) {
+        if n == ROOT || !self.nodes[n].folder {
+            return;
+        }
+        self.nodes[n].state = None;
+        self.stated.remove(&n);
+        let Some(p) = self.nodes[n].parent else { return };
+        if self.nodes[p].loaded || !self.nodes[n].kids.is_empty() || self.nodes[p].children.get(&self.nodes[n].name) != Some(&n) {
+            return;
+        }
+        let name = self.nodes[n].name.clone();
+        self.nodes[p].children.remove(&name);
+        self.nodes[p].kids.retain(|&k| k != n);
+        self.release(n);
+    }
+
     /// Node `n`, taken out of its folder already, freed for another.
     fn release(&mut self, n: Nid) {
         self.stated.remove(&n);

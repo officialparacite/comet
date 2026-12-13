@@ -4214,3 +4214,251 @@ fn eng2c2_up_to_eight_openings_wait_for_their_closes_then_one_is_let_go_and_coun
     let row = &file(&p, "out.txt")["who"][0];
     assert_eq!(row[4], serde_json::json!({"read": 50_000, "write": 60_080}), "{row}");
 }
+
+// ---------------------------------------------------------------- ENG-2C3: folders outside the project, and its own
+
+/// Settings with these kinds of events on.
+fn with_kinds(kinds: &[&str]) -> Settings {
+    let mut settings = Settings::defaults(Platform::Mac);
+    settings.kinds.extend(kinds.iter().map(|k| k.to_string()));
+    settings
+}
+
+/// The outside boxes that are folders: (path, did, its rows' circles' names).
+fn outside_folders(p: &Value) -> Vec<(String, String, Vec<String>)> {
+    p["outside"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["folder"] == true)
+        .map(|f| {
+            let who = f["who"].as_array().map_or(Vec::new(), |w| w.iter().map(|r| r[0].as_str().unwrap().rsplit('/').next().unwrap().to_string()).collect());
+            (f["path"].as_str().unwrap().to_string(), f["did"].as_str().unwrap_or("").to_string(), who)
+        })
+        .collect()
+}
+
+#[test]
+fn eng2c3_a_folder_outside_the_project_listed_or_read_is_an_outside_box_of_its_own() {
+    // (ENG-2C3; the owner, Dec 13 2026: "when I do ls in [his projects
+    // folder] it only shows the files in the file tree and
+    // not the folders") His terminal of space p sits in ~/projects, outside
+    // the project /w/p: eza lists it and reads every entry's details. Its
+    // files were outside boxes; its folders were dropped with no count. Now
+    // each folder listed or read is a box of its own at its path, a folder,
+    // read, with eza's row: on the Mac (eslogger's node), on Linux (the S
+    // line's MODE) and by its listing alike.
+    let run = |how: &str| -> Value {
+        let mut s = listed_with(with_kinds(&["stat", "readdir"]), &["src/a.rs"]);
+        let eza = family(&mut s, "eza");
+        let folder = |s: &mut S, t: i64, path: &str| {
+            let what = match how {
+                "listing" => What::Readdir { path: path.into() },
+                "mac" => What::Stat { path: path.into(), node: Node::Folder },
+                _ => bt_stat("40755", path),
+            };
+            s.at(t, eza.clone(), what);
+        };
+        folder(&mut s, 10, "/Users/o/projects");
+        folder(&mut s, 11, "/Users/o/projects/sub");
+        folder(&mut s, 12, "/Users/o/projects/.hidden-dir");
+        folder(&mut s, 13, "/tmp/T/build");
+        s.at(14, eza.clone(), What::Stat { path: "/Users/o/projects/notes.txt".into(), node: Node::File });
+        s.pic(100)
+    };
+    let mac = run("mac");
+    let read = |p: &str| (p.to_string(), "read".to_string(), vec!["eza".to_string()]);
+    assert_eq!(
+        outside_folders(&mac),
+        [read("~/projects"), read("~/projects/sub"), read("~/projects/.hidden-dir"), read("$TMPDIR/build")],
+        "{}",
+        mac["outside"]
+    );
+    let sub = outside_box(&mac, "~/projects/sub").unwrap();
+    let eza = circle(&mac, "eza")["id"].clone();
+    assert_eq!((sub["last"].as_i64(), &sub["who"]), (Some(11), &serde_json::json!([[eza, "read", 1, 11]])), "{sub}");
+    let notes = outside_box(&mac, "~/projects/notes.txt").unwrap();
+    assert_eq!((notes.get("folder"), notes["did"].as_str()), (None, Some("read")), "a file stays a file's box: {notes}");
+    // A listing makes no trail step and no place (as in the project).
+    let c = circle(&mac, "eza");
+    assert!(c["trail"].as_array().unwrap().iter().all(|s| s[0] == "~/projects/notes.txt"), "{c}");
+    assert!(c["places"].as_array().unwrap().iter().all(|s| s[0] == "~/projects/notes.txt"), "{c}");
+    for how in ["linux", "listing"] {
+        let p = run(how);
+        assert_eq!((&p["outside"], &p["procs"]), (&mac["outside"], &mac["procs"]), "{how}: the same picture");
+    }
+    // File details and listings off: nothing, as before.
+    let mut s = listed(&["src/a.rs"]);
+    let eza = family(&mut s, "eza");
+    s.at(10, eza.clone(), What::Stat { path: "/Users/o/projects/sub".into(), node: Node::Folder });
+    s.at(11, eza.clone(), What::Readdir { path: "/Users/o/projects".into() });
+    assert!(s.pic(100)["outside"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn eng2c3_an_outside_folder_follows_an_outside_files_rules() {
+    // Library folders are library reads (counted, or dim with Library reads
+    // on); a sensitive place alerts and is always sent, by the folder rules
+    // only (a venv folder called .env is no secret); an outsider's listing
+    // outside the project is none of the space's; a file made at a folder's
+    // path is a file's box again; Row life's history keeps it 35 minutes.
+    let mut s = listed_with(with_kinds(&["stat"]), &["src/a.rs"]);
+    let eza = family(&mut s, "eza");
+    let stat = |s: &mut S, t: i64, p: &Proc, path: &str| s.at(t, p.clone(), What::Stat { path: path.into(), node: Node::Folder });
+    stat(&mut s, 10, &eza, "/usr/lib");
+    stat(&mut s, 11, &eza, "/System/Library/Frameworks");
+    stat(&mut s, 12, &eza, "/Users/o/.ssh");
+    stat(&mut s, 13, &eza, "/Users/o/py/.env");
+    stat(&mut s, 14, &eza, "/Users/o/.ssh/sockets");
+    // Someone else's process (no family of this space) reading outside: nothing.
+    let md = proc(40, 1, "/usr/libexec/mdworker");
+    stat(&mut s, 15, &md, "/Users/o/projects");
+    let p = s.pic(100);
+    assert_eq!(p["hidden_reads"], 2, "/usr/lib and /System/Library/Frameworks: {}", p["outside"]);
+    let names: Vec<String> = outside_folders(&p).into_iter().map(|f| f.0).collect();
+    assert_eq!(names, ["~/.ssh", "~/.ssh/sockets", "~/py/.env"], "sensitive first, then by first touch");
+    assert_eq!(outside_box(&p, "~/.ssh").unwrap()["sensitive"], true);
+    assert_eq!(outside_box(&p, "~/py/.env").unwrap().get("sensitive"), None, "a folder named .env is no secret");
+    let alerts: Vec<&str> = p["alerts"].as_array().unwrap().iter().map(|a| a["path"].as_str().unwrap()).collect();
+    assert_eq!(alerts, ["~/.ssh", "~/.ssh/sockets"], "{}", p["alerts"]);
+    // With Library reads on: the library folder recorded, dim.
+    let mut settings = s.e.settings.clone();
+    settings.show.library = true;
+    s.e.set_settings(settings);
+    stat(&mut s, 200, &eza, "/usr/lib");
+    let p = s.pic(300);
+    let lib = outside_box(&p, "/usr/lib").expect("the library folder, shown");
+    assert_eq!((lib["folder"].as_bool(), lib["did"].as_str(), lib["library"].as_bool()), (Some(true), Some("read"), Some(true)), "{lib}");
+    assert_eq!(p["hidden_reads"], 2, "nothing more hidden while on");
+    // A file made where a folder was listed: a file's box from then on.
+    s.at(400, eza.clone(), What::Create { path: "/Users/o/py/.env".into(), node: Node::File });
+    let p = s.pic(500);
+    assert_eq!(outside_box(&p, "~/py/.env").unwrap().get("folder"), None, "{}", p["outside"]);
+    // Kept as an outside file is: sent while its touch is in the window, a
+    // sensitive one always.
+    let p = s.pic(400 + crate::picture::ROW_LIFE_AND_HISTORY_NS / NS_PER_MS + 1_000);
+    let names: Vec<String> = outside_folders(&p).into_iter().map(|f| f.0).collect();
+    assert_eq!((names, outside_box(&p, "/usr/lib").is_none()), (vec!["~/.ssh".to_string(), "~/.ssh/sockets".to_string()], true), "{}", p["outside"]);
+}
+
+#[test]
+fn eng2c3_an_outside_folder_renamed_takes_its_box_along() {
+    // eza listed ~/projects/sub; then `mv ~/projects/sub ~/projects/sub2`:
+    // the folder's box goes with it, as its files' do (and in Linux's
+    // version 1 line, which doesn't say what moved, the box says so, with
+    // or without a file's box in it).
+    for how in ["mac", "linux1", "linux1-alone"] {
+        let mut s = listed_with(with_kinds(&["stat"]), &["src/a.rs"]);
+        let eza = family(&mut s, "eza");
+        s.at(10, eza.clone(), What::Stat { path: "/Users/o/projects/sub".into(), node: Node::Folder });
+        if how != "linux1-alone" {
+            s.open(11, &eza, "/Users/o/projects/sub/x.txt", false);
+        }
+        let node = if how == "mac" { Node::Folder } else { Node::Unknown };
+        s.at(20, eza.clone(), What::Rename { from: "/Users/o/projects/sub".into(), to: "/Users/o/projects/sub2".into(), existed: false, node });
+        let p = s.pic(100);
+        let moved = outside_box(&p, "~/projects/sub2").unwrap_or_else(|| panic!("{how}: {}", p["outside"]));
+        assert_eq!((moved["folder"].as_bool(), moved["did"].as_str(), moved["last"].as_i64()), (Some(true), Some("read"), Some(10)), "{how}: {moved}");
+        assert_eq!(outside_box(&p, "~/projects/sub2/x.txt").is_some(), how != "linux1-alone", "{how}: {}", p["outside"]);
+        let old = outside_box(&p, "~/projects/sub");
+        assert!(old.is_none_or(|o| o["gone"].is_i64()), "{how}: the old name crossed out or gone: {old:?}");
+    }
+}
+
+#[test]
+fn eng2c3_the_spaces_own_folder_listed_or_read_is_its_root_entry() {
+    // `ls` in the project's own folder lit nothing on the space's root row:
+    // the space's folder had no entry. Now its listing and its details read
+    // are its entry's, at path "", first of `files`: a folder, read, with
+    // its row. On the Mac, on Linux and by its listing alike; another
+    // account's is held back and counted, as in its folders.
+    let run = |how: &str| -> Value {
+        let mut s = listed_with(with_kinds(&["stat", "readdir"]), &["src/a.rs", "README.md"]);
+        let eza = family(&mut s, "eza");
+        let what = match how {
+            "listing" => What::Readdir { path: "/w/p".into() },
+            "mac" => What::Stat { path: "/w/p".into(), node: Node::Folder },
+            _ => bt_stat("40755", "/w/p"),
+        };
+        s.at(10, eza.clone(), what);
+        s.at(11, eza.clone(), What::Stat { path: "/w/p/src".into(), node: Node::Folder });
+        s.at(12, eza.clone(), What::Stat { path: "/w/p/README.md".into(), node: Node::File });
+        s.pic(100)
+    };
+    let mac = run("mac");
+    let root = &mac["files"][0];
+    let eza = circle(&mac, "eza")["id"].clone();
+    assert_eq!(root, &serde_json::json!({"path": "", "folder": true, "did": "read", "last": 10, "who": [[eza, "read", 1, 10]]}), "{}", mac["files"]);
+    assert_eq!(mac["files"].as_array().unwrap().iter().filter(|f| f["path"] == "").count(), 1);
+    assert_eq!(file(&mac, "src")["did"], "read");
+    for how in ["linux", "listing"] {
+        let p = run(how);
+        assert_eq!((&p["files"], &p["procs"]), (&mac["files"], &mac["procs"]), "{how}: the same picture");
+    }
+    // Nothing read it: no root entry, as before.
+    let mut s = listed_with(with_kinds(&["stat"]), &["src/a.rs"]);
+    let eza = family(&mut s, "eza");
+    s.at(10, eza.clone(), What::Stat { path: "/w/p/src".into(), node: Node::Folder });
+    let p = s.pic(100);
+    assert_ne!(p["files"][0]["path"], "", "{}", p["files"]);
+    // Another account's listing of it: held back and counted.
+    let md = Proc { ruid: 0, euid: 0, auid: 4_294_967_295, ..proc(30, 1, "/usr/libexec/mdworker_shared") };
+    s.at(20, md.clone(), What::Readdir { path: "/w/p".into() });
+    s.at(21, md, What::Stat { path: "/w/p".into(), node: Node::Folder });
+    let p = s.pic(100);
+    assert_eq!((p["held"]["others"].as_u64(), p["files"][0]["path"] != ""), (Some(1), true), "the stat (listings are off): {}", p["held"]);
+}
+
+#[test]
+fn eng2c3_a_find_outside_the_project_is_cut_with_its_count_and_nothing_dropped_without_one() {
+    // `find ~` touches tens of thousands of folders outside the project:
+    // each is a box, as an outside file is; the picture sends TOUCHED at
+    // most and counts the rest (outside_left), and the record keeps OUT_CAP
+    // boxes: those it lets go are counted as cut too, while a picture could
+    // have sent them (they were cut with no count, files and folders).
+    let mut s = listed_with(with_kinds(&["readdir"]), &["src/a.rs"]);
+    let find = family(&mut s, "find");
+    let n = crate::space::OUT_CAP + 2_500;
+    for i in 0..n {
+        s.at(10 + i as i64 / 100, find.clone(), What::Readdir { path: format!("/Users/o/d{}/e{i:05}", i % 40) });
+    }
+    let p = s.pic(1_000);
+    let sent = p["outside"].as_array().unwrap().len();
+    assert_eq!((sent, p["outside_left"].as_u64()), (crate::picture::TOUCHED, Some((n - crate::picture::TOUCHED) as u64)));
+    assert!(p["outside"].as_array().unwrap().iter().all(|f| f["folder"] == true));
+    upkeep(&mut s, 1_000);
+    assert_eq!(s.e.held().spaces.outside, crate::space::OUT_CAP, "the record keeps OUT_CAP");
+    let p = s.pic(1_000);
+    assert_eq!((p["outside"].as_array().unwrap().len(), p["outside_left"].as_u64()), (crate::picture::TOUCHED, Some((n - crate::picture::TOUCHED) as u64)), "the let-go ones still counted");
+    // Once their touches are past the window, nothing would send them.
+    let late = 1_000 + crate::picture::ROW_LIFE_AND_HISTORY_NS / NS_PER_MS;
+    upkeep(&mut s, late);
+    let p = s.pic(late);
+    assert_eq!((p["outside"].as_array().unwrap().len(), p["outside_left"].as_u64()), (0, Some(0)), "{}", p["outside_left"]);
+}
+
+#[test]
+fn eng2c3_a_find_in_a_folded_folder_keeps_the_record_bounded_and_counts_what_it_lets_go() {
+    // (Init lists `/` and the home folder a level at a time.) `find` in a
+    // folded folder made a node and a touch for every folder for good
+    // (ENG-2C2: a folder not met gets its node). Past IN_CAP the least
+    // recently touched lose their touch and their node (counted as cut
+    // while a picture could have sent them); the newest stay.
+    let (_d, mut s) = walked(&[".gitignore", "src/a.rs", "lib/x"], "/lib/\n");
+    s.e.settings.kinds.push("readdir".into());
+    let find = family(&mut s, "find");
+    let n = crate::space::IN_CAP + 600;
+    for i in 0..n {
+        s.at(10 + i as i64 / 100, find.clone(), What::Readdir { path: format!("/w/p/lib/d{}/e{i:05}", i % 30) });
+    }
+    let before = s.e.held().spaces.nodes;
+    upkeep(&mut s, 1_000);
+    let held = s.e.held().spaces.nodes;
+    assert!(held <= before - 600, "{held} nodes, {before} before");
+    let p = s.pic(1_000);
+    let own = p["files"].as_array().unwrap().iter().filter(|f| f["path"].as_str().unwrap().starts_with("lib/d") && f["folder"] == true && f["did"] == "read").count();
+    assert_eq!(own, crate::picture::TOUCHED);
+    assert_eq!(p["files_left"].as_u64(), Some((n - crate::picture::TOUCHED) as u64), "every folder read, sent or counted");
+    assert_eq!(file(&p, &format!("lib/d{}/e{:05}", (n - 1) % 30, n - 1))["did"], "read", "the newest stays");
+    assert!(file_opt(&p, "lib/d0/e00000").is_none(), "one of the oldest: let go, counted");
+}

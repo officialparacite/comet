@@ -601,9 +601,10 @@ impl Build<'_> {
             if b != f && showing(node.gone, self.now) {
                 self.in_box.entry(b).or_default().push(f);
             }
-            // A touched entry of its own (`budget`): not the space's folder
-            // (it has none) nor a folded box's own entry.
-            if f != ROOT && !(b == f && self.folded(f)) && showing(node.gone, self.now) {
+            // A touched entry of its own (`budget`): not a folded box's own
+            // entry; the space's folder too once listed or its details read
+            // (its root entry: part ENG-2C3).
+            if !(b == f && self.folded(f)) && showing(node.gone, self.now) {
                 self.touched.push(Spot::In(f));
             }
         }
@@ -719,8 +720,35 @@ impl Build<'_> {
         }
         self.files_left = cut.iter().filter(|s| matches!(s, Spot::In(_))).count();
         self.outside_left = cut.len() - self.files_left;
+        // And the touched boxes the record let go while a picture could
+        // still send them (OUT_CAP, IN_CAP's folders): cut too (part
+        // ENG-2C3), till `purge_spots` lets their count go.
+        for b in w.let_go.values() {
+            self.files_left += b.inside;
+            self.outside_left += b.outside;
+            self.lib_left += b.lib;
+        }
         left.extend(cut);
         self.left = left;
+    }
+
+    /// The space's own folder, listed or its details read (part ENG-2C3):
+    /// its entry at path "", first of `files` (the folder before what's in
+    /// it), unless `budget` left its touch out. Nothing touched it: none, as
+    /// before.
+    fn root(&mut self, out: &mut Vec<Entry>) {
+        let w = self.w;
+        let Some(t) = w.listing.nodes[ROOT].state.as_deref() else { return };
+        if self.left.contains(&Spot::In(ROOT)) {
+            return;
+        }
+        let mut e = Entry { path: String::new(), folder: true, ..Default::default() };
+        e.did = Some(t.did);
+        e.last = Some(ms(t.last));
+        e.who = self.who(&t.who);
+        e.library = t.lib;
+        self.paths.insert(Spot::In(ROOT), String::new());
+        out.push(e);
     }
 
     /// The project's boxes, each folder before what's in it.
@@ -889,7 +917,7 @@ impl Build<'_> {
                 continue;
             }
             let path = display(&f.path, home, tmp);
-            let mut e = Entry { path: path.clone(), sensitive: f.sensitive, gone: f.gone.map(ms), ..Default::default() };
+            let mut e = Entry { path: path.clone(), folder: f.folder, sensitive: f.sensitive, gone: f.gone.map(ms), ..Default::default() };
             if let Some(t) = &f.state {
                 e.did = Some(t.did);
                 e.last = Some(ms(t.last));
@@ -950,6 +978,7 @@ pub fn build(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> (Picture
     b.group();
     b.budget();
     let mut files = Vec::new();
+    b.root(&mut files);
     b.files(ROOT, &mut files);
     let outside = b.outside();
     let alerts: Vec<AlertEntry> = w

@@ -976,6 +976,25 @@ impl Places {
         hit
     }
 
+    /// Is this absolute path, a folder, one of the places or inside one? By
+    /// the folder rules only (`~/.ssh`, `/etc/x`): a name rule (`.env`) is a
+    /// file's, so a Python venv called `.env` listed is no secret read (part
+    /// ENG-2C3). An exception wins.
+    pub fn has_folder(&self, path: &str) -> bool {
+        let mut hit = false;
+        for (except, rule) in &self.rules {
+            if let Rule::Under(p) = rule {
+                if under(path, p) {
+                    if *except {
+                        return false;
+                    }
+                    hit = true;
+                }
+            }
+        }
+        hit
+    }
+
     /// The places of these folder rules at `folder` or under it, still
     /// places (an exception wins): what a move of `folder` takes along.
     pub fn places_under<'a>(&'a self, folder: &str) -> Vec<&'a str> {

@@ -608,3 +608,33 @@ fn whole_mac_holds_back_no_other_accounts_events() {
     s.open(11, &md, "/Users/o/notes.txt", false);
     assert_eq!((s.pic(0, 100)["held"]["others"].as_u64(), s.pic(1, 100)["held"]["others"].as_u64()), (Some(1), Some(0)));
 }
+
+/// (ENG-2C3) eza in ~/projects of a tracked terminal: in Init every folder it
+/// listed or read is an entry under `/` (ENG-2C2), `/` itself when it read
+/// its details is Init's root entry (path ""), and a sensitive folder listed
+/// alerts, as one outside a Herdr space's project does. The same events in
+/// Herdr's space p (the terminal is one of p's, its project /w/p): the
+/// folders are outside boxes, `/` among them.
+#[test]
+fn eng2c3_init_has_a_root_entry_and_a_sensitive_folder_alerts() {
+    let mut s = S { e: engine(&["t1"]), seq: 0 };
+    s.e.settings.kinds.push("stat".into());
+    s.e.settings.kinds.push("readdir".into());
+    let eza = s.child(1, 10, 11, "eza");
+    s.at(10, &eza, What::Readdir { path: "/Users/o/projects".into() });
+    s.at(11, &eza, What::Stat { path: "/Users/o/projects/sub".into(), node: Node::Folder });
+    s.at(12, &eza, What::Stat { path: "/".into(), node: Node::Folder });
+    s.at(13, &eza, What::Readdir { path: "/Users/o/.ssh".into() });
+    s.open(14, &eza, "/Users/o/projects/notes.txt", false);
+    let mac = s.pic(1, 100);
+    let root = &mac["files"][0];
+    assert_eq!((root["path"].as_str(), root["folder"].as_bool(), root["did"].as_str(), root["last"].as_i64()), (Some(""), Some(true), Some("read"), Some(12)), "{}", mac["files"]);
+    let read: Vec<&str> = mac["files"].as_array().unwrap().iter().filter(|f| f["folder"] == true && f["did"] == "read").map(|f| f["path"].as_str().unwrap()).collect();
+    assert_eq!(read, ["", "Users/o/.ssh", "Users/o/projects", "Users/o/projects/sub"], "{}", mac["files"]);
+    let alerts: Vec<&str> = mac["alerts"].as_array().unwrap().iter().map(|a| a["path"].as_str().unwrap()).collect();
+    assert_eq!(alerts, ["Users/o/.ssh"], "{}", mac["alerts"]);
+    let p = s.pic(0, 100);
+    let out: Vec<&str> = p["outside"].as_array().unwrap().iter().filter(|f| f["folder"] == true).map(|f| f["path"].as_str().unwrap()).collect();
+    assert_eq!(out, ["~/.ssh", "~/projects", "~/projects/sub", "/"], "{}", p["outside"]);
+    assert_eq!(p["alerts"].as_array().unwrap().iter().map(|a| a["path"].as_str().unwrap()).collect::<Vec<_>>(), ["~/.ssh"]);
+}

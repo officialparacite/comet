@@ -905,7 +905,8 @@ impl Engine {
             return;
         }
         for w in self.watched.iter_mut().filter(|w| !w.whole) {
-            if paths.iter().flatten().any(|p| w.inside(p).is_some()) {
+            // (The space's own folder too: its listing is its root entry's.)
+            if paths.iter().flatten().any(|p| w.rel_of(p).is_some()) {
                 w.held_others += 1;
             }
         }
@@ -1134,15 +1135,20 @@ impl Engine {
     }
 
     /// Process `p` listed folder `path` (the readdir watcher) or read its
-    /// details (the stat watcher): the folder's box is read.
+    /// details (the stat watcher): the folder's box is read. In the project
+    /// its node's, the space's own folder its root entry's; outside it, a
+    /// family's listing makes the folder a box of its own, as an outside
+    /// file's (part ENG-2C3: both were dropped with no count).
     fn listed(&mut self, p: Pidx, path: &str, t: i64) {
         let fam = self.family_space(p);
         let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
         let ctx = ctx!(self);
         for w in &mut self.watched {
             let Some(family) = takes(w, fam, tracked) else { continue };
-            if let Some(rel) = w.inside(path).map(str::to_string) {
-                w.folder_listed(&ctx, &self.procs, p, family, &rel, t);
+            match w.rel_of(path).map(str::to_string) {
+                Some(rel) => w.folder_listed(&ctx, &self.procs, p, family, &rel, t),
+                None if family => w.folder_listed_out(&ctx, &self.procs, p, path, t),
+                None => {}
             }
         }
     }
@@ -1236,7 +1242,7 @@ impl Engine {
         if self.watched.iter().any(|w| w.knows_file(from)) {
             return false;
         }
-        self.watched.iter().any(|w| w.holds_boxes(from)) || !self.sensitive.places_under(from).is_empty()
+        self.watched.iter().any(|w| w.holds_boxes(from) || w.knows_folder_out(from)) || !self.sensitive.places_under(from).is_empty()
     }
 
     /// Lets each watched space's `seq` count what changed by `now` (the

@@ -615,6 +615,12 @@ pub struct OutFile {
     pub state: Option<Touched>,
     /// Let go: the slot goes to the next outside file.
     pub free: bool,
+    /// A folder a program of the space listed or read the details of (part
+    /// ENG-2C3: an outside box was a file's only, so `ls` outside the
+    /// project drew its files and none of its folders, with no count). The
+    /// newest kind of touch at its path says which: a file's touch makes it
+    /// a file's box again.
+    pub folder: bool,
 }
 
 #[derive(Debug)]
@@ -1002,6 +1008,27 @@ pub struct Watched {
     /// isn't taken for it): the next save through that backup takes their
     /// rows and parts alone (the review of SHOW-E4, its finding 9).
     backup_by: HashMap<Spot, [(Pidx, i64); 2]>,
+    /// Touched boxes let go to keep the record bounded while a picture
+    /// could still send them (outside files and folders past OUT_CAP,
+    /// folders touched inside folded folders past IN_CAP): by the second
+    /// of their last touch. Every picture counts them as cut (`files_left`,
+    /// `outside_left`, `lib_left`) until that touch is older than
+    /// ROW_LIFE_AND_HISTORY_NS (`purge_spots` lets the bucket go then, a
+    /// new seq). Part ENG-2C3, the owner's "nothing is dropped without a
+    /// count": a `find ~` passes OUT_CAP, and the boxes it let go were cut
+    /// with no count.
+    pub let_go: std::collections::BTreeMap<i64, LetGo>,
+}
+
+/// One second's touched boxes let go (`Watched::let_go`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct LetGo {
+    /// The newest last touch among them.
+    pub last: i64,
+    /// In the project, outside it, and of them library entries.
+    pub inside: usize,
+    pub outside: usize,
+    pub lib: usize,
 }
 
 /// `held` changing on its own counts a seq at most once in this long (it
@@ -1053,6 +1080,7 @@ impl Watched {
             join_at: None,
             backup_of: HashMap::new(),
             backup_by: HashMap::new(),
+            let_go: std::collections::BTreeMap::new(),
         };
         w.mark_under(crate::listing::ROOT, sensitive);
         w
@@ -1067,11 +1095,23 @@ impl Watched {
         path.strip_prefix(self.key.as_str())?.strip_prefix('/').filter(|r| !r.is_empty())
     }
 
-    /// The absolute path of a project-relative one (a folder of `/`: no `//`).
+    /// The project-relative path of `path`: inside the space's folder, as
+    /// `inside` gives it, or "" for the space's own folder (Whole Mac's: `/`),
+    /// whose listing and details read are its root entry's (part ENG-2C3).
+    pub fn rel_of<'p>(&self, path: &'p str) -> Option<&'p str> {
+        match path == self.key {
+            true => Some(""),
+            false => self.inside(path),
+        }
+    }
+
+    /// The absolute path of a project-relative one (a folder of `/`: no `//`;
+    /// "" is the space's own folder).
     fn abs(&self, rel: &str) -> String {
-        match self.key.as_str() {
-            "/" => format!("/{rel}"),
-            key => format!("{key}/{rel}"),
+        match (self.key.as_str(), rel) {
+            (key, "") => key.to_string(),
+            ("/", rel) => format!("/{rel}"),
+            (key, rel) => format!("{key}/{rel}"),
         }
     }
 
@@ -1929,6 +1969,9 @@ impl Watched {
                 }
                 let before = self.out_by_path.get(path).copied();
                 let o = self.out_file(path, sensitive);
+                // A file's touch: a file's box (a folder listed here before
+                // was replaced by this file).
+                self.out[o].folder = false;
                 (Spot::Out(o), before.is_some_and(|o| self.out[o].state.is_some()))
             }
         };
@@ -2333,9 +2376,16 @@ impl Watched {
     /// that doesn't say what moved: Engine::rename.)
     pub fn knows_file(&self, path: &str) -> bool {
         if let Some(&o) = self.out_by_path.get(path) {
-            return self.out[o].state.is_some() && self.out[o].gone.is_none();
+            return self.out[o].state.is_some() && self.out[o].gone.is_none() && !self.out[o].folder;
         }
         self.inside(path).and_then(|rel| self.listing.find(rel)).is_some_and(|n| !self.listing.nodes[n].folder && self.listing.nodes[n].gone.is_none())
+    }
+
+    /// Is `path` (absolute) a folder outside the project whose box this
+    /// space has, there now (listed: part ENG-2C3)? A rename that doesn't
+    /// say what moved is a folder's then (Engine::rename).
+    pub fn knows_folder_out(&self, path: &str) -> bool {
+        self.out_by_path.get(path).is_some_and(|&o| self.out[o].folder && self.out[o].gone.is_none())
     }
 
     /// Does a box of this space outside the project lie in folder `path`
@@ -2454,7 +2504,7 @@ impl Watched {
             return o;
         }
         let o = self.free_out.pop().unwrap_or(self.out.len());
-        let file = OutFile { path: path.to_string(), sensitive, gone: None, state: None, free: false };
+        let file = OutFile { path: path.to_string(), sensitive, gone: None, state: None, free: false, folder: false };
         if o == self.out.len() {
             self.out.push(file);
         } else {
@@ -2541,7 +2591,8 @@ impl Watched {
         let mut moved: Vec<(Spot, String, String)> = self
             .out_by_path
             .iter()
-            .filter(|(path, &o)| under(path) && self.out[o].gone.is_none() && (self.out[o].state.is_some() || self.out[o].sensitive))
+            // (Its own box too, a folder listed there: part ENG-2C3.)
+            .filter(|(path, &o)| (under(path) || (path.as_str() == from && self.out[o].folder)) && self.out[o].gone.is_none() && (self.out[o].state.is_some() || self.out[o].sensitive))
             .map(|(path, &o)| (Spot::Out(o), path.clone(), new_name(path)))
             .collect();
         let folder = self.inside(from).and_then(|rel| self.listing.find(rel)).filter(|&n| self.listing.nodes[n].folder);
@@ -2580,9 +2631,17 @@ impl Watched {
         let mut alerts = Vec::new();
         for (src, old, path) in moved {
             let Some(dst) = self.spot_for(ctx, &path, family, false).filter(|&d| d != src) else { continue };
+            // A folder's own box stays a folder's where it lands outside (in
+            // the project the folder's node takes it: `folder_moved_in`),
+            // sensitive by the folder rules alone (`Places::has_folder`).
+            let was_folder = matches!(src, Spot::Out(o) if self.out[o].folder);
+            if let (Spot::Out(d), true) = (dst, was_folder) {
+                self.out[d].sensitive = (self.out[d].state.is_some() && self.out[d].sensitive) || ctx.sensitive.has_folder(&path);
+            }
             // Sensitive where it was or where it lands: its move is an alert
             // (the same rule as a file renamed alone, `rename_file`).
-            let sensitive = self.is_sensitive(src) || ctx.sensitive.has(&old) || self.is_sensitive(dst);
+            let had = |p: &str| if was_folder { ctx.sensitive.has_folder(p) } else { ctx.sensitive.has(p) };
+            let sensitive = self.is_sensitive(src) || had(&old) || self.is_sensitive(dst);
             match self.take_state(src) {
                 Some(state) => {
                     // A box at the new name from before (its file deleted: the
@@ -2601,6 +2660,7 @@ impl Watched {
             }
             if let Spot::Out(d) = dst {
                 self.out[d].gone = None;
+                self.out[d].folder = was_folder;
             }
             if sensitive {
                 self.make_sensitive(dst);
@@ -2800,12 +2860,17 @@ impl Watched {
     /// folder's own box is read. Nothing else moves: no trail step, no count
     /// of files read. A folder the listing hasn't met (inside a folded
     /// folder: Whole Mac's `/` and a home folder are listed a level at a
-    /// time) gets its node, as a touched file does, so it shows.
+    /// time) gets its node, as a touched file does, so it shows. `rel` ""
+    /// is the space's own folder: its root entry (part ENG-2C3). A folder
+    /// that's a sensitive place (`~/.ssh` in Init or in a home folder's
+    /// space) alerts, as one outside does (`folder_listed_out`).
     #[allow(clippy::too_many_arguments)]
     pub fn folder_listed(&mut self, ctx: &Ctx, procs: &Procs, p: Pidx, family: bool, rel: &str, at: i64) {
         if self.whole && !family {
             return; // Whole Mac: a process no tracked terminal started
         }
+        let abs = self.abs(rel);
+        let sensitive = ctx.sensitive.has_folder(&abs);
         let mut lib = false;
         if self.whole {
             // Whole Mac: a listing in the system's own folders (the library
@@ -2813,8 +2878,7 @@ impl Watched {
             // library read is (§3; the review of E7, its issue 6), as other
             // spaces leave listings outside their folder out; with Library
             // reads on, it's recorded, flagged, as a library read is.
-            let abs = self.abs(rel);
-            if ctx.library.has(&abs) && !ctx.sensitive.has(&abs) {
+            if ctx.library.has(&abs) && !sensitive {
                 if !self.show.library {
                     self.hidden_reads += 1;
                     self.dirty = true;
@@ -2831,11 +2895,56 @@ impl Watched {
             return;
         }
         let c = self.circle_of(procs, p, family);
+        self.folder_read(ctx, p, c, Spot::In(n), lib, at);
+        if sensitive {
+            self.alert(Spot::In(n), c, p, at, None);
+        }
+        self.dirty = true;
+    }
+
+    /// Process `p` of the space's families listed folder `path` (absolute)
+    /// outside the project, or read its details: a box of its own at its
+    /// path, as an outside file's, read (part ENG-2C3; the owner, Dec 13
+    /// 2026: `ls` in ~/projects showed its files but not its folders). The
+    /// rules an outside file's read follows: the system's own folders are
+    /// library reads (counted in `hidden_reads`, or recorded dim with Library
+    /// reads on), a sensitive place (`~/.ssh`) alerts and is always sent.
+    /// No trail step, no place, no count of files read, as in the project.
+    #[allow(clippy::too_many_arguments)]
+    pub fn folder_listed_out(&mut self, ctx: &Ctx, procs: &Procs, p: Pidx, path: &str, at: i64) {
+        let sensitive = ctx.sensitive.has_folder(path);
+        let mut lib = false;
+        if !sensitive && ctx.library.has(path) {
+            if !self.show.library {
+                self.hidden_reads += 1;
+                self.dirty = true;
+                return;
+            }
+            lib = true;
+        }
+        let o = self.out_file(path, sensitive);
+        let f = &mut self.out[o];
+        f.folder = true;
+        f.sensitive |= sensitive;
+        // Listed: it's there (crossed out before, it was made again).
+        f.gone = None;
+        let c = self.circle_of(procs, p, true);
+        self.folder_read(ctx, p, c, Spot::Out(o), lib, at);
+        if sensitive {
+            self.alert(Spot::Out(o), c, p, at, None);
+        }
+        self.dirty = true;
+    }
+
+    /// A folder's box `spot` read by `p` of circle `c` at `at` (listed, or
+    /// its details read): its `who` row, as a file's read (`lib`: a library
+    /// read, Library reads on).
+    fn folder_read(&mut self, ctx: &Ctx, p: Pidx, c: usize, spot: Spot, lib: bool, at: i64) {
         let half = ctx.half_life_ns;
-        let fresh = self.state(Spot::In(n)).is_none();
+        let fresh = self.state(spot).is_none();
         let circles = &self.circles;
         let group = |k: usize| group_of(circles, k);
-        let state = state_in(&mut self.listing, &mut self.out, Spot::In(n), Did::Read, at);
+        let state = state_in(&mut self.listing, &mut self.out, spot, Did::Read, at);
         state.lib = lib && (fresh || state.lib);
         if state.counts(p, at) {
             state.touch(Kind::Read, at, c, half, &group);
@@ -2843,7 +2952,6 @@ impl Watched {
         } else {
             state.mark(Kind::Read, at, c, false, &group);
         }
-        self.dirty = true;
     }
 
     /// A folder made in the project: a box, but no file touched.
@@ -3470,6 +3578,11 @@ impl Watched {
     /// read or wrote among them are still counted (Agg::gone). A box an
     /// alert names stays.
     fn purge_spots(&mut self, now: i64) {
+        // A let-go count past its window: no picture would send its boxes.
+        let window = crate::picture::ROW_LIFE_AND_HISTORY_NS;
+        let buckets = self.let_go.len();
+        self.let_go.retain(|_, b| now - b.last <= window);
+        let pruned = self.let_go.len() != buckets;
         let alerted: HashSet<Spot> = self.alerts.iter().map(|a| a.spot).collect();
         let mut dead: HashSet<Spot> = HashSet::new();
         // Deleted boxes, from the bottom up: a folder goes once all in it can.
@@ -3504,7 +3617,14 @@ impl Watched {
                 .map(|(o, f)| (f.state.as_ref().map_or(i64::MIN, |t| t.last), o))
                 .collect();
             old.sort_unstable();
-            dead.extend(old.into_iter().take(over).map(|(_, o)| Spot::Out(o)));
+            let cut: Vec<usize> = old.into_iter().take(over).map(|(_, o)| o).collect();
+            for &o in &cut {
+                if let Some(t) = &self.out[o].state {
+                    let (last, lib) = (t.last, t.lib);
+                    self.note_let_go(last, false, lib, now);
+                }
+            }
+            dead.extend(cut.into_iter().map(Spot::Out));
         }
         // Files touched inside folded folders past IN_CAP.
         let l = &self.listing;
@@ -3521,7 +3641,33 @@ impl Watched {
             let_go.extend(old.into_iter().take(over).map(|(_, n)| n));
             dead.extend(let_go.iter().map(|&n| Spot::In(n)));
         }
+        // Folders listed or read inside folded folders past IN_CAP too (part
+        // ENG-2C3: `find ~` in Init gave every folder of the home folder a
+        // node and a touch, for good): the least recently touched lose their
+        // touch, and their node when nothing in it has one; counted as cut
+        // while a picture could have sent them (`let_go`).
+        let l = &self.listing;
+        let dirs: Vec<Nid> = l.stated.iter().copied().filter(|&n| n != crate::listing::ROOT && !l.nodes[n].free && l.nodes[n].folder && l.in_stub(n)).collect();
+        let mut dirs_go: Vec<(i64, bool, Nid)> = Vec::new();
+        if dirs.len() > IN_CAP {
+            let over = dirs.len() - IN_CAP;
+            let mut old: Vec<(i64, bool, Nid)> = dirs
+                .into_iter()
+                .filter(|&n| !alerted.contains(&Spot::In(n)))
+                .filter_map(|n| l.nodes[n].state.as_ref().map(|t| (t.last, t.lib, n)))
+                .collect();
+            old.sort_unstable();
+            old.truncate(over);
+            dirs_go = old;
+        }
+        for &(last, lib, _) in &dirs_go {
+            self.note_let_go(last, true, lib, now);
+        }
+        dead.extend(dirs_go.iter().map(|&(_, _, n)| Spot::In(n)));
         if dead.is_empty() {
+            if pruned {
+                self.dirty = true;
+            }
             return;
         }
         // Trails and places: a step or a place on a file let go goes with it
@@ -3597,7 +3743,25 @@ impl Watched {
         for n in let_go {
             self.listing.let_go_file(n);
         }
+        for (_, _, n) in dirs_go {
+            self.listing.let_go_folder(n);
+        }
         self.dirty = true;
+    }
+
+    /// A touched box let go (`purge_spots`) whose last touch at `last` a
+    /// picture could still send: counted as cut (`let_go`).
+    fn note_let_go(&mut self, last: i64, inside: bool, lib: bool, now: i64) {
+        if now - last > crate::picture::ROW_LIFE_AND_HISTORY_NS {
+            return;
+        }
+        let b = self.let_go.entry(last.div_euclid(NS_PER_S)).or_default();
+        b.last = b.last.max(last);
+        match inside {
+            true => b.inside += 1,
+            false => b.outside += 1,
+        }
+        b.lib += lib as usize;
     }
 }
 
