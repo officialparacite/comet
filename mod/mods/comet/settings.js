@@ -46,6 +46,10 @@ const ABOUT = {
 // changed by `comet-core settings show NAME on|off`, on from the settings answer's `show`, its `show_why` a sentence when
 // it can't act here); `shared`: the monitor's own (written only on a change). No preset holds, sets or counts any of them.
 export const SHOW_ABOUT = "What comet holds back to keep the map readable. Each switch shows it; off is how comet starts. Whole environments are never kept or shown. The kinds of events are in Watch.";
+// ((MOD-2C4, TRUTH-2C's findings 12 and 13; truth2c-fix-plan.md) Watch's closing line: what no watcher of comet's delivers
+// yet (TRUTH-2C §3 "Not watched at all", on engine-2c1's watchers), one plain line in the settings window (words go here,
+// not in the panels). Keep it true to the engine it ships with: ENG-2C4 maps what the watchers already deliver.
+export const NOT_WATCHED = "Not watched yet: the shell's PATH search and failed lookups, access checks, link reads, time changes, folder changes (cd), pipes, sockets, signals, exit codes, terminal output, and the environment (never kept).";
 export const SHOW_ROWS = [
   { id: "show-library", key: "library", title: "Library reads", about: "Reads of the system's own files and toolchains (/usr, /System, ~/.rustup, a program reading its own file) are counted, not drawn. On, they're dim rows.",
     cost: "Hundreds more rows while a build runs; off at first." },
@@ -429,7 +433,7 @@ export class SettingsWindow {
     const trail = a?.trail ?? 8;
     return [
       { id: "watch", name: "Watch", icon: ICON.eye, about: "The kinds of events comet watches besides the default ones. One watcher serves every space, so a kind costs the same whichever space shows it.",
-        rows: kinds },
+        rows: kinds, foot: NOT_WATCHED },
       // ((SHOW-M, show-contract.md §6) Show, between Watch and Map.)
       { id: "show", name: "Show", icon: ICON.eyeOff, about: SHOW_ABOUT, rows: this.showRows(a) },
       { id: "map", name: "Map", icon: ICON.gear, about: "How the map draws what happened.",
@@ -793,7 +797,9 @@ export class SettingsWindow {
       .child(this.presetsEl())
       .child(div().text_size(15 * U).font_semibold().text_color(FG).child(s.name))
       .child(div().pt(4 * U).pb(10 * U).text_size(11 * U).text_color(DIM).child(s.about))
-      .children(body);
+      .children(body)
+      // ((MOD-2C4) A section's closing line (Watch's: what comet doesn't watch yet), plain, after its rows.)
+      .when(Boolean(s.foot) && Boolean(this.answer), e => e.child(div().id(`settings-foot-${s.id}`).pt(12 * U).text_size(10.5 * U).text_color(DIM).child(s.foot)));
     const close = div().id("settings-close").absolute().top(10 * U).right(12 * U).size(24 * U).flex().items_center().justify_center()
       .rounded(3).text_color(MUTED).hover(st => st.bg(HOVER).text_color(AMBER))
       .on_hover(this.said("settings-close", "Close comet's settings", "click"))

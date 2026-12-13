@@ -11,6 +11,7 @@
 //       last ripple's light, none lost;
 //    6. (finding 5) a process's binary in its hover words ("eza · /opt/homebrew/bin/eza → …"), unchanged without it;
 //    7. (TRUTH-2C §5's chips) each chip's count is what that chip alone would show, on truth 09, 08, 07, 05 and 06;
+//    8. (findings 12-13) Settings › Watch's closing line says what comet doesn't watch yet;
 //   node tests/mod/truth2c.mjs        (T2C_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-mod2c4.json's copy)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -321,6 +322,22 @@ if (on(7)) {
     await w.click(`top-kind:${k}`); await w.frame(); await settle(w);
   }
   pass("7 (the chips per kind): 09 touch ✏2 +1 (new.txt opened to write and made: the contract; expect.py's ✏1 is its simplification), 08 mkdir -p +3, 07 rm -rf ✕5 👁2 ✏0 (expect.py's ✏3 took did alone: a delete-only row wrote nothing), 05 +1 (and ✕1 with ENG-2C4), 06 +1 ✕1; each count is what its chip alone shows in the tree");
+}
+
+// ---- 8. Settings › Watch: what comet doesn't watch yet ------------------------------------------------------------------
+if (on(8)) {
+  assert(/^Not watched yet: the shell's PATH search and failed lookups, access checks, link reads, time changes, folder changes \(cd\), pipes, sockets, signals, exit codes, terminal output/.test(ST.NOT_WATCHED), `the line's words (${ST.NOT_WATCHED})`);
+  const w = await treeWorld();
+  // (The settings window as Herdr opens it (show.mjs settingsWin): a copy of the mod with its props.)
+  const props = { role: "settings", at: Date.now(), section: "watch" }, win = S.open(mod.main.default, props);
+  w.h.copies.get([...w.h.copies.keys()].at(-1)).copy.props = { ...props, overlay: "ov1" };
+  let t = null;
+  for (let i = 0; i < 4; i++) { await S.settle(); S.draw(win); t = S.tree(win); await w.frame(); }
+  const foot = t.all.find(n => S.idOf(n) === "settings-foot-watch");
+  assert(foot, `Watch's closing line drawn (05a289c: none; ${t.all.map(n => S.idOf(n)).filter(x => /^settings-(section|foot)/.test(x ?? ""))})`);
+  assert.equal(text(foot), ST.NOT_WATCHED, "its words");
+  await S.closeCopy(win);
+  pass("8 (Settings › Watch): its closing line, drawn after its rows, names what isn't watched yet: the PATH search and failed lookups, access checks, link reads, time changes, cd, pipes, sockets, signals, exit codes, terminal output, the environment (never kept)");
 }
 
 console.log(`truth2c.mjs: ${passed} sections passed`);

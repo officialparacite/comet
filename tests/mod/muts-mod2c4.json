@@ -190,5 +190,17 @@
 "lens.js",
 "      if (o !== null) { for (const k in o) { const j = SLOT[k], at = Number(o[k]); if (j !== undefined && Number.isFinite(at) && at > out[j]) out[j] = at; } continue; }",
 "      if (o !== null) { for (const k in o) { const j = SLOT[k], at = Number(o[k]); if (j !== undefined && Number.isFinite(at) && at > out[j]) out[j] = at; } }"
+],
+[
+"MOD2C4-32 (item 6) Watch's closing line not drawn",
+"settings.js",
+"      .when(Boolean(s.foot) && Boolean(this.answer), e =>",
+"      .when(false && Boolean(s.foot) && Boolean(this.answer), e =>"
+],
+[
+"MOD2C4-33 (item 6) Watch without its line",
+"settings.js",
+"        rows: kinds, foot: NOT_WATCHED },",
+"        rows: kinds },"
 ]
 ]
