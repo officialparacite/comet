@@ -202,5 +202,11 @@
   "main.js",
   "cx); if (this.pic && hostWindow()?.visible === false) this.hidSpell = true; await idle(Promise.race(",
   "cx); await idle(Promise.race("
+ ],
+ [
+  "SM8-20 (DOCK-2C2, the review of MOD-2C2's finding 3) closeMine lets the picture go without alertsMoved",
+  "nav.js",
+  "      m.L = null;\n      // ((DOCK-2C2, the review of MOD-2C2's finding 3) The ⚠ memo lets the picture go with it, at once.)\n      m.alertsMoved();\n",
+  "      m.L = null;\n"
  ]
 ]

@@ -481,6 +481,8 @@ export class Nav {
       m.space = null;
       m.pic = null;
       m.L = null;
+      // ((DOCK-2C2, the review of MOD-2C2's finding 3) The ⚠ memo lets the picture go with it, at once.)
+      m.alertsMoved();
       m.sel = null;
       m.refresh({ top: true, map: true, insp: true, hint: true }, cx);
       return false;

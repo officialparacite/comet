@@ -608,4 +608,30 @@ if (on(17)) {
   pass("17: an engine that refuses --lag-drawn: the view stops sending that option and keeps --changes, asked again at once, its pictures as changes on");
 }
 
+// ---- 18. ((DOCK-2C2, the review of MOD-2C2's finding 3) A docked pane's own ✕ that leaves it standing (alone in its space's
+// ---- only tab: closeMine) lets the picture go and the ⚠ memo with it at once: ⚠ counts nothing, no old picture held ----
+if (on(18)) {
+  const panes = [{ pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: true, zoomed: false }];
+  const w = await world({ pics: [], history: 300, props: { dock: "tok1" }, panes, focused: { space: RIFT, tab: "tb1", pane: "p50", terminal: null, shown: null, agent: null, cwd: "/" },
+    claim: false, size: [900, 700], shared: { "comet.panes": { tok1: { pane: "p50", beside: "p1", point: RIFT } } } }), m = w.monitor();
+  await w.frame(100);
+  w.core.push(alertScene(H().clock + 50, 1));
+  for (let i = 0; i < 20 && m.pic?.seq !== 1; i++) await w.frame(20);
+  await w.frame();
+  const pic = m.pic;
+  assert(pic && m.alertCount() === 3 && m.alertsFor?.p === pic, `(the pane shows rift, ⚠ counts 3: ${m.alertCount()})`);
+  // (What the memo holds the moment closeMine has let the picture go, before any draw.)
+  let held;
+  const was = m.nav.closeMine;
+  m.nav.closeMine = function (...a) { const r = was.apply(this, a); const c = m.alertsFor;
+    held = { memo: c == null ? null : c.p === pic ? "the old picture's" : "another", n: m.alertCount(), state: m.state }; return r; };
+  w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
+  await w.click("top-close");
+  await w.frame(10); await w.frame();
+  assert(held, "(its ✕ came to closeMine)");
+  assert.deepEqual([held.state, held.memo ?? null, held.n, m.pic ?? null], ["lone", null, 0, null], "at once: lone, the ⚠ memo let go (no old picture held), ⚠ counts nothing");
+  noErrors(w);
+  pass("18: a docked pane's own ✕ that leaves it standing (alone in its space's only tab) lets the ⚠ memo go with the picture at once: no old picture held, ⚠ counts nothing");
+}
+
 console.log(`show8: ${passed} passed`);
