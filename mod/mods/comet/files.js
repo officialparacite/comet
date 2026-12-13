@@ -115,6 +115,18 @@ export function midFit(s, size, w) {
 }
 // When E was last touched (its delete when it's gone and has no other time), null: never.
 export const lastOf = e => Number.isFinite(e?.last) ? e.last : typeof e?.gone === "number" ? e.gone : null;
+// ((MOD-2C4, TRUTH-2C's finding 1) A folder's own entry (one with a touch is a row as a file's: tree.js foOf): its row's
+// name ends in "/" (as its tree row's pill writes it), and the head counts it apart from the files (dirsOf).)
+export const dirOf = e => Boolean(e?.folder && !e.folded);
+const slashOf = (name, dir) => dir && !name.endsWith("/") ? `${name}/` : name;
+// (How many of ROWS are folders' rows, once a list.)
+const DIRS = new WeakMap();
+export function dirsOf(rows) {
+  if (!Array.isArray(rows)) return 0;
+  let n = DIRS.get(rows);
+  if (n === undefined) { n = 0; for (const r of rows) if (r?.dir) n++; DIRS.set(rows, n); }
+  return n;
+}
 // What was done to E and how often ([{k, n}] in FILES_KINDS' order, only kinds done): its `who` rows' counts by kind
 // (an older picture without `who`: its own `did` once), deleted once when it's gone.
 export function kindsOf(e) {
@@ -172,7 +184,7 @@ const sameKc = (a, b) => a === b || (a !== null && b !== null && a.read === b.re
 // whether it's a library read.)
 function sameEntry(a, b) {
   if (a === b) return true;
-  if (a.last !== b.last || a.gone !== b.gone || a.did !== b.did || Boolean(a.sensitive) !== Boolean(b.sensitive) || (a.library === true) !== (b.library === true)) return false;
+  if (a.last !== b.last || a.gone !== b.gone || a.did !== b.did || Boolean(a.sensitive) !== Boolean(b.sensitive) || (a.library === true) !== (b.library === true) || dirOf(a) !== dirOf(b)) return false;
   const x = Array.isArray(a.who) ? a.who : null, y = Array.isArray(b.who) ? b.who : null;
   if (x === null || y === null) return x === y;
   if (x.length !== y.length) return false;
@@ -241,8 +253,8 @@ export function filesRows(L, pic, o = {}) {
     else {
       // ((M5, the lead's ruling: checklist 58) Written from where the tree places it: ~/…, $TMPDIR/… or /…, the shown space's
       // own files too (T2's places: L.places.show of its absolute place); `view` for the hint bar.)
-      const view = PL ? PL.show(PL.abs(p)) : p, name = shown(view);
-      row = { path: p, view, key, name: group ? shortDigits(name) : name, sens, alert, last: lastOf(e), kinds: kindsOf(e), kc, color, lib };
+      const view = PL ? PL.show(PL.abs(p)) : p, name = shown(view), dir = dirOf(e);
+      row = { path: p, view, key, name: slashOf(group ? shortDigits(name) : name, dir), sens, alert, last: lastOf(e), kinds: kindsOf(e), kc, color, lib, dir };
       made.push(row);
     }
     if (rows) rows.set(p, { row, e });
@@ -296,8 +308,8 @@ function quickRows(L, pic, C, group, o) {
     const key = r.key, { sens, alert, color, kc, lib } = looksOf(e, p, alerts, byId);
     if (w !== undefined && w.row.key === key && w.row.alert === alert && w.row.color === color && sameKc(w.row.kc, kc) && sameEntry(w.e, e)) { w.g = gen; continue; }
     if (w === undefined && rows.get(p)?.g === gen) continue;
-    const view = PL ? PL.show(PL.abs(p)) : p, name = shown(view);
-    const row = { path: p, view, key, name: group ? shortDigits(name) : name, sens, alert, last: lastOf(e), kinds: kindsOf(e), kc, color, lib };
+    const view = PL ? PL.show(PL.abs(p)) : p, name = shown(view), dir = dirOf(e);
+    const row = { path: p, view, key, name: slashOf(group ? shortDigits(name) : name, dir), sens, alert, last: lastOf(e), kinds: kindsOf(e), kc, color, lib, dir };
     if (w !== undefined) w.s = gen;
     const x = { row, e, g: gen };
     rows.set(p, x);
@@ -411,9 +423,10 @@ function deltaRows(L, pic, C, group, o) {
     if (w !== undefined && w.row.key === key && w.row.alert === alert && w.row.color === color && sameKc(w.row.kc, kc) && sameEntry(w.e, e)) continue;
     // (A path's words are its place's alone: a row made again keeps them (the same places and grouping: C.pk, C.group).)
     let view, name;
-    if (w !== undefined) { view = w.row.view; name = w.row.name; }
-    else { view = PL ? PL.show(L.absOf?.get(p) ?? PL.abs(p)) : p; name = WORDS_ODD.test(view) ? (group ? shortDigits(shown(view)) : shown(view)) : view; }
-    const row = { path: p, view, key, name, sens, alert, last: lastOf(e), kinds: kindsOf(e), kc, color, lib };
+    const dir = dirOf(e);
+    if (w !== undefined && Boolean(w.row.dir) === dir) { view = w.row.view; name = w.row.name; }
+    else { view = PL ? PL.show(L.absOf?.get(p) ?? PL.abs(p)) : p; name = slashOf(WORDS_ODD.test(view) ? (group ? shortDigits(shown(view)) : shown(view)) : view, dir); }
+    const row = { path: p, view, key, name, sens, alert, last: lastOf(e), kinds: kindsOf(e), kc, color, lib, dir };
     rows.set(p, { row, e });
     depAdd(C, p, e);
     if (w !== undefined) gone.push(w.row);
@@ -442,8 +455,8 @@ export function filesWarm(L, pic, C, o = {}) {
       if (t === undefined || rows.has(p)) continue;
       const e = t.e;
       if (noRow(e, p, alerts)) continue;
-      const { sens, alert, color, kc, lib } = looksOf(e, p, alerts, byId), view = PL ? PL.show(PL.abs(p)) : p, name = shown(view);
-      const x = { row: { path: p, view, key: r.key, name: group ? shortDigits(name) : name, sens, alert, last: lastOf(e), kinds: kindsOf(e), kc, color, lib }, e, g: 0 };
+      const { sens, alert, color, kc, lib } = looksOf(e, p, alerts, byId), view = PL ? PL.show(PL.abs(p)) : p, name = shown(view), dir = dirOf(e);
+      const x = { row: { path: p, view, key: r.key, name: slashOf(group ? shortDigits(name) : name, dir), sens, alert, last: lastOf(e), kinds: kindsOf(e), kc, color, lib, dir }, e, g: 0 };
       rows.set(p, x);
       made.push(x);
     }
@@ -486,13 +499,13 @@ export function filesAll(L, pic, rows, V, o = {}) {
     if (typeof p !== "string" || !own.has(p) || made.has(p) || (alive && alive.has(p)) || (lit && !lit.has(p))) continue;
     // (As filesRows: a touched file, not a folder's own entry, not an engine's fold unless it was listed itself. ((M7)
     // SPEED-2b's noRow and looksOf: the rows' rules in one place for filesRows, its quick way and this.)
-    if ((e.folder && !e.folded) || noRow(e, p, alerts)) continue;
+    if ((e.folder && !e.folded && lastOf(e) === null) || noRow(e, p, alerts)) continue;
     const t = lastOf(e);
     if (t === null || !(life - (now - t) > 0)) continue;
     const { sens, alert, color, kc, lib } = looksOf(e, p, alerts, byId), w = was?.get(p);
     let row;
     if (w !== undefined && w.row.alert === alert && w.row.color === color && sameKc(w.row.kc, kc) && sameEntry(w.e, e)) row = w.row;
-    else { const view = PL ? PL.show(PL.abs(p)) : p, name = shown(view); row = { path: p, view, key: null, own: true, name: group ? shortDigits(name) : name, sens, alert, last: t, kinds: kindsOf(e), kc, color, lib }; }
+    else { const view = PL ? PL.show(PL.abs(p)) : p, name = shown(view), dir = dirOf(e); row = { path: p, view, key: null, own: true, name: slashOf(group ? shortDigits(name) : name, dir), sens, alert, last: t, kinds: kindsOf(e), kc, color, lib, dir }; }
     made.set(p, { row, e });
     add.push(row);
   }
@@ -603,7 +616,7 @@ export function fileHistRow(h, act, inner, now, fade) {
   const when = agoOf(now - h.last), nameW = Math.max(textW("x\u2026", FILES_NAME), inner - 12 * U - kindsW(h) - textW(when, FILES_SMALL) - 8 * U);
   let el = h_flex().id(id).h(FILES_ROW).flex_none().w_full().items_center().gap(7 * U).px(6 * U).rounded(6 * U).hover(st => st.bg(RAISED))
     .on_hover((on, cx) => act.hover(it, 2, on, cx, id)).on_mouse_down("left", (_e, cx) => act.press(cx))
-    .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(FILES_NAME).text_color(alpha(c, HIST_NAME)).child(midFit(shortDigits(shown(h.view ?? h.path)), FILES_NAME, nameW)))
+    .child(div().flex_1().min_w(0).whitespace_nowrap().overflow_hidden().text_size(FILES_NAME).text_color(alpha(c, HIST_NAME)).child(midFit(shortDigits(shown(h.view ?? h.path)) + (h.dir ? "/" : ""), FILES_NAME, nameW)))
     .children(kindsEls(h.kinds, c, HIST_NAME, `files-hkind:${h.path}`))
     .when(h.sens, e => e.child(svg(ICON.alert).flex_none().size(KIND_S).text_color(alpha(RED, HIST_NAME))))
     .child(div().flex_none().whitespace_nowrap().text_size(FILES_SMALL).text_color(alpha(DIM, HIST_TIME)).child(when));
@@ -632,8 +645,10 @@ export function filesInspector(F, act, w, o = {}) {
   // on the hint bar, a click opening Settings › Show.)
   const badge = F?.left ? leftEl("files-left", F.left, FILES_SMALL, (on, cx) => act.hover({ id: "files-left", kind: "files-left", n: F.left.n, sent: F.left.sent }, 3, on, cx)) : null;
   const mark = F?.held ? heldEl("files-held", FILES_SMALL, (on, cx) => act.hover({ id: "files-held", kind: "files-held" }, 3, on, cx), cx => act.showHeld?.(cx)) : null;
-  kids.push(filesHead(rows.length, badge && mark ? h_flex().flex_none().gap(4 * U).items_center().child(badge).child(mark) : badge ?? mark,
-    (on, cx) => act.hover({ id: "files-head", kind: "files-head", n: rows.length }, 2, on, cx)));
+  // ((MOD-2C4) Its count the live files' (the folders' rows counted apart: dirsOf), both in the hint bar's words.)
+  const dirs = dirsOf(rows);
+  kids.push(filesHead(rows.length - dirs, badge && mark ? h_flex().flex_none().gap(4 * U).items_center().child(badge).child(mark) : badge ?? mark,
+    (on, cx) => act.hover({ id: "files-head", kind: "files-head", n: rows.length, dirs }, 2, on, cx)));
   // ((LF) Each row at its place in the list, gliding there on its top spring when rows come or go above it (the rows
   // below a row that went close up, no jump); the scroll moves the list's items at once. ((P3) Only when F.glide allows
   // it (main.js filesDescribe: glideOK): a new row placed on a moving row's way, or one passing another, and all are

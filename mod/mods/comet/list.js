@@ -121,10 +121,11 @@ export function busyEntries(row, L, pic) {
     if (seen.has(path)) continue;
     seen.add(path);
     const e = ix.by.get(path), t = lastOf(e);
-    if (t === null || !(life - (now - t) > 0) || (e.folder && !e.folded)) continue;
+    // ((MOD-2C4, TRUTH-2C's finding 1) A folder's own entry with a touch is one of the folder's rows, as a file's.)
+    if (t === null || !(life - (now - t) > 0)) continue;
     const a = PL.abs(path);
     if (typeof a !== "string" || !a.startsWith(`${base}/`)) continue;
-    const dir = Boolean(e.folded) || (Number.isFinite(e.count) && e.count > 0), left = Math.min(life, life - (now - t)), w = whoLast(e), pr = w ? ix.procs.get(String(w[0])) : null;
+    const dir = Boolean(e.folded) || Boolean(e.folder) || (Number.isFinite(e.count) && e.count > 0), left = Math.min(life, life - (now - t)), w = whoLast(e), pr = w ? ix.procs.get(String(w[0])) : null;
     out.push({ key: `pocket:${path}`, id: `pocket:${path}`, path: PL.show(a), real: a, name: a.slice(base.length + 1) + (dir ? "/" : ""), kind: dir ? "dir" : "file",
       by: pr?.id ?? null, color: pr ? procColor(pr) : null, did: e.did ?? null, gone: e.gone ?? null, sens: Boolean(e.sensitive), t,
       meter: Math.min(1, left / life), goal: Math.max(0, (left - 1000) / life) });

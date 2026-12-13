@@ -6,6 +6,132 @@
 "      // ((MOD-2C4) A folder's own entry counts as a file's once touched (foOf).)"
 ],
 [
+"MOD2C4-1 (item 1) no folder entry is a row's (foOf false)",
+"tree.js",
+"  const foOf = e => Boolean(e?.folder && !e.folded) && lastOf(e) !== null;",
+"  const foOf = e => false && Boolean(e?.folder && !e.folded) && lastOf(e) !== null;"
+],
+[
+"MOD2C4-2 (item 1) the index leaves folder entries out (f238fa4's tree.js:406)",
+"tree.js",
+"      const fo = foOf(e), counts = (fo || !(e.folder && !e.folded)) && (sens || ownOut.size === 0 || !ownOut.has(p));",
+"      const fo = foOf(e), counts = !(e.folder && !e.folded) && (sens || ownOut.size === 0 || !ownOut.has(p));"
+],
+[
+"MOD2C4-3 (item 1) the whole path leaves touched folders out (f238fa4's tree.js:504-505; the chips' lens takes it)",
+"tree.js",
+"      if (folder && !fo && !(whole && mine)) return;",
+"      if (folder && !(whole && mine)) return;"
+],
+[
+"MOD2C4-4 (item 1) the entry at \"\" dropped (f238fa4's tree.js:401)",
+"tree.js",
+"      if (!e || typeof e.path !== \"string\" || (!e.path && !e.folder)) return;\n      const p = e.path;",
+"      if (!e || typeof e.path !== \"string\" || !e.path) return;\n      const p = e.path;"
+],
+[
+"MOD2C4-5 (item 1) the space's row not lit by its own entry (self ignored)",
+"tree.js",
+"    if (self) { live = true; newest = self.t; best = self; }",
+"    if (self) { self = null; }"
+],
+[
+"MOD2C4-6 (item 1) a self-lit row drawn plain",
+"treedraw.js",
+"export const plainRow = r => !r?.self && (Boolean(r?.pinned) || (r?.space != null && !r.gray && !r.sens && !r.sensIn));",
+"export const plainRow = r => (Boolean(r?.pinned) || (r?.space != null && !r.gray && !r.sens && !r.sensIn));"
+],
+[
+"MOD2C4-7 (item 1) a folder's own record leaves its node a file's",
+"tree.js",
+"      else if (x.fo) n.dir = true;\n      queue(n).pLive = true;",
+"      queue(n).pLive = true;"
+],
+[
+"MOD2C4-8 (item 1) the visible set keeps every folder plain (f238fa4's treevis.js:420, 461)",
+"treevis.js",
+"const plainOf = e => Boolean(e.folder && !e.folded) && !(Number.isFinite(e.last) || typeof e.gone === \"number\");",
+"const plainOf = e => Boolean(e.folder && !e.folded);"
+],
+[
+"MOD2C4-9 (item 1) the chips leave folder entries out (f238fa4's tabs.js:172)",
+"tabs.js",
+"  if (!e || (e.folded && !e.did) || lastIn(e) === null) return out;",
+"  if (!e || (e.folder && !e.folded) || (e.folded && !e.did) || lastIn(e) === null) return out;"
+],
+[
+"MOD2C4-10 (item 1) a folder's files row without its slash",
+"files.js",
+"const slashOf = (name, dir) => dir && !name.endsWith(\"/\") ? `${name}/` : name;",
+"const slashOf = (name, dir) => name;"
+],
+[
+"MOD2C4-11 (item 1) the files Inspector's head counts the folders as files",
+"files.js",
+"  kids.push(filesHead(rows.length - dirs, badge",
+"  kids.push(filesHead(rows.length, badge"
+],
+[
+"MOD2C4-12 (item 1) a process's moment leaves its folders out (f238fa4's halves.js:147)",
+"halves.js",
+"    if (!Array.isArray(who) || typeof e.path !== \"string\" || (e.folded && !e.did)) continue;",
+"    if (!Array.isArray(who) || typeof e.path !== \"string\" || (e.folder && !e.folded) || (e.folded && !e.did)) continue;"
+],
+[
+"MOD2C4-13 (item 1) History's folder entries lose their slash",
+"history.js",
+"    ...(e.folder && !e.folded ? { dir: true } : {}) };",
+"    };"
+],
+[
+"MOD2C4-14 (item 1) History keeps no folder (f238fa4's history.js:328)",
+"history.js",
+"      const ok = last !== null && !(e.folder && e.folded) && Boolean(e.did || e.gone || e.sensitive || (Array.isArray(e.who) && e.who.length));\n      if (full || dup",
+"      const ok = last !== null && !e.folder && Boolean(e.did || e.gone || e.sensitive || (Array.isArray(e.who) && e.who.length));\n      if (full || dup"
+],
+[
+"MOD2C4-15 (item 1) the flow takes no folder touch (no ripple, no cable for find)",
+"flow.js",
+"    if (!e || typeof e.path !== \"string\" || !e.folder || e.folded || !Array.isArray(e.who)) continue;\n    let last = null;",
+"    if (!e || typeof e.path !== \"string\" || !e.folder || e.folded || !Array.isArray(e.who) || true) continue;\n    let last = null;"
+],
+[
+"MOD2C4-16 (item 1) a cable from a process's file touches alone (find none)",
+"flow.js",
+"      const lt = lastTouch(pr), lf = lastFolderTouch(C.pic, pr.id), last = lf && (!lt || lf.t > lt.t) ? lf : lt;",
+"      const lt = lastTouch(pr), lf = null, last = lf && (!lt || lf.t > lt.t) ? lf : lt;"
+],
+[
+"MOD2C4-17 (item 1) a sensitive place's row not red with its ⚠",
+"tree.js",
+"    const w = whoLastOf(be), pr = w ? byId.get(w[0]) : null, sens = Boolean(r.node?.items.some(it => it.sens && (r.kind === \"file\" || it.fo)));",
+"    const w = whoLastOf(be), pr = w ? byId.get(w[0]) : null, sens = r.kind === \"file\" && Boolean(r.node?.items.some(it => it.sens));"
+],
+[
+"MOD2C4-18 (item 1) a gray folder counts its own touch in its +N",
+"tree.js",
+"  const selfW = r => { const x = ix?.recs.get(r.key); return x !== undefined && x.fo && x.a === r.a ? x.w : 0; };",
+"  const selfW = r => 0;"
+],
+[
+"MOD2C4-19 (item 1) a busy row's hover list leaves its folders out (f238fa4's list.js:124)",
+"list.js",
+"    if (t === null || !(life - (now - t) > 0)) continue;\n    const a = PL.abs(path);",
+"    if (t === null || !(life - (now - t) > 0) || (e.folder && !e.folded)) continue;\n    const a = PL.abs(path);"
+],
+[
+"MOD2C4-20 (item 1) a folder row's words not from its own entry (no library words)",
+"main.js",
+"    const at = r.kind === \"file\" && Array.isArray(r.members) ? r.members[0] : r.kind === \"dir\" && Array.isArray(r.members) && r.members.includes(r.key) ? r.key : null;",
+"    const at = r.kind === \"file\" && Array.isArray(r.members) ? r.members[0] : null;"
+],
+[
+"MOD2C4-21 (item 1) a library folder's row at full brightness",
+"tree.js",
+"    const lib = (r.kind === \"file\" || Boolean(best?.fo)) && !sens && be?.library === true;",
+"    const lib = r.kind === \"file\" && !sens && be?.library === true;"
+],
+[
 "MOD2C4-23 (item 3) a touch past the caps lights at once again (ahead of the ripples before it)",
 "flow.js",
 "        else if (lit > now && !sensT) this.lightLater(t.row.key, lit);",

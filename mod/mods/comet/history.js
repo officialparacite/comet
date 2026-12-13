@@ -69,7 +69,8 @@ export function filesAt(pr, byPath, when, life) {
   let top = -Infinity;
   for (let i = 0; i < list.length; i++) {
     const f = list[i], path = Array.isArray(f) ? f[0] : null;
-    if (typeof path !== "string" || !path) continue;
+    // ((MOD-2C4) The space's own folder's entry is at "": a path as any.)
+    if (typeof path !== "string" || (!path && byPath.get(path)?.folder !== true)) continue;
     const at = Number.isFinite(f[2]) ? f[2] : -Infinity;
     if (at > -Infinity && at < from) continue;
     // ((SHOW-M2) A late touch's entry as it really happened.)
@@ -117,6 +118,8 @@ export function filesAt(pr, byPath, when, life) {
       if (gone) kinds.push({ k: "gone", n: 1 });
     }
     out[q] = { path, kinds, at: at > -Infinity ? at : null, sens: Boolean(e?.sensitive) };
+    // ((MOD-2C4) A folder's own entry: its name written with its slash.)
+    if (e?.folder && !e.folded) out[q].dir = true;
     // ((SHOW-M2, the review's finding 4) A library read half bright in the moment column too (halves.js momentEl).)
     if (e?.library === true && !e.sensitive) out[q].lib = true;
   }
@@ -157,7 +160,9 @@ export function fileEntry(e, last, moved, color, names) {
   who.sort((a, b) => (a.at ?? -Infinity) - (b.at ?? -Infinity));
   const col = id => id && typeof color === "function" ? color(id) ?? null : null;
   // ((SHOW-M) A library read's entry (Library reads on) stays half bright below the line too: lib.)
-  return { path: e.path, last, moved, kinds: kindsList(n).map(x => ({ ...x, c: col(kb[x.k]?.id) })), who, by, sens: Boolean(e.sensitive), color: col(by), ...(e.library === true && !e.sensitive ? { lib: true } : {}) };
+  // ((MOD-2C4, TRUTH-2C's finding 1) A folder's own entry kept as a file's: dir, its name written with its slash.)
+  return { path: e.path, last, moved, kinds: kindsList(n).map(x => ({ ...x, c: col(kb[x.k]?.id) })), who, by, sens: Boolean(e.sensitive), color: col(by), ...(e.library === true && !e.sensitive ? { lib: true } : {}),
+    ...(e.folder && !e.folded ? { dir: true } : {}) };
 }
 
 // ((SHOW-M2, part ENG-LAG) A late touch's entry (changes.js: `last` its arrival, `real` its own time, its `who` times moved
@@ -325,7 +330,7 @@ function ixPass(S, pic, now, life, keep, o) {
       ord[ord.length] = r;
       // (lastIn and okIn, written out: this runs for every entry of every picture.)
       const L = e.last, last = typeof L === "number" && L - L === 0 ? L : typeof e.gone === "number" ? e.gone : null;
-      const ok = last !== null && !e.folder && Boolean(e.did || e.gone || e.sensitive || (Array.isArray(e.who) && e.who.length));
+      const ok = last !== null && !(e.folder && e.folded) && Boolean(e.did || e.gone || e.sensitive || (Array.isArray(e.who) && e.who.length));
       if (full || dup || last !== r.last || ok !== r.ok || (r.pend && last + life <= now) || (r.alv && aliveRedo) || (flips !== null && flips.has(p))) {
         r.last = last; r.ok = ok;
         if (ok) { cand.push(r, e); if (pos !== null) pos.push(li ? -1 - i : i); }
@@ -362,7 +367,7 @@ function ixLog(S, now, life, keep, o) {
       if (r === undefined) { r = { p, li: 0, i: -1, t, last: undefined, ok: false, pend: false, alv: false, moved: 0, g: 0, c: 0 }; recs.set(p, r); }
       r.t = t;
       const L = e.last, last = typeof L === "number" && L - L === 0 ? L : typeof e.gone === "number" ? e.gone : null;
-      const ok = last !== null && !e.folder && Boolean(e.did || e.gone || e.sensitive || (Array.isArray(e.who) && e.who.length));
+      const ok = last !== null && !(e.folder && e.folded) && Boolean(e.did || e.gone || e.sensitive || (Array.isArray(e.who) && e.who.length));
       r.last = last; r.ok = ok;
       if (ok) want(r);
       else { r.pend = false; if (r.alv) { r.alv = false; ix.alv.delete(r); } }
@@ -402,7 +407,7 @@ function logIndex(log) {
   return { get: p => { const t = log.recs.get(p); if (t !== undefined) return t.e; if (F === null) { F = new Map(); for (const e of log.folders) F.set(e.path, e); } return F.get(p); } };
 }
 // ((MD) Each process's files as a process's own `files` list is ([path, count, its last touch], each kind's counts summed),
-// from every entry's `who` (halves.js whoFiles' rule: not a folder's own entry, not an engine's fold unless it was listed
+// from every entry's `who` (halves.js whoFiles' rule: ((MOD-2C4)) a folder's own entry too, not an engine's fold unless it was listed
 // itself), for the whole space S: kept from picture to picture along the visible set's change log LOG (the entries it
 // names, the paths gone; the same log the take before took, or the next one), else made from every entry of PIC. The
 // engine lists a process's newest 50 only (core picture.rs PROC_FILES).)
@@ -431,7 +436,7 @@ function whoSee(W, e, sum = false) {
   if (typeof p !== "string") return;
   if (!sum) whoDrop(W, p);
   const who = e.who;
-  if (!Array.isArray(who) || (e.folder && !e.folded) || (e.folded && !e.did)) return;
+  if (!Array.isArray(who) || (e.folded && !e.did)) return;
   const ids = [];
   // ((SHOW-M4, finding 8) A late touch's `who` times are its arrival's: its real ones, for "and N more"'s window.)
   const d = typeof e.real === "number" && typeof e.last === "number" ? e.last - e.real : 0;
@@ -455,7 +460,7 @@ function whoTimes(pic) {
   let any = false;
   for (const l of [pic.files, pic.outside]) if (Array.isArray(l)) for (const e of l) {
     const p = e?.path, who = e?.who;
-    if (typeof p !== "string" || !Array.isArray(who) || (e.folder && !e.folded) || (e.folded && !e.did)) continue;
+    if (typeof p !== "string" || !Array.isArray(who) || (e.folded && !e.did)) continue;
     // ((MERGE-2M: SHOW-M4's finding 8 in crash-fix's whoTimes) A late touch's `who` times are its arrival's: its real ones,
     // for "and N more"'s window, as whoSee takes them.)
     const d = typeof e.real === "number" && typeof e.last === "number" ? e.last - e.real : 0;
@@ -625,7 +630,7 @@ export class SpaceIndex {
       const r = recs.get(e.path);
       if (r === undefined) continue;
       const L = e.last, last = typeof L === "number" && L - L === 0 ? L : typeof e.gone === "number" ? e.gone : null;
-      if (last !== null && !e.folder && Boolean(e.did || e.gone || e.sensitive || (Array.isArray(e.who) && e.who.length))) out.push(r, e);
+      if (last !== null && !(e.folder && e.folded) && Boolean(e.did || e.gone || e.sensitive || (Array.isArray(e.who) && e.who.length))) out.push(r, e);
     }
     return out;
   }
@@ -894,7 +899,8 @@ export function procWords(h, now, life, shown = s => s) {
   const names = h.files.map(f => shown(base(f.path)));
   const list = n === 1 ? names[0] : n === 2 ? `${names[0]} and ${names[1]}` : `${names[0]}, ${names[1]} and ${num(n - 2)} more`;
   const verb = verbOf(h.files.flatMap(f => f.kinds));
-  if (h.live) return `${name}, live, ${verb} ${n === 1 ? list : `${num(n)} files`} in its last ${life} s${n > 1 ? ` (newest ${names[0]})` : ""}`;
+  // ((MOD-2C4) Folders among them: "files and folders".)
+  if (h.live) return `${name}, live, ${verb} ${n === 1 ? list : `${num(n)} ${h.files.some(f => f.dir) ? "files and folders" : "files"}`} in its last ${life} s${n > 1 ? ` (newest ${names[0]})` : ""}`;
   return `${name} ${verb} ${list} ${agoOf(now - h.ended)}`;
 }
 /** A file's words from who touched it (WHO [{name, k, at}], oldest first): "kiro wrote util.c 1 min ago; rg read it 42 s

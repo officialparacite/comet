@@ -2766,7 +2766,8 @@ export class Monitor {
     // file"). What a click does stays at the line's end.)
     const click = r.kind === "dir" && r.canOpen ? (r.open ? "close it" : "open it") : r.kind === "file" ? "show it in the Inspector" : null;
     // ((SHOW-M, show-contract.md §4.1, §4.6) A library read's row and a backup's row say what they are, who and when.)
-    const at = r.kind === "file" && Array.isArray(r.members) ? r.members[0] : null;
+    // ((MOD-2C4) A folder's row by its own entry (its path, the row's key, among its members while it lives).)
+    const at = r.kind === "file" && Array.isArray(r.members) ? r.members[0] : r.kind === "dir" && Array.isArray(r.members) && r.members.includes(r.key) ? r.key : null;
     const e = typeof at === "string" ? (this.pic?.files ?? []).find(x => x?.path === at) ?? (this.pic?.outside ?? []).find(x => x?.path === at) ?? null : null;
     // ((SHOW-M2, part ENG-LAG) A late touch's row says when it really happened (its row lives from its arrival).)
     const late = e && typeof e.real === "number" ? ` \u00b7 ${lateWords(e.real, this.now())}` : "";
@@ -2776,7 +2777,7 @@ export class Monitor {
       if (e.library === true) return { text: `${pillName(r)} \u00b7 read${name ? ` by ${name}` : ""}${ago ? ` ${ago}` : ""} \u00b7 a library read (Settings \u203a Show)`, click };
       return { text: `${pillName(r)} \u00b7 ${name ? `${name}'s` : "a"} backup while saving ${shown(baseName(e.backup_of))}${e.gone != null ? `, made and deleted${ago ? ` ${ago}` : ""}` : `, made${ago ? ` ${ago}` : ""}`}`, click };
     }
-    return { text: (r.sens ? `${pillName(r)}  \u26a0 a sensitive file` : pillName(r)) + late, click };
+    return { text: (r.sens ? `${pillName(r)}  \u26a0 ${r.kind === "dir" ? "a sensitive place" : "a sensitive file"}` : pillName(r)) + late, click };
   }
   clear(cx) {
     this.note = null;
@@ -4240,14 +4241,15 @@ export class Monitor {
   // neither). {id, name, count, color, live, started, ended, files, more}.
   momentOf(ref) {
     const h = this.histLinks().proc(ref);
-    if (h) return { ...h, files: h.files.map(f => ({ ...f, view: this.pathView(f.path, h.space) })), color: h.color ?? this.histColor(h.id), live: false, hist: true };
+    // ((MOD-2C4) A folder's own entry written with its slash.)
+    if (h) return { ...h, files: h.files.map(f => ({ ...f, view: this.pathView(f.path, h.space) + (f.dir ? "/" : "") })), color: h.color ?? this.histColor(h.id), live: false, hist: true };
     const pr = (this.pic?.procs ?? []).find(p => p.id === ref);
     if (!pr || !this.treeOn()) return null;
     // (The picture's files by path, made once a picture.)
     if (this.histIdx?.pic !== this.pic) { const m = new Map(); for (const l of [this.pic.files, this.pic.outside]) for (const e of l ?? []) if (e && typeof e.path === "string") m.set(e.path, e); this.histIdx = { pic: this.pic, idx: m }; }
     // ((P3) Its files from the picture's entries' `who` (halves.js whoFiles): the engine lists a process's newest 50 only.)
     const mine = whoFiles(this.pic, pr.id), idx = this.histIdx.idx, now = this.now(), { files, more } = filesAt(mine ? { ...pr, files: mine } : pr, idx, pr.running ? now : pr.ended ?? now, this.histLife() * 1000);
-    return { id: pr.id, name: String(pr.name ?? ""), count: Math.max(1, Number(pr.count) || 1), color: pr.hue ?? null, live: Boolean(pr.running), started: pr.started ?? null, ended: pr.ended ?? null, files: files.map(f => ({ ...f, view: this.pathView(f.path, pr.space) })), more };
+    return { id: pr.id, name: String(pr.name ?? ""), count: Math.max(1, Number(pr.count) || 1), color: pr.hue ?? null, live: Boolean(pr.running), started: pr.started ?? null, ended: pr.ended ?? null, files: files.map(f => ({ ...f, view: this.pathView(f.path, pr.space) + (f.dir ? "/" : "") })), more };
   }
   // ((H2) What's pointed at changed (pointShown): a process entry, live or history, slides the moment column out with its
   // files; anything else slides it back (kept drawn while it slides, then gone). A history process whose files aren't on
@@ -4325,7 +4327,7 @@ export class Monitor {
     const now = this.now(), life = this.histLife();
     switch (it.kind) {
       case "hist-proc": { const h = this.histLinks().proc(String(it.pid)); return h ? { text: `${procWords(h, now, life, shown)}${h.cmd && h.cmd !== h.name ? ` \u00b7 ${shown(h.cmd)}` : ""}`, click: null } : null; }
-      case "files-hist": { const h = this.histLinks().file(it.path); return h ? { text: `${fileWords(h.path, h.who, now, shown)} \u00b7 ${shown(this.pathView(h.path, h.space))}`, click: null } : { text: shown(this.pathView(it.path)), click: null }; }
+      case "files-hist": { const h = this.histLinks().file(it.path); return h ? { text: `${fileWords(h.path, h.who, now, shown)} \u00b7 ${shown(this.pathView(h.path, h.space))}${h.dir ? "/" : ""}`, click: null } : { text: shown(this.pathView(it.path)), click: null }; }
       case "moment-head": { const M = this.moment?.M; return M ? { text: M.live ? procWords({ ...M, live: true }, now, life, shown) : procWords(M, now, life, shown), click: null } : null; }
       case "moment-row": { const M = this.moment?.M, f = M?.files.find(x => x.path === it.path); return f ? { text: `${shown(f.view ?? f.path)} \u00b7 ${shown(M.name)}: ${f.kinds.map(k => `${KIND_SAID[k.k]} ${num(k.n)}\u00d7`).join(", ")}${f.at != null ? ` \u00b7 ${agoOf(now - f.at)}` : ""}`, click: null } : null; }
       case "insp-hist-list": return { text: `History: the processes that ended in the last ${this.histWords()}, the newest at the top \u00b7 Scroll: more`, click: null };
@@ -5159,7 +5161,8 @@ export class Monitor {
       case "files-chip": return { text: "The files Inspector is off screen, that way", click: "bring it into view" };
       // ((H2) The history half's parts.)
       case "files-hist": case "files-hist-list": return this.histHint(it);
-      case "files-head": return { text: it.n ? `Files: the ${num(it.n)} the map shows, alerts first, then the newest touch first` : "Files: none on the map yet (a file shows here when a comet touches it)", click: null };
+      // ((MOD-2C4) The folders a program touched have rows too: counted apart.)
+      case "files-head": return { text: it.n ? `Files: the ${it.dirs > 0 ? `${num(it.n - it.dirs)} ${it.n - it.dirs === 1 ? "file" : "files"} and ${num(it.dirs)} ${it.dirs === 1 ? "folder" : "folders"}` : num(it.n)} the map shows, alerts first, then the newest touch first` : "Files: none on the map yet (a file shows here when a comet touches it)", click: null };
       case "files-list": return { text: `Files: every file the map shows (${num(it.n ?? 0)}) \u00b7 Scroll: more`, click: null };
       // ((R2F-c, E9) The budget's badge (the head's or the strip's): the numbers as the picture has them.)
       case "files-left": return { text: `comet-core sends the newest ${num(it.sent ?? 0)} touched files; ${num(it.n ?? 0)} older ones aren't shown`, click: null };
@@ -5171,7 +5174,8 @@ export class Monitor {
         // ((SHOW-M2, part ENG-LAG) A late touch's real time.)
         const e = (this.pic?.files ?? []).find(x => x?.path === r.path) ?? (this.pic?.outside ?? []).find(x => x?.path === r.path), real = typeof e?.real === "number" ? e.real : null;
         const did = r.kinds.map(x => `${KIND_SAID[x.k]} ${num(x.n)}\u00d7`).join(", "), when = real !== null ? ` \u00b7 last ${lateWords(real, this.now())}` : r.last != null ? ` \u00b7 last ${ago(this.now() - r.last)}${ago(this.now() - r.last) === "now" ? "" : " ago"}` : "";
-        return { text: `${shown(r.view ?? r.path)}${r.sens ? " \u00b7 a sensitive file" : ""}${did ? ` \u00b7 ${did}` : ""}${when}`, click: "show its row in the tree" };
+        // ((MOD-2C4) A folder's row: its name with its slash, "a sensitive place" when it's one (~/.ssh listed).)
+        return { text: `${shown(r.view ?? r.path)}${r.dir ? "/" : ""}${r.sens ? (r.dir ? " \u00b7 a sensitive place" : " \u00b7 a sensitive file") : ""}${did ? ` \u00b7 ${did}` : ""}${when}`, click: "show its row in the tree" };
       }
     }
     return null;

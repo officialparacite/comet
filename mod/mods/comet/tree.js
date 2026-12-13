@@ -234,6 +234,13 @@ export function treeLayout(pic, o = {}) {
   // row of this layout (the process Inspector lights only them, and only they keep a cable: the list matches the tree).)
   const LENS = V?.lens ?? null, bright = LENS ? new Set() : null;
   const lastOf = e => Number.isFinite(e?.last) ? e.last : typeof e?.gone === "number" ? e.gone : null;
+  // ((MOD-2C4, TRUTH-2C's finding 1; the owner: `ls` "only shows the files in the file tree and not the folders") A folder's
+  // own entry with a touch (listed, its details read, made, removed, moved: changes-protocol.md, ENG-2C3's section) is a row
+  // at its folder's place as a file's entry is: its node's record (fo), lighting it by its own touch and kind, counted,
+  // living its Row life. One with no touch (the listing's plain folders) is none, as before; the space's own folder is the
+  // entry at "" (its node the space's: PL.abs("")). FOIN: whether node N holds one now (its row is then a folder's).)
+  const foOf = e => Boolean(e?.folder && !e.folded) && lastOf(e) !== null;
+  const foIn = n => { for (const it of n.items) if (it.fo) return true; return false; };
   // (Which of two entries lights a folder: the newer touch, the first path by name between two touched at once.)
   const tOf = x => x.t ?? 0, beats = (x, b) => tOf(x) > tOf(b) || (tOf(x) === tOf(b) && x.e.path < b.e.path);
   const placeFolded = e => Number.isFinite(e.count) && e.count > 0 && (e.path.startsWith("~/") || e.path.startsWith("$TMPDIR/") || e.path.startsWith("/"));
@@ -296,7 +303,7 @@ export function treeLayout(pic, o = {}) {
       // ((MERGE-2M, CRASH5's note) And show-mod's kinds memo (kmOf): its key, so a node back on the tree works its kinds
       // out again; the memo's numbers hold nothing.)
       if (c.kmv !== undefined) c.kmv = undefined;
-      p.dir = p === top || k.length > 0 || p.dirN > 0 || p.space !== null;
+      p.dir = p === top || k.length > 0 || p.dirN > 0 || p.space !== null || foIn(p);
     };
     // (Each change waits at its node (queue: its pending counts, newest touch, light and the newest touch that left), and
     // the folders take them once a layout, deepest first (settle): each node once, however many paths changed below.)
@@ -324,6 +331,8 @@ export function treeLayout(pic, o = {}) {
       // a pass over every entry makes the heap once at its end instead (bulk).)
       if (!bulk) heapPush(ix, x.t + life, x);
       if (x.dir) { n.dirN++; n.dir = true; n.engine = true; }
+      // ((MOD-2C4) A folder's own entry: its node a folder's row, with its chevron (no engine fold).)
+      else if (x.fo) n.dir = true;
       queue(n).pLive = true;
       n.pNum++; n.pCount += x.w;
       if (x.sens) n.pSens++;
@@ -337,7 +346,8 @@ export function treeLayout(pic, o = {}) {
       const n = x.n, its = n.items, last = its.pop();
       if (last !== x) { its[x.ii] = last; last.ii = x.ii; }
       x.on = false;
-      if (x.dir) { n.dirN--; n.engine = n.dirN > 0; n.dir = n === top || n.kids.length > 0 || n.dirN > 0 || n.space !== null; }
+      if (x.dir) { n.dirN--; n.engine = n.dirN > 0; n.dir = n === top || n.kids.length > 0 || n.dirN > 0 || n.space !== null || foIn(n); }
+      else if (x.fo) n.dir = n === top || n.kids.length > 0 || n.dirN > 0 || n.space !== null || foIn(n);
       queue(n).pLive = true;
       n.pNum--; n.pCount -= x.w;
       if (x.sens) n.pSens--;
@@ -391,19 +401,21 @@ export function treeLayout(pic, o = {}) {
       }
     };
     // Each entry of the picture against its record: alive (its last touch younger than the row life), not a folder's own
-    // entry, not a program's own file (but a sensitive one).
-    // ((T2b) Every entry that would be a row when alive (not a folder's own entry, not a program's own file but a
-    // sensitive one) is counted at its node, alive or not (allN: a gray folder's +N, the touched files it folds).)
+    // entry with no touch ((MOD-2C4) one with a touch is a row as a file's), not a program's own file (but a sensitive one).
+    // ((T2b) Every entry that would be a row when alive (not an untouched folder's own entry, not a program's own file but
+    // a sensitive one) is counted at its node, alive or not (allN: a gray folder's +N, the touched files it folds).)
     const tally = (x, d) => { const n = queue(x.n ?? (x.n = known(x.a))); n.pAll += d * x.w; };
-    const set = (x, t, w, sens, dir) => { if (w !== x.w) { tally(x, -1); x.w = w; tally(x, 1); } x.t = t; x.sens = sens; x.dir = dir; };
+    const set = (x, t, w, sens, dir, fo) => { if (w !== x.w) { tally(x, -1); x.w = w; tally(x, 1); } x.t = t; x.sens = sens; x.dir = dir; x.fo = fo; };
     const off = (x, p) => { if (x.on) { drop(x); gone.push(p); } };
     const see = e => {
-      if (!e || typeof e.path !== "string" || !e.path) return;
+      // ((MOD-2C4) The space's own folder's entry is at "": a path like any (no other entry is empty).)
+      if (!e || typeof e.path !== "string" || (!e.path && !e.folder)) return;
       const p = e.path;
       let x = recs.get(p);
       if (x !== undefined && x.s === w0) return;
       const t = Number.isFinite(e.last) ? e.last : typeof e.gone === "number" ? e.gone : null, sens = Boolean(e.sensitive) || (alerted.size > 0 && alerted.has(p));
-      const counts = !(e.folder && !e.folded) && (sens || ownOut.size === 0 || !ownOut.has(p));
+      // ((MOD-2C4) A folder's own entry counts once it has a touch (foOf), as a file's.)
+      const fo = foOf(e), counts = (fo || !(e.folder && !e.folded)) && (sens || ownOut.size === 0 || !ownOut.has(p));
       if (!counts) { if (x !== undefined) { off(x, p); tally(x, -1); recs.delete(p); } return; }
       const show = t !== null && life - (now - t) > 0;
       // ((R2F-c, E9) Every entry weighs 1, an engine's folded folder too (its own listing's touch: its touched files are
@@ -413,7 +425,7 @@ export function treeLayout(pic, o = {}) {
       if (x === undefined) {
         let a = ABS.get(p);
         if (a === undefined) { a = PL.abs(p); ABS.set(p, a); }
-        x = { e, a, t, w, sens, dir, live: true, held: false, unlit: false, n: null, ii: -1, s: w0, on: false };
+        x = { e, a, t, w, sens, dir, fo, live: true, held: false, unlit: false, n: null, ii: -1, s: w0, on: false };
         recs.set(p, x); seen++;
         tally(x, 1);
         if (show) add(x);
@@ -422,8 +434,8 @@ export function treeLayout(pic, o = {}) {
       x.s = w0; seen++;
       const was = x.e;
       x.e = e;
-      if (!show || !x.on) { off(x, p); set(x, t, w, sens, dir); if (show) add(x); return; }
-      if (w === x.w && sens === x.sens && dir === x.dir && Boolean(was.did || was.gone) === Boolean(e.did || e.gone) && t >= x.t) {
+      if (!show || !x.on) { off(x, p); set(x, t, w, sens, dir, fo); if (show) add(x); return; }
+      if (w === x.w && sens === x.sens && dir === x.dir && fo === x.fo && Boolean(was.did || was.gone) === Boolean(e.did || e.gone) && t >= x.t) {
         if (t > x.t || was.did !== e.did || was.gone !== e.gone) touch(x, t);
         // ((SHOW-M7) Its entry new with nothing else moved (a who row added at an older time): the kinds kept below its
         // folders (kmOf) looked at again.)
@@ -431,7 +443,7 @@ export function treeLayout(pic, o = {}) {
         return;
       }
       drop(x, t >= x.t && (Boolean(e.did || e.gone) || !(was.did || was.gone)));
-      set(x, t, w, sens, dir);
+      set(x, t, w, sens, dir, fo);
       add(x);
     };
     // ((SPEED-2b) From the visible set's change log of this picture (O.log, treevis.js logOf) when it follows the one the
@@ -471,7 +483,7 @@ export function treeLayout(pic, o = {}) {
     settle();
     // (The spaces: joined while a live path is below their folder; their marks made again.)
     for (const s of spaces) if (!s.joined) s.joined = (nodes.get(s.folder)?.num ?? 0) > 0;
-    for (const n of ix.marks) { n.space = null; n.alone = false; n.dir = n === top || n.kids.length > 0 || n.dirN > 0; }
+    for (const n of ix.marks) { n.space = null; n.alone = false; n.dir = n === top || n.kids.length > 0 || n.dirN > 0 || foIn(n); }
     ix.marks = [];
     top.dir = true;
     for (const s of spaces) {
@@ -499,16 +511,17 @@ export function treeLayout(pic, o = {}) {
     const items = [], F = PL.F;
     const inFirst = a => F !== null && under(a, F);
     const take = (e0, mine) => {
-      if (!e0 || typeof e0.path !== "string" || !e0.path) return;
+      if (!e0 || typeof e0.path !== "string" || (!e0.path && !e0.folder)) return;
       const sens = isSens(e0);
-      const folder = Boolean(e0.folder && !e0.folded);
-      if (folder && !(whole && mine)) return;
+      // ((MOD-2C4) A folder's own entry with a touch is taken as a file's (fo); one with none only for the whole space.)
+      const folder = Boolean(e0.folder && !e0.folded), fo = folder && foOf(e0);
+      if (folder && !fo && !(whole && mine)) return;
       if (!sens && ownOut.size > 0 && ownOut.has(e0.path)) return;
       const unlit = lit ? !lit.has(e0.path) : false;
       if (unlit && !whole) return;
       // ((SHOW-M5) Through the lens: its touches of the kinds on (none: the whole space's untouched row).)
-      const le = LENS && !folder ? lensEntry(e0, LENS) : e0, e = le ?? e0;
-      const t = LENS && (le === null || unlit) ? null : lastOf(e), left = t === null || folder ? 0 : Math.min(life, life - (now - t));
+      const le = LENS && (!folder || fo) ? lensEntry(e0, LENS) : e0, e = le ?? e0;
+      const t = LENS && (le === null || unlit) ? null : lastOf(e), left = t === null || (folder && !fo) ? 0 : Math.min(life, life - (now - t));
       const live = left > 0;
       if (bright !== null && live && !unlit) lensTouchers(e, now - life, bright, e0);
       const isHeld = !live && held.size > 0 && held.has(e.path);
@@ -518,7 +531,7 @@ export function treeLayout(pic, o = {}) {
       if (!live && !isHeld && !inFirst(a)) return;
       const dir = folder || Boolean(e.folded) || placeFolded(e);
       // ((FIX) HOLD: the pointer (or the ⚠ chip's pick) holds its path in the visible set, live or not: never in "+N more".)
-      items.push({ e, a, t, live, sens, dir, held: isHeld, hold: held.size > 0 && held.has(e.path), unlit, w: 1 });
+      items.push({ e, a, t, live, sens, dir, fo, held: isHeld, hold: held.size > 0 && held.has(e.path), unlit, w: 1 });
     };
     for (const e of pic?.files ?? []) take(e, true);
     for (const e of pic?.outside ?? []) take(e, false);
@@ -879,12 +892,15 @@ export function treeLayout(pic, o = {}) {
   // own tree shows them). The index counts them per node (allN); else counted here.)
   const grays = out.filter(r => r.gray && r.kind === "dir");
   const allOf = a => nodes.get(a)?.allN ?? 0;
-  if (grays.length && ix) for (const r of grays) r.folded = allOf(r.a) - (r.tag === "/" ? alone.reduce((n, s) => n + (under(s.folder, r.a) ? allOf(s.folder) : 0), 0) : 0);
+  // ((MOD-2C4) Less the gray folder's own entry (a folder's touch is its parents' +N, not its own: as the whole path counts).)
+  const selfW = r => { const x = ix?.recs.get(r.key); return x !== undefined && x.fo && x.a === r.a ? x.w : 0; };
+  if (grays.length && ix) for (const r of grays) r.folded = allOf(r.a) - selfW(r) - (r.tag === "/" ? alone.reduce((n, s) => n + (under(s.folder, r.a) ? allOf(s.folder) : 0), 0) : 0);
   else if (grays.length) {
     const at = new Map(grays.map(r => [r.a, 0])), tagAt = new Map(grays.map(r => [r.a, r.tag]));
     for (const e of [...(pic?.files ?? []), ...(pic?.outside ?? [])]) {
-      if (!e || typeof e.path !== "string" || !e.path || (e.folder && !e.folded) || (!isSens(e) && ownOut.size > 0 && ownOut.has(e.path))) continue;
-      // ((R2F-c) As the index: an entry with no touch time weighs nothing; any other 1, an engine's fold too.)
+      if (!e || typeof e.path !== "string" || (!e.path && !e.folder) || (!isSens(e) && ownOut.size > 0 && ownOut.has(e.path))) continue;
+      // ((R2F-c) As the index: an entry with no touch time weighs nothing; any other 1, an engine's fold too; ((MOD-2C4)
+      // a folder's own entry with a touch too, counted from its folder up as a file is.)
       if (lastOf(e) === null) continue;
       let a = ABS.get(e.path);
       if (a === undefined) { a = PL.abs(e.path); ABS.set(e.path, a); }
@@ -965,7 +981,7 @@ export function treeLayout(pic, o = {}) {
   // ---- each row's light: who touched it last, what was done, its life left (the meter), when it dies.
   const lightOf = r => {
     const ns = r.node ? [r.node] : r.gnodes ?? (r.kind === "more" ? [] : null);
-    if (!ns) return { by: null, color: null, did: null, gone: null, sens: false, sensIn: false, lib: false, ticks: 0, meter: 0, goal: 0, dead: false, held: false, unlit: false, last: null, live: false, ends: Infinity };
+    if (!ns) return { by: null, color: null, did: null, gone: null, sens: false, sensIn: false, lib: false, ticks: 0, meter: 0, goal: 0, dead: false, held: false, unlit: false, last: null, live: false, ends: Infinity, self: false };
     let live = false, newest = -Infinity, best = null, allHeld = ns.length > 0, isLit = !lit;
     for (const n of ns) {
       if (n.live) { live = true; if (n.newest > newest) newest = n.newest; }
@@ -973,12 +989,20 @@ export function treeLayout(pic, o = {}) {
       if (!n.allHeld) allHeld = false;
       if (n.lit) isLit = true;
     }
+    const always = r.pinned || r.space !== null;
+    // ((MOD-2C4) `/` and a space's row (always shown, plain while lit from below: treedraw.js plainRow) lit by their own
+    // folder's entry alone while it lives (V7's footage of `ls`: the space's row in eza's lime, its eye, its meter):
+    // self, its own newest live one.)
+    let self = null;
+    if (always && r.node) for (const it of r.node.items) if (it.fo && it.live !== false && it.unlit !== true && (!self || beats(it, self))) self = it;
+    if (self) { live = true; newest = self.t; best = self; }
     const left = live ? Math.min(life, life - (now - newest)) : 0, be = best?.e ?? null;
-    const w = whoLastOf(be), pr = w ? byId.get(w[0]) : null, sens = r.kind === "file" && Boolean(r.node?.items.some(it => it.sens));
+    // ((MOD-2C4) A folder's row sensitive by its own entry (a sensitive place listed: ~/.ssh), as a file's by its own.)
+    const w = whoLastOf(be), pr = w ? byId.get(w[0]) : null, sens = Boolean(r.node?.items.some(it => it.sens && (r.kind === "file" || it.fo)));
     // ((T2, the lead's settling, Dec 11 ~21:25) The folders above a live sensitive file red too (sensIn), so a scrolled
     // list still leads to it; `sens` stays the sensitive path's own row.)
     const sensIn = !sens && r.kind !== "file" && ns.some(n => n.sensLive);
-    const meter = live ? Math.min(1, left / life) : 0, always = r.pinned || r.space !== null;
+    const meter = live ? Math.min(1, left / life) : 0;
     // ((P2, item 6; round 2: "rows kept from the past show gray") In the whole-space view a touched row past its Row life
     // (nothing of it alive or held) is gray as fold back's rows: no colour, no kind icon; an untouched one stays plain, a
     // sensitive one red, `/` and a space's row as item 2 draws them.)
@@ -987,15 +1011,17 @@ export function treeLayout(pic, o = {}) {
     // ((MOTION, item 3) Deleted is a row's own: the newest of its own entries says it, never a file below it (VR-PC1: `/`
     // and `$TMPDIR/` read deleted from 14.9 s to past 20 s, the temp repos' rm under them being their newest touch); `/`
     // and a space's row never are.)
-    let own = null;
+    let own = self;
     if (!always && !past) for (const n of ns) for (const it of n.items) if ((it.e.did || it.e.gone) && (!own || beats(it, own))) own = it;
     // ((SHOW-M, show-contract.md §4.1) A library read's file row (Library reads on: its entry carries `library`): a live row
     // drawn half bright (treedraw.js); a folder on a library path a plain folder row.)
-    const lib = r.kind === "file" && !sens && be?.library === true;
+    // ((MOD-2C4) A folder's row too while its own entry lights it (a system folder listed, Library reads on).)
+    const lib = (r.kind === "file" || Boolean(best?.fo)) && !sens && be?.library === true;
+    // ((MOD-2C4) A row lit by its own touch alone (self: `/`, a space's) ends with it: its light, not the row, goes then.)
     return { by: off ? null : pr?.id ?? null, color: off ? null : sens || sensIn ? RED : pr ? procColor(pr) : null, sensIn, did: off ? null : be?.did ?? null, gone: own?.e?.gone ?? null, sens, lib,
       gray: Boolean(r.gray) || past,
       ticks: live ? Math.ceil(left / 1000) : 0, meter, goal: live ? Math.max(0, (left - 1000) / life) : 0, dead: false, held: !live && allHeld, unlit: !isLit, last: lastOf(be),
-      live, ends: live && !always ? now + left : Infinity };
+      live, ends: live && (!always || self) ? now + left : Infinity, self: self !== null };
   };
   // ---- the rows at their places (L2 places them on screen; these are the drawing's world places until then), every
   // row ending at the tree's right edge, a gap before each tree after the first; rows of the layout before kept by key.
@@ -1029,7 +1055,7 @@ export function treeLayout(pic, o = {}) {
     o.depth = d.depth; o.kind = d.kind; o.name = name; o.open = isOpen; o.canOpen = d.kind === "dir" && !d.busy; o.folded = d.folded; o.group = d.group; o.members = d.members;
     o.gray = lt.gray ?? d.gray; o.manual = d.manual; o.listed = d.listed; o.busy = d.busy; o.chain = d.chain; o.space = d.space; o.pinned = d.pinned; o.more = d.more ?? 0; o.closed = Boolean(d.closed);
     o.by = lt.by; o.color = lt.color; o.sensIn = lt.sensIn; o.did = lt.did; o.gone = lt.gone; o.sens = lt.sens; o.lib = lt.lib; o.ticks = lt.ticks; o.meter = lt.meter; o.goal = lt.goal; o.dead = lt.dead;
-    o.held = lt.held; o.unlit = lt.unlit; o.last = lt.last; o.live = lt.live; o.ends = lt.ends;
+    o.held = lt.held; o.unlit = lt.unlit; o.last = lt.last; o.live = lt.live; o.ends = lt.ends; o.self = lt.self;
     o.bold = d.depth === 0; o.engine = Boolean(d.node?.engine); o.parent = d.parent; o.x = x; o.y = y; o.w = w; o.h = ROW_H;
     o.inp = { x, y: y + ROW_H / 2 }; o.out = { x: RX, y: y + ROW_H / 2 }; o.guideX = d.depth === 0 ? null : TX + (d.depth - 1) * INDENT + GUIDE_IN;
     return o;
@@ -1135,7 +1161,7 @@ function rowInto(r, f) {
   r.open = f.open; r.canOpen = f.canOpen; r.folded = f.folded; r.group = f.group; r.members = f.members; r.gray = f.gray; r.manual = f.manual; r.listed = f.listed;
   r.busy = f.busy; r.chain = f.chain; r.space = f.space; r.pinned = f.pinned; r.more = f.more; r.closed = f.closed; r.by = f.by; r.color = f.color;
   r.sensIn = f.sensIn; r.did = f.did; r.gone = f.gone; r.sens = f.sens; r.lib = f.lib; r.ticks = f.ticks; r.meter = f.meter; r.goal = f.goal;
-  r.dead = f.dead; r.held = f.held; r.unlit = f.unlit; r.last = f.last; r.live = f.live; r.ends = f.ends; r.bold = f.bold; r.engine = f.engine;
+  r.dead = f.dead; r.held = f.held; r.unlit = f.unlit; r.last = f.last; r.live = f.live; r.ends = f.ends; r.self = f.self; r.bold = f.bold; r.engine = f.engine;
   r.parent = f.parent; r.x = f.x; r.y = f.y; r.w = f.w; r.h = f.h; r.inp = f.inp; r.out = f.out; r.guideX = f.guideX;
 }
 // ((SPEED-3) A folder shown as one row (busy, or closed by hand): its paths (mb, each one's place in it: mi) and how many of

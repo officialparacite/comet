@@ -1,5 +1,11 @@
 // Part MOD-2C4 (Dec 13 2026): the truth check's mod findings (TRUTH-2C, truth2c-report.md §3-§5; truth2c-fix-plan.md),
 // each section failing on mod-2c 05a289c (the build TRUTH-2C drew was f238fa4; 05a289c draws the same for these):
+//    1. (finding 1, the owner's `ls`) every folder a program listed or read the details of has a row of its own, as a
+//       file's: its kind's icon and colour, its meter, its Row life, the chips' counts, both Inspectors, History, hover
+//       words; the space's own folder (the entry at "") lights its row by its own touch (V7's footage);
+//    2. (finding 1, the lead's case a) the same outside the project: the folders the terminal listed elsewhere, `/` too;
+//    3. (finding 1, `find`) a program that touched folders alone: its folder rows, its ripples and its cable; a folded
+//       folder stays folded with its count; a folder with no touch (the listing's) is no row, as before;
 //    5. (finding 10) one program's touches past the ripple caps light in the order they were touched, none later than the
 //       last ripple's light, none lost;
 //   node tests/mod/truth2c.mjs        (T2C_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-mod2c4.json's copy)
@@ -76,6 +82,122 @@ function lsPicture(seq, T, o = {}) {
     // (The listing's own folders below: no touch, never a row.)
     { path: "crate/src", folder: true }, { path: "src/lib", folder: true }];
   return picture(seq, T, procs, files);
+}
+
+// ---- 1. the owner's `ls` in the project: every folder a row, the project's own row lit by its own touch --------------
+if (on(1)) {
+  const w = await treeWorld(), m = w.monitor();
+  const T = H().clock + 50, LIFE = 10_000;
+  await show(w, lsPicture(1, T));
+  const E = "1@1/eza", eza = m.pic.procs.find(p => p.id === E), hue = mod.hues.procColor(eza);
+  // (a) the rows: each folder's own, at its place, a folder's (its chevron), live, read by eza, in eza's colour.
+  for (const f of FOLDERS4) {
+    const r = row(m, f);
+    assert(r, `${f}/ has a row of its own (05a289c: none; tree.js dropped every folder entry: ${m.L.rows.map(x => x.key)})`);
+    assert(r.kind === "dir" && r.live && r.did === "read" && r.by === E && r.color === hue && r.meter > 0.3, `${f}/: a live folder row read by eza, its colour, its meter (${JSON.stringify({ kind: r.kind, live: r.live, did: r.did, by: r.by, meter: r.meter })})`);
+    assert(r.parent === "" && r.canOpen !== false && !r.engine, `${f}/ under the project's row, with its chevron (no engine fold)`);
+    assert.deepEqual(r.members, [f], `${f}/'s own entry is its row's member (where(${f}) lights it)`);
+    const ic = drawnIcons(w, f);
+    assert(ic.includes(TD.TREE_ICON.folder) && ic.includes(LK.DID_ICON.read) && ic.includes(LK.ICON.chevron), `${f}/ drawn with its folder icon, its chevron and 👁 (${ic})`);
+  }
+  for (const f of FILES7) assert(row(m, f)?.live && row(m, f).kind === "file", `${f}'s row as before`);
+  for (const f of ["crate/src", "src/lib"]) assert(!row(m, f), `${f}/, a folder of the listing nobody touched, no row`);
+  // (b) the project's own row (its entry at ""): lit by eza's listing of it (V7: the lime frame, the eye, the meter).
+  const sp = m.L.rows.find(r => r.space != null);
+  assert(sp && sp.key === "" && sp.self === true && sp.did === "read" && sp.by === E && sp.meter > 0.3, `the project's row lit by its own touch, eza's (${JSON.stringify(sp && { key: sp.key, self: sp.self, did: sp.did, by: sp.by })})`);
+  assert(!TD.plainRow(sp), "drawn lit, not plain (treedraw.js plainRow)");
+  assert(drawnIcons(w, "").includes(LK.DID_ICON.read), `its 👁 drawn (${drawnIcons(w, "")})`);
+  const meters = walk(w.byId("tree-meters")).map(n => S.idOf(n)).filter(id => typeof id === "string" && id.startsWith("meter:"));
+  for (const k of ["", "docs"]) assert(meters.some(id => id.startsWith(`meter:row:${k}~`)), `${k || "the project"}'s meter drawn (${meters.slice(0, 4)})`);
+  // (c) the chips: 7 files, 4 folders and the project's own folder read.
+  assert.equal(chip(w, "read"), "12", `👁 counts the 7 files, the 4 folders and the project's folder: 12 (05a289c: 7) (${chip(w, "read")})`);
+  // (d) the files Inspector: every folder, written with its slash; its head counts the files apart.
+  const F = (m.F?.rows ?? []).map(r => r.name);
+  for (const f of FOLDERS4) assert(F.includes(`~/w/sp/${f}/`), `the files Inspector lists ${f}/ (05a289c: no folder; ${F})`);
+  assert(F.includes("~/w/sp/"), `and the project's folder itself (${F})`);
+  assert(/^7 live files/.test(text(w.byId("files-head"))), `its head: 7 live files (${text(w.byId("files-head"))})`);
+  await w.hover("files-head");
+  assert(/^Files: the 7 files and 5 folders the map shows/.test(hintText(w)), `its words count both (${hintText(w)})`);
+  await w.hover("files-head", false);
+  // (e) the process Inspector's moment for eza: its folders as well as its files.
+  const M = m.momentOf(E), mf = (M?.files ?? []).map(f => f.view);
+  for (const f of FOLDERS4) assert(mf.includes(`~/w/sp/${f}/`), `eza's moment lists ${f}/ (${mf})`);
+  // (f) the hover words of a folder row.
+  assert.equal(m.rowHint(row(m, "docs")).text, "~/w/sp/docs/", `docs/'s words: its place (${m.rowHint(row(m, "docs")).text})`);
+  // (h) Row life: past it, every folder row goes as the files' do, the project's row plain again; History keeps them.
+  w.core.push({ ...lsPicture(2, T), at: T + LIFE + 200 });
+  for (let i = 0; i < 60 && m.pic?.seq !== 2; i++) await w.frame(50);
+  H().clock = T + LIFE + 400;
+  await w.frame(100); await settle(w); await w.frame();
+  for (const f of FOLDERS4) assert(!row(m, f)?.live, `${f}/ past its Row life: no live row`);
+  // (Fold back keeps the first level gray: a gray folder's +N counts the touched entries inside it, not its own touch.)
+  for (const f of FOLDERS4) assert(row(m, f)?.gray && row(m, f).folded === 0, `${f}/ gray with no +N: nothing touched inside it, its own touch is its parents' (${row(m, f)?.gray}, +${row(m, f)?.folded})`);
+  const sp2 = m.L.rows.find(r => r.space != null);
+  assert(sp2 && !sp2.self && TD.plainRow(sp2), "the project's row plain again");
+  assert.equal(chip(w, "read"), "0", `👁 0 once every row's life is over (${chip(w, "read")})`);
+  const hist = (m.F?.hist ?? []).map(h => `${h.view ?? h.path}${h.dir ? "/" : ""}`);
+  for (const f of FOLDERS4) assert(hist.some(h => h.endsWith(`${f}/`)), `History keeps ${f}/ (${hist})`);
+  pass("1 (the owner's ls in the project): each folder eza read has a row of its own (folder icon, chevron, 👁 in eza's colour, its meter), the listing's untouched folders none; the project's row lit by its own entry, drawn lit with its 👁 and meter; 👁 counts 12; the files Inspector lists the folders with their slash (its head 7 live files, its words 7 files and 5 folders); eza's moment lists them; a folder's words name it; past Row life they go, the project's row plain again, History keeps them");
+}
+
+// ---- 2. the lead's case a: the terminal outside its space's project --------------------------------------------------
+if (on(2)) {
+  const w = await treeWorld(), m = w.monitor();
+  const T = H().clock + 50, B = "1@1", E = "1@1/eza";
+  const places = FILES7.map((p, i) => [`~/w/elsewhere/${p}`, "read", T - 300 + i]);
+  const out = [folder("~/w/elsewhere", [[E, "read", 1, T - 310]]), folder("/", [[E, "read", 1, T - 305]]),
+    ...FOLDERS4.map((p, i) => folder(`~/w/elsewhere/${p}`, [[E, "read", 1, T - 290 + i]])), ...FILES7.map((p, i) => entry(`~/w/elsewhere/${p}`, [[E, "read", 1, T - 300 + i]]))];
+  await show(w, picture(1, T, [proc(B, "bash", []), proc(E, "eza", places, { parent: B })], [], { outside: out }));
+  const at = a => m.L.rows.find(r => r.real === a) ?? null;
+  const top = at(AWAY);
+  assert(top && top.kind === "dir" && top.live && top.did === "read" && top.by === E, `~/w/elsewhere/ (where eza ran) its row, read by eza (${m.L.rows.map(r => r.real)})`);
+  for (const f of FOLDERS4) { const r = at(`${AWAY}/${f}`); assert(r && r.kind === "dir" && r.live && r.did === "read" && r.parent === top.key, `${f}/ under it, read by eza`); }
+  const root = m.L.root;
+  assert(root?.self === true && root.did === "read" && root.by === E, "`/` lit by its own touch (eza's details read of it)");
+  const sp = m.L.rows.find(r => r.space != null);
+  assert(sp && !sp.self && TD.plainRow(sp) && !sp.live, "the space's own row (nothing in its project touched) plain, standing alone");
+  assert.equal(chip(w, "read"), "13", `👁: 7 files, 4 folders, ~/w/elsewhere and / (${chip(w, "read")})`);
+  const F = (m.F?.rows ?? []).map(r => r.name);
+  for (const f of FOLDERS4) assert(F.includes(`~/w/elsewhere/${f}/`), `the files Inspector lists ~/w/elsewhere/${f}/ (${F})`);
+  // (A sensitive place listed (~/.ssh: its entry sensitive, an alert on it): its row red with ⚠, as a sensitive file's.)
+  const w2 = await treeWorld(), m2 = w2.monitor(), T2 = H().clock + 50, LS = "1@1/ls";
+  const lib = folder("/usr/lib", [[LS, "read", 1, T2 - 90]], { library: true });
+  await show(w2, picture(1, T2, [proc(B, "bash", []), proc(LS, "ls", [], { parent: B })], [],
+    { outside: [folder("~/.ssh", [[LS, "read", 1, T2 - 100]], { sensitive: true }), lib], alerts: [{ path: "~/.ssh", proc: LS, at: T2 - 100 }], unseen: 1, more: { show: { library: true } } }));
+  const ssh = m2.L.rows.find(r => r.real === `${HOME}/.ssh`);
+  assert(ssh && ssh.sens && ssh.color === LK.RED && drawnIcons(w2, ssh.key).includes(LK.ICON.alert), `~/.ssh/ listed: its row red with ⚠ (${JSON.stringify(ssh && { sens: ssh.sens, color: ssh.color })})`);
+  assert(/\u26a0 a sensitive place$/.test(m2.rowHint(ssh).text), `its words (${m2.rowHint(ssh).text})`);
+  // (A system folder listed with Library reads on: its row half bright, its words say a library read.)
+  const ul = m2.L.rows.find(r => r.real === "/usr/lib");
+  assert(ul && ul.lib && ul.kind === "dir", `/usr/lib/ listed (Library reads on): a dim folder row (${JSON.stringify(ul && { lib: ul.lib, kind: ul.kind })})`);
+  assert(/^\/usr\/lib\/ · read by ls .* · a library read \(Settings › Show\)$/.test(m2.rowHint(ul).text), `its words say it (${m2.rowHint(ul).text})`);
+  pass("2 (case a, outside the project): ~/w/elsewhere/ and its four folders have rows read by eza, `/` lit by its own touch, the space's row plain; 👁 13; the files Inspector lists the folders; ~/.ssh/ listed red with ⚠ (\"a sensitive place\"); /usr/lib/ listed with Library reads on dim, its words a library read");
+}
+
+// ---- 3. `find`: folders alone; its ripples and cable; a folded folder stays folded ----------------------------------
+if (on(3)) {
+  const w = await treeWorld(), m = w.monitor();
+  const T = H().clock + 50, B = "1@1", FD = "1@1/find";
+  const dirs = ["crate", "crate/src", "docs", "empty", "src", "src/lib"];
+  const files = [folder(".git", [[FD, "read", 1, T - 200]], { folded: true, why: ["git"], count: 45 }), ...dirs.map((p, i) => folder(p, [[FD, "read", 1, T - 190 + i]]))];
+  let cables = null, keys = null;
+  await show(w, picture(1, T, [proc(B, "bash", []), proc(FD, "find", [], { parent: B, argv: ["find", ".", "-name", "*.md"] })], files),
+    { before: m => { cables = m.L.circles.map(c => c.id); keys = new Set([...m.flow.ripples.map(r => r.key), ...m.flow.lightWaits(m.flow.now).keys()]); } });
+  for (const d of dirs) assert(row(m, d)?.live && row(m, d).kind === "dir" && row(m, d).by === FD, `${d}/ a live row read by find (05a289c: only .git's fold)`);
+  const git = row(m, ".git");
+  assert(git && git.engine && !m.L.rows.some(r => r.key.startsWith(".git/")), `.git/ stays the engine's fold, nothing of it opened (${m.L.rows.map(r => r.key)})`);
+  assert(cables.includes(FD), `find's cable and comet as its touches came (05a289c: none: a process that touched no file gets none; ${cables})`);
+  for (const d of dirs) assert(keys.has(d), `${d}/'s ripple or its light with one as the picture came (${[...keys]})`);
+  // (A busy folder (over 40 live rows) holding folders find listed: its hover list has them, written with their slash.)
+  const LI = await import(modFile("list"));
+  const w3 = await treeWorld(), m3 = w3.monitor(), T3 = H().clock + 50;
+  // (Names without digits: numbered folders would group, "d…" ×45.)
+  const many = Array.from({ length: 45 }, (_, i) => folder(`target/x${String.fromCharCode(97 + Math.floor(i / 26))}${String.fromCharCode(97 + i % 26)}`, [[FD, "read", 1, T3 - 100 + i]]));
+  await show(w3, picture(1, T3, [proc(B, "bash", []), proc(FD, "find", [], { parent: B })], [folder("target", [[FD, "read", 1, T3 - 101]]), ...many]));
+  const tg = row(m3, "target"), pocket = LI.busyEntries(tg, m3.L, m3.pic);
+  assert(tg?.busy && tg.busy.count === 46, `target/ folds busy with its 45 folders and its own touch (${JSON.stringify(tg?.busy)})`);
+  assert(pocket.length === 45 && pocket.every(x => x.kind === "dir" && x.name.endsWith("/")), `its hover list: the 45 folders, each a folder (${pocket.slice(0, 2).map(x => x.name)})`);
+  pass("3 (find): every folder find listed has a live row in its colour, its ripple (or past the caps its light with the one before it), .git/ stays folded with its count, find has its cable and comet; a busy folder of 45 folders folds, its hover list has them");
 }
 
 // ---- 5. touches past the ripple caps light in the order they came ------------------------------------------------------

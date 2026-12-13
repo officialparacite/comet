@@ -119,7 +119,7 @@ export function kindCounts(pic, V) {
   if (!pic) return n;
   const ticks = V?.ticks instanceof Map ? V.ticks : null, folded = V?.folded instanceof Set ? V.folded : null;
   const boxes = [];
-  for (const e of pic.files ?? []) if (e && typeof e.path === "string" && (!e.folder || e.folded)) boxes.push(e);
+  for (const e of pic.files ?? []) if (e && typeof e.path === "string" && (!e.folder || e.folded || Number.isFinite(e.last) || typeof e.gone === "number")) boxes.push(e);
   for (const e of pic.outside ?? []) if (e && typeof e.path === "string") boxes.push(e);
   for (const e of boxes) {
     if (folded?.has(e.path)) continue;
@@ -135,14 +135,16 @@ export function kindCounts(pic, V) {
 // once in each kind done to it in its row life, the Row life before its last touch (a touch that long before the last
 // is an older life's: the videos' rule; `who` keeps each process's newest touch of a kind); a file read and made counts
 // in both. Every touched file of the picture counts, programs' own files too (round 2: nothing is exempt); an engine's
-// folded folder only when it was listed itself (its touched files are entries of their own), a folder's own entry never.
+// folded folder only when it was listed itself (its touched files are entries of their own); ((MOD-2C4, TRUTH-2C's finding
+// 1) a folder's own entry with a touch as a file's (its row is the tree's as a file's: "a chip's count is what that chip
+// alone would show"), one with none never (lastIn: no time).
 // ((SHOW-M2, the review's finding 2) LIB_BIT: a read that's a library read (its entry's `library`, Library reads on): the
 // 👁 chip's words say how many of its reads are, counted where the chip counts (its entries, folded busy folders' too).)
 const KIND_BIT = { read: 1, write: 2, new: 4 }, GONE_BIT = 8, LIB_BIT = 16;
 // Entry E's kinds in its row life as bits (read 1, write 2, new 4, gone 8; a library read's read 16 too), LAST its last
 // touch (lastOf), LIFE ms; 0: none (not a file that counts, or no kind).
 export function liveMask(e, last, life) {
-  if (last === null || (e.folder && !e.folded) || (e.folded && !e.did)) return 0;
+  if (last === null || (e.folded && !e.did)) return 0;
   const from = last - life, who = Array.isArray(e.who) ? e.who : null;
   let m = 0;
   if (who !== null && who.length) {
@@ -165,11 +167,11 @@ const countsOf = c => c[4] > 0 ? { read: c[0], write: c[1], new: c[2], gone: c[3
 // Row life (changes-protocol.md "Per-kind times in a file's who rows": a who row's fifth field, else its own kind at its
 // time; a deletion its own kind), as the lens shows a file under that chip alone: into OUT, a 5-slot array of each kind's
 // end (read, write, new, gone, and a library read's read again; -Infinity: not counted). Not a file that counts (a
-// folder's own entry, an engine's folded folder not listed itself): every end -Infinity.)
+// folder's own entry with no touch, an engine's folded folder not listed itself): every end -Infinity.)
 const KT = [0, 0, 0, 0];
 export function kindEnds(e, life, out) {
   out[0] = out[1] = out[2] = out[3] = out[4] = -Infinity;
-  if (!e || (e.folder && !e.folded) || (e.folded && !e.did) || lastIn(e) === null) return out;
+  if (!e || (e.folded && !e.did) || lastIn(e) === null) return out;
   kindTimesOf(e, KT);
   for (let j = 0; j < 4; j++) if (KT[j] > -Infinity) out[j] = KT[j] + life;
   if (out[0] > -Infinity && e.library === true && !e.sensitive) out[4] = out[0];

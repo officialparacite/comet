@@ -34,6 +34,8 @@
 //   TRUTH-2C's finding 10) lights with the latest ripple of the touches before it, so rows light in the order they were
 //   touched (lightLater); before, it lit at once, ahead of them). A burst (many folders at once) is several ripples at
 //   once, up to the cap.
+// - ((MOD-2C4, TRUTH-2C's finding 1) A folder's own touch (its listing or details read: no place in the engine) is a touch
+//   as a file's: from its entry's `who` rows (folderTouches), its row's ripple, its program's cable.)
 // - Follow: the newest ripple's row (newest), for main.js to hand to L2's monitor.followTo.
 // (Round 2 removed FXJ's travel between folders (the head stays at the root): flights, trails, jumps, the "−N s" marks and
 // the bursts' small comets; see f2-notes.md.)
@@ -154,6 +156,44 @@ export function newTouches(pr, after) {
   if (Array.isArray(pr?.places)) return pr.places.filter(p => Array.isArray(p) && typeof p[0] === "string" && Number.isFinite(p[2])).map(p => ({ path: p[0], did: p[1] ?? null, t: p[2] }));
   if (after == null || !Array.isArray(pr?.trail)) return [];
   return pr.trail.filter(p => Array.isArray(p) && typeof p[0] === "string" && Number.isFinite(p[1]) && p[1] > after).map(p => ({ path: p[0], did: null, t: p[1] }));
+}
+// ((MOD-2C4, TRUTH-2C's finding 1) The folders' own touches of picture PIC by process id (Map id -> [{path, did, t}], each
+// process's newest touch of each folder; the newest of a who row's kinds, a removal its newest toucher's "gone"): a
+// folder's listing or details read is no place and no trail step in the engine (core space.rs folder_read: "No trail step,
+// no place"), so its row's ripple and its program's cable come from its entry's `who` rows. Made once a picture.)
+const FOLDERS = new WeakMap();
+const KIND_RANK = Object.freeze({ read: 1, write: 2, new: 3, gone: 4 });
+export function folderTouches(pic) {
+  if (!pic || typeof pic !== "object") return null;
+  let m = FOLDERS.get(pic);
+  if (m !== undefined) return m;
+  m = null;
+  for (const list of [pic.files, pic.outside]) for (const e of Array.isArray(list) ? list : []) {
+    if (!e || typeof e.path !== "string" || !e.folder || e.folded || !Array.isArray(e.who)) continue;
+    let last = null;
+    for (const w of e.who) {
+      if (!Array.isArray(w) || typeof w[0] !== "string") continue;
+      let did = typeof w[1] === "string" ? w[1] : null, t = Number(w[3]);
+      const o = w[4] !== null && typeof w[4] === "object" && !Array.isArray(w[4]) ? w[4] : null;
+      if (o) for (const k in o) { const at = Number(o[k]); if (Number.isFinite(at) && KIND_RANK[k] !== undefined && (at > t || !Number.isFinite(t) || (at === t && KIND_RANK[k] > (KIND_RANK[did] ?? 0)))) { t = at; did = k; } }
+      if (!Number.isFinite(t)) continue;
+      const x = { path: e.path, did, t, id: w[0] };
+      (m ??= new Map()).has(w[0]) ? m.get(w[0]).push(x) : m.set(w[0], [x]);
+      if (!last || t >= last.t) last = x;
+    }
+    // (Its removal (the entry's `gone`, the engine's way before a folder's removal was a touch): its newest toucher's.)
+    if (last && typeof e.gone === "number" && e.gone > last.t) m.get(last.id).push({ path: e.path, did: "gone", t: e.gone, id: last.id });
+  }
+  FOLDERS.set(pic, m);
+  return m;
+}
+// ((MOD-2C4) Process ID's newest folder touch in picture PIC ({path, did, t}), or null.)
+export function lastFolderTouch(pic, id) {
+  const l = folderTouches(pic)?.get(id);
+  if (!l) return null;
+  let b = null;
+  for (const x of l) if (!b || x.t > b.t) b = x;
+  return b;
 }
 // One axis of the spring's step over T ms (canvas.js glideStep's): the offset from the target and the speed after it.
 const springAxis = (p, to, u, t) => { const e = Math.exp(-GW * t), d = p - to, b = u + GW * d; return { d: (d + b * t) * e, u: (u - GW * b * t) * e }; };
@@ -288,7 +328,7 @@ export class Flow {
       }
     }
     this.lens = lens;
-    this.ctx = { procs, up, gen, order: new Map(procs.map((p, i) => [p.id, i])), alarmed, sens, listed: new Set((pic.procs ?? []).map(p => p?.id)), cap, keepIds, bright: lens ? bright ?? new Set() : null };
+    this.ctx = { procs, up, gen, order: new Map(procs.map((p, i) => [p.id, i])), alarmed, sens, listed: new Set((pic.procs ?? []).map(p => p?.id)), cap, keepIds, bright: lens ? bright ?? new Set() : null, pic };
     // (The rows new in this layout: not shown yet, so a ripple's way may make them wait.)
     const rows = Array.isArray(L.rows) ? L.rows : [], fresh = new Set();
     for (const r of rows) if (!this.known.has(r.key)) fresh.add(r.key);
@@ -311,10 +351,13 @@ export class Flow {
       // engine puts none in `places`; one in a trail without places (or anywhere) is left out here too.)
       const libs = libPaths(pic);
       const last = new Map(), hid = lens ? [] : null, fl = lens ? new Map() : null;
+      // ((MOD-2C4) Each folder's own touch since the picture before (its who rows: folderTouches), as a place.)
+      const FT = folderTouches(pic);
       let first = Infinity;
       for (const pr of procs) {
-        const out = hid ? [] : null;
-        for (const t of newTouches(pr, after)) {
+        const out = hid ? [] : null, mine = newTouches(pr, after), ft = FT?.get(pr.id);
+        if (ft) for (const t of ft) if (after == null || t.t > after) mine.push(t);
+        for (const t of mine) {
           if (now - t.t > REST_MS) continue;
           if (libs !== null && libs.has(t.path)) continue;
           // ((SHOW-M6) One the lens leaves out: held (each process's newest HELD_PER), for its kind turned on mid-flight.)
@@ -431,7 +474,8 @@ export class Flow {
     for (const id of this.went) if (!C.listed?.has(id)) this.went.delete(id);
     for (const pr of C.procs) {
       if (pr.running) this.went.delete(pr.id);
-      const last = lastTouch(pr);
+      // ((MOD-2C4) Its newest touch, a folder's too (lastFolderTouch: `find` lists and stats folders only).)
+      const lt = lastTouch(pr), lf = lastFolderTouch(C.pic, pr.id), last = lf && (!lt || lf.t > lt.t) ? lf : lt;
       let c = this.byId.get(pr.id);
       // ((R2F-c) Resting: REST_MS without a touch. A drawn cable that rests fades out over GONE_MS, as an ended one's
       // does (from when the flow first sees it: here, or a frame's step), instead of going at once; none is made for a

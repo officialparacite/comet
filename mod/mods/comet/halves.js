@@ -129,7 +129,7 @@ export const momentRows = M => (M?.files?.length ?? 0) + (M?.more > 0 ? 1 : 0);
 // and "+715" under the moment column): the engine lists a process's newest 50 only (core picture.rs PROC_FILES), while
 // every touched entry's `who` names who touched it, how often and when last. whoFiles: process ID's files in picture PIC
 // as a process's own `files` list is ([path, count, its last touch], each kind's counts summed), from every entry's `who`
-// (not a folder's own entry, not an engine's fold unless it was listed itself); null when the picture's entries carry no
+// (((MOD-2C4)) a folder's own entry too: its who rows are its touches; not an engine's fold unless it was listed itself); null when the picture's entries carry no
 // `who` (an engine before E8: the process's own list stands). Worked out once a picture and process (one pass for it).
 const WHO_FILES = new WeakMap();
 export function whoFiles(pic, id) {
@@ -144,7 +144,7 @@ export function whoFiles(pic, id) {
   const m = new Map();
   for (const l of [pic.files, pic.outside]) for (const e of l ?? []) {
     const who = e?.who;
-    if (!Array.isArray(who) || typeof e.path !== "string" || (e.folder && !e.folded) || (e.folded && !e.did)) continue;
+    if (!Array.isArray(who) || typeof e.path !== "string" || (e.folded && !e.did)) continue;
     for (let k = 0; k < who.length; k++) {
       const w = who[k];
       if (!Array.isArray(w)) continue;

@@ -88,9 +88,12 @@ export const LIST_PLAIN_FRAME = alpha(WHITE, 0.42), LIST_ROOT_W = 1.8;
 // ((P2) A space's row plain while lit too, as every 2b video draws it (real-wide at 15 s, 35 at 15 s: `Repos/rift/` with
 // the light gray border over its lit rows; real_view3 row_look gives `/` and the space no colour), red only above a
 // sensitive file (the lead's red parents).)
-export const plainRow = r => Boolean(r?.pinned) || (r?.space != null && !r.gray && !r.sens && !r.sensIn);
-/** A list row's life (life.js lifeOf for layer U), full for a plain row: `/` and a resting space row never dim or die. */
-export const listLife = (r, u) => plainRow(r) ? FULL_LIFE : lifeOf(r, u);
+// ((MOD-2C4) Either lit by its own folder's entry (tree.js `self`: `ls` in the project, V7's footage) is drawn lit, as any
+// folder's row: its toucher's frame, fill and kind icon, its meter.)
+export const plainRow = r => !r?.self && (Boolean(r?.pinned) || (r?.space != null && !r.gray && !r.sens && !r.sensIn));
+/** A list row's life (life.js lifeOf for layer U), full for a plain row: `/` and a resting space row never dim or die
+ * ((MOD-2C4) nor one lit by its own touch: it stays, its meter running down, and goes plain at its end). */
+export const listLife = (r, u) => plainRow(r) || r?.self ? FULL_LIFE : lifeOf(r, u);
 // ((P2, item 1) The meter: LIST_METER_H px tall at 100% text, its bottom LIST_METER_IN px above the box's bottom edge
 // (inside its border): 17.8-20.4 px in a 22 px box, the video's (its text 7-16, the meter 18-20.6).)
 export const LIST_METER_H = 2.6, LIST_METER_IN = 1.6, LIST_METER_LEAST = 2;
