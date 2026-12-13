@@ -502,6 +502,88 @@ if (on(6)) {
   }
   assert(grayLay >= 5 && TR.LENSIX.grays - g1 === grayLay, `each lens layout with gray folders took their +N from the kept index (${TR.LENSIX.grays - g1} of ${grayLay})`);
   pass(`6c: ${picks.length} pictures shown under three lenses each: ${grayLay} lens layouts with gray folders, their +N from the kept index, every layout the same`);
+  // ((LAYOUT-2C3, the review of LAYOUT-2C2's issues 2-5) 6d: shapes where the kept index's +N could differ from the count
+  // over every entry, in two worlds as above (fresh): (a) a gray folder holding a plain entry of its own (`data` deleted as a
+  // file, `data/a.csv` below it: the index tallies the file at the folder's place, the count over every entry starts a
+  // file at its folder; d9d14fe: 2 under "Only read" where 580c15a drew 1), (b) two spaces standing alone, one inside the
+  // other, under a gray row of `/`'s tree, (c) a picture with a path twice (the kept index's +N refused: !log.dup).
+  {
+    const T0d = 1_796_731_700_000, HOMEd = "/Users/owner", TMPd = "/private/var/folders/00/owner/T", Fd = `${HOMEd}/w/p`;
+    const SPd = { id: "spgray000000000000000000000000001", name: "p", folder: Fd, home: HOMEd, tmp: TMPd, always: false, open: true, agents: [], depth: 3, depth_all: 6 };
+    const prd = [{ id: "cargo-1@1", pid: 11, name: "cargo", argv: ["cargo"], argc: 1, parent: null, running: true, started: T0d, ended: null, count: 1, at: null, files: [], hue: "#7ee2a0" }];
+    const ed = (path, did, t) => ({ path, did, last: t, who: [["cargo-1@1", did, 1, t]] });
+    const picd = (at, files, seq, extra = {}) => ({ comet: 1, kind: "picture", seq, at, run: 7, space: SPd, files, outside: [], procs: prd, alerts: [], unseen: 0, hidden_reads: 0, missed: 0, ...extra });
+    const T = T0d + 50000;
+    const A = { id: "spA", name: "A", folder: `${HOMEd}/w/a` }, Bs = { id: "spB", name: "B", folder: `${HOMEd}/w/a/b` };
+    const scenes = [
+      ["(a) a gray folder holding its own plain entry", picd(T, [ed("data/a.csv", "read", T - 9000), { path: "data", did: "gone", gone: T - 5000, last: T - 5000, who: [["cargo-1@1", "gone", 1, T - 5000]] }, ed("src/x.rs", "read", T + 5900)], 600), [["read"], ["read", "gone"]], true],
+      ["(b) two spaces standing alone, one inside the other", picd(T, [ed("~/w/a/b/f.txt", "read", T - 9000), ed("~/w/a/g.txt", "read", T - 9000), ed("~/w/c/h.txt", "read", T - 9000), ed("src/x.rs", "read", T + 5900)], 700, { spaces: [SPd, A, Bs] }), [["read"]], true],
+      ["(c) a path twice", picd(T, [ed("data/a.csv", "read", T - 9000), ed("data/b.csv", "read", T - 9000), ed("src/x.rs", "read", T + 5900)], 800, { outside: [ed("data/a.csv", "read", T - 9000)] }), [["read"]], false],
+    ];
+    for (const [what, pc, lenses, taken] of scenes) {
+      const sigs = [[], []], g0 = TR.LENSIX.grays;
+      let grayLens = 0;
+      [false, true].forEach((keep, wi) => {
+        TR.LENSIX.on = keep;
+        const Hd = new VW.Health(), p = JSON.parse(JSON.stringify(pc));
+        let Bd = null;
+        const lay = (now, kinds) => { const lens = kinds ? LN.lensOf(kinds, LN.alertPathsOf(p)) : null, V = TV.treeVisible(p, { now, lens, count: null, whole: false, health: Hd, point: null }); Bd = TR.treeLayout(p, { before: Bd, now, visible: V, log: TV.logOf(p), busyOpen: false, rowlife: 10, foldto: 1 }); sigs[wi].push(sigOf(Bd)); if (keep && kinds && Bd.rows.some(r => r.gray && r.kind === "dir")) grayLens++; };
+        lay(T, null); lay(T + 6000, null);
+        lenses.forEach((k, i) => lay(T + 6050 + 50 * i, k));
+        lay(T + 6150 + 50 * lenses.length, null);
+      });
+      TR.LENSIX.on = true;
+      sigs[0].forEach((a, i) => { const d = differs(a, sigs[1][i]); if (d) assert.fail(`6d ${what}, layout ${i}: the gray +N differs with the index kept through the lens and not: ${d}`); });
+      assert(grayLens > 0, `(6d ${what}: lens layouts with gray folders: ${grayLens})`);
+      assert.equal(TR.LENSIX.grays - g0, taken ? grayLens : 0, `6d ${what}: the kept index's +N ${taken ? "taken" : "refused"} (${TR.LENSIX.grays - g0} of ${grayLens})`);
+    }
+    pass("6d: a gray folder holding its own plain entry, two spaces standing alone one inside the other, a path twice: every lens layout's gray +N the same with the kept index and without (the path twice: refused)");
+  }
+  // (6e, the review's issue 3: memory is tight) The quick index kept through a chip's lens alone: a search, a tracked
+  // terminal and the whole space keep none (d9d14fe: kept through every whole-path layout).
+  {
+    const pc = base.find(s => !s.death && s.what === "picture 30")?.pic ?? base[0].pic, at = pc.at, Hd = new VW.Health(), p = JSON.parse(JSON.stringify(pc));
+    let Bd = null;
+    const lay = (now, vo, o = {}) => { const V = TV.treeVisible(p, { now, lens: null, count: null, whole: false, health: Hd, point: null, ...vo }); Bd = TR.treeLayout(p, { before: Bd, now, visible: V, log: TV.logOf(p), busyOpen: true, rowlife: 10, foldto: 1, ...o }); return Bd; };
+    const kept = {};
+    lay(at, {});
+    kept.lens = Boolean(lay(at + 50, { lens: LN.lensOf(["read"], LN.alertPathsOf(p)) }).ix0);
+    lay(at + 100, {});
+    kept.search = Boolean(lay(at + 150, { find: "cargo" }).ix0);
+    lay(at + 200, {});
+    const term = p.procs.find(x => typeof x.terminal === "string")?.terminal ?? "w1:p1";
+    kept.track = Boolean(lay(at + 250, { track: term }).ix0);
+    lay(at + 300, {});
+    kept.whole = Boolean(lay(at + 350, { whole: true }).ix0);
+    // (And a lens with a search, or with a tracked terminal: not a lens alone.)
+    lay(at + 400, {});
+    kept.lensSearch = Boolean(lay(at + 450, { lens: LN.lensOf(["read"], LN.alertPathsOf(p)), find: "cargo" }).ix0);
+    lay(at + 500, {});
+    kept.lensTrack = Boolean(lay(at + 550, { lens: LN.lensOf(["read"], LN.alertPathsOf(p)), track: term }).ix0);
+    assert.deepEqual(kept, { lens: true, search: false, track: false, whole: false, lensSearch: false, lensTrack: false }, `6e: the quick index kept through a lens's layouts alone (${JSON.stringify(kept)}; d9d14fe: every whole-path one)`);
+    pass("6e: the quick index kept through a chip's lens alone, not a search, a tracked terminal or the whole space");
+  }
+  // (6f, the review's issue 5: for the merge with mod-2c-life's Row life floor; skipped without it) Row life changed and
+  // back under a lens, no new picture: the layout back to no lens the same with the index kept through the lens and not
+  // (a kept index of another floor resumed would bring rows dead by the floor back).
+  {
+    const RL = await import(modFile("rowlife")).catch(() => null), probe = TR.treeLayout(base[0].pic, { now: base[0].now, busyOpen: true, rowlife: 10, foldto: 1 });
+    if (!RL?.floorAt || !("floor" in probe)) console.log("SKIP: 6f (no Row life floor on this build: it applies once mod-2c-life's floor is merged; the merge keeps KI's floor term)");
+    else {
+      const pc = base.find(s => !s.death && s.what === "picture 30")?.pic ?? base[0].pic, at = pc.at, sigs = [[], []];
+      const F1 = RL.floorAt(null, at + 100, 10), F2 = RL.floorAt(F1, at + 150, 5);
+      [false, true].forEach((keep, wi) => {
+        TR.LENSIX.on = keep;
+        const Hd = new VW.Health(), p = JSON.parse(JSON.stringify(pc));
+        let Bd = null;
+        const lay = (now, kinds, o) => { const lens = kinds ? LN.lensOf(kinds, LN.alertPathsOf(p)) : null, V = TV.treeVisible(p, { now, lens, count: null, whole: false, health: Hd, point: null, ...o }); Bd = TR.treeLayout(p, { before: Bd, now, visible: V, log: TV.logOf(p), busyOpen: true, foldto: 1, ...o }); sigs[wi].push(sigOf(Bd)); };
+        lay(at, null, { rowlife: 10 }); lay(at + 50, ["read"], { rowlife: 10 }); lay(at + 100, ["read"], { rowlife: 5, floor: F1 }); lay(at + 150, ["read"], { rowlife: 10, floor: F2 }); lay(at + 200, null, { rowlife: 10, floor: F2 });
+      });
+      TR.LENSIX.on = true;
+      sigs[0].forEach((a, i) => { const d = differs(a, sigs[1][i]); if (d) assert.fail(`6f layout ${i}: Row life changed and back under a lens: the layouts differ with the index kept through the lens and not (a kept index of another floor taken?): ${d}`); });
+      pass("6f: Row life changed and back under a lens: the layout back to no lens the same with the index kept and not (the kept index's floor checked)");
+    }
+  }
 }
 
 // ---- 7. (LAYOUT-2C2, the review of LAYOUT-2C: semantic-review/2026-12-13-pr-comet-layout2c.md) shapes a death's layout must
@@ -545,6 +627,24 @@ if (on(7)) {
       f.push(e("build/rift-many-5/out", "write", at - 100), e("build/rift-many-5/.env", "read", at - 9950, { sensitive: true }));
       f.push(e("src/a.rs", "read", at - 100), e("src/b.rs", "read", at - 100));
       return deaths(picOf(at, f), at, "groupSens");
+    }],
+    // ((LAYOUT-2C3, the review of LAYOUT-2C2's issue 1) A group that forms: three numbered folders, one red, so no group (two
+    // not sensitive); its .env dies and a whole layout groups all three. And four, two red, one .env dying first: three
+    // grouped, the other red one left out.)
+    groupForm3: ["a group", () => {
+      const f = [];
+      for (let g = 1; g <= 2; g++) f.push(e(`build/rift-many-${g}/out`, "write", at - 100));
+      f.push(e("build/rift-many-3/out", "write", at - 100), e("build/rift-many-3/.env", "read", at - 9950, { sensitive: true }));
+      f.push(e("src/a.rs", "read", at - 100), e("src/b.rs", "read", at - 100));
+      return deaths(picOf(at, f), at, "groupForm3");
+    }],
+    groupForm4: ["a group", () => {
+      const f = [];
+      for (let g = 1; g <= 2; g++) f.push(e(`build/rift-many-${g}/out`, "write", at - 100));
+      f.push(e("build/rift-many-3/out", "write", at - 100), e("build/rift-many-3/.env", "read", at - 9950, { sensitive: true }));
+      f.push(e("build/rift-many-4/out", "write", at - 100), e("build/rift-many-4/.env", "read", at - 5000, { sensitive: true }));
+      f.push(e("src/a.rs", "read", at - 100), e("src/b.rs", "read", at - 100));
+      return deaths(picOf(at, f), at, "groupForm4");
     }],
     dirToFile: ["a folder no more", () => {
       const f = [e("data/a.csv", "read", at - 9950), { path: "data", did: "gone", gone: at - 5000, last: at - 5000, who: [["cargo-1@1", "gone", 1, at - 5000]] }];
@@ -626,6 +726,86 @@ if (on(8)) {
   if (w.h.errors.length) throw w.h.errors[0];
   pass(`8: a chip click's second turn cut off inside the chips' counts: seen ${seen} ms on, the counts let go and counted again whole (${JSON.stringify(m.counts())})`);
   await S.closeCopy(w.root);
+}
+
+// ((LAYOUT-2C3, the review of LAYOUT-2C2's issue 4) 8b: a bare relayout cut off (a trap in an entry the layout reads, as 4
+// cuts), then another relayout within the second (a key's or a resize's): the cut's mark kept through it (relayout puts
+// back the mark it found), seen and undone within a check. 8c: a chip click's second turn cut off inside the chips' counts
+// (8's trap), then another click within the second: its turns keep the cut's mark, so the counts are let go and counted
+// again whole (with the mark let go they'd stay one off for good).
+if (on(8)) {
+  const TB = await import(modFile("tabs"));
+  const T0 = 1_796_731_700_000, HOME = "/Users/owner", F = `${HOME}/w/rift`;
+  const SPc = { id: "sp2c0000000000000000000000000000018", name: "rift", folder: F, home: HOME, tmp: "/private/var/folders/00/owner/T", always: false, open: true, agents: [], depth: 3, depth_all: 6 };
+  const procs = [0, 1, 2].map(i => ({ id: `p-${i}@1`, pid: 10 + i, name: "cargo", argv: ["cargo"], argc: 1, parent: null, running: true, started: T0, ended: null, count: 1, at: null, files: [] }));
+  const C = 1796731733998, LIFE = 10000;
+  const files = [];
+  for (let i = 0; i < 60; i++) { const tr = C + 150 + 10 * i - LIFE, tw = C - 40; files.push({ path: `src/m${i % 6}/f${i}.rs`, did: "write", last: tw, who: [[`p-${i % 3}@1`, "read", 1, tr], [`p-${i % 3}@1`, "write", 1, tw]] }); }
+  const pic = { comet: 1, kind: "picture", seq: 9001, at: C - 30, run: 9, space: SPc, files, outside: [], procs, alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+  const SPACE = { ...riftSpace(), id: SPc.id, folder: F, name: "rift" };
+  const cutIn = (spin, fn) => {
+    globalThis.__l2c3cut8 = () => { spin.on = true; fn(); };
+    try { vm.runInThisContext("globalThis.__l2c3cut8()", { timeout: 150 }); } catch (e) { if (e?.code !== "ERR_SCRIPT_EXECUTION_TIMEOUT") throw e; }
+    spin.on = false; delete globalThis.__l2c3cut8;
+  };
+  // (8b)
+  {
+    const w = await world({ spaces: [SPACE], pics: [JSON.parse(JSON.stringify(pic))], size: [1800, 1100] }), m = w.monitor();
+    await w.frame(); await w.frame(100);
+    m.keepFading = () => {};
+    await w.frame(1100);
+    const spin = { on: false, hit: 0 }, i0 = m.pic.files.findIndex(e => e.path === "src/m3/f3.rs"), e0 = m.pic.files[i0], v0 = e0.path, trapped = { ...e0 };
+    Object.defineProperty(trapped, "path", { enumerable: true, get() { if (spin.on) { spin.hit++; for (;;) { /* past its budget */ } } return v0; } });
+    m.pic.files[i0] = trapped;
+    const cuts0 = m.cuts ?? 0;
+    cutIn(spin, () => m.relayout());
+    const mark = m.layWork;
+    assert(spin.hit >= 1 && mark > 0, `(the relayout cut off in its layout: the trap hit ${spin.hit}, its mark ${mark})`);
+    // (Another relayout within the second, not cut.)
+    await w.frame(100);
+    S.call(w.root, "event", cx => { m.relayout(); m.refresh({ map: true, insp: true, hint: true }, cx); });
+    assert.equal(m.layWork, mark, `8b: another relayout within the second keeps the cut's mark (${m.layWork}; the mark let go: never undone)`);
+    let seen = null;
+    for (let t = 100; t <= 4000 && seen === null; t += 100) { await w.frame(100); if ((m.cuts ?? 0) > cuts0) seen = t; }
+    assert(seen !== null && seen <= 2200, `8b: the cut relayout seen and undone ${seen} ms on`);
+    assert(!m.layWork && !m.turnWork, "8b: no mark left after the recovery");
+    if (w.h.errors.length) throw w.h.errors[0];
+    pass(`8b: a relayout cut off, another relayout within the second: the cut's mark kept, seen and undone ${seen} ms on`);
+    await S.closeCopy(w.root);
+  }
+  // (8c)
+  {
+    const w = await world({ spaces: [SPACE], pics: [JSON.parse(JSON.stringify(pic))], size: [1800, 1100] }), m = w.monitor();
+    await w.frame(); await w.frame(100);
+    assert(m.L?.mode === "tree" && m.liveCounts && m.counts().read === 60, `(the picture laid out, its 60 reads counted: ${JSON.stringify(m.counts())})`);
+    m.keepFading = () => {};
+    const fresh = () => TB.liveKindCounts(m.pic, m.L.now, m.L.rowlife * 1000);
+    const spin = { on: false, hit: 0 }, C0 = m.liveCounts;
+    for (const x of C0.by.values()) { let v = x.on; Object.defineProperty(x, "on", { configurable: true, enumerable: true, get() { if (spin.on) { spin.hit++; for (;;) { /* past its budget */ } } return v; }, set(nv) { v = nv; } }); }
+    const real = m.clickRestNow.bind(m);
+    let cut = 0;
+    m.clickRestNow = cx => { if (cut++ === 0) cutIn(spin, () => real(cx)); else real(cx); };
+    while (m.now() < C + 300) await w.frame(20);
+    await w.moveTo(["top-kind:read"]);
+    const cuts0 = m.cuts ?? 0;
+    S.call(w.root, "event", cx => m.act.chip("read", cx));
+    await w.frame(60);
+    assert(cut === 1 && spin.hit >= 1 && m.turnWork > 0, `(the click's second turn cut off inside the chips' counts: ${cut}, the trap hit ${spin.hit})`);
+    const mark = m.turnWork;
+    // (Another click within the second: its turns run whole.)
+    S.call(w.root, "event", cx => m.act.chip("write", cx));
+    for (let s = 0; s < 6 && (m.clickRest || m.filesRest); s++) { await w.frame(); await S.advance(0); }
+    assert(cut === 2, `(the second click's second turn ran: ${cut})`);
+    assert.equal(m.turnWork, mark, `8c: the second click's turns keep the cut's mark (${m.turnWork})`);
+    let seen = null;
+    for (let t = 100; t <= 4000 && seen === null; t += 100) { await w.frame(100); if ((m.cuts ?? 0) > cuts0) seen = t; }
+    assert(seen !== null, "8c: the cut seen and undone");
+    await w.frame(100);
+    assert.deepEqual(m.counts(), fresh(), `8c: after the recovery the chips' counts are a fresh count's (${JSON.stringify(m.counts())})`);
+    if (w.h.errors.length) throw w.h.errors[0];
+    pass(`8c: a chip click's second turn cut off inside the counts, another click within the second: the mark kept, seen ${seen} ms on, the counts counted again whole`);
+    await S.closeCopy(w.root);
+  }
 }
 
 // ---- 9. (LAYOUT-2C2, the review of LAYOUT-2C's issue 6) a death's layout's inputs kept only while Busy folders open is on --

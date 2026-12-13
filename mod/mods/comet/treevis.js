@@ -485,5 +485,8 @@ export function treeVisible(pic, o = {}) {
   if (whole && drawn) for (const at of on) drawn.add(at);
   H.kept = whole ? null : drawn;
   return { procs: P, dim, boxes: drawn, lit, ticks: null, next: null, most: mostOf(T), decaying, own: null, packed: !whole && o.places === "packed",
-    matches: matched, found, folded, held, gray: whole, lens };
+    matches: matched, found, folded, held, gray: whole, lens,
+    // ((LAYOUT-2C3) Narrowed by a chip's lens alone: no search, comet count or tracked terminal (tree.js keeps its quick
+    // index through such layouts only).)
+    lensOnly: lens !== null && !searched && count === null && track === null };
 }

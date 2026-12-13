@@ -282,10 +282,10 @@
   "if (v !== undefined && !(mineOnly && tagAt.get(q) === \"/\")) at.set(q, v);"
  ],
  [
-  "T2-50 index: a gray folder's +N 0",
+  "T2-50 index: a gray folder's +N 0 (re-aimed LAYOUT-2C3: its line changed)",
   "tree.js",
-  "for (const r of grays) r.folded = allOf(r.a) - (r.tag",
-  "for (const r of grays) r.folded = 0 * allOf(r.a) - 0 * (r.tag"
+  "for (const r of grays) r.folded = allOf(r.a) - ownW(r.a) - (r.tag",
+  "for (const r of grays) r.folded = 0 * allOf(r.a) - 0 * ownW(r.a) - 0 * (r.tag"
  ],
  [
   "T2-51 a gray file shows +N",
@@ -354,10 +354,10 @@
   "\n"
  ],
  [
-  "T2-62 index: / tree's gray +N counts a standing space's files",
+  "T2-62 index: / tree's gray +N counts a standing space's files (re-aimed LAYOUT-2C3: its line changed)",
   "tree.js",
-  "r.folded = allOf(r.a) - (r.tag === \"/\" ? alone.reduce(",
-  "r.folded = allOf(r.a) - (false ? alone.reduce("
+  "r.folded = allOf(r.a) - ownW(r.a) - (r.tag === \"/\" ? alone.reduce(",
+  "r.folded = allOf(r.a) - ownW(r.a) - (false ? alone.reduce("
  ],
  [
   "T2-63 whole path: / tree's gray +N counts a standing space's files",

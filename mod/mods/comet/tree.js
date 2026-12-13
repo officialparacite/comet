@@ -992,9 +992,10 @@ export function treeLayout(pic, o = {}) {
       // ((LAYOUT-2C2, the review's issue 3) A place whose folder side went (its kids gone, its own plain entry left): the emit
       // makes it a file row among the files.)
       if (An.dir !== (d.kind === "dir")) return no("a folder no more");
-      // ((LAYOUT-2C2, the review's issue 2) A numbered folder beside a group, red before and no longer sensitive: its folder's
-      // plan takes it into the group now (planOf leaves sensitive members out).)
-      if (groupIn.has(d.parent) && B.rows[a].sensIn && !An.sens) return no("a group");
+      // ((LAYOUT-2C2, the review's issue 2) A numbered folder red before and no longer sensitive: its folder's plan may take
+      // it into a group now (planOf leaves sensitive members out). ((LAYOUT-2C3, the review of LAYOUT-2C2's issue 1) Whether
+      // or not its folder held a group before: the plan also forms one once a third member isn't sensitive.)
+      if (B.rows[a].sensIn && !An.sens) return no("a group");
       if (An !== top && An.dir && !An.space && !An.items.length && An.kids.length === 1 && An.kids[0].dir && open.get(kOf(An)) === undefined) return no("a chain");
     }
     // (A folder that lost rows: no group among them, no remembered row at the fold level that a dead row hid and that
@@ -1070,7 +1071,11 @@ export function treeLayout(pic, o = {}) {
   const KN = !ix && LENSIX.on && samePlaces && KI !== null && !KI.nodes.busy && lg !== null && !lg.dup && KI.ix.lid === lg.ix && KI.ix.ln === lg.n ? KI.nodes : null;
   const allNodes = ix ? nodes : KN;
   const allOf = a => allNodes.get(a)?.allN ?? 0;
-  if (grays.length && allNodes) { if (KN) LENSIX.grays++; for (const r of grays) r.folded = allOf(r.a) - (r.tag === "/" ? alone.reduce((n, s) => n + (under(s.folder, r.a) ? allOf(s.folder) : 0), 0) : 0); }
+  // ((LAYOUT-2C3, the review of LAYOUT-2C2's issue 2: the lead's call, nothing drawn changes) The index counts a plain entry
+  // at the folder's own place too (a file deleted, its path a folder now: tally at its node); every entry's count starts a
+  // file at its folder, as a lens layout counted before: the kept index's +N less that entry.)
+  const ownW = a => { if (!KN) return 0; const x = KI.ix.recs.get(PL.key(a)); return x !== undefined && x.a === a && !x.dir ? x.w : 0; };
+  if (grays.length && allNodes) { if (KN) LENSIX.grays++; for (const r of grays) r.folded = allOf(r.a) - ownW(r.a) - (r.tag === "/" ? alone.reduce((n, s) => n + (under(s.folder, r.a) ? allOf(s.folder) : 0), 0) : 0); }
   else if (grays.length) {
     const at = new Map(grays.map(r => [r.a, 0])), tagAt = new Map(grays.map(r => [r.a, r.tag]));
     for (const e of [...(pic?.files ?? []), ...(pic?.outside ?? [])]) {
@@ -1380,8 +1385,10 @@ export function treeLayout(pic, o = {}) {
     more: [], frame: null, band: null, strip: null, tied: false, byTouch: [], auto: new Set(), seq: pic?.seq, at: pic?.at, missing: false,
     where, tries: T, fade: o.fade, now, group, how, kept: mem, busyKeys, spaceId, rowlife: life / 1000, foldto, places: PL, nodes, gen, absOf: ABS, ix,
     // ((LAYOUT-2C2) A whole-path layout's kept quick index (the layout before's, or the one it kept), for the next quick
-    // layout of the same places: untouched here (its own node tree is another map).)
-    ix0: ix === null && LENSIX.on && samePlaces && KI !== null ? KI : null,
+    // layout of the same places: untouched here (its own node tree is another map).) ((LAYOUT-2C3, the review of
+    // LAYOUT-2C2's issue 3: memory is tight) A chip's lens's alone (rows held under the pointer meanwhile too), not a search,
+    // a tracked terminal, a comet count or the whole space, which can stay on for a session.)
+    ix0: ix === null && LENSIX.on && samePlaces && KI !== null && LENS !== null && V?.lensOnly === true && !whole ? KI : null,
     // ((SPEED-3) Its rowOf's state (lid: one per layout) and what changed in it from the layout before's (rowLog: from that
     // state, the paths, the Map they're in), for files.js deltaRows.)
     lid: ++LAYOUT_N, rowLog: rlog === null ? null : { from: B.lid, paths: rlog, map: rowOf },

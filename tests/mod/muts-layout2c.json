@@ -228,9 +228,9 @@
   "  const IX = quick && samePlaces && KI && KI.ix.nodes === KI.nodes && KI.nodes.size < NODES_MAX ? KI.ix : null;"
  ],
  [
-  "L2C2-13 a whole-path layout keeps no index",
+  "L2C2-13 a whole-path layout keeps no index (re-aimed LAYOUT-2C3: its line changed)",
   "tree.js",
-  "    ix0: ix === null && LENSIX.on && samePlaces && KI !== null ? KI : null,",
+  "    ix0: ix === null && LENSIX.on && samePlaces && KI !== null && LENS !== null && V?.lensOnly === true && !whole ? KI : null,",
   "    ix0: null,"
  ],
  [
@@ -264,9 +264,9 @@
   "      if (false) return no(\"a folder no more\");"
  ],
  [
-  "L2C2-22 a red numbered folder beside a group that's no longer sensitive isn't looked for (the review's issue 2)",
+  "L2C2-22 a red numbered folder beside a group that's no longer sensitive isn't looked for (the review's issue 2) (re-aimed LAYOUT-2C3: its line changed)",
   "tree.js",
-  "      if (groupIn.has(d.parent) && B.rows[a].sensIn && !An.sens) return no(\"a group\");",
+  "      if (B.rows[a].sensIn && !An.sens) return no(\"a group\");",
   "      if (false) return no(\"a group\");"
  ],
  [
@@ -376,5 +376,59 @@
   "stage.js",
   "\"countsFor\", \"filesCache\", \"filesKept\"];",
   "\"countsFor\", \"filesCache\"];"
+ ],
+ [
+  "L2C2-42 a death's layout moves none of the memory's rows (the review's issue 8: memSets once)",
+  "tree.js",
+  "  if (FAST) { DEATHS.n++; for (const d of FAST.list) out.push(d); memBump(FAST.mset); }",
+  "  if (FAST) { DEATHS.n++; for (const d of FAST.list) out.push(d); memBump([]); }"
+ ],
+ [
+  "L2C3-20 a red folder no longer sensitive laid out from the layout before unless its folder held a group (the review of LAYOUT-2C2's issue 1: groupIn back)",
+  "tree.js",
+  "      if (B.rows[a].sensIn && !An.sens) return no(\"a group\");",
+  "      if (groupIn.has(d.parent) && B.rows[a].sensIn && !An.sens) return no(\"a group\");"
+ ],
+ [
+  "L2C3-21 the kept index's gray +N counts a plain entry at the folder's own place (issue 2)",
+  "tree.js",
+  "r.folded = allOf(r.a) - ownW(r.a) - (",
+  "r.folded = allOf(r.a) - ("
+ ],
+ [
+  "L2C3-22 the kept index's gray +N taken for a picture with a path twice (issue 4: !lg.dup)",
+  "tree.js",
+  "lg !== null && !lg.dup && KI.ix.lid === lg.ix",
+  "lg !== null && KI.ix.lid === lg.ix"
+ ],
+ [
+  "L2C3-23 the quick index kept through every whole-path layout (issue 3)",
+  "tree.js",
+  "&& KI !== null && LENS !== null && V?.lensOnly === true && !whole ? KI : null,",
+  "&& KI !== null ? KI : null,"
+ ],
+ [
+  "L2C3-27 a lens with a search or a tracked terminal taken for a lens alone (issue 3)",
+  "treevis.js",
+  "lensOnly: lens !== null && !searched && count === null && track === null };",
+  "lensOnly: lens !== null };"
+ ],
+ [
+  "L2C3-24 relayout lets an earlier job's cut mark go (issue 4)",
+  "main.js",
+  "    } finally { this.layWork = lay0; }",
+  "    } finally { this.layWork = 0; }"
+ ],
+ [
+  "L2C3-25 a click's second turn lets an earlier job's cut mark go (issue 4)",
+  "main.js",
+  "    const w0 = this.turnWork;\n    this.turnWork = w0 || Date.now();\n    // ((LAYOUT-2C3, option 1: the rows first)",
+  "    const w0 = 0;\n    this.turnWork = w0 || Date.now();\n    // ((LAYOUT-2C3, option 1: the rows first)"
+ ],
+ [
+  "L2C3-26 a click's third turn lets an earlier job's cut mark go",
+  "main.js",
+  "    const w0 = this.turnWork;\n    this.turnWork = w0 || Date.now();\n    try {\n      const n = this.hovers.length;",
+  "    const w0 = 0;\n    this.turnWork = w0 || Date.now();\n    try {\n      const n = this.hovers.length;"
  ]
 ]
