@@ -268,5 +268,17 @@
   "changes.js",
   "SEEN_MOST = 16_384,",
   "SEEN_MOST = 4096,"
+ ],
+ [
+  "MOD2C3B-14 (REV-MOD-2C3 5) LATES lets go of a store a live view's Book holds (a new view of its space gets an empty one: dead rows back)",
+  "main.js",
+  "if (S !== L && !held.has(S)) M.delete(k);",
+  "if (S !== L) M.delete(k);"
+ ],
+ [
+  "MOD2C3B-15 (REV-MOD-2C3 5) a hand never moves its space to LATES's newest end (the store let go first is the one whose Book was made longest ago)",
+  "main.js",
+  "const lateUsed = B => { const id = B?.space,",
+  "const lateUsed = B => { return; const id = B?.space,"
  ]
 ]

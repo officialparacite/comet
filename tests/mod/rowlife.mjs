@@ -1167,4 +1167,47 @@ if (on("t")) {
   pass("t: Row life's changes read only when something needs them (none over 20 pictures after an old change, History off or on), parsed once a list; the monitor's Book reads them for the floor's way: a touch in flight across a lowering and a raise shows");
 }
 
+// ---- u. (MOD-2C3b, REV-MOD-2C3 findings 5-7) the build's late stores (main.js LATES), through the monitor: a store a live
+// ---- view's Book holds is never let go, and the one used longest ago goes first (finding 5)
+if (on("u")) {
+  // (A view of sp, its Book on sp's store; one world for each part, each a new window's LATES.)
+  const sp = async () => {
+    main.forgetHistories?.();
+    const w = await world({ spaces: [SP], pics: [], history: 0, size: [1800, 1100], start: false, shared: { "comet.safety": false, "comet.rowlife": 3 } });
+    w.core.home = HOME; w.core.tmp = TMP;
+    w.open(); await w.frame(5); await w.resize(1800, 1100);
+    const a0 = w.h.clock + 100, at = x => a0 + x * 1000, touches = list => list.map(([p, t, id, did]) => [p, a0 + (t - T0), id, did]);
+    const until = async x => { while (w.h.clock < at(x)) await w.frame(Math.min(100, at(x) - w.h.clock)); };
+    await until(0); w.core.push(picOf(1, at(0), touches(LS0)));
+    await until(0.5);
+    const m = w.monitor();
+    assert(m.book?.late && m.book.space === "sp" && m.pic?.seq === 1, "(the view's Book holds sp's store, its first picture handed)");
+    // (Another view's Books, one space after another (not a view of this window: its Books held by nothing live).)
+    const other = { book: undefined }, books = ids => { for (const id of ids) other.book = { late: main.Monitor.prototype.lateOf.call(other, id) }; };
+    const newView = id => main.Monitor.prototype.lateOf.call({ book: undefined }, id);
+    return { w, m, at, until, touches, books, newView, L0: m.book.late };
+  };
+  {
+    const { w, books, newView, L0 } = await sp();
+    books(["s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8"]);
+    const again = newView("sp");
+    assert(again === L0, `after Books for 8 other spaces, a new view of sp finds the store sp's live view holds (7ff34cc: an empty one beside it: ${again === L0 ? "the same" : `known ${again.known}, seen ${again.seen.size}`})`);
+    noErrors(w);
+  }
+  {
+    // (sp's view hands a picture after Books for 7 other spaces were made, then closes: one more space's Book lets the
+    // oldest of those 7 go, not sp's store, used since.)
+    const { w, until, at, touches, books, newView, L0 } = await sp();
+    books(["s1", "s2", "s3", "s4", "s5", "s6", "s7"]);
+    w.core.push(picOf(2, at(1), touches([...LS0, AT4.map((x, i) => i === 1 ? s(1) : x)])));
+    await until(1.5);
+    assert.equal(w.monitor().pic?.seq, 2, "(sp's second picture handed)");
+    await S.closeCopy(w.root); await w.frame(5);
+    books(["s8"]);
+    const again = newView("sp");
+    assert(again === L0, `the store let go first is the one used longest ago: sp's, handed after 7 other spaces' Books were made, kept when an 8th comes (${again === L0 ? "the same" : "an empty one"}; by when its Book was made, sp's went)`);
+  }
+  pass("u: the build's late stores: one a live view's Book holds is never let go (a new view of its space finds it after Books for 8 other spaces), and the one used longest ago goes first (finding 5)");
+}
+
 console.log(`${passed} passed`);

@@ -347,6 +347,11 @@ const HISTORIES = new Map();
 const LATES = new Map();
 // (TEST-ONLY: a check's world starts with no space's late store, as a new Herdr does.)
 export const forgetLates = () => LATES.clear();
+// ((MOD-2C3b, REV-MOD-2C3 finding 5) Book B's space moved to LATES's newest end at each of its hands (changesTake), so the
+// store let go first is the one used longest ago, not the one whose Book was made longest ago.)
+const lateUsed = B => { const id = B?.space, L = id == null ? undefined : LATES.get(id); if (L !== undefined && L === B.late) { LATES.delete(id); LATES.set(id, L); } };
+// ((MOD-2C3b, finding 5) The stores the live views' Books hold (PARTS: this build's views; a closed one has left it).)
+const lateHeld = () => { const S = new Set(); for (const m of PARTS.values()) if (m?.book?.late) S.add(m.book.late); return S; };
 // ((FRAMES-B1) TEST-ONLY switches, on in the app: keys, the flow's frames draw only the parts whose key changed (cut 4);
 // chips, the kind chips a part of their own, a count change or a flash step drawing them alone (cut 5). A check turns
 // one off to draw as before and compares what's drawn.)
@@ -1065,11 +1070,13 @@ export class Monitor {
       }
       this.changesMisfits = 0;
       this.changesN.changes++;
+      lateUsed(B);
       return pic;
     }
     if (a?.kind === "picture") {
       const pic = B.whole(a, key);
       this.changesN.whole++;
+      lateUsed(B);
       // (A comet-core whose next takes --changes but answers no v (it ignores it): asked as before.)
       if (way && B.F !== null && !B.holds) { this.noChanges = true; this.noChangesRun = this.run; this.noChangesUntil = null; this.changesNote("ignored", "a whole picture without v"); }
       return pic;
@@ -1113,7 +1120,9 @@ export class Monitor {
     let L = M.get(id);
     if (L) M.delete(id); else L = lateStore();
     M.set(id, L);
-    while (M.size > LATE_SPACES) M.delete(M.keys().next().value);
+    // ((MOD-2C3b, REV-MOD-2C3 finding 5) Past LATE_SPACES the oldest let go, but never a store a live view's Book holds: a
+    // new view of its space got an empty one beside it (no seen, no clock: dead rows back).)
+    if (M.size > LATE_SPACES) { const held = lateHeld(); for (const [k, S] of M) { if (M.size <= LATE_SPACES) break; if (S !== L && !held.has(S)) M.delete(k); } }
     return L;
   }
   // The engine's picture: always the newest it has (an engine started again
