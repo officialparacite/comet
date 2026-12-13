@@ -220,5 +220,11 @@
   "main.js",
   "    if (this.noLagDrawn && this.run !== this.noLagDrawnRun) this.noLagDrawn = false;",
   ""
+ ],
+ [
+  "MOD2C2-9 (REV-MOD-2C1 6) seenAgain keeps the pace's wait (shown again after a costly picture, the ask waits up to 250 ms)",
+  "main.js",
+  "    cx?.timer?.after?.(0, () => { if (!this.closed) { this.paceOn = false; this.askNow(); } });",
+  "    cx?.timer?.after?.(0, () => { if (!this.closed) { this.askNow(); } });"
  ]
 ]

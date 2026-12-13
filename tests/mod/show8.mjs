@@ -527,9 +527,9 @@ if (on(16)) {
   // first render after it wakes the loop: askNow), so its badge says comet-core's seconds within an answer. 72a4f4c: the
   // hidden pace's sleep and the tick first (16a: ~2.3 s), or, when the lag came back to the seconds drawn before it hid,
   // the call waiting until its --wait ran out (16b: 20 s).)
-  const shownAgain = async (w, log, frame, what) => {
+  const shownAgain = async (w, log, frame, what, show = () => { w.h.win = { visible: true }; }) => {
     const n0 = log.length, t1 = H().clock;
-    w.h.win = { visible: true };
+    show();
     await frame();
     let ok = null;
     for (let i = 0; i < 40 && ok === null; i++) { await frame(50); if (badgeIn(w, w.tree()) === w.core.lagSNow()) ok = H().clock - t1; }
@@ -554,6 +554,25 @@ if (on(16)) {
     w.core.behind = 9500;
     assert(m.lagS() !== w.core.lagSNow(), `(16a: comet-core's seconds now (${w.core.lagSNow()}) not those taken while hidden (${m.lagS()}))`);
     a = await shownAgain(w, log, frame, "16a");
+    noErrors(w);
+  }
+  let d;
+  {
+    // (16d: (MOD-2C2, REV-MOD-2C1 finding 6) as 16a, with the pace a costly last picture leaves (paceOn, paceFrom just
+    // before the show, its cost the pace's longest): seenAgain skips that wait too, so the call still goes out at once
+    // (f238fa4's skip had no check: the stub's stages cost 0 ms, so paceOn was always false here).)
+    const { w, m, log, frame } = await lagWorld();
+    w.core.behind = 4500;
+    for (let i = 0; i < 20 && badgeIn(w, w.tree()) !== 4; i++) await frame(50);
+    w.h.win = { visible: false };
+    for (let i = 0; i < 30; i++) { w.core.behind = 4500 + 100 * i; await S.settle(); await S.advance(100); await S.settle(); }
+    const n = w.core.lagAnswers.length;
+    for (let i = 0; i < 60 && w.core.lagAnswers.length === n; i++) { await S.settle(); await S.advance(50); await S.settle(); }
+    await S.settle(); await S.advance(200); await S.settle();
+    w.core.behind = 9500;
+    m.workWas = 5000; m.paceFrom = Date.now(); m.paceOn = true;
+    assert(m.paceLeft() >= 200, `(16d: the pace's wait ahead of the next ask: ${m.paceLeft()} ms)`);
+    d = await shownAgain(w, log, frame, "16d");
     noErrors(w);
   }
   {
@@ -589,7 +608,7 @@ if (on(16)) {
     c = await shownAgain(w, log, frame, "16c");
     noErrors(w);
   }
-  pass(`16: a view shown again after a hidden spell asks comet-core at once (--wait 0): its badge says comet-core's seconds ${a} ms on after a hidden sleep's start, ${b} ms on when the lag came back to the seconds drawn before it hid, ${c} ms on for a docked pane (72a4f4c: the sleep and the tick, or the waiting call's 20 s)`);
+  pass(`16: a view shown again after a hidden spell asks comet-core at once (--wait 0): its badge says comet-core's seconds ${a} ms on after a hidden sleep's start, ${b} ms on when the lag came back to the seconds drawn before it hid, ${c} ms on for a docked pane, ${d} ms on with a costly picture's pace ahead (72a4f4c: the sleep and the tick, or the waiting call's 20 s)`);
 }
 
 if (on(17)) {
