@@ -138,10 +138,10 @@
   "  const own = r => r;"
  ],
  [
-  "L2C-31 a staged death's layout writes the drawn rows' clocks",
+  "L2C-31 a staged death's layout writes the drawn rows' clocks (re-aimed LAYOUT-2C3: its text now twice)",
   "tree.js",
-  "        if (cow) timesLater(rows.length, r0, d, null); else rowTimes(r0, d);",
-  "        rowTimes(r0, d);"
+  "        if (cow) timesLater(rows.length, r0, d, null); else rowTimes(r0, d);\n        DEATHS.rows++;",
+  "        rowTimes(r0, d);\n        DEATHS.rows++;"
  ],
  [
   "L2C-32 the commit leaves the kept rows' meters",
