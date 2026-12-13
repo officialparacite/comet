@@ -37,6 +37,7 @@
 //   (Part MOD-2C4d, its issue 13: in 3 a busy row's count and kinds are what's inside it, as its hover list; a closed row's +N too.)
 //  15. (part MOD-2C4d: its issues 9 and 10) no row past the ripple caps shows before the rows touched ahead of it; the root
 //      rows' own light (/ never red, / and a space's row drawn as before while their light waits).
+//  16. (part MOD-2C4d: its issue 15) a device's flag alone flipping redraws its rows (sameEntry's and the log's compare).
 //   node tests/mod/truth2c.mjs        (T2C_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-mod2c4.json's copy)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -1176,6 +1177,26 @@ if (on(15)) {
     noErrors(w);
   }
   pass("15 (MOD-2C4d): no row past the ripple caps shows before the rows touched ahead of it; / lit by its own touch is never red above a live .env and waits for its ripple drawn as before; a space's row waiting for its own light stays plain as it was drawn");
+}
+
+// ---- 16. a device's flag alone flipping is a change (part MOD-2C4d: the review's issue 15) ------------------------------
+// (files.js sameEntry and the visible set's change log (treevis.js) compare `device`; no shape flipped it alone, so a
+// planted bug dropping either compare survived every suite. A fake engine shape: /dev/null's entry the same but its flag.)
+if (on(16)) {
+  const B = "1@1", CAT = "1@1/cat";
+  const w = await treeWorld(), m = w.monitor(), T = H().clock + 50;
+  const pic = (seq, device) => picture(seq, T, [proc(B, "bash", [], { pid: 900 }), proc(CAT, "cat", [["~/w/elsewhere/notes.txt", "read", T - 80]], { parent: B, pid: 950 })], [],
+    { outside: [entry("/dev/null", [[CAT, "write", 1, T - 100]], device ? { device: true } : {}), entry("~/w/elsewhere/notes.txt", [[CAT, "read", 1, T - 80]])], more: { show: { devices: true }, held: { others: 0, backups: 0, idle: 0, devices: 0 } } });
+  const looks = () => { const r = m.L.rows.find(x => x.real === "/dev/null"), F = (m.F?.rows ?? []).find(x => x.path === "/dev/null"); return { row: r?.lib === true, files: F?.lib === true }; };
+  await show(w, pic(1, true));
+  const a = looks();
+  await show(w, pic(2, false));
+  const b = looks();
+  await show(w, pic(3, true));
+  const c = looks();
+  assert(a.row && a.files && !b.row && !b.files && c.row && c.files, `/dev/null dim while a device, not once its flag alone goes, dim again when it's back: the tree's row and the files Inspector's (${JSON.stringify([a, b, c])})`);
+  noErrors(w);
+  pass("16 (MOD-2C4d): a device's flag alone flipping redraws its tree row and its files Inspector row (the visible set's log and the files rows' reuse compare it)");
 }
 
 console.log(`truth2c.mjs: ${passed} sections passed`);

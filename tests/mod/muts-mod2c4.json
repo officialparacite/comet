@@ -898,5 +898,17 @@
 "treedraw.js",
 "kinds: at.kinds ?? null, self: r.self === true });",
 "kinds: at.kinds ?? null });"
+],
+[
+"MOD2C4-150 (MOD-2C4d, the review's issue 15: RV-1) the files rows' reuse ignores a device's flag",
+"files.js",
+" || (a.device === true) !== (b.device === true) || dirOf(a)",
+" || dirOf(a)"
+],
+[
+"MOD2C4-151 (MOD-2C4d, issue 15: RV-2) the visible set's log ignores a device's flag",
+"treevis.js",
+" || (oe.device === true) !== (e.device === true))) { log.changed.push(r);",
+")) { log.changed.push(r);"
 ]
 ]
