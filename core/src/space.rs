@@ -2658,8 +2658,11 @@ impl Watched {
     }
 
     /// Process `p` listed the project's folder `rel` (the readdir watcher,
-    /// when switched on): the folder's own box is read. Nothing else moves:
-    /// no trail step, no count of files read.
+    /// when switched on) or read its details (the stat watcher): the
+    /// folder's own box is read. Nothing else moves: no trail step, no count
+    /// of files read. A folder the listing hasn't met (inside a folded
+    /// folder: Whole Mac's `/` and a home folder are listed a level at a
+    /// time) gets its node, as a touched file does, so it shows.
     #[allow(clippy::too_many_arguments)]
     pub fn folder_listed(&mut self, ctx: &Ctx, procs: &Procs, p: Pidx, family: bool, rel: &str, at: i64) {
         if self.whole && !family {
@@ -2682,7 +2685,10 @@ impl Watched {
                 lib = true;
             }
         }
-        let Some(n) = self.listing.find(rel) else { return };
+        let n = match self.listing.find(rel) {
+            Some(n) => n,
+            None => self.listing.ensure(rel, true, false),
+        };
         if !self.listing.nodes[n].folder || self.listing.nodes[n].gone.is_some() {
             return;
         }

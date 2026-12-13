@@ -550,6 +550,38 @@ fn whole_mac_shows_library_reads_and_listings_with_library_reads_on() {
     assert!(!paths(&mac, "files").contains(&"usr/lib/libz.dylib".to_string()));
 }
 
+/// (ENG-2C2) With file details on, a tracked program's details read of a
+/// folder (eza's `ls`) is a read of the folder, as its listing is: a folder
+/// Whole Mac's listing hasn't met yet (`/` is listed a level at a time)
+/// shows, and one in the system's own folders is a library read, hidden and
+/// counted, and shown dim with Library reads on.
+#[test]
+fn eng2c2_whole_mac_takes_a_folders_details_read_as_its_listing() {
+    let mut s = S { e: engine(&["t1"]), seq: 0 };
+    s.e.settings.kinds.push("stat".into());
+    s.e.settings.kinds.push("readdir".into());
+    let eza = s.child(1, 10, 11, "eza");
+    s.open(10, &eza, "/Users/o/projects/notes.txt", false);
+    let before = s.pic(1, 50)["hidden_reads"].as_u64().unwrap();
+    for p in ["/usr/lib", "/System/Library", "/Users/o/projects/sub", "/private/tmp/build"] {
+        s.at(60, &eza, What::Stat { path: p.into(), node: Node::Folder });
+    }
+    // A listing of a folder not met yet shows the same way.
+    s.at(61, &eza, What::Readdir { path: "/Users/o/projects/other".into() });
+    let mac = s.pic(1, 100);
+    let read: Vec<&str> = mac["files"].as_array().unwrap().iter().filter(|f| f["folder"] == true && f["did"] == "read").map(|f| f["path"].as_str().unwrap()).collect();
+    assert_eq!(read, ["private/tmp/build", "Users/o/projects/other", "Users/o/projects/sub"], "{}", mac["files"]);
+    assert_eq!(mac["hidden_reads"].as_u64().unwrap() - before, 2, "/usr/lib and /System/Library, each counted");
+    let sub = mac["files"].as_array().unwrap().iter().find(|f| f["path"] == "Users/o/projects/sub").unwrap();
+    assert_eq!((sub["last"].as_i64(), sub["who"][0][1].as_str(), sub.get("library")), (Some(60), Some("read"), None), "{sub}");
+    show_on(&mut s, &["library"]);
+    s.at(200, &eza, What::Stat { path: "/usr/lib".into(), node: Node::Folder });
+    let mac = s.pic(1, 300);
+    let lib = mac["files"].as_array().unwrap().iter().find(|f| f["path"] == "usr/lib").expect("the library folder");
+    assert_eq!((lib["folder"].as_bool(), lib["did"].as_str(), lib["library"].as_bool()), (Some(true), Some("read"), Some(true)), "{lib}");
+    assert_eq!(mac["hidden_reads"].as_u64().unwrap() - before, 2, "nothing more hidden while on");
+}
+
 #[test]
 fn whole_mac_lists_only_its_tracked_terminals_with_shells_on() {
     let mut s = S { e: engine(&["t1"]), seq: 0 };

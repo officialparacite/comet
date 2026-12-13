@@ -3992,3 +3992,90 @@ fn eng2c1_a_copy_or_link_onto_a_box_a_move_made_sensitive_says_where_from() {
     assert!(by.contains(&("~/k".to_string(), "cp".to_string(), "/w/p/x.txt".to_string())), "{by:?}");
     assert!(by.contains(&("~/k2".to_string(), "ln".to_string(), "/w/p/y.txt".to_string())), "{by:?}");
 }
+
+// ---------------------------------------------------------------- ENG-2C2
+
+/// A details read's event as Linux's watcher gives it: comet-stat.bt's `S`
+/// line (MODE in octal with its type bits), read by bt.rs's reader.
+fn bt_stat(mode: &str, path: &str) -> What {
+    let text = format!(
+        "# comet 1 kind=stat uid=501 wide=0 boot_ns=5000000000 wall=2026-12-13T01:37:40.000000+0100\nS 0 1 6000000000 30 4000000000 11 501 501 501 3:eza {mode} {}:{path}\n",
+        path.len()
+    );
+    let (ev, counts, complaint) = crate::bt::read_all(text.as_bytes(), crate::bt::Shared::new());
+    assert_eq!((ev.len(), counts.bad, complaint), (1, 0, None), "{text}");
+    ev[0].what.clone()
+}
+
+/// The folder entries a picture sends (path, did, last, who).
+fn folder_entries(p: &Value) -> Vec<Value> {
+    p["files"].as_array().unwrap().iter().filter(|f| f["folder"] == true && f.get("did").is_some()).cloned().collect()
+}
+
+#[test]
+fn eng2c2_a_folders_details_read_is_a_read_of_the_folder_as_its_listing_is() {
+    // (ENG-2C2; the owner, Dec 13 2026: "when I do ls in [a folder] it only
+    // shows the files in the file tree and not the folders") His `ls` is
+    // eza, which reads every entry's details, folders too; with file details
+    // on, a folder's was dropped. Now it is a read of the folder, the entry
+    // its listing makes: on the Mac (eslogger's node) and on Linux (the S
+    // line's MODE, through bt.rs's reader). A folder the listing hasn't met
+    // (a new one, one inside a folded folder) gets its entry too, listed or
+    // read.
+    assert_eq!(bt_stat("40755", "/w/p/src"), What::Stat { path: "/w/p/src".into(), node: Node::Folder });
+    assert_eq!(bt_stat("100644", "/w/p/src/a.rs"), What::Stat { path: "/w/p/src/a.rs".into(), node: Node::File });
+    let folders = ["/w/p/src", "/w/p/docs", "/w/p/.git/refs"];
+    let run = |how: &str| -> Value {
+        let mut settings = Settings::defaults(Platform::Mac);
+        settings.kinds.push(if how == "listing" { "readdir" } else { "stat" }.into());
+        let mut s = listed_with(settings, &["src/a.rs", ".git/HEAD"]);
+        let eza = family(&mut s, "eza");
+        for (k, f) in folders.iter().enumerate() {
+            let what = match how {
+                "listing" => What::Readdir { path: f.to_string() },
+                "mac" => What::Stat { path: f.to_string(), node: Node::Folder },
+                _ => bt_stat("40755", f),
+            };
+            s.at(10 + k as i64, eza.clone(), what);
+        }
+        s.pic(100)
+    };
+    let listing = run("listing");
+    let entries = folder_entries(&listing);
+    let paths: Vec<&str> = entries.iter().map(|f| f["path"].as_str().unwrap()).collect();
+    assert_eq!(paths, [".git/refs", "docs", "src"], "{}", listing["files"]);
+    let src = file(&listing, "src");
+    let eza = circle(&listing, "eza")["id"].clone();
+    assert_eq!((src["did"].as_str(), src["last"].as_i64(), &src["who"]), (Some("read"), Some(10), &serde_json::json!([[eza, "read", 1, 10]])), "{src}");
+    assert_eq!((file(&listing, "docs")["did"].as_str(), file(&listing, ".git/refs")["did"].as_str()), (Some("read"), Some("read")));
+    assert_eq!(file(&listing, ".git")["folded"], true, "refs is drawn inside the folded .git");
+    for how in ["mac", "linux"] {
+        let p = run(how);
+        assert_eq!(folder_entries(&p), entries, "{how}: the listing's entries");
+        assert_eq!((&p["files"], &p["procs"]), (&listing["files"], &listing["procs"]), "{how}: the same picture");
+    }
+    // File details off: nothing (a file's details read is nothing either).
+    let mut s = listed(&["src/a.rs"]);
+    let eza = family(&mut s, "eza");
+    s.at(10, eza.clone(), What::Stat { path: "/w/p/src".into(), node: Node::Folder });
+    s.at(11, eza.clone(), What::Stat { path: "/w/p/src/a.rs".into(), node: Node::File });
+    let p = s.pic(100);
+    assert!(folder_entries(&p).is_empty() && file(&p, "src/a.rs").get("did").is_none(), "{}", p["files"]);
+}
+
+#[test]
+fn eng2c2_another_accounts_folder_details_read_counts_in_held_others() {
+    // With file details on and other accounts' programs off, another
+    // account's details read of a project folder is held back and counted,
+    // as its listing and a file's details read are.
+    let mut settings = Settings::defaults(Platform::Mac);
+    settings.kinds.push("stat".into());
+    let mut s = listed_with(settings, &["src/a.rs"]);
+    let md = Proc { ruid: 0, euid: 0, auid: 4_294_967_295, ..proc(30, 1, "/usr/libexec/mdworker_shared") };
+    s.at(5, md.clone(), What::Stat { path: "/w/p/src".into(), node: Node::Folder });
+    s.at(6, md.clone(), What::Stat { path: "/w/p/src/a.rs".into(), node: Node::File });
+    s.at(7, md.clone(), What::Stat { path: "/dev/null".into(), node: Node::Other });
+    let p = s.pic(10);
+    assert_eq!(p["held"]["others"], 2, "the folder and the file: {}", p["held"]);
+    assert!(folder_entries(&p).is_empty());
+}

@@ -465,6 +465,45 @@ fn replay_the_trial() {
     assert_eq!(end["missed"], 0);
 }
 
+/// (ENG-2C2) With file details on, the trial's folders whose details its
+/// programs read are read folders, as the S line's MODE says (40755): the
+/// project's own folder aside (a space's folder has no entry), each of
+/// them with its programs in `who`, cargo's build folders among them.
+#[test]
+fn replay_the_trial_with_file_details_on() {
+    let dir = comet_core::temp::TempDir::new("trial-stat");
+    let settings = dir.path().join("stat.settings.json");
+    std::fs::write(&settings, r#"{"kinds": ["stat"]}"#).unwrap();
+    let p = run_replay(&[
+        "linux-trial-events.bt.gz",
+        "linux-trial-close.bt.gz",
+        "linux-trial-stat.bt.gz",
+        "--herdr",
+        "linux-trial.herdr.json",
+        "--settings",
+        settings.to_str().unwrap(),
+    ]);
+    let end = &p[0];
+    let read: BTreeMap<String, Vec<String>> = end["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["folder"] == true && f["did"] == "read")
+        .map(|f| {
+            let who = f["who"].as_array().unwrap().iter().map(|w| w[0].as_str().unwrap().rsplit('/').next().unwrap().to_string()).collect();
+            (f["path"].as_str().unwrap().to_string(), who)
+        })
+        .collect();
+    let by = |f: &str| read.get(f).unwrap_or_else(|| panic!("{f} isn't a read folder: {read:?}"));
+    assert!(by("src").contains(&"rg".to_string()), "{read:?}");
+    assert!(by("tiny").contains(&"cargo".to_string()), "{read:?}");
+    assert!(by("tiny/target/debug/deps").contains(&"rustc".to_string()), "{read:?}");
+    assert!(by("repo/.git/refs").contains(&"git".to_string()), "{read:?}");
+    // A folder's details read is never a file's: no file entry at a folder's path.
+    assert!(end["files"].as_array().unwrap().iter().all(|f| f["folder"] == true || !read.contains_key(f["path"].as_str().unwrap())));
+    println!("folder entries read: {}", read.len());
+}
+
 // ---------------------------------------------------------------- speed
 
 #[test]

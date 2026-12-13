@@ -199,7 +199,8 @@ fn touch_paths<'e>(what: &'e What, s: &Settings) -> [Option<&'e str>; 2] {
         What::Link { from, to } | What::Clone { from, to } | What::CopyFile { from, to, .. } => [Some(from), Some(to)],
         What::Truncate { path, node } | What::SetMode { path, node } | What::SetOwner { path, node } if file(node) => [Some(path), None],
         What::Readdir { path } if s.on("readdir") => [Some(path), None],
-        What::Stat { path, node } if file(node) && s.on("stat") => [Some(path), None],
+        // A folder's details read is a read of the folder, as its listing.
+        What::Stat { path, node } if (file(node) || *node == Node::Folder) && s.on("stat") => [Some(path), None],
         _ => [None, None],
     }
 }
@@ -825,9 +826,16 @@ impl Engine {
                 }
             }
             What::Stat { path, node } => {
-                // A file's details read: a read of it.
-                if self.settings.on("stat") && is_file(*node) {
-                    self.file(p, path, Act::Read, t);
+                // A file's details read is a read of it. A folder's is a read
+                // of the folder, the entry its listing makes (the owner, Dec
+                // 13 2026: after `ls`, which is eza and reads every entry's
+                // details, comet showed the files but none of the folders).
+                if self.settings.on("stat") {
+                    if *node == Node::Folder {
+                        self.listed(p, path, t);
+                    } else if is_file(*node) {
+                        self.file(p, path, Act::Read, t);
+                    }
                 }
             }
             What::Other(_) => {}
@@ -1123,8 +1131,8 @@ impl Engine {
         }
     }
 
-    /// Process `p` listed folder `path` (the readdir watcher): the folder's
-    /// box is read.
+    /// Process `p` listed folder `path` (the readdir watcher) or read its
+    /// details (the stat watcher): the folder's box is read.
     fn listed(&mut self, p: Pidx, path: &str, t: i64) {
         let fam = self.family_space(p);
         let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
