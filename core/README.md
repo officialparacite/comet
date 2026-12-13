@@ -605,14 +605,15 @@ tests run on either:
   `comet.stop`, no renewal (one taken away is made again). A read end is opened again only once
   systemd's MainPID of the old run has changed (one that can't be read is no answer: 3 s at
   most), at most 5 times a minute; one that has beats but no header 3 s after its open went to
-  a run past its header and is closed again (missed from that open on); a reader thread never waits to hand on a batch
+  a run past its header and is closed again (missed from that open on, to the next open or
+  to when it's no longer wanted); a reader thread never waits to hand on a batch
   once told to stop. A run whose header's `wide` isn't show.others is switched after 10 s
   (`$COMET_WIDE_SWITCH_MS`), twice at most since show.others changed, then kept and said in
   the kind's complaint (which names `ls -l /run/comet/user` to look at, and goes when
   show.others changes or a later run matches, unless the watcher complained since); a batch
   the last read end left in the queue says nothing of the next open's run (each read end is
-  numbered); the time between a close and the next open while wanted is counted in
-  `missed_ms`. Only the serve holding the pipe lock touches `want-others`. status's `kinds`
+  numbered); the time from a close while wanted to the next open, or to when the kind is no
+  longer wanted, is counted in `missed_ms`. Only the serve holding the pipe lock touches `want-others`. status's `kinds`
   say `wide` and what came (`lines`), on Linux only.
 - **The system's tree**: `/proc/PID/stat` in place of `ps`.
 - **doctor** (src/doctor_linux.rs): bpftrace, the kernel (BTF, lockdown, changed since the last

@@ -221,7 +221,8 @@ struct Pipe {
     /// open, and what they say of their run isn't that open's run.
     gen: u64,
     /// Closed while still wanted (a wide switch, an old run's reader closed
-    /// again): the time until the next open is missed.
+    /// again): the time until the next open, or until it's no longer
+    /// wanted, is missed.
     closed: Option<Instant>,
     /// Wide switches since show.others was last `switch_for` (at most
     /// WIDE_SWITCHES, then the run is kept and the complaint said).
@@ -1974,8 +1975,9 @@ impl Server {
     /// WIDE_SWITCHES times since show.others changed (then it's kept, and
     /// said). A read end with beats but no header OLD_RUN after its open went
     /// to a run past its header: closed again. The time from a close while
-    /// still wanted to the next open is missed. Want files need no renewal on
-    /// Linux: one taken away while wanted is made again.
+    /// still wanted to the next open (or to when it's no longer wanted) is
+    /// missed. Want files need no renewal on Linux: one taken away while
+    /// wanted is made again.
     fn wants_linux(&mut self, any: bool, now: Instant) {
         let lock = self.pipe_lock.is_some();
         let others = self.engine.settings.show.others;
@@ -2105,7 +2107,12 @@ impl Server {
                     (p.reading, p.closed) = (false, None);
                 }
                 (false, false) => {
-                    p.closed = None;
+                    if let Some(c) = p.closed.take() {
+                        // Closed while wanted (an old run's read end, a wide
+                        // switch), then no longer wanted before the next
+                        // open: nothing was read from the close to now.
+                        p.missed_ms += now.duration_since(c).as_millis() as u64;
+                    }
                     if p.want.take().is_some() {
                         let _ = std::fs::remove_file(&file);
                     }

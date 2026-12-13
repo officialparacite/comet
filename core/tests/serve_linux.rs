@@ -13,7 +13,8 @@
 //! - a closed kind opens again only once its run's MainPID changed (one that
 //!   can't be read is no answer: 3 s), at most 5 times a minute;
 //! - a read end that went to a run past its header (beats, no header) is
-//!   closed again; a want file taken away is made again;
+//!   closed again, missed time from its open on (to the next open, or to the
+//!   close of the monitor); a want file taken away is made again;
 //! - batches the last read end left in the queue, taken after the next open,
 //!   say nothing of that open's run (its beats, its header, its events
 //!   becoming whole for the self-test);
@@ -433,6 +434,34 @@ fn a_read_end_given_to_a_run_past_its_header_is_closed_again() {
     wait_for("wanted false", Duration::from_secs(3), || f.status_of("events")["wanted"] == false);
     std::fs::remove_dir_all(f.want("events")).unwrap();
     wait_for("made again", Duration::from_secs(3), || f.want("events").is_file() && f.status_of("events")["wanted"] == true);
+    f.stop();
+}
+
+#[test]
+fn a_read_end_closed_again_then_not_wanted_is_missed_time_all_the_same() {
+    // A read end went to a run past its header (closed again 3 s after its
+    // open), and the monitor closes before the next open: nothing was read
+    // from that open to the close, so all of it is missed (only an open
+    // added it, so it was lost).
+    let mut f = Fake::new("serve-linux-closed-missed");
+    f.start();
+    f.run_ok(&["open", "--space", "sp1"]);
+    wait_for("events.pipe read", Duration::from_secs(8), || read_end(&f.run.join("events.pipe")));
+    // The same MainPID after the close: the next open waits 3 s.
+    f.mainpid("1234", "1234");
+    let t = Instant::now();
+    while f.try_write("events.pipe", &f.beat()) {
+        assert!(t.elapsed() < Duration::from_secs(6), "a read end with beats and no header kept\n{}", f.log());
+        std::thread::sleep(Duration::from_millis(300));
+    }
+    let gone = Instant::now();
+    f.run_ok(&["close", "--space", "sp1"]);
+    wait_for("want-events gone", Duration::from_secs(5), || !f.want("events").exists());
+    // The test's own setup: the monitor closed before the next open could come.
+    assert!(gone.elapsed() < Duration::from_secs(2), "{:?}", gone.elapsed());
+    let ev = f.status_of("events");
+    assert_eq!(ev["reading"], false, "{ev}");
+    assert!(ev["missed_ms"].as_u64().unwrap() >= 3_000, "the time from that open to the close is missed: {ev}");
     f.stop();
 }
 
