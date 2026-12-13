@@ -633,11 +633,11 @@ impl Engine {
     pub fn take(&mut self, e: &Event) {
         self.clock = self.clock.max(e.time);
         self.taken += 1;
-        // An Away whose second is over ends at the first event after it,
-        // by the newest event's time (space.rs `end_aways`).
-        let clock = self.clock;
+        // An Away whose second is over ends at the first event after it, by
+        // that event's own time (space.rs `end_aways`: one way, and a rename
+        // over 10 s after it ends too, the clock set back).
         for w in &mut self.watched {
-            w.end_aways(clock);
+            w.end_aways(e.time);
         }
         let pr = &e.proc;
         // Another account's (its real, effective and audit uids all others'

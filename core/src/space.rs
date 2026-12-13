@@ -576,6 +576,184 @@ struct Away {
     left: Option<Left>,
 }
 
+/// An Away whose rename is more than this after the event being taken
+/// ends: the clock was set back (merge.rs lets execs come up to 4 s late,
+/// well under it), and it would otherwise wait the step's length for its
+/// second to be over (the review of SHOW-E4, its finding 2).
+pub const STEP_BACK_NS: i64 = 10 * NS_PER_S;
+
+/// Is Away `a` over at `at`, the time of the event being taken (or a
+/// replay's moment)? Its second is over by that time, one way only (an
+/// event read late, its time before the rename's, can't end it), or the
+/// clock was set back more than STEP_BACK_NS.
+fn away_due(a: &Away, at: i64) -> bool {
+    at.saturating_sub(a.at) >= ONE_TOUCH_NS || a.at.saturating_sub(at) > STEP_BACK_NS
+}
+
+#[cfg(test)]
+thread_local! {
+    /// (Tests) How many Aways the engine looked at or moved to end them
+    /// or find one (this thread's).
+    pub static AWAY_LOOKS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+fn away_looked(n: usize) {
+    #[cfg(test)]
+    AWAY_LOOKS.with(|c| c.set(c.get() + n as u64));
+    let _ = n;
+}
+
+/// The Aways in the order their renames were taken, and what finds the
+/// ones to end without a walk (the review of SHOW-E4, its finding 1: every
+/// event moved every pending Away into new lists, and an install renaming
+/// thousands of files a second keeps thousands pending): bounds on their
+/// renames' times, whether those rise in that order (unless the clock
+/// stepped back: then the ones due are the first and the last), how many
+/// name each old and each new box, and how many keep something apart.
+#[derive(Debug)]
+struct Aways {
+    list: VecDeque<Away>,
+    /// At most the earliest and at least the latest rename's time.
+    span: (i64, i64),
+    rising: bool,
+    from: HashMap<Spot, u32>,
+    to: HashMap<Spot, u32>,
+    lefts: usize,
+}
+
+impl Default for Aways {
+    fn default() -> Aways {
+        Aways { list: VecDeque::new(), span: (i64::MAX, i64::MIN), rising: true, from: HashMap::new(), to: HashMap::new(), lefts: 0 }
+    }
+}
+
+impl Aways {
+    fn iter(&self) -> impl Iterator<Item = &Away> {
+        self.list.iter()
+    }
+
+    fn iter_mut(&mut self) -> impl Iterator<Item = &mut Away> {
+        self.list.iter_mut()
+    }
+
+    fn has_from(&self, s: Spot) -> bool {
+        self.from.contains_key(&s)
+    }
+
+    fn has_to(&self, s: Spot) -> bool {
+        self.to.contains_key(&s)
+    }
+
+    /// Does any keep something apart (`Left`)?
+    fn any_left(&self) -> bool {
+        self.lefts > 0
+    }
+
+    fn push(&mut self, a: Away) {
+        if self.list.back().is_some_and(|b| a.at < b.at) {
+            self.rising = false;
+        }
+        self.span = (self.span.0.min(a.at), self.span.1.max(a.at));
+        *self.from.entry(a.from).or_default() += 1;
+        *self.to.entry(a.to).or_default() += 1;
+        self.lefts += a.left.is_some() as usize;
+        self.list.push_back(a);
+    }
+
+    /// Away `a` leaves the list: its counts go.
+    fn gone(&mut self, a: &Away) {
+        for (map, s) in [(&mut self.from, a.from), (&mut self.to, a.to)] {
+            if let Some(n) = map.get_mut(&s) {
+                *n -= 1;
+                if *n == 0 {
+                    map.remove(&s);
+                }
+            }
+        }
+        self.lefts -= a.left.is_some() as usize;
+        if self.list.is_empty() {
+            (self.span, self.rising) = ((i64::MAX, i64::MIN), true);
+        }
+    }
+
+    /// The Away at `i`, taken out (the rest keep their order).
+    fn remove(&mut self, i: usize) -> Option<Away> {
+        let a = self.list.remove(i)?;
+        self.gone(&a);
+        Some(a)
+    }
+
+    /// The newest Away to box `s` whose `ok` holds.
+    fn newest_to(&self, s: Spot, ok: impl Fn(&Away) -> bool) -> Option<usize> {
+        if !self.has_to(s) {
+            return None;
+        }
+        away_looked(self.list.len());
+        self.list.iter().rposition(|a| a.to == s && ok(a))
+    }
+
+    /// Every Away `ends` says ends, taken out in one walk; the bounds, the
+    /// order and the counts worked out again from the rest.
+    fn take_where(&mut self, mut ends: impl FnMut(&Away) -> bool) -> Vec<Away> {
+        away_looked(self.list.len());
+        let all = std::mem::take(&mut self.list);
+        *self = Aways::default();
+        let mut out = Vec::new();
+        for a in all {
+            match ends(&a) {
+                true => out.push(a),
+                false => self.push(a),
+            }
+        }
+        out
+    }
+
+    /// The Aways over at `at` (`away_due`), taken out: none looked at while
+    /// the bounds say none can be; while the renames' times rise, only the
+    /// first ones (their second over) and the last (the clock set back).
+    fn take_due(&mut self, at: i64) -> Vec<Away> {
+        let (lo, hi) = self.span;
+        if self.list.is_empty() || (at.saturating_sub(lo) < ONE_TOUCH_NS && hi.saturating_sub(at) <= STEP_BACK_NS) {
+            return Vec::new();
+        }
+        if !self.rising {
+            return self.take_where(|a| away_due(a, at));
+        }
+        let mut out = Vec::new();
+        while self.list.front().is_some_and(|a| away_due(a, at)) {
+            let a = self.list.pop_front().expect("a first Away");
+            self.gone(&a);
+            out.push(a);
+        }
+        while self.list.back().is_some_and(|a| away_due(a, at)) {
+            let a = self.list.pop_back().expect("a last Away");
+            self.gone(&a);
+            out.push(a);
+        }
+        away_looked(out.len() + 2);
+        if let (Some(f), Some(b)) = (self.list.front(), self.list.back()) {
+            self.span = (f.at, b.at);
+        }
+        out
+    }
+}
+
+impl<'a> IntoIterator for &'a Aways {
+    type Item = &'a Away;
+    type IntoIter = std::collections::vec_deque::Iter<'a, Away>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.list.iter()
+    }
+}
+
+impl<'a> IntoIterator for &'a mut Aways {
+    type Item = &'a mut Away;
+    type IntoIter = std::collections::vec_deque::IterMut<'a, Away>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.list.iter_mut()
+    }
+}
+
 /// A crossed-out box's own history and the running processes' parts of
 /// it, kept apart while a file renamed onto its name may go home (a real
 /// file at a backup's name deleted within its 10 s, then a save through
@@ -670,7 +848,7 @@ pub struct Watched {
     pcircle: HashMap<Pidx, usize>,
     /// The running processes' parts.
     pub shares: HashMap<Pidx, Share>,
-    away: Vec<Away>,
+    away: Aways,
     pub alerts: Vec<Alert>,
     /// Alerts let go past ALERTS_CAP before the owner saw them: `unseen`
     /// counts them too (SHOW-E4, BASH-T's bug 8: it stayed at the cap).
@@ -746,7 +924,7 @@ impl Watched {
             tops: HashMap::new(),
             pcircle: HashMap::new(),
             shares: HashMap::new(),
-            away: Vec::new(),
+            away: Aways::default(),
             alerts: Vec::new(),
             unseen_let_go: 0,
             hidden_reads: 0,
@@ -833,6 +1011,12 @@ impl Watched {
     /// Something changed that `seq` hasn't counted yet.
     pub fn is_dirty(&self) -> bool {
         self.dirty
+    }
+
+    /// (Tests) How many Aways are pending.
+    #[cfg(test)]
+    pub fn pending_aways(&self) -> usize {
+        self.away.list.len()
     }
 
     /// `seq` grows by one for each tenth of a second (SEQ_NS) in which
@@ -1193,13 +1377,16 @@ impl Watched {
             }
         }
         // Its part of a crossed-out box kept apart (`Left`), and that box's
-        // row of it (the review of SHOW-E3, its finding 2).
-        let circles = &self.circles;
-        let group = |c: usize| group_of(circles, c);
-        for l in self.away.iter_mut().filter_map(|a| a.left.as_mut()) {
-            let Some(&(n, did, last)) = l.parts.iter().find(|(q, _)| *q == p).map(|(_, part)| &part.file) else { continue };
-            if let (true, Some(st)) = (n > 0, l.state.as_mut()) {
-                st.shift(old, new, n, did, last, &group);
+        // row of it (the review of SHOW-E3, its finding 2); no walk while
+        // none keeps anything apart (an exec at every step of a build).
+        if self.away.any_left() {
+            let circles = &self.circles;
+            let group = |c: usize| group_of(circles, c);
+            for l in self.away.iter_mut().filter_map(|a| a.left.as_mut()) {
+                let Some(&(n, did, last)) = l.parts.iter().find(|(q, _)| *q == p).map(|(_, part)| &part.file) else { continue };
+                if let (true, Some(st)) = (n > 0, l.state.as_mut()) {
+                    st.shift(old, new, n, did, last, &group);
+                }
             }
         }
         let mut steps = Vec::new();
@@ -1734,11 +1921,17 @@ impl Watched {
         self.dirty = true;
     }
 
-    /// The Aways still within their second at `at`, without those whose old
-    /// name `gone` went again (what each kept apart joins its box: `Left`).
-    fn forget_aways(&mut self, at: i64, gone: Option<Spot>) {
-        let (kept, ended): (Vec<Away>, Vec<Away>) = std::mem::take(&mut self.away).into_iter().partition(|a| (at - a.at).abs() < ONE_TOUCH_NS && Some(a.from) != gone);
-        self.away = kept;
+    /// The Aways whose old name `gone` went again (renamed away or deleted):
+    /// what each kept apart joins its box (`Left`).
+    fn forget_aways(&mut self, gone: Spot) {
+        if self.away.has_from(gone) {
+            let ended = self.away.take_where(|a| a.from == gone);
+            self.end_these(ended);
+        }
+    }
+
+    /// Ended Aways: what each kept apart is back on its box.
+    fn end_these(&mut self, ended: Vec<Away>) {
         for a in ended {
             if let Some(left) = a.left {
                 self.put_left(a.to, left);
@@ -1747,16 +1940,21 @@ impl Watched {
         }
     }
 
-    /// The Aways whose second is over at `at`, a time on the events' clock:
-    /// the newest event's (Engine::take, at every event), or a replay's
-    /// moment (Engine::tick). What one kept apart is
-    /// back on its box from the first event after its second (the review of
-    /// SHOW-E3, its finding 2: it waited for the next rename or delete, or
-    /// the upkeep, unseen meanwhile), and never by the wall clock, which an
-    /// engine behind its events has past a backup's delete it hasn't read.
+    /// The Aways over at `at`, the time of the event being taken
+    /// (Engine::take, at every event) or a replay's moment (Engine::tick):
+    /// a second after its rename by that time, one way only, so an event
+    /// read late can't end one; or a rename over STEP_BACK_NS after it (the
+    /// clock set back: else it would wait the step's length, and a save
+    /// through a backup after the step would find no Away: the review of
+    /// SHOW-E4, its finding 2). What one kept apart is back on its box from
+    /// the first event after its second (the review of SHOW-E3, its finding
+    /// 2), never by the wall clock, which an engine behind its events has
+    /// past a backup's delete it hasn't read. No Away is looked at while
+    /// none can be over (the review of SHOW-E4, its finding 1).
     pub fn end_aways(&mut self, at: i64) {
-        if !self.away.is_empty() {
-            self.forget_aways(at, None);
+        let ended = self.away.take_due(at);
+        if !ended.is_empty() {
+            self.end_these(ended);
         }
     }
 
@@ -1829,8 +2027,9 @@ impl Watched {
         let moved = src.and_then(|s| self.take_state(s));
         if let Some(s) = src {
             self.cross_out(s, at);
+            // (Those over by this rename's time ended as it was taken.)
+            self.forget_aways(s);
         }
-        self.forget_aways(at, src);
         let Some(dst) = self.spot_for(ctx, to, family, fresh) else { return };
         // A box crossed out at `to` (a file deleted there within its 10 s):
         // what it has of its own stays apart while the file may go home.
@@ -1894,15 +2093,17 @@ impl Watched {
             return; // someone else's files outside the project
         }
         let before = self.find_spot(path);
-        self.forget_aways(at, before);
-        let backup = before.and_then(|s| self.away.iter().rposition(|a| a.to == s && self.there(a.from)));
+        if let Some(s) = before {
+            self.forget_aways(s);
+        }
+        let backup = before.and_then(|s| self.away.newest_to(s, |a| self.there(a.from)));
         let spot = match (before, backup) {
             (Some(spot), Some(i)) => {
                 if self.is_sensitive(spot) {
                     let c = self.circle_of(procs, p, family);
                     self.alert(spot, c, p, at, None);
                 }
-                let a = self.away.remove(i);
+                let a = self.away.remove(i).expect("the backup's Away");
                 let (saved, made, by) = (a.from, a.at, a.by);
                 self.come_back(a, ctx.half_life_ns);
                 match self.show.backups {
@@ -2331,8 +2532,8 @@ impl Watched {
         // A crossed-out box's own rows kept apart (`Left`) name them too:
         // back on their box, none may name a circle let go below, whose
         // slot the next circle takes (the review of SHOW-E3, its finding 2).
-        for a in &mut self.away {
-            if let Some(t) = a.left.as_mut().and_then(|l| l.state.as_mut()) {
+        for l in self.away.iter_mut().filter_map(|a| a.left.as_mut()) {
+            if let Some(t) = l.state.as_mut() {
                 t.repoint(to, &group);
             }
         }
@@ -2458,8 +2659,8 @@ impl Watched {
         }
         // And the rows a crossed-out box keeps apart (`Left`: the review of
         // SHOW-E3, its finding 2).
-        for a in &mut self.away {
-            if let Some(t) = a.left.as_mut().and_then(|l| l.state.as_mut()) {
+        for l in self.away.iter_mut().filter_map(|a| a.left.as_mut()) {
+            if let Some(t) = l.state.as_mut() {
                 t.forget_circles(|c| gone.contains(&c));
             }
         }
@@ -2581,8 +2782,8 @@ impl Watched {
         }
         // And the rows a crossed-out box keeps apart (`Left`: the review of
         // SHOW-E3, its finding 2).
-        for a in &mut self.away {
-            if let Some(t) = a.left.as_mut().and_then(|l| l.state.as_mut()) {
+        for l in self.away.iter_mut().filter_map(|a| a.left.as_mut()) {
+            if let Some(t) = l.state.as_mut() {
                 recent(t, &mut used);
             }
         }
@@ -2751,8 +2952,7 @@ impl Watched {
         // back on its box if that stays (the review of SHOW-E3, its finding
         // 6: OUT_CAP let a rename's stateless old name go, and the rows and
         // parts kept apart went with its Away).
-        let (ended, kept): (Vec<Away>, Vec<Away>) = std::mem::take(&mut self.away).into_iter().partition(|a| dead.contains(&a.from) || dead.contains(&a.to));
-        self.away = kept;
+        let ended = self.away.take_where(|a| dead.contains(&a.from) || dead.contains(&a.to));
         for a in ended {
             if let (Some(left), false) = (a.left, dead.contains(&a.to)) {
                 self.put_left(a.to, left);

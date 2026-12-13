@@ -942,6 +942,11 @@ fn boxed(p: &Value, q: &str) -> Option<Value> {
 }
 
 /// `q`'s `who`, each row's circle checked to be one the picture lists.
+/// The paths circle `name`'s entry lists among its files.
+fn files_of(p: &Value, name: &str) -> Vec<String> {
+    circle(p, name)["files"].as_array().unwrap().iter().map(|f| f[0].as_str().unwrap().to_string()).collect()
+}
+
 fn who_named(p: &Value, q: &str) -> Value {
     let b = boxed(p, q).unwrap_or_else(|| panic!("no box {q}"));
     let ids: Vec<&str> = procs(p).iter().map(|c| c["id"].as_str().unwrap()).collect();
@@ -1030,6 +1035,171 @@ fn backups_an_engine_behind_its_events_ends_no_away_by_the_wall_clock() {
     let p = s.pic(7_100);
     assert_eq!(file(&p, "src/a.rs")["who"], json!([[circle(&p, "nvim")["id"], "write", 4, 5_004]]), "a.rs keeps its history");
     assert_eq!(p["held"]["backups"], 1, "a save through a backup");
+}
+
+#[test]
+fn backups_a_save_after_the_clock_was_set_back_brings_the_files_history_home() {
+    // (SHOW-E5, the review of SHOW-E4, its finding 2) The wall clock set
+    // back 5 s after an event at 12 s: nvim saves through its backup at 7 s
+    // by the new clock. Aways end by the time of the event being taken, one
+    // way, so the save's own create (7.001 s) doesn't end its Away and the
+    // delete brings the history home, in the project and outside it (by the
+    // newest time ever seen, 12 s, every save in the 4 s after the step lost
+    // its file's history to the crossed-out backup).
+    for (path, shown) in [("/w/p/src/a.rs", "src/a.rs"), ("/Users/o/notes/x", "~/notes/x")] {
+        let mut s = S::new();
+        owners(&mut s, "nvim");
+        let cat = proc(30, 20, "/bin/cat");
+        s.fork(11_990, &proc(20, 1, "/bin/zsh"), &cat);
+        s.open(12_000, &cat, "/w/p/README.md", false);
+        nvim_saves(&mut s, path, 7_000);
+        let p = s.pic(7_100);
+        let id = circle(&p, "nvim")["id"].clone();
+        let saved = if shown.starts_with('~') { outside_box(&p, shown).cloned() } else { file_opt(&p, shown).cloned() };
+        let saved = saved.unwrap_or_else(|| panic!("{shown}"));
+        assert_eq!((saved["did"].as_str(), saved.get("gone")), (Some("write"), None), "{shown}: {saved}");
+        assert_eq!(saved["who"], json!([[id, "write", 4, 7_004]]), "{shown} keeps its history");
+        assert_eq!(p["held"]["backups"], 1, "{shown}: a save through a backup");
+    }
+    // An event read late (an exec merged 2 s behind its pipe) between the
+    // rename and the backup's delete: its time is before the rename's, so
+    // it ends no Away (two ways, it did, a second either side), and the
+    // save still brings a.rs's history home; a reader that ended before the
+    // save names a.rs in its record after it, not the backup (the rename
+    // took it to a.rs~ and the history's way home brings it back).
+    let mut s = S::new();
+    owners(&mut s, "nvim");
+    let head = proc(31, 20, "/usr/bin/head");
+    s.fork(1_000, &proc(20, 1, "/bin/zsh"), &head);
+    s.open(1_010, &head, "/w/p/src/a.rs", false);
+    s.exit(1_020, &head);
+    let nvim = proc(21, 20, "/usr/bin/nvim");
+    s.at(5_000, nvim.clone(), What::Rename { from: "/w/p/src/a.rs".into(), to: "/w/p/src/a.rs~".into(), existed: false, node: Node::File });
+    let late = proc(32, 20, "/bin/ls");
+    s.fork(2_990, &proc(20, 1, "/bin/zsh"), &late);
+    s.at(5_001, nvim.clone(), What::Create { path: "/w/p/src/a.rs".into(), node: Node::File });
+    s.at(5_004, nvim.clone(), What::Unlink { path: "/w/p/src/a.rs~".into(), node: Node::File });
+    let p = s.pic(5_100);
+    let a = file(&p, "src/a.rs");
+    assert_eq!((a["did"].as_str(), a["who"].as_array().map(Vec::len)), (Some("write"), Some(2)), "a late line ends no Away: {a}");
+    assert_eq!(files_of(&p, "head"), ["src/a.rs"], "the reader's record names the file, home again");
+}
+
+#[test]
+fn renames_kept_a_second_end_on_time_whatever_their_order_after_the_clock_was_set_back() {
+    // (SHOW-E5) A rotation at 12 s, then the clock set back 5 s: two more
+    // at 7 s and 7.1 s, so the renames' times no longer rise in the order
+    // they were taken. At 8.05 s the 7 s one's second is over though the
+    // first's and the last's aren't: it ends, so rm deleting other.log.1
+    // at 8.5 s (other.log there again) is no save through a backup.
+    let mut s = S::new();
+    owners(&mut s, "logd");
+    let logd = proc(21, 20, "/usr/bin/logd");
+    for (ms, f) in [(11_000, "app"), (6_000, "other"), (6_050, "third")] {
+        s.open(ms, &logd, &format!("/w/p/{f}.log"), true);
+    }
+    let rotate = |s: &mut S, ms: i64, f: &str| s.at(ms, logd.clone(), What::Rename { from: format!("/w/p/{f}.log"), to: format!("/w/p/{f}.log.1"), existed: false, node: Node::File });
+    rotate(&mut s, 12_000, "app");
+    rotate(&mut s, 7_000, "other");
+    rotate(&mut s, 7_100, "third");
+    s.at(7_500, logd.clone(), What::Create { path: "/w/p/other.log".into(), node: Node::File });
+    s.open(8_050, &logd, "/w/p/third.log.1", false);
+    let rm = proc(31, 20, "/bin/rm");
+    s.fork(8_400, &proc(20, 1, "/bin/zsh"), &rm);
+    s.at(8_500, rm, What::Unlink { path: "/w/p/other.log.1".into(), node: Node::File });
+    let p = s.pic(8_600);
+    let old = file(&p, "other.log.1");
+    assert_eq!((old["gone"].as_i64(), old["who"].as_array().map(Vec::len)), (Some(8_500), Some(2)), "other.log.1 keeps the log's history: {old}");
+    assert_eq!((file(&p, "other.log")["did"].as_str(), file(&p, "other.log")["who"].as_array().map(Vec::len)), (Some("new"), Some(1)));
+}
+
+#[test]
+fn renames_kept_a_second_end_once_the_clock_was_set_back_more_than_ten_seconds() {
+    // (SHOW-E5) app.log rotated to app.log.1 at 20 s, then the clock set
+    // back 15 s: the next event (6 s by the new clock) ends the rotation's
+    // Away (its rename is over 10 s after it), so rm deleting app.log.1 at
+    // 6.5 s, while a new app.log is there, isn't taken for a save through
+    // a backup: app.log.1 keeps the log's history, crossed out, and app.log
+    // has only its own. Kept the step's length, the Away took the delete
+    // for a save's and brought app.log.1's history home to app.log.
+    let mut s = S::new();
+    owners(&mut s, "logd");
+    let logd = proc(21, 20, "/usr/bin/logd");
+    let zsh = proc(20, 1, "/bin/zsh");
+    s.open(19_000, &logd, "/w/p/app.log", true);
+    s.at(20_000, logd.clone(), What::Rename { from: "/w/p/app.log".into(), to: "/w/p/app.log.1".into(), existed: false, node: Node::File });
+    let rm = proc(31, 20, "/bin/rm");
+    s.fork(6_000, &zsh, &rm);
+    s.at(6_100, logd.clone(), What::Create { path: "/w/p/app.log".into(), node: Node::File });
+    s.at(6_500, rm.clone(), What::Unlink { path: "/w/p/app.log.1".into(), node: Node::File });
+    let p = s.pic(6_600);
+    let old = file(&p, "app.log.1");
+    assert_eq!(old["gone"], 6_500, "{old}");
+    let rows: Vec<&str> = old["who"].as_array().unwrap().iter().map(|w| w[0].as_str().unwrap()).collect();
+    assert!(rows.contains(&circle(&p, "logd")["id"].as_str().unwrap()) && rows.contains(&circle(&p, "rm")["id"].as_str().unwrap()), "{old}");
+    let log = file(&p, "app.log");
+    assert_eq!((log["did"].as_str(), log["who"].as_array().map(Vec::len)), (Some("new"), Some(1)), "app.log has only its own: {log}");
+    assert_eq!(p["held"]["backups"], 0, "no save through a backup");
+}
+
+/// (SHOW-E5, the review of SHOW-E4, its finding 1) An install writing its
+/// store through temp files, as pnpm's store, npm's cacache and Gradle's
+/// caches are written: `n` files a second for `secs` seconds outside the
+/// project, each made under a temp name and renamed to a new name of its
+/// own at once, so every rename keeps an Away for a second and about `n`
+/// are pending at a time. With `rename` off, the same files made at their
+/// names and written (the same number of events). The time the engine takes
+/// (ms), the Aways looked at to end or find one, and the most pending.
+fn store_install(n: usize, secs: usize, rename: bool) -> (f64, u64, usize) {
+    let mut s = S::new();
+    let pnpm = family(&mut s, "pnpm");
+    let looked = crate::space::AWAY_LOOKS.with(|c| c.get());
+    let mut most = 0;
+    let t0 = std::time::Instant::now();
+    for i in 0..n * secs {
+        let ms = 10 + (i * 1_000 / n) as i64;
+        let name = format!("/Users/o/Library/pnpm/store/v10/files/{:02x}/{i:06x}", i % 256);
+        match rename {
+            true => {
+                let tmp = format!("{name}{i}-tmp");
+                s.at(ms, pnpm.clone(), What::Create { path: tmp.clone(), node: Node::File });
+                s.at(ms, pnpm.clone(), What::Rename { from: tmp, to: name, existed: false, node: Node::File });
+            }
+            false => {
+                s.at(ms, pnpm.clone(), What::Create { path: name.clone(), node: Node::File });
+                s.open(ms, &pnpm, &name, true);
+            }
+        }
+        if i % 500 == 0 {
+            most = most.max(s.e.watched[0].pending_aways());
+        }
+    }
+    let took = t0.elapsed().as_secs_f64() * 1000.0;
+    (took, crate::space::AWAY_LOOKS.with(|c| c.get()) - looked, most)
+}
+
+#[test]
+fn renames_an_install_renaming_thousands_of_files_a_second_looks_at_each_away_a_few_times() {
+    // 3,000 files a second for 3 s, each through a temp name: ~3,000
+    // Aways pending from 1 s on. Each event looks at a few at most (the
+    // Away list's bounds and order: those over are its first), so the
+    // install costs about what it does writing the files in place: under
+    // 10 Aways looked at a rename (every event moved every pending Away
+    // into new lists, ~3,000 an event), and within 4× the time, the best
+    // of three each.
+    let (n, secs) = (3_000, 3);
+    let (mut on, mut off, mut looked, mut most) = (f64::MAX, f64::MAX, 0, 0);
+    for _ in 0..3 {
+        off = off.min(store_install(n, secs, false).0);
+        let (took, l, m) = store_install(n, secs, true);
+        on = on.min(took);
+        looked = looked.max(l);
+        most = most.max(m);
+    }
+    eprintln!("the install: {on:.0} ms through temp names, {off:.0} ms written in place; {looked} Aways looked at for {} renames, {most} pending at most", n * secs);
+    assert!(most > 2_500, "{most} Aways pending");
+    assert!(looked < 10 * (n * secs) as u64, "{looked} Aways looked at for {} renames", n * secs);
+    assert!(on < 4.0 * off, "through temp names {on:.0} ms, in place {off:.0} ms");
 }
 
 #[test]
