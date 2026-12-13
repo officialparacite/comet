@@ -669,6 +669,10 @@ export class Monitor {
   // it renders what was told to, the top bar with its seconds among them) asks comet-core at once (askNow, a turn on:
   // render must not start work), so the badge says comet-core's seconds within an answer. No host read otherwise.)
   seenAgain(cx) {
+    // ((MOD-2C2, the lead's item 8) A docked pane's spell ends only once it's on screen again (its tab shown, not comet's
+    // own layout, the window shown): a render while it's still off screen (Herdr renders a copy whose reads changed)
+    // neither asks nor wakes its loop. Its reads (nav.onScreen) only while a spell is marked.)
+    if (this.hidSpell && this.form === "pane" && !this.closed && !this.nav.onScreen()) return;
     if (!this.hidSpell || this.closed || hostWindow()?.visible === false) return;
     this.hidSpell = false;
     // ((MOD-2C1, REV-MOD-2C finding 6) And no pace wait before it (the loop woken from its sleep would else wait out the
@@ -792,7 +796,10 @@ export class Monitor {
       // ((F3) Off screen about 25 s: comet-core stops recording the space, unless something else shows it: nav.offScreen.)
       // ((MOD-2C1, REV-MOD-2C finding 6) Its sleep a wake ends, and a hidden window's spell marked (hidSpell), as the
       // layout's below: shown again, a docked pane asks at once (seenAgain), not up to 2 s on.)
-      if (this.form === "pane" && !this.nav.onScreen()) { this.nav.away = true; this.nav.offScreen(this.always ?? this.pic?.space?.always, cx); if (this.pic && hostWindow()?.visible === false) this.hidSpell = true; await idle(Promise.race([cx.sleep(2000), new Promise(r => { this.wake = r; })]), "sleep"); if (stale()) return; this.wake = null; continue; }
+      // ((MOD-2C2, the lead's item 8) Its spell marked whatever put it off screen (another tab shown, comet's own layout,
+      // the window hidden): shown again by a tab or a layout switch it asks at once too (seenAgain, once it's on screen:
+      // Herdr renders the copy then), not up to 2 s on.)
+      if (this.form === "pane" && !this.nav.onScreen()) { this.nav.away = true; this.nav.offScreen(this.always ?? this.pic?.space?.always, cx); if (this.pic) this.hidSpell = true; await idle(Promise.race([cx.sleep(2000), new Promise(r => { this.wake = r; })]), "sleep"); if (stale()) return; this.wake = null; continue; }
       // (M2) The space's monitor opened first (comet-core open), and again if it was closed while shown here.
       if (this.nav.mayOpen()) {
         const { a, wait } = await idle(this.nav.open(cx), "ask");

@@ -20,7 +20,8 @@
 //       in its commit's frame; 15 with frames 16 ms apart, one answer for the lag a badge change (the loop asks once the
 //       bar drew them).
 //   16. ((MERGE-2M) the lead's call on SHOW-M8's question) a view shown again after a hidden spell asks comet-core at once,
-//       so its badge says comet-core's seconds within an answer, not the hidden spell's (fails on 72a4f4c).
+//       so its badge says comet-core's seconds within an answer, not the hidden spell's (fails on 72a4f4c). ((MOD-2C2) 16d
+//       with a costly picture's pace ahead; 16e a docked pane shown again by its tab and by its layout (fails on f238fa4).)
 //   18. ((MOD-2C2, REV-MOD-2C1 finding 4) fail() and follow() let go of ⚠'s memo with the picture (fails on f238fa4).
 //   node tests/mod/show8.mjs        (SHOW8_ONLY=n: one section)
 process.env.TZ = "UTC";
@@ -627,7 +628,46 @@ if (on(16)) {
     c = await shownAgain(w, log, frame, "16c");
     noErrors(w);
   }
-  pass(`16: a view shown again after a hidden spell asks comet-core at once (--wait 0): its badge says comet-core's seconds ${a} ms on after a hidden sleep's start, ${b} ms on when the lag came back to the seconds drawn before it hid, ${c} ms on for a docked pane, ${d} ms on with a costly picture's pace ahead (72a4f4c: the sleep and the tick, or the waiting call's 20 s)`);
+  let e1, e2;
+  {
+    // (16e: (MOD-2C2, the lead's item 8) a docked pane off screen with the window shown: first another tab of its space
+    // shown, then comet's own layout. Each time shown again 0.3 s into an off-screen sleep: its tab again (Herdr renders a
+    // copy whose reads changed: window.rs publish_model -> refresh_snapshot_mods, the pane reads spaces() in onScreen;
+    // here a notify), then the tabs' layout again (a layout switch writes shared "layout", and every shared write renders
+    // every copy: refresh_mods; here a notify too, the stub renders only a shared value's readers). It asks at once both
+    // times, and a render while it's still off screen neither asks nor wakes its loop. f238fa4: the spell was marked only
+    // while the window was hidden, so it waited out its sleep, up to 2 s.)
+    const tabs = first => [{ id: "tb1", index: 1, name: "1", active: first }, { id: "tb2", index: 2, name: "2", active: !first }];
+    const panes = [{ pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false }, { pane: "p9", terminal: "t9", tab: "tb2", title: "zsh", name: null, focused: false, zoomed: false },
+      { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+    const { w, m, log, frame } = await lagWorld({ props: { space: RIFT, dock: "tok1" }, panes, focused: { space: RIFT, tab: "tb1", pane: "p1", terminal: "t1", shown: null, agent: null, cwd: "/" }, claim: false, shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+    const pin = offSleeps(m), notify = () => S.call(w.root, "event", cx => cx.notify());
+    const rift = n => log.filter(x => x.args.includes(RIFT)).length - n;
+    // (Off screen by SHOW, then the lag up to BEHIND + 3 s in the dark: the pane asks nothing, its badge stays.)
+    const away = async (show, behind, what) => {
+      show(); notify();
+      for (let i = 0; i < 30; i++) { w.core.behind = behind + 100 * i; await S.settle(); await S.advance(100); await S.settle(); }
+      for (let i = 0; i < 40 && !m.nav.away; i++) { await S.settle(); await S.advance(50); await S.settle(); }
+      assert(m.nav.away, `(${what}: the pane off screen, its loop sleeping)`);
+    };
+    w.core.behind = 4500;
+    for (let i = 0; i < 20 && badgeIn(w, w.tree()) !== 4; i++) await frame(50);
+    assert(m.form === "pane" && m.nav.myPane() === "p50" && badgeIn(w, w.tree()) === 4, `(16e: the pane, p50, 4 s behind: ${m.form}, ${m.nav.myPane()}, ${badgeIn(w, w.tree())})`);
+    await away(() => { w.h.spaces = [{ ...riftSpace(), tabs: tabs(false) }]; }, 4500, "16e, another tab shown");
+    const n0 = rift(0), s0 = pin.at.length;
+    notify(); await frame();
+    await S.settle(); await S.advance(20); await S.settle();
+    assert(rift(n0) === 0 && pin.at.length === s0, `a render while the pane is still off screen neither asks nor wakes its loop (asks ${rift(n0)}, sleeps begun ${pin.at.length - s0})`);
+    await pin.into(300, "16e tab");
+    w.core.behind = 9500;
+    e1 = await shownAgain(w, log, frame, "16e (its tab shown again)", () => { w.h.spaces = [{ ...riftSpace(), tabs: tabs(true) }]; notify(); });
+    await away(() => S.setShared("layout", "comet"), 9500, "16e, comet's own layout shown");
+    await pin.into(300, "16e layout");
+    w.core.behind = 14500;
+    e2 = await shownAgain(w, log, frame, "16e (the tabs' layout shown again)", () => { S.setShared("layout", "main"); notify(); });
+    noErrors(w);
+  }
+  pass(`16: a view shown again after a hidden spell asks comet-core at once (--wait 0): its badge says comet-core's seconds ${a} ms on after a hidden sleep's start, ${b} ms on when the lag came back to the seconds drawn before it hid, ${c} ms on for a docked pane, ${d} ms on with a costly picture's pace ahead, ${e1} and ${e2} ms on for a pane shown again by its tab and by its layout (72a4f4c: the sleep and the tick, or the waiting call's 20 s)`);
 }
 
 if (on(17)) {
