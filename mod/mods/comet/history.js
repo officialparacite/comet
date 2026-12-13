@@ -706,7 +706,10 @@ export class History {
     const ix = X !== null ? X.S.ix : S.ix, heap = X === null, seen = new Set(), ends = S.ends = new Map();
     // ((ROWLIFE-2C2, the review's findings C and E) The rule now and Row life's changes (O.steps: rowlife.js stepsOf): an
     // ended process's files by the rule at its end (ruleAt), a file's move at its real death (endOf).)
-    const R = { rowlife: life / 1000, floor: o.floor, steps: o.steps };
+    // ((MOD-2C3, REV-ROWLIFE2 finding 3) Its changes read once a take, and only when an entry needs the rule at a moment
+    // (O.steps: a list, or main.js's reader).)
+    let steps;
+    const R = { rowlife: life / 1000, floor: o.floor, get steps() { return (steps ??= typeof o.steps === "function" ? o.steps() : o.steps); } };
     for (const pr of Array.isArray(pic.procs) ? pic.procs : []) {
       if (!pr || typeof pr.id !== "string") continue;
       // ((SHOW-M5) Each ended process's end in this picture: a let-go key is kept while its process is still here (stillIn).)

@@ -391,12 +391,13 @@ export function tree(root) {
 // ---------------------------------------------------------------- Herdr's own data and commands
 
 const copyProps = () => H().copy?.props ?? {};
-const read = (name, v) => { const h = H(); (h.reads ??= []).push({ name, phase: h.phase, view: h.rendering ?? null }); return v; };
+// ((MOD-2C3) A shared value's read names its key (KEY), for checks that count a key's reads.)
+const read = (name, v, key) => { const h = H(); (h.reads ??= []).push({ name, phase: h.phase, view: h.rendering ?? null, ...(key === undefined ? {} : { key }) }); return v; };
 export const props = () => read("props", copyProps());
 export const spaces = () => read("spaces", JSON.parse(JSON.stringify(H().spaces ?? [])));
 // A shared value read in a render subscribes that view: a change redraws it (Herdr re-renders what read it).
 export const shared = k => { const h = H(); if (h.rendering) (h.sharedReaders ??= new Set()).add(h.rendering);
-  return read("shared", h.shared.has(k) ? JSON.parse(JSON.stringify(h.shared.get(k))) : null); };
+  return read("shared", h.shared.has(k) ? JSON.parse(JSON.stringify(h.shared.get(k))) : null, k); };
 export const setShared = (k, v) => { const h = H(); if (h.phase === "render") (h.renderWrites ??= []).push(k);
   // (B1) Every write, in order, with the host's events (a check can tell a write from a run or an exec before it).
   (h.sharedWrites ??= []).push([k, JSON.parse(JSON.stringify(v ?? null))]); h.events.push(`shared ${k}`);

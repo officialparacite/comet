@@ -144,9 +144,9 @@
   "L.rowlife === this.histLife() && raw;"
  ],
  [
-  "RL-24 History takes no floor",
+  "RL-24 History takes no floor (re-aimed MOD-2C3: Row life's changes read when needed)",
   "main.js",
-  "life: this.histLife(), floor: floorFor(shared(FLOOR_KEY), this.now()), steps:",
+  "life: this.histLife(), floor: floorFor(shared(FLOOR_KEY), now), steps:",
   "life: this.histLife(), steps:"
  ],
  [
@@ -246,21 +246,21 @@
   "procEntry(s.pr, s.seen, s.ix, life, o.color), W, s.pr, s.seen, life)"
  ],
  [
-  "RL-41 (ROWLIFE-2C2, finding C) an ended process's moment ignores the floor (dead rows join its list)",
+  "RL-41 (ROWLIFE-2C2, finding C) an ended process's moment ignores the floor (dead rows join its list) (re-aimed MOD-2C3: Row life's changes read when needed)",
   "main.js",
-  "ruleAt(end, { ...rule, steps: stepsOf(shared(STEPS_KEY), now) })",
+  "ruleAt(end, { ...rule, steps: this.stepsNow(now) })",
   "{ life: this.histLife() * 1000, floor: -Infinity }"
  ],
  [
-  "RL-42 (ROWLIFE-2C2, finding C) an ended process's moment by the rule now, not at its end",
+  "RL-42 (ROWLIFE-2C2, finding C) an ended process's moment by the rule now, not at its end (re-aimed MOD-2C3: Row life's changes read when needed)",
   "main.js",
-  "ruleAt(end, { ...rule, steps: stepsOf(shared(STEPS_KEY), now) })",
+  "ruleAt(end, { ...rule, steps: this.stepsNow(now) })",
   "{ life: this.histLife() * 1000, floor: rule.floor }"
  ],
  [
-  "RL-43 (ROWLIFE-2C2, finding E) History takes no changes of Row life (a row dated at its touch: a 🧹 just before its death clears it)",
+  "RL-43 (ROWLIFE-2C2, finding E) History takes no changes of Row life (a row dated at its touch: a 🧹 just before its death clears it) (re-aimed MOD-2C3: Row life's changes read when needed)",
   "main.js",
-  "steps: stepsOf(shared(STEPS_KEY), this.now()), color:",
+  "steps: () => this.stepsNow(now), color:",
   "color:"
  ],
  [
@@ -348,9 +348,9 @@
   "const lateNew = t => (lateOn && now - t >= lateMs && now - t <= lag + LATE_MS) || (floorOn && t <= F && lateThen(t));"
  ],
  [
-  "RL-58 (ROWLIFE-2C2, finding D) the view's Books given no floor",
+  "RL-58 (ROWLIFE-2C2, finding D) the view's Books given no floor (re-aimed MOD-2C3: Row life's changes read when needed)",
   "main.js",
-  "id ?? null, () => { const n = Date.now(); return { rowlife: this.histLife(), floor: floorFor(shared(FLOOR_KEY), n), steps: stepsOf(shared(STEPS_KEY), n) }; }); }",
+  "id ?? null, () => { const n = Date.now(), me = this; let st; return { rowlife: this.histLife(), floor: floorFor(shared(FLOOR_KEY), n), get steps() { return st ??= me.stepsNow(n); } }; }); }",
   "id ?? null); }"
  ],
  [

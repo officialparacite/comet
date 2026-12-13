@@ -160,5 +160,35 @@
   "changes.js",
   "if ((R === null ? touchOf(h) : typeof r?.real === \"number\" ? r.real : touchOf(r)) !== touchOf(x)) this.fresh.add(x);",
   "if ((R === null ? h.last : typeof r?.real === \"number\" ? r.real : r?.last) !== x.last) this.fresh.add(x);"
+ ],
+ [
+  "MOD2C3-27 (REV-ROWLIFE2 3) the Book's rule reads Row life's changes at every hand again",
+  "main.js",
+  "get steps() { return st ??= me.stepsNow(n); } }; }); }",
+  "steps: me.stepsNow(n) }; }); }"
+ ],
+ [
+  "MOD2C3-28 (REV-ROWLIFE2 3) the Book's rule has no changes (the floor's way reads today's rule: a touch in flight across a lowering and a raise skipped)",
+  "main.js",
+  "get steps() { return st ??= me.stepsNow(n); } }; }); }",
+  "get steps() { return []; } }; }); }"
+ ],
+ [
+  "MOD2C3-29 (REV-ROWLIFE2 3) History reads Row life's changes at every take again",
+  "history.js",
+  "get steps() { return (steps ??= typeof o.steps === \"function\" ? o.steps() : o.steps); } };",
+  "steps: typeof o.steps === \"function\" ? o.steps() : o.steps };"
+ ],
+ [
+  "MOD2C3-30 (REV-ROWLIFE2 3) the parsed list never kept (parsed at every read)",
+  "main.js",
+  "    if (C && C.k === k && C.whole && !(C.list.at(-1)?.[0] > Math.max(now, Date.now()))) return C.list;\n",
+  ""
+ ],
+ [
+  "MOD2C3-31 (REV-ROWLIFE2 3) the parsed list kept after a change (its key the list's length alone)",
+  "main.js",
+  "k = a ? `${a.length}:${JSON.stringify(a[0] ?? null)}:${JSON.stringify(a[a.length - 1] ?? null)}` : \"\";",
+  "k = a ? `${a.length}` : \"\";"
  ]
 ]

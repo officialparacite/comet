@@ -965,4 +965,54 @@ if (on("s")) {
   pass("s: Row life's changes kept however old (the newest 256): an old process's moment after two changes more than an hour apart keeps its files; before the oldest change of a full list, no floor (ruleAt, endOf)");
 }
 
+// ---- t. (MOD-2C3, REV-ROWLIFE2 finding 3) Row life's changes read only when something needs them: 20 pictures after an
+// ---- old change read none (History off and on; 23aa3bd: one a hand and one a take); the parsed list kept while the shared
+// ---- one is the same list, a new one after a change; and the monitor's Book does read them when the floor's way needs the
+// ---- rule at a touch's time: Row life 10 s lowered to 0.5 s and raised to 3 s while a touch is in flight, it shows
+if (on("t")) {
+  for (const history of [0, 300]) {
+    const O = await owners({ history }), { w, m, until, step, pic } = O;
+    const reads = () => (w.h.reads ?? []).filter(r => r.name === "shared" && r.key === "comet.rowlife.steps").length;
+    await until(0); w.core.push(pic(1, 0, LS0));
+    await until(1); await step(1, 1);
+    assert.equal(w.h.shared.get("comet.rowlife.steps")?.length, 1, "(a change of Row life at 1 s)");
+    await until(9.5);
+    const r0 = reads(), seq0 = m.pic?.seq;
+    for (let i = 0; i < 20; i++) { await until(10 + i * 0.5); w.core.push(pic(2 + i, 10 + i * 0.5, LS0)); }
+    await until(20.5);
+    assert(m.pic?.seq === 21 && seq0 === 1, `(20 pictures taken: ${seq0} -> ${m.pic?.seq})`);
+    assert.equal(reads() - r0, 0, `History ${history}: 20 pictures with nothing needing the rule at a moment read Row life's changes ${reads() - r0} times (23aa3bd: every hand and every take)`);
+    const a = m.stepsNow(Date.now()), b = m.stepsNow(Date.now() + 5);
+    assert(a === b && a.length === 1, "the parsed list kept while the shared one is the same list");
+    await step(1, 1);
+    const c = m.stepsNow(Date.now());
+    assert(c !== a && c.length === 2, `and parsed again after a change (${c.length} changes)`);
+    if (history) {
+      // (A full list, then one more change: as long, its ends moved.)
+      await w.frame(300);
+      let full = w.h.shared.get("comet.rowlife.steps");
+      const t0 = full.at(-1)[0];
+      for (let i = 1; full.length < RL.STEPS_MOST && i < 1000; i++) full = RL.stepsAt(full, t0 + i, null, 3);
+      S.setShared("comet.rowlife.steps", full);
+      const f1 = m.stepsNow(Date.now());
+      S.setShared("comet.rowlife.steps", RL.stepsAt(full, Date.now(), null, 3.5));
+      const f2 = m.stepsNow(Date.now());
+      assert(f1.length === RL.STEPS_MOST && f2.length === RL.STEPS_MOST && f2 !== f1 && f2.at(-1)[2] === 3.5, `a full list with one more change (as long): parsed again (${f1.length}, ${f2.length}, newest ${f2.at(-1)?.[2]})`);
+    }
+    noErrors(w);
+  }
+  {
+    const O = await owners({ shared: { "comet.rowlife": 10 } }), { w, m, until, drawnFiles, pic, step } = O;
+    await until(0); w.core.push(pic(1, 0, LS0));
+    await until(5.1); await step(-1, 19);
+    await until(5.7); await step(1, 5);
+    assert.equal(m.L?.rowlife ?? w.h.shared.get("comet.rowlife"), 3, "(10 s lowered to 0.5 s, then raised to 3 s)");
+    await until(8.2); w.core.push({ ...pic(2, 8.2, [...LS0, ["src/four.rs", s(5), "cat"]]), behind_ms: 1400 });
+    await until(8.5);
+    assert.deepEqual(drawnFiles(), ["src/four.rs"], `the monitor: a touch made at 5 s, in flight across the lowering and the raise, comes at 8.2 s 1.4 s behind: shown, by the rule at its own time (Row life 10 s then) (${drawnFiles()})`);
+    noErrors(w);
+  }
+  pass("t: Row life's changes read only when something needs them (none over 20 pictures after an old change, History off or on), parsed once a list; the monitor's Book reads them for the floor's way: a touch in flight across a lowering and a raise shows");
+}
+
 console.log(`${passed} passed`);

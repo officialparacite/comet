@@ -1091,7 +1091,20 @@ export class Monitor {
   // ((CRASH4) Its space ID too: the series tables' key (changes.js SHARE).)
   // ((ROWLIFE-2C2, the review's finding D) And Row life's rule (its floor and changes): a touch at or below the floor new in
   // a picture is late by the threshold of the Row life it was made under.)
-  newBook(id) { return new Book(this.lateOf(id), () => this.histLife() * 1000, id ?? null, () => { const n = Date.now(); return { rowlife: this.histLife(), floor: floorFor(shared(FLOOR_KEY), n), steps: stepsOf(shared(STEPS_KEY), n) }; }); }
+  // ((MOD-2C3, REV-ROWLIFE2 finding 3) Its changes read only when the Book asks for them (its steps: the floor's way, right
+  // after a change), at most once a hand, and parsed once a list (stepsNow): every hand read and copied the whole list.)
+  newBook(id) { return new Book(this.lateOf(id), () => this.histLife() * 1000, id ?? null, () => { const n = Date.now(), me = this; let st; return { rowlife: this.histLife(), floor: floorFor(shared(FLOOR_KEY), n), get steps() { return st ??= me.stepsNow(n); } }; }); }
+  // ((MOD-2C3, REV-ROWLIFE2 finding 3) Row life's changes as a reader at NOW takes them (rowlife.js stepsOf), parsed once a
+  // list: the shared value as read is a new copy every time, so it's known again by its length and its first and last
+  // change (changes are only added at the end and let go from the front: the same ends, the same list); a list that had
+  // one from the future, or whose newest is from the future now (a clock set back), is parsed again.)
+  stepsNow(now) {
+    const v = shared(STEPS_KEY), C = this.stepsMemo, a = Array.isArray(v) ? v : null, k = a ? `${a.length}:${JSON.stringify(a[0] ?? null)}:${JSON.stringify(a[a.length - 1] ?? null)}` : "";
+    if (C && C.k === k && C.whole && !(C.list.at(-1)?.[0] > Math.max(now, Date.now()))) return C.list;
+    const list = stepsOf(v, now);
+    this.stepsMemo = { k, list, whole: list.length === (a?.length ?? 0) };
+    return list;
+  }
   lateOf(id) {
     // ((MOD-2C3) The build's stores (LATES), not this copy's.)
     const M = LATES;
@@ -3989,7 +4002,10 @@ export class Monitor {
     const fold = foldOf(pic, showOn(shared(SHOW_WRAPPERS)));
     // ((SHOW-M6, the review of SHOW-M5, finding 9; CRASH2, the review's L9) SHOWN: the spaces this view shows, whose entries
     // History's caps let go last (prune).)
-    return { keep: this.histSecs(), life: this.histLife(), floor: floorFor(shared(FLOOR_KEY), this.now()), steps: stepsOf(shared(STEPS_KEY), this.now()), color: id => { const pr = byId.get(id); return pr?.hue ?? null; }, skip: pr => wrapperOf(pr, fold, byId), alive, alerts, shown: this.histSpaces() };
+    // ((MOD-2C3, REV-ROWLIFE2 finding 3) STEPS: Row life's changes as History asks for them (history.js take reads them only
+    // when an entry needs the rule at a moment).)
+    const now = this.now();
+    return { keep: this.histSecs(), life: this.histLife(), floor: floorFor(shared(FLOOR_KEY), now), steps: () => this.stepsNow(now), color: id => { const pr = byId.get(id); return pr?.hue ?? null; }, skip: pr => wrapperOf(pr, fold, byId), alive, alerts, shown: this.histSpaces() };
   }
   // A picture of the space shown, taken (take): what ended or ran out moves below the line, kept per space.
   histTake(pic, now) {
@@ -4278,7 +4294,7 @@ export class Monitor {
     // ((ROWLIFE-2C2, the review's finding C) A live one's files by the rule now; an ended one's by the rule at its end
     // (rowlife.js ruleAt: the files whose rows were alive when it ended, whatever changes of Row life came since).)
     const mine = whoFiles(this.pic, pr.id), idx = this.histIdx.idx, now = this.now(), end = pr.running ? now : pr.ended ?? now;
-    const rule = { rowlife: this.histLife(), floor: floorFor(shared(FLOOR_KEY), now) }, R = pr.running ? { life: this.histLife() * 1000, floor: rule.floor } : ruleAt(end, { ...rule, steps: stepsOf(shared(STEPS_KEY), now) });
+    const rule = { rowlife: this.histLife(), floor: floorFor(shared(FLOOR_KEY), now) }, R = pr.running ? { life: this.histLife() * 1000, floor: rule.floor } : ruleAt(end, { ...rule, steps: this.stepsNow(now) });
     const { files, more } = filesAt(mine ? { ...pr, files: mine } : pr, idx, end, R.life, R.floor);
     return { id: pr.id, name: String(pr.name ?? ""), count: Math.max(1, Number(pr.count) || 1), color: pr.hue ?? null, live: Boolean(pr.running), started: pr.started ?? null, ended: pr.ended ?? null, files: files.map(f => ({ ...f, view: this.pathView(f.path, pr.space) })), more };
   }
