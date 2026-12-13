@@ -916,6 +916,188 @@ fn backups_a_rename_onto_a_crossed_out_file_with_no_save_after_merges_its_rows_a
     }
 }
 
+/// The box at `q`, in the project or outside it (`~/…`).
+fn boxed(p: &Value, q: &str) -> Option<Value> {
+    if q.starts_with('~') {
+        outside_box(p, q).cloned()
+    } else {
+        file_opt(p, q).cloned()
+    }
+}
+
+/// `q`'s `who`, each row's circle checked to be one the picture lists.
+fn who_named(p: &Value, q: &str) -> Value {
+    let b = boxed(p, q).unwrap_or_else(|| panic!("no box {q}"));
+    let ids: Vec<&str> = procs(p).iter().map(|c| c["id"].as_str().unwrap()).collect();
+    for w in b["who"].as_array().unwrap_or_else(|| panic!("{q}: {b}")) {
+        assert!(ids.contains(&w[0].as_str().unwrap()), "{q}'s row names a circle the picture hasn't: {w} (procs {ids:?})");
+    }
+    b["who"].clone()
+}
+
+#[test]
+fn backups_rows_kept_apart_while_runs_join_name_the_circles_they_joined() {
+    // (SHOW-E4, the review of SHOW-E3, its finding 2) Every run its own
+    // comet on: cat reads app.log.1 and ends by 0.5 s, rm deletes it at 3 s
+    // and ends, and logd rotates app.log onto it at 5.5 s (no backup deleted
+    // after): the crossed-out box's own rows are kept apart for the
+    // rename's second, and back on it from the first moment after it on the
+    // events' clock (a replay's picture at 6.6 s; live, logd's next write at
+    // 6.55 s), a seq counting it. cat's run joins its name's at 6 s, its row
+    // still kept apart, and rm's at 9 s: they name the runs, then their
+    // names, never a circle let go nor the one ls or date takes after; in
+    // the project and outside it.
+    for live in [false, true] {
+        for (dir, shown) in [("/w/p/logs", "logs"), ("/Users/o/logs", "~/logs")] {
+            let mut s = with_show(&["repeats"]);
+            s.e.live = live;
+            let logd = family(&mut s, "logd");
+            let zsh = proc(20, 1, "/bin/zsh");
+            let (cat, rm) = (proc(23, 20, "/bin/cat"), proc(24, 20, "/bin/rm"));
+            let (log, old) = (format!("{dir}/app.log"), format!("{dir}/app.log.1"));
+            let q = format!("{shown}/app.log.1");
+            s.open(100, &logd, &log, true);
+            s.fork(300, &zsh, &cat);
+            s.open(400, &cat, &old, false);
+            s.exit(500, &cat);
+            s.fork(2_990, &zsh, &rm);
+            s.at(3_000, rm.clone(), What::Unlink { path: old.clone(), node: Node::File });
+            s.exit(3_500, &rm);
+            s.at(5_500, logd.clone(), What::Rename { from: log.clone(), to: old.clone(), existed: false, node: Node::File });
+            s.at(5_501, logd.clone(), What::Create { path: log.clone(), node: Node::File });
+            let logd_row = json!(["10@10/logd@11@11", "write", 2, 5_500]);
+            let at6 = s.pic(6_000);
+            assert_eq!(who_named(&at6, &q), json!([logd_row]), "{live} {shown}: kept apart within the rename's second");
+            if live {
+                s.open(6_550, &logd, &log, true);
+            }
+            let want = json!([logd_row, ["20@20/rm@24@24", "write", 1, 3_000], ["20@20/cat", "read", 1, 400]]);
+            let after = s.pic(6_600);
+            assert_eq!(who_named(&after, &q), want, "{live} {shown} at 6.6 s");
+            assert!(after["seq"].as_u64() > at6["seq"].as_u64(), "{live} {shown}: a seq counts the rows back");
+            assert_eq!(who_named(&s.pic(8_200), &q), want, "{live} {shown} at 8.2 s");
+            s.e.maintain(9_000 * NS_PER_MS);
+            let want = json!([logd_row, ["20@20/rm", "write", 1, 3_000], ["20@20/cat", "read", 1, 400]]);
+            assert_eq!(who_named(&s.pic(9_000), &q), want, "{live} {shown} at 9 s");
+            for (pid, exe, f) in [(30, "/bin/ls", "other"), (31, "/bin/date", "other2")] {
+                let pr = proc(pid, 20, exe);
+                s.fork(9_100, &zsh, &pr);
+                s.open(9_110, &pr, &format!("{dir}/{f}"), false);
+            }
+            assert_eq!(who_named(&s.pic(9_200), &q), want, "{live} {shown}: ls and date took no row");
+        }
+    }
+}
+
+#[test]
+fn backups_an_engine_behind_its_events_ends_no_away_by_the_wall_clock() {
+    // (SHOW-E4, the review of SHOW-E3, its finding 2) Live, the engine 1.9 s
+    // behind its events: serve ticks and runs its upkeep at 6.9 s by the
+    // wall clock after taking nvim's rename of src/a.rs to src/a.rs~ (5 s)
+    // and before its delete of the backup: an Away ends by the events'
+    // clock, so the delete, read after, still brings a.rs's history home.
+    // (2 s behind or more, the upkeep's trim of the one-second marks by the
+    // wall clock would count the save's touch twice: as before.)
+    let mut s = S::new();
+    s.e.live = true;
+    owners(&mut s, "nvim");
+    let nvim = proc(21, 20, "/usr/bin/nvim");
+    for ms in [100, 2_000, 3_500] {
+        s.open(ms, &nvim, "/w/p/src/a.rs", false);
+    }
+    s.at(5_000, nvim.clone(), What::Rename { from: "/w/p/src/a.rs".into(), to: "/w/p/src/a.rs~".into(), existed: false, node: Node::File });
+    s.at(5_001, nvim.clone(), What::Create { path: "/w/p/src/a.rs".into(), node: Node::File });
+    s.e.tick(6_900 * NS_PER_MS);
+    s.e.maintain(6_900 * NS_PER_MS);
+    s.at(5_004, nvim.clone(), What::SetMode { path: "/w/p/src/a.rs".into(), node: Node::File });
+    s.at(5_004, nvim.clone(), What::Unlink { path: "/w/p/src/a.rs~".into(), node: Node::File });
+    let p = s.pic(7_100);
+    assert_eq!(file(&p, "src/a.rs")["who"], json!([[circle(&p, "nvim")["id"], "write", 4, 5_004]]), "a.rs keeps its history");
+    assert_eq!(p["held"]["backups"], 1, "a save through a backup");
+}
+
+#[test]
+fn backups_an_upkeep_within_a_renames_second_keeps_the_circles_its_kept_apart_rows_name() {
+    // (SHOW-E4, the review of SHOW-E3, its finding 2) cat read
+    // logs/app.log.1 at 1 s and ended; rm deletes it at 35 s; logd renames
+    // app.log onto it at 40 s and the upkeep comes at 40.5 s, within that
+    // second: cat's circle (its process ended 39 s before) is named only by
+    // the rows kept apart, so it stays, and ls, run after, takes a slot of
+    // its own: back on the box, cat's row names cat.
+    let mut s = S::new();
+    let logd = family(&mut s, "logd");
+    let zsh = proc(20, 1, "/bin/zsh");
+    let (cat, rm, ls) = (proc(23, 20, "/bin/cat"), proc(24, 20, "/bin/rm"), proc(30, 20, "/bin/ls"));
+    s.open(100, &logd, "/w/p/logs/app.log", true);
+    s.fork(1_000, &zsh, &cat);
+    s.open(1_010, &cat, "/w/p/logs/app.log.1", false);
+    s.exit(1_020, &cat);
+    s.fork(34_990, &zsh, &rm);
+    s.at(35_000, rm.clone(), What::Unlink { path: "/w/p/logs/app.log.1".into(), node: Node::File });
+    s.at(40_000, logd.clone(), What::Rename { from: "/w/p/logs/app.log".into(), to: "/w/p/logs/app.log.1".into(), existed: false, node: Node::File });
+    s.e.maintain(40_500 * NS_PER_MS);
+    s.fork(41_500, &zsh, &ls);
+    s.open(41_510, &ls, "/w/p/logs/other", false);
+    let p = s.pic(41_600);
+    let want = json!([["10@10/logd", "write", 2, 40_000], ["20@20/rm", "write", 1, 35_000], ["20@20/cat", "read", 1, 1_010]]);
+    assert_eq!(who_named(&p, "logs/app.log.1"), want);
+}
+
+#[test]
+fn others_turned_off_within_a_renames_second_forget_its_rows_kept_apart_too() {
+    // (SHOW-E4, the review of SHOW-E3, its finding 2) Other accounts'
+    // programs on: root's backupd reads logs/app.log.1 at 1 s; rm deletes
+    // it at 3 s; logd renames app.log onto it at 5 s, and within that
+    // second the switch goes off: backupd's circle is let go, and its row
+    // kept apart with it, so no row names its slot when ls takes it after.
+    let mut s = with_show(&["others"]);
+    let logd = family(&mut s, "logd");
+    let zsh = proc(20, 1, "/bin/zsh");
+    let (rm, ls) = (proc(24, 20, "/bin/rm"), proc(31, 20, "/bin/ls"));
+    s.open(100, &logd, "/w/p/logs/app.log", true);
+    s.open(1_000, &root(30, "/usr/sbin/backupd"), "/w/p/logs/app.log.1", false);
+    s.fork(2_990, &zsh, &rm);
+    s.at(3_000, rm.clone(), What::Unlink { path: "/w/p/logs/app.log.1".into(), node: Node::File });
+    s.at(5_000, logd.clone(), What::Rename { from: "/w/p/logs/app.log".into(), to: "/w/p/logs/app.log.1".into(), existed: false, node: Node::File });
+    switch(&mut s, "others", false);
+    s.fork(6_500, &zsh, &ls);
+    s.open(6_510, &ls, "/w/p/logs/other", false);
+    let p = s.pic(6_600);
+    assert_eq!(who_named(&p, "logs/app.log.1"), json!([["10@10/logd", "write", 2, 5_000], ["20@20/rm", "write", 1, 3_000]]));
+}
+
+#[test]
+fn backups_a_process_running_another_program_while_its_rows_are_kept_apart_takes_them_along() {
+    // (SHOW-E4, the review of SHOW-E3, its finding 2) cat, still running,
+    // read logs/app.log.1 and logs/other at 1 s; rm deleted app.log.1 at
+    // 3 s; logd rotates app.log onto it at 5 s, and at 5.5 s, within that
+    // second, cat runs less: back on the box, app.log.1's row of cat's is
+    // less's, as other's is, and less lists both; in the project and
+    // outside it.
+    for (dir, shown) in [("/w/p/logs", "logs"), ("/Users/o/logs", "~/logs")] {
+        let mut s = S::new();
+        let logd = family(&mut s, "logd");
+        let zsh = proc(20, 1, "/bin/zsh");
+        let (cat, rm) = (proc(23, 20, "/bin/cat"), proc(24, 20, "/bin/rm"));
+        let (log, old) = (format!("{dir}/app.log"), format!("{dir}/app.log.1"));
+        let (q, other) = (format!("{shown}/app.log.1"), format!("{shown}/other"));
+        s.open(100, &logd, &log, true);
+        s.fork(1_000, &zsh, &cat);
+        s.open(1_010, &cat, &old, false);
+        s.open(1_020, &cat, &format!("{dir}/other"), false);
+        s.fork(2_990, &zsh, &rm);
+        s.at(3_000, rm.clone(), What::Unlink { path: old.clone(), node: Node::File });
+        s.at(5_000, logd.clone(), What::Rename { from: log.clone(), to: old.clone(), existed: false, node: Node::File });
+        s.exec(5_500, &cat, "/usr/bin/less", &["less"]);
+        let p = s.pic(7_000);
+        let want = json!([["10@10/logd", "write", 2, 5_000], ["20@20/rm", "write", 1, 3_000], ["20@20/less", "read", 1, 1_010]]);
+        assert_eq!(who_named(&p, &q), want, "{shown}");
+        assert_eq!(who_named(&p, &other), json!([["20@20/less", "read", 1, 1_020]]), "{shown}");
+        let files: Vec<&str> = circle(&p, "less")["files"].as_array().unwrap().iter().map(|f| f[0].as_str().unwrap()).collect();
+        assert!(files.contains(&q.as_str()) && files.contains(&other.as_str()), "{shown}: less lists both: {files:?}");
+    }
+}
+
 #[test]
 fn backups_a_real_file_at_the_backups_path_is_no_backup() {
     // (SHOW-E2, the review of SHOW-E, its finding 6) nvim saves src/a.rs

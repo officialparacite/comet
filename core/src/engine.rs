@@ -296,13 +296,16 @@ impl Engine {
     }
 
     /// Keeps memory bounded while serve runs for days: each watched space
-    /// trims its record (space.rs `maintain`), and processes that ended over
+    /// trims its record (space.rs `maintain`; its Aways whose second is over
+    /// end first, on the events' clock: `end_aways`), and processes that ended over
     /// PROC_KEEP_NS ago, that no space holds and with no child kept, are let
     /// go (their slots reused). Live, a process silent for SILENT_NS whose
     /// pid is gone has ended (its exit line was dropped).
     pub fn maintain(&mut self, now: i64) {
         let mut held: HashSet<Pidx> = HashSet::new();
+        let at = self.events_now(now);
         for w in &mut self.watched {
+            w.end_aways(at);
             held.extend(w.maintain(&self.procs, now));
         }
         if self.live {
@@ -632,6 +635,12 @@ impl Engine {
     pub fn take(&mut self, e: &Event) {
         self.clock = self.clock.max(e.time);
         self.taken += 1;
+        // An Away whose second is over ends at the first event after it,
+        // by the newest event's time (space.rs `end_aways`).
+        let clock = self.clock;
+        for w in &mut self.watched {
+            w.end_aways(clock);
+        }
         let pr = &e.proc;
         // Another account's (its real, effective and audit uids all others'
         // than the owner's: his own sudo stays his, by its audit uid).
@@ -1131,6 +1140,14 @@ impl Engine {
         self.ticked = self.ticked.max(now);
         self.look_again(now);
         let live = self.live;
+        // A replay's moment is on the events' clock: its Aways end by it
+        // too (live, at the events: `take`).
+        if !live {
+            let at = self.events_now(now);
+            for w in &mut self.watched {
+                w.end_aways(at);
+            }
+        }
         for w in &mut self.watched {
             if live {
                 w.tick_wall(&self.procs, now);
@@ -1159,6 +1176,17 @@ impl Engine {
     /// a replay, `given` (the recording's clock, as the caller has it).
     fn hold_now(&self, given: i64) -> i64 {
         self.steady.map_or(given, |clock| clock())
+    }
+
+    /// Now on the events' clock, the one an Away ends by (space.rs
+    /// `end_aways`): live, the newest event's (the wall clock `given` may be
+    /// past events not read yet: a backup's delete); a replay, `given` too
+    /// (the recording's clock, as the caller has it).
+    fn events_now(&self, given: i64) -> i64 {
+        match self.live {
+            true => self.clock,
+            false => self.clock.max(given),
+        }
     }
 
     /// What a caller of `next --after` has seen of space `space`'s record:

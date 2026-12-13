@@ -1188,6 +1188,16 @@ impl Watched {
                 }
             }
         }
+        // Its part of a crossed-out box kept apart (`Left`), and that box's
+        // row of it (the review of SHOW-E3, its finding 2).
+        let circles = &self.circles;
+        let group = |c: usize| group_of(circles, c);
+        for l in self.away.iter_mut().filter_map(|a| a.left.as_mut()) {
+            let Some(&(n, did, last)) = l.parts.iter().find(|(q, _)| *q == p).map(|(_, part)| &part.file) else { continue };
+            if let (true, Some(st)) = (n > 0, l.state.as_mut()) {
+                st.shift(old, new, n, did, last, &group);
+            }
+        }
         let mut steps = Vec::new();
         let mut alone = Vec::new();
         for (k, s) in self.circles[old].trail.iter_mut().enumerate() {
@@ -1728,7 +1738,21 @@ impl Watched {
         for a in ended {
             if let Some(left) = a.left {
                 self.put_left(a.to, left);
+                self.dirty = true;
             }
+        }
+    }
+
+    /// The Aways whose second is over at `at`, a time on the events' clock:
+    /// the newest event's (Engine::take at every event, and serve's upkeep),
+    /// or a replay's moment (its ticks and upkeep). What one kept apart is
+    /// back on its box from the first event after its second (the review of
+    /// SHOW-E3, its finding 2: it waited for the next rename or delete, or
+    /// the upkeep, unseen meanwhile), and never by the wall clock, which an
+    /// engine behind its events has past a backup's delete it hasn't read.
+    pub fn end_aways(&mut self, at: i64) {
+        if !self.away.is_empty() {
+            self.forget_aways(at, None);
         }
     }
 
@@ -2106,10 +2130,10 @@ impl Watched {
     /// as its record), circles nothing points at any more are let go, and so
     /// are deleted boxes no longer drawn, outside files past OUT_CAP,
     /// alerts past ALERTS_CAP and series no call asks for. Returns the
-    /// processes it still holds.
+    /// processes it still holds. (The Aways whose second is over end before
+    /// it, on the events' clock: Engine::maintain, `end_aways`.)
     pub fn maintain(&mut self, procs: &Procs, now: i64) -> HashSet<Pidx> {
         self.let_go_series(now);
-        self.forget_aways(now, None);
         self.trim_circles(procs, now);
         self.sweep_circles(procs, now);
         let pcircle = &self.pcircle;
@@ -2246,6 +2270,14 @@ impl Watched {
                 t.repoint(to, &group);
             }
         }
+        // A crossed-out box's own rows kept apart (`Left`) name them too:
+        // back on their box, none may name a circle let go below, whose
+        // slot the next circle takes (the review of SHOW-E3, its finding 2).
+        for a in &mut self.away {
+            if let Some(t) = a.left.as_mut().and_then(|l| l.state.as_mut()) {
+                t.repoint(to, &group);
+            }
+        }
         for a in &mut self.alerts {
             if let Some(c) = to(a.circle) {
                 a.circle = c;
@@ -2366,6 +2398,13 @@ impl Watched {
                 t.forget_circles(|c| gone.contains(&c));
             }
         }
+        // And the rows a crossed-out box keeps apart (`Left`: the review of
+        // SHOW-E3, its finding 2).
+        for a in &mut self.away {
+            if let Some(t) = a.left.as_mut().and_then(|l| l.state.as_mut()) {
+                t.forget_circles(|c| gone.contains(&c));
+            }
+        }
         for &c in &gone {
             for &p in &self.circles[c].procs {
                 if self.shares.get(&p).is_some_and(|sh| sh.circle == c) {
@@ -2479,6 +2518,13 @@ impl Watched {
         }
         for f in self.out.iter_mut().filter(|f| !f.free) {
             if let Some(t) = f.state.as_mut() {
+                recent(t, &mut used);
+            }
+        }
+        // And the rows a crossed-out box keeps apart (`Left`: the review of
+        // SHOW-E3, its finding 2).
+        for a in &mut self.away {
+            if let Some(t) = a.left.as_mut().and_then(|l| l.state.as_mut()) {
                 recent(t, &mut used);
             }
         }
