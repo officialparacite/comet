@@ -20,7 +20,7 @@ import { SEE_TINT, tintOf } from "./look.js";
 import { DEFAULTS, SLIDE, slideOf } from "./view.js";
 import { shown } from "./words.js";
 // ((FT) The tree map: Map's shared key and the group switch.)
-import { groupOf } from "./tree.js";
+import { groupOf, PROMPT_WORDS } from "./tree.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { tryOn, TRY_OFF, WIDTHS, WIDTH, widthOf } from "./comets.js";
 import { trackArgs, trackWhy } from "./tabs.js";
@@ -446,7 +446,10 @@ export class SettingsWindow {
         rows: this.mapRows([{ id: "trail", title: "Trail length", about: "How many of its last files each circle's trail shows, however long ago: more shows a more detailed trail.",
           cost: `${TRAIL_MIN} to ${TRAIL_MAX}, ${8} at first`, type: "steps", value: trail, can: true,
           less: cx => trail > TRAIL_MIN && this.change(["trail", String(trail - 1)], cx),
-          more: cx => trail < TRAIL_MAX && this.change(["trail", String(trail + 1)], cx) }, ...this.viewRows(a), this.slideRow()]) },
+          more: cx => trail < TRAIL_MAX && this.change(["trail", String(trail + 1)], cx) }, ...this.viewRows(a), this.slideRow()]),
+        // ((MOD-2C4d, item 4: the lead's call with the owner) The prompt's own programs, which never reopen a folder closed by
+        // hand (tree.js PROMPT_PROGRAMS), said read-only after Map's rows.)
+        foot: PROMPT_WORDS },
     ];
   }
   // ((SHOW-M) Settings › Show's rows (SHOW_ROWS): an engine one on from the answer's `show`, a click running `comet-core

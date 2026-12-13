@@ -204,16 +204,16 @@
 "        rows: kinds },"
 ],
 [
-"MOD2C4-34 (item 7) a close never gives way (f238fa4: closed for good)",
+"MOD2C4-34 (item 7) a close never gives way (f238fa4: closed for good) (re-aimed MOD-2C4d: the close rule's rewrite)",
 "tree.js",
-"    if (!reopens(pic, byIdOf(pic?.procs), k, rec)) { open.set(k, false); continue; }",
-"    if (true) { open.set(k, false); continue; }"
+"      if (!judge(k, rec)) { open.set(k, false); continue; }",
+"      if (true) { open.set(k, false); continue; }"
 ],
 [
-"MOD2C4-35 (item 7) a close gives way to its own programs too",
+"MOD2C4-35 (item 7) a close gives way to its own programs too (re-aimed MOD-2C4d: the close rule's rewrite)",
 "tree.js",
-"      if (r && !mine.has(`${r[0]}\\u0000${r[1]}`)) return true;",
-"      if (r) return true;"
+"    if (!mine.has(r.key)) return true;",
+"    return true;"
 ],
 [
 "MOD2C4-36 (item 7) a run is the toucher itself (each new rustc reopens target/ mid-build)",
@@ -228,10 +228,10 @@
 "    if (n && false) setShared(`comet.tree.open.${sid}`, next);"
 ],
 [
-"MOD2C4-38 (item 7) a group given way to stays closed",
+"MOD2C4-38 (item 7) a group given way to stays closed (re-aimed MOD-2C4d: the close rule's rewrite)",
 "tree.js",
-"    if (groupKeyOf(k)) open.set(k, true); else open.delete(k);",
-"    if (groupKeyOf(k)) open.set(k, false); else open.delete(k);"
+"      if (groupKeyOf(k)) { open.set(k, true); reopenedKeys.push(k); } else open.delete(k);",
+"      if (groupKeyOf(k)) { open.set(k, false); reopenedKeys.push(k); } else open.delete(k);"
 ],
 [
 "MOD2C4-39 (item 7) a close records nobody (any touch, its own programs' too, opens it)",
@@ -258,10 +258,10 @@
 "!Array.isArray(e.who)) continue;"
 ],
 [
-"MOD2C4-43 (item 7) a group right under / taken as the project's (placeOfKey)",
+"MOD2C4-43 (item 7) a group right under / taken as the project's (placeOfKey) (re-aimed MOD-2C4d: the close rule's rewrite)",
 "tree.js",
-"  return [f === \"/\" ? \"/\" : f.replace(/\\/$/, \"\"), key.slice(i + 1)];",
-"  return [f.replace(/\\/$/, \"\"), key.slice(i + 1)];"
+"  return [PL.abs(f === \"\" || f === \"/\" ? f : f.replace(/\\/$/, \"\")), key.slice(i + 1)];",
+"  return [PL.abs(f.replace(/\\/$/, \"\")), key.slice(i + 1)];"
 ],
 [
 "MOD2C4-44 (item 5) a folder's row says its place alone again (c282a6f's words)",
@@ -574,5 +574,131 @@
 "lens.js",
 "(alerted !== null && alerted.size > 0 && alerted.has(e.path)) || ",
 ""
+],
+[
+"MOD2C4-96 (MOD-2C4d, the review's issue 2) a folder's insides by the picture's spelling again (a close above the project never gives way)",
+"tree.js",
+"  if (i < 0) return [PL.abs(key), null];",
+"  if (i < 0) return [key, null];"
+],
+[
+"MOD2C4-97 (MOD-2C4d, issue 2) the close record by the picture's spelling (the project's programs left out of a close above it)",
+"tree.js",
+"!Array.isArray(e.who) || !insideOf(PL.abs(e.path), A, pat)) continue;",
+"!Array.isArray(e.who) || !insideOf(e.path, A, pat)) continue;"
+],
+[
+"MOD2C4-98 (MOD-2C4d, issue 2) nothing inside a close of /",
+"tree.js",
+"  if (A === \"/\") { if (!a.startsWith(\"/\")) return false; rest = a.slice(1); }\n  else { if",
+"  { if"
+],
+[
+"MOD2C4-99 (MOD-2C4d, the review's issue 3) a circle's newest run takes its earlier runs' touches (cargo --version reopens target/)",
+"tree.js",
+"    if (r.prompt || at - d < r.started) continue;",
+"    if (r.prompt) continue;"
+],
+[
+"MOD2C4-100 (MOD-2C4d, issue 3) the toucher's own start, not its run's",
+"tree.js",
+"started: Number.isFinite(top.started) ? top.started : -Infinity,",
+"started: Number.isFinite(pr.started) ? pr.started : -Infinity,"
+],
+[
+"MOD2C4-101 (MOD-2C4d, the lead's item 4) what the prompt's programs start (starship's git) reopens",
+"tree.js",
+"prompt: fromPrompt(pr, pb) };",
+"prompt: promptProgram(pr) };"
+],
+[
+"MOD2C4-102 (MOD-2C4d, item 4) starship not one of the prompt's programs",
+"tree.js",
+"Object.freeze([Object.freeze([\"starship\", null]), ",
+"Object.freeze(["
+],
+[
+"MOD2C4-103 (MOD-2C4d, item 4) any mise or zoxide run taken for the prompt's (a typed mise install never reopens)",
+"tree.js",
+"(sub === null || (Array.isArray(pr?.argv) && String(pr.argv[1] ?? \"\") === sub))",
+"true"
+],
+[
+"MOD2C4-104 (MOD-2C4d, item 4) Settings › Map doesn't say the list",
+"settings.js",
+"        foot: PROMPT_WORDS },",
+"        },"
+],
+[
+"MOD2C4-105 (MOD-2C4d, the review's issue 16) a late touch's arrival taken for its time (made before the close, it reopens)",
+"tree.js",
+"d = typeof e.real === \"number\" && cur !== null ? cur - e.real : 0;",
+"d = 0;"
+],
+[
+"MOD2C4-106 (MOD-2C4d, issue 16) the close record ignores Row life's floor",
+"tree.js",
+"  const since = Math.max(now - life, Number.isFinite(floor) ? floor : -Infinity);",
+"  const since = now - life;"
+],
+[
+"MOD2C4-107 (MOD-2C4d, issue 16) a touch at or before Row life's floor reopens",
+"tree.js",
+"    if (!(at - d > rec.at) || !(at > X.floor)) continue;",
+"    if (!(at - d > rec.at)) continue;"
+],
+[
+"MOD2C4-108 (MOD-2C4d, the review's issue 14) a reopened group's key kept for good",
+"main.js",
+"    for (const k of gone) if (next[k] === REOPENED) { delete next[k]; n++; }\n",
+""
+],
+[
+"MOD2C4-109 (MOD-2C4d, issue 14) a reopened group written as opened by hand",
+"main.js",
+"if (groupKeyOf(k)) next[k] = REOPENED; else delete next[k];",
+"if (groupKeyOf(k)) next[k] = true; else delete next[k];"
+],
+[
+"MOD2C4-110 (MOD-2C4d, issue 14) the layout lets no reopened group go",
+"tree.js",
+"letGo: reopenedKeys.length ? reopenedKeys.filter(k => !row.get(k)?.live) : NO_KEYS,",
+"letGo: NO_KEYS,"
+],
+[
+"MOD2C4-111 (MOD-2C4d, issue 14) a reopened group not open in the layouts after",
+"tree.js",
+"      if (v === REOPENED) { open.set(k, true); reopenedKeys.push(k); continue; }",
+"      if (v === REOPENED) { reopenedKeys.push(k); continue; }"
+],
+[
+"MOD2C4-112 (MOD-2C4d, the review's issue 15: RV-7) treeReopen writes another space's closes",
+"main.js",
+"    if (!sid || sid !== this.space?.id) return;",
+"    if (!sid) return;"
+],
+[
+"MOD2C4-113 (MOD-2C4d, issue 15: RV-8) a toucher the picture no longer has reopens",
+"tree.js",
+"    if (!pr) continue;\n    const r = X.run(pr);",
+"    if (!pr) return true;\n    const r = X.run(pr);"
+],
+[
+"MOD2C4-114 (MOD-2C4d, the review's issue 5) every entry judged at every layout",
+"tree.js",
+"if (ix !== null && changed !== null && before?.stamp === stamp)",
+"if (false)"
+],
+[
+"MOD2C4-115 (MOD-2C4d, issue 5) a changed entry left out of what's judged (a touch inside missed)",
+"tree.js",
+"      if (was !== e) changed.push(x);\n",
+""
+],
+[
+"MOD2C4-116 (MOD-2C4d, issue 5) a close given way forgotten by the next layout when nothing changed (a cut write leaves it closed)",
+"tree.js",
+"{ gave = before.gave; if (!gave) for (const x of changed)",
+"{ gave = false; if (!gave) for (const x of changed)"
 ]
 ]

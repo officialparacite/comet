@@ -28,6 +28,10 @@
 //  11. (part MOD-2C4d: the review of mod-2c-truth, its issue 1) a details read of a sensitive file or place (the prompt's
 //      stat of .env, ls -la ~'s of ~/.ssh) drawn as the details read it is, by one rule (lens.js alarmOf) in every reader;
 //      a content read brings the alert back.
+//  12. (part MOD-2C4d: its issues 2-5 and 13-16, and the lead's call with the owner on the prompt) the close rule: inside by
+//      absolute place (closes above the project); a circle's earlier run is no new program; the prompt's own programs never
+//      reopen; a late touch's own time; Row life's floor; a reopened group let go; the space guard; a gone toucher; only what
+//      changed judged.
 //   node tests/mod/truth2c.mjs        (T2C_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-mod2c4.json's copy)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -568,7 +572,8 @@ if (on(9)) {
       [...names.map((n, i) => entry(`tmp/${n}/x`, [[RG, "read", 1, T - 100 + i]])), entry("tmp/run-2/y", [[LS, "read", 1, T2 - 50]])]),
       { before: m => { first = { open: isOpen(m, g.key), row: Boolean(m.L.row.get("tmp/run-2/y")?.live), ripple: m.flow.ripples.some(r => r.key === "tmp/run-2/y") }; } });
     assert(first.open && first.row && first.ripple, `ls's touch inside run-2/: the group open in the layout the picture came with, the file's row lit with its ripple (${JSON.stringify(first)})`);
-    assert(isOpen(m, g.key) && opened(w)[g.key] === true && m.L.rows.some(r => r.key === "tmp/run-2/y" && r.live), `and kept open (${JSON.stringify(opened(w)[g.key])})`);
+    // ((MOD-2C4d, the review's issue 14) Kept open as reopened (not by hand: tree.js REOPENED), until its row dies: §12(e).)
+    assert(isOpen(m, g.key) && opened(w)[g.key] === TR.REOPENED && m.L.rows.some(r => r.key === "tmp/run-2/y" && r.live), `and kept open, as reopened (${JSON.stringify(opened(w)[g.key])})`);
     // (A group right under `/` ("/\u2063vol#": /vol1, /vol2, /vol3): its insides are /vol1/… and the rest, not the project's.)
     {
       const RG2 = "1@1/rg2", CG = "1@1/cargo", T3 = H().clock;
@@ -800,6 +805,208 @@ if (on(11)) {
     noErrors(w);
   }
   pass("11 (a details read of a sensitive file or place, MOD-2C4d): one rule (lens.js alarmOf) for every shape; the prompt's stat of .env and ls -la ~'s of ~/.ssh drawn as details reads in their toucher's colour (both layout paths, icons, words, the files Inspector's row and words, the ripple, the moment column in its order, the pointer, History), the double-click still refused, the ⚠ chip 0; cat .env brings the alert back everywhere; a busy folder folds over a stat'ed .env, its hover list not red");
+}
+
+// ---- 12. the close rule, as the review of mod-2c-truth found it and the lead settled it (part MOD-2C4d) -----------------
+// (Its issues 2-5, 13-16: inside by absolute place; a circle's earlier run is no new program; the prompt's own programs never
+// reopen (the lead's call with the owner); a touch's own time, not a late one's arrival; Row life's floor; only what changed
+// judged; a reopened group let go when its row dies; the space guard and a toucher gone, which no check had.)
+if (on(12)) {
+  const TR = await import(modFile("tree")), K = "comet.tree.open.sp", B = "1@1", T0 = 1_800_000_000_000;
+  const P = (id, name, pid, parent = null, o = {}) => ({ id, pid, name, parent, terminal: "t1", running: true, started: 0, count: 1, trail: [], places: [], files: [], argv: [name], ...o });
+  const E = (path, who, o = {}) => ({ path, did: who[0][1], last: Math.max(...who.map(w => w[3])), who, ...o });
+  const pic = (at, procs, files, outside = []) => ({ comet: 1, kind: "picture", seq: 1, at, space: { id: "sp", name: "sp", folder: SPF, home: HOME, tmp: `${HOME}/T` }, procs, files, outside, alerts: [] });
+  const lay = (p, open, o = {}) => TR.treeLayout(p, { now: p.at, rowlife: 10, open, ...o });
+  const closedIn = (L, k) => L.row.get(k)?.closed === true;
+  const opened = w => w.h.shared.get(K) ?? {};
+  const toggle = async (w, key) => { const m = w.monitor(); S.call(w.root, "event", cx => m.toggleRow(m.L.row.get(key), cx)); await w.frame(); await w.frame(); };
+  // (a) Closes above the project (issue 2): ~/w/ (the project's parent, the space row joined under it), ~/ and /.
+  {
+    const RG = `${B}/rg`, LS = `${B}/ls`, CG = `${B}/cargo`;
+    const p1 = pic(T0, [P(B, "bash", 900), P(RG, "rg", 4001, B), P(CG, "cargo", 4002, B)], [E("src/a.rs", [[RG, "read", 1, T0 - 100]]), E("Cargo.toml", [[CG, "read", 1, T0 - 50]])], [E("~/w/notes.md", [[RG, "read", 1, T0 - 90]])]);
+    for (const k of ["~/w", "~", "/"]) {
+      const rec = TR.closeRecord(p1, k, T0, 10_000), ids = rec.runs.map(r => r[0]).sort();
+      assert.deepEqual(ids, [CG, RG], `${k} closed: against cargo and rg, the project's programs inside it (7b60af7: rg alone, by ~/w/notes.md; the project's paths were never inside) (${JSON.stringify(rec.runs)})`);
+      assert(closedIn(lay(p1, { [k]: rec }), k), `(${k} drawn closed)`);
+      const p2 = pic(T0 + 2000, [P(B, "bash", 900), P(RG, "rg", 4001, B, { running: false }), P(CG, "cargo", 4002, B), P(LS, "ls", 4003, B)], [...p1.files, E("src/b.rs", [[LS, "read", 1, T0 + 1900]])], p1.outside);
+      const L2 = lay(p2, { [k]: rec });
+      assert(L2.reopened.includes(k) && L2.row.get("src/b.rs")?.live, `${k} closed, then ls (another run) reads ~/w/sp/src/b.rs inside it: it reopens, b.rs's row lit (7b60af7: closed for good) (${JSON.stringify(L2.reopened)})`);
+      const p3 = pic(T0 + 2000, [P(B, "bash", 900), P(RG, "rg", 4001, B), P(CG, "cargo", 4002, B)], [...p1.files, E("src/c.rs", [[CG, "write", 1, T0 + 1900]])], p1.outside);
+      assert(!lay(p3, { [k]: rec }).reopened.length, `${k}: cargo, one of its close's, writing on in the project keeps it closed`);
+    }
+    // (In the app: his projects folder closed after an `ls` there, then work in the project opens it, the ripple to the file.)
+    const w = await treeWorld(), m = w.monitor(), T = H().clock + 50, EZ = `${B}/eza`;
+    await show(w, picture(1, T, [proc(B, "bash", [], { pid: 900 }), proc(EZ, "eza", [], { parent: B, pid: 4101 })], [entry("README.md", [det(EZ, T - 100)])], { outside: [folder("~/w", [det(EZ, T - 120)]), folder("~/w/other", [det(EZ, T - 110)])] }));
+    assert(m.L.row.get("~/w") && !m.L.row.get("~/w").closed, `(~/w/ shown, the project's row under it: ${m.L.rows.map(r => r.key).slice(0, 8)})`);
+    await toggle(w, "~/w");
+    assert(m.L.row.get("~/w")?.closed && TR.closeOf(opened(w)["~/w"])?.runs.some(r => r[0] === EZ), `~/w/ closed by hand, against eza (${JSON.stringify(opened(w))})`);
+    await w.frame(600);
+    const T2 = H().clock + 50;
+    let first = null;
+    await show(w, picture(2, T2, [proc(B, "bash", [], { pid: 900 }), proc(RG, "rg", [["src/main.rs", "read", T2 - 50]], { parent: B, pid: 4102 })], [entry("README.md", [det(EZ, T - 100)]), entry("src/main.rs", [[RG, "read", 1, T2 - 50]])],
+      { outside: [folder("~/w", [det(EZ, T - 120)]), folder("~/w/other", [det(EZ, T - 110)])] }), { before: m => { first = { row: Boolean(m.L.row.get("src/main.rs")?.live), ripple: m.flow.ripples.some(r => r.key === "src/main.rs") }; } });
+    assert(first.row && first.ripple && !m.L.row.get("~/w")?.closed && !("~/w" in opened(w)), `rg reads the project's src/main.rs: ~/w/ opens, the row lit with its ripple, the close forgotten (7b60af7: closed for good) (${JSON.stringify(first)}, ${JSON.stringify(opened(w))})`);
+    noErrors(w);
+  }
+  // (b) A circle's newest run is no new program for the touches of its earlier ones (issue 3): `cargo --version` after a
+  // build, an agent's next tool call; the next build, the next tool call that touches inside, reopen.
+  {
+    const C = `${B}/cargo`, R = `${C}/rustc`, wr = (n, t) => E(`target/debug/${n}`, [[R, "write", 1, t]]);
+    const p1 = pic(T0, [P(B, "bash", 900), P(C, "cargo", 3001, B, { started: T0 - 5000 }), P(R, "rustc", 3002, C, { started: T0 - 200 })], [wr("a.rlib", T0 - 100)]);
+    const rec = TR.closeRecord(p1, "target", T0, 10_000);
+    const p2 = pic(T0 + 2000, [P(B, "bash", 900), P(C, "cargo", 3001, B, { started: T0 - 5000 }), P(R, "rustc", 3003, C, { started: T0 + 1000 })], [wr("a.rlib", T0 - 100), wr("b.rlib", T0 + 1900)]);
+    assert(!lay(p2, { target: rec }).reopened.length, "build 1 writing on after the close (another rustc, the same cargo run): target/ stays closed");
+    const p3 = pic(T0 + 4000, [P(B, "bash", 900), P(C, "cargo", 3101, B, { started: T0 + 3900, argv: ["cargo", "--version"] }), P(R, "rustc", 3003, C, { started: T0 + 1000, running: false })], [wr("a.rlib", T0 - 100), wr("b.rlib", T0 + 1900)]);
+    const L3 = lay(p3, { target: rec });
+    assert(!L3.reopened.length && closedIn(L3, "target"), `then cargo --version (the cargo circle's newest run, pid 3101, started after build 1's last write), nothing touched in target/: it stays closed (7b60af7: reopened) (${JSON.stringify(L3.reopened)})`);
+    const p4 = pic(T0 + 6000, [P(B, "bash", 900), P(C, "cargo", 3201, B, { started: T0 + 5000 }), P(R, "rustc", 3202, C, { started: T0 + 5100 })], [wr("a.rlib", T0 - 100), wr("b.rlib", T0 + 1900), wr("c.rlib", T0 + 5500)]);
+    assert(lay(p4, { target: rec }).reopened.includes("target"), "a second build writing in target/: it reopens");
+    // (Kiro: its tool shells share one circle, …/kiro-cli/zsh, a run each tool call.)
+    const SH = "9@1", KI = `${SH}/kiro-cli`, Z = `${KI}/zsh`, KC = `${Z}/cargo`, KR = `${KC}/rustc`, G = `${Z}/git`;
+    const PK = (id, name, pid, parent, o = {}) => P(id, name, pid, parent, { agent: "kiro", ...o });
+    const kw = (n, t) => E(`target/debug/${n}`, [[KR, "write", 1, t]]);
+    const k1 = pic(T0, [PK(SH, "bash", 900, null), PK(KI, "kiro-cli", 901, SH), PK(Z, "zsh", 1001, KI, { started: T0 - 5000 }), PK(KC, "cargo", 1002, Z, { started: T0 - 4900 }), PK(KR, "rustc", 1003, KC, { started: T0 - 300 })], [kw("a.rlib", T0 - 100)]);
+    const krec = TR.closeRecord(k1, "target", T0, 10_000);
+    assert(krec.runs.length === 1 && krec.runs[0][0] === Z && krec.runs[0][1] === 1001, `(closed against tool call #1, zsh 1001: ${JSON.stringify(krec.runs)})`);
+    const k2 = pic(T0 + 3000, [PK(SH, "bash", 900, null), PK(KI, "kiro-cli", 901, SH), PK(Z, "zsh", 1101, KI, { started: T0 + 2900 }), PK(KC, "cargo", 1002, Z, { started: T0 - 4900, running: false }), PK(KR, "rustc", 1004, KC, { started: T0 + 1000, running: false }), PK(G, "git", 1102, Z, { started: T0 + 2910 })],
+      [kw("a.rlib", T0 - 100), kw("b.rlib", T0 + 1900), E(".git/index", [[G, "read", 1, T0 + 2950]])]);
+    assert(!lay(k2, { target: krec }).reopened.length, "Kiro's next tool call (zsh 1101: git status, nothing in target/) after build 1 wrote on: target/ stays closed (7b60af7: reopened)");
+    const k3 = pic(T0 + 5000, [PK(SH, "bash", 900, null), PK(KI, "kiro-cli", 901, SH), PK(Z, "zsh", 1201, KI, { started: T0 + 4000 }), PK(KC, "cargo", 1202, Z, { started: T0 + 4010 }), PK(KR, "rustc", 1203, KC, { started: T0 + 4100 })],
+      [kw("a.rlib", T0 - 100), kw("b.rlib", T0 + 1900), kw("c.rlib", T0 + 4500)]);
+    assert(lay(k3, { target: krec }).reopened.includes("target"), "a tool call that builds again, writing in target/: it reopens");
+  }
+  // (c) The prompt's own programs (the lead's call with the owner): starship (any run, and the git it starts), mise hook-env
+  // and zoxide add never reopen; a typed mise install, z foo, his eza --git do. Their touches still count inside the close.
+  {
+    const ST = `${B}/starship`, SG = `${ST}/git`, MI = `${B}/mise`, ZO = `${B}/zoxide`, tracked = ["src/main.rs", "src/lib.rs", "src/util.rs"];
+    const p1 = pic(T0, [P(B, "bash", 900), P(ST, "starship", 2001, B, { started: T0 - 300 }), P(SG, "git", 2002, ST, { started: T0 - 280 })], tracked.map((f, i) => E(f, [[SG, "read", 1, T0 - 200 + i, { details: T0 - 200 + i }]])));
+    const rec = TR.closeRecord(p1, "src", T0, 10_000);
+    const prompt = (at, more = [], files = []) => pic(at, [P(B, "bash", 900), P(ST, "starship", 2101, B, { started: at - 100 }), P(SG, "git", 2102, ST, { started: at - 90 }),
+      P(MI, "mise", 2103, B, { started: at - 150, argv: ["mise", "hook-env", "-s", "bash"] }), P(ZO, "zoxide", 2104, B, { started: at - 140, argv: ["zoxide", "add", "--", SPF] }), ...more],
+      [...tracked.map((f, i) => E(f, [[SG, "read", 1, at - 50 + i, { details: at - 50 + i }], [ZO, "read", 1, at - 120, { details: at - 120 }]])), E("src/.tool-versions", [[MI, "read", 1, at - 130]]), ...files]);
+    const L2 = lay(prompt(T0 + 3000), { src: rec });
+    assert(!L2.reopened.length && closedIn(L2, "src"), `the next prompts (starship's new run and its git stat every tracked file; mise hook-env, zoxide add read inside): src/ stays closed (7b60af7: reopened at the next prompt) (${JSON.stringify(L2.reopened)})`);
+    assert(lay(prompt(T0 + 6000), { src: rec }).reopened.length === 0, "and the prompt after it");
+    const cl = L2.row.get("src");
+    assert(cl && cl.live && cl.folded >= 4, `their touches still rows of the closed folder: live, its +N counts them (${JSON.stringify(cl && { live: cl.live, folded: cl.folded })})`);
+    const mi = pic(T0 + 9000, [P(B, "bash", 900), P(MI, "mise", 2301, B, { started: T0 + 8000, argv: ["mise", "install"] })], [E("src/.tool-versions", [[MI, "read", 1, T0 + 8500]])]);
+    assert(lay(mi, { src: rec }).reopened.includes("src"), "a typed mise install reading inside: it reopens");
+    const zq = pic(T0 + 9000, [P(B, "bash", 900), P(ZO, "zoxide", 2302, B, { started: T0 + 8000, argv: ["zoxide", "query", "--", "foo"] })], [E("src/main.rs", [[ZO, "read", 1, T0 + 8500, { details: T0 + 8500 }]])]);
+    assert(lay(zq, { src: rec }).reopened.includes("src"), "a typed z foo (zoxide query) touching inside: it reopens");
+    assert.deepEqual(TR.PROMPT_PROGRAMS.map(x => [...x]), [["starship", null], ["mise", "hook-env"], ["zoxide", "add"]], "the list: starship, mise hook-env, zoxide add");
+    // (In the app: starship's stat of every tracked file after the close keeps src/ closed; then his eza --git in the project
+    // (a new eza run reading src/main.rs) opens it, the ripple reaching the file.)
+    const w = await treeWorld(), m = w.monitor(), T = H().clock + 50;
+    const sp = (seq, at, pid, more = [], files = []) => picture(seq, at, [proc(B, "bash", [], { pid: 900 }), proc(ST, "starship", [], { parent: B, pid, started: at - 200 }), proc(SG, "git", [], { parent: ST, pid: pid + 1, started: at - 190 }), ...more],
+      [...tracked.map((f, i) => entry(f, [det(SG, at - 100 + i)])), ...files]);
+    await show(w, sp(1, T, 2001));
+    await toggle(w, "src");
+    assert(m.L.row.get("src")?.closed && TR.closeOf(opened(w).src), "(src/ closed by hand)");
+    await w.frame(600);
+    const T2 = H().clock + 50;
+    await show(w, sp(2, T2, 2101));
+    assert(m.L.row.get("src")?.closed && TR.closeOf(opened(w).src), `the next prompt's starship stats every tracked file: src/ stays closed (${JSON.stringify(opened(w))})`);
+    await w.frame(600);
+    const T3 = H().clock + 50, EZ = `${B}/eza`;
+    let first = null;
+    const p3 = sp(3, T3, 2201, [proc(EZ, "eza", [["src/main.rs", "details", T3 - 40]], { parent: B, pid: 2301, started: T3 - 60, argv: ["eza", "-l", "--git"] })]);
+    p3.files[0] = entry("src/main.rs", [det(EZ, T3 - 40), det(SG, T3 - 100)]);
+    await show(w, p3, { before: m => { first = { row: Boolean(m.L.row.get("src/main.rs")?.live), ripple: m.flow.ripples.some(r => r.key === "src/main.rs") }; } });
+    assert(first.row && first.ripple && !m.L.row.get("src")?.closed && !("src" in opened(w)), `then eza --git in the project reads src/main.rs: src/ opens, the ripple reaches the file, the close forgotten (${JSON.stringify(first)})`);
+    noErrors(w);
+    // (Settings › Map says the list, read-only, after its rows.)
+    const props = { role: "settings", at: Date.now(), section: "map" }, win = S.open(mod.main.default, props);
+    w.h.copies.get([...w.h.copies.keys()].at(-1)).copy.props = { ...props, overlay: "ov1" };
+    let t = null;
+    for (let i = 0; i < 4; i++) { await S.settle(); S.draw(win); t = S.tree(win); await w.frame(); }
+    const foot = t.all.find(n => S.idOf(n) === "settings-foot-map");
+    assert(foot && text(foot) === "Your prompt's own programs don't reopen a folder you closed: starship, mise hook-env, zoxide add.", `Settings › Map's closing line (${foot ? text(foot) : t.all.map(n => S.idOf(n)).filter(x => /^settings-(section|foot)/.test(x ?? ""))})`);
+    await S.closeCopy(win);
+  }
+  // (d) A touch's own time (issue 16): a late one (the Book's late copy: `last` its arrival, `real` its own time, its who
+  // times moved by the delay) made before the close and arriving after it reopens nothing; made after it, it does. Row life's
+  // floor (mod-2c2's rowlife.js, wired at the merge: closeRecord's FLOOR, treeLayout's O.floor): a program whose touch is at
+  // or before it is no program touching inside now, and such a touch reopens nothing.
+  {
+    const RG = `${B}/rg`, LS = `${B}/ls`;
+    const p1 = pic(T0, [P(B, "bash", 900), P(RG, "rg", 4001, B)], [E("docs/a.md", [[RG, "read", 1, T0 - 100]])]);
+    const rec = TR.closeRecord(p1, "docs", T0, 10_000);
+    const lateAt = real => pic(T0 + 3000, [P(B, "bash", 900), P(RG, "rg", 4001, B), P(LS, "ls", 4002, B, { started: T0 - 600 })], [E("docs/a.md", [[RG, "read", 1, T0 - 100]]), { path: "docs/b.md", did: "read", last: T0 + 2500, real, who: [[LS, "read", 1, T0 + 2500]] }]);
+    const L2 = lay(lateAt(T0 - 500), { docs: rec });
+    assert(!L2.reopened.length && closedIn(L2, "docs"), `ls's read of docs/b.md made before the close (T0 - 500) that came 3 s late (T0 + 2500): docs/ stays closed (${JSON.stringify(L2.reopened)})`);
+    assert(lay(lateAt(T0 + 2000), { docs: rec }).reopened.includes("docs"), "the same read made after the close (T0 + 2000, come at T0 + 2500): it reopens");
+    const p3 = pic(T0, [P(B, "bash", 900), P(RG, "rg", 4001, B), P(LS, "ls", 4002, B)], [E("docs/a.md", [[RG, "read", 1, T0 - 100]]), E("docs/c.md", [[LS, "read", 1, T0 - 3000]])]);
+    assert.deepEqual(TR.closeRecord(p3, "docs", T0, 10_000).runs.map(r => r[0]).sort(), [LS, RG], "(both rows alive: both in the close)");
+    assert.deepEqual(TR.closeRecord(p3, "docs", T0, 10_000, T0 - 2000).runs.map(r => r[0]), [RG], "Row life's floor at T0 - 2000 (ls's row dead by it): the close is against rg alone");
+    const p4 = pic(T0 + 2000, [P(B, "bash", 900), P(RG, "rg", 4001, B), P(LS, "ls", 4003, B)], [E("docs/a.md", [[RG, "read", 1, T0 - 100]]), E("docs/d.md", [[LS, "read", 1, T0 + 500]])]);
+    assert(!lay(p4, { docs: rec }, { floor: T0 + 1000 }).reopened.length && lay(p4, { docs: rec }, { floor: T0 }).reopened.includes("docs"), "a touch inside at or before Row life's floor reopens nothing; after it, it does");
+  }
+  // (e) A group reopened is open while its row lives, then let go (issue 14): it folds into its group row on its own again.
+  {
+    const w = await treeWorld(), m = w.monitor(), RG = `${B}/rg`, LS = `${B}/ls`, T = H().clock + 50, names = ["run-1", "run-2", "run-3", "run-4"];
+    await show(w, picture(1, T, [proc(B, "bash", [], { pid: 900 }), proc(RG, "rg", names.map((n, i) => [`tmp/${n}/x`, "read", T - 100 + i]), { parent: B, pid: 6001 })], names.map((n, i) => entry(`tmp/${n}/x`, [[RG, "read", 1, T - 100 + i]]))));
+    const g = m.L.rows.find(r => r.group > 0);
+    await toggle(w, g.key); await toggle(w, g.key);
+    assert(TR.closeOf(opened(w)[g.key]) && !m.L.row.get(g.key)?.open, "(the group opened, then closed by hand)");
+    await w.frame(600);
+    const T2 = H().clock + 50;
+    await show(w, picture(2, T2, [proc(B, "bash", [], { pid: 900 }), proc(LS, "ls", [["tmp/run-2/y", "read", T2 - 50]], { parent: B, pid: 6002 })], [...names.map((n, i) => entry(`tmp/${n}/x`, [[RG, "read", 1, T - 100 + i]])), entry("tmp/run-2/y", [[LS, "read", 1, T2 - 50]])]));
+    assert(opened(w)[g.key] === TR.REOPENED && m.L.row.get(g.key)?.open && m.L.row.get("tmp/run-2/y")?.live, `ls's touch inside: the group open as reopened (7b60af7: true, opened by hand for good) (${JSON.stringify(opened(w)[g.key])})`);
+    // (Row life past: its rows die; the key let go.)
+    const T3 = T2 + 11_000;
+    w.core.push({ ...picture(3, T3, [proc(B, "bash", [], { pid: 900 })], [...names.map((n, i) => entry(`tmp/${n}/x`, [[RG, "read", 1, T - 100 + i]])), entry("tmp/run-2/y", [[LS, "read", 1, T2 - 50]])]) });
+    for (let i = 0; i < 60 && m.pic?.seq !== 3; i++) await w.frame(50);
+    H().clock = T3 + 200;
+    await w.frame(100); await settle(w); await w.frame(); await w.frame();
+    assert(!(g.key in opened(w)), `its rows dead: the group's key let go (${JSON.stringify(opened(w))})`);
+    // (Touched again by three: its group row folded, as it is unless opened.)
+    await w.frame(600);
+    const T4 = H().clock + 50;
+    await show(w, picture(4, T4, [proc(B, "bash", [], { pid: 900 }), proc(RG, "rg", [], { parent: B, pid: 6003 })], names.map((n, i) => entry(`tmp/${n}/x`, [[RG, "read", 1, T4 - 100 + i]]))));
+    const g2 = m.L.row.get(g.key);
+    assert(g2 && g2.group > 0 && !g2.open, `touched again: its group row, folded (${JSON.stringify(g2 && { group: g2.group, open: g2.open })})`);
+    noErrors(w);
+  }
+  // (f) Another space's layout never writes this view's space's closes (main.js treeReopen's guard: no check had it).
+  {
+    const recA = { runs: [], at: 1 }, recB = { runs: [["1@1/rg", 1]], at: 2 };
+    const w = await treeWorld({ shared: { [K]: { src: recA, docs: recA }, "comet.tree.open.sp2": { src: recB } } }), m = w.monitor();
+    await show(w, picture(1, H().clock + 50, [proc(B, "bash", [], { pid: 900 })], []));
+    S.call(w.root, "event", () => m.treeReopen(["src"], { space: { id: "sp2" } }, []));
+    await w.frame();
+    assert.deepEqual([w.h.shared.get(K), w.h.shared.get("comet.tree.open.sp2")], [{ src: recA, docs: recA }, { src: recB }], `a layout of another space's picture (sp2) writes neither space's closes (${JSON.stringify([w.h.shared.get(K), w.h.shared.get("comet.tree.open.sp2")])})`);
+  }
+  // (g) A toucher the picture no longer has can't be judged: passed over (no check had it).
+  {
+    const RG = `${B}/rg`;
+    const p1 = pic(T0, [P(B, "bash", 900), P(RG, "rg", 4001, B)], [E("docs/a.md", [[RG, "read", 1, T0 - 100]])]);
+    const rec = TR.closeRecord(p1, "docs", T0, 10_000);
+    const p2 = pic(T0 + 2000, [P(B, "bash", 900), P(RG, "rg", 4001, B)], [E("docs/a.md", [[RG, "read", 1, T0 - 100]]), E("docs/b.md", [[`${B}/gone`, "read", 1, T0 + 1900]])]);
+    assert(!lay(p2, { docs: rec }).reopened.length, "a touch inside by a process the picture no longer has: docs/ stays closed");
+  }
+  // (h) Only what changed is judged (issue 5): a close's first layout looks at every entry, the next (one entry changed) at
+  // that one (7b60af7: every entry at every layout: the review's 4.78 -> 6.56 ms with one busy close).
+  {
+    const RG = `${B}/rg`, procs = [P(B, "bash", 900), P(RG, "rg", 4001, B)];
+    const many = Array.from({ length: 500 }, (_, i) => E(`lib/f${i}.rs`, [[RG, "read", 1, T0 - 100]]));
+    const p1 = pic(T0, procs, [...many, E("docs/a.md", [[RG, "read", 1, T0 - 100]])]), rec = TR.closeRecord(p1, "docs", T0, 10_000);
+    TR.CLOSE_LOOKS.n = 0;
+    const L1 = lay(p1, { docs: rec });
+    const first = TR.CLOSE_LOOKS.n;
+    TR.CLOSE_LOOKS.n = 0;
+    const p2 = { ...p1, at: T0 + 100, files: [...many, E("docs/a.md", [[RG, "read", 1, T0 + 50]])] };
+    const L2 = lay(p2, { docs: rec }, { before: L1 });
+    assert(first >= 501 && TR.CLOSE_LOOKS.n === 1 && !L2.reopened.length && closedIn(L2, "docs"), `the first layout of the close judged ${first} entries, the next one ${TR.CLOSE_LOOKS.n} (the one that changed), still closed`);
+    TR.CLOSE_LOOKS.n = 0;
+    const p3 = { ...p2, at: T0 + 200, files: [...many, p2.files.at(-1), E("docs/b.md", [[`${B}/ls`, "read", 1, T0 + 150]])], procs: [...procs, P(`${B}/ls`, "ls", 4002, B)] };
+    const L3 = lay(p3, { docs: rec }, { before: L2 });
+    assert(TR.CLOSE_LOOKS.n <= 2 && L3.reopened.includes("docs"), `a third with another program's touch inside: judged from what changed (${TR.CLOSE_LOOKS.n}), it reopens`);
+    // (The close still in the open map (main.js's write cut off, or the test's map kept): the next layout, nothing changed,
+    // finds it given way as the whole path does.)
+    const L4 = lay({ ...p3, at: T0 + 300 }, { docs: rec }, { before: L3 });
+    assert(L4.reopened.includes("docs") && !closedIn(L4, "docs"), `its write cut off, the next layout (nothing new) still finds docs/ given way (${JSON.stringify(L4.reopened)})`);
+  }
+  pass("12 (the close rule, MOD-2C4d): closes above the project (~/w/, ~/, /) hold against the project's programs and give way to another's touch in the project (in the app too, the ripple to the file); a circle's earlier runs are no new program (cargo --version, Kiro's next tool call), the next build reopens; the prompt's own programs (starship and its git, mise hook-env, zoxide add) never reopen, their touches counted inside, a typed mise install, z foo or eza --git does, Settings › Map says the list; a late touch made before the close reopens nothing; Row life's floor; a reopened group let go when its rows die; the space guard; a gone toucher; only what changed judged");
 }
 
 console.log(`truth2c.mjs: ${passed} sections passed`);

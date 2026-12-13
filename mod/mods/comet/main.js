@@ -47,7 +47,7 @@ import { snapped } from "./snap.js";
 import { notice, topBar, hintLine, inspector, inspectorIds, menuEl, MENU_ROW, kindMenu, lookMenu, LOOK_ROW, FILTER_KINDS, listBoxH, listWindow, listSeen, LIST_STEP, LIST_TOP, listRowY, listDotX, headQ, pathPaint } from "./draw.js";
 import { Canvas, KMIN, HOLD_MS, FRAME_MS, FIT_IN, CTRL_H } from "./canvas.js";
 // ((FT) The tree map: its layout and drawing, Map's shared key.)
-import { treeLayout, groupOf, ROWLIFE, FOLDTO, SAFETY, rowLifeOf, foldToOf, safetyOf, closeRecord, closeOf, groupKeyOf } from "./tree.js";
+import { treeLayout, groupOf, ROWLIFE, FOLDTO, SAFETY, rowLifeOf, foldToOf, safetyOf, closeRecord, closeOf, groupKeyOf, REOPENED } from "./tree.js";
 import { listRows, listMeters, pillName } from "./treedraw.js";
 // ((L2) Tree mode on any screen: the file list, the strips, the text size (list.js, screen.js).)
 import { List } from "./list.js";
@@ -1589,7 +1589,7 @@ export class Monitor {
     // treeHalf's half picture has no log of its own, so its index takes every entry, and the whole after it too.)
     const real = treeLayout(pic, { before, ...this.treeOpts(now, T, vis), log: logOf(pic) });
     this.treeReal = real;
-    if (real.reopened?.length) this.treeReopen(real.reopened, pic);
+    if (real.reopened?.length || real.letGo?.length) this.treeReopen(real.reopened ?? [], pic, real.letGo ?? []);
     return this.treeHeldOf(real);
   }
   // ((S2A) treeLayout's options as treeLay gives them (and treeHalf).)
@@ -2761,12 +2761,15 @@ export class Monitor {
   // ((MOD-2C4, item 7) The closes by hand that KEYS (a layout's reopened) gave way to, forgotten in the shared state once
   // (a folder's key goes: it opens and folds on its own again; a group's is opened), only while each is still the close
   // the layout read: every copy of the space (the layout and its panes) works it out alike, the first writes.)
-  treeReopen(keys, pic) {
+  // ((MOD-2C4d, the review's issue 14) A group's opened as reopened (tree.js REOPENED), not by hand: GONE (a layout's letGo,
+  // the reopened groups whose row no longer lives) let go then, so it folds into its group row on its own again.)
+  treeReopen(keys, pic, gone = []) {
     const sid = pic?.space?.id ?? this.space?.id ?? null;
     if (!sid || sid !== this.space?.id) return;
     const was = this.treeOpen(), next = { ...was };
     let n = 0;
-    for (const k of keys) if (k in next && closeOf(next[k]) !== null) { if (groupKeyOf(k)) next[k] = true; else delete next[k]; n++; }
+    for (const k of keys) if (k in next && closeOf(next[k]) !== null) { if (groupKeyOf(k)) next[k] = REOPENED; else delete next[k]; n++; }
+    for (const k of gone) if (next[k] === REOPENED) { delete next[k]; n++; }
     if (n) setShared(`comet.tree.open.${sid}`, next);
   }
   // ((FP) The row under the pointer after a click opened or closed it (or a group): the new layout's (a new object when

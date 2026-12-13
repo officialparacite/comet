@@ -201,71 +201,116 @@ export function placesOf(pic) {
 // A program here is a run: the command a terminal's shell or an agent started, by its circle's id and pid (a process's
 // topmost ancestor below a shell or an agent: rustc's run is its cargo's, so one build is one run; the next cargo build
 // in the same terminal has the same circle and another pid, so it's another run).
+// ((MOD-2C4d, the review of mod-2c-truth's issues 2-5, 13 and 16) What's inside a folder is by absolute place (placesOf's
+// abs), so the project's paths are inside a folder above the project (~/projects/, ~/, /). A who row names a circle, and a
+// circle's pid, argv and start are its newest run's: a touch older than its run's start belongs to an earlier run of it,
+// no new program (the closing build's writes after `cargo --version`, or after an agent's next tool call). The programs
+// the prompt runs on its own (PROMPT_PROGRAMS) never reopen. A touch's own time is what's compared with the close's: a
+// late one's real time (changes.js moves a late copy's who times to its arrival), so a touch made before the close that
+// came after it reopens nothing; one at or before Row life's floor (FLOOR) none either. The layout judges only the entries
+// that changed since the layout before (the index's records), all of them for a close it hasn't judged yet.
 /** Process PR's run in picture processes BYID: [id, pid] of its topmost ancestor below a terminal's shell or an agent
  * (itself when none is above it). */
 export function runOf(pr, byId) {
   if (!pr || typeof pr.id !== "string") return null;
-  const agents = agentIds(byId).ids;
+  const top = runTopOf(pr, byId, agentIds(byId).ids);
+  return [top.id, Number(top.pid) || 0];
+}
+function runTopOf(pr, byId, agents) {
   let top = pr;
   for (let up = byId.get(pr.parent), n = 0; up && n < 512; up = byId.get(up.parent), n++) {
     if (shellOf(up) || agents.has(up.id) || agents.has(top.id)) break;
     top = up;
   }
-  return [top.id, Number(top.pid) || 0];
+  return top;
 }
-/** A close record's form: V's runs and time, or null when V isn't a close (true: opened by hand; absent). */
+// ((MOD-2C4d, item 4: the lead's call with the owner, "yes I'm aligned with your suggestions") The programs his prompt runs
+// on its own never reopen a folder closed by hand: round 2c has no shell hook, so they're known by program and subcommand
+// (a program's name, its first argument; null: any run), and whatever they start (a git starship starts) with them. A
+// typed `mise install` or `z foo` reopens as any program does. Their touches are still rows, counted inside the closed
+// folder; nothing is hidden. Round 3's shell hook replaces the list. PROMPT_WORDS: Settings › Map's line.
+export const PROMPT_PROGRAMS = Object.freeze([Object.freeze(["starship", null]), Object.freeze(["mise", "hook-env"]), Object.freeze(["zoxide", "add"])]);
+export const PROMPT_WORDS = `Your prompt's own programs don't reopen a folder you closed: ${PROMPT_PROGRAMS.map(([p, s]) => s ? `${p} ${s}` : p).join(", ")}.`;
+const progName = pr => { const s = String(pr?.name ?? ""), i = s.lastIndexOf("/"); return i >= 0 ? s.slice(i + 1) : s; };
+/** Whether process PR is one of the prompt's own programs (PROMPT_PROGRAMS). */
+export function promptProgram(pr) {
+  const n = progName(pr);
+  for (const [p, sub] of PROMPT_PROGRAMS) if (n === p && (sub === null || (Array.isArray(pr?.argv) && String(pr.argv[1] ?? "") === sub))) return true;
+  return false;
+}
+/** Whether PR or a process its parents reach is one of the prompt's own programs (BYID: its picture's processes by id). */
+export function fromPrompt(pr, byId) {
+  for (let p = pr, n = 0; p && n < 512; p = byId.get(p.parent), n++) if (promptProgram(p)) return true;
+  return false;
+}
+/** A close record's form: V's runs and time, or null when V isn't a close (true: opened by hand; absent; REOPENED). */
 export const closeOf = v => v === false ? NO_CLOSE : v && typeof v === "object" && !Array.isArray(v) ? { runs: Array.isArray(v.runs) ? v.runs.filter(x => Array.isArray(x) && typeof x[0] === "string") : [], at: Number.isFinite(v.at) ? v.at : -Infinity } : null;
 const NO_CLOSE = Object.freeze({ runs: Object.freeze([]), at: -Infinity });
+const NO_KEYS = Object.freeze([]);
+// ((MOD-2C4d, the review's issue 14) A group whose close gave way: open (the ripple reaches the file) while its row lives,
+// then forgotten (L.letGo: main.js lets the key go), so it folds into its group row on its own again; `true` (opened by
+// hand) stayed for good, one key per group ever reopened.)
+export const REOPENED = "reopened";
+// (TEST-ONLY count, kept in the app: the entries the closes were judged against, for truth2c.mjs §12's check that a layout
+// judges only what changed.)
+export const CLOSE_LOOKS = { n: 0 };
 // (A group's key: its folder's key, then U+2063 and the names' pattern: tree.js planOf's gk.)
 const GROUP_MARK = "\u2063";
 export const groupKeyOf = k => typeof k === "string" && k.includes(GROUP_MARK);
-/** Folder (or group) KEY's insides as the picture spells paths: [the folder's spelling, the pattern of a group's names
- * or null]. A path is inside a folder when it starts with the folder's spelling and a slash (the space's own folder, "":
- * every path of the project); inside a group when the name after that is one of its pattern's. */
-function placeOfKey(key) {
+/** Folder (or group) KEY's insides, its row's key in the picture's places PL (placesOf): [the folder's absolute place, the
+ * pattern of a group's names or null]. A place is inside a folder when it's below it (`/`: every place but itself); inside
+ * a group when its name below the group's folder is one of the group's (patternOf). */
+function placeOfKey(key, PL) {
   const i = key.indexOf(GROUP_MARK);
-  if (i < 0) return [key, null];
-  // ((MOD-2C4) A group right under `/` ("/\u2063…"): its folder `/`, not the project's "".)
+  if (i < 0) return [PL.abs(key), null];
+  // ((MOD-2C4) A group right under `/` ("/\u2063…"): its folder `/`, not the project's ""; a deeper one's key ends in "/".)
   const f = key.slice(0, i);
-  return [f === "/" ? "/" : f.replace(/\/$/, ""), key.slice(i + 1)];
+  return [PL.abs(f === "" || f === "/" ? f : f.replace(/\/$/, "")), key.slice(i + 1)];
 }
-const isOut = p => p.startsWith("~/") || p.startsWith("$TMPDIR/") || p.startsWith("/") || p === "~" || p === "$TMPDIR";
-function insideOf(p, F, pat) {
+function insideOf(a, A, pat) {
+  if (typeof a !== "string" || typeof A !== "string" || a === A) return false;
   let rest;
-  if (F === "") { if (isOut(p) || p === "") return false; rest = p; }
-  else if (F === "/") { if (!p.startsWith("/") || p === "/") return false; rest = p.slice(1); }
-  else { if (!p.startsWith(`${F}/`)) return false; rest = p.slice(F.length + 1); }
+  if (A === "/") { if (!a.startsWith("/")) return false; rest = a.slice(1); }
+  else { if (!a.startsWith(A) || a.charCodeAt(A.length) !== 47) return false; rest = a.slice(A.length + 1); }
   if (pat === null) return true;
   const j = rest.indexOf("/");
   return patternOf(j < 0 ? rest : rest.slice(0, j)) === pat;
 }
-/** The close record for folder (or group) KEY (its row's key) in picture PIC at NOW (ms) with Row life LIFE (ms): the
- * runs of every program with a touch inside it within Row life (its rows living now), {runs, at: NOW}. */
-export function closeRecord(pic, key, now, life) {
-  const byId = byIdOf(pic?.procs), [F, pat] = placeOfKey(String(key ?? "")), runs = [], seen = new Set();
+/** The close record for folder (or group) KEY (its row's key) in picture PIC at NOW (ms) with Row life LIFE (ms) and Row
+ * life's FLOOR (epoch ms; none: -Infinity): the runs of every program with a touch inside it whose row lives now (within
+ * Row life, after the floor), {runs, at: NOW}. */
+export function closeRecord(pic, key, now, life, floor = -Infinity) {
+  const byId = byIdOf(pic?.procs), PL = placesOf(pic), [A, pat] = placeOfKey(String(key ?? ""), PL), runs = [], seen = new Set();
+  const since = Math.max(now - life, Number.isFinite(floor) ? floor : -Infinity);
   for (const list of [pic?.files, pic?.outside]) for (const e of Array.isArray(list) ? list : []) {
-    if (!e || typeof e.path !== "string" || !Array.isArray(e.who) || !insideOf(e.path, F, pat)) continue;
+    if (!e || typeof e.path !== "string" || !Array.isArray(e.who) || !insideOf(PL.abs(e.path), A, pat)) continue;
     for (const w of e.who) {
-      if (!Array.isArray(w) || !(Number(w[3]) > now - life)) continue;
+      if (!Array.isArray(w) || !(Number(w[3]) > since)) continue;
       const r = runOf(byId.get(w[0]), byId), k = r ? `${r[0]}\u0000${r[1]}` : null;
       if (r && !seen.has(k)) { seen.add(k); runs.push(r); }
     }
   }
   return { runs, at: now };
 }
-/** Whether close record REC of folder (or group) KEY gives way in picture PIC: a touch inside it after its time by a
- * program whose run isn't one of its runs (a process the picture no longer has can't be judged: skipped). */
-function reopens(pic, byId, key, rec) {
-  const [F, pat] = placeOfKey(key), mine = new Set(rec.runs.map(r => `${r[0]}\u0000${Number(r[1]) || 0}`));
-  for (const list of [pic?.files, pic?.outside]) for (const e of Array.isArray(list) ? list : []) {
-    if (!e || typeof e.path !== "string" || !Array.isArray(e.who) || !insideOf(e.path, F, pat)) continue;
-    for (const w of e.who) {
-      if (!Array.isArray(w) || !(Number(w[3]) > rec.at)) continue;
-      const pr = byId.get(w[0]);
-      if (!pr) continue;
-      const r = runOf(pr, byId);
-      if (r && !mine.has(`${r[0]}\u0000${r[1]}`)) return true;
-    }
+/** Whether entry E at absolute place A gives way to close record REC (MINE: its runs' keys) of the folder or group at
+ * absolute place F (PAT: a group's pattern): a touch inside it of its own time after the close's, after Row life's floor
+ * (X.floor), by a program whose run isn't one of the close's: not an earlier run of a circle (its touch older than its
+ * run's start), not the prompt's own (fromPrompt), not one the picture no longer has (it can't be judged: passed over). X:
+ * the layout's processes (byId, run: a process's run, kept a layout). */
+function gives(e, a, F, pat, rec, mine, X) {
+  CLOSE_LOOKS.n++;
+  if (!Array.isArray(e?.who) || !insideOf(a, F, pat)) return false;
+  // (A late copy's who times are its arrival's, `real` its own: changes.js. Its touches were that much earlier.)
+  const cur = Number.isFinite(e.last) ? e.last : typeof e.gone === "number" ? e.gone : null, d = typeof e.real === "number" && cur !== null ? cur - e.real : 0;
+  for (const w of e.who) {
+    if (!Array.isArray(w)) continue;
+    const at = Number(w[3]);
+    if (!(at - d > rec.at) || !(at > X.floor)) continue;
+    const pr = X.byId.get(w[0]);
+    if (!pr) continue;
+    const r = X.run(pr);
+    if (r.prompt || at - d < r.started) continue;
+    if (!mine.has(r.key)) return true;
   }
   return false;
 }
@@ -288,16 +333,6 @@ export function treeLayout(pic, o = {}) {
   // ((SHOW-M, show-contract.md §4.3) Settings › Show › Busy folders open (shared comet.show.busy): no folder folds busy.)
   const busyOpen = o.busyOpen === true;
   const PL = placesOf(pic), B = o.before?.mode === "tree" ? o.before : null;
-  // ((MOD-2C4, item 7) Each close given way to (another program touched inside it since: reopens): open again in this
-  // layout (a folder as if never closed, a group opened), its key in L.reopened for main.js to forget in the shared state.)
-  const reopened = [];
-  for (const [k, v] of open) {
-    const rec = closeOf(v);
-    if (rec === null) { if (v !== true) open.delete(k); continue; }
-    if (!reopens(pic, byIdOf(pic?.procs), k, rec)) { open.set(k, false); continue; }
-    reopened.push(k);
-    if (groupKeyOf(k)) open.set(k, true); else open.delete(k);
-  }
   const spaceId = pic?.space?.id ?? null, sameSpace = B && B.spaceId === spaceId;
   // (The fold-back memory: every row a tree showed in its first levels (and under a folder opened by hand), key ->
   // {key, parent, name, kind, tree, lvl, a}; kept from layout to layout of one space, cleared by L.clearKept.)
@@ -365,11 +400,15 @@ export function treeLayout(pic, o = {}) {
   const top = known("/");
   // (The index's paths that left the map since the layout before (rowOf lets them go).)
   let ix = null, gone = null, mw = 0;
+  // ((MOD-2C4d, the review's issue 5) CHANGED: the index's records whose entry is new or changed in this layout, the only ones the
+  // closes it judged before are judged against (null: the whole layout, every entry).)
+  let changed = null;
   if (quick) {
     ix = IX ?? { life, nodes, recs: new Map(), w: 0, marks: [], hk: [], hv: [], lid: null, ln: null, now: -Infinity, own: null, alerted: null, kept: new Set() };
     ix.kept ??= new Set();
     const recs = ix.recs, w0 = ++ix.w;
     mw = w0;
+    changed = [];
     let bulk = false;
     gone = [];
     let seen = 0;
@@ -517,7 +556,7 @@ export function treeLayout(pic, o = {}) {
         let a = ABS.get(p);
         if (a === undefined) { a = PL.abs(p); ABS.set(p, a); }
         x = { e, a, t, w, sens, dir, fo, live: true, held: false, unlit: false, n: null, ii: -1, s: w0, on: false };
-        recs.set(p, x); seen++;
+        recs.set(p, x); seen++; changed.push(x);
         tally(x, 1);
         if (show) add(x);
         return;
@@ -525,6 +564,7 @@ export function treeLayout(pic, o = {}) {
       x.s = w0; seen++;
       const was = x.e;
       x.e = e;
+      if (was !== e) changed.push(x);
       if (!show || !x.on) { off(x, p); set(x, t, w, sens, dir, fo); if (show) add(x); return; }
       if (w === x.w && sens === x.sens && dir === x.dir && fo === x.fo && Boolean(was.did || was.gone) === Boolean(e.did || e.gone) && t >= x.t) {
         if (t > x.t || was.did !== e.did || was.gone !== e.gone) touch(x, t);
@@ -687,6 +727,43 @@ export function treeLayout(pic, o = {}) {
     }
     if (SWEEP.on && ABS.size > NODES_SWEEP && ABS.size > NODES_SLACK * ((pic?.files?.length ?? 0) + (pic?.outside?.length ?? 0))) ABS.clear();
   }
+  // ((MOD-2C4, item 7) Each close given way to (another program touched inside it since: gives): open again in this
+  // layout (a folder as if never closed, a group opened), its key in L.reopened for main.js to forget in the shared state.)
+  // ((MOD-2C4d, the review's issue 5) Judged against the entries that changed since the layout before (the index's CHANGED)
+  // when this index judged the same close then (ix.cj, by its stamp), else every entry; a group reopened (REOPENED) open
+  // while its row lives (L.letGo after the rows, issue 14).)
+  const reopened = [], reopenedKeys = [];
+  if (open.size) {
+    const pb = byIdOf(pic?.procs), agents = agentIds(pb).ids, runs = new Map();
+    const X = { byId: pb, floor: Number.isFinite(o.floor) ? o.floor : -Infinity, run: pr => {
+      let r = runs.get(pr.id);
+      if (r === undefined) { const top = runTopOf(pr, pb, agents); r = { key: `${top.id}\u0000${Number(top.pid) || 0}`, started: Number.isFinite(top.started) ? top.started : -Infinity, prompt: fromPrompt(pr, pb) }; runs.set(pr.id, r); }
+      return r;
+    } };
+    const cj = new Map(), was = ix?.cj instanceof Map ? ix.cj : null;
+    const absOf = p => { let a = ABS.get(p); if (a === undefined) { a = PL.abs(p); ABS.set(p, a); } return a; };
+    // (What a close's judgment found, by its stamp, kept on the index: one that gave way stays given way for the same close,
+    // as the whole path finds it again, until main.js forgets it (a cut before its write, a copy that doesn't write).)
+    const judge = (k, rec) => {
+      const [F, pat] = placeOfKey(k, PL), mine = new Set(rec.runs.map(r => `${r[0]}\u0000${Number(r[1]) || 0}`));
+      const stamp = `${rec.at}\u0000${[...mine].join("\u0001")}`, before = was?.get(k);
+      let gave = false;
+      if (ix !== null && changed !== null && before?.stamp === stamp) { gave = before.gave; if (!gave) for (const x of changed) if (gives(x.e, x.a, F, pat, rec, mine, X)) { gave = true; break; } }
+      else if (ix !== null) { for (const x of ix.recs.values()) if (gives(x.e, x.a, F, pat, rec, mine, X)) { gave = true; break; } }
+      else for (const list of [pic?.files, pic?.outside]) { for (const e of Array.isArray(list) ? list : []) if (e && typeof e.path === "string" && Array.isArray(e.who) && gives(e, absOf(e.path), F, pat, rec, mine, X)) { gave = true; break; } if (gave) break; }
+      cj.set(k, { stamp, gave });
+      return gave;
+    };
+    for (const [k, v] of open) {
+      if (v === REOPENED) { open.set(k, true); reopenedKeys.push(k); continue; }
+      const rec = closeOf(v);
+      if (rec === null) { if (v !== true) open.delete(k); continue; }
+      if (!judge(k, rec)) { open.set(k, false); continue; }
+      reopened.push(k);
+      if (groupKeyOf(k)) { open.set(k, true); reopenedKeys.push(k); } else open.delete(k);
+    }
+    if (ix !== null) ix.cj = cj;
+  } else if (ix !== null && ix.cj !== undefined) ix.cj = undefined;
   // (The folders never folded busy: /, each space's folder and its parents.)
   const keepOpen = new Set(["/"]);
   for (const s of spaces) for (let q = s.folder; q !== "/"; q = upA(q)) keepOpen.add(q);
@@ -1227,6 +1304,9 @@ export function treeLayout(pic, o = {}) {
     lens: LENS, bright,
     // ((MOD-2C4, item 7) The closes by hand another program's touch gave way to: main.js forgets them in the shared state.)
     reopened,
+    // ((MOD-2C4d, the review's issue 14) The groups reopened (REOPENED) whose row no longer lives: main.js lets them go, so
+    // each folds into its group row on its own again.)
+    letGo: reopenedKeys.length ? reopenedKeys.filter(k => !row.get(k)?.live) : NO_KEYS,
   };
   // ((SPEED-3) The layout the index made last: the next one patches rowOf only from it. The kept lists no row used this
   // time let go (a folder no longer folded: made afresh if it folds again).)
