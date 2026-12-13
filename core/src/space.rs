@@ -2833,6 +2833,16 @@ impl Watched {
         let had: Vec<Option<Nid>> = carried.iter().map(|c| self.listing.find(&format!("{to}{}", c.0))).collect();
         for ((below, folder, gone, state, old), had) in carried.into_iter().zip(had) {
             let rel = format!("{to}{below}");
+            // One below a file of the moved folder (the old dist's `a/b`,
+            // where dist.new has a file `a`) goes with that kind change, as
+            // `a`'s own history does: one path can't hold both kinds, and a
+            // node made there hung under the file, never sent, never counted
+            // as cut, though it took room in the budget (part ENG-2C6, the
+            // review of ENG-2C5, its issue 3). Its programs' counts still
+            // count it, as they count `a`'s.
+            if self.listing.through_file(&rel) {
+                continue;
+            }
             let n = match had {
                 Some(t) if self.listing.nodes[t].folder == folder => t,
                 Some(_) => continue,

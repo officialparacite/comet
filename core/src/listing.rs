@@ -1324,6 +1324,22 @@ impl Listing {
         n
     }
 
+    /// Whether a node on the way to `rel`, above it, is a file's (live or
+    /// crossed out): a node made at `rel` would hang under that file, where
+    /// no picture's walk goes (part ENG-2C6).
+    pub fn through_file(&self, rel: &str) -> bool {
+        let parts: Vec<&str> = rel.split('/').filter(|p| !p.is_empty()).collect();
+        let mut n = ROOT;
+        for part in &parts[..parts.len().saturating_sub(1)] {
+            match self.child(n, part) {
+                Some(c) if !self.nodes[c].folder => return true,
+                Some(c) => n = c,
+                None => return false,
+            }
+        }
+        false
+    }
+
     /// The node at `rel`, made (with any folders above it) if the listing
     /// didn't have it; a deleted one comes back. `made`: the file is new on
     /// disk (see `add`).

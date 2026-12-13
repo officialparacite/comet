@@ -5390,3 +5390,30 @@ fn eng2c6_a_scripts_own_programs_naming_it_dont_run_it() {
     assert_eq!(s.e.procs.list[d].script, None);
     assert_eq!(child_circle(&p, "bash")["script"].as_str(), Some("/w/p/run.sh"), "the script's own run keeps it");
 }
+
+#[test]
+fn eng2c6_a_carried_delete_never_hangs_under_a_file_of_the_moved_folder() {
+    // (The review of ENG-2C5, its issue 3) `rm -rf dist && mv dist.new
+    // dist`, where the old dist had a folder `a` holding `b` and dist.new
+    // has a file `a`: the carry made the crossed-out `dist/a/b` under the
+    // file `dist/a`, where no picture's walk goes: never sent, never counted
+    // as cut, still taking room in the budget. It goes with the kind change
+    // now, as `a`'s own removal does; rm's counts still count both.
+    let mut s = listed(&["dist/a/b", "dist.new/a", "x"]);
+    let rm = family(&mut s, "rm");
+    s.at(10, rm.clone(), What::Unlink { path: "/w/p/dist/a/b".into(), node: Node::File });
+    s.at(11, rm.clone(), What::Unlink { path: "/w/p/dist/a".into(), node: Node::Folder });
+    s.at(12, rm.clone(), What::Unlink { path: "/w/p/dist".into(), node: Node::Folder });
+    let before = s.pic(13);
+    assert_eq!(file(&before, "dist/a/b")["gone"], 10, "crossed out before the move");
+    let written = circle(&before, "rm")["written"].clone();
+    assert!(written.as_u64() >= Some(1), "{written}");
+    s.at(14, rm.clone(), What::Rename { from: "/w/p/dist.new".into(), to: "/w/p/dist".into(), existed: false, node: Node::Folder });
+    let l = &s.e.watched[0].listing;
+    let a = l.find("dist/a").unwrap();
+    assert!(!l.nodes[a].folder, "dist/a is the moved file");
+    assert_eq!(l.find("dist/a/b"), None, "nothing hangs under the file dist/a");
+    let p = s.pic(15);
+    assert!(file_opt(&p, "dist/a/b").is_none(), "{}", p["files"]);
+    assert_eq!((file(&p, "dist/a").get("folder"), &circle(&p, "rm")["written"], p["files_left"].as_u64()), (None, &written, Some(0)), "rm's counts still count them");
+}
