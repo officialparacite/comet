@@ -92,8 +92,8 @@
  [
   "SM2-15 a files row kept when its entry's library flag dropped",
   "files.js",
-  " || (a.library === true) !== (b.library === true)) return false;",
-  ") return false;"
+  " || (a.library === true) !== (b.library === true) || dirOf(a) !== dirOf(b)) return false;",
+  " || dirOf(a) !== dirOf(b)) return false;"
  ],
  [
   "SM2-16 the visible set's log misses a library flag dropped",
@@ -104,8 +104,8 @@
  [
   "SM2-19 deltaRows' rows without the flag",
   "files.js",
-  "kinds: kindsOf(e), kc, color, lib };\n    rows.set(p, { row, e });",
-  "kinds: kindsOf(e), kc, color };\n    rows.set(p, { row, e });"
+  "kinds: kindsOf(e), kc, color, lib, dir };\n    rows.set(p, { row, e });",
+  "kinds: kindsOf(e), kc, color, dir };\n    rows.set(p, { row, e });"
  ],
  [
   "SM2-21 the moment column's library rows at full",

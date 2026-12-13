@@ -152,7 +152,7 @@
  [
   "SH-25 a folder on a library path drawn as a library row",
   "tree.js",
-  "const lib = r.kind === \"file\" && !sens && be?.library === true;",
+  "const lib = (r.kind === \"file\" || Boolean(best?.fo)) && !sens && be?.library === true;",
   "const lib = !sens && be?.library === true;"
  ],
  [

@@ -116,8 +116,8 @@
  [
   "F2-19 a picture's touches all at once (no rhythm)",
   "flow.js",
-  "this.ripple(t.row, t.pr, t.did, now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), fresh,",
-  "this.ripple(t.row, t.pr, t.did, now, fresh,"
+  "const start = now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), sensT",
+  "const start = now, sensT"
  ],
  [
   "F2-20 a sensitive file's ripple in its process's colour",

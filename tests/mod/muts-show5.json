@@ -56,7 +56,7 @@
  [
   "SM5-9 the tree takes the whole entry",
   "tree.js",
-  "      const le = LENS && !folder ? lensEntry(e0, LENS) : e0, e = le ?? e0;",
+  "      const le = LENS && (!folder || fo) ? lensEntry(e0, LENS) : e0, e = le ?? e0;",
   "      const le = e0, e = e0;"
  ],
  [

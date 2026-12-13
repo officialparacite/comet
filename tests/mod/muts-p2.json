@@ -62,14 +62,14 @@
  [
   "P2-10 `/` takes its toucher's hue (and red) again",
   "treedraw.js",
-  "export const plainRow = r => Boolean(r?.pinned) || (r?.space",
-  "export const plainRow = r => (r?.space"
+  "export const plainRow = r => !r?.self && (Boolean(r?.pinned) || (r?.space",
+  "export const plainRow = r => !r?.self && ((r?.space"
  ],
  [
   "P2-11 plain rows dimmed by their life",
   "treedraw.js",
-  "export const listLife = (r, u) => plainRow(r) ? FULL_LIFE : lifeOf(r, u);",
-  "export const listLife = (r, u) => lifeOf(r, u);"
+  "export const listLife = (r, u) => plainRow(r) || r?.self ? FULL_LIFE : lifeOf(r, u);",
+  "export const listLife = (r, u) => r?.self ? FULL_LIFE : lifeOf(r, u);"
  ],
  [
   "P2-12 `/`'s kind icon drawn",
@@ -92,8 +92,8 @@
  [
   "P2-15 a resting space row not plain",
   "treedraw.js",
-  "|| (r?.space != null && !r.gray && !r.sens && !r.sensIn);",
-  "|| (r?.space === \"-\" && !r.gray && !r.sens && !r.sensIn);"
+  "|| (r?.space != null && !r.gray && !r.sens && !r.sensIn));",
+  "|| (r?.space === \"-\" && !r.gray && !r.sens && !r.sensIn));"
  ],
  [
   "P2-16 a fold drawn with the plain folder icon",

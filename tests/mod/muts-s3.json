@@ -62,8 +62,8 @@
  [
   "S3-10 a new path's name not grouped",
   "files.js",
-  "name = WORDS_ODD.test(view) ? (group ? shortDigits(shown(view)) : shown(view)) : view;",
-  "name = WORDS_ODD.test(view) ? shown(view) : view;"
+  "name = slashOf(WORDS_ODD.test(view) ? (group ? shortDigits(shown(view)) : shown(view)) : view, dir);",
+  "name = slashOf(WORDS_ODD.test(view) ? shown(view) : view, dir);"
  ],
  [
   "S3-11 the words test missing the ellipsis",

@@ -2,7 +2,7 @@
  ["comment only (must survive)", "trace.js", "// ((M6) Where a folder's guide line runs: R2F-b's guideIn, as treedraw.js listGeo draws the guides.)", "// ((M6) Where a folder's guide line runs, R2F-b's guideIn, as treedraw.js listGeo draws the guides.)"],
  ["MRB1 a tab's + in a copy with no space reads this.space.id", "main.js", "    if (!this.space) return;\n    const t = this.tabsNow().find(x => x.id === id);", "    const t = this.tabsNow().find(x => x.id === id);"],
  ["MRB2 history's 'N more' by toLocaleString (1234 in Herdr)", "history.js", "${num(n - 2)} more`", "${(n - 2).toLocaleString(\"en-US\")} more`"],
- ["MRB3 history's 'N files' by toLocaleString (1236 in Herdr)", "history.js", "`${num(n)} files`", "`${n.toLocaleString(\"en-US\")} files`"],
+ ["MRB3 history's 'N files' by toLocaleString (1236 in Herdr)", "history.js", "`${num(n)} ${h.files.some(f => f.dir) ? \"files and folders\" : \"files\"}`", "`${n.toLocaleString(\"en-US\")} ${h.files.some(f => f.dir) ? \"files and folders\" : \"files\"}`"],
  ["MRB4 a busy row's chevron never down while its list is open", "treedraw.js", "const busy = r.busy ? { canOpen: true, open: P.pocket?.key === r.key } : null, kinds", "const busy = r.busy ? { canOpen: true, open: false } : null, kinds"],
  ["MRB5 a busy row draws no chevron", "treedraw.js", "const busy = r.busy ? { canOpen: true, open: P.pocket?.key === r.key } : null, kinds", "const busy = r.busy ? { open: P.pocket?.key === r.key } : null, kinds"],
  ["MRB6 a busy row's chevron down whatever its list", "treedraw.js", "const busy = r.busy ? { canOpen: true, open: P.pocket?.key === r.key } : null, kinds", "const busy = r.busy ? { canOpen: true, open: true } : null, kinds"],
@@ -12,7 +12,7 @@
  ["MRB10 sameKc blind to the new colour", "files.js", "a.read === b.read && a.write === b.write && a.new === b.new", "a.read === b.read && a.write === b.write"],
  ["MRB11 the trace at the old 15 design px", "trace.js", "    const gx = pp.x + guideIn(G), mid = p.y + p.h / 2, kids = [];", "    const gx = pp.x + 12 * G.text, mid = p.y + p.h / 2, kids = [];"],
  ["MRB12 the trace 8 px in at every width", "trace.js", "    const gx = pp.x + guideIn(G), mid = p.y + p.h / 2, kids = [];", "    const gx = pp.x + 8 * G.text, mid = p.y + p.h / 2, kids = [];"],
- ["MRB13 FilesCache's kept rows keep a stale kind colour object", "files.js", "      row = { path: p, view, key, name: group ? shortDigits(name) : name, sens, alert, last: lastOf(e), kinds: kindsOf(e), kc, color, lib };", "      row = { path: p, view, key, name: group ? shortDigits(name) : name, sens, alert, last: lastOf(e), kinds: kindsOf(e), kc: w?.row.kc ?? kc, color, lib };"],
+ ["MRB13 FilesCache's kept rows keep a stale kind colour object", "files.js", "      row = { path: p, view, key, name: slashOf(group ? shortDigits(name) : name, dir), sens, alert, last: lastOf(e), kinds: kindsOf(e), kc, color, lib, dir };", "      row = { path: p, view, key, name: slashOf(group ? shortDigits(name) : name, dir), sens, alert, last: lastOf(e), kinds: kindsOf(e), kc: w?.row.kc ?? kc, color, lib, dir };"],
  ["MRB14 rowLetGo by a busy list entry's own path (no tree row): the entry let go at every picture", "main.js", "const hot = this.list?.hot, key = hot ? (hot.slot != null ? hot.parent : hot.key) : null;", "const hot = this.list?.hot, key = hot ? hot.key : null;"],
  ["MRB15 rowLetGo never lets go", "main.js", "    if (hot && !(this.L?.row instanceof Map && this.L.row.has(key))) this.list.hot = null;", "    if (hot && !(this.L?.row instanceof Map)) this.list.hot = null;"]
 ]
