@@ -119,7 +119,8 @@ fn open_regular(path: &Path) -> Option<std::fs::File> {
 /// whenever it reads Herdr's spaces, and read HEAD and the branch every
 /// time, about 26 times a picture, so the owner's view drew comet-core
 /// reading `.git`). The lookups' threads share it.
-static KEPT: std::sync::Mutex<Option<HashMap<PathBuf, (Stamp, Vec<u8>)>>> = std::sync::Mutex::new(None);
+static KEPT: std::sync::Mutex<Option<Kept>> = std::sync::Mutex::new(None);
+type Kept = HashMap<PathBuf, (Stamp, Vec<u8>)>;
 /// At most this many files kept (a long-running serve meets new repos).
 const KEPT_FILES: usize = 256;
 
