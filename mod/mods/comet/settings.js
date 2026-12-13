@@ -240,7 +240,7 @@ const partWords = (p, failed, set, refused, left, tries, platform) => {
   return { line: set.length ? `${name} was applied only in part` : `${name} wasn't applied`, hint: `${why}${set.length ? ` \u00b7 set: ${all(set)}` : ""} \u00b7 not set: ${all(not)}` };
 };
 
-// ((SHOW-M5, the keyboard's gaps: memory "ram-dialog-keyboard-after-key-bar") The settings windows open now, each with
+// ((SHOW-M5, the keyboard's gaps: the memory ram-dialog-keyboard-after-key-bar) The settings windows open now, each with
 // when it opened, shared by every copy of the mod (on globalThis: a build reloaded into a running Herdr gets a module
 // scope of its own while the VM stays, and Herdr swaps a reloaded view without calling the old one's close(), so an
 // older build's windows could stay counted for good). The new build's first use (Comet's first constructor) drops the

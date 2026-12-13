@@ -101,22 +101,37 @@ if (on(1)) {
   }
   pass("1b: a Row life click (10 s, 9.5 s, 10 s) counts none of the 100 let-go files again: a file is keyed by its touch time, which Row life doesn't move");
   {
-    // (1c, the review's 2) History 15 min (100 let go), 15 min on (their keys forgotten), then History 30 min.
+    // (1c, the review's 2; re-aimed by SHOW-M5 to the review of SHOW-M3/M4's finding 2 and the lead's call: a longer History
+    // setting keeps the count, show-contract §5) History 15 min (100 let go), 15 min on: their keys held while the picture
+    // still has their entries; then History 30 min: nothing taken back, the count the same.
     const H = new HM.History(), files = [], O = { life: 10, alive: () => false };
     for (let i = 0; i < 2100; i++) files.push(entry(`src/g${i}.rs`, "k@1", "read", T0 + i));
     const t1 = T0 + 600_000, t2 = T0 + 915_000, t3 = t2 + 100;
     H.take(RIFT, picture(1, t1, [k], files), t1, { ...O, keep: 900 });
     assert.equal(H.droppedOf(RIFT, "files"), 100);
     H.take(RIFT, picture(2, t2, [k], files), t2, { ...O, keep: 900 });
-    assert.equal(H.by.get(RIFT).gone.files.size, 0, "the keys forgotten 15 min and 10 s after their touch");
+    const keys = () => { const S = H.by.get(RIFT); return S.gone.files.size + (S.held?.files?.size ?? 0); };
+    assert.equal(keys(), 100, "past 15 min and 10 s: the keys held while the picture still has their entries (9944572: forgotten)");
     H.take(RIFT, picture(3, t3, [k], files), t3, { ...O, keep: 1800 });
-    assert.equal(H.droppedOf(RIFT, "files"), 100, `History 30 min: the same 100 let go again count 100, not 200 (89707a0: ${200})`);
-    assert.equal(H.files([RIFT]).length, HM.HIST_FILES, "the rest taken back under the longer setting");
-    // (Shorter again: it takes nothing back, so the count stays.)
-    H.take(RIFT, picture(4, t3 + 100, [k], files), t3 + 100, { ...O, keep: 60 });
-    assert.equal(H.droppedOf(RIFT, "files"), 100, "History 1 min: the count kept (a shorter setting takes nothing back)");
+    assert.equal(H.droppedOf(RIFT, "files"), 100, "History 30 min: the same 100 neither taken back nor counted again (9944572: counted afresh)");
+    assert(!H.file("src/g0.rs", [RIFT]), "a let-go file not taken back");
+    // (Shorter again, then the entries leave the picture: their keys go (the held ones looked at every 2 s), the count stays.)
+    for (const dt of [100, 2200]) H.take(RIFT, picture(4, t3 + dt, [k], files.slice(100)), t3 + dt, { ...O, keep: 60 });
+    assert.deepEqual([H.droppedOf(RIFT, "files"), keys()], [100, 0], "History 1 min with the entries gone: the keys forgotten, the count kept");
   }
-  pass("1c: a longer History setting counts afresh (as History off does): lengthened after the keys went, the same 100 count 100, not 200; a shorter one keeps the count");
+  {
+    // (1c', the review's probe in small) A busy space: 100 let go, the picture moves on without them, History lengthened.
+    const H = new HM.History(), O = { life: 10, alive: () => false }, a = [], b = [];
+    for (let i = 0; i < 2100; i++) a.push(entry(`src/a${i}.rs`, "k@1", "read", T0 + i));
+    for (let i = 0; i < 2000; i++) b.push(entry(`src/b${i}.rs`, "k@1", "read", T0 + 400_000 + i));
+    H.take(RIFT, picture(1, T0 + 20_000, [k], a), T0 + 20_000, { ...O, keep: 300 });
+    assert.equal(H.droppedOf(RIFT, "files"), 100, "(100 let go)");
+    H.take(RIFT, picture(2, T0 + 420_000, [k], b), T0 + 420_000, { ...O, keep: 300 });
+    const n = H.droppedOf(RIFT, "files");
+    H.take(RIFT, picture(3, T0 + 420_100, [k], b), T0 + 420_100, { ...O, keep: 600 });
+    assert.equal(H.droppedOf(RIFT, "files"), n, `History 10 min: the count kept, ${n} (9944572: ${0}, counted afresh)`);
+  }
+  pass("1c: a longer History setting keeps \"+N older let go\" (show-contract §5): a let-go key past its time is held while the picture still has its entry at that time, so nothing is taken back or counted again, and goes once the entry has left; in a busy space whose let-go files have left, the count stays whole");
   {
     // (1d, the review's 2) The keys stay History plus Row life's longest (10 s) after their touch: a let-go file whose
     // move is still within History (its touch up to 10 s older) is never taken back by a full look meanwhile.
@@ -130,32 +145,34 @@ if (on(1)) {
   }
   pass("1d: the let-go keys are held History plus Row life's longest after their touch (a file moves at most 10 s after it), so no full look meanwhile takes one back");
   {
-    // (1e, the review's 5) The keys go in let-go order, from a queue: a take never walks every key. 15,000 keys held
-    // (a long build's at 50 a second over 5 min), a few due at each take.
-    class Counted extends Map { constructor(...a) { super(...a); this.walks = 0; } *[Symbol.iterator]() { this.walks++; yield* super[Symbol.iterator](); } entries() { this.walks++; return super.entries(); } }
+    // (1e, the review's 5; re-aimed by SHOW-M5 to crash-fix3's structure, the review of SHOW-M3/M4's findings 3 and 5) The
+    // keys are kept in let-go order in their maps (no queue beside them: it had doubled their memory), and a take walks a
+    // map only up to its first young key; a due key whose entry the picture still has moves to the held keys, looked at
+    // again every 2 s. 15,000 keys (a long build's at 50 a second over 5 min), a few due at each take.
+    class Counted extends Map { constructor(...a) { super(...a); this.seen = 0; } *[Symbol.iterator]() { for (const x of super[Symbol.iterator]()) { this.seen++; yield x; } } entries() { return this[Symbol.iterator](); } }
     const H = new HM.History(), keep = 300, now0 = T0 + 2_000_000, base = [];
     for (let i = 0; i < 2000; i++) base.push(entry(`src/b${i}.rs`, "k@1", "read", now0 - 20_000 + i));
     H.take(RIFT, picture(1, now0, [k], base), now0, { keep, life: 10, alive: () => false });
-    // (15,000 files let go by the cap over the last 300 s: each take a few come due.)
     const S0 = H.by.get(RIFT), old = [];
     for (let i = 0; i < 15_000; i++) old.push(entry(`target/debug/deps/lib_${i}.rmeta`, "k@1", "read", now0 - (keep + 10) * 1000 + i * 20));
     H.take(RIFT, picture(2, now0 + 50, [k], [...old, ...base]), now0 + 50, { keep, life: 10, alive: () => false });
-    const held = S0.gone.files.size;
+    const held = S0.gone.files.size + S0.held.files.size;
     assert(held >= 14_000, `the cap let the old ones go, each keyed (${held})`);
-    const F = S0.gone.files, P = S0.gone.procs, before = new Map(F), cf = new Counted(F), cp = new Counted(P);
+    assert.equal(Object.keys(S0).filter(x => /^gone[QH]$/.test(x)).length, 0, "no queue beside the keys (9944572: goneQ, one array a key)");
+    const cf = new Counted(S0.gone.files), cp = new Counted(S0.gone.procs);
     S0.gone.files = cf; S0.gone.procs = cp;
-    const all = [...old, ...base];
+    const all = [...old, ...base], due0 = cf.size;
     for (let n = 1; n <= 40; n++) { const now = now0 + 50 + n * 100; H.take(RIFT, picture(2 + n, now, [k], all), now, { keep, life: 10, alive: () => false }); }
-    assert.equal(cf.walks + cp.walks, 0, `no take walked the keys (89707a0: ${cf.walks + cp.walks} walks over ${held} keys in 40 takes)`);
-    assert(cf.size < held && cf.size > held - 1000, `the due ones forgotten meanwhile (${held} -> ${cf.size})`);
-    // (Each one forgotten when it's due: none held History and 10 s past its touch, none forgotten before its time.)
-    const now = now0 + 50 + 40 * 100, life = (keep + 10) * 1000;
-    for (const [p, t] of before) {
-      if (now - t >= life) assert(!cf.has(p), `${p} held past its time (${now - t} ms after its touch)`);
-      else assert(cf.has(p), `${p} forgotten ${life - (now - t)} ms early`);
-    }
+    const moved = due0 - cf.size;
+    assert(moved > 0 && cf.seen + cp.seen <= moved + 80, `40 takes saw only the due keys and a young one each (${cf.seen + cp.seen} seen, ${moved} due, ${held} held in all)`);
+    assert.equal(S0.held.files.size, moved + (held - due0), "the due ones held: the picture still has their entries");
+    assert(!H.file(old[0].path, [RIFT]), "none taken back");
+    // (The old entries leave the picture: 2 s later the held keys go; the count stays.)
+    const n0 = H.droppedOf(RIFT, "files");
+    for (let n = 1; n <= 3; n++) { const now = now0 + 4100 + n * 1000; H.take(RIFT, picture(50 + n, now, [k], base), now, { keep, life: 10, alive: () => false }); }
+    assert.deepEqual([S0.held.files.size, H.droppedOf(RIFT, "files")], [0, n0], "their entries gone: the held keys forgotten, the count kept");
   }
-  pass("1e: the let-go keys are forgotten from a queue in let-go order: 40 takes with 15,000 keys held walk none of them");
+  pass("1e: the let-go keys in let-go order (crash-fix3's structure, no queue): 40 takes with 15,000 keys see only the due ones and one young key each; the due ones the picture still has are held, then forgotten once their entries leave");
   {
     // (1f) One let go, touched again and let go again: when its first time comes due, the key of its second stays.
     const H = new HM.History(), O = { keep: 60, life: 10, alive: () => false }, A = T0 + 600_000, files = [];
@@ -409,6 +426,46 @@ if (on(3)) {
     noErrors(w);
   }
   pass("3g: a touch arriving 25 s late lights its process's cable and runs its ripple with its row (late activity shows when it arrives)");
+  {
+    // (3h, SHOW-M5: the review of SHOW-M3/M4's finding 4, the lead's call) A process that started and ended inside the lag
+    // (cat a.txt, 0.1 s, 25 s ago) arrives already ended: its row, hue, cable and Inspector row come at its arrival, for
+    // KEEP_MS, as an on-time process's; History keeps its real end.
+    const w = await world({ pics: [], history: 0 }), m = w.monitor();
+    await w.frame(100); await first(w);
+    w.core.behind = 30_000;
+    const at = H().clock + 50, t = at - 25_000, CAT = "9@1/cat";
+    const cat = proc(CAT, "cat", { started: t - 100, running: false, ended: t, at: "src/a.txt", trail: [["src/a.txt", t - 50]], files: [["src/a.txt", 1, t - 50]], places: [["src/a.txt", "read", t - 50]] });
+    w.core.push(picture(2, at, [kiro(H().clock - 1000, [["src/zz.rs", 1, H().clock - 1000]]), cat], [entry("src/zz.rs", "1@1/kiro", "read", H().clock - 1000), entry("src/a.txt", CAT, "read", t - 50)]));
+    let cable = false, row = false;
+    for (let i = 0; i < 12; i++) { await w.frame(50); if (m.flow?.byId?.get(CAT)) cable = true; if (w.byId(`insp-proc:${CAT}`)) row = true; }
+    const pr = m.pic.procs.find(x => x.id === CAT), HU = await import(modFile("hues"));
+    assert(pr && pr.real_ended === t && pr.ended > t, `its end moved to its arrival, its real end kept (${pr?.ended - t}, ${pr?.real_ended === t})`);
+    assert(cable, "its cable drawn (9944572: none, its end 25 s old)");
+    assert(HU.procColor(pr) !== mod.look.DIM, "its hue (9944572: DIM)");
+    assert(row, "with History off, its Inspector row (9944572: none)");
+    noErrors(w);
+    // (History keeps the real end.)
+    const Hh = new HM.History(), O = { life: 10, alive: () => false, keep: 300 };
+    Hh.take(RIFT, { ...m.pic, procs: [pr] }, at + 20_000, O);
+    assert.equal(Hh.proc(CAT, [RIFT])?.ended, t, "History's row: its real end");
+  }
+  pass("3h: a process that ended inside the lag gets its cable, hue and (History off) Inspector row at its arrival for KEEP_MS; History keeps its real end (real_ended)");
+  {
+    // (3i, SHOW-M5: the review's finding 7) A delete known only by its delete (no `last`) arriving 25 s late: a late copy,
+    // so the deletes chip counts it while its row lives.
+    const w = await world({ pics: [], history: 300 }), m = w.monitor();
+    await w.frame(100); await first(w);
+    w.core.behind = 30_000;
+    const at = H().clock + 50, t = at - 25_000, e = { path: "src/a.rs~", gone: t, score: 1, who: [["1@1/kiro", "write", 1, t]] };
+    w.core.push(picture(2, at, [kiro(t, [["src/a.rs~", 1, t]])], [e]));
+    await w.frame(250); await w.frame(); await w.frame();
+    assert.equal(m.counts().gone, 1, `the deletes chip counts it (9944572: 0; ${JSON.stringify(m.counts())})`);
+    const c = m.pic.files.find(x => x.path === "src/a.rs~");
+    assert(c && c.real === t && c.gone > t && c.last === undefined, "its late copy: the delete moved, no `last` made");
+    assert.equal(HM.realOf(c).gone, t, "realOf gives its real delete back");
+    noErrors(w);
+  }
+  pass("3i: a late delete with no `last` gets its late copy (its delete moved to its arrival), so the deletes chip counts it while its row lives; realOf takes the delay off its delete");
 }
 
 // ---- 4. A late touch's real time in the moment column and History's "more" ------------------------------------------

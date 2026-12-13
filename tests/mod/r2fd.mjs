@@ -142,8 +142,8 @@ const VARIANTS = {
   plain: () => ({}),
   search: () => ({ find: "cargo|rustc" }),
   ids: pic => ({ ids: new Set(pic.procs.filter((_, j) => j % 2 === 0).map(p => p.id)) }),
-  kinds: () => ({ kinds: ["write"] }),
-  kinds2: () => ({ kinds: ["read", "new", "gone"] }),
+  // ((SHOW-M5, round 3's V4) The kind chips are toggles seen through a lens (lens.js): their processes stay and a row's touches
+  // are the kinds on, which view.js's boxes-mode set never did; show5.mjs checks them. No kinds variant compared here.)
   track: () => ({ track: "t2" }),
   pick: pic => ({ pick: pic.procs[pic.procs.length - 1]?.id }),
   count: () => ({ count: 2, rank: "recent" }),

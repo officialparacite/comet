@@ -148,11 +148,15 @@ export function fileEntry(e, last, moved, color, names) {
 // ((SHOW-M2, part ENG-LAG) A late touch's entry (changes.js: `last` its arrival, `real` its own time, its `who` times moved
 // by the same delay) as it really happened: History and the moment column keep real times.)
 export const realOf = e => {
-  if (typeof e?.real !== "number" || typeof e.last !== "number") return e;
-  const d = e.last - e.real;
+  // ((SHOW-M5, the review's finding 7) One known only by its delete (no `last`): its delete's time.)
+  const cur = typeof e?.last === "number" ? e.last : typeof e?.gone === "number" ? e.gone : null;
+  if (typeof e?.real !== "number" || cur === null) return e;
+  const d = cur - e.real;
   // ((SHOW-M4) A late delete's time back too.)
-  return { ...e, last: e.real, ...(typeof e.gone === "number" ? { gone: e.gone - d } : {}), who: Array.isArray(e.who) ? e.who.map(w => Array.isArray(w) && typeof w[3] === "number" ? [w[0], w[1], w[2], w[3] - d, ...w.slice(4)] : w) : e.who };
+  return { ...e, ...(typeof e.last === "number" ? { last: e.real } : {}), ...(typeof e.gone === "number" ? { gone: e.gone - d } : {}), who: Array.isArray(e.who) ? e.who.map(w => Array.isArray(w) && typeof w[3] === "number" ? [w[0], w[1], w[2], w[3] - d, ...w.slice(4)] : w) : e.who };
 };
+// ((SHOW-M5, finding 4) A process's real end: a late one's moved `ended` is its arrival (changes.js lateProc).)
+export const realEnd = pr => Number.isFinite(pr?.real_ended) ? pr.real_ended : pr?.ended;
 // ((SHOW-M, show-contract.md §5) LOST: how many processes and files History's caps let go (HIST_PROCS, HIST_FILES,
 // HIST_TOTAL; not those that aged out), since the space's history was last cleared: each Inspector's "+N older let go".)
 // ((SHOW-M2, the review's finding 1) GONE: what the caps let go, by key (a process's id, a file's path), each with the time
@@ -162,36 +166,55 @@ export const realOf = e => {
 // (no take would take its entry: lostAge); GONE_LO: the oldest time held, so the age-out looks only when one is due.)
 // ((SHOW-M4, the review of SHOW-M2's finding 2) A file's key time is its touch (its entry's `last`: a late touch's arrival),
 // not its move, which moved with Row life (each ‹ or › counted every let-go file still in the picture again); it moves at
-// most Row life's longest after its touch, so a key is kept History plus ROWLIFE_MOST. (Finding 5) The keys in let-go
-// order (goneQ from goneH on: [which, key, time]), so the age-out takes the due ones off its front instead of walking
-// every key at nearly every take of a long build; one let go out of order is forgotten a little late, which takes
-// nothing back. A longer History setting starts the count afresh, as History off does (take): it takes back files whose
-// keys had gone (older than the setting before), and they'd be counted again; a shorter one takes nothing back.)
-const newSpace = () => ({ procs: new Map(), files: new Map(), live: new Map(), names: new Map(), cleared: -Infinity, by: null, ix: null, loF: Infinity, loP: Infinity, lost: { procs: 0, files: 0 }, gone: { procs: new Map(), files: new Map() }, goneQ: [], goneH: 0, keepWas: null });
-// (Space S's let-go count and keys forgotten: the 🧹, History off, a longer History setting.)
-const lostReset = S => { S.lost = { procs: 0, files: 0 }; S.gone = { procs: new Map(), files: new Map() }; S.goneQ = []; S.goneH = 0; };
-// (How long a let-go key is kept past the History setting: a file's move comes at most Row life's longest after its touch.)
-const GONE_PAST = ROWLIFE_MOST * 1000;
+// most Row life's longest after its touch, so a key is kept History plus ROWLIFE_MOST.)
+// ((SHOW-M5, the review of SHOW-M3/M4's findings 2, 3 and 5; the lead's calls) crash-fix3's structure (c385477, CRASH2 and
+// CRASH3), so the merge takes one: each key map kept in let-go order (a key let go again moves to its end) with GONE_LO
+// the oldest time held, the age-out walking each from its start (no queue beside the keys: it had doubled their memory).
+// SHOW-M4's rules on it: a file keyed by its touch, kept History plus GONE_PAST; the unseen alerts let go last (prune).
+// A longer History setting no longer starts the count afresh (show-contract §5: a cut keeps its count): a key past its
+// time stays while the picture still has its entry at that time (stillIn: a take would take it back and the cap count it
+// again), and goes once the entry has left.)
+const newSpace = () => ({ procs: new Map(), files: new Map(), live: new Map(), names: new Map(), cleared: -Infinity, by: null, ix: null, loF: Infinity, loP: Infinity, lost: { procs: 0, files: 0 }, gone: { procs: new Map(), files: new Map() }, goneLo: Infinity, held: { procs: new Map(), files: new Map() }, heldAt: -Infinity, ends: null });
+// (Space S's let-go count and keys forgotten: the 🧹, History off.)
+const lostReset = S => { S.lost = { procs: 0, files: 0 }; S.gone = { procs: new Map(), files: new Map() }; S.goneLo = Infinity; S.held = { procs: new Map(), files: new Map() }; };
+// (How long a let-go key is kept past the History setting: a file's move comes at most Row life's longest after its touch;
+// how often the keys held past it are looked at again.)
+const GONE_PAST = ROWLIFE_MOST * 1000, HELD_EVERY = 2000;
 // (Entry K of WHICH let go at T by a cap: counted unless it was let go at that time already.)
 function letGo(S, which, k, t) {
   const m = S.gone[which];
-  if (m.get(k) === t) return;
+  if (m.get(k) === t || S.held[which].get(k) === t) return;
   S.lost[which]++;
+  m.delete(k);
   m.set(k, t);
-  S.goneQ.push([which, k, t]);
+  S.held[which].delete(k);
+  if (t < S.goneLo) S.goneLo = t;
 }
-// (The keys whose time is KEEP ms (and GONE_PAST) or more before NOW let go: their entries can't be taken again. From the
-// queue's front while it's due; a key let go again since (another time) stays.)
+// (Whether K of WHICH was let go at T: its key, in time or held.)
+const wentAt = (S, which, k, t) => S.gone[which].get(k) === t || S.held[which].get(k) === t;
+// (Whether the picture taken last still has key K of WHICH at time T: a file's entry touched then (its records, S.ix), a
+// process ended then (S.ends, from take's look at the processes).)
+const stillIn = (S, which, k, t) => which === "files" ? (r => r !== undefined && lastIn(r.e) === t)(S.ix?.recs?.get(k)) : S.ends?.get(k) === t;
+// (The keys whose time is KEEP and GONE_PAST ms or more before NOW let go: their entries can't be taken again, unless the
+// picture still has them at that time: those are held (S.held) while it does, looked at again every HELD_EVERY ms, so the
+// let-go maps are walked from their start only up to their first young key.)
 function lostAge(S, now, keep) {
-  const Q = S.goneQ, end = keep + GONE_PAST;
-  let h = S.goneH;
-  while (h < Q.length && now - Q[h][2] >= end) {
-    const [w, k, t] = Q[h++], m = S.gone[w];
-    if (m.get(k) === t) m.delete(k);
+  const end = keep + GONE_PAST;
+  if (now - S.heldAt >= HELD_EVERY) {
+    S.heldAt = now;
+    for (const w of ["procs", "files"]) for (const [k, t] of S.held[w]) if (!stillIn(S, w, k, t)) S.held[w].delete(k);
   }
-  if (h === Q.length) { S.goneQ = []; S.goneH = 0; }
-  else if (h > 1024 && h > Q.length >> 1) { S.goneQ = Q.slice(h); S.goneH = 0; }
-  else S.goneH = h;
+  if (!(now - S.goneLo >= end)) return;
+  let lo = Infinity;
+  for (const w of ["procs", "files"]) {
+    const m = S.gone[w];
+    for (const [k, t] of m) {
+      if (now - t < end) { if (t < lo) lo = t; break; }
+      m.delete(k);
+      if (stillIn(S, w, k, t)) S.held[w].set(k, t);
+    }
+  }
+  S.goneLo = lo;
 }
 
 // ((SPEED-2b) The entries index of a space's history, kept from take to take (S.ix): a record per path of the picture
@@ -491,6 +514,8 @@ function sortRows(out, t) {
 
 // ((SHOW-M4) A let-go entry's key time: a process's end; a file's touch (a late touch's arrival: its entry's `t`).)
 const keyTime = (w, h) => w === "procs" ? h.ended : h.t ?? h.last;
+// ((SHOW-M5, crash-fix3's) A history process's paths, as the total cut counts them.)
+const pathsOf = h => h.files.length;
 
 /** A comet view's history: by space id, its processes and files below the line. */
 export class History {
@@ -529,10 +554,7 @@ export class History {
   take(space, pic, now, o = {}) {
     if (space == null || !pic) return false;
     const keep = Math.max(0, Number(o.keep ?? HISTORY_DEFAULT)) * 1000, life = rowLifeOf(o.life) * 1000, S = this.space(space);
-    if (!keep) { const had = S.procs.size + S.files.size; if (had) this.jotAll(); S.procs.clear(); S.files.clear(); S.live.clear(); S.by = null; S.ix = null; S.who = null; S.loF = S.loP = Infinity; lostReset(S); S.keepWas = 0; if (had) this.rev++; return had > 0; }
-    // ((SHOW-M4) A longer History setting: its let-go count afresh (the look at every entry it makes takes back what the keys
-    // no longer hold, and the caps let it go again).)
-    if (S.keepWas !== keep) { if (S.keepWas !== null && keep > S.keepWas) lostReset(S); S.keepWas = keep; }
+    if (!keep) { const had = S.procs.size + S.files.size; if (had) this.jotAll(); S.procs.clear(); S.files.clear(); S.live.clear(); S.by = null; S.ix = null; S.who = null; S.loF = S.loP = Infinity; lostReset(S); S.ends = null; if (had) this.rev++; return had > 0; }
     let changed = false;
     // ((SPEED-2b) The picture's entries first, against their records (ixPass): which to look at again; the records are
     // the paths index the processes' files read (the newest entry of a path, as indexOf's).)
@@ -543,17 +565,19 @@ export class History {
     // ((MD) Each process's files from every entry's `who`, kept along the log (whoIndex): an ended process counts every
     // file it touched, not the engine's newest 50 (its own `files`).)
     const W = whoIndex(S, pic, o.log ?? null);
-    const ix = S.ix, seen = new Set();
+    const ix = S.ix, seen = new Set(), ends = S.ends = new Map();
     for (const pr of Array.isArray(pic.procs) ? pic.procs : []) {
       if (!pr || typeof pr.id !== "string") continue;
+      // ((SHOW-M5) Each ended process's end in this picture: a let-go key is kept while its process is still here (stillIn).)
+      if (!pr.running && Number.isFinite(realEnd(pr))) ends.set(pr.id, realEnd(pr));
       if (pr.name != null && (S.names.has(pr.id) || touchedProc(pr))) S.names.set(pr.id, String(pr.name));
       if (!touchedProc(pr) || o.skip?.(pr)) continue;
       seen.add(pr.id);
       if (pr.running) { S.live.set(pr.id, { pr, ix: liveFiles(pr, byPath), seen: now }); continue; }
       S.live.delete(pr.id);
-      const end = Number.isFinite(pr.ended) ? pr.ended : now, was = S.procs.get(pr.id), n = whoCount(W, pr);
+      const end = Number.isFinite(realEnd(pr)) ? realEnd(pr) : now, was = S.procs.get(pr.id), n = whoCount(W, pr);
       // ((SHOW-M2) One a cap let go at this end stays let go.)
-      if (end <= S.cleared || now - end >= keep || (was && was.ended === end && was.n === n) || S.gone.procs.get(pr.id) === end) continue;
+      if (end <= S.cleared || now - end >= keep || (was && was.ended === end && was.n === n) || wentAt(S, "procs", pr.id, end)) continue;
       const h = whoMore(procEntry(pr, end, byPath, life, o.color), W, pr, end, life);
       h.n = n;
       this.jot(space, "procs", was, h);
@@ -576,7 +600,7 @@ export class History {
       if (alv !== r.alv) { r.alv = alv; if (alv) ix.alv.add(r); else ix.alv.delete(r); }
       if (moved > now || alv) { if (was) { this.jot(space, "files", was, undefined); S.files.delete(p); changed = true; } continue; }
       // ((SHOW-M2) One a cap let go at this touch stays let go. ((SHOW-M4) By its touch, which Row life doesn't move.))
-      if ((!alert && (moved <= S.cleared || now - moved >= keep)) || (was && (was.t ?? was.last) === last && was.alert === alert) || S.gone.files.get(p) === last) continue;
+      if ((!alert && (moved <= S.cleared || now - moved >= keep)) || (was && (was.t ?? was.last) === last && was.alert === alert) || wentAt(S, "files", p, last)) continue;
       // ((SHOW-M2, part ENG-LAG) A late touch (changes.js: its entry's `last` its arrival, `real` its own time) moves below
       // the line its Row life after its arrival and keeps its real time there (t: the arrival, for the look above).)
       const real = typeof e.real === "number" && e.real - e.real === 0 ? e.real : last;
@@ -594,14 +618,14 @@ export class History {
     }
     // (An alert seen since: kept by the time rule alone from now on.)
     if (o.alerts) for (const h of S.files.values()) if (h.alert && !o.alerts.has(h.path)) { h.alert = false; changed = true; }
-    if (this.prune(now, keep)) changed = true;
+    if (this.prune(now, keep, o.shown instanceof Set ? o.shown : Array.isArray(o.shown) ? new Set(o.shown) : null)) changed = true;
     if (changed) { S.by = null; this.rev++; }
     return changed;
   }
   /** Everything older than KEEP ms dropped, then the caps (the oldest first). Whether anything went. ((SPEED-2b) A space's
    * processes and files looked through only when the oldest of them (loP, loF: never later than it) can have aged out.)
    * ((SHOW-M2) What a cap lets go is counted by its key and never taken back (letGo, GONE).) */
-  prune(now, keep) {
+  prune(now, keep, shown = null) {
     let gone = false, total = 0;
     for (const [sid, S] of this.by) {
       // ((SHOW-M2) The let-go keys past the History setting forgotten.)
@@ -624,15 +648,32 @@ export class History {
         for (const [k, h] of [...m].sort((a, b) => (a[1].alert === true) - (b[1].alert === true) || t(a[1]) - t(b[1])).slice(0, m.size - cap)) { this.jot(sid, w, h, undefined); m.delete(k); letGo(S, w, k, keyTime(w, h)); }
         gone = true;
       }
-      for (const h of S.procs.values()) total += h.files.length;
+      for (const h of S.procs.values()) total += pathsOf(h);
       total += S.files.size;
     }
     if (total > HIST_TOTAL) {
-      const all = [];
-      for (const [sid, S] of this.by) { for (const [k, h] of S.procs) all.push([h.ended, S.procs, k, h.files.length, sid, "procs", h, false]); for (const [k, h] of S.files) all.push([h.moved, S.files, k, 1, sid, "files", h, h.alert === true]); }
-      // ((SHOW-M4) The unseen alerts last here too.)
-      all.sort((a, b) => a[7] - b[7] || a[0] - b[0]);
-      for (const [, m, k, n, sid, w, h] of all) { if (total <= HIST_TOTAL) break; this.jot(sid, w, h, undefined); m.delete(k); total -= n; const Sx = this.by.get(sid); if (Sx) letGo(Sx, w, k, keyTime(w, h)); }
+      // ((SHOW-M5, crash-fix3's structure: CRASH2, the lead's call on the crash-fix2 review's L9) Past the view's paths in all,
+      // the background spaces' entries go first (the spaces the view shows, SHOWN, last), and each space keeps its own share:
+      // the one holding the most loses its oldest first. ((SHOW-M4) Within a space's share its unseen alerts go last.) Each
+      // let-go entry counted per space by its key (letGo, keyTime).)
+      const per = [];
+      for (const [sid, S] of this.by) {
+        const list = [];
+        for (const [k, h] of S.procs) list.push([h.ended, S.procs, k, pathsOf(h), "procs", h, false]);
+        for (const [k, h] of S.files) list.push([h.moved, S.files, k, 1, "files", h, h.alert === true]);
+        if (!list.length) continue;
+        list.sort((a, b) => a[6] - b[6] || a[0] - b[0]);
+        let n = 0;
+        for (const x of list) n += x[3];
+        per.push({ sid, S, list, i: 0, n, shown: Boolean(shown?.has?.(sid)) });
+      }
+      while (total > HIST_TOTAL) {
+        let q = null;
+        for (const x of per) if (x.i < x.list.length && (q === null || (x.shown !== q.shown ? !x.shown : x.n > q.n))) q = x;
+        if (q === null) break;
+        const [, m, k, n, w, h] = q.list[q.i++];
+        this.jot(q.sid, w, h, undefined); m.delete(k); total -= n; q.n -= n; letGo(q.S, w, k, keyTime(w, h));
+      }
       gone = true;
     }
     if (gone) for (const S of this.by.values()) S.by = null;

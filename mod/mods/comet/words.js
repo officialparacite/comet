@@ -5,6 +5,8 @@
 import { DIM, RED, ago, clock, num, timeOfDay, baseName, touchColor } from "./look.js";
 import { procColor } from "./hues.js";
 import { plain, shellOf, wrapperOf, foldOf, isRoot, leadOf } from "./comets.js";
+// ((SHOW-M5) A late process's real end (its `ended` moved to its arrival).)
+import { realEnd } from "./history.js";
 
 export const DID = { read: "read", write: "written", new: "made" };
 // A layout's name on screen: the ram layout is CATALYST, as its own strip says (the owner, Dec 10 2026: "The
@@ -61,7 +63,7 @@ export function hintFor(it, pic, now) {
   const click = "show in Inspector";
   if (!it) return null;
   if (it.kind === "circle") {
-    const pr = it.pr, state = pr.running ? `running ${clock(now - pr.started)}` : `ended ${said(now - (pr.ended ?? now))}`;
+    const pr = it.pr, state = pr.running ? `running ${clock(now - pr.started)}` : `ended ${said(now - (realEnd(pr) ?? now))}`;
     const many = (pr.count ?? 1) > 1 ? ` · ${num(pr.count)} like it` : "";
     // ((SHOW-M, show-contract.md §4.7) Another account's program (Other accounts' programs on): "mdworker_shared, run by the
     // account _spotlight, read src/main.rs 2 s ago"; one of the owner's run as another account (sudo) says it after.)
@@ -111,7 +113,7 @@ export function inspectProc(pr, pic, L, now) {
   if (up.length) rows.push(["parent", up.map(p => shown(p.name))]);
   if (tab) rows.push(["tab", [shown(space.name ?? ""), tab]]);
   rows.push(["started", [timeOfDay(pr.started)]]);
-  if (!pr.running && pr.ended) rows.push(["ended", [`${said(now - pr.ended)}`]]);
+  if (!pr.running && pr.ended) rows.push(["ended", [`${said(now - realEnd(pr))}`]]);
   const kids = (pic?.procs ?? []).filter(p => p.parent === pr.id)
     .sort((a, b) => Number(b.running) - Number(a.running) || a.started - b.started)
     .map(p => ({ id: p.id, name: shown(p.name), count: p.count ?? 1, running: Boolean(p.running), color: procColor(p) }));
@@ -128,7 +130,7 @@ export function inspectProc(pr, pic, L, now) {
   });
   return {
     kind: "proc", id: pr.id, title: shown(pr.name), color, running: Boolean(pr.running), count: pr.count ?? 1,
-    time: clock((pr.running ? now : (pr.ended ?? now)) - pr.started),
+    time: clock((pr.running ? now : (realEnd(pr) ?? now)) - pr.started),
     command: `$ ${words.map(shown).join(" ")}${more}`, rows,
     read: { n: pr.read ?? 0, out: pr.read_out ?? 0 }, written: { n: pr.written ?? 0, out: pr.written_out ?? 0 },
     last30: { read: pr.last30?.read ?? [], written: pr.last30?.written ?? [] },
@@ -203,7 +205,7 @@ export function inspectSpace(pic, now, L = null, o = {}) {
     // open (12:00; the hover words "zsh · idle 12 min"); another account's process names it.)
     const idle = pr.idle === true && !pr.at;
     return { id: pr.id, depth, name: shown(pr.name), count: pr.count ?? 1, running: Boolean(pr.running), color: c.color ?? procColor(pr),
-      dim: Boolean(c.dim), strip: Boolean(c.strip), time: clock((pr.running ? now : (pr.ended ?? now)) - (pr.started ?? now)),
+      dim: Boolean(c.dim), strip: Boolean(c.strip), time: clock((pr.running ? now : (realEnd(pr) ?? now)) - (pr.started ?? now)),
       did: pr.at ? mine?.[1] ?? e?.did ?? null : null, file: pr.at ? shown(baseName(pr.at)) : idle ? "idle" : null, path: pr.at ?? null,
       ...(idle ? { idle: true } : {}), ...(typeof pr.account === "string" && pr.account ? { account: shown(pr.account) } : {}) };
   };

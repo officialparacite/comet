@@ -92,8 +92,17 @@ export function agentIds(byId) {
   return A;
 }
 /** The agent process PR hangs under when its family has no parent known (a root of an agent's terminal that isn't the
- * agent itself: Kiro CLI 3.10's bun and node), where the agent was known by its terminal alone; else null. */
-export const leadOf = (pr, byId) => { if (!pr?.agent) return null; const id = agentIds(byId).lead.get(leadKey(pr)); return id && id !== pr.id ? id : null; };
+ * agent itself: Kiro CLI 3.10's bun and node), where the agent was known by its terminal alone; else null.
+ * ((SHOW-M5, the review of SHOW-M3/M4's finding 1) Never for a shell (the terminal's zsh is Kiro's parent when Kiro started
+ * after comet-core: the two hung under each other and the Inspector's walk from its roots reached neither, nor anything
+ * Kiro ran), nor a lead of PR's own family (the agent below PR: the same two-cycle).) */
+export const leadOf = (pr, byId) => {
+  if (!pr?.agent || shellName(pr)) return null;
+  const id = agentIds(byId).lead.get(leadKey(pr));
+  if (!id || id === pr.id) return null;
+  for (let up = byId.get(byId.get(id)?.parent), n = 0; up && n < 512; up = byId.get(up.parent), n++) if (up.id === pr.id) return null;
+  return id;
+};
 /** Picture PIC's folding switches: {shells (its own show.shells), wrappers (WRAPPERS: shared comet.show.wrappers)}. */
 export const foldOf = (pic, wrappers = false) => ({ shells: pic?.show?.shells === true, wrappers: wrappers === true });
 /** Whether process PR is an agent (the topmost of its family named after it) or a terminal's shell (the root of

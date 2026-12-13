@@ -91,9 +91,12 @@ export function joinRoot(root, rel) {
 // A name as a row shows it: digit runs of 9 or more read "…" (rift-pins-37885-1796731748233473-41 rift-pins-37885-…-41;
 // id_ed25519 stays), several in a row one "…".
 // ((SHOW-M3) Kept by name (at most DIGITS_MAX): every row's name went through both patterns at every layout.)
-const DIGITS = keep(new Map()), DIGITS_MAX = 20000;
+// ((SHOW-M5, the review of SHOW-M3/M4's finding 8) A name without a run of 9 digits is itself, with nothing made or kept (most
+// names); only the rest are kept (a busy build's 20,000 hashed names held ~1.9 MB in node).)
+const DIGITS = keep(new Map()), DIGITS_MAX = 20000, NINE = /\d{9}/;
 export const shortDigits = name => {
   const s = String(name ?? "");
+  if (!NINE.test(s) && !s.includes("\u2026")) return s;
   let v = DIGITS.get(s);
   if (v === undefined) { if (DIGITS.size >= DIGITS_MAX) DIGITS.clear(); v = s.replace(/\d{9,}/g, "\u2026").replace(/\u2026([-_.]\u2026)+/g, "\u2026"); DIGITS.set(s, v); }
   return v;

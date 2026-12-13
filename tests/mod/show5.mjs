@@ -14,7 +14,8 @@
 //    5. a chip that's off flashes fainter when its count rises (never as bright as a lit chip); one that's on flashes whole;
 //    6. the keyboard: with comet's settings window open the monitor claims nothing, the window takes the keyboard back
 //       on a newer comet.kb, the registry of open windows survives a reload only as the new build's; a pointer move
-//       over the monitor never takes the keyboard while another overlay holds it.
+//       over the monitor never takes the keyboard while another overlay holds it;
+//    7-9. the review of SHOW-M3/M4's findings 1 (Kiro 3.10's family), 6 (rows crossing the built band) and 12 (the lag).
 //   node tests/mod/show5.mjs        (SHOW5_ONLY=n: one section)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -322,6 +323,82 @@ if (on(6)) {
   assert.equal(H().statusAsks, asks, "nothing asked while the monitor has the keyboard");
   noErrors(w2);
   pass("6e: a pointer move takes the keyboard only when `herdr-app status` names no overlay that holds it (Herdr's palette or another mod's popup keep it; toasts and Herdr's What's new don't count), asking at most once in 400 ms and never while the monitor has it; no answer: taken, as before");
+}
+
+// ---- 7. The review of SHOW-M3/M4 (semantic-review/2026-12-13-pr-comet-show-mod34.md): its finding 1, Kiro CLI 3.10 started
+// ---- after comet-core (chat-cli's parent the terminal's zsh, which read a file): its family in the process Inspector -------
+if (on(7)) {
+  const W = await import(modFile("words")), CM = await import(modFile("comets"));
+  const T0 = 1_800_000_000_000;
+  const p = (id, name, parent, o = {}) => ({ id, name, parent, agent: "kiro", terminal: "t1", running: true, started: T0 + (o.s ?? 0), ended: null, count: 1, at: o.at ?? null, files: o.files ?? [], trail: [], places: [], argv: [name] });
+  const procs = [
+    p("zsh@1", "zsh", null, { s: 0, files: [["/Users/x/.zshrc", 1, T0]] }),
+    p("chat@1", "chat-cli-3.10.0", "zsh@1", { s: 10, files: [["/Users/x/.kiro/state.json", 1, T0 + 20]] }),
+    p("node@1", "node", "chat@1", { s: 20 }),
+    p("tool@1", "zsh", "node@1", { s: 30 }),
+    p("cargo@1", "cargo", "tool@1", { s: 40, at: "src/a.rs", files: [["src/a.rs", 1, T0 + 50]] }),
+  ];
+  const pic = { space: { id: "sp", name: "rift" }, procs, files: [{ path: "src/a.rs", did: "write", last: T0 + 50, who: [["cargo@1", "write", 1, T0 + 50]] }], outside: [], alerts: [], show: { shells: false } };
+  const L = { mode: "tree", comets: procs.map(pr => ({ id: pr.id, pr, color: "#fff", dim: false })), where: () => null };
+  const rows = W.inspectSpace(pic, T0 + 100, L, { wrappers: false }).procs.map(r => `${"  ".repeat(r.depth)}${r.name}`);
+  assert.deepEqual(rows, ["zsh", "  chat-cli-3.10.0", "    cargo"], `the family under the terminal's zsh (9944572: no rows): ${JSON.stringify(rows)}`);
+  const F = CM.folded(procs, new Set(procs.map(x => x.id)));
+  assert.deepEqual([F.up.get("zsh@1"), F.up.get("chat@1")], [null, "zsh@1"], "the map's links: no two-cycle (9944572: zsh under chat-cli, chat-cli under zsh)");
+  const byId = new Map(procs.map(x => [x.id, x]));
+  assert.deepEqual([CM.leadOf(procs[0], byId), CM.leadOf(procs[3], byId)], [null, null], "leadOf: none for a shell");
+  pass("7: Kiro CLI 3.10 started after comet-core under the terminal's zsh: the process Inspector lists zsh, chat-cli under it and cargo, and the map links no two-cycle (leadOf gives a shell no lead)");
+}
+
+// ---- 8. Its finding 6: kept rows whose move crosses the whole built band are drawn on their way --------------------------
+if (on(8)) {
+  const sp = riftSpace(), T0 = H().clock, at = T0 + 600, files = [];
+  for (let i = 0; i < 600; i++) files.push({ path: `aaa/f${String(i).padStart(3, "0")}.rs`, did: "read", last: T0 + 500, score: 1, who: [["p1", "read", 1, T0 + 500]] });
+  const nm = d => `z${String.fromCharCode(97 + Math.floor(d / 26))}${String.fromCharCode(97 + d % 26)}`;
+  for (let d = 0; d < 60; d++) for (let i = 0; i < 10; i++) files.push({ path: `${nm(d)}/g${i}.rs`, did: "read", last: T0 + 500, score: 1, who: [["p1", "read", 1, T0 + 500]] });
+  const pr = proc("p1", "rustc", { started: T0 });
+  const pic = { comet: 1, kind: "picture", seq: 1, at, space: { id: sp.id, name: "rift", folder: sp.folder }, procs: [pr], files, outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+  const w = await world({ spaces: [sp], pics: [pic], size: [1200, 900] }), m = w.monitor();
+  await w.frame(); await w.frame(100);
+  const sc = Math.floor(m.list.scroll.max / 2);
+  S.call(w.root, "event", cx => { m.list.scroll.s = sc; m.list.scrolled(cx); });
+  for (let f = 0; f < 15; f++) await w.frame(100);
+  const P0 = new Map([...m.list.places().at].map(([k, q]) => [k, q.top ?? q.y])), B0 = { ...m.list.built };
+  const drawn = new Set();
+  let missMost = 0;
+  const note = () => {
+    const k = m.rowsWas?.get("@rows"), now = new Set();
+    if (k) for (const l of [k.kept, k.going, k.coming]) for (const x of l ?? []) { drawn.add(x.row?.key); now.add(x.row?.key); }
+    const mv = m.list.rowMove, vh = m.list.geo().tree.h, t = Date.now();
+    let miss = 0;
+    for (const [key, q] of m.list.places().at) { const y = mv.posAt(key, t) ?? q.y; if (y + 40 >= sc && y <= sc + vh && !now.has(key)) miss++; }
+    if (miss > missMost) missMost = miss;
+  };
+  S.setShared("comet.show.busy", true);
+  for (let f = 0; f < 120; f++) { await w.frame(16); note(); }
+  const P1 = new Map([...m.list.places().at].map(([k, q]) => [k, q.top ?? q.y])), B1 = m.list.built;
+  const cross = [...P0.keys()].filter(k => P1.has(k) && P0.get(k) + 40 < B0.y0 && P1.get(k) > B1.y1), crossDrawn = cross.filter(k => drawn.has(k)).length;
+  assert(cross.length > 100, `(rows crossing the built band: ${cross.length})`);
+  assert(crossDrawn >= 20, `the crossing rows drawn on their way: ${crossDrawn} of ${cross.length} (9944572: 1; 6fca0f3: 54)`);
+  assert.equal(missMost, 0, "no render left a row whose modelled top is in the view undrawn (9944572: 27)");
+  noErrors(w);
+  pass(`8: Busy folders open turned on above the view: the kept rows crossing the whole built band are drawn on their way (${crossDrawn} of ${cross.length}), none in the view left undrawn`);
+}
+
+// ---- 9. Its finding 12: the repeat answer's lag stays the monitor's (not written onto the picture) -------------------------
+if (on(9)) {
+  const { w, m } = await open();
+  w.core.behind = 30_000;
+  const T2 = H().clock + 50;
+  w.core.push(scene(T2, 2));
+  await w.frame(250); await w.frame(); await w.frame();
+  assert(w.byId("top-behind") && m.pic.seq === 2, "(the badge at 30 s behind)");
+  // (Caught up in a quiet stretch: the same seq answered again when the wait runs out, behind_ms 0.)
+  w.core.behind = 0;
+  for (let i = 0; i < 26 && w.byId("top-behind"); i++) await w.frame(1000);
+  assert(!w.byId("top-behind") && m.pic.seq === 2, "the repeat clears the badge");
+  assert(m.pic.behind_ms === 30_000 && m.behindMs() === 0, `the shown picture untouched, the monitor keeping the repeat's lag (9944572: the picture's behind_ms written: ${m.pic.behind_ms})`);
+  noErrors(w);
+  pass("9: a repeat answer's lag is kept on the monitor for the picture it came with (behindMs), the picture itself untouched; the badge comes and goes with it");
 }
 
 console.log(`show5: ${passed} passed`);

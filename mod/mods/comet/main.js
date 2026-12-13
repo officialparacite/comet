@@ -995,7 +995,9 @@ export class Monitor {
       if (Number.isFinite(at0) && at0 > this.now()) { this.base = at0; this.got = Date.now(); }
       // ((SHOW-M4, the review of SHOW-M2's finding 4) How far behind comet-core is comes with every answer and counts no seq of
       // its own: caught up in a quiet stretch, the same seq comes again with behind_ms 0, and the badge must go.)
-      if (behindSecs(pic.behind_ms) !== behindSecs(this.pic.behind_ms)) { this.pic.behind_ms = pic.behind_ms; this.refresh({ top: true, hint: true }, cx); }
+      // ((SHOW-M5, the review of SHOW-M3/M4's finding 12) Kept on the monitor for the picture it came with (behindMs), not
+      // written onto this.pic: under CRASH4's stage swap this.pic can be the staged picture, and the write was lost with it.)
+      if (behindSecs(pic.behind_ms) !== behindSecs(this.behindMs())) { this.lagNow = { seq: this.pic.seq, ms: pic.behind_ms }; this.refresh({ top: true, hint: true }, cx); }
       if (this.lag) { this.lag = null; this.showHint(true); }
       return null;
     }
@@ -2870,7 +2872,7 @@ export class Monitor {
       case "missed": return { text: `missed ${num(pic?.missed ?? 0)}: the watcher dropped that many events because comet-core fell behind, so some touches aren't on the map` };
       // ((SHOW-M2, part ENG-LAG; the owner's words) The behind badge's sentence (the panel shows the cue only).)
       // ((SHOW-M4, the review of SHOW-M2's finding 9) Row life as it is: 0.5 s read "1 s".)
-      case "behind": { const s = behindSecs(pic?.behind_ms) ?? 0, life = this.L?.rowlife ?? 10;
+      case "behind": { const s = behindSecs(this.behindMs()) ?? 0, life = this.L?.rowlife ?? 10;
         return { text: `comet-core is ${num(s)} s behind: what you see happened up to ${num(s)} s ago; late files still show for their ${lifeWords(life)} from when they arrive` }; }
       case "mark": {
         if (this.state === "remote") return { text: `${space} is ${this.space.machine ? `on ${this.space.machine}` : "on another machine"}: comet watches this machine's spaces only` };
@@ -2944,7 +2946,7 @@ export class Monitor {
     const left = pane ? PANE_EDGE : mac ? Math.ceil(100 / (this.zoom || 1)) : 16 * U;
     // ((SHOW-M2, part ENG-LAG) How far behind comet-core is: the bar's badge from 2 s.) ((SHOW-M4, finding 12) In the badge's
     // whole seconds: the bar is keyed on all of this, and every answer while behind brings a new behind_ms.)
-    return { left, parts: this.nav.parts(), here: this.nav.folder, unseen: pic?.unseen ?? 0, missed: pic?.missed ?? 0, behind: (behindSecs(pic?.behind_ms) ?? 0) * 1000,
+    return { left, parts: this.nav.parts(), here: this.nav.folder, unseen: pic?.unseen ?? 0, missed: pic?.missed ?? 0, behind: (behindSecs(this.behindMs()) ?? 0) * 1000,
       always: Boolean(this.always ?? pic?.space?.always), backName: this.backTo(), buttons: !pane && !mac && Boolean(this.buttons), pane, width: this.winW,
       mark: this.space ? { name: shown(pic?.space?.name ?? this.space.name) } : null, menu: this.menu?.kind ?? null, follow: this.followOn(), look: Boolean(this.look), places: p => { this.menuAt = p; },
       track: this.tracked() ? { label: shown(this.tracked().label) } : null, see: this.see.panels,
@@ -3655,6 +3657,9 @@ export class Monitor {
       hist: halfList("insp-hist", D.hlist, rows, (e, cx) => this.histWheel("procs", e, cx), (on, cx) => this.act.hover({ id: "insp-hist", kind: "insp-hist-list", n }, 1, on, cx)) };
   }
   histColor(id) { const pr = (this.pic?.procs ?? []).find(p => p.id === id); return pr?.hue ?? null; }
+  // ((SHOW-M5, finding 12) How far behind comet-core is now: a repeat answer's (lagNow) while its picture is the one shown,
+  // else the shown picture's own.)
+  behindMs() { const L = this.lagNow; return L && L.seq === this.pic?.seq ? L.ms : this.pic?.behind_ms; }
   // ((SHOW-M5) The process Inspector's dimming by the chips (lens.js lensLevel on the tree's layout), in tree mode.)
   lensDim() { return this.treeOn() ? id => lensLevel(this.L, id) : null; }
   // The wheel over a history half (WHICH: "procs" | "files"): it scrolls on its own, at most once a frame.

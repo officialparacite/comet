@@ -557,7 +557,7 @@ if (on()) {
     await w.frame(5); await steps(w, 600);
     const chip = w.ids(x => /^(top|strip)-kind:read$/.test(x))[0];
     await w.hover(chip, true); await w.frame(50);
-    const t = text(w.byId("hint-text") ?? w.byId("comet-hint"));
+    const t = text(w.byId("comet-hint"));
     assert(t.includes(key) && !t.includes("\u2318") && !t.includes("Ctrl"), `${platform}: "${key}", no modifier named (${t.slice(0, 160)})`);
     noErrors(w);
   }

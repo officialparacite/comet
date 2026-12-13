@@ -303,37 +303,47 @@ const refOf = pic => {
 };
 // ((SHOW-M4) Process copy C's places and trail with its late touches timed by their arrival: CAME (path -> {t, at}), Q its
 // newest late place in the picture before ({t, at}), OUT the records kept for the next, LATE(t): a place late by the rule.)
+// ((SHOW-M5, the review of SHOW-M3/M4's finding 9) Each list scanned first and made anew only when a step moves (a late copy
+// can be held for the whole 35-minute window: a new array per process per picture meanwhile). (Finding 4, the lead's
+// call) A stopped process whose late steps moved gets its end at their newest arrival at the least (`ended`; its real end
+// kept as `real_ended`, which History and the time words read): its row, hue, Inspector row and cable come with its
+// arrival as an on-time process's do, for KEEP_MS.)
 function lateProc(c, came, q, out, late, now) {
   const at = (p, t) => { const m = came.get(p); return m !== undefined && m.t === t ? m.at : null; };
-  let newest = null;
+  let newest = null, lastAt = -Infinity;
   if (Array.isArray(c.places) && c.places.length) {
-    let moved = false, back = false, prev = -Infinity;
-    const pl = c.places.map(x => {
-      if (!Array.isArray(x) || !Number.isFinite(x[2])) return x;
-      const a = at(x[0], x[2]) ?? (late(x[2]) ? now : null);
-      if (a === null) { if (x[2] < prev) back = true; prev = Math.max(prev, x[2]); return x; }
-      moved = true;
-      if (!newest || x[2] >= newest.t) newest = { t: x[2], at: a };
-      if (a < prev) back = true;
-      prev = Math.max(prev, a);
-      return [x[0], x[1], a, ...x.slice(3)];
-    });
-    if (moved) c.places = back ? pl.map((x, i) => [x, i]).sort((a, b) => (Number(a[0]?.[2]) || 0) - (Number(b[0]?.[2]) || 0) || a[1] - b[1]).map(y => y[0]) : pl;
+    let any = false;
+    for (const x of c.places) if (Array.isArray(x) && Number.isFinite(x[2]) && (at(x[0], x[2]) !== null || late(x[2]))) { any = true; break; }
+    if (any) {
+      let back = false, prev = -Infinity;
+      const pl = c.places.map(x => {
+        if (!Array.isArray(x) || !Number.isFinite(x[2])) return x;
+        const a = at(x[0], x[2]) ?? (late(x[2]) ? now : null);
+        if (a === null) { if (x[2] < prev) back = true; prev = Math.max(prev, x[2]); return x; }
+        if (!newest || x[2] >= newest.t) newest = { t: x[2], at: a };
+        if (a < prev) back = true;
+        prev = Math.max(prev, a);
+        if (a > lastAt) lastAt = a;
+        return [x[0], x[1], a, ...x.slice(3)];
+      });
+      c.places = back ? pl.map((x, i) => [x, i]).sort((a, b) => (Number(a[0]?.[2]) || 0) - (Number(b[0]?.[2]) || 0) || a[1] - b[1]).map(y => y[0]) : pl;
+    }
   }
   const rec = newest ?? q ?? null;
   if (Array.isArray(c.trail) && c.trail.length) {
-    let moved = false, kept = false;
-    const tr = c.trail.map(x => {
-      if (!Array.isArray(x) || !Number.isFinite(x[1])) return x;
-      let a = at(x[0], x[1]);
-      if (a === null && rec !== null && rec.t === x[1]) { a = rec.at; kept = true; }
+    const aOf = x => { if (!Array.isArray(x) || !Number.isFinite(x[1])) return null; const a = at(x[0], x[1]); return a !== null ? a : rec !== null && rec.t === x[1] ? rec.at : null; };
+    let any = false, kept = false;
+    for (const x of c.trail) if (aOf(x) !== null) { any = true; break; }
+    if (any) c.trail = c.trail.map(x => {
+      const a = aOf(x);
       if (a === null) return x;
-      moved = true;
+      if (at(x[0], x[1]) === null) kept = true;
+      if (a > lastAt) lastAt = a;
       return [x[0], a, ...x.slice(2)];
     });
-    if (moved) c.trail = tr;
     if (kept || newest) out.set(c.id, rec);
   } else if (newest) out.set(c.id, rec);
+  if (!c.running && Number.isFinite(c.ended) && Number.isFinite(lastAt) && lastAt > c.ended) { c.real_ended = c.ended; c.ended = lastAt; }
 }
 
 /** The copy's held picture for one space's asks (main.js's loop): its seq, run, the --unfold folders it was asked with
@@ -384,7 +394,8 @@ export class Book {
         if (came.has(p)) return;
         const i = indexOf(p);
         if (i < 0) return;
-        const e = l[i], t = e.last;
+        // ((SHOW-M5, the review's finding 7) An entry known only by its delete (no `last`) by its delete's time.)
+        const e = l[i], t = typeof e.last === "number" ? e.last : e.gone;
         if (typeof t !== "number" || !(t - t === 0)) return;
         let m = was.get(p);
         if (m !== undefined && m.t !== t) m = undefined;
@@ -394,7 +405,7 @@ export class Book {
         if (m.src !== e) {
           m.src = e;
           const d = m.at - t;
-          m.copy = { ...e, last: m.at, real: t, ...(typeof e.gone === "number" ? { gone: e.gone + d } : {}), ...(Array.isArray(e.who) ? { who: e.who.map(w => Array.isArray(w) && typeof w[3] === "number" ? [w[0], w[1], w[2], w[3] + d, ...w.slice(4)] : w) } : {}) };
+          m.copy = { ...e, ...(typeof e.last === "number" ? { last: m.at } : {}), real: t, ...(typeof e.gone === "number" ? { gone: e.gone + d } : {}), ...(Array.isArray(e.who) ? { who: e.who.map(w => Array.isArray(w) && typeof w[3] === "number" ? [w[0], w[1], w[2], w[3] + d, ...w.slice(4)] : w) } : {}) };
         }
         came.set(p, m); sub.set(e, m.copy); l[i] = m.copy;
       };

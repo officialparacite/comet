@@ -6,6 +6,7 @@
 // its icon come from its newest touch of a kind on; an entry with none of them isn't in that view. ⚠ is a fifth toggle:
 // on, every file an alert names is in the view whole (alone: only those). The chips keep counting the whole space (V1's
 // rule), and History, the counts and everything else read the picture as it is. No Herdr calls: pure, so node runs it.
+import { keep } from "./build.js";
 export const TOUCH_KINDS = Object.freeze(["read", "write", "new", "gone"]);
 export const LENS_KINDS = Object.freeze(["read", "write", "new", "gone", "alert"]);
 
@@ -27,7 +28,8 @@ export const alertPathsOf = pic => (pic?.alerts ?? []).map(a => a?.path).filter(
 
 // Each lens key's lens entries, by the entry they were made from (an unchanged entry keeps its lens entry from picture to
 // picture, so what keeps records by entry sees it unchanged); NO_ENTRY: none of its touches is of a kind on.
-const MADE = new Map(), NO_ENTRY = Object.freeze({});
+// (Kept with the build's caches (build.js keep): a new build empties this one's.)
+const MADE = keep(new Map()), NO_ENTRY = Object.freeze({});
 const madeFor = key => { let m = MADE.get(key); if (!m) { if (MADE.size >= 32) MADE.clear(); MADE.set(key, m = new WeakMap()); } return m; };
 
 /** Entry E as lens LENS sees it: E itself when every touch of it is of a kind on (or an alert names it while ⚠ is on),

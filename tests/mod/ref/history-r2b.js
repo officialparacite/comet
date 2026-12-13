@@ -177,7 +177,9 @@ export class History {
     if (space == null || !pic) return false;
     const keep = Math.max(0, Number(o.keep ?? HISTORY_DEFAULT)) * 1000, life = rowLifeOf(o.life) * 1000, S = this.space(space);
     if (!keep) { const had = S.procs.size + S.files.size; S.procs.clear(); S.files.clear(); S.live.clear(); S.by = null; S.gone = { procs: new Map(), files: new Map() }; S.keepWas = 0; if (had) this.rev++; return had > 0; }
-    if (S.keepWas !== keep) { if (S.keepWas !== null && keep > S.keepWas) S.gone = { procs: new Map(), files: new Map() }; S.keepWas = keep; }
+    // ((SHOW-M5, applied to the reference) No fresh count on a longer setting: a key past its time stays while the picture
+    // still has its entry at that time (prune).)
+    S.pic = pic;
     let byPath = null, changed = false;
     const idx = () => byPath ??= indexOf(pic), seen = new Set();
     for (const pr of Array.isArray(pic.procs) ? pic.procs : []) {
@@ -220,7 +222,9 @@ export class History {
   prune(now, keep) {
     let gone = false, total = 0;
     for (const S of this.by.values()) {
-      for (const m of [S.gone.procs, S.gone.files]) for (const [k, t] of m) if (now - t >= keep + 10_000) m.delete(k);
+      const still = (w, k, t) => w === "files" ? [...(S.pic?.files ?? []), ...(S.pic?.outside ?? [])].some(e => e?.path === k && (typeof e.last === "number" ? e.last : typeof e.gone === "number" ? e.gone : null) === t)
+        : (S.pic?.procs ?? []).some(pr => pr?.id === k && !pr.running && pr.ended === t);
+      for (const [w, m] of [["procs", S.gone.procs], ["files", S.gone.files]]) for (const [k, t] of m) if (now - t >= keep + 10_000 && !still(w, k, t)) m.delete(k);
       for (const [id, h] of S.procs) if (now - h.ended >= keep) { S.procs.delete(id); gone = true; }
       for (const [p, h] of S.files) if (!h.alert && now - h.moved >= keep) { S.files.delete(p); gone = true; }
       for (const [m, cap, t, w] of [[S.procs, HIST_PROCS, h => h.ended, "procs"], [S.files, HIST_FILES, h => h.moved, "files"]]) if (m.size > cap) {

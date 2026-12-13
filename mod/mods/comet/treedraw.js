@@ -481,7 +481,19 @@ function rowsNear(I, B, G, mv, now) {
   while (lo < hi) { const mid = (lo + hi) >> 1; if (T[mid] <= B.y1 + G.rowH) lo = mid + 1; else hi = mid; }
   const i1 = lo, more = new Set();
   for (const j of I.long) if (j >= i1 && I.above[j] <= B.y1) more.add(j);
-  if (mv?.active(now)) for (const ks of [mv.enter.keys(), mv.shown, mv.shownBefore]) for (const k of ks) { const j = I.keyed.get(k); if (j !== undefined && (j < i0 || j >= i1)) more.add(j); }
+  if (mv?.active(now)) {
+    for (const ks of [mv.enter.keys(), mv.shown, mv.shownBefore]) for (const k of ks) { const j = I.keyed.get(k); if (j !== undefined && (j < i0 || j >= i1)) more.add(j); }
+    // ((SHOW-M5, the review of SHOW-M3/M4's finding 6) And a row on a spring whose way as modelled (rowmove.js reach) meets
+    // what's built: a kept row crossing the whole band (placed above it, going below, not drawn lately) was left out on its
+    // way, a one-frame blank in a big move.)
+    if (mv.spr instanceof Map) for (const [k, sp] of mv.spr) {
+      if (!(now < sp.still)) continue;
+      const j = I.keyed.get(k);
+      if (j === undefined || (j >= i0 && j < i1) || more.has(j)) continue;
+      const r = mv.reach(k, now);
+      if (r && r[1] + G.rowH >= B.y0 && r[0] <= B.y1) more.add(j);
+    }
+  }
   const out = [];
   for (let i = i0; i < i1; i++) out.push(i);
   if (!more.size) return out;
