@@ -1,0 +1,6 @@
+[
+ ["MEM2C-0 (comment only) the warm's let-go words", "files.js", "  // ((MEM-2C) Rows made for a layout: a warm before them is over (filesWarm's wL let go).", "  // ((MEM-2C) Rows made for a layout: any warm before them is over (filesWarm's wL let go)."],
+ ["MEM2C-1 the files rows' warm keeps the layout it began on (5dec7b4: for the cache's life, a cut's old node tree with it)", "files.js", "  if (C !== null) C.wL = null;\n", ""],
+ ["MEM2C-2 the flow parts' drawn memo keeps the layouts drawn before (5dec7b4: until each part drew again)", "main.js", "    if (D) for (const q of Object.keys(D)) if (D[q] && D[q].L !== this.L) D[q] = null;\n", ""],
+ ["MEM2C-3 the chips' counts' memo keeps the layout before (5dec7b4: until the chips drew again)", "main.js", "    if (k && k.L !== undefined && k.L !== L) k.L = undefined;\n", ""]
+]

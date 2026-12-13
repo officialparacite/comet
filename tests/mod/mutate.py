@@ -80,6 +80,11 @@ LIST_SUITES["muts-s2b.json"] = "s2b.mjs"
 # ((MD) Pictures of what changed: the Book, the loop, the visible set by the delta, the pace (md.mjs); the history's who
 # index (s2b.mjs: History against its reference, which counts afresh).)
 LIST_SUITES["muts-md.json"] = "md.mjs"
+# ((MOD-2C1's 56f1085, ported for interim 2) The pocket, spread and tree box memos let go of their layout (soak 16 parts
+# p-r). ((MEM-2C) The files rows' warm let go of the layout it began on (part w); the chips' counts' and the flow parts'
+# drawn memos of a layout drawn before (part x). Run with SOAK_ONLY=16 and SOAK16_PART set to each part.)
+LIST_SUITES["muts-mod2c1.json"] = "soak.mjs"
+LIST_SUITES["muts-mem2c.json"] = "soak.mjs"
 LIST_SUITES["muts-md-h.json"] = "s2b.mjs"
 # ((SPEED-3) The delta's files rows, the tree's busy rows, the loop's asks, History.rows' journal: s3.mjs; the order of
 # History's own maps: s2b.mjs (merge-r2b's History as the reference).)

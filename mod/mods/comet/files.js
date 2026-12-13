@@ -176,6 +176,10 @@ function looksOf(e, p, alerts, byId) {
 export function filesRows(L, pic, o = {}) {
   if (L?.mode !== "tree" || !pic || !Array.isArray(L.rows)) return [];
   const C = o.cache instanceof FilesCache ? o.cache : null, group = o.group === false ? false : true;
+  // ((MEM-2C) Rows made for a layout: a warm before them is over (filesWarm's wL let go). It kept the layout the warm
+  // began on for the cache's life, every staged picture's copy of the cache carrying it on: after a cut's fresh node tree,
+  // a second tree to the copy's end (the owner's-load gate: +18-31 MiB after one cut).)
+  if (C !== null) C.wL = null;
   if (C && C.L === L && C.pic === pic && C.group === group && !o.byId) return C.out;
   // ((SPEED-3) From what changed alone when it can say (deltaRows), else SPEED-2b's quick way, else every row.)
   const delta = C ? deltaRows(L, pic, C, group, o) : null;
