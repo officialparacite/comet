@@ -1,0 +1,194 @@
+[
+ [
+  "SM5-0 comment only (must survive)",
+  "lens.js",
+  "// (Kept with the build's caches (build.js keep): a new build empties this one's.)",
+  "// (Kept with the build's caches: a new build empties this one's (build.js keep).)"
+ ],
+ [
+  "SM5-1 a click shows its kind alone again",
+  "filter.js",
+  "    const next = now.includes(kind) ? now.filter(k => k !== kind) : LENS_KINDS.filter(k => now.includes(k) || k === kind);",
+  "    const next = now.length === 1 && now[0] === kind ? [] : [kind];"
+ ],
+ [
+  "SM5-2 all five on turned to none on restore",
+  "filter.js",
+  "const k = LENS_KINDS.filter(x => p.kinds.includes(x)); this.kinds = k.length ? k : null;",
+  "const k = LENS_KINDS.filter(x => p.kinds.includes(x)); this.kinds = k.length && k.length < LENS_KINDS.length ? k : null;"
+ ],
+ [
+  "SM5-3 the four touch kinds on narrow",
+  "lens.js",
+  "  if (kinds.size === TOUCH_KINDS.length) return null;\n",
+  ""
+ ],
+ [
+  "SM5-4 ⚠ alone shows everything",
+  "lens.js",
+  "  if (!kinds.size && !alert) return null;",
+  "  if (!kinds.size) return null;"
+ ],
+ [
+  "SM5-5 an alert's file under ⚠ seen through the kinds",
+  "lens.js",
+  "  if (lens.alert && lens.alerts.has(e.path)) return e;\n",
+  ""
+ ],
+ [
+  "SM5-6 a row's life from its newest touch of any kind",
+  "lens.js",
+  "  if (Number.isFinite(last)) c.last = last; else delete c.last;",
+  ""
+ ],
+ [
+  "SM5-7 a row's kind its last touch's",
+  "lens.js",
+  "  if (did !== null && did !== \"gone\") c.did = did; else delete c.did;",
+  ""
+ ],
+ [
+  "SM5-8 a deletion kept with deleted off",
+  "lens.js",
+  "  if (!keepGone) delete c.gone;\n  const tg",
+  "  const tg"
+ ],
+ [
+  "SM5-9 the tree takes the whole entry",
+  "tree.js",
+  "      const le = LENS && !folder ? lensEntry(e0, LENS) : e0, e = le ?? e0;",
+  "      const le = e0, e = e0;"
+ ],
+ [
+  "SM5-10 every process bright",
+  "tree.js",
+  "      if (bright !== null && live && !unlit) lensTouchers(e, now - life, bright, e0);",
+  "      if (bright !== null) for (const w of e0.who ?? []) bright.add(w[0]);"
+ ],
+ [
+  "SM5-11 a touch of long ago keeps its process bright",
+  "lens.js",
+  "  for (const w of Array.isArray(e?.who) ? e.who : []) if (Array.isArray(w) && typeof w[0] === \"string\" && (Number(w[3]) || 0) >= since) out.add(w[0]);",
+  "  for (const w of Array.isArray(e?.who) ? e.who : []) if (Array.isArray(w) && typeof w[0] === \"string\") out.add(w[0]);"
+ ],
+ [
+  "SM5-12 the files Inspector lists the whole entries",
+  "files.js",
+  "    const e0 = byPath.get(p), e = lens && e0 ? lensEntry(e0, lens) : e0;",
+  "    const e0 = byPath.get(p), e = e0;"
+ ],
+ [
+  "SM5-13 the files history half unfiltered",
+  "main.js",
+  "    const hist0 = on ? this.histHeld(\"files\", this.histLens(this.histFiles())) : null",
+  "    const hist0 = on ? this.histHeld(\"files\", this.histFiles()) : null"
+ ],
+ [
+  "SM5-14 the dim a half",
+  "lens.js",
+  "export const LENS_DIM = 0.28, LENS_OUT_MS = 250, LENS_IN_MS = 150;",
+  "export const LENS_DIM = 0.5, LENS_OUT_MS = 250, LENS_IN_MS = 150;"
+ ],
+ [
+  "SM5-15 the dim eases out",
+  "lens.js",
+  "export const lensFade = level => ({ duration: level < 1 ? LENS_OUT_MS : LENS_IN_MS, easing: \"linear\" });",
+  "export const lensFade = level => ({ duration: level < 1 ? LENS_OUT_MS : LENS_IN_MS, easing: \"ease-out\" });"
+ ],
+ [
+  "SM5-16 a left-out cable stays whole",
+  "flow.js",
+  "      const kTo = C.bright === null || C.bright === undefined || C.bright.has(pr.id) ? 1 : 0;",
+  "      const kTo = 1;"
+ ],
+ [
+  "SM5-17 ripples for every kind",
+  "flow.js",
+  "        if (lens && !lensShows(lens, t.did, t.path)) continue;\n",
+  ""
+ ],
+ [
+  "SM5-18 a ripple of a kind turned off runs on",
+  "flow.js",
+  "        if (!on && r.outAt == null) { r.outAt = now; this.changed = true; }",
+  "        if (false) { r.outAt = now; this.changed = true; }"
+ ],
+ [
+  "SM5-19 an off chip flashes whole",
+  "chips.js",
+  "    .opacity(flash === \"lit\" ? (faint ? FLASH_FAINT : 1) : 0)",
+  "    .opacity(flash === \"lit\" ? 1 : 0)"
+ ],
+ [
+  "SM5-20 ⚠ never lit",
+  "topbar.js",
+  "{ pane, picked: Boolean(F.kinds?.includes(k)), on: !F.kinds || F.kinds.includes(k), act }",
+  "{ pane, picked: k !== \"alert\" && Boolean(F.kinds?.includes(k)), on: !F.kinds || F.kinds.includes(k), act }"
+ ],
+ [
+  "SM5-21 the monitor claims under the settings window",
+  "main.js",
+  "  claim(_cx) { if (!this.closed && !this.kb.is_focused() && settingsOpen().size === 0) this.kb.focus(); }",
+  "  claim(_cx) { if (!this.closed && !this.kb.is_focused()) this.kb.focus(); }"
+ ],
+ [
+  "SM5-22 the settings window never takes the keys back",
+  "settings.js",
+  "    cx.timer.after(0, () => { if (!this.leaving && !this.handle.is_focused()) this.handle.focus(); });",
+  ""
+ ],
+ [
+  "SM5-23 the window's close leaves it counted",
+  "main.js",
+  "    else if (this.window) { this.window.closed(); setShared(KB_BACK, { at: Date.now() }); }",
+  "    else if (this.window) { setShared(KB_BACK, { at: Date.now() }); }"
+ ],
+ [
+  "SM5-24 an older build's registry kept",
+  "settings.js",
+  "  if (g && g.build === BUILD && g.open instanceof Map) return g.open;",
+  "  if (g && g.open instanceof Map) return g.open;"
+ ],
+ [
+  "SM5-25 a pointer move claims without asking",
+  "main.js",
+  "      if (open === null || open.length === 0) this.claim(cx);",
+  "      this.claim(cx);"
+ ],
+ [
+  "SM5-26 toasts hold the keyboard",
+  "main.js",
+  "    return Array.isArray(list) ? list.filter(m => typeof m === \"string\" && !NO_KEYS.has(m)) : null;",
+  "    return Array.isArray(list) ? list.filter(m => typeof m === \"string\") : null;"
+ ],
+ [
+  "SM5-27 a move asks every time",
+  "main.js",
+  "    if (this.overlayAsk || now - (this.overlayAsked ?? -Infinity) < OVERLAY_ASK_MS) return;",
+  "    if (this.overlayAsk) return;"
+ ],
+ [
+  "SM5-28 leadOf for a shell",
+  "comets.js",
+  "  if (!pr?.agent || shellName(pr)) return null;",
+  "  if (!pr?.agent) return null;"
+ ],
+ [
+  "SM5-32 crossing rows not visited",
+  "treedraw.js",
+  "      if (r && r[1] + G.rowH >= B.y0 && r[0] <= B.y1) more.add(j);",
+  ""
+ ],
+ [
+  "SM5-33 the repeat's lag written onto the picture",
+  "main.js",
+  "{ this.lagNow = { seq: this.pic.seq, ms: pic.behind_ms }; this.refresh({ top: true, hint: true }, cx); }",
+  "{ this.pic.behind_ms = pic.behind_ms; this.refresh({ top: true, hint: true }, cx); }"
+ ],
+ [
+  "SM5-36 the chips' state words the old ones",
+  "filter.js",
+  "  if (!k.length) return \"None on: everything shows \\u00b7 click a chip to show only its kind\";",
+  "  if (!k.length) return \"Every kind: read, written, new and deleted\";"
+ ]
+]

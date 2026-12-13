@@ -14,8 +14,8 @@
  [
   "SM4-2 the 6,000-path cut takes unseen alerts like any other",
   "history.js",
-  "all.sort((a, b) => a[7] - b[7] || a[0] - b[0]);",
-  "all.sort((a, b) => a[0] - b[0]);"
+  "        list.sort((a, b) => a[6] - b[6] || a[0] - b[0]);",
+  "        list.sort((a, b) => a[0] - b[0]);"
  ],
  [
   "SM4-3 a let-go file keyed by its move again",
@@ -26,32 +26,32 @@
  [
   "SM4-4 take skips a let-go file by its move",
   "history.js",
-  "S.gone.files.get(p) === last) continue;",
-  "S.gone.files.get(p) === moved) continue;"
+  "wentAt(S, \"files\", p, last)) continue;",
+  "wentAt(S, \"files\", p, moved)) continue;"
  ],
  [
   "SM4-5 the keys kept History alone",
   "history.js",
-  "const GONE_PAST = ROWLIFE_MOST * 1000;",
-  "const GONE_PAST = 0;"
+  "const GONE_PAST = ROWLIFE_MOST * 1000, HELD_EVERY = 2000;",
+  "const GONE_PAST = 0, HELD_EVERY = 2000;"
  ],
  [
-  "SM4-6 a longer History setting keeps the count",
+  "SM4-6 a key past its time forgotten though the picture still has it (a longer History counts it again)",
   "history.js",
-  "if (S.keepWas !== keep) { if (S.keepWas !== null && keep > S.keepWas) lostReset(S); S.keepWas = keep; }",
-  "if (S.keepWas !== keep) S.keepWas = keep;"
+  "      if (stillIn(S, w, k, t)) S.held[w].set(k, t);",
+  ""
  ],
  [
-  "SM4-7 the age-out walks every key again",
+  "SM4-7 the age-out walks past the first young key",
   "history.js",
-  "  const Q = S.goneQ, end = keep + GONE_PAST;\n",
-  "  const Q = S.goneQ, end = keep + GONE_PAST;\n  for (const m of [S.gone.procs, S.gone.files]) for (const [k2, t2] of m) if (now - t2 >= end) m.delete(k2);\n"
+  "      if (now - t < end) { if (t < lo) lo = t; break; }",
+  "      if (now - t < end) { if (t < lo) lo = t; continue; }"
  ],
  [
-  "SM4-8 the age-out forgets a key let go again since",
+  "SM4-8 a held key let go again at its time counted again",
   "history.js",
-  "    if (m.get(k) === t) m.delete(k);\n  }",
-  "    m.delete(k);\n  }"
+  "  if (m.get(k) === t || S.held[which].get(k) === t) return;",
+  "  if (m.get(k) === t) return;"
  ],
  [
   "SM4-9 the late threshold 2 s whatever Row life",
@@ -146,7 +146,7 @@
  [
   "SM4-24 the repeat answer's behind_ms let be",
   "main.js",
-  "      if (behindSecs(pic.behind_ms) !== behindSecs(this.pic.behind_ms)) { this.pic.behind_ms = pic.behind_ms; this.refresh({ top: true, hint: true }, cx); }\n",
+  "      if (behindSecs(pic.behind_ms) !== behindSecs(this.behindMs())) { this.lagNow = { seq: this.pic.seq, ms: pic.behind_ms }; this.refresh({ top: true, hint: true }, cx); }\n",
   ""
  ],
  [
@@ -158,8 +158,8 @@
  [
   "SM4-26 the bar keyed on raw behind_ms",
   "main.js",
-  "behind: (behindSecs(pic?.behind_ms) ?? 0) * 1000,",
-  "behind: behindSecs(pic?.behind_ms) === null ? 0 : Number(pic.behind_ms),"
+  "behind: (behindSecs(this.behindMs()) ?? 0) * 1000,",
+  "behind: behindSecs(this.behindMs()) === null ? 0 : Number(this.behindMs()),"
  ],
  [
   "SM4-27 the moment column times a late touch by its arrival",
@@ -250,5 +250,35 @@
   "tree.js",
   "    big.sort((a, b) => b[0] - a[0]);\n",
   ""
+ ],
+ [
+  "SM4-42 (SHOW-M5) a late ended process keeps its real end",
+  "changes.js",
+  "  if (!c.running && Number.isFinite(c.ended) && Number.isFinite(lastAt) && lastAt > c.ended) { c.real_ended = c.ended; c.ended = lastAt; }",
+  ""
+ ],
+ [
+  "SM4-43 (SHOW-M5) History takes the moved end",
+  "history.js",
+  "export const realEnd = pr => Number.isFinite(pr?.real_ended) ? pr.real_ended : pr?.ended;",
+  "export const realEnd = pr => pr?.ended;"
+ ],
+ [
+  "SM4-44 (SHOW-M5) a late delete with no last skipped",
+  "changes.js",
+  "        const e = l[i], t = typeof e.last === \"number\" ? e.last : e.gone;",
+  "        const e = l[i], t = e.last;"
+ ],
+ [
+  "SM4-45 (SHOW-M5) held keys never looked at again",
+  "history.js",
+  "    for (const w of [\"procs\", \"files\"]) for (const [k, t] of S.held[w]) if (!stillIn(S, w, k, t)) S.held[w].delete(k);",
+  ""
+ ],
+ [
+  "SM4-46 (SHOW-M5) a longer History setting counts afresh again",
+  "history.js",
+  "    const ix = S.ix, seen = new Set(), ends = S.ends = new Map();",
+  "    const ix = S.ix, seen = new Set(), ends = S.ends = new Map();\n    if (S.keepW !== keep) { if (S.keepW !== undefined && keep > S.keepW) lostReset(S); S.keepW = keep; }"
  ]
 ]
