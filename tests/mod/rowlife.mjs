@@ -802,6 +802,17 @@ if (on("q")) {
       clk += 5000;
       const wr = fileOf(book(st, () => X, () => X.life).whole(wpic(4, 5000, after()), "[]"), "src/w.rs");
       assert(inSeen(st, "src/w.rs", T - 3_540_100) && wr?.real === undefined, `the computer's clock set back: touches handed after it are still kept as handed (seen ${inSeen(st, "src/w.rs", T - 3_540_100)}, a late copy in a new Book: ${wr?.real !== undefined})`);
+      // ((MOD-2C3b) By pairs, the newest pair before a step back stops seen's walk, so w.rs above is kept either way; a pair
+      // more than 12 s before the newest touch is what a step back of 30 s still reaches: c.rs, handed 35 s before b.rs,
+      // stays as it was in a new Book 5 s behind (seen let go from the newest touch less 12 s, it was late again).)
+      {
+        const st3 = CH.lateStore(), c = () => ent("src/c.rs", T - 15_000), V = book(st3, () => X, () => X.life);
+        clk = T - 14_900; V.whole(wpic(1, 0, [c()]), "[]");
+        clk = T + 20_100; V.whole(wpic(2, 0, [c(), ent("src/b.rs", T + 20_000, 2)]), "[]");
+        clk = T - 9_000;
+        const cr = fileOf(book(st3, () => X, () => X.life).whole(wpic(2, 5000, [c(), ent("src/b.rs", T + 20_000, 2)]), "[]"), "src/c.rs");
+        assert(cr?.real === undefined && cr?.last === T - 15_000, `the clock set back 30 s, 5 s behind: a row handed 35 s before the newest touch stays as it was in a new Book (real ${cr?.real === T - 15_000})`);
+      }
     }
     // (4) MERGE-2M2a §5: Row life 0.5 s raised to 3.5 s at once at C (the floor at C - 0.5 s), comet-core 1.5 s behind; b.rs
     // read at C - 0.6 s arrives 0.9 s after the clicks.

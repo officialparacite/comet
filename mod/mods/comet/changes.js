@@ -653,10 +653,6 @@ export class Book {
     for (const S of [this.F, this.O]) for (const e of S.fresh) { const t = touchOf(e); if (t !== null && t > top) top = t; }
     const keep = Math.min(top, now) - LATE_MS - SEEN_SLACK_MS, adds = [];
     for (const S of [this.F, this.O]) for (const e of S.fresh) { const t = touchOf(e); if (t !== null && t >= keep) adds.push(e.path, t); }
-    // ((MOD-2C3b, REV-MOD-2C3 finding 4) And its places' (path, time) pairs as they came (before any is timed by its
-    // arrival): matched against the path's one time, a place older than its newest touch was late again in a new Book, its
-    // cable and ripple fired again.)
-    for (const c of this.P.list) if (Array.isArray(c.places)) for (const x of c.places) if (Array.isArray(x) && typeof x[0] === "string" && typeof x[2] === "number" && x[2] >= keep) adds.push(x[0], x[2]);
     if (sub.size && D) for (const x of [D[0], D[1]]) if (x && Array.isArray(x.set)) x.set = x.set.map(e => sub.get(e) ?? e);
     for (const k of CHANGES_ONLY) delete pic[k];
     pic.kind = "picture";
@@ -681,6 +677,11 @@ export class Book {
     // ((MOD-2C3) A process this picture doesn't hold: its record kept from its arrival LIFE_MOST_MS, as a path's.)
     // ((MOD-2C3b, REV-MOD-2C3 finding 1) LEFT_MOST at most, as a path's (a build's thousands of short processes).)
     if (wasP.size) { let n = 0; for (const [id, q] of wasP) if (!procsLate.has(id) && !this.P.by.has(id) && q && now - q.at < LIFE_MOST_MS) { if (++n > LEFT_MOST) break; procsLate.set(id, q); } }
+    // ((MOD-2C3b, REV-MOD-2C3 finding 4) And its places' (path, time) pairs as they came (the held procs', before any was
+    // timed by its arrival): matched against the path's one time, a place older than its newest touch was late again in a
+    // new Book, its cable and ripple fired again. After the process copies: a cut in their late look still lands before
+    // anything is stored.)
+    for (const c of this.P.list) if (Array.isArray(c.places)) for (const x of c.places) if (Array.isArray(x) && typeof x[0] === "string" && typeof x[2] === "number" && x[2] >= keep) adds.push(x[0], x[2]);
     // ((MOD-2C2, REV-MOD-2C1 finding 3) Both maps stored together, with no call between: cut in the processes' map, the store
     // kept the new arrivals with the processes' records of the hand before.) ((MOD-2C3) This hand's touches with them, and
     // the space known from now.)
