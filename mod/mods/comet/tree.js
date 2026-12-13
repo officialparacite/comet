@@ -224,7 +224,10 @@ export const groupKeyOf = k => typeof k === "string" && k.includes(GROUP_MARK);
  * every path of the project); inside a group when the name after that is one of its pattern's. */
 function placeOfKey(key) {
   const i = key.indexOf(GROUP_MARK);
-  return i < 0 ? [key, null] : [key.slice(0, i).replace(/\/$/, ""), key.slice(i + 1)];
+  if (i < 0) return [key, null];
+  // ((MOD-2C4) A group right under `/` ("/\u2063…"): its folder `/`, not the project's "".)
+  const f = key.slice(0, i);
+  return [f === "/" ? "/" : f.replace(/\/$/, ""), key.slice(i + 1)];
 }
 const isOut = p => p.startsWith("~/") || p.startsWith("$TMPDIR/") || p.startsWith("/") || p === "~" || p === "$TMPDIR";
 function insideOf(p, F, pat) {

@@ -256,5 +256,11 @@
 "flow.js",
 "!Array.isArray(e.who) || !(Number.isFinite(e.last) || typeof e.gone === \"number\")) continue;",
 "!Array.isArray(e.who)) continue;"
+],
+[
+"MOD2C4-43 (item 7) a group right under / taken as the project's (placeOfKey)",
+"tree.js",
+"  return [f === \"/\" ? \"/\" : f.replace(/\\/$/, \"\"), key.slice(i + 1)];",
+"  return [f.replace(/\\/$/, \"\"), key.slice(i + 1)];"
 ]
 ]

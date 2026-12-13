@@ -471,7 +471,15 @@ if (on(9)) {
       { before: m => { first = { open: isOpen(m, g.key), row: Boolean(m.L.row.get("tmp/run-2/y")?.live), ripple: m.flow.ripples.some(r => r.key === "tmp/run-2/y") }; } });
     assert(first.open && first.row && first.ripple, `ls's touch inside run-2/: the group open in the layout the picture came with, the file's row lit with its ripple (${JSON.stringify(first)})`);
     assert(isOpen(m, g.key) && opened(w)[g.key] === true && m.L.rows.some(r => r.key === "tmp/run-2/y" && r.live), `and kept open (${JSON.stringify(opened(w)[g.key])})`);
-    pass("9e (a group): opened, closed by hand, then another program's touch inside one of its folders opens it again, the file's row lit");
+    // (A group right under `/` ("/\u2063vol#": /vol1, /vol2, /vol3): its insides are /vol1/… and the rest, not the project's.)
+    {
+      const RG2 = "1@1/rg2", CG = "1@1/cargo", T3 = H().clock;
+      const pic = picture(3, T3, [proc(B, "bash", [], { pid: 900 }), proc(RG2, "rg", [], { parent: B, pid: 6003 }), proc(CG, "cargo", [], { parent: B, pid: 6004 })],
+        [entry("src/main.rs", [[CG, "read", 1, T3 - 10]]), entry("vol9/x", [[CG, "read", 1, T3 - 10]])], { outside: ["/vol1/a", "/vol2/b", "/vol3/c"].map(p => entry(p, [[RG2, "read", 1, T3 - 20]])) });
+      const rec = TR.closeRecord(pic, "/\u2063vol#", T3, 10000);
+      assert(rec.runs.length === 1 && rec.runs[0][0] === RG2 && rec.runs[0][1] === 6003, `a group right under /: its close is against rg, whose touches are inside it, not cargo's in the project (${JSON.stringify(rec.runs)})`);
+    }
+    pass("9e (a group): opened, closed by hand, then another program's touch inside one of its folders opens it again, the file's row lit; a group right under / holds /vol1/… alone");
   }
 }
 
