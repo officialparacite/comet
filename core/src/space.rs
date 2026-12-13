@@ -1445,6 +1445,11 @@ impl Watched {
         self.find_spot(path).is_some_and(|s| self.is_sensitive(s))
     }
 
+    /// Box `s`'s file's absolute path (History's focus: the files alerts name).
+    pub fn abs_path(&self, s: Spot) -> String {
+        self.abs_of(s)
+    }
+
     /// The box of `path` (absolute), if the record has one (History's focus).
     pub fn spot_of(&self, path: &str) -> Option<Spot> {
         self.find_spot(path)

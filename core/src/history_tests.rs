@@ -1131,6 +1131,18 @@ fn the_focus_spends_a_pictures_budget_on_the_focused_files_folds_as_a_picture_an
     assert_eq!((git["folder"].as_bool(), git["folded"].as_bool()), (Some(true), Some(true)), "{git}");
     assert!(git["why"].as_array().is_some_and(|w| !w.is_empty()), "{git}");
     assert!(f["files"].as_array().unwrap().iter().all(|e| e["path"] != ".git/objects"), "no inner folder of a folded box");
+    // All of it on disk now: the focus from its part, ranked and counted the same.
+    let d = TempDir::new("hist-focus-budget");
+    s.e.watched[0].hist.dir = Some(d.path().join("history"));
+    s.e.watched[0].hist.mem_cap = 0;
+    s.e.tick(9_000 * NS_PER_MS);
+    assert_eq!(s.e.watched[0].hist.sizes().0, 0, "nothing in memory");
+    let line = s.e.focus_line(0, 9_000 * NS_PER_MS, std::slice::from_ref(&id), false, None, None, false).unwrap();
+    let g: Value = serde_json::from_str(&line).unwrap();
+    let kept = touched(&g["files"]) + touched(&g["outside"]);
+    let left = g["files_left"].as_u64().unwrap() + g["outside_left"].as_u64().unwrap();
+    assert_eq!((kept, kept as u64 + left), (TOUCHED, 5_004), "from disk: {} {}", g["files_left"], g["outside_left"]);
+    assert_eq!(paths(&g["files"]), paths(&f["files"]), "the same entries");
 }
 
 #[test]

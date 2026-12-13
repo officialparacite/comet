@@ -2253,32 +2253,43 @@ pub fn answer(ctx: &Ctx, st: &Store, ask: &Ask, now: i64) -> Value {
             m.insert("next".into(), json!(next));
         }
         _ => {
-            let (inside, outside, total) = file_lists(ctx, &paths.names, &files, |r| json!(place[r]));
-            // A page: from after the cursor, entries and their `who` rows
-            // `limit` at most (one entry at least); what's after it counted.
-            let (inside, outside): (Vec<_>, Vec<_>) = match ask.after.as_deref() {
-                Some(a) if a.starts_with("o:") => (Vec::new(), outside.into_iter().filter(|e| path_order(&e.0, &a[2..]) == std::cmp::Ordering::Greater).collect()),
-                Some(a) => (inside.into_iter().filter(|e| path_order(&e.0, &a[2..]) == std::cmp::Ordering::Greater).collect(), outside),
+            // Each file spelled and put in path order, its entry made only if
+            // it's on this page: from after the cursor, entries and their
+            // `who` rows `limit` at most (one entry at least); what's after it
+            // counted.
+            let total: u64 = files.iter().map(FileAcc::total).sum();
+            let mut inside: Vec<(String, usize)> = Vec::new();
+            let mut outside: Vec<(String, usize)> = Vec::new();
+            for (i, abs) in paths.names.iter().enumerate() {
+                match ctx.spelled(abs) {
+                    (p, true) => inside.push((p, i)),
+                    (p, false) => outside.push((p, i)),
+                }
+            }
+            inside.sort_by(|a, b| path_order(&a.0, &b.0));
+            outside.sort_by(|a, b| path_order(&a.0, &b.0));
+            let after = |list: Vec<(String, usize)>, a: &str| list.into_iter().filter(|e| path_order(&e.0, a) == std::cmp::Ordering::Greater).collect::<Vec<_>>();
+            let (inside, outside) = match ask.after.as_deref() {
+                Some(a) if a.starts_with("o:") => (Vec::new(), after(outside, &a[2..])),
+                Some(a) => (after(inside, &a[2..]), outside),
                 None => (inside, outside),
             };
             let (mut room, mut last) = (ask.limit, None);
-            let mut page = |list: Vec<(String, Value, usize)>, tag: &str, out: &mut Vec<Value>| -> usize {
-                let mut left = 0;
-                for (path, e, rows) in list {
-                    let cost = 1 + rows;
-                    if left > 0 || (cost > room && last.is_some()) {
-                        left += 1;
-                        continue;
+            let mut page = |list: &[(String, usize)], tag: &str, out: &mut Vec<Value>| -> usize {
+                for (k, (path, i)) in list.iter().enumerate() {
+                    let cost = 1 + files[*i].who.len();
+                    if cost > room && last.is_some() {
+                        return list.len() - k;
                     }
                     room = room.saturating_sub(cost);
                     last = Some(format!("{tag}:{path}"));
-                    out.push(e);
+                    out.push(entry_of(ctx, path, &paths.names[*i], &files[*i], &|r| json!(place[r])));
                 }
-                left
+                0
             };
             let (mut a, mut b) = (Vec::new(), Vec::new());
-            let files_left = page(inside, "f", &mut a);
-            let outside_left = if files_left > 0 { outside.len() } else { page(outside, "o", &mut b) };
+            let files_left = page(&inside, "f", &mut a);
+            let outside_left = if files_left > 0 { outside.len() } else { page(&outside, "o", &mut b) };
             let next = (files_left + outside_left > 0).then_some(last).flatten();
             m.insert("files".into(), Value::from(a));
             m.insert("outside".into(), Value::from(b));
@@ -2294,54 +2305,38 @@ pub fn answer(ctx: &Ctx, st: &Store, ask: &Ask, now: i64) -> Value {
 
 /// The `files` and `outside` lists of an answer (each in path order), and
 /// every touch counted.
-type Listed = Vec<(String, Value, usize)>;
-
-/// (Each entry with its path and how many `who` rows it has.)
-fn file_lists(ctx: &Ctx, names: &[String], files: &[FileAcc], who: impl Fn(usize) -> Value) -> (Listed, Listed, u64) {
-    let mut inside = Vec::new();
-    let mut outside = Vec::new();
-    let mut total = 0;
-    for (abs, f) in names.iter().zip(files) {
-        let (path, is_in) = ctx.spelled(abs);
-        total += f.total();
-        let mut e = Map::new();
-        e.insert("path".into(), json!(path));
-        if f.folder {
-            e.insert("folder".into(), json!(true));
-        }
-        e.insert("did".into(), serde_json::to_value(f.did()).unwrap_or_default());
-        let mut n = Map::new();
-        for k in [Kind::Read, Kind::Write, Kind::New, Kind::Gone] {
-            if f.n[k as usize] > 0 {
-                n.insert(k.word().into(), json!(f.n[k as usize]));
-            }
-        }
-        e.insert("n".into(), Value::Object(n));
-        e.insert("first".into(), json!(ms(f.first)));
-        e.insert("last".into(), json!(ms(f.last)));
-        if let Some(g) = f.gone() {
-            e.insert("gone".into(), json!(ms(g)));
-            if let Some(to) = &f.moved_to {
-                e.insert("moved_to".into(), json!(ctx.spelled(to).0));
-            }
-        }
-        if ctx.sensitive(abs) {
-            e.insert("sensitive".into(), json!(true));
-        }
-        if f.lib {
-            e.insert("library".into(), json!(true));
-        }
-        let rows: Vec<Value> = f.rows().into_iter().map(|(r, d, c, t)| json!([who(r), d, c, ms(t)])).collect();
-        let n = rows.len();
-        e.insert("who".into(), Value::from(rows));
-        match is_in {
-            true => inside.push((path, Value::Object(e), n)),
-            false => outside.push((path, Value::Object(e), n)),
+/// A file's entry in an answer (§3.1): spelled `path`, absolute `abs`.
+fn entry_of(ctx: &Ctx, path: &str, abs: &str, f: &FileAcc, who: &dyn Fn(usize) -> Value) -> Value {
+    let mut e = Map::new();
+    e.insert("path".into(), json!(path));
+    if f.folder {
+        e.insert("folder".into(), json!(true));
+    }
+    e.insert("did".into(), serde_json::to_value(f.did()).unwrap_or_default());
+    let mut n = Map::new();
+    for k in [Kind::Read, Kind::Write, Kind::New, Kind::Gone] {
+        if f.n[k as usize] > 0 {
+            n.insert(k.word().into(), json!(f.n[k as usize]));
         }
     }
-    inside.sort_by(|a, b| path_order(&a.0, &b.0));
-    outside.sort_by(|a, b| path_order(&a.0, &b.0));
-    (inside, outside, total)
+    e.insert("n".into(), Value::Object(n));
+    e.insert("first".into(), json!(ms(f.first)));
+    e.insert("last".into(), json!(ms(f.last)));
+    if let Some(g) = f.gone() {
+        e.insert("gone".into(), json!(ms(g)));
+        if let Some(to) = &f.moved_to {
+            e.insert("moved_to".into(), json!(ctx.spelled(to).0));
+        }
+    }
+    if ctx.sensitive(abs) {
+        e.insert("sensitive".into(), json!(true));
+    }
+    if f.lib {
+        e.insert("library".into(), json!(true));
+    }
+    let rows: Vec<Value> = f.rows().into_iter().map(|(r, d, c, t)| json!([who(r), d, c, ms(t)])).collect();
+    e.insert("who".into(), Value::from(rows));
+    Value::Object(e)
 }
 
 /// The answer about a space with no record now (not open nor watched all
@@ -2449,10 +2444,26 @@ pub struct FocusPart {
     files: Vec<FocusFile>,
     by_path: HashMap<Arc<str>, usize>,
     /// Its files past PART_FILES (touched longest ago): each path's hash,
-    /// sorted, and whether it's in the space. Counted, never sent.
+    /// sorted, and whether it's in the space, and how many are and aren't.
+    /// Counted, never sent.
     beyond: Vec<(u64, bool)>,
+    beyond_n: (usize, usize),
     /// What it couldn't read (a segment gone bad): touches, from, to.
     unread: (u64, i64, i64),
+    /// How the space spells paths (to rank it again when it grows).
+    key: String,
+    whole: bool,
+    home: String,
+    tmp: String,
+    /// Its files ranked once, so a seq looks at TOUCHED of them at most
+    /// beside memory's: the others by their newest touch, the newest first,
+    /// the library reads apart; each circle's newest; those deleted (or
+    /// renamed away); and which are in the space.
+    order: Vec<usize>,
+    lib_order: Vec<usize>,
+    firm: Vec<usize>,
+    gones: Vec<usize>,
+    inside: Vec<bool>,
 }
 
 fn path_hash(p: &str) -> u64 {
@@ -2460,6 +2471,30 @@ fn path_hash(p: &str) -> u64 {
 }
 
 impl FocusPart {
+    /// Its files ranked (`order` and the rest).
+    fn rank(&mut self, ctx: &Ctx) {
+        let f = &self.files;
+        let mut order: Vec<usize> = (0..f.len()).filter(|&i| !f[i].lib).collect();
+        order.sort_unstable_by_key(|&i| (std::cmp::Reverse(f[i].last), i));
+        let mut lib_order: Vec<usize> = (0..f.len()).filter(|&i| f[i].lib).collect();
+        lib_order.sort_unstable_by_key(|&i| (std::cmp::Reverse(f[i].last), i));
+        let mut newest: HashMap<u32, (i64, usize)> = HashMap::new();
+        for (i, x) in f.iter().enumerate() {
+            for &(c, _, _, l) in &x.who {
+                let e = newest.entry(c).or_insert((l, i));
+                if l > e.0 || (l == e.0 && i < e.1) {
+                    *e = (l, i);
+                }
+            }
+        }
+        let mut firm: Vec<usize> = newest.values().map(|&(_, i)| i).collect();
+        firm.sort_unstable();
+        firm.dedup();
+        self.gones = (0..f.len()).filter(|&i| f[i].gone().is_some()).collect();
+        self.inside = self.paths.iter().map(|p| ctx.spelled(p).1).collect();
+        (self.order, self.lib_order, self.firm) = (order, lib_order, firm);
+    }
+
     /// Part `d` (segments spilled since this one was made) joined to it.
     pub fn merge_in(&mut self, d: FocusPart) {
         let mut names: HashMap<String, u32> = self.circles.iter().enumerate().map(|(i, c)| (c.clone(), i as u32)).collect();
@@ -2489,10 +2524,14 @@ impl FocusPart {
         }
         self.beyond.extend(d.beyond);
         self.beyond.sort_unstable();
+        self.beyond.dedup_by_key(|x| x.0);
+        self.beyond_n = (self.beyond.iter().filter(|x| x.1).count(), self.beyond.iter().filter(|x| !x.1).count());
         self.unread = add_bad(self.unread, d.unread);
         self.segs.extend(d.segs);
         self.segs.sort_unstable();
         self.segs.dedup();
+        let ctx = Ctx { key: self.key.clone(), whole: self.whole, home: self.home.clone(), tmp: self.tmp.clone(), ..Ctx::default() };
+        self.rank(&ctx);
     }
 }
 
@@ -2563,7 +2602,7 @@ pub fn focus_part(ctx: &Ctx, st: &Store, ids: &[String], kids: bool, lo: i64, no
         };
         files[f].touch(c, &t);
     });
-    let mut part = FocusPart { segs: focus_segs(st, lo), lo, circles: circles.names, paths, files, by_path, beyond: Vec::new(), unread };
+    let mut part = FocusPart { segs: focus_segs(st, lo), lo, circles: circles.names, paths, files, by_path, beyond: Vec::new(), beyond_n: (0, 0), unread, key: ctx.key.clone(), whole: ctx.whole, home: ctx.home.clone(), tmp: ctx.tmp.clone(), order: Vec::new(), lib_order: Vec::new(), firm: Vec::new(), gones: Vec::new(), inside: Vec::new() };
     if part.files.len() > PART_FILES {
         // The newest PART_FILES with every detail, the rest counted.
         let mut order: Vec<usize> = (0..part.files.len()).collect();
@@ -2571,10 +2610,13 @@ pub fn focus_part(ctx: &Ctx, st: &Store, ids: &[String], kids: bool, lo: i64, no
         let (keep, rest) = order.split_at(PART_FILES);
         part.beyond = rest.iter().map(|&i| (path_hash(&part.paths[i]), ctx.spelled(&part.paths[i]).1)).collect();
         part.beyond.sort_unstable();
+        part.beyond.dedup_by_key(|x| x.0);
+        part.beyond_n = (part.beyond.iter().filter(|x| x.1).count(), part.beyond.iter().filter(|x| !x.1).count());
         let (paths, files): (Vec<Arc<str>>, Vec<FocusFile>) = keep.iter().map(|&i| (part.paths[i].clone(), std::mem::take(&mut part.files[i]))).unzip();
         part.by_path = paths.iter().enumerate().map(|(i, p)| (p.clone(), i)).collect();
         (part.paths, part.files) = (paths, files);
     }
+    part.rank(ctx);
     part
 }
 
@@ -2616,33 +2658,67 @@ pub fn focus(w: &Watched, inp: &Inputs, ctx: &Ctx, now: i64, ids: &[String], kid
         });
         files[f].touch(c, &t);
     });
-    // What's on disk: merged where memory has the file too, else its own;
-    // past its detail, counted (once, beside memory's).
+    // What's on disk: merged where memory has the file too; of the rest,
+    // only what could take a place (its TOUCHED newest, each circle's
+    // newest, those deleted, those alerts name), the others counted (and
+    // those past its detail, once beside memory's). A seq's work is memory's
+    // and TOUCHED's, whatever the part holds.
     let mut beyond = (0usize, 0usize);
     let mut part_names: Vec<&str> = Vec::new();
+    let alerted: HashSet<String> = w.alerts.iter().map(|a| w.abs_path(a.spot)).collect();
     if let Some(p) = part {
-        for (i, pf) in p.files.iter().enumerate() {
-            let path: &str = &p.paths[i];
-            let f = *by_path.entry(path).or_insert_with(|| {
-                part_names.push(path);
-                files.push(FocusFile::default());
-                files.len() - 1
-            });
+        let mut taken: Vec<bool> = vec![false; p.files.len()];
+        let merge = |files: &mut Vec<FocusFile>, f: usize, pf: &FocusFile| {
             // (Its circles are the focus's first ones, in its order.)
             for &(c, d, n, l) in &pf.who {
                 files[f].add(c, d, n, l, pf.newest, pf.lib, pf.folder);
             }
+        };
+        for (f, name) in names.iter().enumerate() {
+            if let Some(&i) = p.by_path.get(*name) {
+                taken[i] = true;
+                merge(&mut files, f, &p.files[i]);
+            }
         }
+        let mut wanted: Vec<usize> = p.order.iter().copied().filter(|&i| !taken[i]).take(TOUCHED).collect();
+        wanted.extend(p.lib_order.iter().copied().filter(|&i| !taken[i]).take(TOUCHED));
+        wanted.extend(p.firm.iter().copied().filter(|&i| !taken[i]));
+        wanted.extend(p.gones.iter().copied().filter(|&i| !taken[i] && p.files[i].gone().is_some_and(|g| now - g <= GONE_NS)));
+        wanted.extend(alerted.iter().filter_map(|a| p.by_path.get(a.as_str()).copied()).filter(|&i| !taken[i]));
+        wanted.sort_unstable();
+        wanted.dedup();
+        for &i in &wanted {
+            taken[i] = true;
+            part_names.push(&p.paths[i]);
+            files.push(FocusFile::default());
+            let f = files.len() - 1;
+            merge(&mut files, f, &p.files[i]);
+        }
+        // The rest of its detail: counted, those deleted past GONE_NS not.
+        for (i, t) in taken.iter().enumerate() {
+            if !t && p.files[i].gone().is_none_or(|g| now - g <= GONE_NS) {
+                match p.inside[i] {
+                    true => beyond.0 += 1,
+                    false => beyond.1 += 1,
+                }
+            }
+        }
+        // Past its detail: counted, less those memory has too (each
+        // memory file looked up once in the sorted hashes).
         if !p.beyond.is_empty() {
-            let mem: HashSet<u64> = names.iter().map(|n| path_hash(n)).collect();
-            for &(h, inside) in &p.beyond {
-                if !mem.contains(&h) {
+            let (mut bin, mut bout) = p.beyond_n;
+            for name in &names {
+                let h = path_hash(name);
+                let at = p.beyond.partition_point(|x| x.0 < h);
+                if let Some(&(_, inside)) = p.beyond.get(at).filter(|x| x.0 == h) {
                     match inside {
-                        true => beyond.0 += 1,
-                        false => beyond.1 += 1,
+                        true => bin = bin.saturating_sub(1),
+                        false => bout = bout.saturating_sub(1),
                     }
                 }
             }
+            beyond.0 += bin;
+            beyond.1 += bout;
         }
     }
     names.extend(part_names);
@@ -2651,7 +2727,6 @@ pub fn focus(w: &Watched, inp: &Inputs, ctx: &Ctx, now: i64, ids: &[String], kid
     // ones, the newest deletes first; then the rest, the newest first;
     // library reads last. A file deleted more than GONE_NS ago is gone from
     // it (as from a picture), not counted.
-    let (_, alerted) = w.marked_paths();
     let shown: Vec<usize> = (0..files.len()).filter(|&i| files[i].gone().is_none_or(|g| now - g <= GONE_NS)).collect();
     let mut newest: HashMap<u32, (i64, usize)> = HashMap::new();
     for &i in &shown {
