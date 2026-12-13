@@ -1529,18 +1529,18 @@ fn show_what_a_million_touches_cost() {
             }
             s.e.tick(70_000 * NS_PER_MS);
             let ids = std::slice::from_ref(&id);
-            if let crate::history::Prep::Wait(Some(job)) | crate::history::Prep::Ready(Some(job)) = s.e.focus_prepare(0, ids, true, 70_000 * NS_PER_MS) {
+            if let crate::history::Prep::Wait(Some(mut job)) | crate::history::Prep::Ready(Some(mut job)) = s.e.focus_prepare(0, ids, true, 70_000 * NS_PER_MS) {
                 let t = std::time::Instant::now();
-                let part = crate::history::part_work(&job);
+                let part = crate::history::part_work(&mut job);
                 grow_ms = t.elapsed().as_secs_f64() * 1e3;
                 s.e.focus_part_done(&job.slot, job.n, part);
             }
             s.e.hist_dir = s.e.watched[0].hist.dir.clone();
             s.e.hist_disk_cap = Some(s.e.watched[0].hist.disk_bytes() - 1);
             s.e.tick(71_000 * NS_PER_MS);
-            if let crate::history::Prep::Wait(Some(job)) | crate::history::Prep::Ready(Some(job)) = s.e.focus_prepare(0, ids, true, 71_000 * NS_PER_MS) {
+            if let crate::history::Prep::Wait(Some(mut job)) | crate::history::Prep::Ready(Some(mut job)) = s.e.focus_prepare(0, ids, true, 71_000 * NS_PER_MS) {
                 let t = std::time::Instant::now();
-                let part = crate::history::part_work(&job);
+                let part = crate::history::part_work(&mut job);
                 shrink_ms = t.elapsed().as_secs_f64() * 1e3;
                 s.e.focus_part_done(&job.slot, job.n, part);
             }
@@ -1697,14 +1697,15 @@ fn a_parked_answers_pages_need_no_walk_show_one_moment_and_send_each_run_once() 
     places.sort_unstable();
     assert_eq!(places, (0..300).collect::<Vec<u64>>(), "each run sent once");
     assert_eq!(s.e.asks.parked().0, 1);
-    // A cursor whose answer is no longer parked walks again, its moment
-    // pinned, from where its page ended.
+    // A cursor whose answer is no longer parked asks again from the first
+    // page (part ENG-HIST5, the third review's finding 3: a walk again was
+    // of another moment, its runs' places moved).
     for (p, b) in &saved {
         std::fs::write(p, b).unwrap();
     }
-    s.e.asks.forget(None);
+    drop(s.e.asks.forget(None));
     let again = s.e.history(0, &proc_ask(&id, true).paged(Some(1_000), first["next"].as_str().map(str::to_string)).unwrap(), 305_000 * NS_PER_MS);
-    assert_eq!((again["to"].clone(), paths(&again["files"]).first().copied()), (first["to"].clone(), paths(&whole["files"]).get(paths(&first["files"]).len()).copied()), "{}", again["to"]);
+    assert_eq!((again["code"].as_str(), again["help"].as_str()), (Some("io"), Some("ask again from its first page")), "{again}");
     // A 🧹 lets parked answers go.
     let p2 = s.e.history(0, &proc_ask(&id, true).paged(Some(10), None).unwrap(), 305_000 * NS_PER_MS);
     assert!(p2["next"].is_string() && s.e.asks.parked().0 >= 1);
@@ -1740,8 +1741,16 @@ fn an_ask_reads_no_further_than_the_runs_of_a_segment_it_wants_nothing_of() {
     let n = b.len();
     b[n - 8..n - 4].copy_from_slice(&u32::MAX.to_le_bytes());
     std::fs::write(&files[1], &b).unwrap();
+    crate::history::SEG_READ.with(|n| n.set(0));
     let a = ask(&mut s, 31_000, &proc_ask(&cc_id, false));
     assert_eq!((a["touches"].as_u64(), a["dropped"].as_u64()), (Some(51), Some(0)), "rg's segment not read past its runs: {}", a["dropped"]);
+    // Not read past them, not only not parsed (part ENG-HIST5, the third
+    // review's finding 13: the whole file was read).
+    let len = |p: &std::path::Path| std::fs::metadata(p).unwrap().len();
+    let read = crate::history::SEG_READ.with(|n| n.get());
+    let runs_end = crate::history::seg_runs_end(&files[1]);
+    assert_eq!(read, len(&files[0]) + runs_end, "cc's segment whole, rg's head and runs alone ({} of its {} bytes)", runs_end, len(&files[1]));
+    assert!(runs_end * 2 < len(&files[1]));
     let r = ask(&mut s, 31_000, &proc_ask(&rg_id, false));
     assert_eq!(r["dropped"].as_u64(), Some(51), "read whole for rg, its bad touch found: {}", r["dropped"]);
 }
@@ -1770,27 +1779,34 @@ fn a_focuss_part_adds_and_takes_away_one_segment_at_a_time_and_is_never_made_aga
     reads(&mut s, &cc, 20_000, "c", 150);
     s.e.tick(22_500 * NS_PER_MS);
     let had = s.e.focus_parts[0].part.clone().unwrap();
-    let job = match s.e.focus_prepare(0, &ids, false, 22_500 * NS_PER_MS) {
+    let mut job = match s.e.focus_prepare(0, &ids, false, 22_500 * NS_PER_MS) {
         crate::history::Prep::Wait(Some(j)) => j,
         _ => panic!("a job that adds, waited for"),
     };
     assert!(job.base.is_some() && job.take.seg_count() == 0 && job.add.seg_count() >= 1, "grown, not made again");
-    assert_eq!(s.e.focus_parts[0].part.as_ref().unwrap().segs, had.segs, "the part is as it was until its job is done");
-    let p = crate::history::part_work(&job);
+    // (The job has the part, not a copy of it: part ENG-HIST5, the third
+    // review's finding 11.)
+    assert_eq!(job.base.as_ref().unwrap().segs, had.segs, "the part as it was");
+    drop(had);
+    assert!(s.e.focus_parts[0].part.is_none() && std::sync::Arc::strong_count(job.base.as_ref().unwrap()) == 1, "the job's own");
+    let p = crate::history::part_work(&mut job);
     s.e.focus_part_done(&job.slot, job.n, p);
     // Past the length (30 s): the oldest segments go; the part takes them
-    // away, each read alone, and stands in meanwhile.
+    // away, each read alone, and the focus waits for it (part ENG-HIST5,
+    // the third review's finding 10: a part standing in meanwhile counted
+    // the old segment's touches of files touched since too).
     s.e.tick(44_000 * NS_PER_MS);
     let now_segs = s.e.watched[0].hist.seg_seqs();
     assert!(now_segs.first() > before.first(), "{before:?} {now_segs:?}");
-    let job = match s.e.focus_prepare(0, &ids, false, 44_000 * NS_PER_MS) {
-        crate::history::Prep::Ready(Some(j)) => j,
-        crate::history::Prep::Wait(Some(j)) => panic!("waits: adds {:?} takes {:?}; had {:?}, the store {:?} {:?}", j.add.seg_spans(), j.take.seg_spans(), before, now_segs, s.e.watched[0].hist.seg_spans()),
+    let mut job = match s.e.focus_prepare(0, &ids, false, 44_000 * NS_PER_MS) {
+        crate::history::Prep::Wait(Some(j)) => j,
+        crate::history::Prep::Ready(Some(j)) => panic!("stands in: adds {:?} takes {:?}; had {:?}, the store {:?} {:?}", j.add.seg_spans(), j.take.seg_spans(), before, now_segs, s.e.watched[0].hist.seg_spans()),
         crate::history::Prep::Ready(None) => panic!("ready, no job: {:?} {:?}", s.e.focus_parts[0].target, s.e.watched[0].hist.seg_seqs()),
         crate::history::Prep::Wait(None) => panic!("waits, no job"),
     };
+    assert!(matches!(s.e.focus_prepare(0, &ids, false, 44_010 * NS_PER_MS), crate::history::Prep::Wait(None)), "waits while its job runs");
     assert!(job.base.is_some() && job.add.seg_count() == 0 && job.take.seg_count() >= 1, "taken away, not made again");
-    let p = crate::history::part_work(&job);
+    let p = crate::history::part_work(&mut job);
     s.e.focus_part_done(&job.slot, job.n, p);
     let g = focus(&mut s, 44_000, &[&id], false);
     let names: Vec<String> = focus_counts(&g).into_iter().map(|c| c.0).collect();
@@ -1803,8 +1819,22 @@ fn a_focuss_part_adds_and_takes_away_one_segment_at_a_time_and_is_never_made_aga
 
 #[test]
 fn a_job_holds_its_segments_opens_none_and_copies_only_its_range() {
+    // (In a child process: it counts this process's open files and lowers
+    // its limit on them, which the tests beside it would move or feel: part
+    // ENG-HIST5, the third review's finding 14.)
+    let out = crate::sys::in_child("history_tests::child_a_job_holds_its_segments_opens_none_and_copies_only_its_range");
+    let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert!(out.status.success() && said.contains("held, copied by range, and the limit raised from 256"), "{said}");
+}
+
+#[test]
+#[ignore]
+fn child_a_job_holds_its_segments_opens_none_and_copies_only_its_range() {
     // The second review's finding 4: each queued ask held every segment of
     // the length open, past the Mac's 256 files.
+    if !crate::sys::is_child() {
+        return;
+    }
     let d = TempDir::new("hist4-holds");
     let dir = d.path().join("history");
     let mut s = S::with(engine_with(keeping(1800), false));
@@ -1841,6 +1871,7 @@ fn a_job_holds_its_segments_opens_none_and_copies_only_its_range() {
     let now = crate::sys::raise_open_files().unwrap();
     assert_eq!(now, hard.clamp(256, crate::sys::OPEN_FILES), "{soft} {hard} {now}");
     assert!(crate::serve::HIST_LIMIT >= std::time::Duration::from_secs(30) && crate::serve::CLI_HIST_WAIT > crate::serve::HIST_LIMIT);
+    println!("held, copied by range, and the limit raised from 256 to {now}");
 }
 
 #[test]
@@ -2078,4 +2109,384 @@ fn runs_that_go_inside_the_spill_loop_stop_it_at_one_segment() {
     s.e.watched[0].hist.mem_bytes = held - 1_500;
     s.e.tick(20_000 * NS_PER_MS);
     assert_eq!(s.e.watched[0].hist.sizes().2, 1, "one segment: {:?}", s.e.watched[0].hist.sizes());
+}
+
+// ------------------------------------------- part ENG-HIST5: the third review
+
+#[test]
+fn a_panic_while_masking_masks_a_runs_whole_command_line_in_pictures_history_and_its_files() {
+    // The third review's finding 1: a panic in masking (planted here; the
+    // review's was `%€`) ended serve. Now it masks the whole command line,
+    // where History takes a run and where a picture shows one.
+    let d = TempDir::new("hist5-mask-panic");
+    let dir = d.path().join("history");
+    let mut s = S::new();
+    s.e.watched[0].hist.dir = Some(dir.clone());
+    let shell = proc(20, 1, "/bin/zsh");
+    s.at(20, shell.clone(), What::Other("lookup".into()));
+    s.fork(1_000, &shell, &proc(30, 20, "/bin/zsh"));
+    let curl = proc(30, 20, "/usr/bin/curl");
+    crate::secrets::FAIL.with(|f| f.set(1));
+    s.exec(1_001, &curl, "/usr/bin/curl", &["curl", "-u", "alice:s3cret", "https://x.io/?q=5%€"]);
+    s.open(1_100, &curl, "/w/p/src/a.rs", false);
+    let p = s.pic(1_200);
+    crate::secrets::FAIL.with(|f| f.set(0));
+    let whole = json!(["***", "***", "***", "***"]);
+    assert_eq!(circle(&p, "curl")["argv"], whole, "the picture");
+    let id = circle(&p, "curl")["id"].as_str().unwrap().to_string();
+    let a = ask(&mut s, 1_300, &proc_ask(&id, false));
+    assert_eq!((a["runs"][0]["argv"].clone(), a["runs"][0]["argc"].as_u64()), (whole, Some(4)), "History's run, its words counted");
+    // Masked as it is now once masking works again (the picture's own).
+    assert_eq!(circle(&s.pic(1_400), "curl")["argv"], json!(["curl", "-u", "alice:***", "https://x.io/?q=5%€"]));
+    s.e.watched[0].hist.mem_cap = 0;
+    s.e.tick(3_000 * NS_PER_MS);
+    let files = segs(&dir);
+    assert!(!files.is_empty());
+    assert!(files.iter().all(|f| !String::from_utf8_lossy(&std::fs::read(f).unwrap()).contains("s3cret")), "nothing of it on disk");
+}
+
+#[test]
+fn a_focuss_part_nobody_asks_for_lets_its_files_go_within_two_minutes_and_the_disk_bound_counts_them_meanwhile() {
+    // The third review's finding 2: a part went only when another focus was
+    // asked, and held every segment of its part on disk past the length
+    // meanwhile, outside the disk bound's count.
+    let d = TempDir::new("hist5-idle-part");
+    let dir = d.path().join("history");
+    let mut s = S::with(engine_with(keeping(30), false));
+    spilling(&mut s, &dir, 100);
+    let cc = family(&mut s, "cc");
+    reads(&mut s, &cc, 1_000, "a", 300);
+    let id = circle(&s.pic(5_000), "cc")["id"].as_str().unwrap().to_string();
+    assert_eq!(focus_counts(&focus(&mut s, 5_000, &[&id], false)).len(), 300);
+    let held = segs(&dir);
+    assert!(held.len() >= 2, "{}", held.len());
+    let bytes = s.e.watched[0].hist.disk_bytes();
+    // No focus asked from here on. Past the length the store lets its
+    // segments go; the part's holds keep them on disk, and the disk bound
+    // counts them while they're there.
+    s.e.tick(40_000 * NS_PER_MS);
+    assert_eq!(s.e.watched[0].hist.seg_count(), 0, "let go by the store");
+    assert!(held.iter().all(|p| p.exists()), "held by the part");
+    assert_eq!(s.e.watched[0].hist.disk_bytes(), bytes, "counted while held");
+    // Two minutes after its last ask (5 s), the part goes, its files with it.
+    s.e.tick(124_000 * NS_PER_MS);
+    assert_eq!(s.e.focus_parts.len(), 1, "kept two minutes");
+    s.e.tick(125_500 * NS_PER_MS);
+    assert!(s.e.focus_parts.is_empty(), "no focus was asked, and it went");
+    assert!(held.iter().all(|p| !p.exists()), "its files went with its holds: {:?}", held.iter().filter(|p| p.exists()).collect::<Vec<_>>());
+    assert_eq!(s.e.watched[0].hist.disk_bytes(), 0);
+}
+
+#[test]
+fn a_file_the_disk_bound_let_go_is_counted_once_though_a_hold_keeps_it_a_while() {
+    // The third review's finding 2, its other side: held files are counted
+    // in the bound, but one the bound let go itself was counted when it
+    // went; counted again, its hold made the bound let one more go every
+    // second until the hold ended.
+    let d = TempDir::new("hist5-bound-held");
+    let dir = d.path().join("history");
+    let mut s = S::with(engine_with(keeping(1800), false));
+    spilling(&mut s, &dir, 100);
+    let cc = family(&mut s, "cc");
+    reads(&mut s, &cc, 1_000, "a", 600);
+    let id = circle(&s.pic(8_000), "cc")["id"].as_str().unwrap().to_string();
+    focus(&mut s, 8_000, &[&id], false);
+    let files = segs_by_seq(&dir);
+    let n = files.len();
+    assert!(n >= 3, "{n}");
+    // One byte under: the oldest goes, held by the part.
+    s.e.hist_disk_cap = Some(s.e.watched[0].hist.disk_bytes() - 1);
+    s.e.tick(9_000 * NS_PER_MS);
+    assert_eq!(s.e.watched[0].hist.seg_count(), n - 1);
+    assert!(files[0].exists(), "held");
+    for t in 10..20 {
+        s.e.tick(t * 1_000 * NS_PER_MS);
+    }
+    assert_eq!(s.e.watched[0].hist.seg_count(), n - 1, "no other segment let go for it");
+    let a = ask(&mut s, 20_500, &proc_ask(&id, false));
+    assert_eq!(a["dropped"].as_u64(), Some(s.e.watched[0].hist.dropped.iter().map(|d| d.2).sum::<u64>()));
+    assert!(a["dropped"].as_u64().unwrap() > 0 && a["dropped"].as_u64() < Some(200), "one segment's: {}", a["dropped"]);
+    // The focus asked again takes it away, and the file goes.
+    focus(&mut s, 21_000, &[&id], false);
+    assert!(!files[0].exists());
+}
+
+#[test]
+fn a_cursor_whose_answer_is_gone_asks_again_from_the_first_page_and_each_page_sends_every_run_its_rows_name_before() {
+    // The third review's finding 3: a cursor whose parked answer was gone
+    // walked again later, runs had gone past the length meanwhile, every
+    // later run's place moved, and runs first named before were never sent.
+    let mut s = S::with(engine_with(keeping(60), false));
+    let cargo = cargo_build_until(&mut s, 0..60);
+    let id = circle(&s.pic(61_500), "cargo")["id"].as_str().unwrap().to_string();
+    let first = ask(&mut s, 62_000, &proc_ask(&id, true).paged(Some(200), None).unwrap());
+    let next = first["next"].as_str().unwrap().to_string();
+    // The answer goes (60 s with no page asked), and the oldest rustc goes
+    // past the length meanwhile.
+    let _ = cargo;
+    crate::history::SKEW.with(|k| k.set(61 * NS_PER_S));
+    let gone = ask(&mut s, 63_100, &proc_ask(&id, true).paged(Some(200), Some(next)).unwrap());
+    crate::history::SKEW.with(|k| k.set(0));
+    assert_eq!((gone["code"].as_str(), gone["help"].as_str()), (Some("io"), Some("ask again from its first page")), "{gone}");
+    assert_eq!(s.e.asks.parked().0, 0, "it went");
+    // From the first page again: one moment, every row's run sent on its
+    // page or one before, each run once, the places the whole list's.
+    let mut page = ask(&mut s, 63_100, &proc_ask(&id, true).paged(Some(200), None).unwrap());
+    let (at, total) = (page["at"].clone(), page["runs_total"].as_u64().unwrap());
+    let mut sent: Vec<u64> = Vec::new();
+    let mut files = 0;
+    loop {
+        assert_eq!(page["at"], at);
+        sent.extend(page["runs"].as_array().unwrap().iter().map(|r| r["place"].as_u64().unwrap()));
+        for e in page["files"].as_array().unwrap() {
+            assert!(e["who"].as_array().unwrap().iter().all(|w| sent.contains(&w[0].as_u64().unwrap())), "{e}");
+        }
+        files += page["files"].as_array().unwrap().len();
+        let Some(n) = page["next"].as_str().map(str::to_string) else { break };
+        page = ask(&mut s, 63_200, &proc_ask(&id, true).paged(Some(200), Some(n)).unwrap());
+    }
+    sent.sort_unstable();
+    assert_eq!(sent, (0..total).collect::<Vec<u64>>());
+    assert_eq!(files as u64, ask(&mut s, 63_100, &proc_ask(&id, true).paged(Some(200_000), None).unwrap())["files"].as_array().unwrap().len() as u64);
+}
+
+#[test]
+fn parked_answers_are_two_at_most_and_their_bytes_bounded_and_go_60_s_after_their_last_page() {
+    // The third review's finding 13: nothing tested PARKED, PARKED_BYTES or
+    // PARKED_NS.
+    let mut s = S::with(engine_with(keeping(600), false));
+    cargo_build_until(&mut s, 0..30);
+    let id = circle(&s.pic(31_500), "cargo")["id"].as_str().unwrap().to_string();
+    let paged = |n: usize, after: Option<&Value>| proc_ask(&id, true).paged(Some(n), after.map(|a| a["next"].as_str().unwrap().to_string())).unwrap();
+    let a = ask(&mut s, 32_000, &paged(10, None));
+    let b = ask(&mut s, 32_000, &paged(11, None));
+    assert_eq!(s.e.asks.parked().0, 2);
+    // A third: the least recently paged (a) goes.
+    let c = ask(&mut s, 32_000, &paged(12, None));
+    assert_eq!(s.e.asks.parked().0, crate::history::PARKED);
+    assert_eq!(ask(&mut s, 32_000, &paged(10, Some(&a)))["code"], "io", "a went");
+    // A page marks its answer used: b paged, then a fourth: c goes.
+    assert!(ask(&mut s, 32_000, &paged(11, Some(&b)))["files"].is_array());
+    let _d = ask(&mut s, 32_000, &paged(13, None));
+    assert!(ask(&mut s, 32_000, &paged(11, Some(&b)))["files"].is_array(), "b stays");
+    assert_eq!(ask(&mut s, 32_000, &paged(12, Some(&c)))["code"], "io", "c went");
+    // 60 s after its last page an answer goes, at the next prune.
+    crate::history::SKEW.with(|k| k.set(crate::history::PARKED_NS - NS_PER_S));
+    drop(s.e.asks.prune());
+    assert_eq!(s.e.asks.parked().0, 2, "59 s: kept");
+    crate::history::SKEW.with(|k| k.set(crate::history::PARKED_NS + 2 * NS_PER_S));
+    drop(s.e.asks.prune());
+    crate::history::SKEW.with(|k| k.set(0));
+    assert_eq!(s.e.asks.parked().0, 0, "61 s: gone");
+    // Past the bytes: the newest alone stays (its pages can be had).
+    s.e.asks = crate::history::Asks::with_bounds(crate::history::PARKED_NS, 1);
+    let e = ask(&mut s, 32_000, &paged(10, None));
+    let f = ask(&mut s, 32_000, &paged(10, None));
+    assert_eq!(s.e.asks.parked().0, 1);
+    assert!(ask(&mut s, 32_000, &paged(10, Some(&f)))["files"].is_array());
+    assert_eq!(ask(&mut s, 32_000, &paged(10, Some(&e)))["code"], "io");
+    // And a page cut from its own hold: pushed out of the parked answers
+    // after its cursor was looked at, it's still cut (the third review's
+    // finding 7: it answered io).
+    s.e.asks = crate::history::Asks::default();
+    let g = ask(&mut s, 32_000, &paged(10, None));
+    let (since, cleared, keep_s) = (s.e.watched[0].hist.since, s.e.watched[0].hist.cleared, s.e.watched[0].hist.keep_s());
+    let job = s.e.asks.claim("sp1", since, cleared, keep_s, &paged(10, Some(&g))).expect("parked");
+    drop(s.e.asks.forget(None));
+    let p = job.cut();
+    assert!(p["files"].as_array().is_some_and(|f| !f.is_empty()) && p["code"].is_null(), "{p}");
+    // A walk whose caller left is partial: never parked (the third
+    // review's finding 4).
+    let (ctx, mut copy) = s.e.history_job(0, &paged(10, None), 32_000 * NS_PER_MS).unwrap();
+    copy.cancel = Some(std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)));
+    let mut asks = crate::history::Asks::default();
+    asks.answer(&ctx, &copy, &paged(10, None), 32_000 * NS_PER_MS);
+    assert_eq!(asks.parked().0, 0, "nobody's walk");
+    // A 🧹 after it's looked at: its page is never cut.
+    let h = ask(&mut s, 32_000, &paged(10, None));
+    let job = s.e.asks.claim("sp1", since, cleared, keep_s, &paged(10, Some(&h))).expect("parked");
+    s.e.history_clear(Some(0), 32_100 * NS_PER_MS);
+    assert!(job.stale() && job.cut()["code"] == "io");
+}
+
+#[test]
+fn the_parts_thread_changes_a_part_a_focus_has_before_it_makes_a_new_one() {
+    // The third review's finding 13: the order was untested (one edit from
+    // first in, first out).
+    let d = TempDir::new("hist5-part-order");
+    let dir = d.path().join("history");
+    let mut s = S::with(engine_with(keeping(1800), false));
+    spilling(&mut s, &dir, 100);
+    s.e.hist_async = true;
+    let (bash, rg) = two_programs(&mut s);
+    reads(&mut s, &rg, 2_000, "r", 300);
+    let p = s.pic(6_000);
+    let (rg_id, bash_id) = (circle(&p, "rg")["id"].as_str().unwrap().to_string(), circle(&p, "bash")["id"].as_str().unwrap().to_string());
+    let _ = bash;
+    let job = |s: &mut S, ids: &[String], kids: bool, ms: i64| match s.e.focus_prepare(0, ids, kids, ms * NS_PER_MS) {
+        crate::history::Prep::Wait(Some(j)) | crate::history::Prep::Ready(Some(j)) => j,
+        _ => panic!("no job"),
+    };
+    let mut first = job(&mut s, std::slice::from_ref(&rg_id), false, 6_000);
+    let part = crate::history::part_work(&mut first);
+    s.e.focus_part_done(&first.slot, first.n, part);
+    // A spill: rg's part grows; and a new focus's first part.
+    reads(&mut s, &rg, 10_000, "q", 200);
+    let new = job(&mut s, std::slice::from_ref(&bash_id), true, 13_000);
+    let grow = job(&mut s, std::slice::from_ref(&rg_id), false, 13_000);
+    assert!(new.base.is_none() && grow.base.is_some());
+    let todo = [new, grow];
+    assert_eq!(crate::history::next_part(todo.iter()), 1, "the growth first");
+    assert_eq!(crate::history::next_part(todo[..1].iter()), 0, "else the oldest");
+}
+
+#[test]
+fn at_most_four_foci_keep_a_part_the_least_recently_asked_going() {
+    // The third review's finding 11: a part a focus, none bounded but by
+    // the two minutes.
+    let d = TempDir::new("hist5-part-slots");
+    let dir = d.path().join("history");
+    let mut s = S::with(engine_with(keeping(1800), false));
+    spilling(&mut s, &dir, 50);
+    let cc = family(&mut s, "cc");
+    let mut ids = Vec::new();
+    for k in 0..6i32 {
+        let pid = 100 + k;
+        s.fork(1_000 + k as i64 * 1_000, &cc, &proc(pid, 11, "/usr/bin/cc"));
+        let kid = proc(pid, 11, &format!("/usr/bin/k{k}"));
+        s.exec(1_001 + k as i64 * 1_000, &kid, &format!("/usr/bin/k{k}"), &[&format!("k{k}")]);
+        reads(&mut s, &kid, 1_010 + k as i64 * 1_000, &format!("k{k}-"), 60);
+    }
+    let p = s.pic(9_000);
+    for k in 0..6 {
+        ids.push(circle(&p, &format!("k{k}"))["id"].as_str().unwrap().to_string());
+    }
+    for (k, id) in ids.iter().enumerate() {
+        focus(&mut s, 9_000 + k as i64 * 100, &[id], false);
+    }
+    assert_eq!(s.e.focus_parts.len(), crate::history::PART_SLOTS);
+    let kept: Vec<String> = s.e.focus_parts.iter().map(|p| p.key.key[1].clone()).collect();
+    assert!(!kept.contains(&ids[0]) && !kept.contains(&ids[1]) && kept.contains(&ids[5]), "the least recently asked went: {kept:?}");
+    // Asked again, the oldest of those kept stays; a new one pushes out the next.
+    focus(&mut s, 9_700, &[&ids[2]], false);
+    focus(&mut s, 9_800, &[&ids[0]], false);
+    let kept: Vec<String> = s.e.focus_parts.iter().map(|p| p.key.key[1].clone()).collect();
+    assert!(kept.contains(&ids[2]) && kept.contains(&ids[0]) && !kept.contains(&ids[3]), "{kept:?}");
+    let st = s.e.parts_status();
+    assert_eq!(st.as_array().unwrap().len(), 4);
+    assert!(st[0]["bytes"].as_u64() > Some(0) && st[0]["segments"].as_u64() > Some(0), "{st}");
+}
+
+#[test]
+fn a_file_a_record_let_go_while_a_job_held_it_is_never_taken_back_counted_twice_or_unlinked_from_under_a_new_one() {
+    // The third review's finding 8: a new record of the space took back the
+    // files its let-go record counted dropped, a held file's end unlinked by
+    // its name, and a new record numbered its files from those it found.
+    let d = TempDir::new("hist5-held-letgo");
+    let dir = d.path().join("history");
+    let mut s = S::with(engine_with(keeping(1800), false));
+    spilling(&mut s, &dir, 20);
+    let cc = family(&mut s, "cc");
+    for k in 0..5 {
+        reads(&mut s, &cc, 1_000 + k * 2_000, &format!("a{k}-"), 30);
+    }
+    let id = circle(&s.pic(11_000), "cc")["id"].as_str().unwrap().to_string();
+    let (_ctx, copy) = s.e.history_job(0, &proc_ask(&id, false), 11_000 * NS_PER_MS).unwrap();
+    let old = segs_by_seq(&dir);
+    assert!(old.len() >= 4, "{}", old.len());
+    let held: u64 = s.e.watched[0].hist.sizes().1 + s.e.watched[0].hist.sizes().0 as u64;
+    // The pane closes (its record let go) while the job holds them; the disk
+    // bound, under them now, lets them go as files no record holds: counted
+    // already, they're not counted again.
+    s.e.close(0);
+    assert!(old.iter().all(|p| p.exists()), "held");
+    s.e.hist_disk_cap = Some(1);
+    s.e.tick(11_500 * NS_PER_MS);
+    s.e.hist_disk_cap = None;
+    // It opens again: a new record of the same space and folder.
+    let mut l = crate::listing::Listing::empty();
+    l.ensure("src/a.rs", false, true);
+    s.e.watch(0, l, 12_000 * NS_PER_MS);
+    s.e.watched[0].hist.mem_cap = 20;
+    let a = ask(&mut s, 12_100, &proc_ask(&id, false));
+    assert_eq!((a["touches"].as_u64(), a["dropped"].as_u64()), (Some(0), Some(held)), "counted once, never answered: {a}");
+    assert!(old.iter().all(|p| !p.exists()), "not taken back");
+    // Its own files are numbered on from the record before's, and the old
+    // job's end unlinks none of them.
+    reads(&mut s, &cc, 13_000, "b", 60);
+    s.e.tick(15_000 * NS_PER_MS);
+    let new = segs_by_seq(&dir);
+    assert!(!new.is_empty() && new.iter().all(|p| !old.contains(p)), "{new:?} {old:?}");
+    drop(copy);
+    assert!(new.iter().all(|p| p.exists()), "the old holds unlinked none of the new files");
+    let b = ask(&mut s, 20_000, &proc_ask(&id, false));
+    assert_eq!((b["touches"].as_u64(), b["dropped"].as_u64()), (Some(60), Some(held)), "{b}");
+}
+
+#[test]
+fn a_held_file_the_disk_bound_let_go_before_a_stop_is_never_taken_back_at_the_start() {
+    // The third review's finding 8, scenario C: a segment the bound let go
+    // stayed on disk while a focus's part held it; at TERM and the next
+    // start the record took it back (answered and counted dropped), and the
+    // bound let it go and counted it again.
+    let d = TempDir::new("hist5-held-term");
+    let dir = d.path().join("history");
+    let mut s = S::with(engine_with(keeping(1800), false));
+    spilling(&mut s, &dir, 100);
+    let cc = family(&mut s, "cc");
+    reads(&mut s, &cc, 1_000, "a", 500);
+    let id = circle(&s.pic(7_000), "cc")["id"].as_str().unwrap().to_string();
+    focus(&mut s, 7_000, &[&id], false);
+    let files = segs_by_seq(&dir);
+    s.e.hist_disk_cap = Some(s.e.watched[0].hist.disk_bytes() - 1);
+    s.e.tick(8_000 * NS_PER_MS);
+    assert!(files[0].exists(), "held by the part");
+    let lost: u64 = s.e.watched[0].hist.dropped.iter().map(|d| d.2).sum();
+    assert!(lost > 0);
+    s.e.history_persist();
+    let mut t = restarted(&dir, 9_000);
+    t.e.watched[0].hist.mem_cap = 100;
+    assert!(!files[0].exists(), "not taken back");
+    let a = ask(&mut t, 9_100, &proc_ask(&id, false));
+    assert_eq!((a["dropped"].as_u64(), a["touches"].as_u64()), (Some(lost), Some(500 - lost)), "counted once: {a}");
+    drop(s);
+}
+
+#[test]
+fn a_files_library_reads_stay_with_their_own_circles_row_in_the_focuss_compact_rows() {
+    // The third review's finding 9: the cut put a file's library count on
+    // its first row by insertion, the rows were sorted by circle, and a
+    // take-away took it from another circle's row: the file lost its
+    // library mark, and a focus ranked it among the others.
+    let d = TempDir::new("hist5-far-lib");
+    let dir = d.path().join("history");
+    let mut settings = keeping(30);
+    settings.show.library = true;
+    let mut s = S::with(engine_with(settings, false));
+    spilling(&mut s, &dir, 40);
+    s.e.part_files = 10;
+    let (bash, rg) = two_programs(&mut s);
+    // cat (another kid of bash) reads the library file first, then rg reads
+    // it 12 s later; each reads 50 more files after, newer.
+    s.fork(1_100, &bash, &proc(13, 11, "/bin/bash"));
+    let cat = proc(13, 11, "/bin/cat");
+    s.exec(1_101, &cat, "/bin/cat", &["cat"]);
+    s.open(1_200, &cat, "/usr/lib/libz.dylib", false);
+    reads(&mut s, &cat, 1_300, "c", 50);
+    s.open(13_200, &rg, "/usr/lib/libz.dylib", false);
+    reads(&mut s, &rg, 13_300, "r", 50);
+    s.e.tick(15_000 * NS_PER_MS);
+    let bash_id = circle(&s.pic(15_000), "bash")["id"].as_str().unwrap().to_string();
+    let lib = |f: &Value| f["outside"].as_array().unwrap().iter().find(|e| e["path"] == "/usr/lib/libz.dylib").cloned();
+    let f = focus(&mut s, 15_000, &[&bash_id], true);
+    assert!(lib(&f).is_none() && s.e.focus_parts[0].part.as_ref().unwrap().sizes().1 > 0, "past the part's detail: {f}");
+    // cat's segment goes past the length (30 s): its row of the file goes
+    // with its own library read; rg's row keeps its own.
+    s.e.tick(41_000 * NS_PER_MS);
+    focus(&mut s, 41_000, &[&bash_id], true);
+    // rg reads it again (memory): every touch of it a library read still.
+    s.open(42_000, &rg, "/usr/lib/libz.dylib", false);
+    let g = focus(&mut s, 42_500, &[&bash_id], true);
+    let e = lib(&g).unwrap_or_else(|| panic!("{g}"));
+    assert_eq!((e["library"].clone(), e["who"][0][2].as_u64()), (json!(true), Some(2)), "{e}");
 }

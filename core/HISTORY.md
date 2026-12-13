@@ -138,7 +138,10 @@ crash leaves the files for the next serve (finding 5).
   path also keeps whether the record said its box was sensitive (the live focus ranks by it).
 - **How long:** every touch within the History length, and nothing older: a touch past the length is never in an
   answer, leaves memory at the next upkeep (once a second), and a file on disk goes once its newest touch is past the
-  length (each file spans at most 10 s, so nothing stays on disk more than 11 s past the length). With History off
+  length (each file spans at most 10 s, so nothing stays on disk more than 11 s past the length, but for a file a hold
+  keeps: an ask's job holds the segments it reads until it's done, 30 s at most, and a live focus's part those it has
+  until it takes them away, at its next ask, or goes, two minutes after its last ask, whether any focus is asked or
+  not: part ENG-HIST5, the third review's finding 2). With History off
   the store keeps only the last 10 s (the live focus needs them: §4) and History asks answer nothing.
 - **Memory and disk:** in memory up to 1,048,576 touches a space, and 16 MiB with the paths and runs they name (each
   path once: its letters and about 72 bytes; each run about 200 bytes with its command line). A run goes 5 s after its
@@ -159,6 +162,9 @@ crash leaves the files for the next serve (finding 5).
   2048 MiB by default, 16 MiB to 1 TiB; `comet-core settings history-disk MIB`). Past it, the oldest segment files go
   first, whichever space's (a space with no record now too); every touch in them is counted in `dropped` with its
   range (a record's in its answers, another's in its state file for its next record). Checked at most once a second.
+  The files a hold keeps after their store let them go count toward the bound while they're on disk (part ENG-HIST5,
+  the third review's finding 2), but for one the bound let go itself: it counted it once, when it went (counted again,
+  its hold would make the bound let one more go every second until the hold ended).
 - **What a store says of itself** (`h-HASH.state`, 600, beside its segments; written whole, a new file renamed into its
   place): from when it's whole (`since`, and `kept_since` and `gaps` below), its last clear, what it dropped (ranges,
   256 at most: past that the oldest two are one, their counts summed), its segments then (each one's number, range and
@@ -173,7 +179,12 @@ crash leaves the files for the next serve (finding 5).
   a segment the state listed that's missing, or whose head can't be read, is counted by its listed range, and a file
   whose head says another size than the file's, or a segment of an older format (`CMHS\x02`), by its head (never read,
   and gone; serve's sweep at its start keeps such a file within the length until then); another folder's (or a record let
-  go) counts what it held and its files go. Never written while History is off.
+  go) counts what it held and its files go. A file the state doesn't hold (not listed, numbered before it: let go past
+  the length, by the bound or a clear, while a hold kept it on disk; or any file of a record let go, or of another folder)
+  is never taken back, nor counted again: it goes (part ENG-HIST5, the third review's finding 8: a file a job held when
+  its record was let go was taken back by the next record, answered and counted dropped at once). A record numbers its
+  segments on from the record before's, and a hold's end unlinks only the file it holds (its device, inode, size and
+  time), never a newer one at its name. Never written while History is off.
 - **Restart of serve:** told to stop (TERM, INT, HUP), serve writes each store's touches in memory as segments too,
   and the next serve's record of that space (the same Herdr space id and the same folder) takes them back as it
   starts: History survives an update or a launchd restart. Segments and state files no record takes go when they're
@@ -220,12 +231,18 @@ Whole Mac: from `/` without the first `/`), and given back the same way. Every a
   `outside_left` (`touches_left`) count what comes after the page, and `next` is the cursor that asks for it
   (`--after NEXT`; null on the last page). An answer with more pages is walked once and parked on History's thread
   (part ENG-HIST4, the second review's findings 2 and 6: every page walked every segment again, 91 pages of the burst
-  took 210-220 s, each at its own moment): `next` is `c:ID:TO:INDEX:` and where the page ended (`f:PATH`, `o:PATH`,
-  `t:MS:K`); a page of a parked answer needs no walk, no copy and no file, and carries the first page's `at`, `from`
+  took 210-220 s, each at its own moment): `next` is `c:ID:INDEX` (the parked answer and where the page after starts);
+  a page of a parked answer needs no walk, no copy and no file, and carries the first page's `at`, `from`
   and `to` (one moment: a file touched between pages is in none, as it's after `to`). At most 2 answers are parked
   (about 256 MB at most, the least recently used going first), each 60 s after its last page, and a space's go at its
-  🧹, History off, a new length or its record let go; a cursor whose answer is gone walks again with `to` pinned to
-  its `TO`, from where its page ended. `touches` is the whole answer's on every page (a `--file` page's touches are
+  🧹, History off, a new length or its record let go. History's asks thread lets those past their time go every few
+  seconds, asks or none, and frees them there, never on serve's thread (part ENG-HIST5, the third review's finding 5);
+  a walk whose caller left before its end is never parked (finding 4); a page is cut from its own hold on the answer, so
+  an answer pushed out after serve took the page's ask still gives that page (finding 7). A cursor whose answer is no
+  longer parked (past its 60 s, pushed out, a restart, a 🧹) answers `io`, "this answer's next pages are no longer
+  kept", help "ask again from its first page" (finding 3): a walk again would be of another moment, with the runs gone
+  past the length since missing and every later run's place moved, so its pages and the client's would name runs by
+  different places; asked again from the first page, every page's rows name runs sent on that page or one before. `touches` is the whole answer's on every page (a `--file` page's touches are
   its own).
 - `runs`: the runs the page's rows name for the first time (each run is sent once, on the page whose rows name it
   first; the runs no row names on the first page), each `{"place":0,"run":"3907@1765112540100","id":CIRCLE,"pid":3907,
@@ -233,8 +250,9 @@ Whole Mac: from `/` without the first `/`), and given back the same way. Every a
   which rows name it by; `id` its circle now, or when it was last seen; `touches` its touches in the range), oldest
   start first; `runs_total` the whole list's length.
 - An answer to an ask copied before a 🧹, History off or its record let go, made after it, is the common fields with
-  every list empty and `"cleared":true` (the second review's finding 12: it was sent with what was cleared). Past 4
-  asks waiting for History's thread an ask answers `io` ("busy: ask again in a moment"). serve waits 30 s for a History
+  every list empty and `"cleared":true` (the second review's finding 12: it was sent with what was cleared), looked at
+  again just before it's sent (part ENG-HIST5, the third review's finding 15). Past 4 asks waiting for History's thread
+  an ask answers `io` ("busy: ask again in a moment"), before anything's copied for it (finding 6). serve waits 30 s for a History
   answer (the command line 40 s), then `no_engine`.
 
 ### 3.1 A program's whole life: `history --space ID --proc CIRCLE [--kids] [--from MS] [--to MS]`
@@ -312,22 +330,27 @@ end; with `--changes`, kind `changes` as changes-protocol.md says, its own serie
   "why":[…],"count":N}`), its files after it at their own paths, as in a picture; every other folder above a file a
   plain folder entry (`{"path":"src","folder":true}`) before its files, in path order;
 - what's on disk is read for the focus on History's parts thread (part ENG-HIST4: a thread of its own, so its work never
-  holds an ask up; serve's thread reads no segment) and kept while the focus is asked (two minutes after its last ask
-  at most): each seq walks memory alone. The part is kept by the space's record, its last clear and its length (the
+  holds an ask up; serve's thread reads no segment) and kept while the focus is asked (two minutes after its last ask,
+  whether another focus is asked or not, and four parts at most, all spaces together, the least recently asked going
+  first: part ENG-HIST5, the third review's findings 2 and 11): each seq walks memory alone. The part is kept by the space's record, its last clear and its length (the
   second review's finding 1: one made before a 🧹, History off or a shorter length brought the cleared touches back
   once the store spilled again), and goes at a 🧹, History off or a new length. When the store's segments change (a
   generation number, not a compare of every segment), the part is made anew from the one it is, never read again
   whole (findings 3 and 7): a segment spilled since is read and added, that one alone, the focus waiting for it (no
   touch missing between memory and the part); one gone past the length is read and taken away, that one alone, its
-  file held until then, the part standing in meanwhile (what it has from before the focus's range is left out, a
-  segment's 10 s at most); one the disk's bound let go within the range is waited for too (its touches are counted
+  file held until then, the focus waiting for it too (part ENG-HIST5, the third review's finding 10: a part standing in
+  meanwhile counted that segment's touches of files touched since too: 1,001 for a file touched 1,000 times in it and
+  once after); one the disk's bound let go within the range is waited for likewise (its touches are counted
   dropped, so the part doesn't show them). Each segment is read whole for the part, so taking one away is exact (a
   file's rows count each kind of touch). The part keeps every detail of 100,000 files at most, cut back after each
   change (finding 5): those a picture always sends whatever their number (sensitive, alerted, each circle's newest,
-  those deleted within the last 10 s), then the newest; the rest keep compact rows (by their path's hash, about 40
-  bytes a circle), counted in `files_left` and `outside_left`, and merged into a file memory has too (its `who` counts
-  its touches on disk as well). A focus waits for its part (at most its `--wait` plus 10 s, then `io`, "still reading
-  History's files");
+  those deleted within the last 10 s), then the newest; the rest keep compact rows (by their path's hash, 48 bytes a
+  circle with its own counts of library reads and listings, found by a binary search: part ENG-HIST5, the third review's
+  findings 9 and 11), counted in `files_left` and `outside_left`, and merged into a file memory has too (its `who` counts
+  its touches on disk as well). A part's job changes the part where it is, the slot giving it up meanwhile (the focus
+  waits), so no job copies a part (the third review's finding 11), and History's parts thread takes a job that changes
+  a part a focus has (it grows or shrinks) before a part's first. A focus waits for its part (at most its `--wait` plus
+  10 s, then `io`, "still reading History's files");
 - `since`, `kept_since`, `gaps`, `dropped`, `dropped_from` and `dropped_to`, as an ask's (finding 10);
 - `procs`: the focused circles, their kids' (with `--kids`) and the circles above them (so every `parent` is listed),
   as the whole picture has them; `alerts`, `unseen` and the counts as the whole picture's (`lib_left`, as above, only
@@ -340,7 +363,11 @@ takes no `--unfold` (`bad_args`), `--kids` needs a `--focus`.
 "bytes":N,"dropped":N,"why":null}]`, one a record: touches in memory and on disk, its segment files, paths and runs
 kept, about how many bytes it takes, what a full disk dropped and why the last file couldn't be written (no path);
 and `"open_files":N`, serve's soft limit on open files (raised at its start from launchd's 256 to 4,096 within the
-hard limit, part ENG-HIST4).
+hard limit, part ENG-HIST4); `"history_asks":{"parked":N,"parked_bytes":N,"waiting":N,"copies":N}`, the answers parked
+for their next pages (about their bytes), the asks waiting for History's asks thread, and the copies made for it (a busy
+ask makes none); and `"history_parts":[{"space":ID,"files":N,"compact":N,"bytes":N,"segments":N,"job":B}]`, the foci's
+parts from disk: their files with every detail, their compact files, about all the bytes they take, the segments they
+hold, and whether a job changes them now (part ENG-HIST5).
 
 ## 4. How the History length reaches the engine
 settings.json `history_s` (0, or 10 to 1800; 300 when missing), changed with `comet-core settings history

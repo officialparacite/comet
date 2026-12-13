@@ -288,32 +288,75 @@ struct Seg {
 #[derive(Debug)]
 pub struct SegPin {
     file: PathBuf,
-    /// (jobs holding it, the store let it go).
-    state: Mutex<(u32, bool)>,
+    /// Its size, and the file it is (device, inode) as it was made or
+    /// adopted: a hold's end unlinks that file alone, never a newer one at
+    /// its name (part ENG-HIST5, the third review's finding 8).
+    bytes: u64,
+    made: Option<(u64, u64, u64, i64, i64)>,
+    state: Mutex<PinState>,
+}
+
+/// Who holds a segment file and whether the store let it go (by the disk
+/// bound itself, `bound`).
+#[derive(Debug, Default)]
+struct PinState {
+    holds: u32,
+    let_go: bool,
+    bound: bool,
+}
+
+/// A file's identity: its device, inode, size and change time (a link's
+/// own, never followed): a new file at a freed inode differs in one of them.
+fn file_id(file: &Path) -> Option<(u64, u64, u64, i64, i64)> {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::symlink_metadata(file).ok().map(|m| (m.dev(), m.ino(), m.size(), m.mtime(), m.mtime_nsec()))
 }
 
 impl SegPin {
-    fn new(file: PathBuf) -> Arc<SegPin> {
-        Arc::new(SegPin { file, state: Mutex::new((0, false)) })
+    fn new(file: PathBuf, bytes: u64) -> Arc<SegPin> {
+        let made = file_id(&file);
+        Arc::new(SegPin { file, bytes, made, state: Mutex::new(PinState::default()) })
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, (u32, bool)> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, PinState> {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// The store lets it go: unlinked now if no job holds it (true), else
-    /// by the last job's end.
-    fn let_go(&self) -> bool {
-        let mut s = self.lock();
-        s.1 = true;
-        if s.0 == 0 {
+    /// Its file unlinked, if it's still the one it was.
+    fn unlink(&self) {
+        if self.made.is_none_or(|m| file_id(&self.file) == Some(m)) {
             let _ = std::fs::remove_file(&self.file);
         }
-        s.0 == 0
+    }
+
+    /// The store lets it go (`bound`: the disk bound did, counting it):
+    /// unlinked now if no job holds it (true), else by the last job's end.
+    fn let_go(&self, bound: bool) -> bool {
+        let mut s = self.lock();
+        s.let_go = true;
+        s.bound |= bound;
+        if s.holds == 0 {
+            self.unlink();
+        }
+        s.holds == 0
     }
 
     fn held(&self) -> bool {
-        self.lock().0 > 0
+        self.lock().holds > 0
+    }
+
+    /// Its bytes while a hold keeps it on disk after the store let it go,
+    /// as the disk bound counts them (part ENG-HIST5, the third review's
+    /// finding 2): 0 when the bound let it go itself (it counted it once,
+    /// then: counted again, its hold would make the bound let a segment go
+    /// every second until the hold ends).
+    fn held_bytes(&self) -> u64 {
+        let s = self.lock();
+        if s.holds > 0 && !s.bound {
+            self.bytes
+        } else {
+            0
+        }
     }
 }
 
@@ -324,7 +367,7 @@ pub struct Pinned(Arc<SegPin>);
 
 impl Pinned {
     fn on(p: &Arc<SegPin>) -> Pinned {
-        p.lock().0 += 1;
+        p.lock().holds += 1;
         Pinned(p.clone())
     }
 }
@@ -338,9 +381,9 @@ impl Clone for Pinned {
 impl Drop for Pinned {
     fn drop(&mut self) {
         let mut s = self.0.lock();
-        s.0 = s.0.saturating_sub(1);
-        if s.0 == 0 && s.1 {
-            let _ = std::fs::remove_file(&self.0.file);
+        s.holds = s.holds.saturating_sub(1);
+        if s.holds == 0 && s.let_go {
+            self.0.unlink();
         }
     }
 }
@@ -377,6 +420,11 @@ struct SegHead {
     /// Renames' departures it holds (a touch's place and its new name's).
     #[serde(default)]
     moves: u32,
+    /// The bytes of its runs (they come first, after the head): an ask that
+    /// wants none of them reads those alone (part ENG-HIST5, the third
+    /// review's finding 13). 0 in a head written before: read run by run.
+    #[serde(default)]
+    runs_bytes: u64,
 }
 
 /// What a space's History says of itself on disk (`h-HASH.state`, 600,
@@ -1080,8 +1128,13 @@ impl Store {
     /// jobs holding it are done (kept listed meanwhile, so the sweep and
     /// the disk bound leave it).
     fn seg_let_go(&mut self, p: Arc<SegPin>) {
+        self.seg_let_go_by(p, false);
+    }
+
+    /// `seg_let_go`, by the disk bound (`bound`) or not.
+    fn seg_let_go_by(&mut self, p: Arc<SegPin>, bound: bool) {
         self.segs_gen += 1;
-        if !p.let_go() {
+        if !p.let_go(bound) {
             self.doomed.push(p);
         }
     }
@@ -1253,20 +1306,22 @@ impl Store {
             recs.extend_from_slice(&lp.to_le_bytes());
             recs.extend_from_slice(&y.run.to_le_bytes());
         }
-        let head = SegHead { space: self.id.clone(), key: self.key.clone(), first: lo, last: hi, n: chunk.len() as u32, paths: paths.len() as u32, runs: runs.len() as u32, wrote: now, moves: moves.len() as u32 };
-        let mut out = Vec::with_capacity(recs.len() + 4096);
+        // Its runs first: an ask that wants none of them reads no further.
+        let mut run_b = Vec::new();
+        for r in &runs {
+            let j = serde_json::to_vec(r).unwrap_or_default();
+            run_b.extend_from_slice(&(j.len() as u32).to_le_bytes());
+            run_b.extend_from_slice(&j);
+        }
+        let head = SegHead { space: self.id.clone(), key: self.key.clone(), first: lo, last: hi, n: chunk.len() as u32, paths: paths.len() as u32, runs: runs.len() as u32, wrote: now, moves: moves.len() as u32, runs_bytes: run_b.len() as u64 };
+        let mut out = Vec::with_capacity(recs.len() + run_b.len() + 4096);
         out.extend_from_slice(MAGIC);
         // Its whole size (filled in below): a file of another size is no segment.
         out.extend_from_slice(&0u64.to_le_bytes());
         let h = serde_json::to_vec(&head).unwrap_or_default();
         out.extend_from_slice(&(h.len() as u32).to_le_bytes());
         out.extend_from_slice(&h);
-        // Its runs first: an ask that wants none of them reads no further.
-        for r in &runs {
-            let j = serde_json::to_vec(r).unwrap_or_default();
-            out.extend_from_slice(&(j.len() as u32).to_le_bytes());
-            out.extend_from_slice(&j);
-        }
+        out.extend_from_slice(&run_b);
         for p in &paths {
             out.extend_from_slice(&(p.len() as u32).to_le_bytes());
             out.extend_from_slice(p.as_bytes());
@@ -1289,7 +1344,7 @@ impl Store {
             .open(&file)
             .and_then(|mut f| f.write_all(&out).and_then(|_| f.flush()));
         match wrote {
-            Ok(()) => Ok(Seg { pin: SegPin::new(file.clone()), file, first: lo, last: hi, n: chunk.len() as u32, seq, bytes: size, hold: None }),
+            Ok(()) => Ok(Seg { pin: SegPin::new(file.clone(), size), file, first: lo, last: hi, n: chunk.len() as u32, seq, bytes: size, hold: None }),
             Err(e) => {
                 // Not one made through a link: create_new refused what was there.
                 if e.kind() != std::io::ErrorKind::AlreadyExists {
@@ -1318,7 +1373,12 @@ impl Store {
         // more, counted.
         let mut listed: HashMap<u64, (i64, i64, u32)> = HashMap::new();
         let mut crash: Option<(u64, i64, i64, u64)> = None;
-        if let Some(st) = read_state(&dir, &self.id) {
+        let state = read_state(&dir, &self.id);
+        if let Some(st) = &state {
+            // Numbered on from the records before (part ENG-HIST5, the third
+            // review's finding 8: a new record numbered from the files it
+            // found, and an old hold's end unlinked its file of that name).
+            self.seg_n = self.seg_n.max(st.seg_n);
             self.cleared = self.cleared.max(st.cleared);
             self.dropped = st.dropped.iter().copied().filter(|d| d.1 >= cut).collect();
             match st.key.as_deref() == Some(self.key.as_str()) {
@@ -1341,7 +1401,7 @@ impl Store {
                 }
             }
         }
-        self.adopt_files(&dir, now, &mut listed);
+        self.adopt_files(&dir, now, &mut listed, state.as_ref());
         // A segment the state file listed that isn't there (or whose head
         // can't be read): counted by its listed range (finding 9).
         let gone_cut = cut.max(self.cleared);
@@ -1361,11 +1421,15 @@ impl Store {
         self.save_state(now, false);
     }
 
-    /// The segments a serve before left for this space at this folder; a
-    /// file under one's name whose head says another size is counted by its
-    /// head and goes (finding 9); `listed` keeps the state file's segments
-    /// not found here.
-    fn adopt_files(&mut self, dir: &Path, now: i64, listed: &mut HashMap<u64, (i64, i64, u32)>) {
+    /// The segments a serve before left for this space at this folder that
+    /// its state file `state` says are still its own (`state_holds`: one
+    /// a record let go, or that went past the length, the disk bound or a
+    /// clear before the state was written, was counted then, or is past it,
+    /// and goes: part ENG-HIST5, the third review's finding 8); a file under
+    /// one's name whose head says another size is counted by its head and
+    /// goes (finding 9); `listed` keeps the state file's segments not found
+    /// here.
+    fn adopt_files(&mut self, dir: &Path, now: i64, listed: &mut HashMap<u64, (i64, i64, u32)>, state: Option<&State>) {
         let Ok(rd) = std::fs::read_dir(dir) else { return };
         let prefix = format!("h-{:016x}-", space_hash(&self.id, &self.key));
         let cut = self.cutoff(now).max(self.cleared);
@@ -1378,11 +1442,16 @@ impl Store {
                 continue;
             }
             let file = e.path();
+            if !state_holds(state, &self.key, Some(seq)) {
+                listed.remove(&seq);
+                let _ = std::fs::remove_file(&file);
+                continue;
+            }
             match read_head_said(&file) {
                 Ok((h, said, len)) if h.space == self.id && h.key == self.key => {
                     listed.remove(&seq);
                     match size_ok(said, len) {
-                        true if h.last >= cut => found.push(Seg { pin: SegPin::new(file.clone()), file, first: h.first, last: h.last, n: h.n, seq, bytes: said, hold: None }),
+                        true if h.last >= cut => found.push(Seg { pin: SegPin::new(file.clone(), said), file, first: h.first, last: h.last, n: h.n, seq, bytes: said, hold: None }),
                         true => {
                             let _ = std::fs::remove_file(&file);
                         }
@@ -1407,9 +1476,12 @@ impl Store {
         self.segs.make_contiguous().sort_by_key(|s| s.seq);
     }
 
-    /// The bytes its segment files take.
+    /// The bytes its segment files take on disk: its own, and those it let
+    /// go that a job or a focus's part still holds (part ENG-HIST5, the third
+    /// review's finding 2: the disk bound counted none of them), but for
+    /// those the bound let go itself (`held_bytes`).
     pub fn disk_bytes(&self) -> u64 {
-        self.segs.iter().map(|s| s.bytes).sum()
+        self.segs.iter().map(|s| s.bytes).sum::<u64>() + self.doomed.iter().map(|p| p.held_bytes()).sum::<u64>()
     }
 
     /// Its oldest segment's first touch (ns), if it has one.
@@ -1422,7 +1494,7 @@ impl Store {
     pub fn drop_oldest_seg(&mut self) -> u64 {
         let Some(s) = self.segs.pop_front() else { return 0 };
         self.dropped.push((s.first, s.last, s.n as u64));
-        self.seg_let_go(s.pin);
+        self.seg_let_go_by(s.pin, true);
         s.bytes
     }
 
@@ -1624,14 +1696,35 @@ pub fn orphans(dir: &Path, kept: &HashSet<PathBuf>) -> Vec<Orphan> {
     v
 }
 
+/// Whether a space's state file `st` (None: none) says its segment number
+/// `seq` at folder `key` is still its History: with no state file, nothing
+/// says otherwise; the same folder's lists it, or numbered it after itself
+/// (written since: a crash's marker is at most 10 s old); a state of a
+/// record let go, or of another folder, counted what that record held when
+/// it went (part ENG-HIST5, the third review's finding 8: such a file a
+/// job still held was taken back by the next record, answered and counted
+/// dropped at once).
+fn state_holds(st: Option<&State>, key: &str, seq: Option<u64>) -> bool {
+    match st {
+        None => true,
+        Some(st) if st.key.as_deref() == Some(key) => seq.is_some_and(|q| q >= st.seg_n || st.segs.iter().any(|s| s.0 == q)),
+        Some(_) => false,
+    }
+}
+
 /// History's disk bound let orphan `o` go: its touches counted dropped in
 /// its space's state file (its next record says so), and the file no more
-/// in its list there (it's counted once). Its bytes.
+/// in its list there (it's counted once); one the state file counted
+/// already (`state_holds`) goes uncounted again. Its bytes.
 pub fn drop_orphan(dir: &Path, o: Orphan, now: i64) -> u64 {
     if std::fs::remove_file(&o.file).is_err() {
         return 0;
     }
-    let mut st = read_state(dir, &o.space).unwrap_or_else(|| State { space: o.space.clone(), since: now, at: now, cleared: i64::MIN, ..State::default() });
+    let state = read_state(dir, &o.space);
+    if state.is_some() && !state_holds(state.as_ref(), &o.key, o.seq) {
+        return o.bytes;
+    }
+    let mut st = state.unwrap_or_else(|| State { space: o.space.clone(), since: now, at: now, cleared: i64::MIN, ..State::default() });
     st.dropped.push((o.first, o.last, o.n as u64));
     st.touches = st.touches.saturating_sub(o.n as u64);
     if st.key.as_deref() == Some(o.key.as_str()) {
@@ -1700,32 +1793,95 @@ fn read_seg(file: &Path, want: &mut dyn FnMut(&RunInfo, i64) -> bool) -> Result<
     read_seg_file(&f, want)
 }
 
+#[cfg(test)]
+thread_local! {
+    /// (Tests) The bytes this thread read from segment files.
+    pub(crate) static SEG_READ: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// (Tests) Where segment `file`'s runs end (its head and its runs: what an
+/// ask that wants none of them reads).
+#[cfg(test)]
+pub(crate) fn seg_runs_end(file: &Path) -> u64 {
+    use std::io::Seek;
+    let f = open_seg(file).unwrap();
+    let mut r = &f;
+    let (head, _) = head_of(&mut r).unwrap();
+    r.stream_position().unwrap() + head.runs_bytes
+}
+
 /// Segment `f` read (opened by `open_seg`, at its start), its head checked
 /// first: nothing of another size is read (the review's finding 16). Its
-/// runs come first: when `want` takes none, its paths and touches aren't
-/// read (None; part ENG-HIST4, the review's finding 2).
+/// runs come first, read alone: when `want` takes none, nothing after them
+/// is read (None; part ENG-HIST4, the review's finding 2; part ENG-HIST5,
+/// the third review's finding 13: the whole file was read, and only the
+/// parse stopped).
 fn read_seg_file(f: &std::fs::File, want: &mut dyn FnMut(&RunInfo, i64) -> bool) -> Result<Option<(SegData, Vec<bool>)>, String> {
-    use std::io::Read;
+    use std::io::{Read, Seek};
     let mut r = f;
     let (head, size) = head_of(&mut r)?;
-    let mut b = Vec::with_capacity(size as usize);
-    r.take(size).read_to_end(&mut b).map_err(|e| e.to_string())?;
-    let mut at = 0usize;
-    let mut take = |n: usize| -> Result<&[u8], String> {
-        let s = b.get(at..at.saturating_add(n)).ok_or("a History file cut short")?;
-        at += n;
-        Ok(s)
-    };
+    let body = size.saturating_sub(r.stream_position().map_err(|e| e.to_string())?);
+    let short = || "a History file cut short".to_string();
+    let mut run_b: Vec<u8> = Vec::new();
+    if head.runs_bytes > 0 {
+        if head.runs_bytes > body {
+            return Err(short());
+        }
+        run_b.resize(head.runs_bytes as usize, 0);
+        r.read_exact(&mut run_b).map_err(|_| short())?;
+    } else {
+        // (A head written before it said its runs' bytes: each run's
+        // length, then the run, read exactly.)
+        for _ in 0..head.runs {
+            let mut l = [0u8; 4];
+            r.read_exact(&mut l).map_err(|_| short())?;
+            let n = u32::from_le_bytes(l) as u64;
+            if run_b.len() as u64 + 4 + n > body {
+                return Err(short());
+            }
+            let s = run_b.len() + 4;
+            run_b.extend_from_slice(&l);
+            run_b.resize(s + n as usize, 0);
+            r.read_exact(&mut run_b[s..]).map_err(|_| short())?;
+        }
+    }
     let u32_of = |s: &[u8]| u32::from_le_bytes([s[0], s[1], s[2], s[3]]) as usize;
     let mut runs = Vec::with_capacity((head.runs as usize).min(SEG_TOUCHES));
-    for _ in 0..head.runs {
-        let n = u32_of(take(4)?);
-        runs.push(serde_json::from_slice::<RunInfo>(take(n)?).map_err(|e| e.to_string())?);
+    {
+        let mut at = 0usize;
+        let mut take = |n: usize| -> Result<&[u8], String> {
+            let s = run_b.get(at..at.saturating_add(n)).ok_or_else(short)?;
+            at += n;
+            Ok(s)
+        };
+        for _ in 0..head.runs {
+            let n = u32_of(take(4)?);
+            runs.push(serde_json::from_slice::<RunInfo>(take(n)?).map_err(|e| e.to_string())?);
+        }
+        if at != run_b.len() {
+            return Err("a History file's runs are of another length than its head says".into());
+        }
     }
     let wanted: Vec<bool> = runs.iter().map(|r| want(r, head.wrote)).collect();
     if !wanted.iter().any(|&w| w) {
+        #[cfg(test)]
+        SEG_READ.with(|n| n.set(n.get() + r.stream_position().unwrap_or(0)));
         return Ok(None);
     }
+    let rest = body - run_b.len() as u64;
+    let mut b = Vec::with_capacity(rest as usize);
+    r.take(rest).read_to_end(&mut b).map_err(|e| e.to_string())?;
+    #[cfg(test)]
+    SEG_READ.with(|n| n.set(n.get() + r.stream_position().unwrap_or(0)));
+    if b.len() as u64 != rest {
+        return Err(short());
+    }
+    let mut at = 0usize;
+    let mut take = |n: usize| -> Result<&[u8], String> {
+        let s = b.get(at..at.saturating_add(n)).ok_or_else(short)?;
+        at += n;
+        Ok(s)
+    };
     let mut paths = Vec::with_capacity((head.paths as usize).min(SEG_TOUCHES));
     for _ in 0..head.paths {
         let n = u32_of(take(4)?);
@@ -2090,31 +2246,12 @@ impl Ask {
             }
             self.limit = n;
         }
-        if let Some(a) = &after {
-            // A parked answer's cursor (`c:ID:HI:INDEX:` and where the page
-            // ends, as below), or where a page ends: a path (`f:`, `o:`), a
-            // file's touch (`t:MS:K`).
-            let rest = parse_cursor(a).map_or(a.as_str(), |c| c.3);
-            let ok = match self.what {
-                Asked::File(_) => rest.strip_prefix("t:").and_then(|r| r.split_once(':')).is_some_and(|(t, k)| t.parse::<i64>().is_ok() && k.parse::<usize>().is_ok()),
-                _ => rest.starts_with("f:") || rest.starts_with("o:"),
-            };
-            if !ok {
-                return Err(format!("--after takes an answer's `next`, not {a}"));
-            }
+        // A parked answer's cursor (`c:ID:INDEX`: an answer's `next`).
+        if let Some(a) = after.as_deref().filter(|a| parse_cursor(a).is_none()) {
+            return Err(format!("--after takes an answer's `next`, not {a}"));
         }
         self.after = after;
         Ok(self)
-    }
-
-    /// The ask a parked answer's cursor resumes: its range's end pinned to
-    /// the first page's (every page shows one moment), else itself.
-    pub fn pinned(&self) -> Ask {
-        let mut a = self.clone();
-        if let (Some((_, hi, _, _)), false) = (self.after.as_deref().and_then(parse_cursor), matches!(self.what, Asked::At { .. })) {
-            a.to = Some(a.to.map_or(hi, |t| t.min(hi)));
-        }
-        a
     }
 
     fn word(&self) -> &'static str {
@@ -2475,7 +2612,10 @@ struct FileDone {
 /// whole list (`place`) that rows name it by.
 pub struct Walked {
     head: Map<String, Value>,
-    hi: i64,
+    /// The clears and lets go of the store it walked (shared), and their
+    /// count then: a page of it is never sent after one (`stale`).
+    gen: Arc<AtomicU64>,
+    gen_at: u64,
     runs: Vec<Value>,
     /// The files in the space, then those outside, each in path order.
     files: Vec<FileDone>,
@@ -2490,12 +2630,21 @@ pub struct Walked {
 }
 
 impl Walked {
-    /// About the bytes it holds.
+    /// About the bytes it holds: a run as a JSON object of a dozen fields is
+    /// about 1,200 bytes with its map, besides its words (the third review's
+    /// finding 5: it was counted as 300).
     fn bytes(&self) -> usize {
         let files: usize = self.files.iter().map(|f| 120 + f.path.len() + f.moved_to.as_ref().map_or(0, |m| m.len()) + f.rows.len() * 24).sum();
         let touches: usize = self.touches.iter().map(|t| 48 + t.3.as_ref().map_or(0, |m| m.len())).sum();
-        let runs: usize = self.runs.iter().map(|r| 300 + r["argv"].as_array().map_or(0, |a| a.iter().map(|w| w.as_str().map_or(0, str::len) + 8).sum())).sum();
+        let words = |v: &Value| v.as_array().map_or(0, |a| a.iter().map(|w| 56 + w.as_str().map_or(0, str::len)).sum::<usize>());
+        let runs: usize = self.runs.iter().map(|r| 1_200 + words(&r["argv"]) + ["run", "id", "name"].iter().map(|k| r[*k].as_str().map_or(0, str::len)).sum::<usize>()).sum();
         files + touches + runs + self.first_named.len() * 8
+    }
+
+    /// Whether the store it walked was cleared since (a 🧹, History off, a
+    /// new length, its record let go).
+    fn stale(&self) -> bool {
+        self.gen.load(Ordering::Relaxed) != self.gen_at
     }
 }
 
@@ -2695,20 +2844,19 @@ fn walk_answer(ctx: &Ctx, st: &Store, ask: &Ask, now: i64) -> Walked {
             });
         }
     }
-    Walked { head: m, hi, runs: run_list, files: done, inside: inside_n, touches: sorted, total, first_named, file_ask }
+    Walked { head: m, gen: st.gen.clone(), gen_at: st.gen_at, runs: run_list, files: done, inside: inside_n, touches: sorted, total, first_named, file_ask }
 }
 
 /// A page of walked answer `w` from place `start` (in its files, or its
 /// touches): `limit` entries and their `who` rows at most (one entry at
 /// least), or `limit` touches; the runs first named on it; `next`, the
-/// cursor of the page after it (parked answer `id`, its moment, where the
-/// page ends: what a walk again resumes from if it's no longer parked).
+/// cursor of the page after it (parked answer `id` and where that page
+/// starts: `c:ID:INDEX`).
 fn cut(w: &Walked, start: usize, limit: usize, id: u64) -> Value {
     let mut m = w.head.clone();
     let carried = |a: usize, b: usize| -> Vec<Value> {
         w.first_named.iter().enumerate().filter(|&(_, &g)| (g >= a && g < b) || (a == 0 && g == usize::MAX)).map(|(r, _)| w.runs[r].clone()).collect()
     };
-    let hi = ms(w.hi);
     if w.file_ask {
         let start = start.min(w.touches.len());
         let end = (start + limit).min(w.touches.len());
@@ -2721,11 +2869,7 @@ fn cut(w: &Walked, start: usize, limit: usize, id: u64) -> Value {
             })
             .collect();
         let left = w.touches.len() - end;
-        let next = (left > 0 && end > 0).then(|| {
-            let t = ms(w.touches[end - 1].2);
-            let k = w.touches[..end].iter().rev().take_while(|x| ms(x.2) == t).count();
-            format!("c:{id:016x}:{hi}:{end}:t:{t}:{k}")
-        });
+        let next = (left > 0 && end > 0).then(|| format!("c:{id:016x}:{end}"));
         m.insert("runs".into(), Value::from(carried(start, end)));
         m.insert("touches".into(), Value::from(list));
         m.insert("touches_left".into(), json!(left));
@@ -2745,10 +2889,7 @@ fn cut(w: &Walked, start: usize, limit: usize, id: u64) -> Value {
         let entries = |a: usize, b: usize| -> Vec<Value> { w.files[a..b].iter().map(entry_of).collect() };
         let (ia, ib) = (start.min(w.inside), end.min(w.inside));
         let (oa, ob) = (start.max(w.inside), end.max(w.inside));
-        let next = (end < len && end > 0).then(|| {
-            let tag = if end - 1 < w.inside { "f" } else { "o" };
-            format!("c:{id:016x}:{hi}:{end}:{tag}:{}", w.files[end - 1].path)
-        });
+        let next = (end < len && end > 0).then(|| format!("c:{id:016x}:{end}"));
         m.insert("runs".into(), Value::from(carried(start, end)));
         m.insert("files".into(), Value::from(entries(ia, ib)));
         m.insert("outside".into(), Value::from(entries(oa, ob)));
@@ -2761,34 +2902,20 @@ fn cut(w: &Walked, start: usize, limit: usize, id: u64) -> Value {
     Value::Object(m)
 }
 
-/// Where a page of a walk starts after the place cursor `rest` names (`f:PATH`,
-/// `o:PATH`: the file after it; `t:MS:K`: the touch after the K-th at MS).
-fn resume(w: &Walked, rest: &str) -> usize {
-    use std::cmp::Ordering::Greater;
-    if let Some((t, k)) = rest.strip_prefix("t:").and_then(|r| r.split_once(':')) {
-        let (t, k): (i64, usize) = (t.parse().unwrap_or(i64::MIN), k.parse().unwrap_or(0));
-        let start = w.touches.partition_point(|x| ms(x.2) < t);
-        let at_t = w.touches[start..].iter().take_while(|x| ms(x.2) == t).count();
-        return start + k.min(at_t);
-    }
-    if let Some(p) = rest.strip_prefix("f:") {
-        return w.files[..w.inside].partition_point(|f| path_order(&f.path, p) != Greater);
-    }
-    if let Some(p) = rest.strip_prefix("o:") {
-        return w.inside + w.files[w.inside..].partition_point(|f| path_order(&f.path, p) != Greater);
-    }
-    0
+/// A parked answer's cursor (`c:ID:INDEX`): its id and where its next
+/// page starts.
+fn parse_cursor(a: &str) -> Option<(u64, usize)> {
+    let (id, at) = a.strip_prefix("c:")?.split_once(':')?;
+    Some((u64::from_str_radix(id, 16).ok()?, at.parse().ok()?))
 }
 
-/// A parked answer's cursor: its id, its moment (ms), where its next page
-/// starts, and the place a walk again resumes from (`f:PATH`, `o:PATH`,
-/// `t:MS:K`).
-fn parse_cursor(a: &str) -> Option<(u64, i64, usize, &str)> {
-    let mut it = a.strip_prefix("c:")?.splitn(4, ':');
-    let id = u64::from_str_radix(it.next()?, 16).ok()?;
-    let hi = it.next()?.parse().ok()?;
-    let at = it.next()?.parse().ok()?;
-    Some((id, hi, at, it.next()?))
+/// What a cursor whose answer is no longer parked answers (part ENG-HIST5,
+/// the third review's finding 3): ask again from the first page. A walk
+/// again would be of another moment (runs gone past the length since, and
+/// every later run's place moved with them), so pages of two walks never
+/// make one answer.
+pub fn gone_page() -> Value {
+    crate::err::Error::new(crate::err::Code::Io, "this answer's next pages are no longer kept").help("ask again from its first page").json()
 }
 
 /// Answers parked at most, their bytes at most (about), and how long one
@@ -2798,7 +2925,7 @@ pub const PARKED_BYTES: usize = 256 << 20;
 pub const PARKED_NS: i64 = 60 * NS_PER_S;
 
 /// A walked answer kept for its next pages, with what it answered.
-struct Parked {
+pub struct Parked {
     id: u64,
     space: String,
     since: i64,
@@ -2806,11 +2933,36 @@ struct Parked {
     keep_s: u64,
     what: Asked,
     from: Option<i64>,
-    gen: Arc<AtomicU64>,
-    gen_at: u64,
-    walked: Walked,
+    walked: Arc<Walked>,
     bytes: usize,
     used: i64,
+}
+
+/// A page of a parked answer, to cut off any lock (History's asks thread):
+/// the answer (its own hold on it, so a newer answer pushing it out of
+/// the parked ones meanwhile changes nothing: the third review's finding
+/// 7), where the page starts, its limit, the cursor's id.
+pub struct PageJob {
+    walked: Arc<Walked>,
+    start: usize,
+    limit: usize,
+    id: u64,
+}
+
+impl PageJob {
+    /// The page (`gone_page` if the store was cleared since).
+    pub fn cut(&self) -> Value {
+        match self.walked.stale() {
+            true => gone_page(),
+            false => cut(&self.walked, self.start, self.limit, self.id),
+        }
+    }
+
+    /// Whether the store was cleared since (looked at again just before the
+    /// page is sent: the third review's finding 15).
+    pub fn stale(&self) -> bool {
+        self.walked.stale()
+    }
 }
 
 /// History's asks and the answers parked for their next pages (History's own
@@ -2818,115 +2970,108 @@ struct Parked {
 pub struct Asks {
     parked: Vec<Parked>,
     seed: u64,
+    /// How long an answer waits for its next page (PARKED_NS; serve's
+    /// tests set less), and the parked answers' bytes at most (PARKED_BYTES).
+    keep_ns: i64,
+    bytes_max: usize,
 }
 
 impl Default for Asks {
     fn default() -> Asks {
-        let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
-        Asks { parked: Vec::new(), seed: t ^ ((std::process::id() as u64) << 32) | 1 }
+        Asks::with_keep(PARKED_NS)
     }
 }
 
-/// The steady clock (ns) parked answers age by.
+/// The steady clock (ns) parked answers age by (tests move it on: `SKEW`).
 fn steady_ns() -> i64 {
     use std::sync::OnceLock;
     static START: OnceLock<std::time::Instant> = OnceLock::new();
-    START.get_or_init(std::time::Instant::now).elapsed().as_nanos() as i64
+    let t = START.get_or_init(std::time::Instant::now).elapsed().as_nanos() as i64;
+    #[cfg(test)]
+    let t = t + SKEW.with(std::cell::Cell::get);
+    t
+}
+
+#[cfg(test)]
+thread_local! {
+    /// (Tests) How far this thread's steady clock is moved on.
+    pub(crate) static SKEW: std::cell::Cell<i64> = const { std::cell::Cell::new(0) };
 }
 
 impl Asks {
+    /// Answers parked here wait `keep_ns` for their next page.
+    pub fn with_keep(keep_ns: i64) -> Asks {
+        Asks::with_bounds(keep_ns, PARKED_BYTES)
+    }
+
+    /// Answers parked here wait `keep_ns` for their next page, `bytes_max`
+    /// of them at most (the newest whatever its size).
+    pub fn with_bounds(keep_ns: i64, bytes_max: usize) -> Asks {
+        let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
+        Asks { parked: Vec::new(), seed: t ^ ((std::process::id() as u64) << 32) | 1, keep_ns, bytes_max }
+    }
+
     /// The answer to `ask` about store `st` (a job's copy, or a record's
-    /// store) at `now`: the page its cursor names of an answer parked here,
-    /// else walked (a parked answer's cursor that's gone walks again, its
-    /// moment pinned, from where its page ended); an answer with more pages
-    /// is parked. One copied before a clear (or its record let go) answers
-    /// nothing of it (the review's finding 12).
+    /// store) at `now`: with a cursor, its page of the answer parked here
+    /// (`gone_page` when it's no longer parked: part ENG-HIST5, the third
+    /// review's finding 3); else walked, and parked if it has more pages
+    /// and its caller is still there (one its caller left stopped at its
+    /// next segment: partial, nobody's; the third review's finding 4). One
+    /// copied before a clear (or its record let go) answers nothing of it
+    /// (the review's finding 12). What it pushes out of the parked answers
+    /// waits for `prune`.
     pub fn answer(&mut self, ctx: &Ctx, st: &Store, ask: &Ask, now: i64) -> Value {
-        if let Some(v) = self.page(&st.id, st.since, st.cleared, st.keep_s(), ask) {
-            return v;
+        if ask.after.is_some() {
+            return self.claim(&st.id, st.since, st.cleared, st.keep_s(), ask).map_or_else(gone_page, |j| j.cut());
         }
-        let pinned = ask.pinned();
-        let w = walk_answer(ctx, st, &pinned, now);
+        let w = walk_answer(ctx, st, ask, now);
         if st.gen.load(Ordering::Relaxed) != st.gen_at {
             return cleared(st, ask, now);
         }
-        let rest = ask.after.as_deref().map(|a| parse_cursor(a).map_or(a, |c| c.3));
-        let start = rest.map_or(0, |r| resume(&w, r));
         let id = self.new_id();
-        let v = cut(&w, start, ask.limit, id);
-        if !v["next"].is_null() {
+        let v = cut(&w, 0, ask.limit, id);
+        let left = st.cancel.as_ref().is_some_and(|c| c.load(Ordering::Relaxed));
+        if !v["next"].is_null() && !left {
             let bytes = w.bytes();
-            self.parked.push(Parked { id, space: st.id.clone(), since: st.since, cleared: st.cleared, keep_s: st.keep_s(), what: ask.what.clone(), from: ask.from, gen: st.gen.clone(), gen_at: st.gen_at, walked: w, bytes, used: steady_ns() });
-            self.prune();
+            self.parked.push(Parked { id, space: st.id.clone(), since: st.since, cleared: st.cleared, keep_s: st.keep_s(), what: ask.what.clone(), from: ask.from, walked: Arc::new(w), bytes, used: steady_ns() });
         }
         v
     }
 
-    /// Whether `ask`'s cursor names an answer parked here for space `id`
-    /// (its page needs no walk, no copy and no file).
-    pub fn has(&mut self, id: &str, ask: &Ask) -> bool {
-        self.prune();
-        let Some((c, ..)) = ask.after.as_deref().and_then(parse_cursor) else { return false };
-        self.parked.iter_mut().find(|p| p.id == c && p.space == id && p.what == ask.what && p.from == ask.from).map(|p| p.used = steady_ns()).is_some()
-    }
-
     /// The page `ask`'s cursor names, of an answer parked here for space
-    /// `id` as its store is now (its record, its last clear, its length);
-    /// None: not parked (or another record's, or before a clear).
-    pub fn page(&mut self, id: &str, since: i64, cleared: i64, keep_s: u64, ask: &Ask) -> Option<Value> {
-        let (c, _, at, _) = ask.after.as_deref().and_then(parse_cursor)?;
-        let i = self.parked.iter().position(|p| p.id == c && p.space == id && p.what == ask.what && p.from == ask.from)?;
-        let p = &self.parked[i];
-        if p.since != since || p.cleared != cleared || p.keep_s != keep_s || p.gen.load(Ordering::Relaxed) != p.gen_at {
-            self.parked.remove(i);
+    /// `id` as its store is now (its record, its last clear, its length, no
+    /// clear since), to cut off any lock; None: not parked (or another
+    /// record's, or from before a clear). It only looks and marks the answer
+    /// used: nothing goes here, so serve's thread, which asks it under the
+    /// lock, frees nothing and waits on no cut (the third review's finding 5).
+    pub fn claim(&mut self, id: &str, since: i64, cleared: i64, keep_s: u64, ask: &Ask) -> Option<PageJob> {
+        let (c, at) = ask.after.as_deref().and_then(parse_cursor)?;
+        let keep = self.keep_ns;
+        let p = self.parked.iter_mut().find(|p| p.id == c && p.space == id && p.what == ask.what && p.from == ask.from)?;
+        let now = steady_ns();
+        if p.since != since || p.cleared != cleared || p.keep_s != keep_s || p.walked.stale() || now - p.used >= keep {
             return None;
         }
-        let v = cut(&p.walked, at, ask.limit, c);
-        self.parked[i].used = steady_ns();
-        Some(v)
-    }
-
-    /// The page a parked answer's cursor names, with nothing to check its
-    /// store against (History's thread: serve checked it as it sent the
-    /// job); a page of one gone since answers `io` (ask from the first page).
-    pub fn page_job(&mut self, id: &str, ask: &Ask) -> Value {
-        let found = ask.after.as_deref().and_then(parse_cursor).and_then(|(c, _, at, _)| {
-            let p = self.parked.iter_mut().find(|p| p.id == c && p.space == id && p.what == ask.what && p.from == ask.from)?;
-            if p.gen.load(Ordering::Relaxed) != p.gen_at {
-                return None;
-            }
-            p.used = steady_ns();
-            Some(cut(&p.walked, at, ask.limit, c))
-        });
-        found.unwrap_or_else(|| crate::err::Error::new(crate::err::Code::Io, "this answer's next pages are no longer kept").help("ask again from its first page").json())
+        p.used = now;
+        Some(PageJob { walked: p.walked.clone(), start: at, limit: ask.limit, id: c })
     }
 
     /// The answers parked for space `id` (None: every space's) go: its 🧹,
-    /// History off, a new length, its record let go.
-    pub fn forget(&mut self, id: Option<&str>) {
-        self.parked.retain(|p| id.is_some_and(|i| i != p.space));
+    /// History off, a new length, its record let go. They're handed back,
+    /// for the caller to drop off any lock.
+    #[must_use]
+    pub fn forget(&mut self, id: Option<&str>) -> Vec<Parked> {
+        let (gone, kept) = std::mem::take(&mut self.parked).into_iter().partition(|p| id.is_none_or(|i| i == p.space));
+        self.parked = kept;
+        gone
     }
 
-    /// The answer `ask`'s cursor names goes (another record's, or from before
-    /// a clear).
-    pub fn forget_one(&mut self, ask: &Ask) {
-        if let Some((c, ..)) = ask.after.as_deref().and_then(parse_cursor) {
-            self.parked.retain(|p| p.id != c);
-        }
-    }
-
-    /// Whether the answer `ask`'s cursor names (parked for space `id`) is of
-    /// the store as it is now: its record, its last clear, its length, no
-    /// clear since its walk.
-    pub fn fresh(&self, id: &str, since: i64, cleared: i64, keep_s: u64, ask: &Ask) -> bool {
-        let Some((c, ..)) = ask.after.as_deref().and_then(parse_cursor) else { return false };
-        self.parked.iter().any(|p| p.id == c && p.space == id && p.since == since && p.cleared == cleared && p.keep_s == keep_s && p.gen.load(Ordering::Relaxed) == p.gen_at)
-    }
-
-    /// The answers `other` parked, parked here too.
-    pub fn adopt(&mut self, other: Asks) {
+    /// The answers `other` parked, parked here too; those that pushes out
+    /// handed back (`prune`).
+    #[must_use]
+    pub fn adopt(&mut self, other: Asks) -> Vec<Parked> {
         self.parked.extend(other.parked);
-        self.prune();
+        self.prune()
     }
 
     /// How many answers are parked, and about their bytes.
@@ -2934,22 +3079,29 @@ impl Asks {
         (self.parked.len(), self.parked.iter().map(|p| p.bytes).sum())
     }
 
-    /// Answers past PARKED_NS since their last page go; then the least
-    /// recently used past PARKED, or past PARKED_BYTES (the newest stays).
-    fn prune(&mut self) {
+    /// Answers past PARKED_NS since their last page, or of a store cleared
+    /// since, go; then the least recently used past PARKED, or past
+    /// PARKED_BYTES (the newest stays, so its pages can be had). Handed back,
+    /// for the caller to drop off any lock: History's asks thread prunes
+    /// every few seconds whether asks come or not (the third review's
+    /// finding 5: an answer stayed until the next ask, and was freed on
+    /// serve's thread).
+    #[must_use]
+    pub fn prune(&mut self) -> Vec<Parked> {
         let now = steady_ns();
-        self.parked.retain(|p| now - p.used < PARKED_NS);
-        self.parked.sort_by_key(|p| std::cmp::Reverse(p.used));
-        let mut bytes = 0;
-        let mut keep = 0;
-        for p in &self.parked {
-            if keep >= PARKED || (keep > 0 && bytes + p.bytes > PARKED_BYTES) {
-                break;
+        let mut all = std::mem::take(&mut self.parked);
+        all.sort_by_key(|p| std::cmp::Reverse(p.used));
+        let (mut bytes, mut gone) = (0, Vec::new());
+        for p in all {
+            let fresh = now - p.used < self.keep_ns && !p.walked.stale();
+            if fresh && self.parked.len() < PARKED && (self.parked.is_empty() || bytes + p.bytes <= self.bytes_max) {
+                bytes += p.bytes;
+                self.parked.push(p);
+            } else {
+                gone.push(p);
             }
-            bytes += p.bytes;
-            keep += 1;
         }
-        self.parked.truncate(keep);
+        gone
     }
 
     fn new_id(&mut self) -> u64 {
@@ -2966,7 +3118,7 @@ impl Asks {
 /// The answer to a job copied before a clear, History off or its record let
 /// go, made after it: its common fields, every list empty, `cleared` true
 /// (what was cleared never shows after its 🧹: the review's finding 12).
-fn cleared(st: &Store, ask: &Ask, now: i64) -> Value {
+pub fn cleared(st: &Store, ask: &Ask, now: i64) -> Value {
     let mut v = unwatched(&st.id, ask, st.keep_s(), now);
     v["watched"] = json!(true);
     v["cleared"] = json!(true);
@@ -3062,6 +3214,15 @@ pub fn focus_key(ids: &[String], kids: bool) -> Vec<String> {
 /// finding 5).
 pub const PART_FILES: usize = 100_000;
 
+/// The foci's parts from disk the engine keeps at most, all spaces
+/// together: past them, the least recently asked goes (part ENG-HIST5, the
+/// third review's finding 11: hovering rows one after another kept a part
+/// each for two minutes).
+pub const PART_SLOTS: usize = 4;
+
+/// How long a focus's part is kept after its last ask (ns).
+pub const PART_KEEP_NS: i64 = 120 * NS_PER_S;
+
 /// One file of a focus: the focused programs' touches of it, per circle.
 #[derive(Default, Clone)]
 struct FocusFile {
@@ -3105,12 +3266,17 @@ impl FocusFile {
 }
 
 /// A circle's touches of a file in a focus's part, by what each did (read,
-/// write, new), and its newest: exact as segments come and go.
+/// write, new), its newest, and how many were library reads and listings:
+/// exact as segments come and go (part ENG-HIST5, the third review's
+/// finding 9: a file's library count sat on one row and was taken from
+/// another).
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Row {
     c: u32,
     n: [u32; 3],
     last: i64,
+    lib: u32,
+    folder: u32,
 }
 
 impl Row {
@@ -3127,35 +3293,32 @@ impl Row {
     }
 }
 
-/// A file of a focus's part: its circles' rows, its newest touch (when,
-/// what), and how many of its touches were library reads and listings.
+/// A file of a focus's part: its circles' rows, and its newest touch (when,
+/// what).
 #[derive(Debug, Default, Clone)]
 struct PFile {
     rows: Vec<Row>,
     newest: (i64, Option<Kind>),
-    lib_n: u32,
-    folder_n: u32,
 }
 
 impl PFile {
     fn touch(&mut self, c: u32, t: &Touch) {
         let d = t.did as usize;
-        match self.rows.iter_mut().find(|r| r.c == c) {
-            Some(r) => {
-                r.n[d] += 1;
-                r.last = r.last.max(t.at);
-            }
+        let i = match self.rows.iter().position(|r| r.c == c) {
+            Some(i) => i,
             None => {
-                let mut n = [0; 3];
-                n[d] = 1;
-                self.rows.push(Row { c, n, last: t.at });
+                self.rows.push(Row { c, n: [0; 3], last: t.at, lib: 0, folder: 0 });
+                self.rows.len() - 1
             }
-        }
+        };
+        let r = &mut self.rows[i];
+        r.n[d] += 1;
+        r.last = r.last.max(t.at);
+        r.lib += t.lib as u32;
+        r.folder += t.folder as u32;
         if self.newest.1.is_none() || t.at >= self.newest.0 {
             self.newest = (t.at, Some(t.kind));
         }
-        self.lib_n += t.lib as u32;
-        self.folder_n += t.folder as u32;
     }
 
     fn total(&self) -> u32 {
@@ -3166,8 +3329,18 @@ impl PFile {
         self.rows.iter().map(|r| r.last).max().unwrap_or(i64::MIN)
     }
 
+    /// Its touches that were library reads, and listings.
+    fn lib_n(&self) -> u32 {
+        self.rows.iter().map(|r| r.lib).sum()
+    }
+
+    fn folder_n(&self) -> u32 {
+        self.rows.iter().map(|r| r.folder).sum()
+    }
+
     fn lib(&self) -> bool {
-        self.lib_n > 0 && self.lib_n == self.total()
+        let l = self.lib_n();
+        l > 0 && l == self.total()
     }
 
     fn gone(&self) -> Option<i64> {
@@ -3183,6 +3356,8 @@ impl PFile {
                         x.n[k] += r.n[k];
                     }
                     x.last = x.last.max(r.last);
+                    x.lib += r.lib;
+                    x.folder += r.folder;
                 }
                 None => self.rows.push(*r),
             }
@@ -3190,23 +3365,22 @@ impl PFile {
         if self.newest.1.is_none() || (o.newest.1.is_some() && o.newest.0 >= self.newest.0) {
             self.newest = o.newest;
         }
-        self.lib_n += o.lib_n;
-        self.folder_n += o.folder_n;
     }
 
     /// `o`'s touches taken away (its segment gone past the length): the
-    /// counts exact; its newest a later segment's while touches remain.
+    /// counts exact, each circle's own; its newest a later segment's while
+    /// touches remain.
     fn take(&mut self, o: &PFile) {
         for r in &o.rows {
             if let Some(x) = self.rows.iter_mut().find(|x| x.c == r.c) {
                 for k in 0..3 {
                     x.n[k] = x.n[k].saturating_sub(r.n[k]);
                 }
+                x.lib = x.lib.saturating_sub(r.lib);
+                x.folder = x.folder.saturating_sub(r.folder);
             }
         }
         self.rows.retain(|r| r.total() > 0);
-        self.lib_n = self.lib_n.saturating_sub(o.lib_n);
-        self.folder_n = self.folder_n.saturating_sub(o.folder_n);
         if self.rows.is_empty() {
             self.newest = (i64::MIN, None);
         }
@@ -3214,7 +3388,9 @@ impl PFile {
 }
 
 /// A row of a file past a part's detail: its path's hash, kept compact
-/// (about 40 bytes), sorted by hash and circle.
+/// (48 bytes), sorted by hash and circle (a file is found by a binary
+/// search: no set of them beside: the third review's finding 11). Its
+/// library reads and listings are its own row's (finding 9).
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Far {
     hash: u64,
@@ -3222,9 +3398,9 @@ struct Far {
     n: [u32; 3],
     c: u32,
     lib_n: u32,
+    folder_n: u32,
     inside: bool,
     gone: bool,
-    folder: bool,
 }
 
 /// A live focus's part from disk: the focused programs' touches in the
@@ -3253,9 +3429,6 @@ pub struct FocusPart {
     /// always sends): compact rows, and how many files in the space and out.
     far: Vec<Far>,
     far_n: (usize, usize),
-    /// Its compact files' hashes (a memory file looks itself up here first:
-    /// most aren't).
-    far_set: HashSet<u64>,
     /// What it couldn't read (a segment gone bad), by segment: touches,
     /// from, to.
     unread: Vec<(u64, (u64, i64, i64))>,
@@ -3291,7 +3464,6 @@ impl FocusPart {
             sens: Vec::new(),
             far: Vec::new(),
             far_n: (0, 0),
-            far_set: HashSet::new(),
             unread: Vec::new(),
             order: Vec::new(),
             lib_order: Vec::new(),
@@ -3345,9 +3517,7 @@ impl FocusPart {
                     let mut back = PFile::default();
                     let at = self.far.partition_point(|x| x.hash < h);
                     for x in self.far[at..].iter().take_while(|x| x.hash == h) {
-                        back.rows.push(Row { c: x.c, n: x.n, last: x.last });
-                        back.lib_n += x.lib_n;
-                        back.folder_n += x.folder as u32;
+                        back.rows.push(Row { c: x.c, n: x.n, last: x.last, lib: x.lib_n, folder: x.folder_n });
                         back.newest = back.newest.max((x.last, Some(if x.gone { Kind::Gone } else { Kind::Read })));
                     }
                     if !back.rows.is_empty() {
@@ -3387,11 +3557,10 @@ impl FocusPart {
                             for k in 0..3 {
                                 x.n[k] = x.n[k].saturating_sub(r.n[k]);
                             }
+                            x.lib_n = x.lib_n.saturating_sub(r.lib);
+                            x.folder_n = x.folder_n.saturating_sub(r.folder);
                             far_hit = true;
                         }
-                    }
-                    if let Some(x) = self.far[at..].iter_mut().take_while(|x| x.hash == h).next() {
-                        x.lib_n = x.lib_n.saturating_sub(f.lib_n);
                     }
                 }
             }
@@ -3463,8 +3632,8 @@ impl FocusPart {
                 continue;
             }
             let (h, inside, gone) = (path_hash(&p), ctx.is_inside(&p), f.gone().is_some());
-            for (k, r) in f.rows.iter().enumerate() {
-                far.push(Far { hash: h, last: r.last, n: r.n, c: r.c, lib_n: if k == 0 { f.lib_n } else { 0 }, inside, gone, folder: f.folder_n > 0 });
+            for r in &f.rows {
+                far.push(Far { hash: h, last: r.last, n: r.n, c: r.c, lib_n: r.lib, folder_n: r.folder, inside, gone });
             }
         }
         far.sort_unstable_by_key(|x| (x.hash, x.c));
@@ -3490,13 +3659,11 @@ impl FocusPart {
     fn count_far(&mut self) {
         let mut n = (0, 0);
         let mut last = None;
-        self.far_set.clear();
         for x in &self.far {
             if last == Some(x.hash) {
                 continue;
             }
             last = Some(x.hash);
-            self.far_set.insert(x.hash);
             if !x.gone {
                 match x.inside {
                     true => n.0 += 1,
@@ -3541,6 +3708,20 @@ impl FocusPart {
     /// (Tests) Files with every detail, files kept compact, compact rows.
     pub fn sizes(&self) -> (usize, usize, usize) {
         (self.files.len(), self.far_n.0 + self.far_n.1, self.far.len())
+    }
+
+    /// About the bytes it holds, all of it: its files with every detail
+    /// (each path, its rows, its map slot, its places in the ranked lists),
+    /// its compact rows, its circles and runs (the third review's finding
+    /// 11: the report counted the compact rows alone).
+    pub fn bytes(&self) -> usize {
+        use std::mem::size_of;
+        let paths: usize = self.paths.iter().map(|p| p.len() + 32).sum();
+        let files = self.files.capacity() * size_of::<PFile>() + self.files.iter().map(|f| f.rows.capacity() * size_of::<Row>()).sum::<usize>();
+        let maps = self.by_path.capacity() * 32 + (self.runs.capacity() + self.by_circle.capacity()) * 40;
+        let names: usize = self.circles.iter().chain(self.runs.keys()).map(|c| c.len() + 24).sum();
+        let lists = (self.order.capacity() + self.lib_order.capacity() + self.firm.capacity() + self.gones.capacity()) * 8 + self.inside.capacity() + self.sens.capacity();
+        paths + files + maps + names + lists + self.far.capacity() * size_of::<Far>()
     }
 }
 
@@ -3651,13 +3832,24 @@ pub fn seg_diff(have: &[u64], want: &[u64]) -> (Vec<u64>, Vec<u64>) {
     (add, take)
 }
 
+/// Which of the part jobs waiting goes next on History's parts thread: the
+/// first that changes a part a focus has (it grows or shrinks, and its
+/// focus waits for it: part ENG-HIST5, the third review's finding 10),
+/// before a new part (its first, the longest); else the oldest.
+pub fn next_part<'a>(mut todo: impl Iterator<Item = &'a PartJob>) -> usize {
+    todo.position(|j| j.base.is_some()).unwrap_or(0)
+}
+
 /// A part job's work (History's parts thread, or the engine itself in a
 /// replay and tests): its base part (or a new one) with the segments to take
 /// away read and taken, those to add read and added, each one alone; cut
-/// back to PART_FILES and ranked once.
-pub fn part_work(job: &PartJob) -> FocusPart {
+/// back to PART_FILES and ranked once. The base is the job's own (its slot
+/// gave it up for the job): changed where it is, never copied (the third
+/// review's finding 11: each job cloned the whole part beside the slot's).
+pub fn part_work(job: &mut PartJob) -> FocusPart {
+    let base = job.base.take();
     let want = Want::new(&job.ids, job.kids);
-    let mut p = job.base.as_deref().cloned().unwrap_or_else(FocusPart::new);
+    let mut p = base.map(|b| Arc::try_unwrap(b).unwrap_or_else(|b| (*b).clone())).unwrap_or_else(FocusPart::new);
     for s in &job.take.segs {
         let one = Store { segs: VecDeque::from([s.clone()]), ..Store::default() };
         let (files, _) = p.read(&job.ctx, &one, &want);
@@ -3676,8 +3868,8 @@ pub fn part_work(job: &PartJob) -> FocusPart {
 /// The part from disk of a focus on `ids` (with `kids`): store `st`'s
 /// segments read, memory left to each seq (tests, and the cost test).
 pub fn focus_part(ctx: &Ctx, st: &Store, ids: &[String], kids: bool, now: i64) -> FocusPart {
-    let job = PartJob { slot: PartKey { space: 0, since: st.since, cleared: st.cleared, keep_ns: st.keep_ns, key: Vec::new() }, n: 0, most: PART_FILES, ids: ids.to_vec(), kids, ctx: ctx.clone(), base: None, add: st.seg_copy(&st.seg_seqs()), take: Store::default(), now };
-    part_work(&job)
+    let mut job = PartJob { slot: PartKey { space: 0, since: st.since, cleared: st.cleared, keep_ns: st.keep_ns, key: Vec::new() }, n: 0, most: PART_FILES, ids: ids.to_vec(), kids, ctx: ctx.clone(), base: None, add: st.seg_copy(&st.seg_seqs()), take: Store::default(), now };
+    part_work(&mut job)
 }
 
 /// The live focus's picture (`next --focus`, §3.5): the whole picture's
@@ -3738,7 +3930,7 @@ pub fn focus(w: &Watched, inp: &Inputs, ctx: &Ctx, now: i64, ids: &[String], kid
         let mut taken: Vec<bool> = vec![false; p.files.len()];
         let merge = |files: &mut Vec<FocusFile>, f: usize, pf: &PFile| {
             // (Its circles are the focus's first ones, in its order.)
-            let (lib, folder) = (pf.lib(), pf.folder_n > 0);
+            let (lib, folder) = (pf.lib(), pf.folder_n() > 0);
             for r in pf.rows.iter().filter(|r| r.last >= lo) {
                 files[f].add(r.c, r.did(), r.total(), r.last, pf.newest, lib, folder);
             }
@@ -3752,7 +3944,9 @@ pub fn focus(w: &Watched, inp: &Inputs, ctx: &Ctx, now: i64, ids: &[String], kid
                     sens[f] |= p.sens[i];
                     merge(&mut files, f, &p.files[i]);
                 }
-                None if !p.far.is_empty() && p.far_set.contains(&path_hash(name)) => {
+                None if !p.far.is_empty() => {
+                    // (Its compact rows by a binary search of them: most
+                    // memory files have none.)
                     let h = path_hash(name);
                     let at = p.far.partition_point(|x| x.hash < h);
                     let rows = &p.far[at..at + p.far[at..].iter().take_while(|x| x.hash == h).count()];
@@ -3767,8 +3961,8 @@ pub fn focus(w: &Watched, inp: &Inputs, ctx: &Ctx, now: i64, ids: &[String], kid
                     let lib_n: u32 = rows.iter().map(|x| x.lib_n).sum();
                     let total: u32 = rows.iter().map(|x| x.n.iter().sum::<u32>()).sum();
                     for x in rows.iter().filter(|x| x.last >= lo) {
-                        let r = Row { c: x.c, n: x.n, last: x.last };
-                        files[f].add(r.c, r.did(), r.total(), r.last, (x.last, None), lib_n == total, x.folder);
+                        let r = Row { c: x.c, n: x.n, last: x.last, lib: x.lib_n, folder: x.folder_n };
+                        files[f].add(r.c, r.did(), r.total(), r.last, (x.last, None), lib_n == total, x.folder_n > 0);
                     }
                 }
                 None => {}
@@ -4068,6 +4262,32 @@ mod tests {
         // (Its state file too: it has nothing to say past the length.)
         assert_eq!(sweep(&dir, 200 * NS_PER_S, 60 * NS_PER_S, &HashSet::new()), 3);
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "notes.txt alone");
+    }
+
+    #[test]
+    fn a_holds_end_unlinks_its_own_file_never_a_new_one_at_its_name() {
+        // Part ENG-HIST5, the third review's finding 8: a hold's end
+        // unlinked by the name, which a new record's file could have.
+        let d = crate::temp::TempDir::new("hist5-pin");
+        let f = d.path().join("h-1-0.seg");
+        std::fs::write(&f, b"old").unwrap();
+        let pin = SegPin::new(f.clone(), 3);
+        let hold = Pinned::on(&pin);
+        assert!(!pin.let_go(false) && f.exists(), "held: kept");
+        assert_eq!(pin.held_bytes(), 3, "counted while held");
+        std::fs::remove_file(&f).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::fs::write(&f, b"a new one").unwrap();
+        drop(hold);
+        assert_eq!(std::fs::read(&f).unwrap(), b"a new one", "the new file at its name stays");
+        // Its own file, held no more: unlinked; one the disk bound let go
+        // isn't counted while held (it was when it went).
+        let pin = SegPin::new(f.clone(), 9);
+        let hold = Pinned::on(&pin);
+        assert!(!pin.let_go(true));
+        assert_eq!(pin.held_bytes(), 0);
+        drop(hold);
+        assert!(!f.exists());
     }
 
     #[test]

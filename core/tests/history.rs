@@ -241,6 +241,16 @@ esac
         v
     }
 
+    /// As `program`, its exec's command line `args`.
+    fn program_args(&mut self, shell: i32, shell_start: i64, pid: i32, exe: &str, args: &[&str], files: &[(&str, bool)]) -> Vec<String> {
+        let mut v = self.program(shell, shell_start, pid, exe, files);
+        // (Its third line is the exec.)
+        let mut exec: Value = serde_json::from_str(&v[2]).unwrap();
+        exec["event"]["exec"]["args"] = json!(args);
+        v[2] = exec.to_string();
+        v
+    }
+
     fn stop(&mut self) -> std::process::ExitStatus {
         let mut child = self.serve.take().expect("serve runs");
         assert!(Command::new("/bin/kill").arg("-TERM").arg(child.id().to_string()).status().unwrap().success());
@@ -514,6 +524,117 @@ fn serve_says_its_history_is_busy_past_four_asks_waiting() {
     let answers: Vec<Value> = calls.into_iter().map(|h| serde_json::from_str(String::from_utf8_lossy(&h.join().unwrap().stdout).trim()).unwrap()).collect();
     let busy = answers.iter().filter(|a| a["code"] == "io" && a["message"].as_str().is_some_and(|m| m.contains("busy"))).count();
     let answered = answers.iter().filter(|a| a["kind"] == "history").count();
-    assert!(busy >= 1 && answered >= 1 && busy + answered == 10, "{busy} busy, {answered} answered: {answers:?}");
+    // (Part ENG-HIST5, the third review's finding 13: one walked and the
+    // bound's 4 waiting are answered; a bound of 0 or 1 passed before.)
+    assert!(busy >= 1 && answered > 4 && busy + answered == 10, "{busy} busy, {answered} answered (the contract's 4 waiting and the one walked): {answers:?}");
+    // A busy ask copies nothing (the third review's finding 6: it was copied,
+    // then dropped): a copy each ask answered.
+    let st = f.status();
+    assert_eq!(st["history_asks"]["copies"].as_u64(), Some(answered as u64), "{}", st["history_asks"]);
     assert!(f.stop().success(), "{}", f.log());
+}
+
+#[test]
+fn serve_never_sends_what_a_clear_cleared_parks_no_walk_its_caller_left_and_lets_parked_answers_go_in_time() {
+    // Part ENG-HIST5, the third review's findings 4, 5 and 15: a 🧹 after
+    // the walk and before the send let the cleared files out; a walk whose
+    // caller left was parked; a parked answer stayed until the next ask.
+    let mut f = Fake::new("serve-history-late");
+    // (Its slow asks leave the space unasked for longer than the harness's
+    // 1.5 s: kept open.)
+    f.start_with(&[("COMET_HIST_SLOW_MS", "1500"), ("COMET_PARKED_MS", "3000"), ("COMET_IDLE_MS", "60000")]);
+    let p = f.next(&["--wait", "5"]);
+    let files = [("src/a.rs", false), ("src/b.rs", false), ("src/c.rs", false), ("README.md", true)];
+    let lines = f.program(SHELL, f.shell_start, 4600, "/bin/cat", &files);
+    f.watcher("events.pipe", &lines);
+    let mut seq = p["seq"].as_u64().unwrap();
+    let cat = loop {
+        let p = f.next(&["--after", &seq.to_string(), "--wait", "5"]);
+        seq = p["seq"].as_u64().unwrap();
+        if let (Some(c), Some(_)) = (circle(&p, "cat"), find(&p, "files", "README.md")) {
+            break c["id"].as_str().unwrap().to_string();
+        }
+    };
+    // A 🧹 while the ask's answer waits to be sent (walked, 1.5 s slower).
+    let mut c = f.command(&["history", "--space", "sp1", "--proc", &cat]);
+    let asked = std::thread::spawn(move || c.output().unwrap());
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(f.run(&["history", "--space", "sp1", "--clear"]).0);
+    let out = asked.join().unwrap();
+    let a: Value = serde_json::from_str(String::from_utf8_lossy(&out.stdout).trim()).unwrap();
+    assert_eq!((a["cleared"].as_bool(), a["files"].clone()), (Some(true), json!([])), "{a}");
+    // Touched again, then a paged ask whose caller leaves before its walk
+    // ends: nothing parked for it.
+    let lines = f.program(SHELL, f.shell_start, 4601, "/bin/cat", &files);
+    f.watcher("events.pipe", &lines);
+    let mut last = Value::Null;
+    let t = Instant::now();
+    while !last["touches"].as_array().is_some_and(|t| !t.is_empty()) {
+        assert!(t.elapsed() < Duration::from_secs(10), "cat's touches again: {last}\nstatus {}\n{}", f.status(), f.log());
+        last = f.run(&["history", "--space", "sp1", "--file", "README.md"]).1;
+    }
+    {
+        use std::io::Write;
+        let mut s = std::os::unix::net::UnixStream::connect(f.state.join("sock")).unwrap();
+        let req = json!({"op": "history", "space": "sp1", "proc": cat, "limit": 1});
+        s.write_all(format!("{req}\n").as_bytes()).unwrap();
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    std::thread::sleep(Duration::from_millis(2_000));
+    assert_eq!(f.status()["history_asks"]["parked"].as_u64(), Some(0), "a walk its caller left isn't parked");
+    // A caller that stays: its answer parked, its next page served; a 🧹
+    // between pages: the next page asks again from the first (never the
+    // cleared files); and with no ask at all an answer goes in its time.
+    let (ok, p1) = f.run(&["history", "--space", "sp1", "--proc", &cat, "--limit", "1"]);
+    assert!(ok && p1["next"].is_string(), "{p1}");
+    assert_eq!(f.status()["history_asks"]["parked"].as_u64(), Some(1));
+    let (ok, p2) = f.run(&["history", "--space", "sp1", "--proc", &cat, "--limit", "1", "--after", p2_after(&p1)]);
+    assert!(ok && p2["files"].as_array().is_some_and(|x| x.len() == 1), "{p2}");
+    assert!(f.run(&["history", "--space", "sp1", "--clear"]).0);
+    let (ok, p3) = f.run(&["history", "--space", "sp1", "--proc", &cat, "--limit", "1", "--after", p2_after(&p2)]);
+    assert_eq!((ok, p3["code"].as_str(), p3["help"].as_str()), (false, Some("io"), Some("ask again from its first page")), "{p3}");
+    let lines = f.program(SHELL, f.shell_start, 4602, "/bin/cat", &files);
+    f.watcher("events.pipe", &lines);
+    wait_for("cat's touches a third time", Duration::from_secs(10), || f.run(&["history", "--space", "sp1", "--file", "README.md"]).1["touches"].as_array().is_some_and(|t| !t.is_empty()));
+    let (ok, q) = f.run(&["history", "--space", "sp1", "--proc", &cat, "--limit", "1"]);
+    assert!(ok && q["next"].is_string(), "{q}");
+    assert_eq!(f.status()["history_asks"]["parked"].as_u64(), Some(1));
+    wait_for("the parked answer goes with no ask", Duration::from_secs(8), || f.status()["history_asks"]["parked"].as_u64() == Some(0));
+    assert!(f.stop().success(), "{}", f.log());
+}
+
+fn p2_after(p: &Value) -> &str {
+    p["next"].as_str().unwrap()
+}
+
+#[test]
+fn serve_keeps_running_and_masks_a_command_line_with_a_percent_before_a_character_of_several_bytes() {
+    // Part ENG-HIST5, the third review's finding 1: `curl "…?q=5%€"` in a
+    // watched space's terminal panicked serve's thread as its exec was
+    // masked, and serve ended.
+    let mut f = Fake::new("serve-percent");
+    f.start();
+    let p = f.next(&["--wait", "5"]);
+    let mut lines = f.program_args(SHELL, f.shell_start, 4500, "/usr/bin/curl", &["curl", "https://example.com/search?q=5%€"], &[("src/a.rs", false)]);
+    lines.extend(f.program_args(SHELL, f.shell_start, 4501, "/usr/bin/http", &["http", "https://x.io/?q=%a€&token=s3cret", "price=50%€"], &[("src/b.rs", false)]));
+    f.watcher("events.pipe", &lines);
+    let mut seq = p["seq"].as_u64().unwrap();
+    let pic = loop {
+        let p = f.next(&["--after", &seq.to_string(), "--wait", "5"]);
+        seq = p["seq"].as_u64().unwrap();
+        if find(&p, "files", "src/a.rs").is_some() && find(&p, "files", "src/b.rs").is_some() {
+            break p;
+        }
+    };
+    assert_eq!(circle(&pic, "curl").map(|c| c["argv"].clone()), Some(json!(["curl", "https://example.com/search?q=5%€"])), "{pic}");
+    assert_eq!(circle(&pic, "http").map(|c| c["argv"].clone()), Some(json!(["http", "https://x.io/?q=%a€&token=***", "price=50%€"])), "{pic}");
+    // History's runs, masked as they went in.
+    let at = now_ms().to_string();
+    let (ok, m) = f.run(&["history", "--space", "sp1", "--at", &at, "--life", "60"]);
+    assert!(ok, "{m}");
+    let argvs: Vec<Value> = m["runs"].as_array().unwrap().iter().map(|r| r["argv"].clone()).collect();
+    assert!(argvs.contains(&json!(["curl", "https://example.com/search?q=5%€"])) && argvs.contains(&json!(["http", "https://x.io/?q=%a€&token=***", "price=50%€"])), "{argvs:?}");
+    assert!(f.status()["history"].is_array());
+    assert!(f.stop().success(), "{}", f.log());
+    assert!(!f.log().contains("panicked") && !f.log().contains("s3cret"), "{}", f.log());
 }
