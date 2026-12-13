@@ -436,5 +436,29 @@
 "words.js",
 "  if (o && Object.keys(o).length === 1 && o.details !== undefined) return \"its details read\";\n",
 ""
+],
+[
+"MOD2C4-73 (DESIGN-2C's C6) Watch's line says pipes and sockets as before",
+"settings.js",
+"pipes and sockets made without a path, connections,",
+"pipes, sockets and connections,"
+],
+[
+"MOD2C4-74 (DESIGN-2C's C5) no runs row in the process Inspector",
+"words.js",
+"  if (runs.length) rows.push([\"runs\", runs]);\n",
+""
+],
+[
+"MOD2C4-75 (DESIGN-2C's C5) the Inspector's runs row without Linux's real file alone",
+"words.js",
+"  if (real && real !== exe) out.push(shown(exe ? elide(exe, real) : real));",
+"  if (exe && real && real !== exe) out.push(shown(elide(exe, real)));"
+],
+[
+"MOD2C4-76 (DESIGN-2C's C5) the Inspector's runs row without the script",
+"words.js",
+"  if (script) out.push(shown(script));\n",
+""
 ]
 ]

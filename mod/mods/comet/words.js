@@ -72,6 +72,15 @@ export function binWords(pr) {
   if (script) return bin ? `${shown(script)}, a script run by ${bin}` : `${shown(script)}, a script`;
   return bin;
 }
+// ((MOD-2C4c, DESIGN-2C's C5) The same as the process Inspector's "runs" row: its parts in order, a chevron between
+// each (draw.js rowOf): the script, the path it was started by, its real file (said as binWords says it); [] when none.
+export function binParts(pr) {
+  const exe = pathOf(pr?.exe), real = pathOf(pr?.real), script = pathOf(pr?.script), out = [];
+  if (script) out.push(shown(script));
+  if (exe) out.push(shown(exe));
+  if (real && real !== exe) out.push(shown(exe ? elide(exe, real) : real));
+  return out;
+}
 // How many touches a box's record has (its who list), and the latest toucher.
 const touches = e => (e?.who ?? []).reduce((a, w) => a + (w[2] ?? 0), 0);
 const latest = (e, byId) => byId.get(e?.who?.[0]?.[0]);
@@ -179,6 +188,9 @@ export function inspectProc(pr, pic, L, now) {
   const more = (pr.argc ?? argv.length) > argv.length ? ` \u2026 (+${num(pr.argc - argv.length)})` : "";
   const tab = pr.tab == null ? null : /^\d+$/.test(String(pr.tab)) ? `tab ${pr.tab}` : shown(pr.tab);
   const rows = [["pid", [String(pr.pid)]]];
+  // ((MOD-2C4c, DESIGN-2C's C5; changes-protocol.md "The truth check's engine findings" 4) The file it runs.)
+  const runs = binParts(pr);
+  if (runs.length) rows.push(["runs", runs]);
   if (up.length) rows.push(["parent", up.map(p => shown(p.name))]);
   if (tab) rows.push(["tab", [shown(space.name ?? ""), tab]]);
   rows.push(["started", [timeOfDay(pr.started)]]);

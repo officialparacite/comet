@@ -368,6 +368,12 @@ if (on(6)) {
   assert.equal(WD.binWords({ exe: "/usr/bin/env", real: "/usr/bin/env", script: "~/w/sp/run.sh" }), "~/w/sp/run.sh, a script run by /usr/bin/env", "a #! script, then what runs it");
   assert.equal(WD.binWords({ real: "/usr/bin/bash", script: "~/w/sp/run.sh" }), "~/w/sp/run.sh, a script run by /usr/bin/bash", "Linux's script: its interpreter's real path");
   assert.equal(WD.binWords({}), null, "none sent: none");
+  // ((MOD-2C4c, DESIGN-2C's C5) The process Inspector's "runs" row: the script, the path it was started by, its real file.)
+  const runsOf = pr => (WD.inspectProc(pr, m.pic, m.L, T).rows.find(r => r[0] === "runs") ?? [null, null])[1];
+  assert.deepEqual(runsOf(m.pic.procs.find(p => p.id === E)), ["/opt/homebrew/bin/eza", "\u2026/Cellar/eza/0.23.5/bin/eza"], `eza's Inspector: runs exe › real (${JSON.stringify(runsOf(m.pic.procs.find(p => p.id === E)))})`);
+  assert.deepEqual(runsOf({ ...m.pic.procs.find(p => p.id === E), exe: undefined, real: "/usr/bin/eza" }), ["/usr/bin/eza"], "Linux: its real file alone");
+  assert.deepEqual(runsOf({ ...m.pic.procs.find(p => p.id === E), exe: "/usr/bin/env", real: "/usr/bin/env", script: "~/w/sp/run.sh" }), ["~/w/sp/run.sh", "/usr/bin/env"], "a script, then what runs it");
+  assert.equal(runsOf(m.pic.procs.find(p => p.id === "1@1")), null, "bash, none sent: no runs row");
   // (The moment column's words (History on, the live comet's row pointed at): its binary after its name too.)
   const M = m.momentOf(E);
   assert.equal(M.bin, "/opt/homebrew/bin/eza \u2192 \u2026/Cellar/eza/0.23.5/bin/eza", `(its moment carries it: ${M.bin})`);
@@ -417,7 +423,13 @@ if (on(7)) {
 
 // ---- 8. Settings › Watch: what comet doesn't watch yet ------------------------------------------------------------------
 if (on(8)) {
-  assert(/^Not watched yet: the shell's PATH search and failed lookups, access checks, link reads, time changes, folder changes \(cd\), pipes, sockets, signals, exit codes, terminal output/.test(ST.NOT_WATCHED), `the line's words (${ST.NOT_WATCHED})`);
+  // ((MOD-2C4c, DESIGN-2C's C6) doctor's list (engine-2c1 doctor.rs NOT_WATCHED), in its order; pipes and sockets opened by
+  // their path are Show › Devices' (ENG-2C4), so only those made without a path are listed; no "folder changes".)
+  const NW = ST.NOT_WATCHED, items = ["a file's times set (touch on a file that's there: utimensat)", "a link's target read (readlink)", "a check that a file can be read or run (access)",
+    "a folder entered (cd)", "a lookup of a path that isn't there", "the shell's search through PATH", "what the shell typed and how it read it (alias, function, builtin: its hook comes in round 3)",
+    "pipes and sockets made without a path", "connections", "signals", "exit codes", "a program's environment", "what programs print", "a file's extended attributes, flags or ACL changed (xattr, chflags, chmod +a)"];
+  assert.equal(NW, `Not watched yet: ${items.join(", ")}.`, `Watch's line says doctor's list, pipes and sockets narrowed to those made without a path (${NW.slice(0, 160)})`);
+  assert(!/pipes, sockets|folder changes/.test(NW), "no named pipe or socket (Show › Devices records them) and no folder change (made and moved folders are touches)");
   const w = await treeWorld();
   // (The settings window as Herdr opens it (show.mjs settingsWin): a copy of the mod with its props.)
   const props = { role: "settings", at: Date.now(), section: "watch" }, win = S.open(mod.main.default, props);
@@ -428,7 +440,7 @@ if (on(8)) {
   assert(foot, `Watch's closing line drawn (05a289c: none; ${t.all.map(n => S.idOf(n)).filter(x => /^settings-(section|foot)/.test(x ?? ""))})`);
   assert.equal(text(foot), ST.NOT_WATCHED, "its words");
   await S.closeCopy(win);
-  pass("8 (Settings › Watch): its closing line, drawn after its rows, names what isn't watched yet: the PATH search and failed lookups, access checks, link reads, time changes, cd, pipes, sockets, signals, exit codes, terminal output, the environment (never kept)");
+  pass("8 (Settings › Watch): its closing line, drawn after its rows, says doctor's list of what isn't watched yet (engine-2c1 doctor.rs), with pipes and sockets narrowed to those made without a path (Show › Devices records the rest)");
 }
 
 // ---- 9. a folder closed by hand opens again on another program's touch inside it ---------------------------------------
