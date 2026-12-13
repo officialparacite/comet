@@ -938,6 +938,18 @@ export function treeLayout(pic, o = {}) {
   // so the files Inspector's rows follow it alone (files.js deltaRows); null when rowOf is made afresh.)
   const rlog = patchOf && B.lid !== undefined ? [] : null;
   if (patchOf) for (const p of gone) if (rowOf.delete(p) && rlog !== null) rlog.push(p);
+  // ((SHOW-M7, job 3) Row O's fields from emitted row D, its light LT, NAME, IS_OPEN and its place (X, Y, W): the row
+  // literal's fields and order before SHOW-M7, written into O (a kept row, or a new object).)
+  const rowFill = (o, d, lt, name, isOpen, x, y, w) => {
+    o.id = `row:${d.key}`; o.key = d.key; o.path = d.kind === "more" ? null : d.group ? null : PL.show(d.a); o.real = d.group || d.kind === "more" ? null : d.a; o.root = d.depth === 0 ? d.key : (d.tag === "/" ? "/" : d.tag);
+    o.depth = d.depth; o.kind = d.kind; o.name = name; o.open = isOpen; o.canOpen = d.kind === "dir" && !d.busy; o.folded = d.folded; o.group = d.group; o.members = d.members;
+    o.gray = lt.gray ?? d.gray; o.manual = d.manual; o.listed = d.listed; o.busy = d.busy; o.chain = d.chain; o.space = d.space; o.pinned = d.pinned; o.more = d.more ?? 0; o.closed = Boolean(d.closed);
+    o.by = lt.by; o.color = lt.color; o.sensIn = lt.sensIn; o.did = lt.did; o.gone = lt.gone; o.sens = lt.sens; o.lib = lt.lib; o.ticks = lt.ticks; o.meter = lt.meter; o.goal = lt.goal; o.dead = lt.dead;
+    o.held = lt.held; o.unlit = lt.unlit; o.last = lt.last; o.live = lt.live; o.ends = lt.ends;
+    o.bold = d.depth === 0; o.engine = Boolean(d.node?.engine); o.parent = d.parent; o.x = x; o.y = y; o.w = w; o.h = ROW_H;
+    o.inp = { x, y: y + ROW_H / 2 }; o.out = { x: RX, y: y + ROW_H / 2 }; o.guideX = d.depth === 0 ? null : TX + (d.depth - 1) * INDENT + GUIDE_IN;
+    return o;
+  };
   let y = PILLAR_PAD, reused = 0;
   list.forEach((d, i) => {
     if (d.depth === 0 && i > 0) y += ROOT_GAP;
@@ -947,26 +959,21 @@ export function treeLayout(pic, o = {}) {
     // dictionary properties), and copying it into the row before was most of a layout's ~25 ms for Settings › Show › Busy
     // folders open's ~2,900 rows. The same fields and values: the light's `gray` wins over the row's, as the spread did.)
     const lt = lightOf(d);
-    const f = {
-      id: `row:${d.key}`, key: d.key, path: d.kind === "more" ? null : d.group ? null : PL.show(d.a), real: d.group || d.kind === "more" ? null : d.a, root: d.depth === 0 ? d.key : (d.tag === "/" ? "/" : d.tag),
-      depth: d.depth, kind: d.kind, name: d.name, open: isOpen, canOpen: d.kind === "dir" && !d.busy, folded: d.folded, group: d.group, members: d.members,
-      gray: lt.gray ?? d.gray, manual: d.manual, listed: d.listed, busy: d.busy, chain: d.chain, space: d.space, pinned: d.pinned, more: d.more ?? 0, closed: Boolean(d.closed),
-      by: lt.by, color: lt.color, sensIn: lt.sensIn, did: lt.did, gone: lt.gone, sens: lt.sens, lib: lt.lib, ticks: lt.ticks, meter: lt.meter, goal: lt.goal, dead: lt.dead,
-      held: lt.held, unlit: lt.unlit, last: lt.last, live: lt.live, ends: lt.ends,
-      bold: d.depth === 0, engine: Boolean(d.node?.engine), parent: d.parent, x, y, w, h: ROW_H,
-      inp: { x, y: y + ROW_H / 2 }, out: { x: RX, y: y + ROW_H / 2 }, guideX: d.depth === 0 ? null : TX + (d.depth - 1) * INDENT + GUIDE_IN,
-    };
-    if (d.space !== null && !f.name) f.name = spaceName(spaces.find(s => (s.id ?? s.key) === d.space));
+    // ((SHOW-M7, job 3: Busy folders open's steady frames) A row kept from the layout before gets its fields written in
+    // place (rowFill, the same fields and values as the row literal it was copied from): no 60-field object a row and a
+    // layout (a death's layout came about once a frame with ~2,900 rows, and the garbage collector took 22% of the steady
+    // frames' profile). A new row is made with the same fields in the same order.)
+    const name = d.space !== null && !d.name ? spaceName(spaces.find(s => (s.id ?? s.key) === d.space)) : d.name;
     let r = oldRow?.get(d.key);
-    const sameM = patchOf && r !== undefined && r.members === f.members;
+    const sameM = patchOf && r !== undefined && r.members === d.members;
     // ((SPEED-3) A folder shown as one row whose kept list was patched this layout, the row before showing that list as it
     // was: rowOf takes the paths that came on below it (those that went off left with `gone`).)
-    const kn = patchOf && !sameM && r !== undefined && d.node?.mb === f.members && d.node.mw === mw && r.members === d.node.mf ? d.node : null;
-    if (r && r.id === f.id) {
-      if (r.w !== f.w || r.name !== f.name || r.folded !== f.folded || r.group !== f.group) r.cut = undefined;
-      rowInto(r, f);
+    const kn = patchOf && !sameM && r !== undefined && d.node?.mb === d.members && d.node.mw === mw && r.members === d.node.mf ? d.node : null;
+    if (r !== undefined && r.key === d.key) {
+      if (r.w !== w || r.name !== name || r.folded !== d.folded || r.group !== d.group) r.cut = undefined;
+      rowFill(r, d, lt, name, isOpen, x, y, w);
       reused++;
-    } else r = f;
+    } else r = rowFill({}, d, lt, name, isOpen, x, y, w);
     rows.push(r);
     row.set(r.key, r);
     if (kn !== null) { for (const p of kn.ma) if (rowOf.get(p) !== r.key) { rowOf.set(p, r.key); if (rlog !== null) rlog.push(p); } }

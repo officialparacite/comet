@@ -84,10 +84,10 @@
   "return this.lensAt(r, now); }"
  ],
  [
-  "SM6-14 a ripple turned off and on again jumps back",
+  "SM6-14 a ripple turned off and on again jumps back (re-aimed by SHOW-M7: a click's targets, Flow.lensTargets)",
   "flow.js",
-  "if ((r.kTo ?? 1) !== to) { r.kFrom = this.lensAt(r, now); r.kAt = now; r.kTo = to; this.changed = true; }",
-  "if ((r.kTo ?? 1) !== to) { r.kFrom = 1 - to; r.kAt = now; r.kTo = to; this.changed = true; }"
+  "      const to = lensShows(lens, r.did, r.path) ? 1 : 0;\n      if ((r.kTo ?? 1) !== to) { r.kFrom = this.lensAt(r, now); r.kAt = now; r.kTo = to; this.changed = true; }",
+  "      const to = lensShows(lens, r.did, r.path) ? 1 : 0;\n      if ((r.kTo ?? 1) !== to) { r.kFrom = 1 - to; r.kAt = now; r.kTo = to; this.changed = true; }"
  ],
  [
   "SM6-15 a held touch replaces a newer ripple on its row (re-aimed by SHOW-M7: runs)",

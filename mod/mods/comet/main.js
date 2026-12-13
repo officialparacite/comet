@@ -3740,6 +3740,9 @@ export class Monitor {
     this.lensNow = { lens, bright, L };
     this.flow?.lensTargets?.(lens, bright, this.flowNow());
     this.refresh({ top: true, insp: true, hint: true }, cx);
+    // (The flow's parts drawn in that frame too: the cables' and ripples' fades are stepped by the flow's frames, and the
+    // layout's turn after it would hold the next one back.)
+    { const part = this.mapPart, key = { key: this.pk }; part?.tails?.set_props?.(key); part?.circles?.set_props?.(key); }
     this.flowNext(cx);
     if (!this.clickRest) {
       const R = this.clickRest = { at: Date.now(), armed: false };

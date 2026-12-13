@@ -120,10 +120,10 @@
   "const rowsL = rows;"
  ],
  [
-  "T2-21 rows never kept by key",
+  "T2-21 rows never kept by key (re-aimed by SHOW-M7: rowFill)",
   "tree.js",
-  "if (r && r.id === f.id) {",
-  "if (r && r.id === f.id && false) {"
+  "    if (r !== undefined && r.key === d.key) {",
+  "    if (r !== undefined && r.key === d.key && false) {"
  ],
  [
   "T2-22 safety: one heavy picture steps in",
@@ -264,9 +264,9 @@
   "\n"
  ],
  [
-  "T2-47 index: rowOf not set for rows whose paths changed",
+  "T2-47 index: rowOf not set for rows whose paths changed (re-aimed by SHOW-M7)",
   "tree.js",
-  "const sameM = patchOf && r !== undefined && r.members === f.members;",
+  "const sameM = patchOf && r !== undefined && r.members === d.members;",
   "const sameM = patchOf && r !== undefined;"
  ],
  [
