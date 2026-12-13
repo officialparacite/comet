@@ -151,14 +151,14 @@ open at once).
   isn't watched; `listing` with a why while its folder is still being looked for), and a listing
   cut or failed is logged once, by the space's name.
 - **Settings › Show** (part SHOW-E, Dec 12 2026; the owner: "We can't lie to users. We can have sane
-  defaults but should not hide things from user"): six switches, each off at first (off is the
+  defaults but should not hide things from user"): five switches, each off at first (off is the
   rule as it was), each showing what one of the engine's rules holds back. settings.json's `show`
   keeps only those that are on (`{"show": {"library": true}}`; an engine from before them refuses
   a file holding `show`, so a rollback breaks nothing while every switch is off); a value that
-  isn't a boolean, or a key that isn't one of the six, is refused where it is in the file (`show.library is "yes": it's true
+  isn't a boolean, or a key that isn't one of the five, is refused where it is in the file (`show.library is "yes": it's true
   (library reads drawn as dim rows) or false (counted, not drawn) at line 1 column 25`).
   `comet-core settings show KEY on|off` changes that key alone (off removes it, and `show` with
-  its last key); every settings answer carries `"show": {six booleans}` and `"show_why": {six:
+  its last key); every settings answer carries `"show": {five booleans}` and `"show_why": {five:
   null|TEXT}` (null when the switch can act here; on Linux `others` says the watcher leaves other
   accounts out in the kernel until the Linux port's wide mode). A change counts a new seq in
   every record (serve takes it within a second); doctor's settings line names each switch on.
@@ -210,9 +210,8 @@ open at once).
     files (of the kinds the engine takes; never Whole Mac's). Off after on: their circles are let
     go at once (no row names them; the files keep what was done), but one an alert names (it
     stays until the alerts are cleared).
-  - `values` (Values in commands): the commands' NAME=value values as typed, in pictures and in
-    `execs` (still cut at 16 words of 256 characters); an exec's environment is never kept or
-    shown, whatever the switches.
+  An exec's environment is never kept or shown, whatever the switches. (Values in commands, the
+  sixth switch, went on Dec 14 2026: every command line is shown as typed.)
   Every picture (Whole Mac's and changes answers too) carries `show` (the switches it was built
   with: the monitor draws a picture by its own) and `held` (`{"others": N, "backups": N, "idle":
   N}`); a change of `held` alone counts a seq at most once in 5 s (it rides on any other seq
@@ -347,8 +346,8 @@ open at once).
   record counts what went (`dropped`) and is whole only from its start (`since`, in every
   answer); a crash or a kill is counted from a marker written at most every 10 s (part
   ENG-HIST3). History keeps at most `history_disk_mb` on disk, all spaces together (2 GiB; the
-  oldest files go first, counted). Command lines' secrets are masked as `***` before History
-  keeps them (HISTORY.md §1's table). Asks are answered on a thread of History's own, in pages
+  oldest files go first, counted). Command lines are kept as typed, nothing in them masked (the
+  owner's decision of Dec 14 2026: HISTORY.md §1). Asks are answered on a thread of History's own, in pages
   (`--limit`, `--after`; 20,000 entries and rows a page). The asks: **`history --space ID --proc CIRCLE
   [--kids] [--from MS] [--to MS]`** (every file a program's runs touched, with the programs it
   started: each file's kinds, counts, first and last, `gone`, and every run's row; a run's own
@@ -525,27 +524,16 @@ open at once).
   them not listed. Without `--run`, N is taken as this run's (after a restart, the new
   run's first N would be missed, uncounted). With
   `--wait`, it answers as soon as there's one to list or count (or at the wait's end, at most 60 s).
-  Each is `{"seq": N, "at": MS, "pid", "ppid", "name", "argv" (cut as pictures cut one, the value
-  of each NAME=value hidden), "argc", "terminal", "space", "ended": MS|null}`.
+  Each is `{"seq": N, "at": MS, "pid", "ppid", "name", "argv" (as typed, cut as pictures cut
+  one), "argc", "terminal", "space", "ended": MS|null}`.
   `{"comet":1,"kind":"execs","seq":NEWEST,"run":RUN,"at":MS,"watching":true,"why":null,
   "execs":[...],"skipped":N}`; while the watcher isn't running (no comet view or always-watched
   space wants it, or its events stopped coming), at once `"watching": false`, `why` in words, no
   execs, and every one after N in `skipped`. Without serve: `no_engine` (ask again as before: a
   serve started since is another run, so N names none of its execs).
-  Hidden values (in `execs` and in pictures' command lines alike, unless Settings › Show › Values
-  in commands is on: `show.values`): in every word, each `[A-Z_][A-Z0-9_]*=` with a value becomes `NAME=•••`, and
-  bash's `NAME+=` (an append) and `NAME[KEY]=` (an array's element) `NAME+=•••` and `NAME[KEY]=•••` (a NAME
-  starts the word or follows a character that isn't a letter, digit, `_` or `-`, so `--opt=value`,
-  `-DDEBUG=1` and lower-case names stay): `env GITHUB_TOKEN=••• gh api /user` (a word cut at 256
-  characters still ends in `…`: a cut, not a value held back). `execs` keeps each command's first
-  16 words both ways, each cut at 256 characters as pictures cut it, values hidden and as typed,
-  and answers by the switch then, so it acts at once there too. In a shell's script
-  (the word after `-c`, `-lc`, `-ec`) a value ends where sh ends it (an unquoted blank or
-  `; & | < > ( )`; quotes, backquotes, `$( )`, `${ }` and an array's `( )` whole, the quotes inside
-  `$( )` and `${ }` nested as sh nests them, in double quotes too), so the command stays: `bash -c
-  'API_KEY=… ./deploy'`, `KEYS=(a b) ./run` as `KEYS=… ./run`, `AUTH="$(printf "%s" "a b")" curl`
-  as `AUTH=… curl`; in any other word it runs to the word's end (`env 'PASSWORD=a b c' cmd`
-  reaches env as one word, its quotes gone).
+  Command lines (in `execs`, pictures and History alike) are as typed: nothing in them is hidden
+  or masked since Dec 14 2026 (HISTORY.md §1); `execs` keeps each command's first 16 words, each
+  cut at 256 characters as pictures cut it (a cut word ends in `…`).
 - **`doctor`** checks every piece and says what's missing: the watcher's jobs (their files in
   `/Library/LaunchDaemons`, root's, and what launchd loaded, through `launchctl print
   system/JOB`: every job loaded, each file and each loaded job held against comet's own job, the

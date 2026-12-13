@@ -28,131 +28,26 @@ No old shape is kept for anything (nothing of this has shipped); every new field
   touch.
 - **Kind:** `read`, `write`, `new` (made at a path with no box), `gone` (deleted), as a picture's `places` say them.
 - **Run:** one process, from its exec to its exit: its key `PID@START_MS` (as a family root's circle id spells it),
-  pid, name (the newest, an exec renames it), command line (cut as pictures cut it; `NAME=value` values always hidden
-  as `•••` and well-known secrets' values masked as `***`, Show › values or not, since a run can go to disk), start,
-  end.
-- **Secrets in command lines** (part ENG-HIST3, the review's finding 15; part ENG-HIST4, the second review's findings 13
-  and 14; src/secrets.rs): before a command line goes
-  into History (memory, its files, any answer) and into pictures and `execs` while Settings › Show › Values in commands
-  is off, these values read `***`, what names them staying:
-
-  | Shape | Example | Masked |
-  |---|---|---|
-  | Authorization, Proxy-Authorization header (its scheme kept) | `-H "Authorization: Bearer abc"` | `Authorization: Bearer ***` |
-  | A secret's header (name's last part a secret word, below), at a word's start or after a blank, a quote or `=` | `X-Api-Key: k1`, `X-Amz-Security-Token: F` | `X-Api-Key: ***` |
-  | A Cookie header | `-H "Cookie: session=abc; theme=dark"` | `Cookie: ***` |
-  | A Bearer value at a word's or a value's start | `"Bearer abc"` | `Bearer ***` |
-  | A URL's password | `https://me:tok@github.com/o/r` | `https://me:***@github.com/o/r` |
-  | A token as a URL's user (a known token's prefix, or 20 letters or more) | `https://ghp_…@github.com/o/r` | `https://***@github.com/o/r` |
-  | A query's or a form's value named like a secret (Azure's `sig` too) | `?access_token=t&page=2`, `-d user=me&password=p`, `?sv=…&sig=x` | `access_token=***`, `password=***`, `sig=***` |
-  | X-Amz-* signing values | `X-Amz-Credential=…&X-Amz-Signature=…` | `X-Amz-Credential=***&X-Amz-Signature=***` |
-  | JSON's `"name": value` named like a secret | `-d '{"username":"me","password":"hunter2"}'` | `"password":"***"` |
-  | `name=value` named like a secret inside a word with blanks (libpq's conninfo, a script) or after `:` or `/` (npm's `.npmrc` keys) | `psql "host=db password=s3cret"`, `//registry.npmjs.org/:_authToken=npm_x` | `password=***`, `_authToken=***` |
-  | An AWS access key id (its kind kept) | `AKIAIOSFODNN7EXAMPLE` | `AKIA***` |
-  | An AWS secret access key (40 of A-Z a-z 0-9 / +, mixed, at most two `/`, not from one) | `wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY` | `***` |
-  | An AWS secret key after its name, any `/` | `aws configure set aws_secret_access_key /a/b/c…`, `--secret-access-key …` | `***` |
-  | Known tokens anywhere (ghp_ gho_ ghu_ ghs_ ghr_ github_pat_ glpat- xoxa- xoxb- xoxp- xoxr- xoxs- sk_live_ sk_test_ rk_live_ rk_test_ AIza npm_, then 16 or more letters; the prefix kept) | `echo ghp_abc…`, `xoxb-123…` | `ghp_***`, `xoxb-***` |
-  | A secret's flag (camelCase names split; Java's `-D` properties) | `--password p`, `--token=t`, `--api-key k`, `--passphrase p`, `--accessToken t`, `--clientSecret=s`, `-Dpassword=x`, `-Djavax.net.ssl.keyStorePassword=y` | `--password ***`, `--token=***`, `-Dpassword=***` |
-  | `key` alone (or a key of no secret's kind) whose value isn't a path, a number or JSON | `--key Zm9vYmFy` | `--key ***` |
-  | A key of a secret's kind (api, secret, access, private, client, auth, signing, encryption, session, master, account, app) unless plainly a file | `--private-key Zm9v`, `"apiKey":987` | `--private-key ***`, `"apiKey":***` |
-  | `pass` alone unless a small number | `--pass hunter2` | `--pass ***` |
-  | curl's user and password, after the first `:` (`-u`, `--user`, `-U`, `--proxy-user`, attached `-ualice:x`); an API key as the user (`sk_live_…:`) whole | `curl -u alice:s3cret`, `curl -u sk_live_…:` | `-u alice:***`, `-u ***:` |
-  | curl's cookies (`-b`, `--cookie` with `name=value`) | `curl -b sid=abc` | `-b ***` |
-  | A registry's login `-p` (docker, podman, nerdctl, buildah, skopeo, oras, helm registry, finch), twine's `-p`, redis-cli's `-a`, zip's and unzip's `-P` (and attached) | `docker login -u me -p s3cret`, `redis-cli -a s3cret`, `zip -P s3cret` | `-p ***`, `-a ***`, `-P ***` |
-  | kubectl's literals, always | `--from-literal=password=s3cret`, `--from-literal user=app` | `--from-literal=password=***`, `user=***` |
-  | mysql's family's and 7-Zip's attached `-pVALUE`; sshpass's `-p VALUE` too | `mysql -pS3cret db`, `7z a -ps3cret x.7z`, `sshpass -p pw ssh h` | `-p***`, `-p ***` |
-  | Each of these inside a shell's script, each command by its own program's rules (part ENG-HIST7, the fifth review's finding 1: below); a header there not in quotes up to the next blank | `zsh -c 'cd /w/p && security unlock-keychain -p s k > out.txt'`, `curl -H "Authorization: Bearer a" https://u:p@x/?token=t`, `echo token: abc; ls` | `-p ***`, each where it sits, `token: ***; ls` |
-  | A program run by another, past the runner's options and assignments (sudo, doas, env, nice, nohup, time, timeout, xargs, exec, command, stdbuf, caffeinate, …: part ENG-HIST7) | `sudo -u me mysql -ps db`, `env -i A=1 curl -u a:b x`, `nice -n 5 timeout 30 mysql -ps` | `-p***`, `-u a:***` |
-  | curl's `-u` in a cluster of short flags, the next word or attached (part ENG-HIST5, the third review's finding 12) | `curl -ku admin:pw`, `-sSu`, `-fsSLu`, `-kuadmin:pw` | `-ku admin:***`, `-kuadmin:***` |
-  | cargo login's token: every word after `login` that isn't a flag | `cargo login cio_x`, `cargo +nightly login --registry r cio_x` | `login ***`, `--registry *** ***` |
-  | gh secret set's value | `gh secret set K --body s`, `-b s`, `--body=s`, `-bs` | `--body ***`, `-b ***`, `--body=***`, `-b***` |
-  | A config's value under a secret's key (any of its parts: npm's `_auth`, `_password`, `_authToken`, poetry's `pypi-token.*`), poetry's `http-basic.NAME USER PASSWORD`'s password | `npm config set _auth V`, `npm set //r/:_authToken V`, `poetry config pypi-token.pypi V`, `poetry config http-basic.r me pw` | `_auth ***`, `pypi-token.pypi ***`, `http-basic.r me ***` |
-  | ssh-keygen's new and old passphrases | `ssh-keygen -N pw`, `-P old` | `-N ***`, `-P ***` |
-  | A name ending in `bearer` or `cookies`; Secrets Manager's `--secret-string`, `--secret-binary` | `curl --oauth2-bearer T`, `ffmpeg -cookies "s=1"`, `aws secretsmanager create-secret --secret-string s` | `--oauth2-bearer ***`, `-cookies ***`, `--secret-string ***` |
-  | curl's certificate password, after its first `:` | `--cert c.pem:pw`, `-E c.pem:pw`, `--cert=c.pem:pw`, `-Ec.pem:pw` | `--cert c.pem:***` |
-  | A value in quotes, to its closing quote (libpq's conninfo, a script's flags) | `psql "dbname=x password='s3 cret'"`, `sh -c 'deploy --password="a b"'` | `password='***'`, `--password="***"` |
-  | A flag's value that is itself `name=value` | `terraform apply -var=db_password=x` | `-var=db_password=***` |
-  | macOS's `security`, by its subcommand (part ENG-HIST6, the fourth review's finding 5): `-w` adding a password, `-p` unlocking or making a keychain or setting its password (`-o` the old one), `-P` an import's or export's passphrase, `-k` the keychain's password setting a partition list | `security add-generic-password -a me -s svc -w s`, `security unlock-keychain -p s k`, `security import c.p12 -P s`, `security set-key-partition-list -S apple: -s -k s k` | `-w ***`, `-p ***`, `-P ***`, `-k ***` |
-  | keytool's and jarsigner's passwords (`-storepass`, `-keypass`, `-srcstorepass`, `-deststorepass`, `-srckeypass`, `-destkeypass`, keytool's `-new`) | `keytool -genkey -storepass s -keypass t` | `-storepass *** -keypass ***` |
-  | HTTPie's and xh's `-a` (`--auth`, attached): after the first `:`; with no `:` (a bearer token, or a user it asks for) whole | `http -a user:s x.io`, `xh -a user:s`, `http -A bearer -a TOKEN` | `-a user:***`, `-a ***` |
-  | curl's `-E` and `-b` in a cluster of switches (`-kE`, `-kb`), the next word or attached | `curl -kE c.pem:pw`, `curl -kb sid=abc` | `-kE c.pem:***`, `-kb ***` |
-  | poetry's `publish -p`, mongosh's and mongo's `-p`, az's `login -p`, doctl's `-t`, RAR's attached `-pVALUE` | `poetry publish -u __token__ -p T`, `mongosh -u admin -p s`, `az login -u me -p s`, `doctl auth init -t T`, `unrar x -ps a.rar` | `-p ***`, `-t ***`, `-p***` |
-  | vault login's token: every word after `login` that isn't a flag, has no `=` and isn't the value of a flag that takes one (`-address URL`, `-method NAME`, …; `-mfa`'s stays masked: part ENG-HIST7, the fifth review's finding 4) | `vault login hvs.CAES…`, `vault login -address https://v:8200 hvs.X` | `login ***`, `-address https://v:8200 ***` |
-  | openssl's `-k`; its `-pass`, `-passin`, `-passout`: `pass:VALUE`'s value (`env:`, `file:`, `fd:`, `stdin` stay), anything else whole | `openssl enc -aes-256-cbc -k s`, `-passout pass:s`, `-passin s` | `-k ***`, `pass:***`, `-passin ***` |
-  | htpasswd `-b`'s password, its last word | `htpasswd -b .htpasswd user s`, `htpasswd -nbB user s` | `user ***` |
-  | security's `-X` (adding a password, in hex), RAR's `-hpVALUE`, HTTPie's and xh's `-a` at a cluster's end, curl's `--tlspassword` and `--proxy-tlspassword`, openssl's `-hmac`, `-K` and `-macopt key:`/`hexkey:` (part ENG-HIST7, the fifth review's finding 6) | `security add-generic-password -a me -s svc -X 7333…`, `rar a -hps a.rar`, `https -Fa user:s x.io`, `curl --tlspassword s`, `openssl dgst -hmac s f`, `openssl enc -K 0011… -iv 01`, `-macopt hexkey:0011…` | `-X ***`, `-hp***`, `-Fa user:***`, `--tlspassword ***`, `-hmac ***`, `-K ***`, `hexkey:***` |
-
-  A name is a secret's when its last part (cut at `-`, `_`, `.`, `:`, `/` and where a small letter meets a capital) is
-  password, passwd, passphrase, pass, token, secret, apikey, signature, sig, credential(s), auth, pwd, cookie or
-  authorization (`access_token`, `X-Amz-Signature`, `--api-key`, `keyStorePassword`), or `key` as above. Where a value
-  can't be told apart from a secret, it's masked: a `***` costs little, a leaked secret a lot. Near misses stay as they
-  are, a line each:
-
-  | Near miss | Stays |
-  |---|---|
-  | ssh's, rsync's and mkdir's `-p`; mysql's `-p` alone (it asks) | `ssh -p 22`, `rsync -pav`, `mkdir -p a/b`, `mysql -p db` |
-  | A name whose last part isn't a secret's; a flag with no value | `--token-file f`, `--keyboard`, `--no-password`, `--hotkey F5`, `--monkeyBusiness 1` |
-  | A query of no secret's name | `token_type=bearer`, `monkey=1`, `sort=key` |
-  | A header that isn't a secret's; a URL's short user; scp's shape | `Content-Type: …`, `https://me@x.io`, `https://bob@git.example.net`, `git@github.com:o/r` |
-  | A git hash (small hex), a 40-letter path, a key id's look-alike longer than one | `0123…cdef01234567`, `src/app/Main2Window/…`, `AKIAIOSFODNN7EXAMPLEXX` |
-  | An AWS-key-shaped run with three or more `/` and no secret's name before it | `aaaa/bbbb/cccc/dddd/Eeee1/ffff/gggg/hhh1` |
-  | "Bearer" in prose, a time, a port | "the bearer of news", `10:30`, `http://localhost:8080/x` |
-  | `TOKEN=v` (the `•••` rule's) | `env TOKEN=abc gh` |
-  | `key` with a path, an S3 object's key, a file, a number | `--key reports/2026/q4.csv`, `curl --key client.pem`, `openssl req -key private.pem`, `sort --key=2`, `--sort-key 2`, `--ssh-key ~/.ssh/id_ed25519`, `--key -` |
-  | ffmpeg's `-pass 1` (a small number) and `-passlogfile` | `ffmpeg -pass 1 -passlogfile log` |
-  | `name:` inside a word (a key's parts) | `redis-cli GET cache:key:42`, `user:token:7` |
-  | curl's `-u` with a user alone (curl asks), `-b` with a file; other programs' `-u` and `-p` | `curl -u alice`, `curl -b cookies.txt`, `docker run -u 1000 -p 8080:80`, `mysql -u root --port=3306` |
-  | JSON and conninfo with no secret's name | `{"username":"me","keyboard":"us","sort_key":3}`, `host=db user=app port=5432` |
-  | A word that starts like a token but is short | `ghp_notes.txt`, `sk_live_x` |
-  | A Java property of no secret's name; kubectl's `--from-file` | `-Dfile.encoding=UTF-8`, `--from-file=key=./k.pem` |
-  | A yes or no (true, false, yes, no, on, off) after any name | `git -c log.showSignature=false`, `--use-token=true` |
-  | A `%` not followed by two hex digits (no escape: `%€`, `%a€`, `%+5`, `100%`), and what follows it | `curl "https://example.com/search?q=5%€"`, `git commit -m "price=50%€"` |
-  | curl's short flags with no `-u`, `-u` with a user alone; `--cert` with no password, `--cert-type`, `--cookie-jar` | `curl -sS -o out.txt`, `curl -ku admin`, `curl --cert c.pem --cert-type PEM --cookie-jar jar.txt` |
-  | cargo without `login`, `login` as a crate's name; gh's other `--body`s; a config's other keys | `cargo build`, `cargo install login`, `gh pr create --body "Fixes it"`, `npm config set registry https://…`, `poetry config virtualenvs.in-project true` |
-  | ssh-keygen's other flags; Secrets Manager's `--secret-id`; a flag's `name=value` of no secret's name; conninfo's other quoted values | `ssh-keygen -t ed25519 -C me@host`, `--secret-id prod/db`, `-var=region=eu-west-1`, `psql "dbname='my db'"` |
-  | curl's flags that take a value end a cluster: its value is theirs, a `u` in it no `-u` (part ENG-HIST6, the fourth review's finding 3) | `curl -omenu https://x.io/a`, `curl -sSLomenu …`, `curl -fsSLoupdate.sh …`, `curl -sSLH "Accept: …"`, `curl -kE c.pem` |
-  | Switches named like secrets (no value): wget's `--keep-session-cookies` and `--ask-password`, curl's `--junk-session-cookies`, npm's `--always-auth`; a config's yes or no (the fourth review's finding 4); ansible's `--ask-pass`, `--ask-become-pass`, `--ask-vault-pass` (and `--ask-vault-password`, `--ask-sudo-pass`, `--ask-su-pass`), mysql's `--skip-password`, and each of them inside a script too (part ENG-HIST7, the fifth review's finding 5) | `wget --keep-session-cookies URL`, `npm install --always-auth left-pad`, `npm config set always-auth true`, `ansible-playbook --ask-pass site.yml`, `mysql --skip-password mydb`, `bash -c "wget --keep-session-cookies URL"` |
-  | security's other subcommands (`-w` a switch, `-p` a policy, `-k` a keychain); keytool's command words and its `-storepass:env`; HTTPie without `-a`; mongosh's `--port`; az, poetry and vault otherwise; openssl's `-kfile`, `env:` and `file:`; htpasswd without `-b`; doctl and unrar without a password | `security find-generic-password -s svc -w`, `security find-identity -v -p codesigning`, `keytool -storepasswd -keystore k.jks`, `keytool -list -storepass:env KS_PASS`, `poetry run pytest -p no:cacheprovider`, `vault login -method=oidc`, `openssl enc -kfile key.txt`, `-passout env:P12_PASS`, `htpasswd -c .htpasswd user` |
-  | add-internet-password's `-P` (a port), RAR's `-hp` alone (it asks), HTTPie's other clusters, openssl's other MAC options (finding 6) | `security add-internet-password -a me -s x.io -P 443`, `rar a -hp a.rar dir`, `http -Fv x.io`, `-macopt digest:SHA256` |
-  | vault's flags' values after `login`; az's `-p` that is plainly a file (a service principal's certificate); RAR's `-p-` (never ask); poetry's `-p` but for its `publish` (its subcommand, its first word that isn't a flag) (part ENG-HIST7, the fifth review's finding 4) | `vault login -address https://vault.x.io:8200 -method userpass username=me`, `az login --service-principal -u id -p /Users/me/cert.pem`, `unrar x -p- a.rar`, `poetry run publish -p 8080` |
-
-  Tests, one a line: secrets.rs's `each_shape_is_masked_and_says_what_was_there`, `the_second_reviews_shapes_are_masked`,
-  `the_third_reviews_shapes_are_masked`, `the_fourth_reviews_shapes_are_masked`, `near_misses_stay`,
-  `the_second_reviews_near_misses_stay`, `the_third_reviews_near_misses_stay`, `the_fourth_reviews_near_misses_stay` and
-  `a_percent_before_a_character_of_several_bytes_is_no_escape_and_never_panics`. A config's secret key whose value
-  can't be told from a secret stays masked (`npm config set auth-type legacy`: `auth` is one of its parts).
-
-  A shell's script (part ENG-HIST7, the fifth review's finding 1: the program rules never looked inside one, so `zsh
-  -c 'cd /w/p && security unlock-keychain -p s3cret k'` stayed whole, and agents run every command so): the word a
-  shell's `-c` takes (sh, bash, zsh, dash, ksh, fish and their kin; `-c` alone or in a cluster, `-lc`, `-euo pipefail
-  -c`; wherever the shell is in the command line: `sudo sh -c`, `env … sh -c`, `xargs sh -c`, `docker run img sh -c`)
-  is read as sh reads it (src/shell.rs: quotes, `$'…'`, backslashes, `$( )`, backquotes, `${ }`, arithmetic, subshells
-  and groups, comments, redirections, here-strings and here-documents) and cut into simple commands at `;`, `&`, `|`,
-  `&&`, `||`, newlines and parentheses, the commands inside `$( )`, backquotes and `<( )` among them. Each command is
-  masked by its own program's rules (past the assignments before it, `if`, `then`, `do`, `{`, a function's `name()`
-  and the programs that run it), each masked value written back where it sits in the script, inside its quotes; what
-  is no command's word (a here-document's body, a here-string, a comment, a redirection's target) by every word's
-  rules, as the whole script was before. Scripts in scripts are read in turn. A script that can't be read (a quote, a
-  `$(`, a `${` or a backquote left open; nesting past 64 or copying more than three times its own size, so no script
-  costs more; scripts in scripts past 8 shells) is masked whole (`bash -c ***`): it could hide any command. Every line
-  of the shape and near-miss tests runs also as a script through `bash -c`, `zsh -c`, `sh -c`, `env … sh -c`, `sudo sh
-  -c`, `xargs sh -c` and inside longer scripts with redirections, and reads back as the line's own masking reads (the
-  tests' `m`); tests `the_fifth_reviews_scripts_mask_each_command`, `a_program_run_by_another_gets_its_own_rules`,
-  `a_script_that_cant_be_read_is_masked_whole`, `a_script_is_read_as_sh_reads_it`.
-
-  Masking never ends serve (part ENG-HIST5, the third review's finding 1: `curl "…?q=5%€"` panicked serve's thread
-  while its `%` escapes were read, and serve ended): a `%` is an escape only before two ASCII hex digits, read as bytes,
-  and every masking entry point (pictures', `execs`' and History's command lines) runs guarded: a panic in it, whatever
-  its cause, masks the whole command line (every word `***`, its `argc` kept) and is never printed with its words. A
-  property test runs 30,000 random command lines of any UTF-8 through every entry point
-  (`masking_never_panics_on_any_utf8_through_any_entry_point`). Part ENG-HIST6 (the fourth review's findings 1 and 2):
-  nothing in the panic hook can panic (its line goes out by the system's own write, its failure ignored: `eprintln!`
-  panicked on a full disk under serve.err, and a panic in a panic hook aborts the process), and a masking failure is
-  never lost from sight: counted since serve started with the newest one's place in the source (`file:line`, never its
-  message), in serve's status (`caught`, §3.6) and in `caught.json` beside the socket, which `doctor` says whether or
-  not serve runs; serve's log says each kind once a minute at most, with its place and its count
-  (src/caught.rs; tests `the_hook_says_a_masking_failure_with_its_place_once_a_minute`,
-  `a_masking_failure_while_stderr_fails_never_aborts`). serve's own log lines are written the same way.
+  pid, name (the newest, an exec renames it), command line (as typed, cut as pictures cut it: below), start, end.
+- **Command lines are kept in full** (the owner's decision of Dec 14 2026: "drop the mask"): History keeps each run's
+  command line as typed, in memory, in its files and in every answer, with nothing in it masked or hidden; pictures
+  and `execs` show it so too. Each is cut as a picture cuts one (16 words of 256 characters at most, a cut word ending
+  in `…`, `argc` the words there were), which bounds History's memory and disk and hides no value. Parts ENG-HIST3 to
+  ENG-HIST7 masked well-known secrets' values as `***` (src/secrets.rs, and src/shell.rs to read a shell's script) and
+  hid `NAME=value` values as `•••`; the sixth review found that this made agents' usual commands unreadable
+  (`zsh -c 'git commit -m "Set RUST_LOG=debug" && git push'` read `zsh -c ***`), and History is what he debugs his
+  agents with, so masking went, its code, its tests and Settings › Show › Values in commands with it (a settings.json
+  whose `show` holds `values` is refused as any unknown switch is). What keeps the record his is where it lives (§2):
+  the history folder is made 700 and its files 600, and on macOS the folder is kept out of Time Machine's backups;
+  serve answers only on its socket, 600 in a 700 folder. An exec's environment is dropped as its event is read and
+  reaches no record, picture, answer or log. Tests: history_tests.rs
+  `command_lines_are_kept_in_full_in_historys_memory_its_files_and_its_answers` (a picture's, History's answer from
+  memory and from its files, the files' bytes), rules_tests.rs `a_pictures_command_lines_are_kept_as_typed` and
+  `execs_keep_command_lines_as_typed`, tests/history.rs
+  `serve_keeps_running_and_keeps_a_command_line_with_a_percent_before_a_character_of_several_bytes_as_typed`. The
+  panic hook and its counts (src/caught.rs) stay for History's threads (§3.6); their tests, which planted a panic in
+  masking, plant one in a guarded job now (caught.rs's `a_guarded_panic_is_caught_counted_and_said_without_its_words`,
+  `the_hook_says_a_kind_with_its_place_once_a_minute`, `a_caught_panic_while_stderr_fails_never_aborts`).
 - **Program:** a circle, as the Inspector shows it and pictures name it (`4702@1765112538100/kiro/bash/rg`; with Every
   run its own comet on, `…/rg@3907@1765112540100`). A circle stands for one or more runs. A run belongs to the circles
   it stood for in this record (usually one; an exec or a late fork line moves it, a run's circle joins its name's: a
@@ -425,9 +320,9 @@ takes no `--unfold` (`bad_args`), `--kids` needs a `--focus`.
 `status` carries `"history":[{"space":ID,"keep_s":300,"touches":N,"on_disk":N,"files":N,"paths":N,"runs":N,
 "bytes":N,"dropped":N,"why":null}]`, one a record: touches in memory and on disk, its segment files, paths and runs
 kept, about how many bytes it takes, what a full disk dropped and why the last file couldn't be written (no path);
-`"caught":{"masking":{"n":N,"at":"src/…:LINE"|null},"history_asks":{…},"history_parts":{…},"history_drops":{…}}`,
-the bugs caught since serve started (a panic in masking a command line, in an ask or a page on History's asks thread,
-in a focus's part on its parts thread, in a free on its drops thread: each caught where it happens, and the work goes
+`"caught":{"history_asks":{"n":N,"at":"src/…:LINE"|null},"history_parts":{…},"history_drops":{…}}`,
+the bugs caught since serve started (a panic in an ask or a page on History's asks thread, in a focus's part on its
+parts thread, in a free on its drops thread: each caught where it happens, and the work goes
 on), with the newest one's place in the source and never its words (part ENG-HIST6, the fourth review's findings 2 and
 10); serve keeps them in `caught.json` beside the socket as they change, once a second at most and at its stop (part
 ENG-HIST7, the fifth review's finding 7: a bug caught in each batch of a burst rewrote it hundreds of times a second
@@ -563,4 +458,5 @@ The tests that measure them are ignored ones in `src/history_tests.rs`:
   against 0.8; a `for` loop with a redirection and `sed` 7.3 against 0.7; `curl -sS -H 'Authorization: Bearer …' … |
   jq …` 8.9 against 1.4); a plain command line 0.8-0.9 µs against 0.5-0.6. History masks a run's once (and again at an
   exec); `execs` once an exec; a picture every circle's at each build, so a picture with 200 circles of agents'
-  commands spends about 1-2 ms of its build on masking.
+  commands spends about 1-2 ms of its build on masking. (Masking went on Dec 14 2026, §1: a command line is now only
+  cut, as pictures always cut one, and none of this is spent.)
