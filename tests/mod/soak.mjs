@@ -2009,6 +2009,39 @@ if (on(16)) {
     const by = o ? [M.lifeFnL === o && "lifeFnL", W?.get("@memo")?.L === o && "@memo", W?.get("@rows")?.L === o && "@rows"].filter(Boolean) : [];
     assert(left.length === 0, `a view that draws nothing after a cut keeps nothing of the layout it last drew before it: its node tree let go once the pictures after the cut are committed (kept: ${left.join(", ") || "none"}; by ${by.join(", ") || (o ? "something else: the last drawn frames?" : "nothing of the view's own")}; 20dfdad: both, by lifeFnL, the rows' "@memo" and "@rows", the process Inspector's lensDim in the last frames)`);
   }
+  // ((MEM-2C2, the review of MEM-2C's finding 2) Part x's let-go at a staged commit (HOW "picture": stageCommit, "relayout":
+  // relayCommit): the view drawn (its flow's parts, the chips, the rows and their life, on the drawn layout), then nothing
+  // drawn (its window hidden) while a staged picture or relayout is made and committed. Right before the commit the memos
+  // alertsMoved lets go of hold the layout drawn, right after it none does (05a289c..20dfdad with either call gone: every
+  // soak 16 part passed, those memos kept that layout until the next draw, after a cut in that spell its node tree).)
+  const heldBy = (m, L, p) => {
+    const D = m.flowDrawn ?? {}, W = m.rowsWas;
+    return [...["tails", "circles", "lines"].filter(q => D[q]?.L === L).map(q => `flow ${q}`), m.alertsFor && (m.alertsFor.L === L || m.alertsFor.p !== m.pic) && m.alertsFor.p === p && "alertsFor", m.countsFor?.L === L && "countsFor",
+      m.lifeFnL === L && "lifeFnL", W?.get("@memo")?.L === L && "@memo", W?.get("@rows")?.L === L && "@rows"].filter(Boolean);
+  };
+  const commitLets = async how => {
+    const T = C0 + 1000;
+    const w = await world({ pics: [picN(5000, T, NAMES)], history: 0, size: [2400, 1300] });
+    await w.frame(5); await w.frame(60); await w.frame(60);
+    const m = w.monitor(), seen = [];
+    const wrap = name => { const f = m[name].bind(m); m[name] = (St, cx) => { const L = m.L, p = m.pic, before = heldBy(m, L, p); f(St, cx); seen.push({ name, before, after: heldBy(m, L, p), moved: m.L !== L && m.L?.mode === "tree" }); }; };
+    wrap("stageCommit"); wrap("relayCommit");
+    const L = m.L, p = m.pic, all = ["flow tails", "flow circles", "flow lines", "alertsFor", "lifeFnL", "@memo", "@rows"];
+    m.alertCount();
+    const drawn = heldBy(m, L, p);
+    assert(L?.mode === "tree" && all.every(k => drawn.includes(k)), `(each memo filled on the drawn layout: ${drawn.join(", ")})`);
+    // (From here on nothing draws the view: its window hidden.)
+    if (how === "picture") { m.workWas = 1000; w.core.push(picN(5001, T + 500, NAMES.map((n, i) => [n, i % 7 === 0 ? T + 500 : T]))); }
+    else { m.layWas = 1000; S.call(w.root, "event", cx => m.relaySoon(cx)); }
+    for (let i = 0; i < 200 && !seen.length; i++) { await S.settle(); await S.advance(20); }
+    const c = seen[0];
+    assert(c && c.name === (how === "picture" ? "stageCommit" : "relayCommit") && c.moved && all.every(k => c.before.includes(k)), `(the ${how} staged and committed (${c?.name}), a new layout drawn (${c?.moved}), the memos holding the layout drawn before it until then: ${c?.before.join(", ")})`);
+    assert(c.after.length === 0, `a staged ${how}'s commit with nothing drawn since lets go of the layout drawn before it: no memo alertsMoved lets go of still holds it (held by: ${c.after.join(", ")}; with the call gone: every one, until the next draw)`);
+    await w.frame(100);
+    noErrors(w);
+  };
+  if (part("x2")) await commitLets("picture");
+  if (part("x3")) await commitLets("relayout");
   if (part("h")) {
     // (h) A chain that died with no mark of its own (a cut in a window no mark covers, or a wait lost): the 10 s let-go
     // (stagingNow) frees the view, and the loop that waited on that chain starts again within a second of it (the CRASH3

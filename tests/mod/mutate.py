@@ -101,7 +101,8 @@ LIST_SUITES["muts-mod2c1.json"] = "soak.mjs"
 LIST_SUITES["muts-mod2c2.json"] = "soak.mjs"
 # ((MEM-2C) The files rows' warm let go of the layout it began on once rows are made (soak 16 part w), the flow parts' drawn
 # memo of a layout drawn before (part x). ((MEM-2C2) The rows' life, the rows' records and lensDim's closure kept by a view
-# that draws nothing after a cut (part u).) Run with SOAK_ONLY=16 (every part), or SOAK16_PART set to each part.)
+# that draws nothing after a cut (part u); alertsMoved at a staged picture's and a staged relayout's commit (parts x2, x3).)
+# Run with SOAK_ONLY=16 (every part), or SOAK16_PART set to each part.)
 LIST_SUITES["muts-mem2c.json"] = "soak.mjs"
 # ((S2A) The loop's pace, a picture's stages, the safety limit's clock, a scroll as a gesture: tests/mod/s2a.mjs.)
 LIST_SUITES["muts-s2a.json"] = "s2a.mjs"
