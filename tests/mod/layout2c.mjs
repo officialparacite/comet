@@ -1162,14 +1162,14 @@ if (on(10)) {
       if (trap) { trap.spin = false; Object.defineProperty(trap.e, "who", { configurable: true, enumerable: true, writable: true, value: trap.who0 }); written = trap.before.filter(q => K.rows.get(q)?.row && !K.out.includes(K.rows.get(q).row)).length; }
       assert(onK && hit >= 1 && written > 0 && m.swap, `(the picture taken at once cut in its files stage on the kept cache: ${onK}, trap ${hit}, ${written} rows written before the cut, the swap left: ${Boolean(m.swap)})`);
       const paths = rows => rows.map(r => r.path).join(" "), want = () => paths(FR.filesRows(m.L, m.pic, { group: m.T?.group, log: TV.logOf(m.pic) }));
-      for (let t = 0; t < 2500 && !(m.cuts && !m.clickRest && !m.filesRest); t += 100) { await w.frame(100); await S.advance(0); }
-      assert(m.cuts && !m.L.lens, `(the cut seen and undone, the chip-off click's layout drawn: ${m.cuts} cut, lens ${m.L.lens?.key ?? "none"})`);
-      // (The engine's next answer: that very picture, now taken as it comes.)
-      w.core.push(p1);
-      for (let s = 0; s < 400 && m.pic.seq !== p1.seq; s++) { await S.settle(); await S.advance(20); await S.settle(); }
-      assert.equal(m.pic.seq, p1.seq, "(the picture taken after the cut)");
-      await w.frame(100); await S.advance(0); await w.frame(100);
+      // (The cut seen (cutOff, as a render or the 1 s check would) and that very picture taken again, before the chip-off
+      // click's second turn.)
+      S.call(w.root, "event", cx => { m.cutOff(cx); m.take(p1, cx); });
+      assert(m.cuts && m.pic.seq === p1.seq && m.clickRest, `(the cut undone, the picture taken again, the click's second turn still waiting: ${m.cuts} ${m.pic.seq} ${Boolean(m.clickRest)})`);
+      for (let t = 0; t < 2000 && (m.clickRest || m.filesRest || m.L.lens); t += 50) { await w.frame(50); await S.advance(0); }
+      await w.frame(100);
       const seen = m.F?.rows?.length ?? 0;
+      assert(!m.L.lens, "(the chip-off click's layout drawn)");
       assert.equal(paths(m.F?.rows ?? []), want(), `10e: a picture taken at once cut in its files stage between a chip-off click's turns, then taken again: every file listed (${seen} of ${want().split(" ").length}; e522976: those written before the cut missing)`);
       if (w.h.errors.length) throw w.h.errors[0];
       await S.closeCopy(w.root);
