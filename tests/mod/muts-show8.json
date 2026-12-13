@@ -96,10 +96,10 @@
   "lag: Number(this.behindMs()) >= 2000 ? Math.round(Number(this.behindMs()) / 1000) : 0,"
  ],
  [
-  "SM8-16 (the badge) 2 s not shown (the line taken as over 2)",
+  "SM8-16 (the badge) 2 s not shown (the line taken as over 2) (re-aimed MERGE-2M: BEHIND_MS gone)",
   "topbar.js",
-  "export const lagSecs = s => Number.isInteger(s) && s >= BEHIND_MS / 1000 ? s : null;",
-  "export const lagSecs = s => Number.isInteger(s) && s > BEHIND_MS / 1000 ? s : null;"
+  "export const lagSecs = s => Number.isInteger(s) && s >= 2 ? s : null;",
+  "export const lagSecs = s => Number.isInteger(s) && s > 2 ? s : null;"
  ],
  [
   "SM8-17 (--lag-drawn) not sent",
@@ -178,5 +178,11 @@
   "main.js",
   "{ this.hidSpell = true; await idle(Promise.race(",
   "{ await idle(Promise.race("
+ ],
+ [
+  "SM8-30 (MERGE-2M, ENG-LAG4's shape) the hint's seconds said as a bound again (\"up to N s ago\": lag_s rounds down, so N s or more)",
+  "main.js",
+  "what you see happened ${num(s)} s or more ago;",
+  "what you see happened up to ${num(s)} s ago;"
  ]
 ]

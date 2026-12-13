@@ -391,7 +391,7 @@ if (on(9)) {
   for (let i = 0; i < 20 && badgeIn(w, w.tree()) !== 7; i++) await frame(50);
   await w.hover("top-behind");
   const said = text(w.byId("hint-text"));
-  assert(said.startsWith("comet-core is 7 s behind: what you see happened up to 7 s ago"), `the hint line's words: ${said}`);
+  assert(said.startsWith("comet-core is 7 s behind: what you see happened 7 s or more ago"), `the hint line's words: ${said}`);
   assert(m.lagS() === 7 && m.behindMs() === 7600, "(the monitor keeps lag_s and the raw behind_ms)");
   noErrors(w);
   pass(`9: the badge counts 2, 3, ... 10 and back to 2 from comet-core's lag_s alone, each second once and within 0.8 s, gone once caught up; all ${n} --changes calls send --lag-drawn with what the bar drew last; the hint line says the same seconds`);

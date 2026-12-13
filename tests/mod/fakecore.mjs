@@ -129,7 +129,7 @@ export function protectedOf(P, home) {
 export const TOUCHED = 4000, WINDOW_MS = 35 * 60 * 1000;
 // ((MD, E10) How far back a changes answer goes: the series' pictures built in the last minute, the newest 600.)
 export const CHANGES_WINDOW_MS = 60 * 1000, CHANGES_PICTURES = 600;
-// ((SHOW-M8, changes-protocol.md's last section) The badge's line (serve.rs LAG_SHOWN_MS, the mod's topbar.js BEHIND_MS),
+// ((SHOW-M8, changes-protocol.md's last section) The badge's line (serve.rs LAG_SHOWN_MS; the mod has none of its own),
 // how long the lag stays over it before lag_s counts (LAG_RISE), and the soonest a waiting caller is answered for the lag
 // after its ask (LAG_TICK).)
 export const LAG_LINE_MS = 2000, LAG_RISE_MS = 200, LAG_TICK_MS = 500;

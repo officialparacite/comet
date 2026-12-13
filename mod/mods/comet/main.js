@@ -3187,7 +3187,7 @@ export class Monitor {
       // ((SHOW-M2, part ENG-LAG; the owner's words) The behind badge's sentence (the panel shows the cue only).)
       // ((SHOW-M4, the review of SHOW-M2's finding 9) Row life as it is: 0.5 s read "1 s".)
       case "behind": { const s = lagSecs(this.lagS()) ?? 0, life = this.L?.rowlife ?? 10;
-        return { text: `comet-core is ${num(s)} s behind: what you see happened up to ${num(s)} s ago; late files still show for their ${lifeWords(life)} from when they arrive` }; }
+        return { text: `comet-core is ${num(s)} s behind: what you see happened ${num(s)} s or more ago; late files still show for their ${lifeWords(life)} from when they arrive` }; }
       case "mark": {
         if (this.state === "remote") return { text: `${space} is ${this.space.machine ? `on ${this.space.machine}` : "on another machine"}: comet watches this machine's spaces only` };
         const on = this.always ?? pic?.space?.always ?? false;

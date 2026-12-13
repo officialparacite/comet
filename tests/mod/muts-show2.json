@@ -204,9 +204,9 @@
   "      if (false) return undefined;"
  ],
  [
-  "SM2-37 the behind badge from any lag (re-aimed by SHOW-M8)",
+  "SM2-37 the behind badge from any lag (re-aimed by SHOW-M8) (re-aimed MERGE-2M: BEHIND_MS gone)",
   "topbar.js",
-  "export const lagSecs = s => Number.isInteger(s) && s >= BEHIND_MS / 1000 ? s : null;",
+  "export const lagSecs = s => Number.isInteger(s) && s >= 2 ? s : null;",
   "export const lagSecs = s => Number.isInteger(s) && s >= 0 ? s : null;"
  ],
  [

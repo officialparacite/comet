@@ -544,7 +544,7 @@ if (on(12)) {
     assert(b && text(b) === "30 s" && w.byId("top-behind-icon"), `${form}: the badge, a clock and "30 s" (a1a2f74: none)`);
     await w.hover("top-behind");
     // (Its sentence, cut to a narrow hint line's room.)
-    const S30 = "comet-core is 30 s behind: what you see happened up to 30 s ago; late files still show for their 10 s from when they arrive", said = hintNow(w);
+    const S30 = "comet-core is 30 s behind: what you see happened 30 s or more ago; late files still show for their 10 s from when they arrive", said = hintNow(w);
     assert(said === S30 || (form !== "layout" && said.endsWith("\u2026") && S30.startsWith(said.slice(0, -1)) && said.length > 40), `${form}: its words on the hint line (${said})`);
     await w.hover("top-behind", false);
     if (form === "layout") {

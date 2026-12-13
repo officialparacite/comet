@@ -18,13 +18,11 @@ import { barChip, barChipW, CHIP_KINDS } from "./chips.js";
 // The bar's sizes (real_view3 Geo and draw_chrome): the layout's bar 52 px tall with 28 px parts, a pane's 38 with 26.
 export const BAR_H = 52, BAR_H_PANE = 38, PART_H = 28, PART_H_PANE = 26, PART_R = 8, PART_R_PANE = 7, BAR_GAP = 8;
 export const BAR_PAD = 14, BAR_PAD_PANE = 8;
-// ((SHOW-M2, part ENG-LAG; the owner, Dec 13 2026) comet-core BEHIND_MS or more behind: the bar's badge (the engine answers
-// by the same line, serve.rs LAG_SHOWN_MS: change both or neither).)
-export const BEHIND_MS = 2000;
 // ((SHOW-M8, changes-protocol.md "The badge's seconds come from the engine") The badge's seconds: an answer's lag_s as it
-// is (comet-core's count: behind_ms's whole seconds rounded down, once over the line for 200 ms, else 0), from BEHIND_MS's
-// seconds on (null: no badge). Never worked out here from behind_ms: one rounding rule, the engine's.)
-export const lagSecs = s => Number.isInteger(s) && s >= BEHIND_MS / 1000 ? s : null;
+// is (comet-core's count: behind_ms's whole seconds rounded down, once over its 2,000 ms line for 200 ms, else 0), 2 and
+// up (null: no badge). Never worked out here from behind_ms: one rounding rule, the engine's. ((MERGE-2M, ENG-LAG4's
+// shape, the lead) No line of the mod's own: BEHIND_MS gone; a lag_s of 1 (no engine sends one) shows nothing.)
+export const lagSecs = s => Number.isInteger(s) && s >= 2 ? s : null;
 // The logo (real_view3 logo(): a tail and a glowing head, 0.7 of it in a pane) and the word after it.
 export const LOGO = { w: 47, h: 32, top: 4 }, LOGO_PANE = { w: 34, h: 22.4, top: 2.2, left: 1 }, WORD = 17, WORD_GAP = 21;
 export const LOGO_ICON = "mods/comet/icons/logo.svg", LOGO_CORE = "mods/comet/icons/logo-core.svg";
