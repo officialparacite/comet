@@ -1,3 +1,4 @@
+import { kindTimesOf } from "./lens.js";
 // (FTop, the flow redesign's top bar; contract.md "Started early") The tabs, the Whole Mac tab and the kind chips'
 // counts, as pure rules: main.js reads Herdr and shared state once and hands them here; draw.js draws what comes back.
 //
@@ -156,7 +157,22 @@ export function liveMask(e, last, life) {
 const lastIn = e => { const L = e.last; return typeof L === "number" && L - L === 0 ? L : typeof e.gone === "number" ? e.gone : null; };
 // ((SHOW-M2) lib: how many of the reads are library reads, there only while some are (Library reads on).)
 const countsOf = c => c[4] > 0 ? { read: c[0], write: c[1], new: c[2], gone: c[3], lib: c[4] } : { read: c[0], write: c[1], new: c[2], gone: c[3] };
-const addMask = (c, m, d) => { if (m & 1) c[0] += d; if (m & 2) c[1] += d; if (m & 4) c[2] += d; if (m & 8) c[3] += d; if (m & 16) c[4] += d; };
+// ((SHOW-M6, the lead's call on the review of SHOW-M5, finding 3: "a chip's count is what that chip alone would show (the
+// lens's rule), so the list always matches the tree") Entry E's kinds, each counted while its own newest time is within
+// Row life (changes-protocol.md "Per-kind times in a file's who rows": a who row's fifth field, else its own kind at its
+// time; a deletion its own kind), as the lens shows a file under that chip alone: into OUT, a 5-slot array of each kind's
+// end (read, write, new, gone, and a library read's read again; -Infinity: not counted). Not a file that counts (a
+// folder's own entry, an engine's folded folder not listed itself): every end -Infinity.)
+const KT = [0, 0, 0, 0];
+export function kindEnds(e, life, out) {
+  out[0] = out[1] = out[2] = out[3] = out[4] = -Infinity;
+  if (!e || (e.folder && !e.folded) || (e.folded && !e.did) || lastIn(e) === null) return out;
+  kindTimesOf(e, KT);
+  for (let j = 0; j < 4; j++) if (KT[j] > -Infinity) out[j] = KT[j] + life;
+  if (out[0] > -Infinity && e.library === true && !e.sensitive) out[4] = out[0];
+  return out;
+}
+const ENDS = [0, 0, 0, 0, 0];
 /** The chips' counts of picture PIC at NOW (ms) with Row life LIFE (ms), worked out afresh: {read, write, new, gone}. */
 export function liveKindCounts(pic, now, life) {
   const c = [0, 0, 0, 0, 0];
@@ -164,11 +180,7 @@ export function liveKindCounts(pic, now, life) {
   // (A path twice: its later entry counts, as the paths' index everywhere takes it.)
   const by = new Map();
   for (const l of [pic.files, pic.outside]) if (Array.isArray(l)) for (const e of l) if (e && typeof e.path === "string") by.set(e.path, e);
-  for (const e of by.values()) {
-    const last = lastIn(e);
-    if (last === null || !(now - last < life)) continue;
-    addMask(c, liveMask(e, last, life), 1);
-  }
+  for (const e of by.values()) { kindEnds(e, life, ENDS); for (let j = 0; j < 5; j++) if (ENDS[j] > now) c[j]++; }
   return countsOf(c);
 }
 /** The same counts kept from picture to picture: from the visible set's change log of each picture (treevis.js logOf:
@@ -184,34 +196,46 @@ export class LiveCounts {
     if (!ok) this.fresh(pic, now, life);
     else {
       if (log.n !== this.n) {
-        for (const p of log.gone) this.set(p, 0, -Infinity, now);
-        for (const t of log.changed) { const e = t.e, last = lastIn(e); this.set(t.p, last === null ? 0 : liveMask(e, last, life), last === null ? -Infinity : last + life, now); }
+        for (const p of log.gone) this.set(p, null, now);
+        for (const t of log.changed) this.set(t.p, kindEnds(t.e, life, ENDS), now);
       }
       this.expire(now);
     }
     Object.assign(this, { ix: log?.ix ?? null, n: log?.n ?? null, now, life, pic });
     return countsOf(this.c);
   }
-  // (Path P's kinds M and row life's end END: its chips follow (counted while END is after NOW).)
-  set(p, m, end, now) {
+  // (Path P's kinds' ends (kindEnds; null: gone): its chips follow, each kind counted while its end is after NOW. The heap
+  // holds an end and its path's record per kind counted; a record's ends changed meanwhile leave its old ones stale.)
+  set(p, ends, now) {
     let x = this.by.get(p);
-    if (x === undefined) { if (m === 0) return; this.by.set(p, x = { p, m: 0, end: -Infinity, on: false }); }
-    if (x.on) { addMask(this.c, x.m, -1); x.on = false; }
-    x.m = m; x.end = end;
-    if (m === 0) { this.by.delete(p); return; }
-    if (end > now) { addMask(this.c, m, 1); x.on = true; heapPush(this, end, x); }
+    if (x === undefined) {
+      if (ends === null || !ends.some(t => t > now)) return;
+      this.by.set(p, x = { p, end: [-Infinity, -Infinity, -Infinity, -Infinity, -Infinity], on: 0 });
+    }
+    for (let j = 0; j < 5; j++) if (x.on & (1 << j)) this.c[j]--;
+    x.on = 0;
+    if (ends === null) { this.by.delete(p); return; }
+    let any = false;
+    for (let j = 0; j < 5; j++) {
+      x.end[j] = ends[j];
+      if (ends[j] > now) { this.c[j]++; x.on |= 1 << j; heapPush(this, ends[j], { x, j, end: ends[j] }); any = true; }
+    }
+    if (!any) this.by.delete(p);
   }
   expire(now) {
     while (this.hk.length && this.hk[0] <= now) {
-      const x = heapPop(this);
-      if (x.on && x.end <= now && this.by.get(x.p) === x) { addMask(this.c, x.m, -1); x.on = false; }
+      const { x, j, end } = heapPop(this);
+      if ((x.on & (1 << j)) && x.end[j] === end && end <= now && this.by.get(x.p) === x) {
+        this.c[j]--; x.on &= ~(1 << j);
+        if (!x.on) this.by.delete(x.p);
+      }
     }
   }
   fresh(pic, now, life) {
     this.by = new Map(); this.c = [0, 0, 0, 0, 0]; this.hk = []; this.hv = [];
     const by = new Map();
     for (const l of [pic.files, pic.outside]) if (Array.isArray(l)) for (const e of l) if (e && typeof e.path === "string") by.set(e.path, e);
-    for (const e of by.values()) { const last = lastIn(e); if (last !== null) this.set(e.path, liveMask(e, last, life), last + life, now); }
+    for (const e of by.values()) this.set(e.path, kindEnds(e, life, ENDS), now);
   }
 }
 // (A heap of [end, record] on O (hk, hv): the earliest first.)

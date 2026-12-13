@@ -22,6 +22,15 @@
 // `delta.procs` {set, gone, moved}: the ids set and gone and that move (moved: 0 within a second).
 
 // FNV-1a 32 over the UTF-16 code units of S (Math.imul keeps it in 32 bits, as the engine's u32 wrapping multiply).
+// ((SHOW-M6) A who row's fields past its time (its kinds' newest times, changes-protocol.md "Per-kind times in a file's who
+// rows"), each kind's time moved by D ms with the row's own.
+export const movedTimes = (w, d) => {
+  const o = w[4];
+  if (o === null || typeof o !== "object" || Array.isArray(o)) return w.slice(4);
+  const m = {};
+  for (const k in o) m[k] = Number.isFinite(Number(o[k])) ? Number(o[k]) + d : o[k];
+  return [m, ...w.slice(5)];
+};
 export function fnv(s) {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0;
@@ -405,7 +414,7 @@ export class Book {
         if (m.src !== e) {
           m.src = e;
           const d = m.at - t;
-          m.copy = { ...e, ...(typeof e.last === "number" ? { last: m.at } : {}), real: t, ...(typeof e.gone === "number" ? { gone: e.gone + d } : {}), ...(Array.isArray(e.who) ? { who: e.who.map(w => Array.isArray(w) && typeof w[3] === "number" ? [w[0], w[1], w[2], w[3] + d, ...w.slice(4)] : w) } : {}) };
+          m.copy = { ...e, ...(typeof e.last === "number" ? { last: m.at } : {}), real: t, ...(typeof e.gone === "number" ? { gone: e.gone + d } : {}), ...(Array.isArray(e.who) ? { who: e.who.map(w => Array.isArray(w) && typeof w[3] === "number" ? [w[0], w[1], w[2], w[3] + d, ...movedTimes(w, d)] : w) } : {}) };
         }
         came.set(p, m); sub.set(e, m.copy); l[i] = m.copy;
       };

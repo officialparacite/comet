@@ -62,7 +62,29 @@ function see(e, kinds) {
   let kept = null, all = true, t = -Infinity, did = null;
   for (let i = 0; i < who.length; i++) {
     const w = who[i];
-    if (!Array.isArray(w) || !kinds.has(w[1])) { all = false; continue; }
+    if (!Array.isArray(w)) { all = false; continue; }
+    // ((SHOW-M6, changes-protocol.md "Per-kind times in a file's who rows") A row with each kind's newest time (its fifth
+    // field) is seen through the kinds on: kept at the newest of their times, its kind the kind on done then (the most of
+    // them at a tie), its times only those; whole when every kind it did is on. A row without them: its own kind.)
+    const o = timesOf(w);
+    if (o !== null) {
+      let tOn = -Infinity, dOn = null, out = false;
+      for (const k in o) {
+        const at = Number(o[k]);
+        if (!Number.isFinite(at)) continue;
+        if (!kinds.has(k)) { out = true; continue; }
+        if (at > tOn || (at === tOn && (RANK[k] ?? 0) > (RANK[dOn] ?? 0))) { tOn = at; dOn = k; }
+      }
+      if (dOn === null) { all = false; continue; }
+      if (!out) { (kept ??= []).push(w); const at = Number(w[3]); if (Number.isFinite(at) && at >= t) { t = at; did = w[1]; } continue; }
+      all = false;
+      const on = {};
+      for (const k in o) if (kinds.has(k) && Number.isFinite(Number(o[k]))) on[k] = o[k];
+      (kept ??= []).push([w[0], dOn, w[2], tOn, on]);
+      if (tOn >= t) { t = tOn; did = dOn; }
+      continue;
+    }
+    if (!kinds.has(w[1])) { all = false; continue; }
     (kept ??= []).push(w);
     const at = Number(w[3]);
     if (Number.isFinite(at) && at >= t) { t = at; did = w[1]; }
@@ -77,6 +99,35 @@ function see(e, kinds) {
   if (did !== null && did !== "gone") c.did = did; else delete c.did;
   return c;
 }
+
+// ((SHOW-M6) A who row's kinds and each one's newest time (the engine's fifth field), or null when it has none: then its
+// own kind (w[1]) at its time (w[3]) is all it says. RANK: the most a program did, as the engine orders them.)
+export const timesOf = w => { const o = Array.isArray(w) ? w[4] : null; return o !== null && typeof o === "object" && !Array.isArray(o) ? o : null; };
+export const RANK = Object.freeze({ read: 1, write: 2, new: 3, gone: 4 });
+/** ((SHOW-M6, the lead's call on the review of SHOW-M5, finding 3) Entry E's newest time of each kind (read, write, new,
+ * gone: its who rows' own times, its deletion; -Infinity for a kind it has none of), into OUT (a 4-slot array): each kind
+ * is counted (the chips) and seen (the lens) while its own time is within Row life. */
+export function kindTimesOf(e, out) {
+  out[0] = out[1] = out[2] = out[3] = -Infinity;
+  const who = Array.isArray(e?.who) ? e.who : null;
+  if (who !== null && who.length) {
+    for (let i = 0; i < who.length; i++) {
+      const w = who[i];
+      if (!Array.isArray(w)) continue;
+      const o = timesOf(w);
+      if (o !== null) { for (const k in o) { const j = SLOT[k], at = Number(o[k]); if (j !== undefined && Number.isFinite(at) && at > out[j]) out[j] = at; } continue; }
+      const j = SLOT[w[1]], at = Number(w[3]);
+      if (j !== undefined && Number.isFinite(at) && at > out[j]) out[j] = at;
+    }
+  } else if (SLOT[e?.did] !== undefined && SLOT[e.did] < 3) {
+    // (No who rows: its own kind at its last touch (its deletion's time when it has no other), as the chips always took it.)
+    const L = Number.isFinite(Number(e.last)) ? Number(e.last) : typeof e.gone === "number" ? e.gone : null;
+    if (L !== null) out[SLOT[e.did]] = L;
+  }
+  if (typeof e?.gone === "number" && e.gone > out[3]) out[3] = e.gone;
+  return out;
+}
+const SLOT = Object.freeze({ read: 0, write: 1, new: 2, gone: 3 });
 
 /** The processes behind lens entry E's touches (its kept `who` rows' ids; a deletion's: the last toucher of ORIG, the
  * entry E was made from) no older than SINCE (ms), added to OUT: the ids a row of E in the tree now owes to them. */

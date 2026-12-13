@@ -74,15 +74,22 @@ const opOf = (n, name) => n?.ops?.filter(o => o[0] === name).at(-1)?.[1];
     if (e.did && (!who || !who.length) && K4.includes(e.did)) out.add(e.did);
     if (e.gone && (e.did || (who && who.length))) out.add("gone");
     return out; };
+  // ((SHOW-M6, the lead's call on the review of SHOW-M5, finding 3) Each kind counted while its own newest time is within
+  // Row life (a who row's kinds' times, changes-protocol.md "Per-kind times in a file's who rows", else its own kind at its
+  // time; a deletion its own kind): what that chip alone shows.)
   const want = (L, pic) => { const n = { read: 0, write: 0, new: 0, gone: 0 }, by = new Map([...pic.files, ...pic.outside].map(e => [e.path, e])), life = L.rowlife * 1000;
     for (const e of by.values()) {
       const last = Number.isFinite(e.last) ? e.last : typeof e.gone === "number" ? e.gone : null;
-      if (last === null || !(L.now - last < life) || (e.folder && !e.folded) || (e.folded && !e.did)) continue;
-      const who = Array.isArray(e.who) ? e.who : [], ks = new Set();
-      for (const x of who) if (Array.isArray(x) && ["read", "write", "new"].includes(x[1]) && !(Number.isFinite(x[3]) && x[3] <= last - life)) ks.add(x[1]);
-      if (!who.length && ["read", "write", "new"].includes(e.did)) ks.add(e.did);
-      if (e.gone && !(typeof e.gone === "number" && e.gone <= last - life)) ks.add("gone");
-      for (const k of ks) n[k]++;
+      if (last === null || (e.folder && !e.folded) || (e.folded && !e.did)) continue;
+      const who = Array.isArray(e.who) ? e.who : [], t = { read: -Infinity, write: -Infinity, new: -Infinity, gone: -Infinity };
+      for (const x of who) {
+        if (!Array.isArray(x)) continue;
+        const o = x[4] && typeof x[4] === "object" ? x[4] : { [x[1]]: x[3] };
+        for (const k in o) if (k in t && Number.isFinite(o[k]) && o[k] > t[k]) t[k] = o[k];
+      }
+      if (!who.length && ["read", "write", "new"].includes(e.did) && Number.isFinite(e.last)) t[e.did] = e.last;
+      if (typeof e.gone === "number" && e.gone > t.gone) t.gone = e.gone;
+      for (const k in t) if (L.now - t[k] < life) n[k]++;
     }
     return n; };
   const w = await treeWorld(), m = w.monitor();

@@ -335,8 +335,12 @@ if (on(6)) {
   H().keyboard = PAL; H().statusOverlays = ["comet-open"]; await w2.frame(450); mv(); await w2.frame(5);
   assert(H().keyboard === PAL, "another mod's popup keeps it");
   H().keyboard = PAL; H().statusFails = true; await w2.frame(450); mv(); await w2.frame(5);
-  assert(m2.kb.is_focused(), "no answer: taken, as before");
+  // ((SHOW-M6, the lead's call on the review of SHOW-M5, finding 7: late status answers never claim) No answer (a timeout):
+  // nothing taken (bfbbc71: taken, "as before").)
+  assert(H().keyboard === PAL && !m2.kb.is_focused(), "no answer (a timeout): nothing taken");
   H().statusFails = false; H().statusOverlays = [];
+  await w2.frame(450); mv(); await w2.frame(5);
+  assert(m2.kb.is_focused(), "(an answer naming none: taken)");
   const asks = H().statusAsks;
   await w2.frame(450); mv(); await w2.frame(5);
   assert.equal(H().statusAsks, asks, "nothing asked while the monitor has the keyboard");

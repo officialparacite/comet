@@ -8,10 +8,19 @@
 //       times its program's cable level); one turned off and on again comes back from where its fade was; one a row (none
 //       where a newer one runs); the touches the lens leaves out held per process (its newest HELD_PER) and let go once
 //       their ripples would be over;
+//    3-10. the review of SHOW-M5 (semantic-review/2026-12-13-pr-comet-show-mod5.md) with the lead's calls: 3 (finding 1)
+//       ⚠ on holds every unseen alert's file past its Row life, in the tree and the files Inspector, newest first; 4
+//       (findings 3, 4) engine-shaped who rows with each kind's time: "Only read" shows a file Kiro read and then edited,
+//       its life from the read, Kiro bright, and 👁 counts it exactly as long; the files list says read too; 5 (finding
+//       5) a deletion lit under deleted and a search for its deleter, an old-shaped row too; 6 (finding 6) gray first-level
+//       rows per chip state; 7 (finding 7) a late status answer never claims; 8 (finding 9) History's shown spaces; 9
+//       (finding 11) the history half's lens kept across layouts; 10 (finding 2) stillIn by a record's own last, a
+//       background space's through its shared index;
 //   node tests/mod/show6.mjs        (SHOW6_ONLY=n: one section)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { world, S, opv, loadMod, riftSpace, modFile } from "./harness.mjs";
+const call = (w, fn) => S.call(w.root, "event", fn);
 
 let passed = 0;
 const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
@@ -192,6 +201,195 @@ if (on(2)) {
   assert(!rippleOf("src/z.rs", "read") && !Fl.held.some(b => b.list.some(t => t.path === "src/z.rs")), `read on 0.9 s later: no ripple for a touch whose ripple would be over (${JSON.stringify(Fl.ripples.map(r => [r.path, r.did]))})`);
   noErrors(w);
   pass("2: a ripple in flight when its kind is turned on runs from where it would be, fading in linear over 0.15 s with no row waiting and no light held (drawn mid-fade), a left-out program's fading in with its cable (0.5 x 0.5 at 75 ms), one turned off and on again back from where it was; one a row; held per process, newest HELD_PER, let go when over");
+}
+
+// ---- 3. ⚠ holds every unseen alert's file past its Row life (the review's finding 1, the lead's call (1)) --------------
+const SECRET = "/Users/x/.ssh/id_rsa", SECRET2 = "/Users/x/.aws/credentials";
+if (on(3)) {
+  const w = await world({ pics: [], history: 300 }), m = w.monitor();
+  await w.frame(100);
+  const T = H().clock + 50, p = scene(T, 1);
+  p.outside = [entry(SECRET, [[K, "read", 1, T - 120_000]], { sensitive: true }), entry(SECRET2, [[N, "read", 1, T - 60_000]], { sensitive: true })];
+  p.alerts = [{ path: SECRET, proc: K, at: T - 120_000 }, { path: SECRET2, proc: N, at: T - 60_000 }]; p.unseen = 2;
+  w.core.push(p);
+  await w.frame(250); await w.frame(); await w.frame();
+  const inTree = path => m.L.rowOf.has(path), files = () => (m.F?.rows ?? []).map(r => r.path);
+  assert(!inTree(SECRET) && !inTree(SECRET2), "(none on: both alerts' files past their Row life, no rows)");
+  await w.click("top-kind:alert");
+  assert.deepEqual(m.filters.kinds, ["alert"], "(⚠ on)");
+  assert(inTree(SECRET) && inTree(SECRET2), `⚠ alone: both unseen alerts' files in the tree past their Row life (bfbbc71: none) (${[...m.L.rowOf.keys()].filter(k => k.includes(".ssh") || k.includes(".aws"))})`);
+  const f = files();
+  assert(f.includes(SECRET) && f.includes(SECRET2) && f.indexOf(SECRET2) < f.indexOf(SECRET), `the files Inspector lists them, newest first (${f.slice(0, 5)})`);
+  assert(!(m.L.rows ?? []).some(r => r.live && r.kind === "file" && !r.gray && r.path !== null && !r.sens), "only the alerts' files: no other live file row");
+  await w.click("top-kind:read");
+  assert(inTree(SECRET) && inTree(SECRET2) && inTree("src/a.rs"), "⚠ with read: the alerts' files held, and the reads");
+  await w.click("top-kind:read"); await w.click("top-kind:alert");
+  assert.equal(m.filters.kinds, null, "(none on again)");
+  assert(!inTree(SECRET) && !inTree(SECRET2), "⚠ off: the hold goes");
+  noErrors(w);
+  pass("3: while ⚠ is on every unseen alert's file is held past its Row life, in the tree and the files Inspector (newest first); off, they go");
+}
+
+// ---- 4. who rows with each kind's time (findings 3 and 4, the lead's calls (3) and (4)) -------------------------------
+if (on(4)) {
+  const w = await world({ pics: [], history: 300 }), m = w.monitor();
+  await w.frame(100);
+  const T = H().clock + 50, p = scene(T, 1);
+  // (Kiro read src/k.rs 8 s ago and edited it 1 s ago: the engine's one row for it, the most it did, its newest touch,
+  // each kind's time last.)
+  p.files.push({ path: "src/k.rs", did: "write", last: T - 1000, score: 1, who: [[K, "write", 2, T - 1000, { read: T - 8000, write: T - 1000 }]] });
+  w.core.push(p);
+  await w.frame(250); await w.frame(); await w.frame();
+  const kr = () => { const k = m.L.rowOf.get("src/k.rs"), r = k === undefined ? null : m.L.row.get(k); return r?.live && !r.gray ? r : null; };
+  const nf = (m.F?.rows ?? []).find(r => r.path === "src/k.rs");
+  assert(nf && nf.kinds.some(x => x.k === "read") && nf.kinds.some(x => x.k === "write"), `none on: the files list says read and written (${JSON.stringify(nf?.kinds)})`);
+  await w.click("top-kind:read");
+  const r = kr(), life = m.L.rowlife * 1000;
+  assert(r, "Only read: the file Kiro read and then edited is a live row (bfbbc71: none, Kiro counted a writer only)");
+  assert(Math.abs(r.ends - (T - 8000 + life)) < 1, `its life from the read: it ends at the read + Row life (${r.ends - T})`);
+  assert(m.L.bright.has(K), "Kiro bright under read");
+  const n0 = m.counts().read;
+  // (3 s on: the read is 11 s old: no row under "Only read", and 👁 no longer counts it.)
+  await w.frame(3200);
+  await call(w, cx => m.refresh({ top: true }, cx));
+  const gone = !kr(), n1 = m.counts().read;
+  assert(gone, "the read past Row life: no row under Only read");
+  assert.equal(n1, n0 - 1, `👁 counts it exactly as long as Only read shows it (bfbbc71: it counted it to the write's Row life) (${n0} -> ${n1})`);
+  // (History's file entry says read too; the history half under read keeps the row by its read's time; a late entry's
+  // kinds' times move with its delay.)
+  const HI = await import(modFile("history")), CH = await import(modFile("changes"));
+  const fe = HI.fileEntry({ path: "src/k.rs", did: "write", last: T - 1000, who: [[K, "write", 2, T - 1000, { read: T - 8000, write: T - 1000 }]] }, T - 1000, T + 9000, null, null);
+  assert(fe.kinds.some(x => x.k === "read") && fe.kinds.some(x => x.k === "write") && fe.who[0].t?.read === T - 8000, `History's entry: read and written, its kinds' times kept (${JSON.stringify(fe.kinds)})`);
+  const hl = m.histLens([fe]);
+  assert(hl.length === 1 && hl[0].who[0].k === "read" && hl[0].who[0].at === T - 8000 && hl[0].last === T - 8000, `the history half under read: by the read's time (${JSON.stringify(hl[0]?.who)})`);
+  assert.deepEqual(CH.movedTimes([K, "write", 2, 10, { read: 5, write: 10 }], 100), [{ read: 105, write: 110 }], "a late entry's kinds' times move with its delay");
+  noErrors(w);
+  pass("4: a who row with each kind's time: Only read shows a file Kiro read then edited, its life from the read, Kiro bright; 👁 counts it as long as that chip alone shows it; the files list says read and written");
+}
+
+// ---- 5. A deletion under deleted and a search for its deleter (finding 5) ---------------------------------------------
+if (on(5)) {
+  const NT = await import(modFile("treevis")), LS = await import(modFile("lens"));
+  const T = 1_000_000, R = "4@1/rustc";
+  const pic = picture(1, T, [proc(R, "rustc", { started: T - 5000, at: "target/old.o", places: [["target/old.o", "gone", T - 150]] })],
+    [entry("target/old.o", [[R, "write", 1, T - 2000]], { gone: T - 150 })]);
+  // (An old-shaped row, no kinds' times: the deleter is the whole entry's last toucher.)
+  const V = NT.treeVisible(pic, { now: T, find: "rustc", ids: undefined, kinds: null, count: null, rank: "busiest", pick: null, whole: false, ticks: undefined, places: "fixed", own: true, track: null, point: null, lens: LS.lensOf(["gone"], []) });
+  assert(V?.lit instanceof Set && V.lit.has("target/old.o"), `deleted alone with a search for rustc: its deletion lit (bfbbc71: not) (${V?.lit ? [...V.lit] : null})`);
+  // (Engine-shaped: the deleter's row carries the delete among its kinds' times; another program's search lights nothing.)
+  const pic2 = picture(1, T, [proc(R, "rustc", { started: T - 5000 }), proc(K, "kiro", { agent: "kiro", started: T - 900_000 })],
+    [{ path: "target/old.o", did: "write", last: T - 2000, gone: T - 150, score: 1, who: [[R, "write", 1, T - 2000, { write: T - 2000, gone: T - 150 }]] }]);
+  const opt = find => ({ now: T, find, ids: undefined, kinds: null, count: null, rank: "busiest", pick: null, whole: false, ticks: undefined, places: "fixed", own: true, track: null, point: null, lens: LS.lensOf(["gone"], []) });
+  assert(NT.treeVisible(pic2, opt("rustc")).lit.has("target/old.o"), "engine-shaped: lit under deleted and a search for rustc");
+  assert(!NT.treeVisible(pic2, opt("kiro")).lit.has("target/old.o"), "a search for another program: not lit");
+  pass("5: a deletion is lit under deleted alone and a search for its deleter (its whole entry's last toucher), an old-shaped row too");
+}
+
+// ---- 6. Gray first-level rows per chip state (finding 6) ---------------------------------------------------------------
+if (on(6)) {
+  const G = "5@1/rg";
+  const w = await world({ pics: [], history: 300 }), m = w.monitor();
+  await w.frame(100);
+  const T1 = H().clock + 50;
+  const p1 = picture(1, T1, [proc(G, "rg", { started: T1 - 1000, at: "tests/y.rs", places: [["src/x.rs", "read", T1 - 30], ["tests/y.rs", "read", T1 - 20]] }),
+    proc(K, "kiro", { agent: "kiro", started: T1 - 900_000, at: "mods/ram/files.js", places: [["mods/ram/files.js", "write", T1 - 10]] })],
+    [entry("src/x.rs", [[G, "read", 1, T1 - 30]]), entry("tests/y.rs", [[G, "read", 1, T1 - 20]]), entry("mods/ram/files.js", [[K, "write", 1, T1 - 10]])]);
+  w.core.push(p1);
+  await w.frame(250); await w.frame(); await w.frame();
+  // (15 s on: rg's reads past Row life (its rows gray), kiro writes mods/ram/files.js again.)
+  await w.frame(15_000);
+  const T2 = H().clock + 50;
+  const p2 = picture(2, T2, [proc(G, "rg", { started: T1 - 1000, running: false, ended: T1, at: "tests/y.rs" }),
+    proc(K, "kiro", { agent: "kiro", started: T2 - 900_000, at: "mods/ram/files.js", places: [["mods/ram/files.js", "write", T2 - 10]] })],
+    [entry("src/x.rs", [[G, "read", 1, T1 - 30]]), entry("tests/y.rs", [[G, "read", 1, T1 - 20]]), entry("mods/ram/files.js", [[K, "write", 1, T2 - 10]])]);
+  w.core.push(p2);
+  for (let i = 0; i < 20 && m.pic?.seq !== 2; i++) await w.frame(20);
+  await w.frame(250);
+  const grays = () => (m.L.rows ?? []).filter(r => r.gray).map(r => r.name).sort();
+  const g0 = grays();
+  assert(g0.includes("src") && g0.includes("tests"), `(none on: rg's old src and tests gray: ${g0})`);
+  await w.click("top-kind:write");
+  const gw = grays();
+  assert(!gw.includes("src") && !gw.includes("tests"), `Only written: no gray folder of old reads (bfbbc71: ${gw})`);
+  await w.click("top-kind:write"); await w.click("top-kind:read");
+  const gr = grays();
+  assert(gr.includes("src") && gr.includes("tests") && !gr.some(n => n.startsWith("mods")), `Only read: rg's old reads gray, no gray folder of writes (${gr})`);
+  await w.click("top-kind:read");
+  assert.deepEqual(grays(), g0, "none on again: the gray rows as before");
+  noErrors(w);
+  pass("6: gray first-level rows per chip state: Only written shows no gray folder of old reads, Only read none of writes; none on all of them");
+}
+
+// ---- 7. A late status answer never claims (finding 7, the lead's call (7)) --------------------------------------------
+if (on(7)) {
+  // (The world's start: its claim timers (0 and 150 ms) run first.)
+  const w = await world({ pics: [], history: 300 }), m = w.monitor();
+  await w.frame(300);
+  const mv = () => w.fire(w.tree().root, "on_mouse_move", { position: { x: 1, y: 1 }, modifiers: {} });
+  const OTHER = { terminal: true };
+  // (An answer 30 ms on, the pointer's last move 30 ms before it: taken.)
+  H().keyboard = OTHER; H().statusOverlays = []; H().statusDelay = 30;
+  mv(); await w.frame(40);
+  assert(m.kb.is_focused(), "an answer naming none 30 ms after the move: taken");
+  // (An answer 100 ms on, no move since: the pointer may have left (a click on a terminal): nothing taken.)
+  H().keyboard = OTHER; H().statusDelay = 100;
+  await w.frame(450);
+  assert(H().keyboard === OTHER, "(nothing took it back meanwhile)");
+  const asks7 = H().statusAsks ?? 0;
+  mv(); await w.frame(60);
+  assert(H().keyboard === OTHER && (H().statusAsks ?? 0) === asks7 + 1, `(asked once, no answer yet: ${(H().statusAsks ?? 0) - asks7})`);
+  await w.frame(60);
+  assert(H().keyboard === OTHER && !m.kb.is_focused(), "an answer 100 ms after the pointer's last move: nothing taken (bfbbc71: taken)");
+  // (The same answer while the pointer keeps moving over comet: taken.)
+  H().keyboard = OTHER;
+  await w.frame(450); mv();
+  for (let i = 0; i < 7; i++) { await w.frame(16); mv(); }
+  await w.frame(10);
+  assert(m.kb.is_focused(), "an answer while the pointer still moves over comet: taken");
+  // (No answer in time: nothing taken.)
+  H().keyboard = OTHER; H().statusDelay = 400;
+  await w.frame(450); mv(); for (let i = 0; i < 12; i++) { await w.frame(16); mv(); }
+  await w.frame(200);
+  assert(H().keyboard === OTHER && !m.kb.is_focused(), "a timeout: nothing taken (bfbbc71: taken)");
+  H().statusDelay = 0;
+  noErrors(w);
+  pass("7: a pointer move takes the keyboard only on an answer naming no overlay within 50 ms of its last move over comet; a late answer or a timeout takes nothing");
+}
+
+// ---- 8. History's shown spaces (finding 9) ----------------------------------------------------------------------------
+if (on(8)) {
+  const { w, m } = await open();
+  const o = m.histOpts(m.pic, null);
+  assert.deepEqual(o.shown, m.histSpaces(), `histOpts passes the spaces this view shows (bfbbc71: ${JSON.stringify(o.shown)})`);
+  noErrors(w);
+  pass("8: History's take gets the spaces the view shows (prune cuts them last)");
+}
+
+// ---- 9. The history half's lens kept across layouts (finding 11) -------------------------------------------------------
+if (on(9)) {
+  const { w, m } = await open();
+  await w.click("top-kind:alert"); await w.click("top-kind:read");
+  const rows = m.histFiles(), a = m.histLens(rows), lensA = m.L.lens;
+  await call(w, cx => m.refresh({ map: true }, cx)); await w.frame(20);
+  m.relayout?.(); await w.frame(5);
+  const b = m.histLens(rows);
+  assert(a === b, `the same rows and lens: the history half's lens kept, not made again (bfbbc71: made again, its memo comparing a new Set) (${a === b})`);
+  noErrors(w);
+  pass("9: the history half's lens kept while the rows, the lens's kinds and the alerts' paths are the same");
+}
+
+// ---- 10. stillIn by a record's own last (finding 2) --------------------------------------------------------------------
+if (on(10)) {
+  const HI = await import(modFile("history"));
+  assert.equal(typeof HI.stillIn, "function", "stillIn reachable (bfbbc71: not exported)");
+  const rec = { p: "src/a.rs", last: 5000 };
+  // (crash-fix3's records keep no entry, only `last`.)
+  assert.equal(HI.stillIn({ ix: { recs: new Map([["src/a.rs", rec]]) } }, "files", "src/a.rs", 5000), true, "a record with no entry: by its own last");
+  assert.equal(HI.stillIn({ ix: { recs: new Map([["src/a.rs", rec]]) } }, "files", "src/a.rs", 4000), false, "another time: no");
+  assert.equal(HI.stillIn({ ix: null, six: { S: { ix: { recs: new Map([["src/a.rs", rec]]) } } } }, "files", "src/a.rs", 5000), true, "a background space's records through its shared index (S.six)");
+  assert.equal(HI.stillIn({ ix: null }, "files", "src/a.rs", 5000), false, "none: no");
+  assert.equal(HI.stillIn({ ends: new Map([["1@1/x", 7000]]) }, "procs", "1@1/x", 7000), true, "a process by its end");
+  pass("10: stillIn reads a record's own last (no entry needed), a background space's through its shared index, a process by its end");
 }
 
 console.log(`show6: ${passed} passed`);

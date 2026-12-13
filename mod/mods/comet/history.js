@@ -6,6 +6,8 @@
 // take), a clear (the 🧹) forgets what moved before it, and caps keep a long build from filling memory. A history
 // process keeps its files at that moment (those it touched in its last row life before it ended: the moment column
 // and the tree's lights read them); a history file keeps who touched it (hover lights and words). Pure: no Herdr calls.
+import { timesOf } from "./lens.js";
+import { movedTimes } from "./changes.js";
 import { ago, num, ROWLIFE_MOST } from "./look.js";
 
 export const HISTORY = "comet.history", ROW_LIFE = "comet.rowlife";
@@ -132,7 +134,11 @@ export function fileEntry(e, last, moved, color, names) {
     if (!Array.isArray(w) || typeof w[0] !== "string") continue;
     const k = w[1] in n ? w[1] : "read", c = Math.max(1, Number(w[2]) || 0), at = Number.isFinite(w[3]) ? w[3] : null;
     n[k] += c;
-    who.push({ id: w[0], k, n: c, at, name: typeof names === "function" ? names(w[0]) ?? null : null });
+    // ((SHOW-M6, changes-protocol.md "Per-kind times in a file's who rows") Each other kind the program did counted once
+    // (it did it at least once; its count is the row's), and its kinds' times kept for the history half's lens (t).)
+    const o = timesOf(w);
+    if (o !== null) for (const x in o) if (x !== k && x !== "gone" && x in n && Number.isFinite(Number(o[x]))) n[x] += 1;
+    who.push({ id: w[0], k, n: c, at, name: typeof names === "function" ? names(w[0]) ?? null : null, ...(o !== null ? { t: o } : {}) });
     if ((at ?? -Infinity) >= byAt) { byAt = at ?? -Infinity; by = w[0]; }
     // (Each kind in the colour of the process that did it last.)
     if (!kb[k] || (at ?? -Infinity) >= kb[k].at) kb[k] = { id: w[0], at: at ?? -Infinity };
@@ -153,7 +159,7 @@ export const realOf = e => {
   if (typeof e?.real !== "number" || cur === null) return e;
   const d = cur - e.real;
   // ((SHOW-M4) A late delete's time back too.)
-  return { ...e, ...(typeof e.last === "number" ? { last: e.real } : {}), ...(typeof e.gone === "number" ? { gone: e.gone - d } : {}), who: Array.isArray(e.who) ? e.who.map(w => Array.isArray(w) && typeof w[3] === "number" ? [w[0], w[1], w[2], w[3] - d, ...w.slice(4)] : w) : e.who };
+  return { ...e, ...(typeof e.last === "number" ? { last: e.real } : {}), ...(typeof e.gone === "number" ? { gone: e.gone - d } : {}), who: Array.isArray(e.who) ? e.who.map(w => Array.isArray(w) && typeof w[3] === "number" ? [w[0], w[1], w[2], w[3] - d, ...movedTimes(w, -d)] : w) : e.who };
 };
 // ((SHOW-M5, finding 4) A process's real end: a late one's moved `ended` is its arrival (changes.js lateProc).)
 export const realEnd = pr => Number.isFinite(pr?.real_ended) ? pr.real_ended : pr?.ended;
@@ -193,8 +199,14 @@ function letGo(S, which, k, t) {
 // (Whether K of WHICH was let go at T: its key, in time or held.)
 const wentAt = (S, which, k, t) => S.gone[which].get(k) === t || S.held[which].get(k) === t;
 // (Whether the picture taken last still has key K of WHICH at time T: a file's entry touched then (its records, S.ix), a
-// process ended then (S.ends, from take's look at the processes).)
-const stillIn = (S, which, k, t) => which === "files" ? (r => r !== undefined && lastIn(r.e) === t)(S.ix?.recs?.get(k)) : S.ends?.get(k) === t;
+// process ended then (S.ends, from take's look at the processes).) ((SHOW-M6, the review of SHOW-M5, finding 2) A file by
+// its record's own `last`, which every record carries (crash-fix3's keep no entry), and a background space's records
+// through the shared index it takes them from (S.six, crash-fix3's SpaceIndex: its S.ix.recs) when it has none of its own.
+export const stillIn = (S, which, k, t) => {
+  if (which !== "files") return S.ends?.get(k) === t;
+  const r = (S.ix ?? S.six?.S?.ix ?? null)?.recs?.get(k);
+  return r !== undefined && r.last === t;
+};
 // (The keys whose time is KEEP and GONE_PAST ms or more before NOW let go: their entries can't be taken again, unless the
 // picture still has them at that time: those are held (S.held) while it does, looked at again every HELD_EVERY ms, so the
 // let-go maps are walked from their start only up to their first young key.)

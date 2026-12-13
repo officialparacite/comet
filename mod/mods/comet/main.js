@@ -190,6 +190,8 @@ const kbAt = v => Number.isFinite(Number(v?.at)) ? Number(v.at) : 0;
 // What's new, Welcome and Feedback windows); how often a pointer move may ask; how long `herdr-app status` may take.)
 export const NO_KEYS = Object.freeze(new Set(["toast", "ram-toast", "frame-whatsnew", "frame-welcome", "frame-feedback"]));
 export const OVERLAY_ASK_MS = 400, STATUS_WAIT_MS = 150;
+// ((SHOW-M6) How fresh the pointer's last move over comet must be when a status answer comes, for a claim (claimMoved).)
+export const MOVE_FRESH_MS = 50;
 /** ((SHOW-M5) The overlays open now that may hold the keyboard (`herdr-app status`'s overlays, by mod name, less NO_KEYS),
  * or null when it can't say (no answer in STATUS_WAIT_MS, not JSON, no list). */
 export async function overlaysOpen() {
@@ -2210,12 +2212,18 @@ export class Monitor {
   claimMoved(cx) {
     if (this.closed || this.kb.is_focused() || settingsOpen().size > 0) return;
     const now = Date.now();
+    this.movedOver = now;
     if (this.overlayAsk || now - (this.overlayAsked ?? -Infinity) < OVERLAY_ASK_MS) return;
     this.overlayAsk = true; this.overlayAsked = now;
     cx.spawn(async cx => {
       let open = null;
       try { open = await overlaysOpen(); } finally { this.overlayAsk = false; }
-      if (open === null || open.length === 0) this.claim(cx);
+      // ((SHOW-M6, the lead's call on the review of SHOW-M5, finding 7: late status answers never claim) Only an answer
+      // naming no overlay that comes within MOVE_FRESH_MS of the pointer's last move over comet: no answer (a timeout) or
+      // one after the pointer may have left (a click on a terminal, an overlay opened meanwhile) takes nothing.)
+      if (open === null || open.length > 0 || this.closed || this.kb.is_focused() || settingsOpen().size > 0) return;
+      if (Date.now() - (this.movedOver ?? -Infinity) > MOVE_FRESH_MS) return;
+      this.claim(cx);
     });
   }
   // (B1) A press anywhere but on a menu's own button (KEEP: the chip, the dock button: their click opens or closes it)
@@ -2489,6 +2497,16 @@ export class Monitor {
   }
   // (The visible set VIS with the alert's path held while its row stays picked; let go once the pick moves.)
   alertUnfold(vis, pic) {
+    // ((SHOW-M6, the lead's call on the review of SHOW-M5, finding 1: the owner's "alone: only the files that raised alerts,
+    // newest first") While ⚠ is on, every unseen alert's file is held in the visible set, live or not: in the tree and the
+    // files Inspector (alerts first, newest first) past its Row life, until it's seen.)
+    if (this.filters?.isOn?.("alert") && vis && typeof vis === "object") {
+      const here = new Set();
+      for (const l of [pic?.files, pic?.outside]) for (const e of l ?? []) if (typeof e?.path === "string") here.add(e.path);
+      const hold = unseenAlerts(pic ?? {}).map(a => a?.path).filter(p => typeof p === "string" && here.has(p));
+      // (On a copy of the set: the set itself is the layout's input, kept, and the hold lasts only while ⚠ is on.)
+      if (hold.length) vis = { ...vis, held: new Set([...(vis.held instanceof Set ? vis.held : []), ...hold]), ...(vis.boxes instanceof Set ? { boxes: new Set([...vis.boxes, ...hold]) } : {}) };
+    }
     const A = this.alertHeld;
     if (!A) return vis;
     if (A.sel !== null && this.sel !== A.sel) { this.alertHeld = null; return vis; }
@@ -3541,7 +3559,8 @@ export class Monitor {
     const alerts = new Set(unseenAlerts(pic ?? {}).map(a => a?.path).filter(p => typeof p === "string"));
     // ((SHOW-M) A wrapper or a shell History skips only while its Show switch is off, as the Inspector folds it.)
     const fold = foldOf(pic, showOn(shared(SHOW_WRAPPERS)));
-    return { keep: this.histSecs(), life: this.histLife(), color: id => { const pr = byId.get(id); return pr?.hue ?? null; }, skip: pr => wrapperOf(pr, fold, byId), alive, alerts };
+    // ((SHOW-M6, the review of SHOW-M5, finding 9) The spaces this view shows, cut last by History's total cap (prune).)
+    return { keep: this.histSecs(), life: this.histLife(), color: id => { const pr = byId.get(id); return pr?.hue ?? null; }, skip: pr => wrapperOf(pr, fold, byId), alive, alerts, shown: this.histSpaces() };
   }
   // A picture of the space shown, taken (take): what ended or ran out moves below the line, kept per space.
   histTake(pic, now) {
@@ -3582,8 +3601,10 @@ export class Monitor {
   histLens(rows) {
     const lens = this.L?.lens ?? null;
     if (!lens) return rows;
-    const c = this.histLensMemo;
-    if (c && c.rows === rows && c.key === lens.key && c.alerts === lens.alerts) return c.out;
+    // ((SHOW-M6, the review of SHOW-M5, finding 11) Kept while the rows, the lens's kinds and the alerts' paths are the
+    // same: each visible-set pass makes a new lens with a new Set of alert paths.)
+    const ak = lens.alert ? [...lens.alerts].join("\u0000") : "", c = this.histLensMemo;
+    if (c && c.rows === rows && c.key === lens.key && c.ak === ak) return c.out;
     const out = [];
     for (const h of rows) {
       if (!h || h.lost || h.group || typeof h.path !== "string") { out.push(h); continue; }
@@ -3591,13 +3612,23 @@ export class Monitor {
       const kinds = (h.kinds ?? []).filter(x => lens.kinds.has(x.k));
       if (!kinds.length) continue;
       if (kinds.length === (h.kinds ?? []).length) { out.push(h); continue; }
-      const who = (h.who ?? []).filter(w => lens.kinds.has(w.k)), at = who.reduce((a, w) => Number.isFinite(w.at) && w.at > a ? w.at : a, -Infinity);
+      // ((SHOW-M6, changes-protocol.md "Per-kind times in a file's who rows") A program's touches of the kinds on: its row's
+      // kinds' times (t) when it has them, the newest of those its time.)
+      const who = [];
+      for (const w of h.who ?? []) {
+        if (w?.t && typeof w.t === "object") {
+          let at = -Infinity, k = null;
+          for (const x in w.t) if (lens.kinds.has(x) && Number(w.t[x]) > at) { at = Number(w.t[x]); k = x; }
+          if (k !== null) who.push(k === w.k && at === w.at ? w : { ...w, k, at });
+        } else if (lens.kinds.has(w?.k)) who.push(w);
+      }
+      const at = who.reduce((a, w) => Number.isFinite(w.at) && w.at > a ? w.at : a, -Infinity);
       out.push({ ...h, kinds, who, last: Number.isFinite(at) ? Math.min(at, h.last ?? at) : h.last });
     }
     // (Newest first by the kept touches' times; a list with group rows keeps its order.)
     const sorted = out.some(h => h?.group) ? out
       : [...out.filter(h => h && !h.lost).sort((a, b) => (b.last ?? -Infinity) - (a.last ?? -Infinity)), ...out.filter(h => h?.lost)];
-    this.histLensMemo = { rows, key: lens.key, alerts: lens.alerts, out: sorted };
+    this.histLensMemo = { rows, key: lens.key, ak, out: sorted };
     return sorted;
   }
   // ((M5, the lead's ruling: checklist 58) Path P (of SPACE's picture: the shown one's when absent) as the tree places it:

@@ -233,6 +233,16 @@ function videoCounts(touches, t, LIFE) {
   }
   return c;
 }
+// ((SHOW-M6, the lead's call on the review of SHOW-M5, finding 3: "a chip's count is what that chip alone would show (the
+// lens's rule)") Each path counts in a kind while its newest touch of that kind is under LIFE old (a deletion its own
+// kind), as the lens shows it under that chip alone; the videos' rule (videoCounts) differs where a kind's newest touch
+// is older than Row life within a life still going.
+function kindLifeCounts(touches, t, LIFE) {
+  const by = new Map(), c = { read: 0, write: 0, new: 0, gone: 0 };
+  for (const [s, , path, k] of touches) { if (s > t) continue; const m = by.get(path) ?? by.set(path, {}).get(path); if (!(m[k] >= s)) m[k] = s; }
+  for (const m of by.values()) for (const k in m) if (t - m[k] < LIFE) c[k]++;
+  return c;
+}
 // Touches [t, circle, path, kind] as the engine pictures them at T: each path's last touch, a `who` row per circle and
 // kind (its count and newest time), its deletion's time.
 function pictureOf(touches, t) {
@@ -261,7 +271,7 @@ if (section(2)) {
       }
     }
     for (const t of [3000, 9000, 15000, 26000, 40000]) {
-      assert.deepEqual(TB.liveKindCounts(pictureOf(touches, t), t, LIFE), videoCounts(touches, t, LIFE), `seed ${seed} t ${t}`);
+      assert.deepEqual(TB.liveKindCounts(pictureOf(touches, t), t, LIFE), kindLifeCounts(touches, t, LIFE), `seed ${seed} t ${t}`);
       checked++;
     }
   }
@@ -276,11 +286,13 @@ if (section(2)) {
   let video = "";
   if (vp && existsSync(vp)) {
     const vt = readFileSync(vp, "utf8").split("\n").filter(Boolean).map(l => { const [s, pid, path, did] = JSON.parse(l); return [s * 1000, pid, path, did]; });
-    assert.deepEqual(TB.liveKindCounts(pictureOf(vt, 3000), 3000, 10000), { read: 921, write: 17, new: 574, gone: 175 }, "the video at t 3.0");
-    assert.deepEqual(TB.liveKindCounts(pictureOf(vt, 10000), 10000, 10000), { read: 2882, write: 27, new: 1956, gone: 808 }, "the video at t 10.0");
-    video = "; the video's own touches: 921 / 17 / 574 / 175 at t 3.0, 2,882 / 27 / 1,956 / 808 at t 10.0";
+    // ((SHOW-M6) By the lens's rule now; the videos counted 921 / 17 / 574 / 175 at t 3.0 by theirs.)
+    const v3 = kindLifeCounts(vt, 3000, 10000), v10 = kindLifeCounts(vt, 10000, 10000);
+    assert.deepEqual(TB.liveKindCounts(pictureOf(vt, 3000), 3000, 10000), v3, "the video's touches at t 3.0");
+    assert.deepEqual(TB.liveKindCounts(pictureOf(vt, 10000), 10000, 10000), v10, "the video's touches at t 10.0");
+    video = `; the video's own touches by the lens's rule: ${JSON.stringify(v3)} at t 3.0, ${JSON.stringify(v10)} at t 10.0`;
   }
-  pass(`2a: the chips' rule counts as the videos do (${checked} made-up moments; a life chained past Row life differs as named)${video}`);
+  pass(`2a: the chips count each kind while its own newest touch is within Row life, what that chip alone shows (${checked} made-up moments; a life chained past Row life as named)${video}`);
   // (2b) Kept from picture to picture by the visible set's log: as afresh at every picture, relayout, gap and clock.
   let viaLog = 0, takes = 0;
   for (let seed = 1; seed <= 40; seed++) {

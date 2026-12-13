@@ -124,5 +124,113 @@
   "flow.js",
   "        if (row && !(best.get(row.key)?.start >= start)) best.set(row.key, { t, row, start });\n        return false;",
   "        if (row && !(best.get(row.key)?.start >= start)) best.set(row.key, { t, row, start });\n        return true;"
+ ],
+ [
+  "SM6-21 ⚠ holds no alert's file past its Row life (finding 1)",
+  "main.js",
+  "    if (this.filters?.isOn?.(\"alert\") && vis && typeof vis === \"object\") {",
+  "    if (false) {"
+ ],
+ [
+  "SM6-22 the lens takes a who row by its own kind only (finding 4)",
+  "lens.js",
+  "    const o = timesOf(w);\n    if (o !== null) {\n      let tOn",
+  "    const o = null;\n    if (o !== null) {\n      let tOn"
+ ],
+ [
+  "SM6-23 the chips count a row by its own kind only (finding 4)",
+  "lens.js",
+  "      if (o !== null) { for (const k in o) {",
+  "      if (false) { for (const k in o) {"
+ ],
+ [
+  "SM6-24 the chips count a kind for its entry's whole life (finding 3)",
+  "tabs.js",
+  "  for (let j = 0; j < 4; j++) if (KT[j] > -Infinity) out[j] = KT[j] + life;",
+  "  for (let j = 0; j < 4; j++) if (KT[j] > -Infinity) out[j] = lastIn(e) + life;"
+ ],
+ [
+  "SM6-25 the files list says only the most a program did (finding 4)",
+  "files.js",
+  "    if (o !== null) for (const q in o) if (q !== k && Number.isFinite(Number(o[q]))) {",
+  "    if (false) for (const q in o) if (q !== k && Number.isFinite(Number(o[q]))) {"
+ ],
+ [
+  "SM6-26 a deletion's deleter from the kept rows only (finding 5)",
+  "treevis.js",
+  "    const all = Array.isArray(e.who) ? e.who : null;",
+  "    const all = who;"
+ ],
+ [
+  "SM6-27 one gray memory for every chip state (finding 6)",
+  "tree.js",
+  "  const memShows = m => !LENS || !m.km || (m.km & LMASK) !== 0 || (LENS.alert && m.sa === true);",
+  "  const memShows = m => true;"
+ ],
+ [
+  "SM6-28 a remembered row's kinds never kept (finding 6)",
+  "tree.js",
+  "      km: (was?.km ?? 0) | kindMask(r.node?.best?.e), sa:",
+  "      km: 0, sa:"
+ ],
+ [
+  "SM6-29 a late status answer claims (finding 7)",
+  "main.js",
+  "      if (Date.now() - (this.movedOver ?? -Infinity) > MOVE_FRESH_MS) return;\n",
+  ""
+ ],
+ [
+  "SM6-30 a timeout claims (finding 7)",
+  "main.js",
+  "      if (open === null || open.length > 0 || this.closed",
+  "      if ((open !== null && open.length > 0) || this.closed"
+ ],
+ [
+  "SM6-31 History never told the shown spaces (finding 9)",
+  "main.js",
+  ", alerts, shown: this.histSpaces() };",
+  ", alerts };"
+ ],
+ [
+  "SM6-32 the history half's lens made again every layout (finding 11)",
+  "main.js",
+  "    if (c && c.rows === rows && c.key === lens.key && c.ak === ak) return c.out;",
+  "    if (c && c.rows === rows && c.key === lens.key && c.ak === ak && c.lens === lens) return c.out;"
+ ],
+ [
+  "SM6-33 stillIn by the record's entry (finding 2)",
+  "history.js",
+  "  return r !== undefined && r.last === t;",
+  "  return r !== undefined && (r.e?.last ?? r.e?.gone) === t;"
+ ],
+ [
+  "SM6-34 a background space's records never reached (finding 2)",
+  "history.js",
+  "  const r = (S.ix ?? S.six?.S?.ix ?? null)?.recs?.get(k);",
+  "  const r = S.ix?.recs?.get(k);"
+ ],
+ [
+  "SM6-35 History counts only the most a program did (finding 4)",
+  "history.js",
+  "    if (o !== null) for (const x in o) if (x !== k && x !== \"gone\" && x in n && Number.isFinite(Number(o[x]))) n[x] += 1;\n",
+  ""
+ ],
+ [
+  "SM6-36 the history half's lens by a row's own kind only (finding 4)",
+  "main.js",
+  "        if (w?.t && typeof w.t === \"object\") {",
+  "        if (false) {"
+ ],
+ [
+  "SM6-37 a late entry's kinds' times not moved",
+  "changes.js",
+  "  for (const k in o) m[k] = Number.isFinite(Number(o[k])) ? Number(o[k]) + d : o[k];",
+  "  for (const k in o) m[k] = o[k];"
+ ],
+ [
+  "SM6-38 the ⚠ hold made on the kept set itself, lasting past ⚠",
+  "main.js",
+  "      if (hold.length) vis = { ...vis, held: new Set([...(vis.held instanceof Set ? vis.held : []), ...hold]), ...(vis.boxes instanceof Set ? { boxes: new Set([...vis.boxes, ...hold]) } : {}) };",
+  "      if (hold.length) { if (!(vis.held instanceof Set)) vis.held = new Set(); for (const p of hold) vis.held.add(p); }"
  ]
 ]

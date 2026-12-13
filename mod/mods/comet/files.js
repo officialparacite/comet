@@ -29,7 +29,7 @@ import { libOf } from "./look.js";
 import { agoOf } from "./history.js";
 import { compact } from "./screen.js";
 // ((SHOW-M5) The chips' lens: the files Inspector lists the tree's files through it, only the kinds on.)
-import { lensEntry } from "./lens.js";
+import { lensEntry, timesOf } from "./lens.js";
 
 // Its sizes: the Inspectors' text (INSP_K of what it was before the flow redesign), a row's fixed height (the windowing
 // relies on it), the head's, the padding. FILES_TOP: the list's top from the panel's top.
@@ -127,6 +127,10 @@ export function kindsOf(e) {
     if (!Array.isArray(x)) continue;
     const k = x[1];
     if (k === "read") r += Math.max(1, Number(x[2]) || 0); else if (k === "write") w += Math.max(1, Number(x[2]) || 0); else if (k === "new") nw += Math.max(1, Number(x[2]) || 0);
+    // ((SHOW-M6, changes-protocol.md "Per-kind times in a file's who rows") Each other kind the program did, once (its
+    // count is the row's): a file Kiro read and then edited says read too.)
+    const o = timesOf(x);
+    if (o !== null) for (const q in o) if (q !== k && Number.isFinite(Number(o[q]))) { if (q === "read") r += 1; else if (q === "write") w += 1; else if (q === "new") nw += 1; }
   }
   if (!who || !who.length) { const d = e?.did; if (d === "read") r = 1; else if (d === "write") w = 1; else if (d === "new") nw = 1; }
   const out = [];

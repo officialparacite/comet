@@ -253,9 +253,11 @@ export function treeVisible(pic, o = {}) {
     if (le === null) return false;
     if (allShown) return true;
     const who = Array.isArray(le.who) ? le.who : null;
-    if (!who) return false;
-    for (const w of who) if (Array.isArray(w) && P.has(w[0])) return true;
-    if (le.gone && who.length) { let last = who[0]; for (const w of who) if ((w?.[3] ?? 0) > (last?.[3] ?? 0)) last = w; if (Array.isArray(last) && P.has(last[0])) return true; }
+    if (who) for (const w of who) if (Array.isArray(w) && P.has(w[0])) return true;
+    // ((SHOW-M6, the review of SHOW-M5, finding 5) A deletion's by the whole entry's last toucher, as lensTouchers takes
+    // it: under deleted alone the kept rows can be none.)
+    const all = Array.isArray(e.who) ? e.who : null;
+    if (le.gone && all?.length) { let last = all[0]; for (const w of all) if ((w?.[3] ?? 0) > (last?.[3] ?? 0)) last = w; if (Array.isArray(last) && P.has(last[0])) return true; }
     return false;
   };
   // (The latest end of a box's ticks among those not held by an alert: some box still loses ticks while it's ahead of

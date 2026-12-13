@@ -160,6 +160,21 @@ export const changesKey = (space, run, unfold) => JSON.stringify([space, run ?? 
 export const headOf = pic => JSON.stringify([pic?.space ?? null, pic?.unseen ?? null, (pic?.alerts ?? []).map(a => [a?.path ?? null, a?.kind ?? null, a?.proc ?? null]),
   pic?.missed ?? null, pic?.hidden_reads ?? null, (Array.isArray(pic?.procs) ? pic.procs : []).map(x => [x?.id ?? null, x?.terminal ?? null, x?.tab ?? null, x?.agent ?? null]).sort((a, b) => String(a[0]) < String(b[0]) ? -1 : String(a[0]) > String(b[0]) ? 1 : 0),
   pic?.show ?? null, pic?.held ?? null]);
+// ((SHOW-M6, changes-protocol.md "Per-kind times in a file's who rows") Entry E's who rows as the engine sends them: each
+// with its kinds' newest times last ({kind: ms}); a row a check built without them gets its own kind at its time, and
+// the newest row its entry's deletion (a delete counts as its own kind). In place, as v is.
+export function whoKinds(e) {
+  const who = Array.isArray(e?.who) ? e.who : null;
+  if (!who || !who.length) return e;
+  let newest = null;
+  for (const w of who) {
+    if (!Array.isArray(w) || typeof w[1] !== "string") continue;
+    if (w.length < 5 || w[4] === null || typeof w[4] !== "object") { w.length = 4; w[4] = Number.isFinite(w[3]) ? { [w[1]]: w[3] } : {}; }
+    if (!newest || (Number(w[3]) || 0) >= (Number(newest[3]) || 0)) newest = w;
+  }
+  if (newest && typeof e.gone === "number" && !(Number(newest[4].gone) >= e.gone)) newest[4].gone = e.gone;
+  return e;
+}
 /** ((MD) One series of E10's, pure (the fake engine's, and the checks' that drive the Book without a world): build(pic,
  * made) gives each entry of whole picture PIC (as sent; changed in place) its v (a path's sent form the same as in the
  * picture built before it: its v kept, else PIC's seq), once per seq (a seq built again: the first build); changes(after,
@@ -180,6 +195,7 @@ export function changesSeries(window = [CHANGES_WINDOW_MS, CHANGES_PICTURES]) {
         for (const e of pic[k]) {
           if (!e || typeof e !== "object" || typeof e.path !== "string" || now.has(e.path)) { bad = true; if (e && typeof e === "object") e.v = pic.seq; continue; }
           delete e.v;
+          whoKinds(e);
           const form = JSON.stringify(e), w = was.get(e.path), v = w && w.form === form ? w.v : pic.seq;
           now.set(e.path, { form, v });
           e.v = v;
@@ -601,6 +617,8 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
           // picture and changes answer: the test's picture's own, else the core's (core.behind, core.backlog: 0 at first).)
           pic.behind_ms = Number.isFinite(p.behind_ms) ? p.behind_ms : Number(core.behind) || 0;
           pic.backlog = Number.isFinite(p.backlog) ? p.backlog : Number(core.backlog) || 0;
+          // ((SHOW-M6) Its files' who rows with their kinds' times, as the engine sends them (whoKinds), on every answer.)
+          for (const l of [pic.files, pic.outside]) for (const e of Array.isArray(l) ? l : []) whoKinds(e);
           return { kind: "picture", ...pic, ...(runIn(p) === null ? {} : { run: runIn(p) }), ...(at === undefined ? {} : { at }) };
         };
         const now = newer();

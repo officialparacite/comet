@@ -32,7 +32,7 @@ import { tries } from "./comets.js";
 import { procColor } from "./hues.js";
 import { U, RED, textW, num } from "./look.js";
 // ((SHOW-M5) The chips' lens: the tree's entries as it sees them, and the processes a row in the tree owes to them.)
-import { lensEntry, lensTouchers } from "./lens.js";
+import { lensEntry, lensTouchers, timesOf } from "./lens.js";
 // ((MD) The own files tree mode leaves out: none (round 2).)
 const NO_OWN = new Set();
 
@@ -541,6 +541,15 @@ export function treeLayout(pic, o = {}) {
   const out = [], busyKeys = new Set();
   const memBy = new Map();
   for (const m of mem.values()) (memBy.get(m.parent) ?? memBy.set(m.parent, []).get(m.parent)).push(m);
+  // ((SHOW-M6, the lead's call on the review of SHOW-M5, finding 6: gray first-level rows per chip state, as the video's
+  // renderer keeps each state's own past, r3v4_view.py catch_up) The remembered rows the chips on show gray: each one's
+  // kinds as it was shown (km: the kinds of its newest touches, gathered while it was remembered; sa: an alert's or a
+  // sensitive file below), so "Only written" shows no gray folder of old reads and "Only read" none of old writes; none
+  // on: every one, as before.)
+  const LMASK = LENS ? [...LENS.kinds].reduce((a, k) => a | (KM_BIT[k] ?? 0), 0) : 0;
+  const memShows = m => !LENS || !m.km || (m.km & LMASK) !== 0 || (LENS.alert && m.sa === true);
+  const memShown = LENS ? new Map() : memBy;
+  if (LENS) for (const [k, list] of memBy) { const l = list.filter(memShows); if (l.length) memShown.set(k, l); }
   const alone = spaces.filter(s => !s.joined);
   const insideAlone = a => alone.some(s => under(a, s.folder));
   const overlaps = (a, b) => a === b || under(a, b) || under(b, a);
@@ -579,7 +588,7 @@ export function treeLayout(pic, o = {}) {
     const first = a => { if (typeof a !== "string" || !a.startsWith(pre) || a.length === pre.length) return null; const q = a.slice(pre.length), i = q.indexOf("/"); return i < 0 ? q : q.slice(0, i); };
     for (const a of shown) { const f = first(a); if (f === null || f !== a.slice(pre.length)) odd.push(a); else firsts.add(f); }
     const hit = m => { const f = first(m.a); return (f === null ? shown : odd).some(a => overlaps(a, m.a)) || (f !== null && firsts.has(f)); };
-    const gray = (memBy.get(R.key) ?? []).concat(split).filter(m => (manual || m.lvl <= foldto) && !(tag === "/" && insideAlone(m.a)) && !hit(m))
+    const gray = (memShown.get(R.key) ?? []).concat(split).filter(m => (manual || m.lvl <= foldto) && !(tag === "/" && insideAlone(m.a)) && !hit(m))
       .map(m => m.tail ? { ...m, key: m.tail.key, a: m.tail.a, name: m.tail.name } : m).sort((a, b) => byText(lower(a.name), lower(b.name)));
     const seen = new Set(shown), list = [];
     for (const m of gray) { if (seen.has(m.a)) continue; seen.add(m.a); list.push(m); }
@@ -590,7 +599,7 @@ export function treeLayout(pic, o = {}) {
   // the list doesn't change while the rows are made), not all of them for each of its rows.)
   const splitIdx = new Map();
   function splitOf(R) {
-    const sib = memBy.get(R.parent) ?? [], P = R.up ?? null;
+    const sib = memShown.get(R.parent) ?? [], P = R.up ?? null;
     if (!sib.length) return [];
     const inR = m => m.a !== R.a && under(m.a, R.a);
     if (!P || typeof P.a !== "string" || !under(R.a, P.a) || R.a === P.a) return sib.filter(inR);
@@ -838,7 +847,9 @@ export function treeLayout(pic, o = {}) {
     }
     const was = mem.get(r.key);
     if (was && was.parent !== P.key) { const ws = memBy.get(was.parent); if (ws) { const j = ws.indexOf(was); if (j >= 0) ws.splice(j, 1); } const Iw = segIdx.get(was.parent); if (Iw) idxDel(Iw, was); }
-    const m = { key: r.key, parent: P.key, name: r.name, kind: r.kind === "dir" ? "dir" : "file", tree: r.tag, lvl: r.lvl, a: r.a };
+    // ((SHOW-M6) Its kinds as shown now, added to those it had (memShows).)
+    const m = { key: r.key, parent: P.key, name: r.name, kind: r.kind === "dir" ? "dir" : "file", tree: r.tag, lvl: r.lvl, a: r.a,
+      km: (was?.km ?? 0) | kindMask(r.node?.best?.e), sa: was?.sa === true || Boolean(r.node?.sens) };
     // ((P2, item 3; real-wide at 24.5-26 s) A folded busy row remembers its newest member's folder below it (its tail), so a
     // fold that dies whole leaves its last label, as the videos' (`$TMPDIR/ 270` ends as the gray `$TMPDIR/rift-where-…-46/`:
     // the chain it would show with only its last members left), not its own folded name.)
@@ -992,6 +1003,21 @@ export function treeLayout(pic, o = {}) {
   // time let go (a folder no longer folded: made afresh if it folds again).)
   if (ix) { ix.lay = L.lid; for (const n of ix.kept) if (n.mu !== mw) { n.mb = n.mi = n.mk = n.mf = n.ma = undefined; ix.kept.delete(n); } }
   return L;
+}
+// ((SHOW-M6) The kinds' bits for the memory's rows (memShows): read 1, write 2, new 4, deleted 8; entry E's: its who rows'
+// kinds (each kind's time, else its own), its deletion.
+const KM_BIT = Object.freeze({ read: 1, write: 2, new: 4, gone: 8 });
+function kindMask(e) {
+  if (!e || typeof e !== "object") return 0;
+  let m = 0;
+  for (const w of Array.isArray(e.who) ? e.who : []) {
+    if (!Array.isArray(w)) continue;
+    const o = timesOf(w);
+    if (o !== null) { for (const k in o) m |= KM_BIT[k] ?? 0; } else m |= KM_BIT[w[1]] ?? 0;
+  }
+  if (!m && typeof e.did === "string") m |= KM_BIT[e.did] ?? 0;
+  if (e.gone) m |= KM_BIT.gone;
+  return m;
 }
 // ((SHOW-M3) Row F's fields into the row before, R (as Object.assign did, field by field: its generic copy was half of a
 // layout of ~2,900 rows, Settings › Show › Busy folders open's).
