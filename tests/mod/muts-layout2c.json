@@ -480,9 +480,9 @@
   "          LIGHTKEEP.n++;"
  ],
  [
-  "L2C4-1 a folder closed by hand keeps its light by its members' array (the closed term gone)",
+  "L2C4-1 a folder closed by hand keeps its light by its members' array (the members-memo term gone)",
   "tree.js",
-  "d.kind !== \"more\" && !d.closed && oldRow !== null) {",
+  "d.kind !== \"more\" && d.members === d.node.mem0 && oldRow !== null) {",
   "d.kind !== \"more\" && oldRow !== null) {"
  ],
  [
@@ -598,5 +598,17 @@
   "main.js",
   "    if (this.filesCache?.busy) this.filesCache = new FilesCache();\n    if (this.filesKept?.busy) this.filesKept = null;\n",
   "    if (c.lay || (c.loop && this.taking) || (was && was !== true && !was.copy)) { this.filesCache = new FilesCache(); this.filesKept = null; }\n"
+ ],
+ [
+  "L2C5-10 LIGHTKEEP's skip by the kept list (keptOf's members: closed folders and busy folds in, membersNow's rows out)",
+  "tree.js",
+  "d.kind !== \"more\" && d.members === d.node.mem0 && oldRow !== null) {",
+  "d.kind !== \"more\" && d.members === d.node.mb && oldRow !== null) {"
+ ],
+ [
+  "L2C5-11 LIGHTKEEP's skip leaves out closed folders only (f229bb6's term: a busy fold out only by its new busy record)",
+  "tree.js",
+  "d.kind !== \"more\" && d.members === d.node.mem0 && oldRow !== null) {",
+  "d.kind !== \"more\" && !d.closed && oldRow !== null) {"
  ]
 ]

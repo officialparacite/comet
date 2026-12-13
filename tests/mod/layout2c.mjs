@@ -1517,6 +1517,48 @@ if (on(12)) {
       "12: the closed src/ row's kind, colour and last toucher follow what's below it (e522976: the read icon after the write, green under the alert)");
     pass("12: a folder closed by hand over picture layouts (a write below newer than a read, an alert on a live file below, another last toucher), opened and closed again, between whole-path layouts (a lens alone, the whole space, a held row, a search) and Row life changed and back: every layout the same with the light kept and not, the closed row's light as below it");
   }
+  // ((LAYOUT-2C5, the review of LAYOUT-2C4's issue 3) The skip's term said outright (members that are membersNow's memo of the
+  // node): a busy fold stays out of it even when its busy record is the very object of the layout before. Here a tree.js whose
+  // emit keeps a fold's busy record while its members (keptOf's list) are the same array, as a later change might (the
+  // review's scenario), loaded from the harness's own copy of the mod: a file in a busy fold written again by its process,
+  // newer than every read there (the same kind: its kept list not copied), turns the fold's kind icon to a write, with
+  // LIGHTKEEP as without it (f229bb6's `!d.closed`: the busy fold kept its read icon).
+  {
+    const { writeFileSync } = await import("node:fs");
+    const src = readFileSync(new URL(modFile("tree")), "utf8"), lines = "      r.busy = { count: cur.count, kinds: kindsOf(cur), meter: Math.max(0, Math.min(1, leftOf(cur) / life)) };\n      r.members = membersOf(cur);\n";
+    assert.equal(src.split(lines).length, 2, "(tree.js's busy record made in one place)");
+    writeFileSync(new URL(modFile("tree-busymemo")), src.replace(lines, "      r.members = membersOf(cur);\n      { const o = cur.busyMemo; r.busy = o && o.mb === r.members ? o.rec : (cur.busyMemo = { mb: r.members, rec: { count: cur.count, kinds: kindsOf(cur), meter: Math.max(0, Math.min(1, leftOf(cur) / life)) } }).rec; }\n"));
+    const TM = await import(modFile("tree-busymemo"));
+    const T0m = 1_796_731_700_000, HOMEm = "/Users/owner", Fm = `${HOMEm}/w/q2`, at = T0m + 50000;
+    const SPm = { id: "spkl0000000000000000000000000003", name: "q2", folder: Fm, home: HOMEm, tmp: "/private/var/folders/00/owner/T", always: false, open: true, agents: [], depth: 3, depth_all: 6 };
+    const prm = [{ id: "a@1", pid: 11, name: "cargo", argv: ["cargo"], argc: 1, parent: null, running: true, started: T0m, ended: null, count: 1, at: null, files: [], hue: "#7ee2a0" }];
+    // (big/: 45 files read by a@1 and big/w.rs written by it before them, a busy fold (Busy folders open off: more than
+    // BUSY_AT); src/a.rs beside it. Picture 2: big/w.rs written again, the newest touch in big/.)
+    const ent = (path, did, t, n = 1) => ({ path, did, last: t, who: [["a@1", did, n, t]] });
+    const files = [...Array.from({ length: 45 }, (_, i) => ent(`big/f${i}.rs`, "read", at - 400 - i)), ent("big/w.rs", "write", at - 900), ent("src/a.rs", "read", at - 300)];
+    const picm = (seq, fs, dt) => ({ comet: 1, kind: "picture", seq, at: at + dt, run: 7, space: SPm, files: JSON.parse(JSON.stringify(fs)), outside: [], procs: prm, alerts: [], unseen: 0, hidden_reads: 0, missed: 0 });
+    const P = [picm(1, files, 0), picm(2, files.map(e => e.path === "big/w.rs" ? ent("big/w.rs", "write", at + 40, 2) : e), 50)];
+    const looks = {};
+    for (const on of [false, true]) {
+      const H = new VW.Health();
+      let B = null;
+      const seen = [], recs = [];
+      TM.LIGHTKEEP.on = on;
+      for (const p of P) {
+        const V = TV.treeVisible(p, { now: p.at, lens: null, count: null, whole: false, health: H, point: null });
+        B = TM.treeLayout(p, { before: ST.beforeOf(B, true), now: p.at, visible: V, log: TV.logOf(p), busyOpen: false, rowlife: 10, foldto: 1 });
+        TM.settleTimes(B);
+        const r = B.row.get("big");
+        seen.push(`${p.seq}:${r?.busy ? "busy" : "not busy"},${r?.did},${r?.color},${r?.by}`); recs.push(r?.busy ?? null);
+      }
+      looks[on] = { seen, same: recs[0] !== null && recs[0] === recs[1] };
+    }
+    TM.LIGHTKEEP.on = true;
+    assert(looks[true].same && looks[false].same, `(the busy fold's record the same object from layout to layout in that tree.js: ${looks[true].same} ${looks[false].same})`);
+    assert.deepEqual(looks[false].seen, ["1:busy,read,#7ee2a0,a@1", "2:busy,write,#7ee2a0,a@1"], "(without LIGHTKEEP big/ shows the write)");
+    assert.deepEqual(looks[true].seen, looks[false].seen, "12: a busy fold whose busy record is kept from layout to layout: its light with LIGHTKEEP as without it (f229bb6: its read icon kept after the write)");
+    pass(`12: a busy fold out of LIGHTKEEP by its members (keptOf's list), not by a new busy record each layout: with that record kept, a write below newer than its reads shows as without LIGHTKEEP (${looks[true].seen.join(" ")})`);
+  }
 }
 
 // ---- 13. (LAYOUT-2C5, the review of LAYOUT-2C4's issue 1) cuts cutMark can't see: the files rows' cache busy while a way
