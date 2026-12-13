@@ -1850,6 +1850,23 @@ if (on(16)) {
     });
     assert(left.length === 0, `the tree's box worked out before a cut, then not asked again, keeps nothing of that layout: its node tree let go once the pictures after the cut are drawn (kept: ${left.join(", ") || "none"}; 57b3d06: both, by treeBoxOf)`);
   }
+  if (part("s")) {
+    // (s) (MOD-2C1, REV-MOD-2C finding 9) The ⚠ chip's count worked out on a layout (as the bar's and the strip's draws do),
+    // then the drawn layout moves on with no draw since (a relayout, the window hidden: nothing draws the chips): the
+    // count's memo keeps nothing of the layout before (57b3d06: alertsFor kept it, after a cut in a hidden spell a second
+    // node tree, until the chips drew again). (A copy of the drawn layout stands for it: the drawn one is draw-time state's.)
+    const T = C0 + 1000;
+    const w = await world({ pics: [picN(5000, T, NAMES)], history: 0, size: [2400, 1300] });
+    await w.frame(5); await w.frame(60); await w.frame(60);
+    const m = w.monitor();
+    assert(m.L?.mode === "tree" && m.pic, `(a tree drawn: ${m.L?.mode})`);
+    const WR = (() => { const Lx = { ...m.L }; m.L = Lx; const n = m.alertCount(); m.relayout(); assert(Number.isFinite(n) && m.L !== Lx && m.L?.mode === "tree", "(the count worked out, then a new layout)"); return new WeakRef(Lx); })();
+    for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r));
+    gc(); gc();
+    assert(WR.deref() === undefined, `the chips' memos (the ⚠ count's, the counts') let go of a layout once the drawn one moved on, before any draw (57b3d06: alertsFor and countsFor kept it until the chips drew again)`);
+    await w.frame(100);
+    noErrors(w);
+  }
   if (part("h")) {
     // (h) A chain that died with no mark of its own (a cut in a window no mark covers, or a wait lost): the 10 s let-go
     // (stagingNow) frees the view, and the loop that waited on that chain starts again within a second of it (the CRASH3

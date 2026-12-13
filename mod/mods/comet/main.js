@@ -1278,6 +1278,7 @@ export class Monitor {
   relayCommit(St, cx) {
     const t0 = clockMs(), w0 = Date.now();
     stageSet(this, St);
+    this.alertsMoved();
     this.flowTake(St.base, St.vis);
     this.refresh(St.what, cx);
     St.times.push(["commit", clockMs() - t0, Date.now() - w0]);
@@ -1404,6 +1405,7 @@ export class Monitor {
   stageCommit(St, cx) {
     const t0 = clockMs(), w0 = Date.now(), pic = St.pic, base = St.base;
     stageSet(this, St);
+    this.alertsMoved();
     // ((FF) In tree mode the flow's cables and heads, and the new picture's ripples and sparks: flowTake ((M1) after the tree's
     // layout: a new picture in tree mode is laid out as a tree here too, treeLay, not as boxes until the next relayout).)
     this.flowTake(base, St.vis);
@@ -1547,6 +1549,7 @@ export class Monitor {
     // ((FT) The tree: tree.js lays it out with layout()'s options, the folders' chevrons and the group switch (treeLay); then
     // the flow (FF) adds its cables and heads. ((B2-X) The tree is the only map.)
     this.L = this.treeLay(this.pic, now, T, vis);
+    this.alertsMoved();
     // ((FF) In tree mode the flow's cables and heads: flowTake.)
     this.flowTake(now, vis);
     // ((H2) Rows whose life ran out since: their files below the files Inspector's line.)
@@ -2152,6 +2155,16 @@ export class Monitor {
   // ((SHOW-M7, the lead's call: a chip's count is what that chip alone would show) The ⚠ chip's count: the files ⚠ alone
   // shows, each once (tabs.js alertFiles: every unseen alert's file, and each other file an alert names while its row
   // lives, by the counts' records as of the layout's clock), kept while the picture and the layout are the same.)
+  // ((MOD-2C1, REV-MOD-2C finding 9) The drawn layout moved on (a commit, a relayout): the ⚠ count's memo lets go of the
+  // layout it was worked out for, and the whole memo goes when the picture moved on too (its alerts' files are that
+  // picture's); the chips' counts' memo lets go of its layout too (a relayout at once makes none). Kept until the chips
+  // drew again (never while the window is hidden), they held the last layout, and after a cut in that spell a second node
+  // tree, as list.js hidL did.)
+  alertsMoved() {
+    const p = this.pic ?? null, L = this.L?.mode === "tree" ? this.L : null, c = this.alertsFor, k = this.countsFor;
+    if (c) { if (c.p !== p) this.alertsFor = null; else if (c.L !== undefined && c.L !== L) c.L = undefined; }
+    if (k && k.L !== undefined && k.L !== L) k.L = undefined;
+  }
   alertCount() {
     this.counts();
     const p = this.pic ?? null, L = this.L?.mode === "tree" ? this.L : null, c = this.alertsFor;
