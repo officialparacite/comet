@@ -650,6 +650,45 @@ fn the_settings_answer_carries_a_boxs_ticks() {
 }
 
 #[test]
+fn a_spaces_folder_follows_its_checkout_once_the_events_show_git_writing_it() {
+    // (SHOW-E6, the lead's call on design item 22) The terminal's live
+    // folder is proj/src, in no repo: the space's folder is proj/src. A
+    // repo made at proj with no event of it: serve doesn't look again (it
+    // looked at each read of Herdr's spaces), under 30 s. Then the events
+    // show git init making proj/.git (a path the look asked: there was none):
+    // looked up again within a second or so, and the space's folder is proj.
+    let mut f = Fake::new("serve-tops");
+    let src = f.proj.join("src");
+    let created = f.shell_start - 1_000;
+    let snap = json!({"channel": null, "seq": 0, "terminals": [
+        {"address": "t1", "pid": SHELL, "labels": {"herdr.space": "sp1", "herdr.tab": "tb1"}, "created_ms": created, "state": "live", "screen": "s1", "cwd": src.display().to_string()}]});
+    std::fs::write(f.herdr.join("snapshot.json"), format!("{snap}\n")).unwrap();
+    f.start_with(&[("COMET_FOLDER_HOLD_MS", "200")]);
+    let folder = |f: &Fake| f.next(&["--wait", "1"])["space"]["folder"].as_str().unwrap_or_default().to_string();
+    let (at_src, at_proj) = (src.display().to_string(), f.proj.display().to_string());
+    let mut seen = String::new();
+    let t = Instant::now();
+    while seen != at_src {
+        seen = folder(&f);
+        assert!(t.elapsed() < Duration::from_secs(10), "the space at {at_src}, not {seen}: {}", f.log());
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    wait_for("the want file", Duration::from_secs(3), || f.run.join("user/want").exists());
+    for d in [".git/objects", ".git/refs/heads"] {
+        std::fs::create_dir_all(f.proj.join(d)).unwrap();
+    }
+    std::fs::write(f.proj.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    std::fs::write(f.proj.join(".git/refs/heads/main"), format!("{}\n", "a".repeat(40))).unwrap();
+    std::thread::sleep(Duration::from_millis(2_500));
+    assert_eq!(folder(&f), at_src, "no event of the repo: not looked up again");
+    let dot = f.proj.join(".git").display().to_string();
+    let l = line(f.seq(), 4600, SHELL, f.shell_start + 10, "/usr/bin/git", json!({"create": {"destination_type": 0, "destination": {"existing_file": {"path": dot, "stat": {"st_mode": 16877}}}}}));
+    f.watcher("events.pipe", &[l]);
+    wait_for("the space at proj", Duration::from_secs(8), || folder(&f) == at_proj);
+    assert!(f.stop().success());
+}
+
+#[test]
 fn next_gives_each_circle_every_place_since_the_callers_picture() {
     // A monitor that missed a picture gets the places of both; one that has
     // the newest, only those since; one with no --after, those since the

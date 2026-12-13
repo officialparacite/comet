@@ -166,7 +166,7 @@ enum Msg {
     /// A space's folder looked up (folders.rs): its real path, or None.
     Folder { folder: String, real: Option<String> },
     /// A first terminal's live folder looked up: its checkout's top.
-    Top { folder: String, top: String },
+    Top { folder: String, top: String, asked: Vec<String> },
 }
 
 /// A watcher's pipe, as serve reads it.
@@ -388,6 +388,9 @@ struct Server {
     pipes_checked: Instant,
     /// The first terminals of the spaces watched were read again then.
     firsts_read: Instant,
+    /// When the tops in use were last asked whether they're due a look
+    /// (folders.rs `due`: about once a second).
+    tops_due: Instant,
     started: Instant,
     logged: HashMap<&'static str, Instant>,
 }
@@ -491,7 +494,7 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
     let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).clamp(1, 3);
     let jobs = pipes::start_pool(workers, tx.clone(), Msg::Batch);
     let refresh = start_refresher(&paths.home, tx.clone());
-    let folders = Folders::start(tx.clone(), |folder, real| Msg::Folder { folder, real }, |folder, top| Msg::Top { folder, top }, paths.home.clone());
+    let folders = Folders::start(tx.clone(), |folder, real| Msg::Folder { folder, real }, |folder, top, asked| Msg::Top { folder, top, asked }, paths.home.clone());
     let hc_child = follow(&paths.home, "hc", &["events", "--json"], tx.clone(), Msg::Hc);
     follow(&paths.home, "hc", &["events", "--json", "--doc", "herdr-app"], tx.clone(), Msg::Doc);
     let conns = Arc::new(Conns::default());
@@ -581,6 +584,7 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         maintained: now,
         pipes_checked: now - Duration::from_secs(60),
         firsts_read: now,
+        tops_due: now,
         started: now,
         logged,
     };
@@ -1014,8 +1018,8 @@ impl Server {
                     self.herdr_changed();
                 }
             }
-            Msg::Top { folder, top } => {
-                if self.folders.found_top(folder, top) {
+            Msg::Top { folder, top, asked } => {
+                if self.folders.found_top(folder, top, asked) {
                     self.herdr_changed();
                 }
             }
@@ -1348,6 +1352,9 @@ impl Server {
         let mut ready = Vec::new();
         self.merger.ready_live(mono_ns(), &mut ready);
         for e in &ready {
+            // (A change to git's files a space's top was found by: looked
+            // up again, design item 22.)
+            self.folders.saw(&e.what);
             self.engine.take(e);
         }
         self.taken += ready.len() as u64;
@@ -1379,6 +1386,10 @@ impl Server {
         if now.duration_since(self.firsts_read) >= self.timing.firsts {
             self.firsts_read = now;
             self.read_firsts();
+        }
+        if now.duration_since(self.tops_due) >= Duration::from_secs(1) {
+            self.tops_due = now;
+            self.folders.due(now);
         }
         if now.duration_since(self.pipes_checked) >= Duration::from_secs(5) {
             self.pipes_checked = now;

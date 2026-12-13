@@ -77,7 +77,13 @@ open at once).
   removed, a fresh snapshot comes, and every minute; `hc ls` alone when a terminal's program in
   front changes; a terminal's record with `hc get` when it restarted, was lost or its labels
   changed; a heartbeat reads nothing), and reads each watcher's pipe that is there and switched
-  on. A space is watched while its monitor calls `next` (25 s without a call: closed), while it's
+  on. A space's folder is its first terminal's live folder's checkout top, found as git finds it
+  (folders.rs, off the engine's thread): looked up again only when the events it takes show git
+  changing a file that look asked (HEAD, the branch's ref, packed-refs, commondir, a `.git` on the
+  way up: made, written, renamed or deleted; a read or a stat, comet-core's own among them, is no
+  change), and at the latest 30 s after its last look in case an event was missed, never at each
+  read of Herdr's spaces (SHOW-E6, the lead's call on design item 22); each look asks a file's
+  metadata once, 2 in a plain checkout and 4 in a linked worktree. A space is watched while its monitor calls `next` (25 s without a call: closed), while it's
   open by `open` (until `close`), or while
   it's watched all the time; then serve opens the pipe, makes the want file, renews it every 20 s
   by the wall clock (made again at once when comet.stop took it away, as after a sleep: that time
