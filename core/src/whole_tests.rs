@@ -66,7 +66,7 @@ fn proc(pid: i32, ppid: i32, exe: &str) -> Proc {
 impl S {
     fn at(&mut self, ms: i64, p: &Proc, what: What) {
         self.seq += 1;
-        self.e.take(&Event { time: ms * NS_PER_MS, seq: self.seq, proc: p.clone(), what });
+        self.e.take(&Event { time: ms * NS_PER_MS, mono: None, seq: self.seq, proc: p.clone(), what });
     }
     fn open(&mut self, ms: i64, p: &Proc, path: &str, write: bool) {
         self.at(ms, p, What::Open { path: path.into(), write, node: Node::File });

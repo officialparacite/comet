@@ -663,7 +663,7 @@ impl Engine {
         // Another account's process is in no family (a program the owner's
         // terminal starts keeps his audit uid), so it never asks the
         // system's process tree for one (Settings › Show › Other accounts'
-        // programs: else root's short-lived helpers would run ps each second).
+        // programs: else each of root's short-lived helpers would walk it).
         let p = match self.ancestry.as_mut().filter(|_| !other) {
             Some(tree) => self.procs.get_live(pr, tree.as_mut()),
             None => self.procs.get(pr),

@@ -1,8 +1,11 @@
 //! Running a program and taking what it prints, with a time limit: serve
-//! asks Herdr (`herdr-app ls`, `hc ls --json`) and the system (`ps`) so.
+//! asks Herdr (`herdr-app ls`, `hc ls --json`) so, on threads of its own.
+//! The system's process tree is read by system calls (sys.rs `proc_info`),
+//! never by a program run.
 use std::io::Read;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -12,10 +15,29 @@ use std::time::Duration;
 /// it end: serve starts its children one at a time.
 pub static SPAWN: Mutex<()> = Mutex::new(());
 
+/// The children started so far (serve's status says it: `spawned`), and
+/// by this thread (a test of what the engine's thread starts).
+static SPAWNED: AtomicU64 = AtomicU64::new(0);
+thread_local! {
+    static SPAWNED_HERE: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
 /// Starts `cmd`, no other child of this process starting meanwhile.
 pub fn spawn(cmd: &mut Command) -> std::io::Result<std::process::Child> {
     let _one = SPAWN.lock().unwrap_or_else(|e| e.into_inner());
+    SPAWNED.fetch_add(1, Ordering::Relaxed);
+    SPAWNED_HERE.with(|n| n.set(n.get() + 1));
     cmd.spawn()
+}
+
+/// How many children `spawn` started (or tried to) in this process.
+pub fn spawned() -> u64 {
+    SPAWNED.load(Ordering::Relaxed)
+}
+
+/// How many of them this thread started.
+pub fn spawned_here() -> u64 {
+    SPAWNED_HERE.with(|n| n.get())
 }
 
 /// `program` to run: one of Herdr's own copies gets the name its link has
@@ -52,20 +74,6 @@ pub fn output(program: &Path, args: &[&str], limit: Duration) -> std::io::Result
     }
 }
 
-/// The system's process tree now: each pid's parent (`ps`).
-pub fn parents() -> std::collections::HashMap<i32, i32> {
-    let mut map = std::collections::HashMap::new();
-    if let Ok(text) = output(Path::new("/bin/ps"), &["-A", "-o", "pid=,ppid="], Duration::from_secs(3)) {
-        for line in text.lines() {
-            let mut it = line.split_whitespace().filter_map(|x| x.parse::<i32>().ok());
-            if let (Some(pid), Some(ppid)) = (it.next(), it.next()) {
-                map.insert(pid, ppid);
-            }
-        }
-    }
-    map
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -78,12 +86,6 @@ mod tests {
         let e = output(Path::new("/bin/sleep"), &["5"], Duration::from_millis(200)).unwrap_err();
         assert_eq!(e.kind(), std::io::ErrorKind::TimedOut);
         assert!(t.elapsed() < Duration::from_secs(3));
-        // ps may be refused where this runs (an agent's sandbox): then the
-        // tree is empty and the engine simply finds no older parents.
-        let tree = parents();
-        if !tree.is_empty() {
-            assert_eq!(tree.get(&(std::process::id() as i32)).copied(), Some(std::os::unix::process::parent_id() as i32));
-        }
     }
 
     #[test]

@@ -18,7 +18,9 @@
 //! its record, `Watched::series`): a series builds a picture once, at the
 //! first such call at its seq, and keeps it while it's the newest, so every
 //! caller at that seq gets the same one (the 20 s wait running out too),
-//! only `places` following each caller's `--after`. Per entry it keeps the
+//! only `places` following each caller's `--after` (and the `behind_ms`
+//! and `backlog` serve puts on each answer as it goes out: serve.rs
+//! `with_lag`). Per entry it keeps the
 //! seq its sent form last changed and, per path or id that left, the seq of
 //! the first picture without it (a tombstone), for the window: the newest
 //! picture always (a quiet space's callers hold it, however old), each one

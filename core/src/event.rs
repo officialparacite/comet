@@ -22,6 +22,13 @@ const FWRITE: i64 = 0x2;
 pub struct Event {
     /// When it happened (eslogger's `time`), nanoseconds since 1970.
     pub time: i64,
+    /// When it happened on the clock comet-core's lag is measured on
+    /// (`sys::uptime_ns`, nanoseconds: it stands still while the machine
+    /// sleeps and is never set): eslogger's `mach_time` (mach_absolute_time's
+    /// ticks, made nanoseconds by this machine's timebase). Live, a line
+    /// without one gets it from `time` as the pipe's read found the two
+    /// clocks apart (pipes::parse). None: not said (replays don't use it).
+    pub mono: Option<i64>,
     /// eslogger's `global_seq_num`: one more for each event it sent this
     /// watcher, so a gap means events were dropped.
     pub seq: u64,
@@ -178,7 +185,7 @@ pub fn parse(line: &[u8]) -> Result<Event> {
         RawBody::Other(kind) => What::Other(kind),
         RawBody::Missing => return Err(Error::new(Code::BadEvents, "a line without its event")),
     };
-    Ok(Event { time, seq: raw.global_seq_num.unwrap_or(0), proc, what })
+    Ok(Event { time, mono: raw.mach_time.map(crate::sys::mach_ns), seq: raw.global_seq_num.unwrap_or(0), proc, what })
 }
 
 fn time_of(t: &Option<Cow<str>>, name: &str) -> Result<i64> {
@@ -215,6 +222,7 @@ struct RawLine<'a> {
     schema_version: Option<i64>,
     #[serde(borrow)]
     time: Option<Cow<'a, str>>,
+    mach_time: Option<u64>,
     global_seq_num: Option<u64>,
     #[serde(borrow)]
     process: Option<RawProc<'a>>,

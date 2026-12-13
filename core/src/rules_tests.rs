@@ -63,7 +63,7 @@ impl S {
     }
     pub(crate) fn at(&mut self, ms: i64, p: Proc, what: What) {
         self.seq += 1;
-        self.e.take(&Event { time: ms * NS_PER_MS, seq: self.seq, proc: p, what });
+        self.e.take(&Event { time: ms * NS_PER_MS, mono: None, seq: self.seq, proc: p, what });
     }
     pub(crate) fn open(&mut self, ms: i64, p: &Proc, path: &str, write: bool) {
         self.at(ms, p.clone(), What::Open { path: path.into(), write, node: Node::File });

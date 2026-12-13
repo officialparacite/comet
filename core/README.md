@@ -27,6 +27,20 @@ whenever the names in `user/` change. None of them uses the real
 cargo test --release --test serve serve_speed -- --nocapture       # COMET_SPEED_EVENTS=200000 for more
 ```
 
+`tests/serve_lag.rs` plays a busy Mac's stream into serve (a cargo build and its tests: the
+family's processes coming and going, launchd's children, processes whose parent no one names,
+root's events), with a probe write every half second and a monitor asking `next --changes`, and
+checks each write shows within a second and a half and every answer's `behind_ms` and
+`backlog`. Its probe (ignored) prints the lag and serve's CPU at the rates `COMET_LAG_FAM`,
+`COMET_LAG_OPENS`, `COMET_LAG_BG`, `COMET_LAG_ORPHANS`, `COMET_LAG_ROOT`, `COMET_LAG_SECS` and
+`COMET_LAG_OUTSIDE` give (`COMET_LAG_TASKSET=CPU` pins serve to one CPU); `tests/lag_probe.rs`
+(ignored) counts what the engine would wait on in the Mac's recordings:
+
+```sh
+cargo test --release --test serve_lag probe -- --ignored --nocapture
+cargo test --release --test lag_probe -- --ignored --nocapture
+```
+
 Two listing tests make 100,000 and 1,000,000 empty files in a temp folder (removed after), so
 they run only when asked:
 
@@ -105,7 +119,15 @@ open at once).
   hold the first look inside `~/Desktop` up until the owner answers its prompt, and meanwhile the
   other spaces are pictured, the want files renewed, TERM taken; such a space is watched once its
   folder is known. Its queues hold a few batches of the pipes' lines: an engine that falls behind
-  stops reading, and what eslogger then drops shows in `missed`. Exact changes' 2 s waits (a close
+  stops reading, and what eslogger then drops shows in `missed` (every queue serve has is bounded:
+  16 batches read and not parsed, 64 parsed and not taken, the merger's ~50,000 events, the process
+  tree's 4,096 processes kept). Nothing on the events' path waits on another program: a process
+  first seen with no parent kept (it started before serve, or its parent's fork never came) finds
+  its family through the system's process tree, read a process at a time by a system call
+  (libproc's `proc_pidinfo` on the Mac, `/proc/PID/stat` on Linux) and kept a second, where it
+  ran `/bin/ps -A` up to once a second before Dec 13 2026, each run a process spawn that on a busy
+  Mac held every event behind it for a second or more (status's `spawned` counts the programs
+  serve has started: Herdr's commands only). Exact changes' 2 s waits (a close
   ahead of its opening, a program's openings past its exit, a file renamed before its close came)
   run on a clock that never steps, as the merger's hold does.
 - **The listing** of a space's folder (when its watching starts, on a thread of its own) is
@@ -225,7 +247,7 @@ open at once).
     while Herdr hasn't given the terminal's shell pid). Off: `held.idle` counts those terminals.
   - `others` (Other accounts' programs): events of processes whose real, effective and audit uids
     are all others' than the owner's are taken, as outsiders' (touching only the space's files);
-    such a process never asks `/bin/ps` for its family, nor shares a circle with an owner's
+    such a process never walks the system's process tree for its family, nor shares a circle with an owner's
     process: its way down's first part carries its account (`1@1~_spotlight/mdworker_shared`).
     Off: dropped, and `held.others` counts each one that would have touched a watched space's
     files (of the kinds the engine takes; never Whole Mac's). Off after on: their circles are let
@@ -241,7 +263,36 @@ open at once).
   NAME` (the effective one's, its number when it has no name), whatever the switches: the
   owner's `sudo` command says `root`.
 - **`next`** prints the space's picture (DESIGN.md §7) as soon as there's one newer than SEQ, or
-  the current one after the wait (20 s, at most 60). `at` is when it was made. Its `run` names
+  the current one after the wait (20 s, at most 60). `at` is when it was made. Every answer, a
+  whole picture or a changes answer (below), ends with how far behind the engine is as it's sent:
+  `behind_ms`, now less the time of the newest event the engine has applied, in milliseconds,
+  on a clock that stands still while the machine sleeps and is never set (the Mac: eslogger's
+  `mach_time` against CLOCK_UPTIME_RAW; Linux: CLOCK_MONOTONIC; sys.rs `uptime_ns`), so a wake
+  reads no sleep's length and a clock set back or forward hides no lag and makes none,
+  while events are still waiting (lines read and not applied, or the watcher's own lines coming
+  over a second after their time: its queue behind, which serve can't count, until a second after
+  such a line), else 0; and `backlog`, the lines serve has read from the watcher's pipes and not
+  applied yet (not parsed, parsed and queued, or held by the merger). They're the engine's state
+  when the answer goes out (two callers at one seq may read different ones), count no seq of their
+  own and are in no digest; status says them too. A steady stream keeps `backlog` above 0 and
+  `behind_ms` around 50-150 (the merger holds each event 50 ms): the monitor shows the lag only
+  past a second or two. The mod's badge shows from 2,000 (serve.rs `LAG_SHOWN_MS`, the same line
+  as the mod's `BEHIND_MS`). The lag counts as over it once it has read over it for 200 ms
+  (`LAG_RISE`), and until then every answer says 1,999 at most (status says the reading itself),
+  so a reading over the line for milliseconds shows no badge; the way back counts at once. A
+  `--changes` caller is answered when the lag crosses the line either way, though its seq hasn't
+  moved, and while it's over it whenever the whole seconds of the `behind_ms` the caller was last
+  told move, so the badge counts every second at the mod's pace (a changes answer at its own seq
+  with nothing set or gone, from the picture its series keeps: nothing is built or kept for it; one
+  such answer each half second at most a caller, `LAG_TICK`, after the answer before it; serve keeps
+  each open space's last `--changes` answer to know what the caller was told; a whole-picture
+  caller gets none). The watcher counts as late once two batches in a row came over a second after their own
+  time (one alone, as a lone exec eslogger sent late, says nothing of its queue). `behind_ms` above
+  0 with `backlog` near 0 means the watcher is late, not comet-core. While the engine itself is a second or more behind (its last batch merged waited a
+  second or more inside comet-core, from its read to its merge) with lines waiting beyond the
+  merger's hold, a newer picture is answered at most once a second (a wait that runs out is
+  answered on time, and starts no hold): a busy space's picture is the dearest thing the engine's
+  thread makes, and the events go first. A late watcher alone holds nothing back. A replay's pictures carry neither. Its `run` names
   the numbering `seq` is of: the space's record, another when serve starts again and when the
   record does (the space closed and opened again, or its folder moved). Give it back with `--run`
   beside `--after`: a SEQ of another record (`--run` another's), or one newer than the record's
@@ -388,7 +439,7 @@ open at once).
   found by its id before its name, so `--space mac` names Whole Mac (or Herdr's space with that
   id), never a Herdr space only named `mac`: name that one by its id. Whole Mac records only what
   the terminals `track` names run: every process forked below a tracked terminal's shell (the
-  terminal's family, as for any space; one older than serve placed through `ps`), from when the
+  terminal's family, as for any space; one older than serve placed through the system's process tree), from when the
   terminal is tracked until it's turned off, with every path they touch anywhere, spelled from
   `/` without its slash (`Users/o/notes.txt`; an alert's `from` too). Its top level is listed one
   level, every folder folded, as for any space whose folder is `/`; library reads are hidden and
@@ -610,12 +661,14 @@ own). Timings: `$COMET_RENEW_MS` (20000), `$COMET_IDLE_MS` (25000), `$COMET_MAIN
 `$COMET_LISTING_MS` (5000: how long past its wait `next` waits for a folder still being looked
 for or listed), `$COMET_PROBE_MS` (8000), `$COMET_FIRSTS_MS` (3000: how often the first terminal
 of each space watched is read again with `hc get`, so the space's folder follows where it is), `$COMET_FOLDER_HOLD_MS` (10000: how long a space's new folder must hold before its record starts again there; tests set it short), and for tests `$COMET_SLOW_LISTING_MS` (each listing
-that much slower), `$COMET_SLOW_BATCH_MS` (each batch of a pipe's lines that much slower),
+that much slower), `$COMET_SLOW_BATCH_MS` (each batch of a pipe's lines that much slower), `$COMET_SLOW_PARSE_MS`
+(each job's parse that much slower: lines in transit longer),
 `$COMET_SLOW_FOLDER` and `$COMET_SLOW_FOLDER_MS` (that space's folder takes that long to look
 for, as when macOS asks the owner whether comet-core may open it), `$COMET_LIST_NODES`,
 `$COMET_LIST_PER_FOLDER`, `$COMET_LIST_ENTRIES` (the listing's caps, smaller) and
 `$COMET_CLOCK_FILE` (a file holding milliseconds added to serve's wall clock: the clock set back
-or forward, as NTP or the owner may set it; the merger's hold runs on a clock that never steps);
+or forward, as NTP or the owner may set it, or a sleep's jump; the merger's hold and the lag run
+on clocks that never step);
 `$COMET_ROOT_UID` (0) is who doctor counts as root, `$COMET_LAUNCHCTL` (`/bin/launchctl`) the
 launchctl it asks.
 
@@ -695,10 +748,12 @@ text (`null` for an empty file; a path ending in `/` is a folder).
   `src/open.rs` keeps the monitors open (`open.json`);
   `src/pipes.rs` reads a watcher's pipe and parses on a pool of threads; `src/proto.rs` is the
   socket's requests; `src/paths.rs` says where everything is and finds programs by full path;
-  `src/run.rs` runs Herdr's commands (Herdr's own copies under their links' names) and `ps`;
-  `src/sys.rs` catches TERM, INT and HUP, and opens want files and locks never through a link;
+  `src/run.rs` runs Herdr's commands (Herdr's own copies under their links' names);
+  `src/sys.rs` catches TERM, INT and HUP, opens want files and locks never through a link, and
+  reads the system's process tree a process at a time (`proc_info`, `Tree`);
   `src/doctor.rs` is doctor.
 - `tests/recordings.rs` runs everything on the Mac's recordings; `src/rules_tests.rs` checks the
   rules on small made-up streams (`src/whole_tests.rs` Whole Mac's); `tests/serve.rs` runs serve and
   the commands on a fake system (`tests/serve_track.rs` `track` and Whole Mac live;
+  `tests/serve_lag.rs` serve under a busy stream, `behind_ms` and `backlog`;
   `tests/whole_mac.rs` replays the scene as Whole Mac).
