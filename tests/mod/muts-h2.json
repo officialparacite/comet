@@ -170,8 +170,8 @@
  [
   "H2-28 a live one's life in ms",
   "history.js",
-  "files`} in its last ${life} s",
-  "files`} in its last ${life * 1000} s"
+  "\"files\"}`} in its last ${life} s",
+  "\"files\"}`} in its last ${life * 1000} s"
  ],
  [
   "H2-29 a file named again for each toucher",
