@@ -163,10 +163,13 @@ pub fn parse(job: Job) -> Batch {
 
 /// The parse pool: `workers` threads taking jobs, each batch sent to `out`
 /// made into the engine's message by `wrap` (waiting while `out` is full).
-/// Returns where jobs go: JOBS of them at most wait there.
+/// Returns where jobs go: JOBS of them at most wait there. Tests make each
+/// job's parse slower with `$COMET_SLOW_PARSE_MS` (lines in transit longer,
+/// as a loaded Mac's slower cores keep them).
 pub fn start_pool<M: Send + 'static>(workers: usize, out: SyncSender<M>, wrap: fn(Batch) -> M) -> SyncSender<Job> {
     let (tx, rx) = sync_channel::<Job>(JOBS);
     let rx = Arc::new(Mutex::new(rx));
+    let slow = std::time::Duration::from_millis(std::env::var("COMET_SLOW_PARSE_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0));
     for w in 0..workers.max(1) {
         let (rx, out) = (rx.clone(), out.clone());
         let _ = std::thread::Builder::new().name(format!("comet-parse-{w}")).spawn(move || loop {
@@ -175,6 +178,9 @@ pub fn start_pool<M: Send + 'static>(workers: usize, out: SyncSender<M>, wrap: f
                 Err(_) => return,
             };
             let Ok(job) = job else { return };
+            if !slow.is_zero() {
+                std::thread::sleep(slow);
+            }
             if out.send(wrap(parse(job))).is_err() {
                 return;
             }
