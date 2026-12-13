@@ -782,8 +782,9 @@ fn a_slow_engine_slows_the_pipes_reader_and_eslogger_drops_are_counted() {
     // Its queues are full now, and serve answers at once all the same: the
     // socket's questions don't wait behind the pipes' batches.
     let t = Instant::now();
-    f.status();
+    let taken_then = f.status()["taken"].as_u64().unwrap();
     assert!(t.elapsed() < Duration::from_millis(500), "status took {:?} behind the batches", t.elapsed());
+    let written_then = written;
     // One more line once there's room: the drops before it are gaps.
     drop(w);
     f.watcher("events.pipe", &[line(n + 1, 77, 1, now_ms() - 1_000, "/bin/ls", json!({"exit": {"stat": 0}}))]);
@@ -791,10 +792,19 @@ fn a_slow_engine_slows_the_pipes_reader_and_eslogger_drops_are_counted() {
     wait_for("every line written taken", Duration::from_secs(60), || f.status()["taken"].as_u64().unwrap() >= written);
     let s = f.status();
     eprintln!("slow engine: {written} lines written, {dropped} dropped by the fake eslogger, missed {}", s["missed"]);
-    // serve took in no more than its channels hold (a few hundred lines
-    // here: the reader reads as lines come), the rest was eslogger's to drop.
+    // serve took in no more than its channels hold beyond what the engine
+    // took by then (the reader reads as lines come: each read at most the
+    // pipe's 64 KiB, held in the reader, the parse jobs and workers, the
+    // engine's queue and the merger's 50 ms), the rest was eslogger's to
+    // drop: bounded by what serve took, not a share of the lines (the
+    // engine's pace is the machine's: SHOW-E5, the review of SHOW-E4, its
+    // finding 14; the Cloud Desktop dropped 44,466-50,252, not 54,000).
+    let line_len = line(n, 77, 1, now_ms() - 1_000, "/bin/ls", json!({"exit": {"stat": 0}})).len() + 1;
+    let room = (1 + 16 + 3 + 64 + 4) * (65_536 / line_len + 1);
+    eprintln!("slow engine: {written_then} written while the engine took {taken_then}, room for {room} lines");
     assert!(written < 20_000, "serve held back only so much: {written} lines taken in of {n}");
-    assert!(dropped > n * 9 / 10, "a full pipe makes eslogger drop: {dropped} of {n}");
+    assert!(written_then <= taken_then + room as u64, "serve took in {written_then} lines, the engine {taken_then}, room for {room}");
+    assert!(dropped > 0, "a full pipe makes eslogger drop");
     assert_eq!(s["missed"], dropped, "{s}");
     assert!(f.stop().success());
 }

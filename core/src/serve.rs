@@ -1575,7 +1575,7 @@ impl Server {
         if !p.reading || p.want.is_none() {
             return Some("comet's watcher isn't running: no comet view or space watched all the time wants it");
         }
-        if !p.last.is_some_and(|l| wall - l <= WATCHER_QUIET_NS) {
+        if p.last.is_none_or(|l| wall - l > WATCHER_QUIET_NS) {
             return Some("comet's watcher sends nothing: comet-core doctor says why");
         }
         None

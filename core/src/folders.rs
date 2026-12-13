@@ -686,11 +686,16 @@ mod tests {
         let (pc, pcgit, ..) = repo(root.join("pipecommon"));
         mkfifo(&pcgit.join("commondir"));
         assert_eq!(top(&pc.join("sub")), pc.join("sub"), "commondir a pipe");
-        // `.git` itself a pipe: git stops there ("not a regular file").
+        // `.git` itself a pipe: git stops there ("not a regular file"), as
+        // the Mac's git 2.54 and Arch's 2.56 do; older ones (an older Linux's
+        // 2.47) pass it by to the repo above, comet doesn't.
         let (outer2, ..) = repo(root.join("outer2"));
         mkfifo(&outer2.join("sub/.git"));
         assert_eq!(top(&outer2.join("sub")), outer2.join("sub"), ".git a pipe");
-        assert_eq!(by_git(&outer2.join("sub")), outer2.join("sub"));
+        let gits = git(&root, &["--version"]).map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
+        let old_git = git_older_than(&gits, (2, 54));
+        let answer = by_git(&outer2.join("sub"));
+        assert!(answer == outer2.join("sub") || (old_git && answer == outer2), "{gits}: {answer:?}");
         // A `.git` file git can't use, inside a repo: git stops there
         // ("invalid gitfile format", "too large to be a .git file").
         let (outer3, ..) = repo(root.join("outer3"));
@@ -735,6 +740,26 @@ mod tests {
         assert_eq!(top(&packed.join("sub")), packed.join("sub"), "64 MB of nothing, read");
         mkfifo(&kgit.join("packed-refs"));
         assert_eq!(top(&packed.join("sub")), packed.join("sub"), "packed-refs a pipe");
+    }
+
+    /// Is `version` (`git --version`'s answer: "git version 2.47.3", "git
+    /// version 2.54.0 (Apple Git-157)") older than `than` (major, minor)?
+    /// An answer it can't read isn't.
+    fn git_older_than(version: &str, than: (u32, u32)) -> bool {
+        let mut parts = version.trim().strip_prefix("git version ").unwrap_or("").split(['.', ' ']).map(|p| p.parse::<u32>());
+        match (parts.next(), parts.next()) {
+            (Some(Ok(major)), Some(Ok(minor))) => (major, minor) < than,
+            _ => false,
+        }
+    }
+
+    #[test]
+    fn git_versions_read_as_numbers() {
+        assert!(git_older_than("git version 2.47.3\n", (2, 54)));
+        assert!(!git_older_than("git version 2.54.0 (Apple Git-157)\n", (2, 54)));
+        assert!(!git_older_than("git version 2.56.0\n", (2, 54)));
+        assert!(git_older_than("git version 1.99.9", (2, 54)));
+        assert!(!git_older_than("no git", (2, 54)));
     }
 
     #[test]

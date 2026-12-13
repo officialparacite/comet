@@ -1200,15 +1200,24 @@ fn serve_speed_with_fakes() {
     let rate = lines.len() as f64 / secs;
     eprintln!("serve: {} events in {secs:.2} s, {rate:.0} a second (read, parsed, merged, taken)", lines.len());
     assert!(rate > 5_000.0, "{rate:.0} events a second");
-    // The picture holds them: 500 files read by rg.
-    let seq = p["seq"].as_u64().unwrap().to_string();
-    let q = f.next(&["--after", &seq, "--wait", "3"]);
+    // The picture holds them: 500 files read by rg. Asked again till it
+    // does (a loaded machine counts the seq that holds them later: SHOW-E5,
+    // the review of SHOW-E4, its finding 15), the answer printed if never.
+    let src_gen_read = |q: &Value| q["files"].as_array().map_or(0, |a| a.iter().filter(|e| e["path"].as_str().is_some_and(|p| p.starts_with("src/gen/")) && e["did"] == "read").count());
+    let (mut seq, until) = (p["seq"].as_u64().unwrap(), Instant::now() + Duration::from_secs(20));
+    let q = loop {
+        let q = f.next(&["--after", &seq.to_string(), "--wait", "3"]);
+        seq = q["seq"].as_u64().unwrap_or(seq);
+        if find(&q, "files", "src/gen").is_some() && src_gen_read(&q) == 500 {
+            break q;
+        }
+        assert!(Instant::now() < until, "src/gen never showed rg's 500 reads within 20 s: {q}");
+    };
     let gen = find(&q, "files", "src/gen").unwrap();
     // (E9) The fold has no touch of its own (it wasn't listed itself): each
     // file rg read is its own entry, read.
     assert_eq!((gen["folded"].as_bool(), gen["count"].as_u64(), gen.get("did")), (Some(true), Some(500), None), "{gen}");
-    let read = q["files"].as_array().unwrap().iter().filter(|e| e["path"].as_str().unwrap().starts_with("src/gen/") && e["did"] == "read").count();
-    assert_eq!(read, 500);
+    assert_eq!(src_gen_read(&q), 500);
     // One event, then the picture that holds it: how long between.
     let mut times = Vec::new();
     let mut seq = q["seq"].as_u64().unwrap();

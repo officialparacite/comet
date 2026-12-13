@@ -1536,7 +1536,9 @@ mod tests {
     }
 
     /// The Mac's own print of comet's jobs, running or not, is comet's own:
-    /// every key it shows is one doctor knows.
+    /// every key it shows is one doctor knows. (The Mac's alone: it asks
+    /// /usr/bin/plutil, which Linux hasn't.)
+    #[cfg(target_os = "macos")]
     #[test]
     fn the_macs_print_of_comets_own_jobs_is_comets_own() {
         let close = own_job("comet.watch.close").expect("plutil reads comet's own job");
