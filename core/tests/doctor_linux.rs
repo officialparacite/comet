@@ -199,6 +199,27 @@ fn doctor_on_linux_runs_only_linuxs_checks() {
     for words in ["utimensat", "readlink", "access", "a folder entered (cd)", "isn't there", "PATH", "alias, function, builtin", "pipes", "signals", "exit codes", "environment", "print", "extended attributes, flags or ACL"] {
         assert!(said.contains(words), "{words}: {said}");
     }
+    // (Part ENG-2C5, DESIGN-2C's C6) The list, item by item, as the mod's
+    // Settings › Watch line says it (mod-2c-truth 7b60af7): pipes and sockets
+    // narrowed to those made without a path, since Show › Devices records
+    // the ones opened, made or removed by their path.
+    let items = [
+        "a file's times set (touch on a file that's there: utimensat)",
+        "a link's target read (readlink)",
+        "a check that a file can be read or run (access)",
+        "a folder entered (cd)",
+        "a lookup of a path that isn't there",
+        "the shell's search through PATH",
+        "what the shell typed and how it read it (alias, function, builtin: its hook comes in round 3)",
+        "pipes and sockets made without a path",
+        "connections",
+        "signals",
+        "exit codes",
+        "a program's environment",
+        "what programs print",
+        "a file's extended attributes, flags or ACL changed (xattr, chflags, chmod +a)",
+    ];
+    assert_eq!(said, format!("comet doesn't see these yet: {}", items.join(", ")), "one wording, the mod's");
 }
 
 #[test]
