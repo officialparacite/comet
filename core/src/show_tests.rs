@@ -1268,9 +1268,9 @@ fn renames_an_install_renaming_thousands_of_files_a_second_looks_at_each_away_a_
     // Aways pending from 1 s on. Each event looks at a few at most (the
     // Away list's bounds and order: those over are its first), so the
     // install costs about what it does writing the files in place: under
-    // 10 Aways looked at a rename (every event moved every pending Away
-    // into new lists, ~3,000 an event), and within 4× the time, the best
-    // of three each.
+    // 2 Aways looked at a rename, the bounds following the list's first and
+    // last (every event moved every pending Away into new lists, ~3,000 an
+    // event), and within 4× the time, the best of three each.
     let (n, secs) = (3_000, 3);
     let (mut on, mut off, mut looked, mut most) = (f64::MAX, f64::MAX, 0, 0);
     for _ in 0..3 {
@@ -1282,7 +1282,7 @@ fn renames_an_install_renaming_thousands_of_files_a_second_looks_at_each_away_a_
     }
     eprintln!("the install: {on:.0} ms through temp names, {off:.0} ms written in place; {looked} Aways looked at for {} renames, {most} pending at most", n * secs);
     assert!(most > 2_500, "{most} Aways pending");
-    assert!(looked < 10 * (n * secs) as u64, "{looked} Aways looked at for {} renames", n * secs);
+    assert!(looked < 2 * (n * secs) as u64, "{looked} Aways looked at for {} renames", n * secs);
     assert!(on < 4.0 * off, "through temp names {on:.0} ms, in place {off:.0} ms");
 }
 
@@ -1410,6 +1410,12 @@ fn backups_on_ten_saves_count_the_backup_once_in_the_savers_records() {
         let p = s.pic(36_100);
         let backup_count = counts(&p).into_iter().find(|(f, _)| *f == format!("{shown}~")).map(|(_, n)| n);
         assert_eq!(backup_count, Some(1), "{shown}~: counted once, the ended nvim's part dropped with the box's state");
+        // (SHOW-E5) And the saved file's count is the box's: the ended
+        // nvim's backup part doesn't come home with the file's history (the
+        // save's way home takes the ended programs' parts of the backup to
+        // the file, finding 11's: 12 for 11 if it had stayed).
+        let saved_count = counts(&p).into_iter().find(|(f, _)| f == shown).map(|(_, n)| n);
+        assert_eq!(saved_count, boxed(&p, shown).unwrap()["who"][0][2].as_u64(), "{shown}: nvim's record says what the box says");
     }
 }
 
