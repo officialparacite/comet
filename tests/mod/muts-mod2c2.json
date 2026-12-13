@@ -40,5 +40,11 @@
   "changes.js",
   "  for (const [k, X] of R) if (k !== key && !(X.users > 0)) { R.delete(k); X.f.clear(); X.o.clear(); }\n",
   ""
+ ],
+ [
+  "MOD2C3-T2 (the late rule's seen) a hand's touches put in seen at once, not with came and procs (a cut hand's late touch taken for one a view was handed: skipped)",
+  "changes.js",
+  "if (t !== null && t >= keep) adds.push(e.path, t); }",
+  "if (t !== null && t >= keep) LS.seen.set(e.path, t); }"
  ]
 ]

@@ -1495,6 +1495,27 @@ if (on(16)) {
         B6.drop("done");
       } finally { CH.SHARE_ON.on = share0; }
     }
+    // ((MOD-2C3, the late rule's seen) b4's fifth variant: a cut in hand()'s processes, a new late touch in the same picture:
+    // the store's seen keeps none of the cut hand's touches (they're put in only with came and procs, no call between), so
+    // the next whole picture still hands that touch late, not as one a view was handed.)
+    {
+      const was = Date.now, T0 = 1796732100000;
+      let clk = T0;
+      Date.now = () => clk;
+      try {
+        const B7 = new CH.Book(null, () => 10000, null), x = (o = {}) => ({ id: "x1", v: o.v ?? 1, started: T0 - 100000, running: true, places: o.places ?? [], trail: [] });
+        const pic = (seq, files, procs) => ({ kind: "picture", seq, run: 1, at: clk, behind_ms: 30000, files, outside: [], procs, alerts: [] });
+        B7.whole(pic(1, [e("f1", 1, T0 - 60000)], [x()]), "[]");
+        clk += 500;
+        const hit = spin.hit;
+        cutIn(() => B7.whole(pic(2, [e("f1", 1, T0 - 60000), e("f2", 2, T0 - 3000)], [trapped(x({ v: 2, places: [["f2", "write", T0 - 3000]] }), "places")]), "[]"));
+        assert(spin.hit > hit && B7.busy, "(seq 2's hand cut off in its processes, f2's late copy made)");
+        assert(!B7.late.seen.has("f2") && !(B7.late.adds ?? []).includes("f2"), `a cut hand leaves none of its touches in the store's seen (${[...B7.late.seen.keys()]})`);
+        clk += 500;
+        const f2 = B7.whole(pic(3, [e("f1", 1, T0 - 60000), e("f2", 2, T0 - 3000)], [x({ v: 3 })]), "[]").files.find(y => y.path === "f2");
+        assert(f2?.real === T0 - 3000 && f2.last === clk, `and the next whole picture hands its touch late (${f2 && JSON.stringify([f2.last - T0, f2.real ?? null])})`);
+      } finally { Date.now = was; }
+    }
     // ((MOD-2C2, REV-MOD-2C1 finding 3) b4's third variant: a cut in hand()'s processes (a late place's process copied),
     // the new arrivals made already: the space's late store keeps the last whole hand's two maps together, never the new
     // arrivals with the processes' records of the hand before (f238fa4: came stored a call before the processes' map).)
