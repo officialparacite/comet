@@ -7,7 +7,8 @@
 // DOCK2C3_ONLY=N). The mod over the strict stub, as dock2c2.mjs.
 // (Part DOCK-2C4, Dec 14 2026, the review of DOCK-2C3 (semantic-review/2026-12-14-pr-dock2c3.md): a gone space named by
 // the name the copy kept, else "a closed space", wherever it's named, never its raw id (issue 1, section 6). Each fails on
-// 90824a6's mod.)
+// 90824a6's mod; the name kept for a space closed under the pane is its last picture's, a rename while shown included
+// (issue 2, section 7: fails on f56ed37's mod).)
 //   TZ=UTC node tests/mod/dock2c3.mjs
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -30,10 +31,13 @@ const term = (pane, tab, focused = true) => ({ pane, terminal: `t${pane.slice(1)
 const cpane = (pane, tab) => ({ pane, terminal: null, mod: "comet", tab, title: "comet", name: null, focused: false, zoomed: false });
 // Every comet-core call naming space ID.
 const callsOf = (w, id) => w.core.calls.filter(c => c.includes(id));
+// ((DOCK-2C4) api's own picture, as comet-core sends it: its space by api's id, name and folder (comet-core names a space
+// as Herdr does), the families picture's files.)
+const APIPIC = (name = "api") => ({ ...FAM, space: { ...FAM.space, id: "sp2", name, folder: "/Users/owner/api" } });
 // A docked pane in rift's tab 1, beside p1, showing api (its pick), api open: drawn with its picture.
 async function apiPane(more = {}) {
   const panes = [term("p1", "tb1"), cpane("p50", "tb1")];
-  const w = await world({ spaces: [riftSpace({ tabs: TABS }), API()], pics: [FAM], props: { dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [1200, 700], opened: ["sp2"],
+  const w = await world({ spaces: [riftSpace({ tabs: TABS }), API()], pics: [APIPIC()], props: { dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [1200, 700], opened: ["sp2"],
     shared: { "comet.mark": null, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: "sp2" } } }, ...more });
   await w.frame(600); await w.frame(600);
   const m = w.monitor();
@@ -279,6 +283,36 @@ if (on()) {
     noErrors(w);
   }
   pass("(DOCK-2C4, issue 1) a gone space is named by the name the copy kept, else \"a closed space\", in its bar, its hover words (no folder, nothing \"shown now\"), its tab and the tab's words, and the \"…\" row, never by its raw id; another pane's closed point that comet.open doesn't name has a tab \"a closed space\"");
+}
+
+// ---- 7. (DOCK-2C4, the review of DOCK-2C3's issue 2) Herdr renames the space a pane shows (comet-core's next picture
+// ---- names it so), then closes it: the gone hint, the bar and the tab keep the new name ----
+if (on()) {
+  const w = await apiPane(), m = w.monitor();
+  // Herdr renames api to api-v2 (its spaces change: the root drawn again), and comet-core's next picture names it so.
+  await spacesNow(w, [riftSpace({ tabs: TABS }), { ...API(), name: "api-v2" }]);
+  w.core.push({ ...APIPIC("api-v2"), seq: FAM.seq + 1 });
+  await w.frame(600); await w.frame(600);
+  assert.deepEqual([m.state, m.pic?.space?.name, m.space?.name], ["ok", "api-v2", "api"], `(renamed: the picture names it api-v2, the copy's space as it came) (${m.state})`);
+  // Then Herdr closes it.
+  await spacesNow(w, [riftSpace({ tabs: TABS })]);
+  await w.frame(1); await w.frame(1); await w.frame(10);
+  assert.deepEqual([m.state, m.space?.name, hintText(w)], ["gone", "api-v2", GONE("api-v2")], `closed: the new name kept (${hintText(w)})`);
+  assert.deepEqual([m.nav.parts()[0]?.label, m.tabsNow().find(t => t.id === "sp2")?.name], ["api-v2", "api-v2"], "the bar and the tab name it api-v2");
+  noErrors(w);
+  // No picture yet (comet-core not answering): the name Herdr gave it when the pane began showing it.
+  {
+    const x = await world({ spaces: [riftSpace({ tabs: TABS }), API()], pics: [APIPIC()], mode: "no_engine", props: { dock: "tok1" }, panes: [term("p1", "tb1"), cpane("p50", "tb1")], focused: FOCUS,
+      claim: false, size: [1200, 700], opened: ["sp2"], shared: { "comet.mark": null, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: "sp2" } } } });
+    await x.frame(600);
+    const xm = x.monitor();
+    assert.deepEqual([xm.space?.id, xm.space?.missing, Boolean(xm.pic)], ["sp2", false, false], `(api picked, no picture: ${xm.state})`);
+    await spacesNow(x, [riftSpace({ tabs: TABS })]);
+    await x.frame(1); await x.frame(1); await x.frame(10);
+    assert.deepEqual([xm.state, hintText(x)], ["gone", GONE("api")], `no picture: Herdr's name kept (${hintText(x)})`);
+    noErrors(x);
+  }
+  pass("(DOCK-2C4, issue 2) a space Herdr renames while a pane shows it, then closes: the gone hint, the bar and the tab keep the name its last picture gave it, the new one (with no picture yet, Herdr's when the pane began showing it)");
 }
 
 console.log(`\n${passed} sections passed`);

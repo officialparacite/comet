@@ -732,13 +732,14 @@ export class Monitor {
   // (paneLost: Herdr closed it while this pane showed it: the gone state at once, as a copy that starts with its pick gone,
   // nothing more asked of comet-core, which forgets such a space by itself (serve's close_vanished), its name kept as Herdr
   // last gave it (else as its last picture did); paneBack: listed again after this pane took it for gone: shown afresh):
-  // nothing of it is written or let go first.)
+  // nothing of it is written or let go first.) ((DOCK-2C4, the review of DOCK-2C3's issue 2) The name kept: its last
+  // picture's first (comet-core names it as Herdr does now, a rename while shown included), else Herdr's when it came.)
   follow(cx, same = false) {
     if (this.closed) return;
     const id = this.nav.want(), again = same && id !== null && id === (this.space?.id ?? null);
     if (id === (this.space?.id ?? null) && !again) return;
     if (!id && this.nav.done && this.form === "pane") return;
-    const was = this.space, wasName = was && !was.missing ? was.name || this.pic?.space?.name || null : null;
+    const was = this.space, wasName = was && !was.missing ? this.pic?.space?.name || was.name || null : null;
     if (!again) {
       if (this.space && !this.space.missing) this.nav.save();
       this.canvas.save();
