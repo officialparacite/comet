@@ -1144,7 +1144,8 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> (Vec<ProcEntry>, Vec
         let shown: Vec<Pidx> = circle.procs.iter().copied().filter(|&p| ps.shown(p, now, KEEP_NS)).collect();
         // None shown now: the circle is a record of the ones it stood for.
         let group: &[Pidx] = if shown.is_empty() { &circle.procs } else { &shown };
-        let Some(rep) = group.iter().copied().max_by_key(|&p| (ps.list[p].start, p)) else { continue };
+        // (The newest that ran a program of its own: Procs::named_by.)
+        let Some(rep) = ps.named_by(group) else { continue };
         let running = shown.iter().any(|&p| ps.list[p].ended.is_none());
         let r = &ps.list[rep];
         // Whole Mac: a process no longer tracked, as it was then (its name,

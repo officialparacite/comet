@@ -4961,3 +4961,74 @@ fn eng2c4_files_let_go_past_in_cap_leave_no_empty_folder_above_them() {
     assert!(empty.is_empty(), "{} empty nodes, the first {:?}", empty.len(), &empty[..empty.len().min(5)]);
     assert!(l.find("lib/old000").is_none() && l.find("lib/new/d0").is_some());
 }
+
+// ---------------------------------------------------------------- part ENG-2C5: the review of ENG-2C4
+
+/// The circle under the terminal's shell whose id ends with `/name`.
+fn child_circle<'a>(p: &'a Value, name: &str) -> &'a Value {
+    let end = format!("/{name}");
+    p["procs"].as_array().unwrap().iter().find(|c| c["id"].as_str().is_some_and(|id| id.ends_with(&end))).unwrap_or_else(|| panic!("no circle …{end} in {}", p["procs"]))
+}
+
+#[test]
+fn eng2c5_a_script_run_through_env_names_its_file_beside_the_shells_subshells() {
+    // (The review of ENG-2C4, its issue 1; TRUTH-2C's command 27) `./run.sh`
+    // (`#!/usr/bin/env bash`) in his bash on Linux: the kernel opens run.sh,
+    // env and ld.so and execs env, which execs bash as `bash ./run.sh` with
+    // no script of its own, and that second exec wiped the script. His
+    // shell's prompt subshells (forks that never exec) share the `bash`
+    // circle and, newer, named it: argv ["bash"], no file. Now the exec
+    // that names the script keeps it, and the circle is named by its newest
+    // run that ran a program of its own, while shown and as a record.
+    let mut s = S::with(engine_with(Settings::defaults(Platform::Linux), false));
+    let bash = proc(20, 1, "bash"); // first seen without its exec, by its comm: no path
+    s.at(1, bash.clone(), What::Other("lookup".into()));
+    let run = proc(23, 20, "bash");
+    s.fork(10, &bash, &run);
+    for f in ["/w/p/run.sh", "/usr/bin/env", "/usr/lib/ld-linux-x86-64.so.2"] {
+        s.at(11, run.clone(), What::Run { path: f.into(), node: Node::File });
+    }
+    s.at(11, run.clone(), What::Exec { exe: "/usr/bin/env".into(), args: vec!["/usr/bin/env".into(), "bash".into(), "./run.sh".into()], given: None, real: Some("/usr/bin/env".into()), script: None });
+    for f in ["/usr/bin/bash", "/usr/lib/ld-linux-x86-64.so.2"] {
+        s.at(12, run.clone(), What::Run { path: f.into(), node: Node::File });
+    }
+    s.at(12, run.clone(), What::Exec { exe: "/usr/bin/bash".into(), args: vec!["bash".into(), "./run.sh".into()], given: None, real: Some("/usr/bin/bash".into()), script: None });
+    s.open(13, &run, "/w/p/run.sh", false);
+    s.exit(20, &run);
+    for pid in [24, 25] {
+        let sub = proc(pid, 20, "bash");
+        s.fork(pid as i64 + 10, &bash, &sub);
+        s.open(pid as i64 + 11, &sub, "/w/p/src/a.rs", false);
+        s.exit(pid as i64 + 12, &sub);
+    }
+    let named = |p: &Value| {
+        let c = child_circle(p, "bash");
+        (c["pid"].as_i64(), c["argv"].clone(), c["real"].as_str().map(str::to_string), c["script"].as_str().map(str::to_string))
+    };
+    let want = (Some(23), serde_json::json!(["bash", "./run.sh"]), Some("/usr/bin/bash".to_string()), Some("/w/p/run.sh".to_string()));
+    assert_eq!(named(&s.pic(100)), want, "shown: the script's run names it");
+    assert_eq!(named(&s.pic(10_000)), want, "its record too");
+    s.e.maintain(60_000 * NS_PER_MS);
+    assert_eq!(named(&s.pic(60_000)), want, "the upkeep kept the process it names");
+    // The Mac: his zsh, first seen without its exec, runs the file its events
+    // name, and so does a subshell it forks.
+    let mut s = S::new();
+    let zsh = proc(20, 1, "/bin/zsh");
+    s.at(1, zsh.clone(), What::Other("lookup".into()));
+    let sub = proc(21, 20, "/bin/zsh");
+    s.fork(2, &zsh, &sub);
+    s.open(3, &sub, "/w/p/src/a.rs", false);
+    let p = s.pic(100);
+    assert_eq!(child_circle(&p, "zsh")["real"].as_str(), Some("/bin/zsh"), "{}", p["procs"]);
+    let top = p["procs"].as_array().unwrap().iter().find(|c| c["pid"] == 20 && !c["id"].as_str().unwrap().contains('/')).cloned().unwrap_or_else(|| panic!("{}", p["procs"]));
+    assert_eq!(top["real"].as_str(), Some("/bin/zsh"), "{top}");
+}
+
+#[test]
+fn eng2c5_an_exec_names_the_script_by_its_path_or_its_last_parts() {
+    // (Part ENG-2C5) What keeps a `#!` script over the exec it hands over to.
+    use crate::engine::names_script;
+    assert!(names_script("./run.sh", "/w/p/run.sh") && names_script("bin/run.sh", "/w/p/bin/run.sh") && names_script("/w/p/run.sh", "/w/p/run.sh"));
+    assert!(names_script("../p/run.sh", "/w/p/run.sh"), "through .., by its name");
+    assert!(!names_script("-run.sh", "/w/p/run.sh") && !names_script("un.sh", "/w/p/run.sh") && !names_script("/x/run.sh", "/w/p/run.sh") && !names_script("", "/w/p/run.sh"));
+}

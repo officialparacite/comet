@@ -721,6 +721,11 @@ impl Engine {
                     let i = runs.iter().position(|r| r == exe)?;
                     (i > 0).then(|| runs[0].clone())
                 });
+                // A `#!/usr/bin/env bash` script: env's exec of bash names
+                // the script in its arguments (`bash ./run.sh`) and has none
+                // of its own; the process still runs it (part ENG-2C5, the
+                // review of ENG-2C4, its issue 1: the script was lost).
+                let script = script.or_else(|| self.procs.list[p].script.clone().filter(|s| args.iter().skip(1).any(|a| names_script(a, s))));
                 if self.procs.exec(p, exe, args) {
                     self.moved(p, t);
                 }
@@ -1484,6 +1489,27 @@ impl Engine {
 /// symbolic link is a file of its own; a path with no `stat` is taken as one.
 fn is_file(node: Node) -> bool {
     matches!(node, Node::File | Node::Link | Node::Unknown)
+}
+
+/// Does argument `arg` of an exec name `script` (absolute), the `#!` script
+/// the process ran before it: the same path, or a relative one whose last
+/// parts are its (`./run.sh`, `bin/run.sh`; through `..`, its name)? An
+/// option never does.
+pub(crate) fn names_script(arg: &str, script: &str) -> bool {
+    if arg.is_empty() || arg.starts_with('-') {
+        return false;
+    }
+    if arg == script {
+        return true;
+    }
+    if arg.starts_with('/') {
+        return false;
+    }
+    let parts: Vec<&str> = arg.split('/').filter(|s| !s.is_empty() && *s != ".").collect();
+    match parts.iter().any(|s| *s == "..") {
+        true => crate::procs::base(arg) == crate::procs::base(script),
+        false => !parts.is_empty() && script.ends_with(&format!("/{}", parts.join("/"))),
+    }
 }
 
 /// The indexes of Herdr's terminals open now (Engine::open_terms).

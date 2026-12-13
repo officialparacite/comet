@@ -3682,10 +3682,13 @@ impl Watched {
             }
             let list = &self.circles[c].procs;
             let newest = list.iter().copied().filter(|&p| procs.list[p].ended.is_some()).max_by_key(|&p| (procs.list[p].start, p));
+            // And the one its record names (picture.rs: Procs::named_by).
+            let ended: Vec<Pidx> = list.iter().copied().filter(|&p| procs.list[p].ended.is_some()).collect();
+            let named = procs.named_by(&ended);
             let gone: HashSet<Pidx> = list
                 .iter()
                 .copied()
-                .filter(|&p| Some(p) != newest && !self.shares.contains_key(&p))
+                .filter(|&p| Some(p) != newest && Some(p) != named && !self.shares.contains_key(&p))
                 .filter(|&p| procs.list[p].ended.is_some_and(|e| now - e > PROC_KEEP_NS))
                 .collect();
             if gone.is_empty() {

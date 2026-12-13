@@ -238,8 +238,14 @@ impl Procs {
             euid: p.euid,
             other: false,
             account: None,
+            // A process first seen without its exec (started before the
+            // watcher: the terminal's shell, an agent) runs the program its
+            // events name, when they name its file (the Mac's
+            // `executable.path`, Linux's /proc/PID/exe live): its forks say
+            // where they run too (part ENG-2C5, the review of ENG-2C4, its
+            // issue 1). A fork takes its parent's (`fork`), an exec its own.
             given: None,
-            real: None,
+            real: p.exe.starts_with('/').then(|| p.exe.clone()),
             script: None,
         };
         if i == self.list.len() {
@@ -288,6 +294,18 @@ impl Procs {
     pub fn ran(&mut self, i: Pidx, given: Option<String>, real: Option<String>, script: Option<String>) {
         let p = &mut self.list[i];
         (p.given, p.real, p.script) = (given, real, script);
+    }
+
+    /// The process a circle standing for `group` names (its pid, command
+    /// line, program's files, a record's start and end): the newest that ran
+    /// a program of its own (an exec seen), else the newest. A fork that
+    /// never exec'd is a copy of its parent (a shell's prompt subshells):
+    /// a script run among them names the circle (part ENG-2C5, the review of
+    /// ENG-2C4, its issue 1: `./run.sh` in his bash showed a subshell's
+    /// `bash`, no file).
+    pub fn named_by(&self, group: &[Pidx]) -> Option<Pidx> {
+        let newest = |it: &mut dyn Iterator<Item = Pidx>| it.max_by_key(|&p| (self.list[p].start, p));
+        newest(&mut group.iter().copied().filter(|&p| self.list[p].execs > 0)).or_else(|| newest(&mut group.iter().copied()))
     }
 
     /// `i` turned out to be in terminal `t`'s family, and so does whatever it
