@@ -91,10 +91,12 @@ export const lateMsOf = life => Math.min(LATE_MS, Math.max(LATE_LEAST, (Number.i
 // ((SHOW-M4, finding 6) The late copies of one space, kept across its Books (main.js: per space, from Book to Book and
 // through a drop): came, path -> {t (its real time), at (its arrival), src, copy}; procs, id -> {t, at}: a process's newest
 // late touch, which its trail's newest names while it's the same.)
-// ((MOD-2C3) And what the space's views were handed (Book.hand, the late rule below): seen, path -> the touch time handed
-// for it, for the touches that can still be in a late window; adds, the last hand's new ones ([path, t, ...]), put in seen
-// at the next hand's start; newest, the newest touch time handed; known: a picture of the space
-// was handed (main.js keeps one store per space for the whole build, every view of the space sharing it).)
+// ((MOD-2C3) And what the space's views were handed (Book.hand, the late rule below): seen, each (path, touch time) pair
+// handed (seenKey -> the time), for the touches that can still be in a late window; adds, the last hand's new ones
+// ([path, t, ...]), put in seen at the next hand's start; newest, the newest touch time handed; known: a picture of the
+// space was handed (main.js keeps one store per space for the whole build, every view of the space sharing it).)
+// ((MOD-2C3b, REV-MOD-2C3 finding 4) By pairs, not a path's one time: a process's place older than its path's newest
+// touch (a read before a write) was handed too.)
 export const lateStore = () => ({ came: new Map(), procs: new Map(), seen: new Map(), adds: null, newest: -Infinity, known: false });
 // ((MOD-2C3; REV-ROWLIFE2 findings 1 and 4, REV-MOD-2C2 finding 5, MERGE-2M2a §5) THE LATE RULE: whether a touch (path P,
 // time T) in a picture being handed (Book.hand) is a late arrival, a copy of its entry handed on timed by its arrival (the
@@ -104,7 +106,7 @@ export const lateStore = () => ({ came: new Map(), procs: new Map(), seen: new M
 //     ((MOD-2C3b, REV-MOD-2C3 finding 2) A record of a newer touch than T is another view's, an answer ahead: kept as it
 //     is, and P handed as it is here (it takes that record once this view is at that touch).)
 //  2. Not new to the Book (P's entry not in the slots' fresh set: its path held, its time the same): no.
-//  3. Handed before by a view of the space (seen: P's touch time handed, T): no. A row drawn on time that died stays dead
+//  3. Handed before by a view of the space (seen: the pair (P, T) handed): no. A row drawn on time that died stays dead
 //     when a Book takes the space again (a space switched back to, a reopened comet or comet's layout shown again, a cut's
 //     drop) and when its path leaves the picture and comes back.
 //  4. Else (new to every view of the space) late when it's within comet-core's lag (behind_ms) and LATE_MS of now, and
@@ -130,14 +132,18 @@ export const lateStore = () => ({ came: new Map(), procs: new Map(), seen: new M
 // ((MOD-2C3b, REV-MOD-2C3 finding 1) LEFT_MOST: how many records of paths (and processes) that left the picture are
 // kept, each as {t, at} alone: a picture's worth (the engine's 4,000 touches, TOUCHED) with room.)
 export const SEEN_SLACK_MS = 10_000, SEEN_MOST = 4096, LIFE_MOST_MS = 10_000, LEFT_MOST = 4096;
+// ((MOD-2C3b) A (path, time) pair's key in seen.)
+const seenKey = (p, t) => `${p}\u0000${t}`;
 // (Store L's seen with the last hand's adds put in (again, after a cut: putting one twice changes nothing), then each touch
 // older than FROM let go, oldest put in first, and SEEN_MOST kept at most.)
 function seenTake(L, from) {
   const M = L.seen, a = L.adds;
-  if (a) for (let i = 0; i < a.length; i += 2) { M.delete(a[i]); M.set(a[i], a[i + 1]); }
-  for (const [p, t] of M) { if (t >= from && M.size <= SEEN_MOST) break; M.delete(p); }
+  if (a) for (let i = 0; i < a.length; i += 2) { const k = seenKey(a[i], a[i + 1]); M.delete(k); M.set(k, a[i + 1]); }
+  for (const [k, t] of M) { if (t >= from && M.size <= SEEN_MOST) break; M.delete(k); }
   L.adds = null;
 }
+/** (TEST-ONLY) The touch times store L's seen holds for path P. */
+export const seenOf = (L, p) => { const out = [], pre = seenKey(p, ""); for (const [k, t] of L.seen) if (k.startsWith(pre)) out.push(t); return out; };
 // (An entry's touch time: its `last`, else (one known only by its delete) its `gone`; null: none.)
 const touchOf = e => { const t = typeof e?.last === "number" ? e.last : e?.gone; return typeof t === "number" && t - t === 0 ? t : null; };
 // (A store for a space not shown: its copies let go, each path's arrival kept (copies are made again from it).)
@@ -579,7 +585,7 @@ export class Book {
     // ((MOD-2C3, the late rule above lateStore) What the space's views were handed: the last hand's touches put in, the
     // window's older ones let go. FIRST: the store knows nothing of the space.)
     seenTake(LS, Math.min(LS.newest, now) - LATE_MS - SEEN_SLACK_MS);
-    const first = !LS.known, seen = (p, t) => LS.seen.get(p) === t;
+    const first = !LS.known, seen = (p, t) => LS.seen.has(seenKey(p, t));
     // ((ROWLIFE-2C2, the review's finding D) A touch new in this picture and at or below Row life's floor came after the
     // change that set the floor (the mod hadn't seen it): it's late if it would have shown under the rule at its own time
     // (rowlife.js ruleAt): a quick run of raises grows the threshold past comet-core's lag, and such a touch would never
@@ -638,6 +644,10 @@ export class Book {
     for (const S of [this.F, this.O]) for (const e of S.fresh) { const t = touchOf(e); if (t !== null && t > top) top = t; }
     const keep = Math.min(top, now) - LATE_MS - SEEN_SLACK_MS, adds = [];
     for (const S of [this.F, this.O]) for (const e of S.fresh) { const t = touchOf(e); if (t !== null && t >= keep) adds.push(e.path, t); }
+    // ((MOD-2C3b, REV-MOD-2C3 finding 4) And its places' (path, time) pairs as they came (before any is timed by its
+    // arrival): matched against the path's one time, a place older than its newest touch was late again in a new Book, its
+    // cable and ripple fired again.)
+    for (const c of this.P.list) if (Array.isArray(c.places)) for (const x of c.places) if (Array.isArray(x) && typeof x[0] === "string" && typeof x[2] === "number" && x[2] >= keep) adds.push(x[0], x[2]);
     if (sub.size && D) for (const x of [D[0], D[1]]) if (x && Array.isArray(x.set)) x.set = x.set.map(e => sub.get(e) ?? e);
     for (const k of CHANGES_ONLY) delete pic[k];
     pic.kind = "picture";

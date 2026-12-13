@@ -704,6 +704,8 @@ if (on("q")) {
     const ent = (path, last, v = 1) => ({ path, v, did: "read", last, score: 1, who: [["cat", "read", 1, last]] });
     const wpic = (seq, behind, files, procs = []) => ({ kind: "picture", seq, run: 1, at: clk, behind_ms: behind, files, outside: [], procs, alerts: [] });
     const fileOf = (pic, p) => pic?.files.find(x => x.path === p);
+    // ((MOD-2C3b) seen's paths and pairs, keyed by pair (MOD-2C3b) or by path (7ff34cc).)
+    const seenPaths = L => [...L.seen.keys()].map(k => String(k).split("\u0000")[0]), inSeen = (L, p, t) => (CH.seenOf ? CH.seenOf(L, p).includes(t) : L.seen.get(p) === t);
     // (Row life's clicks as the writers write them: [at, to s] from START s; the Book's rule as main.js hands it.)
     const rules = (start, clicks) => { let steps, floor, life = start; for (const [at, to] of clicks) { steps = RL.stepsAt(steps, at, floor, life); floor = RL.floorAt(floor, at, life); life = to; } return { steps, floor, life }; };
     const book = (st, R, life) => new CH.Book(st, () => life() * 1000, null, () => ({ rowlife: life(), floor: RL.floorFor(R().floor, Date.now()), steps: RL.stepsOf(R().steps, Date.now()) }));
@@ -770,13 +772,13 @@ if (on("q")) {
       clk = T + 1000; const arrived = fileOf(B.whole(wpic(2, 4000, [ent("src/a.rs", T - 60_000), Y()]), "[]"), "src/y.rs")?.last;
       assert.equal(arrived, T + 1000, "(y.rs late, timed by its arrival)");
       clk = T + 1500; B.whole(wpic(3, 4000, [ent("src/a.rs", T - 60_000)]), "[]");
-      assert(B.late.came.has("src/y.rs") && !B.late.seen.has("src/a.rs"), `(gone from the picture: its record kept; a.rs, a minute old, not kept as seen: ${[...B.late.seen.keys()]})`);
+      assert(B.late.came.has("src/y.rs") && !seenPaths(B.late).includes("src/a.rs"), `(gone from the picture: its record kept; a.rs, a minute old, not kept as seen: ${seenPaths(B.late)})`);
       clk = T + 2000; const back = fileOf(B.whole(wpic(4, 4000, [ent("src/a.rs", T - 60_000), Y()]), "[]"), "src/y.rs");
       assert(back?.real === T - 2500 && back.last === arrived, `a late row that left and came back keeps its arrival (last ${back && back.last - T}, want ${arrived - T}; 23aa3bd: its return's)`);
       clk = T + 2500; B.whole(wpic(5, 0, [ent("src/a.rs", T - 60_000)]), "[]");
       clk = arrived + CH.LIFE_MOST_MS + 500; B.whole(wpic(6, 0, [ent("src/a.rs", T - 60_000), ent("src/z.rs", clk - 50, 3)]), "[]");
       clk += 500; B.whole(wpic(7, 0, [ent("src/a.rs", T - 60_000), ent("src/z.rs", clk - 550, 3)]), "[]");
-      assert(!B.late.came.has("src/y.rs") && !B.late.seen.has("src/y.rs") && B.late.seen.has("src/z.rs"), `and its record goes LIFE_MOST_MS after its arrival, its touch from seen once out of every window (came ${[...B.late.came.keys()]}, seen ${[...B.late.seen.keys()]})`);
+      assert(!B.late.came.has("src/y.rs") && !seenPaths(B.late).includes("src/y.rs") && seenPaths(B.late).includes("src/z.rs"), `and its record goes LIFE_MOST_MS after its arrival, its touch from seen once out of every window (came ${[...B.late.came.keys()]}, seen ${seenPaths(B.late)})`);
     }
     {
       // (A quiet spell, then comet-core stuck: no later window starts before the newest touch handed less LATE_MS, so seen
@@ -799,7 +801,7 @@ if (on("q")) {
       clk += 200; A.whole(wpic(4, 0, after()), "[]");
       clk += 5000;
       const wr = fileOf(book(st, () => X, () => X.life).whole(wpic(4, 5000, after()), "[]"), "src/w.rs");
-      assert(st.seen.get("src/w.rs") === T - 3_540_100 && wr?.real === undefined, `the computer's clock set back: touches handed after it are still kept as handed (seen ${st.seen.get("src/w.rs") === T - 3_540_100}, a late copy in a new Book: ${wr?.real !== undefined})`);
+      assert(inSeen(st, "src/w.rs", T - 3_540_100) && wr?.real === undefined, `the computer's clock set back: touches handed after it are still kept as handed (seen ${inSeen(st, "src/w.rs", T - 3_540_100)}, a late copy in a new Book: ${wr?.real !== undefined})`);
     }
     // (4) MERGE-2M2a §5: Row life 0.5 s raised to 3.5 s at once at C (the floor at C - 0.5 s), comet-core 1.5 s behind; b.rs
     // read at C - 0.6 s arrives 0.9 s after the clicks.
@@ -833,6 +835,17 @@ if (on("q")) {
       clk = T + 4500;
       const pic = book(st, () => X, () => X.life).whole(P(5000), "[]"), x = pic.procs.find(p => p.id === "x1");
       assert(fileOf(pic, "src/p.rs")?.real === undefined && x?.places?.[0]?.[2] === T && x?.trail?.[0]?.[1] === T, `a space switched back to while comet-core is behind: a touch and a place handed before keep their times (23aa3bd: late copies timed now: real ${fileOf(pic, "src/p.rs")?.real === T}, place ${x?.places?.[0]?.[2] - T})`);
+    }
+    // (5b) (MOD-2C3b, REV-MOD-2C3 finding 4; the review's probe p7) Two places of one path, the read older than the entry's
+    // newest touch (x1 read p.rs at T and wrote it at T + 0.1 s), both handed on time; switched back to at T + 4.5 s, 5 s
+    // behind: both places and steps keep their times (7ff34cc: the read timed T + 4.5 s, its cable and ripple fired again).
+    {
+      const X = { life: 3 }, st = CH.lateStore(), x1 = { id: "x1", v: 1, started: T - 1000, running: true, places: [["src/p.rs", "read", T], ["src/p.rs", "write", T + 100]], trail: [["src/p.rs", T], ["src/p.rs", T + 100]] };
+      const P = behind => wpic(1, behind, [{ ...ent("src/p.rs", T + 100), did: "write", who: [["x1", "write", 1, T + 100]] }], [x1]);
+      clk = T + 200; book(st, () => X, () => X.life).whole(P(0), "[]");
+      clk = T + 4500;
+      const pic = book(st, () => X, () => X.life).whole(P(5000), "[]"), x = pic.procs.find(p => p.id === "x1"), pl = JSON.stringify(x?.places?.map(y => [y[1], y[2] - T])), tr = JSON.stringify(x?.trail?.map(y => y[1] - T));
+      assert(fileOf(pic, "src/p.rs")?.real === undefined && pl === '[["read",0],["write",100]]' && tr === "[0,100]", `a place older than its path's newest touch, handed before, keeps its time in a new Book (places ${pl}, trail ${tr}; 7ff34cc: the read timed 4500)`);
     }
     // (6) Two views of a space sharing its store, one an answer behind: A takes z.rs late (and x1's read of lib/x/one.rs, a
     // file with no entry of its own), B hands the picture before (neither in it), then A's next keeps both arrivals.

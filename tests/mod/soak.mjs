@@ -1510,7 +1510,9 @@ if (on(16)) {
         const hit = spin.hit;
         cutIn(() => B7.whole(pic(2, [e("f1", 1, T0 - 60000), e("f2", 2, T0 - 3000)], [trapped(x({ v: 2, places: [["f2", "write", T0 - 3000]] }), "places")]), "[]"));
         assert(spin.hit > hit && B7.busy, "(seq 2's hand cut off in its processes, f2's late copy made)");
-        assert(!B7.late.seen.has("f2") && !(B7.late.adds ?? []).includes("f2"), `a cut hand leaves none of its touches in the store's seen (${[...B7.late.seen.keys()]})`);
+        // ((MOD-2C3b) seen keyed by (path, time) pair: any of f2's.)
+        const seenP = [...B7.late.seen.keys()].map(k => String(k).split("\u0000")[0]);
+        assert(!seenP.includes("f2") && !(B7.late.adds ?? []).includes("f2"), `a cut hand leaves none of its touches in the store's seen (${seenP})`);
         clk += 500;
         const f2 = B7.whole(pic(3, [e("f1", 1, T0 - 60000), e("f2", 2, T0 - 3000)], [x({ v: 3 })]), "[]").files.find(y => y.path === "f2");
         assert(f2?.real === T0 - 3000 && f2.last === clk, `and the next whole picture hands its touch late (${f2 && JSON.stringify([f2.last - T0, f2.real ?? null])})`);

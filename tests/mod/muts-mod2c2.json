@@ -8,7 +8,7 @@
  [
   "MOD2C2-1 (REV-MOD-2C1 1) a whole picture after a cut-drop takes every entry as new (rows drawn on time come back as late copies) (re-aimed MOD-2C3: the store's seen took the kept picture's place)",
   "changes.js",
-  "const first = !LS.known, seen = (p, t) => LS.seen.get(p) === t;",
+  "const first = !LS.known, seen = (p, t) => LS.seen.has(seenKey(p, t));",
   "const first = !LS.known, seen = (p, t) => false;"
  ],
  [
@@ -45,6 +45,6 @@
   "MOD2C3-T2 (the late rule's seen) a hand's touches put in seen at once, not with came and procs (a cut hand's late touch taken for one a view was handed: skipped)",
   "changes.js",
   "if (t !== null && t >= keep) adds.push(e.path, t); }",
-  "if (t !== null && t >= keep) LS.seen.set(e.path, t); }"
+  "if (t !== null && t >= keep) LS.seen.set(seenKey(e.path, t), t); }"
  ]
 ]

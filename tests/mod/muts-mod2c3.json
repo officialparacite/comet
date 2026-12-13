@@ -32,7 +32,7 @@
  [
   "MOD2C3-5 seen never lets a touch go (it grows to its cap)",
   "changes.js",
-  "{ if (t >= from && M.size <= SEEN_MOST) break; M.delete(p); }",
+  "{ if (t >= from && M.size <= SEEN_MOST) break; M.delete(k); }",
   "{ break; }"
  ],
  [
@@ -250,5 +250,17 @@
   "changes.js",
   "q.t > mine && q.t <= now && now - q.at < LIFE_MOST_MS;",
   "q.t > mine && q.t <= now;"
+ ],
+ [
+  "MOD2C3B-11 (REV-MOD-2C3 4) a hand's places not kept in seen (a read before a write late again in a new Book: its cable and ripple fire again)",
+  "changes.js",
+  "    for (const c of this.P.list) if (Array.isArray(c.places)) for (const x of c.places) if (Array.isArray(x) && typeof x[0] === \"string\" && typeof x[2] === \"number\" && x[2] >= keep) adds.push(x[0], x[2]);\n",
+  ""
+ ],
+ [
+  "MOD2C3B-12 (REV-MOD-2C3 4) seen by path alone (a path handed before at any time takes its new late touch for one handed: skipped)",
+  "changes.js",
+  "const seenKey = (p, t) => `${p}\\u0000${t}`;",
+  "const seenKey = (p, t) => p;"
  ]
 ]
