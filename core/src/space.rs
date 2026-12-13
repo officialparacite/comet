@@ -910,6 +910,11 @@ pub struct Watched {
     pub join_at: Option<i64>,
     /// A save's backup (Backup files in saves on) and the file it was saved as.
     pub backup_of: HashMap<Spot, Spot>,
+    /// The processes whose touches a save gave its backup (the renaming
+    /// and the deleting one, each with its start, so a slot let go since
+    /// isn't taken for it): the next save through that backup takes their
+    /// rows and parts alone (the review of SHOW-E4, its finding 9).
+    backup_by: HashMap<Spot, [(Pidx, i64); 2]>,
 }
 
 /// `held` changing on its own counts a seq at most once in this long (it
@@ -959,6 +964,7 @@ impl Watched {
             runs: Vec::new(),
             join_at: None,
             backup_of: HashMap::new(),
+            backup_by: HashMap::new(),
         };
         w.mark_under(crate::listing::ROOT, sensitive);
         w
@@ -1822,6 +1828,7 @@ impl Watched {
         // `backup_of` is set (`delete`).
         if !self.backup_of.is_empty() {
             self.backup_of.remove(&spot);
+            self.backup_by.remove(&spot);
         }
         let c = self.circle_of(procs, p, family);
         let did = match act {
@@ -2070,17 +2077,37 @@ impl Watched {
         // history there and home again, as the first did.
         if let Some(b) = self.find_spot(to).filter(|b| self.backup_of.contains_key(b) && !self.there(*b)) {
             self.backup_of.remove(&b);
-            self.take_state(b);
-            // And its programs' parts of it, running or ended, so their
-            // counts say what the boxes say (the review of SHOW-E3, its
-            // finding 5: a saver listed the backup once for every save).
-            for sh in self.shares.values_mut() {
-                sh.take_part(b);
+            // Its savers' rows go, and their parts of it, running or ended,
+            // so their counts say what the boxes say (the review of SHOW-E3,
+            // its finding 5: a saver listed the backup once for every save);
+            // what others did to a real file deleted there stays, on the box
+            // and in their records (the review of SHOW-E4, its finding 9:
+            // every program's part went). Nothing else on it: it goes.
+            let savers: Vec<Pidx> = self
+                .backup_by
+                .remove(&b)
+                .into_iter()
+                .flatten()
+                .filter(|&(q, start)| procs.list.get(q).is_some_and(|pr| !pr.free && pr.start == start))
+                .map(|(q, _)| q)
+                .collect();
+            let circles: HashSet<usize> = savers.iter().filter_map(|q| self.pcircle.get(q).copied()).collect();
+            if let Some(t) = state_opt_in(&mut self.listing, &mut self.out, b) {
+                t.forget_circles(|c| circles.contains(&c));
             }
-            for c in self.circles.iter_mut().filter(|c| !c.dead) {
-                c.past.boxes.remove(&b);
-                c.past.read.remove(&b);
-                c.past.written.remove(&b);
+            if self.state(b).is_some_and(|t| t.who.is_empty()) {
+                self.take_state(b);
+            }
+            for q in &savers {
+                if let Some(sh) = self.shares.get_mut(q) {
+                    sh.take_part(b);
+                }
+            }
+            for &c in &circles {
+                let past = &mut self.circles[c].past;
+                past.boxes.remove(&b);
+                past.read.remove(&b);
+                past.written.remove(&b);
             }
         }
         // A file was at `to` as `touch` has it: a history, or a project
@@ -2190,6 +2217,7 @@ impl Watched {
                         self.touch(ctx, procs, p, family, path, Act::Delete, at);
                         let spot = self.find_spot(path).unwrap_or(spot);
                         self.backup_of.insert(spot, saved);
+                        self.backup_by.insert(spot, [(by, procs.list[by].start), (p, procs.list[p].start)]);
                     }
                     false => self.held_backups += 1,
                 }
@@ -3128,6 +3156,8 @@ impl Watched {
             }
         }
         self.backup_of.retain(|b, saved| !dead.contains(b) && !dead.contains(saved));
+        let backup_of = &self.backup_of;
+        self.backup_by.retain(|b, _| backup_of.contains_key(b));
         for spot in &dead {
             if let Spot::Out(o) = *spot {
                 let path = std::mem::take(&mut self.out[o].path);

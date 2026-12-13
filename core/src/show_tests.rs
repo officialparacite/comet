@@ -935,6 +935,49 @@ fn backups_a_real_file_deleted_at_the_backups_name_keeps_its_own_rows() {
 }
 
 #[test]
+fn backups_on_a_second_save_keeps_what_others_did_to_a_real_file_at_the_backups_name() {
+    // (SHOW-E5, the review of SHOW-E4, its finding 9) Backup files in saves
+    // on: cp makes a real a.rs~, cat reads it and rm deletes it, each ending
+    // at once; nvim saves a.rs through a.rs~ at 5 s and again at 12 s. The
+    // second save takes the backup's own touches (nvim's) out, not cp's,
+    // cat's and rm's: a.rs~ keeps their rows and their records name it
+    // (they lost it: the save took every program's part of the backup), in
+    // the project and outside it. a.rs keeps both saves' history.
+    for (path, shown) in [("/w/p/src/a.rs", "src/a.rs"), ("/Users/o/notes/x", "~/notes/x")] {
+        let mut s = with_show(&["backups"]);
+        owners(&mut s, "nvim");
+        let backup = format!("{path}~");
+        let zsh = proc(20, 1, "/bin/zsh");
+        let (cp, cat, rm) = (proc(22, 20, "/bin/cp"), proc(23, 20, "/bin/cat"), proc(24, 20, "/bin/rm"));
+        s.fork(490, &zsh, &cp);
+        s.at(500, cp.clone(), What::Create { path: backup.clone(), node: Node::File });
+        s.exit(510, &cp);
+        s.fork(1_000, &zsh, &cat);
+        s.open(1_010, &cat, &backup, false);
+        s.exit(1_020, &cat);
+        s.fork(2_990, &zsh, &rm);
+        s.at(3_000, rm.clone(), What::Unlink { path: backup.clone(), node: Node::File });
+        s.exit(3_010, &rm);
+        nvim_saves(&mut s, path, 5_000);
+        nvim_saves(&mut s, path, 12_000);
+        let p = s.pic(12_100);
+        let id = |name: &str| circle(&p, name)["id"].clone();
+        let entry = |q: &str| if q.starts_with('~') { outside_box(&p, q).cloned() } else { file_opt(&p, q).cloned() };
+        let saved = entry(shown).unwrap_or_else(|| panic!("{shown}"));
+        assert_eq!(saved["who"], json!([[id("nvim"), "write", 8, 12_004]]), "{shown}: both saves' history");
+        let b = entry(&format!("{shown}~")).unwrap_or_else(|| panic!("{shown}~"));
+        let rows: Vec<(Value, Value)> = b["who"].as_array().unwrap().iter().map(|w| (w[0].clone(), w[1].clone())).collect();
+        for (name, did) in [("cp", "new"), ("cat", "read"), ("rm", "write")] {
+            assert!(rows.contains(&(id(name), json!(did))), "{shown}~ keeps {name}'s row: {b}");
+            assert_eq!(files_of(&p, name), [format!("{shown}~")], "{shown}: {name}'s record names it");
+        }
+        let own: Vec<&Value> = b["who"].as_array().unwrap().iter().filter(|w| w[0] == id("nvim")).collect();
+        assert_eq!(own, [&json!([id("nvim"), "new", 1, 12_004])], "{shown}~: the backup's own touches, the second save's alone: {b}");
+        assert_eq!(b["backup_of"], shown);
+    }
+}
+
+#[test]
 fn backups_a_rename_onto_a_crossed_out_file_with_no_save_after_merges_its_rows_as_before() {
     // (SHOW-E3) The same real app.log.1 read by cat and deleted by rm, then
     // logd renames app.log onto it at 5 s and makes app.log again (a log
