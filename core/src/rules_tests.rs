@@ -4367,6 +4367,11 @@ fn eng2c3_an_outside_folder_renamed_takes_its_box_along() {
         assert_eq!(outside_box(&p, "~/projects/sub2/x.txt").is_some(), how != "linux1-alone", "{how}: {}", p["outside"]);
         let old = outside_box(&p, "~/projects/sub");
         assert!(old.is_none_or(|o| o["gone"].is_i64()), "{how}: the old name crossed out or gone: {old:?}");
+        // Made again there and listed: its box is there, read, not crossed out.
+        s.at(30, eza.clone(), What::Stat { path: "/Users/o/projects/sub".into(), node: Node::Folder });
+        let p = s.pic(100);
+        let again = outside_box(&p, "~/projects/sub").unwrap_or_else(|| panic!("{how}: {}", p["outside"]));
+        assert_eq!((again["folder"].as_bool(), again["last"].as_i64(), again.get("gone")), (Some(true), Some(30), None), "{how}: {again}");
     }
 }
 
@@ -4412,6 +4417,18 @@ fn eng2c3_the_spaces_own_folder_listed_or_read_is_its_root_entry() {
     s.at(21, md, What::Stat { path: "/w/p".into(), node: Node::Folder });
     let p = s.pic(100);
     assert_eq!((p["held"]["others"].as_u64(), p["files"][0]["path"] != ""), (Some(1), true), "the stat (listings are off): {}", p["held"]);
+    // The root entry is one of the budget's like any: a read older than
+    // TOUCHED newer touches is cut, and counted.
+    let mut s = listed_with(with_kinds(&["readdir"]), &["src/a.rs"]);
+    let eza = family(&mut s, "eza");
+    s.at(10, eza.clone(), What::Readdir { path: "/w/p".into() });
+    let n = crate::picture::TOUCHED + 10;
+    for i in 0..n {
+        s.open(20 + i as i64 / 100, &eza, &format!("/w/p/big/f{i:05}"), false);
+    }
+    let p = s.pic(1_000);
+    assert_ne!(p["files"][0]["path"], "", "the oldest touch, cut: {}", p["files"][0]);
+    assert_eq!(p["files_left"].as_u64(), Some(11));
 }
 
 #[test]
@@ -4440,6 +4457,14 @@ fn eng2c3_a_find_outside_the_project_is_cut_with_its_count_and_nothing_dropped_w
     upkeep(&mut s, late);
     let p = s.pic(late);
     assert_eq!((p["outside"].as_array().unwrap().len(), p["outside_left"].as_u64()), (0, Some(0)), "{}", p["outside_left"]);
+    // Boxes let go once past the window aren't counted: no picture had them.
+    for i in 0..2_500 {
+        s.at(late + i as i64 / 100, find.clone(), What::Readdir { path: format!("/Users/o/new/e{i:05}") });
+    }
+    upkeep(&mut s, late + 1_000);
+    assert_eq!(s.e.held().spaces.outside, crate::space::OUT_CAP);
+    let p = s.pic(late + 1_000);
+    assert_eq!((p["outside"].as_array().unwrap().len(), p["outside_left"].as_u64()), (2_500, Some(0)), "{}", p["outside_left"]);
 }
 
 #[test]
