@@ -1954,6 +1954,24 @@ if (on(16)) {
     await w.frame(100);
     noErrors(w);
   }
+  if (part("w")) {
+    // (w) (MEM-2C) The files rows warmed on the layout drawn before a cut (files.js filesWarm: a space's first rows over
+    // several turns, as the first big pictures of a copy are in the test Herdr), then made (filesRows): once the pictures
+    // after the cut are drawn by a node tree made afresh, the files cache keeps nothing of that layout (f238fa4: its wL,
+    // the layout the warm began on, stayed for the cache's life, every staged picture's copy of the cache carrying it on:
+    // in the owner's-load gate a second node tree, +18-31 MiB after one cut, to the run's end).
+    const FR = await import(modFile("files")), TV = await import(modFile("treevis"));
+    const left = await cutLeaves(async m => {
+      const C = new FR.FilesCache(), L = m.L, pic = m.pic, log = TV.logOf(pic);
+      assert(log && !log.dup && L?.ix, `(the drawn picture's log and its layout's index: ${Boolean(log)}, ${Boolean(L?.ix)})`);
+      let n = 0;
+      while (!FR.filesWarm(L, pic, C, { log, group: m.T?.group, max: 200 }) && n < 999) n++;
+      const rows = FR.filesRows(L, pic, { group: m.T?.group, cache: C, log });
+      assert(C.L === L && rows.length > 0 && n > 0, `(the rows warmed over ${n + 1} turns and made for the drawn layout: ${rows.length})`);
+      m.filesCache = C;
+    });
+    assert(left.length === 0, `files rows warmed on the layout drawn before a cut keep nothing of it once the pictures after the cut are drawn (kept: ${left.join(", ") || "none"}; f238fa4: both, by the files cache's wL)`);
+  }
   if (part("h")) {
     // (h) A chain that died with no mark of its own (a cut in a window no mark covers, or a wait lost): the 10 s let-go
     // (stagingNow) frees the view, and the loop that waited on that chain starts again within a second of it (the CRASH3

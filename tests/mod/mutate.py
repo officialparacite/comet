@@ -99,6 +99,9 @@ LIST_SUITES["muts-merge-2c.json"] = "merge-2c.mjs"
 LIST_SUITES["muts-mod2c1.json"] = "soak.mjs"
 # ((MOD-2C2) REV-MOD-2C1's findings 1-3 in the Book (soak 16 b4's variants). Run with SOAK_ONLY=16 SOAK16_PART=b4.)
 LIST_SUITES["muts-mod2c2.json"] = "soak.mjs"
+# ((MEM-2C) The files rows' warm let go of the layout it began on once rows are made (soak 16 part w). Run with
+# SOAK_ONLY=16 SOAK16_PART=w.)
+LIST_SUITES["muts-mem2c.json"] = "soak.mjs"
 # ((S2A) The loop's pace, a picture's stages, the safety limit's clock, a scroll as a gesture: tests/mod/s2a.mjs.)
 LIST_SUITES["muts-s2a.json"] = "s2a.mjs"
 # ((SPEED-2b) History from what changed, the chips counting live files, the tree's and the files rows' work cut: s2b.mjs.)
