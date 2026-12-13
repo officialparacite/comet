@@ -48,7 +48,7 @@ use crate::picture::Picture;
 use crate::pipes::{self, mono_ns, now_ns, Batch, Job};
 use crate::proto::{Request, DEADLINE, MAX_CONNECTIONS, MAX_REQUEST, MAX_WAIT};
 use crate::settings::{Always, Places, Platform, Settings};
-use crate::time::NS_PER_S;
+use crate::time::{NS_PER_MS, NS_PER_S};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -76,6 +76,22 @@ const DRAIN: Duration = Duration::from_millis(20);
 /// A want file is looked at this often while it's wanted (by the wall
 /// clock, as comet.stop looks at it).
 const WANT_CHECK: Duration = Duration::from_millis(100);
+
+/// The watcher counts as late (its own queue holds events comet-core can't
+/// count) while its newest lines came over WATCHER_LATE_NS after their own
+/// time, and for WATCHER_LATE_HOLD after the last such batch: the answers'
+/// `behind_ms` says how far behind the engine is then, its backlog empty.
+const WATCHER_LATE_NS: i64 = NS_PER_S;
+const WATCHER_LATE_HOLD: Duration = Duration::from_secs(1);
+
+/// While comet-core itself is behind (the newest event applied
+/// BUSY_BEHIND_MS old or more, and lines it read waiting beyond the
+/// merger's hold: queued, not taken in yet), the monitors' answers come at
+/// most once each ANSWER_GAP (a wait that runs out is answered on time): a
+/// busy space's picture is the dearest thing the engine's thread makes, and
+/// the events go first. A watcher that's late alone holds nothing back.
+const BUSY_BEHIND_MS: i64 = 1_000;
+const ANSWER_GAP: Duration = Duration::from_secs(1);
 
 /// The state folder's lock: one serve a state folder.
 const LOCK: &str = "serve.lock";
@@ -336,6 +352,12 @@ struct Server {
     merger: Merger,
     /// Events the engine took (out of the merge).
     taken: u64,
+    /// The time of the newest event the engine took (nanoseconds), when the
+    /// last batch whose lines came late arrived (WATCHER_LATE_NS), and when
+    /// a monitor was last answered: the answers' `behind_ms` and `backlog`.
+    applied: Option<i64>,
+    late_at: Option<Instant>,
+    answered_at: Option<Instant>,
     open: HashMap<String, Instant>,
     /// The spaces open by `open` until `close` (each is in `open` too, which
     /// the 25 s rule doesn't close), and the `open` and `close` calls waiting
@@ -552,6 +574,9 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         jobs,
         merger: Merger::new(WINDOW_NS),
         taken: 0,
+        applied: None,
+        late_at: None,
+        answered_at: None,
         open: HashMap::new(),
         opened,
         opening: Vec::new(),
@@ -844,6 +869,17 @@ pub fn picture_line(p: &Picture) -> String {
     serde_json::to_string(&Value::Object(m)).unwrap_or_default()
 }
 
+/// A `next` answer (a whole picture or a changes answer, one JSON object)
+/// with how far behind the engine is as it's sent: `behind_ms` and
+/// `backlog` last. They count no seq of their own.
+fn with_lag(mut line: String, behind: i64, backlog: u64) -> String {
+    if line.ends_with('}') {
+        line.pop();
+        line.push_str(&format!(r#","behind_ms":{behind},"backlog":{backlog}}}"#));
+    }
+    line
+}
+
 impl Server {
     fn run(&mut self, rx: Receiver<Msg>, asked: Receiver<Msg>) -> Result<()> {
         loop {
@@ -1034,6 +1070,11 @@ impl Server {
             if !b.events.is_empty() {
                 p.events += b.events.len() as u64;
                 p.last = Some(b.arrived);
+            }
+            // Lines that came long after their own time: the watcher's own
+            // queue is behind (or this pipe was full while serve was).
+            if b.events.iter().map(|e| e.time).max().is_some_and(|newest| b.arrived - newest > WATCHER_LATE_NS) {
+                self.late_at = Some(Instant::now());
             }
             for e in b.events {
                 let before = p.gaps.missed;
@@ -1286,6 +1327,7 @@ impl Server {
             })
             .collect();
         let held = self.engine.held();
+        let (behind, backlog) = self.lag(now_ns());
         json!({
             "comet": 1, "kind": "status",
             "pid": std::process::id(),
@@ -1309,6 +1351,9 @@ impl Server {
             // file taken away, as after a sleep): its events then aren't in `missed`.
             "missed_ms": self.pipes.iter().map(|p| p.missed_ms).sum::<u64>(),
             "merging": self.merger.len(),
+            // How far behind the engine is, and the lines waiting (as every next answer says them).
+            "behind_ms": behind,
+            "backlog": backlog,
             // The programs serve started so far (Herdr's commands; nothing on the events' path).
             "spawned": crate::run::spawned(),
             "taken": self.taken,
@@ -1336,6 +1381,9 @@ impl Server {
             self.engine.take(e);
         }
         self.taken += ready.len() as u64;
+        if let Some(t) = ready.iter().map(|e| e.time).max() {
+            self.applied = Some(self.applied.map_or(t, |a| a.max(t)));
+        }
         self.engine.tick(wall);
         let now = Instant::now();
         if self.refresh_at.is_some_and(|t| t <= now) || now.duration_since(self.refreshed) > self.timing.herdr {
@@ -1464,6 +1512,10 @@ impl Server {
         if self.waiting.is_empty() {
             return;
         }
+        // Every answer says how far behind the engine is as it's made.
+        let (behind, backlog) = self.lag(now_ns());
+        let engine_behind = behind >= BUSY_BEHIND_MS && backlog > self.merger.len() as u64;
+        let hold = engine_behind && self.answered_at.is_some_and(|t| now.saturating_duration_since(t) < ANSWER_GAP);
         let waiting = std::mem::take(&mut self.waiting);
         for w in waiting {
             if !self.herdr_ready {
@@ -1510,9 +1562,10 @@ impl Server {
             // space's record did) is none of this one's: answered at once.
             let after = self.engine.picture_seen(i, w.after, w.run);
             let newer = after.is_none_or(|a| watched.seq != a);
-            if newer || now >= w.deadline {
+            if (newer && !hold) || now >= w.deadline {
                 if let Some(line) = self.next_line(i, &w, after) {
-                    let _ = w.reply.send(line);
+                    let _ = w.reply.send(with_lag(line, behind, backlog));
+                    self.answered_at = Some(now);
                 }
             } else {
                 self.waiting.push(w);
@@ -1940,6 +1993,23 @@ impl Server {
             left.push(w);
         }
         self.waiting = left;
+    }
+
+    /// How far behind the engine is at `now` (the wall clock, nanoseconds):
+    /// `now` less the time of the newest event it applied, in milliseconds,
+    /// while lines it read wait to be applied or the watcher's own lines come
+    /// late (WATCHER_LATE_NS); 0 when it's caught up. And its backlog: the
+    /// lines read from the pipes and not applied yet (not parsed yet, parsed
+    /// and queued, or held by the merger).
+    fn lag(&self, now: i64) -> (i64, u64) {
+        let done = self.taken + self.pipes.iter().map(|p| p.bad).sum::<u64>();
+        let backlog = pipes::lines_read().saturating_sub(done);
+        let late = self.late_at.is_some_and(|t| t.elapsed() < WATCHER_LATE_HOLD);
+        let behind = match self.applied {
+            Some(a) if backlog > 0 || late => (now - a).max(0) / NS_PER_MS,
+            _ => 0,
+        };
+        (behind, backlog)
     }
 
     /// A `next` call's answer line now: its record's series' picture for a

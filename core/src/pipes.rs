@@ -46,6 +46,20 @@ pub struct Batch {
 /// A line that grew this long without ending is dropped.
 const LONGEST: usize = 16 << 20;
 
+/// The lines the pipes' readers have handed on so far (each whole, not
+/// empty): serve's backlog is these less the ones it has taken.
+static LINES_READ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// How many lines the pipes' readers have handed on so far.
+pub fn lines_read() -> u64 {
+    LINES_READ.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The lines `bytes` holds that `parse` counts (whole ones, not empty).
+fn count_lines(bytes: &[u8]) -> u64 {
+    bytes.split(|&c| c == b'\n').filter(|l| !l.is_empty()).count() as u64
+}
+
 /// The wall clock, nanoseconds since 1970: the clock eslogger's times are
 /// on, which NTP or the owner may set back or forward. Tests set it:
 /// `$COMET_CLOCK_FILE` names a file holding milliseconds added to it (read
@@ -104,6 +118,7 @@ pub fn read_pipe(pipe: usize, path: &Path, jobs: SyncSender<Job>) -> std::io::Re
                     if let Some(end) = rest.iter().rposition(|&b| b == b'\n') {
                         let tail = rest.split_off(end + 1);
                         let whole = std::mem::replace(&mut rest, tail);
+                        LINES_READ.fetch_add(count_lines(&whole), std::sync::atomic::Ordering::Relaxed);
                         if jobs.send(Job { pipe, n, arrived, bytes: whole }).is_err() {
                             return;
                         }

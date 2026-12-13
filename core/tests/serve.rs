@@ -2175,7 +2175,14 @@ fn e10c_a_waiting_changes_caller_gets_what_changed_beside_the_entries_at_once() 
             assert_eq!(a[key], json!({"set": [], "gone": []}), "{key}: only the head changed");
         }
         let (ok, b) = f.run(&["next", "--space", "sp1", "--after", &seq.to_string(), "--run", &run, "--wait", "0", "--changes"]);
-        assert!(ok && b == *a, "a later caller after {seq}: {b}");
+        // (ENG-LAG) All but behind_ms and backlog: the engine's own state as
+        // each answer goes out, not the picture's.
+        let head = |v: &Value| {
+            let mut v = v.clone();
+            v.as_object_mut().map(|o| (o.remove("behind_ms"), o.remove("backlog")));
+            v
+        };
+        assert!(ok && head(&b) == head(a), "a later caller after {seq}: {b}");
     };
     let (waiter, seq) = waiting_changes(&f, &run);
     let t = Instant::now();
