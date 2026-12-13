@@ -66,10 +66,10 @@
   "lateMs = lateMsOf(undefined)"
  ],
  [
-  "SM4-11 main.js gives the Book no Row life",
+  "SM4-11 main.js gives its Books no Row life",
   "main.js",
-  "this.book = new Book(this.lateOf(this.space?.id ?? null), () => this.histLife() * 1000);",
-  "this.book = new Book(this.lateOf(this.space?.id ?? null));"
+  "  newBook(id) { return new Book(this.lateOf(id), () => this.histLife() * 1000); }",
+  "  newBook(id) { return new Book(this.lateOf(id)); }"
  ],
  [
   "SM4-12 a Book's first picture marks nothing fresh",
@@ -200,8 +200,8 @@
  [
   "SM4-33 no agent unless named after it",
   "comets.js",
-  "  for (const [k, p] of lead) if (!named.has(k)) ids.add(p.id);",
-  "  for (const [k, p] of lead) if (false) ids.add(p.id);"
+  "  for (const [k, p] of lead) if (!named.has(k)) { ids.add(p.id); leads.set(k, p.id); }",
+  "  for (const [k, p] of lead) if (false) { ids.add(p.id); leads.set(k, p.id); }"
  ],
  [
   "SM4-34 an agent's other roots taken for terminal shells",

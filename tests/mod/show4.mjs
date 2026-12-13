@@ -69,10 +69,10 @@ if (on(1)) {
       assert(H.file(SECRET, [RIFT])?.alert, "the unseen alert stays below the line (the caps let it go last)");
       assert(!H.file("src/g0.rs", [RIFT]), "the oldest of the rest let go in its place");
     }
-    // (The 6,000-path cut takes unseen alerts last too: three spaces of 2,000 files and an old alert each, plus 100 more.)
-    const H = new HM.History(), ids = ["s1", "s2", "s3"];
+    // (The 6,000-path cut takes unseen alerts last too: four spaces of 1,600 files and an old alert each, 6,404 in all.)
+    const H = new HM.History(), ids = ["s1", "s2", "s3", "s4"];
     for (const [q, sid] of ids.entries()) {
-      const fl = files.map(e => e.path === SECRET ? { ...e, path: `/Users/x/.ssh/key${q}` } : e).map(e => ({ ...e, path: e.path.startsWith("src/") ? `${sid}/${e.path}` : e.path }));
+      const fl = files.slice(400).map(e => e.path === SECRET ? { ...e, path: `/Users/x/.ssh/key${q}` } : e).map(e => ({ ...e, path: e.path.startsWith("src/") ? `${sid}/${e.path}` : e.path }));
       const al = new Set([`/Users/x/.ssh/key${q}`]);
       H.take(sid, picture(1, now0, [k], fl), now0, { keep: 300, life: 10, alive: () => false, alerts: al });
     }
@@ -85,10 +85,11 @@ if (on(1)) {
     for (let i = 0; i < 2100; i++) files.push(entry(`src/g${i}.rs`, "k@1", "read", T0 + i));
     const c = [];
     H.take(RIFT, picture(1, at, [k], files), at, O); c.push(H.droppedOf(RIFT, "files"));
-    H.take(RIFT, picture(2, at + 100, [k], files), at + 100, { ...O, life: 9.5 }); c.push(H.droppedOf(RIFT, "files"));
-    H.take(RIFT, picture(3, at + 200, [k], files), at + 200, { ...O, life: 10 }); c.push(H.droppedOf(RIFT, "files"));
+    const ch = [H.take(RIFT, picture(2, at + 100, [k], files), at + 100, { ...O, life: 9.5 })]; c.push(H.droppedOf(RIFT, "files"));
+    ch.push(H.take(RIFT, picture(3, at + 200, [k], files), at + 200, { ...O, life: 10 })); c.push(H.droppedOf(RIFT, "files"));
     H.take(RIFT, picture(4, at + 300, [k], files), at + 300, O); c.push(H.droppedOf(RIFT, "files"));
     assert.deepEqual(c, [100, 100, 100, 100], `a Row life click counts nothing again (89707a0: 100 -> 200 -> 300): ${c.join(" -> ")}`);
+    assert.deepEqual(ch, [false, false], "and takes none back (its look at every entry skips the let-go files by their key)");
     assert.equal(H.files([RIFT]).length, HM.HIST_FILES, "still 2,000 kept");
     // (A late touch's row: keyed by its arrival (its entry's `last`), which is what the take sees.)
     const late = files.map((e, i) => i < 5 ? { ...e, last: e.last + 25_000, real: e.last, who: [["k@1", "read", 1, e.last + 25_000]] } : e);

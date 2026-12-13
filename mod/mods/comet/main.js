@@ -341,7 +341,7 @@ export class Monitor {
     // ((MD, changes-protocol.md) The loop's held picture (changes.js Book): once it holds one (seq, run), the loop asks with
     // --changes and applies what changed to it; noChanges: this comet-core refuses --changes (asked as before until a picture
     // of another run); changesLog: why the last whole pictures were asked instead (nothing on screen), changesN the counts.)
-    this.book = new Book(this.lateOf(this.space?.id ?? null), () => this.histLife() * 1000);
+    this.book = this.newBook(this.space?.id ?? null);
     this.noChanges = false;
     this.noChangesRun = null;
     this.changesWhole = false;
@@ -543,9 +543,8 @@ export class Monitor {
     this.L = null;
     this.seq = null;
     this.run = null;
-    // ((MD) Another space: its own held picture.) ((SHOW-M4) Its late copies kept from its Book before (lateOf); the late
-    // threshold from Row life (changes.js lateMsOf).)
-    this.book = new Book(this.lateOf(this.space?.id ?? null), () => this.histLife() * 1000);
+    // ((MD) Another space: its own held picture.)
+    this.book = this.newBook(this.space?.id ?? null);
     this.changesWhole = false;
     this.changesMisfits = 0;
     this.sel = null;
@@ -778,6 +777,9 @@ export class Monitor {
   // ((SHOW-M4, the review of SHOW-M2's finding 6) Space ID's late copies (changes.js lateStore), kept across its Books: a
   // switch away and back while comet-core is behind keeps each late row's arrival (the copies of the space left are let
   // go: lateRest keeps each path's arrival and the copies are made again); LATE_SPACES spaces' kept at most.)
+  // ((SHOW-M4) Space ID's held picture (changes.js Book): its late copies kept from its Book before (lateOf), the late
+  // threshold from Row life (changes.js lateMsOf).)
+  newBook(id) { return new Book(this.lateOf(id), () => this.histLife() * 1000); }
   lateOf(id) {
     const M = this.lates ??= new Map();
     if (this.book) lateRest(this.book.late);
