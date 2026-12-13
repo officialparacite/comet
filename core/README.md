@@ -259,7 +259,7 @@ open at once).
   second or more inside comet-core, from its read to its merge) with lines waiting beyond the
   merger's hold, a newer picture is answered at most once a second (a wait that runs out is
   answered on time, and starts no hold): a busy space's picture is the dearest thing the engine's
-  thread makes, and the events go first. A late watcher alone holds nothing back. A replay's pictures carry neither. Its `run` names
+  thread makes, and the events go first. A late watcher alone holds nothing back. A replay's pictures carry none of the three. Its `run` names
   the numbering `seq` is of: the space's record, another when serve starts again and when the
   record does (the space closed and opened again, or its folder moved). Give it back with `--run`
   beside `--after`: a SEQ of another record (`--run` another's), or one newer than the record's
@@ -711,5 +711,5 @@ text (`null` for an empty file; a path ending in `/` is a folder).
 - `tests/recordings.rs` runs everything on the Mac's recordings; `src/rules_tests.rs` checks the
   rules on small made-up streams (`src/whole_tests.rs` Whole Mac's); `tests/serve.rs` runs serve and
   the commands on a fake system (`tests/serve_track.rs` `track` and Whole Mac live;
-  `tests/serve_lag.rs` serve under a busy stream, `behind_ms` and `backlog`;
+  `tests/serve_lag.rs` serve under a busy stream, `behind_ms`, `backlog` and `lag_s`;
   `tests/whole_mac.rs` replays the scene as Whole Mac).
