@@ -491,4 +491,24 @@ if (on(13)) {
   pass("13: the tree's kept rows written in place: a kept row stays the same object through a death's layout, keeps its cut while its width holds and lets it go when the tree widens, takes its new name when its chain splits, its new members when closed by hand");
 }
 
+// ---- 14. (MOD-2C1) ⚠'s count follows a row's death with no new picture ----------------------------------------------------
+if (on(14)) {
+  // (Section 1's first picture: ⚠ counts 3, hosts.yml's row living (written 2 s before it). No new picture comes; past its
+  // Row life by the clock alone hosts.yml's row dies (a death's layout of the same picture), and ⚠ counts 2. REV-MOD-2C
+  // finding 9's fix lets the ⚠ memo go whole at a new picture, so section 1's second picture no longer shows a count kept
+  // for good (SM7-9); a relayout of the same picture does.)
+  const w = await world({ pics: [], history: 300 }), m = w.monitor();
+  await w.frame(100);
+  const T = H().clock + 50;
+  w.core.push(alertScene(T, 1));
+  await w.frame(250); await w.frame(); await w.frame();
+  const chip = () => text(w.byId("top-kind:alert"));
+  assert.equal(chip(), "3", `(⚠ counts 3: ${chip()})`);
+  for (let i = 0; i < 24 && chip() !== "2"; i++) await w.frame(500);
+  assert.equal(m.pic?.seq, 1, "(no new picture meanwhile)");
+  assert.equal(chip(), "2", `hosts.yml's row past its Row life with no new picture: ⚠ counts 2 (${chip()})`);
+  noErrors(w);
+  pass("14: ⚠'s count follows a row's death with no new picture (a death's layout of the same picture)");
+}
+
 console.log(`show7: ${passed} passed`);
