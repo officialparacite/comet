@@ -29,9 +29,12 @@ export function floorAt(floor, at, lifeS) {
 }
 // (Row life's changes: [[C, F, L], ...] oldest first, one a change: at C (epoch ms) from Row life L (s), the floor before
 // it F (epoch ms; null: none). STEPS_MOST kept at most (a sweep from 0.5 s to 10 s is 19 clicks, each a change: 256 is a
-// dozen sweeps; ~8 KB shared), none more than STEPS_KEEP_MS before the newest change: past History's longest keep
-// (30 min) and the engine's ended processes nothing reads them.)
-export const STEPS_MOST = 256, STEPS_KEEP_MS = 3_600_000;
+// dozen sweeps; ~8 KB shared), however old: ((MOD-2C3, REV-ROWLIFE2 finding 2) comet-core keeps each circle's newest ended
+// process and sends its sensitive and alerted files past its 35-minute window, so a moment hours old still reads the rule
+// at its end; an hour's cut gave such a moment a later change's floor, and its files went with no count. A moment before
+// the oldest change of a full list reads that change's Row life and no floor (ruleAt, endOf): floors only rise, so the
+// floor then is unknown but no later than the one kept.)
+export const STEPS_MOST = 256;
 const NO_STEPS = Object.freeze([]);
 /** The changes in V a reader at NOW takes: well formed, oldest first, none from the future (later than NOW and the
  * computer's clock: a clock set back, as floorFor). */
@@ -47,11 +50,12 @@ export function stepsOf(v, now) {
   }
   return out;
 }
-/** The changes after one at AT (ms) from Row life LIFE_S (s), the shared floor FLOOR before it: STEPS' (those within
- * STEPS_KEEP_MS), then this one. One no later than the newest kept (more clicks at the same moment, or another copy's
- * clock a little ahead) adds none: the rule before that one stays the rule before both. */
+/** The changes after one at AT (ms) from Row life LIFE_S (s), the shared floor FLOOR before it: STEPS', then this one
+ * (STEPS_MOST kept). One no later than the newest kept (more clicks at the same moment, or another copy's clock a little
+ * ahead) adds none: the rule before that one stays the rule before both. */
 export function stepsAt(steps, at, floor, lifeS) {
-  const c = Number(at), l = Number(lifeS), out = stepsOf(steps, Number.isFinite(c) ? c : Date.now()).filter(x => x[0] >= c - STEPS_KEEP_MS);
+  // (A copy: stepsOf may answer its frozen empty list.)
+  const c = Number(at), l = Number(lifeS), out = stepsOf(steps, Number.isFinite(c) ? c : Date.now()).slice();
   if (!Number.isFinite(c) || !(l > 0) || (out.length > 0 && out[out.length - 1][0] >= c)) return out;
   const f = floorFor(floor, c);
   out.push([c, Number.isFinite(f) ? f : null, l]);
@@ -59,11 +63,13 @@ export function stepsAt(steps, at, floor, lifeS) {
 }
 // (The first of steps S later than T (S.length: none).)
 const firstAfter = (S, t) => { let lo = 0, hi = S.length; while (lo < hi) { const m = (lo + hi) >> 1; if (S[m][0] <= t) lo = m + 1; else hi = m; } return lo; };
+// (The floor before change I of S: none before the oldest change of a full list (STEPS_MOST: older ones were let go).)
+const floorBefore = (S, i) => (i === 0 && S.length >= STEPS_MOST ? -Infinity : S[i][1] ?? -Infinity);
 /** The rule at moment E under L ({rowlife: s, floor: ms, steps: stepsOf's}): {life, floor} (ms) of the first change after
  * E, else L's own (the one now). */
 export function ruleAt(E, L) {
   const S = L?.steps ?? NO_STEPS, i = S.length ? firstAfter(S, E) : 0;
-  return i < S.length ? { life: S[i][2] * 1000, floor: S[i][1] ?? -Infinity } : { life: lifeMs(L), floor: floorOf(L?.floor) };
+  return i < S.length ? { life: S[i][2] * 1000, floor: floorBefore(S, i) } : { life: lifeMs(L), floor: floorOf(L?.floor) };
 }
 /** L's Row life in ms: L.rowlife (s), else 10 s. */
 export const lifeMs = L => (Number(L?.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000;
@@ -79,7 +85,7 @@ export function endOf(t, L) {
   const S = L?.steps ?? NO_STEPS, n = S.length;
   let i = n ? firstAfter(S, t) : 0, a = t;
   for (;;) {
-    const now = i >= n, f = now ? floorOf(L?.floor) : S[i][1] ?? -Infinity, l = now ? lifeMs(L) : S[i][2] * 1000, b = now ? Infinity : S[i][0];
+    const now = i >= n, f = now ? floorOf(L?.floor) : floorBefore(S, i), l = now ? lifeMs(L) : S[i][2] * 1000, b = now ? Infinity : S[i][0];
     if (!(t > f) || t + l <= a) return a;
     if (t + l <= b) return t + l;
     a = b; i++;

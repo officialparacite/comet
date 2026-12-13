@@ -89,10 +89,11 @@ if (on("a")) for (const clock of [s(-30 * 86400), s(400 * 86400)]) withClock(clo
     assert.deepEqual([4.8, 5.2, 4].map(x => (RL.endOf(s(x), low) - T0) / 1000), [8, 8.2, 7.5], "lowered 3.5 to 3 s at 8 s: a 4.8 s row goes at the change, a 5.2 s one at 8.2 s, a 4 s one at its own death before it (7.5 s)");
     assert.equal(RL.endOf(s(4), { rowlife: 3, floor: low.floor }), s(4), "(with no change kept, one the floor holds dead: its touch)");
     withClock(s(10), () => assert.deepEqual(RL.stepsOf([[s(99), null, 3], "x", [s(5), 1, 0]], s(10)), [], "a change from the future (a clock set back) or a bad one: none"));
-    // (Kept: STEPS_MOST, none an hour older than the newest.)
+    // (Kept: STEPS_MOST, ((MOD-2C3, REV-ROWLIFE2 finding 2) however old: this assertion changed on purpose, it said none
+    // an hour older than the newest was kept.)
     let many; for (let i = 0; i < 300; i++) many = RL.stepsAt(many, s(i), null, 3);
     assert.deepEqual([many.length, many[0][0]], [RL.STEPS_MOST, s(300 - RL.STEPS_MOST)], "the newest STEPS_MOST changes kept");
-    assert.deepEqual(RL.stepsAt([[s(0), null, 3]], s(3601), null, 3).map(x => x[0]), [s(3601)], "none an hour older than the newest");
+    assert.deepEqual(RL.stepsAt([[s(0), null, 3]], s(3601), null, 3).map(x => x[0]), [s(0), s(3601)], "kept however old (an hour's cut lost an old process's rule)");
   }
 });
 if (on("a")) pass("a: the floor (max(floor, C - L_old)), alive (after the floor, within Row life), a touch's end and the earliest live touch, as the rule reads, whatever the computer's clock says");
@@ -924,6 +925,44 @@ if (on("r")) {
   assert.deepEqual(drawn(), [], "and goes then");
   noErrors(w);
   pass("r: the owner's case with comet-core 5 s behind: ls's rows drawn on time die at 3 s; switched away and back, raised to 10 s, comet reopened, its layout shown again: none comes back; a touch made at 5 s arriving at 10 s shows late for its Row life");
+}
+
+// ---- s. (MOD-2C3, REV-ROWLIFE2 finding 2) Row life's changes kept however old: an old process's moment after two changes
+// ---- more than an hour apart keeps its files (through the monitor, as rowLifeStep writes them); a moment before the
+// ---- oldest change of a full list (256) reads no floor, in ruleAt and endOf
+if (on("s")) {
+  for (const changes of [[-5000], [-5000, -1000]]) {
+    main.forgetHistories?.();
+    const w = await world({ spaces: [SP], pics: [], history: 0, size: [1800, 1100], start: false, shared: { "comet.safety": false, "comet.rowlife": 3 } });
+    w.core.home = HOME; w.core.tmp = TMP; w.open(); await w.frame(5); await w.resize(1800, 1100);
+    const m = w.monitor(), a0 = w.h.clock + 100, at = x => a0 + x * 1000, sh = w.h.shared;
+    // (The changes, as another window's stepper writes them: 3 -> 3.5 s, then 3.5 -> 3 s.)
+    let L = 3;
+    for (const x of changes) { S.setShared("comet.rowlife.steps", RL.stepsAt(sh.get("comet.rowlife.steps"), at(x), sh.get("comet.rowlife.floor"), L)); S.setShared("comet.rowlife.floor", RL.floorAt(sh.get("comet.rowlife.floor"), at(x), L)); S.setShared("comet.rowlife", L = L === 3 ? 3.5 : 3); }
+    while (w.h.clock < at(0)) await w.frame(50);
+    // (A terminal's last command, ls, ended two hours ago having read a.txt (sensitive: comet-core still sends it) and b.txt.)
+    const files = [{ path: "src", folder: true }, ...["src/a.txt", "src/b.txt"].map((p, i) => ({ path: p, did: "read", ...(i === 0 ? { sensitive: true } : {}), last: at(-7201 + i * 0.1), score: 1, who: [["ls", "read", 1, at(-7201 + i * 0.1)]] }))];
+    const procs = [{ id: "ls", name: "ls", argv: ["ls"], parent: null, running: false, started: at(-7202), ended: at(-7200), count: 1, at: "src/b.txt", files: files.slice(1).map(e => [e.path, 1, e.last]), terminal: "t1", pid: 200 }];
+    w.core.push({ comet: 1, kind: "picture", seq: 1, run: 7, at: at(0), space: { ...SPACE, always: false, open: true }, procs, files, outside: [], alerts: [], unseen: 0, missed: 0, hidden_reads: 0 });
+    for (let i = 0; i < 10; i++) await w.frame(50);
+    const M = m.momentOf("ls"), got = (M?.files ?? []).map(f => f.path).sort();
+    assert.equal(sh.get("comet.rowlife.steps").length, changes.length, `(the changes kept: ${sh.get("comet.rowlife.steps").length})`);
+    assert(got.includes("src/a.txt"), `ls, ended two hours ago, after ${changes.length === 1 ? "a change" : "two changes 67 minutes apart"}: its moment lists its sensitive file, alive at its end (${got}; e8b86df after two: nothing, +0)`);
+    noErrors(w);
+  }
+  // (A full list: 300 changes from 100 s on, a second apart (the newest 256 kept, from 144 s); a moment at 50 s, before them
+  // all.)
+  let full, floor, life = 3;
+  for (let i = 0; i < 300; i++) { const c = s(100 + i); full = RL.stepsAt(full, c, floor, life); floor = RL.floorAt(floor, c, life); life = life === 3 ? 3.5 : 3; }
+  const LF = { rowlife: life, floor, steps: RL.stepsOf(full, s(1000)) };
+  assert(full.length === RL.STEPS_MOST && full[0][0] === s(144) && full[0][1] !== null && full[0][2] === 3, `(a full list, its oldest change with a floor before it: ${full.length}, ${full[0]})`);
+  const r = RL.ruleAt(s(50), LF);
+  assert.deepEqual([r.life, r.floor], [3000, -Infinity], "a moment before the oldest change of a full list: that change's Row life, no floor (the floor then is unknown, no later than the one kept)");
+  assert.equal(RL.endOf(s(49), LF), s(52), "a touch before the oldest change of a full list: its end by that Row life, no floor");
+  assert.deepEqual(RL.ruleAt(s(150.5), LF).floor, full.find(x => x[0] > s(150.5))[1], "(a moment between kept changes: the floor before the next one)");
+  const one = { rowlife: 3, floor: s(99), steps: RL.stepsOf([[s(100), s(90), 3.5]], s(1000)) };
+  assert.deepEqual([RL.ruleAt(s(50), one).floor, RL.endOf(s(80), one)], [s(90), s(80)], "(a list not full: the floor before its oldest change kept)");
+  pass("s: Row life's changes kept however old (the newest 256): an old process's moment after two changes more than an hour apart keeps its files; before the oldest change of a full list, no floor (ruleAt, endOf)");
 }
 
 console.log(`${passed} passed`);

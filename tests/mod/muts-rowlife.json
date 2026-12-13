@@ -300,16 +300,16 @@
   "i = S.length ? firstAfter(S, E) + 1 : 0;"
  ],
  [
-  "RL-50 (ROWLIFE-2C2, finding C) a change keeps none of the changes before it",
+  "RL-50 (ROWLIFE-2C2, finding C) a change keeps none of the changes before it (re-aimed MOD-2C3: no age cut)",
   "rowlife.js",
-  "out = stepsOf(steps, Number.isFinite(c) ? c : Date.now()).filter(x => x[0] >= c - STEPS_KEEP_MS);",
+  "out = stepsOf(steps, Number.isFinite(c) ? c : Date.now()).slice();",
   "out = [];"
  ],
  [
-  "RL-51 (ROWLIFE-2C2, finding E) more changes at the same moment: the rule before them lost",
+  "RL-51 (ROWLIFE-2C2, finding E) more changes at the same moment: the rule before them lost (re-aimed MOD-2C3: no age cut)",
   "rowlife.js",
-  ".filter(x => x[0] >= c - STEPS_KEEP_MS);",
-  ".filter(x => x[0] >= c - STEPS_KEEP_MS && x[0] < c);"
+  "Date.now()).slice();",
+  "Date.now()).filter(x => x[0] < c);"
  ],
  [
   "RL-52 (ROWLIFE-2C2) a change from the future (a clock set back) taken",
@@ -390,9 +390,33 @@
   "  return out;\n"
  ],
  [
-  "RL-65 (ROWLIFE-2C2) Row life's changes kept however old",
+  "RL-66 (MOD-2C3, REV-ROWLIFE2 finding 2) Row life's changes cut an hour back again (an old process's moment after two changes over an hour apart lists nothing)",
   "rowlife.js",
-  ".filter(x => x[0] >= c - STEPS_KEEP_MS);",
-  ";"
+  "out = stepsOf(steps, Number.isFinite(c) ? c : Date.now()).slice();",
+  "out = stepsOf(steps, Number.isFinite(c) ? c : Date.now()).filter(x => x[0] >= c - 3_600_000);"
+ ],
+ [
+  "RL-67 (MOD-2C3, REV-ROWLIFE2 finding 2) ruleAt: a moment before the oldest change of a full list reads that change's floor",
+  "rowlife.js",
+  "return i < S.length ? { life: S[i][2] * 1000, floor: floorBefore(S, i) }",
+  "return i < S.length ? { life: S[i][2] * 1000, floor: S[i][1] ?? -Infinity }"
+ ],
+ [
+  "RL-68 (MOD-2C3, REV-ROWLIFE2 finding 2) endOf: a touch before the oldest change of a full list ends by that change's floor",
+  "rowlife.js",
+  "f = now ? floorOf(L?.floor) : floorBefore(S, i),",
+  "f = now ? floorOf(L?.floor) : S[i][1] ?? -Infinity,"
+ ],
+ [
+  "RL-69 (MOD-2C3) a list of exactly STEPS_MOST changes not taken as full",
+  "rowlife.js",
+  "i === 0 && S.length >= STEPS_MOST ?",
+  "i === 0 && S.length > STEPS_MOST ?"
+ ],
+ [
+  "RL-70 (MOD-2C3) no floor before any change of a full list",
+  "rowlife.js",
+  "i === 0 && S.length >= STEPS_MOST ?",
+  "S.length >= STEPS_MOST ?"
  ]
 ]
