@@ -722,15 +722,21 @@ export class Monitor {
   // picture asked afresh; none: the plain grid. The space before's place and view are written as they were left; a
   // pane's closed in the engine when no other view shows it (nav.js letGo). (A pane its ✕ left standing stays as it
   // said. (DOCK-2C) A pane left showing nothing by a close elsewhere: whoever closed that space closed it.)
-  follow(cx) {
+  // ((DOCK-2C3, the review of DOCK-2C2's issue 2) SAME: the same space again, Herdr's list of spaces changed under it
+  // (paneLost: Herdr closed it while this pane showed it: the gone state at once, as a copy that starts with its pick gone,
+  // nothing more asked of comet-core, which forgets such a space by itself (serve's close_vanished); paneBack: listed
+  // again after this pane took it for gone: shown afresh): nothing of it is written or let go first.)
+  follow(cx, same = false) {
     if (this.closed) return;
-    const id = this.nav.want();
-    if (id === (this.space?.id ?? null)) return;
+    const id = this.nav.want(), again = same && id !== null && id === (this.space?.id ?? null);
+    if (id === (this.space?.id ?? null) && !again) return;
     if (!id && this.nav.done && this.form === "pane") return;
-    if (this.space && !this.space.missing) this.nav.save();
-    this.canvas.save();
-    // ((PS) To no space: its point dropped by whoever closed that space.)
-    if (this.form === "pane" && this.space && id) this.nav.letGo(this.space, Boolean(this.always ?? this.pic?.space?.always), cx);
+    if (!again) {
+      if (this.space && !this.space.missing) this.nav.save();
+      this.canvas.save();
+      // ((PS) To no space: its point dropped by whoever closed that space.)
+      if (this.form === "pane" && this.space && id) this.nav.letGo(this.space, Boolean(this.always ?? this.pic?.space?.always), cx);
+    }
     this.gen++;
     this.looping = false;
     this.wake?.();
@@ -952,6 +958,9 @@ export class Monitor {
       if (!a.ok && a.code === "other_machine") { this.fail({ ...a, code: "remote" }, cx); return; }
       // ((FP) Whole Mac's next answered no_space: this comet-core has none (an engine from before it): said, asked no more.)
       if (this.macGone(a, cx)) return;
+      // ((DOCK-2C3, the review of DOCK-2C2's issue 2) A pane's no_space for a space Herdr no longer lists (Herdr closed it):
+      // the gone state, asked no more (not "a space made just now", asked again every 3 s).)
+      if (!a.ok && a.code === "no_space" && this.paneLost()) { this.follow(cx, true); return; }
       this.fail(a.ok ? { code: "garbled", message: `comet-core answered ${a.answer.kind}` } : a, cx);
       // (Not ready yet, the space's folder still being listed: comet-core answers that after its wait, so soon again.)
       await idle(cx.sleep(a.code === "missing" ? 10000 : a.code === "io" ? 1000 : 3000), "sleep");
@@ -3380,6 +3389,10 @@ export class Monitor {
   }
   // ((DOCK-2C2) A pane whose picked space Herdr no longer has.)
   paneGone() { return this.form === "pane" && this.state === "gone"; }
+  // ((DOCK-2C3, the review of DOCK-2C2's issue 2) A pane showing a space Herdr no longer lists (Herdr closed it meanwhile),
+  // and a gone pane whose space Herdr lists again: either follows afresh (follow's SAME), from render or the loop.)
+  paneLost() { return this.form === "pane" && Boolean(this.space) && !this.space.missing && this.nav.spaceOf(this.space.id)?.missing === true; }
+  paneBack() { return this.paneGone() && Boolean(this.space) && this.nav.spaceOf(this.space.id)?.missing !== true; }
   pollCheck(cx) { const pk = this.pollKey(); if (pk !== this.pollWas) { this.pollWas = pk; cx?.timer?.after(0, cx => this.bgSync(cx)); } }
   // ((FRAMES-B1, cut 5) What the bar takes of the chips while they're a part of their own: their counts (for their room),
   // no flashes, as chipsBar's answer has them.)
@@ -5513,6 +5526,9 @@ export class Monitor {
     // (B1, PS) The space this copy shows changed (the layout: the mark moved; a pane: @'s point, its record): the copy
     // follows it (after this render: it redraws every part).
     if ((this.nav.want() ?? null) !== (this.space?.id ?? null) && !this.following) { this.following = true; cx.timer.after(0, cx => { this.following = false; this.follow(cx); }); }
+    // ((DOCK-2C3, the review of DOCK-2C2's issue 2) A pane's space closed in Herdr while it shows it: the gone state at once;
+    // listed again: shown afresh.)
+    else if (!this.following && (this.paneLost() || this.paneBack())) { this.following = true; cx.timer.after(0, cx => { this.following = false; this.follow(cx, true); }); }
     // (A2b, PS) The mark moved to another space, or cleared: what was tracked in another space goes (comet.track names
     // its space). Every copy watches the mark for it, a pane too (no comet layout may be open), though a pane's own
     // space doesn't follow the mark.

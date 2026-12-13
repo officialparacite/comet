@@ -12,16 +12,16 @@
   "    if (this.form !== \"pane\") return (spaces() ?? []).find(s => s.active)?.id ?? null;"
  ],
  [
-  "the mark moving moves nothing",
+  "the mark moving moves nothing (re-aimed DOCK-2C3: the line changed, the same intent)",
   "main.js",
-  "    if (id === (this.space?.id ?? null)) return;\n    if (!id && this.nav.done",
+  "    if (id === (this.space?.id ?? null) && !again) return;\n    if (!id && this.nav.done",
   "    if (id !== \"never\") return;\n    if (!id && this.nav.done"
  ],
  [
-  "a move forgets to write the old space's place",
+  "a move forgets to write the old space's place (re-aimed DOCK-2C3: the line changed, the same intent)",
   "main.js",
-  "    if (this.space && !this.space.missing) this.nav.save();\n    this.canvas.save();",
-  "    this.canvas.save();"
+  "      if (this.space && !this.space.missing) this.nav.save();\n      this.canvas.save();",
+  "      this.canvas.save();"
  ],
  [
   "a move doesn't bring the new space's place back",

@@ -1,0 +1,94 @@
+// The review of DOCK-2C2 (part DOCK-2C3, Dec 14 2026; semantic-review/2026-12-13-pr-dock2c2.md): a pane whose picked space
+// Herdr closes while it shows it goes to the gone state at once and asks no more, and comes back if Herdr lists it again
+// (issue 2, sections 1-2). Each section fails on the mod of the commit before its fix, d5becdb's for all
+// (COMET_MOD=<its mod/mods/comet> DOCK2C3_ONLY=N). The mod over the strict stub, as dock2c2.mjs.
+//   TZ=UTC node tests/mod/dock2c3.mjs
+process.env.TZ = "UTC";
+import assert from "node:assert/strict";
+import { world, picture, text, S, RIFT, riftSpace } from "./harness.mjs";
+
+let passed = 0;
+const ONLY = process.env.DOCK2C3_ONLY ? Number(process.env.DOCK2C3_ONLY) : null;
+let section = 0;
+const on = () => { ++section; return ONLY === null || ONLY === section; };
+const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
+const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; assert.deepEqual(w.h.twoHovers ?? [], [], "GPUI keeps one hover handler per element");
+  assert.deepEqual((w.h.foreign ?? []).map(r => r.command), [], "comet runs no program but comet-core"); };
+const FAM = picture("families");
+const hintText = w => text(w.byId("hint-text"));
+const press = w => w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
+const TABS = [{ id: "tb1", index: 1, name: "1", active: true }, { id: "tb2", index: 2, name: "2", active: false }];
+const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/Users/owner/api", tabs: [{ id: "tb7", index: 1, name: "server", active: true }] });
+const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "t1", shown: null, agent: null, cwd: "/" };
+const term = (pane, tab, focused = true) => ({ pane, terminal: `t${pane.slice(1)}`, tab, title: "zsh", name: null, focused, zoomed: false });
+const cpane = (pane, tab) => ({ pane, terminal: null, mod: "comet", tab, title: "comet", name: null, focused: false, zoomed: false });
+// Every comet-core call naming space ID.
+const callsOf = (w, id) => w.core.calls.filter(c => c.includes(id));
+// A docked pane in rift's tab 1, beside p1, showing api (its pick), api open: drawn with its picture.
+async function apiPane(more = {}) {
+  const panes = [term("p1", "tb1"), cpane("p50", "tb1")];
+  const w = await world({ spaces: [riftSpace({ tabs: TABS }), API()], pics: [FAM], props: { dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [1200, 700], opened: ["sp2"],
+    shared: { "comet.mark": null, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: "sp2" } } }, ...more });
+  await w.frame(600); await w.frame(600);
+  const m = w.monitor();
+  assert.deepEqual([m.form, m.space?.id, m.state, Boolean(m.pic)], ["pane", "sp2", "ok", true], "(the pane shows api, its picture drawn)");
+  return w;
+}
+const GONE = (name, x = "its \u2715 closes this pane") => `${name} isn't in Herdr any more \u00b7 \u2026 \u203a Space shown picks another \u00b7 ${x}`;
+// Herdr's spaces change (SPACES): Herdr renders again the copies whose last render read spaces() (v0.1.21 mods.rs
+// snapshot_changed, window.rs refresh_mods_matching), which the stub doesn't: the root marked so, once the check has seen
+// that its last render read them.
+async function spacesNow(w, list) {
+  w.h.reads = []; w.h.dirty.add(w.root); w.draw();
+  assert(w.h.reads.some(r => r.name === "spaces" && r.view === w.root), "(the copy's render reads Herdr's spaces: Herdr draws it again when they change)");
+  w.h.spaces = list; w.h.dirty.add(w.root);
+}
+
+// ---- 1. (issue 2) Herdr closes the space a pane shows: at its next draw the pane is in the gone state (no words in the
+// ---- panel, the hint names the space), nothing more is asked of comet-core, nothing of the space is let go or written;
+// ---- Herdr lists it again: shown afresh ----
+if (on()) {
+  const w = await apiPane(), m = w.monitor();
+  // Herdr closes api (comet-core still lists it for a tick: serve reads Herdr's spaces on its own clock).
+  const n0 = callsOf(w, "sp2").length, place0 = JSON.stringify(w.h.shared.get("comet.place.sp2") ?? null);
+  await spacesNow(w, w.h.spaces.filter(s => s.id !== "sp2"));
+  // (Its render sees it and follows a turn on, as Herdr runs a timer of 0 ms: the stub's clock moved a little.)
+  await w.frame(1); await w.frame(1);
+  assert.deepEqual([m.state, m.space?.id, m.paneGone(), Boolean(m.pic)], ["gone", "sp2", true, false], `at its next draw: the gone state, its picture let go (${m.state})`);
+  assert(!w.byId("map-notice"), `no words in the panel (${text(w.byId("map-notice"))})`);
+  assert.equal(hintText(w), GONE("api"), hintText(w));
+  w.core.spaces.delete("sp2");
+  for (let i = 0; i < 40; i++) { await S.advance(1000); await w.frame(10); }
+  assert.deepEqual(callsOf(w, "sp2").slice(n0), [], `40 s on: nothing more asked of comet-core for api (no next, no open, no close): ${JSON.stringify(callsOf(w, "sp2").slice(n0))}`);
+  assert.equal(JSON.stringify(w.h.shared.get("comet.place.sp2") ?? null), place0, "nothing of api's written meanwhile (its place)");
+  assert.deepEqual([m.state, hintText(w)], ["gone", GONE("api")], "still gone, the same words");
+  // Herdr lists api again (the same id): shown afresh, asked again.
+  w.core.spaces.add("sp2");
+  await spacesNow(w, [...w.h.spaces, API()]);
+  await w.frame(); await w.frame(600); await w.frame(600);
+  assert.deepEqual([m.state, m.space?.missing, Boolean(m.pic)], ["ok", false, true], `listed again: shown afresh (${m.state}, ${hintText(w)})`);
+  assert(callsOf(w, "sp2").length > n0, "and asked again");
+  noErrors(w);
+  pass("(DOCK-2C3, issue 2) Herdr closes the space a pane shows: the gone state at its next draw (no panel words, the hint names it), nothing more asked of comet-core, nothing let go or written; listed again, shown afresh");
+}
+
+// ---- 2. (issue 2) the same seen first by comet-core: no render meanwhile, the loop's next answered no_space for a space
+// ---- Herdr no longer lists: the gone state (not "a space made just now", asked again every 3 s), asked no more ----
+if (on()) {
+  const w = await apiPane(), m = w.monitor();
+  w.h.spaces = w.h.spaces.filter(s => s.id !== "sp2");
+  w.core.spaces.delete("sp2");
+  // (No draw: the copy's timers and the loop alone, up to the next ask after its wait.)
+  for (let i = 0; i < 30 && m.state !== "gone"; i++) { await S.advance(1000); await S.settle(); }
+  assert.deepEqual([m.state, m.paneGone()], ["gone", true], `the loop's no_space for a space Herdr no longer lists: the gone state (${m.state})`);
+  const n0 = callsOf(w, "sp2").length;
+  for (let i = 0; i < 20; i++) { await S.advance(1000); await S.settle(); }
+  assert.equal(callsOf(w, "sp2").length, n0, "asked no more");
+  await w.frame();
+  assert(!w.byId("map-notice"), `no words in the panel (${text(w.byId("map-notice"))})`);
+  assert.equal(hintText(w), GONE("api"), hintText(w));
+  noErrors(w);
+  pass("(DOCK-2C3, issue 2) the loop's no_space for a space Herdr no longer lists (no draw meanwhile): the gone state, not the no_space notice, asked no more");
+}
+
+console.log(`\n${passed} sections passed`);

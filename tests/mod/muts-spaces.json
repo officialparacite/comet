@@ -30,10 +30,10 @@
   "    if ((markOf() ?? null) !== (this.space?.id ?? null) && !this.following)"
  ],
  [
-  "S7 follow() moves to the mark",
+  "S7 follow() moves to the mark (re-aimed DOCK-2C3: the line changed, the same intent)",
   "main.js",
-  "    const id = this.nav.want();\n    if (id === (this.space?.id ?? null)) return;",
-  "    const id = markOf();\n    if (id === (this.space?.id ?? null)) return;"
+  "    const id = this.nav.want(), again = same",
+  "    const id = markOf(), again = same"
  ],
  [
   "S8 a pane's move lets nothing go",
@@ -132,10 +132,10 @@
   " || m.addedAnywhere?.(old)));"
  ],
  [
-  "S31 a pane's move clears the track",
+  "S31 a pane's move clears the track (re-aimed DOCK-2C3: the line changed, the same intent)",
   "main.js",
-  "    this.canvas.save();\n    // ((PS) To no space:",
-  "    this.canvas.save();\n    { const tr0 = trackOf(); if (tr0 && tr0.space !== markOf()) setShared(TRACK, null); }\n    // ((PS) To no space:"
+  "      this.canvas.save();\n      // ((PS) To no space:",
+  "      this.canvas.save();\n      { const tr0 = trackOf(); if (tr0 && tr0.space !== markOf()) setShared(TRACK, null); }\n      // ((PS) To no space:"
  ],
  [
   "S32 a pane gone closes nothing",
