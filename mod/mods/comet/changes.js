@@ -149,8 +149,11 @@ const clockMs = () => (typeof performance !== "undefined" && typeof performance.
 const SHARE = "comet.share", SHARES = new Map();
 export const SHARE_ON = { on: true };
 /** The series table KEY, joined (its users counted). */
+// ((MOD-2C3, REV-MOD-2C2 finding 2) Any other table found with no user let go first: a cut in shareGone (its first call,
+// at the table's key) left one in SHARES with its entries, to the build's end unless its own series joined again.)
 export function shareJoin(key) {
   const R = SHARES;
+  for (const [k, X] of R) if (k !== key && !(X.users > 0)) { R.delete(k); X.f.clear(); X.o.clear(); }
   let T = R.get(key);
   if (!T) R.set(key, (T = { key, f: new Map(), o: new Map(), users: 0 }));
   T.users++;
@@ -504,7 +507,9 @@ export class Book {
   /** ((CRASH4) Its series' table left (a view closed, another space, the Book let go). */
   // ((MOD-2C2, REV-MOD-2C1 finding 2) Its user taken off the count before `shared` goes, with no call between (Herdr's
   // cut lands at a call): cut at shareLeave's start, `shared` was null and the count still had it, so no later leave took
-  // it off and the table stayed to the build's end.)
+  // it off and the table stayed to the build's end.) ((MOD-2C3, REV-MOD-2C2 finding 2) Not every order closes it: a cut
+  // in shareGone, at its first call, leaves the table in SHARES with no user and its entries; the next join of any series
+  // lets it go (shareJoin).)
   leave() {
     const T = this.shared;
     if (T === null) return;

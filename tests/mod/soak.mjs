@@ -1471,6 +1471,30 @@ if (on(16)) {
         assert.equal(tab(), null, "(the Book let go: its series table goes)");
       } finally { Date.now = was; CH.SHARE_ON.on = share0; }
     }
+    // ((MOD-2C3, REV-MOD-2C2 finding 2) b4's fourth variant: a cut in shareGone, at its first call (the table's key read): the
+    // Book's user is off the count and `shared` gone, the table still in SHARES with its entries. The next join of another
+    // series (a new run) lets it go (05a289c: it stayed to the build's end unless the same series joined again).
+    {
+      const share0 = CH.SHARE_ON.on;
+      CH.SHARE_ON.on = true;
+      try {
+        const sp = "sp16b4d", g = (path, v) => e(path, v, Date.now() - 60000), pic = (seq, run, files) => ({ kind: "picture", seq, run, at: Date.now(), behind_ms: 0, files, outside: [], procs: [], alerts: [] });
+        const k1 = `${sp}\u00001\u0000[]`, tab = k => CH.sharesNow().find(x => x[0] === k) ?? null;
+        const B5 = new CH.Book(null, () => 10000, sp);
+        B5.whole(pic(1, 1, [g("a1", 1), g("a2", 1)]), "[]");
+        const T = B5.shared, key = T.key;
+        assert(tab(k1)?.[1] === 1, `(run 1's table joined once: ${JSON.stringify(tab(k1))})`);
+        Object.defineProperty(T, "key", { configurable: true, enumerable: true, get() { if (spin.on) { spin.hit++; for (;;) { /* the job runs past its budget */ } } return key; } });
+        const hit = spin.hit;
+        cutIn(() => B5.drop("a test's drop"));
+        Object.defineProperty(T, "key", { configurable: true, enumerable: true, writable: true, value: key });
+        assert(spin.hit > hit && B5.shared === null && tab(k1)?.[1] === 0 && tab(k1)?.[2] === 2, `(the drop cut in shareGone: the table left with no user and its entries: ${JSON.stringify(tab(k1))})`);
+        const B6 = new CH.Book(null, () => 10000, sp);
+        B6.whole(pic(1, 2, [g("a1", 1), g("a2", 1)]), "[]");
+        assert(tab(k1) === null && tab(`${sp}\u00002\u0000[]`)?.[1] === 1, `a table a cut left with no user goes at the next join of another series (${JSON.stringify(CH.sharesNow().filter(x => x[0].startsWith(sp)))}; 05a289c: kept to the build's end)`);
+        B6.drop("done");
+      } finally { CH.SHARE_ON.on = share0; }
+    }
     // ((MOD-2C2, REV-MOD-2C1 finding 3) b4's third variant: a cut in hand()'s processes (a late place's process copied),
     // the new arrivals made already: the space's late store keeps the last whole hand's two maps together, never the new
     // arrivals with the processes' records of the hand before (f238fa4: came stored a call before the processes' map).)

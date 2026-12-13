@@ -34,5 +34,11 @@
   "changes.js",
   "    const wasP = LS.procs, procsLate = new Map();",
   "    const wasP = LS.procs, procsLate = new Map(); LS.came = came;"
+ ],
+ [
+  "MOD2C3-T1 (REV-MOD-2C2 2) shareJoin lets no table a cut left with no user go (it stays to the build's end)",
+  "changes.js",
+  "  for (const [k, X] of R) if (k !== key && !(X.users > 0)) { R.delete(k); X.f.clear(); X.o.clear(); }\n",
+  ""
  ]
 ]
