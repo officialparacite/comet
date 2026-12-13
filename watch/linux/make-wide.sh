@@ -22,7 +22,7 @@ die() {
 wide() {
   local src=$1 name=$2
   [ "$(grep -c '^macro mine(u) {$' "$src")" = 1 ] || die "$name.bt must have one line 'macro mine(u) {'"
-  [ "$(grep -c '^  printf("# comet 1 kind=[a-z]* uid=%d wide=0 ' "$src")" = 1 ] || die "$name.bt must have one header printf with wide=0"
+  [ "$(grep -c '^  printf("# comet [0-9]* kind=[a-z]* uid=%d wide=0 ' "$src")" = 1 ] || die "$name.bt must have one header printf with wide=0"
   printf '// %s-wide.bt: made by make-wide.sh from %s.bt, do not edit. The same script with the account\n' "$name" "$name"
   printf '// filter off (mine() is true for every process) and wide=1 in its header. The launcher runs it while\n'
   printf '// /run/comet/user/want-others is there: its pipe then carries the events of every account (CONTRACT.md 6).\n'
@@ -32,7 +32,7 @@ wide() {
     /^macro mine\(u\) \{$/ { print; print "  true"; print "}"; skip = 1; n++; next }
     { print }
     END { if (n != 1 || skip) exit 1 }
-  ' "$src" | sed '/^  printf("# comet 1 kind=[a-z]* uid=%d wide=0 /s/ wide=0 / wide=1 /'
+  ' "$src" | sed '/^  printf("# comet [0-9]* kind=[a-z]* uid=%d wide=0 /s/ wide=0 / wide=1 /'
 }
 
 bad=0

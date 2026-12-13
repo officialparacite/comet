@@ -1,5 +1,6 @@
 {"counts": {"bad": 3, "beats": 0, "comments": 1, "cut": 0, "gaps": 0, "partial": 1, "pseudo": 0, "refused": 1, "runs": 2, "skipped": 2}}
 {"header": {"boot_ns": 5000000000, "kind": "events", "uid": 1000, "wall": "2026-12-13T01:37:40.000000+0100", "wide": 0}}
 {"comm": "cargo", "cpu": 3, "euid": 1000, "flags": 1, "k": "o", "luid": 1000, "mode": 33188, "path": "/home/owner/project/a.txt", "pid": 4242, "ppid": 4200, "seq": 1, "start": 4900000000, "t": 5001000000, "uid": 1000}
+{"comm": "mv", "cpu": 3, "euid": 1000, "existed": 0, "flags": 1, "from": "/home/owner/.ssh", "k": "r", "luid": 1000, "pid": 4242, "ppid": 4200, "seq": 2, "start": 4900000000, "t": 5002000000, "to": "/home/owner/.ssh-old", "uid": 1000}
 {"header": {"boot_ns": 7000000000, "kind": "events", "uid": 1000, "wall": "2026-12-13T01:37:40.000000+0100", "wide": 0}}
 {"comm": "cargo", "cpu": 3, "euid": 1000, "flags": 1, "k": "o", "luid": 1000, "mode": 33188, "path": "/home/owner/project/b.txt", "pid": 4242, "ppid": 4200, "seq": 1, "start": 4900000000, "t": 7001000000, "uid": 1000}

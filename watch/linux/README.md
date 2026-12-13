@@ -96,9 +96,9 @@ Check and run the same bytes in one shell:
 4. Run what you checked: `eval "$p"`. It ends with one line: `comet: installed. ...` or `comet: FAILED at ...`.
 5. `exit` leaves the clean shell, and the ssh connection with it: step 2's `exec` replaced your login shell.
 
-Install paste: 48,293 bytes, 1,359 lines, no newline at its end.
+Install paste: 48,715 bytes, 1,367 lines, no newline at its end.
 
-sha256 `9c54f62d8f981c39a6e3fee993e7815d8e0fcce60815025ed6dbb8a28753448b`
+sha256 `af3eb83532b8970f9fe6c656be4146ec12deb908bace26ddaa0d540a77014b9e`
 
 Then install the engine as you (no sudo; LW5 adds `install-engine.sh`). `comet-core doctor` checks all of the
 above without root, as `CONTRACT.md` section 8 lists.

@@ -27,7 +27,7 @@ KINDS = {
     "o": [("flags", "%d"), ("mode", "%o"), ("path", "%llu:%s")],
     "c": [("mode", "%o"), ("path", "%llu:%s"), ("target", "%llu:%s")],
     "u": [("mode", "%o"), ("path", "%llu:%s")],
-    "r": [("flags", "%llu"), ("existed", "%llu"), ("from", "%llu:%s"), ("to", "%llu:%s")],
+    "r": [("flags", "%llu"), ("existed", "%llu"), ("dirs", "%llu"), ("from", "%llu:%s"), ("to", "%llu:%s")],
     "l": [("from", "%llu:%s"), ("to", "%llu:%s")],
     "t": [("path", "%llu:%s")],
     "m": [("mode", "%o"), ("path", "%llu:%s")],
@@ -40,8 +40,13 @@ KINDS = {
     "D": [("path", "%llu:%s")],
     "S": [("mode", "%o"), ("path", "%llu:%s")],
 }
-SCRIPT_KINDS = {"comet": ("events", set("oculrtmwFfxe")), "comet-close": ("close", {"C"}),
-                "comet-readdir": ("readdir", {"D"}), "comet-stat": ("stat", {"S"})}
+# version 1's lines (the header's first number): the same but for r, which had no DIRS
+KINDS_V1 = dict(KINDS, r=[f for f in KINDS["r"] if f[0] != "dirs"])
+VERSIONS = {b"1": KINDS_V1, b"2": KINDS}
+# each script: its kind, the kinds of line it prints, the version its header says (events' r lines say DIRS
+# from version 2 on; the other kinds' lines are the same in both versions, so they still say 1)
+SCRIPT_KINDS = {"comet": ("events", set("oculrtmwFfxe"), 2), "comet-close": ("close", {"C"}, 1),
+                "comet-readdir": ("readdir", {"D"}, 1), "comet-stat": ("stat", {"S"}, 1)}
 # what a conversion may be written as in a script (a signed and an unsigned decimal print the same digits
 # for the values each field can hold; F's op is a letter or %s, its ret %d or %lld)
 SAME = {"%llu": {"%llu", "%u"}, "%u": {"%u", "%llu"}, "%d": {"%d", "%lld"}, "%lld": {"%lld", "%d"},
@@ -104,7 +109,7 @@ def check_scripts():
             problems.append(f"{name}: not a script this check knows")
             continue
         seen.add(base)
-        kind, letters = SCRIPT_KINDS[script]
+        kind, letters, version = SCRIPT_KINDS[script]
         text = open(os.path.join(LINUX, name), encoding="utf-8").read()
         printed, header, beat = set(), 0, 0
         for line, fmt, nargs in printf_calls(text):
@@ -114,7 +119,7 @@ def check_scripts():
                 problems.append(f"{name}:{line}: {want} values in the format, {nargs} arguments")
             if fmt.startswith("# comet "):
                 header += 1
-                exp = f"# comet 1 kind={kind} uid=%d wide={1 if wide else 0} boot_ns=%llu wall=%s\\n"
+                exp = f"# comet {version} kind={kind} uid=%d wide={1 if wide else 0} boot_ns=%llu wall=%s\\n"
                 if fmt != exp:
                     problems.append(f"{name}:{line}: header {fmt!r}, not {exp!r}")
                 continue
@@ -218,12 +223,13 @@ def read_stream(b):
     """The records of a stream and its counts, as CONTRACT.md 7 reads it."""
     recs, counts = [], {"skipped": 0, "bad": 0, "comments": 0, "beats": 0, "runs": 0, "refused": 0,
                         "gaps": 0, "partial": 0, "cut": 0, "pseudo": 0}
-    i, run, seq = 0, None, {}
+    i, run, seq, kinds = 0, None, {}, KINDS
     while i < len(b):
         nl = b.find(b"\n", i)
         if b.startswith(b"# comet ", i) and nl >= 0:
             m = HEADER.fullmatch(b[i:nl + 1])
-            if m and m.group(1) == b"1":
+            if m and m.group(1) in VERSIONS:
+                kinds = VERSIONS[m.group(1)]
                 run = {"kind": m.group(2).decode(), "uid": int(m.group(3)), "wide": int(m.group(4)),
                        "boot_ns": int(m.group(5)), "wall": m.group(6).decode()}
                 counts["runs"] += 1
@@ -253,10 +259,10 @@ def read_stream(b):
             continue
         try:
             k = chr(b[i])
-            if k not in KINDS or b[i + 1:i + 2] != b" ":
+            if k not in kinds or b[i + 1:i + 2] != b" ":
                 raise Bad("not an event line")
             r, j = {"k": k}, i + 2
-            spec = COMMON + KINDS[k]
+            spec = COMMON + kinds[k]
             for n, (name, conv) in enumerate(spec):
                 v, j = field(b, j, conv)
                 r[name] = v

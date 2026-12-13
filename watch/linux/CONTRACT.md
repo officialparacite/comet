@@ -215,9 +215,11 @@ use the first heartbeat (§7.2).
 
 ### 7.2 The header (first line of every run)
 
-    # comet 1 kind=events uid=1000 wide=0 boot_ns=123456789012 wall=2026-12-13T01:37:40.123456+0100
+    # comet 2 kind=events uid=1000 wide=0 boot_ns=123456789012 wall=2026-12-13T01:37:40.123456+0100
 
-- `1` is the format's version; a reader refuses (and says) a version it doesn't know.
+- The format's version: `2` for `events` (its `r` lines say DIRS, §7.4), `1` for `close`, `readdir` and `stat`
+  (their lines are the same in both). Version 1's `r` lines have no DIRS (the watcher before it): a reader takes
+  both, and refuses (and says) a version it doesn't know.
 - `kind=` one of §1's; `uid=` the owner's uid the launcher passed; `wide=` 0 or 1 (§6); `boot_ns=` CLOCK_BOOTTIME
   at that moment; `wall=` bpftrace's wall clock for that boot time (`%Y-%m-%dT%H:%M:%S.%f%z`).
 - The header is printed by bpftrace's `begin`, which runs before the other probes attach. **Events can be missing
@@ -261,7 +263,7 @@ The fields after them, by kind:
 | `o` | `FLAGS MODE N:PATH` | opened. FLAGS: 1 read, 2 write, 4 made by this open, 8 O_TRUNC, 16 opened to be run (the exec's own open), 32 O_APPEND. MODE: the file's mode in octal with its type bits (100644 a file, 40755 a folder, 20620 a device ...) |
 | `c` | `MODE N:PATH N:TARGET` | made: a folder (MODE 40xxx, its mode as made), a symlink (120777, TARGET its text), a FIFO, socket or device (the mode asked for). TARGET is `0:` but for symlinks. Regular files made by open() are `o` lines with FLAGS 4 |
 | `u` | `MODE N:PATH` | deleted (unlink or rmdir); MODE what it was |
-| `r` | `FLAGS EXISTED N:FROM N:TO` | renamed. FLAGS: renameat2's (1 NOREPLACE, 2 EXCHANGE, 4 WHITEOUT; coreutils mv tries NOREPLACE first). EXISTED 1: something was at TO and was replaced |
+| `r` | `FLAGS EXISTED DIRS N:FROM N:TO` | renamed. FLAGS: renameat2's (1 NOREPLACE, 2 EXCHANGE, 4 WHITEOUT; coreutils mv tries NOREPLACE first). EXISTED 1: something was at TO and was replaced. DIRS (version 2 on; read from the inodes' modes in the rename's security hook, before it): 1 what was at FROM is a folder (a folder moved), 2 what was at TO is (a folder replaced, or in an EXCHANGE the folder now at FROM). Version 1's `r` has no DIRS |
 | `l` | `N:FROM N:TO` | hard-linked: TO is a new name of FROM |
 | `t` | `N:PATH` | cut short (truncate, ftruncate, or an open with O_TRUNC that cut a file) |
 | `m` | `MODE N:PATH` | chmod: the new mode, with type bits |

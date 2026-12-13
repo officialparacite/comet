@@ -12,14 +12,15 @@
 // new program (mm->arg_start to mm->arg_end) and the path of the file it runs.
 //
 // The first line is the header, then a heartbeat every second:
-//   # comet 1 kind=events uid=UID wide=0 boot_ns=NS wall=TIME
+//   # comet 2 kind=events uid=UID wide=0 boot_ns=NS wall=TIME
 //   # h boot_ns=NS wall=TIME
 // Every event line: K CPU SEQ T PID START PPID UID EUID LUID N:COMM, then the fields of its kind. Strings are
 // N:BYTES (N bytes follow the colon, any byte but NUL). T and START are CLOCK_BOOTTIME ns.
 //   o FLAGS MODE N:PATH      opened (FLAGS: 1 read 2 write 4 made 8 O_TRUNC 16 exec 32 O_APPEND; MODE octal)
 //   c MODE N:PATH N:TARGET   made: a folder (its mode as made), fifo, socket, device or symlink (TARGET)
 //   u MODE N:PATH            deleted (unlink or rmdir; MODE: what it was)
-//   r FLAGS EXISTED N:FROM N:TO   renamed (FLAGS: those of renameat2; EXISTED 1: something was at TO)
+//   r FLAGS EXISTED DIRS N:FROM N:TO   renamed (FLAGS: those of renameat2; EXISTED 1: something was at TO;
+//                            DIRS: 1 what was at FROM is a folder, 2 what was at TO is, as each was before)
 //   l N:FROM N:TO            hard-linked
 //   t N:PATH                 cut short (truncate, ftruncate, an open with O_TRUNC)
 //   m MODE N:PATH            chmod
@@ -132,7 +133,7 @@ begin {
     printf("# comet-error no uid given\n");
     exit();
   }
-  printf("# comet 1 kind=events uid=%d wide=1 boot_ns=%llu wall=%s\n", $1, nsecs(boot),
+  printf("# comet 2 kind=events uid=%d wide=1 boot_ns=%llu wall=%s\n", $1, nsecs(boot),
     strftime("%Y-%m-%dT%H:%M:%S.%f%z", nsecs(boot)));
 }
 
@@ -252,11 +253,17 @@ fentry:vmlinux:security_path_link / mine($1) / {
   stash(@pd, @pk, @pa, @pb, @px, @py, args.new_dentry, 6, $a, $b, 0, 0);
 }
 
+// DIRS, kept with EXISTED (EXISTED + 2 * DIRS): 1 the inode at FROM is a folder, 2 the one at TO is (an
+// exchange moves it to FROM). Read from the inodes' modes here, before the rename.
 fentry:vmlinux:security_path_rename / mine($1) / {
   $a = walk(args.old_dir->mnt, args.old_dentry);
   $b = walk(args.new_dir->mnt, args.new_dentry);
   $ex = args.new_dentry->d_inode != 0 ? 1 : 0;
-  stash(@pd, @pk, @pa, @pb, @px, @py, args.old_dentry, 7, $a, $b, args.flags, $ex);
+  $dirs = (args.old_dentry->d_inode->i_mode & 0xF000) == 0x4000 ? 1 : 0;
+  if ($ex == 1 && (args.new_dentry->d_inode->i_mode & 0xF000) == 0x4000) {
+    $dirs = $dirs | 2;
+  }
+  stash(@pd, @pk, @pa, @pb, @px, @py, args.old_dentry, 7, $a, $b, args.flags, $ex + 2 * $dirs);
 }
 
 fentry:vmlinux:security_path_chmod / mine($1) / {
@@ -418,10 +425,10 @@ fexit:vmlinux:vfs_rename / has_key(@pd, tid) / {
     $p = @pa[tid];
     $b = @pb[tid];
     if (retval == 0) {
-      printf("r %llu %llu %llu %u %llu %d %llu %u %u %llu:%s %llu %llu %llu:%s %llu:%s\n",
+      printf("r %llu %llu %llu %u %llu %d %llu %u %u %llu:%s %llu %llu %llu %llu:%s %llu:%s\n",
         cpu, $q, nsecs(boot), pid, curtask->group_leader->start_boottime, curtask->real_parent->tgid,
         uid, curtask->cred->euid.val, curtask->loginuid.val, strlen(comm), comm,
-        @px[tid], @py[tid], strlen($p), $p, strlen($b), $b);
+        @px[tid], @py[tid] & 1, @py[tid] >> 1, strlen($p), $p, strlen($b), $b);
     } else {
       printf("F %llu %llu %llu %u %llu %d %llu %u %u %llu:%s r %d %llu:%s\n",
         cpu, $q, nsecs(boot), pid, curtask->group_leader->start_boottime, curtask->real_parent->tgid,

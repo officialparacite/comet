@@ -9,7 +9,9 @@ reader in check-format.py is written apart from this, so a disagreement between 
 The streams cover each kind of line, the strings the format must carry (spaces, quotes, backslashes, a newline,
 UTF-8 and a byte that isn't, a path cut at its front, a walked path cut at 64 levels, pseudo files, a file
 deleted while open), long arguments cut at 1020 bytes, a SEQ gap, compile warnings before the header, a second
-run in the same stream, a header of a version no reader knows, bad lines, and a line cut short at the end."""
+run in the same stream, a header of a version no reader knows, bad lines, and a line cut short at the end. The
+events kind's streams are version 2 (its r lines say DIRS); the bad stream also holds a version 1 run, whose
+r lines have no DIRS (the watcher before it), as the other kinds' streams still say 1."""
 import json
 import os
 
@@ -39,10 +41,11 @@ class Stream:
             self.counts[count] += b.count(b"\n") if count == "skipped" else 1
 
     def header(self, kind, uid=1000, wide=0, boot=5_000_000_000, version=1):
+        """A run's header; versions 1 and 2 are known (2: the events kind's, its r lines with DIRS)."""
         wall = WALL0 % (boot // 1000 % 1_000_000)
         self.data += b"# comet %d kind=%s uid=%d wide=%d boot_ns=%d wall=%s\n" % (
             version, kind.encode(), uid, wide, boot, wall.encode())
-        if version == 1:
+        if version in (1, 2):
             self.counts["runs"] += 1
             self.recs.append({"header": {"kind": kind, "uid": uid, "wide": wide, "boot_ns": boot, "wall": wall}})
             self.seq = {}
@@ -113,7 +116,7 @@ def events():
     st.raw(b"/usr/local/libexec/comet/comet.bt:130:17-37: WARNING: Expression of type: uint64 being cast\n"
            b"  $al = (int64)(curtask->mm->arg_end - $as);\n"
            b"                ~~~~~~~~~~~~~~~~~~~~\n", "skipped")
-    st.header("events")
+    st.header("events", version=2)
     st.beat(5_000_500_000)
     # a shell runs cargo: fork, exec of the rustup proxy, then the toolchain cargo on the same pid
     st.ev("f", [("child", 4243, "d"), ("childstart", 5_010_000_000, "u"), ("childppid", 4242, "d")],
@@ -137,16 +140,21 @@ def events():
     st.ev("t", [("path", P + b"/Cargo.lock", "s")])
     st.ev("o", [("flags", 2 | 32, "d"), ("mode", 0o100644, "o"), ("path", P + b"/build.log", "s")])
     # names: a folder (its mode as made), a symlink and its text, a fifo, a delete, a rename that replaced,
-    # a NOREPLACE rename, a hard link, chmod, chown of the group only, a refused unlink
+    # a NOREPLACE rename, a folder's rename (DIRS 1), an exchange of a file with a folder (DIRS 2: the one at
+    # TO), a hard link, chmod, chown of the group only, a refused unlink
     st.ev("c", [("mode", 0o40755, "o"), ("path", P + b"/target/release", "s"), ("target", b"", "s")])
     st.ev("c", [("mode", 0o120777, "o"), ("path", P + b"/latest", "s"), ("target", b"target/release", "s")],
           comm=b"ln")
     st.ev("c", [("mode", 0o10644, "o"), ("path", P + b"/fifo", "s"), ("target", b"", "s")], comm=b"mkfifo")
     st.ev("u", [("mode", 0o100644, "o"), ("path", P + b"/target/old.o", "s")], comm=b"rm")
-    st.ev("r", [("flags", 0, "u"), ("existed", 1, "u"), ("from", P + b"/Cargo.lock.tmp", "s"),
+    st.ev("r", [("flags", 0, "u"), ("existed", 1, "u"), ("dirs", 0, "u"), ("from", P + b"/Cargo.lock.tmp", "s"),
                 ("to", P + b"/Cargo.lock", "s")])
-    st.ev("r", [("flags", 1, "u"), ("existed", 0, "u"), ("from", P + b"/a.txt", "s"),
+    st.ev("r", [("flags", 1, "u"), ("existed", 0, "u"), ("dirs", 0, "u"), ("from", P + b"/a.txt", "s"),
                 ("to", P + b"/b.txt", "s")], comm=b"mv")
+    st.ev("r", [("flags", 1, "u"), ("existed", 0, "u"), ("dirs", 1, "u"), ("from", H + b"/.config", "s"),
+                ("to", H + b"/.config.bak", "s")], comm=b"mv")
+    st.ev("r", [("flags", 2, "u"), ("existed", 1, "u"), ("dirs", 2, "u"), ("from", P + b"/notes.txt", "s"),
+                ("to", P + b"/notes", "s")], comm=b"mv")
     st.ev("l", [("from", P + b"/target/x.rcgu.o", "s"), ("to", P + b"/target/deps/x.rcgu.o", "s")],
           comm=b"rustc")
     st.ev("m", [("mode", 0o100600, "o"), ("path", P + b"/secret.txt", "s")], comm=b"chmod")
@@ -190,7 +198,7 @@ def events():
     st.ev("e", [("code", 0, "d")], pid=4290, ppid=1, luid=4294967295, cpu=11, comm=b"sleep")
     st.beat(5_002_500_000)
     # the reader stayed while the run ended and the path unit started the next: a new header, SEQ from 1
-    st.header("events", boot=9_000_000_000)
+    st.header("events", boot=9_000_000_000, version=2)
     st.beat(9_000_400_000)
     st.ev("o", [("flags", 1, "d"), ("mode", 0o100644, "o"), ("path", P + b"/src/lib.rs", "s")], comm=b"rg")
     st.beat(9_001_400_000)
@@ -233,7 +241,7 @@ def stat():
 
 def wide():
     st = Stream()
-    st.header("events", wide=1)
+    st.header("events", wide=1, version=2)
     st.ev("o", [("flags", 1, "d"), ("mode", 0o100644, "o"), ("path", P + b"/src/main.rs", "s")])
     # another account and a system service: only wide mode prints them
     st.ev("o", [("flags", 1, "d"), ("mode", 0o100644, "o"), ("path", b"/home/other/notes.txt", "s")],
@@ -249,14 +257,17 @@ def wide():
 def bad():
     st = Stream()
     st.raw(b"some other line before any header\n", "skipped")
+    # a version 1 run (the watcher before DIRS): its r lines have none
     st.header("events")
     st.ev("o", [("flags", 1, "d"), ("mode", 0o100644, "o"), ("path", P + b"/a.txt", "s")])
+    st.ev("r", [("flags", 1, "u"), ("existed", 0, "u"), ("from", H + b"/.ssh", "s"), ("to", H + b"/.ssh-old", "s")],
+          comm=b"mv")
     st.raw(b"o 3 2 not-a-number\n", "bad")
     st.raw(b"Z 3 3 5000000000 1 1 1 1000 1000 1000 3:zzz\n", "bad")
     st.raw(b"# a comment line, which a reader ignores\n", "comments")
     st.raw(b"WARNING: Unable to attach probe: fexit:vmlinux:vfs_mknod. Skipping.\n", "bad")
     # a header of a version no reader knows: its run is refused, its lines skipped until the next header
-    st.header("events", version=2, boot=6_000_000_000)
+    st.header("events", version=3, boot=6_000_000_000)
     st.raw(b"o 0 1 6000000001 1 1 1 1000 1000 1000 2:sh 1 100644 9:/etc/host\n", "skipped")
     st.header("events", boot=7_000_000_000)
     st.ev("o", [("flags", 1, "d"), ("mode", 0o100644, "o"), ("path", P + b"/b.txt", "s")])
