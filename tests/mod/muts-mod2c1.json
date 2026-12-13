@@ -7,5 +7,8 @@
  ["MOD2C1-5 (Low 4) a whole place lets go of nothing it didn't hold (57b3d06: a left view's entries kept to the series' end)", "changes.js", "    this.F.sweep(seq); this.O.sweep(seq);\n", ""],
  ["MOD2C1-6 (Low 4) the sweep lets go of a newer entry (a view ahead's: no longer shared)", "changes.js", "if (!this.at.has(p) && Number.isFinite(t?.v) && t.v <= seq) M.delete(p);", "if (!this.at.has(p) && Number.isFinite(t?.v)) M.delete(p);"],
  ["MOD2C1-7 (Low 4) the sweep lets go of the entries the list holds (no longer shared)", "changes.js", "if (!this.at.has(p) && Number.isFinite(t?.v) && t.v <= seq) M.delete(p);", "if (Number.isFinite(t?.v) && t.v <= seq) M.delete(p);"],
- ["MOD2C1-8 (Low 4) a Book's first whole picture sweeps nothing", "changes.js", "      F.sweep(seq); O.sweep(seq);\n", ""]
+ ["MOD2C1-8 (Low 4) a Book's first whole picture sweeps nothing", "changes.js", "      F.sweep(seq); O.sweep(seq);\n", ""],
+ ["MOD2C1-9 (Low 5) a --run refusal's mark kept for good (57b3d06: a blank after a rollback and a reinstall names no run: a whole picture)", "main.js", "    if (this.run !== null) this.noRun = false;\n", ""],
+ ["MOD2C1-10 (Low 5) a refusal of --changes by an engine with no runs takes the next picture's run for its own (57b3d06: whole pictures for the copy's life after a reinstall)", "main.js", "this.noChangesRun = this.run ?? (this.noRun ? RUNLESS : null);", "this.noChangesRun = this.run;"],
+ ["MOD2C1-11 (Low 6) 918233d's rule: no run named while the copy has none (a blank after a transient error gets a whole picture)", "main.js", "run: this.noRun && this.run === null ? null : runOf({ run: B.run })", "run: this.run === null ? null : runOf({ run: B.run })"]
 ]

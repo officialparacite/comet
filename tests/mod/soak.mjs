@@ -1976,7 +1976,63 @@ if (on(18)) {
     assert(drawn !== null && drawn <= 4000, `the engine started again with a new run: its picture drawn ${drawn} ms after (asks ${JSON.stringify(w.core.calls.filter(c => c[0] === "next").slice(-3))})`);
     noErrors(w);
   }
-  pass("(CRASH4, GATE-C3's run 1) a view never drops to whole pictures for good: its asks name the Book's picture through a long staged job with newer pictures meanwhile (no misfit), and three misfits pause --changes for CHANGES_PAUSE_MS, then it's asked and taken again");
+  // ((MOD-2C1) A copy whose picture a transient error let go (no_space a moment: comet-core couldn't find the space) while
+  // the engine keeps its run and record; DO(w, m) first, with the run's pictures drawn as changes. What the copy asked
+  // once the error ended, and whether that answer came as changes.)
+  const blankAfter = async (run, seq0, DO = null) => {
+    const w = await world({ pics: [], history: 0 });
+    w.core.restart(run);
+    w.core.push(pic(seq0, base.at));
+    const m = w.monitor();
+    for (let i = 0; i < 30 && Number(m.pic?.seq) !== seq0; i++) await w.frame(200);
+    let at = base.at, seq = seq0;
+    if (DO) ({ at, seq, run } = await DO(w, m, at, seq));
+    // (Its run's pictures drawn as changes: the Book holds one to ask after.)
+    const ch0 = m.changesN.changes;
+    for (let k = 0; k < 3; k++) { at += 500; seq++; w.core.push(pic(seq, at)); for (let i = 0; i < 15 && Number(m.pic?.seq) !== seq; i++) await w.frame(200); }
+    assert(Number(m.pic?.seq) === seq && m.run === run && m.book?.holds && m.changesN.changes > ch0, `(run ${run}'s pictures drawn as changes: ${m.pic?.seq} of ${seq}, run ${m.run}, ${JSON.stringify(m.changesN)})`);
+    w.core.errors.next = { code: "no_space", message: `no space ${m.space?.id ?? ""} in Herdr`, help: "`herdr-app ls` lists the spaces and their ids" };
+    at += 500; seq++; w.core.push(pic(seq, at));
+    for (let i = 0; i < 30 && m.pic; i++) await w.frame(200);
+    assert(!m.pic && m.book?.holds && Number(m.book.seq) === seq, `(the transient error let the picture go, the Book kept seq ${seq}: ${m.pic?.seq}, ${m.book?.holds}, ${m.book?.seq})`);
+    delete w.core.errors.next;
+    const n0 = w.core.calls.length, given = w.core.changesGiven.length, whole0 = m.changesN.whole;
+    for (let i = 0; i < 40 && !m.pic; i++) await w.frame(200);
+    const ask = w.core.calls.slice(n0).find(c => c[0] === "next") ?? null;
+    noErrors(w);
+    return { m, w, seq, ask, changes: w.core.changesGiven.length > given && m.changesN.whole === whole0 };
+  };
+  {
+    // (e) (MOD-2C1, REV-CRASH5 Low 6) The copy, blank, names the Book's picture with its run, so the engine that kept its
+    // run answers changes (918233d named no run while the copy had none: a whole picture, ~449 KB on his engine, where
+    // changes would do). Soak 18 d can't tell the two: a new engine answers its own picture at once either way.
+    const r = await blankAfter(7771, 700);
+    assert(Number(r.m.pic?.seq) === r.seq && r.ask?.includes("--run") && r.changes, `a copy a transient error left blank while the engine keeps its run asks after the Book's picture with that run, and its next answer is changes (asked ${JSON.stringify(r.ask)}, drawn ${r.m.pic?.seq}, ${JSON.stringify(r.m.changesN)}; 918233d's rule: no --run, a whole picture)`);
+  }
+  {
+    // (f) (MOD-2C1, REV-CRASH5 Low 5) The same after a rollback and a reinstall in one copy's life: an engine from before
+    // E6 refuses --run (the copy marks noRun) and sends pictures with no run; the new engine comes back with a run and its
+    // pictures are drawn, which ends the mark. Then the blank names the run again, and the answer is changes (57b3d06:
+    // noRun kept for good, so no run on a blank: a whole picture).
+    const r = await blankAfter(8881, 800, async (w, m, at, seq) => {
+      w.core.noRun = true;
+      w.core.restart(null);
+      const old = pic(1, at + 500);
+      delete old.run;
+      w.core.push(old);
+      for (let i = 0; i < 30 && !(Number(m.pic?.seq) === 1 && m.run === null); i++) await w.frame(200);
+      assert(Number(m.pic?.seq) === 1 && m.run === null && m.noRun === true && w.core.refused.some(c => c[0] === "next" && c.includes("--run")), `(rolled back: --run refused, noRun marked, the old engine's picture drawn: ${m.pic?.seq}, run ${m.run}, noRun ${m.noRun})`);
+      w.core.noRun = false;
+      w.core.restart(8882);
+      w.core.push(pic(900, at + 1000));
+      for (let i = 0; i < 40 && !(Number(m.pic?.seq) === 900 && m.run === 8882); i++) await w.frame(200);
+      assert(Number(m.pic?.seq) === 900 && m.run === 8882, `(the new engine back: its picture drawn: ${m.pic?.seq}, run ${m.run})`);
+      return { at: at + 1000, seq: 900, run: 8882 };
+    });
+    assert(r.m.noRun !== true, `a picture with a run drawn ends the --run refusal's mark (noRun ${r.m.noRun}; 57b3d06: kept for good)`);
+    assert(Number(r.m.pic?.seq) === r.seq && r.ask?.includes("--run") && r.changes, `after a rollback and a reinstall in one copy's life, a copy a transient error left blank names the run again and its next answer is changes (asked ${JSON.stringify(r.ask)}, drawn ${r.m.pic?.seq}, ${JSON.stringify(r.m.changesN)}; 57b3d06: noRun kept, no --run, a whole picture)`);
+  }
+  pass("(CRASH4, GATE-C3's run 1) a view never drops to whole pictures for good: its asks name the Book's picture through a long staged job with newer pictures meanwhile (no misfit), and three misfits pause --changes for CHANGES_PAUSE_MS, then it's asked and taken again; (MOD-2C1) a copy blanked by a transient error names the Book's run and gets changes, after a rollback and a reinstall too");
 }
 
 // ---- 19. (CRASH5, REV-CRASH4 finding 4) a series table keeps nothing of a view that left -------------------------------

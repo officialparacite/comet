@@ -191,6 +191,9 @@ export const CHANGES_WAIT_MS = 20, CHANGES_WAITS = 50, CHANGES_LOG = 20, CHANGES
 export const LATE_SPACES = 8;
 // ((CRASH4) How long --changes rests after CHANGES_MISFITS misfits running, before it's tried again.)
 export const CHANGES_PAUSE_MS = 60000;
+// ((MOD-2C1) The run of an engine that refused --changes when it has none (it refused --run: before E6): no picture's run
+// is taken for it, so the first picture with a run (comet-core installed again) ends the stop.)
+const RUNLESS = "runless";
 // ((MD) The digest's warm-up: entries a turn (~3 ms in Herdr's engine).
 export const CHANGES_WARM = 400;
 // ((FXJ) An answer that is the picture shown again lets the map be unless its time is this far past the copy's clock.)
@@ -874,7 +877,9 @@ export class Monitor {
       if (a === undefined) continue;
       // ((MD) An engine from before E10 refuses --changes (bad_args, its words naming it): asked as before from now on (until a
       // picture of another run: an engine started again may know it), again at once.)
-      if (!a.ok && a.code === "bad_args" && way && refusesChanges(a.message)) { this.noChanges = true; this.noChangesRun = this.run; this.noChangesUntil = null; this.changesNote("refused", a.message); this.asap = true; continue; }
+      // ((MOD-2C1) An engine with no runs (noRun: it refused --run) RUNLESS: with null, changesWay took the next picture's run
+      // for the refusing engine's, and after a rollback to one before E6 and a reinstall every answer stayed whole.)
+      if (!a.ok && a.code === "bad_args" && way && refusesChanges(a.message)) { this.noChanges = true; this.noChangesRun = this.run ?? (this.noRun ? RUNLESS : null); this.noChangesUntil = null; this.changesNote("refused", a.message); this.asap = true; continue; }
       // ((FP, the lead) An engine from before E6 refuses --run (a rollback to the older comet-core while comet is open): the
       // run let go and asked again at once without it, the picture kept (it answers as engines before E6 did).)
       // ((CRASH5) Marked (noRun): afterOf names no run then, while the copy has none from that engine's pictures.)
@@ -1397,6 +1402,10 @@ export class Monitor {
     this.run = runOf(pic);
     // ((M4) Whole Mac: a picture of another run, its track list asked again: macRunOf.)
     this.macRunOf(pic);
+    // ((MOD-2C1, REV-CRASH5 Low 5) A picture with a run drawn: its engine knows --run (one before E6 sends none), so a
+    // refusal's mark ends. Kept, a blank after a rollback and a reinstall named no run for the copy's life (afterOf), and
+    // the engine answered a whole picture where changes would do (~449 KB on his engine).)
+    if (this.run !== null) this.noRun = false;
     this.state = "ok";
     this.problem = null;
     this.lag = null;
