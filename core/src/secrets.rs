@@ -2095,6 +2095,10 @@ mod tests {
         // (Inside a script, each `***` laid over its own value: the kept text
         // between them found in order, though it repeats.)
         assert_eq!(m(&["curl", "https://x.io/?token=a1&b=&token=c2&b=&token=d3"]), ["curl", "https://x.io/?token=***&b=&token=***&b=&token=***"]);
+        // (A word with blanks that's no script, an ssh's remote command: every
+        // word's rules, a quoted value to its quote: Q35k survived once
+        // scripts' words went by their command's rules.)
+        assert_eq!(m(&["ssh", "host", "deploy --password=\"a b\" --token 'c d' ok"]), ["ssh", "host", "deploy --password=\"***\" --token '***' ok"]);
         // Leaks beside the new rules (finding 6): security's -X (hex),
         // RAR's -hp, HTTPie's -a at a cluster's end, curl's TLS password,
         // openssl's HMAC key, raw key and MAC key.

@@ -484,8 +484,9 @@ fn serve_answers_a_focus_over_history_on_disk_pages_and_a_caller_that_leaves() {
     }
     // (Part ENG-HIST6, the fourth review's finding 7) Parked answers are
     // each caller's: an agent's first page (its command line run by a shell
-    // of its own, its caller), then three hovers of another caller's (this
-    // test's): the agent's next page is still there.
+    // of its own, its caller), then as many hovers of another caller's (this
+    // test's) as a caller keeps (part ENG-HIST7: four, so one caller for all
+    // would push the agent's out): the agent's next page is still there.
     let by_shell = |args: &[&str]| {
         let c = f.command(args);
         let mut sh = Command::new("sh");
@@ -502,12 +503,12 @@ fn serve_answers_a_focus_over_history_on_disk_pages_and_a_caller_that_leaves() {
     };
     let agent = by_shell(&["history", "--space", "sp1", "--proc", &cat, "--limit", "2"]);
     let next = agent["next"].as_str().unwrap().to_string();
-    for _ in 0..3 {
+    for _ in 0..comet_core::history::PARKED {
         let (ok, h) = f.run(&["history", "--space", "sp1", "--proc", &cat, "--limit", "2"]);
         assert!(ok && h["next"].is_string(), "{h}");
     }
     let p2 = by_shell(&["history", "--space", "sp1", "--proc", &cat, "--limit", "2", "--after", &next]);
-    assert!(p2["files"].as_array().is_some_and(|a| !a.is_empty()), "the agent's next page, past three hovers of another's: {p2}");
+    assert!(p2["files"].as_array().is_some_and(|a| !a.is_empty()), "the agent's next page, past a caller's worth of another's hovers: {p2}");
     // (Part ENG-HIST7, the fifth review's finding 2) An ask that never pages
     // (`--snapshot`: the mod's hovers) parks nothing and answers no cursor;
     // and one caller (a Kiro session's sub-agents share their parent) keeps
