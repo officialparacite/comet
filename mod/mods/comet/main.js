@@ -974,6 +974,9 @@ export class Monitor {
     const at0 = Number(pic?.at);
     if (this.samePic(pic) && !(Number.isFinite(at0) && at0 > this.now() + SAME_SLACK_MS)) {
       if (Number.isFinite(at0) && at0 > this.now()) { this.base = at0; this.got = Date.now(); }
+      // ((SHOW-M4, the review of SHOW-M2's finding 4) How far behind comet-core is comes with every answer and counts no seq of
+      // its own: caught up in a quiet stretch, the same seq comes again with behind_ms 0, and the badge must go.)
+      if (behindSecs(pic.behind_ms) !== behindSecs(this.pic.behind_ms)) { this.pic.behind_ms = pic.behind_ms; this.refresh({ top: true, hint: true }, cx); }
       if (this.lag) { this.lag = null; this.showHint(true); }
       return null;
     }
@@ -2822,8 +2825,9 @@ export class Monitor {
       }
       case "missed": return { text: `missed ${num(pic?.missed ?? 0)}: the watcher dropped that many events because comet-core fell behind, so some touches aren't on the map` };
       // ((SHOW-M2, part ENG-LAG; the owner's words) The behind badge's sentence (the panel shows the cue only).)
-      case "behind": { const s = behindSecs(pic?.behind_ms) ?? 0, life = Math.round(this.L?.rowlife ?? 10);
-        return { text: `comet-core is ${num(s)} s behind: what you see happened up to ${num(s)} s ago; late files still show for their ${num(life)} s from when they arrive` }; }
+      // ((SHOW-M4, the review of SHOW-M2's finding 9) Row life as it is: 0.5 s read "1 s".)
+      case "behind": { const s = behindSecs(pic?.behind_ms) ?? 0, life = this.L?.rowlife ?? 10;
+        return { text: `comet-core is ${num(s)} s behind: what you see happened up to ${num(s)} s ago; late files still show for their ${lifeWords(life)} from when they arrive` }; }
       case "mark": {
         if (this.state === "remote") return { text: `${space} is ${this.space.machine ? `on ${this.space.machine}` : "on another machine"}: comet watches this machine's spaces only` };
         const on = this.always ?? pic?.space?.always ?? false;
@@ -2894,8 +2898,9 @@ export class Monitor {
     // the window's own buttons where the system draws none. A pane's bar is smaller (nav.js).
     const mac = this.platform === "macos";
     const left = pane ? PANE_EDGE : mac ? Math.ceil(100 / (this.zoom || 1)) : 16 * U;
-    // ((SHOW-M2, part ENG-LAG) How far behind comet-core is: the bar's badge from 2 s.)
-    return { left, parts: this.nav.parts(), here: this.nav.folder, unseen: pic?.unseen ?? 0, missed: pic?.missed ?? 0, behind: behindSecs(pic?.behind_ms) === null ? 0 : Number(pic.behind_ms),
+    // ((SHOW-M2, part ENG-LAG) How far behind comet-core is: the bar's badge from 2 s.) ((SHOW-M4, finding 12) In the badge's
+    // whole seconds: the bar is keyed on all of this, and every answer while behind brings a new behind_ms.)
+    return { left, parts: this.nav.parts(), here: this.nav.folder, unseen: pic?.unseen ?? 0, missed: pic?.missed ?? 0, behind: (behindSecs(pic?.behind_ms) ?? 0) * 1000,
       always: Boolean(this.always ?? pic?.space?.always), backName: this.backTo(), buttons: !pane && !mac && Boolean(this.buttons), pane, width: this.winW,
       mark: this.space ? { name: shown(pic?.space?.name ?? this.space.name) } : null, menu: this.menu?.kind ?? null, follow: this.followOn(), look: Boolean(this.look), places: p => { this.menuAt = p; },
       track: this.tracked() ? { label: shown(this.tracked().label) } : null, see: this.see.panels,
