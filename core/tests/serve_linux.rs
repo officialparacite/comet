@@ -15,7 +15,8 @@
 //! - a read end that went to a run past its header (beats, no header) is
 //!   closed again; a want file taken away is made again;
 //! - batches the last read end left in the queue, taken after the next open,
-//!   say nothing of that open's run (its beats, its header);
+//!   say nothing of that open's run (its beats, its header, its events
+//!   becoming whole for the self-test);
 //! - a run in the other wide mode is switched twice at most, then said
 //!   (what to look at), the complaint going with its own cause alone;
 //! - doctor's self-test through serve, by watcher (attached or not, when;
@@ -480,6 +481,44 @@ fn batches_the_last_read_end_left_say_nothing_of_the_next_opens_run() {
     let ev = f.status_of("events");
     assert!(ev["wide"].is_null(), "the last read end's header taken for the new run's: {ev}");
     assert_eq!(ev["reading"], true, "{ev}");
+    f.stop();
+}
+
+#[test]
+fn the_last_read_ends_first_beat_doesnt_make_the_next_open_ready() {
+    // doctor's self-test asked just after a reopen, serve behind: the batch
+    // with the last run's first beat (its events becoming whole), taken
+    // after the open, isn't the new run's. Taken for it, serve would answer
+    // 3 s later as if the new run were ready, before that run saw doctor's work.
+    let mut f = Fake::new("serve-linux-ready");
+    f.env.push(("COMET_SLOW_BATCH_MS", "400".into()));
+    f.start();
+    let pipe = f.run.join("events.pipe");
+    f.run_ok(&["open", "--space", "sp1"]);
+    wait_for("events.pipe read", Duration::from_secs(8), || read_end(&pipe));
+    // 11 lines before a header, each write a batch of its own, then the
+    // header and the run's first beat in one: 12 batches, about 4.8 s of serve's.
+    for _ in 0..11 {
+        f.write("events.pipe", "a warning\n");
+        std::thread::sleep(Duration::from_millis(40));
+    }
+    f.write("events.pipe", &(f.header("events") + &f.beat()));
+    reopen_after(&f, "1234", "5678");
+    // The test's own setup: that batch is still queued after the open.
+    let ev = f.status_of("events");
+    assert_eq!(ev["lines"]["runs"], 0, "the first beat was taken before the open: nothing is tested: {ev}");
+    // The self-test as doctor asks it (every watcher wanted meanwhile).
+    let sock = f.root.join("state/sock");
+    let probe = std::thread::spawn(move || {
+        let req = comet_core::proto::Request::Probe { kind: "all".into(), wait: 6.0, pid: Some(1) };
+        comet_core::proto::ask(&sock, &req, Duration::from_secs(20))
+    });
+    wait_for("the last read end's first beat taken", Duration::from_secs(8), || f.status_of("events")["lines"]["runs"] == 1);
+    assert!(!probe.is_finished(), "the self-test was answered before that beat was taken: nothing is tested");
+    let answer: Value = serde_json::from_str(&probe.join().unwrap().unwrap()).unwrap();
+    let ev = answer["watchers"].as_array().unwrap().iter().find(|w| w["kind"] == "events").unwrap().clone();
+    assert!(ev["ready_ms"].is_null(), "the last read end's first beat made the new run ready: {answer}");
+    assert_eq!(ev["opened"], true, "{answer}");
     f.stop();
 }
 
