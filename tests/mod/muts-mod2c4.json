@@ -74,8 +74,8 @@
 [
 "MOD2C4-12 (item 1) a process's moment leaves its folders out (f238fa4's halves.js:147)",
 "halves.js",
-"    if (!Array.isArray(who) || typeof e.path !== \"string\" || (e.folded && !e.did)) continue;",
-"    if (!Array.isArray(who) || typeof e.path !== \"string\" || (e.folder && !e.folded) || (e.folded && !e.did)) continue;"
+"    if (!Array.isArray(who) || typeof e.path !== \"string\" || (e.folded && !e.did) || (e.folder && !e.folded && !(Number.isFinite(e.last) || typeof e.gone === \"number\"))) continue;",
+"    if (!Array.isArray(who) || typeof e.path !== \"string\" || (e.folder && !e.folded) || (e.folded && !e.did) || (e.folder && !e.folded && !(Number.isFinite(e.last) || typeof e.gone === \"number\"))) continue;"
 ],
 [
 "MOD2C4-13 (item 1) History's folder entries lose their slash",
@@ -92,8 +92,8 @@
 [
 "MOD2C4-15 (item 1) the flow takes no folder touch (no ripple, no cable for find)",
 "flow.js",
-"    if (!e || typeof e.path !== \"string\" || !e.folder || e.folded || !Array.isArray(e.who)) continue;\n    let last = null;",
-"    if (!e || typeof e.path !== \"string\" || !e.folder || e.folded || !Array.isArray(e.who) || true) continue;\n    let last = null;"
+"    if (!e || typeof e.path !== \"string\" || !e.folder || e.folded || !Array.isArray(e.who) || !(Number.isFinite(e.last) || typeof e.gone === \"number\")) continue;\n    let last = null;",
+"    if (!e || typeof e.path !== \"string\" || !e.folder || e.folded || !Array.isArray(e.who) || !(Number.isFinite(e.last) || typeof e.gone === \"number\") || true) continue;\n    let last = null;"
 ],
 [
 "MOD2C4-16 (item 1) a cable from a process's file touches alone (find none)",
@@ -110,7 +110,7 @@
 [
 "MOD2C4-18 (item 1) a gray folder counts its own touch in its +N",
 "tree.js",
-"  const selfW = r => { const x = ix?.recs.get(r.key); return x !== undefined && x.fo && x.a === r.a ? x.w : 0; };",
+"  const selfW = r => { const x = ix?.recs.get(r.key); return x !== undefined && x.fo && !x.dir && x.a === r.a ? x.w : 0; };",
 "  const selfW = r => 0;"
 ],
 [
