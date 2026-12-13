@@ -166,17 +166,24 @@ export const headOf = pic => JSON.stringify([pic?.space ?? null, pic?.unseen ?? 
 // ((SHOW-M7, the review of SHOW-M6, finding 1) A check's row of kind "gone" (a program that only deleted the file) goes
 // as the engine sends it: its kind "write" (the engine counts a delete as a write in a row's kind), its times the deletion
 // alone: [id, "write", n, T, {gone: T}].)
+// ((SHOW-M7, the contract's amendment) A row whose only kind is its own at its time goes in four elements, as the engine
+// sends it (no kinds object); every other row, and a delete-only one always, with the object.)
 export function whoKinds(e) {
   const who = Array.isArray(e?.who) ? e.who : null;
   if (!who || !who.length) return e;
   let newest = null;
+  const own = w => w.length >= 5 && w[4] !== null && typeof w[4] === "object" && !Array.isArray(w[4]);
   for (const w of who) {
     if (!Array.isArray(w) || typeof w[1] !== "string") continue;
-    if (w[1] === "gone" && (w.length < 5 || w[4] === null || typeof w[4] !== "object")) { w.length = 4; w[1] = "write"; w[4] = Number.isFinite(w[3]) ? { gone: w[3] } : {}; }
-    else if (w.length < 5 || w[4] === null || typeof w[4] !== "object") { w.length = 4; w[4] = Number.isFinite(w[3]) ? { [w[1]]: w[3] } : {}; }
+    if (w[1] === "gone" && !own(w)) { w.length = 4; w[1] = "write"; w[4] = Number.isFinite(w[3]) ? { gone: w[3] } : {}; }
+    else if (!own(w)) w.length = 4;
+    else { const ks = Object.keys(w[4]); if (ks.length === 1 && ks[0] === w[1] && w[4][w[1]] === w[3]) w.length = 4; }
     if (!newest || (Number(w[3]) || 0) >= (Number(newest[3]) || 0)) newest = w;
   }
-  if (newest && typeof e.gone === "number" && !(Number(newest[4].gone) >= e.gone)) newest[4].gone = e.gone;
+  if (newest && typeof e.gone === "number" && !(Number(own(newest) ? newest[4].gone : undefined) >= e.gone)) {
+    if (!own(newest)) { newest.length = 4; newest[4] = Number.isFinite(newest[3]) ? { [newest[1]]: newest[3] } : {}; }
+    newest[4].gone = e.gone;
+  }
   return e;
 }
 /** ((MD) One series of E10's, pure (the fake engine's, and the checks' that drive the Book without a world): build(pic,
