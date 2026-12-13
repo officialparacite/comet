@@ -102,17 +102,66 @@ const LINE: u64 = 4096;
 
 /// A git file opened to read, if it's a regular file (sys.rs
 /// `open_regular`: a link followed; a pipe or a device is never opened,
-/// and nothing waits on one swapped in meanwhile).
-fn open_regular(path: &Path) -> Option<std::fs::File> {
-    crate::sys::open_regular(path).ok().flatten().map(|(f, _)| f)
+/// and nothing waits on one swapped in meanwhile), with its metadata.
+fn open_with(path: &Path) -> Option<(std::fs::File, std::fs::Metadata)> {
+    #[cfg(test)]
+    OPENED.with(|n| n.set(n.get() + 1));
+    crate::sys::open_regular(path).ok().flatten()
 }
 
-/// At most `most` bytes from the start of a git file (None: it isn't a
-/// regular file, or can't be read).
+fn open_regular(path: &Path) -> Option<std::fs::File> {
+    open_with(path).map(|(f, _)| f)
+}
+
+/// What git's small files held when last read (`read_start`), each with
+/// what its metadata said then: a lookup reads one again only once that
+/// changed (SHOW-E4, BASH-T's bug 5: serve looks each space's top up again
+/// whenever it reads Herdr's spaces, and read HEAD and the branch every
+/// time, about 26 times a picture, so the owner's view drew comet-core
+/// reading `.git`). The lookups' threads share it.
+static KEPT: std::sync::Mutex<Option<HashMap<PathBuf, (Stamp, Vec<u8>)>>> = std::sync::Mutex::new(None);
+/// At most this many files kept (a long-running serve meets new repos).
+const KEPT_FILES: usize = 256;
+
+/// What a read of a file depends on: which file it is, its size and when
+/// it last changed.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Stamp(u64, u64, u64, i64, i64, i64, i64);
+
+fn stamp(m: &std::fs::Metadata) -> Stamp {
+    Stamp(m.dev(), m.ino(), m.len(), m.mtime(), m.mtime_nsec(), m.ctime(), m.ctime_nsec())
+}
+
+/// At most `most` bytes (SMALL + 1 at most) from the start of a git file
+/// (None: it isn't a regular file, or can't be read). Its first SMALL + 1
+/// bytes are kept (`KEPT`) and read again only once its metadata changed.
 fn read_start(path: &Path, most: u64) -> Option<Vec<u8>> {
-    let mut bytes = Vec::new();
-    open_regular(path)?.take(most).read_to_end(&mut bytes).ok()?;
-    Some(bytes)
+    let most = most.min(SMALL + 1) as usize;
+    let now = std::fs::metadata(path).ok().filter(|m| m.is_file())?;
+    let kept = KEPT.lock().ok().and_then(|k| k.as_ref()?.get(path).filter(|(s, _)| *s == stamp(&now)).map(|(_, b)| b.clone()));
+    let bytes = match kept {
+        Some(bytes) => bytes,
+        None => {
+            let (f, m) = open_with(path)?;
+            let mut bytes = Vec::new();
+            f.take(SMALL + 1).read_to_end(&mut bytes).ok()?;
+            if let Ok(mut k) = KEPT.lock() {
+                let k = k.get_or_insert_with(HashMap::new);
+                if k.len() >= KEPT_FILES {
+                    k.clear();
+                }
+                k.insert(path.to_path_buf(), (stamp(&m), bytes.clone()));
+            }
+            bytes
+        }
+    };
+    Some(bytes[..bytes.len().min(most)].to_vec())
+}
+
+#[cfg(test)]
+thread_local! {
+    /// (Tests) How many git files the lookups opened on this thread.
+    static OPENED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
 /// A small git file's whole text: None if it isn't a regular file, or is
@@ -605,6 +654,38 @@ mod tests {
         assert_eq!(top(&packed.join("sub")), packed.join("sub"), "64 MB of nothing, read");
         mkfifo(&kgit.join("packed-refs"));
         assert_eq!(top(&packed.join("sub")), packed.join("sub"), "packed-refs a pipe");
+    }
+
+    #[test]
+    fn a_checkouts_git_files_are_read_again_only_once_they_changed() {
+        // (SHOW-E4, BASH-T's bug 5) serve looks a space's top up again
+        // whenever it reads Herdr's spaces: the first look reads HEAD and
+        // its branch, the next ten read nothing while they're as they
+        // were, and a commit (git writes the branch's new file and renames
+        // it in) has the branch read again, HEAD not.
+        let d = crate::temp::TempDir::new("reads");
+        let root = std::fs::canonicalize(d.path()).unwrap();
+        let (repo, home) = (root.join("r"), root.join("home"));
+        for f in [".git/objects", ".git/refs/heads", "src"] {
+            std::fs::create_dir_all(repo.join(f)).unwrap();
+        }
+        std::fs::write(repo.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+        std::fs::write(repo.join(".git/refs/heads/main"), format!("{}\n", "a".repeat(40))).unwrap();
+        let opened = || OPENED.with(|n| n.get());
+        let at = opened();
+        assert_eq!(checkout_top(&repo.join("src"), &home), repo);
+        assert_eq!(opened() - at, 2, "HEAD and the branch, each once");
+        let at = opened();
+        for _ in 0..10 {
+            assert_eq!(checkout_top(&repo.join("src"), &home), repo);
+        }
+        assert_eq!(opened() - at, 0, "nothing changed: nothing read again");
+        let new = repo.join(".git/refs/heads/main.lock");
+        std::fs::write(&new, format!("{}\n", "b".repeat(40))).unwrap();
+        std::fs::rename(&new, repo.join(".git/refs/heads/main")).unwrap();
+        let at = opened();
+        assert_eq!(checkout_top(&repo.join("src"), &home), repo);
+        assert_eq!(opened() - at, 1, "the branch read again, HEAD not");
     }
 
     #[test]
