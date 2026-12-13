@@ -572,4 +572,22 @@ if (on("m")) {
   pass("m: the 🧹 with a raise: the rows it cleared come back neither on the tree nor below the line; the chips' counts kept by their log count an older kind only after the floor");
 }
 
+// ---- n. (ROWLIFE-2C2, the review's findings B and H) a background space's History (its pictures from the space's one
+// ---- poll, the index shared by every view: history.js SpaceIndex): a floor moved with Row life back at its value (3 to
+// ---- 0.5 s and back to 3 s between two polls) lets the rows it killed go at once, dated at their death ----------------
+if (on("n")) {
+  const pic = { procs: [], files: [{ path: "src/b.rs", did: "read", last: s(5), who: [["cat", "read", 1, s(5)]] }], outside: [] };
+  const X = new HI.SpaceIndex(), Hb = new HI.History();
+  Hb.take("bg", pic, s(6), { keep: 300, life: 3, index: X, n: 1 });
+  assert.equal(Hb.space("bg").files.size, 0, "(the 5 s read alive at 6 s: above the line)");
+  // (Two clicks between the polls: 3 to 0.5 s at 6.2 s, back to 3 s at 6.3 s, as rowLifeStep writes them.)
+  let st = RL.stepsAt(undefined, s(6.2), undefined, 3), fl = RL.floorAt(undefined, s(6.2), 3);
+  st = RL.stepsAt(st, s(6.3), fl, 0.5); fl = RL.floorAt(fl, s(6.3), 0.5);
+  assert.equal(fl, s(5.8), "(the floor at 5.8 s)");
+  Hb.take("bg", pic, s(6.5), { keep: 300, life: 3, floor: fl, steps: RL.stepsOf(st, s(6.5)), index: X, n: 2 });
+  const h = Hb.space("bg").files.get("src/b.rs");
+  assert.equal(h?.moved, s(6.2), `a background space after a floor moved with Row life back at its value: the 5 s read let go at once, dated at its death (6.2 s: under 0.5 s) (${h ? (h.moved - T0) / 1000 : "still above the line"})`);
+  pass("n: a background space's History (its shared index) takes the floor: a floor moved with Row life back at its value lets the rows it killed go at once, dated at their death");
+}
+
 console.log(`${passed} passed`);

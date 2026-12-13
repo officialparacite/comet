@@ -608,7 +608,9 @@ export class SpaceIndex {
    * (ms) and O.alerts: {seq (this index's feeds), full, cr (the candidates' records), cp (their places), W}. */
   feed(pic, n, now, life, keep, o) {
     if (n !== undefined && n === this.n && this.F !== null) return this.F;
-    const cp = [], cand = ixPass(this.S, pic, now, life, keep, { alerts: o.alerts ?? null, pos: cp }), cr = new Array(cp.length);
+    // ((ROWLIFE-2C2, the review's finding B) Row life's floor too: a floor moved with Row life back at its value (two clicks
+    // between polls) looks at every entry again, as a shown space's does (ixHead).)
+    const cp = [], cand = ixPass(this.S, pic, now, life, keep, { alerts: o.alerts ?? null, floor: o.floor, pos: cp }), cr = new Array(cp.length);
     for (let k = 0; k < cp.length; k++) cr[k] = cand[2 * k];
     this.n = n;
     return this.F = { seq: ++this.fed, full: this.S.ix.bulk, cr, cp, W: whoTimes(pic) };

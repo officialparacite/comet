@@ -322,5 +322,11 @@
   "tabs.js",
   "for (const t of log.changed) this.set(t.p, kindEnds(t.e, life, ENDS, floor), now, t.e);",
   "for (const t of log.changed) this.set(t.p, kindEnds(t.e, life, ENDS), now, t.e);"
+ ],
+ [
+  "RL-54 (ROWLIFE-2C2, finding B) a background space's shared index takes no floor (a floor moved with Row life back at its value lets nothing go until each row's old end)",
+  "history.js",
+  "{ alerts: o.alerts ?? null, floor: o.floor, pos: cp }",
+  "{ alerts: o.alerts ?? null, pos: cp }"
  ]
 ]
