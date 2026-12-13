@@ -78,6 +78,17 @@ export const LENSIX = { on: true, resumed: 0, grays: 0 };
 // place), read by no mod code (a death's layout copied it whole each time); the checks' harness turns it on (harness.mjs
 // loadMod), and layout2c.mjs 9 lays layouts out with it off and on.)
 export const BYPATH = { on: false };
+// ((LAYOUT-2C3, the lead's call: the picture's tree stage about 1.4x cheaper, nothing drawn changed) TEST-ONLY switch, on in
+// the app: a kept row whose node is as its fields were made from (its members the very array of the layout before: the
+// index's memo of them holds while the node's version holds, membersNow), its process's colour, its last toucher and its
+// library mark the same, and its place, words and shape the same, takes its clock alone, its light (lightOf) not worked out
+// again: 94% of the real scene's picture layouts' rows (135,301 of 143,870 in 72 staged pictures, Busy folders open on),
+// lightOf and its checks about a quarter of a picture's layout in an interpreter. n counts them; layout2c.mjs 12 lays scenes
+// out with it off and on and compares every layout.)
+export const LIGHTKEEP = { on: true, n: 0 };
+// ((LAYOUT-2C3) TEST-ONLY switch, on in the app: rows' words kept on their nodes (treeLayout's names); layout2c.mjs 12 lays
+// scenes out with it off and on.)
+export const NAMES = { on: true };
 const NO_MEM = Object.freeze([]);
 // ((LAYOUT-2C) TEST-ONLY counts: the rows a staged layout copied from the drawn one (own), the clocks it kept for the commit.)
 export const COW = { copied: 0, settled: 0 };
@@ -1059,7 +1070,11 @@ export function treeLayout(pic, o = {}) {
   const root = emit(top, null, 0, "/", 0);
   for (const s of alone) { const n = nodes.get(s.folder); if (n) emit(n, null, 0, s.key, 0); }
   // (A live row's words, worked out for the rows shown only: a chain's from below its parent row.)
-  for (const r of out) if (r.name === null) r.name = r.node === top ? "/" : !r.node.dir ? shortDigits(r.node.name) : labelOf(r.up ?? null, r.a);
+  // ((LAYOUT-2C3) Each node's words kept on it (NAMES: TEST-ONLY switch, on in the app): a file's, its name shortened
+  // (shortDigits: its name never changes); a folder's, its words from its parent row's place (labelOf: the same parent
+  // place, the same words; the places are the node tree's own, samePlaces). ~10% of a picture's layout in an interpreter.)
+  if (NAMES.on) { for (const r of out) if (r.name === null) { const n = r.node; if (n === top) r.name = "/"; else if (!n.dir) r.name = n.sd ??= shortDigits(n.name); else { const pa = r.up?.a ?? null; if (n.lb === undefined || n.lbp !== pa) { n.lbp = pa; n.lb = labelOf(r.up ?? null, r.a); } r.name = n.lb; } } }
+  else for (const r of out) if (r.name === null) r.name = r.node === top ? "/" : !r.node.dir ? shortDigits(r.node.name) : labelOf(r.up ?? null, r.a);
   // ((T2b) A gray folder's +N (checklist 28: `.git/ +6`): the touched files it folds, the picture's entries below its
   // place that would be rows when alive (none is: it's gray), but in `/`'s tree not those of a space standing alone (its
   // own tree shows them). The index counts them per node (allN); else counted here.)
@@ -1274,7 +1289,12 @@ export function treeLayout(pic, o = {}) {
   const top0 = PILLAR_PAD, bottom = list.length ? yLast + ROW_H : PILLAR_PAD + ROW_H;
   const mid = (top0 + bottom) / 2, ph = Math.max(PILLAR_MIN, bottom - top0 + 2 * PILLAR_PAD);
   let py = mid - ph / 2;
-  const shift = py < 0 ? -py : 0, timed = FAST || cow ? new Set() : null;
+  // ((LAYOUT-2C3) Rows' light kept by their node's version: only with the quick index (its nodes' versions follow every
+  // change of what a row's light reads: a touch, a record on or off, a sensitive one; a search's, a hold's or the whole
+  // space's inputs never come with it; its members' memo holds only while the version does), for a node's own row (not a
+  // group's, not a remembered one).)
+  const keepLight = LIGHTKEEP.on && ix !== null && !whole && lit === null;
+  const shift = py < 0 ? -py : 0, timed = FAST || cow || keepLight ? new Set() : null;
   // ((LAYOUT-2C) Staged: row R's clock (from emitted row D, or light LT) kept for the commit as row I's, when it moved.)
   const timesLater = (i, r, d, lt) => {
     let tk, mt, gl, en;
@@ -1303,6 +1323,19 @@ export function treeLayout(pic, o = {}) {
       && o.live === lt.live && o.bold === (d.depth === 0) && o.engine === Boolean(d.node?.engine) && o.parent === d.parent && o.x === x && o.y === yy && o.w === w
       && o.h === ROW_H && o.guideX === (d.depth === 0 ? null : TX + (d.depth - 1) * INDENT + GUIDE_IN) && o.inp?.x === x && o.inp.y === mid && o.out?.x === RX && o.out.y === mid;
   };
+  // ((LAYOUT-2C3) Whether kept row O is what rowFill would make it from D, NAME, IS_OPEN, X, Y, W but for its light and its
+  // clock: sameButTimes' fields less the light's (LIGHTKEEP: the light the same by its node's version, which its members'
+  // array stands for, and colour).)
+  const sameButLight = (o, d, name, isOpen, x, y, w) => {
+    const yy = y + shift, mid = y + ROW_H / 2 + shift;
+    return o.key === d.key && o.real === d.a && (samePlaces || o.path === PL.show(d.a))
+      && o.root === (d.depth === 0 ? d.key : (d.tag === "/" ? "/" : d.tag)) && o.depth === d.depth && o.kind === d.kind && o.name === name && o.open === isOpen
+      && o.canOpen === (d.kind === "dir" && !d.busy) && o.folded === d.folded && o.group === d.group && o.members === d.members && o.gray === false
+      && o.manual === d.manual && o.listed === d.listed && o.busy === d.busy && o.chain === d.chain && o.space === d.space && o.pinned === d.pinned
+      && o.more === (d.more ?? 0) && o.closed === Boolean(d.closed) && o.dead === false && o.bold === (d.depth === 0) && o.engine === Boolean(d.node?.engine)
+      && o.parent === d.parent && o.x === x && o.y === yy && o.w === w && o.h === ROW_H && o.guideX === (d.depth === 0 ? null : TX + (d.depth - 1) * INDENT + GUIDE_IN)
+      && o.inp?.x === x && o.inp.y === mid && o.out?.x === RX && o.out.y === mid;
+  };
   let y = PILLAR_PAD, reused = 0;
   list.forEach((d, i) => {
     if (d.depth === 0 && i > 0) y += ROOT_GAP;
@@ -1317,6 +1350,24 @@ export function treeLayout(pic, o = {}) {
         DEATHS.rows++; timed.add(r0);
         reused++; rows.push(r0); row.set(r0.key, r0);
         return;
+      }
+    }
+    // ((LAYOUT-2C3) A kept row whose light its node's version keeps (LIGHTKEEP): its clock alone, as a death's layout keeps one.)
+    if (keepLight && d.node && !d.gnodes && d.kind !== "more" && oldRow !== null) {
+      const r0 = oldRow.get(d.key);
+      if (r0 !== undefined && r0.by != null && colors.get(r0.by) === r0.color && (mine === null || !mine.has(r0))) {
+        // (What an entry changed in place without a new version could move (its last toucher's row at the same time, its
+        // library mark): looked at as lightOf does.)
+        const be = d.node.best?.e ?? null, wl = whoLastOf(be);
+        const name0 = d.space !== null && !d.name ? spaceName(spaces.find(s => (s.id ?? s.key) === d.space)) : d.name;
+        if (wl !== null && wl[0] === r0.by && r0.lib === (r0.kind === "file" && !r0.sens && be?.library === true) && sameButLight(r0, d, name0, isOpen, x, y, w)) {
+          if (cow) timesLater(rows.length, r0, d, null); else rowTimes(r0, d);
+          LIGHTKEEP.n++; timed.add(r0);
+          reused++; rows.push(r0); row.set(r0.key, r0);
+          if (!(patchOf && r0.members === d.members)) { if (rlog === null) for (const p of r0.members) rowOf.set(p, r0.key); else for (const p of r0.members) if (rowOf.get(p) !== r0.key) { rowOf.set(p, r0.key); rlog.push(p); } }
+          if (byPath && d.node) for (const it of d.node.items) byPath.set(it.e.path, r0);
+          return;
+        }
       }
     }
     // ((SHOW-M3) The light's fields written out, not spread into the row's 60-odd: an object built so went slow (V8's

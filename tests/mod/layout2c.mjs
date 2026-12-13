@@ -1145,6 +1145,83 @@ if (on(11)) {
   await S.closeCopy(w.root);
 }
 
+// ---- 12. (LAYOUT-2C3, the lead's call: the picture's tree stage about 1.4x cheaper, nothing drawn changed) a kept row's
+// light kept by its node's version (tree.js LIGHTKEEP: its clock alone when its members are the very array of the layout
+// before (the index's memo of them holds while the node's version does), its process's colour, its last toucher and its
+// library mark the same, its place, words and shape the same), and rows' words kept on their nodes (NAMES). Two worlds, both off (as 86f154a) and on, each layout field by field: the
+// made-up build and the real scene (COMET_SHOW_REAL), each picture's layout staged as the app stages it (stage.js beforeOf,
+// its kept rows' clocks at the commit: settleTimes) and at once, deaths between; and entries changed in place with no new
+// version (a library mark, a last toucher at the same time): their rows' light worked out again.
+if (on(12)) {
+  const ST = await import(modFile("stage"));
+  assert(TR.LIGHTKEEP, "tree.js keeps a row's light by its node's version (LIGHTKEEP: 86f154a has none)");
+  const kl = (steps, staged) => {
+    const W = [false, true].map(on => ({ on, H: new VW.Health(), B: null, pics: new Map() }));
+    let k = 0, kept = 0, rowsSeen = 0;
+    for (const st of steps) {
+      const sigs = [];
+      for (const w of W) {
+        let p = w.pics.get(st.pic);
+        if (!p) { p = JSON.parse(JSON.stringify(st.pic)); w.pics.clear(); w.pics.set(st.pic, p); }
+        if (st.pre) st.pre(p);
+        // (A layout before cut off while changing the node tree (CRASH4's busy mark): the next one makes a new index, its
+        // nodes' versions from 0 again.)
+        if (st.cut && w.B?.nodes) w.B.nodes.busy = true;
+        const V = TV.treeVisible(p, { now: st.now, lens: null, count: null, whole: false, health: w.H, point: null });
+        TR.LIGHTKEEP.on = w.on; if (TR.NAMES) TR.NAMES.on = w.on;
+        const n0 = TR.LIGHTKEEP.n, before = staged && !st.death ? ST.beforeOf(w.B, true) : w.B;
+        w.B = TR.treeLayout(p, { before, now: st.now, visible: V, log: TV.logOf(p), busyOpen: true, rowlife: 10, foldto: 1, ...st.o });
+        if (staged && !st.death) TR.settleTimes(w.B);
+        if (w.on) { kept += TR.LIGHTKEEP.n - n0; if (!st.death) rowsSeen += w.B.rows.length; }
+        sigs.push(layoutSig(w.B));
+      }
+      TR.LIGHTKEEP.on = true; if (TR.NAMES) TR.NAMES.on = true;
+      const d = differs(sigs[0], sigs[1]);
+      if (d) assert.fail(`12 step ${k} (${st.what ?? ""}, ${staged ? "staged" : "at once"}): the layouts differ with the light kept and not: ${d}`);
+      k++;
+    }
+    return { k, kept, rowsSeen };
+  };
+  for (const staged of [true, false]) {
+    // (Every 97th step a layout before cut off: a new index then.)
+    const r = kl(madeUp().map((st, i) => i % 97 === 50 ? { ...st, cut: true } : st), staged);
+    assert(r.kept > r.rowsSeen / 2, `12: most rows' light kept (${r.kept} of ${r.rowsSeen} picture layouts' rows)`);
+    pass(`12: the made-up build, ${r.k} layouts ${staged ? "staged" : "at once"}: every layout the same with the light kept and not; ${r.kept} rows kept their light`);
+  }
+  if (existsSync(REAL)) {
+    const N = Number(process.env.LAYOUT2C_PICS ?? 72);
+    const pics = readFileSync(REAL, "utf8").split("\n").filter(Boolean).slice(0, N).map(l => JSON.parse(l)).map(x => x.whole ?? x.first).filter(Boolean);
+    const steps = [];
+    pics.forEach((pic, k) => { steps.push({ pic, now: pic.at, what: `picture ${k}` }); steps.push({ pic, now: pic.at + 33, death: true, what: `picture ${k} + 33 ms` }); });
+    const r = kl(steps, true);
+    assert(r.kept > r.rowsSeen * 0.8, `12: on the real scene most rows' light kept (${r.kept} of ${r.rowsSeen})`);
+    pass(`12: the real scene, ${r.k} layouts staged: every layout the same with the light kept and not; ${r.kept} of ${r.rowsSeen} picture layouts' rows kept their light`);
+  } else console.log(`SKIP: 12's real scene (${REAL} isn't here)`);
+  // (Entries changed in place, no new version: f.rs's library mark set, then g.rs's last toucher a second process at the same
+  // time (the who rows' order).)
+  {
+    const T0c = 1_796_731_700_000, HOMEc = "/Users/owner", Fc = `${HOMEc}/w/p`;
+    const SPc = { id: "spkl0000000000000000000000000001", name: "p", folder: Fc, home: HOMEc, tmp: "/private/var/folders/00/owner/T", always: false, open: true, agents: [], depth: 3, depth_all: 6 };
+    const prc = [{ id: "a@1", pid: 11, name: "cargo", argv: ["cargo"], argc: 1, parent: null, running: true, started: T0c, ended: null, count: 1, at: null, files: [], hue: "#7ee2a0" },
+      { id: "b@1", pid: 12, name: "rustc", argv: ["rustc"], argc: 1, parent: null, running: true, started: T0c, ended: null, count: 1, at: null, files: [], hue: "#e27ea0" }];
+    const at = T0c + 50000;
+    const pic = (seq, files) => ({ comet: 1, kind: "picture", seq, at: at + 100 * (seq - 1), run: 7, space: SPc, files, outside: [], procs: prc, alerts: [], unseen: 0, hidden_reads: 0, missed: 0 });
+    const f0 = () => [{ path: "src/f.rs", did: "read", last: at - 500, who: [["a@1", "read", 1, at - 500]] }, { path: "src/g.rs", did: "read", last: at - 400, who: [["a@1", "read", 1, at - 400]] }, { path: "src/h.rs", did: "write", last: at - 300, who: [["a@1", "write", 1, at - 300]] }];
+    const p1 = pic(1, f0()), p2 = pic(2, f0().map(e => e.path === "src/f.rs" ? { ...e, library: true } : e)), p3 = pic(3, f0().map(e => e.path === "src/f.rs" ? { ...e, library: true } : e.path === "src/g.rs" ? { ...e, who: [["b@1", "read", 1, at - 400], ...e.who] } : e));
+    // (And the space renamed (its row's words, nothing below it changed).)
+    const p4 = { ...pic(4, f0().map(e => e.path === "src/f.rs" ? { ...e, library: true } : e.path === "src/g.rs" ? { ...e, who: [["b@1", "read", 1, at - 400], ...e.who] } : e)), space: { ...SPc, name: "p-renamed" } };
+    const steps = [p1, p2, p3, p4].flatMap((p, i) => [{ pic: p, now: p.at, what: `in place ${i + 1}` }, { pic: p, now: p.at + 33, death: true, what: `in place ${i + 1} + 33 ms` }]);
+    for (const staged of [true, false]) kl(steps, staged);
+    // (And the changes reach the rows.)
+    const H = new VW.Health();
+    let B = null;
+    for (const p of [p1, p2, p3]) { const q = JSON.parse(JSON.stringify(p)), V = TV.treeVisible(q, { now: q.at, lens: null, count: null, whole: false, health: H, point: null }); B = TR.treeLayout(q, { before: ST.beforeOf(B, true), now: q.at, visible: V, log: TV.logOf(q), busyOpen: true, rowlife: 10, foldto: 1 }); TR.settleTimes(B); }
+    const row = p => B.row.get(B.rowOf.get(p));
+    assert(row("src/f.rs")?.lib === true && row("src/g.rs")?.by === "b@1", `(the library mark and the last toucher drawn: ${row("src/f.rs")?.lib} ${row("src/g.rs")?.by})`);
+    pass("12: entries changed in place with no new version (a library mark, a last toucher at the same time) and the space renamed: their rows' light and words worked out again, every layout the same with the light kept and not");
+  }
+}
+
 // ---- 2. show-engine's real scene ----------------------------------------------------------------------------------
 if (on(2)) {
   if (!existsSync(REAL)) console.log(`SKIP: 2 (${REAL} isn't here: COMET_SHOW_REAL names show-engine's scene-show.jsonl)`);

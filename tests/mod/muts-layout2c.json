@@ -430,5 +430,53 @@
   "main.js",
   "    const w0 = this.turnWork;\n    this.turnWork = w0 || Date.now();\n    try {\n      const n = this.hovers.length;",
   "    const w0 = 0;\n    this.turnWork = w0 || Date.now();\n    try {\n      const n = this.hovers.length;"
+ ],
+ [
+  "L2C3-30 a row's light kept whatever its node's version (its members' array not looked at)",
+  "tree.js",
+  "o.group === d.group && o.members === d.members && o.gray === false",
+  "o.group === d.group && o.gray === false"
+ ],
+ [
+  "L2C3-32 a row's light kept though its process's colour moved",
+  "tree.js",
+  "r0.by != null && colors.get(r0.by) === r0.color && (mine === null",
+  "r0.by != null && (mine === null"
+ ],
+ [
+  "L2C3-33 a row's light kept though its last toucher changed in place",
+  "tree.js",
+  "if (wl !== null && wl[0] === r0.by && r0.lib ===",
+  "if (wl !== null && r0.lib ==="
+ ],
+ [
+  "L2C3-34 a row's light kept though its library mark changed in place",
+  "tree.js",
+  "if (wl !== null && wl[0] === r0.by && r0.lib === (r0.kind === \"file\" && !r0.sens && be?.library === true) && sameButLight(",
+  "if (wl !== null && wl[0] === r0.by && sameButLight("
+ ],
+ [
+  "L2C3-35 a row whose light is kept not checked at its place",
+  "tree.js",
+  "&& o.parent === d.parent && o.x === x && o.y === yy && o.w === w && o.h === ROW_H && o.guideX === (d.depth === 0 ? null : TX + (d.depth - 1) * INDENT + GUIDE_IN)\n      && o.inp?.x === x && o.inp.y === mid && o.out?.x === RX && o.out.y === mid;\n  };\n  let y",
+  "&& o.parent === d.parent && o.h === ROW_H;\n  };\n  let y"
+ ],
+ [
+  "L2C3-37 a folder's words kept on its node whatever its parent row's place",
+  "tree.js",
+  "if (n.lb === undefined || n.lbp !== pa) { n.lbp = pa;",
+  "if (n.lb === undefined) { n.lbp = pa;"
+ ],
+ [
+  "L2C3-38 a file's words kept on its node not shortened",
+  "tree.js",
+  "r.name = n.sd ??= shortDigits(n.name);",
+  "r.name = n.sd ??= n.name;"
+ ],
+ [
+  "L2C3-39 a kept light's row keeps the clock it had (no clock written)",
+  "tree.js",
+  "          if (cow) timesLater(rows.length, r0, d, null); else rowTimes(r0, d);\n          LIGHTKEEP.n++;",
+  "          LIGHTKEEP.n++;"
  ]
 ]
