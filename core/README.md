@@ -316,12 +316,14 @@ open at once).
   the whole picture 706 KB; 9.5 s into the install, 130 KB against 664 KB. With procs as changes
   (SHOW-E2, the scene a picture every 0.1 s, each asked after the one before, then its quiet
   tail to +25 s: SHOW-E3, release): the busiest changes answer is 92 KB with every Show switch
-  off (17 KB of it procs; 14 KB on average, the tail's 18 KB at most). With Every run its own
-  comet on, the busiest is the cargo run's join 5 s after the build (+19.8 s), which renames
-  every file's rustc row (`…/cargo@PID@START/rustc` to `…/cargo/rustc`): 769 KB, answered
-  whole (as many entries changed as the picture has), and 827 KB with every switch on (1,474
-  files and 1,942 outside entries in `set`); before the runs join, 161 KB and 277 KB (757 KB
-  when procs came whole). The whole picture is 831 KB, 1,372 KB and 1,549 KB. serve's cost
+  off (17 KB of it procs; 14 KB on average over the scene and its quiet tail, 22 KB over the
+  scene alone; the tail's 18 KB at most). With Every run its own comet on, the busiest is the
+  cargo run's join at the first whole second 5 s after the build (+20.0 s), which renames every
+  file's rustc row (`…/cargo@PID@START/rustc` to `…/cargo/rustc`): 769 KB, answered whole (as
+  many entries changed as the picture has), and 839 KB with every switch on, whole too (SHOW-E4;
+  827 KB as changes when the runs joined 5 s after, +19.8 s); before the runs join, 154 KB and
+  277 KB (757 KB when procs came whole). The whole picture is 831 KB, 1,403 KB and 1,583 KB.
+  serve's cost
   for the first call at a seq (building, keeping, the line) was 2.3 ms there and 10.7 ms here
   (a picture and its line without `--changes`: 3.6 and 11.4 ms), 0.1 ms for every call after
   it at that seq.

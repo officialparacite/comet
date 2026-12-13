@@ -2446,6 +2446,9 @@ fn show_cost_of_each_switch() {
         // the changes answers' mean size.
         let procs_of = |line: &str| parse(line)["procs"].to_string().len();
         let mut parts = (0usize, 0usize, 0usize, 0usize, 0usize);
+        // (SHOW-E4, the review of SHOW-E3, its finding 8) The mean of the
+        // scene's answers alone, beside the mean with its tail.
+        let mut scene_mean = (0usize, 0usize);
         // (SHOW-E3) The busiest answer before the scene's last event and in
         // its tail: (size, kind, seconds in, its procs part).
         let mut busiest = [(0usize, String::new(), 0f64, 0usize), (0usize, String::new(), 0f64, 0usize)];
@@ -2454,6 +2457,7 @@ fn show_cost_of_each_switch() {
             let mut prev: Option<u64> = None;
             let (mut wm, mut cm, mut fm, mut fs, mut k) = (0usize, 0usize, 0f64, 0f64, 0usize);
             let (mut wp, mut cp, mut pm, mut sum, mut answers) = (0usize, 0usize, 0usize, 0usize, 0usize);
+            let (mut scene_sum, mut scene_answers) = (0usize, 0usize);
             let mut fl: Vec<f64> = Vec::new();
             scene_with(&path, Some(0.1), &mut |e, space, t| {
                 let t0 = std::time::Instant::now();
@@ -2474,6 +2478,9 @@ fn show_cost_of_each_switch() {
                         }
                         pm = pm.max(p);
                         (sum, answers) = (sum + c.len(), answers + 1);
+                        if secs <= TAIL_FROM {
+                            (scene_sum, scene_answers) = (scene_sum + c.len(), scene_answers + 1);
+                        }
                         let b = &mut busiest[usize::from(secs > TAIL_FROM)];
                         if c.len() > b.0 {
                             *b = (c.len(), parse(&c)["kind"].as_str().unwrap_or_default().to_string(), secs, p);
@@ -2489,6 +2496,7 @@ fn show_cost_of_each_switch() {
             });
             if round == 0 {
                 parts = (wp, cp, pm, sum / answers.max(1), answers);
+                scene_mean = (scene_sum / scene_answers.max(1), scene_answers);
             }
             // The engine alone: every event taken, one picture at the end.
             let run = scene_with(&path, None, &mut |_, _, _| {});
@@ -2501,7 +2509,7 @@ fn show_cost_of_each_switch() {
         firsts.sort_by(|a, b| a.total_cmp(b));
         let median = firsts[firsts.len() / 2];
         eprintln!(
-            "{name:8} whole picture at most {:>5} KB (procs {:>4} KB), busiest changes answer {:>4} KB (procs {:>4} KB; procs at most {:>4} KB; mean answer {:>3} KB of {}), first ask at a seq {:.2} ms median, {:.2} ms most ({} pictures); engine {:.0} ms for the scene's events",
+            "{name:8} whole picture at most {:>5} KB (procs {:>4} KB), busiest changes answer {:>4} KB (procs {:>4} KB; procs at most {:>4} KB; mean answer {:>3} KB of {}, the scene's alone {:>3} KB of {}), first ask at a seq {:.2} ms median, {:.2} ms most ({} pictures); engine {:.0} ms for the scene's events",
             whole_max / 1024,
             parts.0 / 1024,
             changes_max / 1024,
@@ -2509,6 +2517,8 @@ fn show_cost_of_each_switch() {
             parts.2 / 1024,
             parts.3 / 1024,
             parts.4,
+            scene_mean.0 / 1024,
+            scene_mean.1,
             median,
             first_max,
             n,
@@ -2527,8 +2537,9 @@ const TAIL_FROM: f64 = 14.75;
 /// The scene's replay with settings file `settings` and a picture every
 /// `every` seconds (None: one at its end), as `the_scene`, then (SHOW-E3)
 /// a picture every 0.1 s of its quiet tail, +14.8 s to +25 s: the build's
-/// runs join their names 5 s after their end (with Every run its own comet
-/// on, the cargo run's join at +19.8 s renames every file's rustc row).
+/// runs join their names at the first whole second 5 s after their end
+/// (with Every run its own comet on, the cargo run's join at +20.0 s
+/// renames every file's rustc row).
 fn scene_with(settings: &std::path::Path, every: Option<f64>, at_print: &mut dyn FnMut(&mut crate::engine::Engine, usize, i64)) -> crate::replay::Run {
     let tail = (148..=250).map(|k| crate::replay::When::parse(&format!("+{}.{}", k / 10, k % 10)).unwrap()).collect();
     let o = crate::replay::Options {
