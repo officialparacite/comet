@@ -18,6 +18,8 @@
 // The levels: what isn't linked, a lit row's parent folders.
 // ((SHOW-M) A library row's most when lit: half.)
 import { LIB_LEVEL } from "./look.js";
+// ((ROWLIFE-2C) Row life's floor: a change never brings dead rows back.)
+import { alive } from "./rowlife.js";
 // ((SHOW-M2) The picture's library paths (one Set a picture, made once).)
 import { libPaths } from "./flow.js";
 export const FADED = 0.22, UP = 0.8;
@@ -65,7 +67,7 @@ export const samePoint = (a, b) => (a ?? null) === (b ?? null) || Boolean(a && b
 export function touchesOf(L, pic, since = null, own = null) {
   const by = new Map(), of = new Map(), sens = new Set(), at = new Map(), rowOf = L?.rowOf instanceof Map ? L.rowOf : new Map();
   const life = (Number(L?.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000, now = Number(L?.now) || 0;
-  const ownLive = e => { if (own === null || !own.has(e.path)) return false; const t = Number.isFinite(e.last) ? e.last : typeof e.gone === "number" ? e.gone : null; return t !== null && life - (now - t) > 0; };
+  const ownLive = e => { if (own === null || !own.has(e.path)) return false; const t = Number.isFinite(e.last) ? e.last : typeof e.gone === "number" ? e.gone : null; return t !== null && alive(t, now, L); };
   for (const a of pic?.alerts ?? []) if (typeof a?.path === "string") sens.add(a.path);
   for (const list of [pic?.files, pic?.outside]) for (const e of list ?? []) {
     if (!e || typeof e.path !== "string") continue;

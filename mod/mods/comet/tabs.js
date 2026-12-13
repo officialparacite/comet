@@ -1,5 +1,7 @@
 import { kindTimesOf, kindsDone, lensEntry, lensTouchers } from "./lens.js";
 import { unseenAlerts } from "./view.js";
+// ((ROWLIFE-2C) Row life's floor: a change never brings dead rows back (FLOOR, ms: rowlife.js; none: -Infinity).)
+import { alive, sinceOf } from "./rowlife.js";
 // (FTop, the flow redesign's top bar; contract.md "Started early") The tabs, the Whole Mac tab and the kind chips'
 // counts, as pure rules: main.js reads Herdr and shared state once and hands them here; draw.js draws what comes back.
 //
@@ -167,23 +169,23 @@ const countsOf = c => c[4] > 0 ? { read: c[0], write: c[1], new: c[2], gone: c[3
 // end (read, write, new, gone, and a library read's read again; -Infinity: not counted). Not a file that counts (a
 // folder's own entry, an engine's folded folder not listed itself): every end -Infinity.)
 const KT = [0, 0, 0, 0];
-export function kindEnds(e, life, out) {
+export function kindEnds(e, life, out, floor = -Infinity) {
   out[0] = out[1] = out[2] = out[3] = out[4] = -Infinity;
   if (!e || (e.folder && !e.folded) || (e.folded && !e.did) || lastIn(e) === null) return out;
   kindTimesOf(e, KT);
-  for (let j = 0; j < 4; j++) if (KT[j] > -Infinity) out[j] = KT[j] + life;
+  for (let j = 0; j < 4; j++) if (KT[j] > floor) out[j] = KT[j] + life;
   if (out[0] > -Infinity && e.library === true && !e.sensitive) out[4] = out[0];
   return out;
 }
 const ENDS = [0, 0, 0, 0, 0];
 /** The chips' counts of picture PIC at NOW (ms) with Row life LIFE (ms), worked out afresh: {read, write, new, gone}. */
-export function liveKindCounts(pic, now, life) {
+export function liveKindCounts(pic, now, life, floor = -Infinity) {
   const c = [0, 0, 0, 0, 0];
   if (!pic) return countsOf(c);
   // (A path twice: its later entry counts, as the paths' index everywhere takes it.)
   const by = new Map();
   for (const l of [pic.files, pic.outside]) if (Array.isArray(l)) for (const e of l) if (e && typeof e.path === "string") by.set(e.path, e);
-  for (const e of by.values()) { kindEnds(e, life, ENDS); for (let j = 0; j < 5; j++) if (ENDS[j] > now) c[j]++; }
+  for (const e of by.values()) { kindEnds(e, life, ENDS, floor); for (let j = 0; j < 5; j++) if (ENDS[j] > now) c[j]++; }
   return countsOf(c);
 }
 /** The same counts kept from picture to picture: from the visible set's change log of each picture (treevis.js logOf:
@@ -200,7 +202,7 @@ export class LiveCounts {
    * Row life LIFE (ms): tree.js L.bright's rule (the touchers of each live entry seen through the lens, lens.js
    * lensTouchers), from the live files kept here instead of a layout. Every entry live under a lens has a kind live, so
    * it's among them. (No search or tracking: their unlit entries aren't the tree's.) */
-  brightUnder(lens, now, life) {
+  brightUnder(lens, now, life, floor = -Infinity) {
     const out = new Set();
     for (const x of this.by.values()) {
       const e0 = x.e;
@@ -208,26 +210,26 @@ export class LiveCounts {
       const le = lensEntry(e0, lens);
       if (!le) continue;
       const t = Number.isFinite(le.last) ? le.last : typeof le.gone === "number" ? le.gone : null;
-      if (t === null || !(Math.min(life, life - (now - t)) > 0)) continue;
-      lensTouchers(le, now - life, out, e0);
+      if (!alive(t, now, { rowlife: life / 1000, floor })) continue;
+      lensTouchers(le, sinceOf(now, { rowlife: life / 1000, floor }), out, e0);
     }
     return out;
   }
   // ((SHOW-M7) Whether path P's row lives at NOW, as of the picture taken last (the ⚠ chip's count, alertFiles): one of its
   // kinds' ends after NOW (its newest touch, of some kind, within Row life: the tree's rule).)
   lives(p, now) { const x = this.by.get(p); if (x === undefined) return false; for (let j = 0; j < 4; j++) if (x.end[j] > now) return true; return false; }
-  take(pic, now, life, log = null) {
+  take(pic, now, life, log = null, floor = -Infinity) {
     if (!pic) return countsOf([0, 0, 0, 0, 0]);
-    const ok = log !== null && !log.dup && this.ix === log.ix && this.life === life && now >= this.now && (log.n === this.n + 1 || (log.n === this.n && pic === this.pic));
-    if (!ok) this.fresh(pic, now, life);
+    const ok = log !== null && !log.dup && this.ix === log.ix && this.life === life && this.floor === floor && now >= this.now && (log.n === this.n + 1 || (log.n === this.n && pic === this.pic));
+    if (!ok) this.fresh(pic, now, life, floor);
     else {
       if (log.n !== this.n) {
         for (const p of log.gone) this.set(p, null, now);
-        for (const t of log.changed) this.set(t.p, kindEnds(t.e, life, ENDS), now, t.e);
+        for (const t of log.changed) this.set(t.p, kindEnds(t.e, life, ENDS, floor), now, t.e);
       }
       this.expire(now);
     }
-    Object.assign(this, { ix: log?.ix ?? null, n: log?.n ?? null, now, life, pic });
+    Object.assign(this, { ix: log?.ix ?? null, n: log?.n ?? null, now, life, floor, pic });
     return countsOf(this.c);
   }
   // (Path P's kinds' ends (kindEnds; null: gone): its chips follow, each kind counted while its end is after NOW. The heap
@@ -262,11 +264,11 @@ export class LiveCounts {
       }
     }
   }
-  fresh(pic, now, life) {
+  fresh(pic, now, life, floor = -Infinity) {
     this.by = new Map(); this.c = [0, 0, 0, 0, 0]; this.hk = []; this.hx = []; this.hj = [];
     const by = new Map();
     for (const l of [pic.files, pic.outside]) if (Array.isArray(l)) for (const e of l) if (e && typeof e.path === "string") by.set(e.path, e);
-    for (const e of by.values()) this.set(e.path, kindEnds(e, life, ENDS), now, e);
+    for (const e of by.values()) this.set(e.path, kindEnds(e, life, ENDS, floor), now, e);
   }
 }
 /** ((SHOW-M7, the lead's call, by the rule "a chip's count is what that chip alone would show") The ⚠ chip's count: the
@@ -295,11 +297,11 @@ export function alertPaths(pic) {
 }
 /** (alertFiles' LIVES without a tree layout's counts: each alert's file's entry in picture PIC (its later one, as the
  * paths' index takes it), its row living at NOW with Row life LIFE (ms).) */
-export function entryLives(pic, now, life) {
+export function entryLives(pic, now, life, floor = -Infinity) {
   const want = new Set((pic?.alerts ?? []).map(a => a?.path).filter(p => typeof p === "string")), by = new Map();
   if (want.size) for (const l of [pic.files, pic.outside]) if (Array.isArray(l)) for (const e of l) if (e && want.has(e.path)) by.set(e.path, e);
   const E = [0, 0, 0, 0, 0];
-  return p => { const e = by.get(p); if (e === undefined) return false; kindEnds(e, life, E); return E[0] > now || E[1] > now || E[2] > now || E[3] > now; };
+  return p => { const e = by.get(p); if (e === undefined) return false; kindEnds(e, life, E, floor); return E[0] > now || E[1] > now || E[2] > now || E[3] > now; };
 }
 // (A heap of ends on O, the earliest first: hk the ends, hx their records, hj their kinds (parallel arrays).)
 function heapPush(o, k, x, jj) {

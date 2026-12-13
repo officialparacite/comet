@@ -66,10 +66,10 @@
   "lateMs = lateMsOf(undefined)"
  ],
  [
-  "SM4-11 main.js gives its Books no Row life (re-aimed MERGE-2M: the merge's space id)",
+  "SM4-11 main.js gives its Books no Row life (re-aimed MERGE-2M: the merge's space id; MERGE-2M2a: ROWLIFE-2C2's rule after it)",
   "main.js",
-  "  newBook(id) { return new Book(this.lateOf(id), () => this.histLife() * 1000, id ?? null); }",
-  "  newBook(id) { return new Book(this.lateOf(id), null, id ?? null); }"
+  "new Book(this.lateOf(id), () => this.histLife() * 1000, id ?? null, ",
+  "new Book(this.lateOf(id), null, id ?? null, "
  ],
  [
   "SM4-12 a Book's first picture marks nothing fresh (re-aimed MOD-2C2: its fresh worked out against the picture kept after a cut)",
@@ -102,9 +102,9 @@
   ""
  ],
  [
-  "SM4-17 the late pass looks at every entry",
+  "SM4-17 the late pass looks at every entry (re-aimed MERGE-2M2a: ROWLIFE-2C2's `|| floorOn`)",
   "changes.js",
-  "      if (lateOn) for (const e of S.fresh) look(e.path);",
+  "      if (lateOn || floorOn) for (const e of S.fresh) look(e.path);",
   "      for (const e of l.slice()) look(e.path);"
  ],
  [
@@ -126,9 +126,9 @@
   "        if (h.last !== x.last) this.fresh.add(x);"
  ],
  [
-  "SM4-21 the process copies keep real times",
+  "SM4-21 the process copies keep real times (re-aimed MERGE-2M2a: ROWLIFE-2C2's `|| floorOn`)",
   "changes.js",
-  "      if (came.size || wasP.size || lateOn) lateProc(c, came, wasP.get(c.id), procsLate, lateNew, now);",
+  "      if (came.size || wasP.size || lateOn || floorOn) lateProc(c, came, wasP.get(c.id), procsLate, lateNew, now);",
   "      if (false) lateProc(c, came, wasP.get(c.id), procsLate, lateNew, now);"
  ],
  [

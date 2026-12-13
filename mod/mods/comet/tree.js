@@ -33,6 +33,8 @@ import { procColor } from "./hues.js";
 import { U, RED, textW, num } from "./look.js";
 // ((SHOW-M5) The chips' lens: the tree's entries as it sees them, and the processes a row in the tree owes to them.)
 import { lensEntry, lensTouchers, timesOf } from "./lens.js";
+// ((ROWLIFE-2C) Row life's floor: a change of Row life never brings dead rows back.)
+import { floorFor, sinceOf } from "./rowlife.js";
 // ((MD) The own files tree mode leaves out: none (round 2).)
 const NO_OWN = new Set();
 
@@ -202,7 +204,7 @@ export function placesOf(pic) {
  */
 export function treeLayout(pic, o = {}) {
   const V = o.visible ?? null, now = o.now ?? pic?.at ?? 0, T = o.tries ?? tries(null);
-  const life = rowLifeOf(o.rowlife) * 1000, foldto = foldToOf(o.foldto), group = o.group !== false;
+  const life = rowLifeOf(o.rowlife) * 1000, foldto = foldToOf(o.foldto), group = o.group !== false, LF = { rowlife: life / 1000, floor: floorFor(o.floor, now) };
   const mapIn = v => v instanceof Map ? v : new Map(Object.entries(v && typeof v === "object" ? v : {}));
   const open = mapIn(o.open), listed = mapIn(o.listed);
   const cap = Number.isFinite(o.cap) && o.cap >= 1 ? Math.floor(o.cap) : Infinity;
@@ -247,7 +249,7 @@ export function treeLayout(pic, o = {}) {
   // deltas up its folders; the folders' plans and busy folds kept while nothing below them changed (fresh). Else (and
   // the first time of a space and places) the entries are taken whole, as below.)
   const quick = !lit && held.size === 0 && !whole;
-  const IX = quick && samePlaces && B.ix?.life === life && B.ix.nodes === B.nodes && B.nodes.size < NODES_MAX ? B.ix : null;
+  const IX = quick && samePlaces && B.ix?.life === life && B.ix.floor === LF.floor && B.ix.nodes === B.nodes && B.nodes.size < NODES_MAX ? B.ix : null;
   // ---- the node tree (absolute places): `/`'s, and each standing space's own (its folder its root). (Its nodes are kept
   // from layout to layout of one space with the same places (L.nodes, by place, each knowing its folder up0): taken
   // whole, each layout stamps the ones it uses (gen), their kids and entries made again; the rest wait, unused.)
@@ -268,7 +270,7 @@ export function treeLayout(pic, o = {}) {
   // (The index's paths that left the map since the layout before (rowOf lets them go).)
   let ix = null, gone = null, mw = 0;
   if (quick) {
-    ix = IX ?? { life, nodes, recs: new Map(), w: 0, marks: [], hk: [], hv: [], lid: null, ln: null, now: -Infinity, own: null, alerted: null, kept: new Set() };
+    ix = IX ?? { life, floor: LF.floor, nodes, recs: new Map(), w: 0, marks: [], hk: [], hv: [], lid: null, ln: null, now: -Infinity, own: null, alerted: null, kept: new Set() };
     ix.kept ??= new Set();
     const recs = ix.recs, w0 = ++ix.w;
     mw = w0;
@@ -405,7 +407,9 @@ export function treeLayout(pic, o = {}) {
       const t = Number.isFinite(e.last) ? e.last : typeof e.gone === "number" ? e.gone : null, sens = Boolean(e.sensitive) || (alerted.size > 0 && alerted.has(p));
       const counts = !(e.folder && !e.folded) && (sens || ownOut.size === 0 || !ownOut.has(p));
       if (!counts) { if (x !== undefined) { off(x, p); tally(x, -1); recs.delete(p); } return; }
-      const show = t !== null && life - (now - t) > 0;
+      // ((ROWLIFE-2C2, the review's finding F) rowlife.js alive() written out (LF.floor is floorFor's already): it ran for
+      // every entry of every layout, about a quarter of the whole entries' way in an interpreter.)
+      const show = t !== null && t > LF.floor && life - (now - t) > 0;
       // ((R2F-c, E9) Every entry weighs 1, an engine's folded folder too (its own listing's touch: its touched files are
       // entries of their own since E8, so weighing it by its count counted them twice, the review of E8's finding 2:
       // target read 3,103 for 1,675 files); one with no touch time is never a row and weighs nothing in a +N.)
@@ -508,9 +512,9 @@ export function treeLayout(pic, o = {}) {
       if (unlit && !whole) return;
       // ((SHOW-M5) Through the lens: its touches of the kinds on (none: the whole space's untouched row).)
       const le = LENS && !folder ? lensEntry(e0, LENS) : e0, e = le ?? e0;
-      const t = LENS && (le === null || unlit) ? null : lastOf(e), left = t === null || folder ? 0 : Math.min(life, life - (now - t));
+      const t = LENS && (le === null || unlit) ? null : lastOf(e), left = t === null || folder || !(t > LF.floor) ? 0 : Math.min(life, life - (now - t));
       const live = left > 0;
-      if (bright !== null && live && !unlit) lensTouchers(e, now - life, bright, e0);
+      if (bright !== null && live && !unlit) lensTouchers(e, sinceOf(now, LF), bright, e0);
       const isHeld = !live && held.size > 0 && held.has(e.path);
       if (!live && !isHeld && !(whole && mine)) return;
       let a = ABS.get(e.path);
@@ -1096,7 +1100,7 @@ export function treeLayout(pic, o = {}) {
     root: row.get("/") ?? null, spaces: spaces.map(s => ({ id: s.id, name: s.name, key: s.key, folder: s.folder, joined: s.joined, row: row.get(s.key) ?? null })),
     w: px + PILLAR_W, h: H0, cards: [], fields: [], boxes: [], oboxes: [], circles: [], trails: [], order: rowsL,
     more: [], frame: null, band: null, strip: null, tied: false, byTouch: [], auto: new Set(), seq: pic?.seq, at: pic?.at, missing: false,
-    where, tries: T, fade: o.fade, now, group, how, kept: mem, busyKeys, spaceId, rowlife: life / 1000, foldto, places: PL, nodes, gen, absOf: ABS, ix,
+    where, tries: T, fade: o.fade, now, group, how, kept: mem, busyKeys, spaceId, rowlife: life / 1000, floor: LF.floor, foldto, places: PL, nodes, gen, absOf: ABS, ix,
     // ((SPEED-3) Its rowOf's state (lid: one per layout) and what changed in it from the layout before's (rowLog: from that
     // state, the paths, the Map they're in), for files.js deltaRows.)
     lid: ++LAYOUT_N, rowLog: rlog === null ? null : { from: B.lid, paths: rlog, map: rowOf },

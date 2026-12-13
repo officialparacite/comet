@@ -74,7 +74,7 @@
  [
   "SM7-12 without a tree layout the seen alerts' files never live",
   "tabs.js",
-  "  return p => { const e = by.get(p); if (e === undefined) return false; kindEnds(e, life, E); return E[0] > now || E[1] > now || E[2] > now || E[3] > now; };",
+  "  return p => { const e = by.get(p); if (e === undefined) return false; kindEnds(e, life, E, floor); return E[0] > now || E[1] > now || E[2] > now || E[3] > now; };",
   "  return p => false;"
  ],
  [
@@ -236,8 +236,8 @@
  [
   "SM7-39 the click's bright processes leave the deleters out",
   "tabs.js",
-  "      lensTouchers(le, now - life, out, e0);",
-  "      lensTouchers(le, now - life, out, le);"
+  "      lensTouchers(le, sinceOf(now, { rowlife: life / 1000, floor }), out, e0);",
+  "      lensTouchers(le, sinceOf(now, { rowlife: life / 1000, floor }), out, le);"
  ],
  [
   "SM7-40 the Inspector's dims wait for the layout",

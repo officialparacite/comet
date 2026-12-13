@@ -25,6 +25,9 @@ import { SETTINGS_AT, TRY } from "./filter.js";
 import { tryOn, TRY_OFF, WIDTHS, WIDTH, widthOf } from "./comets.js";
 import { trackArgs, trackWhy } from "./tabs.js";
 import { ROWLIFE_KEY, ROWLIFE_STEPS, ROWLIFE, rowLifeOf, lifeWords, FOLDTO_KEY, FOLDTO_STEPS, FOLDTO, foldToOf, foldWords, HISTORY_KEY, HISTORY_STEPS, HISTORY, historyOf, historyWords, SAFETY_KEY, safetyOf, TEXT_STEPS, TEXT, textKey, textOf, textWords } from "./chips.js";
+// ((ROWLIFE-2C) A change of Row life writes its floor too (rowlife.js): it never brings dead rows back. ((ROWLIFE-2C2) And
+// the change itself first (stepsAt: the rule at any moment, for an ended process's files and History's dates).)
+import { FLOOR_KEY, STEPS_KEY, floorAt, stepsAt } from "./rowlife.js";
 
 export const SETTINGS_TOP = "comet.settings.top";
 // (FTop) What a Watch kind that's off says in place of its count.
@@ -495,7 +498,7 @@ export class SettingsWindow {
     const life = rowLifeOf(shared(ROWLIFE_KEY)), fold = foldToOf(shared(FOLDTO_KEY)), hist = historyOf(shared(HISTORY_KEY)), safe = safetyOf(shared(SAFETY_KEY));
     const rows = [
       this.ownList("rowlife", "Row life", "How long a row stays after its last touch: its meter is the life it has left, then it fades out. A touch gives it the whole life again. The stepper in the tree's bottom-left corner sets it too.",
-        ROWLIFE_STEPS.map(x => [x, String(x), lifeWords(x)]), ROWLIFE_STEPS.indexOf(life), lifeWords(ROWLIFE), x => put(ROWLIFE_KEY, x, life)),
+        ROWLIFE_STEPS.map(x => [x, String(x), lifeWords(x)]), ROWLIFE_STEPS.indexOf(life), lifeWords(ROWLIFE), x => { if (x !== life) { const at = Date.now(); setShared(STEPS_KEY, stepsAt(shared(STEPS_KEY), at, shared(FLOOR_KEY), life)); setShared(FLOOR_KEY, floorAt(shared(FLOOR_KEY), at, life)); } put(ROWLIFE_KEY, x, life); }),
       this.ownChoice("foldto", "Old rows fold to", "What stays of the tree once its rows' life runs out, gray: the top (nothing but / and the spaces' folders), or the first 1, 2 or 3 levels of each tree. Folders you opened stay open until you close them.",
         FOLDTO_STEPS.map(x => [x, String(x), foldWords(x)]), FOLDTO_STEPS.indexOf(fold), foldWords(FOLDTO), x => put(FOLDTO_KEY, x, fold)),
       this.ownList("history", "History", "How long each Inspector's lower half keeps what ended: the processes that ran and the files whose rows' life ran out, dimmed, reading how long ago. Off: no history. Kept in memory for each comet view.",

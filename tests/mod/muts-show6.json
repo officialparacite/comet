@@ -146,8 +146,8 @@
  [
   "SM6-24 the chips count a kind for its entry's whole life (finding 3)",
   "tabs.js",
-  "  for (let j = 0; j < 4; j++) if (KT[j] > -Infinity) out[j] = KT[j] + life;",
-  "  for (let j = 0; j < 4; j++) if (KT[j] > -Infinity) out[j] = lastIn(e) + life;"
+  "  for (let j = 0; j < 4; j++) if (KT[j] > floor) out[j] = KT[j] + life;",
+  "  for (let j = 0; j < 4; j++) if (KT[j] > floor) out[j] = lastIn(e) + life;"
  ],
  [
   "SM6-25 the files list says only the most a program did (finding 4)",

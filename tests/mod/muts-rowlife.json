@@ -1,0 +1,398 @@
+[
+ [
+  "RL-0 (comment only, must survive) rowlife.js's words",
+  "rowlife.js",
+  "// Pure: no Herdr calls (tree.js and tabs.js load it in plain node).",
+  "// Pure: no Herdr calls (tree.js and tabs.js load it in node)."
+ ],
+ [
+  "RL-1 the stepper writes no floor (mod-2c: a raise brings dead rows back)",
+  "main.js",
+  "    setShared(FLOOR_KEY, floorAt(shared(FLOOR_KEY), at, now));\n",
+  ""
+ ],
+ [
+  "RL-2 the stepper's floor from the new life",
+  "main.js",
+  "floorAt(shared(FLOOR_KEY), at, now)",
+  "floorAt(shared(FLOOR_KEY), at, next)"
+ ],
+ [
+  "RL-3 the stepper's floor from the new value alone, no max with the old",
+  "rowlife.js",
+  "  return Number.isFinite(c) && c > f ? c : f;",
+  "  return Number.isFinite(c) ? c : f;"
+ ],
+ [
+  "RL-4 the settings window writes no floor",
+  "settings.js",
+  "setShared(FLOOR_KEY, floorAt(shared(FLOOR_KEY), at, life)); ",
+  ""
+ ],
+ [
+  "RL-5 the settings window's floor from the new life",
+  "settings.js",
+  "floorAt(shared(FLOOR_KEY), at, life)",
+  "floorAt(shared(FLOOR_KEY), at, x)"
+ ],
+ [
+  "RL-6 the layout isn't given the floor",
+  "main.js",
+  "floor: shared(FLOOR_KEY), foldto: shared(FOLDTO)",
+  "foldto: shared(FOLDTO)"
+ ],
+ [
+  "RL-7 the tree takes no floor",
+  "tree.js",
+  "LF = { rowlife: life / 1000, floor: floorFor(o.floor, now) };",
+  "LF = { rowlife: life / 1000, floor: -Infinity };"
+ ],
+ [
+  "RL-8 the tree's index kept across a floor moved with Row life back at its value",
+  "tree.js",
+  "B.ix?.life === life && B.ix.floor === LF.floor && ",
+  "B.ix?.life === life && "
+ ],
+ [
+  "RL-9 the tree's index entries by their age alone",
+  "tree.js",
+  "      const show = t !== null && t > LF.floor && life - (now - t) > 0;\n",
+  "      const show = t !== null && life - (now - t) > 0;\n"
+ ],
+ [
+  "RL-10 the tree's whole way by age alone",
+  "tree.js",
+  "left = t === null || folder || !(t > LF.floor) ? 0 :",
+  "left = t === null || folder ? 0 :"
+ ],
+ [
+  "RL-11 the lens's bright processes since Row life alone",
+  "tree.js",
+  "lensTouchers(e, sinceOf(now, LF), bright, e0);",
+  "lensTouchers(e, now - life, bright, e0);"
+ ],
+ [
+  "RL-12 the layout keeps no floor (its readers get none)",
+  "tree.js",
+  "rowlife: life / 1000, floor: LF.floor, foldto,",
+  "rowlife: life / 1000, foldto,"
+ ],
+ [
+  "RL-13 the files Inspector's own files by age alone",
+  "files.js",
+  "    if (t === null || !lives(t, now, L)) continue;\n",
+  "    if (t === null || !(life - (now - t) > 0)) continue;\n"
+ ],
+ [
+  "RL-14 a busy row's list by age alone",
+  "list.js",
+  "    if (t === null || !alive(t, now, L) || (e.folder && !e.folded)) continue;\n",
+  "    if (t === null || !(life - (now - t) > 0) || (e.folder && !e.folded)) continue;\n"
+ ],
+ [
+  "RL-15 the hover's own files by age alone",
+  "point.js",
+  "return t !== null && alive(t, now, L); };",
+  "return t !== null && life - (now - t) > 0; };"
+ ],
+ [
+  "RL-16 the chips' kinds' ends ignore the floor",
+  "tabs.js",
+  "if (KT[j] > floor) out[j] = KT[j] + life;",
+  "if (KT[j] > -Infinity) out[j] = KT[j] + life;"
+ ],
+ [
+  "RL-17 the chips' counts kept across a floor moved with Row life back at its value",
+  "tabs.js",
+  "this.life === life && this.floor === floor && now >= this.now",
+  "this.life === life && now >= this.now"
+ ],
+ [
+  "RL-18 a chip click's bright processes by age alone",
+  "tabs.js",
+  "      if (!alive(t, now, { rowlife: life / 1000, floor })) continue;\n",
+  "      if (!alive(t, now, { rowlife: life / 1000 })) continue;\n"
+ ],
+ [
+  "RL-19 a chip click's touchers since Row life alone",
+  "tabs.js",
+  "lensTouchers(le, sinceOf(now, { rowlife: life / 1000, floor }), out, e0);",
+  "lensTouchers(le, now - life, out, e0);"
+ ],
+ [
+  "RL-20 the chips' counts take no floor from the layout",
+  "main.js",
+  ".take(p, L.now, L.rowlife * 1000, logOf(p), L.floor)",
+  ".take(p, L.now, L.rowlife * 1000, logOf(p))"
+ ],
+ [
+  "RL-21 the alert count's lives without a layout ignore the floor",
+  "main.js",
+  "rowLifeOf(stepLifeOf(shared(ROWLIFE))) * 1000, floorFor(shared(FLOOR_KEY), p?.at ?? Date.now()));",
+  "rowLifeOf(stepLifeOf(shared(ROWLIFE))) * 1000);"
+ ],
+ [
+  "RL-22 a chip click's bright processes without the layout's floor",
+  "main.js",
+  "C.brightUnder(lens, now, life, L.floor)",
+  "C.brightUnder(lens, now, life)"
+ ],
+ [
+  "RL-23 History trusts the tree's answer whatever the floor",
+  "main.js",
+  "L.rowlife === this.histLife() && L.floor === floorFor(shared(FLOOR_KEY), now) && raw;",
+  "L.rowlife === this.histLife() && raw;"
+ ],
+ [
+  "RL-24 History takes no floor",
+  "main.js",
+  "life: this.histLife(), floor: floorFor(shared(FLOOR_KEY), this.now()), steps:",
+  "life: this.histLife(), steps:"
+ ],
+ [
+  "RL-25 a live process's moment ignores the floor",
+  "main.js",
+  "R = pr.running ? { life: this.histLife() * 1000, floor: rule.floor }",
+  "R = pr.running ? { life: this.histLife() * 1000, floor: -Infinity }"
+ ],
+ [
+  "RL-26 History doesn't look again when the floor alone moved",
+  "history.js",
+  "was.life !== life || was.floor !== floorOf(o.floor) || ",
+  "was.life !== life || "
+ ],
+ [
+  "RL-27 History's let-go by age alone (a raise takes let-go rows back)",
+  "history.js",
+  "const moved = endOf(last, R),",
+  "const moved = last + life,"
+ ],
+ [
+  "RL-28 a moment's files ignore the floor",
+  "history.js",
+  "from = Math.max(Number.isFinite(when) && Number.isFinite(life) ? when - life : -Infinity, floor);",
+  "from = Number.isFinite(when) && Number.isFinite(life) ? when - life : -Infinity;"
+ ],
+ [
+  "RL-29 a touch at the floor alive",
+  "rowlife.js",
+  "typeof t === \"number\" && t > floorFor(L?.floor, now)",
+  "typeof t === \"number\" && t >= floorFor(L?.floor, now)"
+ ],
+ [
+  "RL-30 no guard: a floor later than every clock kept",
+  "rowlife.js",
+  "return f <= now || f <= Date.now() ? f : -Infinity; };",
+  "return f; };"
+ ],
+ [
+  "RL-31 the guard by the reader's pictures' clock alone",
+  "rowlife.js",
+  "return f <= now || f <= Date.now() ? f : -Infinity; };",
+  "return f <= now ? f : -Infinity; };"
+ ],
+ [
+  "RL-32 a floor-dead touch ends its Row life on (History takes it back)",
+  "rowlife.js",
+  "    if (!(t > f) || t + l <= a) return a;\n",
+  "    if (t + l <= a) return a;\n"
+ ],
+ [
+  "RL-33 the earliest live touch without the floor",
+  "rowlife.js",
+  "export const sinceOf = (now, L) => Math.max(now - lifeMs(L), floorFor(L?.floor, now));",
+  "export const sinceOf = (now, L) => now - lifeMs(L);"
+ ],
+ [
+  "RL-34 alive ignores the floor",
+  "rowlife.js",
+  "typeof t === \"number\" && t > floorFor(L?.floor, now) && lifeMs(L) - (now - t) > 0;",
+  "typeof t === \"number\" && lifeMs(L) - (now - t) > 0;"
+ ],
+ [
+  "RL-35 (ROWLIFE-2C2, finding G) the floor's guard by the computer's clock alone (section a, now run at two computer clocks, kills it whatever today's date)",
+  "rowlife.js",
+  "return f <= now || f <= Date.now() ? f : -Infinity;",
+  "return f <= Date.now() ? f : -Infinity;"
+ ],
+ [
+  "RL-36 (ROWLIFE-2C2, finding A) a change keeps a floor from the future (a clock set back: a raise brings dead rows back)",
+  "rowlife.js",
+  "  const f = floorFor(floor, at), c = Number(at) - Number(lifeS) * 1000;",
+  "  const f = floorOf(floor), c = Number(at) - Number(lifeS) * 1000;"
+ ],
+ [
+  "RL-37 (ROWLIFE-2C2, finding C) History's ended process: its files not by the rule at its end (dead rows join its list)",
+  "history.js",
+  "procEntry(pr, end, byPath, E.life, o.color, E.floor)",
+  "procEntry(pr, end, byPath, E.life, o.color)"
+ ],
+ [
+  "RL-38 (ROWLIFE-2C2, finding C) History's ended process: its +N counts files dead at its end",
+  "history.js",
+  "W, pr, end, E.life, E.floor);",
+  "W, pr, end, E.life);"
+ ],
+ [
+  "RL-39 (ROWLIFE-2C2, finding C) History's ended process by the rule now, not at its end (one that ended before a change, first taken after it, loses its files)",
+  "history.js",
+  "const E = ruleAt(end, R), h",
+  "const E = { life, floor: R.floor ?? -Infinity }, h"
+ ],
+ [
+  "RL-40 (ROWLIFE-2C2, finding C) a process gone from the picture without an end: its files not by the rule when last seen",
+  "history.js",
+  "procEntry(s.pr, s.seen, s.ix, E.life, o.color, E.floor), W, s.pr, s.seen, E.life, E.floor)",
+  "procEntry(s.pr, s.seen, s.ix, life, o.color), W, s.pr, s.seen, life)"
+ ],
+ [
+  "RL-41 (ROWLIFE-2C2, finding C) an ended process's moment ignores the floor (dead rows join its list)",
+  "main.js",
+  "ruleAt(end, { ...rule, steps: stepsOf(shared(STEPS_KEY), now) })",
+  "{ life: this.histLife() * 1000, floor: -Infinity }"
+ ],
+ [
+  "RL-42 (ROWLIFE-2C2, finding C) an ended process's moment by the rule now, not at its end",
+  "main.js",
+  "ruleAt(end, { ...rule, steps: stepsOf(shared(STEPS_KEY), now) })",
+  "{ life: this.histLife() * 1000, floor: rule.floor }"
+ ],
+ [
+  "RL-43 (ROWLIFE-2C2, finding E) History takes no changes of Row life (a row dated at its touch: a 🧹 just before its death clears it)",
+  "main.js",
+  "steps: stepsOf(shared(STEPS_KEY), this.now()), color:",
+  "color:"
+ ],
+ [
+  "RL-44 (ROWLIFE-2C2, findings C and E) the stepper writes no change",
+  "main.js",
+  "    setShared(STEPS_KEY, stepsAt(shared(STEPS_KEY), at, shared(FLOOR_KEY), now));\n",
+  ""
+ ],
+ [
+  "RL-45 (ROWLIFE-2C2, findings C and E) the settings window writes no change",
+  "settings.js",
+  "setShared(STEPS_KEY, stepsAt(shared(STEPS_KEY), at, shared(FLOOR_KEY), life)); ",
+  ""
+ ],
+ [
+  "RL-46 (ROWLIFE-2C2, finding H) the stepper writes the value before the floor (a job cut off between them brings dead rows back)",
+  "main.js",
+  "    setShared(FLOOR_KEY, floorAt(shared(FLOOR_KEY), at, now));\n    setShared(ROWLIFE_KEY, next);\n",
+  "    setShared(ROWLIFE_KEY, next);\n    setShared(FLOOR_KEY, floorAt(shared(FLOOR_KEY), at, now));\n"
+ ],
+ [
+  "RL-47 (ROWLIFE-2C2, finding E) a touch's end ignores the changes (a row dead before a raise dated at its touch)",
+  "rowlife.js",
+  "  const S = L?.steps ?? NO_STEPS, n = S.length;\n  let i = n ? firstAfter(S, t) : 0, a = t;\n",
+  "  const S = NO_STEPS, n = 0;\n  let i = 0, a = t;\n"
+ ],
+ [
+  "RL-48 (ROWLIFE-2C2, finding E) a lowering's rows dated by their Row life, not the change that killed them",
+  "rowlife.js",
+  "    if (!(t > f) || t + l <= a) return a;\n",
+  "    if (!(t > f)) return a;\n"
+ ],
+ [
+  "RL-49 (ROWLIFE-2C2, finding C) the rule at a moment: the one after the first change, not before it",
+  "rowlife.js",
+  "i = S.length ? firstAfter(S, E) : 0;",
+  "i = S.length ? firstAfter(S, E) + 1 : 0;"
+ ],
+ [
+  "RL-50 (ROWLIFE-2C2, finding C) a change keeps none of the changes before it",
+  "rowlife.js",
+  "out = stepsOf(steps, Number.isFinite(c) ? c : Date.now()).filter(x => x[0] >= c - STEPS_KEEP_MS);",
+  "out = [];"
+ ],
+ [
+  "RL-51 (ROWLIFE-2C2, finding E) more changes at the same moment: the rule before them lost",
+  "rowlife.js",
+  ".filter(x => x[0] >= c - STEPS_KEEP_MS);",
+  ".filter(x => x[0] >= c - STEPS_KEEP_MS && x[0] < c);"
+ ],
+ [
+  "RL-52 (ROWLIFE-2C2) a change from the future (a clock set back) taken",
+  "rowlife.js",
+  "!(c > prev && c <= top)",
+  "!(c > prev)"
+ ],
+ [
+  "RL-53 (ROWLIFE-2C2, finding H) the chips' counts kept by their log: a file's older kind ignores the floor",
+  "tabs.js",
+  "for (const t of log.changed) this.set(t.p, kindEnds(t.e, life, ENDS, floor), now, t.e);",
+  "for (const t of log.changed) this.set(t.p, kindEnds(t.e, life, ENDS), now, t.e);"
+ ],
+ [
+  "RL-54 (ROWLIFE-2C2, finding B) a background space's shared index takes no floor (a floor moved with Row life back at its value lets nothing go until each row's old end)",
+  "history.js",
+  "{ alerts: o.alerts ?? null, floor: o.floor, pos: cp }",
+  "{ alerts: o.alerts ?? null, pos: cp }"
+ ],
+ [
+  "RL-55 (ROWLIFE-2C2, finding D) the Book hands on no touch at or below the floor (in flight at a quick run of raises: never shows)",
+  "changes.js",
+  "const lateNew = t => now - t <= lag + LATE_MS && ((lateOn && now - t >= lateMs) || (floorOn && t <= F && lateThen(t)));",
+  "const lateNew = t => lateOn && now - t >= lateMs && now - t <= lag + LATE_MS;"
+ ],
+ [
+  "RL-56 (ROWLIFE-2C2, finding D) the Book's floor rule in its first picture too (rows another Book saw die come back)",
+  "changes.js",
+  "floorOn = !first && F > now - lag - LATE_MS;",
+  "floorOn = F > now - lag - LATE_MS;"
+ ],
+ [
+  "RL-57 (ROWLIFE-2C2, finding D) the Book's floor rule for an old touch too",
+  "changes.js",
+  "const lateNew = t => now - t <= lag + LATE_MS && ((lateOn && now - t >= lateMs) || (floorOn && t <= F && lateThen(t)));",
+  "const lateNew = t => (lateOn && now - t >= lateMs && now - t <= lag + LATE_MS) || (floorOn && t <= F && lateThen(t));"
+ ],
+ [
+  "RL-58 (ROWLIFE-2C2, finding D) the view's Books given no floor",
+  "main.js",
+  "id ?? null, () => { const n = Date.now(); return { rowlife: this.histLife(), floor: floorFor(shared(FLOOR_KEY), n), steps: stepsOf(shared(STEPS_KEY), n) }; }); }",
+  "id ?? null); }"
+ ],
+ [
+  "RL-59 (ROWLIFE-2C2, finding D) a touch from before the floor late whatever comet-core's lag (one that would never have shown shows: section h's c.rs)",
+  "changes.js",
+  "const lateThen = t => { const m = lateMsOf(ruleAt(t, R).life); return lag >= m && now - t >= m; };",
+  "const lateThen = t => true;"
+ ],
+ [
+  "RL-60 (ROWLIFE-2C2, finding D) a touch from before the floor late by today's threshold, not its own Row life's (the quick run of raises hides it again)",
+  "changes.js",
+  "const m = lateMsOf(ruleAt(t, R).life);",
+  "const m = lateMs;"
+ ],
+ [
+  "RL-61 (ROWLIFE-2C2, finding F) the tree's index way asks rowlife.js for the floor at every entry",
+  "tree.js",
+  "      const show = t !== null && t > LF.floor && life - (now - t) > 0;\n",
+  "      const show = t !== null && t > floorFor(o.floor, now) && life - (now - t) > 0;\n"
+ ],
+ [
+  "RL-62 (ROWLIFE-2C2, finding F) the tree's whole entries' way asks rowlife.js for the floor at every entry",
+  "tree.js",
+  "left = t === null || folder || !(t > LF.floor) ? 0 :",
+  "left = t === null || folder || !(t > floorFor(o.floor, now)) ? 0 :"
+ ],
+ [
+  "RL-63 (ROWLIFE-2C2, finding F) the whole entries' way: a touch at the floor alive",
+  "tree.js",
+  "left = t === null || folder || !(t > LF.floor) ? 0 :",
+  "left = t === null || folder || t < LF.floor ? 0 :"
+ ],
+ [
+  "RL-64 (ROWLIFE-2C2) Row life's changes kept with no cap",
+  "rowlife.js",
+  "  return out.slice(-STEPS_MOST);\n",
+  "  return out;\n"
+ ],
+ [
+  "RL-65 (ROWLIFE-2C2) Row life's changes kept however old",
+  "rowlife.js",
+  ".filter(x => x[0] >= c - STEPS_KEEP_MS);",
+  ";"
+ ]
+]

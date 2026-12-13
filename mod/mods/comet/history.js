@@ -9,6 +9,8 @@
 import { timesOf, kindsDone, ownCount } from "./lens.js";
 import { movedTimes } from "./changes.js";
 import { ago, num, ROWLIFE_MOST } from "./look.js";
+// ((ROWLIFE-2C) Row life's floor: a change never brings dead rows back, nor takes a let-go row back (rowlife.js).)
+import { endOf, floorOf, ruleAt } from "./rowlife.js";
 
 export const HISTORY = "comet.history", ROW_LIFE = "comet.rowlife";
 // The History setting's steps (seconds; 0 is off) and its default; Row life's default (T2's setting, seconds).
@@ -61,8 +63,8 @@ const ONCE = Object.freeze({ read: Object.freeze([Object.freeze({ k: "read", n: 
  * entry of each path (the newest of a path in its files, then its outside: recsIndex, logIndex, liveFiles).
  * (A build's 3,600 files at a hover: one pass, no arrays per file, and the order by a native sort of numbers (each key
  * the file's place in the order and its index): Herdr's engine calls a sort's comparator slowly.) */
-export function filesAt(pr, byPath, when, life) {
-  const list = Array.isArray(pr?.files) ? pr.files : [], from = Number.isFinite(when) && Number.isFinite(life) ? when - life : -Infinity;
+export function filesAt(pr, byPath, when, life, floor = -Infinity) {
+  const list = Array.isArray(pr?.files) ? pr.files : [], from = Math.max(Number.isFinite(when) && Number.isFinite(life) ? when - life : -Infinity, floor);
   // (First its order alone, from each file's own time in the process's list (the engine's: its last touch of it), alerts
   // first: no objects yet; then the HIST_PATHS first in that order made whole.)
   const pick = [], es = [], ats = [];
@@ -125,9 +127,10 @@ export function filesAt(pr, byPath, when, life) {
 // A process's words: its name and count, its command line (the hint bar's), when it started.
 const procBits = pr => ({ id: pr.id, name: String(pr.name ?? ""), count: Math.max(1, Number(pr.count) || 1), started: Number.isFinite(pr.started) ? pr.started : null,
   cmd: Array.isArray(pr.argv) && pr.argv.length ? pr.argv.map(String).join(" ") : String(pr.name ?? "") });
-/** A history process: PR ended at END (ms), its files then (filesAt), its colour from COLOR(id) (main.js: its hue). */
-export function procEntry(pr, end, byPath, life, color) {
-  const { files, more } = filesAt(pr, byPath, end, life);
+/** A history process: PR ended at END (ms), its files then (filesAt: those whose rows were alive at END, under the rule
+ * then, LIFE and FLOOR: rowlife.js ruleAt), its colour from COLOR(id) (main.js: its hue). */
+export function procEntry(pr, end, byPath, life, color, floor = -Infinity) {
+  const { files, more } = filesAt(pr, byPath, end, life, floor);
   return { ...procBits(pr), ended: end, files, more, color: typeof color === "function" ? color(pr.id) ?? null : null };
 }
 // (A history process's paths toward HIST_TOTAL: its files.)
@@ -258,14 +261,14 @@ function ixHead(S, now, life, keep, o) {
   // (The tree's answer, alive(path): unchanged while it's the same as the take before's (aliveKey), none past the row
   // life when the tree's own rule is the history's (aliveLife: its layout of this picture at this clock, H2's alive).)
   const aliveKey = o.alive ? o.aliveKey ?? null : null, aliveLife = Boolean(o.alive && o.aliveLife);
-  const full = !was || was.full || was.life !== life || was.keep !== keep || was.cleared !== S.cleared || now < was.now || Boolean(was.alive) !== Boolean(o.alive)
+  const full = !was || was.full || was.life !== life || was.floor !== floorOf(o.floor) || was.keep !== keep || was.cleared !== S.cleared || now < was.now || Boolean(was.alive) !== Boolean(o.alive)
     || (alerts !== null && A === null) || Boolean(was.alerts) !== Boolean(A) || (Boolean(o.alive) && !aliveLife && (aliveKey === null || aliveKey !== was.aliveKey));
   let flips = null;
   if (!full && A) {
     for (const p of A) if (!was.alerts.has(p)) (flips ??= new Set()).add(p);
     for (const p of was.alerts) if (!A.has(p)) (flips ??= new Set()).add(p);
   }
-  return { full, flips, aliveRedo: !full && aliveLife, next: { now, life, keep, cleared: S.cleared, alive: Boolean(o.alive), aliveKey, alerts: A ? new Set(A) : null, full: false } };
+  return { full, flips, aliveRedo: !full && aliveLife, next: { now, life, floor: floorOf(o.floor), keep, cleared: S.cleared, alive: Boolean(o.alive), aliveKey, alerts: A ? new Set(A) : null, full: false } };
 }
 // (The records still in their row life, by its end (a heap of [end, record]; one whose end moved or that went is let go
 // when it comes up), and those on the tree at the last look (alv).)
@@ -477,10 +480,10 @@ function whoTimes(pic) {
 const filesIn = m => m === undefined || m === null ? 0 : m instanceof Map ? m.size : m.length;
 // (History entry H of process PR (made from its own list: the engine's newest 50, each of them named) counting every file
 // it touched in its last LIFE ms before END (filesAt's window), from the index: the ones not named are its `more`.)
-function whoMore(h, W, pr, end, life) {
+function whoMore(h, W, pr, end, life, floor = -Infinity) {
   const m = W.any ? W.by.get(pr.id) : null;
   if (!filesIn(m)) return h;
-  const from = Number.isFinite(end) && Number.isFinite(life) ? end - life : -Infinity;
+  const from = Math.max(Number.isFinite(end) && Number.isFinite(life) ? end - life : -Infinity, floor);
   let n = 0;
   if (m instanceof Map) { for (const f of m.values()) if (!(f[2] > -Infinity && f[2] < from)) n++; }
   else for (let i = 0; i < m.length; i++) { const t = m[i]; if (!(t > -Infinity && t < from)) n++; }
@@ -605,7 +608,9 @@ export class SpaceIndex {
    * (ms) and O.alerts: {seq (this index's feeds), full, cr (the candidates' records), cp (their places), W}. */
   feed(pic, n, now, life, keep, o) {
     if (n !== undefined && n === this.n && this.F !== null) return this.F;
-    const cp = [], cand = ixPass(this.S, pic, now, life, keep, { alerts: o.alerts ?? null, pos: cp }), cr = new Array(cp.length);
+    // ((ROWLIFE-2C2, the review's finding B) Row life's floor too: a floor moved with Row life back at its value (two clicks
+    // between polls) looks at every entry again, as a shown space's does (ixHead).)
+    const cp = [], cand = ixPass(this.S, pic, now, life, keep, { alerts: o.alerts ?? null, floor: o.floor, pos: cp }), cr = new Array(cp.length);
     for (let k = 0; k < cp.length; k++) cr[k] = cand[2 * k];
     this.n = n;
     return this.F = { seq: ++this.fed, full: this.S.ix.bulk, cr, cp, W: whoTimes(pic) };
@@ -699,6 +704,9 @@ export class History {
     // ((CRASH2) A shared index keeps no heap of row-life ends: only ixLog reads it.)
     // ((SHOW-M2) The processes' ends seen in this take, for stillIn (S.ends).)
     const ix = X !== null ? X.S.ix : S.ix, heap = X === null, seen = new Set(), ends = S.ends = new Map();
+    // ((ROWLIFE-2C2, the review's findings C and E) The rule now and Row life's changes (O.steps: rowlife.js stepsOf): an
+    // ended process's files by the rule at its end (ruleAt), a file's move at its real death (endOf).)
+    const R = { rowlife: life / 1000, floor: o.floor, steps: o.steps };
     for (const pr of Array.isArray(pic.procs) ? pic.procs : []) {
       if (!pr || typeof pr.id !== "string") continue;
       // ((SHOW-M5) Each ended process's end in this picture: a let-go key is kept while its process is still here (stillIn).)
@@ -711,7 +719,7 @@ export class History {
       const end = Number.isFinite(realEnd(pr)) ? realEnd(pr) : now, was = S.procs.get(pr.id), n = whoCount(W, pr);
       // ((SHOW-M2) One a cap let go at this end stays let go.)
       if (end <= S.cleared || now - end >= keep || (was && was.ended === end && was.n === n) || wentAt(S, "procs", pr.id, end)) continue;
-      const h = whoMore(procEntry(pr, end, byPath, life, o.color), W, pr, end, life);
+      const E = ruleAt(end, R), h = whoMore(procEntry(pr, end, byPath, E.life, o.color, E.floor), W, pr, end, E.life, E.floor);
       h.n = n;
       this.jot(space, "procs", was, h);
       S.procs.set(pr.id, h);
@@ -721,12 +729,12 @@ export class History {
     // (A running one gone from the picture without an end: ended when it was last seen, its files as then.)
     for (const [id, s] of S.live) if (!seen.has(id)) {
       S.live.delete(id);
-      if (s.seen > S.cleared && now - s.seen < keep) { const h = whoMore(procEntry(s.pr, s.seen, s.ix, life, o.color), W, s.pr, s.seen, life); this.jot(space, "procs", S.procs.get(id), h); S.procs.set(id, h); if (s.seen < S.loP) S.loP = s.seen; changed = true; }
+      if (s.seen > S.cleared && now - s.seen < keep) { const E = ruleAt(s.seen, R), h = whoMore(procEntry(s.pr, s.seen, s.ix, E.life, o.color, E.floor), W, s.pr, s.seen, E.life, E.floor); this.jot(space, "procs", S.procs.get(id), h); S.procs.set(id, h); if (s.seen < S.loP) S.loP = s.seen; changed = true; }
     }
     // (The entries looked at again, in the picture's order: each by the rule every take had for every entry.)
     for (let c = 0; c < cand.length; c += 2) {
       const r = cand[c], e = cand[c + 1], p = r.p, last = lastIn(e);
-      const moved = last + life, was = S.files.get(p), alert = Boolean(o.alerts?.has?.(p));
+      const moved = endOf(last, R), was = S.files.get(p), alert = Boolean(o.alerts?.has?.(p));
       r.moved = moved; r.pend = moved > now;
       if (r.pend && !ix.bulk && heap) heapPush(ix, moved, r);
       const alv = !r.pend && Boolean(o.alive?.(p));

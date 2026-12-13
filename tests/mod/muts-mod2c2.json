@@ -8,8 +8,8 @@
  [
   "MOD2C2-1 (REV-MOD-2C1 1) a whole picture after a cut-drop takes every entry as new (rows drawn on time come back as late copies)",
   "changes.js",
-  "      const R = this.last !== null ? refOf(this.last) : null;",
-  "      const R = null;"
+  "      const ref = this.last !== null ? refOf(this.last) : null;",
+  "      const ref = null;"
  ],
  [
   "MOD2C2-2 (REV-MOD-2C1 1) cutSeen lets the picture handed last go with the drop (nothing to take the new touches against)",
