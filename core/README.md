@@ -155,7 +155,13 @@ open at once).
   (and a folder listed there with readdir on) is an entry of its own right after its folded
   folder's, in path order (a folder's own right after it; a deleted one crossed out its 10 s), and
   each outside file is a box of its own (`~/.cargo/registry/src/x/a.rs`, never a box for its
-  folder with a count). The folded folder's entry carries its count (every file in it, touched
+  folder with a count). With listings or file details on, a folder outside the project that a
+  program of the space listed or read the details of is a box of its own too (`"folder": true`,
+  read, its `who` rows: an outside file's rules, a sensitive place by the folder rules alone),
+  and the space's own folder listed or read is the entry at path `""`, first of `files`; a folder
+  read that no listing had and nobody was seen making is folded, `"why": ["unlisted"]`, its
+  count not known (`null`); folders touched inside folded folders keep boxes of their own
+  20,000 at most, as files there do (part ENG-2C3). The folded folder's entry carries its count (every file in it, touched
   or not), `more`, `why`, and a touch (`did`, `last`, `who`) only of its own: the folder itself
   listed (readdir on), while
   that listing is in the window below; its files' touches are their own entries, never summed
@@ -168,7 +174,9 @@ open at once).
   whatever the cap, then the crossed-out ones, the newest deletes first, then the others, the
   newest first; at one time the space's before outside ones, then in the engine's order (the
   order it first recorded them in). `files_left` and `outside_left`, beside the lists, count the
-  touched entries the cap left out (0 when none, however old the record): one left out isn't in
+  touched entries the cap left out (0 when none, however old the record), and those the record
+  let go to stay bounded (outside boxes past 20,000, folders touched inside folded folders past
+  20,000) while a picture could still have sent them: one left out isn't in
   the picture, but a file or folder of a folder shown open (not crossed out) is sent as an
   untouched one (no `did`, `last` or `who`); a
   crossed-out one isn't sent, file or folder (a folder's crossed-out contents go with it; what
