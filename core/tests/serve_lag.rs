@@ -993,12 +993,15 @@ fn a_late_watcher_holds_no_answer_back_in_a_busy_stream() {
 #[test]
 fn a_clock_set_back_while_behind_hides_no_lag() {
     // (ENG-LAG2, the review's finding 4) The held engine above, its wall
-    // clock set back a minute 2.5 s into a 5 s stream (NTP or the owner;
+    // clock set back a minute 2.5 s into an 8 s stream (NTP or the owner;
     // the lines' own times follow it, as eslogger's follow the Mac's clock):
     // the newest time applied, a minute ahead of the clock now, is let go,
-    // so behind_ms says a second and more again soon after (before: 0 for
-    // the whole minute, and no hold).
-    let load = Load { fam: 100.0, opens: 20, bg: 10.0, orphans: 2.0, root: 500.0, secs: 5.0, outside: 500, shift_at: 2.5, shift_ms: -60_000, ..AS_BEFORE };
+    // so behind_ms says a second and more again once the lines from after
+    // the step are being applied. Until then it reads 0: the lines from
+    // before the step, a minute ahead of the clock now, can't be told apart
+    // from lines on time (here ~3.7 s at load 5, the engine 1.8 s behind at
+    // the step). Before: 0 for the whole minute, and no hold.
+    let load = Load { fam: 100.0, opens: 20, bg: 10.0, orphans: 2.0, root: 500.0, secs: 8.0, outside: 500, shift_at: 2.5, shift_ms: -60_000, ..AS_BEFORE };
     let opts = Opts { statuses: true, ..Opts::default() };
     let m = measure_with("lag-clock", load, &[("COMET_SLOW_BATCH_MS", "40")], Duration::from_millis(500), opts);
     let shifted = m.shifted_at.expect("the clock never set back");
@@ -1007,7 +1010,7 @@ fn a_clock_set_back_while_behind_hides_no_lag() {
     eprintln!("lag-clock: behind up to {before} before the clock went back; 1 s again {again:?} ms after; statuses {:?}",
         m.statuses.iter().map(|s| (s.0 - shifted, s.1)).collect::<Vec<_>>());
     assert!(before >= 1_000, "not a second behind before the clock went back: {before}");
-    assert!(again.is_some_and(|d| d <= 3_000), "behind_ms a second or more again only {again:?} ms after the clock went back");
+    assert!(again.is_some_and(|d| d <= 7_000), "behind_ms a second or more again only {again:?} ms after the clock went back");
     assert_eq!((m.after["behind_ms"].as_i64(), m.after["backlog"].as_i64()), (Some(0), Some(0)), "{}", m.after);
 }
 
