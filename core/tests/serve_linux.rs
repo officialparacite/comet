@@ -17,7 +17,8 @@
 //! - batches the last read end left in the queue, taken after the next open,
 //!   say nothing of that open's run (its beats, its header);
 //! - a run in the other wide mode is switched twice at most, then said;
-//! - doctor's self-test through serve, by watcher (attached or not, when).
+//! - doctor's self-test through serve, by watcher (attached or not, when;
+//!   each already running), skipped while serve waits for user/.
 //!
 //! On Linux serve reads the boot and wall clocks itself (bt.rs own_clock),
 //! so the lines' boot times are the real CLOCK_BOOTTIME's; elsewhere a
@@ -513,10 +514,11 @@ fn a_run_in_the_other_wide_mode_is_switched_twice_at_most_then_said() {
 /// doctor's self-test against serve, the test as the watcher: it writes,
 /// for doctor's pid, what each kind gives once that kind's read end is open,
 /// but nothing for the kinds in `silent` (no header: they never start) and
-/// no `t` line when `truncate` is false. doctor's answer, and how long it took.
-fn selftest(f: &Fake, cap_ms: u32, silent: &[&str], truncate: bool) -> (Value, Duration) {
+/// no `t` line when `truncate` is false; the kinds in `running` had their
+/// header before (their runs go on). doctor's answer, and how long it took.
+fn selftest(f: &Fake, cap_ms: u32, silent: &[&str], truncate: bool, running: &[&str]) -> (Value, Duration) {
     let r = f.root.clone();
-    let doctor = f
+    let mut doctor = f
         .command(&["doctor", "--json"])
         .env("COMET_SELFTEST_MS", cap_ms.to_string())
         .env("COMET_LIBEXEC_ROOT", r.join("none/libexec"))
@@ -532,7 +534,7 @@ fn selftest(f: &Fake, cap_ms: u32, silent: &[&str], truncate: bool) -> (Value, D
         .unwrap();
     let pid = doctor.id() as i32;
     let uid = comet_core::paths::current_uid();
-    let mut started = std::collections::HashSet::new();
+    let mut started: std::collections::HashSet<&str> = running.iter().copied().collect();
     let mut seq = 0u64;
     let t = Instant::now();
     // An event line: doctor's (pid), or its child's (77001, ppid doctor's).
@@ -583,8 +585,12 @@ fn selftest(f: &Fake, cap_ms: u32, silent: &[&str], truncate: bool) -> (Value, D
             f.try_write(&format!("{k}.pipe"), &text);
         }
         std::thread::sleep(Duration::from_millis(300));
-        // The probe answered: nothing wants the watchers any more.
+        // The probe answered: nothing wants the watchers any more (or the
+        // settings still do, and doctor has ended).
         if !started.is_empty() && !["events", "close", "readdir", "stat"].iter().any(|k| f.want(k).exists()) {
+            break;
+        }
+        if doctor.try_wait().unwrap().is_some() {
             break;
         }
     }
@@ -602,7 +608,7 @@ fn doctors_self_test_says_by_watcher_whether_it_started_and_what_came() {
     // at the test's cap.
     let mut f = Fake::new("serve-linux-selftest");
     f.start();
-    let (c, _) = selftest(&f, 6_000, &["stat"], false);
+    let (c, _) = selftest(&f, 6_000, &["stat"], false, &[]);
     let say = c["say"].as_str().unwrap();
     assert_eq!(c["ok"], false, "{c}");
     assert!(say.contains("events started after") && say.contains("these didn't come: truncate (a kernel update may have inlined"), "{say}");
@@ -612,12 +618,56 @@ fn doctors_self_test_says_by_watcher_whether_it_started_and_what_came() {
     assert!(!f.root.join("state/kernel").exists(), "no pass recorded");
     // Every kind starts and gives all it should: a pass, answered a few
     // seconds after the last one started, not at the cap; the kernel kept.
-    let (c, took) = selftest(&f, 25_000, &[], true);
+    let (c, took) = selftest(&f, 25_000, &[], true, &[]);
     let say = c["say"].as_str().unwrap();
     assert_eq!(c["ok"], true, "{c}");
     assert!(say.starts_with("every kind came (events after") && say.contains("stat after"), "{say}");
     assert!(took < Duration::from_secs(15), "answered once all four started: {took:?}");
     assert!(f.root.join("state/kernel").exists(), "the pass recorded");
+    f.stop();
+}
+
+#[test]
+fn doctors_self_test_with_every_watcher_already_running() {
+    // The four kinds on (a monitor open, close, readdir and stat in the
+    // settings): each run's header and first beat came well before doctor
+    // asks. serve still waits SELFTEST_AFTER from the ask, so doctor's work
+    // is seen: a pass, each kind "already running" (ready_ms 0).
+    let mut f = Fake::new("serve-linux-selftest-running");
+    f.start();
+    f.run_ok(&["open", "--space", "sp1"]);
+    for k in ["close", "readdir", "stat"] {
+        f.run_ok(&["settings", "kind", k, "on"]);
+    }
+    let kinds = ["events", "close", "readdir", "stat"];
+    for k in kinds {
+        wait_for(&format!("{k}.pipe read"), Duration::from_secs(10), || read_end(&f.run.join(format!("{k}.pipe"))) && f.want(k).exists());
+        f.write(&format!("{k}.pipe"), &(f.header(k) + &f.beat()));
+    }
+    for k in kinds {
+        wait_for(&format!("{k}'s beat taken"), Duration::from_secs(5), || f.status_of(k)["lines"]["beats"] == 1);
+    }
+    // Longer ago than SELFTEST_AFTER: an answer counted from then would come at once.
+    std::thread::sleep(Duration::from_millis(3_500));
+    let (c, _) = selftest(&f, 20_000, &[], true, &kinds);
+    let say = c["say"].as_str().unwrap();
+    assert_eq!(c["ok"], true, "{c}");
+    assert!(say.starts_with("every kind came (events already running, close already running, readdir already running, stat already running;"), "{say}");
+    f.stop();
+}
+
+#[test]
+fn doctor_skips_the_self_test_while_serve_waits_for_the_want_folder() {
+    // No /run/comet/user yet (systemd-tmpfiles makes it after the pipes):
+    // serve runs, reading no pipe, so there's nothing to test through.
+    let mut f = Fake::new("serve-linux-waiting");
+    std::fs::remove_dir(f.run.join("user")).unwrap();
+    f.start();
+    assert_eq!(f.run_ok(&["status"])["pipe_lock"], "waiting");
+    let out = f.command(&["doctor", "--json"]).env("COMET_SELFTEST_MS", "3000").env("COMET_FUSE_CONF", f.root.join("none")).output().unwrap();
+    let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let c = v["checks"].as_array().unwrap().iter().find(|c| c["name"] == "self-test").unwrap().clone();
+    assert!(c["skipped"] == true && c["say"].as_str().unwrap().contains("serve waits for /run/comet/user"), "{c}");
     f.stop();
 }
 

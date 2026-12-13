@@ -2,7 +2,7 @@
 //! on a fake system (watch/linux/CONTRACT.md §8): root's side not installed
 //! yet (said once, the rest skipped), then installed (every check fine), then
 //! a script changed, a lost-events line, and a kind stopped by systemd's
-//! start limit, each said; a folder above root's files others can change,
+//! start limit, each said (the user service's too); a folder above root's files others can change,
 //! fuse's user_allow_other, a drop-in or IgnoreSIGPIPE on a unit, a
 //! systemctl that doesn't answer; and doctor never opens a pipe.
 use comet_core::doctor_linux::sha256_hex;
@@ -40,7 +40,8 @@ impl Sys {
     /// A fake systemctl: each kind's units as the paste installs them, but
     /// for the kind named in `sysd/limit` (start-limit-hit), `sysd/dropin` (a
     /// drop-in), `sysd/sigpipe` (IgnoreSIGPIPE=yes) or `sysd/hang` (its
-    /// is-enabled never answers).
+    /// is-enabled never answers); the owner's comet.service (`--user`)
+    /// enabled, and failed for systemd's start limit.
     fn systemctl(&self, limit_hit: &str) {
         let (r, d) = (self.root.display(), self.root.join("sysd"));
         std::fs::create_dir_all(&d).unwrap();
@@ -51,6 +52,9 @@ impl Sys {
 k=$(echo "$*" | sed -n 's/.*comet-watch@\([a-z]*\)\..*/\1/p')
 is() {{ [ -n "$k" ] && [ "$k" = "$(cat "{d}/$1" 2>/dev/null)" ]; }}
 case "$*" in
+  '--user is-enabled comet.service') echo enabled ;;
+  '--user is-active comet.service') echo failed; exit 3 ;;
+  '--user show '*' comet.service') printf 'Result=start-limit-hit\nExecMainStatus=1\nNRestarts=5\n' ;;
   'is-enabled '*) is hang && exec sleep 30; echo enabled ;;
   'is-active '*) echo active ;;
   *'comet-watch@'*'.path')
@@ -231,6 +235,23 @@ fn doctor_on_linux_says_what_could_give_root_away_or_hang_systemd() {
     let u = find(&s.doctor(), "watcher's units").clone();
     assert!(t.elapsed() < std::time::Duration::from_secs(15), "{:?}", t.elapsed());
     assert!(u["ok"] == false && u["say"].as_str().unwrap().contains("readdir: systemctl didn't answer within 5 s"), "{u}");
+}
+
+#[test]
+fn doctor_on_linux_says_how_to_start_a_user_service_systemd_gave_up_on() {
+    // comet.service died too often (StartLimitBurst): systemd starts it
+    // again only once that's reset, which is the owner's to do (--user).
+    let s = Sys::new("doctor-linux-user");
+    s.systemctl("none");
+    s.install();
+    let units = s.root.join("home/.config/systemd/user");
+    std::fs::create_dir_all(&units).unwrap();
+    std::fs::write(units.join("comet.service"), "[Service]\nExecStart=%h/.local/libexec/comet/comet-core serve\n").unwrap();
+    let c = s.doctor();
+    let u = find(&c, "user service");
+    let say = u["say"].as_str().unwrap();
+    assert!(u["ok"] == false && say.contains("result start-limit-hit"), "{u}");
+    assert!(say.ends_with("`systemctl --user reset-failed comet.service`, then `systemctl --user start comet.service`"), "{u}");
 }
 
 #[test]

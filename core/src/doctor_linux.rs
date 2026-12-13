@@ -230,9 +230,14 @@ fn fuse_check(p: &Places) -> Check {
     }
 }
 
-/// `systemctl show` of a unit: its properties.
-fn show(systemctl: &Path, unit: &str, props: &str) -> std::collections::HashMap<String, String> {
-    crate::run::output(systemctl, &["show", "-p", props, unit], SYSTEMCTL)
+/// `systemctl show` of a unit (`user`: of the owner's own service manager,
+/// `--user`): its properties.
+fn show(systemctl: &Path, user: bool, unit: &str, props: &str) -> std::collections::HashMap<String, String> {
+    let mut args = vec!["show", "-p", props, unit];
+    if user {
+        args.insert(0, "--user");
+    }
+    crate::run::output(systemctl, &args, SYSTEMCTL)
         .unwrap_or_default()
         .lines()
         .filter_map(|l| l.split_once('=').map(|(k, v)| (k.to_string(), v.to_string())))
@@ -259,8 +264,8 @@ fn units_check(p: &Places) -> Check {
             bad.push(format!("{k}: {STUCK}"));
             continue;
         };
-        let s = show(sc, &svc, "ActiveState,SubState,Result,ExecMainCode,ExecMainStatus,NRestarts,MainPID,FragmentPath,DropInPaths,IgnoreSIGPIPE");
-        let pr = show(sc, &path, "Result,FragmentPath,DropInPaths");
+        let s = show(sc, false, &svc, "ActiveState,SubState,Result,ExecMainCode,ExecMainStatus,NRestarts,MainPID,FragmentPath,DropInPaths,IgnoreSIGPIPE");
+        let pr = show(sc, false, &path, "Result,FragmentPath,DropInPaths");
         if pr.get("Result").is_some_and(|r| r == "unit-start-limit-hit") || s.get("Result").is_some_and(|r| r == "start-limit-hit") {
             bad.push(format!(
                 "{k}: started too often and stopped by systemd (start-limit-hit): `sudo systemctl reset-failed {svc} {path}` then `sudo systemctl start {path}`"
@@ -404,7 +409,7 @@ fn service_check(paths: &Paths, p: &Places) -> Check {
     match (enabled.as_str(), active.as_str()) {
         ("enabled", "active") => check("user service", true, "comet.service is enabled and running"),
         _ => {
-            let s = show(sc, "comet.service", "Result,ExecMainStatus,NRestarts");
+            let s = show(sc, true, "comet.service", "Result,ExecMainStatus,NRestarts");
             let tail = std::fs::read_to_string(paths.state.join("serve.err")).ok().and_then(|t| t.lines().last().map(str::to_string)).map(|l| format!("; serve.err's last line: {l}")).unwrap_or_default();
             // It died too often (StartLimitBurst in comet.service): systemd
             // starts it again only once that's reset, which is yours to do.
@@ -521,7 +526,8 @@ fn selftest(paths: &Paths, o: &Options, status: &Option<Value>) -> Check {
     }
     let seen: BTreeSet<String> = a["kinds"].as_array().into_iter().flatten().filter_map(|k| k.as_str().map(str::to_string)).collect();
     let watcher = |k: &str| a["watchers"].as_array().into_iter().flatten().find(|w| w["kind"] == k).cloned();
-    let secs = |ms: u64| format!("{:.1} s", ms as f64 / 1000.0);
+    // ready_ms 0: its events were whole before doctor asked (it was running).
+    let when = |ms: u64| if ms == 0 { "was already running".to_string() } else { format!("started after {:.1} s", ms as f64 / 1000.0) };
     let mut came = Vec::new();
     let mut wrong = Vec::new();
     for k in &installed {
@@ -530,12 +536,13 @@ fn selftest(paths: &Paths, o: &Options, status: &Option<Value>) -> Check {
         let opened = w.as_ref().is_none_or(|w| w["opened"] == true);
         let lost: Vec<&str> = expected(k).iter().copied().filter(|l| !seen.contains(*l)).collect();
         match (lost.is_empty(), ready) {
-            (true, Some(ms)) => came.push(format!("{k} after {}", secs(ms))),
+            (true, Some(0)) => came.push(format!("{k} already running")),
+            (true, Some(ms)) => came.push(format!("{k} after {:.1} s", ms as f64 / 1000.0)),
             (true, None) => came.push(k.clone()),
             // Attached, and still missed some: the probe loads but never fires.
             (false, Some(ms)) => wrong.push(format!(
-                "{k} started after {} but these didn't come: {} (a kernel update may have inlined a function the watcher's probe attaches to; watch/linux/CONTRACT.md §8)",
-                secs(ms),
+                "{k} {} but these didn't come: {} (a kernel update may have inlined a function the watcher's probe attaches to; watch/linux/CONTRACT.md §8)",
+                when(ms),
                 lost.join(", ")
             )),
             (false, None) if w.is_some() && !opened => wrong.push(format!("the {k} watcher's pipe wasn't opened during the test (serve opens a watcher at most 5 times a minute: try again in a minute)")),
