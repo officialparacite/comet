@@ -5225,3 +5225,38 @@ fn eng2c5_a_sensitive_folder_made_alerts_by_the_folder_rules_and_says_made() {
     let env = file(&p, ".env");
     assert_eq!((env["folder"].as_bool(), env.get("sensitive"), env["did"].as_str()), (Some(true), None, Some("new")), "{env}");
 }
+
+#[test]
+fn eng2c5_a_folder_moved_onto_a_just_removed_name_keeps_the_removals_touches() {
+    // (The review of ENG-2C4, its issue 7) `rm -rf dist && mv dist.new
+    // dist`: the move unlinked the crossed-out dist, and its removal touch
+    // and its files' deletes left the picture at once instead of showing
+    // their 10 s, uncounted, though they took budget room. They're on the
+    // moved folder's nodes now: dist carries rm's removal beside mv's move, a
+    // file the new folder has too carries rm's delete beside its own, one it
+    // hasn't shows crossed out its 10 s; rm's record names them.
+    let mut s = listed(&["dist/a.js", "dist/old.js", "dist.new/a.js"]);
+    let rm = family(&mut s, "rm");
+    for f in ["dist/a.js", "dist/old.js"] {
+        s.at(10, rm.clone(), What::Unlink { path: format!("/w/p/{f}"), node: Node::File });
+    }
+    s.at(11, rm.clone(), What::Unlink { path: "/w/p/dist".into(), node: Node::Folder });
+    let mv = proc(12, 10, "/bin/mv");
+    s.fork(12, &proc(10, 1, "/bin/zsh"), &mv);
+    s.exec(13, &mv, "/bin/mv", &["mv"]);
+    s.at(14, mv.clone(), What::Rename { from: "/w/p/dist.new".into(), to: "/w/p/dist".into(), existed: false, node: Node::Folder });
+    let p = s.pic(100);
+    let (rid, mid) = (circle(&p, "rm")["id"].clone(), circle(&p, "mv")["id"].clone());
+    let dist = file(&p, "dist");
+    assert_eq!((dist["did"].as_str(), dist.get("gone")), (Some("new"), None), "{dist}");
+    assert_eq!(who_of(dist, &rid), serde_json::json!([rid, "write", 1, 11, {"gone": 11}]), "rm's removal of the old dist: {dist}");
+    assert_eq!(who_of(dist, &mid), serde_json::json!([mid, "new", 1, 14]));
+    let a = file(&p, "dist/a.js");
+    assert_eq!((a.get("gone"), &who_of(a, &rid)), (None, &serde_json::json!([rid, "write", 1, 10, {"gone": 10}])), "{a}");
+    let old = file(&p, "dist/old.js");
+    assert_eq!((old["gone"].as_i64(), &who_of(old, &rid)), (Some(10), &serde_json::json!([rid, "write", 1, 10, {"gone": 10}])), "{old}");
+    let files: Vec<&str> = circle(&p, "rm")["files"].as_array().unwrap().iter().map(|f| f[0].as_str().unwrap()).collect();
+    assert!(files.contains(&"dist/old.js") && files.contains(&"dist"), "rm's own record names them: {files:?}");
+    // Past its 10 s the crossed-out file goes, as any.
+    assert!(file_opt(&s.pic(11_000), "dist/old.js").is_none());
+}

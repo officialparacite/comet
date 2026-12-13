@@ -2725,8 +2725,18 @@ impl Watched {
             self.folder_alert(ctx, procs, p, family, &old, &new, at, &[]);
             return;
         };
+        // A crossed-out folder at the new name (`rm -rf dist && mv dist.new
+        // dist`): what was removed there, with a history, keeps it, on the
+        // moved folder's nodes (part ENG-2C5, the review of ENG-2C4, its
+        // issue 7: `move_to` unlinked it, and its removal touch and its
+        // files' deletes left the picture at once, uncounted).
+        let mut carried = Vec::new();
+        if let Some(old) = self.listing.find(to).filter(|&o| o != n && self.listing.nodes[o].gone.is_some()) {
+            self.take_crossed(old, String::new(), &mut carried);
+        }
         self.listing.move_to(n, to);
         self.mark_under(n, ctx.sensitive);
+        self.carry_crossed(to, carried, ctx.half_life_ns);
         let mut files = Vec::new();
         match self.listing.nodes[n].folder {
             true => self.listing.files_under(n, &mut files),
@@ -2751,6 +2761,67 @@ impl Watched {
         if self.listing.nodes[n].folder {
             let (old, new) = (self.abs(from), self.abs(to));
             self.folder_alert(ctx, procs, p, family, &old, &new, at, &covered);
+        }
+        self.dirty = true;
+    }
+
+    /// Crossed-out node `o` and what's under it, deepest first: each one
+    /// with a history taken out (`out`: its path below `o`, "" for `o`, its
+    /// kind, when it was crossed out, its history, its node), and each
+    /// folder with one below it (no history of its own: None). Says whether
+    /// it took any.
+    fn take_crossed(&mut self, o: Nid, below: String, out: &mut Vec<(String, bool, i64, Option<Touched>, Nid)>) -> bool {
+        let mut took = false;
+        for k in self.listing.sorted(o).to_vec() {
+            let name = self.listing.nodes[k].name.clone();
+            took |= self.take_crossed(k, format!("{below}/{name}"), out);
+        }
+        let Some(gone) = self.listing.nodes[o].gone else { return took };
+        let state = self.take_state(Spot::In(o));
+        if state.is_none() && !took {
+            return false;
+        }
+        out.push((below, self.listing.nodes[o].folder, gone, state, o));
+        true
+    }
+
+    /// What `take_crossed` took from the crossed-out folder a folder moved
+    /// to `to` (project-relative) replaced, put on the moved folder's nodes:
+    /// a node of the same kind there takes the history beside its own; one
+    /// not there is made, crossed out when it was, so it shows its 10 s; one
+    /// of the other kind there goes with its rows (a kind change). Every
+    /// process's part of it, its circles' steps, places and alerts follow.
+    fn carry_crossed(&mut self, to: &str, carried: Vec<(String, bool, i64, Option<Touched>, Nid)>, half_life_ns: f64) {
+        // (Where the moved folder had each, before any is made.)
+        let had: Vec<Option<Nid>> = carried.iter().map(|c| self.listing.find(&format!("{to}{}", c.0))).collect();
+        for ((below, folder, gone, state, old), had) in carried.into_iter().zip(had) {
+            let rel = format!("{to}{below}");
+            let n = match had {
+                Some(t) if self.listing.nodes[t].folder == folder => t,
+                Some(_) => continue,
+                None => {
+                    let t = self.listing.ensure(&rel, folder, false);
+                    self.listing.delete(t, gone);
+                    t
+                }
+            };
+            let (from, spot) = (Spot::In(old), Spot::In(n));
+            self.rekey_shares(from, spot, false);
+            self.rekey_pasts(from, spot);
+            for c in self.circles.iter_mut() {
+                for s in c.trail.iter_mut().filter(|s| s.spot == from) {
+                    s.spot = spot;
+                }
+                for pl in c.visits.list.iter_mut().filter(|pl| pl.spot == from) {
+                    pl.spot = spot;
+                }
+            }
+            for a in self.alerts.iter_mut().filter(|a| a.spot == from) {
+                a.spot = spot;
+            }
+            if let Some(state) = state {
+                self.put_state(spot, state, false, half_life_ns);
+            }
         }
         self.dirty = true;
     }
