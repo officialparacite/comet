@@ -278,8 +278,8 @@
  [
   "SM2-49 the layout reads Row life raw",
   "main.js",
-  "rowlife: rowLifeOf(stepLifeOf(shared(ROWLIFE))), foldto:",
-  "rowlife: rowLifeOf(shared(ROWLIFE)), foldto:"
+  "rowlife: rowLifeOf(stepLifeOf(shared(ROWLIFE))), floor: shared(FLOOR_KEY), foldto:",
+  "rowlife: rowLifeOf(shared(ROWLIFE)), floor: shared(FLOOR_KEY), foldto:"
  ],
  [
   "SM2-50 the tree refuses a half second",

@@ -62,7 +62,7 @@
  [
   "SM5-10 every process bright",
   "tree.js",
-  "      if (bright !== null && live && !unlit) lensTouchers(e, now - life, bright, e0);",
+  "      if (bright !== null && live && !unlit) lensTouchers(e, sinceOf(now, LF), bright, e0);",
   "      if (bright !== null) for (const w of e0.who ?? []) bright.add(w[0]);"
  ],
  [

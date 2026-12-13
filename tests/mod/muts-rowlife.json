@@ -1,0 +1,212 @@
+[
+ [
+  "RL-0 (comment only, must survive) rowlife.js's words",
+  "rowlife.js",
+  "// Pure: no Herdr calls (tree.js and tabs.js load it in plain node).",
+  "// Pure: no Herdr calls (tree.js and tabs.js load it in node)."
+ ],
+ [
+  "RL-1 the stepper writes no floor (mod-2c: a raise brings dead rows back)",
+  "main.js",
+  "    setShared(FLOOR_KEY, floorAt(shared(FLOOR_KEY), this.now(), now));\n",
+  ""
+ ],
+ [
+  "RL-2 the stepper's floor from the new life",
+  "main.js",
+  "floorAt(shared(FLOOR_KEY), this.now(), now)",
+  "floorAt(shared(FLOOR_KEY), this.now(), next)"
+ ],
+ [
+  "RL-3 the stepper's floor from the new value alone, no max with the old",
+  "rowlife.js",
+  "  return Number.isFinite(c) && c > f ? c : f;",
+  "  return Number.isFinite(c) ? c : f;"
+ ],
+ [
+  "RL-4 the settings window writes no floor",
+  "settings.js",
+  "if (x !== life) setShared(FLOOR_KEY, floorAt(shared(FLOOR_KEY), Date.now(), life)); ",
+  ""
+ ],
+ [
+  "RL-5 the settings window's floor from the new life",
+  "settings.js",
+  "floorAt(shared(FLOOR_KEY), Date.now(), life)",
+  "floorAt(shared(FLOOR_KEY), Date.now(), x)"
+ ],
+ [
+  "RL-6 the layout isn't given the floor",
+  "main.js",
+  "floor: shared(FLOOR_KEY), foldto: shared(FOLDTO)",
+  "foldto: shared(FOLDTO)"
+ ],
+ [
+  "RL-7 the tree takes no floor",
+  "tree.js",
+  "LF = { rowlife: life / 1000, floor: floorFor(o.floor, now) };",
+  "LF = { rowlife: life / 1000, floor: -Infinity };"
+ ],
+ [
+  "RL-8 the tree's index kept across a floor moved with Row life back at its value",
+  "tree.js",
+  "B.ix?.life === life && B.ix.floor === LF.floor && ",
+  "B.ix?.life === life && "
+ ],
+ [
+  "RL-9 the tree's index entries by their age alone",
+  "tree.js",
+  "      const show = alive(t, now, LF);\n",
+  "      const show = t !== null && life - (now - t) > 0;\n"
+ ],
+ [
+  "RL-10 the tree's whole way by age alone",
+  "tree.js",
+  "left = t === null || folder || !alive(t, now, LF) ? 0 :",
+  "left = t === null || folder ? 0 :"
+ ],
+ [
+  "RL-11 the lens's bright processes since Row life alone",
+  "tree.js",
+  "lensTouchers(e, sinceOf(now, LF), bright, e0);",
+  "lensTouchers(e, now - life, bright, e0);"
+ ],
+ [
+  "RL-12 the layout keeps no floor (its readers get none)",
+  "tree.js",
+  "rowlife: life / 1000, floor: LF.floor, foldto,",
+  "rowlife: life / 1000, foldto,"
+ ],
+ [
+  "RL-13 the files Inspector's own files by age alone",
+  "files.js",
+  "    if (t === null || !lives(t, now, L)) continue;\n",
+  "    if (t === null || !(life - (now - t) > 0)) continue;\n"
+ ],
+ [
+  "RL-14 a busy row's list by age alone",
+  "list.js",
+  "    if (t === null || !alive(t, now, L) || (e.folder && !e.folded)) continue;\n",
+  "    if (t === null || !(life - (now - t) > 0) || (e.folder && !e.folded)) continue;\n"
+ ],
+ [
+  "RL-15 the hover's own files by age alone",
+  "point.js",
+  "return t !== null && alive(t, now, L); };",
+  "return t !== null && life - (now - t) > 0; };"
+ ],
+ [
+  "RL-16 the chips' kinds' ends ignore the floor",
+  "tabs.js",
+  "if (KT[j] > floor) out[j] = KT[j] + life;",
+  "if (KT[j] > -Infinity) out[j] = KT[j] + life;"
+ ],
+ [
+  "RL-17 the chips' counts kept across a floor moved with Row life back at its value",
+  "tabs.js",
+  "this.life === life && this.floor === floor && now >= this.now",
+  "this.life === life && now >= this.now"
+ ],
+ [
+  "RL-18 a chip click's bright processes by age alone",
+  "tabs.js",
+  "      if (!alive(t, now, { rowlife: life / 1000, floor })) continue;\n",
+  "      if (!alive(t, now, { rowlife: life / 1000 })) continue;\n"
+ ],
+ [
+  "RL-19 a chip click's touchers since Row life alone",
+  "tabs.js",
+  "lensTouchers(le, sinceOf(now, { rowlife: life / 1000, floor }), out, e0);",
+  "lensTouchers(le, now - life, out, e0);"
+ ],
+ [
+  "RL-20 the chips' counts take no floor from the layout",
+  "main.js",
+  ".take(p, L.now, L.rowlife * 1000, logOf(p), L.floor)",
+  ".take(p, L.now, L.rowlife * 1000, logOf(p))"
+ ],
+ [
+  "RL-21 the alert count's lives without a layout ignore the floor",
+  "main.js",
+  "rowLifeOf(stepLifeOf(shared(ROWLIFE))) * 1000, floorFor(shared(FLOOR_KEY), p?.at ?? Date.now()));",
+  "rowLifeOf(stepLifeOf(shared(ROWLIFE))) * 1000);"
+ ],
+ [
+  "RL-22 a chip click's bright processes without the layout's floor",
+  "main.js",
+  "C.brightUnder(lens, now, life, L.floor)",
+  "C.brightUnder(lens, now, life)"
+ ],
+ [
+  "RL-23 History trusts the tree's answer whatever the floor",
+  "main.js",
+  "L.rowlife === this.histLife() && L.floor === floorFor(shared(FLOOR_KEY), now) && raw;",
+  "L.rowlife === this.histLife() && raw;"
+ ],
+ [
+  "RL-24 History takes no floor",
+  "main.js",
+  "life: this.histLife(), floor: floorFor(shared(FLOOR_KEY), this.now()), color:",
+  "life: this.histLife(), color:"
+ ],
+ [
+  "RL-25 a live process's moment ignores the floor",
+  "main.js",
+  "this.histLife() * 1000, pr.running ? floorFor(shared(FLOOR_KEY), now) : -Infinity);",
+  "this.histLife() * 1000);"
+ ],
+ [
+  "RL-26 History doesn't look again when the floor alone moved",
+  "history.js",
+  "was.life !== life || was.floor !== floorOf(o.floor) || ",
+  "was.life !== life || "
+ ],
+ [
+  "RL-27 History's let-go by age alone (a raise takes let-go rows back)",
+  "history.js",
+  "const moved = endOf(last, { rowlife: life / 1000, floor: o.floor }),",
+  "const moved = last + life,"
+ ],
+ [
+  "RL-28 a moment's files ignore the floor",
+  "history.js",
+  "from = Math.max(Number.isFinite(when) && Number.isFinite(life) ? when - life : -Infinity, floor);",
+  "from = Number.isFinite(when) && Number.isFinite(life) ? when - life : -Infinity;"
+ ],
+ [
+  "RL-29 a touch at the floor alive",
+  "rowlife.js",
+  "typeof t === \"number\" && t > floorFor(L?.floor, now)",
+  "typeof t === \"number\" && t >= floorFor(L?.floor, now)"
+ ],
+ [
+  "RL-30 no guard: a floor later than every clock kept",
+  "rowlife.js",
+  "return f <= now || f <= Date.now() ? f : -Infinity; };",
+  "return f; };"
+ ],
+ [
+  "RL-31 the guard by the reader's pictures' clock alone",
+  "rowlife.js",
+  "return f <= now || f <= Date.now() ? f : -Infinity; };",
+  "return f <= now ? f : -Infinity; };"
+ ],
+ [
+  "RL-32 a floor-dead touch ends its Row life on (History takes it back)",
+  "rowlife.js",
+  "export const endOf = (t, L) => (t > floorOf(L?.floor) ? t + lifeMs(L) : t);",
+  "export const endOf = (t, L) => t + lifeMs(L);"
+ ],
+ [
+  "RL-33 the earliest live touch without the floor",
+  "rowlife.js",
+  "export const sinceOf = (now, L) => Math.max(now - lifeMs(L), floorFor(L?.floor, now));",
+  "export const sinceOf = (now, L) => now - lifeMs(L);"
+ ],
+ [
+  "RL-34 alive ignores the floor",
+  "rowlife.js",
+  "typeof t === \"number\" && t > floorFor(L?.floor, now) && lifeMs(L) - (now - t) > 0;",
+  "typeof t === \"number\" && lifeMs(L) - (now - t) > 0;"
+ ]
+]

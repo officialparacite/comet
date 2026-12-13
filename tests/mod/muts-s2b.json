@@ -188,14 +188,14 @@
  [
   "S2B-29 Row life's change not seen by the counts",
   "tabs.js",
-  " && this.life === life && now",
-  " && now"
+  " && this.life === life && this.floor === floor && now",
+  " && this.floor === floor && now"
  ],
  [
   "S2B-31 a live file counted at its end (re-aimed by SHOW-M6: per-kind ends)",
   "tabs.js",
-  "  for (const e of by.values()) { kindEnds(e, life, ENDS); for (let j = 0; j < 5; j++) if (ENDS[j] > now) c[j]++; }",
-  "  for (const e of by.values()) { kindEnds(e, life, ENDS); for (let j = 0; j < 5; j++) if (ENDS[j] >= now) c[j]++; }"
+  "  for (const e of by.values()) { kindEnds(e, life, ENDS, floor); for (let j = 0; j < 5; j++) if (ENDS[j] > now) c[j]++; }",
+  "  for (const e of by.values()) { kindEnds(e, life, ENDS, floor); for (let j = 0; j < 5; j++) if (ENDS[j] >= now) c[j]++; }"
  ],
  [
   "S2B-32 the log misses a who row's kind",
@@ -236,8 +236,8 @@
  [
   "S2B-38 the main loop's chips from the rows again",
   "main.js",
-  "n: L ? (this.liveCounts ??= new LiveCounts()).take(p, L.now, L.rowlife * 1000, logOf(p)) : kindCounts(p, V)",
-  "n: L ? (this.liveCounts ??= new LiveCounts()).take(p, L.now, 10000, logOf(p)) : kindCounts(p, V)"
+  "n: L ? (this.liveCounts ??= new LiveCounts()).take(p, L.now, L.rowlife * 1000, logOf(p), L.floor) : kindCounts(p, V)",
+  "n: L ? (this.liveCounts ??= new LiveCounts()).take(p, L.now, 10000, logOf(p), L.floor) : kindCounts(p, V)"
  ],
  [
   "S2B-40 the tree's log layout misses the gone paths",

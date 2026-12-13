@@ -1,7 +1,7 @@
 [
  ["comment only (must survive)", "list.js", "// A wheel's line (a mouse wheel's notch, in px).", "// A wheel's line (one notch of a mouse wheel, in px)."],
  ["R0-2 oldest first", "list.js", "out.sort((x, y) => y.t - x.t ||", "out.sort((x, y) => x.t - y.t ||"],
- ["R0-3 dead files listed too", "list.js", "if (t === null || !(life - (now - t) > 0) || (e.folder && !e.folded)) continue;", "if (t === null || (e.folder && !e.folded)) continue;"],
+ ["R0-3 dead files listed too", "list.js", "if (t === null || !alive(t, now, L) || (e.folder && !e.folded)) continue;", "if (t === null || (e.folder && !e.folded)) continue;"],
  ["R0-4 names as whole paths, not inside the folder", "list.js", "name: a.slice(base.length + 1) + (dir ? \"/\" : \"\")", "name: PL.show(a) + (dir ? \"/\" : \"\")"],
  ["R0-5 the list 10 rows tall", "screen.js", "export const POCKET_ROWS = 12,", "export const POCKET_ROWS = 10,"],
  ["R0-6 the rows below not moved down by the list", "screen.js", "      pocket = { key: r.key, top: y, h, n: want.n, x: px, w: Math.max(0, G.tree.x + G.tree.w - px) };\n      y += h;", "      pocket = { key: r.key, top: y, h, n: want.n, x: px, w: Math.max(0, G.tree.x + G.tree.w - px) };"],

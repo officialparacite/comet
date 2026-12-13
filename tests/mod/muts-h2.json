@@ -92,7 +92,7 @@
  [
   "H2-15 a file moves without its row life",
   "history.js",
-  "const moved = last + life, was = S.files.get(p)",
+  "const moved = endOf(last, { rowlife: life / 1000, floor: o.floor }), was = S.files.get(p)",
   "const moved = last, was = S.files.get(p)"
  ],
  [
