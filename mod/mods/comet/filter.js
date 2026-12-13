@@ -325,6 +325,8 @@ export class Filters {
     const next = now.includes(kind) ? now.filter(k => k !== kind) : LENS_KINDS.filter(k => now.includes(k) || k === kind);
     this.kinds = next.length ? next : null;
     // (Nothing said: the hint bar's words for the chip under the pointer say the new state, as the video's.)
+    // ((SHOW-M7, job 2) In two turns where it can (main.js chipClick): the dims and fades first, the layout a frame on.)
+    if (this.m.chipClick?.(cx)) return;
     this.changed(null, cx);
   }
   // (Whether chip KIND is turned on.)

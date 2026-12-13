@@ -59,13 +59,21 @@ function see(e, kinds) {
     if (!keepGone) delete c.gone;
     return c;
   }
-  let kept = null, all = true, t = -Infinity, did = null;
+  let kept = null, all = true, t = -Infinity, did = null, td = -Infinity;
+  // ((SHOW-M7, the review of SHOW-M6, finding 1) The entry's own kind: its newest kept kind that isn't a delete (a deletion
+  // alone has none: its ✕ says it), so a folder over it keeps a kind icon as with none on, and a delete-only row never
+  // reads "write".)
+  const kindAt = (k, at) => { if (k !== "gone" && Number.isFinite(at) && (at > td || (at === td && (RANK[k] ?? 0) > (RANK[did] ?? 0)))) { td = at; did = k; } };
   for (let i = 0; i < who.length; i++) {
     const w = who[i];
     if (!Array.isArray(w)) { all = false; continue; }
     // ((SHOW-M6, changes-protocol.md "Per-kind times in a file's who rows") A row with each kind's newest time (its fifth
     // field) is seen through the kinds on: kept at the newest of their times, its kind the kind on done then (the most of
     // them at a tie), its times only those; whole when every kind it did is on. A row without them: its own kind.)
+    // ((SHOW-M7, the review of SHOW-M6, finding 1) Whole only when its own kind is one of its kinds too: the engine counts
+    // a delete as a write in a row's kind, so a program that only deleted the file sends [id, "write", 1, T, {gone: T}],
+    // kept as its deletion alone. (Finding 2) A partial row's count is the row's only when its kind is the row's own; else
+    // 1, as the files list and History count each other kind.)
     const o = timesOf(w);
     if (o !== null) {
       let tOn = -Infinity, dOn = null, out = false;
@@ -76,18 +84,25 @@ function see(e, kinds) {
         if (at > tOn || (at === tOn && (RANK[k] ?? 0) > (RANK[dOn] ?? 0))) { tOn = at; dOn = k; }
       }
       if (dOn === null) { all = false; continue; }
-      if (!out) { (kept ??= []).push(w); const at = Number(w[3]); if (Number.isFinite(at) && at >= t) { t = at; did = w[1]; } continue; }
+      if (!out && o[w[1]] !== undefined) {
+        (kept ??= []).push(w);
+        const at = Number(w[3]);
+        if (Number.isFinite(at) && at >= t) t = at;
+        for (const k in o) kindAt(k, Number(o[k]));
+        continue;
+      }
       all = false;
       const on = {};
-      for (const k in o) if (kinds.has(k) && Number.isFinite(Number(o[k]))) on[k] = o[k];
-      (kept ??= []).push([w[0], dOn, w[2], tOn, on]);
-      if (tOn >= t) { t = tOn; did = dOn; }
+      for (const k in o) if (kinds.has(k) && Number.isFinite(Number(o[k]))) { on[k] = o[k]; kindAt(k, Number(o[k])); }
+      (kept ??= []).push([w[0], dOn, dOn === w[1] ? w[2] : 1, tOn, on]);
+      if (tOn >= t) t = tOn;
       continue;
     }
     if (!kinds.has(w[1])) { all = false; continue; }
     (kept ??= []).push(w);
     const at = Number(w[3]);
-    if (Number.isFinite(at) && at >= t) { t = at; did = w[1]; }
+    if (Number.isFinite(at) && at >= t) t = at;
+    kindAt(w[1], at);
   }
   if (all && (!gone || keepGone)) return e;
   if (!kept && !keepGone) return null;
@@ -95,8 +110,8 @@ function see(e, kinds) {
   if (!keepGone) delete c.gone;
   const tg = keepGone && typeof e.gone === "number" ? e.gone : -Infinity, last = Math.max(t, tg);
   if (Number.isFinite(last)) c.last = last; else delete c.last;
-  // (Its own kind: its newest kept touch's; a deletion alone has none (its ✕ says it).)
-  if (did !== null && did !== "gone") c.did = did; else delete c.did;
+  // (Its own kind: its newest kept kind that isn't a delete; a deletion alone has none (its ✕ says it).)
+  if (did !== null) c.did = did; else delete c.did;
   return c;
 }
 
@@ -104,6 +119,18 @@ function see(e, kinds) {
 // own kind (w[1]) at its time (w[3]) is all it says. RANK: the most a program did, as the engine orders them.)
 export const timesOf = w => { const o = Array.isArray(w) ? w[4] : null; return o !== null && typeof o === "object" && !Array.isArray(o) ? o : null; };
 export const RANK = Object.freeze({ read: 1, write: 2, new: 3, gone: 4 });
+/** ((SHOW-M7, the review of SHOW-M6, finding 3) The kinds who row W's program did, each at its own newest time, to F(kind,
+ * ms): its kinds' times where it has them (a delete-only row, [id, "write", 1, T, {gone: T}], did no write), else its own
+ * kind at its time. A deletion is F's too ("gone"); a reader that takes deletions from the entry passes GONE false. */
+export function kindsDone(w, f, gone = true) {
+  if (!Array.isArray(w)) return;
+  const o = timesOf(w);
+  if (o !== null) { for (const k in o) { if (k === "gone" && !gone) continue; const at = Number(o[k]); if (Number.isFinite(at) && RANK[k] !== undefined) f(k, at); } return; }
+  if (typeof w[1] === "string" && (w[1] !== "gone" || gone)) f(w[1], Number(w[3]) || 0);
+}
+/** ((SHOW-M7, finding 3) The touches who row W counts under its own kind: its count when its kind is one of its kinds (or
+ * it has no times), else none (a delete-only row's "write"); each other kind it did counts once. */
+export const ownCount = w => { const o = timesOf(w); return o === null || Number.isFinite(Number(o[w[1]])) ? Math.max(1, Number(w[2]) || 0) : 0; };
 /** ((SHOW-M6, the lead's call on the review of SHOW-M5, finding 3) Entry E's newest time of each kind (read, write, new,
  * gone: its who rows' own times, its deletion; -Infinity for a kind it has none of), into OUT (a 4-slot array): each kind
  * is counted (the chips) and seen (the lens) while its own time is within Row life. */

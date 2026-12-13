@@ -138,10 +138,10 @@
   "const kc = color;"
  ],
  [
-  "R2FA-25 a kind's colour from its first toucher",
+  "R2FA-25 a kind's colour from its first toucher (re-aimed by SHOW-M7: kindsDone)",
   "files.js",
-  "    if (!by[w[1]] || t >= by[w[1]].t) by[w[1]] = { id: w[0], t };",
-  "    if (!by[w[1]]) by[w[1]] = { id: w[0], t };"
+  "kindsDone(w, (k, t) => { if ((k === \"read\" || k === \"write\" || k === \"new\") && (!by[k] || t >= by[k].t)) by[k] = { id: w[0], t }; }, false);",
+  "kindsDone(w, (k, t) => { if ((k === \"read\" || k === \"write\" || k === \"new\") && !by[k]) by[k] = { id: w[0], t }; }, false);"
  ],
  [
   "R2FA-26 a sensitive row's kinds in their processes' colours",

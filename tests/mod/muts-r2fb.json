@@ -55,5 +55,5 @@
  ["R4-3 one kind icon whatever was done", "treedraw.js", "const many = V.glide && !c.plain && !fold && Array.isArray(r.kinds) && r.kinds.length > 1 && !r.sens && !r.gone;", "const many = false;"],
  ["R4-4 every kind in the row's own colour", "treedraw.js", ".size(14 * U * z).text_color(tint(x.color ?? cc.icon))); });", ".size(14 * U * z).text_color(tint(cc.icon))); });"],
  ["R4-5 the row's own kind not at the right end", "list.js", "out = [own, ...order.filter(k => k !== own)].filter(k => k && by[k])", "out = order.filter(k => by[k])"],
- ["R4-6 a kind's colour its first toucher's", "list.js", "      if (!by[w[1]] || t >= by[w[1]].t) by[w[1]] = { id: String(w[0]), t };", "      if (!by[w[1]]) by[w[1]] = { id: String(w[0]), t };"]
+ ["R4-6 a kind's colour its first toucher's (re-aimed by SHOW-M7: kindsDone)", "list.js", "kindsDone(w, (k, t) => { if ((k === \"read\" || k === \"write\" || k === \"new\") && (!by[k] || t >= by[k].t)) by[k] = { id: String(w[0]), t }; }, false);", "kindsDone(w, (k, t) => { if ((k === \"read\" || k === \"write\" || k === \"new\") && !by[k]) by[k] = { id: String(w[0]), t }; }, false);"]
 ]

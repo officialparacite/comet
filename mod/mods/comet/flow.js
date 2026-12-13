@@ -78,6 +78,8 @@ export const RIPPLES_PER = 5, RIPPLES_MAX = 16;
 // ((SHOW-M6) Touches the chips' lens leaves out, held a picture's take for a ripple of their kind turned on mid-flight:
 // each process's newest HELD_PER of a picture.)
 export const HELD_PER = 2 * RIPPLES_PER;
+// ((SHOW-M7) The touch kinds that each keep a lens level of their own (Flow.kl).)
+export const LEVEL_KINDS = Object.freeze(["read", "write", "new", "gone"]);
 // Beads on the joined stretch: per flowing cable, at most, how many times a second each runs it.
 export const BEADS = 3, BEADS_MOST = 8, BEAD_HZ = 0.9;
 // ((SHOW-M, show-contract.md §4.2) The cable cap: with the Safety limit on at most CABLES_MOST cables (the newest-touching
@@ -191,6 +193,8 @@ export function chainOf(L, row) {
 
 export class Flow {
   constructor() {
+    // ((SHOW-M7) Each touch kind's lens level ({kFrom, kAt, kTo}, set when the lens moves; none: 1).)
+    this.kl = {};
     // Each cable's head by process id: {x, y, ux, uy (px a ms), to {x, y}, at (its last step), landed}.
     this.heads = new Map();
     // The cables top to bottom ({id, pr, color, running, at, gen, up, born, g (its growth 0..1), grown, exit, bend, acc,
@@ -259,6 +263,12 @@ export class Flow {
         const to = lensShows(lens, r.did, r.path) ? 1 : 0;
         if ((r.kTo ?? 1) !== to) { r.kFrom = this.lensAt(r, now); r.kAt = now; r.kTo = to; this.changed = true; }
       }
+      // ((SHOW-M7, the review of SHOW-M6, finding 5: V4 draws a kind's ripples at one level, r3v4_view.py) Each touch
+      // kind's own level, from where it is: a ripple starting during its kind's fade starts at it.)
+      for (const k of LEVEL_KINDS) {
+        const K = this.kl[k] ??= { kFrom: 1, kAt: now, kTo: 1 }, to = lensShows(lens, k, null) ? 1 : 0;
+        if (K.kTo !== to) { K.kFrom = this.lensAt(K, now); K.kAt = now; K.kTo = to; }
+      }
     }
     this.lens = lens;
     this.ctx = { procs, up, gen, order: new Map(procs.map((p, i) => [p.id, i])), alarmed, sens, listed: new Set((pic.procs ?? []).map(p => p?.id)), cap, keepIds, bright: lens ? bright ?? new Set() : null };
@@ -282,7 +292,7 @@ export class Flow {
       // slot of RIPPLES_PER or RIPPLES_MAX and is never followed: its row lights at once, as a touch past the caps does. The
       // engine puts none in `places`; one in a trail without places (or anywhere) is left out here too.)
       const libs = libPaths(pic);
-      const last = new Map(), hid = lens ? [] : null;
+      const last = new Map(), hid = lens ? [] : null, fl = lens ? new Map() : null;
       let first = Infinity;
       for (const pr of procs) {
         const out = hid ? [] : null;
@@ -290,12 +300,16 @@ export class Flow {
           if (now - t.t > REST_MS) continue;
           if (libs !== null && libs.has(t.path)) continue;
           // ((SHOW-M6) One the lens leaves out: held (each process's newest HELD_PER), for its kind turned on mid-flight.)
-          if (lens && !lensShows(lens, t.did, t.path)) { if (t.t < first) first = t.t; heldKeep(out, t); continue; }
-          const row = rowFor(L, t.path);
-          if (row && !(last.get(row.key)?.t > t.t)) last.set(row.key, { ...t, pr, row });
+          // ((SHOW-M7, the review of SHOW-M6, finding 5) Unless its kind is still fading out: it ripples at its kind's
+          // level, as V4 draws it (a row's one ripple a touch of a kind on's first: fl).)
+          const off = lens !== null && !lensShows(lens, t.did, t.path);
+          if (off && !(this.kindAt(t.did, now) > 0)) { if (t.t < first) first = t.t; heldKeep(out, t); continue; }
+          const row = rowFor(L, t.path), M = off ? fl : last;
+          if (row && !(M.get(row.key)?.t > t.t)) M.set(row.key, { ...t, pr, row });
         }
         if (out?.length) for (const t of out) { t.pr = pr; t.sens = sens.has(t.path); hid.push(t); }
       }
+      if (fl) for (const [k, t] of fl) if (!last.has(k)) last.set(k, t);
       const list = [...last.values()].sort((a, b) => a.t - b.t), t0 = list.length ? list[0].t : 0;
       for (const t of list) this.ripple(t.row, t.pr, t.did, now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), fresh, sens.has(t.path) || Boolean(t.row.sens), t.path);
       this.hold(hid, now, list.length ? Math.min(t0, first) : first);
@@ -322,12 +336,18 @@ export class Flow {
     const at = was.filter(r => r.start < start + RIPPLE_MS && end(r) > start);
     if (at.length >= RIPPLES_MAX || at.filter(r => r.by === pr.id).length >= RIPPLES_PER) return false;
     const n = chain.length - 1, color = sens ? RED : procColor(pr);
-    const lv = mid === null ? { kFrom: 1, kAt: start, kTo: 1 } : { kFrom: 0, kAt: mid, kTo: 1 };
-    const r = { key: row.key, chain, n, by: pr.id, color, did: did ?? null, start, busy: Boolean(row.busy), path, mid: mid !== null, ...lv };
+    // ((SHOW-M7, the review of SHOW-M6, finding 5) Its level its kind's (one value for all of a kind's ripples, as V4's
+    // renderer draws them): at rest 1; during its kind's fade from where the kind is (a mid one too: its kind turned on
+    // at MID, from where the kind was); an alert's file while ⚠ is on whole.)
+    const K = this.kl[did] ?? null, alertOn = Boolean(this.lens?.alert && typeof path === "string" && this.lens.alerts.has(path));
+    const lv = !alertOn && K !== null && (K.kTo !== 1 || this.lensAt(K, start) < 1 || mid !== null) ? { kFrom: K.kFrom, kAt: K.kAt, kTo: K.kTo }
+      : mid === null ? { kFrom: 1, kAt: start, kTo: 1 } : { kFrom: 0, kAt: mid, kTo: 1 };
+    const fading = lv.kTo === 0;
+    const r = { key: row.key, chain, n, by: pr.id, color, did: did ?? null, start, busy: Boolean(row.busy), path, mid: mid !== null || fading, ...lv };
     this.ripples = [...was, r];
     this.sparks = [...this.sparks.filter(s => s.key !== row.key), { key: row.key, by: pr.id, color, start: start + RIPPLE_MS, did: did ?? null, path, ...lv }];
     this.changed = true;
-    if (mid !== null) return true;
+    if (mid !== null || fading) return true;
     for (let i = 1; i <= n; i++) {
       const k = chain[i];
       if (!fresh?.has(k) && !this.waiting.has(k)) continue;
@@ -362,7 +382,10 @@ export class Flow {
       });
     }
     this.held = this.held.filter(b => b.list.length);
-    const list = [...best.values()].filter(c => !this.ripples.some(r => r.key === c.row.key && r.start >= c.start)).sort((a, b) => b.start - a.start);
+    // ((SHOW-M7, the review of SHOW-M6, finding 4) None where a ripple of a kind still on runs (V4 draws each kind's
+    // ripples on their own: the running one keeps running, not replaced in one frame), nor where a newer one runs.)
+    const runs = c => this.ripples.some(r => r.key === c.row.key && (r.start >= c.start || ((r.kTo ?? 1) === 1 && now < r.start + RIPPLE_MS + over)));
+    const list = [...best.values()].filter(c => !runs(c)).sort((a, b) => b.start - a.start);
     for (const c of list) this.ripple(c.row, c.t.pr, c.t.did, c.start, null, c.t.sens || Boolean(c.row.sens), c.t.path, now);
   }
   // Which cables there are (at a take): each shown process that touched something within REST_MS (running, or ended under
@@ -570,6 +593,26 @@ export class Flow {
    * ((SHOW-M6, V4: r3v4_frame.py draws a ripple at its kind's level times its program's cable's) Its own lens level
    * (lensAt: out over LENS_OUT_MS, back over LENS_IN_MS, from where it is) times its process's cable's (none: 1). */
   rippleLevel(r, now = this.now) { const c = r ? this.byId.get(r.by) : null; return this.lensAt(r, now) * (c ? this.lensAt(c, now) : 1); }
+  /** ((SHOW-M7, job 2: a chip's click fades in its own frame) Lens LENS's targets set at NOW from where each is, before
+   * the layout that comes with it: each ripple's and spark's (its kind or ⚠'s file on), each touch kind's own level, each
+   * cable's (BRIGHT: the processes the lens shows bright, tree.js L.bright's; null with no lens). The take with that
+   * layout finds them set (nothing moves again) and runs the held touches' ripples then (unhold: their rows are its). */
+  lensTargets(lens, bright, now) {
+    for (const r of [...this.ripples, ...this.sparks]) {
+      const to = lensShows(lens, r.did, r.path) ? 1 : 0;
+      if ((r.kTo ?? 1) !== to) { r.kFrom = this.lensAt(r, now); r.kAt = now; r.kTo = to; this.changed = true; }
+    }
+    for (const k of LEVEL_KINDS) {
+      const K = this.kl[k] ??= { kFrom: 1, kAt: now, kTo: 1 }, to = lensShows(lens, k, null) ? 1 : 0;
+      if (K.kTo !== to) { K.kFrom = this.lensAt(K, now); K.kAt = now; K.kTo = to; }
+    }
+    for (const c of this.cables) {
+      const to = !lens || bright === null || bright === undefined || bright.has(c.id) ? 1 : 0;
+      if (c.kTo !== to) { c.kFrom = this.lensAt(c, now); c.kAt = now; c.kTo = to; this.changed = true; }
+    }
+  }
+  // ((SHOW-M7, finding 5) Touch kind K's own level at NOW (1 for a kind never turned off, or none).)
+  kindAt(k, now = this.now) { const K = typeof k === "string" ? this.kl[k] : null; return K ? this.lensAt(K, now) : 1; }
   // ((F2c) Process ID's cable and head's level at NOW (1 with no cable); whether cable C's fade has run at NOW.)
   levelOf(id, now = this.now) { const c = this.byId.get(id); return c ? this.level(c, now) : 1; }
   over(c, now = this.now) { return c?.ends != null && now >= c.ends + GONE_MS; }

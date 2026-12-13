@@ -826,6 +826,18 @@ export function treeLayout(pic, o = {}) {
   const idxAdd = (I, o) => { const g = segOf(I.P, o.a); if (g === null) I.odd.push(o); else (I.by.get(g) ?? I.by.set(g, []).get(g)).push(o); };
   const idxDel = (I, o) => { const g = segOf(I.P, o.a), L = g === null ? I.odd : I.by.get(g); const j = L ? L.indexOf(o) : -1; if (j >= 0) L.splice(j, 1); };
   const idxOf = (P, sib) => { let I = segIdx.get(P.key); if (!I) { I = { P, by: new Map(), odd: [] }; for (const o of sib) idxAdd(I, o); segIdx.set(P.key, I); } return I; };
+  // ((SHOW-M7, the review of SHOW-M6, finding 7) A remembered row's kinds: those of every live entry below its node (one OR
+  // an entry, each node once a layout: kmg), not only its newest entry's, so a folder whose write was followed by a newer
+  // read keeps "written" in its memory and shows gray under "Only written", as the video's written state has it.)
+  const kmOf = n => {
+    if (!n) return 0;
+    if (n.kmg === gen) return n.km;
+    let km = 0;
+    for (const it of n.items) if (it.live !== false) km |= kindMask(it.e);
+    for (const k of n.kids) if (k.live) km |= kmOf(k);
+    n.kmg = gen; n.km = km;
+    return km;
+  };
   for (const r of out) {
     if (r.parent === null || r.gray || r.listed || r.kind === "more" || r.group || !r.node?.live) continue;
     const P = byKey.get(r.parent);
@@ -849,7 +861,7 @@ export function treeLayout(pic, o = {}) {
     if (was && was.parent !== P.key) { const ws = memBy.get(was.parent); if (ws) { const j = ws.indexOf(was); if (j >= 0) ws.splice(j, 1); } const Iw = segIdx.get(was.parent); if (Iw) idxDel(Iw, was); }
     // ((SHOW-M6) Its kinds as shown now, added to those it had (memShows).)
     const m = { key: r.key, parent: P.key, name: r.name, kind: r.kind === "dir" ? "dir" : "file", tree: r.tag, lvl: r.lvl, a: r.a,
-      km: (was?.km ?? 0) | kindMask(r.node?.best?.e), sa: was?.sa === true || Boolean(r.node?.sens) };
+      km: (was?.km ?? 0) | kmOf(r.node), sa: was?.sa === true || Boolean(r.node?.sens) };
     // ((P2, item 3; real-wide at 24.5-26 s) A folded busy row remembers its newest member's folder below it (its tail), so a
     // fold that dies whole leaves its last label, as the videos' (`$TMPDIR/ 270` ends as the gray `$TMPDIR/rift-where-…-46/`:
     // the chain it would show with only its last members left), not its own folded name.)

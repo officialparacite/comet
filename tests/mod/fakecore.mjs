@@ -163,13 +163,17 @@ export const headOf = pic => JSON.stringify([pic?.space ?? null, pic?.unseen ?? 
 // ((SHOW-M6, changes-protocol.md "Per-kind times in a file's who rows") Entry E's who rows as the engine sends them: each
 // with its kinds' newest times last ({kind: ms}); a row a check built without them gets its own kind at its time, and
 // the newest row its entry's deletion (a delete counts as its own kind). In place, as v is.
+// ((SHOW-M7, the review of SHOW-M6, finding 1) A check's row of kind "gone" (a program that only deleted the file) goes
+// as the engine sends it: its kind "write" (the engine counts a delete as a write in a row's kind), its times the deletion
+// alone: [id, "write", n, T, {gone: T}].)
 export function whoKinds(e) {
   const who = Array.isArray(e?.who) ? e.who : null;
   if (!who || !who.length) return e;
   let newest = null;
   for (const w of who) {
     if (!Array.isArray(w) || typeof w[1] !== "string") continue;
-    if (w.length < 5 || w[4] === null || typeof w[4] !== "object") { w.length = 4; w[4] = Number.isFinite(w[3]) ? { [w[1]]: w[3] } : {}; }
+    if (w[1] === "gone" && (w.length < 5 || w[4] === null || typeof w[4] !== "object")) { w.length = 4; w[1] = "write"; w[4] = Number.isFinite(w[3]) ? { gone: w[3] } : {}; }
+    else if (w.length < 5 || w[4] === null || typeof w[4] !== "object") { w.length = 4; w[4] = Number.isFinite(w[3]) ? { [w[1]]: w[3] } : {}; }
     if (!newest || (Number(w[3]) || 0) >= (Number(newest[3]) || 0)) newest = w;
   }
   if (newest && typeof e.gone === "number" && !(Number(newest[4].gone) >= e.gone)) newest[4].gone = e.gone;

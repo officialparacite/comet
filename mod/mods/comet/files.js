@@ -29,7 +29,7 @@ import { libOf } from "./look.js";
 import { agoOf } from "./history.js";
 import { compact } from "./screen.js";
 // ((SHOW-M5) The chips' lens: the files Inspector lists the tree's files through it, only the kinds on.)
-import { lensEntry, timesOf } from "./lens.js";
+import { lensEntry, timesOf, kindsDone, ownCount } from "./lens.js";
 
 // Its sizes: the Inspectors' text (INSP_K of what it was before the flow redesign), a row's fixed height (the windowing
 // relies on it), the head's, the padding. FILES_TOP: the list's top from the panel's top.
@@ -125,10 +125,12 @@ export function kindsOf(e) {
   if (who) for (let i = 0; i < who.length; i++) {
     const x = who[i];
     if (!Array.isArray(x)) continue;
-    const k = x[1];
-    if (k === "read") r += Math.max(1, Number(x[2]) || 0); else if (k === "write") w += Math.max(1, Number(x[2]) || 0); else if (k === "new") nw += Math.max(1, Number(x[2]) || 0);
+    const k = x[1], c = ownCount(x);
+    if (k === "read") r += c; else if (k === "write") w += c; else if (k === "new") nw += c;
     // ((SHOW-M6, changes-protocol.md "Per-kind times in a file's who rows") Each other kind the program did, once (its
-    // count is the row's): a file Kiro read and then edited says read too.)
+    // count is the row's): a file Kiro read and then edited says read too. ((SHOW-M7, the review of SHOW-M6, finding 3)
+    // The row's own kind only when it's one of its kinds: rm's delete-only row ([rm, "write", 1, T, {gone: T}]) wrote
+    // nothing (ownCount).)
     const o = timesOf(x);
     if (o !== null) for (const q in o) if (q !== k && Number.isFinite(Number(o[q]))) { if (q === "read") r += 1; else if (q === "write") w += 1; else if (q === "new") nw += 1; }
   }
@@ -147,11 +149,9 @@ export function kindsOf(e) {
 // kind's colour is the row's own, its last toucher's; a build's 3,600 files cost 4 ms more in Herdr's engine otherwise.)
 export function kindColors(e, byId) {
   const by = {};
-  for (const w of Array.isArray(e?.who) ? e.who : []) {
-    if (!Array.isArray(w) || !(w[1] === "read" || w[1] === "write" || w[1] === "new")) continue;
-    const t = Number(w[3]) || 0;
-    if (!by[w[1]] || t >= by[w[1]].t) by[w[1]] = { id: w[0], t };
-  }
+  // ((SHOW-M7, the review of SHOW-M6, finding 3) Each kind at its own newest time (lens.js kindsDone), not the row's kind
+  // at the row's time: Kiro read then edited, a delete-only row wrote nothing.)
+  for (const w of Array.isArray(e?.who) ? e.who : []) kindsDone(w, (k, t) => { if ((k === "read" || k === "write" || k === "new") && (!by[k] || t >= by[k].t)) by[k] = { id: w[0], t }; }, false);
   let out = null;
   for (const k in by) { const pr = byId.get(by[k].id); if (pr) (out ??= {})[k] = procColor(pr); }
   return out;

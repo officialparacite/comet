@@ -241,6 +241,9 @@ if (on(4)) {
   await chip("write");
   // ((SHOW-M6) A ripple's lens level as a cable's: kTo 0 while it fades out, from kAt.)
   assert(Fl.ripples.filter(r => r.did === "read").every(r => r.kTo === 0), "(the first picture's read ripples still in flight fading out)");
+  // ((SHOW-M7, the review of SHOW-M6, finding 5) The next picture once read's fade is over: a read during its fade ripples
+  // at read's level, as V4 draws it (show7).)
+  await w.frame(260);
   const before = new Set(Fl.ripples), T2 = H().clock + 50, p2 = scene(T2, 2);
   for (const p of p2.procs) p.places = [];
   p2.procs[0].places = [["src/a.rs", "read", T2 - 20], ["src/b.rs", "write", T2 - 10]];

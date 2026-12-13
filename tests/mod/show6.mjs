@@ -186,6 +186,8 @@ if (on(2)) {
   // (Held per process: its newest HELD_PER of a picture; let go once their ripples would be over.)
   await chip("read");
   assert.deepEqual(m.filters.kinds, ["write"], "(only written on)");
+  // ((SHOW-M7, the review of SHOW-M6, finding 5) Once read's fade is over: a read during its fade ripples at its level.)
+  await w.frame(260);
   const T5 = H().clock + 50, many = Array.from({ length: 30 }, (_, i) => [`src/r${i}.rs`, "read", T5 - 40 + i]);
   await take(picture(5, T5, [proc(K, "kiro", { agent: "kiro", started: T5 - 900_000, at: "src/b.rs", places: [...many, ["src/b.rs", "write", T5 - 5]] })],
     [...many.map(([p, , t]) => entry(p, [[K, "read", 1, t]])), entry("src/b.rs", [[K, "write", 1, T5 - 5]])]));

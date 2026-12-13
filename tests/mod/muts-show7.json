@@ -30,16 +30,16 @@
   "    if (typeof p === \"string\" && !seen.has(p) && lives(p)) seen.add(p);"
  ],
  [
-  "SM7-5 a record's row end never kept (no file's row lives)",
+  "SM7-5 lives reads read's end alone (a written alert's file never lives)",
   "tabs.js",
-  "  if (out.length > 5) out[5] = lastIn(e) + life;",
-  "  if (out.length > 5) out[5] = -Infinity;"
+  "  lives(p, now) { const x = this.by.get(p); if (x === undefined) return false; for (let j = 0; j < 4; j++) if (x.end[j] > now) return true; return false; }",
+  "  lives(p, now) { const x = this.by.get(p); if (x === undefined) return false; for (let j = 0; j < 1; j++) if (x.end[j] > now) return true; return false; }"
  ],
  [
-  "SM7-6 the counts' records keep five slots: the row's end lost",
+  "SM7-6 entryLives (no tree layout) reads read's end alone",
   "tabs.js",
-  "    for (let j = 0; j < 6; j++) {",
-  "    for (let j = 0; j < 5; j++) {"
+  "return E[0] > now || E[1] > now || E[2] > now || E[3] > now; };",
+  "return E[0] > now; };"
  ],
  [
   "SM7-7 every alert's file counted as unseen (a seen one's after its row has gone too)",
@@ -74,7 +74,205 @@
  [
   "SM7-12 without a tree layout the seen alerts' files never live",
   "tabs.js",
-  "  return p => { const e = by.get(p); return e !== undefined && kindEnds(e, life, E)[5] > now; };",
+  "  return p => { const e = by.get(p); if (e === undefined) return false; kindEnds(e, life, E); return E[0] > now || E[1] > now || E[2] > now || E[3] > now; };",
   "  return p => false;"
+ ],
+ [
+  "SM7-13 a delete-only row kept whole again (did \"write\" under the deleted chip)",
+  "lens.js",
+  "      if (!out && o[w[1]] !== undefined) {",
+  "      if (!out) {"
+ ],
+ [
+  "SM7-14 the lens entry's kind a deletion's (no kind icon from a newer kept kind)",
+  "lens.js",
+  "  const kindAt = (k, at) => { if (k !== \"gone\" && Number.isFinite(at)",
+  "  const kindAt = (k, at) => { if (Number.isFinite(at)"
+ ],
+ [
+  "SM7-15 the lens entry's kind from the newest kept row's own kind again",
+  "lens.js",
+  "      for (const k in o) if (kinds.has(k) && Number.isFinite(Number(o[k]))) { on[k] = o[k]; kindAt(k, Number(o[k])); }",
+  "      for (const k in o) if (kinds.has(k) && Number.isFinite(Number(o[k]))) { on[k] = o[k]; kindAt(w[1], tOn); }"
+ ],
+ [
+  "SM7-17 a partial row keeps the row's whole count",
+  "lens.js",
+  "      (kept ??= []).push([w[0], dOn, dOn === w[1] ? w[2] : 1, tOn, on]);",
+  "      (kept ??= []).push([w[0], dOn, w[2], tOn, on]);"
+ ],
+ [
+  "SM7-18 the files list counts a delete-only row as a write",
+  "files.js",
+  "    const k = x[1], c = ownCount(x);",
+  "    const k = x[1], c = Math.max(1, Number(x[2]) || 0);"
+ ],
+ [
+  "SM7-19 the kinds' colours by the row's kind and time again",
+  "files.js",
+  "  for (const w of Array.isArray(e?.who) ? e.who : []) kindsDone(w, (k, t) => { if ((k === \"read\" || k === \"write\" || k === \"new\") && (!by[k] || t >= by[k].t)) by[k] = { id: w[0], t }; }, false);",
+  "  for (const w of Array.isArray(e?.who) ? e.who : []) { if (!Array.isArray(w) || !(w[1] === \"read\" || w[1] === \"write\" || w[1] === \"new\")) continue; const t = Number(w[3]) || 0; if (!by[w[1]] || t >= by[w[1]].t) by[w[1]] = { id: w[0], t }; }"
+ ],
+ [
+  "SM7-20 the tree's kind icons by the row's kind again",
+  "list.js",
+  "    for (const w of Array.isArray(e?.who) ? e.who : []) kindsDone(w, (k, t) => { if ((k === \"read\" || k === \"write\" || k === \"new\") && (!by[k] || t >= by[k].t)) by[k] = { id: String(w[0]), t }; }, false);",
+  "    for (const w of Array.isArray(e?.who) ? e.who : []) { if (!Array.isArray(w) || !(w[1] === \"read\" || w[1] === \"write\" || w[1] === \"new\")) continue; const t = Number(w[3]) || 0; if (!by[w[1]] || t >= by[w[1]].t) by[w[1]] = { id: String(w[0]), t }; }"
+ ],
+ [
+  "SM7-21 the moment column leaves the other kinds out",
+  "history.js",
+  "      if (o !== null) for (const q in o) if (q !== w[1] && Number.isFinite(Number(o[q]))) { if (q === \"read\") r += 1; else if (q === \"write\") wr += 1; else if (q === \"new\") nw += 1; }\n",
+  "\n"
+ ],
+ [
+  "SM7-22 History counts a delete-only row as a write",
+  "history.js",
+  "    n[k] += ownCount(w);",
+  "    n[k] += c;"
+ ],
+ [
+  "SM7-23 the history's words by the row's kind alone",
+  "history.js",
+  "    if (t.length) for (const q of t) x.ks.push({ k: q }); else x.ks.push({ k: w.k });",
+  "    x.ks.push({ k: w.k });"
+ ],
+ [
+  "SM7-24 unhold replaces a running ripple of a kind still on",
+  "flow.js",
+  "    const runs = c => this.ripples.some(r => r.key === c.row.key && (r.start >= c.start || ((r.kTo ?? 1) === 1 && now < r.start + RIPPLE_MS + over)));",
+  "    const runs = c => this.ripples.some(r => r.key === c.row.key && r.start >= c.start);"
+ ],
+ [
+  "SM7-25 a new ripple starts whole during its kind's fade in",
+  "flow.js",
+  "    const lv = !alertOn && K !== null && (K.kTo !== 1 || this.lensAt(K, start) < 1 || mid !== null) ?",
+  "    const lv = !alertOn && K !== null && (K.kTo !== 1 || mid !== null) ?"
+ ],
+ [
+  "SM7-26 a touch of a kind fading out held again (no ripple)",
+  "flow.js",
+  "          if (off && !(this.kindAt(t.did, now) > 0)) { if (t.t < first) first = t.t; heldKeep(out, t); continue; }",
+  "          if (off) { if (t.t < first) first = t.t; heldKeep(out, t); continue; }"
+ ],
+ [
+  "SM7-27 a ripple of a kind fading out makes rows wait",
+  "flow.js",
+  "    if (mid !== null || fading) return true;",
+  "    if (mid !== null) return true;"
+ ],
+ [
+  "SM7-28 the kinds' levels never set when the lens moves",
+  "flow.js",
+  "        if (K.kTo !== to) { K.kFrom = this.lensAt(K, now); K.kAt = now; K.kTo = to; }",
+  "        if (K.kTo !== to) { K.kTo = to; }"
+ ],
+ [
+  "SM7-29 all five on holds the alerts' files again",
+  "main.js",
+  "if (this.filters?.isOn?.(\"alert\") && vis && typeof vis === \"object\" && vis.lens != null) {",
+  "if (this.filters?.isOn?.(\"alert\") && vis && typeof vis === \"object\") {"
+ ],
+ [
+  "SM7-30 the memory's kinds from the newest entry alone again",
+  "tree.js",
+  "      km: (was?.km ?? 0) | kmOf(r.node), sa:",
+  "      km: (was?.km ?? 0) | kindMask(r.node?.best?.e), sa:"
+ ],
+ [
+  "SM7-31 kmOf leaves the kids out",
+  "tree.js",
+  "    for (const k of n.kids) if (k.live) km |= kmOf(k);\n",
+  "\n"
+ ],
+ [
+  "SM7-32 every kind's end pushed again at every change",
+  "tabs.js",
+  "      const had = (was & (1 << j)) !== 0 && x.end[j] === ends[j];",
+  "      const had = false;"
+ ],
+ [
+  "SM7-33 an unchanged end kept though its record wasn't counted for it",
+  "tabs.js",
+  "      const had = (was & (1 << j)) !== 0 && x.end[j] === ends[j];",
+  "      const had = x.end[j] === ends[j];"
+ ],
+ [
+  "SM7-34 a space shown again keeps the shared index",
+  "history.js",
+  "  S.ix = ix; S.six = null;\n  return cand;\n}\n// The take's entries",
+  "  S.ix = ix;\n  return cand;\n}\n// The take's entries"
+ ],
+ [
+  "SM7-35 History off keeps the shared index",
+  "history.js",
+  "S.by = null; S.ix = null; S.six = null; S.who = null;",
+  "S.by = null; S.ix = null; S.who = null;"
+ ],
+ [
+  "SM7-36 the Book's late copy leaves the kinds' times at the real time",
+  "changes.js",
+  "[w[0], w[1], w[2], w[3] + d, ...movedTimes(w, d)]",
+  "[w[0], w[1], w[2], w[3] + d, ...w.slice(4)]"
+ ],
+ [
+  "SM7-16 realOf leaves the kinds' times moved (a late entry's real times lost)",
+  "history.js",
+  "[w[0], w[1], w[2], w[3] - d, ...movedTimes(w, -d)]",
+  "[w[0], w[1], w[2], w[3] - d, ...w.slice(4)]"
+ ],
+ [
+  "SM7-37 a chip's click in one turn again (the layout in its own turn)",
+  "filter.js",
+  "    if (this.m.chipClick?.(cx)) return;",
+  "    if (false) return;"
+ ],
+ [
+  "SM7-38 the click's bright processes as of the drawn layout's time",
+  "main.js",
+  "life = L.rowlife * 1000, now = Math.max(L.now, this.now());",
+  "life = L.rowlife * 1000, now = L.now;"
+ ],
+ [
+  "SM7-39 the click's bright processes leave the deleters out",
+  "tabs.js",
+  "      lensTouchers(le, now - life, out, e0);",
+  "      lensTouchers(le, now - life, out, le);"
+ ],
+ [
+  "SM7-40 the Inspector's dims wait for the layout",
+  "main.js",
+  "  lensDim() { const N = this.lensNow, S = N && N.L === this.L ? N : this.L;",
+  "  lensDim() { const S = this.L;"
+ ],
+ [
+  "SM7-41 the cables' fades wait for the layout",
+  "flow.js",
+  "      if (c.kTo !== to) { c.kFrom = this.lensAt(c, now); c.kAt = now; c.kTo = to; this.changed = true; }\n    }\n  }\n  // ((SHOW-M7, finding 5)",
+  "      if (false) { c.kFrom = this.lensAt(c, now); c.kAt = now; c.kTo = to; this.changed = true; }\n    }\n  }\n  // ((SHOW-M7, finding 5)"
+ ],
+ [
+  "SM7-42 the second turn not asked by the frame that drew the dims (only its timer)",
+  "main.js",
+  "if (this.clickRest && !this.clickRest.armed) { const R = this.clickRest; R.armed = true; cx?.timer?.after?.(0,",
+  "if (false) { const R = this.clickRest; R.armed = true; cx?.timer?.after?.(0,"
+ ],
+ [
+  "SM7-43 the click's lens kept after its layout",
+  "main.js",
+  "    this.filters.changed(null, cx);\n    this.lensNow = null;\n  }",
+  "    this.filters.changed(null, cx);\n  }"
+ ],
+ [
+  "SM7-44 each kind's level not set at the click",
+  "flow.js",
+  "      if (K.kTo !== to) { K.kFrom = this.lensAt(K, now); K.kAt = now; K.kTo = to; }\n    }\n    for (const c of this.cables) {",
+  "      if (false) { K.kFrom = this.lensAt(K, now); K.kAt = now; K.kTo = to; }\n    }\n    for (const c of this.cables) {"
+ ],
+ [
+  "SM7-45 the entries never kept with LiveCounts' records (no bright processes at a click)",
+  "tabs.js",
+  "    if (e !== null) x.e = e;",
+  "    if (false) x.e = e;"
  ]
 ]

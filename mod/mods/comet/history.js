@@ -6,7 +6,7 @@
 // take), a clear (the 🧹) forgets what moved before it, and caps keep a long build from filling memory. A history
 // process keeps its files at that moment (those it touched in its last row life before it ended: the moment column
 // and the tree's lights read them); a history file keeps who touched it (hover lights and words). Pure: no Herdr calls.
-import { timesOf } from "./lens.js";
+import { timesOf, kindsDone, ownCount } from "./lens.js";
 import { movedTimes } from "./changes.js";
 import { ago, num, ROWLIFE_MOST } from "./look.js";
 
@@ -95,8 +95,11 @@ export function filesAt(pr, byPath, when, life) {
       const w = who[k];
       if (!Array.isArray(w) || w[0] !== pr.id) continue;
       mine = true;
-      const c = Math.max(1, Number(w[2]) || 0);
+      // ((SHOW-M7, the review of SHOW-M6, finding 3) The row's own kind only when it's one of its kinds (ownCount: rm's
+      // delete-only row wrote nothing), each other kind it did once, as the files list counts them.)
+      const c = ownCount(w), o = timesOf(w);
       if (w[1] === "read") r += c; else if (w[1] === "write") wr += c; else if (w[1] === "new") nw += c;
+      if (o !== null) for (const q in o) if (q !== w[1] && Number.isFinite(Number(o[q]))) { if (q === "read") r += 1; else if (q === "write") wr += 1; else if (q === "new") nw += 1; }
       if (Number.isFinite(w[3]) && w[3] > at) at = w[3];
     }
     if (!mine) { const c = Math.max(1, Number(f[1]) || 1); if (e?.did === "write") wr = c; else if (e?.did === "new") nw = c; else r = c; }
@@ -133,15 +136,17 @@ export function fileEntry(e, last, moved, color, names) {
   for (const w of Array.isArray(e.who) ? e.who : []) {
     if (!Array.isArray(w) || typeof w[0] !== "string") continue;
     const k = w[1] in n ? w[1] : "read", c = Math.max(1, Number(w[2]) || 0), at = Number.isFinite(w[3]) ? w[3] : null;
-    n[k] += c;
+    // ((SHOW-M7, the review of SHOW-M6, finding 3) The row's own kind counted only when it's one of its kinds (ownCount:
+    // rm's delete-only row wrote nothing).)
+    n[k] += ownCount(w);
     // ((SHOW-M6, changes-protocol.md "Per-kind times in a file's who rows") Each other kind the program did counted once
     // (it did it at least once; its count is the row's), and its kinds' times kept for the history half's lens (t).)
     const o = timesOf(w);
     if (o !== null) for (const x in o) if (x !== k && x !== "gone" && x in n && Number.isFinite(Number(o[x]))) n[x] += 1;
     who.push({ id: w[0], k, n: c, at, name: typeof names === "function" ? names(w[0]) ?? null : null, ...(o !== null ? { t: o } : {}) });
     if ((at ?? -Infinity) >= byAt) { byAt = at ?? -Infinity; by = w[0]; }
-    // (Each kind in the colour of the process that did it last.)
-    if (!kb[k] || (at ?? -Infinity) >= kb[k].at) kb[k] = { id: w[0], at: at ?? -Infinity };
+    // (Each kind in the colour of the process that did it last: (SHOW-M7, finding 3) each at its own newest time.)
+    kindsDone(w, (q, t) => { if (q in n && q !== "gone" && (!kb[q] || t >= kb[q].at)) kb[q] = { id: w[0], at: t }; }, false);
   }
   if (!who.length && e.did in n) n[e.did] = 1;
   if (e.gone) n.gone = 1;
@@ -321,7 +326,9 @@ function ixPass(S, pic, now, life, keep, o) {
   if (seen < recs.size) for (const [p, r] of recs) if (r.g !== gen) { recs.delete(p); ix.alv.delete(r); }
   // (What came due meanwhile the pass looked at itself.)
   while (ix.hk.length && ix.hk[0] <= now) heapPop(ix);
-  S.ix = ix;
+  // ((SHOW-M7, the review of SHOW-M6, finding 9) Shown again with an index of its own: the shared one let go (S.six: a
+  // background space's SpaceIndex, crash-fix3's), so it keeps none of that index's records alive.)
+  S.ix = ix; S.six = null;
   return cand;
 }
 // The take's entries to look at from the visible set's log alone (O.log: this picture's, the next after the one the
@@ -356,7 +363,7 @@ function ixLog(S, now, life, keep, o) {
   const ord = list.length > 1 ? byPlace(list) : list;
   const cand = new Array(2 * ord.length);
   for (let i = 0; i < ord.length; i++) { const r = ord[i]; r.e = r.t.e; cand[2 * i] = r; cand[2 * i + 1] = r.e; }
-  S.ix = ix;
+  S.ix = ix; S.six = null;
   return cand;
 }
 // ((SPEED-3) Records LIST in the picture's order (each one's place, t.k: a whole number, one per path): as they are when
@@ -566,7 +573,7 @@ export class History {
   take(space, pic, now, o = {}) {
     if (space == null || !pic) return false;
     const keep = Math.max(0, Number(o.keep ?? HISTORY_DEFAULT)) * 1000, life = rowLifeOf(o.life) * 1000, S = this.space(space);
-    if (!keep) { const had = S.procs.size + S.files.size; if (had) this.jotAll(); S.procs.clear(); S.files.clear(); S.live.clear(); S.by = null; S.ix = null; S.who = null; S.loF = S.loP = Infinity; lostReset(S); S.ends = null; if (had) this.rev++; return had > 0; }
+    if (!keep) { const had = S.procs.size + S.files.size; if (had) this.jotAll(); S.procs.clear(); S.files.clear(); S.live.clear(); S.by = null; S.ix = null; S.six = null; S.who = null; S.loF = S.loP = Infinity; lostReset(S); S.ends = null; if (had) this.rev++; return had > 0; }
     let changed = false;
     // ((SPEED-2b) The picture's entries first, against their records (ixPass): which to look at again; the records are
     // the paths index the processes' files read (the newest entry of a path, as indexOf's).)
@@ -767,7 +774,10 @@ export function procWords(h, now, life, shown = s => s) {
  * ago"; NAME: the file's path. */
 export function fileWords(path, who, now, shown = s => s) {
   const by = new Map();
-  for (const w of who ?? []) { const k = w.name ?? w.id; const x = by.get(k) ?? { name: k, ks: [], at: -Infinity }; x.ks.push({ k: w.k }); if ((w.at ?? -Infinity) > x.at) x.at = w.at ?? -Infinity; by.set(k, x); }
+  // ((SHOW-M7, the review of SHOW-M6, finding 3) Each kind the program did (its kinds' times, t, where the row has them):
+  // rm's delete-only row "deleted", Kiro's read then edit "touched".)
+  for (const w of who ?? []) { const k = w.name ?? w.id; const x = by.get(k) ?? { name: k, ks: [], at: -Infinity }; const t = w.t && typeof w.t === "object" ? Object.keys(w.t).filter(q => KIND_VERB[q] && Number.isFinite(Number(w.t[q]))) : [];
+    if (t.length) for (const q of t) x.ks.push({ k: q }); else x.ks.push({ k: w.k }); if ((w.at ?? -Infinity) > x.at) x.at = w.at ?? -Infinity; by.set(k, x); }
   const list = [...by.values()].sort((a, b) => a.at - b.at);
   if (!list.length) return shown(path);
   return list.map((x, i) => `${shown(x.name)} ${verbOf(x.ks)} ${i ? "it" : shown(base(path))}${Number.isFinite(x.at) ? ` ${agoOf(now - x.at)}` : ""}`).join("; ");

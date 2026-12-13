@@ -168,10 +168,10 @@
   ""
  ],
  [
-  "S2B-26 a changed entry's old kinds not taken off (re-aimed by SHOW-M6: per-kind ends)",
+  "S2B-26 a changed entry's old kinds not taken off (re-aimed by SHOW-M6: per-kind ends; SHOW-M7: was)",
   "tabs.js",
-  "    for (let j = 0; j < 5; j++) if (x.on & (1 << j)) this.c[j]--;\n",
-  ""
+  "    for (let j = 0; j < 5; j++) if (was & (1 << j)) this.c[j]--;\n",
+  "\n"
  ],
  [
   "S2B-27 a gap in the log taken as none",
@@ -318,10 +318,10 @@
   "Object.assign(C, { L: null, pic: null, rows: new Map(), rowsOwner: C, out: [], recs: [], lix: log.ix, ln: log.n - 1,"
  ],
  [
-  "S2B-66 a file past its row life counted (was merge-f2's MF2-11, gray rows counted) (re-aimed by SHOW-M6: per-kind ends)",
+  "S2B-66 a file past its row life counted (was merge-f2's MF2-11, gray rows counted) (re-aimed by SHOW-M6: per-kind ends; SHOW-M7: the parallel heap)",
   "tabs.js",
-  "      if (ends[j] > now) { this.c[j]++; x.on |= 1 << j; heapPush(this, ends[j], { x, j, end: ends[j] }); any = true; }",
-  "      if (ends[j] > -Infinity) { this.c[j]++; x.on |= 1 << j; heapPush(this, ends[j], { x, j, end: ends[j] }); any = true; }"
+  "      if (ends[j] > now) { this.c[j]++; x.on |= 1 << j; if (!had) heapPush(this, ends[j], x, j); any = true; }",
+  "      if (ends[j] > -Infinity) { this.c[j]++; x.on |= 1 << j; if (!had) heapPush(this, ends[j], x, j); any = true; }"
  ],
  [
   "S2B-67 the tree's heap after a full pass left empty",

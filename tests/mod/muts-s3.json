@@ -108,10 +108,10 @@
   "    if (t === undefined || noRow(t.e, p, alerts)) { if (w !== undefined) rows.delete(p); continue; }"
  ],
  [
-  "S3-18 kindsOf: a write counted as a read",
+  "S3-18 kindsOf: a write counted as a read (re-aimed by SHOW-M7: ownCount)",
   "files.js",
-  "else if (k === \"write\") w += Math.max(1, Number(x[2]) || 0);",
-  "else if (k === \"write\") r += Math.max(1, Number(x[2]) || 0);"
+  "if (k === \"read\") r += c; else if (k === \"write\") w += c; else if (k === \"new\") nw += c;",
+  "if (k === \"read\") r += c; else if (k === \"write\") r += c; else if (k === \"new\") nw += c;"
  ],
  [
   "S3-19 kindsOf: did read with who rows",

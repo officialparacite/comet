@@ -36,10 +36,10 @@
   "    .child(chipFlash(id, BAR_CHIP_R, c, flash, Boolean(o.anyOn)));"
  ],
  [
-  "SM6-6 the touches the lens leaves out not held",
+  "SM6-6 the touches the lens leaves out not held (re-aimed by SHOW-M7)",
   "flow.js",
-  "          if (lens && !lensShows(lens, t.did, t.path)) { if (t.t < first) first = t.t; heldKeep(out, t); continue; }",
-  "          if (lens && !lensShows(lens, t.did, t.path)) continue;"
+  "          if (off && !(this.kindAt(t.did, now) > 0)) { if (t.t < first) first = t.t; heldKeep(out, t); continue; }",
+  "          if (off && !(this.kindAt(t.did, now) > 0)) continue;"
  ],
  [
   "SM6-7 a lens change never ripples the held touches",
@@ -90,10 +90,10 @@
   "if ((r.kTo ?? 1) !== to) { r.kFrom = 1 - to; r.kAt = now; r.kTo = to; this.changed = true; }"
  ],
  [
-  "SM6-15 a held touch replaces a newer ripple on its row",
+  "SM6-15 a held touch replaces a newer ripple on its row (re-aimed by SHOW-M7: runs)",
   "flow.js",
-  "[...best.values()].filter(c => !this.ripples.some(r => r.key === c.row.key && r.start >= c.start)).sort(",
-  "[...best.values()].sort("
+  "    const list = [...best.values()].filter(c => !runs(c)).sort((a, b) => b.start - a.start);",
+  "    const list = [...best.values()].sort((a, b) => b.start - a.start);"
  ],
  [
   "SM6-16 a process's oldest touches held instead of its newest",
@@ -126,9 +126,9 @@
   "        if (row && !(best.get(row.key)?.start >= start)) best.set(row.key, { t, row, start });\n        return true;"
  ],
  [
-  "SM6-21 ⚠ holds no alert's file past its Row life (finding 1)",
+  "SM6-21 ⚠ holds no alert's file past its Row life (finding 1) (re-aimed by SHOW-M7)",
   "main.js",
-  "    if (this.filters?.isOn?.(\"alert\") && vis && typeof vis === \"object\") {",
+  "    if (this.filters?.isOn?.(\"alert\") && vis && typeof vis === \"object\" && vis.lens != null) {",
   "    if (false) {"
  ],
  [
@@ -168,9 +168,9 @@
   "  const memShows = m => true;"
  ],
  [
-  "SM6-28 a remembered row's kinds never kept (finding 6)",
+  "SM6-28 a remembered row's kinds never kept (finding 6) (re-aimed by SHOW-M7: kmOf)",
   "tree.js",
-  "      km: (was?.km ?? 0) | kindMask(r.node?.best?.e), sa:",
+  "      km: (was?.km ?? 0) | kmOf(r.node), sa:",
   "      km: 0, sa:"
  ],
  [

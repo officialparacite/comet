@@ -357,7 +357,8 @@ if (on("b3")) {
   assert.equal(m.pic?.unseen, 3, "(the shown space has 3 alerts not seen)");
   const live = w.byId(`top-tab-live:${RIFT}`);
   assert(live && opv(live, "bg") === LK.FG && !w.byId(`top-tab-dot:${RIFT}`), "the shown tab's dot FG with its alerts not seen (not red)");
-  assert(w.byId("top-kind:alert") && text(w.byId("top-kind:alert")).includes("3"), `the ⚠ chip says them (${text(w.byId("top-kind:alert"))})`);
+  // ((SHOW-M7, the lead's call) The ⚠ chip counts the files its alerts name: the picture lists one alert, on one file.)
+  assert(w.byId("top-kind:alert") && m.alertCount() === 1 && text(w.byId("top-kind:alert")).includes("1"), `the ⚠ chip says them: the files (${text(w.byId("top-kind:alert"))})`);
   const api = w.byId("top-tab-dot:sp2");
   assert(w.byId("top-tab:sp2") && api && opv(api, "bg") === LK.RED && !w.byId("top-tab-live:sp2"), "a tab not shown: its dot red while its space has alerts not seen");
   await w.hover(`top-tab:${RIFT}`);

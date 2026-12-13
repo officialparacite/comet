@@ -2,7 +2,7 @@
  ["C2-0 (comment only) chips.js's header", "chips.js", "// the rows' own kind icons keep their process's colour (not drawn here).", "// the rows' own kind icons keep their process's colour (drawn elsewhere)."],
  ["C2-1 read not sky", "chips.js", "export const SKY = \"#6ec1ff\", ROSE = \"#f0849a\";", "export const SKY = \"#6fe3d3\", ROSE = \"#f0849a\";"],
  ["C2-2 deleted not rose", "chips.js", "new: GREEN, gone: ROSE, alert: RED", "new: GREEN, gone: RED, alert: RED"],
- ["C2-3 alerts not counted", "chips.js", "n[k] = k === \"alert\" ? Math.max(0, Math.round(Number(unseen) || 0))", "n[k] = k === \"alert\" ? 0"],
+ ["C2-3 alerts not counted (re-aimed by SHOW-M7: ⚠ counts the files)", "chips.js", "n[k] = k === \"alert\" ? Math.max(0, Math.round(Number(alerts) || 0))", "n[k] = k === \"alert\" ? 0"],
  ["C2-4 a fall flashes too", "chips.js", "if (before && (now?.[k] ?? 0) > (before[k] ?? 0)) out[k] = at;", "if (before && (now?.[k] ?? 0) !== (before[k] ?? 0)) out[k] = at;"],
  ["C2-5 the flash never ends", "chips.js", "else if (Number.isFinite(flashes[k]) && at - flashes[k] < FLASH_MS) out[k] = flashes[k];", "else if (Number.isFinite(flashes[k])) out[k] = flashes[k];"],
  ["C2-6 colour at 0", "chips.js", ": { color: alpha(GRAY, 0.75), border: FRAME_STROKE", "   : { color: KIND_COLOR[k], border: FRAME_STROKE"],

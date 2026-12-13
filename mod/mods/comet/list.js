@@ -27,7 +27,7 @@ import { ICON as ICONS, DID_ICON } from "./look.js";
 import { RowMove } from "./rowmove.js";
 import { CTL_BOX_H, CTL_R, CTL_TEXT, TEXT_CTL_W } from "./chrome.js";
 // ((SHOW-M5) A row's kinds through the chips' lens.)
-import { lensEntry } from "./lens.js";
+import { lensEntry, kindsDone } from "./lens.js";
 
 // The list's scroll and a strip's slide: native springs on pixel properties (contract: epsilon 0.5).
 // ((FIXF-1, item 2) The scroll's response the closest a damping 1 spring comes to layout3's ease (tau 0.16 s): 418 ms,
@@ -253,11 +253,9 @@ export class List {
     if (path == null) return null;
     if (memo.has(path)) return memo.get(path);
     const e0 = ix.by.get(path), e = lens && e0 ? lensEntry(e0, lens) : e0, by = {};
-    for (const w of Array.isArray(e?.who) ? e.who : []) {
-      if (!Array.isArray(w) || !(w[1] === "read" || w[1] === "write" || w[1] === "new")) continue;
-      const t = Number(w[3]) || 0;
-      if (!by[w[1]] || t >= by[w[1]].t) by[w[1]] = { id: String(w[0]), t };
-    }
+    // ((SHOW-M7, the review of SHOW-M6, finding 3) Each kind the programs did at its own newest time (lens.js kindsDone),
+    // as the files list has them: Kiro's read-then-edited file shows both icons in the tree too.)
+    for (const w of Array.isArray(e?.who) ? e.who : []) kindsDone(w, (k, t) => { if ((k === "read" || k === "write" || k === "new") && (!by[k] || t >= by[k].t)) by[k] = { id: String(w[0]), t }; }, false);
     const ks = Object.keys(by);
     let out = null;
     if (ks.length > 1) {

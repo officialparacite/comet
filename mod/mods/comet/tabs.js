@@ -1,4 +1,4 @@
-import { kindTimesOf } from "./lens.js";
+import { kindTimesOf, kindsDone, lensEntry, lensTouchers } from "./lens.js";
 import { unseenAlerts } from "./view.js";
 // (FTop, the flow redesign's top bar; contract.md "Started early") The tabs, the Whole Mac tab and the kind chips'
 // counts, as pure rules: main.js reads Herdr and shared state once and hands them here; draw.js draws what comes back.
@@ -104,7 +104,9 @@ export const COUNT_KINDS = ["read", "write", "new", "gone"];
 // it's gone; an older picture's box (no `who`) its own `did`.
 function kindsOf(e) {
   const out = new Set(), who = Array.isArray(e.who) ? e.who : null;
-  if (who) for (const w of who) if (Array.isArray(w) && COUNT_KINDS.includes(w[1])) out.add(w[1]);
+  // ((SHOW-M7, changes-protocol.md "Per-kind times in a file's who rows") Each row's kinds from its kinds' times where it has
+  // them (lens.js kindsDone: a delete-only row did no write), else its own kind.)
+  if (who) for (const w of who) kindsDone(w, k => { if (COUNT_KINDS.includes(k)) out.add(k); }, false);
   if (e.did && (!who || !who.length) && COUNT_KINDS.includes(e.did)) out.add(e.did);
   if (e.gone && (e.did || (who && who.length))) out.add("gone");
   return out;
@@ -164,20 +166,16 @@ const countsOf = c => c[4] > 0 ? { read: c[0], write: c[1], new: c[2], gone: c[3
 // time; a deletion its own kind), as the lens shows a file under that chip alone: into OUT, a 5-slot array of each kind's
 // end (read, write, new, gone, and a library read's read again; -Infinity: not counted). Not a file that counts (a
 // folder's own entry, an engine's folded folder not listed itself): every end -Infinity.)
-// ((SHOW-M7) OUT's sixth slot, when it has one: the entry's own row's end (its last touch plus Row life: the tree's rule,
-// tree.js lastOf), for the ⚠ chip's count (alertFiles: a file an alert names counts while its row lives).)
 const KT = [0, 0, 0, 0];
 export function kindEnds(e, life, out) {
   out[0] = out[1] = out[2] = out[3] = out[4] = -Infinity;
-  if (out.length > 5) out[5] = -Infinity;
   if (!e || (e.folder && !e.folded) || (e.folded && !e.did) || lastIn(e) === null) return out;
   kindTimesOf(e, KT);
   for (let j = 0; j < 4; j++) if (KT[j] > -Infinity) out[j] = KT[j] + life;
   if (out[0] > -Infinity && e.library === true && !e.sensitive) out[4] = out[0];
-  if (out.length > 5) out[5] = lastIn(e) + life;
   return out;
 }
-const ENDS = [0, 0, 0, 0, 0, 0];
+const ENDS = [0, 0, 0, 0, 0];
 /** The chips' counts of picture PIC at NOW (ms) with Row life LIFE (ms), worked out afresh: {read, write, new, gone}. */
 export function liveKindCounts(pic, now, life) {
   const c = [0, 0, 0, 0, 0];
@@ -193,12 +191,31 @@ export function liveKindCounts(pic, now, life) {
  * file's kinds and row life's end by path, the ends in a heap (a file leaves its chips when its row life runs out);
  * afresh (liveKindCounts' pass, keeping what it found) when the log can't say: none, another index, a gap, a path twice,
  * another Row life, the clock going back. */
-// ((SHOW-M7) A sixth slot each record keeps: its row's own end (kindEnds' sixth), so `lives` says whether a path's row
-// lives now (the ⚠ chip's count, alertFiles); its count (c[5], the files whose rows live) isn't a chip's.)
 export class LiveCounts {
-  constructor() { this.by = new Map(); this.c = [0, 0, 0, 0, 0, 0]; this.hk = []; this.hv = []; this.ix = null; this.n = null; this.now = -Infinity; this.life = null; this.pic = null; }
-  // (Whether path P's row lives at NOW, as of the picture taken last: its last touch within Row life.)
-  lives(p, now) { const x = this.by.get(p); return x !== undefined && x.end[5] > now; }
+  // ((SHOW-M7, the review of SHOW-M6, finding 8) The heap in parallel arrays (hk: the ends, hx: the records, hj: the kinds),
+  // no object a push, and a kind's end pushed only when it changed or wasn't counted: its item already in the heap stays
+  // good while the record's end for that kind is the same.)
+  constructor() { this.by = new Map(); this.c = [0, 0, 0, 0, 0]; this.hk = []; this.hx = []; this.hj = []; this.ix = null; this.n = null; this.now = -Infinity; this.life = null; this.pic = null; }
+  /** ((SHOW-M7, job 2: a chip's click dims and fades in its own frame) The processes lens LENS shows bright at NOW with
+   * Row life LIFE (ms): tree.js L.bright's rule (the touchers of each live entry seen through the lens, lens.js
+   * lensTouchers), from the live files kept here instead of a layout. Every entry live under a lens has a kind live, so
+   * it's among them. (No search or tracking: their unlit entries aren't the tree's.) */
+  brightUnder(lens, now, life) {
+    const out = new Set();
+    for (const x of this.by.values()) {
+      const e0 = x.e;
+      if (!e0) continue;
+      const le = lensEntry(e0, lens);
+      if (!le) continue;
+      const t = Number.isFinite(le.last) ? le.last : typeof le.gone === "number" ? le.gone : null;
+      if (t === null || !(Math.min(life, life - (now - t)) > 0)) continue;
+      lensTouchers(le, now - life, out, e0);
+    }
+    return out;
+  }
+  // ((SHOW-M7) Whether path P's row lives at NOW, as of the picture taken last (the ⚠ chip's count, alertFiles): one of its
+  // kinds' ends after NOW (its newest touch, of some kind, within Row life: the tree's rule).)
+  lives(p, now) { const x = this.by.get(p); if (x === undefined) return false; for (let j = 0; j < 4; j++) if (x.end[j] > now) return true; return false; }
   take(pic, now, life, log = null) {
     if (!pic) return countsOf([0, 0, 0, 0, 0]);
     const ok = log !== null && !log.dup && this.ix === log.ix && this.life === life && now >= this.now && (log.n === this.n + 1 || (log.n === this.n && pic === this.pic));
@@ -206,7 +223,7 @@ export class LiveCounts {
     else {
       if (log.n !== this.n) {
         for (const p of log.gone) this.set(p, null, now);
-        for (const t of log.changed) this.set(t.p, kindEnds(t.e, life, ENDS), now);
+        for (const t of log.changed) this.set(t.p, kindEnds(t.e, life, ENDS), now, t.e);
       }
       this.expire(now);
     }
@@ -215,25 +232,30 @@ export class LiveCounts {
   }
   // (Path P's kinds' ends (kindEnds; null: gone): its chips follow, each kind counted while its end is after NOW. The heap
   // holds an end and its path's record per kind counted; a record's ends changed meanwhile leave its old ones stale.)
-  set(p, ends, now) {
+  // ((SHOW-M7, job 2) E: its entry, kept with the record (brightUnder).)
+  set(p, ends, now, e = null) {
     let x = this.by.get(p);
     if (x === undefined) {
       if (ends === null || !ends.some(t => t > now)) return;
-      this.by.set(p, x = { p, end: [-Infinity, -Infinity, -Infinity, -Infinity, -Infinity, -Infinity], on: 0 });
+      this.by.set(p, x = { p, end: [-Infinity, -Infinity, -Infinity, -Infinity, -Infinity], on: 0, e: null });
     }
-    for (let j = 0; j < 6; j++) if (x.on & (1 << j)) this.c[j]--;
+    if (e !== null) x.e = e;
+    const was = x.on;
+    for (let j = 0; j < 5; j++) if (was & (1 << j)) this.c[j]--;
     x.on = 0;
     if (ends === null) { this.by.delete(p); return; }
     let any = false;
-    for (let j = 0; j < 6; j++) {
+    for (let j = 0; j < 5; j++) {
+      const had = (was & (1 << j)) !== 0 && x.end[j] === ends[j];
       x.end[j] = ends[j];
-      if (ends[j] > now) { this.c[j]++; x.on |= 1 << j; heapPush(this, ends[j], { x, j, end: ends[j] }); any = true; }
+      if (ends[j] > now) { this.c[j]++; x.on |= 1 << j; if (!had) heapPush(this, ends[j], x, j); any = true; }
     }
     if (!any) this.by.delete(p);
   }
   expire(now) {
     while (this.hk.length && this.hk[0] <= now) {
-      const { x, j, end } = heapPop(this);
+      const end = this.hk[0], x = this.hx[0], j = this.hj[0];
+      heapPop(this);
       if ((x.on & (1 << j)) && x.end[j] === end && end <= now && this.by.get(x.p) === x) {
         this.c[j]--; x.on &= ~(1 << j);
         if (!x.on) this.by.delete(x.p);
@@ -241,10 +263,10 @@ export class LiveCounts {
     }
   }
   fresh(pic, now, life) {
-    this.by = new Map(); this.c = [0, 0, 0, 0, 0, 0]; this.hk = []; this.hv = [];
+    this.by = new Map(); this.c = [0, 0, 0, 0, 0]; this.hk = []; this.hx = []; this.hj = [];
     const by = new Map();
     for (const l of [pic.files, pic.outside]) if (Array.isArray(l)) for (const e of l) if (e && typeof e.path === "string") by.set(e.path, e);
-    for (const e of by.values()) this.set(e.path, kindEnds(e, life, ENDS), now);
+    for (const e of by.values()) this.set(e.path, kindEnds(e, life, ENDS), now, e);
   }
 }
 /** ((SHOW-M7, the lead's call, by the rule "a chip's count is what that chip alone would show") The ⚠ chip's count: the
@@ -267,23 +289,22 @@ export function alertFiles(pic, lives) {
 export function entryLives(pic, now, life) {
   const want = new Set((pic?.alerts ?? []).map(a => a?.path).filter(p => typeof p === "string")), by = new Map();
   if (want.size) for (const l of [pic.files, pic.outside]) if (Array.isArray(l)) for (const e of l) if (e && want.has(e.path)) by.set(e.path, e);
-  const E = [0, 0, 0, 0, 0, 0];
-  return p => { const e = by.get(p); return e !== undefined && kindEnds(e, life, E)[5] > now; };
+  const E = [0, 0, 0, 0, 0];
+  return p => { const e = by.get(p); if (e === undefined) return false; kindEnds(e, life, E); return E[0] > now || E[1] > now || E[2] > now || E[3] > now; };
 }
-// (A heap of [end, record] on O (hk, hv): the earliest first.)
-function heapPush(o, k, v) {
-  const K = o.hk, V = o.hv;
+// (A heap of ends on O, the earliest first: hk the ends, hx their records, hj their kinds (parallel arrays).)
+function heapPush(o, k, x, jj) {
+  const K = o.hk, X = o.hx, J = o.hj;
   let i = K.length;
-  K.push(k); V.push(v);
-  while (i > 0) { const up = (i - 1) >> 1; if (K[up] <= k) break; K[i] = K[up]; V[i] = V[up]; i = up; }
-  K[i] = k; V[i] = v;
+  K.push(k); X.push(x); J.push(jj);
+  while (i > 0) { const up = (i - 1) >> 1; if (K[up] <= k) break; K[i] = K[up]; X[i] = X[up]; J[i] = J[up]; i = up; }
+  K[i] = k; X[i] = x; J[i] = jj;
 }
 function heapPop(o) {
-  const K = o.hk, V = o.hv, r = V[0], k = K.pop(), v = V.pop(), n = K.length;
+  const K = o.hk, X = o.hx, J = o.hj, k = K.pop(), x = X.pop(), jj = J.pop(), n = K.length;
   if (n > 0) {
     let i = 0;
-    for (;;) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && K[c + 1] < K[c]) c++; if (K[c] >= k) break; K[i] = K[c]; V[i] = V[c]; i = c; }
-    K[i] = k; V[i] = v;
+    for (;;) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && K[c + 1] < K[c]) c++; if (K[c] >= k) break; K[i] = K[c]; X[i] = X[c]; J[i] = J[c]; i = c; }
+    K[i] = k; X[i] = x; J[i] = jj;
   }
-  return r;
 }

@@ -91,6 +91,9 @@ import { alpha } from "./look.js";
 import { chipCounts, FLASH_MS, ROWLIFE_KEY, ROWLIFE_STEPS, rowLifeOf as stepLifeOf, lifeWords, stepOf, rowLifeStepper } from "./chips.js";
 // (C2) The chip flash's second draw, a frame after its rise (the fade then runs natively).
 const CHIP_FRAME_MS = 34;
+// ((SHOW-M7, job 2) A chip's click's second turn at the latest this long after its first (chipClick), when no Inspector
+// draw asked for it sooner.)
+export const CLICK_REST_MS = 50;
 // ((MOTION, item 4) The kind chips' hover ids (the top bar's, the files strip's) and how long their words stay with no
 // pointer move over comet: main.js chipWatch.)
 const CHIP_HOVER = /^(top|strip)-kind:/, CHIP_REST_MS = 5000;
@@ -2514,7 +2517,9 @@ export class Monitor {
     // ((SHOW-M6, the lead's call on the review of SHOW-M5, finding 1: the owner's "alone: only the files that raised alerts,
     // newest first") While ⚠ is on, every unseen alert's file is held in the visible set, live or not: in the tree and the
     // files Inspector (alerts first, newest first) past its Row life, until it's seen.)
-    if (this.filters?.isOn?.("alert") && vis && typeof vis === "object") {
+    // ((SHOW-M7, the lead's call on the review of SHOW-M6, finding 6: "toggling all on/off would show all anyway") All
+    // five on is none on: no lens (lens.js lensOf; the visible set's), so nothing held past Row life then.)
+    if (this.filters?.isOn?.("alert") && vis && typeof vis === "object" && vis.lens != null) {
       // (A path the picture doesn't list is held for nothing: the tree holds only entries it has.)
       const hold = unseenAlerts(pic ?? {}).map(a => a?.path).filter(p => typeof p === "string");
       // (On a copy of the set: the set itself is the layout's input, kept, and the hold lasts only while ⚠ is on.)
@@ -3710,7 +3715,47 @@ export class Monitor {
   // else the shown picture's own.)
   behindMs() { const L = this.lagNow; return L && L.seq === this.pic?.seq ? L.ms : this.pic?.behind_ms; }
   // ((SHOW-M5) The process Inspector's dimming by the chips (lens.js lensLevel on the tree's layout), in tree mode.)
-  lensDim() { return this.treeOn() ? id => lensLevel(this.L, id) : null; }
+  // ((SHOW-M7, job 2) Right after a chip's click, until the layout that comes with it, the click's own lens and bright
+  // processes (chipClick: lensNow, made on this layout).)
+  lensDim() { const N = this.lensNow, S = N && N.L === this.L ? N : this.L; return this.treeOn() ? id => lensLevel(S, id) : null; }
+  /** ((SHOW-M7, job 2: the owner likes things to snap; SHOW-M6 saw the fades start 0.13-0.36 s after a click on the busy
+   * reel, the video's at once) A chip's click in two turns. The first, the click's own: the chips' state; the processes
+   * the new lens shows bright, from the live files the chips count (LiveCounts.brightUnder: L.bright's rule) instead of a
+   * layout; the process Inspector's dims (lensNow), the cables' and ripples' fades and each kind's level set from where
+   * they are (Flow.lensTargets); the bar, the Inspector and the hint drawn. The second, once the frame that draws them has
+   * been drawn (drawInsp asks for it, a timer at CLICK_REST_MS else): the layout with the new lens and everything it
+   * draws (the tree's rows leaving and coming, the files Inspector), as the click made it in one turn before. The PC's
+   * busy reel: the click's own turn took 10-213 ms there (the tree's layout up to 125 ms, the files Inspector's rows up
+   * to 73 ms), so the dims and fades waited for it. Whether it could: a tree layout, the chips' counts as of it, no
+   * search, no tracking.) */
+  chipClick(cx) {
+    const F = this.filters, L = this.L, pic = this.pic;
+    if (L?.mode !== "tree" || !pic || !cx?.timer || F.good || F.typing || this.tracked()) return false;
+    this.counts();
+    const C = this.liveCounts;
+    if (!C || C.pic !== pic || C.now !== L.now) return false;
+    // (As of now, as the layout a frame on: the live files kept as of the drawn layout, those that ended since left out.)
+    const lens = F.lens(pic), life = L.rowlife * 1000, now = Math.max(L.now, this.now());
+    const bright = lens ? C.brightUnder(lens, now, life) : null;
+    this.lensNow = { lens, bright, L };
+    this.flow?.lensTargets?.(lens, bright, this.flowNow());
+    this.refresh({ top: true, insp: true, hint: true }, cx);
+    this.flowNext(cx);
+    if (!this.clickRest) {
+      const R = this.clickRest = { at: Date.now(), armed: false };
+      cx.timer.after(CLICK_REST_MS, cx => { if (this.clickRest === R) this.clickRestNow(cx); });
+    }
+    return true;
+  }
+  // ((SHOW-M7, job 2) The click's second turn: the layout with the chips as they are now, and what it draws (the filters'
+  // change, as a click made it before).)
+  clickRestNow(cx) {
+    if (!this.clickRest) return;
+    this.clickRest = null;
+    if (this.closed) return;
+    this.filters.changed(null, cx);
+    this.lensNow = null;
+  }
   // The wheel over a history half (WHICH: "procs" | "files"): it scrolls on its own, at most once a frame.
   histWheel(which, e, cx) {
     cx.stop_propagation();
@@ -3991,6 +4036,9 @@ export class Monitor {
     });
   }
   drawInsp(cx) {
+    // ((SHOW-M7, job 2) A chip's click waiting for its second turn: asked once this frame, with the Inspector's dims in
+    // it, is drawn (chipClick).)
+    if (this.clickRest && !this.clickRest.armed) { const R = this.clickRest; R.armed = true; cx?.timer?.after?.(0, cx => { if (this.clickRest === R) this.clickRestNow(cx); }); }
     // ((FTop2) Whole Mac shown: comet-core is asked once which terminals it records there (track --space mac), before
     // anything is dropped; another space shown: that list let go.)
     if (isMac(this.space?.id) && !this.macAsked) { this.macAsked = true; cx?.timer?.after(0, cx => this.macAsk(cx)); }

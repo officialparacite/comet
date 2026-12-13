@@ -247,7 +247,11 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
     if (!n) throw new Error(`nothing drawn with id ${id}`);
     w.bubble(n, "on_mouse_down:left", pressOf(n, t, count, modifiers), t);
     w.bubble(n, "on_click", { click_count: count, modifiers }, t);
-    return w.frame();
+    const t1 = await w.frame();
+    // ((SHOW-M7, job 2) A chip's click comes in two turns (main.js chipClick): its second, asked for by the frame that drew
+    // its dims, a turn on, as Herdr runs it.)
+    if (w.root?.monitor?.clickRest?.armed) { await S.advance(0); return w.frame(); }
+    return t1;
   };
   // A key as GPUI delivers one to the focused element's handler (the root tracks the handle).
   w.key = async (keystroke, { key, key_char, modifiers = {} } = {}) => {
