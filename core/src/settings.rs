@@ -296,6 +296,15 @@ pub const FEED_IS: &str = "a touch feeds a box 5, 10, 20, 30 or 60 ticks";
 pub const TICK_IS: &str = "a tick goes every 0.25, 0.5, 1, 2, 5 or 10 seconds, or stopped";
 /// How long a box can stay, in seconds (10 s to 1 h; or never).
 pub const BOX_LIFE: std::ops::RangeInclusive<u64> = 10..=3600;
+/// The History length (part ENG-HIST, core/HISTORY.md §4): 0 (off) or 10 to
+/// 1800 seconds; 300 when settings.json doesn't say.
+pub const HISTORY_IS: &str = "History keeps 10 to 1800 seconds, or 0 for off";
+pub fn history_ok(n: u64) -> bool {
+    n == 0 || (crate::history::MIN_S..=crate::history::MAX_S).contains(&n)
+}
+fn history_default() -> u64 {
+    crate::history::DEFAULT_S
+}
 /// A box's ticks to live (the owner's, Dec 10 2026, as in Screeps): the
 /// steps the monitor's settings window and slider allow (mod view.js's
 /// START_STEPS, FEED_STEPS, TICK_STEPS; a tick's None: stopped).
@@ -304,7 +313,7 @@ pub const FEED_STEPS: [u64; 5] = [5, 10, 20, 30, 60];
 pub const TICK_STEPS: [f64; 6] = [0.25, 0.5, 1.0, 2.0, 5.0, 10.0];
 
 /// `comet-core settings`'s words.
-pub const USAGE: &str = "comet-core settings [trail N | kind KIND on|off | trail-style lines|dots | box-life SECONDS|never | places fixed|packed | rank busiest|recent | grid-motion on|off | start TICKS | feed TICKS | tick SECONDS|stopped | show KEY on|off]";
+pub const USAGE: &str = "comet-core settings [trail N | kind KIND on|off | trail-style lines|dots | box-life SECONDS|never | places fixed|packed | rank busiest|recent | grid-motion on|off | start TICKS | feed TICKS | tick SECONDS|stopped | show KEY on|off | history SECONDS|off]";
 
 /// The Show switches (Settings › Show, the owner's "We can't lie to users",
 /// Dec 12 2026): each shows what one of the engine's rules holds back to keep
@@ -489,6 +498,9 @@ pub struct Settings {
     /// The Show switches.
     #[serde(default)]
     pub show: Show,
+    /// How long History keeps every touch (seconds; 0: off).
+    #[serde(default = "history_default")]
+    pub history_s: u64,
 }
 
 #[derive(Deserialize)]
@@ -515,6 +527,8 @@ struct SettingsFile {
     ticks: Option<Value>,
     #[serde(default, deserialize_with = "show_present")]
     show: Option<Show>,
+    #[serde(default, deserialize_with = "present")]
+    history_s: Option<Value>,
 }
 
 /// A key that's there is Some, even when it's null (a missing one is None).
@@ -577,6 +591,7 @@ impl Settings {
             grid_motion: false,
             ticks: Ticks::DEFAULTS,
             show: Show::default(),
+            history_s: crate::history::DEFAULT_S,
         }
     }
 
@@ -634,6 +649,9 @@ impl Settings {
         }
         if let Some(v) = f.show {
             s.show = v;
+        }
+        if let Some(v) = f.history_s {
+            s.history_s = v.as_u64().filter(|&n| history_ok(n)).ok_or_else(|| bad_file("history_s", &v, HISTORY_IS))?;
         }
         Ok(s)
     }
@@ -728,6 +746,12 @@ impl Settings {
             Change::GridMotion(on) => {
                 map.insert("grid_motion".into(), Value::from(*on));
             }
+            Change::History(n) => {
+                if !history_ok(*n) {
+                    return Err(Error::new(Code::BadArgs, format!("History keeps 10 to 1800 seconds, or off, not {n}")));
+                }
+                map.insert("history_s".into(), Value::from(*n));
+            }
             Change::Start(_) | Change::Feed(_) | Change::Tick(_) => {
                 let (key, value) = match change {
                     Change::Start(n) if START_STEPS.contains(n) => ("start", Value::from(*n)),
@@ -813,6 +837,8 @@ pub enum Change {
     Tick(Option<f64>),
     /// A Show switch (one of SHOW_KEYS) on or off.
     Show(&'static str, bool),
+    /// The History length, seconds (0: off).
+    History(u64),
 }
 
 impl Change {
@@ -832,6 +858,8 @@ impl Change {
             ["grid-motion", "on"] => Change::GridMotion(true),
             ["grid-motion", "off"] => Change::GridMotion(false),
             ["grid-motion", v] => return Err(bad(GRID_MOTION_IS, v)),
+            ["history", "off"] => Change::History(0),
+            ["history", n] => Change::History(n.parse().map_err(|_| bad("History keeps 10 to 1800 seconds, or off", n))?),
             ["start", n] => Change::Start(n.parse().map_err(|_| bad(START_IS, n))?),
             ["feed", n] => Change::Feed(n.parse().map_err(|_| bad(FEED_IS, n))?),
             ["tick", "stopped"] => Change::Tick(None),

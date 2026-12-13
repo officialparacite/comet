@@ -217,6 +217,10 @@ struct Waiting {
     unfold: Vec<String>,
     /// `next --changes`: answered by the record's series (changes.rs).
     changes: bool,
+    /// `next --focus` (part ENG-HIST): only these programs' files (with
+    /// `kids`, the programs they started too); empty: the whole picture.
+    focus: Vec<String>,
+    kids: bool,
     reply: Sender<String>,
 }
 
@@ -484,6 +488,8 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         }
     };
     let mut engine = Engine::new(Config { settings, always, herdr: Herdr::default(), platform, home, tmp, uid: Some(paths::current_uid()) });
+    // History's segment files (part ENG-HIST): in the state folder, 700.
+    engine.hist_dir = Some(paths.state.join("history"));
     engine.run = Some(run_id());
     engine.live = true;
     engine.steady = Some(mono_ns);
@@ -775,7 +781,7 @@ fn answer(stream: UnixStream, asks: Sender<Msg>, wake: SyncSender<Msg>) {
             Err(e) => Error::new(Code::BadArgs, format!("not something comet's engine is asked: {e}")).json().to_string(),
             Ok(req) => {
                 let limit = match &req {
-                    Request::Next { wait, .. } => Duration::from_secs_f64(wait.clamp(0.0, MAX_WAIT)) + Duration::from_secs(45),
+                    Request::Next { wait, .. } | Request::Focus { wait, .. } => Duration::from_secs_f64(wait.clamp(0.0, MAX_WAIT)) + Duration::from_secs(45),
                     Request::Execs { wait, .. } => Duration::from_secs_f64(wait.clamp(0.0, MAX_WAIT)) + Duration::from_secs(10),
                     Request::Probe { wait, .. } => Duration::from_secs_f64(wait.clamp(0.0, 30.0)) + Duration::from_secs(10),
                     _ => Duration::from_secs(10),
@@ -1181,7 +1187,20 @@ impl Server {
             Request::Next { space, after, run, wait, unfold, changes } => {
                 let wait = Duration::from_secs_f64(wait.clamp(0.0, MAX_WAIT));
                 let hard = now + wait + self.timing.listing;
-                self.waiting.push(Waiting { id: space, after, run, deadline: now + wait, hard, unfold, changes, reply });
+                self.waiting.push(Waiting { id: space, after, run, deadline: now + wait, hard, unfold, changes, focus: Vec::new(), kids: false, reply });
+            }
+            Request::Focus { space, focus, kids, after, run, wait, changes } => {
+                if focus.is_empty() {
+                    let _ = reply.send(Error::new(Code::BadArgs, "--focus needs a program: a circle's id").json().to_string());
+                    return;
+                }
+                let wait = Duration::from_secs_f64(wait.clamp(0.0, MAX_WAIT));
+                let hard = now + wait + self.timing.listing;
+                self.waiting.push(Waiting { id: space, after, run, deadline: now + wait, hard, unfold: Vec::new(), changes, focus, kids, reply });
+            }
+            Request::History { space, proc, kids, file, at, life, from, to, clear } => {
+                let answer = self.history(space, proc, kids, file, at, life, from, to, clear);
+                let _ = reply.send(answer.unwrap_or_else(|e| e.json()).to_string());
             }
             Request::Seen { space } => {
                 let answer = match self.space_of(&space) {
@@ -1328,7 +1347,32 @@ impl Server {
             "merging": self.merger.len(),
             "taken": self.taken,
             "connections": {"open": self.conns.open.load(Ordering::SeqCst), "refused": self.conns.refused.load(Ordering::Relaxed)},
+            // Each watched space's History (part ENG-HIST): touches in memory
+            // and on disk, what a full disk dropped, why its files can't be written.
+            "history": self.engine.history_status(),
         })
+    }
+
+    /// `history` (part ENG-HIST, core/HISTORY.md §3): answered at once from
+    /// the space's store; a clear names its space, or every one.
+    #[allow(clippy::too_many_arguments)]
+    fn history(&mut self, space: Option<String>, proc: Option<String>, kids: bool, file: Option<String>, at: Option<i64>, life: Option<f64>, from: Option<i64>, to: Option<i64>, clear: bool) -> std::result::Result<Value, Error> {
+        let wall = now_ns();
+        let bad = |m: String| Error::new(Code::BadArgs, m).help(crate::history::USAGE);
+        if clear {
+            if proc.is_some() || file.is_some() || at.is_some() || kids || life.is_some() || from.is_some() || to.is_some() {
+                return Err(bad("--clear clears a space's History (or every space's): it takes nothing else".into()));
+            }
+            let i = match &space {
+                Some(id) => Some(self.space_of(id)?),
+                None => None,
+            };
+            return Ok(self.engine.history_clear(i, wall));
+        }
+        let space = space.ok_or_else(|| bad("history needs --space ID".into()))?;
+        let ask = crate::history::Ask::from_parts(proc, kids, file, at, life, from, to).map_err(bad)?;
+        let i = self.space_of(&space)?;
+        Ok(self.engine.history(i, &ask, wall))
     }
 
     /// Events a second over the last minute, while the kind is on (null when off).
@@ -1395,6 +1439,9 @@ impl Server {
         if now.duration_since(self.maintained) >= self.timing.maintain {
             self.maintained = now;
             self.engine.maintain(wall);
+            // History's files no record took (a space not watched since a
+            // restart) go once they're past the length.
+            self.engine.history_sweep(wall);
         }
     }
 
@@ -1763,6 +1810,9 @@ impl Server {
 
     /// Before ending: no want file left, no socket.
     fn stop(&mut self) {
+        // History's touches in memory to disk, for the next serve's records
+        // of these spaces (part ENG-HIST, core/HISTORY.md §2).
+        self.engine.history_persist();
         for p in self.pipes.iter_mut() {
             if p.want.take().is_some() {
                 let _ = std::fs::remove_file(self.paths.want(p.kind));
@@ -1961,6 +2011,9 @@ impl Server {
     /// `--changes` call (changes.rs), else a picture built for it (`after`
     /// as `picture_seen` takes the call's). None: the space isn't watched.
     fn next_line(&mut self, i: usize, w: &Waiting, after: Option<u64>) -> Option<String> {
+        if !w.focus.is_empty() {
+            return self.engine.focus_line(i, now_ns(), &w.focus, w.kids, w.after, w.run, w.changes);
+        }
         match w.changes {
             true => self.engine.changes_line(i, now_ns(), &w.unfold, w.after, w.run),
             false => self.engine.picture_after(i, now_ns(), &w.unfold, after).map(|p| picture_line(&p)),

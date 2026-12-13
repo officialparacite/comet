@@ -174,6 +174,11 @@ pub struct Engine {
     /// entry's `account`), and where they come from (tests give their own).
     accounts: HashMap<u32, String>,
     pub account_name: fn(u32) -> Option<String>,
+    /// Where History's segment files go (serve's state folder's `history/`,
+    /// part ENG-HIST); None: History stays in memory (a replay).
+    pub hist_dir: Option<std::path::PathBuf>,
+    /// When serve's log last said a store couldn't write its files.
+    hist_logged: i64,
 }
 
 /// The paths a file event of another account's would have touched (the
@@ -268,6 +273,8 @@ impl Engine {
             records: 0,
             accounts: HashMap::new(),
             account_name: crate::sys::user_name,
+            hist_dir: None,
+            hist_logged: i64::MIN / 2,
         }
     }
 
@@ -508,9 +515,12 @@ impl Engine {
         self.sensitive = Places::new(&s.sensitive, &self.home, &self.tmp);
         let was: Show = self.settings.show;
         self.settings = s;
+        let now = self.ticked.max(self.clock);
         for w in &mut self.watched {
             w.show = self.settings.show;
             w.trail_len = self.settings.trail;
+            // History's length: shorter drops what's past it, off clears it.
+            w.hist.set_keep(self.settings.history_s, now);
             w.mark_under(ROOT, &self.sensitive);
             w.changed();
         }
@@ -593,6 +603,11 @@ impl Engine {
         self.records += 1;
         w.run = self.run.map(|r| r.wrapping_add(self.records));
         w.look = self.look(&w);
+        // Its History (part ENG-HIST): what a serve before kept of this space
+        // and folder comes back.
+        let key = w.key.clone();
+        w.hist.configure(&self.herdr.spaces[space].id, &key, self.hist_dir.clone(), self.settings.history_s);
+        w.hist.adopt(at);
         self.watched.push(w);
     }
 
@@ -1137,6 +1152,8 @@ impl Engine {
             } else {
                 w.tick(&self.procs, now);
             }
+            // History's upkeep (at most once a second).
+            w.hist.upkeep(now);
         }
         if !self.early_order.is_empty() || !self.ended_pending.is_empty() || !self.moved_order.is_empty() {
             self.let_early_go(self.hold_now(now));
@@ -1242,6 +1259,102 @@ impl Engine {
         }
         let base = if same_run && !(fresh && seen == Some(seq)) { s.base(seen, now) } else { None };
         Some(s.line(base, since))
+    }
+
+    /// `history` (part ENG-HIST, core/HISTORY.md §3) of space `space` at
+    /// `now`: its store's answer, or one saying it has no record now.
+    pub fn history(&self, space: usize, ask: &crate::history::Ask, now: i64) -> serde_json::Value {
+        let id = &self.herdr.spaces[space].id;
+        let spell = crate::history::Spell { home: &self.home, tmp: &self.tmp, sensitive: &self.sensitive };
+        match self.watched(space) {
+            Some(w) => crate::history::answer(w, &self.procs, &spell, ask, now),
+            None => crate::history::unwatched(id, ask, self.settings.history_s, now),
+        }
+    }
+
+    /// The 🧹 (space `space`'s History), or every space's (None: History
+    /// off, Close every comet): cleared at `now`.
+    pub fn history_clear(&mut self, space: Option<usize>, now: i64) -> serde_json::Value {
+        let mut ids = Vec::new();
+        for w in &mut self.watched {
+            if space.is_none_or(|s| s == w.space) {
+                w.hist.clear(now);
+                ids.push(w.hist.id.clone());
+            }
+        }
+        serde_json::json!({"comet": 1, "kind": "history", "ask": "clear", "spaces": ids, "at": crate::time::ms(now)})
+    }
+
+    /// `next --focus` (part ENG-HIST, core/HISTORY.md §3.5): the answer line
+    /// for a caller that has picture `after` of record `run`: a picture of
+    /// only the programs `ids` (with `kids`, and the ones they started),
+    /// whole, or with `changes` as `next --changes` answers, in a series of
+    /// its own (built once a seq, as changes_line builds a picture).
+    #[allow(clippy::too_many_arguments)]
+    pub fn focus_line(&mut self, space: usize, now: i64, ids: &[String], kids: bool, after: Option<u64>, run: Option<u64>, changes: bool) -> Option<String> {
+        let seen = self.picture_seen(space, after, run);
+        let spell = crate::history::Spell { home: &self.home, tmp: &self.tmp, sensitive: &self.sensitive };
+        let w = self.watched(space)?;
+        if !changes {
+            let (pic, _) = crate::history::focus(w, &self.inputs(space, seen), &spell, now, ids, kids);
+            return Some(crate::serve::picture_line(&pic));
+        }
+        let key = crate::history::focus_key(ids, kids);
+        let (seq, same_run) = (w.seq, w.run == run);
+        let since = picture::since(seq, seen);
+        let built = match w.series.iter().any(|s| s.key == key && s.seq() == Some(seq)) {
+            true => None,
+            false => Some(crate::history::focus(w, &self.inputs(space, seen), &spell, now, ids, kids)),
+        };
+        let w = self.watched_mut(space)?;
+        let i = match w.series.iter().position(|s| s.key == key) {
+            Some(i) => i,
+            None => {
+                w.series.push(changes::Series::new(key, now));
+                w.series.len() - 1
+            }
+        };
+        let s = &mut w.series[i];
+        s.asked = now;
+        let fresh = built.is_some();
+        if let Some((pic, srcs)) = built {
+            s.register(pic, srcs, now);
+        }
+        let base = if same_run && !(fresh && seen == Some(seq)) { s.base(seen, now) } else { None };
+        Some(s.line(base, since))
+    }
+
+    /// serve is stopping: each space's History in memory to disk, kept for
+    /// the next serve's record of it.
+    pub fn history_persist(&mut self) {
+        for w in &mut self.watched {
+            w.hist.persist();
+        }
+    }
+
+    /// History's files no record took that are past the length go; a
+    /// store that couldn't write its files (a full disk) is said in serve's
+    /// log, once a minute at most, without a path.
+    pub fn history_sweep(&mut self, now: i64) -> usize {
+        let Some(dir) = self.hist_dir.clone() else { return 0 };
+        if now - self.hist_logged >= 60 * NS_PER_S {
+            for w in &mut self.watched {
+                let h = &mut w.hist;
+                if h.fails > h.logged {
+                    self.hist_logged = now;
+                    eprintln!("comet-core serve: History dropped {} of a space's chunks of touches: {}", h.fails - h.logged, h.why.as_deref().unwrap_or("its files couldn't be written"));
+                    h.logged = h.fails;
+                }
+            }
+        }
+        let kept: Vec<std::path::PathBuf> = self.watched.iter().flat_map(|w| w.hist.files()).collect();
+        crate::history::sweep(&dir, now, crate::history::keep_ns(self.settings.history_s), &kept)
+    }
+
+    /// Each watched space's History, for serve's status.
+    pub fn history_status(&self) -> serde_json::Value {
+        let list: Vec<serde_json::Value> = self.watched.iter().map(|w| crate::history::status(&w.hist)).collect();
+        serde_json::Value::from(list)
     }
 }
 

@@ -2,6 +2,10 @@
 //!
 //!     comet-core serve
 //!     comet-core next --space ID [--after SEQ [--run RUN]] [--wait SECONDS] [--unfold PATH]... [--changes]
+//!     comet-core next --space ID --focus CIRCLE [--focus CIRCLE]... [--kids] [--after SEQ [--run RUN]] [--wait SECONDS] [--changes]
+//!     comet-core history --space ID (--proc CIRCLE [--kids] | --file PATH) [--from MS] [--to MS]
+//!     comet-core history --space ID --at MS [--life SECONDS]
+//!     comet-core history [--space ID] --clear
 //!     comet-core seen --space ID
 //!     comet-core open [--space ID]
 //!     comet-core close --space ID
@@ -10,7 +14,7 @@
 //!     comet-core settings [trail N | kind KIND on|off | trail-style lines|dots
 //!                          | box-life SECONDS|never | places fixed|packed
 //!                          | rank busiest|recent | grid-motion on|off
-//!                          | show KEY on|off]
+//!                          | show KEY on|off | history SECONDS|off]
 //!     comet-core execs [--after N [--run RUN]] [--wait SECONDS]
 //!     comet-core doctor [--quick]
 //!     comet-core replay EVENTS... --herdr HERDR.json [options]
@@ -50,6 +54,22 @@ Herdr space for comet's monitor to draw.
       changes) while serve still knows it (60 s), else a whole picture;
       both with each entry's v.
 
+  comet-core next --space ID --focus CIRCLE [--focus CIRCLE]... [--kids] [--after SEQ [--run RUN]] [--wait SECONDS] [--changes]
+      The live focus: a picture of only these programs' files (circles'
+      ids; --kids: the programs they started too), every file they touched
+      within the History length (10 s at least), polled as next is.
+
+  comet-core history --space ID --proc CIRCLE [--kids] [--from MS] [--to MS]
+  comet-core history --space ID --file PATH [--from MS] [--to MS]
+  comet-core history --space ID --at MS [--life SECONDS]
+  comet-core history [--space ID] --clear
+      History (kept by serve for the History length, every touch): a
+      program's whole life (every file it touched, with --kids the files
+      of the programs it started too), a file's touches (who, what, when),
+      what was live at a moment (the files touched in the LIFE seconds up
+      to it, 10 by default), each complete; or the space's History cleared
+      (no --space: every space's). Times are ms since 1970.
+
   comet-core seen --space ID
       The owner looked: the alert count starts again from now.
 
@@ -79,7 +99,7 @@ Herdr space for comet's monitor to draw.
   comet-core settings [trail N | kind KIND on|off | trail-style lines|dots
                       | box-life SECONDS|never | places fixed|packed
                       | rank busiest|recent | grid-motion on|off
-                      | show KEY on|off]
+                      | show KEY on|off | history SECONDS|off]
       comet's settings: the trail's length (2 to 50), the event kinds
       switched on (close, write, readdir, stat), and the monitor's view:
       trails drawn as lines or dots (lines), how long a box stays after
@@ -91,7 +111,8 @@ Herdr space for comet's monitor to draw.
       (library reads drawn), repeats (each run its own comet), backups
       (backup files in saves), shells (every terminal's shell, idle ones
       too), others (other accounts' programs), values (NAME=value values
-      in commands, else NAME=•••).
+      in commands, else NAME=•••). History keeps every touch for 10 to
+      1800 s (300), or off.
 
   comet-core execs [--after N [--run RUN]] [--wait SECONDS]
       The programs started in the terminals of the spaces comet watches
@@ -170,6 +191,7 @@ fn work(args: &[String], json_errors: bool) -> Result<()> {
         Some("always") => always_cmd(rest),
         Some("serve") => serve_cmd(rest),
         Some("next") => next_cmd(rest, json_errors),
+        Some("history") => history_cmd(rest, json_errors),
         Some("seen") => seen_cmd(rest, json_errors),
         Some("open") => open_cmd(rest, json_errors, false),
         Some("close") => open_cmd(rest, json_errors, true),
@@ -231,15 +253,18 @@ fn print_answer(answer: &str, json_errors: bool) -> Result<()> {
 }
 
 fn next_cmd(args: &[String], json_errors: bool) -> Result<()> {
-    let (opts, words) = options(args, &["--space", "--after", "--run", "--wait", "--unfold"], &["--changes"])?;
+    let (opts, words) = options(args, &["--space", "--after", "--run", "--wait", "--unfold", "--focus"], &["--changes", "--kids"])?;
     if !words.is_empty() {
-        return Err(Error::new(Code::BadArgs, format!("what's {}?", words[0])).help("comet-core next --space ID [--after SEQ [--run RUN]] [--wait SECONDS] [--changes]"));
+        return Err(Error::new(Code::BadArgs, format!("what's {}?", words[0])).help("comet-core next --space ID [--after SEQ [--run RUN]] [--wait SECONDS] [--changes] [--focus CIRCLE... [--kids]]"));
     }
     let (mut space, mut after, mut run, mut wait, mut unfold, mut changes) = (None, None, None, 20.0, Vec::new(), false);
+    let (mut focus, mut kids) = (Vec::new(), false);
     for (k, v) in opts {
         match k.as_str() {
             "--space" => space = Some(v),
             "--changes" => changes = true,
+            "--kids" => kids = true,
+            "--focus" => focus.push(v),
             "--after" => after = Some(v.parse::<u64>().map_err(|_| Error::new(Code::BadArgs, format!("--after wants a picture's seq, not {v}")))?),
             "--run" => run = Some(v.parse::<u64>().map_err(|_| Error::new(Code::BadArgs, format!("--run wants a picture's run, not {v}")))?),
             "--wait" => {
@@ -250,9 +275,61 @@ fn next_cmd(args: &[String], json_errors: bool) -> Result<()> {
         }
     }
     let space = space.ok_or_else(|| Error::new(Code::BadArgs, "next needs --space ID"))?;
+    if kids && focus.is_empty() {
+        return Err(Error::new(Code::BadArgs, "--kids goes with --focus"));
+    }
+    if !focus.is_empty() && !unfold.is_empty() {
+        return Err(Error::new(Code::BadArgs, "a focus's picture lists its files whole: --focus takes no --unfold"));
+    }
+    if focus.iter().any(String::is_empty) {
+        return Err(Error::new(Code::BadArgs, "--focus wants a circle's id"));
+    }
     let paths = Paths::from_env();
     let limit = Duration::from_secs_f64(wait) + Duration::from_secs(50);
-    let answer = proto::ask(&paths.sock(), &Request::Next { space, after, run, wait, unfold, changes }, limit)?;
+    let req = match focus.is_empty() {
+        true => Request::Next { space, after, run, wait, unfold, changes },
+        false => Request::Focus { space, focus, kids, after, run, wait, changes },
+    };
+    let answer = proto::ask(&paths.sock(), &req, limit)?;
+    print_answer(&answer, json_errors)
+}
+
+/// `comet-core history`: a program's whole life, a file's touches, a
+/// moment, or a clear (core/HISTORY.md §3), answered by serve from its store.
+fn history_cmd(args: &[String], json_errors: bool) -> Result<()> {
+    use comet_core::history::{Ask, USAGE};
+    let bad = |m: String| Error::new(Code::BadArgs, m).help(USAGE);
+    let (opts, words) = options(args, &["--space", "--proc", "--file", "--at", "--life", "--from", "--to"], &["--kids", "--clear"])?;
+    if !words.is_empty() {
+        return Err(bad(format!("what's {}?", words[0])));
+    }
+    let (mut space, mut proc, mut file, mut at, mut life, mut from, mut to, mut kids, mut clear) = (None, None, None, None, None, None, None, false, false);
+    let ms = |k: &str, v: &str| v.parse::<i64>().ok().filter(|n| *n >= 0).ok_or_else(|| bad(format!("{k} wants ms since 1970, not {v}")));
+    for (k, v) in opts {
+        match k.as_str() {
+            "--space" => space = Some(v),
+            "--proc" => proc = Some(v),
+            "--file" => file = Some(v),
+            "--at" => at = Some(ms(&k, &v)?),
+            "--from" => from = Some(ms(&k, &v)?),
+            "--to" => to = Some(ms(&k, &v)?),
+            "--life" => life = Some(v.parse::<f64>().map_err(|_| bad(format!("--life wants seconds, not {v}")))?),
+            "--kids" => kids = true,
+            _ => clear = true,
+        }
+    }
+    if clear {
+        if proc.is_some() || file.is_some() || at.is_some() || life.is_some() || from.is_some() || to.is_some() || kids {
+            return Err(bad("--clear clears a space's History (or every space's): it takes nothing else".into()));
+        }
+    } else {
+        if space.is_none() {
+            return Err(bad("history needs --space ID".into()));
+        }
+        Ask::from_parts(proc.clone(), kids, file.clone(), at, life, from, to).map_err(bad)?;
+    }
+    let paths = Paths::from_env();
+    let answer = proto::ask(&paths.sock(), &Request::History { space, proc, kids, file, at, life, from, to, clear }, Duration::from_secs(30))?;
     print_answer(&answer, json_errors)
 }
 
@@ -412,7 +489,7 @@ fn settings_cmd(args: &[String]) -> Result<()> {
         "{}",
         json!({"comet": 1, "kind": "settings", "trail": s.trail, "trail_style": s.trail_style.word(), "box_life_s": s.box_life_s,
             "places": s.places.word(), "rank": s.rank.word(), "grid_motion": s.grid_motion, "ticks": s.ticks, "kinds": kinds,
-            "show": s.show, "show_why": show_why, "why": why})
+            "show": s.show, "show_why": show_why, "history_s": s.history_s, "why": why})
     );
     Ok(())
 }

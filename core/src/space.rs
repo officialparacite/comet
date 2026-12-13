@@ -22,6 +22,7 @@ use crate::listing::{Listing, Nid};
 use crate::procs::{Pidx, Procs};
 use crate::settings::{under, Places, Show};
 use crate::time::{NS_PER_MS, NS_PER_S};
+use crate::history::{Kind, Take};
 use crate::touch::{Did, Touched, Undone, ONE_TOUCH_NS};
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -720,6 +721,9 @@ pub struct Watched {
     pub join_at: Option<i64>,
     /// A save's backup (Backup files in saves on) and the file it was saved as.
     pub backup_of: HashMap<Spot, Spot>,
+    /// Its History (part ENG-HIST, core/HISTORY.md): every touch it counts,
+    /// kept for the History length (Engine::watch configures it).
+    pub hist: crate::history::Store,
 }
 
 /// `held` changing on its own counts a seq at most once in this long (it
@@ -767,6 +771,7 @@ impl Watched {
             runs: Vec::new(),
             join_at: None,
             backup_of: HashMap::new(),
+            hist: crate::history::Store::default(),
         };
         w.mark_under(crate::listing::ROOT, sensitive);
         w
@@ -1172,6 +1177,7 @@ impl Watched {
             return;
         }
         self.pcircle.insert(p, new);
+        self.hist.moved(procs, p, &self.circles[new].id);
         self.circles[old].procs.retain(|&q| q != p);
         self.circles[new].procs.push(p);
         self.circles[new].first = self.circles[new].first.min(procs.list[p].start);
@@ -1255,6 +1261,7 @@ impl Watched {
     /// own circle joins its name's KEEP_NS later, at the next whole second
     /// (`join_due`, `join_runs`).
     pub fn ended(&mut self, p: Pidx, at: i64) {
+        self.hist.ended(p, at);
         if let Some(share) = self.shares.remove(&p) {
             self.circles[share.circle].past.add(&share.agg);
         }
@@ -1429,6 +1436,20 @@ impl Watched {
         match s {
             Spot::In(n) => self.listing.nodes[n].sensitive,
             Spot::Out(o) => self.out[o].sensitive,
+        }
+    }
+
+    /// The file at `path` (absolute) has a box here that's sensitive (a
+    /// sensitive file moved or linked to it stays so: History's answers).
+    pub fn sensitive_at(&self, path: &str) -> bool {
+        self.find_spot(path).is_some_and(|s| self.is_sensitive(s))
+    }
+
+    /// Box `s`'s file's absolute path, as the watcher writes it.
+    fn abs_of(&self, s: Spot) -> String {
+        match s {
+            Spot::In(n) => self.abs(&self.listing.path(n)),
+            Spot::Out(o) => self.out[o].path.clone(),
         }
     }
 
@@ -1613,11 +1634,13 @@ impl Watched {
         } else if let Some(f) = share.agg.boxes.get_mut(&spot) {
             f.1 = f.1.max(at);
         }
+        let mut confirmed = false;
         if act == Act::Changed {
             if let Some(s) = share.open_writes.remove(&spot) {
                 // The opening to write was the touch, a read until now.
                 share.agg.was_a_write(s);
                 now_write = None;
+                confirmed = true;
             }
         }
         if let Some(t) = now_write {
@@ -1667,6 +1690,21 @@ impl Watched {
                 }
             }
         }
+        // History (part ENG-HIST): the touch kept whole, as counted here.
+        let kind = match (act, did) {
+            (Act::Delete, _) => Kind::Gone,
+            (_, Did::Read) => Kind::Read,
+            (_, Did::Write) => Kind::Write,
+            (_, Did::New) => Kind::New,
+        };
+        let take = match (counted, act) {
+            (true, Act::OpenWrite) => Take::Opened,
+            (true, _) => Take::Counted,
+            (false, _) if confirmed => Take::Confirmed,
+            (false, Act::Changed) => Take::Change,
+            (false, _) => Take::Again,
+        };
+        self.hist.touch(procs, p, &self.circles[c].id, path, kind, lib, false, at, take);
         self.dirty = true;
     }
 
@@ -1674,8 +1712,11 @@ impl Watched {
     /// its old name `a.from` is back: the history comes home (decision 8),
     /// and so do the processes' parts of it, the renaming circle's steps and
     /// the alerts.
-    fn come_back(&mut self, a: Away, half_life_ns: f64) {
+    fn come_back(&mut self, procs: &Procs, a: Away, half_life_ns: f64) {
         let spot = a.from;
+        // History: the save is the file's touch (history.rs `came_home`).
+        let (saved, backup) = (self.abs_of(spot), self.abs_of(a.to));
+        self.hist.came_home(procs, a.by, &saved, &backup, a.at);
         // The save made the file again under its name: a write, not a file
         // made new (a project file's is one already, its node listed; an
         // outside one's was drawn new: part SHOW-E2), in its record, the
@@ -1861,7 +1902,7 @@ impl Watched {
                 }
                 let a = self.away.remove(i);
                 let (saved, made, by) = (a.from, a.at, a.by);
-                self.come_back(a, ctx.half_life_ns);
+                self.come_back(procs, a, ctx.half_life_ns);
                 match self.show.backups {
                     // Settings › Show › Backup files in saves: the history
                     // came home all the same, and the backup gets its own
@@ -1973,12 +2014,16 @@ impl Watched {
         let group = |k: usize| group_of(circles, k);
         let state = state_in(&mut self.listing, &mut self.out, Spot::In(n), Did::Read, at);
         state.lib = lib && (fresh || state.lib);
-        if state.counts(p, at) {
+        let counted = state.counts(p, at);
+        if counted {
             state.touch(Did::Read, at, c, half, &group);
             state.note(p, at, false);
         } else {
             state.mark(Did::Read, at, c, false, &group);
         }
+        let take = if counted { Take::Counted } else { Take::Again };
+        let abs = self.abs(rel);
+        self.hist.touch(procs, p, &self.circles[c].id, &abs, Kind::Read, lib, true, at, take);
         self.dirty = true;
     }
 

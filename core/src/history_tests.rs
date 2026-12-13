@@ -1,0 +1,814 @@
+//! comet's complete History in the engine (part ENG-HIST, core/HISTORY.md):
+//! every touch kept for the History length and the asks answered whole, on
+//! the made-up space of rules_tests (`p` at /w/p; t1 Kiro's, shell pid 10;
+//! t2 the owner's, shell pid 20; home /Users/o).
+use crate::event::{Node, Proc, What};
+use crate::history::{Ask, LIVE_NS};
+use crate::rules_tests::{circle, engine_with, family, file, owners, proc, S};
+use crate::settings::{Platform, Settings};
+use crate::temp::TempDir;
+use crate::time::{NS_PER_MS, NS_PER_S};
+use serde_json::{json, Value};
+use std::collections::HashSet;
+
+fn keeping(history_s: u64) -> Settings {
+    let mut s = Settings::defaults(Platform::Mac);
+    s.history_s = history_s;
+    s
+}
+
+fn proc_ask(id: &str, kids: bool) -> Ask {
+    Ask::from_parts(Some(id.into()), kids, None, None, None, None, None).unwrap()
+}
+
+fn file_ask(path: &str) -> Ask {
+    Ask::from_parts(None, false, Some(path.into()), None, None, None, None).unwrap()
+}
+
+/// The engine ticked to `ms` (its upkeep), then asked.
+fn ask(s: &mut S, ms: i64, a: &Ask) -> Value {
+    s.e.tick(ms * NS_PER_MS);
+    s.e.history(0, a, ms * NS_PER_MS)
+}
+
+fn paths(list: &Value) -> Vec<&str> {
+    list.as_array().unwrap().iter().map(|f| f["path"].as_str().unwrap()).collect()
+}
+
+fn entry<'a>(a: &'a Value, path: &str) -> &'a Value {
+    a["files"].as_array().unwrap().iter().chain(a["outside"].as_array().unwrap()).find(|f| f["path"] == path).unwrap_or_else(|| panic!("no {path} in the answer"))
+}
+
+/// Cargo (Kiro's) runs 300 rustc, one a second from 1 s: each reads its 9
+/// sources and Cargo.lock and writes its rlib (3,001 files, 3,300 touches).
+fn cargo_build(s: &mut S) -> Proc {
+    let cargo = family(s, "cargo");
+    for i in 0..300i64 {
+        let t = 1_000 + i * 1_000;
+        let pid = 1_000 + i as i32;
+        s.fork(t, &cargo, &proc(pid, 11, "/usr/bin/cargo"));
+        let rustc = proc(pid, 11, "/usr/bin/rustc");
+        s.exec(t + 1, &rustc, "/usr/bin/rustc", &["rustc", "--crate-name", &format!("m{i}"), "--edition=2021"]);
+        for k in 0..9 {
+            s.open(t + 10 + k, &rustc, &format!("/w/p/src/m{i}/f{k}.rs"), false);
+        }
+        s.open(t + 50, &rustc, "/w/p/Cargo.lock", false);
+        s.open(t + 60, &rustc, &format!("/w/p/target/debug/deps/libm{i}.rlib"), true);
+        s.exit(t + 900, &rustc);
+    }
+    cargo
+}
+
+fn mode(p: &std::path::Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::symlink_metadata(p).unwrap().permissions().mode() & 0o777
+}
+
+fn segs(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut v: Vec<_> = std::fs::read_dir(dir).map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "seg")).collect()).unwrap_or_default();
+    v.sort();
+    v
+}
+
+/// The build's whole answer: every file, every run, every touch.
+fn check_whole_build(a: &Value) {
+    assert_eq!(a["dropped"], 0, "{}", a["dropped"]);
+    let files = paths(&a["files"]);
+    assert_eq!(files.len(), 3_001, "every file");
+    assert_eq!(a["outside"], json!([]));
+    assert_eq!(a["touches"], 3_300);
+    assert_eq!(a["runs"].as_array().unwrap().len(), 300, "every rustc run (cargo touched nothing)");
+    let lock = entry(a, "Cargo.lock");
+    assert_eq!((lock["did"].as_str(), lock["n"].clone()), (Some("read"), json!({"read": 300})));
+    assert_eq!(lock["who"].as_array().unwrap().len(), 300, "every reader: a picture keeps 5");
+    assert_eq!((lock["first"].as_i64(), lock["last"].as_i64()), (Some(1_050), Some(300_050)));
+    assert_eq!(lock["who"][0], json!([299, "read", 1, 300_050]), "the newest first, runs oldest start first");
+    let rlib = entry(a, "target/debug/deps/libm7.rlib");
+    assert_eq!((rlib["did"].as_str(), rlib["n"].clone(), rlib["who"].clone()), (Some("write"), json!({"write": 1}), json!([[7, "write", 1, 8_060]])));
+    let r7 = &a["runs"][7];
+    assert_eq!((r7["name"].as_str(), r7["pid"].as_i64(), r7["started"].as_i64(), r7["ended"].as_i64(), r7["touches"].as_u64()), (Some("rustc"), Some(1_007), Some(1_007), Some(8_900), Some(11)));
+    assert_eq!(r7["argv"], json!(["rustc", "--crate-name", "m7", "--edition=2021"]));
+    assert!(r7["id"].as_str().unwrap().ends_with("/cargo/rustc"), "{r7}");
+    // Path order: a folder's files before the next folder.
+    assert_eq!(&files[..3], ["Cargo.lock", "src/m0/f0.rs", "src/m0/f1.rs"]);
+}
+
+// ---------------------------------------------------------------- §2 the store
+
+#[test]
+fn a_cargo_build_of_3000_files_is_kept_whole_for_30_minutes() {
+    let mut s = S::with(engine_with(keeping(1800), false));
+    cargo_build(&mut s);
+    let p = s.pic(302_000);
+    let cargo = circle(&p, "cargo")["id"].as_str().unwrap().to_string();
+    assert!(circle(&p, "rustc")["files"].as_array().unwrap().len() <= crate::picture::PROC_FILES, "a picture carries 50 a program");
+    // 29 minutes after the build's last touch: all of it, every ask.
+    let a = ask(&mut s, 1_800_000, &proc_ask(&cargo, true));
+    check_whole_build(&a);
+    assert_eq!((a["keep_s"].as_u64(), a["from"].as_i64(), a["to"].as_i64()), (Some(1800), Some(0), Some(1_800_000)));
+    let alone = ask(&mut s, 1_800_000, &proc_ask(&cargo, false));
+    assert_eq!((alone["files"].as_array().unwrap().len(), alone["touches"].as_u64()), (0, Some(0)), "cargo itself touched nothing: {alone}");
+    let lock = ask(&mut s, 1_800_000, &file_ask("Cargo.lock"));
+    assert_eq!(lock["touches"].as_array().unwrap().len(), 300);
+    assert_eq!(lock["touches"][0], json!([0, "read", 1_050]));
+    // Past the length: what's older goes (memory too), nothing older answered.
+    let a = ask(&mut s, 1_950_000, &proc_ask(&cargo, true));
+    assert_eq!((a["files"].as_array().unwrap().len(), a["touches"].as_u64(), a["runs"].as_array().unwrap().len()), (1_511, Some(1_661), 151));
+    assert_eq!(a["from"], 150_000);
+    assert_eq!(s.e.watched[0].hist.sizes().0, 1_661, "memory holds only what's kept");
+    let a = ask(&mut s, 2_102_000, &proc_ask(&cargo, true));
+    assert_eq!((a["files"].clone(), a["touches"].as_u64()), (json!([]), Some(0)));
+    assert_eq!(s.e.watched[0].hist.sizes(), (0, 0, 0, 0, 0), "nothing kept: no touch, no path, no run");
+}
+
+#[test]
+fn past_its_memory_a_space_keeps_its_history_on_disk_and_answers_it_whole() {
+    let dir = TempDir::new("hist-spill");
+    let hist = dir.path().join("state/history");
+    let mut s = S::with(engine_with(keeping(1800), false));
+    s.e.watched[0].hist.dir = Some(hist.clone());
+    s.e.watched[0].hist.mem_cap = 500;
+    cargo_build(&mut s);
+    let p = s.pic(302_000);
+    let cargo = circle(&p, "cargo")["id"].as_str().unwrap().to_string();
+    let a = ask(&mut s, 1_800_000, &proc_ask(&cargo, true));
+    check_whole_build(&a);
+    let (mem, disk, files, _, _) = s.e.watched[0].hist.sizes();
+    assert!(mem <= 500 && disk >= 2_800 && mem as u64 + disk == 3_300 && files >= 6, "{mem} {disk} {files}");
+    assert_eq!(mode(&hist), 0o700, "History's folder is the owner's alone");
+    let on_disk = segs(&hist);
+    assert_eq!(on_disk.len(), files);
+    assert!(on_disk.iter().all(|f| mode(f) == 0o600), "each file the owner's alone");
+    // A file goes once its newest touch is past the length.
+    let a = ask(&mut s, 1_950_000, &proc_ask(&cargo, true));
+    assert_eq!((a["files"].as_array().unwrap().len(), a["touches"].as_u64()), (1_511, Some(1_661)));
+    assert!(segs(&hist).len() < on_disk.len(), "the oldest files went");
+    ask(&mut s, 2_102_000, &proc_ask(&cargo, true));
+    assert_eq!(segs(&hist), Vec::<std::path::PathBuf>::new(), "nothing on disk past the length");
+}
+
+#[test]
+fn a_full_disk_drops_what_it_must_and_says_how_much() {
+    let dir = TempDir::new("hist-full");
+    let hist = dir.path().join("history");
+    let mut s = S::with(engine_with(keeping(1800), false));
+    s.e.watched[0].hist.dir = Some(hist.clone());
+    s.e.watched[0].hist.mem_cap = 500;
+    let cargo = cargo_build_until(&mut s, 0..100);
+    // The disk fills: History's folder can't take a file any more (here a
+    // plain file stands at its place).
+    s.e.tick(101_000 * NS_PER_MS);
+    let kept = segs(&hist).len();
+    assert!(kept >= 1);
+    std::fs::rename(&hist, dir.path().join("history.saved")).unwrap();
+    std::fs::write(&hist, b"").unwrap();
+    for i in 100..300 {
+        one_rustc(&mut s, &cargo, i);
+        s.e.tick((1_000 + i * 1_000 + 950) * NS_PER_MS);
+    }
+    std::fs::remove_file(&hist).unwrap();
+    std::fs::rename(dir.path().join("history.saved"), &hist).unwrap();
+    let p = s.pic(302_000);
+    let id = circle(&p, "cargo")["id"].as_str().unwrap().to_string();
+    let a = ask(&mut s, 302_000, &proc_ask(&id, true));
+    let st = &s.e.watched[0].hist;
+    assert!(st.sizes().0 <= 500, "memory stays bounded");
+    let dropped = a["dropped"].as_u64().unwrap();
+    assert!(dropped >= 1_500, "{dropped}");
+    assert_eq!(a["touches"].as_u64().unwrap() + dropped, 3_300, "every touch answered or counted dropped");
+    // What was in memory when the disk filled (500 touches: from about 56 s)
+    // and every chunk after.
+    assert!(a["dropped_from"].as_i64().unwrap() >= 50_000 && a["dropped_to"].as_i64().unwrap() <= 300_100, "{} {}", a["dropped_from"], a["dropped_to"]);
+    assert!(st.why.as_deref().is_some_and(|w| w.contains("History") && !w.contains(&*dir.path().to_string_lossy())), "{:?}", st.why);
+    assert!(st.fails > 0);
+    assert_eq!(crate::history::status(st)["dropped"], dropped);
+    // A range before the disk filled drops nothing.
+    let early = Ask::from_parts(Some(id.clone()), true, None, None, None, Some(0), Some(50_000)).unwrap();
+    let e = s.e.history(0, &early, 302_000 * NS_PER_MS);
+    assert_eq!((e["dropped"].as_u64(), e["dropped_from"].clone()), (Some(0), Value::Null));
+    assert_eq!(e["touches"], 49 * 11, "read back from the files written before");
+}
+
+fn one_rustc(s: &mut S, cargo: &Proc, i: i64) {
+    let t = 1_000 + i * 1_000;
+    let pid = 1_000 + i as i32;
+    s.fork(t, cargo, &proc(pid, 11, "/usr/bin/cargo"));
+    let rustc = proc(pid, 11, "/usr/bin/rustc");
+    s.exec(t + 1, &rustc, "/usr/bin/rustc", &["rustc", "--crate-name", &format!("m{i}"), "--edition=2021"]);
+    for k in 0..9 {
+        s.open(t + 10 + k, &rustc, &format!("/w/p/src/m{i}/f{k}.rs"), false);
+    }
+    s.open(t + 50, &rustc, "/w/p/Cargo.lock", false);
+    s.open(t + 60, &rustc, &format!("/w/p/target/debug/deps/libm{i}.rlib"), true);
+    s.exit(t + 900, &rustc);
+}
+
+fn cargo_build_until(s: &mut S, runs: std::ops::Range<i64>) -> Proc {
+    let cargo = family(s, "cargo");
+    for i in runs {
+        one_rustc(s, &cargo, i);
+        s.e.tick((1_000 + i * 1_000 + 950) * NS_PER_MS);
+    }
+    cargo
+}
+
+#[test]
+fn the_length_shrinking_drops_whats_past_it_at_once() {
+    let mut s = S::new();
+    assert_eq!(s.e.settings.history_s, 300, "5 minutes by default");
+    let cc = family(&mut s, "cc");
+    for i in 0..25 {
+        s.open(10_000 + i * 10_000, &cc, &format!("/w/p/src/f{i}.rs"), false);
+    }
+    let p = s.pic(255_000);
+    let id = circle(&p, "cc")["id"].as_str().unwrap().to_string();
+    assert_eq!(ask(&mut s, 255_000, &proc_ask(&id, false))["touches"], 25);
+    // settings history 60 at 260 s: from 200 s only, memory too, at once.
+    let mut settings = s.e.settings.clone();
+    settings.history_s = 60;
+    s.e.tick(260_000 * NS_PER_MS);
+    s.e.set_settings(settings);
+    assert_eq!(s.e.watched[0].hist.sizes().0, 6, "200, 210, ..., 250 s");
+    let a = s.e.history(0, &proc_ask(&id, false), 260_000 * NS_PER_MS);
+    assert_eq!((a["keep_s"].as_u64(), a["from"].as_i64(), a["touches"].as_u64()), (Some(60), Some(200_000), Some(6)));
+    assert_eq!(paths(&a["files"]).first(), Some(&"src/f19.rs"));
+    // Growing it keeps what's there: nothing older comes back.
+    let mut settings = s.e.settings.clone();
+    settings.history_s = 600;
+    s.e.set_settings(settings);
+    let a = ask(&mut s, 261_000, &proc_ask(&id, false));
+    assert_eq!((a["keep_s"].as_u64(), a["touches"].as_u64()), (Some(600), Some(6)));
+}
+
+#[test]
+fn clears_drop_every_touch_up_to_now_and_history_off_answers_nothing() {
+    let dir = TempDir::new("hist-clear");
+    let hist = dir.path().join("history");
+    let mut s = S::new();
+    s.e.watched[0].hist.dir = Some(hist.clone());
+    s.e.watched[0].hist.mem_cap = 4;
+    let cc = family(&mut s, "cc");
+    for i in 0..20 {
+        s.open(1_000 + i * 1_000, &cc, &format!("/w/p/src/f{i}.rs"), false);
+        s.e.tick((1_500 + i * 1_000) * NS_PER_MS);
+    }
+    let p = s.pic(21_000);
+    let id = circle(&p, "cc")["id"].as_str().unwrap().to_string();
+    assert_eq!(ask(&mut s, 21_000, &proc_ask(&id, false))["touches"], 20);
+    assert!(!segs(&hist).is_empty());
+    // The 🧹 (history --space ID --clear) at 22 s.
+    let c = s.e.history_clear(Some(0), 22_000 * NS_PER_MS);
+    assert_eq!(c, json!({"comet": 1, "kind": "history", "ask": "clear", "spaces": ["sp1"], "at": 22_000}));
+    assert_eq!(segs(&hist), Vec::<std::path::PathBuf>::new(), "its files went");
+    s.open(23_000, &cc, "/w/p/src/after.rs", false);
+    let a = ask(&mut s, 24_000, &proc_ask(&id, false));
+    assert_eq!((a["from"].as_i64(), paths(&a["files"])), (Some(22_000), vec!["src/after.rs"]), "{a}");
+    let gone = ask(&mut s, 24_000, &file_ask("src/f19.rs"));
+    assert_eq!(gone["touches"], json!([]), "what was cleared never comes back");
+    let moment = Ask::from_parts(None, false, None, Some(20_500), Some(10.0), None, None).unwrap();
+    let m = ask(&mut s, 24_000, &moment);
+    assert_eq!((m["files"].clone(), m["runs"].clone(), m["from"].as_i64()), (json!([]), json!([]), Some(22_000)), "a moment before the clear: nothing");
+    // A clear doesn't touch the record: the picture still shows what it showed.
+    assert_eq!(file(&s.pic(24_000), "src/f19.rs")["did"], "read");
+    // History off: every store cleared, every ask answers nothing.
+    let mut settings = s.e.settings.clone();
+    settings.history_s = 0;
+    s.e.tick(25_000 * NS_PER_MS);
+    s.e.set_settings(settings);
+    s.open(26_000, &cc, "/w/p/src/off.rs", false);
+    let a = ask(&mut s, 27_000, &proc_ask(&id, false));
+    assert_eq!((a["keep_s"].as_u64(), a["files"].clone(), a["touches"].as_u64()), (Some(0), json!([]), Some(0)), "{a}");
+    assert!(s.e.watched[0].hist.sizes().0 >= 1, "History off keeps the last 10 s for the live focus");
+    // On again: what came before it went off never comes back.
+    let mut settings = s.e.settings.clone();
+    settings.history_s = 300;
+    s.e.set_settings(settings);
+    let a = ask(&mut s, 27_500, &proc_ask(&id, false));
+    assert_eq!(paths(&a["files"]), ["src/off.rs"], "{a}");
+    // Close every comet: every space's.
+    let all = s.e.history_clear(None, 28_000 * NS_PER_MS);
+    assert_eq!(all["spaces"], json!(["sp1"]));
+}
+
+// ---------------------------------------------------------------- §3 the asks
+
+#[test]
+fn a_programs_life_is_answered_complete() {
+    let mut s = S::new();
+    let cc = family(&mut s, "cc");
+    // 700 reads (more than the mod's 600 a program), 100 of them written
+    // within their second (a touch is the most done in it), 20 files made,
+    // 10 of those deleted.
+    for i in 0..700 {
+        s.open(1_000 + i * 10, &cc, &format!("/w/p/src/f{i:03}.rs"), false);
+    }
+    for i in 0..100 {
+        s.open(1_000 + i * 10 + 5, &cc, &format!("/w/p/src/f{i:03}.rs"), true);
+    }
+    for i in 0..20 {
+        s.at(9_000 + i, cc.clone(), What::Create { path: format!("/w/p/out/n{i}.o"), node: Node::File });
+    }
+    for i in 0..10 {
+        s.at(12_000 + i, cc.clone(), What::Unlink { path: format!("/w/p/out/n{i}.o"), node: Node::File });
+    }
+    // An upkeep between a read and its write within the second.
+    s.open(20_000, &cc, "/w/p/src/up.rs", false);
+    s.e.tick(20_300 * NS_PER_MS);
+    s.open(20_500, &cc, "/w/p/src/up.rs", true);
+    // Its child `as` (a kid) writes x.o; an outside read.
+    let asm = proc(12, 11, "/usr/bin/as");
+    s.fork(21_000, &cc, &proc(12, 11, "/usr/bin/cc"));
+    s.exec(21_001, &asm, "/usr/bin/as", &["as", "-o", "x.o"]);
+    s.open(21_010, &asm, "/w/p/x.o", true);
+    s.open(21_020, &cc, "/Users/o/notes/cc.txt", false);
+    let p = s.pic(22_000);
+    let id = circle(&p, "cc")["id"].as_str().unwrap().to_string();
+    assert!(circle(&p, "cc")["files"].as_array().unwrap().len() <= 50);
+    let a = ask(&mut s, 22_000, &proc_ask(&id, false));
+    assert_eq!((a["comet"].as_i64(), a["kind"].as_str(), a["ask"].as_str(), a["space"].as_str(), a["watched"].as_bool()), (Some(1), Some("history"), Some("proc"), Some("sp1"), Some(true)));
+    assert_eq!((a["proc"].as_str(), a["kids"].as_bool()), (Some(id.as_str()), Some(false)));
+    assert_eq!(a["files"].as_array().unwrap().len(), 721, "700 sources, 20 made, up.rs");
+    assert_eq!(entry(&a, "src/up.rs")["n"], json!({"write": 1}), "written within its read's second, an upkeep between");
+    assert_eq!(paths(&a["outside"]), ["~/notes/cc.txt"]);
+    assert_eq!(a["touches"], 700 + 20 + 10 + 1 + 1, "a write within its read's second is that touch");
+    let w = entry(&a, "src/f007.rs");
+    assert_eq!((w["did"].as_str(), w["n"].clone(), w["first"].as_i64(), w["last"].as_i64()), (Some("write"), json!({"write": 1}), Some(1_070), Some(1_070)), "{w}");
+    let r = entry(&a, "src/f500.rs");
+    assert_eq!((r["did"].as_str(), r["n"].clone(), r["who"].clone()), (Some("read"), json!({"read": 1}), json!([[0, "read", 1, 6_000]])));
+    let made = entry(&a, "out/n15.o");
+    assert_eq!((made["did"].as_str(), made.get("gone")), (Some("new"), None));
+    let deleted = entry(&a, "out/n3.o");
+    assert_eq!((deleted["did"].as_str(), deleted["n"].clone(), deleted["gone"].as_i64()), (Some("new"), json!({"new": 1, "gone": 1}), Some(12_003)), "{deleted}");
+    assert_eq!(a["runs"], json!([{"run": "11@11", "id": id, "pid": 11, "name": "cc", "argv": ["cc"], "argc": 1, "started": 11, "ended": null, "touches": 732}]));
+    assert!(a["files"].as_array().unwrap().iter().all(|f| f["path"] != "x.o"), "its kid's file only with --kids");
+    let k = ask(&mut s, 22_000, &proc_ask(&id, true));
+    assert_eq!((k["files"].as_array().unwrap().len(), k["touches"].as_u64(), k["runs"].as_array().unwrap().len()), (722, Some(733), 2));
+    assert_eq!(entry(&k, "x.o")["who"], json!([[1, "write", 1, 21_010]]));
+    // A run's key alone, and a range: the files of those touches only.
+    let by_key = ask(&mut s, 22_000, &proc_ask("11@11", false));
+    assert_eq!(by_key["touches"], a["touches"]);
+    let some = Ask::from_parts(Some(id.clone()), false, None, None, None, Some(9_000), Some(12_000)).unwrap();
+    let r = ask(&mut s, 22_000, &some);
+    assert_eq!((r["files"].as_array().unwrap().len(), r["touches"].as_u64(), r["from"].as_i64(), r["to"].as_i64()), (20, Some(21), Some(9_000), Some(12_000)));
+    // A circle no record has (any more): no error, nothing.
+    let none = ask(&mut s, 22_000, &proc_ask("1@1/nope", true));
+    assert_eq!((none["files"].clone(), none["runs"].clone()), (json!([]), json!([])));
+}
+
+#[test]
+fn a_circle_that_ran_twice_answers_each_run_and_every_run_its_own_comet_joins_its_names() {
+    for repeats in [false, true] {
+        let mut settings = Settings::defaults(Platform::Mac);
+        settings.show.repeats = repeats;
+        let mut s = S::with(engine_with(settings, false));
+        let shell = proc(20, 1, "/bin/zsh");
+        s.at(20, shell.clone(), What::Other("lookup".into()));
+        for (pid, at, f) in [(21, 100, "src/a.rs"), (22, 2_000, "src/b.rs")] {
+            s.fork(at, &shell, &proc(pid, 20, "/bin/zsh"));
+            let rg = proc(pid, 20, "/usr/bin/rg");
+            s.exec(at + 1, &rg, "/usr/bin/rg", &["rg", "-n", "x"]);
+            s.open(at + 10, &rg, &format!("/w/p/{f}"), false);
+            s.exit(at + 20, &rg);
+        }
+        let p = s.pic(9_000);
+        let id = circle(&p, "rg")["id"].as_str().unwrap().to_string();
+        assert!(!id.contains("@21@"), "{repeats}: joined its name's 5 s after: {id}");
+        let a = ask(&mut s, 9_000, &proc_ask(&id, false));
+        assert_eq!(paths(&a["files"]), ["src/a.rs", "src/b.rs"], "{repeats}");
+        assert_eq!(a["runs"].as_array().unwrap().iter().map(|r| r["run"].as_str().unwrap()).collect::<Vec<_>>(), ["21@21", "22@22"]);
+        assert_eq!((a["runs"][0]["started"].as_i64(), a["runs"][0]["ended"].as_i64()), (Some(21), Some(120)));
+        // The mod's row of one run: its run's range.
+        let one = Ask::from_parts(Some(id.clone()), false, None, None, None, Some(21), Some(120)).unwrap();
+        assert_eq!(paths(&ask(&mut s, 9_000, &one)["files"]), ["src/a.rs"]);
+    }
+}
+
+#[test]
+fn a_files_who_is_complete() {
+    let mut s = S::new();
+    let shell = proc(20, 1, "/bin/zsh");
+    s.at(20, shell.clone(), What::Other("lookup".into()));
+    // 20 programs of 20 names read README.md, the last writes it: a
+    // picture's who keeps the 5 newest.
+    for i in 0..20 {
+        let pid = 100 + i;
+        s.fork(1_000 * i as i64 + 100, &shell, &proc(pid, 20, "/bin/zsh"));
+        let x = proc(pid, 20, &format!("/usr/bin/tool{i}"));
+        s.exec(1_000 * i as i64 + 101, &x, &format!("/usr/bin/tool{i}"), &[&format!("tool{i}")]);
+        s.open(1_000 * i as i64 + 200, &x, "/w/p/README.md", i == 19);
+    }
+    let p = s.pic(25_000);
+    assert_eq!(file(&p, "README.md")["who"].as_array().unwrap().len(), 5);
+    let a = ask(&mut s, 25_000, &file_ask("README.md"));
+    assert_eq!((a["ask"].as_str(), a["path"].as_str(), a["sensitive"].as_bool()), (Some("file"), Some("README.md"), Some(false)));
+    let t = a["touches"].as_array().unwrap();
+    assert_eq!(t.len(), 20);
+    assert_eq!(t[0], json!([0, "read", 200]));
+    assert_eq!(t[19], json!([19, "write", 19_200]));
+    assert_eq!(a["runs"][3]["name"], "tool3");
+    // Outside, as pictures spell it; a sensitive file says so.
+    let cc = family(&mut s, "cc");
+    s.open(26_000, &cc, "/Users/o/.ssh/id_ed25519", false);
+    s.open(26_100, &cc, "/tmp/T/build.log", true);
+    let k = ask(&mut s, 27_000, &file_ask("~/.ssh/id_ed25519"));
+    assert_eq!((k["touches"].as_array().unwrap().len(), k["sensitive"].as_bool()), (1, Some(true)));
+    assert_eq!(ask(&mut s, 27_000, &file_ask("$TMPDIR/build.log"))["touches"][0][1], "write");
+    let id = circle(&s.pic(27_000), "cc")["id"].as_str().unwrap().to_string();
+    let life = ask(&mut s, 27_000, &proc_ask(&id, false));
+    assert_eq!(entry(&life, "~/.ssh/id_ed25519")["sensitive"], true);
+}
+
+#[test]
+fn a_rename_touches_the_new_name_and_a_save_through_a_backup_is_one_write() {
+    let mut s = S::new();
+    let vim = owners(&mut s, "vim");
+    // A save through a temp file: written, renamed onto x.rs.
+    s.open(1_000, &vim, "/w/p/src/x.rs", false);
+    s.open(5_000, &vim, "/w/p/src/.x.rs.tmp", true);
+    s.at(5_100, vim.clone(), What::Rename { from: "/w/p/src/.x.rs.tmp".into(), to: "/w/p/src/x.rs".into(), existed: true, node: Node::File });
+    let x = ask(&mut s, 6_000, &file_ask("src/x.rs"));
+    assert_eq!(x["touches"], json!([[0, "read", 1_000], [0, "write", 5_100]]), "{x}");
+    assert_eq!(ask(&mut s, 6_000, &file_ask("src/.x.rs.tmp"))["touches"], json!([[0, "write", 5_000]]), "where it happened");
+    // nvim's :w through a backup (rules_tests fix_d8): three reads, one save,
+    // the backup no touch of its own.
+    for ms in [10_100, 12_000, 13_500] {
+        s.open(ms, &vim, "/w/p/src/a.rs", false);
+    }
+    s.at(15_000, vim.clone(), What::Rename { from: "/w/p/src/a.rs".into(), to: "/w/p/src/a.rs~".into(), existed: false, node: Node::File });
+    s.at(15_001, vim.clone(), What::Create { path: "/w/p/src/a.rs".into(), node: Node::File });
+    s.at(15_004, vim.clone(), What::SetMode { path: "/w/p/src/a.rs".into(), node: Node::File });
+    s.at(15_004, vim.clone(), What::Unlink { path: "/w/p/src/a.rs~".into(), node: Node::File });
+    let p = s.pic(15_100);
+    assert_eq!(file(&p, "src/a.rs")["who"][0][2], 4, "the record: three reads and one save");
+    let a = ask(&mut s, 15_100, &file_ask("src/a.rs"));
+    assert_eq!(a["touches"], json!([[0, "read", 10_100], [0, "read", 12_000], [0, "read", 13_500], [0, "write", 15_001]]), "{a}");
+    assert_eq!(ask(&mut s, 15_100, &file_ask("src/a.rs~"))["touches"], json!([]));
+    // Backup files in saves on: the backup's own two touches, made and deleted.
+    let mut settings = s.e.settings.clone();
+    settings.show.backups = true;
+    s.e.set_settings(settings);
+    s.at(20_000, vim.clone(), What::Rename { from: "/w/p/src/a.rs".into(), to: "/w/p/src/a.rs~".into(), existed: false, node: Node::File });
+    s.at(20_001, vim.clone(), What::Create { path: "/w/p/src/a.rs".into(), node: Node::File });
+    s.at(20_004, vim.clone(), What::Unlink { path: "/w/p/src/a.rs~".into(), node: Node::File });
+    // One touch as the record counts it (made, deleted within its second):
+    // a box made and gone.
+    let b = ask(&mut s, 20_100, &file_ask("src/a.rs~"));
+    assert_eq!(b["touches"], json!([[0, "gone", 20_004]]), "{b}");
+    let id = circle(&s.pic(20_100), "vim")["id"].as_str().unwrap().to_string();
+    let life = ask(&mut s, 20_100, &proc_ask(&id, false));
+    let e = entry(&life, "src/a.rs~");
+    assert_eq!((e["did"].as_str(), e["gone"].as_i64(), e["n"].clone()), (Some("new"), Some(20_004), json!({"gone": 1})), "as the picture's box: {e}");
+    assert_eq!(ask(&mut s, 20_100, &file_ask("src/a.rs"))["touches"][4], json!([0, "write", 20_001]));
+}
+
+#[test]
+fn exact_changes_an_opening_to_write_is_a_read_until_its_close_says_it_changed() {
+    let mut settings = Settings::defaults(Platform::Mac);
+    settings.kinds = vec!["close".into()];
+    let mut s = S::with(engine_with(settings, false));
+    let ed = family(&mut s, "ed");
+    s.open(10, &ed, "/w/p/src/a.rs", true);
+    s.open(11, &ed, "/w/p/src/b.rs", true);
+    assert_eq!(ask(&mut s, 20, &file_ask("src/a.rs"))["touches"], json!([[0, "read", 10]]));
+    s.at(3_000, ed.clone(), What::Close { path: "/w/p/src/a.rs".into(), modified: true, node: Node::File });
+    s.at(3_001, ed.clone(), What::Close { path: "/w/p/src/b.rs".into(), modified: false, node: Node::File });
+    assert_eq!(ask(&mut s, 3_100, &file_ask("src/a.rs"))["touches"], json!([[0, "write", 10]]), "the opening was the touch: one save");
+    assert_eq!(ask(&mut s, 3_100, &file_ask("src/b.rs"))["touches"], json!([[0, "read", 11]]));
+}
+
+#[test]
+fn a_moment_answers_what_was_live_then() {
+    let mut s = S::new();
+    let cc = family(&mut s, "cc");
+    s.open(1_000, &cc, "/w/p/src/a.rs", false);
+    s.open(30_000, &cc, "/w/p/src/b.rs", true);
+    let shell = proc(20, 1, "/bin/zsh");
+    s.at(20, shell.clone(), What::Other("lookup".into()));
+    s.fork(25_000, &shell, &proc(30, 20, "/bin/zsh"));
+    let ls = proc(30, 20, "/bin/ls");
+    s.exec(25_001, &ls, "/bin/ls", &["ls"]);
+    s.open(25_010, &ls, "/w/p/README.md", false);
+    s.exit(26_000, &ls);
+    let at = |t: i64, life: f64| Ask::from_parts(None, false, None, Some(t), Some(life), None, None).unwrap();
+    let a = ask(&mut s, 40_000, &at(31_000, 10.0));
+    assert_eq!((a["ask"].as_str(), a["t"].as_i64(), a["from"].as_i64(), a["to"].as_i64()), (Some("at"), Some(31_000), Some(21_000), Some(31_000)));
+    assert_eq!(paths(&a["files"]), ["README.md", "src/b.rs"]);
+    let runs: Vec<(&str, Option<bool>)> = a["runs"].as_array().unwrap().iter().map(|r| (r["name"].as_str().unwrap(), r["live"].as_bool())).collect();
+    assert_eq!(runs, [("cc", Some(true)), ("ls", None)], "cc runs at 31 s; ls touched a file then");
+    assert_eq!(entry(&a, "src/b.rs")["who"][0][0], 0);
+    let then = ask(&mut s, 40_000, &at(25_500, 1.0));
+    let live: Vec<(&str, Option<bool>)> = then["runs"].as_array().unwrap().iter().map(|r| (r["name"].as_str().unwrap(), r["live"].as_bool())).collect();
+    assert_eq!(live, [("cc", Some(true)), ("ls", Some(true))], "ls ran at 25.5 s, ended at 26 s");
+    // Past the length: only the common fields, saying what's kept.
+    let old = ask(&mut s, 400_000, &at(31_000, 10.0));
+    assert_eq!((old["files"].clone(), old["runs"].clone(), old["from"].as_i64(), old["to"].as_i64()), (json!([]), json!([]), Some(100_000), Some(400_000)));
+}
+
+#[test]
+fn bad_asks_say_why() {
+    let e = |p: Option<&str>, kids: bool, f: Option<&str>, at: Option<i64>, life: Option<f64>, from: Option<i64>, to: Option<i64>| {
+        Ask::from_parts(p.map(str::to_string), kids, f.map(str::to_string), at, life, from, to).unwrap_err()
+    };
+    assert!(e(None, false, None, None, None, None, None).contains("--proc"));
+    assert!(e(Some("x"), false, Some("y"), None, None, None, None).contains("one of"));
+    assert!(e(None, true, Some("y"), None, None, None, None).contains("--kids"));
+    assert!(e(None, false, None, Some(5), Some(0.1), None, None).contains("0.5 to 300"));
+    assert!(e(None, false, None, Some(5), None, Some(1), None).contains("--from"));
+    assert!(e(Some("x"), false, None, None, None, Some(9), Some(1)).contains("comes after"));
+    assert!(e(Some("x"), false, None, None, Some(3.0), None, None).contains("--life"));
+}
+
+#[test]
+fn an_unwatched_space_answers_empty_lists() {
+    let mut s = S::new();
+    s.e.close(0);
+    assert!(s.e.watched(0).is_none());
+    let a = s.e.history(0, &file_ask("src/a.rs"), 9_000 * NS_PER_MS);
+    assert_eq!((a["watched"].as_bool(), a["touches"].clone(), a["runs"].clone(), a["dropped"].as_u64()), (Some(false), json!([]), json!([]), Some(0)));
+}
+
+// ---------------------------------------------------------------- §3.5 the live focus
+
+/// Kiro's bash runs rg over 120 files; the owner's cargo reads others.
+fn two_programs(s: &mut S) -> (Proc, Proc) {
+    let bash = family(s, "bash");
+    s.fork(100, &bash, &proc(12, 11, "/bin/bash"));
+    let rg = proc(12, 11, "/usr/bin/rg");
+    s.exec(101, &rg, "/usr/bin/rg", &["rg", "-n", "focus"]);
+    for i in 0..120 {
+        s.open(1_000 + i, &rg, &format!("/w/p/src/deep/f{i:03}.rs"), false);
+    }
+    s.open(1_200, &rg, "/Users/o/.config/rg/rc", false);
+    let cargo = owners(s, "cargo");
+    for i in 0..30 {
+        s.open(1_500 + i, &cargo, &format!("/w/p/target/t{i}"), true);
+    }
+    (bash, rg)
+}
+
+fn focus(s: &mut S, ms: i64, ids: &[&str], kids: bool) -> Value {
+    s.e.tick(ms * NS_PER_MS);
+    let ids: Vec<String> = ids.iter().map(|i| i.to_string()).collect();
+    serde_json::from_str(&s.e.focus_line(0, ms * NS_PER_MS, &ids, kids, None, None, false).unwrap()).unwrap()
+}
+
+#[test]
+fn the_live_focus_is_a_picture_of_only_the_focused_programs_files_every_one() {
+    let mut s = S::new();
+    two_programs(&mut s);
+    let p = s.pic(3_000);
+    let rg = circle(&p, "rg")["id"].as_str().unwrap().to_string();
+    let bash = circle(&p, "bash")["id"].as_str().unwrap().to_string();
+    let f = focus(&mut s, 3_000, &[&rg], false);
+    assert_eq!((f["kind"].as_str(), f["focus"].clone()), (Some("picture"), json!({"ids": [rg], "kids": false})));
+    let files = paths(&f["files"]);
+    assert_eq!(files.len(), 2 + 120, "src, src/deep and rg's 120 files: {files:?}");
+    assert_eq!(&files[..3], ["src", "src/deep", "src/deep/f000.rs"]);
+    assert_eq!(f["files"][0], json!({"path": "src", "folder": true}));
+    assert_eq!(f["files"][2], json!({"path": "src/deep/f000.rs", "did": "read", "last": 1_000, "who": [[rg, "read", 1, 1_000]]}));
+    assert_eq!(paths(&f["outside"]), ["~/.config/rg/rc"]);
+    assert_eq!((f["files_left"].as_u64(), f["outside_left"].as_u64()), (Some(0), Some(0)));
+    let names: HashSet<&str> = f["procs"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();
+    assert!(names.contains("rg") && names.contains("bash") && !names.contains("cargo"), "{names:?}");
+    for c in f["procs"].as_array().unwrap() {
+        assert!(c["parent"].is_null() || f["procs"].as_array().unwrap().iter().any(|d| d["id"] == c["parent"]), "every parent listed: {c}");
+    }
+    assert_eq!((f["seq"].clone(), f["unseen"].clone(), f["missed"].clone()), (p["seq"].clone(), p["unseen"].clone(), p["missed"].clone()), "as the whole picture's");
+    // bash alone touched nothing; with its kids, rg's files.
+    assert_eq!(focus(&mut s, 3_000, &[&bash], false)["files"], json!([]));
+    assert_eq!(paths(&focus(&mut s, 3_000, &[&bash], true)["files"]).len(), 122);
+    // Two focused: both programs' files.
+    let cargo = circle(&p, "cargo")["id"].as_str().unwrap().to_string();
+    let both = focus(&mut s, 3_000, &[&rg, &cargo], false);
+    assert_eq!(paths(&both["files"]).len(), 122 + 1 + 30);
+    // A deleted file goes from the focus 10 s after its delete.
+    let rgp = proc(12, 11, "/usr/bin/rg");
+    s.at(4_000, rgp, What::Unlink { path: "/w/p/src/deep/f005.rs".into(), node: Node::File });
+    let g = focus(&mut s, 5_000, &[&rg], false);
+    let f5 = g["files"].as_array().unwrap().iter().find(|e| e["path"] == "src/deep/f005.rs").unwrap();
+    assert_eq!((f5["gone"].as_i64(), f5["did"].as_str()), (Some(4_000), Some("write")));
+    let g = focus(&mut s, 14_100, &[&rg], false);
+    assert!(g["files"].as_array().unwrap().iter().all(|e| e["path"] != "src/deep/f005.rs"));
+    // History off: the last 10 s still.
+    let mut settings = s.e.settings.clone();
+    settings.history_s = 0;
+    s.e.set_settings(settings);
+    s.open(20_000, &proc(12, 11, "/usr/bin/rg"), "/w/p/src/late.rs", false);
+    let off = focus(&mut s, 25_000, &[&rg], false);
+    assert_eq!(paths(&off["files"]), ["src", "src/late.rs"]);
+    assert!(paths(&focus(&mut s, 31_000, &[&rg], false)["files"]).is_empty());
+}
+
+#[test]
+fn the_live_focus_answers_changes_in_a_series_of_its_own() {
+    let mut s = S::new();
+    let (_, rgp) = two_programs(&mut s);
+    let p = s.pic(3_000);
+    let rg = circle(&p, "rg")["id"].as_str().unwrap().to_string();
+    let ids = vec![rg.clone()];
+    let now = 3_000 * NS_PER_MS;
+    s.e.tick(now);
+    let first: Value = serde_json::from_str(&s.e.focus_line(0, now, &ids, false, None, None, true).unwrap()).unwrap();
+    assert_eq!(first["kind"], "picture");
+    let (seq, run) = (first["seq"].as_u64(), first["run"].as_u64());
+    s.open(3_500, &rgp, "/w/p/src/deep/new.rs", false);
+    let now = 4_000 * NS_PER_MS;
+    s.e.tick(now);
+    let line = s.e.focus_line(0, now, &ids, false, seq, run, true).unwrap();
+    let c: Value = serde_json::from_str(&line).unwrap();
+    assert_eq!((c["kind"].as_str(), c["after"].as_u64()), (Some("changes"), seq), "{line}");
+    let set: Vec<&str> = c["files"]["set"].as_array().unwrap().iter().map(|e| e["path"].as_str().unwrap()).collect();
+    assert_eq!(set, ["src/deep/new.rs"], "{line}");
+    assert_eq!(c["files_n"], 123);
+    // The whole space's series is another.
+    let whole = s.e.changes_line(0, now, &[], seq, run).unwrap();
+    assert!(serde_json::from_str::<Value>(&whole).unwrap().get("focus").is_none());
+    assert_eq!(s.e.watched[0].series.len(), 2);
+}
+
+#[test]
+fn the_store_costs_16_bytes_a_touch() {
+    assert_eq!(std::mem::size_of::<[u8; 16]>(), 16);
+    let mut s = S::with(engine_with(keeping(1800), false));
+    cargo_build(&mut s);
+    s.e.tick(302_000 * NS_PER_MS);
+    let st = &s.e.watched[0].hist;
+    let (mem, _, _, paths, runs) = st.sizes();
+    assert_eq!((mem, paths, runs), (3_300, 3_001, 300));
+    let per_touch = st.bytes() as f64 / mem as f64;
+    eprintln!("History's store: {} bytes for {mem} touches, {paths} paths, {runs} runs ({per_touch:.0} B a touch with its paths and runs)", st.bytes());
+    assert!(st.bytes() < 3_300 * 16 + 3_001 * 200 + 300 * 600, "{}", st.bytes());
+    let _ = LIVE_NS / NS_PER_S;
+}
+
+// ---------------------------------------------------------------- §7 costs
+
+fn fixture(name: &str) -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures").join(name)
+}
+
+/// One recording replayed with History 30 min (the store on, or off), a
+/// callback at its end.
+fn replay(events: &str, herdr: &str, files: &str, settings: Option<&str>, d: &std::path::Path, at_end: &mut dyn FnMut(&mut crate::engine::Engine, usize, i64)) -> crate::replay::Run {
+    let mut s: Value = match settings {
+        Some(f) => serde_json::from_str(&std::fs::read_to_string(fixture(f)).unwrap()).unwrap(),
+        None => json!({}),
+    };
+    s["history_s"] = json!(1800);
+    let path = d.join(format!("{events}.settings.json"));
+    std::fs::write(&path, s.to_string()).unwrap();
+    let o = crate::replay::Options {
+        events: vec![fixture(events)],
+        herdr: fixture(herdr),
+        space: None,
+        at: Vec::new(),
+        every: None,
+        files: Some(fixture(files)),
+        settings: Some(path),
+        always: None,
+        open: None,
+        seen: Vec::new(),
+        home: None,
+        tmp: None,
+        uid: None,
+        unfold: Vec::new(),
+        track: Vec::new(),
+    };
+    crate::replay::run_with(&o, at_end).unwrap()
+}
+
+#[test]
+#[ignore]
+fn show_what_history_costs_at_the_owners_rates() {
+    // The owner's Mac recordings through the engine with History 30 min:
+    // what the store keeps, its memory, the engine's time with it and
+    // without it (best of 5), and the asks' sizes and times at the end
+    // (the busiest program's whole life with its kids, the busiest file's
+    // touches, the busiest second's moment, the busiest program's focus).
+    // cargo test --release --lib -- --ignored show_what_history_costs --nocapture
+    let d = TempDir::new("hist-cost");
+    let recs: [(&str, &str, &str, Option<&str>); 3] = [
+        ("mac-scene.jsonl.gz", "mac-scene.herdr.json", "rift-acdc3be.files.json", Some("mac-scene.settings.json")),
+        ("mac-cargo-test.jsonl.gz", "mac-cargo-test.herdr.json", "rift-acdc3be.files.json", None),
+        ("mac-workload.jsonl.gz", "mac-workload.herdr.json", "mac-workload.files.json", Some("mac-workload.settings.json")),
+    ];
+    let ms = |t: std::time::Instant| t.elapsed().as_secs_f64() * 1000.0;
+    for (ev, herdr, files, settings) in recs {
+        let mut best = [f64::MAX, f64::MAX];
+        let mut events = 0;
+        let mut said = String::new();
+        for round in 0..10 {
+            let off = round % 2 == 1;
+            crate::history::OFF.with(|o| o.set(off));
+            let first = round == 0;
+            let run = replay(ev, herdr, files, settings, d.path(), &mut |e, space, t| {
+                if !first {
+                    return;
+                }
+                let w = e.watched(space).unwrap();
+                let (touches, peak, peak_sec, busiest, path) = w.hist.rates();
+                let bytes = w.hist.bytes();
+                let first_ms = w.since / NS_PER_MS;
+                let secs = (t - w.since) as f64 / 1e9;
+                let (pidx, n) = busiest.unwrap();
+                let id = w.circle_id(pidx).unwrap();
+                let root = id.split('/').next().unwrap().to_string();
+                let time = |e: &mut crate::engine::Engine, a: &Ask| {
+                    let t0 = std::time::Instant::now();
+                    let v = e.history(space, a, t);
+                    (ms(t0), v.to_string().len(), v)
+                };
+                let (lt, ls, life) = time(e, &proc_ask(&root, true));
+                let abs = path.clone().unwrap();
+                let key = format!("{}/", e.watched(space).unwrap().key);
+                let spelled = match abs.strip_prefix(&key) {
+                    Some(rel) => rel.to_string(),
+                    None => crate::space::display(&abs, &e.home, &e.tmp),
+                };
+                let (ft, fs, _) = time(e, &file_ask(&spelled));
+                let moment = Ask::from_parts(None, false, None, Some(peak_sec * 1000 + 999), Some(10.0), None, None).unwrap();
+                let (mt, msz, _) = time(e, &moment);
+                let t0 = std::time::Instant::now();
+                let f = e.focus_line(space, t, std::slice::from_ref(&id), true, None, None, false).unwrap();
+                let fo = ms(t0);
+                let p = e.picture(space, t, &[]).unwrap();
+                let whole = crate::serve::picture_line(&p).len();
+                said = format!(
+                    "{ev}: {secs:.1} s recorded from {first_ms}, {touches} touches kept ({:.0}/s on average, {peak} in its busiest second), {bytes} bytes ({:.1} B a touch); \
+                     the busiest program {id} {n} touches; its family's whole life {} files, {} touches: {ls} B in {lt:.2} ms; the busiest file {:?}: {fs} B in {ft:.2} ms; \
+                     the busiest second's moment {msz} B in {mt:.2} ms; the busiest program's focus {} B in {fo:.2} ms (the whole picture {whole} B)",
+                    touches as f64 / secs.max(1.0),
+                    bytes as f64 / touches.max(1) as f64,
+                    life["files"].as_array().unwrap().len() + life["outside"].as_array().unwrap().len(),
+                    life["touches"],
+                    path.unwrap(),
+                    f.len()
+                );
+            });
+            events = run.stats.events;
+            let k = off as usize;
+            best[k] = best[k].min(run.stats.engine);
+        }
+        crate::history::OFF.with(|o| o.set(false));
+        eprintln!("{said}");
+        eprintln!(
+            "{ev}: {events} events; the engine {:.1} ms with History, {:.1} ms without ({:+.1}%, {:.2} µs an event)",
+            best[0] * 1e3,
+            best[1] * 1e3,
+            (best[0] / best[1] - 1.0) * 100.0,
+            (best[0] - best[1]) * 1e6 / events.max(1) as f64
+        );
+    }
+}
+
+#[test]
+#[ignore]
+fn show_what_a_million_touches_cost() {
+    // A build-farm-like burst: 1.2 million touches in 60 s (20,000 a second,
+    // 600,000 files, 2,000 runs), History 30 min, past MEM_TOUCHES on disk:
+    // the engine's time with the store and without, its memory, the disk,
+    // and the whole life of the burst's family answered.
+    // cargo test --release --lib -- --ignored show_what_a_million --nocapture
+    for off in [true, false] {
+        crate::history::OFF.with(|o| o.set(off));
+        let d = TempDir::new("hist-million");
+        let mut s = S::with(engine_with(keeping(1800), false));
+        s.e.watched[0].hist.dir = Some(d.path().join("history"));
+        let make = family(&mut s, "make");
+        let t0 = std::time::Instant::now();
+        for r in 0..2_000i64 {
+            let t = 1_000 + r * 30;
+            let pid = 10_000 + r as i32;
+            s.fork(t, &make, &proc(pid, 11, "/usr/bin/make"));
+            let cc = proc(pid, 11, "/usr/bin/cc");
+            s.exec(t, &cc, "/usr/bin/cc", &["cc", "-c"]);
+            for k in 0..600 {
+                s.open(t + k / 25, &cc, &format!("/w/p/src/d{}/f{k}.c", r % 1_000), k % 300 == 299);
+            }
+            s.exit(t + 29, &cc);
+            if r % 33 == 0 {
+                s.e.tick((t + 29) * NS_PER_MS);
+            }
+        }
+        s.e.tick(62_000 * NS_PER_MS);
+        let took = t0.elapsed().as_secs_f64();
+        let (mem, disk, segs, paths, runs) = s.e.watched[0].hist.sizes();
+        let bytes = s.e.watched[0].hist.bytes();
+        let du: u64 = std::fs::read_dir(d.path().join("history")).map(|rd| rd.flatten().map(|e| e.metadata().unwrap().len()).sum()).unwrap_or(0);
+        let p = s.pic(62_000);
+        let id = circle(&p, "make")["id"].as_str().unwrap().to_string();
+        let t1 = std::time::Instant::now();
+        let a = s.e.history(0, &proc_ask(&id, true), 62_000 * NS_PER_MS);
+        let at = t1.elapsed().as_secs_f64() * 1e3;
+        let size = a.to_string().len();
+        eprintln!(
+            "{}: 1,200,000 opens in {took:.2} s; kept {mem} in memory ({} bytes), {disk} on disk in {segs} files ({du} bytes), {paths} paths, {runs} runs; the family's whole life: {} files, {} touches, dropped {}, {size} B in {at:.0} ms",
+            if off { "store off" } else { "store on" },
+            bytes,
+            a["files"].as_array().unwrap().len(),
+            a["touches"],
+            a["dropped"]
+        );
+    }
+    crate::history::OFF.with(|o| o.set(false));
+}

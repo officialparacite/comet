@@ -230,6 +230,18 @@ pub struct Picture {
     pub show: Show,
     /// What this space's record holds back, counted (Settings › Show).
     pub held: HeldBack,
+    /// A live focus's picture (`next --focus`, part ENG-HIST): the
+    /// programs it shows the files of. Not sent in a whole space's picture.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub focus: Option<Focus>,
+}
+
+/// The programs a focus picture shows the files of (circles' ids), and
+/// whether the programs they started are in it too.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Focus {
+    pub ids: Vec<String>,
+    pub kids: bool,
 }
 
 /// What a space's record holds back while a Show switch is off (library
@@ -924,6 +936,7 @@ pub fn build(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> (Picture
         missed: inp.missed.saturating_sub(w.missed_at_open),
         show: inp.show,
         held: HeldBack { others: w.held_others, backups: w.held_backups, idle },
+        focus: None,
     };
     (p, srcs)
 }

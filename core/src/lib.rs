@@ -8,6 +8,7 @@ pub mod engine;
 pub mod doctor;
 pub mod err;
 pub mod folders;
+pub mod history;
 pub mod event;
 pub mod herdr;
 pub mod listing;
@@ -33,6 +34,8 @@ pub mod track;
 
 #[cfg(test)]
 mod changes_tests;
+#[cfg(test)]
+mod history_tests;
 #[cfg(test)]
 mod rules_tests;
 #[cfg(test)]

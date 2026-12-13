@@ -132,6 +132,47 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         space: Option<String>,
     },
+    /// `next --focus` (part ENG-HIST, core/HISTORY.md §3.5): a picture of
+    /// only these programs' files (circles' ids; with `kids`, the programs
+    /// they started too), polled as `next` is.
+    Focus {
+        space: String,
+        focus: Vec<String>,
+        #[serde(default, skip_serializing_if = "no")]
+        kids: bool,
+        #[serde(default)]
+        after: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        run: Option<u64>,
+        #[serde(default = "twenty")]
+        wait: f64,
+        #[serde(default, skip_serializing_if = "no")]
+        changes: bool,
+    },
+    /// `history` (part ENG-HIST, core/HISTORY.md §3): a program's whole life
+    /// (`proc`, with `kids`), a file's touches (`file`), a moment (`at`, with
+    /// `life` seconds), each within `from` and `to` (ms) if given; or a clear
+    /// (`clear`; no space: every space).
+    History {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        space: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        proc: Option<String>,
+        #[serde(default, skip_serializing_if = "no")]
+        kids: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        file: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at: Option<i64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        life: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<i64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to: Option<i64>,
+        #[serde(default, skip_serializing_if = "no")]
+        clear: bool,
+    },
 }
 
 fn no(b: &bool) -> bool {
