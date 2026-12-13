@@ -2002,10 +2002,13 @@ impl Watched {
         }
         if (reads && path == procs.list[p].exe) || act == Act::Ran {
             // A program reading its own executable is a library read (§3).
+            // Its exec's own read (Ran), counted, rides on the space's next
+            // picture: an exec wakes no quiet space by its count alone (part
+            // ENG-2C4; serve_lag's quiet monitor caught each exec's).
             if !self.show.library {
                 if family {
                     self.hidden_reads += 1;
-                    self.dirty = true;
+                    self.dirty |= act != Act::Ran;
                 }
                 return;
             }
