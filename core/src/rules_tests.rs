@@ -5346,3 +5346,30 @@ fn eng2c5_a_file_renamed_onto_a_just_removed_folders_name_is_a_file_with_its_his
         assert_eq!(e["who"], serde_json::json!([[mid, "new", 1, 20 + (read - 5)], [cid, "read", 1, read]]), "its history came, the folder's rows went: {e}");
     }
 }
+
+#[test]
+fn eng2c5_a_folder_seen_where_the_listing_has_a_file_is_an_entry() {
+    // (The lead, Dec 14 2026, with the review of ENG-2C4's nit 13) A path
+    // the listing knows as a file, seen listed as a folder or made as one (a
+    // file replaced by a folder unseen), was dropped with no count, against
+    // the owner's rule that a cut always shows a count. The file's node goes
+    // now, crossed out, its rows with it, and the folder is an entry: listed,
+    // a folder whose content isn't known; made, new.
+    let mut s = listed_with(with_kinds(&["readdir"]), &["x", "y", "src/a.rs"]);
+    let cat = family(&mut s, "cat");
+    s.open(5, &cat, "/w/p/x", false);
+    let zsh = proc(10, 1, "/bin/zsh");
+    let (ls, mkdir) = (proc(12, 10, "/bin/ls"), proc(13, 10, "/bin/mkdir"));
+    s.fork(6, &zsh, &ls);
+    s.exec(7, &ls, "/bin/ls", &["ls"]);
+    s.at(10, ls.clone(), What::Readdir { path: "/w/p/x".into() });
+    s.fork(8, &zsh, &mkdir);
+    s.exec(9, &mkdir, "/bin/mkdir", &["mkdir"]);
+    s.at(11, mkdir.clone(), What::Create { path: "/w/p/y".into(), node: Node::Folder });
+    let p = s.pic(100);
+    let (lid, mid) = (circle(&p, "ls")["id"].clone(), circle(&p, "mkdir")["id"].clone());
+    let x = file(&p, "x");
+    assert_eq!((x["folder"].as_bool(), x["did"].as_str(), &x["who"]), (Some(true), Some("read"), &serde_json::json!([[lid, "read", 1, 10]])), "{x}");
+    let y = file(&p, "y");
+    assert_eq!((y["folder"].as_bool(), y["did"].as_str(), &y["who"]), (Some(true), Some("new"), &serde_json::json!([[mid, "new", 1, 11]])), "{y}");
+}

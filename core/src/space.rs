@@ -1949,6 +1949,22 @@ impl Watched {
         Some(f)
     }
 
+    /// A folder seen at `rel` (made, removed, moved there, listed or its
+    /// details read) where the listing has a file there now: the file was
+    /// replaced by a folder unseen (its events missed, or never sent), so its
+    /// node is crossed out at `at`, and goes as a kind change takes it
+    /// (`unlink_other_kind`): the folder is an entry (part ENG-2C5, the lead;
+    /// the review of ENG-2C4, its nit 13: the folder was dropped with no
+    /// count). The space's own folder is never a file.
+    fn cross_out_file_at(&mut self, rel: &str, at: i64) {
+        if rel.is_empty() {
+            return;
+        }
+        if let Some(f) = self.listing.find(rel).filter(|&f| !self.listing.nodes[f].folder && self.listing.nodes[f].gone.is_none()) {
+            self.listing.delete(f, at);
+        }
+    }
+
     /// What an alert said at box `old` (one a kind change replaced) stays
     /// said, at `new`.
     fn alerts_moved(&mut self, old: Option<Spot>, new: Spot) {
@@ -2057,14 +2073,14 @@ impl Watched {
                 // out by a rename took nothing of the file made there now:
                 // made new, as an outside file reads (part SHOW-E3, the
                 // review of SHOW-E2, its finding 4).
-                let found = self.listing.find(&rel);
-                if folder && found.is_some_and(|f| !self.listing.nodes[f].folder && self.listing.nodes[f].gone.is_none()) {
-                    return; // known as a file there now (`folder_listed`'s rule)
+                // (A folder seen where the listing has a file there now:
+                // `cross_out_file_at`. A crossed-out node of the other kind
+                // goes first: `unlink_other_kind`.)
+                if folder {
+                    self.cross_out_file_at(&rel, at);
                 }
-                // (A crossed-out node of the other kind goes first:
-                // `unlink_other_kind`.)
                 let replaced = self.unlink_other_kind(&rel, folder);
-                let found = found.filter(|_| replaced.is_none());
+                let found = self.listing.find(&rel);
                 // (A folder: only a live folder was there; one removed and
                 // made again is made new, empty, nothing of the old one in
                 // it: part ENG-2C5, the review of ENG-2C4, its issue 3:
@@ -3169,9 +3185,15 @@ impl Watched {
                 lib = true;
             }
         }
+        // A folder where the listing has a file (one replaced by a folder
+        // unseen, or crossed out): the file's node goes with its rows, and
+        // the folder is there (`cross_out_file_at`, `unlink_other_kind`;
+        // part ENG-2C5, the lead: it was dropped with no count).
+        self.cross_out_file_at(rel, at);
+        let replaced = self.unlink_other_kind(rel, true);
         let n = match self.listing.find(rel) {
             Some(n) if self.listing.nodes[n].gone.is_none() => n,
-            found => {
+            _ => {
                 // A folder the listing never met, or one it crossed out
                 // (deleted, and made again unseen): listed or read, it's
                 // there (the review of ENG-2C2, its finding 3: a crossed-out
@@ -3182,14 +3204,12 @@ impl Watched {
                 while self.listing.nodes[top].gone.is_some() {
                     top = self.listing.nodes[top].parent.unwrap_or(crate::listing::ROOT);
                 }
-                if found.is_some_and(|f| !self.listing.nodes[f].folder) {
-                    return; // known as a file (`limits`)
-                }
                 let n = self.listing.ensure(rel, true, false);
                 self.listing.unlisted(top, n);
                 n
             }
         };
+        self.alerts_moved(replaced.map(Spot::In), Spot::In(n));
         if !self.listing.nodes[n].folder || self.listing.nodes[n].gone.is_some() {
             return;
         }
