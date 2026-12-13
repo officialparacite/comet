@@ -94,6 +94,10 @@ const CHIP_FRAME_MS = 34;
 // ((SHOW-M7, job 2) A chip's click's second turn at the latest this long after its first (chipClick), when no Inspector
 // draw asked for it sooner.)
 export const CLICK_REST_MS = 50;
+// ((LAYOUT-2C3, the lead's call on LAYOUT-2C2's option 1) The click's second turn leaves the files Inspector's rows to a third,
+// asked for by the frame that draws the tree's rows (drawWorld), at the latest this long after the second ended. TEST-ONLY
+// switch, on in the app: a check turns it off to draw them in the second turn, as before, and compares what's drawn.)
+export const FILES_REST_MS = 250, FILES_LATER = { on: true };
 // ((SHOW-M8) The frames the picture loop waits at most for the bar to draw new badge seconds before it asks (loop).)
 export const LAG_DRAW_WAITS = 3;
 // ((MOTION, item 4) The kind chips' hover ids (the top bar's, the files strip's) and how long their words stay with no
@@ -1822,7 +1826,9 @@ export class Monitor {
     if (what.map || what.insp) { this.lines.set_props({ key: this.pk }); this.relight(cx); }
     // ((FI) The files Inspector's rows: what the map shows now.) ((M8b, FRAMES-A's cut 6) Not at the history's age tick
     // while pictures come: filesFolded.)
-    if (what.map || (what.insp && !this.filesFolded(what))) this.filesShown(cx);
+    // ((LAYOUT-2C3, option 1) A chip click's second turn (WHAT.filesLater): left to its third (made meanwhile by a refresh
+    // inside this one: none waits, clickRestNow).)
+    if (what.map || (what.insp && !this.filesFolded(what))) { if (what.filesLater) what.filesLater.due = true; else this.filesShown(cx); }
     // ((M4: FP2's leave with the Inspectors' rows) A part pointed at gone from under the pointer with this redraw (a row of
     // either Inspector whose hover was dropped above, after pointTake looked): let go now, as a leave (pointLeft).)
     if ((what.map || what.insp) && this.hovers.length !== n) this.pointLeft(cx);
@@ -3368,6 +3374,9 @@ export class Monitor {
   // The map's parts at the view's zoom, in its region (the canvas moves them): no handlers of their own, the
   // canvas finds what's under the pointer (canvas.js). Then the hover light, then the circles above them.
   drawWorld(_cx) {
+    // ((LAYOUT-2C3, option 1) A chip click's files rows waiting: asked once this frame, with the tree's rows in it, is drawn
+    // (clickRestNow).)
+    if (this.filesRest?.due && !this.filesRest.armed) { const R = this.filesRest; R.armed = true; _cx?.timer?.after?.(0, cx => { if (this.filesRest === R) this.filesRestNow(cx); }); }
     if (this.L?.mode === "tree") return this.listWorld(_cx);
     return div();
   }
@@ -4117,7 +4126,37 @@ export class Monitor {
     // ((LAYOUT-2C2, the review's issue 7) Put back in a finally: Herdr's cut runs none, a throw does; an earlier job's kept.)
     const w0 = this.turnWork;
     this.turnWork = w0 || Date.now();
-    try { this.filters.changed(null, cx); } finally { this.turnWork = w0; }
+    // ((LAYOUT-2C3, option 1: the rows first) The files Inspector's rows (filesShown: 14-51 ms of this turn in the PC's real
+    // app, 126 once) a frame after the tree's: refresh leaves them to filesRestNow (R.due), which the frame drawing the
+    // tree's rows asks for (drawWorld), or FILES_REST_MS on. The dims, the chip and the cables' fades are the first turn's,
+    // as before. R names the over part's draws so far: one before the files rows would show the strip's old count.)
+    const R = FILES_LATER.on ? { due: false, armed: false, over: this.overDrew ?? 0 } : null;
+    this.filesRest = R;
+    try { this.filters.changed(null, cx, R ? { filesLater: R } : null); } finally { this.turnWork = w0; }
+    if (R && this.filesRest === R) {
+      if (!R.due) this.filesRest = null;
+      else cx?.timer?.after?.(FILES_REST_MS, cx => { if (this.filesRest === R) this.filesRestNow(cx); });
+    }
+  }
+  // ((LAYOUT-2C3, option 1) The click's third turn: the files Inspector's rows for the layout the second turn drew, as its
+  // refresh made them before (filesShown; a hovered row gone: the pointing let go, the hint's words again), marked as the
+  // second turn is (turnWork: Herdr cutting it off is seen and undone, cutOff; its describe's own mark, filesShown's MARK:
+  // the files rows' cache refused). The over part drawn since the second turn began (the flow's slots) drew the files
+  // strip's old count: drawn again.)
+  filesRestNow(cx) {
+    const R = this.filesRest;
+    if (!R) return;
+    this.filesRest = null;
+    if (this.closed || !this.pic) return;
+    const w0 = this.turnWork;
+    this.turnWork = w0 || Date.now();
+    try {
+      const n = this.hovers.length;
+      this.filesShown(cx, true);
+      if (this.hovers.length !== n) this.pointLeft(cx);
+      this.showHint(false);
+      if ((this.overDrew ?? 0) !== R.over && this.geo?.files?.strip) this.over?.set_props({ key: this.pk });
+    } finally { this.turnWork = w0; }
   }
   // The wheel over a history half (WHICH: "procs" | "files"): it scrolls on its own, at most once a frame.
   histWheel(which, e, cx) {
@@ -4425,6 +4464,8 @@ export class Monitor {
   // ((IG1) On the grid, at its place in the view now (drawn again with every move of the view, canvas.js redraw); off
   // screen, the chip at the view's edge nearest it, pointing to it.)
   drawOver(_cx) {
+    // ((LAYOUT-2C3) Its draws counted: a chip click's third turn draws it again when it drew the files strip's old count.)
+    this.overDrew = (this.overDrew ?? 0) + 1;
     // ((L2) Tree mode: each Inspector at monitor.geo's box, the strips (list.js).)
     if (this.list.on()) return this.list.overEl(this.insp, this.filesPart, w => this.slotLit(w), this.momentPart);
     const r = this.panelRect(), c = this.chipNow();
@@ -5052,11 +5093,18 @@ export class Monitor {
   }
   // Its rows worked out again and drawn (a row no longer built: its hover ended, GPUI tells no exit for a part gone); the
   // slots drawn again when how bright they are changed. Nothing while not in tree mode (once as it ends).
-  filesShown(cx) {
+  filesShown(cx, mark = false) {
+    // ((LAYOUT-2C3, option 1) Made now: a chip click's third turn waiting has nothing left to do.)
+    this.filesRest = null;
+    // ((LAYOUT-2C3) A third turn's describe Herdr cut off (its mark, MARK's, left: no finally runs) changed the files rows'
+    // cache in place, maybe half: its quick ways refuse it, so the rows are made again whole.)
+    if (this.filesWork) { this.filesWork = false; if (this.filesCache) { this.filesCache.lid = null; this.filesCache.lix = null; } }
     const on = this.treeOn();
     if (!this.filesPart || (!on && !this.filesWas)) return;
     this.filesWas = on;
+    if (mark) this.filesWork = true;
     this.F = this.filesDescribe();
+    this.filesWork = false;
     this.filesRedraw();
     // (Tree mode begun or ended, or a slot lit or dimmed: the over part drawn again, with the files Inspector and the slots
     // or without them.)

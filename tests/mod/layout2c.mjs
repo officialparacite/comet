@@ -10,6 +10,7 @@
 //       each staged one, once committed, the same as the layout made in turn, a few rows copied (57b3d06: every one);
 //    4. a chip click's second turn cut off by Herdr: the new chips' tree laid out within a check (57b3d06: not until
 //       the next layout).
+//   (LAYOUT-2C2's 5-9 and LAYOUT-2C3's 10-12 say what they check, and on which build they fail, at their heads.)
 //   node tests/mod/layout2c.mjs        (LAYOUT2C_ONLY=n: one section; n,m: those)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -668,6 +669,176 @@ if (on(9)) {
     }
     assert(TR.DEATHS.n - fast0 > 500, `the deaths' layout ran there (${TR.DEATHS.n - fast0})`);
     pass(`9b: the made-up build's ${k} layouts the same with L.byPath built (the checks) and not (the app), none kept without it`);
+  }
+}
+
+// ---- 10. (LAYOUT-2C3, the lead's call on LAYOUT-2C2's option 1) a chip click's files Inspector rows a frame after the tree's --
+// The click's second turn (main.js clickRestNow) lays the tree out with the new chips and leaves the files Inspector's rows
+// (filesShown: 14-51 ms of that turn in the PC's real app) to a third turn, asked for by the frame that draws the tree's
+// rows (drawWorld). The same clicks twice, main.js FILES_LATER off (the rows made in the second turn, as d9d14fe) and on:
+// wide (the bar's chips) and below wide (the files strip's chips and count, with the over part drawn again between the
+// turns, as the flow's slots may draw it): the click's first frame the same; the tree's rows drawn in the same frame; in
+// that frame the files Inspector as before the click (on), and from the next frame on the whole window the same at every
+// frame; no files rows made in the second turn (d9d14fe: made there). 10b: a files row under the pointer whose words change
+// with the chips (the chip toggled as the kinds menu or a test does, act.chip): its words on the hint line as without the
+// wait.
+if (on(10)) {
+  const main = mod.main, FI = "comet-files-inspector";
+  // (d9d14fe has no FILES_LATER: both runs draw the rows in the second turn.)
+  const setLater = v => { if (main.FILES_LATER) main.FILES_LATER.on = v; };
+  const ser = n => n == null ? null : typeof n !== "object" ? String(n) : [S.idOf(n) ?? "", JSON.stringify(n.ops ?? []), (n.kidsResolved ?? n.kids ?? []).map(ser)];
+  const cut = w => { let its = null; const go = n => { if (n == null || typeof n !== "object") return n == null ? null : String(n); if (S.idOf(n) === FI) { its = JSON.stringify(ser(n)); return "(cut)"; } return [S.idOf(n) ?? "", JSON.stringify(n.ops ?? []), (n.kidsResolved ?? n.kids ?? []).map(go)]; }; const rest = JSON.stringify(go(w.tree().root)); return { rest, its, all: `${rest}\u0000${its}` }; };
+  // (Two drawn trees the same, or the first place they differ, short.)
+  const same = (a, b, msg) => { if (a === b) return; let i = 0; while (i < a.length && a[i] === b[i]) i++; assert.fail(`${msg}: differ at ${i}: ${String(a).slice(Math.max(0, i - 80), i + 80)} | ${String(b).slice(Math.max(0, i - 80), i + 80)}`); };
+  // (The files rows a drawn files Inspector lists, each with its kinds, in order.)
+  const rowsOf = its => (String(its).match(/files-(row|kind):[^"\\]+/g) ?? []).join(" ");
+  const serV = ent => { const Hh = globalThis.__cometHost; const go = n => n == null ? null : typeof n !== "object" ? String(n) : n.__entity ? go(Hh.trees.get(n.view)) : [S.idOf(n) ?? "", JSON.stringify(n.ops ?? []), (n.kids ?? []).map(go)]; return JSON.stringify(go(ent)); };
+  const T0 = 1_796_731_700_000, HOME = "/Users/owner", F = `${HOME}/w/rift`;
+  const SPc = { id: "sp2c0000000000000000000000000000010", name: "rift", folder: F, home: HOME, tmp: "/private/var/folders/00/owner/T", always: false, open: true, agents: [], depth: 3, depth_all: 6 };
+  const procs = [0, 1, 2].map(i => ({ id: `p-${i}@1`, pid: 10 + i, name: "cargo", argv: ["cargo"], argc: 1, parent: null, running: true, started: T0, ended: null, count: 1, at: null, files: [] }));
+  // (60 files in 6 folders, reads and writes, a third of the reads library reads; every fifth both read and written.)
+  const pic0 = at => {
+    const files = [];
+    for (let i = 0; i < 60; i++) {
+      const did = i % 3 === 1 ? "write" : "read", t = at - 40 - 90 * i, who = [[`p-${i % 3}@1`, did, 1, t]];
+      if (i % 5 === 0) who.push([`p-${(i + 1) % 3}@1`, did === "read" ? "write" : "read", 2, t - 10]);
+      files.push({ path: `src/m${i % 6}/f${i}.rs`, did, last: t, who, ...(did === "read" && i % 3 === 0 ? { library: true } : {}) });
+    }
+    return { comet: 1, kind: "picture", seq: 9001, at, run: 9, space: SPc, files, outside: [], procs, alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+  };
+  const SPACE = { ...riftSpace(), id: SPc.id, folder: F, name: "rift" };
+  const KINDS = ["read", "read", "write", "read", "write", "read"];
+  const run = async (later, Wd, Hd, pre, overNow) => {
+    main.forgetHistories?.();
+    setLater(later);
+    const w = await world({ spaces: [SPACE], pics: [pic0(1796731733998 - 100)], size: [Wd, Hd] }), m = w.monitor();
+    await w.frame(5); await w.resize(Wd, Hd); await w.frame(100);
+    assert(m.L?.mode === "tree" && m.F?.rows?.length > 0, `the picture laid out, its files listed (${pre})`);
+    let two = false, inTwo = 0;
+    const fs = m.filesShown.bind(m), crn = m.clickRestNow.bind(m);
+    m.filesShown = (...a) => { if (two) inTwo++; return fs(...a); };
+    m.clickRestNow = cx => { two = true; try { return crn(cx); } finally { two = false; } };
+    const out = [];
+    for (const kind of KINDS) {
+      const id = `${pre}-kind:${kind}`;
+      await w.moveTo([id]);
+      const n0 = w.byId(id);
+      assert(n0, `(the ${kind} chip drawn: ${id})`);
+      const f0 = cut(w);
+      w.bubble(n0, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} });
+      w.bubble(n0, "on_click", { click_count: 1, modifiers: {} });
+      assert(m.clickRest, `(the click in two turns: ${pre} ${kind})`);
+      await w.frame();
+      const f1 = cut(w);
+      inTwo = 0;
+      await S.advance(0);
+      const made = inTwo;
+      assert(!m.clickRest, "(the second turn ran)");
+      // (The over part drawn again before the frame, as the flow's slots may: the files strip's count with it.)
+      if (overNow) m.over?.set_props({ key: m.pk });
+      await w.frame();
+      const f2 = { ...cut(w), world: serV(m.mapPart.world), lens: m.L?.lens?.key ?? null };
+      await S.advance(0); await w.frame();
+      const f3 = cut(w), after = [];
+      for (let k = 0; k < 3; k++) { await w.frame(60); after.push(cut(w).all); }
+      out.push({ kind, f0, f1, f2, f3, after, made, waits: Boolean(m.filesRest) });
+      await w.frame(400);
+    }
+    if (w.h.errors.length) throw w.h.errors[0];
+    await S.closeCopy(w.root);
+    setLater(true);
+    return out;
+  };
+  for (const [what, Wd, Hd, pre, overNow] of [["wide, the bar's chips", 1800, 1100, "top", false], ["below wide, the files strip's chips and count", 1440, 900, "strip", true]]) {
+    const Off = await run(false, Wd, Hd, pre, overNow), On = await run(true, Wd, Hd, pre, overNow);
+    let changed = 0;
+    for (let i = 0; i < KINDS.length; i++) {
+      const a = On[i], b = Off[i], c = `${what}, click ${i} (${a.kind}, lens ${a.f2.lens ?? "none"})`;
+      same(a.f1.all, b.f1.all, `${c}: the click's first frame (the dims, the chip, the fades) the same`);
+      assert.equal(b.made > 0, true, `(${c}: without the wait the files rows made in the second turn)`);
+      assert.equal(a.made, 0, `${c}: no files rows made in the click's second turn (d9d14fe: ${a.made})`);
+      assert.equal(a.f2.lens, b.f2.lens, `(${c}: the same lens laid out)`);
+      same(a.f2.world, b.f2.world, `${c}: the tree's rows drawn in the same frame`);
+      // (Its rows as before the second turn; the part itself may be drawn again in that frame for its rows' own life fades.)
+      same(rowsOf(a.f2.its), rowsOf(a.f1.its), `${c}: in that frame the files Inspector's rows as before the second turn`);
+      if (rowsOf(b.f2.its) !== rowsOf(b.f1.its)) changed++;
+      same(a.f3.all, b.f3.all, `${c}: from the next frame the whole window the same (the files Inspector's rows drawn)`);
+      a.after.forEach((x, k) => same(x, b.after[k], `${c}: the same ${60 * (k + 1)} ms on`));
+      assert(!a.waits, `${c}: nothing left waiting`);
+    }
+    assert(changed >= 3, `(${what}: the files Inspector's rows change with the clicks: ${changed} of ${KINDS.length})`);
+    pass(`10: ${what}: ${KINDS.length} chip clicks with the files Inspector's rows left to a third turn: the first frame the same, the tree's rows in the same frame, the files Inspector a frame later (${changed} changed), then the whole window the same at every frame; no files rows made in the second turn`);
+  }
+  // (10b: a files row under the pointer whose words change with the chips: f0 is read and written, so under "Only read"
+  // its kinds' words lose the write.)
+  {
+    const hintRun = async later => {
+      main.forgetHistories?.();
+      setLater(later);
+      const w = await world({ spaces: [SPACE], pics: [pic0(1796731733998 - 100)], size: [1800, 1100] }), m = w.monitor();
+      await w.frame(5); await w.resize(1800, 1100); await w.frame(100);
+      const row = "files-row:src/m0/f0.rs";
+      assert(w.byId(row), "(the files row src/m0/f0.rs drawn)");
+      await w.moveTo([row]);
+      const words = [m.H?.text ?? ""];
+      for (const k of ["read", "read"]) {
+        S.call(w.root, "event", cx => m.act.chip(k, cx));
+        await w.frame(); await S.advance(0); await w.frame(); await S.advance(0); await w.frame();
+        words.push(m.H?.text ?? "");
+      }
+      if (w.h.errors.length) throw w.h.errors[0];
+      await S.closeCopy(w.root);
+      setLater(true);
+      return words;
+    };
+    const Off = await hintRun(false), On = await hintRun(true);
+    assert(Off[1] !== Off[0], `(the row's words change with "Only read": ${Off[0]} -> ${Off[1]})`);
+    assert.deepEqual(On, Off, "10b: the hovered files row's words on the hint line as without the wait, at each click");
+    pass(`10b: a files row under the pointer, the chip toggled twice: its words as without the wait (${On[1].slice(0, 60)}…)`);
+    // (10c: the pointer resting on a files row "Only read" hides (src/m1/f1.rs, written): the pointing it lit let go with
+    // the row, the whole window as without the wait from the third turn's frame on.)
+    const pointRun = async later => {
+      main.forgetHistories?.();
+      setLater(later);
+      const w = await world({ spaces: [SPACE], pics: [pic0(1796731733998 - 100)], size: [1800, 1100] }), m = w.monitor();
+      await w.frame(5); await w.resize(1800, 1100); await w.frame(100);
+      await w.moveTo(["files-row:src/m1/f1.rs"]); await w.frame(200);
+      const lit = Boolean(m.pointing?.P);
+      S.call(w.root, "event", cx => m.act.chip("read", cx));
+      await w.frame(); await S.advance(0); await w.frame(); await S.advance(0); await w.frame();
+      const frames = [cut(w).all];
+      for (let k = 0; k < 3; k++) { await w.frame(60); frames.push(cut(w).all); }
+      const out = { lit, frames, P: m.pointing?.P ?? null, gone: !w.byId("files-row:src/m1/f1.rs") };
+      if (w.h.errors.length) throw w.h.errors[0];
+      await S.closeCopy(w.root);
+      setLater(true);
+      return out;
+    };
+    // (10d: no frame drawn after the second turn (Herdr draws none while the window is hidden): the third turn at
+    // FILES_REST_MS all the same.)
+    {
+      main.forgetHistories?.();
+      setLater(true);
+      const w = await world({ spaces: [SPACE], pics: [pic0(1796731733998 - 100)], size: [1800, 1100] }), m = w.monitor();
+      await w.frame(5); await w.resize(1800, 1100); await w.frame(100);
+      S.call(w.root, "event", cx => m.act.chip("read", cx));
+      // (The first turn draws the Inspectors with the drawn layout: its files rows made again from it.)
+      const F0 = m.F;
+      await w.frame(); await S.advance(0);
+      const waited = m.F === F0;
+      await S.advance((main.FILES_REST_MS ?? 0) + 10);
+      const fresh = mod.files.filesRows(m.L, m.pic).map(r => r.path).join(" ");
+      assert(waited && m.L.lens?.key === "read", `(the second turn ran, the files rows waiting: ${waited})`);
+      assert(!m.filesRest && m.F !== F0 && m.F.rows.map(r => r.path).join(" ") === fresh, `10d: no frame after the second turn: the files rows made ${main.FILES_REST_MS} ms on all the same (${m.F === F0 ? "still the old ones" : "made"})`);
+      if (w.h.errors.length) throw w.h.errors[0];
+      await S.closeCopy(w.root);
+      pass(`10d: no frame drawn after a chip click's second turn: its files rows made ${main.FILES_REST_MS} ms on`);
+    }
+    const Po = await pointRun(false), Pn = await pointRun(true);
+    assert(Po.lit && Po.gone && Po.P === null, `(the row pointed at, then gone with "Only read", the pointing let go: ${Po.lit} ${Po.gone} ${JSON.stringify(Po.P)})`);
+    Pn.frames.forEach((x, k) => same(x, Po.frames[k], `10c: the pointed files row gone with the lens: the window as without the wait ${60 * k} ms after the third turn`));
+    assert.equal(Pn.P, null, "10c: the pointing let go");
+    pass("10c: the pointer resting on a files row the new lens hides: the pointing let go in the third turn, the window as without the wait");
   }
 }
 

@@ -255,7 +255,13 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
     const t1 = await w.frame();
     // ((SHOW-M7, job 2) A chip's click comes in two turns (main.js chipClick): its second, asked for by the frame that drew
     // its dims, a turn on, as Herdr runs it.)
-    if (w.root?.monitor?.clickRest?.armed) { await S.advance(0); return w.frame(); }
+    if (w.root?.monitor?.clickRest?.armed) {
+      await S.advance(0);
+      const t2 = await w.frame();
+      // ((LAYOUT-2C3, option 1) And its third, the files Inspector's rows, asked for by the frame that drew the tree's rows.)
+      if (w.root?.monitor?.filesRest?.armed) { await S.advance(0); return w.frame(); }
+      return t2;
+    }
     return t1;
   };
   // A key as GPUI delivers one to the focused element's handler (the root tracks the handle).

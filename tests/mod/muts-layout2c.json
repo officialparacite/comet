@@ -276,10 +276,10 @@
   "    } catch (e) { throw e; }\n    this.layWork = lay0;"
  ],
  [
-  "L2C2-31 a click's second turn that throws leaves its mark (no finally)",
+  "L2C2-31 a click's second turn that throws leaves its mark (no finally) (re-aimed LAYOUT-2C3: its line changed)",
   "main.js",
-  "    try { this.filters.changed(null, cx); } finally { this.turnWork = w0; }",
-  "    this.filters.changed(null, cx); this.turnWork = w0;"
+  "    try { this.filters.changed(null, cx, R ? { filesLater: R } : null); } finally { this.turnWork = w0; }",
+  "    this.filters.changed(null, cx, R ? { filesLater: R } : null); this.turnWork = w0;"
  ],
  [
   "L2C2-32 a relayout at once that throws leaves its mark (no finally)",
@@ -310,5 +310,41 @@
   "tree.js",
   "byPath = !BYPATH.on ? null : FAST ? new Map(B.byPath ?? []) : new Map();",
   "byPath = FAST ? new Map(B.byPath ?? []) : new Map();"
+ ],
+ [
+  "L2C3-1 the second turn makes the files rows again (no wait)",
+  "main.js",
+  "if (what.filesLater) what.filesLater.due = true; else this.filesShown(cx);",
+  "this.filesShown(cx);"
+ ],
+ [
+  "L2C3-2 the frame drawing the tree's rows doesn't ask for the third turn (only the 250 ms timer)",
+  "main.js",
+  "    if (this.filesRest?.due && !this.filesRest.armed) { const R = this.filesRest;",
+  "    if (false && this.filesRest?.due && !this.filesRest.armed) { const R = this.filesRest;"
+ ],
+ [
+  "L2C3-3 the third turn leaves the hint's words as the second turn drew them",
+  "main.js",
+  "      if (this.hovers.length !== n) this.pointLeft(cx);\n      this.showHint(false);\n",
+  "      if (this.hovers.length !== n) this.pointLeft(cx);\n"
+ ],
+ [
+  "L2C3-4 the third turn leaves the over part's strip count as drawn between the turns",
+  "main.js",
+  "      if ((this.overDrew ?? 0) !== R.over && this.geo?.files?.strip) this.over?.set_props({ key: this.pk });\n",
+  ""
+ ],
+ [
+  "L2C3-5 the third turn doesn't let go a pointed files row it drops",
+  "main.js",
+  "      this.filesShown(cx, true);\n      if (this.hovers.length !== n) this.pointLeft(cx);\n",
+  "      this.filesShown(cx, true);\n"
+ ],
+ [
+  "L2C3-6 the third turn's timer never asked (nothing left waiting is checked)",
+  "main.js",
+  "      else cx?.timer?.after?.(FILES_REST_MS, cx => { if (this.filesRest === R) this.filesRestNow(cx); });",
+  "      else cx?.timer?.after?.(FILES_REST_MS, cx => {});"
  ]
 ]
