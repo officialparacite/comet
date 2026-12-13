@@ -68,7 +68,7 @@ export const NODES_SWEEP = 4096, NODES_SLACK = 1.25;
 export const SWEEP = { on: true, n: 0 };
 // ((LAYOUT-2C) TEST-ONLY switch, on in the app: a death's layout from the layout before's rows (treeLayout's deathsAlone); n
 // counts them. layout.mjs lays scenes out with it off and on and compares every layout's rows.)
-export const DEATHS = { on: true, n: 0, why: {} };
+export const DEATHS = { on: true, n: 0, rows: 0, why: {} };
 const NO_MEM = Object.freeze([]);
 /** The nodes of NODES that needn't stay (STAYS(n) false) and that nothing staying is under: let go, deepest first (a node
  * never goes while a node of the map sits under it, so a folder found again is the one its places point to). TOP stays.
@@ -1187,6 +1187,15 @@ export function treeLayout(pic, o = {}) {
     r.ticks = live ? Math.ceil(left / 1000) : 0; r.meter = live ? Math.min(1, left / life) : 0; r.goal = live ? Math.max(0, (left - 1000) / life) : 0;
     r.ends = live && !(d.pinned || d.space !== null) ? now + left : Infinity;
   };
+  // ((LAYOUT-2C) The rows' span before they're written (their tops step by ROOT_GAP at each tree's root after the first, as
+  // the loop below steps them), so the pillars' place and the rows' shift down to it are known first: a row a death's
+  // layout keeps as it was is already where the shift put it.)
+  let yLast = PILLAR_PAD;
+  for (let i = 1; i < list.length; i++) if (list[i].depth === 0) yLast += ROOT_GAP;
+  const top0 = PILLAR_PAD, bottom = list.length ? yLast + ROW_H : PILLAR_PAD + ROW_H;
+  const mid = (top0 + bottom) / 2, ph = Math.max(PILLAR_MIN, bottom - top0 + 2 * PILLAR_PAD);
+  let py = mid - ph / 2;
+  const shift = py < 0 ? -py : 0, timed = FAST ? new Set() : null;
   let y = PILLAR_PAD, reused = 0;
   list.forEach((d, i) => {
     if (d.depth === 0 && i > 0) y += ROOT_GAP;
@@ -1196,8 +1205,9 @@ export function treeLayout(pic, o = {}) {
     // clock alone (its light, paths and words are as they were).)
     if (FAST && !FAST.aff.has(d)) {
       const r0 = oldRow.get(d.key);
-      if (r0 !== undefined && r0.key === d.key && r0.open === isOpen && r0.x === x && r0.y === y && r0.w === w && r0.members === d.members) {
+      if (r0 !== undefined && r0.key === d.key && r0.open === isOpen && r0.x === x && r0.y === y + shift && r0.w === w && r0.members === d.members) {
         rowTimes(r0, d);
+        DEATHS.rows++; timed.add(r0);
         reused++; rows.push(r0); row.set(r0.key, r0);
         return;
       }
@@ -1239,11 +1249,8 @@ export function treeLayout(pic, o = {}) {
   const how = !oldRow || !reused ? "fresh" : kept ? "kept" : "patched";
   // (Kept: the layout before's rows, the same array (TP's kept layout).)
   const rowsL = kept ? B.rows : rows;
-  const top0 = rows.length ? rows[0].y : PILLAR_PAD, bottom = rows.length ? rows[rows.length - 1].y + ROW_H : PILLAR_PAD + ROW_H;
-  // ---- the pillars, spanning the rows (at least PILLAR_MIN tall, round the rows' middle).
-  const mid = (top0 + bottom) / 2, ph = Math.max(PILLAR_MIN, bottom - top0 + 2 * PILLAR_PAD);
-  let py = mid - ph / 2;
-  if (py < 0) { const d = -py; for (const r of rows) { r.y += d; r.inp.y += d; r.out.y += d; } py = 0; }
+  // ---- the pillars, spanning the rows (at least PILLAR_MIN tall, round the rows' middle: py above).
+  if (py < 0) { for (const r of rows) if (timed === null || !timed.has(r)) { r.y += shift; r.inp.y += shift; r.out.y += shift; } py = 0; }
   const prism = { x: 0, y: py, w: PRISM_W, h: ph, inp: { x: 0, y: py + ph / 2 } };
   const px = RX + SPARK_ROOM, pillar = { x: px, y: py, w: PILLAR_W, h: ph, out: { x: px + PILLAR_W, y: py + ph / 2 } };
   const H0 = Math.max(py + ph, (rows.length ? rows[rows.length - 1].y + ROW_H : 0) + PILLAR_PAD);

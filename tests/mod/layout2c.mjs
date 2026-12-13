@@ -88,6 +88,8 @@ if (on(1)) {
   const T0 = 1_796_731_700_000, HOME = "/Users/owner", TMP = "/private/var/folders/00/owner/T", F = `${HOME}/w/rift`;
   const SP = { id: "sp2c0000000000000000000000000000001", name: "rift", folder: F, home: HOME, tmp: TMP, always: false, open: true, agents: ["kiro"], depth: 3, depth_all: 6 };
   const LIFE = 10000;
+  // (Names without digit runs (abc, abd, ...), so the temp folders and crates don't group: numbered folders do.)
+  const word = n => { let w = ""; do { w = String.fromCharCode(97 + (n % 26)) + w; n = Math.floor(n / 26); } while (n > 0); return `x${w}`; };
   // (Path I of the scene's first touch, in ms after T0: spread over two row lives, so rows die all the time.)
   const born = i => (i * 7919) % 20000;
   const paths = [];
@@ -99,8 +101,12 @@ if (on(1)) {
   // moves while it lives on.)
   paths.push(["target/debug/quiet/q1", null], ["target/debug/quiet/q2", "write"]);
   for (let i = 0; i < 8; i++) paths.push([`src/m${i}.rs`, "read"]);
-  for (let c = 0; c < 40; c++) for (let f = 0; f < 4; f++) paths.push([`~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/c${c}-1.0.${c % 7}/src/f${f}.rs`, "read"]);
-  for (let r = 0; r < 20; r++) for (let o = 0; o < 6; o++) paths.push([`$TMPDIR/rustc${r}x${(r * 977).toString(16)}/o${o}.o`, o % 2 ? "new" : "write"]);
+  // (At the space's first level: a file and a folder whose two files die together: each turns gray at the fold level.)
+  paths.push(["Cargo.lock", "read"], ["examples/a.rs", "write"], ["examples/b.rs", "write"]);
+  for (let c = 0; c < 40; c++) for (let f = 0; f < 4; f++) paths.push([`~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/crate-${word(c * 7)}/src/f${f}.rs`, "read"]);
+  for (let r = 0; r < 20; r++) for (let o = 0; o < 6; o++) paths.push([`$TMPDIR/rustc-${word(r * 31)}/o${o}.o`, o % 2 ? "new" : "write"]);
+  // (And a numbered group in the temp folder, whose rows die inside it.)
+  for (let r = 0; r < 4; r++) for (let o = 0; o < 2; o++) paths.push([`$TMPDIR/cargo-install${r}/o${o}`, "write"]);
   paths.push(["~/w/rift/target/debug/deps/a-very-long-file-name-that-alone-makes-the-tree-its-widest-of-all-rows-0123.d", "write"]);
   const SENS = "~/.ssh/id_ed25519";
   const pid = i => `rustc-${i % 9}@1`;
@@ -116,6 +122,7 @@ if (on(1)) {
       if (p.startsWith("~/w/rift/")) t = at < T0 + 26000 ? at - 100 : T0 + 25900;
       if (t > at) return;
       if (p.endsWith("quiet/q1")) t = at - 200;
+      if (p.startsWith("examples/")) t = T0 + 20000 + 1000 * Math.floor((at - T0 - 20000) / 17000) * 17;
       if (p.endsWith("quiet/q2")) t = T0 + 20000 + 1000 * Math.floor((at - T0 - 20000) / 15000) * 15;
       if (t > at) return;
       const e = did === null ? { path: p, last: t, who: [] } : { path: p.startsWith("~/w/rift/") ? p.slice(9) : p, did, last: t, who: [[pid(i), did, 1, t]] };
@@ -150,7 +157,9 @@ if (on(1)) {
   pass(`1: a made-up busy build, ${r.steps} layouts (${r.deaths} of them deaths'), up to ${r.rows} rows: every layout's rows field by field, their paths' rows, the fold-back memory in its order and the layout's other parts the same with the deaths' layout off and on`);
   assert(r.fastN >= r.deaths * 0.4, `most death layouts taken from the layout before's rows (${r.fastN} of ${r.deaths})`);
   assert(r.fastN < r.deaths, `and some made whole (a chain that would grow, gray rows, a group, hues, a folder opened by hand: ${r.deaths - r.fastN} of ${r.deaths})`);
-  pass(`1: ${r.fastN} of the ${r.deaths} death layouts taken from the layout before's rows, the rest laid out whole`);
+  assert(TR.DEATHS.rows > r.fastN * 100, `the kept rows given their life's clock alone, not written again (${TR.DEATHS.rows} over ${r.fastN} layouts)`);
+  pass(`1: ${r.fastN} of the ${r.deaths} death layouts taken from the layout before's rows, the rest laid out whole; ${TR.DEATHS.rows} kept rows given their clock alone`);
+  console.log(`(kept rows given their clock alone: ${TR.DEATHS.rows}; made whole, why: ${JSON.stringify(TR.DEATHS.why)})`);
 }
 
 // ---- 2. show-engine's real scene ----------------------------------------------------------------------------------
