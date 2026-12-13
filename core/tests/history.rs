@@ -443,7 +443,9 @@ fn serve_answers_a_focus_over_history_on_disk_pages_and_a_caller_that_leaves() {
     // TERM: History to disk, and the next serve's record takes it back: all
     // of cat's touches are on disk now.
     assert!(f.stop().success(), "{}", f.log());
-    f.start();
+    // (History's drops thread waits 3 s before each free: what it holds is
+    // seen in status, the fifth review's finding 3.)
+    f.start_with(&[("COMET_DROPS_SLOW_MS", "3000")]);
     f.next(&["--wait", "5"]);
     let hist = f.state.join("history");
     assert!(!segs(&hist).is_empty());
@@ -559,7 +561,12 @@ fn serve_answers_a_focus_over_history_on_disk_pages_and_a_caller_that_leaves() {
     assert!(f.run_ok(&["history", "--space", "sp1", "--clear"]).is_some());
     let st = f.status();
     assert_eq!(st["history_parts"].as_array().map(Vec::len), Some(0), "{st}");
-    assert_eq!(st["history_freeing"].as_u64(), Some(0), "{st}");
+    // (Part ENG-HIST7, the fifth review's finding 3) Held there, counted
+    // with its bytes, until it's freed.
+    assert_eq!(st["history_freeing"]["parts"].as_u64(), Some(1), "{st}");
+    assert!(st["history_freeing"]["bytes"].as_u64() > Some(1000), "{st}");
+    wait_for("the part freed on the drops thread", Duration::from_secs(15), || f.status()["history_freeing"]["parts"].as_u64() == Some(0));
+    assert_eq!(f.status()["history_freeing"], json!({"parts": 0, "bytes": 0}));
     assert!(f.stop().success(), "{}", f.log());
 }
 

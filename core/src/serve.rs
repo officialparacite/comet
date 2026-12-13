@@ -416,8 +416,11 @@ struct Server {
     /// none, the third review's finding 6).
     hist_copies: u64,
     /// History's drops thread (part ENG-HIST6, the fourth review's finding
-    /// 9): what the engine let go of a focus's part is freed there.
+    /// 9): what the engine let go of a focus's part is freed there; and what
+    /// waits there to be freed, counted (part ENG-HIST7, the fifth review's
+    /// finding 3).
     drops: Sender<Vec<crate::engine::Dropped>>,
+    freeing: Arc<Freeing>,
     /// The bugs caught (caught.rs) as caught.json last said them, and when
     /// this serve started (ms).
     caught_saved: u64,
@@ -551,7 +554,10 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
     let hist_queued = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let hist = start_history(parked.clone(), hist_queued.clone(), PRUNE_EVERY.min(Duration::from_nanos(parked_ns as u64 / 2)));
     let parts = start_parts(asks.clone(), tx.clone());
-    let drops = start_drops();
+    // (Tests) History's drops thread waits COMET_DROPS_SLOW_MS before each free.
+    let slow = std::env::var("COMET_DROPS_SLOW_MS").ok().and_then(|v| v.parse::<u64>().ok()).map_or(Duration::ZERO, |ms| Duration::from_millis(ms.min(10_000)));
+    let freeing = Arc::new(Freeing::default());
+    let drops = start_drops(freeing.clone(), slow);
     engine.hist_async = true;
     accept(listener, asks, tx.clone(), conns.clone());
     // The monitors open when serve last ran.
@@ -644,6 +650,7 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         hist_queued,
         hist_copies: 0,
         drops,
+        freeing,
         caught_saved: 0,
         started_ms,
     };
@@ -1089,16 +1096,64 @@ fn start_parts(back: Sender<Msg>, wake: SyncSender<Msg>) -> Sender<Box<crate::hi
 /// of the segments their holds kept) is freed here, never on serve's
 /// thread. That is its only job; a panic in a drop is caught and counted,
 /// and it goes on.
-fn start_drops() -> Sender<Vec<crate::engine::Dropped>> {
+/// What it was handed and hasn't freed yet is counted in `freeing`, each
+/// one let off the count as it's freed (part ENG-HIST7, the fifth review's
+/// finding 3: nothing said what it held). `slow` waits before each free
+/// (COMET_DROPS_SLOW_MS: tests).
+fn start_drops(freeing: Arc<Freeing>, slow: Duration) -> Sender<Vec<crate::engine::Dropped>> {
     let (tx, rx) = channel::<Vec<crate::engine::Dropped>>();
     let _ = std::thread::Builder::new().name("comet-history-drops".into()).spawn(move || {
         for list in rx {
             for d in list {
-                let _ = crate::caught::guarded(crate::caught::Where::Drops, std::panic::AssertUnwindSafe(move || drop(d)));
+                std::thread::sleep(slow);
+                let bytes = d.bytes;
+                let _ = crate::caught::guarded(crate::caught::Where::Drops, std::panic::AssertUnwindSafe(move || drop(d.what)));
+                freeing.done(bytes);
             }
         }
     });
     tx
+}
+
+/// What History's drops thread holds to free: its parts and about their
+/// bytes, counted as serve hands them over and let off as each is freed.
+#[derive(Default)]
+pub struct Freeing {
+    parts: AtomicU64,
+    bytes: AtomicU64,
+}
+
+/// Past this many bytes waiting on History's drops thread, `doctor` says
+/// it's behind (four parts at the burst are about 310 MB).
+pub const FREEING_WARN: u64 = 512 << 20;
+
+impl Freeing {
+    fn done(&self, bytes: u64) {
+        self.parts.fetch_sub(1, Ordering::Relaxed);
+        self.bytes.fetch_sub(bytes, Ordering::Relaxed);
+    }
+
+    /// status's `history_freeing`.
+    pub fn status(&self) -> Value {
+        json!({"parts": self.parts.load(Ordering::Relaxed), "bytes": self.bytes.load(Ordering::Relaxed)})
+    }
+}
+
+/// `list` handed to History's drops thread, counted first; freed here if
+/// the thread is gone (it never ends).
+fn hand_over(drops: &Sender<Vec<crate::engine::Dropped>>, freeing: &Freeing, list: Vec<crate::engine::Dropped>) {
+    if list.is_empty() {
+        return;
+    }
+    freeing.parts.fetch_add(list.len() as u64, Ordering::Relaxed);
+    freeing.bytes.fetch_add(list.iter().map(|d| d.bytes).sum(), Ordering::Relaxed);
+    if let Err(back) = drops.send(list) {
+        for d in back.0 {
+            let bytes = d.bytes;
+            drop(d);
+            freeing.done(bytes);
+        }
+    }
 }
 
 /// A connection's request line: at most MAX_REQUEST bytes, its newline
@@ -1226,10 +1281,7 @@ impl Server {
     /// the fourth review's finding 9), and caught.json says the bugs caught
     /// once their count changed (findings 2 and 10).
     fn hand_off(&mut self) {
-        if !self.engine.part_drops.is_empty() {
-            // (Its thread never ends: were it gone, they'd be freed here.)
-            let _ = self.drops.send(std::mem::take(&mut self.engine.part_drops));
-        }
+        hand_over(&self.drops, &self.freeing, std::mem::take(&mut self.engine.part_drops));
         let n = crate::caught::total();
         if n != self.caught_saved {
             self.caught_saved = n;
@@ -1708,10 +1760,11 @@ impl Server {
             // foci's parts from disk (part ENG-HIST5).
             "history_asks": {"parked": parked.0, "parked_bytes": parked.1, "waiting": self.hist_queued.load(Ordering::Relaxed), "copies": self.hist_copies},
             "history_parts": self.engine.parts_status(),
-            // What History let go waits to be freed here: none, as each
-            // message and step hands it to History's drops thread (part
-            // ENG-HIST6, the fourth review's finding 9).
-            "history_freeing": self.engine.part_drops.len(),
+            // What History let go waits to be freed on its drops thread (part
+            // ENG-HIST6, the fourth review's finding 9: each message and step
+            // hands it over), its parts and about their bytes (part
+            // ENG-HIST7, the fifth review's finding 3).
+            "history_freeing": self.freeing.status(),
             // The bugs caught since this serve started, each kind's count and
             // its newest place in the source, never its words (part ENG-HIST6,
             // the fourth review's findings 2 and 10: caught.rs).
@@ -2637,17 +2690,56 @@ mod tests {
             }
         }
         let seen = Arc::new(std::sync::Mutex::new(None));
-        let drops = start_drops();
+        let drops = start_drops(Arc::new(Freeing::default()), Duration::ZERO);
         let before = crate::caught::count(crate::caught::Where::Drops).0;
+        let d = |what: Box<dyn std::any::Any + Send>| crate::engine::Dropped { what, bytes: 0 };
         // (A drop that panics: caught and counted, and the thread goes on.)
-        drops.send(vec![Box::new(Boom) as crate::engine::Dropped]).unwrap();
+        drops.send(vec![d(Box::new(Boom))]).unwrap();
         std::thread::sleep(Duration::from_millis(200));
-        drops.send(vec![Box::new(Marks(seen.clone())) as crate::engine::Dropped]).expect("the drops thread goes on");
+        drops.send(vec![d(Box::new(Marks(seen.clone())))]).expect("the drops thread goes on");
         let t = Instant::now();
         while seen.lock().unwrap().is_none() && t.elapsed() < Duration::from_secs(10) {
             std::thread::sleep(Duration::from_millis(10));
         }
         assert_eq!(seen.lock().unwrap().as_deref(), Some("comet-history-drops"));
         assert!(crate::caught::count(crate::caught::Where::Drops).0 > before, "counted");
+    }
+
+    #[test]
+    fn what_historys_drops_thread_holds_is_counted_until_it_is_freed() {
+        // The fifth review's finding 3: what waited on the drops thread was
+        // counted nowhere (status's `history_freeing` read the engine's list,
+        // always emptied by then).
+        struct Gate(Arc<(std::sync::Mutex<bool>, std::sync::Condvar)>);
+        impl Drop for Gate {
+            fn drop(&mut self) {
+                let (open, cv) = &*self.0;
+                let mut o = open.lock().unwrap();
+                while !*o {
+                    o = cv.wait(o).unwrap();
+                }
+            }
+        }
+        let gate = Arc::new((std::sync::Mutex::new(false), std::sync::Condvar::new()));
+        let freeing = Arc::new(Freeing::default());
+        let drops = start_drops(freeing.clone(), Duration::ZERO);
+        let d = |what: Box<dyn std::any::Any + Send>, bytes: u64| crate::engine::Dropped { what, bytes };
+        hand_over(&drops, &freeing, vec![d(Box::new(Gate(gate.clone())), 100), d(Box::new(vec![0u8; 8]), 200)]);
+        hand_over(&drops, &freeing, vec![d(Box::new(()), 300)]);
+        hand_over(&drops, &freeing, Vec::new());
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(freeing.status(), json!({"parts": 3, "bytes": 600}), "the first still being freed, the rest waiting");
+        *gate.0.lock().unwrap() = true;
+        gate.1.notify_all();
+        let t = Instant::now();
+        while freeing.status()["parts"] != 0 && t.elapsed() < Duration::from_secs(10) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(freeing.status(), json!({"parts": 0, "bytes": 0}), "each let off as it's freed");
+        // With the thread gone: freed where they're handed, nothing left counted.
+        let (tx, rx) = channel::<Vec<crate::engine::Dropped>>();
+        drop(rx);
+        hand_over(&tx, &freeing, vec![d(Box::new(()), 50)]);
+        assert_eq!(freeing.status(), json!({"parts": 0, "bytes": 0}));
     }
 }

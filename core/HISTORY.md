@@ -431,7 +431,10 @@ hard limit, part ENG-HIST4); `"history_asks":{"parked":N,"parked_bytes":N,"waiti
 for their next pages (about their bytes), the asks waiting for History's asks thread, and the copies made for it (a busy
 ask makes none); and `"history_parts":[{"space":ID,"files":N,"compact":N,"bytes":N,"segments":N,"job":B}]`, the foci's
 parts from disk: their files with every detail, their compact files, about all the bytes they take, the segments they
-hold, and whether a job changes them now (part ENG-HIST5).
+hold, and whether a job changes them now (part ENG-HIST5); and `"history_freeing":{"parts":N,"bytes":N}`, what History's
+drops thread holds to free (the parts the engine let go, about their bytes: counted as serve hands them over, let off
+as each is freed; part ENG-HIST7, the fifth review's finding 3: it read the engine's own list, always emptied by then),
+which `comet-core doctor` says past 512 MB (four parts of the burst are about 310 MB): the thread is behind or stuck.
 
 ## 4. How the History length reaches the engine
 settings.json `history_s` (0, or 10 to 1800; 300 when missing), changed with `comet-core settings history

@@ -214,8 +214,13 @@ pub struct Engine {
     orphans: Option<(i64, Vec<crate::history::Orphan>, u64)>,
 }
 
-/// Something the engine let go, to free off serve's thread (`part_drops`).
-pub type Dropped = Box<dyn std::any::Any + Send>;
+/// Something the engine let go, to free off serve's thread (`part_drops`),
+/// and about its bytes (part ENG-HIST7, the fifth review's finding 3: what
+/// History's drops thread holds is counted, serve's status says it).
+pub struct Dropped {
+    pub what: Box<dyn std::any::Any + Send>,
+    pub bytes: u64,
+}
 
 /// The paths a file event of another account's would have touched (the
 /// kinds switched on as the engine takes them): what `held.others` counts.
@@ -1629,16 +1634,17 @@ impl Engine {
         self.focus_parts = kept;
         for p in out {
             p.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
-            self.let_be(Box::new(p));
+            let bytes = p.part.as_deref().map_or(0, |x| x.bytes()) as u64;
+            self.let_be(Box::new(p), bytes);
         }
     }
 
     /// `d` freed off serve's thread: on History's drops thread (serve takes
     /// `part_drops` after each message and step), or here at once without
     /// serve's threads (a replay, tests).
-    fn let_be(&mut self, d: Dropped) {
+    fn let_be(&mut self, what: Box<dyn std::any::Any + Send>, bytes: u64) {
         if self.hist_async {
-            self.part_drops.push(d);
+            self.part_drops.push(Dropped { what, bytes });
         }
     }
 
@@ -1688,7 +1694,10 @@ impl Engine {
             }
             // A job of a slot gone (or of another job than the one waited
             // for): its part is freed off serve's thread too.
-            (None, Some(part)) => self.let_be(Box::new(part)),
+            (None, Some(part)) => {
+                let bytes = part.bytes() as u64;
+                self.let_be(Box::new(part), bytes);
+            }
             (None, None) => {}
         }
         if let Some(w) = self.watched_mut(key.space) {

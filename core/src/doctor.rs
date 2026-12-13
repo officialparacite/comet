@@ -1081,6 +1081,7 @@ pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
     // review's findings 2 and 10), said only when there are some: from its
     // status while it runs, else from the caught.json the last one wrote.
     out.extend(caught_check(&status, &paths.state));
+    out.extend(freeing_check(&status));
     out.push(agent_check(paths, o));
 
     // Events come once a want file is there.
@@ -1181,6 +1182,16 @@ fn caught_check(status: &Option<Value>, state: &Path) -> Option<Check> {
     };
     let said = crate::caught::said(&v)?;
     Some(check("caught bugs", false, format!("{who}: {said}; please report it, with these places")))
+}
+
+/// What History's drops thread holds to free (part ENG-HIST7, the fifth
+/// review's finding 3), said only past FREEING_WARN: it's behind or stuck.
+fn freeing_check(status: &Option<Value>) -> Option<Check> {
+    let s = status.as_ref()?;
+    let (parts, bytes) = (s["history_freeing"]["parts"].as_u64()?, s["history_freeing"]["bytes"].as_u64()?);
+    (bytes > crate::serve::FREEING_WARN).then(|| {
+        check("History's frees", false, format!("comet-core serve (pid {}) holds {parts} of History's parts, about {} MB, to free on its drops thread, past the {} MB it should ever hold: the thread is behind or stuck; please report it", s["pid"], bytes >> 20, crate::serve::FREEING_WARN >> 20))
+    })
 }
 
 /// The settings line's words for track.json, None when there's nothing to
@@ -1425,6 +1436,16 @@ pub fn lines(checks: &[Check]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_historys_drops_thread_holds_is_said_past_its_bound() {
+        // Part ENG-HIST7, the fifth review's finding 3.
+        let st = |bytes: u64| Some(serde_json::json!({"pid": 7, "history_freeing": {"parts": 4, "bytes": bytes}}));
+        assert!(freeing_check(&st(310 << 20)).is_none(), "four parts of the burst: nothing to say");
+        assert!(freeing_check(&None).is_none() && freeing_check(&Some(serde_json::json!({"pid": 7}))).is_none());
+        let c = freeing_check(&st(600 << 20)).expect("a line past 512 MB");
+        assert!(!c.ok && c.say.contains("holds 4 of History's parts, about 600 MB") && c.say.contains("past the 512 MB"), "{}", c.say);
+    }
 
     #[test]
     fn caught_bugs_are_said_from_status_or_the_last_serves_file_and_only_when_there_are_some() {
