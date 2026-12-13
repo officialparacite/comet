@@ -1813,6 +1813,28 @@ fn a_focuss_part_adds_and_takes_away_one_segment_at_a_time_and_is_never_made_aga
     };
     assert!(matches!(s.e.focus_prepare(0, &ids, false, 44_010 * NS_PER_MS), crate::history::Prep::Wait(None)), "waits while its job runs");
     assert!(job.base.is_some() && job.add.seg_count() == 0 && job.take.seg_count() >= 1, "taken away, not made again");
+    // (Part ENG-HIST7, the fifth review's finding 10) The same take-away
+    // job with its slot gone (cancelled) takes nothing away: the take-away
+    // loop stops at its own check (a planted bug held only the add loop's).
+    let mut gone = crate::history::PartJob {
+        slot: job.slot.clone(),
+        n: job.n,
+        most: job.most,
+        ids: job.ids.clone(),
+        kids: job.kids,
+        ctx: job.ctx.clone(),
+        base: job.base.clone(),
+        add: crate::history::Store::default(),
+        take: job.take.seg_copy(&job.take.seg_seqs()),
+        now: job.now,
+        cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
+        asked: Default::default(),
+    };
+    assert_eq!(gone.take.seg_count(), job.take.seg_count());
+    let (base_segs, base_sizes) = (job.base.as_ref().unwrap().segs.clone(), job.base.as_ref().unwrap().sizes());
+    let p = crate::history::part_work(&mut gone);
+    assert_eq!((p.segs.clone(), p.sizes()), (base_segs, base_sizes), "stopped before its first segment");
+    drop(gone);
     let p = crate::history::part_work(&mut job);
     s.e.focus_part_done(&job.slot, job.n, Some(p));
     let g = focus(&mut s, 44_000, &[&id], false);
@@ -2641,6 +2663,53 @@ fn an_ask_that_never_pages_is_never_parked_and_a_caller_keeps_four() {
     assert!(fifth["next"].is_string());
     assert_eq!(s.e.asks.parked().0, 4);
     assert_eq!(ask(&mut s, 32_000, &paged(10, Some(&firsts[0]), 7))["code"], "io", "the least recently used went");
+}
+
+#[test]
+fn hovers_each_a_caller_of_its_own_keep_an_agents_answer_as_snapshots_and_take_the_bounds_order_otherwise() {
+    // The fifth review's finding 10 (its question a): with each hover a
+    // caller of its own (were Herdr to run each exec from its own process),
+    // the per-caller rule keeps every hover's one answer, and the global
+    // bounds decide among single answers.
+    use crate::history::PARKED_ALL;
+    let mut s = S::with(engine_with(keeping(600), false));
+    cargo_build_until(&mut s, 0..30);
+    let id = circle(&s.pic(31_500), "cargo")["id"].as_str().unwrap().to_string();
+    let paged = |n: usize, after: Option<&Value>, caller: u64| {
+        let mut a = proc_ask(&id, true).paged(Some(n), after.map(|a| a["next"].as_str().unwrap().to_string())).unwrap();
+        a.caller = caller;
+        a
+    };
+    // An agent's first page, then twenty hovers each its own caller asking
+    // as the mod does (--snapshot): none parked; the agent pages on.
+    let agent = ask(&mut s, 32_000, &paged(10, None, 7));
+    for c in 0..20 {
+        let mut a = paged(10, None, 1_000 + c);
+        a.park = false;
+        assert!(ask(&mut s, 32_000, &a)["next"].is_null());
+    }
+    assert_eq!(s.e.asks.parked().0, 1);
+    let second = ask(&mut s, 32_000, &paged(10, Some(&agent), 7));
+    assert!(second["files"].is_array() && second["next"].is_string(), "{second}");
+    // Hovers that park, each its own caller, past PARKED_ALL: the unpaged
+    // least recently used goes first, never a paged one (the agent's).
+    let hovers: Vec<Value> = (0..PARKED_ALL as u64 + 4).map(|c| ask(&mut s, 32_000, &paged(11, None, 2_000 + c))).collect();
+    assert_eq!(s.e.asks.parked().0, PARKED_ALL);
+    assert!(ask(&mut s, 32_000, &paged(10, Some(&second), 7))["files"].is_array(), "the agent's, paged, stays");
+    assert_eq!(ask(&mut s, 32_000, &paged(11, Some(&hovers[0]), 2_000))["code"], "io", "the oldest hover went");
+    let last = hovers.len() - 1;
+    assert!(ask(&mut s, 32_000, &paged(11, Some(&hovers[last]), 2_000 + last as u64))["files"].is_array(), "the newest stays");
+    // The fourth review's scenario with distinct callers: room for two
+    // answers, an agent's first page (unpaged), then two hovers that park:
+    // the agent's, the oldest unpaged, goes (the gap a hover's --snapshot
+    // closes: above).
+    let one = s.e.asks.parked().1 / s.e.asks.parked().0;
+    s.e.asks = crate::history::Asks::with_bounds(crate::history::PARKED_NS, 2 * one + one / 2);
+    let agent = ask(&mut s, 32_000, &paged(11, None, 7));
+    let _h1 = ask(&mut s, 32_000, &paged(11, None, 3_001));
+    let _h2 = ask(&mut s, 32_000, &paged(11, None, 3_002));
+    assert_eq!(s.e.asks.parked().0, 2);
+    assert_eq!(ask(&mut s, 32_000, &paged(11, Some(&agent), 7))["code"], "io");
 }
 
 #[test]
