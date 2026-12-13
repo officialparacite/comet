@@ -2888,8 +2888,25 @@ impl Watched {
             }
         }
         let n = match self.listing.find(rel) {
-            Some(n) => n,
-            None => self.listing.ensure(rel, true, false),
+            Some(n) if self.listing.nodes[n].gone.is_none() => n,
+            found => {
+                // A folder the listing never met, or one it crossed out
+                // (deleted, and made again unseen): listed or read, it's
+                // there (the review of ENG-2C2, its finding 3: a crossed-out
+                // one's read was dropped). Its node, made again, as a
+                // touched file's is; what's in it isn't known: a stub
+                // (`Listing::unlisted`, its finding 5).
+                let mut top = self.listing.deepest(rel);
+                while self.listing.nodes[top].gone.is_some() {
+                    top = self.listing.nodes[top].parent.unwrap_or(crate::listing::ROOT);
+                }
+                if found.is_some_and(|f| !self.listing.nodes[f].folder) {
+                    return; // known as a file (`limits`)
+                }
+                let n = self.listing.ensure(rel, true, false);
+                self.listing.unlisted(top, n);
+                n
+            }
         };
         if !self.listing.nodes[n].folder || self.listing.nodes[n].gone.is_some() {
             return;

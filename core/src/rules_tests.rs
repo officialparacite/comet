@@ -4061,6 +4061,11 @@ fn eng2c2_a_folders_details_read_is_a_read_of_the_folder_as_its_listing_is() {
     let eza = circle(&listing, "eza")["id"].clone();
     assert_eq!((src["did"].as_str(), src["last"].as_i64(), &src["who"]), (Some("read"), Some(10), &serde_json::json!([[eza, "read", 1, 10]])), "{src}");
     assert_eq!((file(&listing, "docs")["did"].as_str(), file(&listing, ".git/refs")["did"].as_str()), (Some("read"), Some("read")));
+    // (ENG-2C3, the review of ENG-2C2, its finding 5) `docs`, which no
+    // listing had and nobody was seen making, is a stub whose count isn't
+    // known: folded, unlisted, count null. It was drawn open and empty.
+    let docs = file(&listing, "docs");
+    assert_eq!((docs["folded"].as_bool(), &docs["why"], &docs["count"]), (Some(true), &serde_json::json!(["unlisted"]), &Value::Null), "{docs}");
     assert_eq!(file(&listing, ".git")["folded"], true, "refs is drawn inside the folded .git");
     for how in ["mac", "linux"] {
         let p = run(how);
@@ -4461,4 +4466,28 @@ fn eng2c3_a_find_in_a_folded_folder_keeps_the_record_bounded_and_counts_what_it_
     assert_eq!(p["files_left"].as_u64(), Some((n - crate::picture::TOUCHED) as u64), "every folder read, sent or counted");
     assert_eq!(file(&p, &format!("lib/d{}/e{:05}", (n - 1) % 30, n - 1))["did"], "read", "the newest stays");
     assert!(file_opt(&p, "lib/d0/e00000").is_none(), "one of the oldest: let go, counted");
+}
+
+#[test]
+fn eng2c3_a_folder_read_after_its_delete_or_never_seen_made_is_there_with_its_contents_unknown() {
+    // (The review of ENG-2C2, its findings 3 and 5.) A listing of a folder
+    // the engine crossed out (rmdir seen, its make again missed) was dropped
+    // with no count: it's there, its entry read. A folder no listing had,
+    // nobody seen making it, was drawn open and empty: a stub now, count
+    // unknown; a deeper one listed is an entry of its own inside it.
+    let mut s = listed_with(with_kinds(&["readdir", "stat"]), &["src/a.rs", "old/x.txt"]);
+    let rm = family(&mut s, "rm");
+    s.at(10, rm.clone(), What::Unlink { path: "/w/p/old/x.txt".into(), node: Node::File });
+    s.at(11, rm.clone(), What::Unlink { path: "/w/p/old".into(), node: Node::Folder });
+    s.at(20, rm.clone(), What::Readdir { path: "/w/p/old".into() });
+    s.at(21, rm.clone(), What::Readdir { path: "/w/p/data/pg/base".into() });
+    let p = s.pic(100);
+    let old = file(&p, "old");
+    assert_eq!((old["did"].as_str(), old["last"].as_i64(), old.get("gone")), (Some("read"), Some(20), None), "{old}");
+    assert_eq!((old["folded"].as_bool(), &old["count"]), (Some(true), &Value::Null), "what's in it now isn't known: {old}");
+    let data = file(&p, "data");
+    assert_eq!((data["folded"].as_bool(), &data["why"], &data["count"], data.get("did")), (Some(true), &serde_json::json!(["unlisted"]), &Value::Null, None), "{data}");
+    let base = file(&p, "data/pg/base");
+    assert_eq!((base["folder"].as_bool(), base["did"].as_str()), (Some(true), Some("read")), "{base}");
+    assert!(file_opt(&p, "data/pg").is_none(), "inside the stub, only what was read: {}", p["files"]);
 }

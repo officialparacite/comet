@@ -1694,6 +1694,26 @@ impl Listing {
         self.release(n);
     }
 
+    /// Folder `n`, made from a read of it (it wasn't in the listing, nor
+    /// made since: another account made it, or its make was missed), `top`
+    /// the deepest folder the listing had there on its way: the first folder
+    /// made below a loaded `top` is a stub whose count isn't known (folded,
+    /// `unlisted`, count null), not a loaded folder with nothing in it (the
+    /// review of ENG-2C2, its finding 5: it was drawn open and empty, as if
+    /// it held nothing). Below a stub it's an inner node already.
+    pub fn unlisted(&mut self, top: Nid, n: Nid) {
+        let mut first = n;
+        while let Some(p) = self.nodes[first].parent {
+            if p == top {
+                break;
+            }
+            first = p;
+        }
+        if first != top && self.nodes[first].parent == Some(top) && self.nodes[first].folder && self.nodes[first].loaded {
+            self.make_stub(first, Kind::Unknown, false, Cause::NONE);
+        }
+    }
+
     /// Folder `n`, listed or its details read inside a stub, let go (space.rs:
     /// past IN_CAP, part ENG-2C3): its touch goes, and its node too when
     /// nothing is known in it (a node of its own was all it had); one with
