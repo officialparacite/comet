@@ -1381,17 +1381,17 @@ fn a_quiet_monitors_badge_counts_every_second_at_the_mods_pace() {
     let opts = Opts { wait: 20.0, pace: Duration::from_millis(300), extra: Some(Duration::from_millis(300)), ..Opts::default() };
     let m = measure_with("lag-count", load, &[], Duration::from_millis(1_500), opts);
     assert!(m.extra.len() >= 10, "{} answers to the whole-picture caller", m.extra.len());
-    let fields = lag_fields(&m);
-    let t0 = fields.first().map_or(0, |f| f.0);
-    let badges: Vec<(i64, i64)> = fields.iter().filter(|f| f.3 >= 2).map(|f| (f.0 - t0, f.3)).collect();
+    let t0 = m.answers.first().map_or(0, |a| a.0);
+    let badges: Vec<(i64, i64)> = m.answers.iter().filter_map(|a| a.4.filter(|&l| l >= 2).map(|l| (a.0 - t0, l))).collect();
     eprintln!("lag-count: badges (ms in, seconds) {badges:?}");
-    assert!(badges.len() >= 5, "fewer than 5 answers over the line: {fields:?}");
+    assert!(badges.len() >= 5, "fewer than 5 answers over the line: {:?}", m.answers);
     assert_eq!(badges[0].1, 2, "the first badge: {badges:?}");
     let first = badges[0].1;
     let last = badges[badges.len() - 1].1;
     assert!(last - first >= 4, "the badge counted only {first} to {last}: {badges:?}");
     let skips: Vec<(i64, i64)> = badges.windows(2).filter(|w| w[1].1 != w[0].1 + 1).map(|w| (w[0].1, w[1].1)).collect();
     assert!(skips.is_empty(), "the badge didn't count every second once: {skips:?} ({badges:?})");
+    let fields = lag_fields(&m);
     let gaps: Vec<i64> = fields.windows(2).map(|w| w[1].0 - w[0].0).filter(|&g| g < 450).collect();
     assert!(gaps.len() <= 1, "answers under half a second apart: {gaps:?}");
     assert_eq!(m.after_next["behind_ms"].as_i64(), Some(0), "caught up: {}", m.after_next);
@@ -1458,8 +1458,6 @@ fn two_monitors_of_one_space_each_see_their_own_badge() {
     let load = Load { root: 200.0, secs: 3.0, quiet_after: 0.2, late: 3_000, ..AS_BEFORE };
     let opts = Opts { wait: 20.0, pace: Duration::from_millis(300), statuses: true, second: Some(Duration::from_millis(2_000)), ..Opts::default() };
     let m = measure_with("lag-two", load, &[], Duration::from_millis(3_500), opts);
-    let fields = lag_fields(&m);
-    let hidden = fields_of(&m.second.answers);
     let t0 = m.statuses.first().map_or(0, |s| s.0);
     let shown: Vec<(i64, i64)> = m.statuses.iter().filter(|s| s.4 != 0).map(|s| (s.0 - t0, s.4)).collect();
     eprintln!("lag-two: status lag_s over 0 from +{:?} to +{:?} ms: {:?}", shown.first().map(|x| x.0), shown.last().map(|x| x.0), shown.iter().map(|x| x.1).collect::<std::collections::BTreeSet<_>>());
@@ -1468,15 +1466,16 @@ fn two_monitors_of_one_space_each_see_their_own_badge() {
         eprintln!("lag-two: {who}: {:?}", w.iter().map(|x| (x.0 - t0, x.1 - t0, x.2, x.3)).collect::<Vec<_>>());
     }
     assert!(shown.len() >= 10 && shown.iter().all(|x| x.1 == 3 || x.1 == 4), "the lag: {shown:?}");
+    // The hidden one slept through the start: told within LAG_TICK of its
+    // next ask (and some 400 ms of this machine's), not at the lag's end.
+    assert!(b.iter().any(|x| x.2 == 0 && x.3 >= 3 && x.1 - x.0 < 900), "the hidden one's badge: {b:?}");
     for (who, w) in [("on screen", &a), ("hidden", &b)] {
         let bad = kept_wrong(w, &m.statuses, 400);
         assert!(bad.is_empty(), "{who}: {bad:?}");
     }
     // Both shown the badge, and both told of its end.
+    let (fields, hidden) = (lag_fields(&m), fields_of(&m.second.answers));
     assert!(fields.iter().any(|f| f.3 == 3) && hidden.iter().any(|f| f.3 >= 3), "a badge for each: {fields:?} {hidden:?}");
-    // The hidden one slept through the start: told within LAG_TICK of its
-    // next ask (and some 400 ms of this machine's), not at the lag's end.
-    assert!(b.iter().any(|x| x.2 == 0 && x.3 >= 3 && x.1 - x.0 < 900), "the hidden one's badge: {b:?}");
     let end = |w: &[(i64, i64, i64, i64, bool)]| w.iter().find(|x| x.2 >= 3 && x.3 == 0).map(|x| x.1);
     let down = m.statuses.iter().skip_while(|s| s.4 == 0).find(|s| s.4 == 0).map(|s| s.0).expect("the lag never ended");
     assert!(end(&a).is_some_and(|t| t <= down + 400), "the end told {:?} ms after status said it ({a:?})", end(&a).map(|t| t - down));
@@ -1501,11 +1500,10 @@ fn a_late_touch_in_the_lags_rise_says_how_late_it_is() {
     // copies off for those touches.
     let load = Load { secs: 2.0, probe_ms: 50, late: 4_000, ..AS_BEFORE };
     let m = measure("lag-rise", load, &[], Duration::from_millis(1_600));
-    let fields = lag_fields(&m);
     // The answers that brought a new touch over 3 s old: when, behind_ms, lag_s.
     let late: Vec<(i64, i64, i64)> = (0..m.answers.len())
         .filter(|&i| m.answers[i].1.is_some_and(|p| (i == 0 || m.answers[i - 1].1 != Some(p)) && m.answers[i].0 - p >= 3_000))
-        .map(|i| (fields[i].0, fields[i].1, fields[i].3))
+        .map(|i| (m.answers[i].0, m.answers[i].2.unwrap_or(-1), m.answers[i].4.unwrap_or(-1)))
         .collect();
     let t0 = late.first().map_or(0, |x| x.0);
     eprintln!("lag-rise: late touches (ms in, behind_ms, lag_s) {:?}", late.iter().take(12).map(|x| (x.0 - t0, x.1, x.2)).collect::<Vec<_>>());
@@ -1514,6 +1512,7 @@ fn a_late_touch_in_the_lags_rise_says_how_late_it_is() {
     let low: Vec<&(i64, i64, i64)> = late.iter().skip(1).filter(|x| x.1 < 2_000).collect();
     assert!(low.is_empty(), "late touches with behind_ms under 2,000 (no late copy for them): {low:?} in {late:?}");
     assert!(late.iter().filter(|x| x.2 != 0).all(|x| x.2 == 4) && late.iter().any(|x| x.2 == 4), "the badge: {late:?}");
+    lag_fields(&m);
 }
 
 #[test]
