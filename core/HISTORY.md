@@ -511,3 +511,12 @@ The tests that measure them are ignored ones in `src/history_tests.rs`:
   against 12.8 ms (+20.2%), the workload 2.5 against 2.2 ms (+11.9%): within the swings of earlier runs at this load
   (nothing this round adds a touch). The asks at the scene's end: the family's whole life 1.0 MB in 21.5 ms, the busiest
   file 55 KB in 0.9 ms, the busiest second 661 KB in 11.8 ms, the focus on cargo with its kids 830 KB in 25.2 ms.
+
+### Measured again with part ENG-HIST6's changes (Dec 13 2026, 15:20-15:27 UTC, the Cloud Desktop, release, `nice -n 19 -j 2`, load average 2.8-6.8 on 8 cores, a gate beside it)
+
+- **Four parts of the burst let go at once** (each about 78 MB: 100,000 files with every detail and 500,000 compact;
+  `show_what_letting_four_big_parts_go_costs_serves_thread`, two runs of each tree, three rounds each). By the tick's
+  idle drop, serve's step: 74-82 ms at 80091cd (the frees on serve's thread; the tick with none 0.07 ms), 0.13-1.37 ms
+  now (the parts handed to History's drops thread, which frees them in 90-196 ms). By a new length: 229-271 ms at
+  80091cd against 157-173 ms with no parts (the parts' frees about 70-100 ms of it), 160-206 ms now against 160-280 ms
+  with none (the rest is the record's own work for a new length: its 600,000 files marked sensitive or not again).
