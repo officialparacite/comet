@@ -495,3 +495,24 @@ fn serve_answers_a_focus_over_history_on_disk_pages_and_a_caller_that_leaves() {
     assert!(st["open_files"].as_u64() >= Some(256), "{st}");
     assert!(f.stop().success(), "{}", f.log());
 }
+
+#[test]
+fn serve_says_its_history_is_busy_past_four_asks_waiting() {
+    // Part ENG-HIST4, the second review's finding 4: History's asks wait 4
+    // at most (no queue of copies grows); past them serve answers `io`,
+    // busy, at once. Each walk made 1.5 s longer here, 7 asks at once.
+    let mut f = Fake::new("serve-history-busy");
+    f.start_with(&[("COMET_HIST_SLOW_MS", "1500")]);
+    f.next(&["--wait", "5"]);
+    let calls: Vec<_> = (0..7)
+        .map(|_| {
+            let mut c = f.command(&["history", "--space", "sp1", "--file", "README.md"]);
+            std::thread::spawn(move || c.output().unwrap())
+        })
+        .collect();
+    let answers: Vec<Value> = calls.into_iter().map(|h| serde_json::from_str(String::from_utf8_lossy(&h.join().unwrap().stdout).trim()).unwrap()).collect();
+    let busy = answers.iter().filter(|a| a["code"] == "io" && a["message"].as_str().is_some_and(|m| m.contains("busy"))).count();
+    let answered = answers.iter().filter(|a| a["kind"] == "history").count();
+    assert!(busy >= 1 && answered >= 4 && busy + answered == 7, "{busy} busy, {answered} answered: {answers:?}");
+    assert!(f.stop().success(), "{}", f.log());
+}

@@ -928,11 +928,15 @@ fn lock(p: &std::sync::Mutex<crate::history::Asks>) -> std::sync::MutexGuard<'_,
 /// is no walk.
 fn start_history(parked: Arc<std::sync::Mutex<crate::history::Asks>>, queued: Arc<std::sync::atomic::AtomicUsize>) -> Sender<HistWork> {
     let (tx, rx) = channel::<HistWork>();
+    // (Tests) Each ask's walk takes this much longer, so asks wait for the
+    // thread (COMET_HIST_SLOW_MS; the busy bound's test).
+    let slow = std::env::var("COMET_HIST_SLOW_MS").ok().and_then(|v| v.parse::<u64>().ok()).map_or(Duration::ZERO, |ms| Duration::from_millis(ms.min(10_000)));
     let _ = std::thread::Builder::new().name("comet-history".into()).spawn(move || {
         while let Ok(w) = rx.recv() {
             match w {
                 HistWork::Ask(w) => {
                     queued.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+                    std::thread::sleep(slow);
                     let AskWork { ctx, mut store, ask, now, reply, gone } = *w;
                     if gone.load(std::sync::atomic::Ordering::Relaxed) {
                         continue;
