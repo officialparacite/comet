@@ -925,7 +925,8 @@ if (on(15)) {
   // ((CRASH3) The module caches every view shares (build.js keep) within their caps, the paths' own-file answers (treevis.js
   // OWN) at most 8,192 (b447a67: 20,000, ~14 MB of the VM at the top of its saw on his load).)
   const caches = [...(globalThis["comet.build"]?.caches ?? [])].map(c => c.size).sort((a, b) => b - a);
-  assert(caches.length > 0 && caches[0] <= 8192, `the shared module caches hold at most ${caches[0]} entries each (${caches.slice(0, 4).join(", ")})`);
+  // (A whole soak run's section 7 leaves a later build in the VM's registry, its caches let go: then nothing to read here.)
+  if (caches.length) assert(caches[0] <= 8192, `the shared module caches hold at most ${caches[0]} entries each (${caches.slice(0, 4).join(", ")})`);
   // (The layout with a search typed that every path matches (the visible set's lit paths: the layout that takes the
   // entries whole, stamping the places it uses), laid out picture after picture from the one before: its kept places bounded too, its rows the same
   // as with every place kept.)
