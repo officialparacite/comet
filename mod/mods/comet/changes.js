@@ -124,7 +124,10 @@ export const lateStore = () => ({ came: new Map(), procs: new Map(), seen: new M
 // event comet-core applied (changes-protocol.md), which is no older than the newest touch it handed (newest): so no later
 // window starts before newest - LATE_MS, however the lag reads after a quiet spell. Kept from newest (now, when that's
 // earlier: the computer's clock set back) less LATE_MS and SEEN_SLACK_MS (the watcher's lines out of order, a picture's
-// clock beside the engine's); SEEN_MOST pairs at most. LIFE_MOST_MS:
+// clock beside the engine's); SEEN_MOST pairs at most. ((MOD-2C3b, REV-MOD-2C3 finding 8) SEEN_SLACK_MS also covers the
+// computer's clock stepped back by up to that much: touch times are its wall clock and behind_ms a clock that can't be
+// set back, so a step back of K s moves a late window's start K s earlier. Past it, while comet-core is more than that
+// behind too, a window can reach a touch seen let go, and that touch can be handed on late again.) LIFE_MOST_MS:
 // Row life's longest step (chips.js ROWLIFE_STEPS): a late record whose path left the picture is kept this long after its
 // arrival, so a late row that leaves and comes back keeps its arrival (by then its copy is dead under any Row life, and
 // its own time with it), and a second view of the space an answer behind doesn't drop another's records of paths it
@@ -559,14 +562,14 @@ export class Book {
   // finally, so each marks the Book busy and clears the mark at its end: a Book found busy (whole, applyJob) was cut off
   // there, and is let go (its next picture whole and placed afresh), never placed from half-changed slots (a stale digest:
   // three misfits and 60 s of whole pictures; a short `at` after pack: paths twice until the space changed).)
-  // ((MOD-2C2, REV-MOD-2C1 finding 1) The picture handed last kept through the drop: the next whole picture's new touches
-  // are taken against it (wholeIn), so a row drawn on time doesn't come back as a late one.) ((Finding 2) The mark cleared
-  // once the drop is done: a cut in it (its end or leave) leaves the Book marked, seen and let go again at the next.)
+  // ((MOD-2C2, REV-MOD-2C1 finding 1) A row drawn on time doesn't come back as a late one after the drop: MOD-2C2 kept the
+  // picture handed last through it for that; since MOD-2C3 the space's store says what its views were handed (seen), and
+  // nothing read the kept picture ((MOD-2C3b, REV-MOD-2C3 finding 8) so it goes with the drop: the next whole picture is
+  // the Book's first, with no delta and no picture placed against).) ((Finding 2) The mark cleared once the drop is done:
+  // a cut in it (its end or leave) leaves the Book marked, seen and let go again at the next.)
   cutSeen() {
     if (!this.busy) return false;
-    const last = this.last;
     this.drop("cut off while it placed or handed a picture");
-    this.last = last;
     this.busy = false;
     return true;
   }
@@ -726,8 +729,9 @@ export class Book {
       // ((SHOW-M4, finding 6) Every entry of a Book's first picture is new to it: a late one among them is copied too (comet
       // opened, or the space switched to, while comet-core is behind).) ((MERGE-2M) After join: fresh holds the entries as
       // the slots hold them (the series table's objects), which the late look finds by identity.)
-      // ((MOD-2C3, the late rule's 3) Those a view of the space was handed (after a cut let the Book go too: MOD-2C2's kept
-      // picture, REV-MOD-2C1 finding 1) are let be by the store's seen, so rows drawn on time don't come back lit.)
+      // ((MOD-2C3, the late rule's 3) Those a view of the space was handed (after a cut let the Book go too, which MOD-2C2's
+      // kept picture once covered: REV-MOD-2C1 finding 1) are let be by the store's seen, so rows drawn on time don't come
+      // back lit.)
       F.fresh = new Set(F.e); O.fresh = new Set(O.e);
       // ((MOD-2C1, REV-CRASH5 Low 4) What a view that left kept in the table and this picture doesn't hold, let go.)
       F.sweep(seq); O.sweep(seq);

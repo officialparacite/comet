@@ -292,5 +292,11 @@
   "main.js",
   "    lateRest(this.book?.late);\n    // ((M5) Its added spaces",
   "    // ((M5) Its added spaces"
+ ],
+ [
+  "MOD2C3B-18 (REV-MOD-2C3 8) a cut's drop keeps the picture handed last again (read by nothing, held to the next whole picture)",
+  "changes.js",
+  "    this.drop(\"cut off while it placed or handed a picture\");\n    this.busy = false;",
+  "    const last = this.last;\n    this.drop(\"cut off while it placed or handed a picture\");\n    this.last = last;\n    this.busy = false;"
  ]
 ]

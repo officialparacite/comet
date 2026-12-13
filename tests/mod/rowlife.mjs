@@ -812,6 +812,9 @@ if (on("q")) {
       const B = book(null, () => X, () => X.life);
       clk = C - 3000; B.whole(p1(), "[]");
       B.busy = true;
+      // ((MOD-2C3b, REV-MOD-2C3 finding 8) The drop holds no picture: nothing read the one MOD-2C2 kept through it.)
+      assert(B.cutSeen() && B.last === null && B.F === null, `a cut's drop lets the picture handed last go with it (7ff34cc: kept to the next whole picture: ${B.last !== null})`);
+      B.busy = true;
       clk = C + 900;
       const pc = B.whole(p2(), "[]");
       assert(B.why === null && fileOf(pc, "src/b.rs")?.real === t && shows(pc, "src/b.rs", X.life, X.floor), `after a cut's drop, a touch new to the view at or below the floor and in flight is handed on late, as a place hands it (real ${fileOf(pc, "src/b.rs")?.real === t})`);

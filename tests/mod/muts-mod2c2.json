@@ -2,8 +2,8 @@
  [
   "MOD2C2-0 (comment only, must survive)",
   "changes.js",
-  "  // ((MOD-2C2, REV-MOD-2C1 finding 1) The picture handed last kept through the drop: the next whole picture's new touches",
-  "  // ((MOD-2C2, REV-MOD-2C1 finding 1) The picture last handed kept through the drop: the next whole picture's new touches"
+  "  // ((MOD-2C2, REV-MOD-2C1 finding 1) A row drawn on time doesn't come back as a late one after the drop: MOD-2C2 kept the",
+  "  // ((MOD-2C2, REV-MOD-2C1 finding 1) A row drawn on time doesn't come back late after the drop: MOD-2C2 kept the"
  ],
  [
   "MOD2C2-1 (REV-MOD-2C1 1) a whole picture after a cut-drop takes every entry as new (rows drawn on time come back as late copies) (re-aimed MOD-2C3: the store's seen took the kept picture's place)",
@@ -20,8 +20,8 @@
  [
   "MOD2C2-3 (REV-MOD-2C1 2) cutSeen clears the mark before the drop (a cut in it: the Book goes on, placed on half-changed slots)",
   "changes.js",
-  "    this.drop(\"cut off while it placed or handed a picture\");\n    this.last = last;\n    this.busy = false;",
-  "    this.busy = false;\n    this.drop(\"cut off while it placed or handed a picture\");\n    this.last = last;"
+  "    this.drop(\"cut off while it placed or handed a picture\");\n    this.busy = false;",
+  "    this.busy = false;\n    this.drop(\"cut off while it placed or handed a picture\");"
  ],
  [
   "MOD2C2-4 (REV-MOD-2C1 2) leave lets go of its table before it takes its user off the count (cut there: the table stays to the build's end)",
