@@ -150,7 +150,8 @@ crash leaves the files for the next serve (finding 5).
   less what the segments written after it hold (they were memory's then, and are taken back and answered: they were
   counted twice), its range from the newest of those to the marker's time (what came after the marker is in the gap);
   a segment the state listed that's missing, or whose head can't be read, is counted by its listed range, and a file
-  whose head says another size than the file's by its head (never read, and gone); another folder's (or a record let
+  whose head says another size than the file's, or a segment of an older format (`CMHS\x02`), by its head (never read,
+  and gone; serve's sweep at its start keeps such a file within the length until then); another folder's (or a record let
   go) counts what it held and its files go. Never written while History is off.
 - **Restart of serve:** told to stop (TERM, INT, HUP), serve writes each store's touches in memory as segments too,
   and the next serve's record of that space (the same Herdr space id and the same folder) takes them back as it
