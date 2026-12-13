@@ -243,10 +243,11 @@ open at once).
   seconds count on (a changes answer at its own seq with nothing set or gone, from the picture its
   series keeps: nothing is built or kept for it; one such answer a second at most a caller, but at
   once for a crossing it surely hasn't been told of; a whole-picture caller gets none). `behind_ms` above 0 with `backlog` near 0 means the watcher is late, not
-  comet-core. While the engine itself is a second or more behind with lines waiting beyond the
+  comet-core. While the engine itself is a second or more behind (its last batch merged waited a
+  second or more inside comet-core, from its read to its merge) with lines waiting beyond the
   merger's hold, a newer picture is answered at most once a second (a wait that runs out is
-  answered on time): a busy space's picture is the dearest thing the engine's thread makes, and the
-  events go first. A replay's pictures carry neither. Its `run` names
+  answered on time, and starts no hold): a busy space's picture is the dearest thing the engine's
+  thread makes, and the events go first. A late watcher alone holds nothing back. A replay's pictures carry neither. Its `run` names
   the numbering `seq` is of: the space's record, another when serve starts again and when the
   record does (the space closed and opened again, or its folder moved). Give it back with `--run`
   beside `--after`: a SEQ of another record (`--run` another's), or one newer than the record's

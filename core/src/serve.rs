@@ -84,12 +84,16 @@ const WANT_CHECK: Duration = Duration::from_millis(100);
 const WATCHER_LATE_NS: i64 = NS_PER_S;
 const WATCHER_LATE_HOLD: Duration = Duration::from_secs(1);
 
-/// While comet-core itself is behind (the newest event applied
-/// BUSY_BEHIND_MS old or more, and lines it read waiting beyond the
-/// merger's hold: queued, not taken in yet), the monitors' answers come at
-/// most once each ANSWER_GAP (a wait that runs out is answered on time): a
-/// busy space's picture is the dearest thing the engine's thread makes, and
-/// the events go first. A watcher that's late alone holds nothing back.
+/// While comet-core itself is behind (its last batch merged waited
+/// BUSY_BEHIND_MS or more inside comet-core, from its read to its merge,
+/// and lines it read wait beyond the merger's hold: queued, not taken in
+/// yet), the monitors' newer pictures come at most once each ANSWER_GAP (a
+/// wait that runs out is answered on time): a busy space's picture is the
+/// dearest thing the engine's thread makes, and the events go first. A
+/// watcher that's late alone holds nothing back: its lines are parsed and
+/// queued in milliseconds (the review of ENG-LAG, its finding 3: lines in
+/// transit counted as the engine's own backlog, and a late eslogger's busy
+/// stream was held a second at a time).
 const BUSY_BEHIND_MS: i64 = 1_000;
 const ANSWER_GAP: Duration = Duration::from_secs(1);
 
@@ -433,6 +437,10 @@ struct Server {
     applied: Option<i64>,
     late_at: Option<Instant>,
     answered_at: Option<Instant>,
+    /// How long the last batch merged waited inside comet-core (from its
+    /// read to its merge: wall-clock nanoseconds, 0 for a clock set back
+    /// meanwhile): the engine itself is behind at BUSY_BEHIND_MS or more.
+    queued: i64,
     /// The side of LAG_SHOWN_MS the lag was on when last looked at (each
     /// step and each `next`), and when it last crossed it.
     lag_line: LagLine,
@@ -655,6 +663,7 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         applied: None,
         late_at: None,
         answered_at: None,
+        queued: 0,
         lag_line: LagLine::default(),
         open: HashMap::new(),
         opened,
@@ -1128,10 +1137,12 @@ impl Server {
             std::thread::sleep(self.timing.slow_batch);
         }
         let at = mono_ns();
+        let wall = now_ns();
         let p = &mut self.pipes[b.pipe];
         p.early.insert(b.n, b);
         while let Some(b) = p.early.remove(&p.next_n) {
             p.next_n += 1;
+            self.queued = (wall - b.arrived).max(0);
             p.bad += b.bad as u64;
             if let Some(c) = b.complaint {
                 p.complaint = Some(c);
@@ -1600,7 +1611,7 @@ impl Server {
         }
         // Every answer says how far behind the engine is as it's made.
         let (behind, backlog, _) = self.lag_seen(now);
-        let engine_behind = behind >= BUSY_BEHIND_MS && backlog > self.merger.len() as u64;
+        let engine_behind = backlog > self.merger.len() as u64 && self.queued >= BUSY_BEHIND_MS * NS_PER_MS;
         let hold = engine_behind && self.answered_at.is_some_and(|t| now.saturating_duration_since(t) < ANSWER_GAP);
         let line = self.lag_line;
         let waiting = std::mem::take(&mut self.waiting);

@@ -968,3 +968,20 @@ fn a_quiet_monitor_is_told_when_the_lag_crosses_the_badges_line_and_each_second_
     eprintln!("lag-quiet: an answer at an unchanged seq {most} bytes at most; a whole picture of this space {} bytes", m.sizes.0);
 }
 
+#[test]
+fn a_late_watcher_holds_no_answer_back_in_a_busy_stream() {
+    // (ENG-LAG2, the review's finding 3) The watcher 5 s late in a busy
+    // stream (~4,700 lines a second), comet-core keeping up: lines being
+    // parsed or queued, a few milliseconds each, are no backlog of the
+    // engine's own, so no answer is held. At least 80% of consecutive
+    // answers that say 5 s behind come under 600 ms apart (before, any job
+    // between the reader and the merger engaged the hold: a second apart).
+    let load = Load { fam: 150.0, opens: 20, bg: 20.0, orphans: 5.0, root: 1_000.0, secs: 4.0, outside: 2_000, late: 5_000, ..AS_BEFORE };
+    let m = measure("lag-late-busy", load, &[], Duration::from_millis(500));
+    let fields = lag_fields(&m);
+    let late: Vec<&(i64, i64, i64)> = fields.iter().filter(|f| f.1 >= 4_500).collect();
+    let gaps: Vec<i64> = late.windows(2).map(|w| w[1].0 - w[0].0).collect();
+    assert!(gaps.len() >= 5, "fewer than 6 answers said 5 s behind: {fields:?}");
+    let quick = gaps.iter().filter(|&&g| g < 600).count();
+    assert!(quick * 5 >= gaps.len() * 4, "{quick} of {} gaps under 600 ms: {gaps:?}", gaps.len());
+}
