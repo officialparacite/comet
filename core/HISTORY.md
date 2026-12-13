@@ -384,8 +384,10 @@ when over the bound; the state file at most every 10 s). Per ask (part ENG-HIST4
 touches in memory in its own range and the paths and runs they name, and a hold on its segments (none opened: History's
 thread opens each as it reads it, one at a time, so serve opens a few dozen files at most whatever History holds, and
 raises its own limit on open files from launchd's 256 to 4,096 within the hard limit as it starts); a page of a parked
-answer copies nothing. On History's asks thread, the walk and the answer (parked if it has more pages). A focus while
-it's asked: a walk of memory and its entries per seq; on History's parts thread, its part made once, then each segment
+answer copies nothing, and serve's thread frees no parked answer and waits on no cut (part ENG-HIST5: History's asks
+thread cuts each page from its own hold, and lets the answers past their time go every few seconds). On History's asks thread, the walk and the answer (parked if it has more pages). A focus while
+it's asked: a walk of memory and its entries per seq; on History's parts thread (each job changing the part where it is,
+never a copy of it: part ENG-HIST5), its part made once, then each segment
 spilled since added and each gone taken away, one read each.
 
 ## 6. What the mod's round 3 parts need
@@ -451,3 +453,18 @@ The tests that measure them are ignored ones in `src/history_tests.rs`:
   counted in `files_left`; its part from disk made once in 1.2-1.4 s (on History's thread in serve), then 130 ms a seq,
   where the whole picture of that record takes 413 ms (the record's circle with 600,000 files: its procs alone cost
   that much).
+
+### Measured again with part ENG-HIST5's changes (Dec 13 2026, 11:52 UTC, the Cloud Desktop, release, `nice -n 19 -j 2`, load average 2.1-3.3 on 8 cores, a gate beside it)
+
+- **The burst** (1,200,000 touches of 600,000 files by 2,000 runs in 60 s): 4.58 s with the store against 3.38 s
+  without; memory at the bound (17.7 MB as it walks every slot), disk 1,114,112 touches in 17 files, 44 MB. Its
+  family's whole life: the first page 870 KB in 2.46 s, all 91 pages in 3.47 s (11.2 ms each after the first). The
+  live focus on it: 381 KB, 4,008 entries, 596,000 counted in `files_left`; its part made once in 1.32 s, a spill
+  added in 239 ms and the oldest segment taken away in 128 ms on the parts thread, then 169 ms a seq (the whole
+  picture 312 ms). **The part's whole size** (the third review's finding 11: the report counted the compact rows
+  alone): 100,000 files with every detail and 500,000 kept compact, about 78 MB in all as `FocusPart::bytes` counts
+  every slot; at most four parts are kept, and no job copies one (each changes its part where it is).
+- **At the owner's rates** (best of 5): the scene 38.9 against 33.3 ms (+16.9%, 0.25 µs an event), the cargo test 15.4
+  against 12.8 ms (+20.2%), the workload 2.5 against 2.2 ms (+11.9%): within the swings of earlier runs at this load
+  (nothing this round adds a touch). The asks at the scene's end: the family's whole life 1.0 MB in 21.5 ms, the busiest
+  file 55 KB in 0.9 ms, the busiest second 661 KB in 11.8 ms, the focus on cargo with its kids 830 KB in 25.2 ms.

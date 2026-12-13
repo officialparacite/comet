@@ -1518,6 +1518,12 @@ fn show_what_a_million_touches_cost() {
         let f2 = s.e.focus_line(0, now, std::slice::from_ref(&id), true, None, None, false).unwrap();
         let again = t3.elapsed().as_secs_f64() * 1e3;
         let fv: Value = serde_json::from_str(&f2).unwrap();
+        // (Part ENG-HIST5, the third review's finding 11) The part's whole
+        // size: its files with every detail as well as its compact rows.
+        if let Some(part) = s.e.focus_parts.first().and_then(|p| p.part.as_deref()) {
+            let (detail, compact, rows) = part.sizes();
+            eprintln!("{}: the focus's part: {detail} files with every detail, {compact} compact ({rows} rows), about {} MB in all", if off { "store off" } else { "store on" }, part.bytes() / 1_000_000);
+        }
         // (Part ENG-HIST4) A spill since, then the oldest segment let go by
         // the disk bound: the part's job adds one, then takes one away, each
         // segment read alone on History's parts thread.
