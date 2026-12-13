@@ -1972,6 +1972,23 @@ if (on(16)) {
     });
     assert(left.length === 0, `files rows warmed on the layout drawn before a cut keep nothing of it once the pictures after the cut are drawn (kept: ${left.join(", ") || "none"}; f238fa4: both, by the files cache's wL)`);
   }
+  if (part("x")) {
+    // (x) (MEM-2C, MOD-2C2's finding on flowKept) Each flow part's draw kept (flowKept: tails, circles, lines) on a layout,
+    // then the drawn layout moves on with no draw of them since (a relayout, the window hidden: nothing draws the flow):
+    // the flow's drawn memo keeps nothing of the layout before (05a289c: flowDrawn kept it until each part drew again,
+    // after a cut in a hidden spell a second node tree with the flow). (A copy of the drawn layout stands for it, as in s.)
+    const T = C0 + 1000;
+    const w = await world({ pics: [picN(5000, T, NAMES)], history: 0, size: [2400, 1300] });
+    await w.frame(5); await w.frame(60); await w.frame(60);
+    const m = w.monitor();
+    assert(m.L?.mode === "tree" && m.pic && m.flow, `(a tree and its flow drawn: ${m.L?.mode}, ${Boolean(m.flow)})`);
+    const WR = (() => { const Lx = { ...m.L }; m.L = Lx; for (const p of ["tails", "circles", "lines"]) m.flowKept(p, `k-${p}`); const kept = ["tails", "circles", "lines"].every(p => m.flowDrawn?.[p]?.L === Lx); m.relayout(); assert(kept && m.L !== Lx && m.L?.mode === "tree", `(each flow part's draw kept on the layout (${kept}), then a new layout)`); return new WeakRef(Lx); })();
+    for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r));
+    gc(); gc();
+    assert(WR.deref() === undefined, `the flow parts' drawn memo lets go of a layout once the drawn one moved on, before any draw (05a289c: flowDrawn kept it until each part drew again)`);
+    await w.frame(100);
+    noErrors(w);
+  }
   if (part("h")) {
     // (h) A chain that died with no mark of its own (a cut in a window no mark covers, or a wait lost): the 10 s let-go
     // (stagingNow) frees the view, and the loop that waited on that chain starts again within a second of it (the CRASH3

@@ -2179,6 +2179,11 @@ export class Monitor {
     const p = this.pic ?? null, L = this.L?.mode === "tree" ? this.L : null, c = this.alertsFor, k = this.countsFor;
     if (c) { if (c.p !== p) this.alertsFor = null; else if (c.L !== undefined && c.L !== L) c.L = undefined; }
     if (k && k.L !== undefined && k.L !== L) k.L = undefined;
+    // ((MEM-2C, MOD-2C2's finding) The flow parts' drawn memo (flowKept) lets go of the layouts drawn before as well: kept
+    // until that part drew again (never while the window is hidden), a cut in that spell left a second node tree with the
+    // flow. (A part whose memo is gone draws anew, as it would for any new layout: flowAnew.))
+    const D = this.flowDrawn;
+    if (D) for (const q of Object.keys(D)) if (D[q] && D[q].L !== this.L) D[q] = null;
   }
   alertCount() {
     this.counts();
