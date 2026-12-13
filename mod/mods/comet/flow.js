@@ -30,8 +30,10 @@
 //   replayed from now in the rhythm they came (REPLAY_MS at most), one ripple a row (the newest).
 // - Many touches: at most RIPPLES_PER ripples of one process run at once and RIPPLES_MAX in all (the screen stays
 //   readable: past about five of one colour their traces overlap on the guides they share near `/` and no one can tell
-//   which file each reaches; and each ripple builds a path a frame); a touch past that lights its row at once, with no
-//   ripple and no wait. A burst (many folders at once) is several ripples at once, up to the cap.
+//   which file each reaches; and each ripple builds a path a frame); a touch past that gets no ripple and ((MOD-2C4,
+//   TRUTH-2C's finding 10) lights with the latest ripple of the touches before it, so rows light in the order they were
+//   touched (lightLater); before, it lit at once, ahead of them). A burst (many folders at once) is several ripples at
+//   once, up to the cap.
 // - Follow: the newest ripple's row (newest), for main.js to hand to L2's monitor.followTo.
 // (Round 2 removed FXJ's travel between folders (the head stays at the root): flights, trails, jumps, the "−N s" marks and
 // the bursts' small comets; see f2-notes.md.)
@@ -217,6 +219,8 @@ export class Flow {
     this.held = [];
     // Rows not shown yet: key -> when each shows (its ripple at its parent); the rows the layout before had (known).
     this.waiting = new Map();
+    // ((MOD-2C4) Rows whose light comes with an earlier touch's ripple (a touch past the caps: lightLater): key -> when.)
+    this.lights = new Map();
     this.known = new Set();
     this.L = null;
     this.pic = null;
@@ -234,7 +238,7 @@ export class Flow {
   // Nothing drawn (boxes mode, no picture).
   clear() {
     this.heads.clear(); this.cables = []; this.byId.clear(); this.circleOf.clear(); this.join = null; this.ripples = []; this.sparks = []; this.held = [];
-    this.waiting.clear(); this.known = new Set(); this.L = null; this.ctx = null; this.gsig = null;
+    this.waiting.clear(); this.lights.clear(); this.known = new Set(); this.L = null; this.ctx = null; this.gsig = null;
     this.kl = {}; this.sid = undefined;
   }
   /** Layout L (tree mode, T2's rows) of picture PIC at NOW (the monitor's clock): its cables into the root and the new
@@ -290,6 +294,7 @@ export class Flow {
     for (const r of rows) if (!this.known.has(r.key)) fresh.add(r.key);
     this.known = new Set(rows.map(r => r.key));
     for (const k of [...this.waiting.keys()]) if (!this.known.has(k)) this.waiting.delete(k);
+    for (const k of [...this.lights.keys()]) if (!this.known.has(k)) this.lights.delete(k);
     this.wire(now);
     // ((M1) Every shown process, cable or not, for the process Inspector's list (words.js inspectSpace); the heads alone are
     // L.circles.)
@@ -325,7 +330,15 @@ export class Flow {
       }
       if (fl) for (const [k, t] of fl) if (!last.has(k)) last.set(k, t);
       const list = [...last.values()].sort((a, b) => a.t - b.t), t0 = list.length ? list[0].t : 0;
-      for (const t of list) this.ripple(t.row, t.pr, t.did, now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), fresh, sens.has(t.path) || Boolean(t.row.sens), t.path);
+      // ((MOD-2C4, TRUTH-2C's finding 10) In the order they were touched: a touch past the caps gets no ripple and lights
+      // with the latest ripple of the touches before it (lit: the latest light so far), not at once before them (`ls`
+      // lit its last two files first, the five before them 0.4-1.2 s later). No row lights later than the last ripple's.)
+      let lit = now;
+      for (const t of list) {
+        const start = now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), sensT = sens.has(t.path) || Boolean(t.row.sens);
+        if (this.ripple(t.row, t.pr, t.did, start, fresh, sensT, t.path)) { if (start + RIPPLE_MS > lit) lit = start + RIPPLE_MS; }
+        else if (lit > now && !sensT) this.lightLater(t.row.key, lit);
+      }
       this.hold(hid, now, list.length ? Math.min(t0, first) : first);
       // (A new row with no ripple of its own shows with its parent, never before it.)
       if (this.waiting.size) for (const r of rows) {
@@ -369,6 +382,12 @@ export class Flow {
       if (w == null || t < w) this.waiting.set(k, t);
     }
     return true;
+  }
+  // ((MOD-2C4) Row KEY's light at T (ms, later than now): a touch the caps leave without a ripple lights then, with the
+  // ripple of the touch before it, never before it; a ripple of its own later on keeps its own time (lightAt's latest).)
+  lightLater(key, t) {
+    const w = this.lights.get(key);
+    if (w == null || t > w) { this.lights.set(key, t); this.changed = true; }
   }
   // ((SHOW-M6) The touches the lens left out at the take at NOW (LIST: each process's newest HELD_PER, with pr and sens;
   // T0: the picture's first touch, its replay's start), held while their ripples would still run; the held ones over
@@ -544,6 +563,7 @@ export class Flow {
       }
     }
     if (this.waiting.size) for (const [k, t] of this.waiting) if (t <= now) { this.waiting.delete(k); this.shown = true; this.changed = true; }
+    if (this.lights.size) for (const [k, t] of this.lights) if (t <= now) { this.lights.delete(k); this.changed = true; }
     const over = Math.max(TRACE_MS, PULSE_MS, FLASH_MS);
     this.ripples = this.ripples.filter(r => now < r.start + RIPPLE_MS + over);
     this.sparks = this.sparks.filter(s => now < s.start + SPARK_MS + LAND_MS);
@@ -558,6 +578,8 @@ export class Flow {
   lightAt(key, now = this.now) {
     let t = null;
     for (const r of this.ripples) { const a = r.start + RIPPLE_MS; if (r.key === key && !r.mid && a > now && !(t >= a)) t = a; }
+    const w = this.lights.get(key);
+    if (w != null && w > now && !(t >= w)) t = w;
     return t;
   }
   // ((M1) FF's name for it.)
@@ -568,6 +590,7 @@ export class Flow {
     const out = new Map();
     for (const [k, t] of this.waiting) if (t > now) out.set(k, t);
     for (const r of this.ripples) { const a = r.start + RIPPLE_MS; if (!r.mid && a > now && !(out.get(r.key) >= a)) out.set(r.key, a); }
+    for (const [k, t] of this.lights) if (t > now && !(out.get(k) >= t)) out.set(k, t);
     return out;
   }
   /** The newest ripple started by NOW (its row is follow's: main.js hands it to monitor.followTo), or null. */
@@ -588,7 +611,7 @@ export class Flow {
    * waiting to show, beads on the joined stretch, ((F2c) a cable whose process ended, to fade out and go). */
   moving(now = this.now) {
     for (const c of this.cables) if (c.exit && (!c.grown || !c.head?.landed)) return true;
-    if (this.ripples.length || this.sparks.length || this.waiting.size) return true;
+    if (this.ripples.length || this.sparks.length || this.waiting.size || this.lights.size) return true;
     if (this.cables.some(c => c.ends != null)) return true;
     // ((SHOW-M5) A cable's lens fade going on.)
     if (this.cables.some(c => this.lensAt(c, now) !== (c.kTo ?? 1))) return true;

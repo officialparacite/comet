@@ -181,7 +181,8 @@ const arcBack = (c, u) => { const acc = F.arcOf(c.exit, c.J, c.bend); let s = 0,
   pass("the ripple: from / down the path's rows (row keys), 0.4 s whatever the depth, the same time a level; rows not shown yet wait till it reaches their parent, a new row with no ripple of its own with its parent; the light as it arrives; the spark then; follow's newest; a folded busy row pulses");
 }
 
-// ---- many touches: RIPPLES_PER of one process and RIPPLES_MAX in all at once; past that rows light at once --------
+// ---- many touches: RIPPLES_PER of one process and RIPPLES_MAX in all at once; past that rows light with the ripples
+// before them ((MOD-2C4, TRUTH-2C's finding 10) never ahead of them: before, they lit at once, first) --------
 {
   const spec = [["/", "dir"], ["/d/", "dir", "/"]];
   for (let i = 0; i < 40; i++) spec.push([`/d/f${i}`, "file", "/d/"]);
@@ -193,10 +194,12 @@ const arcBack = (c, u) => { const acc = F.arcOf(c.exit, c.J, c.bend); let s = 0,
   const mine = f.ripples.filter(r => r.by === "a");
   assert.equal(mine.length, F.RIPPLES_PER, `a burst of 12 of one process: ${F.RIPPLES_PER} ripples at once`);
   assert(f.ripples.length === F.RIPPLES_MAX, `${f.ripples.length} in all at most`);
-  const bare = Array.from({ length: 40 }, (_, i) => `/d/f${i}`).filter(k => !f.ripples.some(r => r.key === k));
-  assert(bare.length > 0 && bare.every(k => f.lightAt(k, NOW) === null), "past the caps: lit at once (no light waiting)");
+  const bare = Array.from({ length: 36 }, (_, i) => `/d/f${i}`).filter(k => !f.ripples.some(r => r.key === k));
+  // ((MOD-2C4) Touched at once (one time, 100), every ripple starts now: those past the caps light as the ripples land, with
+  // no ripple of their own, not before them.)
+  assert(bare.length > 0 && bare.every(k => f.lightAt(k, NOW) === NOW + F.RIPPLE_MS), `past the caps: lit with the ripples before them (${bare.map(k => f.lightAt(k, NOW) - NOW).slice(0, 3)})`);
   assert(bare.every(k => f.waits(k, NOW) === f.waits("/d/", NOW)), "and shown with their folder, never before it");
-  pass(`many touches: ${F.RIPPLES_PER} ripples of one process and ${F.RIPPLES_MAX} in all at once (a burst is several ripples at once); past that rows light at once, shown with their folder`);
+  pass(`many touches: ${F.RIPPLES_PER} ripples of one process and ${F.RIPPLES_MAX} in all at once (a burst is several ripples at once); past that rows light with the ripples before them (never ahead), shown with their folder`);
 }
 
 // ---- every width (L2's geometry, screen.js geoOf's numbers): drawn at each, nothing over the strips or columns ------
