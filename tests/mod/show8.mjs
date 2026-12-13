@@ -604,8 +604,20 @@ if (on(17)) {
   assert.equal(w.core.refused.filter(x => x.includes("--lag-drawn")).length, 1, `(--lag-drawn refused once: ${JSON.stringify(calls.slice(0, 3))})`);
   assert(k >= 0 && calls.length > k + 3 && calls.slice(k + 1).every(x => x.includes("--changes") && !x.includes("--lag-drawn")), `after a refusal of --lag-drawn the view asks with --changes and without it (${JSON.stringify(calls.slice(k, k + 3))}; 57b3d06: plain asks, no --changes)`);
   assert(m.pic?.seq === 6 && !m.noChanges && (m.changesN.refused ?? 0) === (c0.refused ?? 0), `--changes never taken for refused: its pictures drawn as before (${JSON.stringify(m.changesN)} from ${JSON.stringify(c0)}, drawn ${m.pic?.seq}, noChanges ${m.noChanges})`);
+  // ((MOD-2C2, REV-MOD-2C1 finding 5) Then the engine upgraded and started again: a new run that knows --lag-drawn. Its
+  // first picture drawn brings the option back, so the badge moves with the lag again, not with pictures only (f238fa4's
+  // stageCommit line had no check).)
+  const run0 = m.run, n1 = log.length;
+  w.core.noLagDrawn = false;
+  w.core.restart(run0 === null ? 5 : Number(run0) + 1);
+  // (The copy named no run (its engine had none): its ask after seq 6 waits until the 20 s wait runs out, answered then
+  // with the new run's newest picture.)
+  for (let s = 1; s <= 3; s++) { w.core.push(rwPic(s, H().clock + 50)); for (let i = 0; i < (s === 1 ? 60 : 40) && !(m.pic?.seq === s && m.run !== run0); i++) await frame(s === 1 ? 500 : 50); }
+  const calls1 = log.slice(n1).map(x => x.args), j = calls1.findIndex(x => x.includes("--lag-drawn"));
+  assert(m.run !== run0 && m.pic?.seq === 3 && !m.noLagDrawn && j >= 0 && calls1.slice(j).every(x => x.includes("--changes") && x.includes("--lag-drawn")), `an engine of another run that knows it: --lag-drawn comes back with its first picture drawn (run ${run0} -> ${m.run}, drawn ${m.pic?.seq}, noLagDrawn ${m.noLagDrawn}, calls ${JSON.stringify(calls1.slice(-2))})`);
+  assert.equal(w.core.refused.filter(x => x.includes("--lag-drawn")).length, 1, "(no refusal from the new engine)");
   noErrors(w);
-  pass("17: an engine that refuses --lag-drawn: the view stops sending that option and keeps --changes, asked again at once, its pictures as changes on");
+  pass("17: an engine that refuses --lag-drawn: the view stops sending that option and keeps --changes, asked again at once, its pictures as changes on; an engine of another run that knows it gets it back with its first picture");
 }
 
 // ---- 18. ⚠'s memo when the picture is let go (MOD-2C2, REV-MOD-2C1 finding 4) -------------------------------------------

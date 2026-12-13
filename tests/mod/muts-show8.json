@@ -214,5 +214,11 @@
   "main.js",
   "    // ((MOD-2C2, REV-MOD-2C1 finding 4) The memos with them (alertsMoved), as fail() does.)\n    this.alertsMoved();",
   "    // ((MOD-2C2, REV-MOD-2C1 finding 4) The memos with them (alertsMoved), as fail() does.)"
+ ],
+ [
+  "MOD2C2-8 (REV-MOD-2C1 5) --lag-drawn never comes back with another run (the badge moves with pictures only for the copy's life)",
+  "main.js",
+  "    if (this.noLagDrawn && this.run !== this.noLagDrawnRun) this.noLagDrawn = false;",
+  ""
  ]
 ]
