@@ -238,5 +238,17 @@
   "tree.js",
   "  const nodes = IX ? KI.nodes : !quick && samePlaces && !B.ix && B.nodes.size < NODES_MAX ? B.nodes : new Map(), gen = ++GEN_N;",
   "  const nodes = IX ? KI.nodes : !quick && samePlaces && KI ? KI.nodes : !quick && samePlaces && !B.ix && B.nodes.size < NODES_MAX ? B.nodes : new Map(), gen = ++GEN_N;"
+ ],
+ [
+  "L2C2-15 a lens layout of a newer picture takes its gray rows' +N from the kept index too",
+  "tree.js",
+  "  const KN = !ix && LENSIX.on && samePlaces && KI !== null && !KI.nodes.busy && lg !== null && !lg.dup && KI.ix.lid === lg.ix && KI.ix.ln === lg.n ? KI.nodes : null;",
+  "  const KN = !ix && LENSIX.on && samePlaces && KI !== null && !KI.nodes.busy && lg !== null && !lg.dup && KI.ix.lid === lg.ix ? KI.nodes : null;"
+ ],
+ [
+  "L2C2-16 a lens layout counts its gray rows' +N over every entry again",
+  "tree.js",
+  "  const KN = !ix && LENSIX.on && samePlaces && KI !== null && !KI.nodes.busy && lg !== null && !lg.dup && KI.ix.lid === lg.ix && KI.ix.ln === lg.n ? KI.nodes : null;",
+  "  const KN = null;"
  ]
 ]

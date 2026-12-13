@@ -407,8 +407,8 @@ if (on(6)) {
   // (And the paths whose row changed (rowLog) as a set: files.js deltaRows looks at each once, in any order.)
   const sigOf = L => { const s = layoutSig({ ...L, rowLog: L.rowLog ? { ...L.rowLog, paths: [...L.rowLog.paths].sort() } : L.rowLog }); s.rows = L.rows.map((r, i) => r.kind === "file" ? s.rows[i] : rowSig({ ...r, members: [...(r.members ?? [])].sort() })); return s; };
   const W = [false, true].map(keep => ({ keep, H: new VW.Health(), B: null, pics: new Map(), ix: null }));
-  let k = 0, resumedSame = 0, offs = 0, most = 0;
-  const r0 = TR.LENSIX.resumed;
+  let k = 0, resumedSame = 0, offs = 0, most = 0, grayOn = 0;
+  const r0 = TR.LENSIX.resumed, g0 = TR.LENSIX.grays ?? 0;
   for (const st of steps) {
     const sigs = [];
     for (const w of W) {
@@ -422,6 +422,7 @@ if (on(6)) {
       if (!lens && w.B.ix && st.click !== "off") w.ix = w.B.ix;
       // (Back to no lens after a click's lens on the same picture: the index the last quick layout left, kept.)
       if (w.keep && st.click === "off") { offs++; if (w.B.ix && w.B.ix === w.ix) resumedSame++; }
+      if (w.keep && st.click === "on" && w.B.rows.some(r => r.gray && r.kind === "dir")) grayOn++;
       sigs.push(sigOf(w.B));
     }
     TR.LENSIX.on = true;
@@ -434,6 +435,9 @@ if (on(6)) {
   assert(resumedSame === offs && offs >= 15, `each layout back to no lens after a click went on from the index the last quick layout left (${resumedSame} of ${offs}; 580c15a: a new index each time)`);
   assert(TR.LENSIX.resumed - r0 >= offs, `the kept index taken (${TR.LENSIX.resumed - r0})`);
   pass(`6: ${resumedSame} of ${offs} layouts back to no lens went on from the kept index`);
+  // (A lens on the picture shown: its gray folders' +N from the kept index's places, not from every entry and its folders.)
+  assert(grayOn >= 1 && (TR.LENSIX.grays ?? 0) - g0 === grayOn, `each click's lens layout with gray folders took their +N from the kept index (${(TR.LENSIX.grays ?? 0) - g0} of ${grayOn}; 8ef9d1f: none)`);
+  pass(`6: ${grayOn} click lens layouts with gray folders took their +N from the kept index`);
   // (6b: what must not be taken: an index kept from another Row life (it's set with the lens on), and one whose node tree a
   // cut-off layout left busy (CRASH4's mark). Both worlds lay those out afresh and the same.)
   const pic = base.find(s => !s.death && s.what === "picture 30")?.pic ?? base[0].pic, at = pic.at;
@@ -458,6 +462,23 @@ if (on(6)) {
   }
   assert.equal(TR.LENSIX.resumed, r1, "neither kept index taken");
   pass("6b: an index kept from another Row life, and one a cut-off layout left busy, not taken: the layout back to no lens the same as one made afresh");
+  // (6c: lenses on pictures shown with gray folders at the fold level (examples/ written and dead, src/ read): each lens's
+  // gray +N from the kept index, the same as counted over every entry.)
+  const g1 = TR.LENSIX.grays, picks = base.filter(s => !s.death && /^picture \d+$/.test(s.what ?? "")).filter((_, i) => i % 3 === 2).map(s => s.pic);
+  let grayLay = 0;
+  for (const pc of picks) {
+    const sigs = [[], []];
+    W.forEach((w, wi) => {
+      TR.LENSIX.on = w.keep;
+      const p = JSON.parse(JSON.stringify(pc));
+      const lay = (now, kinds) => { const lens = kinds ? LN.lensOf(kinds, LN.alertPathsOf(p)) : null, V = TV.treeVisible(p, { now, lens, count: null, whole: false, health: w.H, point: null }); w.B = TR.treeLayout(p, { before: w.B, now, visible: V, log: TV.logOf(p), busyOpen: true, rowlife: 10, foldto: 1 }); sigs[wi].push(sigOf(w.B)); if (w.keep && kinds && w.B.rows.some(r => r.gray && r.kind === "dir")) grayLay++; };
+      lay(pc.at, null); lay(pc.at + 50, ["write"]); lay(pc.at + 100, ["read"]); lay(pc.at + 150, ["new", "gone"]); lay(pc.at + 200, null);
+    });
+    TR.LENSIX.on = true;
+    sigs[0].forEach((a, i) => { const d = differs(a, sigs[1][i]); if (d) assert.fail(`6c picture ${pc.seq}, layout ${i}: the layouts differ with the index kept through the lens and not: ${d}`); });
+  }
+  assert(grayLay >= 5 && TR.LENSIX.grays - g1 === grayLay, `each lens layout with gray folders took their +N from the kept index (${TR.LENSIX.grays - g1} of ${grayLay})`);
+  pass(`6c: ${picks.length} pictures shown under three lenses each: ${grayLay} lens layouts with gray folders, their +N from the kept index, every layout the same`);
 }
 
 // ---- 2. show-engine's real scene ----------------------------------------------------------------------------------

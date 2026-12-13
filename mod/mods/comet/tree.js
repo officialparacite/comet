@@ -71,8 +71,9 @@ export const SWEEP = { on: true, n: 0 };
 export const DEATHS = { on: true, n: 0, rows: 0, why: {} };
 // ((LAYOUT-2C2) TEST-ONLY switch, on in the app: a layout that takes the whole path (a chip's lens, a search, held rows, the
 // whole space) keeps the quick index of the layout before it (L.ix0) for the next quick one; resumed counts the quick
-// layouts that took such a kept index. layout2c.mjs lays lens scenes out with it off and on and compares every layout.)
-export const LENSIX = { on: true, resumed: 0 };
+// layouts that took such a kept index, grays the whole-path layouts that took their gray rows' +N from it. layout2c.mjs
+// lays lens scenes out with it off and on and compares every layout.)
+export const LENSIX = { on: true, resumed: 0, grays: 0 };
 const NO_MEM = Object.freeze([]);
 // ((LAYOUT-2C) TEST-ONLY counts: the rows a staged layout copied from the drawn one (own), the clocks it kept for the commit.)
 export const COW = { copied: 0, settled: 0 };
@@ -1047,8 +1048,14 @@ export function treeLayout(pic, o = {}) {
   // place that would be rows when alive (none is: it's gray), but in `/`'s tree not those of a space standing alone (its
   // own tree shows them). The index counts them per node (allN); else counted here.)
   const grays = out.filter(r => r.gray && r.kind === "dir");
-  const allOf = a => nodes.get(a)?.allN ?? 0;
-  if (grays.length && ix) for (const r of grays) r.folded = allOf(r.a) - (r.tag === "/" ? alone.reduce((n, s) => n + (under(s.folder, r.a) ? allOf(s.folder) : 0), 0) : 0);
+  // ((LAYOUT-2C2) Without an index of its own, a whole-path layout of the very picture its kept index took last (a chip's
+  // lens on the picture shown: the same log) takes the counts from that index's places too: they don't depend on the lens
+  // (every touched entry below, alive or not). Else every entry and its folders up to `/` (a string a folder), as before.)
+  const lg = o.log ?? null;
+  const KN = !ix && LENSIX.on && samePlaces && KI !== null && !KI.nodes.busy && lg !== null && !lg.dup && KI.ix.lid === lg.ix && KI.ix.ln === lg.n ? KI.nodes : null;
+  const allNodes = ix ? nodes : KN;
+  const allOf = a => allNodes.get(a)?.allN ?? 0;
+  if (grays.length && allNodes) { if (KN) LENSIX.grays++; for (const r of grays) r.folded = allOf(r.a) - (r.tag === "/" ? alone.reduce((n, s) => n + (under(s.folder, r.a) ? allOf(s.folder) : 0), 0) : 0); }
   else if (grays.length) {
     const at = new Map(grays.map(r => [r.a, 0])), tagAt = new Map(grays.map(r => [r.a, r.tag]));
     for (const e of [...(pic?.files ?? []), ...(pic?.outside ?? [])]) {
