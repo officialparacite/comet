@@ -1471,6 +1471,26 @@ if (on(16)) {
         assert.equal(tab(), null, "(the Book let go: its series table goes)");
       } finally { Date.now = was; CH.SHARE_ON.on = share0; }
     }
+    // ((MOD-2C2, REV-MOD-2C1 finding 3) b4's third variant: a cut in hand()'s processes (a late place's process copied),
+    // the new arrivals made already: the space's late store keeps the last whole hand's two maps together, never the new
+    // arrivals with the processes' records of the hand before (f238fa4: came stored a call before the processes' map).)
+    {
+      const was = Date.now, T0 = 1796732000000;
+      let clk = T0;
+      Date.now = () => clk;
+      try {
+        const B4 = new CH.Book(null, () => 10000, null), x = (o = {}) => ({ id: "x1", v: o.v ?? 1, started: T0 - 100000, running: true, places: o.places ?? [], trail: o.trail ?? [] });
+        const pic = (seq, files, procs) => ({ kind: "picture", seq, run: 1, at: clk, behind_ms: 30000, files, outside: [], procs, alerts: [] });
+        B4.whole(pic(1, [e("f1", 1, T0 - 4000)], [x({ places: [["f1", "read", T0 - 4000]], trail: [["f1", T0 - 4000]] })]), "[]");
+        const came1 = B4.late.came, procs1 = B4.late.procs;
+        assert(came1.has("f1") && procs1.has("x1"), `(seq 1, 30 s behind: f1 and x1's place late: ${[...came1.keys()]}; ${[...procs1.keys()]})`);
+        clk += 500;
+        const hit = spin.hit;
+        cutIn(() => B4.whole(pic(2, [e("f1", 1, T0 - 4000), e("f2", 2, T0 - 3000)], [trapped(x({ v: 2, places: [["f2", "write", T0 - 3000]], trail: [["f1", T0 - 4000], ["f2", T0 - 3000]] }), "places")]), "[]"));
+        assert(spin.hit > hit && B4.busy, "(seq 2's hand cut off in its processes, f2's late copy made)");
+        assert(B4.late.came === came1 && B4.late.procs === procs1, `a cut in hand()'s processes leaves the late store's two maps from one hand, the last whole one's (came ${B4.late.came === came1 ? "kept" : `replaced: ${[...B4.late.came.keys()]}`}, procs ${B4.late.procs === procs1 ? "kept" : "replaced"}; f238fa4: the new arrivals stored with the old processes' records)`);
+      } finally { Date.now = was; }
+    }
   }
   if (part("c")) {
     // (c) A loop that's only slow is never started again: a quiet space (each ask waits its 20 s), the window hidden a while

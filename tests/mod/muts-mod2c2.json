@@ -28,5 +28,11 @@
   "changes.js",
   "    const gone = T.users > 0 && --T.users === 0;\n    this.shared = null;",
   "    this.shared = null;\n    const gone = T.users > 0 && --T.users === 0;"
+ ],
+ [
+  "MOD2C2-5 (REV-MOD-2C1 3) hand() stores the new arrivals before the processes' map (cut there: they're kept with the old processes' records)",
+  "changes.js",
+  "    const wasP = LS.procs, procsLate = new Map();",
+  "    const wasP = LS.procs, procsLate = new Map(); LS.came = came;"
  ]
 ]

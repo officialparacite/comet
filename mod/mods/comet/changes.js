@@ -543,7 +543,6 @@ export class Book {
       for (const p of was.keys()) look(p);
     }
     if (sub.size && D) for (const x of [D[0], D[1]]) if (x && Array.isArray(x.set)) x.set = x.set.map(e => sub.get(e) ?? e);
-    LS.came = came;
     for (const k of CHANGES_ONLY) delete pic[k];
     pic.kind = "picture";
     pic.files = lf.list;
@@ -562,7 +561,9 @@ export class Book {
       if (came.size || wasP.size || lateOn) lateProc(c, came, wasP.get(c.id), procsLate, lateNew, now);
       return c;
     });
-    LS.procs = procsLate;
+    // ((MOD-2C2, REV-MOD-2C1 finding 3) Both maps stored together, with no call between: cut in the processes' map, the store
+    // kept the new arrivals with the processes' records of the hand before.)
+    LS.came = came; LS.procs = procsLate;
     // ((MOD-2C1, REV-MOD-2C finding 5) An answer that changed nothing at the same seq (one for the lag alone: drawn or
     // not, the same picture) keeps the number of the one handed before, so the next picture's delta names the one drawn
     // and the visible set goes by the delta, not its whole pass.)
