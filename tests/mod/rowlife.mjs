@@ -877,7 +877,8 @@ if (on("q")) {
 // ---- r. (MOD-2C3, REV-MOD-2C2 finding 5) the owner's case with comet-core 5 s behind, through the monitor: ls's rows drawn
 // ---- on time at 0 s, comet-core stuck from then on (its answers for the lag alone), the rows gone at 3 s; the space
 // ---- switched away and back at 4.5 s, Row life raised to 10 s at 6 s, comet reopened at 6.5 s and comet's own layout
-// ---- shown again (a new copy) at 7.5 s: none comes back; a touch made at 5 s that comes at 10 s still shows (late)
+// ---- shown again (a new copy) at 7.5 s: none comes back; a touch made at 5 s that comes at 10 s still shows (late). And
+// ---- with comet-core 5 s behind as ls runs: its late rows keep their arrival through a reopened comet; a raise: none back
 if (on("r")) {
   const SP2 = { ...SP, id: "sp2", index: 2, name: "sp2", folder: `${HOME}/w/sp2`, active: false, tabs: [{ id: "tab-sp2", index: 1, name: "1", active: false }] };
   main.forgetHistories?.();
@@ -928,7 +929,34 @@ if (on("r")) {
   await until(20.6);
   assert.deepEqual(drawn(), [], "and goes then");
   noErrors(w);
-  pass("r: the owner's case with comet-core 5 s behind: ls's rows drawn on time die at 3 s; switched away and back, raised to 10 s, comet reopened, its layout shown again: none comes back; a touch made at 5 s arriving at 10 s shows late for its Row life");
+  {
+    // (The other reading of his case: comet-core already 5 s behind when ls runs. Its touches at 0 s come at 5 s, late
+    // copies living Row life (3 s) from then; comet reopened at 6.5 s: they keep that arrival and go at 8 s (23aa3bd: timed
+    // again by the new copy, to 9.5 s); raised to 10 s at 9 s: none comes back.)
+    main.forgetHistories?.();
+    const w2 = await world({ spaces: [SP], pics: [], history: 300, size: [1800, 1100], start: false, shared: { "comet.safety": false, "comet.rowlife": 3 } });
+    w2.core.home = HOME; w2.core.tmp = TMP;
+    w2.open(); await w2.frame(5); await w2.resize(1800, 1100);
+    const b0 = w2.h.clock + 100, bt = x => b0 + x * 1000;
+    const till = async x => { while (w2.h.clock < bt(x)) await w2.frame(Math.min(100, bt(x) - w2.h.clock)); };
+    const seen2 = () => { const out = []; for (const r of w2.monitor().L?.rows ?? []) if (r.kind === "file" && !r.gray) { const p = ALL.find(q => NAMES[q] === r.name); if (p) out.push(p); } return out.sort(); };
+    await till(5); w2.core.behind = 5000;
+    w2.core.push(picOf(1, bt(5), LS0.map(([p, t, id]) => [p, b0 + (t - T0), id])));
+    await till(5.5);
+    assert.deepEqual(seen2(), sorted(["Cargo.toml", "README.md", "src/main.rs"]), `(ls's touches from 0 s, 5 s late: shown from their arrival: ${seen2()})`);
+    await till(6.5);
+    await S.closeCopy(w2.root); w2.open(); await w2.frame(5); await w2.resize(1800, 1100);
+    await till(7.6);
+    assert.deepEqual(seen2(), sorted(["Cargo.toml", "README.md", "src/main.rs"]), `(comet reopened at 6.5 s: still shown at 7.6 s: ${seen2()})`);
+    await till(8.4);
+    assert.deepEqual(seen2(), [], `comet reopened while 5 s behind: ls's late rows keep their first arrival and go at 8 s (${seen2()}; 23aa3bd: timed again at the reopen, to 9.5 s)`);
+    await till(9);
+    for (let i = 0; i < 14; i++) await w2.click("rowlife-more");
+    await w2.frame(16);
+    assert.deepEqual(seen2(), [], "raised to 10 s at 9 s: none comes back");
+    noErrors(w2);
+  }
+  pass("r: the owner's case with comet-core 5 s behind: ls's rows drawn on time die at 3 s; switched away and back, raised to 10 s, comet reopened, its layout shown again: none comes back; a touch made at 5 s arriving at 10 s shows late for its Row life; ls's touches 5 s late keep their arrival through a reopened comet, and a raise brings none back");
 }
 
 // ---- s. (MOD-2C3, REV-ROWLIFE2 finding 2) Row life's changes kept however old: an old process's moment after two changes
