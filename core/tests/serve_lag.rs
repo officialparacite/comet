@@ -985,3 +985,24 @@ fn a_late_watcher_holds_no_answer_back_in_a_busy_stream() {
     let quick = gaps.iter().filter(|&&g| g < 600).count();
     assert!(quick * 5 >= gaps.len() * 4, "{quick} of {} gaps under 600 ms: {gaps:?}", gaps.len());
 }
+
+#[test]
+fn a_clock_set_back_while_behind_hides_no_lag() {
+    // (ENG-LAG2, the review's finding 4) The held engine above, its wall
+    // clock set back a minute 2.5 s into a 5 s stream (NTP or the owner;
+    // the lines' own times follow it, as eslogger's follow the Mac's clock):
+    // the newest time applied, a minute ahead of the clock now, is let go,
+    // so behind_ms says a second and more again soon after (before: 0 for
+    // the whole minute, and no hold).
+    let load = Load { fam: 100.0, opens: 20, bg: 10.0, orphans: 2.0, root: 500.0, secs: 5.0, outside: 500, shift_at: 2.5, shift_ms: -60_000, ..AS_BEFORE };
+    let opts = Opts { statuses: true, ..Opts::default() };
+    let m = measure_with("lag-clock", load, &[("COMET_SLOW_BATCH_MS", "40")], Duration::from_millis(500), opts);
+    let shifted = m.shifted_at.expect("the clock never set back");
+    let before = m.statuses.iter().filter(|s| s.0 < shifted).map(|s| s.1).max().unwrap_or(0);
+    let again = m.statuses.iter().find(|s| s.0 > shifted && s.1 >= 1_000).map(|s| s.0 - shifted);
+    eprintln!("lag-clock: behind up to {before} before the clock went back; 1 s again {again:?} ms after; statuses {:?}",
+        m.statuses.iter().map(|s| (s.0 - shifted, s.1)).collect::<Vec<_>>());
+    assert!(before >= 1_000, "not a second behind before the clock went back: {before}");
+    assert!(again.is_some_and(|d| d <= 3_000), "behind_ms a second or more again only {again:?} ms after the clock went back");
+    assert_eq!((m.after["behind_ms"].as_i64(), m.after["backlog"].as_i64()), (Some(0), Some(0)), "{}", m.after);
+}

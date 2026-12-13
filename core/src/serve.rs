@@ -1474,7 +1474,12 @@ impl Server {
         }
         self.taken += ready.len() as u64;
         if let Some(t) = ready.iter().map(|e| e.time).max() {
-            self.applied = Some(self.applied.map_or(t, |a| a.max(t)));
+            // A newest time ahead of the wall clock (the clock set back, or a
+            // line stamped ahead of it) is let go: else behind_ms read 0, and
+            // the hold couldn't engage, for as long as the clock went back
+            // (the review of ENG-LAG, its finding 4).
+            let kept = self.applied.filter(|&a| a <= wall);
+            self.applied = Some(kept.map_or(t, |a| a.max(t)));
         }
         self.engine.tick(wall);
         let now = Instant::now();
