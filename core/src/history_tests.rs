@@ -1316,6 +1316,54 @@ fn command_lines_are_kept_in_full_in_historys_memory_its_files_and_its_answers()
 }
 
 #[test]
+fn the_sixth_reviews_sixteen_commands_are_kept_as_typed() {
+    // The sixth review (rv-eh7/over.txt): agents' usual commands with a
+    // NAME=value in quotes read `zsh -c ***` in pictures, execs and History
+    // at 03fda87 (11 of 16). Since masking went (Dec 14 2026), each as typed.
+    let lines = [
+        "git commit -m \"Set RUST_LOG=debug\" && git push",
+        "grep -rn \"API_URL=\" src/ | head",
+        "echo \"HOME=$HOME\"",
+        "echo \"DEBUG=1\"; make test",
+        "sed -i '' 's/VERSION=1.2/VERSION=1.3/' Makefile",
+        "docker run --rm -e \"RUST_LOG=info\" img cargo test",
+        "env | grep \"^PATH=\"",
+        "printf \"%s\\n\" \"CC=clang\"",
+        "git log --oneline --grep='FOO=bar'",
+        "echo \"export PATH=$HOME/bin:$PATH\" >> ~/.zshrc",
+        "awk -F= '/^NAME=/{print $2}' /etc/os-release",
+        "cargo test -- --nocapture \"RUST_BACKTRACE=1\"",
+        "echo \"$(env LC_ALL=C date)\"",
+        "x=`LANG=C date`; echo $x",
+        "export PATH=\"/opt/bin:$PATH\"; which tool",
+        "FOO=1 make; echo \"done\"",
+    ];
+    // (Each run its own comet, so the picture shows every one's command line.)
+    let mut settings = Settings::defaults(Platform::Mac);
+    assert!(settings.show.set("repeats", true));
+    let mut s = S::with(engine_with(settings, false));
+    let shell = proc(20, 1, "/bin/zsh");
+    s.at(20, shell.clone(), What::Other("lookup".into()));
+    for (i, line) in lines.iter().enumerate() {
+        let t = 1_000 + 100 * i as i64;
+        let pid = 40 + i as i32;
+        s.fork(t, &shell, &proc(pid, 20, "/bin/zsh"));
+        s.exec(t + 1, &proc(pid, 20, "/bin/zsh"), "/bin/zsh", &["zsh", "-c", line]);
+        s.open(t + 2, &proc(pid, 20, "/bin/zsh"), &format!("/w/p/src/f{i}.rs"), false);
+    }
+    let p = s.pic(3_000);
+    let shown: Vec<&Value> = p["procs"].as_array().unwrap().iter().filter(|c| c["name"] == "zsh").collect();
+    let (execs, _, _) = s.e.execs_after(None, 3_000 * NS_PER_MS, 100);
+    for line in lines {
+        let want = json!(["zsh", "-c", line]);
+        let c = shown.iter().find(|c| c["argv"] == want).unwrap_or_else(|| panic!("{line:?} as typed in the picture: {:?}", shown.iter().map(|c| &c["argv"]).collect::<Vec<_>>()));
+        let id = c["id"].as_str().unwrap().to_string();
+        assert!(ask(&mut s, 3_100, &proc_ask(&id, false))["runs"].as_array().unwrap().iter().any(|r| r["argv"] == want), "{line:?} in History");
+        assert!(execs.iter().any(|e| e["argv"] == want), "{line:?} in execs");
+    }
+}
+
+#[test]
 fn a_file_is_a_library_read_only_while_every_touch_of_it_was_one() {
     // (Library reads on: they're recorded. The review's M35 survived once the
     // focus stopped using the asks' accumulator.)
