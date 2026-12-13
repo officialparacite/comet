@@ -223,7 +223,7 @@ fn fuse_check(p: &Places) -> Check {
                 "fuse",
                 false,
                 format!(
-                    "{} can't be read ({e}), so whether it turns on user_allow_other isn't known (with it on, a program of yours can mount a FUSE file system on /run/comet/user that can hang systemd, PID 1, when it looks there); the install paste checks it as root and refuses while it's on",
+                    "{} can't be read ({e}), so whether it turns on user_allow_other isn't known (with it on, a program of yours could mount a FUSE file system on /run/comet/user that hangs systemd, PID 1, when it looks there); the install paste checks it as root and refuses while it's on",
                     p.fuse_conf.display()
                 ),
             )
@@ -260,7 +260,9 @@ impl Systemctl {
     /// "no"; None when systemctl didn't answer.
     fn word(&self, args: &[&str]) -> Option<String> {
         let w = crate::run::output_any(&self.path, args, SYSTEMCTL).ok().map(|t| t.trim().to_string());
-        self.stuck.set(w.is_none());
+        if w.is_none() {
+            self.stuck.set(true);
+        }
         w
     }
 
@@ -272,7 +274,9 @@ impl Systemctl {
             args.insert(0, "--user");
         }
         let got = crate::run::output(&self.path, &args, SYSTEMCTL).ok().map(|t| t.lines().filter_map(|l| l.split_once('=').map(|(k, v)| (k.to_string(), v.to_string()))).collect());
-        self.stuck.set(got.is_none());
+        if got.is_none() {
+            self.stuck.set(true);
+        }
         got
     }
 }
