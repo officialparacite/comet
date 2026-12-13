@@ -620,6 +620,7 @@ impl Engine {
     pub fn seen(&mut self, space: usize, at: i64) {
         if let Some(w) = self.watched_mut(space) {
             w.seen = at;
+            w.unseen_let_go = 0;
             w.changed();
         }
     }

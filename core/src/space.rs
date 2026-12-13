@@ -672,6 +672,9 @@ pub struct Watched {
     pub shares: HashMap<Pidx, Share>,
     away: Vec<Away>,
     pub alerts: Vec<Alert>,
+    /// Alerts let go past ALERTS_CAP before the owner saw them: `unseen`
+    /// counts them too (SHOW-E4, BASH-T's bug 8: it stayed at the cap).
+    pub unseen_let_go: usize,
     pub hidden_reads: u64,
     /// When watching began, when the monitor opened, and the owner last looked.
     pub since: i64,
@@ -745,6 +748,7 @@ impl Watched {
             shares: HashMap::new(),
             away: Vec::new(),
             alerts: Vec::new(),
+            unseen_let_go: 0,
             hidden_reads: 0,
             since: at,
             opened: at,
@@ -823,7 +827,7 @@ impl Watched {
 
     /// The alerts the owner hasn't seen: those since `seen` (the red count).
     pub fn unseen(&self) -> usize {
-        self.alerts.iter().filter(|a| a.at > self.seen).count()
+        self.alerts.iter().filter(|a| a.at > self.seen).count() + self.unseen_let_go
     }
 
     /// Something changed that `seq` hasn't counted yet.
@@ -2162,6 +2166,8 @@ impl Watched {
         }
         if self.alerts.len() > ALERTS_CAP {
             let drop = self.alerts.len() - ALERTS_CAP;
+            let seen = self.seen;
+            self.unseen_let_go += self.alerts[..drop].iter().filter(|a| a.at > seen).count();
             self.alerts.drain(..drop);
             // Its pictures' alerts (and maybe unseen) changed (E10c).
             self.dirty = true;

@@ -997,6 +997,28 @@ fn basht_2_a_record_keeps_the_start_of_the_process_it_names() {
 }
 
 #[test]
+fn basht_8_unseen_counts_the_alerts_the_cap_let_go() {
+    // (SHOW-E4: BASH-T's bug 8, its script 12) 210 sensitive files read,
+    // each its own alert: the upkeep keeps the newest 200, and `unseen`
+    // says 210 (it stayed at the cap), then 218 after 8 more; once the
+    // owner looks, 0.
+    let mut s = S::new();
+    let cat = family(&mut s, "cat");
+    for k in 0..210 {
+        s.open(100 + k, &cat, &format!("/Users/o/.ssh/k{k}"), false);
+    }
+    s.e.maintain(1_000 * NS_PER_MS);
+    assert_eq!(s.pic(1_000)["unseen"], 210);
+    for k in 210..218 {
+        s.open(2_000 + k, &cat, &format!("/Users/o/.ssh/k{k}"), false);
+    }
+    s.e.maintain(3_000 * NS_PER_MS);
+    assert_eq!(s.pic(3_000)["unseen"], 218);
+    s.e.seen(0, 3_500 * NS_PER_MS);
+    assert_eq!(s.pic(3_600)["unseen"], 0);
+}
+
+#[test]
 fn fix_d7_a_save_through_a_temp_file_is_one_touch() {
     // An editor reads a.rs, writes its new text to a.rs.tmp and moves that
     // onto a.rs, all within a second: when the two histories meet, the
