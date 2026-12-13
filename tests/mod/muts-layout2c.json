@@ -182,7 +182,7 @@
  [
   "L2C-40 a cut relayout's or click turn's mark isn't seen",
   "main.js",
-  "    const lay = this.layWork > 0 || this.turnWork > 0;",
+  "    const lay = (this.layWork > 0 && now - this.layWork >= LOOP_BACK_MS) || (this.turnWork > 0 && now - this.turnWork >= LOOP_BACK_MS);",
   "    const lay = false;"
  ],
  [

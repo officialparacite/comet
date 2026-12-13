@@ -655,8 +655,9 @@ export class Monitor {
     const chain = Boolean(this.staging) && ((this.chainWork > 0 && this.chainWork === this.chainRun && now - (this.chainWorkAt ?? now) >= LOOP_BACK_MS) || (this.chainBack != null && now - this.chainBack >= LOOP_BACK_MS));
     const loop = Boolean(this.looping) && ((this.loopWork > 0 && this.loopWork === this.loopRun + 1 && now - (this.loopAt ?? now) >= LOOP_BACK_MS) || (this.loopOn != null && this.loopBack != null && now - this.loopBack >= LOOP_BACK_MS));
     // ((LAYOUT-2C, finding 8) A relayout or a click's second turn (layWork, turnWork: one job, no wait inside) seen marked
-    // from another job: cut off.)
-    const lay = this.layWork > 0 || this.turnWork > 0;
+    // from another job: cut off (or thrown). Once LOOP_BACK_MS old, as the others: a relayout that throws each time is laid
+    // out again at most once a check, not at every render.)
+    const lay = (this.layWork > 0 && now - this.layWork >= LOOP_BACK_MS) || (this.turnWork > 0 && now - this.turnWork >= LOOP_BACK_MS);
     return { chain, loop, lay };
   }
   // ((CRASH4) In every render of the copy and its parts (render must not start tasks or notify): a stage's swap left behind

@@ -266,16 +266,18 @@ if (on(3)) {
 if (on(4)) {
   const T0 = 1_796_731_700_000, HOME = "/Users/owner", F = `${HOME}/w/rift`;
   const SPc = { id: "sp2c0000000000000000000000000000004", name: "rift", folder: F, home: HOME, tmp: "/private/var/folders/00/owner/T", always: false, open: true, agents: [], depth: 3, depth_all: 6 };
-  const at = T0 + 30000, files = [];
+  // (The stub's clock as a world starts, less a little: the picture's time, its touches just before.)
+  const at = 1796731733998 - 100, files = [];
   for (let i = 0; i < 60; i++) { const did = i % 2 ? "read" : "write"; files.push({ path: `src/m${i % 6}/f${i}.rs`, did, last: at - 50, who: [[`p-${i % 3}@1`, did, 1, at - 50]] }); }
   const procs = [0, 1, 2].map(i => ({ id: `p-${i}@1`, pid: 10 + i, name: "cargo", argv: ["cargo"], argc: 1, parent: null, running: true, started: T0, ended: null, count: 1, at: null, files: [] }));
   const pic = { comet: 1, kind: "picture", seq: 7001, at, run: 7, space: SPc, files, outside: [], procs, alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
   const SPACE = { ...riftSpace(), id: SPc.id, folder: F, name: "rift" };
   const w = await world({ spaces: [SPACE], pics: [pic], size: [1800, 1100] }), m = w.monitor();
-  globalThis.__cometHost.clock = at;
   await w.frame(); await w.frame(100);
   assert(m.L?.mode === "tree" && !m.L.lens, "the picture laid out, no chip on");
   m.keepFading = () => {};
+  // (Its timer armed already fires once more, a second on: let it.)
+  await w.frame(1100);
   // (The cut: an entry whose path spins while the trap is on, read by the layout's visible set or tree.)
   const spin = { on: false, hit: 0 };
   const i0 = m.pic.files.findIndex(e => e.path === "src/m3/f3.rs"), e0 = m.pic.files[i0], v0 = e0.path;
@@ -296,8 +298,9 @@ if (on(4)) {
   assert(cut === 1 && spin.hit >= 1, `the click's second turn cut off in its layout (${cut}, the trap hit ${spin.hit})`);
   assert(!m.L.lens, "right after the cut the tree is still the old chips' (the cut's layout never ended)");
   let seen = null;
-  for (let t = 100; t <= 2000 && seen === null; t += 100) { await w.frame(100); if (m.L?.lens?.key === "read") seen = t; }
-  assert(seen !== null && seen <= 1200, `the tree laid out with the new chips ${seen} ms after the cut (within a check, LOOP_CHECK_MS; 57b3d06: not until the next layout)`);
+  for (let t = 100; t <= 4000 && seen === null; t += 100) { await w.frame(100); if (m.L?.lens?.key === "read") seen = t; }
+  // (The mark counts once LOOP_BACK_MS old, then the next check (LOOP_CHECK_MS) sees it.)
+  assert(seen !== null && seen <= 2200, `the tree laid out with the new chips ${seen} ms after the cut (within the mark's second and a check; 57b3d06: not until the next layout)`);
   assert((m.cuts ?? 0) > cuts0, `the cut counted (${(m.cuts ?? 0) - cuts0})`);
   assert(!m.layWork && !m.turnWork, "no mark left after the recovery");
   if (w.h.errors.length) throw w.h.errors[0];
