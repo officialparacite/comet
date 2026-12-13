@@ -681,11 +681,20 @@ export function treeLayout(pic, o = {}) {
     const k = kOf(cur);
     return (cur.busyD = !busyOpen && cur.dir && cur.live && !keepOpen.has(cur.a) && !cur.sens && byHand(cur) === undefined && liveIn(cur) > (wasBusy.has(k) ? BUSY_OPEN - 1 : BUSY_AT));
   };
+  // ((SHOW-M3) A node's own paths (its row's members): with the index, the array of the layout before while the node's
+  // version is the same (nothing came on, went off or was touched below it), so the row's rowOf isn't set again
+  // (members the same array: its paths the same); made afresh otherwise.)
+  const membersNow = n => {
+    if (!ix) return n.items.map(it => it.e.path);
+    if (n.memV === n.v && n.memG === mw - 1 && Array.isArray(n.mem0)) { n.memG = mw; return n.mem0; }
+    n.memV = n.v; n.memG = mw;
+    return (n.mem0 = n.items.map(it => it.e.path));
+  };
   // Live node N's row under row P (null: a tree's root) at DEPTH, in tree TAG at level LVL, then its rows below.
   function emit(n, P, depth, tag, lvl) {
     const cur = endOf(n), key = kOf(cur), hand = byHand(cur), sp = cur.space;
     const r = { key, a: cur.a, depth, parent: P?.key ?? null, name: null, up: P, kind: cur.dir ? "dir" : "file", node: cur, chain: n.chain ?? null,
-      space: sp ? sp.id ?? sp.key : null, pinned: cur === top, manual: hand === true, tag, lvl, members: cur.items.map(it => it.e.path),
+      space: sp ? sp.id ?? sp.key : null, pinned: cur === top, manual: hand === true, tag, lvl, members: membersNow(cur),
       gray: false, listed: false, busy: null, group: 0, folded: 0 };
     out.push(r);
     if (!cur.dir) return r;
@@ -698,7 +707,9 @@ export function treeLayout(pic, o = {}) {
       busyKeys.add(key);
       return r;
     }
-    const PL2 = planOf(cur), kids = PL2.kids.slice().sort(order), groups = PL2.groups.slice().sort((a, b) => byText(lower(a.name), lower(b.name)));
+    // ((SHOW-M3) Its kids in their order kept with its plan (the plan's made again whenever anything below it changed): a
+    // busy folder opened (Settings › Show › Busy folders open) sorted its hundreds of kids again at every layout.)
+    const PL2 = planOf(cur), kids = PL2.sorted ??= PL2.kids.slice().sort(order), groups = PL2.gsorted ??= PL2.groups.slice().sort((a, b) => byText(lower(a.name), lower(b.name)));
     // ((P2, item 4; real-wide at 16 and 26 s, 36 at 26 s: manim real_view3 flatten3) Its live rows first, folders first,
     // by name, then the rows kept from the past (gray) by name, folders and files mixed as `ls` lists them (T2b merged
     // the gray rows among the live ones, folders first: videos 21 at 29.5 s and 24 at 26 s, round 2's designed scenes).)
