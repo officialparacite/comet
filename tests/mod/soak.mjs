@@ -540,10 +540,10 @@ if (on(10)) {
   const panes = [{ pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false },
     { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false },
     { pane: "p51", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
-  const rec = { tok1: { pane: "p50", space: RIFT, beside: "p1" }, tok2: { pane: "p51", space: RIFT, beside: "p1" } };
-  const w = await world({ spaces: [riftSpace(), BETA], pics: [lastPic()], props: { space: RIFT, dock: "tok1" }, panes, size: [1800, 1100], claim: false,
+  const rec = { tok1: { pane: "p50", beside: "p1", point: RIFT }, tok2: { pane: "p51", beside: "p1", point: RIFT } };
+  const w = await world({ spaces: [riftSpace(), BETA], pics: [lastPic()], props: { dock: "tok1" }, panes, size: [1800, 1100], claim: false,
     focused: { space: RIFT, tab: "tb1", pane: "p1", terminal: "t1", shown: null, agent: null, cwd: "/" }, opened: [RIFT, "sp2"], history: 300, shared: { "comet.panes": rec } });
-  const m1 = w.monitor(), v2 = S.open(mod.main.default, { space: RIFT, dock: "tok2" }), m2 = v2.monitor;
+  const m1 = w.monitor(), v2 = S.open(mod.main.default, { dock: "tok2" }), m2 = v2.monitor;
   const frame = async ms => { await S.settle(); if (ms) await S.advance(ms); await S.settle(); for (const v of [w.root, v2]) if (!w.h.dead.has(v)) S.draw(v); await S.settle(); };
   const base = lastPic(), N = 120;
   // (Beta busy: kiro writing N files of its own, a make that ran and ended, a new one every picture.)
@@ -623,9 +623,9 @@ if (on(10)) {
   // heartbeat joining the same dead ask every 45 s.)
   {
     mod.main.forgetPolls?.();
-    const w2 = await world({ spaces: [riftSpace(), BETA], pics: [lastPic()], props: { space: RIFT, dock: "tok1" }, panes, size: [1800, 1100], claim: false,
+    const w2 = await world({ spaces: [riftSpace(), BETA], pics: [lastPic()], props: { dock: "tok1" }, panes, size: [1800, 1100], claim: false,
       focused: { space: RIFT, tab: "tb1", pane: "p1", terminal: "t1", shown: null, agent: null, cwd: "/" }, opened: [RIFT, "sp2"], history: 300, shared: { "comet.panes": rec } });
-    const n1 = w2.monitor(), u2 = S.open(mod.main.default, { space: RIFT, dock: "tok2" }), n2 = u2.monitor;
+    const n1 = w2.monitor(), u2 = S.open(mod.main.default, { dock: "tok2" }), n2 = u2.monitor;
     const fr = async ms => { await S.settle(); if (ms) await S.advance(ms); await S.settle(); for (const v of [w2.root, u2]) if (!w2.h.dead.has(v)) S.draw(v); await S.settle(); };
     w2.core.bySpace = { sp2: [picB(1)] };
     for (let i = 0; i < 12 && !(n1.bg?.get("sp2")?.seq >= 1 && n2.bg?.get("sp2")?.seq >= 1); i++) await fr(60);
@@ -1008,13 +1008,13 @@ if (on(15)) {
     // ((CRASH5) No table of an earlier section's views (a whole soak run leaves some open): this run's own are counted.)
     CH.forgetShares?.();
     const w = await world({ spaces: [SP], start: false, history: 0, props: {}, panes: PANES, claim: false, opened: [SP.id],
-      focused: { space: SP.id, tab: "tb1", pane: "p1", terminal: "t1", shown: null, agent: null, cwd: "/" }, shared: { "comet.panes": { tok1: { pane: "p50", space: SP.id, beside: "p1" } } } });
+      focused: { space: SP.id, tab: "tb1", pane: "p1", terminal: "t1", shown: null, agent: null, cwd: "/" }, shared: { "comet.panes": { tok1: { pane: "p50", beside: "p1", point: SP.id } } } });
     const core = w.core, series = new Map();
     core.e8 = true;
     core.series = { get: k => { let X = series.get(k); if (!X) series.set(k, X = FK.changesSeries([60000, 4])); return X; }, set: (k, v) => series.set(k, v), clear: () => series.clear(), has: k => series.has(k) };
     w.h.clock = P0.at;
     core.push(P0);
-    const lay = S.open(mod.main.default, {}), pane = S.open(mod.main.default, { space: SP.id, dock: "tok1" }), roots = [lay, pane];
+    const lay = S.open(mod.main.default, {}), pane = S.open(mod.main.default, { dock: "tok1" }), roots = [lay, pane];
     const fr = async ms => { await S.settle(); if (ms) await S.advance(ms); await S.settle(); for (const r of roots) if (!w.h.dead.has(r)) S.draw(r); };
     for (const [r, size] of [[lay, [2560, 1440]], [pane, [700, 900]]]) { w.root = r; await fr(); await w.resize(...size); }
     w.root = lay;

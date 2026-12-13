@@ -163,7 +163,7 @@ const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()],
   assert(countIn(15340) === "15k", "a big count compact in the strip (15k)");
   noErrors(w);
   // ((M5) On L2's real geo a 760 px pane is narrow: its chips in its files strip, neither in the bar nor in its "…".)
-  const paneAt = async W => { const p = await world({ pics: [lastPic()], props: { space: RIFT, dock: "tok1" }, size: [W, 700], claim: false, panes: [{ pane: "p9", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }], shared: { "comet.panes": { tok1: { pane: "p9", space: RIFT, beside: "p1" } } } }); await p.frame(5); return p; };
+  const paneAt = async W => { const p = await world({ pics: [lastPic()], props: { dock: "tok1" }, size: [W, 700], claim: false, panes: [{ pane: "p9", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }], shared: { "comet.panes": { tok1: { pane: "p9", beside: "p1", point: RIFT } } } }); await p.frame(5); return p; };
   const p7 = await paneAt(760);
   assert(p7.monitor().geo.tier === "narrow" && !p7.ids(x => /^top-kind:/.test(x)).length && !(p7.monitor().overGone ?? []).includes("kinds") && p7.byId("strip-kinds"),
     `a 760 px pane: narrow, its chips in its files strip, not in the bar nor its "…" (${p7.monitor().overGone})`);
@@ -360,7 +360,7 @@ async function settingsWin(w, overlay = "ov1") {
 // ---- (drawn over everything, whatever the Inspector shows) and the words; off it, neither; let go on it: recorded ------
 {
   const Z = 0.9, size = [900, 700];
-  const p = await world({ spaces: [riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: true }, { id: "tb2", index: 2, name: "2", active: false }] })], pics: [lastPic()], zoom: Z, props: { space: RIFT, dock: "tok1" }, panes: [{ pane: "p3", terminal: "t3", tab: "tb2", title: "cargo", name: null, focused: false, zoomed: false }, { pane: "p9", terminal: null, mod: "comet", tab: "tb2", title: "comet", name: null, focused: false, zoomed: false }], size, claim: false, shared: { "comet.panes": { tok1: { pane: "p9", space: RIFT, beside: "p3" } } } });
+  const p = await world({ spaces: [riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: true }, { id: "tb2", index: 2, name: "2", active: false }] })], pics: [lastPic()], zoom: Z, props: { dock: "tok1" }, panes: [{ pane: "p3", terminal: "t3", tab: "tb2", title: "cargo", name: null, focused: false, zoomed: false }, { pane: "p9", terminal: null, mod: "comet", tab: "tb2", title: "comet", name: null, focused: false, zoomed: false }], size, claim: false, shared: { "comet.panes": { tok1: { pane: "p9", beside: "p3", point: RIFT } } } });
   await p.frame(5);
   await p.click("top-tab-name:mac");
   await p.frame(5);

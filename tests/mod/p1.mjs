@@ -25,8 +25,8 @@ const PANES = [{ pane: "p9", terminal: null, mod: "comet", tab: "tb1", title: "c
 const treeWorld = async (W = 1920, o = {}) => {
   const pane = Boolean(o.pane), H = o.h ?? (pane ? 900 : 1080);
   const w = await world({ ...(o.spaces ? { spaces: o.spaces } : {}), pics: [o.pic ?? lastPic()], size: [W, H], claim: !pane,
-    shared: { "comet.safety": false, ...(pane ? { "comet.panes": { tok1: { pane: "p9", space: RIFT, beside: "p1" } } } : {}), ...(o.shared ?? {}) },
-    ...(pane ? { props: { space: RIFT, dock: "tok1" }, panes: PANES } : {}) });
+    shared: { "comet.safety": false, ...(pane ? { "comet.panes": { tok1: { pane: "p9", beside: "p1", point: RIFT } } } : {}), ...(o.shared ?? {}) },
+    ...(pane ? { props: { dock: "tok1" }, panes: PANES } : {}) });
   await w.frame(5); await w.resize(W, H); await w.frame(5);
   return w;
 };

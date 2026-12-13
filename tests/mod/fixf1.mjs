@@ -143,10 +143,10 @@ if (on()) {
 
 // ---- 3. (item 4) the rows where the videos draw them; the background even ------------------------------------------------
 if (on()) {
-  for (const [props, form, top] of [[{}, "comet's own layout", 66], [{ space: "sp" }, "a pane", 52]]) {
+  for (const [props, form, top] of [[{}, "comet's own layout", 66], [{ dock: "tokS" }, "a pane", 52]]) {
     main.forgetHistories?.();
     const pic = picOf(1, T0, [proc("c1", "cargo", [["src/a.rs", "read", T0 - 50]])], [file("src/a.rs", [["c1", "read", 1, T0 - 50]])]);
-    const w = await world({ spaces: [SP], pics: [pic], history: 300, size: [1800, 1000], shared: { "comet.safety": false }, props });
+    const w = await world({ spaces: [SP], pics: [pic], history: 300, size: [1800, 1000], shared: { "comet.safety": false, ...(props.dock ? { "comet.panes": { tokS: { pane: "pS", beside: null, point: SP.id } } } : {}) }, props });
     await w.frame(5); await steps(w, 1200);
     const m = w.monitor(), b = m.rowBox(m.list.pinned()), G = m.list.geo(), C = TB.chromeOf(form === "a pane", true, null);
     assert(b, `(${form}: / placed)`);

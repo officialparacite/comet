@@ -179,11 +179,11 @@ const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: nul
 
 // ---- (B1) the mark, "Dock where?" and the Inspector toggle (contract.md, Dec 10 ~03:45) ----------------------
 const B1P50 = () => [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
-const B1TOK = () => ({ "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } });
+const B1TOK = () => ({ "comet.panes": { tok1: { pane: "p50", beside: "p1", point: RIFT } } });
 const API = () => riftSpace({ id: "sp2", name: "api", active: false, folder: "/Users/owner/api", tabs: [{ id: "tb7", index: 1, name: "server", active: true }] });
 
 const P50 = () => [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
-const TOK = () => ({ "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } });
+const TOK = () => ({ "comet.panes": { tok1: { pane: "p50", beside: "p1", point: RIFT } } });
 
 // ---- the fix pass (the review of the merged monitor, Dec 9 ~23:05: mon-review-notes.md) -------------------------
 // Every string drawn anywhere in tree T (each element's own text children).
@@ -774,11 +774,11 @@ if (partly("#89: (fix 2) a preset's Try switches are written only once all its â
   pass("(fix 2) a preset's Try switches are written only once all its comet-core settings commands have gone through; one that fails (too slow) stops the batch, the window saying in its problem place which preset was applied only in part (or not at all), why, and what was and wasn't set; a setting comet-core here doesn't have is said and the rest set; an old problem is cleared before a batch, so it doesn't stop one");
 }
 {
-  // Finding 7: Q keeps the records of the panes it leaves. From the layout: p50 (beside p1) closed, its record gone;
-  // p60, alone in api's only tab, stays, and keeps its record.
+  // Finding 7: Q keeps the records of the panes it leaves. ((DOCK-2C) A docked pane closes only by its own âœ•: from the
+  // layout, Q closes none, p50 (beside p1) and p60 (alone in api's only tab) both stay, their records kept, showing nothing.)
   const panes = [...PANES(), { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false },
     { pane: "p60", terminal: null, mod: "comet", tab: "tb9", title: "comet", name: null, focused: false, zoomed: false }];
-  const rec = { tok1: { pane: "p50", space: RIFT, beside: "p1" }, tok2: { pane: "p60", space: RIFT, beside: "p8" } };
+  const rec = { tok1: { pane: "p50", beside: "p1", point: RIFT }, tok2: { pane: "p60", beside: "p8", point: RIFT } };
   for (const refused of [false, true]) {
     const w = await world({ spaces: [riftSpace({ tabs: [{ id: "tb1", index: 1, name: "1", active: true }, { id: "tb2", index: 2, name: "2", active: false }] }), API2()], pics: [FAM], panes, focused: FOCUS, claim: true, shared: { "comet.panes": rec } });
     await w.frame(600);
@@ -788,25 +788,24 @@ if (partly("#89: (fix 2) a preset's Try switches are written only once all its â
     const pw = (w.h.sharedWrites ?? []).filter(([k]) => k === "comet.panes").length;
     await w.oldKey("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
     await w.frame(10); await w.frame();
-    if (!refused) {
-      assert.deepEqual(w.h.ran.filter(x => x.name === "pane.close").map(x => x.args.pane), ["p50"], "p50 closed; p60 left (closing it would close api)");
-      assert.deepEqual(w.h.shared.get("comet.panes"), { tok2: rec.tok2 }, "p60's record kept, p50's gone");
-      assert.equal((w.h.sharedWrites ?? []).filter(([k]) => k === "comet.panes").length, pw + 1, "comet.panes written once");
-    } else assert.deepEqual(w.h.shared.get("comet.panes"), { tok1: { ...rec.tok1, closed: true }, tok2: rec.tok2 }, "p50 not closed: its record kept too, (PS) closed (it shows rift no more)");
+    // ((DOCK-2C) Herdr refusing pane.close changes nothing: none is asked.)
+    assert.deepEqual(w.h.ran.filter(x => x.name === "pane.close").map(x => x.args.pane), [], "(DOCK-2C) no pane closed: p50 and p60 stay");
+    assert.deepEqual(w.h.shared.get("comet.panes"), { tok1: { pane: "p50", beside: "p1" }, tok2: { pane: "p60", beside: "p8" } }, "(DOCK-2C) both records kept, their points dropped: they show nothing");
+    assert.equal((w.h.sharedWrites ?? []).filter(([k]) => k === "comet.panes").length, pw + 1, "comet.panes written once");
     noErrors(w);
   }
 }
 {
-  // The lone pane's own Q: it stays, its record with it ((PS) closed); (PS) @ pointing it at a space, it's a monitor
+  // The lone pane's own Q: it stays, its record with it ((DOCK-2C) its point dropped); (PS) @ pointing it at a space, it's a monitor
   // that knows its own pane again, and a second Q says again that it stays (not that it can't close itself).
   const panes = [{ pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: true, zoomed: false }];
-  const rec = { tok1: { pane: "p50", space: RIFT, beside: "p1" } };
-  const w = await world({ spaces: [riftSpace(), API2()], pics: [FAM], props: { space: RIFT, dock: "tok1" }, panes, focused: { ...FOCUS, pane: "p50" }, claim: false, shared: { "comet.panes": rec } });
+  const rec = { tok1: { pane: "p50", beside: "p1", point: RIFT } };
+  const w = await world({ spaces: [riftSpace(), API2()], pics: [FAM], props: { dock: "tok1" }, panes, focused: { ...FOCUS, pane: "p50" }, claim: false, shared: { "comet.panes": rec } });
   const Q = async () => { w.fire(w.tree().root, "on_mouse_down:left", { button: "left", click_count: 1, modifiers: {} }); await w.oldKey("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } }); await w.frame(10); await w.frame(); };
   await Q();
   const m = w.monitor();
   assert.equal(m.state, "lone", "it stays: its space's only pane");
-  assert.deepEqual(w.h.shared.get("comet.panes"), { tok1: { ...rec.tok1, closed: true } }, "its record kept, (PS) closed");
+  assert.deepEqual(w.h.shared.get("comet.panes"), { tok1: { pane: "p50", beside: "p1" } }, "its record kept, (DOCK-2C) its point dropped: it shows nothing");
   assert.equal(m.nav.myPane(), "p50", "it knows its own pane");
   S.setShared("comet.mark", { space: "sp2", at: 9 });
   await w.frame(); await w.frame(10); await w.frame(600);
@@ -848,8 +847,8 @@ if (partly("#89: (fix 2) a preset's Try switches are written only once all its â
 // ---- the file's name after it gives way with "â€¦"; the rows keep their fixed height (the lines count on it) ----
 const U1 = {};
 
-// ---- (PS) a docked pane shows its own space (contract.md, Dec 10 ~16:15): the layout the marked space, a pane the
-// ---- space it sits in unless @ pointed it elsewhere; | moves; off screen nothing asked; Q per form; tracking per
+// ---- (PS) a docked pane shows its own space (contract.md, Dec 10 ~16:15): the layout the marked space, a pane ((DOCK-2C)
+// ---- the one picked in its @ list, else none); | moves; off screen nothing asked; Q per form; tracking per
 // ---- view; a space no view shows closed in the engine ----
 const PSA = () => riftSpace({ id: "spA", name: "alpha", folder: "/Users/owner/alpha", tabs: [{ id: "tbA", index: 1, name: "1", active: true }] });
 const PSB = () => riftSpace({ id: "spB", name: "beta", active: false, folder: "/Users/owner/beta", tabs: [{ id: "tbB", index: 1, name: "1", active: true }] });
@@ -860,7 +859,7 @@ async function psWorld({ mark = "spC", rec, panes, places = {} } = {}) {
   const w = await world({ spaces: [PSA(), PSB(), PSC()], pics: [FAM], opened: [],
     panes: panes ?? [psTerm("pA1", "tbA"), psPane("pA", "tbA"), psTerm("pB1", "tbB"), psPane("pB", "tbB"), psTerm("pC1", "tbC")],
     focused: { space: "spA", tab: "tbA", pane: "pA1", terminal: "tpA1", shown: null, agent: null, cwd: "/" },
-    shared: { "comet.mark": mark ? { space: mark, at: 1 } : null, "comet.panes": rec ?? { tA: { pane: "pA", space: "spA", beside: "pA1" }, tB: { pane: "pB", space: "spB", beside: "pB1" } },
+    shared: { "comet.mark": mark ? { space: mark, at: 1 } : null, "comet.panes": rec ?? { tA: { pane: "pA", beside: "pA1", point: "spA" }, tB: { pane: "pB", beside: "pB1", point: "spB" } },
       ...Object.fromEntries(Object.entries(places).map(([id, pl]) => [`comet.place.${id}`, pl])) } });
   // (Each space's own picture: the answer to next --space X names X and has a file only X has.)
   const answer = w.core.answer.bind(w.core);
@@ -890,7 +889,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   const pa = w.pane({ dock: "tA", space: "spA" }), pb = w.pane({ dock: "tB", space: "spB" });
   await w.all(10); await w.all(10);
   const L = w.monitor(), A = pa.monitor, B = pb.monitor;
-  assert.deepEqual([L.form, L.space?.id, A.form, A.space?.id, B.form, B.space?.id], ["layout", "spC", "pane", "spA", "pane", "spB"], "the layout shows the marked space, each pane the space it sits in");
+  assert.deepEqual([L.form, L.space?.id, A.form, A.space?.id, B.form, B.space?.id], ["layout", "spC", "pane", "spA", "pane", "spB"], "the layout shows the marked space, each pane the space picked in it");
   assert(A.pic?.space?.id === "spA" && A.pic.files.some(f => f.path === "only-spA.txt") && w.core.open.has("spA"), "pane A: alpha opened, alpha's own picture");
   assert(nextsFor(w, "spC") > 0 && L.pic && !L.pic.files.some(f => f.path === "only-spA.txt"), "the layout: gamma's picture meanwhile");
   // ((B2-Xb) An old place's folder isn't read: entering went with boxes mode, the space's folder is the one shown.)
@@ -909,7 +908,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   // @ in pane A: beta in this pane alone (its record's point); alpha, shown nowhere now, closed in the engine.
   const n0 = w.core.calls.length;
   S.call(pa, "event", cx => A.openMenu("mark", cx));
-  assert.deepEqual(A.menu.items.map(x => [x.label, x.marked, Boolean(x.own)]), [["alpha", true, true], ["beta", false, false], ["gamma", false, false]], "@ in a pane: the space it shows carries comet's icon; the one it sits in is its own");
+  assert.deepEqual(A.menu.items.map(x => [x.label, x.marked, Boolean(x.own)]), [["alpha", true, true], ["beta", false, false], ["gamma", false, false]], "@ in a pane: the space it shows carries comet's icon; the one it sits in named as a cue (own)");
   S.call(pa, "event", cx => A.menuPick(1, cx));
   await w.all(10); await w.all(10);
   assert.deepEqual([A.space?.id, w.h.shared.get("comet.panes").tA.point, w.h.shared.get("comet.mark")?.space, L.space?.id, B.space?.id], ["spB", "spB", "spC", "spC", "spB"], "@ beta: this pane alone shows beta; the mark and the other views stay");
@@ -918,7 +917,7 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   S.call(pa, "event", cx => A.openMenu("mark", cx));
   S.call(pa, "event", cx => A.menuPick(0, cx));
   await w.all(10); await w.all(600);
-  assert.deepEqual([A.space?.id, "point" in w.h.shared.get("comet.panes").tA], ["spA", false], "@ alpha, the space it sits in: back, the point dropped");
+  assert.deepEqual([A.space?.id, w.h.shared.get("comet.panes").tA.point], ["spA", "spA"], "(DOCK-2C) @ alpha, the space it sits in: shown, kept as its point (Enter always sets it)");
   assert(!w.core.calls.slice(n0).some(c => c.join(" ") === "close --space spB") && w.core.open.has("spB") && w.core.open.has("spA"), "beta, still shown by pane B, kept open; alpha opened again");
   assert.deepEqual([A.nav.folder, A.filters.good], ["", "cargo"], "alpha's place and filters back");
   // Tracking alpha's terminal: every view of alpha, the others left alone; a pane's own move clears nothing; (F3, the
@@ -945,8 +944,9 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   noErrors(w);
 }
 {
-  // | moves pane A to gamma's tab: the new pane sits in gamma and shows it; the old pane closes by its id, and alpha,
-  // shown nowhere now, closes in the engine. Pointed at beta (@), then moved to alpha's tab, it keeps showing beta.
+  // | moves pane A to gamma's tab: ((DOCK-2C) the new pane sits in gamma and shows alpha still, its point gone with it);
+  // the old pane closes by its id, and alpha, shown by the new one, stays open. Pointed at beta (@), then moved to
+  // alpha's tab, it keeps showing beta.
   const w = await psWorld({ mark: "spB" });
   const pa = w.pane({ dock: "tA", space: "spA" });
   await w.all(10); await w.all(10);
@@ -956,11 +956,11 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   S.call(pa, "event", cx => A.nav.moveTo({ kind: "tab", tab: "tbC", space: "spC", spaceName: "gamma", label: "1" }, cx));
   await w.all(60); await w.all(10);
   const made = w.h.splits.at(-1), split = w.h.ran.find(x => x.name === "pane.split"), tok = split.args.props.dock;
-  assert.deepEqual([made.tab, split.args.props.space, w.h.shared.get("comet.panes")[tok]], ["tbC", "spC", { pane: made.pane, space: "spC", beside: "pC1" }], "split in gamma's tab, its props and record naming gamma");
-  const pc = w.pane({ dock: tok, space: "spC" });
+  assert.deepEqual([made.tab, split.args.props, w.h.shared.get("comet.panes")[tok]], ["tbC", { dock: tok }, { pane: made.pane, beside: "pC1", point: "spA" }], "(DOCK-2C) split in gamma's tab, its props the token alone, its record with the point it had (alpha)");
+  const pc = w.pane({ dock: tok });
   await w.all(10); await w.all(10);
-  assert.equal(pc.monitor.space?.id, "spC", "the moved pane shows gamma, where it sits");
-  assert(w.h.paneClosed?.some(x => x.pane === "pA") && w.core.calls.slice(n0).some(c => c.join(" ") === "close --space spA") && !w.core.open.has("spA"), "the old pane closed by its id; alpha, shown nowhere now, closed in the engine");
+  assert.equal(pc.monitor.space?.id, "spA", "(DOCK-2C) the moved pane shows alpha still, not gamma where it sits");
+  assert(w.h.paneClosed?.some(x => x.pane === "pA") && !w.core.calls.slice(n0).some(c => c.join(" ") === "close --space spA") && w.core.open.has("spA"), "the old pane closed by its id; alpha, shown by the moved pane, kept open");
   // (The owner is in gamma now, where the moved pane is.)
   for (const x of w.h.spaces) x.active = x.id === "spC";
   S.call(pc, "event", cx => pc.monitor.nav.point("spB", "beta", cx));
@@ -970,22 +970,22 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   S.call(pc, "event", cx => pc.monitor.nav.moveTo({ kind: "tab", tab: "tbA", space: "spA", spaceName: "alpha", label: "1" }, cx));
   await w.all(60); await w.all(10);
   const split2 = w.h.ran.filter(x => x.name === "pane.split").at(-1), made2 = w.h.splits.at(-1);
-  assert.deepEqual(w.h.shared.get("comet.panes")[split2.args.props.dock], { pane: made2.pane, space: "spA", beside: "pA1", point: "spB" }, "its point goes with it");
-  const pd = w.pane({ dock: split2.args.props.dock, space: "spA" });
+  assert.deepEqual(w.h.shared.get("comet.panes")[split2.args.props.dock], { pane: made2.pane, beside: "pA1", point: "spB" }, "its point goes with it");
+  const pd = w.pane({ dock: split2.args.props.dock });
   await w.all(10);
   assert.equal(pd.monitor.space?.id, "spB", "moved to alpha's tab, it shows beta still");
   assert(!w.core.calls.slice(n1).some(c => c[0] === "close"), "beta, marked, never closed by the move");
   noErrors(w);
 }
 {
-  // Q in the layout: the marked space closed, the mark cleared, only the panes showing it closed by their ids; alpha's
-  // pane stays and still shows alpha. Before that, the layout's @ moving the mark away from beta while beta's panes
+  // Q in the layout: the marked space closed, the mark cleared, ((DOCK-2C) no pane closed: the panes showing it stay,
+  // showing nothing); alpha's pane still shows alpha. Before that, the layout's @ moving the mark away from beta while beta's panes
   // show it: beta stays open.
   // (tX: the record of a pane Herdr no longer has, once in gamma: it shows nothing. pD: alone in delta's only tab,
   // pointed at beta.)
   const panes = [psTerm("pA1", "tbA"), psPane("pA", "tbA"), psTerm("pB1", "tbB"), psPane("pB", "tbB"), psPane("pB2", "tbB"), psTerm("pC1", "tbC"), psPane("pD", "tbD")];
-  const rec = { tA: { pane: "pA", space: "spA", beside: "pA1" }, tB: { pane: "pB", space: "spB", beside: "pB1" }, tB2: { pane: "pB2", space: "spB", beside: "pB1" },
-    tX: { pane: "p999", space: "spC", beside: "pC1" }, tD: { pane: "pD", space: "spD", beside: null, point: "spB" } };
+  const rec = { tA: { pane: "pA", beside: "pA1", point: "spA" }, tB: { pane: "pB", beside: "pB1", point: "spB" }, tB2: { pane: "pB2", beside: "pB1", point: "spB" },
+    tX: { pane: "p999", beside: "pC1", point: "spC" }, tD: { pane: "pD", beside: null, point: "spB" } };
   const w = await psWorld({ mark: "spB", panes, rec });
   w.h.spaces.push(riftSpace({ id: "spD", name: "delta", active: false, folder: "/Users/owner/delta", tabs: [{ id: "tbD", index: 1, name: "1", active: true }] }));
   w.core.spaces.add("spD");
@@ -1006,17 +1006,18 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   await w.oldKey("shift-q", { key: "q", key_char: "Q", modifiers: { shift: true } });
   await w.all(10); await w.all(10);
   assert.deepEqual(w.core.calls.slice(n0).filter(c => c[0] === "close"), [["close", "--space", "spC"], ["close", "--space", "spB"]], "Q: the marked space closed");
-  assert.deepEqual(w.h.ran.filter(x => x.name === "pane.close").map(x => x.args.pane), ["pB", "pB2"], "beta's panes closed by their ids; alpha's left, and delta's alone in its space");
-  assert.deepEqual([w.h.shared.get("comet.panes"), w.h.shared.get("comet.mark")], [{ tA: rec.tA, tD: { ...rec.tD, closed: true } }, null], "alpha's pane's record kept, delta's lone one kept closed; the mark cleared");
+  assert.deepEqual(w.h.ran.filter(x => x.name === "pane.close").map(x => x.args.pane), [], "(DOCK-2C) no pane closed: beta's, alpha's and delta's lone one all stay");
+  assert.deepEqual([w.h.shared.get("comet.panes"), w.h.shared.get("comet.mark")], [{ tA: rec.tA, tB: { pane: "pB", beside: "pB1" }, tB2: { pane: "pB2", beside: "pB1" }, tD: { pane: "pD", beside: null } }, null],
+    "(DOCK-2C) alpha's pane's record as it was, beta's panes' kept with their points dropped (the gone pane's dropped); the mark cleared");
   assert.equal(pa.monitor.space?.id, "spA", "alpha's pane still shows alpha");
   w.core.push({ ...FAM, seq: FAM.seq + 5 });
   await w.all(10); await w.all(2100); await w.all(10);
-  assert(pd.monitor.space === null && pd.monitor.state === "none" && !w.core.open.has("spB"), `the lone pane left standing shows nothing, and beta isn't opened again (${pd.monitor.state})`);
+  assert(pd.monitor.space === null && pd.monitor.state === "none" && !w.core.open.has("spB"), `the panes left standing show nothing, and beta isn't opened again (${pd.monitor.state})`);
   noErrors(w);
 }
 {
-  // The layout's | beside the terminal you came from, in gamma while beta is marked: the pane sits in gamma, its props
-  // and record name gamma, and it shows gamma.
+  // The layout's | beside the terminal you came from, in gamma while beta is marked: ((DOCK-2C) the pane sits in gamma,
+  // its props and record name no space, and it shows nothing, asking comet-core nothing, until a space is picked.)
   const w = await psWorld({ mark: "spB", rec: {} });
   w.h.focused = { space: "spC", tab: "tbC", pane: "pC1", terminal: "tpC1", shown: null, agent: null, cwd: "/" };
   await w.all(600);
@@ -1024,10 +1025,12 @@ const nextsFor = (w, id) => w.core.calls.filter(c => c[0] === "next" && c[2] ===
   S.call(w.root, "event", cx => w.monitor().nav.dock(cx));
   await w.all(60); await w.all(10);
   const split = w.h.ran.find(x => x.name === "pane.split"), made = w.h.splits.at(-1);
-  assert.deepEqual([split?.args.pane, split?.args.props.space, w.h.shared.get("comet.panes")[split?.args.props.dock]], ["pC1", "spC", { pane: made.pane, space: "spC", beside: "pC1" }], "docked beside gamma's terminal: props and record name gamma");
-  const pc = w.pane({ dock: split.args.props.dock, space: "spC" });
-  await w.all(10);
-  assert.deepEqual([pc.monitor.space?.id, w.monitor().space?.id], ["spC", "spB"], "the pane shows gamma; the layout beta, the mark");
+  assert.deepEqual([split?.args.pane, split?.args.props, w.h.shared.get("comet.panes")[split?.args.props.dock]], ["pC1", { dock: split?.args.props.dock }, { pane: made.pane, beside: "pC1" }], "(DOCK-2C) docked beside gamma's terminal: props and record name no space");
+  const n0 = w.core.calls.length;
+  const pc = w.pane({ dock: split.args.props.dock });
+  await w.all(10); await w.all(600);
+  assert.deepEqual([pc.monitor.space?.id ?? null, pc.monitor.state, w.monitor().space?.id], [null, "none", "spB"], "(DOCK-2C) the pane shows nothing (not gamma, where it sits, nor beta, the mark); the layout beta, the mark");
+  assert.deepEqual(w.core.calls.slice(n0).filter(c => !c.includes("spB")), [], "(DOCK-2C) and asks comet-core nothing for it, no open (the layout's calls are beta's)");
   noErrors(w);
 }
 

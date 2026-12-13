@@ -77,7 +77,7 @@ const PANES = () => [
   { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false },
 ];
 const FOCUS = { space: RIFT, tab: "tb1", pane: "p1", terminal: "p1t", shown: null, agent: null, cwd: "/" };
-const paneWorld = W => world({ pics: [picture("scene-cat-read")], props: { space: RIFT, dock: "tok1" }, panes: PANES(), focused: FOCUS, claim: false, size: [W, 700], shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+const paneWorld = W => world({ pics: [picture("scene-cat-read")], props: { dock: "tok1" }, panes: PANES(), focused: FOCUS, claim: false, size: [W, 700], shared: { "comet.panes": { tok1: { pane: "p50", beside: "p1", point: RIFT } } } });
 {
   for (const [W, tabs] of [[900, true], [720, true], [640, false]]) {
     const w = await paneWorld(W);

@@ -169,7 +169,7 @@ const macIds = w => w.ids(x => /^insp-mac:/.test(x)).map(x => x.slice(9));
   assert(macIds(w).includes("t2"), "a command started meanwhile: listed");
   noErrors(w);
   // A docked pane (RAM's HEAP is beside it): the outline, no list.
-  const p = await quietWorld({ spaces: SPACES, pics: [lastPic()], props: { space: RIFT, dock: "tok1" }, panes: PANES, size: [900, 700], claim: false, shared: { "comet.panes": { tok1: { pane: "p9", space: RIFT, beside: "p3" } } } });
+  const p = await quietWorld({ spaces: SPACES, pics: [lastPic()], props: { dock: "tok1" }, panes: PANES, size: [900, 700], claim: false, shared: { "comet.panes": { tok1: { pane: "p9", beside: "p3", point: RIFT } } } });
   p.h.terminals = JSON.parse(JSON.stringify(TERMS));
   await p.frame(5);
   await p.click("top-tab-name:mac");

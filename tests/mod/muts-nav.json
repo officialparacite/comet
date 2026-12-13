@@ -104,7 +104,7 @@
  [
   "N48 q leaves the panes open",
   "nav.js",
-  "      this.unmark(s.id);\n      this.closePanes(cx, s.id);\n    });",
+  "      this.unmark(s.id);\n      this.emptyPanes(s.id);\n    });",
   "      this.unmark(s.id);\n    });"
  ],
  [
@@ -186,12 +186,6 @@
   "if (false) { m.say(\"This monitor is already beside"
  ],
  [
-  "N71 | before open has answered",
-  "nav.js",
-  "    if (!this.opened && !this.noOpen) { m.say(\"The monitor isn't open yet: the dock button puts it beside",
-  "    if (false) { m.say(\"The monitor isn't open yet: the dock button puts it beside"
- ],
- [
   "N72 docking keeps the keyboard in the new pane",
   "nav.js",
   "      run(\"pane.focus\", { pane: beside });\n      this.docking",
@@ -206,7 +200,7 @@
  [
   "N74 the split without its token",
   "nav.js",
-  "run(\"pane.split\", { direction: \"right\", pane: beside, mod: \"comet\", props: { dock: token, space: dest } });",
+  "run(\"pane.split\", { direction: \"right\", pane: beside, mod: \"comet\", props: { dock: token } });",
   "run(\"pane.split\", { direction: \"right\", pane: beside, mod: \"comet\", props: {} });"
  ],
  [
@@ -224,7 +218,7 @@
  [
   "N77 the new pane not recorded",
   "nav.js",
-  "    setShared(PANES, { ...record(), [d.token]: { pane: made.pane, space: d.space, beside: d.beside, ...(d.point ? { point: d.point } : {}) } });\n",
+  "    setShared(PANES, { ...record(), [d.token]: { pane: made.pane, beside: d.beside, ...(d.point ? { point: d.point } : {}) } });\n",
   ""
  ],
  [
@@ -262,12 +256,6 @@
   "draw.js",
   "    if (total <= W - T.left - 40 * U) break;",
   "    break;"
- ],
- [
-  "D6 no dock button",
-  "draw.js",
-  "if (T.closable) add(btn(\"top-dock\", side, true)",
-  "if (false) add(btn(\"top-dock\", side, true)"
  ],
  [
   "D7 ⤢ goes back",

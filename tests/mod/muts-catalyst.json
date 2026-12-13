@@ -38,13 +38,13 @@
  [
   "a closed pane's hint says RAM's icon",
   "engine.js",
-  "(its ✕ or CATALYST's comet icon) and this pane",
+  "(its ✕) and this pane",
   "(its ✕ or RAM's icon) and this pane"
  ],
  [
   "a lone pane's hint says RAM's icon",
   "engine.js",
-  "(its ✕ or CATALYST's comet icon) · this pane stays",
+  "(its ✕) · this pane stays",
   "(its ✕ or RAM's icon) · this pane stays"
  ]
 ]

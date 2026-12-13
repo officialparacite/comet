@@ -69,8 +69,8 @@ async function sceneWorld(W = 1920, HH = 1080, o = {}) {
 
 // ---- 1. Below wide the clicked chip lights in the click's first frame (finding 1, Medium) ------------------------------
 if (on(1)) {
-  for (const [what, W, HH, props] of [["the own layout at 1440 x 900", 1440, 900, {}], ["a pane 900 px wide", 900, 760, { space: RIFT, dock: true }]]) {
-    const { w, m } = await sceneWorld(W, HH, { world: { props } });
+  for (const [what, W, HH, props] of [["the own layout at 1440 x 900", 1440, 900, {}], ["a pane 900 px wide", 900, 760, { dock: "tokS" }]]) {
+    const { w, m } = await sceneWorld(W, HH, { world: { props, shared: props.dock ? { "comet.panes": { tokS: { pane: "pS", beside: null, point: RIFT } } } : {} } });
     assert(m.geo?.tier && m.geo.tier !== "wide" && w.byId("strip-kind:read") && !w.byId("top-kind:read"), `${what}: (the chips in the files strip: tier ${m.geo?.tier})`);
     const b0 = opv(w.byId("strip-kind:read"), "border_color"), L0 = m.L, n0 = m.lays;
     clickOnly(w, "strip-kind:read");
@@ -398,7 +398,8 @@ if (on(9)) {
 }
 if (on(10)) {
   const { w, log, views, frame } = await lagWorld();
-  const pane = S.open(w.mod.main.default, { space: RIFT, dock: true });
+  S.setShared("comet.panes", { tokS: { pane: "pS", beside: null, point: RIFT } });
+  const pane = S.open(w.mod.main.default, { dock: "tokS" });
   views.push(pane);
   for (let i = 0; i < 20 && pane.monitor.pic?.seq !== 1; i++) await frame(20);
   assert.equal(pane.monitor.pic?.seq, 1, "(a pane of the same space, its own loop)");
@@ -575,7 +576,7 @@ if (on(16)) {
     // (16c: (MOD-2C1, REV-MOD-2C finding 6) a docked pane: off screen while the window is hidden, so its loop asks nothing
     // and sleeps 2 s at a time; shown again 0.3 s into such a sleep. 57b3d06: that sleep had no wake and no hidden spell
     // marked, so its old badge stayed up to 2 s and an answer.)
-    const { w, m, log, frame } = await lagWorld({ props: { space: RIFT, dock: true } });
+    const { w, m, log, frame } = await lagWorld({ props: { dock: "tokS" }, shared: { "comet.panes": { tokS: { pane: "pS", beside: null, point: RIFT } } } });
     w.core.behind = 4500;
     for (let i = 0; i < 20 && badgeIn(w, w.tree()) !== 4; i++) await frame(50);
     assert(m.form === "pane" && badgeIn(w, w.tree()) === 4, `(16c: the pane 4 s behind: ${m.form}, ${badgeIn(w, w.tree())})`);

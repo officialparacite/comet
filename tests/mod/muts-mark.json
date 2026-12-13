@@ -62,20 +62,20 @@
  [
   "Q keeps the mark",
   "nav.js",
-  "      this.unmark(s.id);\n      this.closePanes(cx, s.id);\n    });",
-  "      this.closePanes(cx, s.id);\n    });"
+  "      this.unmark(s.id);\n      this.emptyPanes(s.id);\n    });",
+  "      this.emptyPanes(s.id);\n    });"
  ],
  [
   "Q goes back again",
   "nav.js",
-  "      this.unmark(s.id);\n      this.closePanes(cx, s.id);\n    });",
-  "      this.unmark(s.id);\n      this.closePanes(cx, s.id);\n      if (this.form !== \"pane\") m.back(cx);\n    });"
+  "      this.unmark(s.id);\n      this.emptyPanes(s.id);\n    });",
+  "      this.unmark(s.id);\n      this.emptyPanes(s.id);\n      if (this.form !== \"pane\") m.back(cx);\n    });"
  ],
  [
   "Q closes the panes by their record's space, not by what they show",
   "nav.js",
-  "      if (paneShows(r) !== id) next[t] = r;",
-  "      if (r.space !== id) next[t] = r;"
+  "next[t] = paneShows(r) === id ? unpointed(r) : r;",
+  "next[t] = r.space === id ? unpointed(r) : r;"
  ],
  [
   "a pane only checks that its space is open (open alone)",
@@ -152,7 +152,7 @@
  [
   "New tab without the dock token",
   "nav.js",
-  "run(\"tab.new\", { space: it.space, mod: \"comet\", props: { dock: token, space: it.space } });",
+  "run(\"tab.new\", { space: it.space, mod: \"comet\", props: { dock: token } });",
   "run(\"tab.new\", { space: it.space, mod: \"comet\" });"
  ],
  [
