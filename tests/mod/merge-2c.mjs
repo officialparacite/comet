@@ -8,9 +8,14 @@
 //    3. a loop gone stale between two slices (started again by loopCheck) lets its job go: no misfit after it.
 //    4. History's "and N more" counts a late process's files by their real times both ways the merged take makes its
 //       who index: no log (crash-fix's whoTimes) and the visible set's log (show-mod's whoSee).
+// and part MOD-2C1's, from the review of the merge (semantic-review/2026-12-13-pr-comet-mod-2c.md), each failing on 57b3d06:
+//    5. (finding 2) a background space's shared index (S.six) let go once the view stops polling it or closes, its let-go
+//       keys kept meanwhile, so a poll started again neither takes them back nor counts them twice;
 //   node tests/mod/merge-2c.mjs        (M2C_ONLY=n: one section)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
+import v8 from "node:v8";
+import vm from "node:vm";
 import { world, S, loadMod, riftSpace, modFile } from "./harness.mjs";
 
 let passed = 0;
@@ -19,6 +24,10 @@ const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
 const mod = await loadMod(), HM = mod.history, RIFT = riftSpace().id, FOLDER = riftSpace().folder;
 const CH = await import(modFile("changes"));
 const ONLY = process.env.M2C_ONLY ? Number(process.env.M2C_ONLY) : null;
+// ((MOD-2C1) What a check lets go, collected: node's gc.)
+v8.setFlagsFromString("--expose-gc");
+const gc = vm.runInNewContext("gc");
+const collect = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r)); gc(); gc(); };
 const on = n => ONLY === null || ONLY === n;
 const T0 = 1_800_000_000_000;
 const H = () => globalThis.__cometHost;
@@ -170,6 +179,37 @@ if (on(4)) {
     assert.deepEqual([n1, m1], [n0, m0], `${log ? "with the visible set's log (whoIndex, whoSee)" : "no log (whoTimes)"}: late, ${n1} files and ${m1} more; on time ${n0} and ${m0}: ${w1} | ${w0}`);
   }
   pass("4: History's \"and N more\" counts a late process's files by their real times both ways the merged take makes its who index: no log (crash-fix's whoTimes) and the visible set's log (show-mod's whoSee)");
+}
+
+// ---- 5. (MOD-2C1, REV-MOD-2C finding 2) a background space's shared index let go when its poll ends ------------------
+if (on(5)) {
+  // (Section 1's background space: History 15 min, 2,100 files, the cap lets 100 go, their entries still in the picture
+  // past 15 min and 10 s, so held. The view stops polling it (bgSync: History.unshare); another space's pictures go on
+  // (each take's prune looks at every space's held keys every 2 s); then a poll starts again with a new index and History
+  // 30 min. 57b3d06 kept the index for the History's life (S.six; ~1.35 MB on a busy space in node).)
+  const BG = "sp-bg5", OTHER = "sp-o5", k = proc("k@5", "kiro", { running: false, started: T0, ended: T0 + 5, at: "src/g0.rs" });
+  const H5 = new HM.History(), files = [];
+  for (let i = 0; i < 2100; i++) files.push(entry(`src/g${i}.rs`, "k@5", "read", T0 + i));
+  let n = 0;
+  const take = (id, at, keep, X, list) => H5.take(id, picture(++n, at, [k], list, { space: id }), at, { keep, life: 10, alive: null, index: X, n });
+  const XR = (() => { const X = new HM.SpaceIndex(); take(BG, T0 + 600_000, 900, X, files); take(BG, T0 + 915_000, 900, X, files); return new WeakRef(X); })();
+  const S5 = H5.by.get(BG), keys = () => S5.gone.files.size + S5.held.files.size;
+  assert(H5.droppedOf(BG, "files") === 100 && keys() === 100 && S5.six === XR.deref(), `(the cap let 100 go, held while the picture has them: ${H5.droppedOf(BG, "files")}, ${keys()})`);
+  H5.unshare?.(BG);
+  assert(S5.six == null, "a space this view no longer polls: its History lets go of the shared index (S.six; 57b3d06: kept)");
+  const XO = new HM.SpaceIndex(), other = [entry("src/o.rs", "k@5", "read", T0 + 915_000)];
+  for (let dt = 2100; dt <= 6300; dt += 2100) take(OTHER, T0 + 915_000 + dt, 900, XO, other);
+  assert.equal(keys(), 100, "with no index the space keeps its let-go keys (it can't say whether its picture still has them)");
+  await collect();
+  assert(XR.deref() === undefined, "the shared index itself let go");
+  take(BG, T0 + 922_000, 1800, new HM.SpaceIndex(), files);
+  assert(H5.droppedOf(BG, "files") === 100 && !H5.file("src/g0.rs", [BG]), `polled again, History 30 min: the 100 neither taken back nor counted again (${H5.droppedOf(BG, "files")}; let go while it had no index: 200)`);
+  // (A closed view's History (rest, kept for the next copy) lets go of every background space's index too.)
+  const H6 = new HM.History(), XR6 = (() => { const X = new HM.SpaceIndex(); H6.take(BG, picture(1, T0, [k], files.slice(0, 10), { space: BG }), T0, { keep: 900, life: 10, alive: null, index: X, n: 1 }); return new WeakRef(X); })();
+  H6.rest();
+  await collect();
+  assert(H6.by.get(BG) && H6.by.get(BG).six == null && XR6.deref() === undefined, "a closed view's History (rest) lets go of a background space's shared index (57b3d06: kept)");
+  pass("5: a background space's shared index (S.six) is let go when the view stops polling it (History.unshare) and when the view closes (rest); with no index its let-go keys stay, so a poll started again with History 30 min neither takes the 100 back nor counts them again");
 }
 
 console.log(`merge-2c: ${passed} passed`);

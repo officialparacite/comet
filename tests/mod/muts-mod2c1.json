@@ -14,5 +14,7 @@
  ["MOD2C1-12 (REV-MOD-2C 1) a whole picture's placing not marked busy (cut there, the next picture placed on half-changed slots)", "changes.js", "    this.cutSeen();\n    this.busy = true;\n    const out = this.wholeIn(pic, ask);", "    this.cutSeen();\n    const out = this.wholeIn(pic, ask);"],
  ["MOD2C1-13 (REV-MOD-2C 1) a Book found cut off mid-way goes on (nothing let go)", "changes.js", "    this.drop(\"cut off while it placed or handed a picture\");\n", ""],
  ["MOD2C1-14 (REV-MOD-2C 1) the late store's map replaced at the look's start (a cut there loses the late rows' arrivals)", "changes.js", "    const was = LS.came, came = new Map(), sub = new Map();", "    const was = LS.came, came = LS.came = new Map(), sub = new Map();"],
- ["MOD2C1-15 (REV-MOD-2C 1) an apply's end not marked busy (cut in its handing, the next picture placed on half-packed slots)", "changes.js", "    this.busy = true;\n    const out = this.stepsEnd(a, ask, f, o, pr);", "    const out = this.stepsEnd(a, ask, f, o, pr);"]
+ ["MOD2C1-15 (REV-MOD-2C 1) an apply's end not marked busy (cut in its handing, the next picture placed on half-packed slots)", "changes.js", "    this.busy = true;\n    const out = this.stepsEnd(a, ask, f, o, pr);", "    const out = this.stepsEnd(a, ask, f, o, pr);"],
+ ["MOD2C1-16 (REV-MOD-2C 2) a view that stops polling a space keeps its shared index (no unshare in bgSync)", "main.js", "    for (const id of this.bg.keys()) if (!want.has(id)) HISTORIES.get(this.histKey())?.unshare?.(id);\n", ""],
+ ["MOD2C1-17 (REV-MOD-2C 2) a closed view's History keeps its background spaces' shared indexes (rest)", "history.js", "r.t = null; } S.six = null; } }", "r.t = null; } } }"]
 ]

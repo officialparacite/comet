@@ -556,6 +556,8 @@ if (on(10)) {
   const b1 = m1.bg?.get("sp2"), b2 = m2.bg?.get("sp2"), P = b1?.poll;
   assert(b1 && b2 && b1.seq >= 1 && b2.seq >= 1, `both views poll beta (${b1?.seq}, ${b2?.seq})`);
   assert(P && P === b2.poll && P.subs.size === 2 && mod.main.pollsNow?.().get("sp2") === P, "one poll of beta for both views (fd83063: one each)");
+  // ((MOD-2C1, REV-MOD-2C finding 2) Beta's shared index, watched: nothing may hold it once its poll ends.)
+  const XR = (() => new WeakRef(P.ix))();
   const asks = () => w.core.calls.filter(c => c[0] === "next" && c[2] === "sp2").length, at0 = asks(), fed0 = P.ix.fed, K = 12;
   for (let k = 2; k <= K + 1; k++) {
     w.core.pushTo("sp2", picB(k));
@@ -581,8 +583,12 @@ if (on(10)) {
   // (Herdr drops a closed copy's pending execs, so its ask never settles: the stub can't tell whose task made it.)
   const inFlight = w.core.waiting.filter(wc => wc.space === "sp2");
   assert.equal(inFlight.length, 1, "(one ask of beta in flight, for both views)");
+  const goH = (goV === w.root ? m1 : m2).histView();
+  assert(goH.by.get("sp2")?.six === P.ix, "(the view about to close took beta's pictures through the shared index: S.six)");
   await S.closeCopy(goV);
   for (const wc of inFlight) wc.drop = true;
+  // ((MOD-2C1, REV-MOD-2C finding 2) Its History stays for the next copy, without beta's index (History.rest).)
+  assert(goH.by.get("sp2") && goH.by.get("sp2").six == null, `a closed view's History lets go of a background space's shared index (57b3d06: kept for the History's life)`);
   assert(P.subs.size === 1 && !P.subs.has(goB) && goB.stop, `the closed view left the poll (${P.subs.size})`);
   w.core.pushTo("sp2", picB(K + 2));
   for (let i = 0; i < 12 && stayB.seq !== K + 2; i++) await frame(60);
@@ -592,6 +598,13 @@ if (on(10)) {
   S.call(stayM === m1 ? w.root : v2, "event", cx => stayM.refresh({ top: true }, cx));
   for (let i = 0; i < 6 && mod.main.pollsNow?.().has("sp2"); i++) await frame(60);
   assert(!mod.main.pollsNow?.().has("sp2") && stayB.stop && P.ix === null && P.subs.size === 0, "nothing kept for a space no view polls (its poll and its index let go)");
+  // ((MOD-2C1, REV-MOD-2C finding 2) The view that stopped polling beta: its History holds no index of it either (bgSync),
+  // so the index goes once the jobs that read it end (57b3d06: S.six kept it, ~1.35 MB on a busy space, for the History's
+  // life).)
+  assert(stayM.histView().by.get("sp2") && stayM.histView().by.get("sp2").six == null, "a view that stops polling a space lets go of its shared index (S.six)");
+  for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r));
+  gc(); gc();
+  assert(XR.deref() === undefined, "beta's index let go once no view polls it (57b3d06: both Histories' S.six kept it)");
   noErrors(w);
   // (A deploy: the whole build loaded again into the same VM (section 7's way): the build before's polls let go.)
   const dir = dirname(fileURLToPath(modFile("polls")));

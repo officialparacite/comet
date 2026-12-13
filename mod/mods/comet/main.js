@@ -2011,6 +2011,9 @@ export class Monitor {
     const want = new Set(pollIds(tabs.map(t => ({ ...t, remote: Boolean(this.nav.spaceOf(t.id)?.machine) })), here, j0).filter(id => listen || j0.includes(id)));
     this.bg ??= new Map();
     // ((CRASH2) Each one this view's record of the space's one poll (polls.js), shared with every view polling it.)
+    // ((MOD-2C1, REV-MOD-2C finding 2) A space this view stops polling: its History lets go of the index those pictures
+    // came through.)
+    for (const id of this.bg.keys()) if (!want.has(id)) HISTORIES.get(this.histKey())?.unshare?.(id);
     for (const [id, b] of this.bg) if (!want.has(id)) { pollLeave(b); this.bg.delete(id); }
     for (const id of want) if (!this.bg.has(id)) { const b = pollJoin(id); this.bg.set(id, b); cx.spawn(async cx => this.bgLoop(b, cx)); }
     // ((CRASH) A space added to the view since its last picture, whose picture wasn't kept (bgLoop): asked for it now.)

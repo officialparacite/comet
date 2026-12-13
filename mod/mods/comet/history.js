@@ -220,6 +220,10 @@ export const stillIn = (S, which, k, t) => {
 // picture still has them at that time: those are held (S.held) while it does, looked at again every HELD_EVERY ms, so the
 // let-go maps are walked from their start only up to their first young key.)
 function lostAge(S, now, keep) {
+  // ((MOD-2C1, REV-MOD-2C finding 2) A space with no index of its own or shared (a background space whose poll ended, its
+  // S.six let go) can't say which entries its picture still has: its let-go keys stay as they are until a take brings an
+  // index again. Let go now, a poll started again would take those entries back and count them twice.)
+  if (S.ix == null && S.six == null) return;
   const end = keep + GONE_PAST;
   if (now - S.heldAt >= HELD_EVERY) {
     S.heldAt = now;
@@ -866,7 +870,11 @@ export class History {
   /** ((CRASH2) The view's copy closed (its history stays for the copy after it, as after a layout switch): what only an
    * open copy's own pictures use let go: each space's who index along that copy's visible-set log and its records' links
    * to that visible set (the next copy's is another one: both made again from its first picture). */
-  rest() { for (const S of this.by.values()) { S.who = null; if (S.ix) { S.ix.lid = null; for (const r of S.ix.recs.values()) r.t = null; } } }
+  rest() { for (const S of this.by.values()) { S.who = null; if (S.ix) { S.ix.lid = null; for (const r of S.ix.recs.values()) r.t = null; } S.six = null; } }
+  /** ((MOD-2C1, REV-MOD-2C finding 2) Space ID no longer polled by this view (main.js bgSync; rest() for them all): the
+   * shared index its pictures came through let go (S.six: a record a path, ~1.35 MB on a busy space in node, kept for the
+   * History's life before). Its let-go keys stay as they are (lostAge) until a take brings an index again. */
+  unshare(id) { const S = this.by.get(id); if (S) S.six = null; }
   /** Space SPACE dropped (taken out of the view), or every space (the view closed). */
   drop(space) { if (this.by.delete(space)) { this.rev++; this.jotAll(); } }
   dropAll() { if (this.by.size) { this.rev++; this.jotAll(); } this.by.clear(); }
