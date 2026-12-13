@@ -1,5 +1,6 @@
 // Part SHOW-M2 (Dec 13 2026): the review of SHOW-M's mod half (semantic-review/2026-12-13-pr-comet-show-mod.md), its
-// findings fixed, each section failing on a1a2f74 (SHOW-M's head: COMET_MOD=<its mod/mods/comet>):
+// findings fixed, each section failing on a1a2f74 (SHOW-M's head: COMET_MOD=<its mod/mods/comet>) but section 9, which
+// pins a mark a1a2f74 already had (the review's M3 was a gap in coverage, not a bug: it passes there):
 //    1. History's "+N older let go" counts by key: entries whose times tie each count, the 6,000-path cut counts, a cap's
 //       let-go entry is never taken back (the same picture again changes nothing), History off and the 🧹 clear it, one
 //       touched again is let go and counted anew, the keys past the History setting forgotten (findings 1 and 10's M1,

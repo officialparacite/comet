@@ -1501,7 +1501,8 @@ export class Monitor {
     // ((SHOW-M2, the owner's bug: the Row life stepper kept showing 10 s after he set 3 s) Tree mode's bottom controls
     // (drawNest: list.js ctlEl with the Row life stepper, the 🧹 and the text size): every value they draw, their place too.)
     const C = this.treeOn() ? this.list?.geo?.()?.ctl ?? null : null;
-    const nk = this.L && C ? JSON.stringify(["tree", C.x, C.y, C.w, C.h, shared(ROWLIFE_KEY) ?? null, this.list.text(), this.histAny(), this.form, this.see?.panels ?? 0])
+    // ((SHOW-M4, the review of SHOW-M2's nit) The list's glides too: ctlEl reads it (it flips once, when comet first knows its size).)
+    const nk = this.L && C ? JSON.stringify(["tree", C.x, C.y, C.w, C.h, shared(ROWLIFE_KEY) ?? null, this.list.text(), this.histAny(), this.form, this.see?.panels ?? 0, Boolean(this.list.geo().glides)])
       : this.L && plan ? `${this.canvas.span().x0}/${plan}/${this.canvas.countShows()}/${this.filters.count}/${this.canvas.lifeShows()}/${this.filters.ticks().tick_s}` : "";
     if (nk !== this.nestWas) { this.nestWas = nk; this.nest.set_props({ key: this.pk }); }
   }
