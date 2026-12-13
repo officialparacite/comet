@@ -2339,9 +2339,11 @@ fn the_parts_thread_changes_a_part_a_focus_has_before_it_makes_a_new_one() {
     s.e.focus_part_done(&first.slot, first.n, Some(part));
     // A spill: rg's part grows; and a new focus's first part.
     reads(&mut s, &rg, 10_000, "q", 200);
-    let new = job(&mut s, std::slice::from_ref(&bash_id), true, 13_000);
+    // (The growth's job made first: the newest new part is no growth's
+    // stand-in, part ENG-HIST6's planted bug Q32 re-aimed.)
     let grow = job(&mut s, std::slice::from_ref(&rg_id), false, 13_000);
-    assert!(new.base.is_none() && grow.base.is_some());
+    let new = job(&mut s, std::slice::from_ref(&bash_id), true, 13_000);
+    assert!(new.base.is_none() && grow.base.is_some() && grow.n < new.n);
     let todo = [new, grow];
     assert_eq!(crate::history::next_part(todo.iter()), 1, "the growth first");
     assert_eq!(crate::history::next_part(todo[..1].iter()), 0, "else the oldest");
