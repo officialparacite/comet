@@ -3054,6 +3054,27 @@ fn a_herdr_change_that_drops_a_spaces_record_drops_its_execs() {
     assert_eq!(names_of(&s.e.execs_after(None, now, 100).0), ["cat"]);
 }
 
+/// The 16 common command lines REV-ENG-HIST7 probed (rv-eh7/over.txt), each
+/// a value the mask held back.
+const RV_EH7_LINES: [&str; 16] = [
+    r#"git commit -m "Set RUST_LOG=debug" && git push"#,
+    r#"grep -rn "API_URL=" src/ | head"#,
+    r#"echo "HOME=$HOME""#,
+    r#"echo "DEBUG=1"; make test"#,
+    r#"sed -i '' 's/VERSION=1.2/VERSION=1.3/' Makefile"#,
+    r#"docker run --rm -e "RUST_LOG=info" img cargo test"#,
+    r#"env | grep "^PATH=""#,
+    r#"printf "%s\n" "CC=clang""#,
+    r#"git log --oneline --grep='FOO=bar'"#,
+    r#"echo "export PATH=$HOME/bin:$PATH" >> ~/.zshrc"#,
+    r#"awk -F= '/^NAME=/{print $2}' /etc/os-release"#,
+    r#"cargo test -- --nocapture "RUST_BACKTRACE=1""#,
+    r#"echo "$(env LC_ALL=C date)""#,
+    "x=`LANG=C date`; echo $x",
+    r#"export PATH="/opt/bin:$PATH"; which tool"#,
+    r#"FOO=1 make; echo "done""#,
+];
+
 #[test]
 fn command_lines_are_shown_whole_in_pictures_and_execs() {
     // The owner, Dec 14 2026 ("drop the mask"): comet shows command lines in
@@ -3079,25 +3100,8 @@ fn command_lines_are_shown_whole_in_pictures_and_execs() {
     assert_eq!(list[0]["argv"], serde_json::json!(["env", "GITHUB_TOKEN=ghp_x1", "gh", "api", "/user"]));
     assert_eq!(list[1]["argv"], serde_json::json!(["bash", "-c", "API_KEY=x3 ./deploy --env=prod"]));
     // The 16 common command lines REV-ENG-HIST7 probed (rv-eh7/over.txt):
-    // each as typed, word for word.
-    let lines = [
-        r#"git commit -m "Set RUST_LOG=debug" && git push"#,
-        r#"grep -rn "API_URL=" src/ | head"#,
-        r#"echo "HOME=$HOME""#,
-        r#"echo "DEBUG=1"; make test"#,
-        r#"sed -i '' 's/VERSION=1.2/VERSION=1.3/' Makefile"#,
-        r#"docker run --rm -e "RUST_LOG=info" img cargo test"#,
-        r#"env | grep "^PATH=""#,
-        r#"printf "%s\n" "CC=clang""#,
-        r#"git log --oneline --grep='FOO=bar'"#,
-        r#"echo "export PATH=$HOME/bin:$PATH" >> ~/.zshrc"#,
-        r#"awk -F= '/^NAME=/{print $2}' /etc/os-release"#,
-        r#"cargo test -- --nocapture "RUST_BACKTRACE=1""#,
-        r#"echo "$(env LC_ALL=C date)""#,
-        "x=`LANG=C date`; echo $x",
-        r#"export PATH="/opt/bin:$PATH"; which tool"#,
-        r#"FOO=1 make; echo "done""#,
-    ];
+    // each as typed, word for word (through the engine too: ENG-2C6's check).
+    let lines = RV_EH7_LINES;
     for line in lines {
         let argv = vec!["zsh".to_string(), "-c".to_string(), line.to_string()];
         assert_eq!(crate::picture::short_args(&argv), argv, "{line}");
@@ -5464,4 +5468,25 @@ fn eng2c6_a_folder_opened_while_file_details_is_off_is_counted_beside_the_switch
     assert_eq!(on["held"]["details"], 0, "{}", on["held"]);
     assert_eq!(file(&on, "src")["who"][0][4]["details"], 10, "{}", file(&on, "src"));
     assert!(outside_box(&on, "~/notes").is_some(), "{}", on["outside"]);
+}
+
+#[test]
+fn eng2c6_the_16_command_lines_are_whole_in_a_picture_and_in_execs() {
+    // (The review of ENG-2C5, its issue 7) REV-ENG-HIST7's 16 lines went
+    // through `short_args` alone, which never masked: run here as a
+    // process's command line, each is whole in its circle and in execs.
+    for line in RV_EH7_LINES {
+        let mut s = S::new();
+        let shell = proc(10, 1, "/bin/zsh");
+        s.at(1, shell.clone(), What::Other("lookup".into()));
+        let kid = proc(11, 10, "/bin/zsh");
+        s.fork(2, &shell, &kid);
+        let argv = ["bash", "-c", line];
+        s.exec(3, &kid, "/bin/bash", &argv);
+        s.open(4, &proc(11, 10, "/bin/bash"), "/w/p/README.md", false);
+        let p = s.pic(10);
+        assert_eq!(circle(&p, "bash")["argv"], serde_json::json!(argv), "the picture: {line}");
+        let (list, _, _) = s.e.execs_after(None, 10 * NS_PER_MS, 100);
+        assert_eq!(list.iter().map(|e| e["argv"].clone()).collect::<Vec<_>>(), [serde_json::json!(argv)], "execs: {line}");
+    }
 }

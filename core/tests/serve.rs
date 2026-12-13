@@ -879,6 +879,30 @@ fn with_every_show_switch_on_an_exec_environment_is_in_no_answer_and_no_log() {
     assert!(f.stop().success());
     let err = std::fs::read_to_string(f.state.join("serve.err")).unwrap_or_default();
     assert!(!f.log().contains("env-secret") && !err.contains("env-secret"));
+    // (Part ENG-2C6, the review of ENG-2C5, its issue 7) Nor its command
+    // line, shown whole in the picture and in execs above: no log (serve.log,
+    // serve.err) and no file of serve's state, run or config folders, nor any
+    // other file the run left, holds it, nor the environment.
+    for text in ["API=x1", "env-secret"] {
+        assert_eq!(files_holding(&f.root, text), Vec::<PathBuf>::new(), "{text}");
+    }
+    assert!(f.root.join("serve.log").exists(), "its log is there to look in");
+}
+
+/// Every regular file under `dir` (links not followed) whose bytes hold `text`.
+fn files_holding(dir: &Path, text: &str) -> Vec<PathBuf> {
+    let (mut out, mut todo) = (Vec::new(), vec![dir.to_path_buf()]);
+    while let Some(d) = todo.pop() {
+        for e in std::fs::read_dir(&d).unwrap().flatten() {
+            let t = e.file_type().unwrap();
+            if t.is_dir() {
+                todo.push(e.path());
+            } else if t.is_file() && std::fs::read(e.path()).unwrap().windows(text.len()).any(|w| w == text.as_bytes()) {
+                out.push(e.path());
+            }
+        }
+    }
+    out
 }
 
 #[test]
