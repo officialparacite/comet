@@ -1105,7 +1105,7 @@ fn backups_rows_kept_apart_while_runs_join_name_the_circles_they_joined() {
             assert_eq!(who_named(&after, &q), want, "{live} {shown} at 6.6 s");
             // (SHOW-E5) And the ended programs' parts kept apart follow the
             // join too: cat's record (its name's now) names the file.
-            assert_eq!(files_of(&after, "cat"), [q.clone()], "{live} {shown}: cat's record, its run joined in the rename's second");
+            assert_eq!(files_of(&after, "cat"), std::slice::from_ref(&q), "{live} {shown}: cat's record, its run joined in the rename's second");
             assert!(after["seq"].as_u64() > at6["seq"].as_u64(), "{live} {shown}: a seq counts the rows back");
             assert_eq!(who_named(&s.pic(8_200), &q), want, "{live} {shown} at 8.2 s");
             s.e.maintain(9_000 * NS_PER_MS);
