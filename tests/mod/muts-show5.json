@@ -102,9 +102,9 @@
   "      const kTo = 1;"
  ],
  [
-  "SM5-17 ripples for every kind",
+  "SM5-17 ripples for every kind (re-aimed by SHOW-M6: the held touches' line)",
   "flow.js",
-  "        if (lens && !lensShows(lens, t.did, t.path)) continue;\n",
+  "          if (lens && !lensShows(lens, t.did, t.path)) { if (t.t < first) first = t.t; heldKeep(out, t); continue; }",
   ""
  ],
  [
@@ -120,10 +120,10 @@
   "    .opacity(flash === \"lit\" ? 1 : 0)"
  ],
  [
-  "SM5-20 ⚠ never lit",
+  "SM5-20 ⚠ never lit (re-aimed by SHOW-M6: anyOn passed)",
   "topbar.js",
-  "{ pane, picked: Boolean(F.kinds?.includes(k)), on: !F.kinds || F.kinds.includes(k), act }",
-  "{ pane, picked: k !== \"alert\" && Boolean(F.kinds?.includes(k)), on: !F.kinds || F.kinds.includes(k), act }"
+  "{ pane, picked: Boolean(F.kinds?.includes(k)), on: !F.kinds || F.kinds.includes(k), anyOn: Boolean(F.kinds?.length), act }",
+  "{ pane, picked: k !== \"alert\" && Boolean(F.kinds?.includes(k)), on: !F.kinds || F.kinds.includes(k), anyOn: Boolean(F.kinds?.length), act }"
  ],
  [
   "SM5-21 the monitor claims under the settings window",
@@ -150,9 +150,9 @@
   "  if (g && g.open instanceof Map) return g.open;"
  ],
  [
-  "SM5-25 a pointer move claims without asking",
+  "SM5-25 a pointer move claims without asking (re-aimed by SHOW-M6: the late-answer rule)",
   "main.js",
-  "      if (open === null || open.length === 0) this.claim(cx);",
+  "      if (open === null || open.length > 0 || this.closed || this.kb.is_focused() || settingsOpen().size > 0) return;\n      if (Date.now() - (this.movedOver ?? -Infinity) > MOVE_FRESH_MS) return;\n      this.claim(cx);",
   "      this.claim(cx);"
  ],
  [

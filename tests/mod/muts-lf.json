@@ -150,16 +150,16 @@
   "  const look = box => dress(box, [...guides.splice(0), ...parts]), lit = V.glide"
  ],
  [
-  "LF26 no life timer",
+  "LF26 no life timer (re-aimed by SHOW-M6: the deaths' batching)",
   "main.js",
-  "    if (ev) this.lifeTimer(cx, ev.at - u.now + (ev.death ? LIFE_PAST : 0), ev.death);\n",
+  "    if (ev) this.lifeTimer(cx, ev.death ? Math.max(ev.at - u.now + LIFE_PAST, (this.deathAt ?? -Infinity) + DEATH_EVERY_MS - Date.now()) : ev.at - u.now, ev.death);\n",
   ""
  ],
  [
-  "LF27 no layout at a row's end",
+  "LF27 no layout at a row's end (re-aimed by SHOW-M6: the deaths' batching)",
   "main.js",
-  "      if (death) { this.lifeAfter = this.now(); this.relaySoon(cx); }",
-  "      if (false) { this.lifeAfter = this.now(); this.relaySoon(cx); }"
+  "      if (death) { this.lifeAfter = this.now(); this.deathAt = Date.now(); this.relaySoon(cx); }",
+  "      if (false) { this.lifeAfter = this.now(); this.deathAt = Date.now(); this.relaySoon(cx); }"
  ],
  [
   "LF28 the tree never held",

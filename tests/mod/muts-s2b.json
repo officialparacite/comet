@@ -156,22 +156,22 @@
   "  }\n  if (KIND_BIT[e.did] !== undefined) m |= KIND_BIT[e.did];"
  ],
  [
-  "S2B-24 a file's row life ending never leaves its chips",
+  "S2B-24 a file's row life ending never leaves its chips (re-aimed by SHOW-M6: per-kind ends)",
   "tabs.js",
-  "      if (x.on && x.end <= now && this.by.get(x.p) === x) { addMask(this.c, x.m, -1); x.on = false; }",
-  "      if (x.on && x.end < now - 1e9 && this.by.get(x.p) === x) { addMask(this.c, x.m, -1); x.on = false; }"
+  "      if ((x.on & (1 << j)) && x.end[j] === end && end <= now && this.by.get(x.p) === x) {",
+  "      if ((x.on & (1 << j)) && x.end[j] === end && end < now - 1e9 && this.by.get(x.p) === x) {"
  ],
  [
-  "S2B-25 a gone path keeps its chips",
+  "S2B-25 a gone path keeps its chips (re-aimed by SHOW-M6: per-kind ends)",
   "tabs.js",
-  "        for (const p of log.gone) this.set(p, 0, -Infinity, now);\n",
+  "        for (const p of log.gone) this.set(p, null, now);\n",
   ""
  ],
  [
-  "S2B-26 a changed entry's old kinds not taken off",
+  "S2B-26 a changed entry's old kinds not taken off (re-aimed by SHOW-M6: per-kind ends)",
   "tabs.js",
-  "    if (x.on) { addMask(this.c, x.m, -1); x.on = false; }",
-  "    if (x.on) { x.on = false; }"
+  "    for (let j = 0; j < 5; j++) if (x.on & (1 << j)) this.c[j]--;\n",
+  ""
  ],
  [
   "S2B-27 a gap in the log taken as none",
@@ -192,10 +192,10 @@
   " && now"
  ],
  [
-  "S2B-31 a live file counted at its end",
+  "S2B-31 a live file counted at its end (re-aimed by SHOW-M6: per-kind ends)",
   "tabs.js",
-  "    if (last === null || !(now - last < life)) continue;",
-  "    if (last === null || !(now - last <= life)) continue;"
+  "  for (const e of by.values()) { kindEnds(e, life, ENDS); for (let j = 0; j < 5; j++) if (ENDS[j] > now) c[j]++; }",
+  "  for (const e of by.values()) { kindEnds(e, life, ENDS); for (let j = 0; j < 5; j++) if (ENDS[j] >= now) c[j]++; }"
  ],
  [
   "S2B-32 the log misses a who row's kind",
@@ -318,10 +318,10 @@
   "Object.assign(C, { L: null, pic: null, rows: new Map(), rowsOwner: C, out: [], recs: [], lix: log.ix, ln: log.n - 1,"
  ],
  [
-  "S2B-66 a file past its row life counted (was merge-f2's MF2-11, gray rows counted)",
+  "S2B-66 a file past its row life counted (was merge-f2's MF2-11, gray rows counted) (re-aimed by SHOW-M6: per-kind ends)",
   "tabs.js",
-  "    if (end > now) { addMask(this.c, m, 1); x.on = true; heapPush(this, end, x); }",
-  "    { addMask(this.c, m, 1); x.on = true; heapPush(this, end, x); }"
+  "      if (ends[j] > now) { this.c[j]++; x.on |= 1 << j; heapPush(this, ends[j], { x, j, end: ends[j] }); any = true; }",
+  "      if (ends[j] > -Infinity) { this.c[j]++; x.on |= 1 << j; heapPush(this, ends[j], { x, j, end: ends[j] }); any = true; }"
  ],
  [
   "S2B-67 the tree's heap after a full pass left empty",
