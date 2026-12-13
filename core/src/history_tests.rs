@@ -1518,6 +1518,34 @@ fn show_what_a_million_touches_cost() {
         let f2 = s.e.focus_line(0, now, std::slice::from_ref(&id), true, None, None, false).unwrap();
         let again = t3.elapsed().as_secs_f64() * 1e3;
         let fv: Value = serde_json::from_str(&f2).unwrap();
+        // (Part ENG-HIST4) A spill since, then the oldest segment let go by
+        // the disk bound: the part's job adds one, then takes one away, each
+        // segment read alone on History's parts thread.
+        let mut grow_ms = 0.0;
+        let mut shrink_ms = 0.0;
+        if !off {
+            for k in 0..70_000i64 {
+                s.open(63_000 + k / 10_000, &make, &format!("/w/p/late/g{k}.c"), false);
+            }
+            s.e.tick(70_000 * NS_PER_MS);
+            let ids = std::slice::from_ref(&id);
+            if let crate::history::Prep::Wait(Some(job)) | crate::history::Prep::Ready(Some(job)) = s.e.focus_prepare(0, ids, true, 70_000 * NS_PER_MS) {
+                let t = std::time::Instant::now();
+                let part = crate::history::part_work(&job);
+                grow_ms = t.elapsed().as_secs_f64() * 1e3;
+                s.e.focus_part_done(&job.slot, job.n, part);
+            }
+            s.e.hist_dir = s.e.watched[0].hist.dir.clone();
+            s.e.hist_disk_cap = Some(s.e.watched[0].hist.disk_bytes() - 1);
+            s.e.tick(71_000 * NS_PER_MS);
+            if let crate::history::Prep::Wait(Some(job)) | crate::history::Prep::Ready(Some(job)) = s.e.focus_prepare(0, ids, true, 71_000 * NS_PER_MS) {
+                let t = std::time::Instant::now();
+                let part = crate::history::part_work(&job);
+                shrink_ms = t.elapsed().as_secs_f64() * 1e3;
+                s.e.focus_part_done(&job.slot, job.n, part);
+            }
+        }
+        eprintln!("{}: the part grew by a spill in {grow_ms:.0} ms and lost the oldest segment in {shrink_ms:.0} ms (on History's parts thread); the pages after the first {:.1} ms each", if off { "store off" } else { "store on" }, (all * 1e3 - at) / (pages.max(2) - 1) as f64);
         eprintln!(
             "{}: 1,200,000 opens in {took:.2} s; kept {mem} in memory ({} bytes), {disk} on disk in {segs} files ({du} bytes), {paths} paths, {runs} runs; the family's whole life: {} touches, dropped {}, its first page {size} B in {at:.0} ms; all {pages} pages ({files} files, the biggest {biggest} B) in {all:.2} s; the focus on it: {} B, its part made in {first:.0} ms, a seq after {again:.1} ms ({} entries, {} + {} left); the whole picture {whole_ms:.0} ms",
             if off { "store off" } else { "store on" },
@@ -1827,22 +1855,32 @@ fn the_focuss_part_keeps_at_most_its_detail_and_never_cuts_what_a_picture_always
     let (bash, rg) = two_programs(&mut s);
     let _ = bash;
     s.open(1_300, &rg, "/Users/o/.aws/credentials", false);
+    // 210 more sensitive files: the credentials' alert is the oldest past
+    // the record's 200, so the file is sensitive and no alert names it.
+    for i in 0..210 {
+        s.open(1_400 + i, &rg, &format!("/Users/o/.ssh/k{i:03}"), false);
+    }
+    s.e.tick(1_700 * NS_PER_MS);
+    s.e.maintain(1_700 * NS_PER_MS);
     reads(&mut s, &rg, 2_000, "n", 200);
     let id = circle(&s.pic(5_000), "rg")["id"].as_str().unwrap().to_string();
     let f = focus(&mut s, 5_000, &[&id], false);
+    assert!(s.e.watched[0].alerts.iter().all(|a| s.e.watched[0].abs_path(a.spot) != "/Users/o/.aws/credentials"), "no alert names it now");
     let cred = f["outside"].as_array().unwrap().iter().find(|e| e["path"] == "~/.aws/credentials").cloned();
-    assert_eq!(cred.as_ref().map(|c| c["sensitive"].clone()), Some(json!(true)), "the sensitive file stays: {:?}", paths(&f["outside"]));
-    let total = 120 + 1 + 1 + 200;
+    assert_eq!(cred.as_ref().map(|c| c["sensitive"].clone()), Some(json!(true)), "the sensitive file stays: {:?}", paths(&f["outside"]).len());
+    let total = 120 + 1 + 1 + 210 + 200;
     let shown = f["files"].as_array().unwrap().iter().chain(f["outside"].as_array().unwrap()).filter(|e| e["who"].is_array()).count() as u64;
     assert_eq!(shown + f["files_left"].as_u64().unwrap() + f["outside_left"].as_u64().unwrap(), total, "every file shown or counted");
     let detail = |s: &S| s.e.focus_parts[0].part.as_ref().unwrap().sizes();
+    // At most its 50 and those always sent (the 211 sensitive, each
+    // circle's newest).
     let (kept, far, _) = detail(&s);
-    assert!(kept <= 50 + 3 && far > 0, "{kept} {far}");
+    assert!(kept <= 50 + 213 && far > 0, "{kept} {far}");
     // More spills: merged and cut back each time.
     reads(&mut s, &rg, 30_000, "m", 200);
     let g = focus(&mut s, 33_000, &[&id], false);
     let (kept, ..) = detail(&s);
-    assert!(kept <= 50 + 3, "cut back after the merge: {kept}");
+    assert!(kept <= 50 + 213, "cut back after the merge: {kept}");
     assert!(g["outside"].as_array().unwrap().iter().any(|e| e["path"] == "~/.aws/credentials"), "{:?}", paths(&g["outside"]));
     // A file past the detail read again from memory: its disk touches come
     // with it (its compact rows), not only memory's.

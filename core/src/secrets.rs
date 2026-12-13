@@ -774,6 +774,8 @@ mod tests {
         // AWS key ids (the kind kept) and secret keys.
         assert_eq!(m(&["aws", "configure", "set", "aws_access_key_id", "AKIAIOSFODNN7EXAMPLE"]), ["aws", "configure", "set", "aws_access_key_id", "AKIA***"]);
         assert_eq!(m(&["aws", "configure", "set", "aws_secret_access_key", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"]), ["aws", "configure", "set", "aws_secret_access_key", "***"]);
+        // One with no name before it (the shape alone).
+        assert_eq!(m(&["echo", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "x"]), ["echo", "***", "x"]);
         // Flags: --password, --token, --secret, --api-key, =VALUE or VALUE.
         assert_eq!(m(&["tool", "--password", "hunter2", "--user", "me"]), ["tool", "--password", "***", "--user", "me"]);
         assert_eq!(m(&["tool", "--token=abc", "--secret", "s", "--api-key=k", "--db-password", "p"]), ["tool", "--token=***", "--secret", "***", "--api-key=***", "--db-password", "***"]);

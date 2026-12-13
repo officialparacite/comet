@@ -316,7 +316,9 @@ takes no `--unfold` (`bad_args`), `--kids` needs a `--focus`.
 ### 3.6 serve's status
 `status` carries `"history":[{"space":ID,"keep_s":300,"touches":N,"on_disk":N,"files":N,"paths":N,"runs":N,
 "bytes":N,"dropped":N,"why":null}]`, one a record: touches in memory and on disk, its segment files, paths and runs
-kept, about how many bytes it takes, what a full disk dropped and why the last file couldn't be written (no path).
+kept, about how many bytes it takes, what a full disk dropped and why the last file couldn't be written (no path);
+and `"open_files":N`, serve's soft limit on open files (raised at its start from launchd's 256 to 4,096 within the
+hard limit, part ENG-HIST4).
 
 ## 4. How the History length reaches the engine
 settings.json `history_s` (0, or 10 to 1800; 300 when missing), changed with `comet-core settings history
