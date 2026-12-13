@@ -349,15 +349,16 @@ open at once).
   [run, kind, ms]), **`history --space ID --at MS [--life SECONDS]`** (what was live then),
   **`history [--space ID] --clear`** (the 🧹; no space: Close every comet), and **`next --space ID
   --focus CIRCLE... [--kids] [--changes]`** (a picture of only those programs' files, every one,
-  polled as `next`, `--changes` in a series of its own). Its cost (cloud, release; the owner's
-  recordings with History 30 min): 0.06-0.14 µs an event more in the engine (6-10%), about 220
-  bytes a touch in memory with its paths at the scene's rates (369 touches a second on average,
-  684 in its busiest second: 30 minutes of that is about 664,000 touches, kept in memory); the
-  scene's Kiro family's whole life (3,798 files, 5,416 touches) answers 985 KB in 21 ms, its
-  busiest file's touches 53 KB in 0.4 ms, the focus on cargo with its kids 866 KB in 24 ms (the
-  whole picture 820 KB). A build-farm-like burst (1,200,000 touches on 600,000 paths in 60 s) costs
-  0.8 µs a touch, keeps 16 MiB in memory and the rest on disk, and its family's whole life
-  (600,000 files) is 79 MB, read in 3.8 s: the mod asks for a row's own program, or a range.
+  polled as `next`, `--changes` in a series of its own). Its cost (cloud, release, load 4-5; the
+  owner's recordings with History 30 min; `HISTORY.md` §7): 0.03-0.16 µs an event more in the
+  engine (6-12%), about 220 bytes a touch in memory with its paths at the scene's rates (369
+  touches a second on average, 684 in its busiest second: 30 minutes of that is about 664,000
+  touches, kept in memory); the scene's Kiro family's whole life (3,798 files, 5,416 touches)
+  answers 985 KB in 21 ms, its busiest file's touches 53 KB in 0.4 ms, the focus on cargo with
+  its kids 866 KB in 23 ms (the whole picture 820 KB in 8 ms). A build-farm-like burst (1,200,000
+  touches on 600,000 paths in 60 s) costs 0.9 µs a touch, keeps 16 MiB in memory and the rest on
+  disk, and its family's whole life (600,000 files) is 79 MB, read in 4.2 s on serve's thread: the
+  mod asks for a row's own program, or a range.
 - **`seen`**: the owner looked; the alert count starts again from now.
 - **`open --space ID`** opens the space's monitor until **`close --space ID`**, whether or not
   anything calls `next`: the space is watched (its folder looked for and listed at once), its

@@ -178,4 +178,34 @@ disk). A focus while it's asked: one picture build more per seq.
   `who` names the programs touching it now; the store's whole list is 3.2);
 - the moment column's files (3.3) when a row's moment is wanted rather than a whole life.
 
-## 7. Numbers (filled in with the build)
+## 7. Numbers (measured with the build: Dec 13 2026, 08:17 IST, the Cloud Desktop, release, `nice -n 19 -j 2`, load average 4.2-5.3 on 8 cores, beside other parts' runs)
+
+The tests that measure them are ignored ones in `src/history_tests.rs`:
+`cargo test --release --lib -- --ignored show_what_history_costs show_what_a_million --nocapture --test-threads 1`.
+
+- **What a touch costs:** 16 bytes in memory (its time, its path's number, its run's number with its kind and two
+  flags); each path once, its letters and about 72 bytes; each run about 200 bytes with its command line. On the
+  owner's recordings, with their paths and runs, about 220 bytes a touch while few touches name each path (a build's
+  first minute), falling toward 16 as the same files are touched again.
+- **The owner's rates** (History 30 min): the scene (Kiro's session building rift, 14.7 s): 5,421 touches, 369 a
+  second on average and 684 in its busiest second, 1.18 MB kept; the cargo test (3.3 s): 2,178 touches, 653 a second
+  (702 at most), 520 KB; the workload (2.3 s): 85 touches, 24 KB. 30 minutes at the scene's average are about 664,000
+  touches: about 10.6 MB with its paths, under the bound, all in memory. A build going on at the cargo test's rate
+  for over 25 minutes reaches the bound, and then the oldest go to disk (and come back for an ask that needs them).
+- **The engine's time with the store and without it** (best of 5 each): the scene 34.5 against 30.9 ms for its
+  22,124 events (+11.6%, 0.16 µs an event); the cargo test 12.8 against 11.8 ms for 14,227 (+8.8%, 0.07 µs); the
+  workload 2.0 against 1.9 ms for 3,803 (+6.5%, 0.03 µs). (The engine is 1.0-2.3 µs an event; eslogger itself
+  about 190. An earlier run at load 2.9-5.3 gave +10.4%, +7.2% and +6.2%.)
+- **The asks at the scene's end:** Kiro's family's whole life (3,798 files, 5,416 touches) is 985 KB, in 21.4 ms;
+  the busiest file's touches (`~/.gitconfig`) 53 KB in 0.4 ms; the busiest second's moment 648 KB in 11.9 ms; the
+  focus on cargo with its kids 866 KB in 22.5 ms, where the whole picture is 820 KB in 8.4 ms (the focus is every one
+  of cargo's files, the picture at most 50 a program; the focus builds the whole picture first, then its own files).
+  At the cargo test's end: the family's whole life (1,423 files) 354 KB in 5.0 ms, the busiest second's moment 238
+  KB in 4.5 ms, the focus on its busiest program 348 KB in 11.8 ms (the whole picture 338 KB in 3.2 ms).
+- **A build-farm-like burst** (1,200,000 touches of 600,000 files by 2,000 runs in 60 s: 20,000 a second, every
+  touch a new path for a while): 4.33 s against 3.23 s without the store (0.9 µs a touch: a new path's string and
+  slots, and the disk; 3.72 against 2.72 s in the earlier run); memory held at the bound, 85,888 touches with their
+  paths and 2,000 runs (16 MiB as the bound counts them, 18 MB counting every slot the paths' list and map keep from
+  the burst's peak); disk 1,114,112 touches in 17 files, 44 MB; its family's whole life, 600,000 files and 1,200,000
+  touches, read back from disk and memory whole (nothing dropped): 79 MB, in 4.2 s, on serve's thread. The mod never needs that one: a hover asks a row's own program
+  (a run, or a range), and a family's whole life is that big only after such a burst.

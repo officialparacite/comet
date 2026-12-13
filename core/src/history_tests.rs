@@ -148,6 +148,25 @@ fn past_its_memory_a_space_keeps_its_history_on_disk_and_answers_it_whole() {
 }
 
 #[test]
+fn the_memory_bound_counts_the_paths_and_runs_too() {
+    // 3,001 paths of about 30 letters: the bytes bound (not the touches')
+    // sends the oldest to disk; every answer stays whole.
+    let dir = TempDir::new("hist-bytes");
+    let mut s = S::with(engine_with(keeping(1800), false));
+    s.e.watched[0].hist.dir = Some(dir.path().join("history"));
+    s.e.watched[0].hist.mem_bytes = 400_000;
+    cargo_build(&mut s);
+    let p = s.pic(302_000);
+    let cargo = circle(&p, "cargo")["id"].as_str().unwrap().to_string();
+    let st = &s.e.watched[0].hist;
+    let (mem, disk, _, _, _) = st.sizes();
+    // Far under its 1,048,576 touches: the bytes sent the oldest to disk.
+    assert!(mem > 300 && disk > 300 && mem as u64 + disk == 3_300, "{mem} {disk}");
+    assert!(st.held() <= 400_000, "{}", st.held());
+    check_whole_build(&ask(&mut s, 1_800_000, &proc_ask(&cargo, true)));
+}
+
+#[test]
 fn a_full_disk_drops_what_it_must_and_says_how_much() {
     let dir = TempDir::new("hist-full");
     let hist = dir.path().join("history");
@@ -339,9 +358,11 @@ fn history_kept_on_disk_comes_back_with_the_space_and_a_clear_reaches_it() {
     let mut c = S::new();
     c.e.close(0);
     c.e.hist_dir = Some(dir.clone());
+    let another = dir.join("h-00000000000000ff-0.seg");
+    std::fs::write(&another, b"another space's").unwrap();
     let cleared = c.e.history_clear(Some(0), 9_000 * NS_PER_MS);
     assert_eq!(cleared["spaces"], json!(["sp1"]));
-    assert!(segs(&dir).is_empty(), "what was cleared never comes back");
+    assert_eq!(segs(&dir), std::slice::from_ref(&another), "what was cleared never comes back; another space's stays");
     drop(c);
     // History off reaches every space's files too.
     let mut e = restarted(&dir, 10_000);
@@ -349,7 +370,7 @@ fn history_kept_on_disk_comes_back_with_the_space_and_a_clear_reaches_it() {
     e.open(10_500, &cc, "/w/p/src/x.rs", false);
     e.e.history_persist();
     drop(e);
-    assert_eq!(segs(&dir).len(), 1);
+    assert_eq!(segs(&dir).len(), 2, "its own and another space's");
     let mut f = S::new();
     f.e.close(0);
     f.e.hist_dir = Some(dir.clone());

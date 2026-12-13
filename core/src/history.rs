@@ -401,12 +401,17 @@ impl Store {
         self.mem.capacity() * std::mem::size_of::<Rec>() + paths + runs + (self.pend.capacity() + self.opens.capacity()) * 24 + self.by_pidx.capacity() * 16
     }
 
-    /// Past what it may keep in memory: the oldest go to disk. What its
-    /// maps hold room for counts (`bytes` says the same, its paths and runs
-    /// counted as they come and go rather than walked).
+    /// What the bound counts: the touches' room, the paths and runs kept
+    /// (counted as they come and go, the runs at each upkeep), the maps'
+    /// room. (`bytes` walks them, freed paths' slots too.)
+    pub fn held(&self) -> usize {
+        let maps = (self.pend.capacity() + self.opens.capacity()) * 24 + self.by_pidx.capacity() * 16 + self.free_paths.len() * 24;
+        self.mem.capacity() * std::mem::size_of::<Rec>() + self.path_bytes + self.run_bytes + maps
+    }
+
+    /// Past what it may keep in memory: the oldest go to disk.
     fn over(&self) -> bool {
-        let maps = (self.pend.capacity() + self.opens.capacity()) * 24 + self.by_pidx.capacity() * 16;
-        self.mem.len() > self.mem_cap || self.mem.capacity() * std::mem::size_of::<Rec>() + self.path_bytes + self.run_bytes + maps > self.mem_bytes
+        self.mem.len() > self.mem_cap || self.held() > self.mem_bytes
     }
 
     fn path_of(&mut self, path: &str) -> u32 {
