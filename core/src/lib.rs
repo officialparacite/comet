@@ -26,6 +26,7 @@ pub mod run;
 pub mod scrub;
 pub mod secrets;
 pub mod serve;
+pub mod shell;
 pub mod settings;
 pub mod space;
 pub mod sys;

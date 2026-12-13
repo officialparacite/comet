@@ -254,6 +254,165 @@ pub fn mask_word(w: &str) -> String {
 
 /// `mask`'s work (a panic in it is `mask`'s to catch).
 fn masked(argv: &[String]) -> Vec<String> {
+    masked_at(argv, 0)
+}
+
+/// Scripts in scripts deeper than this (`bash -c "zsh -c '…'"`, …) are
+/// masked whole.
+const MAX_SCRIPTS: usize = 8;
+
+/// A command line masked, inside `depth` shells' scripts: the program's
+/// rules from its own name on, past the programs that run it (`sudo -u me
+/// mysql -pX`, `env A=1 nice -n 5 curl -u a:b …`: shell.rs
+/// `command_start`), whose own words get the rules every word gets; and in
+/// each shell's script (`bash -c S`, wherever the shell is: shell.rs
+/// `scripts`), each command's own (part ENG-HIST7, the fifth review's
+/// finding 1: `zsh -c 'cd /w/p && security unlock-keychain -p s3cret k'`
+/// stayed whole, and agents run every command so).
+fn masked_at(argv: &[String], depth: usize) -> Vec<String> {
+    let k = crate::shell::command_start(argv);
+    let mut out: Vec<String> = argv[..k].iter().map(|w| word_masked(w)).collect();
+    out.extend(rules(&argv[k..]));
+    for s in crate::shell::scripts(argv) {
+        // (A rule's own masking of the word, which a script's reading
+        // can't place: the word whole.)
+        out[s] = match depth < MAX_SCRIPTS && out[s] == word_masked(&argv[s]) {
+            true => script_masked(&argv[s], depth + 1),
+            false => MASK.to_string(),
+        };
+    }
+    out
+}
+
+/// A shell's script with each of its commands masked by its program's rules
+/// where its words sit (inside their quotes: shell.rs reads it as sh does),
+/// and what lies between them (a redirection's target, a here-string, a
+/// here-document's body, a comment) by every word's rules, as the whole
+/// script was before; masked whole if it can't be read (a quote or a `$(`
+/// left open: fail closed).
+fn script_masked(script: &str, depth: usize) -> String {
+    let Some(cmds) = crate::shell::commands(script) else { return MASK.to_string() };
+    let mut edits: Vec<(usize, usize, String)> = Vec::new();
+    let mut taken: Vec<(usize, usize)> = Vec::new();
+    for c in &cmds {
+        let words: Vec<String> = c.words.iter().map(|w| w.value.clone()).collect();
+        for (w, o) in c.words.iter().zip(masked_at(&words, depth)) {
+            taken.push((w.at.0 as usize, w.at.1 as usize));
+            if o != w.value {
+                edits.extend(self::edits(w, &o));
+            }
+        }
+    }
+    for (s, e) in outside(&joined(cuts(script)), &joined(taken)) {
+        edits.push((s, e, MASK.to_string()));
+    }
+    edited(script, edits).unwrap_or_else(|| MASK.to_string())
+}
+
+/// Ranges sorted, those that overlap or touch made one.
+fn joined(mut r: Vec<(usize, usize)>) -> Vec<(usize, usize)> {
+    r.sort_unstable();
+    let mut out: Vec<(usize, usize)> = Vec::with_capacity(r.len());
+    for (s, e) in r {
+        match out.last_mut() {
+            Some(l) if s <= l.1 => l.1 = l.1.max(e),
+            _ => out.push((s, e)),
+        }
+    }
+    out
+}
+
+/// The parts of `a`'s ranges outside every range of `b` (both `joined`).
+fn outside(a: &[(usize, usize)], b: &[(usize, usize)]) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    let mut j = 0;
+    for &(s, e) in a {
+        while b.get(j).is_some_and(|r| r.1 <= s) {
+            j += 1;
+        }
+        let mut at = s;
+        for &(bs, be) in b[j..].iter().take_while(|r| r.0 < e) {
+            if bs > at {
+                out.push((at, bs));
+            }
+            at = at.max(be);
+        }
+        if at < e {
+            out.push((at, e));
+        }
+    }
+    out
+}
+
+/// Where a word of a script changed, masked: the script's bytes of each
+/// range of its value a MASK stands for in `o` (its kept text between them
+/// stays as the script has it, its quotes with it), each to read MASK; the
+/// whole word if `o` can't be laid over its value so.
+fn edits(w: &crate::shell::Word, o: &str) -> Vec<(usize, usize, String)> {
+    match cut_ranges(&w.value, o) {
+        Some(r) => r.into_iter().map(|(a, b)| (w.src[a].0 as usize, w.src[b - 1].1 as usize, MASK.to_string())).collect(),
+        None => vec![(w.at.0 as usize, w.at.1 as usize, MASK.to_string())],
+    }
+}
+
+/// The ranges of `v` that read MASK in `o` (`v` masked: each MASK stands
+/// for a range of one byte or more, what's between them kept), the earliest
+/// that fit: a kept part is the text after a MASK, which a secret's value
+/// doesn't hold (a quote, `&`, a blank, `@`). None if `o` isn't so.
+fn cut_ranges(v: &str, o: &str) -> Option<Vec<(usize, usize)>> {
+    let kept: Vec<&str> = o.split(MASK).collect();
+    let (first, last) = (kept[0], kept[kept.len() - 1]);
+    if kept.len() < 2 || !v.starts_with(first) || !v.ends_with(last) || v.len() < first.len() + last.len() {
+        return None;
+    }
+    let end = v.len() - last.len();
+    let mut at = first.len();
+    let mut out = Vec::with_capacity(kept.len() - 1);
+    for part in &kept[1..kept.len() - 1] {
+        let mut from = at + 1;
+        while from < end && !v.is_char_boundary(from) {
+            from += 1;
+        }
+        let p = from + v.get(from..end)?.find(part)?;
+        out.push((at, p));
+        at = p + part.len();
+    }
+    if at >= end {
+        return None;
+    }
+    out.push((at, end));
+    Some(out)
+}
+
+/// `script` with each edit made; edits that overlap (a word and a command
+/// inside it, `"$(…)"`) masked together. None if one doesn't fall where a
+/// character starts (it can't: masked whole all the same).
+fn edited(script: &str, mut edits: Vec<(usize, usize, String)>) -> Option<String> {
+    edits.sort_by_key(|e| (e.0, e.1));
+    let mut joined: Vec<(usize, usize, String)> = Vec::with_capacity(edits.len());
+    for e in edits {
+        match joined.last_mut() {
+            Some(j) if e.0 < j.1 => {
+                j.1 = j.1.max(e.1);
+                j.2 = MASK.to_string();
+            }
+            _ => joined.push(e),
+        }
+    }
+    let mut out = String::with_capacity(script.len());
+    let mut at = 0;
+    for (s, e, r) in joined {
+        out.push_str(script.get(at..s)?);
+        out.push_str(&r);
+        at = e;
+    }
+    out.push_str(script.get(at..)?);
+    Some(out)
+}
+
+/// A command's own masking, its program `argv[0]` (`masked_at`'s, past what
+/// runs it).
+fn rules(argv: &[String]) -> Vec<String> {
     let prog = argv.first().map(|a| a.rsplit('/').next().unwrap_or(a).to_string()).unwrap_or_default();
     let attached_p = ATTACHED_P.contains(&prog.as_str());
     let login = LOGIN_P.contains(&prog.as_str()) && argv.iter().skip(1).any(|w| w == "login");
@@ -620,9 +779,13 @@ fn word_masked(w: &str) -> String {
     if FAIL.with(std::cell::Cell::get) == 1 {
         panic!("a planted panic while masking {w:?}");
     }
+    cut_out(w, cuts(w))
+}
+
+/// The ranges of `w` its secrets' values take (start, end), found in one
+/// pass each (`word_masked`'s).
+fn cuts(w: &str) -> Vec<(usize, usize)> {
     let b = w.as_bytes();
-    // Ranges of `w` to mask (start, end), found in one pass each, then
-    // joined; each range is masked once.
     let mut cut: Vec<(usize, usize)> = Vec::new();
     headers(w, &mut cut);
     bearers(w, &mut cut);
@@ -633,6 +796,11 @@ fn word_masked(w: &str) -> String {
     flags(w, &mut cut);
     tokens(b, &mut cut);
     aws(b, &mut cut);
+    cut
+}
+
+/// `w` with each range of `cut` reading MASK (ranges that overlap, once).
+fn cut_out(w: &str, mut cut: Vec<(usize, usize)>) -> String {
     if cut.is_empty() {
         return w.to_string();
     }
@@ -966,7 +1134,9 @@ fn flags(w: &str, cut: &mut Vec<(usize, usize)>) {
                     if e > v && secret_value(s, &w[v..e]) {
                         cut.push((v, e));
                     }
-                } else {
+                } else if !SWITCHES.contains(&name) {
+                    // (A switch named like a secret takes no value: the
+                    // fifth review's finding 5.)
                     want = Some(s);
                 }
             }
@@ -1056,8 +1226,53 @@ fn aws(b: &[u8], cut: &mut Vec<(usize, usize)>) {
 mod tests {
     use super::*;
 
+    /// `words` masked; and (part ENG-HIST7, the fifth review's finding 1)
+    /// the same line as a shell's script, run every way an agent's or a
+    /// person's command reaches one (`bash -c`, `zsh -c`, `sh -c`, `env … sh
+    /// -c`, `sudo sh -c`, `xargs sh -c`, and inside a longer script with
+    /// redirections): what each of its words reads back as from the masked
+    /// script is what the line's own masking reads.
     fn m(words: &[&str]) -> Vec<String> {
-        mask(&words.iter().map(|w| w.to_string()).collect::<Vec<_>>())
+        let argv: Vec<String> = words.iter().map(|w| w.to_string()).collect();
+        let direct = mask(&argv);
+        let line = quoted(&argv);
+        assert_eq!(read_back(&line, 0), argv, "the script {line:?} reads back as its words");
+        for (wrap, at) in wrapped(&line) {
+            let out = mask(&wrap);
+            let n = wrap.len() - 1;
+            assert_eq!(out[..n], wrap[..n], "{wrap:?}: the words around the script stay");
+            assert_eq!(read_back(&out[n], at), direct, "{wrap:?} masked as {:?}", out[n]);
+        }
+        direct
+    }
+
+    /// A command line as a shell's script reads it: each word bare when it
+    /// can be, else in single quotes.
+    fn quoted(argv: &[String]) -> String {
+        let bare = |w: &str| !w.is_empty() && w.bytes().all(|c| c.is_ascii_alphanumeric() || b"_@%+=:,./-".contains(&c));
+        argv.iter().map(|w| if bare(w) { w.clone() } else { format!("'{}'", w.replace('\'', "'\\''")) }).collect::<Vec<_>>().join(" ")
+    }
+
+    /// The words of a script's command number `at`, as it reads them.
+    fn read_back(script: &str, at: usize) -> Vec<String> {
+        let cmds = crate::shell::commands(script).unwrap_or_else(|| panic!("{script:?} can't be read"));
+        cmds[at].words.iter().map(|w| w.value.clone()).collect()
+    }
+
+    /// Each way a command reaches a shell's script, and which of the
+    /// script's commands it is there.
+    fn wrapped(line: &str) -> Vec<(Vec<String>, usize)> {
+        let v = |w: &[&str]| w.iter().map(|w| w.to_string()).collect::<Vec<_>>();
+        vec![
+            ([v(&["bash", "-c"]), vec![line.to_string()]].concat(), 0),
+            ([v(&["zsh", "-c"]), vec![line.to_string()]].concat(), 0),
+            ([v(&["sh", "-c"]), vec![line.to_string()]].concat(), 0),
+            ([v(&["/usr/bin/env", "LC_ALL=C", "sh", "-c"]), vec![line.to_string()]].concat(), 0),
+            ([v(&["sudo", "-u", "me", "sh", "-c"]), vec![line.to_string()]].concat(), 0),
+            ([v(&["xargs", "-n1", "sh", "-c"]), vec![line.to_string()]].concat(), 0),
+            ([v(&["zsh", "-c"]), vec![format!("cd /w/p && {line} > /tmp/out.txt 2>&1; echo done")]].concat(), 1),
+            ([v(&["bash", "-lc"]), vec![format!("set -e\n{line} | tee log.txt &")]].concat(), 1),
+        ]
     }
 
     #[test]
@@ -1527,6 +1742,178 @@ mod tests {
             &["unrar", "x", "a.rar"],
         ] {
             assert_eq!(m(line), line, "{line:?}");
+        }
+    }
+
+    /// A script's masking: `["bash", "-c", script]` and what the script reads.
+    fn sc(shell: &[&str], script: &str) -> String {
+        let mut argv: Vec<String> = shell.iter().map(|w| w.to_string()).collect();
+        argv.push(script.to_string());
+        let out = mask(&argv);
+        assert_eq!(out[..shell.len()], argv[..shell.len()], "{argv:?}");
+        out[shell.len()].clone()
+    }
+
+    /// Part ENG-HIST7, the fifth review's finding 1: the program rules never
+    /// applied inside a shell's script, and agents run every command as `zsh
+    /// -c '…'`: the review's lines, each program's rule in a script of its
+    /// own and inside longer ones (each fails at 1ebd08e: it stayed whole).
+    #[test]
+    fn the_fifth_reviews_scripts_mask_each_command() {
+        for (shell, script, want) in [
+            (&["zsh", "-c"][..], "cd /w/p && security unlock-keychain -p s3cret build.keychain > /tmp/out.txt", "cd /w/p && security unlock-keychain -p *** build.keychain > /tmp/out.txt"),
+            (&["bash", "-lc"], "cd /x && security unlock-keychain -p s3cret build.keychain", "cd /x && security unlock-keychain -p *** build.keychain"),
+            (&["bash", "-c"], "security add-generic-password -a me -s svc -w s3cret", "security add-generic-password -a me -s svc -w ***"),
+            (&["bash", "-c"], "keytool -genkey -keystore k.jks -storepass s3cret -keypass s3cret2", "keytool -genkey -keystore k.jks -storepass *** -keypass ***"),
+            (&["zsh", "-c"], "http -a user:s3cret https://x.io", "http -a user:*** https://x.io"),
+            (&["bash", "-c"], "curl -kE c.pem:s3cret https://x.io", "curl -kE c.pem:*** https://x.io"),
+            (&["bash", "-c"], "mongosh -u admin -p s3cret", "mongosh -u admin -p ***"),
+            (&["bash", "-c"], "az login -u me -p s3cret", "az login -u me -p ***"),
+            (&["bash", "-c"], "vault login hvs.CAESIabcdef", "vault login ***"),
+            (&["bash", "-c"], "openssl enc -aes-256-cbc -k s3cret -in f", "openssl enc -aes-256-cbc -k *** -in f"),
+            (&["bash", "-c"], "htpasswd -b .htpasswd user s3cret", "htpasswd -b .htpasswd user ***"),
+            (&["bash", "-c"], "doctl auth init -t dop_v1_abcdef", "doctl auth init -t ***"),
+            (&["bash", "-c"], "unrar x -ps3cret a.rar", "unrar x -p*** a.rar"),
+            (&["bash", "-c"], "poetry publish -u __token__ -p pypi-AgEIcHlwaS5vcmc", "poetry publish -u __token__ -p ***"),
+            (&["bash", "-c"], "curl -u admin:s3cret https://x.io", "curl -u admin:*** https://x.io"),
+            (&["bash", "-c"], "mysql -ps3cret db", "mysql -p*** db"),
+            (&["bash", "-c"], "docker login -u me -p s3cret ghcr.io", "docker login -u me -p *** ghcr.io"),
+            (&["bash", "-c"], "kubectl create secret generic db --from-literal=password=s3cret", "kubectl create secret generic db --from-literal=password=***"),
+            (&["bash", "-c"], "gh secret set API_KEY --body s3cret", "gh secret set API_KEY --body ***"),
+            (&["bash", "-c"], "cargo login cio_abcdef0123456789", "cargo login ***"),
+            (&["bash", "-c"], "sshpass -p s3cret ssh host", "sshpass -p *** ssh host"),
+            (&["bash", "-c"], "redis-cli -a s3cret ping", "redis-cli -a *** ping"),
+            // In quotes, the quotes stay; after what runs it; in pipes,
+            // subshells, groups, `$( )`, backquotes, here-strings, keywords,
+            // functions, here-documents (an apostrophe in one is no quote).
+            (&["sh", "-c"], "htpasswd -b .htpasswd 'my user' \"s3 cret\" > /dev/null 2>&1", "htpasswd -b .htpasswd 'my user' \"***\" > /dev/null 2>&1"),
+            (&["sh", "-c"], "cd /w && FOO=1 sudo -u me mysql -ps3cret db | tee out.txt", "cd /w && FOO=1 sudo -u me mysql -p*** db | tee out.txt"),
+            (&["sh", "-c"], "x=$(curl -u admin:s3cret https://x.io) && echo \"$x\"", "x=$(curl -u admin:*** https://x.io) && echo \"$x\""),
+            (&["sh", "-c"], "(cd ios && security unlock-keychain -p s3cret k) || exit 1", "(cd ios && security unlock-keychain -p *** k) || exit 1"),
+            (&["sh", "-c"], "{ docker login -u me -p s3cret r.io; } 2>/dev/null", "{ docker login -u me -p *** r.io; } 2>/dev/null"),
+            (&["bash", "-c"], "mysql -ps3cret <<< 'select 1'", "mysql -p*** <<< 'select 1'"),
+            (&["sh", "-c"], "echo `htpasswd -nbB user s3cret`", "echo `htpasswd -nbB user ***`"),
+            (&["sh", "-c"], "if true; then docker login -u me -p s3cret r.io; fi", "if true; then docker login -u me -p *** r.io; fi"),
+            (&["sh", "-c"], "for i in 1 2; do curl -u admin:s3cret https://x.io/$i; done", "for i in 1 2; do curl -u admin:*** https://x.io/$i; done"),
+            (&["bash", "-c"], "f() { curl -u admin:s3cret https://x.io; }; f", "f() { curl -u admin:*** https://x.io; }; f"),
+            (&["bash", "-c"], "exec mysql -ps3cret db", "exec mysql -p*** db"),
+            (&["bash", "-c"], "nohup nice -n 5 timeout 30 mysql -ps3cret db &", "nohup nice -n 5 timeout 30 mysql -p*** db &"),
+            (&["bash", "-c"], "git commit -m \"$(cat <<'EOF'\nit's done\nEOF\n)\" && mysql -ps3cret db", "git commit -m \"$(cat <<'EOF'\nit's done\nEOF\n)\" && mysql -p*** db"),
+            (&["bash", "-c"], "cat <<-EOF > notes.txt\n\tdon't\n\tEOF\nmysql -ps3cret db", "cat <<-EOF > notes.txt\n\tdon't\n\tEOF\nmysql -p*** db"),
+            (&["bash", "-c"], "echo hi # it's a comment\nmysql -ps3cret db", "echo hi # it's a comment\nmysql -p*** db"),
+            (&["bash", "-c"], "echo $'it\\'s' && mysql -ps3cret db", "echo $'it\\'s' && mysql -p*** db"),
+            (&["bash", "-c"], "case $x in a) mysql -ps3cret db;; esac", "case $x in a) mysql -p*** db;; esac"),
+            (&["bash", "-c"], "echo $(( 1 << 2 )) && mysql -ps3cret db", "echo $(( 1 << 2 )) && mysql -p*** db"),
+            (&["bash", "-c"], "curl \\\n  -u admin:s3cret https://x.io", "curl \\\n  -u admin:*** https://x.io"),
+            (&["bash", "-c"], "diff <(mysql -ps3cret -e 'show tables' a) b.txt", "diff <(mysql -p*** -e 'show tables' a) b.txt"),
+            (&["sh", "-c"], "echo \"$(htpasswd -nbB user s3cret)\" > .htpasswd", "echo \"$(htpasswd -nbB user ***)\" > .htpasswd"),
+            // What's no command's word (a here-document's body, a
+            // here-string, a comment, a redirection's target): every word's
+            // rules, as the whole script had before.
+            (&["bash", "-c"], "cat > .npmrc <<EOF\n//registry.npmjs.org/:_authToken=npm_abcdefghijklmnop1234\nEOF\nnpm ci", "cat > .npmrc <<EOF\n//registry.npmjs.org/:_authToken=***\nEOF\nnpm ci"),
+            (&["bash", "-c"], "psql db <<< \"password=s3cret\" # token: abc", "psql db <<< \"password=***\" # token: ***"),
+            // Scripts in scripts, and a shell anywhere in a command line.
+            (&["zsh", "-c"], "bash -c 'mysql -ps3cret db' && ssh h", "bash -c 'mysql -p*** db' && ssh h"),
+            (&["zsh", "-c"], "bash -c \"sh -c 'curl -u admin:s3cret https://x.io'\"", "bash -c \"sh -c 'curl -u admin:*** https://x.io'\""),
+            (&["docker", "run", "--rm", "img", "sh", "-c"], "mysql -ps3cret db", "mysql -p*** db"),
+            (&["kubectl", "exec", "pod", "--", "bash", "-euo", "pipefail", "-c"], "mysql -ps3cret db", "mysql -p*** db"),
+            (&["fish", "--command"], "mysql -ps3cret db", "mysql -p*** db"),
+        ] {
+            assert_eq!(sc(shell, script), want, "{shell:?} {script:?}");
+        }
+        // The review's other script lines (each masked before, as a word
+        // anywhere): the same.
+        assert_eq!(sc(&["bash", "-c"], "curl -H 'Authorization: Bearer abc.def' https://x.io"), "curl -H 'Authorization: Bearer ***' https://x.io");
+        assert_eq!(sc(&["bash", "-c"], "git clone https://me:ghp_abcdefghijklmnop1234@github.com/o/r.git"), "git clone https://me:***@github.com/o/r.git");
+        assert_eq!(sc(&["bash", "-c"], "curl --password s3cret https://x.io"), "curl --password *** https://x.io");
+        // Through exec_args, as History keeps it (NAME=••• first).
+        let argv: Vec<String> = ["zsh", "-c", "cd /w/p && API_KEY=k1 security unlock-keychain -p s3cret build.keychain"].iter().map(|w| w.to_string()).collect();
+        assert_eq!(crate::picture::exec_args(&argv, false), ["zsh", "-c", "cd /w/p && API_KEY=••• security unlock-keychain -p *** build.keychain"]);
+    }
+
+    /// Part ENG-HIST7, finding 1: a program run by another (sudo, env, nice,
+    /// timeout, xargs, …) gets its own rules (they were the runner's: none).
+    #[test]
+    fn a_program_run_by_another_gets_its_own_rules() {
+        assert_eq!(m(&["sudo", "-u", "me", "mysql", "-ps3cret", "db"]), ["sudo", "-u", "me", "mysql", "-p***", "db"]);
+        assert_eq!(m(&["sudo", "-Eu", "me", "docker", "login", "-u", "me", "-p", "s3cret", "r.io"]), ["sudo", "-Eu", "me", "docker", "login", "-u", "me", "-p", "***", "r.io"]);
+        assert_eq!(m(&["/usr/bin/env", "-i", "A=1", "curl", "-u", "admin:s3cret", "https://x.io"]), ["/usr/bin/env", "-i", "A=1", "curl", "-u", "admin:***", "https://x.io"]);
+        assert_eq!(m(&["nice", "-n", "19", "timeout", "-s", "KILL", "30", "mysql", "-ps3cret"]), ["nice", "-n", "19", "timeout", "-s", "KILL", "30", "mysql", "-p***"]);
+        assert_eq!(m(&["xargs", "-I", "{}", "curl", "-u", "admin:s3cret", "{}"]), ["xargs", "-I", "{}", "curl", "-u", "admin:***", "{}"]);
+        assert_eq!(m(&["/usr/bin/time", "-l", "htpasswd", "-b", "f", "user", "s3cret"]), ["/usr/bin/time", "-l", "htpasswd", "-b", "f", "user", "***"]);
+        // What isn't run: a runner's own words stay.
+        for line in [&["sudo", "-u", "postgres", "psql", "-p", "5432"][..], &["env", "-u", "PATH", "ls", "-la"], &["nice", "-n", "5", "ssh", "-p", "22", "h"], &["timeout", "5", "mkdir", "-p", "a/b"]] {
+            assert_eq!(m(line), line, "{line:?}");
+        }
+    }
+
+    /// Part ENG-HIST7, finding 1: a script that can't be read (a quote, a
+    /// `$(`, a `${` or a backquote left open; nesting past the bound) is
+    /// masked whole: it could hide any command.
+    #[test]
+    fn a_script_that_cant_be_read_is_masked_whole() {
+        for script in [
+            "echo \"unclosed",
+            "curl -u admin:s3cret 'x",
+            "x=$(curl -u admin:s3cret https://x.io",
+            "echo `htpasswd -nbB user s3cret",
+            "echo ${x:-",
+            "echo $'it",
+            "echo $(( 1 + 2 ",
+        ] {
+            for shell in [&["bash", "-c"][..], &["zsh", "-c"], &["sudo", "sh", "-c"]] {
+                assert_eq!(sc(shell, script), MASK, "{shell:?} {script:?}");
+            }
+        }
+        let deep = format!("{}mysql -ps3cret db{}", "$(".repeat(crate::shell::MAX_OPEN + 1), ")".repeat(crate::shell::MAX_OPEN + 1));
+        assert_eq!(sc(&["sh", "-c"], &deep), MASK);
+        // A script in a script in …: its own rules within MAX_SCRIPTS
+        // shells, masked whole past them.
+        let mut s = "mysql -ps3cret db".to_string();
+        for n in 1..=MAX_SCRIPTS + 1 {
+            s = format!("sh -c {}", quoted(&[s]));
+            let out = sc(&["sh", "-c"], &s);
+            assert!(!out.contains("s3cret") && out.contains(MASK), "{n}: {out}");
+            assert_eq!(out.contains("-p***"), n < MAX_SCRIPTS, "{n}: {out}");
+        }
+        // Words in words in … copying more than a few times the script's
+        // size (the reader's memory bound).
+        let nested = (0..12).fold("mysql -ps3cret db; ".repeat(400), |s, _| format!("echo \"$({s})\""));
+        assert_eq!(sc(&["sh", "-c"], &nested), MASK);
+        let two = (0..2).fold("mysql -ps3cret db; ".repeat(400), |s, _| format!("echo \"$({s})\""));
+        assert_eq!(sc(&["sh", "-c"], &two), two.replace("-ps3cret", "-p***"));
+        // (One that can be read stays readable however long.)
+        let long = "mysql -ps3cret db; echo 'a b' \"c d\" $(date)\n".repeat(5_000);
+        let out = sc(&["sh", "-c"], &long);
+        assert_eq!(out, long.replace("-ps3cret", "-p***"));
+    }
+
+    /// Part ENG-HIST7, finding 1: how shell.rs reads a script (sh's rules,
+    /// enough for masking): words' values, commands, what's no word.
+    #[test]
+    fn a_script_is_read_as_sh_reads_it() {
+        let read = |s: &str| -> Vec<Vec<String>> { crate::shell::commands(s).unwrap().iter().map(|c| c.words.iter().map(|w| w.value.clone()).collect()).collect() };
+        assert_eq!(read("a 'b c' \"d \\\"e\\\" $f\" g\\ h; i&&j||k|l&m\nn"), [vec!["a", "b c", "d \"e\" $f", "g h"], vec!["i"], vec!["j"], vec!["k"], vec!["l"], vec!["m"], vec!["n"]]);
+        // Redirections and their targets, a here-string, numbers before them.
+        assert_eq!(read("cmd a >out 2>&1 <in >>log &>all 3<>rw {fd}>x b <<< 'hi' c"), [vec!["cmd", "a", "b", "c"]]);
+        // `$( )`, backquotes, `<( )`: commands of their own, as written in
+        // their word; subshells and groups.
+        assert_eq!(read("x=\"$(a b)\" `c d` e <(f g)"), [vec!["a", "b"], vec!["c", "d"], vec!["f", "g"], vec!["x=$(a b)", "`c d`", "e", "<(f g)"]]);
+        assert_eq!(read("(a; b) && { c; }"), [vec!["a"], vec!["b"], vec!["{", "c"], vec!["}"]]);
+        // Here-documents' bodies are no commands; comments neither.
+        assert_eq!(read("cat <<'EOF' > f\nit's (not) a $(command)\nEOF\nnext # it's\nlast"), [vec!["cat"], vec!["next"], vec!["last"]]);
+        assert_eq!(read("cat <<-X\n\t'\n\tX\nok"), [vec!["cat"], vec!["ok"]]);
+        // $'…' with \', arithmetic, a case's patterns, `${…}` with quotes.
+        assert_eq!(read("echo $'it\\'s' $(( 2 << 1 )) ${x:-'a b'}"), [vec!["echo", "it's", "$(( 2 << 1 ))", "${x:-'a b'}"]]);
+        assert_eq!(read("case $x in a) b;; (c) d;; esac"), [vec!["case", "$x", "in", "a"], vec!["b"], vec!["c"], vec!["d"], vec!["esac"]]);
+        // A line goes on after a backslash; `#` inside a word is no comment.
+        assert_eq!(read("a \\\n b#c"), [vec!["a", "b#c"]]);
+        // Each byte's place: a value's bytes back to where they sit.
+        let c = crate::shell::commands("x 'ab'\\c").unwrap();
+        assert_eq!(c[0].words[1].src, [(3, 4), (4, 5), (6, 8)]);
+        assert_eq!(c[0].words[1].at, (2, 8));
+        for bad in ["'", "\"", "$(", "`", "${", "$'", "$((", "a \"b $(c\" d", "<(x"] {
+            assert!(crate::shell::commands(bad).is_none(), "{bad:?}");
         }
     }
 

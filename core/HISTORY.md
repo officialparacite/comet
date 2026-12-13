@@ -61,7 +61,8 @@ No old shape is kept for anything (nothing of this has shipped); every new field
   | A registry's login `-p` (docker, podman, nerdctl, buildah, skopeo, oras, helm registry, finch), twine's `-p`, redis-cli's `-a`, zip's and unzip's `-P` (and attached) | `docker login -u me -p s3cret`, `redis-cli -a s3cret`, `zip -P s3cret` | `-p ***`, `-a ***`, `-P ***` |
   | kubectl's literals, always | `--from-literal=password=s3cret`, `--from-literal user=app` | `--from-literal=password=***`, `user=***` |
   | mysql's family's and 7-Zip's attached `-pVALUE`; sshpass's `-p VALUE` too | `mysql -pS3cret db`, `7z a -ps3cret x.7z`, `sshpass -p pw ssh h` | `-p***`, `-p ***` |
-  | Each of these inside a shell's script (`bash -c '…'`); a header there not in quotes up to the next blank | `curl -H "Authorization: Bearer a" https://u:p@x/?token=t`, `echo token: abc; ls` | each where it sits, `token: ***; ls` |
+  | Each of these inside a shell's script, each command by its own program's rules (part ENG-HIST7, the fifth review's finding 1: below); a header there not in quotes up to the next blank | `zsh -c 'cd /w/p && security unlock-keychain -p s k > out.txt'`, `curl -H "Authorization: Bearer a" https://u:p@x/?token=t`, `echo token: abc; ls` | `-p ***`, each where it sits, `token: ***; ls` |
+  | A program run by another, past the runner's options and assignments (sudo, doas, env, nice, nohup, time, timeout, xargs, exec, command, stdbuf, caffeinate, …: part ENG-HIST7) | `sudo -u me mysql -ps db`, `env -i A=1 curl -u a:b x`, `nice -n 5 timeout 30 mysql -ps` | `-p***`, `-u a:***` |
   | curl's `-u` in a cluster of short flags, the next word or attached (part ENG-HIST5, the third review's finding 12) | `curl -ku admin:pw`, `-sSu`, `-fsSLu`, `-kuadmin:pw` | `-ku admin:***`, `-kuadmin:***` |
   | cargo login's token: every word after `login` that isn't a flag | `cargo login cio_x`, `cargo +nightly login --registry r cio_x` | `login ***`, `--registry *** ***` |
   | gh secret set's value | `gh secret set K --body s`, `-b s`, `--body=s`, `-bs` | `--body ***`, `-b ***`, `--body=***`, `-b***` |
@@ -117,6 +118,24 @@ No old shape is kept for anything (nothing of this has shipped); every new field
   `the_second_reviews_near_misses_stay`, `the_third_reviews_near_misses_stay`, `the_fourth_reviews_near_misses_stay` and
   `a_percent_before_a_character_of_several_bytes_is_no_escape_and_never_panics`. A config's secret key whose value
   can't be told from a secret stays masked (`npm config set auth-type legacy`: `auth` is one of its parts).
+
+  A shell's script (part ENG-HIST7, the fifth review's finding 1: the program rules never looked inside one, so `zsh
+  -c 'cd /w/p && security unlock-keychain -p s3cret k'` stayed whole, and agents run every command so): the word a
+  shell's `-c` takes (sh, bash, zsh, dash, ksh, fish and their kin; `-c` alone or in a cluster, `-lc`, `-euo pipefail
+  -c`; wherever the shell is in the command line: `sudo sh -c`, `env … sh -c`, `xargs sh -c`, `docker run img sh -c`)
+  is read as sh reads it (src/shell.rs: quotes, `$'…'`, backslashes, `$( )`, backquotes, `${ }`, arithmetic, subshells
+  and groups, comments, redirections, here-strings and here-documents) and cut into simple commands at `;`, `&`, `|`,
+  `&&`, `||`, newlines and parentheses, the commands inside `$( )`, backquotes and `<( )` among them. Each command is
+  masked by its own program's rules (past the assignments before it, `if`, `then`, `do`, `{`, a function's `name()`
+  and the programs that run it), each masked value written back where it sits in the script, inside its quotes; what
+  is no command's word (a here-document's body, a here-string, a comment, a redirection's target) by every word's
+  rules, as the whole script was before. Scripts in scripts are read in turn. A script that can't be read (a quote, a
+  `$(`, a `${` or a backquote left open; nesting past 64 or copying more than three times its own size, so no script
+  costs more; scripts in scripts past 8 shells) is masked whole (`bash -c ***`): it could hide any command. Every line
+  of the shape and near-miss tests runs also as a script through `bash -c`, `zsh -c`, `sh -c`, `env … sh -c`, `sudo sh
+  -c`, `xargs sh -c` and inside longer scripts with redirections, and reads back as the line's own masking reads (the
+  tests' `m`); tests `the_fifth_reviews_scripts_mask_each_command`, `a_program_run_by_another_gets_its_own_rules`,
+  `a_script_that_cant_be_read_is_masked_whole`, `a_script_is_read_as_sh_reads_it`.
 
   Masking never ends serve (part ENG-HIST5, the third review's finding 1: `curl "…?q=5%€"` panicked serve's thread
   while its `%` escapes were read, and serve ended): a `%` is an escape only before two ASCII hex digits, read as bytes,
