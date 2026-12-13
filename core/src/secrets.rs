@@ -110,8 +110,12 @@ const CURL_SWITCHES: &[u8] = b"#0123456aBfgGIijJklLMnNOpqRsSvVZ:";
 /// Flags whose name ends like a secret's but that take no value (wget's
 /// `--keep-session-cookies` and `--ask-password`, curl's
 /// `--junk-session-cookies`, npm's `--always-auth`): the word after them is
-/// their command's own (the fourth review's finding 4).
-const SWITCHES: [&str; 4] = ["--keep-session-cookies", "--junk-session-cookies", "--ask-password", "--always-auth"];
+/// their command's own (the fourth review's finding 4); ansible's prompts
+/// and mysql's `--skip-password` (the fifth review's finding 5). In a
+/// script's words too (`flags`).
+const SWITCHES: [&str; 11] = [
+    "--keep-session-cookies", "--junk-session-cookies", "--ask-password", "--always-auth", "--ask-pass", "--ask-become-pass", "--ask-vault-pass", "--ask-vault-password", "--ask-sudo-pass", "--ask-su-pass", "--skip-password",
+];
 
 /// Authorization schemes kept in front of their masked value.
 const SCHEMES: [&str; 7] = ["bearer", "basic", "token", "digest", "negotiate", "aws4-hmac-sha256", "bot"];
@@ -1957,6 +1961,16 @@ mod tests {
             &["rar", "a", "-p-", "a.rar", "dir"],
             &["poetry", "run", "publish", "-p", "8080"],
             &["poetry", "-v", "run", "python", "publish.py", "-p", "8080"],
+            // Switches named like secrets (finding 5): ansible's prompts,
+            // mysql's --skip-password (their next word is a playbook, a
+            // database); in a script too (`m`'s wrappers).
+            &["ansible-playbook", "--ask-pass", "site.yml"],
+            &["ansible-playbook", "-i", "hosts", "--ask-become-pass", "playbook.yml"],
+            &["ansible-playbook", "--ask-vault-pass", "site.yml"],
+            &["ansible-playbook", "--ask-vault-password", "--ask-sudo-pass", "site.yml"],
+            &["mysql", "--skip-password", "mydb"],
+            &["wget", "--keep-session-cookies", "https://x.io/file.zip"],
+            &["npm", "install", "--always-auth", "left-pad"],
         ] {
             assert_eq!(m(line), line, "{line:?}");
         }
