@@ -256,20 +256,23 @@ fn repeats_flip_moves_the_running_processes_with_what_they_did() {
 
 #[test]
 fn repeats_an_ended_runs_circle_joins_its_names_five_seconds_after() {
+    // At the first whole second 5 s after its end (SHOW-E4, the review of
+    // SHOW-E3, its finding 1: a burst's runs join once a second).
     let mut s = with_show(&["repeats"]);
     let cargo = family(&mut s, "cargo");
     s.open(5, &cargo, "/w/p/Cargo.toml", false);
     let (_, runs) = rustcs(&mut s, 2, 10, false);
     s.exit(1_000, &runs[0]);
-    s.exit(1_500, &runs[1]);
-    let p = s.pic(6_000);
-    assert_eq!(named(&p, "rustc").len(), 2, "5 s after its end it's still its own");
+    s.exit(2_500, &runs[1]);
+    let p = s.pic(6_999);
+    assert_eq!(named(&p, "rustc").len(), 2, "5 s after its end, till the next whole second, it's still its own");
     let cargo_id = circle(&p, "cargo")["id"].as_str().unwrap().to_string();
-    let p = s.pic(6_001);
+    let p = s.pic(7_000);
     let left: Vec<&str> = named(&p, "rustc").iter().map(|c| c["id"].as_str().unwrap()).collect();
     assert_eq!(left.len(), 2, "the first run's circle went, its record is its name's now: {left:?}");
     assert!(left.contains(&format!("{cargo_id}/rustc").as_str()), "{left:?}");
-    let p = s.pic(6_502);
+    assert_eq!(named(&s.pic(7_999), "rustc").len(), 2, "the second run's end was 2.5 s: it joins at 8 s");
+    let p = s.pic(8_000);
     let c = named(&p, "rustc");
     assert_eq!(c.len(), 1, "{}", p["procs"]);
     assert_eq!((c[0]["id"].as_str(), c[0]["count"].as_u64(), c[0]["running"].as_bool()), (Some(format!("{cargo_id}/rustc").as_str()), Some(0), Some(false)));
@@ -349,8 +352,9 @@ fn repeats_a_run_whose_process_ran_another_program_joins_its_name() {
 fn repeats_a_run_its_process_left_waits_for_what_runs_below_it() {
     // (SHOW-E2, the review of SHOW-E, its finding 1) `sh -c 'git log &
     // exec cargo'`: git still runs under sh's run when sh runs cargo in its
-    // place. sh's run waits: git keeps its id while it runs, and 5 s after
-    // its end both have joined, git's record `10@10/sh/git`.
+    // place. sh's run waits: git keeps its id while it runs, and at the
+    // first whole second 5 s after its end both have joined, git's record
+    // `10@10/sh/git`.
     let mut s = with_show(&["repeats"]);
     let shell = proc(10, 1, "/bin/zsh");
     s.at(1, shell.clone(), What::Other("lookup".into()));
@@ -368,8 +372,8 @@ fn repeats_a_run_its_process_left_waits_for_what_runs_below_it() {
     s.open(3_000, &git, "/w/p/src/b.rs", false);
     assert_eq!(id(&s.pic(6_000)), first, "while git runs its id stays");
     s.exit(7_000, &git);
-    assert_eq!(id(&s.pic(11_000)), first, "5 s after its end at most");
-    let p = s.pic(12_500);
+    assert_eq!(id(&s.pic(12_999)), first, "5 s after its end, till the next whole second");
+    let p = s.pic(13_000);
     assert_eq!(id(&p), "10@10/sh/git", "{}", p["procs"]);
     assert_eq!(file(&p, "src/b.rs")["who"], json!([["10@10/sh/git", "read", 1, 3_000]]));
 }
@@ -482,8 +486,9 @@ fn repeats_a_join_keeps_the_trail_length_set_since() {
 #[test]
 fn repeats_joins_also_after_the_switch_went_off_and_bring_children_along() {
     // A per-run cargo (its own rustc runs under it) ends; the switch goes
-    // off meanwhile: 5 s on, cargo's run joins cargo's circle with its
-    // children, each child joined into a child of its name there.
+    // off meanwhile: at the first whole second 5 s on, cargo's run joins
+    // cargo's circle with its children, each child joined into a child of
+    // its name there.
     let mut s = with_show(&["repeats"]);
     let kiro = proc(10, 1, "/bin/zsh");
     s.at(1, kiro.clone(), What::Other("lookup".into()));
@@ -499,7 +504,7 @@ fn repeats_joins_also_after_the_switch_went_off_and_bring_children_along() {
     assert_eq!(named(&p, "rustc").len(), 2);
     s.exit(200, &cargo);
     switch(&mut s, "repeats", false);
-    let p = s.pic(5_300);
+    let p = s.pic(6_000);
     assert!(named(&p, "rustc").is_empty() || named(&p, "rustc").iter().all(|c| c["count"] == 0));
     let base = cargo_run.trim_end_matches("@11@11").to_string();
     let c = circle(&p, "cargo");
@@ -599,6 +604,68 @@ fn repeats_a_burst_of_one_names_runs_on_shared_files_costs_about_what_it_does_of
     eprintln!("the burst: {on:.0} ms with Every run its own comet on, {off:.0} ms off; {rows} rows a file at most, {capped} rows sorted and walked");
     assert!(capped < 250_000, "{capped} rows sorted and walked for 250,000 touches");
     assert!(on < 4.0 * off, "Every run its own comet on: {on:.0} ms, off: {off:.0} ms");
+}
+
+/// (SHOW-E4, the review of SHOW-E3, its finding 1) The burst for 8 s: 4,000
+/// runs, each reading the same 50 files outside the project, so from 6 s
+/// on the runs that ended 5 s before join their name's while new ones come
+/// (a file holds 2,500-3,000 rows then). Ticked as serve ticks it (`live`:
+/// every 0.1 s, every 50 runs) or as a replay does (at every event). The
+/// time the engine takes, in ms, the most rows a file held, the rows
+/// `repoint` looked up and the join passes.
+fn long_git_burst(repeats: bool, live: bool) -> (f64, usize, u64, u64) {
+    let mut s = if repeats { with_show(&["repeats"]) } else { S::new() };
+    s.e.live = live;
+    let sh = family(&mut s, "sh");
+    let paths: Vec<String> = (0..50).map(|f| format!("/w/q/f{f}")).collect();
+    let mut most = 0;
+    let looked = crate::touch::REPOINTED.with(|n| n.get());
+    let passes = crate::space::JOIN_PASSES.with(|n| n.get());
+    let t0 = std::time::Instant::now();
+    for i in 0..4_000 {
+        let (pid, ms) = (1_000 + i, 10 + i as i64 * 2);
+        let g = Proc { start: ms * NS_PER_MS, ..proc(pid, 11, "/usr/bin/sh") };
+        s.fork(ms, &sh, &g);
+        s.exec(ms, &g, "/usr/bin/git", &["git", "status"]);
+        let g = Proc { start: ms * NS_PER_MS, ..proc(pid, 11, "/usr/bin/git") };
+        for path in &paths {
+            s.open(ms, &g, path, false);
+        }
+        s.exit(ms + 1, &g);
+        if i % 50 == 0 {
+            s.e.tick((ms + 1) * NS_PER_MS);
+            most = most.max(s.e.watched[0].out.iter().filter_map(|f| f.state.as_ref()).map(|t| t.who.len()).max().unwrap_or(0));
+        }
+    }
+    let took = t0.elapsed().as_secs_f64() * 1000.0;
+    (took, most, crate::touch::REPOINTED.with(|n| n.get()) - looked, crate::space::JOIN_PASSES.with(|n| n.get()) - passes)
+}
+
+#[test]
+fn repeats_a_burst_past_its_first_join_joins_its_runs_once_a_second_each_row_looked_up_once() {
+    // A run joins its name's at the first whole second 5 s after its end,
+    // so its runs join in 2 or 3 passes (at 6, 7 and 8 s; a pass at every
+    // tick from 5 s on was ~30 live and ~1,500 at every event), each
+    // looking up each row of the 50 files once (a search per row compared
+    // millions of rows a file each pass), and the burst within 4× of the
+    // switch off, the best of three each.
+    for live in [true, false] {
+        let (mut off, mut on, mut rows, mut looked, mut passes) = (f64::MAX, f64::MAX, 0, 0, 0);
+        for _ in 0..3 {
+            off = off.min(long_git_burst(false, live).0);
+            let (took, most, l, p) = long_git_burst(true, live);
+            on = on.min(took);
+            rows = rows.max(most);
+            looked = looked.max(l);
+            passes = passes.max(p);
+        }
+        let how = if live { "ticked every 0.1 s" } else { "ticked at every event" };
+        eprintln!("the 8 s burst {how}: {on:.0} ms with Every run its own comet on, {off:.0} ms off; {rows} rows a file at most, {passes} join passes, {looked} rows looked up");
+        assert!(rows > 2_000, "{how}: {rows} rows: each run keeps its own till it joins");
+        assert!((2..=4).contains(&passes), "{how}: {passes} join passes in the burst's 3 s past its first join");
+        assert!(looked < 4 * 50 * 3_100, "{how}: {looked} rows looked up in {passes} passes over 50 files");
+        assert!(on < 4.0 * off, "{how}: Every run its own comet on: {on:.0} ms, off: {off:.0} ms");
+    }
 }
 
 // ---------------------------------------------------------------- 4.4 shells and idle terminals
@@ -1268,9 +1335,10 @@ fn repeats_a_run_circle_let_go_leaves_no_child_behind_in_its_parent() {
     s.open(40_100, &cat, "/w/p/README.md", false);
     let p = s.pic(40_200);
     let (zsh_id, cat_id) = (circle(&p, "cat")["parent"].as_str().unwrap().to_string(), circle(&p, "cat")["id"].as_str().unwrap().to_string());
-    // cargo ends; 5 s on its run joins cargo's with its children.
+    // cargo ends; at the first whole second 5 s on its run joins cargo's
+    // with its children.
     s.exit(41_000, &cargo);
-    let p = s.pic(46_100);
+    let p = s.pic(47_000);
     assert_eq!(circle(&p, "cat")["id"], cat_id.as_str(), "{}", p["procs"]);
     assert_eq!(circle(&p, "cat")["parent"], zsh_id.as_str());
     assert!(procs(&p).iter().all(|c| !c["id"].as_str().unwrap().ends_with('/')), "{}", p["procs"]);
@@ -1329,7 +1397,8 @@ fn show_cost_of_other_accounts_events() {
 fn repeats_outsiders_runs_are_their_own_too_and_join_their_way_down() {
     // Two runs of an outsider's mdworker (the owner's own, in no family:
     // its parent known by its fork) are each its own gray comet, then join
-    // the outsider circle of their way down 5 s after they end.
+    // the outsider circle of their way down at the first whole second 5 s
+    // after they end.
     let mut s = with_show(&["repeats"]);
     let agent = proc(50, 1, "/usr/libexec/mds");
     s.at(5, agent.clone(), What::Other("lookup".into()));
@@ -1350,7 +1419,7 @@ fn repeats_outsiders_runs_are_their_own_too_and_join_their_way_down() {
     for w in &runs {
         s.exit(200, w);
     }
-    let p = s.pic(5_300);
+    let p = s.pic(6_000);
     let left = named(&p, "mdworker");
     assert_eq!(left.len(), 1, "{}", p["procs"]);
     assert_eq!((left[0]["id"].as_str(), left[0]["outside"].as_bool()), (Some("50@50/mdworker"), Some(true)));

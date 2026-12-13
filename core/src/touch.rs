@@ -1,7 +1,7 @@
 //! What was done to one file: its color (`did`), when (`last`), how often
 //! (the meter's score, halving every half-life) and by whom.
 use serde::Serialize;
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 
 /// The most that was done to a file while watched. A file written and then
 /// read stays written: the color says what was done, the brightness how
@@ -206,15 +206,26 @@ impl Touched {
         if !moved {
             return;
         }
+        // Each circle's first row takes its others', found through a map
+        // from circle to row: in a burst a shared file holds a row for each
+        // of thousands of runs, and a search per row made every join pass
+        // quadratic (the review of SHOW-E3, its finding 1).
+        #[cfg(test)]
+        REPOINTED.with(|n| n.set(n.get() + self.who.len() as u64));
+        let mut first: HashMap<usize, usize> = HashMap::with_capacity(self.who.len());
         let mut rows: VecDeque<Who> = VecDeque::with_capacity(self.who.len());
         for w in self.who.drain(..) {
-            match rows.iter_mut().find(|x| x.circle == w.circle) {
-                Some(x) => {
+            match first.get(&w.circle) {
+                Some(&i) => {
+                    let x = &mut rows[i];
                     x.did = x.did.max(w.did);
                     x.count += w.count;
                     x.last = x.last.max(w.last);
                 }
-                None => rows.push_back(w),
+                None => {
+                    first.insert(w.circle, rows.len());
+                    rows.push_back(w);
+                }
             }
         }
         cap(&mut rows, group);
@@ -295,7 +306,8 @@ impl Touched {
 /// among them, so when the runs join their name's circle (space.rs
 /// join_runs, `repoint`) its row counts every run's touches of the file, as
 /// it does with the switch off. A picture sends the newest WHO rows.
-/// Bounded: a run joins its name's 5 s after its end.
+/// Bounded: a run joins its name's 5 s after its end (at the next whole
+/// second).
 pub fn cap<'c>(who: &mut VecDeque<Who>, group: &dyn Fn(usize) -> &'c str) {
     #[cfg(test)]
     CAPPED.with(|n| n.set(n.get() + who.len() as u64));
@@ -321,6 +333,9 @@ pub fn cap<'c>(who: &mut VecDeque<Who>, group: &dyn Fn(usize) -> &'c str) {
 thread_local! {
     /// (Tests) How many rows `cap` sorted and walked on this thread.
     pub static CAPPED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// (Tests) How many rows `repoint` looked up (or compared) to find their
+    /// circle's first row, on this thread.
+    pub static REPOINTED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
 /// A score as pictures print it: two decimals.

@@ -166,7 +166,8 @@ open at once).
     `{up}/{name}@{pid}@{start}` (an outsider's way down with `@{pid}@{start}`), `count` 1; at the
     flip every running process is placed again by the new rule, parents first, with what it did
     (as an exec moves one). A run's circle whose processes all ended joins its name's circle
-    (`{up}/{name}`, made if need be) 5 s after its end: its processes, counts, trail, places and
+    (`{up}/{name}`, made if need be) at the first whole second 5 s after its end (so a burst's
+    runs join once a second, SHOW-E4): its processes, counts, trail, places and
     their counts, its children (under the name's circle, each joined into a child of its key
     there) and every `who` row and alert naming it go there (this runs after the switch went off
     too). One its process left (an exec, or the flip while it runs) joins its name's once nothing
@@ -176,7 +177,10 @@ open at once).
     touches, as the one circle does with the switch off; a picture sends the newest 5 rows. A
     touch that lets no group come or go keeps that order without sorting (SHOW-E3): a burst of
     2,500 runs of one program reading the same 100 files takes the engine 1.4 times as long as
-    with the switch off (6.7 times when every touch sorted them all).
+    with the switch off (6.7 times when every touch sorted them all). A burst past its first join
+    (4,000 runs in 8 s reading 50 files) joins its runs in a pass a second, each looking up
+    each row once (SHOW-E4): 1.6 times the switch off ticked as serve ticks it and 1.9 times
+    ticked at every event as a replay is.
   - `backups` (Backup files in saves): a save through a backup still brings the history home,
     and the backup gets its own touches too (made by the rename, at its time, by the renaming
     process; deleted, crossed out its 10 s), with its places, and `"backup_of": PATH` (the file

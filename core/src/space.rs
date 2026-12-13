@@ -411,8 +411,9 @@ pub struct Circle {
     /// `name@pid@start` (Settings › Show › Every run its own comet).
     slot: String,
     /// A run's own circle (Every run its own comet): the name of the circle
-    /// it joins 5 s after its end (`join_runs`), a child's name under the
-    /// same parent, or an outsider's way down (its id without the run's key).
+    /// it joins 5 s after its end, at the next whole second (`join_runs`), a
+    /// child's name under the same parent, or an outsider's way down (its id
+    /// without the run's key).
     pub run: Option<String>,
     /// Made for another account's process (Settings › Show › Other
     /// accounts' programs): let go when that switch goes off.
@@ -1251,7 +1252,8 @@ impl Watched {
     }
 
     /// Process `p` ended at `at`: what it did stays with its circle. A run's
-    /// own circle joins its name's KEEP_NS later (`join_runs`).
+    /// own circle joins its name's KEEP_NS later, at the next whole second
+    /// (`join_due`, `join_runs`).
     pub fn ended(&mut self, p: Pidx, at: i64) {
         if let Some(share) = self.shares.remove(&p) {
             self.circles[share.circle].past.add(&share.agg);
@@ -1259,7 +1261,7 @@ impl Watched {
         if let Some(&c) = self.pcircle.get(&p) {
             self.dirty = true;
             if self.circles[c].run.is_some() {
-                let due = at.saturating_add(KEEP_NS + 1);
+                let due = join_due(at);
                 self.join_at = Some(self.join_at.map_or(due, |t| t.min(due)));
             }
         }
@@ -2137,7 +2139,8 @@ impl Watched {
     /// down): its processes, what they did, its trail, its places and their
     /// counts, its children (under the name's circle, joined into a child of
     /// the same name there) and every row and alert naming it go there, and
-    /// it goes. So a picture lists each run while it runs and KEEP_NS after,
+    /// it goes. So a picture lists each run while it runs and KEEP_NS after
+    /// (a second more at most: runs join at whole seconds, `join_due`),
     /// and the record stays bounded however many runs a build makes (the
     /// join runs after the switch went off too). A run's circle its process
     /// left (it ran another program) just goes. Returns nothing; next due:
@@ -2176,7 +2179,7 @@ impl Watched {
             if now.saturating_sub(end) > KEEP_NS {
                 due.push(c);
             } else {
-                let at = end.saturating_add(KEEP_NS + 1);
+                let at = join_due(end);
                 next = Some(next.map_or(at, |t| t.min(at)));
                 keep.push(c);
             }
@@ -2186,6 +2189,8 @@ impl Watched {
         if due.is_empty() {
             return;
         }
+        #[cfg(test)]
+        JOIN_PASSES.with(|n| n.set(n.get() + 1));
         // The deepest first: a run's own child runs join under it, then it
         // joins its name's with them.
         let depth_of = |c: usize| {
@@ -2695,6 +2700,23 @@ fn state_in<'a>(listing: &'a mut Listing, out: &'a mut [OutFile], s: Spot, did: 
 /// newest five of (touch.rs `cap`).
 fn group_of(circles: &[Circle], c: usize) -> &str {
     circles.get(c).map_or("", |x| &x.group)
+}
+
+/// When a run that ended at `end` joins its name's (`join_runs`): KEEP_NS
+/// after, at the next whole second, so the runs of a burst join once a
+/// second however often the engine ticks (serve every 0.1 s, a replay at
+/// every event), each pass walking every row of the files they share (the
+/// review of SHOW-E3, its finding 1).
+fn join_due(end: i64) -> i64 {
+    let t = end.saturating_add(KEEP_NS + 1);
+    let whole = t.div_euclid(NS_PER_S) + (t.rem_euclid(NS_PER_S) != 0) as i64;
+    whole.saturating_mul(NS_PER_S)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// (Tests) How many `join_runs` passes joined runs on this thread.
+    pub static JOIN_PASSES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
 /// How many parents up to the root of `p`'s family (at most 64 counted).
