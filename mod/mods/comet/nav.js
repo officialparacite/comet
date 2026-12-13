@@ -254,6 +254,8 @@ export class Nav {
   // A part's words on the hint line.
   partHint(path) {
     const s = this.m.space, here = path === this.folder, name = shown(this.m.pic?.space?.name ?? s?.name ?? "");
+    // ((DOCK-2C4, the review of DOCK-2C3's issue 1) A gone space: no folder, nothing shown now.)
+    if (path === "" && s?.missing) return { text: `${name} isn't in Herdr any more: nothing of it is shown` };
     if (path === "") {
       const where = `${name} · ${shown(tilde(s?.folder ?? "", this.m.home))}${s?.machine ? ` on ${s.machine}` : ""}`;
       return here ? { text: `${where} · the space's folder, shown now` } : { text: `${where} · the space's folder`, click: "go there" };

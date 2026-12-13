@@ -14,6 +14,9 @@ import { unseenAlerts } from "./view.js";
 // ((SHOW-M, the owner Dec 13 2026: "on both computers it should be called Init") Its name on screen.)
 export const MAC = "mac", MAC_NAME = "Init";
 export const MAC_SPACE = Object.freeze({ id: MAC, name: MAC_NAME, machine: null, folder: "/", whole: true });
+// ((DOCK-2C4, the review of DOCK-2C3's issue 1) A space Herdr closed whose name nothing kept, wherever comet names it
+// (never by its raw id).
+export const CLOSED_NAME = "a closed space";
 export const isMac = id => id === MAC;
 // The top bar shows tabs in the layout and in panes this wide or wider (design px).
 export const TABS_MIN = 720;
@@ -34,7 +37,7 @@ export function tabsOf(O = {}) {
   if (typeof O.here === "string" && O.here) want.add(O.here);
   const recorded = new Set(open.map(s => s.id)), unseenOf = new Map(open.map(s => [s.id, Number(s.unseen) || 0]));
   // (The shown space by the name its picture gives it, HERE_NAME, as the @ chip had it.)
-  const nameOf = id => String(id === O.here && O.hereName ? O.hereName : herdr.find(s => s.id === id)?.name ?? open.find(s => s.id === id)?.name ?? id);
+  const nameOf = id => String(id === O.here && O.hereName ? O.hereName : herdr.find(s => s.id === id)?.name ?? open.find(s => s.id === id)?.name ?? CLOSED_NAME);
   const tab = id => {
     const n = id === O.here && Number.isFinite(O.unseen) ? Math.max(O.unseen, unseenOf.get(id) ?? 0) : unseenOf.get(id) ?? 0;
     return { id, name: nameOf(id), here: id === O.here, unseen: n, always: always.has(id), close: !always.has(id), mac: false };

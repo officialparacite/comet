@@ -5,6 +5,9 @@
 // the gone hint keeps the space's name and says what the ✕ does, a closed space is named, never its raw id (issue 8,
 // section 5). Each section fails on the mod of the commit before its fix, d5becdb's for all (COMET_MOD=<its mod/mods/comet>
 // DOCK2C3_ONLY=N). The mod over the strict stub, as dock2c2.mjs.
+// (Part DOCK-2C4, Dec 14 2026, the review of DOCK-2C3 (semantic-review/2026-12-14-pr-dock2c3.md): a gone space named by
+// the name the copy kept, else "a closed space", wherever it's named, never its raw id (issue 1, section 6). Each fails on
+// 90824a6's mod.)
 //   TZ=UTC node tests/mod/dock2c3.mjs
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -214,6 +217,68 @@ if (on()) {
     noErrors(u);
   }
   pass("(DOCK-2C3, issue 8) the gone hint keeps its space's name when comet.open drops it (comet-core's for a copy that starts gone, Herdr's for a space closed under the pane); a pane alone in its space's only tab is told its ✕ closes the monitor and leaves the pane, which it does; a refused move names a closed space by comet-core's name, said closed, else \"a closed space\"");
+}
+
+// ---- 6. (DOCK-2C4, the review of DOCK-2C3's issue 1) a gone space named by the name the copy kept, else "a closed
+// ---- space", wherever the copy names it: its bar and the name's hover words (no folder, nothing "shown now"), its tab
+// ---- and the tab's words, the "…" menu's Space shown row; never by its raw 34-character id. A tab for another pane's
+// ---- closed point that comet.open doesn't name: "a closed space" ----
+if (on()) {
+  const SP = "sp2de4c116d4933bc2857aae8185872680", SPX = "sp9dead0000000000000000000000000ab";
+  const bar = w => text(w.byId("top-path:")), tab = (w, id) => text(w.byId(`top-tab-name:${id}`)), row = w => w.monitor().moreItems().find(x => x.label === "Space shown")?.state;
+  // (No element's words hold the raw id, or its first 12 characters as a cut name would.)
+  const noId = (w, id) => w.tree().all.filter(n => (text(n) ?? "").includes(id.slice(0, 12))).length === 0;
+  // (A name the bar or a tab cuts to its room ends in "…": the start of the whole.)
+  const cut = (drawn, whole) => drawn === whole || (drawn.endsWith("\u2026") && drawn.length > 3 && whole.startsWith(drawn.slice(0, -1)));
+  const names = async (w, id, name, what) => {
+    const m = w.monitor();
+    assert.deepEqual([m.nav.parts()[0]?.label, m.tabsNow().find(t => t.id === id)?.name, row(w)], [name, name, name], `${what}: the bar's name, its tab and the "…" row name it ${name}`);
+    assert(cut(bar(w), name) && cut(tab(w, id), name), `${what}: drawn so (${bar(w)}, ${tab(w, id)})`);
+    assert(noId(w, id), `${what}: its raw id nowhere on screen`);
+    await w.hover("top-path:");
+    assert.equal(hintText(w), `${name} isn't in Herdr any more: nothing of it is shown`, `${what}: the name's hover words (${hintText(w)})`);
+    await w.hover("top-path:", false);
+    await w.hover(`top-tab:${id}`);
+    assert.equal(hintText(w), `${name} isn't in Herdr any more: nothing of it is shown`, `${what}: its tab's words (${hintText(w)})`);
+    await w.hover(`top-tab:${id}`, false);
+  };
+  const panes = [term("p1", "tb1"), cpane("p50", "tb1")];
+  // Herdr closes the space a 1200 px pane shows (tabs drawn): the name Herdr gave it.
+  {
+    const sp = { ...API(), id: SP };
+    const w = await world({ spaces: [riftSpace({ tabs: TABS }), sp], pics: [{ ...FAM, space: { ...FAM.space, id: SP, name: "api", folder: "/Users/owner/api" } }], props: { dock: "tok1" }, panes, focused: FOCUS,
+      claim: false, size: [1200, 700], opened: [SP], shared: { "comet.mark": null, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: SP } } } });
+    await w.frame(600); await w.frame(600);
+    const m = w.monitor();
+    assert.deepEqual([m.state, bar(w), tab(w, SP)], ["ok", "api", "api"], "(api shown, named)");
+    await spacesNow(w, w.h.spaces.filter(s => s.id !== SP));
+    await w.frame(1); await w.frame(1); await w.frame(10);
+    assert.deepEqual([m.state, m.space?.name], ["gone", "api"], `Herdr closed it: gone, the copy's space named api (${m.space?.name})`);
+    await names(w, SP, "api", "closed under the pane");
+    noErrors(w);
+  }
+  // A copy that starts with its pick gone: comet.open's name; none: "a closed space" (the hint as before).
+  for (const [open, name] of [[{ at: 1, spaces: [{ id: SP, name: "old", unseen: 0 }] }, "old"], [{ at: 1, spaces: [] }, "a closed space"]]) {
+    const w = await world({ spaces: [riftSpace({ tabs: TABS })], pics: [FAM], props: { dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [1200, 700], opened: [],
+      shared: { "comet.mark": null, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: SP } }, "comet.open": open } });
+    await w.frame(600);
+    assert.equal(w.monitor().state, "gone");
+    await names(w, SP, name, `started gone, comet.open ${open.spaces.length ? "naming it" : "without it"}`);
+    assert.equal(hintText(w), GONE(open.spaces.length ? "old" : "The space picked here"), hintText(w));
+    noErrors(w);
+  }
+  // Another pane's point at a space Herdr closed, which comet.open doesn't name: its tab says "a closed space".
+  {
+    const pp = [term("p1", "tb1"), cpane("p50", "tb1"), term("p70", "tb2", false), cpane("p71", "tb2")];
+    const w = await world({ spaces: [riftSpace({ tabs: TABS })], pics: [FAM], props: { dock: "tok1" }, panes: pp, focused: FOCUS, claim: false, size: [1200, 700], opened: [RIFT],
+      shared: { "comet.mark": null, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: RIFT }, tok2: { pane: "p71", beside: "p70", point: SPX } }, "comet.open": { at: 1, spaces: [] } } });
+    await w.frame(600); await w.frame(600);
+    assert.deepEqual([w.monitor().state, w.monitor().tabsNow().find(t => t.id === SPX)?.name], ["ok", "a closed space"], `another pane's closed point: its tab (${tab(w, SPX)})`);
+    assert(cut(tab(w, SPX), "a closed space"), `drawn so (${tab(w, SPX)})`);
+    assert(noId(w, SPX), "its raw id nowhere on screen");
+    noErrors(w);
+  }
+  pass("(DOCK-2C4, issue 1) a gone space is named by the name the copy kept, else \"a closed space\", in its bar, its hover words (no folder, nothing \"shown now\"), its tab and the tab's words, and the \"…\" row, never by its raw id; another pane's closed point that comet.open doesn't name has a tab \"a closed space\"");
 }
 
 console.log(`\n${passed} sections passed`);

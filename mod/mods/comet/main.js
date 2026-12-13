@@ -25,7 +25,7 @@ import { View, div, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, spaces, panes, window as hostWindow, settings as hostSettings } from "herdr";
 import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById, layoutWord } from "./words.js";
-import { MAC, MAC_NAME, isMac, tabsOf, tabsShow, tabClick, trackArgs, trackList, trackWhy, noMac, kindCounts, LiveCounts, alertFiles, alertPaths, entryLives } from "./tabs.js";
+import { MAC, MAC_NAME, CLOSED_NAME, isMac, tabsOf, tabsShow, tabClick, trackArgs, trackList, trackWhy, noMac, kindCounts, LiveCounts, alertFiles, alertPaths, entryLives } from "./tabs.js";
 // ((FW) Whole Mac finished: its running commands in the full layout, a terminal stopped, its processes then ended.)
 import { terminals } from "herdr";
 // ((SHOW-M5) `herdr-app status`: the overlays open (overlaysOpen).)
@@ -387,6 +387,9 @@ export class Monitor {
     // ((DOCK-2C3, the review of DOCK-2C2's issue 8) A pane's picked space gone: its name kept from now (comet-core's last,
     // comet.open's), as comet.open drops it at its next write.)
     this.goneAs = this.state === "gone" ? { id: s.id, name: this.nav.goneName(s.id) } : null;
+    // ((DOCK-2C4, the review of DOCK-2C3's issue 1) The gone space named by that kept name, else "a closed space", wherever
+    // the copy names it (the bar and its hover words, the tab, the "…" row, the mark), not by spaceOf's stand-in (its id).)
+    if (this.goneAs) this.space.name = this.goneAs.name ?? CLOSED_NAME;
     this.problem = null;
     // What the hint line says, where the keys go, while comet-core is slow or not ready (the map keeps its picture).
     this.lag = null;
@@ -751,6 +754,7 @@ export class Monitor {
     this.space = s ? { id: s.id, name: s.name, machine: s.machine ?? null, folder: s.folder, missing: Boolean(s.missing) } : null;
     this.state = !s ? "none" : s.missing ? "gone" : s.machine ? "remote" : "starting";
     this.goneAs = this.state === "gone" ? { id: s.id, name: again && wasName ? shown(String(wasName)) : this.nav.goneName(s.id) } : null;
+    if (this.goneAs) this.space.name = this.goneAs.name ?? CLOSED_NAME;
     this.problem = null;
     this.lag = null;
     this.pic = null;
@@ -1926,6 +1930,8 @@ export class Monitor {
     if (x) return t.mac ? { text: `Stop recording ${MAC_NAME}: comet-core forgets what its terminals did, and the panes showing it stay, showing nothing`, click: "stop it" }
       : { text: `Stop recording ${name}: comet-core stops watching it, and the comet panes showing it stay, showing nothing`, click: "stop it" };
     const what = t.mac ? `${MAC_NAME}: what the terminals dropped on its process Inspector do anywhere on this Mac` : name;
+    // ((DOCK-2C4, the review of DOCK-2C3's issue 1) The shown space gone: nothing of it shows here.)
+    if (t.here && this.space?.missing) return { text: `${what} isn't in Herdr any more: nothing of it is shown${alerts}` };
     if (t.here) return { text: `${what} shows here${t.always ? " \u00b7 watched all the time" : ""}${alerts}` };
     return { text: `${what}${t.always ? " \u00b7 watched all the time" : ""}${alerts}`, click: this.form === "pane" ? "show it in this pane" : "show it" };
   }
