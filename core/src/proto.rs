@@ -183,6 +183,10 @@ pub enum Request {
         /// it). A caller's asks push out only its own parked answers.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         caller: Option<u64>,
+        /// An ask that never pages (`--snapshot`: part ENG-HIST7, the fifth
+        /// review's finding 2): its answer is never parked, its `next` null.
+        #[serde(default, skip_serializing_if = "no")]
+        snapshot: bool,
     },
 }
 

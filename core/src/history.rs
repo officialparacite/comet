@@ -79,7 +79,7 @@ const STATE_NS: i64 = 10 * NS_PER_S;
 /// one (their counts summed, their ranges joined).
 const DROPPED_RANGES: usize = 256;
 /// `comet-core history`'s words.
-pub const USAGE: &str = "comet-core history --space ID (--proc CIRCLE [--kids] | --file PATH) [--from MS] [--to MS] [--limit N] [--after NEXT] | --space ID --at MS [--life SECONDS] [--limit N] [--after NEXT] | [--space ID] --clear";
+pub const USAGE: &str = "comet-core history --space ID (--proc CIRCLE [--kids] | --file PATH) [--from MS] [--to MS] [--limit N] [--after NEXT | --snapshot] | --space ID --at MS [--life SECONDS] [--limit N] [--after NEXT | --snapshot] | [--space ID] --clear";
 
 /// What a touch did, as a picture's `places` say it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -2214,6 +2214,10 @@ pub struct Ask {
     /// line's parent process, 0 when not said): a caller's asks push out
     /// only its own parked answers.
     pub caller: u64,
+    /// Whether its answer is parked for its next pages: not for an ask that
+    /// never pages (`--snapshot`: the mod's hovers draw a first page; part
+    /// ENG-HIST7, the fifth review's finding 2), whose `next` is null.
+    pub park: bool,
 }
 
 /// A page's entries and their `who` rows (or a file's touches) at most,
@@ -2253,7 +2257,7 @@ impl Ask {
                 return Err(format!("--from {a} comes after --to {b}"));
             }
         }
-        Ok(Ask { what, from, to, limit: PAGE, after: None, caller: 0 })
+        Ok(Ask { what, from, to, limit: PAGE, after: None, caller: 0, park: true })
     }
 
     /// The ask paged: `limit` entries and rows at most (1 to PAGE_MAX),
@@ -2959,8 +2963,10 @@ pub fn ask_failed() -> crate::err::Error {
 /// Answers parked at most for one caller and for all of them, their bytes
 /// at most (about), and how long one waits for its next page (part
 /// ENG-HIST4, the review's finding 6; part ENG-HIST6, the fourth review's
-/// finding 7: a caller's own).
-pub const PARKED: usize = 2;
+/// finding 7: a caller's own; part ENG-HIST7, the fifth review's finding 2:
+/// 4 a caller, since every agent of one Kiro session is one caller, its tool
+/// calls' parent, so parallel sub-agents paging History each keep theirs).
+pub const PARKED: usize = 4;
 pub const PARKED_ALL: usize = 16;
 pub const PARKED_BYTES: usize = 256 << 20;
 pub const PARKED_NS: i64 = 60 * NS_PER_S;
@@ -3078,8 +3084,12 @@ impl Asks {
             return cleared(st, ask, now);
         }
         let id = self.new_id();
-        let v = cut(&w, 0, ask.limit, id);
+        let mut v = cut(&w, 0, ask.limit, id);
         let left = st.cancel.as_ref().is_some_and(|c| c.load(Ordering::Relaxed));
+        // (An ask that never pages: no cursor, nothing parked.)
+        if !ask.park {
+            v["next"] = Value::Null;
+        }
         if !v["next"].is_null() && !left {
             let bytes = w.bytes();
             self.parked.push(Parked { id, space: st.id.clone(), since: st.since, cleared: st.cleared, keep_s: st.keep_s(), what: ask.what.clone(), from: ask.from, walked: Arc::new(w), bytes, used: steady_ns(), caller: ask.caller, paged: false });

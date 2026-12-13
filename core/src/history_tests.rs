@@ -2576,11 +2576,11 @@ fn a_callers_asks_push_out_only_its_own_parked_answers() {
         a.caller = caller;
         a
     };
-    // The agent's first page (caller 7), then three hovers of the mod's
-    // (caller 9): the mod's oldest goes, the agent's stays.
+    // The agent's first page (caller 7), then one hover more than a caller
+    // keeps of the mod's (caller 9): the mod's oldest goes, the agent's stays.
     let agent = ask(&mut s, 32_000, &paged(10, None, 7));
-    let hovers: Vec<Value> = [11, 12, 13].iter().map(|&n| ask(&mut s, 32_000, &paged(n, None, 9))).collect();
-    assert_eq!(s.e.asks.parked().0, 3, "the agent's, and the mod's two newest");
+    let hovers: Vec<Value> = (0..=crate::history::PARKED).map(|n| ask(&mut s, 32_000, &paged(11 + n, None, 9))).collect();
+    assert_eq!(s.e.asks.parked().0, 1 + crate::history::PARKED, "the agent's, and the mod's newest");
     assert!(ask(&mut s, 32_000, &paged(10, Some(&agent), 7))["files"].is_array(), "the agent's next page");
     assert_eq!(ask(&mut s, 32_000, &paged(11, Some(&hovers[0]), 9))["code"], "io", "the mod's own oldest went");
     // Past the bytes of all callers together (two answers' room): one
@@ -2604,6 +2604,42 @@ fn a_callers_asks_push_out_only_its_own_parked_answers() {
     assert_eq!(ask(&mut s, 32_000, &paged(10, Some(&m1), 9))["code"], "io", "the mod's older went");
     assert!(ask(&mut s, 32_000, &paged(10, Some(&agent), 7))["files"].is_array(), "the agent's, older still, stays");
     assert!(ask(&mut s, 32_000, &paged(10, Some(&m2), 9))["files"].is_array());
+}
+
+#[test]
+fn an_ask_that_never_pages_is_never_parked_and_a_caller_keeps_four() {
+    // The fifth review's finding 2: every agent of one Kiro session is one
+    // caller (its tool calls' parent), so parallel sub-agents paging History
+    // shared two parked answers and pushed each other's out; and the mod's
+    // hovers, which never page, took room all the same.
+    let mut s = S::with(engine_with(keeping(600), false));
+    cargo_build_until(&mut s, 0..30);
+    let id = circle(&s.pic(31_500), "cargo")["id"].as_str().unwrap().to_string();
+    let paged = |n: usize, after: Option<&Value>, caller: u64| {
+        let mut a = proc_ask(&id, true).paged(Some(n), after.map(|a| a["next"].as_str().unwrap().to_string())).unwrap();
+        a.caller = caller;
+        a
+    };
+    // Four sub-agents of one session (caller 7), each its first page.
+    let firsts: Vec<Value> = (0..4).map(|n| ask(&mut s, 32_000, &paged(10 + n, None, 7))).collect();
+    // Hovers that never page, of that caller and another, however many: no
+    // cursor, nothing parked, what the page leaves out counted.
+    for n in 0..20 {
+        let mut a = paged(10, None, [7, 9][n % 2]);
+        a.park = false;
+        let v = ask(&mut s, 32_000, &a);
+        assert!(v["files"].is_array() && v["next"].is_null() && v["files_left"].as_u64() > Some(0), "{v}");
+    }
+    assert_eq!(s.e.asks.parked().0, 4, "the four sub-agents' answers alone");
+    for (n, f) in firsts.iter().enumerate() {
+        let next = ask(&mut s, 32_000, &paged(10 + n, Some(f), 7));
+        assert!(next["files"].as_array().is_some_and(|a| !a.is_empty()), "sub-agent {n}'s next page: {next}");
+    }
+    // A fifth of theirs pushes out their least recently used alone.
+    let fifth = ask(&mut s, 32_000, &paged(15, None, 7));
+    assert!(fifth["next"].is_string());
+    assert_eq!(s.e.asks.parked().0, 4);
+    assert_eq!(ask(&mut s, 32_000, &paged(10, Some(&firsts[0]), 7))["code"], "io", "the least recently used went");
 }
 
 #[test]

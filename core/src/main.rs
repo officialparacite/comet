@@ -299,12 +299,12 @@ fn next_cmd(args: &[String], json_errors: bool) -> Result<()> {
 fn history_cmd(args: &[String], json_errors: bool) -> Result<()> {
     use comet_core::history::{Ask, USAGE};
     let bad = |m: String| Error::new(Code::BadArgs, m).help(USAGE);
-    let (opts, words) = options(args, &["--space", "--proc", "--file", "--at", "--life", "--from", "--to", "--limit", "--after"], &["--kids", "--clear"])?;
+    let (opts, words) = options(args, &["--space", "--proc", "--file", "--at", "--life", "--from", "--to", "--limit", "--after"], &["--kids", "--clear", "--snapshot"])?;
     if !words.is_empty() {
         return Err(bad(format!("what's {}?", words[0])));
     }
     let (mut space, mut proc, mut file, mut at, mut life, mut from, mut to, mut kids, mut clear) = (None, None, None, None, None, None, None, false, false);
-    let (mut limit, mut after): (Option<usize>, Option<String>) = (None, None);
+    let (mut limit, mut after, mut snapshot): (Option<usize>, Option<String>, bool) = (None, None, false);
     let ms = |k: &str, v: &str| v.parse::<i64>().ok().filter(|n| *n >= 0).ok_or_else(|| bad(format!("{k} wants ms since 1970, not {v}")));
     for (k, v) in opts {
         match k.as_str() {
@@ -318,14 +318,18 @@ fn history_cmd(args: &[String], json_errors: bool) -> Result<()> {
             "--limit" => limit = Some(v.parse::<usize>().map_err(|_| bad(format!("--limit wants a number, not {v}")))?),
             "--after" => after = Some(v),
             "--kids" => kids = true,
+            "--snapshot" => snapshot = true,
             _ => clear = true,
         }
     }
     if clear {
-        if proc.is_some() || file.is_some() || at.is_some() || life.is_some() || from.is_some() || to.is_some() || kids || limit.is_some() || after.is_some() {
+        if proc.is_some() || file.is_some() || at.is_some() || life.is_some() || from.is_some() || to.is_some() || kids || limit.is_some() || after.is_some() || snapshot {
             return Err(bad("--clear clears a space's History (or every space's): it takes nothing else".into()));
         }
     } else {
+        if snapshot && after.is_some() {
+            return Err(bad("--snapshot never pages: it takes no --after".into()));
+        }
         if space.is_none() {
             return Err(bad("history needs --space ID".into()));
         }
@@ -337,7 +341,7 @@ fn history_cmd(args: &[String], json_errors: bool) -> Result<()> {
     // (Its caller: the program that ran it, so another's asks never push
     // out its parked answers: part ENG-HIST6.)
     let caller = Some(u64::from(std::os::unix::process::parent_id()));
-    let asked = proto::ask(&paths.sock(), &Request::History { space: space.clone(), proc, kids, file, at, life, from, to, clear, limit, after, caller }, comet_core::serve::CLI_HIST_WAIT);
+    let asked = proto::ask(&paths.sock(), &Request::History { space: space.clone(), proc, kids, file, at, life, from, to, clear, limit, after, caller, snapshot }, comet_core::serve::CLI_HIST_WAIT);
     // A clear with serve down: the files themselves (the review's finding
     // 14: they'd wait for a serve), the space by its id.
     let answer = match asked {

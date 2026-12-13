@@ -277,12 +277,16 @@ Whole Mac: from `/` without the first `/`), and given back the same way. Every a
   and `to` (one moment: a file touched between pages is in none, as it's after `to`). Answers are parked per caller
   (part ENG-HIST6, the fourth review's finding 7: two hovers over big rows pushed out an agent's answer between its
   pages, so its paging started over): an ask says who asks (`"caller":N`; the command line sends its parent process's
-  id, the program that ran it), and a caller's asks push out only its own answers, 2 at most (its least recently used
-  going); all callers' together are 16 and about 256 MB at most, and past them an answer nobody paged goes before one
+  id, the program that ran it), and a caller's asks push out only its own answers, 4 at most (its least recently used
+  going; part ENG-HIST7, the fifth review's finding 2: 2 before, but every agent of one Kiro session is one caller,
+  their tool calls' parent, so parallel sub-agents paging History pushed each other's answers out); all callers' together are 16 and about 256 MB at most, and past them an answer nobody paged goes before one
   someone pages, then one of the caller that keeps the most, then the least recently used (the newest stays). Each goes
   60 s after its last page, and a space's go at its 🧹, History off, a new length or its record let go. (Per caller
   rather than only "paged before unpaged": a pager's answer is unpaged until its second page, and two hovers in that
-  first gap still pushed it out; the CLI's parent names the caller with no change to any client.) History's asks thread lets those past their time go every few
+  first gap still pushed it out; the CLI's parent names the caller with no change to any client.) An ask that never
+  pages (`--snapshot`, `"snapshot":true`: the mod's hovers, which draw an answer's first page as their snapshot, §6) is
+  never parked, whoever asks, and its `next` is null (`files_left` and the other counts still say what the page left
+  out); it takes no `--after` (`bad_args`). History's asks thread lets those past their time go every few
   seconds, asks or none, and frees them there, never on serve's thread (part ENG-HIST5, the third review's finding 5);
   a walk whose caller left before its end is never parked (finding 4); a page is cut from its own hold on the answer, so
   an answer pushed out after serve took the page's ask still gives that page (finding 7). A cursor whose answer is no
@@ -457,7 +461,8 @@ spilled since added and each gone taken away, one read each.
   Close every comet runs `history --clear`;
 - History rows keep only their words (id, name, times, counts); a hover asks 3.1 (a process row: `--proc ID`, with
   `--from`/`--to` of the row's run when the circle ran more than once) or 3.2 (a file row: `--file PATH --from (moved -
-  row life) --to moved`), and draws the answer as the snapshot (V2, V3 (b));
+  row life) --to moved`), with `--snapshot` (it never pages: nothing parked for it, part ENG-HIST7), and draws the
+  answer as the snapshot (V2, V3 (b));
 - the live focus (V1, V3 (a)) polls 3.5 beside its normal loop (the chips keep counting the whole space from the
   normal pictures), from 0.3 s after the pointer rests until it leaves; a file row's live focus needs no new ask (its
   `who` names the programs touching it now; the store's whole list is 3.2);

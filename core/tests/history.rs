@@ -506,6 +506,30 @@ fn serve_answers_a_focus_over_history_on_disk_pages_and_a_caller_that_leaves() {
     }
     let p2 = by_shell(&["history", "--space", "sp1", "--proc", &cat, "--limit", "2", "--after", &next]);
     assert!(p2["files"].as_array().is_some_and(|a| !a.is_empty()), "the agent's next page, past three hovers of another's: {p2}");
+    // (Part ENG-HIST7, the fifth review's finding 2) An ask that never pages
+    // (`--snapshot`: the mod's hovers) parks nothing and answers no cursor;
+    // and one caller (a Kiro session's sub-agents share their parent) keeps
+    // four answers for their next pages.
+    let parked = || f.status()["history_asks"]["parked"].as_u64().unwrap();
+    let before = parked();
+    for _ in 0..6 {
+        let (ok, h) = f.run(&["history", "--space", "sp1", "--proc", &cat, "--limit", "2", "--snapshot"]);
+        assert!(ok && h["next"].is_null() && h["files"].as_array().map(Vec::len) == Some(1), "{h}");
+    }
+    assert_eq!(parked(), before, "no snapshot parked");
+    let (ok, e) = f.run(&["history", "--space", "sp1", "--proc", &cat, "--snapshot", "--after", &next]);
+    assert!(!ok && e["code"] == "bad_args", "{e}");
+    let firsts: Vec<String> = (0..4)
+        .map(|_| {
+            let (ok, h) = f.run(&["history", "--space", "sp1", "--proc", &cat, "--limit", "2"]);
+            assert!(ok, "{h}");
+            h["next"].as_str().unwrap().to_string()
+        })
+        .collect();
+    for n in &firsts {
+        let (ok, p) = f.run(&["history", "--space", "sp1", "--proc", &cat, "--limit", "2", "--after", n]);
+        assert!(ok && p["files"].as_array().is_some_and(|a| !a.is_empty()), "each of one caller's four answers pages on: {p}");
+    }
     // Callers that leave before their answer (History's thread lets each
     // go): serve answers the next one as ever.
     use std::io::Write;

@@ -1519,14 +1519,14 @@ impl Server {
                 let hard = now + wait + self.timing.listing;
                 self.waiting.push(Waiting { id: space, after, run, deadline: now + wait, hard, unfold: Vec::new(), changes, focus, kids, reply });
             }
-            Request::History { space, proc, kids, file, at, life, from, to, clear, limit, after, caller } => {
+            Request::History { space, proc, kids, file, at, life, from, to, clear, limit, after, caller, snapshot } => {
                 // (Asks are made on History's thread: this one copies what
                 // they need of memory and holds their segments, unless the
                 // thread is busy, which it says before any copy (the third
                 // review's finding 6); a page of an answer parked there
                 // needs neither.)
                 let busy = self.hist_queued.load(std::sync::atomic::Ordering::Relaxed) >= HIST_QUEUE;
-                match self.history(space, proc, kids, file, at, life, from, to, clear, limit, after, caller, busy) {
+                match self.history(space, proc, kids, file, at, life, from, to, clear, limit, after, (caller, snapshot), busy) {
                     Ok(Hist::Now(v)) => {
                         let _ = reply.send(v.to_string());
                     }
@@ -1726,11 +1726,11 @@ impl Server {
     /// History's asks thread `busy` (HIST_QUEUE asks waiting), an ask that
     /// needs it is answered so before anything's copied.
     #[allow(clippy::too_many_arguments)]
-    fn history(&mut self, space: Option<String>, proc: Option<String>, kids: bool, file: Option<String>, at: Option<i64>, life: Option<f64>, from: Option<i64>, to: Option<i64>, clear: bool, limit: Option<usize>, after: Option<String>, caller: Option<u64>, busy: bool) -> std::result::Result<Hist, Error> {
+    fn history(&mut self, space: Option<String>, proc: Option<String>, kids: bool, file: Option<String>, at: Option<i64>, life: Option<f64>, from: Option<i64>, to: Option<i64>, clear: bool, limit: Option<usize>, after: Option<String>, (caller, snapshot): (Option<u64>, bool), busy: bool) -> std::result::Result<Hist, Error> {
         let wall = now_ns();
         let bad = |m: String| Error::new(Code::BadArgs, m).help(crate::history::USAGE);
         if clear {
-            if proc.is_some() || file.is_some() || at.is_some() || kids || life.is_some() || from.is_some() || to.is_some() || limit.is_some() || after.is_some() {
+            if proc.is_some() || file.is_some() || at.is_some() || kids || life.is_some() || from.is_some() || to.is_some() || limit.is_some() || after.is_some() || snapshot {
                 return Err(bad("--clear clears a space's History (or every space's): it takes nothing else".into()));
             }
             let i = match &space {
@@ -1742,6 +1742,10 @@ impl Server {
         let space = space.ok_or_else(|| bad("history needs --space ID".into()))?;
         let mut ask = crate::history::Ask::from_parts(proc, kids, file, at, life, from, to).and_then(|a| a.paged(limit, after)).map_err(bad)?;
         ask.caller = caller.unwrap_or(0);
+        if snapshot && ask.after.is_some() {
+            return Err(bad("--snapshot never pages: it takes no --after".into()));
+        }
+        ask.park = !snapshot;
         let i = self.space_of(&space)?;
         let busy_now = || Error::new(Code::Io, "comet-core's History is busy with other asks").help("ask again in a moment");
         // A page of an answer parked on History's thread: no copy, no file;
