@@ -227,8 +227,9 @@ struct Pipe {
     /// WIDE_SWITCHES, then the run is kept and the complaint said).
     switches: u32,
     switch_for: Option<bool>,
-    /// The complaint is the switches' (cleared when show.others changes).
-    switch_said: bool,
+    /// The switches' complaint, as said: it goes when show.others changes or
+    /// a later run's header matches, unless another complaint came since.
+    switch_said: Option<String>,
 }
 
 /// Linux: a kind's read end is opened at most this many times a minute
@@ -629,7 +630,7 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
                 closed: None,
                 switches: 0,
                 switch_for: None,
-                switch_said: false,
+                switch_said: None,
             })
             .collect(),
         bt_shared: crate::bt::Shared::new(),
@@ -2015,9 +2016,7 @@ impl Server {
             }
             if p.switch_for != Some(others) {
                 (p.switch_for, p.switches) = (Some(others), 0);
-                if std::mem::take(&mut p.switch_said) {
-                    p.complaint = None;
-                }
+                unsay_switches(p);
             }
             match (want, p.reading) {
                 (true, false) => {
@@ -2072,20 +2071,29 @@ impl Server {
                         log_once(&mut self.logged, "a watcher's pipe went to its last run, which was still going: closed again");
                         continue;
                     }
+                    if p.wide == Some(others) {
+                        // A later run matches: the switches' complaint goes.
+                        unsay_switches(p);
+                    }
                     if p.wide.is_some_and(|w| w != others) && opened_for >= wide_switch && p.opens.len() < OPENS {
                         if p.switches < WIDE_SWITCHES {
                             // The want file stays: the next run starts as this one ends.
                             p.switches += 1;
                             p.ending = Some(close_bt(p.stop.take(), kind, &self.paths.home));
                             (p.reading, p.closed) = (false, Some(now));
-                        } else if !p.switch_said {
+                        } else if p.switch_said.is_none() {
                             let says = if others {
                                 "runs narrow although show.others is on (want-others can't be made, or the watcher's root side is older than this comet-core)"
                             } else {
                                 "runs wide although show.others is off (the watcher's root side may be older than this comet-core)"
                             };
-                            p.complaint = Some((Code::BadEvents, format!("the {kind} watcher {says}: `comet-core doctor` says more")));
-                            p.switch_said = true;
+                            // doctor checks neither want-others nor a run's wide mode: what to look at.
+                            let said = format!(
+                                "the {kind} watcher {says}: `ls -l {}` shows whether want-others is there (the launcher starts the wide scripts only while it is)",
+                                self.paths.run.join("user").display()
+                            );
+                            p.complaint = Some((Code::BadEvents, said.clone()));
+                            p.switch_said = Some(said);
                         }
                     }
                 }
@@ -2135,6 +2143,16 @@ impl Server {
         }
         for w in self.waiting.drain(..) {
             let _ = w.reply.send(Error::new(Code::NoEngine, "comet's engine stopped").json().to_string());
+        }
+    }
+}
+
+/// The wide switches' complaint goes (show.others changed, or a later run
+/// matches it), unless another complaint came since: that one stays.
+fn unsay_switches(p: &mut Pipe) {
+    if let Some(said) = p.switch_said.take() {
+        if p.complaint.as_ref().is_some_and(|c| c.1 == said) {
+            p.complaint = None;
         }
     }
 }

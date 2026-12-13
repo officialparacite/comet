@@ -16,7 +16,8 @@
 //!   closed again; a want file taken away is made again;
 //! - batches the last read end left in the queue, taken after the next open,
 //!   say nothing of that open's run (its beats, its header);
-//! - a run in the other wide mode is switched twice at most, then said;
+//! - a run in the other wide mode is switched twice at most, then said
+//!   (what to look at), the complaint going with its own cause alone;
 //! - doctor's self-test through serve, by watcher (attached or not, when;
 //!   each already running), skipped while serve waits for user/.
 //!
@@ -508,6 +509,44 @@ fn a_run_in_the_other_wide_mode_is_switched_twice_at_most_then_said() {
     // show.others changed: switched again (to a narrow run), the complaint gone.
     f.run_ok(&["settings", "show", "others", "on"]);
     wait_for("the complaint gone", Duration::from_secs(5), || f.status_of("events")["complaint"].is_null());
+    f.stop();
+}
+
+#[test]
+fn the_wide_complaint_says_what_to_look_at_and_goes_only_as_its_own() {
+    // The switches' complaint names what to look at (doctor checks neither
+    // want-others nor a run's wide mode); a later run that matches takes it
+    // away; and a show.others change takes it away only while it's still
+    // the kind's complaint (not one the watcher said since).
+    let mut f = Fake::new("serve-linux-wide-said");
+    f.env.push(("COMET_WIDE_SWITCH_MS", "300".into()));
+    f.start();
+    f.run_ok(&["open", "--space", "sp1"]);
+    let pipe = f.run.join("events.pipe");
+    for n in 0..3 {
+        wait_for("events.pipe read", Duration::from_secs(8), || read_end(&pipe));
+        f.write("events.pipe", &(f.header_wide("events", true) + &f.beat()));
+        if n < 2 {
+            wait_for("switched", Duration::from_secs(5), || !read_end(&pipe));
+        }
+    }
+    let said = |f: &Fake| f.status_of("events")["complaint"]["message"].as_str().map(str::to_string);
+    wait_for("the complaint", Duration::from_secs(5), || said(&f).is_some_and(|m| m.contains("runs wide although show.others is off")));
+    let m = said(&f).unwrap();
+    assert!(m.contains(&format!("`ls -l {}` shows whether want-others is there", f.run.join("user").display())), "{m}");
+    // A later run whose header matches (narrow): the complaint goes.
+    f.write("events.pipe", &(f.header("events") + &f.beat()));
+    wait_for("the complaint gone", Duration::from_secs(5), || said(&f).is_none());
+    // Wide again (no switch left): said again; then the watcher's own complaint.
+    f.write("events.pipe", &(f.header_wide("events", true) + &f.beat()));
+    wait_for("said again", Duration::from_secs(5), || said(&f).is_some_and(|m| m.contains("runs wide although")));
+    f.write("events.pipe", "# comet-error a test's own\n");
+    wait_for("the watcher's complaint", Duration::from_secs(5), || said(&f).is_some_and(|m| m.contains("a test's own")));
+    // show.others changes (the run matches it now): the watcher's complaint stays.
+    f.run_ok(&["settings", "show", "others", "on"]);
+    wait_for("want-others", Duration::from_secs(5), || f.want("others").exists());
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(said(&f).is_some_and(|m| m.contains("a test's own")), "{:?}", said(&f));
     f.stop();
 }
 

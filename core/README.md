@@ -608,7 +608,10 @@ tests run on either:
   a run past its header and is closed again (missed from that open on); a reader thread never waits to hand on a batch
   once told to stop. A run whose header's `wide` isn't show.others is switched after 10 s
   (`$COMET_WIDE_SWITCH_MS`), twice at most since show.others changed, then kept and said in
-  the kind's complaint; the time between a close and the next open while wanted is counted in
+  the kind's complaint (which names `ls -l /run/comet/user` to look at, and goes when
+  show.others changes or a later run matches, unless the watcher complained since); a batch
+  the last read end left in the queue says nothing of the next open's run (each read end is
+  numbered); the time between a close and the next open while wanted is counted in
   `missed_ms`. Only the serve holding the pipe lock touches `want-others`. status's `kinds`
   say `wide` and what came (`lines`), on Linux only.
 - **The system's tree**: `/proc/PID/stat` in place of `ps`.
