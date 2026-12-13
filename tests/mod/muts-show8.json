@@ -198,9 +198,9 @@
   "this.hidSpell = true; await idle(cx.sleep(2000), \"sleep\"); continue; }"
  ],
  [
-  "MOD2C1-23 (REV-MOD-2C 6) a docked pane's hidden spell never marked (re-aimed MOD-2C2: any off-screen spell marked)",
+  "MOD2C1-23 (REV-MOD-2C 6) a docked pane's hidden spell never marked (re-aimed MOD-2C2: any off-screen spell marked) (re-aimed MOD-2C3: the pane's spell marked without a picture too)",
   "main.js",
-  "cx); if (this.pic) this.hidSpell = true; await idle(Promise.race(",
+  "cx); this.hidSpell = true; await idle(Promise.race(",
   "cx); await idle(Promise.race("
  ],
  [
@@ -228,9 +228,9 @@
   "    cx?.timer?.after?.(0, () => { if (!this.closed) { this.askNow(); } });"
  ],
  [
-  "MOD2C2-10 (the lead's item 8) a docked pane's spell marked only while the window is hidden (shown again by a tab or a layout switch, up to 2 s on)",
+  "MOD2C2-10 (the lead's item 8) a docked pane's spell marked only while the window is hidden (shown again by a tab or a layout switch, up to 2 s on) (re-aimed MOD-2C3: the pane's spell marked without a picture too)",
   "main.js",
-  "cx); if (this.pic) this.hidSpell = true; await idle(Promise.race(",
+  "cx); this.hidSpell = true; await idle(Promise.race(",
   "cx); if (this.pic && hostWindow()?.visible === false) this.hidSpell = true; await idle(Promise.race("
  ],
  [
@@ -238,5 +238,11 @@
   "main.js",
   "    if (this.hidSpell && this.form === \"pane\" && !this.closed && !this.nav.onScreen()) return;\n",
   ""
+ ],
+ [
+  "MOD2C3-P1 (REV-MOD-2C2 1) a docked pane's spell marked only with a picture (one with none, shown again, waits out its 2 s sleep)",
+  "main.js",
+  "cx); this.hidSpell = true; await idle(Promise.race(",
+  "cx); if (this.pic) this.hidSpell = true; await idle(Promise.race("
  ]
 ]

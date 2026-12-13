@@ -816,8 +816,9 @@ export class Monitor {
       // layout's below: shown again, a docked pane asks at once (seenAgain), not up to 2 s on.)
       // ((MOD-2C2, the lead's item 8) Its spell marked whatever put it off screen (another tab shown, comet's own layout,
       // the window hidden): shown again by a tab or a layout switch it asks at once too (seenAgain, once it's on screen:
-      // Herdr renders the copy then), not up to 2 s on.)
-      if (this.form === "pane" && !this.nav.onScreen()) { this.nav.away = true; this.nav.offScreen(this.always ?? this.pic?.space?.always, cx); if (this.pic) this.hidSpell = true; await idle(Promise.race([cx.sleep(2000), new Promise(r => { this.wake = r; })]), "sleep"); if (stale()) return; this.wake = null; continue; }
+      // Herdr renders the copy then), not up to 2 s on.) ((MOD-2C3, REV-MOD-2C2 finding 1) With a picture or without one (the
+      // engine stopped while it was shown, a new copy after a reload): without, it waited out its sleep, up to 2 s.)
+      if (this.form === "pane" && !this.nav.onScreen()) { this.nav.away = true; this.nav.offScreen(this.always ?? this.pic?.space?.always, cx); this.hidSpell = true; await idle(Promise.race([cx.sleep(2000), new Promise(r => { this.wake = r; })]), "sleep"); if (stale()) return; this.wake = null; continue; }
       // (M2) The space's monitor opened first (comet-core open), and again if it was closed while shown here.
       if (this.nav.mayOpen()) {
         const { a, wait } = await idle(this.nav.open(cx), "ask");

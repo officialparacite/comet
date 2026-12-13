@@ -667,7 +667,36 @@ if (on(16)) {
     e2 = await shownAgain(w, log, frame, "16e (the tabs' layout shown again)", () => { S.setShared("layout", "main"); notify(); });
     noErrors(w);
   }
-  pass(`16: a view shown again after a hidden spell asks comet-core at once (--wait 0): its badge says comet-core's seconds ${a} ms on after a hidden sleep's start, ${b} ms on when the lag came back to the seconds drawn before it hid, ${c} ms on for a docked pane, ${d} ms on with a costly picture's pace ahead, ${e1} and ${e2} ms on for a pane shown again by its tab and by its layout (72a4f4c: the sleep and the tick, or the waiting call's 20 s)`);
+  let f1;
+  {
+    // (16f: (MOD-2C3, REV-MOD-2C2 finding 1) 16e's pane with no picture: comet-core stops while the pane is on screen (fail()
+    // lets the picture go), another tab is shown, comet-core comes back, and the pane's tab is shown again 0.3 s into an
+    // off-screen sleep: it asks at once and draws the new picture. 05a289c: the spell was marked only with a picture, so it
+    // waited out its 2 s sleep.)
+    const tabs = first => [{ id: "tb1", index: 1, name: "1", active: first }, { id: "tb2", index: 2, name: "2", active: !first }];
+    const panes = [{ pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false }, { pane: "p9", terminal: "t9", tab: "tb2", title: "zsh", name: null, focused: false, zoomed: false },
+      { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+    const { w, m, log, frame } = await lagWorld({ props: { space: RIFT, dock: "tok1" }, panes, focused: { space: RIFT, tab: "tb1", pane: "p1", terminal: "t1", shown: null, agent: null, cwd: "/" }, claim: false, shared: { "comet.panes": { tok1: { pane: "p50", space: RIFT, beside: "p1" } } } });
+    const pin = offSleeps(m), notify = () => S.call(w.root, "event", cx => cx.notify());
+    w.core.mode = "no_engine"; w.core.timeout();
+    for (let i = 0; i < 80 && m.pic; i++) await frame(50);
+    assert(m.pic === null, `(16f: comet-core stopped, the pane's picture let go: ${m.pic?.seq ?? null}, ${m.state})`);
+    w.h.spaces = [{ ...riftSpace(), tabs: tabs(false) }]; notify();
+    for (let i = 0; i < 120 && !m.nav.away; i++) await frame(50);
+    assert(m.nav.away, "(16f: another tab shown, the pane off screen)");
+    w.core.mode = "ok"; w.core.push(rwPic(2, H().clock + 50));
+    await pin.into(300, "16f");
+    const t1 = H().clock, n0 = log.length;
+    w.h.spaces = [{ ...riftSpace(), tabs: tabs(true) }]; notify();
+    await frame();
+    for (let i = 0; i < 40 && !(Number(m.pic?.seq) >= 2); i++) await frame(50);
+    const first = log.slice(n0)[0];
+    assert(first && first.at - t1 <= 100, `16f: a pane with no picture shown again by its tab asks at once (${first ? `${first.at - t1} ms on` : "no call"}; 05a289c: 1,700 ms, its sleep's end)`);
+    f1 = H().clock - t1;
+    assert(Number(m.pic?.seq) >= 2 && f1 <= 500, `16f: and draws comet-core's picture ${f1} ms on`);
+    noErrors(w);
+  }
+  pass(`16: a view shown again after a hidden spell asks comet-core at once (--wait 0): its badge says comet-core's seconds ${a} ms on after a hidden sleep's start, ${b} ms on when the lag came back to the seconds drawn before it hid, ${c} ms on for a docked pane, ${d} ms on with a costly picture's pace ahead, ${e1} and ${e2} ms on for a pane shown again by its tab and by its layout, ${f1} ms on for one with no picture (72a4f4c: the sleep and the tick, or the waiting call's 20 s)`);
 }
 
 if (on(17)) {
