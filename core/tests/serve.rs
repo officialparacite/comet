@@ -580,6 +580,38 @@ fn the_settings_answer_carries_the_show_switches() {
 }
 
 #[test]
+fn a_changes_caller_says_the_badge_it_drew_and_is_answered_by_it() {
+    // (ENG-LAG4, the lead's call from the third review of ENG-LAG: the
+    // badge's seconds come from the engine) Every answer ends with lag_s,
+    // the seconds the lag badge shows (0 here: never behind), and status
+    // says it too. A `--changes` caller at the current seq that says it drew
+    // "3 s" (`--lag-drawn 3`, as the mod sends its last answer's lag_s) is
+    // answered at once: its badge should go. One that drew none, or "1 s"
+    // (no badge: it never says that), waits out its wait. --lag-drawn takes
+    // a whole number.
+    let mut f = Fake::new("serve-lag-drawn");
+    f.start();
+    let (ok, p) = f.run(&["next", "--space", "sp1", "--wait", "5", "--changes"]);
+    assert!(ok && p["lag_s"] == 0 && p["behind_ms"].is_i64() && p["backlog"].is_i64(), "{p}");
+    quiet_now(&f);
+    let (ok, p) = f.run(&["next", "--space", "sp1", "--wait", "0", "--changes"]);
+    assert!(ok, "{p}");
+    let (seq, run) = (p["seq"].as_u64().unwrap().to_string(), p["run"].as_u64().unwrap().to_string());
+    for (drawn, quick) in [("3", true), ("0", false), ("1", false)] {
+        let t = Instant::now();
+        let (ok, q) = f.run(&["next", "--space", "sp1", "--after", &seq, "--run", &run, "--wait", "2", "--changes", "--lag-drawn", drawn]);
+        let took = t.elapsed();
+        assert!(ok && q["kind"] == "changes" && q["seq"] == p["seq"] && q["lag_s"] == 0, "drew {drawn}: {q}");
+        assert_eq!(took < Duration::from_millis(1_000), quick, "drew {drawn}: answered after {took:?}");
+    }
+    for bad in ["x", "-1", "2.5"] {
+        let (ok, e) = f.run(&["next", "--space", "sp1", "--changes", "--lag-drawn", bad]);
+        assert_eq!((ok, e["code"].as_str()), (false, Some("bad_args")), "--lag-drawn {bad}: {e}");
+    }
+    assert_eq!(f.status()["lag_s"], 0);
+}
+
+#[test]
 fn a_show_switch_changed_reaches_a_waiting_changes_caller_within_a_second() {
     // (SHOW-E) A monitor waiting with `next --changes` on a quiet space
     // gets a picture at a new seq carrying the new `show` within about a
@@ -2208,7 +2240,7 @@ fn e10_next_changes_answers_what_changed_since_the_callers_picture() {
     let mut p1 = p1;
     let mut tries = 0;
     let a = loop {
-        let req = comet_core::proto::Request::Next { space: "sp1".into(), after: p1["seq"].as_u64(), run: p1["run"].as_u64(), wait: 0.0, unfold: vec![], changes: true };
+        let req = comet_core::proto::Request::Next { space: "sp1".into(), after: p1["seq"].as_u64(), run: p1["run"].as_u64(), wait: 0.0, unfold: vec![], changes: true, lag_drawn: 0 };
         let a: Value = serde_json::from_str(&comet_core::proto::ask(&f.state.join("sock"), &req, Duration::from_secs(8)).unwrap()).unwrap();
         if a["seq"] == p1["seq"] {
             break a;
@@ -2305,11 +2337,11 @@ fn e10c_a_waiting_changes_caller_gets_what_changed_beside_the_entries_at_once() 
             assert_eq!(a[key], json!({"set": [], "gone": []}), "{key}: only the head changed");
         }
         let (ok, b) = f.run(&["next", "--space", "sp1", "--after", &seq.to_string(), "--run", &run, "--wait", "0", "--changes"]);
-        // (ENG-LAG) All but behind_ms and backlog: the engine's own state as
-        // each answer goes out, not the picture's.
+        // (ENG-LAG) All but behind_ms, backlog and lag_s: the engine's own
+        // state as each answer goes out, not the picture's.
         let head = |v: &Value| {
             let mut v = v.clone();
-            v.as_object_mut().map(|o| (o.remove("behind_ms"), o.remove("backlog")));
+            v.as_object_mut().map(|o| (o.remove("behind_ms"), o.remove("backlog"), o.remove("lag_s")));
             v
         };
         assert!(ok && head(&b) == head(a), "a later caller after {seq}: {b}");
