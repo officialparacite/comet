@@ -1009,8 +1009,13 @@ fn a_restart_between_two_asks_is_never_taken_for_the_same_run() {
     assert_eq!(names(&execs_now(&f, &["--after", "2", "--run", &rb])), Vec::<String>::new());
     assert!(t.elapsed() < Duration::from_secs(4), "no --wait: at once ({:?})", t.elapsed());
     assert_eq!(names(&execs_now(&f, &["--after", "9", "--run", &rb])), ["cat", "wc"]);
-    // The picture: run B's record has a run of its own, and cat's read in it.
-    wait_for("cat's read in a picture", Duration::from_secs(10), || circle(&f.next(&["--wait", "0"]), "cat").is_some());
+    // The picture: run B's record has a run of its own, and cat's read in it. A place is stamped with the seq after
+    // the one it came in (space.rs `Place::stamp`) and seq moves at most once a tenth (SEQ_NS), so the first picture
+    // showing cat's circle may carry none of its places yet: wait for the place itself, else `pb` and the answer
+    // to run A's caller below can both come at that seq, with cat's places empty (ENG-LAG4's cloud run saw it 87 ms
+    // after the read: the race this test had since E6).
+    let cat_placed = |p: &Value| circle(p, "cat").is_some_and(|c| c["places"].as_array().is_some_and(|a| !a.is_empty()));
+    wait_for("cat's read in a picture's places", Duration::from_secs(10), || cat_placed(&f.next(&["--wait", "0"])));
     let pb = f.next(&["--wait", "0"]);
     let (pic_b, sb) = (pb["run"].as_u64().unwrap(), pb["seq"].as_u64().unwrap().to_string());
     assert_ne!(pic_b, pic_a, "{pb}");
