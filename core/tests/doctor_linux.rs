@@ -142,6 +142,12 @@ esac
 
     /// doctor with `$COMET_WATCHER` set to `watcher` ("": the system's own).
     fn doctor_as(&self, watcher: &str, args: &[&str]) -> Vec<Value> {
+        let v = self.answer(watcher, args);
+        v["checks"].as_array().unwrap().clone()
+    }
+
+    /// A command's JSON answer in this machine.
+    fn answer(&self, watcher: &str, args: &[&str]) -> Value {
         let r = &self.root;
         let out = Command::new(BIN)
             .args(args)
@@ -164,8 +170,7 @@ esac
             .env("COMET_HERDR_APP", r.join("bin/none"))
             .output()
             .unwrap();
-        let v: Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {}", String::from_utf8_lossy(&out.stdout)));
-        v["checks"].as_array().unwrap().clone()
+        serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {}", String::from_utf8_lossy(&out.stdout)))
     }
 }
 
@@ -220,6 +225,11 @@ fn doctor_on_linux_runs_only_linuxs_checks() {
         "a file's extended attributes, flags or ACL changed (xattr, chflags, chmod +a)",
     ];
     assert_eq!(said, format!("comet doesn't see these yet: {}", items.join(", ")), "one wording, the mod's");
+    // (Part ENG-2C6, the review of ENG-2C5, its issue 8) The settings answer
+    // carries the same list, item by item, for Settings › Watch's line: the
+    // engine is its one source, and the mod pins no copy.
+    let settings = s.answer("bt", &["settings", "--json"]);
+    assert_eq!(settings["not_watched"], serde_json::json!(items), "{settings}");
 }
 
 #[test]

@@ -434,11 +434,14 @@ fn settings_cmd(args: &[String]) -> Result<()> {
     // The Show switches, and why one can't act on this machine (null: it can).
     let show_why: serde_json::Map<String, Value> =
         comet_core::settings::Show::why(platform).into_iter().map(|(k, w)| (k.to_string(), json!(w))).collect();
+    // What no watcher delivers yet, item by item (doctor's last line says
+    // the same list): Settings › Watch's line draws these, and keeps no
+    // list of its own (part ENG-2C6, the review of ENG-2C5, its issue 8).
     println!(
         "{}",
         json!({"comet": 1, "kind": "settings", "trail": s.trail, "trail_style": s.trail_style.word(), "box_life_s": s.box_life_s,
             "places": s.places.word(), "rank": s.rank.word(), "grid_motion": s.grid_motion, "ticks": s.ticks, "kinds": kinds,
-            "show": s.show, "show_why": show_why, "why": why})
+            "show": s.show, "show_why": show_why, "not_watched": doctor::NOT_WATCHED, "why": why})
     );
     Ok(())
 }

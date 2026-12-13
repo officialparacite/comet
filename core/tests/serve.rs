@@ -529,6 +529,12 @@ fn the_settings_answer_carries_the_show_switches() {
     let f = Fake::new("serve-show-settings");
     const KEYS: [&str; 6] = ["library", "repeats", "backups", "shells", "others", "devices"];
     let s = f.run_ok(&["settings"]).unwrap();
+    // (Part ENG-2C6, the review of ENG-2C5, its issue 8) What no watcher
+    // delivers yet, item by item, the engine's one list, as doctor's last
+    // line says it: Settings › Watch's line draws this and pins no copy.
+    let items: Vec<&str> = s["not_watched"].as_array().unwrap_or_else(|| panic!("no not_watched: {s}")).iter().map(|i| i.as_str().unwrap()).collect();
+    assert_eq!(items, comet_core::doctor::NOT_WATCHED, "{s}");
+    assert_eq!(comet_core::doctor::not_watched_line(), format!("comet doesn't see these yet: {}", items.join(", ")));
     for k in KEYS {
         assert_eq!(s["show"][k], false, "{k}: {s}");
     }
