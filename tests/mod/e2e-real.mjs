@@ -201,6 +201,8 @@ const isInt = v => Number.isInteger(v) && v >= 0;
 class Rebuild {
   constructor(name) { this.name = name; this.pics = new Map(); this.bad = []; this.n = { picture: 0, changes: 0, lagOnly: 0, error: 0, whole: 0 }; this.who = { four: 0, five: 0, fiveSame: 0, goneOnly: 0, goneNotWrite: 0 }; this.lag = []; this.sizes = []; }
   fail(why) { if (this.bad.length < 200) this.bad.push(why); }
+  // (Each path's last few sets and gones, for reading a mismatch.)
+  mark(p, what) { const m = (this.marks ??= new Map()); const l = m.get(p) ?? []; l.push(what); if (l.length > 6) l.shift(); m.set(p, l); }
   key(run, seq) { return `${run}:${seq}`; }
   whoRows(e) {
     for (const w of Array.isArray(e.who) ? e.who : []) {
@@ -254,8 +256,9 @@ class Rebuild {
         const ch = a[L], id = L === "procs" ? "id" : "path";
         if (!ch || !Array.isArray(ch.set) || !Array.isArray(ch.gone)) { this.fail(`changes ${a.seq}: ${L} isn't {set, gone}`); return null; }
         const m = new Map(base[L].map(x => [x[id], x]));
-        for (const g of ch.gone) m.delete(g);
+        for (const g of ch.gone) { m.delete(g); if (L !== "procs") this.mark(g, `gone@${a.seq}`); }
         for (const x of ch.set) {
+          if (L !== "procs") this.mark(x[id], `set@${a.seq}`);
           if (!isInt(x.v)) this.fail(`changes ${a.seq}: ${L} ${x[id]} without a whole v`);
           else if (L !== "procs" && !(x.v > a.after)) this.fail(`changes ${a.seq} after ${a.after}: ${L} ${x[id]} set with v ${x.v}`);
           else if (L === "procs" && !(x.v > a.after) && !((x.places ?? []).length || x.skipped)) this.fail(`changes ${a.seq} after ${a.after}: proc ${x.id} set with v ${x.v} and no places`);
@@ -323,7 +326,7 @@ function expectLive(pic, now, life, kinds = null) {
 }
 // (A count as the strips write it: whole with its separators under 10,000, else compact, chips.js stripNum's rule.)
 const stripNumOf = n => n < 10000 ? String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",") : (() => { const [d, u] = n < 1e6 ? [1e3, "k"] : [1e6, "M"], x = n / d; return `${x < 10 ? (Math.floor(x * 10) / 10).toString() : Math.floor(x).toString()}${u}`; })();
-let SCREEN = null;
+let SCREEN = null, TABS = null;
 const chipText = (w, k, t = w.tree()) => { const n = w.byId(`top-kind:${k}`, t) ?? w.byId(`strip-kind:${k}:n`, t); return n ? text(n) : null; };
 const fromChip = s => { if (s === null) return null; const m = /^([\d,.]+)(k|M)?$/.exec(s.trim()); if (!m) return NaN; const v = Number(m[1].replace(/,/g, "")); return m[2] === "k" ? v * 1000 : m[2] === "M" ? v * 1e6 : v; };
 const badgeIn = (w, t = w.tree()) => { const b = w.byId("top-behind", t); return b ? Number(text(b).replace(/[^0-9]/g, "")) : 0; };
@@ -356,6 +359,7 @@ function heldVsRebuild(pic, R) {
 async function openWorld(P, o = {}) {
   await loadMod();
   SCREEN ??= await import(modFile("screen"));
+  TABS ??= await import(modFile("tabs"));
   const sp = P.space;
   const space = { id: sp.id, index: 1, name: sp.name, named: false, folder: sp.folder, machine: null, branch: "main", active: true, status: "working",
     tabs: sp.tabs.map((t, i) => ({ id: t.id, index: i + 1, name: t.name, active: t.active })) };
@@ -424,7 +428,29 @@ function sample(w, S0) {
   if (off.length) {
     // (At a row life's end within a frame of the layout's clock: the rule taken a frame either side.)
     const near = [-20, 20].some(dt => { const w2 = expectCounts(R, L.now + dt, life); return off.every(k => drawn[k] === stripNumOf(w2[k])); });
-    if (!near) { S0.chipBad++; if (S0.chipWhy.length < 12) S0.chipWhy.push(`seq ${p.seq} at L.now ${L.now}: drawn ${JSON.stringify(drawn)}, counts() ${JSON.stringify(model)}, the rule ${JSON.stringify(want)}`); }
+    if (!near) {
+      S0.chipBad++;
+      if (S0.chipWhy.length < 12) {
+        // (Which side: the mod's own count of this picture worked out afresh (tabs.js liveKindCounts), and the paths whose
+        // kinds the rule and the mod's kept counts (LiveCounts.by) see differently.)
+        const fresh = TABS.liveKindCounts(p, L.now, life), by = m.liveCounts?.by, diff = [];
+        const KI = { read: 0, write: 1, new: 2, gone: 3 };
+        if (by instanceof Map) {
+          const mine = new Map([...R.files, ...R.outside].map(e => [e.path, e]));
+          for (const k of off) {
+            for (const [path, e] of mine) {
+              if (!counted(e)) continue;
+              const ruleOn = kindTimes(e)[k] + life > L.now, x = by.get(path), modOn = Boolean(x && x.end[KI[k]] > L.now);
+              if (ruleOn !== modOn && diff.length < 3) {
+                const held = [...p.files, ...p.outside].find(q => q.path === path);
+                diff.push(`${k} ${path}: the rule ${ruleOn}, kept ${modOn} (kept ends ${JSON.stringify(x?.end)}; sent ${JSON.stringify(e).slice(0, 300)}; held ${JSON.stringify(held).slice(0, 300)}; marks ${JSON.stringify(w.R.marks?.get(path))})`);
+              }
+            }
+          }
+        }
+        S0.chipWhy.push(`seq ${p.seq} at L.now ${L.now}: drawn ${JSON.stringify(drawn)}, counts() ${JSON.stringify(model)}, the rule ${JSON.stringify(want)}, the mod's fresh count ${JSON.stringify(fresh)}; ${diff.join(" ; ")}`);
+      }
+    }
   }
   // (+N: the budget's cut, files_left and outside_left, wherever its badge is drawn (the files strip's, the files
   // Inspector's), and none drawn while the engine left nothing out.)
@@ -465,7 +491,7 @@ function report(S0, w, what) {
   check(`${what}: every answer of the mod's loop checks out against the contract (${R.n.picture} whole, ${R.n.changes} changes, ${R.n.lagOnly} for the lag alone, ${R.n.error} errors)`, R.bad.length === 0, R.bad.slice(0, 6).join(" | "));
   check(`${what}: the mod took changes answers (${m.changesN.changes} applied, ${m.changesN.whole} whole) with no misfit`, m.changesN.changes > 0 && (m.changesN.misfit ?? 0) === 0 && !m.changesLog.some(x => x.kind === "misfit" || x.kind === "stopped"), JSON.stringify(m.changesLog.slice(-4)));
   check(`${what}: at each of the ${S0.seqs} pictures drawn the mod holds what the engine sent (files, outside, procs, the head)`, S0.heldBad === 0 && S0.seqs > 0 && S0.noRebuild === 0, `${S0.heldBad} differ, ${S0.noRebuild} frames with no rebuild: ${S0.heldWhy.slice(0, 4).join(" | ")}`);
-  check(`${what}: the chips' counts drawn are the rule's at the layout's clock in ${S0.chipFrames} frames`, S0.chipBad === 0 && S0.chipFrames > 0, S0.chipWhy.slice(0, 4).join(" | "));
+  check(`${what}: the chips' counts drawn are the rule's at the layout's clock in ${S0.chipFrames} frames`, S0.chipBad === 0 && S0.chipFrames > 0, `${S0.chipBad} frames off: ${S0.chipWhy.slice(0, 3).join(" | ")}`);
   check(`${what}: the live rows are the files the engine's answers make live in ${S0.rowFrames} frames (up to ${S0.liveMax} live)`, S0.rowBad === 0 && S0.rowFrames > 0, S0.rowWhy.slice(0, 4).join(" | "));
   check(`${what}: +N, the budget's cut, drawn as the engine's files_left and outside_left (${S0.plusFrames ?? 0} frames with a badge drawn; the most left out ${S0.leftMax ?? 0})`, !(S0.plusBad > 0), (S0.plusWhy ?? []).join(" | "));
   if (S0.lateFrames) note(`${S0.lateFrames} frames held a late copy (their chips and rows not checked by the rule); late procs held: ${LATE.trails} trails and ${LATE.ended} ends moved to their arrival`);
@@ -682,7 +708,10 @@ async function lagPart() {
   const slow = process.env.E2E_SLOW_BATCH_MS ?? "60";
   const xs = [];
   let hid = false;
-  const r = await recordingPart("mac-cargo-test", "lag", { env: { COMET_SLOW_BATCH_MS: slow }, feed: { perLine: true }, tail: 15000, feedLimit: 180000,
+  // (The lines as the recording has them, a write each 2 ms that has lines due (~430 writes): each batch serve reads then
+  // costs COMET_SLOW_BATCH_MS more. A write a line (perLine) made one-line batches on the Mac's 16 KiB pipe, ~16 lines a
+  // second: 191 s behind and still going at the feed's limit.)
+  const r = await recordingPart("mac-cargo-test", "lag", { env: { COMET_SLOW_BATCH_MS: slow }, feed: { perLine: process.env.E2E_PER_LINE === "1" }, tail: 15000, feedLimit: 180000,
     each: async (w, S0) => {
       const R = w.R, last = R.lag.at(-1);
       xs.push({ t: REAL(), b: badgeIn(w), s: last?.lag ?? 0, behind: last?.behind ?? 0, mlag: w.monitor().lagS?.() });
