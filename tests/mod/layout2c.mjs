@@ -1152,12 +1152,19 @@ if (on(11)) {
 // made-up build and the real scene (COMET_SHOW_REAL), each picture's layout staged as the app stages it (stage.js beforeOf,
 // its kept rows' clocks at the commit: settleTimes) and at once, deaths between; and entries changed in place with no new
 // version (a library mark, a last toucher at the same time): their rows' light worked out again.
+// ((LAYOUT-2C4, the review of LAYOUT-2C3's issues 1 and 5) And a folder closed by hand over picture layouts (its row's members
+// its kept list, keptOf, which a touch of the same kind or an alert below doesn't copy): a write below newer than the read
+// before it, an alert naming a live file below, a last toucher moved below; the made-up build with deps/ closed by hand over
+// pictures; whole-path layouts between (a chip's lens alone, the whole space, a held row, a search: no index, then the next
+// quick layout from them), and Row life changed and set back (e522976 kept the closed folder's read icon after the write,
+// and its process's colour where the alert made it red).
 if (on(12)) {
-  const ST = await import(modFile("stage"));
+  const ST = await import(modFile("stage")), LN = await import(modFile("lens"));
   assert(TR.LIGHTKEEP, "tree.js keeps a row's light by its node's version (LIGHTKEEP: 86f154a has none)");
+  // (ST.v: the visible set's whole-path inputs for a step: lens (the kinds on), find (a search), whole, point.)
   const kl = (steps, staged) => {
     const W = [false, true].map(on => ({ on, H: new VW.Health(), B: null, pics: new Map() }));
-    let k = 0, kept = 0, rowsSeen = 0;
+    let k = 0, kept = 0, rowsSeen = 0, closedPics = 0, whole = 0, held = 0;
     for (const st of steps) {
       const sigs = [];
       for (const w of W) {
@@ -1167,12 +1174,13 @@ if (on(12)) {
         // (A layout before cut off while changing the node tree (CRASH4's busy mark): the next one makes a new index, its
         // nodes' versions from 0 again.)
         if (st.cut && w.B?.nodes) w.B.nodes.busy = true;
-        const V = TV.treeVisible(p, { now: st.now, lens: null, count: null, whole: false, health: w.H, point: null });
+        const v = st.v ?? {}, lens = v.lens ? LN.lensOf(v.lens, LN.alertPathsOf(p)) : null;
+        const V = TV.treeVisible(p, { now: st.now, lens, count: null, whole: Boolean(v.whole), find: v.find, health: w.H, point: v.point ?? null });
         TR.LIGHTKEEP.on = w.on; if (TR.NAMES) TR.NAMES.on = w.on;
         const n0 = TR.LIGHTKEEP.n, before = staged && !st.death ? ST.beforeOf(w.B, true) : w.B;
         w.B = TR.treeLayout(p, { before, now: st.now, visible: V, log: TV.logOf(p), busyOpen: true, rowlife: 10, foldto: 1, ...st.o });
         if (staged && !st.death) TR.settleTimes(w.B);
-        if (w.on) { kept += TR.LIGHTKEEP.n - n0; if (!st.death) rowsSeen += w.B.rows.length; }
+        if (w.on) { kept += TR.LIGHTKEEP.n - n0; if (!st.death) rowsSeen += w.B.rows.length; if (!st.death && w.B.rows.some(r => r.closed)) closedPics++; if (st.v) whole++; if (V.held?.size) held++; }
         sigs.push(layoutSig(w.B));
       }
       TR.LIGHTKEEP.on = true; if (TR.NAMES) TR.NAMES.on = true;
@@ -1180,13 +1188,25 @@ if (on(12)) {
       if (d) assert.fail(`12 step ${k} (${st.what ?? ""}, ${staged ? "staged" : "at once"}): the layouts differ with the light kept and not: ${d}`);
       k++;
     }
-    return { k, kept, rowsSeen };
+    return { k, kept, rowsSeen, closedPics, whole, held };
   };
   for (const staged of [true, false]) {
-    // (Every 97th step a layout before cut off: a new index then.)
-    const r = kl(madeUp().map((st, i) => i % 97 === 50 ? { ...st, cut: true } : st), staged);
+    // (Every 97th step a layout before cut off: a new index then. ((LAYOUT-2C4)) And deps/ closed by hand over pictures 14 to
+    // 24 (its files touched again with the same kind: its newest entry moves, its kept list doesn't), whole-path layouts at
+    // pictures 30 (the lens "write" alone), 31 (the quick layout after it, from its kept index), 44 (the whole space) and 47 (a
+    // search), and Row life 4 s at pictures 50 to 52, 10 s again from 53.)
+    const r = kl(madeUp().map((st, i) => {
+      const k = st.pic.seq - 100, o = { ...(i % 97 === 50 ? { cut: true } : {}) };
+      if (k >= 14 && k <= 24) o.o = { ...st.o, open: { ...st.o?.open, "target/debug/deps": false } };
+      if (!st.death && k === 30) o.v = { lens: ["write"] };
+      if (!st.death && k === 44) o.v = { whole: true };
+      if (!st.death && k === 47) o.v = { find: "rustc" };
+      if (k >= 50 && k <= 52) o.o = { ...st.o, ...o.o, rowlife: 4 };
+      return { ...st, ...o };
+    }), staged);
     assert(r.kept > r.rowsSeen / 2, `12: most rows' light kept (${r.kept} of ${r.rowsSeen} picture layouts' rows)`);
-    pass(`12: the made-up build, ${r.k} layouts ${staged ? "staged" : "at once"}: every layout the same with the light kept and not; ${r.kept} rows kept their light`);
+    assert(r.closedPics >= 10 && r.whole >= 3, `(12: deps/ closed by hand over ${r.closedPics} picture layouts, ${r.whole} whole-path layouts)`);
+    pass(`12: the made-up build, ${r.k} layouts ${staged ? "staged" : "at once"} (deps/ closed by hand over ${r.closedPics} picture layouts, ${r.whole} whole-path layouts, Row life changed and back): every layout the same with the light kept and not; ${r.kept} rows kept their light`);
   }
   if (existsSync(REAL)) {
     const N = Number(process.env.LAYOUT2C_PICS ?? 72);
@@ -1219,6 +1239,62 @@ if (on(12)) {
     const row = p => B.row.get(B.rowOf.get(p));
     assert(row("src/f.rs")?.lib === true && row("src/g.rs")?.by === "b@1", `(the library mark and the last toucher drawn: ${row("src/f.rs")?.lib} ${row("src/g.rs")?.by})`);
     pass("12: entries changed in place with no new version (a library mark, a last toucher at the same time) and the space renamed: their rows' light and words worked out again, every layout the same with the light kept and not");
+  }
+  // ((LAYOUT-2C4, the review of LAYOUT-2C3's issue 1) src/ closed by hand over picture layouts, open again later: its row's
+  // light worked out again whenever what's below it changed, though its kept list (its members) stays the same array.)
+  {
+    const T0c = 1_796_731_700_000, HOMEc = "/Users/owner", Fc = `${HOMEc}/w/q`;
+    const SPc = { id: "spkl0000000000000000000000000002", name: "q", folder: Fc, home: HOMEc, tmp: "/private/var/folders/00/owner/T", always: false, open: true, agents: [], depth: 3, depth_all: 6 };
+    const prc = [{ id: "a@1", pid: 11, name: "cargo", argv: ["cargo"], argc: 1, parent: null, running: true, started: T0c, ended: null, count: 1, at: null, files: [], hue: "#7ee2a0" },
+      { id: "b@1", pid: 12, name: "rustc", argv: ["rustc"], argc: 1, parent: null, running: true, started: T0c, ended: null, count: 1, at: null, files: [], hue: "#e27ea0" }];
+    const at = T0c + 50000;
+    const pic = (seq, files, alerts = [], dt = 0) => ({ comet: 1, kind: "picture", seq, at: at + 100 * (seq - 1) + dt, run: 7, space: SPc, files, outside: [], procs: prc, alerts, unseen: alerts.length, hidden_reads: 0, missed: 0 });
+    const ent = (path, did, who, t) => ({ path, did, last: t, who: [[who, did, 1, t]] });
+    const base = () => [ent("src/a.rs", "read", "a@1", at - 500), ent("src/b.rs", "write", "a@1", at - 600), ent("src/notes.txt", "read", "a@1", at - 700),
+      ent("src/deep/c.rs", "read", "b@1", at - 800), ent("lib/x.rs", "read", "a@1", at - 400)];
+    const set = (fs, path, e) => fs.map(x => x.path === path ? e : x);
+    // (p2: src/b.rs written again, newer than src/a.rs's read (the same kind: its kept list not copied); p3: an alert names
+    // the live src/notes.txt (red below src/); p4 the same; p5: the alert gone; p6: src/deep/c.rs read again by b@1, the
+    // newest below src/ (its last toucher another process); p7: src/ opened by hand; p8: closed again; p9: 65 s on (src/a.rs
+    // held while pointed at); p10 and p11: Row life 4 s, then 10 s again.)
+    const f2 = set(base(), "src/b.rs", { ...ent("src/b.rs", "write", "a@1", at + 50), who: [["a@1", "write", 2, at + 50]] });
+    const f6 = set(f2, "src/deep/c.rs", { ...ent("src/deep/c.rs", "read", "b@1", at + 450), who: [["b@1", "read", 2, at + 450]] });
+    // (p9 on, 65 s on (past the visible set's own 60 s for src/a.rs's box, so the pointer holds it): src/b.rs written again and
+    // lib/x.rs read again, so something lives through Row life 4 s.)
+    const f9 = set(set(f6, "src/b.rs", { ...ent("src/b.rs", "write", "a@1", at + 65600), who: [["a@1", "write", 3, at + 65600]] }), "lib/x.rs", { ...ent("lib/x.rs", "read", "a@1", at + 65650), who: [["a@1", "read", 2, at + 65650]] });
+    const alert = [{ path: "src/notes.txt", proc: "a@1", at: at + 150 }];
+    const P = [pic(1, base()), pic(2, f2), pic(3, f2, alert), pic(4, f2, alert), pic(5, f2), pic(6, f6), pic(7, f6), pic(8, f6), pic(9, f9, [], 65000), pic(10, f9, [], 65000), pic(11, f9, [], 65000)];
+    const shut = { open: { src: false } }, steps = [];
+    P.forEach((p, i) => {
+      const o = i === 6 ? { open: { src: true } } : i >= 9 ? { ...shut, rowlife: i === 9 ? 4 : 10 } : shut;
+      // (Picture 9 laid out with src/a.rs under the pointer, its life over since the layout before showed it: held.)
+      steps.push({ pic: p, now: p.at, o, ...(i === 8 ? { v: { point: { paths: ["src/a.rs"] } } } : {}), what: `src/ ${i === 6 ? "open" : "closed"}, picture ${i + 1}` });
+      steps.push({ pic: p, now: p.at + 33, death: true, o, what: `src/ ${i === 6 ? "open" : "closed"}, picture ${i + 1} + 33 ms` });
+      // (Whole-path layouts between: the lens "read" alone after picture 5, the whole space after picture 6, a search after
+      // picture 11; each followed by the quick layout above.)
+      if (i === 4) steps.push({ pic: p, now: p.at + 50, o, v: { lens: ["read"] }, what: "the lens alone after picture 5" });
+      if (i === 5) steps.push({ pic: p, now: p.at + 50, o, v: { whole: true }, what: "the whole space after picture 6" });
+      if (i === 7) steps.push({ pic: p, now: p.at + 60, o, v: { point: { paths: ["src/a.rs"] } }, what: "src/a.rs under the pointer at picture 8" });
+      if (i === 10) steps.push({ pic: p, now: p.at + 50, o, v: { find: "notes" }, what: "a search after picture 11" });
+    });
+    let held = 0;
+    for (const staged of [true, false]) held += kl(steps, staged).held;
+    assert(held >= 2, `(12: src/a.rs held under the pointer in a layout of each run: ${held})`);
+    // (And the closed row drawn as the light says: a write its newest touch at picture 2, red at picture 3 while the alerted
+    // file lives, back to its process's colour at picture 5, its last toucher b@1 at picture 6.)
+    const H = new VW.Health();
+    let B = null;
+    const seen = [];
+    for (const [i, p] of P.slice(0, 6).entries()) {
+      const q = JSON.parse(JSON.stringify(p)), V = TV.treeVisible(q, { now: q.at, lens: null, count: null, whole: false, health: H, point: null });
+      B = TR.treeLayout(q, { before: ST.beforeOf(B, true), now: q.at, visible: V, log: TV.logOf(q), busyOpen: true, rowlife: 10, foldto: 1, ...shut });
+      TR.settleTimes(B);
+      const r = B.row.get("src");
+      seen.push(`${i + 1}:${r?.closed ? "closed" : "open"},${r?.did},${r?.color},${r?.by}`);
+    }
+    assert.deepEqual(seen, ["1:closed,read,#7ee2a0,a@1", "2:closed,write,#7ee2a0,a@1", "3:closed,write,#ff6b6b,a@1", "4:closed,write,#ff6b6b,a@1", "5:closed,write,#7ee2a0,a@1", "6:closed,read,#e27ea0,b@1"],
+      "12: the closed src/ row's kind, colour and last toucher follow what's below it (e522976: the read icon after the write, green under the alert)");
+    pass("12: a folder closed by hand over picture layouts (a write below newer than a read, an alert on a live file below, another last toucher), opened and closed again, between whole-path layouts (a lens alone, the whole space, a held row, a search) and Row life changed and back: every layout the same with the light kept and not, the closed row's light as below it");
   }
 }
 

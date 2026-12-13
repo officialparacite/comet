@@ -1353,7 +1353,10 @@ export function treeLayout(pic, o = {}) {
       }
     }
     // ((LAYOUT-2C3) A kept row whose light its node's version keeps (LIGHTKEEP): its clock alone, as a death's layout keeps one.)
-    if (keepLight && d.node && !d.gnodes && d.kind !== "more" && oldRow !== null) {
+    // ((LAYOUT-2C4, the review of LAYOUT-2C3's issue 1) Not a folder closed by hand: its members are its kept list (keptOf),
+    // copied only when a record below it comes on, goes off or changes its kind, so the same array doesn't say its node's
+    // version held (a write below newer than a read kept its read icon, an alert below it its process's colour, not red).)
+    if (keepLight && d.node && !d.gnodes && d.kind !== "more" && !d.closed && oldRow !== null) {
       const r0 = oldRow.get(d.key);
       if (r0 !== undefined && r0.by != null && colors.get(r0.by) === r0.color && (mine === null || !mine.has(r0))) {
         // (What an entry changed in place without a new version could move (its last toucher's row at the same time, its

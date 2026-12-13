@@ -478,5 +478,11 @@
   "tree.js",
   "          if (cow) timesLater(rows.length, r0, d, null); else rowTimes(r0, d);\n          LIGHTKEEP.n++;",
   "          LIGHTKEEP.n++;"
+ ],
+ [
+  "L2C4-1 a folder closed by hand keeps its light by its members' array (the closed term gone)",
+  "tree.js",
+  "d.kind !== \"more\" && !d.closed && oldRow !== null) {",
+  "d.kind !== \"more\" && oldRow !== null) {"
  ]
 ]
