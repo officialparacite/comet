@@ -399,11 +399,21 @@ export class Flow {
       // ((MOD-2C4, TRUTH-2C's finding 10) In the order they were touched: a touch past the caps gets no ripple and lights
       // with the latest ripple of the touches before it (lit: the latest light so far), not at once before them (`ls`
       // lit its last two files first, the five before them 0.4-1.2 s later). No row lights later than the last ripple's.)
-      let lit = now;
+      // ((MOD-2C4d, the review of mod-2c-truth's issue 9) And shows with it: a new row past the caps (and the new rows on its
+      // way) waits to show as long as the newest ripple so far makes its own row wait (shows), so no row shows before the
+      // rows touched ahead of it (notes.txt, run.sh and eza's folders were on screen while app.log and README.md, touched
+      // before them, waited for their ripples).)
+      let lit = now, shows = now;
       for (const t of list) {
         const start = now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), sensT = sens.has(t.path) || Boolean(t.row.sens);
-        if (this.ripple(t.row, t.pr, t.did, start, fresh, sensT, t.path)) { if (start + RIPPLE_MS > lit) lit = start + RIPPLE_MS; }
-        else if (lit > now && !sensT) this.lightLater(t.row.key, lit);
+        if (this.ripple(t.row, t.pr, t.did, start, fresh, sensT, t.path)) {
+          if (start + RIPPLE_MS > lit) lit = start + RIPPLE_MS;
+          const ws = this.waiting.get(t.row.key);
+          if (ws != null && ws > shows) shows = ws;
+        } else if (lit > now && !sensT) {
+          this.lightLater(t.row.key, lit);
+          if (shows > now && fresh.has(t.row.key)) for (const k of chainOf(L, t.row) ?? [t.row.key]) if (fresh.has(k) && !(this.waiting.get(k) >= shows)) this.waiting.set(k, shows);
+        }
       }
       this.hold(hid, now, list.length ? Math.min(t0, first) : first);
       // (A new row with no ripple of its own shows with its parent, never before it.)

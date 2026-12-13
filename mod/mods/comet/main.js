@@ -3479,7 +3479,8 @@ export class Monitor {
     pruneWas(this.metersWas, this.L);
     this.list.moveNext(cx);
     // (The meters in their scrolling layer, and the pinned `/` with its pointing level and life: list.js metersEl.)
-    return this.list.metersEl(meters, { fade, life });
+    // ((MOD-2C4d, issue 10) `/` waits for its light as the rows do: their waits, its own last-drawn record.)
+    return this.list.metersEl(meters, { fade, life, waits: this.rowWaits(), was: this.rootWas ??= new Map() });
   }
   drawCircles(_cx) {
     // ((FT, FF) In tree mode the heads are the flow's, with its ports: nothing from the boxes.)

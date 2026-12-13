@@ -133,7 +133,9 @@ function guideEls(r, prevMid, V) {
 // it was last drawn (UI.was: key -> {color, did, gone, kinds}), plain when it wasn't; its colour and kind icon come with the
 // pulse (contract: "the row flashes and lights ... when the pulse arrives"). A sensitive row never waits. ((SHOW-M4, BASH-T's
 // bug 3) Its kinds as drawn too: a row with several showed its own kind's icon alone while its next ripple was in flight.)
-const asBefore = (r, was) => { const b = was?.get(r.key); return { ...r, color: b?.color ?? null, did: b?.did ?? null, gone: b?.gone ?? null, kinds: b?.kinds ?? null }; };
+// ((MOD-2C4d, the review of mod-2c-truth's issue 10) Its own light (`self`, a space's row or `/` lit by its own touch) as it was
+// too: plain while the light it waits for is its own first (it showed rg's colour for 400 ms before eza's light landed).)
+export const asBefore = (r, was) => { const b = was?.get(r.key); return { ...r, color: b?.color ?? null, did: b?.did ?? null, gone: b?.gone ?? null, kinds: b?.kinds ?? null, self: b?.self === true }; };
 /** ((CRASH, Dec 12 2026) Memory: the last-drawn records WAS (main.js rowsWas, metersWas: a row's key or id, a meter's
  * `run:` id, and the "@" entries) kept only for layout L's rows once they're more than twice its rows: one record per row
  * key ever drawn stayed for the copy's life before (a pane's copy lives for days).) */
@@ -434,7 +436,7 @@ export function listRows(L, G, P, ui = {}) {
     if (at) FB2.hits++;
     else { at = { ...r, ...listGeo(r, p, pp, G, z), kinds, ...busy }; memo?.rows.set(r.key, { kinds, at }); }
     const wait = !r.sens && Boolean(ui.waits?.(r.key));
-    if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone, kinds: at.kinds ?? null });
+    if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone, kinds: at.kinds ?? null, self: r.self === true });
     let row = wait ? asBefore(at, ui.was) : at;
     const mo = mv ? mv.rowOf(r.key, p.y, now) : null;
     // ((FRAMES-B2) A kept row's place is never changed: a row on its way drawn from a copy.)

@@ -18,7 +18,7 @@ import { geoOf, geoKey, placeRows, Scroll, rowScreen, rowAt, textOf, textStep, t
 import { gridBandEls } from "./canvas.js";
 import { BG, HEADER_BG, HEADER_LINE, FRAME_STROKE, RAISED, FG, MUTED, DIM, WHITE, U, alpha, textW, see } from "./look.js";
 import { procColor } from "./hues.js";
-import { listRowEl, listLightEl, KIND_COLOR, pocketEl, listLife, FB2 } from "./treedraw.js";
+import { listRowEl, listLightEl, KIND_COLOR, pocketEl, listLife, FB2, asBefore } from "./treedraw.js";
 import { lifeOf } from "./life.js";
 import { slotEl } from "./panel.js";
 import { leftOf, stripCount, heldBackOf, heldEl } from "./files.js";
@@ -733,7 +733,11 @@ export class List {
     const b = this.rowBox(R.key);
     if (!b) return div().id("list-root-none").size(0);
     const z = G.text / U, V = { z, names: true, small: true, springs: false, glide: Boolean(G.glides), see: this.m.see?.nodes ?? 0, list: true };
-    const at = { ...R, x: 0, y: 0, w: b.w / z, h: b.h / z, cut: undefined, bold: true };
+    // ((MOD-2C4d, the review of mod-2c-truth's issue 10) While its light waits for its ripple (UI.waits: a `/` lit by its own
+    // touch), drawn as it was last drawn (UI.was), as every row is: it lit at the take, ahead of the folders touched first.)
+    const wait = !R.sens && Boolean(ui.waits?.(R.key));
+    if (!wait) ui.was?.set(R.key, { color: R.color, did: R.did, gone: R.gone, kinds: R.kinds ?? null, self: R.self === true });
+    const at = { ...(wait ? asBefore(R, ui.was) : R), x: 0, y: 0, w: b.w / z, h: b.h / z, cut: undefined, bold: true };
     // ((P2, item 2) `/` plain and bright: never dimmed by its life (treedraw.js listLife).)
     const row = listRowEl(at, null, V, R.id != null && R.id === this.m.sel, ui.fade ?? null, listLife(R, ui.life ?? null));
     let el = glided(div().id("list-root").absolute().left(b.x).top(b.y).w(b.w).h(b.h), G.glides, "left", "width");

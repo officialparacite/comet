@@ -35,6 +35,8 @@
 //  13. (part MOD-2C4d: its issue 6) a details read folded into its read in place, with no copy, by every reader.
 //  14. (part MOD-2C4d: its issues 11 and 12) a move's old name says "moved away" everywhere; an unlisted folder's words and slash.
 //   (Part MOD-2C4d, its issue 13: in 3 a busy row's count and kinds are what's inside it, as its hover list; a closed row's +N too.)
+//  15. (part MOD-2C4d: its issues 9 and 10) no row past the ripple caps shows before the rows touched ahead of it; the root
+//      rows' own light (/ never red, / and a space's row drawn as before while their light waits).
 //   node tests/mod/truth2c.mjs        (T2C_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-mod2c4.json's copy)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -1107,6 +1109,73 @@ if (on(14)) {
   assert(umf?.dir === true, `and eza's moment writes it a folder (${JSON.stringify(umf)})`);
 
   pass("14 (MOD-2C4d): a move's old name says \"moved away\" in the files Inspector, mv's moment column, the box Inspector, a device's words and History (its words \"mv moved notes.txt away\"); an unlisted folder's words say what was done to it, its files Inspector row has its slash");
+}
+
+// ---- 15. rows show in the order they were touched; the root rows' own light (part MOD-2C4d) ------------------------------
+// (The review of mod-2c-truth's issues 9 and 10: rows past the ripple caps showed before the rows touched ahead of them;
+// the pinned `/` lit by its own touch drew lit at the take, turned red above a live .env, and a space's row waiting for its
+// own light showed the colour it was last drawn in.)
+if (on(15)) {
+  const B = "1@1";
+  // (a) His `ls` (lsPicture: eza's 7 files as places, 5 ripple, 2 past the caps; its 4 folders past the caps): at the take,
+  // every one of eza's new rows waits to show, those past the caps as long as the ripples before them.
+  {
+    const w = await treeWorld(), m = w.monitor(), T0 = H().clock + 50;
+    let hid = null;
+    await show(w, lsPicture(1, T0), { before: m => { hid = Object.fromEntries([...FILES7, ...FOLDERS4].map(k => [k, m.flow.waits(k)])); } });
+    const shown = Object.entries(hid).filter(([, t]) => t == null).map(([k]) => k);
+    assert(!shown.length, `at the take none of eza's new rows shows before the rows touched ahead of it (7b60af7: ${["notes.txt", "run.sh", "untracked.txt", ...FOLDERS4]} on screen while app.log waited) (${shown})`);
+    const t = Object.values(hid), first = Math.min(...t);
+    assert(["notes.txt", "run.sh", "untracked.txt", ...FOLDERS4].every(k => hid[k] >= first) && hid["untracked.txt"] >= hid["README.md"], `those past the caps show no sooner than the rippled ones (${JSON.stringify(hid)})`);
+    noErrors(w);
+  }
+  // (b) `/` lit by its own touch (git's stat of it): no red above a live alerted .env (the red parents start below it);
+  // drawn as before while its light waits for its ripple, lit when it lands.
+  {
+    const w = await treeWorld(), m = w.monitor(), T = H().clock + 50, G = "1@1/git", C = "1@1/cat";
+    await show(w, picture(1, T, [proc(B, "bash", [], { pid: 900 }), proc(G, "git", [], { parent: B, pid: 902 }), proc(C, "cat", [[".env", "read", T - 50]], { parent: B, pid: 903 })],
+      [entry(".env", [[C, "read", 1, T - 50]], { sensitive: true })], { outside: [folder("/", [det(G, T - 60)])], alerts: [{ path: ".env", proc: C, at: T - 50 }], unseen: 1 }));
+    const r = m.L.root;
+    assert(r?.self && !r.sensIn && r.color === mod.hues.procColor(m.pic.procs.find(p => p.id === G)), `/ lit by git's stat of it, in git's colour, not red above the alerted .env (7b60af7: sensIn's red) (${JSON.stringify(r && { self: r.self, sensIn: r.sensIn, color: r.color })})`);
+    noErrors(w);
+  }
+  {
+    // (eza touching `/` after its files (his ls of / in the project's terms): past the caps, its light waits for the ripples.)
+    const w = await treeWorld(), m = w.monitor(), T = H().clock + 50, p = lsPicture(1, T);
+    p.outside = [folder("/", [det("1@1/eza", T - 240)])];
+    // (The drawn root's frame: the first border colour in its row element.)
+    const frameOf = () => { const n = (w.tree().all ?? []).find(x => S.idOf(x) === "row:/"); return n ? walk(n).map(x => opv(x, "border_color")).find(Boolean) ?? null : null; };
+    let at = null;
+    await show(w, p, { before: m => { at = { waits: m.flow.lightWaits(m.flow.now).has("/"), frame: frameOf() }; } });
+    assert(at.waits && at.frame === TD.LIST_PLAIN_FRAME, `while its light waits for the ripples, / is drawn as before: plain (7b60af7: lit at the take) (${JSON.stringify(at)})`);
+    const after = frameOf();
+    assert(m.L.root?.self && after !== TD.LIST_PLAIN_FRAME, `and lit by eza once they land (${after})`);
+    noErrors(w);
+  }
+  // (c) The project's row drawn plain over rg's colour, then lit by eza's details read of the project's own folder: while that
+  // light waits, plain as it was (7b60af7: rg's colour, as a lit row).
+  {
+    const w = await treeWorld(), m = w.monitor(), T = H().clock + 50, E = "1@1/eza", R0 = "1@1/rg";
+    await show(w, picture(1, T, [proc(B, "bash", [], { pid: 900 }), proc(R0, "rg", [["a.txt", "read", T - 50]], { parent: B, pid: 904 })], [entry("a.txt", [[R0, "read", 1, T - 50]])]));
+    await w.frame(300);
+    const T2 = H().clock + 50;
+    let seen = null;
+    await show(w, picture(2, T2, [proc(B, "bash", [], { pid: 900 }), proc(R0, "rg", [], { parent: B, pid: 904 }), proc(E, "eza", [], { parent: B, pid: 905 })], [folder("", [det(E, T2 - 20)]), entry("a.txt", [[R0, "read", 1, T - 50]])]),
+      { before: m => { const sp = m.L.rows.find(r => r.space != null), waits = m.flow.lightWaits(m.flow.now), d = TD.asBefore(sp, m.rowsWas); seen = { self: sp.self, waits: waits.has(sp.key), plain: TD.plainRow(d), frame: TD.listColors(d).frame }; } });
+    assert(seen.self && seen.waits && seen.plain && seen.frame === TD.LIST_PLAIN_FRAME, `the project's row waiting for its own light: drawn plain as it was, not in rg's colour (${JSON.stringify(seen)})`);
+    // (Lit by eza's touch now; then ls touches the project's folder again, past the caps behind its ripples: while that light
+    // waits, the row stays lit as it was drawn, eza's, not plain.)
+    const ez = mod.hues.procColor(m.pic.procs.find(p => p.id === E));
+    await w.frame(300);
+    const T3 = H().clock + 50, LS = "1@1/ls", names = ["b1.txt", "b2.txt", "b3.txt", "b4.txt", "b5.txt"];
+    let again = null;
+    await show(w, picture(3, T3, [proc(B, "bash", [], { pid: 900 }), proc(E, "eza", [], { parent: B, pid: 905 }), proc(LS, "ls", names.map((n, i) => [n, "details", T3 - 300 + i]), { parent: B, pid: 906 })],
+      [folder("", [det(LS, T3 - 200), det(E, T2 - 20)]), entry("a.txt", [[R0, "read", 1, T - 50]]), ...names.map((n, i) => entry(n, [det(LS, T3 - 300 + i)]))]),
+      { before: m => { const sp = m.L.rows.find(r => r.space != null), waits = m.flow.lightWaits(m.flow.now), d = TD.asBefore(sp, m.rowsWas); again = { waits: waits.has(sp.key), self: d.self, color: d.color, plain: TD.plainRow(d) }; } });
+    assert(again.waits && again.self && !again.plain && again.color === ez, `ls's touch of it waiting behind its ripples: drawn lit as before, in eza's colour (${JSON.stringify(again)})`);
+    noErrors(w);
+  }
+  pass("15 (MOD-2C4d): no row past the ripple caps shows before the rows touched ahead of it; / lit by its own touch is never red above a live .env and waits for its ripple drawn as before; a space's row waiting for its own light stays plain as it was drawn");
 }
 
 console.log(`truth2c.mjs: ${passed} sections passed`);

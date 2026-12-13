@@ -1177,7 +1177,9 @@ export function treeLayout(pic, o = {}) {
     const w = whoLastOf(be), pr = w ? byId.get(w[0]) : null, sens = Boolean(r.node?.items.some(it => it.sens && (r.kind === "file" || it.fo)));
     // ((T2, the lead's settling, Dec 11 ~21:25) The folders above a live sensitive file red too (sensIn), so a scrolled
     // list still leads to it; `sens` stays the sensitive path's own row.)
-    const sensIn = !sens && r.kind !== "file" && ns.some(n => n.sensLive);
+    // ((MOD-2C4d, the review of mod-2c-truth's issue 10) Never `/`: the red parents start below it (a pinned `/` lit by its own
+    // touch, git's stat of it, turned red above a live .env).)
+    const sensIn = !sens && r.kind !== "file" && !r.pinned && ns.some(n => n.sensLive);
     const meter = live ? Math.min(1, left / life) : 0;
     // ((P2, item 6; round 2: "rows kept from the past show gray") In the whole-space view a touched row past its Row life
     // (nothing of it alive or held) is gray as fold back's rows: no colour, no kind icon; an untouched one stays plain, a

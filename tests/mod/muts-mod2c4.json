@@ -856,5 +856,47 @@
 "tree.js",
 "      r.folded = cur.count - ownN;\n      busyKeys.add(key);",
 "      r.folded = cur.count;\n      busyKeys.add(key);"
+],
+[
+"MOD2C4-143 (MOD-2C4d, the review's issue 9) a row past the ripple caps shows at once, before the rows touched ahead of it",
+"flow.js",
+"          if (shows > now && fresh.has(t.row.key)) for (const k of chainOf(L, t.row) ?? [t.row.key]) if (fresh.has(k) && !(this.waiting.get(k) >= shows)) this.waiting.set(k, shows);\n",
+""
+],
+[
+"MOD2C4-144 (MOD-2C4d, issue 9) the ripples' own rows' waits not taken (past-cap rows show at once)",
+"flow.js",
+"          if (ws != null && ws > shows) shows = ws;\n",
+""
+],
+[
+"MOD2C4-145 (MOD-2C4d, the review's issue 10) / red above a live sensitive file",
+"tree.js",
+"r.kind !== \"file\" && !r.pinned && ns.some(n => n.sensLive);",
+"r.kind !== \"file\" && ns.some(n => n.sensLive);"
+],
+[
+"MOD2C4-146 (MOD-2C4d, issue 10) the pinned / drawn lit while its light waits",
+"list.js",
+"const at = { ...(wait ? asBefore(R, ui.was) : R), x: 0,",
+"const at = { ...R, x: 0,"
+],
+[
+"MOD2C4-147 (MOD-2C4d, issue 10) the pinned / given no waits",
+"main.js",
+"{ fade, life, waits: this.rowWaits(), was: this.rootWas ??= new Map() }",
+"{ fade, life }"
+],
+[
+"MOD2C4-148 (MOD-2C4d, issue 10) a row waiting for its own light keeps self (drawn lit in the colour before)",
+"treedraw.js",
+", kinds: b?.kinds ?? null, self: b?.self === true }; };",
+", kinds: b?.kinds ?? null }; };"
+],
+[
+"MOD2C4-149 (MOD-2C4d, issue 10) the list's rows' records forget whether they were lit by their own touch",
+"treedraw.js",
+"kinds: at.kinds ?? null, self: r.self === true });",
+"kinds: at.kinds ?? null });"
 ]
 ]
