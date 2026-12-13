@@ -4938,3 +4938,26 @@ fn eng2c4_a_file_renamed_where_a_folder_was_is_judged_by_the_file_rules() {
     assert_eq!((env.get("folder"), env["sensitive"].as_bool(), env.get("gone"), env["did"].as_str()), (None, Some(true), None, Some("new")), "{env}");
     assert_eq!(alerts_of(&p), [("~/py/.env".to_string(), "/w/p/notes.txt".to_string())], "{}", p["alerts"]);
 }
+
+#[test]
+fn eng2c4_files_let_go_past_in_cap_leave_no_empty_folder_above_them() {
+    // (The review of ENG-2C3, its finding 1: the folders `ensure` makes on a
+    // file's way into a folded folder) The oldest 600 files, each alone in a
+    // folder nobody read, let go past IN_CAP: their folders, left empty with
+    // no touch of their own, go too. (Planted bug R1 survived the nested
+    // folders' check: there every emptied folder had a touch of its own, so
+    // the deepest-first order alone freed it.)
+    let (_d, mut s) = walked(&[".gitignore", "src/a.rs", "lib/x"], "/lib/\n");
+    let cat = family(&mut s, "cat");
+    for i in 0..600 {
+        s.open(10 + i as i64 / 100, &cat, &format!("/w/p/lib/old{i:03}/f"), false);
+    }
+    for i in 0..crate::space::IN_CAP {
+        s.open(1_000 + i as i64 / 100, &cat, &format!("/w/p/lib/new/d{}/f{i:05}", i % 50), false);
+    }
+    upkeep(&mut s, 300_000);
+    let l = &s.e.watched[0].listing;
+    let empty: Vec<String> = (1..l.nodes.len()).filter(|&n| !l.nodes[n].free && l.in_stub(n) && l.nodes[n].state.is_none() && l.sorted(n).is_empty()).map(|n| l.path(n)).collect();
+    assert!(empty.is_empty(), "{} empty nodes, the first {:?}", empty.len(), &empty[..empty.len().min(5)]);
+    assert!(l.find("lib/old000").is_none() && l.find("lib/new/d0").is_some());
+}
