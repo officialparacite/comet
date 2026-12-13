@@ -621,8 +621,9 @@ tests run on either:
   `/usr/local/libexec`: root's, not writable by group or others), `/etc/fuse.conf`'s
   `user_allow_other` (a FUSE mount on `user/` can hang systemd; a fuse.conf it can't read is
   said so), `/run/comet` by lstat only (doctor never opens a pipe), the `.err` files, each
-  kind's systemd units (what they run from, IgnoreSIGPIPE=no, and no drop-in in `/etc` or
-  `/run` or for comet's units anywhere: a distribution's drop-in for every service, as Fedora's
+  kind's systemd units (what they run from, IgnoreSIGPIPE=no, and no drop-in in `/etc`, `/run`
+  or `/usr/local`, or in a folder for comet's units, `comet-.service.d/` and the other dash
+  prefixes included: a distribution's drop-in for every service or path unit, as Fedora's
   `/usr/lib/systemd/system/service.d/10-timeout-abort.conf`, is fine), the engine and its user
   service (its start-limit-hit asked of the owner's own manager), and a live self-test: doctor
   does each kind in `~/.cache/comet-selftest.PID` while serve probes every watcher

@@ -335,12 +335,25 @@ impl Systemctl {
     }
 }
 
-/// The drop-ins doctor names among a unit's DropInPaths: an admin's (in
-/// /etc or /run) and any for comet's own units. A distribution's for every
-/// service isn't one (Fedora's systemd ships
+/// The drop-ins doctor names among a unit's DropInPaths: any in /etc, /run
+/// or /usr/local (an admin's, `systemctl edit`'s or a generator's), and any
+/// in a folder for comet's units. For comet-watch@events.service, systemd
+/// (262's src/shared/dropin.c) reads `comet-watch@events.service.d/`,
+/// `comet-watch@.service.d/`, `comet-.service.d/`, `comet-@events.service.d/`
+/// and `comet-@.service.d/` (the name cut after its dash), then the
+/// top-level `service.d/` for every service, in each unit folder. Only a
+/// distribution's for every unit of a kind passes: a top-level `service.d/`
+/// or `path.d/` anywhere else (Fedora's systemd ships
 /// /usr/lib/systemd/system/service.d/10-timeout-abort.conf).
 fn flagged(drop_ins: &str) -> Vec<&str> {
-    drop_ins.split_whitespace().filter(|d| d.starts_with("/etc/") || d.starts_with("/run/") || d.contains("/comet-watch@")).collect()
+    drop_ins
+        .split_whitespace()
+        .filter(|d| {
+            let admin = ["/etc/", "/run/", "/usr/local/"].iter().any(|top| d.starts_with(top));
+            let every = Path::new(d).parent().and_then(Path::file_name).is_some_and(|f| f == "service.d" || f == "path.d");
+            admin || !every
+        })
+        .collect()
 }
 
 /// systemctl didn't answer within SYSTEMCTL: systemd or D-Bus is stuck (an upgrade, say).
@@ -386,9 +399,9 @@ fn units_check(p: &Places) -> Check {
             continue;
         }
         // What systemd runs is the paste's units alone: a drop-in (an
-        // admin's, in /etc or /run, or one for comet's units) could run
-        // another program or keep bpftrace deaf to its reader's going
-        // (IgnoreSIGPIPE=yes).
+        // admin's, in /etc, /run or /usr/local, or one in a folder for
+        // comet's units) could run another program or keep bpftrace deaf
+        // to its reader's going (IgnoreSIGPIPE=yes).
         let mut odd = Vec::new();
         for (unit, props, file) in [(&svc, &s, "comet-watch@.service"), (&path, &pr, "comet-watch@.path")] {
             let want = p.units.join(file);

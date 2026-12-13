@@ -4,10 +4,11 @@
 //! a script changed, a lost-events line, and a kind stopped by systemd's
 //! start limit, each said (the user service's too); a folder above root's
 //! files others can change, fuse's user_allow_other (or a fuse.conf that
-//! can't be read), a drop-in
-//! (a distribution's for every service is fine) or IgnoreSIGPIPE on a unit,
-//! a systemctl that doesn't answer (one wait in all) or fails (said so); and
-//! doctor never opens a pipe.
+//! can't be read), a drop-in (in /etc, /run or /usr/local, or in a folder
+//! for comet's units or their prefix; a distribution's for every service
+//! or path unit is fine) or IgnoreSIGPIPE on a unit, a systemctl that
+//! doesn't answer (one wait in all) or fails (said so); and doctor never
+//! opens a pipe.
 use comet_core::doctor_linux::sha256_hex;
 use comet_core::temp::TempDir;
 use serde_json::Value;
@@ -43,7 +44,10 @@ impl Sys {
     /// A fake systemctl: each kind's units as the paste installs them, but
     /// for the kind named in `sysd/limit` (start-limit-hit), `sysd/dropin` (an
     /// admin's drop-in), `sysd/vendor` (a distribution's for every service),
-    /// `sysd/vendorcomet` (that and one for comet's units), `sysd/sigpipe`
+    /// `sysd/vendorcomet` (that and one for comet's units), `sysd/prefix`
+    /// (that and two in the folders for comet's units' prefix), `sysd/local`
+    /// (one for every service in /usr/local), `sysd/vendorpath` (a
+    /// distribution's for every path unit), `sysd/sigpipe`
     /// (IgnoreSIGPIPE=yes), `sysd/showfail` (its service's `show` fails;
     /// `sysd/showempty`: says nothing) or
     /// `sysd/hang` (its is-enabled never answers; `all`: every one's, the
@@ -67,7 +71,8 @@ case "$*" in
   'is-active '*) echo active ;;
   *'comet-watch@'*'.path')
     if is limit; then echo Result=unit-start-limit-hit; else echo Result=success; fi
-    echo "FragmentPath={r}/units/comet-watch@.path"; echo DropInPaths= ;;
+    echo "FragmentPath={r}/units/comet-watch@.path"
+    if is vendorpath; then echo DropInPaths=/usr/lib/systemd/system/path.d/p.conf; else echo DropInPaths=; fi ;;
   *'comet-watch@'*'.service')
     is showfail && exit 1
     is showempty && exit 0
@@ -77,6 +82,8 @@ case "$*" in
     if is dropin; then echo DropInPaths=/etc/systemd/system/comet-watch@.service.d/x.conf
     elif is vendor; then echo "DropInPaths=$v"
     elif is vendorcomet; then echo "DropInPaths=$v /usr/lib/systemd/system/comet-watch@.service.d/y.conf"
+    elif is prefix; then echo "DropInPaths=$v /usr/lib/systemd/system/comet-.service.d/x.conf /usr/lib/systemd/system/comet-@.service.d/y.conf"
+    elif is local; then echo DropInPaths=/usr/local/lib/systemd/system/service.d/z.conf
     else echo DropInPaths=; fi
     if is sigpipe; then echo IgnoreSIGPIPE=yes; else echo IgnoreSIGPIPE=no; fi ;;
   *) printf 'ActiveState=inactive\n' ;;
@@ -260,6 +267,26 @@ fn doctor_on_linux_says_what_could_give_root_away_or_hang_systemd() {
     let say = u["say"].as_str().unwrap();
     assert!(u["ok"] == false && say.contains("comet-watch@close.service has drop-ins: /usr/lib/systemd/system/comet-watch@.service.d/y.conf (") && !say.contains("timeout-abort"), "{u}");
     s.set("vendorcomet", "");
+    // The folders systemd also reads for comet's units (the name cut after
+    // its dash: comet-.service.d, comet-@.service.d), and the admin's own
+    // unit folder in /usr/local even for every service: named.
+    s.set("prefix", "readdir");
+    let u = find(&s.doctor(), "watcher's units").clone();
+    let say = u["say"].as_str().unwrap();
+    assert!(
+        u["ok"] == false && say.contains("comet-watch@readdir.service has drop-ins: /usr/lib/systemd/system/comet-.service.d/x.conf /usr/lib/systemd/system/comet-@.service.d/y.conf (") && !say.contains("timeout-abort"),
+        "{u}"
+    );
+    s.set("prefix", "");
+    s.set("local", "stat");
+    let u = find(&s.doctor(), "watcher's units").clone();
+    assert!(u["ok"] == false && u["say"].as_str().unwrap().contains("comet-watch@stat.service has drop-ins: /usr/local/lib/systemd/system/service.d/z.conf ("), "{u}");
+    s.set("local", "");
+    // A distribution's for every path unit is fine too.
+    s.set("vendorpath", "events");
+    let u = find(&s.doctor(), "watcher's units").clone();
+    assert_eq!(u["ok"], true, "{u}");
+    s.set("vendorpath", "");
     // A `show` that fails after is-enabled and is-active answered: said so
     // (not a 5 s wait), no reinstall, and the user service not asked either.
     s.set("showfail", "stat");
