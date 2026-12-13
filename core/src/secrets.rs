@@ -1943,6 +1943,12 @@ mod tests {
         }
         let deep = format!("{}mysql -ps3cret db{}", "$(".repeat(crate::shell::MAX_OPEN + 1), ")".repeat(crate::shell::MAX_OPEN + 1));
         assert_eq!(sc(&["sh", "-c"], &deep), MASK);
+        // (Subshells nest with nothing copied: the nesting's own bound, the
+        // deepest holding no word.)
+        let deep = format!("{}{}&& mysql -ps3cret db", "( ".repeat(crate::shell::MAX_OPEN + 1), ") ".repeat(crate::shell::MAX_OPEN + 1));
+        assert_eq!(sc(&["sh", "-c"], &deep), MASK);
+        let within = format!("{}mysql -ps3cret db{}", "( ".repeat(crate::shell::MAX_OPEN - 2), " )".repeat(crate::shell::MAX_OPEN - 2));
+        assert_eq!(sc(&["sh", "-c"], &within), within.replace("-ps3cret", "-p***"));
         // A script in a script in …: its own rules within MAX_SCRIPTS
         // shells, masked whole past them.
         let mut s = "mysql -ps3cret db".to_string();
@@ -2059,6 +2065,9 @@ mod tests {
             &["mysql", "--skip-password", "mydb"],
             &["wget", "--keep-session-cookies", "https://x.io/file.zip"],
             &["npm", "install", "--always-auth", "left-pad"],
+            // (In a word with blanks too, as an ssh's remote command is: every
+            // word's rules, `flags`.)
+            &["ssh", "host", "wget --keep-session-cookies https://x.io/f.zip && ansible-playbook --ask-pass site.yml"],
             // Beside finding 6's: add-internet-password's port, RAR's -hp
             // alone (it asks), HTTPie's other clusters, openssl's other MAC
             // options and its hex output.
@@ -2083,6 +2092,9 @@ mod tests {
         assert_eq!(m(&["az", "acr", "login", "-n", "reg", "-u", "me", "-ps3cret"]), ["az", "acr", "login", "-n", "reg", "-u", "me", "-p***"]);
         assert_eq!(m(&["unrar", "x", "-ps3cret", "a.rar"]), ["unrar", "x", "-p***", "a.rar"]);
         assert_eq!(m(&["poetry", "-v", "publish", "-u", "__token__", "-p", "pypi-AgEIcHlw"]), ["poetry", "-v", "publish", "-u", "__token__", "-p", "***"]);
+        // (Inside a script, each `***` laid over its own value: the kept text
+        // between them found in order, though it repeats.)
+        assert_eq!(m(&["curl", "https://x.io/?token=a1&b=&token=c2&b=&token=d3"]), ["curl", "https://x.io/?token=***&b=&token=***&b=&token=***"]);
         // Leaks beside the new rules (finding 6): security's -X (hex),
         // RAR's -hp, HTTPie's -a at a cluster's end, curl's TLS password,
         // openssl's HMAC key, raw key and MAC key.
