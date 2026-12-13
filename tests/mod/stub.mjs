@@ -316,8 +316,17 @@ export function open(Root, props) {
   return v;
 }
 // Closing a copy (a layout switch drops it): close() with its 250 ms, then nothing of it runs.
-export async function closeCopy(view) {
-  const h = H();
+// ((MERGE-2M) A copy closes once: a second closeCopy while the first is still going (a check's close not awaited, then
+// world() closing the world before) waits on the first. Since crash-fix4's stub a closed copy's execs never settle, so a
+// second close() run after the first finished waited for ever on its own exec (show.mjs 1 hung at its world()).)
+export function closeCopy(view) {
+  const h = H(), going = (h.closing ??= new Map());
+  if (going.has(view)) return going.get(view);
+  const q = closeOnce(h, view).finally(() => going.delete(view));
+  going.set(view, q);
+  return q;
+}
+async function closeOnce(h, view) {
   const p = call(view, "event", cx => view.close?.(cx), [], true);
   await p;
   const copy = h.viewCopy.get(view);
