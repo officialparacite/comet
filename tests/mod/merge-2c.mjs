@@ -11,6 +11,9 @@
 // and part MOD-2C1's, from the review of the merge (semantic-review/2026-12-13-pr-comet-mod-2c.md), each failing on 57b3d06:
 //    5. (finding 2) a background space's shared index (S.six) let go once the view stops polling it or closes, its let-go
 //       keys kept meanwhile, so a poll started again neither takes them back nor counts them twice;
+//    6. (finding 4) a Book that changes series after another view of the space joined it keeps its late copies;
+//    7. (finding 5) an answer for the lag alone keeps the number of the picture before, so the next delta names the drawn;
+//    8. (finding 11) a stall inside the sleep between two slices of an apply, a render and loopCheck first: no cut.
 //   node tests/mod/merge-2c.mjs        (M2C_ONLY=n: one section)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -251,6 +254,41 @@ if (on(7)) {
   assert(Q && CH.deltaOf(Q)?.from === CH.idOf(P), `the next picture's delta names the picture drawn (from ${CH.deltaOf(Q)?.from}, drawn ${CH.idOf(P)}; 57b3d06: the lag answer's ${CH.idOf(X)})`);
   assert.notEqual(CH.idOf(Q), CH.idOf(P), "(a picture that changed: a number of its own)");
   pass("7: an answer for the lag alone (the seq held, nothing set, gone or moved) keeps the number of the picture handed before, so the next picture's delta names the one drawn");
+}
+
+// ---- 8. (MOD-2C1, REV-MOD-2C finding 11) a stall inside the sleep between two slices isn't a cut --------------------
+if (on(8)) {
+  // (Section 2's apply in slices, one view: the clock jumps 1.5 s while the loop sleeps between two slices (the Mac asleep,
+  // the main thread busy elsewhere), and a render and loopCheck's tick run before the sleep's own turn. The sleep is a wait the cut watch knows
+  // (idle): no cut seen, the apply goes on, its picture taken as changes. Without idle (M2C-7), loopCheck took the loop's
+  // last work mark, 1.5 s old, for a cut: the Book let go mid-apply, the loop started again, a whole picture asked.)
+  const K = "k@8", NAMES = Array.from({ length: 600 }, (_, i) => `src/m${i % 12}/f${i}.rs`);
+  const pic = (seq, at, names) => picture(seq, at, [proc(K, "kiro", { agent: "kiro", started: at - 60_000, at: names[0][0] })], names.map(([p, t]) => entry(p, K, "read", t)));
+  const w = await world({ pics: [], history: 0, size: [2400, 1300] }), m = w.monitor();
+  await w.frame(100);
+  const C0 = H().clock;
+  w.core.push(pic(1, C0 + 50, NAMES.map(p => [p, C0])));
+  for (let i = 0; i < 30 && m.pic?.seq !== 1; i++) await w.frame(50);
+  assert(m.pic?.seq === 1, `(picture 1 drawn: ${m.pic?.seq})`);
+  let sleeping = 0, job = null;
+  const B = m.book, aj = B.applyJob.bind(B);
+  B.applyJob = (a, key) => { const j = aj(a, key), r0 = j.run.bind(j); j.run = ms => { const r = r0(ms === Infinity ? ms : 0); if (r === undefined) sleeping++; return r; }; job = j; return j; };
+  const cuts0 = m.cuts ?? 0, loops0 = m.stuckLoops ?? 0, ch0 = m.changesN.changes;
+  const C1 = H().clock;
+  w.core.push(pic(2, C1 + 50, [...NAMES.slice(0, 300).map(p => [p, C1]), ...NAMES.slice(300, 550).map(p => [p, C0])]));
+  for (let i = 0; i < 400 && sleeping < 2; i++) { await S.settle(); await S.advance(1); }
+  await S.settle();
+  assert(sleeping >= 2 && job && !job.done, `(the loop between two slices of picture 2's apply: ${sleeping} slices, done ${job?.done})`);
+  // (A render and loopCheck's tick both come before the sleep's own turn, as after a Mac sleep, when every timer is due.)
+  H().clock += 1500;
+  S.draw(w.root);
+  S.call(w.root, "event", cx => m.loopCheck(cx));
+  await S.settle();
+  for (let i = 0; i < 80 && m.pic?.seq !== 2; i++) await w.frame(20);
+  assert.equal((m.cuts ?? 0) - cuts0, 0, `a stall of 1.5 s inside the sleep between two slices, a render and loopCheck first: no cut seen (M2C-7 without idle: one)`);
+  assert(m.pic?.seq === 2 && job.done && job.out && (m.stuckLoops ?? 0) === loops0 && m.changesN.changes > ch0 && !m.changesN.misfit, `the apply went on and its picture was taken as changes (drawn ${m.pic?.seq}, ${JSON.stringify(m.changesN)}, loops started again ${(m.stuckLoops ?? 0) - loops0})`);
+  noErrors(w);
+  pass("8: a stall inside the sleep between two slices of an apply, a render and loopCheck before the sleep's turn: no cut seen, the apply goes on, its picture taken as changes");
 }
 
 console.log(`merge-2c: ${passed} passed`);
