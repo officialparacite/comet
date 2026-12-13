@@ -198,7 +198,9 @@ pub struct Engine {
     pub part_drops: Vec<Dropped>,
     /// The foci whose part's job failed (a bug the parts thread caught), and
     /// when: answered `io` until PART_RETRY_NS later (the fourth review's
-    /// finding 10).
+    /// finding 10), on the steady clock (part ENG-HIST7, the fifth review's
+    /// finding 9: on the wall clock, a step back made the part anew at every
+    /// ask).
     pub part_failed: Vec<(crate::history::PartKey, i64)>,
     /// A focus's part's files with every detail at most (history.rs
     /// PART_FILES; tests set fewer).
@@ -1548,7 +1550,8 @@ impl Engine {
         let Some(wi) = self.watched.iter().position(|w| w.space == space) else { return Prep::Ready(None) };
         let Some(key) = self.part_key(space, ids, kids) else { return Prep::Ready(None) };
         // A part whose job failed: `io` for a while, then made anew.
-        self.part_failed.retain(|(_, t)| now - t < crate::history::PART_RETRY_NS && now >= *t);
+        let steady = crate::history::steady_ns();
+        self.part_failed.retain(|(_, t)| steady - t < crate::history::PART_RETRY_NS);
         if self.part_failed.iter().any(|(k, _)| *k == key) {
             return Prep::Failed;
         }
@@ -1691,7 +1694,7 @@ impl Engine {
             }
             (Some(_), None) => {
                 self.let_parts_go(|p| p.key == *key);
-                self.part_failed.push((key.clone(), self.ticked.max(self.clock)));
+                self.part_failed.push((key.clone(), crate::history::steady_ns()));
             }
             // A job of a slot gone (or of another job than the one waited
             // for): its part is freed off serve's thread too.

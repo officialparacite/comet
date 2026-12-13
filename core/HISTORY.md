@@ -411,8 +411,9 @@ end; with `--changes`, kind `changes` as changes-protocol.md says, its own serie
   rows, holds) is freed on History's drops thread, never on serve's (the fourth review's finding 9: about 20-30 ms a
   part at the burst, 90 ms for four). A focus waits for its part (at most its `--wait` plus 10 s, then `io`, "still
   reading History's files"); a part's job that fails (a bug the parts thread catches and counts: the fourth review's
-  finding 10) lets its slot go, and its focus answers `io` ("History failed to read its files for this focus") for 10 s,
-  then its part is made anew;
+  finding 10) lets its slot go, and its focus answers `io` ("History failed to read its files for this focus") for 10 s
+  on the steady clock (part ENG-HIST7, the fifth review's finding 9: on the wall clock, a step back made the part anew
+  at every ask), then its part is made anew;
 - `since`, `kept_since`, `gaps`, `dropped`, `dropped_from` and `dropped_to`, as an ask's (finding 10);
 - `procs`: the focused circles, their kids' (with `--kids`) and the circles above them (so every `parent` is listed),
   as the whole picture has them; `alerts`, `unseen` and the counts as the whole picture's (`lib_left`, as above, only

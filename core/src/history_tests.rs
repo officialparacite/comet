@@ -2785,7 +2785,15 @@ fn a_part_job_that_fails_lets_its_slot_go_and_its_focus_answers_io_then_tries_ag
     assert_eq!((v["code"].as_str(), s.e.focus_parts.len()), (Some("io"), 0), "{v}");
     assert!(crate::caught::count(crate::caught::Where::Parts).0 > before, "counted");
     assert!(matches!(s.e.focus_prepare(0, &ids, false, 5_000 * NS_PER_MS), crate::history::Prep::Failed), "io meanwhile, no job");
-    assert!(matches!(s.e.focus_prepare(0, &ids, false, 3_000 * NS_PER_MS + crate::history::PART_RETRY_NS + NS_PER_S), crate::history::Prep::Wait(Some(_))), "made anew after");
+    // (Part ENG-HIST7, the fifth review's finding 9) On the steady clock:
+    // the wall clock stepping back, or on, changes nothing.
+    let later = 3_000 * NS_PER_MS + crate::history::PART_RETRY_NS + NS_PER_S;
+    assert!(matches!(s.e.focus_prepare(0, &ids, false, 1_000 * NS_PER_MS), crate::history::Prep::Failed), "the wall clock stepped back: io still");
+    assert!(matches!(s.e.focus_prepare(0, &ids, false, later), crate::history::Prep::Failed), "the wall clock 11 s on, the steady one not: io still");
+    crate::history::SKEW.with(|k| k.set(crate::history::PART_RETRY_NS + NS_PER_S));
+    let again = s.e.focus_prepare(0, &ids, false, later);
+    crate::history::SKEW.with(|k| k.set(0));
+    assert!(matches!(again, crate::history::Prep::Wait(Some(_))), "made anew 11 s on the steady clock after");
 }
 
 #[test]

@@ -3033,8 +3033,9 @@ impl Default for Asks {
     }
 }
 
-/// The steady clock (ns) parked answers age by (tests move it on: `SKEW`).
-fn steady_ns() -> i64 {
+/// The steady clock (ns) parked answers age by, and a failed part's retry
+/// (part ENG-HIST7, the fifth review's finding 9); tests move it on: `SKEW`.
+pub fn steady_ns() -> i64 {
     use std::sync::OnceLock;
     static START: OnceLock<std::time::Instant> = OnceLock::new();
     let t = START.get_or_init(std::time::Instant::now).elapsed().as_nanos() as i64;
