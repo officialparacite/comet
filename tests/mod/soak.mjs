@@ -929,6 +929,10 @@ if (on(15)) {
     noErrors(w);
     out.seqs = roots.map(r => r.monitor.seq);
     out.sweeps = (TM.SWEEP?.n ?? 0) - sw0;
+    // ((CRASH5) How many of each view's places carry the planner's cached fields as own properties: only those it planned
+    // or built whole had them; CRASH4's unlink (c907707) set them on every place that went off the tree too, a property
+    // more on each in QuickJS (here 97.7% of a view's places on eacc82e, 31.4% on c385477, 31.9% with the fix).)
+    out.cachedShare = Math.max(0, ...roots.map(r => { const N = [...(r.monitor.L?.nodes?.values() ?? [])]; return N.length ? N.filter(n => Object.prototype.hasOwnProperty.call(n, "busyD")).length / N.length : 0; }));
     // ((CRASH4) What the two views' Books hold of one picture as one object (changes.js SHARE).)
     { const [a, b] = roots.map(r => r.monitor.book), ids = new Set([...(a?.F?.e ?? []), ...(a?.O?.e ?? [])].filter(Boolean)); let same = 0, all = 0; for (const x of [...(b?.F?.e ?? []), ...(b?.O?.e ?? [])]) if (x) { all++; if (ids.has(x)) same++; } out.shared = [same, all]; }
     for (const r of roots) await S.closeCopy(r);
@@ -978,6 +982,7 @@ if (on(15)) {
     assert(b.most > a.most, `a search's layout keeps at most ${a.most} places (every place kept: ${b.most})`);
   }
   assert(cut.seqs.every(s => s === P0.seq + N15 || REEL), `(both views took the reel's last picture: ${cut.seqs})`);
+  assert(cut.cachedShare < 0.6, `a place off the tree gets none of the planner's cached fields it never had: ${(100 * cut.cachedShare).toFixed(1)}% of a view's places carry one (c385477: 31.4%; c907707 to eacc82e: 97.7%)`);
   assert.equal(cut.most.over, 0, `each view's kept places stay within max(4096, 1.25 x what its records need) + 400: at most ${cut.most.nodes} nodes, ${cut.most.abs} places cached (b447a67: one for every place ever seen, to 60,000; cc6ae68: up to 2 x the records)`);
   assert(TM.SWEEP === undefined || cut.sweeps <= Math.max(4, N15 / 5), `the sweep runs now and then, not at every picture (${cut.sweeps} sweeps in ${N15} pictures, two views)`);
   // ((CRASH4) The growth over the second half by a least-squares line through its samples, not its two ends: a comment-only
