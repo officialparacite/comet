@@ -178,6 +178,11 @@ if (on(3)) {
   // (A program that read the file and then removed it, with read and deleted on: its read and its deletion, no write.)
   const eRG = { path: "src/tmp.txt", did: "write", last: T0, gone: T0, score: 1, who: [[RM, "write", 2, T0, { read: T0 - 50, gone: T0 }]] }, lrg = LS.lensEntry(eRG, readGone);
   assert(lrg !== eRG && lrg.did === "read" && kn(FI.kindsOf(lrg)) === "read 1, gone 1", `read and deleted on: read 1, deleted 1, its kind read (dd5413b: read 1, written 2, deleted 1) (${lrg?.did}: ${kn(FI.kindsOf(lrg))})`);
+  // (An older engine's rows, no kinds' times: under deleted alone no row is kept, and the deleter is the entry's newest
+  // toucher, at the click as in the layout (LiveCounts.brightUnder, lens.js lensTouchers' ORIG).)
+  { const TB = await import(modFile("tabs")), C = new TB.LiveCounts(), eo = { path: "o/x", did: "write", last: T0, gone: T0, score: 1, who: [[RM, "write", 1, T0]] };
+    C.take({ files: [eo], outside: [] }, T0 + 10, 10_000, null);
+    assert(C.brightUnder(onlyGone, T0 + 10, 10_000).has(RM), "an older engine's deleter is bright under deleted"); }
   // (The fake engine sends that shape: a check's row of kind "gone".)
   const fe = FC.whoKinds({ path: "a", did: "write", last: 5, gone: 5, who: [[RM, "gone", 1, 5]] });
   assert.deepEqual(fe.who[0], [RM, "write", 1, 5, { gone: 5 }], "the fake sends a delete-only row as the engine does");
@@ -369,6 +374,8 @@ if (on(9)) {
   assert(grays().includes("src") && grays().includes("tests"), `"Only written": src gray (kiro wrote src/sub/w.rs, a level below) and tests (nvim's older write) (dd5413b: neither) (${grays()})`);
   await w.click("top-kind:write"); await w.click("top-kind:read");
   assert(grays().includes("src") && grays().includes("tests"), `"Only read": both (rg read in each) (${grays()})`);
+  await w.click("top-kind:read"); await w.click("top-kind:new");
+  assert(!grays().includes("src") && !grays().includes("tests"), `"Only new": neither (nothing made below them; a folder whose kinds went unknown shows under every chip) (${grays()})`);
   noErrors(w);
   pass("9: a remembered first-level row keeps every kind shown below it, not only its newest entry's: a write followed by a newer read keeps src gray under Only written, as the video's written state; a write the engine adds at an older time too");
 }
@@ -459,8 +466,29 @@ if (on(13)) {
   for (let i = 0; i < 20 && m.pic?.seq !== 2; i++) await w.frame(20);
   const b2 = row("src/b.rs");
   assert(b2 === b0 && b2.w !== w1 && b2.cut === undefined, `the tree wider: b.rs's row kept, its width ${w1} -> ${b2?.w}, its cut let go (${b2?.cut})`);
+  // (A chain row split by a second thing in its folder: the same key, its new name.)
+  const T3 = H().clock + 50;
+  w.core.push(picture(3, T3, [proc(K, "kiro", { agent: "kiro", started: T - 900_000, at: "lib/deep/one.rs" })], [entry("lib/deep/one.rs", [[K, "read", 1, T3 - 100]])]));
+  for (let i = 0; i < 20 && m.pic?.seq !== 3; i++) await w.frame(20);
+  const chain = (m.L.rows ?? []).find(r => r.name === "lib/deep");
+  assert(chain, `(lib/deep one chain row: ${(m.L.rows ?? []).map(r => r.name)})`);
+  const T4 = H().clock + 50;
+  w.core.push(picture(4, T4, [proc(K, "kiro", { agent: "kiro", started: T - 900_000, at: "lib/two.rs" })], [entry("lib/deep/one.rs", [[K, "read", 1, T3 - 100]]), entry("lib/two.rs", [[K, "read", 1, T4 - 10]])]));
+  for (let i = 0; i < 20 && m.pic?.seq !== 4; i++) await w.frame(20);
+  const split = m.L.row.get(chain.key);
+  assert(split === chain && split.name === "deep", `split: the same row, named deep now (${split?.name})`);
+  // (A folder closed by hand: a file new inside it joins its members.)
+  call(w, cx => m.toggleRow(split, cx));
+  await w.frame(); await w.frame();
+  const shut = m.L.row.get(chain.key);
+  assert(shut?.closed && shut.members?.includes("lib/deep/one.rs"), `(closed by hand, its file a member: ${JSON.stringify(shut?.members)})`);
+  const T5 = H().clock + 50;
+  w.core.push(picture(5, T5, [proc(K, "kiro", { agent: "kiro", started: T - 900_000, at: "lib/deep/three.rs" })], [entry("lib/deep/one.rs", [[K, "read", 1, T3 - 100]]), entry("lib/two.rs", [[K, "read", 1, T4 - 10]]), entry("lib/deep/three.rs", [[K, "read", 1, T5 - 10]])]));
+  for (let i = 0; i < 20 && m.pic?.seq !== 5; i++) await w.frame(20);
+  const shut2 = m.L.row.get(chain.key);
+  assert(shut2 === shut && shut2.members?.includes("lib/deep/three.rs"), `a file new inside it joins its members (${JSON.stringify(shut2?.members)})`);
   noErrors(w);
-  pass("13: the tree's kept rows written in place: a kept row stays the same object through a death's layout, keeps its cut while its width holds and lets it go when the tree widens");
+  pass("13: the tree's kept rows written in place: a kept row stays the same object through a death's layout, keeps its cut while its width holds and lets it go when the tree widens, takes its new name when its chain splits, its new members when closed by hand");
 }
 
 console.log(`show7: ${passed} passed`);
