@@ -538,6 +538,23 @@ if (on(16)) {
     assert(ok !== null && ok <= 400, `${what}: then the badge says comet-core's ${w.core.lagSNow()} s ${ok === null ? "not within 2 s" : `${ok} ms on`} (72a4f4c: the hidden sleep and the tick first, or the waiting call's --wait)`);
     return ok;
   };
+  // ((MOD-2C2, REV-MOD-2C1 finding 7) A pane's off-screen sleeps: the clock at the loop's entry into each (nav.offScreen
+  // runs right before it). into(MS): on to MS ms into the next one.)
+  const offSleeps = m => {
+    const at = [], os = m.nav.offScreen.bind(m.nav);
+    m.nav.offScreen = (...x) => { at.push(H().clock); return os(...x); };
+    return {
+      at,
+      async into(ms, what) {
+        const n = at.length;
+        for (let i = 0; i < 300 && at.length === n; i++) { await S.settle(); await S.advance(10); await S.settle(); }
+        assert(at.length > n, `(${what}: the loop entered a new off-screen sleep)`);
+        const left = ms - (H().clock - at[at.length - 1]);
+        if (left > 0) { await S.settle(); await S.advance(left); await S.settle(); }
+        assert.equal(H().clock - at[at.length - 1], ms, `(${what}: ${ms} ms into that sleep)`);
+      },
+    };
+  };
   let a, b;
   {
     // (16a: hidden while the lag rises; shown 0.2 s after a hidden call was answered, the loop in its 2 s sleep.)
@@ -593,9 +610,11 @@ if (on(16)) {
   let c;
   {
     // (16c: (MOD-2C1, REV-MOD-2C finding 6) a docked pane: off screen while the window is hidden, so its loop asks nothing
-    // and sleeps 2 s at a time; shown again 0.3 s into such a sleep. 57b3d06: that sleep had no wake and no hidden spell
-    // marked, so its old badge stayed up to 2 s and an answer.)
+    // and sleeps 2 s at a time; shown again 0.3 s into such a sleep, counted from the loop's entry into it ((MOD-2C2,
+    // REV-MOD-2C1 finding 7) pinned: before, the phase was whatever the fixed clock gave). 57b3d06: that sleep had no wake
+    // and no hidden spell marked, so its old badge stayed up to 2 s and an answer.)
     const { w, m, log, frame } = await lagWorld({ props: { space: RIFT, dock: true } });
+    const pin = offSleeps(m);
     w.core.behind = 4500;
     for (let i = 0; i < 20 && badgeIn(w, w.tree()) !== 4; i++) await frame(50);
     assert(m.form === "pane" && badgeIn(w, w.tree()) === 4, `(16c: the pane 4 s behind: ${m.form}, ${badgeIn(w, w.tree())})`);
@@ -603,7 +622,7 @@ if (on(16)) {
     for (let i = 0; i < 30; i++) { w.core.behind = 4500 + 100 * i; await S.settle(); await S.advance(100); await S.settle(); }
     for (let i = 0; i < 40 && !m.nav.away; i++) { await S.settle(); await S.advance(50); await S.settle(); }
     assert(m.nav.away, "(16c: the pane off screen with the window hidden, its loop sleeping)");
-    await S.settle(); await S.advance(300); await S.settle();
+    await pin.into(300, "16c");
     w.core.behind = 9500;
     c = await shownAgain(w, log, frame, "16c");
     noErrors(w);
