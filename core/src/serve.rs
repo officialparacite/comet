@@ -422,8 +422,8 @@ struct Server {
     drops: Sender<Vec<crate::engine::Dropped>>,
     freeing: Arc<Freeing>,
     /// The bugs caught (caught.rs) as caught.json last said them, and when
-    /// this serve started (ms).
-    caught_saved: u64,
+    /// it did; when this serve started (ms).
+    caught_saves: CaughtSaves,
     started_ms: i64,
 }
 
@@ -651,7 +651,7 @@ pub fn serve(paths: Paths, timing: Timing) -> Result<()> {
         hist_copies: 0,
         drops,
         freeing,
-        caught_saved: 0,
+        caught_saves: CaughtSaves::default(),
         started_ms,
     };
     s.settings_stamp = stamp(&s.paths.settings());
@@ -1139,6 +1139,30 @@ impl Freeing {
     }
 }
 
+/// When caught.json says the bugs caught (part ENG-HIST7, the fifth
+/// review's finding 7): once their count changed since it last did, a
+/// second at least after that (CAUGHT_EVERY), and at serve's stop whenever.
+#[derive(Default)]
+struct CaughtSaves {
+    n: u64,
+    at: Option<Instant>,
+}
+
+/// caught.json is written at most this often.
+const CAUGHT_EVERY: Duration = Duration::from_secs(1);
+
+impl CaughtSaves {
+    /// Whether to write it now, `n` bugs caught (`stop`: serve's end).
+    fn due(&mut self, n: u64, now: Instant, stop: bool) -> bool {
+        if n == self.n || (!stop && self.at.is_some_and(|t| now.saturating_duration_since(t) < CAUGHT_EVERY)) {
+            return false;
+        }
+        self.n = n;
+        self.at = Some(now);
+        true
+    }
+}
+
 /// `list` handed to History's drops thread, counted first; freed here if
 /// the thread is gone (it never ends).
 fn hand_over(drops: &Sender<Vec<crate::engine::Dropped>>, freeing: &Freeing, list: Vec<crate::engine::Dropped>) {
@@ -1279,12 +1303,13 @@ impl Server {
     /// After each message and step: what the engine let go of the foci's
     /// parts goes to History's drops thread, freed there (part ENG-HIST6,
     /// the fourth review's finding 9), and caught.json says the bugs caught
-    /// once their count changed (findings 2 and 10).
+    /// once their count changed (findings 2 and 10), once a second at most
+    /// (part ENG-HIST7, the fifth review's finding 7: a bug caught in each
+    /// batch of a burst rewrote it hundreds of times a second, here on
+    /// serve's thread; the step after a second says the rest).
     fn hand_off(&mut self) {
         hand_over(&self.drops, &self.freeing, std::mem::take(&mut self.engine.part_drops));
-        let n = crate::caught::total();
-        if n != self.caught_saved {
-            self.caught_saved = n;
+        if self.caught_saves.due(crate::caught::total(), Instant::now(), false) {
             crate::caught::save(&self.paths.state, self.started_ms);
         }
     }
@@ -2296,6 +2321,10 @@ impl Server {
         // History's touches in memory to disk, for the next serve's records
         // of these spaces (part ENG-HIST, core/HISTORY.md §2).
         self.engine.history_persist();
+        // The bugs caught since caught.json last said them (finding 7).
+        if self.caught_saves.due(crate::caught::total(), Instant::now(), true) {
+            crate::caught::save(&self.paths.state, self.started_ms);
+        }
         for p in self.pipes.iter_mut() {
             if p.want.take().is_some() {
                 let _ = std::fs::remove_file(self.paths.want(p.kind));
@@ -2703,6 +2732,27 @@ mod tests {
         }
         assert_eq!(seen.lock().unwrap().as_deref(), Some("comet-history-drops"));
         assert!(crate::caught::count(crate::caught::Where::Drops).0 > before, "counted");
+    }
+
+    #[test]
+    fn caught_json_is_written_once_a_second_at_most_and_at_serves_stop() {
+        // The fifth review's finding 7: caught.json was rewritten on serve's
+        // thread after every message in which a bug was caught.
+        let mut c = CaughtSaves::default();
+        let t0 = Instant::now();
+        let at = |ms: u64| t0 + Duration::from_millis(ms);
+        // A bug caught in each of 1,000 batches within half a second: the
+        // first said at once, the rest once a second went.
+        let saves = (0..1000u64).filter(|&i| c.due(i + 1, at(i / 2), false)).count();
+        assert_eq!(saves, 1);
+        assert!(!c.due(1000, at(999), false), "within the second");
+        assert!(c.due(1000, at(1000), false), "a second on: the rest");
+        assert!(!c.due(1000, at(5000), false), "nothing new: nothing written");
+        assert!(c.due(1001, at(5000), false));
+        assert!(!c.due(1002, at(5100), false));
+        assert!(c.due(1002, at(5200), true), "serve's stop says it whenever");
+        assert!(!c.due(1002, at(5300), true), "nothing new");
+        assert!(!CaughtSaves::default().due(0, at(0), true), "none caught: no file");
     }
 
     #[test]

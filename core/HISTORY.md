@@ -427,7 +427,9 @@ kept, about how many bytes it takes, what a full disk dropped and why the last f
 the bugs caught since serve started (a panic in masking a command line, in an ask or a page on History's asks thread,
 in a focus's part on its parts thread, in a free on its drops thread: each caught where it happens, and the work goes
 on), with the newest one's place in the source and never its words (part ENG-HIST6, the fourth review's findings 2 and
-10); serve keeps them in `caught.json` beside the socket as they change (a new serve's start removes the last one's),
+10); serve keeps them in `caught.json` beside the socket as they change, once a second at most and at its stop (part
+ENG-HIST7, the fifth review's finding 7: a bug caught in each batch of a burst rewrote it hundreds of times a second
+on serve's thread) (a new serve's start removes the last one's),
 and `comet-core doctor` says them in a line of their own when there are any, from status while serve runs, else from
 that file; and `"open_files":N`, serve's soft limit on open files (raised at its start from launchd's 256 to 4,096 within the
 hard limit, part ENG-HIST4); `"history_asks":{"parked":N,"parked_bytes":N,"waiting":N,"copies":N}`, the answers parked
