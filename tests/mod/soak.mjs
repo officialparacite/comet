@@ -1989,6 +1989,26 @@ if (on(16)) {
     await w.frame(100);
     noErrors(w);
   }
+  if (part("u")) {
+    // (u) (MEM-2C2, the review of MEM-2C's finding 1) A cut in a view that draws nothing from then on: comet's layout view
+    // in a hidden window takes pictures, stages and commits them, and is drawn again only once the window is shown. Its
+    // rows, their life and the process Inspector were last drawn on the layout before the cut: once the pictures after the
+    // cut are committed by a node tree made afresh, nothing of that layout is kept (20dfdad: the rows' life's layout
+    // lifeFnL, then the rows' records "@memo" and "@rows", then the process Inspector's lensDim closure in the last drawn
+    // frames each kept it, its node tree with it, until the view drew again).
+    let M = null, L0 = null;
+    const left = await cutLeaves(async (m, w) => {
+      const L = m.L, W = m.rowsWas;
+      const filled = { lifeFnL: m.lifeFnL === L, "@memo": W?.get("@memo")?.L === L, "@rows": W?.get("@rows")?.L === L, lensDim: typeof m.lensDim() === "function" && (m.D?.procs ?? []).length > 0 };
+      assert(Object.values(filled).every(Boolean), `(the view's draw-time memos filled by its last draw, on the layout drawn before the cut: ${JSON.stringify(filled)})`);
+      M = m; L0 = new WeakRef(L);
+      // (From here on nothing draws the view: its window hidden.)
+      w.frame = async (ms = 0) => { await S.settle(); if (ms) await S.advance(ms); await S.settle(); return null; };
+    });
+    const o = L0.deref(), W = M.rowsWas;
+    const by = o ? [M.lifeFnL === o && "lifeFnL", W?.get("@memo")?.L === o && "@memo", W?.get("@rows")?.L === o && "@rows"].filter(Boolean) : [];
+    assert(left.length === 0, `a view that draws nothing after a cut keeps nothing of the layout it last drew before it: its node tree let go once the pictures after the cut are committed (kept: ${left.join(", ") || "none"}; by ${by.join(", ") || (o ? "something else: the last drawn frames?" : "nothing of the view's own")}; 20dfdad: both, by lifeFnL, the rows' "@memo" and "@rows", the process Inspector's lensDim in the last frames)`);
+  }
   if (part("h")) {
     // (h) A chain that died with no mark of its own (a cut in a window no mark covers, or a wait lost): the 10 s let-go
     // (stagingNow) frees the view, and the loop that waited on that chain starts again within a second of it (the CRASH3

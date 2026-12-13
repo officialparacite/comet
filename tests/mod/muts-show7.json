@@ -240,10 +240,10 @@
   "      lensTouchers(le, now - life, out, le);"
  ],
  [
-  "SM7-40 the Inspector's dims wait for the layout",
+  "SM7-40 the Inspector's dims wait for the layout (re-aimed by MEM-2C2)",
   "main.js",
-  "  lensDim() { const N = this.lensNow, S = N && N.L === this.L ? N : this.L;",
-  "  lensDim() { const S = this.L;"
+  "const N = this.lensNow; return lensLevel(N && N.L === this.L ? N : this.L, id); }",
+  "const N = this.lensNow; return lensLevel(this.L, id); }"
  ],
  [
   "SM7-41 the cables' fades wait for the layout (re-aimed by SHOW-M8)",

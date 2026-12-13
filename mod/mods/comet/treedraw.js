@@ -141,6 +141,15 @@ export function pruneWas(was, L) {
   for (const r of rows) { keep.add(r.key); keep.add(r.id); keep.add(`run:${r.id}`); }
   for (const k of [...was.keys()]) if (!(typeof k === "string" && k.startsWith("@")) && !keep.has(k)) was.delete(k);
 }
+/** ((MEM-2C2, the review of MEM-2C's finding 1) The records WAS keeps for one layout (listRows' "@rows" and "@memo") let
+ * go once the drawn layout L is another (main.js alertsMoved, wherever the drawn layout moves on). They move on only when
+ * the rows draw, and comet's layout view in a hidden window takes pictures and draws nothing: after a cut in that spell
+ * they kept the layout drawn before it, a second node tree, until the window was shown again. Neither is read for another
+ * layout (a keep render asks `last.L === L`, memoOf makes a new memo), so nothing drawn changes.) */
+export function wasMoved(was, L) {
+  if (!(was instanceof Map)) return;
+  for (const k of [ROWS_KEPT, MEMO_KEPT]) { const x = was.get(k); if (x && x.L !== L) was.delete(k); }
+}
 /** The tree's rows (the canvas's world in tree mode) at view UI.view (default AT_100: everything). UI: {sel: the
  * picked part's id, fade: the pointing part's hook (kind "row", the row's key) or null, waits: key -> whether its pulse
  * hasn't arrived, was: the rows' last drawn lights, life: (LF) the rows' life for this render (life.js lifeOf's U; each
