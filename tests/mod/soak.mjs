@@ -2006,7 +2006,52 @@ if (on(19)) {
   B.leave();
   assert(!tab(), "(the table goes with the series' last Book)");
   CH.forgetShares?.();
-  pass("(CRASH5) a series table keeps nothing of a view that left: a path that view set, gone before the Book left behind set it again, is let go of with its gone");
+  {
+    // ((MOD-2C1, REV-CRASH5 Low 4) And a whole picture: A sets p2 and p3 and leaves; B, let go of as after a cut, takes a
+    // whole picture of seq 3 holding p1 only. B never held A's p3, so no unshare meets it: the whole place lets go of the
+    // table's entries it doesn't hold that are no newer than its seq (57b3d06: A's p3 kept to the series' end). One newer
+    // than its seq is another view's, ahead: kept.)
+    const tabK = k => CH.sharesNow().find(t => String(t[0]).startsWith(k));
+    const A2 = new CH.Book(null, null, "sp19b"), B2 = new CH.Book(null, null, "sp19b");
+    A2.whole(JSON.parse(JSON.stringify(W1)), "[]"); B2.whole(JSON.parse(JSON.stringify(W1)), "[]");
+    // (Seq 2's answer as c2 was before A's apply above made it a picture.)
+    const c2b = { kind: "changes", seq: 2, run: "r", at: 2000, after: 1, files: { set: [e("p2", 2), e("p3", 2)], gone: [] }, outside: { set: [], gone: [] }, files_n: 3, outside_n: 0, procs_n: 0, digest: dig(F2, []), procs: { set: [], gone: [] }, alerts: [] };
+    assert(A2.apply(c2b, "[]") !== null, `(A takes seq 2: ${A2.why})`);
+    A2.leave();
+    B2.clear("its loop cut off (soak 19 b)");
+    const W3 = { kind: "picture", seq: 3, run: "r", at: 3000, files: [e("p1", 1)], outside: [], procs: [], alerts: [] };
+    const got = B2.whole(JSON.parse(JSON.stringify(W3)), "[]");
+    assert(Number(got?.seq) === 3 && B2.holds && B2.F.size === 1, `(B takes the whole picture of seq 3: ${got?.seq}, ${B2.why})`);
+    assert(tabK("sp19b")?.[2] === 1, `a whole picture lets go of the series table's entries a view that left kept and it doesn't hold: ${tabK("sp19b")?.[2]} entries for the 1 the Book holds (57b3d06: A's p3 kept to the series' end)`);
+    B2.leave();
+    // (A view ahead: C sets p3 at seq 4; D, behind, takes a whole picture of seq 3 without it: C's p3 stays shared.)
+    const C = new CH.Book(null, null, "sp19c"), D = new CH.Book(null, null, "sp19c");
+    C.whole(JSON.parse(JSON.stringify(W1)), "[]"); D.whole(JSON.parse(JSON.stringify(W1)), "[]");
+    const F4 = [e("p1", 1), e("p2", 1), e("p3", 4)];
+    const c4 = { kind: "changes", seq: 4, run: "r", at: 4000, after: 1, files: { set: [e("p3", 4)], gone: [] }, outside: { set: [], gone: [] }, files_n: 3, outside_n: 0, procs_n: 0, digest: dig(F4, []), procs: { set: [], gone: [] }, alerts: [] };
+    assert(C.apply(c4, "[]") !== null, `(C takes seq 4: ${C.why})`);
+    D.clear("its loop cut off (soak 19 b)");
+    D.whole(JSON.parse(JSON.stringify(W3)), "[]");
+    const p3 = C.F.e[C.F.at.get("p3")];
+    assert(tabK("sp19c")?.[2] === 2 && p3?.v === 4, `a whole picture keeps the table's entries newer than its seq (a view ahead's): ${tabK("sp19c")?.[2]} entries (C's p3 and the p1 both hold)`);
+    const E = new CH.Book(null, null, "sp19c");
+    E.whole({ kind: "picture", seq: 4, run: "r", at: 4000, files: F4.map(x => ({ ...x })), outside: [], procs: [], alerts: [] }, "[]");
+    assert(E.F.e[E.F.at.get("p3")] === p3, "(a third view joining at seq 4 shares C's p3)");
+    C.leave(); D.leave(); E.leave();
+    // (A Book's first picture too: G sets p2 and p3 and leaves while H, behind, still holds seq 1; a third view K opens with
+    // a whole picture of seq 3 holding p1 only: what G kept goes (57b3d06: p2 and p3 kept while H and K stay).)
+    const G = new CH.Book(null, null, "sp19d"), H = new CH.Book(null, null, "sp19d");
+    G.whole(JSON.parse(JSON.stringify(W1)), "[]"); H.whole(JSON.parse(JSON.stringify(W1)), "[]");
+    const c2c = { kind: "changes", seq: 2, run: "r", at: 2000, after: 1, files: { set: [e("p2", 2), e("p3", 2)], gone: [] }, outside: { set: [], gone: [] }, files_n: 3, outside_n: 0, procs_n: 0, digest: dig(F2, []), procs: { set: [], gone: [] }, alerts: [] };
+    assert(G.apply(c2c, "[]") !== null, `(G takes seq 2: ${G.why})`);
+    G.leave();
+    const K = new CH.Book(null, null, "sp19d");
+    K.whole(JSON.parse(JSON.stringify(W3)), "[]");
+    assert(tabK("sp19d")?.[1] === 2 && tabK("sp19d")?.[2] === 1, `a Book's first whole picture lets go of the series table's entries a view that left kept: ${tabK("sp19d")?.[2]} entries for the p1 both views hold (57b3d06: G's p2 and p3 kept)`);
+    H.leave(); K.leave();
+    CH.forgetShares?.();
+  }
+  pass("(CRASH5) a series table keeps nothing of a view that left: a path that view set, gone before the Book left behind set it again, is let go of with its gone; (MOD-2C1) and by a whole picture, the entries newer than it kept");
 }
 
 console.log(`soak: ${passed} PASS`);

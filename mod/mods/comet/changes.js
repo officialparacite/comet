@@ -170,6 +170,15 @@ class Slots {
     const t = this.T.get(p);
     if (t !== undefined && (t === h || (seq !== null && Number.isFinite(t.v) && t.v <= seq))) this.T.delete(p);
   }
+  // ((MOD-2C1, REV-CRASH5 Low 4) A whole list of picture SEQ held (placed, or a Book's first): the table's entries for
+  // paths it doesn't hold that are no newer than SEQ let go too. They're gone by SEQ: set by a view that left the series,
+  // never held here, so no unshare met them, and they stayed to the series' end. A newer one may be another view's, ahead.
+  // (Every held entry with v is in the table once placed or shared: a table no bigger than the list has none to let go.)
+  sweep(seq) {
+    const M = this.T;
+    if (M === null || !Number.isFinite(seq) || (this.vOK && M.size <= this.size)) return;
+    for (const [p, t] of M) if (!this.at.has(p) && Number.isFinite(t?.v) && t.v <= seq) M.delete(p);
+  }
   digest() {
     if (this.dig === null) { let d = 0; for (const x of this.e) if (x !== HOLE) d ^= partOf(this.L, x); this.dig = d >>> 0; this.wi = 0; }
     return this.dig;
@@ -559,6 +568,8 @@ export class Book {
       // opened, or the space switched to, while comet-core is behind).) ((MERGE-2M) After join: fresh holds the entries as
       // the slots hold them (the series table's objects), which the late look finds by identity.)
       F.fresh = new Set(F.e); O.fresh = new Set(O.e);
+      // ((MOD-2C1, REV-CRASH5 Low 4) What a view that left kept in the table and this picture doesn't hold, let go.)
+      F.sweep(seq); O.sweep(seq);
       return this.hand(pic, null);
     }
     // (The held object is kept for an entry with the same v only while the held lists are the series' own picture.)
@@ -570,6 +581,8 @@ export class Book {
     this.P = P; this.at = Number(pic.at);
     this.seq = seq; this.run = run; this.ask = ask; this.trust = true; this.why = null;
     this.join(run, ask);
+    // ((MOD-2C1, REV-CRASH5 Low 4) And after a whole place: unshare met only the paths this Book held.)
+    this.F.sweep(seq); this.O.sweep(seq);
     const n = f.set.length + f.gone.length + o.set.length + o.gone.length;
     return this.hand(pic, n <= DELTA_SHARE * (this.F.size + this.O.size) ? [f, o] : null);
   }
