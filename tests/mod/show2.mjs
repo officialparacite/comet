@@ -561,6 +561,9 @@ if (on(12)) {
       w.core.push({ ...m.pic, behind_ms: undefined, seq: 3, at: H().clock + 250, procs: m.pic.procs.map(p => ({ ...p, places: [] })), files: [entry("src/a.rs", "1@1/kiro", "read", B0 + 200), entry("src/late.rs", "1@1/kiro", "write", t - 30_000)] });
       await w.frame(250); await w.frame(); await w.frame();
       assert(m.pic.seq === 3 && liveRow("src/late.rs"), `8 s after it arrived: still a live row (seq ${m.pic.seq})`);
+      // ((SHOW-M8) The new picture's own lag_s drawn with its commit: 25 s, not the 30 s drawn before (before an answer for
+      // the lag alone would come, half a second after the next ask).)
+      assert.equal(text(w.byId("top-behind")), "25 s", "the badge says the new picture's lag_s with its commit");
       // (The picture drawn still holds it timed by its arrival, its own time kept: the same copy while its time is the same.)
       const e3 = m.pic.files.find(x => x.path === "src/late.rs");
       assert(e3 && e3.real === t - 30_000 && e3.last > t - 30_000 && e3.last <= arrived, `still timed by its arrival (${e3?.last} real ${e3?.real})`);
