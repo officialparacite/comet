@@ -2650,7 +2650,8 @@ fn kinds_alone_changing_give_an_entry_a_new_v() {
     s.open(1_000, &kiro, "/w/p/src/a.rs", true);
     let h = whole(&s.changes(1_050, None));
     let before = h.lists[0]["src/a.rs"].clone();
-    assert!(before.contains(r#""write",1,1000,{"write":1000}]"#), "{before}");
+    // (SHOW-E7) One kind, its `did` at its `last`: no object.
+    assert!(before.contains(r#""write",1,1000]"#), "{before}");
     s.open(900, &kiro, "/w/p/src/a.rs", false);
     let c = s.changes(1_200, Some(h.seq));
     let m = parse(&c);
@@ -2658,7 +2659,7 @@ fn kinds_alone_changing_give_an_entry_a_new_v() {
     assert!(e["v"].as_u64().unwrap() > h.seq, "{e}");
     let now = entry_without_v(&e.to_string()).0;
     assert!(now.contains(r#""write",1,1000,{"read":900,"write":1000}]"#), "{now}");
-    assert_eq!(entry_without_v(&before).0.replace(r#"{"write":1000}"#, r#"{"read":900,"write":1000}"#), now, "nothing else changed");
+    assert_eq!(entry_without_v(&before).0.replace(r#""write",1,1000]"#, r#""write",1,1000,{"read":900,"write":1000}]"#), now, "nothing else changed");
     assert_eq!(apply(&h, &c), s.whole_for(1_200, Some(h.seq)));
 }
 

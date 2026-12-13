@@ -316,7 +316,8 @@ pub struct Entry {
     /// Who touched it, the most recent first: [circle, did, touches, last,
     /// kinds], kinds the newest time of each kind it did while its row is
     /// kept (part SHOW-E6): `{"read": MS, "write": MS, "new": MS, "gone":
-    /// MS}`, only the kinds it did.
+    /// MS}`, only the kinds it did; left out when it did one kind, its
+    /// `did`, at its `last` (`WhoRow`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub who: Option<Vec<WhoRow>>,
     /// Every touch it has had in the record was a library read (Settings ›
@@ -329,8 +330,56 @@ pub struct Entry {
     pub backup_of: Option<String>,
 }
 
-/// A `who` row as a picture sends it: [circle, did, touches, last, kinds].
-pub type WhoRow = (String, Did, u32, i64, KindTimes);
+/// A `who` row as a picture sends it: [circle, did, touches, last, kinds],
+/// the kinds left out when the row did one kind only, its `did`, at its
+/// `last` (the lead's amendment, Dec 13 2026, from the review of SHOW-E6:
+/// 78% of the rows sent only repeated `did` and `last`); a row that only
+/// deleted (`did` "write", kind `gone`) always sends them.
+#[derive(Debug)]
+pub struct WhoRow {
+    pub circle: String,
+    pub did: Did,
+    pub count: u32,
+    pub last: i64,
+    pub kinds: Option<KindTimes>,
+}
+
+impl WhoRow {
+    /// Row `w` of circle `circle`, as sent.
+    fn of(circle: String, w: &Who) -> WhoRow {
+        let kinds = w.kinds();
+        let mut named = kinds.named();
+        let plain = match (named.next(), named.next()) {
+            (Some((kind, t)), None) => kind == did_word(w.did) && t == w.last,
+            _ => false,
+        };
+        WhoRow { circle, did: w.did, count: w.count, last: ms(w.last), kinds: (!plain).then_some(KindTimes(kinds)) }
+    }
+}
+
+/// `did`'s word in a picture.
+fn did_word(d: Did) -> &'static str {
+    match d {
+        Did::Read => "read",
+        Did::Write => "write",
+        Did::New => "new",
+    }
+}
+
+impl Serialize for WhoRow {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeTuple;
+        let mut t = s.serialize_tuple(if self.kinds.is_some() { 5 } else { 4 })?;
+        t.serialize_element(&self.circle)?;
+        t.serialize_element(&self.did)?;
+        t.serialize_element(&self.count)?;
+        t.serialize_element(&self.last)?;
+        if let Some(k) = &self.kinds {
+            t.serialize_element(k)?;
+        }
+        t.end()
+    }
+}
 
 /// A `who` row's per-kind times as a picture sends them (part SHOW-E6): an
 /// object of the kinds its program did, each its newest time in ms, in the
@@ -521,7 +570,7 @@ impl Build<'_> {
                 .take(WHO)
                 .map(|x| {
                     self.named.insert(x.circle);
-                    (self.w.circles[x.circle].id.clone(), x.did, x.count, ms(x.last), KindTimes(x.kinds()))
+                    WhoRow::of(self.w.circles[x.circle].id.clone(), x)
                 })
                 .collect(),
         )
