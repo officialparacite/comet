@@ -311,7 +311,28 @@ if (on(5)) {
   let t = NOW;
   for (let i = 0; i < 400 && a.f.moving(t); i++) { t += 16; a.f.step(t); }
   assert(!a.f.moving(t) && a.f.lightWaits(t).size === 0, "every light come, nothing left waiting");
-  pass("5 (ripple order): eza's 7 touches light in the order they came (the 5 rippled, the 2 past the caps with the last of them), none later than the last ripple's light; spread over a second the same; nothing left waiting");
+  // ((MOD-2C4b, the PC's replay of truth 01: the folders lit at 1.2 s, before eza's cable, the files at 1.9 s) The engine
+  // sends a touch in the picture after the one it happened before (eza's at 869-876 ms came in the picture at 1,000, after
+  // the one at 900): a folder's touch older than the picture before's `at` still waits for its ripple (or the latest
+  // before it), as the files' places do; 313fc8f took only folder touches newer than that `at`, so they lit at once.
+  {
+    const f = new FL.Flow(), P0 = NOW - 100, T0 = NOW - 131;
+    f.take(L, { at: P0, alerts: [], procs: [] }, P0, { G });
+    const places = [0, 1, 2].map(i => [`/d/f${i}`, "read", T0 + i]);
+    const who = (k, t) => ({ path: k, folder: true, did: "read", last: t, who: [["e", "read", 1, t]] });
+    f.take(L, { at: NOW, alerts: [], files: [who("/d/", T0 + 5)], outside: [], procs: [{ id: "e", name: "eza", running: true, hue: LK.HUES?.[0]?.[1] ?? "#9fe870", parent: null, count: 1, trail: [], places }] }, NOW, { G });
+    const at = k => { const r = f.ripples.find(x => x.key === k); return r ? r.start + RM : f.lightWaits(NOW).get(k) ?? null; };
+    const fo = at("/d/"), files = [0, 1, 2].map(i => at(`/d/f${i}`));
+    assert(fo !== null && fo > NOW, `/d/'s touch (5 ms after the files', 31 ms before the picture before) waits for a light (313fc8f: none, lit at once) (${fo === null ? null : fo - NOW})`);
+    assert(files.every(x => x !== null && fo >= x), `and lights no sooner than the files touched before it (${files.map(x => x - NOW)}, /d/ ${fo - NOW})`);
+    // (A touch the picture before already had is no new touch: no second ripple.)
+    const g = new FL.Flow(), D = who("/d/", T0 + 5);
+    g.take(L, { at: P0, alerts: [], files: [D], outside: [], procs: [{ id: "e", name: "eza", running: true, parent: null, count: 1, trail: [], places: [] }] }, P0, { G });
+    const n0 = g.ripples.filter(r => r.key === "/d/").length, w0 = g.lightWaits(NOW).get("/d/") ?? null;
+    g.take(L, { at: NOW, alerts: [], files: [{ ...D }], outside: [], procs: [{ id: "e", name: "eza", running: true, parent: null, count: 1, trail: [], places: [] }] }, NOW, { G });
+    assert(g.ripples.filter(r => r.key === "/d/").length === n0 && (g.lightWaits(NOW).get("/d/") ?? null) === w0, `the same touch again in the next picture: no new ripple, its light unmoved (${n0} ripple at first)`);
+  }
+  pass("5 (ripple order): eza's 7 touches light in the order they came (the 5 rippled, the 2 past the caps with the last of them), none later than the last ripple's light; spread over a second the same; nothing left waiting; a folder's touch that comes a picture late (older than the picture before's at) waits for its light after the files touched before it, and the same touch again starts no ripple");
 }
 
 // ---- 6. the binary in a process's hover words (ENG-2C4's exe and its real path) ----------------------------------------

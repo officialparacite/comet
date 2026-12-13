@@ -187,6 +187,19 @@ export function folderTouches(pic) {
   FOLDERS.set(pic, m);
   return m;
 }
+// ((MOD-2C4b) Picture PIC's folder touches as times by "id\0path" (each process's newest of each folder), for the next
+// picture's new ones (Flow.take: the picture before held it as new or newer: no new touch). Made once a picture.)
+const FOLDER_TIMES = new WeakMap();
+export function folderTouchTimes(pic) {
+  if (!pic || typeof pic !== "object") return null;
+  let m = FOLDER_TIMES.get(pic);
+  if (m !== undefined) return m;
+  m = new Map();
+  const ft = folderTouches(pic);
+  if (ft) for (const l of ft.values()) for (const x of l) { const k = `${x.id}\u0000${x.path}`, had = m.get(k); if (had === undefined || x.t > had) m.set(k, x.t); }
+  FOLDER_TIMES.set(pic, m);
+  return m;
+}
 // ((MOD-2C4) Process ID's newest folder touch in picture PIC ({path, did, t}), or null.)
 export function lastFolderTouch(pic, id) {
   const l = folderTouches(pic)?.get(id);
@@ -342,7 +355,7 @@ export class Flow {
       .map(pr => ({ id: pr.id, pr, color: procColor(pr), dim: Boolean(dim?.has(pr.id)), behind: null }));
     if (lensMoved && this.held.length) this.unhold(now);
     if (pic !== this.pic) {
-      const after = this.picAt;
+      const after = this.picAt, was = this.pic;
       this.pic = pic;
       this.picAt = Number.isFinite(pic.at) ? pic.at : now;
       // (Each row's newest touch since the picture before, within REST_MS, in the order they came.)
@@ -352,11 +365,15 @@ export class Flow {
       const libs = libPaths(pic);
       const last = new Map(), hid = lens ? [] : null, fl = lens ? new Map() : null;
       // ((MOD-2C4) Each folder's own touch since the picture before (its who rows: folderTouches), as a place.)
-      const FT = folderTouches(pic);
+      // ((MOD-2C4b, the PC's replay of truth 01) "Since" by what the picture before held, not by its `at`: the engine sends a
+      // touch in the picture after the one it happened before (eza's at 869-876 ms came at 1,000, after the picture at
+      // 900), so its time can be older than that `at`, and such folders lit at once, before their ripples and before the
+      // files touched ahead of them (as places, those wait).)
+      const FT = folderTouches(pic), FT0 = was && after != null ? folderTouchTimes(was) : null;
       let first = Infinity;
       for (const pr of procs) {
         const out = hid ? [] : null, mine = newTouches(pr, after), ft = FT?.get(pr.id);
-        if (ft) for (const t of ft) if (after == null || t.t > after) mine.push(t);
+        if (ft) for (const t of ft) if (after == null || (FT0 ? !(FT0.get(`${t.id}\u0000${t.path}`) >= t.t) : t.t > after)) mine.push(t);
         for (const t of mine) {
           if (now - t.t > REST_MS) continue;
           if (libs !== null && libs.has(t.path)) continue;

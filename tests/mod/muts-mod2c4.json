@@ -316,5 +316,17 @@
 "main.js",
 "const fw = r.kind === \"dir\" && e && e.folder && !e.folded && (Number.isFinite(e.last)",
 "const fw = r.kind === \"dir\" && e && (Number.isFinite(e.last)"
+],
+[
+"MOD2C4-53 (the PC's replay of truth 01) a folder's touch new only when newer than the picture before's at (313fc8f: late ones lit at once)",
+"flow.js",
+"if (after == null || (FT0 ? !(FT0.get(`${t.id}\\u0000${t.path}`) >= t.t) : t.t > after)) mine.push(t);",
+"if (after == null || t.t > after) mine.push(t);"
+],
+[
+"MOD2C4-54 (the PC's replay of truth 01) every folder touch new again in each picture",
+"flow.js",
+"if (after == null || (FT0 ? !(FT0.get(`${t.id}\\u0000${t.path}`) >= t.t) : t.t > after)) mine.push(t);",
+"if (after == null || (FT0 ? true : t.t > after)) mine.push(t);"
 ]
 ]
