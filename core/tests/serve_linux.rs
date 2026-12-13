@@ -488,6 +488,9 @@ fn batches_the_last_read_end_left_say_nothing_of_the_next_opens_run() {
     }
     reopen_after(&f, "1234", "5678");
     let reopened = Instant::now();
+    // The test's own setup: beats were still queued after the open (else nothing here is tested).
+    let ev = f.status_of("events");
+    assert!(ev["lines"]["beats"].as_u64().unwrap() < 12, "every beat was taken before the open: nothing is tested: {ev}");
     // The new run compiles, writing nothing: its read end stays.
     while reopened.elapsed() < Duration::from_secs(5) {
         assert!(read_end(&pipe), "closed again {:?} after the open: the last read end's beats taken for the new run's\n{}", reopened.elapsed(), f.log());
@@ -506,6 +509,8 @@ fn batches_the_last_read_end_left_say_nothing_of_the_next_opens_run() {
     std::thread::sleep(Duration::from_millis(40));
     f.write("events.pipe", &f.header_wide("events", true));
     reopen_after(&f, "1234", "5678");
+    let ev = f.status_of("events");
+    assert!(ev["lines"]["runs"].as_u64().unwrap() < 3, "the wide header was taken before the open: nothing is tested: {ev}");
     wait_for("the last read end's batches taken", Duration::from_secs(15), || f.status_of("events")["lines"]["runs"] == 3);
     let ev = f.status_of("events");
     assert!(ev["wide"].is_null(), "the last read end's header taken for the new run's: {ev}");
