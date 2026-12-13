@@ -1117,11 +1117,15 @@ if (on(10)) {
     // and works on it in place; cut off there, the drawn values put back put that half-written cache aside again (filesKept),
     // and the second turn's layout takes it back: every file listed all the same (e522976: those written before the cut
     // missing).
-    {
+    // ((LAYOUT-2C5, the review of LAYOUT-2C4's issue 2) And with cutOff's relayout staged (the layout before took STAGE_WORK_MS
+    // or more, as on the owner's load: not made inside cutOff), so the picture taken again is the first to take the cache aside
+    // back, with the very entries the cut run wrote rows for: every file listed then, 2.5 s on and after a picture that
+    // touches none of them (planted bug L2C4-13, that cache kept aside through cutOff: 78 of 90 for good).
+    for (const heavy of [false, true]) {
       main.forgetHistories?.();
       setLater(true);
-      const FR = mod.files, AT0 = 1796731733998 - 100;
-      const SPk = { ...SPc, id: "sp2c0000000000000000000000000000013" };
+      const FR = mod.files, AT0 = 1796731733998 - 100, how = heavy ? "cutOff's relayout staged" : "cutOff's relayout at once";
+      const SPk = { ...SPc, id: heavy ? "sp2c0000000000000000000000000000014" : "sp2c0000000000000000000000000000013" };
       const picAt = (k, at) => {
         const files = [];
         for (let i = 0; i < 90; i++) {
@@ -1164,16 +1168,27 @@ if (on(10)) {
       const paths = rows => rows.map(r => r.path).join(" "), want = () => paths(FR.filesRows(m.L, m.pic, { group: m.T?.group, log: TV.logOf(m.pic) }));
       // (The cut seen (cutOff, as a render or the 1 s check would) and that very picture taken again, before the chip-off
       // click's second turn.)
-      S.call(w.root, "event", cx => { m.cutOff(cx); m.take(p1, cx); });
+      let staged = null;
+      S.call(w.root, "event", cx => { if (heavy) m.layWas = 100; m.cutOff(cx); staged = Boolean(m.staging); m.take(p1, cx); });
+      assert(staged === heavy, `(${how}: ${staged})`);
       assert(m.cuts && m.pic.seq === p1.seq && m.clickRest, `(the cut undone, the picture taken again, the click's second turn still waiting: ${m.cuts} ${m.pic.seq} ${Boolean(m.clickRest)})`);
-      for (let t = 0; t < 2000 && (m.clickRest || m.filesRest || m.L.lens); t += 50) { await w.frame(50); await S.advance(0); }
+      for (let t = 0; t < 2000 && (m.clickRest || m.filesRest || m.L.lens || m.staging); t += 50) { await w.frame(50); await S.advance(0); }
       await w.frame(100);
       const seen = m.F?.rows?.length ?? 0;
-      assert(!m.L.lens, "(the chip-off click's layout drawn)");
-      assert.equal(paths(m.F?.rows ?? []), want(), `10e: a picture taken at once cut in its files stage between a chip-off click's turns, then taken again: every file listed (${seen} of ${want().split(" ").length}; e522976: those written before the cut missing)`);
+      assert(!m.L.lens && !m.staging, "(the chip-off click's layout drawn)");
+      assert.equal(paths(m.F?.rows ?? []), want(), `10e: a picture taken at once cut in its files stage between a chip-off click's turns, then taken again (${how}): every file listed (${seen} of ${want().split(" ").length}; e522976: those written before the cut missing)`);
+      await w.frame(2500);
+      assert.equal(paths(m.F?.rows ?? []), want(), `10e: every file listed 2.5 s on (${how}: ${m.F?.rows?.length} of ${want().split(" ").length})`);
+      // (A picture that touches none of those rows: still every file.)
+      const p2 = JSON.parse(JSON.stringify(m.pic)); p2.seq = p1.seq + 5; p2.at = Hh.clock - 10;
+      { const e = p2.files.find(x => x.path === "src/m0/f0.rs"); e.last = p2.at - 5; e.who = [[e.who[0][0], e.who[0][1], 2, p2.at - 5]]; }
+      w.core.push(p2); for (let s = 0; s < 400 && m.pic.seq !== p2.seq; s++) { await S.settle(); await S.advance(20); await S.settle(); }
+      assert.equal(m.pic.seq, p2.seq, `(picture ${p2.seq} taken)`);
+      await w.frame(100);
+      assert.equal(paths(m.F?.rows ?? []), want(), `10e: and after a picture that touches none of them (${how}: ${m.F?.rows?.length} of ${want().split(" ").length})`);
       if (w.h.errors.length) throw w.h.errors[0];
       await S.closeCopy(w.root);
-      pass(`10e: a picture taken at once between a chip-off click's turns, cut in its files stage on the kept cache (${written} rows written before the cut), then taken again: all ${seen} files listed`);
+      pass(`10e: a picture taken at once between a chip-off click's turns, cut in its files stage on the kept cache (${written} rows written before the cut), then taken again, ${how}: all ${seen} files listed, 2.5 s on and after a picture`);
     }
     const Po = await pointRun(false), Pn = await pointRun(true);
     assert(Po.lit && Po.gone && Po.P === null, `(the row pointed at, then gone with "Only read", the pointing let go: ${Po.lit} ${Po.gone} ${JSON.stringify(Po.P)})`);

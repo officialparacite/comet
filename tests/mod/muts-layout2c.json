@@ -550,5 +550,11 @@
   "main.js",
   "    const late = this.filesRest ? { due: false, armed: false, over: 0 } : null;\n    if (late) this.filesRest = null;\n    this.refresh(late ? { top: true, insp: true, hint: true, filesLater: late } : { top: true, insp: true, hint: true }, cx);",
   "    const late = this.filesRest ? { due: false, armed: false, over: 0 } : null;\n    if (late) this.filesRest = null;\n    this.refresh({ top: true, insp: true, hint: true }, cx);"
+ ],
+ [
+  "L2C4-13 a cut job's no-lens cache kept aside (only the cache in use afresh)",
+  "main.js",
+  "    if (c.lay || (c.loop && this.taking) || (was && was !== true && !was.copy)) { this.filesCache = new FilesCache(); this.filesKept = null; }",
+  "    if (c.lay || (c.loop && this.taking) || (was && was !== true && !was.copy)) { this.filesCache = new FilesCache(); }"
  ]
 ]
