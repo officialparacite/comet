@@ -86,22 +86,15 @@ fn is_script_flag(w: &str) -> bool {
 /// `-DDEBUG=1`, `fooBAR=1` and lower-case names stay). In a shell's `script`,
 /// a value ends where sh ends it (value_end), so the command after it stays;
 /// in any other word it runs to the word's end, since the shell that made the
-/// word took its quotes (`env 'PASSWORD=a b c' cmd`). A script's scan keeps
-/// what it has open (quotes, `…`, $( ), ${ }, ( ): `step`), so a value inside
-/// one ends where it closes (part ENG-2C5, the lead: in `git commit -m "Set
-/// RUST_LOG=debug" && cargo build` the quote closing the message was read as
-/// opening one, and the rest of the script was held back with the value).
+/// word took its quotes (`env 'PASSWORD=a b c' cmd`).
 pub fn hide_values(word: &str, script: bool) -> String {
     let b = word.as_bytes();
     let mut out = String::with_capacity(word.len());
     let (mut i, mut copied) = (0, 0);
-    // (What the script has open where the scan is, each by the byte that
-    // closes it: `'`, `"`, `` ` ``, `)`, `}`.)
-    let mut open: Vec<u8> = Vec::new();
     while i < b.len() {
         let starts = (b[i].is_ascii_uppercase() || b[i] == b'_') && (i == 0 || !(b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'_' || b[i - 1] == b'-'));
         if !starts {
-            i = if script { step(b, i, &mut open) } else { i + 1 };
+            i += 1;
             continue;
         }
         let mut j = i + 1;
@@ -129,7 +122,7 @@ pub fn hide_values(word: &str, script: bool) -> String {
             continue;
         }
         let from = j + 1;
-        let end = if script { value_end(b, from, open.last().copied()) } else { b.len() };
+        let end = if script { value_end(b, from) } else { b.len() };
         if end > from {
             out.push_str(&word[copied..from]);
             out.push_str(HELD_VALUE);
@@ -141,51 +134,14 @@ pub fn hide_values(word: &str, script: bool) -> String {
     out
 }
 
-/// One step of a script's scan at `i` outside a value: the quote, `…`,
-/// $( ), ${ } or ( ) it opens or closes (`open`, each by the byte that closes
-/// it), as sh reads them: nothing opens in single quotes, and in double
-/// quotes only $( ), ${ } and `…`; a backslash takes the byte after it. The
-/// next index (an ASCII byte's, or the end).
-fn step(b: &[u8], i: usize, open: &mut Vec<u8>) -> usize {
-    let top = open.last().copied();
-    if top == Some(b'\'') {
-        if b[i] == b'\'' {
-            open.pop();
-        }
-        return i + 1;
-    }
-    match b[i] {
-        b'\\' => return i + 2,
-        b'$' if matches!(b.get(i + 1), Some(b'(' | b'{')) => {
-            open.push(if b[i + 1] == b'(' { b')' } else { b'}' });
-            return i + 2;
-        }
-        c if top == Some(c) && matches!(c, b'"' | b'`' | b')' | b'}') => {
-            open.pop();
-        }
-        b'"' | b'`' => open.push(b[i]),
-        b'\'' if top != Some(b'"') => open.push(b'\''),
-        b'(' if top != Some(b'"') => open.push(b')'),
-        _ => {}
-    }
-    i + 1
-}
-
 /// Where a value in a shell's script, starting at `i`, ends as sh reads it:
 /// at an unquoted blank or one of ; & | < > ( ), quotes, `…`, $( ), ${ } and
 /// a bash array's ( ) (a value starting with one: `KEYS=(abc def)`) taken
 /// whole, and quotes inside $( ) and ${ } nested as sh nests them, in double
-/// quotes too (`AUTH="$(printf "%s" "a b")"`). Inside something the script
-/// has open (`inside`: the byte that closes it, `step`), it ends where that
-/// closes too, before it: a value in single quotes at the next `'`, one in
-/// double quotes at the `"` that closes them, one in `…` or ${ } at its
-/// unquoted close. A byte index of `b` at an ASCII byte or the end, so always
-/// a character boundary. What's open is a stack, not a recursion: no nesting
-/// however deep can run out of stack.
-fn value_end(b: &[u8], mut i: usize, inside: Option<u8>) -> usize {
-    if inside == Some(b'\'') {
-        return b[i.min(b.len())..].iter().position(|&c| c == b'\'').map_or(b.len(), |k| i + k);
-    }
+/// quotes too (`AUTH="$(printf "%s" "a b")"`). A byte index of `b` at an
+/// ASCII byte or the end, so always a character boundary. What's open is a
+/// stack, not a recursion: no nesting however deep can run out of stack.
+fn value_end(b: &[u8], mut i: usize) -> usize {
     #[derive(Clone, Copy, PartialEq)]
     enum Open {
         /// $( ), $(( )), a ( ) inside one, an array's ( ): a ) closes it.
@@ -197,11 +153,7 @@ fn value_end(b: &[u8], mut i: usize, inside: Option<u8>) -> usize {
     }
     let mut open: Vec<Open> = Vec::new();
     let close = |from: usize, q: u8| b[from.min(b.len())..].iter().position(|&c| c == q).map_or(b.len(), |k| from + k + 1);
-    // (In double quotes: the one closing them ends the value.)
-    let quoted = inside == Some(b'"');
-    if quoted {
-        open.push(Open::Quote);
-    } else if b.get(i) == Some(&b'(') && inside != Some(b'}') {
+    if b.get(i) == Some(&b'(') {
         open.push(Open::Paren);
         i += 1;
     }
@@ -209,13 +161,10 @@ fn value_end(b: &[u8], mut i: usize, inside: Option<u8>) -> usize {
         let sub = b.get(i + 1).copied();
         match (open.last().copied(), b[i]) {
             (_, b'\\') => i += 2,
-            (Some(Open::Quote), b'"') if quoted && open.len() == 1 => break,
             (Some(Open::Quote), b'"') => {
                 open.pop();
                 i += 1;
             }
-            (None, b'`') if inside == Some(b'`') => break,
-            (None, b'}') if inside == Some(b'}') => break,
             (_, b'$') if sub == Some(b'(') => {
                 open.push(Open::Paren);
                 i += 2;
