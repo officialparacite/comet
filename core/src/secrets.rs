@@ -1993,6 +1993,45 @@ mod tests {
         }
     }
 
+    /// Part ENG-HIST7, finding 1: what masking a command line costs now that
+    /// a shell's script is read (pictures mask every circle's at each build,
+    /// History each run's once): agents' usual lines, each masked 20,000
+    /// times, beside every word's rules alone (what a script word cost
+    /// before). `cargo test --release --lib -- --ignored show_what_masking
+    /// --nocapture`.
+    #[test]
+    #[ignore]
+    fn show_what_masking_a_script_costs() {
+        let lines: [&[&str]; 8] = [
+            &["zsh", "-c", "cd /w/p && cargo build --release 2>&1 | tail -20"],
+            &["zsh", "-c", "git status --short && git log --oneline -5 && git diff --stat"],
+            &["bash", "-c", "rg -n 'fn masked' src/ | head -20"],
+            &["zsh", "-c", "cd /w/p && python3 - <<'EOF'\nimport json\nprint(json.load(open('a.json'))['k'])\nEOF"],
+            &["zsh", "-c", "for f in a b c; do echo \"$f\"; done > out.txt; sed -n 1,40p src/main.rs"],
+            &["/bin/zsh", "-c", "curl -sS -H 'Authorization: Bearer abc' https://x.io/api | jq '.items[] | .name'"],
+            &["cargo", "test", "--lib", "secrets"],
+            &["/usr/bin/git", "-C", "/w/p", "status"],
+        ];
+        let n = 20_000;
+        let (mut all_now, mut all_before) = (0.0, 0.0);
+        for line in lines {
+            let argv: Vec<String> = line.iter().map(|w| w.to_string()).collect();
+            let t = std::time::Instant::now();
+            for _ in 0..n {
+                std::hint::black_box(mask(std::hint::black_box(&argv)));
+            }
+            let now = t.elapsed().as_secs_f64() * 1e6 / n as f64;
+            let t = std::time::Instant::now();
+            for _ in 0..n {
+                std::hint::black_box(std::hint::black_box(&argv).iter().map(|w| word_masked(w)).collect::<Vec<_>>());
+            }
+            let before = t.elapsed().as_secs_f64() * 1e6 / n as f64;
+            (all_now, all_before) = (all_now + now, all_before + before);
+            eprintln!("{now:6.2} µs now, {before:6.2} µs by every word's rules alone: {:?}", argv.join(" ").chars().take(70).collect::<String>());
+        }
+        eprintln!("the eight lines: {all_now:.1} µs now, {all_before:.1} µs by every word's rules alone");
+    }
+
     /// Part ENG-HIST7, the fifth review's findings 4, 5 and 6: what stays
     /// beside the fourth review's rules (each masked at 1ebd08e: a URL, an
     /// auth method, a certificate's path, a switch, a port, a playbook).
