@@ -83,9 +83,10 @@ export function trouble(code, a = {}, platform = "macos") {
       hint: `${a.name ?? "This space"} is ${where} · comet's watcher sees this machine's files only; comet on that machine could watch it later` };
   }
   if (code === "none") return { line: "No space to watch", sub: "", hint: "No space is shown · open a space, then the monitor" };
-  // (A pane's: the space it was put there for isn't Herdr's any more; its monitor closed, its pane not known.)
-  if (code === "gone") return { line: "This space isn't there any more", sub: "Herdr closed it: close this pane (Herdr's own pane close).",
-    hint: "The space this monitor was showing isn't one of Herdr's spaces any more · close this pane with Herdr's own pane close" };
+  // ((DOCK-2C2, the review's finding 5) The layout's: the marked space isn't Herdr's any more. A pane's says it on the hint
+  // line alone (main.js paneGone).)
+  if (code === "gone") return { line: "This space isn't there any more", sub: "Herdr closed it: the chip at the top left marks another.",
+    hint: "The marked space isn't one of Herdr's spaces any more · the chip at the top left marks another" };
   if (code === "closed") return { line: "This monitor is closed", sub: "Close this pane with Herdr's own pane close.",
     hint: "The monitor was closed (its ✕) and this pane wasn't put here by comet, so it can't close itself · close it with Herdr's own pane close" };
   // (A pane comet docked, its space's only pane now: closing it would close the space, so comet leaves it.) ((DOCK-2C) Only

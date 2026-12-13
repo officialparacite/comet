@@ -94,5 +94,35 @@
 "main.js",
 ": { text: `Dock an empty comet in a new tab in ${it.spaceName}`, click: \"dock it there\" };",
 ": { text: `Move the monitor to a new tab in ${it.spaceName}`, click: \"move it there\" };"
+],
+[
+"D2C2-14 (finding 5) a pane's gone space drawn as a notice in the panel",
+"main.js",
+"    if (!L && this.state !== \"none\" && !this.paneGone()) {",
+"    if (!L && this.state !== \"none\") {"
+],
+[
+"D2C2-15 (finding 5) a pane's gone space: the engine's words on the hint line",
+"main.js",
+"    if (this.paneGone()) return line({ text:",
+"    if (false) return line({ text:"
+],
+[
+"D2C2-16 (finding 5) comet-core's name for a gone space never used",
+"nav.js",
+"return s && s.name ? shown(String(s.name)) : null; }",
+"return null; }"
+],
+[
+"D2C2-17 (finding 5) the layout's gone mark says close this pane again",
+"engine.js",
+"sub: \"Herdr closed it: the chip at the top left marks another.\",",
+"sub: \"Herdr closed it: close this pane (Herdr's own pane close).\","
+],
+[
+"D2C2-18 (finding 5) paneGone true in the layout too",
+"main.js",
+"  paneGone() { return this.form === \"pane\" && this.state === \"gone\"; }",
+"  paneGone() { return this.state === \"gone\"; }"
 ]
 ]

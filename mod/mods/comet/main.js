@@ -3378,6 +3378,8 @@ export class Monitor {
       // other control (moreItems); the shown tab's dot while its space records.)
       overflow: ids => { this.overGone = ids; }, tree: this.treeOn(), live: this.state === "ok" && Boolean(pic) };
   }
+  // ((DOCK-2C2) A pane whose picked space Herdr no longer has.)
+  paneGone() { return this.form === "pane" && this.state === "gone"; }
   pollCheck(cx) { const pk = this.pollKey(); if (pk !== this.pollWas) { this.pollWas = pk; cx?.timer?.after(0, cx => this.bgSync(cx)); } }
   // ((FRAMES-B1, cut 5) What the bar takes of the chips while they're a part of their own: their counts (for their room),
   // no flashes, as chipsBar's answer has them.)
@@ -3406,7 +3408,9 @@ export class Monitor {
     const L = this.L;
     let body = null;
     // (No mark: only the dot grid.)
-    if (!L && this.state !== "none") { const t = trouble(this.state, this.state === "remote" ? this.space : this.problem ?? {}, this.platform); body = notice(t.line, t.sub); }
+    // ((DOCK-2C2, the review's finding 5) A pane whose picked space Herdr closed shows nothing, as one with no space: its words
+    // on the hint line only.)
+    if (!L && this.state !== "none" && !this.paneGone()) { const t = trouble(this.state, this.state === "remote" ? this.space : this.problem ?? {}, this.platform); body = notice(t.line, t.sub); }
     // ((L2) Tree mode: the file list (list.js), not the free map.)
     return this.list.el(L, part, body, cx);
   }
@@ -5308,6 +5312,7 @@ export class Monitor {
     if (this.menu) return line({ text: this.menu.kind === "overflow" ? (this.treeOn() ? "More: comet's other controls" : "What doesn't fit in this bar") : this.menu.kind === "mark" ? (this.form === "pane" ? "The space this pane shows" : "Mark a space: the comet layout shows it") : "Dock where?", click: `a row  \u00b7  a click outside closes it` }, keys);
     // ((DOCK-2C) A pane shows nothing until a space is picked in its @ list: what to do, here only (the panel has no words).)
     if (this.state === "none") return line({ text: this.form === "pane" ? `This pane shows no space yet: ${this.treeOn() ? "\u2026 \u203a Space shown" : "the chip at the top left"} picks the one it shows` : "No space is marked: click the chip at the top left to pick the space comet shows", click: null }, keys);
+    if (this.paneGone()) return line({ text: `${this.nav.goneName(this.space?.id) ?? "The space picked here"} isn't in Herdr any more \u00b7 ${this.treeOn() ? "\u2026 \u203a Space shown" : "the chip at the top left"} picks another \u00b7 its \u2715 closes this pane`, click: null }, keys);
     if (this.state !== "ok") return line({ text: trouble(this.state, this.state === "remote" ? this.space : this.problem ?? {}, this.platform).hint, click: null }, keys);
     // (RX3) A search pass going on over several ticks: said till it's done.
     if (this.filters.going) return line({ text: this.filters.goingWords(), click: null }, keys);

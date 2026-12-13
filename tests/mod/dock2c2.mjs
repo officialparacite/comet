@@ -189,4 +189,29 @@ if (on()) {
   pass("(DOCK-2C2, finding 4) Dock where?'s words: from the layout its rows dock an empty comet (beside, in a tab, in a new tab; a tab with a comet already: the keyboard goes to it); a pane's dock button and rows move that pane (its own tab and a tab with a comet said); with no pane focused the dock button and the first row name the new tab, the space's comet, or the new space");
 }
 
+// ---- 5. (finding 5) a pane whose picked space Herdr closed: no words in the panel, the hint line names the space and
+// ---- says a pick shows another and its ✕ closes the pane; the layout's gone mark says the chip marks another ----
+if (on()) {
+  const panes = [term("p1", "tb1"), cpane("p50", "tb1")];
+  for (const [open, name] of [[{ at: 1, spaces: [{ id: "sp-gone", name: "old", unseen: 0 }] }, "old"], [null, "The space picked here"]]) {
+    const w = await world({ spaces: [riftSpace({ tabs: TABS })], pics: [FAM], props: { dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [1200, 700], opened: [],
+      shared: { "comet.panes": { tok1: { pane: "p50", beside: "p1", point: "sp-gone" } }, ...(open ? { "comet.open": open } : {}) } });
+    await w.frame(600); await w.frame(2100);
+    const m = w.monitor();
+    assert.deepEqual([m.form, m.space?.id, m.state], ["pane", "sp-gone", "gone"], "(pointed at a space Herdr no longer has)");
+    assert(!w.byId("map-notice"), `no words in the panel (${text(w.byId("map-notice"))})`);
+    assert.equal(hintText(w), `${name} isn't in Herdr any more \u00b7 \u2026 \u203a Space shown picks another \u00b7 its \u2715 closes this pane`, hintText(w));
+    assert(w.byId("top-close"), "its ✕ is there");
+    noErrors(w);
+  }
+  const w = await world({ spaces: [riftSpace({ tabs: TABS })], pics: [FAM], panes: [term("p1", "tb1")], focused: FOCUS, size: [1800, 900], shared: { "comet.mark": { space: "sp-gone", at: 1 } } });
+  await w.frame(600);
+  const m = w.monitor();
+  assert.equal(m.state, "gone", "(the layout: the marked space gone)");
+  assert.equal(text(w.byId("map-notice")), "This space isn't there any moreHerdr closed it: the chip at the top left marks another.", text(w.byId("map-notice")));
+  assert.equal(hintText(w), "The marked space isn't one of Herdr's spaces any more \u00b7 the chip at the top left marks another", hintText(w));
+  noErrors(w);
+  pass("(DOCK-2C2, finding 5) a pane whose picked space Herdr closed shows nothing in the panel; the hint line names it (comet-core's name, else \"the space picked here\"), says … › Space shown picks another and its ✕ closes the pane; the layout's gone mark says the chip marks another, never to close a pane");
+}
+
 console.log(`\n${passed} sections passed`);
