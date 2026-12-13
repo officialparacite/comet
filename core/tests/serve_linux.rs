@@ -571,14 +571,18 @@ fn doctors_self_test_says_by_watcher_whether_it_started_and_what_came() {
 fn a_serve_without_the_pipe_lock_leaves_want_others_alone() {
     // A second serve on the same /run/comet (a state folder of its own: a
     // test's, say) finds the pipes held: it wants nothing, and never takes
-    // the reader's want-others away (which would switch its runs narrow).
+    // the reader's want-others away (which would switch its runs narrow),
+    // not even as it stops (TERM: its stop() runs).
     use std::os::unix::fs::MetadataExt;
     let mut f = Fake::new("serve-linux-two");
     f.start();
     f.run_ok(&["settings", "show", "others", "on"]);
     f.run_ok(&["open", "--space", "sp1"]);
     wait_for("want-others", Duration::from_secs(8), || f.want("others").exists());
+    // A mark in it: one made again is empty (its inode number may come back).
+    std::fs::write(f.want("others"), "the reader's").unwrap();
     let ino = std::fs::metadata(f.want("others")).unwrap().ino();
+    let same = || std::fs::metadata(f.want("others")).is_ok_and(|m| m.ino() == ino) && std::fs::read_to_string(f.want("others")).is_ok_and(|t| t == "the reader's");
     let log = std::fs::File::create(f.root.join("serve2.log")).unwrap();
     let mut second = f.command(&["serve"]).env("COMET_STATE", f.root.join("state2")).stdout(Stdio::null()).stderr(log).spawn().unwrap();
     let sock = f.root.join("state2/sock");
@@ -596,7 +600,18 @@ fn a_serve_without_the_pipe_lock_leaves_want_others_alone() {
     let v: Value = serde_json::from_slice(&out.stdout).unwrap();
     let c = v["checks"].as_array().unwrap().iter().find(|c| c["name"] == "self-test").unwrap().clone();
     assert!(c["skipped"] == true && c["say"].as_str().unwrap().contains("another comet-core serve"), "{c}");
-    let _ = second.kill();
-    let _ = second.wait();
+    // The second serve stops as people stop one (TERM, or Ctrl-C): the reader's want-others stays.
+    assert!(Command::new("/bin/kill").arg("-TERM").arg(second.id().to_string()).status().unwrap().success());
+    let t = Instant::now();
+    while second.try_wait().unwrap().is_none() {
+        assert!(t.elapsed() < Duration::from_secs(5), "the second serve didn't stop on TERM");
+        assert!(same(), "want-others taken away by the second serve's stop");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let t = Instant::now();
+    while t.elapsed() < Duration::from_millis(500) {
+        assert!(same(), "want-others taken away by the second serve's stop (made again since)");
+        std::thread::sleep(Duration::from_millis(2));
+    }
     f.stop();
 }

@@ -2099,9 +2099,13 @@ impl Server {
             }
         }
         if paths::linux_watcher() {
-            // want-others too; then the read ends close (the process's end
-            // closes them anyway).
-            let _ = std::fs::remove_file(self.paths.want_others());
+            // want-others too, when this serve holds the pipe lock (it's that
+            // serve's alone: another one's stop would take the reader's away
+            // until its next step); then the read ends close (the process's
+            // end closes them anyway).
+            if self.pipe_lock.is_some() {
+                let _ = std::fs::remove_file(self.paths.want_others());
+            }
             for p in self.pipes.iter_mut() {
                 if let Some(s) = p.stop.take() {
                     s.store(true, Ordering::SeqCst);
