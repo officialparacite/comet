@@ -295,9 +295,9 @@ if (on("g")) {
   const C = new TB.LiveCounts(), n = C.take(pic, s(6), 10000, null, F);
   assert.deepEqual([n.read, TB.liveKindCounts(pic, s(6), 10000, F).read], [1, 1], `the chips: 1 read, the 0 s one dead (${JSON.stringify(n)})`);
   assert(C.lives("~/.cargo/new.rlib", s(6)) && !C.lives("~/.cargo/old.rlib", s(6)), "the ⚠ count's lives as of the layout");
-  const C2 = new TB.LiveCounts();
-  C2.take(pic, s(6), 3000, null, -Infinity);
-  assert.equal(C2.take(pic, s(6), 3000, null, s(5.5)).read, 0, "a floor moved with Row life the same: the counts made afresh (the 5 s read dead too)");
+  const C2 = new TB.LiveCounts(), lg = { ix: 5, n: 1, dup: false, changed: [], gone: [] };
+  assert.equal(C2.take(pic, s(6), 3000, lg, -Infinity).read, 1, "(Row life 3 s, no floor: the 5 s read counts)");
+  assert.equal(C2.take(pic, s(6), 3000, lg, s(5.5)).read, 0, "a floor moved with Row life the same, the same picture and log: the counts made afresh (the 5 s read dead too)");
   const two = { ...pic, outside: [{ ...out[1], who: [["old", "read", 1, s(0)], ["cargo", "read", 1, s(5)]] }] };
   const C3 = new TB.LiveCounts();
   C3.take(two, s(6), 10000, null, F);
@@ -334,30 +334,63 @@ if (on("h")) {
   await w.resize(1800, 1100);
   const m = w.monitor(), a0 = w.h.clock + 100, at = x => a0 + x * 1000, until = async x => { while (w.h.clock < at(x)) await w.frame(Math.min(50, at(x) - w.h.clock)); };
   const cab = () => m.flow?.cables?.find(c => c.id === "cat") ?? null;
-  // (cat reads a.rs at 0 s and keeps running: its cable stays REST_MS (3 s) after its touch; Row life 0.5 s; the read
-  // chip alone on.)
+  // (cat reads a.rs at 0 s and writes it at 0.8 s, running: its cable stays REST_MS (3 s) after its touch; zed reads z.rs at
+  // 0 s, running; Row life 0.5 s; the read chip alone on.)
+  const T1 = [["src/a.rs", at(0), "cat"], ["src/z.rs", at(0), "zed"]], T2 = [...T1, ["src/a.rs", at(0.8), "cat", "write"]];
   await until(0);
-  w.core.push(picOf(1, at(0), [["src/a.rs", at(0), "cat"]], { running: ["cat"], places: { cat: [["src/a.rs", "read", at(0)]] } }));
+  w.core.push(picOf(1, at(0), T1, { running: ["cat", "zed"], places: { cat: [["src/a.rs", "read", at(0)]], zed: [["src/z.rs", "read", at(0)]] } }));
   await until(0.2);
   await w.click("top-kind:read");
   await w.frame(16);
-  assert(cab() && cab().kTo === 1 && m.L.bright?.has("cat"), `(read alone, a.rs alive: cat's cable on: ${cab()?.kTo})`);
+  assert(cab() && cab().kTo === 1 && m.L.bright?.has("cat"), `(read alone, a.rs read alive: cat's cable on: ${cab()?.kTo})`);
+  await until(0.8);
+  w.core.push(picOf(2, at(0.8), T2, { running: ["cat", "zed"], places: { cat: [["src/a.rs", "write", at(0.8)]] } }));
   await until(1);
-  assert(cab() && cab().kTo === 0, `(a.rs dead at 0.5 s: cat's cable out: ${cab()?.kTo})`);
+  assert(cab() && cab().kTo === 0, `(a.rs's read dead at 0.5 s: under read alone cat's cable out: ${cab()?.kTo})`);
   for (let i = 0; i < 5; i++) await w.click("rowlife-more");
   await w.frame(16);
   assert.equal(m.L?.rowlife, 3, "(Row life 3 s)");
-  assert.deepEqual(fileRows(m.L), [], `raised to 3 s at 1 s: a.rs (0 s) stays dead (${fileRows(m.L)})`);
-  assert(!m.L.bright?.has("cat") && cab()?.kTo === 0, `cables follow: cat, whose only touch died, isn't bright and its cable stays out (${[...(m.L.bright ?? [])]}, ${cab()?.kTo})`);
-  // (A picture at 1.3 s: cat's touches since, a.rs at 0.1 s (before the floor at 0.5 s: dead) and b.rs at 1.2 s.)
+  assert.deepEqual(fileRows(m.L), [], `raised to 3 s at 1 s, read alone: a.rs's read (0 s) and z.rs (0 s) stay dead (${fileRows(m.L)})`);
+  assert(!m.L.bright?.has("cat") && cab()?.kTo === 0, `cables follow: cat, whose read died, isn't bright and its cable stays out (${[...(m.L.bright ?? [])]}, ${cab()?.kTo})`);
+  // (A chip's click lights the lens's processes in its first turn from the chips' counts (main.js chipClick): read off, then
+  // read alone again.)
+  const lit = [], lt = m.flow.lensTargets.bind(m.flow);
+  m.flow.lensTargets = (lens, bright, now) => { lit.push(bright ? [...bright] : null); return lt(lens, bright, now); };
+  await w.click("top-kind:read");
+  assert.deepEqual(fileRows(m.L), ["a.rs"], `(every kind on: a.rs by its live write: ${fileRows(m.L)})`);
+  await w.click("top-kind:read");
+  assert(lit.length >= 2 && Array.isArray(lit.at(-1)) && !lit.at(-1).includes("cat"), `a chip's click: cat isn't lit in its first turn either (${JSON.stringify(lit)})`);
+  assert(!m.L.bright?.has("cat") && cab()?.kTo === 0, "and after it");
+  m.flow.lensTargets = lt;
+  // (A live process's moment: its files in its last Row life, from the floor on.)
+  const M = m.momentOf("zed");
+  assert(M && M.live && M.files.length === 0, `a live process's moment: zed's z.rs (0 s) isn't among its files (${JSON.stringify(M?.files?.map(f => f.path))})`);
+  // (A picture at 1.3 s: cat's touches since, c.rs at 0.1 s (before the floor at 0.5 s: dead) and b.rs at 1.2 s.)
   await until(1.3);
-  w.core.push(picOf(2, at(1.3), [["src/a.rs", at(0.1), "cat"], ["src/b.rs", at(1.2), "cat"]], { running: ["cat"], places: { cat: [["src/a.rs", "read", at(0.1)], ["src/b.rs", "read", at(1.2)]] } }));
+  w.core.push(picOf(3, at(1.3), [...T2, ["src/c.rs", at(0.1), "cat"], ["src/b.rs", at(1.2), "cat"]], { running: ["cat", "zed"], places: { cat: [["src/c.rs", "read", at(0.1)], ["src/b.rs", "read", at(1.2)]] } }));
   await w.frame(50); await w.frame(16);
-  assert.deepEqual(fileRows(m.L), ["b.rs"], `(the tree: b.rs alone: ${fileRows(m.L)})`);
+  assert.deepEqual(fileRows(m.L), ["b.rs"], `(the tree under read alone: b.rs: ${fileRows(m.L)})`);
   const keys = (m.flow?.ripples ?? []).map(r => r.key);
-  assert(keys.some(k => k.endsWith("b.rs")) && !keys.some(k => k.endsWith("a.rs")), `ripples follow: one to b.rs's row, none to a.rs's (dead) (${keys})`);
+  assert(keys.some(k => k.endsWith("b.rs")) && !keys.some(k => k.endsWith("c.rs")), `ripples follow: one to b.rs's row, none to c.rs's (dead) (${keys})`);
   noErrors(w);
-  pass("h: cables and ripples follow the tree: under a chip, a process whose touches died before a raise keeps no cable; a new touch ripples to its own row, one from before the floor to the row the tree has");
+  pass("h: cables and ripples follow the tree: under a chip, a process whose touch died before a raise keeps no cable (the layout's and a chip click's first turn); a live process's moment from the floor on; a new touch ripples to its own row, one from before the floor to the row the tree has");
+}
+
+// ---- i. the ⚠ count's lives without a tree layout's counts (main.js alertCount's fallback) take the floor ------------
+if (on("i")) {
+  const O = await owners(), { w, m, until, step } = O;
+  await until(0);
+  w.core.push({ ...O.pic(1, 0, LS0), alerts: [{ path: "README.md", proc: "ls", at: O.at(0) }], unseen: 0 });
+  await until(6);
+  await step(1, 14);
+  assert.equal(m.alertCount(), 0, "(with the layout: README.md's row is dead, its seen alert counts nothing)");
+  const L0 = m.L;
+  m.L = null; m.alertsFor = null;
+  const n = m.alertCount();
+  m.L = L0; m.alertsFor = null;
+  assert.equal(n, 0, `without a tree layout: the same (${n})`);
+  noErrors(w);
+  pass("i: the ⚠ count without a tree layout's counts takes the floor: a seen alert's dead row counts nothing after a raise");
 }
 
 console.log(`${passed} passed`);
