@@ -5373,3 +5373,47 @@ fn eng2c5_a_folder_seen_where_the_listing_has_a_file_is_an_entry() {
     let y = file(&p, "y");
     assert_eq!((y["folder"].as_bool(), y["did"].as_str(), &y["who"]), (Some(true), Some("new"), &serde_json::json!([[mid, "new", 1, 11]])), "{y}");
 }
+
+#[test]
+fn eng2c5_a_value_inside_a_scripts_quotes_ends_where_they_close() {
+    // (The lead, Dec 14 2026; the review of ENG-HIST7, its finding 1) In a
+    // shell's script a NAME= value was read from its own start, so the quote
+    // closing the one it sat in was taken as opening another, and the rest
+    // of the script went with the value: `git commit -m "Set RUST_LOG=•••`
+    // and nothing after, with Settings › Show › Values in commands off (2c's
+    // default). The owner's rule: only the value is held back, never the
+    // rest of the command. The scan keeps what the script has open, and a
+    // value ends where the quote, `…` or $( ) it sits in closes. The 16
+    // common command lines REV-ENG-HIST7 probed (rv-eh7/over.txt), and its
+    // other cases: only the values are hidden.
+    let hide = |script: &str| crate::picture::exec_args(&["zsh".to_string(), "-c".to_string(), script.to_string()], false);
+    let cases: [(&str, &str); 21] = [
+        (r#"git commit -m "Set RUST_LOG=debug" && git push"#, r#"git commit -m "Set RUST_LOG=•••" && git push"#),
+        (r#"grep -rn "API_URL=" src/ | head"#, r#"grep -rn "API_URL=" src/ | head"#),
+        (r#"echo "HOME=$HOME""#, r#"echo "HOME=•••""#),
+        (r#"echo "DEBUG=1"; make test"#, r#"echo "DEBUG=•••"; make test"#),
+        (r#"sed -i '' 's/VERSION=1.2/VERSION=1.3/' Makefile"#, r#"sed -i '' 's/VERSION=•••' Makefile"#),
+        (r#"docker run --rm -e "RUST_LOG=info" img cargo test"#, r#"docker run --rm -e "RUST_LOG=•••" img cargo test"#),
+        (r#"env | grep "^PATH=""#, r#"env | grep "^PATH=""#),
+        (r#"printf "%s\\n" "CC=clang""#, r#"printf "%s\\n" "CC=•••""#),
+        (r#"git log --oneline --grep='FOO=bar'"#, r#"git log --oneline --grep='FOO=•••'"#),
+        (r#"echo "export PATH=$HOME/bin:$PATH" >> ~/.zshrc"#, r#"echo "export PATH=•••" >> ~/.zshrc"#),
+        (r#"awk -F= '/^NAME=/{print $2}' /etc/os-release"#, r#"awk -F= '/^NAME=•••' /etc/os-release"#),
+        (r#"cargo test -- --nocapture "RUST_BACKTRACE=1""#, r#"cargo test -- --nocapture "RUST_BACKTRACE=•••""#),
+        (r#"echo "$(env LC_ALL=C date)""#, r#"echo "$(env LC_ALL=••• date)""#),
+        ("x=`LANG=C date`; echo $x", "x=`LANG=••• date`; echo $x"),
+        (r#"export PATH="/opt/bin:$PATH"; which tool"#, r#"export PATH=•••; which tool"#),
+        (r#"FOO=1 make; echo "done""#, r#"FOO=••• make; echo "done""#),
+        (r#"cargo run -- --name="FOO=bar" --fast"#, r#"cargo run -- --name="FOO=•••" --fast"#),
+        (r#"echo 'A=1' && ls"#, r#"echo 'A=•••' && ls"#),
+        ("y=`export DB_PASSWORD=hunter2`; echo ok", "y=`export DB_PASSWORD=•••`; echo ok"),
+        (r#"git commit -m "export DB_PASSWORD=hunter2 now" && cargo build"#, r#"git commit -m "export DB_PASSWORD=•••" && cargo build"#),
+        (r#"echo "it's ${X:-A=1} B=2" C=3 && done"#, r#"echo "it's ${X:-A=1} B=•••" C=••• && done"#),
+    ];
+    for (script, shown) in cases {
+        let out = hide(script);
+        assert_eq!(out[..2], ["zsh", "-c"]);
+        assert_eq!(out[2], shown, "{script}");
+        assert!(!out[2].contains("hunter2") && !out[2].contains("debug"), "{}", out[2]);
+    }
+}
