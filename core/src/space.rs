@@ -3900,12 +3900,18 @@ impl Watched {
         }
         let over = live_out.saturating_sub(dead.iter().filter(|s| matches!(s, Spot::Out(_))).count()).saturating_sub(OUT_CAP);
         if over > 0 {
-            let mut old: Vec<(i64, usize)> = self
+            // Crossed-out boxes first (a rename's old name, a file deleted:
+            // a picture sends one only its 10 s, and they count as nothing
+            // cut), then the least recently touched (part ENG-2C5, the
+            // review of ENG-2C4, its issue 5: the old names' marks, with the
+            // rename's time, outlived older live boxes, cut and counted for
+            // 35 minutes).
+            let mut old: Vec<((bool, i64), usize)> = self
                 .out
                 .iter()
                 .enumerate()
                 .filter(|(o, f)| !f.free && !f.sensitive && !alerted.contains(&Spot::Out(*o)) && !dead.contains(&Spot::Out(*o)))
-                .map(|(o, f)| (f.state.as_ref().map_or(i64::MIN, |t| t.last), o))
+                .map(|(o, f)| ((f.gone.is_none(), f.state.as_ref().map_or(i64::MIN, |t| t.last)), o))
                 .collect();
             old.sort_unstable();
             let cut: Vec<usize> = old.into_iter().take(over).map(|(_, o)| o).collect();
