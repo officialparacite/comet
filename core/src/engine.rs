@@ -8,7 +8,7 @@ use crate::listing::{Listing, ROOT};
 use crate::picture::{self, Inputs, Picture};
 use crate::procs::{Pidx, Procs};
 use crate::settings::{Always, Places, Platform, Settings, Show};
-use crate::space::{Act, Ctx, Sizes, Watched, HELD_NS, PROC_KEEP_NS};
+use crate::space::{Act, Ctx, Sizes, Thing, Watched, HELD_NS, PROC_KEEP_NS};
 use crate::time::NS_PER_S;
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -30,6 +30,10 @@ pub const EARLY_CLOSE_NS: i64 = 2 * NS_PER_S;
 /// for `comet-core execs` (RAM's HEAP): those of the last EXECS_NS, at most
 /// EXECS.
 pub const EXECS: usize = 256;
+/// The files the kernel opens to run one program: a `#!` script, its
+/// interpreter (a script's may be one too, four deep), the program, the
+/// ELF interpreter.
+const RUNS: usize = 8;
 pub const EXECS_NS: i64 = 10 * NS_PER_S;
 /// A change of the events missed alone counts a seq at most once in this
 /// long, per record (Engine::look_again; E10d).
@@ -144,6 +148,10 @@ pub struct Engine {
     early: HashMap<(Pidx, String), (i64, i64)>,
     /// The same closes in the order they came, to let them go in time.
     early_order: VecDeque<(i64, Pidx, String)>,
+    /// The files the kernel opened to run each process's next program
+    /// (Linux's What::Run, RUNS at most), until its exec line names it: a
+    /// `#!` script is the first of them (part ENG-2C4).
+    runs: HashMap<Pidx, Vec<String>>,
     /// Processes that ended with openings to write pending, and the clock
     /// when they did: their closes may still come (EARLY_CLOSE_NS).
     ended_pending: VecDeque<(i64, Pidx)>,
@@ -193,10 +201,11 @@ fn touch_paths<'e>(what: &'e What, s: &Settings) -> [Option<&'e str>; 2] {
         What::Open { path, node, .. } if file(node) => [Some(path), None],
         What::Close { path, modified, node } if *modified && file(node) && s.on("close") => [Some(path), None],
         What::Write { path, node } if file(node) && s.on("write") => [Some(path), None],
-        What::Create { path, node } if !matches!(node, Node::Folder | Node::Other) => [Some(path), None],
-        What::Rename { from, to, node, .. } if *node != Node::Folder => [Some(from), Some(to)],
+        // (A folder made, removed or renamed is a touch too: part ENG-2C4.)
+        What::Create { path, node } if *node != Node::Other => [Some(path), None],
+        What::Rename { from, to, .. } => [Some(from), Some(to)],
         What::Exchange { a, b, folders } if !folders[0] || !folders[1] => [Some(a), Some(b)],
-        What::Unlink { path, node } if !matches!(node, Node::Folder | Node::Other) => [Some(path), None],
+        What::Unlink { path, node } if *node != Node::Other => [Some(path), None],
         What::Link { from, to } | What::Clone { from, to } | What::CopyFile { from, to, .. } => [Some(from), Some(to)],
         What::Truncate { path, node } | What::SetMode { path, node } | What::SetOwner { path, node } if file(node) => [Some(path), None],
         What::Readdir { path } if s.on("readdir") => [Some(path), None],
@@ -268,6 +277,7 @@ impl Engine {
             pending: HashMap::new(),
             early: HashMap::new(),
             early_order: VecDeque::new(),
+            runs: HashMap::new(),
             ended_pending: VecDeque::new(),
             moved_pending: HashMap::new(),
             moved_order: VecDeque::new(),
@@ -506,7 +516,7 @@ impl Engine {
             }
             // What's held back (`held`) changing alone: at most once in
             // HELD_NS (it rides on any other seq meanwhile, Watched::tick).
-            let held = (w.held_others, w.held_backups);
+            let held = (w.held_others, w.held_backups, w.held_devices);
             if held != w.held_seen.0 && w.held_seen.1.is_none_or(|t| now < t || now - t >= HELD_NS) {
                 w.held_seen = (held, Some(now));
                 w.changed();
@@ -702,15 +712,44 @@ impl Engine {
                     self.moved(k, t);
                 }
             }
-            What::Exec { exe, args } => {
+            What::Exec { exe, args, given, real, script } => {
+                // The files the kernel opened to run it (Linux's What::Run,
+                // before this line): a `#!` script's first, before the
+                // program's own (part ENG-2C4).
+                let runs = self.runs.remove(&p).unwrap_or_default();
+                let script = script.clone().or_else(|| {
+                    let i = runs.iter().position(|r| r == exe)?;
+                    (i > 0).then(|| runs[0].clone())
+                });
                 if self.procs.exec(p, exe, args) {
                     self.moved(p, t);
+                }
+                self.procs.ran(p, given.clone(), real.clone(), script.clone());
+                // Without the watcher's opens, when its exec names the file
+                // it runs (the Mac's): its script and its program's own file,
+                // read to run it.
+                if runs.is_empty() {
+                    if let Some(own) = real.as_ref().filter(|e| !e.is_empty()) {
+                        for path in script.iter().chain(Some(own)) {
+                            self.file(p, path, Act::Ran, t);
+                        }
+                    }
                 }
                 self.touched_family(p);
                 self.saw_exec(p, t);
             }
+            What::Run { path, node } => {
+                if is_file(*node) {
+                    self.file(p, path, Act::Ran, t);
+                }
+                let r = self.runs.entry(p).or_default();
+                if r.len() < RUNS {
+                    r.push(path.clone());
+                }
+            }
             What::Exit => {
                 self.procs.exit(p, t);
+                self.runs.remove(&p);
                 // Its closes may still come, a little behind on their pipe.
                 if self.pending.contains_key(&p) {
                     self.ended_pending.push_back((self.hold_now(self.clock.max(self.ticked)), p));
@@ -743,6 +782,8 @@ impl Engine {
                             self.file(p, path, Act::Changed, closed);
                         }
                     }
+                } else if *node == Node::Other {
+                    self.device(p, path, if *write { Act::Write } else { Act::Read }, t);
                 }
             }
             What::Close { path, modified, node } => {
@@ -768,11 +809,13 @@ impl Engine {
             What::Write { path, node } => {
                 if self.settings.on("write") && is_file(*node) {
                     self.file(p, path, Act::Changed, t);
+                } else if self.settings.on("write") && *node == Node::Other {
+                    self.device(p, path, Act::Write, t);
                 }
             }
             What::Create { path, node } => match node {
                 Node::Folder => self.folder(p, path, true, t),
-                Node::Other => {}
+                Node::Other => self.device(p, path, Act::New, t),
                 _ => self.file(p, path, Act::New, t),
             },
             What::Rename { from, to, existed, node } => {
@@ -784,7 +827,7 @@ impl Engine {
             What::Exchange { a, b, folders } => self.exchange(p, a, b, *folders, t),
             What::Unlink { path, node } => match node {
                 Node::Folder => self.folder(p, path, false, t),
-                Node::Other => {}
+                Node::Other => self.device(p, path, Act::Delete, t),
                 _ => {
                     if exact {
                         self.pending_moved(p, path, None);
@@ -820,11 +863,13 @@ impl Engine {
             What::Truncate { path, node } | What::SetMode { path, node } | What::SetOwner { path, node } => {
                 if is_file(*node) {
                     self.file(p, path, Act::Write, t);
+                } else if *node == Node::Other {
+                    self.device(p, path, Act::Write, t);
                 }
             }
             What::Readdir { path } => {
                 if self.settings.on("readdir") {
-                    self.listed(p, path, t);
+                    self.listed(p, path, false, t);
                 }
             }
             What::Stat { path, node } => {
@@ -832,11 +877,15 @@ impl Engine {
                 // of the folder, the entry its listing makes (the owner, Dec
                 // 13 2026: after `ls`, which is eza and reads every entry's
                 // details, comet showed the files but none of the folders).
+                // Either is a details read, not a content read (kind
+                // `details`): no alert for a sensitive one (part ENG-2C4).
                 if self.settings.on("stat") {
                     if *node == Node::Folder {
-                        self.listed(p, path, t);
+                        self.listed(p, path, true, t);
                     } else if is_file(*node) {
-                        self.file(p, path, Act::Read, t);
+                        self.file(p, path, Act::Details, t);
+                    } else if *node == Node::Other {
+                        self.device(p, path, Act::Details, t);
                     }
                 }
             }
@@ -1139,34 +1188,54 @@ impl Engine {
     /// its node's, the space's own folder its root entry's; outside it, a
     /// family's listing makes the folder a box of its own, as an outside
     /// file's (part ENG-2C3: both were dropped with no count).
-    fn listed(&mut self, p: Pidx, path: &str, t: i64) {
+    fn listed(&mut self, p: Pidx, path: &str, details: bool, t: i64) {
         let fam = self.family_space(p);
         let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
         let ctx = ctx!(self);
         for w in &mut self.watched {
             let Some(family) = takes(w, fam, tracked) else { continue };
             match w.rel_of(path).map(str::to_string) {
-                Some(rel) => w.folder_listed(&ctx, &self.procs, p, family, &rel, t),
-                None if family => w.folder_listed_out(&ctx, &self.procs, p, path, t),
+                Some(rel) => w.folder_listed(&ctx, &self.procs, p, family, &rel, details, t),
+                None if family => w.folder_listed_out(&ctx, &self.procs, p, path, details, t),
                 None => {}
             }
         }
     }
 
     /// A folder made or removed by process `p` (Whole Mac takes only its
-    /// families': nothing else of the Mac's, its shape included).
+    /// families': nothing else of the Mac's, its shape included): a touch of
+    /// the folder, "new" or "gone", in the project and, for the space's
+    /// families, outside it (part ENG-2C4: it was a box with no touch in the
+    /// project, nothing outside it).
     fn folder(&mut self, p: Pidx, path: &str, made: bool, t: i64) {
         let fam = self.family_space(p);
         let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
+        let ctx = ctx!(self);
         for w in &mut self.watched {
-            if takes(w, fam, tracked).is_none() {
-                continue;
+            let Some(family) = takes(w, fam, tracked) else { continue };
+            if made {
+                w.folder_made_by(&ctx, &self.procs, p, family, path, t);
+            } else {
+                w.folder_removed_by(&ctx, &self.procs, p, family, path, t);
             }
-            if let Some(rel) = w.inside(path).map(str::to_string) {
-                if made {
-                    w.folder_made(&rel);
-                } else {
-                    w.folder_gone(&rel, t);
+        }
+    }
+
+    /// A device, a named pipe or a socket touched by its path by process
+    /// `p` (/dev/null, /dev/tty, /dev/pts/N): an entry of its own while
+    /// Settings › Show › Devices is on, else counted in `held.devices` (part
+    /// ENG-2C4: `is_file` dropped them with no count). Deleted (a named pipe
+    /// removed), its box is crossed out.
+    fn device(&mut self, p: Pidx, path: &str, act: Act, t: i64) {
+        let fam = self.family_space(p);
+        let tracked = tracks(&self.tracked, &self.procs, &self.herdr, p);
+        let ctx = ctx!(self);
+        for w in &mut self.watched {
+            let Some(family) = takes(w, fam, tracked) else { continue };
+            if family || w.inside(path).is_some() {
+                w.touch_as(&ctx, &self.procs, p, family, path, act, Thing::Device, t);
+                if act == Act::Delete {
+                    w.cross_out_path(path, t);
                 }
             }
         }
@@ -1185,13 +1254,17 @@ impl Engine {
                 w.rename_file(&ctx, &self.procs, p, family, from, to, existed, t);
                 continue;
             }
-            // A folder moves with everything in it; it isn't a touch. Its
-            // files' boxes go with it across the project's edge too (SHOW-E5,
-            // the review of SHOW-E4, its finding 4), as outside it.
+            // A folder moves with everything in it. Its files' boxes go with
+            // it across the project's edge too (SHOW-E5, the review of
+            // SHOW-E4, its finding 4), as outside it. The move is a touch of
+            // both names (part ENG-2C4): its old name gone, its new name new.
+            let mut old_first = false;
             match (w.inside(from).map(str::to_string), w.inside(to).map(str::to_string)) {
                 (Some(f), Some(d)) => w.folder_moved(&ctx, &self.procs, p, family, &f, &d, t),
                 (Some(f), None) => {
                     w.folder_renamed(&ctx, &self.procs, p, family, from, to, t);
+                    w.folder_leaving(&ctx, &self.procs, p, family, from, t);
+                    old_first = true;
                     w.folder_gone(&f, t);
                 }
                 (None, Some(d)) => {
@@ -1199,8 +1272,9 @@ impl Engine {
                     w.folder_renamed(&ctx, &self.procs, p, family, from, to, t);
                 }
                 (None, None) if family => w.folder_renamed(&ctx, &self.procs, p, family, from, to, t),
-                (None, None) => {}
+                (None, None) => continue,
             }
+            w.folder_move_touches(&ctx, &self.procs, p, family, from, to, existed, old_first, t);
         }
     }
 

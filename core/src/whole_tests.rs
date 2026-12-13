@@ -78,7 +78,7 @@ impl S {
         let c = proc(pid, shell, "/bin/zsh");
         self.at(ms + 1, &sh, What::Fork { child: c.clone() });
         let exe = format!("/usr/bin/{name}");
-        self.at(ms + 2, &c, What::Exec { exe: exe.clone(), args: vec![name.into()] });
+        self.at(ms + 2, &c, What::Exec { exe: exe.clone(), args: vec![name.into()], given: None, real: None, script: None });
         proc(pid, shell, &exe)
     }
     fn pic(&mut self, space: usize, ms: i64) -> Value {
@@ -191,7 +191,7 @@ fn tracking_starts_and_stops_and_no_terminal_tracked_means_no_procs() {
     // A child of a child is in the family too (descendants included).
     let grand = proc(32, 31, "/bin/sh");
     s.at(510, &b, What::Fork { child: grand.clone() });
-    s.at(520, &grand, What::Exec { exe: "/usr/bin/touch".into(), args: vec!["touch".into()] });
+    s.at(520, &grand, What::Exec { exe: "/usr/bin/touch".into(), args: vec!["touch".into()], given: None, real: None, script: None });
     s.open(530, &proc(32, 31, "/usr/bin/touch"), "/private/tmp/deep", true);
     assert!(touched(&s.pic(1, 600)).contains(&"private/tmp/deep".to_string()));
     // t3 no longer tracked: what it did stays (the record), what it does next doesn't come.
@@ -222,9 +222,9 @@ fn a_held_process_shows_nothing_it_runs_after_its_terminal_stops_being_tracked()
     s.e.set_tracked(Vec::new());
     let off = s.pic(1, 200);
     let shell = proc(10, 1, "/bin/zsh");
-    s.at(300, &cc, What::Exec { exe: "/usr/bin/curl".into(), args: ["curl", "-H", "Authorization: Bearer abc123", "https://x.example"].map(String::from).to_vec() });
-    s.at(301, &make, What::Exec { exe: "/usr/bin/make".into(), args: ["make", "--password", "hunter2"].map(String::from).to_vec() });
-    s.at(302, &shell, What::Exec { exe: "/usr/bin/ssh".into(), args: ["ssh", "prod-db"].map(String::from).to_vec() });
+    s.at(300, &cc, What::Exec { exe: "/usr/bin/curl".into(), args: ["curl", "-H", "Authorization: Bearer abc123", "https://x.example"].map(String::from).to_vec(), given: None, real: None, script: None });
+    s.at(301, &make, What::Exec { exe: "/usr/bin/make".into(), args: ["make", "--password", "hunter2"].map(String::from).to_vec(), given: None, real: None, script: None });
+    s.at(302, &shell, What::Exec { exe: "/usr/bin/ssh".into(), args: ["ssh", "prod-db"].map(String::from).to_vec(), given: None, real: None, script: None });
     let mac = s.pic(1, 400);
     let procs = mac["procs"].as_array().unwrap();
     let text = mac["procs"].to_string();
@@ -282,7 +282,7 @@ fn a_held_process_that_ended_while_off_stays_as_it_was_kept_when_tracked_again()
     let cc_id = before["procs"].as_array().unwrap().iter().find(|c| c["name"] == "cc").unwrap()["id"].clone();
     assert_eq!(before["alerts"][0]["proc"], cc_id, "{}", before["alerts"]);
     s.e.set_tracked(Vec::new());
-    s.at(300, &cc, What::Exec { exe: "/usr/bin/curl".into(), args: ["curl", "-H", "Authorization: Bearer abc123", "https://x.example"].map(String::from).to_vec() });
+    s.at(300, &cc, What::Exec { exe: "/usr/bin/curl".into(), args: ["curl", "-H", "Authorization: Bearer abc123", "https://x.example"].map(String::from).to_vec(), given: None, real: None, script: None });
     s.at(310, &proc(11, 10, "/usr/bin/curl"), What::Exit);
     s.e.set_tracked(vec!["t1".into()]);
     // A late line of its own (a close, on the close watcher's pipe) comes
@@ -392,7 +392,7 @@ fn whole_macs_own_gates_refuse_a_process_it_doesnt_take() {
     let t = 200 * NS_PER_MS;
     w.rename_file(&ctx, &e.procs, mv, false, "/private/tmp/build/out.o", "/private/tmp/moved.o", false, t);
     w.link(&ctx, &e.procs, mv, false, "/Users/o/.ssh/id_ed25519", "/private/tmp/key-copy", t);
-    w.folder_listed(&ctx, &e.procs, mv, false, "private/tmp/build", t);
+    w.folder_listed(&ctx, &e.procs, mv, false, "private/tmp/build", false, t);
     w.delete(&ctx, &e.procs, mv, false, "/private/tmp/build/out.o", t);
     w.moved(&e.procs, held, false, set.trail, i64::MIN);
     // (Pictured at the same time, so nothing fades between the two.)
@@ -438,7 +438,7 @@ fn a_kept_process_stays_in_its_circle_until_it_acts_while_tracked() {
     let cc = s.child(1, 10, 11, "cc");
     s.open(10, &cc, "/private/tmp/a.o", true);
     s.e.set_tracked(Vec::new());
-    s.at(100, &cc, What::Exec { exe: "/usr/bin/curl".into(), args: ["curl", "x.example"].map(String::from).to_vec() });
+    s.at(100, &cc, What::Exec { exe: "/usr/bin/curl".into(), args: ["curl", "x.example"].map(String::from).to_vec(), given: None, real: None, script: None });
     s.e.set_tracked(vec!["t1".into()]);
     let before = s.pic(1, 200);
     assert!(!before["procs"].to_string().contains("curl"), "{}", before["procs"]);

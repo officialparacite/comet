@@ -326,12 +326,16 @@ pub struct Show {
     pub others: bool,
     /// NAME=value values shown in commands (picture.rs exec_args).
     pub values: bool,
+    /// Devices, named pipes and sockets opened, read or made by their path
+    /// (/dev/null, /dev/tty, /dev/pts/N) recorded and sent, flagged `device`
+    /// (space.rs touch_as; part ENG-2C4: they were dropped with no count).
+    pub devices: bool,
 }
 
 /// The Show switches' keys, in settings.json's and the answer's order.
-pub const SHOW_KEYS: [&str; 6] = ["library", "repeats", "backups", "shells", "others", "values"];
+pub const SHOW_KEYS: [&str; 7] = ["library", "repeats", "backups", "shells", "others", "values", "devices"];
 /// A word that isn't a Show switch, or a value that isn't on or off.
-pub const SHOW_HOLDS: &str = "library, repeats, backups, shells, others and values";
+pub const SHOW_HOLDS: &str = "library, repeats, backups, shells, others, values and devices";
 /// Why Other accounts' programs can't act on Linux yet (the settings
 /// answer's `show_why.others`): serve does act on show.others (want-others,
 /// CONTRACT.md §6), but the watcher's wide mode hasn't been checked on a
@@ -347,6 +351,7 @@ fn show_is(key: &str) -> &'static str {
         "backups" => "it's true (a save's backup file gets its own row) or false (counted, not drawn)",
         "shells" => "it's true (every terminal's shell a comet, idle ones too) or false (an agent stands for its shell)",
         "others" => "it's true (other accounts' programs shown) or false (counted, not drawn)",
+        "devices" => "it's true (devices such as /dev/null drawn as dim rows) or false (counted, not drawn)",
         _ => "it's true (values in commands shown) or false (written NAME=•••)",
     }
 }
@@ -361,6 +366,7 @@ impl Show {
             "shells" => self.shells,
             "others" => self.others,
             "values" => self.values,
+            "devices" => self.devices,
             _ => return None,
         })
     }
@@ -374,6 +380,7 @@ impl Show {
             "shells" => &mut self.shells,
             "others" => &mut self.others,
             "values" => &mut self.values,
+            "devices" => &mut self.devices,
             _ => return false,
         };
         *slot = on;
@@ -1298,9 +1305,9 @@ mod tests {
             ("{\"show\": {\"library\": \"yes\"}}", "show.library is \"yes\": it's true (library reads drawn as dim rows) or false (counted, not drawn)"),
             ("{\"show\": {\"values\": 1}}", "show.values is 1: it's true (values in commands shown) or false (written NAME=•••)"),
             ("{\"show\": {\"others\": null}}", "show.others is null: it's true (other accounts' programs shown) or false"),
-            ("{\"show\": {\"x\": true}}", "show has x: it holds library, repeats, backups, shells, others and values"),
+            ("{\"show\": {\"x\": true}}", "show has x: it holds library, repeats, backups, shells, others, values and devices"),
             ("{\"show\": {\"Library\": true}}", "show has Library: it holds"),
-            ("{\"show\": true}", "show is true: it's an object of library, repeats, backups, shells, others and values"),
+            ("{\"show\": true}", "show is true: it's an object of library, repeats, backups, shells, others, values and devices"),
             ("{\"show\": null}", "show is null: it's an object of"),
         ] {
             let e = Settings::parse(text, Platform::Mac).unwrap_err();
@@ -1314,7 +1321,7 @@ mod tests {
             assert_eq!(c(&format!("show {key} off")).unwrap(), Change::Show(key, false));
         }
         for (bad, says) in [
-            ("show lib on", "Show's switches are library, repeats, backups, shells, others and values, not lib"),
+            ("show lib on", "Show's switches are library, repeats, backups, shells, others, values and devices, not lib"),
             ("show Library on", "not Library"),
             ("show library yes", "a Show switch is on or off, not yes"),
             ("show library true", "a Show switch is on or off, not true"),

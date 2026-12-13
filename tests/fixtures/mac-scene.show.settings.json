@@ -19,6 +19,7 @@
     "backups": true,
     "shells": true,
     "others": true,
-    "values": true
+    "values": true,
+    "devices": true
   }
 }

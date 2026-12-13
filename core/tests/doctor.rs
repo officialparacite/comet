@@ -128,7 +128,7 @@ fn doctor_reads_what_launchd_loaded() {
         names,
         [
             "watcher's jobs", "watcher's folder", "pipes", "want folder", "watcher's errors", "state folder", "engine", "launch agent", "events",
-            "spaces' folders", "Herdr", "installed", "settings"
+            "spaces' folders", "Herdr", "installed", "settings", "not watched"
         ]
     );
     let failing: Vec<&Value> = d["checks"].as_array().unwrap().iter().filter(|c| c["ok"] != true).collect();

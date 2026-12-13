@@ -1673,10 +1673,10 @@ impl Listing {
     /// File `n`, touched inside a stub, let go while it's still there
     /// (space.rs: past IN_CAP): its folder's count keeps it, its node is
     /// freed for another.
-    pub fn let_go_file(&mut self, n: Nid) {
-        let Some(p) = self.nodes[n].parent else { return };
+    pub fn let_go_file(&mut self, n: Nid) -> Option<Nid> {
+        let p = self.nodes[n].parent?;
         if self.nodes[n].folder || self.nodes[p].children.get(&self.nodes[n].name) != Some(&n) {
-            return;
+            return None;
         }
         // Still there: the stub it's in keeps how deep it is.
         if let (None, Some(s)) = (self.nodes[n].gone, self.stub_of(p)) {
@@ -1692,6 +1692,7 @@ impl Listing {
             self.known(p, -1);
         }
         self.release(n);
+        Some(p)
     }
 
     /// Folder `n`, made from a read of it (it wasn't in the listing, nor
@@ -1718,20 +1719,42 @@ impl Listing {
     /// past IN_CAP, part ENG-2C3): its touch goes, and its node too when
     /// nothing is known in it (a node of its own was all it had); one with
     /// nodes in it keeps its node for them.
-    pub fn let_go_folder(&mut self, n: Nid) {
+    pub fn let_go_folder(&mut self, n: Nid) -> Option<Nid> {
         if n == ROOT || !self.nodes[n].folder {
-            return;
+            return None;
         }
         self.nodes[n].state = None;
         self.stated.remove(&n);
-        let Some(p) = self.nodes[n].parent else { return };
+        let p = self.nodes[n].parent?;
         if self.nodes[p].loaded || !self.nodes[n].kids.is_empty() || self.nodes[p].children.get(&self.nodes[n].name) != Some(&n) {
-            return;
+            return None;
         }
         let name = self.nodes[n].name.clone();
         self.nodes[p].children.remove(&name);
         self.nodes[p].kids.retain(|&k| k != n);
         self.release(n);
+        Some(p)
+    }
+
+    /// Folder `p` and the folders above it inside a folded folder, each
+    /// freed once nothing is left in it: no touch, no kids, not crossed
+    /// out, not sensitive, not unfolded by the monitor, nothing pointing at
+    /// it (`keep`), up to the folded folder itself or a listed one (the
+    /// review of ENG-2C3, its finding 1).
+    pub fn free_empty_up(&mut self, mut p: Nid, keep: &HashSet<Nid>) {
+        while p != ROOT {
+            let node = &self.nodes[p];
+            let Some(up) = node.parent else { return };
+            let empty = !node.free && node.folder && !node.loaded && node.count.is_none() && node.kids.is_empty() && node.state.is_none() && node.gone.is_none() && !node.sensitive;
+            if !empty || keep.contains(&p) || self.opened.contains_key(&p) || self.nodes[up].loaded || self.nodes[up].children.get(&node.name) != Some(&p) {
+                return;
+            }
+            let name = node.name.clone();
+            self.nodes[up].children.remove(&name);
+            self.nodes[up].kids.retain(|&k| k != p);
+            self.release(p);
+            p = up;
+        }
     }
 
     /// Node `n`, taken out of its folder already, freed for another.

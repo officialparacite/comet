@@ -417,7 +417,7 @@ fn replay_the_scene_with_every_show_switch_on() {
         SCENE_END,
     ]);
     check_answer("mac-scene-show", &p);
-    let all_on = serde_json::json!({"library": true, "repeats": true, "backups": true, "shells": true, "others": true, "values": true});
+    let all_on = serde_json::json!({"library": true, "repeats": true, "backups": true, "shells": true, "others": true, "values": true, "devices": true});
     for pic in &p {
         assert_eq!(pic["show"], all_on);
         assert_eq!((pic["held"]["others"].as_u64(), pic["held"]["idle"].as_u64()), (Some(0), Some(0)), "{}", pic["held"]);
@@ -610,15 +610,19 @@ fn replay_the_workload() {
     let key = outside(end, "$TMPDIR/comet-workload.mg4Z0t/fakehome/.ssh/id_ed25519");
     assert_eq!(key["sensitive"], true);
     // Two alerts on the fake key: the workload wrote it while making it (the
-    // recording caught that), and the secret step's cat read it.
+    // recording caught that), and the secret step's cat read it; (ENG-2C4)
+    // and one for the fake .ssh folder made, a sensitive place's touch.
     let alerts = end["alerts"].as_array().unwrap();
-    assert_eq!(alerts.len(), 2);
-    assert!(alerts[1]["proc"].as_str().unwrap().ends_with("/bash/cat"));
+    assert_eq!(alerts.len(), 3, "{}", end["alerts"]);
+    assert!(alerts.iter().any(|a| a["path"].as_str().unwrap().ends_with("fakehome/.ssh")), "{}", end["alerts"]);
+    assert!(alerts.iter().any(|a| a["proc"].as_str().unwrap().ends_with("/bash/cat")));
     // (E8) Each file one level below the temp folder its own box, no group.
     for f in ["manifest.tsv", "outside/notes.txt"] {
         assert!(outside(end, &format!("$TMPDIR/comet-workload.mg4Z0t/{f}"))["count"].is_null());
     }
-    assert!(end["outside"].as_array().unwrap().iter().all(|o| o["path"] != "$TMPDIR/comet-workload.mg4Z0t"), "no group box");
+    // (ENG-2C4: the temp folder itself is an entry, a folder the workload
+    // made: its own touch, no group's count.)
+    assert!(end["outside"].as_array().unwrap().iter().all(|o| o["path"] != "$TMPDIR/comet-workload.mg4Z0t" || (o["folder"] == true && o["count"].is_null())), "no group box");
     assert!(end["outside"].as_array().unwrap().iter().all(|o| !o["path"].as_str().unwrap().starts_with("/dev/")), "devices aren't files");
     // The 12 copies of cat ran by one parent: one circle (they ended within 5 s of the end).
     let many = end["procs"].as_array().unwrap().iter().filter(|c| c["name"] == "cat").map(|c| c["count"].as_u64().unwrap()).max().unwrap();
@@ -791,11 +795,11 @@ fn story(p: &[Value]) {
         let trail: Vec<&str> = cargo["trail"].as_array().unwrap().iter().map(|s| s[0].as_str().unwrap()).collect();
         assert_eq!(trail.last(), cargo["at"].as_str().as_ref());
         assert!(trail.len() == 8 && trail.iter().all(|s| s.starts_with("target/debug/") && file_entry(pic, s)["did"].is_string()), "{trail:?}");
-        // target folded (git ignores it), all of it new: (E9) no touch of
-        // its own (the folder wasn't listed), its files' their own entries,
-        // the most done among them new.
+        // target folded (git ignores it), all of it new: its files' their
+        // own entries, the most done among them new; (ENG-2C4) its own entry
+        // has cargo's touch: cargo made it.
         let target = file(pic, "target");
-        assert_eq!((&target["folded"], target.get("did")), (&Value::Bool(true), None));
+        assert_eq!((&target["folded"], target["did"].as_str()), (&Value::Bool(true), Some("new")));
         let under: Vec<&Value> = pic["files"].as_array().unwrap().iter().filter(|f| f["path"].as_str().unwrap().starts_with("target/")).collect();
         assert!(!under.is_empty() && under.iter().any(|f| f["did"] == "new"), "{} under target/", under.len());
     }
@@ -803,11 +807,14 @@ fn story(p: &[Value]) {
     // and quit. Quitting, it deleted its swap file: a delete is a touch (the
     // owner's answer of Dec 9 2026), so its circle sits on the swap file
     // (E8: its exact path, no ~/.local/state group), main.rs the step before.
+    // (ENG-2C4) Then it removed its temp folder: a folder removed is a
+    // touch too, the comet's last step.
     let nvim = find_proc(saved, "/nvim");
     let swap = "~/.local/state/nvim/swap/%private%var%folders%00%owner%T%comet-scene.km0A2o%rift%src%main.rs.swp";
-    assert_eq!((nvim["at"].as_str(), &nvim["agent"], nvim["terminal"].as_str()), (Some(swap), &Value::Null, Some("t2")));
+    let tmp = "$TMPDIR/nvim.owner/MRoAYc";
+    assert_eq!((nvim["at"].as_str(), &nvim["agent"], nvim["terminal"].as_str()), (Some(tmp), &Value::Null, Some("t2")));
     let steps: Vec<&str> = nvim["trail"].as_array().unwrap().iter().map(|s| s[0].as_str().unwrap()).collect();
-    assert_eq!(steps[steps.len() - 2..], ["src/main.rs", swap]);
+    assert_eq!(steps[steps.len() - 3..], ["src/main.rs", swap, tmp]);
     assert!(outside(saved, swap)["gone"].is_number(), "deleted: crossed out");
     assert!(drawn(saved, nvim) && nvim["running"] == false, "ended 0.2 s ago: dim");
     assert_eq!(file(saved, "src/main.rs")["did"], "write");
@@ -888,7 +895,13 @@ fn e9b_the_scene_half_an_hour_on_counts_nothing_left_out() {
         "--at",
         "2026-12-08T12:45:08.707Z",
     ]);
-    for (pic, at) in p.iter().zip(["the end", "31 minutes on", "36 minutes on"]) {
+    // (ENG-2C4) At its end the build's last seconds of renames' old names
+    // and its folders made and removed are entries too, over the cap: what
+    // it cuts is counted (the newest touches first, old names last).
+    let touched = |pic: &Value| ["files", "outside"].iter().map(|l| pic[*l].as_array().unwrap().iter().filter(|e| e.get("did").is_some()).count()).sum::<usize>();
+    let left = |pic: &Value| pic["files_left"].as_u64().unwrap() + pic["outside_left"].as_u64().unwrap();
+    assert!(left(&p[0]) == 0 || touched(&p[0]) >= 4_000 - 10, "the end: {} cut with {} sent", left(&p[0]), touched(&p[0]));
+    for (pic, at) in p.iter().zip(["the end", "31 minutes on", "36 minutes on"]).skip(1) {
         assert_eq!((pic["files_left"].as_u64(), pic["outside_left"].as_u64()), (Some(0), Some(0)), "{at}");
     }
     // (E9b, the review's finding 7) 31 minutes on, inside the window (the

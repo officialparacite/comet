@@ -963,7 +963,7 @@ impl Reader {
             Owner(&'a [u8]),
             Refused,
             Forked(i32, i64, i32),
-            Ran(&'a [u8], u64, u64, Vec<u8>),
+            Ran(u64, &'a [u8], u64, u64, Vec<u8>),
             Ended,
             Closed(bool, &'a [u8]),
             Listed(&'a [u8]),
@@ -1059,7 +1059,7 @@ impl Reader {
             }
             b'x' => {
                 c.sp()?;
-                c.num()?;
+                let how = c.num()?;
                 c.sp()?;
                 let exe = c.string()?;
                 c.sp()?;
@@ -1070,7 +1070,7 @@ impl Reader {
                 let args = c.hex_to_eol()?;
                 // hex_to_eol took the newline: step back so eol() below takes it.
                 c.i -= 1;
-                Body::Ran(exe, argc, arglen, args)
+                Body::Ran(how, exe, argc, arglen, args)
             }
             b'e' => {
                 c.sp()?;
@@ -1130,7 +1130,12 @@ impl Reader {
         match body {
             Body::Open(flags, mode, p) => {
                 if flags & 16 != 0 {
+                    // A file the kernel opened to run a program (part
+                    // ENG-2C4: only counted before).
                     self.counts.exec_opens += 1;
+                    if let Some(path) = self.got_path(p, true) {
+                        give(self, What::Run { path, node: node_of(mode) });
+                    }
                 } else if let Some(path) = self.got_path(p, true) {
                     let node = node_of(mode);
                     if flags & 4 != 0 {
@@ -1210,8 +1215,11 @@ impl Reader {
                 let child = Proc { pid: child, start: sh.wall(cstart), ppid: cppid, ruid: uid, euid, auid: luid, exe };
                 give(self, What::Fork { child });
             }
-            Body::Ran(exe, argc, arglen, args) => {
+            Body::Ran(how, exe, argc, arglen, args) => {
                 let exe = self.text(exe);
+                // HOW 1: the path of the file run, from its own open (links
+                // followed); 0: the path as execve was given it.
+                let (given, real) = if how == 1 { (None, Some(exe.clone())) } else { (Some(exe.clone()), None) };
                 let cut = arglen > args.len() as u64;
                 let mut parts: Vec<&[u8]> = args.split(|&b| b == 0).collect();
                 if !cut && parts.last().is_some_and(|l| l.is_empty()) {
@@ -1227,7 +1235,7 @@ impl Reader {
                 }
                 let _ = argc;
                 sh.keep(key, exe.clone());
-                give(self, What::Exec { exe, args: list });
+                give(self, What::Exec { exe, args: list, given, real, script: None });
             }
             Body::Ended => {
                 sh.ended(key, t);
@@ -1482,16 +1490,18 @@ mod tests {
                 What::SetMode { path: st("/a"), node: Node::File },
                 What::SetOwner { path: st("/a"), node: Node::Unknown },
                 What::Fork { child },
-                What::Exec { exe: st("/usr/bin/ls"), args: vec![st("ls"), st("-l")] },
+                What::Exec { exe: st("/usr/bin/ls"), args: vec![st("ls"), st("-l")], given: None, real: Some(st("/usr/bin/ls")), script: None },
                 What::Exit,
                 What::Close { path: st("/a"), modified: true, node: Node::File },
                 What::Readdir { path: st("/d") },
                 What::Stat { path: st("/d"), node: Node::Folder },
+                // (Part ENG-2C4) The exec's own open: a file the kernel opened to run a program.
+                What::Run { path: st("/usr/bin/ls"), node: Node::File },
             ]
         );
         assert_eq!((r.counts.refused, r.counts.exec_opens, r.counts.lines, r.counts.bad, r.counts.missed), (1, 1, 17, 0, 0));
         // The reader's own numbers, one an event.
-        assert_eq!(ev.iter().map(|e| e.seq).collect::<Vec<_>>(), (1..=16).collect::<Vec<u64>>());
+        assert_eq!(ev.iter().map(|e| e.seq).collect::<Vec<_>>(), (1..=17).collect::<Vec<u64>>());
         // After its exec, the process runs ls.
         assert_eq!(ev[12].proc.exe, "/usr/bin/ls");
     }
@@ -1569,8 +1579,9 @@ mod tests {
         t += &format!("{} 1 {} 2 2000 {}\n", head('x', 0, 1, 6_000_000_001, 7), s(b"/usr/bin/cc"), hex(b"cc\0-o"));
         t += &format!("{} 0 {} 0 0 \n", head('x', 0, 2, 6_000_000_002, 7), s(b"./run"));
         let (ev, r) = read(t.as_bytes());
-        assert_eq!(ev[0].what, What::Exec { exe: "/usr/bin/cc".into(), args: vec!["cc".into(), "-o…".into()] });
-        assert_eq!(ev[1].what, What::Exec { exe: "./run".into(), args: vec![] });
+        // (Part ENG-2C4) HOW 1: the file's real path; HOW 0: the path as given.
+        assert_eq!(ev[0].what, What::Exec { exe: "/usr/bin/cc".into(), args: vec!["cc".into(), "-o…".into()], given: None, real: Some("/usr/bin/cc".into()), script: None });
+        assert_eq!(ev[1].what, What::Exec { exe: "./run".into(), args: vec![], given: Some("./run".into()), real: None, script: None });
         assert_eq!(r.counts.args_cut, 1);
     }
 

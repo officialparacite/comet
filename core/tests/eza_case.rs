@@ -110,15 +110,22 @@ fn check_scene(p: &Value, sys: &str, scene: &str, init: bool) -> u64 {
 
 fn check(sys: &str, init: bool) {
     let p = pictures(sys, init);
+    // (ENG-2C4) Each scene's eza also read its own program to run it: a
+    // library-kind read, counted.
     let first = check_scene(&p[0], sys, "outside", init);
-    assert_eq!(p[0]["hidden_reads"].as_u64(), Some(first), "{sys}: each library read counted");
+    assert_eq!(p[0]["hidden_reads"].as_u64(), Some(first + 1), "{sys}: each library read counted");
     let second = check_scene(&p[1], sys, "own", init);
-    assert_eq!(p[1]["hidden_reads"].as_u64(), Some(first + second), "{sys}");
-    // .env's details read by git's status: a sensitive file read, in both.
-    let alerts: Vec<&str> = p[1]["alerts"].as_array().unwrap().iter().map(|a| a["path"].as_str().unwrap()).collect();
-    let env = if init { ["home/owner/projects/.env", "home/owner/Desktop/Projects/herdr-ram/.env"] } else { ["~/projects/.env", ".env"] };
-    let env: Vec<String> = env.iter().map(|e| if init && sys == "mac" { e.replace("home/", "Users/") } else { e.to_string() }).collect();
-    assert_eq!(alerts, env, "{sys}: {}", p[1]["alerts"]);
+    assert_eq!(p[1]["hidden_reads"].as_u64(), Some(first + second + 2), "{sys}");
+    // .env's details read by git's status reads none of its secret (the
+    // lead's ruling, ENG-2C4): no alert, in either scene; its entry is sent,
+    // sensitive, its row's kind `details`.
+    assert!(p[1]["alerts"].as_array().unwrap().is_empty(), "{sys}: {}", p[1]["alerts"]);
+    let env = if init { "home/owner/projects/.env".to_string() } else { ".env".to_string() };
+    let env = if init && sys == "mac" { env.replace("home/", "Users/") } else { env };
+    let list = if init { "files" } else { "outside" };
+    let entry = p[1][list].as_array().unwrap().iter().chain(p[1]["files"].as_array().unwrap()).find(|f| f["path"] == env.as_str() || f["path"] == "~/projects/.env").unwrap_or_else(|| panic!("{sys}: no {env}"));
+    assert_eq!(entry["sensitive"], true, "{entry}");
+    assert!(entry["who"].as_array().unwrap().iter().any(|w| w.get(4).is_some_and(|k| k.get("details").is_some())), "{entry}");
     // Nothing more in the picture than eza touched: each entry with a touch
     // is one of the recording's paths.
     let e = expect();

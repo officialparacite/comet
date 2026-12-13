@@ -563,7 +563,7 @@ fn the_settings_answer_carries_the_show_switches() {
     f.run_ok(&["settings", "show", "values", "on"]).unwrap();
     let before = std::fs::read_to_string(f.config.join("settings.json")).unwrap();
     for (args, says) in [
-        (&["settings", "show", "lib", "on"][..], "Show's switches are library, repeats, backups, shells, others and values, not lib"),
+        (&["settings", "show", "lib", "on"][..], "Show's switches are library, repeats, backups, shells, others, values and devices, not lib"),
         (&["settings", "show", "library", "yes"], "a Show switch is on or off, not yes"),
         (&["settings", "show", "library"], "show KEY on|off"),
     ] {

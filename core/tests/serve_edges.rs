@@ -664,7 +664,9 @@ fn exact_changes_hold_whichever_pipe_comes_first() {
     std::thread::sleep(Duration::from_millis(300));
     let q = f.next(&["--after", &q["seq"].as_u64().unwrap().to_string(), "--wait", "0.5"]);
     let tmp_box = find(&q, "src/a.rs.tmp").unwrap();
-    assert!(tmp_box.get("did").is_none(), "no write of the temp file's own: {tmp_box}");
+    // No write of the temp file's own; (ENG-2C4) only the rename's mark on
+    // its old name, counting nothing.
+    assert!(tmp_box["who"].as_array().is_some_and(|w| w.iter().all(|r| r[2] == 0 && r[4].get("gone").is_some())), "no write of the temp file's own: {tmp_box}");
     assert_eq!(did(&q, "src/a.rs"), "write");
     // vim ends: its file is closed as it does, and that close comes after the exit.
     let t = now_ms();

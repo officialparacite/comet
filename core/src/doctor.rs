@@ -1187,8 +1187,17 @@ pub(crate) fn shared_checks(paths: &Paths, status: &Option<Value>, state_ok: boo
         (Ok(_), Ok(_), Some(t)) => check("settings", false, t),
         (Err(e), _, t) | (_, Err(e), t) => check("settings", false, [Some(said(e)), t].into_iter().flatten().collect::<Vec<_>>().join("; ")),
     });
+    out.push(check("not watched", true, NOT_WATCHED));
     out
 }
+
+/// What comet doesn't see yet, on either system (part ENG-2C4, from the
+/// truth check of Dec 13 2026; changes-protocol.md says the same, and
+/// Settings › Watch shows it): neither watcher delivers these as events
+/// (the Mac's eslogger isn't asked for utimes, readlink, access, chdir or
+/// lookup; Linux's probes see none of them), and comet adds no watcher kind
+/// in round 2c. The shell's words need its hook (round 3).
+pub const NOT_WATCHED: &str = "comet doesn't see these yet: a file's times set (touch on a file that's there: utimensat), a link's target read (readlink), a check that a file can be read or run (access), a folder entered (cd), a lookup of a path that isn't there, the shell's search through PATH, what the shell typed and how it read it (alias, function, builtin: its hook comes in round 3), pipes, sockets and connections, signals, exit codes, a program's environment, what programs print";
 
 
 /// The settings line's words for track.json, None when there's nothing to
@@ -1233,6 +1242,7 @@ fn show_said(s: &Settings) -> String {
             "backups" => "backup files in saves shown",
             "shells" => "every terminal's shell a comet",
             "others" => "other accounts' programs shown",
+            "devices" => "devices shown",
             _ => "values in commands shown",
         })
         .collect();
@@ -1480,6 +1490,7 @@ mod tests {
             ("shells", "every terminal's shell a comet"),
             ("others", "other accounts' programs shown"),
             ("values", "values in commands shown"),
+            ("devices", "devices shown"),
         ];
         for (key, says) in words {
             let mut s = d.clone();

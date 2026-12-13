@@ -1163,7 +1163,8 @@ fn a_folders_rename_is_a_folders_by_its_line_or_where_it_went() {
     assert!(entry(&pic, "in1/f1.txt").is_some(), "its file listed from disk: {}", pic["files"]);
     for name in ["in1", "in2"] {
         let e = entry(&pic, name).unwrap_or_else(|| panic!("{name} isn't in the picture: {}", pic["files"]));
-        assert!(e["folder"] == true && e.get("did").is_none(), "{name}: drawn as a folder, no file made: {e}\n{}", pic["files"]);
+        // (ENG-2C4: the move is a touch of its new name: new, a folder's.)
+        assert!(e["folder"] == true && e["did"] == "new", "{name}: drawn as a folder, no file made: {e}\n{}", pic["files"]);
     }
     let note = entry(&pic, "in2/note.txt").unwrap_or_else(|| panic!("stash2's box didn't move under in2/: {}", pic["files"]));
     assert_eq!(note["did"], "read", "its history with it: {note}");

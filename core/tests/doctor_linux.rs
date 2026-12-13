@@ -191,6 +191,14 @@ fn doctor_on_linux_runs_only_linuxs_checks() {
     for linux in ["bpftrace", "kernel", "watcher's files", "watcher's units", "user service", "self-test"] {
         assert!(own.iter().any(|n| n == linux), "no {linux}: {own:?}");
     }
+    // (Part ENG-2C4) What comet doesn't watch yet is said, last, on both systems.
+    let checks = s.doctor();
+    let last = checks.last().unwrap();
+    assert_eq!((last["name"].as_str(), last["ok"].as_bool()), (Some("not watched"), Some(true)), "{last}");
+    let said = last["say"].as_str().unwrap();
+    for words in ["utimensat", "readlink", "access", "a folder entered (cd)", "isn't there", "PATH", "alias, function, builtin", "pipes", "signals", "exit codes", "environment", "print"] {
+        assert!(said.contains(words), "{words}: {said}");
+    }
 }
 
 #[test]

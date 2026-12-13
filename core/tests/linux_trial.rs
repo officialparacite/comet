@@ -488,7 +488,8 @@ fn replay_the_trial_with_file_details_on() {
         .as_array()
         .unwrap()
         .iter()
-        .filter(|f| f["folder"] == true && f["did"] == "read")
+        // (ENG-2C4: a folder made is a touch too, so `did` may say new.)
+        .filter(|f| f["folder"] == true && f.get("did").is_some())
         .map(|f| {
             let who = f["who"].as_array().unwrap().iter().map(|w| w[0].as_str().unwrap().rsplit('/').next().unwrap().to_string()).collect();
             (f["path"].as_str().unwrap().to_string(), who)

@@ -96,7 +96,8 @@ Herdr space for comet's monitor to draw.
       (library reads drawn), repeats (each run its own comet), backups
       (backup files in saves), shells (every terminal's shell, idle ones
       too), others (other accounts' programs), values (NAME=value values
-      in commands, else NAME=•••).
+      in commands, else NAME=•••), devices (/dev/null, /dev/tty and other
+      devices, pipes and sockets opened by path).
 
   comet-core execs [--after N [--run RUN]] [--wait SECONDS]
       The programs started in the terminals of the spaces comet watches

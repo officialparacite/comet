@@ -72,7 +72,7 @@ impl S {
         self.at(ms, parent.clone(), What::Fork { child: child.clone() });
     }
     pub(crate) fn exec(&mut self, ms: i64, p: &Proc, exe: &str, args: &[&str]) {
-        self.at(ms, p.clone(), What::Exec { exe: exe.into(), args: args.iter().map(|a| a.to_string()).collect() });
+        self.at(ms, p.clone(), What::Exec { exe: exe.into(), args: args.iter().map(|a| a.to_string()).collect(), given: None, real: None, script: None });
     }
     pub(crate) fn exit(&mut self, ms: i64, p: &Proc) {
         self.at(ms, p.clone(), What::Exit);
@@ -196,8 +196,9 @@ fn trails_hold_the_last_n_files_and_fold_steps_in_one_box() {
     assert_eq!(trail, [(".git/f0".to_string(), 21), (".git/f1".into(), 22), (".git/f2".into(), 24)], "oldest first, the last 3");
     assert_eq!(circle(&p, "walk")["at"], ".git/f2");
     let git = file(&p, ".git");
-    // (E9) The fold's own entry has no touch (it wasn't listed itself); its files' are their own.
-    assert_eq!((git["folded"].as_bool(), git["count"].as_u64(), git.get("did")), (Some(true), Some(3), None));
+    // (E9) Its files' touches are their own. (ENG-2C4) The fold's own entry
+    // has walk's: it made the folder.
+    assert_eq!((git["folded"].as_bool(), git["count"].as_u64(), git["did"].as_str()), (Some(true), Some(3), Some("new")));
     assert_eq!((file(&p, ".git/f0")["did"].as_str(), file(&p, ".git/f2")["did"].as_str()), (Some("new"), Some("new")));
     assert_eq!(git.get("cells"), None, "(E10) no dots: nothing reads them");
 }
@@ -277,6 +278,8 @@ fn folders_and_devices_are_no_files() {
     assert!(p["outside"].as_array().unwrap().is_empty());
     assert!(p["procs"].as_array().unwrap().iter().all(|c| c["name"] != "sh"), "it touched no file: no circle");
     assert_eq!(p["hidden_reads"], 0);
+    // (ENG-2C4) The device is counted, held back while Show › Devices is off.
+    assert_eq!(p["held"]["devices"], 1);
 }
 
 #[test]
@@ -543,9 +546,10 @@ fn exact_changes_a_close_that_comes_after_its_files_rename_is_the_new_names() {
     s.at(60, ed.clone(), What::Unlink { path: "/w/p/src/b.rs.tmp".into(), node: Node::File });
     s.at(50, ed.clone(), close("/w/p/src/b.rs.tmp"));
     let p = s.pic(100);
-    // The temp file's old name shows crossed out, as with the close first: no write of its own.
+    // The temp file's old name shows crossed out, as with the close first: no
+    // write of its own; (ENG-2C4) the rename's mark, counting nothing.
     let tmp = file(&p, "src/a.rs.tmp");
-    assert!(tmp.get("gone").is_some() && tmp.get("did").is_none(), "{tmp}");
+    assert!(tmp.get("gone").is_some() && tmp["who"].as_array().unwrap().iter().all(|w| w[2] == 0 && w[4].get("gone").is_some()), "{tmp}");
     assert_eq!(file(&p, "README.md")["did"], "write", "{}", file(&p, "README.md"));
     let b = file(&p, "src/b.rs.tmp");
     assert!(b.get("gone").is_some(), "still crossed out: {b}");
@@ -991,7 +995,11 @@ fn fix_d8_a_lock_put_in_place_keeps_its_history() {
     let d = file(&p, "data/db");
     assert_eq!(d["did"], "new", "made while watched: {d}");
     let l = file(&p, "data/db.lock");
-    assert!(l.get("who").is_none() && l["gone"] == 320, "{l}");
+    // (ENG-2C4) Its old name marked gone by the rename that put it in
+    // place, counting nothing; the first rename's mark went with the lock
+    // made there again, so db carries no gone.
+    assert_eq!((l["gone"].as_i64(), &l["who"]), (Some(320), &serde_json::json!([["10@10/git", "write", 0, 320, {"gone": 320}]])), "{l}");
+    assert!(d["who"].as_array().unwrap().iter().all(|w| w.get(4).is_none_or(|k| k.get("gone").is_none())), "{d}");
     let git = circle(&p, "git");
     assert_eq!((git["count"].as_u64(), git["at"].as_str()), (Some(2), Some("data/db")));
     assert_eq!((git["read"].as_u64(), git["written"].as_u64()), (Some(1), Some(1)), "one file, db, read and written");
@@ -1003,7 +1011,8 @@ fn fix_d8_a_lock_put_in_place_keeps_its_history() {
     let p = s.pic(600);
     assert_eq!(file(&p, "data/db")["gone"], 492);
     assert_eq!(file(&p, "data/db")["did"], "new");
-    assert!(file(&p, "data/db.lock").get("who").is_none());
+    // (ENG-2C4) The lock's name keeps only the rename's mark, counting nothing.
+    assert!(file(&p, "data/db.lock")["who"].as_array().unwrap().iter().all(|w| w[2] == 0 && w[4].get("gone").is_some()));
 }
 
 #[test]
@@ -1134,8 +1143,8 @@ fn basht_1_a_folder_renamed_outside_the_project_takes_its_files_histories_along(
     // `rm -r d2`: the old names leave the picture (their files are gone
     // from there; they stayed live, made by S), and d2's files carry what
     // was done to them as d1's (made by S, then read and deleted; they came
-    // with cat's and rm's rows alone). A folder move isn't a touch: mv has
-    // no row.
+    // with cat's and rm's rows alone). (ENG-2C4) A folder's move is a touch
+    // of both names: mv's comet marks ~/bt/d1 gone and ~/bt/d2 new.
     let mut s = S::new();
     let bash = family(&mut s, "bash");
     let id = |name: &str| format!("10@10/bash/{name}");
@@ -1151,6 +1160,8 @@ fn basht_1_a_folder_renamed_outside_the_project_takes_its_files_histories_along(
     let mv = run(&mut s, 30, 1_050, "/bin/mv");
     s.at(1_060, mv, What::Rename { from: "/Users/o/bt/d1".into(), to: "/Users/o/bt/d2".into(), existed: false, node: Node::Folder });
     let p = s.pic(1_200);
+    let mv_trail: Vec<String> = circle(&p, "mv")["trail"].as_array().unwrap().iter().map(|t| t[0].as_str().unwrap().to_string()).collect();
+    assert_eq!(mv_trail, ["~/bt/d1", "~/bt/d2"], "(ENG-2C4) the move, a touch of both names");
     assert!(outside_box(&p, "~/bt/d1/a.txt").is_none() && outside_box(&p, "~/bt/d1/b.txt").is_none(), "{}", p["outside"]);
     let made = |p: &Value, f: &str| outside_box(p, &format!("~/bt/d2/{f}.txt")).cloned().unwrap_or_else(|| panic!("~/bt/d2/{f}.txt: {}", p["outside"]));
     assert_eq!((made(&p, "a")["did"].as_str(), &made(&p, "a")["who"]), (Some("new"), &serde_json::json!([["10@10/bash", "new", 1, 540]])));
@@ -1165,7 +1176,7 @@ fn basht_1_a_folder_renamed_outside_the_project_takes_its_files_histories_along(
     assert_eq!((a["did"].as_str(), &a["who"]), (Some("new"), &serde_json::json!([[id("rm"), "write", 1, 2_100, {"gone": 2_100}], [id("cat"), "read", 1, 1_570], ["10@10/bash", "new", 1, 540]])), "{a}");
     let b = made(&p, "b");
     assert_eq!((b["did"].as_str(), &b["who"]), (Some("new"), &serde_json::json!([[id("rm"), "write", 1, 2_101, {"gone": 2_101}], ["10@10/bash", "new", 1, 541]])), "{b}");
-    assert!(p["procs"].as_array().unwrap().iter().all(|c| c["name"] != "mv"), "a folder move isn't a touch");
+    assert_eq!((outside_box(&p, "~/bt/d1").map(|b| b["gone"].clone()), outside_box(&p, "~/bt/d2").map(|b| b["folder"].clone())), (Some(serde_json::json!(1_060)), Some(serde_json::json!(true))), "the old name crossed out its 10 s, the new one a folder's box: {}", p["outside"]);
 }
 
 /// The paths circle `name`'s entry lists among its files.
@@ -1425,7 +1436,7 @@ fn basht_8_a_big_listed_folder_moved_builds_paths_only_for_what_it_must() {
     let bash = family(&mut s, "bash");
     s.at(1_000, bash.clone(), What::Rename { from: "/w/p/big".into(), to: "/Users/o/.ssh/big".into(), existed: false, node: Node::Folder });
     let p = s.pic(1_100);
-    assert_eq!(p["alerts"].as_array().unwrap().len(), 2_000, "each file landing in ~/.ssh");
+    assert_eq!(p["alerts"].as_array().unwrap().len(), 2_000, "each file landing in ~/.ssh (and none of the folder's own: ENG-2C4)");
     // A folder holding a sensitive place below where it lands: the file
     // that lands in it, nobody touched, is taken and alerts; not the other.
     let mut s = listed(&["dock/config.json", "dock/other.txt"]);
@@ -2057,7 +2068,8 @@ fn bounded_a_day_of_builds_keeps_the_record_small() {
     let p = s.pic(t);
     assert_eq!(file(&p, "src/a.rs")["who"].as_array().unwrap().len(), 5, "the last 5 readers");
     let last = circle(&p, &format!("rift-{:016x}", 299));
-    assert_eq!((last["written"].as_u64(), last["written_out"].as_u64(), last["read"].as_u64()), (Some(80), Some(20), Some(1)));
+    // (ENG-2C4: its folder's removal is a touch too, a write.)
+    assert_eq!((last["written"].as_u64(), last["written_out"].as_u64(), last["read"].as_u64()), (Some(81), Some(20), Some(1)));
     assert!(file_opt(&p, "target/debug/b299").is_none() && file_opt(&p, "target/debug/b0").is_none());
 }
 
@@ -2305,8 +2317,10 @@ fn fix2_files_touched_in_a_folded_folder_have_a_cap() {
     assert_eq!(circle(&p, "cat")["read"].as_u64(), Some(n as u64), "every file it read counted");
     // (E8) The files it touched last have entries of their own, IN_CAP of
     // them in the record; (E9) a picture sends the newest 4,000 of them.
+    // (The review of ENG-2C3, its nit 7) The 500 let go count as cut too,
+    // while a picture could have sent them: nothing let go without a count.
     let own = p["files"].as_array().unwrap().iter().filter(|f| f["path"].as_str().unwrap().starts_with("lib/")).count();
-    assert_eq!((own, p["files_left"].as_u64()), (crate::picture::TOUCHED, Some((crate::space::IN_CAP - crate::picture::TOUCHED) as u64)));
+    assert_eq!((own, p["files_left"].as_u64()), (crate::picture::TOUCHED, Some((n - crate::picture::TOUCHED) as u64)));
     assert!(file_opt(&p, "lib/d0/f00000").is_none() && file(&p, &format!("lib/d{}/f{:05}", (n - 1) % 50, n - 1))["did"] == "read");
     assert_eq!(circle(&p, "cat")["at"], format!("lib/d{}/f{:05}", (n - 1) % 50, n - 1));
 }
@@ -2412,15 +2426,15 @@ fn answer_deletes_inside_and_outside_the_project() {
     s.at(21, rm.clone(), What::Unlink { path: "/Users/o/.ssh/known_hosts".into(), node: Node::File });
     // Someone else's file outside the project is nothing of this space's.
     s.at(22, finder.clone(), What::Unlink { path: "/Users/o/Documents/x.txt".into(), node: Node::File });
-    // Folders aren't files: removing one is no touch.
+    // (ENG-2C4) A folder removed is a touch too: its gone, a step of rm's trail.
     s.at(23, rm.clone(), What::Unlink { path: "/w/p/src".into(), node: Node::Folder });
     let p = s.pic(30);
     let f = circle(&p, "Finder");
     assert_eq!((f["outside"].as_bool(), &f["trail"], f["at"].as_str(), f["written"].as_u64()), (Some(true), &serde_json::json!([]), Some("README.md"), Some(1)));
     assert_eq!(file(&p, "README.md")["who"], serde_json::json!([[f["id"], "write", 1, 10, {"gone": 10}]]));
     let c = circle(&p, "rm");
-    assert_eq!(c["trail"], serde_json::json!([["~/notes/old.txt", 20], ["~/.ssh/known_hosts", 21]]));
-    assert_eq!((c["written"].as_u64(), c["written_out"].as_u64()), (Some(2), Some(2)));
+    assert_eq!(c["trail"], serde_json::json!([["~/notes/old.txt", 20], ["~/.ssh/known_hosts", 21], ["src", 23]]));
+    assert_eq!((c["written"].as_u64(), c["written_out"].as_u64()), (Some(3), Some(2)));
     let old = outside_box(&p, "~/notes/old.txt").expect("a box for the outside file rm deleted");
     assert_eq!((old["did"].as_str(), old["gone"].as_i64()), (Some("write"), Some(20)));
     let known = outside_box(&p, "~/.ssh/known_hosts").unwrap();
@@ -3297,7 +3311,10 @@ fn e9_a_picture_sends_the_newest_four_thousand_touched_entries() {
     let line = line_of(&s, T0 + 9_500);
     assert!(line.len() < 1_100_000, "a picture of {} bytes", line.len());
     let p: Value = serde_json::from_str(&line).unwrap();
-    assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(36_004), Some(100)), "the touched entries left out");
+    // (ENG-2C4) node_modules/old's removal is a touch: crossed out, always
+    // sent its 10 s, it takes one more place (node_modules's own touches,
+    // its removal and its making again, are among the cut).
+    assert_eq!((p["files_left"].as_u64(), p["outside_left"].as_u64()), (Some(36_005), Some(100)), "the touched entries left out");
     // Kept: the sensitive and alerted ones and npm's newest file, the
     // crossed-out ones, then the newest of the files made, 3,996 of them;
     // (E9b) at one time the lower index first (the order made).
@@ -3309,7 +3326,10 @@ fn e9_a_picture_sends_the_newest_four_thousand_touched_entries() {
     assert_eq!(file(&p, "node_modules/pkg-cfg/.env")["sensitive"], true);
     assert_eq!(paths_of(&p, "outside"), ["~/.ssh/known_hosts"], "the sensitive one; the old reads counted");
     assert!(file_opt(&p, &npm_file(n - 3_995)).is_some() && file_opt(&p, &npm_file(n - 3_996)).is_none(), "the moments after the cut's sent whole");
-    assert!(file_opt(&p, &npm_file(n - 4_000)).is_some() && file_opt(&p, &npm_file(n - 3_999)).is_none() && file_opt(&p, &npm_file(n - 4_001)).is_none(), "of the cut's moment, the first made");
+    // (ENG-2C4) One more always-sent entry (node_modules/old, crossed out
+    // by its removal's touch) puts the cut at a moment's edge: none of the
+    // moment before is sent.
+    assert!(file_opt(&p, &npm_file(n - 4_000)).is_none() && file_opt(&p, &npm_file(n - 3_999)).is_none() && file_opt(&p, &npm_file(n - 4_001)).is_none(), "of the cut's moment, none");
     assert_eq!(file(&p, &npm_file(n - 1))["did"], "new");
     for a in p["alerts"].as_array().unwrap() {
         let at = a["path"].as_str().unwrap();
@@ -3524,7 +3544,8 @@ fn e9_a_folder_made_while_watched_holds_its_files_exact_and_the_picture_small() 
     assert!(line.len() < 1_100_000, "a picture of {} bytes", line.len());
     let p: Value = serde_json::from_str(&line).unwrap();
     let out = file(&p, "out");
-    assert_eq!((out["folded"].as_bool(), out["count"].as_u64(), &out["why"], out.get("did")), (Some(true), Some(n as u64), &serde_json::json!(["big"]), None), "{out}");
+    // (ENG-2C4) Its own entry has gen's touch: it made the folder.
+    assert_eq!((out["folded"].as_bool(), out["count"].as_u64(), &out["why"], out["did"].as_str()), (Some(true), Some(n as u64), &serde_json::json!(["big"]), Some("new")), "{out}");
     let under: Vec<&str> = paths_of(&p, "files").into_iter().filter(|f| f.starts_with("out/")).collect();
     assert_eq!((under.len(), p["files_left"].as_u64()), (crate::picture::TOUCHED, Some((n - crate::picture::TOUCHED) as u64)));
     assert_eq!((under.first().copied(), under.last().copied()), (Some("out/obj-21000.o"), Some("out/obj-24999.o")), "the newest, in path order");
@@ -3848,7 +3869,8 @@ fn eng2c1_linux_renames_say_what_moved_or_comet_knows_it() {
         let p = s.pic(3_300);
         assert_eq!(alerts_of(&p).len(), 1, "version {version}: {}", p["alerts"]);
         assert!(gone_or_none(&p, "~/work/a/x.txt") && outside_box(&p, "~/work/b/x.txt").is_some(), "version {version}: {}", p["outside"]);
-        assert!(outside_box(&p, "~/work/b").is_none(), "version {version}: {}", p["outside"]);
+        // (ENG-2C4: the folder's own box there, new by mv: the move is a touch.)
+        assert!(outside_box(&p, "~/work/b").is_none_or(|b| b["folder"] == true), "version {version}: {}", p["outside"]);
         // `mv ~/.ssh ~/.ssh-old`, nothing in it known: one alert at its new name.
         s.at(4_000, mv.clone(), folder("/Users/o/.ssh", "/Users/o/.ssh-old"));
         let p = s.pic(4_100);
@@ -4067,10 +4089,19 @@ fn eng2c2_a_folders_details_read_is_a_read_of_the_folder_as_its_listing_is() {
     let docs = file(&listing, "docs");
     assert_eq!((docs["folded"].as_bool(), &docs["why"], &docs["count"]), (Some(true), &serde_json::json!(["unlisted"]), &Value::Null), "{docs}");
     assert_eq!(file(&listing, ".git")["folded"], true, "refs is drawn inside the folded .git");
+    // (ENG-2C4) A details read is a read of kind `details`: the listing's
+    // entries, each row with its kinds object; the Mac's and Linux's alike.
+    let mut want = entries.clone();
+    for e in &mut want {
+        let t = e["last"].clone();
+        e["who"][0].as_array_mut().unwrap().push(serde_json::json!({"details": t}));
+    }
+    let mac = run("mac");
     for how in ["mac", "linux"] {
         let p = run(how);
-        assert_eq!(folder_entries(&p), entries, "{how}: the listing's entries");
-        assert_eq!((&p["files"], &p["procs"]), (&listing["files"], &listing["procs"]), "{how}: the same picture");
+        assert_eq!(folder_entries(&p), want, "{how}: the listing's entries, kind details");
+        assert_eq!(&p["procs"], &listing["procs"], "{how}: the same circles");
+        assert_eq!(&p["files"], &mac["files"], "{how}: the Mac's picture");
     }
     // File details off: nothing (a file's details read is nothing either).
     let mut s = listed(&["src/a.rs"]);
@@ -4281,17 +4312,20 @@ fn eng2c3_a_folder_outside_the_project_listed_or_read_is_an_outside_box_of_its_o
     );
     let sub = outside_box(&mac, "~/projects/sub").unwrap();
     let eza = circle(&mac, "eza")["id"].clone();
-    assert_eq!((sub["last"].as_i64(), &sub["who"]), (Some(11), &serde_json::json!([[eza, "read", 1, 11]])), "{sub}");
+    // (ENG-2C4) A details read: its row's kind says so.
+    assert_eq!((sub["last"].as_i64(), &sub["who"]), (Some(11), &serde_json::json!([[eza, "read", 1, 11, {"details": 11}]])), "{sub}");
     let notes = outside_box(&mac, "~/projects/notes.txt").unwrap();
     assert_eq!((notes.get("folder"), notes["did"].as_str()), (None, Some("read")), "a file stays a file's box: {notes}");
     // A listing makes no trail step and no place (as in the project).
     let c = circle(&mac, "eza");
     assert!(c["trail"].as_array().unwrap().iter().all(|s| s[0] == "~/projects/notes.txt"), "{c}");
     assert!(c["places"].as_array().unwrap().iter().all(|s| s[0] == "~/projects/notes.txt"), "{c}");
-    for how in ["linux", "listing"] {
-        let p = run(how);
-        assert_eq!((&p["outside"], &p["procs"]), (&mac["outside"], &mac["procs"]), "{how}: the same picture");
-    }
+    let p = run("linux");
+    assert_eq!((&p["outside"], &p["procs"]), (&mac["outside"], &mac["procs"]), "linux: the same picture");
+    // (ENG-2C4) A listing is a read, its rows plain: the same folders and circles.
+    let p = run("listing");
+    assert_eq!((outside_folders(&p), &p["procs"]), (outside_folders(&mac), &mac["procs"]), "listing: the same folders");
+    assert_eq!(&outside_box(&p, "~/projects/sub").unwrap()["who"], &serde_json::json!([[eza, "read", 1, 11]]));
     // File details and listings off: nothing, as before.
     let mut s = listed(&["src/a.rs"]);
     let eza = family(&mut s, "eza");
@@ -4324,8 +4358,9 @@ fn eng2c3_an_outside_folder_follows_an_outside_files_rules() {
     assert_eq!(names, ["~/.ssh", "~/.ssh/sockets", "~/py/.env"], "sensitive first, then by first touch");
     assert_eq!(outside_box(&p, "~/.ssh").unwrap()["sensitive"], true);
     assert_eq!(outside_box(&p, "~/py/.env").unwrap().get("sensitive"), None, "a folder named .env is no secret");
-    let alerts: Vec<&str> = p["alerts"].as_array().unwrap().iter().map(|a| a["path"].as_str().unwrap()).collect();
-    assert_eq!(alerts, ["~/.ssh", "~/.ssh/sockets"], "{}", p["alerts"]);
+    // (ENG-2C4, the lead's ruling) A folder's details read alerts nothing;
+    // they're sent all the same, sensitive.
+    assert!(p["alerts"].as_array().unwrap().is_empty(), "{}", p["alerts"]);
     // With Library reads on: the library folder recorded, dim.
     let mut settings = s.e.settings.clone();
     settings.show.library = true;
@@ -4338,7 +4373,14 @@ fn eng2c3_an_outside_folder_follows_an_outside_files_rules() {
     // A file made where a folder was listed: a file's box from then on.
     s.at(400, eza.clone(), What::Create { path: "/Users/o/py/.env".into(), node: Node::File });
     let p = s.pic(500);
-    assert_eq!(outside_box(&p, "~/py/.env").unwrap().get("folder"), None, "{}", p["outside"]);
+    let env = outside_box(&p, "~/py/.env").unwrap();
+    assert_eq!(env.get("folder"), None, "{}", p["outside"]);
+    // (The review of ENG-2C3, its finding 2) A file's box from then on, by
+    // the file rules: a .env is sensitive, its making alerts, and it's new
+    // (no file was there).
+    assert_eq!((env["sensitive"].as_bool(), env["did"].as_str()), (Some(true), Some("new")), "{env}");
+    let alerts: Vec<&str> = p["alerts"].as_array().unwrap().iter().map(|a| a["path"].as_str().unwrap()).collect();
+    assert_eq!(alerts, ["~/py/.env"], "{}", p["alerts"]);
     // Kept as an outside file is: sent while its touch is in the window, a
     // sensitive one always.
     let p = s.pic(400 + crate::picture::ROW_LIFE_AND_HISTORY_NS / NS_PER_MS + 1_000);
@@ -4363,7 +4405,8 @@ fn eng2c3_an_outside_folder_renamed_takes_its_box_along() {
         s.at(20, eza.clone(), What::Rename { from: "/Users/o/projects/sub".into(), to: "/Users/o/projects/sub2".into(), existed: false, node });
         let p = s.pic(100);
         let moved = outside_box(&p, "~/projects/sub2").unwrap_or_else(|| panic!("{how}: {}", p["outside"]));
-        assert_eq!((moved["folder"].as_bool(), moved["did"].as_str(), moved["last"].as_i64()), (Some(true), Some("read"), Some(10)), "{how}: {moved}");
+        // (ENG-2C4) The move is a touch of its new name too: new, by eza.
+        assert_eq!((moved["folder"].as_bool(), moved["did"].as_str(), moved["last"].as_i64()), (Some(true), Some("new"), Some(20)), "{how}: {moved}");
         assert_eq!(outside_box(&p, "~/projects/sub2/x.txt").is_some(), how != "linux1-alone", "{how}: {}", p["outside"]);
         let old = outside_box(&p, "~/projects/sub");
         assert!(old.is_none_or(|o| o["gone"].is_i64()), "{how}: the old name crossed out or gone: {old:?}");
@@ -4398,13 +4441,14 @@ fn eng2c3_the_spaces_own_folder_listed_or_read_is_its_root_entry() {
     let mac = run("mac");
     let root = &mac["files"][0];
     let eza = circle(&mac, "eza")["id"].clone();
-    assert_eq!(root, &serde_json::json!({"path": "", "folder": true, "did": "read", "last": 10, "who": [[eza, "read", 1, 10]]}), "{}", mac["files"]);
+    assert_eq!(root, &serde_json::json!({"path": "", "folder": true, "did": "read", "last": 10, "who": [[eza, "read", 1, 10, {"details": 10}]]}), "{}", mac["files"]);
     assert_eq!(mac["files"].as_array().unwrap().iter().filter(|f| f["path"] == "").count(), 1);
     assert_eq!(file(&mac, "src")["did"], "read");
-    for how in ["linux", "listing"] {
-        let p = run(how);
-        assert_eq!((&p["files"], &p["procs"]), (&mac["files"], &mac["procs"]), "{how}: the same picture");
-    }
+    let p = run("linux");
+    assert_eq!((&p["files"], &p["procs"]), (&mac["files"], &mac["procs"]), "linux: the same picture");
+    // (ENG-2C4) Its listing: a read, its row plain.
+    let p = run("listing");
+    assert_eq!((&p["files"][0]["who"], &p["procs"]), (&serde_json::json!([[eza, "read", 1, 10]]), &mac["procs"]), "listing");
     // Nothing read it: no root entry, as before.
     let mut s = listed_with(with_kinds(&["stat"]), &["src/a.rs"]);
     let eza = family(&mut s, "eza");
@@ -4508,11 +4552,389 @@ fn eng2c3_a_folder_read_after_its_delete_or_never_seen_made_is_there_with_its_co
     s.at(21, rm.clone(), What::Readdir { path: "/w/p/data/pg/base".into() });
     let p = s.pic(100);
     let old = file(&p, "old");
-    assert_eq!((old["did"].as_str(), old["last"].as_i64(), old.get("gone")), (Some("read"), Some(20), None), "{old}");
+    // (ENG-2C4) Its removal was a touch (gone, a write); read again, it's
+    // there, its history kept, as a file deleted and made again keeps its.
+    assert_eq!((old["did"].as_str(), old["last"].as_i64(), old.get("gone")), (Some("write"), Some(20), None), "{old}");
     assert_eq!((old["folded"].as_bool(), &old["count"]), (Some(true), &Value::Null), "what's in it now isn't known: {old}");
     let data = file(&p, "data");
     assert_eq!((data["folded"].as_bool(), &data["why"], &data["count"], data.get("did")), (Some(true), &serde_json::json!(["unlisted"]), &Value::Null, None), "{data}");
     let base = file(&p, "data/pg/base");
     assert_eq!((base["folder"].as_bool(), base["did"].as_str()), (Some(true), Some("read")), "{base}");
     assert!(file_opt(&p, "data/pg").is_none(), "inside the stub, only what was read: {}", p["files"]);
+}
+
+// ---------------------------------------------------------------- part ENG-2C4: the truth check's engine findings
+
+/// Process `p`'s who row of entry `e`, as sent.
+fn who_of(e: &Value, id: &Value) -> Value {
+    e["who"].as_array().unwrap_or_else(|| panic!("no who: {e}")).iter().find(|w| &w[0] == id).cloned().unwrap_or_else(|| panic!("no row of {id} in {e}"))
+}
+
+#[test]
+fn eng2c4_a_details_read_of_a_sensitive_file_is_a_details_read_and_raises_no_alert() {
+    // (TRUTH-2C finding 9; the lead's ruling, Dec 13 2026) `ls -la`, `git
+    // status`, eza --git and starship's prompt read `.env`'s details, never
+    // its content, and each raised the ⚠ of a read. A details read is its
+    // own kind now (`details`), on the Mac and through Linux's S line, and
+    // alerts nothing; reading the content still does, and its row says
+    // `read`. The same for a sensitive folder: its details read alerts
+    // nothing, its listing still does.
+    let mut settings = Settings::defaults(Platform::Mac);
+    settings.kinds.extend(["stat".to_string(), "readdir".to_string()]);
+    let mut s = listed_with(settings, &["src/a.rs", ".env"]);
+    let eza = family(&mut s, "eza");
+    s.at(10, eza.clone(), What::Stat { path: "/w/p/.env".into(), node: Node::File });
+    s.at(11, eza.clone(), bt_stat("100600", "/w/p/src/a.rs"));
+    s.at(12, eza.clone(), What::Stat { path: "/Users/o/.ssh".into(), node: Node::Folder });
+    let p = s.pic(100);
+    assert_eq!(p["alerts"], serde_json::json!([]), "a details read alerts nothing: {}", p["alerts"]);
+    let id = circle(&p, "eza")["id"].clone();
+    let env = file(&p, ".env");
+    assert_eq!((env["did"].as_str(), env["sensitive"].as_bool()), (Some("read"), Some(true)), "{env}");
+    assert_eq!(who_of(env, &id), serde_json::json!([id, "read", 1, 10, {"details": 10}]), "its kind says details");
+    assert_eq!(who_of(file(&p, "src/a.rs"), &id)[4], serde_json::json!({"details": 11}), "Linux's S line too");
+    let ssh = outside_box(&p, "~/.ssh").unwrap_or_else(|| panic!("{}", p["outside"]));
+    assert_eq!(who_of(ssh, &id)[4], serde_json::json!({"details": 12}), "{ssh}");
+    let places: Vec<(String, String)> = circle(&p, "eza")["places"].as_array().unwrap().iter().map(|pl| (pl[0].as_str().unwrap().into(), pl[1].as_str().unwrap().into())).collect();
+    assert_eq!(places, [(".env".to_string(), "details".to_string()), ("src/a.rs".into(), "details".into())], "its places say details too");
+    // Reading the content alerts, and says read.
+    let cat = proc(12, 10, "/usr/bin/cat");
+    s.fork(20, &proc(10, 1, "/bin/zsh"), &cat);
+    s.exec(21, &cat, "/usr/bin/cat", &["cat", ".env"]);
+    s.open(30, &cat, "/w/p/.env", false);
+    s.at(31, eza.clone(), What::Readdir { path: "/Users/o/.ssh".into() });
+    let p = s.pic(100);
+    assert_eq!(alerts_of(&p), [(".env".to_string(), String::new()), ("~/.ssh".into(), String::new())], "{}", p["alerts"]);
+    let cid = circle(&p, "cat")["id"].clone();
+    assert_eq!(p["alerts"][0]["proc"], cid, "cat's read raised it");
+    assert_eq!(who_of(file(&p, ".env"), &cid), serde_json::json!([cid, "read", 1, 30]));
+    assert_eq!(who_of(outside_box(&p, "~/.ssh").unwrap(), &id)[4], serde_json::json!({"read": 31, "details": 12}));
+    // Its details read and its content read within a second: one touch, both kinds, the alert the read's.
+    let mut settings = Settings::defaults(Platform::Mac);
+    settings.kinds.push("stat".into());
+    let mut s = listed_with(settings, &[".env"]);
+    let cat = family(&mut s, "cat");
+    s.at(10, cat.clone(), What::Stat { path: "/w/p/.env".into(), node: Node::File });
+    s.open(10, &cat, "/w/p/.env", false);
+    let p = s.pic(100);
+    let id = circle(&p, "cat")["id"].clone();
+    assert_eq!(who_of(file(&p, ".env"), &id), serde_json::json!([id, "read", 1, 10, {"read": 10, "details": 10}]));
+    assert_eq!(alerts_of(&p).len(), 1);
+}
+
+#[test]
+fn eng2c4_a_folder_made_is_a_new_touch_in_the_project_and_outside() {
+    // (TRUTH-2C findings 6 and 3b) `mkdir -p a/b/c` showed nothing at all:
+    // a folder made was a box with no touch, and one made outside the
+    // project was dropped (mise's and nvim's state folders). Each folder made
+    // is a "new" touch of it now, by its program, a place of its circle; an
+    // outsider's folder outside the project is none of the space's.
+    let mut s = S::new();
+    let mkdir = family(&mut s, "mkdir");
+    for (k, f) in ["/w/p/a", "/w/p/a/b", "/w/p/a/b/c", "/Users/o/.local/state/x"].iter().enumerate() {
+        s.at(10 + k as i64, mkdir.clone(), What::Create { path: f.to_string(), node: Node::Folder });
+    }
+    let other = proc(40, 1, "/usr/bin/mkdir");
+    s.at(20, other.clone(), What::Create { path: "/Users/o/elsewhere".into(), node: Node::Folder });
+    let p = s.pic(100);
+    let id = circle(&p, "mkdir")["id"].clone();
+    for (k, f) in ["a", "a/b", "a/b/c"].iter().enumerate() {
+        let e = file(&p, f);
+        assert_eq!((e["folder"].as_bool(), e["did"].as_str(), e["last"].as_i64()), (Some(true), Some("new"), Some(10 + k as i64)), "{e}");
+        assert_eq!(who_of(e, &id), serde_json::json!([id, "new", 1, 10 + k as i64]));
+    }
+    let out = outside_box(&p, "~/.local/state/x").unwrap_or_else(|| panic!("{}", p["outside"]));
+    assert_eq!((out["folder"].as_bool(), out["did"].as_str()), (Some(true), Some("new")), "{out}");
+    assert!(outside_box(&p, "~/elsewhere").is_none(), "an outsider's folder outside the project");
+    let c = circle(&p, "mkdir");
+    let places: Vec<&str> = c["places"].as_array().unwrap().iter().map(|pl| pl[0].as_str().unwrap()).collect();
+    assert_eq!(places, ["a", "a/b", "a/b/c", "~/.local/state/x"], "{c}");
+    assert_eq!((c["written"].as_u64(), c["written_out"].as_u64()), (Some(4), Some(1)), "three made in the project, one outside");
+}
+
+#[test]
+fn eng2c4_a_folder_removed_is_a_gone_touch() {
+    // (TRUTH-2C finding 8) `rm -rf src`: the files were crossed out, the
+    // folders only lost their boxes, with no touch (and the mod drew them as
+    // written). Each folder removed is a "gone" touch now (a write, kind
+    // gone, as a file's delete), crossed out with everything in it; one
+    // outside the project too.
+    let mut s = S::new();
+    let rm = family(&mut s, "rm");
+    s.at(5, rm.clone(), What::Create { path: "/Users/o/tmpd".into(), node: Node::Folder });
+    s.at(10, rm.clone(), What::Unlink { path: "/w/p/src/a.rs".into(), node: Node::File });
+    s.at(11, rm.clone(), What::Unlink { path: "/w/p/src/b.rs".into(), node: Node::File });
+    s.at(12, rm.clone(), What::Unlink { path: "/w/p/src".into(), node: Node::Folder });
+    s.at(1_500, rm.clone(), What::Unlink { path: "/Users/o/tmpd".into(), node: Node::Folder });
+    let p = s.pic(2_000);
+    let id = circle(&p, "rm")["id"].clone();
+    let src = file(&p, "src");
+    assert_eq!((src["folder"].as_bool(), src["did"].as_str(), src["gone"].as_i64()), (Some(true), Some("write"), Some(12)), "{src}");
+    assert_eq!(who_of(src, &id), serde_json::json!([id, "write", 1, 12, {"gone": 12}]));
+    assert_eq!(file(&p, "src/a.rs")["gone"], 10);
+    let out = outside_box(&p, "~/tmpd").unwrap_or_else(|| panic!("{}", p["outside"]));
+    assert_eq!((out["folder"].as_bool(), out["gone"].as_i64()), (Some(true), Some(1_500)), "{out}");
+    assert_eq!(who_of(out, &id)[4], serde_json::json!({"new": 5, "gone": 1_500}));
+    let trail: Vec<&str> = circle(&p, "rm")["trail"].as_array().unwrap().iter().map(|t| t[0].as_str().unwrap()).collect();
+    assert_eq!(trail, ["~/tmpd", "src/a.rs", "src/b.rs", "src", "~/tmpd"], "each its step, the folders' too (~/tmpd made, then removed)");
+}
+
+#[test]
+fn eng2c4_a_move_is_a_touch_of_both_names() {
+    // (TRUTH-2C finding 7) `mv docs docs-moved` showed nothing (a folder's
+    // move was no touch), and `mv notes.txt notes-moved.txt` showed only its
+    // new name. A move is a touch of both names now: the old name gone
+    // (crossed out, kind gone, no alert of its own), the new name new, its
+    // history carried; in the project and outside it.
+    let mut s = S::new();
+    let cat = family(&mut s, "cat");
+    s.open(5, &cat, "/w/p/src/a.rs", false);
+    let mv = proc(12, 10, "/bin/mv");
+    s.fork(8, &proc(10, 1, "/bin/zsh"), &mv);
+    s.exec(9, &mv, "/bin/mv", &["mv"]);
+    s.at(10, mv.clone(), What::Rename { from: "/w/p/README.md".into(), to: "/w/p/READ.md".into(), existed: false, node: Node::File });
+    s.at(11, mv.clone(), What::Rename { from: "/w/p/src".into(), to: "/w/p/lib".into(), existed: false, node: Node::Folder });
+    s.at(12, mv.clone(), What::Create { path: "/Users/o/d".into(), node: Node::Folder });
+    s.at(13, mv.clone(), What::Rename { from: "/Users/o/d".into(), to: "/Users/o/e".into(), existed: false, node: Node::Folder });
+    let p = s.pic(100);
+    let id = circle(&p, "mv")["id"].clone();
+    let old = file(&p, "README.md");
+    assert_eq!((old["gone"].as_i64(), who_of(old, &id)), (Some(10), serde_json::json!([id, "write", 0, 10, {"gone": 10}])), "the rename's mark, counting nothing (one act, counted at the new name): {old}");
+    assert_eq!(who_of(file(&p, "READ.md"), &id), serde_json::json!([id, "new", 1, 10]));
+    let src = file(&p, "src");
+    assert_eq!((src["folder"].as_bool(), src["gone"].as_i64(), &who_of(src, &id)[4]), (Some(true), Some(11), &serde_json::json!({"gone": 11})), "{src}");
+    let lib = file(&p, "lib");
+    assert_eq!((lib["folder"].as_bool(), lib["did"].as_str(), lib.get("gone")), (Some(true), Some("new"), None), "{lib}");
+    let cid = circle(&p, "cat")["id"].clone();
+    assert_eq!(who_of(file(&p, "lib/a.rs"), &cid), serde_json::json!([cid, "read", 1, 5]), "a.rs's history moved with its folder");
+    let d = outside_box(&p, "~/d").unwrap_or_else(|| panic!("{}", p["outside"]));
+    let e = outside_box(&p, "~/e").unwrap_or_else(|| panic!("{}", p["outside"]));
+    assert_eq!((d["gone"].as_i64(), e["did"].as_str(), e.get("gone")), (Some(13), Some("new"), None), "{d} {e}");
+    assert_eq!(who_of(e, &id), serde_json::json!([id, "new", 1, 13]), "the folder's own history (made at 12) went with it: {e}");
+    assert!(p["alerts"].as_array().unwrap().is_empty());
+    // A sensitive file moved: one alert, at its new name (the old name's touch raises none).
+    let mut s = listed(&[".env"]);
+    let mv = family(&mut s, "mv");
+    s.at(10, mv.clone(), What::Rename { from: "/w/p/.env".into(), to: "/w/p/.env.bak".into(), existed: false, node: Node::File });
+    let p = s.pic(100);
+    assert_eq!(alerts_of(&p), [(".env.bak".to_string(), "/w/p/.env".to_string())]);
+    assert_eq!(file(&p, ".env")["gone"], 10);
+}
+
+#[test]
+fn eng2c4_a_save_through_a_backup_is_still_one_write_of_the_file() {
+    // (Decision 8, kept with the old name's touch of part ENG-2C4) nvim
+    // renames main.rs to main.rs~, makes main.rs, writes it, deletes the
+    // backup: the rename's mark on main.rs was the save's, so main.rs reads
+    // written, its row has no `gone`, and no place says gone.
+    let mut s = S::new();
+    let nvim = family(&mut s, "nvim");
+    s.open(5, &nvim, "/w/p/src/a.rs", false);
+    s.at(1_000, nvim.clone(), What::Rename { from: "/w/p/src/a.rs".into(), to: "/w/p/src/a.rs~".into(), existed: false, node: Node::File });
+    s.at(1_001, nvim.clone(), What::Create { path: "/w/p/src/a.rs".into(), node: Node::File });
+    s.open(1_002, &nvim, "/w/p/src/a.rs", true);
+    s.at(1_003, nvim.clone(), What::Unlink { path: "/w/p/src/a.rs~".into(), node: Node::File });
+    let p = s.pic(1_100);
+    let id = circle(&p, "nvim")["id"].clone();
+    let a = file(&p, "src/a.rs");
+    assert_eq!((a["did"].as_str(), a.get("gone")), (Some("write"), None), "{a}");
+    let row = who_of(a, &id);
+    assert!(row.get(4).is_none_or(|k| k.get("gone").is_none()), "no gone in the saver's row: {row}");
+    let gone: Vec<&Value> = circle(&p, "nvim")["places"].as_array().unwrap().iter().filter(|pl| pl[1] == "gone").collect();
+    assert!(gone.is_empty(), "{gone:?}");
+}
+
+#[test]
+fn eng2c4_devices_are_counted_while_off_and_entries_while_on() {
+    // (TRUTH-2C finding 4) /dev/null and /dev/tty opened and /dev/pts/N's
+    // details read were dropped with no count (`is_file`). Settings › Show ›
+    // Devices: off, each is counted in `held.devices`; on, an entry flagged
+    // `device`, read or written by its program, never a library read, no
+    // place (no ripple).
+    let run = |on: bool| {
+        let mut settings = Settings::defaults(Platform::Linux);
+        settings.kinds.push("stat".into());
+        settings.show.devices = on;
+        let mut s = listed_with(settings, &["src/a.rs"]);
+        let git = family(&mut s, "git");
+        s.at(10, git.clone(), What::Open { path: "/dev/null".into(), write: true, node: Node::Other });
+        s.at(11, git.clone(), What::Open { path: "/dev/tty".into(), write: false, node: Node::Other });
+        s.at(12, git.clone(), What::Stat { path: "/dev/pts/2".into(), node: Node::Other });
+        s.open(13, &git, "/w/p/src/a.rs", false);
+        s.pic(100)
+    };
+    let off = run(false);
+    assert_eq!((off["held"]["devices"].as_u64(), off["show"]["devices"].as_bool()), (Some(3), Some(false)), "{}", off["held"]);
+    assert!(off["outside"].as_array().unwrap().is_empty(), "{}", off["outside"]);
+    let on = run(true);
+    assert_eq!((on["held"]["devices"].as_u64(), on["show"]["devices"].as_bool()), (Some(0), Some(true)));
+    let id = circle(&on, "git")["id"].clone();
+    for (path, did, kinds) in [("/dev/null", "write", None), ("/dev/tty", "read", None), ("/dev/pts/2", "read", Some(serde_json::json!({"details": 12})))] {
+        let e = outside_box(&on, path).unwrap_or_else(|| panic!("{path}: {}", on["outside"]));
+        assert_eq!((e["device"].as_bool(), e["did"].as_str(), e.get("library")), (Some(true), Some(did), None), "{e}");
+        let row = who_of(e, &id);
+        assert_eq!(row.get(4).cloned(), kinds, "{row}");
+    }
+    let places: Vec<&str> = circle(&on, "git")["places"].as_array().unwrap().iter().map(|pl| pl[0].as_str().unwrap()).collect();
+    assert_eq!(places, ["src/a.rs"], "a device's touch is no place");
+    assert_eq!(on["hidden_reads"], off["hidden_reads"], "never a library read (/dev is one of Linux's library places)");
+}
+
+#[test]
+fn eng2c4_each_process_says_the_file_it_runs_and_reads_it_as_a_library_read() {
+    // (TRUTH-2C finding 5; the owner: "where the actual binary resides") A
+    // process entry had its name and argv only. It says now what its exec
+    // said: `exe`, the path it was started by (the Mac's dyld_exec_path),
+    // `real`, the file it runs, links followed, and `script` for a `#!`
+    // script; the binary's own read to run it is a library-kind read
+    // (counted, dim with Library reads on), wherever it is.
+    let run = |library: bool| {
+        let mut settings = Settings::defaults(Platform::Mac);
+        settings.show.library = library;
+        let mut s = listed_with(settings, &["run.sh"]);
+        let shell = proc(10, 1, "/bin/zsh");
+        s.at(1, shell.clone(), What::Other("lookup".into()));
+        let eza = proc(11, 10, "/bin/zsh");
+        s.fork(2, &shell, &eza);
+        let cellar = "/opt/homebrew/Cellar/eza/0.23.4/bin/eza";
+        s.at(3, eza.clone(), What::Exec { exe: cellar.into(), args: vec!["eza".into()], given: Some("/opt/homebrew/bin/eza".into()), real: Some(cellar.into()), script: None });
+        // ./run.sh on the Mac: env is the program, run.sh its script.
+        let sh = proc(12, 10, "/bin/zsh");
+        s.fork(4, &shell, &sh);
+        s.at(5, sh.clone(), What::Exec { exe: "/usr/bin/env".into(), args: vec!["/usr/bin/env".into(), "bash".into(), "./run.sh".into()], given: Some("/usr/bin/env".into()), real: Some("/usr/bin/env".into()), script: Some("/w/p/run.sh".into()) });
+        s.open(5, &sh, "/w/p/run.sh", false); // (bash, later, reading its script: a comet)
+        // ./run.sh on Linux (in t2): the kernel's opens of the script, env and ld.so, then the exec's line (HOW 1).
+        let zsh = proc(20, 1, "/bin/zsh");
+        s.at(1, zsh.clone(), What::Other("lookup".into()));
+        let lx = proc(23, 20, "/bin/zsh");
+        s.fork(6, &zsh, &lx);
+        for f in ["/w/p/run.sh", "/usr/bin/env", "/usr/lib/ld-linux-x86-64.so.2"] {
+            s.at(7, lx.clone(), What::Run { path: f.into(), node: Node::File });
+        }
+        s.at(7, lx.clone(), What::Exec { exe: "/usr/bin/env".into(), args: vec!["/usr/bin/env".into(), "bash".into(), "./run.sh".into()], given: None, real: Some("/usr/bin/env".into()), script: None });
+        s.open(7, &lx, "/w/p/run.sh", false);
+        // A child before its exec runs its parent's program.
+        let kid = proc(14, 11, "/bin/zsh");
+        s.fork(8, &eza, &kid);
+        s.open(9, &kid, "/w/p/run.sh", false);
+        s.pic(100)
+    };
+    let p = run(false);
+    let entry = |up: &str, name: &str| p["procs"].as_array().unwrap().iter().find(|c| c["id"].as_str().unwrap().starts_with(up) && c["id"].as_str().unwrap().ends_with(name)).cloned().unwrap_or_else(|| panic!("{up} {name}: {}", p["procs"]));
+    let eza = circle(&p, "eza");
+    assert_eq!((eza["exe"].as_str(), eza["real"].as_str(), eza.get("script")), (Some("/opt/homebrew/bin/eza"), Some("/opt/homebrew/Cellar/eza/0.23.4/bin/eza"), None), "{eza}");
+    let mac = entry("10@", "/env");
+    assert_eq!((mac["exe"].as_str(), mac["real"].as_str(), mac["script"].as_str()), (Some("/usr/bin/env"), Some("/usr/bin/env"), Some("/w/p/run.sh")), "{mac}");
+    let lx = entry("20@", "/env");
+    assert_eq!((lx.get("exe"), lx["real"].as_str(), lx["script"].as_str()), (None, Some("/usr/bin/env"), Some("/w/p/run.sh")), "Linux's watcher doesn't say the path given: {lx}");
+    // Hidden: eza's binary, the Mac's env and run.sh, Linux's three opens.
+    assert_eq!(p["hidden_reads"], 6, "{}", p["outside"]);
+    assert!(file(&p, "run.sh").get("library").is_none());
+    let kid = p["procs"].as_array().unwrap().iter().find(|c| c["pid"] == 14).cloned().unwrap_or_else(|| panic!("the child: {}", p["procs"]));
+    assert_eq!((kid["exe"].as_str(), kid["real"].as_str()), (eza["exe"].as_str(), eza["real"].as_str()), "a child runs its parent's program till it execs: {kid}");
+    let on = run(true);
+    let cellar = outside_box(&on, "/opt/homebrew/Cellar/eza/0.23.4/bin/eza").unwrap_or_else(|| panic!("{}", on["outside"]));
+    assert_eq!((cellar["library"].as_bool(), cellar["did"].as_str()), (Some(true), Some("read")), "{cellar}");
+    assert_eq!(outside_box(&on, "/usr/lib/ld-linux-x86-64.so.2").map(|e| e["library"].clone()), Some(Value::Bool(true)));
+    let places: Vec<&str> = circle(&on, "eza")["places"].as_array().unwrap().iter().map(|pl| pl[0].as_str().unwrap()).collect();
+    assert!(!places.iter().any(|pl| pl.contains("Cellar")), "a library read is no place: {places:?}");
+    assert_eq!(on["hidden_reads"], 0);
+}
+
+/// The folders read in folded `lib`, depth first (each before what's in it),
+/// `per` at each of 4 levels: their paths, oldest first.
+fn nested(per: [usize; 4]) -> Vec<String> {
+    let mut out = Vec::new();
+    for a in 0..per[0] {
+        out.push(format!("lib/a{a}"));
+        for b in 0..per[1] {
+            out.push(format!("lib/a{a}/b{b}"));
+            for c in 0..per[2] {
+                out.push(format!("lib/a{a}/b{b}/c{c}"));
+                for d in 0..per[3] {
+                    out.push(format!("lib/a{a}/b{b}/c{c}/d{d}"));
+                }
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn eng2c4_folders_read_in_a_folded_folder_past_in_cap_leave_no_empty_node() {
+    // (The review of ENG-2C3, its finding 1) `find`, `du` and `ls -R` read a
+    // folder before its subfolders. IN_CAP's folder pass went oldest first
+    // and freed a node only while it had no kids, so a parent let go before
+    // its subfolders kept an empty node for good (11-18 MB a 200,000-folder
+    // walk). Now deepest first, each folder left empty above freed too:
+    // every node in the folded folder has a touch or something in it.
+    let (_d, mut s) = walked(&[".gitignore", "src/a.rs", "lib/x"], "/lib/\n");
+    let mut settings = s.e.settings.clone();
+    settings.kinds.push("stat".into());
+    s.e.set_settings(settings);
+    let find = family(&mut s, "find");
+    let dirs = nested([10, 10, 15, 14]);
+    assert!(dirs.len() > crate::space::IN_CAP + 2_000, "{}", dirs.len());
+    for (i, d) in dirs.iter().enumerate() {
+        s.at(10 + i as i64 / 100, find.clone(), What::Stat { path: format!("/w/p/{d}"), node: Node::Folder });
+    }
+    upkeep(&mut s, 300_000);
+    let l = &s.e.watched[0].listing;
+    let empty: Vec<String> = (1..l.nodes.len()).filter(|&n| !l.nodes[n].free && l.in_stub(n) && l.nodes[n].state.is_none() && l.sorted(n).is_empty()).map(|n| l.path(n)).collect();
+    assert!(empty.is_empty(), "{} empty nodes, the first {:?}", empty.len(), &empty[..empty.len().min(5)]);
+    let stated = l.stated.iter().filter(|&&n| l.nodes[n].folder && l.in_stub(n)).count();
+    assert_eq!(stated, crate::space::IN_CAP, "the newest IN_CAP keep their touch");
+    let p = s.pic(300_000);
+    assert_eq!(p["files_left"].as_u64(), Some((dirs.len() - crate::picture::TOUCHED) as u64), "every one sent or counted");
+}
+
+#[test]
+fn eng2c4_crossed_out_boxes_let_go_past_a_cap_count_as_nothing_cut() {
+    // (The review of ENG-2C3, its finding 3) An `rm -rf` of a big tree
+    // outside the project: OUT_CAP let the crossed-out boxes go and counted
+    // them as cut for 35 minutes, though a picture sends one only its 10 s.
+    // And (its nit 9, 27528e8) a crossed-out folder in a folded folder isn't
+    // one of IN_CAP's folders: not counted either.
+    let mut s = S::new();
+    let rm = family(&mut s, "rm");
+    let n = crate::space::OUT_CAP + 5_000;
+    for i in 0..n {
+        s.at(10 + i as i64 / 100, rm.clone(), What::Unlink { path: format!("/Users/o/old/f{i:05}"), node: Node::File });
+    }
+    upkeep(&mut s, 1_000);
+    let p = s.pic(11_500);
+    assert_eq!(p["outside_left"].as_u64(), Some(0), "nothing would have been sent past its 10 s");
+    let (_d, mut s) = walked(&[".gitignore", "src/a.rs", "lib/x"], "/lib/\n");
+    let mut settings = s.e.settings.clone();
+    settings.kinds.push("stat".into());
+    s.e.set_settings(settings);
+    let find = family(&mut s, "find");
+    for i in 0..1_000 {
+        s.at(10, find.clone(), What::Stat { path: format!("/w/p/lib/gone/g{i:04}"), node: Node::Folder });
+        s.at(20, find.clone(), What::Unlink { path: format!("/w/p/lib/gone/g{i:04}"), node: Node::Folder });
+    }
+    for i in 0..crate::space::IN_CAP {
+        s.at(100 + i as i64 / 100, find.clone(), What::Stat { path: format!("/w/p/lib/keep/k{i:05}"), node: Node::Folder });
+    }
+    upkeep(&mut s, 15_000);
+    let p = s.pic(15_000);
+    assert_eq!(p["files_left"].as_u64(), Some((crate::space::IN_CAP - crate::picture::TOUCHED) as u64), "the 20,000 read sent or cut; the crossed-out none");
+}
+
+#[test]
+fn eng2c4_a_file_renamed_where_a_folder_was_is_judged_by_the_file_rules() {
+    // (The review of ENG-2C3, its finding 2) A venv folder `.env` outside
+    // the project listed, then removed; a file renamed to its name: the box
+    // was the folder's (no secret by the folder rules). The file is new
+    // there, a secret by the file rules: its move alerts, saying where it
+    // was, and its box is sensitive.
+    let mut s = listed_with(with_kinds(&["stat"]), &["notes.txt"]);
+    let sh = family(&mut s, "sh");
+    s.at(10, sh.clone(), What::Stat { path: "/Users/o/py/.env".into(), node: Node::Folder });
+    s.at(20, sh.clone(), What::Unlink { path: "/Users/o/py/.env".into(), node: Node::Folder });
+    s.at(30, sh.clone(), What::Rename { from: "/w/p/notes.txt".into(), to: "/Users/o/py/.env".into(), existed: false, node: Node::File });
+    let p = s.pic(100);
+    let env = outside_box(&p, "~/py/.env").unwrap_or_else(|| panic!("{}", p["outside"]));
+    assert_eq!((env.get("folder"), env["sensitive"].as_bool(), env.get("gone"), env["did"].as_str()), (None, Some(true), None, Some("new")), "{env}");
+    assert_eq!(alerts_of(&p), [("~/py/.env".to_string(), "/w/p/notes.txt".to_string())], "{}", p["alerts"]);
 }

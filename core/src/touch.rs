@@ -30,13 +30,19 @@ pub enum Kind {
     /// until a close says the file changed; then a write (the touch was the
     /// open), and no read (`Kinds::open_changed`).
     Opened,
+    /// Its details read (stat, lstat, statx: its size, times and mode), not
+    /// its content: a read in `did`, `details` in a picture's kinds (part
+    /// ENG-2C4, the lead's ruling after the truth check: `ls -la` and
+    /// starship's git status raised the ⚠ of a read on `.env`, which none of
+    /// them opened).
+    Details,
 }
 
 impl Kind {
     /// What it is in `did`.
     pub fn did(self) -> Did {
         match self {
-            Kind::Read | Kind::Opened => Did::Read,
+            Kind::Read | Kind::Opened | Kind::Details => Did::Read,
             Kind::Write | Kind::Gone => Did::Write,
             Kind::New => Did::New,
         }
@@ -52,7 +58,7 @@ const NOT: i64 = i64::MIN;
 /// them the oldest is a read for good, counted in LET_GO (the review of
 /// ENG-2C1, its issue 3: with one kept apart, three runs of a program
 /// writing a log left the first run's opening a read).
-const APART: usize = 5;
+const APART: usize = 6;
 pub const PENDING: usize = 8;
 const SLOTS: usize = APART + PENDING - 1;
 
@@ -157,6 +163,16 @@ impl Kinds {
         self.add(Kind::Write, made);
     }
 
+    /// The delete at `at` was a rename's mark on its old name, and that
+    /// rename part of a save through a backup (space.rs come_back): a
+    /// write (part ENG-2C4).
+    pub fn gone_was_write(&mut self, at: i64) {
+        if self.0[Kind::Gone as usize] == at {
+            self.0[Kind::Gone as usize] = NOT;
+            self.add(Kind::Write, at);
+        }
+    }
+
     /// The opening to write at `at` changed the file (exact changes): it
     /// was a write, not a read, the newest one or the one kept apart. An
     /// opening since (newer) still waits.
@@ -176,12 +192,12 @@ impl Kinds {
     }
 
     /// The kinds a picture names, each with its newest time, in the order
-    /// read, write, new, gone (an opening to write not changed yet is a
-    /// read).
+    /// read, write, new, gone, details (an opening to write not changed yet
+    /// is a read).
     pub fn named(&self) -> impl Iterator<Item = (&'static str, i64)> {
-        let [read, write, new, gone, opened] = [0, 1, 2, 3, 4].map(|k| self.0[k]);
+        let [read, write, new, gone, opened, details] = [0, 1, 2, 3, 4, 5].map(|k| self.0[k]);
         let apart = self.apart();
-        [("read", read.max(opened).max(apart)), ("write", write), ("new", new), ("gone", gone)].into_iter().filter(|&(_, t)| t != NOT)
+        [("read", read.max(opened).max(apart)), ("write", write), ("new", new), ("gone", gone), ("details", details)].into_iter().filter(|&(_, t)| t != NOT)
     }
 
     /// The newest opening kept apart (NOT: none).
@@ -193,7 +209,7 @@ impl Kinds {
     /// is a read).
     pub fn most(&self) -> Option<Did> {
         let apart = (self.apart() != NOT).then_some(Did::Read);
-        [Kind::Read, Kind::Opened, Kind::Write, Kind::Gone, Kind::New].iter().filter(|&&k| self.get(k).is_some()).map(|k| k.did()).max().max(apart)
+        [Kind::Read, Kind::Opened, Kind::Details, Kind::Write, Kind::Gone, Kind::New].iter().filter(|&&k| self.get(k).is_some()).map(|k| k.did()).max().max(apart)
     }
 
     /// The newest touch of any kind, as `last` says it.
@@ -203,7 +219,7 @@ impl Kinds {
 
     /// The one kind done, if only one was (an opening apart is one more).
     fn only(&self) -> Option<Kind> {
-        let mut done = [Kind::Read, Kind::Write, Kind::New, Kind::Gone, Kind::Opened].into_iter().filter(|&k| self.get(k).is_some());
+        let mut done = [Kind::Read, Kind::Write, Kind::New, Kind::Gone, Kind::Opened, Kind::Details].into_iter().filter(|&k| self.get(k).is_some());
         match (done.next(), done.next(), self.apart()) {
             (Some(k), None, NOT) => Some(k),
             _ => None,
@@ -321,6 +337,13 @@ impl Who {
         k.open_changed(at);
         self.set_kinds(k);
     }
+
+    /// `Kinds::gone_was_write`.
+    pub fn gone_was_write(&mut self, at: i64) {
+        let mut k = self.kinds();
+        k.gone_was_write(at);
+        self.set_kinds(k);
+    }
 }
 
 /// A file's row let `n` openings go past PENDING (each process's own
@@ -355,6 +378,13 @@ pub struct Touched {
     /// Every touch it has had was a library read (Settings › Show › Library
     /// reads on: they're recorded then); any other touch ends it for good.
     pub lib: bool,
+    /// A device's, a named pipe's or a socket's (Settings › Show › Devices
+    /// on: part ENG-2C4).
+    pub device: bool,
+    /// Its only touch so far is a rename's mark on its old name (its history
+    /// went with the file to the new name: Act::MovedFrom): a file made there
+    /// next is new, not written (fix_d8's rule).
+    pub moved: bool,
 }
 
 /// A process's touch that counted, and when: one of a file's last second.
@@ -386,7 +416,7 @@ pub fn decay(from: i64, to: i64, half_life_ns: f64) -> f64 {
 
 impl Touched {
     pub fn new(did: Did, at: i64) -> Touched {
-        Touched { did, last: at, score: 0.0, score_at: at, touches: 0, who: VecDeque::new(), recent: Vec::new(), lib: false }
+        Touched { did, last: at, score: 0.0, score_at: at, touches: 0, who: VecDeque::new(), recent: Vec::new(), lib: false, device: false, moved: false }
     }
 
     /// Would a touch by process `p` at `at` count, or did `p`'s last counted
@@ -568,6 +598,8 @@ impl Touched {
         self.did = self.did.max(other.did);
         self.last = self.last.max(other.last);
         self.lib = self.lib && other.lib;
+        self.device = self.device && other.device;
+        self.moved = self.moved && other.moved;
         for w in &other.who {
             match self.who.iter_mut().find(|x| x.circle == w.circle) {
                 Some(x) => x.absorb(w.did, w.count, w.last, &w.kinds()),

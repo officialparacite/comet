@@ -207,11 +207,13 @@ fn refold(trail: &mut VecDeque<Step>) {
     *trail = out;
 }
 
-/// What a touch did to a place, as a picture's `places` say it: read,
-/// written, made (`new`, as a box's `did` says it) or deleted (`gone`).
+/// What a touch did to a place, as a picture's `places` say it: its
+/// details read (`details`: stat, part ENG-2C4), read, written, made
+/// (`new`, as a box's `did` says it) or deleted (`gone`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum What {
+    Details,
     Read,
     Write,
     New,
@@ -219,8 +221,8 @@ pub enum What {
 }
 
 impl What {
-    /// Two touches of one place folded into one: the most done (read,
-    /// written, made); a delete, or what came after one, wins.
+    /// Two touches of one place folded into one: the most done (details
+    /// read, read, written, made); a delete, or what came after one, wins.
     pub fn and(self, later: What) -> What {
         match (self, later) {
             (_, What::Gone) | (What::Gone, _) => later,
@@ -638,6 +640,12 @@ pub struct Alert {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Act {
     Read,
+    /// Its details read (stat, lstat, statx; eslogger's stat), not its
+    /// content: a read whose kind is `details`, and no alert for a sensitive
+    /// file (the lead's ruling, Dec 13 2026, after the truth check: `ls
+    /// -la`, `git status` and starship's prompt raised `.env`'s ⚠, none of
+    /// them reading it). Part ENG-2C4.
+    Details,
     Write,
     /// Made: new, unless something was at that path before.
     New,
@@ -650,6 +658,29 @@ pub enum Act {
     /// Deleted: a touch, counted as a write (the owner's answer of Dec 9
     /// 2026); its box is crossed out after it.
     Delete,
+    /// Its program's own file (or its `#!` script) the kernel read to run
+    /// it, as an exec's opens and Mac's exec say them: a library-kind read
+    /// wherever the file is (counted in `hidden_reads`, dim with Library
+    /// reads on), as a program reading its own executable is (part ENG-2C4:
+    /// the binary a program runs was in no picture).
+    Ran,
+    /// Renamed away: its old name, gone (kind `gone`, as a delete), its
+    /// history gone with it to the new name; no alert of its own (the move's
+    /// at the new name says it). Its box stays crossed out (part ENG-2C4: a
+    /// move is a touch of both names; the truth check found `mv` marked
+    /// nothing at the old name).
+    MovedFrom,
+}
+
+/// What a touch is of: a file (a symbolic link is one), a folder (made,
+/// removed, renamed: part ENG-2C4), or a device, a named pipe or a socket
+/// opened by its path (`/dev/null`, `/dev/tty`: Settings › Show › Devices,
+/// counted in `held.devices` while it's off).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Thing {
+    File,
+    Folder,
+    Device,
 }
 
 /// A file renamed away to a name that had no box, remembered a second. An
@@ -905,6 +936,9 @@ pub struct Kept {
     pub argv: Vec<String>,
     pub tab: Option<String>,
     pub agent: Option<String>,
+    /// What its exec said of its program then (part ENG-2C4): the path
+    /// started by, the file run, a `#!` script.
+    pub ran: [Option<String>; 3],
 }
 
 pub struct Watched {
@@ -994,9 +1028,15 @@ pub struct Watched {
     /// through a backup merged into the saved file.
     pub held_others: u64,
     pub held_backups: u64,
+    /// Devices' touches by the space's programs while Settings › Show ›
+    /// Devices is off (part ENG-2C4).
+    pub held_devices: u64,
+    /// A touch being made raises no alert of its own (a moved folder's new
+    /// name: the move's alerts say it).
+    quiet: bool,
     /// Those two as the last seq counted them, and when a change of them
     /// alone last counted one (at most once every HELD_NS: Engine::look_again).
-    pub held_seen: ((u64, u64), Option<i64>),
+    pub held_seen: ((u64, u64, u64), Option<i64>),
     /// The runs' own circles (Every run its own comet), and the earliest
     /// time one of them is due to join its name's (`join_runs`).
     pub runs: Vec<usize>,
@@ -1075,7 +1115,9 @@ impl Watched {
             trail_len: 8,
             held_others: 0,
             held_backups: 0,
-            held_seen: ((0, 0), None),
+            held_devices: 0,
+            quiet: false,
+            held_seen: ((0, 0, 0), None),
             runs: Vec::new(),
             join_at: None,
             backup_of: HashMap::new(),
@@ -1190,7 +1232,7 @@ impl Watched {
                 self.bumped = Some(slot);
                 self.dirty = false;
                 self.due = self.due_after(procs, now);
-                self.held_seen.0 = (self.held_others, self.held_backups);
+                self.held_seen.0 = (self.held_others, self.held_backups, self.held_devices);
             }
         }
     }
@@ -1213,7 +1255,7 @@ impl Watched {
             self.bumped = Some(now.div_euclid(SEQ_NS));
             self.dirty = false;
             self.due = self.due_after(procs, now);
-            self.held_seen.0 = (self.held_others, self.held_backups);
+            self.held_seen.0 = (self.held_others, self.held_backups, self.held_devices);
         }
     }
 
@@ -1317,7 +1359,7 @@ impl Watched {
     /// tracked), whatever it runs next and whatever Herdr says next.
     pub fn keep_as_is(&mut self, procs: &Procs, p: Pidx, tab: Option<String>, agent: Option<String>) {
         let pr = &procs.list[p];
-        self.kept.entry(p).or_insert_with(|| Kept { name: pr.name.clone(), argv: pr.argv.clone(), tab, agent });
+        self.kept.entry(p).or_insert_with(|| Kept { name: pr.name.clone(), argv: pr.argv.clone(), tab, agent, ran: [pr.given.clone(), pr.real.clone(), pr.script.clone()] });
     }
 
     /// Whole Mac: process `p`, kept as it was, acts while tracked again (the
@@ -1718,6 +1760,11 @@ impl Watched {
     /// own history, a program's second touch within a second stops counting
     /// (decision 7), in its own counts too.
     fn put_state(&mut self, s: Spot, mut moved: Touched, was_there: bool, half_life_ns: f64) {
+        // A rename's mark on an old name is no history of the file that
+        // lands there (part ENG-2C4): it goes first.
+        if self.state(s).is_some_and(|t| t.moved) {
+            self.take_state(s);
+        }
         if was_there {
             moved.did = moved.did.min(Did::Write);
             for w in &mut moved.who {
@@ -1915,6 +1962,17 @@ impl Watched {
     /// project, as an outsider).
     #[allow(clippy::too_many_arguments)]
     pub fn touch(&mut self, ctx: &Ctx, procs: &Procs, p: Pidx, family: bool, path: &str, act: Act, at: i64) {
+        self.touch_as(ctx, procs, p, family, path, act, Thing::File, at);
+    }
+
+    /// One touch of `thing` at `path`, as `touch` takes a file's: a
+    /// folder's box is its node in the project and an outside box marked a
+    /// folder outside it, sensitive by the folder rules alone; a device's
+    /// is recorded only while Settings › Show › Devices is on (else counted
+    /// in `held.devices`), flagged `device`, never a library read and no
+    /// place (part ENG-2C4).
+    #[allow(clippy::too_many_arguments)]
+    pub fn touch_as(&mut self, ctx: &Ctx, procs: &Procs, p: Pidx, family: bool, path: &str, act: Act, thing: Thing, at: i64) {
         if self.whole && !family {
             return; // Whole Mac: a process no tracked terminal started
         }
@@ -1922,10 +1980,18 @@ impl Watched {
         if rel.is_none() && !family {
             return; // someone else's files outside the project
         }
+        let device = thing == Thing::Device;
+        if device && !self.show.devices {
+            self.held_devices += 1;
+            return;
+        }
+        let folder = thing == Thing::Folder;
+        let sensitive_here = |path: &str| if folder { ctx.sensitive.has_folder(path) } else { !device && ctx.sensitive.has(path) };
         // A library read (§3): counted, not drawn; with Settings › Show ›
         // Library reads on, recorded as a read like any, flagged.
         let mut lib = false;
-        if self.whole && act == Act::Read && !ctx.sensitive.has(path) && ctx.library.has(path) {
+        let reads = matches!(act, Act::Read | Act::Details | Act::Ran) && !device;
+        if self.whole && reads && !sensitive_here(path) && ctx.library.has(path) {
             // Whole Mac: every path is inside it, library reads hidden still (§3).
             if !self.show.library {
                 self.hidden_reads += 1;
@@ -1934,7 +2000,7 @@ impl Watched {
             }
             lib = true;
         }
-        if act == Act::Read && path == procs.list[p].exe {
+        if (reads && path == procs.list[p].exe) || act == Act::Ran {
             // A program reading its own executable is a library read (§3).
             if !self.show.library {
                 if family {
@@ -1943,8 +2009,11 @@ impl Watched {
                 }
                 return;
             }
-            lib = !ctx.sensitive.has(path);
+            lib = !sensitive_here(path);
         }
+        // (A box whose history a rename took has only that rename's mark,
+        // `moved`: nothing was there, as before the mark.)
+        let had = |t: Option<&Touched>| t.is_some_and(|t| !t.moved);
         let (spot, existed) = match rel {
             Some(rel) => {
                 // A file was there: listed there now, or crossed out with a
@@ -1953,13 +2022,19 @@ impl Watched {
                 // made new, as an outside file reads (part SHOW-E3, the
                 // review of SHOW-E2, its finding 4).
                 let found = self.listing.find(&rel);
-                let existed = found.is_some_and(|f| self.listing.nodes[f].gone.is_none() || self.listing.nodes[f].state.is_some());
-                let n = self.node(&rel, false, matches!(act, Act::New | Act::NewName), ctx.sensitive);
+                if folder && found.is_some_and(|f| !self.listing.nodes[f].folder && self.listing.nodes[f].gone.is_none()) {
+                    return; // known as a file there now (`folder_listed`'s rule)
+                }
+                let existed = found.is_some_and(|f| self.listing.nodes[f].gone.is_none() || had(self.listing.nodes[f].state.as_deref()));
+                let n = self.node(&rel, folder, matches!(act, Act::New | Act::NewName), ctx.sensitive);
+                if folder && !self.listing.nodes[n].sensitive && sensitive_here(&self.abs(&rel)) {
+                    self.listing.nodes[n].sensitive = true;
+                }
                 (Spot::In(n), existed)
             }
             None => {
-                let sensitive = ctx.sensitive.has(path);
-                if !sensitive && act == Act::Read && ctx.library.has(path) {
+                let sensitive = sensitive_here(path);
+                if !sensitive && reads && ctx.library.has(path) {
                     if !self.show.library {
                         self.hidden_reads += 1;
                         self.dirty = true;
@@ -1968,11 +2043,20 @@ impl Watched {
                     lib = true;
                 }
                 let before = self.out_by_path.get(path).copied();
+                let was = before.map(|o| self.out[o].folder);
                 let o = self.out_file(path, sensitive);
                 // A file's touch: a file's box (a folder listed here before
-                // was replaced by this file).
-                self.out[o].folder = false;
-                (Spot::Out(o), before.is_some_and(|o| self.out[o].state.is_some()))
+                // was replaced by this file); a folder's, a folder's. A box
+                // that changes kind is judged by the new kind's rules, and
+                // nothing of its kind was there (the review of ENG-2C3, its
+                // finding 2: a `.env` file made where a venv folder `.env`
+                // was listed raised no ⚠ and read written).
+                match was {
+                    Some(w) if w != folder && self.out[o].state.is_some() => self.out[o].sensitive = sensitive,
+                    _ => self.out[o].sensitive |= sensitive,
+                }
+                self.out[o].folder = folder;
+                (Spot::Out(o), before.is_some_and(|o| had(self.out[o].state.as_ref())) && was == Some(folder))
             }
         };
         // A save's backup is one no more once anything touches its path
@@ -1983,10 +2067,17 @@ impl Watched {
             self.backup_of.remove(&spot);
             self.backup_by.remove(&spot);
         }
+        // A rename's mark on its old name is no history of the file made or
+        // touched there next: it goes, and that file's own starts (else a
+        // lock renamed into place twice carried the first rename's `gone`
+        // onto the file it became).
+        if act != Act::MovedFrom && self.state(spot).is_some_and(|t| t.moved) {
+            self.take_state(spot);
+        }
         let c = self.circle_of(procs, p, family);
         let did = match act {
-            Act::Read | Act::OpenWrite => Did::Read,
-            Act::Write | Act::Changed | Act::Delete => Did::Write,
+            Act::Read | Act::Details | Act::Ran | Act::OpenWrite => Did::Read,
+            Act::Write | Act::Changed | Act::Delete | Act::MovedFrom => Did::Write,
             Act::New if existed => Did::Write,
             Act::New | Act::NewName => Did::New,
         };
@@ -1994,8 +2085,9 @@ impl Watched {
         // delete is its own kind, and an opening to write (exact changes) a
         // read only until its close says the file changed (part SHOW-E6).
         let kind = match (act, did) {
-            (Act::Delete, _) => Kind::Gone,
+            (Act::Delete | Act::MovedFrom, _) => Kind::Gone,
             (Act::OpenWrite, _) => Kind::Opened,
+            (Act::Details, _) => Kind::Details,
             (_, Did::Read) => Kind::Read,
             (_, Did::Write) => Kind::Write,
             (_, Did::New) => Kind::New,
@@ -2018,9 +2110,16 @@ impl Watched {
         let circles = &self.circles;
         let group = |k: usize| group_of(circles, k);
         let state = state_in(&mut self.listing, &mut self.out, spot, did, at);
-        // A library entry while every touch it has had was a library read.
+        // A library entry while every touch it has had was a library read;
+        // a device's while every one was a device's.
         state.lib = lib && (fresh || state.lib);
-        let counted = state.counts(p, at) && !(act == Act::Changed && opened_before);
+        state.device = device && (fresh || state.device);
+        // Only a rename's mark on its old name, so far (`MovedFrom`).
+        state.moved = act == Act::MovedFrom && (fresh || state.moved);
+        // (A rename's mark on its old name counts nothing: the rename is one
+        // touch, counted where the file is now; decision 7's save through a
+        // temp file stays one touch.)
+        let counted = state.counts(p, at) && !(act == Act::Changed && opened_before) && act != Act::MovedFrom;
         // A touch is the most done in it: written within the second of a
         // read that counted, it counts as a write.
         let mut now_write = None;
@@ -2035,11 +2134,15 @@ impl Watched {
         }
         if let Spot::Out(o) = spot {
             // Written again: there again (a delete crosses it out after).
-            if did != Did::Read && act != Act::Delete {
+            if did != Did::Read && !matches!(act, Act::Delete | Act::MovedFrom) {
                 self.out[o].gone = None;
             }
         }
-        if self.is_sensitive(spot) {
+        // A details read of a sensitive file reads none of its secret: no
+        // alert (its entry is sent all the same, `sensitive`); a rename's old
+        // name neither, nor a moved folder's new name (the move's alerts say
+        // it: `quiet`).
+        if self.is_sensitive(spot) && !self.quiet && !matches!(act, Act::Details | Act::MovedFrom) {
             self.alert(spot, c, p, at, None);
         }
         // Every touched file is a box of its own (inside a folded folder and
@@ -2091,8 +2194,9 @@ impl Watched {
             agg.was_a_write(t.div_euclid(NS_PER_S));
         }
         // An opening to write that hasn't changed anything (exact changes on)
-        // is neither a read nor a write yet.
-        if act != Act::OpenWrite {
+        // is neither a read nor a write yet; a rename's old name is no file
+        // it wrote (the new name is).
+        if act != Act::OpenWrite && act != Act::MovedFrom {
             if did == Did::Read {
                 agg.read.insert(spot);
             } else {
@@ -2124,15 +2228,17 @@ impl Watched {
             circle.trail.push_back(Step::new(spot, at, p));
         } else {
             let what = match (act, did) {
-                (Act::Delete, _) => What::Gone,
+                (Act::Delete | Act::MovedFrom, _) => What::Gone,
+                (Act::Details, _) => What::Details,
                 (_, Did::Read) => What::Read,
                 (_, Did::Write) => What::Write,
                 (_, Did::New) => What::New,
             };
             // First in the picture after the one `seq` counts now. A library
             // read is no place: it never takes one of the newest PLACES (a
-            // build's sysroot reads can't push out its real places).
-            if !lib {
+            // build's sysroot reads can't push out its real places); nor is
+            // a device's touch (git's /dev/null at every prompt).
+            if !lib && !device {
                 circle.visits.add(Place { spot, what, at, stamp: self.seq + 1, by: p });
             }
             match circle.trail.back_mut() {
@@ -2161,16 +2267,20 @@ impl Watched {
         // made new (drawn new till now, in the project as outside it: the
         // rename took the old file's history, `touch`), in its record, the
         // saving process's part and its places since the rename.
+        // The rename's mark on the old name (its `gone`, part ENG-2C4) was
+        // the save's too: a write.
         if let Some(st) = state_opt_in(&mut self.listing, &mut self.out, spot) {
             st.did = st.did.min(Did::Write);
             for w in &mut st.who {
                 w.did = w.did.min(Did::Write);
                 w.no_new();
+                w.gone_was_write(a.at);
             }
         }
         if let Some(f) = self.shares.get_mut(&a.by).and_then(|sh| sh.files.get_mut(&spot)) {
             f.1 = f.1.min(Did::Write);
             f.3.no_new();
+            f.3.gone_was_write(a.at);
         }
         self.rekey_shares(a.to, spot, true);
         self.rekey_pasts(a.to, spot);
@@ -2190,7 +2300,7 @@ impl Watched {
             // The backup's place (the rename's `new`) is the save's now: a
             // write, as the box says; so is the file made again since.
             for pl in self.circles[c].visits.list.iter_mut() {
-                if pl.spot == a.to || (pl.spot == spot && pl.at >= a.at && pl.what == What::New) {
+                if pl.spot == a.to || (pl.spot == spot && pl.at >= a.at && pl.what == What::New) || (pl.spot == spot && pl.at == a.at && pl.what == What::Gone) {
                     pl.spot = spot;
                     pl.what = What::Write;
                 }
@@ -2324,7 +2434,14 @@ impl Watched {
         // file listed there now; a box a rename crossed out took nothing
         // of the file renamed there now: new, in the project as outside it
         // (SHOW-E4, the review of SHOW-E3, its finding 4).
-        let there = self.find_spot(to).is_some_and(|s| self.state(s).is_some() || matches!(s, Spot::In(n) if self.listing.nodes[n].gone.is_none()));
+        // (A box whose only state is a rename's mark on its old name had no
+        // file: part ENG-2C4.)
+        // Nor did a folder's box (the review of ENG-2C3, its finding 2).
+        let folder_box = |s: Spot| match s {
+            Spot::In(n) => self.listing.nodes[n].folder,
+            Spot::Out(o) => self.out[o].folder,
+        };
+        let there = self.find_spot(to).is_some_and(|s| (self.state(s).is_some_and(|t| !t.moved) && !folder_box(s)) || matches!(s, Spot::In(n) if self.listing.nodes[n].gone.is_none()));
         let fresh = !existed && !there;
         // No file at `to` now (none, or its box crossed out): its old name
         // may come back, a save through a backup (part SHOW-E2, SHOW-E's
@@ -2342,7 +2459,10 @@ impl Watched {
         // Sensitive where it lands too (`~/.ssh/`, a .env): the move is an
         // alert saying where it was, as a folder move's is (the review of
         // SHOW-E5, its finding 1: the touch after alerted without `from`).
-        let sensitive = sensitive || self.is_sensitive(dst);
+        // (By the file rules where it lands, as `link` and `copied` judge it:
+        // a box there may be a folder's, sensitive by the folder rules only;
+        // the review of ENG-2C3, its finding 2.)
+        let sensitive = sensitive || self.is_sensitive(dst) || self.lands_sensitive(ctx, to);
         // A box crossed out at `to` (a file deleted there within its 10 s):
         // what it has of its own stays apart while the file may go home.
         let left = match (src, away && !fresh) {
@@ -2367,6 +2487,14 @@ impl Watched {
             self.make_sensitive(dst);
             let c = self.circle_of(procs, p, family);
             self.alert(dst, c, p, at, Some(self.spelled_from(ctx, from)));
+        }
+        // Its old name, gone: marked, crossed out (part ENG-2C4: the truth
+        // check found `mv notes.txt notes-moved.txt` marked nothing at
+        // notes.txt); before the new name's touch, so the comet rests where
+        // the file is.
+        self.touch(ctx, procs, p, family, from, Act::MovedFrom, at);
+        if let Some(s) = self.find_spot(from).filter(|&s| self.there(s)) {
+            self.cross_out(s, at);
         }
         self.touch(ctx, procs, p, family, to, if fresh { Act::NewName } else { Act::Write }, at);
     }
@@ -2728,6 +2856,8 @@ impl Watched {
             self.make_sensitive(spot);
             if let Spot::Out(o) = spot {
                 self.out[o].gone = None;
+                // A folder's box (the review of ENG-2C3, its nit 10).
+                self.out[o].folder = true;
             }
             let spelled = self.spelled_from(ctx, &old);
             self.alert(spot, c, p, at, Some(spelled));
@@ -2815,7 +2945,10 @@ impl Watched {
                         }
                         self.out[*o].path = new.clone();
                         self.out_by_path.insert(new.clone(), *o);
-                        if ctx.sensitive.has(&new) {
+                        // (A folder's box by the folder rules: the review of
+                        // ENG-2C3, its nit 10.)
+                        let lands = if self.out[*o].folder { ctx.sensitive.has_folder(&new) } else { ctx.sensitive.has(&new) };
+                        if lands {
                             self.make_sensitive(Spot::Out(*o));
                         }
                         if self.out[*o].sensitive && self.out[*o].gone.is_none() {
@@ -2864,8 +2997,11 @@ impl Watched {
     /// is the space's own folder: its root entry (part ENG-2C3). A folder
     /// that's a sensitive place (`~/.ssh` in Init or in a home folder's
     /// space) alerts, as one outside does (`folder_listed_out`).
+    /// `details`: its details read (a stat), not its listing: kind
+    /// `details`, and a sensitive place raises no alert (part ENG-2C4, the
+    /// lead's ruling: a details read reads none of what's in it).
     #[allow(clippy::too_many_arguments)]
-    pub fn folder_listed(&mut self, ctx: &Ctx, procs: &Procs, p: Pidx, family: bool, rel: &str, at: i64) {
+    pub fn folder_listed(&mut self, ctx: &Ctx, procs: &Procs, p: Pidx, family: bool, rel: &str, details: bool, at: i64) {
         if self.whole && !family {
             return; // Whole Mac: a process no tracked terminal started
         }
@@ -2912,8 +3048,8 @@ impl Watched {
             return;
         }
         let c = self.circle_of(procs, p, family);
-        self.folder_read(ctx, p, c, Spot::In(n), lib, at);
-        if sensitive {
+        self.folder_read(ctx, p, c, Spot::In(n), lib, details, at);
+        if sensitive && !details {
             self.alert(Spot::In(n), c, p, at, None);
         }
         self.dirty = true;
@@ -2927,8 +3063,9 @@ impl Watched {
     /// library reads (counted in `hidden_reads`, or recorded dim with Library
     /// reads on), a sensitive place (`~/.ssh`) alerts and is always sent.
     /// No trail step, no place, no count of files read, as in the project.
+    /// (`details` as `folder_listed` takes it.)
     #[allow(clippy::too_many_arguments)]
-    pub fn folder_listed_out(&mut self, ctx: &Ctx, procs: &Procs, p: Pidx, path: &str, at: i64) {
+    pub fn folder_listed_out(&mut self, ctx: &Ctx, procs: &Procs, p: Pidx, path: &str, details: bool, at: i64) {
         let sensitive = ctx.sensitive.has_folder(path);
         let mut lib = false;
         if !sensitive && ctx.library.has(path) {
@@ -2946,17 +3083,24 @@ impl Watched {
         // Listed: it's there (crossed out before, it was made again).
         f.gone = None;
         let c = self.circle_of(procs, p, true);
-        self.folder_read(ctx, p, c, Spot::Out(o), lib, at);
-        if sensitive {
+        self.folder_read(ctx, p, c, Spot::Out(o), lib, details, at);
+        if sensitive && !details {
             self.alert(Spot::Out(o), c, p, at, None);
         }
         self.dirty = true;
     }
 
     /// A folder's box `spot` read by `p` of circle `c` at `at` (listed, or
-    /// its details read): its `who` row, as a file's read (`lib`: a library
-    /// read, Library reads on).
-    fn folder_read(&mut self, ctx: &Ctx, p: Pidx, c: usize, spot: Spot, lib: bool, at: i64) {
+    /// its details read: `details`, kind `details`): its `who` row, as a
+    /// file's read (`lib`: a library read, Library reads on).
+    #[allow(clippy::too_many_arguments)]
+    fn folder_read(&mut self, ctx: &Ctx, p: Pidx, c: usize, spot: Spot, lib: bool, details: bool, at: i64) {
+        let kind = if details { Kind::Details } else { Kind::Read };
+        // A rename's mark on an old name: the folder read there now is
+        // another (part ENG-2C4).
+        if self.state(spot).is_some_and(|t| t.moved) {
+            self.take_state(spot);
+        }
         let half = ctx.half_life_ns;
         let fresh = self.state(spot).is_none();
         let circles = &self.circles;
@@ -2964,10 +3108,10 @@ impl Watched {
         let state = state_in(&mut self.listing, &mut self.out, spot, Did::Read, at);
         state.lib = lib && (fresh || state.lib);
         if state.counts(p, at) {
-            state.touch(Kind::Read, at, c, half, &group);
+            state.touch(kind, at, c, half, &group);
             state.note(p, at, false);
         } else {
-            state.mark(Kind::Read, at, c, false, &group);
+            state.mark(kind, at, c, false, &group);
         }
     }
 
@@ -2975,6 +3119,83 @@ impl Watched {
     pub fn folder_made(&mut self, rel: &str) {
         self.listing.ensure(rel, true, true);
         self.dirty = true;
+    }
+
+    /// A folder made by process `p` (`path` absolute): a "new" touch of
+    /// it, its node in the project (made), its own box outside it for one of
+    /// the space's families, as a file made is (part ENG-2C4: `mkdir -p
+    /// a/b/c` showed nothing at all; a folder made outside the project was
+    /// dropped).
+    pub fn folder_made_by(&mut self, ctx: &Ctx, procs: &Procs, p: Pidx, family: bool, path: &str, at: i64) {
+        self.touch_as(ctx, procs, p, family, path, Act::New, Thing::Folder, at);
+    }
+
+    /// A folder removed by process `p`: a "gone" touch of it (a write, as a
+    /// file's delete), then crossed out with everything in it (part ENG-2C4:
+    /// `rm -rf src` left the folders' rows with a read's mark).
+    pub fn folder_removed_by(&mut self, ctx: &Ctx, procs: &Procs, p: Pidx, family: bool, path: &str, at: i64) {
+        self.touch_as(ctx, procs, p, family, path, Act::Delete, Thing::Folder, at);
+        match self.inside(path).map(str::to_string) {
+            Some(rel) => self.folder_gone(&rel, at),
+            None if family => self.cross_out_folder_box(path, at),
+            None => {}
+        }
+    }
+
+    /// The box at `path`, if any and there, crossed out at `at` (a device's
+    /// delete: Engine::device).
+    pub fn cross_out_path(&mut self, path: &str, at: i64) {
+        if let Some(s) = self.find_spot(path).filter(|&s| self.there(s)) {
+            self.cross_out(s, at);
+            self.dirty = true;
+        }
+    }
+
+    /// The outside box of folder `path`, crossed out at `at`.
+    fn cross_out_folder_box(&mut self, path: &str, at: i64) {
+        if let Some(&o) = self.out_by_path.get(path) {
+            if self.out[o].folder && self.out[o].gone.is_none() {
+                self.out[o].gone = Some(at);
+                self.dirty = true;
+            }
+        }
+    }
+
+    /// Folder `from` renamed to `to` by process `p` (absolute; Engine::rename
+    /// moved it and what's in it first), a touch of both names (part
+    /// ENG-2C4: a folder's move was no touch, so `mv docs docs-moved` showed
+    /// nothing): its old name gone (kind `gone`, no alert: the move's says
+    /// it), crossed out; its new name new, or written when it took the place
+    /// of something there (`existed`). `old_first`: the old name's touch was
+    /// made already (a folder moved out of the project, touched before its
+    /// node went).
+    #[allow(clippy::too_many_arguments)]
+    pub fn folder_move_touches(&mut self, ctx: &Ctx, procs: &Procs, p: Pidx, family: bool, from: &str, to: &str, existed: bool, old_first: bool, at: i64) {
+        if !old_first {
+            self.touch_as(ctx, procs, p, family, from, Act::MovedFrom, Thing::Folder, at);
+            match self.inside(from).map(str::to_string) {
+                Some(rel) => {
+                    if let Some(n) = self.listing.find(&rel).filter(|&n| self.listing.nodes[n].folder) {
+                        self.listing.delete(n, at);
+                    }
+                }
+                None if family => self.cross_out_folder_box(from, at),
+                None => {}
+            }
+        }
+        // (Its alerts are the move's: folder_moved, folder_renamed and
+        // folder_alert raise them, saying where each was.)
+        self.quiet = true;
+        self.touch_as(ctx, procs, p, family, to, if existed { Act::Write } else { Act::NewName }, Thing::Folder, at);
+        self.quiet = false;
+        self.dirty = true;
+    }
+
+    /// A folder moved out of the project by `p`: its old name's touch while
+    /// its node is still there (`folder_move_touches` makes the new name's
+    /// after the move).
+    pub fn folder_leaving(&mut self, ctx: &Ctx, procs: &Procs, p: Pidx, family: bool, from: &str, at: i64) {
+        self.touch_as(ctx, procs, p, family, from, Act::MovedFrom, Thing::Folder, at);
     }
 
     /// A folder removed from the project, or moved out of it: it goes with
@@ -3636,7 +3857,11 @@ impl Watched {
             old.sort_unstable();
             let cut: Vec<usize> = old.into_iter().take(over).map(|(_, o)| o).collect();
             for &o in &cut {
-                if let Some(t) = &self.out[o].state {
+                // A crossed-out box isn't counted: a picture sends it only
+                // its 10 s, then drops it uncounted (the review of ENG-2C3,
+                // its finding 3: an `rm -rf` of a big tree outside the
+                // project said 100,000 cut for 35 minutes).
+                if let (Some(t), None) = (&self.out[o].state, self.out[o].gone) {
                     let (last, lib) = (t.last, t.lib);
                     self.note_let_go(last, false, lib, now);
                 }
@@ -3657,6 +3882,15 @@ impl Watched {
             old.sort_unstable();
             let_go.extend(old.into_iter().take(over).map(|(_, n)| n));
             dead.extend(let_go.iter().map(|&n| Spot::In(n)));
+        }
+        // Counted as cut while a picture could have sent them, as the
+        // folders below are (the review of ENG-2C3, its nit 7: nothing let
+        // go without a count).
+        for &n in &let_go {
+            if let Some(t) = self.listing.nodes[n].state.as_deref() {
+                let (last, lib) = (t.last, t.lib);
+                self.note_let_go(last, true, lib, now);
+            }
         }
         // Folders listed or read inside folded folders past IN_CAP too (part
         // ENG-2C3: `find ~` in Init gave every folder of the home folder a
@@ -3757,11 +3991,21 @@ impl Watched {
         for n in freed_nodes {
             self.listing.purge(n);
         }
+        // Deepest first, each folder it leaves empty above it freed too,
+        // nothing pointing at it (the review of ENG-2C3, its finding 1:
+        // `find`, `du` and `ls -R` read a folder before its subfolders, and
+        // the parent let go first kept an empty node for good).
+        dirs_go.sort_by_key(|&(_, _, n)| std::cmp::Reverse(self.listing.nodes[n].depth));
+        let keep = if let_go.is_empty() && dirs_go.is_empty() { HashSet::new() } else { self.pointed_at() };
         for n in let_go {
-            self.listing.let_go_file(n);
+            if let Some(up) = self.listing.let_go_file(n) {
+                self.listing.free_empty_up(up, &keep);
+            }
         }
         for (_, _, n) in dirs_go {
-            self.listing.let_go_folder(n);
+            if let Some(up) = self.listing.let_go_folder(n) {
+                self.listing.free_empty_up(up, &keep);
+            }
         }
         self.dirty = true;
     }

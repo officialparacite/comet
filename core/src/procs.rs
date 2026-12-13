@@ -53,6 +53,13 @@ pub struct Process {
     /// owner's (the effective one's name first): a `sudo` command's `root`.
     /// None: the owner's, or the owner not known yet.
     pub account: Option<String>,
+    /// What its exec said of its program (part ENG-2C4): the path it was
+    /// started by (links not followed), the file it runs (links followed),
+    /// a `#!` script it runs. A forked child has its parent's until it
+    /// execs.
+    pub given: Option<String>,
+    pub real: Option<String>,
+    pub script: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -231,6 +238,9 @@ impl Procs {
             euid: p.euid,
             other: false,
             account: None,
+            given: None,
+            real: None,
+            script: None,
         };
         if i == self.list.len() {
             self.list.push(process);
@@ -265,7 +275,19 @@ impl Procs {
             return (i, Vec::new());
         }
         let argv = self.list[parent].argv.clone();
-        (self.make(child, Some(parent), argv, None), Vec::new())
+        let c = self.make(child, Some(parent), argv, None);
+        let up = &self.list[parent];
+        let (given, real, script) = (up.given.clone(), up.real.clone(), up.script.clone());
+        let p = &mut self.list[c];
+        (p.given, p.real, p.script) = (given, real, script);
+        (c, Vec::new())
+    }
+
+    /// What process `i`'s exec said of its program: the path it was started
+    /// by, the file it runs, a `#!` script (part ENG-2C4).
+    pub fn ran(&mut self, i: Pidx, given: Option<String>, real: Option<String>, script: Option<String>) {
+        let p = &mut self.list[i];
+        (p.given, p.real, p.script) = (given, real, script);
     }
 
     /// `i` turned out to be in terminal `t`'s family, and so does whatever it
@@ -343,6 +365,7 @@ impl Procs {
         p.name = String::new();
         p.exe = String::new();
         p.argv = Vec::new();
+        (p.given, p.real, p.script) = (None, None, None);
         p.account = None;
         p.other = false;
         self.free.push(i);

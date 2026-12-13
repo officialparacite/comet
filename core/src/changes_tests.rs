@@ -3047,8 +3047,9 @@ fn eng2c3_a_kept_answer_is_never_older_than_the_callers_picture() {
     let b = whole(&s.changes(300, None));
     assert!(b.seq > a.seq, "{} {}", b.seq, a.seq);
     assert_eq!(s.e.changes_kept(0, 300 * NS_PER_MS, &src, Some(b.seq), None), None, "nothing older than B");
-    // Its own picture A still answers (nothing set or gone), and so does
-    // an older one (the changes to A).
+    // Its own picture A still answers (nothing set or gone). (The review of
+    // ENG-2C3: the comment said an older one does too; nothing asserted it,
+    // and it isn't this test's case.)
     let own = parse(&s.e.changes_kept(0, 300 * NS_PER_MS, &src, Some(a.seq), None).unwrap());
     assert_eq!((own["kind"].as_str(), own["seq"].as_u64()), (Some("changes"), Some(a.seq)), "{own:?}");
     assert_eq!(own["files"]["set"].as_array().map(Vec::len), Some(0));

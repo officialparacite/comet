@@ -243,6 +243,9 @@ pub struct HeldBack {
     pub others: u64,
     pub backups: u64,
     pub idle: usize,
+    /// Devices', named pipes' and sockets' touches by the space's programs
+    /// while Settings › Show › Devices is off (part ENG-2C4).
+    pub devices: u64,
 }
 
 #[derive(Debug, Serialize)]
@@ -324,6 +327,10 @@ pub struct Entry {
     /// Show › Library reads on).
     #[serde(skip_serializing_if = "no")]
     pub library: bool,
+    /// A device, a named pipe or a socket (Settings › Show › Devices on:
+    /// part ENG-2C4).
+    #[serde(skip_serializing_if = "no")]
+    pub device: bool,
     /// A save's backup (Settings › Show › Backup files in saves on): the
     /// file it was saved as, as the picture spells paths.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -449,6 +456,18 @@ pub struct ProcEntry {
     /// for it as the picture is built (nothing of it is in the record).
     #[serde(skip_serializing_if = "no")]
     pub idle: bool,
+    /// The path its program was started by, links not followed, when its
+    /// watcher says it (the Mac's: `/opt/homebrew/bin/eza`); spelled as
+    /// outside paths are (`~/…`, `$TMPDIR/…`, else whole). Part ENG-2C4.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exe: Option<String>,
+    /// The file it runs, links followed (`/opt/homebrew/Cellar/eza/0.23.4/bin/eza`;
+    /// a `#!` script's interpreter, `/usr/bin/env`), spelled the same.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub real: Option<String>,
+    /// A `#!` script it runs (`./run.sh`'s file), spelled the same.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub script: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -680,12 +699,18 @@ impl Build<'_> {
         }
         let mut gone: Vec<(Rank, Spot)> = Vec::new();
         let mut rest: Vec<(Rank, Spot)> = Vec::new();
+        // Old names a rename left (only its mark: part ENG-2C4): after every
+        // live touch, as their history went to the new name; before the
+        // library entries.
+        let mut marks: Vec<(Rank, Spot)> = Vec::new();
         // Library entries (Settings › Show › Library reads on): last of all.
         let mut lib: Vec<(Rank, Spot)> = Vec::new();
         let (mut always, mut left) = (0usize, HashSet::new());
         for (i, (spot, sure, deleted, state)) in all.into_iter().enumerate() {
             if sure || firm[i] {
                 always += 1;
+            } else if let (Some(g), true) = (deleted, state.is_some_and(|t| t.moved)) {
+                marks.push((rank(g, spot), spot));
             } else if let Some(g) = deleted {
                 gone.push((rank(g, spot), spot));
             } else if let Some(t) = state.filter(|t| now - t.last <= ROW_LIFE_AND_HISTORY_NS) {
@@ -709,10 +734,15 @@ impl Build<'_> {
             rest.select_nth_unstable_by_key(room, |x| x.0);
             cut.extend(rest[room..].iter().map(|x| x.1));
         }
+        room = room.saturating_sub(rest.len());
+        if marks.len() > room {
+            marks.select_nth_unstable_by_key(room, |x| x.0);
+            cut.extend(marks[room..].iter().map(|x| x.1));
+        }
+        room = room.saturating_sub(marks.len());
         // The library entries in what room is left, newest first: a
         // build's thousands of sysroot reads never take a real touch's
         // place (`lib_left` counts those cut).
-        room = room.saturating_sub(rest.len());
         if lib.len() > room {
             lib.select_nth_unstable_by_key(room, |x| x.0);
             self.lib_left = lib.len() - room;
@@ -723,7 +753,9 @@ impl Build<'_> {
         // And the touched boxes the record let go while a picture could
         // still send them (OUT_CAP, IN_CAP's folders): cut too (part
         // ENG-2C3), till `purge_spots` lets their count go.
-        for b in w.let_go.values() {
+        // (Only those still in the window: the upkeep lets the rest go
+        // within 10 s; the review of ENG-2C3, its nit 6.)
+        for b in w.let_go.values().filter(|b| now - b.last <= ROW_LIFE_AND_HISTORY_NS) {
             self.files_left += b.inside;
             self.outside_left += b.outside;
             self.lib_left += b.lib;
@@ -747,6 +779,7 @@ impl Build<'_> {
         e.last = Some(ms(t.last));
         e.who = self.who(&t.who);
         e.library = t.lib;
+        e.device = t.device;
         self.paths.insert(Spot::In(ROOT), String::new());
         out.push(e);
     }
@@ -774,6 +807,7 @@ impl Build<'_> {
                     e.last = Some(ms(t.last));
                     e.who = self.who(&t.who);
                     e.library = t.lib;
+                    e.device = t.device;
                     e.backup_of = self.backup_of(Spot::In(k));
                 }
                 if !left {
@@ -807,6 +841,7 @@ impl Build<'_> {
                 e.last = Some(ms(t.last));
                 e.who = self.who(&t.who);
                 e.library = t.lib;
+                e.device = t.device;
             }
             out.push(e);
             if !left {
@@ -879,6 +914,7 @@ impl Build<'_> {
             e.last = Some(ms(t.last));
             e.who = self.who(&t.who);
             e.library = t.lib;
+            e.device = t.device;
         }
         self.paths.insert(Spot::In(n), path);
         (e, touched)
@@ -897,6 +933,7 @@ impl Build<'_> {
             e.last = Some(ms(t.last));
             e.who = self.who(&t.who);
             e.library = t.lib;
+            e.device = t.device;
             e.backup_of = self.backup_of(Spot::In(f));
         }
         self.paths.insert(Spot::In(f), path);
@@ -923,6 +960,7 @@ impl Build<'_> {
                 e.last = Some(ms(t.last));
                 e.who = self.who(&t.who);
                 e.library = t.lib;
+                e.device = t.device;
                 e.backup_of = self.backup_of(Spot::Out(o));
             }
             self.paths.insert(Spot::Out(o), path);
@@ -1024,7 +1062,7 @@ pub fn build(w: &Watched, inp: &Inputs, now: i64, unfold: &[String]) -> (Picture
         hidden_reads: w.hidden_reads,
         missed: inp.missed.saturating_sub(w.missed_at_open),
         show: inp.show,
-        held: HeldBack { others: w.held_others, backups: w.held_backups, idle },
+        held: HeldBack { others: w.held_others, backups: w.held_backups, idle, devices: w.held_devices },
     };
     (p, srcs)
 }
@@ -1113,6 +1151,8 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> (Vec<ProcEntry>, Vec
         // command line, and its terminal's tab and agent).
         let kept = w.kept.get(&rep);
         let (rname, rargv) = kept.map_or((r.name.as_str(), r.argv.as_slice()), |k| (k.name.as_str(), k.argv.as_slice()));
+        // (Its program's files as they were then too: part ENG-2C4.)
+        let [given, real, script] = kept.map_or([&r.given, &r.real, &r.script], |k| [&k.ran[0], &k.ran[1], &k.ran[2]]);
         let name = if circle.top { rname.to_string() } else { circle.name.clone() };
         // A record also counts the processes let go (the circle's aggregates).
         let record = shown.is_empty();
@@ -1214,6 +1254,9 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> (Vec<ProcEntry>, Vec
                 account: r.account.clone(),
                 shell: false,
                 idle: false,
+                exe: given.as_deref().map(|p| display(p, inp.home, inp.tmp)),
+                real: real.as_deref().map(|p| display(p, inp.home, inp.tmp)),
+                script: script.as_deref().map(|p| display(p, inp.home, inp.tmp)),
             },
             src,
         ));
@@ -1295,6 +1338,9 @@ fn shells(w: &Watched, inp: &Inputs, out: &mut Vec<(ProcEntry, PlaceSrc)>) -> us
             account,
             shell: true,
             idle: true,
+            exe: None,
+            real: None,
+            script: None,
         };
         out.push((entry, PlaceSrc::default()));
     }
