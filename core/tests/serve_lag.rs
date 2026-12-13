@@ -1069,8 +1069,8 @@ fn a_quiet_monitor_is_told_when_the_lag_crosses_the_badges_line_and_each_second_
     let skips: Vec<(i64, i64)> = over.windows(2).map(|w| (fields[w[0]].1, fields[w[1]].1)).filter(|(a, b)| b / 1_000 > a / 1_000 + 1).collect();
     assert!(skips.is_empty(), "the badge's seconds skipped on the way up: {skips:?}");
     let same: Vec<usize> = over.iter().copied().filter(|&i| i > 0 && m.more[i].0 == m.more[i - 1].0).collect();
-    assert!(same.len() >= 2, "no answer at an unchanged seq while behind: {:?}", &m.more);
-    assert!(same.iter().all(|&i| m.more[i].1 == "changes" && m.more[i].3), "an answer at an unchanged seq with something in it: {:?}", &m.more);
+    assert!(same.len() >= 2, "no answer at an unchanged seq while behind: {:?}", m.more);
+    assert!(same.iter().all(|&i| m.more[i].1 == "changes" && m.more[i].3), "an answer at an unchanged seq with something in it: {:?}", m.more);
     // Bounded: an answer at an unchanged seq comes half a second after the
     // one before at the soonest (LAG_TICK; the one at a crossing aside), and
     // none past LAG_SURE after the last crossing.
