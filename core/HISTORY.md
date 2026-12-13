@@ -405,7 +405,8 @@ end; with `--changes`, kind `changes` as changes-protocol.md says, its own serie
   waits), so no job copies a part (the third review's finding 11), and History's parts thread takes a job that changes
   a part a focus has (it grows or shrinks) before a part's first, and among new parts the newest first, the row under
   the pointer (part ENG-HIST6, the fourth review's finding 8: oldest first, it waited behind every row the pointer had
-  left). A part that goes (the cap, idle, a 🧹, a new length, its record let go) cancels its job: one not yet run never
+  left), by their focus's last ask (part ENG-HIST7, the fifth review's finding 8: by the newest job, a focus another
+  comet view still asks waited as long as the pointer kept making newer rows' jobs; asked again, it goes next). A part that goes (the cap, idle, a 🧹, a new length, its record let go) cancels its job: one not yet run never
   runs, one running stops at its next segment, and neither comes back. What a part that goes holds (its files, compact
   rows, holds) is freed on History's drops thread, never on serve's (the fourth review's finding 9: about 20-30 ms a
   part at the burst, 90 ms for four). A focus waits for its part (at most its `--wait` plus 10 s, then `io`, "still

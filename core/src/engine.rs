@@ -1570,11 +1570,12 @@ impl Engine {
                         self.let_parts_go(|p| p.key == gone);
                     }
                 }
-                self.focus_parts.push(PartSlot { key: key.clone(), part: None, job: None, gen: u64::MAX, target: Vec::new(), held: crate::history::Store::default(), asked: now, cancel: Default::default() });
+                self.focus_parts.push(PartSlot { key: key.clone(), part: None, job: None, gen: u64::MAX, target: Vec::new(), held: crate::history::Store::default(), asked: now, cancel: Default::default(), asked_at: Default::default() });
                 self.focus_parts.len() - 1
             }
         };
         self.focus_parts[i].asked = now;
+        self.focus_parts[i].asked_at.store(now, std::sync::atomic::Ordering::Relaxed);
         let (has, busy, same) = {
             let s = &self.focus_parts[i];
             (s.part.is_some(), s.job.is_some(), s.gen == gen)
@@ -1606,7 +1607,7 @@ impl Engine {
         let take_copy = slot.held.seg_copy(&take);
         slot.held.hold(add_copy.seg_copy(&add));
         slot.held.release(&take);
-        let job = crate::history::PartJob { slot: key, n, most: self.part_files, ids: ids.to_vec(), kids, ctx, base: slot.part.take(), add: add_copy, take: take_copy, now, cancel: slot.cancel.clone() };
+        let job = crate::history::PartJob { slot: key, n, most: self.part_files, ids: ids.to_vec(), kids, ctx, base: slot.part.take(), add: add_copy, take: take_copy, now, cancel: slot.cancel.clone(), asked: slot.asked_at.clone() };
         slot.job = Some((n, !add.is_empty()));
         slot.target = want;
         slot.gen = gen;

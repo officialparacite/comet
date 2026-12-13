@@ -2681,7 +2681,7 @@ mod tests {
         let parts = start_parts(back, wake);
         let job = |ids: &str, n: u64| {
             let key = crate::history::PartKey { space: 0, since: 0, cleared: 0, keep_ns: 0, key: vec![ids.to_string()] };
-            crate::history::PartJob { slot: key, n, most: 10, ids: vec![ids.to_string()], kids: false, ctx: crate::history::Ctx::default(), base: None, add: crate::history::Store::default(), take: crate::history::Store::default(), now: 0, cancel: Arc::default() }
+            crate::history::PartJob { slot: key, n, most: 10, ids: vec![ids.to_string()], kids: false, ctx: crate::history::Ctx::default(), base: None, add: crate::history::Store::default(), take: crate::history::Store::default(), now: 0, cancel: Arc::default(), asked: Arc::default() }
         };
         let before = crate::caught::count(crate::caught::Where::Parts).0;
         let bad = job(crate::history::PLANT_PANIC, 1);

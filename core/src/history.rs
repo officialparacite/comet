@@ -3848,6 +3848,10 @@ pub struct PartSlot {
     /// fourth review's finding 8): a job not yet run never runs, one running
     /// stops at its next segment, and neither comes back.
     pub cancel: Arc<std::sync::atomic::AtomicBool>,
+    /// Its last ask (`asked`), shared with its jobs: History's parts thread
+    /// takes the new part asked last first (part ENG-HIST7, the fifth
+    /// review's finding 8).
+    pub asked_at: Arc<std::sync::atomic::AtomicI64>,
 }
 
 /// The work that makes a focus's part from disk (History's parts thread):
@@ -3868,6 +3872,8 @@ pub struct PartJob {
     pub now: i64,
     /// Set when its slot goes (PartSlot::cancel).
     pub cancel: Arc<std::sync::atomic::AtomicBool>,
+    /// Its slot's last ask (PartSlot::asked_at).
+    pub asked: Arc<std::sync::atomic::AtomicI64>,
 }
 
 impl PartJob {
@@ -3945,21 +3951,25 @@ pub fn seg_diff(have: &[u64], want: &[u64]) -> (Vec<u64>, Vec<u64>) {
 /// Which of the part jobs waiting goes next on History's parts thread: the
 /// first that changes a part a focus has (it grows or shrinks, and its
 /// focus waits for it: part ENG-HIST5, the third review's finding 10),
-/// before a new part (its first, the longest); among new parts the newest,
-/// the row under the pointer (part ENG-HIST6, the fourth review's finding
-/// 8: oldest first, it waited behind every row the pointer had left).
-/// (Cancelled jobs are let go before.)
+/// before a new part (its first, the longest); among new parts the one
+/// whose focus was asked last (the newest job of those asked as late), the
+/// row under the pointer, and a focus another comet view still asks (part
+/// ENG-HIST6, the fourth review's finding 8: oldest first, the pointer's row
+/// waited behind every row it had left; part ENG-HIST7, the fifth review's
+/// finding 8: the newest job first, a second view's focus waited while the
+/// pointer kept making newer ones). (Cancelled jobs are let go before.)
 pub fn next_part<'a>(todo: impl Iterator<Item = &'a PartJob>) -> usize {
-    let mut newest: Option<(usize, u64)> = None;
+    let mut best: Option<(usize, (i64, u64))> = None;
     for (i, j) in todo.enumerate() {
         if j.base.is_some() {
             return i;
         }
-        if newest.is_none_or(|(_, n)| j.n > n) {
-            newest = Some((i, j.n));
+        let k = (j.asked.load(Ordering::Relaxed), j.n);
+        if best.is_none_or(|(_, b)| k > b) {
+            best = Some((i, k));
         }
     }
-    newest.map_or(0, |(i, _)| i)
+    best.map_or(0, |(i, _)| i)
 }
 
 /// A part job's work (History's parts thread, or the engine itself in a
@@ -4001,7 +4011,7 @@ pub fn part_work(job: &mut PartJob) -> FocusPart {
 /// The part from disk of a focus on `ids` (with `kids`): store `st`'s
 /// segments read, memory left to each seq (tests, and the cost test).
 pub fn focus_part(ctx: &Ctx, st: &Store, ids: &[String], kids: bool, now: i64) -> FocusPart {
-    let mut job = PartJob { slot: PartKey { space: 0, since: st.since, cleared: st.cleared, keep_ns: st.keep_ns, key: Vec::new() }, n: 0, most: PART_FILES, ids: ids.to_vec(), kids, ctx: ctx.clone(), base: None, add: st.seg_copy(&st.seg_seqs()), take: Store::default(), now, cancel: Arc::default() };
+    let mut job = PartJob { slot: PartKey { space: 0, since: st.since, cleared: st.cleared, keep_ns: st.keep_ns, key: Vec::new() }, n: 0, most: PART_FILES, ids: ids.to_vec(), kids, ctx: ctx.clone(), base: None, add: st.seg_copy(&st.seg_seqs()), take: Store::default(), now, cancel: Arc::default(), asked: Arc::default() };
     part_work(&mut job)
 }
 

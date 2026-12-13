@@ -2675,6 +2675,13 @@ fn a_part_job_whose_slot_went_never_runs_and_the_newest_new_part_goes_first() {
     // Of those still wanted, the newest first (the row under the pointer).
     let live: Vec<&crate::history::PartJob> = jobs.iter().filter(|j| !j.cancelled()).collect();
     assert_eq!(crate::history::next_part(live.iter().copied()), 3, "the newest new part");
+    // (Part ENG-HIST7, the fifth review's finding 8) A focus asked again
+    // (another comet view's, whose part waits) goes before the rows the
+    // pointer left, though their jobs are newer; then the pointer's next.
+    assert!(matches!(s.e.focus_prepare(0, std::slice::from_ref(&ids[2]), false, 9_900 * NS_PER_MS), crate::history::Prep::Wait(None)));
+    assert_eq!(crate::history::next_part(live.iter().copied()), 0, "the focus asked last");
+    let _ = s.e.focus_prepare(0, std::slice::from_ref(&ids[4]), false, 10_200 * NS_PER_MS);
+    assert_eq!(crate::history::next_part(live.iter().copied()), 2);
     // A cancelled job stops before reading a segment: an empty part, never
     // sent back.
     let mut first = jobs.into_iter().next().unwrap();
