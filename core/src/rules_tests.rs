@@ -5417,3 +5417,23 @@ fn eng2c6_a_carried_delete_never_hangs_under_a_file_of_the_moved_folder() {
     assert!(file_opt(&p, "dist/a/b").is_none(), "{}", p["files"]);
     assert_eq!((file(&p, "dist/a").get("folder"), &circle(&p, "rm")["written"], p["files_left"].as_u64()), (None, &written, Some(0)), "rm's counts still count them");
 }
+
+#[test]
+fn eng2c6_a_carried_sensitive_delete_keeps_its_flag() {
+    // (The review of ENG-2C5, its issue 4) `rm -rf dist && mv dist.new
+    // dist`, where the old dist held `.env`: the crossed-out `.env` the carry
+    // made started unflagged (`mark_under` ran before it), while its ⚠
+    // stayed. It keeps the removed node's flag now.
+    let mut s = listed(&["dist/.env", "dist.new/x"]);
+    let rm = family(&mut s, "rm");
+    s.at(10, rm.clone(), What::Unlink { path: "/w/p/dist/.env".into(), node: Node::File });
+    s.at(11, rm.clone(), What::Unlink { path: "/w/p/dist".into(), node: Node::Folder });
+    let before = s.pic(12);
+    let b = file(&before, "dist/.env");
+    assert_eq!((b["sensitive"].as_bool(), b["gone"].as_i64()), (Some(true), Some(10)), "{b}");
+    s.at(13, rm.clone(), What::Rename { from: "/w/p/dist.new".into(), to: "/w/p/dist".into(), existed: false, node: Node::Folder });
+    let p = s.pic(14);
+    let env = file(&p, "dist/.env");
+    assert_eq!((env["sensitive"].as_bool(), env["gone"].as_i64()), (Some(true), Some(10)), "{env}");
+    assert!(alerts_of(&p).iter().any(|a| a.0 == "dist/.env"), "its ⚠ stays: {:?}", alerts_of(&p));
+}

@@ -2849,6 +2849,11 @@ impl Watched {
                 None => {
                     let t = self.listing.ensure(&rel, folder, false);
                     self.listing.delete(t, gone);
+                    // What was removed keeps its flag: a sensitive file's
+                    // delete stays sensitive beside its ⚠ (part ENG-2C6, the
+                    // review of ENG-2C5, its issue 4: `mark_under` ran before
+                    // this, and the node made here started unflagged).
+                    self.listing.nodes[t].sensitive |= self.listing.nodes[old].sensitive;
                     t
                 }
             };
