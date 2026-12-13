@@ -238,7 +238,11 @@ export class List {
    * once a flow step: {set, sig}. */
   hidden() {
     const F = this.m.flow, L = this.m.L;
-    if (!F?.waiting?.size || L?.mode !== "tree") return NO_HIDDEN;
+    // ((CRASH5) The worked-out set let go when nothing waits: hidL kept the layout it was worked out for (often minutes
+    // old: rows wait only while a ripple runs), and with it that layout's node tree, its entries and its picture. After a
+    // cut (CRASH4: a fresh node tree), a search or held rows (their own tree), that was a second tree: in node +3.2 MB on
+    // a 3,000-file picture; in the test Herdr comet's live heap rose 23-44 MiB after a cut and stayed until the copy closed.)
+    if (!F?.waiting?.size || L?.mode !== "tree") { this.hid = this.hidL = null; return NO_HIDDEN; }
     if (this.hid && this.hidAt === F.now && this.hidL === L && this.hidN === F.waiting.size) return this.hid;
     const set = new Set(), pin = this.pinned();
     for (const [k, t] of F.waiting) { if (!(t > F.now) || k === pin) continue; const r = L.row?.get?.(k); if (r && !r.space && !r.sens && !r.pinned) set.add(k); }

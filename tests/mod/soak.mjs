@@ -1471,6 +1471,52 @@ if (on(16)) {
     assert(got !== null && got <= 3000 && m.bg.get("sp2") !== b1, `a background poll's own job cut off: its record made again, beta's next picture there ${got} ms on (without its marks: BG_STUCK_MS, 45 s)`);
     noErrors(w);
   }
+  if (part("o")) {
+    // (o) (CRASH5, step 2) What a cut leaves alive: a staged picture's tree stage cut off (the layout after it makes its
+    // node tree afresh), then pictures that only touch files (no row comes on, so none waits for a ripple). The node tree
+    // of the layout drawn before the cut is let go. (The list's hidden rows kept the layout they were worked out for
+    // (list.hidL) while no row waited: a second node tree with its entries, in node +3.2 MB on a 3,000-file picture, in
+    // the test Herdr comet's live heap +23-44 MiB after a cut until the copy closed.)
+    const T = C0 + 1000;
+    const w = await world({ pics: [picN(5000, T, NAMES)], history: 0, size: [2400, 1300] });
+    await w.frame(5); await w.frame(60); await w.frame(60);
+    const m = w.monitor();
+    const touch = (seq, at, hit) => picN(seq, at, NAMES.map((n, i) => [n, hit(i) ? at : T]));
+    for (let k = 1; k <= 5; k++) { w.core.push(touch(5000 + k, T + k * 500, i => i % 50 === k)); for (let i = 0; i < 10; i++) { await S.settle(); await S.advance(50); } }
+    await w.frame(100);
+    assert(Number(m.pic?.seq) === 5005 && m.L?.mode === "tree" && m.L.nodes instanceof Map, `(P5 drawn: ${m.pic?.seq}, ${m.L?.mode})`);
+    const WR = {}, hit0 = spin.hit;
+    // (The cut: the changes answer's last entry trapped, the tree stage of 5006 run under the vm's timeout.)
+    const ct = m.changesTake.bind(m);
+    m.changesTake = (a, key, way) => { const set = a?.files?.set; if (a?.kind === "changes" && Number(a.seq) === 5006 && Array.isArray(set) && set.length) set[set.length - 1] = trapped(set[set.length - 1]); return ct(a, key, way); };
+    const sr = m.stageRun.bind(m);
+    let cutAt = null;
+    m.stageRun = (St, name, cx) => {
+      if (cutAt !== null || name !== "tree" || St.relay || Number(St.pic?.seq) !== 5006) return sr(St, name, cx);
+      cutAt = Date.now();
+      const N0 = m.L?.nodes;
+      if (N0) { N0.__crash5old = true; const n = N0.get([...N0.keys()].find(a => a.endsWith(".rs"))); if (n) WR.node = new WeakRef(n); WR.top = new WeakRef(N0.get("/")); }
+      cutIn(() => sr(St, name, cx));
+      throw CUT;
+    };
+    const ps = m.picStaged.bind(m);
+    m.picStaged = (job, cx) => ps(job, cx).catch(e => (e === CUT ? never() : Promise.reject(e)));
+    m.workWas = 1000;
+    w.core.push(touch(5006, T + 3500, i => i % 3 === 0));
+    for (let i = 0; i < 100 && cutAt === null; i++) { await S.settle(); await S.advance(20); }
+    assert(cutAt !== null && spin.hit > hit0 && WR.node && WR.top, `(5006's tree stage cut off: ${cutAt !== null}, the trap hit ${spin.hit - hit0})`);
+    for (let t = 0; t < 4000; t += 100) await w.frame(100);
+    let seq = 5007;
+    for (let t = 0; t < 10000; t += 500) { w.core.push(touch(seq, T + 4000 + t, i => i % 97 === seq % 97)); seq++; await w.frame(500); }
+    await w.frame(200);
+    assert(Number(m.pic?.seq) === seq - 1 && (m.cuts ?? 0) >= 1 && m.L?.mode === "tree" && m.L.nodes.__crash5old !== true, `(the cut seen (${m.cuts}), the pictures on drawn (${m.pic?.seq} of ${seq - 1}) by a node tree made afresh: ${m.L?.nodes?.__crash5old !== true})`);
+    // (The job ended before the collection: a WeakRef's target is kept to the end of the job that made or read it.)
+    for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r));
+    gc(); gc();
+    const left = ["node", "top"].filter(k => WR[k].deref() !== undefined);
+    assert(left.length === 0, `a cut leaves nothing of the layout drawn before it: its node tree let go once the pictures after it are drawn (kept: ${left.join(", ") || "none"}; 4bdd6c4: both, by list.hidL)`);
+    noErrors(w);
+  }
   if (part("h")) {
     // (h) A chain that died with no mark of its own (a cut in a window no mark covers, or a wait lost): the 10 s let-go
     // (stagingNow) frees the view, and the loop that waited on that chain starts again within a second of it (the CRASH3
