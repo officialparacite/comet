@@ -1468,7 +1468,9 @@ if (on(16)) {
     assert(LC && LC.by.size === 300, `(the live counts hold P0's 300 files: ${LC?.by?.size})`);
     // (Every record's kinds, read while the trap is on, spin: in expire, after the record left the heap, before its count
     // is taken off.)
-    for (const x of LC.by.values()) { let v = x.m; Object.defineProperty(x, "m", { enumerable: true, configurable: true, get() { if (spin.on) { spin.hit++; for (;;) { /* past its budget */ } } return v; }, set(n) { v = n; } }); }
+    // ((MERGE-2M) The merged mod's records are show-mod's (SHOW-M7: an end a kind, `on` the kinds counted, no `m`), and
+    // expire reads `on` first after the pop: the trap is on it. On `m` it was never hit.)
+    for (const x of LC.by.values()) { let v = x.on; Object.defineProperty(x, "on", { enumerable: true, configurable: true, get() { if (spin.on) { spin.hit++; for (;;) { /* past its budget */ } } return v; }, set(n) { v = n; } }); }
     const sr = m.stageRun.bind(m);
     let cutAt = null;
     m.stageRun = (St, name, cx) => {
@@ -1896,15 +1898,17 @@ if (on(19)) {
   const dig = (F, O) => { let d = 0; for (const e of F) d ^= CH.partOf("f", e); for (const e of O) d ^= CH.partOf("o", e); return CH.hex8(d); };
   const e = (path, v) => ({ path, v, did: "read", last: 1000 + v, who: [] });
   const W1 = { kind: "picture", seq: 1, run: "r", at: 1000, files: [e("p1", 1), e("p2", 1)], outside: [], procs: [], alerts: [] };
-  const A = new CH.Book("sp19"), B = new CH.Book("sp19");
+  // ((MERGE-2M) The merged Book is (late, life, space): show-mod's late store and life first, crash-fix's space last; its
+  // changes answers carry the procs as changes (SHOW-E2: {set, gone} and procs_n).)
+  const A = new CH.Book(null, null, "sp19"), B = new CH.Book(null, null, "sp19");
   A.whole(JSON.parse(JSON.stringify(W1)), "[]"); B.whole(JSON.parse(JSON.stringify(W1)), "[]");
   const tab = () => CH.sharesNow().find(t => String(t[0]).startsWith("sp19"));
   assert(tab()?.[1] === 2 && tab()?.[2] === 2, `(one table for both Books: ${JSON.stringify(tab())})`);
   const F2 = [e("p1", 1), e("p2", 2), e("p3", 2)];
-  const c2 = { kind: "changes", seq: 2, run: "r", at: 2000, after: 1, files: { set: [e("p2", 2), e("p3", 2)], gone: [] }, outside: { set: [], gone: [] }, files_n: 3, outside_n: 0, digest: dig(F2, []), procs: [], alerts: [] };
+  const c2 = { kind: "changes", seq: 2, run: "r", at: 2000, after: 1, files: { set: [e("p2", 2), e("p3", 2)], gone: [] }, outside: { set: [], gone: [] }, files_n: 3, outside_n: 0, procs_n: 0, digest: dig(F2, []), procs: { set: [], gone: [] }, alerts: [] };
   assert(A.apply(c2, "[]") !== null, `(A takes seq 2: ${A.why})`);
   A.leave();
-  const c3 = { kind: "changes", seq: 3, run: "r", at: 3000, after: 1, files: { set: [], gone: ["p2", "p3"] }, outside: { set: [], gone: [] }, files_n: 1, outside_n: 0, digest: dig([e("p1", 1)], []), procs: [], alerts: [] };
+  const c3 = { kind: "changes", seq: 3, run: "r", at: 3000, after: 1, files: { set: [], gone: ["p2", "p3"] }, outside: { set: [], gone: [] }, files_n: 1, outside_n: 0, procs_n: 0, digest: dig([e("p1", 1)], []), procs: { set: [], gone: [] }, alerts: [] };
   assert(B.apply(c3, "[]") !== null, `(B takes seq 3: ${B.why})`);
   assert(tab()?.[2] === 1, `a series table keeps nothing of a view that left: ${tab()?.[2]} entries for the 1 the Book left holds (bb7a077: A's p2 and p3 kept to the series' end)`);
   B.leave();
