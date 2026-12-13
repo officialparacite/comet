@@ -12,9 +12,9 @@
   "    if (this.form !== \"pane\" || true) return markOf();"
  ],
  [
-  "S2 @'s point ignored",
+  "S2 @'s point ignored (re-aimed DOCK-2C2: the line changed, the same intent)",
   "nav.js",
-  "  return r && typeof r === \"object\" && typeof r.point === \"string\" && r.point ? r.point : null;",
+  "  return r && typeof r === \"object\" && r.closed !== true && typeof r.point === \"string\" && r.point ? r.point : null;",
   "  return null;"
  ],
  [

@@ -84,10 +84,10 @@
   "export const REOPEN_WAIT = 0;"
  ],
  [
-  "no mark: the map says words",
+  "no mark: the map says words (re-aimed DOCK-2C2: the line changed, the same intent)",
   "main.js",
-  "    if (!L && this.state !== \"none\") {",
-  "    if (!L) {"
+  "    if (!L && this.state !== \"none\" && !this.paneGone()) {",
+  "    if (!L && !this.paneGone()) {"
  ],
  [
   "no mark: the hint line doesn't say how to mark",
