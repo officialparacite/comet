@@ -85,7 +85,10 @@ export function filesAt(pr, byPath, when, life) {
   const keep = Math.min(n, HIST_PATHS), out = new Array(keep);
   for (let q = 0; q < keep; q++) {
     const j = order[q], f = list[pick[j]], path = f[0], e = es[j], who = Array.isArray(e?.who) ? e.who : null;
-    let at = ats[j], r = 0, wr = 0, nw = 0, mine = false;
+    // ((SHOW-M4, the review of SHOW-M2's finding 8) A late touch's time from its real `who` rows (its list's time is its
+    // arrival, which they could only raise); none of them its own: the earlier of the two.)
+    const late = typeof e?.real === "number";
+    let at = late ? -Infinity : ats[j], r = 0, wr = 0, nw = 0, mine = false;
     if (who) for (let k = 0; k < who.length; k++) {
       const w = who[k];
       if (!Array.isArray(w) || w[0] !== pr.id) continue;
@@ -95,6 +98,7 @@ export function filesAt(pr, byPath, when, life) {
       if (Number.isFinite(w[3]) && w[3] > at) at = w[3];
     }
     if (!mine) { const c = Math.max(1, Number(f[1]) || 1); if (e?.did === "write") wr = c; else if (e?.did === "new") nw = c; else r = c; }
+    if (late && at === -Infinity) at = Math.min(ats[j], e.real);
     // (Deleted by it: gone, and its own last touch is the file's last. One kind done once: a shared list.)
     const gone = Boolean(e?.gone && lastOf(e) !== null && at >= lastOf(e));
     let kinds = !gone && r + wr + nw === 1 ? ONCE[r ? "read" : wr ? "write" : "new"] : null;
@@ -375,13 +379,15 @@ function whoSee(W, e, sum = false) {
   const who = e.who;
   if (!Array.isArray(who) || (e.folder && !e.folded) || (e.folded && !e.did)) return;
   const ids = [];
+  // ((SHOW-M4, finding 8) A late touch's `who` times are its arrival's: its real ones, for "and N more"'s window.)
+  const d = typeof e.real === "number" && typeof e.last === "number" ? e.last - e.real : 0;
   for (const w of who) {
     if (!Array.isArray(w)) continue;
     W.any = true;
     if (typeof w[0] !== "string") continue;
     let m = W.by.get(w[0]);
     if (!m) W.by.set(w[0], m = new Map());
-    const t = Number.isFinite(w[3]) ? w[3] : -Infinity, n = Math.max(1, Number(w[2]) || 1), f = m.get(p);
+    const t = Number.isFinite(w[3]) ? w[3] - d : -Infinity, n = Math.max(1, Number(w[2]) || 1), f = m.get(p);
     if (f) { f[1] += n; if (t > f[2]) f[2] = t; } else { m.set(p, [p, n, t]); ids.push(w[0]); }
   }
   if (ids.length) { const had = sum ? W.ids.get(p) : undefined; W.ids.set(p, had ? [...had, ...ids] : ids); }
