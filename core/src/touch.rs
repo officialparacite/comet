@@ -337,13 +337,6 @@ impl Who {
         k.open_changed(at);
         self.set_kinds(k);
     }
-
-    /// `Kinds::gone_was_write`.
-    pub fn gone_was_write(&mut self, at: i64) {
-        let mut k = self.kinds();
-        k.gone_was_write(at);
-        self.set_kinds(k);
-    }
 }
 
 /// A file's row let `n` openings go past PENDING (each process's own

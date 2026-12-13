@@ -2295,14 +2295,15 @@ impl Watched {
         // made new (drawn new till now, in the project as outside it: the
         // rename took the old file's history, `touch`), in its record, the
         // saving process's part and its places since the rename.
-        // The rename's mark on the old name (its `gone`, part ENG-2C4) was
-        // the save's too: a write.
+        // (The rename's mark on the old name never reaches here: the file
+        // made there again took it first, `touch_as`; part ENG-2C5, the
+        // review of ENG-2C4, its issue 10. The saving process's own record
+        // kept the mark's `gone`: a write, below.)
         if let Some(st) = state_opt_in(&mut self.listing, &mut self.out, spot) {
             st.did = st.did.min(Did::Write);
             for w in &mut st.who {
                 w.did = w.did.min(Did::Write);
                 w.no_new();
-                w.gone_was_write(a.at);
             }
         }
         if let Some(f) = self.shares.get_mut(&a.by).and_then(|sh| sh.files.get_mut(&spot)) {
@@ -2328,7 +2329,7 @@ impl Watched {
             // The backup's place (the rename's `new`) is the save's now: a
             // write, as the box says; so is the file made again since.
             for pl in self.circles[c].visits.list.iter_mut() {
-                if pl.spot == a.to || (pl.spot == spot && pl.at >= a.at && pl.what == What::New) || (pl.spot == spot && pl.at == a.at && pl.what == What::Gone) {
+                if pl.spot == a.to || (pl.spot == spot && pl.at >= a.at && pl.what == What::New) {
                     pl.spot = spot;
                     pl.what = What::Write;
                 }
