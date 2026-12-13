@@ -5202,3 +5202,26 @@ fn eng2c5_a_device_follows_its_own_rule_inside_the_project_too() {
     let sock = file(&p, ".env.sock");
     assert_eq!((sock["device"].as_bool(), sock.get("sensitive"), sock["did"].as_str()), (Some(true), None, Some("write")), "{sock}");
 }
+
+#[test]
+fn eng2c5_a_sensitive_folder_made_alerts_by_the_folder_rules_and_says_made() {
+    // (The lead's call on the review of ENG-2C4's open question, kept) A
+    // folder made where the folder rules name a secret place (`mkdir -p
+    // ~/.ssh`, as an install script planting keys starts) alerts, as a file
+    // made there does, and its entry and row say it was made (`new`), never
+    // a read. By the folder rules only: a venv folder `.env` made in the
+    // project raises nothing.
+    let mut s = S::new();
+    let mkdir = family(&mut s, "mkdir");
+    s.at(10, mkdir.clone(), What::Create { path: "/Users/o/.ssh".into(), node: Node::Folder });
+    s.at(11, mkdir.clone(), What::Create { path: "/w/p/.env".into(), node: Node::Folder });
+    let p = s.pic(100);
+    let id = circle(&p, "mkdir")["id"].clone();
+    assert_eq!(alerts_of(&p), [("~/.ssh".to_string(), String::new())], "{}", p["alerts"]);
+    assert_eq!(p["alerts"][0]["proc"], id);
+    let ssh = outside_box(&p, "~/.ssh").unwrap_or_else(|| panic!("{}", p["outside"]));
+    assert_eq!((ssh["folder"].as_bool(), ssh["did"].as_str(), ssh["sensitive"].as_bool()), (Some(true), Some("new"), Some(true)), "{ssh}");
+    assert_eq!(who_of(ssh, &id), serde_json::json!([id, "new", 1, 10]), "its kind says made");
+    let env = file(&p, ".env");
+    assert_eq!((env["folder"].as_bool(), env.get("sensitive"), env["did"].as_str()), (Some(true), None, Some("new")), "{env}");
+}
