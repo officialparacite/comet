@@ -253,7 +253,8 @@ open at once).
   (a changes answer at its own seq with nothing set or gone, from the picture its series keeps:
   nothing is built or kept for it, and serve keeps nothing of what it told; a whole-picture caller
   gets none). The watcher counts as late once two batches in a row came over a second after their
-  own time (one alone, as a lone exec eslogger sent late, says nothing of its queue). `behind_ms` above
+  own time (one alone, as a lone exec eslogger sent late, says nothing of its queue; a batch with
+  no events between, as Linux's beat alone, ends the row). `behind_ms` above
   0 with `backlog` near 0 means the watcher is late, not comet-core. While the engine itself is a second or more behind (its last batch merged waited a
   second or more inside comet-core, from its read to its merge) with lines waiting beyond the
   merger's hold, a newer picture is answered at most once a second (a wait that runs out is

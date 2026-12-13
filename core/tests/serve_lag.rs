@@ -1515,3 +1515,33 @@ fn a_late_touch_in_the_lags_rise_says_how_late_it_is() {
     assert!(low.is_empty(), "late touches with behind_ms under 2,000 (no late copy for them): {low:?} in {late:?}");
     assert!(late.iter().filter(|x| x.2 != 0).all(|x| x.2 == 4) && late.iter().any(|x| x.2 == 4), "the badge: {late:?}");
 }
+
+#[test]
+fn two_lone_late_lines_with_a_beat_between_make_no_late_watcher() {
+    // (ENG-LAG4, the third review of ENG-LAG, its finding L) A quiet stream:
+    // the probe's write every 4 s, and 1 s after each a line alone that
+    // eslogger sent 2.5 s late, half a second later a line alone that's no
+    // event (a beat's stand-in: Linux's watcher sends its beat each second,
+    // and linux-engine's read_bt hands it on as a batch with no events), and
+    // half a second after it a second lone line as late. A batch with no
+    // events ends the row, so the two are no late watcher: no badge, for the
+    // quiet monitor or for a caller asking every 10 ms. Before, a batch with
+    // no events left `was_late` as it was, so the second line counted as the
+    // second late batch in a row (on Linux: two lone late lines minutes
+    // apart with only beats between), and the badge showed for its second.
+    let load = Load { secs: 13.0, probe_ms: 4_000, lone_at: 1_000, lone_late: 2_500, lone_again: 1_000, beat: true, ..AS_BEFORE };
+    let opts = Opts { wait: 20.0, extra: Some(Duration::from_millis(10)), ..Opts::default() };
+    let m = measure_with("lag-beat", load, &[], Duration::from_millis(500), opts);
+    assert!(m.extra.len() >= 300, "{} answers to the second caller", m.extra.len());
+    let high: Vec<&(i64, i64, i64, i64)> = m.extra.iter().filter(|x| x.3 != 0).collect();
+    assert!(high.is_empty(), "a badge in a quiet stream: {high:?}");
+    let told: Vec<(i64, i64, i64, i64)> = lag_fields(&m).into_iter().filter(|f| f.3 != 0).collect();
+    assert!(told.is_empty(), "the quiet monitor shown a badge: {told:?}");
+    // The late flag never set: behind_ms over a second only while a lone
+    // line is on its way (~100 ms each, three a probe write at most).
+    let slow: Vec<i64> = m.extra.iter().filter(|x| x.1 >= 1_500).map(|x| x.0).collect();
+    let spans = slow.windows(2).filter(|w| w[1] - w[0] > 300).count() + usize::from(!slow.is_empty());
+    let longest = slow.iter().map(|&t| slow.iter().filter(|&&u| u >= t && u - t < 1_000).count()).max().unwrap_or(0);
+    assert!(longest <= 30, "a reading over 1.5 s for {longest} of the 10 ms caller's answers in a second ({spans} stretches): the late flag's second");
+    assert!(m.lags.iter().all(|l| l.is_some()), "a probe write never shown: {:?}", m.lags);
+}

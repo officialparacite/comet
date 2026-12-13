@@ -84,7 +84,8 @@ const WANT_CHECK: Duration = Duration::from_millis(100);
 /// the answers' `behind_ms` says how far behind the engine is then, its
 /// backlog empty. A late batch alone (a lone exec eslogger sent late, in a
 /// quiet stream) says nothing of the watcher's queue (the second review of
-/// ENG-LAG, its finding C: it made the badge flash for a second).
+/// ENG-LAG, its finding C: it made the badge flash for a second), nor do
+/// two with a batch of no events between (finding L of the third review).
 const WATCHER_LATE_NS: i64 = NS_PER_S;
 const WATCHER_LATE_HOLD: Duration = Duration::from_secs(1);
 
@@ -250,8 +251,8 @@ struct Pipe {
     bad: u64,
     complaint: Option<(Code, String)>,
     probe: Option<Instant>,
-    /// Whether the last batch with events came late (WATCHER_LATE_NS): one
-    /// more in a row makes the watcher late.
+    /// Whether the last batch came late (WATCHER_LATE_NS): one more in a
+    /// row makes the watcher late. A batch with no events isn't late.
     was_late: bool,
 }
 
@@ -1184,12 +1185,20 @@ impl Server {
             // row: the watcher's own queue is behind (or this pipe was full
             // while serve was). On the lag's clock: a line stamped before a
             // sleep or a clock set and read after it is no later than it was.
-            if let Some(newest) = b.events.iter().filter_map(|e| e.mono).max() {
-                let late = b.arrived_mono - newest > WATCHER_LATE_NS;
-                if late && p.was_late {
-                    self.late_at = Some(Instant::now());
+            // A batch with no events between ends the row (Linux after the
+            // merge: each second's beat comes alone, read_bt's batch with
+            // none): two lone late lines minutes apart with only beats
+            // between say nothing of the watcher's queue (the third review
+            // of ENG-LAG, its finding L).
+            match b.events.iter().filter_map(|e| e.mono).max() {
+                Some(newest) => {
+                    let late = b.arrived_mono - newest > WATCHER_LATE_NS;
+                    if late && p.was_late {
+                        self.late_at = Some(Instant::now());
+                    }
+                    p.was_late = late;
                 }
-                p.was_late = late;
+                None => p.was_late = false,
             }
             for e in b.events {
                 let before = p.gaps.missed;
