@@ -340,6 +340,9 @@ pub struct Store {
     /// The number of the touch at `mem`'s front (every touch taken is numbered).
     base: u64,
     paths: Vec<(Arc<str>, u32)>,
+    /// Each path's box was sensitive when touched (the record says so): a
+    /// focus ranks it among those always sent without looking it up.
+    sens: Vec<bool>,
     by_path: HashMap<Arc<str>, u32>,
     free_paths: Vec<u32>,
     runs: Vec<Run>,
@@ -391,6 +394,7 @@ impl Default for Store {
             mem: VecDeque::new(),
             base: 0,
             paths: Vec::new(),
+            sens: Vec::new(),
             by_path: HashMap::new(),
             free_paths: Vec::new(),
             runs: Vec::new(),
@@ -516,10 +520,12 @@ impl Store {
                 // freed the slots of the touches it kept).
                 debug_assert!(self.paths[i as usize].1 == 0 && self.paths[i as usize].0.is_empty(), "a path slot reused while a touch names it");
                 self.paths[i as usize] = (p.clone(), 0);
+                self.sens[i as usize] = false;
                 i
             }
             None => {
                 self.paths.push((p.clone(), 0));
+                self.sens.push(false);
                 (self.paths.len() - 1) as u32
             }
         };
@@ -685,6 +691,13 @@ impl Store {
         self.paths[t as usize].1 += 1;
         if let Some(old) = self.moves.insert(n, t) {
             self.path_unref(old, 1);
+        }
+    }
+
+    /// The file at `path` (touched just now) is a sensitive one's.
+    pub fn mark_sensitive(&mut self, path: &str) {
+        if let Some(&i) = self.by_path.get(path) {
+            self.sens[i as usize] = true;
         }
     }
 
@@ -1246,6 +1259,7 @@ impl Store {
         };
         if mem {
             st.paths = self.paths.clone();
+            st.sens = self.sens.clone();
             st.runs = self.runs.clone();
             for (i, x) in self.mem.iter().enumerate() {
                 if x.at < lo || x.at > hi || !wanted[x.run()] || only.is_some_and(|p| p != Some(x.path)) {
@@ -1640,6 +1654,14 @@ impl Ctx {
         match inside {
             Some(rel) => (rel.to_string(), true),
             None => (display(path, &self.home, &self.tmp), false),
+        }
+    }
+
+    /// Whether a path is in the space.
+    fn is_inside(&self, path: &str) -> bool {
+        match self.whole {
+            true => path.len() > 1 && path.starts_with('/'),
+            false => path.len() > self.key.len() + 1 && path.starts_with(self.key.as_str()) && path.as_bytes()[self.key.len()] == b'/',
         }
     }
 
@@ -2464,6 +2486,8 @@ pub struct FocusPart {
     firm: Vec<usize>,
     gones: Vec<usize>,
     inside: Vec<bool>,
+    /// Each file a sensitive place (settings' list), looked up once.
+    sens: Vec<bool>,
 }
 
 fn path_hash(p: &str) -> u64 {
@@ -2508,16 +2532,18 @@ impl FocusPart {
                 })
             })
             .collect();
-        for (path, f) in d.paths.into_iter().zip(d.files) {
+        for ((path, f), sens) in d.paths.into_iter().zip(d.files).zip(d.sens) {
             let i = match self.by_path.get(&path) {
                 Some(&i) => i,
                 None => {
                     self.by_path.insert(path.clone(), self.paths.len());
                     self.paths.push(path);
                     self.files.push(FocusFile::default());
+                    self.sens.push(false);
                     self.paths.len() - 1
                 }
             };
+            self.sens[i] |= sens;
             for &(c, did, n, last) in &f.who {
                 self.files[i].add(map[c as usize], did, n, last, f.newest, f.lib, f.folder);
             }
@@ -2602,7 +2628,7 @@ pub fn focus_part(ctx: &Ctx, st: &Store, ids: &[String], kids: bool, lo: i64, no
         };
         files[f].touch(c, &t);
     });
-    let mut part = FocusPart { segs: focus_segs(st, lo), lo, circles: circles.names, paths, files, by_path, beyond: Vec::new(), beyond_n: (0, 0), unread, key: ctx.key.clone(), whole: ctx.whole, home: ctx.home.clone(), tmp: ctx.tmp.clone(), order: Vec::new(), lib_order: Vec::new(), firm: Vec::new(), gones: Vec::new(), inside: Vec::new() };
+    let mut part = FocusPart { segs: focus_segs(st, lo), lo, circles: circles.names, paths, files, by_path, beyond: Vec::new(), beyond_n: (0, 0), unread, key: ctx.key.clone(), whole: ctx.whole, home: ctx.home.clone(), tmp: ctx.tmp.clone(), order: Vec::new(), lib_order: Vec::new(), firm: Vec::new(), gones: Vec::new(), inside: Vec::new(), sens: Vec::new() };
     if part.files.len() > PART_FILES {
         // The newest PART_FILES with every detail, the rest counted.
         let mut order: Vec<usize> = (0..part.files.len()).collect();
@@ -2616,6 +2642,7 @@ pub fn focus_part(ctx: &Ctx, st: &Store, ids: &[String], kids: bool, lo: i64, no
         part.by_path = paths.iter().enumerate().map(|(i, p)| (p.clone(), i)).collect();
         (part.paths, part.files) = (paths, files);
     }
+    part.sens = part.paths.iter().map(|p| ctx.sensitive.has(p)).collect();
     part.rank(ctx);
     part
 }
@@ -2647,6 +2674,9 @@ pub fn focus(w: &Watched, inp: &Inputs, ctx: &Ctx, now: i64, ids: &[String], kid
     let mut by_path: HashMap<&str, usize> = HashMap::new();
     let mut names: Vec<&str> = Vec::new();
     let mut files: Vec<FocusFile> = Vec::new();
+    // Each file's sensitivity as the record said it (memory's) or as the
+    // part looked it up: what ranks it among those always sent.
+    let mut sens: Vec<bool> = Vec::new();
     walk_from(st, lo, now, Src::Mem, &mut |r, _| want.run(r), &mut |t| {
         let id = t.pidx.filter(|&p| inp.procs.list.get(p).is_some_and(|pr| pr.pid == t.info.pid && pr.start == t.info.start)).and_then(|p| w.circle_id(p));
         let c = *run_circle.entry(t.src.2).or_insert_with(|| circles.named(&id.unwrap_or_else(|| ctx.circle_now(t.info))) as u32);
@@ -2654,6 +2684,7 @@ pub fn focus(w: &Watched, inp: &Inputs, ctx: &Ctx, now: i64, ids: &[String], kid
         let f = *by_path.entry(path).or_insert_with(|| {
             names.push(path);
             files.push(FocusFile::default());
+            sens.push(st.sens.get(t.src.1 as usize).copied().unwrap_or(false));
             files.len() - 1
         });
         files[f].touch(c, &t);
@@ -2677,6 +2708,7 @@ pub fn focus(w: &Watched, inp: &Inputs, ctx: &Ctx, now: i64, ids: &[String], kid
         for (f, name) in names.iter().enumerate() {
             if let Some(&i) = p.by_path.get(*name) {
                 taken[i] = true;
+                sens[f] |= p.sens[i];
                 merge(&mut files, f, &p.files[i]);
             }
         }
@@ -2690,6 +2722,7 @@ pub fn focus(w: &Watched, inp: &Inputs, ctx: &Ctx, now: i64, ids: &[String], kid
         for &i in &wanted {
             taken[i] = true;
             part_names.push(&p.paths[i]);
+            sens.push(p.sens[i]);
             files.push(FocusFile::default());
             let f = files.len() - 1;
             merge(&mut files, f, &p.files[i]);
@@ -2738,11 +2771,12 @@ pub fn focus(w: &Watched, inp: &Inputs, ctx: &Ctx, now: i64, ids: &[String], kid
         }
     }
     let firm: HashSet<usize> = newest.values().map(|&(_, i)| i).collect();
+    // (Each kept entry's own `sensitive` looked up whole below.)
     let sensitive = |i: usize| ctx.sensitive.has(names[i]) || w.sensitive_at(names[i]);
     let (mut always, mut gone, mut rest, mut lib) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for &i in &shown {
         let f = &files[i];
-        if firm.contains(&i) || sensitive(i) || alerted.contains(names[i]) {
+        if firm.contains(&i) || sens[i] || alerted.contains(names[i]) {
             always.push(i);
         } else if let Some(g) = f.gone() {
             gone.push((std::cmp::Reverse(g), i));
@@ -2768,7 +2802,7 @@ pub fn focus(w: &Watched, inp: &Inputs, ctx: &Ctx, now: i64, ids: &[String], kid
     }
     let mut left = (beyond.0, beyond.1);
     for &i in &cut {
-        match ctx.spelled(names[i]).1 {
+        match ctx.is_inside(names[i]) {
             true => left.0 += 1,
             false => left.1 += 1,
         }

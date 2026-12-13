@@ -1727,6 +1727,9 @@ impl Watched {
             (false, _) => Take::Again,
         };
         self.hist.touch(procs, p, &self.circles[c].id, path, kind, lib, false, at, take);
+        if self.is_sensitive(spot) {
+            self.hist.mark_sensitive(path);
+        }
         self.dirty = true;
     }
 
