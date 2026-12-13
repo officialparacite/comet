@@ -1601,8 +1601,6 @@ impl Engine {
         let take_copy = slot.held.seg_copy(&take);
         slot.held.hold(add_copy.seg_copy(&add));
         slot.held.release(&take);
-        // (A new flag for each job: a slot's earlier job never shares it.)
-        slot.cancel = Default::default();
         let job = crate::history::PartJob { slot: key, n, most: self.part_files, ids: ids.to_vec(), kids, ctx, base: slot.part.take(), add: add_copy, take: take_copy, now, cancel: slot.cancel.clone() };
         slot.job = Some((n, !add.is_empty()));
         slot.target = want;

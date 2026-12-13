@@ -2749,33 +2749,38 @@ fn a_folders_listings_stay_with_their_own_circles_row_in_the_focuss_part() {
     // one folder in two segments, past the part's detail; the older's
     // segment goes past the length: its row goes with its own listing, the
     // other's keeps its own.
-    let d = TempDir::new("hist6-far-listing");
-    let dir = d.path().join("history");
-    let mut settings = keeping(30);
-    settings.kinds = vec!["readdir".into()];
-    let mut s = S::with(engine_with(settings, false));
-    spilling(&mut s, &dir, 40);
-    s.e.part_files = 10;
-    let (bash, rg) = two_programs(&mut s);
-    s.fork(1_100, &bash, &proc(13, 11, "/bin/bash"));
-    let ls = proc(13, 11, "/bin/ls");
-    s.exec(1_101, &ls, "/bin/ls", &["ls"]);
-    s.at(1_200, ls.clone(), What::Readdir { path: "/w/p/src".into() });
-    reads(&mut s, &ls, 1_300, "c", 50);
-    s.at(13_200, rg.clone(), What::Readdir { path: "/w/p/src".into() });
-    reads(&mut s, &rg, 13_300, "r", 50);
-    s.e.tick(15_000 * NS_PER_MS);
-    let p = s.pic(15_000);
-    let (bash_id, ls_id, rg_id) = (circle(&p, "bash")["id"].as_str().unwrap().to_string(), circle(&p, "ls")["id"].as_str().unwrap().to_string(), circle(&p, "rg")["id"].as_str().unwrap().to_string());
-    focus(&mut s, 15_000, &[&bash_id], true);
-    let rows = |s: &S| s.e.focus_parts[0].part.as_ref().unwrap().rows_of("/w/p/src");
-    assert!(s.e.focus_parts[0].part.as_ref().unwrap().sizes().1 > 0);
-    let mut both = vec![(ls_id.clone(), 0, 1), (rg_id.clone(), 0, 1)];
-    both.sort();
-    assert_eq!(rows(&s), both, "each circle's row its own listing");
-    s.e.tick(41_000 * NS_PER_MS);
-    focus(&mut s, 41_000, &[&bash_id], true);
-    assert_eq!(rows(&s), [(rg_id, 0, 1)], "the older row went with its own listing");
+    // (Past the part's detail, compact rows; within it, the file's rows:
+    // rg lists it in both segments, ls in the older.)
+    for most in [10, 1_000] {
+        let d = TempDir::new("hist6-far-listing");
+        let dir = d.path().join("history");
+        let mut settings = keeping(30);
+        settings.kinds = vec!["readdir".into()];
+        let mut s = S::with(engine_with(settings, false));
+        spilling(&mut s, &dir, 40);
+        s.e.part_files = most;
+        let (bash, rg) = two_programs(&mut s);
+        s.fork(1_100, &bash, &proc(13, 11, "/bin/bash"));
+        let ls = proc(13, 11, "/bin/ls");
+        s.exec(1_101, &ls, "/bin/ls", &["ls"]);
+        s.at(1_200, ls.clone(), What::Readdir { path: "/w/p/src".into() });
+        s.at(1_250, rg.clone(), What::Readdir { path: "/w/p/src".into() });
+        reads(&mut s, &ls, 1_300, "c", 50);
+        s.at(13_200, rg.clone(), What::Readdir { path: "/w/p/src".into() });
+        reads(&mut s, &rg, 13_300, "r", 50);
+        s.e.tick(15_000 * NS_PER_MS);
+        let p = s.pic(15_000);
+        let (bash_id, ls_id, rg_id) = (circle(&p, "bash")["id"].as_str().unwrap().to_string(), circle(&p, "ls")["id"].as_str().unwrap().to_string(), circle(&p, "rg")["id"].as_str().unwrap().to_string());
+        focus(&mut s, 15_000, &[&bash_id], true);
+        let rows = |s: &S| s.e.focus_parts[0].part.as_ref().unwrap().rows_of("/w/p/src");
+        assert_eq!(s.e.focus_parts[0].part.as_ref().unwrap().sizes().1 > 0, most == 10, "compact rows past {most}");
+        let mut both = vec![(ls_id.clone(), 0, 1), (rg_id.clone(), 0, 2)];
+        both.sort();
+        assert_eq!(rows(&s), both, "each circle's row its own listings ({most})");
+        s.e.tick(41_000 * NS_PER_MS);
+        focus(&mut s, 41_000, &[&bash_id], true);
+        assert_eq!(rows(&s), [(rg_id, 0, 1)], "the older segment's listings went with it, each from its own row ({most})");
+    }
 }
 
 #[test]
@@ -2844,7 +2849,30 @@ fn show_what_letting_four_big_parts_go_costs_serves_thread() {
         tx.send(std::mem::take(&mut s.e.part_drops)).unwrap();
         steps.push(t.elapsed().as_secs_f64() * 1e3);
     }
+    // The tick's idle drop (two minutes after their last ask) of four
+    // parts, and the tick a moment later with none (serve's step either way).
+    let (mut idle, mut idle_bare) = (Vec::new(), Vec::new());
+    let mut t0 = 62_000 * NS_PER_MS;
+    for round in 0..3 {
+        for (ids, kids) in &foci {
+            let mut j = part_job(&mut s, ids, *kids, t0 / NS_PER_MS);
+            let part = crate::history::part_work(&mut j);
+            s.e.focus_part_done(&j.slot, j.n, Some(part));
+        }
+        assert_eq!(s.e.focus_parts.iter().filter(|p| p.part.is_some()).count(), 4, "idle round {round}");
+        let at = t0 + crate::history::PART_KEEP_NS + NS_PER_S;
+        let t = std::time::Instant::now();
+        s.e.tick(at);
+        tx.send(std::mem::take(&mut s.e.part_drops)).unwrap();
+        idle.push(t.elapsed().as_secs_f64() * 1e3);
+        assert!(s.e.focus_parts.is_empty());
+        let t = std::time::Instant::now();
+        s.e.tick(at + 1_500 * NS_PER_MS);
+        idle_bare.push(t.elapsed().as_secs_f64() * 1e3);
+        t0 = at + 3 * NS_PER_S;
+    }
     drop(tx);
     let freed = drops.join().unwrap();
+    eprintln!("four parts let go by the tick (idle), three times: serve's step {idle:.2?} ms (the tick with none {idle_bare:.2?} ms)");
     eprintln!("four parts (about {} MB each) let go at once, three times: serve's step {steps:.2?} ms (with no parts {bare:.2?} ms); freed on History's drops thread in {freed:.1?} ms", bytes / 1_000_000);
 }

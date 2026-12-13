@@ -2622,13 +2622,24 @@ mod tests {
                 *self.0.lock().unwrap() = std::thread::current().name().map(str::to_string);
             }
         }
+        struct Boom;
+        impl Drop for Boom {
+            fn drop(&mut self) {
+                panic!("a planted panic in a drop");
+            }
+        }
         let seen = Arc::new(std::sync::Mutex::new(None));
         let drops = start_drops();
-        drops.send(vec![Box::new(Marks(seen.clone())) as crate::engine::Dropped]).unwrap();
+        let before = crate::caught::count(crate::caught::Where::Drops).0;
+        // (A drop that panics: caught and counted, and the thread goes on.)
+        drops.send(vec![Box::new(Boom) as crate::engine::Dropped]).unwrap();
+        std::thread::sleep(Duration::from_millis(200));
+        drops.send(vec![Box::new(Marks(seen.clone())) as crate::engine::Dropped]).expect("the drops thread goes on");
         let t = Instant::now();
         while seen.lock().unwrap().is_none() && t.elapsed() < Duration::from_secs(10) {
             std::thread::sleep(Duration::from_millis(10));
         }
         assert_eq!(seen.lock().unwrap().as_deref(), Some("comet-history-drops"));
+        assert!(crate::caught::count(crate::caught::Where::Drops).0 > before, "counted");
     }
 }

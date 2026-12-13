@@ -23,7 +23,7 @@ extern "C" {
     fn signal(signum: i32, handler: usize) -> usize;
     fn kill(pid: i32, sig: i32) -> i32;
     fn raise(sig: i32) -> i32;
-    fn write(fd: i32, buf: *const u8, count: usize) -> isize;
+    fn write(fd: i32, buf: *const std::ffi::c_void, count: usize) -> isize;
 }
 
 /// A line to stderr (fd 2) by the system's own write, whatever fails
@@ -35,7 +35,7 @@ pub fn stderr_line(b: &[u8]) {
     let mut at = 0;
     while at < b.len() {
         // SAFETY: the pointer and length are the slice's own, read only.
-        let n = unsafe { write(2, b[at..].as_ptr(), b.len() - at) };
+        let n = unsafe { write(2, b[at..].as_ptr().cast(), b.len() - at) };
         if n <= 0 {
             return;
         }

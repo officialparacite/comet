@@ -1484,6 +1484,7 @@ mod tests {
         assert_eq!(m(&["unrar", "x", "-ps3cret", "a.rar"]), ["unrar", "x", "-p***", "a.rar"]);
         // A config's secret key with a value that's no yes or no: masked still.
         assert_eq!(m(&["npm", "config", "set", "_auth", "true1"]), ["npm", "config", "set", "_auth", "***"]);
+        assert_eq!(m(&["npm", "config", "set", "_authToken", "0123456789"]), ["npm", "config", "set", "_authToken", "***"]);
     }
 
     /// Part ENG-HIST6, the fourth review's findings 3, 4 and 5: what stays
@@ -1574,6 +1575,25 @@ mod tests {
         let out = crate::sys::in_child_stderr_failing("secrets::tests::child_a_masking_failure_while_stderr_fails");
         let said = String::from_utf8_lossy(&out.stdout);
         assert!(out.status.success() && said.contains("1 passed"), "{:?}: {said}", out.status);
+    }
+
+    /// Part ENG-HIST6: serve's own log lines (`sys::say`: once a minute, a
+    /// full disk's among them) never panic when stderr can't be written.
+    #[test]
+    fn serves_own_log_line_while_stderr_fails_never_panics() {
+        let out = crate::sys::in_child_stderr_failing("secrets::tests::child_serves_own_log_line_while_stderr_fails");
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success() && said.contains("1 passed"), "{:?}: {said}", out.status);
+    }
+
+    /// (The child of `serves_own_log_line_while_stderr_fails_never_panics`.)
+    #[test]
+    #[ignore]
+    fn child_serves_own_log_line_while_stderr_fails() {
+        if !crate::sys::is_child() {
+            return;
+        }
+        crate::sys::say(format_args!("comet-core serve: History dropped 1 of a space's chunks of touches: the disk is full"));
     }
 
     /// (The child of `a_masking_failure_while_stderr_fails_never_aborts`.)
