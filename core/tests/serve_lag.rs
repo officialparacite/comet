@@ -862,8 +862,12 @@ fn answers_say_how_far_behind_an_engine_held_back_is_and_come_once_a_second() {
     assert!(fields.iter().any(|f| f.1 >= 1_000 && f.2 > 0), "behind with lines waiting: {fields:?}");
     // Answers while held back (a second behind, a thousand lines and more
     // waiting: beyond what the merger holds here): a second apart. Once the
-    // last lines are in the merger's hold, answers come again at once.
-    let held: Vec<i64> = fields.windows(2).filter(|w| w[1].1 >= 1_000 && w[1].2 >= 1_000).map(|w| w[1].0 - w[0].0).collect();
+    // last lines are in the merger's hold, answers come again at once. (The
+    // newer pictures, the hold's: an answer for the lag alone, at the same
+    // seq, may come between, as when the lag first crosses the badge's line
+    // with this space's seq standing still a moment.)
+    let newer: Vec<usize> = (0..fields.len()).filter(|&i| i == 0 || m.more[i].0 != m.more[i - 1].0).collect();
+    let held: Vec<i64> = newer.windows(2).filter(|w| fields[w[1]].1 >= 1_000 && fields[w[1]].2 >= 1_000).map(|w| fields[w[1]].0 - fields[w[0]].0).collect();
     assert!(!held.is_empty(), "no answer while a second behind: {fields:?}");
     assert!(held.iter().all(|&gap| gap >= 900), "answers less than a second apart while behind: {held:?} ({fields:?})");
     // ...and still once a second, not only when the monitor's 2 s wait runs out.
