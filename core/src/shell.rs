@@ -582,7 +582,8 @@ pub fn command_start(words: &[String]) -> usize {
                 k += 1;
                 break;
             }
-            if !(o.starts_with('-') && o.len() > 1) && !(prog == "env" && o == "-") {
+            let option = (o.starts_with('-') && o.len() > 1) || (prog == "env" && o == "-");
+            if !option {
                 break;
             }
             k += 1;
