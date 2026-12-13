@@ -54,6 +54,35 @@ const KIND_RANK = { read: 0, write: 1, new: 2, create: 3, gone: 4 };
 export const KEPT_MAX = 4000;
 // How many places the kept node tree may hold before it's made afresh (a long session's old paths let go).
 export const NODES_MAX = 60000;
+// ((CRASH3) The kept node tree and the places cache (L.nodes, L.absOf) let go of what nothing alive uses once they pass
+// NODES_SWEEP and NODES_SLACK times what the picture has: on the owner's real load (every part's commands in one Kiro
+// terminal: ~4,000 outside files a picture, ~3,000 new places a minute) they grew to NODES_MAX in about 20 minutes, each
+// view its own (~1 KB a node in QuickJS: ~60-80 MB a view before it was made afresh, and the old one left as garbage that
+// only a collection frees), which filled the window's one VM with the layout and a pane open.)
+export const NODES_SWEEP = 8192, NODES_SLACK = 2;
+// (TEST-ONLY switch, on in the app: soak.mjs draws a reel with it off and on and compares what's drawn.)
+export const SWEEP = { on: true };
+/** The nodes of NODES that needn't stay (STAYS(n) false) and that nothing staying is under: let go, deepest first (a node
+ * never goes while a node of the map sits under it, so a folder found again is the one its places point to). TOP stays.
+ * How many went. */
+export function sweepNodes(nodes, top, stays) {
+  const under = new Map();
+  for (const n of nodes.values()) if (n.up0) under.set(n.up0, (under.get(n.up0) ?? 0) + 1);
+  const empty = n => n !== top && !(under.get(n) > 0) && !stays(n);
+  const q = [];
+  for (const n of nodes.values()) if (empty(n)) q.push(n);
+  let gone = 0;
+  while (q.length) {
+    const n = q.pop();
+    if (nodes.get(n.a) !== n || !empty(n)) continue;
+    nodes.delete(n.a); gone++;
+    const p = n.up0;
+    if (p) { const c = under.get(p) - 1; under.set(p, c); if (c === 0 && empty(p)) q.push(p); }
+  }
+  return gone;
+}
+// (The index's node needs to stay: a record's, one with anything alive or counted at it or below, a space's, a kept list's.)
+const staysIx = used => n => used.has(n) || n.num > 0 || n.allN > 0 || n.dirN > 0 || n.items.length > 0 || n.kids.length > 0 || n.space !== null || n.mb !== undefined || n.ki !== -1;
 // ((SPEED-3) The layouts made, numbered: each one's rowOf state, L.lid.)
 let LAYOUT_N = 0;
 
@@ -401,6 +430,14 @@ export function treeLayout(pic, o = {}) {
       if (!s.joined) n.alone = true;
       ix.marks.push(n);
     }
+    // ((CRASH3) What nothing alive uses let go once the kept tree or the places cache pass NODES_SWEEP and NODES_SLACK
+    // times the picture's records (each made again, the same, when its path comes back).)
+    if (SWEEP.on && nodes.size > NODES_SWEEP && nodes.size > NODES_SLACK * recs.size) {
+      const used = new Set();
+      for (const x of recs.values()) if (x.n) used.add(x.n);
+      sweepNodes(nodes, top, staysIx(used));
+    }
+    if (SWEEP.on && ABS.size > NODES_SWEEP && ABS.size > NODES_SLACK * recs.size) for (const p of ABS.keys()) if (!recs.has(p)) ABS.delete(p);
   } else {
     // ---- the entries that show: alive (their last touch younger than the row life), H2's held ones, and with the whole
     // space (V.gray) every file and folder of the first space; own files left out, a search's unlit ones too (but whole).
@@ -478,6 +515,14 @@ export function treeLayout(pic, o = {}) {
     };
     stat(top);
     for (const n of roots) if (n !== top) stat(n);
+    // ((CRASH3) The places this layout didn't use let go once there are many (they keep the items of the layout that last
+    // used them: old pictures' entries), and the places cache past twice the picture's entries.)
+    if (SWEEP.on && nodes.size > NODES_SWEEP) {
+      let n = 0;
+      for (const x of nodes.values()) if (x.g === gen) n++;
+      if (nodes.size > NODES_SLACK * n) sweepNodes(nodes, top, x => x.g === gen);
+    }
+    if (SWEEP.on && ABS.size > NODES_SWEEP && ABS.size > NODES_SLACK * ((pic?.files?.length ?? 0) + (pic?.outside?.length ?? 0))) ABS.clear();
   }
   // (The folders never folded busy: /, each space's folder and its parents.)
   const keepOpen = new Set(["/"]);
@@ -836,7 +881,12 @@ export function treeLayout(pic, o = {}) {
     else if (!sameM) { if (rlog === null) for (const p of r.members) rowOf.set(p, r.key); else for (const p of r.members) if (rowOf.get(p) !== r.key) { rowOf.set(p, r.key); rlog.push(p); } }
     if (d.node) for (const it of d.node.items) byPath.set(it.e.path, r);
   });
-  const kept = oldRow && reused === rows.length && B.rows.length === rows.length && rows.every((r, i) => B.rows[i] === r);
+  // ((CRASH3) No closure here reads B: in node's V8 one closure that reads a variable keeps it for every closure of the
+  // function (one shared context), so L.where and L.clearKept kept the layout before, which kept its own, a chain of
+  // every layout of the copy (+1.1 MB a picture on the owner's real pictures). QuickJS keeps only what each closure reads,
+  // so Herdr never had the chain; the soak's heap checks run in node.)
+  let kept = Boolean(oldRow) && reused === rows.length && B.rows.length === rows.length;
+  for (let i = 0; kept && i < rows.length; i++) if (B.rows[i] !== rows[i]) kept = false;
   const how = !oldRow || !reused ? "fresh" : kept ? "kept" : "patched";
   // (Kept: the layout before's rows, the same array (TP's kept layout).)
   const rowsL = kept ? B.rows : rows;

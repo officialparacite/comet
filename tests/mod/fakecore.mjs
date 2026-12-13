@@ -535,7 +535,7 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
         // ((M3) FW's Whole Mac answers from its own list: newest(), not the space pictures'.)
         if (o.wait !== undefined && Number(o.wait) === 0 && newest()) return later(answer(newest(), host.clock));
         return new Promise(resolve => {
-          const w = { view: rec?.view, space: o.space, drop: false, done: false, answer: (late, at) => {
+          const w = { view: rec?.view, rec, space: o.space, drop: false, done: false, answer: (late, at) => {
             if (w.done) return;
             const p = newer() ?? (late ? newest() : null);
             if (p) { w.done = true; resolve(answer(p, late ? at : undefined)); } else core.waiting.push(w);

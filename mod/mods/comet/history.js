@@ -17,12 +17,8 @@ export const HISTORY_STEPS = [0, 10, 30, 60, 120, 300, 600, 1800], HISTORY_DEFAU
 // window shares (a layout and a pane over 3 busy spaces). A process past 600 files keeps its newest 600 (alerts first)
 // and counts the rest, so its words and counts read as before; in a long busy build the oldest rows go sooner.)
 export const HIST_PATHS = 600, HIST_PROCS = 1000, HIST_FILES = 2000, HIST_TOTAL = 6000;
-// ((CRASH2, the lead's call on the review's L10) Past its newest HIST_PATHS, a process keeps the paths alone (no file
-// objects) of its next files up to HIST_REACH in all, so pointing reaches as many of a big process's files as f135b06
-// did (its 2,000 file objects): a file on the tree lights the history process (touchers), the process its files. They
-// have a budget of their own, HIST_REACH_TOTAL strings a view, the oldest processes' let go first (their rows stay,
-// reaching their newest HIST_PATHS then), so HIST_TOTAL and the rows it keeps are as fd83063's.)
-export const HIST_REACH = 2000, HIST_REACH_TOTAL = 6000;
+// ((CRASH3, the crash-fix2 review's L4) comet-core sends a process's newest 50 files (core/src/picture.rs PROC_FILES), so
+// HIST_PATHS never binds with its pictures, and CRASH2's paths past it (HIST_REACH) never existed in the app: taken out.)
 // The kinds a row shows, left to right (files.js FILES_KINDS).
 export const HIST_KINDS = ["read", "write", "new", "gone"];
 
@@ -85,7 +81,7 @@ export function filesAt(pr, byPath, when, life) {
     for (let j = 0; j < n; j++) order[j] = j;
     order.sort((a, b) => (Number(Boolean(es[b]?.sensitive)) - Number(Boolean(es[a]?.sensitive))) || (ats[b] - ats[a]) || a - b);
   }
-  const keep = Math.min(n, HIST_PATHS), out = new Array(keep), reach = Math.min(n, HIST_REACH);
+  const keep = Math.min(n, HIST_PATHS), out = new Array(keep);
   for (let q = 0; q < keep; q++) {
     const j = order[q], f = list[pick[j]], path = f[0], e = es[j], who = Array.isArray(e?.who) ? e.who : null;
     let at = ats[j], r = 0, wr = 0, nw = 0, mine = false;
@@ -110,20 +106,15 @@ export function filesAt(pr, byPath, when, life) {
     }
     out[q] = { path, kinds, at: at > -Infinity ? at : null, sens: Boolean(e?.sensitive) };
   }
-  // ((CRASH2) The next ones' paths alone, in the same order, up to HIST_REACH in all.)
-  let paths = null;
-  if (reach > keep) { paths = new Array(reach - keep); for (let q = keep; q < reach; q++) paths[q - keep] = list[pick[order[q]]][0]; }
-  return { files: out, more: n - keep, paths };
+  return { files: out, more: n - keep };
 }
 // A process's words: its name and count, its command line (the hint bar's), when it started.
 const procBits = pr => ({ id: pr.id, name: String(pr.name ?? ""), count: Math.max(1, Number(pr.count) || 1), started: Number.isFinite(pr.started) ? pr.started : null,
   cmd: Array.isArray(pr.argv) && pr.argv.length ? pr.argv.map(String).join(" ") : String(pr.name ?? "") });
 /** A history process: PR ended at END (ms), its files then (filesAt), its colour from COLOR(id) (main.js: its hue). */
 export function procEntry(pr, end, byPath, life, color) {
-  const { files, more, paths } = filesAt(pr, byPath, end, life);
-  const h = { ...procBits(pr), ended: end, files, more, color: typeof color === "function" ? color(pr.id) ?? null : null };
-  if (paths !== null) h.paths = paths;
-  return h;
+  const { files, more } = filesAt(pr, byPath, end, life);
+  return { ...procBits(pr), ended: end, files, more, color: typeof color === "function" ? color(pr.id) ?? null : null };
 }
 // (A history process's paths toward HIST_TOTAL: its files.)
 const pathsOf = h => h.files.length;
@@ -159,10 +150,14 @@ const newSpace = () => ({ procs: new Map(), files: new Map(), live: new Map(), n
 // (Space S's let-go count and keys forgotten: the 🧹, History off.)
 const lostReset = S => { S.lost = { procs: 0, files: 0 }; S.gone = { procs: new Map(), files: new Map() }; S.goneLo = Infinity; };
 // (Entry K of WHICH let go at T by a cap: counted unless it was let go at that time already.)
+// ((CRASH3, the crash-fix2 review's L5) Each map kept in let-go order (a key let go again moves to the end), so the age-out
+// walks from the start and stops at the first young key: under steady churn it was due at almost every take and walked
+// every key (73,040 at History 30 min in the review's probe). A key let go out of time order is forgotten a little late.)
 function letGo(S, which, k, t) {
   const m = S.gone[which];
   if (m.get(k) === t) return;
   S.lost[which]++;
+  m.delete(k);
   m.set(k, t);
   if (t < S.goneLo) S.goneLo = t;
 }
@@ -170,7 +165,7 @@ function letGo(S, which, k, t) {
 function lostAge(S, now, keep) {
   if (!(now - S.goneLo >= keep)) return;
   let lo = Infinity;
-  for (const m of [S.gone.procs, S.gone.files]) for (const [k, t] of m) { if (now - t >= keep) m.delete(k); else if (t < lo) lo = t; }
+  for (const m of [S.gone.procs, S.gone.files]) for (const [k, t] of m) { if (now - t < keep) { if (t < lo) lo = t; break; } m.delete(k); }
   S.goneLo = lo;
 }
 
@@ -445,7 +440,7 @@ const ROWS_CMP = t => (a, b) => t(b) - t(a) || (String(a.id ?? a.path) < String(
 // set or let go (a process with up to 2,000 files): tens of MB in the one VM every mod of Herdr's window shares.)
 const PATCH_MOST = 160, JOURNAL_KEEP = 4 * PATCH_MOST, JOURNAL_WEIGHT = HIST_TOTAL;
 // (What a journal entry's history entry holds: itself, its files and its touchers.)
-const weightOf = h => h === undefined || h === null ? 0 : 1 + (Array.isArray(h.files) ? h.files.length : 0) + (Array.isArray(h.paths) ? h.paths.length : 0) + (Array.isArray(h.who) ? h.who.length : 0);
+const weightOf = h => h === undefined || h === null ? 0 : 1 + (Array.isArray(h.files) ? h.files.length : 0) + (Array.isArray(h.who) ? h.who.length : 0);
 // ((CRASH) A running process's own files' entries in the picture it was last seen in: all procEntry reads of that picture
 // when the process leaves the pictures without an end. f135b06 kept the whole picture (up to ~870 KB of JSON) per space.)
 function liveFiles(pr, byPath) {
@@ -630,7 +625,6 @@ export class History {
       if (end <= S.cleared || now - end >= keep || (was && was.ended === end && was.n === n) || S.gone.procs.get(pr.id) === end) continue;
       const h = whoMore(procEntry(pr, end, byPath, life, o.color), W, pr, end, life);
       h.n = n;
-      if (h.paths) this.reachNew = true;
       this.jot(space, "procs", was, h);
       S.procs.set(pr.id, h);
       if (end < S.loP) S.loP = end;
@@ -639,7 +633,7 @@ export class History {
     // (A running one gone from the picture without an end: ended when it was last seen, its files as then.)
     for (const [id, s] of S.live) if (!seen.has(id)) {
       S.live.delete(id);
-      if (s.seen > S.cleared && now - s.seen < keep) { const h = whoMore(procEntry(s.pr, s.seen, s.ix, life, o.color), W, s.pr, s.seen, life); if (h.paths) this.reachNew = true; this.jot(space, "procs", S.procs.get(id), h); S.procs.set(id, h); if (s.seen < S.loP) S.loP = s.seen; changed = true; }
+      if (s.seen > S.cleared && now - s.seen < keep) { const h = whoMore(procEntry(s.pr, s.seen, s.ix, life, o.color), W, s.pr, s.seen, life); this.jot(space, "procs", S.procs.get(id), h); S.procs.set(id, h); if (s.seen < S.loP) S.loP = s.seen; changed = true; }
     }
     // (The entries looked at again, in the picture's order: each by the rule every take had for every entry.)
     for (let c = 0; c < cand.length; c += 2) {
@@ -722,18 +716,6 @@ export class History {
       }
       gone = true;
     }
-    // ((CRASH2) The processes' paths past their files (HIST_REACH) within HIST_REACH_TOTAL, looked at when a process with
-    // some came below the line (reachNew): the oldest let go first.)
-    let reach = 0;
-    if (this.reachNew) for (const S of this.by.values()) for (const h of S.procs.values()) if (h.paths) reach += h.paths.length;
-    this.reachNew = false;
-    if (reach > HIST_REACH_TOTAL) {
-      const all = [];
-      for (const S of this.by.values()) for (const h of S.procs.values()) if (h.paths) all.push(h);
-      all.sort((a, b) => a.ended - b.ended);
-      for (const h of all) { if (reach <= HIST_REACH_TOTAL) break; reach -= h.paths.length; delete h.paths; }
-      gone = true;
-    }
     if (gone) for (const S of this.by.values()) S.by = null;
     return gone;
   }
@@ -776,7 +758,7 @@ export class History {
       if (!S.by) {
         S.by = new Map();
         const add = (p, id) => { const l = S.by.get(p); if (l) l.push(id); else S.by.set(p, [id]); };
-        for (const h of S.procs.values()) { for (const f of h.files) add(f.path, h.id); for (const p of h.paths ?? []) add(p, h.id); }
+        for (const h of S.procs.values()) for (const f of h.files) add(f.path, h.id);
       }
       out.push(...(S.by.get(path) ?? []));
     }

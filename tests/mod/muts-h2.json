@@ -44,8 +44,8 @@
  [
   "H2-7 no cap on a process's paths",
   "history.js",
-  "  const keep = Math.min(n, HIST_PATHS), out = new Array(keep), reach = Math.min(n, HIST_REACH);",
-  "  const keep = n, out = new Array(keep), reach = Math.min(n, HIST_REACH);"
+  "  const keep = Math.min(n, HIST_PATHS), out = new Array(keep);",
+  "  const keep = n, out = new Array(keep);"
  ],
  [
   "H2-8 who not sorted oldest first",

@@ -88,7 +88,7 @@ export function linked(L, pic, P, T = touchesOf(L, pic), H = null) {
   // ((H2) H: the history's links (main.js histLinks): a history process lights its files at its moment (on the tree once
   // the tree has unfolded them; in the files Inspector live or below the line); a file lights the history processes
   // whose moment holds it too, and a history file every process that touched it.)
-  if (H && P.kind === "proc") { const h = H.proc?.(P.ref); if (h) { for (const f of h.files ?? []) paths.add(f.path); for (const p of h.paths ?? []) paths.add(p); } }
+  if (H && P.kind === "proc") { const h = H.proc?.(P.ref); if (h) for (const f of h.files ?? []) paths.add(f.path); }
   if (H && P.kind === "file") { for (const id of H.touchers?.(P.ref) ?? []) procs.add(id); const h = H.file?.(P.ref); if (h) { paths.add(P.ref); for (const w of h.who ?? []) procs.add(w.id); } }
   const rowOf = L.rowOf instanceof Map ? L.rowOf : new Map(), row = L.row instanceof Map ? L.row : new Map(), list = L.rows ?? [];
   const alive = p => rowOf.has(p);

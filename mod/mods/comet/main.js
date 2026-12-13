@@ -126,8 +126,8 @@ import { Book, unfoldKey, refusesChanges, UNFOLD_MISFIT } from "./changes.js";
 // set_props never makes Herdr walk the whole model (q-mod.rs update_nested_view).
 const PARTS = new Map();
 let copies = 0;
-// ((CRASH2, the review's M2 and L8) What the build before kept, let go by this build's first Monitor, not as its modules
-// load. Herdr's hot reload swaps each view's object without calling the old one's close(), and keeps the old modules in
+// ((CRASH2, the review's M2 and L8) What the build before kept, let go by this build's first Monitor ((CRASH3, L3) at its
+// first render), not as its modules load. Herdr's hot reload swaps each view's object without calling the old one's close(), and keeps the old modules in
 // the window's one VM, so the build before's PARTS kept every Monitor of it (its pictures, layouts, caches and indexes)
 // for the VM's life; and a reload that fails after its modules load keeps the last good build's views going, which keep
 // their History, caches and polls. On globalThis (one VM, one global object for every mod: names comet's alone): this
@@ -312,7 +312,6 @@ class MapPart extends Part {
 
 export class Monitor {
   constructor(cx) {
-    takeOver();
     this.pk = `comet-${++copies}`;
     PARTS.set(this.pk, this);
     this.home = home();
@@ -642,7 +641,9 @@ export class Monitor {
         if (this.nav.backOnScreen()) { this.since = { text: `Recording ${shown(this.space?.name ?? "the space")} again since ${hhmm(Date.now())}: comet stopped while this pane was off screen`, until: Date.now() + SINCE_MS }; this.showHint(true); }
       }
       // While the window isn't on screen the space stays open, asked slowly.
-      if (this.pic && hostWindow()?.visible === false) await cx.sleep(2000);
+      // ((CRASH3, the crash-fix2 review's L2) Checked again after it: a loop restarted meanwhile (loopCheck, after a Mac sleep)
+      // would else make one more ask of its own, taking this.wake and this.asap from the new loop.)
+      if (this.pic && hostWindow()?.visible === false) { await cx.sleep(2000); if (stale()) return; }
       // ((S2A) The pace: after a picture the next ask waits until PACE_MS after its answer (PACE_SAFE_MS at the safety
       // limit's step 1), so while pictures keep coming they're taken at most once a pace; after a quiet spell the ask is out
       // already, so a lone touch shows with no wait. Nothing is lost: --after brings the places since, the flow replays
@@ -1753,7 +1754,8 @@ export class Monitor {
       if (b.stop || this.closed) return;
       // (A pane off screen asks nothing, as its own loop; the window hidden: slowly.)
       if (this.form === "pane" && !this.nav.onScreen()) { await cx.sleep(2000); continue; }
-      if (b.got && hostWindow()?.visible === false) await cx.sleep(2000);
+      // ((CRASH3, L2) Checked again after it: a record replaced or let go meanwhile asks nothing (pollAsk refuses it too).)
+      if (b.got && hostWindow()?.visible === false) { await cx.sleep(2000); if (b.stop || this.closed) return; }
       const args = ["next", "--space", b.id];
       if (b.seq !== null) args.push("--after", String(b.seq));
       if (b.seq !== null && b.run !== null) args.push("--run", String(b.run));
@@ -4903,6 +4905,11 @@ export class Monitor {
   }
 
   render(cx) {
+    // ((CRASH3, the crash-fix2 review's L3) This build takes over from the one before at its first render, not as its first
+    // Monitor is made: Herdr renders a view only once it's installed, so a reload whose Monitor (or another view) throws
+    // while it's made leaves the last good build's views as they were: their PARTS, polls, History and caches. Once taken
+    // over, one property read.)
+    takeOver();
     // A popup over the monitor closed (comet's settings, the prefix mod's ^b bar: shared comet.kb's
     // `at` is newer than the last one seen): Herdr gave the keyboard to the window; take it back (a pane
     // only while it's the focused pane: the owner was in it).

@@ -1,0 +1,15 @@
+[
+ ["CR3-0 (comment only) tree.js's sweep words", "tree.js", "// (The index's node needs to stay: a record's, one with anything alive or counted at it or below, a space's, a kept list's.)", "// (The index's node needs to stay: a record's, one with anything alive or counted below, a space's, a kept list's.)"],
+ ["CR3-1 the kept places never let go (the quick layout)", "tree.js", "    if (SWEEP.on && nodes.size > NODES_SWEEP && nodes.size > NODES_SLACK * recs.size) {", "    if (false) {"],
+ ["CR3-2 the places cache never let go (the quick layout)", "tree.js", "    if (SWEEP.on && ABS.size > NODES_SWEEP && ABS.size > NODES_SLACK * recs.size) for", "    if (false) for"],
+ ["CR3-3 a place let go with places under it", "tree.js", "  const empty = n => n !== top && !(under.get(n) > 0) && !stays(n);", "  const empty = n => n !== top && !stays(n);"],
+ ["CR3-4 a search's layout lets go of the places it used", "tree.js", "sweepNodes(nodes, top, x => x.g === gen);", "sweepNodes(nodes, top, x => x.g === gen - 1);"],
+ ["CR3-5 a search's layout never lets go", "tree.js", "      if (nodes.size > NODES_SLACK * n) sweepNodes(", "      if (false) sweepNodes("],
+ ["CR3-6 the layout before kept by a closure again (node's V8)", "tree.js", "  for (let i = 0; kept && i < rows.length; i++) if (B.rows[i] !== rows[i]) kept = false;", "  if (kept && !rows.every((r, i) => B.rows[i] === r)) kept = false;"],
+ ["CR3-10 (M1) a record let go keeps its ask in the poll", "polls.js", "  for (const a of [...P.asks.values()]) if (a.by === b) a.end(undefined);", "  if (closed) for (const a of [...P.asks.values()]) if (a.by === b) a.end(undefined);"],
+ ["CR3-11 (L2) the loop asks after its hidden sleep though started again", "main.js", "{ await cx.sleep(2000); if (stale()) return; }", "{ await cx.sleep(2000); }"],
+ ["CR3-12 (L3) the take-over as the Monitor is made", "main.js", "  constructor(cx) {\n    this.pk = `comet-${++copies}`;", "  constructor(cx) {\n    takeOver();\n    this.pk = `comet-${++copies}`;"],
+ ["CR3-14 (L5) the age-out walks every key", "history.js", "if (now - t < keep) { if (t < lo) lo = t; break; } m.delete(k); }", "if (now - t < keep) { if (t < lo) lo = t; continue; } m.delete(k); }"],
+ ["CR3-15 (L6) a live staging chain's beat not counted", "main.js", "now - Math.max(this.loopAt ?? now, this.staging ? this.stagingAt ?? 0 : 0) > LOOP_STUCK_MS", "now - Math.max(this.loopAt ?? now, 0) > LOOP_STUCK_MS"],
+ ["CR3-16 (L4) a history process keeps one file more than its cap", "history.js", "  const keep = Math.min(n, HIST_PATHS), out = new Array(keep);", "  const keep = Math.min(n, HIST_PATHS + 1), out = new Array(keep);"]
+]

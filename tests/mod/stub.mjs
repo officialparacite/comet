@@ -29,6 +29,10 @@
 // Everything lives on globalThis.__cometHost (made by newHost()).
 import { statSync, readFileSync, writeFileSync, mkdirSync, renameSync } from "node:fs";
 import { dirname } from "node:path";
+// ((CRASH3, the crash-fix2 review's L6) The copy each task's continuations belong to, as Herdr knows it: an exec made after an
+// await is that copy's, so a closed copy's pending exec never settles (Herdr drops it), whichever copy ran last.)
+import { AsyncLocalStorage } from "node:async_hooks";
+const TASK = new AsyncLocalStorage();
 const H = () => globalThis.__cometHost;
 // A host call's failure as Herdr words it: "`herdr.FN`: WORDS" (v0.1.21 crates/herdr-shell/src/engine/quickjs/host_modules.rs 148, 157, 358).
 export const hostError = (fn, words) => new Error(`\`herdr.${fn}\`: ${words}`);
@@ -261,7 +265,7 @@ function spawn(view, fn) {
   const run = () => {
     const was = [h.phase, h.copy];
     h.phase = "task"; h.copy = copyOf(view);
-    try { const p = fn(cx); if (p?.then) p.catch(e => h.errors.push(e)); } catch (e) { h.errors.push(e); }
+    try { const p = TASK.run(copyOf(view), () => fn(cx)); if (p?.then) p.catch(e => h.errors.push(e)); } catch (e) { h.errors.push(e); }
     finally { [h.phase, h.copy] = was; }
   };
   run();
@@ -271,7 +275,7 @@ function spawn(view, fn) {
 export function call(view, phase, fn, args = [], lasting = false) {
   const h = H(), { cx, end } = makeCx(view, phase, lasting), was = [h.phase, h.copy];
   h.phase = phase; h.copy = copyOf(view);
-  try { return fn(...args, cx); }
+  try { return TASK.run(copyOf(view), () => fn(...args, cx)); }
   catch (e) { throw e; }
   finally { [h.phase, h.copy] = was; end(); }
 }
@@ -485,7 +489,7 @@ export function exec(command, args = [], opts = {}) {
   const t = opts?.timeout;
   if (t !== undefined && t !== null && !(typeof t === "number" && Number.isFinite(t) && t > 0)) throw hostError("exec", "timeout must be a positive number of milliseconds");
   const limit = Math.min(t ?? 30000, 600000);
-  const rec = { command, args, opts, view: h.copy, limit, timedOut: false };
+  const copy = TASK.getStore() ?? h.copy, rec = { command, args, opts, view: copy, limit, timedOut: false };
   h.execs.push(rec);
   h.events.push(`exec ${args.join(" ")}`);
   if (!(h.core && command === `${h.home}/.local/bin/comet-core`)) {
@@ -495,11 +499,14 @@ export function exec(command, args = [], opts = {}) {
   }
   // The program runs until it answers, or until its time is up: Herdr stops it then (src/mods.rs run_blocking).
   return new Promise((resolve, reject) => {
-    const timer = { at: h.clock + limit, sleep: true, view: null, copy: h.copy, cancelled: false,
+    const timer = { at: h.clock + limit, sleep: true, view: null, copy, cancelled: false,
       fn: () => { rec.timedOut = true; reject(hostError("exec", `${command} took longer than ${limit / 1000} s and was stopped`)); } };
     h.timers.push(timer);
+    rec.timer = timer;
+    // (A closed copy's exec never settles: Herdr drops it, its answer and its time-out with it.)
+    const gone = () => h.deadCopies.has(copy);
     Promise.resolve().then(() => h.core.exec(args, opts, rec))
-      .then(v => { if (!rec.timedOut) { timer.cancelled = true; resolve(v); } }, e => { if (!rec.timedOut) { timer.cancelled = true; reject(e); } });
+      .then(v => { if (!rec.timedOut && !gone()) { timer.cancelled = true; resolve(v); } }, e => { if (!rec.timedOut && !gone()) { timer.cancelled = true; reject(e); } });
   });
 }
 // (Part P) Herdr's text files as v0.1.21 src/mod_files.rs has them, on a folder of the check's own that stands for
@@ -592,7 +599,7 @@ export async function advance(ms) {
     if (due.sleep) { due.fn(); continue; }
     const was = [h.phase, h.copy], { cx } = makeCx(due.view, "task", true);
     h.phase = "task"; h.copy = copyOf(due.view);
-    try { const p = due.fn(cx); if (p?.then) p.catch(e => h.errors.push(e)); } catch (e) { h.errors.push(e); }
+    try { const p = TASK.run(copyOf(due.view), () => due.fn(cx)); if (p?.then) p.catch(e => h.errors.push(e)); } catch (e) { h.errors.push(e); }
     finally { [h.phase, h.copy] = was; }
   }
   h.clock = end;

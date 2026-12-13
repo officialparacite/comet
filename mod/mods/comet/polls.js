@@ -37,21 +37,27 @@ export function pollJoin(id) {
   P.subs.add(b);
   return b;
 }
-/** B let go (its view stopped polling the space, or its copy CLOSED: its asks that others wait on given up): its loop
- * ends; the space's poll with it when no view polls the space any more. */
+/** B let go (its view stopped polling the space, or its copy CLOSED): its loop ends, and its asks that others wait on
+ * are given up either way (they get nothing and ask again at once); the space's poll goes with it when no view polls the
+ * space any more. ((CRASH3, the crash-fix2 review's M1) A record bgSync let go kept its ask in the poll until its copy
+ * closed, and close() gives up only the records it still holds: Herdr then dropped that exec, so every other view of the
+ * space waited on it for good, its heartbeat joining the same dead ask every 45 s.) */
 export function pollLeave(b, closed = false) {
+  void closed;
   b.stop = true;
   b.wake?.();
   const P = b.poll;
   if (!P) return;
   P.subs.delete(b);
-  if (closed) for (const a of [...P.asks.values()]) if (a.by === b) a.end(undefined);
+  for (const a of [...P.asks.values()]) if (a.by === b) a.end(undefined);
   if (!P.subs.size) { if (POLLS.get(b.id) === P) POLLS.delete(b.id); letGo(P); }
 }
 /** B's ask ARGS of comet-core (Herdr stops it after TIMEOUT ms): the same ask another view of the space is waiting on,
  * else its own; the answer (engine.js core's) with N, its number in the space's poll (History's index is fed once a
  * number), or undefined when the view that asked closed first (ask again). */
 export function pollAsk(b, args, timeout) {
+  // ((CRASH3, M1) A record let go asks nothing: its ask would outlive it in the poll.)
+  if (b.stop) return Promise.resolve(undefined);
   const P = b.poll, key = args.join("\u0001"), was = P.asks.get(key);
   if (was !== undefined) { P.shared++; return was.p; }
   let settle;

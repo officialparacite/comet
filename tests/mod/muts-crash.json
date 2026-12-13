@@ -1,6 +1,6 @@
 [
  ["CR-0 (comment only) history.js's weight words", "history.js", "// (What a journal entry's history entry holds: itself, its files and its touchers.)", "// (What a journal entry's history entry holds: itself, its files and those who touched it.)"],
- ["CR-1 the journal weighs nothing", "history.js", "const weightOf = h => h === undefined || h === null ? 0 : 1 + (Array.isArray(h.files) ? h.files.length : 0) + (Array.isArray(h.paths) ? h.paths.length : 0) + (Array.isArray(h.who) ? h.who.length : 0);", "const weightOf = h => 0;"],
+ ["CR-1 the journal weighs nothing", "history.js", "const weightOf = h => h === undefined || h === null ? 0 : 1 + (Array.isArray(h.files) ? h.files.length : 0) + (Array.isArray(h.who) ? h.who.length : 0);", "const weightOf = h => 0;"],
  ["CR-2 jot never trims", "history.js", "    if (this.jr.length > 2 * JOURNAL_KEEP || this.jw > JOURNAL_WEIGHT) this.trimJournal();\n", ""],
  ["CR-3 the trim cuts nothing", "history.js", "    if (cut > 0) {\n      J.splice(0, cut);", "    if (cut > 0 && false) {\n      J.splice(0, cut);"],
  ["CR-4 the memos' places not moved with the cut", "history.js", "      if (M) for (const m of M.values()) if (m.jr === J) m.jpos -= cut;\n", ""],

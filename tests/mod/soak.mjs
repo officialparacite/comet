@@ -23,17 +23,16 @@
 //  11. a loop chain Herdr cut off (it never settles) is started again: the view's loop and a background poll's (M1);
 //  12. the staging watchdog's let-go: a picture queued behind a dead chain never drawn after a newer one (L4), a relayout
 //      asked as the first call after a stall still made (L5), a chain let go while alive stands down (L6), a staged
-//      picture held by a 12 s gesture committed once and never let go (its beat);
+//      picture held by a 50 s gesture committed once and never let go (its beat), its loop never started again (CRASH3);
 //  13. History's process names stay bounded over 60,000 short processes (M3);
 //  14. a busy background tab doesn't empty the shown space's History or a quiet tab's, what the caps let go counted
 //      per space (L9);
-//  15. pointing reaches a big process's files as far as f135b06 did (L10).
 //  (5 also checks the loop's catch (L7); 6, 7 and 10 a reload's let-go at the new build's first Monitor (M2, L8).)
 // Each of 1-8 fails on f135b06 (COMET_MOD=<f135b06's mod/mods/comet>).
 //   node tests/mod/soak.mjs        (SOAK_MIN=<simulated minutes> for section 1: 20)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, mkdirSync, copyFileSync } from "node:fs";
+import { readFileSync, readdirSync, mkdirSync, copyFileSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import v8 from "node:v8";
@@ -226,11 +225,47 @@ if (on(6)) {
   // calls the old views' close(), so fd83063's PARTS kept every Monitor of the build before for the VM's life).)
   const v = S.open(next.default, {});
   await S.settle();
-  assert.equal(kept.size, 0, "the build before's histories let go at the new build's first Monitor");
+  // ((CRASH3, the crash-fix2 review's L3) Made but not yet drawn, the new build lets go of nothing: Herdr renders a view only
+  // once it's installed, so the take-over waits for its first render.)
+  assert(kept.size > 0 && parts.get(m.pk) === m, "made, not yet drawn: the new build lets go of nothing yet (b447a67: at once, as its Monitor was made)");
+  S.draw(v);
+  await S.settle();
+  assert.equal(kept.size, 0, "the build before's histories let go at the new build's first Monitor's first render");
   assert(globalThis["comet.histories"] instanceof Map && globalThis["comet.histories"] !== kept, "the new build's own map");
   assert(parts.size === 0 && globalThis["comet.parts"] === next.PARTS && next.PARTS.size === 1, `the build before's Monitors let go (its PARTS ${parts.size}; the new build's ${next.PARTS?.size}, on globalThis["comet.parts"]: ${globalThis["comet.parts"] === next.PARTS})`);
   await S.closeCopy(v);
   pass("(CRASH) a hot deploy (the module loaded again into the same VM) lets go of the build before's histories; ((CRASH2)) and of its Monitors (PARTS), both at the new build's first Monitor, so a reload failing after its modules load keeps the views' History");
+  // ((CRASH3, the crash-fix2 review's L3) A reload whose first Monitor throws while it's made (Herdr then keeps the last good
+  // views): the views drawn before keep their Monitors, History and polls. b447a67 took over as the Monitor was made, so its
+  // Parts drew empty boxes from a cleared map, its polls stopped and its History was gone.)
+  {
+    const w2 = await world({ pics: [lastPic()], history: 300 });
+    await w2.frame(5);
+    const m2 = w2.monitor(), H2 = m2.histView();
+    H2.take(riftSpace().id, lastPic(), Date.now(), { keep: 300, life: 10 });
+    const kept2 = globalThis["comet.histories"], parts2 = globalThis["comet.parts"], drawn = w2.ids(id => id.startsWith("row:")).length;
+    assert(parts2 instanceof Map && parts2.get(m2.pk) === m2 && kept2.size > 0 && drawn > 0, `(the build's views drawn: ${drawn} rows)`);
+    const dir = dirname(fileURLToPath(modFile("main"))), d = `${dir}-throws`;
+    mkdirSync(d, { recursive: true });
+    for (const f of readdirSync(dir)) if (f.endsWith(".mjs")) copyFileSync(join(dir, f), join(d, f));
+    const src = readFileSync(join(d, "main.mjs"), "utf8"), at = src.indexOf("export class Monitor {\n  constructor(cx) {\n");
+    assert(at >= 0, "(the Monitor's constructor found)");
+    const cut = at + "export class Monitor {\n  constructor(cx) {\n".length, nav = src.indexOf("    this.nav = new Nav(this);\n", cut);
+    writeFileSync(join(d, "main.mjs"), src.slice(0, nav) + '    if (globalThis.__cometThrows) throw new Error("a build whose Monitor throws as it is made");\n' + src.slice(nav));
+    const bad = await import(pathToFileURL(join(d, "main.mjs")).href);
+    globalThis.__cometThrows = true;
+    let threw = null;
+    try { S.open(bad.default, {}); } catch (e) { threw = e; } finally { delete globalThis.__cometThrows; }
+    assert(threw && /throws as it is made/.test(threw.message), "(the new build's Monitor threw)");
+    assert(globalThis["comet.parts"] === parts2 && parts2.get(m2.pk) === m2, "the views Herdr keeps keep their Monitors (b447a67: the build before's PARTS cleared)");
+    assert(globalThis["comet.histories"] === kept2 && kept2.size > 0, "and their History");
+    w2.h.dirty.add(w2.root);
+    for (const x of w2.h.trees.keys()) w2.h.dirty.add(x);
+    await w2.frame(0);
+    const now2 = w2.ids(id => id.startsWith("row:")).length;
+    assert.equal(now2, drawn, `and draw what they drew, every part drawn again (${now2} rows of ${drawn}; b447a67: empty boxes)`);
+    noErrors(w2);
+  }
 }
 
 // ---- 7. N deploys into one running VM: each new build empties the build before's caches -------------------------
@@ -256,6 +291,8 @@ if (on(7)) {
     assert(globalThis["comet.build"] === before && before.caches.size === maps.length, `deploy ${n}: loaded only, the build before keeps its caches (fd83063 emptied them as the next loaded)`);
     // (Its first Monitor takes over.)
     const v = S.open(next.default, {});
+    // ((CRASH3, L3) The take-over at its first render.)
+    S.draw(v);
     await S.settle();
     const now = globalThis["comet.build"];
     assert(now !== before && now.n === before.n + 1 && now.caches.size === maps.length, `deploy ${n}: a new build (${now.n}) with its own ${now.caches.size} caches`);
@@ -463,12 +500,65 @@ if (on(10)) {
   assert(!bA.stop && A1.pollsNow().size === 1, "loaded only, the next build keeps the build before's polls going (a reload failing then)");
   A2.pollsTakeOver();
   assert(bA.stop && bB.stop && A1.pollsNow().size === 0 && globalThis["comet.polls"] === A2.pollsNow() && A2.pollsNow().size === 0, "the next build's first Monitor lets go of the build before's polls (their loops end, their indexes go)");
-  pass(`(CRASH2) two views of one space parse each background picture once: one poll of it for both (${K} pictures asked ${asked} times, its History index fed ${fed} times), the same History rows in both as a History of their own makes (a view missing pictures or clearing too, at the caps); the view whose ask is waited on closing hands the poll on, the last one leaving lets go of it and its index, a deploy of every poll the build before held`);
+  // ((CRASH3, the crash-fix2 review's M1) The view whose ask the other waits on stops polling beta (pointed at it with @, so
+  // its bgSync lets go of its record), then closes before that ask settles (Herdr drops its exec): the other view's next
+  // picture of beta comes at once. b447a67 left that record's ask in the poll: the other view waited on it for good, its
+  // heartbeat joining the same dead ask every 45 s.)
+  {
+    mod.main.forgetPolls?.();
+    const w2 = await world({ spaces: [riftSpace(), BETA], pics: [lastPic()], props: { space: RIFT, dock: "tok1" }, panes, size: [1800, 1100], claim: false,
+      focused: { space: RIFT, tab: "tb1", pane: "p1", terminal: "t1", shown: null, agent: null, cwd: "/" }, opened: [RIFT, "sp2"], history: 300, shared: { "comet.panes": rec } });
+    const n1 = w2.monitor(), u2 = S.open(mod.main.default, { space: RIFT, dock: "tok2" }), n2 = u2.monitor;
+    const fr = async ms => { await S.settle(); if (ms) await S.advance(ms); await S.settle(); for (const v of [w2.root, u2]) if (!w2.h.dead.has(v)) S.draw(v); await S.settle(); };
+    w2.core.bySpace = { sp2: [picB(1)] };
+    for (let i = 0; i < 12 && !(n1.bg?.get("sp2")?.seq >= 1 && n2.bg?.get("sp2")?.seq >= 1); i++) await fr(60);
+    const Q = n1.bg.get("sp2").poll;
+    for (let k = 2; k <= 3; k++) { w2.core.pushTo("sp2", picB(k)); for (let i = 0; i < 12 && !(n1.bg.get("sp2").seq === k && n2.bg.get("sp2").seq === k); i++) await fr(60); }
+    const c1 = n1.bg.get("sp2"), c2 = n2.bg.get("sp2"), by = [...Q.asks.values()][0]?.by;
+    assert(by === c1 || by === c2, "(an ask of beta waited on by both views)");
+    const [goV2, goM2, goB2, tok, stayM2] = by === c1 ? [w2.root, n1, c1, "tok1", n2] : [u2, n2, c2, "tok2", n1];
+    w2.h.shared.set("comet.panes", { ...rec, [tok]: { ...rec[tok], point: "sp2" } });
+    S.call(goV2, "event", cx => goM2.follow(cx));
+    for (let i = 0; i < 6; i++) await fr(60);
+    S.call(goV2, "event", cx => goM2.refresh({ top: true }, cx));
+    for (let i = 0; i < 3; i++) await fr(60);
+    assert(goB2.stop && goM2.bg?.get("sp2") !== goB2, `(the asking view pointed at beta: its record of beta let go; it shows ${goM2.space?.id})`);
+    await S.closeCopy(goV2);
+    assert(![...Q.asks.values()].some(a => a.by === goB2), "no ask of a record let go is left in the poll (b447a67: its ask stayed, the other view waited on it)");
+    w2.core.pushTo("sp2", picB(4));
+    let took = null;
+    for (let t = 0; t <= 60000 && took === null; t += 500) { await fr(500); if (stayM2.bg?.get("sp2")?.seq === 4) took = t; }
+    assert(took !== null && took <= 1000, `the other view takes beta's next picture at once (${took === null ? "never in 60 s" : `${took} ms on`}; its polls replaced ${stayM2.stuckPolls ?? 0})`);
+    noErrors(w2);
+  }
+  pass(`(CRASH2) two views of one space parse each background picture once: one poll of it for both (${K} pictures asked ${asked} times, its History index fed ${fed} times), the same History rows in both as a History of their own makes (a view missing pictures or clearing too, at the caps); the view whose ask is waited on closing hands the poll on, the last one leaving lets go of it and its index, a deploy of every poll the build before held; (CRASH3, M1) one that stopped polling it, then closed, leaves no dead ask behind`);
 }
 
 // ---- 11. (CRASH2, the review's M1) a loop chain Herdr cut off is started again ---------------------------------------
 if (on(11)) {
   const LS = mod.main.LOOP_STUCK_MS ?? 45000, BS = mod.main.BG_STUCK_MS ?? 45000;
+  {
+    // ((CRASH3, the crash-fix2 review's L2) The window hidden: the loop parks in its 2 s sleep after a picture. Started again
+    // meanwhile (loopCheck, as after a Mac sleep: its silence measured on the wall clock), the old loop asks nothing once
+    // its sleep ends: only the new loop's ask goes out. b447a67's old loop made one more ask of its own, taking the new
+    // loop's wake and asap.)
+    const w = await world({ pics: [lastPic()], history: 300 });
+    await w.frame(5); await w.frame(60);
+    const m = w.monitor(), was = m.pic.seq;
+    w.h.win = { visible: false };
+    const p1 = lastPic(); p1.seq = was + 1; p1.at = m.now(); w.core.push(p1);
+    for (let i = 0; i < 20 && m.pic.seq !== was + 1; i++) await w.frame(20);
+    assert.equal(m.pic.seq, was + 1, "(the picture taken, the window hidden)");
+    await w.frame(100);
+    const asks = () => w.core.calls.filter(c => c[0] === "next").length, a0 = asks();
+    m.loopAt = Date.now() - LS - 1;
+    S.call(w.root, "event", cx => m.loopCheck(cx));
+    assert.equal(m.stuckLoops ?? 0, 1, "(the loop started again while the old one sleeps)");
+    for (let t = 0; t < 2600; t += 100) await w.frame(100);
+    assert.equal(asks() - a0, 1, `once their sleeps end, one ask goes out: the new loop's (${asks() - a0}; b447a67: the old loop's too)`);
+    noErrors(w);
+    w.h.win = undefined;
+  }
   {
     const w = await world({ pics: [lastPic()], history: 300 });
     await w.frame(5); await w.frame(60);
@@ -602,7 +692,9 @@ if (on(12)) {
     noErrors(w);
   }
   {
-    // (The beat) A staged picture held by a 12 s gesture (a wheel every 100 ms) is committed once, never let go.
+    // (The beat) A staged picture held by a 50 s gesture (a wheel every 100 ms) is committed once, never let go; ((CRASH3, the
+    // crash-fix2 review's L6) and its loop, waiting on the chain past LOOP_STUCK_MS (45 s), is never taken for one cut off:
+    // the live chain's beat (loopCheck's stagingAt) counts.)
     const w = await world({ pics: [lastPic()], history: 300 });
     await w.frame(5); await w.frame(60);
     const m = w.monitor(), was = m.pic.seq;
@@ -614,17 +706,18 @@ if (on(12)) {
     w.core.push(p1);
     for (let i = 0; i < 40 && !(m.staging && Number(m.stage?.pic?.seq) === was + 1); i++) { await S.settle(); await S.advance(5); }
     assert(m.staging && Number(m.stage?.pic?.seq) === was + 1, "(its stages begun)");
-    for (let t = 0; t < 12000; t += 100) {
+    for (let t = 0; t < 50000; t += 100) {
       m.wheelAt = Date.now();
       // (A newer picture comes meanwhile: the loop asks whether the chain is alive (takeStaged), and queues it.)
-      if (t === 11000) { const p = lastPic(); p.seq = was + 2; p.at = m.now(); w.core.push(p); }
+      if (t === 49000) { const p = lastPic(); p.seq = was + 2; p.at = m.now(); w.core.push(p); }
       await S.advance(100);
     }
     for (let i = 0; i < 40; i++) await w.frame(50);
-    assert(commits.filter(x => x === was + 1).length === 1 && commits.at(-1) === was + 2 && (m.stuckStages ?? 0) === 0 && m.pic.seq === was + 2, `held by a 12 s gesture: committed once, then the newer one; never let go (commits ${commits}, let go ${m.stuckStages ?? 0})`);
+    assert(commits.filter(x => x === was + 1).length === 1 && commits.at(-1) === was + 2 && (m.stuckStages ?? 0) === 0 && m.pic.seq === was + 2, `held by a 50 s gesture: committed once, then the newer one; never let go (commits ${commits}, let go ${m.stuckStages ?? 0})`);
+    assert.equal(m.stuckLoops ?? 0, 0, "its loop, waiting on the live chain for 50 s, never started again (the chain's beat counts)");
     noErrors(w);
   }
-  pass("(CRASH2) the staging watchdog's let-go hands on what a dead chain left: a picture queued behind it is never drawn after a newer one, a relayout asked as the first call after a stall is made, a chain let go while alive stands down (the newer picture alone commits, while its chain stages), and a picture held by a 12 s gesture commits once, never let go");
+  pass("(CRASH2) the staging watchdog's let-go hands on what a dead chain left: a picture queued behind it is never drawn after a newer one, a relayout asked as the first call after a stall is made, a chain let go while alive stands down (the newer picture alone commits, while its chain stages), and a picture held by a 50 s gesture commits once, never let go, its loop never started again");
 }
 
 // ---- 13. (CRASH2, the review's M3) History's process names stay bounded ---------------------------------------------
@@ -706,29 +799,149 @@ if (on(14)) {
   H.clear(["bg"], T0 + 330000);
   assert.deepEqual(lost("bg"), { procs: 0, files: 0 }, "a clear starts the count again");
   pass(`(CRASH2) a busy background tab's build doesn't empty the shown space's History or a quiet tab's (40 and 30 kept; the busy tab keeps ${bgKept} processes); what the caps let go is counted per space (${d.procs} processes, ${d.files} files)`);
+  // ((CRASH3, the crash-fix2 review's L5) The let-go keys over a long busy build (2 processes ending a second, 20 files
+  // each, listed 60 s), History 5 min: once keys age out every second, a take walks only the keys due and the first young
+  // one of each list, not every key (b447a67 walked them all at almost every take: 10,000 keys at History 5 min, 73,000 at
+  // 30 min), and each key goes once it's past the History setting.)
+  {
+    const G = new History(), o = { keep: 300, life: 10, alive: () => false, shown: ["here"] }, PER = 2, FN = 20;
+    const pic = sec => {
+      const now = T0 + sec * 1000, procs = [], files = [];
+      for (let s = Math.max(0, sec - 60); s <= sec; s++) for (let j = 0; j < PER; j++) {
+        const i = s * PER + j, id = `cc-${i}@1`, end = T0 + s * 1000, own = [];
+        for (let k = 0; k < FN; k++) { const path = `obj/${i}-${k}.o`; own.push([path, 1, end - 100]); files.push({ path, did: "write", last: end - 100, who: [[id, "write", 1, end - 100]] }); }
+        if (s >= sec - 2) procs.push({ id, name: "cc", argv: ["cc"], running: false, started: end - 900, ended: end, count: 1, at: null, files: own, parent: null });
+      }
+      return { seq: sec + 1, at: now, space: { id: "bg" }, procs, files, outside: [], alerts: [] };
+    };
+    for (let sec = 0; sec <= 420; sec++) G.take("bg", pic(sec), T0 + sec * 1000, o);
+    const S = G.by.get("bg");
+    let visits = 0;
+    for (const m of [S.gone.procs, S.gone.files]) { const it = m[Symbol.iterator].bind(m); m[Symbol.iterator] = function* () { for (const x of it()) { visits++; yield x; } }; }
+    const held = S.gone.procs.size + S.gone.files.size;
+    let most = 0;
+    for (let sec = 421; sec <= 450; sec++) { visits = 0; G.take("bg", pic(sec), T0 + sec * 1000, o); most = Math.max(most, visits); }
+    const now = T0 + 450 * 1000, old = [...S.gone.procs.values(), ...S.gone.files.values()].filter(t => now - t >= 300 * 1000 + 2000).length;
+    assert(held > 2000 && most <= 200, `a take walks at most ${most} of the ${held} let-go keys (b447a67: every key at almost every take)`);
+    assert.equal(old, 0, "no key kept past the History setting (2 s of slack)");
+    pass(`(CRASH3, the crash-fix2 review's L5) the let-go keys over a long busy build (History 5 min): a take walks at most ${most} of the ${held} keys held (each list in let-go order, the walk stopped at its first young key), none kept past the History setting`);
+  }
 }
 
-// ---- 15. (CRASH2, the lead's call on the review's L10) pointing reaches a big process's files as f135b06 did --------
+// ---- 15. (CRASH3) the owner's real load: the tree's kept places bounded, the same rows drawn ------------------------
+// (On Dec 13 2026 the banner `Null"null"` came back on comet's full-screen layout 45 minutes after crash-fix went in, his
+// space far busier than any reel: every part's commands in its Kiro terminal, ~4,000 outside files a picture (8,000-16,000
+// more left out), ~150 space files, ~140 processes, ~200 alerts, ~3,000 new places a minute. Each view's tree kept a node
+// for every place it ever saw and a cache entry for every path, to NODES_MAX (60,000) before starting afresh.)
+// A look-alike of his pictures (made up: 4,000 outside files, 80 of them new every picture and 80 gone, 150 space files,
+// ~140 processes, 60 alerts), or his own with COMET_REEL=<a folder of NNNN.json(.gz)> (never in the repo: his paths).
 if (on(15)) {
-  const { History } = HM, H = new History(), opts = { keep: 300, life: 10, alive: () => true };
-  const p0 = buildPic(0), p1 = buildPic(2);
-  H.take("sp", p0, p0.at, opts); H.take("sp", p1, p1.at, opts);
-  const h = H.proc("rustc-0@1", ["sp"]);
-  assert(h && h.files.length === HM.HIST_PATHS && h.files.length + (h.more ?? 0) === FILES, `(rustc-0 below the line: ${h?.files.length} + ${h?.more})`);
-  const all = buildPic(0).procs.find(p => p.id === "rustc-0@1").files.map(f => f[0]), named = new Set([...h.files.map(f => f.path), ...(h.paths ?? [])]);
-  const reach = Math.min(FILES, HM.HIST_REACH ?? 2000), old = all.filter(p => !h.files.some(f => f.path === p));
-  assert(named.size === reach && old.slice(0, reach - HM.HIST_PATHS).every(p => H.touchers(p, ["sp"]).includes("rustc-0@1")), `a file past its newest ${HM.HIST_PATHS} on the tree still lights the history process (${named.size} of its ${FILES} files reach it; fd83063: ${HM.HIST_PATHS})`);
-  const P = await import(modFile("point")), L = { rows: [], rowOf: new Map(), row: new Map() }, T = { L, pic: null, by: new Map(), of: new Map(), sens: new Set(), at: new Map(), own: new Map() };
-  const lit = P.linked(L, null, { kind: "proc", ref: "rustc-0@1" }, T, { proc: id => H.proc(id, ["sp"]), file: () => null, touchers: () => [] }).paths;
-  assert(lit.size === reach, `the history process lights ${lit.size} of its files (fd83063: ${HM.HIST_PATHS})`);
-  // (The paths past the files have a budget of their own: over a build of big processes, the oldest let go of theirs
-  // first, their rows kept; the rows as many as fd83063 kept.)
-  const HB = new History();
-  for (let sec = 0; sec <= 40; sec++) HB.take("sp", buildPic(sec), T0 + sec * 1000, opts);
-  const procs = [...HB.by.get("sp").procs.values()].sort((a, b) => a.ended - b.ended), held = procs.reduce((n, h) => n + (h.paths?.length ?? 0), 0);
-  const budget = HM.HIST_REACH_TOTAL ?? 6000;
-  assert(procs.length >= 10 && held <= budget && procs.at(-1).paths?.length === reach - HM.HIST_PATHS && !procs[0].paths, `the paths past the files within their budget (${held} of ${budget}), the oldest processes' let go first, ${procs.length} rows kept`);
-  pass(`(CRASH2) pointing reaches a big process's files as far as f135b06 did: its newest ${HM.HIST_PATHS} as files, the rest to ${reach} as paths alone, both ways (a file lights the history process, the process its files)`);
+  const TM = mod.tree, N15 = Number(process.env.SOAK15_N ?? 150);
+  const scene0 = lastPic(), HOME = "/Users/owner", TMP = "/private/var/folders/00/owner/T";
+  const SPH = { id: "sph1c9a7e5b2d4f6081a3c5e7d9b1f2a40", name: "hl", folder: `${HOME}/work/hl` };
+  const proto = scene0.procs.find(p => Array.isArray(p.last30?.read)) ?? scene0.procs[0];
+  const looks = k => {
+    const at = T0 + k * 500, lo = k * 80, W = 4000, outside = [], files = [], procs = [], alerts = [];
+    const who = (id, did, t) => [[id, did, 1, t]];
+    for (let i = 0; i < 150; i++) { const t = (i + k) % 25 === 0 ? at : at - 5000 - ((i * 7919) % 120000); files.push({ path: `src/m${i % 15}/f${i}.rs`, did: i % 3 ? "read" : "write", last: t, who: who(`k-${i % 4}@1`, i % 3 ? "read" : "write", t) }); }
+    for (let j = lo; j < lo + W; j++) {
+      const t = j >= lo + W - 80 ? at - (lo + W - 1 - j) * 6 : at - 10000 - ((j * 104729) % 1500000), place = j % 3 === 0 ? `$TMPDIR/rustc${Math.floor(j / 60)}/o${j}.o` : j % 3 === 1 ? `~/.cargo/registry/src/c${j % 300}/f${j}.rs` : `${HOME}/.cache/sccache/${j % 97}/x${j}`;
+      outside.push({ path: place, did: j % 5 ? "read" : "new", last: t, who: who(`rustc-${Math.floor(j / 80)}@1`, j % 5 ? "read" : "new", t) });
+    }
+    for (let a = 0; a < 60; a++) { const p = `${HOME}/.ssh/key${a}`, t = at - a * 20000; outside.push({ path: p, did: "read", last: t, sensitive: true, who: who("cat-1@1", "read", t) }); alerts.push({ path: p, proc: "cat-1@1", at: t }); }
+    const base = { ...proto, files: [], trail: [], places: [], last30: { read: new Array(30).fill(0), written: new Array(30).fill(0) }, terminal: "t1", tab: "1", agent: "kiro" };
+    for (let i = 0; i < 10; i++) procs.push({ ...base, id: `k-${i}@1`, pid: 100 + i, name: i ? "cargo" : "kiro", argv: [i ? "cargo" : "kiro", "build"], argc: 2, parent: i ? "k-0@1" : null, running: true, started: T0, ended: null, count: 1, at: `src/m${i}/f${i}.rs`, files: [[`src/m${i}/f${i}.rs`, 1, at]] });
+    for (let n = Math.max(0, Math.floor(lo / 80) - 130); n <= Math.floor((lo + W - 1) / 80); n++) {
+      const end = at - (Math.floor((lo + W - 1) / 80) - n) * 500;
+      procs.push({ ...base, id: `rustc-${n}@1`, pid: 1000 + n, name: "rustc", argv: ["rustc", `--crate-name=c${n}`], argc: 2, parent: "k-1@1", running: end >= at, started: end - 400, ended: end >= at ? null : end, count: 1, at: null,
+        files: Array.from({ length: 50 }, (_, q) => { const j = n * 80 + q; return [j % 3 === 0 ? `$TMPDIR/rustc${Math.floor(j / 60)}/o${j}.o` : j % 3 === 1 ? `~/.cargo/registry/src/c${j % 300}/f${j}.rs` : `${HOME}/.cache/sccache/${j % 97}/x${j}`, 1, end]; }) });
+    }
+    return { comet: 1, kind: "picture", seq: 1000 + k, at, run: 7, space: { ...SPH, home: HOME, tmp: TMP, always: false, open: true, agents: ["kiro"], depth: 3, depth_all: 6 }, files, outside, procs, alerts, unseen: alerts.length, hidden_reads: 0, missed: 0, files_left: 30, outside_left: 8000 };
+  };
+  // (His own pictures when asked for: COMET_REEL names a folder of them.)
+  const REEL = process.env.COMET_REEL ?? null;
+  const reelNames = REEL ? readdirSync(REEL).filter(f => /^\d+\.json(\.gz)?$/.test(f)).sort().slice(0, N15 + 1) : null;
+  const { gunzipSync } = REEL ? await import("node:zlib") : {};
+  const picOf = k => REEL ? { comet: 1, kind: "picture", ...JSON.parse((reelNames[k].endsWith(".gz") ? gunzipSync(readFileSync(join(REEL, reelNames[k]))) : readFileSync(join(REEL, reelNames[k]))).toString("utf8")) } : looks(k);
+  const P0 = picOf(0), SP = { id: P0.space.id, index: 1, name: P0.space.name ?? "hl", named: true, folder: P0.space.folder, machine: null, branch: "main", active: true, status: "working", tabs: [{ id: "tb1", index: 1, name: "1", active: true }] };
+  const PANES = [{ pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false }, { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const FK = await import(new URL("./fakecore.mjs", import.meta.url).href);
+  // (One run of the reel: the layout at 2560x1440 and a pane at 700x900 beside its terminal, History off as he runs it; at
+  // each picture what each view drew (its rows, as laid out and as drawn) and its tree's kept places; the heap after a
+  // collection at the reel's middle and end.)
+  const runReel = async sweep => {
+    if (TM.SWEEP) TM.SWEEP.on = sweep;
+    const w = await world({ spaces: [SP], start: false, history: 0, props: {}, panes: PANES, claim: false, opened: [SP.id],
+      focused: { space: SP.id, tab: "tb1", pane: "p1", terminal: "t1", shown: null, agent: null, cwd: "/" }, shared: { "comet.panes": { tok1: { pane: "p50", space: SP.id, beside: "p1" } } } });
+    const core = w.core, series = new Map();
+    core.e8 = true;
+    core.series = { get: k => { let X = series.get(k); if (!X) series.set(k, X = FK.changesSeries([60000, 4])); return X; }, set: (k, v) => series.set(k, v), clear: () => series.clear(), has: k => series.has(k) };
+    w.h.clock = P0.at;
+    core.push(P0);
+    const lay = S.open(mod.main.default, {}), pane = S.open(mod.main.default, { space: SP.id, dock: "tok1" }), roots = [lay, pane];
+    const fr = async ms => { await S.settle(); if (ms) await S.advance(ms); await S.settle(); for (const r of roots) if (!w.h.dead.has(r)) S.draw(r); };
+    for (const [r, size] of [[lay, [2560, 1440]], [pane, [700, 900]]]) { w.root = r; await fr(); await w.resize(...size); }
+    w.root = lay;
+    await fr(200);
+    const out = { drawn: [], most: { nodes: 0, abs: 0, over: 0 }, heap: [] };
+    const proj = r => [r.key, r.kind, r.name, r.depth, r.y, r.open, r.busy, r.more, r.gray, r.members?.length ?? 0, r.by ?? null, r.color ?? null, r.did ?? null, r.gone ?? null, Boolean(r.sens), r.ticks ?? 0, r.dead ?? null, r.live ?? null];
+    for (let k = 1; k <= N15; k++) {
+      const p = picOf(k);
+      await fr(Math.max(50, Math.min(2000, p.at - w.h.clock)));
+      core.push(p);
+      core.pictures.splice(0, core.pictures.length - 1);
+      await fr(0);
+      const ms = roots.map(r => r.monitor);
+      out.drawn.push(JSON.stringify(ms.map((m, i) => [m.seq, (m.L?.rows ?? []).map(proj), w.ids(id => id.startsWith("row:"), S.tree(roots[i]))])));
+      for (const m of ms) {
+        const L = m.L, recs = L?.ix?.recs?.size ?? 0, room = Math.max(TM.NODES_SWEEP ?? 8192, (TM.NODES_SLACK ?? 2) * recs) + 400;
+        out.most.nodes = Math.max(out.most.nodes, L?.nodes?.size ?? 0); out.most.abs = Math.max(out.most.abs, L?.absOf?.size ?? 0);
+        if ((L?.nodes?.size ?? 0) > room || (L?.absOf?.size ?? 0) > room) out.most.over++;
+      }
+      if (k === Math.floor(N15 / 2) || k === N15) out.heap.push(heapMb());
+      // (What the test world keeps of its own (its logs of calls and reads) trimmed: it isn't comet's.)
+      for (const a of [core.calls, core.unfolds, core.changesGiven, w.h.events, w.h.execs, w.h.setProps, w.h.reads]) if (Array.isArray(a) && a.length > 50) a.splice(0, a.length - 20);
+    }
+    noErrors(w);
+    out.seqs = roots.map(r => r.monitor.seq);
+    for (const r of roots) await S.closeCopy(r);
+    w.root = null;
+    if (TM.SWEEP) TM.SWEEP.on = true;
+    return out;
+  };
+  const cut = await runReel(true);
+  // (The layout with a search typed that every path matches (the visible set's lit paths: the layout that takes the
+  // entries whole, stamping the places it uses), laid out picture after picture from the one before: its kept places bounded too, its rows the same
+  // as with every place kept.)
+  if (TM.SWEEP) {
+    const lay = sweep => {
+      TM.SWEEP.on = sweep;
+      let B = null, most = 0;
+      const rows = [];
+      for (let k = 0; k <= Math.min(N15, 120); k++) {
+        const p = picOf(k), lit = new Set([...p.outside.map(e => e.path), ...p.files.map(e => e.path)]);
+        B = TM.treeLayout(p, { before: B, now: p.at, visible: { lit, held: new Set(), gray: false }, tries: undefined });
+        most = Math.max(most, B.nodes.size);
+        rows.push(JSON.stringify(B.rows.map(r => [r.key, r.kind, r.name, r.depth, r.y, r.open, r.busy, r.more, r.members?.length ?? 0, r.by ?? null, r.did ?? null, Boolean(r.sens), r.dead ?? null])));
+      }
+      TM.SWEEP.on = true;
+      return { rows, most };
+    };
+    const a = lay(true), b = lay(false), bad = a.rows.findIndex((r, i) => r !== b.rows[i]);
+    assert(bad < 0, `a search's layout: the same rows with the places let go as with every place kept (picture ${bad} differs)`);
+    assert(a.most <= TM.NODES_SWEEP + 2000 && b.most > a.most, `a search's layout keeps at most ${a.most} places (every place kept: ${b.most})`);
+  }
+  assert(cut.seqs.every(s => s === P0.seq + N15 || REEL), `(both views took the reel's last picture: ${cut.seqs})`);
+  assert.equal(cut.most.over, 0, `each view's kept places stay within max(${TM.NODES_SWEEP ?? 8192}, ${TM.NODES_SLACK ?? 2} x the picture's records): at most ${cut.most.nodes} nodes, ${cut.most.abs} places cached (b447a67: one for every place ever seen, to 60,000)`);
+  const grew = cut.heap[1] - cut.heap[0];
+  assert(grew < 6, `the heap after a collection flat over the reel's second half (${cut.heap.map(x => x.toFixed(1)).join(" -> ")} MB)`);
+  if (TM.SWEEP) {
+    const all = await runReel(false);
+    const bad = cut.drawn.findIndex((d, i) => d !== all.drawn[i]);
+    assert(bad < 0, `with the places let go, both views lay out and draw the same rows as with every place kept (picture ${bad + 1} differs)`);
+    assert(all.most.nodes > cut.most.nodes, `(kept, the tree held ${all.most.nodes} nodes against ${cut.most.nodes})`);
+    pass(`(CRASH3) ${REEL ? "his own pictures" : "a look-alike of the owner's real load"} (${N15} pictures, the layout and a pane): each view's tree keeps at most ${cut.most.nodes} places and ${cut.most.abs} cached (every place kept: ${all.most.nodes}), the heap after a collection ${cut.heap.map(x => x.toFixed(1)).join(" -> ")} MB, the same rows laid out and drawn at every picture as with every place kept`);
+  }
 }
 
 console.log(`soak: ${passed} PASS`);
