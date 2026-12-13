@@ -57,9 +57,11 @@ export const sitsIn = pane => {
   return info ? (spaces() ?? []).find(s => (s.tabs ?? []).some(t => t.id === info.tab))?.id ?? null : null;
 };
 // ((PS, DOCK-2C) The space a pane with record R shows: the one picked in its @ list (R.point), else none. A pane docked
-// shows nothing until a space is picked there; an older record's `space` (where it was docked) is no pick.)
+// shows nothing until a space is picked there; an older record's `space` (where it was docked) is no pick.) ((DOCK-2C2,
+// the review's finding 3) Nor is the point of an older record left `closed` (its ✕, Q, Clear or Close every comet before
+// DOCK-2C kept the point beside it): that pane shows nothing until a space is picked in it again.)
 export function paneShows(r) {
-  return r && typeof r === "object" && typeof r.point === "string" && r.point ? r.point : null;
+  return r && typeof r === "object" && r.closed !== true && typeof r.point === "string" && r.point ? r.point : null;
 }
 // ((DOCK-2C) Record R showing nothing: its point dropped.)
 export const unpointed = r => { const n = { ...r }; delete n.point; return n; };
@@ -713,7 +715,10 @@ export class Nav {
     const m = this.m, t = this.token, rec = record(), r = t ? rec[t] : null;
     if (!r || typeof r !== "object") { m.say("This pane doesn't know its own pane yet, so it can't show a space: dock the monitor again (Dock where?)", cx); return; }
     if (paneShows(r) === id && m.space?.id === id) { m.say(`${name} is the space this pane shows already`, cx); return; }
-    setShared(PANES, { ...rec, [t]: { ...r, point: id } });
+    // ((DOCK-2C2) An older record's `closed` goes with the pick, or it would still show nothing.)
+    const next = { ...r, point: id };
+    delete next.closed;
+    setShared(PANES, { ...rec, [t]: next });
     m.say(`${name} shows in this pane (the mark and the other panes stay as they are)`, cx);
   }
 }

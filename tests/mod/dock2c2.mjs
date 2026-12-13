@@ -68,4 +68,29 @@ if (on()) {
   pass("(DOCK-2C2, finding 1) a pane's move onto a tab that has a comet pane already is refused: nothing run, both records and picks kept, comet-core still records its space, the hint line names what that tab's comet shows (no space, web, rift); from the layout that pane gets the keyboard and keeps its pick");
 }
 
+// ---- 2. (finding 3) an older record left `closed` with its point (the ✕, Q, Clear or Close every comet before DOCK-2C):
+// ---- the pane shows nothing, asks comet-core nothing, counts as no view of that space; a pick in it shows again ----
+if (on()) {
+  assert.deepEqual([NAV.paneShows({ pane: "p", beside: "b", point: "sp2", closed: true }), NAV.paneShows({ pane: "p", beside: "b", point: "sp2", closed: false }),
+    NAV.paneShows({ pane: "p", beside: "b", point: "sp2" }), NAV.paneShows({ pane: "p", space: "sp2", closed: true })], [null, "sp2", "sp2", null],
+    "paneShows: a record left closed shows nothing, whatever its point");
+  const panes = [term("p1", "tb1"), cpane("p50", "tb1")];
+  const old = { pane: "p50", space: RIFT, beside: "p1", point: "sp2", closed: true };
+  const w = await world({ spaces: [riftSpace({ tabs: TABS }), API, WEB], pics: [FAM], props: { dock: "tok1", space: RIFT }, panes, focused: FOCUS, claim: false, size: [900, 700], opened: [],
+    shared: { "comet.panes": { tok1: old } } });
+  await w.frame(600); await w.frame(2100);
+  const m = w.monitor();
+  assert.deepEqual([m.form, m.space, m.state], ["pane", null, "none"], `the pane shows nothing (not api, its old point) (${m.state})`);
+  assert.deepEqual(w.core.calls, [], "it asks comet-core nothing (no open, no next)");
+  assert(!m.nav.othersShow("sp2", false), "a record left closed is no view of api");
+  assert.equal(hintText(w), "This pane shows no space yet: \u2026 \u203a Space shown picks the one it shows", hintText(w));
+  // A pick in it: its point, `closed` gone with it; it shows web and opens it.
+  S.call(w.root, "event", cx => m.nav.point("sp3", "web", cx));
+  await w.frame(); await w.frame(10); await w.frame(600);
+  assert.deepEqual([w.h.shared.get("comet.panes").tok1, m.space?.id], [{ pane: "p50", space: RIFT, beside: "p1", point: "sp3" }, "sp3"], "picked: its point, no `closed` left, it shows web");
+  assert.deepEqual(w.core.calls[0], ["open", "--space", "sp3"], "and opens it");
+  noErrors(w);
+  pass("(DOCK-2C2, finding 3) an older record left closed with its point shows nothing: no comet-core call, no view of that space (othersShow), the hint line says what to do; a pick in its @ list drops `closed` and shows the space picked");
+}
+
 console.log(`\n${passed} sections passed`);

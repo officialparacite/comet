@@ -22,5 +22,17 @@
 "nav.js",
 "if (there && this.form === \"pane\") { m.say(",
 "if (there) { m.say("
+],
+[
+"S3 (restored, DOCK-2C2 finding 3) a closed record still shows its point",
+"nav.js",
+"r && typeof r === \"object\" && r.closed !== true && typeof r.point",
+"r && typeof r === \"object\" && typeof r.point"
+],
+[
+"S22 (restored, DOCK-2C2 finding 3) @ leaves a closed record closed",
+"nav.js",
+"    delete next.closed;\n    setShared(PANES, { ...rec, [t]: next });",
+"    setShared(PANES, { ...rec, [t]: next });"
 ]
 ]
