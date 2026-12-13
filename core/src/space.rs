@@ -3664,7 +3664,7 @@ impl Watched {
         // touch, and their node when nothing in it has one; counted as cut
         // while a picture could have sent them (`let_go`).
         let l = &self.listing;
-        let dirs: Vec<Nid> = l.stated.iter().copied().filter(|&n| n != crate::listing::ROOT && !l.nodes[n].free && l.nodes[n].folder && l.in_stub(n)).collect();
+        let dirs: Vec<Nid> = l.stated.iter().copied().filter(|&n| n != crate::listing::ROOT && !l.nodes[n].free && l.nodes[n].folder && l.nodes[n].gone.is_none() && l.in_stub(n)).collect();
         let mut dirs_go: Vec<(i64, bool, Nid)> = Vec::new();
         if dirs.len() > IN_CAP {
             let over = dirs.len() - IN_CAP;
