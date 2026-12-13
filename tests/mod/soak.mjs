@@ -1250,6 +1250,49 @@ if (on(16)) {
     assert(drawn !== null && drawn <= 3000 && asks.length >= 1 && !asks[0].includes("--after"), `the loop asked again at once for a whole picture (${JSON.stringify(asks[0])}) and drew the newest ${drawn} ms after the cut (c385477: no ask for ~45 s)`);
     noErrors(w);
   }
+  if (part("b2")) {
+    // ((MERGE-2M) b2: as b, but the loop's job cut off in the middle of the Book placing a whole picture (the fake answers
+    // --changes with whole pictures for one ask). A changes answer's apply runs as a job a restart lets go (loopAgain), a
+    // whole picture's placing doesn't: cutOff's let-go of the Book is what keeps the half-placed slots from the next answer
+    // (CR4-7 survived at the merge's 3b06b05 without this part).)
+    const T = C0 + 1000;
+    const w = await world({ pics: [picN(6500, T, NAMES)], history: 0, size: [2400, 1300] });
+    await w.frame(5); await w.frame(60); await w.frame(60);
+    const m = w.monitor(), proto = Object.getPrototypeOf(m), bad = {};
+    watch(m, bad);
+    m.loop = (cx, g, r) => proto.loop.call(m, cx, g, r).catch(e => (e === CUT ? never() : Promise.reject(e)));
+    await call(w, cx => { m.loopRun++; m.looping = true; m.wake?.(); const gen = m.gen, run = m.loopRun; cx.spawn(async cx => { try { await m.loop(cx, gen, run); } finally { if (m.gen === gen && m.loopRun === run) m.looping = false; } }); });
+    await w.frame(100);
+    const ct = m.changesTake.bind(m);
+    let cutAt = null;
+    m.changesTake = (a, key, way, slice) => {
+      if (cutAt !== null || a?.kind !== "picture" || Number(a.seq) !== 6501) return ct(a, key, way, slice);
+      cutAt = Date.now();
+      const f = a.files;
+      if (Array.isArray(f) && f.length) f[f.length - 1] = trapped(f[f.length - 1]);
+      cutIn(() => ct(a, key, way));
+      throw CUT;
+    };
+    const old = NAMES.map(n => [n, T]);
+    w.core.changes = "whole";
+    w.core.push(picN(6501, T + 2000, [...old, "src/w1.rs", "src/w2.rs"]));
+    for (let i = 0; i < 60 && cutAt === null; i++) await w.frame(50);
+    w.core.changes = true;
+    assert(cutAt !== null && m.book.F !== null, `(the loop cut off in the Book's placing of 6501: ${cutAt !== null})`);
+    await drawNow(w);
+    const asks0 = w.core.calls.filter(c => c[0] === "next").length;
+    w.core.push(picN(6502, T + 2500, [...old, ["src/w1.rs", T + 2000], ["src/w2.rs", T + 2000], "src/w3.rs"]));
+    let drawn = null;
+    for (let t = 0; t <= 6000; t += 100) {
+      await w.frame(100);
+      holds(m, `${t} ms after the cut`, bad);
+      if (drawn === null && Number(m.pic?.seq) === 6502) drawn = t;
+    }
+    const asks = w.core.calls.filter(c => c[0] === "next").slice(asks0);
+    assert(none(bad), `every frame after the cut mid-place holds: ${JSON.stringify(bad)}`);
+    assert(drawn !== null && drawn <= 3000 && asks.length >= 1 && !asks[0].includes("--after"), `cut mid-place, the loop asked again at once for a whole picture (${JSON.stringify(asks[0])}) and drew the newest ${drawn} ms after the cut (CR4-7: asked after the half-placed Book's seq)`);
+    noErrors(w);
+  }
   if (part("c")) {
     // (c) A loop that's only slow is never started again: a quiet space (each ask waits its 20 s), the window hidden a while
     // (2 s sleeps), a picture whose answer takes 8 s to come: no cut seen, no loop started again, one ask out at a time.
