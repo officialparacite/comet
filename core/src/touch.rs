@@ -555,13 +555,20 @@ mod tests {
                 let at = if next(6) == 0 { t - next(12) as i64 } else { t };
                 let did = [Did::Read, Did::Read, Did::Write, Did::New][next(4) as usize];
                 let counted = next(3) != 0;
-                match slow.who.iter().position(|w| w.circle == c) {
-                    Some(i) if at <= slow.who[i].last => ways[0] += 1,
-                    Some(i) if i == 0 || at > slow.who[0].last => ways[1] += 1,
-                    None if slow.who.front().is_none_or(|w| at > w.last) => ways[if slow.who.iter().any(|w| by_name(w.circle) == by_name(c)) { 2 } else { 3 }] += 1,
-                    _ => {}
-                }
+                let way = match slow.who.iter().position(|w| w.circle == c) {
+                    Some(i) if at <= slow.who[i].last => Some(0),
+                    Some(i) if i == 0 || at > slow.who[0].last => Some(1),
+                    None if slow.who.front().is_none_or(|w| at > w.last) => Some(if slow.who.iter().any(|w| by_name(w.circle) == by_name(c)) { 2 } else { 3 }),
+                    _ => None,
+                };
+                // Those ways go round `cap` (SHOW-E4, the review of
+                // SHOW-E3, its finding 7): it sorts and walks no row.
+                let capped = CAPPED.with(|n| n.get());
                 fast.mark(did, at, c, counted, &by_name);
+                if let Some(k) = way {
+                    ways[k] += 1;
+                    assert_eq!(CAPPED.with(|n| n.get()), capped, "round {round} step {step}: {c} at {at}, way {k} went through cap");
+                }
                 by_cap(&mut slow, did, at, c, counted);
                 assert_eq!((rows(&fast), fast.did, fast.last), (rows(&slow), slow.did, slow.last), "round {round} step {step}: {c} at {at}");
                 if next(10) == 0 {
