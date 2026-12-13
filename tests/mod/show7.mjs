@@ -105,6 +105,10 @@ if (on(1)) {
   assert.equal(TB.alertFiles({ ...p0, unseen: 0 }, TB.entryLives(p0, at, life)), 1, "all seen: hosts.yml alone, while its row lives");
   assert.equal(TB.alertFiles({ ...p0, unseen: 0 }, TB.entryLives(p0, at + 9000, life)), 0, "and none once its Row life is over");
   assert.equal(TB.alertFiles({ ...p0, alerts: [] }, () => true), 0, "no alerts: 0");
+  // (An unseen alert's file whose row lives too (credentials read again 1 s ago): still once.)
+  const p1 = alertScene(100_000_000, 1);
+  p1.outside[1] = entry(SECRET2, [[N, "read", 2, p1.at - 1000]], { sensitive: true });
+  assert.equal(TB.alertFiles(p1, TB.entryLives(p1, at, life)), 3, "an unseen alert's file whose row lives counts once");
   noErrors(w);
   pass("1: ⚠ counts the files it would show, not alerts: an unseen alert's file once, a seen one's while its row lives; the count is what ⚠ alone shows in the tree and the files Inspector; the hint bar says the files and the alerts");
 }
