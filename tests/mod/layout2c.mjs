@@ -10,7 +10,7 @@
 //       each staged one, once committed, the same as the layout made in turn, a few rows copied (57b3d06: every one);
 //    4. a chip click's second turn cut off by Herdr: the new chips' tree laid out within a check (57b3d06: not until
 //       the next layout).
-//   (LAYOUT-2C2's 5-9 and LAYOUT-2C3's 10-12 say what they check, and on which build they fail, at their heads.)
+//   (LAYOUT-2C2's 5-9, LAYOUT-2C3's 10-12 and LAYOUT-2C5's 13 say what they check, and on which build they fail, at their heads.)
 //   node tests/mod/layout2c.mjs        (LAYOUT2C_ONLY=n: one section; n,m: those)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -1095,6 +1095,8 @@ if (on(10)) {
         Object.defineProperty(e, "who", { configurable: true, enumerable: true, writable: true, value: who0 });
         written = order.slice(0, -1).filter(q => K.rows.get(q)?.row && !K.out.includes(K.rows.get(q).row)).length;
       };
+      const nb0 = FR.FILES_BUSY?.n ?? 0, co = m.cutOff.bind(m), offs = [];
+      m.cutOff = cx => { const C0 = m.filesCache, busy0 = Boolean(C0?.busy), r = co(cx); if (r) offs.push({ busy0, same: m.filesCache === C0 }); return r; };
       S.call(w.root, "event", cx => m.act.chip("read", cx));
       await w.frame(); await S.advance(0); await w.frame(); await S.advance(0); await w.frame();
       assert(cut === 1 && hit >= 1 && onK && !m.L.lens && written > 0, `(the chip off, its third turn cut off in the kept cache's quick way: ${cut} turn, trap ${hit}, ${written} rows written in its map before the cut)`);
@@ -1107,6 +1109,12 @@ if (on(10)) {
       { const e = p2.files.find(x => x.path === "src/m0/f0.rs"); e.last = p2.at - 5; e.who = [[e.who[0][0], e.who[0][1], 2, p2.at - 5]]; }
       await take(p2); await w.frame(100);
       assert.equal(paths(m.F?.rows ?? []), want(), "10e: and after a picture that touches none of them");
+      // ((LAYOUT-2C5) The cut cache's rows made again from scratch once: by the first describe after the cut (it's busy:
+      // files.js FILES_BUSY counts it; here a timer's relayout within LOOP_BACK_MS) or by cutOff's fresh cache, not both
+      // (a cache cutOff found whole is kept; f229bb6 started it afresh at the seen cut whatever it was, so with the busy
+      // mark its rows were made twice).)
+      const busyN = (FR.FILES_BUSY?.n ?? 0) - nb0;
+      assert(offs.length === 1 && offs.every(x => x.busy0 ? !x.same : x.same) && busyN + offs.filter(x => x.busy0).length === 1, `10e: the cut cache's rows made again from scratch once (${busyN} as busy; cutOff: ${JSON.stringify(offs)})`);
       assert(!m.turnWork && !m.layWork, "10e: no mark left after the recovery");
       if (w.h.errors.length) throw w.h.errors[0];
       await S.closeCopy(w.root);
@@ -1169,6 +1177,7 @@ if (on(10)) {
       // (The cut seen (cutOff, as a render or the 1 s check would) and that very picture taken again, before the chip-off
       // click's second turn.)
       let staged = null;
+      const nb0 = FR.FILES_BUSY?.n ?? 0;
       S.call(w.root, "event", cx => { if (heavy) m.layWas = 100; m.cutOff(cx); staged = Boolean(m.staging); m.take(p1, cx); });
       assert(staged === heavy, `(${how}: ${staged})`);
       assert(m.cuts && m.pic.seq === p1.seq && m.clickRest, `(the cut undone, the picture taken again, the click's second turn still waiting: ${m.cuts} ${m.pic.seq} ${Boolean(m.clickRest)})`);
@@ -1186,6 +1195,7 @@ if (on(10)) {
       assert.equal(m.pic.seq, p2.seq, `(picture ${p2.seq} taken)`);
       await w.frame(100);
       assert.equal(paths(m.F?.rows ?? []), want(), `10e: and after a picture that touches none of them (${how}: ${m.F?.rows?.length} of ${want().split(" ").length})`);
+      assert.equal((FR.FILES_BUSY?.n ?? 0) - nb0, 0, `10e: no half-written cache taken back after the seen cut (${how}: cutOff let the one aside go)`);
       if (w.h.errors.length) throw w.h.errors[0];
       await S.closeCopy(w.root);
       pass(`10e: a picture taken at once between a chip-off click's turns, cut in its files stage on the kept cache (${written} rows written before the cut), then taken again, ${how}: all ${seen} files listed, 2.5 s on and after a picture`);
@@ -1288,7 +1298,7 @@ if (on(11)) {
   assert(m.L?.mode === "tree" && m.filesCache?.out?.length > 0, "(the picture laid out, its files rows made)");
   const click = async kind => { await w.moveTo([`top-kind:${kind}`]); await w.click(`top-kind:${kind}`); await w.frame(30); };
   // (11a: on and off on the same picture.)
-  const R0 = new Map(m.filesCache.out.map(r => [r.path, r]));
+  const R0 = new Map(m.filesCache.out.map(r => [r.path, r])), busy0 = mod.files.FILES_BUSY?.n ?? 0;
   // ((LAYOUT-2C4) The cache as a space's first rows warmed in stages leave it: the warm's layout on it (files.js filesWarm's
   // wL, which nothing on this branch lets go).)
   m.filesCache.wL ??= m.L;
@@ -1302,6 +1312,9 @@ if (on(11)) {
   await click("read");
   assert(!m.L.lens, "(the lens off)");
   assert.equal(rowsNow(m), fresh(m), "11a: the rows after the lens as made afresh");
+  // ((LAYOUT-2C5) The cache its quick way wrote (the one aside, one feed behind) not left busy: else its next describe makes
+  // every row again from scratch.)
+  assert(!m.filesCache.busy && (mod.files.FILES_BUSY?.n ?? 0) === busy0, `11a: the cache its quick way wrote not left busy (${m.filesCache.busy}; ${(mod.files.FILES_BUSY?.n ?? 0) - busy0} made again as busy)`);
   const kept = m.filesCache.out.filter(r => R0.get(r.path) === r).length;
   assert.equal(kept, m.filesCache.out.length, `11a: every row after the lens the one made before it (${kept} of ${m.filesCache.out.length}; d9d14fe: made again from the lens's rows)`);
   assert(!m.filesKept, "(nothing kept aside with no lens)");
@@ -1503,6 +1516,176 @@ if (on(12)) {
     assert.deepEqual(seen, ["1:closed,read,#7ee2a0,a@1", "2:closed,write,#7ee2a0,a@1", "3:closed,write,#ff6b6b,a@1", "4:closed,write,#ff6b6b,a@1", "5:closed,write,#7ee2a0,a@1", "6:closed,read,#e27ea0,b@1"],
       "12: the closed src/ row's kind, colour and last toucher follow what's below it (e522976: the read icon after the write, green under the alert)");
     pass("12: a folder closed by hand over picture layouts (a write below newer than a read, an alert on a live file below, another last toucher), opened and closed again, between whole-path layouts (a lens alone, the whole space, a held row, a search) and Row life changed and back: every layout the same with the light kept and not, the closed row's light as below it");
+  }
+}
+
+// ---- 13. (LAYOUT-2C5, the review of LAYOUT-2C4's issue 1) cuts cutMark can't see: the files rows' cache busy while a way
+// writes it (files.js FilesCache busy: quickRows and deltaRows write its map as they go, its order at their end). Herdr cuts
+// a turn past its budget (node's vm timeout, spinning in an entry's `who` getter once armed, as 10e cuts) where no mark
+// says so: a refresh that isn't a relayout's or a click turn's (13a: between a chip-off click's second and third turns,
+// as a hover's end or a selection refreshes the Inspector, taking the kept cache back), or the refresh after relayout()
+// (13b: src/ closed by hand, its refresh's deltaRows; 13c: the same after deltaRows let the paths of dead files go). cutOff
+// never runs; the next files rows made from the cache make every row again instead (once), and the files Inspector lists
+// every live file and no dead one, with no throw (f229bb6: 13a 78 of 90 for good, 13b 31 of 90, 13c quickRows' TypeError
+// and 30 dead rows).
+if (on(13)) {
+  // (f229bb6 has no busy mark (FILES_BUSY): its scenes fail on their rows first.)
+  const FR = mod.files, main = mod.main, BUSY = FR.FILES_BUSY ?? { n: 0 };
+  if (main.FILES_LATER) main.FILES_LATER.on = true;
+  const T0 = 1_796_731_700_000, HOME = "/Users/owner", F = `${HOME}/w/rift`, AT0 = 1796731733998 - 100;
+  const procs = [0, 1, 2].map(i => ({ id: `p-${i}@1`, pid: 10 + i, name: "cargo", argv: ["cargo"], argc: 1, parent: null, running: true, started: T0, ended: null, count: 1, at: null, files: [] }));
+  const spaceOf = id => ({ sp: { id, name: "rift", folder: F, home: HOME, tmp: "/private/var/folders/00/owner/T", always: false, open: true, agents: [], depth: 3, depth_all: 6 }, SPACE: { ...riftSpace(), id, folder: F, name: "rift" } });
+  // (Picture SEQ at AT: 90 files in 6 folders, reads and writes; K > 0 touches every seventh again; DYING: every third file
+  // touched 9.4 s before AT (its 10 s Row life ends 0.6 s on), the rest 2 s before.)
+  const picOf = (sp, seq, k, at, dying = false) => {
+    const files = [];
+    for (let i = 0; i < 90; i++) {
+      const did = i % 3 === 1 ? "write" : "read", t = dying && i % 3 === 0 ? at - 9400 - i : k > 0 && i % 7 === k % 7 ? at - 20 : dying ? at - 2000 - 5 * i : AT0 - 1000 - 5 * i;
+      files.push({ path: `src/m${i % 6}/f${i}.rs`, did, last: t, who: [[`p-${i % 3}@1`, did, 1, t]] });
+    }
+    return { comet: 1, kind: "picture", seq, at, run: 9, space: sp, files, outside: [], procs, alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+  };
+  const take = async (w, m, p) => { w.core.push(p); for (let s = 0; s < 400 && m.pic.seq !== p.seq; s++) { await S.settle(); await S.advance(20); await S.settle(); } assert.equal(m.pic.seq, p.seq, `(picture ${p.seq} taken)`); await w.frame(20); };
+  // (A trap on entry E: its `who` read spins while armed.)
+  const trapOn = e => { const t = { e, who0: e.who, hit: 0, spin: false }; Object.defineProperty(e, "who", { configurable: true, enumerable: true, get() { if (t.spin) { t.hit++; for (;;) { /* past its budget */ } } return t.who0; } }); return t; };
+  const trapOff = t => { t.spin = false; Object.defineProperty(t.e, "who", { configurable: true, enumerable: true, writable: true, value: t.who0 }); };
+  const cutIn = fn => { globalThis.__l2c5cut = fn; try { vm.runInThisContext("globalThis.__l2c5cut()", { timeout: 150 }); } catch (err) { if (err?.code !== "ERR_SCRIPT_EXECUTION_TIMEOUT") throw err; } delete globalThis.__l2c5cut; };
+  // (The files Inspector against its rows made afresh: every live file, none dead, each on its tree row.)
+  const listed = (w, m, what) => {
+    const all = FR.filesRows(m.L, m.pic, { group: m.T?.group, log: TV.logOf(m.pic) }), byP = new Map(all.map(r => [r.path, r])), have = m.F?.rows ?? [];
+    const hp = new Set(have.map(h => h.path)), miss = all.filter(r => !hp.has(r.path)).length, dead = have.filter(h => !byP.has(h.path)).length, other = have.filter(h => byP.has(h.path) && byP.get(h.path).key !== h.key).length;
+    assert(miss === 0 && dead === 0 && other === 0 && have.length === all.length, `13${what}: the files Inspector lists ${have.length} rows, made afresh ${all.length}: ${miss} missing, ${dead} dead, ${other} on another tree row`);
+    if (w.h.errors.length) throw w.h.errors[0];
+    return have.length;
+  };
+  // ((13a) p8: a chip-off click after a picture under the lens; between its second turn and its third an unmarked refresh of
+  // the Inspector takes the kept cache back and is cut in its quick way.)
+  {
+    main.forgetHistories?.();
+    const { sp, SPACE } = spaceOf("sp2c0000000000000000000000000000088");
+    const w = await world({ spaces: [SPACE], pics: [picOf(sp, 9501, 0, AT0)], size: [1800, 1100] }), m = w.monitor(), Hh = globalThis.__cometHost;
+    await w.frame(5); await w.resize(1800, 1100); await w.frame(100);
+    m.keepFading = () => {};
+    const n0 = BUSY.n;
+    await w.moveTo(["top-kind:read"]); await w.click("top-kind:read"); await w.frame(30);
+    await take(w, m, picOf(sp, 9502, 1, Hh.clock - 10));
+    const K = m.filesKept, log = TV.logOf(m.pic);
+    assert(m.L.lens?.key === "read" && K && log.n === K.ln + 1, "(the lens on, the no-lens cache aside one feed behind)");
+    S.call(w.root, "event", cx => m.act.chip("read", cx));
+    await w.frame(); await S.advance(0);
+    assert(!m.L.lens && m.filesRest && m.filesKept === K, "(the chip off: its second turn run, its third waiting, the cache still aside)");
+    assert(BUSY.n === n0 && !K.busy && !m.filesCache.busy, `13a: no cache busy before the cut (pictures, the lens on and off: ${BUSY.n - n0} made again)`);
+    const order = [];
+    for (const r of m.L.rows) for (const q of r.members ?? []) { const t = log.recs.get(q); if (t && t.lc === log.n && !order.includes(q)) order.push(q); }
+    const t = trapOn(log.recs.get(order[order.length - 1]).e);
+    t.spin = true;
+    S.call(w.root, "event", cx => cutIn(() => m.refresh({ insp: true }, cx)));
+    trapOff(t);
+    const written = order.slice(0, -1).filter(q => K.rows.get(q)?.row && !K.out.includes(K.rows.get(q).row)).length, mk = m.cutMark();
+    assert(t.hit === 1 && written > 0 && m.filesCache === K && !mk.lay && !mk.loop && !mk.chain, `(the refresh cut in the kept cache's quick way, unmarked: trap ${t.hit}, ${written} rows written in its map, cutMark ${JSON.stringify(mk)})`);
+    const leftBusy = K.busy;
+    await w.frame(); await S.advance(0); await w.frame();
+    await w.frame(2500);
+    const n = listed(w, m, "a 2.5 s on");
+    await w.frame(3000); listed(w, m, "a 5.5 s on");
+    const p2 = JSON.parse(JSON.stringify(m.pic)); p2.seq++; p2.at = Hh.clock - 10;
+    { const x = p2.files.find(y => y.path === "src/m0/f0.rs"); x.last = p2.at - 5; x.who = [[x.who[0][0], x.who[0][1], 2, p2.at - 5]]; }
+    await take(w, m, p2); await w.frame(100); listed(w, m, "a after the next picture");
+    assert(leftBusy === true, "13a: the cache the cut way wrote left busy");
+    assert(!m.cuts && !m.filesCache.busy && BUSY.n === n0 + 1, `13a: the cut never seen, the cache made again from scratch once (${BUSY.n - n0}), not busy after`);
+    await S.closeCopy(w.root);
+    pass(`13a: a refresh between a chip-off click's turns cut unmarked in the kept cache's quick way (${written} rows written): its rows made again once from scratch, all ${n} files listed 2.5 s and 5.5 s on and after a picture`);
+  }
+  // ((13d) A picture taken at once (the loop's job: marked) cut in its files stage, its quick way on the drawn cache itself;
+  // the cut seen before any describe (cutOff), and that very picture taken again: the busy cache started afresh there
+  // (none made again as busy after it), every file listed.)
+  {
+    main.forgetHistories?.();
+    const { sp, SPACE } = spaceOf("sp2c0000000000000000000000000000077");
+    const w = await world({ spaces: [SPACE], pics: [picOf(sp, 9601, 0, AT0)], size: [1800, 1100] }), m = w.monitor(), Hh = globalThis.__cometHost;
+    await w.frame(5); await w.resize(1800, 1100); await w.frame(100);
+    m.keepFading = () => {};
+    await take(w, m, picOf(sp, 9602, 1, Hh.clock - 10));
+    const D = m.filesCache, n0 = BUSY.n, p1 = picOf(sp, 9603, 2, Hh.clock - 10), fl = m.filesLens.bind(m);
+    assert(!m.L.lens && D?.out?.length && !D.busy, "(no lens, the drawn cache whole)");
+    let t = null;
+    m.filesLens = L => {
+      const C = fl(L);
+      if (t === null && C === D && m.pic === p1) {
+        const log = TV.logOf(m.pic), order = [];
+        for (const r of L.rows) for (const q of r.members ?? []) { const x = log.recs.get(q); if (x && x.lc === log.n && !order.includes(q)) order.push(q); }
+        t = trapOn(log.recs.get(order[order.length - 1]).e);
+        t.spin = true;
+      }
+      return C;
+    };
+    S.call(w.root, "event", cx => cutIn(() => m.take(p1, cx)));
+    m.filesLens = fl;
+    if (t) trapOff(t);
+    const leftBusy = D.busy;
+    assert(t?.hit === 1 && m.swap, `(the picture taken at once cut in its files stage on the drawn cache: trap ${t?.hit}, the swap left ${Boolean(m.swap)})`);
+    let replaced = null;
+    S.call(w.root, "event", cx => { m.cutOff(cx); replaced = m.filesCache !== D; m.take(p1, cx); });
+    assert(m.cuts === 1 && m.pic.seq === p1.seq, `(the cut undone, the picture taken again: ${m.cuts} ${m.pic.seq})`);
+    await w.frame(100);
+    const n = listed(w, m, "d after the cut");
+    await w.frame(2500); listed(w, m, "d 2.5 s on");
+    const p2 = JSON.parse(JSON.stringify(m.pic)); p2.seq++; p2.at = Hh.clock - 10;
+    { const x = p2.files.find(y => y.path === "src/m0/f0.rs"); x.last = p2.at - 5; x.who = [[x.who[0][0], x.who[0][1], 2, p2.at - 5]]; }
+    await take(w, m, p2); await w.frame(100); listed(w, m, "d after the next picture");
+    assert(leftBusy === true && replaced === true && BUSY.n === n0 && !m.filesCache.busy, `13d: the busy cache started afresh by cutOff (busy ${leftBusy}, replaced ${replaced}), none made again as busy after it (${BUSY.n - n0})`);
+    await S.closeCopy(w.root);
+    pass(`13d: a picture taken at once cut in its files stage on the drawn cache, the cut seen before any describe: that busy cache started afresh by cutOff, all ${n} files listed, 2.5 s on and after a picture`);
+  }
+  // ((13b, 13c) p9, p11: src/ closed by hand (toggleRow: relayout(), then its refresh), the refresh cut in deltaRows; 13c
+  // with deltaRows the last way (no records in order) and every third file's Row life run out first, so deltaRows lets
+  // their paths go before the cut, then src/ opened again.)
+  for (const dying of [false, true]) {
+    main.forgetHistories?.();
+    const what = dying ? "c" : "b", { sp, SPACE } = spaceOf(dying ? "sp2c0000000000000000000000000000055" : "sp2c0000000000000000000000000000066");
+    const seq0 = dying ? 9901 : 9801;
+    const w = await world({ spaces: [SPACE], pics: [picOf(sp, seq0, 0, AT0, dying)], size: [1800, 1100] }), m = w.monitor(), Hh = globalThis.__cometHost;
+    await w.frame(5); await w.resize(1800, 1100); await w.frame(100);
+    m.keepFading = () => {};
+    const n0 = BUSY.n;
+    if (!dying) { await take(w, m, picOf(sp, seq0 + 1, 1, Hh.clock - 10)); await take(w, m, picOf(sp, seq0 + 2, 2, Hh.clock - 10)); }
+    else {
+      // (The same files again, a few touched again, the dying ones keeping their touch, until deltaRows made the rows.)
+      for (let k = 1; k < 8 && m.filesCache?.recs !== null; k++) {
+        const p = picOf(sp, seq0 + k, 0, Hh.clock - 10, true);
+        for (const e of p.files) { const q = m.pic.files.find(x => x.path === e.path); if (q && Number(e.path.match(/f(\d+)/)[1]) % 3 === 0) { e.last = q.last; e.who = q.who; } }
+        await take(w, m, p);
+      }
+      assert(m.filesCache.recs === null, "(the rows last made by deltaRows)");
+    }
+    const row = m.L.row.get("src");
+    assert(row?.open && m.filesCache.lid === m.L.lid && BUSY.n === n0 && !m.filesCache.busy, `13${what}: src/ open, the rows made by the quick ways, no cache busy before the cut (${BUSY.n - n0})`);
+    // (13c: the deaths wait for the closing's layout, no death timer's relayout first.)
+    const rs = m.relaySoon.bind(m);
+    if (dying) { m.relaySoon = () => {}; await S.advance(900); await S.settle(); }
+    const pick = m.pic.files.filter(e => e.path.startsWith(dying ? "src/m5/" : "src/m3/") && (!dying || Number(e.path.match(/f(\d+)/)[1]) % 3 !== 0));
+    const t = trapOn(pick[pick.length - 1]), rl = m.relayout.bind(m);
+    m.relayout = (...a) => { const r = rl(...a); t.spin = true; return r; };
+    S.call(w.root, "event", cx => cutIn(() => m.toggleRow(row, cx)));
+    m.relayout = rl; m.relaySoon = rs; trapOff(t);
+    const C = m.filesCache, notListed = [...C.rows.values()].filter(x => !C.out.includes(x.row)).length, letGo = C.out.filter(r => !C.rows.has(r.path)).length;
+    assert(t.hit === 1 && !m.layWork && !m.turnWork && !m.L.row.get("src")?.open && (dying ? letGo > 0 : notListed > 0), `(the refresh after src/'s closing cut in deltaRows, unmarked: trap ${t.hit}, marks ${m.layWork ?? 0}/${m.turnWork ?? 0}, ${notListed} records its order doesn't list, ${letGo} paths it lists let go)`);
+    const leftBusy = C.busy;
+    let thrown = null;
+    if (dying) {
+      // (src/ opened again: another unmarked relayout and refresh.)
+      S.call(w.root, "event", cx => { try { m.toggleRow(m.L.row.get("src"), cx); } catch (err) { thrown = err; } });
+      assert.equal(thrown, null, "13c: src/ opened again with no throw (f229bb6: quickRows' TypeError)");
+      await w.frame(100); listed(w, m, "c the next frame");
+    }
+    await w.frame(2500);
+    const n = listed(w, m, `${what} 2.5 s on`);
+    S.call(w.root, "event", cx => m.refresh({ insp: true }, cx)); await w.frame(50); listed(w, m, `${what} after a refresh`);
+    for (let k = 0; k < 2; k++) { const p = picOf(sp, seq0 + 90 + k, dying ? 0 : 3 + k, Hh.clock - 10, dying); await take(w, m, p); await w.frame(100); listed(w, m, `${what} after picture ${p.seq}`); }
+    assert(leftBusy === true, `13${what}: the cache the cut way wrote left busy`);
+    assert(!m.cuts && !m.filesCache.busy && BUSY.n === n0 + 1, `13${what}: the cut never seen, the cache made again from scratch once (${BUSY.n - n0}), not busy after`);
+    await S.closeCopy(w.root);
+    pass(`13${what}: the refresh after a folder closed by hand cut unmarked in deltaRows${dying ? ` after it let ${letGo} dead paths go, then the folder opened again (no throw)` : ` (${notListed} records its order didn't list)`}: its rows made again once from scratch, all ${n} live files listed and no dead one, 2.5 s on, after a refresh and after pictures`);
   }
 }
 

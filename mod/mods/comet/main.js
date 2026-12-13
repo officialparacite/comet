@@ -704,7 +704,12 @@ export class Monitor {
     // isn't enough, as filesRows' full way merges from that map. Its rows are made again whole in the next describe. (A
     // staged picture works on a copy, let go with it; ((CRASH5, REV-CRASH4 finding 5)) a cut in the Book's apply or the
     // answer's reading leaves the caches whole.)
-    if (c.lay || (c.loop && this.taking) || (was && was !== true && !was.copy)) { this.filesCache = new FilesCache(); this.filesKept = null; }
+    // ((LAYOUT-2C5, the review of LAYOUT-2C4's issue 1) Now a cache a cut left half-written says so itself (files.js busy:
+    // from its quick or delta way's first write to its end, whatever job ran it, one cutMark sees or not), and only a busy
+    // one is started afresh here; a whole one is kept. (Started afresh after any of those jobs' cuts, a cache a describe
+    // had already made again from scratch (a timer's relayout within LOOP_BACK_MS) had every row made a second time.)
+    if (this.filesCache?.busy) this.filesCache = new FilesCache();
+    if (this.filesKept?.busy) this.filesKept = null;
     this.layWork = 0; this.turnWork = 0;
     this.layCopy = false; this.layHalf = null;
     // ((LAYOUT-2C, finding 8) Only a relayout or a click's turn cut (no stage, chain or loop job): the drawn picture laid out

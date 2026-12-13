@@ -486,22 +486,22 @@
   "d.kind !== \"more\" && oldRow !== null) {"
  ],
  [
-  "L2C4-10 a cut job's files caches kept as the cut left them (cutOff starts none afresh)",
+  "L2C4-10 a cut job's files caches kept as the cut left them (cutOff starts none afresh, busy or not)",
   "main.js",
-  "    if (c.lay || (c.loop && this.taking) || (was && was !== true && !was.copy)) { this.filesCache = new FilesCache(); this.filesKept = null; }",
+  "    if (this.filesCache?.busy) this.filesCache = new FilesCache();\n    if (this.filesKept?.busy) this.filesKept = null;\n",
   ""
  ],
  [
-  "L2C4-11 a cut job's files caches only let go of their log's marks (lid, lix: the full way still merges from their maps)",
+  "L2C4-11 a cut job's busy files caches only let go of their log's marks (lid, lix: the full way still merges from their maps)",
   "main.js",
-  "    if (c.lay || (c.loop && this.taking) || (was && was !== true && !was.copy)) { this.filesCache = new FilesCache(); this.filesKept = null; }",
-  "    if (c.lay || (c.loop && this.taking) || (was && was !== true && !was.copy)) for (const C of [this.filesCache, this.filesKept]) if (C) { C.lid = null; C.lix = null; }"
+  "    if (this.filesCache?.busy) this.filesCache = new FilesCache();\n    if (this.filesKept?.busy) this.filesKept = null;\n",
+  "    for (const C of [this.filesCache, this.filesKept]) if (C?.busy) { C.lid = null; C.lix = null; }\n"
  ],
  [
-  "L2C4-12 a relayout's or a click turn's cut leaves the files caches (only a take() at once's starts them afresh)",
+  "L2C4-12 the cache in use left busy by a cut cutOff saw (only the one aside started afresh)",
   "main.js",
-  "    if (c.lay || (c.loop && this.taking) || (was && was !== true && !was.copy)) { this.filesCache = new FilesCache(); this.filesKept = null; }",
-  "    if ((c.loop && this.taking) || (was && was !== true && !was.copy)) { this.filesCache = new FilesCache(); this.filesKept = null; }"
+  "    if (this.filesCache?.busy) this.filesCache = new FilesCache();\n",
+  ""
  ],
  [
   "L2C4-20 the no-lens cache aside is the cache itself (its L the last no-lens layout)",
@@ -552,9 +552,51 @@
   "    const late = this.filesRest ? { due: false, armed: false, over: 0 } : null;\n    if (late) this.filesRest = null;\n    this.refresh({ top: true, insp: true, hint: true }, cx);"
  ],
  [
-  "L2C4-13 a cut job's no-lens cache kept aside (only the cache in use afresh)",
+  "L2C4-13 a cut job's busy no-lens cache kept aside (only the cache in use afresh)",
   "main.js",
-  "    if (c.lay || (c.loop && this.taking) || (was && was !== true && !was.copy)) { this.filesCache = new FilesCache(); this.filesKept = null; }",
-  "    if (c.lay || (c.loop && this.taking) || (was && was !== true && !was.copy)) { this.filesCache = new FilesCache(); }"
+  "    if (this.filesKept?.busy) this.filesKept = null;\n",
+  ""
+ ],
+ [
+  "L2C5-1 quickRows writes the cache with no busy mark (the kept cache's quick way cut mid-write read as whole)",
+  "files.js",
+  "  // ((LAYOUT-2C5) Busy from its first write to its end.)\n  C.busy = true;\n",
+  "  // ((LAYOUT-2C5) Busy from its first write to its end.)\n"
+ ],
+ [
+  "L2C5-2 deltaRows writes the cache with no busy mark (a folder's closing cut mid-write read as whole)",
+  "files.js",
+  "  // ((LAYOUT-2C5) Busy from its first write (the processes' index of its rows, its own Map, the rows) to its end.)\n  C.busy = true;\n",
+  "  // ((LAYOUT-2C5) Busy from its first write (the processes' index of its rows, its own Map, the rows) to its end.)\n"
+ ],
+ [
+  "L2C5-3 filesRows reads a busy cache as whole (its rows not made again from scratch)",
+  "files.js",
+  "  if (C && C.busy) { FILES_BUSY.n++; Object.assign(C, { L: null, pic: null, out: null, rows: null, recs: null }); }\n",
+  ""
+ ],
+ [
+  "L2C5-4 quickRows leaves the cache busy at its end (every row made again at the next describe)",
+  "files.js",
+  "recs: all, hm, lid: stateOf(L), busy: false });",
+  "recs: all, hm, lid: stateOf(L) });"
+ ],
+ [
+  "L2C5-5 deltaRows leaves the cache busy at its end",
+  "files.js",
+  "hc, al: alerts, depOut: out, busy: false });",
+  "hc, al: alerts, depOut: out });"
+ ],
+ [
+  "L2C5-6 the full way leaves the cache busy at its end (a rebuilt cache made again at every describe)",
+  "files.js",
+  "lid: o.byId ? null : stateOf(L), lk, busy: false });",
+  "lid: o.byId ? null : stateOf(L), lk });"
+ ],
+ [
+  "L2C5-7 cutOff starts both files caches afresh after any relayout's, turn's or take()'s cut, whole or not (f229bb6's rule: a cache a describe already made again from scratch made twice)",
+  "main.js",
+  "    if (this.filesCache?.busy) this.filesCache = new FilesCache();\n    if (this.filesKept?.busy) this.filesKept = null;\n",
+  "    if (c.lay || (c.loop && this.taking) || (was && was !== true && !was.copy)) { this.filesCache = new FilesCache(); this.filesKept = null; }\n"
  ]
 ]
