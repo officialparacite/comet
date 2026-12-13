@@ -181,7 +181,9 @@ export const share = (score, top) => score > 0 && top > 0 ? Math.min(1, Math.log
 export const num = n => String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 // ((CRASH, Dec 12 2026) A caught value as an Error: QuickJS throws null when it can't even make its out-of-memory error
 // (Herdr then shows `Null"null"`), so a rethrow or a message says that instead of "null".)
-export const asError = err => err instanceof Error ? err : new Error(err === null || err === undefined ? "out of memory (the script engine threw a null)" : String(err));
+// ((CRASH2, the review's L7) Only a null is QuickJS's out of memory (it can't even make its Error then); an undefined is a
+// script's own throw with no value.)
+export const asError = err => err instanceof Error ? err : new Error(err === null ? "out of memory (the script engine threw a null)" : err === undefined ? "a script error with no value" : String(err));
 // How long ago, said short: now, 4 s, 2 min, 3 h, 2 d.
 export function ago(ms) {
   const s = Math.max(0, Math.round(ms / 1000));

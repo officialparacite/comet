@@ -93,12 +93,49 @@ export const lateStore = () => ({ came: new Map(), procs: new Map() });
 // (A store for a space not shown: its copies let go, each path's arrival kept (copies are made again from it).)
 export const lateRest = L => { if (L) for (const m of L.came.values()) { m.src = null; m.copy = null; } };
 const clockMs = () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());
+// ((CRASH4) One copy of what didn't change for every view of a space: each view's Book parsed and kept its own copy of
+// every entry (the owner's picture: ~4,150 entries, 1.2-1.5 MB of JSON; the pictures were half of what two views kept).
+// The entries a series (space, run, --unfold folders) holds now, by path, in a table every Book of that series shares
+// (SHARES, this build's; on globalThis as PARTS is, so a new build's first Monitor lets go of the build before's: main.js
+// takeOver, sharesTakeOver. Only the build before's: a Book may join before its view's first render): an
+// entry that comes with the same path and v as the table's is that object (the same sent form: v is the seq it last
+// changed), so two views of a space hold one copy of it. Nothing writes to an entry. The table goes with the series'
+// last Book (leave). TEST-ONLY switch: SHARE_ON.on false keeps a copy each, as before.)
+const SHARE = "comet.share", SHARES = new Map();
+export const SHARE_ON = { on: true };
+/** The series table KEY, joined (its users counted). */
+export function shareJoin(key) {
+  const R = SHARES;
+  let T = R.get(key);
+  if (!T) R.set(key, (T = { key, f: new Map(), o: new Map(), users: 0 }));
+  T.users++;
+  return T;
+}
+/** Series table T left: gone with its last user. */
+export function shareLeave(T) {
+  if (!T || T.users <= 0) return;
+  if (--T.users > 0) return;
+  if (SHARES.get(T.key) === T) SHARES.delete(T.key);
+  T.f.clear(); T.o.clear();
+}
+const forget = R => { for (const T of R.values()) { T.f.clear(); T.o.clear(); T.users = 0; } R.clear(); };
+/** (main.js takeOver) The build before's series tables let go (its module stays in the VM after a reload); this
+ * build's on globalThis from now. */
+export function sharesTakeOver() {
+  const old = globalThis[SHARE];
+  if (old instanceof Map && old !== SHARES) forget(old);
+  globalThis[SHARE] = SHARES;
+}
+/** (TEST-ONLY) Every table of this build let go. */
+export const forgetShares = () => forget(SHARES);
+/** (TEST-ONLY) The tables now: [key, users, entries]. */
+export const sharesNow = () => [...SHARES.values()].map(T => [T.key, T.users, T.f.size + T.o.size]);
 // A list's slots: entries in order with holes (HOLE), each path's slot (at), the holes' count, the XOR of its entries'
 // digest parts (dig: worked out when first needed; null too while an entry has no v: vOK false), a stamp per slot (mark:
 // a whole list's placing).
 class Slots {
   constructor(L, list) {
-    this.L = L; this.e = list.slice(); this.at = new Map(); this.holes = 0; this.dig = null; this.bad = null; this.mark = []; this.g = 0; this.vOK = true;
+    this.L = L; this.e = list.slice(); this.at = new Map(); this.holes = 0; this.dig = null; this.bad = null; this.mark = []; this.g = 0; this.vOK = true; this.T = null;
     // ((SHOW-M2, part ENG-LAG) The entries of the last apply or placing whose touch time is new (new, or `last` moved).)
     this.fresh = new Set();
     for (let i = 0; i < this.e.length; i++) {
@@ -110,6 +147,23 @@ class Slots {
     }
   }
   get size() { return this.e.length - this.holes; }
+  // ((CRASH4) Entry X as the series holds it: the table's object for its path when its v is X's, else X (the table's from now).)
+  own(x) {
+    const M = this.T;
+    if (M === null || !Number.isFinite(x.v)) return x;
+    const t = M.get(x.path);
+    if (t !== undefined && t.v === x.v) return t;
+    M.set(x.path, x);
+    return x;
+  }
+  // ((CRASH4) Every held entry as series table M holds it (a series joined).)
+  share(M) {
+    this.T = M;
+    if (M === null) return;
+    for (let i = 0; i < this.e.length; i++) { const x = this.e[i]; if (x !== HOLE) this.e[i] = this.own(x); }
+  }
+  // (Path P's held entry H let go: the table's too, when it's that object.)
+  unshare(p, h) { if (this.T !== null && this.T.get(p) === h) this.T.delete(p); }
   digest() {
     if (this.dig === null) { let d = 0; for (const x of this.e) if (x !== HOLE) d ^= partOf(this.L, x); this.dig = d >>> 0; this.wi = 0; }
     return this.dig;
@@ -145,15 +199,17 @@ class Slots {
       // (One that came and went since the picture asked after: never held.)
       if (i === undefined) continue;
       d ^= partOf(this.L, this.e[i]);
+      this.unshare(p, this.e[i]);
       this.e[i] = HOLE; this.at.delete(p); this.holes++;
       gone.push(p); was.push(i);
     }
     const folds = [];
     for (let q = 0; q < ch.set.length; q++) {
       if (q % APPLY_STEP === APPLY_STEP - 1) yield;
-      const x = ch.set[q];
+      let x = ch.set[q];
       if (!x || typeof x !== "object" || typeof x.path !== "string") return "a set entry without a path";
       if (!Number.isFinite(x.v)) return `${x.path} without v`;
+      x = this.own(x);
       let i = this.at.get(x.path);
       if (i !== undefined) { const h = this.e[i]; d ^= partOf(this.L, h); if (x.folded && !h.folded) folds.push(i); if (h.last !== x.last) this.fresh.add(x); }
       else { i = this.e.length; this.e.push(HOLE); this.at.set(x.path, i); if (x.folded) folds.push(i); this.fresh.add(x); }
@@ -197,9 +253,10 @@ class Slots {
     this.cut = false;
     this.fresh = new Set();
     let d = this.dig, vOK = true;
-    for (const x of list) {
+    for (let x of list) {
       if (!x || typeof x !== "object" || typeof x.path !== "string") return "an entry without a path";
       const v = Number.isFinite(x.v);
+      if (v) x = this.own(x);
       if (!v) vOK = false;
       let i = this.at.get(x.path);
       if (i !== undefined) {
@@ -218,6 +275,7 @@ class Slots {
     }
     for (const [p, i] of this.at) if (this.mark[i] !== g) {
       if (d !== null) d ^= partOf(this.L, this.e[i]);
+      this.unshare(p, this.e[i]);
       this.e[i] = HOLE; this.at.delete(p); this.holes++;
       gone.push(p); was.push(i);
     }
@@ -361,10 +419,29 @@ function lateProc(c, came, q, out, late, now) {
  * asked then is placed in it (the order stays the one a series of whole pictures would have had). */
 export class Book {
   // ((SHOW-M4) LATE: the space's late copies (lateStore: main.js keeps one per space across its Books; a drop keeps it);
-  // LIFE(): Row life in ms (the late threshold's: lateMsOf).)
-  constructor(late = null, life = null) { this.id = ++NEXT_ID; this.n = 0; this.why = null; this.job = null; this.late = late ?? lateStore(); this.life = typeof life === "function" ? life : null; this.drop(null); }
+  // LIFE(): Row life in ms (the late threshold's: lateMsOf).) ((CRASH4) SPACE: the space whose pictures it holds (the
+  // series tables' key, with the run and the --unfold folders); null: none shared.)
+  constructor(late = null, life = null, space = null) { this.id = ++NEXT_ID; this.n = 0; this.why = null; this.job = null; this.space = space; this.shared = null; this.late = late ?? lateStore(); this.life = typeof life === "function" ? life : null; this.drop(null); }
   get came() { return this.late.came; }
-  drop(why) { this.end(); this.seq = null; this.run = null; this.ask = null; this.F = null; this.O = null; this.P = null; this.at = null; this.last = null; this.trust = false; if (why) this.why = why; }
+  drop(why) { this.end(); this.leave(); this.seq = null; this.run = null; this.ask = null; this.F = null; this.O = null; this.P = null; this.at = null; this.last = null; this.trust = false; if (why) this.why = why; }
+  // ((CRASH4) Its series' table joined (its held entries as the table holds them), or the one before left for another.)
+  join(run, ask) {
+    if (!SHARE_ON.on || this.space === null || this.F === null) return;
+    const key = `${this.space}\u0000${run ?? ""}\u0000${ask ?? ""}`;
+    if (this.shared?.key === key) return;
+    this.leave();
+    this.shared = shareJoin(key);
+    this.F.share(this.shared.f); this.O.share(this.shared.o);
+  }
+  /** ((CRASH4) Its series' table left (a view closed, another space, the Book let go). */
+  leave() {
+    if (this.shared === null) return;
+    const T = this.shared;
+    this.shared = null;
+    if (this.F) this.F.T = null;
+    if (this.O) this.O.T = null;
+    shareLeave(T);
+  }
   clear(why) { this.end(); this.trust = false; if (why) this.why = why; }
   // ((SHOW-M2) An apply in slices (applyJob) let go before it ended: it answers null, and the held lists' digests are
   // worked out afresh (it may have changed some slots, not their digest yet). ((SHOW-M4) The slots marked cut: the next
@@ -468,18 +545,22 @@ export class Book {
       const F = new Slots("f", files), O = new Slots("o", outside);
       if (F.bad || O.bad) { this.drop(F.bad ?? O.bad); return pic; }
       this.F = F; this.O = O; this.P = P; this.at = Number(pic.at); this.seq = seq; this.run = run; this.ask = ask; this.trust = true; this.why = null;
+      this.join(run, ask);
       // ((SHOW-M4, finding 6) Every entry of a Book's first picture is new to it: a late one among them is copied too (comet
-      // opened, or the space switched to, while comet-core is behind).)
+      // opened, or the space switched to, while comet-core is behind).) ((MERGE-2M) After join: fresh holds the entries as
+      // the slots hold them (the series table's objects), which the late look finds by identity.)
       F.fresh = new Set(F.e); O.fresh = new Set(O.e);
       return this.hand(pic, null);
     }
     // (The held object is kept for an entry with the same v only while the held lists are the series' own picture.)
+    if (this.shared !== null && this.shared.key !== `${this.space}\u0000${run ?? ""}\u0000${ask ?? ""}`) this.leave();
     // ((SHOW-M4, finding 11) After an apply let go part way: placed against the picture handed last (REF, made only then).)
     const ref = this.F.cut || this.O.cut ? refOf(this.last) : null;
     const same = this.trust && this.ask === ask && this.run === run, f = this.F.place(files, same, ref), o = typeof f === "string" ? null : this.O.place(outside, same, ref);
     if (typeof f === "string" || typeof o === "string") { this.drop(typeof f === "string" ? f : o); return pic; }
     this.P = P; this.at = Number(pic.at);
     this.seq = seq; this.run = run; this.ask = ask; this.trust = true; this.why = null;
+    this.join(run, ask);
     const n = f.set.length + f.gone.length + o.set.length + o.gone.length;
     return this.hand(pic, n <= DELTA_SHARE * (this.F.size + this.O.size) ? [f, o] : null);
   }

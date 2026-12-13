@@ -37,7 +37,7 @@ COPY_OPEN = COPY + "-open"
 # for part FT's list, insp.mjs for part FI's). ((M1) Unset, the flow redesign's lists run against their own checks
 # (LIST_SUITES, by the list's file name), so a run that sets nothing, the Cloud Desktop's cloud-muts.sh included, still
 # runs them where they're caught.)
-LIST_SUITES = {"muts-crash.json": "soak.mjs", "muts-ft.json": "tree.mjs", "muts-ff.json": "f2.mjs", "muts-fi.json": "insp.mjs", "muts-merge-f1.json": "merge-f1.mjs",
+LIST_SUITES = {"muts-crash.json": "soak.mjs", "muts-crash2.json": "soak.mjs", "muts-crash3.json": "soak.mjs", "muts-crash4.json": "soak.mjs", "muts-ft.json": "tree.mjs", "muts-ff.json": "f2.mjs", "muts-fi.json": "insp.mjs", "muts-merge-f1.json": "merge-f1.mjs",
                "muts-fk.json": "keys-gone.mjs", "muts-fs.json": "fs.mjs",
                "muts-ftop.json": "ftop.mjs",
                "muts-merge-f2.json": "merge-f2.mjs",
@@ -127,6 +127,8 @@ LIST_SUITES["muts-fixf2.json"] = "fixf2.mjs"
 # ((FINAL) The deploy commit's checks of RERUN's test gaps a person would see: tests/mod/final.mjs.)
 LIST_SUITES["muts-final.json"] = "final.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
+# ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
+TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))
 MSG = 220
 # ((FINAL) The comment-only entry's name: "comment only", "comment-only" or "must survive" in it.)
 COMMENT = re.compile(r"comment[- ]only|must survive", re.I)
@@ -143,11 +145,11 @@ def suite():
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
         env = {**os.environ, "COMET_MOD": COPY, "COMET_OPEN": COPY_OPEN, "TZ": "UTC"}
         try:
-            r = subprocess.run(["node", os.path.join(HERE, SUITE)], env=env, stdout=out, stderr=err, stdin=subprocess.DEVNULL, timeout=90)
+            r = subprocess.run(["node", os.path.join(HERE, SUITE)], env=env, stdout=out, stderr=err, stdin=subprocess.DEVNULL, timeout=TIMEOUT)
             code = r.returncode
         except subprocess.TimeoutExpired:
             code = "timeout"
-            err.write(b"\nError: the checks ran past 90 s (a hang)\n")
+            err.write(f"\nError: the checks ran past {TIMEOUT:g} s (a hang)\n".encode())
         out.seek(0)
         err.seek(0)
         return code, out.read().decode("utf-8", "replace"), err.read().decode("utf-8", "replace")

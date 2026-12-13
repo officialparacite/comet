@@ -501,9 +501,9 @@ export function exec(command, args = [], opts = {}) {
       fn: () => d > limit ? rej(hostError("exec", `herdr-app took longer than ${limit / 1000} s and was stopped`)) : res(answer()) }));
     return Promise.resolve(answer());
   }
-  // ((SHOW-M8) task: the copy whose task made the call (TASK; crash-fix4's rec.view, which stays h.copy here), for checks that
-  // tell two copies' calls apart (show8.mjs).)
-  const rec = { command, args, opts, view: h.copy, task: TASK.getStore() ?? h.copy, limit, timedOut: false };
+  // ((CRASH4, SHOW-M8) view: the copy whose task made the call (TASK), h.copy outside any task. show8.mjs and fakecore.mjs
+  // read `rec.task ?? rec.view`, so checks that tell two copies' calls apart read this.)
+  const copy = TASK.getStore() ?? h.copy, rec = { command, args, opts, view: copy, limit, timedOut: false };
   h.execs.push(rec);
   h.events.push(`exec ${args.join(" ")}`);
   if (!(h.core && command === `${h.home}/.local/bin/comet-core`)) {
@@ -513,11 +513,14 @@ export function exec(command, args = [], opts = {}) {
   }
   // The program runs until it answers, or until its time is up: Herdr stops it then (src/mods.rs run_blocking).
   return new Promise((resolve, reject) => {
-    const timer = { at: h.clock + limit, sleep: true, view: null, copy: h.copy, cancelled: false,
+    const timer = { at: h.clock + limit, sleep: true, view: null, copy, cancelled: false,
       fn: () => { rec.timedOut = true; reject(hostError("exec", `${command} took longer than ${limit / 1000} s and was stopped`)); } };
     h.timers.push(timer);
+    rec.timer = timer;
+    // (A closed copy's exec never settles: Herdr drops it, its answer and its time-out with it.)
+    const gone = () => h.deadCopies.has(copy);
     Promise.resolve().then(() => h.core.exec(args, opts, rec))
-      .then(v => { if (!rec.timedOut) { timer.cancelled = true; resolve(v); } }, e => { if (!rec.timedOut) { timer.cancelled = true; reject(e); } });
+      .then(v => { if (!rec.timedOut && !gone()) { timer.cancelled = true; resolve(v); } }, e => { if (!rec.timedOut && !gone()) { timer.cancelled = true; reject(e); } });
   });
 }
 // (Part P) Herdr's text files as v0.1.21 src/mod_files.rs has them, on a folder of the check's own that stands for

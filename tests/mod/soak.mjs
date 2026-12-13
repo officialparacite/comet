@@ -12,11 +12,27 @@
 //   6. a hot deploy (the module loaded again into the same VM) lets go of the build before's histories;
 //   7. N deploys into one running VM: each new build empties the build before's module-scope caches;
 //   8. a staging chain Herdr cut off ("interrupted": its finally never ran) doesn't freeze the view.
-// Each fails on f135b06 (COMET_MOD=<f135b06's mod/mods/comet>).
+// Part CRASH2 (Dec 13 2026), each failing on fd83063 (COMET_MOD=<fd83063's mod/mods/comet>):
+//   9. History's index records keep no entry of a picture (each one's place in it), its who index of a background take
+//      isn't kept, its running processes keep only what History reads of them, and a closed copy's History lets go of
+//      that copy's visible set;
+//  10. two views of one space parse each background picture once: one poll per space for every view (one ask, one
+//      answer, one History index fed once a picture), the same History rows in both; a view closing hands the poll on,
+//      the last one leaving lets go of it, a deploy of everything the build before held;
+// and the review of fd83063 (semantic-review/2026-12-13-pr-comet-crash-fix.md), each failing on fd83063:
+//  11. a loop chain Herdr cut off (it never settles) is started again: the view's loop and a background poll's (M1);
+//  12. the staging watchdog's let-go: a picture queued behind a dead chain never drawn after a newer one (L4), a relayout
+//      asked as the first call after a stall still made (L5), a chain let go while alive stands down (L6), a staged
+//      picture held by a 50 s gesture committed once and never let go (its beat), its loop never started again (CRASH3);
+//  13. History's process names stay bounded over 60,000 short processes (M3);
+//  14. a busy background tab doesn't empty the shown space's History or a quiet tab's, what the caps let go counted
+//      per space (L9);
+//  (5 also checks the loop's catch (L7); 6, 7 and 10 a reload's let-go at the new build's first Monitor (M2, L8).)
+// Each of 1-8 fails on f135b06 (COMET_MOD=<f135b06's mod/mods/comet>).
 //   node tests/mod/soak.mjs        (SOAK_MIN=<simulated minutes> for section 1: 20)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, mkdirSync, copyFileSync } from "node:fs";
+import { readFileSync, readdirSync, mkdirSync, copyFileSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import v8 from "node:v8";
@@ -28,16 +44,20 @@ const main = (await loadMod()).main;
 v8.setFlagsFromString("--expose-gc");
 const gc = vm.runInNewContext("gc");
 const heapMb = () => { gc(); gc(); return process.memoryUsage().heapUsed / 1048576; };
+// ((CRASH4) The heap with the module caches every view shares (build.js keep) emptied: they're pure caches, made again
+// as needed.)
+const heapNoCaches = () => { for (const c of globalThis["comet.build"]?.caches ?? []) c.clear?.(); return heapMb(); };
 const here = fileURLToPath(new URL(".", import.meta.url));
 const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
 const lastPic = () => ({ ...JSON.parse(JSON.stringify(scene[scene.length - 1])), comet: 1, kind: "picture" });
 let passed = 0;
-const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
+const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); if (process.env.SOAK_HEAP) console.log(`  (heap after a collection: ${heapMb().toFixed(1)} MB)`); };
 const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
 const mod = await loadMod(), HM = mod.history;
 const call = (w, fn) => { S.call(w.root, "event", fn); return w.frame(); };
-const ONLY = process.env.SOAK_ONLY ? Number(process.env.SOAK_ONLY) : null;
-const on = n => ONLY === null || ONLY === n;
+// ((CRASH4) One section, or several: SOAK_ONLY=16,17.)
+const ONLY = process.env.SOAK_ONLY ? new Set(String(process.env.SOAK_ONLY).split(",").map(Number)) : null;
+const on = n => ONLY === null || ONLY.has(n);
 const T0 = 1_800_000_000_000;
 
 // A made-up build in space "sp": a process "rustc-N" every 2 s, running for 1.5 s, writing FILES files of its own, then
@@ -179,23 +199,79 @@ if (on(5)) {
   assert.equal(F.asError(null).message, "out of memory (the script engine threw a null)");
   const e = new TypeError("x");
   assert.equal(F.asError(e), e, "an Error goes on as it is");
-  pass("(CRASH) a thrown value that isn't an Error (QuickJS's null when it can't make its out-of-memory error) goes on as an Error saying out of memory");
+  // ((CRASH2, the review's L7) The loop's own catch too: a null thrown while the loop takes a picture says out of memory
+  // there (fd83063: "null"); an undefined is a script's own throw with no value, not out of memory.)
+  assert.equal(F.asError(undefined).message, "a script error with no value", "an undefined isn't taken for out of memory");
+  const was5 = m.pic.seq;
+  m.take = () => { throw null; };  // eslint-disable-line no-throw-literal
+  try {
+    const p = lastPic(); p.seq = was5 + 1; p.at = m.now(); w.core.push(p);
+    for (let i = 0; i < 8 && m.problem?.code !== "undrawable"; i++) await w.frame(100);
+  } finally { m.take = take; }
+  assert(m.problem?.code === "undrawable" && m.problem.message === "out of memory (the script engine threw a null)", `the loop's own catch says out of memory (${m.problem?.code}: ${m.problem?.message}; fd83063: null)`);
+  pass("(CRASH) a thrown value that isn't an Error (QuickJS's null when it can't make its out-of-memory error) goes on as an Error saying out of memory; ((CRASH2)) in the loop's own catch too, and an undefined says it's a script error");
 }
 
-// ---- 6. a hot deploy lets go of the build before's histories -------------------------------------------------------
+// ---- 6. a hot deploy lets go of the build before's histories ((CRASH2) and Monitors, at its first Monitor) ---------
 if (on(6)) {
   const w = await world({ pics: [lastPic()], history: 300 });
   await w.frame(5);
   const m = w.monitor();
   const H = m.histView();
   H.take(riftSpace().id, lastPic(), Date.now(), { keep: 300, life: 10 });
-  const kept = globalThis["comet.histories"];
+  const kept = globalThis["comet.histories"], parts = mod.main.PARTS;
   assert(kept instanceof Map && kept.size > 0, `the views' histories are on globalThis["comet.histories"] (${kept && kept.size}; f135b06: in module scope only)`);
+  assert(parts instanceof Map && parts.get(m.pk) === m, "the build's Monitors in its PARTS");
   // The module loaded again into the same VM, as Herdr does on a hot deploy (QuickJS keeps the old one's scope).
-  await import(`${modFile("main")}?deploy=${Date.now()}`);
-  assert.equal(kept.size, 0, "the build before's histories let go as the new build loads");
+  const next = await import(`${modFile("main")}?deploy=${Date.now()}`);
+  // ((CRASH2, the review's L8) Loaded, the new build lets go of nothing yet: a reload that fails after its modules load
+  // keeps the last good build's views going, their History whole.)
+  assert(kept.size > 0 && globalThis["comet.histories"] === kept && parts.get(m.pk) === m, `loaded only, the new build lets go of nothing yet (histories ${kept.size}; fd83063 emptied them as it loaded)`);
+  // ((CRASH2, the review's M2) Its first Monitor: the build before's histories and its Monitors let go (Herdr's reload never
+  // calls the old views' close(), so fd83063's PARTS kept every Monitor of the build before for the VM's life).)
+  const v = S.open(next.default, {});
+  await S.settle();
+  // ((CRASH3, the crash-fix2 review's L3) Made but not yet drawn, the new build lets go of nothing: Herdr renders a view only
+  // once it's installed, so the take-over waits for its first render.)
+  assert(kept.size > 0 && parts.get(m.pk) === m, "made, not yet drawn: the new build lets go of nothing yet (b447a67: at once, as its Monitor was made)");
+  S.draw(v);
+  await S.settle();
+  assert.equal(kept.size, 0, "the build before's histories let go at the new build's first Monitor's first render");
   assert(globalThis["comet.histories"] instanceof Map && globalThis["comet.histories"] !== kept, "the new build's own map");
-  pass("(CRASH) a hot deploy (the module loaded again into the same VM) lets go of the build before's histories");
+  assert(parts.size === 0 && globalThis["comet.parts"] === next.PARTS && next.PARTS.size === 1, `the build before's Monitors let go (its PARTS ${parts.size}; the new build's ${next.PARTS?.size}, on globalThis["comet.parts"]: ${globalThis["comet.parts"] === next.PARTS})`);
+  await S.closeCopy(v);
+  pass("(CRASH) a hot deploy (the module loaded again into the same VM) lets go of the build before's histories; ((CRASH2)) and of its Monitors (PARTS), both at the new build's first Monitor, so a reload failing after its modules load keeps the views' History");
+  // ((CRASH3, the crash-fix2 review's L3) A reload whose first Monitor throws while it's made (Herdr then keeps the last good
+  // views): the views drawn before keep their Monitors, History and polls. b447a67 took over as the Monitor was made, so its
+  // Parts drew empty boxes from a cleared map, its polls stopped and its History was gone.)
+  {
+    const w2 = await world({ pics: [lastPic()], history: 300 });
+    await w2.frame(5);
+    const m2 = w2.monitor(), H2 = m2.histView();
+    H2.take(riftSpace().id, lastPic(), Date.now(), { keep: 300, life: 10 });
+    const kept2 = globalThis["comet.histories"], parts2 = globalThis["comet.parts"], drawn = w2.ids(id => id.startsWith("row:")).length;
+    assert(parts2 instanceof Map && parts2.get(m2.pk) === m2 && kept2.size > 0 && drawn > 0, `(the build's views drawn: ${drawn} rows)`);
+    const dir = dirname(fileURLToPath(modFile("main"))), d = `${dir}-throws`;
+    mkdirSync(d, { recursive: true });
+    for (const f of readdirSync(dir)) if (f.endsWith(".mjs")) copyFileSync(join(dir, f), join(d, f));
+    const src = readFileSync(join(d, "main.mjs"), "utf8"), at = src.indexOf("export class Monitor {\n  constructor(cx) {\n");
+    assert(at >= 0, "(the Monitor's constructor found)");
+    const cut = at + "export class Monitor {\n  constructor(cx) {\n".length, nav = src.indexOf("    this.nav = new Nav(this);\n", cut);
+    writeFileSync(join(d, "main.mjs"), src.slice(0, nav) + '    if (globalThis.__cometThrows) throw new Error("a build whose Monitor throws as it is made");\n' + src.slice(nav));
+    const bad = await import(pathToFileURL(join(d, "main.mjs")).href);
+    globalThis.__cometThrows = true;
+    let threw = null;
+    try { S.open(bad.default, {}); } catch (e) { threw = e; } finally { delete globalThis.__cometThrows; }
+    assert(threw && /throws as it is made/.test(threw.message), "(the new build's Monitor threw)");
+    assert(globalThis["comet.parts"] === parts2 && parts2.get(m2.pk) === m2, "the views Herdr keeps keep their Monitors (b447a67: the build before's PARTS cleared)");
+    assert(globalThis["comet.histories"] === kept2 && kept2.size > 0, "and their History");
+    w2.h.dirty.add(w2.root);
+    for (const x of w2.h.trees.keys()) w2.h.dirty.add(x);
+    await w2.frame(0);
+    const now2 = w2.ids(id => id.startsWith("row:")).length;
+    assert.equal(now2, drawn, `and draw what they drew, every part drawn again (${now2} rows of ${drawn}; b447a67: empty boxes)`);
+    noErrors(w2);
+  }
 }
 
 // ---- 7. N deploys into one running VM: each new build empties the build before's caches -------------------------
@@ -218,15 +294,23 @@ if (on(7)) {
     const dir2 = `${dir}-deploy${n}`;
     mkdirSync(dir2, { recursive: true });
     for (const f of readdirSync(dir)) if (f.endsWith(".mjs")) copyFileSync(join(dir, f), join(dir2, f));
-    await import(pathToFileURL(join(dir2, "main.mjs")).href);
+    const next = await import(pathToFileURL(join(dir2, "main.mjs")).href);
+    // ((CRASH2, the review's L8) Loaded only: the build before keeps its caches (a reload failing now keeps it going).)
+    assert(globalThis["comet.build"] === before && before.caches.size === maps.length, `deploy ${n}: loaded only, the build before keeps its caches (fd83063 emptied them as the next loaded)`);
+    // (Its first Monitor takes over.)
+    const v = S.open(next.default, {});
+    // ((CRASH3, L3) The take-over at its first render.)
+    S.draw(v);
+    await S.settle();
     const now = globalThis["comet.build"];
     assert(now !== before && now.n === before.n + 1 && now.caches.size === maps.length, `deploy ${n}: a new build (${now.n}) with its own ${now.caches.size} caches`);
     assert(before.caches.size === 0, `deploy ${n}: the build before let go of its caches`);
+    await S.closeCopy(v);
     before = now;
   }
   assert(maps.every(m => m.size === 0), `the first build's caches emptied (${maps.map(m => m.size).filter(Boolean).length} not)`);
   noErrors(w);
-  pass(`(CRASH) N deploys into one running VM: each build keeps its ${maps.length} module-scope caches on globalThis["comet.build"] and the next build to load empties them (${held} entries let go after the first; 5 deploys, each build's own caches)`);
+  pass(`(CRASH) N deploys into one running VM: each build keeps its ${maps.length} module-scope caches on globalThis["comet.build"] and the next build ((CRASH2) at its first Monitor) empties them (${held} entries let go after the first; 5 deploys, each build's own caches)`);
 }
 
 // ---- 8. a staging chain Herdr cut off doesn't freeze the view -------------------------------------------------------
@@ -248,19 +332,21 @@ if (on(8)) {
   pass("(CRASH) a staging chain Herdr cut off (its finally never ran) doesn't freeze the view: silent for STAGE_STUCK_MS it's let go and the next picture is drawn");
 }
 
-// ---- 9. (SHOW-M) every Show switch on: the monitor over a long build, its heap, renders and takes flat ----------------
+// ---- 30. (SHOW-M) every Show switch on: the monitor over a long build, its heap, renders and takes flat ---------------
+// ((MERGE-2M) show-mod's section 9, numbered 30 at round 2c's merge: crash-fix's sections run on from 9 (9-19 and more
+// to come), so SOAK_ONLY=30 picks this one. Its place after 8 is kept so crash-fix's later sections merge cleanly.)
 // (Three runs: every switch on; every switch on but Busy folders open; every switch off. Skipped in a planted-bug run of
-// CRASH's list (COMET_MOD set, SOAK9 unset): its bugs are sections 1-8's; SOAK9_MIN sets the build's minutes, 10.)
+// CRASH's lists (COMET_MOD set, SOAK30 unset): their bugs are the other sections'; SOAK30_MIN sets the build's minutes, 10.)
 // (show-contract.md §7's gate: a build through the whole monitor with every switch on (the engine's six as the picture's
 // own `show`, Busy folders open and Wrappers in shared state, the Safety limit on): library reads as rows, each run its own
 // comet, shells and an idle terminal, a backup a save, another account's indexer, values as typed; History 5 min; the
 // pictures asked as changes. The heap after a collection stays flat and within 15 MB of the same build with every switch
 // off; a frame's render and a picture's take (its stages summed, real time) stay within 1.25 times their early medians.
 // The fake engine's and the stub's own records are trimmed as it goes (they'd hold every picture: not the monitor's).)
-if (on(9) && process.env.COMET_MOD && !process.env.SOAK9) console.log("SKIP: 9 (every Show switch on: not in a planted-bug run of sections 1-8; SOAK9=1 runs it)");
-else if (on(9)) {
+if (on(30) && process.env.COMET_MOD && !process.env.SOAK30) console.log("SKIP: 30 (every Show switch on: not in a planted-bug run of the other sections; SOAK30=1 runs it)");
+else if (on(30)) {
   const { performance } = await import("node:perf_hooks");
-  const minutes = Number(process.env.SOAK9_MIN ?? 10), step = 2, steps = Math.floor(minutes * 60 / step), RUN_FILES = 200, KEEP_RUNS = 10, LIB = 80, CRATES = 40;
+  const minutes = Number(process.env.SOAK30_MIN ?? 10), step = 2, steps = Math.floor(minutes * 60 / step), RUN_FILES = 200, KEEP_RUNS = 10, LIB = 80, CRATES = 40;
   const SPACE = riftSpace(), ALL = { library: true, repeats: true, backups: true, shells: true, others: true, values: true };
   const OFF = Object.fromEntries(Object.keys(ALL).map(k => [k, false]));
   const zeros = () => ({ read: new Array(30).fill(0), written: new Array(30).fill(0) });
@@ -337,6 +423,1130 @@ else if (on(9)) {
   assert(late(allOn.takes) <= 1.25 * early(allOn.takes) + 1, `a picture's take flat (${early(allOn.takes).toFixed(2)} -> ${late(allOn.takes).toFixed(2)} ms)`);
   assert(late(allOn.renders) <= 1.25 * early(allOn.renders) + 0.5, `a render flat (${early(allOn.renders).toFixed(2)} -> ${late(allOn.renders).toFixed(2)} ms)`);
   pass(`(SHOW-M) every Show switch on (and on but Busy folders open, and off), ${minutes} min of a build through the monitor (a ${RUN_FILES}-file run every 2 s over ${CRATES} crates, ${KEEP_RUNS} runs' files in the picture, ${LIB} library reads a run, shells and an idle terminal, a backup a save, another account's indexer; History 5 min; as changes): the heap after a collection ${h0.toFixed(1)} -> ${h1.toFixed(1)} MB (but Busy folders open ${hNo.toFixed(1)}, every switch off ${hOff.toFixed(1)}), a take ${early(allOn.takes).toFixed(1)} -> ${late(allOn.takes).toFixed(1)} ms, a frame's render ${early(allOn.renders).toFixed(1)} -> ${late(allOn.renders).toFixed(1)} ms, flat`);
+}
+
+// ---- 9. (CRASH2) History's index records keep no entry of a picture ---------------------------------------------
+// (Whether anything in V reaches one of the objects in TARGETS, and by which path: Maps, Sets, arrays and plain objects.)
+function reaches(v, targets, seen = new Set(), path = "", d = 0) {
+  if (!v || typeof v !== "object" || d > 7) return null;
+  if (targets.has(v)) return path || "(itself)";
+  if (seen.has(v) || ArrayBuffer.isView(v)) return null;
+  seen.add(v);
+  const kids = v instanceof Map ? [...v.entries()].map(([k, x], i) => [`<${String(k).slice(0, 30)}>`, x, i]) : v instanceof Set ? [...v].map((x, i) => [`{${i}}`, x]) : Array.isArray(v) ? v.map((x, i) => [`[${i}]`, x]) : Object.entries(v).map(([k, x]) => [`.${k}`, x]);
+  for (const [k, x] of kids) { const r = reaches(x, targets, seen, path + k, d + 1); if (r) return r; }
+  return null;
+}
+if (on(9)) {
+  const { History } = HM;
+  // (Two busy pictures of a background space (no log, no tree): a 1,500-file process that ran, then one still running.)
+  const H = new History(), opts = { keep: 300, life: 10 };
+  const p1 = buildPic(10), p2 = buildPic(13);
+  H.take("bg", p1, p1.at, opts);
+  H.take("bg", p2, p2.at, opts);
+  const S0 = H.by.get("bg"), recs = [...S0.ix.recs.values()];
+  const entries = new Set([...p2.files, ...p2.outside, ...p1.files, ...p1.outside]), procs = new Set([...p2.procs, ...p1.procs]);
+  assert(recs.length >= FILES && recs.every(r => !("e" in r) && Number.isInteger(r.i) && (r.li === 0 || r.li === 1)), `each record keeps its entry's place, never the entry (${recs.length} records; fd83063: the entry, so the space's newest picture's entries stay)`);
+  const viaIx = reaches(S0.ix, new Set([...entries, ...procs, p1, p2]));
+  assert.equal(viaIx, null, `nothing in the index reaches the pictures' entries (${viaIx})`);
+  assert.equal(S0.who ?? null, null, "a background take's who index isn't kept (fd83063 kept it, made again at every take anyway: ~2 MB of node's heap a busy space and view)");
+  const live = [...S0.live.values()];
+  assert(live.length > 0 && live.every(l => !procs.has(l.pr) && Object.keys(l.pr).every(k => ["id", "name", "count", "started", "argv", "files"].includes(k))), `a running process's record keeps what History reads of it, not the picture's process (${live.map(l => Object.keys(l.pr).length)})`);
+  // (The same answers as before: the process that ran (gone from the pictures while running) is below the line with its
+  // files and its command line.)
+  const h = H.proc("rustc-5@1", ["bg"]);
+  assert(h && h.files.length === Math.min(FILES, HM.HIST_PATHS) && h.files.length + (h.more ?? 0) === FILES && h.cmd === "rustc --crate-name=n5", `the ended process below the line with its files and words (${h?.files.length} + ${h?.more}, ${h?.cmd})`);
+  // (A background take's who index counts each file a process touched by its last touch, a path twice in a picture too:
+  // cc's b.c touched 30 s before its end and again 0.5 s before (in outside): within its row life, so counted.)
+  const T = T0 + 60000, cc = { id: "cc@1", name: "cc", argv: ["cc", "a.c"], running: false, started: T - 40000, ended: T, count: 1, at: null, files: [["a.c", 1, T - 100]], parent: null };
+  const dupPic = { seq: 1, at: T + 100, space: { id: "dup", name: "dup", folder: "/w/dup" }, procs: [cc], alerts: [],
+    files: [{ path: "a.c", did: "read", last: T - 100, who: [["cc@1", "read", 1, T - 100]] }, { path: "b.c", did: "read", last: T - 30000, who: [["cc@1", "read", 1, T - 30000]] }],
+    outside: [{ path: "b.c", did: "write", last: T - 500, who: [["cc@1", "write", 1, T - 500]] }, { path: "c.c", did: "read", last: T - 30000, who: [["cc@1", "read", 1, T - 30000]] }] };
+  const HD = new History();
+  HD.take("dup", dupPic, T + 100, opts);
+  const hc = HD.proc("cc@1", ["dup"]);
+  assert(hc && hc.files.length === 1 && hc.more === 1, `a process's files in its last row life counted by their last touch (${hc?.files.length} + ${hc?.more}: a.c named, b.c counted, c.c too old)`);
+  // (A path's place moves between pictures (a new file listed first): its record follows it, so an ended process's files
+  // read their own entries.)
+  const A = (running, at) => ({ id: "ar@1", name: "ar", argv: ["ar"], running, started: T, ended: running ? null : at, count: 1, at: null, files: [0, 1, 2, 3].map(k => [`x${k}.o`, 1, T + 50]), parent: null });
+  const xs = [0, 1, 2, 3].map(k => ({ path: `x${k}.o`, did: "write", last: T + 50, who: [["ar@1", "write", 1, T + 50]] }));
+  const q1 = { seq: 1, at: T + 100, space: { id: "mv", name: "mv", folder: "/w/mv" }, procs: [A(true)], alerts: [], files: xs, outside: [] };
+  const q2 = { ...q1, seq: 2, at: T + 200, procs: [A(false, T + 150), { id: "rd@1", name: "rd", argv: ["rd"], running: true, started: T, ended: null, count: 1, at: null, files: [["y.c", 1, T + 160]], parent: null }],
+    files: [{ path: "y.c", did: "read", last: T + 160, who: [["rd@1", "read", 1, T + 160]] }, ...xs] };
+  const HM2 = new History();
+  HM2.take("mv", q1, q1.at, opts); HM2.take("mv", q2, q2.at, opts);
+  const ha = HM2.proc("ar@1", ["mv"]);
+  assert(ha && ha.files.length === 4 && ha.files.every(f => f.kinds.length === 1 && f.kinds[0].k === "write"), `an ended process's files read their own entries after their places moved (${ha?.files.map(f => `${f.path}:${f.kinds.map(k => k.k)}`)})`);
+  // (A pass with no log after one with a log (its space no longer shown): the records' links to that log let go.)
+  const lg = { ix: 77, n: 1, recs: new Map(q1.files.map((e, k) => [e.path, { e, k }])), changed: [], gone: [], folders: [], dup: false };
+  const HL = new History();
+  HL.take("lg", q1, q1.at, { ...opts, log: lg });
+  const linked = [...HL.by.get("lg").ix.recs.values()].filter(r => r.t).length;
+  HL.take("lg", q2, q2.at, opts);
+  const viaLg = reaches(HL.by.get("lg").ix, new Set([...q1.files, ...q2.files]));
+  assert(linked === 4 && viaLg === null, `a pass with no log lets go of the records' links to the log before (${linked} linked, then ${viaLg})`);
+  // (A closed copy's History: its records' links to the copy's visible set and its who index along its log let go.)
+  const w = await world({ pics: [lastPic()], history: 300 });
+  await w.frame(5); await w.frame(60);
+  const m = w.monitor(), HV = m.histView(), SV = HV?.by.get(m.space.id);
+  assert(SV?.ix?.recs?.size > 0 && SV.who && [...SV.ix.recs.values()].some(r => r.t), `the open copy's History follows its visible set (${SV?.ix?.recs?.size} records, who ${Boolean(SV?.who)})`);
+  await S.closeCopy(w.root);
+  assert(HV.by.get(m.space.id) === SV && SV.procs.size + SV.files.size + SV.ix.recs.size > 0, "its history stays for the next copy");
+  assert(SV.who === null && [...SV.ix.recs.values()].every(r => r.t === null), `closed, it lets go of the copy's visible set (who ${Boolean(SV.who)}, links ${[...SV.ix.recs.values()].filter(r => r.t).length}; fd83063 kept both)`);
+  pass(`(CRASH2) History's index records keep each entry's place in the picture, never the entry (${recs.length} records reach none of its entries); a background take's who index isn't kept; a running process's record keeps only what History reads; a closed copy's History lets go of that copy's visible set`);
+}
+
+// ---- 10. (CRASH2) two views of one space parse each background picture once ----------------------------------------
+if (on(10)) {
+  // (The shared index itself: two Histories taking one space's pictures through one SpaceIndex, the second missing two
+  // of every five (off screen) and clearing once (its 🧹), at History's caps: each one's rows are what a History of its
+  // own makes of the pictures it took. A build's files stay listed 60 s after their process's last touch (the engine's
+  // box life), so they move below the line too.)
+  assert(typeof HM.SpaceIndex === "function", "History has a background space's index to share (fd83063: none)");
+  {
+    const keptPic = sec => {
+      const now = T0 + sec * 1000, procs = [], files = [];
+      for (let n = Math.max(0, Math.floor((sec - 60) / 2)); n <= Math.floor(sec / 2); n++) {
+        const start = T0 + n * 2000, end = start + 1500, id = `cc-${n}@1`, at = Math.min(now, end), own = [];
+        if (now < start) continue;
+        for (let k = 0; k < 300; k++) { const path = `obj/n${n}-${k}.o`; own.push([path, 1, at]); files.push({ path, did: k % 7 ? "write" : "new", last: at, who: [[id, k % 7 ? "write" : "new", 1, at]] }); }
+        if (now <= end + 1000) procs.push({ id, name: "cc", argv: ["cc", `n${n}.c`], running: now <= end, started: start, ended: now <= end ? null : end, count: 1, at: own[0][0], files: own.slice(0, 50), parent: null });
+      }
+      return { seq: sec + 1, at: now, space: { id: "s", name: "s", folder: "/w/s" }, procs, files, outside: [], alerts: [] };
+    };
+    const X = new HM.SpaceIndex(), A = new HM.History(), B = new HM.History(), OA = new HM.History(), OB = new HM.History(), o = { keep: 300, life: 10 };
+    const rowsOf = H => JSON.stringify({ p: H.procs(["s"]).map(h => [h.id, h.ended, h.files.length, h.more ?? 0]), f: H.files(["s"]).map(h => [h.path, h.last, h.moved, h.kinds.map(x => x.k)]) });
+    let n = 0, most = 0;
+    // (Its first picture taken as a shown space's, with an index of its own: let go at the first shared take.)
+    A.take("s", keptPic(0), T0, o); OA.take("s", keptPic(0), T0, o);
+    for (let sec = 3; sec <= 150; sec += 3) {
+      const pic = keptPic(sec);
+      n++;
+      A.take("s", pic, pic.at, { ...o, index: X, n }); OA.take("s", keptPic(sec), pic.at, o);
+      if (sec % 15 !== 6 && sec % 15 !== 9) { B.take("s", pic, pic.at, { ...o, index: X, n }); OB.take("s", keptPic(sec), pic.at, o); }
+      if (sec === 75) { B.clear(["s"], pic.at); OB.clear(["s"], pic.at); }
+      assert.equal(rowsOf(A), rowsOf(OA), `the view taking every picture: its rows as its own History's (${sec} s)`);
+      assert.equal(rowsOf(B), rowsOf(OB), `the view missing some and clearing once: its rows as its own History's (${sec} s)`);
+      most = Math.max(most, A.by.get("s").files.size);
+    }
+    assert(most >= HM.HIST_FILES && X.fed === n, `(at the caps: ${most} history files; fed ${X.fed} of ${n})`);
+    assert(X.S.ix.hk.length === 0 && A.by.get("s").ix === null && A.by.get("s").who === null, "the shared index keeps no heap of row-life ends; a view's own index and who index let go");
+  }
+  const RIFT = riftSpace().id;
+  const BETA = { id: "sp2", index: 2, name: "beta", named: true, folder: "/Users/owner/work/beta", machine: null, branch: null, active: false, status: null, tabs: [{ id: "tc1", index: 1, name: "1", active: true }] };
+  // (Two comet panes docked beside one terminal, both on screen, both of rift; its other tab, beta, polled for History.)
+  const panes = [{ pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false },
+    { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false },
+    { pane: "p51", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const rec = { tok1: { pane: "p50", space: RIFT, beside: "p1" }, tok2: { pane: "p51", space: RIFT, beside: "p1" } };
+  const w = await world({ spaces: [riftSpace(), BETA], pics: [lastPic()], props: { space: RIFT, dock: "tok1" }, panes, size: [1800, 1100], claim: false,
+    focused: { space: RIFT, tab: "tb1", pane: "p1", terminal: "t1", shown: null, agent: null, cwd: "/" }, opened: [RIFT, "sp2"], history: 300, shared: { "comet.panes": rec } });
+  const m1 = w.monitor(), v2 = S.open(mod.main.default, { space: RIFT, dock: "tok2" }), m2 = v2.monitor;
+  const frame = async ms => { await S.settle(); if (ms) await S.advance(ms); await S.settle(); for (const v of [w.root, v2]) if (!w.h.dead.has(v)) S.draw(v); await S.settle(); };
+  const base = lastPic(), N = 120;
+  // (Beta busy: kiro writing N files of its own, a make that ran and ended, a new one every picture.)
+  const picB = seq => ({ comet: 1, kind: "picture", seq, at: base.at + seq * 100, space: { id: "sp2", name: "beta", folder: BETA.folder, always: false, open: true }, outside: [], alerts: [], unseen: 0, missed: 0, hidden_reads: 0,
+    files: Array.from({ length: N }, (_, k) => ({ path: `src/f${k}.rs`, did: "write", last: base.at + Math.min(seq, k) * 100, who: [["9101@77", "write", 1, base.at + Math.min(seq, k) * 100], [`make-${seq}@77`, "read", 1, base.at + seq * 100 - 50]] })),
+    procs: [{ ...base.procs[0], id: "9101@77", pid: 9101, name: "kiro", argv: ["kiro"], running: true, ended: null, terminal: "t9", parent: null, files: [] },
+      { ...base.procs[0], id: `make-${seq}@77`, pid: 9200 + seq, name: "make", argv: ["make", `t${seq}`], running: false, started: base.at + seq * 100 - 90, ended: base.at + seq * 100 - 40, terminal: "t9", parent: "9101@77", files: [[`src/f${seq % N}.rs`, 1, base.at + seq * 100 - 50]] }] });
+  w.core.bySpace = { sp2: [picB(1)] };
+  for (let i = 0; i < 12 && !(m1.bg?.get("sp2")?.seq >= 1 && m2.bg?.get("sp2")?.seq >= 1); i++) await frame(60);
+  const b1 = m1.bg?.get("sp2"), b2 = m2.bg?.get("sp2"), P = b1?.poll;
+  assert(b1 && b2 && b1.seq >= 1 && b2.seq >= 1, `both views poll beta (${b1?.seq}, ${b2?.seq})`);
+  assert(P && P === b2.poll && P.subs.size === 2 && mod.main.pollsNow?.().get("sp2") === P, "one poll of beta for both views (fd83063: one each)");
+  const asks = () => w.core.calls.filter(c => c[0] === "next" && c[2] === "sp2").length, at0 = asks(), fed0 = P.ix.fed, K = 12;
+  for (let k = 2; k <= K + 1; k++) {
+    w.core.pushTo("sp2", picB(k));
+    for (let i = 0; i < 12 && !(b1.seq === k && b2.seq === k); i++) await frame(60);
+    assert(b1.seq === k && b2.seq === k, `beta's picture ${k} reached both views (${b1.seq}, ${b2.seq})`);
+  }
+  const asked = asks() - at0, fed = P.ix.fed - fed0;
+  assert(asked <= K + 1, `${K} new pictures of beta asked for (and parsed) ${asked} times for both views (fd83063: each view its own, ~${2 * K})`);
+  assert.equal(fed, K, `History's index of beta fed once a picture (${fed} feeds for ${K} pictures)`);
+  // (Both views' history of beta the same as a History of their own gives it: every make below the line, kiro's files.)
+  const rows = m => ({ procs: m.histView().procs(["sp2"]).map(h => `${h.id}:${h.files.map(f => f.path)}:${h.more ?? 0}`), files: m.histView().files(["sp2"]).map(h => `${h.path}:${h.kinds.map(x => `${x.k}${x.n}`)}`) });
+  const own = new HM.History(), opts = m1.histOpts(picB(K + 1), null);
+  for (let k = 1; k <= K + 1; k++) own.take("sp2", picB(k), picB(k).at, opts);
+  const want = { procs: own.procs(["sp2"]).map(h => `${h.id}:${h.files.map(f => f.path)}:${h.more ?? 0}`), files: own.files(["sp2"]).map(h => `${h.path}:${h.kinds.map(x => `${x.k}${x.n}`)}`) };
+  assert(want.procs.length >= K - 1, `(the makes below the line: ${want.procs.length})`);
+  assert.deepEqual(rows(m1), want, "the first view's history of beta is what a History of its own makes");
+  // ((CRASH2, the review's L9) Each view tells History which spaces it shows: their entries are let go last.)
+  assert.deepEqual(m1.histOpts(picB(1), null).shown, m1.histSpaces(), "the view tells History the spaces it shows");
+  assert.deepEqual(rows(m2), want, "the second view's too");
+  // (The view whose ask the other waits on closes (Herdr drops its pending exec): the other asks on, alone.)
+  const asker = [...P.asks.values()][0]?.by, [goV, goB, stayM, stayB] = asker === b1 ? [w.root, b1, m2, b2] : [v2, b2, m1, b1];
+  assert(asker === b1 || asker === b2, "(an ask of beta waited on)");
+  // (Herdr drops a closed copy's pending execs, so its ask never settles: the stub can't tell whose task made it.)
+  const inFlight = w.core.waiting.filter(wc => wc.space === "sp2");
+  assert.equal(inFlight.length, 1, "(one ask of beta in flight, for both views)");
+  await S.closeCopy(goV);
+  for (const wc of inFlight) wc.drop = true;
+  assert(P.subs.size === 1 && !P.subs.has(goB) && goB.stop, `the closed view left the poll (${P.subs.size})`);
+  w.core.pushTo("sp2", picB(K + 2));
+  for (let i = 0; i < 12 && stayB.seq !== K + 2; i++) await frame(60);
+  assert.equal(stayB.seq, K + 2, "the other view goes on polling beta alone");
+  // (No view polls beta any more (History off): its poll and index let go.)
+  w.h.shared.set("comet.history", "off");
+  S.call(stayM === m1 ? w.root : v2, "event", cx => stayM.refresh({ top: true }, cx));
+  for (let i = 0; i < 6 && mod.main.pollsNow?.().has("sp2"); i++) await frame(60);
+  assert(!mod.main.pollsNow?.().has("sp2") && stayB.stop && P.ix === null && P.subs.size === 0, "nothing kept for a space no view polls (its poll and its index let go)");
+  noErrors(w);
+  // (A deploy: the whole build loaded again into the same VM (section 7's way): the build before's polls let go.)
+  const dir = dirname(fileURLToPath(modFile("polls")));
+  const build = async n => { const d = `${dir}-polls${n}`; mkdirSync(d, { recursive: true }); for (const f of readdirSync(dir)) if (f.endsWith(".mjs")) copyFileSync(join(dir, f), join(d, f)); return import(pathToFileURL(join(d, "polls.mjs")).href); };
+  const A1 = await build(1);
+  A1.pollsTakeOver();
+  const bA = A1.pollJoin("sp9"), bB = A1.pollJoin("sp9");
+  assert(A1.pollsNow().get("sp9")?.subs.size === 2 && globalThis["comet.polls"] === A1.pollsNow(), "a build's polls on globalThis[\"comet.polls\"]");
+  const A2 = await build(2);
+  assert(!bA.stop && A1.pollsNow().size === 1, "loaded only, the next build keeps the build before's polls going (a reload failing then)");
+  A2.pollsTakeOver();
+  assert(bA.stop && bB.stop && A1.pollsNow().size === 0 && globalThis["comet.polls"] === A2.pollsNow() && A2.pollsNow().size === 0, "the next build's first Monitor lets go of the build before's polls (their loops end, their indexes go)");
+  // ((CRASH3, the crash-fix2 review's M1) The view whose ask the other waits on stops polling beta (pointed at it with @, so
+  // its bgSync lets go of its record), then closes before that ask settles (Herdr drops its exec): the other view's next
+  // picture of beta comes at once. b447a67 left that record's ask in the poll: the other view waited on it for good, its
+  // heartbeat joining the same dead ask every 45 s.)
+  {
+    mod.main.forgetPolls?.();
+    const w2 = await world({ spaces: [riftSpace(), BETA], pics: [lastPic()], props: { space: RIFT, dock: "tok1" }, panes, size: [1800, 1100], claim: false,
+      focused: { space: RIFT, tab: "tb1", pane: "p1", terminal: "t1", shown: null, agent: null, cwd: "/" }, opened: [RIFT, "sp2"], history: 300, shared: { "comet.panes": rec } });
+    const n1 = w2.monitor(), u2 = S.open(mod.main.default, { space: RIFT, dock: "tok2" }), n2 = u2.monitor;
+    const fr = async ms => { await S.settle(); if (ms) await S.advance(ms); await S.settle(); for (const v of [w2.root, u2]) if (!w2.h.dead.has(v)) S.draw(v); await S.settle(); };
+    w2.core.bySpace = { sp2: [picB(1)] };
+    for (let i = 0; i < 12 && !(n1.bg?.get("sp2")?.seq >= 1 && n2.bg?.get("sp2")?.seq >= 1); i++) await fr(60);
+    const Q = n1.bg.get("sp2").poll;
+    for (let k = 2; k <= 3; k++) { w2.core.pushTo("sp2", picB(k)); for (let i = 0; i < 12 && !(n1.bg.get("sp2").seq === k && n2.bg.get("sp2").seq === k); i++) await fr(60); }
+    const c1 = n1.bg.get("sp2"), c2 = n2.bg.get("sp2"), by = [...Q.asks.values()][0]?.by;
+    assert(by === c1 || by === c2, "(an ask of beta waited on by both views)");
+    const [goV2, goM2, goB2, tok, stayM2] = by === c1 ? [w2.root, n1, c1, "tok1", n2] : [u2, n2, c2, "tok2", n1];
+    w2.h.shared.set("comet.panes", { ...rec, [tok]: { ...rec[tok], point: "sp2" } });
+    S.call(goV2, "event", cx => goM2.follow(cx));
+    for (let i = 0; i < 6; i++) await fr(60);
+    S.call(goV2, "event", cx => goM2.refresh({ top: true }, cx));
+    for (let i = 0; i < 3; i++) await fr(60);
+    assert(goB2.stop && goM2.bg?.get("sp2") !== goB2, `(the asking view pointed at beta: its record of beta let go; it shows ${goM2.space?.id})`);
+    await S.closeCopy(goV2);
+    assert(![...Q.asks.values()].some(a => a.by === goB2), "no ask of a record let go is left in the poll (b447a67: its ask stayed, the other view waited on it)");
+    w2.core.pushTo("sp2", picB(4));
+    let took = null;
+    for (let t = 0; t <= 60000 && took === null; t += 500) { await fr(500); if (stayM2.bg?.get("sp2")?.seq === 4) took = t; }
+    assert(took !== null && took <= 1000, `the other view takes beta's next picture at once (${took === null ? "never in 60 s" : `${took} ms on`}; its polls replaced ${stayM2.stuckPolls ?? 0})`);
+    noErrors(w2);
+  }
+  pass(`(CRASH2) two views of one space parse each background picture once: one poll of it for both (${K} pictures asked ${asked} times, its History index fed ${fed} times), the same History rows in both as a History of their own makes (a view missing pictures or clearing too, at the caps); the view whose ask is waited on closing hands the poll on, the last one leaving lets go of it and its index, a deploy of every poll the build before held; (CRASH3, M1) one that stopped polling it, then closed, leaves no dead ask behind`);
+}
+
+// ---- 11. (CRASH2, the review's M1) a loop chain Herdr cut off is started again ---------------------------------------
+if (on(11)) {
+  const LS = mod.main.LOOP_STUCK_MS ?? 45000, BS = mod.main.BG_STUCK_MS ?? 45000;
+  {
+    // ((CRASH3, the crash-fix2 review's L2) The window hidden: the loop parks in its 2 s sleep after a picture. Started again
+    // meanwhile (loopCheck, as after a Mac sleep: its silence measured on the wall clock), the old loop asks nothing once
+    // its sleep ends: only the new loop's ask goes out. b447a67's old loop made one more ask of its own, taking the new
+    // loop's wake and asap.)
+    const w = await world({ pics: [lastPic()], history: 300 });
+    await w.frame(5); await w.frame(60);
+    const m = w.monitor(), was = m.pic.seq;
+    w.h.win = { visible: false };
+    const p1 = lastPic(); p1.seq = was + 1; p1.at = m.now(); w.core.push(p1);
+    for (let i = 0; i < 20 && m.pic.seq !== was + 1; i++) await w.frame(20);
+    assert.equal(m.pic.seq, was + 1, "(the picture taken, the window hidden)");
+    await w.frame(100);
+    const asks = () => w.core.calls.filter(c => c[0] === "next").length, a0 = asks();
+    m.loopAt = Date.now() - LS - 1;
+    S.call(w.root, "event", cx => m.loopCheck(cx));
+    assert.equal(m.stuckLoops ?? 0, 1, "(the loop started again while the old one sleeps)");
+    for (let t = 0; t < 2600; t += 100) await w.frame(100);
+    assert.equal(asks() - a0, 1, `once their sleeps end, one ask goes out: the new loop's (${asks() - a0}; b447a67: the old loop's too)`);
+    noErrors(w);
+    w.h.win = undefined;
+  }
+  {
+    const w = await world({ pics: [lastPic()], history: 300 });
+    await w.frame(5); await w.frame(60);
+    const m = w.monitor(), was = m.pic.seq;
+    // (The loop's staged picture's chain cut off: picStaged's first promise never settles, as an interrupted
+    // continuation's; the loop awaits it.)
+    const ps = m.picStaged.bind(m);
+    let cut = 0;
+    m.picStaged = (job, cx) => (cut++ ? ps(job, cx) : new Promise(() => {}));
+    m.workWas = 1000;
+    const p1 = lastPic(); p1.seq = was + 1; p1.at = m.now(); w.core.push(p1);
+    for (let i = 0; i < 6; i++) await w.frame(100);
+    // ((CRASH4) Seen at once since (the chain's mark: soak 16), so the next picture may be drawn already.)
+    assert(cut >= 1 && m.looping, `the loop's chain cut off (cut ${cut}, looping ${m.looping}, drawn ${m.pic.seq})`);
+    let drawnAt = null, n = 2;
+    for (let t = 0; t <= LS + 15000 && drawnAt === null; t += 1000) {
+      if (t % 5000 === 0) { const p = lastPic(); p.seq = was + n++; p.at = m.now() + 1000; w.core.push(p); }
+      await w.frame(1000);
+      if (m.pic.seq > was) drawnAt = t;
+    }
+    assert(drawnAt !== null && drawnAt <= LS + 10000 && (m.stuckLoops ?? 0) === 1, `the loop started again and a newer picture drawn ${drawnAt} ms on (loops started again: ${m.stuckLoops}; fd83063: never drawn, the loop parked for ever)`);
+    noErrors(w);
+  }
+  {
+    // (A background poll's loop dies mid-picture (here a throw in its History take; a cut-off continuation ends it as
+    // surely): replaced within BG_STUCK_MS, its tab polled on.)
+    const BETA = { id: "sp2", index: 2, name: "beta", named: true, folder: "/Users/owner/work/beta", machine: null, branch: null, active: false, status: null, tabs: [{ id: "tc1", index: 1, name: "1", active: true }] };
+    const w = await world({ spaces: [riftSpace(), BETA], pics: [lastPic()], claim: true, size: [2100, 1100], opened: [riftSpace().id, "sp2"], history: 300, start: false });
+    const base = lastPic();
+    const picB = seq => ({ comet: 1, kind: "picture", seq, at: base.at + seq, space: { id: "sp2", name: "beta", folder: BETA.folder, always: false, open: true },
+      files: [{ path: "src/err.rs", did: "read", last: base.at + seq, who: [["9101@77", "read", 1, base.at + seq]] }], outside: [],
+      procs: [{ ...base.procs[0], id: "9101@77", pid: 9101, name: "kiro", argv: ["kiro"], running: true, ended: null, terminal: "t9", parent: null }], alerts: [], unseen: 0, missed: 0, hidden_reads: 0 });
+    w.core.bySpace = { sp2: [picB(1001)] };
+    w.open();
+    await w.frame();
+    await w.resize(2100, 1100);
+    await S.advance(200);
+    await w.frame(5);
+    const m = w.monitor();
+    await call(w, cx => m.refresh({ top: true }, cx));
+    for (let i = 0; i < 12 && m.bg?.get("sp2")?.seq !== 1001; i++) await w.frame(60);
+    assert(m.bg?.get("sp2")?.seq === 1001, `beta polled (${m.bg?.get("sp2")?.seq})`);
+    const op = m.onPicture.bind(m);
+    let boom = 0;
+    m.onPicture = (sp, ...a) => { if (sp === "sp2" && !boom++) throw new Error("(a cut-off chain)"); return op(sp, ...a); };
+    w.core.pushTo("sp2", picB(1002));
+    for (let i = 0; i < 6; i++) await w.frame(100);
+    assert(boom === 1, "(the poll's loop died taking beta's picture 1002)");
+    w.h.errors.length = 0;
+    let at = null;
+    for (let t = 0; t <= BS + 15000 && at === null; t += 1000) {
+      if (t === 5000) w.core.pushTo("sp2", picB(1003));
+      await w.frame(1000);
+      if (m.bg?.get("sp2")?.seq === 1003) at = t;
+    }
+    assert(at !== null && at <= BS + 10000 && (m.stuckPolls ?? 0) === 1, `beta's poll replaced and picture 1003 taken ${at} ms on (polls replaced: ${m.stuckPolls}; fd83063: its tab never polled again)`);
+    const HB = m.histView().by.get("sp2");
+    assert(HB && HB.xs?.seq === 2 && HB.xs.id === m.bg.get("sp2").poll.ix.id, `its History goes on: it took 1001 and 1003 (${JSON.stringify(HB?.xs)})`);
+    w.h.errors.length = 0;
+  }
+  pass(`(CRASH2) a loop chain Herdr cut off is started again: the view's loop (a staged picture that never settles) within LOOP_STUCK_MS (${LS / 1000} s) and a check, a background poll's loop within BG_STUCK_MS (${BS / 1000} s); each a picture drawn or taken again`);
+}
+
+// ---- 12. (CRASH2, the review's L4-L6) the staging watchdog's let-go hands on what a dead chain left -------------------
+if (on(12)) {
+  const STUCK = mod.main.STAGE_STUCK_MS ?? 10000;
+  {
+    // (L4) P1 queued behind a dead chain, P2 let through by the let-go: the drawn seq never goes back.
+    const w = await world({ pics: [lastPic()], history: 300 });
+    await w.frame(5); await w.frame(60);
+    const m = w.monitor(), was = m.pic.seq;
+    m.staging = true; m.stagingAt = Date.now();
+    const p1 = lastPic(); p1.seq = was + 1; p1.at = m.now(); w.core.push(p1);
+    for (let i = 0; i < 6; i++) await w.frame(100);
+    assert.equal(m.queued?.pic?.seq, was + 1, "(P1 queued behind the dead chain)");
+    await S.advance(STUCK);
+    const p2 = lastPic(); p2.seq = was + 2; p2.at = m.now() + 1000; w.core.push(p2);
+    const seen = [m.pic.seq];
+    for (let i = 0; i < 30; i++) { await w.frame(200); if (seen[seen.length - 1] !== m.pic.seq) seen.push(m.pic.seq); }
+    m.layWas = 1000;
+    await call(w, cx => m.relaySoon(cx));
+    for (let i = 0; i < 20; i++) { await w.frame(50); if (seen[seen.length - 1] !== m.pic.seq) seen.push(m.pic.seq); }
+    assert(seen.every((x, i) => !i || x > seen[i - 1]) && m.pic.seq === was + 2 && m.seq === was + 2 && !m.queued, `the drawn seq never goes back: ${seen.join(" -> ")}, this.seq ${m.seq} (fd83063: ${was + 2} -> ${was + 1})`);
+    noErrors(w);
+  }
+  {
+    // (L5) A relayout asked as the first call after a stall is made.
+    const w = await world({ pics: [lastPic()], history: 300 });
+    await w.frame(5); await w.frame(60);
+    const m = w.monitor();
+    let begun = 0, made = 0;
+    const rb = m.relayBegin.bind(m), rc = m.relayCommit.bind(m);
+    m.relayBegin = (...a) => { begun++; return rb(...a); };
+    m.relayCommit = (...a) => { made++; return rc(...a); };
+    m.staging = true; m.stagingAt = Date.now() - STUCK - 1;
+    m.layWas = 1000;
+    await call(w, cx => m.relaySoon(cx, { top: true, map: true }));
+    for (let i = 0; i < 12; i++) await w.frame(50);
+    assert(begun === 1 && made === 1 && !m.relayWant && (m.stuckStages ?? 0) === 1, `the relayout asked as the stall is let go is made (begun ${begun}, made ${made}; fd83063: 0 and 0)`);
+    // (One wanted while the dead chain still looked alive, then a picture lets the chain go: the picture's chain takes the
+    // relayout in (its stages begin again with it), as a live chain's would.)
+    m.staging = true; m.stagingAt = Date.now(); m.layWas = 1000;
+    await call(w, cx => m.relaySoon(cx, { top: true, map: true }));
+    assert(m.relayWant && m.relayWant.by === null, "(the relayout wanted behind the chain)");
+    await S.advance(STUCK);
+    m.workWas = 1000;
+    const restarts = [], sc = m.stageCommit.bind(m);
+    m.stageCommit = (St, cx) => { restarts.push(St.restarts ?? 0); return sc(St, cx); };
+    const p = lastPic(); p.seq = m.pic.seq + 1; p.at = m.now() + 1000;
+    S.call(w.root, "event", cx => m.takeSoon(p, cx));
+    for (let i = 0; i < 20; i++) await w.frame(50);
+    assert(restarts.length === 1 && restarts[0] >= 1 && !m.relayWant && m.pic.seq === p.seq, `the relayout wanted behind a dead chain is taken in by the next one (its stages begun again ${restarts}; fd83063: dropped)`);
+    noErrors(w);
+  }
+  {
+    // (L6) A chain let go while alive (its next turn came 10 s late) stands down: the newer picture alone commits, while
+    // its own chain is staging.
+    const w = await world({ pics: [lastPic()], history: 300 });
+    await w.frame(5); await w.frame(60);
+    const m = w.monitor(), was = m.pic.seq;
+    m.workWas = 1000;
+    const commits = [], sc = m.stageCommit.bind(m);
+    m.stageCommit = (St, cx) => { commits.push([Number(St.pic.seq), m.staging]); return sc(St, cx); };
+    const p1 = lastPic(); p1.seq = was + 1; p1.at = m.now();
+    S.call(w.root, "event", cx => m.takeSoon(p1, cx));
+    await S.settle();
+    globalThis.__cometHost.clock += STUCK + 1;
+    const p2 = lastPic(); p2.seq = was + 2; p2.at = m.now() + 1000;
+    S.call(w.root, "event", cx => m.takeSoon(p2, cx));
+    for (let i = 0; i < 40; i++) await w.frame(20);
+    assert(JSON.stringify(commits) === JSON.stringify([[was + 2, true]]) && m.pic.seq === was + 2 && !m.staging, `the chain let go stands down: commits [seq, staging] ${JSON.stringify(commits)} (fd83063: [[${was + 1},true],[${was + 2},false]])`);
+    noErrors(w);
+  }
+  {
+    // (The beat) A staged picture held by a 50 s gesture (a wheel every 100 ms) is committed once, never let go; ((CRASH3, the
+    // crash-fix2 review's L6) and its loop, waiting on the chain past LOOP_STUCK_MS (45 s), is never taken for one cut off:
+    // the live chain's beat (loopCheck's stagingAt) counts.)
+    const w = await world({ pics: [lastPic()], history: 300 });
+    await w.frame(5); await w.frame(60);
+    const m = w.monitor(), was = m.pic.seq;
+    m.workWas = 1000;
+    const commits = [];
+    const sc = m.stageCommit.bind(m);
+    m.stageCommit = (St, cx) => { commits.push(Number(St.pic.seq)); return sc(St, cx); };
+    const p1 = lastPic(); p1.seq = was + 1; p1.at = m.now();
+    w.core.push(p1);
+    for (let i = 0; i < 40 && !(m.staging && Number(m.stage?.pic?.seq) === was + 1); i++) { await S.settle(); await S.advance(5); }
+    assert(m.staging && Number(m.stage?.pic?.seq) === was + 1, "(its stages begun)");
+    for (let t = 0; t < 50000; t += 100) {
+      m.wheelAt = Date.now();
+      // (A newer picture comes meanwhile: the loop asks whether the chain is alive (takeStaged), and queues it.)
+      if (t === 49000) { const p = lastPic(); p.seq = was + 2; p.at = m.now(); w.core.push(p); }
+      await S.advance(100);
+    }
+    for (let i = 0; i < 40; i++) await w.frame(50);
+    assert(commits.filter(x => x === was + 1).length === 1 && commits.at(-1) === was + 2 && (m.stuckStages ?? 0) === 0 && m.pic.seq === was + 2, `held by a 50 s gesture: committed once, then the newer one; never let go (commits ${commits}, let go ${m.stuckStages ?? 0})`);
+    assert.equal(m.stuckLoops ?? 0, 0, "its loop, waiting on the live chain for 50 s, never started again (the chain's beat counts)");
+    noErrors(w);
+  }
+  pass("(CRASH2) the staging watchdog's let-go hands on what a dead chain left: a picture queued behind it is never drawn after a newer one, a relayout asked as the first call after a stall is made, a chain let go while alive stands down (the newer picture alone commits, while its chain stages), and a picture held by a 50 s gesture commits once, never let go, its loop never started again");
+}
+
+// ---- 13. (CRASH2, the review's M3) History's process names stay bounded ---------------------------------------------
+if (on(13)) {
+  const { History } = HM, H = new History(), opts = { keep: 300, life: 10, alive: () => true }, N = 60000;
+  let most = 0;
+  for (let i = 0; i < N; i++) {
+    const now = T0 + i * 500, id = `cc1-${i}@7`, path = `obj/f${i % 50}.o`;
+    H.take("sp", { seq: i + 1, at: now, space: { id: "sp" }, outside: [], alerts: [], files: [{ path, did: "write", last: now, who: [[id, "write", 1, now]] }],
+      procs: [{ id, name: "cc1", running: false, started: now - 100, ended: now, files: [[path, 1, now]], count: 1 }] }, now, opts);
+    most = Math.max(most, H.by.get("sp").names.size);
+  }
+  const S0 = H.by.get("sp"), bound = HM.NAMES_MOST ?? 4000;
+  assert(most <= bound + 1, `a space's process names stay bounded: at most ${most} over ${N} short processes (fd83063: ${N}, one per id ever seen)`);
+  assert(S0.procs.size > 0 && [...S0.procs.keys()].every(id => S0.names.get(id) === "cc1"), "the history processes keep their names");
+  // (A process that left the pictures long ago but still touches a file on the tree (its who row): its name kept through
+  // the prunes, so the file moving below the line later still says who touched it.)
+  const H2 = new History(), T1 = T0 + 1000, keepC = { path: "keep.c", did: "read", last: T1, who: [["old@1", "read", 1, T1]] };
+  let alive = true;
+  const o2 = { keep: 300, life: 10, alive: p => alive || p !== "keep.c" };
+  H2.take("sp", { seq: 1, at: T1, space: { id: "sp" }, outside: [], alerts: [], files: [keepC], procs: [{ id: "old@1", name: "old", running: false, started: T0, ended: T1, files: [["keep.c", 1, T1]], count: 1 }] }, T1, o2);
+  for (let i = 0; i < 6000; i++) {
+    const now = T1 + 1000 + i * 500, id = `cc2-${i}@7`, path = `obj/g${i % 50}.o`;
+    // (Its last touch of keep.c 20 s before the last picture, when keep.c leaves the tree: below the line then.)
+    const kc = i === 5999 ? { ...keepC, last: now - 20000, who: [["old@1", "read", 1, now - 20000]] } : keepC;
+    if (i === 5999) alive = false;
+    H2.take("sp", { seq: i + 2, at: now, space: { id: "sp" }, outside: [], alerts: [], files: [kc, { path, did: "write", last: now, who: [[id, "write", 1, now]] }],
+      procs: [{ id, name: "cc2", running: false, started: now - 100, ended: now, files: [[path, 1, now]], count: 1 }] }, now, o2);
+  }
+  const kh = H2.file("keep.c", ["sp"]);
+  assert(kh && kh.who.length === 1 && kh.who[0].name === "old", `a file's toucher that left the pictures keeps its name through the prunes (${JSON.stringify(kh?.who)})`);
+  pass(`(CRASH2) History's process names stay bounded over ${N} short processes (at most ${most}; pruned past ${bound} to what something still names)`);
+}
+
+// ---- 14. (CRASH2, the lead's call on the review's L9) a busy background tab doesn't empty another space's History ----
+if (on(14)) {
+  const { History } = HM, H = new History(), opts = { keep: 1800, life: 10, alive: () => false, shown: ["here"] };
+  // (The shown space: 40 files touched once at the start, quiet since; a quiet background tab: 30.)
+  const quiet = (id, n, now) => ({ seq: 1, at: now, space: { id }, outside: [], alerts: [], procs: [], files: Array.from({ length: n }, (_, k) => ({ path: `src/${id}${k}.rs`, did: "write", last: T0 + k, who: [] })) });
+  for (const now of [T0 + 100, T0 + 20000]) { H.take("here", quiet("here", 40, now), now, opts); H.take("calm", quiet("calm", 30, now), now, opts); }
+  const before = [H.by.get("here").files.size, H.by.get("calm").files.size];
+  // (A background tab's build: a 1,500-file process ending every 2 s for 5 minutes.)
+  for (let sec = 20; sec <= 320; sec += 2) {
+    const now = T0 + sec * 1000, n = sec / 2, id = `rustc-${n}@9`, own = [], files = [];
+    for (let k = 0; k < 1500; k++) { const path = `target/n${n}-f${k}.rmeta`; own.push([path, 1, now - 500]); files.push({ path, did: "write", last: now - 500, who: [[id, "write", 1, now - 500]] }); }
+    H.take("bg", { seq: n, at: now, space: { id: "bg" }, outside: [], alerts: [], files, procs: [{ id, name: "rustc", running: false, started: now - 1500, ended: now - 500, files: own, count: 1 }] }, now, opts);
+  }
+  const lost = sp => ({ procs: H.droppedOf?.(sp, "procs") ?? 0, files: H.droppedOf?.(sp, "files") ?? 0 });
+  const after = [H.by.get("here").files.size, H.by.get("calm").files.size], d = lost("bg"), dh = lost("here"), bgKept = H.by.get("bg").procs.size;
+  assert(before[0] === 40 && after[0] === 40 && after[1] === 30, `the shown space's History (40 -> ${after[0]}) and a quiet tab's (30 -> ${after[1]}) kept through a busy tab's build (fd83063: 40 -> 0)`);
+  assert(H.by.get("bg").procs.size > 0 && d.procs + d.files > 0 && dh.procs + dh.files === 0, `what the caps let go counted per space (the busy tab ${JSON.stringify(d)}, the shown one ${JSON.stringify(dh)})`);
+  // ((CRASH2, the show-mod review's finding 1) Counted once by key and never taken back: the same picture taken again
+  // leaves the count and the rows as they were (the take-back made a cap let them go again at every take: 100 -> 200).)
+  const lastBg = (() => { const sec = 320, now = T0 + sec * 1000, n = sec / 2, id = `rustc-${n}@9`, own = [], files = [];
+    for (let k = 0; k < 1500; k++) { const path = `target/n${n}-f${k}.rmeta`; own.push([path, 1, now - 500]); files.push({ path, did: "write", last: now - 500, who: [[id, "write", 1, now - 500]] }); }
+    return { seq: n, at: now, space: { id: "bg" }, outside: [], alerts: [], files, procs: [{ id, name: "rustc", running: false, started: now - 1500, ended: now - 500, files: own, count: 1 }] }; })();
+  const rowsBg = () => JSON.stringify(H.procs(["bg"]).map(h => h.id));
+  const was = rowsBg(), changedAgain = [1, 2, 3].map(i => H.take("bg", lastBg, lastBg.at + i * 100, opts));
+  assert(JSON.stringify(lost("bg")) === JSON.stringify(d) && rowsBg() === was && changedAgain.every(c => !c), `the same picture taken again: the count (${JSON.stringify(lost("bg"))}, was ${JSON.stringify(d)}) and the rows as they were, nothing let go again`);
+  // (A picture whose own files pass a cap (2,500 against HIST_FILES): the oldest 500 let go and counted once; taken twice
+  // more, none taken back, the count and the rows as they were.)
+  const HB = new History(), nowB = T0 + 400000, big = { seq: 1, at: nowB, space: { id: "big" }, outside: [], alerts: [], procs: [],
+    files: Array.from({ length: 2500 }, (_, k) => ({ path: `gen/g${k}.c`, did: "write", last: nowB - 20000 - k, who: [] })) };
+  HB.take("big", big, nowB, opts);
+  const lostB = () => HB.droppedOf?.("big", "files") ?? -1, firstB = lostB(), filesB = HB.by.get("big").files.size;
+  const againB = [1, 2].map(i => HB.take("big", big, nowB + i * 100, opts));
+  // (The third take looks at every entry (the History setting changed): still none taken back.)
+  againB.push(HB.take("big", big, nowB + 300, { ...opts, keep: 1700 }));
+  assert(firstB === 2500 - HM.HIST_FILES && filesB === HM.HIST_FILES && lostB() === firstB && HB.by.get("big").files.size === filesB && againB.every(c => !c), `a picture past a cap taken again three times (the last a look at every entry): ${firstB} let go and counted once (now ${lostB()}), none taken back (changed ${againB}; fd83063's take-back counted them again: 100 -> 200)`);
+  // (Processes the same way: 1,100 ended ones in one picture, past HIST_PROCS.)
+  const HP = new History(), nowP = T0 + 500000, many = { seq: 1, at: nowP, space: { id: "many" }, outside: [], alerts: [], files: [],
+    procs: Array.from({ length: 1100 }, (_, k) => ({ id: `t-${k}@3`, name: "t", argv: ["t"], running: false, started: nowP - 9000, ended: nowP - 5000 + k, count: 1, at: "x.c", files: [] })) };
+  HP.take("many", many, nowP, opts);
+  const firstP = HP.droppedOf?.("many", "procs") ?? -1, againP = [1, 2].map(i => HP.take("many", many, nowP + i * 100, opts));
+  assert(firstP === 1100 - HM.HIST_PROCS && HP.droppedOf("many", "procs") === firstP && HP.by.get("many").procs.size === HM.HIST_PROCS && againP.every(c => !c), `1,100 ended processes in one picture: ${firstP} let go, counted once (now ${HP.droppedOf("many", "procs")}), none taken back (changed ${againP})`);
+  // (The let-go keys past the History setting forgotten (none would be taken again), the count kept.)
+  HB.take("big", { ...big, seq: 2, files: [] }, nowB + 1800 * 1000 + 30000, opts);
+  assert(HB.by.get("big").gone.files.size === 0 && lostB() === firstB, `the let-go keys past the History setting forgotten (${HB.by.get("big").gone.files.size}), the count kept (${lostB()})`);
+  H.clear(["bg"], T0 + 330000);
+  assert.deepEqual(lost("bg"), { procs: 0, files: 0 }, "a clear starts the count again");
+  pass(`(CRASH2) a busy background tab's build doesn't empty the shown space's History or a quiet tab's (40 and 30 kept; the busy tab keeps ${bgKept} processes); what the caps let go is counted per space (${d.procs} processes, ${d.files} files)`);
+  // ((CRASH3, the crash-fix2 review's L5) The let-go keys over a long busy build (2 processes ending a second, 20 files
+  // each, listed 60 s), History 5 min: once keys age out every second, a take walks only the keys due and the first young
+  // one of each list, not every key (b447a67 walked them all at almost every take: 10,000 keys at History 5 min, 73,000 at
+  // 30 min), and each key goes once it's past the History setting.)
+  {
+    const G = new History(), o = { keep: 300, life: 10, alive: () => false, shown: ["here"] }, PER = 2, FN = 20;
+    const pic = sec => {
+      const now = T0 + sec * 1000, procs = [], files = [];
+      for (let s = Math.max(0, sec - 60); s <= sec; s++) for (let j = 0; j < PER; j++) {
+        const i = s * PER + j, id = `cc-${i}@1`, end = T0 + s * 1000, own = [];
+        for (let k = 0; k < FN; k++) { const path = `obj/${i}-${k}.o`; own.push([path, 1, end - 100]); files.push({ path, did: "write", last: end - 100, who: [[id, "write", 1, end - 100]] }); }
+        if (s >= sec - 2) procs.push({ id, name: "cc", argv: ["cc"], running: false, started: end - 900, ended: end, count: 1, at: null, files: own, parent: null });
+      }
+      return { seq: sec + 1, at: now, space: { id: "bg" }, procs, files, outside: [], alerts: [] };
+    };
+    for (let sec = 0; sec <= 420; sec++) G.take("bg", pic(sec), T0 + sec * 1000, o);
+    const S = G.by.get("bg");
+    let visits = 0;
+    for (const m of [S.gone.procs, S.gone.files]) { const it = m[Symbol.iterator].bind(m); m[Symbol.iterator] = function* () { for (const x of it()) { visits++; yield x; } }; }
+    const held = S.gone.procs.size + S.gone.files.size;
+    let most = 0;
+    for (let sec = 421; sec <= 450; sec++) { visits = 0; G.take("bg", pic(sec), T0 + sec * 1000, o); most = Math.max(most, visits); }
+    const now = T0 + 450 * 1000, old = [...S.gone.procs.values(), ...S.gone.files.values()].filter(t => now - t >= 300 * 1000 + 2000).length;
+    assert(held > 2000 && most <= 200, `a take walks at most ${most} of the ${held} let-go keys (b447a67: every key at almost every take)`);
+    assert.equal(old, 0, "no key kept past the History setting (2 s of slack)");
+    pass(`(CRASH3, the crash-fix2 review's L5) the let-go keys over a long busy build (History 5 min): a take walks at most ${most} of the ${held} keys held (each list in let-go order, the walk stopped at its first young key), none kept past the History setting`);
+  }
+}
+
+// ---- 15. (CRASH3) the owner's real load: the tree's kept places bounded, the same rows drawn ------------------------
+// (On Dec 13 2026 the banner `Null"null"` came back on comet's full-screen layout 45 minutes after crash-fix went in, his
+// space far busier than any reel: every part's commands in its Kiro terminal, ~4,000 outside files a picture (8,000-16,000
+// more left out), ~150 space files, ~140 processes, ~200 alerts, ~3,000 new places a minute. Each view's tree kept a node
+// for every place it ever saw and a cache entry for every path, to NODES_MAX (60,000) before starting afresh.)
+// A look-alike of his pictures (made up: 4,000 outside files, 80 of them new every picture and 80 gone, 150 space files,
+// ~140 processes, 60 alerts), or his own with COMET_REEL=<a folder of NNNN.json(.gz)> (never in the repo: his paths).
+if (on(15)) {
+  const TM = mod.tree, N15 = Number(process.env.SOAK15_N ?? 150);
+  const scene0 = lastPic(), HOME = "/Users/owner", TMP = "/private/var/folders/00/owner/T";
+  const SPH = { id: "sph1c9a7e5b2d4f6081a3c5e7d9b1f2a40", name: "hl", folder: `${HOME}/work/hl` };
+  const proto = scene0.procs.find(p => Array.isArray(p.last30?.read)) ?? scene0.procs[0];
+  const looks = k => {
+    const at = T0 + k * 500, lo = k * 80, W = 4000, outside = [], files = [], procs = [], alerts = [];
+    const who = (id, did, t) => [[id, did, 1, t]];
+    for (let i = 0; i < 150; i++) { const t = (i + k) % 25 === 0 ? at : at - 5000 - ((i * 7919) % 120000); files.push({ path: `src/m${i % 15}/f${i}.rs`, did: i % 3 ? "read" : "write", last: t, who: who(`k-${i % 4}@1`, i % 3 ? "read" : "write", t) }); }
+    for (let j = lo; j < lo + W; j++) {
+      const t = j >= lo + W - 80 ? at - (lo + W - 1 - j) * 6 : at - 10000 - ((j * 104729) % 1500000), place = j % 3 === 0 ? `$TMPDIR/rustc${Math.floor(j / 60)}/o${j}.o` : j % 3 === 1 ? `~/.cargo/registry/src/c${j % 300}/f${j}.rs` : `${HOME}/.cache/sccache/${j % 97}/x${j}`;
+      outside.push({ path: place, did: j % 5 ? "read" : "new", last: t, who: who(`rustc-${Math.floor(j / 80)}@1`, j % 5 ? "read" : "new", t) });
+    }
+    for (let a = 0; a < 60; a++) { const p = `${HOME}/.ssh/key${a}`, t = at - a * 20000; outside.push({ path: p, did: "read", last: t, sensitive: true, who: who("cat-1@1", "read", t) }); alerts.push({ path: p, proc: "cat-1@1", at: t }); }
+    const base = { ...proto, files: [], trail: [], places: [], last30: { read: new Array(30).fill(0), written: new Array(30).fill(0) }, terminal: "t1", tab: "1", agent: "kiro" };
+    for (let i = 0; i < 10; i++) procs.push({ ...base, id: `k-${i}@1`, pid: 100 + i, name: i ? "cargo" : "kiro", argv: [i ? "cargo" : "kiro", "build"], argc: 2, parent: i ? "k-0@1" : null, running: true, started: T0, ended: null, count: 1, at: `src/m${i}/f${i}.rs`, files: [[`src/m${i}/f${i}.rs`, 1, at]] });
+    for (let n = Math.max(0, Math.floor(lo / 80) - 130); n <= Math.floor((lo + W - 1) / 80); n++) {
+      const end = at - (Math.floor((lo + W - 1) / 80) - n) * 500;
+      procs.push({ ...base, id: `rustc-${n}@1`, pid: 1000 + n, name: "rustc", argv: ["rustc", `--crate-name=c${n}`], argc: 2, parent: "k-1@1", running: end >= at, started: end - 400, ended: end >= at ? null : end, count: 1, at: null,
+        files: Array.from({ length: 50 }, (_, q) => { const j = n * 80 + q; return [j % 3 === 0 ? `$TMPDIR/rustc${Math.floor(j / 60)}/o${j}.o` : j % 3 === 1 ? `~/.cargo/registry/src/c${j % 300}/f${j}.rs` : `${HOME}/.cache/sccache/${j % 97}/x${j}`, 1, end]; }) });
+    }
+    return { comet: 1, kind: "picture", seq: 1000 + k, at, run: 7, space: { ...SPH, home: HOME, tmp: TMP, always: false, open: true, agents: ["kiro"], depth: 3, depth_all: 6 }, files, outside, procs, alerts, unseen: alerts.length, hidden_reads: 0, missed: 0, files_left: 30, outside_left: 8000 };
+  };
+  // (His own pictures when asked for: COMET_REEL names a folder of them.)
+  const REEL = process.env.COMET_REEL ?? null;
+  const reelNames = REEL ? readdirSync(REEL).filter(f => /^\d+\.json(\.gz)?$/.test(f)).sort().slice(0, N15 + 1) : null;
+  const { gunzipSync } = REEL ? await import("node:zlib") : {};
+  const picOf = k => REEL ? { comet: 1, kind: "picture", ...JSON.parse((reelNames[k].endsWith(".gz") ? gunzipSync(readFileSync(join(REEL, reelNames[k]))) : readFileSync(join(REEL, reelNames[k]))).toString("utf8")) } : looks(k);
+  const P0 = picOf(0), SP = { id: P0.space.id, index: 1, name: P0.space.name ?? "hl", named: true, folder: P0.space.folder, machine: null, branch: "main", active: true, status: "working", tabs: [{ id: "tb1", index: 1, name: "1", active: true }] };
+  const PANES = [{ pane: "p1", terminal: "t1", tab: "tb1", title: "zsh", name: null, focused: true, zoomed: false }, { pane: "p50", terminal: null, mod: "comet", tab: "tb1", title: "comet", name: null, focused: false, zoomed: false }];
+  const FK = await import(new URL("./fakecore.mjs", import.meta.url).href);
+  // (One run of the reel: the layout at 2560x1440 and a pane at 700x900 beside its terminal, History off as he runs it; at
+  // each picture what each view drew (its rows, as laid out and as drawn) and its tree's kept places; the heap after a
+  // collection at the reel's middle and end.)
+  const CH = await import(modFile("changes"));
+  const runReel = async (sweep, share = true) => {
+    if (TM.SWEEP) TM.SWEEP.on = sweep;
+    if (CH.SHARE_ON) CH.SHARE_ON.on = share;
+    const w = await world({ spaces: [SP], start: false, history: 0, props: {}, panes: PANES, claim: false, opened: [SP.id],
+      focused: { space: SP.id, tab: "tb1", pane: "p1", terminal: "t1", shown: null, agent: null, cwd: "/" }, shared: { "comet.panes": { tok1: { pane: "p50", space: SP.id, beside: "p1" } } } });
+    const core = w.core, series = new Map();
+    core.e8 = true;
+    core.series = { get: k => { let X = series.get(k); if (!X) series.set(k, X = FK.changesSeries([60000, 4])); return X; }, set: (k, v) => series.set(k, v), clear: () => series.clear(), has: k => series.has(k) };
+    w.h.clock = P0.at;
+    core.push(P0);
+    const lay = S.open(mod.main.default, {}), pane = S.open(mod.main.default, { space: SP.id, dock: "tok1" }), roots = [lay, pane];
+    const fr = async ms => { await S.settle(); if (ms) await S.advance(ms); await S.settle(); for (const r of roots) if (!w.h.dead.has(r)) S.draw(r); };
+    for (const [r, size] of [[lay, [2560, 1440]], [pane, [700, 900]]]) { w.root = r; await fr(); await w.resize(...size); }
+    w.root = lay;
+    await fr(200);
+    const out = { drawn: [], most: { nodes: 0, abs: 0, over: 0 }, heap: [] }, sw0 = TM.SWEEP?.n ?? 0;
+    // ((CRASH4, the CRASH3 review's issue 8) A gray folder's +N (r.folded) too.)
+    const proj = r => [r.key, r.kind, r.name, r.depth, r.y, r.open, r.busy, r.more, r.gray, r.folded ?? null, r.members?.length ?? 0, r.by ?? null, r.color ?? null, r.did ?? null, r.gone ?? null, Boolean(r.sens), r.ticks ?? 0, r.dead ?? null, r.live ?? null];
+    for (let k = 1; k <= N15; k++) {
+      const p = picOf(k);
+      await fr(Math.max(50, Math.min(2000, p.at - w.h.clock)));
+      core.push(p);
+      core.pictures.splice(0, core.pictures.length - 1);
+      await fr(0);
+      const ms = roots.map(r => r.monitor);
+      out.drawn.push(JSON.stringify(ms.map((m, i) => [m.seq, (m.L?.rows ?? []).map(proj), w.ids(id => id.startsWith("row:"), S.tree(roots[i]))])));
+      for (const m of ms) {
+        // (The budget: 4,096 places, or 1.25 times what the picture's records need (their places and folders) and 400 more
+        // (cc6ae68 kept up to 2 times the records; b447a67 every place.)
+        const L = m.L, recs = L?.ix?.recs?.size ?? 0, need = new Set();
+        for (const x of L?.ix?.recs?.values() ?? []) for (let n = x.n; n && !need.has(n); n = n.up0) need.add(n);
+        const room = Math.max(4096, 1.25 * Math.max(recs, need.size)) + 400;
+        out.most.nodes = Math.max(out.most.nodes, L?.nodes?.size ?? 0); out.most.abs = Math.max(out.most.abs, L?.absOf?.size ?? 0);
+        if ((L?.nodes?.size ?? 0) > room || (L?.absOf?.size ?? 0) > room) out.most.over++;
+      }
+      if (k === Math.floor(N15 / 2) || k === N15) out.heap.push(heapMb());
+      // ((CRASH4) And every 5th picture of the second half, for the trend (the sweep's cycle is a sawtooth: two points of
+      // it read as growth or shrinking by where they fall), the module caches every view shares emptied first: pure
+      // caches, filling toward their caps over the reel (the look-alike brings 80 new paths a picture, so treevis.js's
+      // OWN grows ~6 MB in the second half whatever the build), and held to them by the caps check below.)
+      if (k > N15 / 2 && k % 5 === 0) (out.trend ??= []).push([k, heapNoCaches()]);
+      // ((CRASH4) A series table holds no more than its pictures: what's gone from them let go.)
+      if (CH.sharesNow) { const most = Math.max(0, ...CH.sharesNow().map(t => t[2])), n = (p.files?.length ?? 0) + (p.outside?.length ?? 0); out.tableOver = Math.max(out.tableOver ?? 0, most - n); }
+      // (What the test world keeps of its own (its logs of calls and reads) trimmed: it isn't comet's.)
+      for (const a of [core.calls, core.unfolds, core.changesGiven, w.h.events, w.h.execs, w.h.setProps, w.h.reads]) if (Array.isArray(a) && a.length > 50) a.splice(0, a.length - 20);
+    }
+    noErrors(w);
+    out.seqs = roots.map(r => r.monitor.seq);
+    out.sweeps = (TM.SWEEP?.n ?? 0) - sw0;
+    // ((CRASH4) What the two views' Books hold of one picture as one object (changes.js SHARE).)
+    { const [a, b] = roots.map(r => r.monitor.book), ids = new Set([...(a?.F?.e ?? []), ...(a?.O?.e ?? [])].filter(Boolean)); let same = 0, all = 0; for (const x of [...(b?.F?.e ?? []), ...(b?.O?.e ?? [])]) if (x) { all++; if (ids.has(x)) same++; } out.shared = [same, all]; }
+    for (const r of roots) await S.closeCopy(r);
+    out.tables = CH.sharesNow ? CH.sharesNow().length : 0;
+    w.root = null;
+    if (TM.SWEEP) TM.SWEEP.on = true;
+    if (CH.SHARE_ON) CH.SHARE_ON.on = true;
+    return out;
+  };
+  // (The sweep itself: a place that needn't stay goes only once nothing staying is under it, so a folder found again is
+  // the one its places point to.)
+  if (TM.sweepNodes) {
+    const mk = (a, up0) => ({ a, up0 }), top = mk("/", null), x = mk("/x", top), y = mk("/x/y", x), z = mk("/z", top), m = new Map([["/", top], ["/x", x], ["/x/y", y], ["/z", z]]);
+    TM.sweepNodes(m, top, n => n === y);
+    assert.deepEqual([...m.keys()].sort(), ["/", "/x", "/x/y"], `a folder with a staying place under it stays, an empty one goes (${[...m.keys()]})`);
+  }
+  const cut = await runReel(true);
+  // ((CRASH3) The module caches every view shares (build.js keep) within their caps. ((CRASH4, the CRASH3 review's issue 7)
+  // The paths' own-file answers (treevis.js OWN) keep their cap of 20,000 (OWN_MAX: CRASH3's cut to 8,192 was held back);
+  // the check read 8,192 and passed only while 150 pictures didn't fill OWN.)
+  const caches = [...(globalThis["comet.build"]?.caches ?? [])].map(c => c.size).sort((a, b) => b - a);
+  // (A whole soak run's section 7 leaves a later build in the VM's registry, its caches let go: then nothing to read here.)
+  if (caches.length) assert(caches[0] <= (mod.treevis?.OWN_MAX ?? 20000), `the shared module caches hold at most ${caches[0]} entries each, within OWN's cap (${caches.slice(0, 4).join(", ")})`);
+  // (The layout with a search typed that every path matches (the visible set's lit paths: the layout that takes the
+  // entries whole, stamping the places it uses), laid out picture after picture from the one before: its kept places bounded too, its rows the same
+  // as with every place kept.)
+  if (TM.SWEEP) {
+    const lay = sweep => {
+      TM.SWEEP.on = sweep;
+      let B = null, most = 0;
+      const rows = [];
+      for (let k = 0; k <= Math.min(N15, 120); k++) {
+        const p = picOf(k), lit = new Set([...p.outside.map(e => e.path), ...p.files.map(e => e.path)]);
+        B = TM.treeLayout(p, { before: B, now: p.at, visible: { lit, held: new Set(), gray: false }, tries: undefined });
+        most = Math.max(most, B.nodes.size);
+        rows.push(JSON.stringify(B.rows.map(r => [r.key, r.kind, r.name, r.depth, r.y, r.open, r.busy, r.more, r.members?.length ?? 0, r.by ?? null, r.did ?? null, Boolean(r.sens), r.dead ?? null])));
+      }
+      TM.SWEEP.on = true;
+      return { rows, most };
+    };
+    const a = lay(true), b = lay(false), bad = a.rows.findIndex((r, i) => r !== b.rows[i]);
+    assert(bad < 0, `a search's layout: the same rows with the places let go as with every place kept (picture ${bad} differs)`);
+    // (Its places past NODES_SWEEP let go down to what the layout used: fewer than with every place kept.)
+    assert(b.most > a.most, `a search's layout keeps at most ${a.most} places (every place kept: ${b.most})`);
+  }
+  assert(cut.seqs.every(s => s === P0.seq + N15 || REEL), `(both views took the reel's last picture: ${cut.seqs})`);
+  assert.equal(cut.most.over, 0, `each view's kept places stay within max(4096, 1.25 x what its records need) + 400: at most ${cut.most.nodes} nodes, ${cut.most.abs} places cached (b447a67: one for every place ever seen, to 60,000; cc6ae68: up to 2 x the records)`);
+  assert(TM.SWEEP === undefined || cut.sweeps <= Math.max(4, N15 / 5), `the sweep runs now and then, not at every picture (${cut.sweeps} sweeps in ${N15} pictures, two views)`);
+  // ((CRASH4) The growth over the second half by a least-squares line through its samples, not its two ends: a comment-only
+  // change read +7.2 MB by the ends (68.0 -> 75.2) where the line reads the same run's trend.)
+  const fit = pts => { const n = pts.length, mx = pts.reduce((a, q) => a + q[0], 0) / n, my = pts.reduce((a, q) => a + q[1], 0) / n; let sxy = 0, sxx = 0; for (const [x, y] of pts) { sxy += (x - mx) * (y - my); sxx += (x - mx) ** 2; } return sxx ? sxy / sxx : 0; };
+  const grew = cut.trend?.length >= 4 ? fit(cut.trend) * (N15 - N15 / 2) : cut.heap[1] - cut.heap[0];
+  // (His own reel's first minutes are its steepest: 4,138 places at the start, 11,428 a minute on, the shared caches filling
+  // to their caps meanwhile; flat over the whole reel (crash3's heap.mjs: 39-52 MB for 10 minutes), so 12 MB of slack there.)
+  // (The look-alike's second half trends +6.1-6.5 MB on c385477 and on this build alike (its places grow toward the sweep's
+  // next 25%): 8 MB there.)
+  assert(grew < (REEL ? 12 : 8), `the heap after a collection flat over the reel's second half (${cut.heap.map(x => x.toFixed(1)).join(" -> ")} MB; its trend ${grew.toFixed(1)} MB)`);
+  // ((CRASH4) One copy of what didn't change for both views: the same rows laid out and drawn as with a copy each, most of
+  // the pane's entries the layout's own objects, the heap lower, and no table left once both views close.)
+  if (CH.SHARE_ON) {
+    const own = await runReel(true, false);
+    const bad = cut.drawn.findIndex((d, i) => d !== own.drawn[i]);
+    assert(bad < 0, `with one copy of each unchanged entry for both views, both lay out and draw the same rows as with a copy each (picture ${bad + 1} differs)`);
+    assert(cut.shared[1] > 0 && cut.shared[0] >= 0.9 * cut.shared[1] && own.shared[0] === 0, `the pane's entries are the layout's own objects: ${cut.shared[0]} of ${cut.shared[1]} (a copy each: ${own.shared[0]})`);
+    assert(cut.tables === 0, `no series table left once both views close (${cut.tables})`);
+    assert((cut.tableOver ?? 0) <= 200, `a series table holds no more than its pictures' entries (at most ${cut.tableOver ?? 0} more than the newest picture's; what left them let go)`);
+    const lo = (cut.heap[0] + cut.heap[1]) / 2, hi = (own.heap[0] + own.heap[1]) / 2;
+    console.log(`  (CRASH4) heap after a collection, both views, one copy of each unchanged entry: ${cut.heap.map(x => x.toFixed(1)).join(" -> ")} MB; a copy each: ${own.heap.map(x => x.toFixed(1)).join(" -> ")} MB`);
+    assert(lo < hi, `one copy of each unchanged entry holds less (${lo.toFixed(1)} against ${hi.toFixed(1)} MB)`);
+    pass(`(CRASH4) ${REEL ? "his own pictures" : "the look-alike"}: one copy of each unchanged entry for both views (${cut.shared[0]} of the pane's ${cut.shared[1]} entries the layout's), the same rows laid out and drawn, the heap ${lo.toFixed(1)} against ${hi.toFixed(1)} MB with a copy each, no table left after`);
+  }
+  if (TM.SWEEP) {
+    const all = await runReel(false);
+    const bad = cut.drawn.findIndex((d, i) => d !== all.drawn[i]);
+    assert(bad < 0, `with the places let go, both views lay out and draw the same rows as with every place kept (picture ${bad + 1} differs)`);
+    assert(all.most.nodes > cut.most.nodes, `(kept, the tree held ${all.most.nodes} nodes against ${cut.most.nodes})`);
+    pass(`(CRASH3) ${REEL ? "his own pictures" : "a look-alike of the owner's real load"} (${N15} pictures, the layout and a pane): each view's tree keeps at most ${cut.most.nodes} places and ${cut.most.abs} cached (every place kept: ${all.most.nodes}), the heap after a collection ${cut.heap.map(x => x.toFixed(1)).join(" -> ")} MB, the same rows laid out and drawn at every picture as with every place kept`);
+  }
+}
+
+// ---- 16. (CRASH4) a job Herdr cut off mid-way is seen at once and undone ---------------------------------------------
+// (Herdr aborts a job (an async function's tail after an await) that runs past its budget, "error in a promise
+// continuation: interrupted", and runs no finally; whatever awaited it never goes on. In CRASH3's gate on the owner's
+// real load each such line was followed 10-14 s later by a tree layout whose rowOf kept paths that had left (its files
+// strip drew 1,297 of his files as live where none was, for the view's life; fd83063 and b447a67 the same), the view held
+// its picture ~48 s (its loop waited on the dead chain until loopCheck's 45 s) and its fields held the staged picture
+// under the layout before. Here a job is cut as Herdr cuts it: the work runs under node's vm timeout, whose termination
+// skips every finally as QuickJS's interrupt does, spinning in a trap entry's getter where the cut lands; the async
+// function that ran it never settles (CUT).)
+if (on(16)) {
+  // (The stub's clock as a world starts: the pictures' times from it.)
+  const CUT = Symbol("cut"), spin = { on: false, hit: 0 }, C0 = 1796731733998;
+  const cutIn = fn => {
+    globalThis.__crash4cut = () => { spin.on = true; fn(); };
+    try { vm.runInThisContext("globalThis.__crash4cut()", { timeout: 150 }); } catch (e) { if (e?.code !== "ERR_SCRIPT_EXECUTION_TIMEOUT") throw e; }
+    spin.on = false; delete globalThis.__crash4cut;
+  };
+  // (An entry whose path, read while the trap is on, spins until the vm's timeout ends the job.)
+  const trapped = (e, key = "path") => { const v = e[key], o = { ...e }; Object.defineProperty(o, key, { enumerable: true, get() { if (spin.on) { spin.hit++; for (;;) { /* the job runs past its budget */ } } return v; } }); return o; };
+  const never = () => new Promise(() => {});
+  const NAMES = Array.from({ length: 300 }, (_, i) => `src/m${i % 12}/f${i}.rs`);
+  // (A picture of N touched files: each NAMES entry a path, or [path, its touch].)
+  const picN = (seq, at, names) => { const b = lastPic(); return { ...b, seq, at, files: names.map(n => { const [path, t] = Array.isArray(n) ? n : [n, at]; return { path, did: "read", last: t, who: [[b.procs[0].id, "read", 1, t]] }; }), outside: [], alerts: [], unseen: 0, files_left: 0, outside_left: 0 }; };
+  const members = L => (L?.rows ?? []).reduce((n, r) => n + (r.members?.length ?? 0), 0);
+  // (What each frame must hold, whatever the loop does: the drawn picture and layout one pair; every path rowOf holds in
+  // a row's members, and the files Inspector listing those alone; no row drawn live past its end by more than LATE.)
+  // (LATE: a cut of the very relayout that lets a row go is seen at the next check (LOOP_CHECK_MS), the row gone a
+  // relayout later.)
+  const LATE = 1200, PART = process.env.SOAK16_PART ?? null, part = x => PART === null || PART === x;
+  // (Each kind's first failure, by kind: half, rowOf, files, late.)
+  // (Until FILES_LATE (a commit's cut: part d), the files Inspector may still list the picture before's rows.)
+  let FILES_LATE = -Infinity;
+  const holds = (m, at, seen = {}, late = LATE) => {
+    const L = m.L?.mode === "tree" ? m.L : null;
+    if (!L || !m.pic) return seen;
+    if (Number(L.seq) !== Number(m.pic.seq)) seen.half ??= `${at}: the drawn picture is seq ${m.pic.seq} under the layout of seq ${L.seq} (half applied)`;
+    if (L.rowOf.size !== members(L)) seen.rowOf ??= `${at}: rowOf holds ${L.rowOf.size} paths, the rows' members ${members(L)} (paths that left kept as live)`;
+    // (The render that first sees a cut draws the rows it has; its undoing comes a turn on (cutDue meanwhile).)
+    const n = m.F?.rows?.length;
+    if (m.F && n !== members(L) && !m.cutDue && Date.now() >= FILES_LATE) seen.files ??= `${at}: the files Inspector lists ${n} files, the tree's rows hold ${members(L)} live ones`;
+    // (Every file here is read: the chips' read count is the live files.)
+    const c = m.countsFor?.L === L ? m.countsFor.n : null;
+    if (c && c.read !== members(L) && !m.cutDue) seen.chips ??= `${at}: the read chip counts ${c.read}, the tree's rows hold ${members(L)} live files`;
+    const past = (L.rows ?? []).find(r => r.live && Number.isFinite(r.ends) && r.ends + late < m.now());
+    if (past) seen.late ??= `${at}: row ${past.key} drawn live ${Math.round(m.now() - past.ends)} ms past its end`;
+    return seen;
+  };
+  const none = o => Object.keys(o).length === 0;
+  // (Every render of M looks: the picture and layout it draws one pair, before any timer has run.)
+  // (And after every layout put in the drawn fields: a relayout made at once, a picture's commit, a relayout's commit.)
+  const watch = (m, seen) => {
+    const r0 = m.render.bind(m); m.render = cx => { const out = r0(cx); if (m.L?.mode === "tree" && m.pic && Number(m.L.seq) !== Number(m.pic.seq)) seen.drawnHalf ??= `a render drew seq ${m.pic.seq} under the layout of seq ${m.L.seq}`; return out; };
+    // (What the files Inspector draws, when it draws: a commit's refresh and a relayout's.)
+    const d0 = m.drawFiles.bind(m); m.drawFiles = (...a) => { const out = d0(...a); holds(m, "at the files Inspector's draw", seen); return out; };
+  };
+  // (A render of the copy now, as Herdr draws whenever anything notifies: the stub draws only views told to.)
+  const drawNow = w => call(w, cx => cx.notify());
+  if (part("a")) {
+    // (a) A staged picture's tree stage cut off in the middle of the index's changes (its paths that left handed on, ix.lay
+    // not moved): the next picture drawn within 3 s, and every frame meanwhile and after holds.
+    const T = C0 + 1000;
+    const w = await world({ pics: [picN(5000, T, NAMES)], history: 0, size: [2400, 1300] });
+    await w.frame(5); await w.frame(60); await w.frame(60);
+    const m = w.monitor();
+    assert(m.pic?.seq === 5000 && m.L?.mode === "tree" && members(m.L) === 300, `(P0 drawn: ${m.pic?.seq}, ${members(m.L)} live)`);
+    const bad = {};
+    watch(m, bad);
+    await w.frame(8600);
+    // (P1 at T + 9 s: 200 of P0's files gone, a new one (the trap) last.)
+    const P1 = picN(5001, T + 9000, [...NAMES.slice(0, 100), "src/trap.rs"]);
+    const ts = m.takeStaged.bind(m);
+    m.takeStaged = (pic, cx) => { if (Number(pic?.seq) === 5001) pic.files = pic.files.map(e => (e.path === "src/trap.rs" ? trapped(e) : e)); return ts(pic, cx); };
+    const sr = m.stageRun.bind(m);
+    let cutAt = null;
+    m.stageRun = (St, name, cx) => {
+      if (cutAt !== null || name !== "tree" || St.relay || Number(St.pic?.seq) !== 5001) return sr(St, name, cx);
+      cutAt = Date.now();
+      cutIn(() => sr(St, name, cx));
+      throw CUT;
+    };
+    const ps = m.picStaged.bind(m);
+    m.picStaged = (job, cx) => ps(job, cx).catch(e => (e === CUT ? never() : Promise.reject(e)));
+    m.workWas = 1000;
+    w.core.push(P1);
+    for (let i = 0; i < 40 && cutAt === null; i++) { await S.settle(); await S.advance(5); }
+    assert(cutAt !== null && spin.hit === 1, `(P1's tree stage cut off in the index's changes: ${cutAt !== null}, the trap hit ${spin.hit})`);
+    await drawNow(w);
+    const loops = m.stuckLoops ?? 0;
+    const P2 = picN(5002, T + 9500, [...NAMES.slice(0, 100), "src/trap.rs", "src/new.rs"]);
+    let drawn2 = null;
+    for (let t = 0; t <= 14000; t += 100) {
+      if (t === 500) w.core.push(P2);
+      await w.frame(100);
+      holds(m, `${t} ms after the cut`, bad);
+      if (drawn2 === null && Number(m.pic?.seq) === 5002) drawn2 = t;
+    }
+    assert(none(bad), `every frame after the cut holds: ${JSON.stringify(bad)}`);
+    assert(drawn2 !== null && drawn2 <= 3000, `the next picture drawn ${drawn2} ms after the cut (at most 3 s; c385477: ~45 s, the loop waiting on the dead chain)`);
+    assert((m.cuts ?? 0) >= 1 && (m.stuckLoops ?? 0) === loops + 1, `the cut seen (cuts ${m.cuts}) and the loop started again once (${(m.stuckLoops ?? 0) - loops})`);
+    noErrors(w);
+  }
+  if (part("b")) {
+    // (b) The loop's own job cut off in the middle of the Book's apply of a changes answer: within 3 s it asks again, a whole
+    // picture (the Book let go), and draws the newest; every frame holds.
+    const T = C0 + 1000;
+    const w = await world({ pics: [picN(6000, T, NAMES)], history: 0, size: [2400, 1300] });
+    await w.frame(5); await w.frame(60); await w.frame(60);
+    const m = w.monitor(), proto = Object.getPrototypeOf(m), bad = {};
+    watch(m, bad);
+    // (The loop started again under the wrapper below: a loop Herdr cuts off never settles.)
+    m.loop = (cx, g, r) => proto.loop.call(m, cx, g, r).catch(e => (e === CUT ? never() : Promise.reject(e)));
+    await call(w, cx => { m.loopRun++; m.looping = true; m.wake?.(); const gen = m.gen, run = m.loopRun; cx.spawn(async cx => { try { await m.loop(cx, gen, run); } finally { if (m.gen === gen && m.loopRun === run) m.looping = false; } }); });
+    await w.frame(100);
+    const ct = m.changesTake.bind(m);
+    let cutAt = null;
+    m.changesTake = (a, key, way) => {
+      if (cutAt !== null || a?.kind !== "changes" || Number(a.seq) !== 6001) return ct(a, key, way);
+      cutAt = Date.now();
+      const set = a.files?.set;
+      if (Array.isArray(set) && set.length) set[set.length - 1] = trapped(set[set.length - 1]);
+      cutIn(() => ct(a, key, way));
+      throw CUT;
+    };
+    // (Two new files: a changes answer of two entries set, the trap the last.)
+    const old = NAMES.map(n => [n, T]);
+    w.core.push(picN(6001, T + 2000, [...old, "src/b1.rs", "src/b2.rs"]));
+    for (let i = 0; i < 60 && cutAt === null; i++) await w.frame(50);
+    assert(cutAt !== null && spin.hit === (part("a") ? 2 : 1), `(the loop cut off in the Book's apply of 6001: ${cutAt !== null}, the trap hit ${spin.hit})`);
+    await drawNow(w);
+    const asks0 = w.core.calls.filter(c => c[0] === "next").length;
+    w.core.push(picN(6002, T + 2500, [...old, ["src/b1.rs", T + 2000], ["src/b2.rs", T + 2000], "src/b3.rs"]));
+    let drawn = null;
+    for (let t = 0; t <= 6000; t += 100) {
+      await w.frame(100);
+      holds(m, `${t} ms after the cut`, bad);
+      if (drawn === null && Number(m.pic?.seq) === 6002) drawn = t;
+    }
+    const asks = w.core.calls.filter(c => c[0] === "next").slice(asks0);
+    assert(none(bad), `every frame after the loop's cut holds: ${JSON.stringify(bad)}`);
+    assert(drawn !== null && drawn <= 3000 && asks.length >= 1 && !asks[0].includes("--after"), `the loop asked again at once for a whole picture (${JSON.stringify(asks[0])}) and drew the newest ${drawn} ms after the cut (c385477: no ask for ~45 s)`);
+    noErrors(w);
+  }
+  if (part("c")) {
+    // (c) A loop that's only slow is never started again: a quiet space (each ask waits its 20 s), the window hidden a while
+    // (2 s sleeps), a picture whose answer takes 8 s to come: no cut seen, no loop started again, one ask out at a time.
+    const T = C0 + 1000;
+    const w = await world({ pics: [picN(7000, T, NAMES)], history: 0, size: [2400, 1300] });
+    await w.frame(5); await w.frame(60); await w.frame(60);
+    const m = w.monitor(), loops = m.stuckLoops ?? 0;
+    let most = 0;
+    for (let t = 0; t < 70000; t += 250) {
+      // (A wake 5 s into an ask (the folders to unfold changed): the loop asks again; the first exec ends ~15 s on, during
+      // the second's wait, and says nothing of it.)
+      if (t === 5000) await call(w, () => m.wake?.());
+      if (t === 20000) w.h.win = { visible: false };
+      if (t === 30000) w.h.win = undefined;
+      if (t === 40000) { w.core.sleep.next = 8000; w.core.push(picN(7001, T + 40000, NAMES)); }
+      if (t === 52000) w.core.sleep.next = 0;
+      await w.frame(250);
+      most = Math.max(most, m.asks ?? 0);
+    }
+    assert((m.cuts ?? 0) === 0 && (m.stuckLoops ?? 0) === loops, `a slow loop is left alone: cuts ${m.cuts ?? 0}, loops started again ${(m.stuckLoops ?? 0) - loops}`);
+    // (A wake leaves the call it ended running (its answer left aside, as before): two out at most, then.)
+    assert(most <= 2 && Number(m.pic?.seq) === 7001, `at most the woken call and the new one out at once (${most}), the slow answer drawn (${m.pic?.seq})`);
+    noErrors(w);
+  }
+  if (part("d")) {
+    // (d) The commit cut off after its swap (in the flow's take): no stage's swap is left, only the chain's own mark shows
+    // it; the next picture drawn within 3 s all the same.
+    const T = C0 + 1000;
+    const w = await world({ pics: [picN(8000, T, NAMES)], history: 0, size: [2400, 1300] });
+    await w.frame(5); await w.frame(60); await w.frame(60);
+    const m = w.monitor(), bad = {};
+    watch(m, bad);
+    const ft = m.flowTake.bind(m);
+    let cutAt = null;
+    m.flowTake = (now, vis) => {
+      if (cutAt !== null || Number(m.pic?.seq) !== 8001 || !m.staging) return ft(now, vis);
+      cutAt = Date.now();
+      cutIn(() => { for (;;) { /* the commit runs past its budget */ } });
+      throw CUT;
+    };
+    const ps = m.picStaged.bind(m);
+    m.picStaged = (job, cx) => ps(job, cx).catch(e => (e === CUT ? never() : Promise.reject(e)));
+    m.workWas = 1000;
+    w.core.push(picN(8001, T + 1000, [...NAMES.map(n => [n, T]), "src/d1.rs"]));
+    for (let i = 0; i < 60 && cutAt === null; i++) { await S.settle(); await S.advance(5); }
+    assert(cutAt !== null && !m.swap, `(the commit of 8001 cut off in the flow's take, no swap left: ${cutAt !== null})`);
+    FILES_LATE = Date.now() + (mod.main.LOOP_BACK_MS ?? 1000) + (mod.main.LOOP_CHECK_MS ?? 1000) + 100;
+    await drawNow(w);
+    w.core.push(picN(8002, T + 1500, [...NAMES.map(n => [n, T]), ["src/d1.rs", T + 1000], "src/d2.rs"]));
+    let drawn = null;
+    // (A commit's cut shows only by the chain's own mark, which counts once LOOP_BACK_MS old: until the next check after
+    // that, the files Inspector may still list the picture before's rows.)
+    for (let t = 0; t <= 6000; t += 100) {
+      await w.frame(100);
+      holds(m, `${t} ms after the cut`, bad);
+      if (drawn === null && Number(m.pic?.seq) === 8002) drawn = t;
+    }
+    assert(none(bad) && drawn !== null && drawn <= 3000, `a commit cut off: every frame holds (${JSON.stringify(bad)}) and the next picture drawn ${drawn} ms after (c385477: ~45 s)`);
+    noErrors(w);
+  }
+  if (part("g")) {
+    // (g) A death's relayout cut off in its tree stage while the rows' ends are taken from the index's heap (some rows let
+    // go, rowOf not told), the space quiet (no newer picture): the rows go at their end all the same, and rowOf and the
+    // files Inspector hold no path whose row went.
+    const T = C0 + 1000;
+    const w = await world({ pics: [picN(9700, T, NAMES)], history: 0, size: [2400, 1300] });
+    await w.frame(5); await w.frame(60); await w.frame(60);
+    const m = w.monitor(), bad = {};
+    watch(m, bad);
+    assert(m.L?.ix?.recs?.size === 300, `(P0 laid out from the index: ${m.L?.ix?.recs?.size} records)`);
+    // (Every record's entry: its path, read while the trap is on, spins at the 120th read: past the first rows let go.)
+    let reads = 0;
+    for (const x of m.L.ix.recs.values()) { const e = x.e, v = e.path; Object.defineProperty(e, "path", { enumerable: true, configurable: true, get() { if (spin.on && ++reads === 120) { spin.hit++; for (;;) { /* past its budget */ } } return v; } }); }
+    const sr = m.stageRun.bind(m);
+    let cutAt = null;
+    m.stageRun = (St, name, cx) => {
+      if (cutAt !== null || name !== "tree" || !St.relay || m.now() < T + 10000) return sr(St, name, cx);
+      cutAt = Date.now();
+      cutIn(() => sr(St, name, cx));
+      throw CUT;
+    };
+    const rs = m.relayStaged.bind(m);
+    m.relayStaged = cx => rs(cx).catch(e => (e === CUT ? never() : Promise.reject(e)));
+    m.layWas = 1000;
+    const hit0 = spin.hit;
+    // (The cut of the very relayout that lets the rows go is seen at the next check (LOOP_CHECK_MS): rows go within LATE.)
+    for (let t = 0; t <= 14000; t += 100) {
+      await w.frame(100);
+      m.layWas = 1000;
+      holds(m, `${t} ms on`, bad);
+    }
+    assert(cutAt !== null && spin.hit === hit0 + 1, `(the death's relayout cut off in its tree stage: ${cutAt !== null}, the trap hit ${spin.hit - hit0})`);
+    assert(none(bad) && members(m.L) === 0, `a death's relayout cut off: the rows go at their end and nothing of them stays (${JSON.stringify(bad)}; ${members(m.L)} live at the end)`);
+    noErrors(w);
+  }
+  if (part("f")) {
+    // (f) A staged picture's counts stage cut off in the chips' live counts (tabs.js LiveCounts, kept from picture to
+    // picture, shared with the drawn one): the chips count as the picture says afterwards.
+    const T = C0 + 1000;
+    const w = await world({ pics: [picN(9500, T, NAMES)], history: 0, size: [2400, 1300] });
+    await w.frame(5); await w.frame(60); await w.frame(60);
+    const m = w.monitor(), bad = {};
+    watch(m, bad);
+    m.counts(); await w.frame(60);
+    const P1 = picN(9501, T + 1000, [...NAMES.slice(0, 200).map(n => [n, T]), "src/f1.rs", "src/f2.rs"]);
+    // (A changes answer: the Book keeps its entries, and the chips' counts read them through the picture's change log.)
+    const ct = m.changesTake.bind(m);
+    m.changesTake = (a, key, way) => { const set = a?.files?.set; if (a?.kind === "changes" && Number(a.seq) === 9501 && Array.isArray(set)) a.files.set = set.map(e => (e.path === "src/f2.rs" ? trapped(e, "last") : e)); return ct(a, key, way); };
+    const sr = m.stageRun.bind(m);
+    let cutAt = null;
+    m.stageRun = (St, name, cx) => {
+      if (cutAt !== null || name !== "counts" || St.relay || Number(St.pic?.seq) !== 9501) return sr(St, name, cx);
+      cutAt = Date.now();
+      cutIn(() => sr(St, name, cx));
+      throw CUT;
+    };
+    const ps = m.picStaged.bind(m);
+    m.picStaged = (job, cx) => ps(job, cx).catch(e => (e === CUT ? never() : Promise.reject(e)));
+    const hit0 = spin.hit;
+    m.workWas = 1000;
+    w.core.push(P1);
+    for (let i = 0; i < 60 && cutAt === null; i++) { await S.settle(); await S.advance(5); }
+    assert(cutAt !== null && spin.hit === hit0 + 1, `(9501's counts stage cut off in the live counts: ${cutAt !== null}, the trap hit ${spin.hit - hit0})`);
+    // (The whole picture asked after the cut comes 2.5 s later: the drawn picture's chips are counted meanwhile.)
+    w.core.sleep.next = 2500;
+    await drawNow(w);
+    for (let t = 0; t <= 4000; t += 100) { await w.frame(100); m.counts(); holds(m, `${t} ms after the cut`, bad); if (t === 3000) w.core.sleep.next = 0; }
+    assert(none(bad), `a counts stage cut off: the chips count as the picture says (${JSON.stringify(bad)})`);
+    noErrors(w);
+  }
+  if (part("h")) {
+    // (h) A chain that died with no mark of its own (a cut in a window no mark covers, or a wait lost): the 10 s let-go
+    // (stagingNow) frees the view, and the loop that waited on that chain starts again within a second of it (the CRASH3
+    // review's issue 6), not 45 s after its last beat.
+    const T = C0 + 1000;
+    const w = await world({ pics: [picN(9800, T, NAMES)], history: 0, size: [2400, 1300] });
+    await w.frame(5); await w.frame(60); await w.frame(60);
+    const m = w.monitor();
+    let lost = 0;
+    const ps = m.picStaged.bind(m);
+    m.picStaged = (job, cx) => (lost++ ? ps(job, cx) : (m.chainWork = 0, never()));
+    m.workWas = 1000;
+    w.core.push(picN(9801, T + 1000, [...NAMES.map(n => [n, T]), "src/h1.rs"]));
+    for (let i = 0; i < 40 && !lost; i++) { await S.settle(); await S.advance(5); }
+    assert(lost === 1 && m.staging, `(the chain died with no mark: ${lost}, staging ${m.staging})`);
+    w.core.push(picN(9802, T + 1500, [...NAMES.map(n => [n, T]), ["src/h1.rs", T + 1000], "src/h2.rs"]));
+    let drawn = null;
+    for (let t = 0; t <= 20000 && drawn === null; t += 250) { await w.frame(250); if (Number(m.pic?.seq) === 9802) drawn = t; }
+    const STUCK = mod.main.STAGE_STUCK_MS ?? 10000;
+    assert(drawn !== null && drawn <= STUCK + 2500, `a loop waiting on a chain let go goes on within a second or two of the let-go: drawn ${drawn} ms on (c385477: ~45 s)`);
+    noErrors(w);
+  }
+  if (part("i")) {
+    // (i) The loop's continuation cut off at its very first statement after a wait ended (the budget spent by the jobs
+    // before it in the batch): no mark of its own set, only the wait's end noted (loopBack). Started again within 3 s.
+    const T = C0 + 1000;
+    const w = await world({ pics: [picN(9900, T, NAMES)], history: 0, size: [2400, 1300] });
+    await w.frame(5); await w.frame(60); await w.frame(60);
+    const m = w.monitor(), proto = Object.getPrototypeOf(m), bad = {};
+    watch(m, bad);
+    m.loop = (cx, g, r) => proto.loop.call(m, cx, g, r).catch(e => (e === CUT ? never() : Promise.reject(e)));
+    await call(w, cx => { m.loopRun++; m.looping = true; m.wake?.(); const gen = m.gen, run = m.loopRun; cx.spawn(async cx => { try { await m.loop(cx, gen, run); } finally { if (m.gen === gen && m.loopRun === run) m.looping = false; } }); });
+    await w.frame(100);
+    // (m.closed, read by the loop's first statement (stale), throws once while armed: the job ends there.)
+    let armed = false, closedV = Boolean(m.closed), fired = 0;
+    Object.defineProperty(m, "closed", { configurable: true, get() { if (armed && /stale/.test(new Error().stack ?? "")) { armed = false; fired++; throw CUT; } return closedV; }, set(v) { closedV = v; } });
+    armed = true;
+    w.core.push(picN(9901, T + 1000, [...NAMES.map(n => [n, T]), "src/i1.rs"]));
+    for (let i = 0; i < 40 && !fired; i++) await w.frame(50);
+    assert(fired === 1, `(the loop's continuation cut off at its first statement: ${fired})`);
+    w.core.push(picN(9902, T + 1500, [...NAMES.map(n => [n, T]), ["src/i1.rs", T + 1000], "src/i2.rs"]));
+    let drawn = null;
+    for (let t = 0; t <= 6000 && drawn === null; t += 100) { await w.frame(100); holds(m, `${t} ms after`, bad); if (Number(m.pic?.seq) === 9902) drawn = t; }
+    assert(none(bad) && drawn !== null && drawn <= 3000, `a continuation cut at its first statement: seen from its wait's end (loopBack), the newest drawn ${drawn} ms after (${JSON.stringify(bad)}; c385477: ~45 s)`);
+    noErrors(w);
+  }
+  if (part("e")) {
+    // (e) The marks' rule (cutMark) where no trap can reach in node: a wait of the loop's that ended LOOP_BACK_MS ago with
+    // no going on (its answer's reading cut off: core's hook said the exec settled) is a cut; one that ended a moment ago
+    // isn't yet; an old exec's reaction after a wake ended its race says nothing of the wait the loop is in now.
+    const w = await world({ pics: [picN(9000, C0 + 1000, NAMES)], history: 0 });
+    await w.frame(5); await w.frame(60);
+    const m = w.monitor(), BACK = mod.main.LOOP_BACK_MS ?? 1000;
+    assert(typeof m.cutMark === "function", "(a copy can say whether a job of its was cut off: cutMark; c385477 has none)");
+    const now = Date.now();
+    // (A work mark counts once LOOP_BACK_MS old: the beat (loopAt) that long ago.)
+    const at = o => { Object.assign(m, { looping: true, loopWork: 0, loopOn: "ask", loopBack: null, loopTok: 7, staging: false, chainWork: 0, chainBack: null, loopAt: now - BACK - 1 }, o); return m.cutMark().loop; };
+    assert(at({ loopBack: now - BACK - 1 }) === true, "a wait that ended a second ago with no beat since: cut");
+    assert(at({ loopBack: now - 100 }) === false, "one that ended a moment ago: not yet");
+    assert(at({ loopBack: null }) === false && at({ loopOn: null, loopBack: now - 5000 }) === false, "no end noted, or the loop going on (its beat cleared the wait): no cut");
+    assert(at({ loopWork: m.loopRun + 1 }) === true && at({ loopWork: m.loopRun + 2 }) === false && at({ loopWork: 0, loopOn: null }) === false, "a loop at work seen from outside: cut (its own run's mark only, the first run's too)");
+    assert(at({ loopWork: m.loopRun + 1, loopAt: now - 100 }) === false, "a work mark a moment old isn't a cut yet (an unmarked wait that ends soon)");
+    // (The stale reaction: the loop's real idle and back, through a wake.)
+    Object.assign(m, { loopWork: 0, loopOn: null, loopBack: null });
+    await w.frame(100);
+    assert.equal(m.cutMark().loop, false, "(the live loop: no cut)");
+    noErrors(w);
+  }
+  pass("(CRASH4) a job Herdr cut off mid-way is seen at once and undone: a staged picture's tree stage cut in the index's changes, the loop's own job cut in the Book's apply and a commit cut after its swap each leave no half-applied picture, no path kept in rowOf or the files Inspector after it left, no row live past its end; the newest picture drawn within 3 s; the marks' rule; a slow loop never started again");
+}
+
+// ---- 17. (CRASH4, the CRASH3 review's issues 2-4 and 9) two layouts made from one layout before -----------------------
+// (A staged picture's layout is made from beforeOf(the drawn layout); when it's let go or begun again, the drawn picture
+// is laid out again from the same layout. Two layouts from one layout before: c385477 gave both the same gen, so the
+// second took the first's nodes for done (fresh's cg) and drew its plans, chains and counts; and a held or searched (whole)
+// layout reset and swept the node map the layout before's quick index owns, which a quick layout from it went on from.)
+if (on(17)) {
+  const TM = mod.tree, ST = await import(modFile("stage"));
+  const T = 1_800_000_000_000, SPC = { id: "sp17", name: "w", folder: "/w/sp", home: "/h", tmp: "/t", always: false, open: true };
+  const pic = (seq, at, list) => ({ comet: 1, kind: "picture", seq, at, space: SPC, procs: [{ id: "c@1", name: "cat", running: true, started: T - 100000, ended: null, count: 1, files: [] }], alerts: [], files: list.filter(([p]) => !p.startsWith("/")).map(([path, t]) => ({ path, did: "read", last: t, who: [["c@1", "read", 1, t]] })), outside: list.filter(([p]) => p.startsWith("/")).map(([path, t]) => ({ path, did: "read", last: t, who: [["c@1", "read", 1, t]] })) });
+  const DEAD = "/z/k3/m3/f3";
+  const P1 = pic(1, T, [["src/a.rs", T], ["/v/q/a/y1", T], ["/v/q/b/y3", T], ["/v/r/z1", T], [DEAD, T - 60000]]);
+  const P2 = pic(2, T + 500, [["src/a.rs", T - 60000], ["/v/q/a/y1", T + 500]]);
+  const rows = L => (L?.rows ?? []).map(r => [r.key, r.kind, r.depth, r.members?.length ?? 0, Boolean(r.gray), r.folded ?? null, Boolean(r.busy)].join(":")).join(" | ");
+  const lit = p => ({ lit: new Set([...(p.files ?? []), ...(p.outside ?? [])].map(e => e.path)), held: new Set(), gray: false });
+  // (A drawn quick layout of P1: its space's first layout, then one from it, with the index.)
+  const drawn = (V = null) => { const A = TM.treeLayout(P1, { before: null, now: T, visible: V }); return TM.treeLayout(P1, { before: A, now: T + 100, visible: V }); };
+  const sweeps = TM.SWEEP ? [true, false] : [true];
+  for (const sw of sweeps) {
+    if (TM.SWEEP) TM.SWEEP.on = sw;
+    // (Issue 2, quick: P2's staged layout from beforeOf(L1) let go, then P1 again from L1; against P1 again with nothing between.)
+    const ctl = TM.treeLayout(P1, { before: drawn(), now: T + 200 });
+    const L1 = drawn();
+    TM.treeLayout(P2, { before: ST.beforeOf(L1), now: T + 500 });
+    const got = TM.treeLayout(P1, { before: L1, now: T + 200 });
+    assert.equal(rows(got), rows(ctl), `(sweep ${sw}) P1 laid out again from its layout after P2's staged layout from it was let go draws P1's rows (c385477: the same gen, P2's chain drawn, P1's live rows missing)`);
+    assert(rows(ctl).includes("/v/r/z1") && rows(ctl).includes("/v/q/b/y3"), `(the control draws P1's rows: ${rows(ctl)})`);
+    // (Issue 2 with a search on (the whole path, every path lit).)
+    const ctlS = TM.treeLayout(P1, { before: drawn(lit(P1)), now: T + 200, visible: lit(P1) });
+    const S1 = drawn(lit(P1));
+    TM.treeLayout(P2, { before: ST.beforeOf(S1), now: T + 500, visible: lit(P2) });
+    const gotS = TM.treeLayout(P1, { before: S1, now: T + 200, visible: lit(P1) });
+    assert.equal(rows(gotS), rows(ctlS), `(sweep ${sw}) with a search on too (c385477: "/ | · | /v" and nothing below)`);
+    // (Issues 3-4: a whole layout with a held dead path made from the quick layout (its visible set holds DEAD), then quick
+    // layouts from the quick layout again (the stage begun again): P1's rows, never DEAD's, 15 s on too.)
+    const ctlQ = drawn(), Q0 = drawn();
+    TM.treeLayout(P1, { before: Q0, now: T + 300, visible: { lit: null, held: new Set([DEAD]), gray: false } });
+    for (const dt of [400, 15000]) {
+      const a = TM.treeLayout(P1, { before: Q0, now: T + dt }), b = TM.treeLayout(P1, { before: ctlQ, now: T + dt });
+      assert(!rows(a).includes("/z/k3"), `(sweep ${sw}) a quick layout after a held one from the same layout draws no held dead rows (${dt} ms; c385477: /z/k3/m3 and its file)`);
+      assert.equal(rows(a), rows(b), `(sweep ${sw}) and the rows of a quick layout with no held one between (${dt} ms)`);
+    }
+  }
+  if (TM.SWEEP) TM.SWEEP.on = true;
+  // (Issue 5: a folder whose last live path died lets go of its cached plan, end and chain, which held its old kids.)
+  {
+    const A = TM.treeLayout(P1, { before: null, now: T }), B1 = TM.treeLayout(P1, { before: A, now: T + 100 });
+    assert(B1.nodes.get("/v/r")?.plan, "(the live folder /v/r has a plan)");
+    const P3 = pic(3, T + 12000, [["src/a.rs", T + 12000], ["/v/q/a/y1", T + 12000]]);
+    const B2 = TM.treeLayout(P3, { before: B1, now: T + 12000 });
+    const r = B2.nodes.get("/v/r");
+    assert(!r || (r.plan === undefined && r.chain === undefined && r.end === undefined), `a folder whose live paths all died keeps no cached plan, chain or end (c385477: its last plan, holding its old kids)`);
+  }
+  // (Issue 11: a fresh index's first layout, past NODES_SWEEP places, sweeps nothing (its map holds only what it made).)
+  if (TM.SWEEP) {
+    const many = Array.from({ length: 2600 }, (_, i) => [`/m/d${i % 1300}/s${i}/f${i}`, T]);
+    const PB = pic(4, T, many), n0 = TM.SWEEP.n;
+    const L0 = TM.treeLayout(PB, { before: null, now: T });
+    assert(L0.nodes.size > (TM.NODES_SWEEP ?? 4096) && TM.SWEEP.n === n0, `a fresh index's first layout (${L0.nodes.size} places) sweeps nothing (${TM.SWEEP.n - n0} sweeps; c385477: one pass that let go of nothing)`);
+  }
+  pass(`(CRASH4, the CRASH3 review's issues 2-5, 11) two layouts made from one layout before each draw their own picture's rows: a staged picture's layout let go between (quick, and with a search on), a held layout between (sweep on and off); a dead folder keeps no cached plan; a fresh index's first layout sweeps nothing`);
+}
+
+// ---- 18. (CRASH4, GATE-C3's run 1) a view never drops to whole pictures for good ---------------------------------------
+// (The pane asked changes after its drawn seq 1911 while its Book held 1917 (newer pictures taken in during a long staged
+// job): each answer misfit, and after three --changes stopped for the rest of the run: 848 whole pictures.)
+if (on(18)) {
+  const base = lastPic();
+  const pic = (seq, at) => { const p = lastPic(); p.seq = seq; p.at = at; const f = p.files.find(e => e && !e.folder && e.last); if (f) { f.last = at; f.did = "read"; } return p; };
+  {
+    // (a) A staged relayout whose turns are slow (1.5 s each, a marked wait) while pictures keep coming every 400 ms: the
+    // loop takes them in (queued), the Book moves on, and its asks name the Book's picture: no misfit, --changes all along.
+    const w = await world({ pics: [{ ...base, comet: 1, kind: "picture" }], history: 0 });
+    await w.frame(5); await w.frame(60); await w.frame(200);
+    const m = w.monitor(), gap = m.stageGap;
+    m.stageGap = async function (St, cx) { if (St.relay) await (this.chainIdle ? this.chainIdle(St, cx.sleep(1500)) : cx.sleep(1500)); return gap.call(this, St, cx); };
+    m.layWas = 1000;
+    await call(w, cx => m.relaySoon(cx));
+    let seq = (m.pic?.seq ?? 1) + 1, at = m.now();
+    for (let t = 0; t < 9000; t += 400) { at += 400; w.core.push(pic(seq++, at)); await w.frame(400); }
+    for (let i = 0; i < 30; i++) await w.frame(200);
+    const nexts = w.core.calls.filter(c => c[0] === "next"), plain = nexts.slice(1).filter(c => !c.includes("--changes")).length;
+    assert(m.changesN.misfit === 0 && !m.noChanges && plain === 0, `a long staged job with newer pictures meanwhile: no misfit, --changes all along (${JSON.stringify(m.changesN)}, ${plain} plain asks; c385477: misfits, then plain asks for good)`);
+    assert(Number(m.pic?.seq) === seq - 1, `the newest drawn after it (${m.pic?.seq}, want ${seq - 1})`);
+    noErrors(w);
+  }
+  {
+    // (b) Three changes that don't check out (a digest worked out wrong) stop --changes for CHANGES_PAUSE_MS, not for good:
+    // asked again after it, and taken.
+    const PAUSE = mod.main.CHANGES_PAUSE_MS ?? 60000;
+    const w = await world({ pics: [{ ...base, comet: 1, kind: "picture" }], history: 0 });
+    await w.frame(5); await w.frame(60); await w.frame(200);
+    const m = w.monitor();
+    w.core.changesBad = true;
+    let seq = (m.pic?.seq ?? 1) + 1, at = m.now();
+    for (let i = 0; i < 12 && !m.noChanges; i++) { at += 500; w.core.push(pic(seq++, at)); await w.frame(500); }
+    assert(m.noChanges, `(three misfits stopped --changes: ${JSON.stringify(m.changesN)})`);
+    w.core.changesBad = null;
+    const ch0 = m.changesN.changes;
+    for (let t = 0; t <= PAUSE + 20000; t += 1000) { at += 1000; w.core.push(pic(seq++, at)); await w.frame(1000); if (m.changesN.changes > ch0 + 1) break; }
+    assert(!m.noChanges && m.changesN.changes > ch0 + 1, `--changes asked and taken again after its pause (${JSON.stringify(m.changesN)}; c385477: plain asks for good)`);
+    noErrors(w);
+  }
+  pass("(CRASH4, GATE-C3's run 1) a view never drops to whole pictures for good: its asks name the Book's picture through a long staged job with newer pictures meanwhile (no misfit), and three misfits pause --changes for CHANGES_PAUSE_MS, then it's asked and taken again");
 }
 
 console.log(`soak: ${passed} PASS`);

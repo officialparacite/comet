@@ -32,7 +32,7 @@
  [
   "MDH-5 the who index's window: touches before the process's last life counted",
   "history.js",
-  "  for (const f of m.values()) if (!(f[2] > -Infinity && f[2] < from)) n++;",
-  "  for (const f of m.values()) n++;"
+  "  if (m instanceof Map) { for (const f of m.values()) if (!(f[2] > -Infinity && f[2] < from)) n++; }",
+  "  if (m instanceof Map) { for (const f of m.values()) n++; }"
  ]
 ]

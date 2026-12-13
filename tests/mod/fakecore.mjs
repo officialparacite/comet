@@ -648,7 +648,7 @@ export function fakeCore(host, { spaces = [], always = [], names = {} } = {}) {
         return new Promise(resolve => {
           // ((SHOW-M8) A --changes call: what it drew (lag), answered for the lag alone by lagCheck.)
           const drawn = Number(o["lag-drawn"] ?? 0) >= 2 ? Number(o["lag-drawn"]) : 0;
-          const w = { view: rec?.view, task: rec?.task ?? rec?.view ?? null, space: o.space, drop: false, done: false, lag: changes && core.changes === true && !whole ? { drawn, asked: host.clock, soon: false } : null, answer: (late, at) => {
+          const w = { view: rec?.view, rec, task: rec?.task ?? rec?.view ?? null, space: o.space, drop: false, done: false, lag: changes && core.changes === true && !whole ? { drawn, asked: host.clock, soon: false } : null, answer: (late, at) => {
             if (w.done) return;
             const p = newer() ?? (late ? newest() : null);
             if (p) { w.done = true; resolve(answer(p, late ? at : undefined)); } else core.waiting.push(w);

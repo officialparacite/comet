@@ -61,17 +61,40 @@ export function stageOf(pic, o = {}) {
  * can't run in the middle of FN: the swap is never seen.) */
 export function stageIn(m, St, fn) {
   const keep = {}, put = {}, fkeep = {}, fput = {}, local = {}, F = m.filters;
-  for (const k of ST_KEYS) { keep[k] = m[k]; if (has(St.v, k)) m[k] = St.v[k]; put[k] = m[k]; }
-  for (const k of ST_LOCAL) local[k] = m[k];
-  if (F) for (const k of ST_FILTER_KEYS) { fkeep[k] = F[k]; if (has(St.f, k)) F[k] = St.f[k]; fput[k] = F[k]; }
-  // (The history halves' scroll anchors: filesDescribe moves them; the drawn ones come back.)
+  // ((CRASH4) The drawn values written down before any is swapped (m.swap), let go once they're back: Herdr cuts off a
+  // job that runs past its budget ("error in a promise continuation: interrupted") and runs no finally, so a stage cut
+  // off here left the staged picture in the monitor's fields, half applied (the owner's real load: m.pic at seq 1918
+  // under the layout of 1916). Anything that runs while m.swap is set proves the stage was cut off (nothing else runs
+  // while a stage does): stageOut puts the drawn values back.)
   const hs = m.histScroll && typeof m.histScroll === "object" ? { ...m.histScroll } : null;
+  for (const k of ST_KEYS) keep[k] = m[k];
+  for (const k of ST_LOCAL) local[k] = m[k];
+  if (F) for (const k of ST_FILTER_KEYS) fkeep[k] = F[k];
+  m.swap = { St, keep, local, fkeep, hs };
+  for (const k of ST_KEYS) { if (has(St.v, k)) m[k] = St.v[k]; put[k] = m[k]; }
+  if (F) for (const k of ST_FILTER_KEYS) { if (has(St.f, k)) F[k] = St.f[k]; fput[k] = F[k]; }
   try { return fn(); } finally {
     for (const k of ST_KEYS) { if (has(St.v, k) || m[k] !== put[k]) St.v[k] = m[k]; m[k] = keep[k]; }
     for (const k of ST_LOCAL) m[k] = local[k];
     if (F) for (const k of ST_FILTER_KEYS) { if (has(St.f, k) || F[k] !== fput[k]) St.f[k] = F[k]; F[k] = fkeep[k]; }
     if (hs) { for (const k of Object.keys(m.histScroll)) if (!has(hs, k)) delete m.histScroll[k]; Object.assign(m.histScroll, hs); }
+    m.swap = null;
   }
+}
+
+/** ((CRASH4) A stage Herdr cut off mid-way (m.swap still set; see stageIn): the drawn values put back in monitor M's
+ * fields and its filters', its stage let go (dead, nothing of it kept). Returns the stage's record, or null when none
+ * was cut off. Called only from outside any stage (a render, a timer). */
+export function stageOut(m) {
+  const w = m?.swap;
+  if (!w) return null;
+  m.swap = null;
+  for (const k of ST_KEYS) m[k] = w.keep[k];
+  for (const k of ST_LOCAL) m[k] = w.local[k];
+  if (m.filters) for (const k of ST_FILTER_KEYS) m.filters[k] = w.fkeep[k];
+  if (w.hs && m.histScroll && typeof m.histScroll === "object") { for (const k of Object.keys(m.histScroll)) if (!has(w.hs, k)) delete m.histScroll[k]; Object.assign(m.histScroll, w.hs); }
+  if (w.St) w.St.dead = true;
+  return w.St ?? null;
 }
 
 /** Stage ST's values put in monitor M's fields for good (the commit). */

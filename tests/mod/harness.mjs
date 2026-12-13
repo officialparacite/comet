@@ -108,6 +108,9 @@ export async function world({ spaces = [riftSpace()], pics = [], mode = "ok", al
   // ((SHOW-M5) A world is a new Herdr window: a new VM, so no settings window an earlier world left open is counted
   // (comet's settings.js keeps them on globalThis; the stub never closes a world's overlay copies).)
   delete globalThis.__cometSettingsOpen;
+  // ((CRASH2) The background polls are the window's, shared by its views (polls.js): a world starts with none, as a new
+  // Herdr does, so no copy of a world before (one a check opened and left) shares an ask with this one's.)
+  mod.main.forgetPolls?.();
   const h = S.newHost({ methods: METHODS, commands: COMMANDS, spaces, layoutNames: layouts, zoom, win });
   Date.now = () => globalThis.__cometHost.clock;
   if (panes) h.panes = JSON.parse(JSON.stringify(panes));
