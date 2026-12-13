@@ -384,6 +384,9 @@ export class Monitor {
     this.markSeen = markOf();
     this.space = s ? { id: s.id, name: s.name, machine: s.machine ?? null, folder: s.folder, missing: Boolean(s.missing) } : null;
     this.state = !s ? "none" : s.missing ? "gone" : s.machine ? "remote" : "starting";
+    // ((DOCK-2C3, the review of DOCK-2C2's issue 8) A pane's picked space gone: its name kept from now (comet-core's last,
+    // comet.open's), as comet.open drops it at its next write.)
+    this.goneAs = this.state === "gone" ? { id: s.id, name: this.nav.goneName(s.id) } : null;
     this.problem = null;
     // What the hint line says, where the keys go, while comet-core is slow or not ready (the map keeps its picture).
     this.lag = null;
@@ -724,13 +727,15 @@ export class Monitor {
   // said. (DOCK-2C) A pane left showing nothing by a close elsewhere: whoever closed that space closed it.)
   // ((DOCK-2C3, the review of DOCK-2C2's issue 2) SAME: the same space again, Herdr's list of spaces changed under it
   // (paneLost: Herdr closed it while this pane showed it: the gone state at once, as a copy that starts with its pick gone,
-  // nothing more asked of comet-core, which forgets such a space by itself (serve's close_vanished); paneBack: listed
-  // again after this pane took it for gone: shown afresh): nothing of it is written or let go first.)
+  // nothing more asked of comet-core, which forgets such a space by itself (serve's close_vanished), its name kept as Herdr
+  // last gave it (else as its last picture did); paneBack: listed again after this pane took it for gone: shown afresh):
+  // nothing of it is written or let go first.)
   follow(cx, same = false) {
     if (this.closed) return;
     const id = this.nav.want(), again = same && id !== null && id === (this.space?.id ?? null);
     if (id === (this.space?.id ?? null) && !again) return;
     if (!id && this.nav.done && this.form === "pane") return;
+    const was = this.space, wasName = was && !was.missing ? was.name || this.pic?.space?.name || null : null;
     if (!again) {
       if (this.space && !this.space.missing) this.nav.save();
       this.canvas.save();
@@ -745,6 +750,7 @@ export class Monitor {
     const s = this.nav.spaceOf(id);
     this.space = s ? { id: s.id, name: s.name, machine: s.machine ?? null, folder: s.folder, missing: Boolean(s.missing) } : null;
     this.state = !s ? "none" : s.missing ? "gone" : s.machine ? "remote" : "starting";
+    this.goneAs = this.state === "gone" ? { id: s.id, name: again && wasName ? shown(String(wasName)) : this.nav.goneName(s.id) } : null;
     this.problem = null;
     this.lag = null;
     this.pic = null;
@@ -5325,7 +5331,10 @@ export class Monitor {
     if (this.menu) return line({ text: this.menu.kind === "overflow" ? (this.treeOn() ? "More: comet's other controls" : "What doesn't fit in this bar") : this.menu.kind === "mark" ? (this.form === "pane" ? "The space this pane shows" : "Mark a space: the comet layout shows it") : "Dock where?", click: `a row  \u00b7  a click outside closes it` }, keys);
     // ((DOCK-2C) A pane shows nothing until a space is picked in its @ list: what to do, here only (the panel has no words).)
     if (this.state === "none") return line({ text: this.form === "pane" ? `This pane shows no space yet: ${this.treeOn() ? "\u2026 \u203a Space shown" : "the chip at the top left"} picks the one it shows` : "No space is marked: click the chip at the top left to pick the space comet shows", click: null }, keys);
-    if (this.paneGone()) return line({ text: `${this.nav.goneName(this.space?.id) ?? "The space picked here"} isn't in Herdr any more \u00b7 ${this.treeOn() ? "\u2026 \u203a Space shown" : "the chip at the top left"} picks another \u00b7 its \u2715 closes this pane`, click: null }, keys);
+    // ((DOCK-2C3, the review of DOCK-2C2's issue 8) Its name as the copy kept it (goneAs), and what its ✕ does: a pane alone in
+    // its space's only tab stays (closing it would close the space), its monitor closed.)
+    if (this.paneGone()) { const mine = this.nav.myPane(), lone = Boolean(mine) && this.nav.lone(mine), named = this.goneAs?.id === this.space?.id ? this.goneAs?.name : null;
+      return line({ text: `${named ?? "The space picked here"} isn't in Herdr any more \u00b7 ${this.treeOn() ? "\u2026 \u203a Space shown" : "the chip at the top left"} picks another \u00b7 ${lone ? "its \u2715 closes the monitor but leaves the pane (its space's only pane)" : "its \u2715 closes this pane"}`, click: null }, keys); }
     if (this.state !== "ok") return line({ text: trouble(this.state, this.state === "remote" ? this.space : this.problem ?? {}, this.platform).hint, click: null }, keys);
     // (RX3) A search pass going on over several ticks: said till it's done.
     if (this.filters.going) return line({ text: this.filters.goingWords(), click: null }, keys);

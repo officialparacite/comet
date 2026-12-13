@@ -1,8 +1,9 @@
 // The review of DOCK-2C2 (part DOCK-2C3, Dec 14 2026; semantic-review/2026-12-13-pr-dock2c2.md): a pane whose picked space
 // Herdr closes while it shows it goes to the gone state at once and asks no more, and comes back if Herdr lists it again
 // (issue 2, sections 1-2); Dock where?'s first row says "In this tab's comet" when the click only gives that comet the
-// keyboard (issue 6, section 3); with no pane focused the dock goes to the comet in the tab on screen (issue 7, section 4).
-// Each section fails on the mod of the commit before its fix, d5becdb's for all (COMET_MOD=<its mod/mods/comet>
+// keyboard (issue 6, section 3); with no pane focused the dock goes to the comet in the tab on screen (issue 7, section 4);
+// the gone hint keeps the space's name and says what the ✕ does, a closed space is named, never its raw id (issue 8,
+// section 5). Each section fails on the mod of the commit before its fix, d5becdb's for all (COMET_MOD=<its mod/mods/comet>
 // DOCK2C3_ONLY=N). The mod over the strict stub, as dock2c2.mjs.
 //   TZ=UTC node tests/mod/dock2c3.mjs
 process.env.TZ = "UTC";
@@ -148,6 +149,71 @@ if (on()) {
   assert.deepEqual(w.h.ran.map(x => [x.name, x.args?.pane ?? x.args?.name ?? null]), [["pane.focus", "p50"], ["layout.switch", "ram"]], "no comet in the tab on screen: the space's other one");
   noErrors(w);
   pass("(DOCK-2C3, issue 7) no pane focused: the dock goes to the comet in the tab on screen (its words name what it shows), else to the space's other comet");
+}
+
+// ---- 5. (issue 8) the gone words: a copy that starts gone keeps comet-core's name for its pick when comet.open drops it,
+// ---- one whose space Herdr closed under it keeps Herdr's; a pane alone in its space's only tab is told its ✕ leaves the
+// ---- pane, and it does; a refused move names a closed space ----
+if (on()) {
+  const panes = [term("p1", "tb1"), cpane("p50", "tb1")];
+  const w = await world({ spaces: [riftSpace({ tabs: TABS })], pics: [FAM], props: { dock: "tok1" }, panes, focused: FOCUS, claim: false, size: [1200, 700], opened: [],
+    shared: { "comet.mark": null, "comet.panes": { tok1: { pane: "p50", beside: "p1", point: "sp-gone" } }, "comet.open": { at: 1, spaces: [{ id: "sp-gone", name: "old", unseen: 0 }] } } });
+  await w.frame(600);
+  assert.equal(hintText(w), GONE("old"), hintText(w));
+  S.setShared("comet.open", { at: 2, spaces: [] });
+  await w.frame(); await w.frame();
+  assert.equal(hintText(w), GONE("old"), `comet.open refreshed without it: the name kept (${hintText(w)})`);
+  noErrors(w);
+  // Herdr closes the space a pane shows; comet.open written by another view's answer without it: the name kept.
+  {
+    const x = await apiPane(), xm = x.monitor();
+    await spacesNow(x, x.h.spaces.filter(s => s.id !== "sp2"));
+    await x.frame(1); await x.frame(1);
+    assert.deepEqual([xm.state, hintText(x)], ["gone", GONE("api")], `(the gone state, named) (${hintText(x)})`);
+    S.setShared("comet.open", { at: x.h.clock, spaces: [] });
+    await x.frame(); await x.frame();
+    assert.equal(hintText(x), GONE("api"), `comet.open written again without api: the hint keeps its name (${hintText(x)})`);
+    noErrors(x);
+  }
+  // Herdr closes the space a pane shows after comet.open dropped it (comet-core's tick came first): the name Herdr gave it.
+  {
+    const x = await apiPane(), xm = x.monitor();
+    S.setShared("comet.open", { at: x.h.clock, spaces: [] });
+    await x.frame(1);
+    await spacesNow(x, x.h.spaces.filter(s => s.id !== "sp2"));
+    await x.frame(1); await x.frame(1);
+    assert.deepEqual([xm.state, hintText(x)], ["gone", GONE("api")], `comet.open without it already: the name Herdr gave it (${hintText(x)})`);
+    noErrors(x);
+  }
+  // Alone in its space's only tab: its ✕ closes the monitor and leaves the pane.
+  const v = await world({ spaces: [riftSpace()], pics: [FAM], props: { dock: "tok1" }, panes: [cpane("p50", "tb1")], focused: { space: RIFT, tab: "tb1", pane: "p50", terminal: null, shown: null, agent: null, cwd: "/" },
+    claim: false, size: [1200, 700], opened: [], shared: { "comet.mark": null, "comet.panes": { tok1: { pane: "p50", beside: null, point: "sp-gone" } }, "comet.open": { at: 1, spaces: [{ id: "sp-gone", name: "old", unseen: 0 }] } } });
+  await v.frame(600);
+  assert.equal(hintText(v), GONE("old", "its \u2715 closes the monitor but leaves the pane (its space's only pane)"), hintText(v));
+  v.h.ran.length = 0;
+  await v.click("top-close"); await v.frame(10); await v.frame(10);
+  assert.deepEqual([v.h.ran.filter(x => x.name === "pane.close").length, v.monitor().state], [0, "lone"], "its ✕: no pane closed, the monitor closed (as the words said)");
+  noErrors(v);
+  // A refused move onto a tab whose comet points at a space Herdr closed: comet-core's last name, said closed; none: "a
+  // closed space" (never its raw id).
+  for (const [open, says] of [[{ at: 1, spaces: [{ id: "sp9dead0000000000000000000000000ab", name: "old", unseen: 0 }] }, "old (closed)"], [{ at: 1, spaces: [] }, "a closed space"]]) {
+    const pp = [term("p1", "tb1"), cpane("p50", "tb1"), term("p70", "tb7"), cpane("p71", "tb7")];
+    const rec = { tok1: { pane: "p50", beside: "p1", point: "sp2" }, tok2: { pane: "p71", beside: "p70", point: "sp9dead0000000000000000000000000ab" } };
+    const u = await world({ spaces: [riftSpace({ tabs: TABS }), API()], pics: [FAM], props: { dock: "tok1" }, panes: pp, focused: FOCUS, claim: false, size: [900, 700], opened: ["sp2"],
+      shared: { "comet.panes": rec } });
+    await u.frame(600);
+    const m = u.monitor();
+    // (comet.open as comet-core last answered: still naming the closed space, its tick to drop it not come yet; or not.)
+    S.setShared("comet.open", open);
+    press(u);
+    await u.click(await u.viaMore("top-dock"));
+    u.h.ran.length = 0;
+    await u.click(`menu-${m.menu.items.findIndex(x => x.kind === "tab" && x.tab === "tb7")}`);
+    await S.advance(60); await u.frame(10);
+    assert.equal(hintText(u), `api \u203a server has a comet already, showing ${says}: this pane stays here (one comet a tab)`, hintText(u));
+    noErrors(u);
+  }
+  pass("(DOCK-2C3, issue 8) the gone hint keeps its space's name when comet.open drops it (comet-core's for a copy that starts gone, Herdr's for a space closed under the pane); a pane alone in its space's only tab is told its ✕ closes the monitor and leaves the pane, which it does; a refused move names a closed space by comet-core's name, said closed, else \"a closed space\"");
 }
 
 console.log(`\n${passed} sections passed`);

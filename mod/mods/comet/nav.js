@@ -176,9 +176,14 @@ export class Nav {
     cx.spawn(async () => { const a = await core(["close", "--space", s.id], OPEN_TIMEOUT); if (a.ok && a.answer?.kind === "open") this.share(a.answer); });
     return true;
   }
-  // ((DOCK-2C2) Space ID in words: Herdr's name for it (Init for Whole Mac; its id once Herdr no longer has it), "no
-  // space" for none.)
-  spaceWord(id) { return id ? shown(String(this.spaceOf(id).name ?? id)) : "no space"; }
+  // ((DOCK-2C2) Space ID in words: Herdr's name for it (Init for Whole Mac), "no space" for none.) ((DOCK-2C3, the review
+  // of DOCK-2C2's issue 8) One Herdr no longer has: comet-core's last name for it, said closed, else "a closed space"
+  // (never its raw id).)
+  spaceWord(id) {
+    if (!id) return "no space";
+    const s = this.spaceOf(id), gone = s.missing ? this.goneName(id) : null;
+    return !s.missing ? shown(String(s.name ?? id)) : gone ? `${gone} (closed)` : "a closed space";
+  }
   // ((DOCK-2C2) The name comet-core last gave space ID (comet.open), once Herdr no longer has it, or null.)
   goneName(id) { const v = shared(OPEN), s = id && Array.isArray(v?.spaces) ? v.spaces.find(x => x && x.id === id) : null; return s && s.name ? shown(String(s.name)) : null; }
   // Space ID as spaces() has it (one Herdr no longer has: missing), or null.
