@@ -43,13 +43,13 @@ fn root(pid: i32, exe: &str) -> Proc {
 fn every_picture_says_its_switches_and_what_it_holds_back() {
     let mut s = S::new();
     let p = s.pic(10);
-    assert_eq!(p["show"], json!({"library": false, "repeats": false, "backups": false, "shells": false, "others": false, "values": false, "devices": false}));
+    assert_eq!(p["show"], json!({"library": false, "repeats": false, "backups": false, "shells": false, "others": false, "devices": false}));
     // Two terminals, none of whose processes is in the picture: idle, held back.
     assert_eq!(p["held"], json!({"others": 0, "backups": 0, "idle": 2, "devices": 0}));
     assert!(p.get("lib_left").is_none(), "lib_left only while library reads are on");
-    let mut s = with_show(&["library", "values"]);
+    let mut s = with_show(&["library", "devices"]);
     let p = s.pic(10);
-    assert_eq!((p["show"]["library"].as_bool(), p["show"]["values"].as_bool(), p["show"]["others"].as_bool()), (Some(true), Some(true), Some(false)));
+    assert_eq!((p["show"]["library"].as_bool(), p["show"]["devices"].as_bool(), p["show"]["others"].as_bool()), (Some(true), Some(true), Some(false)));
     assert_eq!(p["lib_left"], 0);
 }
 
@@ -1955,65 +1955,34 @@ fn others_another_accounts_process_never_asks_ps_for_its_family() {
     assert_eq!(ASKED.load(Ordering::SeqCst), 1);
 }
 
-// ---------------------------------------------------------------- 4.8 values in commands
+// ---------------------------------------------------------------- 4.8 command lines, whole
 
 #[test]
-fn values_off_read_name_bullets_on_as_typed_in_pictures_and_execs() {
-    for (on, shown) in [(false, "GITHUB_TOKEN=•••"), (true, "GITHUB_TOKEN=ghp_x1")] {
-        let mut s = if on { with_show(&["values"]) } else { S::new() };
-        let shell = proc(20, 1, "/bin/zsh");
-        s.at(20, shell.clone(), What::Other("lookup".into()));
-        let c = proc(21, 20, "/bin/zsh");
-        s.fork(21, &shell, &c);
-        let argv = ["env", "GITHUB_TOKEN=ghp_x1", "gh", "api", "/user"];
-        s.exec(22, &c, "/usr/bin/env", &argv);
-        s.open(23, &proc(21, 20, "/usr/bin/env"), "/w/p/src/a.rs", false);
-        let p = s.pic(30);
-        assert_eq!(circle(&p, "env")["argv"], json!(["env", shown, "gh", "api", "/user"]), "picture, values {on}");
-        let (list, _, _) = s.e.execs_after(None, 30 * NS_PER_MS, 100);
-        assert_eq!(list[0]["argv"], json!(["env", shown, "gh", "api", "/user"]), "execs, values {on}");
-        // The switch follows at once, for what was kept too.
-        switch(&mut s, "values", !on);
-        let (list, _, _) = s.e.execs_after(None, 30 * NS_PER_MS, 100);
-        let other = if on { "GITHUB_TOKEN=•••" } else { "GITHUB_TOKEN=ghp_x1" };
-        assert_eq!(list[0]["argv"][1], other);
-        assert_eq!(circle(&s.pic(40), "env")["argv"][1], other);
-    }
-    // A word cut keeps its … (a cut, not a value held back).
-    let long = format!("X{}", "a".repeat(400));
-    let cut = crate::picture::exec_args(&[long], true);
-    assert!(cut[0].ends_with('…') && !cut[0].contains('•'), "{}", cut[0]);
-}
-
-#[test]
-fn values_execs_keep_each_word_cut_as_pictures_show_it() {
+fn execs_keep_each_word_cut_as_pictures_show_it() {
     // (SHOW-E2, the review of SHOW-E, its finding 8) `bash -c` with a
     // 3,000-character script and a 1,000-character argument: execs keeps
-    // each word cut at 256 characters (with every switch off too), and
-    // answers as the picture shows it, values hidden or not.
-    for on in [false, true] {
-        let mut s = if on { with_show(&["values"]) } else { S::new() };
-        let shell = proc(20, 1, "/bin/zsh");
-        s.at(20, shell.clone(), What::Other("lookup".into()));
-        let c = proc(21, 20, "/bin/zsh");
-        s.fork(21, &shell, &c);
-        let script = format!("API_KEY={} ./deploy {}", "k".repeat(1_000), "x ".repeat(1_000));
-        let arg = "b".repeat(1_000);
-        s.exec(22, &c, "/bin/bash", &["bash", "-c", &script, &arg]);
-        s.open(23, &proc(21, 20, "/bin/bash"), "/w/p/src/a.rs", false);
-        let kept = &s.e.execs[0];
-        for w in kept.argv.iter().chain(&kept.typed) {
-            assert!(w.chars().count() <= crate::picture::ARG_CHARS + 1, "{} characters kept", w.chars().count());
-        }
-        let p = s.pic(30);
-        let (list, _, _) = s.e.execs_after(None, 30 * NS_PER_MS, 100);
-        assert_eq!(list[0]["argv"], circle(&p, "bash")["argv"], "values {on}");
-        assert_eq!(list[0]["argv"][2].as_str().unwrap().starts_with("API_KEY=•••"), !on);
+    // each word cut at 256 characters, and answers as the picture shows it;
+    // whole otherwise (the owner, Dec 14 2026: "drop the mask").
+    let mut s = S::new();
+    let shell = proc(20, 1, "/bin/zsh");
+    s.at(20, shell.clone(), What::Other("lookup".into()));
+    let c = proc(21, 20, "/bin/zsh");
+    s.fork(21, &shell, &c);
+    let script = format!("API_KEY={} ./deploy {}", "k".repeat(1_000), "x ".repeat(1_000));
+    let arg = "b".repeat(1_000);
+    s.exec(22, &c, "/bin/bash", &["bash", "-c", &script, &arg]);
+    s.open(23, &proc(21, 20, "/bin/bash"), "/w/p/src/a.rs", false);
+    for w in &s.e.execs[0].argv {
+        assert!(w.chars().count() <= crate::picture::ARG_CHARS + 1, "{} characters kept", w.chars().count());
     }
+    let p = s.pic(30);
+    let (list, _, _) = s.e.execs_after(None, 30 * NS_PER_MS, 100);
+    assert_eq!(list[0]["argv"], circle(&p, "bash")["argv"]);
+    assert!(list[0]["argv"][2].as_str().unwrap().starts_with("API_KEY=kkk"), "{}", list[0]["argv"][2]);
 }
 
 #[test]
-fn values_and_every_switch_on_never_show_an_environment() {
+fn every_switch_on_never_shows_an_environment() {
     // An exec's environment, as eslogger writes it, holds TOKEN=env-secret:
     // with every switch on it's in no picture, no execs answer and no
     // cleaned recording.
@@ -2030,7 +1999,7 @@ fn values_and_every_switch_on_never_show_an_environment() {
     s.e.take(&e);
     s.open(23, &proc(21, 20, "/usr/bin/make"), "/w/p/src/a.rs", false);
     let p = s.pic(30);
-    assert_eq!(circle(&p, "make")["argv"], json!(["make", "API=x1"]), "values shown: the switch is on");
+    assert_eq!(circle(&p, "make")["argv"], json!(["make", "API=x1"]), "its command line whole");
     assert!(!p.to_string().contains("env-secret"));
     let (list, _, _) = s.e.execs_after(None, 30 * NS_PER_MS, 100);
     assert_eq!(list.len(), 1);

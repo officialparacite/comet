@@ -95,9 +95,9 @@ Herdr space for comet's monitor to draw.
       switches (all off at first) show what comet holds back: library
       (library reads drawn), repeats (each run its own comet), backups
       (backup files in saves), shells (every terminal's shell, idle ones
-      too), others (other accounts' programs), values (NAME=value values
-      in commands, else NAME=•••), devices (/dev/null, /dev/tty and other
-      devices, pipes and sockets opened by path).
+      too), others (other accounts' programs), devices (/dev/null,
+      /dev/tty and other devices, pipes and sockets opened by path).
+      Command lines are always shown whole.
 
   comet-core execs [--after N [--run RUN]] [--wait SECONDS]
       The programs started in the terminals of the spaces comet watches
@@ -105,8 +105,8 @@ Herdr space for comet's monitor to draw.
       run the serve that numbered them: give both back, so a restart of
       serve is never taken for this run), as comet's watcher saw their
       exec, while it already runs (it's never started for this); with
-      --wait, as soon as there's one (at most 60 s). The values of
-      NAME=value words are hidden (NAME=•••).
+      --wait, as soon as there's one (at most 60 s). Each command line
+      whole, its words cut as pictures cut them.
 
   comet-core doctor [--quick]
       Checks every piece and says what's missing. --quick: no want file

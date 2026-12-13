@@ -2375,7 +2375,7 @@ fn show_a_switch_changed_counts_a_new_seq_carrying_it() {
     let h = whole(&s.changes(40_000, None));
     let before = parse(&s.changes(40_100, Some(h.seq)));
     assert_eq!(before["seq"].as_u64(), Some(h.seq), "nothing new while quiet");
-    for (key, n) in [("library", 1), ("values", 2), ("library", 3)] {
+    for (key, n) in [("library", 1), ("repeats", 2), ("library", 3)] {
         let on = n != 3;
         show_switch(&mut s, key, on);
         let c = parse(&s.changes(40_000 + 200 * n, Some(h.seq)));
@@ -2454,7 +2454,7 @@ fn show_cost_of_each_switch() {
         ("backups", vec!["backups"]),
         ("shells", vec!["shells"]),
         ("others", vec!["others"]),
-        ("values", vec!["values"]),
+        ("devices", vec!["devices"]),
         ("all", crate::settings::SHOW_KEYS.to_vec()),
     ];
     for (name, keys) in configs {
@@ -2949,7 +2949,7 @@ fn show_held_carried_by_another_seq_counts_none_of_its_own_after() {
     assert_eq!((one["seq"].as_u64(), &one["held"]["others"]), (Some(h.seq + 1), &serde_json::json!(1)));
     s.open(1_000, &md, "/w/p/src/b.rs", false);
     assert_eq!(parse(&s.changes(1_050, None))["seq"].as_u64(), Some(h.seq + 1), "within 5 s: none for held alone");
-    show_switch(&mut s, "values", true);
+    show_switch(&mut s, "repeats", true);
     let two = parse(&s.changes(1_150, None));
     assert_eq!((two["seq"].as_u64(), &two["held"]["others"]), (Some(h.seq + 2), &serde_json::json!(2)), "carried by the switch's seq");
     for t in [5_200, 6_200, 10_000] {

@@ -1229,8 +1229,8 @@ fn track_said(serve: Option<Option<String>>, file: Option<crate::err::Error>) ->
 }
 
 /// The Show switches that are on, for the settings line ("; shown: library
-/// reads drawn, values in commands shown"); nothing while every one is off
-/// (comet's defaults).
+/// reads drawn, devices shown"); nothing while every one is off (comet's
+/// defaults). And settings.json's old `show.values`, passed over.
 fn show_said(s: &Settings) -> String {
     let parts: Vec<&str> = s
         .show
@@ -1242,15 +1242,22 @@ fn show_said(s: &Settings) -> String {
             "backups" => "backup files in saves shown",
             "shells" => "every terminal's shell a comet",
             "others" => "other accounts' programs shown",
-            "devices" => "devices shown",
-            _ => "values in commands shown",
+            _ => "devices shown",
         })
         .collect();
-    match parts.is_empty() {
+    let shown = match parts.is_empty() {
         true => String::new(),
         false => format!("; shown: {}", parts.join(", ")),
+    };
+    match s.old_values {
+        true => format!("{shown}; {OLD_VALUES}"),
+        false => shown,
     }
 }
+
+/// The settings line's words for settings.json's old `show.values` (the
+/// mask's switch, passed over: settings.rs `show_present`).
+pub const OLD_VALUES: &str = "settings.json's show.values is passed over: command lines are always shown whole now, and the next settings change takes it out";
 
 /// The monitor's view settings that differ from comet's defaults, for the
 /// settings line ("; the monitor: trails as dots, boxes never go"); nothing
@@ -1489,7 +1496,6 @@ mod tests {
             ("backups", "backup files in saves shown"),
             ("shells", "every terminal's shell a comet"),
             ("others", "other accounts' programs shown"),
-            ("values", "values in commands shown"),
             ("devices", "devices shown"),
         ];
         for (key, says) in words {
@@ -1502,6 +1508,12 @@ mod tests {
             all.show.set(key, true);
         }
         assert_eq!(show_said(&all), format!("; shown: {}", words.map(|w| w.1).join(", ")));
+        // (Part ENG-2C5: the mask dropped) A file's old show.values, passed
+        // over, is said, with or without switches on.
+        let old = Settings::parse("{\"show\": {\"values\": true, \"devices\": true}}", Platform::Mac).unwrap();
+        assert_eq!(show_said(&old), format!("; shown: devices shown; {OLD_VALUES}"));
+        let old = Settings::parse("{\"show\": {\"values\": false}}", Platform::Mac).unwrap();
+        assert_eq!(show_said(&old), format!("; {OLD_VALUES}"));
     }
 
     const PRINTED: &str = "gui/501/comet.engine = {\n\tactive count = 1\n\tpath = /Users/owner/Library/LaunchAgents/comet.engine.plist\n\ttype = LaunchAgent\n\tstate = spawn scheduled\n\n\tprogram = /Users/owner/.local/libexec/comet/comet-core\n\targuments = {\n\t\t/Users/owner/.local/libexec/comet/comet-core\n\t\tserve\n\t}\n\n\tdefault environment = {\n\t\tPATH => /usr/bin:/bin:/usr/sbin:/sbin\n\t}\n\n\truns = 41\n\tlast exit code = 78: EX_CONFIG\n\n\tresource coalition = {\n\t\tstate = active\n\t}\n\n\tproperties = keepalive | penalty box | inferred program\n}\n";

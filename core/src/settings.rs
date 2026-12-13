@@ -324,8 +324,6 @@ pub struct Show {
     pub shells: bool,
     /// Other accounts' events taken, as outsiders' (engine.rs take).
     pub others: bool,
-    /// NAME=value values shown in commands (picture.rs exec_args).
-    pub values: bool,
     /// Devices, named pipes and sockets opened, read or made by their path
     /// (/dev/null, /dev/tty, /dev/pts/N) recorded and sent, flagged `device`
     /// (space.rs touch_as; part ENG-2C4: they were dropped with no count).
@@ -333,9 +331,9 @@ pub struct Show {
 }
 
 /// The Show switches' keys, in settings.json's and the answer's order.
-pub const SHOW_KEYS: [&str; 7] = ["library", "repeats", "backups", "shells", "others", "values", "devices"];
+pub const SHOW_KEYS: [&str; 6] = ["library", "repeats", "backups", "shells", "others", "devices"];
 /// A word that isn't a Show switch, or a value that isn't on or off.
-pub const SHOW_HOLDS: &str = "library, repeats, backups, shells, others, values and devices";
+pub const SHOW_HOLDS: &str = "library, repeats, backups, shells, others and devices";
 /// Why Other accounts' programs can't act on Linux yet (the settings
 /// answer's `show_why.others`): serve does act on show.others (want-others,
 /// CONTRACT.md §6), but the watcher's wide mode hasn't been checked on a
@@ -351,8 +349,7 @@ fn show_is(key: &str) -> &'static str {
         "backups" => "it's true (a save's backup file gets its own row) or false (counted, not drawn)",
         "shells" => "it's true (every terminal's shell a comet, idle ones too) or false (an agent stands for its shell)",
         "others" => "it's true (other accounts' programs shown) or false (counted, not drawn)",
-        "devices" => "it's true (devices such as /dev/null drawn as dim rows) or false (counted, not drawn)",
-        _ => "it's true (values in commands shown) or false (written NAME=•••)",
+        _ => "it's true (devices such as /dev/null drawn as dim rows) or false (counted, not drawn)",
     }
 }
 
@@ -365,7 +362,6 @@ impl Show {
             "backups" => self.backups,
             "shells" => self.shells,
             "others" => self.others,
-            "values" => self.values,
             "devices" => self.devices,
             _ => return None,
         })
@@ -379,7 +375,6 @@ impl Show {
             "backups" => &mut self.backups,
             "shells" => &mut self.shells,
             "others" => &mut self.others,
-            "values" => &mut self.values,
             "devices" => &mut self.devices,
             _ => return false,
         };
@@ -425,8 +420,19 @@ impl<'de> Deserialize<'de> for Show {
 }
 
 /// settings.json's `show` as written: null too is refused (it's no object).
-fn show_present<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Option<Show>, D::Error> {
-    Show::deserialize(d).map(Some)
+/// Its `values`, the switch that showed NAME=value values in commands, went
+/// with the mask (the owner, Dec 14 2026: "drop the mask"; command lines are
+/// shown whole): one is passed over, whatever its value, and noted
+/// (`Settings::old_values`: doctor says it, and the next change of the file
+/// takes it out), so a file written before it still loads.
+fn show_present<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Option<(Show, bool)>, D::Error> {
+    use serde::de::Error as _;
+    let mut v = Value::deserialize(d)?;
+    let old = match &mut v {
+        Value::Object(m) => m.remove("values").is_some(),
+        _ => false,
+    };
+    Show::deserialize(v).map(|s| Some((s, old))).map_err(|e| D::Error::custom(e.to_string()))
 }
 
 /// A box's ticks to live in the touched view: a new box starts with
@@ -499,6 +505,10 @@ pub struct Settings {
     /// The Show switches.
     #[serde(default)]
     pub show: Show,
+    /// settings.json still has `show.values`, the mask's switch, passed over
+    /// (`show_present`).
+    #[serde(skip)]
+    pub old_values: bool,
 }
 
 #[derive(Deserialize)]
@@ -524,7 +534,7 @@ struct SettingsFile {
     #[serde(default, deserialize_with = "present")]
     ticks: Option<Value>,
     #[serde(default, deserialize_with = "show_present")]
-    show: Option<Show>,
+    show: Option<(Show, bool)>,
 }
 
 /// A key that's there is Some, even when it's null (a missing one is None).
@@ -587,6 +597,7 @@ impl Settings {
             grid_motion: false,
             ticks: Ticks::DEFAULTS,
             show: Show::default(),
+            old_values: false,
         }
     }
 
@@ -642,8 +653,8 @@ impl Settings {
         if let Some(v) = f.ticks {
             s.ticks = Ticks::parse(&v)?;
         }
-        if let Some(v) = f.show {
-            s.show = v;
+        if let Some((v, old)) = f.show {
+            (s.show, s.old_values) = (v, old);
         }
         Ok(s)
     }
@@ -697,6 +708,13 @@ impl Settings {
             Some(Err(e)) => return Err(broken(Error::new(Code::BadSettings, format!("settings.json: {e}")), path)),
             None => serde_json::Map::new(),
         };
+        // The mask's switch, passed over when read (`show_present`): any
+        // change takes it out of the file.
+        if let Some(serde_json::Value::Object(m)) = map.get_mut("show") {
+            if m.remove("values").is_some() && m.is_empty() {
+                map.remove("show");
+            }
+        }
         match change {
             Change::Trail(n) => {
                 if !(2..=50).contains(n) {
@@ -1303,11 +1321,11 @@ mod tests {
         // object: refused with what it can be, where it is in the file.
         for (text, says) in [
             ("{\"show\": {\"library\": \"yes\"}}", "show.library is \"yes\": it's true (library reads drawn as dim rows) or false (counted, not drawn)"),
-            ("{\"show\": {\"values\": 1}}", "show.values is 1: it's true (values in commands shown) or false (written NAME=•••)"),
+            ("{\"show\": {\"devices\": 1}}", "show.devices is 1: it's true (devices such as /dev/null drawn as dim rows) or false (counted, not drawn)"),
             ("{\"show\": {\"others\": null}}", "show.others is null: it's true (other accounts' programs shown) or false"),
-            ("{\"show\": {\"x\": true}}", "show has x: it holds library, repeats, backups, shells, others, values and devices"),
+            ("{\"show\": {\"x\": true}}", "show has x: it holds library, repeats, backups, shells, others and devices"),
             ("{\"show\": {\"Library\": true}}", "show has Library: it holds"),
-            ("{\"show\": true}", "show is true: it's an object of library, repeats, backups, shells, others, values and devices"),
+            ("{\"show\": true}", "show is true: it's an object of library, repeats, backups, shells, others and devices"),
             ("{\"show\": null}", "show is null: it's an object of"),
         ] {
             let e = Settings::parse(text, Platform::Mac).unwrap_err();
@@ -1321,7 +1339,8 @@ mod tests {
             assert_eq!(c(&format!("show {key} off")).unwrap(), Change::Show(key, false));
         }
         for (bad, says) in [
-            ("show lib on", "Show's switches are library, repeats, backups, shells, others, values and devices, not lib"),
+            ("show lib on", "Show's switches are library, repeats, backups, shells, others and devices, not lib"),
+            ("show values on", "Show's switches are library, repeats, backups, shells, others and devices, not values"),
             ("show Library on", "not Library"),
             ("show library yes", "a Show switch is on or off, not yes"),
             ("show library true", "a Show switch is on or off, not true"),
@@ -1357,20 +1376,36 @@ mod tests {
         assert_eq!(read(&path), serde_json::json!({"trail": 20}), "show went with its last key");
         // Off when it's off already writes nothing new; a false written by
         // hand is dropped with the next change.
-        Settings::change(&path, Platform::Mac, &Change::Show("values", false)).unwrap();
+        Settings::change(&path, Platform::Mac, &Change::Show("devices", false)).unwrap();
         assert_eq!(read(&path), serde_json::json!({"trail": 20}));
         std::fs::write(&path, "{\"show\": {\"library\": false, \"others\": true}}").unwrap();
         Settings::change(&path, Platform::Mac, &Change::Show("repeats", true)).unwrap();
         assert_eq!(read(&path), serde_json::json!({"show": {"others": true, "repeats": true}}));
         // A broken show is said as the file has it, and nothing is written.
         std::fs::write(&path, "{\"show\": {\"library\": \"yes\"}}").unwrap();
-        let e = Settings::change(&path, Platform::Mac, &Change::Show("values", true)).unwrap_err();
+        let e = Settings::change(&path, Platform::Mac, &Change::Show("devices", true)).unwrap_err();
         assert!(e.message.contains("show.library is \"yes\"") && e.message.contains("at line 1 column"), "{}", e.message);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\"show\": {\"library\": \"yes\"}}");
         std::fs::write(&path, "{\"show\": 3}").unwrap();
-        let e = Settings::change(&path, Platform::Mac, &Change::Show("values", false)).unwrap_err();
+        let e = Settings::change(&path, Platform::Mac, &Change::Show("devices", false)).unwrap_err();
         assert!(e.message.contains("show is 3"), "{}", e.message);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\"show\": 3}");
+        // (Part ENG-2C5: the mask dropped) A file written with the values
+        // switch still loads: show.values is passed over whatever its value,
+        // noted for doctor, and the next change takes it out (`show` too when
+        // it was all there was), keeping what else the file has.
+        for (text, rest) in [
+            ("{\"show\": {\"values\": true, \"library\": true}, \"trail\": 9}", serde_json::json!({"show": {"library": true}, "trail": 9})),
+            ("{\"show\": {\"values\": 1}, \"trail\": 9}", serde_json::json!({"trail": 9})),
+        ] {
+            std::fs::write(&path, text).unwrap();
+            let s = Settings::load(&path, Platform::Mac).unwrap();
+            assert!(s.old_values && s.trail == 9, "{text}");
+            assert_eq!(s.show.library, text.contains("library"));
+            Settings::change(&path, Platform::Mac, &Change::Trail(9)).unwrap();
+            assert_eq!(read(&path), rest, "{text}");
+            assert!(!Settings::load(&path, Platform::Mac).unwrap().old_values);
+        }
         // Why a switch can't act: only others, on Linux (its wide mode not
         // checked on a real install yet).
         assert!(Show::why(Platform::Mac).iter().all(|(_, w)| w.is_none()));
