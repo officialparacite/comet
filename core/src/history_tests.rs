@@ -2401,14 +2401,9 @@ fn a_file_a_record_let_go_while_a_job_held_it_is_never_taken_back_counted_twice_
     let old = segs_by_seq(&dir);
     assert!(old.len() >= 4, "{}", old.len());
     let held: u64 = s.e.watched[0].hist.sizes().1 + s.e.watched[0].hist.sizes().0 as u64;
-    // The pane closes (its record let go) while the job holds them; the disk
-    // bound, under them now, lets them go as files no record holds: counted
-    // already, they're not counted again.
+    // The pane closes (its record let go) while the job holds them.
     s.e.close(0);
     assert!(old.iter().all(|p| p.exists()), "held");
-    s.e.hist_disk_cap = Some(1);
-    s.e.tick(11_500 * NS_PER_MS);
-    s.e.hist_disk_cap = None;
     // It opens again: a new record of the same space and folder.
     let mut l = crate::listing::Listing::empty();
     l.ensure("src/a.rs", false, true);
@@ -2495,4 +2490,35 @@ fn a_files_library_reads_stay_with_their_own_circles_row_in_the_focuss_compact_r
     let g = focus(&mut s, 42_500, &[&bash_id], true);
     let e = lib(&g).unwrap_or_else(|| panic!("{g}"));
     assert_eq!((e["library"].clone(), e["who"][0][2].as_u64()), (json!(true), Some(2)), "{e}");
+}
+
+#[test]
+fn a_held_file_of_a_record_let_go_that_the_disk_bound_drops_is_not_counted_again() {
+    // The third review's finding 8: the files a job held when their record
+    // was let go are files no record holds; the disk bound dropping them
+    // counted them a second time in the space's state file.
+    let d = TempDir::new("hist5-held-orphan");
+    let dir = d.path().join("history");
+    let mut s = S::with(engine_with(keeping(1800), false));
+    spilling(&mut s, &dir, 20);
+    let cc = family(&mut s, "cc");
+    for k in 0..5 {
+        reads(&mut s, &cc, 1_000 + k * 2_000, &format!("a{k}-"), 30);
+    }
+    let id = circle(&s.pic(11_000), "cc")["id"].as_str().unwrap().to_string();
+    let (_ctx, copy) = s.e.history_job(0, &proc_ask(&id, false), 11_000 * NS_PER_MS).unwrap();
+    let old = segs_by_seq(&dir);
+    let held: u64 = s.e.watched[0].hist.sizes().1 + s.e.watched[0].hist.sizes().0 as u64;
+    s.e.close(0);
+    // The bound, under them now (a second after its last look), lets them go.
+    s.e.hist_disk_cap = Some(1);
+    s.e.tick(12_100 * NS_PER_MS);
+    s.e.hist_disk_cap = None;
+    assert!(old.iter().all(|p| !p.exists()), "let go by the bound");
+    let mut l = crate::listing::Listing::empty();
+    l.ensure("src/a.rs", false, true);
+    s.e.watch(0, l, 12_500 * NS_PER_MS);
+    let a = ask(&mut s, 12_600, &proc_ask(&id, false));
+    assert_eq!((a["touches"].as_u64(), a["dropped"].as_u64()), (Some(0), Some(held)), "counted once: {a}");
+    drop(copy);
 }
