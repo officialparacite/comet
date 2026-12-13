@@ -18,5 +18,9 @@
  ["CR4-17 (review issue 3) the whole path takes a map a quick index owns", "tree.js", "!quick && samePlaces && !B.ix && B.nodes.size < NODES_MAX", "!quick && samePlaces && B.nodes.size < NODES_MAX"],
  ["CR4-18 (review issue 5) a dead folder keeps its cached plan", "tree.js", "      c.end = c.plan = c.chain = c.liveIn = c.busyD = undefined;\n", ""],
  ["CR4-19 (review issue 6) a loop waiting on a chain let go waits for the 45 s", "main.js", "    if (this.looping && this.loopOn === \"chain\" && !this.staging && this.chainLost != null && now - this.chainLost >= LOOP_BACK_MS) { this.chainLost = null; this.loopAgain(cx); return; }\n", ""],
- ["CR4-20 (review issue 11) a fresh index's first layout sweeps", "tree.js", "    if (IX === null && ix.swept === undefined) ix.swept = nodes.size;\n", ""]
+ ["CR4-20 (review issue 11) a fresh index's first layout sweeps", "tree.js", "    if (IX === null && ix.swept === undefined) ix.swept = nodes.size;\n", ""],
+ ["CR4-22 (step 3) no entry shared: each view a copy", "changes.js", "    if (t !== undefined && t.v === x.v) return t;\n    M.set(x.path, x);\n    return x;", "    M.set(x.path, x);\n    return x;"],
+ ["CR4-23 (step 3) a closed view keeps its series table", "main.js", "    // ((CRASH4) Its series table left: gone with the space's last view.)\n    this.book?.leave();", "    // ((CRASH4) Its series table left: gone with the space's last view.)"],
+ ["CR4-24 (step 3) an entry shared by its path alone (v not looked at)", "changes.js", "    if (t !== undefined && t.v === x.v) return t;", "    if (t !== undefined) return t;"],
+ ["CR4-25 (step 3) what's gone stays in the series table", "changes.js", "  unshare(p, h) { if (this.T !== null && this.T.get(p) === h) this.T.delete(p); }", "  unshare(p, h) {}"]
 ]

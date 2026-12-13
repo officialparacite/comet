@@ -119,7 +119,7 @@ import { STAGES, COLD_SPLIT, COLD_PARTS, WARM_MAX, WARM_TURNS, STAGE_GAP_MS, STA
 // ((P4) The safety words' width on the hint line.)
 import { textW } from "./look.js";
 // ((MD) Pictures of what changed: the held picture each loop applies them to.)
-import { Book, unfoldKey, refusesChanges, UNFOLD_MISFIT } from "./changes.js";
+import { Book, unfoldKey, refusesChanges, UNFOLD_MISFIT, sharesTakeOver } from "./changes.js";
 
 // Each monitor copy's state, by a key its parts get as their props (module
 // scope is shared by every copy of the mod). A part keeps only the key, so a
@@ -142,6 +142,8 @@ function takeOver() {
   globalThis[HISTORIES_KEY] = HISTORIES;
   cachesTakeOver();
   pollsTakeOver();
+  // ((CRASH4) And the build before's series tables (changes.js SHARES).)
+  sharesTakeOver();
 }
 // $EDITOR (or $VISUAL) on the file, its words as git reads them, the file one
 // argument (RAM's Files' EDIT); a ~ or $TMPDIR path as comet writes it is
@@ -371,7 +373,8 @@ export class Monitor {
     // ((MD, changes-protocol.md) The loop's held picture (changes.js Book): once it holds one (seq, run), the loop asks with
     // --changes and applies what changed to it; noChanges: this comet-core refuses --changes (asked as before until a picture
     // of another run); changesLog: why the last whole pictures were asked instead (nothing on screen), changesN the counts.)
-    this.book = new Book();
+    // ((CRASH4) Its space's: unchanged entries one copy for every view of it (changes.js SHARE).)
+    this.book = new Book(this.space?.id ?? null);
     this.noChanges = false;
     this.noChangesRun = null;
     this.changesWhole = false;
@@ -668,8 +671,9 @@ export class Monitor {
     this.L = null;
     this.seq = null;
     this.run = null;
-    // ((MD) Another space: its own held picture.)
-    this.book = new Book();
+    // ((MD) Another space: its own held picture.) ((CRASH4) The space before's series table left.)
+    this.book?.leave();
+    this.book = new Book(this.space?.id ?? null);
     this.changesWhole = false;
     this.changesMisfits = 0;
     this.sel = null;
@@ -2332,6 +2336,8 @@ export class Monitor {
   async close(_cx) {
     this.closed = true;
     PARTS.delete(this.pk);
+    // ((CRASH4) Its series table left: gone with the space's last view.)
+    this.book?.leave();
     // ((M5) Its added spaces no longer keep them recorded (comet.joined: this copy's entry dropped).) ((R2F-a) Unless the
     // view keeps them: joinsClose.)
     this.joinsClose();

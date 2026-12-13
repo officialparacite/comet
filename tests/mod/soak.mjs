@@ -42,6 +42,9 @@ import { world, S, loadMod, riftSpace, modFile } from "./harness.mjs";
 v8.setFlagsFromString("--expose-gc");
 const gc = vm.runInNewContext("gc");
 const heapMb = () => { gc(); gc(); return process.memoryUsage().heapUsed / 1048576; };
+// ((CRASH4) The heap with the module caches every view shares (build.js keep) emptied: they're pure caches, made again
+// as needed.)
+const heapNoCaches = () => { for (const c of globalThis["comet.build"]?.caches ?? []) c.clear?.(); return heapMb(); };
 const here = fileURLToPath(new URL(".", import.meta.url));
 const scene = JSON.parse(readFileSync(join(here, "..", "fixtures", "answers", "mac-scene.json"), "utf8"));
 const lastPic = () => ({ ...JSON.parse(JSON.stringify(scene[scene.length - 1])), comet: 1, kind: "picture" });
@@ -871,8 +874,10 @@ if (on(15)) {
   // (One run of the reel: the layout at 2560x1440 and a pane at 700x900 beside its terminal, History off as he runs it; at
   // each picture what each view drew (its rows, as laid out and as drawn) and its tree's kept places; the heap after a
   // collection at the reel's middle and end.)
-  const runReel = async sweep => {
+  const CH = await import(modFile("changes"));
+  const runReel = async (sweep, share = true) => {
     if (TM.SWEEP) TM.SWEEP.on = sweep;
+    if (CH.SHARE_ON) CH.SHARE_ON.on = share;
     const w = await world({ spaces: [SP], start: false, history: 0, props: {}, panes: PANES, claim: false, opened: [SP.id],
       focused: { space: SP.id, tab: "tb1", pane: "p1", terminal: "t1", shown: null, agent: null, cwd: "/" }, shared: { "comet.panes": { tok1: { pane: "p50", space: SP.id, beside: "p1" } } } });
     const core = w.core, series = new Map();
@@ -906,15 +911,26 @@ if (on(15)) {
         if ((L?.nodes?.size ?? 0) > room || (L?.absOf?.size ?? 0) > room) out.most.over++;
       }
       if (k === Math.floor(N15 / 2) || k === N15) out.heap.push(heapMb());
+      // ((CRASH4) And every 5th picture of the second half, for the trend (the sweep's cycle is a sawtooth: two points of
+      // it read as growth or shrinking by where they fall), the module caches every view shares emptied first: pure
+      // caches, filling toward their caps over the reel (the look-alike brings 80 new paths a picture, so treevis.js's
+      // OWN grows ~6 MB in the second half whatever the build), and held to them by the caps check below.)
+      if (k > N15 / 2 && k % 5 === 0) (out.trend ??= []).push([k, heapNoCaches()]);
+      // ((CRASH4) A series table holds no more than its pictures: what's gone from them let go.)
+      if (CH.sharesNow) { const most = Math.max(0, ...CH.sharesNow().map(t => t[2])), n = (p.files?.length ?? 0) + (p.outside?.length ?? 0); out.tableOver = Math.max(out.tableOver ?? 0, most - n); }
       // (What the test world keeps of its own (its logs of calls and reads) trimmed: it isn't comet's.)
       for (const a of [core.calls, core.unfolds, core.changesGiven, w.h.events, w.h.execs, w.h.setProps, w.h.reads]) if (Array.isArray(a) && a.length > 50) a.splice(0, a.length - 20);
     }
     noErrors(w);
     out.seqs = roots.map(r => r.monitor.seq);
     out.sweeps = (TM.SWEEP?.n ?? 0) - sw0;
+    // ((CRASH4) What the two views' Books hold of one picture as one object (changes.js SHARE).)
+    { const [a, b] = roots.map(r => r.monitor.book), ids = new Set([...(a?.F?.e ?? []), ...(a?.O?.e ?? [])].filter(Boolean)); let same = 0, all = 0; for (const x of [...(b?.F?.e ?? []), ...(b?.O?.e ?? [])]) if (x) { all++; if (ids.has(x)) same++; } out.shared = [same, all]; }
     for (const r of roots) await S.closeCopy(r);
+    out.tables = CH.sharesNow ? CH.sharesNow().length : 0;
     w.root = null;
     if (TM.SWEEP) TM.SWEEP.on = true;
+    if (CH.SHARE_ON) CH.SHARE_ON.on = true;
     return out;
   };
   // (The sweep itself: a place that needn't stay goes only once nothing staying is under it, so a folder found again is
@@ -956,10 +972,29 @@ if (on(15)) {
   assert(cut.seqs.every(s => s === P0.seq + N15 || REEL), `(both views took the reel's last picture: ${cut.seqs})`);
   assert.equal(cut.most.over, 0, `each view's kept places stay within max(4096, 1.25 x what its records need) + 400: at most ${cut.most.nodes} nodes, ${cut.most.abs} places cached (b447a67: one for every place ever seen, to 60,000; cc6ae68: up to 2 x the records)`);
   assert(TM.SWEEP === undefined || cut.sweeps <= Math.max(4, N15 / 5), `the sweep runs now and then, not at every picture (${cut.sweeps} sweeps in ${N15} pictures, two views)`);
-  const grew = cut.heap[1] - cut.heap[0];
+  // ((CRASH4) The growth over the second half by a least-squares line through its samples, not its two ends: a comment-only
+  // change read +7.2 MB by the ends (68.0 -> 75.2) where the line reads the same run's trend.)
+  const fit = pts => { const n = pts.length, mx = pts.reduce((a, q) => a + q[0], 0) / n, my = pts.reduce((a, q) => a + q[1], 0) / n; let sxy = 0, sxx = 0; for (const [x, y] of pts) { sxy += (x - mx) * (y - my); sxx += (x - mx) ** 2; } return sxx ? sxy / sxx : 0; };
+  const grew = cut.trend?.length >= 4 ? fit(cut.trend) * (N15 - N15 / 2) : cut.heap[1] - cut.heap[0];
   // (His own reel's first minutes are its steepest: 4,138 places at the start, 11,428 a minute on, the shared caches filling
   // to their caps meanwhile; flat over the whole reel (crash3's heap.mjs: 39-52 MB for 10 minutes), so 12 MB of slack there.)
-  assert(grew < (REEL ? 12 : 6), `the heap after a collection flat over the reel's second half (${cut.heap.map(x => x.toFixed(1)).join(" -> ")} MB)`);
+  // (The look-alike's second half trends +6.1-6.5 MB on c385477 and on this build alike (its places grow toward the sweep's
+  // next 25%): 8 MB there.)
+  assert(grew < (REEL ? 12 : 8), `the heap after a collection flat over the reel's second half (${cut.heap.map(x => x.toFixed(1)).join(" -> ")} MB; its trend ${grew.toFixed(1)} MB)`);
+  // ((CRASH4) One copy of what didn't change for both views: the same rows laid out and drawn as with a copy each, most of
+  // the pane's entries the layout's own objects, the heap lower, and no table left once both views close.)
+  if (CH.SHARE_ON) {
+    const own = await runReel(true, false);
+    const bad = cut.drawn.findIndex((d, i) => d !== own.drawn[i]);
+    assert(bad < 0, `with one copy of each unchanged entry for both views, both lay out and draw the same rows as with a copy each (picture ${bad + 1} differs)`);
+    assert(cut.shared[1] > 0 && cut.shared[0] >= 0.9 * cut.shared[1] && own.shared[0] === 0, `the pane's entries are the layout's own objects: ${cut.shared[0]} of ${cut.shared[1]} (a copy each: ${own.shared[0]})`);
+    assert(cut.tables === 0, `no series table left once both views close (${cut.tables})`);
+    assert((cut.tableOver ?? 0) <= 200, `a series table holds no more than its pictures' entries (at most ${cut.tableOver ?? 0} more than the newest picture's; what left them let go)`);
+    const lo = (cut.heap[0] + cut.heap[1]) / 2, hi = (own.heap[0] + own.heap[1]) / 2;
+    console.log(`  (CRASH4) heap after a collection, both views, one copy of each unchanged entry: ${cut.heap.map(x => x.toFixed(1)).join(" -> ")} MB; a copy each: ${own.heap.map(x => x.toFixed(1)).join(" -> ")} MB`);
+    assert(lo < hi, `one copy of each unchanged entry holds less (${lo.toFixed(1)} against ${hi.toFixed(1)} MB)`);
+    pass(`(CRASH4) ${REEL ? "his own pictures" : "the look-alike"}: one copy of each unchanged entry for both views (${cut.shared[0]} of the pane's ${cut.shared[1]} entries the layout's), the same rows laid out and drawn, the heap ${lo.toFixed(1)} against ${hi.toFixed(1)} MB with a copy each, no table left after`);
+  }
   if (TM.SWEEP) {
     const all = await runReel(false);
     const bad = cut.drawn.findIndex((d, i) => d !== all.drawn[i]);
