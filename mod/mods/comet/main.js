@@ -90,7 +90,7 @@ import { alpha } from "./look.js";
 // history by the tree's rule (tree.js rowLifeOf): one key, the same value for every value the settings write.)
 import { chipCounts, FLASH_MS, ROWLIFE_KEY, ROWLIFE_STEPS, rowLifeOf as stepLifeOf, lifeWords, stepOf, rowLifeStepper } from "./chips.js";
 // ((ROWLIFE-2C) Row life's floor: a change never brings dead rows back (rowlife.js).)
-import { FLOOR_KEY, floorAt, floorFor } from "./rowlife.js";
+import { FLOOR_KEY, STEPS_KEY, floorAt, floorFor, ruleAt, stepsAt, stepsOf } from "./rowlife.js";
 // (C2) The chip flash's second draw, a frame after its rise (the fade then runs natively).
 const CHIP_FRAME_MS = 34;
 // ((SHOW-M7, job 2) A chip's click's second turn at the latest this long after its first (chipClick), when no Inspector
@@ -2092,7 +2092,12 @@ export class Monitor {
   rowLifeStep(d, cx) {
     const now = stepLifeOf(shared(ROWLIFE_KEY)), next = stepOf(ROWLIFE_STEPS, now, d < 0 ? -1 : 1);
     if (next === now) { this.say(`Row life: ${lifeWords(now)}, the ${d < 0 ? "shortest" : "longest"}`, cx); return; }
-    setShared(FLOOR_KEY, floorAt(shared(FLOOR_KEY), this.now(), now));
+    // ((ROWLIFE-2C2, the review's findings C and E) Row life's changes first (an ended process's files and History's dates
+    // read the rule at a moment from them), then the floor, then the value: a job cut off between two writes changes nothing
+    // on screen.)
+    const at = this.now();
+    setShared(STEPS_KEY, stepsAt(shared(STEPS_KEY), at, shared(FLOOR_KEY), now));
+    setShared(FLOOR_KEY, floorAt(shared(FLOOR_KEY), at, now));
     setShared(ROWLIFE_KEY, next);
     // ((S2C) A setting's relayout: in stages when heavy, relaySoon.)
     this.relaySoon(cx);
@@ -3951,7 +3956,7 @@ export class Monitor {
     const fold = foldOf(pic, showOn(shared(SHOW_WRAPPERS)));
     // ((SHOW-M6, the review of SHOW-M5, finding 9; CRASH2, the review's L9) SHOWN: the spaces this view shows, whose entries
     // History's caps let go last (prune).)
-    return { keep: this.histSecs(), life: this.histLife(), floor: floorFor(shared(FLOOR_KEY), this.now()), color: id => { const pr = byId.get(id); return pr?.hue ?? null; }, skip: pr => wrapperOf(pr, fold, byId), alive, alerts, shown: this.histSpaces() };
+    return { keep: this.histSecs(), life: this.histLife(), floor: floorFor(shared(FLOOR_KEY), this.now()), steps: stepsOf(shared(STEPS_KEY), this.now()), color: id => { const pr = byId.get(id); return pr?.hue ?? null; }, skip: pr => wrapperOf(pr, fold, byId), alive, alerts, shown: this.histSpaces() };
   }
   // A picture of the space shown, taken (take): what ended or ran out moves below the line, kept per space.
   histTake(pic, now) {
@@ -4237,7 +4242,11 @@ export class Monitor {
     // (The picture's files by path, made once a picture.)
     if (this.histIdx?.pic !== this.pic) { const m = new Map(); for (const l of [this.pic.files, this.pic.outside]) for (const e of l ?? []) if (e && typeof e.path === "string") m.set(e.path, e); this.histIdx = { pic: this.pic, idx: m }; }
     // ((P3) Its files from the picture's entries' `who` (halves.js whoFiles): the engine lists a process's newest 50 only.)
-    const mine = whoFiles(this.pic, pr.id), idx = this.histIdx.idx, now = this.now(), { files, more } = filesAt(mine ? { ...pr, files: mine } : pr, idx, pr.running ? now : pr.ended ?? now, this.histLife() * 1000, pr.running ? floorFor(shared(FLOOR_KEY), now) : -Infinity);
+    // ((ROWLIFE-2C2, the review's finding C) A live one's files by the rule now; an ended one's by the rule at its end
+    // (rowlife.js ruleAt: the files whose rows were alive when it ended, whatever changes of Row life came since).)
+    const mine = whoFiles(this.pic, pr.id), idx = this.histIdx.idx, now = this.now(), end = pr.running ? now : pr.ended ?? now;
+    const rule = { rowlife: this.histLife(), floor: floorFor(shared(FLOOR_KEY), now) }, R = pr.running ? { life: this.histLife() * 1000, floor: rule.floor } : ruleAt(end, { ...rule, steps: stepsOf(shared(STEPS_KEY), now) });
+    const { files, more } = filesAt(mine ? { ...pr, files: mine } : pr, idx, end, R.life, R.floor);
     return { id: pr.id, name: String(pr.name ?? ""), count: Math.max(1, Number(pr.count) || 1), color: pr.hue ?? null, live: Boolean(pr.running), started: pr.started ?? null, ended: pr.ended ?? null, files: files.map(f => ({ ...f, view: this.pathView(f.path, pr.space) })), more };
   }
   // ((H2) What's pointed at changed (pointShown): a process entry, live or history, slides the moment column out with its

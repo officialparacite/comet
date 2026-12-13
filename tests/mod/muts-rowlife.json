@@ -8,14 +8,14 @@
  [
   "RL-1 the stepper writes no floor (mod-2c: a raise brings dead rows back)",
   "main.js",
-  "    setShared(FLOOR_KEY, floorAt(shared(FLOOR_KEY), this.now(), now));\n",
+  "    setShared(FLOOR_KEY, floorAt(shared(FLOOR_KEY), at, now));\n",
   ""
  ],
  [
   "RL-2 the stepper's floor from the new life",
   "main.js",
-  "floorAt(shared(FLOOR_KEY), this.now(), now)",
-  "floorAt(shared(FLOOR_KEY), this.now(), next)"
+  "floorAt(shared(FLOOR_KEY), at, now)",
+  "floorAt(shared(FLOOR_KEY), at, next)"
  ],
  [
   "RL-3 the stepper's floor from the new value alone, no max with the old",
@@ -26,14 +26,14 @@
  [
   "RL-4 the settings window writes no floor",
   "settings.js",
-  "if (x !== life) setShared(FLOOR_KEY, floorAt(shared(FLOOR_KEY), Date.now(), life)); ",
+  "setShared(FLOOR_KEY, floorAt(shared(FLOOR_KEY), at, life)); ",
   ""
  ],
  [
   "RL-5 the settings window's floor from the new life",
   "settings.js",
-  "floorAt(shared(FLOOR_KEY), Date.now(), life)",
-  "floorAt(shared(FLOOR_KEY), Date.now(), x)"
+  "floorAt(shared(FLOOR_KEY), at, life)",
+  "floorAt(shared(FLOOR_KEY), at, x)"
  ],
  [
   "RL-6 the layout isn't given the floor",
@@ -146,14 +146,14 @@
  [
   "RL-24 History takes no floor",
   "main.js",
-  "life: this.histLife(), floor: floorFor(shared(FLOOR_KEY), this.now()), color:",
-  "life: this.histLife(), color:"
+  "life: this.histLife(), floor: floorFor(shared(FLOOR_KEY), this.now()), steps:",
+  "life: this.histLife(), steps:"
  ],
  [
   "RL-25 a live process's moment ignores the floor",
   "main.js",
-  "this.histLife() * 1000, pr.running ? floorFor(shared(FLOOR_KEY), now) : -Infinity);",
-  "this.histLife() * 1000);"
+  "R = pr.running ? { life: this.histLife() * 1000, floor: rule.floor }",
+  "R = pr.running ? { life: this.histLife() * 1000, floor: -Infinity }"
  ],
  [
   "RL-26 History doesn't look again when the floor alone moved",
@@ -164,7 +164,7 @@
  [
   "RL-27 History's let-go by age alone (a raise takes let-go rows back)",
   "history.js",
-  "const moved = endOf(last, { rowlife: life / 1000, floor: o.floor }),",
+  "const moved = endOf(last, R),",
   "const moved = last + life,"
  ],
  [
@@ -194,8 +194,8 @@
  [
   "RL-32 a floor-dead touch ends its Row life on (History takes it back)",
   "rowlife.js",
-  "export const endOf = (t, L) => (t > floorOf(L?.floor) ? t + lifeMs(L) : t);",
-  "export const endOf = (t, L) => t + lifeMs(L);"
+  "    if (!(t > f) || t + l <= a) return a;\n",
+  "    if (t + l <= a) return a;\n"
  ],
  [
   "RL-33 the earliest live touch without the floor",
@@ -220,5 +220,101 @@
   "rowlife.js",
   "  const f = floorFor(floor, at), c = Number(at) - Number(lifeS) * 1000;",
   "  const f = floorOf(floor), c = Number(at) - Number(lifeS) * 1000;"
+ ],
+ [
+  "RL-37 (ROWLIFE-2C2, finding C) History's ended process: its files not by the rule at its end (dead rows join its list)",
+  "history.js",
+  "procEntry(pr, end, byPath, E.life, o.color, E.floor)",
+  "procEntry(pr, end, byPath, E.life, o.color)"
+ ],
+ [
+  "RL-38 (ROWLIFE-2C2, finding C) History's ended process: its +N counts files dead at its end",
+  "history.js",
+  "W, pr, end, E.life, E.floor);",
+  "W, pr, end, E.life);"
+ ],
+ [
+  "RL-39 (ROWLIFE-2C2, finding C) History's ended process by the rule now, not at its end (one that ended before a change, first taken after it, loses its files)",
+  "history.js",
+  "const E = ruleAt(end, R), h",
+  "const E = { life, floor: R.floor ?? -Infinity }, h"
+ ],
+ [
+  "RL-40 (ROWLIFE-2C2, finding C) a process gone from the picture without an end: its files not by the rule when last seen",
+  "history.js",
+  "procEntry(s.pr, s.seen, s.ix, E.life, o.color, E.floor), W, s.pr, s.seen, E.life, E.floor)",
+  "procEntry(s.pr, s.seen, s.ix, life, o.color), W, s.pr, s.seen, life)"
+ ],
+ [
+  "RL-41 (ROWLIFE-2C2, finding C) an ended process's moment ignores the floor (dead rows join its list)",
+  "main.js",
+  "ruleAt(end, { ...rule, steps: stepsOf(shared(STEPS_KEY), now) })",
+  "{ life: this.histLife() * 1000, floor: -Infinity }"
+ ],
+ [
+  "RL-42 (ROWLIFE-2C2, finding C) an ended process's moment by the rule now, not at its end",
+  "main.js",
+  "ruleAt(end, { ...rule, steps: stepsOf(shared(STEPS_KEY), now) })",
+  "{ life: this.histLife() * 1000, floor: rule.floor }"
+ ],
+ [
+  "RL-43 (ROWLIFE-2C2, finding E) History takes no changes of Row life (a row dated at its touch: a 🧹 just before its death clears it)",
+  "main.js",
+  "steps: stepsOf(shared(STEPS_KEY), this.now()), color:",
+  "color:"
+ ],
+ [
+  "RL-44 (ROWLIFE-2C2, findings C and E) the stepper writes no change",
+  "main.js",
+  "    setShared(STEPS_KEY, stepsAt(shared(STEPS_KEY), at, shared(FLOOR_KEY), now));\n",
+  ""
+ ],
+ [
+  "RL-45 (ROWLIFE-2C2, findings C and E) the settings window writes no change",
+  "settings.js",
+  "setShared(STEPS_KEY, stepsAt(shared(STEPS_KEY), at, shared(FLOOR_KEY), life)); ",
+  ""
+ ],
+ [
+  "RL-46 (ROWLIFE-2C2, finding H) the stepper writes the value before the floor (a job cut off between them brings dead rows back)",
+  "main.js",
+  "    setShared(FLOOR_KEY, floorAt(shared(FLOOR_KEY), at, now));\n    setShared(ROWLIFE_KEY, next);\n",
+  "    setShared(ROWLIFE_KEY, next);\n    setShared(FLOOR_KEY, floorAt(shared(FLOOR_KEY), at, now));\n"
+ ],
+ [
+  "RL-47 (ROWLIFE-2C2, finding E) a touch's end ignores the changes (a row dead before a raise dated at its touch)",
+  "rowlife.js",
+  "  const S = L?.steps ?? NO_STEPS, n = S.length;\n  let i = n ? firstAfter(S, t) : 0, a = t;\n",
+  "  const S = NO_STEPS, n = 0;\n  let i = 0, a = t;\n"
+ ],
+ [
+  "RL-48 (ROWLIFE-2C2, finding E) a lowering's rows dated by their Row life, not the change that killed them",
+  "rowlife.js",
+  "    if (!(t > f) || t + l <= a) return a;\n",
+  "    if (!(t > f)) return a;\n"
+ ],
+ [
+  "RL-49 (ROWLIFE-2C2, finding C) the rule at a moment: the one after the first change, not before it",
+  "rowlife.js",
+  "i = S.length ? firstAfter(S, E) : 0;",
+  "i = S.length ? firstAfter(S, E) + 1 : 0;"
+ ],
+ [
+  "RL-50 (ROWLIFE-2C2, finding C) a change keeps none of the changes before it",
+  "rowlife.js",
+  "out = stepsOf(steps, Number.isFinite(c) ? c : Date.now()).filter(x => x[0] >= c - STEPS_KEEP_MS);",
+  "out = [];"
+ ],
+ [
+  "RL-51 (ROWLIFE-2C2, finding E) more changes at the same moment: the rule before them lost",
+  "rowlife.js",
+  ".filter(x => x[0] >= c - STEPS_KEEP_MS);",
+  ".filter(x => x[0] >= c - STEPS_KEEP_MS && x[0] < c);"
+ ],
+ [
+  "RL-52 (ROWLIFE-2C2) a change from the future (a clock set back) taken",
+  "rowlife.js",
+  "!(c > prev && c <= top)",
+  "!(c > prev)"
  ]
 ]

@@ -219,8 +219,8 @@ async function settingsWin(w, overlay = "ov1") {
   k = w.h.sharedWrites.length;
   // ((SHOW-M2) 10 s is the longest now: one step shorter, 9.5 s.)
   await W.click("settings-rowlife-less");
-  // ((ROWLIFE-2C) Its floor written with it: a change never brings dead rows back.)
-  assert.deepEqual([w.h.shared.get("comet.rowlife"), w.h.sharedWrites.slice(k).map(x => x[0])], [9.5, ["comet.rowlife.floor", "comet.rowlife"]], "Row life one step shorter: 9.5 s, written once with its floor");
+  // ((ROWLIFE-2C) Its floor written with it: a change never brings dead rows back. ((ROWLIFE-2C2) The change itself first.)
+  assert.deepEqual([w.h.shared.get("comet.rowlife"), w.h.sharedWrites.slice(k).map(x => x[0])], [9.5, ["comet.rowlife.steps", "comet.rowlife.floor", "comet.rowlife"]], "Row life one step shorter: 9.5 s, written once after its change and its floor");
   await W.click("settings-history-less");
   assert.equal(w.h.shared.get("comet.history"), 120, "History one step shorter: 2 min");
   const safe = W.pills("safety").find(x => x !== W.pills("safety")[0]);

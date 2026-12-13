@@ -77,6 +77,19 @@ if (on("a")) for (const clock of [s(-30 * 86400), s(400 * 86400)]) withClock(clo
   });
   assert(RL.endOf(s(0), L10) === s(0) && RL.endOf(s(4), L10) === s(14), "a touch's end: its own time when the floor holds it dead, else its Row life on");
   assert(RL.sinceOf(s(6), L10) === s(3) && RL.sinceOf(s(20), L10) === s(10), "the earliest live touch: the floor, then now less Row life");
+  // ((ROWLIFE-2C2, the review's findings C and E) Row life's changes: the rule at a moment, a touch's real death.)
+  {
+    const S6 = RL.stepsAt(undefined, s(6), undefined, 3), LS = { ...L10, steps: RL.stepsOf(S6, s(7)) };
+    assert.deepEqual(S6, [[s(6), null, 3]], "a change kept: at 6 s, from 3 s, no floor before it");
+    assert.deepEqual(RL.stepsAt(S6, s(6), f, 3.5), S6, "more changes at the same moment: the rule before them kept");
+    const r5 = RL.ruleAt(s(5), LS), r8 = RL.ruleAt(s(8), LS);
+    assert.deepEqual([r5.life, r5.floor, r8.life, r8.floor], [3000, -Infinity, 10000, s(3)], "the rule at 5 s (before the change: 3 s, no floor), at 8 s (10 s, the floor at 3 s)");
+    assert.deepEqual([0, 2, 3.5, 4, 7].map(x => (RL.endOf(s(x), LS) - T0) / 1000), [3, 5, 13.5, 14, 17], "each touch's end: dead before the raise at its own death (0 s: 3 s, 2 s: 5 s), alive at it on the new life");
+    const low = { rowlife: 3, floor: RL.floorAt(undefined, s(8), 3.5), steps: RL.stepsOf(RL.stepsAt(undefined, s(8), undefined, 3.5), s(9)) };
+    assert.deepEqual([4.8, 5.2, 4].map(x => (RL.endOf(s(x), low) - T0) / 1000), [8, 8.2, 7.5], "lowered 3.5 to 3 s at 8 s: a 4.8 s row goes at the change, a 5.2 s one at 8.2 s, a 4 s one at its own death before it (7.5 s)");
+    assert.equal(RL.endOf(s(4), { rowlife: 3, floor: low.floor }), s(4), "(with no change kept, one the floor holds dead: its touch)");
+    withClock(s(10), () => assert.deepEqual(RL.stepsOf([[s(99), null, 3], "x", [s(5), 1, 0]], s(10)), [], "a change from the future (a clock set back) or a bad one: none"));
+  }
 });
 if (on("a")) pass("a: the floor (max(floor, C - L_old)), alive (after the floor, within Row life), a touch's end and the earliest live touch, as the rule reads, whatever the computer's clock says");
 
@@ -169,7 +182,12 @@ if (on("c")) {
   await until(6);
   assert.equal(text(w.byId("rowlife-value")), "3 s", "(the stepper at 3 s)");
   const hist0 = m.F.hist.filter(h => ALL.includes(h.path)).map(h => JSON.stringify([h.path, h.last, h.moved]));
-  await step(1, 14);
+  // ((ROWLIFE-2C2, the review's finding H) The stepper's writes: the change, then the floor, then the value, so a job cut
+  // off between two of them changes nothing on screen.)
+  const k0 = w.h.sharedWrites.length;
+  await step(1, 1);
+  assert.deepEqual(w.h.sharedWrites.slice(k0).map(x => x[0]), ["comet.rowlife.steps", "comet.rowlife.floor", "comet.rowlife"], "the stepper writes the change, the floor, then the value");
+  await step(1, 13);
   assert.equal(text(w.byId("rowlife-value")), "10 s", "the stepper reads 10 s");
   assert.equal(w.h.shared.get("comet.rowlife.floor"), O.at(3), "the floor written with the setting: 6 s less 3 s");
   await w.frame(16);
@@ -272,7 +290,8 @@ if (on("f")) {
   const k = w.h.sharedWrites.length, c0 = w.h.clock;
   await click("settings-rowlife-more");
   assert.equal(w.h.shared.get("comet.rowlife"), 3.5, "(the settings window: one step longer, 3.5 s)");
-  assert.deepEqual(w.h.sharedWrites.slice(k).map(x => x[0]), ["comet.rowlife.floor", "comet.rowlife"], "the floor written with it");
+  assert.deepEqual(w.h.sharedWrites.slice(k).map(x => x[0]), ["comet.rowlife.steps", "comet.rowlife.floor", "comet.rowlife"], "the change and the floor written before it (ROWLIFE-2C2: the change first)");
+  assert.deepEqual(w.h.shared.get("comet.rowlife.steps"), [[c0, null, 3]], "the change: at the click, from 3 s, no floor before it");
   assert(c0 >= O.at(6) && w.h.shared.get("comet.rowlife.floor") === c0 - 3000, "the floor: the click's time (6 s) less 3 s");
   await w.frame(100);
   assert.deepEqual(drawnFiles(), ["src/four.rs"], `no row that died comes back (${drawnFiles()})`);
@@ -423,6 +442,99 @@ if (on("j")) {
   assert.deepEqual([m.counts().read, m.counts().write], [1, 0], "the chips: the 4 s read alone");
   noErrors(w);
   pass("j: a change of Row life while the floor is from the future (a clock set back) puts this change's floor in its place: no dead row comes back");
+}
+
+// ---- k. (ROWLIFE-2C2, the review's finding C) an ended process's files by the rule at its end: vim reads config.toml at
+// ---- 0 s, its row dies at 3 s, Row life is raised to 10 s at 6 s, vim writes notes.md at 7 s and ends at 8 s: its History
+// ---- entry, its "+N" and its moment list notes.md alone; cat, which read a.txt at 1 s and ended at 2 s, before the
+// ---- change, keeps a.txt (alive at its end), in its moment and in a History that first takes it after the change ------
+if (on("k")) {
+  const CFG = ["config.toml", s(0), "vim"], NOTES = ["notes.md", s(7), "vim", "write"], CAT = ["a.txt", s(1), "cat"];
+  for (const history of [300, 0]) {
+    const O = await owners({ history }), { w, m, until, step } = O;
+    const tt = list => list.map(([p, t, id, did]) => [p, O.a0 + (t - T0), id, did]);
+    // (VIM running until ENDED (s, null: running); cat ended at 2 s.)
+    const P = (seq, x, list, ended = null) => {
+      const p = picOf(seq, O.at(x), tt(list), { running: ended === null ? ["vim"] : [] });
+      for (const q of p.procs) { if (q.id === "cat") q.ended = O.at(2); if (q.id === "vim" && ended !== null) q.ended = O.at(ended); }
+      return p;
+    };
+    const paths = M => (M?.files ?? []).map(f => f.path).sort();
+    await until(0); w.core.push(P(1, 0, [CFG]));
+    await until(1); w.core.push(P(2, 1, [CFG, CAT]));
+    await until(3.3);
+    assert.deepEqual(paths(m.momentOf("vim")), [], `(${history}: vim's config.toml dead at 3 s)`);
+    assert.deepEqual(paths(m.momentOf("cat")), ["a.txt"], `(${history}: cat's moment, ended at 2 s: a.txt)`);
+    await until(6);
+    await step(1, 14);
+    assert.equal(m.L?.rowlife, 10, "(raised to 10 s)");
+    await until(7); w.core.push(P(3, 7, [CFG, CAT, NOTES]));
+    await until(8); w.core.push(P(4, 8, [CFG, CAT, NOTES], 8));
+    await until(8.6);
+    const V = m.momentOf("vim");
+    assert(V && !V.live, `(${history}: vim ended)`);
+    assert.deepEqual([paths(V), V.more ?? 0], [["notes.md"], 0], `History ${history}: vim ended after the raise: its moment lists notes.md alone, config.toml (dead at the change) neither listed nor counted (${paths(V)}, +${V.more})`);
+    assert.deepEqual(paths(m.momentOf("cat")), ["a.txt"], `History ${history}: cat, ended before the raise, keeps a.txt, alive at its end (${paths(m.momentOf("cat"))})`);
+    noErrors(w);
+  }
+  // (History first taking cat after two changes (a window opened again, a view that was off screen): the rule at its end.)
+  const S2 = RL.stepsAt(RL.stepsAt(undefined, s(6), undefined, 3), s(7), RL.floorAt(undefined, s(6), 3), 3.5), F2 = RL.floorAt(RL.floorAt(undefined, s(6), 3), s(7), 3.5);
+  const pk = { procs: [{ id: "cat", name: "cat", running: false, started: s(0.5), ended: s(2), count: 1, files: [["a.txt", 1, s(1)], ["old.txt", 1, s(-1.5)]] }],
+    files: [{ path: "a.txt", did: "read", last: s(1), who: [["cat", "read", 1, s(1)]] }, { path: "old.txt", did: "read", last: s(-1.5), who: [["cat", "read", 1, s(-1.5)]] }], outside: [] };
+  const Hk = new HI.History();
+  Hk.take("s", pk, s(9), { keep: 300, life: 4, floor: F2, steps: RL.stepsOf(S2, s(9)) });
+  const e = Hk.space("s").procs.get("cat");
+  assert.deepEqual([e?.files.map(f => f.path), e?.more], [["a.txt"], 0], `History taking cat (ended at 2 s) after two changes: a.txt, alive at its end, kept; old.txt, dead then, not (${JSON.stringify(e?.files.map(f => f.path))})`);
+  // (zed, running, read cfg.toml at 0 s and wrote z.md at 7 s; a raise to 10 s at 6 s; gone from the picture at 8.5 s with no
+  // end: its entry by the rule when it was last seen, 7.5 s.)
+  const zf = [{ path: "cfg.toml", did: "read", last: s(0), who: [["zed", "read", 1, s(0)]] }, { path: "z.md", did: "write", last: s(7), who: [["zed", "write", 1, s(7)]] }];
+  const zp = { procs: [{ id: "zed", name: "zed", running: true, started: s(-1), ended: null, count: 1, files: [["cfg.toml", 1, s(0)], ["z.md", 1, s(7)]] }], files: zf, outside: [] };
+  const Hz = new HI.History(), S6 = RL.stepsOf(RL.stepsAt(undefined, s(6), undefined, 3), s(9)), F6 = RL.floorAt(undefined, s(6), 3);
+  Hz.take("s", zp, s(7.5), { keep: 300, life: 10, floor: F6, steps: S6 });
+  Hz.take("s", { procs: [], files: zf, outside: [] }, s(8.5), { keep: 300, life: 10, floor: F6, steps: S6 });
+  const z = Hz.space("s").procs.get("zed");
+  assert.deepEqual([z?.files.map(f => f.path), z?.more], [["z.md"], 0], `zed, gone from the picture after the raise: z.md alone, cfg.toml (dead at the change) neither listed nor counted (${JSON.stringify(z?.files.map(f => f.path))}, +${z?.more})`);
+  pass("k: an ended process's files by the rule at its end: one that ended after a raise lists only the rows alive then (its moment, History, +N), one that ended before keeps the rows alive at its end, however many changes came since");
+}
+
+// ---- l. (ROWLIFE-2C2, the review's finding E) History dates a row by its real death: ls's row (0 s, Row life 3 s), a 🧹
+// ---- at 1 s, no look until after a raise at 5 s: below the line, dated 3 s; a lowering at 8 s kills the 4 s row at 8 s,
+// ---- after a 🧹 at 7.5 s: below the line; a row dead 9 s ago is kept by a History of 10 s -----------------------------
+if (on("l")) {
+  const ls = { procs: [], files: [{ path: "x.rs", did: "read", last: s(0), who: [["ls", "read", 1, s(0)]] }], outside: [] };
+  const S5 = RL.stepsOf(RL.stepsAt(undefined, s(5), undefined, 3), s(6)), F5 = RL.floorAt(undefined, s(5), 3);
+  for (const looked of [true, false]) {
+    const Hl = new HI.History();
+    if (looked) Hl.take("s", ls, s(0.5), { keep: 300, life: 3 });
+    Hl.clear(["s"], s(1));
+    Hl.take("s", ls, s(6), { keep: 300, life: 10, floor: F5, steps: S5 });
+    const h = Hl.space("s").files.get("x.rs");
+    assert.equal(h?.moved, s(3), `History ${looked ? "that looked at the row alive" : "that never saw it alive"}, first taking it after a raise: dated at its death (3 s), after the 🧹 at 1 s, so below the line (${h ? (h.moved - T0) / 1000 : "none"})`);
+  }
+  {
+    const Hl = new HI.History();
+    Hl.take("s", ls, s(12), { keep: 10, life: 10, floor: F5, steps: S5 });
+    assert(Hl.space("s").files.has("x.rs"), "dead at 3 s, first taken at 12 s by a History of 10 s: kept (9 s ago)");
+  }
+  // (Through the monitor: Row life 10 s; four.rs read at 4 s; the 🧹 at 7.5 s; lowered to 3 s at 8 s by another window's
+  // stepper, 14 quick clicks there (its writes as rowLifeStep makes them), so this view takes no look while it dies; its
+  // own stepper takes one after each click.)
+  const O = await owners({ shared: { "comet.rowlife": 10 } }), { w, m, until, hist, drawnFiles, pic } = O;
+  await until(4); w.core.push(pic(1, 4, [AT4]));
+  await until(7.5);
+  assert.deepEqual(drawnFiles(), ["src/four.rs"], "(the 4 s row alive)");
+  await w.click("tree-clear");
+  await until(8);
+  { const sh = w.h.shared, c = w.h.clock; let L = 10;
+    for (let i = 0; i < 14; i++) { S.setShared("comet.rowlife.steps", RL.stepsAt(sh.get("comet.rowlife.steps"), c, sh.get("comet.rowlife.floor"), L)); S.setShared("comet.rowlife.floor", RL.floorAt(sh.get("comet.rowlife.floor"), c, L)); S.setShared("comet.rowlife", L -= 0.5); } }
+  // (This copy draws, sees the setting and lays out again a turn on, as Herdr draws each copy.)
+  for (let i = 0; i < 4; i++) { S.draw(w.root); await S.advance(0); await S.settle(); await w.frame(16); }
+  assert.equal(m.L?.rowlife, 3, "(lowered to 3 s)");
+  assert.deepEqual(drawnFiles(), [], "(the 4 s row gone at once)");
+  const four = m.F.hist.find(h => h.path === "src/four.rs");
+  assert(four && Math.abs(four.moved - O.at(8)) < 400, `lowered at 8 s after the 🧹 at 7.5 s: the 4 s row below the line, dated at the change (${four ? (four.moved - O.at(0)) / 1000 : "none"}; ${hist()})`);
+  noErrors(w);
+  pass("l: History dates a row by its real death: a row dead before a raise and not looked at since is dated at its death (after a 🧹 before it: below the line; a History of 10 s keeps it 10 s), a lowering's rows at the change (after a 🧹 just before it: below the line)");
 }
 
 console.log(`${passed} passed`);
