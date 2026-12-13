@@ -51,6 +51,42 @@ export const FULL_SPARE = 3, ROWS_SETTLE_MS = 1500, ROWS_SEEN_MOST = 64;
 // The process strip: one dot per live process, this far apart, under its count (s32 proc_strip_at).
 export const DOT_STEP = 24, DOT_TOP = 72, DOT_R = 5.5, HALO_R = 11;
 
+// ((SHOW-M3) The list's layer, gliding on SCROLL_SPRING to each new scroll, cut instead (drawn there at once) when it's
+// farther than this from where the layer is: so the rows that can come into view before they're drawn again span at most
+// this and a view (a scroll across the busy folders' thousands of rows glided over all of them, each drawn whole).
+// Further than any list of comet's folded rows reaches (184 rows: ~6,600 px).
+export const GLIDE_MOST = 8000;
+// The spring as Herdr runs it (gpui-base motion::spring, damping 1): x(q) = to + (c1 + c2 q) e^(-W q), q in ms since given.
+const LAY_W = 2 * Math.PI / SCROLL_SPRING.response, LAY_EPS = SCROLL_SPRING.epsilon ?? 0.5;
+const layNew = (s, now) => ({ to: s, c1: 0, c2: 0, at: now, still: now, cut: 0 });
+// (How long a spring with these constants needs to come within LAY_EPS: (|c1| + |c2| / W)(1 + W q) e^(-W q) bounds it.)
+function layRest(d) {
+  if (!(d > LAY_EPS)) return 0;
+  let q = 0;
+  while (q < 6000 && d * (1 + LAY_W * q) * Math.exp(-LAY_W * q) > LAY_EPS) q += 8;
+  return q;
+}
+/** The layer's model M given scroll S at NOW: unchanged for the same scroll; else aimed there from where it is and with the
+ * speed it has, or cut (at rest there, M.cut counted) when it's farther than GLIDE_MOST px. */
+function layAim(M, s, now) {
+  if (s === M.to) return M;
+  let x = M.to, v = 0;
+  if (now < M.still) { const q = Math.max(0, now - M.at), e = Math.exp(-LAY_W * q); x = M.to + (M.c1 + M.c2 * q) * e; v = (M.c2 - LAY_W * (M.c1 + M.c2 * q)) * e; }
+  if (Math.abs(s - x) > GLIDE_MOST) { Object.assign(M, { to: s, c1: 0, c2: 0, at: now, still: now }); M.cut++; return M; }
+  const c1 = x - s, c2 = v + LAY_W * c1;
+  Object.assign(M, { to: s, c1, c2, at: now, still: now + layRest(Math.abs(c1) + Math.abs(c2) / LAY_W) });
+  return M;
+}
+/** Where M's layer can be from NOW on: [least, most] (rowmove.js reach's rule: where it is, where it goes, the one turn a
+ * spring with speed makes between). */
+function layReach(M, now) {
+  if (now >= M.still) return [M.to, M.to];
+  const q = Math.max(0, now - M.at), x = M.to + (M.c1 + M.c2 * q) * Math.exp(-LAY_W * q);
+  let lo = Math.min(x, M.to), hi = Math.max(x, M.to);
+  if (M.c2 !== 0) { const qe = 1 / LAY_W - M.c1 / M.c2; if (qe > q) { const e = M.to + (M.c2 / LAY_W) * Math.exp(-LAY_W * qe); lo = Math.min(lo, e); hi = Math.max(hi, e); } }
+  return [lo, hi];
+}
+
 // ((M5) No rows left out (list.js hidden()).)
 const NO_HIDDEN = Object.freeze({ set: new Set(), sig: "" });
 // ((R2F-b) A busy row's hover list (the video's: 33 at 34 s; checklist 38): the folder's newest files, newest first, flat,
@@ -180,8 +216,9 @@ export class List {
       const sid = L?.mode === "tree" ? L.spaceId ?? null : undefined, same = sid !== undefined && this.moveSpace === sid;
       this.moveSpace = sid;
       // ((MOTION) The rows around what's on screen: a row going out of them goes at once, and nothing waits for it.)
-      const s = this.scroll.s, vh = G.tree.h;
-      this.rowMove.take(this.placed ?? [], this.P, Date.now(), same, { y0: s - vh, y1: s + 2 * vh });
+      // ((SHOW-M3) And wherever the list's layer can be on its way there (rowsReach).)
+      const s = this.scroll.s, vh = G.tree.h, [lo, hi] = this.rowsReach(s);
+      this.rowMove.take(this.placed ?? [], this.P, Date.now(), same, { y0: Math.min(s, lo) - vh, y1: Math.max(s, hi) + 2 * vh });
     }
     return this.P;
   }
@@ -326,7 +363,9 @@ export class List {
     const G = this.geo(), [lo, hi] = this.rowsReach(this.scroll.s, now), m = FULL_SPARE * G.rowH;
     const band = FB2.rows && this.worldRaw && !(now - this.scroll.byHand < ROWS_SETTLE_MS) ? { y0: lo - m, y1: hi + G.tree.h + m } : null;
     this.full = band;
-    return { band, keep };
+    // ((SHOW-M3) REACH: the list's px the view can reach from now on, the band's even while it's null: a row out of what's
+    // built is drawn only while its way can meet it (treedraw.js listRows).)
+    return { band, keep, reach: { y0: lo - m, y1: hi + G.tree.h + m } };
   }
   /** Whether only a scroll past what's drawn whole asked for the rows' render now. */
   keepAsked() { return Boolean(this.keepAsk && this.built && this.worldRaw) && this.worldAsks === this.asksSeen; }
@@ -349,18 +388,25 @@ export class List {
     try { w.set_props = p => { this.worldAsks++; return raw.call(w, p); }; } catch { return; }
     if (w.set_props !== raw) this.worldRaw = p => raw.call(w, p);
   }
-  /** Where the list's layer can be while it glides to scroll S (seen now): [least, most] of the scrolls seen since its
-   * spring last rested (one it held ROWS_SETTLE_MS before the next came: it was there then), as the grid's reach. Its
-   * spring (SCROLL_SPRING, damping 1) keeps it between where it rested and every scroll given since. */
+  /** Where the list's layer can be from NOW on while it glides to scroll S: [least, most]. ((SHOW-M3) Its spring modelled
+   * (layAim: each new scroll aimed from where the layer is, its speed kept, as Herdr does; one farther than GLIDE_MOST px
+   * from there cut): where it can be from now on (layReach), no longer every scroll since it last rested: with Settings ›
+   * Show › Busy folders open, follow's scrolls across 100,000 px of rows never let it rest, and that spanned ~34,000 px
+   * (~1,650 rows drawn a render). */
   rowsReach(s, now = Date.now()) {
     const T = this.rowsSeen ??= [];
-    if (!T.length || T[T.length - 1].lo !== s || T[T.length - 1].hi !== s) T.push({ lo: s, hi: s, at: now });
-    if (T.length > ROWS_SEEN_MOST) { const [a, b] = T.splice(0, 2); T.unshift({ lo: Math.min(a.lo, b.lo), hi: Math.max(a.hi, b.hi), at: b.at }); }
-    for (let i = T.length - 2; i > 0; i--) if (T[i + 1].at - T[i].at >= ROWS_SETTLE_MS) { T.splice(0, i); break; }
-    if (now - T[T.length - 1].at >= ROWS_SETTLE_MS) T.splice(0, T.length - 1);
-    let lo = Infinity, hi = -Infinity;
-    for (const t of T) { lo = Math.min(lo, t.lo); hi = Math.max(hi, t.hi); }
-    return [lo, hi];
+    return layReach(layAim(T.lay ??= layNew(s, now), s, now), now);
+  }
+  /** ((SHOW-M3) Whether layer WHICH ("rows", "grid", "meters": each rides the scroll's spring) is drawn cut in its render
+   * now: its first render since the scroll was cut (layAim: a scroll farther than GLIDE_MOST px from where the layer is),
+   * drawn at the new scroll at once, with no spring that render (Herdr drops a motion's state then; the next render's
+   * spring starts there at rest). The grid's reach starts again there. */
+  cutNow(which, now = Date.now()) {
+    const M = layAim((this.rowsSeen ??= []).lay ??= layNew(this.scroll.s, now), this.scroll.s, now), d = this.cutDrawn ??= {};
+    if ((d[which] ?? 0) === M.cut) return false;
+    d[which] = M.cut;
+    if (which === "grid") this.gridSeen = [];
+    return true;
   }
 
   // ---------------------------------------------------------------- the pointer (no keys: wheel, hover, click)
@@ -612,7 +658,7 @@ export class List {
     // edges' gradients drew a lighter band across the tree's middle (VR6 N7).)
     if (W > 0 && H > 0) el = el.child(this.gridLayer(G, s));
     if (L?.mode === "tree" && part?.world) {
-      const layer = div().id("list-rows").absolute().left(0).top(-s).spring("top", SCROLL_SPRING).w(W).h(Math.max(P.height, G.tree.h) + G.tree.h)
+      const layer = div().id("list-rows").absolute().left(0).top(-s).when(!this.cutNow("rows"), el => el.spring("top", SCROLL_SPRING)).w(W).h(Math.max(P.height, G.tree.h) + G.tree.h)
         .child(part.world);
       el = el.child(div().id("list-view").absolute().left(0).top(G.tree.y).w(W).h(G.tree.h).overflow_hidden().child(layer));
       // (The meters and the pinned `/` are the meters' view's (metersEl): drawn again with the rows and at every scroll.)
@@ -628,10 +674,11 @@ export class List {
   // ((FRAMES-B1, cut 2) The band's rows drawn only where the view can be while the layer glides (gridReach: band px from
   // the reach's top to its bottom plus a view), as canvas.js gridBandEls cuts them: at rest the view's rows alone.)
   gridLayer(G, s) {
-    const gap = 26, h = G.h * 3, top = Math.floor((s - G.h) / gap) * gap, [lo, hi] = this.gridReach(s);
+    // ((SHOW-M3) Cut with the rows' layer: at the new scroll at once, its reach from there.)
+    const cut = this.cutNow("grid"), gap = 26, h = G.h * 3, top = Math.floor((s - G.h) / gap) * gap, [lo, hi] = this.gridReach(s);
     const g = gridBandEls(G.w, h, G.h, lo - top, hi + G.h - top, Boolean(this.m.motion?.()));
     const band = div().id("list-grid-band").absolute().left(0).top(top).w(G.w).h(h);
-    return div().id("list-grid").absolute().left(0).top(-s).spring("top", SCROLL_SPRING).w(G.w).h(top + h).child(band.children(g));
+    return div().id("list-grid").absolute().left(0).top(-s).when(!cut, el => el.spring("top", SCROLL_SPRING)).w(G.w).h(top + h).child(band.children(g));
   }
   /** ((FRAMES-B1, cut 2) Where the grid's layer can be while it glides to scroll S (drawn now): [least, most] of the
    * scrolls drawn since the spring last rested (a scroll it held GRID_SETTLE_MS before the next came: it was there then).
@@ -659,7 +706,7 @@ export class List {
     const G = this.geo(), s = this.scroll.s, T = G.tree, P = this.places(), pin = this.pinned(), R = pin == null ? null : this.m.L?.row?.get(pin);
     // ((R2F-b) A busy row's hover list in the same layer, over the rows: pocketEl.)
     const pocket = P.pocket ? pocketEl(this.pocketList(), P.pocket, G, this.pocketS, this.m.L?.row?.get(P.pocket.key)?.color ?? null, { see: this.m.see?.nodes ?? 0 }) : null;
-    const layer = div().id("list-meters").absolute().left(0).top(-s).spring("top", SCROLL_SPRING).w(G.w).h(Math.max(P.height, T.h) + T.h).child(meters ?? div())
+    const layer = div().id("list-meters").absolute().left(0).top(-s).when(!this.cutNow("meters"), el => el.spring("top", SCROLL_SPRING)).w(G.w).h(Math.max(P.height, T.h) + T.h).child(meters ?? div())
       .when(Boolean(pocket), el => el.child(pocket));
     const kids = [div().id("list-meters-view").absolute().left(0).top(T.y).w(G.w).h(T.h).overflow_hidden().child(layer)];
     if (R) kids.push(this.rootEl(R, G, P, s > 1, ui));

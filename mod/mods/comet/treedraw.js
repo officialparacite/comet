@@ -369,6 +369,11 @@ export function listRows(L, G, P, ui = {}) {
   // its way crosses what's built.)
   const mv = P.move ?? null, now = Date.now(), going = [], coming = [];
   const near = (a, b) => !B || (Math.max(a, b) + G.rowH >= B.y0 && Math.min(a, b) <= B.y1);
+  // ((SHOW-M3) A row drawn last render, out of what's built, is drawn on (its element keeping its fade and spring) only
+  // while its way can still meet where the view can reach (list.js shows(): S.reach); then it goes, and placed again later
+  // it's drawn where it is then. While rows moved at every picture (Settings › Show › Busy folders open's thousands), each
+  // row ever drawn was drawn again in every render.)
+  const R = S?.reach ?? null, seen = (k, a, b) => mv.shownBefore.has(k) && (!R || (Math.max(a, b) + G.rowH >= R.y0 && Math.min(a, b) <= R.y1));
   // ((FRAMES-B2) The hook's level, once a row (as rowEl asked it), kept with what it was drawn with.)
   const fadeOf = typeof ui.fade === "function" ? k => ui.fade("row", k) : null;
   // ((FRAMES-B2) Row KEY drawn at Y (the list's px), its guide from ABOVE (or null): [least, most] of what it can cover
@@ -388,7 +393,7 @@ export function listRows(L, G, P, ui = {}) {
   if (mv) for (const x of mv.leaving(now)) {
     const q = x.place;
     // (Drawn last render: drawn on, so its element keeps its fade and spring.)
-    if (!near(mv.posAt(x.key, now) ?? x.y, x.way ?? x.y) && !mv.shownBefore.has(x.key)) continue;
+    if (!near(mv.posAt(x.key, now) ?? x.y, x.way ?? x.y) && !seen(x.key, mv.posAt(x.key, now) ?? x.y, x.way ?? x.y)) continue;
     mv.mark(x.key, now);
     const at = { ...x.row, ...listGeo(x.row, { x: q.x, y: x.y, w: q.w, h: q.h, top: x.y }, null, G, z), kinds: null, move: { o: x.o, tr: x.tr } };
     draw(keep.going, going, at, null, false, lifeOf(x.row, lu), wayOf(x.key, x.y, null));
@@ -406,8 +411,8 @@ export function listRows(L, G, P, ui = {}) {
       // from out of it): drawn, first where it is (a render before the list moves).)
       if (!mv?.active(now)) continue;
       const e = mv.enter.get(r.key);
-      if (e && !e.back) { mv.rowOf(r.key, p.y, now, "way"); if (!near(e.start ?? p.y, p.y) && !mv.shownBefore.has(r.key)) continue; }
-      else if (!near(mv.posAt(r.key, now) ?? p.y, p.y) && !mv.shownBefore.has(r.key)) continue;
+      if (e && !e.back) { mv.rowOf(r.key, p.y, now, "way"); if (!near(e.start ?? p.y, p.y) && !seen(r.key, e.start ?? p.y, p.y)) continue; }
+      else { const y0 = mv.posAt(r.key, now) ?? p.y; if (!near(y0, p.y) && !seen(r.key, y0, p.y)) continue; }
     }
     // ((R2F-b) A busy row's hover list holds no rows of the tree: its entries are drawn by pocketEl.)
     // ((M6, R2F-b's answer 4; video 33 at 33-34.5 s) A busy row draws its chevron as the video does: right while its hover

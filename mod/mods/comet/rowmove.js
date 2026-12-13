@@ -68,6 +68,7 @@ export class RowMove {
     // (BY, key -> row, made the first time a folder is looked for: a take that only moves rows never builds it.)
     const prev = this.prev, at = P.at;
     this.prev = { at, rows, by: null };
+    this.view = view;
     // ((P4, checklist 22) A lit row whose end is new (a touch renewed it, or it's new): treedraw's listMeters draws its
     // meter first at the life it has left, and its run-down a render on (meterDue).)
     let renewed = false;
@@ -198,7 +199,16 @@ export class RowMove {
       if (e.drawn + LATER_MS > now + 1) { carry = true; continue; }
       e.go = now; this.fadeTo(k, 1, ENTER_MS, now); e.end = this.fadeEnd(k);
     }
-    for (const r of P.rows) { const k = r.key, p = P.at.get(k), e = this.enter.get(k); if (p && !(e && e.go == null)) this.aim(k, p.y, now); }
+    // ((SHOW-M3) A row at rest whose way stays out of where the view can reach (take's VIEW) is placed at once, with no
+    // spring of its own (drawn later, it's drawn there): the busy folders' thousands of rows were each given a spring at
+    // every move.)
+    const V = this.view;
+    for (const r of P.rows) {
+      const k = r.key, p = P.at.get(k), e = this.enter.get(k);
+      if (!p || (e && e.go == null)) continue;
+      if (V && !this.moving(k, now)) { const g = this.given.get(k); if (g === undefined || Math.max(g, p.y) + p.h < V.y0 || Math.min(g, p.y) > V.y1) { this.given.set(k, p.y); this.spr.delete(k); continue; } }
+      this.aim(k, p.y, now);
+    }
     for (const [k, l] of this.leave) if (l.go == null) {
       l.go = now;
       if (this.chases(l, now)) l.to = this.posAt(l.f, now + CHASE_LEAD);

@@ -549,13 +549,39 @@ export function treeLayout(pic, o = {}) {
   // by hand), and ((T2b) a chain split this layout, checklist 6) its folder row's that are below R now (the old
   // chain), named from R; the memory moves them there after the layout.)
   function graysOf(R, shown, tag, manual) {
-    const split = R.kind === "dir" && R.parent !== null ? (memBy.get(R.parent) ?? []).filter(m => m.a !== R.a && under(m.a, R.a)).map(m => ({ ...m, name: labelOf(R, m.a) })) : [];
+    const split = R.kind === "dir" && R.parent !== null ? splitOf(R).map(m => ({ ...m, name: labelOf(R, m.a) })) : [];
     // ((P2, item 3) A dead fold's row is its tail's: its newest member's folder, named as a chain from R.)
-    const gray = (memBy.get(R.key) ?? []).concat(split).filter(m => (manual || m.lvl <= foldto) && !(tag === "/" && insideAlone(m.a)) && !shown.some(a => overlaps(a, m.a)))
+    // ((SHOW-M3) Whether a remembered row overlaps a row shown below R: by its first name below R's place when it's below it
+    // (SHOWN, R's live rows, are its folder's own: they overlap exactly the remembered rows inside them or at them), each
+    // looked at once: a busy folder opened (Settings › Show › Busy folders open) showed ~600 rows and remembered as many,
+    // and looking through all of them for each was 360,000 checks a layout.)
+    const pre = R.a === "/" ? "/" : `${R.a}/`, firsts = new Set(), odd = [];
+    const first = a => { if (typeof a !== "string" || !a.startsWith(pre) || a.length === pre.length) return null; const q = a.slice(pre.length), i = q.indexOf("/"); return i < 0 ? q : q.slice(0, i); };
+    for (const a of shown) { const f = first(a); if (f === null || f !== a.slice(pre.length)) odd.push(a); else firsts.add(f); }
+    const hit = m => { const f = first(m.a); return (f === null ? shown : odd).some(a => overlaps(a, m.a)) || (f !== null && firsts.has(f)); };
+    const gray = (memBy.get(R.key) ?? []).concat(split).filter(m => (manual || m.lvl <= foldto) && !(tag === "/" && insideAlone(m.a)) && !hit(m))
       .map(m => m.tail ? { ...m, key: m.tail.key, a: m.tail.a, name: m.tail.name } : m).sort((a, b) => byText(lower(a.name), lower(b.name)));
     const seen = new Set(shown), list = [];
     for (const m of gray) { if (seen.has(m.a)) continue; seen.add(m.a); list.push(m); }
     return list;
+  }
+  // ((T2b) A chain split this layout: the remembered rows of R's folder row that are below R now. ((SHOW-M3) Looked for
+  // among those sharing R's first name below that row's place (an index of its list by first name, made once a layout:
+  // the list doesn't change while the rows are made), not all of them for each of its rows.)
+  const splitIdx = new Map();
+  function splitOf(R) {
+    const sib = memBy.get(R.parent) ?? [], P = R.up ?? null;
+    if (!sib.length) return [];
+    const inR = m => m.a !== R.a && under(m.a, R.a);
+    if (!P || typeof P.a !== "string" || !under(R.a, P.a) || R.a === P.a) return sib.filter(inR);
+    const pre = P.a === "/" ? "/" : `${P.a}/`, first = a => { const q = a.slice(pre.length), i = q.indexOf("/"); return i < 0 ? q : q.slice(0, i); };
+    let I = splitIdx.get(R.parent);
+    if (!I || I.pre !== pre || I.n !== sib.length) {
+      I = { pre, n: sib.length, by: new Map() };
+      for (const m of sib) if (typeof m.a === "string" && m.a.startsWith(pre) && m.a.length > pre.length) { const f = first(m.a); (I.by.get(f) ?? I.by.set(f, []).get(f)).push(m); }
+      splitIdx.set(R.parent, I);
+    }
+    return (I.by.get(first(R.a)) ?? []).filter(inR);
   }
   // The rows under row R after its live ones: its gray ones (GRAYS; DRAWN: placed among the live ones already), then,
   // opened by hand, its listing's entries not shown (listed).
