@@ -11,7 +11,7 @@
 import { PALETTE, GRAY, DIM, KEEP_MS } from "./look.js";
 import { rests, agentShells, wrappers, tries } from "./comets.js";
 // ((SHOW-M) The wrapper rule.)
-import { wrapperOf, shellOf } from "./comets.js";
+import { wrapperOf, shellOf, byIdOf } from "./comets.js";
 
 // (LAG) How many programs' names keep the hue their circle had last.
 export const NAMES_KEPT = 256;
@@ -46,7 +46,7 @@ export class Hues {
     // ((SHOW-M, §4.5) With Settings › Show › Wrappers on (WRAPPERSON: shared comet.show.wrappers, the monitor's this.wrappersOn
     // unless given) each running wrapper (no
     // `at`, no files, not an agent, not a terminal's shell: those are Shells') has its hue.)
-    if (wrappersOn) for (const pr of pic?.procs ?? []) if (pr.running && !pr.outside && wrapperOf(pr, { shells: showShells, wrappers: false }) && !shellOf(pr)) live.add(pr.id);
+    if (wrappersOn) { const byId = byIdOf(pic?.procs); for (const pr of pic?.procs ?? []) if (pr.running && !pr.outside && wrapperOf(pr, { shells: showShells, wrappers: false }, byId) && !shellOf(pr)) live.add(pr.id); }
     // (And the agents and shells resting in the strip, which may have touched nothing themselves: comets.js rests.)
     if (T.rest) for (const id of rests(pic, now).keys()) live.add(id);
     // (The wrappers switch off: node, bun and sh get comets, so hues.)

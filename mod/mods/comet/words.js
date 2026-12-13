@@ -4,7 +4,7 @@
 // in, plain data out: no Herdr calls.
 import { DIM, RED, ago, clock, num, timeOfDay, baseName, touchColor } from "./look.js";
 import { procColor } from "./hues.js";
-import { plain, shellOf, wrapperOf, foldOf } from "./comets.js";
+import { plain, shellOf, wrapperOf, foldOf, isRoot, leadOf } from "./comets.js";
 
 export const DID = { read: "read", write: "written", new: "made" };
 // A layout's name on screen: the ram layout is CATALYST, as its own strip says (the owner, Dec 10 2026: "The
@@ -183,9 +183,15 @@ export function inspectSpace(pic, now, L = null, o = {}) {
   // ((CUR) Less the wrappers in tree mode: wrapperOf.)
   // ((SHOW-M) Folding as the picture's own show.shells and comet.show.wrappers (O.wrappers) say.)
   const fold = foldOf(pic, o.wrappers);
-  const circles = [...(L?.comets ?? L?.circles ?? []), ...(L?.strip?.circles ?? [])].filter(c => c?.pr && !(L?.mode === "tree" && wrapperOf(c.pr, fold)));
+  const circles = [...(L?.comets ?? L?.circles ?? []), ...(L?.strip?.circles ?? [])].filter(c => c?.pr && !(L?.mode === "tree" && wrapperOf(c.pr, fold, byId)));
   const on = new Map(circles.map(c => [c.id, c]));
-  const upOf = id => { for (let u = byId.get(id)?.parent, n = 0; u && n < 64; u = byId.get(u)?.parent, n++) if (on.has(u)) return u; return null; };
+  // ((SHOW-M4, BASH-T's bug 4) A family with no parent known in an agent's terminal under the agent (comets.js leadOf).)
+  const upOf = id => {
+    let top = id;
+    for (let u = byId.get(id)?.parent, n = 0; u && n < 64; u = byId.get(u)?.parent, n++) { if (on.has(u)) return u; if (byId.has(u)) top = u; }
+    const l = isRoot(byId.get(id), byId) ? null : leadOf(byId.get(top), byId);
+    return l !== null && on.has(l) ? l : null;
+  };
   const kids = new Map();
   for (const c of circles) { const u = upOf(c.id); (kids.get(u) ?? kids.set(u, []).get(u)).push(c); }
   const order = list => [...list].sort((a, b) => Number(Boolean(b.pr.running)) - Number(Boolean(a.pr.running)) || (a.pr.started ?? 0) - (b.pr.started ?? 0) || (a.id < b.id ? -1 : 1));

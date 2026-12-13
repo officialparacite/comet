@@ -45,9 +45,52 @@ export const plain = s => String(s ?? "").replace(/^\./, "").toLowerCase().repla
 // runs others (no `at`, no files of its own, not an agent). Today's one rule split in two: a terminal's shell (no parent and
 // a terminal, or `shell: true`) folds while Shells and idle terminals is off (FOLD.shells: the picture's show.shells), every
 // other wrapper while Settings › Show › Wrappers is off (FOLD.wrappers: shared comet.show.wrappers).)
-export const shellOf = pr => Boolean(pr) && (pr.shell === true || (pr.parent == null && Boolean(pr.terminal)));
-export const wrapperOf = (pr, fold = null) => Boolean(pr) && !pr.at && !(Array.isArray(pr.files) && pr.files.length > 0) && !(pr.agent && plain(pr.name) === plain(pr.agent))
+// ((SHOW-M4, BASH-T's bug 4) An agent's process: Herdr's agent for its terminal (`agent`, from `hc ls`), not its name alone.
+// Kiro CLI 3.10 runs as chat-cli-3.10.0, bun and node, none named kiro, each a root when it started before serve: the
+// rule "named after its agent" gave Kiro no comet, its roots taken for terminal shells. An agent's process named after it
+// is the agent, as before (the topmost so named); else the topmost process carrying the agent that isn't a shell (SHELLS),
+// the earliest started of its terminal's (agentIds). An agent's other roots aren't its terminal's shell (shellOf): they're
+// its wrappers, and hang under it (folded, words.js inspectSpace: leadOf).)
+const SHELLS = new Set(["zsh", "bash", "sh", "fish", "dash", "ksh", "tcsh", "csh", "nu", "elvish", "xonsh", "login"]);
+export const shellName = pr => SHELLS.has(plain(String(pr?.name ?? "").replace(/^-/, "")));
+export const shellOf = pr => Boolean(pr) && (pr.shell === true || (pr.parent == null && Boolean(pr.terminal) && !(pr.agent && !shellName(pr))));
+/** Whether PR is a wrapper (FOLD: the switches, foldOf). BYID: its picture's processes by id (byIdOf), so an agent is known
+ * by its terminal's agent; without it, by its name alone. */
+export const wrapperOf = (pr, fold = null, byId = null) => Boolean(pr) && !pr.at && !(Array.isArray(pr.files) && pr.files.length > 0) && !(pr.agent && (byId ? agentIds(byId).ids.has(pr.id) : plain(pr.name) === plain(pr.agent)))
   && !(shellOf(pr) ? fold?.shells === true : fold?.wrappers === true);
+// (Processes PROCS by id, kept while the list is the same array: a picture's.)
+const BY_ID = new WeakMap();
+export const byIdOf = procs => { if (!Array.isArray(procs)) return new Map(); let m = BY_ID.get(procs); if (!m || m.size > procs.length) BY_ID.set(procs, m = new Map(procs.map(p => [p?.id, p]))); return m; };
+// (The agents of BYID (a picture's processes by id): ids, the agent processes; lead, each terminal's agent by
+// `terminal\0agent` (the one its unparented processes hang under). Kept while BYID is the same Map.)
+const AGENTS = new WeakMap();
+const leadKey = p => `${p.terminal ?? ""}\u0000${p.agent}`;
+export function agentIds(byId) {
+  let A = AGENTS.get(byId);
+  if (A && A.n === byId.size) return A;
+  const ids = new Set(), lead = new Map(), named = new Set();
+  // (A running one before an ended one (an ended command of the terminal's from before the agent carries its agent too), then
+  // the earliest started.)
+  const earlier = (a, b) => (a.running ? 0 : 1) - (b.running ? 0 : 1) || (Number(a.started) || 0) - (Number(b.started) || 0) || (a.id < b.id ? -1 : 1);
+  for (const p of byId.values()) {
+    if (!p || !p.agent || typeof p.id !== "string") continue;
+    const k = leadKey(p), own = plain(p.name) === plain(p.agent);
+    let top = true;
+    for (let up = byId.get(p.parent), n = 0; up && n < 512; up = byId.get(up.parent), n++) if (up.agent === p.agent && (own ? plain(up.name) === plain(p.agent) : !shellName(up))) { top = false; break; }
+    if (!top) continue;
+    if (own) { ids.add(p.id); named.add(k); if (!lead.has(k) || earlier(p, lead.get(k)) < 0 || plain(lead.get(k).name) !== plain(p.agent)) lead.set(k, p); continue; }
+    if (shellName(p)) continue;
+    const b = lead.get(k);
+    if (!b || (plain(b.name) !== plain(p.agent) && earlier(p, b) < 0)) lead.set(k, p);
+  }
+  for (const [k, p] of lead) if (!named.has(k)) ids.add(p.id);
+  A = { ids, lead: new Map([...lead].map(([k, p]) => [k, p.id])), n: byId.size };
+  AGENTS.set(byId, A);
+  return A;
+}
+/** The agent process PR hangs under when its family has no parent known (a root of an agent's terminal that isn't the
+ * agent itself: Kiro's bun and node), else null. */
+export const leadOf = (pr, byId) => { if (!pr?.agent) return null; const id = agentIds(byId).lead.get(leadKey(pr)); return id && id !== pr.id ? id : null; };
 /** Picture PIC's folding switches: {shells (its own show.shells), wrappers (WRAPPERS: shared comet.show.wrappers)}. */
 export const foldOf = (pic, wrappers = false) => ({ shells: pic?.show?.shells === true, wrappers: wrappers === true });
 /** Whether process PR is an agent (the topmost of its family named after it) or a terminal's shell (the root of
@@ -56,11 +99,9 @@ export function isRoot(pr, byId) {
   if (!pr) return false;
   // ((SHOW-M, show-contract.md §4.4) A terminal's shell flagged by Shells and idle terminals: a big head (generation 0).)
   if (pr.shell === true) return true;
-  if (pr.agent && plain(pr.name) === plain(pr.agent)) {
-    for (let up = byId.get(pr.parent); up; up = byId.get(up.parent)) if (up.agent === pr.agent && plain(up.name) === plain(pr.agent)) return false;
-    return true;
-  }
-  return pr.parent == null && !pr.agent && Boolean(pr.terminal);
+  // ((SHOW-M4) An agent's process: agentIds, by its terminal's agent.)
+  if (pr.agent) return agentIds(byId).ids.has(pr.id);
+  return pr.parent == null && Boolean(pr.terminal);
 }
 // ---------------------------------------------------------------- the Try switches
 
@@ -149,8 +190,11 @@ export function rests(pic, now) {
 export function folded(procs, ids) {
   const byId = new Map((procs ?? []).map(p => [p.id, p])), up = new Map(), gen = new Map();
   for (const id of ids) {
-    let a = byId.get(byId.get(id)?.parent), seen = 0;
-    while (a && !ids.has(a.id) && seen++ < 512) a = byId.get(a.parent);
+    let a = byId.get(byId.get(id)?.parent), seen = 0, last = byId.get(id);
+    while (a && !ids.has(a.id) && seen++ < 512) { last = a; a = byId.get(a.parent); }
+    // ((SHOW-M4) A family with no parent known in an agent's terminal comes from the agent (Kiro's node and the tool shells
+    // under it), unless it's the agent.)
+    if (!(a && ids.has(a.id))) { const l = isRoot(byId.get(id), byId) ? null : leadOf(last, byId); a = l !== null && ids.has(l) ? byId.get(l) : null; }
     up.set(id, a && ids.has(a.id) ? a.id : null);
   }
   const genOf = (id, depth = 0) => {

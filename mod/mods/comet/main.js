@@ -3496,7 +3496,7 @@ export class Monitor {
     const alerts = new Set(unseenAlerts(pic ?? {}).map(a => a?.path).filter(p => typeof p === "string"));
     // ((SHOW-M) A wrapper or a shell History skips only while its Show switch is off, as the Inspector folds it.)
     const fold = foldOf(pic, showOn(shared(SHOW_WRAPPERS)));
-    return { keep: this.histSecs(), life: this.histLife(), color: id => { const pr = byId.get(id); return pr?.hue ?? null; }, skip: pr => wrapperOf(pr, fold), alive, alerts };
+    return { keep: this.histSecs(), life: this.histLife(), color: id => { const pr = byId.get(id); return pr?.hue ?? null; }, skip: pr => wrapperOf(pr, fold, byId), alive, alerts };
   }
   // A picture of the space shown, taken (take): what ended or ran out moves below the line, kept per space.
   histTake(pic, now) {
