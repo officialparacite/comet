@@ -210,10 +210,10 @@
   "    this.flowTake(St.base, St.vis);\n"
  ],
  [
-  "S2C-6 a relayout's tree stage moves the picture's clock",
+  "S2C-6 a relayout's tree stage moves the picture's clock (re-aimed MOD-2C3: spaceClock)",
   "main.js",
-  "        if (!St.relay) { this.base = base; this.got = St.got; }",
-  "        { this.base = base; this.got = St.got; }"
+  "        if (!St.relay) { this.base = base; this.got = St.got; this.spaceClock(); }",
+  "        { this.base = base; this.got = St.got; this.spaceClock(); }"
  ],
  [
   "S2C-7 a relayout's tree patches the drawn rows (no copy)",

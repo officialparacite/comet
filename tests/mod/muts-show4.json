@@ -120,10 +120,10 @@
   "        if (x.folded && !h.folded) folds.push(i);"
  ],
  [
-  "SM4-20 a cut place takes fresh against the held slots",
+  "SM4-20 a cut place takes fresh against the held slots (re-aimed MOD-2C3: touchOf)",
   "changes.js",
-  "        if ((R === null ? h.last : typeof r?.real === \"number\" ? r.real : r?.last) !== x.last) this.fresh.add(x);",
-  "        if (h.last !== x.last) this.fresh.add(x);"
+  "        if ((R === null ? touchOf(h) : typeof r?.real === \"number\" ? r.real : touchOf(r)) !== touchOf(x)) this.fresh.add(x);",
+  "        if (touchOf(h) !== touchOf(x)) this.fresh.add(x);"
  ],
  [
   "SM4-21 the process copies keep real times (re-aimed MERGE-2M2a: ROWLIFE-2C2's `|| floorOn`) (re-aimed MOD-2C3: latePlace)",

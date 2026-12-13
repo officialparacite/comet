@@ -318,9 +318,9 @@
   "`${Math.round(k.rate).toLocaleString(\"en-US\")} events a second`"
  ],
  [
-  "6 the clock back to a picture's own time",
+  "6 the clock back to a picture's own time (re-aimed MOD-2C3: spaceNow)",
   "main.js",
-  "const base = Math.max(Number.isFinite(at) ? at : got, this.pic ? this.now() : -Infinity);",
+  "const base = Math.max(Number.isFinite(at) ? at : got, this.pic ? this.now() : this.spaceNow());",
   "const base = Number.isFinite(at) ? at : got;"
  ],
  [
@@ -522,9 +522,9 @@
   "      const unfolds"
  ],
  [
-  "U14 a newer at ignored",
+  "U14 a newer at ignored (re-aimed MOD-2C3: spaceNow)",
   "main.js",
-  "const base = Math.max(Number.isFinite(at) ? at : got, this.pic ? this.now() : -Infinity);",
+  "const base = Math.max(Number.isFinite(at) ? at : got, this.pic ? this.now() : this.spaceNow());",
   "const base = this.pic ? this.now() : Number.isFinite(at) ? at : got;"
  ],
  [

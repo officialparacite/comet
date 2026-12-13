@@ -36,10 +36,10 @@
   "      this.unshare(p, this.e[i], seq);\n      this.at.delete(p); this.holes++;\n      gone.push(p); was.push(i);\n    }\n    const folds = [];"
  ],
  [
-  "MD-6 a changed entry's old part not taken out of the digest",
+  "MD-6 a changed entry's old part not taken out of the digest (re-aimed MOD-2C3: touchOf)",
   "changes.js",
-  "      if (i !== undefined) { const h = this.e[i]; d ^= partOf(this.L, h); if (x.folded && !h.folded) folds.push(i); if (h.last !== x.last) this.fresh.add(x); }",
-  "      if (i !== undefined) { const h = this.e[i]; if (x.folded && !h.folded) folds.push(i); if (h.last !== x.last) this.fresh.add(x); }"
+  "      if (i !== undefined) { const h = this.e[i]; d ^= partOf(this.L, h); if (x.folded && !h.folded) folds.push(i); if (touchOf(h) !== touchOf(x)) this.fresh.add(x); }",
+  "      if (i !== undefined) { const h = this.e[i]; if (x.folded && !h.folded) folds.push(i); if (touchOf(h) !== touchOf(x)) this.fresh.add(x); }"
  ],
  [
   "MD-7 a new entry's slot not kept by path",

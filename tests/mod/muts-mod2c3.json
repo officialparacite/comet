@@ -148,5 +148,17 @@
   "main.js",
   "    const M = LATES;",
   "    const M = this.lates ??= new Map();"
+ ],
+ [
+  "MOD2C3-25 (REV-MOD-2C2 4) apply takes a touch as new by `last` alone (a delete-only entry deleted again: its late delete never copied)",
+  "changes.js",
+  "if (touchOf(h) !== touchOf(x)) this.fresh.add(x); }",
+  "if (h.last !== x.last) this.fresh.add(x); }"
+ ],
+ [
+  "MOD2C3-26 (REV-MOD-2C2 4) a whole picture's placing takes a touch as new by `last` alone",
+  "changes.js",
+  "if ((R === null ? touchOf(h) : typeof r?.real === \"number\" ? r.real : touchOf(r)) !== touchOf(x)) this.fresh.add(x);",
+  "if ((R === null ? h.last : typeof r?.real === \"number\" ? r.real : r?.last) !== x.last) this.fresh.add(x);"
  ]
 ]

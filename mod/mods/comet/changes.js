@@ -280,7 +280,9 @@ class Slots {
       if (!Number.isFinite(x.v)) return `${x.path} without v`;
       x = this.own(x);
       let i = this.at.get(x.path);
-      if (i !== undefined) { const h = this.e[i]; d ^= partOf(this.L, h); if (x.folded && !h.folded) folds.push(i); if (h.last !== x.last) this.fresh.add(x); }
+      // ((MOD-2C3, REV-MOD-2C2 finding 4) Its touch time new: `last`, else (one known only by its delete) `gone`, as
+      // files.js lastOf: a delete-only entry deleted again was never new, its late delete never copied.)
+      if (i !== undefined) { const h = this.e[i]; d ^= partOf(this.L, h); if (x.folded && !h.folded) folds.push(i); if (touchOf(h) !== touchOf(x)) this.fresh.add(x); }
       else { i = this.e.length; this.e.push(HOLE); this.at.set(x.path, i); if (x.folded) folds.push(i); this.fresh.add(x); }
       this.e[i] = x;
       d ^= partOf(this.L, x);
@@ -337,7 +339,8 @@ class Slots {
         if (d !== null) d ^= partOf(this.L, h);
         const r = R === null ? h : R.get(x.path);
         if (x.folded && !r?.folded) folds.push(i);
-        if ((R === null ? h.last : typeof r?.real === "number" ? r.real : r?.last) !== x.last) this.fresh.add(x);
+        // ((MOD-2C3, REV-MOD-2C2 finding 4) By `last`, else `gone`, as apply.)
+        if ((R === null ? touchOf(h) : typeof r?.real === "number" ? r.real : touchOf(r)) !== touchOf(x)) this.fresh.add(x);
       } else { i = this.e.length; this.e.push(HOLE); this.mark[i] = g; this.at.set(x.path, i); if (x.folded) folds.push(i); this.fresh.add(x); }
       this.e[i] = x;
       if (d !== null && v) d ^= partOf(this.L, x);

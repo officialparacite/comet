@@ -846,6 +846,25 @@ if (on("q")) {
       clk = T + 1000 + CH.LIFE_MOST_MS + 500; Bv.whole(p1(), "[]");
       assert(!st.came.has("src/z.rs") && !st.procs.has("x1"), `and lets them go LIFE_MOST_MS after their arrival (came ${[...st.came.keys()]}, procs ${[...st.procs.keys()]})`);
     }
+    // (7) REV-MOD-2C2 finding 4: a delete-only entry (no `last`) deleted again, 3 s ago with comet-core 30 s behind: its time is
+    // new (its `gone`), so its late delete is copied, in a changes answer and in a whole picture (05a289c: neither).
+    {
+      const { changesSeries } = await import("./fakecore.mjs"), key = CH.unfoldKey([]), X = { life: 3 };
+      const del = (g, v) => ({ path: "src/d.rs", ...(v ? { v } : {}), did: "write", gone: g, score: 1, who: [["cat", "write", 1, g]] });
+      const raw = (path, last) => ({ path, did: "read", last, score: 1, who: [["cat", "read", 1, last]] });
+      const P = (seq, at, files) => ({ comet: 1, kind: "picture", seq, at, run: 1, space: { id: "sp", name: "sp", folder: SPF }, procs: [], files, outside: [], alerts: [], unseen: 0, hidden_reads: 0, missed: 0 });
+      const Z = changesSeries(), build = p => Z.build(JSON.parse(JSON.stringify(p)), p.at), B = book(null, () => X, () => X.life);
+      clk = T; B.whole({ ...JSON.parse(JSON.stringify(build(P(1, T, [raw("src/a.rs", T - 60_000), del(T - 50_000)])))), kind: "picture", behind_ms: 0 }, key); B.warm(1e9);
+      clk = T + 1000; build(P(2, T + 1000, [raw("src/a.rs", T - 60_000), del(T - 3000)]));
+      const ch = JSON.parse(JSON.stringify(Z.changes(1, 2))); ch.behind_ms = 30_000;
+      const d1 = fileOf(B.apply(ch, key), "src/d.rs");
+      assert(d1?.real === T - 3000 && d1.gone === T + 1000, `a changes answer: a delete-only entry deleted again is new, its late delete copied (${d1 ? `real ${d1.real}, gone ${d1.gone - T}` : B.why})`);
+      const B2 = book(null, () => X, () => X.life);
+      clk = T; B2.whole(wpic(1, 0, [ent("src/a.rs", T - 60_000), del(T - 50_000, 1)]), "[]");
+      clk = T + 1000;
+      const d2 = fileOf(B2.whole(wpic(2, 30_000, [ent("src/a.rs", T - 60_000), del(T - 3000, 2)]), "[]"), "src/d.rs");
+      assert(d2?.real === T - 3000 && d2.gone === T + 1000, `a whole picture: the same (${d2 ? `real ${d2.real}, gone ${d2.gone - T}` : "none"})`);
+    }
   } finally { Date.now = was; }
   pass("q: the late rule in the Book: a touch in flight across a lowering and a raise shows (finding 1, three cases), one dead before any click doesn't; floorOn's lag term and lateProc's floor's way; a row drawn on time that leaves and comes back stays dead, a late one keeps its arrival, records and seen bounded (finding 4); a cut's drop and a new Book of a known space take the floor's way, a store that knows nothing doesn't (MERGE-2M2a §5); a place handed before isn't late again; two views sharing a store");
 }
