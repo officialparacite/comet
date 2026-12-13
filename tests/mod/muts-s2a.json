@@ -180,22 +180,22 @@
   "    const quiet = false;"
  ],
  [
-  "S2C-1 relayouts never staged (the gate always light) (re-aimed LAYOUT-2C: its line moved)",
+  "S2C-1 relayouts never staged (the gate always light) (re-aimed LAYOUT-2C: its line moved) (re-aimed LAYOUT-2C2: its line changed)",
   "main.js",
-  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { this.turnWork = Date.now(); this.relayout(vis);",
-  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < 1e9) { this.turnWork = Date.now(); this.relayout(vis);"
+  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { const w0 = this.turnWork; this.turnWork = w0 || Date.now(); try { this.relayout(vis);",
+  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < 1e9) { const w0 = this.turnWork; this.turnWork = w0 || Date.now(); try { this.relayout(vis);"
  ],
  [
-  "S2C-2 light relayouts staged too (re-aimed LAYOUT-2C: its line moved)",
+  "S2C-2 light relayouts staged too (re-aimed LAYOUT-2C: its line moved) (re-aimed LAYOUT-2C2: its line changed)",
   "main.js",
-  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { this.turnWork = Date.now(); this.relayout(vis);",
-  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < 0) { this.turnWork = Date.now(); this.relayout(vis);"
+  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { const w0 = this.turnWork; this.turnWork = w0 || Date.now(); try { this.relayout(vis);",
+  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < 0) { const w0 = this.turnWork; this.turnWork = w0 || Date.now(); try { this.relayout(vis);"
  ],
  [
-  "S2C-3 the gate reads the picture's whole work, not the layout's (re-aimed LAYOUT-2C: its line moved)",
+  "S2C-3 the gate reads the picture's whole work, not the layout's (re-aimed LAYOUT-2C: its line moved) (re-aimed LAYOUT-2C2: its line changed)",
   "main.js",
-  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { this.turnWork = Date.now(); this.relayout(vis);",
-  "if (!this.pic || !cx?.spawn || (this.workWas ?? 0) < STAGE_WORK_MS) { this.turnWork = Date.now(); this.relayout(vis);"
+  "if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { const w0 = this.turnWork; this.turnWork = w0 || Date.now(); try { this.relayout(vis);",
+  "if (!this.pic || !cx?.spawn || (this.workWas ?? 0) < STAGE_WORK_MS) { const w0 = this.turnWork; this.turnWork = w0 || Date.now(); try { this.relayout(vis);"
  ],
  [
   "S2C-4 a picture's commit doesn't tell the gate its layout's work",

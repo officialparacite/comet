@@ -10,7 +10,7 @@
 //       each staged one, once committed, the same as the layout made in turn, a few rows copied (57b3d06: every one);
 //    4. a chip click's second turn cut off by Herdr: the new chips' tree laid out within a check (57b3d06: not until
 //       the next layout).
-//   node tests/mod/layout2c.mjs        (LAYOUT2C_ONLY=n: one section)
+//   node tests/mod/layout2c.mjs        (LAYOUT2C_ONLY=n: one section; n,m: those)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
@@ -21,8 +21,9 @@ let passed = 0;
 const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
 const mod = await loadMod(), TR = mod.tree;
 const TV = await import(modFile("treevis")), VW = await import(modFile("view"));
-const ONLY = process.env.LAYOUT2C_ONLY ? Number(process.env.LAYOUT2C_ONLY) : null;
-const on = n => ONLY === null || ONLY === n;
+// ((LAYOUT-2C2) Or several: LAYOUT2C_ONLY=4,8.)
+const ONLY = process.env.LAYOUT2C_ONLY ? new Set(process.env.LAYOUT2C_ONLY.split(",").map(Number)) : null;
+const on = n => ONLY === null || ONLY.has(n);
 const REAL = process.env.COMET_SHOW_REAL ?? "/tmp/show-m-real/scene-show.jsonl";
 
 // ---- what's compared: every field of every row (the render's own cache, cut, left out), and the layout's other parts.
@@ -305,6 +306,27 @@ if (on(4)) {
   assert(!m.layWork && !m.turnWork, "no mark left after the recovery");
   if (w.h.errors.length) throw w.h.errors[0];
   pass(`4: a chip click's second turn cut off in its layout: the new chips' tree drawn ${seen} ms after (the mark seen by the check), the cut counted, no mark left`);
+  // ((LAYOUT-2C2, the review of LAYOUT-2C's issue 7) 4b: the second turn's layout throwing, not cut: its marks let go in a
+  // finally (Herdr's cut runs none), so nothing is laid out again for it (580c15a: a full refresh and layout once a check).)
+  m.clickRestNow = real;
+  const lay0 = m.treeLay, cuts1 = m.cuts ?? 0, errs0 = w.h.errors.length;
+  let threw = 0;
+  m.treeLay = (...a) => { if (threw++ === 0) throw new Error("a test's throw in the click's layout"); return lay0(...a); };
+  S.call(w.root, "event", cx => m.act.chip("write", cx));
+  await w.frame(60);
+  m.treeLay = lay0;
+  assert(threw >= 1, `the click's second turn's layout threw (${threw})`);
+  assert(!m.layWork && !m.turnWork, `no cut mark left after a throw (layWork ${m.layWork}, turnWork ${m.turnWork}; 580c15a: both set)`);
+  // (And a relayout at once (relaySoon's light path) throwing.)
+  let threw2 = 0;
+  m.treeLay = (...a) => { if (threw2++ === 0) throw new Error("a test's throw in a relayout"); return lay0(...a); };
+  try { S.call(w.root, "event", cx => m.relaySoon(cx)); } catch (_) { /* the throw, as Herdr logs it */ }
+  m.treeLay = lay0;
+  assert(threw2 >= 1 && !m.layWork && !m.turnWork, `no cut mark left after a relayout at once threw (${threw2}; layWork ${m.layWork}, turnWork ${m.turnWork})`);
+  for (let t = 0; t < 2400; t += 100) await w.frame(100);
+  assert.equal(m.cuts ?? 0, cuts1, "nothing laid out again for the throw (no cut counted)");
+  w.h.errors.splice(errs0);
+  pass("4b: the click's second turn's layout throwing: no mark left, nothing laid out again for it");
   await S.closeCopy(w.root);
 }
 
@@ -552,6 +574,57 @@ if (on(7)) {
     said.push(`${name} (${r.steps} layouts, "${why}")`);
   }
   pass(`7: the review's shapes laid out whole where a death's layout can't follow them, every layout the same with the deaths' layout off and on: ${said.join(", ")}`);
+}
+
+// ---- 8. (LAYOUT-2C2, the review of LAYOUT-2C's issue 4) a chip click's second turn cut off inside the chips' counts --------
+// Herdr cuts the click's second turn (as 4: node's vm timeout) inside tabs.js LiveCounts' expire, just after a heap pop
+// (a record's `on` read spins): the counts are left one off for good (that read count's drop lost with the cut). main.js
+// cutOff's relayout-only branch lets the counts go (liveCounts = null), so the recovery counts them again whole: the chips'
+// counts as a fresh count (tabs.js liveKindCounts) once the cut is seen (planted bug L2C2-33: kept, they stay one off).
+if (on(8)) {
+  const TB = await import(modFile("tabs"));
+  const T0 = 1_796_731_700_000, HOME = "/Users/owner", F = `${HOME}/w/rift`;
+  const SPc = { id: "sp2c0000000000000000000000000000008", name: "rift", folder: F, home: HOME, tmp: "/private/var/folders/00/owner/T", always: false, open: true, agents: [], depth: 3, depth_all: 6 };
+  const procs = [0, 1, 2].map(i => ({ id: `p-${i}@1`, pid: 10 + i, name: "cargo", argv: ["cargo"], argc: 1, parent: null, running: true, started: T0, ended: null, count: 1, at: null, files: [] }));
+  const C = 1796731733998, LIFE = 10000;
+  // (Each file written just now and read earlier: its row lives on, its read chip's count ends 150 ms after C, then one
+  // every 10 ms.)
+  const files = [];
+  for (let i = 0; i < 60; i++) { const tr = C + 150 + 10 * i - LIFE, tw = C - 40; files.push({ path: `src/m${i % 6}/f${i}.rs`, did: "write", last: tw, who: [[`p-${i % 3}@1`, "read", 1, tr], [`p-${i % 3}@1`, "write", 1, tw]] }); }
+  const pic = { comet: 1, kind: "picture", seq: 9001, at: C - 30, run: 9, space: SPc, files, outside: [], procs, alerts: [], unseen: 0, hidden_reads: 0, missed: 0 };
+  const SPACE = { ...riftSpace(), id: SPc.id, folder: F, name: "rift" };
+  const w = await world({ spaces: [SPACE], pics: [pic], size: [1800, 1100] }), m = w.monitor();
+  await w.frame(); await w.frame(100);
+  assert(m.L?.mode === "tree" && m.liveCounts && m.counts().read === 60, `the picture laid out, its 60 reads counted (${JSON.stringify(m.counts())})`);
+  m.keepFading = () => {};
+  const fresh = () => TB.liveKindCounts(m.pic, m.L.now, m.L.rowlife * 1000);
+  // (The trap: every record's `on`, read by expire right after it pops the record's end.)
+  const spin = { on: false, hit: 0 }, C0 = m.liveCounts;
+  for (const x of C0.by.values()) { let v = x.on; Object.defineProperty(x, "on", { configurable: true, enumerable: true, get() { if (spin.on) { spin.hit++; for (;;) { /* past its budget */ } } return v; }, set(nv) { v = nv; } }); }
+  const cutIn = fn => {
+    globalThis.__l2c2cut = () => { spin.on = true; fn(); };
+    try { vm.runInThisContext("globalThis.__l2c2cut()", { timeout: 150 }); } catch (e) { if (e?.code !== "ERR_SCRIPT_EXECUTION_TIMEOUT") throw e; }
+    spin.on = false; delete globalThis.__l2c2cut;
+  };
+  const real = m.clickRestNow.bind(m);
+  let cut = 0;
+  m.clickRestNow = cx => { if (cut++ === 0) cutIn(() => real(cx)); else real(cx); };
+  // (The click once the first read ends have passed the drawn layout's clock: its second turn's counts expire them.)
+  while (m.now() < C + 300) await w.frame(20);
+  await w.moveTo(["top-kind:read"]);
+  const cuts0 = m.cuts ?? 0;
+  S.call(w.root, "event", cx => m.act.chip("read", cx));
+  await w.frame(60);
+  assert(cut === 1 && spin.hit >= 1, `the click's second turn cut off inside the chips' counts (${cut}, the trap hit ${spin.hit})`);
+  assert(m.liveCounts === C0, "right after the cut the counts are the ones the cut left");
+  let seen = null;
+  for (let t = 100; t <= 4000 && seen === null; t += 100) { await w.frame(100); if ((m.cuts ?? 0) > cuts0) seen = t; }
+  assert(seen !== null, "the cut seen and undone");
+  await w.frame(100);
+  assert.deepEqual(m.counts(), fresh(), `after the recovery the chips' counts are a fresh count's (the cut's counts let go: ${m.liveCounts === C0 ? "kept" : "made again"})`);
+  if (w.h.errors.length) throw w.h.errors[0];
+  pass(`8: a chip click's second turn cut off inside the chips' counts: seen ${seen} ms on, the counts let go and counted again whole (${JSON.stringify(m.counts())})`);
+  await S.closeCopy(w.root);
 }
 
 // ---- 2. show-engine's real scene ----------------------------------------------------------------------------------

@@ -18,10 +18,10 @@
   "    // would put their dims and cables back.)\n"
  ],
  [
-  "SM8-3 (finding 3) lensNow let go after the layout, as SHOW-M7 had it (re-aimed LAYOUT-2C: its line moved)",
+  "SM8-3 (finding 3) lensNow let go after the layout, as SHOW-M7 had it (re-aimed LAYOUT-2C: its line moved) (re-aimed LAYOUT-2C2: its line changed)",
   "main.js",
-  "    this.lensNow = null;\n    if (this.closed) return;\n    // ((LAYOUT-2C, the review of mod-2c's finding 8) The layout and what it draws marked (turnWork): Herdr cutting this turn\n    // off (it took up to ~200 ms on the PC's busy reel) left the old chips' rows and dims until the next layout; cutMark sees\n    // the mark and cutOff lays the picture out again.)\n    this.turnWork = Date.now();\n    this.filters.changed(null, cx);\n    this.turnWork = 0;\n  }",
-  "    if (this.closed) return;\n    // ((LAYOUT-2C, the review of mod-2c's finding 8) The layout and what it draws marked (turnWork): Herdr cutting this turn\n    // off (it took up to ~200 ms on the PC's busy reel) left the old chips' rows and dims until the next layout; cutMark sees\n    // the mark and cutOff lays the picture out again.)\n    this.turnWork = Date.now();\n    this.filters.changed(null, cx);\n    this.turnWork = 0;\n    this.lensNow = null;\n  }"
+  "    this.lensNow = null;\n    if (this.closed) return;\n    // ((LAYOUT-2C, the review of mod-2c's finding 8) The layout and what it draws marked (turnWork): Herdr cutting this turn\n    // off (it took up to ~200 ms on the PC's busy reel) left the old chips' rows and dims until the next layout; cutMark sees\n    // the mark and cutOff lays the picture out again.)\n    // ((LAYOUT-2C2, the review's issue 7) Put back in a finally: Herdr's cut runs none, a throw does; an earlier job's kept.)\n    const w0 = this.turnWork;\n    this.turnWork = w0 || Date.now();\n    try { this.filters.changed(null, cx); } finally { this.turnWork = w0; }\n  }",
+  "    if (this.closed) return;\n    // ((LAYOUT-2C, the review of mod-2c's finding 8) The layout and what it draws marked (turnWork): Herdr cutting this turn\n    // off (it took up to ~200 ms on the PC's busy reel) left the old chips' rows and dims until the next layout; cutMark sees\n    // the mark and cutOff lays the picture out again.)\n    // ((LAYOUT-2C2, the review's issue 7) Put back in a finally: Herdr's cut runs none, a throw does; an earlier job's kept.)\n    const w0 = this.turnWork;\n    this.turnWork = w0 || Date.now();\n    try { this.filters.changed(null, cx); } finally { this.turnWork = w0; }\n    this.lensNow = null;\n  }"
  ],
  [
   "SM8-4 (finding 4) the flow's first layout starts each kind at full level",

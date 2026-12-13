@@ -1226,7 +1226,8 @@ export class Monitor {
   // made afresh would run the whole pass again), kept through a staged relayout's new beginnings.)
   relaySoon(cx, what = RELAY_WHAT, vis = undefined) {
     // ((LAYOUT-2C, finding 8) A relayout at once and what it draws, marked (turnWork) as the click's second turn is.)
-    if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { this.turnWork = Date.now(); this.relayout(vis); this.refresh(what, cx); this.turnWork = 0; return; }
+    // ((LAYOUT-2C2, the review's issue 7) Put back in a finally: a cut leaves it, a throw doesn't; an earlier job's kept.)
+    if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { const w0 = this.turnWork; this.turnWork = w0 || Date.now(); try { this.relayout(vis); this.refresh(what, cx); } finally { this.turnWork = w0; } return; }
     // ((CRASH2, the review's L5) A dead chain let go first, so what's wanted now is kept for the chain started here.)
     const busy = this.stagingNow();
     this.relayWant = { what: whatOf(this.relayWant?.what, what), by: null, vis: vis !== undefined ? vis : this.relayWant?.vis };
@@ -1525,7 +1526,13 @@ export class Monitor {
     if (!this.pic) { this.L = null; return; }
     // ((LAYOUT-2C, the review of mod-2c's finding 8) Marked while it runs (layWork): a relayout Herdr cut off is seen by
     // cutMark and laid out again (cutOff), not left with the old chips' tree until the next layout.)
-    this.layWork = Date.now();
+    // ((LAYOUT-2C2, the review of LAYOUT-2C's issue 7) Put back in a finally: Herdr's cut runs none, so the mark stays for a
+    // cut alone; a relayout that throws leaves none (580c15a laid it out again, refresh and all, once a check). An earlier
+    // job's mark (cut off, not seen yet) is kept through it: a job done meanwhile let it go, and with it cutOff's undoing
+    // of what the cut left half done (the chips' counts one off for good).)
+    const lay0 = this.layWork;
+    this.layWork = lay0 || Date.now();
+    try {
     // ((R2F-d) The layout's whole work on the safety limit's clock too (a timer's, a setting's, a pass's): (S2A) its turn
     // in the share of the last 2 s (safeTurn).)
     const w0 = Date.now();
@@ -1545,7 +1552,7 @@ export class Monitor {
     this.safeTurn(Date.now() - w0);
     // ((S2C) Its work, whether the next relayout from a timer or a setting is made in stages: relaySoon.)
     this.layWas = Date.now() - w0;
-    this.layWork = 0;
+    } finally { this.layWork = lay0; }
   }
   // ((M1) The tree's layout (FT's tree.js) for take() and relayout() alike: layout()'s options, the folders' chevrons
   // (treeOpen) and the group switch. A new picture in tree mode is laid out as a tree at once, not as boxes until the
@@ -4107,9 +4114,10 @@ export class Monitor {
     // ((LAYOUT-2C, the review of mod-2c's finding 8) The layout and what it draws marked (turnWork): Herdr cutting this turn
     // off (it took up to ~200 ms on the PC's busy reel) left the old chips' rows and dims until the next layout; cutMark sees
     // the mark and cutOff lays the picture out again.)
-    this.turnWork = Date.now();
-    this.filters.changed(null, cx);
-    this.turnWork = 0;
+    // ((LAYOUT-2C2, the review's issue 7) Put back in a finally: Herdr's cut runs none, a throw does; an earlier job's kept.)
+    const w0 = this.turnWork;
+    this.turnWork = w0 || Date.now();
+    try { this.filters.changed(null, cx); } finally { this.turnWork = w0; }
   }
   // The wheel over a history half (WHICH: "procs" | "files"): it scrolls on its own, at most once a frame.
   histWheel(which, e, cx) {

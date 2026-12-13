@@ -48,10 +48,10 @@
   "    r.ticks = live ? Math.ceil(left / 1000) : 0; r.goal = live ? Math.max(0, (left - 1000) / life) : 0;"
  ],
  [
-  "L2C-8 the ancestors of a dead row aren't made again (their light, their own paths)",
+  "L2C-8 the ancestors of a dead row aren't made again (their light, their own paths) (re-aimed LAYOUT-2C2: its line changed)",
   "tree.js",
-  "      if (up.has(i)) break;\n      up.add(i);",
-  "      if (up.has(i)) break;\n      void i;"
+  "        if (up.has(i)) break;\n        up.add(i);",
+  "        if (up.has(i)) break;\n        void i;"
  ],
  [
   "L2C-9 a dead row's rows below it stay",
@@ -268,5 +268,35 @@
   "tree.js",
   "      if (groupIn.has(d.parent) && B.rows[a].sensIn && !An.sens) return no(\"a group\");",
   "      if (false) return no(\"a group\");"
+ ],
+ [
+  "L2C2-30 a relayout that throws leaves its mark (no finally)",
+  "main.js",
+  "    } finally { this.layWork = lay0; }",
+  "    } catch (e) { throw e; }\n    this.layWork = lay0;"
+ ],
+ [
+  "L2C2-31 a click's second turn that throws leaves its mark (no finally)",
+  "main.js",
+  "    try { this.filters.changed(null, cx); } finally { this.turnWork = w0; }",
+  "    this.filters.changed(null, cx); this.turnWork = w0;"
+ ],
+ [
+  "L2C2-32 a relayout at once that throws leaves its mark (no finally)",
+  "main.js",
+  "try { this.relayout(vis); this.refresh(what, cx); } finally { this.turnWork = w0; } return; }",
+  "this.relayout(vis); this.refresh(what, cx); this.turnWork = w0; return; }"
+ ],
+ [
+  "L2C2-33 a cut relayout or click turn keeps the chips' counts it cut (the review's issue 4: cutOff's liveCounts = null)",
+  "main.js",
+  "    if (!was && !c.chain && !c.loop) { this.liveCounts = null; if (this.pic) {",
+  "    if (!was && !c.chain && !c.loop) { if (this.pic) {"
+ ],
+ [
+  "L2C2-34 a relayout at once lets an earlier cut's mark go",
+  "main.js",
+  "{ const w0 = this.turnWork; this.turnWork = w0 || Date.now(); try { this.relayout(vis);",
+  "{ const w0 = 0; this.turnWork = w0 || Date.now(); try { this.relayout(vis);"
  ]
 ]
