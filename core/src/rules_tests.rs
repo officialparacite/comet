@@ -1055,6 +1055,125 @@ fn basht_1_a_folder_renamed_outside_the_project_takes_its_files_histories_along(
     assert!(p["procs"].as_array().unwrap().iter().all(|c| c["name"] != "mv"), "a folder move isn't a touch");
 }
 
+/// The paths circle `name`'s entry lists among its files.
+fn files_of(p: &Value, name: &str) -> Vec<String> {
+    circle(p, name)["files"].as_array().unwrap().iter().map(|f| f[0].as_str().unwrap().to_string()).collect()
+}
+
+#[test]
+fn basht_1_folders_moved_across_the_projects_edge_take_their_files_histories_along() {
+    // (SHOW-E5, the review of SHOW-E4, its findings 4 and 11) bash makes
+    // ~/scratch/gen/a.ts and b.ts, cat reads a.ts and ends, then `mv
+    // ~/scratch/gen src/gen`: no live box is left at the old names (they
+    // stayed, made by bash, though gone from disk), src/gen's files carry
+    // what was done to them, and cat's record names src/gen/a.ts (it named
+    // nothing: its past pointed at the old box). Then `mv build ~/old`: the
+    // project's build/x.o is crossed out without its history, ~/old/x.o
+    // carries cc's and cat's rows (it had no box, so a later read showed
+    // alone), cat's record names it, and a later read adds to it. Moved out
+    // by a program in none of the space's families, the files stay crossed
+    // out with their histories (an outside box is a family's), as before.
+    let mut s = S::new();
+    let bash = family(&mut s, "bash");
+    let id = |name: &str| format!("10@10/bash/{name}");
+    let run = |s: &mut S, pid: i32, ms: i64, exe: &str| {
+        let p = proc(pid, 11, "/usr/bin/bash");
+        s.fork(ms, &bash, &p);
+        s.exec(ms + 1, &p, exe, &[exe.rsplit('/').next().unwrap()]);
+        proc(pid, 11, exe)
+    };
+    for (k, f) in ["a", "b"].iter().enumerate() {
+        s.at(540 + k as i64, bash.clone(), What::Create { path: format!("/Users/o/scratch/gen/{f}.ts"), node: Node::File });
+    }
+    let cat = run(&mut s, 31, 600, "/bin/cat");
+    s.open(610, &cat, "/Users/o/scratch/gen/a.ts", false);
+    s.exit(620, &cat);
+    let mv = run(&mut s, 30, 1_050, "/bin/mv");
+    s.at(1_060, mv.clone(), What::Rename { from: "/Users/o/scratch/gen".into(), to: "/w/p/src/gen".into(), existed: false, node: Node::Folder });
+    let p = s.pic(1_200);
+    assert!(outside_box(&p, "~/scratch/gen/a.ts").is_none() && outside_box(&p, "~/scratch/gen/b.ts").is_none(), "{}", p["outside"]);
+    let a = file(&p, "src/gen/a.ts");
+    assert_eq!((a["did"].as_str(), &a["who"]), (Some("new"), &serde_json::json!([[id("cat"), "read", 1, 610], ["10@10/bash", "new", 1, 540]])), "{a}");
+    assert_eq!(file(&p, "src/gen/b.ts")["who"], serde_json::json!([["10@10/bash", "new", 1, 541]]));
+    assert_eq!(files_of(&p, "cat"), ["src/gen/a.ts"], "cat ended before the move: its record follows");
+    // Out of the project.
+    let cc = run(&mut s, 32, 2_000, "/usr/bin/cc");
+    s.at(2_010, cc.clone(), What::Create { path: "/w/p/build/x.o".into(), node: Node::File });
+    let cat2 = run(&mut s, 33, 2_100, "/bin/cat");
+    s.open(2_110, &cat2, "/w/p/build/x.o", false);
+    s.exit(2_120, &cat2);
+    s.at(3_060, mv.clone(), What::Rename { from: "/w/p/build".into(), to: "/Users/o/old".into(), existed: false, node: Node::Folder });
+    let p = s.pic(3_200);
+    let old = file_opt(&p, "build/x.o");
+    assert!(old.is_none_or(|o| o.get("who").is_none()), "build/x.o's history moved: {old:?}");
+    let x = outside_box(&p, "~/old/x.o").cloned().unwrap_or_else(|| panic!("~/old/x.o: {}", p["outside"]));
+    assert_eq!((x["did"].as_str(), &x["who"]), (Some("new"), &serde_json::json!([[id("cat"), "read", 1, 2_110], [id("cc"), "new", 1, 2_010]])), "{x}");
+    let cats = files_of(&p, "cat");
+    assert!(cats.contains(&"~/old/x.o".to_string()) && !cats.iter().any(|f| f.starts_with("build/")), "the second cat ended before the move: its record follows: {cats:?}");
+    let head = run(&mut s, 34, 3_300, "/usr/bin/head");
+    s.open(3_310, &head, "/Users/o/old/x.o", false);
+    let p = s.pic(3_400);
+    assert_eq!(outside_box(&p, "~/old/x.o").unwrap()["who"].as_array().unwrap().len(), 3, "a later read adds to its history");
+    // Moved out by a program in none of the space's families: as a folder
+    // deleted.
+    s.at(4_000, cc.clone(), What::Create { path: "/w/p/dist/y.js".into(), node: Node::File });
+    let stranger = proc(90, 1, "/usr/bin/rsync");
+    s.at(4_100, stranger, What::Rename { from: "/w/p/dist".into(), to: "/Users/o/dist-old".into(), existed: false, node: Node::Folder });
+    let p = s.pic(4_200);
+    let y = file(&p, "dist/y.js");
+    assert_eq!((y["gone"].as_i64(), y["who"].as_array().map(Vec::len)), (Some(4_100), Some(1)), "crossed out with its history: {y}");
+    assert!(outside_box(&p, "~/dist-old/y.js").is_none(), "no box for a stranger's move outside");
+    // A file renamed alone outside: the ended reader's record follows too.
+    let cat3 = run(&mut s, 35, 5_000, "/bin/cat");
+    s.at(5_005, bash.clone(), What::Create { path: "/Users/o/notes/a".into(), node: Node::File });
+    s.open(5_010, &cat3, "/Users/o/notes/a", false);
+    s.exit(5_020, &cat3);
+    s.at(5_100, mv, What::Rename { from: "/Users/o/notes/a".into(), to: "/Users/o/notes/b".into(), existed: false, node: Node::File });
+    let p = s.pic(6_300);
+    let cats = files_of(&p, "cat");
+    assert!(cats.contains(&"~/notes/b".to_string()) && !cats.contains(&"~/notes/a".to_string()), "renamed after cat ended: its record names the new name: {cats:?}");
+}
+
+#[test]
+fn basht_8_a_sensitive_file_moved_with_its_folder_is_an_alert() {
+    // (SHOW-E5, the review of SHOW-E4, its finding 8) An agent reads
+    // ~/.aws/credentials (an alert), then `mv ~/.aws ~/.aws-old`: the file
+    // moved is an alert from mv's circle, its old place spelled, as `mv
+    // ~/.aws/credentials ~/.aws-old/` raises one (none came). The same into
+    // the project, and for a project folder renamed with a .env in it.
+    let mut s = S::new();
+    let bash = family(&mut s, "bash");
+    let run = |s: &mut S, pid: i32, ms: i64, exe: &str| {
+        let p = proc(pid, 11, "/usr/bin/bash");
+        s.fork(ms, &bash, &p);
+        s.exec(ms + 1, &p, exe, &[exe.rsplit('/').next().unwrap()]);
+        proc(pid, 11, exe)
+    };
+    let alerts = |p: &Value| -> Vec<(String, String, String)> {
+        p["alerts"].as_array().unwrap().iter().map(|a| (a["path"].as_str().unwrap().to_string(), a["proc"].as_str().unwrap().to_string(), a["from"].as_str().unwrap_or("").to_string())).collect()
+    };
+    let cat = run(&mut s, 31, 100, "/bin/cat");
+    s.open(110, &cat, "/Users/o/.aws/credentials", false);
+    s.open(120, &cat, "/w/p/conf/.env", false);
+    let p = s.pic(200);
+    assert_eq!(alerts(&p).len(), 2, "{:?}", alerts(&p));
+    let mv = run(&mut s, 30, 1_000, "/bin/mv");
+    s.at(1_010, mv.clone(), What::Rename { from: "/Users/o/.aws".into(), to: "/Users/o/.aws-old".into(), existed: false, node: Node::Folder });
+    let p = s.pic(1_100);
+    let moved = ("~/.aws-old/credentials".to_string(), "10@10/bash/mv".to_string(), "~/.aws/credentials".to_string());
+    assert!(alerts(&p).contains(&moved), "{:?}", alerts(&p));
+    assert_eq!(outside_box(&p, "~/.aws-old/credentials").unwrap()["sensitive"], true);
+    s.at(2_010, mv.clone(), What::Rename { from: "/Users/o/.aws-old".into(), to: "/w/p/aws".into(), existed: false, node: Node::Folder });
+    let p = s.pic(2_100);
+    let moved = ("aws/credentials".to_string(), "10@10/bash/mv".to_string(), "~/.aws-old/credentials".to_string());
+    assert!(alerts(&p).contains(&moved), "into the project: {:?}", alerts(&p));
+    assert_eq!(file(&p, "aws/credentials")["sensitive"], true);
+    s.at(3_010, mv, What::Rename { from: "/w/p/conf".into(), to: "/w/p/conf2".into(), existed: false, node: Node::Folder });
+    let p = s.pic(3_100);
+    assert!(alerts(&p).iter().any(|a| a.0 == "conf2/.env" && a.1 == "10@10/bash/mv" && a.2.ends_with("conf/.env")), "in the project: {:?}", alerts(&p));
+    assert_eq!(p["unseen"], 5);
+}
+
 #[test]
 fn basht_8_unseen_counts_the_alerts_the_cap_let_go() {
     // (SHOW-E4: BASH-T's bug 8, its script 12) 210 sensitive files read,

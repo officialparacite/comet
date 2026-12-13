@@ -1131,12 +1131,20 @@ impl Engine {
                 w.rename_file(&ctx, &self.procs, p, family, from, to, existed, t);
                 continue;
             }
-            // A folder moves with everything in it; it isn't a touch.
+            // A folder moves with everything in it; it isn't a touch. Its
+            // files' boxes go with it across the project's edge too (SHOW-E5,
+            // the review of SHOW-E4, its finding 4), as outside it.
             match (w.inside(from).map(str::to_string), w.inside(to).map(str::to_string)) {
-                (Some(f), Some(d)) => w.folder_moved(&f, &d, &self.sensitive),
-                (Some(f), None) => w.folder_gone(&f, t),
-                (None, Some(d)) => w.folder_moved_in(&d, to, &self.sensitive),
-                (None, None) if family => w.out_folder_moved(&ctx, from, to, t),
+                (Some(f), Some(d)) => w.folder_moved(&ctx, &self.procs, p, family, &f, &d, t),
+                (Some(f), None) => {
+                    w.folder_renamed(&ctx, &self.procs, p, family, from, to, t);
+                    w.folder_gone(&f, t);
+                }
+                (None, Some(d)) => {
+                    w.folder_moved_in(&d, to, &self.sensitive);
+                    w.folder_renamed(&ctx, &self.procs, p, family, from, to, t);
+                }
+                (None, None) if family => w.folder_renamed(&ctx, &self.procs, p, family, from, to, t),
                 (None, None) => {}
             }
         }

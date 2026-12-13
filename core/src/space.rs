@@ -764,6 +764,10 @@ impl<'a> IntoIterator for &'a mut Aways {
 struct Left {
     state: Option<Touched>,
     parts: Vec<(Pidx, Part)>,
+    /// The ended programs' parts (their circles' pasts, by circle), kept
+    /// apart as the running ones' are (the review of SHOW-E4, its finding
+    /// 11: renames now take the pasts along).
+    pasts: Vec<(usize, Part)>,
     half_life_ns: f64,
 }
 
@@ -1629,6 +1633,43 @@ impl Watched {
         }
     }
 
+    /// File `x` is called `y` now: so do the ended programs' records (their
+    /// circles' pasts), as the running ones' parts (`rekey_shares`); a
+    /// record kept the old name, crossed out its 10 s and then gone (the
+    /// review of SHOW-E4, its finding 11).
+    fn rekey_pasts(&mut self, x: Spot, y: Spot) {
+        if x == y {
+            return;
+        }
+        for c in self.circles.iter_mut().filter(|c| !c.dead) {
+            let past = &mut c.past;
+            if let Some((n, t)) = past.boxes.remove(&x) {
+                let e = past.boxes.entry(y).or_insert((0, t));
+                e.0 += n;
+                e.1 = e.1.max(t);
+            }
+            for set in [&mut past.read, &mut past.written] {
+                if set.remove(&x) {
+                    set.insert(y);
+                }
+            }
+        }
+    }
+
+    /// The ended programs' parts of box `s` (their circles' pasts), taken
+    /// out to be kept apart (`Left`).
+    fn take_pasts(&mut self, s: Spot) -> Vec<(usize, Part)> {
+        let mut out = Vec::new();
+        for (i, c) in self.circles.iter_mut().enumerate().filter(|(_, c)| !c.dead) {
+            let past = &mut c.past;
+            let (boxed, read, written) = (past.boxes.remove(&s), past.read.remove(&s), past.written.remove(&s));
+            if boxed.is_some() || read || written {
+                out.push((i, Part { file: (0, Did::Read, 0), boxed, read, written, open_write: None }));
+            }
+        }
+        out
+    }
+
     /// Is box `s`'s file there now (not deleted, nor renamed away)?
     fn there(&self, s: Spot) -> bool {
         match s {
@@ -1915,6 +1956,7 @@ impl Watched {
             f.1 = f.1.min(Did::Write);
         }
         self.rekey_shares(a.to, spot, true);
+        self.rekey_pasts(a.to, spot);
         if let Some(moved) = self.take_state(a.to) {
             self.put_state(spot, moved, true, half_life_ns);
         }
@@ -1998,6 +2040,11 @@ impl Watched {
                 }
             }
         }
+        for (c, part) in left.pasts {
+            if !self.circles[c].dead {
+                part.put_in(&mut self.circles[c].past, s);
+            }
+        }
         if let Some(st) = left.state {
             self.put_state(s, st, false, left.half_life_ns);
         }
@@ -2060,12 +2107,14 @@ impl Watched {
         let left = match (src, away && !fresh) {
             (Some(_), true) => {
                 let parts = self.shares.iter_mut().filter_map(|(&q, sh)| sh.take_part(dst).map(|part| (q, part))).collect();
-                Some(Left { state: self.take_state(dst), parts, half_life_ns: ctx.half_life_ns })
+                let pasts = self.take_pasts(dst);
+                Some(Left { state: self.take_state(dst), parts, pasts, half_life_ns: ctx.half_life_ns })
             }
             _ => None,
         };
         if let Some(s) = src {
             self.rekey_shares(s, dst, !fresh);
+            self.rekey_pasts(s, dst);
         }
         if let Some(m) = moved {
             self.put_state(dst, m, !fresh, ctx.half_life_ns);
@@ -2180,53 +2229,124 @@ impl Watched {
     /// inside a folded folder that had no node of its own is read where it
     /// landed, as a folder moved in, if that's a listed folder (its old
     /// folder's count keeps it: what was in it isn't known).
-    pub fn folder_moved(&mut self, from: &str, to: &str, sensitive: &Places) {
+    /// Each sensitive file in it is an alert from process `p`'s circle, a
+    /// sensitive file moved (decision 10, as a file renamed alone: SHOW-E5,
+    /// the review of SHOW-E4, its finding 8).
+    #[allow(clippy::too_many_arguments)]
+    pub fn folder_moved(&mut self, ctx: &Ctx, procs: &Procs, p: Pidx, family: bool, from: &str, to: &str, at: i64) {
         let Some(n) = self.listing.find(from) else {
             let up = |rel: &str| rel.rsplit_once('/').map_or("", |x| x.0).to_string();
             let l = &self.listing;
             if !l.nodes[l.deepest(&up(from))].loaded && l.nodes[l.deepest(&up(to))].loaded {
                 let abs = self.abs(to);
-                self.folder_moved_in(to, &abs, sensitive);
+                self.folder_moved_in(to, &abs, ctx.sensitive);
             }
             return;
         };
         self.listing.move_to(n, to);
-        self.mark_under(n, sensitive);
+        self.mark_under(n, ctx.sensitive);
+        let mut files = Vec::new();
+        match self.listing.nodes[n].folder {
+            true => self.listing.files_under(n, &mut files),
+            false => files.push(n),
+        }
+        let moved: Vec<(Nid, String)> = files
+            .into_iter()
+            .filter(|&f| self.listing.nodes[f].sensitive && self.listing.nodes[f].gone.is_none())
+            .map(|f| (f, self.abs(&format!("{from}{}", &self.listing.path(f)[to.len()..]))))
+            .collect();
+        if !moved.is_empty() {
+            let c = self.circle_of(procs, p, family);
+            for (f, old) in moved {
+                let spelled = self.spelled_from(ctx, &old);
+                self.alert(Spot::In(f), c, p, at, Some(spelled));
+            }
+        }
         self.dirty = true;
     }
 
-    /// A folder outside the project renamed by one of the space's families
-    /// (`from` to `to`, absolute): each file in it with a history is called
-    /// by its new name, its history there and the running processes' parts
-    /// of it, as a renamed file's are (§13.3; no touch: a folder move isn't
-    /// one), its old name's box left without one, out of the pictures at
-    /// once as a renamed file's old name is (SHOW-E4, BASH-T's bug 1: they
-    /// stayed live boxes, and the new names came without their history).
-    pub fn out_folder_moved(&mut self, ctx: &Ctx, from: &str, to: &str, at: i64) {
+    /// A folder renamed by process `p` from `from` to `to` (absolute) out of
+    /// the project, into it, or outside it (Engine::rename; within the
+    /// project its nodes move with their histories, `folder_moved`): each
+    /// file in it with a history is called by its new name, its history
+    /// there and the programs' parts of it, running or ended, as a renamed
+    /// file's (§13.3; no touch: a folder move isn't one), its old box left
+    /// without one (out of the pictures at once outside, crossed out with
+    /// its folder in the project). A new name outside the project gets a
+    /// box for one of the space's families only: without one, the files
+    /// moved out stay crossed out with their histories, as a folder deleted.
+    /// A sensitive file stays sensitive under its new name, and its move is
+    /// an alert from `p`'s circle (decision 10), as a file renamed alone;
+    /// so is one that came in from a sensitive place. (SHOW-E4, BASH-T's bug
+    /// 1: outside; SHOW-E5, the review of SHOW-E4, its findings 4, 8 and 11:
+    /// across the project's edge the old boxes stayed live, or the
+    /// histories were lost; no alert; ended programs kept the old name.)
+    #[allow(clippy::too_many_arguments)]
+    pub fn folder_renamed(&mut self, ctx: &Ctx, procs: &Procs, p: Pidx, family: bool, from: &str, to: &str, at: i64) {
         let (from, to) = (from.trim_end_matches('/'), to.trim_end_matches('/'));
-        let under = |p: &str| p.len() > from.len() && p.starts_with(from) && p.as_bytes()[from.len()] == b'/';
-        let mut moved: Vec<(usize, String)> = self
+        let under = |path: &str| path.len() > from.len() && path.starts_with(from) && path.as_bytes()[from.len()] == b'/';
+        let new_name = |path: &str| format!("{to}{}", &path[from.len()..]);
+        let mut moved: Vec<(Spot, String, String)> = self
             .out_by_path
             .iter()
-            .filter(|(p, &o)| under(p) && self.out[o].gone.is_none() && self.out[o].state.is_some())
-            .map(|(p, &o)| (o, format!("{to}{}", &p[from.len()..])))
+            .filter(|(path, &o)| under(path) && self.out[o].gone.is_none() && self.out[o].state.is_some())
+            .map(|(path, &o)| (Spot::Out(o), path.clone(), new_name(path)))
             .collect();
-        moved.sort_unstable();
-        for (o, path) in moved {
-            let src = Spot::Out(o);
+        let folder = self.inside(from).and_then(|rel| self.listing.find(rel)).filter(|&n| self.listing.nodes[n].folder);
+        if let Some(n) = folder {
+            let mut files = Vec::new();
+            self.listing.files_under(n, &mut files);
+            for f in files {
+                if self.listing.nodes[f].gone.is_none() && self.listing.nodes[f].state.is_some() {
+                    let old = self.abs(&self.listing.path(f));
+                    let new = new_name(&old);
+                    moved.push((Spot::In(f), old, new));
+                }
+            }
+        }
+        // In a stable order (a replay gives the same pictures).
+        moved.sort_unstable_by_key(|m| match m.0 {
+            Spot::In(n) => (0, n),
+            Spot::Out(o) => (1, o),
+        });
+        let mut alerts = Vec::new();
+        for (src, old, path) in moved {
+            let Some(dst) = self.spot_for(ctx, &path, family, false).filter(|&d| d != src) else { continue };
             let Some(state) = self.take_state(src) else { continue };
-            let sensitive = self.out[o].sensitive || ctx.sensitive.has(&path);
-            let d = self.out_file(&path, sensitive);
-            let dst = Spot::Out(d);
             // A box at the new name from before (its file deleted: the folder
             // there was empty or none) takes the moved file's history beside its own.
             let was_there = self.state(dst).is_some() && self.there(dst);
+            let sensitive = self.is_sensitive(src) || ctx.sensitive.has(&old);
             self.cross_out(src, at);
             self.rekey_shares(src, dst, was_there);
+            self.rekey_pasts(src, dst);
             self.put_state(dst, state, was_there, ctx.half_life_ns);
-            self.out[d].gone = None;
-            if sensitive {
+            if let Spot::Out(d) = dst {
+                self.out[d].gone = None;
+            }
+            if sensitive || self.is_sensitive(dst) {
                 self.make_sensitive(dst);
+                alerts.push((dst, old));
+            }
+        }
+        // The project's files that came in from a sensitive place (listed
+        // from disk where the folder landed: `folder_moved_in`).
+        if let Some(n) = self.inside(to).and_then(|rel| self.listing.find(rel)).filter(|&n| self.listing.nodes[n].folder) {
+            let mut files = Vec::new();
+            self.listing.files_under(n, &mut files);
+            for f in files {
+                let old = format!("{from}{}", &self.abs(&self.listing.path(f))[to.len()..]);
+                if !alerts.iter().any(|a| a.0 == Spot::In(f)) && ctx.sensitive.has(&old) {
+                    self.make_sensitive(Spot::In(f));
+                    alerts.push((Spot::In(f), old));
+                }
+            }
+        }
+        if !alerts.is_empty() {
+            let c = self.circle_of(procs, p, family);
+            for (dst, old) in alerts {
+                let from = self.spelled_from(ctx, &old);
+                self.alert(dst, c, p, at, Some(from));
             }
         }
         self.dirty = true;
@@ -2572,6 +2692,12 @@ impl Watched {
             if let Some(t) = l.state.as_mut() {
                 t.repoint(to, &group);
             }
+            // And its ended programs' parts, as their pasts joined.
+            for (c, _) in &mut l.pasts {
+                if let Some(t) = to(*c) {
+                    *c = t;
+                }
+            }
         }
         for a in &mut self.alerts {
             if let Some(c) = to(a.circle) {
@@ -2699,6 +2825,7 @@ impl Watched {
             if let Some(t) = l.state.as_mut() {
                 t.forget_circles(|c| gone.contains(&c));
             }
+            l.pasts.retain(|(c, _)| !gone.contains(c));
         }
         for &c in &gone {
             for &p in &self.circles[c].procs {
@@ -2827,6 +2954,7 @@ impl Watched {
             if let Some(t) = l.state.as_mut() {
                 recent(t, &mut used);
             }
+            used.extend(l.pasts.iter().map(|(c, _)| *c));
         }
         used.extend(self.alerts.iter().map(|a| a.circle));
         used.extend(self.shares.values().map(|s| s.circle));
