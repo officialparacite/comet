@@ -462,7 +462,8 @@ if (on(8)) {
   S.call(w.root, "event", cx => { m.pick({ id: "row:src" }, cx, { click_count: 1 }); const it = top(); now = [it === m.L.row.get("src"), it && hint(it).click]; });
   assert(now[0] && now[1] === "open it", `after the click the row under the pointer is the new layout's at once: its words name the next click (${now})`);
   await w.frame(20);
-  assert("src" in opened() && opened().src === false && m.L.row.get("src").closed, `(src/ closed by the click: ${JSON.stringify(opened())})`);
+  // ((MOD-2C4, item 7) A close by hand is a close record ({runs, at}), no longer false.)
+  assert("src" in opened() && typeof opened().src === "object" && Array.isArray(opened().src?.runs) && m.L.row.get("src").closed, `(src/ closed by the click: ${JSON.stringify(opened())})`);
   assert(top() === m.L.row.get("src") && hint(top()).click === "open it", `after the click the row under the pointer is the new layout's: its words name the next click (${top() === m.L.row.get("src")}, ${top() && hint(top()).click})`);
   // (d) The Group row in Settings › Map writes comet.try.group, the map regrouped.
   const SW = await import(modFile("settings")), g0 = SW.SettingsWindow.prototype.groupRow.call({});

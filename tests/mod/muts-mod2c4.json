@@ -202,5 +202,47 @@
 "settings.js",
 "        rows: kinds, foot: NOT_WATCHED },",
 "        rows: kinds },"
+],
+[
+"MOD2C4-34 (item 7) a close never gives way (f238fa4: closed for good)",
+"tree.js",
+"    if (!reopens(pic, byIdOf(pic?.procs), k, rec)) { open.set(k, false); continue; }",
+"    if (true) { open.set(k, false); continue; }"
+],
+[
+"MOD2C4-35 (item 7) a close gives way to its own programs too",
+"tree.js",
+"      if (r && !mine.has(`${r[0]}\\u0000${r[1]}`)) return true;",
+"      if (r) return true;"
+],
+[
+"MOD2C4-36 (item 7) a run is the toucher itself (each new rustc reopens target/ mid-build)",
+"tree.js",
+"    if (shellOf(up) || agents.has(up.id) || agents.has(top.id)) break;\n    top = up;",
+"    break;"
+],
+[
+"MOD2C4-37 (item 7) the close given way to not forgotten in the shared state",
+"main.js",
+"    if (n) setShared(`comet.tree.open.${sid}`, next);",
+"    if (n && false) setShared(`comet.tree.open.${sid}`, next);"
+],
+[
+"MOD2C4-38 (item 7) a group given way to stays closed",
+"tree.js",
+"    if (groupKeyOf(k)) open.set(k, true); else open.delete(k);",
+"    if (groupKeyOf(k)) open.set(k, false); else open.delete(k);"
+],
+[
+"MOD2C4-39 (item 7) a close records nobody (any touch, its own programs' too, opens it)",
+"tree.js",
+"      if (r && !seen.has(k)) { seen.add(k); runs.push(r); }",
+"      if (false) { seen.add(k); runs.push(r); }"
+],
+[
+"MOD2C4-40 (item 7) another copy's close laid out only at its next picture",
+"main.js",
+"    const k = JSON.stringify([shared(ROWLIFE) ?? null, shared(FOLDTO) ?? null, shared(SAFETY) ?? null, this.space ? shared(`comet.tree.open.${this.space.id}`) ?? null : null]);",
+"    const k = JSON.stringify([shared(ROWLIFE) ?? null, shared(FOLDTO) ?? null, shared(SAFETY) ?? null]);"
 ]
 ]

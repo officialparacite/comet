@@ -12,6 +12,9 @@
 //    6. (finding 5) a process's binary in its hover words ("eza · /opt/homebrew/bin/eza → …"), unchanged without it;
 //    7. (TRUTH-2C §5's chips) each chip's count is what that chip alone would show, on truth 09, 08, 07, 05 and 06;
 //    8. (findings 12-13) Settings › Watch's closing line says what comet doesn't watch yet;
+//    9. (the owner's report, Dec 13 ~22:40; the lead's item 7) a folder closed by hand stays closed against the programs
+//       touching inside it then; another program's touch inside it opens it again (the ripple to the file) and the close
+//       is forgotten; the same program working on keeps it closed; groups too; the layout and a pane agree.
 //   node tests/mod/truth2c.mjs        (T2C_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-mod2c4.json's copy)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -338,6 +341,133 @@ if (on(8)) {
   assert.equal(text(foot), ST.NOT_WATCHED, "its words");
   await S.closeCopy(win);
   pass("8 (Settings › Watch): its closing line, drawn after its rows, names what isn't watched yet: the PATH search and failed lookups, access checks, link reads, time changes, cd, pipes, sockets, signals, exit codes, terminal output, the environment (never kept)");
+}
+
+// ---- 9. a folder closed by hand opens again on another program's touch inside it ---------------------------------------
+if (on(9)) {
+  const TR = await import(modFile("tree")), K = "comet.tree.open.sp", B = "1@1";
+  const opened = w => w.h.shared.get(K) ?? {};
+  const toggle = async (w, key) => { const m = w.monitor(); S.call(w.root, "event", cx => m.toggleRow(m.L.row.get(key), cx)); await w.frame(); await w.frame(); };
+  const isOpen = (m, key) => m.L.row.get(key)?.open === true;
+  // (9a, his exact case: `ls` in hello_cargo (starship's git status had stat'ed src/main.rs after the prompt, so src/ is
+  // open with main.rs under it), src/ closed by hand, then `ls src`: a new eza run reads src/main.rs.)
+  {
+    const w = await treeWorld(), m = w.monitor(), T = H().clock + 50, E = "1@1/eza", ST = "1@1/starship";
+    const p1 = picture(1, T, [proc(B, "bash", [], { pid: 900 }), proc(E, "eza", [["Cargo.toml", "read", T - 300]], { parent: B, pid: 1001 }), proc(ST, "starship", [["src/main.rs", "read", T - 200]], { parent: B, pid: 2001 })],
+      [folder("", [[E, "read", 1, T - 310]]), folder("src", [[E, "read", 1, T - 305]]), entry("Cargo.toml", [[E, "read", 1, T - 300]]), entry("src/main.rs", [[ST, "read", 1, T - 200]])]);
+    await show(w, p1);
+    assert(isOpen(m, "src") && row(m, "src/main.rs")?.live, "(src/ open, main.rs under it)");
+    await toggle(w, "src");
+    const rec = TR.closeOf(opened(w).src);
+    assert(rec && rec.runs.length === 1 && rec.runs[0][0] === ST && rec.runs[0][1] === 2001 && Number.isFinite(rec.at), `closed by hand: against starship's run, the programs touching inside it (${JSON.stringify(opened(w).src)})`);
+    assert(!isOpen(m, "src") && m.L.row.get("src")?.closed && !row(m, "src/main.rs"), "src/ closed: one row");
+    // (`ls src`: eza again, another run (pid 1002), reads src/ and src/main.rs.)
+    await w.frame(600);
+    const T2 = H().clock + 50, E2 = proc(E, "eza", [["src/main.rs", "read", T2 - 100]], { parent: B, pid: 1002, argv: ["eza", "-lh", "src"] });
+    let ripple = false, lit = false;
+    await show(w, picture(2, T2, [proc(B, "bash", [], { pid: 900 }), E2], [folder("", [[E, "read", 1, T - 310]]), folder("src", [[E, "read", 1, T2 - 110]]), entry("Cargo.toml", [[E, "read", 1, T - 300]]),
+      entry("src/main.rs", [[E, "read", 1, T2 - 100], [ST, "read", 1, T - 200]])]), { before: m => { ripple = m.flow.ripples.some(r => r.key === "src/main.rs"); lit = Boolean(m.L.row.get("src/main.rs")?.live); } });
+    assert(ripple && lit, `\`ls src\`: src/ opens, main.rs's row lit with its ripple (05a289c: closed for good, the ripple onto the closed row) (${ripple}, ${lit})`);
+    assert(isOpen(m, "src") && !("src" in opened(w)), `src/ open, his close forgotten in the shared state (${JSON.stringify(opened(w))})`);
+    pass("9a (his case): ls in hello_cargo, src/ closed by hand (against starship's run, touching inside), then `ls src`: the new eza run's touch opens src/ again, main.rs's row lights with its ripple, the close forgotten");
+  }
+  // (9b, the build case: target/ closed while one build writes; its rustc runs on (new pids, the same cargo): it stays
+  // closed; a second build (another cargo pid): it opens.)
+  {
+    const w = await treeWorld(), m = w.monitor(), C = "1@1/cargo", R = "1@1/cargo/rustc";
+    const build = (seq, t, cargoPid, rustcPid, names) => picture(seq, t, [proc(B, "bash", [], { pid: 900 }), proc(C, "cargo", [], { parent: B, pid: cargoPid }),
+      proc(R, "rustc", names.map((n, i) => [`target/debug/${n}`, "write", t - 100 + i]), { parent: C, pid: rustcPid })],
+      [folder("target", [[C, "read", 1, t - 200]]), ...names.map((n, i) => entry(`target/debug/${n}`, [[R, "write", 1, t - 100 + i]]))]);
+    const T = H().clock + 50;
+    await show(w, build(1, T, 3001, 3002, ["a.rlib", "b.rlib"]));
+    assert(isOpen(m, "target"), "(target/ open with the build's files)");
+    await toggle(w, "target");
+    const rec = TR.closeOf(opened(w).target);
+    assert(rec && rec.runs.some(r => r[0] === C && r[1] === 3001), `closed against the build's run: its cargo (rustc's run is its cargo's) (${JSON.stringify(opened(w).target)})`);
+    await w.frame(600);
+    const T2 = H().clock + 50;
+    await show(w, build(2, T2, 3001, 3003, ["c.rlib"]));
+    assert(!isOpen(m, "target") && m.L.row.get("target")?.closed && TR.closeOf(opened(w).target), "the same build writing on (another rustc, the same cargo): target/ stays closed");
+    await w.frame(600);
+    const T3 = H().clock + 50;
+    await show(w, build(3, T3, 3101, 3102, ["d.rlib"]));
+    assert(isOpen(m, "target") && !("target" in opened(w)), `a second build (another cargo run): target/ opens, the close forgotten (${JSON.stringify(opened(w))})`);
+    pass("9b (a build): target/ closed by hand while a build writes stays closed through that build's rustc runs (the same cargo run), and a second build opens it, its close forgotten");
+  }
+  // (9c, a folder closed with nothing touching inside it: any touch inside opens it, the same program's too.)
+  {
+    const w = await treeWorld(), m = w.monitor(), RG = "1@1/rg", T = H().clock + 50;
+    const p = (seq, t, list) => picture(seq, t, [proc(B, "bash", [], { pid: 900 }), proc(RG, "rg", list.map(([f, at]) => [f, "read", at]), { parent: B, pid: 4001 })], list.map(([f, at]) => entry(f, [[RG, "read", 1, at]])));
+    await show(w, p(1, T, [["docs/guide.md", T - 100]]));
+    H().clock = T + 11_000;
+    await show(w, { ...p(2, T + 11_000, [["docs/guide.md", T - 100]]) });
+    assert(m.L.row.get("docs")?.gray, "(docs/ gray: its rows' life over)");
+    await toggle(w, "docs");
+    await toggle(w, "docs");
+    const rec = TR.closeOf(opened(w).docs);
+    assert(rec && rec.runs.length === 0, `closed with nothing touching inside it: against nobody (${JSON.stringify(opened(w).docs)})`);
+    await w.frame(600);
+    const T3 = H().clock + 50;
+    await show(w, p(3, T3, [["docs/guide.md", T - 100], ["docs/notes.md", T3 - 50]]));
+    assert(isOpen(m, "docs") && row(m, "docs/notes.md")?.live && !("docs" in opened(w)), "rg's next touch inside (the same run): docs/ opens, the close forgotten");
+    pass("9c (closed with nothing inside touching): a close against nobody, and the next touch inside opens it, whoever makes it");
+  }
+  // (9d, the layout and a docked pane of the space: one close, both closed; another program's touch, both open; the
+  // shared state forgets it once.)
+  {
+    const w = await treeWorld(), m = w.monitor(), RG = "1@1/rg", LS = "1@1/ls", T = H().clock + 50;
+    const pane = S.open(w.mod.main.default, { space: "sp", dock: true });
+    const p1 = picture(1, T, [proc(B, "bash", [], { pid: 900 }), proc(RG, "rg", [["src/a.rs", "read", T - 100]], { parent: B, pid: 5001 })], [entry("src/a.rs", [[RG, "read", 1, T - 100]])]);
+    w.core.push(p1);
+    for (let i = 0; i < 60 && (m.pic?.seq !== 1 || pane.monitor.pic?.seq !== 1); i++) await w.frame(50);
+    await w.frame(); await settle(w);
+    assert(isOpen(m, "src") && isOpen(pane.monitor, "src"), "(both views: src/ open)");
+    // (Herdr renders every copy that read a shared value it changed: the pane drawn as it would be.)
+    const drawPane = async () => { await S.settle(); S.draw(pane); await w.frame(20); };
+    S.draw(pane);
+    await toggle(w, "src");
+    for (let i = 0; i < 6; i++) await drawPane();
+    assert(!isOpen(m, "src") && !isOpen(pane.monitor, "src"), "closed in the layout: closed in the pane too at once, before any picture (one shared state)");
+    let writes = 0;
+    const set0 = S.setShared;
+    await w.frame(600);
+    const T2 = H().clock + 50;
+    w.core.push(picture(2, T2, [proc(B, "bash", [], { pid: 900 }), proc(LS, "ls", [["src/b.rs", "read", T2 - 50]], { parent: B, pid: 5002 })], [entry("src/a.rs", [[RG, "read", 1, T - 100]]), entry("src/b.rs", [[LS, "read", 1, T2 - 50]])]));
+    const before = JSON.stringify(opened(w));
+    const writes0 = (w.h.sharedWrites ?? []).length;
+    for (let i = 0; i < 60 && (m.pic?.seq !== 2 || pane.monitor.pic?.seq !== 2); i++) { await w.frame(50); S.draw(pane); }
+    await w.frame(); await settle(w); await drawPane(); await drawPane();
+    writes = (w.h.sharedWrites ?? []).slice(writes0).filter(([k]) => k === K).length;
+    void before;
+    assert(isOpen(m, "src") && isOpen(pane.monitor, "src"), "ls's touch inside: open in both views");
+    assert(!("src" in opened(w)) && writes === 1, `the close forgotten once, by the first view to see it (${writes} writes, ${JSON.stringify(opened(w))})`);
+    assert(set0 === S.setShared, "(the stub's own)");
+    await S.closeCopy(pane);
+    pass("9d (two views): a close in the layout closes the folder in the pane too; another program's touch opens it in both, its close forgotten once");
+  }
+  // (9e, a group: opened by hand, closed; another program's touch inside one of its folders opens it again.)
+  {
+    const w = await treeWorld(), m = w.monitor(), RG = "1@1/rg", LS = "1@1/ls", T = H().clock + 50;
+    const names = ["run-1", "run-2", "run-3", "run-4"];
+    const p1 = picture(1, T, [proc(B, "bash", [], { pid: 900 }), proc(RG, "rg", names.map((n, i) => [`tmp/${n}/x`, "read", T - 100 + i]), { parent: B, pid: 6001 })],
+      names.map((n, i) => entry(`tmp/${n}/x`, [[RG, "read", 1, T - 100 + i]])));
+    await show(w, p1);
+    const g = m.L.rows.find(r => r.group > 0);
+    assert(g && g.key.includes("\u2063"), `(the group row ${g?.name} ×${g?.group})`);
+    await toggle(w, g.key);
+    assert(opened(w)[g.key] === true && isOpen(m, g.key), "(opened by hand)");
+    await toggle(w, g.key);
+    assert(TR.closeOf(opened(w)[g.key]) && !isOpen(m, g.key), "closed by hand: a close record");
+    await w.frame(600);
+    const T2 = H().clock + 50;
+    let first = null;
+    await show(w, picture(2, T2, [proc(B, "bash", [], { pid: 900 }), proc(LS, "ls", [["tmp/run-2/y", "read", T2 - 50]], { parent: B, pid: 6002 })],
+      [...names.map((n, i) => entry(`tmp/${n}/x`, [[RG, "read", 1, T - 100 + i]])), entry("tmp/run-2/y", [[LS, "read", 1, T2 - 50]])]),
+      { before: m => { first = { open: isOpen(m, g.key), row: Boolean(m.L.row.get("tmp/run-2/y")?.live), ripple: m.flow.ripples.some(r => r.key === "tmp/run-2/y") }; } });
+    assert(first.open && first.row && first.ripple, `ls's touch inside run-2/: the group open in the layout the picture came with, the file's row lit with its ripple (${JSON.stringify(first)})`);
+    assert(isOpen(m, g.key) && opened(w)[g.key] === true && m.L.rows.some(r => r.key === "tmp/run-2/y" && r.live), `and kept open (${JSON.stringify(opened(w)[g.key])})`);
+    pass("9e (a group): opened, closed by hand, then another program's touch inside one of its folders opens it again, the file's row lit");
+  }
 }
 
 console.log(`truth2c.mjs: ${passed} sections passed`);

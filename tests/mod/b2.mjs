@@ -4853,7 +4853,8 @@ if (on()) {
   await rowClick(w, "src");
   assert(m.L.row.get("src").open === false && !m.L.row.has("src/a.rs"), "a click on src's row closes it");
   const kept = () => w.h.shared.get(`comet.tree.open.${RIFT}`);
-  assert.deepEqual(kept(), { src: false }, `kept per space (${JSON.stringify(kept())})`);
+  // ((MOD-2C4, item 7) A close by hand is a close record ({runs: the programs touching inside it then, at}), no longer false.)
+  assert(Object.keys(kept()).join() === "src" && Array.isArray(kept().src?.runs) && Number.isFinite(kept().src?.at), `kept per space (${JSON.stringify(kept())})`);
   await rowClick(w, "src");
   assert(m.L.row.get("src").open !== false && m.L.row.has("src/a.rs"), "again: open");
   noErrors(w);
@@ -4884,7 +4885,8 @@ if (on()) {
   assert.equal(w.h.shared.get(K)?.[key], true, "kept in the space's open folders under its key");
   await rowClick(w, key);
   await w.frame(16);
-  assert(g().open === false && !m.L.rows.some(r => r.parent === key) && w.h.shared.get(K)?.[key] === false, "a second click: closed, nothing under it");
+  // ((MOD-2C4, item 7) Closed by hand: a close record ({runs, at}), no longer false.)
+  assert(g().open === false && !m.L.rows.some(r => r.parent === key) && Array.isArray(w.h.shared.get(K)?.[key]?.runs), "a second click: closed, nothing under it");
   noErrors(w);
   pass("(fp.mjs 1's kept part, on round 2's tree) a group row opens to its folders by a click on it: its 18 folders laid under it as folder rows one step in, its +N gone, kept in the space's open folders under its key; a second click closes it");
 }

@@ -92,11 +92,12 @@ if (on()) {
   assert(k, "(a folder in it that opens, drawn)");
   const was = k.open;
   await rowClick(w, k.key);
-  assert.equal(w.h.shared.get(K)?.[k.key], !was, `a folder in it: its own click (${k.key} ${!was ? "opened" : "closed"})`);
+  // ((MOD-2C4, item 7) A close by hand is a close record ({runs, at}), no longer false.)
+  { const v = w.h.shared.get(K)?.[k.key]; assert(!was ? v === true : v && typeof v === "object" && Array.isArray(v.runs), `a folder in it: its own click (${k.key} ${!was ? "opened" : "closed"}: ${JSON.stringify(v)})`); }
   assert.equal(m.L.row.get(k.key)?.open, !was, "laid out so");
   assert(m.L.row.get(key)?.open && m.H?.click === (was ? "open it" : "close it"), `the group still open; the folder's words name its next click (${m.H?.click})`);
   await rowClick(w, key);
-  assert.equal(w.h.shared.get(K)?.[key], false, "a second click: closed");
+  { const v = w.h.shared.get(K)?.[key]; assert(v && typeof v === "object" && Array.isArray(v.runs), `a second click: closed (a close record: ${JSON.stringify(v)})`); }
   assert(m.L.row.get(key)?.open === false && !m.L.rows.some(r => r.parent === key || members.has(r.key)), "one row again, its folders gone");
   // ((P4) They fold back under the row above them first (rowmove.js LEAVE_MS), then go.)
   await w.frame(400);

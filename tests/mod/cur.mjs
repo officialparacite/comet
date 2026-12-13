@@ -243,7 +243,8 @@ const TREE_MAP = ["rowlife", "foldto", "history", "safety", "text-layout", "text
   await click();
   assert.equal(w.h.shared.get(K)?.[key], true, "a click: the group open, kept with the space's open folders");
   await click();
-  assert.equal(w.h.shared.get(K)?.[key], false, "a second click: closed");
+  // ((MOD-2C4, item 7) A close by hand is a close record ({runs, at}: tree.js closeOf), no longer false.)
+  { const v = w.h.shared.get(K)?.[key]; assert(v && typeof v === "object" && Array.isArray(v.runs) && Number.isFinite(v.at), `a second click: closed (a close record: ${JSON.stringify(v)})`); }
   assert(/r\.kind === "dir" && r\.canOpen !== false && !r\.engine\)/.test(src("treedraw.js")), "treedraw.js draws a chevron on any openable folder row, a group's too");
   noErrors(w);
   pass("group rows that open, main.js's half: an openable group row's click writes it open under its own key in the space's open folders (comet.tree.open.<id>), a second click closed; treedraw.js gives an openable group row its chevron (tree.js's half: a group's canOpen and its folders laid out under it, for the merge)");

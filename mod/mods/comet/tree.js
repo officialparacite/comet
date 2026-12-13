@@ -28,7 +28,7 @@
 // ends (ms: when it dies; Infinity: it doesn't)} with today's places and lights for the drawing; surviving rows keep their
 // objects and ids from the layout before (L.how: fresh, kept, patched).
 import { keep } from "./build.js";
-import { tries } from "./comets.js";
+import { tries, shellOf, agentIds, byIdOf } from "./comets.js";
 import { procColor } from "./hues.js";
 import { U, RED, textW, num } from "./look.js";
 // ((SHOW-M5) The chips' lens: the tree's entries as it sees them, and the processes a row in the tree owes to them.)
@@ -191,6 +191,82 @@ export function placesOf(pic) {
   return { home, tmp, spaces, F, abs, show, key };
 }
 
+// ---- ((MOD-2C4, item 7; the owner, Dec 13 2026: "If I fold a folder, it's not opening up again when there is another
+// process that's affecting a file in that folder"; the agreed rule, "I'm aligned with your suggestions") A folder (or a
+// group) closed by hand stays closed against the programs that were touching inside it then; a touch inside it by any
+// other program opens it again (the ripple travels to the file) and the close is forgotten: the folder opens and folds on
+// its own again (a group, closed unless opened, opens). Kept in shared comet.tree.open.<space> (key -> true: opened by
+// hand; a close: {runs: [[id, pid], ...], at: ms}, the programs it stays closed against and when), so the layout and
+// every pane agree; `false` is a close against nobody.
+// A program here is a run: the command a terminal's shell or an agent started, by its circle's id and pid (a process's
+// topmost ancestor below a shell or an agent: rustc's run is its cargo's, so one build is one run; the next cargo build
+// in the same terminal has the same circle and another pid, so it's another run).
+/** Process PR's run in picture processes BYID: [id, pid] of its topmost ancestor below a terminal's shell or an agent
+ * (itself when none is above it). */
+export function runOf(pr, byId) {
+  if (!pr || typeof pr.id !== "string") return null;
+  const agents = agentIds(byId).ids;
+  let top = pr;
+  for (let up = byId.get(pr.parent), n = 0; up && n < 512; up = byId.get(up.parent), n++) {
+    if (shellOf(up) || agents.has(up.id) || agents.has(top.id)) break;
+    top = up;
+  }
+  return [top.id, Number(top.pid) || 0];
+}
+/** A close record's form: V's runs and time, or null when V isn't a close (true: opened by hand; absent). */
+export const closeOf = v => v === false ? NO_CLOSE : v && typeof v === "object" && !Array.isArray(v) ? { runs: Array.isArray(v.runs) ? v.runs.filter(x => Array.isArray(x) && typeof x[0] === "string") : [], at: Number.isFinite(v.at) ? v.at : -Infinity } : null;
+const NO_CLOSE = Object.freeze({ runs: Object.freeze([]), at: -Infinity });
+// (A group's key: its folder's key, then U+2063 and the names' pattern: tree.js planOf's gk.)
+const GROUP_MARK = "\u2063";
+export const groupKeyOf = k => typeof k === "string" && k.includes(GROUP_MARK);
+/** Folder (or group) KEY's insides as the picture spells paths: [the folder's spelling, the pattern of a group's names
+ * or null]. A path is inside a folder when it starts with the folder's spelling and a slash (the space's own folder, "":
+ * every path of the project); inside a group when the name after that is one of its pattern's. */
+function placeOfKey(key) {
+  const i = key.indexOf(GROUP_MARK);
+  return i < 0 ? [key, null] : [key.slice(0, i).replace(/\/$/, ""), key.slice(i + 1)];
+}
+const isOut = p => p.startsWith("~/") || p.startsWith("$TMPDIR/") || p.startsWith("/") || p === "~" || p === "$TMPDIR";
+function insideOf(p, F, pat) {
+  let rest;
+  if (F === "") { if (isOut(p) || p === "") return false; rest = p; }
+  else if (F === "/") { if (!p.startsWith("/") || p === "/") return false; rest = p.slice(1); }
+  else { if (!p.startsWith(`${F}/`)) return false; rest = p.slice(F.length + 1); }
+  if (pat === null) return true;
+  const j = rest.indexOf("/");
+  return patternOf(j < 0 ? rest : rest.slice(0, j)) === pat;
+}
+/** The close record for folder (or group) KEY (its row's key) in picture PIC at NOW (ms) with Row life LIFE (ms): the
+ * runs of every program with a touch inside it within Row life (its rows living now), {runs, at: NOW}. */
+export function closeRecord(pic, key, now, life) {
+  const byId = byIdOf(pic?.procs), [F, pat] = placeOfKey(String(key ?? "")), runs = [], seen = new Set();
+  for (const list of [pic?.files, pic?.outside]) for (const e of Array.isArray(list) ? list : []) {
+    if (!e || typeof e.path !== "string" || !Array.isArray(e.who) || !insideOf(e.path, F, pat)) continue;
+    for (const w of e.who) {
+      if (!Array.isArray(w) || !(Number(w[3]) > now - life)) continue;
+      const r = runOf(byId.get(w[0]), byId), k = r ? `${r[0]}\u0000${r[1]}` : null;
+      if (r && !seen.has(k)) { seen.add(k); runs.push(r); }
+    }
+  }
+  return { runs, at: now };
+}
+/** Whether close record REC of folder (or group) KEY gives way in picture PIC: a touch inside it after its time by a
+ * program whose run isn't one of its runs (a process the picture no longer has can't be judged: skipped). */
+function reopens(pic, byId, key, rec) {
+  const [F, pat] = placeOfKey(key), mine = new Set(rec.runs.map(r => `${r[0]}\u0000${Number(r[1]) || 0}`));
+  for (const list of [pic?.files, pic?.outside]) for (const e of Array.isArray(list) ? list : []) {
+    if (!e || typeof e.path !== "string" || !Array.isArray(e.who) || !insideOf(e.path, F, pat)) continue;
+    for (const w of e.who) {
+      if (!Array.isArray(w) || !(Number(w[3]) > rec.at)) continue;
+      const pr = byId.get(w[0]);
+      if (!pr) continue;
+      const r = runOf(pr, byId);
+      if (r && !mine.has(`${r[0]}\u0000${r[1]}`)) return true;
+    }
+  }
+  return false;
+}
+
 /**
  * The layout L in tree mode for picture PIC (contract.md "Between the parts", T2's line).
  * O: layout()'s options (width, now, visible, tries, fade; nest is no more: live paths unfold to their file) and
@@ -204,11 +280,21 @@ export function treeLayout(pic, o = {}) {
   const V = o.visible ?? null, now = o.now ?? pic?.at ?? 0, T = o.tries ?? tries(null);
   const life = rowLifeOf(o.rowlife) * 1000, foldto = foldToOf(o.foldto), group = o.group !== false;
   const mapIn = v => v instanceof Map ? v : new Map(Object.entries(v && typeof v === "object" ? v : {}));
-  const open = mapIn(o.open), listed = mapIn(o.listed);
+  const open = new Map(mapIn(o.open)), listed = mapIn(o.listed);
   const cap = Number.isFinite(o.cap) && o.cap >= 1 ? Math.floor(o.cap) : Infinity;
   // ((SHOW-M, show-contract.md §4.3) Settings › Show › Busy folders open (shared comet.show.busy): no folder folds busy.)
   const busyOpen = o.busyOpen === true;
   const PL = placesOf(pic), B = o.before?.mode === "tree" ? o.before : null;
+  // ((MOD-2C4, item 7) Each close given way to (another program touched inside it since: reopens): open again in this
+  // layout (a folder as if never closed, a group opened), its key in L.reopened for main.js to forget in the shared state.)
+  const reopened = [];
+  for (const [k, v] of open) {
+    const rec = closeOf(v);
+    if (rec === null) { if (v !== true) open.delete(k); continue; }
+    if (!reopens(pic, byIdOf(pic?.procs), k, rec)) { open.set(k, false); continue; }
+    reopened.push(k);
+    if (groupKeyOf(k)) open.set(k, true); else open.delete(k);
+  }
   const spaceId = pic?.space?.id ?? null, sameSpace = B && B.spaceId === spaceId;
   // (The fold-back memory: every row a tree showed in its first levels (and under a folder opened by hand), key ->
   // {key, parent, name, kind, tree, lvl, a}; kept from layout to layout of one space, cleared by L.clearKept.)
@@ -1131,6 +1217,8 @@ export function treeLayout(pic, o = {}) {
     // ((SHOW-M5) The chips' lens this layout saw its entries through (null: everything shows), and the processes bright under
     // it (null without one).)
     lens: LENS, bright,
+    // ((MOD-2C4, item 7) The closes by hand another program's touch gave way to: main.js forgets them in the shared state.)
+    reopened,
   };
   // ((SPEED-3) The layout the index made last: the next one patches rowOf only from it. The kept lists no row used this
   // time let go (a folder no longer folded: made afresh if it folds again).)
