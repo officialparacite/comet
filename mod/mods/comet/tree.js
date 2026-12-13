@@ -284,8 +284,18 @@ export function treeLayout(pic, o = {}) {
       if (last !== c) { k[c.ki] = last; last.ki = c.ki; }
       c.ki = -1;
       // ((CRASH4, the CRASH3 review's issue 5) Its cached plan, end and chain let go with it (each made again when needed):
-      // a dead folder's kept plan held nodes the sweep let go.)
-      c.end = c.plan = c.chain = c.liveIn = c.busyD = undefined;
+      // a dead folder's kept plan held nodes the sweep let go.) ((CRASH5) Only the fields it has: setting one it hasn't adds
+      // it, and in QuickJS that's a property more (and at times a bigger property array) on every node that ever went off
+      // the tree. In a node test of a 3,000-file picture 3,324 of 3,330 nodes carried all five (c385477: 4); in soak 15's
+      // look-alike of his load 97.7% of a view's places carried them (c385477: 31.4%, the planned ones).)
+      if (c.end !== undefined) c.end = undefined;
+      if (c.plan !== undefined) c.plan = undefined;
+      if (c.chain !== undefined) c.chain = undefined;
+      if (c.liveIn !== undefined) c.liveIn = undefined;
+      if (c.busyD !== undefined) c.busyD = undefined;
+      // ((MERGE-2M, CRASH5's note) And show-mod's kinds memo (kmOf): its key, so a node back on the tree works its kinds
+      // out again; the memo's numbers hold nothing.)
+      if (c.kmv !== undefined) c.kmv = undefined;
       p.dir = p === top || k.length > 0 || p.dirN > 0 || p.space !== null;
     };
     // (Each change waits at its node (queue: its pending counts, newest touch, light and the newest touch that left), and

@@ -162,8 +162,14 @@ class Slots {
     if (M === null) return;
     for (let i = 0; i < this.e.length; i++) { const x = this.e[i]; if (x !== HOLE) this.e[i] = this.own(x); }
   }
-  // (Path P's held entry H let go: the table's too, when it's that object.)
-  unshare(p, h) { if (this.T !== null && this.T.get(p) === h) this.T.delete(p); }
+  // (Path P's held entry H let go: the table's too, when it's that object.) ((CRASH5, REV-CRASH4 finding 4) Or when the
+  // table's is no newer than SEQ, the picture this list now holds, in which P is gone: a view that left the series kept
+  // such objects in the table (a path set by it, then gone before the views left set it again), up to the series' end.)
+  unshare(p, h, seq = null) {
+    if (this.T === null) return;
+    const t = this.T.get(p);
+    if (t !== undefined && (t === h || (seq !== null && Number.isFinite(t.v) && t.v <= seq))) this.T.delete(p);
+  }
   digest() {
     if (this.dig === null) { let d = 0; for (const x of this.e) if (x !== HOLE) d ^= partOf(this.L, x); this.dig = d >>> 0; this.wi = 0; }
     return this.dig;
@@ -181,9 +187,10 @@ class Slots {
   }
   // Changes CH ({set, gone}) applied in place: {set, at, gone, was} (what was really changed), or a string (why not: the
   // slots are then spoilt, the Book lets them go). ((SHOW-M2) As steps (applySteps: a pause every APPLY_STEP entries, the
-  // held digest worked out a slice at a time first); apply runs them all.)
-  apply(ch) { const it = this.applySteps(ch); for (;;) { const s = it.next(); if (s.done) return s.value; } }
-  *applySteps(ch) {
+  // held digest worked out a slice at a time first); apply runs them all.) ((CRASH5, MERGE-2M) SEQ: the answer's seq, for
+  // every slice's unshares, never-held gone paths included.)
+  apply(ch, seq = null) { const it = this.applySteps(ch, seq); for (;;) { const s = it.next(); if (s.done) return s.value; } }
+  *applySteps(ch, seq = null) {
     if (!this.vOK) { this.g++; return "the picture held has entries without v"; }
     if (!ch || typeof ch !== "object" || !Array.isArray(ch.set) || !Array.isArray(ch.gone)) { this.g++; return "its changes aren't {set, gone}"; }
     while (!this.warm(4 * APPLY_STEP)) yield;
@@ -196,10 +203,11 @@ class Slots {
       const p = ch.gone[q];
       if (typeof p !== "string") return "a gone path that isn't text";
       const i = this.at.get(p);
-      // (One that came and went since the picture asked after: never held.)
-      if (i === undefined) continue;
+      // (One that came and went since the picture asked after: never held.) ((CRASH5) The table's, if no newer: another
+      // view of the series held it and left.)
+      if (i === undefined) { this.unshare(p, undefined, seq); continue; }
       d ^= partOf(this.L, this.e[i]);
-      this.unshare(p, this.e[i]);
+      this.unshare(p, this.e[i], seq);
       this.e[i] = HOLE; this.at.delete(p); this.holes++;
       gone.push(p); was.push(i);
     }
@@ -247,8 +255,9 @@ class Slots {
   // held object kept). {set, at, gone, was} as apply's, or a string (why it can't be: an entry without a path, one twice).
   // ((SHOW-M4, the review of SHOW-M2's finding 11) After an apply let go part way (cut, set by Book.end), the slots hold some
   // of that answer's entries: what's new and what folded are taken against REF (the picture handed last, path -> its
-  // entry) instead, so a fold it brought still goes before what's in it and a touch it brought is still fresh.)
-  place(list, same, ref = null) {
+  // entry) instead, so a fold it brought still goes before what's in it and a touch it brought is still fresh.) ((CRASH5)
+  // SEQ: the picture's, for the unshares.)
+  place(list, same, ref = null, seq = null) {
     const g = ++this.g, set = [], at = [], gone = [], was = [], folds = [], R = this.cut === true ? ref : null;
     this.cut = false;
     this.fresh = new Set();
@@ -275,7 +284,7 @@ class Slots {
     }
     for (const [p, i] of this.at) if (this.mark[i] !== g) {
       if (d !== null) d ^= partOf(this.L, this.e[i]);
-      this.unshare(p, this.e[i]);
+      this.unshare(p, this.e[i], seq);
       this.e[i] = HOLE; this.at.delete(p); this.holes++;
       gone.push(p); was.push(i);
     }
@@ -556,7 +565,7 @@ export class Book {
     if (this.shared !== null && this.shared.key !== `${this.space}\u0000${run ?? ""}\u0000${ask ?? ""}`) this.leave();
     // ((SHOW-M4, finding 11) After an apply let go part way: placed against the picture handed last (REF, made only then).)
     const ref = this.F.cut || this.O.cut ? refOf(this.last) : null;
-    const same = this.trust && this.ask === ask && this.run === run, f = this.F.place(files, same, ref), o = typeof f === "string" ? null : this.O.place(outside, same, ref);
+    const sq = Number.isFinite(Number(seq)) ? Number(seq) : null, same = this.trust && this.ask === ask && this.run === run, f = this.F.place(files, same, ref, sq), o = typeof f === "string" ? null : this.O.place(outside, same, ref, sq);
     if (typeof f === "string" || typeof o === "string") { this.drop(typeof f === "string" ? f : o); return pic; }
     this.P = P; this.at = Number(pic.at);
     this.seq = seq; this.run = run; this.ask = ask; this.trust = true; this.why = null;
@@ -577,7 +586,8 @@ export class Book {
   applyJob(a, ask) { return new ApplyJob(this, a, ask); }
   // (The apply's work as steps: a pause between slices of entries.)
   *steps(a, ask) {
-    const f = yield* this.F.applySteps(a.files), o = typeof f === "string" ? null : yield* this.O.applySteps(a.outside);
+    // ((CRASH5) The answer's seq to every unshare.)
+    const sq = Number.isFinite(Number(a.seq)) ? Number(a.seq) : null, f = yield* this.F.applySteps(a.files, sq), o = typeof f === "string" ? null : yield* this.O.applySteps(a.outside, sq);
     if (typeof f === "string" || typeof o === "string") { this.job = null; this.spoilt(); this.clear(`files: ${typeof f === "string" ? f : o}`); return null; }
     // ((SHOW-M) The procs: held ones moved on by the whole seconds between the held picture and this one.)
     const sec = t => Math.floor(Number(t) / 1000), k = Number.isFinite(Number(a.at)) && Number.isFinite(this.at) ? sec(a.at) - sec(this.at) : 0;
