@@ -97,7 +97,8 @@ const treeWorld = async (o = {}) => { const w = await world({ pics: [lastPic()],
   assert.deepEqual(w.ids(x => /^top-kind:/.test(x)), ["top-kind:read", "top-kind:write", "top-kind:new", "top-kind:gone", "top-kind:alert"], "five chips, the alerts' last");
   assert(!w.byId("top-alerts") && m.pic.unseen > 0, "no separate alerts button: the ⚠ chip has them");
   const n = m.chipsWas;
-  assert(n.alert === m.pic.unseen && n.read > 0, `the ⚠ chip counts the alerts not seen (${JSON.stringify(n)})`);
+  // ((SHOW-M7, the lead's call) ⚠ counts the files it would show: here the one unseen alert's file.)
+  assert(n.alert === m.alertCount() && n.alert === new Set(m.pic.alerts.map(a => a.path)).size && n.read > 0, `the ⚠ chip counts the alerts' files (${JSON.stringify(n)})`);
   for (const k of ["read", "write", "new", "gone", "alert"]) {
     const col = n[k] > 0 ? C.KIND_COLOR[k] : null, b = opv(chip(k), "border_color");
     if (col) assert(b.startsWith(col), `${k}: its colour (${b})`); else assert(!Object.values(C.KIND_COLOR).some(c => b.startsWith(c)), `${k} at 0: gray (${b})`);

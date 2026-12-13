@@ -1,0 +1,80 @@
+[
+ [
+  "SM7-0 comment only (must survive)",
+  "tabs.js",
+  " * count 1; the hint bar's ⚠ sentence says the alerts too. */",
+  " * count 1; the hint bar's ⚠ sentence says the alerts as well. */"
+ ],
+ [
+  "SM7-1 ⚠ counts alerts again (each unseen alert, not its file)",
+  "tabs.js",
+  "  return unseen.size + seen.size;",
+  "  return unseenAlerts(pic).length + seen.size;"
+ ],
+ [
+  "SM7-2 a seen alert's file never counts, its row living or not",
+  "tabs.js",
+  "    if (typeof p === \"string\" && !unseen.has(p) && !seen.has(p) && lives(p)) seen.add(p);",
+  "    if (typeof p === \"string\" && !unseen.has(p) && !seen.has(p) && false) seen.add(p);"
+ ],
+ [
+  "SM7-3 a seen alert's file counts after its row has gone",
+  "tabs.js",
+  "    if (typeof p === \"string\" && !unseen.has(p) && !seen.has(p) && lives(p)) seen.add(p);",
+  "    if (typeof p === \"string\" && !unseen.has(p) && !seen.has(p)) seen.add(p);"
+ ],
+ [
+  "SM7-4 a file both seen and unseen counted twice",
+  "tabs.js",
+  "    if (typeof p === \"string\" && !unseen.has(p) && !seen.has(p) && lives(p)) seen.add(p);",
+  "    if (typeof p === \"string\" && !seen.has(p) && lives(p)) seen.add(p);"
+ ],
+ [
+  "SM7-5 a record's row end never kept (no file's row lives)",
+  "tabs.js",
+  "  if (out.length > 5) out[5] = lastIn(e) + life;",
+  "  if (out.length > 5) out[5] = -Infinity;"
+ ],
+ [
+  "SM7-6 the counts' records keep five slots: the row's end lost",
+  "tabs.js",
+  "    for (let j = 0; j < 6; j++) {",
+  "    for (let j = 0; j < 5; j++) {"
+ ],
+ [
+  "SM7-7 every alert's file counted as unseen (a seen one's after its row has gone too)",
+  "tabs.js",
+  "  const unseen = new Set(unseenAlerts(pic).map(a => a.path)",
+  "  const unseen = new Set(all.filter(a => a && typeof a === \"object\").map(a => a.path)"
+ ],
+ [
+  "SM7-8 the chip counts the alerts not seen again",
+  "main.js",
+  "    const n = chipCounts(this.counts(), this.alertCount()), at = Date.now(), was = this.chipsWas ?? null;",
+  "    const n = chipCounts(this.counts(), this.pic?.unseen ?? 0), at = Date.now(), was = this.chipsWas ?? null;"
+ ],
+ [
+  "SM7-9 the ⚠ count never worked out again (its first kept for good)",
+  "main.js",
+  "    if (c && c.p === p && c.L === L) return c.n;\n    const C = L ? this.liveCounts : null;",
+  "    if (c) return c.n;\n    const C = L ? this.liveCounts : null;"
+ ],
+ [
+  "SM7-10 the ⚠ sentence leaves the files out",
+  "main.js",
+  "          return { ...F, text: `${F.text} \\u00b7 ${files} \\u00b7 ${n > 0 ?",
+  "          return { ...F, text: `${F.text} \\u00b7 ${n > 0 ?"
+ ],
+ [
+  "SM7-11 the ⚠ sentence's files are the alerts' count",
+  "main.js",
+  " : \"\", f = this.alertCount();",
+  " : \"\", f = n;"
+ ],
+ [
+  "SM7-12 without a tree layout the seen alerts' files never live",
+  "tabs.js",
+  "  return p => { const e = by.get(p); return e !== undefined && kindEnds(e, life, E)[5] > now; };",
+  "  return p => false;"
+ ]
+]

@@ -25,7 +25,7 @@ import { View, div, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { props, shared, setShared, run, layouts, nextCommand, checking, home, focused, spaces, panes, window as hostWindow, settings as hostSettings } from "herdr";
 import { hintFor, inspectProc, inspectBox, inspectSpace, shown, who, procsById, layoutWord } from "./words.js";
-import { MAC, MAC_NAME, isMac, tabsOf, tabsShow, tabClick, trackArgs, trackList, trackWhy, noMac, kindCounts, LiveCounts } from "./tabs.js";
+import { MAC, MAC_NAME, isMac, tabsOf, tabsShow, tabClick, trackArgs, trackList, trackWhy, noMac, kindCounts, LiveCounts, alertFiles, entryLives } from "./tabs.js";
 // ((FW) Whole Mac finished: its running commands in the full layout, a terminal stopped, its processes then ended.)
 import { terminals } from "herdr";
 // ((SHOW-M5) `herdr-app status`: the overlays open (overlaysOpen).)
@@ -1817,13 +1817,25 @@ export class Monitor {
     if (!c || c.p !== p || c.V !== V || c.L !== L) this.countsFor = { p, V, L, n: L ? (this.liveCounts ??= new LiveCounts()).take(p, L.now, L.rowlife * 1000, logOf(p)) : kindCounts(p, V) };
     return this.countsFor.n;
   }
+  // ((SHOW-M7, the lead's call: a chip's count is what that chip alone would show) The ⚠ chip's count: the files ⚠ alone
+  // shows, each once (tabs.js alertFiles: every unseen alert's file, and each other file an alert names while its row
+  // lives, by the counts' records as of the layout's clock), kept while the picture and the layout are the same.)
+  alertCount() {
+    this.counts();
+    const p = this.pic ?? null, L = this.L?.mode === "tree" ? this.L : null, c = this.alertsFor;
+    if (c && c.p === p && c.L === L) return c.n;
+    const C = L ? this.liveCounts : null;
+    const lives = C ? q => C.lives(q, L.now) : entryLives(p, p?.at ?? Date.now(), rowLifeOf(stepLifeOf(shared(ROWLIFE))) * 1000);
+    this.alertsFor = { p, L, n: alertFiles(p, lives) };
+    return this.alertsFor.n;
+  }
   // ---------------------------------------------------------------- (C2, round 2) the kind chips coloured
   // What the top bar's filters get of the chips: their counts (the kinds', and the ⚠ chip's: the alerts not seen yet),
   // the flashes (a count higher than at the bar's draw before lights its chip at once, the next frame fades it over
   // FLASH_MS: one timer, none when nothing rose), whether they're drawn there (wide, or no round 2 layout: L2's geo.tier;
   // below wide L2 stacks them in the files strip: stripChips) and whether it's tree mode's look (round2).
   chipsBar(cx) {
-    const n = chipCounts(this.counts(), this.pic?.unseen ?? 0), at = Date.now(), was = this.chipsWas ?? null;
+    const n = chipCounts(this.counts(), this.alertCount()), at = Date.now(), was = this.chipsWas ?? null;
     this.chipsWas = n;
     const lit = this.chipLit ??= {}, flash = {};
     let rose = false;
@@ -1846,7 +1858,7 @@ export class Monitor {
   // (Drawn with the bar's flashes, chipFlash; L2 may define chipsDrawn() to draw its strip again with the bar.)
   // ((P1) As the videos draw them (35 at 16 s, 36 at 5.5 s): stacked boxes, the icon over the count, O.w wide (the strip
   // less 4 px each side), the kind shown alone lit: chips.js chipsColumn.)
-  stripChips(o = {}) { return chipsColumn(this.chipsWas ?? chipCounts(this.counts(), this.pic?.unseen ?? 0), this.chipFlash ?? {}, { act: this.act, kinds: this.filters?.kinds ?? null, ...o }); }
+  stripChips(o = {}) { return chipsColumn(this.chipsWas ?? chipCounts(this.counts(), this.alertCount()), this.chipFlash ?? {}, { act: this.act, kinds: this.filters?.kinds ?? null, ...o }); }
   // Whether pointer event E (the root's window observer: E.local_position in the root's px) is over the process Inspector.
   // ((C2, the owner's bug: no hint over Whole Mac's process Inspector) E.local_position is in Herdr's px, which the window's
   // zoom scales (canvas.js local()): taken back to comet's own px first; the Inspector's box is where it's drawn (dropBox).)
@@ -2879,9 +2891,11 @@ export class Monitor {
         const byId = procsById(pic), list = [...(pic?.alerts ?? [])].sort((a, b) => b.at - a.at);
         const n = pic?.unseen ?? 0, a = list[0];
         // ((SHOW-M5) The ⚠ chip is the fifth toggle: the chips' words (filter.js), then what it counts.)
+        // ((SHOW-M7, the lead's call) It counts files, so the sentence says both: the files and the alerts.)
         if (this.treeOn()) {
-          const F = this.filters.hint(it, space), what = a ? `: ${who(byId.get(a.proc), pic, byId)} touched ${shown(a.path)}` : "";
-          return { ...F, text: `${F.text} \u00b7 ${n > 0 ? `${num(n)} ${n === 1 ? "alert" : "alerts"} since you last looked${what}` : "no alerts since you last looked"}` };
+          const F = this.filters.hint(it, space), what = a ? `: ${who(byId.get(a.proc), pic, byId)} touched ${shown(a.path)}` : "", f = this.alertCount();
+          const files = f > 0 ? `${num(f)} ${f === 1 ? "file" : "files"} with an alert` : "no file with an alert";
+          return { ...F, text: `${F.text} \u00b7 ${files} \u00b7 ${n > 0 ? `${num(n)} ${n === 1 ? "alert" : "alerts"} since you last looked${what}` : "no alerts since you last looked"}` };
         }
         // ((R2F-e) The ⚠ chip at 0 (tree mode's top bar shows it at 0, gray): nothing to show, said so.)
         if (!(n > 0)) return { text: "No alerts since you last looked \u00b7 the \u26a0 counts each sensitive file touched (a key, a .env) until you've seen it" };
@@ -2980,7 +2994,7 @@ export class Monitor {
   pollCheck(cx) { const pk = this.pollKey(); if (pk !== this.pollWas) { this.pollWas = pk; cx?.timer?.after(0, cx => this.bgSync(cx)); } }
   // ((FRAMES-B1, cut 5) What the bar takes of the chips while they're a part of their own: their counts (for their room),
   // no flashes, as chipsBar's answer has them.)
-  chipsLaid() { return { counts: chipCounts(this.counts(), this.pic?.unseen ?? 0), flash: {}, ...this.chipsWay() }; }
+  chipsLaid() { return { counts: chipCounts(this.counts(), this.alertCount()), flash: {}, ...this.chipsWay() }; }
   // ((FRAMES-B1, cut 5) Whether the chips are the bar's own part now (drawn there by drawChips).)
   chipsHere() { return Boolean(this.chipsOwn && FRAMES.chips && this.chipsInBar); }
   // ((FRAMES-B1, cut 5) The chips' counts changed with the map (refresh): the chips alone when the bar would be drawn the

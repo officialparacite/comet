@@ -3838,7 +3838,7 @@ if (on()) {
   await w.frame();
   // ((M7) P1's bar: the mark and the gear are rows of the "…" menu, their words on the hint line as their own.)
   const top = async (id, want, right) => { const el = await w.viaMore(id); await w.hover(el); const s = hintText(w); assert(want.test(s), `${id}: ${s}`); if (right) assert(hintNow(w).endsWith(right), `${id}: ${hintNow(w)}`); await w.hover(el, false); if (el !== id && m.menu) await w.click("top-overflow"); };
-  await top("top-kind:alert", /^None on: everything shows · click a chip to show only its kind · 1 alert since you last looked: cat \(pid 5120\), which kiro ran touched ~\/\.ssh\/id_ed25519$/, "click  turn alerts on");
+  await top("top-kind:alert", /^None on: everything shows · click a chip to show only its kind · 1 file with an alert · 1 alert since you last looked: cat \(pid 5120\), which kiro ran touched ~\/\.ssh\/id_ed25519$/, "click  turn alerts on");
   await top("top-missed", /^missed 120: the watcher dropped that many events because comet-core fell behind/);
   await top("top-mark", /^Watched all the time: off · rift is watched only while this monitor is open$/, "click  turn it on");
   await top("top-gear", /^comet's settings/, "click  open");

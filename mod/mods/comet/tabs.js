@@ -1,4 +1,5 @@
 import { kindTimesOf } from "./lens.js";
+import { unseenAlerts } from "./view.js";
 // (FTop, the flow redesign's top bar; contract.md "Started early") The tabs, the Whole Mac tab and the kind chips'
 // counts, as pure rules: main.js reads Herdr and shared state once and hands them here; draw.js draws what comes back.
 //
@@ -163,16 +164,20 @@ const countsOf = c => c[4] > 0 ? { read: c[0], write: c[1], new: c[2], gone: c[3
 // time; a deletion its own kind), as the lens shows a file under that chip alone: into OUT, a 5-slot array of each kind's
 // end (read, write, new, gone, and a library read's read again; -Infinity: not counted). Not a file that counts (a
 // folder's own entry, an engine's folded folder not listed itself): every end -Infinity.)
+// ((SHOW-M7) OUT's sixth slot, when it has one: the entry's own row's end (its last touch plus Row life: the tree's rule,
+// tree.js lastOf), for the ⚠ chip's count (alertFiles: a file an alert names counts while its row lives).)
 const KT = [0, 0, 0, 0];
 export function kindEnds(e, life, out) {
   out[0] = out[1] = out[2] = out[3] = out[4] = -Infinity;
+  if (out.length > 5) out[5] = -Infinity;
   if (!e || (e.folder && !e.folded) || (e.folded && !e.did) || lastIn(e) === null) return out;
   kindTimesOf(e, KT);
   for (let j = 0; j < 4; j++) if (KT[j] > -Infinity) out[j] = KT[j] + life;
   if (out[0] > -Infinity && e.library === true && !e.sensitive) out[4] = out[0];
+  if (out.length > 5) out[5] = lastIn(e) + life;
   return out;
 }
-const ENDS = [0, 0, 0, 0, 0];
+const ENDS = [0, 0, 0, 0, 0, 0];
 /** The chips' counts of picture PIC at NOW (ms) with Row life LIFE (ms), worked out afresh: {read, write, new, gone}. */
 export function liveKindCounts(pic, now, life) {
   const c = [0, 0, 0, 0, 0];
@@ -188,8 +193,12 @@ export function liveKindCounts(pic, now, life) {
  * file's kinds and row life's end by path, the ends in a heap (a file leaves its chips when its row life runs out);
  * afresh (liveKindCounts' pass, keeping what it found) when the log can't say: none, another index, a gap, a path twice,
  * another Row life, the clock going back. */
+// ((SHOW-M7) A sixth slot each record keeps: its row's own end (kindEnds' sixth), so `lives` says whether a path's row
+// lives now (the ⚠ chip's count, alertFiles); its count (c[5], the files whose rows live) isn't a chip's.)
 export class LiveCounts {
-  constructor() { this.by = new Map(); this.c = [0, 0, 0, 0, 0]; this.hk = []; this.hv = []; this.ix = null; this.n = null; this.now = -Infinity; this.life = null; this.pic = null; }
+  constructor() { this.by = new Map(); this.c = [0, 0, 0, 0, 0, 0]; this.hk = []; this.hv = []; this.ix = null; this.n = null; this.now = -Infinity; this.life = null; this.pic = null; }
+  // (Whether path P's row lives at NOW, as of the picture taken last: its last touch within Row life.)
+  lives(p, now) { const x = this.by.get(p); return x !== undefined && x.end[5] > now; }
   take(pic, now, life, log = null) {
     if (!pic) return countsOf([0, 0, 0, 0, 0]);
     const ok = log !== null && !log.dup && this.ix === log.ix && this.life === life && now >= this.now && (log.n === this.n + 1 || (log.n === this.n && pic === this.pic));
@@ -210,13 +219,13 @@ export class LiveCounts {
     let x = this.by.get(p);
     if (x === undefined) {
       if (ends === null || !ends.some(t => t > now)) return;
-      this.by.set(p, x = { p, end: [-Infinity, -Infinity, -Infinity, -Infinity, -Infinity], on: 0 });
+      this.by.set(p, x = { p, end: [-Infinity, -Infinity, -Infinity, -Infinity, -Infinity, -Infinity], on: 0 });
     }
-    for (let j = 0; j < 5; j++) if (x.on & (1 << j)) this.c[j]--;
+    for (let j = 0; j < 6; j++) if (x.on & (1 << j)) this.c[j]--;
     x.on = 0;
     if (ends === null) { this.by.delete(p); return; }
     let any = false;
-    for (let j = 0; j < 5; j++) {
+    for (let j = 0; j < 6; j++) {
       x.end[j] = ends[j];
       if (ends[j] > now) { this.c[j]++; x.on |= 1 << j; heapPush(this, ends[j], { x, j, end: ends[j] }); any = true; }
     }
@@ -232,11 +241,34 @@ export class LiveCounts {
     }
   }
   fresh(pic, now, life) {
-    this.by = new Map(); this.c = [0, 0, 0, 0, 0]; this.hk = []; this.hv = [];
+    this.by = new Map(); this.c = [0, 0, 0, 0, 0, 0]; this.hk = []; this.hv = [];
     const by = new Map();
     for (const l of [pic.files, pic.outside]) if (Array.isArray(l)) for (const e of l) if (e && typeof e.path === "string") by.set(e.path, e);
     for (const e of by.values()) this.set(e.path, kindEnds(e, life, ENDS), now);
   }
+}
+/** ((SHOW-M7, the lead's call, by the rule "a chip's count is what that chip alone would show") The ⚠ chip's count: the
+ * files ⚠ alone shows, each once, not its alerts: every unseen alert's file (held in the tree and the files Inspector
+ * until it's seen, whatever its Row life: main.js alertUnfold, the history's hold), and each other file an alert of
+ * picture PIC names while its row lives (LIVES(path): the lens shows an alert's file whole). Two alerts on one file
+ * count 1; the hint bar's ⚠ sentence says the alerts too. */
+export function alertFiles(pic, lives) {
+  const all = Array.isArray(pic?.alerts) ? pic.alerts : null;
+  if (!all || !all.length) return 0;
+  const unseen = new Set(unseenAlerts(pic).map(a => a.path).filter(p => typeof p === "string")), seen = new Set();
+  for (const a of all) {
+    const p = a && typeof a === "object" ? a.path : null;
+    if (typeof p === "string" && !unseen.has(p) && !seen.has(p) && lives(p)) seen.add(p);
+  }
+  return unseen.size + seen.size;
+}
+/** (alertFiles' LIVES without a tree layout's counts: each alert's file's entry in picture PIC (its later one, as the
+ * paths' index takes it), its row living at NOW with Row life LIFE (ms).) */
+export function entryLives(pic, now, life) {
+  const want = new Set((pic?.alerts ?? []).map(a => a?.path).filter(p => typeof p === "string")), by = new Map();
+  if (want.size) for (const l of [pic.files, pic.outside]) if (Array.isArray(l)) for (const e of l) if (e && want.has(e.path)) by.set(e.path, e);
+  const E = [0, 0, 0, 0, 0, 0];
+  return p => { const e = by.get(p); return e !== undefined && kindEnds(e, life, E)[5] > now; };
 }
 // (A heap of [end, record] on O (hk, hv): the earliest first.)
 function heapPush(o, k, v) {

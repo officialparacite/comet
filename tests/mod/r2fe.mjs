@@ -211,11 +211,13 @@ if (on()) {
 // ---- 5. The ⚠ chip at 0 (the tree's top bar shows it gray at 0): its words say there are no alerts, and a click shows
 // ---- nothing, not "show the newest". Above 0 as before. ------------------------------------------------------------
 if (on()) {
-  for (const [what, edit] of [["no alert at all", P => { P.alerts = []; P.unseen = 0; }], ["an alert seen already", P => { P.unseen = 0; }]]) {
+  // ((SHOW-M7, the lead's call) ⚠ counts the files it would show alone: an alert seen already whose file's row lives (cat
+  // read the key just now) is one, as ⚠ alone shows it; its words still say no alert is unseen.)
+  for (const [what, edit, want] of [["no alert at all", P => { P.alerts = []; P.unseen = 0; }, "0"], ["an alert seen already, its file's row living", P => { P.unseen = 0; }, "1"]]) {
     const P = copy(FAM); edit(P);
     const w = await tw({ pics: [P], claim: false }), m = w.monitor();
     await w.frame();
-    assert.equal(text(w.byId("top-kind:alert")).trim(), "0", `${what}: the chip reads 0`);
+    assert.equal(text(w.byId("top-kind:alert")).trim(), want, `${what}: the chip reads ${want}`);
     // ((SHOW-M5, round 3's V4) The ⚠ chip is the fifth toggle: its words are the chips' state and its count's, its click
     // turns it on or off (at 0 too: alone, the files alerts name, here none), never a pick.)
     await hoverPart(w, "top-kind:alert");
