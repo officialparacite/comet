@@ -6,8 +6,8 @@
 //! files others can change, fuse's user_allow_other (or a fuse.conf that
 //! can't be read), a drop-in
 //! (a distribution's for every service is fine) or IgnoreSIGPIPE on a unit,
-//! a systemctl that doesn't answer (one wait in all); and doctor never opens
-//! a pipe.
+//! a systemctl that doesn't answer (one wait in all) or fails (said so); and
+//! doctor never opens a pipe.
 use comet_core::doctor_linux::sha256_hex;
 use comet_core::temp::TempDir;
 use serde_json::Value;
@@ -213,6 +213,10 @@ fn doctor_on_linux_says_what_could_give_root_away_or_hang_systemd() {
     let s = Sys::new("doctor-linux-root");
     s.systemctl("none");
     s.install();
+    // The owner's comet.service (so the user service's check gets as far as systemctl).
+    let units = s.root.join("home/.config/systemd/user");
+    std::fs::create_dir_all(&units).unwrap();
+    std::fs::write(units.join("comet.service"), "[Service]\nExecStart=%h/.local/libexec/comet/comet-core serve\n").unwrap();
     // A folder above root's files others can change: whoever can could put
     // a launcher of theirs where the unit points.
     chmod(&s.root, 0o775);
@@ -256,17 +260,21 @@ fn doctor_on_linux_says_what_could_give_root_away_or_hang_systemd() {
     let say = u["say"].as_str().unwrap();
     assert!(u["ok"] == false && say.contains("comet-watch@close.service has drop-ins: /usr/lib/systemd/system/comet-watch@.service.d/y.conf (") && !say.contains("timeout-abort"), "{u}");
     s.set("vendorcomet", "");
-    // A `show` that fails after is-enabled and is-active answered: systemctl didn't answer, no reinstall.
+    // A `show` that fails after is-enabled and is-active answered: said so
+    // (not a 5 s wait), no reinstall, and the user service not asked either.
     s.set("showfail", "stat");
-    let u = find(&s.doctor(), "watcher's units").clone();
+    let c = s.doctor();
+    let u = find(&c, "watcher's units");
     let say = u["say"].as_str().unwrap();
-    assert!(u["ok"] == false && say.contains("stat: systemctl didn't answer within 5 s") && !say.contains("installs them again"), "{u}");
+    assert!(u["ok"] == false && say.ends_with("stat: systemctl show failed") && !say.contains("didn't answer") && !say.contains("installs them again"), "{u}");
+    let w = find(&c, "user service");
+    assert!(w["skipped"] == true && w["say"] == "skipped: systemctl show failed above", "{w}");
     s.set("showfail", "");
     // One that ends well but says nothing (not even what the unit runs from, which systemd always says): the same.
     s.set("showempty", "close");
     let u = find(&s.doctor(), "watcher's units").clone();
     let say = u["say"].as_str().unwrap();
-    assert!(u["ok"] == false && say.contains("close: systemctl didn't answer within 5 s") && say.ends_with("; readdir, stat not asked") && !say.contains("installs them again"), "{u}");
+    assert!(u["ok"] == false && say.contains("close: systemctl show failed; readdir, stat not asked") && !say.contains("didn't answer") && !say.contains("installs them again"), "{u}");
     s.set("showempty", "");
     // A kernel other than the last self-test's: --quick says how to check again.
     std::fs::write(s.root.join("state/kernel"), "an-older-kernel\n").unwrap();
@@ -281,9 +289,6 @@ fn doctor_on_linux_says_what_could_give_root_away_or_hang_systemd() {
     // Stuck for every call: one wait in all (not 5 s for each of ten calls),
     // said once, nothing more asked (the owner's comet.service either).
     s.set("hang", "all");
-    let units = s.root.join("home/.config/systemd/user");
-    std::fs::create_dir_all(&units).unwrap();
-    std::fs::write(units.join("comet.service"), "[Service]\nExecStart=%h/.local/libexec/comet/comet-core serve\n").unwrap();
     let t = std::time::Instant::now();
     let c = s.doctor();
     assert!(t.elapsed() < std::time::Duration::from_secs(9), "{:?}", t.elapsed());

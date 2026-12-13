@@ -631,8 +631,9 @@ tests run on either:
   watcher's `opened` and `ready_ms` (0: already running), and doctor names what didn't come by
   watcher: one that didn't start, or one that started and missed some (a kernel update may have
   inlined a function its probe attaches to). Skipped while another serve holds the pipes or
-  serve waits for `user/`. Each systemctl answer comes within 5 s; once one doesn't, doctor
-  says so once and asks nothing more. Before the root paste it says so once and skips what
+  serve waits for `user/`. Each systemctl answer comes within 5 s; once one doesn't, or a call
+  fails (said as `systemctl show failed`, not as a wait), doctor says so once and asks nothing
+  more. Before the root paste it says so once and skips what
   depends on it.
 - **The engine as a user service**: `watch/linux/install-engine.sh` (no sudo) copies the build
   to `~/.local/libexec/comet/comet-core`, links `~/.local/bin/comet-core`, writes

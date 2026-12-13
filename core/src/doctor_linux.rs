@@ -53,7 +53,7 @@ fn places(paths: &Paths) -> Places {
         bpftrace: v("COMET_BPFTRACE", "/usr/bin/bpftrace"),
         sys: v("COMET_SYSFS", "/sys"),
         user_units: paths::var("COMET_USER_UNITS").unwrap_or_else(|| paths.home.join(".config/systemd/user")),
-        systemctl: paths::program("systemctl", &paths.home).map(|path| Systemctl { path, stuck: std::cell::Cell::new(false) }),
+        systemctl: paths::program("systemctl", &paths.home).map(|path| Systemctl { path, stuck: Default::default() }),
         fuse_conf: v("COMET_FUSE_CONF", "/etc/fuse.conf"),
         top: v("COMET_ROOT_TOP", "/"),
     }
@@ -247,37 +247,91 @@ fn fuse_check(p: &Places) -> Check {
 type Props = std::collections::HashMap<String, String>;
 
 /// systemctl, each answer within SYSTEMCTL. Once one doesn't come (systemd
-/// or D-Bus stuck: `stuck`), nothing more is asked in this doctor run (the
-/// units check stops there, the user service's is skipped): one wait in
-/// all, not one for each of its ten calls (most of a minute).
+/// or D-Bus stuck) or a call fails, `stuck` says why and nothing more is
+/// asked in this doctor run (the units check stops there, the user
+/// service's is skipped): one wait in all, not one for each of its ten
+/// calls (most of a minute).
 struct Systemctl {
     path: PathBuf,
-    stuck: std::cell::Cell<bool>,
+    /// The first call's that gave no answer (never cleared).
+    stuck: std::cell::RefCell<Option<NoAnswer>>,
+}
+
+/// Why systemctl gave no answer.
+#[derive(Clone, Debug)]
+enum NoAnswer {
+    /// None within SYSTEMCTL: systemd or D-Bus is stuck (an upgrade, say).
+    Late,
+    /// `systemctl VERB` failed at once: it couldn't run, it ended with an
+    /// error (no D-Bus, systemd not running), or it said nothing of the unit
+    /// (systemd always says what one runs from).
+    Failed(String),
+}
+
+impl NoAnswer {
+    /// What doctor says of it.
+    fn said(&self) -> String {
+        match self {
+            NoAnswer::Late => STUCK.to_string(),
+            NoAnswer::Failed(verb) => format!("systemctl {verb} failed"),
+        }
+    }
+
+    /// The same, short (for a check skipped because of it).
+    fn short(&self) -> String {
+        match self {
+            NoAnswer::Late => "systemctl didn't answer".to_string(),
+            NoAnswer::Failed(verb) => format!("systemctl {verb} failed"),
+        }
+    }
 }
 
 impl Systemctl {
-    /// `is-enabled` or `is-active`'s word: printed with a non-zero exit for
-    /// "no"; None when systemctl didn't answer.
-    fn word(&self, args: &[&str]) -> Option<String> {
-        let w = crate::run::output_any(&self.path, args, SYSTEMCTL).ok().map(|t| t.trim().to_string());
-        if w.is_none() {
-            self.stuck.set(true);
+    /// Records why systemctl gave no answer, unless an earlier call did.
+    fn give_up(&self, why: NoAnswer) {
+        let mut stuck = self.stuck.borrow_mut();
+        if stuck.is_none() {
+            *stuck = Some(why);
         }
-        w
+    }
+
+    /// Why systemctl gave no answer (None: every call answered so far).
+    fn why(&self) -> Option<NoAnswer> {
+        self.stuck.borrow().clone()
+    }
+
+    /// A call `args` that gave no answer: too late, or failed at once.
+    fn no_answer(&self, e: &std::io::Error, args: &[&str]) {
+        let verb = args.iter().find(|a| !a.starts_with("--")).copied().unwrap_or("");
+        self.give_up(if e.kind() == std::io::ErrorKind::TimedOut { NoAnswer::Late } else { NoAnswer::Failed(verb.to_string()) });
+    }
+
+    /// `is-enabled` or `is-active`'s word: printed with a non-zero exit for
+    /// "no"; None when systemctl gave no answer.
+    fn word(&self, args: &[&str]) -> Option<String> {
+        match crate::run::output_any(&self.path, args, SYSTEMCTL) {
+            Ok(t) => Some(t.trim().to_string()),
+            Err(e) => {
+                self.no_answer(&e, args);
+                None
+            }
+        }
     }
 
     /// `systemctl show` of a unit (`user`: of the owner's own service
-    /// manager, `--user`): its properties; None when systemctl didn't answer.
+    /// manager, `--user`): its properties; None when systemctl gave no answer.
     fn show(&self, user: bool, unit: &str, props: &str) -> Option<Props> {
         let mut args = vec!["show", "-p", props, unit];
         if user {
             args.insert(0, "--user");
         }
-        let got = crate::run::output(&self.path, &args, SYSTEMCTL).ok().map(|t| t.lines().filter_map(|l| l.split_once('=').map(|(k, v)| (k.to_string(), v.to_string()))).collect());
-        if got.is_none() {
-            self.stuck.set(true);
+        match crate::run::output(&self.path, &args, SYSTEMCTL) {
+            Ok(t) => Some(t.lines().filter_map(|l| l.split_once('=').map(|(k, v)| (k.to_string(), v.to_string()))).collect()),
+            Err(e) => {
+                self.no_answer(&e, &args);
+                None
+            }
         }
-        got
     }
 }
 
@@ -289,13 +343,13 @@ fn flagged(drop_ins: &str) -> Vec<&str> {
     drop_ins.split_whitespace().filter(|d| d.starts_with("/etc/") || d.starts_with("/run/") || d.contains("/comet-watch@")).collect()
 }
 
-/// systemctl didn't answer: systemd or D-Bus is stuck (an upgrade, say).
+/// systemctl didn't answer within SYSTEMCTL: systemd or D-Bus is stuck (an upgrade, say).
 const STUCK: &str = "systemctl didn't answer within 5 s (systemd or D-Bus may be busy: try again in a minute)";
 
 /// What systemd says of a kind's units: its path unit's is-enabled and
-/// is-active words, then both units' properties. None when systemctl didn't
-/// answer, or answered without saying what a unit runs from (systemd always
-/// says that).
+/// is-active words, then both units' properties. None when systemctl gave
+/// no answer, or answered without saying what a unit runs from (systemd
+/// always says that).
 fn unit_answers(sc: &Systemctl, path: &str, svc: &str) -> Option<(String, String, Props, Props)> {
     let enabled = sc.word(&["is-enabled", path])?;
     let active = sc.word(&["is-active", path])?;
@@ -312,10 +366,13 @@ fn units_check(p: &Places) -> Check {
         let path = format!("comet-watch@{k}.path");
         let svc = format!("comet-watch@{k}.service");
         let Some((enabled, active, s, pr)) = unit_answers(sc, &path, &svc) else {
-            // Said once: the rest isn't asked (each would wait as long).
-            sc.stuck.set(true);
+            // Said once: the rest isn't asked (each would wait as long, or
+            // fail as this did). An answer without FragmentPath is a show
+            // that failed.
+            sc.give_up(NoAnswer::Failed("show".to_string()));
+            let why = sc.why().map(|w| w.said()).unwrap_or_default();
             let rest = KINDS[i + 1..].join(", ");
-            bad.push(if rest.is_empty() { format!("{k}: {STUCK}") } else { format!("{k}: {STUCK}; {rest} not asked") });
+            bad.push(if rest.is_empty() { format!("{k}: {why}") } else { format!("{k}: {why}; {rest} not asked") });
             break;
         };
         if pr.get("Result").is_some_and(|r| r == "unit-start-limit-hit") || s.get("Result").is_some_and(|r| r == "start-limit-hit") {
@@ -457,12 +514,12 @@ fn service_check(paths: &Paths, p: &Places) -> Check {
         return check("user service", false, format!("{} doesn't run {} serve: {again}", unit.display(), copy.display()));
     }
     let Some(sc) = &p.systemctl else { return check("user service", false, "systemctl isn't found") };
-    if sc.stuck.get() {
-        return skipped("user service", "skipped: systemctl didn't answer above");
+    if let Some(why) = sc.why() {
+        return skipped("user service", format!("skipped: {} above", why.short()));
     }
     let answers = sc.word(&["--user", "is-enabled", "comet.service"]).and_then(|e| Some((e, sc.word(&["--user", "is-active", "comet.service"])?)));
     let Some((enabled, active)) = answers else {
-        return check("user service", false, format!("comet.service: {STUCK}"));
+        return check("user service", false, format!("comet.service: {}", sc.why().map(|w| w.said()).unwrap_or_default()));
     };
     match (enabled.as_str(), active.as_str()) {
         ("enabled", "active") => check("user service", true, "comet.service is enabled and running"),
