@@ -554,3 +554,13 @@ The tests that measure them are ignored ones in `src/history_tests.rs`:
   now (the parts handed to History's drops thread, which frees them in 90-196 ms). By a new length: 229-271 ms at
   80091cd against 157-173 ms with no parts (the parts' frees about 70-100 ms of it), 160-206 ms now against 160-280 ms
   with none (the rest is the record's own work for a new length: its 600,000 files marked sensitive or not again).
+
+### Measured again with part ENG-HIST7's changes (Dec 13 2026, 20:42 UTC, the Cloud Desktop, release, `nice -n 19 -j 4`, load average 3.6-4.1 on 8 cores, after its gate chain)
+
+- **What masking a command line costs** now that a shell's script is read (`show_what_masking_a_script_costs`, ignored,
+  20,000 times each; "before" is every word's rules alone, what a script word cost at 1ebd08e): agents' usual `zsh -c`
+  and `bash -c` lines 4.0-8.9 µs each, against 0.6-1.4 µs (`cd /w/p && cargo build --release 2>&1 | tail -20` 5.7
+  against 0.8; a `for` loop with a redirection and `sed` 7.3 against 0.7; `curl -sS -H 'Authorization: Bearer …' … |
+  jq …` 8.9 against 1.4); a plain command line 0.8-0.9 µs against 0.5-0.6. History masks a run's once (and again at an
+  exec); `execs` once an exec; a picture every circle's at each build, so a picture with 200 circles of agents'
+  commands spends about 1-2 ms of its build on masking.
