@@ -413,6 +413,10 @@ fn a_read_end_given_to_a_run_past_its_header_is_closed_again() {
     f.write("events.pipe", &text);
     wait_for("its lines read", Duration::from_secs(5), || f.status_of("events")["lines"]["read"] == 1);
     assert!(f.log().contains("closed again"), "{}", f.log());
+    // Nothing the old run's open read was usable: missed from that open (3 s
+    // at least) to the next one, not only from its close.
+    let ev = f.status_of("events");
+    assert!(ev["missed_ms"].as_u64().unwrap() >= 3_000, "an old run's read end is missed time: {ev}");
     // A want file taken away while wanted is made again, and counted.
     std::fs::remove_file(f.want("events")).unwrap();
     wait_for("want-events made again", Duration::from_secs(3), || f.want("events").exists());

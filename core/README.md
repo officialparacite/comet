@@ -605,7 +605,7 @@ tests run on either:
   `comet.stop`, no renewal (one taken away is made again). A read end is opened again only once
   systemd's MainPID of the old run has changed (one that can't be read is no answer: 3 s at
   most), at most 5 times a minute; one that has beats but no header 3 s after its open went to
-  a run past its header and is closed again; a reader thread never waits to hand on a batch
+  a run past its header and is closed again (missed from that open on); a reader thread never waits to hand on a batch
   once told to stop. A run whose header's `wide` isn't show.others is switched after 10 s
   (`$COMET_WIDE_SWITCH_MS`), twice at most since show.others changed, then kept and said in
   the kind's complaint; the time between a close and the next open while wanted is counted in

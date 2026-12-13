@@ -2051,9 +2051,10 @@ impl Server {
                         // Beats but no header: a run past its header has the read
                         // end (it never prints another), so nothing it sends is
                         // read. Closed again: that run ends, and the next one
-                        // starts for the next open. The want file stays.
+                        // starts for the next open. The want file stays. Nothing
+                        // this open read was usable: missed from its open on.
                         p.ending = Some(close_bt(p.stop.take(), kind, &self.paths.home));
-                        (p.reading, p.closed) = (false, Some(now));
+                        (p.reading, p.closed) = (false, p.opened.or(Some(now)));
                         log_once(&mut self.logged, "a watcher's pipe went to its last run, which was still going: closed again");
                         continue;
                     }
