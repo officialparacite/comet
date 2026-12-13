@@ -75,9 +75,11 @@ the review's finding 6): the space's next record counts those touches in `droppe
 crash leaves the files for the next serve (finding 5).
 
 - **Every touch** is kept as 16 bytes: its time (ns), the file (an index into the store's paths, each path kept once
-  as the watcher writes it, absolute), the run (an index into the store's runs) and its kind (2 bits) and whether it was
-  a library read (1 bit, Library reads on). Paths and runs are kept while a touch in memory names them (a run while it
-  runs, too); each counted, so a path no touch names any more goes.
+  as the watcher writes it, absolute), the run (an index into the store's runs, 26 bits: 67 million) and its kind (2
+  bits) and four flags (a library read while Library reads is on, a folder listed, made within its second, a rename's
+  departure: its new name kept beside, counted among the touches naming that path). Paths and runs are kept while a
+  touch in memory names them (a run while it runs, too); each counted, so a path no touch names any more goes; each
+  path also keeps whether the record said its box was sensitive (the live focus ranks by it).
 - **How long:** every touch within the History length, and nothing older: a touch past the length is never in an
   answer, leaves memory at the next upkeep (once a second), and a file on disk goes once its newest touch is past the
   length (each file spans at most 10 s, so nothing stays on disk more than 11 s past the length). With History off
