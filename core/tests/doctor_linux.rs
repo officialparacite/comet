@@ -2,9 +2,12 @@
 //! on a fake system (watch/linux/CONTRACT.md §8): root's side not installed
 //! yet (said once, the rest skipped), then installed (every check fine), then
 //! a script changed, a lost-events line, and a kind stopped by systemd's
-//! start limit, each said (the user service's too); a folder above root's files others can change,
-//! fuse's user_allow_other, a drop-in or IgnoreSIGPIPE on a unit, a
-//! systemctl that doesn't answer; and doctor never opens a pipe.
+//! start limit, each said (the user service's too); a folder above root's
+//! files others can change, fuse's user_allow_other (or a fuse.conf that
+//! can't be read), a drop-in
+//! (a distribution's for every service is fine) or IgnoreSIGPIPE on a unit,
+//! a systemctl that doesn't answer (one wait in all); and doctor never opens
+//! a pipe.
 use comet_core::doctor_linux::sha256_hex;
 use comet_core::temp::TempDir;
 use serde_json::Value;
@@ -38,10 +41,14 @@ impl Sys {
     }
 
     /// A fake systemctl: each kind's units as the paste installs them, but
-    /// for the kind named in `sysd/limit` (start-limit-hit), `sysd/dropin` (a
-    /// drop-in), `sysd/sigpipe` (IgnoreSIGPIPE=yes) or `sysd/hang` (its
-    /// is-enabled never answers); the owner's comet.service (`--user`)
-    /// enabled, and failed for systemd's start limit.
+    /// for the kind named in `sysd/limit` (start-limit-hit), `sysd/dropin` (an
+    /// admin's drop-in), `sysd/vendor` (a distribution's for every service),
+    /// `sysd/vendorcomet` (that and one for comet's units), `sysd/sigpipe`
+    /// (IgnoreSIGPIPE=yes), `sysd/showfail` (its service's `show` fails;
+    /// `sysd/showempty`: says nothing) or
+    /// `sysd/hang` (its is-enabled never answers; `all`: every one's, the
+    /// owner's too); the owner's comet.service (`--user`) enabled, and failed
+    /// for systemd's start limit.
     fn systemctl(&self, limit_hit: &str) {
         let (r, d) = (self.root.display(), self.root.join("sysd"));
         std::fs::create_dir_all(&d).unwrap();
@@ -51,19 +58,26 @@ impl Sys {
             r#"#!/bin/sh
 k=$(echo "$*" | sed -n 's/.*comet-watch@\([a-z]*\)\..*/\1/p')
 is() {{ [ -n "$k" ] && [ "$k" = "$(cat "{d}/$1" 2>/dev/null)" ]; }}
+all() {{ [ "$(cat "{d}/$1" 2>/dev/null)" = all ]; }}
 case "$*" in
-  '--user is-enabled comet.service') echo enabled ;;
+  '--user is-enabled comet.service') all hang && exec sleep 30; echo enabled ;;
   '--user is-active comet.service') echo failed; exit 3 ;;
   '--user show '*' comet.service') printf 'Result=start-limit-hit\nExecMainStatus=1\nNRestarts=5\n' ;;
-  'is-enabled '*) is hang && exec sleep 30; echo enabled ;;
+  'is-enabled '*) {{ is hang || all hang; }} && exec sleep 30; echo enabled ;;
   'is-active '*) echo active ;;
   *'comet-watch@'*'.path')
     if is limit; then echo Result=unit-start-limit-hit; else echo Result=success; fi
     echo "FragmentPath={r}/units/comet-watch@.path"; echo DropInPaths= ;;
   *'comet-watch@'*'.service')
+    is showfail && exit 1
+    is showempty && exit 0
     printf 'ActiveState=active\nSubState=running\nResult=success\nMainPID=0\n'
     if is fragment; then echo FragmentPath=/etc/systemd/system/other@.service; else echo "FragmentPath={r}/units/comet-watch@.service"; fi
-    if is dropin; then echo DropInPaths=/etc/systemd/system/comet-watch@.service.d/x.conf; else echo DropInPaths=; fi
+    v=/usr/lib/systemd/system/service.d/10-timeout-abort.conf
+    if is dropin; then echo DropInPaths=/etc/systemd/system/comet-watch@.service.d/x.conf
+    elif is vendor; then echo "DropInPaths=$v"
+    elif is vendorcomet; then echo "DropInPaths=$v /usr/lib/systemd/system/comet-watch@.service.d/y.conf"
+    else echo DropInPaths=; fi
     if is sigpipe; then echo IgnoreSIGPIPE=yes; else echo IgnoreSIGPIPE=no; fi ;;
   *) printf 'ActiveState=inactive\n' ;;
 esac
@@ -212,6 +226,12 @@ fn doctor_on_linux_says_what_could_give_root_away_or_hang_systemd() {
     let u = find(&c, "fuse");
     assert!(u["ok"] == false && u["say"].as_str().unwrap().contains("turns on user_allow_other") && u["say"].as_str().unwrap().contains("hang systemd"), "{u}");
     assert_eq!(find(&c, "root's folders")["ok"], true);
+    // One that can't be read (a folder in its place, so root reading it too fails): said so.
+    std::fs::remove_file(s.root.join("fuse.conf")).unwrap();
+    std::fs::create_dir(s.root.join("fuse.conf")).unwrap();
+    let u = find(&s.doctor(), "fuse").clone();
+    assert!(u["ok"] == false && u["say"].as_str().unwrap().contains("fuse.conf can't be read (") && u["say"].as_str().unwrap().contains("isn't known"), "{u}");
+    std::fs::remove_dir(s.root.join("fuse.conf")).unwrap();
     // A drop-in on a kind's service, or IgnoreSIGPIPE: not the paste's units as they are.
     s.set("dropin", "events");
     s.set("sigpipe", "close");
@@ -225,6 +245,29 @@ fn doctor_on_linux_says_what_could_give_root_away_or_hang_systemd() {
     let u = find(&s.doctor(), "watcher's units").clone();
     assert!(u["ok"] == false && u["say"].as_str().unwrap().contains("comet-watch@stat.service runs from /etc/systemd/system/other@.service"), "{u}");
     s.set("fragment", "");
+    // A distribution's drop-in for every service (Fedora's) is fine; one for
+    // comet's units is named wherever it is.
+    s.set("vendor", "events");
+    let u = find(&s.doctor(), "watcher's units").clone();
+    assert_eq!(u["ok"], true, "{u}");
+    s.set("vendor", "");
+    s.set("vendorcomet", "close");
+    let u = find(&s.doctor(), "watcher's units").clone();
+    let say = u["say"].as_str().unwrap();
+    assert!(u["ok"] == false && say.contains("comet-watch@close.service has drop-ins: /usr/lib/systemd/system/comet-watch@.service.d/y.conf (") && !say.contains("timeout-abort"), "{u}");
+    s.set("vendorcomet", "");
+    // A `show` that fails after is-enabled and is-active answered: systemctl didn't answer, no reinstall.
+    s.set("showfail", "stat");
+    let u = find(&s.doctor(), "watcher's units").clone();
+    let say = u["say"].as_str().unwrap();
+    assert!(u["ok"] == false && say.contains("stat: systemctl didn't answer within 5 s") && !say.contains("installs them again"), "{u}");
+    s.set("showfail", "");
+    // One that ends well but says nothing (not even what the unit runs from, which systemd always says): the same.
+    s.set("showempty", "close");
+    let u = find(&s.doctor(), "watcher's units").clone();
+    let say = u["say"].as_str().unwrap();
+    assert!(u["ok"] == false && say.contains("close: systemctl didn't answer within 5 s") && say.ends_with("; readdir, stat not asked") && !say.contains("installs them again"), "{u}");
+    s.set("showempty", "");
     // A kernel other than the last self-test's: --quick says how to check again.
     std::fs::write(s.root.join("state/kernel"), "an-older-kernel\n").unwrap();
     let k = find(&s.doctor(), "kernel").clone();
@@ -235,6 +278,20 @@ fn doctor_on_linux_says_what_could_give_root_away_or_hang_systemd() {
     let u = find(&s.doctor(), "watcher's units").clone();
     assert!(t.elapsed() < std::time::Duration::from_secs(15), "{:?}", t.elapsed());
     assert!(u["ok"] == false && u["say"].as_str().unwrap().contains("readdir: systemctl didn't answer within 5 s"), "{u}");
+    // Stuck for every call: one wait in all (not 5 s for each of ten calls),
+    // said once, nothing more asked (the owner's comet.service either).
+    s.set("hang", "all");
+    let units = s.root.join("home/.config/systemd/user");
+    std::fs::create_dir_all(&units).unwrap();
+    std::fs::write(units.join("comet.service"), "[Service]\nExecStart=%h/.local/libexec/comet/comet-core serve\n").unwrap();
+    let t = std::time::Instant::now();
+    let c = s.doctor();
+    assert!(t.elapsed() < std::time::Duration::from_secs(9), "{:?}", t.elapsed());
+    let u = find(&c, "watcher's units");
+    let say = u["say"].as_str().unwrap();
+    assert!(say.contains("events: systemctl didn't answer within 5 s") && say.contains("close, readdir, stat not asked") && say.matches("didn't answer").count() == 1, "{u}");
+    let w = find(&c, "user service");
+    assert!(w["skipped"] == true && w["say"].as_str().unwrap().contains("systemctl didn't answer above"), "{w}");
 }
 
 #[test]

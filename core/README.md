@@ -615,16 +615,21 @@ tests run on either:
 - **doctor** (src/doctor_linux.rs): bpftrace, the kernel (BTF, lockdown, changed since the last
   self-test), root's files against installed.sha256, the folders above them (`/` to
   `/usr/local/libexec`: root's, not writable by group or others), `/etc/fuse.conf`'s
-  `user_allow_other` (a FUSE mount on `user/` can hang systemd), `/run/comet` by lstat only
-  (doctor never opens a pipe), the `.err` files, each kind's systemd units (what they run from,
-  no drop-ins, IgnoreSIGPIPE=no; each systemctl answer within 5 s), the engine and its user
-  service, and a live self-test: doctor does each kind in `~/.cache/comet-selftest.PID` while
-  serve probes every watcher (`{"op":"probe","kind":"all","pid":PID}`); serve answers 3 s after
-  the last one's events became whole (20 s at most, `$COMET_SELFTEST_MS`), with each watcher's
-  `opened` and `ready_ms`, and doctor names what didn't come by watcher: one that didn't start,
-  or one that started and missed some (a kernel update may have inlined a function its probe
-  attaches to). Skipped while another serve holds the pipes. Before the root paste it says so
-  once and skips what depends on it.
+  `user_allow_other` (a FUSE mount on `user/` can hang systemd; a fuse.conf it can't read is
+  said so), `/run/comet` by lstat only (doctor never opens a pipe), the `.err` files, each
+  kind's systemd units (what they run from, IgnoreSIGPIPE=no, and no drop-in in `/etc` or
+  `/run` or for comet's units anywhere: a distribution's drop-in for every service, as Fedora's
+  `/usr/lib/systemd/system/service.d/10-timeout-abort.conf`, is fine), the engine and its user
+  service (its start-limit-hit asked of the owner's own manager), and a live self-test: doctor
+  does each kind in `~/.cache/comet-selftest.PID` while serve probes every watcher
+  (`{"op":"probe","kind":"all","pid":PID}`); serve answers 3 s after the last one's events
+  became whole or the ask, whichever is later (20 s at most, `$COMET_SELFTEST_MS`), with each
+  watcher's `opened` and `ready_ms` (0: already running), and doctor names what didn't come by
+  watcher: one that didn't start, or one that started and missed some (a kernel update may have
+  inlined a function its probe attaches to). Skipped while another serve holds the pipes or
+  serve waits for `user/`. Each systemctl answer comes within 5 s; once one doesn't, doctor
+  says so once and asks nothing more. Before the root paste it says so once and skips what
+  depends on it.
 - **The engine as a user service**: `watch/linux/install-engine.sh` (no sudo) copies the build
   to `~/.local/libexec/comet/comet-core`, links `~/.local/bin/comet-core`, writes
   `~/.config/systemd/user/comet.service` (comet.service.in: started again 10 s after it dies,

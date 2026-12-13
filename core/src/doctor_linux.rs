@@ -39,7 +39,7 @@ struct Places {
     bpftrace: PathBuf,
     sys: PathBuf,
     user_units: PathBuf,
-    systemctl: Option<PathBuf>,
+    systemctl: Option<Systemctl>,
     fuse_conf: PathBuf,
     top: PathBuf,
 }
@@ -53,7 +53,7 @@ fn places(paths: &Paths) -> Places {
         bpftrace: v("COMET_BPFTRACE", "/usr/bin/bpftrace"),
         sys: v("COMET_SYSFS", "/sys"),
         user_units: paths::var("COMET_USER_UNITS").unwrap_or_else(|| paths.home.join(".config/systemd/user")),
-        systemctl: paths::program("systemctl", &paths.home),
+        systemctl: paths::program("systemctl", &paths.home).map(|path| Systemctl { path, stuck: std::cell::Cell::new(false) }),
         fuse_conf: v("COMET_FUSE_CONF", "/etc/fuse.conf"),
         top: v("COMET_ROOT_TOP", "/"),
     }
@@ -215,7 +215,20 @@ fn above_check(p: &Places, o: &Options) -> Check {
 /// that leaves root's lookups unanswered, and systemd (PID 1) then hangs
 /// the next time a path unit looks there.
 fn fuse_check(p: &Places) -> Check {
-    let text = std::fs::read_to_string(&p.fuse_conf).unwrap_or_default();
+    let text = match std::fs::read(&p.fuse_conf) {
+        Ok(b) => String::from_utf8_lossy(&b).into_owned(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => {
+            return check(
+                "fuse",
+                false,
+                format!(
+                    "{} can't be read ({e}), so whether it turns on user_allow_other isn't known (with it on, a program of yours can mount a FUSE file system on /run/comet/user that can hang systemd, PID 1, when it looks there); the install paste checks it as root and refuses while it's on",
+                    p.fuse_conf.display()
+                ),
+            )
+        }
+    };
     if text.lines().any(|l| l.trim_start().starts_with("user_allow_other")) {
         check(
             "fuse",
@@ -230,42 +243,77 @@ fn fuse_check(p: &Places) -> Check {
     }
 }
 
-/// `systemctl show` of a unit (`user`: of the owner's own service manager,
-/// `--user`): its properties.
-fn show(systemctl: &Path, user: bool, unit: &str, props: &str) -> std::collections::HashMap<String, String> {
-    let mut args = vec!["show", "-p", props, unit];
-    if user {
-        args.insert(0, "--user");
-    }
-    crate::run::output(systemctl, &args, SYSTEMCTL)
-        .unwrap_or_default()
-        .lines()
-        .filter_map(|l| l.split_once('=').map(|(k, v)| (k.to_string(), v.to_string())))
-        .collect()
+/// A unit's properties, as `systemctl show` says them.
+type Props = std::collections::HashMap<String, String>;
+
+/// systemctl, each answer within SYSTEMCTL. Once one doesn't come (systemd
+/// or D-Bus stuck: `stuck`), nothing more is asked in this doctor run (the
+/// units check stops there, the user service's is skipped): one wait in
+/// all, not one for each of its ten calls (most of a minute).
+struct Systemctl {
+    path: PathBuf,
+    stuck: std::cell::Cell<bool>,
 }
 
-/// `is-enabled` or `is-active`'s word: printed with a non-zero exit for "no";
-/// None when systemctl didn't answer within SYSTEMCTL.
-fn word(systemctl: &Path, args: &[&str]) -> Option<String> {
-    crate::run::output_any(systemctl, args, SYSTEMCTL).ok().map(|t| t.trim().to_string())
+impl Systemctl {
+    /// `is-enabled` or `is-active`'s word: printed with a non-zero exit for
+    /// "no"; None when systemctl didn't answer.
+    fn word(&self, args: &[&str]) -> Option<String> {
+        let w = crate::run::output_any(&self.path, args, SYSTEMCTL).ok().map(|t| t.trim().to_string());
+        self.stuck.set(w.is_none());
+        w
+    }
+
+    /// `systemctl show` of a unit (`user`: of the owner's own service
+    /// manager, `--user`): its properties; None when systemctl didn't answer.
+    fn show(&self, user: bool, unit: &str, props: &str) -> Option<Props> {
+        let mut args = vec!["show", "-p", props, unit];
+        if user {
+            args.insert(0, "--user");
+        }
+        let got = crate::run::output(&self.path, &args, SYSTEMCTL).ok().map(|t| t.lines().filter_map(|l| l.split_once('=').map(|(k, v)| (k.to_string(), v.to_string()))).collect());
+        self.stuck.set(got.is_none());
+        got
+    }
+}
+
+/// The drop-ins doctor names among a unit's DropInPaths: an admin's (in
+/// /etc or /run) and any for comet's own units. A distribution's for every
+/// service isn't one (Fedora's systemd ships
+/// /usr/lib/systemd/system/service.d/10-timeout-abort.conf).
+fn flagged(drop_ins: &str) -> Vec<&str> {
+    drop_ins.split_whitespace().filter(|d| d.starts_with("/etc/") || d.starts_with("/run/") || d.contains("/comet-watch@")).collect()
 }
 
 /// systemctl didn't answer: systemd or D-Bus is stuck (an upgrade, say).
 const STUCK: &str = "systemctl didn't answer within 5 s (systemd or D-Bus may be busy: try again in a minute)";
 
+/// What systemd says of a kind's units: its path unit's is-enabled and
+/// is-active words, then both units' properties. None when systemctl didn't
+/// answer, or answered without saying what a unit runs from (systemd always
+/// says that).
+fn unit_answers(sc: &Systemctl, path: &str, svc: &str) -> Option<(String, String, Props, Props)> {
+    let enabled = sc.word(&["is-enabled", path])?;
+    let active = sc.word(&["is-active", path])?;
+    let s = sc.show(false, svc, "ActiveState,SubState,Result,ExecMainCode,ExecMainStatus,NRestarts,MainPID,FragmentPath,DropInPaths,IgnoreSIGPIPE")?;
+    let pr = sc.show(false, path, "Result,FragmentPath,DropInPaths")?;
+    (s.contains_key("FragmentPath") && pr.contains_key("FragmentPath")).then_some((enabled, active, s, pr))
+}
+
 fn units_check(p: &Places) -> Check {
     let Some(sc) = &p.systemctl else { return check("watcher's units", false, "systemctl isn't found: comet's Linux watcher needs systemd") };
     let mut fine = Vec::new();
     let mut bad = Vec::new();
-    for k in KINDS {
+    for (i, k) in KINDS.iter().enumerate() {
         let path = format!("comet-watch@{k}.path");
         let svc = format!("comet-watch@{k}.service");
-        let (Some(enabled), Some(active)) = (word(sc, &["is-enabled", &path]), word(sc, &["is-active", &path])) else {
-            bad.push(format!("{k}: {STUCK}"));
-            continue;
+        let Some((enabled, active, s, pr)) = unit_answers(sc, &path, &svc) else {
+            // Said once: the rest isn't asked (each would wait as long).
+            sc.stuck.set(true);
+            let rest = KINDS[i + 1..].join(", ");
+            bad.push(if rest.is_empty() { format!("{k}: {STUCK}") } else { format!("{k}: {STUCK}; {rest} not asked") });
+            break;
         };
-        let s = show(sc, false, &svc, "ActiveState,SubState,Result,ExecMainCode,ExecMainStatus,NRestarts,MainPID,FragmentPath,DropInPaths,IgnoreSIGPIPE");
-        let pr = show(sc, false, &path, "Result,FragmentPath,DropInPaths");
         if pr.get("Result").is_some_and(|r| r == "unit-start-limit-hit") || s.get("Result").is_some_and(|r| r == "start-limit-hit") {
             bad.push(format!(
                 "{k}: started too often and stopped by systemd (start-limit-hit): `sudo systemctl reset-failed {svc} {path}` then `sudo systemctl start {path}`"
@@ -276,9 +324,10 @@ fn units_check(p: &Places) -> Check {
             bad.push(format!("{k}: {path} is {} and {}", if enabled.is_empty() { "not there" } else { &enabled }, if active.is_empty() { "unknown" } else { &active }));
             continue;
         }
-        // What systemd runs is the paste's units alone: a drop-in (root's,
-        // in /etc or /run) could run another program or keep bpftrace deaf
-        // to its reader's going (IgnoreSIGPIPE=yes).
+        // What systemd runs is the paste's units alone: a drop-in (an
+        // admin's, in /etc or /run, or one for comet's units) could run
+        // another program or keep bpftrace deaf to its reader's going
+        // (IgnoreSIGPIPE=yes).
         let mut odd = Vec::new();
         for (unit, props, file) in [(&svc, &s, "comet-watch@.service"), (&path, &pr, "comet-watch@.path")] {
             let want = p.units.join(file);
@@ -287,8 +336,9 @@ fn units_check(p: &Places) -> Check {
                 Some(f) => odd.push(format!("{unit} runs from {} (not {})", or_q(f), want.display())),
                 None => odd.push(format!("systemctl didn't say what {unit} runs from")),
             }
-            if let Some(d) = props.get("DropInPaths").filter(|d| !d.trim().is_empty()) {
-                odd.push(format!("{unit} has drop-ins: {d}"));
+            let d = props.get("DropInPaths").map(|d| flagged(d)).unwrap_or_default();
+            if !d.is_empty() {
+                odd.push(format!("{unit} has drop-ins: {}", d.join(" ")));
             }
         }
         if s.get("IgnoreSIGPIPE").is_some_and(|v| v != "no") {
@@ -403,13 +453,17 @@ fn service_check(paths: &Paths, p: &Places) -> Check {
         return check("user service", false, format!("{} doesn't run {} serve: {again}", unit.display(), copy.display()));
     }
     let Some(sc) = &p.systemctl else { return check("user service", false, "systemctl isn't found") };
-    let (Some(enabled), Some(active)) = (word(sc, &["--user", "is-enabled", "comet.service"]), word(sc, &["--user", "is-active", "comet.service"])) else {
+    if sc.stuck.get() {
+        return skipped("user service", "skipped: systemctl didn't answer above");
+    }
+    let answers = sc.word(&["--user", "is-enabled", "comet.service"]).and_then(|e| Some((e, sc.word(&["--user", "is-active", "comet.service"])?)));
+    let Some((enabled, active)) = answers else {
         return check("user service", false, format!("comet.service: {STUCK}"));
     };
     match (enabled.as_str(), active.as_str()) {
         ("enabled", "active") => check("user service", true, "comet.service is enabled and running"),
         _ => {
-            let s = show(sc, true, "comet.service", "Result,ExecMainStatus,NRestarts");
+            let s = sc.show(true, "comet.service", "Result,ExecMainStatus,NRestarts").unwrap_or_default();
             let tail = std::fs::read_to_string(paths.state.join("serve.err")).ok().and_then(|t| t.lines().last().map(str::to_string)).map(|l| format!("; serve.err's last line: {l}")).unwrap_or_default();
             // It died too often (StartLimitBurst in comet.service): systemd
             // starts it again only once that's reset, which is yours to do.
