@@ -1115,6 +1115,51 @@ fn backups_a_process_running_another_program_while_its_rows_are_kept_apart_takes
 }
 
 #[test]
+fn backups_on_ten_saves_count_the_backup_once_in_the_savers_records() {
+    // (SHOW-E4, the review of SHOW-E3, its finding 5) Backup files in saves
+    // on: nvim saves 10 times 3 s apart. Each save's backup gets its own
+    // touches and the next save through it drops them with the box's state:
+    // the programs' counts too, so nvim's record says what the boxes say
+    // (a.rs written 10 times, a.rs~ made once), in the project and outside
+    // it; and a second nvim saving after the first ended counts the
+    // backup once with it.
+    for (path, shown) in [("/w/p/src/a.rs", "src/a.rs"), ("/Users/o/notes/x", "~/notes/x")] {
+        let mut s = with_show(&["backups"]);
+        let nvim = owners(&mut s, "nvim");
+        let backup = format!("{path}~");
+        let save = |s: &mut S, nvim: &Proc, at: i64| {
+            s.open(at - 500, nvim, path, false);
+            s.at(at, nvim.clone(), What::Rename { from: path.into(), to: backup.clone(), existed: false, node: Node::File });
+            s.at(at + 1, nvim.clone(), What::Create { path: path.into(), node: Node::File });
+            s.at(at + 4, nvim.clone(), What::SetMode { path: path.into(), node: Node::File });
+            s.at(at + 4, nvim.clone(), What::Unlink { path: backup.clone(), node: Node::File });
+        };
+        for k in 0..10 {
+            save(&mut s, &nvim, 5_000 + k * 3_000);
+        }
+        let p = s.pic(32_100);
+        let counts = |p: &Value| -> Vec<(String, u64)> {
+            let mut v: Vec<(String, u64)> = circle(p, "nvim")["files"].as_array().unwrap().iter().map(|f| (f[0].as_str().unwrap().to_string(), f[1].as_u64().unwrap())).collect();
+            v.sort();
+            v
+        };
+        let id = circle(&p, "nvim")["id"].clone();
+        assert_eq!(boxed(&p, shown).unwrap()["who"], json!([[id, "write", 10, 32_004]]), "{shown}");
+        assert_eq!(boxed(&p, &format!("{shown}~")).unwrap()["who"], json!([[id, "new", 1, 32_004]]), "{shown}~");
+        assert_eq!(counts(&p), [(shown.to_string(), 10), (format!("{shown}~"), 1)], "{shown}: nvim's record says what the boxes say");
+        // The first nvim ends; another (the same circle) saves.
+        s.exit(33_000, &nvim);
+        let again = proc(22, 20, "/usr/bin/nvim");
+        s.fork(34_000, &proc(20, 1, "/bin/zsh"), &again);
+        s.exec(34_001, &again, "/usr/bin/nvim", &["nvim"]);
+        save(&mut s, &again, 36_000);
+        let p = s.pic(36_100);
+        let backup_count = counts(&p).into_iter().find(|(f, _)| *f == format!("{shown}~")).map(|(_, n)| n);
+        assert_eq!(backup_count, Some(1), "{shown}~: counted once, the ended nvim's part dropped with the box's state");
+    }
+}
+
+#[test]
 fn backups_a_real_file_at_the_backups_path_is_no_backup() {
     // (SHOW-E2, the review of SHOW-E, its finding 6) nvim saves src/a.rs
     // through src/a.rs~ at 5 s; at 8 s cp makes a real src/a.rs~ and writes

@@ -1798,6 +1798,17 @@ impl Watched {
         if let Some(b) = self.find_spot(to).filter(|b| self.backup_of.contains_key(b) && !self.there(*b)) {
             self.backup_of.remove(&b);
             self.take_state(b);
+            // And its programs' parts of it, running or ended, so their
+            // counts say what the boxes say (the review of SHOW-E3, its
+            // finding 5: a saver listed the backup once for every save).
+            for sh in self.shares.values_mut() {
+                sh.take_part(b);
+            }
+            for c in self.circles.iter_mut().filter(|c| !c.dead) {
+                c.past.boxes.remove(&b);
+                c.past.read.remove(&b);
+                c.past.written.remove(&b);
+            }
         }
         // A file was at `to` as `touch` has it: a history, or a project
         // file listed there now; a box a rename crossed out took nothing
