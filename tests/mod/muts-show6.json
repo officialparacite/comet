@@ -34,5 +34,95 @@
   "chips.js",
   "    .child(chipFlash(id, BAR_CHIP_R, c, flash, !o.picked && Boolean(o.anyOn)));",
   "    .child(chipFlash(id, BAR_CHIP_R, c, flash, Boolean(o.anyOn)));"
+ ],
+ [
+  "SM6-6 the touches the lens leaves out not held",
+  "flow.js",
+  "          if (lens && !lensShows(lens, t.did, t.path)) { if (t.t < first) first = t.t; heldKeep(out, t); continue; }",
+  "          if (lens && !lensShows(lens, t.did, t.path)) continue;"
+ ],
+ [
+  "SM6-7 a lens change never ripples the held touches",
+  "flow.js",
+  "    if (lensMoved && this.held.length) this.unhold(now);\n",
+  ""
+ ],
+ [
+  "SM6-8 a ripple turned on mid-flight at full at once",
+  "flow.js",
+  "{ kFrom: 0, kAt: mid, kTo: 1 }",
+  "{ kFrom: 1, kAt: mid, kTo: 1 }"
+ ],
+ [
+  "SM6-9 a mid-flight ripple holds its row's light (lightAt)",
+  "flow.js",
+  "if (r.key === key && !r.mid && a > now && !(t >= a)) t = a;",
+  "if (r.key === key && a > now && !(t >= a)) t = a;"
+ ],
+ [
+  "SM6-10 a mid-flight ripple holds its row's light (lightWaits)",
+  "flow.js",
+  "if (!r.mid && a > now && !(out.get(r.key) >= a)) out.set(r.key, a);",
+  "if (a > now && !(out.get(r.key) >= a)) out.set(r.key, a);"
+ ],
+ [
+  "SM6-11 a held touch ripples from the click, not from its take",
+  "flow.js",
+  "        const start = b.at + Math.min(REPLAY_MS, Math.max(0, t.t - b.t0));",
+  "        const start = now;"
+ ],
+ [
+  "SM6-12 a held touch whose ripple would be over still ripples",
+  "flow.js",
+  "        if (now >= start + RIPPLE_MS + over) return false;\n",
+  ""
+ ],
+ [
+  "SM6-13 a ripple's level without its program's cable's",
+  "flow.js",
+  "return this.lensAt(r, now) * (c ? this.lensAt(c, now) : 1); }",
+  "return this.lensAt(r, now); }"
+ ],
+ [
+  "SM6-14 a ripple turned off and on again jumps back",
+  "flow.js",
+  "if ((r.kTo ?? 1) !== to) { r.kFrom = this.lensAt(r, now); r.kAt = now; r.kTo = to; this.changed = true; }",
+  "if ((r.kTo ?? 1) !== to) { r.kFrom = 1 - to; r.kAt = now; r.kTo = to; this.changed = true; }"
+ ],
+ [
+  "SM6-15 a held touch replaces a newer ripple on its row",
+  "flow.js",
+  "[...best.values()].filter(c => !this.ripples.some(r => r.key === c.row.key && r.start >= c.start)).sort(",
+  "[...best.values()].sort("
+ ],
+ [
+  "SM6-16 a process's oldest touches held instead of its newest",
+  "flow.js",
+  "  if (out.length > HELD_PER) out.shift();",
+  "  if (out.length > HELD_PER) out.pop();"
+ ],
+ [
+  "SM6-17 every touch the lens leaves out held",
+  "flow.js",
+  "  if (out.length > HELD_PER) out.shift();\n",
+  ""
+ ],
+ [
+  "SM6-18 held touches never let go at a take",
+  "flow.js",
+  "    if (this.held.length) this.held = this.held.filter(b => now < b.at + REPLAY_MS + RIPPLE_MS + over);\n",
+  ""
+ ],
+ [
+  "SM6-19 a mid-flight ripple's spark at full at once",
+  "flow.js",
+  "start: start + RIPPLE_MS, did: did ?? null, path, ...lv }];",
+  "start: start + RIPPLE_MS, did: did ?? null, path, kFrom: 1, kAt: start, kTo: 1 }];"
+ ],
+ [
+  "SM6-20 a held touch turned into a ripple stays held",
+  "flow.js",
+  "        if (row && !(best.get(row.key)?.start >= start)) best.set(row.key, { t, row, start });\n        return false;",
+  "        if (row && !(best.get(row.key)?.start >= start)) best.set(row.key, { t, row, start });\n        return true;"
  ]
 ]

@@ -239,7 +239,8 @@ if (on(4)) {
   assert(Math.abs(Fl.lensAt(cab(IDS.nvim), t1 + 75) - 0.5) < 0.03 && Fl.lensAt(cab(IDS.nvim), t1 + 150) === 1, "back over 0.15 s");
   // (Ripples: a picture of new touches under only written: the write's ripple, none for the read.)
   await chip("write");
-  assert(Fl.ripples.filter(r => r.did === "read").every(r => r.outAt != null), "(the first picture's read ripples still in flight fading out)");
+  // ((SHOW-M6) A ripple's lens level as a cable's: kTo 0 while it fades out, from kAt.)
+  assert(Fl.ripples.filter(r => r.did === "read").every(r => r.kTo === 0), "(the first picture's read ripples still in flight fading out)");
   const before = new Set(Fl.ripples), T2 = H().clock + 50, p2 = scene(T2, 2);
   for (const p of p2.procs) p.places = [];
   p2.procs[0].places = [["src/a.rs", "read", T2 - 20], ["src/b.rs", "write", T2 - 10]];
@@ -251,8 +252,8 @@ if (on(4)) {
   const rb = Fl.ripples.find(r => r.key === rowB);
   await chip("write");
   await chip("read");
-  const t3 = rb.outAt;
-  assert(rb.outAt != null && Math.abs(Fl.rippleLevel(rb, t3 + 125) - 0.5) < 0.05 && Fl.rippleLevel(rb, t3 + 250) === 0, `the write's ripple in flight fades out once only read is on (${rb.outAt}, ${Fl.rippleLevel(rb, t3 + 125)})`);
+  const t3 = rb.kAt;
+  assert(rb.kTo === 0 && Math.abs(Fl.rippleLevel(rb, t3 + 125) - 0.5) < 0.05 && Fl.rippleLevel(rb, t3 + 250) === 0, `the write's ripple in flight fades out once only read is on (${rb.kAt}, ${Fl.rippleLevel(rb, t3 + 125)})`);
   noErrors(w);
   pass("4: a left-out program's cable fades out linear over 0.25 s keeping its exit and comes back over 0.15 s; only the kinds on start ripples (no ripple to a read's folder under written); a ripple in flight of a kind turned off fades out over 0.25 s");
 }
