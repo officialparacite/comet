@@ -1970,6 +1970,43 @@ impl Watched {
         self.dirty = true;
     }
 
+    /// A folder outside the project renamed by one of the space's families
+    /// (`from` to `to`, absolute): each file in it with a history is called
+    /// by its new name, its history there and the running processes' parts
+    /// of it, as a renamed file's are (§13.3; no touch: a folder move isn't
+    /// one), its old name's box left without one, out of the pictures at
+    /// once as a renamed file's old name is (SHOW-E4, BASH-T's bug 1: they
+    /// stayed live boxes, and the new names came without their history).
+    pub fn out_folder_moved(&mut self, ctx: &Ctx, from: &str, to: &str, at: i64) {
+        let (from, to) = (from.trim_end_matches('/'), to.trim_end_matches('/'));
+        let under = |p: &str| p.len() > from.len() && p.starts_with(from) && p.as_bytes()[from.len()] == b'/';
+        let mut moved: Vec<(usize, String)> = self
+            .out_by_path
+            .iter()
+            .filter(|(p, &o)| under(p) && self.out[o].gone.is_none() && self.out[o].state.is_some())
+            .map(|(p, &o)| (o, format!("{to}{}", &p[from.len()..])))
+            .collect();
+        moved.sort_unstable();
+        for (o, path) in moved {
+            let src = Spot::Out(o);
+            let Some(state) = self.take_state(src) else { continue };
+            let sensitive = self.out[o].sensitive || ctx.sensitive.has(&path);
+            let d = self.out_file(&path, sensitive);
+            let dst = Spot::Out(d);
+            // A box at the new name from before (its file deleted: the folder
+            // there was empty or none) takes the moved file's history beside its own.
+            let was_there = self.state(dst).is_some() && self.there(dst);
+            self.cross_out(src, at);
+            self.rekey_shares(src, dst, was_there);
+            self.put_state(dst, state, was_there, ctx.half_life_ns);
+            self.out[d].gone = None;
+            if sensitive {
+                self.make_sensitive(dst);
+            }
+        }
+        self.dirty = true;
+    }
+
     /// A folder moved into the project from outside: its box, and its files
     /// listed from disk when it's there to list (live; a replay's folders
     /// are gone).

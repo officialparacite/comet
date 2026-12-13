@@ -1123,6 +1123,7 @@ impl Engine {
                 (Some(f), Some(d)) => w.folder_moved(&f, &d, &self.sensitive),
                 (Some(f), None) => w.folder_gone(&f, t),
                 (None, Some(d)) => w.folder_moved_in(&d, to, &self.sensitive),
+                (None, None) if family => w.out_folder_moved(&ctx, from, to, t),
                 (None, None) => {}
             }
         }

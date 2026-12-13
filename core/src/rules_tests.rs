@@ -997,6 +997,47 @@ fn basht_2_a_record_keeps_the_start_of_the_process_it_names() {
 }
 
 #[test]
+fn basht_1_a_folder_renamed_outside_the_project_takes_its_files_histories_along() {
+    // (SHOW-E4: BASH-T's bug 1, its script 14) The script's bash (S) makes
+    // ~/bt/d1/a.txt and ~/bt/d1/b.txt, runs `mv d1 d2`, `cat d2/a.txt` and
+    // `rm -r d2`: the old names leave the picture (their files are gone
+    // from there; they stayed live, made by S), and d2's files carry what
+    // was done to them as d1's (made by S, then read and deleted; they came
+    // with cat's and rm's rows alone). A folder move isn't a touch: mv has
+    // no row.
+    let mut s = S::new();
+    let bash = family(&mut s, "bash");
+    let id = |name: &str| format!("10@10/bash/{name}");
+    for (k, f) in ["a", "b"].iter().enumerate() {
+        s.at(540 + k as i64, bash.clone(), What::Create { path: format!("/Users/o/bt/d1/{f}.txt"), node: Node::File });
+    }
+    let run = |s: &mut S, pid: i32, ms: i64, exe: &str| {
+        let p = proc(pid, 11, "/usr/bin/bash");
+        s.fork(ms, &bash, &p);
+        s.exec(ms + 1, &p, exe, &[exe.rsplit('/').next().unwrap()]);
+        proc(pid, 11, exe)
+    };
+    let mv = run(&mut s, 30, 1_050, "/bin/mv");
+    s.at(1_060, mv, What::Rename { from: "/Users/o/bt/d1".into(), to: "/Users/o/bt/d2".into(), existed: false, node: Node::Folder });
+    let p = s.pic(1_200);
+    assert!(outside_box(&p, "~/bt/d1/a.txt").is_none() && outside_box(&p, "~/bt/d1/b.txt").is_none(), "{}", p["outside"]);
+    let made = |p: &Value, f: &str| outside_box(p, &format!("~/bt/d2/{f}.txt")).cloned().unwrap_or_else(|| panic!("~/bt/d2/{f}.txt: {}", p["outside"]));
+    assert_eq!((made(&p, "a")["did"].as_str(), &made(&p, "a")["who"]), (Some("new"), &serde_json::json!([["10@10/bash", "new", 1, 540]])));
+    let cat = run(&mut s, 31, 1_560, "/bin/cat");
+    s.open(1_570, &cat, "/Users/o/bt/d2/a.txt", false);
+    let rm = run(&mut s, 32, 2_090, "/bin/rm");
+    for (k, f) in ["a", "b"].iter().enumerate() {
+        s.at(2_100 + k as i64, rm.clone(), What::Unlink { path: format!("/Users/o/bt/d2/{f}.txt"), node: Node::File });
+    }
+    let p = s.pic(2_200);
+    let a = made(&p, "a");
+    assert_eq!((a["did"].as_str(), &a["who"]), (Some("new"), &serde_json::json!([[id("rm"), "write", 1, 2_100], [id("cat"), "read", 1, 1_570], ["10@10/bash", "new", 1, 540]])), "{a}");
+    let b = made(&p, "b");
+    assert_eq!((b["did"].as_str(), &b["who"]), (Some("new"), &serde_json::json!([[id("rm"), "write", 1, 2_101], ["10@10/bash", "new", 1, 541]])), "{b}");
+    assert!(p["procs"].as_array().unwrap().iter().all(|c| c["name"] != "mv"), "a folder move isn't a touch");
+}
+
+#[test]
 fn basht_8_unseen_counts_the_alerts_the_cap_let_go() {
     // (SHOW-E4: BASH-T's bug 8, its script 12) 210 sensitive files read,
     // each its own alert: the upkeep keeps the newest 200, and `unseen`
