@@ -978,8 +978,9 @@ export function treeLayout(pic, o = {}) {
   // own tree shows them). The index counts them per node (allN); else counted here.)
   const grays = out.filter(r => r.gray && r.kind === "dir");
   const allOf = a => nodes.get(a)?.allN ?? 0;
-  // ((MOD-2C4) Less the gray folder's own entry (a folder's touch is its parents' +N, not its own: as the whole path counts).)
-  const selfW = r => { const x = ix?.recs.get(r.key); return x !== undefined && x.fo && x.a === r.a ? x.w : 0; };
+  // ((MOD-2C4) Less the gray folder's own entry (a folder's touch is its parents' +N, not its own: as the whole path counts;
+  // one placed as an engine's fold (dir: a count) its own, as the whole path's placeFolded).)
+  const selfW = r => { const x = ix?.recs.get(r.key); return x !== undefined && x.fo && !x.dir && x.a === r.a ? x.w : 0; };
   if (grays.length && ix) for (const r of grays) r.folded = allOf(r.a) - selfW(r) - (r.tag === "/" ? alone.reduce((n, s) => n + (under(s.folder, r.a) ? allOf(s.folder) : 0), 0) : 0);
   else if (grays.length) {
     const at = new Map(grays.map(r => [r.a, 0])), tagAt = new Map(grays.map(r => [r.a, r.tag]));

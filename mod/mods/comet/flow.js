@@ -169,7 +169,7 @@ export function folderTouches(pic) {
   if (m !== undefined) return m;
   m = null;
   for (const list of [pic.files, pic.outside]) for (const e of Array.isArray(list) ? list : []) {
-    if (!e || typeof e.path !== "string" || !e.folder || e.folded || !Array.isArray(e.who)) continue;
+    if (!e || typeof e.path !== "string" || !e.folder || e.folded || !Array.isArray(e.who) || !(Number.isFinite(e.last) || typeof e.gone === "number")) continue;
     let last = null;
     for (const w of e.who) {
       if (!Array.isArray(w) || typeof w[0] !== "string") continue;

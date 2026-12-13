@@ -1,0 +1,38 @@
+[
+[
+"MOD2C4S-0 (comment only, must survive)",
+"history.js",
+"  // ((MOD-2C4) A folder's own entry with no touch (a plain folder: no row, the log's folders, treevis.js plainOf) not.)",
+"  // ((MOD-2C4) Not a folder's own entry with no touch (a plain folder: no row, treevis.js plainOf).)"
+],
+[
+"MOD2C4S-1 (item 1, s2b) History's who index takes a plain folder's who rows along the log (whoSee)",
+"history.js",
+"  if (!Array.isArray(who) || (e.folded && !e.did) || (e.folder && !e.folded && lastOf(e) === null)) return;",
+"  if (!Array.isArray(who) || (e.folded && !e.did)) return;"
+],
+[
+"MOD2C4S-2 (item 1, s2b) History's who times take a plain folder's who rows (whoTimes)",
+"history.js",
+"    if (typeof p !== \"string\" || !Array.isArray(who) || (e.folded && !e.did) || (e.folder && !e.folded && lastOf(e) === null)) continue;",
+"    if (typeof p !== \"string\" || !Array.isArray(who) || (e.folded && !e.did)) continue;"
+],
+[
+"MOD2C4S-3 (item 1, s2b) a gray folder's +N less its own entry placed as an engine's fold too (tree.js selfW)",
+"tree.js",
+"return x !== undefined && x.fo && !x.dir && x.a === r.a ? x.w : 0; };",
+"return x !== undefined && x.fo && x.a === r.a ? x.w : 0; };"
+],
+[
+"MOD2C4S-4 (item 1, s2b) a gray folder's +N counts its own entry (tree.js selfW gone)",
+"tree.js",
+"return x !== undefined && x.fo && !x.dir && x.a === r.a ? x.w : 0; };",
+"return 0; };"
+],
+[
+"MOD2C4S-5 (item 1, s2b) History takes no folder's own entry (the old rule, ixPass)",
+"history.js",
+"      const ok = last !== null && !(e.folder && e.folded) && Boolean(e.did || e.gone || e.sensitive || (Array.isArray(e.who) && e.who.length));\n      if (full || dup",
+"      const ok = last !== null && !e.folder && Boolean(e.did || e.gone || e.sensitive || (Array.isArray(e.who) && e.who.length));\n      if (full || dup"
+]
+]

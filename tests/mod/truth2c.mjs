@@ -184,17 +184,22 @@ if (on(2)) {
 // ---- 3. `find`: folders alone; its ripples and cable; a folded folder stays folded ----------------------------------
 if (on(3)) {
   const w = await treeWorld(), m = w.monitor();
-  const T = H().clock + 50, B = "1@1", FD = "1@1/find";
+  const T = H().clock + 50, B = "1@1", FD = "1@1/find", L2 = "1@1/ls";
   const dirs = ["crate", "crate/src", "docs", "empty", "src", "src/lib"];
-  const files = [folder(".git", [[FD, "read", 1, T - 200]], { folded: true, why: ["git"], count: 45 }), ...dirs.map((p, i) => folder(p, [[FD, "read", 1, T - 190 + i]]))];
+  // ((s2b's made-up shape) A plain folder (no touch time) that still carries a who row: no row, no ripple, not find's.)
+  const files = [folder(".git", [[FD, "read", 1, T - 200]], { folded: true, why: ["git"], count: 45 }), ...dirs.map((p, i) => folder(p, [[FD, "read", 1, T - 190 + i]])),
+    folder("plain", [[FD, "read", 1, T - 180], [L2, "read", 1, T - 170]], { last: undefined, did: undefined })];
   let cables = null, keys = null;
-  await show(w, picture(1, T, [proc(B, "bash", []), proc(FD, "find", [], { parent: B, argv: ["find", ".", "-name", "*.md"] })], files),
+  await show(w, picture(1, T, [proc(B, "bash", []), proc(FD, "find", [], { parent: B, argv: ["find", ".", "-name", "*.md"] }), proc(L2, "ls", [], { parent: B })], files),
     { before: m => { cables = m.L.circles.map(c => c.id); keys = new Set([...m.flow.ripples.map(r => r.key), ...m.flow.lightWaits(m.flow.now).keys()]); } });
   for (const d of dirs) assert(row(m, d)?.live && row(m, d).kind === "dir" && row(m, d).by === FD, `${d}/ a live row read by find (05a289c: only .git's fold)`);
   const git = row(m, ".git");
   assert(git && git.engine && !m.L.rows.some(r => r.key.startsWith(".git/")), `.git/ stays the engine's fold, nothing of it opened (${m.L.rows.map(r => r.key)})`);
   assert(cables.includes(FD), `find's cable and comet as its touches came (05a289c: none: a process that touched no file gets none; ${cables})`);
   for (const d of dirs) assert(keys.has(d), `${d}/'s ripple or its light with one as the picture came (${[...keys]})`);
+  const HV = await import(modFile("halves")), wf = (HV.whoFiles(m.pic, FD) ?? []).map(f => f[0]);
+  assert(!row(m, "plain") && !keys.has("plain") && !wf.includes("plain") && dirs.every(d => wf.includes(d)) && !cables.includes(L2),
+    `a plain folder with a who row: no row, no ripple, not among find's files (the folders it listed are), no cable for an ls that touched it alone (${!!row(m, "plain")}, ${keys.has("plain")}, ${wf}, ${cables})`);
   // (A busy folder (over 40 live rows) holding folders find listed: its hover list has them, written with their slash.)
   const LI = await import(modFile("list"));
   const w3 = await treeWorld(), m3 = w3.monitor(), T3 = H().clock + 50;

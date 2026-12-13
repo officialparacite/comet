@@ -436,7 +436,8 @@ function whoSee(W, e, sum = false) {
   if (typeof p !== "string") return;
   if (!sum) whoDrop(W, p);
   const who = e.who;
-  if (!Array.isArray(who) || (e.folded && !e.did)) return;
+  // ((MOD-2C4) A folder's own entry with no touch (a plain folder: no row, the log's folders, treevis.js plainOf) not.)
+  if (!Array.isArray(who) || (e.folded && !e.did) || (e.folder && !e.folded && lastOf(e) === null)) return;
   const ids = [];
   // ((SHOW-M4, finding 8) A late touch's `who` times are its arrival's: its real ones, for "and N more"'s window.)
   const d = typeof e.real === "number" && typeof e.last === "number" ? e.last - e.real : 0;
@@ -460,7 +461,7 @@ function whoTimes(pic) {
   let any = false;
   for (const l of [pic.files, pic.outside]) if (Array.isArray(l)) for (const e of l) {
     const p = e?.path, who = e?.who;
-    if (typeof p !== "string" || !Array.isArray(who) || (e.folded && !e.did)) continue;
+    if (typeof p !== "string" || !Array.isArray(who) || (e.folded && !e.did) || (e.folder && !e.folded && lastOf(e) === null)) continue;
     // ((MERGE-2M: SHOW-M4's finding 8 in crash-fix's whoTimes) A late touch's `who` times are its arrival's: its real ones,
     // for "and N more"'s window, as whoSee takes them.)
     const d = typeof e.real === "number" && typeof e.last === "number" ? e.last - e.real : 0;

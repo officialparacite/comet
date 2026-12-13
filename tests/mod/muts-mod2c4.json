@@ -244,5 +244,17 @@
 "main.js",
 "    const k = JSON.stringify([shared(ROWLIFE) ?? null, shared(FOLDTO) ?? null, shared(SAFETY) ?? null, this.space ? shared(`comet.tree.open.${this.space.id}`) ?? null : null]);",
 "    const k = JSON.stringify([shared(ROWLIFE) ?? null, shared(FOLDTO) ?? null, shared(SAFETY) ?? null]);"
+],
+[
+"MOD2C4-41 (item 1, s2b) a plain folder's who row is its toucher's file (halves.js whoFiles)",
+"halves.js",
+"(e.folded && !e.did) || (e.folder && !e.folded && !(Number.isFinite(e.last) || typeof e.gone === \"number\"))) continue;",
+"(e.folded && !e.did)) continue;"
+],
+[
+"MOD2C4-42 (item 1, s2b) a plain folder's who row ripples (flow.js folderTouches)",
+"flow.js",
+"!Array.isArray(e.who) || !(Number.isFinite(e.last) || typeof e.gone === \"number\")) continue;",
+"!Array.isArray(e.who)) continue;"
 ]
 ]

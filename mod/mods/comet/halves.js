@@ -144,7 +144,8 @@ export function whoFiles(pic, id) {
   const m = new Map();
   for (const l of [pic.files, pic.outside]) for (const e of l ?? []) {
     const who = e?.who;
-    if (!Array.isArray(who) || typeof e.path !== "string" || (e.folded && !e.did)) continue;
+    // ((MOD-2C4) Not a folder's own entry with no touch: a plain folder, no row (treevis.js plainOf).)
+    if (!Array.isArray(who) || typeof e.path !== "string" || (e.folded && !e.did) || (e.folder && !e.folded && !(Number.isFinite(e.last) || typeof e.gone === "number"))) continue;
     for (let k = 0; k < who.length; k++) {
       const w = who[k];
       if (!Array.isArray(w)) continue;
