@@ -2494,26 +2494,25 @@ fn a_herdr_change_that_drops_a_spaces_record_drops_its_execs() {
 }
 
 #[test]
-fn a_pictures_command_lines_hide_the_values_of_assignments() {
-    // The owner, Dec 10 2026 (E5b's question 1): pictures hide NAME=value values as execs does, so a shell that stays
-    // the parent of what it runs (bash -c 'API_KEY=... ./deploy') shows no secret on the map or in the Inspector.
+fn a_pictures_command_lines_are_kept_as_typed() {
+    // The owner, Dec 14 2026 ("drop the mask"; on Dec 10 pictures hid NAME=value values as execs did): a shell
+    // that stays the parent of what it runs (bash -c 'API_KEY=... ./deploy') shows its command line as typed.
     let mut s = S::new();
     let shell = proc(10, 1, "/bin/zsh");
     s.at(1, shell.clone(), What::Other("lookup".into()));
     let deploy = proc(12, 10, "/bin/zsh");
     s.fork(2, &shell, &deploy);
-    s.exec(3, &deploy, "/bin/bash", &["bash", "-c", "API_KEY=secret3 ./deploy --env=prod"]);
+    s.exec(3, &deploy, "/bin/bash", &["bash", "-c", "API_KEY=secret3 ./deploy --env=prod --password=pw4"]);
     let bash = proc(12, 10, "/bin/bash");
     s.open(4, &bash, "/w/p/README.md", false);
     let p = s.pic(10);
-    assert_eq!(circle(&p, "bash")["argv"], serde_json::json!(["bash", "-c", "API_KEY=••• ./deploy --env=prod"]));
-    assert!(!serde_json::to_string(&p).unwrap().contains("secret3"), "no secret anywhere in the picture");
+    assert_eq!(circle(&p, "bash")["argv"], serde_json::json!(["bash", "-c", "API_KEY=secret3 ./deploy --env=prod --password=pw4"]));
 }
 
 #[test]
-fn execs_hide_the_values_of_assignments() {
-    // The review of E5: an exec's command line can hold a secret no picture
-    // shows (the process becomes another program at once).
+fn execs_keep_command_lines_as_typed() {
+    // (The review of E5 had them hide NAME=value values; the owner, Dec 14 2026: "drop the mask".) Each exec's
+    // command line as typed, cut as a picture cuts one.
     let mut s = S::new();
     let shell = proc(10, 1, "/bin/zsh");
     s.at(1, shell.clone(), What::Other("lookup".into()));
@@ -2522,67 +2521,10 @@ fn execs_hide_the_values_of_assignments() {
     s.exec(3, &gh, "/usr/bin/env", &["env", "GITHUB_TOKEN=ghp_secret1", "gh", "api", "/user"]);
     let deploy = proc(12, 10, "/bin/zsh");
     s.fork(4, &shell, &deploy);
-    s.exec(5, &deploy, "/bin/bash", &["bash", "-c", "API_KEY=secret2 ./deploy --env=prod"]);
+    s.exec(5, &deploy, "/bin/bash", &["bash", "-c", "cd /w/p && mysql -psecret2 db | tee log"]);
     let (list, _, _) = s.e.execs_after(None, 10 * NS_PER_MS, 100);
-    assert_eq!(list[0]["argv"], serde_json::json!(["env", "GITHUB_TOKEN=•••", "gh", "api", "/user"]));
-    assert_eq!(list[1]["argv"], serde_json::json!(["bash", "-c", "API_KEY=••• ./deploy --env=prod"]));
-    assert!(!serde_json::to_string(&list).unwrap().contains("secret"));
-    let hide = |argv: &[&str]| crate::picture::exec_args(&argv.iter().map(|a| a.to_string()).collect::<Vec<_>>(), false);
-    // In a shell's script: each value ends where sh ends it, quotes and $( ) whole.
-    assert_eq!(
-        hide(&["sh", "-lc", "cd /w/p && export TOKEN='a b' DEBUG=1; A=\"x y\" B=$(cat f g) make|tee log"]),
-        ["sh", "-lc", "cd /w/p && export TOKEN=••• DEBUG=•••; A=••• B=••• make|tee log"]
-    );
-    // Any other word: the value runs to the word's end (its quotes went with its shell).
-    assert_eq!(hide(&["env", "PASSWORD=correct horse battery", "cmd"]), ["env", "PASSWORD=•••", "cmd"]);
-    assert_eq!(hide(&["docker", "run", "--env=API_KEY=xyz", "-e", "DB_PASS=p"]), ["docker", "run", "--env=API_KEY=•••", "-e", "DB_PASS=•••"]);
-    // Options and lower-case words stay as they are, and a name with no value.
-    let kept = ["cargo", "--config=build.jobs=2", "--target-dir=t", "-DDEBUG=1", "foo=bar", "fooBAR=1", "Mixed_Case=1", "EMPTY=", "a==b"];
-    assert_eq!(hide(&kept), kept);
-    // Not a script after a lone `-c` of another kind? Still read as one: the value ends at the blank.
-    assert_eq!(hide(&["git", "-c", "X=1 y"]), ["git", "-c", "X=••• y"]);
-}
-
-#[test]
-fn bash_assignments_and_nested_quotes_are_hidden_too() {
-    // E6 (the review of E5b, its issues 2 and 3): in a shell's script a bash array's value was shown whole (its `(`
-    // ended an empty value), `NAME+=v` and `NAME[0]=v` weren't matched, and a double-quoted `$( )` ended at its first
-    // inner quote, so what followed an inner blank showed: `AUTH=••• more")"`.
-    let hide = |argv: &[&str]| crate::picture::exec_args(&argv.iter().map(|a| a.to_string()).collect::<Vec<_>>(), false);
-    let script = |text: &str| hide(&["bash", "-c", text])[2].clone();
-    // An array: through its `)`, the quotes and nesting in it; the command after stays.
-    assert_eq!(script("KEYS=(abc def) ./run"), "KEYS=••• ./run");
-    assert_eq!(script("KEYS=(\"a b\" $(cat k) (x)) ./run --fast"), "KEYS=••• ./run --fast");
-    // An append and an array's element (or both): hidden the way NAME=value is.
-    assert_eq!(script("TOKEN+=hunter2 make"), "TOKEN+=••• make");
-    assert_eq!(script("ARR[0]=hunter2 ARR[$i]=x MAP[\"a b\"]+=y cmd"), "ARR[0]=••• ARR[$i]=••• MAP[\"a b\"]+=••• cmd");
-    // Double quotes around $( ), ${ } and `…`: the quotes inside them are their own.
-    assert_eq!(script("AUTH=\"$(printf \"%s\" \"admin:hunter2 more\")\" curl -s x"), "AUTH=••• curl -s x");
-    assert_eq!(script("TOKEN=\"$(cat \"my file\")\" ./run"), "TOKEN=••• ./run");
-    assert_eq!(script("A=\"it's ${X:-\"a b\"} `echo \"c d\"`\" B=2 c"), "A=••• B=••• c");
-    assert_eq!(script("X=$((1+2)) ./run"), "X=••• ./run");
-    // Any other word: to its end, as ever, in each form.
-    assert_eq!(hide(&["make", "CFLAGS+=-O2 -g", "ARR[1]=x y", "KEYS=(a b)"]), ["make", "CFLAGS+=•••", "ARR[1]=•••", "KEYS=•••"]);
-    // What stays as it was: lower-case names, options, no value, brackets that aren't an element's.
-    let kept = ["make", "a+=b", "x[0]=1", "-DFOO+=1", "--opt+=2", "ARR[0]", "EMPTY+=", "ARR[0]=", "A[]", "[A]=1", "A+B", "A[x=1"];
-    assert_eq!(hide(&kept), kept);
-    assert_eq!(script("a+=b x[1]=2 echo ARR[0] done"), "a+=b x[1]=2 echo ARR[0] done");
-    // Backslashes as before: an escaped quote or blank is the value's.
-    assert_eq!(script("A=\"x\\\" y\" B=a\\ b c"), "A=••• B=••• c");
-    // Odd input, unclosed or unbalanced: no panic, each value where sh would stop.
-    for (text, shown) in [("A=(b c", "A=•••"), ("A=\"$(b", "A=•••"), ("A=x) y", "A=•••) y"), ("A=$(b)) c", "A=•••) c"), ("Ü=1 A=é\\ü b", "Ü=1 A=••• b")] {
-        assert_eq!(script(text), shown, "{text}");
-    }
-    // Deep or long: no stack runs out (a megabyte of `$(`), and each byte is looked at a few times at most, never
-    // again for every bracket (200,000 `A[` with no `]`: a look to the end at each would be 4e10 looks).
-    let t = std::time::Instant::now();
-    for deep in ["A=".to_string() + &"$(".repeat(500_000), "A=(".to_string() + &"(\"$(".repeat(300_000), "A[".repeat(200_000), "A[B]".repeat(250_000) + "=1"] {
-        for script in [true, false] {
-            let out = crate::picture::hide_values(&deep, script);
-            assert!(out.len() <= deep.len() + crate::picture::HELD_VALUE.len(), "{}", out.len());
-        }
-    }
-    assert!(t.elapsed() < std::time::Duration::from_secs(10), "{:?}", t.elapsed());
+    assert_eq!(list[0]["argv"], serde_json::json!(["env", "GITHUB_TOKEN=ghp_secret1", "gh", "api", "/user"]));
+    assert_eq!(list[1]["argv"], serde_json::json!(["bash", "-c", "cd /w/p && mysql -psecret2 db | tee log"]));
 }
 
 #[test]

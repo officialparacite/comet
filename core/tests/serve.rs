@@ -514,11 +514,11 @@ fn the_settings_answer_carries_the_monitors_view() {
 
 #[test]
 fn the_settings_answer_carries_the_show_switches() {
-    // (SHOW-E) Settings › Show: every answer has all six switches and why
+    // (SHOW-E) Settings › Show: every answer has all five switches and why
     // one can't act here (null: it can); `settings show KEY on|off` changes
     // that key alone; settings.json keeps only the switches that are on.
     let f = Fake::new("serve-show-settings");
-    const KEYS: [&str; 6] = ["library", "repeats", "backups", "shells", "others", "values"];
+    const KEYS: [&str; 5] = ["library", "repeats", "backups", "shells", "others"];
     let s = f.run_ok(&["settings"]).unwrap();
     for k in KEYS {
         assert_eq!(s["show"][k], false, "{k}: {s}");
@@ -541,7 +541,7 @@ fn the_settings_answer_carries_the_show_switches() {
         }
     }
     let file: Value = serde_json::from_str(&std::fs::read_to_string(f.config.join("settings.json")).unwrap()).unwrap();
-    assert_eq!(file, json!({"show": {"library": true, "repeats": true, "backups": true, "shells": true, "others": true, "values": true}}));
+    assert_eq!(file, json!({"show": {"library": true, "repeats": true, "backups": true, "shells": true, "others": true}}));
     for k in KEYS {
         let s = f.run_ok(&["settings", "show", k, "off"]).unwrap();
         on.retain(|x| *x != k);
@@ -551,10 +551,12 @@ fn the_settings_answer_carries_the_show_switches() {
     }
     assert_eq!(std::fs::read_to_string(f.config.join("settings.json")).unwrap().trim(), "{}", "show went with its last switch");
     // Words it can't be: bad_args, nothing written.
-    f.run_ok(&["settings", "show", "values", "on"]).unwrap();
+    f.run_ok(&["settings", "show", "backups", "on"]).unwrap();
     let before = std::fs::read_to_string(f.config.join("settings.json")).unwrap();
     for (args, says) in [
-        (&["settings", "show", "lib", "on"][..], "Show's switches are library, repeats, backups, shells, others and values, not lib"),
+        (&["settings", "show", "lib", "on"][..], "Show's switches are library, repeats, backups, shells and others, not lib"),
+        // (Values in commands went on Dec 14 2026: every command line is shown in full.)
+        (&["settings", "show", "values", "on"], "Show's switches are library, repeats, backups, shells and others, not values"),
         (&["settings", "show", "library", "yes"], "a Show switch is on or off, not yes"),
         (&["settings", "show", "library"], "show KEY on|off"),
     ] {
@@ -701,10 +703,10 @@ fn next_gives_each_circle_every_place_since_the_callers_picture() {
 #[test]
 fn with_every_show_switch_on_an_exec_environment_is_in_no_answer_and_no_log() {
     // (SHOW-E) An exec's environment holds TOKEN=env-secret: with every Show
-    // switch on (values shown too), its command shows as typed, and the
-    // environment is in no picture, no execs answer and nothing serve logs.
+    // switch on, its command shows as typed, and the environment is in no
+    // picture, no execs answer and nothing serve logs.
     let mut f = Fake::new("serve-show-env");
-    for k in ["library", "repeats", "backups", "shells", "others", "values"] {
+    for k in ["library", "repeats", "backups", "shells", "others"] {
         assert!(f.run_ok(&["settings", "show", k, "on"]).is_some(), "{k}");
     }
     f.start();
@@ -717,8 +719,8 @@ fn with_every_show_switch_on_an_exec_environment_is_in_no_answer_and_no_log() {
     f.watcher("events.pipe", &lines);
     wait_for("make's comet", Duration::from_secs(5), || circle(&f.next(&["--wait", "0.3"]), "make").is_some());
     let p = f.next(&["--wait", "0"]);
-    assert_eq!(circle(&p, "make").unwrap()["argv"], json!(["make", "API=x1"]), "values shown");
-    assert_eq!(p["show"]["values"], true);
+    assert_eq!(circle(&p, "make").unwrap()["argv"], json!(["make", "API=x1"]), "as typed");
+    assert!(p["show"].get("values").is_none(), "{}", p["show"]);
     assert!(!p.to_string().contains("env-secret"));
     let e = f.run_ok(&["execs", "--after", "0"]).unwrap();
     assert!(e.to_string().contains("API=x1") && !e.to_string().contains("env-secret"), "{e}");
@@ -755,7 +757,7 @@ fn execs_tell_of_programs_started_in_terminals_while_the_watcher_runs() {
     assert_eq!((first["seq"].as_u64(), first["skipped"].as_u64()), (Some(0), Some(0)), "{first}");
     let waiter = f.command(&["execs", "--after", "0", "--wait", "10"]).stdout(Stdio::piped()).spawn().unwrap();
     std::thread::sleep(Duration::from_millis(300));
-    // `env CARGO_TOKEN=... cargo`: env's exec, its value hidden.
+    // `env CARGO_TOKEN=... cargo`: env's exec, as typed (nothing masked since Dec 14 2026).
     let mut lines = f.program(SHELL, shell_start, 4400, "/usr/bin/env", &[]);
     lines[2] = lines[2].replace(r#""args":["env"]"#, r#""args":["env","CARGO_TOKEN=secret3","cargo"]"#);
     assert!(lines[2].contains("secret3"), "{}", lines[2]);
@@ -770,7 +772,7 @@ fn execs_tell_of_programs_started_in_terminals_while_the_watcher_runs() {
     let x = &execs[0];
     assert_eq!(
         (x["pid"].as_i64(), x["ppid"].as_i64(), x["name"].as_str(), x["terminal"].as_str(), x["space"].as_str(), &x["argv"], &x["ended"]),
-        (Some(4400), Some(SHELL as i64), Some("env"), Some("t1"), Some("sp1"), &json!(["env", "CARGO_TOKEN=•••", "cargo"]), &Value::Null),
+        (Some(4400), Some(SHELL as i64), Some("env"), Some("t1"), Some("sp1"), &json!(["env", "CARGO_TOKEN=secret3", "cargo"]), &Value::Null),
         "{e}"
     );
     assert_eq!((x["seq"].as_u64(), e["seq"].as_u64()), (Some(1), Some(1)), "{e}");
@@ -781,7 +783,7 @@ fn execs_tell_of_programs_started_in_terminals_while_the_watcher_runs() {
     assert_eq!((after["watching"].as_bool(), &after["execs"], after["seq"].as_u64()), (Some(true), &json!([]), Some(1)), "{after}");
     let again = f.run_ok(&["execs", "--after", "0"]).unwrap();
     assert_eq!(again["execs"][0]["pid"], 4400, "{again}");
-    assert!(!again.to_string().contains("secret3"), "{again}");
+    assert_eq!(again["execs"][0]["argv"][1], "CARGO_TOKEN=secret3", "{again}");
     // The monitor closed: the space's record goes, its execs with it, and the
     // watcher isn't wanted: none listed, every one after N counted.
     f.run_ok(&["close", "--space", "sp1"]).unwrap();

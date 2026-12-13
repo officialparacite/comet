@@ -18,7 +18,6 @@
     "repeats": true,
     "backups": true,
     "shells": true,
-    "others": true,
-    "values": true
+    "others": true
   }
 }

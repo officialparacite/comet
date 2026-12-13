@@ -37,8 +37,8 @@ pub const MISSED_NS: i64 = NS_PER_S;
 
 /// A program started in the family of a terminal of a space comet records
 /// now (watched: open, or watched all the time), as the watcher saw its exec:
-/// what `comet-core execs` answers (its command as pictures cut one, the
-/// values of NAME=value hidden: picture::exec_args).
+/// what `comet-core execs` answers (its command as pictures cut one, in
+/// full: picture::short_args).
 #[derive(Debug, Clone)]
 pub struct ExecSeen {
     /// Its number: execs are numbered 1, 2, ... as the engine takes them
@@ -52,12 +52,9 @@ pub struct ExecSeen {
     pub pid: i32,
     pub ppid: Option<i32>,
     pub name: String,
-    /// Its command as pictures show it, its values hidden (`argv`) and as
-    /// typed (`typed`, Settings › Show › Values in commands on), each word
-    /// cut as pictures cut one (ARG_CHARS: the review of SHOW-E, its
-    /// finding 8), so the switch acts at once on the kept ones too.
+    /// Its command as pictures show it: as typed, each word cut as pictures
+    /// cut one (ARG_CHARS: the review of SHOW-E, its finding 8).
     pub argv: Vec<String>,
-    pub typed: Vec<String>,
     pub argc: usize,
     /// The terminal's address, and its space's id and index.
     pub terminal: String,
@@ -1084,9 +1081,8 @@ impl Engine {
     /// Process `p` started a program at `at`: kept for `execs` only when
     /// it's in the family of a terminal of a space comet records now, the
     /// rule pictures follow (DESIGN §4: events outside the watched spaces are
-    /// thrown away at once), its command cut as pictures cut one and the
-    /// values of its NAME=value words hidden (an earlier command line, `env
-    /// TOKEN=... cmd`, is in no picture). Numbered as it's taken.
+    /// thrown away at once), its command cut as pictures cut one. Numbered
+    /// as it's taken.
     fn saw_exec(&mut self, p: Pidx, at: i64) {
         let pr = &self.procs.list[p];
         let Some(t) = pr.terminal else { return };
@@ -1101,10 +1097,7 @@ impl Engine {
             pid: pr.pid,
             ppid: pr.parent.map(|u| self.procs.list[u].pid),
             name: pr.name.clone(),
-            // Both ways, cut: `execs` answers by Settings › Show › Values in
-            // commands then.
-            argv: picture::exec_args(&pr.argv, false),
-            typed: picture::exec_args(&pr.argv, true),
+            argv: picture::short_args(&pr.argv),
             argc: pr.argv.len(),
             terminal: term.address.clone(),
             space: self.herdr.spaces[si].id.clone(),
@@ -1155,7 +1148,7 @@ impl Engine {
                 let ended = self.procs.list.get(e.p).filter(|pr| !pr.free && pr.start == e.start && pr.pid == e.pid).and_then(|pr| pr.ended).map(ms);
                 serde_json::json!({
                     "seq": e.seq, "at": ms(e.at), "pid": e.pid, "ppid": e.ppid, "name": e.name,
-                    "argv": if self.settings.show.values { &e.typed } else { &e.argv }, "argc": e.argc,
+                    "argv": &e.argv, "argc": e.argc,
                     "terminal": e.terminal, "space": e.space, "ended": ended,
                 })
             })

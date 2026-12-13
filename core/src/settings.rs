@@ -343,14 +343,15 @@ pub struct Show {
     pub shells: bool,
     /// Other accounts' events taken, as outsiders' (engine.rs take).
     pub others: bool,
-    /// NAME=value values shown in commands (picture.rs exec_args).
-    pub values: bool,
 }
 
 /// The Show switches' keys, in settings.json's and the answer's order.
-pub const SHOW_KEYS: [&str; 6] = ["library", "repeats", "backups", "shells", "others", "values"];
+/// (`values`, Values in commands, went on Dec 14 2026: command lines are
+/// shown in full, nothing in them hidden, so a file holding it is refused as
+/// any unknown key is.)
+pub const SHOW_KEYS: [&str; 5] = ["library", "repeats", "backups", "shells", "others"];
 /// A word that isn't a Show switch, or a value that isn't on or off.
-pub const SHOW_HOLDS: &str = "library, repeats, backups, shells, others and values";
+pub const SHOW_HOLDS: &str = "library, repeats, backups, shells and others";
 /// Why Other accounts' programs can't act on Linux yet (the settings
 /// answer's `show_why.others`).
 pub const OTHERS_ON_LINUX: &str =
@@ -363,8 +364,7 @@ fn show_is(key: &str) -> &'static str {
         "repeats" => "it's true (each run its own comet) or false (runs of one name under one parent share a comet)",
         "backups" => "it's true (a save's backup file gets its own row) or false (counted, not drawn)",
         "shells" => "it's true (every terminal's shell a comet, idle ones too) or false (an agent stands for its shell)",
-        "others" => "it's true (other accounts' programs shown) or false (counted, not drawn)",
-        _ => "it's true (values in commands shown) or false (written NAME=•••)",
+        _ => "it's true (other accounts' programs shown) or false (counted, not drawn)",
     }
 }
 
@@ -377,7 +377,6 @@ impl Show {
             "backups" => self.backups,
             "shells" => self.shells,
             "others" => self.others,
-            "values" => self.values,
             _ => return None,
         })
     }
@@ -390,7 +389,6 @@ impl Show {
             "backups" => &mut self.backups,
             "shells" => &mut self.shells,
             "others" => &mut self.others,
-            "values" => &mut self.values,
             _ => return false,
         };
         *slot = on;
@@ -409,7 +407,7 @@ impl Show {
     }
 }
 
-/// settings.json's `show`: an object of the six switches, each true or
+/// settings.json's `show`: an object of the five switches, each true or
 /// false, a missing one false. Anything else is refused where it is in the
 /// file (serde_json says the line and column).
 impl<'de> Deserialize<'de> for Show {
@@ -1318,11 +1316,13 @@ mod tests {
         // object: refused with what it can be, where it is in the file.
         for (text, says) in [
             ("{\"show\": {\"library\": \"yes\"}}", "show.library is \"yes\": it's true (library reads drawn as dim rows) or false (counted, not drawn)"),
-            ("{\"show\": {\"values\": 1}}", "show.values is 1: it's true (values in commands shown) or false (written NAME=•••)"),
+            ("{\"show\": {\"backups\": 1}}", "show.backups is 1: it's true (a save's backup file gets its own row) or false (counted, not drawn)"),
+            // (Values in commands went on Dec 14 2026: refused as any unknown key.)
+            ("{\"show\": {\"values\": true}}", "show has values: it holds library, repeats, backups, shells and others"),
             ("{\"show\": {\"others\": null}}", "show.others is null: it's true (other accounts' programs shown) or false"),
-            ("{\"show\": {\"x\": true}}", "show has x: it holds library, repeats, backups, shells, others and values"),
+            ("{\"show\": {\"x\": true}}", "show has x: it holds library, repeats, backups, shells and others"),
             ("{\"show\": {\"Library\": true}}", "show has Library: it holds"),
-            ("{\"show\": true}", "show is true: it's an object of library, repeats, backups, shells, others and values"),
+            ("{\"show\": true}", "show is true: it's an object of library, repeats, backups, shells and others"),
             ("{\"show\": null}", "show is null: it's an object of"),
         ] {
             let e = Settings::parse(text, Platform::Mac).unwrap_err();
@@ -1336,7 +1336,8 @@ mod tests {
             assert_eq!(c(&format!("show {key} off")).unwrap(), Change::Show(key, false));
         }
         for (bad, says) in [
-            ("show lib on", "Show's switches are library, repeats, backups, shells, others and values, not lib"),
+            ("show lib on", "Show's switches are library, repeats, backups, shells and others, not lib"),
+            ("show values on", "Show's switches are library, repeats, backups, shells and others, not values"),
             ("show Library on", "not Library"),
             ("show library yes", "a Show switch is on or off, not yes"),
             ("show library true", "a Show switch is on or off, not true"),
@@ -1372,18 +1373,18 @@ mod tests {
         assert_eq!(read(&path), serde_json::json!({"trail": 20}), "show went with its last key");
         // Off when it's off already writes nothing new; a false written by
         // hand is dropped with the next change.
-        Settings::change(&path, Platform::Mac, &Change::Show("values", false)).unwrap();
+        Settings::change(&path, Platform::Mac, &Change::Show("backups", false)).unwrap();
         assert_eq!(read(&path), serde_json::json!({"trail": 20}));
         std::fs::write(&path, "{\"show\": {\"library\": false, \"others\": true}}").unwrap();
         Settings::change(&path, Platform::Mac, &Change::Show("repeats", true)).unwrap();
         assert_eq!(read(&path), serde_json::json!({"show": {"others": true, "repeats": true}}));
         // A broken show is said as the file has it, and nothing is written.
         std::fs::write(&path, "{\"show\": {\"library\": \"yes\"}}").unwrap();
-        let e = Settings::change(&path, Platform::Mac, &Change::Show("values", true)).unwrap_err();
+        let e = Settings::change(&path, Platform::Mac, &Change::Show("backups", true)).unwrap_err();
         assert!(e.message.contains("show.library is \"yes\"") && e.message.contains("at line 1 column"), "{}", e.message);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\"show\": {\"library\": \"yes\"}}");
         std::fs::write(&path, "{\"show\": 3}").unwrap();
-        let e = Settings::change(&path, Platform::Mac, &Change::Show("values", false)).unwrap_err();
+        let e = Settings::change(&path, Platform::Mac, &Change::Show("backups", false)).unwrap_err();
         assert!(e.message.contains("show is 3"), "{}", e.message);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\"show\": 3}");
         // Why a switch can't act: only others, on Linux.

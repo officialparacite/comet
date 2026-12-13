@@ -40,6 +40,10 @@ pub const TOUCHED: usize = 4_000;
 /// Sensitive and alerted ones are sent whatever their age.
 pub const ROW_LIFE_AND_HISTORY_NS: i64 = (5 + 30) * 60 * NS_PER_S;
 
+/// A command line as pictures, `execs` and History keep it: in full, as
+/// typed (the owner, Dec 14 2026: "drop the mask"; nothing in it is hidden
+/// or masked), cut to ARGS words of ARG_CHARS characters each, a cut word
+/// ending in `…` (`argc` says how many words there were).
 pub fn short_args(argv: &[String]) -> Vec<String> {
     argv.iter()
         .take(ARGS)
@@ -48,164 +52,6 @@ pub fn short_args(argv: &[String]) -> Vec<String> {
             None => a.clone(),
         })
         .collect()
-}
-
-/// What a value held back reads (Settings › Show › Values in commands off):
-/// `NAME=•••`. A word cut at ARG_CHARS ends in `…` instead (a cut, not a
-/// value held back).
-pub const HELD_VALUE: &str = "•••";
-
-/// A command as `comet-core execs` and a picture answer it: the value of each
-/// environment-style assignment hidden (NAME=••• for `[A-Z_][A-Z0-9_]*=` and
-/// a value: `env GITHUB_TOKEN=••• gh api`, `bash -c 'API_KEY=••• ./deploy'`)
-/// and each well-known secret's value masked (`***`: secrets.rs, part
-/// ENG-HIST3) unless `values` (Settings › Show › Values in commands) shows
-/// them, then cut as pictures cut one. History always hides and masks them
-/// (a run can go to disk).
-pub fn exec_args(argv: &[String], values: bool) -> Vec<String> {
-    if values {
-        return short_args(argv);
-    }
-    // A panic anywhere in masking, whatever its cause, masks the whole
-    // command line and never reaches serve's thread (part ENG-HIST5, the
-    // third review's finding 1).
-    crate::secrets::caught(|| {
-        let hidden: Vec<String> = argv
-            .iter()
-            .take(ARGS)
-            .enumerate()
-            .map(|(i, a)| hide_values(a, i > 0 && is_script_flag(&argv[i - 1])))
-            .collect();
-        short_args(&crate::secrets::mask(&hidden))
-    })
-    .unwrap_or_else(|| crate::secrets::masked_whole(argv.len().min(ARGS)))
-}
-
-/// `-c`, or a cluster of short options ending in it (`-lc`, `-ec`): the word
-/// after it is a shell's script.
-fn is_script_flag(w: &str) -> bool {
-    w.len() >= 2 && w.starts_with('-') && w.ends_with('c') && w[1..].bytes().all(|b| b.is_ascii_alphabetic())
-}
-
-/// `word` with each assignment's value hidden: `NAME=v` as `NAME=•••`, and
-/// bash's `NAME+=v` (an append) and `NAME[KEY]=v` (an array's element) as
-/// `NAME+=•••` and `NAME[KEY]=•••` (HELD_VALUE). A NAME starts the word or follows a
-/// character that isn't a letter, a digit, `_` or `-` (`--opt=value`,
-/// `-DDEBUG=1`, `fooBAR=1` and lower-case names stay). In a shell's `script`,
-/// a value ends where sh ends it (value_end), so the command after it stays;
-/// in any other word it runs to the word's end, since the shell that made the
-/// word took its quotes (`env 'PASSWORD=a b c' cmd`).
-pub fn hide_values(word: &str, script: bool) -> String {
-    #[cfg(test)]
-    if crate::secrets::FAIL.with(std::cell::Cell::get) == 2 {
-        panic!("a planted panic while hiding the values of {word:?}");
-    }
-    let b = word.as_bytes();
-    let mut out = String::with_capacity(word.len());
-    let (mut i, mut copied) = (0, 0);
-    while i < b.len() {
-        let starts = (b[i].is_ascii_uppercase() || b[i] == b'_') && (i == 0 || !(b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'_' || b[i - 1] == b'-'));
-        if !starts {
-            i += 1;
-            continue;
-        }
-        let mut j = i + 1;
-        while j < b.len() && (b[j].is_ascii_uppercase() || b[j].is_ascii_digit() || b[j] == b'_') {
-            j += 1;
-        }
-        let name = j;
-        // An array's element, `NAME[KEY]=` (a KEY with no `[`, `]` or `=`,
-        // so no byte is looked at twice however the brackets come).
-        if b.get(j) == Some(&b'[') {
-            match b[j + 1..].iter().position(|&c| matches!(c, b'[' | b']' | b'=')) {
-                Some(k) if b[j + 1 + k] == b']' => j += k + 2,
-                _ => {
-                    i = name;
-                    continue;
-                }
-            }
-        }
-        // An append, `NAME+=`.
-        if b.get(j) == Some(&b'+') {
-            j += 1;
-        }
-        if b.get(j) != Some(&b'=') {
-            i = name;
-            continue;
-        }
-        let from = j + 1;
-        let end = if script { value_end(b, from) } else { b.len() };
-        if end > from {
-            out.push_str(&word[copied..from]);
-            out.push_str(HELD_VALUE);
-            copied = end;
-        }
-        i = end.max(from);
-    }
-    out.push_str(&word[copied..]);
-    out
-}
-
-/// Where a value in a shell's script, starting at `i`, ends as sh reads it:
-/// at an unquoted blank or one of ; & | < > ( ), quotes, `…`, $( ), ${ } and
-/// a bash array's ( ) (a value starting with one: `KEYS=(abc def)`) taken
-/// whole, and quotes inside $( ) and ${ } nested as sh nests them, in double
-/// quotes too (`AUTH="$(printf "%s" "a b")"`). A byte index of `b` at an
-/// ASCII byte or the end, so always a character boundary. What's open is a
-/// stack, not a recursion: no nesting however deep can run out of stack.
-fn value_end(b: &[u8], mut i: usize) -> usize {
-    #[derive(Clone, Copy, PartialEq)]
-    enum Open {
-        /// $( ), $(( )), a ( ) inside one, an array's ( ): a ) closes it.
-        Paren,
-        /// ${ }: a } closes it.
-        Brace,
-        /// " ": a " closes it; inside, $( ), ${ } and `…` open.
-        Quote,
-    }
-    let mut open: Vec<Open> = Vec::new();
-    let close = |from: usize, q: u8| b[from.min(b.len())..].iter().position(|&c| c == q).map_or(b.len(), |k| from + k + 1);
-    if b.get(i) == Some(&b'(') {
-        open.push(Open::Paren);
-        i += 1;
-    }
-    while i < b.len() {
-        let sub = b.get(i + 1).copied();
-        match (open.last().copied(), b[i]) {
-            (_, b'\\') => i += 2,
-            (Some(Open::Quote), b'"') => {
-                open.pop();
-                i += 1;
-            }
-            (_, b'$') if sub == Some(b'(') => {
-                open.push(Open::Paren);
-                i += 2;
-            }
-            (_, b'$') if sub == Some(b'{') => {
-                open.push(Open::Brace);
-                i += 2;
-            }
-            (_, b'`') => i = close(i + 1, b'`'),
-            (Some(Open::Quote), _) => i += 1,
-            (_, b'\'') => i = close(i + 1, b'\''),
-            (_, b'"') => {
-                open.push(Open::Quote);
-                i += 1;
-            }
-            (Some(Open::Paren), b'(') => {
-                open.push(Open::Paren);
-                i += 1;
-            }
-            (Some(Open::Paren), b')') | (Some(Open::Brace), b'}') => {
-                open.pop();
-                i += 1;
-            }
-            (Some(_), _) => i += 1,
-            (None, b' ' | b'\t' | b'\n' | b';' | b'&' | b'|' | b'<' | b'>' | b'(' | b')') => break,
-            (None, _) => i += 1,
-        }
-    }
-    i.min(b.len())
 }
 
 #[derive(Debug, Serialize)]
@@ -1154,8 +1000,7 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> (Vec<ProcEntry>, Vec
                 pid: r.pid,
                 name,
                 argc: rargv.len(),
-                // (The owner, Dec 10 2026: pictures hide NAME=value values too, as execs does.)
-                argv: exec_args(rargv, inp.show.values),
+                argv: short_args(rargv),
                 terminal: term,
                 tab,
                 agent,

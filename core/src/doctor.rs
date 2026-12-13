@@ -1167,8 +1167,8 @@ pub fn doctor(paths: &Paths, o: &Options) -> Vec<Check> {
     out
 }
 
-/// The bugs comet-core caught and lived through (caught.rs: a panic in
-/// masking a command line or in one of History's threads), each kind's count
+/// The bugs comet-core caught and lived through (caught.rs: a panic in one
+/// of History's threads), each kind's count
 /// and its newest place in the source; None when there are none. `status`
 /// is serve's answer while it runs (its counts since it started); without
 /// it, the last serve's, from its state folder's caught.json.
@@ -1223,7 +1223,7 @@ fn track_said(serve: Option<Option<String>>, file: Option<crate::err::Error>) ->
 }
 
 /// The Show switches that are on, for the settings line ("; shown: library
-/// reads drawn, values in commands shown"); nothing while every one is off
+/// reads drawn, every terminal's shell a comet"); nothing while every one is off
 /// (comet's defaults).
 fn show_said(s: &Settings) -> String {
     let parts: Vec<&str> = s
@@ -1235,8 +1235,7 @@ fn show_said(s: &Settings) -> String {
             "repeats" => "each run its own comet",
             "backups" => "backup files in saves shown",
             "shells" => "every terminal's shell a comet",
-            "others" => "other accounts' programs shown",
-            _ => "values in commands shown",
+            _ => "other accounts' programs shown",
         })
         .collect();
     match parts.is_empty() {
@@ -1453,18 +1452,22 @@ mod tests {
         // not serve runs, doctor says the bugs it caught (each kind's count
         // and newest place), and nothing when there are none.
         let d = crate::temp::TempDir::new("doctor-caught");
-        let none = serde_json::json!({"pid": 7, "caught": {"masking": {"n": 0, "at": null}, "history_asks": {"n": 0, "at": null}}});
+        let none = serde_json::json!({"pid": 7, "caught": {"history_asks": {"n": 0, "at": null}, "history_drops": {"n": 0, "at": null}}});
         assert!(caught_check(&Some(none), d.path()).is_none(), "none: no line");
-        let some = serde_json::json!({"pid": 7, "caught": {"masking": {"n": 3, "at": "src/secrets.rs:501"}, "history_asks": {"n": 1, "at": "src/history.rs:2400"}, "history_parts": {"n": 0, "at": null}}});
+        let some = serde_json::json!({"pid": 7, "caught": {"history_drops": {"n": 3, "at": "src/serve.rs:501"}, "history_asks": {"n": 1, "at": "src/history.rs:2400"}, "history_parts": {"n": 0, "at": null}}});
         let c = caught_check(&Some(some), d.path()).expect("a line");
         assert!(!c.ok && c.name == "caught bugs", "{}", c.say);
-        assert!(c.say.starts_with("comet-core serve (pid 7) caught bugs since it started") && c.say.contains("masking a command line failed 3 times, the newest at src/secrets.rs:501"), "{}", c.say);
+        assert!(c.say.starts_with("comet-core serve (pid 7) caught bugs since it started") && c.say.contains("freeing History's memory failed 3 times, the newest at src/serve.rs:501"), "{}", c.say);
         assert!(c.say.contains("a History ask failed once, the newest at src/history.rs:2400") && !c.say.contains("part"), "{}", c.say);
         // serve not running: the file the last one wrote, if any.
         assert!(caught_check(&None, d.path()).is_none(), "no file: no line");
-        std::fs::write(d.path().join(crate::caught::FILE), r#"{"comet":1,"kind":"caught","pid":9,"started":1,"masking":{"n":2,"at":"src/secrets.rs:9"}}"#).unwrap();
+        std::fs::write(d.path().join(crate::caught::FILE), r#"{"comet":1,"kind":"caught","pid":9,"started":1,"history_parts":{"n":2,"at":"src/history.rs:9"}}"#).unwrap();
         let c = caught_check(&None, d.path()).expect("the last serve's");
-        assert!(c.say.starts_with("the last comet-core serve (pid 9) caught bugs") && c.say.contains("failed 2 times, the newest at src/secrets.rs:9"), "{}", c.say);
+        assert!(c.say.starts_with("the last comet-core serve (pid 9) caught bugs") && c.say.contains("failed 2 times, the newest at src/history.rs:9"), "{}", c.say);
+        // (A file of a serve from before Dec 14 2026 may still count masking,
+        // which is gone: none of it is said.)
+        std::fs::write(d.path().join(crate::caught::FILE), r#"{"comet":1,"kind":"caught","pid":9,"started":1,"masking":{"n":2,"at":"src/secrets.rs:9"}}"#).unwrap();
+        assert!(caught_check(&None, d.path()).is_none(), "masking's count is no kind of today's");
         // And what serve writes is what doctor reads.
         crate::caught::save(d.path(), 5);
         let v = crate::caught::load(d.path()).expect("written");
@@ -1520,7 +1523,6 @@ mod tests {
             ("backups", "backup files in saves shown"),
             ("shells", "every terminal's shell a comet"),
             ("others", "other accounts' programs shown"),
-            ("values", "values in commands shown"),
         ];
         for (key, says) in words {
             let mut s = d.clone();

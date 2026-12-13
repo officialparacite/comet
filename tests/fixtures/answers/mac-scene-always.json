@@ -3362,7 +3362,7 @@
  "unseen": 1,
  "hidden_reads": 6872,
  "missed": 0,
- "show": {"library":false,"repeats":false,"backups":false,"shells":false,"others":false,"values":false},
+ "show": {"library":false,"repeats":false,"backups":false,"shells":false,"others":false},
  "held": {"others":0,"backups":1,"idle":0}},
 {"seq": 116,
  "at": 1796731748707,
@@ -6894,6 +6894,6 @@
  "unseen": 0,
  "hidden_reads": 7512,
  "missed": 0,
- "show": {"library":false,"repeats":false,"backups":false,"shells":false,"others":false,"values":false},
+ "show": {"library":false,"repeats":false,"backups":false,"shells":false,"others":false},
  "held": {"others":0,"backups":1,"idle":0}}
 ]

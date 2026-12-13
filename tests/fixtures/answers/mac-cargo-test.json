@@ -1243,7 +1243,7 @@
  "unseen": 0,
  "hidden_reads": 400,
  "missed": 0,
- "show": {"library":false,"repeats":false,"backups":false,"shells":false,"others":false,"values":false},
+ "show": {"library":false,"repeats":false,"backups":false,"shells":false,"others":false},
  "held": {"others":0,"backups":0,"idle":0}},
 {"seq": 25,
  "at": 1796723350984,
@@ -2689,6 +2689,6 @@
  "unseen": 0,
  "hidden_reads": 1665,
  "missed": 0,
- "show": {"library":false,"repeats":false,"backups":false,"shells":false,"others":false,"values":false},
+ "show": {"library":false,"repeats":false,"backups":false,"shells":false,"others":false},
  "held": {"others":0,"backups":0,"idle":0}}
 ]

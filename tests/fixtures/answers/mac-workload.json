@@ -55,6 +55,6 @@
  "unseen": 2,
  "hidden_reads": 637,
  "missed": 0,
- "show": {"library":false,"repeats":false,"backups":false,"shells":false,"others":false,"values":false},
+ "show": {"library":false,"repeats":false,"backups":false,"shells":false,"others":false},
  "held": {"others":0,"backups":0,"idle":0}}
 ]

@@ -238,7 +238,9 @@ pub struct RunInfo {
     /// ns.
     pub start: i64,
     pub name: String,
-    /// As pictures cut it, values always hidden (it can go to disk).
+    /// As typed, cut as pictures cut it (picture.rs `short_args`): in full,
+    /// nothing masked, in memory, in its files and in every answer (the
+    /// owner, Dec 14 2026).
     pub argv: Vec<String>,
     pub argc: usize,
     /// ns; None while it runs (or not known).
@@ -761,7 +763,7 @@ impl Store {
                     pid: pr.pid,
                     start: pr.start,
                     name: pr.name.clone(),
-                    argv: crate::picture::exec_args(&pr.argv, false),
+                    argv: crate::picture::short_args(&pr.argv),
                     argc: pr.argv.len(),
                     ended: pr.ended,
                     ids: Vec::new(),
@@ -793,7 +795,7 @@ impl Store {
         if run.execs != pr.execs {
             run.execs = pr.execs;
             run.info.name = pr.name.clone();
-            run.info.argv = crate::picture::exec_args(&pr.argv, false);
+            run.info.argv = crate::picture::short_args(&pr.argv);
             run.info.argc = pr.argv.len();
         }
         if run.info.ids.last().map(String::as_str) != Some(cid) {

@@ -1261,10 +1261,12 @@ fn history_asks_come_in_pages_that_add_up_to_the_whole() {
 }
 
 #[test]
-fn secrets_in_command_lines_never_reach_historys_files_or_answers() {
-    // The review's finding 15 (ARCC asked first: nothing on argv; the
-    // lead's list of shapes).
-    let d = TempDir::new("hist-secrets");
+fn command_lines_are_kept_in_full_in_historys_memory_its_files_and_its_answers() {
+    // The owner, Dec 14 2026: "drop the mask" (the review's finding 15 had
+    // History mask secrets' values; the sixth review found that masking made
+    // agents' commands unreadable). Each run's command line as typed, cut as
+    // pictures cut one: in the picture, in History's answer, in its files.
+    let d = TempDir::new("hist-in-full");
     let dir = d.path().join("history");
     let mut s = S::new();
     s.e.watched[0].hist.dir = Some(dir.clone());
@@ -1272,30 +1274,45 @@ fn secrets_in_command_lines_never_reach_historys_files_or_answers() {
     s.at(20, shell.clone(), What::Other("lookup".into()));
     s.fork(1_000, &shell, &proc(30, 20, "/bin/zsh"));
     let curl = proc(30, 20, "/usr/bin/curl");
-    s.exec(1_001, &curl, "/usr/bin/curl", &["curl", "-H", "Authorization: Bearer tok3n-SECRET", "https://me:pa55w0rd@x.io/?access_token=QQQ"]);
+    let typed = ["curl", "-H", "Authorization: Bearer tok3n-SECRET", "https://me:pa55w0rd@x.io/?access_token=QQQ", "GITHUB_TOKEN=ghp_madeup1"];
+    s.exec(1_001, &curl, "/usr/bin/curl", &typed);
     s.open(1_100, &curl, "/w/p/src/a.rs", false);
+    let deploy = proc(31, 20, "/bin/zsh");
+    s.fork(1_150, &shell, &deploy);
+    let script = ["bash", "-c", "cd /w/p && API_KEY=k1 security unlock-keychain -p s3cret build.keychain > /tmp/out.txt"];
+    s.exec(1_160, &deploy, "/bin/bash", &script);
+    s.open(1_170, &proc(31, 20, "/bin/bash"), "/w/p/src/b.rs", false);
+    let p = s.pic(1_175);
+    assert_eq!(circle(&p, "bash")["argv"], json!(script), "a shell's script whole");
+    let bash = circle(&p, "bash")["id"].as_str().unwrap().to_string();
+    // The same run execs again (the script's last command): its newest command line, in full.
+    let sec = ["security", "unlock-keychain", "-p", "s3cret", "build.keychain"];
+    s.exec(1_180, &proc(31, 20, "/bin/bash"), "/usr/bin/security", &sec);
+    s.open(1_190, &proc(31, 20, "/usr/bin/security"), "/w/p/src/c.rs", false);
     let p = s.pic(1_200);
+    assert_eq!(circle(&p, "curl")["argv"], json!(typed), "the picture");
+    assert_eq!(circle(&p, "security")["argv"], json!(sec), "after its exec");
     let id = circle(&p, "curl")["id"].as_str().unwrap().to_string();
-    let masked = json!(["curl", "-H", "Authorization: Bearer ***", "https://me:***@x.io/?access_token=***"]);
-    assert_eq!(circle(&p, "curl")["argv"], masked, "the picture, Values in commands off");
     let a = ask(&mut s, 1_300, &proc_ask(&id, false));
-    assert_eq!(a["runs"][0]["argv"], masked);
-    // On disk: none of it.
+    assert_eq!((a["runs"][0]["argv"].clone(), a["runs"][0]["argc"].as_u64()), (json!(typed), Some(5)), "History's answer");
+    let b = ask(&mut s, 1_300, &proc_ask(&bash, false));
+    assert_eq!((b["runs"][0]["argv"].clone(), b["runs"][0]["name"].as_str()), (json!(sec), Some("security")), "History's run after its exec");
+    // On disk, every word of it.
     s.e.watched[0].hist.mem_cap = 0;
     s.e.tick(3_000 * NS_PER_MS);
     let files = segs(&dir);
     assert!(!files.is_empty());
-    for f in files {
-        let b = std::fs::read(f).unwrap();
-        let text = String::from_utf8_lossy(&b);
-        assert!(!text.contains("tok3n") && !text.contains("pa55w0rd") && !text.contains("QQQ"), "a secret on disk");
+    let text: String = files.iter().map(|f| String::from_utf8_lossy(&std::fs::read(f).unwrap()).into_owned()).collect();
+    for w in typed.iter().chain(&sec) {
+        assert!(text.contains(w), "{w:?} on disk");
     }
-    // Values in commands on: the picture shows it whole; History keeps it masked.
-    let mut settings = s.e.settings.clone();
-    settings.show.values = true;
-    s.e.set_settings(settings);
-    assert_eq!(circle(&s.pic(3_100), "curl")["argv"][2], "Authorization: Bearer tok3n-SECRET");
-    assert_eq!(ask(&mut s, 3_100, &proc_ask(&id, false))["runs"][0]["argv"], masked);
+    // And answered so from them.
+    let a = ask(&mut s, 3_100, &proc_ask(&id, false));
+    assert_eq!(a["runs"][0]["argv"], json!(typed), "from disk");
+    // Cut as a picture cuts one: 16 words of 256 characters, `argc` the count.
+    let long: Vec<String> = (0..20).map(|i| if i == 1 { "k".repeat(300) } else { format!("w{i}") }).collect();
+    let cut = crate::picture::short_args(&long);
+    assert_eq!((cut.len(), cut[1].chars().count(), cut[1].ends_with('…')), (16, 257, true));
 }
 
 #[test]
@@ -2141,38 +2158,6 @@ fn runs_that_go_inside_the_spill_loop_stop_it_at_one_segment() {
 }
 
 // ------------------------------------------- part ENG-HIST5: the third review
-
-#[test]
-fn a_panic_while_masking_masks_a_runs_whole_command_line_in_pictures_history_and_its_files() {
-    // The third review's finding 1: a panic in masking (planted here; the
-    // review's was `%€`) ended serve. Now it masks the whole command line,
-    // where History takes a run and where a picture shows one.
-    let d = TempDir::new("hist5-mask-panic");
-    let dir = d.path().join("history");
-    let mut s = S::new();
-    s.e.watched[0].hist.dir = Some(dir.clone());
-    let shell = proc(20, 1, "/bin/zsh");
-    s.at(20, shell.clone(), What::Other("lookup".into()));
-    s.fork(1_000, &shell, &proc(30, 20, "/bin/zsh"));
-    let curl = proc(30, 20, "/usr/bin/curl");
-    crate::secrets::FAIL.with(|f| f.set(1));
-    s.exec(1_001, &curl, "/usr/bin/curl", &["curl", "-u", "alice:s3cret", "https://x.io/?q=5%€"]);
-    s.open(1_100, &curl, "/w/p/src/a.rs", false);
-    let p = s.pic(1_200);
-    crate::secrets::FAIL.with(|f| f.set(0));
-    let whole = json!(["***", "***", "***", "***"]);
-    assert_eq!(circle(&p, "curl")["argv"], whole, "the picture");
-    let id = circle(&p, "curl")["id"].as_str().unwrap().to_string();
-    let a = ask(&mut s, 1_300, &proc_ask(&id, false));
-    assert_eq!((a["runs"][0]["argv"].clone(), a["runs"][0]["argc"].as_u64()), (whole, Some(4)), "History's run, its words counted");
-    // Masked as it is now once masking works again (the picture's own).
-    assert_eq!(circle(&s.pic(1_400), "curl")["argv"], json!(["curl", "-u", "alice:***", "https://x.io/?q=5%€"]));
-    s.e.watched[0].hist.mem_cap = 0;
-    s.e.tick(3_000 * NS_PER_MS);
-    let files = segs(&dir);
-    assert!(!files.is_empty());
-    assert!(files.iter().all(|f| !String::from_utf8_lossy(&std::fs::read(f).unwrap()).contains("s3cret")), "nothing of it on disk");
-}
 
 #[test]
 fn a_focuss_part_nobody_asks_for_lets_its_files_go_within_two_minutes_and_the_disk_bound_counts_them_meanwhile() {

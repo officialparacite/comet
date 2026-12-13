@@ -1,14 +1,14 @@
 //! Bugs comet-core caught and lived through (part ENG-HIST6, the fourth
-//! review's findings 1, 2 and 10): a panic while masking a command line, or
-//! in a job of one of History's threads, is caught where it happens (the
-//! command line is masked whole, the ask answers `io`, a focus's part is made
-//! anew at a later ask) and counted here since serve started, with the
-//! newest one's place in the source (`file:line`, never its message, which
-//! could quote a command line or a path). serve's log says each kind once a
-//! minute at most, serve's status carries the counts (`caught`), serve writes
-//! them to `caught.json` in its state folder as they change, and `doctor`
-//! says them while serve runs or after it stopped. Nothing here may panic:
-//! a panic in a panic hook aborts the process.
+//! review's findings 1, 2 and 10): a panic in a job of one of History's
+//! threads is caught where it happens (the ask answers `io`, a focus's part
+//! is made anew at a later ask, a free is let be) and counted here since
+//! serve started, with the newest one's place in the source (`file:line`,
+//! never its message, which could quote a command line or a path). serve's
+//! log says each kind once a minute at most, serve's status carries the
+//! counts (`caught`), serve writes them to `caught.json` in its state folder
+//! as they change, and `doctor` says them while serve runs or after it
+//! stopped. Nothing here may panic: a panic in a panic hook aborts the
+//! process.
 
 use std::cell::Cell;
 use std::io::Write as _;
@@ -18,30 +18,27 @@ use std::sync::{Mutex, Once, OnceLock};
 /// Where a caught bug happened.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Where {
-    /// Masking a command line (secrets.rs, picture.rs `exec_args`).
-    Masking = 0,
     /// An ask or a page on History's asks thread.
-    Asks = 1,
+    Asks = 0,
     /// A focus's part on History's parts thread.
-    Parts = 2,
+    Parts = 1,
     /// Freeing what History let go, on History's drops thread.
-    Drops = 3,
+    Drops = 2,
 }
 
-const KINDS: usize = 4;
+const KINDS: usize = 3;
 
-/// The kinds as status and caught.json name them.
-pub const NAMES: [&str; KINDS] = ["masking", "history_asks", "history_parts", "history_drops"];
+/// The kinds as status and caught.json name them (`masking` went with
+/// masking itself on Dec 14 2026: command lines are kept in full).
+pub const NAMES: [&str; KINDS] = ["history_asks", "history_parts", "history_drops"];
 
 /// What serve's log says after a kind's place: what happened to the work.
 const AFTER: [&str; KINDS] = [
-    "masking a command line failed",
     "a History ask failed",
     "a focus's History part failed",
     "freeing History's memory failed",
 ];
 const THEN: [&str; KINDS] = [
-    "its words were masked whole",
     "it was answered io, and History's asks thread goes on",
     "its focus was answered io, and its part is made anew at a later ask",
     "History's drops thread goes on",
@@ -166,11 +163,11 @@ pub fn total() -> u64 {
 }
 
 /// The counts as status and caught.json carry them:
-/// `{"masking":{"n":N,"at":"file:line"|null},...}`.
+/// `{"history_asks":{"n":N,"at":"file:line"|null},...}`.
 pub fn status() -> serde_json::Value {
     let mut m = serde_json::Map::new();
     for (k, name) in NAMES.iter().enumerate() {
-        let w = [Where::Masking, Where::Asks, Where::Parts, Where::Drops][k];
+        let w = [Where::Asks, Where::Parts, Where::Drops][k];
         let (n, at) = count(w);
         m.insert(name.to_string(), serde_json::json!({"n": n, "at": at}));
     }
@@ -239,4 +236,118 @@ pub fn said(v: &serde_json::Value) -> Option<String> {
         parts.push(format!("{} {times}{at} ({})", AFTER[k], THEN[k]));
     }
     (!parts.is_empty()).then(|| parts.join("; "))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A panic under a guard, whatever its cause, is caught (None), counted
+    /// with its place, and said by a fixed line that never quotes its message
+    /// (part ENG-HIST5, the third review's finding 1; moved here from
+    /// secrets.rs, which went with masking on Dec 14 2026). A panic under no
+    /// guard still reaches the hook there was before. Run in a child, whose
+    /// panic hook this changes, not the tests'.
+    #[test]
+    fn a_guarded_panic_is_caught_counted_and_said_without_its_words() {
+        let out = crate::sys::in_child("caught::tests::child_a_guarded_panic_is_said_without_its_words");
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{err}");
+        assert!(err.contains("comet-core: a History ask failed at src/caught.rs:") && err.contains("(a bug; 1 since serve started): it was answered io"), "{err}");
+        assert!(!err.contains("s3cret") && !err.contains("planted panic"), "{err}");
+        assert!(err.contains("an ordinary panic, said as ever"), "other panics still reach the hook before: {err}");
+    }
+
+    /// (The child of `a_guarded_panic_is_caught_counted_and_said_without_its_words`.)
+    #[test]
+    #[ignore]
+    fn child_a_guarded_panic_is_said_without_its_words() {
+        if !crate::sys::is_child() {
+            return;
+        }
+        assert_eq!(guarded(Where::Asks, || -> u8 { panic!("a planted panic quoting curl -u alice:s3cret") }), None);
+        let (n, at) = count(Where::Asks);
+        assert_eq!(n, 1);
+        assert!(at.is_some_and(|a| a.starts_with("src/caught.rs:")), "its place");
+        assert_eq!(guarded(Where::Asks, || 7), Some(7), "no panic: its value");
+        // Each kind counted under its own name in status and caught.json.
+        for _ in 0..2 {
+            assert_eq!(guarded(Where::Drops, || -> u8 { panic!("planted") }), None);
+        }
+        let v = status();
+        assert_eq!([v["history_asks"]["n"].as_u64(), v["history_parts"]["n"].as_u64(), v["history_drops"]["n"].as_u64()], [Some(1), Some(0), Some(2)], "{v}");
+        assert!(v["history_parts"]["at"].is_null() && v.get("masking").is_none(), "{v}");
+        assert!(std::panic::catch_unwind(|| panic!("an ordinary panic, said as ever")).is_err());
+    }
+
+    /// (Part ENG-HIST6, the fourth review's findings 1 and 2, and its
+    /// question 5.) Each kind is said with its place and how many there were
+    /// since serve started, once a minute at most, never with its words.
+    #[test]
+    fn the_hook_says_a_kind_with_its_place_once_a_minute() {
+        let out = crate::sys::in_child("caught::tests::child_the_hook_says_once_a_minute");
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{err}");
+        let said: Vec<&str> = err.lines().filter(|l| l.contains("a History ask failed")).collect();
+        assert_eq!(said.len(), 2, "five over 61 s: said at the first and at 61 s alone: {err}");
+        assert!(said[0].contains("at src/caught.rs:") && said[0].contains("(a bug; 1 since serve started)"), "{err}");
+        assert!(said[1].contains("(a bug; 5 since serve started)"), "{err}");
+        assert!(!err.contains("s3cret") && !err.contains("planted"), "{err}");
+    }
+
+    /// (The child of `the_hook_says_a_kind_with_its_place_once_a_minute`.)
+    #[test]
+    #[ignore]
+    fn child_the_hook_says_once_a_minute() {
+        if !crate::sys::is_child() {
+            return;
+        }
+        for skew in [0, 0, 0, 30, 61] {
+            SKEW_S.store(skew, Relaxed);
+            assert_eq!(guarded(Where::Asks, || -> u8 { panic!("planted: alice:s3cret") }), None);
+        }
+        let (n, at) = count(Where::Asks);
+        assert_eq!(n, 5);
+        assert!(at.is_some_and(|a| a.starts_with("src/caught.rs:")), "the newest's place");
+    }
+
+    /// (Part ENG-HIST6, the fourth review's finding 1.) With stderr failing
+    /// (a full disk under serve.err), the hook's line is let be and the panic
+    /// counted: a caught panic never aborts serve.
+    #[test]
+    fn a_caught_panic_while_stderr_fails_never_aborts() {
+        let out = crate::sys::in_child_stderr_failing("caught::tests::child_a_caught_panic_while_stderr_fails");
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success() && said.contains("1 passed"), "{:?}: {said}", out.status);
+    }
+
+    /// (The child of `a_caught_panic_while_stderr_fails_never_aborts`.)
+    #[test]
+    #[ignore]
+    fn child_a_caught_panic_while_stderr_fails() {
+        if !crate::sys::is_child() {
+            return;
+        }
+        assert_eq!(guarded(Where::Drops, || -> u8 { panic!("planted") }), None);
+        assert_eq!(count(Where::Drops).0, 1);
+    }
+
+    /// Part ENG-HIST6: serve's own log lines (`sys::say`: once a minute, a
+    /// full disk's among them) never panic when stderr can't be written.
+    #[test]
+    fn serves_own_log_line_while_stderr_fails_never_panics() {
+        let out = crate::sys::in_child_stderr_failing("caught::tests::child_serves_own_log_line_while_stderr_fails");
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success() && said.contains("1 passed"), "{:?}: {said}", out.status);
+    }
+
+    /// (The child of `serves_own_log_line_while_stderr_fails_never_panics`.)
+    #[test]
+    #[ignore]
+    fn child_serves_own_log_line_while_stderr_fails() {
+        if !crate::sys::is_child() {
+            return;
+        }
+        crate::sys::say(format_args!("comet-core serve: History dropped 1 of a space's chunks of touches: the disk is full"));
+    }
 }

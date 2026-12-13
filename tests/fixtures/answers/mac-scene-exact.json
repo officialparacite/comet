@@ -806,7 +806,7 @@
  "unseen": 0,
  "hidden_reads": 2535,
  "missed": 0,
- "show": {"library":false,"repeats":false,"backups":false,"shells":false,"others":false,"values":false},
+ "show": {"library":false,"repeats":false,"backups":false,"shells":false,"others":false},
  "held": {"others":0,"backups":1,"idle":0}},
 {"seq": 62,
  "at": 1796731741000,
@@ -3021,6 +3021,6 @@
  "unseen": 1,
  "hidden_reads": 5397,
  "missed": 0,
- "show": {"library":false,"repeats":false,"backups":false,"shells":false,"others":false,"values":false},
+ "show": {"library":false,"repeats":false,"backups":false,"shells":false,"others":false},
  "held": {"others":0,"backups":1,"idle":0}}
 ]

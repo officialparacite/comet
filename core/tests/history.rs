@@ -673,10 +673,11 @@ fn p2_after(p: &Value) -> &str {
 }
 
 #[test]
-fn serve_keeps_running_and_masks_a_command_line_with_a_percent_before_a_character_of_several_bytes() {
+fn serve_keeps_running_and_keeps_a_command_line_with_a_percent_before_a_character_of_several_bytes_as_typed() {
     // Part ENG-HIST5, the third review's finding 1: `curl "…?q=5%€"` in a
     // watched space's terminal panicked serve's thread as its exec was
-    // masked, and serve ended.
+    // masked, and serve ended. (Masking went on Dec 14 2026, the owner's
+    // "drop the mask": the lines are kept as typed.)
     let mut f = Fake::new("serve-percent");
     f.start();
     let p = f.next(&["--wait", "5"]);
@@ -692,19 +693,20 @@ fn serve_keeps_running_and_masks_a_command_line_with_a_percent_before_a_characte
         }
     };
     assert_eq!(circle(&pic, "curl").map(|c| c["argv"].clone()), Some(json!(["curl", "https://example.com/search?q=5%€"])), "{pic}");
-    assert_eq!(circle(&pic, "http").map(|c| c["argv"].clone()), Some(json!(["http", "https://x.io/?q=%a€&token=***", "price=50%€"])), "{pic}");
-    // History's runs, masked as they went in.
+    assert_eq!(circle(&pic, "http").map(|c| c["argv"].clone()), Some(json!(["http", "https://x.io/?q=%a€&token=s3cret", "price=50%€"])), "{pic}");
+    // History's runs, as typed.
     let at = now_ms().to_string();
     let (ok, m) = f.run(&["history", "--space", "sp1", "--at", &at, "--life", "60"]);
     assert!(ok, "{m}");
     let argvs: Vec<Value> = m["runs"].as_array().unwrap().iter().map(|r| r["argv"].clone()).collect();
-    assert!(argvs.contains(&json!(["curl", "https://example.com/search?q=5%€"])) && argvs.contains(&json!(["http", "https://x.io/?q=%a€&token=***", "price=50%€"])), "{argvs:?}");
+    assert!(argvs.contains(&json!(["curl", "https://example.com/search?q=5%€"])) && argvs.contains(&json!(["http", "https://x.io/?q=%a€&token=s3cret", "price=50%€"])), "{argvs:?}");
     assert!(f.status()["history"].is_array());
     // (Part ENG-HIST6) status says the bugs caught: none here, each kind.
     let caught = f.status()["caught"].clone();
-    for kind in ["masking", "history_asks", "history_parts", "history_drops"] {
+    for kind in ["history_asks", "history_parts", "history_drops"] {
         assert_eq!((caught[kind]["n"].as_u64(), caught[kind]["at"].is_null()), (Some(0), true), "{caught}");
     }
+    assert!(caught.get("masking").is_none(), "masking is gone: {caught}");
     // And doctor: no line while this serve runs (none caught); after it
     // stopped, the caught.json the last serve wrote (one put here as serve
     // writes it); a new serve's start forgets the last one's.
@@ -716,9 +718,9 @@ fn serve_keeps_running_and_masks_a_command_line_with_a_percent_before_a_characte
     assert!(caught_line(&doctor(&f)).is_none(), "none caught: no line");
     assert!(f.stop().success(), "{}", f.log());
     assert!(!f.log().contains("panicked") && !f.log().contains("s3cret"), "{}", f.log());
-    std::fs::write(f.state.join("caught.json"), r#"{"comet":1,"kind":"caught","pid":1,"started":1,"masking":{"n":2,"at":"src/secrets.rs:9"}}"#).unwrap();
+    std::fs::write(f.state.join("caught.json"), r#"{"comet":1,"kind":"caught","pid":1,"started":1,"history_asks":{"n":2,"at":"src/history.rs:9"}}"#).unwrap();
     let c = caught_line(&doctor(&f)).expect("the last serve's");
-    assert!(c["say"].as_str().unwrap().contains("masking a command line failed 2 times, the newest at src/secrets.rs:9") && c["ok"] == false, "{c}");
+    assert!(c["say"].as_str().unwrap().contains("a History ask failed 2 times, the newest at src/history.rs:9") && c["ok"] == false, "{c}");
     f.start();
     f.next(&["--wait", "5"]);
     assert!(!f.state.join("caught.json").exists(), "a new serve's start forgets the last one's");

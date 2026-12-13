@@ -396,7 +396,7 @@ fn replay_the_scene_with_every_show_switch_on() {
     // (SHOW-E) Settings › Show, every engine switch on (the contract's
     // mac-scene-show.json, which SHOW-M's show.mjs draws): library reads as
     // flagged rows last in the budget, each run its own comet, every
-    // terminal's shell in every picture, values as typed. The recording
+    // terminal's shell in every picture. The recording
     // holds only the space's processes (comet-scrub), so other accounts'
     // programs show nothing here (their tests use made-up events).
     let p = run_replay(&[
@@ -417,7 +417,7 @@ fn replay_the_scene_with_every_show_switch_on() {
         SCENE_END,
     ]);
     check_answer("mac-scene-show", &p);
-    let all_on = serde_json::json!({"library": true, "repeats": true, "backups": true, "shells": true, "others": true, "values": true});
+    let all_on = serde_json::json!({"library": true, "repeats": true, "backups": true, "shells": true, "others": true});
     for pic in &p {
         assert_eq!(pic["show"], all_on);
         assert_eq!((pic["held"]["others"].as_u64(), pic["held"]["idle"].as_u64()), (Some(0), Some(0)), "{}", pic["held"]);
