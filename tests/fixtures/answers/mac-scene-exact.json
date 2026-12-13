@@ -1042,7 +1042,7 @@
  "hidden_reads": 2615,
  "missed": 0,
  "show": {"library":false,"repeats":false,"backups":false,"shells":false,"others":false,"devices":false},
- "held": {"others":0,"backups":1,"idle":0,"devices":140}},
+ "held": {"others":0,"backups":1,"idle":0,"devices":140,"details":741}},
 {"seq": 62,
  "at": 1796731741000,
  "space": {"id":"sp3f1c9a7e5b2d4f6081a3c5e7d9b1f2a4","name":"rift","folder":"/private/var/folders/00/owner/T/comet-scene.km0A2o/rift","home":"/Users/owner","tmp":"/private/var/folders/00/owner/T","always":false,"open":false,"agents":["kiro"],"depth":1,"depth_all":5},
@@ -3709,5 +3709,5 @@
  "hidden_reads": 5582,
  "missed": 0,
  "show": {"library":false,"repeats":false,"backups":false,"shells":false,"others":false,"devices":false},
- "held": {"others":0,"backups":1,"idle":0,"devices":329}}
+ "held": {"others":0,"backups":1,"idle":0,"devices":329,"details":2009}}
 ]

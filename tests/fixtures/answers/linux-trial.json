@@ -235,5 +235,5 @@
  "hidden_reads": 2574,
  "missed": 0,
  "show": {"library":false,"repeats":false,"backups":false,"shells":false,"others":false,"devices":false},
- "held": {"others":0,"backups":0,"idle":0,"devices":126}}
+ "held": {"others":0,"backups":0,"idle":0,"devices":126,"details":166}}
 ]

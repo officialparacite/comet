@@ -1263,7 +1263,7 @@
  "hidden_reads": 0,
  "missed": 0,
  "show": {"library":true,"repeats":true,"backups":true,"shells":true,"others":true,"devices":true},
- "held": {"others":0,"backups":0,"idle":0,"devices":0}},
+ "held": {"others":0,"backups":0,"idle":0,"devices":0,"details":741}},
 {"seq": 62,
  "at": 1796731741000,
  "space": {"id":"sp3f1c9a7e5b2d4f6081a3c5e7d9b1f2a4","name":"rift","folder":"/private/var/folders/00/owner/T/comet-scene.km0A2o/rift","home":"/Users/owner","tmp":"/private/var/folders/00/owner/T","always":false,"open":false,"agents":["kiro"],"depth":1,"depth_all":5},
@@ -4201,7 +4201,7 @@
  "hidden_reads": 0,
  "missed": 0,
  "show": {"library":true,"repeats":true,"backups":true,"shells":true,"others":true,"devices":true},
- "held": {"others":0,"backups":0,"idle":0,"devices":0}},
+ "held": {"others":0,"backups":0,"idle":0,"devices":0,"details":2009}},
 {"seq": 97,
  "at": 1796731745260,
  "space": {"id":"sp3f1c9a7e5b2d4f6081a3c5e7d9b1f2a4","name":"rift","folder":"/private/var/folders/00/owner/T/comet-scene.km0A2o/rift","home":"/Users/owner","tmp":"/private/var/folders/00/owner/T","always":false,"open":false,"agents":["kiro"],"depth":1,"depth_all":5},
@@ -8071,7 +8071,7 @@
  "hidden_reads": 0,
  "missed": 0,
  "show": {"library":true,"repeats":true,"backups":true,"shells":true,"others":true,"devices":true},
- "held": {"others":0,"backups":0,"idle":0,"devices":0}},
+ "held": {"others":0,"backups":0,"idle":0,"devices":0,"details":2618}},
 {"seq": 113,
  "at": 1796731748707,
  "space": {"id":"sp3f1c9a7e5b2d4f6081a3c5e7d9b1f2a4","name":"rift","folder":"/private/var/folders/00/owner/T/comet-scene.km0A2o/rift","home":"/Users/owner","tmp":"/private/var/folders/00/owner/T","always":false,"open":false,"agents":["kiro"],"depth":1,"depth_all":5},
@@ -12233,5 +12233,5 @@
  "hidden_reads": 0,
  "missed": 0,
  "show": {"library":true,"repeats":true,"backups":true,"shells":true,"others":true,"devices":true},
- "held": {"others":0,"backups":0,"idle":0,"devices":0}}
+ "held": {"others":0,"backups":0,"idle":0,"devices":0,"details":3580}}
 ]
