@@ -56,7 +56,8 @@
 //      out whole: no row of what died left drawn live (every field the same with the shortcuts off and on).
 //  23. (part MOD-2C6: the lead's call, Dec 14 18:55) Row life counts from the light: at 0.5, 1 and 10 s a new program's rows
 //      are drawn lit for their whole Row life from their light, 👁, ⚠ and the files Inspector with them.
-//   (Part MOD-2C6b, REV-MOD-2C6's Medium: 23 on the tree's whole path too, under 👁 alone, Dead boxes "gray" and 👁's click.)
+//   (Part MOD-2C6b, REV-MOD-2C6's Medium: 23 on the tree's whole path too, under 👁 alone, Dead boxes "gray" and 👁's click;
+//   its Low 1: each lit row's ticks from its light, pictures coming after the light, 👁 on and off within a picture.)
 //   node tests/mod/truth2c.mjs        (T2C_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-mod2c4.json's copy;
 //   T2C_PART: one part of 17; T2C_WAITING: 12's waiting cases)
 process.env.TZ = "UTC";
@@ -2231,30 +2232,44 @@ if (on(22)) {
 // (the read chip clicked first) at 0.5 and 10 s, eza bright in the process Inspector at every frame b.txt is drawn lit (the
 // lens's bright set by the light too); with Dead boxes "gray" at 0.5 and 10 s (b.txt alone: there .env stays red past its
 // life); and at 10 s 👁 clicked on between the touch's end and the light's (the click's own frame: LiveCounts.brightUnder).)
+// ((MOD-2C6b, REV-MOD-2C6's Low 1) Each lit row's ticks at every frame are its layout's count from its light. At 10 s, the
+// stream: vim writes notes.txt every 500 ms, so pictures keep coming after b.txt's light (the layouts' second look at the
+// lights, tree.js relit, and the take's prune, flow.js LIT_KEEP_MS, both run); and 👁 clicked on and off within the
+// picture, right after its take (f85e894c: the lens's layout took the lit paths, so b.txt's ticks counted from its touch).)
 if (on(23)) {
   const B = "1@1", E = "1@1/eza", CT = `${B}/cat`, SBG = "#1a0e0e", bad = [];
   const card = el => walk(el).some(x => (x.ops ?? []).some(o => o.slice(1).some(v => typeof v === "string" && v.toLowerCase() === SBG)));
-  for (const [life, how, view = null] of [[0.5, "both"], [1, "both"], [10, "both"], [0.5, "env"], [0.5, "cap"], [0.5, "both", "eye"], [10, "both", "eye"], [0.5, "b", "gray"], [10, "b", "gray"], [10, "b", "click"]]) {
+  for (const [life, how, view = null] of [[0.5, "both"], [1, "both"], [10, "both"], [0.5, "env"], [0.5, "cap"], [0.5, "both", "eye"], [10, "both", "eye"], [0.5, "b", "gray"], [10, "b", "gray"], [10, "b", "click"], [10, "b", "stream"], [10, "b", "toggle"]]) {
     const w = await treeWorld({ shared: { "comet.rowlife": life, ...(view === "gray" ? { "comet.dead": "gray" } : {}) } }), m = w.monitor(), T1 = H().clock + 50, bash = proc(B, "bash", [], { started: T1 - 60_000 });
-    await show(w, picture(1, T1, [bash], []));
+    // ((MOD-2C6b) The stream's vim, writing notes.txt every 500 ms from the first picture on.)
+    const VM = `${B}/vim`, stream = view === "stream", vimAt = t => proc(VM, "vim", [["notes.txt", "write", t]], { parent: B, started: T1 - 5000 }), notesAt = t => entry("notes.txt", [[VM, "write", 1, t]]);
+    await show(w, picture(1, T1, stream ? [bash, vimAt(T1 - 30)] : [bash], stream ? [notesAt(T1 - 30)] : []));
     for (let i = 0; i < 20; i++) await w.frame(16);
     if (view === "eye") { await w.click("top-kind:read"); await w.frame(); await settle(w); }
     const T = H().clock + 50, keys = how === "cap" ? Array.from({ length: 7 }, (_, i) => `b${i + 1}.txt`) : how === "both" || how === "b" ? ["b.txt"] : [], env = how === "both" || how === "env";
-    const procs = [bash, ...(keys.length ? [proc(E, "eza", keys.map((p, i) => [p, "read", T - 300 + 40 * i]), { parent: B, started: T - 320 })] : []), ...(env ? [proc(CT, "cat", [[".env", "read", T - 30]], { parent: B, started: T - 40 })] : [])];
-    const files = [...keys.map((p, i) => entry(p, [[E, "read", 1, T - 300 + 40 * i]])), ...(env ? [entry(".env", [[CT, "read", 1, T - 30]], { sensitive: true })] : [])];
+    const eza = keys.length ? proc(E, "eza", keys.map((p, i) => [p, "read", T - 300 + 40 * i]), { parent: B, started: T - 320 }) : null;
+    const procs = [bash, ...(eza ? [eza] : []), ...(env ? [proc(CT, "cat", [[".env", "read", T - 30]], { parent: B, started: T - 40 })] : []), ...(stream ? [vimAt(T - 20)] : [])];
+    const files = [...keys.map((p, i) => entry(p, [[E, "read", 1, T - 300 + 40 * i]])), ...(env ? [entry(".env", [[CT, "read", 1, T - 30]], { sensitive: true })] : []), ...(stream ? [notesAt(T - 20)] : [])];
     w.core.push(picture(2, T, procs, files, env ? { alerts: [{ path: ".env", proc: CT, at: T - 30 }], unseen: 1 } : {}));
     for (let i = 0; i < 300 && m.pic?.seq !== 2; i++) await w.frame(16);
     assert.equal(m.pic?.seq, 2, `(23: Row life ${life} s, ${how}: the picture taken)`);
     const fr = [], landed = id => Boolean(m.flow.byId.get(id)?.grown), d0 = m.deathAt;
-    let click = null;
+    let click = null, seq = 2, next = H().clock + 500;
+    const ats = new Map();
     for (let i = 0; i < Math.ceil((life * 1000 + 2500) / 16); i++) {
+      // ((MOD-2C6b) The stream's next picture: vim's write again, eza's read of b.txt as it was (no touch of its own since).)
+      if (view === "toggle" && (i === 2 || i === 6)) S.call(w.root, "event", cx => m.act.chip("read", cx));
+      if (stream && H().clock >= next) { const t = H().clock + 50; w.core.push(picture(++seq, t, [bash, { ...eza, places: [] }, vimAt(t - 20)], [...files.filter(e => e.path !== "notes.txt"), notesAt(t - 20)])); next += 500; }
       // ((MOD-2C6b) 👁 clicked on (read alone) past the touch's Row life, inside the light's: the click's own turn's bright set.)
       if (view === "click" && click === null && m.now() >= T + life * 1000 + 300) { S.call(w.root, "event", cx => m.act.chip("read", cx)); const N = m.lensNow; click = { t: Math.round(m.now() - T), turn: Boolean(N), bright: Boolean(N?.bright?.has(E)) }; }
       await w.frame(16);
       const W = m.rowsWait, el = w.byId("row:.env"), F = new Set((m.F?.rows ?? []).map(r => r.path)), D = m.lensDim?.() ?? null;
       const lit = keys.filter(k => { const r = m.L?.row?.get(k); return Boolean(w.byId(`row:${k}`)) && !W?.has(k) && Boolean(r?.live && !r.gray && r.color); });
       const er = Boolean(el) && card(el) && !W?.has(".env");
-      fr.push({ t: m.now(), lit, er, eye: Number(chip(w, "read") || 0), alert: Number(chip(w, "alert") || 0), listed: keys.filter(k => F.has(k)), le: F.has(".env"), eza: landed(E), cat: landed(CT), death: m.deathAt !== d0 ? m.deathAt : null, dim: D ? D(E) : 1 });
+      // ((MOD-2C6b) Each lit row's ticks as its layout counts them from its light (flow.js lit, kept as first seen).)
+      for (const k of keys) { const at = m.flow.lit?.get(k)?.at; if (Number.isFinite(at) && !ats.has(k)) ats.set(k, at); }
+      const tk = lit.filter(k => { const r = m.L.row.get(k), at = ats.get(k); return !(at > 0) || r.ticks !== Math.ceil(Math.min(life * 1000, at + life * 1000 - m.L.now) / 1000); }).map(k => [k, m.L.row.get(k).ticks, Math.round(m.L.now - T)]);
+      fr.push({ tk, t: m.now(), lit, er, eye: Number(chip(w, "read") || 0), alert: Number(chip(w, "alert") || 0), listed: keys.filter(k => F.has(k)), le: F.has(".env"), eza: landed(E), cat: landed(CT), death: m.deathAt !== d0 ? m.deathAt : null, dim: D ? D(E) : 1 });
     }
     const span = has => { const a = fr.filter(has); return a.length ? { life: Math.round(a.at(-1).t - a[0].t), frames: a.length, gaps: fr.indexOf(a.at(-1)) - fr.indexOf(a[0]) + 1 - a.length, from: a[0].t } : null; };
     const whole = s => Boolean(s) && !s.gaps && Math.abs(s.life - life * 1000) <= 40;
@@ -2266,11 +2281,13 @@ if (on(23)) {
     const first = Math.min(...[...spans, se].filter(Boolean).map(s => s.from)), soon = fr.filter(f => f.death !== null && f.t < first + life * 1000 - 40).length;
     // ((MOD-2C6b) Under a lens, eza bright (undimmed) at every frame its row is drawn lit; the click's own turn found it bright.)
     const dimOff = fr.filter(f => f.lit.length && f.dim !== 1).length, clickOff = view === "click" && !(click?.turn && click.bright);
-    if (!spans.every(whole) || (env && !whole(se)) || eyeOff.length || listOff.length || early || unseen || soon || end.lit.length || end.er || dimOff || clickOff) bad.push(`Row life ${life} s, ${how}${view ? `, ${view}` : ""}: ${JSON.stringify({ rows: spans, env: se, eyeOff: eyeOff.length, eyeFrom: eyeOff[0] ? Math.round(eyeOff[0].t - T) : null, listOff: listOff.length, early, unseen, soon, end: { lit: end.lit, er: end.er }, dimOff, click })}`);
+    // ((MOD-2C6b) Every lit row's ticks at every frame are its layout's count from its light: ceil((light + Row life - its now) / 1 s).)
+    const tickOff = fr.filter(f => f.tk.length);
+    if (!spans.every(whole) || (env && !whole(se)) || eyeOff.length || listOff.length || early || unseen || soon || end.lit.length || end.er || dimOff || clickOff || tickOff.length) bad.push(`Row life ${life} s, ${how}${view ? `, ${view}` : ""}: ${JSON.stringify({ rows: spans, env: se, eyeOff: eyeOff.length, eyeFrom: eyeOff[0] ? Math.round(eyeOff[0].t - T) : null, listOff: listOff.length, early, unseen, soon, end: { lit: end.lit, er: end.er }, dimOff, click, tickOff: tickOff.length, ticks: tickOff[0]?.tk ?? null, pics: seq })}`);
     noErrors(w);
   }
-  assert(!bad.length, `a row lives its Row life from its light: a new program's rows drawn lit, and .env red, for their whole Row life (0.5, 1 and 10 s) from the frame they light, after their cables landed, 👁, ⚠ and the files Inspector with them, no death's layout before, all gone at light plus Row life, under 👁 alone and with Dead boxes "gray" too, the lens's bright processes with them (97ff15e3: at 0.5 and 1 s b.txt never lit, at 0.5 s .env never red; f85e894c: under a lens or Dead boxes "gray" counted from the touch, while 👁 counted from the light) (${bad.join(" | ")})`);
-  pass("23 (MOD-2C6, MOD-2C6b): Row life counts from the light: at 0.5, 1 and 10 s a new program's plain rows (past the ripple cap too) and its alert row are drawn lit (red) for their whole Row life from their light, counted and listed with them, after their cable lands; the same under 👁 alone, with Dead boxes \"gray\" and across 👁's click, its program bright meanwhile");
+  assert(!bad.length, `a row lives its Row life from its light: a new program's rows drawn lit, and .env red, for their whole Row life (0.5, 1 and 10 s) from the frame they light, after their cables landed, 👁, ⚠ and the files Inspector with them, no death's layout before, all gone at light plus Row life, under 👁 alone and with Dead boxes "gray" too, the lens's bright processes with them, each lit row's ticks from its light (97ff15e3: at 0.5 and 1 s b.txt never lit, at 0.5 s .env never red; f85e894c: under a lens or Dead boxes "gray" counted from the touch, while 👁 counted from the light) (${bad.join(" | ")})`);
+  pass("23 (MOD-2C6, MOD-2C6b): Row life counts from the light: at 0.5, 1 and 10 s a new program's plain rows (past the ripple cap too) and its alert row are drawn lit (red) for their whole Row life from their light, counted and listed with them, after their cable lands; the same under 👁 alone, with Dead boxes \"gray\" and across 👁's click, its program bright meanwhile; every lit row's ticks from its light, with pictures coming after it and across 👁 on and off");
 }
 
 console.log(`truth2c.mjs: ${passed} sections passed`);

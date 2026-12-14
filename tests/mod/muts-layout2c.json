@@ -228,9 +228,9 @@
   "  const IX = quick && samePlaces && KI && KI.ix.floor === LF.floor && KI.ix.nodes === KI.nodes && KI.nodes.size < NODES_MAX ? KI.ix : null;"
  ],
  [
-  "L2C2-13 a whole-path layout keeps no index (re-aimed LAYOUT-2C3: its line changed)",
+  "L2C2-13 a whole-path layout keeps no index (re-aimed LAYOUT-2C3: its line changed) (re-aimed MOD-2C6b: its line changed)",
   "tree.js",
-  "    ix0: ix === null && LENSIX.on && samePlaces && KI !== null && LENS !== null && V?.lensOnly === true && !whole ? KI : null,",
+  "    ix0: keep0,",
   "    ix0: null,"
  ],
  [
@@ -402,10 +402,10 @@
   "lg !== null && KI.ix.lid === lg.ix"
  ],
  [
-  "L2C3-23 the quick index kept through every whole-path layout (issue 3)",
+  "L2C3-23 the quick index kept through every whole-path layout (issue 3) (re-aimed MOD-2C6b: its line changed)",
   "tree.js",
-  "&& KI !== null && LENS !== null && V?.lensOnly === true && !whole ? KI : null,",
-  "&& KI !== null ? KI : null,"
+  "&& KI !== null && LENS !== null && V?.lensOnly === true && !whole ? KI : null;",
+  "&& KI !== null ? KI : null;"
  ],
  [
   "L2C3-27 a lens with a search or a tracked terminal taken for a lens alone (issue 3)",

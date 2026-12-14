@@ -681,6 +681,8 @@ export function treeLayout(pic, o = {}) {
       for (const p of alerted) if (!A0.has(p)) again(p);
       for (const p of A0) if (!alerted.has(p)) again(p);
       if (o.relit instanceof Set) for (const p of o.relit) again(p);
+      // ((MOD-2C6b) And those a whole-path layout kept for this index meanwhile (keep0 below).)
+      if (ix.relit) for (const p of ix.relit) again(p);
       while (ix.hk.length && ix.hk[0] <= now) { const x = heapPop(ix); if (x.on && x.t + life <= now && recs.get(x.e.path) === x) see(x.e); }
     } else {
       for (const e of pic?.files ?? []) see(e);
@@ -692,7 +694,7 @@ export function treeLayout(pic, o = {}) {
       ix.hk = K; ix.hv = Vh;
       for (let i = (K.length >> 1) - 1; i >= 0; i--) heapDown(ix, i);
     }
-    Object.assign(ix, { lid: log?.ix ?? null, ln: log?.n ?? null, now, own: ownOut, alerted });
+    Object.assign(ix, { lid: log?.ix ?? null, ln: log?.n ?? null, now, own: ownOut, alerted, relit: null });
     // ((SPEED-3) Each record that came on, went off or changed its kind: the kept lists of the folders it's in follow.)
     for (const x of chg) {
       const k1 = x.on ? kindOf(x.e) : null;
@@ -1688,6 +1690,12 @@ export function treeLayout(pic, o = {}) {
     if (k !== undefined) return row.get(k) ?? null;
     for (let a = PL.abs(p); ; a = upA(a)) { const r = row.get(PL.key(a)); if (r) return r; if (a === "/") return null; }
   };
+  // ((MOD-2C6b, REV-MOD-2C6's Low 1) The kept quick index (ix0, below) takes the paths lit since the layout before (O.relit:
+  // read once, by whichever layout comes next) while its change log can still be followed (this picture its own or the
+  // next), so the quick layout that resumes it looks at them again: a chip's lens on and off within one picture left a
+  // row's ticks and meter counting from its touch until its heap end.)
+  const keep0 = ix === null && LENSIX.on && samePlaces && KI !== null && LENS !== null && V?.lensOnly === true && !whole ? KI : null;
+  if (keep0 !== null) { const k = keep0.ix, lg = o.log ?? null; if (lg !== null && !lg.dup && k.lid === lg.ix && (lg.n === k.ln || lg.n === k.ln + 1)) { if (o.relit instanceof Set) for (const p of o.relit) (k.relit ??= new Set()).add(p); } else k.relit = null; }
   const L = {
     mode: "tree", rows: rowsL, row, rowOf, byPath, prism, pillar, tree: { x: TX, w: treeW, right: RX },
     root: row.get("/") ?? null, spaces: spaces.map(s => ({ id: s.id, name: s.name, key: s.key, folder: s.folder, joined: s.joined, row: row.get(s.key) ?? null })),
@@ -1698,7 +1706,7 @@ export function treeLayout(pic, o = {}) {
     // layout of the same places: untouched here (its own node tree is another map).) ((LAYOUT-2C3, the review of
     // LAYOUT-2C2's issue 3: memory is tight) A chip's lens's alone (rows held under the pointer meanwhile too), not a search,
     // a tracked terminal, a comet count or the whole space, which can stay on for a session.)
-    ix0: ix === null && LENSIX.on && samePlaces && KI !== null && LENS !== null && V?.lensOnly === true && !whole ? KI : null,
+    ix0: keep0,
     // ((SPEED-3) Its rowOf's state (lid: one per layout) and what changed in it from the layout before's (rowLog: from that
     // state, the paths, the Map they're in), for files.js deltaRows.)
     lid: ++LAYOUT_N, rowLog: rlog === null ? null : { from: B.lid, paths: rlog, map: rowOf },

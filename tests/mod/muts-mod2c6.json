@@ -136,5 +136,29 @@
   "lens.js",
   "t >= since || (lit !== null && t > floor && lit(p, t) >= since)",
   "t >= since"
+ ],
+ [
+  "M2C6b-2a (MOD-2C6b item 2) the layouts' second look at the lights removed (tree.js relit: the review's plant)",
+  "tree.js",
+  "      if (o.relit instanceof Set) for (const p of o.relit) again(p);\n",
+  ""
+ ],
+ [
+  "M2C6b-2b (item 2) the lights pruned at once (LIT_KEEP_MS 0: the review's plant)",
+  "flow.js",
+  "export const LIT_KEEP_MS = ROWLIFE_MOST * 1000 + 1000;",
+  "export const LIT_KEEP_MS = 0;"
+ ],
+ [
+  "M2C6b-2c (item 2) the paths a whole-path layout kept for the quick index never looked at",
+  "tree.js",
+  "      if (ix.relit) for (const p of ix.relit) again(p);\n",
+  ""
+ ],
+ [
+  "M2C6b-2d (item 2) a whole-path layout keeps no lit paths for the quick index (f85e894c: a lens on and off within a picture)",
+  "tree.js",
+  "if (o.relit instanceof Set) for (const p of o.relit) (k.relit ??= new Set()).add(p);",
+  ""
  ]
 ]
