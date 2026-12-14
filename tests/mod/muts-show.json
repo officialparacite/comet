@@ -86,8 +86,8 @@
  [
   "SH-14 History's N not cleared by the 🧹",
   "history.js",
-  "S.by = null; S.cleared = now; lostReset(S); }",
-  "S.by = null; S.cleared = now; }"
+  "S.by = null; S.cleared = now; S.took = now; lostReset(S); }",
+  "S.by = null; S.cleared = now; S.took = now; }"
  ],
  [
   "SH-15 the lost row counted as a process",

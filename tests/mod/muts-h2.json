@@ -152,8 +152,8 @@
  [
   "H2-25 the clear's time not kept",
   "history.js",
-  "S.by = null; S.cleared = now; lostReset(S);",
-  "S.by = null; lostReset(S);"
+  "S.by = null; S.cleared = now; S.took = now; lostReset(S);",
+  "S.by = null; S.took = now; lostReset(S);"
  ],
  [
   "H2-26 a space not dropped",
