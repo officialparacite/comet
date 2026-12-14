@@ -443,8 +443,10 @@ export class Flow {
           if (ws != null && ws > shows) shows = ws;
           continue;
         }
-        // (An alert's row past the caps waits for no ripple, only for its cable.)
-        const at = sensT ? land : Math.max(lit, land), sh = sensT ? land : Math.max(shows, land);
+        // (An alert's row past the caps waits for no ripple, only for its cable. `/`'s own touch (no ripple: every ripple
+        // starts there) lights as its ripple would start, the cable landed: `/` lights as the cable lands, the rows after.)
+        const isRoot = t.row.key === rootOf(L)?.key;
+        const at = isRoot ? start : sensT ? land : Math.max(lit, land), sh = sensT || isRoot ? land : Math.max(shows, land);
         if (at > now) this.lightLater(t.row.key, at);
         if (sh > now && fresh.has(t.row.key)) for (const k of chainOf(L, t.row) ?? [t.row.key]) {
           if (!fresh.has(k)) continue;
