@@ -67,6 +67,26 @@ pub const OPEN_NS: i64 = 30 * NS_PER_S;
 const GRAFT_NODES: usize = 2_000;
 const GRAFT_ENTRIES: usize = 20_000;
 const GRAFT_TIME: Duration = Duration::from_millis(50);
+
+/// A graft's lookups (`Listing::back_on_disk`, one `lstat` each) have bounds
+/// of their own, apart from its walk's and its count's: GRAFT_ENTRIES
+/// lookups, GRAFT_TIME (part ENG-2C15, REV-ENG-2C14's Medium).
+fn lookup_limits() -> Limits {
+    Limits { entries: GRAFT_ENTRIES, time: GRAFT_TIME, ..Limits::default() }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// (Tests) How many lookups `Listing::back_on_disk` made on this thread.
+    pub static LOOKUPS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// (Tests) How many entries `Listing::recount_fold_of` read on this thread.
+    pub static RECOUNT_READ: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+fn looked_up() {
+    #[cfg(test)]
+    LOOKUPS.with(|c| c.set(c.get() + 1));
+}
 /// macOS's protected folders in the home folder: reading them makes macOS
 /// ask the owner (Files and Folders, Full Disk Access).
 pub const PROTECTED: [&str; 8] = ["Desktop", "Documents", "Downloads", "Pictures", "Movies", "Music", "Library", ".Trash"];
@@ -995,13 +1015,17 @@ impl Listing {
                 }
             }
         }
+        // The lookups of every fold made here share bounds of their own
+        // (`lookup_limits`), apart from the walk's (part ENG-2C15).
+        let lookups = lookup_limits();
+        let mut look = Walker::new(&lookups);
         for (k, here) in stubs {
             // A folder that came back (`load`'s `revived`) holds what the
             // record had there, crossed out: what of it the disk has comes
             // back first, so its count counts it once (`set_count` makes it
             // no fewer than the files known there). A folder new to the
             // record holds nothing (part ENG-2C14).
-            self.back_on_disk(k, &here, place);
+            self.back_on_disk(k, &here, place, &mut look);
             if w.out(true) {
                 w.uncounted += 1;
                 continue;
@@ -1214,16 +1238,24 @@ impl Listing {
         let place = self.place.clone().unwrap_or(Place { root: PathBuf::new(), home: None, protect: cfg!(target_os = "macos") });
         let lim = Limits { nodes: GRAFT_NODES, per_folder: PER_FOLDER, entries: GRAFT_ENTRIES, time: GRAFT_TIME, home: place.home.clone(), protect: place.protect, record: false, progress: None };
         let mut w = Walker::new(&lim);
+        let lookups = lookup_limits();
         let parent = self.nodes[n].parent.unwrap_or(ROOT);
         if !self.nodes[parent].loaded {
             if place.in_protected(abs) {
                 return;
             }
             // What the record held in it that the disk has comes back (part
-            // ENG-2C14): among the files counted here, so counted once.
-            let back = self.back_on_disk(n, abs, &place);
+            // ENG-2C14): among the files counted here, so counted once. The
+            // lookups have bounds of their own, and the count's clock starts
+            // after them; what came back is on disk, so it's never taken off,
+            // though a count cut short by its bounds saw fewer files (part
+            // ENG-2C15, REV-ENG-2C14's Medium: the lookups ran on the count's
+            // clock, unbounded, so with 20,000 touched files the count found
+            // it spent, counted 0 and took all 20,000 off: nm drawn "0+").
+            let back = self.back_on_disk(n, abs, &place, &mut Walker::new(&lookups));
+            let mut w = Walker::new(&lim);
             let c = w.count(abs, &place, self.rules(n).as_ref());
-            self.shift(parent, c.files as i64 - back, 0);
+            self.shift(parent, (c.files as i64 - back).max(0), 0);
             if let Some(s) = self.stub_of(parent) {
                 if c.kind != Kind::Exact {
                     self.at_least(s);
@@ -1238,7 +1270,7 @@ impl Listing {
         if guarded || (parent == ROOT && place.one_level()) {
             self.make_stub(n, Kind::Unknown, true, if guarded { Cause::GUARDED } else { Cause::NONE });
             if !guarded {
-                self.back_on_disk(n, abs, &place);
+                self.back_on_disk(n, abs, &place, &mut Walker::new(&lookups));
             }
             return;
         }
@@ -1260,13 +1292,23 @@ impl Listing {
     /// folder moved in onto one the record held crosses that one out, and a
     /// graft only counts inside a fold, so a touched file there still on
     /// disk was drawn removed, then let go with its rows). Nothing being
-    /// listed there, each is looked up on its own: one `lstat` for each
-    /// crossed-out file under `top` and each crossed-out folder there with a
-    /// history of its own, none in a protected folder. The bound is the
-    /// touched entries: inside a folded folder only the files touched (and
-    /// the folders on their way) have nodes, at most IN_CAP of them kept in
-    /// a space (space.rs `purge_spots`). Returns how many files came back.
-    fn back_on_disk(&mut self, top: Nid, abs: &Path, place: &Place) -> i64 {
+    /// listed there, each is looked up on its own, one `lstat` each, within
+    /// `w`'s bounds (`lookup_limits`: GRAFT_ENTRIES lookups, GRAFT_TIME;
+    /// past them the rest stays crossed out its 10 s, then goes with its
+    /// rows), and only (part ENG-2C15, REV-ENG-2C14's Medium and Lows):
+    /// - a crossed-out entry with a history or a sensitive mark: an
+    ///   untouched one isn't drawn in a fold, and `purge_spots` frees it
+    ///   after its 10 s (in a folder the graft folded out of one the record
+    ///   listed, its crossed-out files were the old listing's, up to the
+    ///   50,000 nodes of a first walk, and they came back for good);
+    /// - each folder before going into it, going in only when the disk has
+    ///   a folder there: a link is a file, as a listing reads one, never
+    ///   gone through (a file below a folder that's a link now was looked
+    ///   up wherever the link led, a protected folder too);
+    /// - never a protected folder.
+    ///
+    /// Returns how many files came back.
+    fn back_on_disk(&mut self, top: Nid, abs: &Path, place: &Place, w: &mut Walker) -> i64 {
         if self.nodes[top].kids.is_empty() {
             return 0;
         }
@@ -1276,13 +1318,23 @@ impl Listing {
             for k in self.nodes[d].kids.clone() {
                 let node = &self.nodes[k];
                 let folder = node.folder;
-                let look = node.gone.is_some() && (!folder || node.state.is_some());
+                let look = node.gone.is_some() && (node.state.is_some() || node.sensitive);
+                if !folder && !look {
+                    continue;
+                }
                 let path = here.join(&node.name);
                 if folder && place.protected(&path) {
                     continue;
                 }
-                // (A link is a file here, as a listing reads one.)
-                if look && std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_dir() == folder) {
+                if w.out(true) {
+                    return back;
+                }
+                w.entries += 1;
+                looked_up();
+                if !std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_dir() == folder) {
+                    continue;
+                }
+                if look {
                     let mut way = vec![k];
                     let mut up = d;
                     while up != top && self.nodes[up].gone.is_some() {
@@ -1316,10 +1368,13 @@ impl Listing {
     /// folded folder of more entries than GRAFT_ENTRIES), or unread, its
     /// count is the one it had: over by the old folder's files nothing
     /// touched. One whose count was never made stays so; protected places
-    /// are never read.
+    /// are never read. One counting GRAFT_ENTRIES files already has as many
+    /// entries at least, so it isn't read at all (part ENG-2C15,
+    /// REV-ENG-2C14's nit: a `node_modules` of more read 20,000 entries and
+    /// threw them away).
     pub fn recount_fold_of(&mut self, n: Nid) {
         let Some(s) = self.nodes[n].parent.and_then(|p| self.stub_of(p)) else { return };
-        if matches!(self.nodes[s].count, None | Some(Kind::Unknown)) {
+        if matches!(self.nodes[s].count, None | Some(Kind::Unknown)) || self.nodes[s].deep >= GRAFT_ENTRIES as i64 {
             return;
         }
         let Some(place) = self.place.clone() else { return };
@@ -1330,6 +1385,8 @@ impl Listing {
         let lim = Limits { nodes: GRAFT_NODES, per_folder: PER_FOLDER, entries: GRAFT_ENTRIES, time: GRAFT_TIME, home: place.home.clone(), protect: place.protect, record: false, progress: None };
         let mut w = Walker::new(&lim);
         let c = w.count(&abs, &place, self.rules(s).as_ref());
+        #[cfg(test)]
+        RECOUNT_READ.with(|r| r.set(r.get() + w.entries as u64));
         if w.spent || c.unreadable {
             return;
         }

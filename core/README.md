@@ -160,11 +160,15 @@ open at once).
   inside a folded folder) crosses it out too, and what the disk has comes back with its history
   at every depth: each folder in it is read as a new one, listed or folded, so its new files show
   and a folded one counts what the disk has; inside a folded folder, where nothing is listed,
-  each touched entry the record held there is looked up on disk (one `lstat` each, so bounded by
-  the touched files) and stays with its history if it's there, a sensitive file with its alerts;
-  and a folded folder the moved one lands in, onto a folder whose removal the engine didn't
-  take, is counted again from disk within a moved folder's bounds (20,000 entries, 50 ms; past
-  them its count goes on counting the files the old folder held that nothing touched). The rest
+  each touched entry the record held there (one with a history or a sensitive mark) is looked up
+  on disk and stays with its history if it's there, a sensitive file with its alerts: one
+  `lstat` each, and one for each folder on its way before it's gone into (a link there is a
+  file, never gone through), within bounds of their own (20,000 lookups, 50 ms; past them the
+  rest shows crossed out); and a folded folder the moved one lands in, onto a folder whose
+  removal the engine didn't take, is counted again from disk within a moved folder's bounds
+  (20,000 entries, 50 ms), which helps a folded folder of fewer entries (past them, and in one
+  counting 20,000 files already, which isn't read again, its count goes on counting the files
+  the old folder held that nothing touched). The rest
   shows crossed out its 10 s, then goes (part ENG-2C13: the old one's entries were drawn as
   there, beside the moved folder's; part ENG-2C14: below its first level and inside folded
   folders, what the disk has was drawn removed). A picture carries touched files with their exact

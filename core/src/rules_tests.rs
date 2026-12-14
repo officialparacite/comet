@@ -7290,3 +7290,258 @@ fn eng2c14_inside_a_fold_a_touched_file_still_on_disk_stays_and_the_fold_counts_
         assert_eq!(unreachable_live(&s), 0);
     }
 }
+
+// ---------------------------------------------------------------- part ENG-2C15: REV-ENG-2C14's Medium, Lows and nits
+
+/// The live files under folder `n` of listing `l`, at any depth.
+fn live_files_under(l: &Listing, n: usize) -> usize {
+    let (mut todo, mut k) = (vec![n], 0);
+    while let Some(x) = todo.pop() {
+        for &c in l.sorted(x) {
+            match (l.nodes[c].gone.is_some(), l.nodes[c].folder) {
+                (true, _) => {}
+                (false, true) => todo.push(c),
+                (false, false) => k += 1,
+            }
+        }
+    }
+    k
+}
+
+#[test]
+fn eng2c15_inside_a_fold_the_lookups_keep_bounds_of_their_own_and_what_came_back_stays_counted() {
+    // (Part ENG-2C15, REV-ENG-2C14's Medium, its probe RV-N3) Inside an
+    // ignored nm, the record held nm/pkg's touched files; a folder moved
+    // onto nm/pkg (its removal unseen) crossed them out, and the disk has
+    // them again. The lookups ran with no bound, on the count's clock: with
+    // RV-N3's 20,000 touched files they took its 50 ms and more (80 ms on
+    // the Cloud Desktop), the count found it spent and counted 0, and the
+    // shift took every file that came back off nm's count: nm "0+" with
+    // 20,000 live files in it (where they fit in the 50 ms, the count
+    // stopped at its 20,000 entries, 19,960 files, and took 20,000 off).
+    // Now the lookups stop at bounds of their own, GRAFT_ENTRIES lookups
+    // (each folder on the way one too) or GRAFT_TIME, the rest crossed out;
+    // the count's clock starts after them; and what came back, being on
+    // disk, is never taken off: nm counts at least every live file in it,
+    // as a lower bound. Then a moved folder whose first 20,000 entries are
+    // folders the record never had (a cache's hashed folders), the touched
+    // files in one more: its count reads 20,000 folders and no file, so the
+    // shift alone took off all that came back.
+    use crate::listing::LOOKUPS;
+    use crate::touch::{Did, Touched};
+    for case in ["RV-N3", "folders first"] {
+        let d = crate::temp::TempDir::new(if case == "RV-N3" { "lookups-bound" } else { "lookups-clamp" });
+        std::fs::write(d.path().join(".gitignore"), "nm/\n").unwrap();
+        let touched: Vec<String> = match case {
+            "RV-N3" => (0..20_000).map(|i| format!("nm/pkg/d{}/f{i}.js", i / 500)).collect(),
+            _ => (0..10).map(|i| format!("nm/pkg/zz/f{i}.js")).collect(),
+        };
+        for r in &touched {
+            put_in(&d, r);
+        }
+        if case != "RV-N3" {
+            for i in 0..20_000 {
+                std::fs::create_dir_all(d.path().join(format!("nm/pkg/a{i:05}"))).unwrap();
+            }
+        }
+        let mut l = Listing::walk(d.path()).unwrap();
+        for r in &touched {
+            let k = l.ensure(r, false, false);
+            l.nodes[k].state = Some(Box::new(Touched::new(Did::Read, 1)));
+        }
+        let nm = l.find("nm").unwrap();
+        let pkg = l.find("nm/pkg").unwrap();
+        l.delete(pkg, 5);
+        let pkg = l.ensure("nm/pkg", true, true);
+        let was = LOOKUPS.with(|c| c.get());
+        l.graft(pkg, &d.path().join("nm/pkg"));
+        let looked = LOOKUPS.with(|c| c.get()) - was;
+        let live = live_files_under(&l, nm);
+        let (count, more) = l.count(nm);
+        let count = count.unwrap_or(0);
+        println!("ENG-2C15 {case}: {looked} lookups, {live} of {} touched files back, nm counts {count} (a lower bound: {more})", touched.len());
+        if case == "RV-N3" {
+            // (40 folders on the way, one lookup each)
+            assert!(looked <= 20_000 && live <= 20_000 - 40, "{case}: {looked} lookups, {live} files back, past the lookups' 20,000");
+        }
+        assert!(more && count >= live, "{case}: nm counts {count} (a lower bound: {more}), {live} live files in it");
+        if case != "RV-N3" {
+            assert_eq!((looked, live), (11, 10), "{case}: zz and its 10 files");
+        }
+        // (each live one with its folders on its way: the tree check's shape)
+        assert_eq!(l.live_in_crossed_out_paths(5).0, 0, "{case}");
+    }
+}
+
+#[test]
+fn eng2c15_a_listed_folder_folded_by_a_graft_looks_up_only_its_touched_or_sensitive_files() {
+    // (Part ENG-2C15, REV-ENG-2C14's Low, its probe RV-N2) out/big was
+    // listed, 40 files, cat having read f00.rs; out/keys too, its .env
+    // sensitive, untouched. After an unseen `rm -rf out`, the moved out's
+    // big and keys hold 41 files each, so the graft folds them (BIG), the
+    // old listing's nodes in them crossed out. Each crossed-out file was
+    // looked up: the 39 untouched ones (and keys' 39) came back as live
+    // nodes in a fold, never drawn, which nothing ever freed. Now only one
+    // with a history (f00.rs, with cat's row) or a sensitive mark (.env, its
+    // node kept with its mark) is looked up: the rest stay crossed out,
+    // then go at the upkeep.
+    let rows = |e: &Value| e["who"].as_array().map_or(0, Vec::len);
+    let d = crate::temp::TempDir::new("graft-folds-touched-only");
+    let root = d.path().to_str().unwrap().to_string();
+    let layout = |d: &crate::temp::TempDir, n: usize| {
+        put_in(d, "out/a.rs");
+        put_in(d, "out/keys/.env");
+        for i in 0..n {
+            put_in(d, &format!("out/big/f{i:02}.rs"));
+        }
+        for i in 0..n - 1 {
+            put_in(d, &format!("out/keys/k{i:02}.rs"));
+        }
+    };
+    layout(&d, 40);
+    let mut s = on_disk(&root);
+    let l = &s.e.watched(0).unwrap().listing;
+    let at = |f: &str| l.find(f).map(|k| (l.nodes[k].loaded, l.nodes[k].sensitive));
+    assert_eq!((at("out/big"), at("out/keys"), at("out/keys/.env")), (Some((true, false)), Some((true, false)), Some((false, true))), "listed, .env sensitive");
+    let sh = proc(20, 1, "/bin/zsh");
+    s.at(20, sh.clone(), What::Other("lookup".into()));
+    let cat = run_of(&mut s, &sh, 2001, 100, "/bin/cat", &["cat"]);
+    s.open(110, &cat, &format!("{root}/out/big/f00.rs"), false);
+    std::fs::remove_dir_all(d.path().join("out")).unwrap();
+    layout(&d, 41);
+    let mv = run_of(&mut s, &sh, 2002, 1_000, "/bin/mv", &["mv"]);
+    let was = crate::listing::LOOKUPS.with(|c| c.get());
+    s.at(1_010, mv.clone(), What::Rename { from: "/Users/o/stash/out".into(), to: format!("{root}/out"), existed: false, node: Node::Folder });
+    let looked = crate::listing::LOOKUPS.with(|c| c.get()) - was;
+    let at_in = |l: &Listing, f: &str| l.find(f).map(|k| (l.nodes[k].gone, l.nodes[k].sensitive));
+    let untouched: Vec<String> = (1..40).map(|i| format!("out/big/f{i:02}.rs")).chain((0..39).map(|i| format!("out/keys/k{i:02}.rs"))).collect();
+    for ms in [1_100, 60_100] {
+        if ms > 1_100 {
+            upkeep(&mut s, 60_000);
+        }
+        let p = s.pic(ms);
+        for f in ["out/big", "out/keys"] {
+            let e = file(&p, f);
+            assert_eq!((e.get("gone"), &e["folded"], &e["count"]), (None, &serde_json::json!(true), &serde_json::json!(41)), "at {ms}: {e}");
+        }
+        let e = file(&p, "out/big/f00.rs");
+        assert_eq!((e.get("gone"), rows(e)), (None, 1), "at {ms}: f00.rs is on disk, with cat's row: {e}");
+        let l = &s.e.watched(0).unwrap().listing;
+        assert_eq!(at_in(l, "out/keys/.env"), Some((None, true)), "at {ms}: .env is on disk, sensitive");
+        for f in &untouched {
+            let gone = l.find(f).map(|k| l.nodes[k].gone);
+            let want = if ms == 1_100 { Some(Some(1_010 * NS_PER_MS)) } else { None };
+            assert_eq!(gone, want, "at {ms}: {f}, untouched, crossed out at the move, then let go");
+        }
+    }
+    assert_eq!(looked, 2, "f00.rs and .env looked up, of the 80 files crossed out in big and keys");
+    assert_eq!(unreachable_live(&s), 0);
+}
+
+#[test]
+fn eng2c15_inside_a_fold_a_folder_that_is_a_link_on_disk_now_is_never_gone_through() {
+    // (Part ENG-2C15, REV-ENG-2C14's Low, its probe RV-N1) Inside an
+    // ignored nm, node read nm/pkg/index.js and nm/pkg/lib/deep.js; after
+    // an unseen `rm -rf nm/pkg` the moved pkg's lib is a link to a folder
+    // outside the project that holds a deep.js, with protect on one in the
+    // home's Documents, a protected folder. lib was gone into unlooked and
+    // deep.js looked up through the link, wherever it led: lib came back
+    // as a live folder, deep.js live under it with node's row, and with
+    // protect on the lookup read inside Documents (on the Mac, macOS asks
+    // the owner). Now a folder is looked up before it's gone into, and a
+    // link is a file: lib and deep.js show crossed out (deep.js with its
+    // row), then go, and nothing is looked up through the link (deep.js
+    // would have come back).
+    let rows = |e: &Value| e["who"].as_array().map_or(0, Vec::len);
+    for protect in [false, true] {
+        let h = crate::temp::TempDir::new(if protect { "fold-link-protected" } else { "fold-link" });
+        let home = h.path().to_path_buf();
+        let root = home.join("proj");
+        let target = if protect { home.join("Documents/sec") } else { home.join("elsewhere/lib") };
+        for f in ["src/a.rs", "nm/pkg/index.js", "nm/pkg/lib/deep.js", "nm/other/o.js"] {
+            put_in(&h, &format!("proj/{f}"));
+        }
+        std::fs::write(root.join(".gitignore"), "nm/\n").unwrap();
+        put_in(&h, target.join("deep.js").strip_prefix(&home).unwrap().to_str().unwrap());
+        let lim = crate::listing::Limits { home: Some(home.clone()), protect, ..crate::listing::Limits::default() };
+        let rs = root.to_str().unwrap().to_string();
+        let mut hd = herdr();
+        (hd.spaces[0].folder, hd.spaces[0].key) = (rs.clone(), rs.clone());
+        let mut e = Engine::new(Config { settings: Settings::defaults(Platform::Mac), always: Always::default(), herdr: hd, platform: Platform::Mac, home: "/Users/o".into(), tmp: "/tmp/T".into(), uid: Some(UID) });
+        e.watch(0, Listing::walk_with(&root, &lim), 0);
+        let mut s = S::with(e);
+        let sh = proc(20, 1, "/bin/zsh");
+        s.at(20, sh.clone(), What::Other("lookup".into()));
+        let node = run_of(&mut s, &sh, 2001, 100, "/usr/bin/node", &["node"]);
+        s.open(110, &node, &format!("{rs}/nm/pkg/index.js"), false);
+        s.open(112, &node, &format!("{rs}/nm/pkg/lib/deep.js"), false);
+        std::fs::remove_dir_all(root.join("nm/pkg")).unwrap();
+        put_in(&h, "proj/nm/pkg/index.js");
+        std::os::unix::fs::symlink(&target, root.join("nm/pkg/lib")).unwrap();
+        let mv = run_of(&mut s, &sh, 2002, 1_000, "/bin/mv", &["mv"]);
+        s.at(1_010, mv.clone(), What::Rename { from: "/Users/o/stash/pkg".into(), to: format!("{rs}/nm/pkg"), existed: false, node: Node::Folder });
+        for ms in [1_100, 60_100] {
+            if ms > 1_100 {
+                upkeep(&mut s, 60_000);
+            }
+            let p = s.pic(ms);
+            let e = file(&p, "nm/pkg/index.js");
+            assert_eq!((e.get("gone"), rows(e)), (None, 1), "protect {protect}, at {ms}: {e}");
+            let l = &s.e.watched(0).unwrap().listing;
+            let lib = l.find("nm/pkg/lib").map(|k| (l.nodes[k].folder, l.nodes[k].gone));
+            match ms {
+                1_100 => {
+                    assert_eq!(lib, Some((true, Some(1_010 * NS_PER_MS))), "protect {protect}: lib, a link on disk now");
+                    let e = file(&p, "nm/pkg/lib/deep.js");
+                    assert_eq!((e["gone"].as_i64(), rows(e)), (Some(1_010), 1), "protect {protect}: deep.js, under the link: {e}");
+                }
+                _ => {
+                    assert_eq!(lib, None, "protect {protect}");
+                    assert!(file_opt(&p, "nm/pkg/lib/deep.js").is_none(), "protect {protect}: {}", p["files"]);
+                }
+            }
+        }
+        assert_eq!(unreachable_live(&s), 0);
+    }
+}
+
+#[test]
+fn eng2c15_a_fold_counting_20000_files_already_is_not_read_again() {
+    // (Part ENG-2C15, REV-ENG-2C14's nit) `recount_fold_of` counts the fold
+    // a folder moved into again within a graft's bounds (20,000 entries,
+    // 50 ms), and keeps its count when it can't finish. One counting 20,000
+    // files or more has as many entries at least, so it could never finish:
+    // it read 20,000 entries and threw them away. Now it isn't read; a
+    // smaller one is, and counts what the disk has.
+    use crate::listing::RECOUNT_READ;
+    use crate::touch::{Did, Touched};
+    for big in [20_000usize, 2] {
+        let d = crate::temp::TempDir::new(if big > 2 { "recount-big" } else { "recount-small" });
+        std::fs::write(d.path().join(".gitignore"), "nm/\n").unwrap();
+        for i in 0..big {
+            put_in(&d, &format!("nm/big/f{i}.js"));
+        }
+        put_in(&d, "nm/pkg/a.js");
+        put_in(&d, "nm/pkg/b.js");
+        let mut l = Listing::walk(d.path()).unwrap();
+        let k = l.ensure("nm/pkg/a.js", false, false);
+        l.nodes[k].state = Some(Box::new(Touched::new(Did::Read, 1)));
+        let nm = l.find("nm").unwrap();
+        let pkg = l.find("nm/pkg").unwrap();
+        l.delete(pkg, 5);
+        std::fs::remove_file(d.path().join("nm/pkg/b.js")).unwrap();
+        let pkg = l.ensure("nm/pkg", true, true);
+        l.graft(pkg, &d.path().join("nm/pkg"));
+        // (b.js, untouched and gone from disk, still counted)
+        assert_eq!(l.count(nm), (Some(big + 2), false), "{big}");
+        let was = RECOUNT_READ.with(|r| r.get());
+        l.recount_fold_of(pkg);
+        let read = RECOUNT_READ.with(|r| r.get()) - was;
+        if big > 2 {
+            assert_eq!((read, l.count(nm)), (0, (Some(big + 2), false)), "a fold of {big} files: not read");
+        } else {
+            // (nm's big and pkg, big's files, pkg's a.js)
+            assert_eq!((read, l.count(nm)), (big as u64 + 3, (Some(big + 1), false)), "a fold of {big} files: read, counted");
+        }
+    }
+}
