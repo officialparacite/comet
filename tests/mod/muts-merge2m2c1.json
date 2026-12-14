@@ -172,5 +172,23 @@
   "treevis.js",
   "(v[4] !== w[4] || v.length > 5 || w.length > 5)",
   "(v[4] !== w[4])"
+ ],
+ [
+  "M2C1-29 (item 6, the smokes' 9 mismatches) the mark without its devices key (0db4e619's: still counted, read as null by the gates)",
+  "files.js",
+  "devices: n(pic.held?.devices), details: n(pic.held?.details), libraryOn: pic.show?.library === true };\n  return H.reads + H.others + H.backups + H.idle + H.devices + H.details > 0 ? H : null;",
+  "details: n(pic.held?.details), libraryOn: pic.show?.library === true };\n  return H.reads + H.others + H.backups + H.idle + n(pic.held?.devices) + H.details > 0 ? H : null;"
+ ],
+ [
+  "M2C1-30 (item 6) the mark without its details key (counted, read as null by the gates)",
+  "files.js",
+  "devices: n(pic.held?.devices), details: n(pic.held?.details), libraryOn: pic.show?.library === true };\n  return H.reads + H.others + H.backups + H.idle + H.devices + H.details > 0 ? H : null;",
+  "devices: n(pic.held?.devices), libraryOn: pic.show?.library === true };\n  return H.reads + H.others + H.backups + H.idle + H.devices + n(pic.held?.details) > 0 ? H : null;"
+ ],
+ [
+  "M2C1-31 (item 6) the mark shown with nothing held back",
+  "files.js",
+  "  return H.reads + H.others + H.backups + H.idle + H.devices + H.details > 0 ? H : null;",
+  "  return H.reads + H.others + H.backups + H.idle + H.devices + H.details >= 0 ? H : null;"
  ]
 ]

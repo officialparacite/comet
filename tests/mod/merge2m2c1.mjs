@@ -14,6 +14,11 @@
 //       (lens.js), joined spaces' merged rows (join.js: the newer touch's run, each kind's with its time, the kinds object
 //       before the run), the change log's compare (treevis.js: exact, its tail only when it can differ); the fake engine
 //       sends rows with runs and circles and records with `runs` (shown, then not shown).
+//    4. (GATE-PREP4's smokes gp3b-s1, gp4-s1, gp4-m2: 9 eye-off mismatches) the eye-off mark as the gates read it: the
+//       recorder's [shown, reads, others, backups, idle, devices, details] (crash/gatev/sync-patch.js heldVals: a key the
+//       mark lacks is null) equals their want (sync-verdict2.py check_left_held over expect.py held_of/held_shows) for
+//       every shape of `held`: the smokes' reel (an engine before devices and details), devices, details alone, all five,
+//       none; the mark always has its devices and details (0db4e619's had no devices: every one of the 9 mismatches).
 //   node tests/mod/merge2m2c1.mjs        (M2C1_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-merge2m2c1.json's copy)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -261,6 +266,35 @@ if (on(3)) {
   assert(m.pic.files.every(e => (e.who ?? []).every(x => x.length >= 5)), "every row sent with its run");
   noErrors(w);
   pass("3 (the engine's mod side): Settings › Watch's line from the answer's not_watched (a stub's list, the fake's, none); held.details in the eye-off mark and its words, summed across joined spaces, five held keys; rows' runs kept by the chips' partial rows, joined spaces' merged rows and the change log's compare; the fake sends rows with runs and circles and records with runs");
+}
+
+// ---- 4. the eye-off mark as the gates read it ----------------------------------------------------------------------------
+if (on(4)) {
+  const FI = mod.files, KEYS = ["others", "backups", "idle", "devices", "details"];
+  // (The recorder's readout of the mark (sync-patch.js heldVals) and the gate's want (sync-verdict2.py:600, expect.py
+  // held_of: each count a whole number over 0, else 0; shown while one of them is over 0; details compared where the
+  // build has the key).)
+  const drawn = pic => { const H = FI.heldBackOf(pic); return H ? [1, H.reads ?? 0, ...KEYS.map(k => (k in H ? H[k] : null))] : [0, 0, 0, 0, 0, 0, null]; };
+  const whole = v => { const x = Number(v); return Number.isFinite(x) && x > 0 ? Math.floor(x) : 0; };
+  const want = (pic, d) => {
+    const h = { reads: whole(pic.hidden_reads), ...Object.fromEntries(KEYS.map(k => [k, whole(pic.held?.[k])])) };
+    return [Object.values(h).some(x => x > 0) ? 1 : 0, h.reads, h.others, h.backups, h.idle, h.devices, d[6] !== null ? h.details : null];
+  };
+  const cases = [
+    ["the smokes' reel (an engine before devices and details): its reads", { hidden_reads: 167173, held: { others: 0, backups: 0, idle: 0 } }, true],
+    ["devices' touches", { hidden_reads: 0, held: { ...HELD_NONE(), devices: 4 } }, true],
+    ["folders opened while File details is off, alone", { hidden_reads: 0, held: { ...HELD_NONE(), details: 7 } }, true],
+    ["all five and the reads", { hidden_reads: 12, held: { others: 1, backups: 2, idle: 3, devices: 4, details: 5 } }, true],
+    ["nothing held back", { hidden_reads: 0, held: HELD_NONE() }, false],
+    ["no held at all", { hidden_reads: 0 }, false],
+  ];
+  for (const [what, pic, mark] of cases) {
+    const d = drawn(pic), x = want(pic, d);
+    assert.deepEqual(d, x, `${what}: the mark as the gates read it, ${JSON.stringify(d)}, is their want ${JSON.stringify(x)}`);
+    assert.equal(d[0], mark ? 1 : 0, `${what}: the mark ${mark ? "shown" : "not shown"}`);
+    if (mark) assert(d[5] !== null && d[6] !== null, `${what}: the mark has its devices and details (0db4e619: devices null, the smokes' 9 mismatches; c83c6466: details null) (${JSON.stringify(d)})`);
+  }
+  pass("4 (the gates' eye-off readout): the mark read as the gates' recorder reads it is their want for the smokes' reel, devices, details alone, all five and none; it always carries devices and details, so the 9 smoke mismatches (0db4e619's mark had no devices) can't come again");
 }
 
 console.log(`merge2m2c1.mjs: ${passed} passed`);
