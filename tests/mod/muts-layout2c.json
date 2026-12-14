@@ -1,0 +1,710 @@
+[
+ [
+  "L2C-0 comment only (must survive)",
+  "tree.js",
+  "    // (B's rows by key, by their place (a chain's by its end) and by their head's key; the folders holding a group.)",
+  "    // (B's rows by key, by their place (a chain's by its end) and by their head's key; and the folders holding a group.)"
+ ],
+ [
+  "L2C-1 a chain that would grow through an ancestor left with one folder isn't looked for",
+  "tree.js",
+  "      if (An !== top && An.dir && !An.space && !An.items.length && An.kids.length === 1 && An.kids[0].dir && open.get(kOf(An)) === undefined) return no(\"a chain\");",
+  "      if (false) return no(\"a chain\");"
+ ],
+ [
+  "L2C-2 a remembered row a dead row hid isn't looked for (it would show gray)",
+  "tree.js",
+  "      for (const m of memBy.get(d.key) ?? NO_MEM) if (m.lvl <= foldto && overlaps(m.a, a)) return no(\"a gray row\");",
+  "      for (const m of memBy.get(d.key) ?? NO_MEM) if (m.lvl < 0 && overlaps(m.a, a)) return no(\"a gray row\");"
+ ],
+ [
+  "L2C-3 the folder row's remembered rows below a folder that lost rows aren't looked for (killed by layout2c.mjs 7's l2c3: the review's issue 4)",
+  "tree.js",
+  "      if (d.parent !== null) for (const m of memBy.get(d.parent) ?? NO_MEM) if (m.lvl <= foldto && m.a !== d.a && under(m.a, d.a) && overlaps(m.a, a)) return no(\"a gray row\");",
+  "      if (d.parent !== null) for (const m of memBy.get(d.parent) ?? NO_MEM) if (m.lvl < 0 && m.a !== d.a && under(m.a, d.a) && overlaps(m.a, a)) return no(\"a gray row\");"
+ ],
+ [
+  "L2C-4 a group among the dead rows' folder isn't looked for (killed by layout2c.mjs 7's groupOrder: the review's issue 4)",
+  "tree.js",
+  "      if (groupIn.has(d.key)) return no(\"a group\");",
+  "      if (false) return no(\"a group\");"
+ ],
+ [
+  "L2C-5 the tree's width isn't looked at again",
+  "tree.js",
+  "    if (Math.min(TREE_MAX, Math.max(TREE_MIN, need)) !== B.tree?.w) return no(\"the width\");",
+  "    if (false) return no(\"the width\");"
+ ],
+ [
+  "L2C-6 the memory's rows aren't moved to its end (re-aimed LAYOUT-2C2: its line changed)",
+  "tree.js",
+  "  if (FAST) { DEATHS.n++; for (const d of FAST.list) out.push(d); memBump(FAST.mset); }",
+  "  if (FAST) { DEATHS.n++; for (const d of FAST.list) out.push(d); }"
+ ],
+ [
+  "L2C-7 a kept row's meter keeps the layout before's",
+  "tree.js",
+  "    r.ticks = live ? Math.ceil(left / 1000) : 0; r.meter = live ? Math.min(1, left / life) : 0; r.goal = live ? Math.max(0, (left - 1000) / life) : 0;",
+  "    r.ticks = live ? Math.ceil(left / 1000) : 0; r.goal = live ? Math.max(0, (left - 1000) / life) : 0;"
+ ],
+ [
+  "L2C-8 the ancestors of a dead row aren't made again (their light, their own paths) (re-aimed LAYOUT-2C2: its line changed)",
+  "tree.js",
+  "        if (up.has(i)) break;\n        up.add(i);",
+  "        if (up.has(i)) break;\n        void i;"
+ ],
+ [
+  "L2C-9 a dead row's rows below it stay",
+  "tree.js",
+  "      for (let j = i + 1; j < n && ds[j].depth > dep; j++) cut[j] = 1;",
+  "      for (let j = i + 1; j < n && ds[j].depth > dep; j++) void j;"
+ ],
+ [
+  "L2C-10 a path come on doesn't count as a change (add) (must survive: equivalent: only a picture other than the layout before's brings a path on, and the deaths' layout takes only the same picture's log again)",
+  "tree.js",
+  "    const add = x => {\n      mark(x);\n      grew = true;",
+  "    const add = x => {\n      mark(x);"
+ ],
+ [
+  "L2C-11 a path touched again doesn't count as a change (touch) (must survive: equivalent: as L2C-10, a touch comes only with another picture)",
+  "tree.js",
+  "    const touch = (x, t) => {\n      mark(x);\n      grew = true;",
+  "    const touch = (x, t) => {\n      mark(x);"
+ ],
+ [
+  "L2C-12 the rows of a process whose colour moved aren't made again",
+  "tree.js",
+  "    if (moved !== null) for (let i = 0; i < n; i++) if (!cut[i] && moved.has(B.rows[i].by)) up.add(i);",
+  "    if (moved !== null) for (let i = 0; i < n; i++) void i;"
+ ],
+ [
+  "L2C-13 the plans' inputs (a folder closed by hand) aren't compared",
+  "tree.js",
+  "    if (IX.lay !== B.lid || B.dup !== false || B.sig !== sig || B.foldto !== foldto || !(B.colors instanceof Map)) return no(\"inputs\");",
+  "    if (IX.lay !== B.lid || B.dup !== false || B.foldto !== foldto || !(B.colors instanceof Map)) return no(\"inputs\");"
+ ],
+ [
+  "L2C-14 the paths that went keep their rows in byPath (re-aimed LAYOUT-2C2: its line changed)",
+  "tree.js",
+  "  if (FAST && byPath) for (const p of gone) byPath.delete(p);",
+  "  if (FAST && byPath) void gone;"
+ ],
+ [
+  "L2C-15 an ancestor keeps the layout before's own paths",
+  "tree.js",
+  "      if (up.has(i)) { d = { ...d, members: membersNow(d.node) }; aff.add(d); }",
+  "      if (up.has(i)) { d = { ...d }; aff.add(d); }"
+ ],
+ [
+  "L2C-16 the memory's rows of a tree's third level aren't moved",
+  "tree.js",
+  "    return Boolean(P) && !P.group && (d.lvl <= 3 || P.manual);",
+  "    return Boolean(P) && !P.group && (d.lvl <= 2 || P.manual);"
+ ],
+ [
+  "L2C-17 no death's layout from the layout before (every one whole)",
+  "tree.js",
+  "  const FAST = deathsAlone(B);",
+  "  const FAST = null;"
+ ],
+ [
+  "L2C-18 the space's and the root's rows get an end",
+  "tree.js",
+  "    r.ends = live && !(d.pinned || d.space !== null) ? now + left : Infinity;",
+  "    r.ends = live ? now + left : Infinity;"
+ ],
+ [
+  "L2C-19 a folder closed by hand loses its kept list",
+  "tree.js",
+  "        if (d.closed) keptOf(ix, m, mw);",
+  "        if (d.closed) void m;"
+ ],
+ [
+  "L2C-20 the memory's rows set again in place, not moved (re-aimed LAYOUT-2C2: its line changed)",
+  "tree.js",
+  "    for (const k of keys) { const m = mem.get(k); mem.delete(k); mem.set(k, m); }",
+  "    for (const k of keys) { const m = mem.get(k); mem.set(k, m); }"
+ ],
+ [
+  "L2C-21 a new picture's same log taken for the same picture",
+  "tree.js",
+  "    same = viaLog && log.n === ix.ln;",
+  "    same = viaLog;"
+ ],
+ [
+  "L2C-30 a staged layout writes the drawn layout's rows (no copy on write)",
+  "tree.js",
+  "  const own = r => { if (!cow || mine.has(r)) return r; const c = { ...r }; mine.set(c, r); COW.copied++; return c; };",
+  "  const own = r => r;"
+ ],
+ [
+  "L2C-31 a staged death's layout writes the drawn rows' clocks (re-aimed LAYOUT-2C3: its text now twice)",
+  "tree.js",
+  "        if (cow) timesLater(rows.length, r0, d, null); else rowTimes(r0, d);\n        DEATHS.rows++;",
+  "        rowTimes(r0, d);\n        DEATHS.rows++;"
+ ],
+ [
+  "L2C-32 the commit leaves the kept rows' meters",
+  "tree.js",
+  "  for (let j = 0; j < t.length; j += 5) { const r = rows[t[j]]; r.ticks = t[j + 1]; r.meter = t[j + 2]; r.goal = t[j + 3]; r.ends = t[j + 4]; }",
+  "  for (let j = 0; j < t.length; j += 5) { const r = rows[t[j]]; r.ticks = t[j + 1]; r.goal = t[j + 3]; r.ends = t[j + 4]; }"
+ ],
+ [
+  "L2C-33 the commit doesn't give the kept rows their clocks",
+  "stage.js",
+  "  for (const k of [\"L\", \"treeReal\"]) if (has(St.v, k)) settleTimes(St.v[k]);",
+  "  void settleTimes;"
+ ],
+ [
+  "L2C-34 a staged kept row's colour isn't compared",
+  "tree.js",
+  "&& o.closed === Boolean(d.closed) && o.by === lt.by && o.color === lt.color && o.sensIn === lt.sensIn",
+  "&& o.closed === Boolean(d.closed) && o.by === lt.by && o.sensIn === lt.sensIn"
+ ],
+ [
+  "L2C-35 a staged copy of a drawn row counts as a new row (the layout patched, not kept)",
+  "tree.js",
+  "if (B.rows[i] !== rows[i] && (mine === null || mine.get(rows[i]) !== B.rows[i])) kept = false;",
+  "if (B.rows[i] !== rows[i]) kept = false;"
+ ],
+ [
+  "L2C-36 a row kept with its clock alone is shifted down to the pillars again",
+  "tree.js",
+  "  if (py < 0) { for (const r of rows) if (timed === null || !timed.has(r)) { r.y += shift; r.inp.y += shift; r.out.y += shift; } py = 0; }",
+  "  if (py < 0) { for (const r of rows) { r.y += shift; r.inp.y += shift; r.out.y += shift; } py = 0; }"
+ ],
+ [
+  "L2C-37 beforeOf copies every row again (lazy ignored)",
+  "stage.js",
+  "  if (lazy) return { ...B, cow: true, rowOf: B.rowOf instanceof Map ? new Map(B.rowOf) : B.rowOf };",
+  "  void lazy;"
+ ],
+ [
+  "L2C-40 a cut relayout's or click turn's mark isn't seen",
+  "main.js",
+  "    const lay = (this.layWork > 0 && now - this.layWork >= LOOP_BACK_MS) || (this.turnWork > 0 && now - this.turnWork >= LOOP_BACK_MS);",
+  "    const lay = false;"
+ ],
+ [
+  "L2C-41 a cut relayout or click turn isn't laid out again",
+  "main.js",
+  "    if (!was && !c.chain && !c.loop) { this.liveCounts = null; if (this.pic) { this.refresh({ top: true, map: true, insp: true, hint: true }, cx); this.relaySoon(cx); } return true; }",
+  "    if (!was && !c.chain && !c.loop) { this.liveCounts = null; return true; }"
+ ],
+ [
+  "L2C2-1 the drawn picture fed again after a staged one is counted afresh (the again shortcut gone) (re-aimed MERGE-2M2b: ROWLIFE-2C's floor term joined its line)",
+  "tabs.js",
+  "    const ok = log !== null && !log.dup && this.ix === log.ix && this.life === life && this.floor === floor && now >= this.now && (log.n === this.n + 1 || again);",
+  "    const ok = log !== null && !log.dup && this.ix === log.ix && this.life === life && this.floor === floor && now >= this.now && (log.n === this.n + 1 || (log.n === this.n && again));"
+ ],
+ [
+  "L2C2-2 the drawn picture fed again takes the log's changes too (made against the staged picture)",
+  "tabs.js",
+  "      if (log.n !== this.n && !again) {",
+  "      if (log.n !== this.n) {"
+ ],
+ [
+  "L2C2-3 any picture taken as the one counted last",
+  "tabs.js",
+  "    const again = pic === this.pic;",
+  "    const again = true;"
+ ],
+ [
+  "L2C2-10 a quick layout never takes the index a lens's layout kept",
+  "tree.js",
+  "  const KI = B?.ix ? { ix: B.ix, nodes: B.nodes } : LENSIX.on && B?.ix0 && !B.ix0.nodes.busy ? B.ix0 : null;",
+  "  const KI = B?.ix ? { ix: B.ix, nodes: B.nodes } : null;"
+ ],
+ [
+  "L2C2-11 a kept index a cut-off layout left busy is taken",
+  "tree.js",
+  "  const KI = B?.ix ? { ix: B.ix, nodes: B.nodes } : LENSIX.on && B?.ix0 && !B.ix0.nodes.busy ? B.ix0 : null;",
+  "  const KI = B?.ix ? { ix: B.ix, nodes: B.nodes } : LENSIX.on && B?.ix0 ? B.ix0 : null;"
+ ],
+ [
+  "L2C2-12 a kept index of another Row life is taken (re-aimed MERGE-2M2b: ROWLIFE-2C's floor term joined its line)",
+  "tree.js",
+  "  const IX = quick && samePlaces && KI && KI.ix.life === life && KI.ix.floor === LF.floor && KI.ix.nodes === KI.nodes && KI.nodes.size < NODES_MAX ? KI.ix : null;",
+  "  const IX = quick && samePlaces && KI && KI.ix.floor === LF.floor && KI.ix.nodes === KI.nodes && KI.nodes.size < NODES_MAX ? KI.ix : null;"
+ ],
+ [
+  "L2C2-13 a whole-path layout keeps no index (re-aimed LAYOUT-2C3: its line changed)",
+  "tree.js",
+  "    ix0: ix === null && LENSIX.on && samePlaces && KI !== null && LENS !== null && V?.lensOnly === true && !whole ? KI : null,",
+  "    ix0: null,"
+ ],
+ [
+  "L2C2-14 a whole-path layout lays its tree out in the kept index's nodes",
+  "tree.js",
+  "  const nodes = IX ? KI.nodes : !quick && samePlaces && !B.ix && B.nodes.size < NODES_MAX ? B.nodes : new Map(), gen = ++GEN_N;",
+  "  const nodes = IX ? KI.nodes : !quick && samePlaces && KI ? KI.nodes : !quick && samePlaces && !B.ix && B.nodes.size < NODES_MAX ? B.nodes : new Map(), gen = ++GEN_N;"
+ ],
+ [
+  "L2C2-15 a lens layout of a newer picture takes its gray rows' +N from the kept index too",
+  "tree.js",
+  "  const KN = !ix && LENSIX.on && samePlaces && KI !== null && !KI.nodes.busy && lg !== null && !lg.dup && KI.ix.lid === lg.ix && KI.ix.ln === lg.n ? KI.nodes : null;",
+  "  const KN = !ix && LENSIX.on && samePlaces && KI !== null && !KI.nodes.busy && lg !== null && !lg.dup && KI.ix.lid === lg.ix ? KI.nodes : null;"
+ ],
+ [
+  "L2C2-16 a lens layout counts its gray rows' +N over every entry again",
+  "tree.js",
+  "  const KN = !ix && LENSIX.on && samePlaces && KI !== null && !KI.nodes.busy && lg !== null && !lg.dup && KI.ix.lid === lg.ix && KI.ix.ln === lg.n ? KI.nodes : null;",
+  "  const KN = null;"
+ ],
+ [
+  "L2C2-20 a changed path inside a fold (a closed group's member) isn't looked for (the review's issue 1)",
+  "tree.js",
+  "      if (x.n?.live && !byNode.has(x.n)) return no(\"inside a fold\");",
+  "      if (false) return no(\"inside a fold\");"
+ ],
+ [
+  "L2C2-21 a place whose folder side went isn't looked for (the review's issue 3)",
+  "tree.js",
+  "      if (An.dir !== (d.kind === \"dir\")) return no(\"a folder no more\");",
+  "      if (false) return no(\"a folder no more\");"
+ ],
+ [
+  "L2C2-22 a red numbered folder beside a group that's no longer sensitive isn't looked for (the review's issue 2) (re-aimed LAYOUT-2C3: its line changed)",
+  "tree.js",
+  "      if (B.rows[a].sensIn && !An.sens) return no(\"a group\");",
+  "      if (false) return no(\"a group\");"
+ ],
+ [
+  "L2C2-30 a relayout that throws leaves its mark (no finally)",
+  "main.js",
+  "    } finally { this.layWork = lay0; }",
+  "    } catch (e) { throw e; }\n    this.layWork = lay0;"
+ ],
+ [
+  "L2C2-31 a click's second turn that throws leaves its mark (no finally) (re-aimed LAYOUT-2C3: its line changed)",
+  "main.js",
+  "    try { this.filters.changed(null, cx, R ? { filesLater: R } : null); } finally { this.turnWork = w0; }",
+  "    this.filters.changed(null, cx, R ? { filesLater: R } : null); this.turnWork = w0;"
+ ],
+ [
+  "L2C2-32 a relayout at once that throws leaves its mark (no finally)",
+  "main.js",
+  "try { this.relayout(vis); this.refresh(what, cx); } finally { this.turnWork = w0; } return; }",
+  "this.relayout(vis); this.refresh(what, cx); this.turnWork = w0; return; }"
+ ],
+ [
+  "L2C2-33 a cut relayout or click turn keeps the chips' counts it cut (the review's issue 4: cutOff's liveCounts = null)",
+  "main.js",
+  "    if (!was && !c.chain && !c.loop) { this.liveCounts = null; if (this.pic) {",
+  "    if (!was && !c.chain && !c.loop) { if (this.pic) {"
+ ],
+ [
+  "L2C2-34 a relayout at once lets an earlier cut's mark go",
+  "main.js",
+  "{ const w0 = this.turnWork; this.turnWork = w0 || Date.now(); try { this.relayout(vis);",
+  "{ const w0 = 0; this.turnWork = w0 || Date.now(); try { this.relayout(vis);"
+ ],
+ [
+  "L2C2-40 a layout keeps a death's layout's inputs without Busy folders open (the review's issue 6)",
+  "tree.js",
+  "    ds: busyOpen ? list : null, needs: busyOpen ? needs : null, sig, dup: out.length !== list.length, colors: busyOpen ? colors : null,",
+  "    ds: list, needs, sig, dup: out.length !== list.length, colors,"
+ ],
+ [
+  "L2C2-41 the app builds every layout's byPath again (the review's issue 8)",
+  "tree.js",
+  "byPath = !BYPATH.on ? null : FAST ? new Map(B.byPath ?? []) : new Map();",
+  "byPath = FAST ? new Map(B.byPath ?? []) : new Map();"
+ ],
+ [
+  "L2C3-1 the second turn makes the files rows again (no wait)",
+  "main.js",
+  "if (what.filesLater) what.filesLater.due = true; else this.filesShown(cx);",
+  "this.filesShown(cx);"
+ ],
+ [
+  "L2C3-2 the frame drawing the tree's rows doesn't ask for the third turn (only the 250 ms timer)",
+  "main.js",
+  "    if (this.filesRest?.due && !this.filesRest.armed) { const R = this.filesRest;",
+  "    if (false && this.filesRest?.due && !this.filesRest.armed) { const R = this.filesRest;"
+ ],
+ [
+  "L2C3-3 the third turn leaves the hint's words as the second turn drew them",
+  "main.js",
+  "      if (this.hovers.length !== n) this.pointLeft(cx);\n      this.showHint(false);\n",
+  "      if (this.hovers.length !== n) this.pointLeft(cx);\n"
+ ],
+ [
+  "L2C3-4 the third turn leaves the over part's strip count as drawn between the turns",
+  "main.js",
+  "      if ((this.overDrew ?? 0) !== R.over && this.geo?.files?.strip) this.over?.set_props({ key: this.pk });\n",
+  ""
+ ],
+ [
+  "L2C3-5 the third turn doesn't let go a pointed files row it drops",
+  "main.js",
+  "      this.filesShown(cx);\n      if (this.hovers.length !== n) this.pointLeft(cx);\n",
+  "      this.filesShown(cx);\n"
+ ],
+ [
+  "L2C3-6 the third turn's timer never asked (nothing left waiting is checked)",
+  "main.js",
+  "      else cx?.timer?.after?.(FILES_REST_MS, cx => { if (this.filesRest === R) this.filesRestNow(cx); });",
+  "      else cx?.timer?.after?.(FILES_REST_MS, cx => {});"
+ ],
+ [
+  "L2C3-7 the third turn not marked (Herdr cutting it off left the old rows until the next layout)",
+  "main.js",
+  "    this.turnWork = w0 || Date.now();\n    try {\n      const n = this.hovers.length;",
+  "    try {\n      const n = this.hovers.length;"
+ ],
+ [
+  "L2C3-10 a lens's files rows made in the no-lens cache (none set aside)",
+  "main.js",
+  "    if (L?.lens) { if (C instanceof FilesCache && (C.lk ?? null) === null && C.L) {",
+  "    if (L?.lens) { if (false) {"
+ ],
+ [
+  "L2C3-11 the no-lens cache never taken back",
+  "main.js",
+  "    else if (this.filesKept) { this.filesCache = this.filesKept; this.filesKept = null; }\n",
+  ""
+ ],
+ [
+  "L2C3-12 a staged files stage takes the kept cache back after its copy (the drawn one changed)",
+  "main.js",
+  "        if (!St.warm) { this.filesLens(this.L); this.filesCache = St.copy ? cacheCopy(this.filesCache ??= new FilesCache()) : (this.filesCache ??= new FilesCache()); }",
+  "        if (!St.warm) { this.filesCache = St.copy ? cacheCopy(this.filesCache ??= new FilesCache()) : (this.filesCache ??= new FilesCache()); this.filesLens(this.L); }"
+ ],
+ [
+  "L2C3-13 the kept cache not a staged field",
+  "stage.js",
+  "\"countsFor\", \"filesCache\", \"filesKept\"];",
+  "\"countsFor\", \"filesCache\"];"
+ ],
+ [
+  "L2C2-42 a death's layout moves none of the memory's rows (the review's issue 8: memSets once)",
+  "tree.js",
+  "  if (FAST) { DEATHS.n++; for (const d of FAST.list) out.push(d); memBump(FAST.mset); }",
+  "  if (FAST) { DEATHS.n++; for (const d of FAST.list) out.push(d); memBump([]); }"
+ ],
+ [
+  "L2C3-20 a red folder no longer sensitive laid out from the layout before unless its folder held a group (the review of LAYOUT-2C2's issue 1: groupIn back)",
+  "tree.js",
+  "      if (B.rows[a].sensIn && !An.sens) return no(\"a group\");",
+  "      if (groupIn.has(d.parent) && B.rows[a].sensIn && !An.sens) return no(\"a group\");"
+ ],
+ [
+  "L2C3-21 the kept index's gray +N counts a plain entry at the folder's own place (issue 2)",
+  "tree.js",
+  "r.folded = allOf(r.a) - ownW(r.a) - (",
+  "r.folded = allOf(r.a) - ("
+ ],
+ [
+  "L2C3-22 the kept index's gray +N taken for a picture with a path twice (issue 4: !lg.dup)",
+  "tree.js",
+  "lg !== null && !lg.dup && KI.ix.lid === lg.ix",
+  "lg !== null && KI.ix.lid === lg.ix"
+ ],
+ [
+  "L2C3-23 the quick index kept through every whole-path layout (issue 3)",
+  "tree.js",
+  "&& KI !== null && LENS !== null && V?.lensOnly === true && !whole ? KI : null,",
+  "&& KI !== null ? KI : null,"
+ ],
+ [
+  "L2C3-27 a lens with a search or a tracked terminal taken for a lens alone (issue 3)",
+  "treevis.js",
+  "lensOnly: lens !== null && !searched && count === null && track === null };",
+  "lensOnly: lens !== null };"
+ ],
+ [
+  "L2C3-24 relayout lets an earlier job's cut mark go (issue 4)",
+  "main.js",
+  "    } finally { this.layWork = lay0; }",
+  "    } finally { this.layWork = 0; }"
+ ],
+ [
+  "L2C3-25 a click's second turn lets an earlier job's cut mark go (issue 4)",
+  "main.js",
+  "    const w0 = this.turnWork;\n    this.turnWork = w0 || Date.now();\n    // ((LAYOUT-2C3, option 1: the rows first)",
+  "    const w0 = 0;\n    this.turnWork = w0 || Date.now();\n    // ((LAYOUT-2C3, option 1: the rows first)"
+ ],
+ [
+  "L2C3-26 a click's third turn lets an earlier job's cut mark go",
+  "main.js",
+  "    const w0 = this.turnWork;\n    this.turnWork = w0 || Date.now();\n    try {\n      const n = this.hovers.length;",
+  "    const w0 = 0;\n    this.turnWork = w0 || Date.now();\n    try {\n      const n = this.hovers.length;"
+ ],
+ [
+  "L2C3-30 a row's light kept whatever its node's version (its members' array not looked at)",
+  "tree.js",
+  "o.group === d.group && o.members === d.members && o.gray === false",
+  "o.group === d.group && o.gray === false"
+ ],
+ [
+  "L2C3-32 a row's light kept though its process's colour moved",
+  "tree.js",
+  "r0.by != null && colors.get(r0.by) === r0.color && (mine === null",
+  "r0.by != null && (mine === null"
+ ],
+ [
+  "L2C3-33 a row's light kept though its last toucher changed in place",
+  "tree.js",
+  "if (wl !== null && wl[0] === r0.by && r0.lib ===",
+  "if (wl !== null && r0.lib ==="
+ ],
+ [
+  "L2C3-34 a row's light kept though its library mark changed in place",
+  "tree.js",
+  "if (wl !== null && wl[0] === r0.by && r0.lib === (r0.kind === \"file\" && !r0.sens && be?.library === true) && sameButLight(",
+  "if (wl !== null && wl[0] === r0.by && sameButLight("
+ ],
+ [
+  "L2C3-35 a row whose light is kept not checked at its place",
+  "tree.js",
+  "&& o.parent === d.parent && o.x === x && o.y === yy && o.w === w && o.h === ROW_H && o.guideX === (d.depth === 0 ? null : TX + (d.depth - 1) * INDENT + GUIDE_IN)\n      && o.inp?.x === x && o.inp.y === mid && o.out?.x === RX && o.out.y === mid;\n  };\n  let y",
+  "&& o.parent === d.parent && o.h === ROW_H;\n  };\n  let y"
+ ],
+ [
+  "L2C3-37 a folder's words kept on its node whatever its parent row's place",
+  "tree.js",
+  "if (n.lb === undefined || n.lbp !== pa) { n.lbp = pa;",
+  "if (n.lb === undefined) { n.lbp = pa;"
+ ],
+ [
+  "L2C3-38 a file's words kept on its node not shortened",
+  "tree.js",
+  "r.name = n.sd ??= shortDigits(n.name);",
+  "r.name = n.sd ??= n.name;"
+ ],
+ [
+  "L2C3-39 a kept light's row keeps the clock it had (no clock written)",
+  "tree.js",
+  "          if (cow) timesLater(rows.length, r0, d, null); else rowTimes(r0, d);\n          LIGHTKEEP.n++;",
+  "          LIGHTKEEP.n++;"
+ ],
+ [
+  "L2C4-1 a folder closed by hand keeps its light by its members' array (the members-memo term gone)",
+  "tree.js",
+  "d.kind !== \"more\" && d.members === d.node.mem0 && oldRow !== null) {",
+  "d.kind !== \"more\" && oldRow !== null) {"
+ ],
+ [
+  "L2C4-10 a cut job's files caches kept as the cut left them (cutOff starts none afresh, busy or not): a busy cache aside held until the lens goes off, then its rows made again from scratch (13e's collection; 10e's and 13d's counts)",
+  "main.js",
+  "    if (this.filesCache?.busy) this.filesCache = new FilesCache();\n    if (this.filesKept?.busy) this.filesKept = null;\n",
+  ""
+ ],
+ [
+  "L2C4-11 a cut job's busy files caches only let go of their log's marks (lid, lix: the full way still merges from their maps): a busy cache aside held until the lens goes off (13e's collection; 10e's and 13d's counts)",
+  "main.js",
+  "    if (this.filesCache?.busy) this.filesCache = new FilesCache();\n    if (this.filesKept?.busy) this.filesKept = null;\n",
+  "    for (const C of [this.filesCache, this.filesKept]) if (C?.busy) { C.lid = null; C.lix = null; }\n"
+ ],
+ [
+  "L2C4-12 PIN, equivalent in what's drawn and made (the next describe, cutOff's own refresh, makes a busy cache in use again from scratch at the cost of the fresh cache's full way; 13d tells them apart by FILES_BUSY.n and by the replaced cache's identity, and the cache made again keeps the cut cache's dep, depOut, hc, al and wL, which a fresh cache lacks, as every cache does after a full way, until the next delta way's depMake or warm): the cache in use left busy by a cut cutOff saw (only the one aside started afresh)",
+  "main.js",
+  "    if (this.filesCache?.busy) this.filesCache = new FilesCache();\n",
+  ""
+ ],
+ [
+  "L2C4-20 the no-lens cache aside is the cache itself (its L the last no-lens layout)",
+  "main.js",
+  "this.filesKept = Object.assign(cacheCopy(C), { L: null, pic: null, wL: null, rowsOwner: null });",
+  "this.filesKept = C;"
+ ],
+ [
+  "L2C4-21 the cache aside keeps its layout",
+  "main.js",
+  "this.filesKept = Object.assign(cacheCopy(C), { L: null, pic: null, wL: null, rowsOwner: null });",
+  "this.filesKept = Object.assign(cacheCopy(C), { pic: null, wL: null, rowsOwner: null });"
+ ],
+ [
+  "L2C4-22 the cache aside keeps the cache it was copied from (rowsOwner)",
+  "main.js",
+  "this.filesKept = Object.assign(cacheCopy(C), { L: null, pic: null, wL: null, rowsOwner: null });",
+  "this.filesKept = Object.assign(cacheCopy(C), { L: null, pic: null, wL: null });"
+ ],
+ [
+  "L2C4-23 the cache aside keeps its picture",
+  "main.js",
+  "this.filesKept = Object.assign(cacheCopy(C), { L: null, pic: null, wL: null, rowsOwner: null });",
+  "this.filesKept = Object.assign(cacheCopy(C), { L: null, wL: null, rowsOwner: null });"
+ ],
+ [
+  "L2C4-24 the cache aside keeps the warm's layout (wL)",
+  "main.js",
+  "this.filesKept = Object.assign(cacheCopy(C), { L: null, pic: null, wL: null, rowsOwner: null });",
+  "this.filesKept = Object.assign(cacheCopy(C), { L: null, pic: null, rowsOwner: null });"
+ ],
+ [
+  "L2C4-30 a click before the click before's third turn makes that click's files rows in its own turn (e522976)",
+  "main.js",
+  "    const late = this.filesRest ? { due: false, armed: false, over: 0 } : null;\n    if (late) this.filesRest = null;\n    this.refresh(late ? { top: true, insp: true, hint: true, filesLater: late } : { top: true, insp: true, hint: true }, cx);",
+  "    this.refresh({ top: true, insp: true, hint: true }, cx);"
+ ],
+ [
+  "L2C4-31 the click before's third turn kept waiting (the files rows left out all the same)",
+  "main.js",
+  "    const late = this.filesRest ? { due: false, armed: false, over: 0 } : null;\n    if (late) this.filesRest = null;\n    this.refresh(late ? { top: true, insp: true, hint: true, filesLater: late } : { top: true, insp: true, hint: true }, cx);",
+  "    const late = this.filesRest ? { due: false, armed: false, over: 0 } : null;\n    this.refresh(late ? { top: true, insp: true, hint: true, filesLater: late } : { top: true, insp: true, hint: true }, cx);"
+ ],
+ [
+  "L2C4-32 the click before's third turn let go but its files rows made in this click's own turn",
+  "main.js",
+  "    const late = this.filesRest ? { due: false, armed: false, over: 0 } : null;\n    if (late) this.filesRest = null;\n    this.refresh(late ? { top: true, insp: true, hint: true, filesLater: late } : { top: true, insp: true, hint: true }, cx);",
+  "    const late = this.filesRest ? { due: false, armed: false, over: 0 } : null;\n    if (late) this.filesRest = null;\n    this.refresh({ top: true, insp: true, hint: true }, cx);"
+ ],
+ [
+  "L2C4-13 a cut job's busy no-lens cache kept aside (only the cache in use afresh): held until the lens goes off, then its rows made again from scratch (13e's collection; 10e's count)",
+  "main.js",
+  "    if (this.filesKept?.busy) this.filesKept = null;\n",
+  ""
+ ],
+ [
+  "L2C5-1 quickRows writes the cache with no busy mark (the kept cache's quick way cut mid-write read as whole)",
+  "files.js",
+  "  // ((LAYOUT-2C5) Busy from its first write to its end.)\n  C.busy = true;\n",
+  "  // ((LAYOUT-2C5) Busy from its first write to its end.)\n"
+ ],
+ [
+  "L2C5-2 deltaRows writes the cache with no busy mark (a folder's closing cut mid-write read as whole)",
+  "files.js",
+  "  // ((LAYOUT-2C5) Busy from its first write (the processes' index of its rows, its own Map, the rows) to its end.)\n  C.busy = true;\n",
+  "  // ((LAYOUT-2C5) Busy from its first write (the processes' index of its rows, its own Map, the rows) to its end.)\n"
+ ],
+ [
+  "L2C5-3 filesRows reads a busy cache as whole (its rows not made again from scratch)",
+  "files.js",
+  "  if (C && C.busy) { FILES_BUSY.n++; Object.assign(C, { L: null, pic: null, out: null, rows: null, recs: null }); }\n",
+  ""
+ ],
+ [
+  "L2C5-4 quickRows leaves the cache busy at its end (every row made again at the next describe)",
+  "files.js",
+  "recs: all, hm, lid: stateOf(L), busy: false });",
+  "recs: all, hm, lid: stateOf(L) });"
+ ],
+ [
+  "L2C5-5 deltaRows leaves the cache busy at its end",
+  "files.js",
+  "hc, al: alerts, depOut: out, busy: false });",
+  "hc, al: alerts, depOut: out });"
+ ],
+ [
+  "L2C5-6 the full way leaves the cache busy at its end (a rebuilt cache made again at every describe)",
+  "files.js",
+  "lid: o.byId ? null : stateOf(L), lk, busy: false });",
+  "lid: o.byId ? null : stateOf(L), lk });"
+ ],
+ [
+  "L2C5-7 cutOff starts both files caches afresh after any relayout's, turn's or take()'s cut, whole or not (f229bb6's rule: a cache a describe already made again from scratch made twice)",
+  "main.js",
+  "    if (this.filesCache?.busy) this.filesCache = new FilesCache();\n    if (this.filesKept?.busy) this.filesKept = null;\n",
+  "    if (c.lay || (c.loop && this.taking) || (was && was !== true && !was.copy)) { this.filesCache = new FilesCache(); this.filesKept = null; }\n"
+ ],
+ [
+  "L2C5-10 LIGHTKEEP's skip by the kept list (keptOf's members: closed folders and busy folds in, membersNow's rows out)",
+  "tree.js",
+  "d.kind !== \"more\" && d.members === d.node.mem0 && oldRow !== null) {",
+  "d.kind !== \"more\" && d.members === d.node.mb && oldRow !== null) {"
+ ],
+ [
+  "L2C5-11 LIGHTKEEP's skip leaves out closed folders only (f229bb6's term: a busy fold out only by its new busy record)",
+  "tree.js",
+  "d.kind !== \"more\" && d.members === d.node.mem0 && oldRow !== null) {",
+  "d.kind !== \"more\" && !d.closed && oldRow !== null) {"
+ ],
+ [
+  "L2C6-1 cutOff leaves a whole cache aside as the cut take left it (the cut take's layout and picture held until the lens goes off)",
+  "main.js",
+  "    if (this.filesKept && (this.filesKept.L || this.filesKept.pic)) Object.assign(this.filesKept, { L: null, pic: null, wL: null });\n",
+  ""
+ ],
+ [
+  "L2C6-2 cutOff lets the whole cache aside's layout go but keeps its picture",
+  "main.js",
+  "    if (this.filesKept && (this.filesKept.L || this.filesKept.pic)) Object.assign(this.filesKept, { L: null, pic: null, wL: null });\n",
+  "    if (this.filesKept && (this.filesKept.L || this.filesKept.pic)) Object.assign(this.filesKept, { L: null, wL: null });\n"
+ ],
+ [
+  "L2C6-3 cutOff lets the whole cache aside's picture go but keeps its layout",
+  "main.js",
+  "    if (this.filesKept && (this.filesKept.L || this.filesKept.pic)) Object.assign(this.filesKept, { L: null, pic: null, wL: null });\n",
+  "    if (this.filesKept && (this.filesKept.L || this.filesKept.pic)) Object.assign(this.filesKept, { pic: null, wL: null });\n"
+ ],
+ [
+  "L2C6-4 cutOff drops a whole cache aside holding a layout (f229bb6's way: its rows not back when the lens goes off, made again)",
+  "main.js",
+  "    if (this.filesKept && (this.filesKept.L || this.filesKept.pic)) Object.assign(this.filesKept, { L: null, pic: null, wL: null });\n",
+  "    if (this.filesKept && (this.filesKept.L || this.filesKept.pic)) this.filesKept = null;\n"
+ ],
+ [
+  "L2C6-10 filesWarm's reset leaves a busy cache as it is (a warm cut off mid-write, given that cache again, goes on over its half-written map: those rows missing for good)",
+  "files.js",
+  "  if (C.busy || C.wL !== L || C.lix !== log.ix || C.ln !== log.n) Object.assign(C, {",
+  "  if (C.wL !== L || C.lix !== log.ix || C.ln !== log.n) Object.assign(C, {"
+ ],
+ [
+  "L2C6-11 filesWarm writes its cache with no busy mark (a warm cut off mid-write read as whole: the rows it wrote missing)",
+  "files.js",
+  "  // off there left rows in its map its order doesn't list, which filesRows' quick way then never listed.)\n  C.busy = true;\n",
+  "  // off there left rows in its map its order doesn't list, which filesRows' quick way then never listed.)\n"
+ ],
+ [
+  "L2C6-12 filesWarm leaves its cache busy at its end (the warmed rows thrown away, every row made again in one turn)",
+  "files.js",
+  "  C.recs = all; C.out = all.map(x => x.row);\n  C.busy = false;\n",
+  "  C.recs = all; C.out = all.map(x => x.row);\n"
+ ],
+ [
+  "L2C7-1 cutMark doesn't count take()'s mark (230b4e4: a take() cut between two stages or in its commit by an unmarked job never seen; the cache aside it wrote holds its layout and picture until the lens goes off)",
+  "main.js",
+  "    const took = this.taking > 0 && now - this.taking >= LOOP_BACK_MS;\n",
+  "    const took = false;\n"
+ ],
+ [
+  "L2C7-2 cutOff leaves take()'s mark (cutOff again at every render and check: the drawn picture refreshed and laid out again over and over, 29 times in 3 s)",
+  "main.js",
+  "    this.layWork = 0; this.turnWork = 0; this.taking = 0;\n",
+  "    this.layWork = 0; this.turnWork = 0;\n"
+ ],
+ [
+  "L2C7-3 take()'s mark let go before its commit (a commit cut halfway never seen)",
+  "main.js",
+  "      for (const name of STAGES) this.stageRun(St, name, cx);\n      this.stageCommit(St, cx);\n",
+  "      for (const name of STAGES) this.stageRun(St, name, cx);\n      this.taking = t0;\n      this.stageCommit(St, cx);\n"
+ ],
+ [
+  "L2C7-4 take()'s mark not put back in a finally (a take() that throws taken for a cut: undone, the drawn picture laid out again)",
+  "main.js",
+  "      throw err;\n    } finally { this.taking = t0; }\n",
+  "      throw err;\n    }\n    this.taking = t0;\n"
+ ],
+ [
+  "L2C7-5 take() marked only from its commit (a cut between two stages never seen)",
+  "main.js",
+  "    this.taking = t0 || Date.now();\n    try {\n      for (const name of STAGES) this.stageRun(St, name, cx);\n",
+  "    try {\n      for (const name of STAGES) this.stageRun(St, name, cx);\n      this.taking = t0 || Date.now();\n"
+ ],
+ [
+  "RV6-A filesWarm clears its mark before its place is written (REV-LAYOUT-2C6's: C.wr, C.wm, the merge, C.recs and C.out unmarked; a warm cut off in its merge reads as whole: the rows that turn wrote missing for good)",
+  "files.js",
+  "  C.wr = ri; C.wm = mi;\n",
+  "  C.busy = false;\n  C.wr = ri; C.wm = mi;\n"
+ ],
+ [
+  "L2C7-10 filesWarm clears its mark before its new order is written (C.recs and C.out unmarked: a warm cut off in the order's making reads as whole)",
+  "files.js",
+  "  C.recs = all; C.out = all.map(x => x.row);\n  C.busy = false;\n",
+  "  C.busy = false;\n  C.recs = all; C.out = all.map(x => x.row);\n"
+ ],
+ [
+  "L2C7-11 filesWarm clears its mark before its merge (the merge and the new order unmarked)",
+  "files.js",
+  "  // (Merged into the rows made so far, in filesRows' order.)\n  made.sort((a, b) => filesOrder(a.row, b.row));\n",
+  "  // (Merged into the rows made so far, in filesRows' order.)\n  made.sort((a, b) => filesOrder(a.row, b.row));\n  C.busy = false;\n"
+ ],
+ [
+  "L2C7-6 a take() that throws leaves the cache aside as its files stage wrote it (0536bda: its layout and picture held until the lens goes off, 3.36 MB on the real scene)",
+  "main.js",
+  "      const K = this.filesKept;\n      if (K && (K.L || K.pic)) Object.assign(K, { L: null, pic: null, wL: null });\n",
+  ""
+ ]
+]

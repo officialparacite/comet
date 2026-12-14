@@ -48,10 +48,10 @@
   "LF = { rowlife: life / 1000, floor: -Infinity };"
  ],
  [
-  "RL-8 the tree's index kept across a floor moved with Row life back at its value",
+  "RL-8 the tree's index kept across a floor moved with Row life back at its value (re-aimed MERGE-2M2b: LAYOUT-2C2's kept index KI)",
   "tree.js",
-  "B.ix?.life === life && B.ix.floor === LF.floor && ",
-  "B.ix?.life === life && "
+  "KI.ix.life === life && KI.ix.floor === LF.floor && ",
+  "KI.ix.life === life && "
  ],
  [
   "RL-9 the tree's index entries by their age alone",

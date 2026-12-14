@@ -96,6 +96,10 @@ const CHIP_FRAME_MS = 34;
 // ((SHOW-M7, job 2) A chip's click's second turn at the latest this long after its first (chipClick), when no Inspector
 // draw asked for it sooner.)
 export const CLICK_REST_MS = 50;
+// ((LAYOUT-2C3, the lead's call on LAYOUT-2C2's option 1) The click's second turn leaves the files Inspector's rows to a third,
+// asked for by the frame that draws the tree's rows (drawWorld), at the latest this long after the second ended. TEST-ONLY
+// switch, on in the app: a check turns it off to draw them in the second turn, as before, and compares what's drawn.)
+export const FILES_REST_MS = 250, FILES_LATER = { on: true };
 // ((SHOW-M8) The frames the picture loop waits at most for the bar to draw new badge seconds before it asks (loop).)
 export const LAG_DRAW_WAITS = 3;
 // ((MOTION, item 4) The kind chips' hover ids (the top bar's, the files strip's) and how long their words stay with no
@@ -681,7 +685,14 @@ export class Monitor {
     // chainIdle) that ends sooner isn't taken for a cut.)
     const chain = Boolean(this.staging) && ((this.chainWork > 0 && this.chainWork === this.chainRun && now - (this.chainWorkAt ?? now) >= LOOP_BACK_MS) || (this.chainBack != null && now - this.chainBack >= LOOP_BACK_MS));
     const loop = Boolean(this.looping) && ((this.loopWork > 0 && this.loopWork === this.loopRun + 1 && now - (this.loopAt ?? now) >= LOOP_BACK_MS) || (this.loopOn != null && this.loopBack != null && now - this.loopBack >= LOOP_BACK_MS));
-    return { chain, loop };
+    // ((LAYOUT-2C, finding 8) A relayout or a click's second turn (layWork, turnWork: one job, no wait inside) seen marked
+    // from another job: cut off (or thrown). Once LOOP_BACK_MS old, as the others: a relayout that throws each time is laid
+    // out again at most once a check, not at every render.)
+    const lay = (this.layWork > 0 && now - this.layWork >= LOOP_BACK_MS) || (this.turnWork > 0 && now - this.turnWork >= LOOP_BACK_MS);
+    // ((LAYOUT-2C7, the review of LAYOUT-2C6's issue 1) And a picture taken at once (take(): taking, one job, no wait inside),
+    // counted as those: whatever job took it, a take() cut outside its stages' swaps leaves no other mark.)
+    const took = this.taking > 0 && now - this.taking >= LOOP_BACK_MS;
+    return { chain, loop, lay: lay || took };
   }
   // ((CRASH4) In every render of the copy and its parts (render must not start tasks or notify): a stage's swap left behind
   // put back at once (stageOut: only fields), so nothing half applied is drawn; the rest of the undoing a turn on (cutOff).)
@@ -704,13 +715,13 @@ export class Monitor {
     if (this.swap) this.swapCut = stageOut(this) ?? true;
     if (this.cutDue || this.closed) return;
     const c = this.swapCut ? null : this.cutMark();
-    if (!this.swapCut && !c.chain && !c.loop) return;
+    if (!this.swapCut && !c.chain && !c.loop && !c.lay) return;
     this.cutDue = true;
     cx?.timer?.after?.(0, cx => { this.cutDue = false; this.cutOff(cx); });
   }
   // ((CRASH4) A cut-off undone (from loopCheck, or a turn after a render saw it): the drawn values back (stageOut); what
   // the job may have left half done made afresh (treeLay's flags; the chips' live counts, counted again whole; the files
-  // rows' cache, whose quick ways then refuse it, so its rows are made again in the next staged layout's turns; the tree's
+  // rows' caches, started afresh, so their rows are made again whole; the tree's
   // carried state marks itself, tree.js busy); the staging chain let go (the relayout it was to take in kept); the loop
   // started again when it was cut off or waits on that chain, asking a whole picture at once (the newest: none of the ones
   // between is worked through); the drawn picture laid out again now, so rows past their Row life go at once. True when
@@ -719,16 +730,37 @@ export class Monitor {
     if (this.closed) return false;
     const was = stageOut(this) ?? this.swapCut, c = this.cutMark();
     this.swapCut = null;
-    if (!was && !c.chain && !c.loop) return false;
+    if (!was && !c.chain && !c.loop && !c.lay) return false;
     this.cuts = (this.cuts ?? 0) + 1;
+    // ((LAYOUT-2C4, the review of LAYOUT-2C3's issue 2) The files rows' caches started afresh after a job that may have changed
+    // one in place: a relayout's or a click's turn (their refresh; a chip-off click's third turn takes the no-lens cache
+    // back), or a picture taken at once (take(): its stages on the cache itself, in the loop's job; its mark). Cut there, a
+    // cache's map holds rows its order doesn't list (files.js quickRows writes them as it goes, the order at its end), which
+    // every later way skips (78 of 90 files listed until their entries changed); letting go of its log's marks (lid, lix)
+    // isn't enough, as filesRows' full way merges from that map. Its rows are made again whole in the next describe. (A
+    // staged picture works on a copy, let go with it; ((CRASH5, REV-CRASH4 finding 5)) a cut in the Book's apply or the
+    // answer's reading leaves the caches whole.)
+    // ((LAYOUT-2C5, the review of LAYOUT-2C4's issue 1) Now a cache a cut left half-written says so itself (files.js busy:
+    // from its quick or delta way's first write to its end, whatever job ran it, one cutMark sees or not), and only a busy
+    // one is started afresh here; a whole one is kept. (Started afresh after any of those jobs' cuts, a cache a describe
+    // had already made again from scratch (a timer's relayout within LOOP_BACK_MS) had every row made a second time.)
+    if (this.filesCache?.busy) this.filesCache = new FilesCache();
+    if (this.filesKept?.busy) this.filesKept = null;
+    // ((LAYOUT-2C6, the review of LAYOUT-2C5's issue 1) And a whole cache aside holds no layout or picture, as filesLens
+    // leaves it (LAYOUT-2C4: nothing reads them before its first use sets them again): a picture taken at once between a
+    // chip-off click's first and second turns (its layout without the lens: its files stage took the bare cache aside back
+    // and its way wrote that picture's layout and picture into it), cut past its files stage, is put back aside by stageOut
+    // as that very object; with the chip clicked on again before the cache was taken back, it held them until the lens went
+    // off (about 3 MB on the real scene, as measured). (Its own statement, so a planted bug on the busy line above still
+    // parses.)
+    if (this.filesKept && (this.filesKept.L || this.filesKept.pic)) Object.assign(this.filesKept, { L: null, pic: null, wL: null });
+    this.layWork = 0; this.turnWork = 0; this.taking = 0;
     this.layCopy = false; this.layHalf = null;
+    // ((LAYOUT-2C, finding 8) Only a relayout or a click's turn cut (no stage, chain or loop job) ((LAYOUT-2C7) or a take()
+    // cut between two stages or in its commit): the drawn picture laid out again and drawn; the loop and a staged job going
+    // on are theirs.)
+    if (!was && !c.chain && !c.loop) { this.liveCounts = null; if (this.pic) { this.refresh({ top: true, map: true, insp: true, hint: true }, cx); this.relaySoon(cx); } return true; }
     this.liveCounts = null;
-    // (The files rows' cache changed in place only by a picture taken at once (take(): its stages on the cache itself, in
-    // the loop's job); a staged one works on a copy, let go with it.)
-    // ((CRASH5, REV-CRASH4 finding 5) Not after every loop cut: on his load every picture is staged (a copy), and a cut in the
-    // Book's apply or the answer's reading leaves the cache whole; only a take() at once that was cut (its mark).)
-    if (this.filesCache && ((c.loop && this.taking) || (was && was !== true && !was.copy))) { this.filesCache.lid = null; this.filesCache.lix = null; }
-    this.taking = false;
     const waits = this.looping && this.loopOn === "chain";
     if (this.staging) { this.staging = false; this.stage = null; if (this.relayWant) this.relayWant.by = null; this.chainRun = (this.chainRun ?? 0) + 1; this.stuckStages = (this.stuckStages ?? 0) + 1; }
     this.chainWork = 0; this.chainBack = null;
@@ -1153,12 +1185,26 @@ export class Monitor {
   take(pic, cx) {
     const St = this.stageBegin(pic, cx);
     if (!St) return;
-    // ((CRASH5, REV-CRASH4 finding 5) At work on the drawn fields' own files cache till its commit: a cut here leaves the
-    // mark, and only then (or a cut stage that wasn't a copy) cutOff makes the files rows anew.)
-    this.taking = true;
-    for (const name of STAGES) this.stageRun(St, name, cx);
-    this.stageCommit(St, cx);
-    this.taking = false;
+    // ((CRASH5, REV-CRASH4 finding 5) At work on the drawn fields' own files cache till its commit.)
+    // ((LAYOUT-2C7, the review of LAYOUT-2C6's issue 1) Marked (taking: its start) from its first stage to its commit's end,
+    // as a relayout and a click's turns are (layWork, turnWork), and counted by cutMark as theirs: a take() Herdr cut off
+    // outside its stages' swaps (between two stages, or in its commit) in a job no other mark names (takeSoon's task: a
+    // held picture let go, the spaces joined again) left nothing to see, so cutOff never ran: a cache aside its files stage
+    // had taken back and written held that picture's layout and picture until the lens went off (3.25 MB on the real
+    // scene). Put back in a finally, as theirs: a take() that throws isn't a cut. An earlier job's mark kept through it.)
+    const t0 = this.taking;
+    this.taking = t0 || Date.now();
+    try {
+      for (const name of STAGES) this.stageRun(St, name, cx);
+      this.stageCommit(St, cx);
+    } catch (err) {
+      // ((LAYOUT-2C7) What its files stage wrote stays all the same: a cache aside it took back and wrote, put back aside by
+      // its stage's own put-back, held that picture's layout and picture until the lens went off (3.36 MB on the real
+      // scene, a throw in the review's order): let go of here, as cutOff does for a cut.)
+      const K = this.filesKept;
+      if (K && (K.L || K.pic)) Object.assign(K, { L: null, pic: null, wL: null });
+      throw err;
+    } finally { this.taking = t0; }
   }
   // ((S2A) PIC taken in stages, each on its own turn (STAGE_GAP_MS apart, so Herdr can draw a frame between them); a
   // render between two draws the picture before, whole. A newer picture (rejoin, a held one let go) waits for the commit
@@ -1306,7 +1352,9 @@ export class Monitor {
   // ((FIX, item 6) VIS: the visible set to lay it out with (the search pass's end hands its finished set: a visible stage
   // made afresh would run the whole pass again), kept through a staged relayout's new beginnings.)
   relaySoon(cx, what = RELAY_WHAT, vis = undefined) {
-    if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { this.relayout(vis); this.refresh(what, cx); return; }
+    // ((LAYOUT-2C, finding 8) A relayout at once and what it draws, marked (turnWork) as the click's second turn is.)
+    // ((LAYOUT-2C2, the review's issue 7) Put back in a finally: a cut leaves it, a throw doesn't; an earlier job's kept.)
+    if (!this.pic || !cx?.spawn || (this.layWas ?? 0) < STAGE_WORK_MS) { const w0 = this.turnWork; this.turnWork = w0 || Date.now(); try { this.relayout(vis); this.refresh(what, cx); } finally { this.turnWork = w0; } return; }
     // ((CRASH2, the review's L5) A dead chain let go first, so what's wanted now is kept for the chain started here.)
     const busy = this.stagingNow();
     this.relayWant = { what: whatOf(this.relayWant?.what, what), by: null, vis: vis !== undefined ? vis : this.relayWant?.vis };
@@ -1461,7 +1509,8 @@ export class Monitor {
         // the commit's refresh finds them made. (M7) Copied once, on the stage's first turn. ((SPEED-3) A picture taken at
         // once (take(): every stage and the commit in this turn, nothing drawn between) works on the cache itself: no copy
         // of its 2,500 rows' Map each picture.))
-        if (!St.warm) this.filesCache = St.copy ? cacheCopy(this.filesCache ??= new FilesCache()) : (this.filesCache ??= new FilesCache());
+        // ((LAYOUT-2C3, option 4) The lens's cache or the no-lens one first (filesLens), then copied.)
+        if (!St.warm) { this.filesLens(this.L); this.filesCache = St.copy ? cacheCopy(this.filesCache ??= new FilesCache()) : (this.filesCache ??= new FilesCache()); }
         // ((M7) SPEED-2b's warm in SPEED-2a's stages: when the cache doesn't follow the layout's index (a space's first rows:
         // every row to make, 37-61 ms in Herdr's engine with 3,500 files), WARM_MAX members' rows a turn (files.js filesWarm)
         // until every member has its row, then filesRows keeps them (its quick way) and makes what's left.)
@@ -1615,6 +1664,15 @@ export class Monitor {
     // go, so that relayout makes its own.)
     if (this.relayWant) this.relayWant.vis = undefined;
     if (!this.pic) { this.L = null; return; }
+    // ((LAYOUT-2C, the review of mod-2c's finding 8) Marked while it runs (layWork): a relayout Herdr cut off is seen by
+    // cutMark and laid out again (cutOff), not left with the old chips' tree until the next layout.)
+    // ((LAYOUT-2C2, the review of LAYOUT-2C's issue 7) Put back in a finally: Herdr's cut runs none, so the mark stays for a
+    // cut alone; a relayout that throws leaves none (580c15a laid it out again, refresh and all, once a check). An earlier
+    // job's mark (cut off, not seen yet) is kept through it: a job done meanwhile let it go, and with it cutOff's undoing
+    // of what the cut left half done (the chips' counts one off for good).)
+    const lay0 = this.layWork;
+    this.layWork = lay0 || Date.now();
+    try {
     // ((R2F-d) The layout's whole work on the safety limit's clock too (a timer's, a setting's, a pass's): (S2A) its turn
     // in the share of the last 2 s (safeTurn).)
     const w0 = Date.now();
@@ -1635,6 +1693,7 @@ export class Monitor {
     this.safeTurn(Date.now() - w0);
     // ((S2C) Its work, whether the next relayout from a timer or a setting is made in stages: relaySoon.)
     this.layWas = Date.now() - w0;
+    } finally { this.layWork = lay0; }
   }
   // ((M1) The tree's layout (FT's tree.js) for take() and relayout() alike: layout()'s options, the folders' chevrons
   // (treeOpen) and the group switch. A new picture in tree mode is laid out as a tree at once, not as boxes until the
@@ -1645,7 +1704,8 @@ export class Monitor {
     // ((S2A) The safety limit's step 1 paces the loop's asks now (paceMs); no picture waits for a mark here. A staged
     // picture's layout before is given as a copy (layCopy, stage.js beforeOf): tree.js patches its rows in place, and the
     // drawn one stays whole until the commit; laid out and drawn in one turn, its own rows are patched as before.)
-    const B0 = this.L?.held ? this.treeReal ?? null : this.L, before = this.layHalf ?? (this.layCopy ? beforeOf(B0) : B0);
+    // ((LAYOUT-2C) Copy on write unless the pointer holds the tree (stage.js beforeOf).)
+    const B0 = this.L?.held ? this.treeReal ?? null : this.L, before = this.layHalf ?? (this.layCopy ? beforeOf(B0, !this.holds?.tree) : B0);
     // ((PT) The layout before is the tree's own, not the one a hold showed; while the pointer is on the tree, it holds
     // still: treeHeldOf.)
     // ((SPEED-2b) log: the visible set's change log of this picture, the index's entries follow it. (M7) Not in treeOpts:
@@ -1916,7 +1976,9 @@ export class Monitor {
     if (what.map || what.insp) { this.lines.set_props({ key: this.pk }); this.relight(cx); }
     // ((FI) The files Inspector's rows: what the map shows now.) ((M8b, FRAMES-A's cut 6) Not at the history's age tick
     // while pictures come: filesFolded.)
-    if (what.map || (what.insp && !this.filesFolded(what))) this.filesShown(cx);
+    // ((LAYOUT-2C3, option 1) A chip click's second turn (WHAT.filesLater): left to its third (made meanwhile by a refresh
+    // inside this one: none waits, clickRestNow).)
+    if (what.map || (what.insp && !this.filesFolded(what))) { if (what.filesLater) what.filesLater.due = true; else this.filesShown(cx); }
     // ((M4: FP2's leave with the Inspectors' rows) A part pointed at gone from under the pointer with this redraw (a row of
     // either Inspector whose hover was dropped above, after pointTake looked): let go now, as a leave (pointLeft).)
     if ((what.map || what.insp) && this.hovers.length !== n) this.pointLeft(cx);
@@ -3519,6 +3581,9 @@ export class Monitor {
   // The map's parts at the view's zoom, in its region (the canvas moves them): no handlers of their own, the
   // canvas finds what's under the pointer (canvas.js). Then the hover light, then the circles above them.
   drawWorld(_cx) {
+    // ((LAYOUT-2C3, option 1) A chip click's files rows waiting: asked once this frame, with the tree's rows in it, is drawn
+    // (clickRestNow).)
+    if (this.filesRest?.due && !this.filesRest.armed) { const R = this.filesRest; R.armed = true; _cx?.timer?.after?.(0, cx => { if (this.filesRest === R) this.filesRestNow(cx); }); }
     if (this.L?.mode === "tree") return this.listWorld(_cx);
     return div();
   }
@@ -4246,7 +4311,13 @@ export class Monitor {
     const bright = lens ? C.brightUnder(lens, now, life, L.floor) : null;
     this.lensNow = { lens, bright, L };
     this.flow?.lensTargets?.(lens, bright, this.flowNow());
-    this.refresh({ top: true, insp: true, hint: true }, cx);
+    // ((LAYOUT-2C4, the review of LAYOUT-2C3's issue 4) A click before the click before's third turn (after its second, no
+    // frame between): that turn let go and the files rows left out of this refresh. They'd be the click before's lens's,
+    // made here by the full way (14-51 ms on the PC) before this click's dims are drawn; this click's own third turn makes
+    // its own.)
+    const late = this.filesRest ? { due: false, armed: false, over: 0 } : null;
+    if (late) this.filesRest = null;
+    this.refresh(late ? { top: true, insp: true, hint: true, filesLater: late } : { top: true, insp: true, hint: true }, cx);
     // ((SHOW-M8, finding 1) Below wide the chips are the files strip's (stripChips): the strip drawn in this frame too, the
     // clicked chip lit with the dims.)
     this.chipsDrawn();
@@ -4269,7 +4340,44 @@ export class Monitor {
     // dims the drawn tree's, and keeps no layout alive.)
     this.lensNow = null;
     if (this.closed) return;
-    this.filters.changed(null, cx);
+    // ((LAYOUT-2C, the review of mod-2c's finding 8) The layout and what it draws marked (turnWork): Herdr cutting this turn
+    // off (it took up to ~200 ms on the PC's busy reel) left the old chips' rows and dims until the next layout; cutMark sees
+    // the mark and cutOff lays the picture out again.)
+    // ((LAYOUT-2C2, the review's issue 7) Put back in a finally: Herdr's cut runs none, a throw does; an earlier job's kept.)
+    const w0 = this.turnWork;
+    this.turnWork = w0 || Date.now();
+    // ((LAYOUT-2C3, option 1: the rows first) The files Inspector's rows (filesShown: 14-51 ms of this turn in the PC's real
+    // app, 126 once) a frame after the tree's: refresh leaves them to filesRestNow (R.due), which the frame drawing the
+    // tree's rows asks for (drawWorld), or FILES_REST_MS on. The dims, the chip and the cables' fades are the first turn's,
+    // as before. R names the over part's draws so far: one before the files rows would show the strip's old count.)
+    const R = FILES_LATER.on ? { due: false, armed: false, over: this.overDrew ?? 0 } : null;
+    this.filesRest = R;
+    try { this.filters.changed(null, cx, R ? { filesLater: R } : null); } finally { this.turnWork = w0; }
+    if (R && this.filesRest === R) {
+      if (!R.due) this.filesRest = null;
+      else cx?.timer?.after?.(FILES_REST_MS, cx => { if (this.filesRest === R) this.filesRestNow(cx); });
+    }
+  }
+  // ((LAYOUT-2C3, option 1) The click's third turn: the files Inspector's rows for the layout the second turn drew, as its
+  // refresh made them before (filesShown; a hovered row gone: the pointing let go, the hint's words again), marked as the
+  // second turn is (turnWork: Herdr cutting it off is seen and the picture laid out and drawn again, cutOff; the rows'
+  // cache is changed in place only by its quick way, which a lens's going off on the same picture keeps whole: no row
+  // made). The over part drawn since the second turn began (the flow's slots) drew the files strip's old count: drawn
+  // again.)
+  filesRestNow(cx) {
+    const R = this.filesRest;
+    if (!R) return;
+    this.filesRest = null;
+    if (this.closed || !this.pic) return;
+    const w0 = this.turnWork;
+    this.turnWork = w0 || Date.now();
+    try {
+      const n = this.hovers.length;
+      this.filesShown(cx);
+      if (this.hovers.length !== n) this.pointLeft(cx);
+      this.showHint(false);
+      if ((this.overDrew ?? 0) !== R.over && this.geo?.files?.strip) this.over?.set_props({ key: this.pk });
+    } finally { this.turnWork = w0; }
   }
   // The wheel over a history half (WHICH: "procs" | "files"): it scrolls on its own, at most once a frame.
   histWheel(which, e, cx) {
@@ -4581,6 +4689,8 @@ export class Monitor {
   // ((IG1) On the grid, at its place in the view now (drawn again with every move of the view, canvas.js redraw); off
   // screen, the chip at the view's edge nearest it, pointing to it.)
   drawOver(_cx) {
+    // ((LAYOUT-2C3) Its draws counted: a chip click's third turn draws it again when it drew the files strip's old count.)
+    this.overDrew = (this.overDrew ?? 0) + 1;
     // ((L2) Tree mode: each Inspector at monitor.geo's box, the strips (list.js).)
     if (this.list.on()) return this.list.overEl(this.insp, this.filesPart, w => this.slotLit(w), this.momentPart);
     const r = this.panelRect(), c = this.chipNow();
@@ -5149,7 +5259,7 @@ export class Monitor {
     // ((R2F-d) Its rows kept from layout to layout (files.js FilesCache, this copy's): a refresh of the same one costs nothing.)
     // ((P3) Every live file, the programs' own included: filesAll adds those the tree folds into their comets (the visible
     // set's own files), filesRows' answer taken as it is.)
-    const base = this.treeOn() ? filesRows(this.L, this.pic, { group: this.T?.group, cache: this.filesCache ??= new FilesCache(), log: logOf(this.pic) }) : [];
+    const base = this.treeOn() ? filesRows(this.L, this.pic, { group: this.T?.group, cache: this.filesLens(this.L), log: logOf(this.pic) }) : [];
     const all = this.treeOn() ? filesAll(this.L, this.pic, base, this.filters?.last ?? null, { group: this.T?.group, cache: this.filesOwn ??= new FilesOwn() }) : [], rows = this.filesHeld(on ? this.filesLive(all) : all);
     // ((H2) With History on: the live half's window, the line, the history half's (newest first, its own scroll).)
     // ((FIX) The line fixed in the middle, in a column and slid out alike (the owner's choice in the design questions; the
@@ -5174,6 +5284,22 @@ export class Monitor {
     this.filesGlide.hist = drawnTops(hist, hlist.from, hlist.to, histTop);
     this.histScroll.files = halfAnchor(hist, hlist.top, here, h => h.path);
     return { rows, list: W, half, hist, hlist, left, held, glide, hglide };
+  }
+  // ((LAYOUT-2C3, the lead's call on LAYOUT-2C2's option 4) The files rows' cache for layout L: a chip's lens makes its rows
+  // in a cache of its own while the no-lens one waits aside (filesKept: its rows, records and log as the last no-lens
+  // layout left them), taken back once the lens is off, so the rows after a chip goes off are mostly that cache's (its
+  // quick way on the same picture; else each kept row whose entry is the same) instead of made again from the lens's rows.
+  // Both are staged fields (stage.js ST_KEYS): a staged picture's files stage copies the one it takes.)
+  // ((LAYOUT-2C4, the review of LAYOUT-2C3's issue 3) Kept aside as a copy that holds no layout or picture: its L (the last
+  // no-lens layout, with its quick index and node tree, otherwise let go under a search, a tracked terminal or the whole
+  // space with the lens), its pic, the warm's layout (wL) and the cache it was copied from (rowsOwner, which holds them).
+  // Its first use after the lens sets them again; until then nothing reads them (filesRows' first test fails, quickRows and
+  // the full way read none, and deltaRows stops at the layout's rowLog, which is from the lens's layout).)
+  filesLens(L) {
+    const C = this.filesCache;
+    if (L?.lens) { if (C instanceof FilesCache && (C.lk ?? null) === null && C.L) { this.filesKept = Object.assign(cacheCopy(C), { L: null, pic: null, wL: null, rowsOwner: null }); this.filesCache = new FilesCache(); } }
+    else if (this.filesKept) { this.filesCache = this.filesKept; this.filesKept = null; }
+    return this.filesCache ??= new FilesCache();
   }
   // ((H2, SPEED-3) The files rows ALL whose tree row isn't gray (History on: a gray row's files are below the line): all of
   // them when the layout has no gray row (the tree index's layouts: a gray row holds no live path), with no lookup per
@@ -5212,6 +5338,8 @@ export class Monitor {
   // Its rows worked out again and drawn (a row no longer built: its hover ended, GPUI tells no exit for a part gone); the
   // slots drawn again when how bright they are changed. Nothing while not in tree mode (once as it ends).
   filesShown(cx) {
+    // ((LAYOUT-2C3, option 1) Made now: a chip click's third turn waiting has nothing left to do.)
+    this.filesRest = null;
     const on = this.treeOn();
     if (!this.filesPart || (!on && !this.filesWas)) return;
     this.filesWas = on;

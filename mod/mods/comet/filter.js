@@ -254,12 +254,13 @@ export class Filters {
   }
   // A change: laid out again, kept, and said. (While typing it's kept as the bar is left: each write of shared state
   // redraws every mod.)
-  changed(words, cx) {
+  // ((LAYOUT-2C3) WHAT: more for the refresh (a chip click's second turn: its files rows left to the third, main.js).)
+  changed(words, cx, what = null) {
     const m = this.m;
     // ((FW1) Which comets show may change: follow takes the first of them at once when they do.)
     m.canvas?.reaim?.();
     m.relayout();
-    m.refresh({ top: true, map: true, insp: true, hint: true }, cx);
+    m.refresh(what ? { top: true, map: true, insp: true, hint: true, ...what } : { top: true, map: true, insp: true, hint: true }, cx);
     if (words) m.say(words, cx);
     if (!this.typing) m.nav.save();
   }

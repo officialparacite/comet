@@ -205,7 +205,8 @@ if (on(3)) {
   // (The click's own turn: rm, the deleter, bright under deleted, as the layout a frame on has it.)
   S.call(w.root, "event", cx => m.act.chip("gone", cx));
   assert(m.lensNow?.bright?.has(RM), `the click's bright processes: rm, the deleter (${[...(m.lensNow?.bright ?? [])]})`);
-  await w.frame(); await S.advance(0); await w.frame();
+  // ((LAYOUT-2C3, option 1) And the click's third turn, the files Inspector's rows a frame after the tree's.)
+  await w.frame(); await S.advance(0); await w.frame(); await S.advance(0); await w.frame();
   assert(m.L.bright?.has(RM), "(and the layout's)");
   assert.deepEqual(m.filters.kinds, ["gone"], "(only deleted on)");
   const row = path => { const k = m.L.rowOf.get(path); return k === undefined ? null : m.L.row.get(k); };

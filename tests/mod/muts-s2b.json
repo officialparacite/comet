@@ -174,10 +174,10 @@
   "\n"
  ],
  [
-  "S2B-27 a gap in the log taken as none",
+  "S2B-27 a gap in the log taken as none (re-aimed LAYOUT-2C2: its line changed)",
   "tabs.js",
-  "(log.n === this.n + 1 || (log.n === this.n && pic === this.pic))",
-  "(log.n >= this.n || pic === this.pic)"
+  "(log.n === this.n + 1 || again)",
+  "(log.n >= this.n || again)"
  ],
  [
   "S2B-28 the clock going back not seen by the counts",

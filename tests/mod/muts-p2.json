@@ -246,10 +246,10 @@
   "    const off = !isLit && !sens;"
  ],
  [
-  "P2-41 not drawn gray",
+  "P2-41 not drawn gray (re-aimed LAYOUT-2C: its line moved)",
   "tree.js",
-  "      gray: Boolean(r.gray) || past,\n",
-  "      gray: Boolean(r.gray),\n"
+  "LT.gray = Boolean(r.gray) || past;",
+  "LT.gray = Boolean(r.gray);"
  ],
  [
   "P2-42 untouched rows gray too",

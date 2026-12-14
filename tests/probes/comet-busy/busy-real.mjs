@@ -12,7 +12,9 @@ import { performance } from "node:perf_hooks";
 import { world, S, loadMod, riftSpace } from "../../mod/harness.mjs";
 v8.setFlagsFromString("--expose-gc"); const gc = vm.runInNewContext("gc");
 const heapMb = () => { gc(); gc(); return process.memoryUsage().heapUsed / 1048576; };
-const main = (await loadMod()).main;
+const MOD = await loadMod(), main = MOD.main;
+// ((LAYOUT-2C) The deaths' layouts taken from the layout before's rows (tree.js DEATHS; none before LAYOUT-2C).)
+const fastN = () => MOD.tree?.DEATHS?.n ?? 0;
 const FILE = process.env.REC ?? `${process.env.REAL}/scene-show.jsonl`;
 const recs = readFileSync(FILE, "utf8").split("\n").filter(Boolean).map(l => JSON.parse(l));
 const pics = recs.map(r => r.whole ?? r.first).filter(Boolean).slice(0, Number(process.env.PICS ?? 1e9));
@@ -32,6 +34,7 @@ for (const busy of (process.env.BUSY ? [process.env.BUSY === "1"] : [false, true
   let work = 0, stageMost = 0, lay = 0; const takes = [], lays = [];
   for (const f of ["stageBegin", "stageRun", "stageCommit"]) { const g = m[f].bind(m); m[f] = (...a) => { const t = clock(); try { return g(...a); } finally { const d = clock() - t; work += d; if (d > stageMost) stageMost = d; } }; }
   let lays0 = 0, copies = 0, copied = 0;
+  const fast0 = fastN();
   // ((SHOW-M7) stage.js beforeOf's copies: a staged tree stage (a picture's or a relayout's) copies every row of the drawn
   // layout once.)
   { const g = m.stageRun.bind(m); m.stageRun = (St, name, cx) => { if (name === "tree" && St?.copy) { copies++; copied += m.L?.rows?.length ?? 0; } return g(St, name, cx); }; }
@@ -47,8 +50,8 @@ for (const busy of (process.env.BUSY ? [process.env.BUSY === "1"] : [false, true
     takes.push([work, rows0]); lays.push([lay, rows0]);
     // ((SHOW-M6) And what the steady frames' 40 ms gaps hold: the tree's layouts (row deaths' relayouts: how many, their ms),
     // the stages' work, every frame's render.)
-    if (i === AT) { const l0 = lays0, lay0 = lay, w0 = work, c0 = copies, d0 = copied; for (let f = 0; f < STEADY; f++) { await S.advance(40); await S.settle(); const t = clock(); w.draw(); steady.push(clock() - t); }
-      steadyLays = { n: lays0 - l0, ms: lay - lay0, work: work - w0, copies: copies - c0, copied: copied - d0 }; }
+    if (i === AT) { const l0 = lays0, lay0 = lay, w0 = work, c0 = copies, d0 = copied, f0 = fastN(); for (let f = 0; f < STEADY; f++) { await S.advance(40); await S.settle(); const t = clock(); w.draw(); steady.push(clock() - t); }
+      steadyLays = { n: lays0 - l0, ms: lay - lay0, work: work - w0, copies: copies - c0, copied: copied - d0, fast: fastN() - f0 }; }
     w.core.pictures.splice(0, Math.max(0, w.core.pictures.length - 2));
     for (const X of w.core.series?.values?.() ?? []) while (X.S.order.length > 3) X.S.built.delete(X.S.order.shift());
     for (const k of ["calls", "unfolds", "changesGiven", "notSmaller", "headSeqs", "timeCounted"]) if (Array.isArray(w.core[k])) w.core[k].length = 0;
@@ -62,10 +65,11 @@ for (const busy of (process.env.BUSY ? [process.env.BUSY === "1"] : [false, true
   const big = a => a.filter(t => t[1] >= top.rows * 0.8).map(t => t[0]);
   const F = big(first), N = big(next), T = big(takes), Y = big(lays);
   console.log(`busyOpen ${busy}${CPU ? " (CPU time)" : ""}: most rows ${top.rows} (picture ${top.i}, ${pics[top.i].files.length + pics[top.i].outside.length} entries); heap after a collection there +${heapAtMost?.toFixed(1)} MB over the start; changes ${m.changesN?.changes ?? 0} misfits ${m.changesN?.misfit ?? 0}; safety step ${m.safe?.step ?? 0}`);
-  console.log(`  beforeOf's copies over the run: ${copies} staged tree stages, ${copied} rows copied`);
+  console.log(`  beforeOf's copies over the run: ${copies} staged tree stages, ${copied} rows copied; deaths' layouts from the layout before over the run: ${fastN() - fast0} of ${lays0} tree layouts`);
   console.log(`  over the ${F.length} pictures with >= 80% of those rows (medians, max): the first frame after a picture ${f1(med(F))} (${f1(most(F))}) ms; the next two ${f1(med(N))} (${f1(most(N))}); the tree's layout ${f1(med(Y))} (${f1(most(Y))}); a take, stages summed ${f1(med(T))} (${f1(most(T))}); the longest one stage ${f1(stageMost)}`);
-  if (steady.length) console.log(`  ${steady.length} steady frames after picture ${AT}: median ${steady.length ? med(steady).toFixed(2) : "-"} ms, max ${f1(most(steady))}${steadyLays ? `; meanwhile over the ${steady.length * 40} ms: ${steadyLays.n} tree layouts (${f1(steadyLays.ms)} ms), the stages ${f1(steadyLays.work)} ms, the frames ${f1(steady.reduce((a, x) => a + x, 0))} ms; staged copies of the rows ${steadyLays.copies} (${steadyLays.copied} rows)` : ""}`);
+  if (steady.length) console.log(`  ${steady.length} steady frames after picture ${AT}: median ${steady.length ? med(steady).toFixed(2) : "-"} ms, max ${f1(most(steady))}${steadyLays ? `; meanwhile over the ${steady.length * 40} ms: ${steadyLays.n} tree layouts (${f1(steadyLays.ms)} ms), the stages ${f1(steadyLays.work)} ms, the frames ${f1(steady.reduce((a, x) => a + x, 0))} ms; staged copies of the rows ${steadyLays.copies} (${steadyLays.copied} rows); deaths' layouts from the layout before ${steadyLays.fast}` : ""}`);
   if (w.h.errors.length) console.log("errors:", String(w.h.errors[0]).slice(0, 300));
   await S.closeCopy(w.root);
 }
 console.log("heap after a collection (MB over the start, rows) at pictures 59, 100, 133, last:", JSON.stringify(globalThis.__heaps));
+if (MOD.tree?.DEATHS) console.log("deaths' layouts made whole, why:", JSON.stringify(MOD.tree.DEATHS.why));

@@ -72,10 +72,10 @@
   "  let cut = undefined;"
  ],
  [
-  "MO-24 (3) a folder takes deleted from its newest entry below again",
+  "MO-24 (3) a folder takes deleted from its newest entry below again (re-aimed LAYOUT-2C: its line moved)",
   "tree.js",
-  "gone: own?.e?.gone ?? null, sens,",
-  "gone: past ? null : be?.gone ?? null, sens,"
+  "LT.gone = own?.e?.gone ?? null;",
+  "LT.gone = past ? null : be?.gone ?? null;"
  ],
  [
   "MO-25 (3) a row's own entries not looked at: nothing deleted",

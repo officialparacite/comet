@@ -6,6 +6,7 @@
 // What renders draw stays the picture before, whole, until the commit: each stage runs with the staged values put in
 // the monitor's fields (stageIn), and the drawn ones put back as it ends, its changes kept in the stage's record. The
 // tree's layout patches the layout before's rows in place (tree.js): it's given a copy of them (beforeOf).
+import { settleTimes } from "./tree.js";
 
 // The stages in order (main.js stageRun); the commit after them (stageCommit: the flow's cables and ripples, the swap).
 export const STAGES = ["visible", "tree", "history", "files", "counts"];
@@ -38,8 +39,9 @@ export const SCROLL_SETTLE_MS = 150;
 export const SAFE_STAGE_MS = 30, SAFE_SHARE = 0.5, SAFE_WINDOW_MS = 2000;
 
 // The monitor's fields a stage may change that renders read (main.js): the staged values live in St.v until the
-// commit. (filesCache and countsFor: the files Inspector's rows and the chips' counts made for the staged layout.)
-export const ST_KEYS = ["pic", "L", "hues", "T", "base", "got", "treeReal", "countsFor", "filesCache"];
+// commit. (filesCache and countsFor: the files Inspector's rows and the chips' counts made for the staged layout;
+// ((LAYOUT-2C3) filesKept: the no-lens rows' cache waiting aside while a chip's lens is on, main.js filesLens.)
+export const ST_KEYS = ["pic", "L", "hues", "T", "base", "got", "treeReal", "countsFor", "filesCache", "filesKept"];
 // The filters' fields the visible set changes (filter.js visible): its set, its picture, the drawn search, a pass.
 export const ST_FILTER_KEYS = ["last", "lastPic", "drawn", "going", "good"];
 // Fields a stage moves that the commit works out again from the drawn ones (the files Inspector's scroll anchors:
@@ -97,16 +99,22 @@ export function stageOut(m) {
   return w.St ?? null;
 }
 
-/** Stage ST's values put in monitor M's fields for good (the commit). */
+/** Stage ST's values put in monitor M's fields for good (the commit). ((LAYOUT-2C) Then its layout's kept rows take their
+ * clocks (tree.js settleTimes): until this swap they were the drawn layout's rows, as drawn.) */
 export function stageSet(m, St) {
   for (const k of ST_KEYS) if (has(St.v, k)) m[k] = St.v[k];
   if (m.filters) for (const k of ST_FILTER_KEYS) if (has(St.f, k)) m.filters[k] = St.f[k];
+  for (const k of ["L", "treeReal"]) if (has(St.v, k)) settleTimes(St.v[k]);
 }
 
-/** The layout before B as tree.js treeLayout may patch it: its rows copied (row and rows the same copies), rowOf copied
- * (patched in place too), the rest shared (the index, the node tree, the fold-back memory: no render reads them). */
-export function beforeOf(B) {
+/** The layout before B as tree.js treeLayout may patch it. ((LAYOUT-2C) LAZY: B's rows as they are, marked copy on write
+ * (cow): the layout copies a row before it changes it and keeps the clocks of the rest for the commit (stageSet); rowOf
+ * copied (patched in place), the rest shared (the index, the node tree, the fold-back memory: no render reads them). Not
+ * LAZY (the pointer holds the tree: point.js copies the rows it holds from the layout made now, clocks and all): its rows
+ * copied (row and rows the same copies), as before.) */
+export function beforeOf(B, lazy = false) {
   if (!B || B.mode !== "tree" || !Array.isArray(B.rows)) return B;
+  if (lazy) return { ...B, cow: true, rowOf: B.rowOf instanceof Map ? new Map(B.rowOf) : B.rowOf };
   const row = new Map(), rows = new Array(B.rows.length);
   for (let i = 0; i < rows.length; i++) { const c = { ...B.rows[i] }; rows[i] = c; row.set(c.key, c); }
   // (A row the map indexes that isn't in its list (none today: tree.js sets both from one list): copied too.)
