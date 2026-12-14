@@ -128,8 +128,8 @@
  [
   "SM4-21 the process copies keep real times (re-aimed MERGE-2M2a: ROWLIFE-2C2's `|| floorOn`) (re-aimed MOD-2C3: latePlace)",
   "changes.js",
-  "      if (came.size || wasP.size || lateOn || floorOn) lateProc(c, came, wasP.get(c.id), procsLate, latePlace, now);",
-  "      if (false) lateProc(c, came, wasP.get(c.id), procsLate, latePlace, now);"
+  "      if (came.size || wasP.size || lateOn || floorOn) lateProc(c, came, wasP.get(c.id), procsLate, latePlace, now, this.id);",
+  "      if (false) lateProc(c, came, wasP.get(c.id), procsLate, latePlace, now, this.id);"
  ],
  [
   "SM4-22 a process's late record kept only the picture it came in",

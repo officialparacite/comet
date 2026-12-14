@@ -89,7 +89,7 @@ export const LATE_MS = 2000;
 export const LATE_LEAST = 250;
 export const lateMsOf = life => Math.min(LATE_MS, Math.max(LATE_LEAST, (Number.isFinite(life) && life > 0 ? life : 10_000) / 2));
 // ((SHOW-M4, finding 6) The late copies of one space, kept across its Books (main.js: per space, from Book to Book and
-// through a drop): came, path -> {t (its real time), at (its arrival), src, copy}; procs, id -> {t, at}: a process's newest
+// through a drop): came, path -> {t (its real time), at (its arrival), src, copy, by}; procs, id -> {t, at, by}: a process's newest
 // late touch, which its trail's newest names while it's the same.)
 // ((MOD-2C3) And what the space's views were handed (Book.hand, the late rule below): seen, each (path, touch time) pair
 // handed (seenKey -> the time), for the touches that can still be in a late window; adds, the last hand's new ones
@@ -106,7 +106,8 @@ export const lateStore = () => ({ came: new Map(), procs: new Map(), seen: new M
 // never brings a dead row back, and a dead row stays dead until it's touched again). In this order:
 //  1. A late arrival already (the space's store has P's record with time T, came): it is one, at the record's arrival.
 //     ((MOD-2C3b, REV-MOD-2C3 finding 2) A record of a newer touch than T is another view's, an answer ahead: kept as it
-//     is, and P handed as it is here (it takes that record once this view is at that touch).)
+//     is, and P handed as it is here (it takes that record once this view is at that touch).) ((MOD-2C3c) Another
+//     Book's (the record's `by`): one this Book made is its own (the clock stepped back since), and P goes by 2 to 4.)
 //  2. Not new to the Book (P's entry not in the slots' fresh set: its path held, its time the same): no.
 //  3. Handed before by a view of the space (seen: the pair (P, T) handed): no. A row drawn on time that died stays dead
 //     when a Book takes the space again (a space switched back to, a reopened comet or comet's layout shown again, a cut's
@@ -135,7 +136,7 @@ export const lateStore = () => ({ came: new Map(), procs: new Map(), seen: new M
 // its own time with it), and a second view of the space an answer behind doesn't drop another's records of paths it
 // doesn't hold ((MOD-2C3b) and keeps those of paths it holds at an older touch as they are: the late rule's 1).)
 // ((MOD-2C3b, REV-MOD-2C3 finding 1) LEFT_MOST: how many records of paths (and processes) that left the picture are
-// kept, each as {t, at} alone: a picture's worth (the engine's 4,000 touches, TOUCHED) with room.)
+// kept, each as {t, at} alone ((MOD-2C3c) and by): a picture's worth (the engine's 4,000 touches, TOUCHED) with room.)
 // ((MOD-2C3b, REV-MOD-2C3 finding 3) SEEN_MOST: four pictures' worth, for seen's 12 s of pictures in a heavy build: one
 // that writes up to ~16,000 files in that time keeps them all, a faster one lets its oldest go first. At 4,096 (one
 // picture's worth), 10,000 files written in 2 s let 6,000 go while still in the window, and when the engine's budget
@@ -474,12 +475,13 @@ const refOf = pic => {
 // arrival as an on-time process's do, for KEEP_MS.)
 // ((MOD-2C3b, REV-MOD-2C3 finding 2) Q newer than every place and trail step of C (its view an answer behind another):
 // another view's, kept as it is in OUT (neither replaced by C's older one nor dropped); not one after now, nor one
-// LIFE_MOST_MS past its arrival, as a path's.)
-function lateProc(c, came, q, out, late, now) {
+// LIFE_MOST_MS past its arrival, as a path's. ((MOD-2C3c, REV-MOD-2C3b finding 1) Nor one BY (this hand's Book) made:
+// its own, after a small step back of the clock, its copy naming none of its steps.) Its records name the Book (by).)
+function lateProc(c, came, q, out, late, now, by) {
   const at = (p, t) => { const m = came.get(p); return m !== undefined && m.t === t ? m.at : null; };
   let mine = -Infinity;
   if (q) { if (Array.isArray(c.places)) for (const x of c.places) if (Array.isArray(x) && x[2] > mine) mine = x[2]; if (Array.isArray(c.trail)) for (const x of c.trail) if (Array.isArray(x) && x[1] > mine) mine = x[1]; }
-  const ahead = Boolean(q) && q.t > mine && q.t <= now && now - q.at < LIFE_MOST_MS;
+  const ahead = Boolean(q) && q.t > mine && q.by !== by && q.t <= now && now - q.at < LIFE_MOST_MS;
   let newest = null, lastAt = -Infinity;
   if (Array.isArray(c.places) && c.places.length) {
     let any = false;
@@ -490,7 +492,7 @@ function lateProc(c, came, q, out, late, now) {
         if (!Array.isArray(x) || !Number.isFinite(x[2])) return x;
         const a = at(x[0], x[2]) ?? (late(x[2], x[0]) ? now : null);
         if (a === null) { if (x[2] < prev) back = true; prev = Math.max(prev, x[2]); return x; }
-        if (!newest || x[2] >= newest.t) newest = { t: x[2], at: a };
+        if (!newest || x[2] >= newest.t) newest = { t: x[2], at: a, by };
         if (a < prev) back = true;
         prev = Math.max(prev, a);
         if (a > lastAt) lastAt = a;
@@ -629,9 +631,11 @@ export class Book {
         // ahead (the space's views share the store): kept as it is, and the entry handed as it is (a touch newer to it than
         // it held, too: it takes the record at the next answer). Dropped, the late touch went in both views for good. Not one
         // whose touch is after now (the computer's clock set back since: a touch of the path older than it is new here), nor
-        // one LIFE_MOST_MS past its arrival (dead under any Row life).)
-        if (m !== undefined && m.t !== t) { if (m.t > t && m.t <= now && now - m.at < LIFE_MOST_MS) { came.set(p, m); return; } m = undefined; }
-        if (m === undefined) { if (!S.fresh.has(e) || seen(p, t) || !lateNew(t)) return; m = { t, at: now, src: null, copy: null }; }
+        // one LIFE_MOST_MS past its arrival (dead under any Row life).) ((MOD-2C3c, REV-MOD-2C3b finding 1) Nor one this Book
+        // made (`by`): after the computer's clock stepped back a few seconds, a second late touch of the path older than its
+        // own record's was handed at its real time, dead on arrival, while the record was kept as another view's.)
+        if (m !== undefined && m.t !== t) { if (m.t > t && m.by !== this.id && m.t <= now && now - m.at < LIFE_MOST_MS) { came.set(p, m); return; } m = undefined; }
+        if (m === undefined) { if (!S.fresh.has(e) || seen(p, t) || !lateNew(t)) return; m = { t, at: now, src: null, copy: null, by: this.id }; }
         // (Its `who` rows' times moved by the same delay, so whatever counts a touch within the row life (the chips, the rows'
         // kinds) counts it; a reader of real times takes the delay off again (history.js realOf).)
         if (m.src !== e) {
@@ -645,12 +649,12 @@ export class Book {
       for (const p of was.keys()) look(p);
     }
     // ((MOD-2C3, the late rule's LIFE_MOST_MS) A record whose path this picture doesn't hold kept from its arrival that long.)
-    // ((MOD-2C3b, REV-MOD-2C3 finding 1) As {t, at} alone (its entry and copy are made again if the path comes back: its src
+    // ((MOD-2C3b, REV-MOD-2C3 finding 1) As {t, at} alone ((MOD-2C3c) and its Book, by) (its entry and copy are made again if the path comes back: its src
     // isn't that entry), LEFT_MOST at most, the paths that left last first: was holds the picture before's records first,
     // then those kept before it in this order, so the ones that left longest ago go first. Kept whole and with no count, a
     // flood of new files while comet-core was behind kept ten pictures' records: 40,000, the node heap 10 -> 49 MB, each
     // hand's walk over them 3.5 times slower.)
-    if (was.size) { let n = 0; for (const [p, m] of was) if (!came.has(p) && !this.F.at.has(p) && !this.O.at.has(p) && now - m.at < LIFE_MOST_MS) { if (++n > LEFT_MOST) break; came.set(p, m.src == null && m.copy == null ? m : { t: m.t, at: m.at }); } }
+    if (was.size) { let n = 0; for (const [p, m] of was) if (!came.has(p) && !this.F.at.has(p) && !this.O.at.has(p) && now - m.at < LIFE_MOST_MS) { if (++n > LEFT_MOST) break; came.set(p, m.src == null && m.copy == null ? m : { t: m.t, at: m.at, by: m.by }); } }
     // ((MOD-2C3) This hand's touches, for seen: each entry whose time is new here, kept as seen keeps them.)
     let top = LS.newest;
     for (const S of [this.F, this.O]) for (const e of S.fresh) { const t = touchOf(e); if (t !== null && t > top) top = t; }
@@ -674,7 +678,7 @@ export class Book {
     const latePlace = (t, p) => !seenPlace(p, t) && lateNew(t);
     pic.procs = this.P.list.map(p => {
       const c = { ...p };
-      if (came.size || wasP.size || lateOn || floorOn) lateProc(c, came, wasP.get(c.id), procsLate, latePlace, now);
+      if (came.size || wasP.size || lateOn || floorOn) lateProc(c, came, wasP.get(c.id), procsLate, latePlace, now, this.id);
       return c;
     });
     // ((MOD-2C3) A process this picture doesn't hold: its record kept from its arrival LIFE_MOST_MS, as a path's.)

@@ -943,6 +943,45 @@ if (on("q")) {
       clk = T + 1500 - 60_000;
       const back = fileOf(V.whole(z(3, clk - 3000, 3), "[]"), "src/z.rs");
       assert(back?.real === clk - 3000 && back.last === clk, `the computer's clock set back a minute: a late touch older than the record is late on its own (real ${back?.real === clk - 3000}, last ${back && back.last - clk})`);
+      // ((MOD-2C3c, REV-MOD-2C3b finding 1) The same in a new Book of the space (a reopened comet), the record another
+      // Book's: one from the future isn't kept as it is either (the clock limit's own case, the record's Book aside).)
+      const st3 = CH.lateStore(), V3 = book(st3, () => X, () => X.life);
+      clk = T; V3.whole(z(1, T - 60_000, 1), "[]");
+      clk = T + 1000; V3.whole(z(2, T - 2500, 2), "[]");
+      clk = T + 1500 - 60_000;
+      const back3 = fileOf(book(st3, () => X, () => X.life).whole(z(3, clk - 3000, 3), "[]"), "src/z.rs");
+      assert(back3?.real === clk - 3000 && back3.last === clk, `the clock set back a minute, a new Book of the space: a late touch older than another Book's record is late on its own (real ${back3?.real === clk - 3000}, last ${back3 && back3.last - clk})`);
+      // ((MOD-2C3c, finding 1; the review's probe r1) One view, the clock stepped back a few seconds: z.rs late at T + 1 s
+      // (touched T - 2.5 s); the clock set back 4 s; z.rs written again (wall T - 2.7 s, older than its record's touch)
+      // coming 3.5 s late (wall T + 0.8 s): its own late copy, timed by that arrival and alive in the next answers (4036c57:
+      // the view's own record kept as another's, z.rs handed at its real time, dead on arrival). And the same with z.rs
+      // out of the picture in between (its record kept as {t, at, by}).)
+      for (const away of [false, true]) {
+        const st4 = CH.lateStore(), V4 = book(st4, () => X, () => X.life);
+        clk = T; V4.whole(z(1, T - 60_000, 1), "[]");
+        clk = T + 1000; V4.whole(z(2, T - 2500, 2), "[]");
+        if (away) { clk = T + 1100; V4.whole(wpic(3, 4000, [ent("src/a.rs", T - 60_000)]), "[]"); }
+        clk = T + 800;
+        const r = fileOf(V4.whole(z(4, T - 2700, 3), "[]"), "src/z.rs");
+        let alive = 0;
+        for (let i = 1; i <= 4; i++) { clk = T + 800 + i * 500; const e = fileOf(V4.whole(z(4, T - 2700, 3), "[]"), "src/z.rs"); if (clk - e.last < 3000) alive++; }
+        assert(r?.real === T - 2700 && r.last === T + 800 && alive === 4, `the clock stepped back 4 s${away ? ", z.rs out of the picture in between" : ""}: a second late touch older than the view's own record is its own late copy, alive in the next 4 answers (real ${r?.real === T - 2700}, last ${r && r.last - T}, alive ${alive}; 4036c57: handed at its real time, dead)`);
+      }
+      // ((MOD-2C3c, finding 1) The same for a process (lateProc's `ahead`): x1's read of lib/x/one.rs late at T + 1 s
+      // (touched T - 2.5 s); the clock set back 4 s; x1 reads lib/y/two.rs (wall T - 2.7 s) coming 3.5 s late, its trail
+      // naming that step alone: the place and the step timed by that arrival, the step still so at the next answer
+      // (4036c57: x1's own record kept as another's, the step at its real time from then).)
+      const x1c = (v, places, trail) => ({ id: "x1", v, started: T - 90_000, running: true, places, trail }), pa = () => [ent("src/a.rs", T - 60_000)];
+      const one = wpic(2, 4000, pa(), [x1c(2, [["lib/x/one.rs", "read", T - 2500]], [["lib/x/one.rs", T - 2500]])]);
+      {
+        const st5 = CH.lateStore(), V5 = book(st5, () => X, () => X.life);
+        clk = T; V5.whole(wpic(1, 0, pa(), [x1c(1, [], [])]), "[]");
+        clk = T + 1000; V5.whole(JSON.parse(JSON.stringify(one)), "[]");
+        const p3 = () => wpic(3, 4000, pa(), [x1c(3, [["lib/y/two.rs", "read", T - 2700]], [["lib/y/two.rs", T - 2700]])]);
+        clk = T + 800; const c1 = V5.whole(p3(), "[]").procs[0];
+        clk = T + 1300; const c2 = V5.whole(p3(), "[]").procs[0];
+        assert(c1.places[0][2] === T + 800 && c1.trail[0][1] === T + 800 && c2.trail[0][1] === T + 800, `the clock stepped back 4 s: a process's second late place older than the view's own record is timed by its arrival, its step so at the next answer too (place ${c1.places[0][2] - T}, steps ${c1.trail[0][1] - T}, ${c2.trail[0][1] - T}; 4036c57: the next -2700)`);
+      }
     }
     // (7) REV-MOD-2C2 finding 4: a delete-only entry (no `last`) deleted again, 3 s ago with comet-core 30 s behind: its time is
     // new (its `gone`), so its late delete is copied, in a changes answer and in a whole picture (05a289c: neither).
@@ -985,9 +1024,9 @@ if (on("q")) {
         times.push(performance.now() - t0);
       }
       const h1 = heap(), gone = [...st.came].filter(([p]) => !p.startsWith("node_modules/p14/")), of = k => gone.filter(([p]) => p.startsWith(`node_modules/p${k}/`)).length;
-      const whole = gone.filter(([, m]) => Object.keys(m).some(k => k !== "t" && k !== "at")).length, size = st.came.size, first5 = med(times.slice(0, 5)), last5 = med(times.slice(-5));
+      const whole = gone.filter(([, m]) => Object.keys(m).some(k => k !== "t" && k !== "at" && k !== "by")).length, size = st.came.size, first5 = med(times.slice(0, 5)), last5 = med(times.slice(-5));
       console.log(`  q (8) the flood: came ${size} records (${gone.length} of paths gone, ${whole} holding more than t and at), the heap +${(h1 - h0).toFixed(1)} MB, a hand's time ${first5.toFixed(1)} ms (the first five's median) -> ${last5.toFixed(1)} ms (the last five's)`);
-      assert(size <= 4000 + LM && gone.length === LM && whole === 0, `the flood: the records of paths that left kept as {t, at} alone, LEFT_MOST at most (came ${size}, ${gone.length} gone, ${whole} whole; 7ff34cc: 40,000, 36,000 whole)`);
+      assert(size <= 4000 + LM && gone.length === LM && whole === 0, `the flood: the records of paths that left kept as {t, at} alone (and by: MOD-2C3c), LEFT_MOST at most (came ${size}, ${gone.length} gone, ${whole} whole; 7ff34cc: 40,000, 36,000 whole)`);
       assert(of(13) === 4000 && of(12) === LM - 4000 && !of(11), `the paths that left last kept first (${[13, 12, 11].map(of)} of the pictures 13, 12, 11)`);
       assert(h1 - h0 < 20, `the flood: the heap grows ${(h1 - h0).toFixed(1)} MB (7ff34cc: 39 MB; with seen's 16,384 pairs 10 MB)`);
       assert(last5 < 3 * first5 + 20, `the flood: a hand's time stays bounded (${first5.toFixed(1)} -> ${last5.toFixed(1)} ms)`);

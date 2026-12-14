@@ -68,7 +68,7 @@
  [
   "MOD2C3-11 (REV-ROWLIFE2 4) a late record let go as its path leaves the picture (a late row back gets a new arrival; a view an answer behind drops another's)",
   "changes.js",
-  "    if (was.size) { let n = 0; for (const [p, m] of was) if (!came.has(p) && !this.F.at.has(p) && !this.O.at.has(p) && now - m.at < LIFE_MOST_MS) { if (++n > LEFT_MOST) break; came.set(p, m.src == null && m.copy == null ? m : { t: m.t, at: m.at }); } }\n",
+  "    if (was.size) { let n = 0; for (const [p, m] of was) if (!came.has(p) && !this.F.at.has(p) && !this.O.at.has(p) && now - m.at < LIFE_MOST_MS) { if (++n > LEFT_MOST) break; came.set(p, m.src == null && m.copy == null ? m : { t: m.t, at: m.at, by: m.by }); } }\n",
   ""
  ],
  [
@@ -194,7 +194,7 @@
  [
   "MOD2C3B-1 (REV-MOD-2C3 1) a left path's record kept whole, its entry and copy with it (a flood keeps 4,096 whole records)",
   "changes.js",
-  "came.set(p, m.src == null && m.copy == null ? m : { t: m.t, at: m.at }); } }",
+  "came.set(p, m.src == null && m.copy == null ? m : { t: m.t, at: m.at, by: m.by }); } }",
   "came.set(p, m); } }"
  ],
  [
@@ -218,26 +218,26 @@
  [
   "MOD2C3B-5 (REV-MOD-2C3 2) a newer record than this view's entry dropped again (a view an answer behind loses another's late row in both views)",
   "changes.js",
-  "if (m !== undefined && m.t !== t) { if (m.t > t && m.t <= now && now - m.at < LIFE_MOST_MS) { came.set(p, m); return; } m = undefined; }",
+  "if (m !== undefined && m.t !== t) { if (m.t > t && m.by !== this.id && m.t <= now && now - m.at < LIFE_MOST_MS) { came.set(p, m); return; } m = undefined; }",
   "if (m !== undefined && m.t !== t) m = undefined;"
  ],
  [
   "MOD2C3B-6 (REV-MOD-2C3 2, the trial's way) a newer record kept only while this view's entry isn't fresh (a touch new to the view behind replaces it)",
   "changes.js",
-  "{ if (m.t > t && m.t <= now && now - m.at < LIFE_MOST_MS) { came.set(p, m); return; }",
-  "{ if (m.t > t && !S.fresh.has(e) && m.t <= now && now - m.at < LIFE_MOST_MS) { came.set(p, m); return; }"
+  "{ if (m.t > t && m.by !== this.id && m.t <= now && now - m.at < LIFE_MOST_MS) { came.set(p, m); return; }",
+  "{ if (m.t > t && m.by !== this.id && !S.fresh.has(e) && m.t <= now && now - m.at < LIFE_MOST_MS) { came.set(p, m); return; }"
  ],
  [
   "MOD2C3B-7 (REV-MOD-2C3 2) a record from the future kept as it is (the clock set back: the path's late touches skipped)",
   "changes.js",
-  "{ if (m.t > t && m.t <= now && now - m.at",
-  "{ if (m.t > t && now - m.at"
+  "{ if (m.t > t && m.by !== this.id && m.t <= now && now - m.at",
+  "{ if (m.t > t && m.by !== this.id && now - m.at"
  ],
  [
   "MOD2C3B-8 (REV-MOD-2C3 2) a record kept as it is however old",
   "changes.js",
-  "{ if (m.t > t && m.t <= now && now - m.at < LIFE_MOST_MS) { came.set(p, m); return; }",
-  "{ if (m.t > t && m.t <= now) { came.set(p, m); return; }"
+  "{ if (m.t > t && m.by !== this.id && m.t <= now && now - m.at < LIFE_MOST_MS) { came.set(p, m); return; }",
+  "{ if (m.t > t && m.by !== this.id && m.t <= now) { came.set(p, m); return; }"
  ],
  [
   "MOD2C3B-9 (REV-MOD-2C3 2) a process's newer record dropped or replaced by the view behind",
@@ -248,8 +248,8 @@
  [
   "MOD2C3B-10 (REV-MOD-2C3 2) a process's record kept as it is however old",
   "changes.js",
-  "q.t > mine && q.t <= now && now - q.at < LIFE_MOST_MS;",
-  "q.t > mine && q.t <= now;"
+  "q.t > mine && q.by !== by && q.t <= now && now - q.at < LIFE_MOST_MS;",
+  "q.t > mine && q.by !== by && q.t <= now;"
  ],
  [
   "MOD2C3B-11 (REV-MOD-2C3 4) a hand's places not kept in seen (a read before a write late again in a new Book: its cable and ripple fire again)",
@@ -328,5 +328,35 @@
   "treevis.js",
   "if (by) { for (const [id, k] of by) { const was",
   "if (!by) st.by = new Map(); if (by) { for (const [id, k] of by) { const was"
+ ],
+ [
+  "MOD2C3C-5 (REV-MOD-2C3b 1) a newer record kept as it is whoever made it (no Book check: the view's own after a small step back of the clock)",
+  "changes.js",
+  "if (m.t > t && m.by !== this.id && m.t <= now",
+  "if (m.t > t && m.t <= now"
+ ],
+ [
+  "MOD2C3C-6 (REV-MOD-2C3b 1) a left path's {t, at} copy loses its Book",
+  "changes.js",
+  "{ t: m.t, at: m.at, by: m.by }",
+  "{ t: m.t, at: m.at }"
+ ],
+ [
+  "MOD2C3C-7 (REV-MOD-2C3b 1) lateProc keeps a newer process record as it is whoever made it",
+  "changes.js",
+  "q.t > mine && q.by !== by && q.t <= now",
+  "q.t > mine && q.t <= now"
+ ],
+ [
+  "MOD2C3C-8 (REV-MOD-2C3b 1) a new late record made with no Book",
+  "changes.js",
+  "m = { t, at: now, src: null, copy: null, by: this.id };",
+  "m = { t, at: now, src: null, copy: null };"
+ ],
+ [
+  "MOD2C3C-9 (REV-MOD-2C3b 1) lateProc's new process record made with no Book",
+  "changes.js",
+  "newest = { t: x[2], at: a, by };",
+  "newest = { t: x[2], at: a };"
  ]
 ]
