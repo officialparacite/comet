@@ -632,8 +632,10 @@ export function listMeters(L, G, P, ui = {}) {
     const end = Number(r.ends), runs = ui.springs !== false && !wait && !p0 && Number.isFinite(end) && Number.isFinite(lu?.now) && end > lu.now;
     // ((MOTION-b) A row going keeps the meter drawn for it last render, running down as it was.) ((MOD-2C6d) So does a meter
     // held (WAIT): a still bar at its last goal (its layout's, a second on from it) moved it, up where no layout came for
-    // seconds (an alert alone: no box loses ticks); the still bar is for one not running last render.)
-    const rk = `run:${r.id}`, held = p0 || wait ? ui.was?.get(rk) : null, keep = Boolean(held && held.dur != null && drew.has(held.id)), asRun = runs || keep;
+    // seconds (an alert alone: no box loses ticks); the still bar is for one not running last render.) ((MOD-2C6e,
+    // REV-MOD-2C6d's issue 1) So does one held before its run-down render, LATER_MS after its first draw: the still bar
+    // dropped it 70 px until its row lit. Its run-down starts now, to the end its id carries (`end` is the new layout's).)
+    const rk = `run:${r.id}`, held = p0 || wait ? ui.was?.get(rk) : null, keep = Boolean(held && (held.dur != null || wait) && drew.has(held.id)), asRun = runs || keep;
     const run = runs ? ui.was?.get(rk) : keep ? held : null;
     let id = runs ? `meter:${r.id}~list~${Math.round(end)}` : keep ? held.id : `meter:${r.id}~list`;
     // ((MOTION) A meter new now while its row glides would take the row's new place at once, off its row (VR-PC1: lines
@@ -654,7 +656,7 @@ export function listMeters(L, G, P, ui = {}) {
     // ((MOD-2C6d) Its run-down a render on, asked here: rowmove.js meterDue is asked at the layout, and a meter first drawn
     // after it (its row's light waited) stayed at its first width until a layout came, up to its flicker with an alert alone.)
     if (runs && !down) { ui.was?.set(rk, { id, dur: null }); mv?.soon(now + LATER_MS); }
-    if (down && run.dur == null) run.dur = Math.max(1, Math.round(end - lu.now));
+    if (down && run.dur == null) run.dur = Math.max(1, Math.round((runs ? end : Number(run.id.slice(run.id.lastIndexOf("~") + 1))) - lu.now));
     let el = div().id(id).absolute().left(x).top(y + mt).h(hh)
       .w(down ? hh : Math.max(hh, mw * Math.min(1, runs ? r.meter : goal))).rounded(hh / 2).opacity(late ? 0 : 0.85 * Math.max(0, Math.min(1, a)));
     if (ui.springs !== false && !mo?.jump) el = asRun ? glided(el.spring("top", ROW_SPRING), Boolean(G.glides), "left") : glided(el.spring("width", METER_SPRING).spring("top", ROW_SPRING), Boolean(G.glides), "left");

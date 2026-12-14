@@ -364,5 +364,29 @@
   "treedraw.js",
   "if (runs && !down) { ui.was?.set(rk, { id, dur: null }); mv?.soon(now + LATER_MS); }",
   "if (runs && !down) { ui.was?.set(rk, { id, dur: null }); mv?.soon(now + 4 * LATER_MS); }"
+ ],
+ [
+  "M2C6e-1a (MOD-2C6e, REV-MOD-2C6d's issue 1) a meter held before its run-down render a still bar at its layout's goal again (70 px lower till a row under it lights)",
+  "treedraw.js",
+  "keep = Boolean(held && (held.dur != null || wait) && drew.has(held.id))",
+  "keep = Boolean(held && held.dur != null && drew.has(held.id))"
+ ],
+ [
+  "M2C6e-1b (MOD-2C6e) a kept meter's run-down timed from the new layout's end, not the one its id carries",
+  "treedraw.js",
+  "Math.round((runs ? end : Number(run.id.slice(run.id.lastIndexOf(\"~\") + 1))) - lu.now)",
+  "Math.round(end - lu.now)"
+ ],
+ [
+  "M2C6e-2a (MOD-2C6e, REV-MOD-2C6d's issue 2) a held still bar at half its goal (a drop at the take)",
+  "treedraw.js",
+  "const wait = asWas || only, b = wait ? ui.was?.get(r.id) : null, goal = wait ? b?.goal ?? 0 : r.goal ?? r.meter;",
+  "const wait = asWas || only, b = wait ? ui.was?.get(r.id) : null, goal = wait ? (b?.goal ?? 0) * 0.5 : r.goal ?? r.meter;"
+ ],
+ [
+  "M2C6e-3a (MOD-2C6e, REV-MOD-2C6d's issue 3) a run-down render asked at every draw of a running meter (16 a second for its Row life)",
+  "treedraw.js",
+  "if (runs && !down) { ui.was?.set(rk, { id, dur: null }); mv?.soon(now + LATER_MS); }",
+  "if (runs && !down) ui.was?.set(rk, { id, dur: null }); if (runs) mv?.soon(now + LATER_MS);"
  ]
 ]

@@ -78,10 +78,10 @@
   "el = el.transition(\"width\", { duration: down ? run.dur : 1, easing: \"ease-out\" });"
  ],
  [
-  "P4-22 a meter's run-down too short (its end not its row's)",
+  "P4-22 a meter's run-down too short (its end not its row's) (re-aimed MOD-2C6e: its line changed)",
   "treedraw.js",
-  "if (down && run.dur == null) run.dur = Math.max(1, Math.round(end - lu.now));",
-  "if (down && run.dur == null) run.dur = Math.max(1, Math.round((end - lu.now) / 2));"
+  "if (down && run.dur == null) run.dur = Math.max(1, Math.round((runs ? end : Number(run.id.slice(run.id.lastIndexOf(\"~\") + 1))) - lu.now));",
+  "if (down && run.dur == null) run.dur = Math.max(1, Math.round(((runs ? end : Number(run.id.slice(run.id.lastIndexOf(\"~\") + 1))) - lu.now) / 2));"
  ],
  [
   "P4-23 no render for a new meter's run-down",
