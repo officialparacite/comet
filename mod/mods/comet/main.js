@@ -123,7 +123,7 @@ import { presetsFor, sameIn } from "./settings.js";
 import { History, HISTORY, historyOf, filesAt, agoOf, ageTickMs, procWords, fileWords } from "./history.js";
 // ((CRASH2) One background poll per space for every view (polls.js).)
 import { pollJoin, pollLeave, pollAsk, pollsNow, forgetPolls, pollsTakeOver, pollsCut } from "./polls.js";
-import { takeOver as cachesTakeOver } from "./build.js";
+import { takeOver as cachesTakeOver, keep } from "./build.js";
 // ((SPEED-2b) The visible set's change log of a picture: history.js, tabs.js's counts and files.js's rows follow it.)
 import { logOf, coldOf, coldParts } from "./treevis.js";
 import { whoFiles, halfSizes, halfWindow, halfAnchor, halfTopOf, halfLine, halfList, histProcRow, momentEl, momentPlace, momentRows, clearEl, HALF_STEP, HALF_GAP, MOMENT_ROWS, MOMENT_LEAST, momentFitW } from "./halves.js";
@@ -305,6 +305,10 @@ const inside = e => { const l = e?.local_position, b = e?.bounds; return Boolean
 // CUT_TWICE_MS (once is a collection's doing; stepping up for it would fold busy folders for nothing). A cut render still
 // counts as a frame: seenAgain runs before the draw.)
 let RENDERING = null;
+// ((RENDERCUT-2Cc, REV-RENDERCUT-2C's issue 9) The mark let go when the next build takes over (build.js takeOver, as pump.js's
+// timer): a cut render's {view, m} stayed here till the next comet render, and after a reload the build before's is read
+// by none. A closing copy lets go of a mark that names it (close).)
+keep({ get size() { return RENDERING ? 1 : 0; }, clear() { RENDERING = null; } });
 export const CUT_TWICE_MS = 10000;
 function renderIn(view, m, cx) {
   const was = RENDERING;
@@ -320,9 +324,10 @@ function renderCut(was, now, cx) {
 export const renderingNow = () => RENDERING;
 
 class Part extends View {
-  // ((RENDERCUT-2C) Its init's cx kept (an AsyncContext, good while the copy lives): a cut render of this part is asked
-  // again through it (renderCut).)
-  init(p, cx) { this.key = p?.key; this.cx0 = cx ?? null; }
+  // ((RENDERCUT-2Cc, REV-RENDERCUT-2C's issue 2) No cx kept: Herdr's init cx is ambient (mod.rs __async_cx), so its bare
+  // notify() redrew whichever view was running, not this part. A cut render of a part is asked again by its entity
+  // (Monitor.renderCut: cx.notify(entity)).)
+  init(p, _cx) { this.key = p?.key; }
   // ((CRASH4) Each part's render looks first for a job of its copy Herdr cut off (cutSeen): the drawn values back before
   // anything is drawn.) ((RENDERCUT-2C) And arms the pump's timer while its copy is on screen (pump.js pumpArm).)
   // ((RENDERCUT-2C) Marked as the render going on from its entry to its end (renderIn: one found marked was cut); a throw
@@ -450,6 +455,11 @@ class MapPart extends Part {
     if (m) m.mapPart = this;
   }
 }
+// ((RENDERCUT-2Cc, REV-RENDERCUT-2C's issue 2) Where a copy keeps each part's entity (one of each a copy, never released): its
+// Monitor's field, the map's own five on its MapPart. A cut part is asked again through it (Monitor.renderCut).)
+const PART_AT = new Map([[TopPart, "top"], [ChipsPart, "chipsPart"], [MapPart, "map"], [InspPart, "insp"], [FilesPart, "filesPart"], [HintPart, "hint"],
+  [NestPart, "nest"], [MenuPart, "menuPart"], [OverPart, "over"], [LinesPart, "lines"], [KindsPart, "kinds"], [LookPart, "lookPart"], [MomentPart, "momentPart"]]);
+const MAP_AT = new Map([[WorldPart, "world"], [LightPart, "light"], [CirclesPart, "circles"], [TailsPart, "tails"], [MetersPart, "meters"]]);
 
 export class Monitor {
   constructor(cx) {
@@ -1300,7 +1310,12 @@ export class Monitor {
     const t0 = this.taking;
     this.taking = t0 || Date.now();
     try {
-      for (const name of STAGES) this.stageRun(St, name, cx);
+      // ((RENDERCUT-2C) The pump before each stage and the commit, outside their time (pump.js): a collection due lands here,
+      // not in a stage's work or the render after it. ((RENDERCUT-2Cc, REV-RENDERCUT-2C's nit) Here, in the one turn of them
+      // all: a staged picture's or relayout's gap pumps in the stage's own turn (stageGap), so stageRun's own came right after
+      // it, with nothing made between, and could take no collection that one hadn't.)
+      for (const name of STAGES) { pump(name); this.stageRun(St, name, cx); }
+      pump("commit");
       this.stageCommit(St, cx);
     } catch (err) {
       // ((LAYOUT-2C7) What its files stage wrote stays all the same: a cache aside it took back and wrote, put back aside by
@@ -1406,6 +1421,7 @@ export class Monitor {
   // (Between two stages: a later turn; while a gesture goes on, until it settles; let go when the copy closed or moved to
   // another space, or its picture was dropped ((S2C) a relayout's: no longer the one drawn).)
   async stageGap(St, cx) {
+    let regap = false;
     for (;;) {
       await this.chainIdle(St, cx.sleep(STAGE_GAP_MS));
       if (this.stage === St || !this.stage) this.stagingAt = Date.now();
@@ -1413,7 +1429,9 @@ export class Monitor {
       const left = this.gestureLeft();
       // ((RENDERCUT-2C) The pump in a turn of its own before the stage's: a collection it took (110-330 ms on the Cloud
       // Desktop) gets this turn to itself, and the stage runs in the next, so the two never share Herdr's 500 ms a task.)
-      if (left <= 0) { if (pump("gap") < PUMP_GC_MS) return; continue; }
+      // ((RENDERCUT-2Cc, REV-RENDERCUT-2C's nit) Once a stage: the gap after a collection pumps again and the stage runs, so a
+      // collection misread (a pump that always says it took one) can't hold the stage off for ever, unseen by any stuck check.)
+      if (left <= 0) { const gc = pump("gap") >= PUMP_GC_MS; if (!gc || regap) return; regap = true; continue; }
       await this.chainIdle(St, cx.sleep(left));
     }
   }
@@ -1505,7 +1523,7 @@ export class Monitor {
   // relayout() makes them (flowTake), the refresh it was wanted with (the files Inspector's rows and the chips' counts made
   // already); its work to the gate (layWas), its turn to the share.)
   relayCommit(St, cx) {
-    pump("commit");
+    // ((RENDERCUT-2Cc) No pump of its own: the gap's ran in its turn (stageGap).)
     const t0 = clockMs(), w0 = Date.now();
     stageSet(this, St);
     this.alertsMoved();
@@ -1572,9 +1590,7 @@ export class Monitor {
   }
   // Stage NAME of St's picture (stage.js STAGES), with its fields in the monitor's (stageIn), timed.
   stageRun(St, name, cx) {
-    // ((RENDERCUT-2C) The pump before each stage, outside its time (pump.js): a collection due lands here, not in the
-    // stage's work or the render after it.)
-    pump(name);
+    // ((RENDERCUT-2Cc) Its pump comes before it: the gap's in its own turn (stageGap), take()'s at once.)
     const t0 = clockMs(), w0 = Date.now();
     stageIn(this, St, () => {
       const pic = St.pic, base = St.base;
@@ -1645,7 +1661,7 @@ export class Monitor {
   // The commit: St's fields put in the monitor's for good (stageSet), the flow's cables and ripples, the rest of take()
   // as before; the refresh the next render draws (the files Inspector's rows and the chips' counts already made).
   stageCommit(St, cx) {
-    pump("commit");
+    // ((RENDERCUT-2Cc) Its pump before it: the gap's in its own turn (stageGap), take()'s at once.)
     const t0 = clockMs(), w0 = Date.now(), pic = St.pic, base = St.base;
     stageSet(this, St);
     this.alertsMoved();
@@ -2902,6 +2918,9 @@ export class Monitor {
     PARTS.delete(this.pk);
     // ((RENDERCUT-2C) The pump's timer, when this copy holds it, stops (pump.js: another copy's render arms its own).)
     pumpLeave(this);
+    // ((RENDERCUT-2Cc, REV-RENDERCUT-2C's issue 9) And a cut render's mark that names this copy: with no other comet render to
+    // come, it kept this Monitor.)
+    if (RENDERING?.m === this) RENDERING = null;
     // ((CRASH4) Its series table left: gone with the space's last view.)
     this.book?.leave();
     // ((MOD-2C3b, REV-MOD-2C3 finding 7) Its space's late store rests (its copies let go, each path's arrival kept, as at a
@@ -3840,8 +3859,21 @@ export class Monitor {
     const by = this.cutBy ??= {}, b = by[name] ??= { n: 0, at: -Infinity };
     const twice = at - b.at <= CUT_TWICE_MS;
     b.n++; b.at = at;
-    if (view !== now && view?.cx0) cx?.timer?.after?.(0, () => { if (!this.closed) { try { view.cx0.notify(); } catch (_) { /* its copy closed or its build reloaded */ } } });
+    // ((RENDERCUT-2Cc, REV-RENDERCUT-2C's issue 2) Asked again by its entity (Herdr's cx.notify(entity) redraws that part,
+    // whichever view the 0 ms timer belongs to: the one that found the cut, or the pump's); the copy's root, which has no
+    // entity, through the cx its init's timer gave it (Comet.cutAsk).)
+    if (view !== now) {
+      const ent = this.partEntity(view);
+      if (ent) cx?.timer?.after?.(0, c => { if (!this.closed) { try { c.notify(ent); } catch (_) { /* its copy closed or its build reloaded */ } } });
+      else if (view instanceof Comet) view.cutAsk(cx);
+    }
     if (twice) cx?.timer?.after?.(0, cx => this.cutSafe(cx));
+  }
+  // ((RENDERCUT-2Cc) The entity of VIEW, a part of this copy (PART_AT, MAP_AT); null for its root or a view not its own.)
+  partEntity(view) {
+    const C = view?.constructor;
+    if (PART_AT.has(C)) return this[PART_AT.get(C)] ?? null;
+    return MAP_AT.has(C) ? this.mapPart?.[MAP_AT.get(C)] ?? null : null;
   }
   // ((RENDERCUT-2C) The same part cut twice within CUT_TWICE_MS: the safety limit a step up (its words on the hint line as
   // when its clock steps it: safeStep), and at step 2 the drawn picture laid out again with each folder's newest rows.)
@@ -6275,11 +6307,22 @@ export default class Comet extends View {
   init(_p, cx) {
     // ((SHOW-M5) The first constructor of a new build drops what an older build left counted open (settings.js).)
     settingsOpen();
-    // ((RENDERCUT-2C) Its init's cx kept, as a part's: a cut render of the copy's root is asked again through it.)
-    this.cx0 = cx;
+    // ((RENDERCUT-2Cc, REV-RENDERCUT-2C's issue 2) A cut render of the copy's root is asked again through a cx of its own: the
+    // one its init's timer gives it (a Task cx belongs to the view that owns the timer, this root, so its bare notify()
+    // redraws it wherever it's called from; init's own cx is ambient, so its notify() redrew whichever view was running).
+    // A cut before that timer fires is asked again when it fires (cutAsk).)
+    this.cx0 = null;
+    cx?.timer?.after?.(0, c => { this.cx0 = c; if (this.cutEarly) { this.cutEarly = false; try { c.notify(); } catch (_) { /* closed or reloaded */ } } });
     const p = props() ?? {};
     if (p.role === "settings") this.window = new SettingsWindow(cx, p);
     else this.monitor = new Monitor(cx);
+  }
+  // ((RENDERCUT-2Cc) This root's cut render asked again (Monitor.renderCut): from a 0 ms timer of CX's (a render's cx can't
+  // notify), through its own cx; before its init's timer fired, when it fires.)
+  cutAsk(cx) {
+    const c0 = this.cx0;
+    if (!c0) { this.cutEarly = true; return; }
+    cx?.timer?.after?.(0, () => { if (!this.monitor?.closed) { try { c0.notify(); } catch (_) { /* its copy closed or its build reloaded */ } } });
   }
   // ((RENDERCUT-2C) The monitor's render marked as a part's is (the cut guard: renderIn).)
   render(cx) {

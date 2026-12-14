@@ -8,6 +8,7 @@
 // collection it costs the buffer's malloc and free. 4 MiB (RENDER-PROBE): 16 MiB took every collection too (plant-rp4:
 // 0 cuts in 15 minutes) but lifted each threshold by 24 MiB (each collection 247-288 ms, the VM read up to 130 MiB);
 // 2-4 MiB caught every one in Herdr's engine (probe-pump). Never throws: a buffer the VM refuses is counted, not thrown.
+import { keep } from "./build.js";
 export const PUMP_BYTES = 4 * 1048576, PUMP_EVERY_MS = 250;
 // (What a pump that took a collection answers at least (its ms): a collection of the window's VM is 7 ms and more even on the
 // Mac with 50,000 objects alive. Whether one ran is told by a WeakRef to a fresh self-referencing object made just before
@@ -27,8 +28,11 @@ const clock = () => typeof performance !== "undefined" && typeof performance.now
  * (TEST-ONLY: PUMP.trace, an array, gets each WHERE; PUMP.collect(WHERE), a function, says whether it took one.) */
 export function pump(where) {
   if (PUMP.trace) PUMP.trace.push(where);
-  const w = sentinel(), t0 = clock();
+  // ((RENDERCUT-2Cc, REV-RENDERCUT-2C's nit) The sentinel made inside the try: under out of memory its object is refused
+  // as the buffer can be, and counted the same way.)
+  let w = null, t0 = 0;
   try {
+    w = sentinel(); t0 = clock();
     let b = new ArrayBuffer(PUMP_BYTES);
     const o = { b };
     b = null;
@@ -51,6 +55,10 @@ export function pump(where) {
 // tick older than PUMP_LOST_MS is a timer that went with its copy: the next render arms another (its generation stops the
 // old one, should it ever tick).)
 const PT = { gen: 0, m: null, at: 0 };
+// ((RENDERCUT-2Cc, REV-RENDERCUT-2C's High) Let go when the next build takes over (build.js takeOver, as the caches): a hot
+// reload cancels this build's timers without its copies' close() (main.js takeOver's words), so its PT.m kept the copy on
+// screen, its picture, layout and Book, for the VM's life (CRASH2's M2 again, one Monitor a reload).)
+keep({ get size() { return PT.m ? 1 : 0; }, clear() { PT.m = null; PT.gen++; } });
 const PUMP_LOST_MS = 4 * PUMP_EVERY_MS;
 export function pumpArm(m, cx) {
   if (!m || m.closed || (PT.m && Date.now() - PT.at < PUMP_LOST_MS)) return;

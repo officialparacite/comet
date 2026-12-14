@@ -221,6 +221,8 @@ LIST_SUITES["muts-final.json"] = "final.mjs"
 LIST_SUITES["muts-merge2m2c1.json"] = "merge2m2c1.mjs"
 # ((MOD-2C5) The death that takes the index's last live place (`/` off with it) laid out whole: tests/mod/truth2c.mjs 22.)
 LIST_SUITES["muts-mod2c5.json"] = "truth2c.mjs"
+# ((RENDERCUT-2Cc) A hot reload's let-go of the pump's timer and the render mark (soak.mjs 6). Run with SOAK_ONLY=6.)
+LIST_SUITES["muts-rendercut-soak.json"] = "soak.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

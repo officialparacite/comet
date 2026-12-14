@@ -1,0 +1,26 @@
+[
+ [
+  "RCS-0 (comment only, must survive) the pump's timer's words",
+  "pump.js",
+  "// reload cancels this build's timers without its copies' close()",
+  "// reload cancels this build's own timers without its copies' close()"
+ ],
+ [
+  "RCS-1 (RENDERCUT-2Cc, the review's High) the pump's timer not let go when the next build takes over (91210e63's: a reload keeps the copy on screen in PT.m)",
+  "pump.js",
+  "keep({ get size() { return PT.m ? 1 : 0; }, clear() { PT.m = null; PT.gen++; } });\n",
+  ""
+ ],
+ [
+  "RCS-2 (High) the kept timer's clear lets go of nothing (its generation alone)",
+  "pump.js",
+  "clear() { PT.m = null; PT.gen++; } });",
+  "clear() { PT.gen++; } });"
+ ],
+ [
+  "RCS-3 (the review's issue 9) the render mark not let go when the next build takes over (a cut render's view and Monitor kept)",
+  "main.js",
+  "keep({ get size() { return RENDERING ? 1 : 0; }, clear() { RENDERING = null; } });\n",
+  ""
+ ]
+]

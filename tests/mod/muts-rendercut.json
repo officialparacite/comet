@@ -6,10 +6,10 @@
   "// collection it costs only the buffer's malloc and free."
  ],
  [
-  "RC-1a (RENDERCUT-2C item 1) no pump before a stage",
+  "RC-1a (RENDERCUT-2C item 1) no pump before a stage (RENDERCUT-2Cc: take()'s, at once; a staged stage's is its gap's)",
   "main.js",
-  "    pump(name);\n    const t0 = clockMs(), w0 = Date.now();\n",
-  "    const t0 = clockMs(), w0 = Date.now();\n"
+  "      for (const name of STAGES) { pump(name); this.stageRun(St, name, cx); }\n",
+  "      for (const name of STAGES) this.stageRun(St, name, cx);\n"
  ],
  [
   "RC-1b (item 1) no pump before an answer's parse",
@@ -60,10 +60,10 @@
   "try { this.relayout(vis);"
  ],
  [
-  "RC-1j (item 1) the commit without its pump",
+  "RC-1j (item 1) the commit without its pump (RENDERCUT-2Cc: take()'s, at once)",
   "main.js",
-  "  stageCommit(St, cx) {\n    pump(\"commit\");\n",
-  "  stageCommit(St, cx) {\n"
+  "      pump(\"commit\");\n      this.stageCommit(St, cx);\n",
+  "      this.stageCommit(St, cx);\n"
  ],
  [
   "RC-1k (item 1) the begin without its pump",
@@ -86,8 +86,8 @@
  [
   "RC-5b (item 5) the cut part never asked again",
   "main.js",
-  "    if (view !== now && view?.cx0) cx?.timer?.after?.(0,",
-  "    if (false && view !== now && view?.cx0) cx?.timer?.after?.(0,"
+  "    if (view !== now) {\n      const ent = this.partEntity(view);\n",
+  "    if (false && view !== now) {\n      const ent = this.partEntity(view);\n"
  ],
  [
   "RC-5c (item 5) no step up for the same part cut twice within 10 s",
@@ -182,7 +182,7 @@
  [
   "RC-6a (RENDERCUT-2C, plant-rc1's cut task) a stage gap's pump that took a collection shares its turn with the stage",
   "main.js",
-  "      if (left <= 0) { if (pump(\"gap\") < PUMP_GC_MS) return; continue; }",
+  "      if (left <= 0) { const gc = pump(\"gap\") >= PUMP_GC_MS; if (!gc || regap) return; regap = true; continue; }",
   "      if (left <= 0) { pump(\"gap\"); return; }"
  ],
  [
@@ -204,9 +204,105 @@
   "export const COLD_TREE_PARTS = 2;"
  ],
  [
-  "RC-1m (item 1) a pump that took no collection read as one (its time alone, as on the cloud's slow pumps)",
+  "RC-1m (item 1) a pump that took no collection read as one (its time alone, as on the cloud's slow pumps): (RENDERCUT-2Cc) each stage a turn late, no longer held off (5d)",
   "pump.js",
   "  const gc = typeof PUMP.collect === \"function\" ? PUMP.collect(where) === true : w !== null ? w.deref() === undefined : ms >= PUMP_GC_MS;",
   "  const gc = typeof PUMP.collect === \"function\" ? PUMP.collect(where) === true : true;"
+ ],
+ [
+  "RC-7a (RENDERCUT-2Cc, the review's issue 2) the cut part asked again by the bare notify of the timer's cx (the view that found the cut drawn, not the cut one)",
+  "main.js",
+  "try { c.notify(ent); } catch (_)",
+  "try { c.notify(); } catch (_)"
+ ],
+ [
+  "RC-7b (issue 2) the copy's root, cut, never asked again",
+  "main.js",
+  "      else if (view instanceof Comet) view.cutAsk(cx);\n",
+  "\n"
+ ],
+ [
+  "RC-7c (issue 2) the root asked again through its init's ambient cx (91210e63's: the running view drawn, not the root)",
+  "main.js",
+  "    cx?.timer?.after?.(0, c => { this.cx0 = c; if (this.cutEarly)",
+  "    this.cx0 = cx; cx?.timer?.after?.(0, c => { if (this.cutEarly)"
+ ],
+ [
+  "RC-7d (issue 2) a root cut before its init's timer fired never asked again (the first frames' gap)",
+  "main.js",
+  "if (this.cutEarly) { this.cutEarly = false; try { c.notify(); }",
+  "if (false) { this.cutEarly = false; try { c.notify(); }"
+ ],
+ [
+  "RC-8a (RENDERCUT-2Cc, the review's nit) the pump's sentinel made before its try (91210e63's: a refused one thrown out of pump())",
+  "pump.js",
+  "  let w = null, t0 = 0;\n  try {\n    w = sentinel(); t0 = clock();\n",
+  "  const w = sentinel(), t0 = clock();\n  try {\n"
+ ],
+ [
+  "RC-8b (nit) the stage gap's re-pump uncapped (91210e63's: a misread collection holds the stage off for ever)",
+  "main.js",
+  "if (!gc || regap) return; regap = true; continue; }",
+  "if (!gc) return; regap = true; continue; }"
+ ],
+ [
+  "RC-8c (nit) a staged stage's own pump back, right after its gap's in the same turn (91210e63's)",
+  "main.js",
+  "  stageRun(St, name, cx) {\n    // ((RENDERCUT-2Cc) Its pump comes before it: the gap's in its own turn (stageGap), take()'s at once.)\n",
+  "  stageRun(St, name, cx) {\n    // ((RENDERCUT-2Cc) Its pump comes before it: the gap's in its own turn (stageGap), take()'s at once.)\n    pump(name);\n"
+ ],
+ [
+  "RC-8d (nit) a staged commit's own pump back, right after its gap's in the same turn (91210e63's)",
+  "main.js",
+  "  stageCommit(St, cx) {\n    // ((RENDERCUT-2Cc) Its pump before it: the gap's in its own turn (stageGap), take()'s at once.)\n",
+  "  stageCommit(St, cx) {\n    // ((RENDERCUT-2Cc) Its pump before it: the gap's in its own turn (stageGap), take()'s at once.)\n    pump(\"commit\");\n"
+ ],
+ [
+  "RC-9a (RENDERCUT-2Cc, the review's RV-1) close() without pumpLeave (a closed copy keeps the pump's timer)",
+  "main.js",
+  "    pumpLeave(this);\n",
+  ""
+ ],
+ [
+  "RC-9b (RV-3) a restart keeps the cold tree's count (stageAgain without St.coldT = 0)",
+  "main.js",
+  "St.half = null; St.coldT = 0; St.restarts",
+  "St.half = null; St.restarts"
+ ],
+ [
+  "RC-9c (RV-4) a whole picture's Book taken in the turn its pump collected",
+  "main.js",
+  "      if (pump(\"whole\") >= PUMP_GC_MS && slice && !(await slice())) return undefined;\n",
+  "      pump(\"whole\");\n"
+ ],
+ [
+  "RC-9d (RV-5) the copy's root render not marked (Comet.render)",
+  "main.js",
+  "    renderIn(this, this.monitor, cx);\n    try { const out = this.monitor.render(cx); RENDERING = null; return out; } catch (err) { RENDERING = null; throw err; }",
+  "    return this.monitor.render(cx);"
+ ],
+ [
+  "RC-9e (RV-9) the pump's timer goes on for a pane off its screen (pumpShown without onScreen)",
+  "main.js",
+  "!this.frameless() && this.nav.onScreen(); }",
+  "!this.frameless(); }"
+ ],
+ [
+  "RC-9f (RV-10) cutSafe steps up past step 2 (no cap: SAFE_WORDS[3] undefined)",
+  "main.js",
+  "    if (S.step >= 2) return;\n    this.safeStep(S.step + 1, cx);",
+  "    this.safeStep(S.step + 1, cx);"
+ ],
+ [
+  "RC-9g (RV-12) the commit's counts and index on the safety limit's clock again (before its time is taken)",
+  "main.js",
+  "    St.times.push([\"commit\", clockMs() - t0, Date.now() - w0]);\n    this.safeTurn(Date.now() - w0);\n    // ((RENDERCUT-2C) The drawn picture's entries by path (list.js indexPic)",
+  "    indexPic(this.pic);\n    this.countsReady();\n    St.times.push([\"commit\", clockMs() - t0, Date.now() - w0]);\n    this.safeTurn(Date.now() - w0);\n    // ((RENDERCUT-2C) The drawn picture's entries by path (list.js indexPic)"
+ ],
+ [
+  "RC-9h (RENDERCUT-2Cc, the review's issue 9) a closing copy keeps a cut render's mark naming it",
+  "main.js",
+  "    if (RENDERING?.m === this) RENDERING = null;\n",
+  ""
  ]
 ]

@@ -22,7 +22,11 @@
 // and it notes what GPUI would do quietly: a hover light or a hover handler
 // on an element with no id, two hover handlers on one element (GPUI keeps one).
 // Nested views (cx.new) are views of their own: rebuilt when their entity's
-// set_props runs or a handler or task of theirs calls cx.notify(). Timers and
+// set_props runs or a handler or task of theirs calls cx.notify(). ((RENDERCUT-2Cc,
+// REV-RENDERCUT-2C's issue 2) init's cx is ambient, as Herdr's (mod.rs __async_cx,
+// ContextBinding::Ambient): its bare notify() redraws the view whose call is running
+// (h.curView, as Herdr's scope stack: a handler's, a render's, a task's or timer's
+// owner's), not the view it was made for; cx.notify(entity) redraws that entity.) Timers and
 // cx.sleep run on a fake clock the test moves (host.advance).
 // Herdr's QuickJS has no Intl, so a number's toLocaleString gives its plain
 // digits ((2341).toLocaleString("en-US") is "2341" there): so it is here.
@@ -213,8 +217,12 @@ globalThis.window = {
 
 const inRender = what => new Error(`${what} is not allowed during the render phase (Herdr)`);
 // A cx for one call of VIEW's (PHASE: "event", "render", "task"); stale after
-// it unless LASTING (an AsyncContext: init's, a task's, a timer's).
-function makeCx(view, phase, lasting = false) {
+// it unless LASTING (an AsyncContext: init's, a task's, a timer's). ((RENDERCUT-2Cc)
+// AMBIENT (init's): a bare notify() redraws the view running now (h.curView), as
+// Herdr's scope::current_view(), none outside every call.)
+// ((RENDERCUT-2Cc) COMET_STUB_INIT=bound: init's cx bound to its view as before (to tell a check that leaned on that binding).)
+const INIT_AMBIENT = process.env.COMET_STUB_INIT !== "bound";
+function makeCx(view, phase, lasting = false, ambient = false) {
   const h = H();
   let live = true;
   const ok = () => { if (!live && !lasting) throw new Error("cx is no longer valid: it was captured during an earlier call and used later (Herdr)"); if (view && h.dead?.has(view)) throw new Error("this copy is closed"); };
@@ -223,6 +231,7 @@ function makeCx(view, phase, lasting = false) {
       ok();
       if (h.phase === "render") throw inRender("cx.notify()");
       if (target) { if (!target.__entity || target.released) throw new TypeError("cx.notify(entity) expects a live Entity"); dirty(target.view); }
+      else if (ambient) { if (h.curView) dirty(h.curView); }
       else if (view) dirty(view);
     },
     spawn(fn) { ok(); return spawn(view, fn); },
@@ -264,9 +273,9 @@ function spawn(view, fn) {
   const h = H(), { cx } = makeCx(view, "task", true);
   const run = () => {
     const was = [h.phase, h.copy];
-    h.phase = "task"; h.copy = copyOf(view);
+    h.phase = "task"; h.copy = copyOf(view); const cv0 = h.curView; h.curView = view;
     try { const p = TASK.run(copyOf(view), () => fn(cx)); if (p?.then) p.catch(e => h.errors.push(e)); } catch (e) { h.errors.push(e); }
-    finally { [h.phase, h.copy] = was; }
+    finally { [h.phase, h.copy] = was; h.curView = cv0; }
   };
   run();
   return { cancel() {} };
@@ -274,10 +283,10 @@ function spawn(view, fn) {
 // A call into VIEW as Herdr makes it (PHASE), with its own cx.
 export function call(view, phase, fn, args = [], lasting = false) {
   const h = H(), { cx, end } = makeCx(view, phase, lasting), was = [h.phase, h.copy];
-  h.phase = phase; h.copy = copyOf(view);
+  h.phase = phase; h.copy = copyOf(view); const cv0 = h.curView; h.curView = view;
   try { return TASK.run(copyOf(view), () => fn(...args, cx)); }
   catch (e) { throw e; }
-  finally { [h.phase, h.copy] = was; end(); }
+  finally { [h.phase, h.copy] = was; h.curView = cv0; end(); }
 }
 const copyOf = view => view ? (H().viewCopy.get(view) ?? null) : null;
 function mount(Class, props, parent) {
@@ -297,9 +306,9 @@ function mount(Class, props, parent) {
     release() { ent.released = true; return true; } };
   h.entities.set(v, ent);
   dirty(v);
-  const { cx } = makeCx(v, "event", true), was = [h.phase, h.copy];
-  h.phase = "event"; h.copy = copyOf(v);
-  try { v.init?.(props, cx); } finally { [h.phase, h.copy] = was; }
+  const { cx } = makeCx(v, "event", true, INIT_AMBIENT), was = [h.phase, h.copy];
+  h.phase = "event"; h.copy = copyOf(v); const cv0 = h.curView; h.curView = v;
+  try { v.init?.(props, cx); } finally { [h.phase, h.copy] = was; h.curView = cv0; }
   return ent;
 }
 // A copy of the mod (a layout block or an overlay): its root view, made and initialized as Herdr does.
@@ -309,10 +318,10 @@ export function open(Root, props) {
   h.viewCopy.set(v, copy);
   h.copies.set(copy.id, { copy, view: v });
   dirty(v);
-  const { cx } = makeCx(v, "event", true), was = [h.phase, h.copy];
-  h.phase = "event"; h.copy = copy;
+  const { cx } = makeCx(v, "event", true, INIT_AMBIENT), was = [h.phase, h.copy];
+  h.phase = "event"; h.copy = copy; const cv0 = h.curView; h.curView = v;
   // Herdr gives init no props (read props() there).
-  try { v.init?.(undefined, cx); } finally { [h.phase, h.copy] = was; }
+  try { v.init?.(undefined, cx); } finally { [h.phase, h.copy] = was; h.curView = cv0; }
   return v;
 }
 // Closing a copy (a layout switch drops it): close() with its 250 ms, then nothing of it runs.
@@ -345,11 +354,11 @@ export function draw(root) {
   const render = v => {
     const was = [h.phase, h.copy, h.rendering];
     const { cx, end } = makeCx(v, "render");
-    h.phase = "render"; h.copy = copyOf(v); h.rendering = v;
+    h.phase = "render"; h.copy = copyOf(v); h.rendering = v; const cv0 = h.curView; h.curView = v;
     try {
       const out = v.render(cx);
       h.trees.set(v, typeof out === "string" ? out : out?.__entity ? out : out?.node ?? out);
-    } finally { [h.phase, h.copy, h.rendering] = was; end(); }
+    } finally { [h.phase, h.copy, h.rendering] = was; h.curView = cv0; end(); }
     h.renders.set(v, (h.renders.get(v) ?? 0) + 1);
     rendered.push(v);
     h.dirty.delete(v);
@@ -613,7 +622,7 @@ Math.min = (...a) => { if (a.length > LIMIT) throw new RangeError("too many argu
 export function newHost(opts = {}) {
   const h = {
     methods: opts.methods, commands: opts.commands ?? [], home: opts.home ?? "/Users/owner",
-    clock: opts.clock ?? 1796731733998, phase: null, copy: null, rendering: null, copySerial: 0, drawSerial: 0,
+    clock: opts.clock ?? 1796731733998, phase: null, copy: null, rendering: null, curView: null, copySerial: 0, drawSerial: 0,
     dirty: new Set(), trees: new Map(), renders: new Map(), viewCopy: new Map(), parents: new Map(), entities: new Map(), copies: new Map(),
     dead: new Set(), deadCopies: new Set(), timers: [], errors: [], setProps: [], shared: new Map(), execs: [], ran: [], events: [], overlays: [], closedOverlays: [],
     notes: [], hcs: [], commandWaiters: [], keyboard: null, spaces: opts.spaces ?? [], layoutNames: opts.layoutNames, zoom: opts.zoom ?? 1,
@@ -636,9 +645,9 @@ export async function advance(ms) {
     if (h.dead.has(due.view) || h.deadCopies.has(due.copy)) continue;
     if (due.sleep) { due.fn(); continue; }
     const was = [h.phase, h.copy], { cx } = makeCx(due.view, "task", true);
-    h.phase = "task"; h.copy = copyOf(due.view);
+    h.phase = "task"; h.copy = copyOf(due.view); const cv0 = h.curView; h.curView = due.view;
     try { const p = TASK.run(copyOf(due.view), () => due.fn(cx)); if (p?.then) p.catch(e => h.errors.push(e)); } catch (e) { h.errors.push(e); }
-    finally { [h.phase, h.copy] = was; }
+    finally { [h.phase, h.copy] = was; h.curView = cv0; }
   }
   h.clock = end;
   await settle();

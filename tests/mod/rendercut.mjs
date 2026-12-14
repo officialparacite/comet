@@ -13,17 +13,35 @@
 //    4. The chips' counts (main.js counts, alertCount) worked out in a relayout's or a commit's turn, never in a render.
 //    5. A pump that took a collection gets a turn of its own (the answer's apply, the stage after it go a turn on); a
 //       space's first big picture's tree is laid out over 4 turns (a quarter, a half, three quarters, the whole).
+// Part RENDERCUT-2Cc (Dec 14 2026), the review of 91210e63 (semantic-review/2026-12-14-pr-rendercut2c.md), each failing on
+// 91210e63's mod with these checks:
+//    1d. the pump's sentinel refused as its buffer can be (out of memory): counted, never thrown (its nit);
+//    2. under the stub's ambient init cx (Herdr's), the cut part drawn again (its issue 2); 2e the copy's root cut, seen and
+//       drawn again (RV-5); 2f the same part cut until step 2 and once more: step 2 still, never SAFE_WORDS[3] (RV-10);
+//       2g a root cut before its init's timer fired drawn again when it fires;
+//    4b. the commit's counts kept off the safety limit's clock (RV-12);
+//    5. a whole picture's Book a turn after its pump's collection (RV-4); 5b a restart between cold parts lays the tree out
+//       again from the quarter (RV-3); 5c a pump misread as a collection holds each stage one turn, no more (its nit);
+//       5d a staged stage's turn has one pump, the gap's, and no gap pumped again without a collection (its nit, RC-1m);
+//    6. the pump's timer: a closed copy holds none and no tick follows (RV-1); 6c a copy closing with a cut render's mark
+//       naming it lets go of the mark (its issue 9); 6b a docked pane on a tab not shown gets no timer pumps (RV-9).
+//   (soak.mjs 6: a hot reload with every module its own lets go of the build before's pump timer, mark and Monitor.)
 //   node tests/mod/rendercut.mjs        (RC_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-rendercut.json's copy)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { world, S, loadMod, modFile } from "./harness.mjs";
+import { world, S, loadMod, modFile, text } from "./harness.mjs";
 
 let passed = 0;
 const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
 const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
 const ONLY = process.env.RC_ONLY ? Number(process.env.RC_ONLY) : null;
 const on = n => ONLY === null || ONLY === n;
+// ((RENDERCUT-2Cc, 1d) Every WeakRef made (pump.js takes the constructor as it loads, so this comes first): REFUSE throws a
+// null for the pump's sentinel (a self-referencing object), as QuickJS's out of memory can.)
+const RealWR = globalThis.WeakRef;
+const WRX = { refuse: false, refused: 0 };
+globalThis.WeakRef = new Proxy(RealWR, { construct(t, a, nt) { if (WRX.refuse && a[0] && a[0].o === a[0]) { WRX.refused++; throw null; } return Reflect.construct(t, a, nt); } });
 const mod = await loadMod(), main = mod.main;
 const H = () => globalThis.__cometHost;
 // (The pump's module, as loadMod made it; null on a build without one: every check of it then FAILs, saying so.)
@@ -151,6 +169,16 @@ if (on(1)) {
   assert(P.PUMP.refused - r0 >= 5 && m.pic?.seq === 3, `a refused buffer is counted, never thrown, and the picture is drawn (refused ${P.PUMP.refused - r0}, drawn ${m.pic?.seq})`);
   pass(`1c: a buffer the VM refuses is counted (${P.PUMP.refused - r0}), never thrown, and the picture is taken and drawn`);
   AB.on = false;
+  // ((RENDERCUT-2Cc, the review's nit) 1d. The sentinel the pump makes refused as out of memory refuses: counted with the
+  // buffers, never thrown (91210e63 made it before its try: the null went out of pump() at its call sites).)
+  const r1 = P.PUMP.refused, n1 = WRX.refused;
+  WRX.refuse = true;
+  let left = null;
+  try { await show(w, busy(4, 55, T1)); for (let t = 0; t < 600; t += 16) await w.frame(16); } catch (e) { left = e; } finally { WRX.refuse = false; }
+  const thrown = left ?? w.h.errors[0] ?? null;
+  w.h.errors.length = 0;
+  assert(!thrown && WRX.refused - n1 >= 5 && P.PUMP.refused - r1 >= 5 && m.pic?.seq === 4, `a refused sentinel is counted, never thrown, and the picture is drawn (thrown ${thrown === null ? "nothing" : String(thrown?.message ?? thrown).slice(0, 80)}, sentinels refused ${WRX.refused - n1}, counted ${P.PUMP.refused - r1}, drawn ${m.pic?.seq})`);
+  pass(`1d: the pump's sentinel refused as out of memory refuses (${WRX.refused - n1}): counted, never thrown, the picture taken and drawn`);
 }
 
 // ---- 2. the cut guard ---------------------------------------------------------------------------------------------------
@@ -217,6 +245,49 @@ if (on(2)) {
     && seenB.cut && seenB.cuts === 2 && seenB.drawn >= 1 && seenB.step === 1 && seenC.cut && seenC.cuts === 4 && seenC.step === 0 && seenC.top === 1 && seenD.threw && seenD.cuts === 0;
   assert(ok, `a cut render is seen by the next render or the pump's timer: counted, the pump, that part drawn again, a cut render still a frame; the same part twice within 10 s steps the safety limit up one, a lone cut or another part's doesn't; a throw is no cut (97ff15e3: none seen, the cut part left under Herdr's banner) (${JSON.stringify({ seenA, seenB, seenC, seenD })})`);
   pass(`2: the cut guard: a cut seen by the next render and by the pump's timer (cuts ${seenB.cuts}), the part drawn again, the safety limit up one for the same part twice within 10 s only, a throw no cut`);
+  // ((RENDERCUT-2Cc, the review's RV-5) 2e. The copy's root cut (Comet.render, its monitor's render busy): seen by the next
+  // render of a part, counted as the root's, the root drawn again (through its own cx: Herdr's init cx is ambient).)
+  for (let t = 0; t < 11000; t += 500) await w.frame(500);
+  const root = w.root, rr = () => renders(root), e0 = m.cutBy?.Comet?.n ?? 0;
+  const cutR = cutRender(root, m, "render"), rr0 = rr();
+  S.call(w.root, "event", () => m.top.set_props({ key: m.pk }));
+  await w.frame(16); await w.frame(16); await w.frame(16);
+  const seenE = { cut: cutR, root: (m.cutBy?.Comet?.n ?? 0) - e0, drawn: rr() - rr0 };
+  noErrors(w);
+  assert(seenE.cut && seenE.root === 1 && seenE.drawn >= 1, `the copy's root cut: seen by the next render, counted as the root's, the root drawn again (${JSON.stringify(seenE)}; with Comet.render unmarked: never seen)`);
+  pass(`2e: the copy's root cut is seen, counted as the root's and drawn again (${seenE.drawn} renders)`);
+  // ((RENDERCUT-2Cc, RV-10) 2f. The world cut again and again, 300 ms apart, each seen: the safety limit steps 0 -> 1 -> 2 and
+  // stays at step 2; the hint line never says more than step 2's words (SAFE_WORDS has three: a step 3 would be undefined).)
+  for (let t = 0; t < 11000; t += 500) await w.frame(500);
+  const steps = [];
+  let undef = 0;
+  for (let k = 0; k < 5; k++) {
+    cutRender(wv, m);
+    S.call(w.root, "event", () => m.top.set_props({ key: m.pk }));
+    for (let t = 0; t < 300; t += 50) { await w.frame(50); if (["hint-safety", "hint-text"].some(id => /undefined/.test(text(w.byId(id))))) undef++; }
+    steps.push(m.safe?.step ?? 0);
+  }
+  noErrors(w);
+  const wordsF = m.safeWords?.() ?? null;
+  assert(steps.join() === "0,1,2,2,2" && wordsF === main.SAFE_WORDS[2] && undef === 0, `the same part cut 5 times within 10 s: the safety limit at step 2, no further, its words step 2's (steps ${steps.join()}, words ${JSON.stringify(wordsF)}, hint frames saying undefined ${undef}; without the cap: step 3, SAFE_WORDS[3] undefined)`);
+  pass(`2f: the same part cut ${steps.length} times within 10 s: the safety limit steps up to 2 and stays (${steps.join(" ")})`);
+  // ((RENDERCUT-2Cc) 2g. A copy's root cut before the timer its init started has fired (its first frames: the cx it re-asks
+  // through comes from that timer): asked again as it fires. A pane's copy (no keyboard claim from its own timers).)
+  {
+    const v2 = S.open(main.default, { dock: "tokG" }), m2 = v2.monitor, rv = () => renders(v2);
+    S.draw(v2);
+    const early = v2.cx0 == null, cutG = cutRender(v2, m2, "render");
+    S.call(v2, "event", () => m2.top.set_props({ key: m2.pk }));
+    S.draw(v2);
+    const g0 = rv(), waited = v2.cutEarly === true;
+    await S.advance(0); await S.settle();
+    S.draw(v2);
+    const seenG = { early, cut: cutG, waited, root: m2.cutBy?.Comet?.n ?? 0, drawn: rv() - g0 };
+    await S.closeCopy(v2);
+    noErrors(w);
+    assert(seenG.early && seenG.cut && seenG.root === 1 && seenG.drawn >= 1, `a root cut before its init's timer fired is drawn again as it fires (${JSON.stringify(seenG)})`);
+    pass(`2g: a copy's root cut in its first frames, before its init's timer fired, drawn again as it fires`);
+  }
 }
 
 // ---- 3. the picture's index out of render ---------------------------------------------------------------------------------
@@ -277,6 +348,26 @@ if (on(4)) {
   noErrors(w);
   assert(takes > 0 && staged > 0 && inRender === 0, `the chips' live counts worked out in the relayout's or the commit's turn, never in a render (97ff15e3: the bar's render after a relayout or a Row life change counted them, afresh) (${inRender} of ${takes} passes over the counts in a render; ${staged} in a staged relayout)`);
   pass(`4: the chips' counts never worked out in a render (${takes} in relayouts and commits)`);
+  // ((RENDERCUT-2Cc, the review's RV-12) 4b. The work moved into the commit's turn (the chips' counts, the picture's index) off
+  // the safety limit's clock: counts that take 40 ms of the stub's clock, and the commit's time (St.times) and its turn's
+  // share (safeTurn) leave them out (a6f66ff4's order: with them before the time is taken, the limit stepped in on his reel).)
+  {
+    const wb = await treeWorld(), mb = wb.monitor(), SLOW = 40;
+    await show(wb, busy(1, 8, H().clock + 50, true));
+    const cr = mb.countsReady, ts = mb.safeTurn, tk = mb.tookStages, turns = [];
+    let commit = null, inCommit = false;
+    const sc = mb.stageCommit;
+    mb.stageCommit = function (...a) { inCommit = true; try { return sc.apply(this, a); } finally { inCommit = false; } };
+    mb.countsReady = function (...a) { H().clock += SLOW; return cr.apply(this, a); };
+    mb.safeTurn = function (ms, ...a) { if (inCommit) turns.push(ms); return ts.call(this, ms, ...a); };
+    mb.tookStages = function (St, ...a) { if (inCommit) commit = St.times.find(x => x[0] === "commit") ?? null; return tk.call(this, St, ...a); };
+    await show(wb, busy(2, 10, H().clock + 50, true));
+    // (The prototype's own back.)
+    delete mb.countsReady; delete mb.safeTurn; delete mb.tookStages; delete mb.stageCommit;
+    noErrors(wb);
+    assert(commit && commit[2] < SLOW && turns.length >= 1 && turns.every(ms => ms < SLOW), `the commit's counts and index off the safety limit's clock: counts that take ${SLOW} ms, the commit's wall time ${commit?.[2]} ms, its turns to the share ${turns.join(", ")} ms (with them before its time is taken: ${SLOW} ms more each)`);
+    pass(`4b: the commit's counts and index kept off the safety limit's clock (the commit ${commit[2]} ms with ${SLOW} ms of counts after it)`);
+  }
 }
 
 // ---- 5. a collection gets a turn of its own; a cold tree over four turns --------------------------------------------------
@@ -286,33 +377,160 @@ if (on(4)) {
 // a quarter, a half, three quarters, then the whole.)
 if (on(5)) {
   if (!P?.PUMP) assert.fail("5: no collection pump (pump.js)");
-  const STm = await import(modFile("stage"));
-  const w = await treeWorld(), m = w.monitor(), T1 = H().clock + 50;
-  // (Every sleep a turn: the stub's timers made by cx.sleep, logged in the pump's trace as "sleep".)
-  const tp = w.h.timers.push;
-  w.h.timers.push = function (...a) { if (a.some(t => t?.sleep)) P.PUMP.trace?.push("sleep"); return tp.apply(this, a); };
+  const STm = await import(modFile("stage")), CHm = await import(modFile("changes"));
+  // ((RENDERCUT-2Cc) A staged picture's trace: every sleep (a turn's end), each pump's place, each stage as it runs
+  // (stage:NAME, stage:commit: stageRun's and stageCommit's own pumps went, the gap's in their turn is theirs), the Book's
+  // take of a whole picture (book:whole). TRACE(w, m): the hooks on; its result's done() takes them off.)
+  const traced = (w, m) => {
+    const tp = w.h.timers.push, sr = m.stageRun, sc = m.stageCommit, bw = CHm.Book?.prototype?.whole;
+    w.h.timers.push = function (...a) { if (a.some(t => t?.sleep)) P.PUMP.trace?.push("sleep"); return tp.apply(this, a); };
+    m.stageRun = function (St, name, ...a) { P.PUMP.trace?.push(`stage:${name}`); return sr.call(this, St, name, ...a); };
+    m.stageCommit = function (...a) { P.PUMP.trace?.push("stage:commit"); return sc.apply(this, a); };
+    if (bw) CHm.Book.prototype.whole = function (...a) { P.PUMP.trace?.push("book:whole"); return bw.apply(this, a); };
+    return { done() { w.h.timers.push = tp; m.stageRun = sr; m.stageCommit = sc; if (bw) CHm.Book.prototype.whole = bw; } };
+  };
+  const isPump = x => typeof x === "string" && !/^(sleep|stage:|AB:|work:|book:)/.test(x);
+  // (A big first picture of the space (cold: its visible set and its tree over parts), taken in stages.)
+  const bigStaged = async (w, m, seq = 1) => {
+    m.workWas = 50;
+    w.core.push(busy(seq, 1200, H().clock + 50));
+    for (let i = 0; i < 400 && m.pic?.seq !== seq; i++) await w.frame(16);
+  };
+  const w = await treeWorld(), m = w.monitor();
   let halves = 0;
   const half = m.treeHalf;
   m.treeHalf = function (...a) { halves++; return half.apply(this, a); };
-  // (The answer's pump and the first stage gap's pump take a collection (pump.js PUMP.collect).)
-  const slow = new Set(["answer", "gap"]);
+  // (The answer's pump, the whole picture's and the first stage gap's take a collection (pump.js PUMP.collect).)
+  const slow = new Set(["answer", "whole", "gap"]);
   P.PUMP.trace = [];
   P.PUMP.collect = where => { if (!slow.has(where)) return false; slow.delete(where); return true; };
-  m.workWas = 50;
-  const big = busy(1, 1200, T1);
-  w.core.push(big);
-  for (let i = 0; i < 400 && m.pic?.seq !== 1; i++) await w.frame(16);
+  const T5 = traced(w, m);
+  await bigStaged(w, m);
   const t = P.PUMP.trace.filter(x => !String(x).startsWith("AB:"));
   P.PUMP.trace = null; P.PUMP.collect = null;
-  m.treeHalf = half; w.h.timers.push = tp;
+  m.treeHalf = half; T5.done();
   noErrors(w);
-  const i0 = t.indexOf("answer"), iw = t.indexOf("whole"), g0 = t.indexOf("gap"), g1 = t.indexOf("gap", g0 + 1), v = t.indexOf("visible");
+  const i0 = t.indexOf("answer"), iw = t.indexOf("whole"), ib = t.indexOf("book:whole"), g0 = t.indexOf("gap"), g1 = t.indexOf("gap", g0 + 1), v = t.indexOf("stage:visible");
   const okAnswer = i0 >= 0 && iw > i0 && t.slice(i0 + 1, iw).includes("sleep");
-  const okGap = g0 >= 0 && g1 > g0 && v > g1 && t.slice(g0 + 1, g1).includes("sleep") && !t.slice(g0 + 1, g1).includes("visible");
-  const trees = t.filter(x => x === "tree").length, parts = (STm.COLD_TREE_PARTS ?? 2);
+  // ((RENDERCUT-2Cc, RV-4) A whole picture's pump that took a collection: the Book's take a turn on (the slices' gap).)
+  const okWhole = iw >= 0 && ib > iw && t.slice(iw + 1, ib).includes("sleep");
+  const okGap = g0 >= 0 && g1 > g0 && v > g1 && t.slice(g0 + 1, g1).includes("sleep") && !t.slice(g0 + 1, g1).includes("stage:visible");
+  const trees = t.filter(x => x === "stage:tree").length, parts = (STm.COLD_TREE_PARTS ?? 2);
   const okCold = m.pic?.seq === 1 && parts === 4 && trees === parts && halves === parts - 1;
-  assert(okAnswer && okGap && okCold, `a collection in the answer's pump: its apply in a later turn; in a stage gap's pump: the stage in a later turn; a space's first big picture's tree over 4 turns, 3 parts before the whole (97ff15e3: no pump; its tree over 2 turns) (answer ${okAnswer}, gap ${okGap}, tree turns ${trees} of ${parts}, parts ${halves}; ${JSON.stringify(t.slice(0, 24))})`);
-  pass(`5: a collection gets a turn of its own (the answer's apply and the stage after a slow pump go a turn on); the cold tree over ${trees} turns, ${halves} parts before the whole`);
+  assert(okAnswer && okWhole && okGap && okCold, `a collection in the answer's pump: its apply in a later turn; in a whole picture's: its Book's take in a later turn; in a stage gap's pump: the stage in a later turn; a space's first big picture's tree over 4 turns, 3 parts before the whole (97ff15e3: no pump; its tree over 2 turns) (answer ${okAnswer}, whole ${okWhole}, gap ${okGap}, tree turns ${trees} of ${parts}, parts ${halves}; ${JSON.stringify(t.slice(0, 24))})`);
+  pass(`5: a collection gets a turn of its own (the answer's apply, a whole picture's Book and the stage after a slow pump go a turn on); the cold tree over ${trees} turns, ${halves} parts before the whole`);
+  // ((RENDERCUT-2Cc, RV-3) 5b. A relayout wanted between the cold tree's parts (after its second): the picture's stages begin
+  // again, and its tree is laid out again from the quarter (stageAgain's St.coldT = 0), not from where the count stood.)
+  {
+    const wb = await treeWorld(), mb = wb.monitor(), shares = [];
+    const hb = mb.treeHalf;
+    mb.treeHalf = function (St, T, share, ...a) { shares.push(share); if (shares.length === 2) this.relayWant = { what: { ...(STm.RELAY_WHAT ?? {}) }, by: null, vis: undefined }; return hb.call(this, St, T, share, ...a); };
+    const TB = traced(wb, mb);
+    P.PUMP.trace = [];
+    await bigStaged(wb, mb);
+    const tb = P.PUMP.trace.slice();
+    P.PUMP.trace = null; TB.done(); mb.treeHalf = hb;
+    noErrors(wb);
+    const q = 1 / parts, after = shares.slice(2).map(x => Math.round(x * 100) / 100), visibles = tb.filter(x => x === "stage:visible").length;
+    assert(mb.pic?.seq === 1 && shares.length >= 5 && after.join() === [q, 2 * q, 3 * q].map(x => Math.round(x * 100) / 100).join() && visibles >= 2, `a restart between the cold tree's parts lays it out again from the quarter (its parts ${shares.map(x => Math.round(x * 100) / 100).join(", ")}; after the restart ${after.join(", ")}; visible stages ${visibles}; taken ${mb.pic?.seq})`);
+    pass(`5b: a relayout between the cold tree's parts: the picture's stages begin again, its tree again from the quarter (${shares.map(x => Math.round(x * 100) / 100).join(" ")})`);
+  }
+  // ((RENDERCUT-2Cc, the review's nit) 5c. A pump that always says it took a collection at a stage gap (a misread): each stage
+  // waits one gap more and runs; the picture taken (91210e63: the gap pumped again for ever, the stage never ran, unseen).)
+  {
+    const wc = await treeWorld(), mc = wc.monitor(), TC = traced(wc, mc);
+    P.PUMP.trace = [];
+    P.PUMP.collect = where => where === "gap";
+    await bigStaged(wc, mc);
+    const tc = P.PUMP.trace.slice();
+    P.PUMP.trace = null; P.PUMP.collect = null; TC.done();
+    noErrors(wc);
+    const turns = []; let gaps = 0;
+    for (const x of tc) { if (x === "gap") gaps++; else if (/^stage:/.test(x)) { turns.push(gaps); gaps = 0; } }
+    assert(mc.pic?.seq === 1 && turns.length >= 8 && turns.every(n => n === 2), `a stage gap's pump misread as a collection: each stage pumped once more a turn on and run, the picture taken (taken ${mc.pic?.seq ?? null}, gap pumps before each stage ${turns.join(",")})`);
+    pass(`5c: a pump misread as a collection at every gap holds each of ${turns.length} stages one turn, no more: the picture taken`);
+  }
+  // ((RENDERCUT-2Cc, the review's nits) 5d. In node no pump takes a collection (a WeakRef's target lives to its job's end): each
+  // staged stage's turn has one pump, its gap's (91210e63: the stage's own right after it), and no gap pumps again (RC-1m: a
+  // pump that took none read as one held each stage a turn).)
+  {
+    const wd = await treeWorld(), md = wd.monitor(), TD = traced(wd, md);
+    P.PUMP.trace = [];
+    await bigStaged(wd, md);
+    const td = P.PUMP.trace.filter(x => !String(x).startsWith("AB:"));
+    P.PUMP.trace = null; TD.done();
+    noErrors(wd);
+    // (Each turn with a stage in it (from a sleep to the next): its pumps; and the gap pumps between one stage and the next.)
+    const turnPumps = [], gapRuns = [];
+    let turn = [], staged = false, gaps = 0;
+    const flush = () => { if (staged) turnPumps.push(turn.join("+") || "none"); turn = []; staged = false; };
+    for (const x of td) {
+      if (x === "sleep") flush();
+      else if (/^stage:/.test(x)) { staged = true; gapRuns.push(gaps); gaps = 0; }
+      else if (isPump(x)) { turn.push(x); if (x === "gap") gaps++; }
+    }
+    flush();
+    assert(md.pic?.seq === 1 && turnPumps.length >= 8 && turnPumps.every(x => x === "gap") && gapRuns.every(n => n === 1) && P.PUMP.gcs === 0, `each staged stage's turn pumps once, at its gap, and no gap pumps again with no collection (taken ${md.pic?.seq ?? null}; each stage's turn: ${turnPumps.join(", ")}; gap pumps before each: ${gapRuns.join(",")}; collections read ${P.PUMP.gcs})`);
+    pass(`5d: each of ${turnPumps.length} staged stages' turns pumps once, at its gap; no gap pumped again without a collection`);
+  }
+}
+
+// ---- 6. the pump's timer and its copy (RENDERCUT-2Cc, the review's RV-1 and RV-9) ----------------------------------------
+if (on(6)) {
+  if (!P?.pumpTimer) assert.fail("6: no collection pump's timer (pump.js)");
+  const timers = () => (P.PUMP.trace ?? []).filter(x => x === "timer").length;
+  // (6a. A copy that holds the timer closes: it holds it no more, and no tick follows.)
+  {
+    const w = await treeWorld(), m = w.monitor();
+    for (let t = 0; t < 600; t += 16) await w.frame(16);
+    const held = P.pumpTimer().m === m;
+    await S.closeCopy(w.root);
+    P.PUMP.trace = [];
+    for (let t = 0; t < 1500; t += 50) { await S.advance(50); await S.settle(); }
+    const after = { m: P.pumpTimer().m === null ? null : P.pumpTimer().m === m ? "the closed copy" : "another", ticks: timers() };
+    P.PUMP.trace = null;
+    assert(held && after.m === null && after.ticks === 0, `a closed copy holds the pump's timer no more and no tick follows (held before ${held}; after: ${after.m ?? "none"}, ${after.ticks} ticks; Herdr cancels a closed copy's timers, so PT.m kept its Monitor till another copy armed one)`);
+    pass("6a: a copy holding the pump's timer closes: it holds it no more, and no tick follows");
+  }
+  // ((RENDERCUT-2Cc, the review's issue 9) 6c. A copy closes with a cut render's mark naming it (no render came after the
+  // cut): the mark goes with it (91210e63: RENDERING kept its view and Monitor until another comet render).)
+  {
+    const w = await treeWorld(), m = w.monitor();
+    for (let t = 0; t < 300; t += 16) await w.frame(16);
+    const cut = cutRender(m.mapPart?.world?.view, m), marked = main.renderingNow?.()?.m === m;
+    await S.closeCopy(w.root);
+    const left = main.renderingNow?.() ?? null;
+    assert(cut && marked && left === null, `a closing copy lets go of a cut render's mark naming it (cut ${cut}, marked ${marked}, after the close ${left ? "kept" : "none"})`);
+    pass("6c: a copy closing with a cut render's mark naming it lets go of the mark");
+  }
+  // (6b. A docked pane whose tab isn't shown (another tab of its space is): no timer pumps while frames come; its tab shown
+  // again, they come again.)
+  {
+    const tabs = first => [{ id: "tab-sp", index: 1, name: "1", active: first }, { id: "tab-2", index: 2, name: "2", active: !first }];
+    const panes = [{ pane: "p1", terminal: "t1", tab: "tab-sp", title: "zsh", name: null, focused: true, zoomed: false }, { pane: "p9", terminal: "t9", tab: "tab-2", title: "zsh", name: null, focused: false, zoomed: false },
+      { pane: "p50", terminal: null, mod: "comet", tab: "tab-sp", title: "comet", name: null, focused: false, zoomed: false }];
+    main.forgetHistories?.(); P.forgetPump?.();
+    const w = await world({ spaces: [{ ...SP, tabs: tabs(true) }], pics: [], props: { dock: "tok6" }, panes, focused: { space: "sp", tab: "tab-sp", pane: "p1", terminal: "t1", shown: null, agent: null, cwd: "/" }, claim: false,
+      shared: { "comet.safety": false, "comet.panes": { tok6: { pane: "p50", beside: "p1", point: "sp" } } } });
+    const m = w.monitor(), notify = () => S.call(w.root, "event", cx => cx.notify());
+    for (let t = 0; t < 600; t += 16) await w.frame(16);
+    P.PUMP.trace = [];
+    for (let t = 0; t < 1000; t += 16) await w.frame(16);
+    const shown = timers();
+    w.h.spaces = [{ ...SP, tabs: tabs(false) }]; notify();
+    for (let t = 0; t < 400; t += 16) await w.frame(16);
+    P.PUMP.trace = [];
+    for (let t = 0; t < 2000; t += 16) await w.frame(16);
+    const off = { on: m.nav.onScreen(), ticks: timers() };
+    w.h.spaces = [{ ...SP, tabs: tabs(true) }]; notify();
+    P.PUMP.trace = [];
+    for (let t = 0; t < 1000; t += 16) await w.frame(16);
+    const back = timers();
+    P.PUMP.trace = null;
+    noErrors(w);
+    assert(m.form === "pane" && shown >= 3 && off.on === false && off.ticks === 0 && back >= 3, `a docked pane on a tab not shown gets no timer pumps (a pane: ${m.form}; 1 s on screen ${shown}; 2 s off screen ${off.ticks} (on screen: ${off.on}); 1 s back ${back})`);
+    pass(`6b: a docked pane on a tab not shown gets no timer pumps (${shown} in 1 s shown, ${off.ticks} in 2 s off screen, ${back} in 1 s back)`);
+  }
 }
 
 console.log(`rendercut: ${passed} passed`);

@@ -668,8 +668,8 @@
  [
   "L2C7-3 take()'s mark let go before its commit (a commit cut halfway never seen)",
   "main.js",
-  "      for (const name of STAGES) this.stageRun(St, name, cx);\n      this.stageCommit(St, cx);\n",
-  "      for (const name of STAGES) this.stageRun(St, name, cx);\n      this.taking = t0;\n      this.stageCommit(St, cx);\n"
+  "      for (const name of STAGES) { pump(name); this.stageRun(St, name, cx); }\n      pump(\"commit\");\n      this.stageCommit(St, cx);\n",
+  "      for (const name of STAGES) { pump(name); this.stageRun(St, name, cx); }\n      pump(\"commit\");\n      this.taking = t0;\n      this.stageCommit(St, cx);\n"
  ],
  [
   "L2C7-4 take()'s mark not put back in a finally (a take() that throws taken for a cut: undone, the drawn picture laid out again)",
@@ -680,8 +680,8 @@
  [
   "L2C7-5 take() marked only from its commit (a cut between two stages never seen)",
   "main.js",
-  "    this.taking = t0 || Date.now();\n    try {\n      for (const name of STAGES) this.stageRun(St, name, cx);\n",
-  "    try {\n      for (const name of STAGES) this.stageRun(St, name, cx);\n      this.taking = t0 || Date.now();\n"
+  "    this.taking = t0 || Date.now();\n    try {\n      // ((RENDERCUT-2C) The pump before each stage and the commit, outside their time (pump.js): a collection due lands here,\n      // not in a stage's work or the render after it. ((RENDERCUT-2Cc, REV-RENDERCUT-2C's nit) Here, in the one turn of them\n      // all: a staged picture's or relayout's gap pumps in the stage's own turn (stageGap), so stageRun's own came right after\n      // it, with nothing made between, and could take no collection that one hadn't.)\n      for (const name of STAGES) { pump(name); this.stageRun(St, name, cx); }\n",
+  "    try {\n      // ((RENDERCUT-2C) The pump before each stage and the commit, outside their time (pump.js): a collection due lands here,\n      // not in a stage's work or the render after it. ((RENDERCUT-2Cc, REV-RENDERCUT-2C's nit) Here, in the one turn of them\n      // all: a staged picture's or relayout's gap pumps in the stage's own turn (stageGap), so stageRun's own came right after\n      // it, with nothing made between, and could take no collection that one hadn't.)\n      for (const name of STAGES) { pump(name); this.stageRun(St, name, cx); }\n      this.taking = t0 || Date.now();\n"
  ],
  [
   "RV6-A filesWarm clears its mark before its place is written (REV-LAYOUT-2C6's: C.wr, C.wm, the merge, C.recs and C.out unmarked; a warm cut off in its merge reads as whole: the rows that turn wrote missing for good)",

@@ -37,7 +37,9 @@ import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import v8 from "node:v8";
 import vm from "node:vm";
-import { world, S, loadMod, riftSpace, modFile } from "./harness.mjs";
+import { world, S, loadMod, riftSpace, modFile, builderMethods, COMMANDS } from "./harness.mjs";
+// ((RENDERCUT-2Cc) Section 6's reload: a host of the new build's own.)
+import { fakeCore } from "./fakecore.mjs";
 // ((SHOW-M) Section 9 lets go of each run's History between runs.)
 const main = (await loadMod()).main;
 
@@ -275,6 +277,52 @@ if (on(6)) {
     assert.equal(now2, drawn, `and draw what they drew, every part drawn again (${now2} rows of ${drawn}; b447a67: empty boxes)`);
     noErrors(w2);
   }
+  // ((RENDERCUT-2Cc, REV-RENDERCUT-2C's High and issue 9) A hot reload with every module of the new build its own, as Herdr
+  // names each `<path>?v=<generation>` (mod.rs:5536): the build before's pump timer (pump.js PT.m) and render mark (main.js
+  // RENDERING) let go at the new build's first render, and the build before's Monitor, its views gone, collected. Herdr
+  // cancels the old build's timers and tasks and swaps its views out without their close() (watch.rs:571-582): here a host
+  // of the new build's own, the old one let go with all it kept of the old copy. 91210e63: PT.m kept the copy on screen,
+  // its picture, layout and Book, for the VM's life; RENDERING a cut render's view and Monitor.)
+  {
+    // (Its History its own: the build's are kept by view (HISTORIES), and the sections above hold theirs.)
+    mod.main.forgetHistories?.();
+    let w3 = await world({ pics: [lastPic()], history: 300 });
+    await w3.frame(5); await w3.frame(300);
+    const PA = await import(modFile("pump"));
+    let m3 = w3.monitor(), wv = m3.mapPart?.world?.view;
+    // (A render of the world cut as Herdr cuts one (node's vm timeout over a planted 80 ms render: no catch or finally runs).)
+    const drawWas = m3.drawWorld;
+    m3.drawWorld = function (...a) { const t = performance.now(); while (performance.now() - t < 80) { /* busy */ } return drawWas.apply(this, a); };
+    let cut = false;
+    try { vm.runInNewContext("go()", { go: () => wv.render({ timer: { after() { return { cancel() {} }; } }, phase: () => "render" }) }, { timeout: 50 }); } catch (e) { cut = /timed out/.test(String(e?.message ?? e)); }
+    m3.drawWorld = drawWas;
+    const held = { timer: PA.pumpTimer().m === m3, mark: mod.main.renderingNow?.()?.m === m3 };
+    assert(cut && held.timer && held.mark, `(the build before's copy on screen: its pump timer and a cut render's mark hold its Monitor: ${JSON.stringify({ cut, ...held })})`);
+    const ref = new WeakRef(m3);
+    const dir = dirname(fileURLToPath(modFile("main"))), d = `${dir}-reload`;
+    mkdirSync(d, { recursive: true });
+    for (const f of readdirSync(dir)) if (f.endsWith(".mjs")) copyFileSync(join(dir, f), join(d, f));
+    const next = await import(pathToFileURL(join(d, "main.mjs")).href), PB = await import(pathToFileURL(join(d, "pump.mjs")).href);
+    assert(PB !== PA && PB.pumpTimer !== PA.pumpTimer, "(the new build's own pump.js)");
+    // (The reload: the old host, its views, timers and the engine's waiting asks, let go; the shared values and the engine kept.)
+    let was = w3.h; const hB = S.newHost({ methods: builderMethods(), commands: COMMANDS, spaces: was.spaces, clock: was.clock });
+    for (const [k, v] of was.shared) hB.shared.set(k, v);
+    const coreB = fakeCore(hB, { spaces: was.spaces.filter(s => !s.machine).map(s => s.id), names: Object.fromEntries(was.spaces.map(s => [s.id, s.name])) });
+    coreB.mode = "ok"; coreB.pictures.push(lastPic());
+    // (And the world's own hold on its host: its methods, and its Date.now, a closure of the same scope.)
+    for (const k of Object.keys(w3)) delete w3[k];
+    Date.now = () => globalThis.__cometHost.clock;
+    w3 = null; m3 = null; wv = null; was = null;
+    const v = S.open(next.default, {});
+    S.draw(v);
+    await S.settle();
+    const after = { timer: PA.pumpTimer().m, mark: mod.main.renderingNow?.() ?? null };
+    for (let i = 0; i < 4; i++) { await S.settle(); gc(); }
+    const gone = ref.deref() === undefined;
+    await S.closeCopy(v);
+    assert(after.timer === null && after.mark === null && gone, `the build before's pump timer and render mark let go at the new build's first render, and its Monitor collected (timer ${after.timer ? "held" : "null"}, mark ${after.mark ? "held" : "null"}, Monitor ${gone ? "collected" : "STILL ALIVE"}; 91210e63: its PT.m kept it for the VM's life)`);
+    pass("((RENDERCUT-2Cc)) a hot reload with every module its own: the build before's pump timer and cut render mark let go at the new build's first render, its Monitor collected");
+  }
 }
 
 // ---- 7. N deploys into one running VM: each new build empties the build before's caches -------------------------
@@ -287,8 +335,9 @@ if (on(7)) {
   // (Every module-scope Map or Set cache is kept: 19 in canvas, draw, flow, flowdraw, look, rx, tree, treedraw and
   // treevis ((SHOW-M3) tree.js's shortDigits by name the 19th). A new cache that isn't would stay full in the VM after
   // every deploy: keep() it and count it here.)
-  // ((SHOW-M5) 20: lens.js's lens entries too.)
-  assert(maps.length === 20 && maps.filter(m => m.size > 0).length >= 3, `the module-scope caches are kept (${maps.length}, ${maps.filter(m => m.size > 0).length} in use after a draw)`);
+  // ((SHOW-M5) 20: lens.js's lens entries too.) ((RENDERCUT-2Cc) 22: pump.js's timer and main.js's render mark, module state
+  // kept as a cache (its size and clear()).)
+  assert(maps.length === 22 && maps.filter(m => m.size > 0).length >= 3, `the module-scope caches are kept (${maps.length}, ${maps.filter(m => m.size > 0).length} in use after a draw)`);
   // (A deploy as Herdr does it: the whole build loaded again into the same VM, here from a copy of its files, so every
   // module is a new one; the old ones stay, as QuickJS keeps them.)
   const dir = dirname(fileURLToPath(modFile("main")));
