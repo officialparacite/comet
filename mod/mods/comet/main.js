@@ -3810,7 +3810,7 @@ export class Monitor {
   listMetersNow(cx) {
     const P = this.list.places(), fade = this.fadeHook(), life = this.lifeUi("meters", cx);
     const meters = listMeters(this.L, this.list.geo(), P, { fade, waits: this.rowWaits(), was: this.metersWas ??= new Map(), life,
-      built: this.list.built ?? this.list.window(), pinned: this.list.pinned() });
+      built: this.list.built ?? this.list.window(), pinned: this.list.pinned(), goalOnly: this.lookMeter ? (S => k => S.has(k))(this.lookMeter) : null });
     pruneWas(this.metersWas, this.L);
     this.list.moveNext(cx);
     // (The meters in their scrolling layer, and the pinned `/` with its pointing level and life: list.js metersEl.)
@@ -4027,6 +4027,8 @@ export class Monitor {
     this.rowsWait = wait?.size ? wait : null;
     const red = this.redWait = wait?.size ? this.redWaits(wait) : null;
     // ((MOD-2C6b) And a folder whose new hue and meter wait for the first row under it that lights (lookWaits).)
+    // ((MOD-2C6c) Not a red folder's row: lookWaits keeps those apart (lookMeter), the meters' goalOnly, their level alone held.)
+    this.lookMeter = null;
     const look = this.lookWait = wait?.size ? this.lookWaits(wait) : null;
     return wait?.size ? red || look ? key => wait.has(key) || (red !== null && red.has(key)) || (look !== null && look.has(key)) : key => wait.has(key) : null;
   }
@@ -4063,29 +4065,41 @@ export class Monitor {
   // toucher's (tree.js lightOf: `by`), so an existing folder took a new program's hue and meter at the take, 600 ms before
   // that program's cable landed and a second before its row lit. Above each row lit by `by` itself (none under it lit by
   // the same), the rows that share its `by` (not one lit by its own touch, `self`: `/` and a space's row light as the cable
-  // lands; nor a red one, drawn RED whatever its `by`, whose red redWaits holds), those with every such row under them
-  // waiting: so a folder changes with the first row under it that lights.
+  // lands; nor, on the way up from a sensitive row, a red one (sensIn), whose red redWaits holds), those with every such row
+  // under them waiting: so a folder changes with the first row under it that lights.
+  // ((MOD-2C6c, REV-MOD-2C6b's issue 1) From a plain row the way goes on through a red folder: drawn RED whatever its `by`,
+  // its meter is still its newest toucher's, so under a live alert a new program's meter reached cfg/ at the take, a second
+  // before its row lit.)
   // Null for none. Worked out once a layout and flow step, only while a waiting row's folder shares its `by`.)
   lookWaits(wait) {
     const L = this.L, R = L?.row, F = this.flow;
     if (!(R instanceof Map) || !F) return null;
-    const up = r => { const p = r.parent == null ? null : R.get(r.parent); return p && p.by === r.by && !p.self && !p.sensIn ? p : null; };
+    // (S: the way started at a sensitive row.)
+    const up = (r, s) => { const p = r.parent == null ? null : R.get(r.parent); return p && p.by === r.by && !p.self && !(s && p.sensIn) ? p : null; };
     let any = false;
-    for (const k of wait.keys()) { const r = R.get(k); if (r?.live && r.by != null && up(r)) { any = true; break; } }
+    for (const k of wait.keys()) { const r = R.get(k); if (r?.live && r.by != null && up(r, r.sens)) { any = true; break; } }
     if (!any) return null;
     const M = this.lookFor ??= new WeakMap(), got = M.get(L);
-    if (got && got.now === F.now && got.n === wait.size) return got.set;
+    if (got && got.now === F.now && got.n === wait.size) { this.lookMeter = got.meter; return got.set; }
     const under = new Set();
-    for (const r of L.rows ?? []) if (r.live && r.by != null && up(r)) under.add(r.parent);
+    for (const r of L.rows ?? []) if (r.live && r.by != null && up(r, r.sens)) under.add(r.parent);
     let held = null, lit = null;
     for (const r of L.rows ?? []) {
       if (!r.live || r.by == null || under.has(r.key)) continue;
       const w = wait.has(r.key);
-      for (let p = up(r); p; p = up(p)) if (w) (held ??= new Set()).add(p.key); else (lit ??= new Set()).add(p.key);
+      for (let p = up(r, r.sens); p; p = up(p, r.sens)) if (w) (held ??= new Set()).add(p.key); else (lit ??= new Set()).add(p.key);
     }
     if (held && lit) for (const p of lit) held.delete(p);
+    // ((MOD-2C6c) A red folder held here keeps its meter's level alone (lookMeter: listMeters' goalOnly, in its colour now).
+    // Its row, RED whatever its `by`, shows its red with its alert as redWaits says: held as last drawn, a red folder whose
+    // alert lit while a plain row under it still waited stayed unlit with ⚠ lit (merge-f1's real scene, truth2c 24's
+    // "red fresh").)
+    let meter = null;
+    if (held) for (const k of held) if (R.get(k)?.sensIn) (meter ??= new Set()).add(k);
+    if (meter) for (const k of meter) held.delete(k);
     const set = held?.size ? held : null;
-    M.set(L, { now: F.now, n: wait.size, set });
+    M.set(L, { now: F.now, n: wait.size, set, meter });
+    this.lookMeter = meter;
     return set;
   }
   // ((LF) The rows' life in tree mode (life.js): what one layer's render of it needs (LAYER "rows", "meters" or "files":

@@ -180,21 +180,51 @@
   "      if (!r.live || r.by == null) continue;\n"
  ],
  [
-  "M2C6b-4c (item 4) a folder held while any row giving it its look waits (a burst's first light doesn't let it go)",
+  "M2C6b-4c (item 4) a folder held while any row giving it its look waits (a burst's first light doesn't let it go) (re-aimed MOD-2C6c: its line changed)",
   "main.js",
-  "      for (let p = up(r); p; p = up(p)) if (w) (held ??= new Set()).add(p.key); else (lit ??= new Set()).add(p.key);\n    }\n    if (held && lit) for (const p of lit) held.delete(p);\n",
-  "      for (let p = up(r); p; p = up(p)) if (w) (held ??= new Set()).add(p.key); else (lit ??= new Set()).add(p.key);\n    }\n"
+  "      for (let p = up(r, r.sens); p; p = up(p, r.sens)) if (w) (held ??= new Set()).add(p.key); else (lit ??= new Set()).add(p.key);\n    }\n    if (held && lit) for (const p of lit) held.delete(p);\n",
+  "      for (let p = up(r, r.sens); p; p = up(p, r.sens)) if (w) (held ??= new Set()).add(p.key); else (lit ??= new Set()).add(p.key);\n    }\n"
  ],
  [
-  "M2C6b-4d (item 4) only the folder right above a waiting row held (the project row's meter in eza's hue early)",
+  "M2C6b-4d (item 4) only the folder right above a waiting row held (the project row's meter in eza's hue early) (re-aimed MOD-2C6c: its line changed)",
   "main.js",
-  "      for (let p = up(r); p; p = up(p)) if (w)",
-  "      for (let p = up(r); p; p = null) if (w)"
+  "      for (let p = up(r, r.sens); p; p = up(p, r.sens)) if (w)",
+  "      for (let p = up(r, r.sens); p; p = null) if (w)"
  ],
  [
-  "M2C6b-4e (item 4) a row lit by its own touch held for the rows under it (the project row's own light late)",
+  "M2C6b-4e (item 4) a row lit by its own touch held for the rows under it (the project row's own light late) (re-aimed MOD-2C6c: its line changed)",
   "main.js",
-  "return p && p.by === r.by && !p.self && !p.sensIn ? p : null; };",
-  "return p && p.by === r.by && !p.sensIn ? p : null; };"
+  "return p && p.by === r.by && !p.self && !(s && p.sensIn) ? p : null; };",
+  "return p && p.by === r.by && !(s && p.sensIn) ? p : null; };"
+ ],
+ [
+  "M2C6c-1a (MOD-2C6c item 1) lookWaits' way up stops at every red folder again (7e55f377: under a live alert cfg/'s meter takes a new program's touch at the take)",
+  "main.js",
+  "return p && p.by === r.by && !p.self && !(s && p.sensIn) ? p : null; };",
+  "return p && p.by === r.by && !p.self && !p.sensIn ? p : null; };"
+ ],
+ [
+  "M2C6c-1b (item 1) lookWaits' way up never stops at a red folder (from a sensitive row too: its lit alert lets the red folders go)",
+  "main.js",
+  "return p && p.by === r.by && !p.self && !(s && p.sensIn) ? p : null; };",
+  "return p && p.by === r.by && !p.self ? p : null; };"
+ ],
+ [
+  "M2C6c-1c (item 1) a red folder held whole for a plain row's light again (the review's version: its red waits past its alert's, ⚠ lit)",
+  "main.js",
+  "    if (meter) for (const k of meter) held.delete(k);\n",
+  ""
+ ],
+ [
+  "M2C6c-1d (item 1) a red folder's meter held for its level drawn in its last colour (not red with its alert)",
+  "treedraw.js",
+  "const color = (asWas ? b?.sens : r.sens) ? RED : r.lib && !wait && r.color ? libOf(r.color, mix(CARD_BG, r.color, LIST_FILL_MIX)) : (asWas ? b?.color : r.color) ?? MUTED, y = p.y;",
+  "const color = (wait ? b?.sens : r.sens) ? RED : r.lib && !wait && r.color ? libOf(r.color, mix(CARD_BG, r.color, LIST_FILL_MIX)) : (wait ? b?.color : r.color) ?? MUTED, y = p.y;"
+ ],
+ [
+  "M2C6c-1e (item 1) a red folder's meter not held for its level (the meters never given lookMeter)",
+  "main.js",
+  "goalOnly: this.lookMeter ? (S => k => S.has(k))(this.lookMeter) : null });",
+  "goalOnly: null });"
  ]
 ]

@@ -613,11 +613,14 @@ export function listMeters(L, G, P, ui = {}) {
     }
     const mo = m0 ?? (mv ? mv.rowOf(r.key, p.y, now, "meter") : null);
     if (mo && !p0) p = { ...p, y: mo.y };
-    const wait = Boolean(ui.waits?.(r.key)), b = wait ? ui.was?.get(r.id) : null, goal = wait ? b?.goal ?? 0 : r.goal ?? r.meter;
+    // ((MOD-2C6c) Or held for its level alone (UI.goalOnly: main.js lookMeter, a red folder whose new meter waits for a plain
+    // row's light): its last goal, in its colour now, so its red comes with its alert's.)
+    const asWas = Boolean(ui.waits?.(r.key)), only = !asWas && Boolean(ui.goalOnly?.(r.key));
+    const wait = asWas || only, b = wait ? ui.was?.get(r.id) : null, goal = wait ? b?.goal ?? 0 : r.goal ?? r.meter;
     if (!wait) ui.was?.set(r.id, { goal, color: r.color, sens: r.sens === true });
     if (!(goal > 0)) continue;
     // ((SHOW-M) A library row's meter half bright, as its name.)
-    const color = (wait ? b?.sens : r.sens) ? RED : r.lib && !wait && r.color ? libOf(r.color, mix(CARD_BG, r.color, LIST_FILL_MIX)) : (wait ? b?.color : r.color) ?? MUTED, y = p.y;
+    const color = (asWas ? b?.sens : r.sens) ? RED : r.lib && !wait && r.color ? libOf(r.color, mix(CARD_BG, r.color, LIST_FILL_MIX)) : (asWas ? b?.color : r.color) ?? MUTED, y = p.y;
     // ((P2, item 1) Along the box's bottom, under the letters and clear of them: listMeterAt.)
     const x = p.x + ROW_PAD * z, mw = p.w - 2 * ROW_PAD * z, { hh, top: mt } = listMeterAt(p.h, G.text);
     const a = (typeof ui.fade === "function" ? ui.fade("row", r.key) : 1) * (mo ? mo.o : 1);
