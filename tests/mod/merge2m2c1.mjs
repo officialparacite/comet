@@ -3,10 +3,15 @@
 //    1. (DESIGN-2C's C1) History is off by default: a settings file with no comet.history reads off in Settings › Map's
 //       History row, in the monitor (no history half, nothing taken below the line) and in History.take's keep; a saved
 //       value still wins everywhere.
+//    2. (the owner, Dec 14 ~03:30: "drop the mask then") no masking on the mod's side: Settings › Show has the engine's six
+//       switches (library, repeats, backups, shells, others, devices) and the mod's own two (busy folders, wrappers), no
+//       Values in commands row; no click asks `settings show values`; the fake engine refuses it in the engine's words;
+//       the eye-off mark counts no held values.
 //   node tests/mod/merge2m2c1.mjs        (M2C1_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-merge2m2c1.json's copy)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { world, S, text, loadMod, modFile } from "./harness.mjs";
+import { SHOW_KEYS, SHOW_WORDS } from "./fakecore.mjs";
 
 let passed = 0;
 const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}${r.length > 1 ? ` (and ${r.length - 1} more)` : ""}, before "${what.slice(0, 80)}"`); passed++; console.log(`PASS: ${what}`); };
@@ -61,6 +66,9 @@ async function settingsWin(w, section) {
   const W = { win, t: null };
   W.draw = async () => { for (let i = 0; i < 4; i++) { await S.settle(); S.draw(win); W.t = S.tree(win); await w.frame(); } return W.t; };
   W.sid = id => W.t.all.find(n => S.idOf(n) === id);
+  W.ids = re => W.t.all.map(n => S.idOf(n) ?? "").filter(id => re.test(id));
+  W.rows = () => W.ids(/^settings-row-/).map(id => id.slice(13));
+  W.click = async id => { const n = W.sid(id); assert(n, `${id} drawn`); w.bubble(n, "on_click", { click_count: 1, modifiers: {} }, W.t); await W.draw(); await w.frame(16); await W.draw(); };
   W.close = () => S.closeCopy(win);
   await W.draw();
   return W;
@@ -70,8 +78,8 @@ async function settingsWin(w, section) {
 if (on(1)) {
   const HI = mod.history, CH = await import(modFile("chips"));
   // (The two defaults: the monitor's (history.js) and Settings' (chips.js).)
-  assert.equal(HI.HISTORY_DEFAULT, 0, `history.js's default off (c83c6466: ${HI.HISTORY_DEFAULT})`);
-  assert.equal(CH.HISTORY, 0, `Settings' default off (c83c6466: ${CH.HISTORY})`);
+  assert.equal(HI.HISTORY_DEFAULT, 0, `history.js's default off (seen: ${HI.HISTORY_DEFAULT})`);
+  assert.equal(CH.HISTORY, 0, `Settings' default off (seen: ${CH.HISTORY})`);
   for (const v of [undefined, null]) {
     assert.equal(HI.historyOf(v), 0, `the monitor reads no comet.history (${v}) as off`);
     assert.equal(CH.historyOf(v), 0, `Settings reads no comet.history (${v}) as off`);
@@ -93,12 +101,12 @@ if (on(1)) {
   let m = w.monitor(), t = T();
   m = await show(w, picture(1, t, [proc("1@1", "bash", [], { started: t - 60_000 }), proc("1@1/rg", "rg", [["a.txt", "read", t - 500]], { parent: "1@1", running: false, started: t - 900, ended: t - 200 })],
     [entry("a.txt", [["1@1/rg", "read", 1, t - 500]])]));
-  assert.equal(m.histSecs(), 0, `the monitor's History: off (c83c6466: ${m.histSecs()} s)`);
+  assert.equal(m.histSecs(), 0, `the monitor's History: off (seen: ${m.histSecs()} s)`);
   assert.equal(m.histOn(), false, "no history half");
   assert.equal(m.histListens(), false, "no picture handed to History");
   assert.deepEqual(m.histProcs().map(h => h.name), [], "nothing below the process Inspector's line");
   let W = await settingsWin(w, "map");
-  assert.equal(text(W.sid("settings-history-value")), "off", `Settings › Map › History: off (c83c6466: ${text(W.sid("settings-history-value"))})`);
+  assert.equal(text(W.sid("settings-history-value")), "off", `Settings › Map › History: off (seen: ${text(W.sid("settings-history-value"))})`);
   assert(text(W.sid("settings-row-history")).includes("off at first"), `its words: off at first (${text(W.sid("settings-row-history")).slice(-60)})`);
   await W.close();
   assert(!w.h.shared.has("comet.history"), "(drawing Settings writes nothing)");
@@ -116,6 +124,45 @@ if (on(1)) {
   await W.close();
   noErrors(w);
   pass("1 (History off by default, DESIGN-2C's C1): history.js's and Settings' defaults 0; no comet.history reads off in the monitor (no history half, no picture to History), in Settings › Map › History (off, off at first) and in History.take's keep; a saved 300 s wins in each");
+}
+
+// ---- 2. no masking: Settings › Show has the engine's six switches and the mod's own two, no Values row -----------------
+if (on(2)) {
+  const ST = await import(modFile("settings")), FI = mod.files;
+  const ENGINE = ["library", "repeats", "backups", "shells", "others", "devices"];
+  // (The rows as the code has them: the engine's switches by `key`, the mod's own by `shared`.)
+  const keys = ST.SHOW_ROWS.filter(r => r.key !== undefined).map(r => r.key), own = ST.SHOW_ROWS.filter(r => r.shared !== undefined).map(r => r.id);
+  assert.deepEqual([...keys].sort(), [...ENGINE].sort(), `Settings › Show's engine switches: the engine's six and no more (seen: ${keys})`);
+  assert.deepEqual(own, ["show-busy", "show-wrappers"], `the mod's own: Busy folders open and Wrappers (${own})`);
+  assert.equal(ST.SHOW_ROWS.length, ENGINE.length + own.length, "nothing else in the list");
+  assert(!ST.SHOW_ROWS.some(r => /values/i.test(`${r.id} ${r.key ?? ""} ${r.title}`) || /NAME=|\u2022/.test(`${r.about} ${r.cost}`)), "no row about values in commands");
+  // (The fake engine as engine-2c1 answers: its six, a values switch refused in its words.)
+  assert.deepEqual(SHOW_KEYS, ENGINE, `the fake engine's switches: the engine's six (${SHOW_KEYS})`);
+  assert.equal(SHOW_WORDS.key("values"), "Show's switches are library, repeats, backups, shells, others and devices, not values", "its refusal in the engine's words");
+  const w = await treeWorld(), c = w.core;
+  const ask = async args => JSON.parse((await c.exec(args, {}, null)).stdout);
+  const a = await ask(["settings"]), x = await ask(["settings", "show", "values", "on"]);
+  assert.deepEqual(Object.keys(a.show), ENGINE, "its settings answer's show: the six");
+  assert.deepEqual([x.code, x.message], ["bad_args", SHOW_WORDS.key("values")], "settings show values on: refused");
+  c.refused.length = 0;
+  // (The window's Show section: those eight rows drawn; a click on every one asks only the engine's six.)
+  const W = await settingsWin(w, "show");
+  const rows = W.rows();
+  assert.deepEqual(rows, ST.SHOW_ROWS.map(r => r.id), `Show's rows drawn (${rows})`);
+  assert(!rows.includes("show-values") && !W.ids(/values/).length, `no Values in commands row (${W.ids(/values/)})`);
+  const n0 = c.calls.length;
+  for (const id of rows) await W.click(`settings-row-${id}`);
+  const asked = c.calls.slice(n0).filter(q => q[0] === "settings" && q.length > 1);
+  assert.deepEqual(asked.map(q => q.slice(1).join(" ")).sort(), ENGINE.map(k => `show ${k} on`).sort(), `each engine row's click asks its own switch, none asks values (${asked.map(q => q.join(" "))})`);
+  assert(!w.h.sharedWrites.some(q => /values/.test(q[0])), "no shared value about values written");
+  await W.close();
+  noErrors(w);
+  // (The eye-off mark: an older engine's held values count nothing; the words never name values.)
+  assert.equal(FI.heldBackOf({ hidden_reads: 0, held: { values: 3 } }), null, "held.values alone: no mark");
+  const H1 = FI.heldBackOf({ hidden_reads: 2, held: { values: 3, others: 1 } });
+  assert(H1 && !("values" in H1), `held.values never counted (${JSON.stringify(H1)})`);
+  assert(!/value/i.test(FI.heldWords(H1, "sp")), `its words name no values (${FI.heldWords(H1, "sp")})`);
+  pass("2 (no masking): Settings › Show has the engine's six switches and the mod's two, no Values in commands row; a click on each asks only its own switch, never values; the fake engine refuses values in the engine's words; the eye-off mark counts no held values");
 }
 
 console.log(`merge2m2c1.mjs: ${passed} passed`);

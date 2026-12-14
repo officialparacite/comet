@@ -45,9 +45,11 @@ const ABOUT = {
 
 // ((SHOW-M, show-contract.md §6) Settings › Show: what comet holds back to keep the map readable, a switch each that shows
 // it (the owner, Dec 12 2026: "We can't lie to users. We can have sane defaults but should not hide things from user"),
-// all off at first, in this order (files, then processes, then commands). `key`: comet-core's (settings.json `show`,
+// all off at first, in this order (files, then processes). `key`: comet-core's (settings.json `show`,
 // changed by `comet-core settings show NAME on|off`, on from the settings answer's `show`, its `show_why` a sentence when
 // it can't act here); `shared`: the monitor's own (written only on a change). No preset holds, sets or counts any of them.
+// ((MERGE-2M2c1, the owner Dec 14: "drop the mask then") No Values in commands row: comet-core sends command lines whole
+// and refuses `settings show values` (its switches are the six keys below), so the mod neither asks it nor reads it.)
 export const SHOW_ABOUT = "What comet holds back to keep the map readable. Each switch shows it; off is how comet starts. Whole environments are never kept or shown. The kinds of events are in Watch.";
 // ((MOD-2C4, TRUTH-2C's findings 12 and 13; truth2c-fix-plan.md) Watch's closing line: what no watcher of comet's delivers
 // yet (TRUTH-2C §3 "Not watched at all", on engine-2c1's watchers), one plain line in the settings window (words go here,
@@ -74,8 +76,6 @@ export const SHOW_ROWS = [
     cost: "A few more comets; off at first." },
   { id: "show-others", key: "others", title: "Other accounts' programs", about: "Programs of other accounts on this computer (root's, Spotlight's) that touch this space's files are dropped. On, they're gray comets with their account's name.",
     cost: "More gray comets after a build, while Spotlight reads what it wrote; off at first. On Linux it also widens the watcher to every account." },
-  { id: "show-values", key: "values", title: "Values in commands", about: "The value of each NAME=value in a command reads NAME=\u2022\u2022\u2022, here and in RAM's HEAP. On, it shows as typed, tokens and passwords too.",
-    cost: "Shows secrets typed in commands; off at first." },
 ];
 /** Show switch R's state in settings answer A (an engine row: its `show` key, a missing one off) or shared state (a
  * monitor row): {on, why (null, or the sentence saying why it can't act here)}. */

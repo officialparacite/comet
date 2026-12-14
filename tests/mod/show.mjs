@@ -68,7 +68,8 @@ async function settingsWin(w, props = null) {
   return W;
 }
 // ((MOD-2C4c) And Devices after Library reads (engine-2c1 3c39cc2: show.devices).)
-const SHOW_ROWS = ["show-library", "show-devices", "show-busy", "show-backups", "show-repeats", "show-shells", "show-wrappers", "show-others", "show-values"];
+// ((MERGE-2M2c1) No Values in commands: comet-core sends command lines whole.)
+const SHOW_ROWS = ["show-library", "show-devices", "show-busy", "show-backups", "show-repeats", "show-shells", "show-wrappers", "show-others"];
 
 // ---- 1. Settings › Show ---------------------------------------------------------------------------------------------
 if (on(1)) {
@@ -99,7 +100,7 @@ if (on(1)) {
   const W = await settingsWin(w);
   assert.deepEqual(W.ids(/^settings-section-/), ["settings-section-watch", "settings-section-show", "settings-section-map"], "Show between Watch and Map");
   await W.click("settings-section-show");
-  assert.deepEqual(W.rows(), SHOW_ROWS, "its rows in the contract's order: files, then processes, then commands");
+  assert.deepEqual(W.rows(), SHOW_ROWS, "its rows in the contract's order: files, then processes");
   const page = text(W.sid("settings-page"));
   assert(page.includes("What comet holds back to keep the map readable. Each switch shows it; off is how comet starts. Whole environments are never kept or shown. The kinds of events are in Watch."), "its about line");
   const words = {
@@ -111,7 +112,6 @@ if (on(1)) {
     "show-shells": ["Shells and idle terminals", "An agent stands for its terminal's shell, and a terminal where nothing touched a file has no comet. On, every terminal's shell is a comet, an idle one reading idle.", "One comet a terminal; off at first."],
     "show-wrappers": ["Wrappers", "node, bun and the sh round a command only start another program, so they fold into the chain the Inspector lists. On, each is its own comet.", "A few more comets; off at first."],
     "show-others": ["Other accounts' programs", "Programs of other accounts on this computer (root's, Spotlight's) that touch this space's files are dropped. On, they're gray comets with their account's name.", "More gray comets after a build, while Spotlight reads what it wrote; off at first. On Linux it also widens the watcher to every account."],
-    "show-values": ["Values in commands", "The value of each NAME=value in a command reads NAME=\u2022\u2022\u2022, here and in RAM's HEAP. On, it shows as typed, tokens and passwords too.", "Shows secrets typed in commands; off at first."],
   };
   for (const id of SHOW_ROWS) { const t = text(W.sid(`settings-row-${id}`)); for (const s of words[id]) assert(t.includes(s), `${id}'s words: ${s.slice(0, 40)} (${t.slice(0, 120)})`); assert(!W.on(id), `${id} off at first`); }
   // (An engine row's click: comet-core settings show KEY on, the answer drawn (on), carried to every copy; again: off.)
@@ -120,7 +120,7 @@ if (on(1)) {
   assert.deepEqual(w.core.calls.slice(n0).filter(a => a[0] === "settings" && a.length > 1), [["settings", "show", "library", "on"]], "Library reads' click: settings show library on");
   assert(W.on("show-library") && w.core.settings.show.library === true, "drawn on from the answer");
   assert.equal(w.h.shared.get("comet.settings.at")?.answer?.show?.library, true, "the answer carried in comet.settings.at");
-  for (const [id, key] of [["show-devices", "devices"], ["show-backups", "backups"], ["show-repeats", "repeats"], ["show-shells", "shells"], ["show-others", "others"], ["show-values", "values"]]) {
+  for (const [id, key] of [["show-devices", "devices"], ["show-backups", "backups"], ["show-repeats", "repeats"], ["show-shells", "shells"], ["show-others", "others"]]) {
     const k = w.core.calls.length;
     await W.click(`settings-row-${id}`);
     assert.deepEqual(w.core.calls.slice(k).filter(a => a[0] === "settings" && a.length > 1), [["settings", "show", key, "on"]], `${id}'s click: settings show ${key} on`);

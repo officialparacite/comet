@@ -52,5 +52,29 @@
   "chips.js",
   "export const historyOf = v => HISTORY_STEPS.includes(Number(v)) && v !== null && v !== \"\" ? Number(v) : HISTORY;",
   "export const historyOf = v => HISTORY;"
+ ],
+ [
+  "M2C1-9 (item 2, no masking) Settings › Show's Values in commands row back",
+  "settings.js",
+  "On Linux it also widens the watcher to every account.\" },\n];",
+  "On Linux it also widens the watcher to every account.\" },\n  { id: \"show-values\", key: \"values\", title: \"Values in commands\", about: \"The value of each NAME=value in a command reads NAME=\\u2022\\u2022\\u2022.\", cost: \"Shows secrets typed in commands; off at first.\" },\n];"
+ ],
+ [
+  "M2C1-10 (item 2) a Show row's click asks values (Devices' click)",
+  "settings.js",
+  "this.change([\"show\", R.key, on ? \"off\" : \"on\"], cx);",
+  "this.change([\"show\", R.key === \"devices\" ? \"values\" : R.key, on ? \"off\" : \"on\"], cx);"
+ ],
+ [
+  "M2C1-11 (item 2) the eye-off mark counts held values",
+  "files.js",
+  "return H.reads + H.others + H.backups + H.idle + H.devices > 0 ? H : null;",
+  "return H.reads + H.others + H.backups + H.idle + H.devices + (Number(pic.held?.values) || 0) > 0 ? H : null;"
+ ],
+ [
+  "M2C1-12 (item 2) an engine switch the engine doesn't have (Devices keyed `device`)",
+  "settings.js",
+  "{ id: \"show-devices\", key: \"devices\", title: \"Devices\",",
+  "{ id: \"show-devices\", key: \"device\", title: \"Devices\","
  ]
 ]

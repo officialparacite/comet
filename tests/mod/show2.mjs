@@ -44,7 +44,8 @@ function picture(seq, at, procs, files, o = {}) {
   return { comet: 1, kind: "picture", seq, at, space: { id: RIFT, name: "rift", folder: FOLDER, ...(o.space ?? {}) }, procs, files, outside: o.outside ?? [], alerts: o.alerts ?? [],
     unseen: 0, hidden_reads: o.hidden ?? 0, missed: 0, ...(o.show ? { show: o.show } : {}), ...(o.held ? { held: o.held } : {}), ...(o.more ?? {}) };
 }
-const SHOW_OFF = { library: false, repeats: false, backups: false, shells: false, others: false, values: false };
+// ((MERGE-2M2c1) The engine's six switches: devices where values was.)
+const SHOW_OFF = { library: false, repeats: false, backups: false, shells: false, others: false, devices: false };
 
 // ---- 1. History's "+N older let go" counts by key -------------------------------------------------------------------
 if (on(1)) {

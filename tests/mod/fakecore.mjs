@@ -89,9 +89,10 @@ export const KINDS = [
 // f912a6c), its words for a bad key or value, Linux's note for Other accounts' programs, and a picture's held-back counts
 // when it gives none.)
 // ((MOD-2C4c) And devices, last (engine-2c1 3c39cc2 settings.rs SHOW_KEYS).)
-export const SHOW_KEYS = ["library", "repeats", "backups", "shells", "others", "values", "devices"];
+// ((MERGE-2M2c1) No values: engine-2c1's six (settings.rs SHOW_KEYS, SHOW_HOLDS at ENG-2C6 on), its refusal in its words.)
+export const SHOW_KEYS = ["library", "repeats", "backups", "shells", "others", "devices"];
 export const SHOW_WORDS = {
-  key: k => `Show's switches are library, repeats, backups, shells, others, values and devices, not ${k}`,
+  key: k => `Show's switches are library, repeats, backups, shells, others and devices, not ${k}`,
   on: v => `a Show switch is on or off, not ${v}`,
 };
 export const SHOW_WHY_LINUX = "Linux's watcher leaves other accounts out in the kernel; seeing them needs its wide mode, which comes with the Linux port";
