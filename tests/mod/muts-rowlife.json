@@ -54,9 +54,9 @@
   "KI.ix.life === life && "
  ],
  [
-  "RL-9 the tree's index entries by their age alone",
+  "RL-9 the tree's index entries by their age alone (re-aimed MERGE-2M2e: its line changed)",
   "tree.js",
-  "      const show = t !== null && t > LF.floor && life - (now - t) > 0;\n",
+  "      const show = t !== null && t0 > LF.floor && life - (now - t) > 0;\n",
   "      const show = t !== null && life - (now - t) > 0;\n"
  ],
  [
@@ -96,10 +96,10 @@
   "return t !== null && life - (now - t) > 0; };"
  ],
  [
-  "RL-16 the chips' kinds' ends ignore the floor",
+  "RL-16 the chips' kinds' ends ignore the floor (re-aimed MERGE-2M2e: its line changed)",
   "tabs.js",
-  "if (KT[j] > floor) out[j] = KT[j] + life;",
-  "if (KT[j] > -Infinity) out[j] = KT[j] + life;"
+  "if (KT[j] > floor) out[j] = (lit !== null ? lit(e.path, KT[j]) : KT[j]) + life;",
+  "if (KT[j] > -Infinity) out[j] = (lit !== null ? lit(e.path, KT[j]) : KT[j]) + life;"
  ],
  [
   "RL-17 the chips' counts kept across a floor moved with Row life back at its value",
@@ -318,10 +318,10 @@
   "!(c > prev)"
  ],
  [
-  "RL-53 (ROWLIFE-2C2, finding H) the chips' counts kept by their log: a file's older kind ignores the floor (re-aimed MERGE-2M2b2: MOD-2C4e's was() on its line)",
+  "RL-53 (ROWLIFE-2C2, finding H) the chips' counts kept by their log: a file's older kind ignores the floor (re-aimed MERGE-2M2b2: MOD-2C4e's was() on its line) (re-aimed MERGE-2M2e: its line changed)",
   "tabs.js",
-  "for (const t of log.changed) { this.was(t.p, now); this.set(t.p, kindEnds(t.e, life, ENDS, floor), now, t.e); }",
-  "for (const t of log.changed) { this.was(t.p, now); this.set(t.p, kindEnds(t.e, life, ENDS), now, t.e); }"
+  "for (const t of log.changed) { this.was(t.p, now); this.set(t.p, kindEnds(t.e, life, ENDS, floor, this.litFn()), now, t.e); }",
+  "for (const t of log.changed) { this.was(t.p, now); this.set(t.p, kindEnds(t.e, life, ENDS, -Infinity, this.litFn()), now, t.e); }"
  ],
  [
   "RL-54 (ROWLIFE-2C2, finding B) a background space's shared index takes no floor (a floor moved with Row life back at its value lets nothing go until each row's old end)",
@@ -366,10 +366,10 @@
   "m = lateMs;"
  ],
  [
-  "RL-61 (ROWLIFE-2C2, finding F) the tree's index way asks rowlife.js for the floor at every entry",
+  "RL-61 (ROWLIFE-2C2, finding F) the tree's index way asks rowlife.js for the floor at every entry (re-aimed MERGE-2M2e: its line changed)",
   "tree.js",
-  "      const show = t !== null && t > LF.floor && life - (now - t) > 0;\n",
-  "      const show = t !== null && t > floorFor(o.floor, now) && life - (now - t) > 0;\n"
+  "      const show = t !== null && t0 > LF.floor && life - (now - t) > 0;\n",
+  "      const show = t !== null && t0 > floorFor(o.floor, now) && life - (now - t) > 0;\n"
  ],
  [
   "RL-62 (ROWLIFE-2C2, finding F) the tree's whole entries' way asks rowlife.js for the floor at every entry (re-aimed MERGE-2M2b2: MOD-2C4's folder term on its line) (re-aimed MOD-2C6b: its line changed)",

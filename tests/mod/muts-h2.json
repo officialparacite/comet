@@ -6,20 +6,20 @@
   "// One kind done once (most of a build's files), shared by each row that has it."
  ],
  [
-  "H2-1 History's default 1 min",
+  "H2-1 History's default 1 min (re-aimed MERGE-2M2e: its line is look.js's one History parser now, MOD-2C6)",
   "history.js",
-  "HISTORY_STEPS = [0, 10, 30, 60, 120, 300, 600, 1800], HISTORY_DEFAULT = 0,",
-  "HISTORY_STEPS = [0, 10, 30, 60, 120, 300, 600, 1800], HISTORY_DEFAULT = 60,"
+  "export const historyOf = historyStep;\n",
+  "export const historyOf = v => v === undefined || v === null ? 60 : historyStep(v);\n"
  ],
  [
-  "H2-2 minutes read as seconds",
-  "history.js",
+  "H2-2 minutes read as seconds (re-aimed MERGE-2M2e: its line is look.js's one History parser now, MOD-2C6)",
+  "look.js",
   "u === \"min\" || u === \"m\" ? n * 60 : n",
   "n"
  ],
  [
-  "H2-3 off not read",
-  "history.js",
+  "H2-3 off not read (re-aimed MERGE-2M2e: its line is look.js's one History parser now, MOD-2C6) (must survive (equivalent, MERGE-2M2e): secsOf's two callers read \"off\" and 0 the same without the line: \"off\" fails the number pattern and takes the fallback, 0 takes the number path; historyStep's fallback is 0, and rowLifeOf turns 0 into ROW_LIFE_DEFAULT (`|| ROW_LIFE_DEFAULT`), the fallback it gives for \"off\")",
+  "look.js",
   "if (v === false || v === \"off\" || v === 0) return 0;",
   "if (v === false) return 0;"
  ],

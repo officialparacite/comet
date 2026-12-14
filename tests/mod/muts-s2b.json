@@ -228,10 +228,10 @@
   "{ log.changed.push(r); r.lc = log.n; }"
  ],
  [
-  "S2B-38 the main loop's chips from the rows again",
+  "S2B-38 the main loop's chips from the rows again (re-aimed MERGE-2M2e: its line changed)",
   "main.js",
-  "n: L ? (this.liveCounts ??= new LiveCounts()).take(p, L.now, L.rowlife * 1000, logOf(p), L.floor) : kindCounts(p, V)",
-  "n: L ? (this.liveCounts ??= new LiveCounts()).take(p, L.now, 10000, logOf(p), L.floor) : kindCounts(p, V)"
+  "n: L ? (this.liveCounts ??= Object.assign(new LiveCounts(), { lit: this.litFn() })).take(p, L.now, L.rowlife * 1000, logOf(p), L.floor) : kindCounts(p, V)",
+  "n: L ? (this.liveCounts ??= Object.assign(new LiveCounts(), { lit: this.litFn() })).take(p, L.now, 10000, logOf(p), L.floor) : kindCounts(p, V)"
  ],
  [
   "S2B-40 the tree's log layout misses the gone paths",

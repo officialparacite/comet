@@ -12,10 +12,10 @@
   "HISTORY_DEFAULT = 300, ROW_LIFE_DEFAULT = 10;"
  ],
  [
-  "M2C1-2 (item 1) Settings' default back to 5 min (its value and its words)",
+  "M2C1-2 (item 1) Settings' default back to 5 min (its value and its words) (re-aimed MERGE-2M2e: its line is look.js's one History parser now, MOD-2C6)",
   "chips.js",
-  "HISTORY_STEPS = [0, 10, 30, 60, 120, 300, 600, 1800], HISTORY = 0;",
-  "HISTORY_STEPS = [0, 10, 30, 60, 120, 300, 600, 1800], HISTORY = 300;"
+  "export const historyOf = historyStep;\n",
+  "export const historyOf = v => v === undefined || v === null || v === \"\" ? 300 : historyStep(v);\n"
  ],
  [
   "M2C1-3 (item 1) History.take's keep falls back to 5 min (no keep given)",
@@ -30,10 +30,10 @@
   "  histSecs() { return historyOf(shared(HISTORY) ?? 300); }"
  ],
  [
-  "M2C1-5 (item 1) Settings' row reads no comet.history as 5 min (its words still off)",
-  "chips.js",
-  "v !== null && v !== \"\" ? Number(v) : HISTORY;",
-  "v !== null && v !== \"\" ? Number(v) : 300;"
+  "M2C1-5 (item 1) Settings' row reads no comet.history as 5 min (its words still off) (re-aimed MERGE-2M2e: its line is look.js's one History parser now, MOD-2C6)",
+  "settings.js",
+  "hist = historyOf(shared(HISTORY_KEY))",
+  "hist = historyOf(shared(HISTORY_KEY) ?? 300)"
  ],
  [
   "M2C1-6 (item 1) Settings' History row says 5 min at first",
@@ -42,16 +42,16 @@
   "HISTORY_STEPS.indexOf(hist), historyWords(300),"
  ],
  [
-  "M2C1-7 (item 1) a saved History no longer wins (the monitor reads off whatever is saved)",
+  "M2C1-7 (item 1) a saved History no longer wins (the monitor reads off whatever is saved) (re-aimed MERGE-2M2e: its line is look.js's one History parser now, MOD-2C6)",
   "history.js",
-  "export const historyOf = v => secsOf(v && typeof v === \"object\" ? v.s ?? v.secs ?? v.value : v, HISTORY_DEFAULT);",
-  "export const historyOf = v => secsOf(v && typeof v === \"object\" ? v.s ?? v.secs ?? v.value : v, HISTORY_DEFAULT) * 0;"
+  "export const historyOf = historyStep;\n",
+  "export const historyOf = v => historyStep(v) * 0;\n"
  ],
  [
-  "M2C1-8 (item 1) a saved History no longer wins in Settings",
+  "M2C1-8 (item 1) a saved History no longer wins in Settings (re-aimed MERGE-2M2e: its line is look.js's one History parser now, MOD-2C6)",
   "chips.js",
-  "export const historyOf = v => HISTORY_STEPS.includes(Number(v)) && v !== null && v !== \"\" ? Number(v) : HISTORY;",
-  "export const historyOf = v => HISTORY;"
+  "export const historyOf = historyStep;\n",
+  "export const historyOf = v => HISTORY;\n"
  ],
  [
   "M2C1-9 (item 2, no masking) Settings › Show's Values in commands row back",

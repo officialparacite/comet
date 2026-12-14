@@ -216,10 +216,10 @@
   "    const set = (find, ids) => visibleSet(pic, {"
  ],
  [
-  "R2FD-44 the reading untimed",
+  "R2FD-44 the reading untimed (re-aimed MERGE-2M2e: its line changed)",
   "engine.js",
-  "  return { ok: true, answer: a, ms, wall };",
-  "  return { ok: true, answer: a, wall };"
+  "  return { ok: true, answer: a, ms, wall, gc };",
+  "  return { ok: true, answer: a, wall, gc };"
  ],
  [
   "R2FD-45 the reading left off the clock (S2A: its wall time a stage)",

@@ -60,10 +60,10 @@
   "    for (let i = 0; i < Math.min(1, who.length); i++) {\n      const w = who[i];\n      if (!Array.isArray(w)) continue;\n      const b = KIND_BIT[w[1]]"
  ],
  [
-  "MF2-14 the outside's files not counted (re-aimed by SHOW-M6: the per-kind count, LiveCounts.fresh as before; SHOW-M7: its entries kept)",
+  "MF2-14 the outside's files not counted (re-aimed by SHOW-M6: the per-kind count, LiveCounts.fresh as before; SHOW-M7: its entries kept) (re-aimed MERGE-2M2e: its line changed)",
   "tabs.js",
-  "    for (const l of [pic.files, pic.outside]) if (Array.isArray(l)) for (const e of l) if (e && typeof e.path === \"string\") by.set(e.path, e);\n    for (const e of by.values()) this.set(e.path, kindEnds(e, life, ENDS, floor), now, e);",
-  "    for (const l of [pic.files]) if (Array.isArray(l)) for (const e of l) if (e && typeof e.path === \"string\") by.set(e.path, e);\n    for (const e of by.values()) this.set(e.path, kindEnds(e, life, ENDS, floor), now, e);"
+  "    for (const l of [pic.files, pic.outside]) if (Array.isArray(l)) for (const e of l) if (e && typeof e.path === \"string\") by.set(e.path, e);\n    for (const e of by.values()) this.set(e.path, kindEnds(e, life, ENDS, floor, this.litFn()), now, e);",
+  "    for (const l of [pic.files]) if (Array.isArray(l)) for (const e of l) if (e && typeof e.path === \"string\") by.set(e.path, e);\n    for (const e of by.values()) this.set(e.path, kindEnds(e, life, ENDS, floor, this.litFn()), now, e);"
  ],
  [
   "MF2-16 (comment only) a narrow pane's Inspector comment",

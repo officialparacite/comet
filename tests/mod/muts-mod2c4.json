@@ -468,10 +468,10 @@
 "  const isSens = e => Boolean(e?.sensitive) || alarmOf(e, alerted);"
 ],
 [
-"MOD2C4-78 (MOD-2C4d, issue 1) the index's records an alert by the entry's flag alone",
+"MOD2C4-78 (MOD-2C4d, issue 1) the index's records an alert by the entry's flag alone (re-aimed MERGE-2M2e: its line changed)",
 "tree.js",
-"null, sens = alarmOf(e, alerted);",
-"null, sens = Boolean(e.sensitive) || alarmOf(e, alerted);"
+"LIT(p, t0), sens = alarmOf(e, alerted);",
+"LIT(p, t0), sens = Boolean(e.sensitive) || alarmOf(e, alerted);"
 ],
 [
 "MOD2C4-79 (MOD-2C4d, issue 1) a row red by its entry's flag (lightOf)",
@@ -1128,10 +1128,10 @@
 "c.took === took && !(now >= c.next)) return c.n;"
 ],
 [
-"MOD2C4-188 (MOD-2C4g, REV-MOD-2C4f's finding 4) a growing cable's library read lights, is listed and counted at the take (no wait for the cable)",
+"MOD2C4-188 (MOD-2C4g, REV-MOD-2C4f's finding 4) a growing cable's library read lights, is listed and counted at the take (no wait for the cable) (re-aimed MERGE-2M2e: its line changed)",
 "flow.js",
-"        if (land > now) { const row = rowFor(L, e.path); if (row) this.landRow(L, row, land, fresh); }\n",
-""
+"        if (land > now) { const row = rowFor(L, e.path); if (row) { this.landRow(L, row, land, fresh); this.litSet(e.path, Number(e.last), land); } }\n",
+"\n"
 ],
 [
 "MOD2C4-189 (MOD-2C4g, finding 4) a new row with no ripple of its own shown before its cable lands (lit then)",

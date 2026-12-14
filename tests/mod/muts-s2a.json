@@ -84,10 +84,10 @@
   "        this.layCopy = false;"
  ],
  [
-  "S2A-17 the cold tree never split",
+  "S2A-17 the cold tree never split (re-aimed MERGE-2M2e: its line changed)",
   "main.js",
-  "if (St.copy && !St.half && this.splitsCold(St)) {",
-  "if (false && St.copy && !St.half && this.splitsCold(St)) {"
+  "if (St.copy && (St.coldT ?? 0) < COLD_TREE_PARTS - 1 && ((St.coldT ?? 0) > 0 || this.splitsCold(St))) {",
+  "if (false && St.copy && (St.coldT ?? 0) < COLD_TREE_PARTS - 1 && ((St.coldT ?? 0) > 0 || this.splitsCold(St))) {"
  ],
  [
   "S2A-19 the split cold layout said patched",
@@ -138,10 +138,10 @@
   "    const list = 0;"
  ],
  [
-  "S2A-27 the stages don't wait for a gesture",
+  "S2A-27 the stages don't wait for a gesture (re-aimed MERGE-2M2e: its line changed)",
   "main.js",
-  "      const left = this.gestureLeft();\n      if (left <= 0) return;",
-  "      const left = this.gestureLeft();\n      if (true) return;"
+  "      if (left <= 0) { const gc = pump(\"gap\") >= PUMP_GC_MS; if (!gc || regap) return; regap = true; continue; }",
+  "      if (true) { const gc = pump(\"gap\") >= PUMP_GC_MS; if (!gc || regap) return; regap = true; continue; }"
  ],
  [
   "S2A-28 a held picture waits HOLD_MS whatever the gesture",
