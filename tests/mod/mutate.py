@@ -223,6 +223,8 @@ LIST_SUITES["muts-merge2m2c1.json"] = "merge2m2c1.mjs"
 LIST_SUITES["muts-mod2c5.json"] = "truth2c.mjs"
 # ((MOD-2C6) REV-MERGE-2C-B's findings checked in tests/mod/truth2c.mjs: 19(b), the red parents wait with their alert's row.)
 LIST_SUITES["muts-mod2c6.json"] = "truth2c.mjs"
+# ((MOD-2C6) Its one History parser: tests/mod/merge2m2c1.mjs 1.)
+LIST_SUITES["muts-mod2c6b.json"] = "merge2m2c1.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))

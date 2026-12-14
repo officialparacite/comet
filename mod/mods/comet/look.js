@@ -111,6 +111,29 @@ export const LIB_LEVEL = 0.5;
 // a number) 10 s. Every reader of the setting keeps it (chips.js's stepper and settings row; main.js's layout and History).)
 export const ROWLIFE_MOST = 10;
 export const lifeStep = v => { const n = Number(v); return v === null || v === undefined || v === "" || typeof v === "boolean" || !Number.isFinite(n) || n <= 0 ? ROWLIFE_MOST : Math.min(ROWLIFE_MOST, Math.max(0.5, Math.round(n * 2) / 2)); };
+// Seconds from a value as a settings window may have written it: off/false/0, a number of seconds, "30 s", "5 min", "1 h".
+// ((MOD-2C6) Moved here from history.js for historyStep.)
+export function secsOf(v, fallback) {
+  if (v === false || v === "off" || v === 0) return 0;
+  if (typeof v === "number") return Number.isFinite(v) && v >= 0 ? v : fallback;
+  const m = typeof v === "string" ? /^\s*(\d+(?:\.\d+)?)\s*(s|sec|min|m|h)?\s*$/.exec(v) : null;
+  if (!m) return fallback;
+  const n = Number(m[1]), u = m[2] ?? "s";
+  return u === "h" ? n * 3600 : u === "min" || u === "m" ? n * 60 : n;
+}
+// ((MOD-2C6, REV-MERGE-2C-B's Low 2) The History setting (shared comet.history, seconds; 0 off) as every reader takes it:
+// the monitor (main.js histSecs, History.take's keep) and Settings › Map › History (chips.js historyOf) read it through
+// this one function, so Settings never says off while History runs (the window took its steps alone and read a saved 45,
+// "5 min" or 7200 as off while the monitor kept them). Off for none, off/false/0, junk and below 0; seconds or words
+// ({s}, {secs} or {value} too) as the nearest of HISTORY_STEPS (the longer at a tie), 10 s at least, 30 min at most.)
+export const HISTORY_STEPS = Object.freeze([0, 10, 30, 60, 120, 300, 600, 1800]);
+export function historyStep(v) {
+  const s = secsOf(v && typeof v === "object" ? v.s ?? v.secs ?? v.value : v, 0);
+  if (!(s > 0)) return 0;
+  let best = HISTORY_STEPS[1];
+  for (const x of HISTORY_STEPS) if (x > 0 && Math.abs(x - s) <= Math.abs(best - s)) best = x;
+  return best;
+}
 export const libOf = (c, f) => typeof c === "string" && typeof f === "string" ? mix(c.slice(0, 7), f.slice(0, 7), LIB_LEVEL) : c;
 // ((SHOW-M, §1-§2) The monitor's own Show switches, in shared state (each a boolean, written only on a change; a missing
 // or bad value off): busy folders stay open, wrappers get comets. showOn: a value of theirs read.)

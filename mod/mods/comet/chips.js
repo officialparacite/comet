@@ -6,7 +6,7 @@
 // barChip); below wide the files strip stacks them (chipsColumn: stackChip boxes, the icon over the count).
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { ICON, U, AMBER, GREEN, RED, RAISED, FRAME_STROKE, CARD_BG, GRAY, FG, MUTED, DIM, CLEAR, HEADER_BG, alpha, num, textW, see, lifeStep } from "./look.js";
+import { ICON, U, AMBER, GREEN, RED, RAISED, FRAME_STROKE, CARD_BG, GRAY, FG, MUTED, DIM, CLEAR, HEADER_BG, alpha, num, textW, see, lifeStep, historyStep, HISTORY_STEPS as HIST_STEPS } from "./look.js";
 import { CTL_BOX_H, CTL_R, CTL_TEXT, LIFE_W, LIFE_W_PANE } from "./chrome.js";
 
 // The reference's colours (catalyst.py SKY, ROSE: a softer red than the alerts').
@@ -57,8 +57,10 @@ export const foldToOf = v => FOLDTO_STEPS.includes(v) ? v : FOLDTO_STEPS.include
 export const foldWords = v => v === "top" ? "the top" : v === 1 ? "1 level" : `${v} levels`;
 // History (shared comet.history, seconds; 0 off): each Inspector's history half; ((MERGE-2M2c1, DESIGN-2C's C1)) off at
 // first (history.js HISTORY_DEFAULT).
-export const HISTORY_KEY = "comet.history", HISTORY_STEPS = [0, 10, 30, 60, 120, 300, 600, 1800], HISTORY = 0;
-export const historyOf = v => HISTORY_STEPS.includes(Number(v)) && v !== null && v !== "" ? Number(v) : HISTORY;
+// ((MOD-2C6, REV-MERGE-2C-B's Low 2) Read as the monitor reads it: look.js historyStep, the one parser (a saved value off the
+// steps its nearest step, not off).
+export const HISTORY_KEY = "comet.history", HISTORY_STEPS = HIST_STEPS, HISTORY = 0;
+export const historyOf = historyStep;
 // ((SHOW-M2) Its own minutes: Row life's words are seconds alone now.)
 export const historyWords = s => s === 0 ? "off" : s < 60 ? `${s} s` : s % 60 === 0 ? `${s / 60} min` : `${s} s`;
 // The safety limit (shared comet.safety): on unless false.

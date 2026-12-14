@@ -2,7 +2,8 @@
 // engine's new shapes), each section failing on mod-2c3 c83c6466:
 //    1. (DESIGN-2C's C1) History is off by default: a settings file with no comet.history reads off in Settings › Map's
 //       History row, in the monitor (no history half, nothing taken below the line) and in History.take's keep; a saved
-//       value still wins everywhere.
+//       value still wins everywhere. ((MOD-2C6, REV-MERGE-2C-B's Low 2) Both read it through one parser: a saved 45, "5 min" or
+//       7200 is its nearest step in the monitor and in Settings alike, never off in one and on in the other.)
 //    2. (the owner, Dec 14 ~03:30: "drop the mask then") no masking on the mod's side: Settings › Show has the engine's six
 //       switches (library, repeats, backups, shells, others, devices) and the mod's own two (busy folders, wrappers), no
 //       Values in commands row; no click asks `settings show values`; the fake engine refuses it in the engine's words;
@@ -139,7 +140,27 @@ if (on(1)) {
   assert.equal(text(W.sid("settings-history-value")), "5 min", `Settings › Map › History: 5 min (${text(W.sid("settings-history-value"))})`);
   await W.close();
   noErrors(w);
-  pass("1 (History off by default, DESIGN-2C's C1): history.js's and Settings' defaults 0; no comet.history reads off in the monitor (no history half, no picture to History), in Settings › Map › History (off, off at first) and in History.take's keep; a saved 300 s wins in each");
+  // ((MOD-2C6, REV-MERGE-2C-B's Low 2) One parser for both (look.js historyStep): a saved value off the steps reads as its
+  // nearest step (the longer at a tie, 10 s at least, 30 min at most) in the monitor and in Settings alike (97ff15e3: the
+  // monitor kept a saved 45 s, "5 min" or 2 h while Settings › Map › History said off).)
+  for (const [v, s] of [[45, 60], ["5 min", 300], [7200, 1800], ["10 min", 600], [25, 30], [20, 30], [15, 10], [3, 10], ["300", 300], [300, 300], [0, 0], ["off", 0], ["junk", 0], [-5, 0], [true, 0], [null, 0], [undefined, 0]]) {
+    assert.equal(CH.historyOf(v), HI.historyOf(v), `Settings reads a saved ${JSON.stringify(v)} as the monitor does (Settings ${CH.historyOf(v)} s, the monitor ${HI.historyOf(v)} s)`);
+    assert.equal(HI.historyOf(v), s, `a saved ${JSON.stringify(v)} reads as ${s} s (seen: ${HI.historyOf(v)})`);
+  }
+  for (const [v, s, words] of [[45, 60, "1 min"], ["5 min", 300, "5 min"], [7200, 1800, "30 min"]]) {
+    w = await treeWorld({ history: v });
+    m = w.monitor(); t = T();
+    m = await show(w, picture(1, t, [proc("1@1", "bash", [], { started: t - 60_000 }), proc("1@1/rg", "rg", [["a.txt", "read", t - 500]], { parent: "1@1", running: false, started: t - 900, ended: t - 200 })],
+      [entry("a.txt", [["1@1/rg", "read", 1, t - 500]])]));
+    const secs = m.histSecs();
+    assert(secs === s && m.histOn(), `a saved ${JSON.stringify(v)}: History on, ${s} s (seen: ${secs} s)`);
+    W = await settingsWin(w, "map");
+    const said = text(W.sid("settings-history-value"));
+    assert.equal(said, words, `Settings › Map › History for a saved ${JSON.stringify(v)} says what the monitor keeps, ${secs} s (seen: ${said})`);
+    await W.close();
+    noErrors(w);
+  }
+  pass("1 (History off by default, DESIGN-2C's C1): history.js's and Settings' defaults 0; no comet.history reads off in the monitor (no history half, no picture to History), in Settings › Map › History (off, off at first) and in History.take's keep; a saved 300 s wins in each; (MOD-2C6) one parser for both, a saved 45, 5 min or 7200 its nearest step in each");
 }
 
 // ---- 2. no masking: Settings › Show has the engine's six switches and the mod's own two, no Values row -----------------
