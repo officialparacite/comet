@@ -11,6 +11,7 @@
 //       or another part's doesn't; a render that throws is no cut.
 //    3. A picture's entries by path (list.js picIndex) made as it's committed, before any render of it.
 //    4. The chips' counts (main.js counts, alertCount) worked out in a relayout's or a commit's turn, never in a render.
+//    5. A pump that took a collection gets a turn of its own (the answer's apply, the stage after it go a turn on).
 //   node tests/mod/rendercut.mjs        (RC_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-rendercut.json's copy)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -73,8 +74,10 @@ function busy(seq, n, t1, flat = false) {
 // [..., "tree", "AB:4194304", ...]: the pump's place, then its buffer; REFUSE: the pump's size refused with a thrown null,
 // as QuickJS's out of memory can be.)
 const RealAB = globalThis.ArrayBuffer;
-const AB = { on: false, refuse: false, sizes: [] };
+// (SLOWNEXT: the pump's next buffer made to wait 3 ms on the real clock, as a collection would: the pump reads it as one.)
+const AB = { on: false, refuse: false, sizes: [], slowNext: false };
 globalThis.ArrayBuffer = new Proxy(RealAB, { construct(t, a, nt) {
+  if (AB.slowNext && a[0] === (P?.PUMP_BYTES ?? 4194304)) { AB.slowNext = false; const t0 = performance.now(); while (performance.now() - t0 < 3) { /* a collection's wait */ } }
   if (AB.on) { AB.sizes.push(a[0]); P?.PUMP?.trace?.push(`AB:${a[0]}`); if (AB.refuse && a[0] === (P?.PUMP_BYTES ?? 4194304)) throw null; }
   return Reflect.construct(t, a, nt);
 } });
@@ -275,6 +278,40 @@ if (on(4)) {
   noErrors(w);
   assert(takes > 0 && staged > 0 && inRender === 0, `the chips' live counts worked out in the relayout's or the commit's turn, never in a render (97ff15e3: the bar's render after a relayout or a Row life change counted them, afresh) (${inRender} of ${takes} passes over the counts in a render; ${staged} in a staged relayout)`);
   pass(`4: the chips' counts never worked out in a render (${takes} in relayouts and commits)`);
+}
+
+// ---- 5. a collection gets a turn of its own ---------------------------------------------------------------------------------
+// (plant-rc1: Herdr cut the first big picture's tree stage, 514 ms with a collection inside the whole laid out from the half.
+// A pump that took a collection (slow: the buffer's allocation made to wait 3 ms here) is followed by another turn before
+// the stage's work, and before an answer's apply.)
+if (on(5)) {
+  if (!P?.PUMP) assert.fail("5: no collection pump (pump.js)");
+  const STm = await import(modFile("stage"));
+  const w = await treeWorld(), m = w.monitor(), T1 = H().clock + 50;
+  // (Every sleep a turn: the stub's timers made by cx.sleep, logged in the pump's trace as "sleep".)
+  const tp = w.h.timers.push;
+  w.h.timers.push = function (...a) { if (a.some(t => t?.sleep)) P.PUMP.trace?.push("sleep"); return tp.apply(this, a); };
+  let halves = 0;
+  const half = m.treeHalf;
+  m.treeHalf = function (...a) { halves++; return half.apply(this, a); };
+  // (The answer's pump and the first stage gap's pump slow, as a collection.)
+  let slow = new Set(["answer", "gap"]);
+  P.PUMP.trace = [];
+  const tr = P.PUMP.trace, push = tr.push;
+  tr.push = function (...a) { const r = push.apply(this, a); if (a.length === 1 && slow.has(a[0])) { slow.delete(a[0]); AB.slowNext = true; } return r; };
+  m.workWas = 50;
+  const big = busy(1, 1200, T1);
+  w.core.push(big);
+  for (let i = 0; i < 400 && m.pic?.seq !== 1; i++) await w.frame(16);
+  const t = P.PUMP.trace.filter(x => !String(x).startsWith("AB:"));
+  P.PUMP.trace = null;
+  m.treeHalf = half; w.h.timers.push = tp;
+  noErrors(w);
+  const i0 = t.indexOf("answer"), iw = t.indexOf("whole"), g0 = t.indexOf("gap"), g1 = t.indexOf("gap", g0 + 1), v = t.indexOf("visible");
+  const okAnswer = i0 >= 0 && iw > i0 && t.slice(i0 + 1, iw).includes("sleep");
+  const okGap = g0 >= 0 && g1 > g0 && v > g1 && t.slice(g0 + 1, g1).includes("sleep") && !t.slice(g0 + 1, g1).includes("visible");
+  assert(okAnswer && okGap && m.pic?.seq === 1, `a collection in the answer's pump: its apply in a later turn; in a stage gap's pump: the stage in a later turn (97ff15e3: no pump) (answer ${okAnswer}, gap ${okGap}; ${JSON.stringify(t.slice(0, 24))})`);
+  pass("5: a collection gets a turn of its own (the answer's apply and the stage after a slow pump go a turn on)");
 }
 
 console.log(`rendercut: ${passed} passed`);

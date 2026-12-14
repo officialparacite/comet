@@ -58,7 +58,7 @@ import { tries, familyOf, tryOn, widthOf } from "./comets.js";
 import { core, trouble, hostWords } from "./engine.js";
 // ((RENDERCUT-2C) The collection pump (pump.js): before each stage, an answer's apply and a relayout made at once, and from
 // its timer while a copy is on screen.)
-import { pump, pumpArm, pumpLeave } from "./pump.js";
+import { pump, pumpArm, pumpLeave, PUMP_GC_MS } from "./pump.js";
 import { SettingsWindow, openSettings, TRY_KEYS, VIEW_ROWS, setTrailWidth, settingsOpen } from "./settings.js";
 import { DEFAULTS, DEAD, deadOf } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
@@ -1046,6 +1046,9 @@ export class Monitor {
       if (stale()) return;
       this.wake = null;
       if (a === undefined) continue;
+      // ((RENDERCUT-2C) The answer's pump took a collection (engine.js core: gc): its apply in the next turn, not in the one
+      // the collection and the parse had (a whole picture's Book is up to ~200 ms more).)
+      if (a.gc) { await idle(cx.sleep(STAGE_GAP_MS), "sleep"); if (stale()) return; }
       // ((MD) An engine from before E10 refuses --changes (bad_args, its words naming it): asked as before from now on (until a
       // picture of another run: an engine started again may know it), again at once.)
       // ((MOD-2C1) An engine with no runs (noRun: it refused --run) RUNLESS: with null, changesWay took the next picture's run
@@ -1210,7 +1213,8 @@ export class Monitor {
       return pic;
     }
     if (a?.kind === "picture") {
-      pump("whole");
+      // ((RENDERCUT-2C) Its pump, and when that took a collection the Book's take in the next turn (the slices' gap).)
+      if (pump("whole") >= PUMP_GC_MS && slice && !(await slice())) return undefined;
       const pic = B.whole(a, key);
       this.changesN.whole++;
       lateUsed(B);
@@ -1407,7 +1411,9 @@ export class Monitor {
       if (this.stage === St || !this.stage) this.stagingAt = Date.now();
       if (this.closed || this.gen !== St.gen || (St.relay && this.pic !== St.pic) || (St.run !== undefined && St.run !== this.chainRun)) { St.dead = true; return; }
       const left = this.gestureLeft();
-      if (left <= 0) return;
+      // ((RENDERCUT-2C) The pump in a turn of its own before the stage's: a collection it took (110-330 ms on the Cloud
+      // Desktop) gets this turn to itself, and the stage runs in the next, so the two never share Herdr's 500 ms a task.)
+      if (left <= 0) { if (pump("gap") < PUMP_GC_MS) return; continue; }
       await this.chainIdle(St, cx.sleep(left));
     }
   }

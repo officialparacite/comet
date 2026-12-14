@@ -178,5 +178,23 @@
   "main.js",
   "  cx?.timer?.after?.(0, () => pump(\"cut\"));\n",
   "  pump(\"cut\");\n"
+ ],
+ [
+  "RC-6a (RENDERCUT-2C, plant-rc1's cut task) a stage gap's pump that took a collection shares its turn with the stage",
+  "main.js",
+  "      if (left <= 0) { if (pump(\"gap\") < PUMP_GC_MS) return; continue; }",
+  "      if (left <= 0) { pump(\"gap\"); return; }"
+ ],
+ [
+  "RC-6b (plant-rc1) the answer's apply in the turn its pump's collection had",
+  "main.js",
+  "      if (a.gc) { await idle(cx.sleep(STAGE_GAP_MS), \"sleep\"); if (stale()) return; }",
+  "      if (false && a.gc) { await idle(cx.sleep(STAGE_GAP_MS), \"sleep\"); if (stale()) return; }"
+ ],
+ [
+  "RC-6c (plant-rc1) the answer's pump never says it collected",
+  "engine.js",
+  "  const gc = pump(\"answer\") >= PUMP_GC_MS;",
+  "  const gc = pump(\"answer\") < 0;"
  ]
 ]
