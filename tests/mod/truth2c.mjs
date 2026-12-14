@@ -52,6 +52,8 @@
 //  (19 and 20: part MERGE-2M2c2, each described above its section.)
 //  21. (part MERGE-2M2d1: M2M2B2-1's check) deaths in `/`'s tree while the space's row is lit by its own touch: the death's
 //      layout never keeps that row as it was (its own light's end kept, the life timer's next layout the same).
+//  22. (part MOD-2C5: MERGE-2M2d1's found case) the death that takes the index's last live place (`/` off with it) is laid
+//      out whole: no row of what died left drawn live (every field the same with the shortcuts off and on).
 //   node tests/mod/truth2c.mjs        (T2C_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-mod2c4.json's copy;
 //   T2C_PART: one part of 17; T2C_WAITING: 12's waiting cases)
 process.env.TZ = "UTC";
@@ -2105,6 +2107,63 @@ if (on(21)) {
   assert.deepEqual(seen, ["picture 1: space self to 5000", "x.txt's death (in `/`'s tree): space self to 5000", "y.txt's death: space self to 5000",
     "the space's own light's end: space plain", "later, z.txt alive: space plain"], "21: the space's row, lit by its own touch, keeps its own light's end through the deaths in `/`'s tree, then plain");
   pass("21 (MERGE-2M2d1, M2M2B2-1's check): deaths in `/`'s tree (below the space's tree, laid out by the death's layout from the layout before) never keep the space's row lit by its own touch as it was: every layout the same with the shortcuts off and on, every field, the life timer's next layout too (the row's own end at 5 s), then plain");
+}
+
+// ---- 22. (part MOD-2C5) the death that takes the index's last live place: laid out whole, nothing left drawn live ------
+// (MERGE-2M2d1's "Found, not fixed", its probe21b.mjs's scene B. A death that takes the index's last live places takes `/`
+// (the index's root, top) off with them, and the death's layout (tree.js deathsAlone) cut no row: its died loop skips each
+// dead place whose folder isn't live, and none is then. So the rows of what died stayed drawn until the next picture: at
+// 1222b26e the dead files' rows made dead (bare) while their folder's row (/vol) and `/` stayed live, 6 rows against the
+// whole layout's 4; in a space gone quiet after outside activity, the last outside rows drawn past their life.)
+// Two worlds, the shortcuts off and on, laid out at each death: the project's files' (the space's tree off, `/` live on);
+// y.txt's, /vol/sub with it (a dead place under a dead folder, /vol live: the death's layout from the layout before cuts
+// them); z.txt's and w.txt's (the last live places: /vol and `/` off with them, laid out whole); and later. Each row the
+// same, every field, and the life timer's next layout; from the last death on no row live (the picture holds nothing
+// alive) and nothing left for the timer.
+if (on(22)) {
+  const TR = mod.tree, TV = await import(modFile("treevis")), VW = await import(modFile("view")), LF = await import(modFile("life"));
+  const T = 1_800_000_000_000, B = "1@1", C = "1@1/cat", LIFE = 10_000;
+  // (cat read src/a.rs and src/b.rs in the project (to 2 s), and outside it /vol/sub/y.txt (to 4 s), /vol/z.txt and
+  // /vol/w.txt (to 9.9 s).)
+  const inside = [["src/a.rs", T - 8000], ["src/b.rs", T - 8000]], outside = [["/vol/sub/y.txt", T - 6000], ["/vol/z.txt", T - 100], ["/vol/w.txt", T - 100]];
+  const procs = [proc(B, "bash", [], { started: T - 60_000 }), proc(C, "cat", [...inside, ...outside].map(([p, t]) => [p, "read", t]), { parent: B, started: T - 9000 })];
+  const pic = picture(1, T, procs, inside.map(([p, t]) => entry(p, [[C, "read", 1, t]])), { outside: outside.map(([p, t]) => entry(p, [[C, "read", 1, t]])) });
+  const LAST = "the last live places' death (z.txt and w.txt: /vol and `/` off with them)";
+  const steps = [[T, "picture 1"], [T + 2001, "the project's files' death (the space's tree off)"], [T + 4001, "y.txt's death, /vol/sub with it (/vol live)"],
+    [T + 9901, LAST], [T + 12_000, "later"]];
+  const val = v => JSON.stringify(v, (k, x) => typeof x === "number" && !Number.isFinite(x) ? String(x) : x);
+  const sig = r => Object.keys(r).filter(k => k !== "cut").sort().map(k => `${k}=${val(r[k])}`);
+  const keys = L => L.rows.map(r => `${r.key || "the space's"}${r.live ? " live" : ""}`).join(", ");
+  const next = (L, now) => LF.nextLife(L, { now, ends: LF.endsOf(L, () => Infinity), flicker: LF.flickerMs(1), after: -Infinity });
+  const W = [false, true].map(fast => ({ fast, H: new VW.Health(), B: null, p: JSON.parse(JSON.stringify(pic)) }));
+  const deaths = [], timer = [], lit = [];
+  try {
+    for (const [now, what] of steps) {
+      let d = 0;
+      for (const w of W) {
+        const V = TV.treeVisible(w.p, { now, lens: null, count: null, whole: false, health: w.H, point: null });
+        TR.DEATHS.on = TR.LIGHTKEEP.on = w.fast;
+        const d0 = TR.DEATHS.n;
+        w.B = TR.treeLayout(w.p, { before: w.B, now, visible: V, log: TV.logOf(w.p), busyOpen: true, rowlife: LIFE / 1000, foldto: 1 });
+        if (w.fast) d = TR.DEATHS.n - d0;
+      }
+      deaths.push(`${what}: ${d}`);
+      const [A, Bn] = W.map(w => w.B.rows.map(sig));
+      assert.equal(Bn.length, A.length, `22 ${what}: as many rows with the shortcuts on (${Bn.length}: ${keys(W[1].B)}) as off (${A.length}: ${keys(W[0].B)})`);
+      for (let i = 0; i < A.length; i++) {
+        const j = A[i].findIndex((f, q) => f !== Bn[i][q]);
+        assert(j < 0, `22 ${what}: row ${W[0].B.rows[i].key || "the space's"} differs with the shortcuts on: ${Bn[i][j]} (off: ${A[i][j]})`);
+      }
+      const [n0, n1] = W.map(w => next(w.B, now));
+      assert.equal(val(n1), val(n0), `22 ${what}: the life timer's next layout the same with the shortcuts on as off`);
+      timer.push(`${what}: ${n1 ? `${n1.at - T}${n1.death ? " (a layout)" : ""}` : "none"}`);
+      lit.push(`${what}: ${W.map(w => w.B.rows.filter(r => r.live).length).join("/")} live of ${A.length}`);
+    }
+  } finally { TR.DEATHS.on = TR.LIGHTKEEP.on = true; }
+  assert.deepEqual(deaths.slice(2, 4), ["y.txt's death, /vol/sub with it (/vol live): 1", `${LAST}: 0`], `22: y.txt's death (/vol/sub with it) laid out by the death's layout from the layout before, the last live places' laid out whole (${deaths.join("; ")})`);
+  assert.deepEqual(lit.slice(3), [`${LAST}: 0/0 live of 4`, "later: 0/0 live of 4"], `22: from the last live places' death on no row live, the whole layout's 4 rows in both worlds (${lit.join("; ")})`);
+  assert.deepEqual(timer.slice(3), [`${LAST}: none`, "later: none"], `22: from the last live places' death on nothing left for the life timer (${timer.join("; ")})`);
+  pass("22 (MOD-2C5, MERGE-2M2d1's found case): the death that takes the index's last live place (`/` off with it) is laid out whole, no row of what died left drawn live: every layout the same with the shortcuts off and on, every field, the life timer's next layout too; y.txt's death before it (/vol/sub with it, /vol live) still the death's layout's");
 }
 
 console.log(`truth2c.mjs: ${passed} sections passed`);

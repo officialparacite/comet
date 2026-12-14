@@ -1186,6 +1186,10 @@ export function treeLayout(pic, o = {}) {
     const cut = new Uint8Array(n), up = new Set(), dead = [];
     for (const c of died) {
       const p = c.up0;
+      // ((MOD-2C5) A place that died with `/` (top): the index's last live places went, and no folder is left live to cut
+      // their rows from (the skip below), so they stayed drawn, their folders' and `/`'s live, until the next picture
+      // (truth2c 22). Laid out whole. (`/` dying alone, its own entry the last, is the bare rule's below: truth2c 18.))
+      if (p === top && !top.live) return no("the last live place");
       if (!p || !p.live) continue;
       const pi = byNode.get(p), i = byHead.get(kOf(c));
       if (pi === undefined || i === undefined || ds[i].parent !== ds[pi].key || ds[i].node?.live !== false) return no("a dead row not drawn on its own");

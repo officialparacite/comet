@@ -167,6 +167,8 @@ LIST_SUITES["muts-final.json"] = "final.mjs"
 # ((MERGE-2M2c1) Round 2c's merge, step 2's first half: History off by default, no masking, the engine's new shapes
 # (not_watched, held.details, rows' runs), the eye-off mark: tests/mod/merge2m2c1.mjs.)
 LIST_SUITES["muts-merge2m2c1.json"] = "merge2m2c1.mjs"
+# ((MOD-2C5) The death that takes the index's last live place (`/` off with it) laid out whole: tests/mod/truth2c.mjs 22.)
+LIST_SUITES["muts-mod2c5.json"] = "truth2c.mjs"
 SUITE = os.environ.get("COMET_SUITE", "verify.mjs")
 # ((CRASH3) How long the checks may run before they count as a hang: 90 s, or COMET_MUT_TIMEOUT (soak 15 runs ~80 s alone).)
 TIMEOUT = float(os.environ.get("COMET_MUT_TIMEOUT", "90"))
