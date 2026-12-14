@@ -149,8 +149,9 @@ export class Health {
       // ((MOD-2C3c, REV-MOD-2C3b finding 8) The counts kept are its `who`'s now (each the most it has said): the engine
       // keeps a file's newest WHO (5) touchers and forgets the count of one it lets go, so an id that left `who` goes here
       // too. Kept, a box every new process touches (a library each rustc reads) held one id a process for as long as it
-      // stayed (soak 31: 50,000 ids at 20 minutes, the heap +13 MB in 45), and a toucher back in `who`, its count
-      // started again, fed nothing. A box without `who` (its touch left out by the engine's budget) keeps them.)
+      // stayed (soak.mjs 31 at 4036c57: 50,282 ids at 20 minutes, 107,882 at 44, 1,321 in one box; node 22's heap +13 MB
+      // in 45 minutes), and a toucher back in `who`, its count started again, fed nothing. A box without `who` (its touch
+      // left out by the engine's budget) keeps them.)
       if (by) { for (const [id, k] of by) { const was = st.by.get(id) ?? 0; n += Math.max(0, k - was); if (was > k) by.set(id, was); } st.by = by; }
       else if (last !== null && (st.last === null || last > st.last)) n = 1;
       if (n > 0) {
