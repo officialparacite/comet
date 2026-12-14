@@ -1729,7 +1729,7 @@ fn others_off_are_dropped_and_counted_on_the_spaces_files() {
     let md = root(30, "/usr/libexec/mdworker_shared");
     s.open(5, &md, "/w/p/src/a.rs", false);
     s.open(6, &md, "/Users/o/Documents/x.txt", false);
-    s.at(7, md.clone(), What::Exec { exe: "/usr/libexec/mdworker_shared".into(), args: vec!["mdworker_shared".into()], given: None, real: None, script: None });
+    s.at(7, md.clone(), What::Exec { exe: "/usr/libexec/mdworker_shared".into(), args: vec!["mdworker_shared".into()], given: None, real: None, script: None, argc: None });
     let p = s.pic(10);
     assert!(file(&p, "src/a.rs").get("did").is_none());
     assert_eq!(p["held"]["others"], 1, "the project's file only");
@@ -1927,7 +1927,7 @@ fn others_a_sudo_command_says_root_with_the_switch_off() {
     // The owner's `sudo cat`: root's real and effective uid, his audit uid.
     let sudo = Proc { ruid: 0, euid: 0, ..proc(22, 20, "/usr/bin/sudo") };
     s.fork(30, &proc(20, 1, "/bin/zsh"), &Proc { ruid: UID, euid: UID, ..sudo.clone() });
-    s.at(31, Proc { ruid: UID, euid: UID, ..sudo.clone() }, What::Exec { exe: "/usr/bin/sudo".into(), args: vec!["sudo".into(), "cat".into()], given: None, real: None, script: None });
+    s.at(31, Proc { ruid: UID, euid: UID, ..sudo.clone() }, What::Exec { exe: "/usr/bin/sudo".into(), args: vec!["sudo".into(), "cat".into()], given: None, real: None, script: None, argc: None });
     s.open(32, &sudo, "/w/p/src/a.rs", false);
     let p = s.pic(40);
     assert_eq!(circle(&p, "sudo")["account"], "root");

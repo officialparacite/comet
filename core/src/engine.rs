@@ -732,7 +732,7 @@ impl Engine {
                     self.moved(k, t);
                 }
             }
-            What::Exec { exe, args, given, real, script } => {
+            What::Exec { exe, args, given, real, script, argc } => {
                 // The files the kernel opened to run it (Linux's What::Run,
                 // before this line): a `#!` script's first, before the
                 // program's own (part ENG-2C4).
@@ -754,7 +754,7 @@ impl Engine {
                 // run.sh).
                 let own = self.procs.list[p].execs > 0;
                 let kept = self.procs.list[p].script.clone().filter(|s| own && script.is_none() && args.iter().skip(1).any(|a| names_script(a, s)));
-                if self.procs.exec(p, exe, args) {
+                if self.procs.exec(p, exe, args, *argc) {
                     self.moved(p, t);
                 }
                 self.procs.ran(p, given.clone(), real.clone(), script.clone().or(kept));
@@ -1205,7 +1205,7 @@ impl Engine {
             ppid: pr.parent.map(|u| self.procs.list[u].pid),
             name: pr.name.clone(),
             argv: picture::short_args(&pr.argv),
-            argc: pr.argv.len(),
+            argc: pr.argc,
             terminal: term.address.clone(),
             space: self.herdr.spaces[si].id.clone(),
             si,

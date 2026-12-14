@@ -1180,7 +1180,7 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> (Vec<ProcEntry>, Vec
         // Whole Mac: a process no longer tracked, as it was then (its name,
         // command line, and its terminal's tab and agent).
         let kept = w.kept.get(&rep);
-        let (rname, rargv) = kept.map_or((r.name.as_str(), r.argv.as_slice()), |k| (k.name.as_str(), k.argv.as_slice()));
+        let (rname, rargv, rargc) = kept.map_or((r.name.as_str(), r.argv.as_slice(), r.argc), |k| (k.name.as_str(), k.argv.as_slice(), k.argc));
         // (Its program's files as they were then too: part ENG-2C4.)
         let [given, real, script] = kept.map_or([&r.given, &r.real, &r.script], |k| [&k.ran[0], &k.ran[1], &k.ran[2]]);
         let name = if circle.top { rname.to_string() } else { circle.name.clone() };
@@ -1261,7 +1261,7 @@ fn procs(b: &Build, w: &Watched, inp: &Inputs, now: i64) -> (Vec<ProcEntry>, Vec
                 id: circle.id.clone(),
                 pid: r.pid,
                 name,
-                argc: rargv.len(),
+                argc: rargc,
                 argv: short_args(rargv),
                 terminal: term,
                 tab,
@@ -1393,9 +1393,9 @@ fn run_lists(b: &Build, w: &Watched, inp: &Inputs, now: i64, seen: &HashSet<usiz
         match x {
             RunAt::P(p) => {
                 let pr = &ps.list[p];
-                let argv = w.kept.get(&p).map_or(pr.argv.as_slice(), |k| k.argv.as_slice());
+                let (argv, argc) = w.kept.get(&p).map_or((pr.argv.as_slice(), pr.argc), |k| (k.argv.as_slice(), k.argc));
                 let up = pr.parent.map(|u| ps.list[u].key.clone());
-                (pr.start, GoneRun { key: pr.key.clone(), up, ended: pr.ended.map(ms), argc: argv.len(), argv: run_args(argv), shown: false })
+                (pr.start, GoneRun { key: pr.key.clone(), up, ended: pr.ended.map(ms), argc, argv: run_args(argv), shown: false })
             }
             RunAt::R(r) => {
                 let i = keys.info(r).cloned().unwrap_or_default();
@@ -1482,7 +1482,7 @@ fn run_entry(w: &Watched, inp: &Inputs, p: Pidx) -> RunEntry {
     let ps = inp.procs;
     let r = &ps.list[p];
     let kept = w.kept.get(&p);
-    let argv = kept.map_or(r.argv.as_slice(), |k| k.argv.as_slice());
+    let (argv, argc) = kept.map_or((r.argv.as_slice(), r.argc), |k| (k.argv.as_slice(), k.argc));
     let [given, real, script] = kept.map_or([&r.given, &r.real, &r.script], |k| [&k.ran[0], &k.ran[1], &k.ran[2]]);
     let spell = |x: &Option<String>| x.as_deref().map(|f| display(f, inp.home, inp.tmp));
     RunEntry {
@@ -1490,7 +1490,7 @@ fn run_entry(w: &Watched, inp: &Inputs, p: Pidx) -> RunEntry {
         up: r.parent.map(|u| ps.list[u].key.clone()),
         started: ms(r.start),
         ended: r.ended.map(ms),
-        argc: argv.len(),
+        argc,
         argv: short_args(argv),
         exe: spell(given),
         real: spell(real),

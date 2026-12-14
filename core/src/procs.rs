@@ -28,6 +28,10 @@ pub struct Process {
     pub name: String,
     pub exe: String,
     pub argv: Vec<String>,
+    /// How many words its command line had: `argv`'s, or more when its
+    /// watcher sent only the first (Linux's exec line: 1,020 bytes of them
+    /// at most, and ARGC; part ENG-2C10).
+    pub argc: usize,
     /// The terminal whose family it's in (an index into Herdr's terminals).
     pub terminal: Option<usize>,
     /// It's that terminal's shell.
@@ -228,6 +232,7 @@ impl Procs {
             parent,
             name,
             exe: p.exe.clone(),
+            argc: argv.len(),
             argv,
             terminal,
             root,
@@ -285,9 +290,9 @@ impl Procs {
         let argv = self.list[parent].argv.clone();
         let c = self.make(child, Some(parent), argv, None);
         let up = &self.list[parent];
-        let (given, real, script) = (up.given.clone(), up.real.clone(), up.script.clone());
+        let (given, real, script, argc) = (up.given.clone(), up.real.clone(), up.script.clone(), up.argc);
         let p = &mut self.list[c];
-        (p.given, p.real, p.script) = (given, real, script);
+        (p.given, p.real, p.script, p.argc) = (given, real, script, argc);
         (c, Vec::new())
     }
 
@@ -333,7 +338,7 @@ impl Procs {
     /// with the same arguments is a program handing over to another, as
     /// macOS's /bin/sh starts bash: the process takes that program's name.
     /// Says whether the name changed (its circle does then).
-    pub fn exec(&mut self, i: Pidx, exe: &str, args: &[String]) -> bool {
+    pub fn exec(&mut self, i: Pidx, exe: &str, args: &[String], argc: Option<usize>) -> bool {
         let p = &mut self.list[i];
         let handover = p.execs > 0 && p.argv == args && !exe.is_empty();
         let by = args.first().map(|a| base(a).trim_start_matches('-')).filter(|n| !n.is_empty());
@@ -344,6 +349,7 @@ impl Procs {
             p.exe = exe.to_string();
         }
         p.argv = args.to_vec();
+        p.argc = argc.unwrap_or(args.len());
         p.execs += 1;
         renamed
     }
@@ -411,7 +417,7 @@ mod tests {
         assert!(ps.list[shell].root);
         assert_eq!(ps.list[shell].terminal, Some(0));
         let child = ps.fork(shell, &p(101, 2, 100, "/bin/zsh")).0;
-        ps.exec(child, "/usr/bin/git", &["git".into(), "status".into()]);
+        ps.exec(child, "/usr/bin/git", &["git".into(), "status".into()], None);
         let grandchild = ps.fork(child, &p(102, 3, 101, "/usr/bin/git")).0;
         assert_eq!(ps.list[grandchild].terminal, Some(0));
         assert_eq!(ps.list[grandchild].argv, ["git", "status"], "a fork keeps the arguments");
@@ -439,14 +445,14 @@ mod tests {
         let shell = ps.get(&p(100, 1, 1, "/bin/bash"));
         let c = ps.fork(shell, &p(101, 2, 100, "/bin/bash")).0;
         let key = ps.list[c].key.clone();
-        ps.exec(c, "/bin/sh", &["sh".into(), "-c".into(), "x".into()]);
-        ps.exec(c, "/bin/bash", &["sh".into(), "-c".into(), "x".into()]);
+        ps.exec(c, "/bin/sh", &["sh".into(), "-c".into(), "x".into()], None);
+        ps.exec(c, "/bin/bash", &["sh".into(), "-c".into(), "x".into()], None);
         assert_eq!(ps.list.len(), 2);
         assert_eq!(ps.list[c].key, key, "the process keeps its id");
         assert_eq!((ps.list[c].name.as_str(), ps.list[c].exe.as_str()), ("bash", "/bin/bash"), "and takes the newer name");
         // A forked child run with its parent's arguments is no handover.
         let d = ps.fork(c, &p(102, 3, 101, "/bin/bash")).0;
-        ps.exec(d, "/bin/zsh", &["sh".into(), "-c".into(), "x".into()]);
+        ps.exec(d, "/bin/zsh", &["sh".into(), "-c".into(), "x".into()], None);
         assert_eq!(ps.list[d].name, "sh");
     }
 
@@ -455,13 +461,13 @@ mod tests {
         // In the scene, rustc's `cc` came as /usr/bin/git, and cargo as rustup.
         let mut ps = Procs::new(&[]);
         let a = ps.get(&p(300, 1, 1, "/rustc"));
-        ps.exec(a, "/usr/bin/git", &["cc".into(), "x.o".into()]);
+        ps.exec(a, "/usr/bin/git", &["cc".into(), "x.o".into()], None);
         assert_eq!(ps.list[a].name, "cc");
-        ps.exec(a, "/Users/owner/.cargo/bin/rustup", &["/Users/owner/.cargo/bin/cargo".into(), "test".into()]);
+        ps.exec(a, "/Users/owner/.cargo/bin/rustup", &["/Users/owner/.cargo/bin/cargo".into(), "test".into()], None);
         assert_eq!(ps.list[a].name, "cargo");
-        ps.exec(a, "/bin/zsh", &["-zsh".into()]);
+        ps.exec(a, "/bin/zsh", &["-zsh".into()], None);
         assert_eq!(ps.list[a].name, "zsh", "a login shell's dash");
-        ps.exec(a, "/bin/ls", &[]);
+        ps.exec(a, "/bin/ls", &[], None);
         assert_eq!(ps.list[a].name, "ls");
     }
 

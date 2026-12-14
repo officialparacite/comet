@@ -315,7 +315,10 @@ open at once).
     such touch.
   Command lines are whole: a process entry's `argv` and each `execs` entry's `argv` are the
   command line as typed, every word whole, cut only as pictures cut a long word (16 words, 256
-  characters a word, ending in `…`); nothing in them is masked or held back. An old
+  characters a word, ending in `…`); nothing in them is masked or held back. `argc` (a process
+  entry's, a run's, an `execs` entry's) is every word the program had, those `argv` leaves out
+  too: on Linux the watcher's ARGC, since its exec line holds the first 1,020 bytes of the words
+  at most (the last one it cut ending in `…`; part ENG-2C10). An old
   settings.json's `show.values` is passed over whatever its value (doctor's settings line says
   so), and the next `comet-core settings` change writes the file without it; `settings show
   values on|off` is refused. An exec's environment is never kept or shown.

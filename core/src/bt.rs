@@ -1238,9 +1238,11 @@ impl Reader {
                         None => list.push("…".to_string()),
                     }
                 }
-                let _ = argc;
+                // ARGC is every word the program had, those past the 1,020
+                // bytes sent too (part ENG-2C10, the review of ENG-2C9, its
+                // finding 5: a long rustc line counted only the words it got).
                 sh.keep(key, exe.clone());
-                give(self, What::Exec { exe, args: list, given, real, script: None });
+                give(self, What::Exec { exe, args: list, given, real, script: None, argc: Some(argc as usize) });
             }
             Body::Ended => {
                 sh.ended(key, t);
@@ -1503,7 +1505,7 @@ mod tests {
                 What::SetMode { path: st("/a"), node: Node::File },
                 What::SetOwner { path: st("/a"), node: Node::Unknown },
                 What::Fork { child },
-                What::Exec { exe: st("/usr/bin/ls"), args: vec![st("ls"), st("-l")], given: None, real: Some(st("/usr/bin/ls")), script: None },
+                What::Exec { exe: st("/usr/bin/ls"), args: vec![st("ls"), st("-l")], given: None, real: Some(st("/usr/bin/ls")), script: None, argc: Some(2) },
                 What::Exit,
                 What::Close { path: st("/a"), modified: true, node: Node::File },
                 What::Readdir { path: st("/d") },
@@ -1589,12 +1591,13 @@ mod tests {
     fn args_cut_at_1020_say_so_and_never_hold_the_environment() {
         let mut t = String::from(H);
         let hex = |b: &[u8]| b.iter().map(|c| format!("\\x{c:02x}")).collect::<String>();
-        t += &format!("{} 1 {} 2 2000 {}\n", head('x', 0, 1, 6_000_000_001, 7), s(b"/usr/bin/cc"), hex(b"cc\0-o"));
+        t += &format!("{} 1 {} 300 2000 {}\n", head('x', 0, 1, 6_000_000_001, 7), s(b"/usr/bin/cc"), hex(b"cc\0-o"));
         t += &format!("{} 0 {} 0 0 \n", head('x', 0, 2, 6_000_000_002, 7), s(b"./run"));
         let (ev, r) = read(t.as_bytes());
         // (Part ENG-2C4) HOW 1: the file's real path; HOW 0: the path as given.
-        assert_eq!(ev[0].what, What::Exec { exe: "/usr/bin/cc".into(), args: vec!["cc".into(), "-o…".into()], given: None, real: Some("/usr/bin/cc".into()), script: None });
-        assert_eq!(ev[1].what, What::Exec { exe: "./run".into(), args: vec![], given: Some("./run".into()), real: None, script: None });
+        // (Part ENG-2C10) ARGC: all 300 words cc had, two of them sent.
+        assert_eq!(ev[0].what, What::Exec { exe: "/usr/bin/cc".into(), args: vec!["cc".into(), "-o…".into()], given: None, real: Some("/usr/bin/cc".into()), script: None, argc: Some(300) });
+        assert_eq!(ev[1].what, What::Exec { exe: "./run".into(), args: vec![], given: Some("./run".into()), real: None, script: None, argc: Some(0) });
         assert_eq!(r.counts.args_cut, 1);
     }
 

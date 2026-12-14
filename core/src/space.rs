@@ -934,6 +934,8 @@ pub struct Ctx<'a> {
 pub struct Kept {
     pub name: String,
     pub argv: Vec<String>,
+    /// How many words its command line had (procs::Process's `argc`).
+    pub argc: usize,
     pub tab: Option<String>,
     pub agent: Option<String>,
     /// What its exec said of its program then (part ENG-2C4): the path
@@ -1442,7 +1444,7 @@ impl Watched {
     /// tracked), whatever it runs next and whatever Herdr says next.
     pub fn keep_as_is(&mut self, procs: &Procs, p: Pidx, tab: Option<String>, agent: Option<String>) {
         let pr = &procs.list[p];
-        self.kept.entry(p).or_insert_with(|| Kept { name: pr.name.clone(), argv: pr.argv.clone(), tab, agent, ran: [pr.given.clone(), pr.real.clone(), pr.script.clone()] });
+        self.kept.entry(p).or_insert_with(|| Kept { name: pr.name.clone(), argv: pr.argv.clone(), argc: pr.argc, tab, agent, ran: [pr.given.clone(), pr.real.clone(), pr.script.clone()] });
     }
 
     /// Whole Mac: process `p`, kept as it was, acts while tracked again (the
@@ -1609,13 +1611,13 @@ impl Watched {
     /// (else `was`'s, the one it was in last).
     fn run_info(&self, procs: &Procs, p: Pidx, was: Option<&crate::touch::RunInfo>) -> crate::touch::RunInfo {
         let pr = &procs.list[p];
-        let argv = self.kept.get(&p).map_or(pr.argv.as_slice(), |k| k.argv.as_slice());
+        let (argv, argc) = self.kept.get(&p).map_or((pr.argv.as_slice(), pr.argc), |k| (k.argv.as_slice(), k.argc));
         crate::touch::RunInfo {
             p,
             start: pr.start,
             ended: pr.ended,
             up: pr.parent.and_then(|u| self.run_keys.find(&procs.list[u].key)).unwrap_or(crate::touch::NO_RUN),
-            argc: argv.len(),
+            argc,
             argv: crate::picture::run_args(argv),
             circle: self.pcircle.get(&p).copied().or(was.and_then(|w| w.circle)),
         }

@@ -1250,3 +1250,36 @@ fn eng2c9_a_processs_key_stays_the_same_across_a_clock_set_between_two_serves() 
     assert_eq!((&key2, &shell2), (&key1, &shell1), "the cat's run and the shell's circle keep their keys");
     assert!((started2 - started1 - 3_600_000).abs() <= 5, "the start shown follows the wall clock: {started1} then {started2}");
 }
+
+#[test]
+fn eng2c10_a_long_command_line_counts_every_word_it_had() {
+    // (Part ENG-2C10, REV-ENG-2C9's finding 5) The watcher's exec line holds
+    // 1,020 bytes of a program's arguments at most, and ARGC whole: a rustc
+    // of 300 words (about 5 KB) came as its first 64 or so, and the picture
+    // said `argc` 64, though the contract has `argc` all the words it had
+    // (as the Mac's eslogger sends them). The circle and its run say 300.
+    let mut f = Fake::new("e2c10-argc");
+    f.start();
+    f.run_ok(&["open", "--space", "sp1"]);
+    wait_for("events.pipe read", Duration::from_secs(8), || f.want("events").exists() && read_end(&f.run.join("events.pipe")));
+    let words: Vec<String> = std::iter::once("rustc".to_string()).chain((1..300).map(|i| format!("--cfg=feature{i:03}"))).collect();
+    let area: Vec<u8> = words.iter().flat_map(|w| w.bytes().chain(std::iter::once(0))).collect();
+    let hex: String = area[..1020].iter().map(|b| format!("\\x{b:02x}")).collect();
+    let (shell_start, kid) = (f.boot0 - 30_000_000_000, f.boot0 - 1_000_000_000);
+    let mut text = f.header("events");
+    text += &f.line('f', SHELL, shell_start, 1, &format!("4243 {kid} {SHELL}"));
+    text += &f.line('x', 4243, kid, SHELL, &format!("1 {} 300 {} {hex}", s("/usr/bin/rustc"), area.len()));
+    text += &f.line('o', 4243, kid, SHELL, &format!("1 100644 {}", s(&format!("{}/src/a.rs", f.proj.display()))));
+    f.write("events.pipe", &text);
+    let mut pic = Value::Null;
+    wait_for("a.rs read", Duration::from_secs(10), || {
+        pic = f.run_ok(&["next", "--space", "sp1"]);
+        pic["files"].as_array().is_some_and(|a| a.iter().any(|x| x["path"] == "src/a.rs" && x["who"].is_array()))
+    });
+    f.stop();
+    let rustc = pic["procs"].as_array().unwrap().iter().find(|c| c["name"] == "rustc").unwrap_or_else(|| panic!("no rustc: {}", pic["procs"]));
+    let got = rustc["argv"].as_array().unwrap();
+    assert_eq!((got.len(), got[0].as_str(), got[1].as_str()), (16, Some("rustc"), Some("--cfg=feature001")), "{rustc}");
+    let run = rustc["runs"].as_array().and_then(|r| r.first()).unwrap_or_else(|| panic!("no runs: {rustc}"));
+    assert_eq!((&rustc["argc"], &run["argc"]), (&serde_json::json!(300), &serde_json::json!(300)), "every word rustc had: {rustc}");
+}

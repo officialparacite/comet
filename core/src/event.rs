@@ -118,8 +118,11 @@ pub enum What {
     /// wasn't seen, its HOW 0); `real`, the file it runs, links followed
     /// (eslogger's `target.executable`; Linux's when its HOW is 1); `script`,
     /// the `#!` script run (eslogger's `script`; on Linux the engine has it
-    /// from the exec's opens, What::Run).
-    Exec { exe: String, args: Vec<String>, given: Option<String>, real: Option<String>, script: Option<String> },
+    /// from the exec's opens, What::Run). `argc`: how many words the
+    /// program had, when the watcher sent fewer than all (Linux's ARGC: its
+    /// line holds 1,020 bytes of them at most; part ENG-2C10, the review of
+    /// ENG-2C9, its finding 5); None: `args` are every one (eslogger's).
+    Exec { exe: String, args: Vec<String>, given: Option<String>, real: Option<String>, script: Option<String>, argc: Option<usize> },
     /// A file the kernel opened to run a program (Linux's watcher: an open
     /// with FLAGS 16, before its exec's line): the program, a `#!` script and
     /// its interpreter, the ELF interpreter. A library-kind read (part
@@ -208,7 +211,7 @@ pub fn parse(line: &[u8]) -> Result<Event> {
             let real = (!exe.is_empty()).then(|| exe.clone());
             let given = x.dyld_exec_path.filter(|g| !g.is_empty()).map(Cow::into_owned);
             let script = x.script.map(|f| f.path.into_owned()).filter(|s| !s.is_empty());
-            What::Exec { exe, args: x.args.into_iter().map(Cow::into_owned).collect(), given, real, script }
+            What::Exec { exe, args: x.args.into_iter().map(Cow::into_owned).collect(), given, real, script, argc: None }
         }
         RawBody::Fork(f) => What::Fork { child: proc_of(Some(f.child))? },
         RawBody::Exit => What::Exit,
@@ -530,7 +533,7 @@ mod tests {
     #[test]
     fn keeps_exec_args_and_drops_its_environment() {
         let e = parse(line(r#"{"exec":{"env":["TOKEN=secret"],"args":["sh","-c","a\\b \"c\"\nd"],"target":{"audit_token":{"pid":40},"start_time":"2026-12-08T12:08:54.001511Z","executable":{"path":"/bin/bash"}}}}"#).as_bytes()).unwrap();
-        assert_eq!(e.what, What::Exec { exe: "/bin/bash".into(), args: vec!["sh".into(), "-c".into(), "a\\b \"c\"\nd".into()], given: None, real: Some("/bin/bash".into()), script: None });
+        assert_eq!(e.what, What::Exec { exe: "/bin/bash".into(), args: vec!["sh".into(), "-c".into(), "a\\b \"c\"\nd".into()], given: None, real: Some("/bin/bash".into()), script: None, argc: None });
         assert!(!format!("{e:?}").contains("secret"));
     }
 

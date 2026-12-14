@@ -78,7 +78,7 @@ impl S {
         let c = proc(pid, shell, "/bin/zsh");
         self.at(ms + 1, &sh, What::Fork { child: c.clone() });
         let exe = format!("/usr/bin/{name}");
-        self.at(ms + 2, &c, What::Exec { exe: exe.clone(), args: vec![name.into()], given: None, real: None, script: None });
+        self.at(ms + 2, &c, What::Exec { exe: exe.clone(), args: vec![name.into()], given: None, real: None, script: None, argc: None });
         proc(pid, shell, &exe)
     }
     fn pic(&mut self, space: usize, ms: i64) -> Value {
@@ -191,7 +191,7 @@ fn tracking_starts_and_stops_and_no_terminal_tracked_means_no_procs() {
     // A child of a child is in the family too (descendants included).
     let grand = proc(32, 31, "/bin/sh");
     s.at(510, &b, What::Fork { child: grand.clone() });
-    s.at(520, &grand, What::Exec { exe: "/usr/bin/touch".into(), args: vec!["touch".into()], given: None, real: None, script: None });
+    s.at(520, &grand, What::Exec { exe: "/usr/bin/touch".into(), args: vec!["touch".into()], given: None, real: None, script: None, argc: None });
     s.open(530, &proc(32, 31, "/usr/bin/touch"), "/private/tmp/deep", true);
     assert!(touched(&s.pic(1, 600)).contains(&"private/tmp/deep".to_string()));
     // t3 no longer tracked: what it did stays (the record), what it does next doesn't come.
@@ -222,9 +222,9 @@ fn a_held_process_shows_nothing_it_runs_after_its_terminal_stops_being_tracked()
     s.e.set_tracked(Vec::new());
     let off = s.pic(1, 200);
     let shell = proc(10, 1, "/bin/zsh");
-    s.at(300, &cc, What::Exec { exe: "/usr/bin/curl".into(), args: ["curl", "-H", "Authorization: Bearer abc123", "https://x.example"].map(String::from).to_vec(), given: None, real: None, script: None });
-    s.at(301, &make, What::Exec { exe: "/usr/bin/make".into(), args: ["make", "--password", "hunter2"].map(String::from).to_vec(), given: None, real: None, script: None });
-    s.at(302, &shell, What::Exec { exe: "/usr/bin/ssh".into(), args: ["ssh", "prod-db"].map(String::from).to_vec(), given: None, real: None, script: None });
+    s.at(300, &cc, What::Exec { exe: "/usr/bin/curl".into(), args: ["curl", "-H", "Authorization: Bearer abc123", "https://x.example"].map(String::from).to_vec(), given: None, real: None, script: None, argc: None });
+    s.at(301, &make, What::Exec { exe: "/usr/bin/make".into(), args: ["make", "--password", "hunter2"].map(String::from).to_vec(), given: None, real: None, script: None, argc: None });
+    s.at(302, &shell, What::Exec { exe: "/usr/bin/ssh".into(), args: ["ssh", "prod-db"].map(String::from).to_vec(), given: None, real: None, script: None, argc: None });
     let mac = s.pic(1, 400);
     let procs = mac["procs"].as_array().unwrap();
     let text = mac["procs"].to_string();
@@ -282,7 +282,7 @@ fn a_held_process_that_ended_while_off_stays_as_it_was_kept_when_tracked_again()
     let cc_id = before["procs"].as_array().unwrap().iter().find(|c| c["name"] == "cc").unwrap()["id"].clone();
     assert_eq!(before["alerts"][0]["proc"], cc_id, "{}", before["alerts"]);
     s.e.set_tracked(Vec::new());
-    s.at(300, &cc, What::Exec { exe: "/usr/bin/curl".into(), args: ["curl", "-H", "Authorization: Bearer abc123", "https://x.example"].map(String::from).to_vec(), given: None, real: None, script: None });
+    s.at(300, &cc, What::Exec { exe: "/usr/bin/curl".into(), args: ["curl", "-H", "Authorization: Bearer abc123", "https://x.example"].map(String::from).to_vec(), given: None, real: None, script: None, argc: None });
     s.at(310, &proc(11, 10, "/usr/bin/curl"), What::Exit);
     s.e.set_tracked(vec!["t1".into()]);
     // A late line of its own (a close, on the close watcher's pipe) comes
@@ -438,7 +438,7 @@ fn a_kept_process_stays_in_its_circle_until_it_acts_while_tracked() {
     let cc = s.child(1, 10, 11, "cc");
     s.open(10, &cc, "/private/tmp/a.o", true);
     s.e.set_tracked(Vec::new());
-    s.at(100, &cc, What::Exec { exe: "/usr/bin/curl".into(), args: ["curl", "x.example"].map(String::from).to_vec(), given: None, real: None, script: None });
+    s.at(100, &cc, What::Exec { exe: "/usr/bin/curl".into(), args: ["curl", "x.example"].map(String::from).to_vec(), given: None, real: None, script: None, argc: None });
     s.e.set_tracked(vec!["t1".into()]);
     let before = s.pic(1, 200);
     assert!(!before["procs"].to_string().contains("curl"), "{}", before["procs"]);
@@ -637,4 +637,28 @@ fn eng2c3_init_has_a_root_entry_and_a_sensitive_folder_alerts() {
     let out: Vec<&str> = p["outside"].as_array().unwrap().iter().filter(|f| f["folder"] == true).map(|f| f["path"].as_str().unwrap()).collect();
     assert_eq!(out, ["~/.ssh", "~/projects", "~/projects/sub", "/"], "{}", p["outside"]);
     assert_eq!(p["alerts"].as_array().unwrap().iter().map(|a| a["path"].as_str().unwrap()).collect::<Vec<_>>(), ["~/.ssh"]);
+}
+
+/// (Part ENG-2C10, the review of ENG-2C9's finding 5) A held process keeps
+/// the word count it had, as its command line: Linux's rustc of 300 words,
+/// 40 of them sent, held as it was once t1 isn't tracked, then running
+/// cc: its circle still says rustc's 300.
+#[test]
+fn eng2c10_a_held_process_keeps_the_words_it_had() {
+    let mut s = S { e: engine(&["t1"]), seq: 0 };
+    let sh = proc(10, 1, "/bin/zsh");
+    s.at(1, &sh, What::Other("lookup".into()));
+    let c = proc(11, 10, "/bin/zsh");
+    s.at(2, &sh, What::Fork { child: c.clone() });
+    let args: Vec<String> = std::iter::once("rustc".to_string()).chain((1..40).map(|i| format!("--cfg=f{i}"))).collect();
+    s.at(3, &c, What::Exec { exe: "/usr/bin/rustc".into(), args, given: None, real: None, script: None, argc: Some(300) });
+    let rc = proc(11, 10, "/usr/bin/rustc");
+    s.open(10, &rc, "/private/tmp/build/out.o", true);
+    s.e.set_tracked(Vec::new());
+    s.at(300, &rc, What::Exec { exe: "/usr/bin/cc".into(), args: vec!["cc".into(), "-c".into()], given: None, real: None, script: None, argc: None });
+    let mac = s.pic(1, 400);
+    let held = mac["procs"].as_array().unwrap().iter().find(|c| c["name"] == "rustc").unwrap_or_else(|| panic!("{}", mac["procs"]));
+    assert_eq!((&held["argc"], held["argv"].as_array().map(Vec::len)), (&serde_json::json!(300), Some(16)), "{held}");
+    let run = held["runs"].as_array().and_then(|r| r.iter().find(|r| r["key"] == "11@11")).unwrap_or_else(|| panic!("{held}"));
+    assert_eq!(run["argc"], 300, "its run, as it was kept");
 }

@@ -77,7 +77,7 @@ impl S {
         self.at(ms, parent.clone(), What::Fork { child: child.clone() });
     }
     pub(crate) fn exec(&mut self, ms: i64, p: &Proc, exe: &str, args: &[&str]) {
-        self.at(ms, p.clone(), What::Exec { exe: exe.into(), args: args.iter().map(|a| a.to_string()).collect(), given: None, real: None, script: None });
+        self.at(ms, p.clone(), What::Exec { exe: exe.into(), args: args.iter().map(|a| a.to_string()).collect(), given: None, real: None, script: None, argc: None });
     }
     pub(crate) fn exit(&mut self, ms: i64, p: &Proc) {
         self.at(ms, p.clone(), What::Exit);
@@ -4803,11 +4803,11 @@ fn eng2c4_each_process_says_the_file_it_runs_and_reads_it_as_a_library_read() {
         let eza = proc(11, 10, "/bin/zsh");
         s.fork(2, &shell, &eza);
         let cellar = "/opt/homebrew/Cellar/eza/0.23.4/bin/eza";
-        s.at(3, eza.clone(), What::Exec { exe: cellar.into(), args: vec!["eza".into()], given: Some("/opt/homebrew/bin/eza".into()), real: Some(cellar.into()), script: None });
+        s.at(3, eza.clone(), What::Exec { exe: cellar.into(), args: vec!["eza".into()], given: Some("/opt/homebrew/bin/eza".into()), real: Some(cellar.into()), script: None, argc: None });
         // ./run.sh on the Mac: env is the program, run.sh its script.
         let sh = proc(12, 10, "/bin/zsh");
         s.fork(4, &shell, &sh);
-        s.at(5, sh.clone(), What::Exec { exe: "/usr/bin/env".into(), args: vec!["/usr/bin/env".into(), "bash".into(), "./run.sh".into()], given: Some("/usr/bin/env".into()), real: Some("/usr/bin/env".into()), script: Some("/w/p/run.sh".into()) });
+        s.at(5, sh.clone(), What::Exec { exe: "/usr/bin/env".into(), args: vec!["/usr/bin/env".into(), "bash".into(), "./run.sh".into()], given: Some("/usr/bin/env".into()), real: Some("/usr/bin/env".into()), script: Some("/w/p/run.sh".into()), argc: None });
         s.open(5, &sh, "/w/p/run.sh", false); // (bash, later, reading its script: a comet)
         // ./run.sh on Linux (in t2): the kernel's opens of the script, env and ld.so, then the exec's line (HOW 1).
         let zsh = proc(20, 1, "/bin/zsh");
@@ -4817,7 +4817,7 @@ fn eng2c4_each_process_says_the_file_it_runs_and_reads_it_as_a_library_read() {
         for f in ["/w/p/run.sh", "/usr/bin/env", "/usr/lib/ld-linux-x86-64.so.2"] {
             s.at(7, lx.clone(), What::Run { path: f.into(), node: Node::File });
         }
-        s.at(7, lx.clone(), What::Exec { exe: "/usr/bin/env".into(), args: vec!["/usr/bin/env".into(), "bash".into(), "./run.sh".into()], given: None, real: Some("/usr/bin/env".into()), script: None });
+        s.at(7, lx.clone(), What::Exec { exe: "/usr/bin/env".into(), args: vec!["/usr/bin/env".into(), "bash".into(), "./run.sh".into()], given: None, real: Some("/usr/bin/env".into()), script: None, argc: None });
         s.open(7, &lx, "/w/p/run.sh", false);
         // A child before its exec runs its parent's program.
         let kid = proc(14, 11, "/bin/zsh");
@@ -4994,11 +4994,11 @@ fn eng2c5_a_script_run_through_env_names_its_file_beside_the_shells_subshells() 
     for f in ["/w/p/run.sh", "/usr/bin/env", "/usr/lib/ld-linux-x86-64.so.2"] {
         s.at(11, run.clone(), What::Run { path: f.into(), node: Node::File });
     }
-    s.at(11, run.clone(), What::Exec { exe: "/usr/bin/env".into(), args: vec!["/usr/bin/env".into(), "bash".into(), "./run.sh".into()], given: None, real: Some("/usr/bin/env".into()), script: None });
+    s.at(11, run.clone(), What::Exec { exe: "/usr/bin/env".into(), args: vec!["/usr/bin/env".into(), "bash".into(), "./run.sh".into()], given: None, real: Some("/usr/bin/env".into()), script: None, argc: None });
     for f in ["/usr/bin/bash", "/usr/lib/ld-linux-x86-64.so.2"] {
         s.at(12, run.clone(), What::Run { path: f.into(), node: Node::File });
     }
-    s.at(12, run.clone(), What::Exec { exe: "/usr/bin/bash".into(), args: vec!["bash".into(), "./run.sh".into()], given: None, real: Some("/usr/bin/bash".into()), script: None });
+    s.at(12, run.clone(), What::Exec { exe: "/usr/bin/bash".into(), args: vec!["bash".into(), "./run.sh".into()], given: None, real: Some("/usr/bin/bash".into()), script: None, argc: None });
     s.open(13, &run, "/w/p/run.sh", false);
     s.exit(20, &run);
     for pid in [24, 25] {
@@ -5399,11 +5399,11 @@ fn eng2c6_a_scripts_own_programs_naming_it_dont_run_it() {
     for f in ["/w/p/run.sh", "/usr/bin/env", "/usr/lib/ld-linux-x86-64.so.2"] {
         s.at(11, run.clone(), What::Run { path: f.into(), node: Node::File });
     }
-    s.at(11, run.clone(), What::Exec { exe: "/usr/bin/env".into(), args: vec!["/usr/bin/env".into(), "bash".into(), "./run.sh".into()], given: None, real: Some("/usr/bin/env".into()), script: None });
+    s.at(11, run.clone(), What::Exec { exe: "/usr/bin/env".into(), args: vec!["/usr/bin/env".into(), "bash".into(), "./run.sh".into()], given: None, real: Some("/usr/bin/env".into()), script: None, argc: None });
     for f in ["/usr/bin/bash", "/usr/lib/ld-linux-x86-64.so.2"] {
         s.at(12, run.clone(), What::Run { path: f.into(), node: Node::File });
     }
-    s.at(12, run.clone(), What::Exec { exe: "/usr/bin/bash".into(), args: vec!["bash".into(), "./run.sh".into()], given: None, real: Some("/usr/bin/bash".into()), script: None });
+    s.at(12, run.clone(), What::Exec { exe: "/usr/bin/bash".into(), args: vec!["bash".into(), "./run.sh".into()], given: None, real: Some("/usr/bin/bash".into()), script: None, argc: None });
     s.open(13, &run, "/w/p/run.sh", false);
     let kids: [(i32, &str, &[&str]); 4] = [
         (30, "grep", &["grep", "-c", "x", "./run.sh"]),
@@ -5418,7 +5418,7 @@ fn eng2c6_a_scripts_own_programs_naming_it_dont_run_it() {
         for f in [exe.as_str(), "/usr/lib/ld-linux-x86-64.so.2"] {
             s.at(pid as i64 + 1, kid.clone(), What::Run { path: f.into(), node: Node::File });
         }
-        s.at(pid as i64 + 1, kid.clone(), What::Exec { exe: exe.clone(), args: args.iter().map(|a| a.to_string()).collect(), given: None, real: Some(exe.clone()), script: None });
+        s.at(pid as i64 + 1, kid.clone(), What::Exec { exe: exe.clone(), args: args.iter().map(|a| a.to_string()).collect(), given: None, real: Some(exe.clone()), script: None, argc: None });
         if name != "dirname" {
             s.open(pid as i64 + 2, &kid, "/w/p/run.sh", false);
         }
@@ -6235,3 +6235,54 @@ fn eng2c10_a_listing_applied_before_its_open_is_the_folders_read() {
     let p = s.pic(14_000);
     assert_eq!(p["held"]["details"], 2, "eza's open, 2.5 s behind its listing: {}", p["held"]);
 }
+
+#[test]
+fn eng2c10_a_command_lines_argc_is_every_word_it_had() {
+    // (Part ENG-2C10, REV-ENG-2C9's finding 5) Linux's watcher sends 1,020
+    // bytes of a program's arguments at most, and ARGC, the words it had:
+    // a rustc of 300 words sent as its first 40 (the last cut, `…`). Its
+    // circle, its run and the execs list (RAM's HEAP) say 300, as eslogger's
+    // whole lines do on the Mac; so does the run its row names once no
+    // circle shows it, from its process and then from what the space kept
+    // of it once it was let go (the next rustc, of 120 words, being its
+    // circle's record), and a fork of the next one that never execs (a
+    // copy of it) says that one's 120.
+    let mut s = listed(&["src/a.rs", "src/b.rs"]);
+    s.runs = true;
+    let sh = proc(20, 1, "/bin/zsh");
+    s.at(20, sh.clone(), What::Other("lookup".into()));
+    let rustc = |s: &mut S, pid: i32, ms: i64, argc: usize| {
+        let fork = proc_at(pid, 20, "/bin/zsh", ms);
+        s.fork(ms, &sh, &fork);
+        let mut args: Vec<String> = std::iter::once("rustc".to_string()).chain((1..40).map(|i| format!("--cfg=feature{i:03}"))).collect();
+        args[39].push('…');
+        s.at(ms + 1, fork, What::Exec { exe: "/usr/bin/rustc".into(), args, given: None, real: Some("/usr/bin/rustc".into()), script: None, argc: Some(argc) });
+        proc_at(pid, 20, "/usr/bin/rustc", ms)
+    };
+    let r1 = rustc(&mut s, 3001, 1_000, 300);
+    s.open(1_010, &r1, "/w/p/src/a.rs", false);
+    let p = s.pic(1_020);
+    let c = circle_by_id(&p, "20@20/rustc");
+    assert_eq!((&c["argc"], c["argv"].as_array().map(Vec::len)), (&serde_json::json!(300), Some(16)), "{c}");
+    assert_eq!(run_in(c, "3001@1000")["argc"], 300);
+    let x = s.e.execs.iter().find(|x| x.pid == 3001).expect("rustc's exec");
+    assert_eq!((x.argc, x.argv.len()), (300, 16));
+    s.exit(1_050, &r1);
+    let r2 = rustc(&mut s, 3101, 2_000, 120);
+    let copy = proc_at(3102, 3101, "/usr/bin/rustc", 2_020);
+    s.fork(2_020, &r2, &copy);
+    s.open(2_030, &copy, "/w/p/src/b.rs", false);
+    let p = s.pic(2_035);
+    assert_eq!(circle_by_id(&p, "20@20/rustc/rustc")["argc"], 120, "the next rustc's fork, a copy of it");
+    s.exit(2_040, &copy);
+    s.exit(2_050, &r2);
+    let p = s.pic(8_000);
+    let c = circle_by_id(&p, "20@20/rustc");
+    assert_eq!(gone_keys(c), ["3001@1000", "3101@2000"], "{c}");
+    assert_eq!(run_in(c, "3001@1000")["argc"], 300, "a run no circle shows, from its process");
+    upkeep(&mut s, 40_000);
+    assert!(!s.e.procs.list.iter().any(|p| !p.free && p.key == "3001@1000"), "let go");
+    let p = s.pic(40_000);
+    assert_eq!(run_in(circle_by_id(&p, "20@20/rustc"), "3001@1000")["argc"], 300, "a run no circle shows, as the space kept it");
+}
+
