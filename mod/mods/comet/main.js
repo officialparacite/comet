@@ -1168,10 +1168,10 @@ export class Monitor {
         // older picture than the Book's, a whole picture older than its own), or another view's apply goes on: dropped,
         // not applied (that would be a misfit, a whole picture asked for every view); the Feed's picture is taken from the
         // top (after that apply is published: a wait to it, woken in this copy).)
-        const fit = F ? this.feedFits(a.answer) : "ok";
+        const fit = F ? this.feedFits(a.answer, unfoldKey(unfolds)) : "ok";
         if (fit !== "ok") this.feedDrops = (this.feedDrops ?? 0) + 1;
         if (fit === "moved") { this.asap = true; continue; }
-        if (fit === "busy") { const until = Date.now() + FEED_BUSY_MS; this.feedWaits = true; while (this.book?.job && this.book.job.by !== this && Date.now() < until && this.feed?.n === this.feedN) { await idle(Promise.race([cx.sleep(FEED_POLL_MS), new Promise(r => { this.wake = r; })]), "sleep"); if (stale()) { this.feedWaits = false; return; } this.wake = null; } this.feedWaits = false; this.asap = true; continue; }
+        if (fit === "busy") { this.feedBusies = (this.feedBusies ?? 0) + 1; const until = Date.now() + FEED_BUSY_MS; this.feedWaits = true; while (this.book?.job && this.book.job.by !== this && Date.now() < until && this.feed?.n === this.feedN) { await idle(Promise.race([cx.sleep(FEED_POLL_MS), new Promise(r => { this.wake = r; })]), "sleep"); if (stale()) { this.feedWaits = false; return; } this.wake = null; } this.feedWaits = false; this.asap = true; continue; }
         // ((CRASH2's place for SHOW-M2's apply in slices; MERGE-2M) A big answer's apply goes on a slice a turn (changesTake):
         // the next slice after `await idle(cx.sleep(STAGE_GAP_MS), "sleep"); if (stale()) ...` until changesTake hands the
         // whole picture. stale() beats (loopCheck), so a loop that's slicing is never taken for one cut off; a cut mid-slice
@@ -4023,15 +4023,17 @@ export class Monitor {
       for (const b of this.bg?.values() ?? []) if (b.woken) { b.woken = false; b.wake?.(); }
     });
   }
-  // ((SHARE-2C) Whether answer X still fits the space's Book (this view's Feed's): "busy", another view's apply of an answer
-  // goes on; "moved", another view's answer moved the Book past the picture X was asked after (changes after an older one,
-  // or a whole picture older than the Book's of the same run); else "ok" (a misfit is the Book's to find, as before).)
-  feedFits(x) {
-    const B = this.book;
+  // ((SHARE-2C) Whether answer X (asked with the --unfold folders KEY) still fits the space's Book (this view's Feed's):
+  // "busy", another view's apply of an answer goes on; "moved", another view's answer moved the Book past the picture X
+  // was asked after (changes after an older one; a whole picture of the same run older than the Book's, or the Book's own
+  // for the same folders: the same answer to two asks) and the Feed holds a picture this view hasn't taken (taken from the
+  // top); else "ok" (a misfit is the Book's to find, as before).)
+  feedFits(x, key = null) {
+    const B = this.book, F = this.feed;
     if (B?.job && B.job.by !== this) return "busy";
-    if (!B?.holds || !x || typeof x !== "object") return "ok";
+    if (!B?.holds || !x || typeof x !== "object" || !F?.pic || F.n === this.feedN) return "ok";
     if (x.kind === "changes" && Number(x.after) !== B.seq) return "moved";
-    if (x.kind === "picture" && runOf(x) === runOf({ run: B.run }) && Number(x.seq) < B.seq) return "moved";
+    if (x.kind === "picture" && runOf(x) === runOf({ run: B.run }) && (Number(x.seq) < B.seq || (Number(x.seq) === B.seq && key === B.ask))) return "moved";
     return "ok";
   }
   // ((RENDERCUT-2Cc) The entity of VIEW, a part of this copy (PART_AT, MAP_AT); null for its root or a view not its own.)
