@@ -388,6 +388,9 @@ function classOf(id, mine, X, cls) {
 export function treeLayout(pic, o = {}) {
   const V = o.visible ?? null, now = o.now ?? pic?.at ?? 0, T = o.tries ?? tries(null);
   const life = rowLifeOf(o.rowlife) * 1000, foldto = foldToOf(o.foldto), group = o.group !== false, LF = { rowlife: life / 1000, floor: floorFor(o.floor, now) };
+  // ((MOD-2C6, the lead's call, Dec 14 18:55) O.lit(path, t): the time a touch lives its Row life from (its light, main.js
+  // from flow.js litOf); O.relit: paths whose light came since (looked at again).)
+  const LIT = typeof o.lit === "function" ? o.lit : null;
   const mapIn = v => v instanceof Map ? v : new Map(Object.entries(v && typeof v === "object" ? v : {}));
   const open = new Map(mapIn(o.open)), listed = mapIn(o.listed);
   const cap = Number.isFinite(o.cap) && o.cap >= 1 ? Math.floor(o.cap) : Infinity;
@@ -623,13 +626,14 @@ export function treeLayout(pic, o = {}) {
       const p = e.path;
       let x = recs.get(p);
       if (x !== undefined && x.s === w0) return;
-      const t = Number.isFinite(e.last) ? e.last : typeof e.gone === "number" ? e.gone : null, sens = alarmOf(e, alerted);
+      // ((MOD-2C6) Its Row life from its light (LIT); the floor by the touch's own time.)
+      const t0 = Number.isFinite(e.last) ? e.last : typeof e.gone === "number" ? e.gone : null, t = t0 === null || LIT === null ? t0 : LIT(p, t0), sens = alarmOf(e, alerted);
       // ((MOD-2C4) A folder's own entry counts once it has a touch (foOf), as a file's.)
       const fo = foOf(e), counts = (fo || !(e.folder && !e.folded)) && (sens || ownOut.size === 0 || !ownOut.has(p));
       if (!counts) { if (x !== undefined) { off(x, p); tally(x, -1); recs.delete(p); } return; }
       // ((ROWLIFE-2C2, the review's finding F) rowlife.js alive() written out (LF.floor is floorFor's already): it ran for
       // every entry of every layout, about a quarter of the whole entries' way in an interpreter.)
-      const show = t !== null && t > LF.floor && life - (now - t) > 0;
+      const show = t !== null && t0 > LF.floor && life - (now - t) > 0;
       // ((R2F-c, E9) Every entry weighs 1, an engine's folded folder too (its own listing's touch: its touched files are
       // entries of their own since E8, so weighing it by its count counted them twice, the review of E8's finding 2:
       // target read 3,103 for 1,675 files); one with no touch time is never a row and weighs nothing in a +N.)
@@ -676,6 +680,7 @@ export function treeLayout(pic, o = {}) {
       if (ownOut !== own0) { for (const p of ownOut) if (!own0.has(p)) again(p); for (const p of own0) if (!ownOut.has(p)) again(p); }
       for (const p of alerted) if (!A0.has(p)) again(p);
       for (const p of A0) if (!alerted.has(p)) again(p);
+      if (o.relit instanceof Set) for (const p of o.relit) again(p);
       while (ix.hk.length && ix.hk[0] <= now) { const x = heapPop(ix); if (x.on && x.t + life <= now && recs.get(x.e.path) === x) see(x.e); }
     } else {
       for (const e of pic?.files ?? []) see(e);

@@ -174,11 +174,13 @@ const countsOf = c => c[4] > 0 ? { read: c[0], write: c[1], new: c[2], gone: c[3
 // end (read, write, new, gone, and a library read's read again; -Infinity: not counted). Not a file that counts (a
 // folder's own entry with no touch, an engine's folded folder not listed itself): every end -Infinity.)
 const KT = [0, 0, 0, 0];
-export function kindEnds(e, life, out, floor = -Infinity) {
+// ((MOD-2C6, the lead's call, Dec 14 18:55) LIT(path, t): the time a touch lives its Row life from (its row's light: main.js
+// from flow.js litOf), the tree's rule; null: its own time.)
+export function kindEnds(e, life, out, floor = -Infinity, lit = null) {
   out[0] = out[1] = out[2] = out[3] = out[4] = -Infinity;
   if (!e || (e.folded && !e.did) || lastIn(e) === null) return out;
   kindTimesOf(e, KT);
-  for (let j = 0; j < 4; j++) if (KT[j] > floor) out[j] = KT[j] + life;
+  for (let j = 0; j < 4; j++) if (KT[j] > floor) out[j] = (lit !== null ? lit(e.path, KT[j]) : KT[j]) + life;
   if (out[0] > -Infinity && e.library === true && !e.sensitive) out[4] = out[0];
   return out;
 }
@@ -228,6 +230,8 @@ export class LiveCounts {
   }
   // ((SHOW-M7) Whether path P's row lives at NOW, as of the picture taken last (the ⚠ chip's count, alertFiles): one of its
   // kinds' ends after NOW (its newest touch, of some kind, within Row life: the tree's rule).)
+  // ((MOD-2C6) The lights' rule (LIT: set by main.js; kindEnds), or null.)
+  litFn() { return typeof this.lit === "function" ? this.lit : null; }
   lives(p, now) { const x = this.by.get(p); if (x === undefined) return false; for (let j = 0; j < 4; j++) if (x.end[j] > now) return true; return false; }
   take(pic, now, life, log = null, floor = -Infinity) {
     if (!pic) return countsOf([0, 0, 0, 0, 0]);
@@ -243,7 +247,7 @@ export class LiveCounts {
         // ((MOD-2C4e) What each changed path counted before, kept PREV_MS: no row's light waits longer.)
         if (this.prev.size) for (const [p, x] of this.prev) if (now - x.at > PREV_MS) this.prev.delete(p);
         for (const p of log.gone) { this.was(p, now); this.set(p, null, now); }
-        for (const t of log.changed) { this.was(t.p, now); this.set(t.p, kindEnds(t.e, life, ENDS, floor), now, t.e); }
+        for (const t of log.changed) { this.was(t.p, now); this.set(t.p, kindEnds(t.e, life, ENDS, floor, this.litFn()), now, t.e); }
       }
       this.expire(now);
     }
@@ -312,6 +316,9 @@ export class LiveCounts {
       const end = this.hk[0], x = this.hx[0], j = this.hj[0];
       heapPop(this);
       if ((x.on & (1 << j)) && x.end[j] === end && end <= now && this.by.get(x.p) === x) {
+        // ((MOD-2C6) An end that ran out read again with its row's light: the counts are taken before the flow's take
+        // knows it, so a touch whose row lit later counts on to its light's Row life.)
+        if (this.litFn() !== null && x.e && kindEnds(x.e, this.life, ENDS, this.floor, this.litFn())[j] > now) { this.set(x.p, ENDS, now, x.e); continue; }
         this.c[j]--; x.on &= ~(1 << j);
         if (!x.on) this.by.delete(x.p);
       }
@@ -321,7 +328,7 @@ export class LiveCounts {
     this.by = new Map(); this.c = [0, 0, 0, 0, 0]; this.hk = []; this.hx = []; this.hj = [];
     const by = new Map();
     for (const l of [pic.files, pic.outside]) if (Array.isArray(l)) for (const e of l) if (e && typeof e.path === "string") by.set(e.path, e);
-    for (const e of by.values()) this.set(e.path, kindEnds(e, life, ENDS, floor), now, e);
+    for (const e of by.values()) this.set(e.path, kindEnds(e, life, ENDS, floor, this.litFn()), now, e);
   }
 }
 /** ((SHOW-M7, the lead's call, by the rule "a chip's count is what that chip alone would show") The ⚠ chip's count: the

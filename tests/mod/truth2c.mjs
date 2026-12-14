@@ -54,6 +54,8 @@
 //      layout never keeps that row as it was (its own light's end kept, the life timer's next layout the same).
 //  22. (part MOD-2C5: MERGE-2M2d1's found case) the death that takes the index's last live place (`/` off with it) is laid
 //      out whole: no row of what died left drawn live (every field the same with the shortcuts off and on).
+//  23. (part MOD-2C6: the lead's call, Dec 14 18:55) Row life counts from the light: at 0.5, 1 and 10 s a new program's rows
+//      are drawn lit for their whole Row life from their light, 👁, ⚠ and the files Inspector with them.
 //   node tests/mod/truth2c.mjs        (T2C_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-mod2c4.json's copy;
 //   T2C_PART: one part of 17; T2C_WAITING: 12's waiting cases)
 process.env.TZ = "UTC";
@@ -2211,6 +2213,52 @@ if (on(22)) {
   assert.deepEqual(lit.slice(3), [`${LAST}: 0/0 live of 4`, "later: 0/0 live of 4"], `22: from the last live places' death on no row live, the whole layout's 4 rows in both worlds (${lit.join("; ")})`);
   assert.deepEqual(timer.slice(3), [`${LAST}: none`, "later: none"], `22: from the last live places' death on nothing left for the life timer (${timer.join("; ")})`);
   pass("22 (MOD-2C5, MERGE-2M2d1's found case): the death that takes the index's last live place (`/` off with it) is laid out whole, no row of what died left drawn live: every layout the same with the shortcuts off and on, every field, the life timer's next layout too; y.txt's death before it (/vol/sub with it, /vol live) still the death's layout's");
+}
+
+// ---- 23. (part MOD-2C6, the lead's call, Dec 14 18:55) Row life counts from the light ---------------------------------
+// With the cable first, a new program's rows wait up to about a second for their cable; at Row life 0.5 or 1 s they died
+// before they lit (97ff15e3: b.txt never drawn lit nor counted by 👁; at 0.5 s .env never red while ⚠ counted it). A row now
+// lives its Row life from the moment it's drawn lit (flow.js lit, tree.js LIT, tabs.js kindEnds, main.js litEnds). On a
+// quiet map eza reads b.txt (a plain read) and cat reads .env (an alert), both new cables, at Row life 0.5, 1 and 10 s; .env
+// alone at 0.5 s (no other row's death lays the map out); and eza alone reading 7 files at 0.5 s (the 6th and 7th past the
+// ripple cap light with the 5th, no ripple of their own). Frame by frame: each row is drawn lit (or red) from its light for
+// its whole Row life (two frames either way), never before its own cable has landed (the order: the cable, `/`, the ripple,
+// the rows), 👁 counts the rows drawn lit, the files Inspector lists them, ⚠ counts .env while it's red, no death's layout
+// comes before the rows' end (the death timer knows the lights), and all go at their light plus Row life (no ⚠ hold here).
+if (on(23)) {
+  const B = "1@1", E = "1@1/eza", CT = `${B}/cat`, SBG = "#1a0e0e", bad = [];
+  const card = el => walk(el).some(x => (x.ops ?? []).some(o => o.slice(1).some(v => typeof v === "string" && v.toLowerCase() === SBG)));
+  for (const [life, how] of [[0.5, "both"], [1, "both"], [10, "both"], [0.5, "env"], [0.5, "cap"]]) {
+    const w = await treeWorld({ shared: { "comet.rowlife": life } }), m = w.monitor(), T1 = H().clock + 50, bash = proc(B, "bash", [], { started: T1 - 60_000 });
+    await show(w, picture(1, T1, [bash], []));
+    for (let i = 0; i < 20; i++) await w.frame(16);
+    const T = H().clock + 50, keys = how === "cap" ? Array.from({ length: 7 }, (_, i) => `b${i + 1}.txt`) : how === "both" ? ["b.txt"] : [], env = how !== "cap";
+    const procs = [bash, ...(keys.length ? [proc(E, "eza", keys.map((p, i) => [p, "read", T - 300 + 40 * i]), { parent: B, started: T - 320 })] : []), ...(env ? [proc(CT, "cat", [[".env", "read", T - 30]], { parent: B, started: T - 40 })] : [])];
+    const files = [...keys.map((p, i) => entry(p, [[E, "read", 1, T - 300 + 40 * i]])), ...(env ? [entry(".env", [[CT, "read", 1, T - 30]], { sensitive: true })] : [])];
+    w.core.push(picture(2, T, procs, files, env ? { alerts: [{ path: ".env", proc: CT, at: T - 30 }], unseen: 1 } : {}));
+    for (let i = 0; i < 300 && m.pic?.seq !== 2; i++) await w.frame(16);
+    assert.equal(m.pic?.seq, 2, `(23: Row life ${life} s, ${how}: the picture taken)`);
+    const fr = [], landed = id => Boolean(m.flow.byId.get(id)?.grown), d0 = m.deathAt;
+    for (let i = 0; i < Math.ceil((life * 1000 + 2500) / 16); i++) {
+      await w.frame(16);
+      const W = m.rowsWait, el = w.byId("row:.env"), F = new Set((m.F?.rows ?? []).map(r => r.path));
+      const lit = keys.filter(k => { const r = m.L?.row?.get(k); return Boolean(w.byId(`row:${k}`)) && !W?.has(k) && Boolean(r?.live && !r.gray && r.color); });
+      const er = Boolean(el) && card(el) && !W?.has(".env");
+      fr.push({ t: m.now(), lit, er, eye: Number(chip(w, "read") || 0), alert: Number(chip(w, "alert") || 0), listed: keys.filter(k => F.has(k)), le: F.has(".env"), eza: landed(E), cat: landed(CT), death: m.deathAt !== d0 ? m.deathAt : null });
+    }
+    const span = has => { const a = fr.filter(has); return a.length ? { life: Math.round(a.at(-1).t - a[0].t), frames: a.length, gaps: fr.indexOf(a.at(-1)) - fr.indexOf(a[0]) + 1 - a.length, from: a[0].t } : null; };
+    const whole = s => Boolean(s) && !s.gaps && Math.abs(s.life - life * 1000) <= 40;
+    const spans = keys.map(k => span(f => f.lit.includes(k))), se = env ? span(f => f.er) : null;
+    const eyeOff = fr.filter(f => f.eye !== f.lit.length + (f.er ? 1 : 0)), listOff = fr.filter(f => f.listed.length !== f.lit.length || f.listed.some(k => !f.lit.includes(k)) || f.le !== f.er);
+    // (Its cable landed by the frame each row first lights (it rests and goes later, while the row lives on).)
+    const fb = fr.find(f => f.lit.length), fe = fr.find(f => f.er), early = (fb && !fb.eza ? 1 : 0) + (fe && !fe.cat ? 1 : 0), unseen = fr.filter(f => f.er && f.alert < 1).length, end = fr.at(-1);
+    // (No death's layout before the first row's light plus Row life: the death timer counts from the lights too.)
+    const first = Math.min(...[...spans, se].filter(Boolean).map(s => s.from)), soon = fr.filter(f => f.death !== null && f.t < first + life * 1000 - 40).length;
+    if (!spans.every(whole) || (env && !whole(se)) || eyeOff.length || listOff.length || early || unseen || soon || end.lit.length || end.er) bad.push(`Row life ${life} s, ${how}: ${JSON.stringify({ rows: spans, env: se, eyeOff: eyeOff.length, listOff: listOff.length, early, unseen, soon, end: { lit: end.lit, er: end.er } })}`);
+    noErrors(w);
+  }
+  assert(!bad.length, `a row lives its Row life from its light: a new program's rows drawn lit, and .env red, for their whole Row life (0.5, 1 and 10 s) from the frame they light, after their cables landed, 👁, ⚠ and the files Inspector with them, no death's layout before, all gone at light plus Row life (97ff15e3: at 0.5 and 1 s b.txt never lit, at 0.5 s .env never red) (${bad.join(" | ")})`);
+  pass("23 (MOD-2C6): Row life counts from the light: at 0.5, 1 and 10 s a new program's plain rows (past the ripple cap too) and its alert row are drawn lit (red) for their whole Row life from their light, counted and listed with them, after their cable lands");
 }
 
 console.log(`truth2c.mjs: ${passed} sections passed`);

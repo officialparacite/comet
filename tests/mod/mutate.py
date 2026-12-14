@@ -222,7 +222,7 @@ LIST_SUITES["muts-merge2m2c1.json"] = "merge2m2c1.mjs"
 # ((MOD-2C5) The death that takes the index's last live place (`/` off with it) laid out whole: tests/mod/truth2c.mjs 22.)
 LIST_SUITES["muts-mod2c5.json"] = "truth2c.mjs"
 # ((MOD-2C6) REV-MERGE-2C-B's findings checked in tests/mod/truth2c.mjs: 19(b), the red parents wait with their alert's row;
-# 20, the draw asked for marked at the picture's commit.)
+# 20, the draw asked for marked at the picture's commit; 23, Row life from the light.)
 LIST_SUITES["muts-mod2c6.json"] = "truth2c.mjs"
 # ((MOD-2C6) Its one History parser: tests/mod/merge2m2c1.mjs 1.)
 LIST_SUITES["muts-mod2c6b.json"] = "merge2m2c1.mjs"

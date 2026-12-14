@@ -1794,10 +1794,14 @@ export class Monitor {
     const sid = this.space?.id ?? null;
     return { width: this.layWidth(), now, ...this.nav.opts(), tries: T, visible: vis, open: this.treeOpen(),
       group: groupOf(shared("comet.try")), rowlife: rowLifeOf(stepLifeOf(shared(ROWLIFE))), floor: shared(FLOOR_KEY), foldto: shared(FOLDTO), listed: this.treeLs?.get(sid) ?? null,
+      // ((MOD-2C6) Row life from the light: flow.js litOf, and the paths lit since the layout before.)
+      lit: this.litFn(), relit: this.flow?.takeRelit?.() ?? null,
       cap: this.safe?.step >= 2 ? SAFE_NEWEST : undefined, busyOpen: showOn(shared(SHOW_BUSY)) };
   }
   // ((S2A) Whether staged picture St's tree is a cold one worth two turns: no layout of its space to work from,
   // COLD_SPLIT entries or more.)
+  // ((MOD-2C6, the lead's call, Dec 14 18:55) The time a touch lives its Row life from: its row's light (flow.js litOf).)
+  litFn() { return this.litBound ??= (p, t) => (this.flow ? this.flow.litOf(p, t) : t); }
   splitsCold(St) {
     const B = this.L?.held ? this.treeReal : this.L, sid = St.pic?.space?.id ?? null;
     if (B?.mode === "tree" && B.spaceId === sid) return false;
@@ -2378,7 +2382,7 @@ export class Monitor {
     // to `/`, its ripple on its way: flow.js lightWaits) is counted when it lights (LiveCounts holds its change back until
     // then; due: the next such time, when the counts are worked out again and the chips drawn: flowFrame).)
     const p = this.pic ?? null, V = this.filters?.last ?? null, L = this.L?.mode === "tree" ? this.L : null, c = this.countsFor;
-    if (!c || c.p !== p || c.V !== V || c.L !== L) this.countsFor = { p, V, L, n: L ? (this.liveCounts ??= new LiveCounts()).take(p, L.now, L.rowlife * 1000, logOf(p), L.floor) : kindCounts(p, V), took: undefined, shown: null, next: Infinity };
+    if (!c || c.p !== p || c.V !== V || c.L !== L) this.countsFor = { p, V, L, n: L ? (this.liveCounts ??= Object.assign(new LiveCounts(), { lit: this.litFn() })).take(p, L.now, L.rowlife * 1000, logOf(p), L.floor) : kindCounts(p, V), took: undefined, shown: null, next: Infinity };
     const k = this.countsFor;
     if (!L) return k.n;
     // ((MOD-2C4e, the review of MOD-2C4d's issue 4) As the rows show them: a file whose row's light waits (its cable growing
@@ -4072,7 +4076,7 @@ export class Monitor {
     this.lifeWas[layer] = put;
     const held = this.lifeHolds();
     let soon = false;
-    const u = { now: this.now(), ends: this.lifeFn ? endsOf(L, this.lifeFn) : null, flicker: flickerMs(T.tick_s), dead: deadOf(shared(DEAD)),
+    const u = { now: this.now(), ends: this.lifeFn ? this.litEnds(L, endsOf(L, this.lifeFn)) : null, flicker: flickerMs(T.tick_s), dead: deadOf(shared(DEAD)),
       holds: layer === "files" ? held.tree || held.files : held.tree, was, put, after: this.lifeAfter ?? -Infinity, left: this.leftAt(),
       later: () => { if (!soon && cx) { soon = true; this.lifeTimer(cx, LATER_MS, false); } },
       // ((FP2) A dying row's next loop joins at its window's middle: the rows drawn again then (the one life timer).)
@@ -4080,6 +4084,29 @@ export class Monitor {
     if (layer === "rows") { this.lifeHeldDrawn = held.tree; this.lifeU = u; if (cx) this.lifeNext(cx, u); }
     if (layer === "files") this.lifeFilesHeld = held.files;
     return u;
+  }
+  // ((MOD-2C6, the lead's call, Dec 14 18:55) Layout L's rows' ENDS with the lights the flow took after L was laid out
+  // (flow.js lit): a live path's row, and the folders above it, no sooner than its light plus Row life, so the death's
+  // layout and the dying bulb wait for it (that layout then lays the row out from its light). Kept a layout and lights.)
+  litEnds(L, ends) {
+    const F = this.flow, lit = F?.lit, rowOf = L?.rowOf, R = L?.row;
+    if (!ends || !lit?.size || !(rowOf instanceof Map) || !(R instanceof Map)) return ends;
+    const M = this.litEndsFor ??= new WeakMap(), k = M.get(L);
+    if (k && k.ends === ends && k.n === F.litN) return k.out;
+    const life = (Number(L.rowlife) > 0 ? Number(L.rowlife) : 10) * 1000;
+    let out = null;
+    for (const [p, r] of lit) {
+      const key = rowOf.get(p);
+      if (key == null) continue;
+      const end = r.at + life;
+      for (let q = key; q != null; q = R.get(q)?.parent ?? null) {
+        const e = (out ?? ends).get(q);
+        if (e === undefined || !(e < end)) break;
+        (out ??= new Map(ends)).set(q, end);
+      }
+    }
+    M.set(L, { ends, n: F.litN, out: out ?? ends });
+    return out ?? ends;
   }
   // ((LF, the lead's 10-minute CPU run on the PC, Dec 11: after the last picture nothing changed on screen from +9 s to
   // +32 s while the boxes' 30 s fade by age kept the warm loop laying out and drawing each second) In tree mode a row's
