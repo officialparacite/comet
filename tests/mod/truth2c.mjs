@@ -58,6 +58,8 @@
 //      are drawn lit for their whole Row life from their light, 👁, ⚠ and the files Inspector with them.
 //   (Part MOD-2C6b, REV-MOD-2C6's Medium: 23 on the tree's whole path too, under 👁 alone, Dead boxes "gray" and 👁's click;
 //   its Low 1: each lit row's ticks from its light, pictures coming after the light, 👁 on and off within a picture.)
+//  24. (part MOD-2C6b: REV-MOD-2C6's Low 3, the lead's call of Dec 14 20:28) a folder's hue and meter change with the first
+//      row under it that lights, never before its program's cable lands.
 //   node tests/mod/truth2c.mjs        (T2C_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-mod2c4.json's copy;
 //   T2C_PART: one part of 17; T2C_WAITING: 12's waiting cases)
 process.env.TZ = "UTC";
@@ -2291,6 +2293,58 @@ if (on(23)) {
   }
   assert(!bad.length, `a row lives its Row life from its light: a new program's rows drawn lit, and .env red, for their whole Row life (0.5, 1 and 10 s) from the frame they light, after their cables landed, 👁, ⚠ and the files Inspector with them, no death's layout before, all gone at light plus Row life, under 👁 alone and with Dead boxes "gray" too, the lens's bright processes with them, each lit row's ticks from its light (97ff15e3: at 0.5 and 1 s b.txt never lit, at 0.5 s .env never red; f85e894c: under a lens or Dead boxes "gray" counted from the touch, while 👁 counted from the light) (${bad.join(" | ")})`);
   pass("23 (MOD-2C6, MOD-2C6b): Row life counts from the light: at 0.5, 1 and 10 s a new program's plain rows (past the ripple cap too) and its alert row are drawn lit (red) for their whole Row life from their light, counted and listed with them, after their cable lands; the same under 👁 alone, with Dead boxes \"gray\" and across 👁's click, its program bright meanwhile; every lit row's ticks from its light, with pictures coming after it and across 👁 on and off");
+}
+
+// ---- 24. (part MOD-2C6b: REV-MOD-2C6's Low 3; the lead's call, Dec 14 20:28: cable first for a folder's hue too) -------
+// A folder's hue and meter change with the first row under it that lights, never before its program's cable lands. less
+// reads cfg/a.txt (its cable lands, cfg/ drawn in less's hue), then eza, a new program, reads in cfg/: "one" cfg/b.txt;
+// "burst" cfg/b1..b3.txt 40 ms apart (cfg/ changes with b1's light); "deep" cfg/sub/c.txt where less read cfg/sub/a.txt
+// first (cfg/sub/ and cfg/ wait for c.txt). Frame by frame from the take: no row or meter but eza's own rows' shows eza's
+// hue before the first of them is drawn lit (f85e894c: cfg/ and the project row's meter took it at the take, 600 ms before
+// eza's cable landed), no folder meter above them rises before then, eza's cable has landed by then, and cfg/ takes eza's
+// hue in that frame (the order on screen stays: the cable, `/`, the ripple, the rows).
+if (on(24)) {
+  const B = "1@1", E = "1@1/eza", LS = "1@1/less", bad = [];
+  const hasHue = (n, hue) => Boolean(n) && walk(n).some(x => (x.ops ?? []).some(o => o.slice(1).some(v => typeof v === "string" && v.toLowerCase().startsWith(hue))));
+  const endOf = id => { const m = /~list~(-?\d+)$/.exec(id); return m ? Number(m[1]) : null; };
+  const under = (k, f) => f === "" ? k !== "" : k.startsWith(`${f}/`);
+  for (const how of ["one", "burst", "deep", "self"]) {
+    const w = await treeWorld({ shared: { "comet.rowlife": 10 } }), m = w.monitor(), T1 = H().clock + 50, bash = proc(B, "bash", [], { started: T1 - 60_000 });
+    const pre = how === "deep" ? ["cfg/a.txt", "cfg/sub/a.txt"] : ["cfg/a.txt"], mine = how === "burst" ? ["cfg/b1.txt", "cfg/b2.txt", "cfg/b3.txt"] : how === "deep" ? ["cfg/sub/c.txt"] : ["cfg/b.txt"];
+    // ("self": eza lists the project's own folder too (its entry at ""), so the project row is lit by its own touch.)
+    const folders = how === "deep" ? ["cfg/sub", "cfg", ""] : how === "self" ? ["cfg"] : ["cfg", ""], own = how === "self" ? [...mine, ""] : mine;
+    const less = proc(LS, "less", pre.map(p => [p, "read", T1 - 30]), { parent: B, started: T1 - 40 }), first = pre.map(p => entry(p, [[LS, "read", 1, T1 - 30]]));
+    await show(w, picture(1, T1, [bash, less], first));
+    for (let i = 0; i < 40; i++) await w.frame(16);
+    // (The folders' meters' ends as drawn before the take: a meter id carries its end in list mode.)
+    const preEnd = new Map(folders.map(k => [k, w.ids(id => id.startsWith(`meter:row:${k}~list~`)).map(endOf).find(Number.isFinite) ?? null]));
+    const T = H().clock + 50;
+    w.core.push(picture(2, T, [bash, less, proc(E, "eza", mine.map((p, i) => [p, "read", T - 200 + 40 * i]), { parent: B, started: T - 220 })],
+      [...first, ...mine.map((p, i) => entry(p, [[E, "read", 1, T - 200 + 40 * i]])), ...(how === "self" ? [folder("", [[E, "read", 1, T - 210]])] : [])]));
+    for (let i = 0; i < 300 && m.pic?.seq !== 2; i++) await w.frame(16);
+    assert.equal(m.pic?.seq, 2, `(24 ${how}: the picture taken)`);
+    const fr = [];
+    for (let i = 0; i < 150; i++) {
+      await w.frame(16);
+      const t = w.tree(), hue = m.L?.row?.get(mine[0])?.color?.toLowerCase() ?? null, el = k => t.all.find(n => S.idOf(n) === `row:${k}`) ?? null;
+      // (Drawn in eza's hue: each of eza's own rows, and every other row or meter.)
+      const ownLit = own.filter(k => hue !== null && hasHue(el(k), hue));
+      const others = hue === null ? [] : t.all.filter(n => { const id = String(S.idOf(n) ?? ""); if (!(id.startsWith("row:") || id.startsWith("meter:"))) return false; const rid = id.startsWith("meter:") ? id.slice(6).split("~")[0] : id; return !own.includes(rid.slice(4)) && hasHue(n, hue); }).map(n => String(S.idOf(n)));
+      // (A row or meter in eza's hue with none of eza's rows under it drawn so; a folder's meter risen with none.)
+      const early = others.filter(id => { const k = (id.startsWith("meter:") ? id.slice(6).split("~")[0] : id).slice(4); return !ownLit.some(o => under(o, k)); });
+      const rose = folders.filter(k => preEnd.get(k) !== null && !ownLit.some(o => under(o, k)) && w.ids(id => id.startsWith(`meter:row:${k}~list~`), t).map(endOf).some(e => e > preEnd.get(k) + 50));
+      fr.push({ t: Math.round(m.now() - T), ownLit, early, rose, waits: own.filter(k => m.rowsWait?.has(k)), landed: Boolean(m.flow.byId.get(E)?.grown), cfg: hue !== null && hasHue(el("cfg"), hue) });
+    }
+    const off = fr.filter(f => f.early.length || f.rose.length), unlanded = fr.filter(f => f.ownLit.length && !f.landed).length;
+    // (cfg/ takes eza's hue in the frame the first of eza's rows under it is drawn in it, and keeps it.)
+    const atCfg = fr.findIndex(f => f.ownLit.some(o => under(o, "cfg"))), cfgLate = atCfg < 0 || !fr[atCfg].cfg || !fr.at(-1).cfg;
+    // ("self": the project row, lit by its own touch, drawn in eza's hue from the frame its own light comes, not held for its rows.)
+    const selfAt = fr.findIndex(f => !f.waits.includes("")), selfLate = how === "self" && (selfAt < 0 || !fr[selfAt].ownLit.includes(""));
+    if (off.length || unlanded || cfgLate || selfLate) bad.push(`${how}: ${JSON.stringify({ off: off.length, first: off[0] ?? null, unlanded, cfgAt: atCfg < 0 ? null : fr[atCfg].t, cfgLate, selfAt: selfAt < 0 ? null : fr[selfAt]?.t, selfLate })}`);
+    noErrors(w);
+  }
+  assert(!bad.length, `a folder's hue and meter change with the first row under it that lights, never before its program's cable lands (f85e894c: cfg/ and the project row's meter in eza's hue at the take, 600 ms before its cable landed) (${bad.join(" | ")})`);
+  pass("24 (MOD-2C6b): a new program's hue and meter reach the folders above its rows with the first of them that lights, after its cable lands (one row, a burst, a deeper folder; a row lit by its own touch not held for its rows)");
 }
 
 console.log(`truth2c.mjs: ${passed} sections passed`);

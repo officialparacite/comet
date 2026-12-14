@@ -4026,7 +4026,9 @@ export class Monitor {
     const wait = F?.lightWaits ? F.lightWaits(F.now) : null;
     this.rowsWait = wait?.size ? wait : null;
     const red = this.redWait = wait?.size ? this.redWaits(wait) : null;
-    return wait?.size ? red ? key => wait.has(key) || red.has(key) : key => wait.has(key) : null;
+    // ((MOD-2C6b) And a folder whose new hue and meter wait for the first row under it that lights (lookWaits).)
+    const look = this.lookWait = wait?.size ? this.lookWaits(wait) : null;
+    return wait?.size ? red || look ? key => wait.has(key) || (red !== null && red.has(key)) || (look !== null && look.has(key)) : key => wait.has(key) : null;
   }
   // ((MOD-2C6) The red parents WAIT (the flow's waits) holds: above each red row with no red row under it (a live sensitive
   // row; a red folder whose file isn't a row of its own, folded), the sensIn rows up to the first that isn't, those with
@@ -4050,6 +4052,36 @@ export class Monitor {
         if (!R.get(p)?.sensIn) break;
         if (w) (held ??= new Set()).add(p); else (lit ??= new Set()).add(p);
       }
+    }
+    if (held && lit) for (const p of lit) held.delete(p);
+    const set = held?.size ? held : null;
+    M.set(L, { now: F.now, n: wait.size, set });
+    return set;
+  }
+  // ((MOD-2C6b, REV-MOD-2C6's Low 3; the lead's call, Dec 14 20:28: cable first for a folder's hue too) The folders WAIT (the
+  // flow's waits) holds as last drawn while their new look waits: a folder row's hue and meter are its newest entry's
+  // toucher's (tree.js lightOf: `by`), so an existing folder took a new program's hue and meter at the take, 600 ms before
+  // that program's cable landed and a second before its row lit. Above each row lit by `by` itself (none under it lit by
+  // the same), the rows that share its `by` (not one lit by its own touch, `self`: `/` and a space's row light as the cable
+  // lands; nor a red one, drawn RED whatever its `by`, whose red redWaits holds), those with every such row under them
+  // waiting: so a folder changes with the first row under it that lights.
+  // Null for none. Worked out once a layout and flow step, only while a waiting row's folder shares its `by`.)
+  lookWaits(wait) {
+    const L = this.L, R = L?.row, F = this.flow;
+    if (!(R instanceof Map) || !F) return null;
+    const up = r => { const p = r.parent == null ? null : R.get(r.parent); return p && p.by === r.by && !p.self && !p.sensIn ? p : null; };
+    let any = false;
+    for (const k of wait.keys()) { const r = R.get(k); if (r?.live && r.by != null && up(r)) { any = true; break; } }
+    if (!any) return null;
+    const M = this.lookFor ??= new WeakMap(), got = M.get(L);
+    if (got && got.now === F.now && got.n === wait.size) return got.set;
+    const under = new Set();
+    for (const r of L.rows ?? []) if (r.live && r.by != null && up(r)) under.add(r.parent);
+    let held = null, lit = null;
+    for (const r of L.rows ?? []) {
+      if (!r.live || r.by == null || under.has(r.key)) continue;
+      const w = wait.has(r.key);
+      for (let p = up(r); p; p = up(p)) if (w) (held ??= new Set()).add(p.key); else (lit ??= new Set()).add(p.key);
     }
     if (held && lit) for (const p of lit) held.delete(p);
     const set = held?.size ? held : null;

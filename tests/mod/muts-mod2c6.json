@@ -6,10 +6,10 @@
   "  // every such row under them waiting; null for none. Worked out once per layout and flow step, only while a red row waits.)\n"
  ],
  [
-  "M2C6-1a (MOD-2C6 item 1) the red parents' hold not given to the rows: drawn red at the take, ⚠ 0 (97ff15e3)",
+  "M2C6-1a (MOD-2C6 item 1) the red parents' hold not given to the rows: drawn red at the take, ⚠ 0 (97ff15e3) (re-aimed MOD-2C6b: its line changed)",
   "main.js",
-  "    return wait?.size ? red ? key => wait.has(key) || red.has(key) : key => wait.has(key) : null;\n",
-  "    return wait?.size ? key => wait.has(key) : null;\n"
+  "    return wait?.size ? red || look ? key => wait.has(key) || (red !== null && red.has(key)) || (look !== null && look.has(key)) : key => wait.has(key) : null;\n",
+  "    return wait?.size ? look ? key => wait.has(key) || look.has(key) : key => wait.has(key) : null;\n"
  ],
  [
   "M2C6-1b (item 1) the held parents put in rowsWait (the review's prototype): flowRowsDue draws the rows every frame they wait",
@@ -166,5 +166,35 @@
   "main.js",
   "waits: this.rowWaits(), was: this.metersWas ??= new Map(), life,",
   "waits: (this.rowWaits(), this.rowsWait ? k => this.rowsWait.has(k) : null), was: this.metersWas ??= new Map(), life,"
+ ],
+ [
+  "M2C6b-4a (MOD-2C6b item 4) the folders' look hold not given to the rows (f85e894c: a new program's hue on cfg/ at the take)",
+  "main.js",
+  "    return wait?.size ? red || look ? key => wait.has(key) || (red !== null && red.has(key)) || (look !== null && look.has(key)) : key => wait.has(key) : null;\n",
+  "    return wait?.size ? red ? key => wait.has(key) || red.has(key) : key => wait.has(key) : null;\n"
+ ],
+ [
+  "M2C6b-4b (item 4) a folder sharing a row's `by` taken as lit by it (cfg/ let go by an existing cfg/sub/)",
+  "main.js",
+  "      if (!r.live || r.by == null || under.has(r.key)) continue;\n",
+  "      if (!r.live || r.by == null) continue;\n"
+ ],
+ [
+  "M2C6b-4c (item 4) a folder held while any row giving it its look waits (a burst's first light doesn't let it go)",
+  "main.js",
+  "      for (let p = up(r); p; p = up(p)) if (w) (held ??= new Set()).add(p.key); else (lit ??= new Set()).add(p.key);\n    }\n    if (held && lit) for (const p of lit) held.delete(p);\n",
+  "      for (let p = up(r); p; p = up(p)) if (w) (held ??= new Set()).add(p.key); else (lit ??= new Set()).add(p.key);\n    }\n"
+ ],
+ [
+  "M2C6b-4d (item 4) only the folder right above a waiting row held (the project row's meter in eza's hue early)",
+  "main.js",
+  "      for (let p = up(r); p; p = up(p)) if (w)",
+  "      for (let p = up(r); p; p = null) if (w)"
+ ],
+ [
+  "M2C6b-4e (item 4) a row lit by its own touch held for the rows under it (the project row's own light late)",
+  "main.js",
+  "return p && p.by === r.by && !p.self && !p.sensIn ? p : null; };",
+  "return p && p.by === r.by && !p.sensIn ? p : null; };"
  ]
 ]
