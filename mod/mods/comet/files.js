@@ -182,7 +182,7 @@ export function kindColors(e, byId) {
 // changed (the rest are the rows made before, unchanged), and puts them in order by merging the new ones, sorted, into
 // the order before (the order is total: the same as sorting them all). Without it, every row afresh, as before.)
 export class FilesCache { constructor() { this.L = null; this.pic = null; this.out = null; this.rows = null; this.pk = null; this.group = undefined; } }
-const filesOrder = (a, b) => (Number(b.alert) - Number(a.alert)) || ((b.last ?? -Infinity) - (a.last ?? -Infinity)) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+export const filesOrder = (a, b) => (Number(b.alert) - Number(a.alert)) || ((b.last ?? -Infinity) - (a.last ?? -Infinity)) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 // ((M6) Whether two kindColors answers (null or {read, write, new}) give the same colours.)
 const sameKc = (a, b) => a === b || (a !== null && b !== null && a.read === b.read && a.write === b.write && a.new === b.new);
 // (Whether entries A and B say the same for a row: its last touch, kinds and counts, deletion, sensitivity, ((SHOW-M2))

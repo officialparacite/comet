@@ -402,19 +402,38 @@ export class Flow {
       // ((MOD-2C4d, the review of mod-2c-truth's issue 9) And shows with it: a new row past the caps (and the new rows on its
       // way) waits to show as long as the newest ripple so far makes its own row wait (shows), so no row shows before the
       // rows touched ahead of it (notes.txt, run.sh and eza's folders were on screen while app.log and README.md, touched
-      // before them, waited for their ripples).)
+      // before them, waited for their ripples).) ((MOD-2C4e, the review of MOD-2C4d's issue 3) Only the past-cap row itself
+      // and the new folders on its way that no ripple made wait: a folder a ripple runs through keeps its own wait, so it
+      // unfolds as the ripple front reaches its parent (a new /a/ and /a/b/ waited for the newest rippled row, 267 ms, while
+      // the front passed them at 0 and 133).)
+      // ((MOD-2C4e, the review of MOD-2C4d's issue 4: round 2's order, video 21's (manim/s21_root.py:520-535), F2's text) A
+      // new cable's touches wait for it: the cable grows to `/`'s input first (GROW_MS from its birth: landOf), `/` lights
+      // as it lands, then each ripple runs down to its row, from the landing in the rhythm its process's touches came
+      // (from its first: f0); a row with no ripple of its own (`/`'s own touch, one past the caps, an alert's) lights and
+      // shows no sooner than its cable lands. A grown cable's touches start as before (now, in the picture's rhythm). The
+      // files Inspector's rows and the chips' counts follow the rows (main.js filesFollow, counts).)
       let lit = now, shows = now;
+      const f0 = new Map();
+      for (const t of list) if (!f0.has(t.pr.id)) f0.set(t.pr.id, t.t);
       for (const t of list) {
-        const start = now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), sensT = sens.has(t.path) || Boolean(t.row.sens);
+        const land = this.landOf(t.pr.id, now), sensT = sens.has(t.path) || Boolean(t.row.sens);
+        const start = Math.max(now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), land + Math.min(REPLAY_MS, Math.max(0, t.t - f0.get(t.pr.id))));
         if (this.ripple(t.row, t.pr, t.did, start, fresh, sensT, t.path)) {
           if (start + RIPPLE_MS > lit) lit = start + RIPPLE_MS;
           const ws = this.waiting.get(t.row.key);
           if (ws != null && ws > shows) shows = ws;
-        } else if (lit > now && !sensT) {
-          this.lightLater(t.row.key, lit);
-          if (shows > now && fresh.has(t.row.key)) for (const k of chainOf(L, t.row) ?? [t.row.key]) if (fresh.has(k) && !(this.waiting.get(k) >= shows)) this.waiting.set(k, shows);
+          continue;
+        }
+        // (An alert's row past the caps waits for no ripple, only for its cable.)
+        const at = sensT ? land : Math.max(lit, land), sh = sensT ? land : Math.max(shows, land);
+        if (at > now) this.lightLater(t.row.key, at);
+        if (sh > now && fresh.has(t.row.key)) for (const k of chainOf(L, t.row) ?? [t.row.key]) {
+          if (!fresh.has(k)) continue;
+          const wk = this.waiting.get(k);
+          if (k === t.row.key ? !(wk >= sh) : wk == null) this.waiting.set(k, sh);
         }
       }
+      if (hid) for (const t of hid) t.land = this.landOf(t.pr.id, now);
       this.hold(hid, now, list.length ? Math.min(t0, first) : first);
       // (A new row with no ripple of its own shows with its parent, never before it.)
       if (this.waiting.size) for (const r of rows) {
@@ -459,6 +478,12 @@ export class Flow {
     }
     return true;
   }
+  // ((MOD-2C4e) When process ID's cable reaches `/`'s input, seen at NOW: its birth plus GROW_MS while it grows, NOW when it
+  // has grown or it has none (no ripple waits for a cable that isn't there).)
+  landOf(id, now) {
+    const c = this.byId.get(id);
+    return c && !c.grown && Number.isFinite(c.born) ? Math.max(now, c.born + GROW_MS) : now;
+  }
   // ((MOD-2C4) Row KEY's light at T (ms, later than now): a touch the caps leave without a ripple lights then, with the
   // ripple of the touch before it, never before it; a ripple of its own later on keeps its own time (lightAt's latest).)
   lightLater(key, t) {
@@ -483,7 +508,8 @@ export class Flow {
       if (now >= b.at + REPLAY_MS + RIPPLE_MS + over) { b.list = []; continue; }
       b.list = b.list.filter(t => {
         if (!lensShows(lens, t.did, t.path)) return true;
-        const start = b.at + Math.min(REPLAY_MS, Math.max(0, t.t - b.t0));
+        // ((MOD-2C4e) No earlier than its cable's landing at the take (t.land).)
+        const start = Math.max(b.at + Math.min(REPLAY_MS, Math.max(0, t.t - b.t0)), Number.isFinite(t.land) ? t.land : -Infinity);
         if (now >= start + RIPPLE_MS + over) return false;
         const row = rowFor(L, t.path);
         if (row && !(best.get(row.key)?.start >= start)) best.set(row.key, { t, row, start });

@@ -37,7 +37,7 @@ import { FIRST_PROCS, FIRST_FILES, firstW } from "./panel.js";
 import { ICON } from "./look.js";
 import { placeOf, keptOf, boundsOf, dragged, freeOf, sideFacing, under, edgeOut, offRoom, gripIds, onScreen, onGrid, chipOf, chipEl, slotEl, SLOT_DIM } from "./panel.js";
 // (FI) The files Inspector.
-import { filesRows, filesWarm, FilesCache, filesInspector, filesChipEl, filesWindow, filesBoxH, filesAnchor, filesTopOf, filesIds, FILES_W, FILES_W_PANE, FILES_H_LEAST, FILES_GAP } from "./files.js";
+import { filesRows, filesWarm, FilesCache, filesInspector, filesChipEl, filesWindow, filesBoxH, filesAnchor, filesTopOf, filesIds, filesOrder, FILES_W, FILES_W_PANE, FILES_H_LEAST, FILES_GAP } from "./files.js";
 // ((R2F-c) The picture's budget: the touched files comet-core left out.)
 import { leftOf, heldBackOf, heldWords } from "./files.js";
 // ((P3) Rows never overlap: when a list's rows may glide; the files Inspector's row height.)
@@ -63,7 +63,7 @@ import { Filters, chipsSaid } from "./filter.js";
 import { lensLevel, unlistedOf } from "./lens.js";
 import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, TRACK, MARK, OPEN, OPEN_TIMEOUT } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
-import { Flow, CABLES_MOST } from "./flow.js";
+import { Flow, CABLES_MOST, rowFor } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
 import { BAR_H, BAR_H_PANE, MENU_ROW_H, HINT_TEXT, moreMenuEl, chromeOf, topChipsRow, topChips, topKey as barKeyOf, lagSecs } from "./topbar.js";
 import { lookSizes, lookFit } from "./draw.js";
@@ -2166,10 +2166,34 @@ export class Monitor {
   counts() {
     // ((SPEED-2b, checklist 108) On the tree map the live files by kind (tabs.js LiveCounts: as of the layout's clock and
     // Row life, kept from picture to picture by the visible set's log); boxes as FTop built it.)
+    // ((MOD-2C4e, the review of MOD-2C4d's issue 4) As the rows show them: a file whose row's light waits (its cable growing
+    // to `/`, its ripple on its way: flow.js lightWaits) is counted when it lights (LiveCounts holds its change back until
+    // then; due: the next such time, when the counts are worked out again and the chips drawn: flowFrame).)
     const p = this.pic ?? null, V = this.filters?.last ?? null, L = this.L?.mode === "tree" ? this.L : null, c = this.countsFor;
-    if (!c || c.p !== p || c.V !== V || c.L !== L) this.countsFor = { p, V, L, n: L ? (this.liveCounts ??= new LiveCounts()).take(p, L.now, L.rowlife * 1000, logOf(p)) : kindCounts(p, V) };
-    return this.countsFor.n;
+    if (!c || c.p !== p || c.V !== V || c.L !== L) this.countsFor = { p, V, L, n: L ? (this.liveCounts ??= new LiveCounts()).take(p, L.now, L.rowlife * 1000, logOf(p)) : kindCounts(p, V), took: undefined, shown: null, next: Infinity };
+    const k = this.countsFor;
+    if (!L) return k.n;
+    // ((MOD-2C4e, the review of MOD-2C4d's issue 4) As the rows show them: a file whose row's light waits (its cable growing
+    // to `/`, its ripple on its way: flow.js lightWaits) counted as it was until its row lights (LiveCounts.shown). Worked
+    // out again when the flow has taken another layout, or once the first of them lights (next: flowFrame draws the chips
+    // then).)
+    const F = this.flow, took = F?.took ?? null, now = this.now();
+    if (k.shown === null || k.took !== took || now >= k.next) {
+      const C = this.liveCounts;
+      k.shown = C.shown(now, this.pathWaits(L), took === L);
+      k.took = took; k.next = C.next;
+    }
+    return k.shown;
   }
+  // ((MOD-2C4e) When path P's row lights, for layout L's paths (null: nothing waits): its row's light in the flow's waits
+  // (flow.js lightWaits: its ripple on its way, its cable growing, a row not shown yet), by its row's key (L.where, T2's
+  // rule; else L.rowOf); null when it doesn't wait. Only once the flow has taken L (before, its waits are another layout's).)
+  pathWaits(L) {
+    const F = this.flow, W = F?.lightWaits && F.took === L ? F.lightWaits(F.now) : null;
+    if (!W?.size) return null;
+    return p => { const r = rowFor(L, p); const t = r ? W.get(r.key) : undefined; return t === undefined ? null : t; };
+  }
+
   // ((SHOW-M7, the lead's call: a chip's count is what that chip alone would show) The ⚠ chip's count: the files ⚠ alone
   // shows, each once (tabs.js alertFiles: every unseen alert's file, and each other file an alert names while its row
   // lives, by the counts' records as of the layout's clock), kept while the picture and the layout are the same.)
@@ -2186,13 +2210,21 @@ export class Monitor {
   alertCount() {
     this.counts();
     const p = this.pic ?? null, L = this.L?.mode === "tree" ? this.L : null, c = this.alertsFor;
-    if (c && c.p === p && c.L === L) return c.n;
-    const C = L ? this.liveCounts : null;
-    const lives = C ? q => C.lives(q, L.now) : entryLives(p, p?.at ?? Date.now(), rowLifeOf(stepLifeOf(shared(ROWLIFE))) * 1000);
+    // ((MOD-2C4e, the review of MOD-2C4d's issue 4) As the rows show them (counts): worked out again when the flow has
+    // taken another layout or a held alert's row lights.)
+    const took = L ? this.flow?.took ?? null : null, now = this.now();
+    if (c && c.p === p && c.L === L && c.took === took && !(now >= c.next)) return c.n;
+    const C = L ? this.liveCounts : null, waits = L ? this.pathWaits(L) : null;
+    const lives = C ? q => C.livesShown(q, L.now, waits, now) : entryLives(p, p?.at ?? Date.now(), rowLifeOf(stepLifeOf(shared(ROWLIFE))) * 1000);
     // ((SHOW-M8, the review of SHOW-M7's finding 6) The alerts' files sorted out once a picture (tabs.js alertPaths: a
     // death's layout, up to 30 a second with Busy folders open, sorted every alert again), the lives pass a layout.)
     const P = c && c.p === p ? c.P : alertPaths(p);
-    this.alertsFor = { p, L, P, n: alertFiles(p, lives, P) };
+    // ((MOD-2C4e) An unseen alert's file the chip didn't count yet whose row's light waits: counted when it lights.)
+    let n = alertFiles(p, lives, P), next = Infinity;
+    const had = this.alertsCounted ?? null, held = waits !== null ? new Set() : null;
+    if (held) for (const q of P.unseen) { const at = waits(q); if (at !== null && at > now && !had?.has(q)) { held.add(q); n--; if (at < next) next = at; } }
+    if (!L || took === L) this.alertsCounted = held?.size ? new Set([...P.unseen].filter(q => !held.has(q))) : P.unseen;
+    this.alertsFor = { p, L, P, n, took, next };
     return this.alertsFor.n;
   }
   // ---------------------------------------------------------------- (C2, round 2) the kind chips coloured
@@ -3919,6 +3951,11 @@ export class Monitor {
     const part = this.mapPart, key = { key: this.pk };
     part?.world?.set_props(key);
     part?.meters?.set_props(key);
+    // ((MOD-2C4e, the review of MOD-2C4d's issue 4) The files Inspector's rows and the chips' counts that waited for these
+    // rows (filesFollow, counts): described and drawn again as they light.)
+    if (this.filesHeldBack) this.filesShown(_cx);
+    const now = this.now();
+    if (now >= (this.countsFor?.next ?? Infinity) || now >= (this.alertsFor?.next ?? Infinity)) { (this.chipsHere?.() ? this.chipsPart : this.top)?.set_props(key); this.chipsDrawn?.(); }
   }
   // (F2) Follow: the newest ripple's row, once each, to L2's monitor.followTo(key, cx) (it scrolls the least, at most once
   // every 0.8 s, and waits while the owner scrolls; CX for its one timer).
@@ -5066,7 +5103,9 @@ export class Monitor {
     // ((P3) Every live file, the programs' own included: filesAll adds those the tree folds into their comets (the visible
     // set's own files), filesRows' answer taken as it is.)
     const base = this.treeOn() ? filesRows(this.L, this.pic, { group: this.T?.group, cache: this.filesCache ??= new FilesCache(), log: logOf(this.pic) }) : [];
-    const all = this.treeOn() ? filesAll(this.L, this.pic, base, this.filters?.last ?? null, { group: this.T?.group, cache: this.filesOwn ??= new FilesOwn() }) : [], rows = this.filesHeld(on ? this.filesLive(all) : all);
+    const all0 = this.treeOn() ? filesAll(this.L, this.pic, base, this.filters?.last ?? null, { group: this.T?.group, cache: this.filesOwn ??= new FilesOwn() }) : [];
+    // ((MOD-2C4e, the review of MOD-2C4d's issue 4) As the tree's rows show them: filesFollow.)
+    const all = this.treeOn() ? this.filesFollow(all0) : all0, rows = this.filesHeld(on ? this.filesLive(all) : all);
     // ((H2) With History on: the live half's window, the line, the history half's (newest first, its own scroll).)
     // ((FIX) The line fixed in the middle, in a column and slid out alike (the owner's choice in the design questions; the
     // lead's corrected bullet, Dec 12 ~04:30): P3's halfRide and P3b's halfFit reverted. Slid out, its live half lists every
@@ -5090,6 +5129,31 @@ export class Monitor {
     this.filesGlide.hist = drawnTops(hist, hlist.from, hlist.to, histTop);
     this.histScroll.files = halfAnchor(hist, hlist.top, here, h => h.path);
     return { rows, list: W, half, hist, hlist, left, held, glide, hglide };
+  }
+  // ((MOD-2C4e, the review of MOD-2C4d's issue 4: round 2's order, video 21 at 14-16 s, checklist 77) The files rows ALL as
+  // the tree's rows show them: a row whose tree row's light waits (its cable growing to `/`, its ripple on its way: the
+  // flow's lightWaits by its row's key) joins the list as its row lights (a new one isn't listed yet; one listed before
+  // stays as it was drawn, in its place), so the Inspector never lists a touch the tree hasn't lit. Only once the flow has
+  // taken the layout (before, its waits are another layout's: the rows as they are, nothing kept); FILESDRAWN: the rows as
+  // they were last described so; filesHeldBack: whether some wait (flowRowsShow describes them again as they light).)
+  filesFollow(all) {
+    const F = this.flow, L = this.L, settled = Boolean(F) && F.took === L, W = settled && F.lightWaits ? F.lightWaits(F.now) : null;
+    if (!settled) return all;
+    this.filesHeldBack = false;
+    if (!W?.size) { this.filesDrawn = all; return all; }
+    let by = null, out = null, moved = false;
+    for (let i = 0; i < all.length; i++) {
+      const r = all[i], t = r?.key != null ? W.get(r.key) : undefined;
+      if (t === undefined || !(t > F.now)) { if (out) out.push(r); continue; }
+      out ??= all.slice(0, i);
+      this.filesHeldBack = true;
+      by ??= new Map((this.filesDrawn ?? []).map(x => [x.path, x]));
+      const old = by.get(r.path);
+      if (old) { out.push(old); if (old !== r) moved = true; }
+    }
+    const res = out === null ? all : moved ? out.sort(filesOrder) : out;
+    this.filesDrawn = res;
+    return res;
   }
   // ((H2, SPEED-3) The files rows ALL whose tree row isn't gray (History on: a gray row's files are below the line): all of
   // them when the layout has no gray row (the tree index's layouts: a gray row holds no live path), with no lookup per

@@ -193,11 +193,17 @@ export function liveKindCounts(pic, now, life) {
  * file's kinds and row life's end by path, the ends in a heap (a file leaves its chips when its row life runs out);
  * afresh (liveKindCounts' pass, keeping what it found) when the log can't say: none, another index, a gap, a path twice,
  * another Row life, the clock going back. */
+// ((MOD-2C4e) How long a changed path's count before is kept (ms): longer than any row's light waits (a cable's growth, the
+// replay, the ripple: flow.js GROW_MS + REPLAY_MS + RIPPLE_MS, 2 s).)
+export const PREV_MS = 3000;
 export class LiveCounts {
   // ((SHOW-M7, the review of SHOW-M6, finding 8) The heap in parallel arrays (hk: the ends, hx: the records, hj: the kinds),
   // no object a push, and a kind's end pushed only when it changed or wasn't counted: its item already in the heap stays
   // good while the record's end for that kind is the same.)
-  constructor() { this.by = new Map(); this.c = [0, 0, 0, 0, 0]; this.hk = []; this.hx = []; this.hj = []; this.ix = null; this.n = null; this.now = -Infinity; this.life = null; this.pic = null; }
+  // ((MOD-2C4e, the review of MOD-2C4d's issue 4: the chips' counts follow the rows) PREV: each path changed in the last
+  // pictures and what it counted before ({at: the take, ends: its kinds' ends then, null: not counted}), so the counts as
+  // the rows show them (shown) take a file whose row's light still waits as it was until its row lights.)
+  constructor() { this.by = new Map(); this.c = [0, 0, 0, 0, 0]; this.hk = []; this.hx = []; this.hj = []; this.ix = null; this.n = null; this.now = -Infinity; this.life = null; this.pic = null; this.prev = new Map(); }
   /** ((SHOW-M7, job 2: a chip's click dims and fades in its own frame) The processes lens LENS shows bright at NOW with
    * Row life LIFE (ms): tree.js L.bright's rule (the touchers of each live entry seen through the lens, lens.js
    * lensTouchers), from the live files kept here instead of a layout. Every entry live under a lens has a kind live, so
@@ -221,16 +227,50 @@ export class LiveCounts {
   take(pic, now, life, log = null) {
     if (!pic) return countsOf([0, 0, 0, 0, 0]);
     const ok = log !== null && !log.dup && this.ix === log.ix && this.life === life && now >= this.now && (log.n === this.n + 1 || (log.n === this.n && pic === this.pic));
-    if (!ok) this.fresh(pic, now, life);
+    if (!ok) { this.fresh(pic, now, life); this.prev.clear(); }
     else {
       if (log.n !== this.n) {
-        for (const p of log.gone) this.set(p, null, now);
-        for (const t of log.changed) this.set(t.p, kindEnds(t.e, life, ENDS), now, t.e);
+        // ((MOD-2C4e) What each changed path counted before, kept PREV_MS: no row's light waits longer.)
+        if (this.prev.size) for (const [p, x] of this.prev) if (now - x.at > PREV_MS) this.prev.delete(p);
+        for (const p of log.gone) { this.was(p, now); this.set(p, null, now); }
+        for (const t of log.changed) { this.was(t.p, now); this.set(t.p, kindEnds(t.e, life, ENDS), now, t.e); }
       }
       this.expire(now);
     }
     Object.assign(this, { ix: log?.ix ?? null, n: log?.n ?? null, now, life, pic });
     return countsOf(this.c);
+  }
+  // ((MOD-2C4e) Path P's count before its change at NOW, kept once (the first while it's kept: the one its row still shows).)
+  was(p, now) {
+    if (this.prev.has(p)) return;
+    const x = this.by.get(p);
+    this.prev.set(p, { at: now, ends: x === undefined || !x.on ? null : x.end.slice() });
+  }
+  /** ((MOD-2C4e) The counts as the rows show them at NOW: a path changed in the last pictures whose row's light still waits
+   * (WAITS(path): when its row lights, or null) counted as it was before its change; the rest as the picture has them.
+   * SETTLED: the waits are the flow's for the layout these counts were taken with (the rows that lit are then let go;
+   * else nothing is). `next`: when the first of the held ones lights (Infinity: none). */
+  shown(now, waits, settled) {
+    this.next = Infinity;
+    if (!this.prev.size) return countsOf(this.c);
+    let c = null;
+    for (const [p, w] of this.prev) {
+      const at = waits !== null ? waits(p) : null;
+      if (at === null || !(at > now)) { if (settled) this.prev.delete(p); continue; }
+      if (at < this.next) this.next = at;
+      c ??= this.c.slice();
+      const x = this.by.get(p);
+      if (x !== undefined) for (let j = 0; j < 5; j++) if (x.on & (1 << j)) c[j]--;
+      if (w.ends !== null) for (let j = 0; j < 5; j++) if (w.ends[j] > now) c[j]++;
+    }
+    return countsOf(c ?? this.c);
+  }
+  /** ((MOD-2C4e) Whether path P's row lives at NOW as the rows show it at WNOW (lives, or as it was while its row's light
+   * waits: WAITS as shown's). */
+  livesShown(p, now, waits, wnow = now) {
+    const w = waits !== null ? this.prev.get(p) : undefined;
+    if (w !== undefined) { const at = waits(p); if (at !== null && at > wnow) { if (w.ends === null) return false; for (let j = 0; j < 4; j++) if (w.ends[j] > now) return true; return false; } }
+    return this.lives(p, now);
   }
   // (Path P's kinds' ends (kindEnds; null: gone): its chips follow, each kind counted while its end is after NOW. The heap
   // holds an end and its path's record per kind counted; a record's ends changed meanwhile leave its old ones stale.)
