@@ -226,5 +226,11 @@
   "main.js",
   "goalOnly: this.lookMeter ? (S => k => S.has(k))(this.lookMeter) : null });",
   "goalOnly: null });"
+ ],
+ [
+  "M2C6c-2a (MOD-2C6c item 2) a held meter drawn at its new level (the review's plant: listMeters' goal from the layout while held)",
+  "treedraw.js",
+  "goal = wait ? b?.goal ?? 0 : r.goal ?? r.meter;\n    if (!wait) ui.was?.set(r.id, { goal, color: r.color, sens: r.sens === true });\n    if (!(goal > 0)) continue;\n",
+  "goal = r.goal ?? r.meter;\n    if (!wait) ui.was?.set(r.id, { goal, color: r.color, sens: r.sens === true });\n    if (!(goal > 0)) continue;\n"
  ]
 ]
