@@ -7252,6 +7252,13 @@ fn eng2c14_inside_a_fold_a_touched_file_still_on_disk_stays_and_the_fold_counts_
         let alerted = |p: &Value| alerts_of(p).into_iter().filter(|a| a.0 == "nm/pkg/.env").collect::<Vec<_>>();
         let had = alerted(&s.pic(900));
         assert!(!had.is_empty(), "seen {seen}: less's read of .env: {:?}", alerts_of(&s.pic(900)));
+        // (Part ENG-2C15, REV-ENG-2C14's nit, its probe RV-N4) The whole
+        // list: every alert before the move, and mv's alone added, for the
+        // place .env came from (`folder_renamed`), so no other alert is
+        // added, by the lookups or anything else.
+        let mut every = s.pic(900)["alerts"].as_array().unwrap().clone();
+        every.push(serde_json::json!({"path": "nm/pkg/.env", "proc": "20@20/mv", "at": 1_010, "from": "~/stash/pkg/.env"}));
+        let every = Value::Array(every);
         std::fs::remove_dir_all(d.path().join("nm/pkg")).unwrap();
         for f in ["nm/pkg/index.js", "nm/pkg/util.js", "nm/pkg/.env", "nm/pkg/lib/deep.js", "nm/pkg/new.js", "nm/pkg/old.js/x.js"] {
             put_in(&d, f);
@@ -7272,6 +7279,7 @@ fn eng2c14_inside_a_fold_a_touched_file_still_on_disk_stays_and_the_fold_counts_
             assert_eq!(file(&p, "nm/pkg/.env")["sensitive"], true, "seen {seen}, at {ms}");
             let now = alerted(&p);
             assert!(had.iter().all(|a| now.contains(a)), "seen {seen}, at {ms}: .env's alerts {had:?}, then {now:?}");
+            assert_eq!(p["alerts"], every, "seen {seen}, at {ms}: every alert");
             let nm = file(&p, "nm");
             assert_eq!((nm.get("gone"), &nm["folded"], &nm["count"]), (None, &serde_json::json!(true), &serde_json::json!(7)), "seen {seen}, at {ms}: what the disk has: {nm}");
             match ms {
