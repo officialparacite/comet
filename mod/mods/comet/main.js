@@ -4033,9 +4033,10 @@ export class Monitor {
     // ((SHOW-M6, the review of SHOW-M5, finding 9; CRASH2, the review's L9) SHOWN: the spaces this view shows, whose entries
     // History's caps let go last (prune).)
     // ((MOD-2C3, REV-ROWLIFE2 finding 3) STEPS: Row life's changes as History asks for them (history.js take reads them only
-    // when an entry needs the rule at a moment).)
+    // when an entry needs the rule at a moment).) ((MOD-2C3d, REV-MOD-2C3c finding 4) POLLED: the spaces this view polls in
+    // the background (bgSync): History lets go a spent state of a space neither shown nor polled (history.js forget).)
     const now = this.now();
-    return { keep: this.histSecs(), life: this.histLife(), floor: floorFor(shared(FLOOR_KEY), now), steps: () => this.stepsNow(now), color: id => { const pr = byId.get(id); return pr?.hue ?? null; }, skip: pr => wrapperOf(pr, fold, byId), alive, alerts, shown: this.histSpaces() };
+    return { keep: this.histSecs(), life: this.histLife(), floor: floorFor(shared(FLOOR_KEY), now), steps: () => this.stepsNow(now), color: id => { const pr = byId.get(id); return pr?.hue ?? null; }, skip: pr => wrapperOf(pr, fold, byId), alive, alerts, shown: this.histSpaces(), polled: [...(this.bg?.keys() ?? [])] };
   }
   // A picture of the space shown, taken (take): what ended or ran out moves below the line, kept per space.
   histTake(pic, now) {

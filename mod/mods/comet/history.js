@@ -192,7 +192,8 @@ export const realEnd = pr => Number.isFinite(pr?.real_ended) ? pr.real_ended : p
 // A longer History setting no longer starts the count afresh (show-contract §5: a cut keeps its count): a key past its
 // time stays while the picture still has its entry at that time (stillIn: a take would take it back and the cap count it
 // again), and goes once the entry has left.)
-const newSpace = () => ({ procs: new Map(), files: new Map(), live: new Map(), names: new Map(), cleared: -Infinity, by: null, ix: null, loF: Infinity, loP: Infinity, xs: null, lost: { procs: 0, files: 0 }, gone: { procs: new Map(), files: new Map() }, goneLo: Infinity, held: { procs: new Map(), files: new Map() }, heldAt: -Infinity, ends: null });
+// ((MOD-2C3d, REV-MOD-2C3c finding 4) took: when the space was taken last (or cleared): History.forget.)
+const newSpace = () => ({ procs: new Map(), files: new Map(), live: new Map(), names: new Map(), cleared: -Infinity, by: null, ix: null, loF: Infinity, loP: Infinity, xs: null, lost: { procs: 0, files: 0 }, gone: { procs: new Map(), files: new Map() }, goneLo: Infinity, held: { procs: new Map(), files: new Map() }, heldAt: -Infinity, ends: null, took: -Infinity });
 // (Space S's let-go count and keys forgotten: the 🧹, History off.)
 const lostReset = S => { S.lost = { procs: 0, files: 0 }; S.gone = { procs: new Map(), files: new Map() }; S.goneLo = Infinity; S.held = { procs: new Map(), files: new Map() }; };
 // (How long a let-go key is kept past the History setting: a file's move comes at most Row life's longest after its touch;
@@ -675,7 +676,9 @@ export class History {
   take(space, pic, now, o = {}) {
     if (space == null || !pic) return false;
     const keep = Math.max(0, Number(o.keep ?? HISTORY_DEFAULT)) * 1000, life = rowLifeOf(o.life) * 1000, S = this.space(space);
-    if (!keep) { const had = S.procs.size + S.files.size; if (had) this.jotAll(); S.procs.clear(); S.files.clear(); S.live.clear(); S.by = null; S.ix = null; S.six = null; S.who = null; S.xs = null; S.loF = S.loP = Infinity; lostReset(S); S.ends = null; if (had) this.rev++; return had > 0; }
+    const shown = o.shown instanceof Set ? o.shown : Array.isArray(o.shown) ? new Set(o.shown) : null, polled = o.polled instanceof Set ? o.polled : Array.isArray(o.polled) ? new Set(o.polled) : null;
+    S.took = now;
+    if (!keep) { const had = S.procs.size + S.files.size; if (had) this.jotAll(); S.procs.clear(); S.files.clear(); S.live.clear(); S.by = null; S.ix = null; S.six = null; S.who = null; S.xs = null; S.loF = S.loP = Infinity; lostReset(S); S.ends = null; if (had) this.rev++; this.forget(now, keep, shown, polled); return had > 0; }
     let changed = false, cand, byPath, W;
     // ((CRASH2) A background space's picture from the space's one poll (main.js bgLoop): its index shared by every view
     // that takes the picture (O.index, fed once an answer, O.n), this view's own let go; the feed's candidates when this
@@ -762,7 +765,8 @@ export class History {
     }
     // (An alert seen since: kept by the time rule alone from now on.)
     if (o.alerts) for (const h of S.files.values()) if (h.alert && !o.alerts.has(h.path)) { h.alert = false; changed = true; }
-    if (this.prune(now, keep, o.shown instanceof Set ? o.shown : Array.isArray(o.shown) ? new Set(o.shown) : null)) changed = true;
+    if (this.prune(now, keep, shown)) changed = true;
+    this.forget(now, keep, shown, polled);
     if (S.names.size > (S.namesMost ?? NAMES_MOST)) { pruneNames(S, pic); S.namesMost = Math.max(NAMES_MOST, 2 * S.names.size); }
     if (changed) { S.by = null; this.rev++; }
     return changed;
@@ -824,6 +828,19 @@ export class History {
     if (gone) for (const S of this.by.values()) S.by = null;
     return gone;
   }
+  /** ((MOD-2C3d, REV-MOD-2C3c finding 4) The spaces neither SHOWN nor POLLED (the view's background polls; both given,
+   * else none) whose state is spent let go: nothing of theirs below the line (an unseen alert stays there), and not taken
+   * (or cleared) for KEEP ms (the History setting) and GONE_PAST: every time their state holds (an end, a touch, a key a
+   * cap let go, the 🧹) is older than anything a take keeps, so a take of the space later, made afresh, keeps what a kept
+   * state would (its count of what the caps let go starts again). Kept, each space ever taken held a state for the
+   * window's life: one closed while shown its whole index (his: 4,139 records, 1.36 MB of node heap). Whether any went. */
+  forget(now, keep, shown, polled) {
+    if (!shown || !polled) return false;
+    let gone = false;
+    for (const [sid, S] of this.by) if (!shown.has(sid) && !polled.has(sid) && !S.procs.size && !S.files.size && now - S.took >= keep + GONE_PAST) { this.by.delete(sid); gone = true; }
+    if (gone) { this.rev++; this.jotAll(); }
+    return gone;
+  }
   /** History processes of SPACES (ids), newest first ({...entry, space}). */
   procs(spaces) { return this.rows(spaces, "procs", h => h.ended); }
   /** History files of SPACES, newest touch first ({...entry, space}). */
@@ -874,7 +891,7 @@ export class History {
     let had = 0;
     // (An unseen alert stays: listed below the line, counted by ⚠, until seen.)
     this.jotAll();
-    for (const s of spaces ?? []) { const S = this.space(s); had += S.procs.size + S.files.size + S.lost.procs + S.lost.files; S.procs.clear(); for (const [p, h] of S.files) if (!h.alert) S.files.delete(p); S.by = null; S.cleared = now; lostReset(S); }
+    for (const s of spaces ?? []) { const S = this.space(s); had += S.procs.size + S.files.size + S.lost.procs + S.lost.files; S.procs.clear(); for (const [p, h] of S.files) if (!h.alert) S.files.delete(p); S.by = null; S.cleared = now; S.took = now; lostReset(S); }
     this.rev++;
     return had > 0;
   }

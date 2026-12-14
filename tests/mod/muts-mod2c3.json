@@ -460,5 +460,41 @@
   "changes.js",
   ": qa !== null ? q.by : by };",
   ": qa !== null ? by : by };"
+ ],
+ [
+  "MOD2C3D-11 (REV-MOD-2C3c 4) History keeps a state for every space it took (57db670b: no forget)",
+  "history.js",
+  "    if (this.prune(now, keep, shown)) changed = true;\n    this.forget(now, keep, shown, polled);\n",
+  "    if (this.prune(now, keep, shown)) changed = true;\n"
+ ],
+ [
+  "MOD2C3D-12 (REV-MOD-2C3c 4) a spent state let go at once (no wait: a cleared space's clear goes with it, what it cleared back)",
+  "history.js",
+  "!S.files.size && now - S.took >= keep + GONE_PAST)",
+  "!S.files.size)"
+ ],
+ [
+  "MOD2C3D-13 (REV-MOD-2C3c 4) a polled space's state let go",
+  "history.js",
+  "if (!shown.has(sid) && !polled.has(sid) && !S.procs.size",
+  "if (!shown.has(sid) && !S.procs.size"
+ ],
+ [
+  "MOD2C3D-14 (REV-MOD-2C3c 4) a shown space's state let go",
+  "history.js",
+  "if (!shown.has(sid) && !polled.has(sid) && !S.procs.size",
+  "if (!polled.has(sid) && !S.procs.size"
+ ],
+ [
+  "MOD2C3D-15 (REV-MOD-2C3c 4) a state holding files below the line let go (an unseen alert lost)",
+  "history.js",
+  "!S.procs.size && !S.files.size && now - S.took",
+  "!S.procs.size && now - S.took"
+ ],
+ [
+  "MOD2C3D-16 (REV-MOD-2C3c 4) the clear doesn't count as a take for the wait",
+  "history.js",
+  "S.cleared = now; S.took = now; lostReset(S);",
+  "S.cleared = now; lostReset(S);"
  ]
 ]

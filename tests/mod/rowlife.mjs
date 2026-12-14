@@ -1483,4 +1483,62 @@ if (on("v")) {
   pass("v: the boxes' Health (visibleSet's and the tree's) keeps a box's who's ids alone: 300 processes reading a library, one id; the newest five of a file, five; a toucher back in who feeds the box; one whose who the budget left out keeps them");
 }
 
+// ---- w. (MOD-2C3d, REV-MOD-2C3c finding 4) History keeps no state for a space neither shown nor polled once it's spent --
+// (History.by made a state at a space's first take and kept it for the window's life: a space closed while shown kept its
+// whole index (his: 4,139 records, 1.36 MB of node heap), any other tens of KB. Now a space neither shown nor polled whose
+// state holds nothing below the line and wasn't taken or cleared for the History setting and GONE_PAST (Row life's
+// longest) is let go: everything it held is older than anything a take keeps.)
+if (on("w")) {
+  const keep = 10, GP = 10, o = (shown, polled, more = {}) => ({ keep, life: 3, shown, polled, ...more });
+  const a = (seq, at, more = []) => picOf(seq, at, [["src/a.rs", at - 500, "ls"], ["src/b.rs", at - 400, "ls"], ...more]);
+  const b = (seq, at) => picOf(seq, at, [["src/z.rs", at - 100, "vim"]], { running: ["vim"] });
+  // (A shown and taken 0-4 s (an ls ending, its files touched), then B shown alone, taken every 2 s; ON what the view
+  // polls and shows besides; the History's spaces after each of B's takes.)
+  const run = (shown, polled, A = (H, t) => H.take("A", a(1 + t, s(t)), s(t), o(["A"], []))) => {
+    const H = new HI.History(), seen = [];
+    for (let t = 0; t <= 4; t += 2) A(H, t);
+    for (let t = 6; t <= 40; t += 2) { H.take("B", b(t, s(t)), s(t), o(shown, polled)); seen.push(H.by.has("A") ? 1 : 0); }
+    return { H, seen: seen.join("") };
+  };
+  {
+    const { H, seen } = run(["B"], []), at = 4 + keep + GP;
+    // (A's last take at 4 s: let go at B's first take from 24 s, every A held long gone below the line by then.)
+    assert(seen === "1".repeat((at - 6) / 2) + "0".repeat((40 - at) / 2 + 1) && H.by.size === 1, `a space neither shown nor polled is let go once spent: A's state at B's takes 6-40 s ${seen} (57db670b: kept to the end), the History's spaces ${H.by.size}`);
+  }
+  {
+    const { seen } = run(["B"], ["A"]);
+    assert(!seen.includes("0"), `one the view still polls is kept (${seen})`);
+    const { seen: s2 } = run(["B", "A"], []);
+    assert(!s2.includes("0"), `one the view still shows (an added space whose poll is quiet) is kept (${s2})`);
+  }
+  {
+    // (An unseen alert of A's: kept below the line until seen, so A's state stays.)
+    const al = t => ({ ...picOf(1 + t, s(t), [["src/a.rs", s(-0.5), "ls"], ["src/b.rs", s(t) - 400, "ls"]]), alerts: [{ path: "src/a.rs", kind: "deleted", at: s(0), seen: false }] });
+    const { H, seen } = run(["B"], [], (H, t) => H.take("A", al(t), s(t), o(["A"], [], { alerts: new Set(["src/a.rs"]) })));
+    assert(!seen.includes("0") && H.space("A").files.get("src/a.rs")?.alert === true, `one holding an unseen alert below the line is kept (${seen})`);
+  }
+  {
+    // (The 🧹: A cleared at 5 s, then shown again at 6 s with the same picture as at 4 s: what moved before the clear
+    // stays gone; let go at once (no wait), its clear went with it and the ls came back below the line.)
+    const H = new HI.History();
+    for (let t = 0; t <= 4; t += 2) H.take("A", a(1 + t, s(t)), s(t), o(["A"], []));
+    const had = H.space("A").procs.size + H.space("A").files.size;
+    H.clear(["A"], s(5));
+    H.take("B", b(5.5, s(5.5)), s(5.5), o(["B"], []));
+    H.take("A", a(9, s(4)), s(6), o(["A"], []));
+    const back = H.space("A").procs.size + H.space("A").files.size;
+    assert(had > 0 && back === 0, `a space cleared and left, shown again a second on: nothing that moved before the clear comes back (held ${had}, back ${back})`);
+    // (A cleared long after its last take (no picture came meanwhile: comet-core stuck), then left, then shown again with
+    // a picture holding a touch from before the clear: the clear counts as a take for the wait, so it stays gone.)
+    const H2 = new HI.History();
+    for (let t = 0; t <= 4; t += 2) H2.take("A", a(1 + t, s(t)), s(t), o(["A"], []));
+    H2.clear(["A"], s(25));
+    H2.take("B", b(25.5, s(25.5)), s(25.5), o(["B"], []));
+    H2.take("A", picOf(12, s(25.8), [["src/c.rs", s(20), "cat"]]), s(26), o(["A"], []));
+    const back2 = H2.space("A").procs.size + H2.space("A").files.size;
+    assert(back2 === 0, `a space cleared 21 s after its last take, left and shown again: a touch from before the clear doesn't come back (${back2})`);
+  }
+  pass("w: History lets go the state of a space neither shown nor polled once it's spent (nothing below the line, not taken or cleared for the History setting and Row life's longest), and keeps one still polled or shown, one holding an unseen alert, and a cleared one's clear (REV-MOD-2C3c finding 4)");
+}
+
 console.log(`${passed} passed`);
