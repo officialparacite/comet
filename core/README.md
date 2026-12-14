@@ -260,8 +260,11 @@ open at once).
   `tab` or `agent`, each one's id its way down from its family's root by names
   (`30@30/kiro-cli/rg`), the root's its key alone (no `/`): the walk stops below such a root, as
   below a terminal's shell, and at and below one whose last part is an agent's program (part
-  ENG-2C10), or whose `real` is in a folder named after an agent: Kiro CLI 3.10 runs as
-  `chat-cli-3.10.0` and `node`, from `~/Library/Application Support/kiro-cli/` (part ENG-2C11).
+  ENG-2C10), or whose `real` is in a folder named exactly `kiro-cli`: Kiro CLI 3.10 runs as
+  `chat-cli-3.10.0` and `node`, from `~/Library/Application Support/kiro-cli/`, its launcher from
+  `~/.toolbox/tools/kiro-cli/` (part ENG-2C11). A dot-folder or another folder named after Kiro
+  never counts: the Kiro IDE runs its Java language server as `~/.kiro/extensions/…/bin/java` and
+  keeps its data in `~/Library/Application Support/Kiro/` (part ENG-2C13).
 - **Settings › Show** (part SHOW-E, Dec 12 2026; the owner: "We can't lie to users. We can have sane
   defaults but should not hide things from user"): six switches, each off at first (off is the
   rule as it was), each showing what one of the engine's rules holds back. settings.json's `show`

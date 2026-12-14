@@ -5942,9 +5942,11 @@ fn all_runs(p: &Value) -> std::collections::HashMap<String, (Value, Value)> {
 /// started) or an agent's process, and at an agent's process. An agent's
 /// process is known by its name (Kiro's `kiro-cli` here; an outsider's,
 /// sent with no `agent`, by its id's last part `…/kiro-cli`) or by the file
-/// it runs, in a folder named after the agent (`real`: Kiro CLI 3.10's
-/// `~/Library/Application Support/kiro-cli/runtime/3.10.0/node`). A key the
-/// picture has no entry for is its own top.
+/// it runs, in a folder named exactly `kiro-cli` (`real`: Kiro CLI 3.10's
+/// `~/Library/Application Support/kiro-cli/runtime/3.10.0/node`), never a
+/// dot-folder or another folder named after Kiro (the Kiro IDE's
+/// `~/.kiro/extensions/…` and `~/Library/Application Support/Kiro/`: part
+/// ENG-2C13). A key the picture has no entry for is its own top.
 fn top_of(p: &Value, key: &str) -> String {
     let runs = all_runs(p);
     let outsider = |c: &Value| c["outside"] == true;
@@ -6408,7 +6410,7 @@ fn eng2c11_kiro_3_10s_tool_calls_are_each_their_own_top() {
     // project itself. Known by name alone, this space's Kiro (t1) was
     // chat-cli, the top of every tool call, and another space's (t4) was no
     // agent: its tool calls all walked to node. An agent's process is also
-    // known by the file it runs, in a folder named after the agent
+    // known by the file it runs, in a folder named `kiro-cli`
     // (`~/Library/Application Support/kiro-cli/…`), and a shell it starts is
     // its tool shell. So in both spaces node is its own top, and so is each
     // tool call, whether its shell runs the command as a child (cargo) or
@@ -6456,6 +6458,20 @@ fn eng2c11_kiro_3_10s_tool_calls_are_each_their_own_top() {
         s.open(ms + 330, &cat, "/w/p/src/c.rs", false);
         keys.push([(b, ms), (b + 1, ms + 10), (b + 3, ms + 110), (b + 4, ms + 200), (b + 5, ms + 300), (b + 6, ms + 320)].map(|(k, at)| format!("{k}@{at}")));
     }
+    // The Kiro IDE's Java language server (jdtls), run by its extension
+    // host from the IDE's own extensions folder, and the Gradle daemon it
+    // starts from there too: outsiders here (no terminal), in a folder
+    // named `.kiro` that Kiro CLI never runs from. Neither is an agent's
+    // process: jdtls is its own top below the IDE's root, and the daemon
+    // keeps its parent's top (part ENG-2C13, REV-ENG-2C12's Low 1: the
+    // contract read any folder named after an agent, dot-folders too, and
+    // the walk would stop at each, every process jdtls starts its own top).
+    let java = "/Users/o/.kiro/extensions/redhat.java-1.59.0-darwin-arm64/jre/25.0.5.1-macosx-aarch64/bin/java";
+    let host = proc_at(7000, 1, "/Applications/Kiro.app/Contents/Frameworks/Code Helper (Plugin).app/Contents/MacOS/Code Helper (Plugin)", 2_500);
+    let jdtls = run_real(&mut s, &host, 7001, 2_600, java, &["java", "-jar", "org.eclipse.equinox.launcher.jar"]);
+    s.open(2_610, &jdtls, "/w/p/src/a.rs", false);
+    let daemon = run_real(&mut s, &jdtls, 7002, 2_700, java, &["java", "org.gradle.launcher.daemon.bootstrap.GradleDaemon"]);
+    s.open(2_710, &daemon, "/w/p/src/b.rs", false);
     let p = s.pic(3_000);
     // What the walk reads: node's file, whose name isn't Kiro's; another
     // space's node is an outsider, sent with no agent.
@@ -6470,6 +6486,9 @@ fn eng2c11_kiro_3_10s_tool_calls_are_each_their_own_top() {
         let want = [0, 1, 2, 3, 4, 4].map(|i| keys[i].clone());
         assert_eq!(tops, want, "{space}: chat-cli, node, cargo, cat, the owner's node, its cat");
     }
+    let d = circle_by_id(&p, "7000@2500/java/java");
+    assert_eq!((d["real"].as_str(), d["outside"].as_bool()), (Some("~/.kiro/extensions/redhat.java-1.59.0-darwin-arm64/jre/25.0.5.1-macosx-aarch64/bin/java"), Some(true)), "{d}");
+    assert_eq!([top_of(&p, "7001@2600"), top_of(&p, "7002@2700")], ["7001@2600", "7001@2600"], "the IDE's jdtls and its Gradle daemon");
     every_rows_run_has_an_entry(&p);
 }
 
