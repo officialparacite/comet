@@ -39,9 +39,10 @@ export function pump(where) {
 }
 // (One timer for every copy (this module is the build's, every copy shares it): armed by a render of a copy that's on
 // screen, it pumps every PUMP_EVERY_MS while that copy says it's on screen (its pumpShown(): not closed, the window shown,
-// not frameless, a pane on its screen); else it ends, and the next render of a copy on screen arms it again. A tick older
-// than PUMP_LOST_MS is a timer that went with its copy: the next render arms another (its generation stops the old one,
-// should it ever tick).)
+// not frameless, a pane on its screen), then hands its copy the look for a render left open (main.js cutLook: the cut
+// guard, when no render comes after a cut one); else it ends, and the next render of a copy on screen arms it again. A
+// tick older than PUMP_LOST_MS is a timer that went with its copy: the next render arms another (its generation stops the
+// old one, should it ever tick).)
 const PT = { gen: 0, m: null, at: 0 };
 const PUMP_LOST_MS = 4 * PUMP_EVERY_MS;
 export function pumpArm(m, cx) {
@@ -56,6 +57,7 @@ function pumpTick(gen, cx) {
   if (!m || m.closed || !m.pumpShown()) { PT.m = null; return; }
   PT.at = Date.now();
   pump("timer");
+  m.cutLook?.(cx);
   try { cx.timer.after(PUMP_EVERY_MS, cx => pumpTick(gen, cx)); } catch (_) { PT.m = null; }
 }
 /** A copy closing (M): the timer it holds stops; the next render of another copy arms one. */

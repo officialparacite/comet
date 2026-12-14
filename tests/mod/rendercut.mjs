@@ -5,9 +5,14 @@
 //       from one timer every 250 ms while the copy is on screen, however many parts render; none from the timer while the
 //       window is hidden or the copy frameless, again once it's drawn; a buffer the VM refuses is counted, never thrown,
 //       and the picture is still taken and drawn.
+//    2. The cut guard: a render Herdr cut (node's vm timeout over a planted 80 ms render, which no catch or finally sees) is
+//       seen by the next render of another part and by the pump's timer: counted on its copy, the pump, that part drawn
+//       again, the cut render still a frame; the same part cut twice within 10 s steps the safety limit up one, a lone cut
+//       or another part's doesn't; a render that throws is no cut.
 //   node tests/mod/rendercut.mjs        (RC_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-rendercut.json's copy)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
+import vm from "node:vm";
 import { world, S, loadMod, modFile } from "./harness.mjs";
 
 let passed = 0;
@@ -142,6 +147,68 @@ if (on(1)) {
   assert(P.PUMP.refused - r0 >= 5 && m.pic?.seq === 3, `a refused buffer is counted, never thrown, and the picture is drawn (refused ${P.PUMP.refused - r0}, drawn ${m.pic?.seq})`);
   pass(`1c: a buffer the VM refuses is counted (${P.PUMP.refused - r0}), never thrown, and the picture is taken and drawn`);
   AB.on = false;
+}
+
+// ---- 2. the cut guard ---------------------------------------------------------------------------------------------------
+// (Herdr's cut, as node's vm timeout makes it: TerminateExecution, which no catch or finally sees, as QuickJS's interrupt.
+// A planted slow render (the world's draw busy for 80 ms, on the real clock) run through it with a 50 ms timeout.)
+const realNow = () => performance.now();
+function cutRender(view, m, name = "drawWorld") {
+  const was = m[name];
+  m[name] = function (...a) { const t = realNow(); while (realNow() - t < 80) { /* busy */ } return was.apply(this, a); };
+  const cx = { timer: { after() { return { cancel() {} }; }, every() { return { cancel() {} }; } }, phase: () => "render", notify() { throw new Error("notify in render"); } };
+  let cut = false;
+  try { vm.runInNewContext("go()", { go: () => view.render(cx) }, { timeout: 50 }); } catch (e) { cut = /timed out/.test(String(e?.message ?? e)); }
+  m[name] = was;
+  return cut;
+}
+if (on(2)) {
+  const w = await treeWorld({ shared: { "comet.safety": true } }), m = w.monitor(), T1 = H().clock + 50;
+  await show(w, busy(1, 40, T1));
+  const wv = m.mapPart?.world?.view, renders = v => w.h.renders.get(v) ?? 0;
+  assert(wv, "(the world's part)");
+  // (2a. A cut seen by the next render of another part: counted, the pump, the world asked again and drawn.)
+  if (P?.PUMP) P.PUMP.trace = [];
+  m.drawAsked = Date.now(); m.drawMore = 1;
+  const cut1 = cutRender(wv, m);
+  const asked = m.drawAsked;
+  assert(cut1, "(the planted render was cut by the vm's timeout)");
+  const r0 = renders(wv);
+  S.call(w.root, "event", () => m.top.set_props({ key: m.pk }));
+  await w.frame(16); await w.frame(16);
+  const seenA = { cuts: m.renderCuts ?? 0, by: m.cutBy?.WorldPart?.n ?? 0, pumped: (P?.PUMP?.trace ?? []).includes("cut"), drawn: renders(wv) - r0, frame: asked === null, step: m.safe?.step ?? 0 };
+  // (2b. Another cut of the world seen by no render: the pump's timer finds it; the second within 10 s steps the safety
+  // limit up one.)
+  await w.frame(2000);
+  const cut2 = cutRender(wv, m), r1 = renders(wv);
+  for (let t = 0; t < 400; t += 50) { await S.advance(50); await S.settle(); }
+  await w.frame(16);
+  const seenB = { cut: cut2, cuts: m.renderCuts ?? 0, drawn: renders(wv) - r1, step: m.safe?.step ?? 0 };
+  // (2c. 11 s on, a lone cut of the world again: no step. A cut of another part (the bar) doesn't count with the world's.)
+  for (let t = 0; t < 11000; t += 500) await w.frame(500);
+  const step0 = m.safe?.step ?? 0, tv = m.top?.view;
+  cutRender(wv, m);
+  await w.frame(16); await w.frame(16);
+  const cutT = tv ? cutRender(tv, m, "drawTop") : false;
+  for (let t = 0; t < 400; t += 50) { await S.advance(50); await S.settle(); }
+  await w.frame(16);
+  const seenC = { cut: cutT, cuts: m.renderCuts ?? 0, step: (m.safe?.step ?? 0) - step0, top: m.cutBy?.TopPart?.n ?? 0 };
+  // (2d. A render that throws isn't a cut: its error goes on as before, nothing counted.)
+  const n0 = m.renderCuts ?? 0, wasDraw = m.drawWorld;
+  m.drawWorld = () => { throw new Error("planted throw"); };
+  let threw = false;
+  try { wv.render({ timer: { after() {} }, phase: () => "render" }); } catch (e) { threw = /planted throw/.test(e.message); }
+  m.drawWorld = wasDraw;
+  for (let t = 0; t < 400; t += 50) { await S.advance(50); await S.settle(); }
+  S.call(w.root, "event", () => m.top.set_props({ key: m.pk }));
+  await w.frame(16);
+  const seenD = { threw, cuts: (m.renderCuts ?? 0) - n0 };
+  if (P?.PUMP) P.PUMP.trace = null;
+  noErrors(w);
+  const ok = seenA.cuts === 1 && seenA.by === 1 && seenA.pumped && seenA.drawn >= 1 && seenA.frame && seenA.step === 0
+    && seenB.cut && seenB.cuts === 2 && seenB.drawn >= 1 && seenB.step === 1 && seenC.cut && seenC.cuts === 4 && seenC.step === 0 && seenC.top === 1 && seenD.threw && seenD.cuts === 0;
+  assert(ok, `a cut render is seen by the next render or the pump's timer: counted, the pump, that part drawn again, a cut render still a frame; the same part twice within 10 s steps the safety limit up one, a lone cut or another part's doesn't; a throw is no cut (97ff15e3: none seen, the cut part left under Herdr's banner) (${JSON.stringify({ seenA, seenB, seenC, seenD })})`);
+  pass(`2: the cut guard: a cut seen by the next render and by the pump's timer (cuts ${seenB.cuts}), the part drawn again, the safety limit up one for the same part twice within 10 s only, a throw no cut`);
 }
 
 console.log(`rendercut: ${passed} passed`);

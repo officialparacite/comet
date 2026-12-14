@@ -44,8 +44,8 @@
  [
   "RC-1g (item 1) the timer never armed again after its first tick",
   "pump.js",
-  "  pump(\"timer\");\n  try { cx.timer.after(PUMP_EVERY_MS, cx => pumpTick(gen, cx)); } catch (_) { PT.m = null; }\n",
-  "  pump(\"timer\");\n"
+  "  pump(\"timer\");\n  m.cutLook?.(cx);\n  try { cx.timer.after(PUMP_EVERY_MS, cx => pumpTick(gen, cx)); } catch (_) { PT.m = null; }\n",
+  "  pump(\"timer\");\n  m.cutLook?.(cx);\n"
  ],
  [
   "RC-1h (item 1) a timer armed at every render (no one timer for the copies)",
@@ -76,5 +76,65 @@
   "main.js",
   "        while ((pump(\"apply\"), pic = job.run(slice ? undefined : Infinity)) === undefined) {",
   "        while ((pic = job.run(slice ? undefined : Infinity)) === undefined) {"
+ ],
+ [
+  "RC-5a (RENDERCUT-2C item 5) a render found marked isn't taken for a cut",
+  "main.js",
+  "  RENDERING = { view, m };\n  if (was) renderCut(was, view, cx);\n",
+  "  RENDERING = { view, m };\n"
+ ],
+ [
+  "RC-5b (item 5) the cut part never asked again",
+  "main.js",
+  "    if (view !== now && view?.cx0) cx?.timer?.after?.(0,",
+  "    if (false && view !== now && view?.cx0) cx?.timer?.after?.(0,"
+ ],
+ [
+  "RC-5c (item 5) no step up for the same part cut twice within 10 s",
+  "main.js",
+  "    if (twice) cx?.timer?.after?.(0, cx => this.cutSafe(cx));\n",
+  "\n"
+ ],
+ [
+  "RC-5d (item 5) a lone cut steps the safety limit up",
+  "main.js",
+  "    const twice = at - b.at <= CUT_TWICE_MS;\n",
+  "    const twice = true;\n"
+ ],
+ [
+  "RC-5e (item 5) a throw taken for a cut (its mark kept)",
+  "main.js",
+  "    } catch (err) { RENDERING = null; throw err; }\n  }\n}\nclass TopPart",
+  "    } catch (err) { throw err; }\n  }\n}\nclass TopPart"
+ ],
+ [
+  "RC-5f (item 5) the pump's timer doesn't look for a render left open",
+  "pump.js",
+  "  m.cutLook?.(cx);\n",
+  "\n"
+ ],
+ [
+  "RC-5g (item 5) a cut render not a frame (seenAgain after the draw)",
+  "main.js",
+  "      m?.cutSeen?.(cx); m?.seenAgain?.(cx); pumpArm(m, cx);\n      const out = m?.[this.constructor.draw]?.(cx, this) ?? div();\n",
+  "      m?.cutSeen?.(cx); pumpArm(m, cx);\n      const out = m?.[this.constructor.draw]?.(cx, this) ?? div();\n      m?.seenAgain?.(cx);\n"
+ ],
+ [
+  "RC-5h (item 5) no pump at a cut",
+  "main.js",
+  "function renderCut(was, now, cx) {\n  pump(\"cut\");\n",
+  "function renderCut(was, now, cx) {\n"
+ ],
+ [
+  "RC-5i (item 5) a cut counted on no part (every part's cuts as one)",
+  "main.js",
+  "    const name = String(view?.constructor?.name ?? \"?\"), at = Date.now();",
+  "    const name = \"part\", at = Date.now();"
+ ],
+ [
+  "RC-5j (item 5) the mark let go before the draw (a cut inside the draw unseen)",
+  "main.js",
+  "      m?.cutSeen?.(cx); m?.seenAgain?.(cx); pumpArm(m, cx);\n      const out",
+  "      m?.cutSeen?.(cx); m?.seenAgain?.(cx); pumpArm(m, cx); RENDERING = null;\n      const out"
  ]
 ]

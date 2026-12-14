@@ -294,11 +294,48 @@ export const heapDragOf = (v = shared(HEAP_DRAG)) => { const d = trackOf(v); ret
 // Whether a window event E (positions against the element it's on) is inside that element.
 const inside = e => { const l = e?.local_position, b = e?.bounds; return Boolean(l && b && [l.x, l.y, b.width, b.height].every(Number.isFinite) && l.x >= 0 && l.y >= 0 && l.x < b.width && l.y < b.height); };
 
+// ((RENDERCUT-2C, RENDER-PROBE's plan item 5) The cut guard. Herdr cuts a render at 50 ms with an interrupt no catch or
+// finally sees (sandbox.rs) and draws its banner over the view's last snapshot until a render of that view succeeds, and
+// nothing asks that view again unless what it draws changes. Renders never nest and every copy shares this module, so the
+// render going on is marked here (RENDERING: its view and its copy) at its entry and let go at its end or its throw; the
+// next render (any part, any copy) or the pump's timer (cutLook) that finds the mark set knows that one never returned:
+// Herdr cut it. Then the pump (a collection was most likely due: one inside it is what runs a render that long), that
+// part asked again from a 0 ms timer (the next one normally fits), the cut counted on its copy (renderCuts, cutBy: comet's
+// own readout, nothing on screen), and the safety limit a step up when the same part of that copy was cut twice within
+// CUT_TWICE_MS (once is a collection's doing; stepping up for it would fold busy folders for nothing). A cut render still
+// counts as a frame: seenAgain runs before the draw.)
+let RENDERING = null;
+export const CUT_TWICE_MS = 10000;
+function renderIn(view, m, cx) {
+  const was = RENDERING;
+  RENDERING = { view, m };
+  if (was) renderCut(was, view, cx);
+}
+function renderCut(was, now, cx) {
+  pump("cut");
+  if (was.m && !was.m.closed) was.m.renderCut(was.view, now, cx);
+}
+// (TEST-ONLY: the mark as it stands.)
+export const renderingNow = () => RENDERING;
+
 class Part extends View {
-  init(p) { this.key = p?.key; }
+  // ((RENDERCUT-2C) Its init's cx kept (an AsyncContext, good while the copy lives): a cut render of this part is asked
+  // again through it (renderCut).)
+  init(p, cx) { this.key = p?.key; this.cx0 = cx ?? null; }
   // ((CRASH4) Each part's render looks first for a job of its copy Herdr cut off (cutSeen): the drawn values back before
   // anything is drawn.) ((RENDERCUT-2C) And arms the pump's timer while its copy is on screen (pump.js pumpArm).)
-  render(cx) { const m = PARTS.get(this.key); m?.cutSeen?.(cx); m?.seenAgain?.(cx); pumpArm(m, cx); return m?.[this.constructor.draw]?.(cx, this) ?? div(); }
+  // ((RENDERCUT-2C) Marked as the render going on from its entry to its end (renderIn: one found marked was cut); a throw
+  // lets the mark go, Herdr's cut doesn't.)
+  render(cx) {
+    const m = PARTS.get(this.key);
+    renderIn(this, m, cx);
+    try {
+      m?.cutSeen?.(cx); m?.seenAgain?.(cx); pumpArm(m, cx);
+      const out = m?.[this.constructor.draw]?.(cx, this) ?? div();
+      RENDERING = null;
+      return out;
+    } catch (err) { RENDERING = null; throw err; }
+  }
 }
 class TopPart extends Part { static draw = "drawTop"; }
 // ((FRAMES-B1, cut 5) The kind chips in the bar: a part of their own, so a count or a flash draws them alone.)
@@ -402,7 +439,7 @@ export const MOMENT_GONE_MS = 400, MOMENT_TOP = 12 * U, UNFOLD_MOST = 200;
 class MapPart extends Part {
   static draw = "drawMap";
   init(p, cx) {
-    super.init(p);
+    super.init(p, cx);
     this.world = cx.new(WorldPart, { key: this.key });
     this.light = cx.new(LightPart, { key: this.key });
     this.circles = cx.new(CirclesPart, { key: this.key });
@@ -3766,6 +3803,30 @@ export class Monitor {
   // ((RENDERCUT-2C) Whether the pump's timer goes on for this copy (pump.js): open, the window shown, frames coming (not
   // frameless), a pane on its screen (nav.js onScreen: comet's layout or another tab shown puts it off).)
   pumpShown() { return !this.closed && hostWindow()?.visible !== false && !this.frameless() && this.nav.onScreen(); }
+  // ((RENDERCUT-2C) The cut guard (renderIn): VIEW, a part of this copy or its root, never returned from its render (NOW:
+  // the view whose render found it, null from the pump's timer). Counted; asked again from a 0 ms timer unless it's the one
+  // rendering now; the safety limit a step up when the same part was cut within CUT_TWICE_MS before.)
+  renderCut(view, now, cx) {
+    const name = String(view?.constructor?.name ?? "?"), at = Date.now();
+    this.renderCuts = (this.renderCuts ?? 0) + 1;
+    const by = this.cutBy ??= {}, b = by[name] ??= { n: 0, at: -Infinity };
+    const twice = at - b.at <= CUT_TWICE_MS;
+    b.n++; b.at = at;
+    if (view !== now && view?.cx0) cx?.timer?.after?.(0, () => { if (!this.closed) { try { view.cx0.notify(); } catch (_) { /* its copy closed or its build reloaded */ } } });
+    if (twice) cx?.timer?.after?.(0, cx => this.cutSafe(cx));
+  }
+  // ((RENDERCUT-2C) The same part cut twice within CUT_TWICE_MS: the safety limit a step up (its words on the hint line as
+  // when its clock steps it: safeStep), and at step 2 the drawn picture laid out again with each folder's newest rows.)
+  cutSafe(cx) {
+    if (this.closed || !safetyOf(shared(SAFETY))) return;
+    const S = this.safeOf();
+    if (S.step >= 2) return;
+    this.safeStep(S.step + 1, cx);
+    this.safeSoon(cx);
+    if (S.step >= 2 && this.pic) this.relaySoon(cx);
+  }
+  // ((RENDERCUT-2C) From the pump's timer (no render runs then): a render left marked was cut.)
+  cutLook(cx) { const was = RENDERING; if (!was) return; RENDERING = null; renderCut(was, null, cx); }
   drawMap(cx, part) {
     this.canvas.drawn(cx);
     const L = this.L;
@@ -6186,11 +6247,18 @@ export default class Comet extends View {
   init(_p, cx) {
     // ((SHOW-M5) The first constructor of a new build drops what an older build left counted open (settings.js).)
     settingsOpen();
+    // ((RENDERCUT-2C) Its init's cx kept, as a part's: a cut render of the copy's root is asked again through it.)
+    this.cx0 = cx;
     const p = props() ?? {};
     if (p.role === "settings") this.window = new SettingsWindow(cx, p);
     else this.monitor = new Monitor(cx);
   }
-  render(cx) { return this.window ? this.window.render(cx) : this.monitor.render(cx); }
+  // ((RENDERCUT-2C) The monitor's render marked as a part's is (the cut guard: renderIn).)
+  render(cx) {
+    if (this.window) return this.window.render(cx);
+    renderIn(this, this.monitor, cx);
+    try { const out = this.monitor.render(cx); RENDERING = null; return out; } catch (err) { RENDERING = null; throw err; }
+  }
   async close(cx) {
     if (this.monitor) await this.monitor.close(cx);
     // ((SHOW-M5) No longer counted open, then the stamp: the monitor takes the keyboard back on it.)
