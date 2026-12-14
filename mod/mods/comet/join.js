@@ -42,14 +42,26 @@ export function absOf(p, from, home, tmp) {
 const homeOf = pic => typeof pic?.space?.home === "string" ? pic.space.home : null;
 const tmpOf = pic => typeof pic?.space?.tmp === "string" ? pic.space.tmp : null;
 const whoKey = w => Array.isArray(w) ? `${w[0]}\u0000${w[1]}` : "";
-// Entry B's processes added to entry A's (a copy): who merged by process and kind (counts summed, the newest time),
-// the newest `last`, its `did`, sensitive or gone if either is.
+// ((MOD-2C4e, the review of MOD-2C4d's issue 8) Who row W's per-kind times (the engine's fifth field), or null when it has
+// none (its own kind at its time is all it says).)
+const kindsOfRow = w => { const o = w[4]; return o !== null && typeof o === "object" && !Array.isArray(o) ? o : null; };
+// Entry B's processes added to entry A's (a copy): who merged by process and kind (counts summed, the newest time; ((MOD-2C4e,
+// the review of MOD-2C4d's issue 8) the kinds' times key by key, each kind's newest, a row with none giving its own kind at
+// its time, so a content read one space saw merged into a details read another saw stays a read: lens.js alarmOf still
+// calls a sensitive file's read an alert once its alert has left the space's list), the newest `last`, its `did`,
+// sensitive or gone if either is.
 function mergeEntry(a, b) {
   const out = { ...a }, who = new Map((Array.isArray(a.who) ? a.who : []).map(w => [whoKey(w), [...w]]));
   for (const w of Array.isArray(b.who) ? b.who : []) {
     const k = whoKey(w), had = who.get(k);
-    if (!had) who.set(k, [...w]);
-    else { had[2] = (Number(had[2]) || 0) + (Number(w[2]) || 0); had[3] = Math.max(Number(had[3]) || 0, Number(w[3]) || 0); }
+    if (!had) { who.set(k, [...w]); continue; }
+    const ka = kindsOfRow(had), kb = Array.isArray(w) ? kindsOfRow(w) : null;
+    if (ka !== null || kb !== null) {
+      const m = ka !== null ? { ...ka } : { [had[1]]: Number(had[3]) || 0 }, add = kb !== null ? kb : { [w[1]]: Number(w[3]) || 0 };
+      for (const q in add) { const t = Number(add[q]); if (!(Number(m[q]) >= t)) m[q] = add[q]; }
+      had[4] = m;
+    }
+    had[2] = (Number(had[2]) || 0) + (Number(w[2]) || 0); had[3] = Math.max(Number(had[3]) || 0, Number(w[3]) || 0);
   }
   out.who = [...who.values()];
   if ((Number(b.last) || 0) > (Number(a.last) || 0)) { out.last = b.last; if (b.did) out.did = b.did; }
