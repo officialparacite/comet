@@ -140,8 +140,8 @@
 [
 "MOD2C4-23 (item 3) a touch past the caps lights at once again (ahead of the ripples before it) (re-aimed MOD-2C4d) (re-aimed MOD-2C4e)",
 "flow.js",
-"const at = sensT ? land : Math.max(lit, land), sh",
-"const at = land, sh"
+"const at = isRoot ? start : sensT ? land : Math.max(lit, land), sh",
+"const at = isRoot ? start : land, sh"
 ],
 [
 "MOD2C4-24 (item 3) the latest light not moved on by the ripples (re-aimed MOD-2C4d)",
@@ -926,8 +926,8 @@
 [
 "MOD2C4-154 (MOD-2C4e, issue 4) a new cable's touch of / itself (no ripple) lights at once",
 "flow.js",
-"const at = sensT ? land : Math.max(lit, land), sh",
-"const at = sensT ? land : lit, sh"
+"const at = isRoot ? start : sensT ? land : Math.max(lit, land), sh",
+"const at = isRoot ? now : sensT ? land : Math.max(lit, land), sh"
 ],
 [
 "MOD2C4-155 (MOD-2C4e, issue 4) the files Inspector lists a touch before its row lights (no follow)",
@@ -1042,5 +1042,11 @@
 "main.js",
 "W = settled && !F.first && F.lightWaits ? F.lightWaits(F.now) : null;",
 "W = settled && F.lightWaits ? F.lightWaits(F.now) : null;"
+],
+[
+"MOD2C4-174 (MOD-2C4e, issue 4) `/` touched after the files lights with their ripples, not as the cable lands",
+"flow.js",
+"const at = isRoot ? start : sensT ? land : Math.max(lit, land), sh",
+"const at = sensT ? land : Math.max(lit, land), sh"
 ]
 ]

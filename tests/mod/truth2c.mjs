@@ -1314,6 +1314,14 @@ if (on(17)) {
     f.take(L1, pic1, NOW, { G: G(L1) });
     const c = f.byId.get("git"), land = c.born + FL.GROW_MS;
     assert(f.lightAt("/", NOW) === land && f.ripples.every(r => r.start >= land), `a new cable's touch of / lights as the cable lands (${f.lightAt("/", NOW) - NOW} ms), its ripples from then (0647eb1: / lit at the take)`);
+    // (eza in truth 01: its files first, `/` after them: `/` still lights as eza's cable lands (its rhythm on from it), before
+    // the files' ripples arrive; MOD-2C4's order rule is for rows the caps leave without a ripple, and every ripple starts at /.)
+    const L2 = rowsOf([["/", null, "dir"], ["/p/", "/", "dir"], ...["a", "b", "c"].map(n => [`/p/${n}`, "/p/", "file"])]);
+    const g = new FL.Flow();
+    g.take(L0, { at: NOW - 3000, alerts: [], procs: [] }, NOW - 3000, { G: G(L0) });
+    g.take(L2, { at: NOW, alerts: [], procs: [pr("eza", [["/p/a", "details", NOW - 60], ["/p/b", "details", NOW - 59], ["/p/c", "details", NOW - 58], ["/", "details", NOW - 40]])], files: [], outside: [] }, NOW, { G: G(L2) });
+    const gl = g.byId.get("eza").born + FL.GROW_MS, rootAt = g.lightAt("/", NOW), fileAt = g.lightAt("/p/a", NOW);
+    assert(rootAt === gl + 20 && fileAt === gl + FL.RIPPLE_MS && rootAt < fileAt, `/ touched after the files: lit as the cable lands (+20 ms, its rhythm), before the files' ripples arrive (${rootAt - gl}, ${fileAt - gl})`);
     f.step(land + 2000);
     const pic2 = { at: land + 2000, alerts: [], procs: [pr("git", [["/etc/hosts", "read", land + 1950]])], files: [], outside: [] };
     f.take(L1, pic2, land + 2000, { G: G(L1) });
