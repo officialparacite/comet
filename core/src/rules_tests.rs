@@ -6867,6 +6867,103 @@ fn eng2c13_a_folder_moved_in_onto_one_the_record_holds_crosses_the_old_one_out()
     let o = file(&s.pic(200), "out").clone();
     assert_eq!((o.get("gone"), &o["count"]), (None, &serde_json::json!(3)), "{o}");
     assert_eq!(unreachable_live(&s), 0);
+
+    // 5. Below the moved folder's first level (part ENG-2C14, REV-ENG-2C13's
+    // Medium, its probes RV-M1, RV-M2 and RV-M3): a subfolder the held and
+    // the moved folder both have comes back as a new folder, read from disk:
+    // what the disk has there stays with its history, what's new there is
+    // listed, and an ignored one counts what the disk has. (The head's
+    // `Listing::load` kept each as a folder known already, by its crossed-out
+    // entries, and never read it: sub/c.rs crossed out at the move and let
+    // go with cat's row, sub/e.rs never listed, nm counting 0.) RV-M1 and
+    // RV-M3: `rm -rf out`, unseen and seen (its unlinks), then `mv ~/stash/out
+    // out`, cat having read the four old files.
+    for seen in [false, true] {
+        let d = crate::temp::TempDir::new(if seen { "moved-in-deep-seen" } else { "moved-in-deep" });
+        let root = d.path().to_str().unwrap().to_string();
+        for f in ["README.md", "out/a.rs", "out/b.rs", "out/sub/c.rs", "out/sub/d.rs"] {
+            put_in(&d, f);
+        }
+        let mut s = watched(&root);
+        let sh = proc(20, 1, "/bin/zsh");
+        s.at(20, sh.clone(), What::Other("lookup".into()));
+        let cat = run_of(&mut s, &sh, 2001, 100, "/bin/cat", &["cat"]);
+        for (ms, f) in [(110, "out/a.rs"), (111, "out/b.rs"), (112, "out/sub/c.rs"), (113, "out/sub/d.rs")] {
+            s.open(ms, &cat, &format!("{root}/{f}"), false);
+        }
+        if seen {
+            let rm = run_of(&mut s, &sh, 2003, 500, "/bin/rm", &["rm", "-rf", "out"]);
+            for f in ["out/a.rs", "out/b.rs", "out/sub/c.rs", "out/sub/d.rs"] {
+                s.at(510, rm.clone(), What::Unlink { path: format!("{root}/{f}"), node: Node::File });
+            }
+            s.at(511, rm.clone(), What::Unlink { path: format!("{root}/out/sub"), node: Node::Folder });
+            s.at(512, rm.clone(), What::Unlink { path: format!("{root}/out"), node: Node::Folder });
+        }
+        std::fs::remove_dir_all(d.path().join("out")).unwrap();
+        for f in ["out/a.rs", "out/sub/c.rs", "out/sub/e.rs"] {
+            put_in(&d, f);
+        }
+        let mv = run_of(&mut s, &sh, 2002, 1_000, "/bin/mv", &["mv"]);
+        s.at(1_010, mv.clone(), What::Rename { from: "/Users/o/stash/out".into(), to: format!("{root}/out"), existed: false, node: Node::Folder });
+        // (cat's row, and rm's when its removal was seen)
+        let (gone, had) = if seen { (510, 2) } else { (1_010, 1) };
+        let p = s.pic(1_100);
+        for f in ["out/a.rs", "out/sub/c.rs"] {
+            let e = file(&p, f);
+            assert_eq!((e.get("gone"), rows(e)), (None, had), "seen {seen}: {f} is on disk, with its history: {e}");
+        }
+        let e = file(&p, "out/sub/e.rs");
+        assert_eq!((e.get("gone"), rows(e)), (None, 0), "seen {seen}: out/sub/e.rs is new on disk: {e}");
+        for f in ["out/b.rs", "out/sub/d.rs"] {
+            let e = file(&p, f);
+            assert_eq!((e["gone"].as_i64(), rows(e)), (Some(gone), had), "seen {seen}: {f} was removed: {e}");
+        }
+        assert_eq!(file(&p, "out/sub").get("gone"), None, "seen {seen}: {}", p["files"]);
+        assert_eq!(unreachable_live(&s), 0);
+        upkeep(&mut s, 60_000);
+        let p = s.pic(60_100);
+        for f in ["out/b.rs", "out/sub/d.rs"] {
+            assert!(file_opt(&p, f).is_none(), "seen {seen}: {f} gone: {}", p["files"]);
+        }
+        let c = file(&p, "out/sub/c.rs");
+        assert_eq!((c.get("gone"), rows(c)), (None, had), "seen {seen}: {c}");
+        assert_eq!(file(&p, "out/sub/e.rs").get("gone"), None, "seen {seen}: {}", p["files"]);
+    }
+    // RV-M2: onto an `out` whose `nm` is ignored (folded with 2 files; node
+    // read nm/x.js), the moved folder's nm holding 3: folded, its count the
+    // disk's (the head: nm counting 0).
+    let d = crate::temp::TempDir::new("moved-in-deep-ignored");
+    let root = d.path().to_str().unwrap().to_string();
+    std::fs::write(d.path().join(".gitignore"), "nm/\n").unwrap();
+    for f in ["out/a.rs", "out/nm/x.js", "out/nm/y.js"] {
+        put_in(&d, f);
+    }
+    let mut s = watched(&root);
+    assert_eq!(file(&s.pic(10), "out/nm")["count"], 2);
+    let sh = proc(20, 1, "/bin/zsh");
+    s.at(20, sh.clone(), What::Other("lookup".into()));
+    let node = run_of(&mut s, &sh, 2001, 100, "/usr/bin/node", &["node"]);
+    s.open(110, &node, &format!("{root}/out/nm/x.js"), false);
+    s.open(111, &node, &format!("{root}/out/a.rs"), false);
+    std::fs::remove_dir_all(d.path().join("out")).unwrap();
+    for f in ["out/a.rs", "out/nm/x.js", "out/nm/y.js", "out/nm/z.js"] {
+        put_in(&d, f);
+    }
+    let mv = run_of(&mut s, &sh, 2002, 1_000, "/bin/mv", &["mv"]);
+    s.at(1_010, mv.clone(), What::Rename { from: "/Users/o/stash/out".into(), to: format!("{root}/out"), existed: false, node: Node::Folder });
+    // (Folded in the record too, as a new ignored folder is: not listed.)
+    let l = &s.e.watched(0).unwrap().listing;
+    let nm = l.find("out/nm").unwrap();
+    assert!(l.nodes[nm].count.is_some() && !l.nodes[nm].loaded, "out/nm: count {:?}, listed {}", l.nodes[nm].count, l.nodes[nm].loaded);
+    for ms in [1_100, 60_100] {
+        if ms > 1_100 {
+            upkeep(&mut s, 60_000);
+        }
+        let p = s.pic(ms);
+        let nm = file(&p, "out/nm");
+        assert_eq!((nm.get("gone"), &nm["folded"], &nm["count"]), (None, &serde_json::json!(true), &serde_json::json!(3)), "at {ms}: {nm}");
+    }
+    assert_eq!(unreachable_live(&s), 0);
 }
 
 /// File `f` (with its folders) in temp folder `d`.

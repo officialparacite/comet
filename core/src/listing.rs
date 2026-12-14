@@ -1020,6 +1020,16 @@ impl Listing {
         let one_level = n == ROOT && place.one_level();
         for (name, is_dir) in entries {
             let before = self.len();
+            // A crossed-out folder `merge_child` brings back is a new one,
+            // listed or folded as any new folder is: what it held is all
+            // crossed out (space.rs `folder_moved_in` crossed out the folder
+            // the record held where a folder moved in, or a removal seen did)
+            // and comes back only as the disk has it (part ENG-2C14,
+            // REV-ENG-2C13's Medium: its crossed-out entries made it look
+            // known, so it was never read: below the moved folder's first
+            // level what the disk has was drawn removed, its new files never
+            // listed, and an ignored folder there counted 0).
+            let revived = self.child(n, &name).is_some_and(|c| self.nodes[c].gone.is_some() && self.nodes[c].folder == is_dir);
             let child = self.merge_child(n, &name, is_dir);
             w.nodes += self.len() - before;
             if !is_dir || self.nodes[child].gone.is_some() {
@@ -1031,8 +1041,8 @@ impl Listing {
                 self.make_stub(child, Kind::Unknown, true, Cause::GUARDED);
             } else if one_level {
                 self.make_stub(child, Kind::Unknown, true, Cause::NONE);
-            } else if self.nodes[child].count.is_some() || !self.nodes[child].kids.is_empty() {
-                // (a folder moved in over one known already: kept as it is)
+            } else if !revived && (self.nodes[child].count.is_some() || !self.nodes[child].kids.is_empty()) {
+                // (a folder moved in over one known already, live: kept as it is)
             } else {
                 let c = &self.nodes[child];
                 if c.ignored || c.dotgit || c.depth > DEEP {
