@@ -422,14 +422,14 @@
  [
   "MOD2C3D-1 (REV-MOD-2C3c 1) a rested store keeps its newest LEFT_MOST pairs by the order put in (57db670b: the places' pairs, put in again at every hand, crowd the last picture's own touches out: dead rows back late)",
   "changes.js",
-  "  let win = 0, oe = 0, op = 0;\n  for (const [k, t] of M) { if (t >= from) win++; else if (place(k)) op++; else oe++; }\n  const keepE = Math.min(oe, Math.max(0, LEFT_MOST - win)), keepP = Math.min(op, Math.max(0, LEFT_MOST - win - keepE));\n  let skipE = oe - keepE, skipP = op - keepP;\n  const kept = new Map();\n  for (const [k, t] of M) {\n    if (t < from) { if (place(k)) { if (skipP > 0) { skipP--; continue; } } else if (skipE > 0) { skipE--; continue; } }\n    kept.set(k, t);\n  }",
+  "  let win = 0, oe = 0, op = 0;\n  for (const [k, t] of M) { if (t >= from) win++; else if (place(k)) op++; else oe++; }\n  const keepE = Math.min(oe, Math.max(0, LEFT_MOST - win)), keepP = Math.min(op, Math.max(0, LEFT_MOST - win - keepE));\n  let skipE = oe - keepE, skipP = op - keepP;\n  // ((MOD-2C3e, REV-MOD-2C3d finding 4) Nothing to let go (its window holds every pair, or it was rested before and no hand\n  // came since): left as it is. Made again, every switch walked each such store twice and built the same Map: 7.6 ms in\n  // node for seven stores at SEEN_MOST, about 30 ms in Herdr; now the count's walk alone, 0.5 ms (the review's rv-f1).)\n  if (skipE + skipP === 0) { if (L.free === undefined) L.free = freeOf(M); return; }\n  const kept = new Map();\n  for (const [k, t] of M) {\n    if (t < from) { if (place(k)) { if (skipP > 0) { skipP--; continue; } } else if (skipE > 0) { skipE--; continue; } }\n    kept.set(k, t);\n  }",
   "  const kept = new Map();\n  let skip = M.size - LEFT_MOST;\n  for (const [k, t] of M) { if (skip > 0) { skip--; continue; } kept.set(k, t); }"
  ],
  [
   "MOD2C3D-2 (REV-MOD-2C3c 1) the window's places' pairs let go before the other entries' (places last: a stopped process's place late again in a view back, its end moved to now, its row back)",
   "changes.js",
-  "  for (const [k, t] of M) { if (t >= from) win++; else if (place(k)) op++; else oe++; }\n  const keepE = Math.min(oe, Math.max(0, LEFT_MOST - win)), keepP = Math.min(op, Math.max(0, LEFT_MOST - win - keepE));\n  let skipE = oe - keepE, skipP = op - keepP;\n  const kept = new Map();\n  for (const [k, t] of M) {\n    if (t < from) {",
-  "  for (const [k, t] of M) { if (t >= from && !place(k)) win++; else if (place(k)) op++; else oe++; }\n  const keepE = Math.min(oe, Math.max(0, LEFT_MOST - win)), keepP = Math.min(op, Math.max(0, LEFT_MOST - win - keepE));\n  let skipE = oe - keepE, skipP = op - keepP;\n  const kept = new Map();\n  for (const [k, t] of M) {\n    if (t < from || place(k)) {"
+  "  for (const [k, t] of M) { if (t >= from) win++; else if (place(k)) op++; else oe++; }\n  const keepE = Math.min(oe, Math.max(0, LEFT_MOST - win)), keepP = Math.min(op, Math.max(0, LEFT_MOST - win - keepE));\n  let skipE = oe - keepE, skipP = op - keepP;\n  // ((MOD-2C3e, REV-MOD-2C3d finding 4) Nothing to let go (its window holds every pair, or it was rested before and no hand\n  // came since): left as it is. Made again, every switch walked each such store twice and built the same Map: 7.6 ms in\n  // node for seven stores at SEEN_MOST, about 30 ms in Herdr; now the count's walk alone, 0.5 ms (the review's rv-f1).)\n  if (skipE + skipP === 0) { if (L.free === undefined) L.free = freeOf(M); return; }\n  const kept = new Map();\n  for (const [k, t] of M) {\n    if (t < from) {",
+  "  for (const [k, t] of M) { if (t >= from && !place(k)) win++; else if (place(k)) op++; else oe++; }\n  const keepE = Math.min(oe, Math.max(0, LEFT_MOST - win)), keepP = Math.min(op, Math.max(0, LEFT_MOST - win - keepE));\n  let skipE = oe - keepE, skipP = op - keepP;\n  // ((MOD-2C3e, REV-MOD-2C3d finding 4) Nothing to let go (its window holds every pair, or it was rested before and no hand\n  // came since): left as it is. Made again, every switch walked each such store twice and built the same Map: 7.6 ms in\n  // node for seven stores at SEEN_MOST, about 30 ms in Herdr; now the count's walk alone, 0.5 ms (the review's rv-f1).)\n  if (skipE + skipP === 0) { if (L.free === undefined) L.free = freeOf(M); return; }\n  const kept = new Map();\n  for (const [k, t] of M) {\n    if (t < from || place(k)) {"
  ],
  [
   "MOD2C3D-3 (REV-MOD-2C3c 1) the window narrower than LATE_MS (a quarter: a flood's touches in it let go, a stopped process's places outside it)",
@@ -640,5 +640,17 @@
   "changes.js",
   "  L.seen = kept;\n  if (L.free === undefined) L.free = freeOf(kept);\n};",
   "  L.seen = kept;\n};"
+ ],
+ [
+  "MOD2C3E-19 (REV-MOD-2C3d 4) a rest builds the store's Map again with nothing to let go (every switch walks each window-heavy store twice)",
+  "changes.js",
+  "  if (skipE + skipP === 0) { if (L.free === undefined) L.free = freeOf(M); return; }\n",
+  ""
+ ],
+ [
+  "MOD2C3E-20 (REV-MOD-2C3d 4) a store whose window holds every pair returns without its free (never trimmed once caught up)",
+  "changes.js",
+  "if (skipE + skipP === 0) { if (L.free === undefined) L.free = freeOf(M); return; }",
+  "if (skipE + skipP === 0) return;"
  ]
 ]

@@ -1469,6 +1469,22 @@ if (on("u")) {
       for (let i = 0; i < 10 && Lg.seen.size === g0; i++) await w.frame(50);
       assert(small === null && g0 === 10_200 && Lg.seen.size <= CH.LEFT_MOST, `(7) the live view's own answer trims a rested store left mid-flood once comet-core is past it, one rested small before too (its free ${small}; ${g0} pairs -> ${Lg.seen.size})`);
     }
+    // (8) ((MOD-2C3e, REV-MOD-2C3d finding 4) A switch builds no store's Map again when it has nothing to let go: one whose
+    // window holds every pair (6,000 files in 2 s) at its first rest, and one rested before with no hand since (the burst
+    // of (1): made anew once, at its first rest) at every later switch. Made again, each switch walked each such store
+    // twice and built the same Map: 7.6 ms in node for seven stores at SEEN_MOST.)
+    {
+      const lo = id => (v.book = { late: main.Monitor.prototype.lateOf.call(v, id) }).late;
+      const A = lo("sh1");
+      build(A, "sh1", 20, () => 300);
+      const a0 = A.seen, B = lo("sh2"), aFirst = A.seen === a0 && A.seen.size === 6000;
+      build(B, "sh2", 45, k => (k < 25 ? 100 : 190), readers(20));
+      const b0 = B.seen;
+      lo("sh3");
+      const b1 = B.seen;
+      lo("sr"); lo("sh3"); lo("sr");
+      assert(aFirst && A.seen === a0 && b1 !== b0 && b1.size === CH.LEFT_MOST && B.seen === b1, `(8) a switch makes no store's Map again with nothing to let go: a window of 6,000 at its first rest ${aFirst ? "kept as it was" : "made anew"}, at three later switches ${A.seen === a0 ? "kept" : "made anew"}; the burst ${b1 !== b0 ? "made anew" : "kept"} at its first rest (${b1.size}), at three later switches ${B.seen === b1 ? "kept" : "made anew"} (ef22bc0b: made anew at every switch)`);
+    }
     // (4) (The review's probe c8) A switch away as the app makes it: lateOf called on the live view itself (in PARTS, its
     // Book still the one being left), its store holding 10,000 pairs older than its window: trimmed to LEFT_MOST, no other
     // live view holding it (lateHeld(this): counted as holding, nothing was trimmed at a switch).

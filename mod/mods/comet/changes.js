@@ -202,6 +202,10 @@ export const lateQuiet = L => {
   for (const [k, t] of M) { if (t >= from) win++; else if (place(k)) op++; else oe++; }
   const keepE = Math.min(oe, Math.max(0, LEFT_MOST - win)), keepP = Math.min(op, Math.max(0, LEFT_MOST - win - keepE));
   let skipE = oe - keepE, skipP = op - keepP;
+  // ((MOD-2C3e, REV-MOD-2C3d finding 4) Nothing to let go (its window holds every pair, or it was rested before and no hand
+  // came since): left as it is. Made again, every switch walked each such store twice and built the same Map: 7.6 ms in
+  // node for seven stores at SEEN_MOST, about 30 ms in Herdr; now the count's walk alone, 0.5 ms (the review's rv-f1).)
+  if (skipE + skipP === 0) { if (L.free === undefined) L.free = freeOf(M); return; }
   const kept = new Map();
   for (const [k, t] of M) {
     if (t < from) { if (place(k)) { if (skipP > 0) { skipP--; continue; } } else if (skipE > 0) { skipE--; continue; } }
