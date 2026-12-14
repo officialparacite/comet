@@ -1046,9 +1046,10 @@ if (on("q")) {
     }
     // (8) (MOD-2C3b, REV-MOD-2C3 finding 1) The review's flood: comet-core 5 s behind, one picture a second, each the newest
     // 4,000 touches and all of them new (an npm install): the records of paths that left are kept as {t, at} alone,
-    // LEFT_MOST at most, those that left last first, and the heap and a hand's time stay bounded (7ff34cc: 40,000 records
-    // kept whole, the node heap +39 MB, each hand walking ten pictures' records). Processes that leave the same way:
-    // LEFT_MOST at most (7ff34cc: every one).
+    // LEFT_MOST at most, those that left last first, and the heap stays bounded (7ff34cc: 40,000 records kept whole, the
+    // node heap +39 MB, each hand walking ten pictures' records). Processes that leave the same way: LEFT_MOST at most
+    // (7ff34cc: every one). ((MOD-2C3c, REV-MOD-2C3b finding 6) A hand's time is printed, not checked: a bound on it
+    // passed at 7ff34cc too; came's size, checked, is what bounds each hand's walk.)
     {
       const v8 = await import("node:v8"), vm = await import("node:vm");
       v8.setFlagsFromString("--expose-gc");
@@ -1071,7 +1072,6 @@ if (on("q")) {
       assert(size <= 4000 + LM && gone.length === LM && whole === 0, `the flood: the records of paths that left kept as {t, at} alone (and by: MOD-2C3c), LEFT_MOST at most (came ${size}, ${gone.length} gone, ${whole} whole; 7ff34cc: 40,000, 36,000 whole)`);
       assert(of(13) === 4000 && of(12) === LM - 4000 && !of(11), `the paths that left last kept first (${[13, 12, 11].map(of)} of the pictures 13, 12, 11)`);
       assert(h1 - h0 < 20, `the flood: the heap grows ${(h1 - h0).toFixed(1)} MB (7ff34cc: 39 MB; with seen's 16,384 pairs 10 MB)`);
-      assert(last5 < 3 * first5 + 20, `the flood: a hand's time stays bounded (${first5.toFixed(1)} -> ${last5.toFixed(1)} ms)`);
       st = null; B = null;
       // (Processes: 1,000 new ones a picture, each with a late place, the picture before's gone from it.)
       const st2 = CH.lateStore(), B2 = book(st2, () => X, () => X.life);
