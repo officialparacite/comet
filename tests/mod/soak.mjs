@@ -449,7 +449,9 @@ async function soak30(real) {
   // before, so an even count takes as many highs as lows) within 1.5 MB of minutes 10-20's six, with no more than 0.05 MB
   // a minute past 45 minutes. Node's JIT grows the code space, not this (node 22, the head, 40 minutes: old space +0.6,
   // code space +1.2 MB); 4036c57's leak (an id a process a box) grew the whole heap's means +3.15-3.4 MB in 45 minutes on
-  // node 26 and +7.1 on node 22, where the old 3 MB bound on the whole heap was within 0.2-0.4 MB of both builds.)
+  // node 26 and +7.1 on node 22, where the old 3 MB bound on the whole heap was within 0.2-0.4 MB of both builds. Measured
+  // here on node 26 (the owner's PC, MOD-2C3d): old space +0.2 MB at 45 minutes and +0.4 at 90 for the head, +0.3 for
+  // 57db670b (its pointing's levels, caught above), +2.9 for 4036c57.)
   if (real) {
     const R = await run(true), mean = a => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length), t0 = a => med(a.slice(Math.floor(a.length * 0.1), Math.floor(a.length * 0.35))), t1 = a => med(a.slice(Math.floor(a.length * 0.75)));
     const from = mean(R.heaps.slice(4, 10)), to = mean(R.heaps.slice(-6)), most = Math.max(...R.ids.map(x => x.most)), end = R.ids.at(-1);
