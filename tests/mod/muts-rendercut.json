@@ -84,15 +84,15 @@
   "  RENDERING = { view, m };\n"
  ],
  [
-  "RC-5b (item 5) the cut part never asked again",
+  "RC-5b (item 5) the cut part never asked again (RENDERCUT-2Cd: its entity never left waiting for its root's render)",
   "main.js",
-  "    if (view !== now) {\n      const ent = this.partEntity(view);\n",
-  "    if (false && view !== now) {\n      const ent = this.partEntity(view);\n"
+  "    if (view !== now) { const ent = this.partEntity(view); if (ent) (this.cutAsks ??= new Set()).add(ent); }\n",
+  "    if (false && view !== now) { const ent = this.partEntity(view); if (ent) (this.cutAsks ??= new Set()).add(ent); }\n"
  ],
  [
-  "RC-5c (item 5) no step up for the same part cut twice within 10 s",
+  "RC-5c (item 5) no step up for the same part cut twice within 10 s (RENDERCUT-2Cd: the step never left waiting)",
   "main.js",
-  "    if (twice) cx?.timer?.after?.(0, cx => this.cutSafe(cx));\n",
+  "    if (twice) this.cutTwice = true;\n",
   "\n"
  ],
  [
@@ -210,16 +210,16 @@
   "  const gc = typeof PUMP.collect === \"function\" ? PUMP.collect(where) === true : true;"
  ],
  [
-  "RC-7a (RENDERCUT-2Cc, the review's issue 2) the cut part asked again by the bare notify of the timer's cx (the view that found the cut drawn, not the cut one)",
+  "RC-7a (RENDERCUT-2Cc, the review's issue 2) the cut part asked again by the bare notify of the timer's cx (RENDERCUT-2Cd: the root's render's timer: the root drawn, not the cut part)",
   "main.js",
   "try { c.notify(ent); } catch (_)",
   "try { c.notify(); } catch (_)"
  ],
  [
-  "RC-7b (issue 2) the copy's root, cut, never asked again",
+  "RC-7b (issue 2) the copy's root, cut, never asked again (RENDERCUT-2Cd: not woken for its own cut)",
   "main.js",
-  "      else if (view instanceof Comet) view.cutAsk(cx);\n",
-  "\n"
+  "    if ((view !== now || twice) && now !== this.root) this.root?.cutAsk(cx);\n",
+  "    if ((view !== now || twice) && now !== this.root && view !== this.root) this.root?.cutAsk(cx);\n"
  ],
  [
   "RC-7c (issue 2) the root asked again through its init's ambient cx (91210e63's: the running view drawn, not the root)",
@@ -278,8 +278,8 @@
  [
   "RC-9d (RV-5) the copy's root render not marked (Comet.render)",
   "main.js",
-  "    renderIn(this, this.monitor, cx);\n    try { const out = this.monitor.render(cx); RENDERING = null; return out; } catch (err) { RENDERING = null; throw err; }",
-  "    return this.monitor.render(cx);"
+  "    renderIn(this, this.monitor, cx);\n    try { this.monitor.cutRun(cx); const out = this.monitor.render(cx); RENDERING = null; return out; } catch (err) { RENDERING = null; throw err; }",
+  "    this.monitor.cutRun(cx);\n    return this.monitor.render(cx);"
  ],
  [
   "RC-9e (RV-9) the pump's timer goes on for a pane off its screen (pumpShown without onScreen)",
@@ -304,5 +304,53 @@
   "main.js",
   "    if (RENDERING?.m === this) RENDERING = null;\n",
   ""
+ ],
+ [
+  "RC-10a (RENDERCUT-2Cd, REV-RENDERCUT-2Cb's issue 1) the cut part asked again from the finder's scope (43f997c4's: refused when the finder is another copy)",
+  "main.js",
+  "if (ent) (this.cutAsks ??= new Set()).add(ent); }",
+  "if (ent) cx?.timer?.after?.(0, c => { if (!this.closed) { try { c.notify(ent); } catch (_) { /* its copy closed or its build reloaded */ } } }); }"
+ ],
+ [
+  "RC-10b (issue 1) the safety limit stepped from the finder's scope (43f997c4's: its words refused, no timer to step it back)",
+  "main.js",
+  "    if (twice) this.cutTwice = true;\n",
+  "    if (twice) cx?.timer?.after?.(0, cx => this.cutSafe(cx));\n"
+ ],
+ [
+  "RC-10c (issue 1) a part's cut wakes no root (only the root's own cut does): its entity waits for a render that never comes",
+  "main.js",
+  "    if ((view !== now || twice) && now !== this.root) this.root?.cutAsk(cx);\n",
+  "    if (view === this.root && now !== this.root) this.root?.cutAsk(cx);\n"
+ ],
+ [
+  "RC-10d (issue 1) the root's render never starts the asks (Comet.render without cutRun)",
+  "main.js",
+  "    try { this.monitor.cutRun(cx); const out = this.monitor.render(cx);",
+  "    try { const out = this.monitor.render(cx);"
+ ],
+ [
+  "RC-10e (issue 1) the monitor never told its root (Comet.init): no copy's root woken",
+  "main.js",
+  "    else { this.monitor = new Monitor(cx); this.monitor.root = this; }\n",
+  "    else { this.monitor = new Monitor(cx); }\n"
+ ],
+ [
+  "RC-10f (issue 1) the root's timer asks the parts and forgets the step (cutRun without cutSafe)",
+  "main.js",
+  "      if (twice) this.cutSafe(c);\n",
+  "\n"
+ ],
+ [
+  "RC-10g (issue 1) one root timer until it fires (a due flag): a cut root render's lost timer leaves the asks waiting for good",
+  "main.js",
+  "    if (!this.cutAsks?.size && !this.cutTwice) return;\n    cx?.timer?.after?.(0, c => {\n",
+  "    if (this.cutDue || (!this.cutAsks?.size && !this.cutTwice)) return;\n    this.cutDue = true;\n    cx?.timer?.after?.(0, c => {\n      this.cutDue = false;\n"
+ ],
+ [
+  "RC-9i (RENDERCUT-2Cd, REV-RENDERCUT-2Cb's RV2-4) close() lets go of any copy's cut mark, not only its own",
+  "main.js",
+  "if (RENDERING?.m === this) RENDERING = null;",
+  "RENDERING = null;"
  ]
 ]

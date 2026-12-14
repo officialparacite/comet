@@ -300,7 +300,8 @@ const inside = e => { const l = e?.local_position, b = e?.bounds; return Boolean
 // render going on is marked here (RENDERING: its view and its copy) at its entry and let go at its end or its throw; the
 // next render (any part, any copy) or the pump's timer (cutLook) that finds the mark set knows that one never returned:
 // Herdr cut it. Then the pump (a collection was most likely due: one inside it is what runs a render that long), that
-// part asked again from a 0 ms timer (the next one normally fits), the cut counted on its copy (renderCuts, cutBy: comet's
+// part asked again from a 0 ms timer (the next one normally fits; (RENDERCUT-2Cd) one its copy's root render starts, in that
+// copy's scope: Monitor.renderCut), the cut counted on its copy (renderCuts, cutBy: comet's
 // own readout, nothing on screen), and the safety limit a step up when the same part of that copy was cut twice within
 // CUT_TWICE_MS (once is a collection's doing; stepping up for it would fold busy folders for nothing). A cut render still
 // counts as a frame: seenAgain runs before the draw.)
@@ -3859,15 +3860,30 @@ export class Monitor {
     const by = this.cutBy ??= {}, b = by[name] ??= { n: 0, at: -Infinity };
     const twice = at - b.at <= CUT_TWICE_MS;
     b.n++; b.at = at;
-    // ((RENDERCUT-2Cc, REV-RENDERCUT-2C's issue 2) Asked again by its entity (Herdr's cx.notify(entity) redraws that part,
-    // whichever view the 0 ms timer belongs to: the one that found the cut, or the pump's); the copy's root, which has no
-    // entity, through the cx its init's timer gave it (Comet.cutAsk).)
-    if (view !== now) {
-      const ent = this.partEntity(view);
-      if (ent) cx?.timer?.after?.(0, c => { if (!this.closed) { try { c.notify(ent); } catch (_) { /* its copy closed or its build reloaded */ } } });
-      else if (view instanceof Comet) view.cutAsk(cx);
-    }
-    if (twice) cx?.timer?.after?.(0, cx => this.cutSafe(cx));
+    // ((RENDERCUT-2Cc, REV-RENDERCUT-2C's issue 2) Asked again by its entity (cx.notify(entity) redraws that part); the copy's
+    // root, which has no entity, through the cx its init's timer gave it (Comet.cutAsk).) ((RENDERCUT-2Cd, REV-RENDERCUT-2Cb's
+    // issue 1) Both, and the safety limit's step, from this copy's own scope: Herdr gives each copy its own generation, a
+    // timer runs in the one of the scope that started it, and cx.notify(entity) and set_props refuse an entity of another
+    // (mod.rs:2775-2780, :2720-2730), while the finder (CX: the render that found the cut, or the pump's timer) can be
+    // another copy's (a docked pane beside the window). So the part's entity and the step wait here, and the root is woken
+    // (its Task cx's bare notify has no such rule): its render, in this copy's scope, starts the timer that asks (cutRun).
+    // A root that renders now (the finder) runs cutRun itself.)
+    if (view !== now) { const ent = this.partEntity(view); if (ent) (this.cutAsks ??= new Set()).add(ent); }
+    if (twice) this.cutTwice = true;
+    if ((view !== now || twice) && now !== this.root) this.root?.cutAsk(cx);
+  }
+  // ((RENDERCUT-2Cd) From the copy's root render (Comet.render, this copy's scope): the cut parts waiting asked again and the
+  // safety limit's step, from a 0 ms timer of that render (in its generation, with the root as owner). Each root render
+  // with some waiting starts one (a cut root render's timer may never come); the first that fires takes them all.)
+  cutRun(cx) {
+    if (!this.cutAsks?.size && !this.cutTwice) return;
+    cx?.timer?.after?.(0, c => {
+      const asks = this.cutAsks, twice = this.cutTwice;
+      this.cutAsks = null; this.cutTwice = false;
+      if (this.closed) return;
+      for (const ent of asks ?? []) { try { c.notify(ent); } catch (_) { /* its build reloaded */ } }
+      if (twice) this.cutSafe(c);
+    });
   }
   // ((RENDERCUT-2Cc) The entity of VIEW, a part of this copy (PART_AT, MAP_AT); null for its root or a view not its own.)
   partEntity(view) {
@@ -6315,20 +6331,24 @@ export default class Comet extends View {
     cx?.timer?.after?.(0, c => { this.cx0 = c; if (this.cutEarly) { this.cutEarly = false; try { c.notify(); } catch (_) { /* closed or reloaded */ } } });
     const p = props() ?? {};
     if (p.role === "settings") this.window = new SettingsWindow(cx, p);
-    else this.monitor = new Monitor(cx);
+    // ((RENDERCUT-2Cd) The monitor knows its root: a cut of its copy wakes it (Monitor.renderCut, cutRun).)
+    else { this.monitor = new Monitor(cx); this.monitor.root = this; }
   }
   // ((RENDERCUT-2Cc) This root's cut render asked again (Monitor.renderCut): from a 0 ms timer of CX's (a render's cx can't
-  // notify), through its own cx; before its init's timer fired, when it fires.)
+  // notify), through its own cx; before its init's timer fired, when it fires.) ((RENDERCUT-2Cd) And so woken for a cut part
+  // of its copy or the safety limit's step: its render runs them in its own scope (Monitor.cutRun). CX may be another
+  // copy's: a bare notify of a Task cx redraws its owner with no copy rule (Herdr mod.rs:10062, :10086-10106).)
   cutAsk(cx) {
     const c0 = this.cx0;
     if (!c0) { this.cutEarly = true; return; }
     cx?.timer?.after?.(0, () => { if (!this.monitor?.closed) { try { c0.notify(); } catch (_) { /* its copy closed or its build reloaded */ } } });
   }
-  // ((RENDERCUT-2C) The monitor's render marked as a part's is (the cut guard: renderIn).)
+  // ((RENDERCUT-2C) The monitor's render marked as a part's is (the cut guard: renderIn).) ((RENDERCUT-2Cd) Then the cut parts
+  // of its copy waiting and the safety limit's step started from it, in this copy's scope (Monitor.cutRun).)
   render(cx) {
     if (this.window) return this.window.render(cx);
     renderIn(this, this.monitor, cx);
-    try { const out = this.monitor.render(cx); RENDERING = null; return out; } catch (err) { RENDERING = null; throw err; }
+    try { this.monitor.cutRun(cx); const out = this.monitor.render(cx); RENDERING = null; return out; } catch (err) { RENDERING = null; throw err; }
   }
   async close(cx) {
     if (this.monitor) await this.monitor.close(cx);

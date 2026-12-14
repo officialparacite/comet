@@ -26,7 +26,9 @@
 // REV-RENDERCUT-2C's issue 2) init's cx is ambient, as Herdr's (mod.rs __async_cx,
 // ContextBinding::Ambient): its bare notify() redraws the view whose call is running
 // (h.curView, as Herdr's scope stack: a handler's, a render's, a task's or timer's
-// owner's), not the view it was made for; cx.notify(entity) redraws that entity.) Timers and
+// owner's), not the view it was made for; cx.notify(entity) redraws that entity.) ((RENDERCUT-2Cd,
+// REV-RENDERCUT-2Cb's issue 1) cx.notify(entity) and set_props refuse an entity of another copy
+// than the call's, as Herdr's copy rule does (COPY_RULE; STUB_PROVENANCE=0 for none).) Timers and
 // cx.sleep run on a fake clock the test moves (host.advance).
 // Herdr's QuickJS has no Intl, so a number's toLocaleString gives its plain
 // digits ((2341).toLocaleString("en-US") is "2341" there): so it is here.
@@ -222,6 +224,29 @@ const inRender = what => new Error(`${what} is not allowed during the render pha
 // Herdr's scope::current_view(), none outside every call.)
 // ((RENDERCUT-2Cc) COMET_STUB_INIT=bound: init's cx bound to its view as before (to tell a check that leaned on that binding).)
 const INIT_AMBIENT = process.env.COMET_STUB_INIT !== "bound";
+// ((RENDERCUT-2Cd, REV-RENDERCUT-2Cb's issue 1) Herdr's copy rule: each copy of the mod (the window's, each docked pane's) is
+// an application generation of its own (mod.rs:2353, :2371), an entity is its maker's (cx.new: mod.rs:2672-2673), a call
+// runs in the generation of its scope (a timer's or task's: the scope that started it, scheduler.rs:934), and
+// cx.notify(entity) and set_props refuse an entity of another ("cx.notify(entity) expects a live Entity from the current
+// application", mod.rs:2775-2780; set_props "this Entity has been released and can no longer be updated", :2720-2730; the
+// test, NestedViewProvenance::is_current, :986-1001). Here a call's copy is h.copy (a handler's, a render's, a timer's or a
+// task's view's); outside every call (a continuation after an await, a check's own code) no rule: Herdr's continuation runs
+// in the scope that drains it (scheduler.rs:146), which the stub doesn't model. Each refusal is kept (copyRefused()) and
+// said on stderr as the process ends, so one that comet's code catches still shows. STUB_PROVENANCE=0: no rule (to tell a
+// check that leaned on its absence).)
+export const COPY_RULE = process.env.STUB_PROVENANCE !== "0";
+const COPY_REFUSED = [];
+export const copyRefused = () => COPY_REFUSED;
+const copyRefuse = (kind, view) => {
+  const h = H(), name = String(view?.constructor?.name ?? "?");
+  COPY_REFUSED.push({ kind, view: name, of: copyOf(view)?.id ?? null, by: h.copy?.id ?? null });
+  return new TypeError(kind === "notify" ? "cx.notify(entity) expects a live Entity from the current application" : "this Entity has been released and can no longer be updated");
+};
+process.on("exit", () => {
+  if (!COPY_REFUSED.length) return;
+  const f = COPY_REFUSED[0];
+  process.stderr.write(`stub: ${COPY_REFUSED.length} call(s) refused by Herdr's copy rule (first: ${f.kind} of a ${f.view} of ${f.of} from ${f.by})\n`);
+});
 function makeCx(view, phase, lasting = false, ambient = false) {
   const h = H();
   let live = true;
@@ -230,7 +255,10 @@ function makeCx(view, phase, lasting = false, ambient = false) {
     notify(target) {
       ok();
       if (h.phase === "render") throw inRender("cx.notify()");
-      if (target) { if (!target.__entity || target.released) throw new TypeError("cx.notify(entity) expects a live Entity"); dirty(target.view); }
+      if (target) { if (!target.__entity || target.released) throw new TypeError("cx.notify(entity) expects a live Entity");
+        // ((RENDERCUT-2Cd) Herdr's copy rule (COPY_RULE): an entity of another copy than the call's is refused.)
+        if (COPY_RULE && h.copy && copyOf(target.view) !== h.copy) throw copyRefuse("notify", target.view);
+        dirty(target.view); }
       else if (ambient) { if (h.curView) dirty(h.curView); }
       else if (view) dirty(view);
     },
@@ -299,6 +327,8 @@ function mount(Class, props, parent) {
     set_props(p) {
       if (h.phase === "render") throw inRender("Entity.set_props()");
       if (ent.released) throw new TypeError("this Entity has been released and can no longer be updated");
+      // ((RENDERCUT-2Cd) Herdr's copy rule (COPY_RULE): an entity of another copy than the call's is refused.)
+      if (COPY_RULE && h.copy && copyOf(v) !== h.copy) throw copyRefuse("set_props", v);
       h.setProps.push(v);
       if (typeof v.update === "function") call(v, "event", pp => v.update(pp), [p]);
       dirty(v);

@@ -26,7 +26,16 @@
 //    6. the pump's timer: a closed copy holds none and no tick follows (RV-1); 6c a copy closing with a cut render's mark
 //       naming it lets go of the mark (its issue 9); 6b a docked pane on a tab not shown gets no timer pumps (RV-9).
 //   (soak.mjs 6: a hot reload with every module its own lets go of the build before's pump timer, mark and Monitor.)
-//   node tests/mod/rendercut.mjs        (RC_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-rendercut.json's copy)
+// Part RENDERCUT-2Cd (Dec 15 2026), the review of 43f997c4 (semantic-review/2026-12-14-pr-rendercut2cb.md), under the stub's
+// copy rule (Herdr refuses cx.notify(entity) and set_props for another copy's entity: stub.mjs COPY_RULE):
+//    2h. the root render that would ask a cut part again cut itself: the next one asks it (this fix's own path: 43f997c4
+//       woke no root for a part's cut); 2i the window's world cut and found by a docked pane's render, 2j by the pump's
+//       timer the pane holds: drawn again, no call refused, the step up's words on the hint line and its timer stepping it
+//       back (its issue 1; 43f997c4 fails both); 2k the window's root cut found by the pane's render drawn again (passes on
+//       43f997c4 too);
+//    6c. a second copy's mark outlives the first copy's close (its nit; RV2-4).
+//   node tests/mod/rendercut.mjs        (RC_ONLY=n: one section; RC_XC=letters of hijk: those of 2h-2k; COMET_MOD=<a mod
+//   folder>: muts-rendercut.json's copy; STUB_PROVENANCE=0: the stub without its copy rule)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import vm from "node:vm";
@@ -37,6 +46,9 @@ const pass = what => { const r = S.refused(); if (r.length) assert.fail(`${r[0]}
 const noErrors = w => { if (w.h.errors.length) throw w.h.errors[0]; };
 const ONLY = process.env.RC_ONLY ? Number(process.env.RC_ONLY) : null;
 const on = n => ONLY === null || ONLY === n;
+// ((RENDERCUT-2Cd) RC_XC: which of section 2's cases 2h, 2i, 2j, 2k run (letters of "hijk"; all unless set), so each can be
+// run alone on an older build.)
+const XC = process.env.RC_XC ?? "hijk";
 // ((RENDERCUT-2Cc, 1d) Every WeakRef made (pump.js takes the constructor as it loads, so this comes first): REFUSE throws a
 // null for the pump's sentinel (a self-referencing object), as QuickJS's out of memory can.)
 const RealWR = globalThis.WeakRef;
@@ -211,14 +223,17 @@ if (on(2)) {
   assert(cut1, "(the planted render was cut by the vm's timeout)");
   const r0 = renders(wv);
   S.call(w.root, "event", () => m.top.set_props({ key: m.pk }));
-  await w.frame(16); await w.frame(16);
+  // ((RENDERCUT-2Cd) The bar's render finds the cut and wakes the copy's root; the root's render starts the timer that asks
+  // the world again (Monitor.cutRun, in its copy's scope): a frame more than the bar's own timer took.)
+  await w.frame(16); await w.frame(16); await w.frame(16);
   const seenA = { cuts: m.renderCuts ?? 0, by: m.cutBy?.WorldPart?.n ?? 0, pumped: (P?.PUMP?.trace ?? []).includes("cut") && pumpInRender === 0, drawn: renders(wv) - r0, frame: asked === null, step: m.safe?.step ?? 0 };
   // (2b. Another cut of the world seen by no render: the pump's timer finds it; the second within 10 s steps the safety
   // limit up one.)
   await w.frame(2000);
   const cut2 = cutRender(wv, m), r1 = renders(wv);
   for (let t = 0; t < 400; t += 50) { await S.advance(50); await S.settle(); }
-  await w.frame(16);
+  // ((RENDERCUT-2Cd) Then the frames that draw the root the timer's find woke, and the world its render's timer asks.)
+  await w.frame(16); await w.frame(16);
   const seenB = { cut: cut2, cuts: m.renderCuts ?? 0, drawn: renders(wv) - r1, step: m.safe?.step ?? 0 };
   // (2c. 11 s on, a lone cut of the world again: no step. A cut of another part (the bar) doesn't count with the world's.)
   for (let t = 0; t < 11000; t += 500) await w.frame(500);
@@ -287,6 +302,94 @@ if (on(2)) {
     noErrors(w);
     assert(seenG.early && seenG.cut && seenG.root === 1 && seenG.drawn >= 1, `a root cut before its init's timer fired is drawn again as it fires (${JSON.stringify(seenG)})`);
     pass(`2g: a copy's root cut in its first frames, before its init's timer fired, drawn again as it fires`);
+  }
+  // ((RENDERCUT-2Cd) 2h. The root render that would ask a cut part again is cut itself (the timer it started lost with it,
+  // as this cut render's cx keeps none): the next root render asks the part.)
+  if (XC.includes("h")) {
+    for (let t = 0; t < 11000; t += 500) await w.frame(500);
+    const h0 = renders(wv), cutW = cutRender(wv, m);
+    S.call(w.root, "event", () => m.top.set_props({ key: m.pk }));
+    await w.frame(0);
+    await S.advance(0); await S.settle();
+    const woken = w.h.dirty.has(w.root), cutH = cutRender(w.root, m, "render");
+    await w.frame(16); await w.frame(16); await w.frame(16);
+    const seenH = { cutW, woken, cutH, drawn: renders(wv) - h0 };
+    noErrors(w);
+    assert(seenH.cutW && seenH.woken && seenH.cutH && seenH.drawn >= 1, `the root render that asks a cut part again cut too: the next root render asks it (${JSON.stringify(seenH)})`);
+    pass(`2h: the root render that would ask a cut part again cut itself: the next root render asks the part (${seenH.drawn} renders)`);
+  }
+  // ((RENDERCUT-2Cd, REV-RENDERCUT-2Cb's issue 1) 2i-2k. The window's cut found from another copy: a docked pane beside it.
+  // Herdr gives each copy its own generation and refuses cx.notify(entity) and set_props for another's entity (the stub's
+  // copy rule: COPY_RULE); 43f997c4 asked the cut part again and stepped the safety limit from the finder's scope, so the
+  // part kept Herdr's banner and the step up had no words and no timer to step it back. Each: the cut part drawn again, no
+  // call refused, and the same part cut twice within 10 s: the safety limit at step 1 with its words on the window's hint
+  // line, then stepped back to 0 by its own timer (2 s on, nothing slow).)
+  {
+    const w = await treeWorld({ shared: { "comet.safety": true } }), m = w.monitor();
+    await show(w, busy(1, 40, H().clock + 50));
+    const v2 = S.open(main.default, { dock: "tokX" }), m2 = v2.monitor;
+    S.draw(v2); await S.settle(); S.draw(v2);
+    const wv = m.mapPart?.world?.view, root = w.root, renders = v => w.h.renders.get(v) ?? 0, refused = () => S.copyRefused().length;
+    assert(wv && m2 && m2 !== m, "(the window's world and a docked pane's copy)");
+    // (The stub refuses as Herdr does: from the pane's call, the window's world entity and its bar's set_props; its own, not.)
+    const n0 = refused(), probe = [];
+    S.call(v2, "event", cx => { try { cx.notify(m.mapPart.world); probe.push("notify taken"); } catch (_) { probe.push("notify refused"); } });
+    S.call(v2, "event", () => { try { m.top.set_props({ key: m.pk }); probe.push("set_props taken"); } catch (_) { probe.push("set_props refused"); } });
+    S.call(w.root, "event", cx => { try { cx.notify(m.mapPart.world); probe.push("own taken"); } catch (_) { probe.push("own refused"); } });
+    S.copyRefused().splice(n0);
+    if (S.COPY_RULE) assert.equal(probe.join(), "notify refused,set_props refused,own taken", "(the stub's copy rule: another copy's entity refused, its own taken)");
+    else console.log(`(the stub's copy rule off, STUB_PROVENANCE=0: ${probe.join()})`);
+    const frames = async n => { for (let i = 0; i < n; i++) { await w.frame(16); S.draw(v2); } };
+    await frames(3);
+    // (The safety words on the window's hint line as drawn now; the step-back: 2.5 s of frames, the step and the words.)
+    const words = () => text(w.byId("hint-safety")) || null;
+    const back = async () => { for (let t = 0; t < 2500; t += 100) { await w.frame(100); S.draw(v2); } return { step: m.safe?.step ?? 0, words: words() }; };
+    // (Cut the window's VIEW (its render NAME planted slow), found by FIND; then the frames that draw what it asks again.)
+    const round = async (view, name, find) => {
+      const cut = cutRender(view, m, name), r0 = renders(view), f0 = refused();
+      await find();
+      await frames(3);
+      return { cut, drawn: renders(view) - r0, refused: refused() - f0 };
+    };
+    // (Found by the pane's bar: its render is the next comet render after the cut.)
+    const byPaneRender = async () => { S.call(v2, "event", () => m2.top.set_props({ key: m2.pk })); S.draw(v2); };
+    // (Found by the pump's timer, held by the pane: no render after the cut till its tick.)
+    const byPaneTimer = async () => { for (let t = 0; t < 300; t += 50) { await S.advance(50); await S.settle(); } };
+    const twice = async (find, label) => {
+      const a = await round(wv, "drawWorld", find), stepA = m.safe?.step ?? 0;
+      const b = await round(wv, "drawWorld", find), seen = { step: m.safe?.step ?? 0, words: words(), due: Boolean(m.safe?.due) };
+      const after = await back();
+      const errors = w.h.errors.splice(0).map(e => String(e?.message ?? e).slice(0, 80));
+      const out = { a, stepA, b, seen, after, by: m.cutBy?.WorldPart?.n ?? 0, errors };
+      const ok = a.cut && b.cut && a.drawn >= 1 && b.drawn >= 1 && a.refused === 0 && b.refused === 0 && stepA === 0
+        && seen.step === 1 && seen.words === main.SAFE_WORDS[1] && seen.due && after.step === 0 && after.words === null && errors.length === 0;
+      assert(ok, `the window's world cut twice, ${label}: drawn again each time, no call refused, the safety limit at step 1 with its words on the hint line, stepped back by its timer (${JSON.stringify(out)}; 43f997c4: asked from the pane's scope, refused: the world under Herdr's banner, the step up wordless and never stepped back)`);
+      return out;
+    };
+    // (2i. The pane's render finds the window's cut.)
+    if (XC.includes("i")) {
+      const seenI = await twice(byPaneRender, "each found by the pane's render");
+      pass(`2i: the window's world cut, found by a docked pane's render: drawn again (${seenI.a.drawn}, ${seenI.b.drawn}), no call refused, the safety limit's step 1 with its words, stepped back`);
+    }
+    // (2j. The pump's timer held by the pane finds it: the pane's render arms it first.)
+    if (XC.includes("j")) {
+      for (let t = 0; t < 11000; t += 500) { await w.frame(500); S.draw(v2); }
+      P?.forgetPump?.();
+      S.call(v2, "event", cx => cx.notify()); S.draw(v2);
+      const held = P?.pumpTimer?.().m;
+      assert(held === m2, `(the pump's timer held by the pane: ${held === m ? "the window" : String(held)})`);
+      const seenJ = await twice(byPaneTimer, "each found by the pump's timer the pane holds");
+      pass(`2j: the window's world cut, found by the pump's timer a docked pane holds: drawn again (${seenJ.a.drawn}, ${seenJ.b.drawn}), no call refused, the safety limit's step 1 with its words, stepped back`);
+    }
+    // (2k. The window's root cut, found by the pane's render: the root drawn again through its own cx, nothing refused.)
+    if (XC.includes("k")) {
+      for (let t = 0; t < 11000; t += 500) { await w.frame(500); S.draw(v2); }
+      const seenK = await round(root, "render", byPaneRender);
+      const errors = w.h.errors.splice(0).map(e => String(e?.message ?? e).slice(0, 80));
+      assert(seenK.cut && seenK.drawn >= 1 && seenK.refused === 0 && (m.cutBy?.Comet?.n ?? 0) === 1 && errors.length === 0, `the window's root cut, found by a docked pane's render: drawn again, no call refused (${JSON.stringify({ ...seenK, errors })})`);
+      pass(`2k: the window's root cut, found by a docked pane's render: drawn again (${seenK.drawn}), no call refused`);
+    }
+    await S.closeCopy(v2);
   }
 }
 
@@ -494,14 +597,23 @@ if (on(6)) {
   }
   // ((RENDERCUT-2Cc, the review's issue 9) 6c. A copy closes with a cut render's mark naming it (no render came after the
   // cut): the mark goes with it (91210e63: RENDERING kept its view and Monitor until another comet render).)
+  // ((RENDERCUT-2Cd, REV-RENDERCUT-2Cb's nit) And only a mark naming it: a second copy (a docked pane) whose render was cut
+  // keeps its mark through the first copy's close (a close dropping any copy's mark lost another copy's pending cut).)
   {
     const w = await treeWorld(), m = w.monitor();
     for (let t = 0; t < 300; t += 16) await w.frame(16);
     const cut = cutRender(m.mapPart?.world?.view, m), marked = main.renderingNow?.()?.m === m;
     await S.closeCopy(w.root);
     const left = main.renderingNow?.() ?? null;
-    assert(cut && marked && left === null, `a closing copy lets go of a cut render's mark naming it (cut ${cut}, marked ${marked}, after the close ${left ? "kept" : "none"})`);
-    pass("6c: a copy closing with a cut render's mark naming it lets go of the mark");
+    const w2 = await treeWorld(), v2 = S.open(main.default, { dock: "tokC" }), m2 = v2.monitor;
+    for (let t = 0; t < 300; t += 16) { await w2.frame(16); S.draw(v2); }
+    const cut2 = cutRender(m2.top?.view, m2, "drawTop"), marked2 = main.renderingNow?.()?.m === m2;
+    await S.closeCopy(w2.root);
+    const kept2 = main.renderingNow?.()?.m === m2;
+    await S.closeCopy(v2);
+    const left2 = main.renderingNow?.() ?? null;
+    assert(cut && marked && left === null && cut2 && marked2 && kept2 && left2 === null, `a closing copy lets go of a cut render's mark naming it, and only that one (cut ${cut}, marked ${marked}, after the close ${left ? "kept" : "none"}; a second copy's: cut ${cut2}, marked ${marked2}, after the first copy's close ${kept2 ? "kept" : "dropped"}, after its own ${left2 ? "kept" : "none"})`);
+    pass("6c: a copy closing with a cut render's mark naming it lets go of the mark; a second copy's mark outlives the first copy's close");
   }
   // (6b. A docked pane whose tab isn't shown (another tab of its space is): no timer pumps while frames come; its tab shown
   // again, they come again.)
