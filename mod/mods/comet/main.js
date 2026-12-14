@@ -102,6 +102,11 @@ export const CLICK_REST_MS = 50;
 export const FILES_REST_MS = 250, FILES_LATER = { on: true };
 // ((SHOW-M8) The frames the picture loop waits at most for the bar to draw new badge seconds before it asks (loop).)
 export const LAG_DRAW_WAITS = 3;
+// ((MERGE-2M2c2, HARNESS-6C §2) A draw asked for (a picture taken: loop) and not done this long after, while Herdr
+// calls the window visible, counts as hidden (frameless: the loop's hidden path, its 2-s sleep, until the next render).
+// Hyprland stops drawing a window whose screen is off (dpms) and never marks it hidden; sway's scratchpad is the same; on
+// macOS no frames and "hidden" come together. Far past a slow frame under load (the cloud's 16-40 ms, a busy Mac's stalls).)
+export const FRAMELESS_MS = 3000;
 // ((MOTION, item 4) The kind chips' hover ids (the top bar's, the files strip's) and how long their words stay with no
 // pointer move over comet: main.js chipWatch.)
 const CHIP_HOVER = /^(top|strip)-kind:/, CHIP_REST_MS = 5000;
@@ -727,6 +732,8 @@ export class Monitor {
   // it renders what was told to, the top bar with its seconds among them) asks comet-core at once (askNow, a turn on:
   // render must not start work), so the badge says comet-core's seconds within an answer. No host read otherwise.)
   seenAgain(cx) {
+    // ((MERGE-2M2c2) A render of the copy or a part: the draw asked for has come (frameless()).)
+    this.drawAsked = null;
     // ((MOD-2C2, the lead's item 8) A docked pane's spell ends only once it's on screen again (its tab shown, not comet's
     // own layout, the window shown): a render while it's still off screen (Herdr renders a copy whose reads changed)
     // neither asks nor wakes its loop. Its reads (nav.onScreen) only while a spell is marked.)
@@ -920,7 +927,10 @@ export class Monitor {
       // (hidSpell) asks at once (askNow: --wait 0, the call waiting left aside), so a view shown again draws comet-core's
       // seconds within an answer, not the hidden spell's for the sleep and a tick (up to 2.5 s; or, when the lag came back
       // to the seconds drawn before it hid, until the waiting call ran out).)
-      if (this.pic && hostWindow()?.visible === false) { this.hidSpell = true; await idle(Promise.race([cx.sleep(2000), new Promise(r => { this.wake = r; })]), "sleep"); if (stale()) return; this.wake = null; }
+      // ((MERGE-2M2c2, HARNESS-6C §2) Or frameless: a draw asked for FRAMELESS_MS ago and none since, while Herdr calls the
+      // window visible (a screen that's off on Linux: comet kept staging ~66 pictures a minute nobody saw); the first render
+      // ends it as a hidden window's first frame does (seenAgain).)
+      if (this.pic && (hostWindow()?.visible === false || this.frameless())) { this.hidSpell = true; await idle(Promise.race([cx.sleep(2000), new Promise(r => { this.wake = r; })]), "sleep"); if (stale()) return; this.wake = null; }
       // ((S2A) The pace: after a picture the next ask waits until PACE_MS after its answer (PACE_SAFE_MS at the safety
       // limit's step 1), so while pictures keep coming they're taken at most once a pace; after a quiet spell the ask is out
       // already, so a lone touch shows with no wait. Nothing is lost: --after brings the places since, the flow replays
@@ -1041,8 +1051,11 @@ export class Monitor {
           this.parseMs = Number.isFinite(a.ms) ? a.ms : 0;
           this.parseWall = Number.isFinite(a.wall) ? a.wall : 0;
           // ((S2A) Its work in stages, each on its own turn (takeStaged): the loop asks again once it's drawn.)
+          const seq0 = this.seq;
           await idle(this.takeStaged(a.answer, cx), "chain");
           if (stale()) return;
+          // ((MERGE-2M2c2) A new picture taken (not the same one sent again after the engine's wait): a draw asked for.)
+          if (this.seq !== seq0) this.drawWanted();
           this.paceFrom = answered;
           this.paceOn = (this.workWas ?? 0) >= PACE_WORK_MS;
           continue;
@@ -3728,6 +3741,13 @@ export class Monitor {
   // (Moving dots: settings' grid_motion, off by default; the monitor off screen: its window hidden, a pane's tab not shown.)
   motion() { return this.filters?.settings?.grid_motion === true; }
   offScreen() { return hostWindow()?.visible === false || !this.nav.onScreen(); }
+  // ((MERGE-2M2c2, HARNESS-6C §2) A draw asked for (a new picture taken; a relayout alone, a row's death, doesn't count: no
+  // new picture, little work): when, unless one is waiting already (the oldest not drawn yet counts), and how many new
+  // pictures came after it (drawMore); any render of the copy or a part lets it go (seenAgain).)
+  drawWanted() { if (this.drawAsked == null) { this.drawAsked = Date.now(); this.drawMore = 0; } else this.drawMore++; }
+  // (Whether a draw asked for hasn't come in FRAMELESS_MS, no render of the copy or a part since, and pictures still come
+  // (another new one taken since): a picture that stays undrawn while nothing new comes costs nothing, the ask waits.)
+  frameless() { return this.drawAsked != null && this.drawMore > 0 && Date.now() - this.drawAsked > FRAMELESS_MS; }
   drawMap(cx, part) {
     this.canvas.drawn(cx);
     const L = this.L;

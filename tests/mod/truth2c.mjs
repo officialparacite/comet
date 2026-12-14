@@ -1973,4 +1973,62 @@ if (on(19)) {
   pass("19 (MERGE-2M2c2): the pointer's rest and leave run a frame's follow-up after their flow step (👁 and the files Inspector take a row in at the draw it's drawn lit); an alert's row waits for its light (red with ⚠ and the files Inspector in one frame)");
 }
 
+// ---- 20. (part MERGE-2M2c2) the merge's step 2: a draw asked for and not done within 3 s counts as hidden -----------------
+// (HARNESS-6C §2) With a screen that's off, Hyprland stops drawing Herdr's window and never marks it hidden (sway's
+// scratchpad too), so comet kept asking and staging pictures at its pace for a window nothing drew. Here Herdr stops
+// drawing (the stub's frames stop) while the window stays visible: nothing new and nothing drawn is no spell, nor one new
+// picture left undrawn with nothing after it (the same one sent again as the engine's wait runs out); pictures
+// every 250 ms, drawn, never one; undrawn, not at 2.5 s, the hidden path by 3.5 s (main.js FRAMELESS_MS: asked every 2 s,
+// the pictures still taken), and the first render ends it as a hidden window's first frame does (an ask at once, the
+// newest picture drawn).
+if (on(20)) {
+  const w = await treeWorld(), m = w.monitor(), T1 = H().clock + 50, B = "1@1", CT = `${B}/cat`, bash = proc(B, "bash", [], { started: T1 - 60_000 });
+  await show(w, picture(1, T1, [bash], []));
+  for (let i = 0; i < 20; i++) await w.frame(16);
+  let seq = 1;
+  const files = [];
+  // (A new picture: cat reads one more file, now.)
+  const next = () => { const T = H().clock; files.push(`n${++seq}.txt`); w.core.push(picture(seq, T, [bash, proc(CT, "cat", files.slice(-3).map(f => [f, "read", T - 5]), { parent: B, started: T1 })], files.map(f => entry(f, [[CT, "read", 1, T - 5]])))); };
+  const asks = () => w.core.unfolds.length, fl = () => typeof m.frameless === "function" && m.frameless();
+  // (Time on with no frame drawn: the stub's clock and timers only.)
+  const dark = async (ms, every = 0) => { for (let t = 0; t < ms; t += 50) { if (every && t % every === 0) next(); await S.advance(50); await S.settle(); } };
+  const seen = {};
+  // (1. Nothing new and nothing drawn for 10 s: no draw asked, no spell.)
+  await dark(10_000);
+  seen.quiet = { hid: m.hidSpell === true, frameless: fl() };
+  // (1b. One new picture undrawn, then nothing new for 10 s, the same picture sent again as the engine's wait runs out:
+  // no spell (nothing more is being prepared for nobody; the ask waits). Then drawn.)
+  next();
+  await dark(5000);
+  w.core.timeout();
+  await dark(5000);
+  seen.one = { hid: m.hidSpell === true, frameless: fl(), seq: m.pic?.seq, newest: seq };
+  for (let i = 0; i < 10; i++) await w.frame(16);
+  // (2. Pictures every 250 ms for 5 s, drawn (16 ms frames): taken at the loop's pace, never a spell.)
+  const a0 = asks();
+  for (let t = 0; t < 5000; t += 16) { if (t % 256 === 0) next(); await w.frame(16); }
+  seen.drawn = { asks: asks() - a0, hid: m.hidSpell === true, seq: m.pic?.seq, newest: seq };
+  // (3. The frames stop: pictures every 250 ms; at 2.5 s no spell yet; by 3.5 s the hidden path; from 4 s to 10 s at most
+  // an ask every 2 s, the pictures still taken.)
+  await dark(2500, 250);
+  seen.at25 = { hid: m.hidSpell === true, frameless: fl() };
+  await dark(1000, 250);
+  seen.at35 = { hid: m.hidSpell === true, frameless: fl() };
+  await dark(500, 250);
+  const a1 = asks(), s1 = m.pic?.seq;
+  await dark(6000, 250);
+  seen.spell = { asks: asks() - a1, taken: (m.pic?.seq ?? 0) > s1, hid: m.hidSpell === true };
+  // (4. A frame again: the spell ends at once, an ask at once (no 2-s sleep), the newest picture drawn within 200 ms.)
+  next();
+  w.draw();
+  seen.back = { hid: m.hidSpell === true, frameless: fl() };
+  for (let t = 0; t < 200 && m.pic?.seq !== seq; t += 16) await w.frame(16);
+  seen.after = { seq: m.pic?.seq, newest: seq };
+  noErrors(w);
+  const okQ = !seen.quiet.hid && !seen.quiet.frameless && !seen.one.hid && !seen.one.frameless && seen.one.seq === seen.one.newest, okD = !seen.drawn.hid && seen.drawn.asks >= 12 && seen.drawn.seq === seen.drawn.newest;
+  const okS = !seen.at25.hid && seen.at35.hid && seen.spell.hid && seen.spell.asks <= 4 && seen.spell.taken, okB = !seen.back.hid && !seen.back.frameless && seen.after.seq === seen.after.newest;
+  assert(okQ && okD && okS && okB, `a draw asked for and not done within 3 s counts as hidden: no spell while nothing new or while drawn, the hidden path by 3.5 s of no frames (an ask every 2 s, pictures still taken), the first frame back ends it and draws the newest picture (c83c6466: asked on at its pace for a window that drew nothing) (${JSON.stringify(seen)})`);
+  pass(`20 (MERGE-2M2c2): a draw asked for and not done within 3 s counts as hidden (${seen.drawn.asks} asks in 5 s drawn, ${seen.spell.asks} in 6 s with no frames), the first frame back ends it`);
+}
+
 console.log(`truth2c.mjs: ${passed} sections passed`);
