@@ -6841,6 +6841,39 @@ fn eng2c13_a_folder_moved_in_onto_one_the_record_holds_crosses_the_old_one_out()
     assert_eq!(file(&p, "out/a.rs")["gone"].as_i64(), Some(110), "{}", p["files"]);
     assert_eq!((file(&p, "out").get("gone"), file(&p, "out/k.rs").get("gone")), (None, None), "{}", p["files"]);
     assert_eq!(unreachable_live(&s), 0);
+
+    // 4. Onto a folder drawn folded (ignored, as cargo's target is): its
+    // count is the moved folder's files on disk (55da5d5c's rule kept the
+    // held fold and its count, 2; crossed out again after `ensure`, the
+    // folder's own touches made it new once more and dropped what `graft`
+    // had counted, 0).
+    let d = crate::temp::TempDir::new("moved-in-ignored");
+    let root = d.path().to_str().unwrap().to_string();
+    for f in [".gitignore", "out/a.rs", "out/b.rs", "src/a.rs"] {
+        let p = d.path().join(f);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, if f == ".gitignore" { "/out/\n" } else { "x" }).unwrap();
+    }
+    let mut s = watched(&root);
+    assert_eq!(file(&s.pic(10), "out")["count"], 2);
+    std::fs::remove_dir_all(d.path().join("out")).unwrap();
+    for f in ["out/x.rs", "out/y.rs", "out/z.rs"] {
+        put_in(&d, f);
+    }
+    let sh = proc(20, 1, "/bin/zsh");
+    s.at(20, sh.clone(), What::Other("lookup".into()));
+    let mv = run_of(&mut s, &sh, 2001, 100, "/bin/mv", &["mv"]);
+    s.at(110, mv.clone(), What::Rename { from: "/Users/o/stash/out".into(), to: format!("{root}/out"), existed: false, node: Node::Folder });
+    let o = file(&s.pic(200), "out").clone();
+    assert_eq!((o.get("gone"), &o["count"]), (None, &serde_json::json!(3)), "{o}");
+    assert_eq!(unreachable_live(&s), 0);
+}
+
+/// File `f` (with its folders) in temp folder `d`.
+fn put_in(d: &crate::temp::TempDir, f: &str) {
+    let p = d.path().join(f);
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(p, "x").unwrap();
 }
 
 /// What in space 0 names one of `nodes`: a running process's part, an
