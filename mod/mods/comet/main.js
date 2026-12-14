@@ -2857,6 +2857,10 @@ export class Monitor {
   // itself at its next touch). One write and one layout a click.) A key whose folder had no row in this view's layouts
   // of the space for OPEN_GONE_MS (an hour: a folder deleted, or long out of the tree) goes at the next click in the
   // space (openMark). Kept, the value (persisted, read at every layout) held a key for every folder ever clicked.)
+  // ((MOD-2C3e, REV-MOD-2C3d finding 6) So what these values hold, at most: one value per space ever clicked, each only
+  // keys that differ from their folders' defaults, one a folder clicked. Pruning runs only at a click in the space and
+  // counts the tree's gray memory as a row, so a space never clicked again, or deleted, keeps its value in shared.json
+  // for good (small: his 22 folders' keys are 491 bytes, REV-MOD-2C3c), read only by its own layouts.)
   treeOpen() { const v = this.space ? shared(`comet.tree.open.${this.space.id}`) : null; return v && typeof v === "object" ? v : {}; }
   toggleRow(r, cx) {
     if (!this.space) return;
