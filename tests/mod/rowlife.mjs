@@ -1437,16 +1437,18 @@ if (on("u")) {
     // lateCaught): its cut, `at` less behind_ms less LATE_MS and SEEN_SLACK_MS, past the store's free (the cut that
     // leaves it LEFT_MOST at most; one short of it walks nothing). Never by an answer that doesn't say how far behind
     // comet-core is (a replay's: none, or not a number), nor one whose `at` is past and its applied point not, nor
-    // while a live view holds the store; then each pair by its own time, places' too. A view back after it hands
-    // nothing late, with a lag the applied point allows and with the computer's clock set back the slack's 10 s; and
-    // the live view's own answer (changesTake) trims another such store.
+    // while a live view holds the store ((MOD-2C3f, REV-MOD-2C3e finding 1) nor by one that reads 0: nothing waits,
+    // which after a quiet spell says nothing of where comet-core's applied point is; the review's probe e1, below);
+    // then each pair by its own time, places' too. A view back after it hands nothing late, with a lag the applied
+    // point allows and with the computer's clock set back the slack's 10 s; and the live view's own answer
+    // (changesTake) trims another such store (the fake engine 120 ms behind, as the Mac's steady stream reads).
     {
       const ld = (k, t0) => (k < 19 ? [] : Array.from({ length: 5 }, (_, j) => ({ id: `ld${j}`, v: k + 1, started: t0 - 5000, running: false, ended: t0 + 1899, places: Array.from({ length: 9 }, (_, q) => [`/lib/rustlib/n${j}-${q}.rlib`, "read", t0 + 1855 + 9 * j + q]), trail: [] })));
       const { L, last } = leave("sf", 20, () => 500, (k, t0) => [...stopped(20)(k, t0), ...ld(k, t0)]), t0 = L.newest - 1850, kept0 = L.seen.size;
       const ans = (applied, more = {}) => ({ comet: 1, kind: "changes", seq: 50, run: 1, at: applied + 7000, behind_ms: 7000, ...more }), size = () => L.seen.size;
       const cut = t0 + 1100, keep = [...L.seen].filter(([, t]) => t >= cut), nPlaces = M => [...M.keys()].filter(k => k.includes("/n") && k.endsWith("\u0000p")).length;
       main.lateCaught?.({ kind: "picture", seq: 51, run: 1, at: t0 + 600_000 });
-      main.lateCaught?.(ans(t0 + 600_000, { behind_ms: "0" }));
+      main.lateCaught?.(ans(t0 + 600_000, { behind_ms: "7000" }));
       const none = size();
       main.lateCaught?.(ans(t0 + 600_000, { at: t0 + 60_000, behind_ms: 60_000 - 11_900 }));
       const early = size(), M0 = L.seen;
@@ -1463,8 +1465,21 @@ if (on("u")) {
         `(7) a store left mid-flood (${kept0} pairs) trimmed once comet-core has caught up past it: no behind_ms (a replay) or not a number ${none}, at past and its applied point not ${early}, a cut short of its free ${gate ? "walks nothing" : "walked it"}, held by a live view ${held}; then ${after.length} (each pair by its own time ${own}, the 45 places newer than its newest kept: ${nPlaces(L.seen)}; free ${L.free}; ef22bc0b: ${kept0} to the end)`);
       const r1 = back(L, last, cut + 12_000 + 10_000 - clk, 10_000), r2 = back(L, last, cut + 12_000 + 10_000 - clk, 20_000);
       assert(r1 === "0 rows late again, 0 ends moved" && r2 === r1, `(7) a view back after the trim: with a lag the applied point allows ${r1}; with the computer's clock set back 10 s ${r2}`);
+      // ((MOD-2C3f, REV-MOD-2C3e finding 1; its probe e1) A quiet spell: no event anywhere after a rested flood store's
+      // newest touch, so comet-core reads behind_ms 0 (nothing waiting) as it sends a picture built 15 s on; then the
+      // next burst's lines wait and its lag reads the quiet's length (the newest event it applied is still the
+      // flood's last), and a view of the space comes back in that second, 16 s on, 16 s behind: nothing let go at the
+      // 0, nothing handed late (be017cc9: 10,400 pairs -> 0; 4,000 rows late again, 20 ends moved).)
+      {
+        const { L: Lq, last: lq } = leave("sz", 20, () => 500, stopped(20)), q0 = Lq.seen.size, M0 = Lq.seen, f0 = Lq.free, newest = Lq.newest;
+        main.lateCaught?.({ comet: 1, kind: "changes", seq: 60, run: 1, at: newest + 15_000, behind_ms: 0 });
+        const q1 = Lq.seen.size, same = Lq.seen === M0, rq = back(Lq, lq, newest + 16_000 - clk, 16_000);
+        assert(q0 === 10_400 && typeof f0 === "number" && q1 === q0 && same && rq === "0 rows late again, 0 ends moved",
+          `(7) a quiet spell: an answer with behind_ms 0 at a rested flood store's newest + 15 s lets nothing go (${q0} pairs, free ${typeof f0 === "number" ? "a number" : f0} -> ${q1}${same ? "" : ", made anew"}); a view back 16 s on, 16 s behind: ${rq} (be017cc9: 0 pairs; 4,000 rows late again, 20 ends moved)`);
+      }
       // (sg rested small first (its free none), then a flood there and rested again: its free worked out afresh.)
       const small = leave("sg", 20, () => 100).L.free, { L: Lg } = leave("sg", 20, () => 500), g0 = Lg.seen.size;
+      w.core.behind = 120;
       w.core.push(picOf(2, Lg.newest + 13_000, LS0.map(([p, t, id]) => [p, Lg.newest + 12_900, id])));
       for (let i = 0; i < 10 && Lg.seen.size === g0; i++) await w.frame(50);
       assert(small === null && g0 === 10_200 && Lg.seen.size <= CH.LEFT_MOST, `(7) the live view's own answer trims a rested store left mid-flood once comet-core is past it, one rested small before too (its free ${small}; ${g0} pairs -> ${Lg.seen.size})`);

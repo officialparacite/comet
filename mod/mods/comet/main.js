@@ -359,12 +359,19 @@ const lateHeld = (but = null) => { const S = new Set(); for (const m of PARTS.va
 // ((MOD-2C3e, REV-MOD-2C3d finding 3) Answer A's reading of comet-core's lag, at every answer of every view
 // (comet-core's lag is its own, one for every space): each store no live view holds that keeps more than LEFT_MOST
 // pairs (a store left in the middle of a flood) lets go what no late window can reach once comet-core is past it
-// (changes.js lateFree), A's cut its applied point (`at` less behind_ms) less LATE_MS and SEEN_SLACK_MS. Only an answer
-// with a numeric behind_ms: a replay's pictures and some fakes carry none, which hand() reads as 0 (caught up). One
-// number compared a store; the held ones looked up only when one is due.)
+// (changes.js lateFree), A's cut its applied point (`at` less behind_ms) less LATE_MS and SEEN_SLACK_MS. ((MOD-2C3f,
+// REV-MOD-2C3e finding 1) Only an answer with a positive behind_ms: comet-core counts that from a real event's time
+// (the newest event it applied, the oldest its merger holds, Linux's newest late beat), and a later lag counts from no
+// earlier time but for the merger's reordering (up to 4 s, inside SEEN_SLACK_MS). It sends 0 whenever nothing it can
+// count is waiting, however old the newest event it applied: a picture built in a quiet spell (one a second for 30 s
+// after a process's last touch) reads 0 with an `at` 12 s or more past a rested store's newest touch, and the next
+// burst's first answer can read the quiet's whole length as its lag. Trimmed at that 0, a view of the space shown then
+// handed the window's dead rows on late (the review's probe e1: 4,000 rows lit again and 20 stopped processes' ends
+// moved). A replay's pictures and some fakes carry no behind_ms, which hand() reads as 0.) One number compared a store;
+// the held ones looked up only when one is due.)
 export const lateCaught = A => {
   const lag = A?.behind_ms, at = A?.at;
-  if (typeof lag !== "number" || !(lag >= 0 && lag < Infinity) || typeof at !== "number" || !(at - at === 0)) return;
+  if (typeof lag !== "number" || !(lag > 0 && lag < Infinity) || typeof at !== "number" || !(at - at === 0)) return;
   const cut = at - lag - LATE_MS - SEEN_SLACK_MS;
   let held = null;
   for (const L of LATES.values()) if (typeof L.free === "number" && cut > L.free) { held ??= lateHeld(); if (!held.has(L)) lateFree(L, cut); }

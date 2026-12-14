@@ -216,15 +216,21 @@ export const lateQuiet = L => {
 };
 // ((MOD-2C3e, REV-MOD-2C3d finding 3) A store left in the middle of a flood keeps its window, SEEN_MOST pairs at most
 // (16,384, about 3.1 MB in QuickJS terms: eight stores so left held 37.6 MB of node heap, the review's probe rv-f1),
-// until comet-core has caught up past it. main.js lateCaught reads each answer's applied point (its `at` less its
-// behind_ms: the newest event comet-core had applied, read a little early since `at` comes no later than the answer),
-// which moves every later late window's start to that less LATE_MS at the earliest (behind_ms counts on a clock that is
-// never set: the late rule's words), so a pair older than that less SEEN_SLACK_MS (the live rule's cover for the
-// computer's clock stepped back) can't be handed late again. Once an answer's CUT (applied - LATE_MS - SEEN_SLACK_MS)
-// is past the store's free (freeOf: the cut that leaves it LEFT_MOST pairs at most, worked out once at its rest), every
-// pair older than CUT goes, each by its own time, places' too (a place's pair can be newer than newest: entries only
-// count there). newest, known and the late records stay as they are (they age by LIFE_MOST_MS at the next hand). A new
-// Map, set whole, as lateQuiet's. Whether it cut.
+// until comet-core has caught up past it. main.js lateCaught reads the applied point of each answer with a positive
+// behind_ms (its `at` less its behind_ms: no later than the event comet-core counted that lag from, the newest it had
+// applied, the oldest its merger held or Linux's newest late beat, read a little early since `at` comes no later than
+// the answer), which moves every later late window's start to that less LATE_MS at the earliest (behind_ms counts on a
+// clock that is never set: the late rule's words; the merger's reordering, up to 4 s, inside the slack), so a pair
+// older than that less SEEN_SLACK_MS (the live rule's cover for the computer's clock stepped back) can't be handed late
+// again. ((MOD-2C3f, REV-MOD-2C3e finding 1) Never from a behind_ms of 0: comet-core sends 0 whenever nothing it can
+// count waits, however old the newest event it applied, so after a quiet spell a later lag can still count from before
+// that answer's `at` (the late rule's words: however the lag reads after a quiet spell). Read as caught up, a picture
+// built in the quiet let a rested flood store's window go, and a view of its space shown at the next burst handed those
+// rows on late again.) Once an answer's CUT (applied - LATE_MS - SEEN_SLACK_MS) is past the store's free (freeOf: the
+// cut that leaves it LEFT_MOST pairs at most, worked out once at its rest), every pair older than CUT goes, each by its
+// own time, places' too (a place's pair can be newer than newest: entries only count there). newest, known and the late
+// records stay as they are (they age by LIFE_MOST_MS at the next hand). A new Map, set whole, as lateQuiet's. Whether
+// it cut.
 export const lateFree = (L, cut) => {
   if (!L || typeof L.free !== "number" || !(cut > L.free)) return false;
   const kept = new Map();
