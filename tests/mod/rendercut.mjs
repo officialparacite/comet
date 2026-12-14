@@ -9,6 +9,7 @@
 //       seen by the next render of another part and by the pump's timer: counted on its copy, the pump, that part drawn
 //       again, the cut render still a frame; the same part cut twice within 10 s steps the safety limit up one, a lone cut
 //       or another part's doesn't; a render that throws is no cut.
+//    3. A picture's entries by path (list.js picIndex) made as it's committed, before any render of it.
 //   node tests/mod/rendercut.mjs        (RC_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-rendercut.json's copy)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
@@ -62,8 +63,8 @@ async function show(w, pic) {
 // (A busy cat in bash: picture SEQ at the stub's now, N files read, each file at its own fixed time (the files a
 // picture before had come unchanged: the next is answered as changes).)
 const B = "1@1", CT = `${B}/cat`;
-function busy(seq, n, t1) {
-  const T = H().clock, files = Array.from({ length: n }, (_, i) => `d${i % 7}/f${i}.txt`);
+function busy(seq, n, t1, flat = false) {
+  const T = H().clock, files = Array.from({ length: n }, (_, i) => flat ? `f${i}.txt` : `d${i % 7}/f${i}.txt`);
   return picture(seq, T, [proc(B, "bash", [], { started: t1 - 60_000 }), proc(CT, "cat", files.slice(-3).map((f, i) => [f, "read", t1 + n - 3 + i]), { parent: B, started: t1 })],
     files.map((f, i) => entry(f, [[CT, "read", 1, t1 + i]])));
 }
@@ -209,6 +210,30 @@ if (on(2)) {
     && seenB.cut && seenB.cuts === 2 && seenB.drawn >= 1 && seenB.step === 1 && seenC.cut && seenC.cuts === 4 && seenC.step === 0 && seenC.top === 1 && seenD.threw && seenD.cuts === 0;
   assert(ok, `a cut render is seen by the next render or the pump's timer: counted, the pump, that part drawn again, a cut render still a frame; the same part twice within 10 s steps the safety limit up one, a lone cut or another part's doesn't; a throw is no cut (97ff15e3: none seen, the cut part left under Herdr's banner) (${JSON.stringify({ seenA, seenB, seenC, seenD })})`);
   pass(`2: the cut guard: a cut seen by the next render and by the pump's timer (cuts ${seenB.cuts}), the part drawn again, the safety limit up one for the same part twice within 10 s only, a throw no cut`);
+}
+
+// ---- 3. the picture's index out of render ---------------------------------------------------------------------------------
+// (list.js picIndex: every entry of the picture by path and its processes by id, for the rows' kind icons and the busy
+// rows. 97ff15e3 built it in the first render of the rows after each picture: 6-10 ms of it on the cloud, up to 17.)
+if (on(3)) {
+  const LM = await import(modFile("list"));
+  const w = await treeWorld(), m = w.monitor(), T1 = H().clock + 50;
+  await show(w, busy(1, 8, T1, true));
+  // (The next picture taken with no frame drawn: its commit alone.)
+  w.core.push(busy(2, 10, T1, true));
+  for (let i = 0; i < 200 && m.pic?.seq !== 2; i++) { await S.advance(10); await S.settle(); }
+  const taken = m.pic?.seq === 2, before = typeof LM.indexed === "function" ? LM.indexed(m.pic) : null;
+  // (Then drawn, the picture's lists watched: a render that walks every entry (the index's build) reads its iterator.)
+  let walked = 0;
+  const watch = a => Array.isArray(a) ? new Proxy(a, { get(t, k, r) { if (k === Symbol.iterator && w.h.phase === "render") walked++; return Reflect.get(t, k, r); } }) : a;
+  if (m.pic) { m.pic.files = watch(m.pic.files); m.pic.outside = watch(m.pic.outside); }
+  const wv = m.mapPart?.world?.view, r0 = w.h.renders.get(wv) ?? 0;
+  S.call(w.root, "event", () => m.canvas.redraw({ world: true }));
+  for (let i = 0; i < 6; i++) await w.frame(16);
+  if (process.env.RC_DBG) console.log(JSON.stringify({ worldRenders: (w.h.renders.get(wv) ?? 0) - r0, rows: m.L?.rows?.length, kinds: m.L?.rows?.filter(r => r.kind === "file").length, busy: m.L?.rows?.filter(r => r.busy).length }));
+  noErrors(w);
+  assert(taken && before === true && walked === 0, `a picture's entries by path made as it's committed, before any render of it, and no render walks its entries (97ff15e3: built by the first render of the rows) (taken ${taken}, made before a render ${before}, entry lists walked in renders ${walked})`);
+  pass("3: the picture's index made in its commit, before any render");
 }
 
 console.log(`rendercut: ${passed} passed`);

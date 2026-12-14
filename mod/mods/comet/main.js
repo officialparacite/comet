@@ -50,7 +50,7 @@ import { Canvas, KMIN, HOLD_MS, FRAME_MS, FIT_IN, CTRL_H } from "./canvas.js";
 import { treeLayout, groupOf, ROWLIFE, FOLDTO, SAFETY, rowLifeOf, foldToOf, safetyOf, closeRecord, closeOf, groupKeyOf, REOPENED } from "./tree.js";
 import { listRows, listMeters, pillName } from "./treedraw.js";
 // ((L2) Tree mode on any screen: the file list, the strips, the text size (list.js, screen.js).)
-import { List } from "./list.js";
+import { List, indexPic } from "./list.js";
 import { endsOf, flickerMs, nextLife, lives, LATER_MS, LIFE_PAST, LEFTOVER_MS } from "./life.js";
 import { unseenAlerts } from "./view.js";
 import { Hues } from "./hues.js";
@@ -1637,6 +1637,9 @@ export class Monitor {
     const t0 = clockMs(), w0 = Date.now(), pic = St.pic, base = St.base;
     stageSet(this, St);
     this.alertsMoved();
+    // ((RENDERCUT-2C) The drawn picture's entries by path made here, in the commit's turn, not by its first render (list.js
+    // indexPic).)
+    indexPic(this.pic);
     // ((FF) In tree mode the flow's cables and heads, and the new picture's ripples and sparks: flowTake ((M1) after the tree's
     // layout: a new picture in tree mode is laid out as a tree here too, treeLay, not as boxes until the next relayout).)
     this.flowTake(base, St.vis);

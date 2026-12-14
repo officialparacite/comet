@@ -136,5 +136,17 @@
   "main.js",
   "      m?.cutSeen?.(cx); m?.seenAgain?.(cx); pumpArm(m, cx);\n      const out",
   "      m?.cutSeen?.(cx); m?.seenAgain?.(cx); pumpArm(m, cx); RENDERING = null;\n      const out"
+ ],
+ [
+  "RC-3a (RENDERCUT-2C item 3a) the picture's index left to its first render",
+  "main.js",
+  "    indexPic(this.pic);\n",
+  "\n"
+ ],
+ [
+  "RC-3b (item 3a) indexPic makes nothing",
+  "list.js",
+  "export const indexPic = pic => { picIndex(pic); };",
+  "export const indexPic = pic => { void pic; };"
  ]
 ]
