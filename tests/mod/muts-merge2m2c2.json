@@ -1,0 +1,104 @@
+[
+ [
+  "M2C2-0 (comment only, must survive) the death's layout's bare rows' words",
+  "tree.js",
+  "    // and a space's row show with nothing live in them) takes its paths as the emit does (BARE: membersNow, none of those\n",
+  "    // and a space's row show with nothing live in them) takes its own paths as the emit does (BARE: membersNow, none of those\n"
+ ],
+ [
+  "M2C2-5a (MERGE-2M2c2 item 5) a death's layout keeps B's members for a drawn row whose place went off (`/` keeps its dead own entry)",
+  "tree.js",
+  "      if (x.n && !x.n.live) { const i = byNode.get(x.n); if (i !== undefined && !cut[i]) bare.add(i); }\n",
+  "\n"
+ ],
+ [
+  "M2C2-5b (item 5) the bare rows found but given B's members still",
+  "tree.js",
+  "      if (up.has(i) || bare.has(i)) { d = { ...d, members: membersNow(d.node) }; aff.add(d); }",
+  "      if (up.has(i)) { d = { ...d, members: membersNow(d.node) }; aff.add(d); }"
+ ],
+ [
+  "M2C2-5c (item 5) the bare test turned round: live places (already ancestors) instead of those gone off",
+  "tree.js",
+  "      if (x.n && !x.n.live) { const i = byNode.get(x.n);",
+  "      if (x.n && x.n.live) { const i = byNode.get(x.n);"
+ ],
+ [
+  "M2C2-3a (MERGE-2M2c2 item 3) the pointer's rest steps the flow without a frame's follow-up (the rows lit a frame before 👁 and the files Inspector)",
+  "main.js",
+  "    if (this.flow && this.L?.mode === \"tree\") { this.flow.step(now); if (this.flowRowsDue(this.flow)) this.flowRowsShow(cx); }\n    if (pt.set(P, this.L, this.pic, now)) this.pointShown(cx);",
+  "    if (this.flow && this.L?.mode === \"tree\") this.flow.step(now);\n    if (pt.set(P, this.L, this.pic, now)) this.pointShown(cx);"
+ ],
+ [
+  "M2C2-3b (item 3) the pointer's leave steps the flow without a frame's follow-up",
+  "main.js",
+  "    if (this.flow && this.L?.mode === \"tree\") { this.flow.step(now); if (this.flowRowsDue(this.flow)) this.flowRowsShow(cx); }\n    if (pt.set(null, this.L, this.pic, now)) this.pointShown(cx);",
+  "    if (this.flow && this.L?.mode === \"tree\") this.flow.step(now);\n    if (pt.set(null, this.L, this.pic, now)) this.pointShown(cx);"
+ ],
+ [
+  "M2C2-2a (MERGE-2M2c2 item 2) a sensitive row never waits again in the tree's list rows (drawn red at the take, before ⚠ and the files Inspector)",
+  "treedraw.js",
+  "    const wait = Boolean(ui.waits?.(r.key));\n    if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone, kinds: at.kinds ?? null, self: r.self === true, sens: r.sens === true, sensIn: r.sensIn === true });",
+  "    const wait = !r.sens && Boolean(ui.waits?.(r.key));\n    if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone, kinds: at.kinds ?? null, self: r.self === true, sens: r.sens === true, sensIn: r.sensIn === true });"
+ ],
+ [
+  "M2C2-2b (item 2) a waiting row drawn with its sensitivity now, not as last drawn (asBefore: a new alert's row red while its light waits)",
+  "treedraw.js",
+  ", self: b?.self === true, sens: b?.sens === true, sensIn: b?.sensIn === true }; };",
+  ", self: b?.self === true }; };"
+ ],
+ [
+  "M2C2-2c (item 2) a new sensitive row placed at the take (list.js hidden() leaves it in)",
+  "list.js",
+  "const r = L.row?.get?.(k); if (r && !r.space && !r.pinned) set.add(k); }",
+  "const r = L.row?.get?.(k); if (r && !r.space && !r.sens && !r.pinned) set.add(k); }"
+ ],
+ [
+  "M2C2-2d (item 2) a list row's last-drawn record without its red (a red row touched again drawn plain while its new light waits)",
+  "treedraw.js",
+  "kinds: at.kinds ?? null, self: r.self === true, sens: r.sens === true, sensIn: r.sensIn === true });",
+  "kinds: at.kinds ?? null, self: r.self === true });"
+ ],
+ [
+  "M2C2-4a (MERGE-2M2c2 item 4) the loop's hidden path only when Herdr says hidden (a frameless window asked on at its pace)",
+  "main.js",
+  "if (this.pic && (hostWindow()?.visible === false || this.frameless())) { this.hidSpell = true;",
+  "if (this.pic && hostWindow()?.visible === false) { this.hidSpell = true;"
+ ],
+ [
+  "M2C2-4b (item 4) a render doesn't let the draw asked for go (frameless for good once 3 s pass: hidden while drawing)",
+  "main.js",
+  "    this.drawAsked = null;\n",
+  "\n"
+ ],
+ [
+  "M2C2-4c (item 4) a slow frame flips it: 300 ms",
+  "main.js",
+  "export const FRAMELESS_MS = 3000;",
+  "export const FRAMELESS_MS = 300;"
+ ],
+ [
+  "M2C2-4d (item 4) a picture taken asks no draw (never frameless)",
+  "main.js",
+  "          if (this.seq !== seq0) this.drawWanted();\n",
+  "\n"
+ ],
+ [
+  "M2C2-4e (item 4) each draw asked for restamps the wait (pictures every 250 ms: never 3 s old)",
+  "main.js",
+  "  drawWanted() { if (this.drawAsked == null) { this.drawAsked = Date.now(); this.drawMore = 0; } else this.drawMore++; }",
+  "  drawWanted() { this.drawAsked = Date.now(); this.drawMore = 1; }"
+ ],
+ [
+  "M2C2-4f (item 4) one undrawn picture is enough (no newer one taken since: a staged picture committed while the stub's clock runs, b2's engine restart)",
+  "main.js",
+  "  frameless() { return this.drawAsked != null && this.drawMore > 0 && Date.now() - this.drawAsked > FRAMELESS_MS; }",
+  "  frameless() { return this.drawAsked != null && Date.now() - this.drawAsked > FRAMELESS_MS; }"
+ ],
+ [
+  "M2C2-4g (item 4) the same picture sent again (the engine's wait ran out) counts as a new one",
+  "main.js",
+  "          if (this.seq !== seq0) this.drawWanted();\n",
+  "          this.drawWanted();\n"
+ ]
+]

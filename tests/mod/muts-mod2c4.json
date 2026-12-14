@@ -888,16 +888,16 @@
 "{ fade, life }"
 ],
 [
-"MOD2C4-148 (MOD-2C4d, issue 10) a row waiting for its own light keeps self (drawn lit in the colour before)",
+"MOD2C4-148 (MOD-2C4d, issue 10) a row waiting for its own light keeps self (drawn lit in the colour before) (re-aimed by MERGE-2M2c2 beside the rows' red)",
 "treedraw.js",
-", kinds: b?.kinds ?? null, self: b?.self === true }; };",
-", kinds: b?.kinds ?? null }; };"
+", kinds: b?.kinds ?? null, self: b?.self === true, sens:",
+", kinds: b?.kinds ?? null, sens:"
 ],
 [
-"MOD2C4-149 (MOD-2C4d, issue 10) the list's rows' records forget whether they were lit by their own touch",
+"MOD2C4-149 (MOD-2C4d, issue 10) the list's rows' records forget whether they were lit by their own touch (re-aimed by MERGE-2M2c2 beside the rows' red)",
 "treedraw.js",
-"kinds: at.kinds ?? null, self: r.self === true });",
-"kinds: at.kinds ?? null });"
+"kinds: at.kinds ?? null, self: r.self === true, sens:",
+"kinds: at.kinds ?? null, sens:"
 ],
 [
 "MOD2C4-150 (MOD-2C4d, the review's issue 15: RV-1) the files rows' reuse ignores a device's flag",

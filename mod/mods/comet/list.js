@@ -282,8 +282,9 @@ export class List {
     return mid < lo || mid > hi ? null : b;
   }
   /** ((M5, F2's join) The rows F2's flow says aren't shown yet at its now (flow.waits: new rows on a ripple's way until it
-   * reaches their parents): left out of the places until then. Never `/`, a space's row or a sensitive one. Worked out
-   * once a flow step: {set, sig}. */
+   * reaches their parents): left out of the places until then. Never `/` or a space's row. ((MERGE-2M2c2, the lead's
+   * call: cable first) A sensitive one as any other: its red row comes with ⚠ and the files Inspector.) Worked out once a
+   * flow step: {set, sig}. */
   hidden() {
     const F = this.m.flow, L = this.m.L;
     // ((CRASH5) The worked-out set let go when nothing waits: hidL kept the layout it was worked out for (often minutes
@@ -293,7 +294,7 @@ export class List {
     if (!F?.waiting?.size || L?.mode !== "tree") { this.hid = this.hidL = null; return NO_HIDDEN; }
     if (this.hid && this.hidAt === F.now && this.hidL === L && this.hidN === F.waiting.size) return this.hid;
     const set = new Set(), pin = this.pinned();
-    for (const [k, t] of F.waiting) { if (!(t > F.now) || k === pin) continue; const r = L.row?.get?.(k); if (r && !r.space && !r.sens && !r.pinned) set.add(k); }
+    for (const [k, t] of F.waiting) { if (!(t > F.now) || k === pin) continue; const r = L.row?.get?.(k); if (r && !r.space && !r.pinned) set.add(k); }
     // (Nor a folder on the way to a row that shows: a row is never shown without its folders.)
     if (set.size) { const up = new Set(); for (const r of L.rows ?? []) if (!set.has(r.key)) for (let p = r.parent; p != null && !up.has(p); p = L.row?.get?.(p)?.parent ?? null) { up.add(p); set.delete(p); } }
     this.hidAt = F.now; this.hidL = L; this.hidN = F.waiting.size;
@@ -737,8 +738,8 @@ export class List {
     const z = G.text / U, V = { z, names: true, small: true, springs: false, glide: Boolean(G.glides), see: this.m.see?.nodes ?? 0, list: true };
     // ((MOD-2C4d, the review of mod-2c-truth's issue 10) While its light waits for its ripple (UI.waits: a `/` lit by its own
     // touch), drawn as it was last drawn (UI.was), as every row is: it lit at the take, ahead of the folders touched first.)
-    const wait = !R.sens && Boolean(ui.waits?.(R.key));
-    if (!wait) ui.was?.set(R.key, { color: R.color, did: R.did, gone: R.gone, kinds: R.kinds ?? null, self: R.self === true });
+    const wait = Boolean(ui.waits?.(R.key));
+    if (!wait) ui.was?.set(R.key, { color: R.color, did: R.did, gone: R.gone, kinds: R.kinds ?? null, self: R.self === true, sens: R.sens === true, sensIn: R.sensIn === true });
     const at = { ...(wait ? asBefore(R, ui.was) : R), x: 0, y: 0, w: b.w / z, h: b.h / z, cut: undefined, bold: true };
     // ((P2, item 2) `/` plain and bright: never dimmed by its life (treedraw.js listLife).)
     const row = listRowEl(at, null, V, R.id != null && R.id === this.m.sel, ui.fade ?? null, listLife(R, ui.life ?? null));

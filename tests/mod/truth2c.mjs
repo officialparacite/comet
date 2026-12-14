@@ -47,7 +47,8 @@
 //      N×"; joined spaces merge a row's kinds key by key.
 //  18. (part MERGE-2M2b2: the merge with mod-2c-speed, REV-TRUTH-2C finding 17) a row lit by its own touch alone (`/`, a
 //      space's row) is never kept by the light-keeping shortcuts (tree.js: the death's layout, LIGHTKEEP): two worlds, the
-//      shortcuts off and on, each row's light the same at every layout (T2C_MEMBERS=1: every field, a named skip).
+//      shortcuts off and on, each row the same at every layout, every field ((MERGE-2M2c2) the members too: a death's
+//      layout drops a dead own entry from a drawn row's members; T2C_MEMBERS=0: the light's fields alone).
 //   node tests/mod/truth2c.mjs        (T2C_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-mod2c4.json's copy;
 //   T2C_PART: one part of 17; T2C_WAITING: 12's waiting cases)
 process.env.TZ = "UTC";
@@ -1832,12 +1833,12 @@ if (on(18)) {
   const steps = [[p1, T, "picture 1"], [p1, T + 4001, "x.txt's death"], [p2, T + 5000, "picture 2, nothing new"], [p2, T + 6001, "a.txt's death"],
     [p2, T + 9701, "the space's own light's end"], [p2, T + 9801, "`/`'s own light's end"], [p2, T + 12_000, "later"]];
   const val = v => JSON.stringify(v, (k, x) => typeof x === "number" && !Number.isFinite(x) ? String(x) : x);
-  // (The light's fields, as lightOf writes them (tree.js LT). Every field with T2C_MEMBERS=1: a named skip, since a kept
-  // row's members stay as they were when its own folder entry's life ends with its place still on (the space's row, `/`;
-  // a folder whose files below outlive its listing): the deaths' layout keeps `/`'s ["/"] where the whole layout has
-  // none. Found by this check (MERGE-2M2b2's report: for step 2); the light is right either way.)
+  // (The light's fields, as lightOf writes them (tree.js LT), and every other field. ((MERGE-2M2c2) The members too: the
+  // death's layout kept `/`'s ["/"] after its own entry's life ended, where the whole layout has none (a row's members
+  // are what its hover words describe it by, main.js rowHint: `/` still said "listed 10 s ago by eza" until the next whole layout;
+  // the files Inspector's rows and the pointer's rest read them too). T2C_MEMBERS=0: the light's fields alone.)
   const LIGHT = new Set(["by", "color", "sensIn", "did", "gone", "sens", "lib", "gray", "ticks", "meter", "goal", "dead", "held", "unlit", "last", "live", "ends", "self"]);
-  const ALL = process.env.T2C_MEMBERS === "1";
+  const ALL = process.env.T2C_MEMBERS !== "0";
   const sig = r => Object.keys(r).filter(k => k !== "cut" && (ALL || LIGHT.has(k))).sort().map(k => `${k}=${val(r[k])}`);
   const W = [false, true].map(fast => ({ fast, H: new VW.Health(), B: null, pics: new Map() }));
   const ran = { d: 0, k: 0 }, seen = [];
@@ -1858,6 +1859,11 @@ if (on(18)) {
         const j = A[i].findIndex((f, q) => f !== Bn[i][q]);
         assert(j < 0, `18 ${what}: row ${W[0].B.rows[i].key || "the space's"} differs with the shortcuts on: ${Bn[i][j]} (off: ${A[i][j]})`);
       }
+      // ((MERGE-2M2c2) The words the hint bar gives `/` and the space's row under the pointer (rowHint reads the members), the
+      // same in both worlds: c83c6466's death's layout said "/ · listed 10 s ago by eza (pid …), in your terminal" for a
+      // `/` whose own light had ended, the whole layout "/".)
+      const words = w => [w.B.root, w.B.rows.find(r => r.space != null)].map(r => r ? main.Monitor.prototype.rowHint.call({ pic: w.pics.get(p0), now: () => now, L: w.B }, r)?.text ?? null : null);
+      assert.deepEqual(words(W[1]), words(W[0]), `18 ${what}: the hover words of \`/\` and the space's row the same with the shortcuts on as off`);
       const L = W[1].B, sp = L.rows.find(r => r.space != null), root = L.root;
       seen.push(`${what}: space ${sp?.self ? `self to ${sp.ends - T}` : TD.plainRow(sp) ? "plain" : "lit"}, / ${root?.self ? `self to ${root.ends - T}` : TD.plainRow(root) ? "plain" : "lit"}`);
     }
@@ -1867,6 +1873,173 @@ if (on(18)) {
     "a.txt's death: space self to 9700, / self to 9800", "the space's own light's end: space plain, / self to 9800", "`/`'s own light's end: space plain, / plain", "later: space plain, / plain"],
   "18: the space's row and `/`, lit by their own touch, end with it with the shortcuts on (each its end, then plain)");
   pass(`18 (MERGE-2M2b2): a row lit by its own touch alone (the space's row, \`/\`) is never kept by the light-keeping shortcuts (${ran.d} death layouts from the layout before, ${ran.k} rows kept by LIGHTKEEP): every layout the same with them off and on, each such row's light ends with its touch`);
+}
+
+// ---- 19. (part MERGE-2M2c2) the merge's step 2: the pointer's rest followed as a frame is ---------------------------------
+// (a) (MOD-2C4g's found 2) The pointer coming to rest (main.js pointNow) or leaving (pointLeft) steps the flow to now and
+// draws the tree's rows again; a held row whose light came due since the last frame was drawn lit there while 👁 and the
+// files Inspector took it in only at the next frame (flowRowsShow's check ran only in a frame). Now the same check runs
+// after their step: at the draw right after each, 👁 counts the rows drawn lit and the files Inspector lists them. The
+// scene is 17(g)'s without the alert (eza reads seven files 40 ms apart, a new cable, after a quiet picture); each time a
+// row's light is due, the frames are held off (m.flowNext idle) and the pointer rests on a row (or leaves it) 1 ms past it.
+if (on(19)) {
+  const P19 = process.env.T2C_PART ?? null, part = x => P19 === null || P19 === x, B = "1@1", E = "1@1/eza";
+  if (part("a")) {
+    const bad = [], tested = { now: 0, left: 0 };
+    for (const how of ["now", "left"]) {
+      const w = await treeWorld(), m = w.monitor(), T1 = H().clock + 50, keys = Array.from({ length: 7 }, (_, i) => `a${i + 1}.txt`);
+      await show(w, picture(1, T1, [proc(B, "bash", [], { started: T1 - 60_000 })], []));
+      for (let i = 0; i < 20; i++) await w.frame(16);
+      const T = H().clock + 50;
+      w.core.push(picture(2, T, [proc(B, "bash", [], { started: T1 - 60_000 }), proc(E, "eza", keys.map((p, i) => [p, "read", T - 300 + 40 * i]), { parent: B, started: T - 320 })],
+        keys.map((p, i) => entry(p, [[E, "read", 1, T - 300 + 40 * i]]))));
+      for (let i = 0; i < 60 && m.pic?.seq !== 2; i++) await w.frame(16);
+      assert.equal(m.pic?.seq, 2, "(19a: eza's picture taken)");
+      const ever = new Set();
+      const lit = k => { const on = Boolean(w.byId(`row:${k}`)) && !(m.rowsWait?.has(k)); if (on) ever.add(k); return on; };
+      const judge = what => {
+        const L = new Set((m.F?.rows ?? []).map(r => r.path)), on = keys.filter(lit), eye = Number(chip(w, "read") || 0);
+        const off = on.filter(k => !L.has(k)).concat(keys.filter(k => L.has(k) && !on.includes(k)));
+        if (eye !== on.length || off.length) bad.push(`${how} ${what}: ${JSON.stringify({ lit: on.length, eye, listed: keys.filter(k => L.has(k)).length, off })}`);
+      };
+      const next = m.flowNext, pointAt = r => [{ el: `row:${r.key}`, it: r, depth: 1 }];
+      for (let guard = 0; guard < 400 && ever.size < keys.length; guard++) {
+        const F = m.flow, W = F.lightWaits(F.now);
+        const due = [...W.entries()].filter(([k, t]) => keys.includes(k) && t > F.now && Number.isFinite(t)).map(([, t]) => t).sort((a, b) => a - b)[0];
+        if (due === undefined || due - F.now > 200) { await w.frame(16); judge("at a frame"); continue; }
+        m.flowNext = () => {};
+        try {
+          const row0 = m.L.row.get(keys[0]) ?? m.L.root;
+          // (For a leave, pointed at a row first, before the light.)
+          if (how === "left") { m.hovers = pointAt(row0); S.call(w.root, "event", cx => m.pointNow(cx)); w.draw(); }
+          await S.advance(Math.max(0, Math.ceil(due - m.flowNow()) + 1)); await S.settle();
+          const before = [...m.flow.lightWaits(m.flow.now).keys()].filter(k => keys.includes(k));
+          m.hovers = how === "now" ? pointAt(row0) : [];
+          S.call(w.root, "event", cx => how === "now" ? m.pointNow(cx) : m.pointLeft(cx));
+          const after = m.flow.lightWaits(m.flow.now);
+          if (before.some(k => !after.has(k))) tested[how]++;
+          w.draw();
+          judge(`the pointer's ${how === "now" ? "rest" : "leave"} ${Math.round(m.flow.now - due)} ms past a light`);
+          // (Pointed away again, so the next rest names something new.)
+          if (how === "now") { m.hovers = []; S.call(w.root, "event", cx => m.pointLeft(cx)); w.draw(); judge("the pointer gone again"); }
+        } finally { m.flowNext = next; }
+        // (The frames again.)
+        S.call(w.root, "event", cx => m.flowNext(cx));
+        await w.frame(16); judge("at a frame");
+      }
+      assert(ever.size === keys.length, `(19a ${how}: every row lit at last: ${ever.size} of ${keys.length})`);
+      noErrors(w);
+    }
+    assert(tested.now >= 3 && tested.left >= 3, `(19a: a row's light came with the pointer's rest and with its leave at least 3 times each: ${JSON.stringify(tested)})`);
+    assert(!bad.length, `the pointer's rest and leave step the flow as a frame does: 👁 counts the rows drawn lit and the files Inspector lists them at the draw right after (c83c6466: a row drawn lit with 👁 and the Inspector a frame behind) (${bad.slice(0, 3).join(" | ")}${bad.length > 3 ? ` and ${bad.length - 3} more` : ""})`);
+  }
+  // (b) (MOD-2C4g's "found, not changed" 1; the lead's call, cable first) An alert's row waits for its light like any row:
+  // cat reads .env (sensitive, an unseen alert) and eza three files, both new cables, after a quiet picture; frame by frame
+  // (16 ms), from the take on, the .env row is drawn red exactly when ⚠ counts it and the files Inspector lists it, and
+  // red from the frame its light comes (never later): c83c6466 drew it red at the take, ⚠ and the Inspector a second on.
+  // Touched again by a new program, it stays red while its new light waits.
+  if (part("b")) {
+    // (Drawn as a sensitive row: the red card's own fill, treedraw.js listColors' SENS_BG; a lit row in red's hue isn't one.)
+    const bad = [], SBG = "#1a0e0e", CT = `${B}/cat`;
+    const reddish = el => walk(el).some(x => (x.ops ?? []).some(o => o.slice(1).some(v => typeof v === "string" && v.toLowerCase() === SBG)));
+    const ahead = (m, DT) => { if (!DT) return; const F = m.flow, st = F.step.bind(F); F.step = now => { st(now); m.got -= DT; }; };
+    const look = (w, m, seq) => {
+      const el = w.byId("row:.env");
+      const sw = m.flow?.waiting?.get?.(".env");
+      return { seq: m.pic?.seq, drawn: Boolean(el), unshown: sw > m.flow.now, red: Boolean(el) && reddish(el), alert: Number(chip(w, "alert") || 0), listed: (m.F?.rows ?? []).some(r => r.path === ".env"), waits: m.pic?.seq === seq && Boolean(m.flow?.lightWaits(m.flow.now).has(".env")) };
+    };
+    for (const DT of [0, 12]) {
+      const w = await treeWorld(), m = w.monitor(), T1 = H().clock + 50, keys = ["b1.txt", "b2.txt", "b3.txt"], bash = proc(B, "bash", [], { started: T1 - 60_000 });
+      await show(w, picture(1, T1, [bash], []));
+      for (let i = 0; i < 20; i++) await w.frame(16);
+      ahead(m, DT);
+      const T = H().clock + 50;
+      w.core.push(picture(2, T, [bash, proc(E, "eza", keys.map((p, i) => [p, "read", T - 200 + 40 * i]), { parent: B, started: T - 220 }), proc(CT, "cat", [[".env", "read", T - 30]], { parent: B, started: T - 40 })],
+        [...keys.map((p, i) => entry(p, [[E, "read", 1, T - 200 + 40 * i]])), entry(".env", [[CT, "read", 1, T - 30]], { sensitive: true })], { alerts: [{ path: ".env", proc: CT, at: T - 30 }], unseen: 1 }));
+      const fr = [];
+      for (let i = 0; i < 260; i++) {
+        await w.frame(16);
+        fr.push({ i, ...look(w, m, 2) });
+        if (m.pic?.seq === 2 && i > 12 && !m.flow.moving(m.flow.now) && !m.flow.lightWaits(m.flow.now).size) break;
+      }
+      // (Drawn before its light as any new row is, plain: placed once its ripple's front reaches it (the flow's waiting; list.js
+      // hidden), never before.)
+      const off = fr.filter(f => f.red !== (f.alert >= 1) || f.red !== f.listed || (f.drawn && f.unshown)), late = fr.filter(f => f.seq === 2 && !f.waits && !f.red), end = fr.at(-1);
+      const took = fr.findIndex(f => f.seq === 2), lit = fr.findIndex(f => f.red);
+      if (off.length || late.length || !(end.red && end.alert === 1 && end.listed) || !(lit > took)) bad.push(`DT ${DT}: ${JSON.stringify({ off: off[0] ?? null, late: late[0] ?? null, end, took, lit })}`);
+      // (Then head, a new program, reads .env again (a new cable): the row red before stays red at every frame while its new
+      // light waits, ⚠ and the files Inspector with it (treedraw.js asBefore: its red as last drawn).)
+      const HD = `${B}/head`, T3 = H().clock + 50;
+      w.core.push(picture(3, T3, [bash, proc(HD, "head", [[".env", "read", T3 - 30]], { parent: B, started: T3 - 40 })],
+        [...keys.map((p, i) => entry(p, [[E, "read", 1, T - 200 + 40 * i]])), entry(".env", [[CT, "read", 1, T - 30], [HD, "read", 1, T3 - 30]], { sensitive: true })],
+        { alerts: [{ path: ".env", proc: CT, at: T - 30 }, { path: ".env", proc: HD, at: T3 - 30 }], unseen: 2 }));
+      const f3 = [];
+      for (let i = 0; i < 200; i++) { await w.frame(16); f3.push({ i, ...look(w, m, 3) }); if (m.pic?.seq === 3 && i > 12 && !m.flow.moving(m.flow.now) && !m.flow.lightWaits(m.flow.now).size) break; }
+      const waited = f3.filter(f => f.seq === 3 && f.waits).length, gap = f3.filter(f => !(f.red && f.alert >= 1 && f.listed));
+      if (!waited || gap.length) bad.push(`DT ${DT}, touched again: ${JSON.stringify({ waited, gap: gap[0] ?? null })}`);
+      noErrors(w);
+    }
+    assert(!bad.length, `an alert's row waits for its light: drawn red with ⚠ and the files Inspector in the same frame, at its light (c83c6466: red at the take, ⚠ and the Inspector a second later) (${bad.join(" | ")})`);
+  }
+  pass("19 (MERGE-2M2c2): the pointer's rest and leave run a frame's follow-up after their flow step (👁 and the files Inspector take a row in at the draw it's drawn lit); an alert's row waits for its light (red with ⚠ and the files Inspector in one frame)");
+}
+
+// ---- 20. (part MERGE-2M2c2) the merge's step 2: a draw asked for and not done within 3 s counts as hidden -----------------
+// (HARNESS-6C §2) With a screen that's off, Hyprland stops drawing Herdr's window and never marks it hidden (sway's
+// scratchpad too), so comet kept asking and staging pictures at its pace for a window nothing drew. Here Herdr stops
+// drawing (the stub's frames stop) while the window stays visible: nothing new and nothing drawn is no spell, nor one new
+// picture left undrawn with nothing after it (the same one sent again as the engine's wait runs out); pictures
+// every 250 ms, drawn, never one; undrawn, not at 2.5 s, the hidden path by 3.5 s (main.js FRAMELESS_MS: asked every 2 s,
+// the pictures still taken), and the first render ends it as a hidden window's first frame does (an ask at once, the
+// newest picture drawn).
+if (on(20)) {
+  const w = await treeWorld(), m = w.monitor(), T1 = H().clock + 50, B = "1@1", CT = `${B}/cat`, bash = proc(B, "bash", [], { started: T1 - 60_000 });
+  await show(w, picture(1, T1, [bash], []));
+  for (let i = 0; i < 20; i++) await w.frame(16);
+  let seq = 1;
+  const files = [];
+  // (A new picture: cat reads one more file, now.)
+  const next = () => { const T = H().clock; files.push(`n${++seq}.txt`); w.core.push(picture(seq, T, [bash, proc(CT, "cat", files.slice(-3).map(f => [f, "read", T - 5]), { parent: B, started: T1 })], files.map(f => entry(f, [[CT, "read", 1, T - 5]])))); };
+  const asks = () => w.core.unfolds.length, fl = () => typeof m.frameless === "function" && m.frameless();
+  // (Time on with no frame drawn: the stub's clock and timers only.)
+  const dark = async (ms, every = 0) => { for (let t = 0; t < ms; t += 50) { if (every && t % every === 0) next(); await S.advance(50); await S.settle(); } };
+  const seen = {};
+  // (1. Nothing new and nothing drawn for 10 s: no draw asked, no spell.)
+  await dark(10_000);
+  seen.quiet = { hid: m.hidSpell === true, frameless: fl() };
+  // (1b. One new picture undrawn, then nothing new for 10 s, the same picture sent again as the engine's wait runs out:
+  // no spell (nothing more is being prepared for nobody; the ask waits). Then drawn.)
+  next();
+  await dark(5000);
+  w.core.timeout();
+  await dark(5000);
+  seen.one = { hid: m.hidSpell === true, frameless: fl(), seq: m.pic?.seq, newest: seq };
+  for (let i = 0; i < 10; i++) await w.frame(16);
+  // (2. Pictures every 250 ms for 5 s, drawn (16 ms frames): taken at the loop's pace, never a spell.)
+  const a0 = asks();
+  for (let t = 0; t < 5000; t += 16) { if (t % 256 === 0) next(); await w.frame(16); }
+  seen.drawn = { asks: asks() - a0, hid: m.hidSpell === true, seq: m.pic?.seq, newest: seq };
+  // (3. The frames stop: pictures every 250 ms; at 2.5 s no spell yet; by 3.5 s the hidden path; from 4 s to 10 s at most
+  // an ask every 2 s, the pictures still taken.)
+  await dark(2500, 250);
+  seen.at25 = { hid: m.hidSpell === true, frameless: fl() };
+  await dark(1000, 250);
+  seen.at35 = { hid: m.hidSpell === true, frameless: fl() };
+  await dark(500, 250);
+  const a1 = asks(), s1 = m.pic?.seq;
+  await dark(6000, 250);
+  seen.spell = { asks: asks() - a1, taken: (m.pic?.seq ?? 0) > s1, hid: m.hidSpell === true };
+  // (4. A frame again: the spell ends at once, an ask at once (no 2-s sleep), the newest picture drawn within 200 ms.)
+  next();
+  w.draw();
+  seen.back = { hid: m.hidSpell === true, frameless: fl() };
+  for (let t = 0; t < 200 && m.pic?.seq !== seq; t += 16) await w.frame(16);
+  seen.after = { seq: m.pic?.seq, newest: seq };
+  noErrors(w);
+  const okQ = !seen.quiet.hid && !seen.quiet.frameless && !seen.one.hid && !seen.one.frameless && seen.one.seq === seen.one.newest, okD = !seen.drawn.hid && seen.drawn.asks >= 12 && seen.drawn.seq === seen.drawn.newest;
+  const okS = !seen.at25.hid && seen.at35.hid && seen.spell.hid && seen.spell.asks <= 4 && seen.spell.taken, okB = !seen.back.hid && !seen.back.frameless && seen.after.seq === seen.after.newest;
+  assert(okQ && okD && okS && okB, `a draw asked for and not done within 3 s counts as hidden: no spell while nothing new or while drawn, the hidden path by 3.5 s of no frames (an ask every 2 s, pictures still taken), the first frame back ends it and draws the newest picture (c83c6466: asked on at its pace for a window that drew nothing) (${JSON.stringify(seen)})`);
+  pass(`20 (MERGE-2M2c2): a draw asked for and not done within 3 s counts as hidden (${seen.drawn.asks} asks in 5 s drawn, ${seen.spell.asks} in 6 s with no frames), the first frame back ends it`);
 }
 
 console.log(`truth2c.mjs: ${passed} sections passed`);

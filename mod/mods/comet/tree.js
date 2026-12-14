@@ -1197,8 +1197,13 @@ export function treeLayout(pic, o = {}) {
     // ((LAYOUT-2C2, the review's issue 1) A changed path whose place lives on without a row of its own sits in a fold: a
     // closed group's member (its row sums the members' touches, counts and light: no node, never an ancestor here), or a
     // folder closed by hand. Laid out whole.)
+    // ((MERGE-2M2c2, MERGE-2M2b2's members gap) A changed path's own place gone off the tree with its row still drawn (`/`
+    // and a space's row show with nothing live in them) takes its paths as the emit does (BARE: membersNow, none of those
+    // that went off), not B's: `/` kept its own entry among its members after that entry's life ended (truth2c 18).)
+    const bare = new Set();
     for (const x of chgs ?? NO_MEM) {
       if (x.n?.live && !byNode.has(x.n)) return no("inside a fold");
+      if (x.n && !x.n.live) { const i = byNode.get(x.n); if (i !== undefined && !cut[i]) bare.add(i); }
       for (let a = x.n; a; a = a.up0) {
         if (!a.live) continue;
         const i = byNode.get(a);
@@ -1253,7 +1258,7 @@ export function treeLayout(pic, o = {}) {
       if (cut[i]) continue;
       let d = ds[i];
       // (An ancestor's own paths as the emit takes them; its descriptor a copy: B's stay B's.)
-      if (up.has(i)) { d = { ...d, members: membersNow(d.node) }; aff.add(d); }
+      if (up.has(i) || bare.has(i)) { d = { ...d, members: membersNow(d.node) }; aff.add(d); }
       else if (d.node) {
         const m = d.node;
         // (As membersNow keeps a place's paths while its version holds: the next layout finds them kept.)

@@ -54,6 +54,6 @@
  ["FIX-53 (8b) an engine's fold opens on a click (muts-ft F44)", "main.js", "if (n < 2 && found.canOpen) this.toggleRow(found, cx);", "if (n < 2) this.toggleRow(found, cx);"],
  ["FIX-54 (8b) the hint without its folder (muts-ft F47) (re-aimed FIXF-2)", "main.js", "\"a sensitive file\"}` : pillName(r)) + late, click };", "\"a sensitive file\"}` : r.name) + late, click };"],
  ["FIX-55 (8b) the Group row writes nothing (muts-ft F56)", "settings.js", "act: _cx => setShared(TRY, { ...now, group: !on }) };", "act: _cx => {} };"],
- ["FIX-56 (8c) the rows not drawn again once the pulse arrived (muts-merge-f1 MF16)", "main.js", "      if (!rows && W) { const lit = F.lightWaits(F.now); for (const k of W.keys()) if (!lit.has(k)) { rows = true; break; } }\n", ""],
+ ["FIX-56 (8c) the rows not drawn again once the pulse arrived (muts-merge-f1 MF16; re-aimed by MERGE-2M2c2 at flowRowsDue)", "main.js", "    if (W) { const lit = F.lightWaits(F.now); for (const k of W.keys()) if (!lit.has(k)) return true; }\n", ""],
  ["MOD2C3D-25 (REV-MOD-2C3c 5) a click that opens a folder with a key lets the key go (692a1a65's rule: opened by hand lost, its listing not shown) (re-aimed MERGE-2M2b2: the close record's one write)", "main.js", "setShared(K, { ...open, [r.key]: close });", "setShared(K, want && r.key in was ? open : { ...open, [r.key]: close });"]
 ]

@@ -131,11 +131,14 @@ function guideEls(r, prevMid, V) {
 
 // ((M1) A row whose light waits for its pulse (UI.waits(key): FF's ripple to it hasn't arrived, flow.arrives): drawn as
 // it was last drawn (UI.was: key -> {color, did, gone, kinds}), plain when it wasn't; its colour and kind icon come with the
-// pulse (contract: "the row flashes and lights ... when the pulse arrives"). A sensitive row never waits. ((SHOW-M4, BASH-T's
+// pulse (contract: "the row flashes and lights ... when the pulse arrives"). ((MERGE-2M2c2, the lead's call: cable first) A
+// sensitive row too, its red with its light: drawn red at the take, it came a second before ⚠ and the files Inspector
+// counted it (they follow the light). Its red as it was drawn (`sens`, and `sensIn` for a folder above one), so a row red
+// before stays red while its next light waits.) ((SHOW-M4, BASH-T's
 // bug 3) Its kinds as drawn too: a row with several showed its own kind's icon alone while its next ripple was in flight.)
 // ((MOD-2C4d, the review of mod-2c-truth's issue 10) Its own light (`self`, a space's row or `/` lit by its own touch) as it was
 // too: plain while the light it waits for is its own first (it showed rg's colour for 400 ms before eza's light landed).)
-export const asBefore = (r, was) => { const b = was?.get(r.key); return { ...r, color: b?.color ?? null, did: b?.did ?? null, gone: b?.gone ?? null, kinds: b?.kinds ?? null, self: b?.self === true }; };
+export const asBefore = (r, was) => { const b = was?.get(r.key); return { ...r, color: b?.color ?? null, did: b?.did ?? null, gone: b?.gone ?? null, kinds: b?.kinds ?? null, self: b?.self === true, sens: b?.sens === true, sensIn: b?.sensIn === true }; };
 /** ((CRASH, Dec 12 2026) Memory: the last-drawn records WAS (main.js rowsWas, metersWas: a row's key or id, a meter's
  * `run:` id, and the "@" entries) kept only for layout L's rows once they're more than twice its rows: one record per row
  * key ever drawn stayed for the copy's life before (a pane's copy lives for days).) */
@@ -173,8 +176,8 @@ export function treeContent(L, ui = {}) {
     // (The guide's piece runs from ABOVE: a row whose span reaches the region is built.)
     const top = above ?? r.y;
     if (!inR(V, r.x - 40 * U, top, r.w + 40 * U, r.y + r.h - top)) continue;
-    const wait = !r.sens && Boolean(ui.waits?.(r.key));
-    if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone, kinds: r.kinds ?? null });
+    const wait = Boolean(ui.waits?.(r.key));
+    if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone, kinds: r.kinds ?? null, sens: r.sens === true, sensIn: r.sensIn === true });
     kids.push(rowEl(wait ? asBefore(r, ui.was) : r, above, V, r.id === sel, ui.fade, lifeOf(r, lu)));
   }
   return div().id("tree-rows").absolute().left(0).top(0).w(L.w * z).h(L.h * z).children(kids);
@@ -299,10 +302,10 @@ export function treeMetersContent(L, ui = {}) {
   if (V.meters) for (const r of L.rows) {
     if (!(r.meter > 0) || r.gray || !inR(V, r.x, r.y, r.w, r.h)) continue;
     // ((M1) Fed when its pulse arrives: while it waits, as it was last drawn (UI.was: id -> {goal, color}), none before.)
-    const wait = !r.sens && Boolean(ui.waits?.(r.key)), b = wait ? ui.was?.get(r.id) : null, goal = wait ? b?.goal ?? 0 : r.goal ?? r.meter;
-    if (!wait) ui.was?.set(r.id, { goal, color: r.color });
+    const wait = Boolean(ui.waits?.(r.key)), b = wait ? ui.was?.get(r.id) : null, goal = wait ? b?.goal ?? 0 : r.goal ?? r.meter;
+    if (!wait) ui.was?.set(r.id, { goal, color: r.color, sens: r.sens === true });
     if (!(goal > 0) && wait) continue;
-    const color = r.sens ? RED : (wait ? b?.color : r.color) ?? MUTED, x = r.x + ROW_PAD, mw = r.w - 2 * ROW_PAD, hh = Math.max(METER_LEAST, METER_H * 0.7 * z);
+    const color = (wait ? b?.sens : r.sens) ? RED : (wait ? b?.color : r.color) ?? MUTED, x = r.x + ROW_PAD, mw = r.w - 2 * ROW_PAD, hh = Math.max(METER_LEAST, METER_H * 0.7 * z);
     const a = typeof ui.fade === "function" ? ui.fade("row", r.key) : 1;
     let el = div().id(`meter:${r.id}~${Math.round(mw * 10)}`).absolute().left(x * z).top((r.y + r.h - ROW_METER) * z - hh / 2).h(hh)
       .w(Math.max(hh, mw * goal * z)).rounded(hh / 2).opacity(0.85 * Math.max(0, Math.min(1, a)));
@@ -444,8 +447,8 @@ export function listRows(L, G, P, ui = {}) {
     let at = kept && kept.kinds === kinds ? kept.at : null;
     if (at) FB2.hits++;
     else { at = { ...r, ...listGeo(r, p, pp, G, z), kinds, ...busy }; memo?.rows.set(r.key, { kinds, at }); }
-    const wait = !r.sens && Boolean(ui.waits?.(r.key));
-    if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone, kinds: at.kinds ?? null, self: r.self === true });
+    const wait = Boolean(ui.waits?.(r.key));
+    if (!wait) ui.was?.set(r.key, { color: r.color, did: r.did, gone: r.gone, kinds: at.kinds ?? null, self: r.self === true, sens: r.sens === true, sensIn: r.sensIn === true });
     let row = wait ? asBefore(at, ui.was) : at;
     const mo = mv ? mv.rowOf(r.key, p.y, now) : null;
     // ((FRAMES-B2) A kept row's place is never changed: a row on its way drawn from a copy.)
@@ -610,11 +613,11 @@ export function listMeters(L, G, P, ui = {}) {
     }
     const mo = m0 ?? (mv ? mv.rowOf(r.key, p.y, now, "meter") : null);
     if (mo && !p0) p = { ...p, y: mo.y };
-    const wait = !r.sens && Boolean(ui.waits?.(r.key)), b = wait ? ui.was?.get(r.id) : null, goal = wait ? b?.goal ?? 0 : r.goal ?? r.meter;
-    if (!wait) ui.was?.set(r.id, { goal, color: r.color });
+    const wait = Boolean(ui.waits?.(r.key)), b = wait ? ui.was?.get(r.id) : null, goal = wait ? b?.goal ?? 0 : r.goal ?? r.meter;
+    if (!wait) ui.was?.set(r.id, { goal, color: r.color, sens: r.sens === true });
     if (!(goal > 0)) continue;
     // ((SHOW-M) A library row's meter half bright, as its name.)
-    const color = r.sens ? RED : r.lib && !wait && r.color ? libOf(r.color, mix(CARD_BG, r.color, LIST_FILL_MIX)) : (wait ? b?.color : r.color) ?? MUTED, y = p.y;
+    const color = (wait ? b?.sens : r.sens) ? RED : r.lib && !wait && r.color ? libOf(r.color, mix(CARD_BG, r.color, LIST_FILL_MIX)) : (wait ? b?.color : r.color) ?? MUTED, y = p.y;
     // ((P2, item 1) Along the box's bottom, under the letters and clear of them: listMeterAt.)
     const x = p.x + ROW_PAD * z, mw = p.w - 2 * ROW_PAD * z, { hh, top: mt } = listMeterAt(p.h, G.text);
     const a = (typeof ui.fade === "function" ? ui.fade("row", r.key) : 1) * (mo ? mo.o : 1);
