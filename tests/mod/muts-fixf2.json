@@ -96,16 +96,16 @@
   "return fit(full, size, room);"
  ],
  [
-  "FIXF2-17 the time in its process's colour",
+  "FIXF2-17 the time in its process's colour (re-aimed MERGE-2M2d2: the row's kids are a list)",
   "draw.js",
-  ".child(div().id(`insp-time:${p.id}`).flex_none().min_w(PROC_TIME_W).whitespace_nowrap().text_size(INSP_SMALL).text_color(DIM).child(p.time))",
-  ".child(div().id(`insp-time:${p.id}`).flex_none().min_w(PROC_TIME_W).whitespace_nowrap().text_size(INSP_SMALL).text_color(live ? p.color : DIM).child(p.time))"
+  "div().id(`insp-time:${p.id}`).flex_none().min_w(PROC_TIME_W).whitespace_nowrap().text_size(INSP_SMALL).text_color(DIM).child(p.time),",
+  "div().id(`insp-time:${p.id}`).flex_none().min_w(PROC_TIME_W).whitespace_nowrap().text_size(INSP_SMALL).text_color(p.color ?? DIM).child(p.time),"
  ],
  [
-  "FIXF2-18 the time right after the name again (no column)",
+  "FIXF2-18 the time right after the name again (no column) (re-aimed MERGE-2M2d2: the row's kids are a list)",
   "draw.js",
-  ".child(div().id(`insp-time:${p.id}`).flex_none().min_w(PROC_TIME_W)",
-  ".child(div().id(`insp-time:${p.id}`).flex_none().min_w(0)"
+  "div().id(`insp-time:${p.id}`).flex_none().min_w(PROC_TIME_W)",
+  "div().id(`insp-time:${p.id}`).flex_none().min_w(0)"
  ],
  [
   "FIXF2-19 the strip chip's count at 10 px from 5 letters, fitting or not",

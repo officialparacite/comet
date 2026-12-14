@@ -84,10 +84,10 @@
   "    if (this.state === \"nothing\") return line("
  ],
  [
-  "the chip not empty without a mark (replanted merge 2: A2b's name room)",
-  "draw.js",
-  "const name = T.mark && cap >= 2 * size * 0.6 ? fit(T.mark.name, size, cap) : \"\", lit",
-  "const name = T.mark && cap >= 2 * size * 0.6 ? fit(T.mark.name, size, cap) : \"comet\", lit"
+  "the bar's name not comet without a mark (re-aimed MERGE-2M2d2: draw.js markChip is boxes mode's, drawn by nothing since B2-X; the tree bar's name is nav.js parts')",
+  "nav.js",
+  "${s.machine ? ` @${s.machine}` : \"\"}` : \"comet\";",
+  "${s.machine ? ` @${s.machine}` : \"\"}` : \"\";"
  ],
  [
   "Esc leaves the menu open",
@@ -96,10 +96,10 @@
   "    if (this.menu) { cx.stop_propagation(); }"
  ],
  [
-  "the menu at the left for the dock button",
-  "draw.js",
-  "box = O.right != null ? box.right(Math.max(8 * U, O.right)) : box.left(Math.max(8 * U, O.left ?? 8 * U));",
-  "box = box.left(Math.max(8 * U, O.left ?? 8 * U));"
+  "the menu at the left for the dock button (re-aimed MERGE-2M2d2: draw.js menuEl is boxes mode's; the tree's menus are topbar.js moreMenuEl's)",
+  "topbar.js",
+  ".absolute().top(O.top).right(Math.max(8, O.right ?? 8)).w(W)",
+  ".absolute().top(O.top).left(Math.max(8, O.right ?? 8)).w(W)"
  ],
  [
   "Dock where? without the tabs",
@@ -150,10 +150,10 @@
   "    else { if (false) this.closeMenu(cx); if (this.look) this.closeLook(cx); }"
  ],
  [
-  "the chip's second click can't close its list",
-  "draw.js",
-  "    .on_mouse_down(\"left\", (_e, cx) => act.pressKeep(cx))\n    .child(svg(ICON.comet)",
-  "    .on_mouse_down(\"left\", (_e, cx) => act.press(cx))\n    .child(svg(ICON.comet)"
+  "the spaces' +N chip's second click can't close its list (re-aimed MERGE-2M2d2: draw.js markChip is boxes mode's; the tree's spaces list opens from topbar.js's +N)",
+  "topbar.js",
+  ".on_mouse_down(\"left\", keep(act)).on_click((_e, cx) => act.markList(cx)));",
+  ".on_mouse_down(\"left\", press(act)).on_click((_e, cx) => act.markList(cx)));"
  ],
  [
   "in a pane, a press on a menu's button keeps later presses from closing it",

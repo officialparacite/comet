@@ -288,10 +288,10 @@
   "    if (lit !== this.slotsKey) { this.slotsKey = lit; }"
  ],
  [
-  "FI49 long digit runs kept",
+  "FI49 long digit runs kept (re-aimed MERGE-2M2d2: shortDigits tests NINE first)",
   "tree.js",
-  "export const shortDigits = name => String(name ?? \"\").replace(/\\d{9,}/g, \"\\u2026\")",
-  "export const shortDigits = name => String(name ?? \"\").replace(/\\d{99,}/g, \"\\u2026\")"
+  "NINE = /\\d{9}/;",
+  "NINE = /\\d{99}/;"
  ],
  [
   "FI50 Fit ignores the files Inspector",

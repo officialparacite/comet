@@ -126,10 +126,10 @@
   "const n = chain.length - 1, color = procColor(pr);"
  ],
  [
-  "F2-21 a folded busy row never pulses",
+  "F2-21 a folded busy row never pulses (re-aimed MERGE-2M2d2: the ripple carries its path)",
   "flow.js",
-  "start, busy: Boolean(row.busy) };",
-  "start, busy: false };"
+  "start, busy: Boolean(row.busy), path,",
+  "start, busy: false, path,"
  ],
  [
   "F2-22 the same picture again ripples again",
@@ -150,10 +150,10 @@
   "if (t <= now) { this.waiting.delete(k); this.changed = true; }"
  ],
  [
-  "F2-25 beads flow for any grown cable",
+  "F2-25 beads flow for any grown cable (re-aimed MERGE-2M2d2: a cable the chips hide flows no beads)",
   "flow.js",
-  "return this.cables.some(c => c.running && c.grown && now - c.at <= REST_MS);",
-  "return this.cables.some(c => c.grown);"
+  "flows(now = this.now) { return this.cables.some(c => c.running && c.grown && now - c.at <= REST_MS && (c.kTo ?? 1) > 0); }",
+  "flows(now = this.now) { return this.cables.some(c => c.grown); }"
  ],
  [
   "F2-26 T2's where not asked",
@@ -186,10 +186,10 @@
   "WHITE"
  ],
  [
-  "F2-31 the port before a cable reaches the join",
+  "F2-31 the port before a cable reaches the join (re-aimed MERGE-2M2d2: the port also waits for a cable the chips show)",
   "flowdraw.js",
-  "const on = flow.cables.filter(c => flow.plugged(c)), J = flow.join;",
-  "const on = flow.cables, J = flow.join;"
+  "const on = flow.cables.filter(c => flow.plugged(c) && flow.level(c, now) > 0), J = flow.join;",
+  "const on = flow.cables.filter(c => flow.level(c, now) > 0), J = flow.join;"
  ],
  [
   "F2-32 beads at full for a faded cable",
@@ -258,10 +258,10 @@
   "      c.ends = null;"
  ],
  [
-  "F2-43 the fade drawn at full until the cable goes",
+  "F2-43 the fade drawn at full until the cable goes (re-aimed MERGE-2M2d2: the level times the chips' lens)",
   "flow.js",
-  "level(c, now = this.now) { return c?.ends == null || now <= c.ends ? 1 : Math.max(0, 1 - smooth((now - c.ends) / GONE_MS)); }",
-  "level(c, now = this.now) { return 1; }"
+  "level(c, now = this.now) { return (c?.ends == null || now <= c.ends ? 1 : Math.max(0, 1 - smooth((now - c.ends) / GONE_MS))) * this.lensAt(c, now); }",
+  "level(c, now = this.now) { return this.lensAt(c, now); }"
  ],
  [
   "F2-44 a faded cable never dropped between pictures",

@@ -77,6 +77,9 @@ LIST_SUITES = {"muts-crash.json": "soak.mjs", "muts-crash2.json": "soak.mjs", "m
                # ((DOCK-2C3) The review of DOCK-2C2: tests/mod/dock2c3.mjs; b2.mjs's real no-pane state.)
                "muts-dock2c3.json": "dock2c3.mjs", "muts-dock2c3-b2.json": "b2.mjs"}
 LIST_SUITES["muts-ff.json"] = "f2.mjs"
+# ((MERGE-2M2d2) Lists verify.mjs ran by default whose checks B2-Y moved: muts-mark.json's are b2.mjs's (DOCK-2C4's report:
+# verify.mjs killed 8 of 27 there, b2.mjs 22; the 4 left now killed by b2.mjs sections 6 and 7).)
+LIST_SUITES["muts-mark.json"] = "b2.mjs"
 # ((R2F-e) The tree-mode bugs B2-Y's moved checks found: tests/mod/r2fe.mjs.)
 LIST_SUITES["muts-r2fe.json"] = "r2fe.mjs"
 # ((SHOW-M) Settings › Show and each switch's mod half, the held-back counts, processes as changes: tests/mod/show.mjs.)

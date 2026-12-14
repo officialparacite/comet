@@ -90,10 +90,10 @@
   "1]);"
  ],
  [
-  "FB1-16 ripples taken as still",
+  "FB1-16 ripples taken as still (re-aimed MERGE-2M2d2: a ripple's level)",
   "flowdraw.js",
-  "  for (const r of flow.ripples) if (now - r.start >= 0) { moves = true; k.push(fade(\"proc\", r.by)); }",
-  "  for (const r of flow.ripples) if (now - r.start >= 0) { k.push(fade(\"proc\", r.by)); }"
+  "for (const r of flow.ripples) if (now - r.start >= 0) { moves = true; k.push(fade(\"proc\", r.by) * (flow.rippleLevel?.(r, now) ?? 1)); }",
+  "for (const r of flow.ripples) if (now - r.start >= 0) { k.push(fade(\"proc\", r.by) * (flow.rippleLevel?.(r, now) ?? 1)); }"
  ],
  [
   "FB1-17 the beams' key always the one drawn",

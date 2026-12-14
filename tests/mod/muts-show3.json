@@ -90,9 +90,9 @@
   "if (T[mid] <= B.y1) lo = mid + 1; else hi = mid; }"
  ],
  [
-  "SM3-15 rows coming in or drawn before not looked at while rows move",
+  "SM3-15 rows coming in or drawn before not looked at while rows move (re-aimed MERGE-2M2d2: the block holds the springs' reach too)",
   "treedraw.js",
-  "  if (mv?.active(now)) for (const ks of [mv.enter.keys(), mv.shown, mv.shownBefore])",
-  "  if (false) for (const ks of [mv.enter.keys(), mv.shown, mv.shownBefore])"
+  "  if (mv?.active(now)) {\n    for (const ks of [mv.enter.keys(), mv.shown, mv.shownBefore])",
+  "  if (false) {\n    for (const ks of [mv.enter.keys(), mv.shown, mv.shownBefore])"
  ]
 ]

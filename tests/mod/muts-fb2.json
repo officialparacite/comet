@@ -30,10 +30,10 @@
   "  if (V.glide && !bare) el = el.spring(\"left\", GLIDE_SPRING).spring(\"width\", GLIDE_SPRING);"
  ],
  [
-  "FB2-5 the band without the view's height",
+  "FB2-5 the band without the view's height (re-aimed MERGE-2M2d2: the band, not the reach (each holds the line))",
   "list.js",
-  "{ y0: lo - m, y1: hi + G.tree.h + m }",
-  "{ y0: lo - m, y1: hi + m }"
+  "!(now - this.scroll.byHand < ROWS_SETTLE_MS) ? { y0: lo - m, y1: hi + G.tree.h + m } : null;",
+  "!(now - this.scroll.byHand < ROWS_SETTLE_MS) ? { y0: lo - m, y1: hi + m } : null;"
  ],
  [
   "FB2-6 the band at the scroll alone (not where the layer can be on its way)",
@@ -42,9 +42,9 @@
   "[lo, hi] = (this.rowsReach(this.scroll.s, now), [this.scroll.s, this.scroll.s]), m = FULL_SPARE * G.rowH;"
  ],
  [
-  "FB2-7 the layer's reach without the scrolls before the newest",
+  "FB2-7 the layer's reach without the scrolls before the newest (re-aimed MERGE-2M2d2: GRID_SETTLE_MS)",
   "list.js",
-  "    for (let i = T.length - 2; i > 0; i--) if (T[i + 1].at - T[i].at >= ROWS_SETTLE_MS) { T.splice(0, i); break; }",
+  "    for (let i = T.length - 2; i > 0; i--) if (T[i + 1].at - T[i].at >= GRID_SETTLE_MS) { T.splice(0, i); break; }",
   "    T.splice(0, T.length - 1);"
  ],
  [

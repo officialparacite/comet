@@ -6,28 +6,28 @@
   "a path stays while its last touch is younger than the row life"
  ],
  [
-  "FP16 a ripple by the product again",
+  "FP16 a ripple by the product again (re-aimed MERGE-2M2d2: a ripple's level)",
   "flowdraw.js",
-  "const o = fade(\"proc\", r.by), going = age < RIPPLE_MS;",
-  "const o = fade(\"row\", r.key) * fade(\"proc\", r.by), going = age < RIPPLE_MS;"
+  "const o = fade(\"proc\", r.by) * (flow.rippleLevel?.(r, now) ?? 1), going = age < RIPPLE_MS;",
+  "const o = fade(\"row\", r.key) * fade(\"proc\", r.by) * (flow.rippleLevel?.(r, now) ?? 1), going = age < RIPPLE_MS;"
  ],
  [
-  "FP17 a spark by the product again",
+  "FP17 a spark by the product again (re-aimed MERGE-2M2d2: a ripple's level)",
   "flowdraw.js",
-  "const o = fade(\"proc\", s.by), a = outOf(b), x1 =",
-  "const o = fade(\"row\", s.key) * fade(\"proc\", s.by), a = outOf(b), x1 ="
+  "const o = fade(\"proc\", s.by) * (flow.rippleLevel?.(s, now) ?? 1), a = outOf(b), x1 =",
+  "const o = fade(\"row\", s.key) * fade(\"proc\", s.by) * (flow.rippleLevel?.(s, now) ?? 1), a = outOf(b), x1 ="
  ],
  [
-  "FP18 a ripple by its row's level",
+  "FP18 a ripple by its row's level (re-aimed MERGE-2M2d2: a ripple's level)",
   "flowdraw.js",
-  "const o = fade(\"proc\", r.by), going = age < RIPPLE_MS;",
-  "const o = fade(\"row\", r.key), going = age < RIPPLE_MS;"
+  "const o = fade(\"proc\", r.by) * (flow.rippleLevel?.(r, now) ?? 1), going = age < RIPPLE_MS;",
+  "const o = fade(\"row\", r.key) * (flow.rippleLevel?.(r, now) ?? 1), going = age < RIPPLE_MS;"
  ],
  [
-  "FP19 a spark by its row's level",
+  "FP19 a spark by its row's level (re-aimed MERGE-2M2d2: a ripple's level)",
   "flowdraw.js",
-  "const o = fade(\"proc\", s.by), a = outOf(b), x1 =",
-  "const o = fade(\"row\", s.key), a = outOf(b), x1 ="
+  "const o = fade(\"proc\", s.by) * (flow.rippleLevel?.(s, now) ?? 1), a = outOf(b), x1 =",
+  "const o = fade(\"row\", s.key) * (flow.rippleLevel?.(s, now) ?? 1), a = outOf(b), x1 ="
  ],
  [
   "FP20 a change with no terminal asks the list (the old trackArgs)",

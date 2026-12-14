@@ -78,10 +78,10 @@
   "${\"\"}"
  ],
  [
-  "SH-13 History's N counted twice",
+  "SH-13 History's N counted twice (re-aimed MERGE-2M2d2: keyTime)",
   "history.js",
-  "m.delete(k); letGo(S, w, k, t(h)); }",
-  "m.delete(k); letGo(S, w, k, t(h)); S.lost[w]++; }"
+  "m.delete(k); letGo(S, w, k, keyTime(w, h)); }",
+  "m.delete(k); letGo(S, w, k, keyTime(w, h)); S.lost[w]++; }"
  ],
  [
   "SH-14 History's N not cleared by the 🧹",
@@ -156,9 +156,9 @@
   "const lib = !sens && (be?.library === true || be?.device === true);"
  ],
  [
-  "SH-26 the read chip's library count missing",
+  "SH-26 the read chip's library count missing (re-aimed MERGE-2M2d2: its words)",
   "filter.js",
-  "const libs = libN > 0 ? ` \\u00b7 ${num(libN)} of them library reads` : \"\";",
+  "const libs = libN > 0 ? ` \\u00b7 ${num(libN)} of the reads are library reads` : \"\";",
   "const libs = \"\";"
  ],
  [
@@ -204,10 +204,10 @@
   "busyOpen: false };"
  ],
  [
-  "SH-34 the busy key read inverted",
+  "SH-34 the busy key read inverted (re-aimed MERGE-2M2d2: busyOf's foldable)",
   "tree.js",
-  "return (cur.busyD = !busyOpen && cur.dir",
-  "return (cur.busyD = busyOpen && cur.dir"
+  "const foldable = cur => !busyOpen && cur.dir",
+  "const foldable = cur => busyOpen && cur.dir"
  ],
  [
   "SH-35 a change waiting for the next picture",

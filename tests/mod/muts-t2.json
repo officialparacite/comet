@@ -78,16 +78,16 @@
   "      if (true) continue;"
  ],
  [
-  "T2-13 busy at 30",
+  "T2-13 busy at 30 (re-aimed MERGE-2M2d2: busyOf's most)",
   "tree.js",
-  "liveIn(cur) > (wasBusy.has(k) ? BUSY_OPEN - 1 : BUSY_AT)",
-  "liveIn(cur) > (wasBusy.has(k) ? BUSY_OPEN - 1 : BUSY_OPEN - 1)"
+  "most = wasBusy.has(k) ? BUSY_OPEN - 1 : BUSY_AT;",
+  "most = wasBusy.has(k) ? BUSY_OPEN - 1 : BUSY_OPEN - 1;"
  ],
  [
-  "T2-14 no hysteresis",
+  "T2-14 no hysteresis (re-aimed MERGE-2M2d2: busyOf's most)",
   "tree.js",
-  "liveIn(cur) > (wasBusy.has(k) ? BUSY_OPEN - 1 : BUSY_AT)",
-  "liveIn(cur) > BUSY_AT"
+  "most = wasBusy.has(k) ? BUSY_OPEN - 1 : BUSY_AT;",
+  "most = BUSY_AT;"
  ],
  [
   "T2-15 a sensitive folder folds",

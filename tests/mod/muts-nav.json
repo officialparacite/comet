@@ -306,10 +306,10 @@
   "    cx.stop_propagation();\n    this.claim(cx);"
  ],
  [
-  "W7 a pane takes the keyboard as the pointer passes",
+  "W7 a pane takes the keyboard as the pointer passes (re-aimed MERGE-2M2d2: the move claims through claimMoved)",
   "main.js",
-  "if (!pane) this.claim(cx); });",
-  "this.claim(cx); });"
+  "if (!pane) this.claimMoved(cx); });",
+  "this.claimMoved(cx); });"
  ],
  [
   "W8 a pane made focused doesn't take the keyboard",

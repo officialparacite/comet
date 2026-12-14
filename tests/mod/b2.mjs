@@ -859,6 +859,10 @@ if (on()) {
     await w.frame();
     assert(!w.h.paneClosed, "nothing closed");
     assert(!w.core.calls.slice(n0).some(c => c[0] === "open"), "not opened again at once");
+    // ((MERGE-2M2d2, muts-mark.json's "a closed space opened again at once") Nor within 1 s: nav.js REOPEN_WAIT (1.5 s)
+    // gives a move of the mark the time to close the old space first.)
+    await w.frame(1000);
+    assert(!w.core.calls.slice(n0).some(c => c[0] === "open"), "not opened again within 1 s either (REOPEN_WAIT)");
     await w.frame(1600);
     assert(w.core.calls.slice(n0).some(c => c.join(" ") === `open --space ${RIFT}`) && w.core.open.has(RIFT), "the mark still names it: opened again");
     await w.frame(10000);
@@ -998,6 +1002,9 @@ if (on()) {
     await w.frame(10);
     assert(m.space === null && m.state === "none" && !m.L && w.byId("map-notice") === null && !w.byId("row:/"), "cleared: the plain grid");
     assert.equal(text(w.byId("top-chip")), "", "the chip empty");
+    // ((MERGE-2M2d2, muts-mark.json's "the chip not empty without a mark", re-aimed) The tree's bar has no chip (the
+    // check above finds none): its name with no mark is comet's own word (nav.js parts()), never a space's.)
+    assert.equal(text(w.byId("top-path:")), "comet", "the bar's name with no mark: comet");
     const n = w.core.calls.length;
     await w.frame(30000);
     assert.equal(w.core.calls.length, n, "nothing asked without a mark");
@@ -1006,6 +1013,23 @@ if (on()) {
     const w2 = await tw({ pics: [FAM], claim: true, shared: { "comet.insp.layout": { shown: false } } });
     assert(w2.byId("comet-insp") && w2.byId("comet-files-inspector") && !w2.byId("top-insp"), "both Inspectors shown (wide), no button for them, an old `shown: false` left aside");
     noErrors(w2);
+  }
+  {
+    // ((MERGE-2M2d2, muts-mark.json's "the chip's second click can't close its list", re-aimed) The tree's bar has no
+    // mark chip: the spaces' list opens from the "…" menu, or from the +N past the tabs that have room (tabs.js fitTabs).
+    // The +N opens it, and its second click closes it (its press keeps the menu, as the "…"'s does: pressKeep).
+    const names = ["api", "billing", "catalog", "delivery", "east", "frontend", "gateway", "harbor"];
+    const all = [riftSpace(), ...names.map((n, i) => riftSpace({ id: `sp${i + 2}`, name: n, active: false, folder: `/Users/owner/${n}` }))];
+    const w = await tw({ spaces: all, pics: [FAM], claim: true, size: [900, 800] }), m = w.monitor();
+    S.setShared("comet.open", { at: Date.now() + 5, spaces: all.map(s => ({ id: s.id, name: s.name })) });
+    await w.frame(1);
+    await w.frame(10);
+    assert(w.byId("top-tab-more"), "the spaces past the tabs' room: +N");
+    await w.click("top-tab-more");
+    assert(m.menu?.kind === "mark" && m.menu.items.length === all.length, `+N opens the spaces' list: ${m.menu?.kind}`);
+    await w.click("top-tab-more");
+    assert.equal(m.menu, null, "+N's second click closes it");
+    noErrors(w);
   }
   {
     // Dock where? in the layout: under the dock button; a tab of another space: a comet pane split right of its terminal,

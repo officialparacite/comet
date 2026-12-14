@@ -114,18 +114,6 @@
   ""
  ],
  [
-  "MO-31 (5) the chip's key spelled ⌘ everywhere",
-  "filter.js",
-  "const key = this.m?.platform === \"macos\" ? \"\\u2318\" : \"Ctrl\";",
-  "const key = \"\\u2318\";"
- ],
- [
-  "MO-32 (5) the chip's key spelled Ctrl everywhere",
-  "filter.js",
-  "const key = this.m?.platform === \"macos\" ? \"\\u2318\" : \"Ctrl\";",
-  "const key = \"Ctrl\";"
- ],
- [
   "MB-1 (1) a row coming in given its place in the render after its first draw (no LATER_MS: its first draw maybe never shown)",
   "rowmove.js",
   "      if (e.drawn != null) t = Math.max(t, e.drawn + LATER_MS);",
@@ -198,10 +186,10 @@
   "jump: false, jumpAt: null"
  ],
  [
-  "MB-13 (1) a row going drawn by where it is only, not its way (one from out of what's built never shows)",
+  "MB-13 (1) a row going drawn by where it is only, not its way (one from out of what's built never shows) (re-aimed MERGE-2M2d2: the meters' leaving rows)",
   "treedraw.js",
-  "    if (!near(mv.posAt(x.key, now) ?? x.y, x.way ?? x.y) && !mv.shownBefore.has(x.key)) continue;",
-  "    if (!near(x.y, x.y) && !mv.shownBefore.has(x.key)) continue;"
+  "if (p0 && !near(mv.posAt(lv.key, now) ?? lv.y, lv.way ?? lv.y) && !mv.shown.has(lv.key) && !mv.shownBefore.has(lv.key)) continue;",
+  "if (p0 && !near(lv.y, lv.y) && !mv.shown.has(lv.key) && !mv.shownBefore.has(lv.key)) continue;"
  ],
  [
   "MB-14 (1) a row going dropped 40 ms into its fade",

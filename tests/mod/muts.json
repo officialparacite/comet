@@ -168,9 +168,9 @@
   "    this.claim(cx);"
  ],
  [
-  "never takes the keyboard",
+  "never takes the keyboard (re-aimed MERGE-2M2d2: claim also waits for the settings window)",
   "main.js",
-  "  claim(_cx) { if (!this.closed && !this.kb.is_focused()) this.kb.focus(); }",
+  "  claim(_cx) { if (!this.closed && !this.kb.is_focused() && settingsOpen().size === 0) this.kb.focus(); }",
   "  claim(_cx) { }"
  ],
  [
@@ -244,12 +244,6 @@
   "main.js",
   "    if (!force && key === this.hintKey) return;",
   "    if (key === this.hintKey) return;"
- ],
- [
-  "2 comet.kb not set when the settings close",
-  "main.js",
-  "    else if (this.window) setShared(KB_BACK, { at: Date.now() });\n",
-  ""
  ],
  [
   "2 the keyboard not taken back on comet.kb",
@@ -534,10 +528,10 @@
   "if (kb !== this.kbAt)"
  ],
  [
-  "U16 comet.kb a plain number",
+  "U16 comet.kb a plain number (re-aimed MERGE-2M2d2: the close tells the window first)",
   "main.js",
-  "    else if (this.window) setShared(KB_BACK, { at: Date.now() });",
-  "    else if (this.window) setShared(KB_BACK, Date.now());"
+  "else if (this.window) { this.window.closed(); setShared(KB_BACK, { at: Date.now() }); }",
+  "else if (this.window) { this.window.closed(); setShared(KB_BACK, Date.now()); }"
  ],
  [
   "U17 back to the first layout",
