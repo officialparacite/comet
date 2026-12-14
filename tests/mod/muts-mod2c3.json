@@ -358,5 +358,11 @@
   "changes.js",
   "newest = { t: x[2], at: a, by };",
   "newest = { t: x[2], at: a };"
+ ],
+ [
+  "MOD2C3C-10 (REV-MOD-2C3b 7; the review's RV-1) lateProc keeps another Book's process record from the future as it is (no clock limit)",
+  "changes.js",
+  "q.t > mine && q.by !== by && q.t <= now && now - q.at < LIFE_MOST_MS;",
+  "q.t > mine && q.by !== by && now - q.at < LIFE_MOST_MS;"
  ]
 ]

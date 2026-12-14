@@ -982,6 +982,20 @@ if (on("q")) {
         clk = T + 1300; const c2 = V5.whole(p3(), "[]").procs[0];
         assert(c1.places[0][2] === T + 800 && c1.trail[0][1] === T + 800 && c2.trail[0][1] === T + 800, `the clock stepped back 4 s: a process's second late place older than the view's own record is timed by its arrival, its step so at the next answer too (place ${c1.places[0][2] - T}, steps ${c1.trail[0][1] - T}, ${c2.trail[0][1] - T}; 4036c57: the next -2700)`);
       }
+      // ((MOD-2C3c, REV-MOD-2C3b finding 7) lateProc's clock limit: the same read late in one Book; the clock set back a
+      // minute; a new Book of the space hands x1's new read of lib/y/two.rs coming 3 s late, its trail naming that step
+      // alone: the step timed by its arrival at that answer and the next (with no clock limit the record from the future
+      // was kept as another Book's, and the step was at its real time at the next).)
+      {
+        const st6 = CH.lateStore(), V6 = book(st6, () => X, () => X.life);
+        clk = T; V6.whole(wpic(1, 0, pa(), [x1c(1, [], [])]), "[]");
+        clk = T + 1000; V6.whole(JSON.parse(JSON.stringify(one)), "[]");
+        clk = T + 1500 - 60_000;
+        const t2 = clk - 3000, at1 = clk, W = book(st6, () => X, () => X.life), p3 = () => wpic(3, 4000, pa(), [x1c(3, [["lib/y/two.rs", "read", t2]], [["lib/y/two.rs", t2]])]);
+        const w1 = W.whole(p3(), "[]").procs[0];
+        clk += 500; const w2 = W.whole(p3(), "[]").procs[0];
+        assert(w1.places[0][2] === at1 && w1.trail[0][1] === at1 && w2.trail[0][1] === at1, `the clock set back a minute, a new Book: a process's late place older than another Book's record is late on its own, its step timed by its arrival at the next answer too (place ${w1.places[0][2] - at1}, steps ${w1.trail[0][1] - at1}, ${w2.trail[0][1] - at1})`);
+      }
     }
     // (7) REV-MOD-2C2 finding 4: a delete-only entry (no `last`) deleted again, 3 s ago with comet-core 30 s behind: its time is
     // new (its `gone`), so its late delete is copied, in a changes answer and in a whole picture (05a289c: neither).
