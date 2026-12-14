@@ -1054,5 +1054,11 @@
 "main.js",
 "    if (an) this.alertCount(true);\n",
 ""
+],
+[
+"MOD2C4-176 (MOD-2C4f) flowRowsShow doesn't move the chips' counts on as the rows light (counts() not due there)",
+"main.js",
+"(an || JSON.stringify(this.counts(true)) !== this.countsKey)",
+"(an || JSON.stringify(this.counts()) !== this.countsKey)"
 ]
 ]

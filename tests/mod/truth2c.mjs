@@ -369,9 +369,12 @@ if (on(5)) {
     // (A touch the picture before already had is no new touch: no second ripple.)
     const g = new FL.Flow(), D = who("/d/", T0 + 5);
     g.take(L, { at: P0, alerts: [], files: [D], outside: [], procs: [{ id: "e", name: "eza", running: true, parent: null, count: 1, trail: [], places: [] }] }, P0, { G });
-    const n0 = g.ripples.filter(r => r.key === "/d/").length, w0 = g.lightWaits(NOW).get("/d/") ?? null;
+    const n0 = g.ripples.filter(r => r.key === "/d/").length, w0 = g.lightWaits(NOW).get("/d/") ?? null, r0 = g.ripples.find(r => r.key === "/d/") ?? null;
     g.take(L, { at: NOW, alerts: [], files: [{ ...D }], outside: [], procs: [{ id: "e", name: "eza", running: true, parent: null, count: 1, trail: [], places: [] }] }, NOW, { G });
-    assert(g.ripples.filter(r => r.key === "/d/").length === n0 && (g.lightWaits(NOW).get("/d/") ?? null) === w0, `the same touch again in the next picture: no new ripple, its light unmoved (${n0} ripple at first)`);
+    // ((MOD-2C4f) And the same ripple: since MOD-2C4e a row touched again lights at its first ripple's arrival, so a second
+    // ripple for the same touch would leave the count and the light as they were (MOD2C4-54 survived both).)
+    const r1 = g.ripples.find(r => r.key === "/d/") ?? null;
+    assert(g.ripples.filter(r => r.key === "/d/").length === n0 && (g.lightWaits(NOW).get("/d/") ?? null) === w0 && r1 === r0, `the same touch again in the next picture: no new ripple (the first one runs on), its light unmoved (${n0} ripple at first; its start ${r0 ? r0.start - NOW : null}, now ${r1 ? r1.start - NOW : null})`);
   }
   pass("5 (ripple order): eza's 7 touches light in the order they came (the 5 rippled, the 2 past the caps with the last of them), none later than the last ripple's light; spread over a second the same; nothing left waiting; a folder's touch that comes a picture late (older than the picture before's at) waits for its light after the files touched before it, and the same touch again starts no ripple");
 }
@@ -1282,18 +1285,24 @@ if (on(17)) {
     const T = H().clock + 50, keys = [...FILES7, ...FOLDERS4];
     let at = null;
     const listed = () => (m.F?.rows ?? []).map(r => r.path);
-    let mid = null;
+    let mid = null, arrived = null;
     await show(w, lsPicture(2, T), { before: async m => {
       const c = m.flow.byId.get(E), land = c ? c.born + FL.GROW_MS : null, sp = m.L.rows.find(r => r.space != null), all = [...keys, sp.key], W = m.flow.lightWaits(m.flow.now);
       at = { land, now: m.flow.now, grown: c?.grown, starts: m.flow.ripples.map(r => r.start).sort((a, b) => a - b), waits: all.filter(k => !(W.get(k) >= land)), listed: listed().filter(p => keys.includes(p) || p === ""), eye: chip(w, "read") };
       // (Just before the first ripple arrives: still none listed.)
       if (at.starts.length) { await w.frame(Math.max(0, at.starts[0] + FL.RIPPLE_MS - 30 - m.now())); mid = { listed: listed().filter(p => keys.includes(p) || p === ""), eye: chip(w, "read"), lit: [...keys, sp.key].filter(k => !m.flow.lightWaits(m.flow.now).has(k)) }; }
+      // ((MOD-2C4f) Frame by frame (16 ms, as Herdr draws them) to two frames after the last of eza's rows lights: all 12
+      // listed and 👁 12 then, drawn as the rows light (flowRowsShow), not at a later picture or redraw (MOD2C4-157 and the
+      // counts not moved on there survived the settle).)
+      const lastLit = Math.max(...keys.map(k => W.get(k) ?? -Infinity));
+      if (Number.isFinite(lastLit)) { for (let i = 0; i < 200 && !(m.flow.now >= lastLit + 32); i++) await w.frame(16); arrived = { last: lastLit - at.land, at: m.flow.now - lastLit, listed: listed().filter(p => keys.includes(p) || p === "").length, eye: chip(w, "read") }; }
     } });
     assert(at.land !== null && !at.grown && at.land > at.now, `(eza's cable growing at the take: ${JSON.stringify({ land: at.land - at.now, grown: at.grown })})`);
     assert(at.starts.length && at.starts[0] === at.land && at.starts.every(t => t >= at.land), `every ripple of eza's starts once its cable has landed at / (born + GROW_MS), the first then (0647eb1: at the take, ${FL.GROW_MS} ms before it lands) (${at.starts.map(t => t - at.land)})`);
     assert(!at.waits.length, `none of eza's rows (its 7 files, 4 folders, the project's row) lights before its cable lands (0647eb1: their ripples ran from the take) (${at.waits})`);
     assert(!at.listed.length && at.eye === "0", `the files Inspector lists none of them and 👁 stays 0 at the take: they follow the rows (0647eb1: all 12 listed, 👁 12, before any row lit) (${JSON.stringify(at)})`);
     assert(mid && !mid.lit.length && !mid.listed.length && mid.eye === "0", `30 ms before the first ripple arrives: no row lit, none listed, 👁 0 (${JSON.stringify(mid)})`);
+    assert(arrived && arrived.listed === 12 && arrived.eye === "12", `two frames after the last of eza's rows lights: the 12 listed, 👁 12 (${JSON.stringify(arrived)})`);
     // (Once every ripple has arrived: all 12, 👁 12.)
     await settle(w); await w.frame();
     const end = { listed: listed().filter(p => keys.includes(p) || p === "").length, eye: chip(w, "read") };
