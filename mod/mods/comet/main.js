@@ -3961,8 +3961,8 @@ export class Monitor {
     // rows (filesFollow, counts): described and drawn again as they light.)
     if (this.filesHeldBack) this.filesShown(_cx);
     // (The chips as a count change with the map draws them: refresh's rule, chipsCounted and the kinds menu.)
-    const now = this.now();
-    if ((now >= (this.countsFor?.next ?? Infinity) || now >= (this.alertsFor?.next ?? Infinity)) && this.top && JSON.stringify(this.counts()) !== this.countsKey) { this.chipsCounted(); this.kinds?.set_props(key); this.chipsDrawn?.(); }
+    const now = this.now(), an = now >= (this.alertsFor?.next ?? Infinity);
+    if ((an || now >= (this.countsFor?.next ?? Infinity)) && this.top && (an || JSON.stringify(this.counts()) !== this.countsKey)) { this.chipsCounted(); this.kinds?.set_props(key); this.chipsDrawn?.(); }
   }
   // (F2) Follow: the newest ripple's row, once each, to L2's monitor.followTo(key, cx) (it scrolls the least, at most once
   // every 0.8 s, and waits while the owner scrolls; CX for its one timer).
