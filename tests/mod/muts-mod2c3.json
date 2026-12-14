@@ -364,5 +364,17 @@
   "changes.js",
   "q.t > mine && q.by !== by && q.t <= now && now - q.at < LIFE_MOST_MS;",
   "q.t > mine && q.by !== by && now - q.at < LIFE_MOST_MS;"
+ ],
+ [
+  "MOD2C3C-11 (REV-MOD-2C3b 3) a place of the process record's time no longer timed by its arrival (a second view draws another's late place at its real time, no ripple)",
+  "changes.js",
+  "const a = at(x[0], x[2]) ?? qAt(x[2]) ?? (late(x[2], x[0]) ? now : null);",
+  "const a = at(x[0], x[2]) ?? (late(x[2], x[0]) ? now : null);"
+ ],
+ [
+  "MOD2C3C-12 (REV-MOD-2C3b 3) a place of the record's time not looked at (the list not made anew for it)",
+  "changes.js",
+  "(at(x[0], x[2]) !== null || qAt(x[2]) !== null || late(x[2], x[0]))",
+  "(at(x[0], x[2]) !== null || late(x[2], x[0]))"
  ]
 ]

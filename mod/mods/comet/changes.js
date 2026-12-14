@@ -477,20 +477,23 @@ const refOf = pic => {
 // another view's, kept as it is in OUT (neither replaced by C's older one nor dropped); not one after now, nor one
 // LIFE_MOST_MS past its arrival, as a path's. ((MOD-2C3c, REV-MOD-2C3b finding 1) Nor one BY (this hand's Book) made:
 // its own, after a small step back of the clock, its copy naming none of its steps.) Its records name the Book (by).)
+// ((MOD-2C3c, REV-MOD-2C3b finding 3) A place of Q's time with no record of its path is Q's (handed late already, its
+// pair in seen since): timed by Q's arrival, as its trail step is. Its pair kept another view's late place from being late
+// again in a second view of the space, which drew it at its real time, past its ripple.)
 function lateProc(c, came, q, out, late, now, by) {
-  const at = (p, t) => { const m = came.get(p); return m !== undefined && m.t === t ? m.at : null; };
+  const at = (p, t) => { const m = came.get(p); return m !== undefined && m.t === t ? m.at : null; }, qAt = t => (q && q.t === t ? q.at : null);
   let mine = -Infinity;
   if (q) { if (Array.isArray(c.places)) for (const x of c.places) if (Array.isArray(x) && x[2] > mine) mine = x[2]; if (Array.isArray(c.trail)) for (const x of c.trail) if (Array.isArray(x) && x[1] > mine) mine = x[1]; }
   const ahead = Boolean(q) && q.t > mine && q.by !== by && q.t <= now && now - q.at < LIFE_MOST_MS;
   let newest = null, lastAt = -Infinity;
   if (Array.isArray(c.places) && c.places.length) {
     let any = false;
-    for (const x of c.places) if (Array.isArray(x) && Number.isFinite(x[2]) && (at(x[0], x[2]) !== null || late(x[2], x[0]))) { any = true; break; }
+    for (const x of c.places) if (Array.isArray(x) && Number.isFinite(x[2]) && (at(x[0], x[2]) !== null || qAt(x[2]) !== null || late(x[2], x[0]))) { any = true; break; }
     if (any) {
       let back = false, prev = -Infinity;
       const pl = c.places.map(x => {
         if (!Array.isArray(x) || !Number.isFinite(x[2])) return x;
-        const a = at(x[0], x[2]) ?? (late(x[2], x[0]) ? now : null);
+        const a = at(x[0], x[2]) ?? qAt(x[2]) ?? (late(x[2], x[0]) ? now : null);
         if (a === null) { if (x[2] < prev) back = true; prev = Math.max(prev, x[2]); return x; }
         if (!newest || x[2] >= newest.t) newest = { t: x[2], at: a, by };
         if (a < prev) back = true;

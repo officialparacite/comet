@@ -140,7 +140,7 @@
  [
   "SM4-23 places moved only by a path's late copy (re-aimed MOD-2C3: late(t, path))",
   "changes.js",
-  "        const a = at(x[0], x[2]) ?? (late(x[2], x[0]) ? now : null);",
+  "        const a = at(x[0], x[2]) ?? qAt(x[2]) ?? (late(x[2], x[0]) ? now : null);",
   "        const a = at(x[0], x[2]);"
  ],
  [

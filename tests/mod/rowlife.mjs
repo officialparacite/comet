@@ -997,6 +997,21 @@ if (on("q")) {
         assert(w1.places[0][2] === at1 && w1.trail[0][1] === at1 && w2.trail[0][1] === at1, `the clock set back a minute, a new Book: a process's late place older than another Book's record is late on its own, its step timed by its arrival at the next answer too (place ${w1.places[0][2] - at1}, steps ${w1.trail[0][1] - at1}, ${w2.trail[0][1] - at1})`);
       }
     }
+    // (6d) (MOD-2C3c, REV-MOD-2C3b finding 3; the review's probe r3) A second view of a space at the same answer: A and B at
+    // seq 1 hand seq 2 at T + 1.0 s and T + 1.1 s, x1's read of lib/x/one.rs (a file with no entry) at T - 3.5 s, comet-core
+    // 4 s behind: in B the place is timed by A's arrival (so it ripples there too) as its trail step is, and A's next
+    // answer keeps that time (4036c57: B's place at its real time, 4.6 s old: no ripple; A's next too).
+    {
+      const X = { life: 3 }, st = CH.lateStore(), A = book(st, () => X, () => X.life), Bv = book(st, () => X, () => X.life);
+      const x1 = (v, places, trail) => ({ id: "x1", v, started: T - 9000, running: true, places, trail });
+      const p1 = () => wpic(1, 0, [ent("src/a.rs", T - 60_000)], [x1(1, [], [["src/a.rs", T - 60_000]])]);
+      const p2 = () => wpic(2, 4000, [ent("src/a.rs", T - 60_000)], [x1(2, [["lib/x/one.rs", "read", T - 3500]], [["src/a.rs", T - 60_000], ["lib/x/one.rs", T - 3500]])]);
+      clk = T; A.whole(p1(), "[]"); Bv.whole(p1(), "[]");
+      clk = T + 1000; const ap = A.whole(p2(), "[]").procs[0];
+      clk = T + 1100; const bp = Bv.whole(p2(), "[]").procs[0];
+      clk = T + 1600; const ap2 = A.whole(p2(), "[]").procs[0];
+      assert(ap.places[0][2] === T + 1000 && bp.places[0][2] === T + 1000 && bp.trail.at(-1)[1] === T + 1000 && ap2.places[0][2] === T + 1000, `a second view at the same answer: the place timed by the first view's arrival, as its step (A ${ap.places[0][2] - T}, B ${bp.places[0][2] - T} and step ${bp.trail.at(-1)[1] - T}, A's next ${ap2.places[0][2] - T}; 4036c57: B -3500)`);
+    }
     // (7) REV-MOD-2C2 finding 4: a delete-only entry (no `last`) deleted again, 3 s ago with comet-core 30 s behind: its time is
     // new (its `gone`), so its late delete is copied, in a changes answer and in a whole picture (05a289c: neither).
     {
