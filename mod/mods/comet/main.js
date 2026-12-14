@@ -1809,7 +1809,7 @@ export class Monitor {
     // ((FTop) The kind chips' counts changed with the map (a picture, a box's ticks running out): the bar again. ((M7) The
     // kinds menu with it, as with the bar's own redraw: it hangs under the chips, whose widths follow their counts; since
     // SPEED-2b the chips count live files, so most busy pictures change them.)
-    else if (what.map && this.top && JSON.stringify(this.counts()) !== this.countsKey) { this.chipsCounted(); this.kinds?.set_props({ key: this.pk }); }
+    else if (what.map && this.top && JSON.stringify(this.counts(true)) !== this.countsKey) { this.chipsCounted(); this.kinds?.set_props({ key: this.pk }); }
     if (what.map) { this.canvas.redraw({ canvas: true, world: true }, cx); this.fixedParts(); }
     if (what.insp) {
       this.D = this.describe();
@@ -2163,7 +2163,7 @@ export class Monitor {
   barH() { return this.chrome().top; }
   hintH() { return this.chrome().hint; }
   // The kind chips' counts (tabs.js kindCounts) for the picture shown and its visible set, kept while they're the same.
-  counts() {
+  counts(due = false) {
     // ((SPEED-2b, checklist 108) On the tree map the live files by kind (tabs.js LiveCounts: as of the layout's clock and
     // Row life, kept from picture to picture by the visible set's log); boxes as FTop built it.)
     // ((MOD-2C4e, the review of MOD-2C4d's issue 4) As the rows show them: a file whose row's light waits (its cable growing
@@ -2177,9 +2177,13 @@ export class Monitor {
     // to `/`, its ripple on its way: flow.js lightWaits) counted as it was until its row lights (LiveCounts.shown). Worked
     // out again when the flow has taken another layout, or once the first of them lights (next: flowRowsShow draws the
     // chips then); until the flow has taken this layout (a stage before the commit), the counts as last shown.)
+    // ((MOD-2C4f, merge-r2d f at d2f2dba1: the window differed with FRAMES-B1's skips on and off) A held row's light coming
+    // moves them on only when DUE says (refresh's rule, flowRowsShow: the chips drawn again by chipsCounted, which knows
+    // whether the bar must be drawn with them); a draw in between (a chip's flash step, the bar's) draws them as last
+    // counted, so the bar's draw and the chips' own part draw the same counts at the same frame.)
     const F = this.flow, took = F?.took ?? null, now = this.now();
     if (took !== L && this.countsShown !== undefined) return this.countsShown;
-    if (k.took === undefined || k.took !== took || now >= k.next) {
+    if (k.took === undefined || k.took !== took || (due && now >= k.next)) {
       const C = this.liveCounts;
       k.shown = C.shown(now, this.pathWaits(L), took === L);
       k.took = took; k.next = C.next;
@@ -2208,14 +2212,15 @@ export class Monitor {
     if (c) { if (c.p !== p) this.alertsFor = null; else if (c.L !== undefined && c.L !== L) c.L = undefined; }
     if (k && k.L !== undefined && k.L !== L) k.L = undefined;
   }
-  alertCount() {
+  alertCount(due = false) {
     this.counts();
     const p = this.pic ?? null, L = this.L?.mode === "tree" ? this.L : null, c = this.alertsFor;
     // ((MOD-2C4e, the review of MOD-2C4d's issue 4) As the rows show them (counts): worked out again when the flow has
     // taken another layout or a held alert's row lights.)
     const took = L ? this.flow?.took ?? null : null, now = this.now();
     if (L && took !== L && this.alertsShown !== undefined) return this.alertsShown;
-    if (c && c.p === p && c.L === L && c.took === took && !(now >= c.next)) return c.n;
+    // ((MOD-2C4f) A held alert's row lighting moves it on only when DUE says, as counts'.)
+    if (c && c.p === p && c.L === L && c.took === took && !(due && now >= c.next)) return c.n;
     const C = L ? this.liveCounts : null, waits = L ? this.pathWaits(L) : null;
     const lives = C ? q => C.livesShown(q, L.now, waits, now) : entryLives(p, p?.at ?? Date.now(), rowLifeOf(stepLifeOf(shared(ROWLIFE))) * 1000);
     // ((SHOW-M8, the review of SHOW-M7's finding 6) The alerts' files sorted out once a picture (tabs.js alertPaths: a
@@ -3961,8 +3966,10 @@ export class Monitor {
     // rows (filesFollow, counts): described and drawn again as they light.)
     if (this.filesHeldBack) this.filesShown(_cx);
     // (The chips as a count change with the map draws them: refresh's rule, chipsCounted and the kinds menu.)
+    // ((MOD-2C4f) Moved on here (due), not at the draws in between.)
     const now = this.now(), an = now >= (this.alertsFor?.next ?? Infinity);
-    if ((an || now >= (this.countsFor?.next ?? Infinity)) && this.top && (an || JSON.stringify(this.counts()) !== this.countsKey)) { this.chipsCounted(); this.kinds?.set_props(key); this.chipsDrawn?.(); }
+    if (an) this.alertCount(true);
+    if ((an || now >= (this.countsFor?.next ?? Infinity)) && this.top && (an || JSON.stringify(this.counts(true)) !== this.countsKey)) { this.chipsCounted(); this.kinds?.set_props(key); this.chipsDrawn?.(); }
   }
   // (F2) Follow: the newest ripple's row, once each, to L2's monitor.followTo(key, cx) (it scrolls the least, at most once
   // every 0.8 s, and waits while the owner scrolls; CX for its one timer).

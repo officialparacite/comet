@@ -1048,5 +1048,11 @@
 "flow.js",
 "const at = isRoot ? start : sensT ? land : Math.max(lit, land), sh",
 "const at = sensT ? land : Math.max(lit, land), sh"
+],
+[
+"MOD2C4-175 (MOD-2C4f) flowRowsShow doesn't move a held alert's count on as its row lights",
+"main.js",
+"    if (an) this.alertCount(true);\n",
+""
 ]
 ]
