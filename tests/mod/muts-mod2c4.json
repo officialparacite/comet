@@ -1028,7 +1028,7 @@
 [
 "MOD2C4-171 (MOD-2C4e, issue 4) a process's ripples after its cable landed catch up with the ones that waited (no rhythm from its last ripple)",
 "flow.js",
-"        if (c && Number.isFinite(c.rs) && c.rs > now) start = Math.max(start, c.rs + Math.min(REPLAY_MS, Math.max(0, t.t - c.rt)));\n",
+"        start += shift;\n",
 ""
 ],
 [
