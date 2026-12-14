@@ -580,5 +580,65 @@
   "history.js",
   "S.ix = null; S.six = null; S.who = null; S.xs = null; S.ends = null;",
   "S.ix = null; S.who = null; S.xs = null; S.ends = null;"
+ ],
+ [
+  "MOD2C3E-9 (REV-MOD-2C3d 3) the caught-up cut without the slack (applied - LATE_MS: a clock set back a few seconds reaches pairs let go)",
+  "main.js",
+  "const cut = at - lag - LATE_MS - SEEN_SLACK_MS;",
+  "const cut = at - lag - LATE_MS;"
+ ],
+ [
+  "MOD2C3E-10 (REV-MOD-2C3d 3) the applied point read as the answer's at alone (behind_ms not taken off: a store trimmed while comet-core is still behind)",
+  "main.js",
+  "const cut = at - lag - LATE_MS - SEEN_SLACK_MS;",
+  "const cut = at - LATE_MS - SEEN_SLACK_MS;"
+ ],
+ [
+  "MOD2C3E-11 (REV-MOD-2C3d 3) an answer without behind_ms read as caught up (hand()'s reading: a replay trims)",
+  "main.js",
+  "const lag = A?.behind_ms, at = A?.at;",
+  "const lag = Math.max(0, Number(A?.behind_ms) || 0), at = A?.at;"
+ ],
+ [
+  "MOD2C3E-12 (REV-MOD-2C3d 3) a store a live view holds trimmed too",
+  "main.js",
+  "if (!held.has(L)) lateFree(L, cut);",
+  "lateFree(L, cut);"
+ ],
+ [
+  "MOD2C3E-13 (REV-MOD-2C3d 3) the answers' lag never read for the rested stores (no caught-up trim)",
+  "main.js",
+  "    this.changesWhole = false;\n    lateCaught(a);\n",
+  "    this.changesWhole = false;\n"
+ ],
+ [
+  "MOD2C3E-14 (REV-MOD-2C3d 3) the caught-up trim lets every place's pair go whatever its time",
+  "changes.js",
+  "for (const [k, t] of L.seen) if (t >= cut) kept.set(k, t);",
+  "for (const [k, t] of L.seen) if (t >= cut && !k.endsWith(\"\\u0000p\")) kept.set(k, t);"
+ ],
+ [
+  "MOD2C3E-15 (REV-MOD-2C3d 3) the caught-up trim judged by the store's newest, not each pair's own time",
+  "changes.js",
+  "for (const [k, t] of L.seen) if (t >= cut) kept.set(k, t);",
+  "for (const [k, t] of L.seen) if (L.newest >= cut) kept.set(k, t);"
+ ],
+ [
+  "MOD2C3E-16 (REV-MOD-2C3d 3) a hand doesn't mark its store's free stale (one rested small, then flooded: never trimmed)",
+  "changes.js",
+  "LS.newest = top; LS.known = true; LS.free = undefined;",
+  "LS.newest = top; LS.known = true;"
+ ],
+ [
+  "MOD2C3E-17 (REV-MOD-2C3d 3) free the oldest pair's time (an answer short of the cut that frees the store walks it)",
+  "changes.js",
+  "  return ts[n - 1];",
+  "  return ts[0];"
+ ],
+ [
+  "MOD2C3E-18 (REV-MOD-2C3d 3) a rest never works out its store's free (never trimmed)",
+  "changes.js",
+  "  L.seen = kept;\n  if (L.free === undefined) L.free = freeOf(kept);\n};",
+  "  L.seen = kept;\n};"
  ]
 ]

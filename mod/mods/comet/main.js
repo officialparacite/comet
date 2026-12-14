@@ -131,7 +131,7 @@ import { STAGES, COLD_SPLIT, COLD_PARTS, WARM_MAX, WARM_TURNS, STAGE_GAP_MS, STA
 // ((P4) The safety words' width on the hint line.)
 import { textW } from "./look.js";
 // ((MD) Pictures of what changed: the held picture each loop applies them to.)
-import { Book, unfoldKey, refusesChanges, UNFOLD_MISFIT, lateStore, lateRest, lateQuiet, sharesTakeOver } from "./changes.js";
+import { Book, unfoldKey, refusesChanges, UNFOLD_MISFIT, lateStore, lateRest, lateQuiet, lateFree, LATE_MS, SEEN_SLACK_MS, sharesTakeOver } from "./changes.js";
 // ((SHOW-M) Settings › Show: the monitor's own switches.)
 import { SHOW_BUSY, SHOW_WRAPPERS, showOn } from "./look.js";
 
@@ -356,6 +356,19 @@ const lateUsed = B => { const id = B?.space, L = id == null ? undefined : LATES.
 // ((MOD-2C3b, finding 5) The stores the live views' Books hold (PARTS: this build's views; a closed one has left it).)
 // ((MOD-2C3c) BUT's left out, when given: the stores the other live views hold.)
 const lateHeld = (but = null) => { const S = new Set(); for (const m of PARTS.values()) if (m !== but && m?.book?.late) S.add(m.book.late); return S; };
+// ((MOD-2C3e, REV-MOD-2C3d finding 3) Answer A's reading of comet-core's lag, at every answer of every view
+// (comet-core's lag is its own, one for every space): each store no live view holds that keeps more than LEFT_MOST
+// pairs (a store left in the middle of a flood) lets go what no late window can reach once comet-core is past it
+// (changes.js lateFree), A's cut its applied point (`at` less behind_ms) less LATE_MS and SEEN_SLACK_MS. Only an answer
+// with a numeric behind_ms: a replay's pictures and some fakes carry none, which hand() reads as 0 (caught up). One
+// number compared a store; the held ones looked up only when one is due.)
+export const lateCaught = A => {
+  const lag = A?.behind_ms, at = A?.at;
+  if (typeof lag !== "number" || !(lag >= 0 && lag < Infinity) || typeof at !== "number" || !(at - at === 0)) return;
+  const cut = at - lag - LATE_MS - SEEN_SLACK_MS;
+  let held = null;
+  for (const L of LATES.values()) if (typeof L.free === "number" && cut > L.free) { held ??= lateHeld(); if (!held.has(L)) lateFree(L, cut); }
+};
 // ((FRAMES-B1) TEST-ONLY switches, on in the app: keys, the flow's frames draw only the parts whose key changed (cut 4);
 // chips, the kind chips a part of their own, a count change or a flash step drawing them alone (cut 5). A check turns
 // one off to draw as before and compares what's drawn.)
@@ -1047,6 +1060,7 @@ export class Monitor {
   async changesTake(a, key, way, slice = null) {
     const B = this.book;
     this.changesWhole = false;
+    lateCaught(a);
     if (a?.kind === "changes") {
       let pic = null;
       if (way) {
@@ -1135,10 +1149,13 @@ export class Monitor {
     // within 2 s of its newest, when more: a store left in the middle of a flood, SEEN_MOST at most). So the build's
     // stores hold at most H x (SEEN_MOST + a hand's adds) + (LATE_SPACES - H) x LEFT_MOST pairs, H the stores live views
     // hold (a held store's last hand's adds wait to be put in at its next: a picture's touches and its processes'
-    // places), and up to LATE_SPACES x SEEN_MOST when every rested store was left mid-flood, as kept whole (one view:
-    // 45,056, ~17 MB of node heap at 377 bytes a pair, QuickJS about half; whole, 8 x 16,384 = 131,072, ~47 MB); past
-    // LATE_SPACES only while more spaces are held (a view holds its store from its Book's making to its close()).
-    // Measured (node, eight rested stores after heavy builds, the review's probe r5): 8.3 MB, was 21.0.)
+    // places) (one view: 45,056); up to LATE_SPACES x SEEN_MOST (8 x 16,384 = 131,072) when every rested store was left
+    // in the middle of a flood, each keeping its window ((MOD-2C3e, REV-MOD-2C3d finding 3) until an answer shows
+    // comet-core caught up past it: lateCaught then lets the flood's pairs go); past LATE_SPACES only while more spaces
+    // are held (a view holds its store from its Book's making to its close()). Measured (node 22, MOD-2C3e's probe r5c:
+    // eight rested stores, each left right after a flood): after 10,000 files in 2 s 24.6 MB of node heap (the review's
+    // r5 with MOD-2C3c's trim, LEFT_MOST each: 8.3), after 20,000 (SEEN_MOST each) 37.6 MB (287 bytes a pair; about 25 MB
+    // in QuickJS terms, the review's estimate of ~190-220 bytes a pair); caught up past them, 0.4 and 0.0 MB.)
     const others = lateHeld(this);
     for (const S of M.values()) if (S !== L && !others.has(S)) lateQuiet(S);
     return L;
