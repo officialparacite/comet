@@ -188,8 +188,8 @@
  [
   "SM6-31 History never told the shown spaces (finding 9)",
   "main.js",
-  ", alerts, shown: this.histSpaces() };",
-  ", alerts };"
+  ", alerts, shown: this.histSpaces(), polled: [...(this.bg?.keys() ?? [])] };",
+  ", alerts, polled: [...(this.bg?.keys() ?? [])] };"
  ],
  [
   "SM6-32 the history half's lens made again every layout (finding 11)",

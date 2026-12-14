@@ -514,5 +514,29 @@
   "main.js",
   "    for (const k of ks) if (L.row.has(k) || !S.has(k)) S.set(k, now);",
   "    for (const k of ks) if (!S.has(k)) S.set(k, now);"
+ ],
+ [
+  "MOD2C3D-20 (the review's RVC-1) lateOf's trim counts this view's own Book as holding (a switch away never trims the store left)",
+  "main.js",
+  "    const others = lateHeld(this);\n",
+  "    const others = lateHeld();\n"
+ ],
+ [
+  "MOD2C3D-21 (the review's RVC-2) close() trims a store another live view still holds",
+  "main.js",
+  "if (this.book?.late && !lateHeld().has(this.book.late)) lateQuiet(this.book.late);",
+  "if (this.book?.late) lateQuiet(this.book.late);"
+ ],
+ [
+  "MOD2C3D-22 (the review's RVC-3) view.js Health: an id that stays in who takes its lower count (the max rule gone)",
+  "view.js",
+  "n += Math.max(0, k - was); if (was > k) by.set(id, was); } st.by = by; }",
+  "n += Math.max(0, k - was); } st.by = by; }"
+ ],
+ [
+  "MOD2C3D-23 (the review's RVC-4) treevis.js Health: the same",
+  "treevis.js",
+  "n += Math.max(0, k - was); if (was > k) by.set(id, was); } st.by = by; }",
+  "n += Math.max(0, k - was); } st.by = by; }"
  ]
 ]

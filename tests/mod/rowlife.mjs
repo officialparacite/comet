@@ -1375,7 +1375,7 @@ if (on("u")) {
     // back while comet-core is behind can hand any of those late), then its newest other entries' pairs, then its
     // places', LEFT_MOST in all unless the window holds more. Kept by the order put in (57db670b), the places' pairs,
     // put in again at every hand, crowded the last picture's own touches out: dead rows came back late.)
-    const CH = await import(modFile("changes")), was = Date.now, { w, L0 } = await sp();
+    const CH = await import(modFile("changes")), was = Date.now, { w, m, L0 } = await sp();
     let clk = Date.now();
     const wr = (p, t) => ({ path: p, v: 1, did: "write", last: t, score: 1, who: [["cargo", "write", 1, t]] }), pic = (seq, behind, files, procs = []) => ({ kind: "picture", seq, run: 1, at: clk, behind_ms: behind, files, outside: [], procs, alerts: [] });
     const book = (L, space) => new CH.Book(L, () => 3000, space, () => ({ rowlife: 3, floor: -Infinity, steps: [] }));
@@ -1431,16 +1431,40 @@ if (on("u")) {
       const kept = pairs(L), r = back(L, last, 6000, 6000);
       assert(before === 6400 && kept === 6400 && places(L) === 400 && r === "0 rows late again, 0 ends moved", `(3) 6,000 files in 2 s, 20 stopped processes' 400 places in it: ${before} pairs -> ${kept}, ${places(L)} places'; a view back 6 s on, 6 s behind: ${r} (57db670b: 304 rows; places last: 20 ends moved)`);
     }
-    // (4) sp's store, which the live view holds: a Book of another view hands the burst of (1) there, then that view
+    // (4) (The review's probe c8) A switch away as the app makes it: lateOf called on the live view itself (in PARTS, its
+    // Book still the one being left), its store holding 10,000 pairs older than its window: trimmed to LEFT_MOST, no other
+    // live view holding it (lateHeld(this): counted as holding, nothing was trimmed at a switch).
+    {
+      for (let i = 0; i < 10_000; i++) L0.seen.set(`target/c8-${i}.o\u0000${L0.newest - 60_000 + i}`, L0.newest - 60_000 + i);
+      const before = L0.seen.size;
+      main.Monitor.prototype.lateOf.call(m, "ss");
+      assert(before >= 10_000 && L0.seen.size <= CH.LEFT_MOST, `(4) a switch away trims the store the live view leaves (${before} pairs -> ${L0.seen.size})`);
+    }
+    // (5) A second live view of sp (a pane docked beside the layout) closed: the store the layout's view still holds stays
+    // whole (close()'s held test: trimmed, the layout's next hand could hand dead rows on late).
+    {
+      w.core.push(picOf(2, w.h.clock, LS0.map(([p, t, id]) => [p, w.h.clock - 100, id])));
+      const pane = S.open(main.default, { space: "sp", dock: "right" });
+      for (let i = 0; i < 6; i++) { await S.settle(); S.draw(pane); await w.frame(16); }
+      const pm = pane.monitor;
+      assert(pm && pm.book?.late === L0, `(the pane's Book holds sp's store: ${pm?.book?.late === L0})`);
+      // (Pairs a hand keeps (within seen's 12 s) and a trim lets go (older than the window).)
+      for (let i = 0; i < 10_000; i++) { const t = L0.newest - 11_000 + Math.floor(i * 0.9); L0.seen.set(`target/c9-${i}.o\u0000${t}`, t); }
+      const before = L0.seen.size;
+      await S.closeCopy(pane); await w.frame(5);
+      assert(before >= 10_000 && L0.seen.size === before, `(5) a second view of sp closed: the store the first still holds stays whole (${before} pairs -> ${L0.seen.size})`);
+      noErrors(w);
+    }
+    // (6) sp's store, which the live view holds: a Book of another view hands the burst of (1) there, then that view
     // leaves: every pair kept while the live view holds it, LEFT_MOST once it closes.
     build(L0, "sp", 45, k => (k < 25 ? 100 : 190), readers(20));
     const u2 = { book: { late: L0 } };
     main.Monitor.prototype.lateOf.call(u2, "ss");
     const held = pairs(L0);
     await S.closeCopy(w.root); await w.frame(5);
-    assert(held >= 7300 && pairs(L0) <= CH.LEFT_MOST, `(4) a store a live view holds keeps every pair while it does (${held}), and when that view closes LEFT_MOST (${pairs(L0)}; 4036c57: all of them)`);
+    assert(held >= 7300 && pairs(L0) <= CH.LEFT_MOST, `(6) a store a live view holds keeps every pair while it does (${held}), and when that view closes LEFT_MOST (${pairs(L0)}; 4036c57: all of them)`);
   }
-  pass("u: the build's late stores: one a live view's Book holds is never let go (a new view of its space finds it after Books for 8 other spaces), and the one used longest ago goes first (finding 5); a space's clock handed on no later than the computer's (finding 6); a closed view's store lets its copies go (finding 7); a store no live view holds keeps its window and LEFT_MOST pairs of seen (REV-MOD-2C3b finding 4): a view back while comet-core is behind hands none of the last picture's rows late and moves no stopped process's end, with processes' places and a burst near 4,096 or a flood (REV-MOD-2C3c finding 1)");
+  pass("u: the build's late stores: one a live view's Book holds is never let go (a new view of its space finds it after Books for 8 other spaces), and the one used longest ago goes first (finding 5); a space's clock handed on no later than the computer's (finding 6); a closed view's store lets its copies go (finding 7); a store no live view holds keeps its window and LEFT_MOST pairs of seen (REV-MOD-2C3b finding 4): a view back while comet-core is behind hands none of the last picture's rows late and moves no stopped process's end, with processes' places and a burst near 4,096 or a flood (REV-MOD-2C3c finding 1); a switch away trims the store the live view leaves (lateHeld(this)), a second view's close leaves the first's store whole");
 }
 
 // ---- v. (MOD-2C3c, REV-MOD-2C3b finding 8) the boxes' Health (view.js Health.take, and treevis.js's on the same Health)
@@ -1479,6 +1503,12 @@ if (on("v")) {
     take(hp(4, s(401), [{ path: "b.rs" }]), H2);
     take(hp(5, s(402), [fe("b.rs", back)]), H2);
     assert.equal(H2.level("b.rs", s(402), 1), 58, `${way}: a box whose who the engine's budget left out keeps its ids: back as it was, nothing fed`);
+    // ((MOD-2C3d, REV-MOD-2C3c finding 8) An id that stays in who at a lower count (an exec's shift: its count started
+    // again) keeps the most it said: its 1 and 2 feed nothing, its 4 one touch (the rule as it is, pinned: an exec's
+    // next touches below its old count go unfed). Taking the lower count, its 2 would feed one and its 4 two more.)
+    const H3 = new V.Health(), c = (i, n) => [fe("c.rs", [["A", "read", n, s(10 + i)]])], lv = [];
+    for (const [i, n] of [[1, 3], [2, 1], [3, 2], [4, 4]]) { take(hp(i, s(10 + i), c(i, n)), H3); lv.push(H3.level("c.rs", s(10 + i), 1)); }
+    assert(lv.join(" ") === "100 99 98 117" && H3.boxes.get("c.rs")?.by.get("A") === 4, `${way}: an id whose count drops while it stays in who keeps the most it said (levels ${lv.join(" ")}, want 100 99 98 117; kept ${H3.boxes.get("c.rs")?.by.get("A")}; the lower count taken: 100 99 118 157)`);
   }
   pass("v: the boxes' Health (visibleSet's and the tree's) keeps a box's who's ids alone: 300 processes reading a library, one id; the newest five of a file, five; a toucher back in who feeds the box; one whose who the budget left out keeps them");
 }

@@ -50,8 +50,8 @@
  [
   "SM2-8 the 🧹 keeps the let-go keys",
   "history.js",
-  "S.by = null; S.cleared = now; lostReset(S); }",
-  "S.by = null; S.cleared = now; S.lost = { procs: 0, files: 0 }; }"
+  "S.by = null; S.cleared = now; S.took = now; lostReset(S); }",
+  "S.by = null; S.cleared = now; S.took = now; S.lost = { procs: 0, files: 0 }; }"
  ],
  [
   "SM2-9 one let go and touched again not counted anew",
