@@ -382,5 +382,11 @@
   "changes.js",
   "export const SEEN_SLACK_MS = 10_000, SEEN_MOST",
   "export const SEEN_SLACK_MS = 5_000, SEEN_MOST"
+ ],
+ [
+  "MOD2C3C-14 (REV-MOD-2C3b 5) LEFT_MOST 8,192 (two pictures' records of paths that left: every hand walks them)",
+  "changes.js",
+  "LIFE_MOST_MS = 10_000, LEFT_MOST = 4096;",
+  "LIFE_MOST_MS = 10_000, LEFT_MOST = 8192;"
  ]
 ]

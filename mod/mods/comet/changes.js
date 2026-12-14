@@ -140,6 +140,12 @@ export const lateStore = () => ({ came: new Map(), procs: new Map(), seen: new M
 // doesn't hold ((MOD-2C3b) and keeps those of paths it holds at an older touch as they are: the late rule's 1).)
 // ((MOD-2C3b, REV-MOD-2C3 finding 1) LEFT_MOST: how many records of paths (and processes) that left the picture are
 // kept, each as {t, at} alone ((MOD-2C3c) and by): a picture's worth (the engine's 4,000 touches, TOUCHED) with room.)
+// ((MOD-2C3c, REV-MOD-2C3b finding 5) What it lets go, both only in a flood of more than LEFT_MOST late paths that left
+// within LIFE_MOST_MS: a view two answers behind another loses part of the middle picture's late rows (the newest
+// picture's records are kept first: the review's probe r4, 3,616 of 4,000 shown); and a late row whose record was let
+// go is drawn at its real time when it comes back (its pair is in seen: not late again), so it dies before its
+// arrival's Row life ends. Four pictures' worth (SEEN_MOST) would keep both, but every hand walks the records three
+// times in one job: 20,000 records, about 60,000 steps a hand.)
 // ((MOD-2C3b, REV-MOD-2C3 finding 3) SEEN_MOST: four pictures' worth, for seen's 12 s of pictures in a heavy build: one
 // that writes up to ~16,000 files in that time keeps them all, a faster one lets its oldest go first. At 4,096 (one
 // picture's worth), 10,000 files written in 2 s let 6,000 go while still in the window, and when the engine's budget
