@@ -75,10 +75,8 @@ function busy(seq, n, t1, flat = false) {
 // [..., "tree", "AB:4194304", ...]: the pump's place, then its buffer; REFUSE: the pump's size refused with a thrown null,
 // as QuickJS's out of memory can be.)
 const RealAB = globalThis.ArrayBuffer;
-// (SLOWNEXT: the pump's next buffer made to wait 3 ms on the real clock, as a collection would: the pump reads it as one.)
-const AB = { on: false, refuse: false, sizes: [], slowNext: false };
+const AB = { on: false, refuse: false, sizes: [] };
 globalThis.ArrayBuffer = new Proxy(RealAB, { construct(t, a, nt) {
-  if (AB.slowNext && a[0] === (P?.PUMP_BYTES ?? 4194304)) { AB.slowNext = false; const t0 = performance.now(); while (performance.now() - t0 < 3) { /* a collection's wait */ } }
   if (AB.on) { AB.sizes.push(a[0]); P?.PUMP?.trace?.push(`AB:${a[0]}`); if (AB.refuse && a[0] === (P?.PUMP_BYTES ?? 4194304)) throw null; }
   return Reflect.construct(t, a, nt);
 } });
@@ -283,7 +281,7 @@ if (on(4)) {
 
 // ---- 5. a collection gets a turn of its own; a cold tree over four turns --------------------------------------------------
 // (plant-rc1: Herdr cut the first big picture's tree stage, 514 ms with a collection inside the whole laid out from the half.
-// A pump that took a collection (slow: the buffer's allocation made to wait 3 ms here) is followed by another turn before
+// A pump that took a collection (here as pump.js's PUMP.collect says) is followed by another turn before
 // the stage's work, and before an answer's apply; a space's first big picture's tree is laid out over COLD_TREE_PARTS turns:
 // a quarter, a half, three quarters, then the whole.)
 if (on(5)) {
@@ -296,17 +294,16 @@ if (on(5)) {
   let halves = 0;
   const half = m.treeHalf;
   m.treeHalf = function (...a) { halves++; return half.apply(this, a); };
-  // (The answer's pump and the first stage gap's pump slow, as a collection.)
-  let slow = new Set(["answer", "gap"]);
+  // (The answer's pump and the first stage gap's pump take a collection (pump.js PUMP.collect).)
+  const slow = new Set(["answer", "gap"]);
   P.PUMP.trace = [];
-  const tr = P.PUMP.trace, push = tr.push;
-  tr.push = function (...a) { const r = push.apply(this, a); if (a.length === 1 && slow.has(a[0])) { slow.delete(a[0]); AB.slowNext = true; } return r; };
+  P.PUMP.collect = where => { if (!slow.has(where)) return false; slow.delete(where); return true; };
   m.workWas = 50;
   const big = busy(1, 1200, T1);
   w.core.push(big);
   for (let i = 0; i < 400 && m.pic?.seq !== 1; i++) await w.frame(16);
   const t = P.PUMP.trace.filter(x => !String(x).startsWith("AB:"));
-  P.PUMP.trace = null;
+  P.PUMP.trace = null; P.PUMP.collect = null;
   m.treeHalf = half; w.h.timers.push = tp;
   noErrors(w);
   const i0 = t.indexOf("answer"), iw = t.indexOf("whole"), g0 = t.indexOf("gap"), g1 = t.indexOf("gap", g0 + 1), v = t.indexOf("visible");

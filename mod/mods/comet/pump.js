@@ -9,19 +9,25 @@
 // 0 cuts in 15 minutes) but lifted each threshold by 24 MiB (each collection 247-288 ms, the VM read up to 130 MiB);
 // 2-4 MiB caught every one in Herdr's engine (probe-pump). Never throws: a buffer the VM refuses is counted, not thrown.
 export const PUMP_BYTES = 4 * 1048576, PUMP_EVERY_MS = 250;
-// (A pump this slow took a collection: one with none is a malloc and a free (~0.02 ms); a collection of the window's VM
-// is 7 ms and more even on the Mac with 50,000 objects alive.)
+// (What a pump that took a collection answers at least (its ms): a collection of the window's VM is 7 ms and more even on the
+// Mac with 50,000 objects alive. Whether one ran is told by a WeakRef to a fresh self-referencing object made just before
+// (gone after: collected; RENDER-PROBE's method, sound in Herdr's engine), not by the time alone: the cloud's pumps without
+// one took 0.35 ms on average and 147 of 16,089 took 2-10 ms (plant-rc1); node keeps a WeakRef's target to the end of the
+// job, so there no pump is taken for a collection. Without WeakRef: by the time, PUMP_GC_MS or more.)
 export const PUMP_GC_MS = 2;
+const WR = typeof WeakRef === "function" ? WeakRef : null;
+const sentinel = () => { if (!WR) return null; const o = {}; o.o = o; return new WR(o); };
 const PUMP_LAST = 16;
 // (Comet's own readout of it, for the checks and the gates' tracer, nothing on screen: pumps run, their ms without a
 // collection, collections taken (gcs), their ms in all and the longest, the newest PUMP_LAST [at, where, ms], buffers
 // the VM refused.)
-export const PUMP = { runs: 0, idleMs: 0, gcs: 0, gcMs: 0, most: 0, last: [], refused: 0, trace: null };
+export const PUMP = { runs: 0, idleMs: 0, gcs: 0, gcMs: 0, most: 0, last: [], refused: 0, trace: null, collect: null };
 const clock = () => typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now();
-/** One pump (WHERE: what it ran before, for the readout); its ms. (TEST-ONLY: PUMP.trace, an array, gets each WHERE.) */
+/** One pump (WHERE: what it ran before, for the readout): 0 when it took no collection, else its ms (PUMP_GC_MS at least).
+ * (TEST-ONLY: PUMP.trace, an array, gets each WHERE; PUMP.collect(WHERE), a function, says whether it took one.) */
 export function pump(where) {
   if (PUMP.trace) PUMP.trace.push(where);
-  const t0 = clock();
+  const w = sentinel(), t0 = clock();
   try {
     let b = new ArrayBuffer(PUMP_BYTES);
     const o = { b };
@@ -30,12 +36,13 @@ export function pump(where) {
   } catch (_) { PUMP.refused++; return 0; }
   const ms = clock() - t0;
   PUMP.runs++;
-  if (ms < PUMP_GC_MS) { PUMP.idleMs += ms; return ms; }
+  const gc = typeof PUMP.collect === "function" ? PUMP.collect(where) === true : w !== null ? w.deref() === undefined : ms >= PUMP_GC_MS;
+  if (!gc) { PUMP.idleMs += ms; return 0; }
   PUMP.gcs++; PUMP.gcMs += ms;
   if (ms > PUMP.most) PUMP.most = ms;
   PUMP.last.push([Date.now(), String(where), Math.round(ms * 10) / 10]);
   if (PUMP.last.length > PUMP_LAST) PUMP.last.shift();
-  return ms;
+  return Math.max(ms, PUMP_GC_MS);
 }
 // (One timer for every copy (this module is the build's, every copy shares it): armed by a render of a copy that's on
 // screen, it pumps every PUMP_EVERY_MS while that copy says it's on screen (its pumpShown(): not closed, the window shown,
@@ -64,4 +71,4 @@ function pumpTick(gen, cx) {
 export const pumpLeave = m => { if (PT.m === m) { PT.m = null; PT.gen++; } };
 /** TEST-ONLY: the timer's state ({m, at}) and a check's world started with none. */
 export const pumpTimer = () => ({ m: PT.m, at: PT.at });
-export const forgetPump = () => { PT.m = null; PT.gen++; PT.at = 0; Object.assign(PUMP, { runs: 0, idleMs: 0, gcs: 0, gcMs: 0, most: 0, last: [], refused: 0, trace: null }); };
+export const forgetPump = () => { PT.m = null; PT.gen++; PT.at = 0; Object.assign(PUMP, { runs: 0, idleMs: 0, gcs: 0, gcMs: 0, most: 0, last: [], refused: 0, trace: null, collect: null }); };
