@@ -234,10 +234,10 @@
   "life = L.rowlife * 1000, now = L.now;"
  ],
  [
-  "SM7-39 the click's bright processes leave the deleters out",
+  "SM7-39 the click's bright processes leave the deleters out (re-aimed MOD-2C6b: its line changed)",
   "tabs.js",
-  "      lensTouchers(le, sinceOf(now, { rowlife: life / 1000, floor }), out, e0);",
-  "      lensTouchers(le, sinceOf(now, { rowlife: life / 1000, floor }), out, le);"
+  "      lensTouchers(le, sinceOf(now, LF), out, e0, lit, fl);",
+  "      lensTouchers(le, sinceOf(now, LF), out, le, lit, fl);"
  ],
  [
   "SM7-40 the Inspector's dims wait for the layout (re-aimed by MEM-2C2)",

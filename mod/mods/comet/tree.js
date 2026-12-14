@@ -740,9 +740,13 @@ export function treeLayout(pic, o = {}) {
       if (unlit && !whole) return;
       // ((SHOW-M5) Through the lens: its touches of the kinds on (none: the whole space's untouched row).)
       const le = LENS && (!folder || fo) ? lensEntry(e0, LENS) : e0, e = le ?? e0;
-      const t = LENS && (le === null || unlit) ? null : lastOf(e), left = t === null || (folder && !fo) || !(t > LF.floor) ? 0 : Math.min(life, life - (now - t));
+      // ((MOD-2C6b, REV-MOD-2C6's Medium) Its Row life from its light (LIT), the floor by the touch's own time, as the index
+      // path has it: a search, a chip's lens, tracking, held rows and Dead boxes "gray" counted from the touch, 👁 and the
+      // death timer from the light. Its touchers bright by the same rule (lens.js lensTouchers' LIT).)
+      const t0 = LENS && (le === null || unlit) ? null : lastOf(e), t = t0 === null || LIT === null ? t0 : LIT(e.path, t0);
+      const left = t === null || (folder && !fo) || !(t0 > LF.floor) ? 0 : Math.min(life, life - (now - t));
       const live = left > 0;
-      if (bright !== null && live && !unlit) lensTouchers(e, sinceOf(now, LF), bright, e0);
+      if (bright !== null && live && !unlit) lensTouchers(e, sinceOf(now, LF), bright, e0, LIT, LF.floor);
       const isHeld = !live && held.size > 0 && held.has(e.path);
       if (!live && !isHeld && !(whole && mine)) return;
       let a = ABS.get(e.path);

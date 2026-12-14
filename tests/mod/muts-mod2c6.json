@@ -100,5 +100,41 @@
   "flow.js",
   "          if (!rr.mid) this.litSet(t.path, t.t, rr.first ?? rr.start + RIPPLE_MS);\n",
   "          if (!rr.mid) this.litSet(t.row.key + \"/\", t.t, rr.first ?? rr.start + RIPPLE_MS);\n"
+ ],
+ [
+  "M2C6b-0 (comment only, must survive) lensTouchers' words",
+  "lens.js",
+  " * its Row life from its light, its toucher bright with it.) */\n",
+  " * its Row life from its light, and its toucher bright with it.) */\n"
+ ],
+ [
+  "M2C6b-1a (MOD-2C6b item 1) the tree's whole path from the touch again (a lens, a search, held rows, Dead boxes \"gray\": f85e894c)",
+  "tree.js",
+  "t = t0 === null || LIT === null ? t0 : LIT(e.path, t0);",
+  "t = t0;"
+ ],
+ [
+  "M2C6b-1b (item 1) the lens's bright set from the touch (eza dimmed while its row is lit)",
+  "tree.js",
+  "lensTouchers(e, sinceOf(now, LF), bright, e0, LIT, LF.floor)",
+  "lensTouchers(e, sinceOf(now, LF), bright, e0)"
+ ],
+ [
+  "M2C6b-1c (item 1) a chip click's own bright set: its entries' life from the touch",
+  "tabs.js",
+  "t = t0 === null || lit === null ? t0 : lit(le.path, t0);",
+  "t = t0;"
+ ],
+ [
+  "M2C6b-1d (item 1) a chip click's own bright set: its touchers from the touch",
+  "tabs.js",
+  "lensTouchers(le, sinceOf(now, LF), out, e0, lit, fl)",
+  "lensTouchers(le, sinceOf(now, LF), out, e0)"
+ ],
+ [
+  "M2C6b-1e (item 1) lensTouchers takes no light (every caller from the touch)",
+  "lens.js",
+  "t >= since || (lit !== null && t > floor && lit(p, t) >= since)",
+  "t >= since"
  ]
 ]

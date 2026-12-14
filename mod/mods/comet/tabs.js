@@ -1,7 +1,7 @@
 import { kindTimesOf, kindsDone, lensEntry, lensTouchers } from "./lens.js";
 import { unseenAlerts } from "./view.js";
 // ((ROWLIFE-2C) Row life's floor: a change never brings dead rows back (FLOOR, ms: rowlife.js; none: -Infinity).)
-import { alive, sinceOf } from "./rowlife.js";
+import { floorFor, sinceOf } from "./rowlife.js";
 // (FTop, the flow redesign's top bar; contract.md "Started early") The tabs, the Whole Mac tab and the kind chips'
 // counts, as pure rules: main.js reads Herdr and shared state once and hands them here; draw.js draws what comes back.
 //
@@ -216,15 +216,16 @@ export class LiveCounts {
    * lensTouchers), from the live files kept here instead of a layout. Every entry live under a lens has a kind live, so
    * it's among them. (No search or tracking: their unlit entries aren't the tree's.) */
   brightUnder(lens, now, life, floor = -Infinity) {
-    const out = new Set();
+    // ((MOD-2C6b, REV-MOD-2C6's Medium) Each entry's Row life from its light (LIT), the floor by the touch: the tree's rule.)
+    const out = new Set(), lit = this.litFn(), LF = { rowlife: life / 1000, floor }, fl = floorFor(floor, now);
     for (const x of this.by.values()) {
       const e0 = x.e;
       if (!e0) continue;
       const le = lensEntry(e0, lens);
       if (!le) continue;
-      const t = Number.isFinite(le.last) ? le.last : typeof le.gone === "number" ? le.gone : null;
-      if (!alive(t, now, { rowlife: life / 1000, floor })) continue;
-      lensTouchers(le, sinceOf(now, { rowlife: life / 1000, floor }), out, e0);
+      const t0 = Number.isFinite(le.last) ? le.last : typeof le.gone === "number" ? le.gone : null, t = t0 === null || lit === null ? t0 : lit(le.path, t0);
+      if (t === null || !(t0 > fl) || !(life - (now - t) > 0)) continue;
+      lensTouchers(le, sinceOf(now, LF), out, e0, lit, fl);
     }
     return out;
   }

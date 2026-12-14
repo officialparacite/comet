@@ -60,15 +60,15 @@
   "      const le = e0, e = e0;"
  ],
  [
-  "SM5-10 every process bright",
+  "SM5-10 every process bright (re-aimed MOD-2C6b: its line changed)",
   "tree.js",
-  "      if (bright !== null && live && !unlit) lensTouchers(e, sinceOf(now, LF), bright, e0);",
+  "      if (bright !== null && live && !unlit) lensTouchers(e, sinceOf(now, LF), bright, e0, LIT, LF.floor);",
   "      if (bright !== null) for (const w of e0.who ?? []) bright.add(w[0]);"
  ],
  [
-  "SM5-11 a touch of long ago keeps its process bright",
+  "SM5-11 a touch of long ago keeps its process bright (re-aimed MOD-2C6b: its line changed)",
   "lens.js",
-  "  for (const w of Array.isArray(e?.who) ? e.who : []) if (Array.isArray(w) && typeof w[0] === \"string\" && (Number(w[3]) || 0) >= since) out.add(w[0]);",
+  "  for (const w of Array.isArray(e?.who) ? e.who : []) if (Array.isArray(w) && typeof w[0] === \"string\" && inLife(Number(w[3]) || 0, since, e.path, lit, floor)) out.add(w[0]);",
   "  for (const w of Array.isArray(e?.who) ? e.who : []) if (Array.isArray(w) && typeof w[0] === \"string\") out.add(w[0]);"
  ],
  [
