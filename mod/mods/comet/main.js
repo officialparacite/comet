@@ -4083,12 +4083,19 @@ export class Monitor {
     if (got && got.now === F.now && got.n === wait.size) { this.lookMeter = got.meter; return got.set; }
     const under = new Set();
     for (const r of L.rows ?? []) if (r.live && r.by != null && up(r, r.sens)) under.add(r.parent);
-    let held = null, lit = null;
+    let held = null, lit = null, sens = null;
+    // ((MOD-2C6c, REV-MOD-2C6b's nit) A way up ends at a folder already in the set it would join: the rest of the way is in it
+    // already (3,000 rows under shared folders walked the same ways again). A sensitive row's way stops sooner (at red
+    // folders), so those go last: a plain row's way never ends at a folder only a sensitive row's way reached.)
+    const walk = (r, s) => {
+      const w = wait.has(r.key);
+      for (let p = up(r, s); p; p = up(p, s)) { const set = w ? (held ??= new Set()) : (lit ??= new Set()); if (set.has(p.key)) break; set.add(p.key); }
+    };
     for (const r of L.rows ?? []) {
       if (!r.live || r.by == null || under.has(r.key)) continue;
-      const w = wait.has(r.key);
-      for (let p = up(r, r.sens); p; p = up(p, r.sens)) if (w) (held ??= new Set()).add(p.key); else (lit ??= new Set()).add(p.key);
+      if (r.sens) (sens ??= []).push(r); else walk(r, false);
     }
+    if (sens !== null) for (const r of sens) walk(r, true);
     if (held && lit) for (const p of lit) held.delete(p);
     // ((MOD-2C6c) A red folder held here keeps its meter's level alone (lookMeter: listMeters' goalOnly, in its colour now).
     // Its row, RED whatever its `by`, shows its red with its alert as redWaits says: held as last drawn, a red folder whose

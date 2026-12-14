@@ -62,7 +62,7 @@
 //      row under it that lights, never before its program's cable lands.
 //   (Part MOD-2C6c, REV-MOD-2C6b's issue 1: 24 under a live alert, red folders' meters waiting too; its issue 2: each folder
 //   meter judged by its width as drawn; its issue 3: 23 under 👁 with pictures coming, the kept index's lit paths dropped two
-//   pictures on.)
+//   pictures on; its nit: lookWaits' early stop against the whole walk.)
 //   node tests/mod/truth2c.mjs        (T2C_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-mod2c4.json's copy;
 //   T2C_PART: one part of 17; T2C_WAITING: 12's waiting cases)
 process.env.TZ = "UTC";
@@ -2399,7 +2399,49 @@ if (on(24)) {
     noErrors(w);
   }
   assert(!bad.length, `a folder's hue and meter change with the first row under it that lights, never before its program's cable lands (f85e894c: cfg/ and the project row's meter in eza's hue at the take, 600 ms before its cable landed; 7e55f377: under a live alert cfg/'s meter at the take) (${bad.join(" | ")})`);
-  pass("24 (MOD-2C6b, MOD-2C6c): a new program's hue and meter reach the folders above its rows with the first of them that lights, after its cable lands (one row, a burst, a deeper folder, red folders above a live alert; a row lit by its own touch not held for its rows), each folder meter judged by its end and its width as drawn");
+  // ((MOD-2C6c, REV-MOD-2C6b's nit) lookWaits' way up ends at a folder already in the set it would join, sensitive rows'
+  // ways last: the same held folders as the whole walk (7e55f377's, with the way up stopping at red folders only from a
+  // sensitive row), on a crafted layout in both orders (a sensitive row's way ends below a red folder that a plain row's way,
+  // through the same folder, goes on through) and on 5,000 random ones (a random tree and order, toucher, live, sens,
+  // sensIn, self and waits; no memo carried over).
+  {
+    const wholeWalk = (L, wait) => {
+      const R = L.row, up = (r, s) => { const p = r.parent == null ? null : R.get(r.parent); return p && p.by === r.by && !p.self && !(s && p.sensIn) ? p : null; };
+      if (![...wait.keys()].some(k => { const r = R.get(k); return r?.live && r.by != null && up(r, r.sens); })) return null;
+      const below = new Set();
+      for (const r of L.rows) if (r.live && r.by != null && up(r, r.sens)) below.add(r.parent);
+      let held = null, lit = null;
+      for (const r of L.rows) {
+        if (!r.live || r.by == null || below.has(r.key)) continue;
+        for (let p = up(r, r.sens); p; p = up(p, r.sens)) if (wait.has(r.key)) (held ??= new Set()).add(p.key); else (lit ??= new Set()).add(p.key);
+      }
+      if (held && lit) for (const p of lit) held.delete(p);
+      return held?.size ? held : null;
+    };
+    const sig = s => s ? [...s].sort().join(",") : "-", odd = [];
+    // (The red folders of the whole walk's set held for their meter alone: lookMeter.)
+    const one = (rows, wait, what) => {
+      const L = { rows, row: new Map(rows.map(r => [r.key, r])) }, me = { L, flow: { now: 1 } }, got = main.Monitor.prototype.lookWaits.call(me, wait), want = [...wholeWalk(L, wait) ?? []];
+      const rowsWant = want.filter(k => !L.row.get(k).sensIn), metersWant = want.filter(k => L.row.get(k).sensIn);
+      if (sig(got) !== sig(rowsWant.length ? rowsWant : null) || sig(me.lookMeter) !== sig(metersWant.length ? metersWant : null)) odd.push(`${what}: ${sig(got)} and ${sig(me.lookMeter)} (the whole walk: ${sig(rowsWant)} and ${sig(metersWant)})`);
+    };
+    const mk = (key, parent, o = {}) => ({ key, parent, by: "x", live: true, sens: false, sensIn: false, self: false, ...o });
+    const q = mk("q", null, { sensIn: true }), p = mk("p", "q"), r1 = mk("r1", "p", { sens: true }), r2 = mk("r2", "p"), both = new Map([["r1", 1], ["r2", 1]]);
+    one([q, p, r1, r2], both, "the sensitive row first");
+    one([q, p, r2, r1], both, "the sensitive row last");
+    // (mulberry32, seeded: the same layouts on every node.)
+    let seed = 24;
+    const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    for (let c = 0; c < 5000; c++) {
+      const rows = [], n = 2 + Math.floor(rnd() * 40);
+      for (let i = 0; i < n; i++) rows.push({ key: `k${i}`, parent: i ? `k${Math.floor(rnd() * i)}` : null, by: ["a", "b", "c", null][Math.floor(rnd() * 4)], live: rnd() < 0.8, sens: rnd() < 0.15, sensIn: rnd() < 0.3, self: rnd() < 0.1 });
+      for (let i = rows.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [rows[i], rows[j]] = [rows[j], rows[i]]; }
+      const wait = new Map(rows.filter(() => rnd() < 0.4).map(r => [r.key, 1]));
+      one(rows, wait.size ? wait : new Map([[rows[0].key, 1]]), `random layout ${c}`);
+    }
+    assert(!odd.length, `lookWaits' early stop holds the folders the whole walk does (${odd.length}: ${odd.slice(0, 3).join(" | ")})`);
+  }
+  pass("24 (MOD-2C6b, MOD-2C6c): a new program's hue and meter reach the folders above its rows with the first of them that lights, after its cable lands (one row, a burst, a deeper folder, red folders above a live alert; a row lit by its own touch not held for its rows), each folder meter judged by its end and its width as drawn; lookWaits' early stop holds what the whole walk does");
 }
 
 console.log(`truth2c.mjs: ${passed} sections passed`);

@@ -182,14 +182,14 @@
  [
   "M2C6b-4c (item 4) a folder held while any row giving it its look waits (a burst's first light doesn't let it go) (re-aimed MOD-2C6c: its line changed)",
   "main.js",
-  "      for (let p = up(r, r.sens); p; p = up(p, r.sens)) if (w) (held ??= new Set()).add(p.key); else (lit ??= new Set()).add(p.key);\n    }\n    if (held && lit) for (const p of lit) held.delete(p);\n",
-  "      for (let p = up(r, r.sens); p; p = up(p, r.sens)) if (w) (held ??= new Set()).add(p.key); else (lit ??= new Set()).add(p.key);\n    }\n"
+  "    if (sens !== null) for (const r of sens) walk(r, true);\n    if (held && lit) for (const p of lit) held.delete(p);\n",
+  "    if (sens !== null) for (const r of sens) walk(r, true);\n"
  ],
  [
   "M2C6b-4d (item 4) only the folder right above a waiting row held (the project row's meter in eza's hue early) (re-aimed MOD-2C6c: its line changed)",
   "main.js",
-  "      for (let p = up(r, r.sens); p; p = up(p, r.sens)) if (w)",
-  "      for (let p = up(r, r.sens); p; p = null) if (w)"
+  "for (let p = up(r, s); p; p = up(p, s)) {",
+  "for (let p = up(r, s); p; p = null) {"
  ],
  [
   "M2C6b-4e (item 4) a row lit by its own touch held for the rows under it (the project row's own light late) (re-aimed MOD-2C6c: its line changed)",
@@ -238,5 +238,17 @@
   "tree.js",
   "k.lid === lg.ix && (lg.n === k.ln || lg.n === k.ln + 1)) {",
   "k.lid === lg.ix && true) {"
+ ],
+ [
+  "M2C6c-4a (MOD-2C6c item 4) lookWaits walks the sensitive rows' ways in the list's order (a plain row's way ends at a folder a sensitive row's way, stopped below a red folder, reached first)",
+  "main.js",
+  "      if (r.sens) (sens ??= []).push(r); else walk(r, false);\n",
+  "      walk(r, Boolean(r.sens));\n"
+ ],
+ [
+  "M2C6c-4b (item 4) lookWaits' way up ends at a folder in either set (held or lit), not the one it would join",
+  "main.js",
+  "const set = w ? (held ??= new Set()) : (lit ??= new Set()); if (set.has(p.key)) break; set.add(p.key); }",
+  "if (held?.has(p.key) || lit?.has(p.key)) break; const set = w ? (held ??= new Set()) : (lit ??= new Set()); set.add(p.key); }"
  ]
 ]
