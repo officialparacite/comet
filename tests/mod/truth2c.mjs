@@ -1274,7 +1274,7 @@ if (on(16)) {
 // writes on), 6 ("read 1×" for a stat), 8 (joined spaces merged a content read into a details read).)
 if (on(17)) {
   const B = "1@1", E = "1@1/eza", P17 = process.env.T2C_PART ?? null, part = x => P17 === null || P17 === x;
-  // (T2C_PART=a|a2|a3|a4|a5|a6|b|c|d|e|f|g|h|i: that part alone, to see each fail on the mod before it.)
+  // (T2C_PART=a|a2|a3|a4|a5|a6|b|c|d|e|f|g|h|i|j: that part alone, to see each fail on the mod before it.)
   // ((MOD-2C4g) The rows drawn lit, what the files Inspector lists of KEYS and the chips' counts, frame by frame (16 ms, as
   // Herdr draws them) to the end of the flow's motion. A row is drawn lit once it's drawn and its light has come (not among
   // the rows the last render drew waiting: main.js rowWaits, rowsWait), and stays so while a newer touch's light waits
@@ -1693,6 +1693,33 @@ if (on(17)) {
     const fr = [...at0, ...await framesOf(w, keys)];
     const early = fr.filter(r => r.t < land && (r.lit || r.listed || r.eye)).concat(seen.filter(t => t < 0).slice(0, 1).map(t => ({ drawn: t }))), off = fr.filter(r => r.eye !== r.lit || r.off.length);
     assert(land !== null && libRow?.lib && !early.length && !off.length && fr.at(-1).lit === 3 && fr.at(-1).eye === 3, `Library reads on: a new cable's library row lit, listed and counted no sooner than the cable lands, 👁 and the files Inspector with the rows at every frame (5518df17: at the take) (${JSON.stringify({ land: land === null ? null : land - T, lib: libRow?.lib ?? null, early: early[0] ?? null, off: off[0] ?? null, end: fr.at(-1) })})`);
+    noErrors(w);
+  }
+  // (j) (Part MOD-2C4g, REV-MOD-2C4f's finding 6: a cut inside filesFollow) rv-cut.mjs's eza reading seven files 40 ms apart
+  // (a new cable), a cut in filesFollow's loop (Herdr stopping the turn: the check throws from its first held row's look-up,
+  // filesDue.get) as the first of them has lit: the frames after it list every row the tree draws lit within two (5518df17:
+  // 3-8 rows lit, 2 listed, for 38 frames, until a timer's relayout).
+  if (part("j")) {
+    const w = await treeWorld(), m = w.monitor(), T1 = H().clock + 50, keys = Array.from({ length: 7 }, (_, i) => `a${i + 1}.txt`);
+    await show(w, picture(1, T1, [proc(B, "bash", [], { started: T1 - 60_000 })], []));
+    for (let i = 0; i < 20; i++) await w.frame(16);
+    const T = H().clock + 50;
+    w.core.push(picture(2, T, [proc(B, "bash", [], { started: T1 - 60_000 }), proc(E, "eza", keys.map((p, i) => [p, "read", T - 300 + 40 * i]), { parent: B, started: T - 320 })], keys.map((p, i) => entry(p, [[E, "read", 1, T - 300 + 40 * i]]))));
+    for (let i = 0; i < 60 && m.pic?.seq !== 2; i++) await w.frame(16);
+    let armed = false, cut = false;
+    class CutMap extends Map { get(k) { if (armed && !cut) { cut = true; throw new Error("cut (truth2c §17(j))"); } return super.get(k); } }
+    m.filesDue = new CutMap(m.filesDue ?? []);
+    const ever = new Set(), lit = k => { const on = Boolean(w.byId(`row:${k}`)) && (!(m.rowsWait?.has(k)) || ever.has(k)); if (on) ever.add(k); return on; };
+    const off = [];
+    for (let i = 0; i < 150; i++) {
+      await w.frame(16);
+      const L = new Set((m.F?.rows ?? []).map(r => r.path)), on = keys.filter(lit);
+      if (!armed && on.length && m.filesHeldBack) armed = true;
+      if (cut && on.some(k => !L.has(k))) off.push(on.length - on.filter(k => L.has(k)).length);
+      if (i > 60 && !m.flow.moving(m.flow.now)) break;
+    }
+    w.h.errors = w.h.errors.filter(e => !/cut \(truth2c/.test(String(e)));
+    assert(cut && off.length <= 2 && keys.every(k => (m.F?.rows ?? []).some(r => r.path === k)), `a cut inside filesFollow: the files Inspector lists the rows drawn lit within two frames (5518df17: 38 frames short) (${JSON.stringify({ cut, framesShort: off.length })})`);
     noErrors(w);
   }
   pass("17 (MOD-2C4e): a new cable's ripples wait for it to land at / (/ lights then, its rows as their ripples arrive), the files Inspector and the 👁 chip follow the rows; fresh folders on a ripple's way show as its front reaches them; the close rule looks each toucher up once and passes over touches older than the close; a details read is said \"details read N×\" (History: \"read the details of\"); joined spaces merge a row's kinds key by key");

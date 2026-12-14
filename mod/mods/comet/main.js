@@ -5165,27 +5165,29 @@ export class Monitor {
   filesFollow(all) {
     const F = this.flow, L = this.L, settled = Boolean(F) && F.took === L, W = settled && !F.first && F.lightWaits ? F.lightWaits(F.now) : null;
     if (!settled) return all;
-    this.filesHeldBack = false; this.filesHeldKeys = null;
     // (DUE: each held row's light as it was first seen, the most it's held: a row touched again while its light waits, or
     // lit later with a newer ripple, joins at the first.)
     const due = this.filesDue ??= new Map();
-    if (!W?.size) { this.filesDrawn = all; due.clear(); return all; }
+    if (!W?.size) { this.filesHeldBack = false; this.filesHeldKeys = null; this.filesDrawn = all; due.clear(); return all; }
     for (const k of [...due.keys()]) if (!W.has(k)) due.delete(k);
-    let by = null, out = null, moved = false;
+    // ((MOD-2C4g, REV-MOD-2C4f's finding 6) What's held worked out in locals and set at the end: a cut in the loop (Herdr
+    // stopping a turn that ran too long) leaves the rows held as they were, so the next frame describes the Inspector again
+    // as they light; they were let go before the loop, and a cut there left it short of lit rows until a relayout.)
+    let by = null, out = null, moved = false, back = false, keys = null;
     for (let i = 0; i < all.length; i++) {
       const r = all[i];
       let t = r?.key != null ? W.get(r.key) : undefined;
       if (t !== undefined) { const d = due.get(r.key); if (d === undefined) due.set(r.key, t); else if (d < t) t = d; }
       if (t === undefined || !(t > F.now)) { if (out) out.push(r); continue; }
       out ??= all.slice(0, i);
-      this.filesHeldBack = true;
-      (this.filesHeldKeys ??= new Set()).add(r.key);
+      back = true;
+      (keys ??= new Set()).add(r.key);
       by ??= new Map((this.filesDrawn ?? []).map(x => [x.path, x]));
       const old = by.get(r.path);
       if (old) { out.push(old); if (old !== r) moved = true; }
     }
     const res = out === null ? all : moved ? out.sort(filesOrder) : out;
-    this.filesDrawn = res;
+    this.filesDrawn = res; this.filesHeldBack = back; this.filesHeldKeys = keys;
     return res;
   }
   // ((H2, SPEED-3) The files rows ALL whose tree row isn't gray (History on: a gray row's files are below the line): all of
