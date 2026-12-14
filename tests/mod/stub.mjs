@@ -235,11 +235,30 @@ const INIT_AMBIENT = process.env.COMET_STUB_INIT !== "bound";
 // said on stderr as the process ends, so one that comet's code catches still shows. STUB_PROVENANCE=0: no rule (to tell a
 // check that leaned on its absence).)
 export const COPY_RULE = process.env.STUB_PROVENANCE !== "0";
+// ((SHARE-2C, from REV-RENDERCUT-2Cc's probe rev-rendercut2cc/xsettle) Herdr's settle model, on by default (STUB_SETTLE=0:
+// off, as before): a host task's settle (an exec's answer, a sleep's end, an exec's time-out, a copy's close) runs in the
+// scope of the task's maker (its copy and view, taken at the call as Herdr's TaskState::new does), and the continuations it
+// frees run in that scope till the next macrotask (Herdr's resume drains every queued job inside it: scheduler.rs:822-859,
+// "a promise settled by another view resumes the task inside that view's call", mod.rs:9776-9778); a task, a sleep or a
+// timer made from such a continuation takes that scope's copy and view (owner_from_options' default,
+// current_application_generation). So a continuation one copy's settle frees runs the copy rule (COPY_RULE) as that copy:
+// cx.notify(entity) and set_props of another copy's entity are refused there, as Herdr refuses them.)
+export const SETTLE = process.env.STUB_SETTLE !== "0";
+let scopeTok = 0;
+export const settleNow = () => H().settleScope ?? null;
+const curScope = view => { const h = H(); if (h.copy) return { copy: h.copy, view: h.curView ?? view }; if (SETTLE && h.settleScope) return h.settleScope; return { copy: TASK.getStore() ?? null, view }; };
+function inScope(sc, fn) {
+  const h = H();
+  if (!SETTLE || !sc?.copy) return fn();
+  const tok = ++scopeTok;
+  h.settleScope = sc;
+  try { return fn(); } finally { setImmediate(() => { if (scopeTok === tok) h.settleScope = null; }); }
+}
 const COPY_REFUSED = [];
 export const copyRefused = () => COPY_REFUSED;
-const copyRefuse = (kind, view) => {
+const copyRefuse = (kind, view, cc = null) => {
   const h = H(), name = String(view?.constructor?.name ?? "?");
-  COPY_REFUSED.push({ kind, view: name, of: copyOf(view)?.id ?? null, by: h.copy?.id ?? null });
+  COPY_REFUSED.push({ kind, view: name, of: copyOf(view)?.id ?? null, by: (cc ?? h.copy)?.id ?? null, inCall: Boolean(h.copy), stack: String(new Error().stack).split("\n").slice(2, 14).map(l => l.trim().replace(/^at /, "").replace(/ \(.*$/, "")).join(" < ") });
   return new TypeError(kind === "notify" ? "cx.notify(entity) expects a live Entity from the current application" : "this Entity has been released and can no longer be updated");
 };
 process.on("exit", () => {
@@ -257,15 +276,15 @@ function makeCx(view, phase, lasting = false, ambient = false) {
       if (h.phase === "render") throw inRender("cx.notify()");
       if (target) { if (!target.__entity || target.released) throw new TypeError("cx.notify(entity) expects a live Entity");
         // ((RENDERCUT-2Cd) Herdr's copy rule (COPY_RULE): an entity of another copy than the call's is refused.)
-        if (COPY_RULE && h.copy && copyOf(target.view) !== h.copy) throw copyRefuse("notify", target.view);
+        { const cc = h.copy ?? (SETTLE ? h.settleScope?.copy : null); if (COPY_RULE && cc && copyOf(target.view) !== cc) throw copyRefuse("notify", target.view, cc); }
         dirty(target.view); }
       else if (ambient) { if (h.curView) dirty(h.curView); }
       else if (view) dirty(view);
     },
-    spawn(fn) { ok(); return spawn(view, fn); },
-    sleep(ms = 0) { ok(); return new Promise(r => h.timers.push({ at: h.clock + ms, fn: () => r(), view, sleep: true })); },
+    spawn(fn) { ok(); return spawn(SETTLE && !h.copy && h.settleScope ? h.settleScope.view : view, fn); },
+    sleep(ms = 0) { ok(); const sc = curScope(view); return new Promise(r => h.timers.push({ at: h.clock + ms, fn: () => r(), view: SETTLE && !h.copy && h.settleScope ? sc.view : view, sc, sleep: true })); },
     timer: {
-      after(ms, fn) { ok(); const t = { at: h.clock + Math.max(0, ms), fn, view, cancelled: false }; h.timers.push(t); return { cancel() { t.cancelled = true; } }; },
+      after(ms, fn) { ok(); const t = { at: h.clock + Math.max(0, ms), fn, view: SETTLE && !h.copy && h.settleScope ? h.settleScope.view : view, cancelled: false }; h.timers.push(t); return { cancel() { t.cancelled = true; } }; },
       every(ms, fn) { ok(); const t = { at: h.clock + ms, fn, view, every: ms, cancelled: false }; h.timers.push(t); return { cancel() { t.cancelled = true; } }; },
     },
     stop_propagation() { ok(); h.stopped = true; },
@@ -328,7 +347,7 @@ function mount(Class, props, parent) {
       if (h.phase === "render") throw inRender("Entity.set_props()");
       if (ent.released) throw new TypeError("this Entity has been released and can no longer be updated");
       // ((RENDERCUT-2Cd) Herdr's copy rule (COPY_RULE): an entity of another copy than the call's is refused.)
-      if (COPY_RULE && h.copy && copyOf(v) !== h.copy) throw copyRefuse("set_props", v);
+      { const cc = h.copy ?? (SETTLE ? h.settleScope?.copy : null); if (COPY_RULE && cc && copyOf(v) !== cc) throw copyRefuse("set_props", v, cc); }
       h.setProps.push(v);
       if (typeof v.update === "function") call(v, "event", pp => v.update(pp), [p]);
       dirty(v);
@@ -366,7 +385,9 @@ export function closeCopy(view) {
   return q;
 }
 async function closeOnce(h, view) {
-  const p = call(view, "event", cx => view.close?.(cx), [], true);
+  // ((SHARE-2C, the settle model) Herdr runs close in a Task scope of the closing copy and drains the jobs it frees there
+  // (lifecycle.rs:16-22, :56-76).)
+  const p = inScope({ copy: h.viewCopy.get(view) ?? null, view }, () => call(view, "event", cx => view.close?.(cx), [], true));
   await p;
   const copy = h.viewCopy.get(view);
   for (const [v, c] of h.viewCopy) if (c === copy) h.dead.add(v);
@@ -566,7 +587,7 @@ export function exec(command, args = [], opts = {}) {
   }
   // ((CRASH4, SHOW-M8) view: the copy whose task made the call (TASK), h.copy outside any task. show8.mjs and fakecore.mjs
   // read `rec.task ?? rec.view`, so checks that tell two copies' calls apart read this.)
-  const copy = TASK.getStore() ?? h.copy, rec = { command, args, opts, view: copy, limit, timedOut: false };
+  const sc0 = curScope(h.curView), copy = SETTLE ? (sc0.copy ?? TASK.getStore() ?? h.copy) : (TASK.getStore() ?? h.copy), rec = { command, args, opts, view: copy, task: TASK.getStore() ?? null, sc: sc0, limit, timedOut: false };
   h.execs.push(rec);
   h.events.push(`exec ${args.join(" ")}`);
   if (!(h.core && command === `${h.home}/.local/bin/comet-core`)) {
@@ -582,8 +603,11 @@ export function exec(command, args = [], opts = {}) {
     rec.timer = timer;
     // (A closed copy's exec never settles: Herdr drops it, its answer and its time-out with it.)
     const gone = () => h.deadCopies.has(copy);
+    // ((SHARE-2C, the settle model) Each exec settled in a turn of its own, as Herdr resumes each finished task on its own
+    // (scheduler.rs resume): two answers settled in one turn ran the second one's scope for the first one's continuation.)
+    const own = f => SETTLE ? setImmediate(() => { if (!rec.timedOut && !gone()) f(); }) : f();
     Promise.resolve().then(() => h.core.exec(args, opts, rec))
-      .then(v => { if (!rec.timedOut && !gone()) { timer.cancelled = true; resolve(v); } }, e => { if (!rec.timedOut && !gone()) { timer.cancelled = true; reject(e); } });
+      .then(v => { if (!rec.timedOut && !gone()) { timer.cancelled = true; own(() => inScope({ copy, view: sc0.view }, () => resolve(v))); } }, e => { if (!rec.timedOut && !gone()) { timer.cancelled = true; own(() => inScope({ copy, view: sc0.view }, () => reject(e))); } });
   });
 }
 // (Part P) Herdr's text files as v0.1.21 src/mod_files.rs has them, on a folder of the check's own that stands for
@@ -673,7 +697,7 @@ export async function advance(ms) {
     h.clock = Math.max(h.clock, due.at);
     if (due.every) due.at += due.every; else h.timers.splice(h.timers.indexOf(due), 1);
     if (h.dead.has(due.view) || h.deadCopies.has(due.copy)) continue;
-    if (due.sleep) { due.fn(); continue; }
+    if (due.sleep) { inScope(due.sc ?? (due.copy ? { copy: due.copy, view: due.view } : { copy: copyOf(due.view), view: due.view }), () => due.fn()); continue; }
     const was = [h.phase, h.copy], { cx } = makeCx(due.view, "task", true);
     h.phase = "task"; h.copy = copyOf(due.view); const cv0 = h.curView; h.curView = due.view;
     try { const p = TASK.run(copyOf(due.view), () => due.fn(cx)); if (p?.then) p.catch(e => h.errors.push(e)); } catch (e) { h.errors.push(e); }

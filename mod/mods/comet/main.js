@@ -64,7 +64,7 @@ import { DEFAULTS, DEAD, deadOf } from "./view.js";
 import { SETTINGS_AT, TRY } from "./filter.js";
 import { Filters, chipsSaid } from "./filter.js";
 import { lensLevel, unlistedOf } from "./lens.js";
-import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, TRACK, MARK, OPEN, OPEN_TIMEOUT } from "./nav.js";
+import { Nav, isFolder, isFile, byEngine, markOf, trackOf, record, sitsIn, paneShows, TRACK, MARK, OPEN, OPEN_TIMEOUT, prunePanes, PANES_PRUNE_MS } from "./nav.js";
 // ((FF) The flow in tree mode: flow.js keeps it, flowdraw.js draws it.)
 import { Flow, CABLES_MOST, rowFor } from "./flow.js";
 // ((P1) Tree mode's chrome at the videos' px: the top bar, its "…" menu, the hint line's and the body's sizes.)
@@ -122,7 +122,9 @@ import { presetsFor, sameIn } from "./settings.js";
 // ((M5) Row life read once, by the tree's own rule: tree.js's rowLifeOf and ROWLIFE (the same key, comet.rowlife).)
 import { History, HISTORY, historyOf, filesAt, agoOf, ageTickMs, procWords, fileWords } from "./history.js";
 // ((CRASH2) One background poll per space for every view (polls.js).)
-import { pollJoin, pollLeave, pollAsk, pollsNow, forgetPolls, pollsTakeOver, pollsCut } from "./polls.js";
+import { pollJoin, pollLeave, pollAsk, pollsNow, forgetPolls, pollsTakeOver, pollsCut, pollJoined, pollJoinMs } from "./polls.js";
+// ((SHARE-2C) One Book and one picture per space for every view of it (feed.js).)
+import { FEED_ON, feedJoin, feedLeave, feedJoinable, feedAsk, feedAskEnd, feedAskDrop, feedPublish, feedsTakeOver, feedsNow, forgetFeeds, JOIN_SLACK_MS, FEED_POLL_MS } from "./feed.js";
 import { takeOver as cachesTakeOver, keep } from "./build.js";
 // ((SPEED-2b) The visible set's change log of a picture: history.js, tabs.js's counts and files.js's rows follow it.)
 import { logOf, coldOf, coldParts } from "./treevis.js";
@@ -173,6 +175,8 @@ function takeOver() {
   pollsTakeOver();
   // ((CRASH4) And the build before's series tables (changes.js SHARES).)
   sharesTakeOver();
+  // ((SHARE-2C) And the build before's Feeds (feed.js).)
+  feedsTakeOver();
 }
 // $EDITOR (or $VISUAL) on the file, its words as git reads them, the file one
 // argument (RAM's Files' EDIT); a ~ or $TMPDIR path as comet writes it is
@@ -393,6 +397,9 @@ export const LOOP_CHECK_MS = 1000, LOOP_STUCK_MS = NEXT_TIMEOUT + STAGE_STUCK_MS
 // ((CRASH4) How long after a wait of the loop's (or the chain's, a poll's) ended it may go without going on: its going on is
 // the next job after the reaction that notes the end, so a second means it was cut off.)
 export const LOOP_BACK_MS = 1000;
+// ((SHARE-2C) An answer that came while another view applied one to the space's Book waits at most this long for that one's
+// picture (woken at once, in this copy, when it's published).)
+export const FEED_BUSY_MS = 500;
 // ((CRASH4) The loop's longest sleep (a "missing" answer's 10 s) and STAGE_STUCK_MS: silent longer in a sleep, it's cut off.)
 export const SLEEP_STUCK_MS = 10000 + STAGE_STUCK_MS;
 const HISTORIES = new Map();
@@ -412,6 +419,22 @@ const lateUsed = B => { const id = B?.space, L = id == null ? undefined : LATES.
 // ((MOD-2C3b, finding 5) The stores the live views' Books hold (PARTS: this build's views; a closed one has left it).)
 // ((MOD-2C3c) BUT's left out, when given: the stores the other live views hold.)
 const lateHeld = (but = null) => { const S = new Set(); for (const m of PARTS.values()) if (m !== but && m?.book?.late) S.add(m.book.late); return S; };
+// ((MOD-2C3, REV-ROWLIFE2 finding 3) Row life's changes as a reader at NOW takes them (rowlife.js stepsOf), parsed once a
+// list (O.stepsMemo: a view's, or a Feed's Book's): the shared value as read is a new copy every time, so it's known again
+// by its length and its first and last change (changes are only added at the end and let go from the front: the same
+// ends, the same list); a list that had one from the future, or whose newest is from the future now (a clock set back), is
+// parsed again.)
+function stepsIn(O, now) {
+  const v = shared(STEPS_KEY), C = O.stepsMemo, a = Array.isArray(v) ? v : null, k = a ? `${a.length}:${JSON.stringify(a[0] ?? null)}:${JSON.stringify(a[a.length - 1] ?? null)}` : "";
+  if (C && C.k === k && C.whole && !(C.list.at(-1)?.[0] > Math.max(now, Date.now()))) return C.list;
+  const list = stepsOf(v, now);
+  O.stepsMemo = { k, list, whole: list.length === (a?.length ?? 0) };
+  return list;
+}
+// ((SHARE-2C) A Feed's Book's Row life in ms and its rule ({rowlife, floor, steps}), as a view's Book reads them
+// (Monitor.newBook), from the shared values alone; the rule's steps memo its own.)
+const feedLife = () => rowLifeOf(stepLifeOf(shared(ROWLIFE))) * 1000;
+const feedRule = () => { const memo = {}; return () => { const n = Date.now(); let st; return { rowlife: rowLifeOf(stepLifeOf(shared(ROWLIFE))), floor: floorFor(shared(FLOOR_KEY), n), get steps() { return st ??= stepsIn(memo, n); } }; }; };
 // ((MOD-2C3e, REV-MOD-2C3d finding 3) Answer A's reading of comet-core's lag, at every answer of every view
 // (comet-core's lag is its own, one for every space): each store no live view holds that keeps more than LEFT_MOST
 // pairs (a store left in the middle of a flood) lets go what no late window can reach once comet-core is past it
@@ -440,6 +463,8 @@ export const FRAMES = { keys: true, chips: true };
 export const forgetHistories = () => HISTORIES.clear();
 // ((CRASH2) For the checks: the background polls by space; TEST-ONLY, a check's world starts with none.)
 export { pollsNow, forgetPolls };
+// ((SHARE-2C) For the checks: the Feeds by space; TEST-ONLY, a world starts with none; the switch (off: a Book a view).)
+export { feedsNow, forgetFeeds, FEED_ON, PANES_PRUNE_MS };
 // ((R2F-a) Whether a view's History H keeps any added space (its joins: shown space -> [ids]).)
 const joinsIn = H => [...(H?.joins?.values() ?? [])].some(l => Array.isArray(l) && l.length > 0);
 export const MOMENT_GONE_MS = 400, MOMENT_TOP = 12 * U, UNFOLD_MOST = 200;
@@ -524,7 +549,8 @@ export class Monitor {
     this.book = this.newBook(this.space?.id ?? null);
     this.noChanges = false;
     this.noChangesRun = null;
-    this.changesWhole = false;
+    // ((SHARE-2C) A Feed's (its Book's state, every view's) as it stands.)
+    if (!this.feed) this.changesWhole = false;
     this.changesLog = [];
     this.changesN = { changes: 0, whole: 0, refused: 0, misfit: 0 };
     this.kbAt = kbAt(shared(KB_BACK));
@@ -659,6 +685,8 @@ export class Monitor {
     // ((GR1) Dead boxes, go or gray (shared comet.dead: the whole-space button, Settings › Map, the Look menu): a change lays the map out again.)
     this.deadKey = JSON.stringify(shared(DEAD) ?? null);
     if (checking()) return;
+    // ((SHARE-2C) comet.panes's records of panes Herdr no longer has let go as a copy starts (nav.js prunePanes).)
+    prunePanes(); this.prunedAt = Date.now();
     cx.spawn(async cx => this.commands(cx));
     // (Only a copy that watches a space here asks comet-core anything: asksCore is set as its loop first starts.)
     this.asksCore = false;
@@ -710,6 +738,8 @@ export class Monitor {
     // ((CRASH4) A job cut off, seen from the marks it left: undone and gone on from at once (cutOff).)
     this.cutOff(cx);
     const now = Date.now();
+    // ((SHARE-2C) comet.panes's records of panes Herdr no longer has let go, at most once a PANES_PRUNE_MS (nav.js).)
+    if (!(now - (this.prunedAt ?? -Infinity) < PANES_PRUNE_MS)) { this.prunedAt = now; prunePanes(); }
     // ((CRASH4, the CRASH3 review's issue 6) A loop waiting on a chain let go (stagingNow): started again at once. The
     // silence's 45 s is for a loop waiting on an ask (an exec may take NEXT_TIMEOUT) or of no known wait; one in a sleep
     // gets its longest sleep and STAGE_STUCK_MS.)
@@ -719,12 +749,13 @@ export class Monitor {
     for (const [id, b] of this.bg ?? []) {
       // ((CRASH5, REV-CRASH4 finding 2) An ask of this poll whose exec settled LOOP_BACK_MS ago and that never ended (its
       // answer's reading cut off): ended with nothing, so every view waiting on it asks again at once (its loop wasn't cut).)
-      if (!b.stop && b.poll) { const n = pollsCut(b.poll, LOOP_BACK_MS, now); if (n) { this.cuts = (this.cuts ?? 0) + n; this.stuckPolls = (this.stuckPolls ?? 0) + n; } }
+      // ((SHARE-2C) Its own record's asks only: their promise settled here, in this copy.)
+      if (!b.stop && b.poll) { const n = pollsCut(b.poll, LOOP_BACK_MS, now, b); if (n) { this.cuts = (this.cuts ?? 0) + n; this.stuckPolls = (this.stuckPolls ?? 0) + n; } }
       // ((CRASH4) A background poll's loop at work with nothing running, or its wait ended LOOP_BACK_MS ago with no beat
       // since (bgLoop's marks): replaced at once, as one silent for BG_STUCK_MS.)
       const cut = !b.stop && (b.work || (b.on && b.back != null && now - b.back >= LOOP_BACK_MS));
       if (b.stop || (!cut && now - (b.at ?? now) <= BG_STUCK_MS)) continue;
-      const nb = pollJoin(id);
+      const nb = pollJoin(id, this);
       Object.assign(nb, { pic: b.pic, got: b.got, seq: b.seq, run: b.run });
       this.bg.set(id, nb);
       pollLeave(b, true);
@@ -740,7 +771,8 @@ export class Monitor {
     this.loopWork = 0; this.loopOn = null; this.loopBack = null;
     // ((MERGE-2M) A changes answer the old loop was applying in slices let go before the new one asks: its first answer
     // would else meet that job (a misfit: "another changes answer was being applied"); the Book's next picture is whole.)
-    if (this.book?.job) { this.book.clear("its loop was started again mid-apply"); this.changesWhole = true; }
+    // ((SHARE-2C) This view's own apply only: another view's of the space's Book goes on.)
+    if (this.book?.job && this.book.job.by === this) { this.book.clear("its loop was started again mid-apply"); this.changesWhole = true; }
     if (checking() || this.closed) return;
     this.looping = true;
     const gen = this.gen, run = this.loopRun;
@@ -852,7 +884,9 @@ export class Monitor {
     this.chainWork = 0; this.chainBack = null;
     this.queued = null;
     if (c.loop || waits || (this.looping && this.loopWork > 0)) {
-      this.book.clear("a job Herdr cut off"); this.changesWhole = true;
+      // ((SHARE-2C) A space's Book shared by its views let go only when it was this view's apply that was cut (its job):
+      // another view's apply goes on, and the loop started again takes the Feed's newest picture at once.)
+      if (!this.feed || this.book.job?.by === this) { this.book.clear("a job Herdr cut off"); this.changesWhole = true; }
       this.loopAgain(cx);
     } else this.bookUndrawn();
     // (What's drawn worked out again from the drawn fields now (a commit cut after its swap left the files Inspector's
@@ -901,10 +935,11 @@ export class Monitor {
     this.run = null;
     // ((MOD-2C2, REV-MOD-2C1 finding 4) The memos with them (alertsMoved), as fail() does.)
     this.alertsMoved();
-    // ((MD) Another space: its own held picture.) ((CRASH4) The space before's series table left.)
-    this.book?.leave();
+    // ((MD) Another space: its own held picture.) ((CRASH4) The space before's series table left.) ((SHARE-2C) Its Feed's
+    // holder no more; the new space's Feed joined (its Book's state as it stands).)
+    this.bookLeave();
     this.book = this.newBook(this.space?.id ?? null);
-    this.changesWhole = false;
+    if (!this.feed) this.changesWhole = false;
     this.changesMisfits = 0;
     this.sel = null;
     this.always = null;
@@ -1007,7 +1042,19 @@ export class Monitor {
       // window is hidden nothing draws: asked with what was drawn.) ((MERGE-2M) Each frame's wait is a wait to the cut watch
       // (idle), as the loop's other sleeps.)
       for (let i = 0; i < LAG_DRAW_WAITS && this.lagDue() && hostWindow()?.visible !== false; i++) { await idle(cx.sleep(FRAME_MS), "sleep"); if (stale()) return; }
-      const way = this.changesWay(), args = ["next", "--space", this.space.id];
+      // ((SHARE-2C) The space's Feed holds a picture this view hasn't taken (another view's answer, or one handed before this
+      // view joined: a pane docked beside the layout has the layout's picture at once, no whole picture of its own): taken
+      // now, nothing asked. Its --unfold folders the asker's (this view's too once it has taken the same pictures).)
+      const F = this.feed;
+      let a, way, unfolds, args = null, mine = null, pub = false, answered = 0;
+      if (F?.pic && F.n !== this.feedN) {
+        this.feedN = F.n; way = this.changesWay(); unfolds = F.meta?.unfolds ?? this.nav.unfolds();
+        this.feedTakes = (this.feedTakes ?? 0) + 1;
+        a = { ok: true, answer: F.pic, fed: true };
+        // ((SHARE-2C) comet-core's settings read as when the copy first asks (below).)
+        if (!this.settingsRead) { this.settingsRead = true; cx.spawn(async cx => this.readSettings(cx)); }
+      } else {
+      way = this.changesWay(); args = ["next", "--space", this.space.id];
       // ((MD) The held picture's digest worked out a little a turn before changes are asked against it (a whole picture's
       // is ~27 ms at once in Herdr's engine; the first changes answer would pay it in one turn): a chunk, then the loop's
       // checks again.)
@@ -1030,9 +1077,10 @@ export class Monitor {
       // the drawn seq gone, no --after: answered at once); else the engine waits for something newer (r2fe.mjs: the
       // engine back, nothing drawn for its 20 s).)
       const blank = this.seq === null && named.seq !== null && way !== "whole";
-      args.push("--wait", String((this.asap && this.seq !== null) || blank ? 0 : Date.now() < this.quickUntil ? QUICK_WAIT : WAIT));
+      const waits = (this.asap && this.seq !== null) || blank ? 0 : Date.now() < this.quickUntil ? QUICK_WAIT : WAIT;
+      args.push("--wait", String(waits));
       this.asap = false;
-      const unfolds = this.nav.unfolds();
+      unfolds = this.nav.unfolds();
       for (const p of unfolds) args.push("--unfold", p);
       // ((MD) What changed since the picture held, or a whole picture whose entries carry v (the Book's start).) ((SHOW-M8,
       // changes-protocol.md's last section) With the badge's seconds the bar drew last (0: none): comet-core answers a
@@ -1041,19 +1089,45 @@ export class Monitor {
       // ((MOD-2C1, REV-MOD-2C finding 7) Not to an engine that refused it (one from before ENG-LAG4): --changes asked all
       // the same (ENG-LAG4 §6), the badge then moving with pictures only.)
       if (way && this.noLagDrawn) args.splice(args.indexOf("--lag-drawn"), 2);
+      // ((SHARE-2C) Another view of the space waits on an ask with these words (all but --wait: the same picture named, the
+      // same folders, the same badge seconds) that answers no later than this one would: waited on as data, on this view's
+      // own sleep and wake (feedRun wakes it, in this copy, once that answer's picture is the Feed's or the ask is given
+      // up), then from the top, where the Feed's picture is taken. Else this view's own ask, which others may wait on.)
+      const key = F ? JSON.stringify(args.filter((x, i) => x !== "--wait" && args[i - 1] !== "--wait")) : null;
+      const J = F ? feedJoinable(F, key, this, waits) : null;
+      if (J) {
+        if (!this.settingsRead) { this.settingsRead = true; cx.spawn(async cx => this.readSettings(cx)); }
+        J.waiters.add(this);
+        this.feedWaits = true; this.feedJoins = (this.feedJoins ?? 0) + 1;
+        await idle(Promise.race([cx.sleep(Math.max(STAGE_GAP_MS, Math.min(FEED_POLL_MS, J.at + J.wait * 1000 + JOIN_SLACK_MS - Date.now()))), new Promise(r => { this.wake = r; })]), "ask");
+        this.feedWaits = false; J.waiters.delete(this);
+        if (stale()) return;
+        this.wake = null;
+        continue;
+      }
       // The call waits up to 20 s for something new; a change of the folders to unfold doesn't wait
       // for it (its answer, made for the folders before, is left aside: undefined here).
       // ((CRASH4) Its exec's end marked at once (core's BACK, the token of the wait below): a cut-off of the answer's
       // reading is seen too.)
       const tok = this.loopTokN = (this.loopTokN ?? 0) + 1;
       const call = core(args, NEXT_TIMEOUT, back(tok));
+      mine = F ? feedAsk(F, key, this, waits) : null;
       this.askAt = Date.now();
       this.asks++;
       // (comet-core's settings, read once the copy first asks comet-core for a picture, and again as they change:
-      // render watches comet.settings.at; never for a space comet doesn't watch from here.)
+      // render watches comet.settings.at; never for a space comet doesn't watch from here.) ((SHARE-2C) Or first takes its
+      // space's picture from its Feed, or waits on another view's ask: above.)
       if (!this.settingsRead) { this.settingsRead = true; cx.spawn(async cx => this.readSettings(cx)); }
       call.then(() => { this.asks--; }, () => { this.asks--; });
-      const a = await idle(Promise.race([call, new Promise(r => { this.wake = r; })]), "ask", tok);
+      // ((SHARE-2C) Woken too, in this copy, by another view's answer published meanwhile (the Book moved on: this one's
+      // would no longer fit it), and the Feed's picture taken then.)
+      this.feedWaits = Boolean(F);
+      a = await idle(Promise.race([call, new Promise(r => { this.wake = r; })]), "ask", tok);
+      this.feedWaits = false;
+      }
+      // ((SHARE-2C) This view's ask, unless its answer's picture is published below: given up, the views waiting on it woken
+      // (in their copies) to ask themselves. (A finally: a continue or a return on the way gives it up too.))
+      try {
       if (stale()) return;
       this.wake = null;
       if (a === undefined) continue;
@@ -1082,14 +1156,22 @@ export class Monitor {
       // ((S2A) The pace runs from a picture's answer: the next ask waits until PACE_MS after it (when it cost PACE_WORK_MS
       // or more: set once it's taken), so pictures are taken at most once a pace while they keep coming, and the ask is out
       // again when a quiet spell ends; any other answer asks at once.)
-      const answered = Date.now();
+      answered = Date.now();
       this.paceOn = false;
       // ((MD) A changes answer applied to the Book's picture (the whole picture handed on, with its delta); one that doesn't
       // check out lets the Book go and a whole picture is asked at once, why logged (nothing on screen). A whole picture
       // asked with --changes is the Book's from now on.)
       // (Every picture goes through the Book: a whole one is placed in its order (the E10 review's finding 5: the same order
-      // whether a picture comes whole or as changes).)
-      if (a.ok) {
+      // whether a picture comes whole or as changes).) ((SHARE-2C) A picture taken from the Feed is the Book's already.)
+      if (a.ok && !a.fed) {
+        // ((SHARE-2C) An answer that no longer fits the space's Book: another view's answer moved it on (changes after an
+        // older picture than the Book's, a whole picture older than its own), or another view's apply goes on: dropped,
+        // not applied (that would be a misfit, a whole picture asked for every view); the Feed's picture is taken from the
+        // top (after that apply is published: a wait to it, woken in this copy).)
+        const fit = F ? this.feedFits(a.answer) : "ok";
+        if (fit !== "ok") this.feedDrops = (this.feedDrops ?? 0) + 1;
+        if (fit === "moved") { this.asap = true; continue; }
+        if (fit === "busy") { const until = Date.now() + FEED_BUSY_MS; this.feedWaits = true; while (this.book?.job && this.book.job.by !== this && Date.now() < until && this.feed?.n === this.feedN) { await idle(Promise.race([cx.sleep(FEED_POLL_MS), new Promise(r => { this.wake = r; })]), "sleep"); if (stale()) { this.feedWaits = false; return; } this.wake = null; } this.feedWaits = false; this.asap = true; continue; }
         // ((CRASH2's place for SHOW-M2's apply in slices; MERGE-2M) A big answer's apply goes on a slice a turn (changesTake):
         // the next slice after `await idle(cx.sleep(STAGE_GAP_MS), "sleep"); if (stale()) ...` until changesTake hands the
         // whole picture. stale() beats (loopCheck), so a loop that's slicing is never taken for one cut off; a cut mid-slice
@@ -1099,7 +1181,10 @@ export class Monitor {
         if (pic === undefined) return;
         if (pic === null) { this.asap = true; continue; }
         a.answer = pic;
+        // ((SHARE-2C) The space's picture from now: its Feed's (numbered), every other view waiting woken in its own copy.)
+        if (F && pic?.kind === "picture") { this.feedN = feedPublish(F, pic, { unfolds, read: Number.isFinite(a.ms) ? a.ms : 0, wall: Number.isFinite(a.wall) ? a.wall : 0 }, this); pub = true; feedAskEnd(F, mine); }
       }
+      } finally { if (mine && !pub) feedAskDrop(F, mine, this); }
       if (a.ok && a.answer.kind === "picture") {
         try {
           this.askedFor.set(a.answer, JSON.stringify(unfolds));
@@ -1108,7 +1193,11 @@ export class Monitor {
           this.parseWall = Number.isFinite(a.wall) ? a.wall : 0;
           // ((S2A) Its work in stages, each on its own turn (takeStaged): the loop asks again once it's drawn.)
           // ((MOD-2C6) A new picture's draw asked for at its commit (stageCommit), no longer here once the chain returns.)
-          await idle(this.takeStaged(a.answer, cx), "chain");
+          // ((SHARE-2C) Marked taken from the Feed for takeStaged's rule, for that call alone.)
+          this.fedTake = Boolean(a.fed);
+          const took = this.takeStaged(a.answer, cx);
+          this.fedTake = false;
+          await idle(took, "chain");
           if (stale()) return;
           this.paceFrom = answered;
           this.paceOn = (this.workWas ?? 0) >= PACE_WORK_MS;
@@ -1191,6 +1280,8 @@ export class Monitor {
       let pic = null;
       if (way) {
         const job = B.applyJob(a, key);
+        // ((SHARE-2C) Its view: a Book shared by the space's views is let go only by the view whose apply it is.)
+        job.by = this;
         // ((RENDERCUT-2C) The pump before each slice's turn (pump.js).)
         while ((pump("apply"), pic = job.run(slice ? undefined : Infinity)) === undefined) {
           if (await slice()) continue;
@@ -1250,18 +1341,31 @@ export class Monitor {
   // a picture is late by the threshold of the Row life it was made under.)
   // ((MOD-2C3, REV-ROWLIFE2 finding 3) Its changes read only when the Book asks for them (its steps: the floor's way, right
   // after a change), at most once a hand, and parsed once a list (stepsNow): every hand read and copied the whole list.)
-  newBook(id) { return new Book(this.lateOf(id), () => this.histLife() * 1000, id ?? null, () => { const n = Date.now(), me = this; let st; return { rowlife: this.histLife(), floor: floorFor(shared(FLOOR_KEY), n), get steps() { return st ??= me.stepsNow(n); } }; }); }
+  // ((SHARE-2C) Space ID's one Book, in its Feed (feed.js), shared by every view of the space: this view among its holders
+  // (the Feed made, with a Book whose Row life and rule are read from the shared values alone, when the space has none:
+  // no view is kept by it, so a closed first holder isn't held). Whole Mac and no space: a Book of the view's own, as
+  // before (Whole Mac's picture gets this view's stopped terminals' processes ended: macSeen).)
+  newBook(id) {
+    const L = this.lateOf(id);
+    if (id != null && FEED_ON.on && !isMac(id)) {
+      const F = feedJoin(id, this, () => new Book(L, feedLife, id, feedRule()));
+      this.feed = F; this.feedN = null;
+      return F.book;
+    }
+    this.feed = null; this.feedN = null;
+    return new Book(L, () => this.histLife() * 1000, id ?? null, () => { const n = Date.now(), me = this; let st; return { rowlife: this.histLife(), floor: floorFor(shared(FLOOR_KEY), n), get steps() { return st ??= me.stepsNow(n); } }; });
+  }
+  // ((SHARE-2C) This view's Book let go: its Feed's holder no more (the Feed, its Book's series table with it, goes with its
+  // last holder: feed.js feedLeave); a Book of its own leaves its series table, as before.)
+  bookLeave() { if (this.feed) { feedLeave(this.feed, this); this.feed = null; } else this.book?.leave(); }
+  // ((SHARE-2C) Whether a whole picture is asked next: the space's Book's state (its Feed's), else this view's.)
+  get changesWhole() { return this.feed ? this.feed.whole === true : this.ownWhole === true; }
+  set changesWhole(v) { if (this.feed) this.feed.whole = Boolean(v); else this.ownWhole = Boolean(v); }
   // ((MOD-2C3, REV-ROWLIFE2 finding 3) Row life's changes as a reader at NOW takes them (rowlife.js stepsOf), parsed once a
   // list: the shared value as read is a new copy every time, so it's known again by its length and its first and last
   // change (changes are only added at the end and let go from the front: the same ends, the same list); a list that had
   // one from the future, or whose newest is from the future now (a clock set back), is parsed again.)
-  stepsNow(now) {
-    const v = shared(STEPS_KEY), C = this.stepsMemo, a = Array.isArray(v) ? v : null, k = a ? `${a.length}:${JSON.stringify(a[0] ?? null)}:${JSON.stringify(a[a.length - 1] ?? null)}` : "";
-    if (C && C.k === k && C.whole && !(C.list.at(-1)?.[0] > Math.max(now, Date.now()))) return C.list;
-    const list = stepsOf(v, now);
-    this.stepsMemo = { k, list, whole: list.length === (a?.length ?? 0) };
-    return list;
-  }
+  stepsNow(now) { return stepsIn(this, now); }
   lateOf(id) {
     // ((MOD-2C3) The build's stores (LATES), not this copy's.)
     const M = LATES;
@@ -1357,7 +1461,9 @@ export class Monitor {
     if (q) { pic = q.pic; this.parseMs = q.read; this.parseWall = q.wall; }
     // (Light work fits one turn (the picture before took under STAGE_WORK_MS, this answer's reading under STAGE_READ_MS,
     // wall time): taken at once, as before.)
-    if ((this.workWas ?? 0) < STAGE_WORK_MS && (this.parseWall ?? 0) < STAGE_READ_MS) { this.take(pic, cx); return; }
+    // ((SHARE-2C) But a space's first big picture taken from its Feed (fedTake: another view's answer, no reading here) in
+    // stages, as its asker's: its cold tree in one turn runs past Herdr's limits.)
+    if ((this.workWas ?? 0) < STAGE_WORK_MS && (this.parseWall ?? 0) < STAGE_READ_MS && !(this.fedTake && this.splitsCold({ pic }))) { this.take(pic, cx); return; }
     await this.stagedJobs({ pic, read: null }, cx);
   }
   // ((CRASH2, the review's L4) The queued picture, let go of: it if it's newer than PIC (the same run), else null.)
@@ -2342,7 +2448,7 @@ export class Monitor {
     // came through.)
     for (const id of this.bg.keys()) if (!want.has(id)) HISTORIES.get(this.histKey())?.unshare?.(id);
     for (const [id, b] of this.bg) if (!want.has(id)) { pollLeave(b); this.bg.delete(id); }
-    for (const id of want) if (!this.bg.has(id)) { const b = pollJoin(id); this.bg.set(id, b); cx.spawn(async cx => this.bgLoop(b, cx)); }
+    for (const id of want) if (!this.bg.has(id)) { const b = pollJoin(id, this); this.bg.set(id, b); cx.spawn(async cx => this.bgLoop(b, cx)); }
     // ((CRASH) A space added to the view since its last picture, whose picture wasn't kept (bgLoop): asked for it now.)
     for (const id of j0) { const b = this.bg.get(id); if (b && b.got && b.pic === null && b.seq !== null) { b.seq = null; b.wake?.(); } }
     const j = this.joinedNow(), keep = j.filter(id => tabs.some(t => t.id === id));
@@ -2366,9 +2472,16 @@ export class Monitor {
       const args = ["next", "--space", b.id];
       if (b.seq !== null) args.push("--after", String(b.seq));
       if (b.seq !== null && b.run !== null) args.push("--run", String(b.run));
-      args.push("--wait", String(b.seq === null ? 0 : WAIT));
+      const waits = b.seq === null ? 0 : WAIT;
+      args.push("--wait", String(waits));
       // ((CRASH2) Another view's ask of the same picture of the space, if one is waiting: one answer for both (pollAsk).)
-      const a = await idle(Promise.race([pollAsk(b, args, NEXT_TIMEOUT), new Promise(r => { b.wake = r; })]), "ask");
+      // ((SHARE-2C, REV-RENDERCUT-2Cc question 3) Waited on as data: this record's own sleep and wake (woken in this copy
+      // when that ask ends: feedRun), then the answer kept on it; never the other view's promise, whose settle would go
+      // on with this loop in that view's copy.)
+      const q = pollAsk(b, args, NEXT_TIMEOUT, waits);
+      let a;
+      if (q.join) { await idle(Promise.race([cx.sleep(pollJoinMs(q.join)), new Promise(r => { b.wake = r; })]), "ask"); a = pollJoined(b, q.join); }
+      else a = await idle(Promise.race([q.p, new Promise(r => { b.wake = r; })]), "ask");
       b.work = true; b.on = null; b.back = null;
       b.wake = null;
       if (b.stop || this.closed) return;
@@ -2929,8 +3042,9 @@ export class Monitor {
     // ((RENDERCUT-2Cc, REV-RENDERCUT-2C's issue 9) And a cut render's mark that names this copy: with no other comet render to
     // come, it kept this Monitor.)
     if (RENDERING?.m === this) RENDERING = null;
-    // ((CRASH4) Its series table left: gone with the space's last view.)
-    this.book?.leave();
+    // ((CRASH4) Its series table left: gone with the space's last view.) ((SHARE-2C) Its Feed's holder no more: the Feed
+    // goes with the space's last view, and the asks of this copy others waited on are given up, those views woken.)
+    this.bookLeave();
     // ((MOD-2C3b, REV-MOD-2C3 finding 7) Its space's late store rests (its copies let go, each path's arrival kept, as at a
     // switch away: lateOf): kept for the build, a closed view's late copies stayed to its end (~5 MB in node for 4,000). A
     // view of the space still open makes its copies again once.)
@@ -3891,6 +4005,34 @@ export class Monitor {
       for (const ent of asks ?? []) { try { c.notify(ent); } catch (_) { /* its build reloaded */ } }
       if (twice) this.cutSafe(c);
     });
+  }
+  // ((SHARE-2C) Woken from another copy (feed.js: an answer its loop waited on published, or that ask given up; polls.js the
+  // same for its background polls): its root drawn again through its own Task cx (Comet.feedWake), and that render's 0 ms
+  // timer, in this copy's scope, wakes the waits (feedRun). Its promises are never settled from the other copy: Herdr would
+  // go on with its loop in that copy's scope, where cx.notify(entity) and set_props refuse this copy's parts.)
+  feedWake() { if (this.closed) return; this.feedWoken = true; this.root?.feedWake?.(); }
+  // ((SHARE-2C) From the copy's root render (Comet.render, this copy's scope), as cutRun: the loop's wait on its Feed (only
+  // while it still waits on one: feedWaits) and its background polls' waits on another view's ask (b.woken) woken from a
+  // 0 ms timer of that render. Each root render while woken starts one; the first that fires takes them all.)
+  feedRun(cx) {
+    if (!this.feedWoken) return;
+    cx?.timer?.after?.(0, () => {
+      if (!this.feedWoken || this.closed) return;
+      this.feedWoken = false;
+      if (this.feedWaits) this.wake?.();
+      for (const b of this.bg?.values() ?? []) if (b.woken) { b.woken = false; b.wake?.(); }
+    });
+  }
+  // ((SHARE-2C) Whether answer X still fits the space's Book (this view's Feed's): "busy", another view's apply of an answer
+  // goes on; "moved", another view's answer moved the Book past the picture X was asked after (changes after an older one,
+  // or a whole picture older than the Book's of the same run); else "ok" (a misfit is the Book's to find, as before).)
+  feedFits(x) {
+    const B = this.book;
+    if (B?.job && B.job.by !== this) return "busy";
+    if (!B?.holds || !x || typeof x !== "object") return "ok";
+    if (x.kind === "changes" && Number(x.after) !== B.seq) return "moved";
+    if (x.kind === "picture" && runOf(x) === runOf({ run: B.run }) && Number(x.seq) < B.seq) return "moved";
+    return "ok";
   }
   // ((RENDERCUT-2Cc) The entity of VIEW, a part of this copy (PART_AT, MAP_AT); null for its root or a view not its own.)
   partEntity(view) {
@@ -6468,7 +6610,8 @@ export default class Comet extends View {
     // redraws it wherever it's called from; init's own cx is ambient, so its notify() redrew whichever view was running).
     // A cut before that timer fires is asked again when it fires (cutAsk).)
     this.cx0 = null;
-    cx?.timer?.after?.(0, c => { this.cx0 = c; if (this.cutEarly) { this.cutEarly = false; try { c.notify(); } catch (_) { /* closed or reloaded */ } } });
+    // ((SHARE-2C) A wake from another copy before it fires (feedWake) asked when it fires, as a cut is.)
+    cx?.timer?.after?.(0, c => { this.cx0 = c; if (this.cutEarly || this.feedEarly) { this.cutEarly = false; this.feedEarly = false; try { c.notify(); } catch (_) { /* closed or reloaded */ } } });
     const p = props() ?? {};
     if (p.role === "settings") this.window = new SettingsWindow(cx, p);
     // ((RENDERCUT-2Cd) The monitor knows its root: a cut of its copy wakes it (Monitor.renderCut, cutRun).)
@@ -6483,12 +6626,21 @@ export default class Comet extends View {
     if (!c0) { this.cutEarly = true; return; }
     cx?.timer?.after?.(0, () => { if (!this.monitor?.closed) { try { c0.notify(); } catch (_) { /* its copy closed or its build reloaded */ } } });
   }
+  // ((SHARE-2C) This root drawn again for its monitor's waits, woken from another copy (Monitor.feedWake): through its own
+  // Task cx, whose bare notify redraws its owner whichever copy calls it (as cutAsk), never a promise of this copy settled
+  // there; before its init's timer fired, when it fires.)
+  feedWake() {
+    const c0 = this.cx0;
+    if (!c0) { this.feedEarly = true; return; }
+    try { c0.notify(); } catch (_) { /* its copy closed or its build reloaded */ }
+  }
   // ((RENDERCUT-2C) The monitor's render marked as a part's is (the cut guard: renderIn).) ((RENDERCUT-2Cd) Then the cut parts
-  // of its copy waiting and the safety limit's step started from it, in this copy's scope (Monitor.cutRun).)
+  // of its copy waiting and the safety limit's step started from it, in this copy's scope (Monitor.cutRun). ((SHARE-2C)
+  // And its waits woken from another copy: Monitor.feedRun.)
   render(cx) {
     if (this.window) return this.window.render(cx);
     renderIn(this, this.monitor, cx);
-    try { this.monitor.cutRun(cx); const out = this.monitor.render(cx); RENDERING = null; return out; } catch (err) { RENDERING = null; throw err; }
+    try { this.monitor.cutRun(cx); this.monitor.feedRun(cx); const out = this.monitor.render(cx); RENDERING = null; return out; } catch (err) { RENDERING = null; throw err; }
   }
   async close(cx) {
     if (this.monitor) await this.monitor.close(cx);
