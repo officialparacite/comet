@@ -3976,7 +3976,11 @@ export class Monitor {
     // ((MOD-2C4g, REV-MOD-2C4f's finding 1) By the flow's clock (counts, alertCount), so the chips light with the rows.)
     const now = this.flow?.now ?? this.now(), an = now >= (this.alertsFor?.next ?? Infinity);
     if (an) this.alertCount(true);
-    if ((an || now >= (this.countsFor?.next ?? Infinity)) && this.top && (an || JSON.stringify(this.counts(true)) !== this.countsKey)) { this.chipsCounted(); this.kinds?.set_props(key); this.chipsDrawn?.(); }
+    // ((MOD-2C4g, REV-MOD-2C4f's finding 2) The kinds' counts moved on first, whether or not a held alert lit with them: a
+    // held alert's row lighting with a file's held 👁 back a frame (`an ||` passed over counts(true), and chipsCounted drew
+    // the counts as last counted).)
+    const moved = now >= (this.countsFor?.next ?? Infinity) && Boolean(this.top) && JSON.stringify(this.counts(true)) !== this.countsKey;
+    if ((an || moved) && this.top) { this.chipsCounted(); this.kinds?.set_props(key); this.chipsDrawn?.(); }
   }
   // (F2) Follow: the newest ripple's row, once each, to L2's monitor.followTo(key, cx) (it scrolls the least, at most once
   // every 0.8 s, and waits while the owner scrolls; CX for its one timer).

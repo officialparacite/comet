@@ -1058,8 +1058,8 @@
 [
 "MOD2C4-176 (MOD-2C4f) flowRowsShow doesn't move the chips' counts on as the rows light (counts() not due there)",
 "main.js",
-"(an || JSON.stringify(this.counts(true)) !== this.countsKey)",
-"(an || JSON.stringify(this.counts()) !== this.countsKey)"
+"Boolean(this.top) && JSON.stringify(this.counts(true)) !== this.countsKey;",
+"Boolean(this.top) && JSON.stringify(this.counts()) !== this.countsKey;"
 ],
 [
 "MOD2C4-177 (MOD-2C4g, REV-MOD-2C4f's finding 1) the chips' counts judged by the monitor's clock, not the flow's (a light in the rest of the turn counted a frame before its row is drawn lit)",
@@ -1072,5 +1072,11 @@
 "main.js",
 "now = L && took === L ? this.flow.now : this.now();",
 "now = this.now();"
+],
+[
+"MOD2C4-179 (MOD-2C4g, REV-MOD-2C4f's finding 2) a held alert lighting with other rows: the kinds' counts not moved on in that frame (f5416e1f's `an ||`)",
+"main.js",
+"const moved = now >= (this.countsFor?.next ?? Infinity) && Boolean(this.top)",
+"const moved = !an && now >= (this.countsFor?.next ?? Infinity) && Boolean(this.top)"
 ]
 ]

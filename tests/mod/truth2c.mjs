@@ -1274,7 +1274,7 @@ if (on(16)) {
 // writes on), 6 ("read 1×" for a stat), 8 (joined spaces merged a content read into a details read).)
 if (on(17)) {
   const B = "1@1", E = "1@1/eza", P17 = process.env.T2C_PART ?? null, part = x => P17 === null || P17 === x;
-  // (T2C_PART=a|a2|a3|a4|a5|b|c|d|e|f: that part alone, to see each fail on the mod before it.)
+  // (T2C_PART=a|a2|a3|a4|a5|b|c|d|e|f|g: that part alone, to see each fail on the mod before it.)
   // ((MOD-2C4g) The rows drawn lit, what the files Inspector lists of KEYS and the chips' counts, frame by frame (16 ms, as
   // Herdr draws them) to the end of the flow's motion. A row is drawn lit once it's drawn and its light has come (not among
   // the rows the last render drew waiting: main.js rowWaits, rowsWait), and stays so while a newer touch's light waits
@@ -1516,7 +1516,8 @@ if (on(17)) {
           keys.map((k, i) => entry(k, [[CT, "read", 1, at(i)]], { sensitive: true })), { alerts: keys.map((k, i) => ({ path: k, proc: CT, at: at(i) })), unseen: keys.length }));
         for (let i = 0; i < 60 && m.pic?.seq !== 2; i++) await w.frame(16);
         const fr = await framesOf(w, keys, { alerts: keys });
-        const off = fr.filter(r => r.alert !== r.alertLit || r.off.length);
+        // ((MOD-2C4g, finding 2) 👁 too: every alert's file is a read.)
+        const off = fr.filter(r => r.alert !== r.alertLit || r.eye !== r.lit || r.off.length);
         if (off.length || fr.at(-1).alertLit !== 4) bad.push(`alerts DT ${DT}: ${JSON.stringify(off[0] ?? fr.at(-1))}`);
         noErrors(w);
       }
@@ -1541,6 +1542,28 @@ if (on(17)) {
       noErrors(w);
     }
     assert(!bad.length, `the monitor's clock ahead of the flow's step: at every frame 👁 and ⚠ count the rows drawn lit and the files Inspector lists them (5518df17: 👁 1 over a plain /) (${bad.join(" | ")})`);
+  }
+  // (g) (Part MOD-2C4g, REV-MOD-2C4f's finding 2: a held alert lighting with other rows held 👁 back a frame) rv-cut.mjs's
+  // scene: eza reads seven files 40 ms apart and cat reads .env (an unseen alert), both new cables, after a quiet picture;
+  // frame by frame, with the stub's clock and 12 ms ahead: 👁 counts the rows drawn lit, ⚠ .env's once it's lit, the files
+  // Inspector lists them (28cbfa02: .env and a1.txt lit and listed, ⚠ 1, 👁 0, a frame).
+  if (part("g")) {
+    const bad = [];
+    for (const DT of [0, 12]) {
+      const w = await treeWorld(), m = w.monitor(), T1 = H().clock + 50, CT = `${B}/cat`, keys = Array.from({ length: 7 }, (_, i) => `a${i + 1}.txt`);
+      await show(w, picture(1, T1, [proc(B, "bash", [], { started: T1 - 60_000 })], []));
+      for (let i = 0; i < 20; i++) await w.frame(16);
+      ahead(m, DT);
+      const T = H().clock + 50;
+      w.core.push(picture(2, T, [proc(B, "bash", [], { started: T1 - 60_000 }), proc(E, "eza", keys.map((p, i) => [p, "read", T - 300 + 40 * i]), { parent: B, started: T - 320 }), proc(CT, "cat", [[".env", "read", T - 30]], { parent: B, started: T - 40 })],
+        [...keys.map((p, i) => entry(p, [[E, "read", 1, T - 300 + 40 * i]])), entry(".env", [[CT, "read", 1, T - 30]], { sensitive: true })], { alerts: [{ path: ".env", proc: CT, at: T - 30 }], unseen: 1 }));
+      for (let i = 0; i < 60 && m.pic?.seq !== 2; i++) await w.frame(16);
+      const fr = await framesOf(w, [...keys, ".env"], { alerts: [".env"] });
+      const off = fr.filter(r => r.eye !== r.lit || r.alert !== r.alertLit || r.off.length);
+      if (off.length || fr.at(-1).lit !== 8) bad.push(`DT ${DT}: ${JSON.stringify(off[0] ?? fr.at(-1))}`);
+      noErrors(w);
+    }
+    assert(!bad.length, `a held alert's row lighting with a file's: 👁 and ⚠ with the rows drawn lit, the files Inspector listing them, at every frame (28cbfa02: 👁 0 with .env and a1.txt lit and listed) (${bad.join(" | ")})`);
   }
   pass("17 (MOD-2C4e): a new cable's ripples wait for it to land at / (/ lights then, its rows as their ripples arrive), the files Inspector and the 👁 chip follow the rows; fresh folders on a ripple's way show as its front reaches them; the close rule looks each toucher up once and passes over touches older than the close; a details read is said \"details read N×\" (History: \"read the details of\"); joined spaces merge a row's kinds key by key");
 }
