@@ -4884,7 +4884,8 @@ if (on()) {
   assert.equal(w.h.shared.get(K)?.[key], true, "kept in the space's open folders under its key");
   await rowClick(w, key);
   await w.frame(16);
-  assert(g().open === false && !m.L.rows.some(r => r.parent === key) && w.h.shared.get(K)?.[key] === false, "a second click: closed, nothing under it");
+  // ((MOD-2C3d, REV-MOD-2C3c finding 5) Closed again is its default: the key let go, not kept as false.)
+  assert(g().open === false && !m.L.rows.some(r => r.parent === key) && !Object.prototype.hasOwnProperty.call(w.h.shared.get(K) ?? {}, key), "a second click: closed, nothing under it, back to its default (its key let go)");
   noErrors(w);
   pass("(fp.mjs 1's kept part, on round 2's tree) a group row opens to its folders by a click on it: its 18 folders laid under it as folder rows one step in, its +N gone, kept in the space's open folders under its key; a second click closes it");
 }

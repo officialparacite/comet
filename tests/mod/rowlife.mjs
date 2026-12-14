@@ -1538,7 +1538,38 @@ if (on("w")) {
     const back2 = H2.space("A").procs.size + H2.space("A").files.size;
     assert(back2 === 0, `a space cleared 21 s after its last take, left and shown again: a touch from before the clear doesn't come back (${back2})`);
   }
-  pass("w: History lets go the state of a space neither shown nor polled once it's spent (nothing below the line, not taken or cleared for the History setting and Row life's longest), and keeps one still polled or shown, one holding an unseen alert, and a cleared one's clear (REV-MOD-2C3c finding 4)");
+  // ((MOD-2C3d, REV-MOD-2C3c finding 5) comet.tree.open.<space> holds only what differs from each folder's default: a
+  // second click on a folder (back to its default) lets its key go (57db670b: {src: true}); a key whose folder had no row
+  // for OPEN_GONE_MS (an hour) goes at the next click, one whose folder still has a row stays.)
+  {
+    main.forgetHistories?.();
+    const w = await world({ spaces: [SP], pics: [], history: 0, size: [1800, 1100], start: false, shared: { "comet.safety": false, "comet.rowlife": 3 } });
+    w.core.home = HOME; w.core.tmp = TMP;
+    w.open(); await w.frame(5); await w.resize(1800, 1100);
+    const a0 = w.h.clock + 100, K = "comet.tree.open.sp", kept = () => JSON.stringify(w.h.shared.get(K) ?? {});
+    let seq = 0;
+    const push = async (paths, x) => { while (w.h.clock < a0 + x * 1000) await w.frame(Math.min(20_000, a0 + x * 1000 - w.h.clock)); w.core.push(picOf(++seq, a0 + x * 1000, paths.map(p => [p, a0 + x * 1000 - 50, "cat"]))); await w.frame(200); await w.frame(200); };
+    const click = async key => { const m = w.monitor(), r = m.L?.row?.get(key); assert(r?.canOpen, `(${key}'s row opens: ${Boolean(r)})`); S.call(w.root, "event", cx => m.pick({ id: r.id }, cx, { click_count: 1 })); await w.frame(20); };
+    await push(["src/a.rs", "lib/b.rs", "old/c.rs"], 0);
+    await click("src");
+    const once = kept();
+    await click("src");
+    assert(once === '{"src":false}' && kept() === "{}", `a folder clicked closed and open again: its key let go (${once}, then ${kept()}; 57db670b: {"src":true})`);
+    await click("old"); await click("lib");
+    const two = kept();
+    // (The tree's gray rows forgotten (the 🧹's clearGray: its memory of rows shown), then an hour on: src/a.rs and
+    // lib/b.rs touched every minute (lib's closed row stays), old/c.rs never again (no row: as a folder deleted, or out
+    // of the tree).)
+    await push(["src/a.rs", "lib/b.rs"], 30);
+    w.monitor().clearGray();
+    for (let x = 60; x <= 3720; x += 60) await push(["src/a.rs", "lib/b.rs"], x);
+    const gone = !w.monitor().L.row.has("old") && w.monitor().L.row.has("lib");
+    await click("src");
+    assert(two === '{"old":false,"lib":false}' && gone && kept() === '{"lib":false,"src":false}', `an hour on, old/ with no row all that time: its key goes at the next click (src's), lib's (a row all along) stays (${two}; old's row gone ${gone}; then ${kept()}; 57db670b: {"src":false,"old":false,"lib":false})`);
+    noErrors(w);
+    await S.closeCopy(w.root);
+  }
+  pass("w: History lets go the state of a space neither shown nor polled once it's spent (nothing below the line, not taken or cleared for the History setting and Row life's longest), and keeps one still polled or shown, one holding an unseen alert, and a cleared one's clear (REV-MOD-2C3c finding 4); the tree's opened folders keep only what differs from the default: a click back to it lets the key go, and a folder with no row for an hour loses its key at the next click (finding 5)");
 }
 
 console.log(`${passed} passed`);

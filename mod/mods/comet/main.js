@@ -345,6 +345,9 @@ const HISTORIES = new Map();
 // shown again) finds it, so rows a view drew and saw die aren't taken for late ones (REV-MOD-2C2 finding 5). The newest
 // LATE_SPACES spaces' (lateOf); on globalThis as PARTS is, the build before's let go by this build's first Monitor.)
 const LATES = new Map();
+// ((MOD-2C3d, REV-MOD-2C3c finding 5) How long a folder with a key in comet.tree.open may have no row before its key goes
+// (at the next chevron click in its space: toggleRow).)
+export const OPEN_GONE_MS = 3_600_000;
 // (TEST-ONLY: a check's world starts with no space's late store, as a new Herdr does.)
 export const forgetLates = () => LATES.clear();
 // ((MOD-2C3b, REV-MOD-2C3 finding 5) Book B's space moved to LATES's newest end at each of its hands (changesTake), so the
@@ -1647,9 +1650,22 @@ export class Monitor {
     // still: treeHeldOf.)
     // ((SPEED-2b) log: the visible set's change log of this picture, the index's entries follow it. (M7) Not in treeOpts:
     // treeHalf's half picture has no log of its own, so its index takes every entry, and the whole after it too.)
-    const real = treeLayout(pic, { before, ...this.treeOpts(now, T, vis), log: logOf(pic) });
+    const o = this.treeOpts(now, T, vis), real = treeLayout(pic, { before, ...o, log: logOf(pic) });
     this.treeReal = real;
+    this.openMark(real, o.open, now);
     return this.treeHeldOf(real);
+  }
+  // ((MOD-2C3d, REV-MOD-2C3c finding 5) When each folder with a key in the space's comet.tree.open last had a row in this
+  // view's layouts of the space (OPEN, the value the layout read; a key starts its clock at the first layout that reads
+  // it), for toggleRow: per space, only the keys the value holds.)
+  openMark(L, open, now) {
+    const sid = this.space?.id ?? null, ks = open && typeof open === "object" ? Object.keys(open) : [];
+    if (sid == null || !(L?.row instanceof Map) || (!ks.length && !this.openSeenBy?.has(sid))) return;
+    const M = (this.openSeenBy ??= new Map()), S = M.get(sid) ?? new Map();
+    M.set(sid, S);
+    for (const k of ks) if (L.row.has(k) || !S.has(k)) S.set(k, now);
+    for (const k of S.keys()) if (!Object.prototype.hasOwnProperty.call(open, k)) S.delete(k);
+    if (!S.size) M.delete(sid);
   }
   // ((S2A) treeLayout's options as treeLay gives them (and treeHalf).)
   treeOpts(now, T, vis) {
@@ -2814,13 +2830,24 @@ export class Monitor {
     if (this.sel === id) this.refresh({ insp: true }, cx); else this.select(id, cx, { reveal: it.from === "list" });
   }
   // ((FT) The tree's folders opened or closed by their chevrons, per space (shared comet.tree.open.<space id>: key ->
-  // true | false), and a chevron's click: written once, the tree laid out again at once.)
+  // true | false), and a chevron's click: written once, the tree laid out again at once.) ((MOD-2C3d, REV-MOD-2C3c
+  // finding 5) A key kept only while it differs from what its folder shows with none: a click on a row that has one lays
+  // the tree out without it first, and writes the click's state only when that isn't what the row shows then (its default
+  // changed meanwhile); a key whose folder had no row in this view's layouts of the space for OPEN_GONE_MS (an hour: a
+  // folder deleted, or long out of the tree) goes at the next click in the space (openMark). Kept, the value (persisted,
+  // read at every layout) held a key for every folder ever clicked.)
   treeOpen() { const v = this.space ? shared(`comet.tree.open.${this.space.id}`) : null; return v && typeof v === "object" ? v : {}; }
   toggleRow(r, cx) {
     if (!this.space) return;
-    setShared(`comet.tree.open.${this.space.id}`, { ...this.treeOpen(), [r.key]: !r.open });
+    const K = `comet.tree.open.${this.space.id}`, want = !r.open, was = this.treeOpen(), now = this.now(), open = {};
+    // (The tree as it stands counts too: a quiet hour lays nothing out.)
+    this.openMark(this.treeReal, was, now);
+    const S = this.openSeenBy?.get(this.space.id) ?? null;
+    for (const k in was) if (k !== r.key && !(S !== null && now - (S.get(k) ?? now) >= OPEN_GONE_MS)) open[k] = was[k];
+    const had = Object.prototype.hasOwnProperty.call(was, r.key);
     this.treeList(r, cx);
-    this.relayout();
+    if (had) { setShared(K, open); this.relayout(); }
+    if (!had || this.treeReal?.row?.get?.(r.key)?.open !== want) { setShared(K, { ...open, [r.key]: want }); this.relayout(); }
     this.rowsHovered();
     this.refresh({ map: true, insp: true, hint: true }, cx);
   }
