@@ -54,10 +54,10 @@
   "    const n = chipCounts(this.counts(), this.pic?.unseen ?? 0), at = Date.now(), was = this.chipsWas ?? null;"
  ],
  [
-  "SM7-9 the ⚠ count never worked out again (its first kept for good)",
+  "SM7-9 the ⚠ count never worked out again (its first kept for good) (re-aimed MOD-2C4e)",
   "main.js",
-  "    if (c && c.p === p && c.L === L) return c.n;\n    const C = L ? this.liveCounts : null;",
-  "    if (c) return c.n;\n    const C = L ? this.liveCounts : null;"
+  "    if (c && c.p === p && c.L === L && c.took === took && !(now >= c.next)) return c.n;",
+  "    if (c) return c.n;"
  ],
  [
   "SM7-10 the ⚠ sentence leaves the files out",
@@ -120,9 +120,9 @@
   "    for (const w of Array.isArray(e?.who) ? e.who : []) { if (!Array.isArray(w) || !(w[1] === \"read\" || w[1] === \"write\" || w[1] === \"new\")) continue; const t = Number(w[3]) || 0; if (!by[w[1]] || t >= by[w[1]].t) by[w[1]] = { id: String(w[0]), t }; }"
  ],
  [
-  "SM7-21 the moment column leaves the other kinds out (re-aimed MOD-2C4d)",
+  "SM7-21 the moment column leaves the other kinds out (re-aimed MOD-2C4d) (re-aimed MOD-2C4e)",
   "history.js",
-  "      if (o !== null) for (const q0 in o) { const q = q0 === \"details\" ? (o.read === undefined ? \"read\" : null) : q0; if (q !== null && q !== w[1] && Number.isFinite(Number(o[q0]))) { if (q === \"read\") r += 1; else if (q === \"write\") wr += 1; else if (q === \"new\") nw += 1; } }\n",
+  "      if (o !== null) for (const q0 in o) { const q = q0 === \"details\" ? (o.read === undefined ? \"read\" : null) : q0; if (q !== null && q !== w[1] && Number.isFinite(Number(o[q0]))) { if (q === \"read\") { r += 1; if (q0 === \"read\") content = true; } else if (q === \"write\") wr += 1; else if (q === \"new\") nw += 1; } }\n",
   "\n"
  ],
  [
@@ -132,9 +132,9 @@
   "    n[k] += c;"
  ],
  [
-  "SM7-23 the history's words by the row's kind alone (re-aimed MOD-2C4d)",
+  "SM7-23 the history's words by the row's kind alone (re-aimed MOD-2C4d) (re-aimed MOD-2C4e)",
   "history.js",
-  "    if (w.moved) x.ks.push({ k: \"moved\" }); else if (t.length) for (const q of t) x.ks.push({ k: q }); else x.ks.push({ k: w.k });",
+  "    if (w.moved) x.ks.push({ k: \"moved\" }); else if (t.length) for (const q of t) x.ks.push(q === \"read\" && w.details ? { k: q, details: true } : { k: q }); else x.ks.push({ k: w.k });",
   "    if (w.moved) x.ks.push({ k: \"moved\" }); else x.ks.push({ k: w.k });"
  ],
  [

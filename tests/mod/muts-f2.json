@@ -114,10 +114,10 @@
   "if (at.filter(r => r.by === pr.id).length >= RIPPLES_PER) return false;"
  ],
  [
-  "F2-19 a picture's touches all at once (no rhythm)",
+  "F2-19 a picture's touches all at once (no rhythm) (re-aimed MOD-2C4e)",
   "flow.js",
-  "const start = now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), sensT",
-  "const start = now, sensT"
+  "const start = Math.max(now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), land + Math.min(REPLAY_MS, Math.max(0, t.t - f0.get(t.pr.id))));",
+  "const start = Math.max(now, land);"
  ],
  [
   "F2-20 a sensitive file's ripple in its process's colour",
@@ -234,10 +234,10 @@
   "    if (!r) return;\n"
  ],
  [
-  "F2-39 rows that waited never drawn again",
+  "F2-39 rows that waited never drawn again (re-aimed MOD-2C4e)",
   "main.js",
-  "    const part = this.mapPart, key = { key: this.pk };\n    part?.world?.set_props(key);\n    part?.meters?.set_props(key);\n  }\n",
-  "    const part = this.mapPart, key = { key: this.pk };\n    void part; void key;\n  }\n"
+  "    part?.world?.set_props(key);\n    part?.meters?.set_props(key);\n    // ((MOD-2C4e, the review of MOD-2C4d's issue 4) The files Inspector's rows",
+  "    void part;\n    // ((MOD-2C4e, the review of MOD-2C4d's issue 4) The files Inspector's rows"
  ],
  [
   "F2-40 the flow's frames never stop",

@@ -138,10 +138,10 @@
 "    if (!always && !past) for (const n of ns) for (const it of n.items) if (!it.fo && (it.e.did || it.e.gone) && (!own || beats(it, own))) own = it;"
 ],
 [
-"MOD2C4-23 (item 3) a touch past the caps lights at once again (ahead of the ripples before it) (re-aimed MOD-2C4d)",
+"MOD2C4-23 (item 3) a touch past the caps lights at once again (ahead of the ripples before it) (re-aimed MOD-2C4d) (re-aimed MOD-2C4e)",
 "flow.js",
-"        } else if (lit > now && !sensT) {\n          this.lightLater(t.row.key, lit);",
-"        } else if (false) {\n          this.lightLater(t.row.key, lit);"
+"const at = sensT ? land : Math.max(lit, land), sh",
+"const at = land, sh"
 ],
 [
 "MOD2C4-24 (item 3) the latest light not moved on by the ripples (re-aimed MOD-2C4d)",
@@ -210,10 +210,10 @@
 "      if (true) { open.set(k, false); continue; }"
 ],
 [
-"MOD2C4-35 (item 7) a close gives way to its own programs too (re-aimed MOD-2C4d: the close rule's rewrite)",
+"MOD2C4-35 (item 7) a close gives way to its own programs too (re-aimed MOD-2C4d: the close rule's rewrite) (re-aimed MOD-2C4e)",
 "tree.js",
-"    if (!mine.has(r.key)) return true;",
-"    return true;"
+"c = r.prompt || mine.has(r.key) ? NEVER : r;",
+"c = r.prompt ? NEVER : r;"
 ],
 [
 "MOD2C4-36 (item 7) a run is the toucher itself (each new rustc reopens target/ mid-build)",
@@ -594,10 +594,10 @@
 "  { if"
 ],
 [
-"MOD2C4-99 (MOD-2C4d, the review's issue 3) a circle's newest run takes its earlier runs' touches (cargo --version reopens target/)",
+"MOD2C4-99 (MOD-2C4d, the review's issue 3) a circle's newest run takes its earlier runs' touches (cargo --version reopens target/) (re-aimed MOD-2C4e)",
 "tree.js",
-"    if (r.prompt || at - d < r.started) continue;",
-"    if (r.prompt) continue;"
+"    if (!(at - d > rec.at) || !(at > X.floor) || at - d < r.started) continue;",
+"    if (!(at - d > rec.at) || !(at > X.floor)) continue;"
 ],
 [
 "MOD2C4-100 (MOD-2C4d, issue 3) the toucher's own start, not its run's",
@@ -630,10 +630,10 @@
 "        },"
 ],
 [
-"MOD2C4-105 (MOD-2C4d, the review's issue 16) a late touch's arrival taken for its time (made before the close, it reopens)",
+"MOD2C4-105 (MOD-2C4d, the review's issue 16) a late touch's arrival taken for its time (made before the close, it reopens) (re-aimed MOD-2C4e)",
 "tree.js",
-"d = typeof e.real === \"number\" && cur !== null ? cur - e.real : 0;",
-"d = 0;"
+"  if (cur !== null && !((late ? e.real : cur) > rec.at && cur > X.floor)) return false;\n  const d = late ? cur - e.real : 0;",
+"  if (cur !== null && !(cur > rec.at && cur > X.floor)) return false;\n  const d = 0;"
 ],
 [
 "MOD2C4-106 (MOD-2C4d, issue 16) the close record ignores Row life's floor",
@@ -642,10 +642,10 @@
 "  const since = now - life;"
 ],
 [
-"MOD2C4-107 (MOD-2C4d, issue 16) a touch at or before Row life's floor reopens",
+"MOD2C4-107 (MOD-2C4d, issue 16) a touch at or before Row life's floor reopens (re-aimed MOD-2C4e)",
 "tree.js",
-"    if (!(at - d > rec.at) || !(at > X.floor)) continue;",
-"    if (!(at - d > rec.at)) continue;"
+"  if (cur !== null && !((late ? e.real : cur) > rec.at && cur > X.floor)) return false;\n  const d = late ? cur - e.real : 0;\n  let inside = null;\n  CLOSE_LOOKS.rows += who.length;\n  for (let i = 0; i < who.length; i++) {\n    const w = who[i];\n    if (!Array.isArray(w)) continue;\n    let r = cls.get(w[0]);\n    if (r === undefined) r = classOf(w[0], mine, X, cls);\n    if (r === NEVER || r === GONE) continue;\n    const at = Number(w[3]);\n    if (!(at - d > rec.at) || !(at > X.floor) || at - d < r.started) continue;",
+"  if (cur !== null && !((late ? e.real : cur) > rec.at)) return false;\n  const d = late ? cur - e.real : 0;\n  let inside = null;\n  CLOSE_LOOKS.rows += who.length;\n  for (let i = 0; i < who.length; i++) {\n    const w = who[i];\n    if (!Array.isArray(w)) continue;\n    let r = cls.get(w[0]);\n    if (r === undefined) r = classOf(w[0], mine, X, cls);\n    if (r === NEVER || r === GONE) continue;\n    const at = Number(w[3]);\n    if (!(at - d > rec.at) || at - d < r.started) continue;"
 ],
 [
 "MOD2C4-108 (MOD-2C4d, the review's issue 14) a reopened group's key kept for good",
@@ -678,10 +678,10 @@
 "    if (!sid) return;"
 ],
 [
-"MOD2C4-113 (MOD-2C4d, issue 15: RV-8) a toucher the picture no longer has reopens",
+"MOD2C4-113 (MOD-2C4d, issue 15: RV-8) a toucher the picture no longer has reopens (re-aimed MOD-2C4e)",
 "tree.js",
-"    if (!pr) continue;\n    const r = X.run(pr);",
-"    if (!pr) return true;\n    const r = X.run(pr);"
+"    if (r === NEVER || r === GONE) continue;",
+"    if (r === NEVER) continue;"
 ],
 [
 "MOD2C4-114 (MOD-2C4d, the review's issue 5) every entry judged at every layout",
@@ -738,10 +738,10 @@
 "const k = k0; if (k === \"gone\" && !gone) continue;"
 ],
 [
-"MOD2C4-123 (MOD-2C4d, issue 6) History keeps a details read unfolded",
+"MOD2C4-123 (MOD-2C4d, issue 6) History keeps a details read unfolded (re-aimed MOD-2C4e)",
 "history.js",
-"    const o = foldedTimes(w);\n",
-"    const o = timesOf(w);\n"
+"    const o = foldedTimes(w), raw = timesOf(w), det = ",
+"    const o = timesOf(w), raw = timesOf(w), det = "
 ],
 [
 "MOD2C4-124 (MOD-2C4d, issue 6) the fold-back memory's kinds leave a details read out",
@@ -756,16 +756,16 @@
 "out.push({ k: \"gone\", n: 1 });"
 ],
 [
-"MOD2C4-126 (MOD-2C4d, issue 11) the files Inspector's words say deleted for a move's old name",
+"MOD2C4-126 (MOD-2C4d, issue 11) the files Inspector's words say deleted for a move's old name (re-aimed MOD-2C4e)",
 "main.js",
-"r.kinds.map(x => x.moved ? \"moved away\" : `${KIND_SAID[x.k]}",
-"r.kinds.map(x => `${KIND_SAID[x.k]}"
+"const did = r.kinds.map(kindSaid).join(\", \")",
+"const did = r.kinds.map(x => kindSaid({ ...x, moved: false })).join(\", \")"
 ],
 [
-"MOD2C4-127 (MOD-2C4d, issue 11) the moment column's words say deleted for a move's old name",
+"MOD2C4-127 (MOD-2C4d, issue 11) the moment column's words say deleted for a move's old name (re-aimed MOD-2C4e)",
 "main.js",
-"f.kinds.map(k => k.moved ? \"moved away\" : `${KIND_SAID[k.k]}",
-"f.kinds.map(k => `${KIND_SAID[k.k]}"
+"${f.kinds.map(kindSaid).join(\", \")}",
+"${f.kinds.map(k => kindSaid({ ...k, moved: false })).join(\", \")}"
 ],
 [
 "MOD2C4-128 (MOD-2C4d, issue 11) the moment column's ✕ of a move's old name a delete's",
@@ -774,10 +774,10 @@
 "kinds.push({ k: \"gone\", n: 1 });"
 ],
 [
-"MOD2C4-129 (MOD-2C4d, issue 11) History's rows lose the mover's mark",
+"MOD2C4-129 (MOD-2C4d, issue 11) History's rows lose the mover's mark (re-aimed MOD-2C4e)",
 "history.js",
-", ...(markRow(w) ? { moved: true } : {}) });",
-" });"
+", ...(markRow(w) ? { moved: true } : {}), ...(det ? { details: true } : {}) });",
+", ...(det ? { details: true } : {}) });"
 ],
 [
 "MOD2C4-130 (MOD-2C4d, issue 11) History's words say deleted for a move",
@@ -858,10 +858,10 @@
 "      r.folded = cur.count;\n      busyKeys.add(key);"
 ],
 [
-"MOD2C4-143 (MOD-2C4d, the review's issue 9) a row past the ripple caps shows at once, before the rows touched ahead of it",
+"MOD2C4-143 (MOD-2C4d, the review's issue 9) a row past the ripple caps shows at once, before the rows touched ahead of it (re-aimed MOD-2C4e)",
 "flow.js",
-"          if (shows > now && fresh.has(t.row.key)) for (const k of chainOf(L, t.row) ?? [t.row.key]) if (fresh.has(k) && !(this.waiting.get(k) >= shows)) this.waiting.set(k, shows);\n",
-""
+"        if (sh > now && fresh.has(t.row.key)) for (const k of chainOf(L, t.row) ?? [t.row.key]) {",
+"        if (false) for (const k of chainOf(L, t.row) ?? [t.row.key]) {"
 ],
 [
 "MOD2C4-144 (MOD-2C4d, issue 9) the ripples' own rows' waits not taken (past-cap rows show at once)",
@@ -910,5 +910,119 @@
 "treevis.js",
 " || (oe.device === true) !== (e.device === true))) { log.changed.push(r);",
 ")) { log.changed.push(r);"
+],
+[
+"MOD2C4-152 (MOD-2C4e, the review of MOD-2C4d's issue 4) a new cable's touches don't wait for it to land (landOf now)",
+"flow.js",
+"    return c && !c.grown && Number.isFinite(c.born) ? Math.max(now, c.born + GROW_MS) : now;",
+"    return now;"
+],
+[
+"MOD2C4-153 (MOD-2C4e, issue 4) the ripples start at the take, only the ripple-less rows wait for the cable",
+"flow.js",
+"const start = Math.max(now + Math.min(REPLAY_MS, Math.max(0, t.t - t0)), land + Math.min(REPLAY_MS, Math.max(0, t.t - f0.get(t.pr.id))));",
+"const start = now + Math.min(REPLAY_MS, Math.max(0, t.t - t0));"
+],
+[
+"MOD2C4-154 (MOD-2C4e, issue 4) a new cable's touch of / itself (no ripple) lights at once",
+"flow.js",
+"const at = sensT ? land : Math.max(lit, land), sh",
+"const at = sensT ? land : lit, sh"
+],
+[
+"MOD2C4-155 (MOD-2C4e, issue 4) the files Inspector lists a touch before its row lights (no follow)",
+"main.js",
+"    if (!settled) return all;\n    this.filesHeldBack = false;",
+"    return all;\n    this.filesHeldBack = false;"
+],
+[
+"MOD2C4-156 (MOD-2C4e, issue 4) the chips count a touch before its row lights",
+"main.js",
+"      k.shown = C.shown(now, this.pathWaits(L), took === L);",
+"      k.shown = C.shown(now, null, took === L);"
+],
+[
+"MOD2C4-157 (MOD-2C4e, issue 4) the files Inspector not described again as the rows light",
+"main.js",
+"    if (this.filesHeldBack) this.filesShown(_cx);\n",
+""
+],
+[
+"MOD2C4-158 (MOD-2C4e, issue 4) the ⚠ chip counts a new alert before its row lights",
+"main.js",
+"if (held) for (const q of P.unseen) { const at = waits(q); if (at !== null && at > now && !had?.has(q)) { held.add(q); n--; if (at < next) next = at; } }",
+""
+],
+[
+"MOD2C4-159 (MOD-2C4e, the review of MOD-2C4d's issue 3) new folders on a ripple's way wait for the newest rippled row again",
+"flow.js",
+"          if (k === t.row.key ? !(wk >= sh) : wk == null) this.waiting.set(k, sh);",
+"          if (!(wk >= sh)) this.waiting.set(k, sh);"
+],
+[
+"MOD2C4-160 (MOD-2C4e, the review of MOD-2C4d's issue 5) a touch older than the close judged (no passing over)",
+"tree.js",
+"  if (cur !== null && !((late ? e.real : cur) > rec.at && cur > X.floor)) return false;\n",
+""
+],
+[
+"MOD2C4-161 (MOD-2C4e, issue 5) a toucher looked up again for each of its rows",
+"tree.js",
+"  cls.set(id, c);\n  return c;",
+"  return c;"
+],
+[
+"MOD2C4-162 (MOD-2C4e, issue 5) the folder's insides worked out for every entry",
+"tree.js",
+"    let r = cls.get(w[0]);\n    if (r === undefined) r = classOf(w[0], mine, X, cls);\n    if (r === NEVER || r === GONE) continue;",
+"    if (inside === null) { CLOSE_LOOKS.inside++; inside = insideOf(a ?? X.abs(e.path), F, pat); if (!inside) return false; }\n    let r = cls.get(w[0]);\n    if (r === undefined) r = classOf(w[0], mine, X, cls);\n    if (r === NEVER || r === GONE) continue;"
+],
+[
+"MOD2C4-163 (MOD-2C4e, the review of MOD-2C4d's issue 6) the files rows' reads lose `details`",
+"files.js",
+"if (r > 0) out.push(content ? { k: \"read\", n: r } : { k: \"read\", n: r, details: true });",
+"if (r > 0) out.push({ k: \"read\", n: r });"
+],
+[
+"MOD2C4-164 (MOD-2C4e, issue 6) a details read said \"read N×\" (kindSaid)",
+"main.js",
+"${x.details ? \"details read\" : KIND_SAID[x.k]}",
+"${KIND_SAID[x.k]}"
+],
+[
+"MOD2C4-165 (MOD-2C4e, issue 6) the moment column's one details read said as a read",
+"history.js",
+"ONCE[r ? (content ? \"read\" : \"details\") : wr ? \"write\" : \"new\"]",
+"ONCE[r ? \"read\" : wr ? \"write\" : \"new\"]"
+],
+[
+"MOD2C4-166 (MOD-2C4e, issue 6) History's verb for a details read \"read\"",
+"history.js",
+"x.details ? \"details\" : x.k",
+"x.k"
+],
+[
+"MOD2C4-167 (MOD-2C4e, issue 6) History's file entry loses its details read",
+"history.js",
+", ...(det ? { details: true } : {}) });",
+" });"
+],
+[
+"MOD2C4-168 (MOD-2C4e, issue 6) a read beside a write's kinds said as a details read",
+"files.js",
+"if (q === \"read\") { r += 1; if (q0 === \"read\") content = true; }",
+"if (q === \"read\") { r += 1; }"
+],
+[
+"MOD2C4-169 (MOD-2C4e, the review of MOD-2C4d's issue 8) joined spaces keep the first picture's kinds",
+"join.js",
+"    if (ka !== null || kb !== null) {",
+"    if (false) {"
+],
+[
+"MOD2C4-170 (MOD-2C4e, issue 8) a row with no kinds adds none",
+"join.js",
+"add = kb !== null ? kb : { [w[1]]: Number(w[3]) || 0 };",
+"add = kb !== null ? kb : {};"
 ]
 ]

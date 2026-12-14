@@ -38,7 +38,14 @@
 //  15. (part MOD-2C4d: its issues 9 and 10) no row past the ripple caps shows before the rows touched ahead of it; the root
 //      rows' own light (/ never red, / and a space's row drawn as before while their light waits).
 //  16. (part MOD-2C4d: its issue 15) a device's flag alone flipping redraws its rows (sameEntry's and the log's compare).
-//   node tests/mod/truth2c.mjs        (T2C_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-mod2c4.json's copy)
+//   (Part MOD-2C4e, the review of MOD-2C4d: 12's circles as the engine sends them (a circle's pid and command line its newest
+//   run's, its start its earliest shown run's); the cases that need to know which run made a touch (its findings 1, 2, 9)
+//   are named skips waiting for the engine's run data, ENG-2C8: T2C_WAITING=1 runs them, and each fails today.)
+//  17. (part MOD-2C4e: its issues 3-6, 8) a new cable's ripples wait for it to land at `/`, the files Inspector and the chips
+//      follow the rows; fresh folders on a ripple's way show as its front reaches them; the close rule's cost; "details read
+//      N×"; joined spaces merge a row's kinds key by key.
+//   node tests/mod/truth2c.mjs        (T2C_ONLY=n: one section; COMET_MOD=<a mod folder>: muts-mod2c4.json's copy;
+//   T2C_PART: one part of 17; T2C_WAITING: 12's waiting cases)
 process.env.TZ = "UTC";
 import assert from "node:assert/strict";
 import { world, S, opv, text, loadMod, modFile } from "./harness.mjs";
@@ -838,6 +845,9 @@ if (on(12)) {
   const closedIn = (L, k) => L.row.get(k)?.closed === true;
   const opened = w => w.h.shared.get(K) ?? {};
   const toggle = async (w, key) => { const m = w.monitor(); S.call(w.root, "event", cx => m.toggleRow(m.L.row.get(key), cx)); await w.frame(); await w.frame(); };
+  // ((MOD-2C4e) A case that waits for the engine's run data (ENG-2C8: which run of a circle made each touch): skipped by name
+  // with its reason; T2C_WAITING=1 runs them all (T2C_WAITING=<words of a name>: that one), and today each fails for it.)
+  const waiting = (name, why, fn) => { const W = process.env.T2C_WAITING ?? ""; if (W === "1" || (W && name.includes(W))) fn(); else console.log(`SKIP: ${name}: waits for the engine's run data (ENG-2C8): ${why}`); };
   // (a) Closes above the project (issue 2): ~/w/ (the project's parent, the space row joined under it), ~/ and /.
   {
     const RG = `${B}/rg`, LS = `${B}/ls`, CG = `${B}/cargo`;
@@ -867,18 +877,41 @@ if (on(12)) {
     noErrors(w);
   }
   // (b) A circle's newest run is no new program for the touches of its earlier ones (issue 3): `cargo --version` after a
-  // build, an agent's next tool call; the next build, the next tool call that touches inside, reopen.
+  // build, an agent's next tool call; the next build, the next tool call that touches inside, reopen. ((MOD-2C4e, the review of
+  // MOD-2C4d's issues 1 and 9) The circles as the engine sends them: one circle for every run of a name under one parent, its
+  // pid and command line its newest run's, its `started` the earliest start among its shown runs (running, or ended within
+  // 5 s): engine-2c1 picture.rs:1072-1073, space.rs:1548 at adff5bc. A who row names the circle alone, so the mod can't
+  // tell which run made a touch: the cases that need it wait for the engine's run data (ENG-2C8), named skips that fail
+  // today for that reason (T2C_WAITING=1 runs them).)
   {
     const C = `${B}/cargo`, R = `${C}/rustc`, wr = (n, t) => E(`target/debug/${n}`, [[R, "write", 1, t]]);
     const p1 = pic(T0, [P(B, "bash", 900), P(C, "cargo", 3001, B, { started: T0 - 5000 }), P(R, "rustc", 3002, C, { started: T0 - 200 })], [wr("a.rlib", T0 - 100)]);
     const rec = TR.closeRecord(p1, "target", T0, 10_000);
-    const p2 = pic(T0 + 2000, [P(B, "bash", 900), P(C, "cargo", 3001, B, { started: T0 - 5000 }), P(R, "rustc", 3003, C, { started: T0 + 1000 })], [wr("a.rlib", T0 - 100), wr("b.rlib", T0 + 1900)]);
+    // (Build 1 writing on: another rustc of it, the rustc circle's start still its first shown run's.)
+    const p2 = pic(T0 + 2000, [P(B, "bash", 900), P(C, "cargo", 3001, B, { started: T0 - 5000 }), P(R, "rustc", 3003, C, { started: T0 - 200 })], [wr("a.rlib", T0 - 100), wr("b.rlib", T0 + 1900)]);
     assert(!lay(p2, { target: rec }).reopened.length, "build 1 writing on after the close (another rustc, the same cargo run): target/ stays closed");
-    const p3 = pic(T0 + 4000, [P(B, "bash", 900), P(C, "cargo", 3101, B, { started: T0 + 3900, argv: ["cargo", "--version"] }), P(R, "rustc", 3003, C, { started: T0 + 1000, running: false })], [wr("a.rlib", T0 - 100), wr("b.rlib", T0 + 1900)]);
-    const L3 = lay(p3, { target: rec });
-    assert(!L3.reopened.length && closedIn(L3, "target"), `then cargo --version (the cargo circle's newest run, pid 3101, started after build 1's last write), nothing touched in target/: it stays closed (7b60af7: reopened) (${JSON.stringify(L3.reopened)})`);
-    const p4 = pic(T0 + 6000, [P(B, "bash", 900), P(C, "cargo", 3201, B, { started: T0 + 5000 }), P(R, "rustc", 3202, C, { started: T0 + 5100 })], [wr("a.rlib", T0 - 100), wr("b.rlib", T0 + 1900), wr("c.rlib", T0 + 5500)]);
+    // (`cargo --version` 1.9 s after build 1's end, T0+3900: the cargo circle's pid and command line --version's, its start
+    // still build 1's (shown 5 s after its end).)
+    const p3 = pic(T0 + 4000, [P(B, "bash", 900), P(C, "cargo", 3101, B, { started: T0 - 5000, running: false, ended: T0 + 3950, argv: ["cargo", "--version"] }), P(R, "rustc", 3003, C, { started: T0 - 200, running: false, ended: T0 + 1950 })], [wr("a.rlib", T0 - 100), wr("b.rlib", T0 + 1900)]);
+    waiting("12(b) cargo --version after the build", "the engine's cargo circle reads --version's pid with build 1's start, so build 1's write after the close reads as --version's (the review's finding 1)", () => {
+      const L3 = lay(p3, { target: rec });
+      assert(!L3.reopened.length && closedIn(L3, "target"), `then cargo --version (the cargo circle's newest run, pid 3101), nothing touched in target/: it stays closed (today: reopened) (${JSON.stringify(L3.reopened)})`);
+    });
+    // (`cargo --version` 7 s after build 1's end: build 1 no longer shown, the circle's start --version's own; build 1's
+    // write is older than it: an earlier run's, not a new program's.)
+    const p3b = pic(T0 + 9100, [P(B, "bash", 900), P(C, "cargo", 3101, B, { started: T0 + 9000, running: false, ended: T0 + 9050, argv: ["cargo", "--version"] }), P(R, "rustc", 3003, C, { started: T0 + 1000, running: false, ended: T0 + 1950 })], [wr("a.rlib", T0 - 100), wr("b.rlib", T0 + 1900)]);
+    const L3b = lay(p3b, { target: rec });
+    assert(!L3b.reopened.length && closedIn(L3b, "target"), `cargo --version 7 s after build 1's end (the circle's start its own): build 1's write after the close is an earlier run's, target/ stays closed (${JSON.stringify(L3b.reopened)})`);
+    // (A second build writing c.rlib: a new program, it reopens, whichever run the circle names.)
+    const p4 = pic(T0 + 6000, [P(B, "bash", 900), P(C, "cargo", 3201, B, { started: T0 - 5000 }), P(R, "rustc", 3202, C, { started: T0 - 200 })], [wr("a.rlib", T0 - 100), wr("b.rlib", T0 + 1900), wr("c.rlib", T0 + 5500)]);
     assert(lay(p4, { target: rec }).reopened.includes("target"), "a second build writing in target/: it reopens");
+    // (A new program's run that ended more than 5 s before the next layout (comet unshown): build 2 (cargo 3201) wrote d.rlib
+    // at T0+3000 and ended at T0+3500; then cargo --version at T0+9000: its circle's start is --version's, so d.rlib reads as
+    // an earlier run's.)
+    const p5 = pic(T0 + 9100, [P(B, "bash", 900), P(C, "cargo", 3301, B, { started: T0 + 9000, running: false, ended: T0 + 9050, argv: ["cargo", "--version"] }), P(R, "rustc", 3203, C, { started: T0 + 2900, running: false, ended: T0 + 3400 })], [wr("a.rlib", T0 - 100), wr("d.rlib", T0 + 3000)]);
+    waiting("12(b) a new build seen only after its circle moved on", "a run that ended over 5 s before the next layout isn't shown: its circle's start is a later run's, so its touches read as an earlier run's (the review's finding 9)", () => {
+      assert(lay(p5, { target: rec }).reopened.includes("target"), "build 2 (a new program) wrote d.rlib inside and ended 5.6 s before the layout, cargo --version since: it reopens (today: kept closed)");
+    });
     // (Kiro: its tool shells share one circle, …/kiro-cli/zsh, a run each tool call.)
     const SH = "9@1", KI = `${SH}/kiro-cli`, Z = `${KI}/zsh`, KC = `${Z}/cargo`, KR = `${KC}/rustc`, G = `${Z}/git`;
     const PK = (id, name, pid, parent, o = {}) => P(id, name, pid, parent, { agent: "kiro", ...o });
@@ -886,15 +919,30 @@ if (on(12)) {
     const k1 = pic(T0, [PK(SH, "bash", 900, null), PK(KI, "kiro-cli", 901, SH), PK(Z, "zsh", 1001, KI, { started: T0 - 5000 }), PK(KC, "cargo", 1002, Z, { started: T0 - 4900 }), PK(KR, "rustc", 1003, KC, { started: T0 - 300 })], [kw("a.rlib", T0 - 100)]);
     const krec = TR.closeRecord(k1, "target", T0, 10_000);
     assert(krec.runs.length === 1 && krec.runs[0][0] === Z && krec.runs[0][1] === 1001, `(closed against tool call #1, zsh 1001: ${JSON.stringify(krec.runs)})`);
-    const k2 = pic(T0 + 3000, [PK(SH, "bash", 900, null), PK(KI, "kiro-cli", 901, SH), PK(Z, "zsh", 1101, KI, { started: T0 + 2900 }), PK(KC, "cargo", 1002, Z, { started: T0 - 4900, running: false }), PK(KR, "rustc", 1004, KC, { started: T0 + 1000, running: false }), PK(G, "git", 1102, Z, { started: T0 + 2910 })],
+    // (Tool call 2 (zsh 1101: git status) at T0+2900, 0.9 s after call 1's build ended: the zsh circle reads 1101 with call
+    // 1's start, still shown.)
+    const k2 = pic(T0 + 3000, [PK(SH, "bash", 900, null), PK(KI, "kiro-cli", 901, SH), PK(Z, "zsh", 1101, KI, { started: T0 - 5000 }), PK(KC, "cargo", 1002, Z, { started: T0 - 4900, running: false, ended: T0 + 1990 }), PK(KR, "rustc", 1004, KC, { started: T0 - 300, running: false, ended: T0 + 1950 }), PK(G, "git", 1102, Z, { started: T0 + 2910 })],
       [kw("a.rlib", T0 - 100), kw("b.rlib", T0 + 1900), E(".git/index", [[G, "read", 1, T0 + 2950]])]);
-    assert(!lay(k2, { target: krec }).reopened.length, "Kiro's next tool call (zsh 1101: git status, nothing in target/) after build 1 wrote on: target/ stays closed (7b60af7: reopened)");
-    const k3 = pic(T0 + 5000, [PK(SH, "bash", 900, null), PK(KI, "kiro-cli", 901, SH), PK(Z, "zsh", 1201, KI, { started: T0 + 4000 }), PK(KC, "cargo", 1202, Z, { started: T0 + 4010 }), PK(KR, "rustc", 1203, KC, { started: T0 + 4100 })],
+    waiting("12(b) Kiro's next tool call", "the engine's zsh circle reads tool call 2's pid with call 1's start, so call 1's build write after the close reads as call 2's (the review's finding 1)", () => {
+      assert(!lay(k2, { target: krec }).reopened.length, "Kiro's next tool call (zsh 1101: git status, nothing in target/) after build 1 wrote on: target/ stays closed (today: reopened)");
+    });
+    // (A background build, as Kiro's shell tool runs long jobs (`nohup cargo build > log 2>&1 &`): call 1's zsh backgrounds it
+    // and ends; target/ closed while it writes; call 2 (zsh 1101, tail build.log) 7 s later; the same build's next write.)
+    const c1 = pic(T0, [PK(SH, "bash", 900, null), PK(KI, "kiro-cli", 901, SH), PK(Z, "zsh", 1001, KI, { started: T0 - 5000, running: false, ended: T0 - 4990 }), PK(KC, "cargo", 1002, Z, { started: T0 - 4995 }), PK(KR, "rustc", 1003, KC, { started: T0 - 300 })], [kw("a.rlib", T0 - 100)]);
+    const crec = TR.closeRecord(c1, "target", T0, 10_000);
+    const c3 = pic(T0 + 8000, [PK(SH, "bash", 900, null), PK(KI, "kiro-cli", 901, SH), PK(Z, "zsh", 1101, KI, { started: T0 + 7000, argv: ["zsh", "-c", "tail -5 build.log"] }), PK(KC, "cargo", 1002, Z, { started: T0 - 4995 }), PK(KR, "rustc", 1006, KC, { started: T0 - 300 })], [kw("a.rlib", T0 - 100), kw("c.rlib", T0 + 7500)]);
+    waiting("12(b) a background build after the agent's next tool call", "the build's processes name the tool shells' circle, whose pid and start are now call 2's, so its writes read as call 2's (the review's finding 1)", () => {
+      assert(!lay(c3, { target: crec }).reopened.length, "the same background build writes c.rlib after the agent's next tool call: target/ stays closed (today: reopened)");
+    });
+    const k3 = pic(T0 + 5000, [PK(SH, "bash", 900, null), PK(KI, "kiro-cli", 901, SH), PK(Z, "zsh", 1201, KI, { started: T0 - 5000 }), PK(KC, "cargo", 1202, Z, { started: T0 - 4900 }), PK(KR, "rustc", 1203, KC, { started: T0 - 300 })],
       [kw("a.rlib", T0 - 100), kw("b.rlib", T0 + 1900), kw("c.rlib", T0 + 4500)]);
     assert(lay(k3, { target: krec }).reopened.includes("target"), "a tool call that builds again, writing in target/: it reopens");
   }
   // (c) The prompt's own programs (the lead's call with the owner): starship (any run, and the git it starts), mise hook-env
   // and zoxide add never reopen; a typed mise install, z foo, his eza --git do. Their touches still count inside the close.
+  // ((MOD-2C4e, the review of MOD-2C4d's issue 2) As the engine names its circles: one per program under one parent, named
+  // by its newest run, so the cd hook's `zoxide add` names `z foo`'s circle and the prompt's `mise hook-env` a quick `mise
+  // install`'s: those wait for the engine's run data (ENG-2C8).)
   {
     const ST = `${B}/starship`, SG = `${ST}/git`, MI = `${B}/mise`, ZO = `${B}/zoxide`, tracked = ["src/main.rs", "src/lib.rs", "src/util.rs"];
     const p1 = pic(T0, [P(B, "bash", 900), P(ST, "starship", 2001, B, { started: T0 - 300 }), P(SG, "git", 2002, ST, { started: T0 - 280 })], tracked.map((f, i) => E(f, [[SG, "read", 1, T0 - 200 + i, { details: T0 - 200 + i }]])));
@@ -907,10 +955,26 @@ if (on(12)) {
     assert(lay(prompt(T0 + 6000), { src: rec }).reopened.length === 0, "and the prompt after it");
     const cl = L2.row.get("src");
     assert(cl && cl.live && cl.folded >= 4, `their touches still rows of the closed folder: live, its +N counts them (${JSON.stringify(cl && { live: cl.live, folded: cl.folded })})`);
-    const mi = pic(T0 + 9000, [P(B, "bash", 900), P(MI, "mise", 2301, B, { started: T0 + 8000, argv: ["mise", "install"] })], [E("src/.tool-versions", [[MI, "read", 1, T0 + 8500]])]);
-    assert(lay(mi, { src: rec }).reopened.includes("src"), "a typed mise install reading inside: it reopens");
-    const zq = pic(T0 + 9000, [P(B, "bash", 900), P(ZO, "zoxide", 2302, B, { started: T0 + 8000, argv: ["zoxide", "query", "--", "foo"] })], [E("src/main.rs", [[ZO, "read", 1, T0 + 8500, { details: T0 + 8500 }]])]);
-    assert(lay(zq, { src: rec }).reopened.includes("src"), "a typed z foo (zoxide query) touching inside: it reopens");
+    // (A quick typed `mise install` (all installed, ~100 ms) reads src/.tool-versions; the prompt's `mise hook-env` runs right
+    // after it in the same circle, which the engine names by it.)
+    const mi = pic(T0 + 9000, [P(B, "bash", 900), P(MI, "mise", 2402, B, { started: T0 + 8000, running: false, ended: T0 + 8260, argv: ["mise", "hook-env", "-s", "bash"] })], [E("src/.tool-versions", [[MI, "read", 1, T0 + 8100]])]);
+    waiting("12(c) a quick typed mise install", "the prompt's mise hook-env right after it names the circle (its newest run), so its read reads as the prompt's (the review's finding 2)", () => {
+      assert(lay(mi, { src: rec }).reopened.includes("src"), "a typed mise install reading inside: it reopens (today: kept closed)");
+    });
+    // (`z deep`: zoxide query (typed, through z) stats src/deep; the cd hook's `zoxide add` 40 ms later names the circle.)
+    const zq = pic(T0 + 9000, [P(B, "bash", 900), P(ZO, "zoxide", 2303, B, { started: T0 + 8000, running: false, ended: T0 + 8060, argv: ["zoxide", "add", "--", `${SPF}/src/deep`] })], [E("src/deep", [[ZO, "read", 1, T0 + 8010, { details: T0 + 8010 }]], { folder: true })]);
+    waiting("12(c) a typed z foo", "the cd hook's zoxide add right after the query names the circle (its newest run), so the query's stat reads as the prompt's (the review's finding 2)", () => {
+      assert(lay(zq, { src: rec }).reopened.includes("src"), "a typed z foo (zoxide query) touching inside: it reopens (today: kept closed)");
+    });
+    // (A typed `mise run dev &` (a dev server in the background writing src/gen.rs); every prompt after it runs hook-env, which
+    // names the mise circle its node runs under.)
+    const dv = pic(T0 + 12_000, [P(B, "bash", 900), P(MI, "mise", 2502, B, { started: T0 + 1000, argv: ["mise", "hook-env", "-s", "bash"] }), P(`${MI}/node`, "node", 2510, MI, { started: T0 + 1100 })], [E("src/gen.rs", [[`${MI}/node`, "write", 1, T0 + 11_000]])]);
+    waiting("12(c) a backgrounded mise run", "the prompts' mise hook-env names the circle its dev server runs under, so its writes read as the prompt's (the review's finding 2)", () => {
+      assert(lay(dv, { src: rec }).reopened.includes("src"), "a typed mise run dev & writing src/gen.rs: it reopens (today: kept closed)");
+    });
+    // (A slow typed `mise install` still running (the circle's newest run is it): its read inside reopens.)
+    const ms = pic(T0 + 9000, [P(B, "bash", 900), P(MI, "mise", 2602, B, { started: T0 + 8000, argv: ["mise", "install"] })], [E("src/.tool-versions", [[MI, "read", 1, T0 + 8500]])]);
+    assert(lay(ms, { src: rec }).reopened.includes("src"), "a slow typed mise install, still the circle's run, reading inside: it reopens");
     assert.deepEqual(TR.PROMPT_PROGRAMS.map(x => [...x]), [["starship", null], ["mise", "hook-env"], ["zoxide", "add"]], "the list: starship, mise hook-env, zoxide add");
     // (In the app: starship's stat of every tracked file after the close keeps src/ closed; then his eza --git in the project
     // (a new eza run reading src/main.rs) opens it, the ripple reaching the file.)
@@ -1198,6 +1262,158 @@ if (on(16)) {
   assert(a.row && a.files && !b.row && !b.files && c.row && c.files, `/dev/null dim while a device, not once its flag alone goes, dim again when it's back: the tree's row and the files Inspector's (${JSON.stringify([a, b, c])})`);
   noErrors(w);
   pass("16 (MOD-2C4d): a device's flag alone flipping redraws its tree row and its files Inspector row (the visible set's log and the files rows' reuse compare it)");
+}
+
+// ---- 17. the cable first; fresh folders on a ripple's way; the close rule's cost; details read words; joined kinds -----
+// (Part MOD-2C4e, the review of MOD-2C4d (REV-MOD-2C4d): its issue 4 (rows lit 200 ms before eza's cable reached `/`, the files
+// Inspector and the 👁 chip at the picture's arrival: round 2's order is the cable, `/`, the ripple, the rows), 3 (past-cap rows
+// made new folders on a ripple's way wait for the newest rippled row), 5 (the close rule's cost while the closing build
+// writes on), 6 ("read 1×" for a stat), 8 (joined spaces merged a content read into a details read).)
+if (on(17)) {
+  const B = "1@1", E = "1@1/eza", P17 = process.env.T2C_PART ?? null, part = x => P17 === null || P17 === x;
+  // (T2C_PART=a|a2|a3|b|c|d|e: that part alone, to see each fail on the mod before it.)
+  // (a) His `ls` (lsPicture) after a quiet picture: eza's cable is new, so nothing of it starts before the cable lands at
+  // `/`'s input (born + GROW_MS): every ripple from then, in eza's rhythm; no row of eza's lit, none of its files listed in the
+  // files Inspector, the 👁 chip as before, until each row's ripple arrives; then all 12 listed, 👁 12.
+  if (part("a")) {
+    const w = await treeWorld(), m = w.monitor(), T1 = H().clock + 50;
+    await show(w, picture(1, T1, [proc(B, "bash", [], { started: T1 - 60_000 })], []));
+    await w.frame(300);
+    const T = H().clock + 50, keys = [...FILES7, ...FOLDERS4];
+    let at = null;
+    const listed = () => (m.F?.rows ?? []).map(r => r.path);
+    let mid = null;
+    await show(w, lsPicture(2, T), { before: async m => {
+      const c = m.flow.byId.get(E), land = c ? c.born + FL.GROW_MS : null, sp = m.L.rows.find(r => r.space != null), all = [...keys, sp.key], W = m.flow.lightWaits(m.flow.now);
+      at = { land, now: m.flow.now, grown: c?.grown, starts: m.flow.ripples.map(r => r.start).sort((a, b) => a - b), waits: all.filter(k => !(W.get(k) >= land)), listed: listed().filter(p => keys.includes(p) || p === ""), eye: chip(w, "read") };
+      // (Just before the first ripple arrives: still none listed.)
+      if (at.starts.length) { await w.frame(Math.max(0, at.starts[0] + FL.RIPPLE_MS - 30 - m.now())); mid = { listed: listed().filter(p => keys.includes(p) || p === ""), eye: chip(w, "read"), lit: [...keys, sp.key].filter(k => !m.flow.lightWaits(m.flow.now).has(k)) }; }
+    } });
+    assert(at.land !== null && !at.grown && at.land > at.now, `(eza's cable growing at the take: ${JSON.stringify({ land: at.land - at.now, grown: at.grown })})`);
+    assert(at.starts.length && at.starts[0] === at.land && at.starts.every(t => t >= at.land), `every ripple of eza's starts once its cable has landed at / (born + GROW_MS), the first then (0647eb1: at the take, ${FL.GROW_MS} ms before it lands) (${at.starts.map(t => t - at.land)})`);
+    assert(!at.waits.length, `none of eza's rows (its 7 files, 4 folders, the project's row) lights before its cable lands (0647eb1: their ripples ran from the take) (${at.waits})`);
+    assert(!at.listed.length && at.eye === "0", `the files Inspector lists none of them and 👁 stays 0 at the take: they follow the rows (0647eb1: all 12 listed, 👁 12, before any row lit) (${JSON.stringify(at)})`);
+    assert(mid && !mid.lit.length && !mid.listed.length && mid.eye === "0", `30 ms before the first ripple arrives: no row lit, none listed, 👁 0 (${JSON.stringify(mid)})`);
+    // (Once every ripple has arrived: all 12, 👁 12.)
+    await settle(w); await w.frame();
+    const end = { listed: listed().filter(p => keys.includes(p) || p === "").length, eye: chip(w, "read") };
+    assert(end.listed === 12 && end.eye === "12", `once every ripple has arrived: the 12 listed, 👁 12 (${JSON.stringify(end)})`);
+    noErrors(w);
+  }
+  // (a2) Pure: a new cable's touch of `/` itself (no ripple: `/` is the root) lights as the cable lands; a grown cable's
+  // touches start at the take as before; an alert's row past the caps waits for its cable, not for the ripples.
+  if (part("a2")) {
+    const f = new FL.Flow(), NOW = 1_800_000_000_000;
+    const rowsOf = keys => { const rows = keys.map(([key, parent, kind]) => ({ id: `row:${key}`, key, path: key, name: key, parent, kind, live: true, gray: false })), row = new Map(rows.map(r => [r.key, r])); return { mode: "tree", rows, row, rowOf: new Map(rows.map(r => [r.path, r.key])), root: row.get("/"), spaces: [], circles: [], tries: mod.comets.tries(null) }; };
+    const G = L => ({ geo: { tier: "wide", prism: { x: 300, y: 100, w: 38, h: 860 }, pillar: { x: 1160, y: 100, w: 38, h: 860 }, tree: { x: 420, y: 80, w: 700, h: 900 }, rowH: 26, indent: 16, text: 1, scroll: 0 }, rowBox: k => { const i = L.rows.findIndex(r => r.key === k); return i < 0 ? null : { x: 420, y: 80 + 26 * i, w: 600, h: 22 }; } });
+    const L0 = rowsOf([["/", null, "dir"], ["/etc/", "/", "dir"], ["/etc/hosts", "/etc/", "file"]]);
+    f.take(L0, { at: NOW - 3000, alerts: [], procs: [] }, NOW - 3000, { G: G(L0) });
+    const pr = (id, places) => ({ id, name: id, running: true, hue: mod.look.HUES[0][1], parent: null, count: 1, trail: [], places });
+    const L1 = rowsOf([["/", null, "dir"], ["/etc/", "/", "dir"], ["/etc/hosts", "/etc/", "file"]]);
+    const pic1 = { at: NOW, alerts: [], procs: [pr("git", [["/", "details", NOW - 50], ["/etc/hosts", "read", NOW - 40]])], files: [], outside: [] };
+    f.take(L1, pic1, NOW, { G: G(L1) });
+    const c = f.byId.get("git"), land = c.born + FL.GROW_MS;
+    assert(f.lightAt("/", NOW) === land && f.ripples.every(r => r.start >= land), `a new cable's touch of / lights as the cable lands (${f.lightAt("/", NOW) - NOW} ms), its ripples from then (0647eb1: / lit at the take)`);
+    f.step(land + 2000);
+    const pic2 = { at: land + 2000, alerts: [], procs: [pr("git", [["/etc/hosts", "read", land + 1950]])], files: [], outside: [] };
+    f.take(L1, pic2, land + 2000, { G: G(L1) });
+    assert(f.byId.get("git").grown && f.ripples.some(r => r.key === "/etc/hosts" && r.start === land + 2000), "its cable grown, the next touch's ripple starts at the take as before");
+  }
+  // (a3) The ⚠ chip the same: cat (a new cable) reads .env (an unseen alert): ⚠ 0 and no .env row listed until its red
+  // ripple arrives, then ⚠ 1 and its alert row.
+  if (part("a3")) {
+    const w = await treeWorld(), m = w.monitor(), T1 = H().clock + 50, CT = `${B}/cat`;
+    await show(w, picture(1, T1, [proc(B, "bash", [], { started: T1 - 60_000 })], []));
+    await w.frame(300);
+    const T = H().clock + 50;
+    let at = null;
+    await show(w, picture(2, T, [proc(B, "bash", [], { started: T1 - 60_000 }), proc(CT, "cat", [[".env", "read", T - 30]], { parent: B, pid: 950, started: T - 40 })], [entry(".env", [[CT, "read", 1, T - 30]], { sensitive: true })],
+      { alerts: [{ path: ".env", proc: CT, at: T - 30 }], unseen: 1 }), { before: m => { at = { alert: chip(w, "alert"), listed: (m.F?.rows ?? []).some(r => r.path === ".env"), waits: m.flow.lightWaits(m.flow.now).has(".env") }; } });
+    assert(at.waits && at.alert === "0" && !at.listed, `at the take, .env's red ripple on its way: ⚠ 0, not listed (0647eb1: ⚠ 1 and listed at once) (${JSON.stringify(at)})`);
+    assert(chip(w, "alert") === "1" && (m.F?.rows ?? []).some(r => r.path === ".env" && r.alert), `once it arrives: ⚠ 1, its alert row listed (${chip(w, "alert")})`);
+    noErrors(w);
+  }
+  // (b) Fresh folders on a ripple's way (the review's rv-q3: one process touches 12 new files in a new /a/b/ at once, 5
+  // ripples, 7 past the caps): /a/ shows as the ripple front leaves `/`, /a/b/ as it reaches /a/, the 12 files with the
+  // rippled rows (0647eb1: /a/ and /a/b/ waited for the newest rippled row, 267 ms after the start).
+  if (part("b")) {
+    const f = new FL.Flow(), NOW = 1_800_000_000_000;
+    const spec = [["/", null, "dir"], ["/a/", "/", "dir"], ["/a/b/", "/a/", "dir"], ...Array.from({ length: 12 }, (_, i) => [`/a/b/f${i}`, "/a/b/", "file"])];
+    const mk = sp => { const rows = sp.map(([key, parent, kind]) => ({ id: `row:${key}`, key, path: key, name: key, parent, kind, live: true, gray: false })), row = new Map(rows.map(r => [r.key, r])); return { mode: "tree", rows, row, rowOf: new Map(rows.map(r => [r.path, r.key])), root: row.get("/"), spaces: [], circles: [], tries: mod.comets.tries(null) }; };
+    const G = L => ({ geo: { tier: "wide", prism: { x: 300, y: 100, w: 38, h: 860 }, pillar: { x: 1160, y: 100, w: 38, h: 860 }, tree: { x: 420, y: 80, w: 700, h: 900 }, rowH: 26, indent: 16, text: 1, scroll: 0 }, rowBox: k => { const i = L.rows.findIndex(r => r.key === k); return i < 0 ? null : { x: 420, y: 80 + 26 * i, w: 600, h: 22 }; } });
+    const L0 = mk(spec.slice(0, 1)), L = mk(spec);
+    f.take(L0, { at: NOW - 2000, alerts: [], procs: [] }, NOW - 2000, { G: G(L0) });
+    const pr = { id: "a", name: "find", running: true, hue: mod.look.HUES[0][1], parent: null, count: 1, trail: [], places: Array.from({ length: 12 }, (_, i) => [`/a/b/f${i}`, "read", NOW - 100]) };
+    f.take(L, { at: NOW, alerts: [], procs: [pr] }, NOW, { G: G(L) });
+    const s0 = Math.min(...f.ripples.map(r => r.start)), lv = FL.RIPPLE_MS / 3, wt = k => { const t = f.waits(k, NOW); return t == null ? null : t - s0; };
+    assert(f.ripples.length === FL.RIPPLES_PER && f.ripples.every(r => r.start === s0), `(5 ripples at once: ${f.ripples.length})`);
+    assert(wt("/a/") === 0 && Math.abs(wt("/a/b/") - lv) < 0.01, `/a/ shows as the front leaves /, /a/b/ as it reaches /a/ (0647eb1: both with the newest rippled row, ${Math.round(2 * lv)} ms) (${wt("/a/")}, ${wt("/a/b/")})`);
+    const files = Array.from({ length: 12 }, (_, i) => wt(`/a/b/f${i}`));
+    assert(files.every(t => Math.abs(t - 2 * lv) < 0.01), `the 12 files show as the front reaches /a/b/, the past-cap ones with the rippled ones (${files.map(Math.round)})`);
+  }
+  // (c) The close rule's cost (the review's rv-q4): target/ closed against the build that keeps rewriting its 2,000 files: a
+  // layout looks each toucher up once (CLOSE_LOOKS.who: its class for the close), works out a folder's insides only for a row
+  // that could give way (.inside), and passes over a touch older than the close at once (the whole path's 300 src/ files);
+  // the verdicts as before (closed; a new program's write inside reopens).
+  if (part("c")) {
+    const TR = await import(modFile("tree")), T0 = 1_800_000_000_000, C = `${B}/cargo`;
+    const procs = [{ id: B, pid: 900, name: "bash", parent: null, terminal: "t1", running: true, count: 1, started: T0 - 60_000 }, { id: C, pid: 3001, name: "cargo", parent: B, terminal: "t1", running: true, count: 1, started: T0 - 5000 }];
+    for (let i = 0; i < 20; i++) procs.push({ id: `${C}/rustc${i}`, pid: 4000 + i, name: "rustc", parent: C, terminal: "t1", running: true, count: 1, started: T0 - 4000 });
+    const src = Array.from({ length: 300 }, (_, i) => ({ path: `src/m${i}.rs`, did: "read", last: T0 - 1000, who: [[`${C}/rustc${i % 20}`, "read", 1, T0 - 1000]] }));
+    const picOf = (k, more = []) => { const at = T0 + 1000 + k * 250, files = [...src];
+      for (let i = 0; i < 400; i++) files.push({ path: `target/debug/f${i}.rlib`, did: "write", last: at - 100 - (i % 50), who: [[`${C}/rustc${i % 20}`, "write", 1, at - 100 - (i % 50)]] });
+      return { comet: 1, kind: "picture", seq: k + 1, at, space: { id: "sp", name: "sp", folder: SPF, home: HOME, tmp: `${HOME}/T` }, procs: [...procs, ...more.map(x => x.pr)], files: [...files, ...more.map(x => x.e)], outside: [], alerts: [] }; };
+    const rec = TR.closeRecord(picOf(0), "target", T0 + 900, 10_000), HELD = { held: new Set(["no/such"]) };
+    const lay = (p, o = {}) => TR.treeLayout(p, { now: p.at, rowlife: 10, open: { target: rec }, ...o });
+    const look = TR.CLOSE_LOOKS;
+    assert(typeof look.who === "number" && typeof look.inside === "number" && typeof look.rows === "number", `the counts of what the close rule looks at (0647eb1: entries alone, ${JSON.stringify(look)})`);
+    let L = lay(picOf(1));
+    look.n = look.who = look.inside = look.rows = 0;
+    L = lay(picOf(2), { before: L });
+    assert(look.who <= 21 && look.inside === 0 && look.rows === 400 && L.row.get("target")?.closed, `the quick path, the build rewriting 400 files in target/: their 400 rows looked at, each of its 21 touchers looked up once, no folder's insides worked out (${JSON.stringify(look)})`);
+    look.n = look.who = look.inside = look.rows = 0;
+    const W = lay(picOf(3), { visible: HELD });
+    assert(look.who <= 21 && look.inside === 0 && look.rows === 400 && W.row.get("target")?.closed, `the whole path (a held row): the same, the 300 src/ files older than the close passed over before their rows (${JSON.stringify(look)})`);
+    const ls = { pr: { id: `${B}/ls`, pid: 5001, name: "ls", parent: B, terminal: "t1", running: true, count: 1, started: T0 + 1900 }, e: { path: "target/debug/ls.out", did: "write", last: T0 + 1950, who: [[`${B}/ls`, "write", 1, T0 + 1950]] } };
+    assert(lay(picOf(4, [ls])).reopened.includes("target") && lay(picOf(4, [ls]), { visible: HELD }).reopened.includes("target"), "another program's write inside: it reopens, either path");
+  }
+  // (d) A details read is said as one: the prompt's stat of .env "details read 1×" in the files Inspector (0647eb1: "read 1×",
+  // as cat's), ~/.ssh/ the same; the moment column's row; History "eza read the details of notes.txt"; cat .env "read 1×".
+  if (part("d")) {
+    const w = await treeWorld({ shared: { "comet.history": true } }), m = w.monitor(), T = H().clock + 50, ST = `${B}/starship`, SG = `${ST}/git`, LS = `${B}/ls`;
+    await show(w, picture(1, T, [proc(B, "bash", [], { pid: 900 }), proc(ST, "starship", [], { parent: B, pid: 901 }), proc(SG, "git", [[".env", "details", T - 60]], { parent: ST, pid: 902 }), proc(LS, "ls", [], { parent: B, pid: 903 })],
+      [entry(".env", [det(SG, T - 60)], { sensitive: true })], { outside: [folder("~/.ssh", [det(LS, T - 40)], { sensitive: true })] }));
+    const fw = path => { const r = (m.F?.rows ?? []).find(x => x.path === path); return r ? m.filesHint({ kind: "files-row", path })?.text ?? null : null; };
+    const env = fw(".env"), ssh = fw("~/.ssh");
+    assert(/ · details read 1×/.test(env ?? "") && !/ · read 1×/.test(env ?? ""), `the files Inspector's .env row: "details read 1×" (0647eb1: "read 1×", as a content read says it) (${env})`);
+    assert(/ · details read 1×/.test(ssh ?? ""), `~/.ssh/'s: "details read 1×", as its tree row's "its details read" (${ssh})`);
+    const M = m.momentOf(SG), mr = M ? m.histHint({ kind: "moment-row", path: ".env" })?.text ?? null : null;
+    assert(M && M.files.find(x => x.path === ".env")?.kinds.some(k => k.details), `the moment column's .env row carries it (${JSON.stringify(M?.files)})`);
+    const HI = mod.history;
+    assert(HI.fileWords("notes.txt", [{ name: "eza", k: "read", at: T - 1000, t: { read: T - 1000 }, details: true }], T, s => s) === "eza read the details of notes.txt 1 s ago", `History's words: "eza read the details of notes.txt" (${HI.fileWords("notes.txt", [{ name: "eza", k: "read", at: T - 1000, t: { read: T - 1000 }, details: true }], T, s => s)})`);
+    const fe = HI.fileEntry({ path: "notes.txt", did: "read", last: T - 1000, who: [det(E, T - 1000)] }, T - 1000, T, () => null, () => "eza");
+    assert(fe.who[0]?.details === true && HI.fileWords(fe.path, fe.who, T, s => s) === "eza read the details of notes.txt 1 s ago", `History's file entry keeps it, its words say it (${JSON.stringify(fe.who)})`);
+    const CT = `${B}/cat`, T2 = H().clock + 50;
+    await show(w, picture(2, T2, [proc(B, "bash", [], { pid: 900 }), proc(CT, "cat", [[".env", "read", T2 - 30]], { parent: B, pid: 904 }), proc(LS, "ls", [], { parent: B, pid: 903 })],
+      [entry(".env", [det(SG, T - 60), [CT, "read", 1, T2 - 30]], { sensitive: true })], { outside: [folder("~/.ssh", [det(LS, T - 40)], { sensitive: true })], alerts: [{ path: ".env", proc: CT, at: T2 - 30 }], unseen: 1 }));
+    const env2 = fw(".env");
+    assert(/ · read 2×/.test(env2 ?? "") && !/details read/.test(env2 ?? ""), `then cat .env reads its content: "read 2×", no details-read words (${env2})`);
+    noErrors(w);
+  }
+  // (e) Joined spaces (the review's rv-q1): the shown space's picture has ed's stat of sp/.env, the added space's newer one ed's
+  // read of it: the merged row keeps both kinds, each its newest time, so it's an alert once the read's alert has left the list.
+  if (part("e")) {
+    const J = await import(modFile("join")), LN = await import(modFile("lens")), P = "1@1/ed", T = 1_800_000_000_000, sp = (id, folder) => ({ id, name: id, folder, home: HOME, tmp: `${HOME}/T` });
+    const shown = { comet: 1, kind: "picture", seq: 5, at: T, space: sp("w", `${HOME}/w`), procs: [{ id: P, pid: 1, name: "ed" }], files: [{ path: "sp/.env", did: "read", last: T - 50, sensitive: true, who: [[P, "read", 1, T - 50, { details: T - 50 }]] }], outside: [], alerts: [] };
+    const added = { comet: 1, kind: "picture", seq: 9, at: T + 900, space: sp("sp", `${HOME}/w/sp`), procs: [{ id: P, pid: 1, name: "ed" }], files: [{ path: ".env", did: "read", last: T + 800, sensitive: true, who: [[P, "read", 2, T + 800, { details: T - 50, read: T + 800 }]] }], outside: [], alerts: [] };
+    const m0 = J.joinPics(shown, [{ id: "sp", name: "sp", pic: added }]), e = m0.files.find(x => x.path === "sp/.env");
+    assert.deepEqual(e.who.map(w => w[4]), [{ details: T - 50, read: T + 800 }], `the merged row's kinds: the details read and the read, each its newest (0647eb1: the first picture's {details} alone) (${JSON.stringify(e.who)})`);
+    assert(LN.alarmOf(e, new Set()), "an alert by its own read once its alert has left the space's list (0647eb1: a details read's row)");
+    const rowOnly = { ...added, files: [{ path: ".env", did: "read", last: T + 800, sensitive: true, who: [[P, "read", 1, T + 800]] }] };
+    const e2 = J.joinPics(shown, [{ id: "sp", name: "sp", pic: rowOnly }]).files.find(x => x.path === "sp/.env");
+    assert.deepEqual(e2.who[0][4], { details: T - 50, read: T + 800 }, `a row with no kinds is its own kind at its time: merged as a read (${JSON.stringify(e2.who)})`);
+  }
+  pass("17 (MOD-2C4e): a new cable's ripples wait for it to land at / (/ lights then, its rows as their ripples arrive), the files Inspector and the 👁 chip follow the rows; fresh folders on a ripple's way show as its front reaches them; the close rule looks each toucher up once and passes over touches older than the close; a details read is said \"details read N×\" (History: \"read the details of\"); joined spaces merge a row's kinds key by key");
 }
 
 console.log(`truth2c.mjs: ${passed} sections passed`);
