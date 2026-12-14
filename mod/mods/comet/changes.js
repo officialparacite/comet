@@ -519,7 +519,8 @@ const refOf = pic => {
 // ((MOD-2C3b, REV-MOD-2C3 finding 2) Q newer than every place and trail step of C (its view an answer behind another):
 // another view's, kept as it is in OUT (neither replaced by C's older one nor dropped); not one after now, nor one
 // LIFE_MOST_MS past its arrival, as a path's. ((MOD-2C3c, REV-MOD-2C3b finding 1) Nor one BY (this hand's Book) made:
-// its own, after a small step back of the clock, its copy naming none of its steps.) Its records name the Book (by).)
+// its own, after a small step back of the clock, its copy naming none of its steps.) Its records name the Book that
+// made the late touch (by).)
 // ((MOD-2C3c, REV-MOD-2C3b finding 3) A place of Q's time with no record of its path is Q's (handed late already, its
 // pair in seen since): timed by Q's arrival, as its trail step is. Its pair kept another view's late place from being late
 // again in a second view of the space, which drew it at its real time, past its ripple.)
@@ -536,9 +537,13 @@ function lateProc(c, came, q, out, late, now, by) {
       let back = false, prev = -Infinity;
       const pl = c.places.map(x => {
         if (!Array.isArray(x) || !Number.isFinite(x[2])) return x;
-        const a = at(x[0], x[2]) ?? qAt(x[2]) ?? (late(x[2], x[0]) ? now : null);
+        // ((MOD-2C3d, REV-MOD-2C3c finding 2) The record names the Book that made the late touch: its path record's when
+        // that timed the place, Q's when Q did, this Book's when it's late now. A second view of the space handing the
+        // same answer named it its own, so after a small step back of the clock the first took its own record for
+        // another Book's and drew its next late step at its real time (the review's probe c1).)
+        const m = at(x[0], x[2]), qa = m === null ? qAt(x[2]) : null, a = m ?? qa ?? (late(x[2], x[0]) ? now : null);
         if (a === null) { if (x[2] < prev) back = true; prev = Math.max(prev, x[2]); return x; }
-        if (!newest || x[2] >= newest.t) newest = { t: x[2], at: a, by };
+        if (!newest || x[2] >= newest.t) newest = { t: x[2], at: a, by: m !== null ? came.get(x[0]).by : qa !== null ? q.by : by };
         if (a < prev) back = true;
         prev = Math.max(prev, a);
         if (a > lastAt) lastAt = a;

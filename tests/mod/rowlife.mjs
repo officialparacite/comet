@@ -982,6 +982,30 @@ if (on("q")) {
         clk = T + 1300; const c2 = V5.whole(p3(), "[]").procs[0];
         assert(c1.places[0][2] === T + 800 && c1.trail[0][1] === T + 800 && c2.trail[0][1] === T + 800, `the clock stepped back 4 s: a process's second late place older than the view's own record is timed by its arrival, its step so at the next answer too (place ${c1.places[0][2] - T}, steps ${c1.trail[0][1] - T}, ${c2.trail[0][1] - T}; 4036c57: the next -2700)`);
       }
+      // ((MOD-2C3d, REV-MOD-2C3c finding 2; the review's probe c1) The same with a second view B of the space (comet's
+      // layout and a pane on one space, as he runs it) handing the same answer between A's two: B times the place by A's
+      // record (qAt) and keeps A's id on the record it makes (57db670b: B's own, so A took its own record for another
+      // Book's after the step back: its step at its real time at the next answers, -2700). Its path's record (a path's
+      // late copy timed by at()) keeps its maker's id too.
+      {
+        const st5 = CH.lateStore(), A5 = book(st5, () => X, () => X.life), B5 = book(st5, () => X, () => X.life);
+        clk = T; A5.whole(wpic(1, 0, pa(), [x1c(1, [], [])]), "[]"); B5.whole(wpic(1, 0, pa(), [x1c(1, [], [])]), "[]");
+        clk = T + 1000; A5.whole(JSON.parse(JSON.stringify(one)), "[]");
+        clk = T + 1100; B5.whole(JSON.parse(JSON.stringify(one)), "[]");
+        const by = st5.procs.get("x1")?.by;
+        const p3 = () => wpic(3, 4000, pa(), [x1c(3, [["lib/y/two.rs", "read", T - 2700]], [["lib/y/two.rs", T - 2700]])]), steps = [];
+        for (const at of [800, 1300, 1800]) { clk = T + at; const c = A5.whole(p3(), "[]").procs[0]; steps.push(c.trail[0][1] - T); if (at === 800) steps.unshift(c.places[0][2] - T); }
+        assert(by === A5.id && steps.join(" ") === "800 800 800 800", `a second view handing the same answer between: x1's record keeps A's id (${by === A5.id ? "A" : by === B5.id ? "B" : String(by)}), and after the step back A's place and steps keep its arrival (${steps.join(" ")}; 57db670b: B, 800 800 -2700 -2700)`);
+        // (A path: z.rs late in A, written by x2, B at the same answer: z.rs's record keeps A's id, and so does x2's, its
+        // place timed by that record.)
+        const zp = (seq, t, v) => ({ ...z(seq, t, v), procs: [x1c(seq, [["src/z.rs", "write", t]], [["src/z.rs", t]])].map(c => ({ ...c, id: "x2" })) });
+        const st7 = CH.lateStore(), A7 = book(st7, () => X, () => X.life), B7 = book(st7, () => X, () => X.life);
+        clk = T; A7.whole(zp(1, T - 60_000, 1), "[]"); B7.whole(zp(1, T - 60_000, 1), "[]");
+        clk = T + 1000; A7.whole(zp(2, T - 2500, 2), "[]");
+        clk = T + 1100; B7.whole(zp(2, T - 2500, 2), "[]");
+        const zb = st7.came.get("src/z.rs")?.by, xb = st7.procs.get("x2")?.by, nm = b => (b === A7.id ? "A" : b === B7.id ? "B" : String(b));
+        assert(zb === A7.id && xb === A7.id, `and a path's record handed by a second view keeps its maker's id (${nm(zb)}), as the record of the process whose place it timed (${nm(xb)}; 57db670b: B)`);
+      }
       // ((MOD-2C3c, REV-MOD-2C3b finding 7) lateProc's clock limit: the same read late in one Book; the clock set back a
       // minute; a new Book of the space hands x1's new read of lib/y/two.rs coming 3 s late, its trail naming that step
       // alone: the step timed by its arrival at that answer and the next (with no clock limit the record from the future

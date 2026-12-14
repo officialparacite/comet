@@ -356,7 +356,7 @@
  [
   "MOD2C3C-9 (REV-MOD-2C3b 1) lateProc's new process record made with no Book",
   "changes.js",
-  "newest = { t: x[2], at: a, by };",
+  "newest = { t: x[2], at: a, by: m !== null ? came.get(x[0]).by : qa !== null ? q.by : by };",
   "newest = { t: x[2], at: a };"
  ],
  [
@@ -368,8 +368,8 @@
  [
   "MOD2C3C-11 (REV-MOD-2C3b 3) a place of the process record's time no longer timed by its arrival (a second view draws another's late place at its real time, no ripple)",
   "changes.js",
-  "const a = at(x[0], x[2]) ?? qAt(x[2]) ?? (late(x[2], x[0]) ? now : null);",
-  "const a = at(x[0], x[2]) ?? (late(x[2], x[0]) ? now : null);"
+  "const m = at(x[0], x[2]), qa = m === null ? qAt(x[2]) : null, a = m ?? qa ?? (late(x[2], x[0]) ? now : null);",
+  "const m = at(x[0], x[2]), qa = null, a = m ?? qa ?? (late(x[2], x[0]) ? now : null);"
  ],
  [
   "MOD2C3C-12 (REV-MOD-2C3b 3) a place of the record's time not looked at (the list not made anew for it)",
@@ -442,5 +442,23 @@
   "changes.js",
   "  const from = L.newest - LATE_MS, place = k => k.endsWith(\"\\u0000p\");",
   "  const from = L.newest - LATE_MS - SEEN_SLACK_MS, place = k => k.endsWith(\"\\u0000p\");"
+ ],
+ [
+  "MOD2C3D-5 (REV-MOD-2C3c 2) a process's late record names the Book handing it (57db670b: a second view re-tags another's record, which then takes it for another Book's after a small clock step back)",
+  "changes.js",
+  "newest = { t: x[2], at: a, by: m !== null ? came.get(x[0]).by : qa !== null ? q.by : by };",
+  "newest = { t: x[2], at: a, by };"
+ ],
+ [
+  "MOD2C3D-6 (REV-MOD-2C3c 2) a place timed by its path's record names this Book, not the record's",
+  "changes.js",
+  "by: m !== null ? came.get(x[0]).by : qa",
+  "by: m !== null ? by : qa"
+ ],
+ [
+  "MOD2C3D-7 (REV-MOD-2C3c 2) a place timed by the process's record (qAt) names this Book, not the record's",
+  "changes.js",
+  ": qa !== null ? q.by : by };",
+  ": qa !== null ? by : by };"
  ]
 ]
