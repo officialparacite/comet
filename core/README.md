@@ -156,7 +156,11 @@ open at once).
   another account's dropped with Other accounts' programs off) crosses that one out as it lands:
   what was in it shows crossed out its 10 s in the moved folder, with its history, as after a
   removal seen, then goes (part ENG-2C12: it stayed in the record for good, out of every picture,
-  a whole build's `target` at each rebuild). A picture carries touched files with their exact paths: one inside a folded folder
+  a whole build's `target` at each rebuild). One moved in from outside the project (or from
+  inside a folded folder) crosses it out too: what the disk has comes back with its history, the
+  rest shows crossed out its 10 s (part ENG-2C13: the old one's entries were drawn as there,
+  beside the moved folder's). A picture carries touched files with their exact paths: one
+  inside a folded folder
   (and a folder listed there with readdir on) is an entry of its own right after its folded
   folder's, in path order (a folder's own right after it; a deleted one crossed out its 10 s), and
   each outside file is a box of its own (`~/.cargo/registry/src/x/a.rs`, never a box for its

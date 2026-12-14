@@ -6691,3 +6691,136 @@ fn eng2c12_a_folder_moved_onto_one_the_record_holds_lets_the_old_one_go() {
     assert_eq!((f0.get("gone"), f0["who"].as_array().unwrap().len()), (None, 5), "{f0}");
     assert_eq!(p["files"].as_array().unwrap().iter().filter(|f| f["path"] == "target/debug/f0").count(), 1);
 }
+
+// ---------------------------------------------------------------- part ENG-2C13: REV-ENG-2C12's Lows and Nits
+
+/// Space `space`'s picture at `ms`, as `S::pic` asks space 0's.
+fn pic_of(s: &mut S, space: usize, ms: i64) -> Value {
+    s.e.tick(ms * NS_PER_MS);
+    serde_json::to_value(s.e.picture(space, ms * NS_PER_MS, &[]).unwrap()).unwrap()
+}
+
+/// Space `space`'s nodes no path from its folder leads to, not crossed out.
+fn unreachable_live_in(s: &S, space: usize) -> usize {
+    s.e.watched(space).unwrap().listing.unreachable_live()
+}
+
+#[test]
+fn eng2c13_a_folder_moved_in_onto_one_the_record_holds_crosses_the_old_one_out() {
+    // (Part ENG-2C13, REV-ENG-2C12's nit 2) A folder moved into the
+    // project onto a name where the record holds a folder, live: the old one
+    // was removed unseen (or was an empty one replaced), as ENG-2C12's
+    // `folder_moved` takes one. `folder_moved_in` kept it as it was and
+    // listed the disk into it, so what was removed was drawn as there.
+    // Now it's crossed out as the move comes: what the disk has comes back
+    // with its history, the rest shows crossed out its 10 s with its rows,
+    // then goes.
+    let rows = |e: &Value| e["who"].as_array().map_or(0, Vec::len);
+    // 1. From outside the project, live: the project listed from disk, then
+    // `rm -rf out` unseen and `mv ~/stash/out out`.
+    let d = crate::temp::TempDir::new("moved-in");
+    let root = d.path().to_str().unwrap().to_string();
+    let put = |f: &str| {
+        let p = d.path().join(f);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, "x").unwrap();
+    };
+    for f in ["README.md", "out/a.rs", "out/b.rs", "out/sub/c.rs"] {
+        put(f);
+    }
+    let watched = |root: &str| {
+        let mut h = herdr();
+        (h.spaces[0].folder, h.spaces[0].key) = (root.to_string(), root.to_string());
+        let mut e = Engine::new(Config { settings: Settings::defaults(Platform::Mac), always: Always::default(), herdr: h, platform: Platform::Mac, home: "/Users/o".into(), tmp: "/tmp/T".into(), uid: Some(UID) });
+        e.watch(0, Listing::walk(std::path::Path::new(root)).unwrap(), 0);
+        S::with(e)
+    };
+    let mut s = watched(&root);
+    let base = s.e.held().spaces.nodes;
+    let sh = proc(20, 1, "/bin/zsh");
+    s.at(20, sh.clone(), What::Other("lookup".into()));
+    let cat = run_of(&mut s, &sh, 2001, 100, "/bin/cat", &["cat"]);
+    for (ms, f) in [(110, format!("{root}/out/b.rs")), (111, format!("{root}/out/a.rs")), (112, format!("{root}/out/sub/c.rs")), (113, "/Users/o/stash/out/new.rs".into())] {
+        s.open(ms, &cat, &f, false);
+    }
+    std::fs::remove_dir_all(d.path().join("out")).unwrap();
+    for f in ["out/a.rs", "out/new.rs"] {
+        put(f);
+    }
+    let mv = run_of(&mut s, &sh, 2002, 1_000, "/bin/mv", &["mv"]);
+    s.at(1_010, mv.clone(), What::Rename { from: "/Users/o/stash/out".into(), to: format!("{root}/out"), existed: false, node: Node::Folder });
+    let p = s.pic(1_100);
+    for f in ["out/b.rs", "out/sub/c.rs"] {
+        let e = file(&p, f);
+        assert_eq!((e["gone"].as_i64(), rows(e)), (Some(1_010), 1), "{f}: crossed out at the move, its row kept: {e}");
+    }
+    assert_eq!(file(&p, "out/sub")["gone"].as_i64(), Some(1_010), "{}", p["files"]);
+    for f in ["out/a.rs", "out/new.rs"] {
+        let e = file(&p, f);
+        assert_eq!((e.get("gone"), rows(e)), (None, 1), "{f}: on disk, with its history: {e}");
+    }
+    assert_eq!(file(&p, "README.md").get("gone"), None);
+    assert_eq!(unreachable_live(&s), 0);
+    upkeep(&mut s, 60_000);
+    let p = s.pic(60_100);
+    for f in ["out/b.rs", "out/sub", "out/sub/c.rs"] {
+        assert!(file_opt(&p, f).is_none(), "{f} gone: {}", p["files"]);
+    }
+    // b.rs, sub and c.rs went; new.rs came.
+    assert_eq!(s.e.held().spaces.nodes, base - 2, "from {base}");
+    assert_eq!(unreachable_live(&s), 0);
+
+    // 2. Across spaces, as a replay plays it (no disk; REV-ENG-2C12's probe
+    // RV-X): p's out moved onto the out q holds, which one of q's own
+    // programs read.
+    let mut s = two_spaces();
+    let mut l = Listing::empty();
+    for f in ["README.md", "out/a.rs", "out/b.rs"] {
+        l.ensure(f, false, true);
+    }
+    s.e.watch(1, l, 5 * NS_PER_MS);
+    let (sh, qsh) = (proc(20, 1, "/bin/zsh"), proc(30, 1, "/bin/zsh"));
+    s.at(20, sh.clone(), What::Other("lookup".into()));
+    s.at(21, qsh.clone(), What::Other("lookup".into()));
+    let qcat = run_of(&mut s, &qsh, 3001, 50, "/bin/cat", &["cat"]);
+    s.open(60, &qcat, "/w/q/out/a.rs", false);
+    let mk = run_of(&mut s, &sh, 2001, 100, "/bin/mkdir", &["mkdir", "out"]);
+    s.at(110, mk.clone(), What::Create { path: "/w/p/out".into(), node: Node::Folder });
+    s.at(120, mk.clone(), What::Create { path: "/w/p/out/c.rs".into(), node: Node::File });
+    s.at(200, mk.clone(), What::Rename { from: "/w/p/out".into(), to: "/w/q/out".into(), existed: false, node: Node::Folder });
+    let q = pic_of(&mut s, 1, 1_000);
+    let (a, b) = (file(&q, "out/a.rs"), file(&q, "out/b.rs"));
+    assert_eq!((a["gone"].as_i64(), rows(a)), (Some(200), 1), "q's a.rs crossed out at the move, its row kept: {a}");
+    assert_eq!(b["gone"].as_i64(), Some(200), "q's b.rs: {b}");
+    assert_eq!(file(&q, "out").get("gone"), None, "the moved folder: {}", q["files"]);
+    assert_eq!(unreachable_live_in(&s, 1), 0);
+    let qbase = s.e.watched(1).unwrap().listing.len();
+    upkeep(&mut s, 60_000);
+    let q = pic_of(&mut s, 1, 61_000);
+    assert!(file_opt(&q, "out/a.rs").is_none() && file_opt(&q, "out/b.rs").is_none(), "{}", q["files"]);
+    assert_eq!(s.e.watched(1).unwrap().listing.len(), qbase - 2);
+    assert_eq!((unreachable_live_in(&s, 0), unreachable_live_in(&s, 1)), (0, 0));
+
+    // 3. Within the project from inside a folded folder, where it had no
+    // node of its own (`folder_moved`'s way to `folder_moved_in`): `rm -rf
+    // out` unseen, then `mv cache/stash out`, cache ignored.
+    let d = crate::temp::TempDir::new("moved-in-fold");
+    let root = d.path().to_str().unwrap().to_string();
+    for (f, text) in [(".gitignore", "/cache/\n"), ("cache/stash/k.rs", "x"), ("out/a.rs", "x"), ("src/a.rs", "x")] {
+        let p = d.path().join(f);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, text).unwrap();
+    }
+    let mut s = watched(&root);
+    std::fs::remove_dir_all(d.path().join("out")).unwrap();
+    std::fs::rename(d.path().join("cache/stash"), d.path().join("out")).unwrap();
+    let sh = proc(20, 1, "/bin/zsh");
+    s.at(20, sh.clone(), What::Other("lookup".into()));
+    let mv = run_of(&mut s, &sh, 2001, 100, "/bin/mv", &["mv"]);
+    s.at(110, mv.clone(), What::Rename { from: format!("{root}/cache/stash"), to: format!("{root}/out"), existed: false, node: Node::Folder });
+    let p = s.pic(200);
+    assert_eq!(file(&p, "out/a.rs")["gone"].as_i64(), Some(110), "{}", p["files"]);
+    assert_eq!((file(&p, "out").get("gone"), file(&p, "out/k.rs").get("gone")), (None, None), "{}", p["files"]);
+    assert_eq!(unreachable_live(&s), 0);
+}
+

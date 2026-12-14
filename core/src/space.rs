@@ -3339,8 +3339,18 @@ impl Watched {
     /// are gone). A file's node at its name (one replaced unseen: a folder
     /// can't be moved onto a file) goes first, as a kind change takes it,
     /// and so does one on the way (`ensure`): its files were listed under
-    /// the file's node, then went with it (part ENG-2C7).
+    /// the file's node, then went with it (part ENG-2C7). A folder's node
+    /// there, live, was removed unseen or was an empty one replaced, as
+    /// `folder_moved` takes one (part ENG-2C12): it's crossed out with what's
+    /// in it as the move comes; `ensure` brings the folder itself back as a
+    /// new one and `graft` what the disk has, each with its history, and the
+    /// rest shows crossed out its 10 s, with its rows, then goes (part
+    /// ENG-2C13, REV-ENG-2C12's nit 2: the old folder was kept as it was and
+    /// `graft` only added to it, so what was removed was drawn as there).
     pub fn folder_moved_in(&mut self, rel: &str, abs: &str, sensitive: &Places, at: i64) {
+        if let Some(old) = self.listing.find(rel).filter(|&o| self.listing.nodes[o].folder && self.listing.nodes[o].gone.is_none()) {
+            self.listing.delete(old, at);
+        }
         self.cross_out_file_at(rel, at);
         let replaced = self.unlink_other_kind(rel, true);
         let n = self.ensure(rel, true, true, at);
