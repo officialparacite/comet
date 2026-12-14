@@ -1128,11 +1128,14 @@ export class Monitor {
     // new view of its space got an empty one beside it (no seen, no clock: dead rows back).)
     if (M.size > LATE_SPACES) { const held = lateHeld(); for (const [k, S] of M) { if (M.size <= LATE_SPACES) break; if (S !== L && !held.has(S)) M.delete(k); } }
     // ((MOD-2C3c, REV-MOD-2C3b finding 4) Every store no other live view holds (the one this view leaves among them) keeps
-    // its newest LEFT_MOST pairs of seen (changes.js lateQuiet). So the build's stores hold at most H x SEEN_MOST +
-    // (LATE_SPACES - H) x LEFT_MOST pairs, H the stores live views hold (one view: 45,056, ~17 MB of node heap at 377
-    // bytes a pair, QuickJS about half; whole, 8 x 16,384 = 131,072, ~47 MB), past LATE_SPACES only while more spaces are
-    // held (a view holds its store from its Book's making to its close()). Measured (node, eight rested stores after
-    // heavy builds, the review's probe r5): 8.3 MB, was 21.0.)
+    // LEFT_MOST pairs of seen (changes.js lateQuiet) ((MOD-2C3d, REV-MOD-2C3c finding 1) or its window's, the touches
+    // within 2 s of its newest, when more: a store left in the middle of a flood, SEEN_MOST at most). So the build's
+    // stores hold at most H x (SEEN_MOST + a hand's adds) + (LATE_SPACES - H) x LEFT_MOST pairs, H the stores live views
+    // hold (a held store's last hand's adds wait to be put in at its next: a picture's touches and its processes'
+    // places), and up to LATE_SPACES x SEEN_MOST when every rested store was left mid-flood, as kept whole (one view:
+    // 45,056, ~17 MB of node heap at 377 bytes a pair, QuickJS about half; whole, 8 x 16,384 = 131,072, ~47 MB); past
+    // LATE_SPACES only while more spaces are held (a view holds its store from its Book's making to its close()).
+    // Measured (node, eight rested stores after heavy builds, the review's probe r5): 8.3 MB, was 21.0.)
     const others = lateHeld(this);
     for (const S of M.values()) if (S !== L && !others.has(S)) lateQuiet(S);
     return L;

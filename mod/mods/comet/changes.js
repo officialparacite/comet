@@ -152,7 +152,8 @@ export const lateStore = () => ({ came: new Map(), procs: new Map(), seen: new M
 // brought 4,000 of them back 10 s on with comet-core behind, 3,500 rows drawn on time and dead were handed on late. Each
 // pair is a key (its path, NUL and its time: 60-90 characters) and a number: at 16,384 the node heap holds 5.9 MB
 // (377 bytes a pair, a store whose Book has gone); QuickJS about half that (flat strings, numbers inline in its values).
-// ((MOD-2C3c) A store no live view holds keeps LEFT_MOST (lateQuiet): the build's bound is in main.js lateOf.)
+// ((MOD-2C3c) A store no live view holds keeps LEFT_MOST ((MOD-2C3d) or its window's pairs, when more) (lateQuiet): the
+// build's bound is in main.js lateOf.)
 export const SEEN_SLACK_MS = 10_000, SEEN_MOST = 16_384, LIFE_MOST_MS = 10_000, LEFT_MOST = 4096;
 // ((MOD-2C3b) A (path, time) pair's key in seen: an entry's touch, or a place's (placeKey; not put when the entry's is in).)
 const seenKey = (p, t) => `${p}\u0000${t}`, placeKey = (p, t) => `${p}\u0000${t}\u0000p`;
@@ -173,20 +174,35 @@ const touchOf = e => { const t = typeof e?.last === "number" ? e.last : e?.gone;
 // ((MOD-2C3b) A record that holds none (a left path's {t, at}) left as it is.)
 export const lateRest = L => { if (L) for (const m of L.came.values()) if (m.src != null || m.copy != null) { m.src = null; m.copy = null; } };
 // ((MOD-2C3c, REV-MOD-2C3b finding 4) A store no live view holds (main.js lateOf, close()): its seen with the last hand's
-// touches put in, then its newest LEFT_MOST pairs kept (the last picture's among them: a view of the space back while
-// comet-core is still behind finds those handed, so they stay dead). Kept whole, eight spaces after heavy builds held
-// 8 x 16,384 pairs, ~47 MB of node heap. What it can bring back: a space left mid-build while comet-core is stuck, then
-// shown again while it's still behind, where the engine's budget brings back older touches of its build (more than
-// LEFT_MOST pairs back, drawn on time and dead by then): those are handed on late again, each a late row for its Row life.)
-// (A new Map, so the table a heavy build grew goes too; set whole, so a cut leaves the store's seen as it was.)
+// touches put in, then trimmed to LEFT_MOST pairs. Kept whole, eight spaces after heavy builds held 8 x 16,384 pairs,
+// ~47 MB of node heap.) ((MOD-2C3d, REV-MOD-2C3c finding 1) What it keeps, in this order: every pair of its window, the
+// touches within LATE_MS of its newest (newest - LATE_MS: no later late window starts before it, see the late rule),
+// entries' and places' alike; then the newest other entries' pairs, then the newest other places', while there's room
+// in LEFT_MOST. A view of the space back while comet-core is still behind (stuck: its window reaches all of those)
+// finds every touch it can hand late handed, so a row drawn on time that died stays dead, and a stopped process's
+// place isn't late again (its end would move to now: its row back for KEEP_MS, lateProc's `ended`). Kept by the order
+// pairs were put in, places' pairs, put in again at every hand, crowded the last picture's own touches out: 904 of
+// 4,000 rows came back with 20 processes of 50 places (the review's probe c2b), 38 at his picture 105 (c3c).) So a store
+// keeps LEFT_MOST pairs at most, or its window's when that holds more (a store left in the middle of a flood: more than
+// LEFT_MOST touches in its last 2 s), SEEN_MOST at most (seenTake). What it lets go can come back only after the
+// computer's clock stepped back (the slack: a late window then reaches past newest - LATE_MS).
+// (A new Map, so the table a heavy build grew goes too; set whole, so a cut leaves the store's seen as it was; the pairs
+// kept in the order they were put in, so seenTake lets the oldest go first.)
 export const lateQuiet = L => {
   if (!L) return;
   seenTake(L, -Infinity);
   const M = L.seen;
   if (M.size <= LEFT_MOST) return;
+  const from = L.newest - LATE_MS, place = k => k.endsWith("\u0000p");
+  let win = 0, oe = 0, op = 0;
+  for (const [k, t] of M) { if (t >= from) win++; else if (place(k)) op++; else oe++; }
+  const keepE = Math.min(oe, Math.max(0, LEFT_MOST - win)), keepP = Math.min(op, Math.max(0, LEFT_MOST - win - keepE));
+  let skipE = oe - keepE, skipP = op - keepP;
   const kept = new Map();
-  let skip = M.size - LEFT_MOST;
-  for (const [k, t] of M) { if (skip > 0) { skip--; continue; } kept.set(k, t); }
+  for (const [k, t] of M) {
+    if (t < from) { if (place(k)) { if (skipP > 0) { skipP--; continue; } } else if (skipE > 0) { skipE--; continue; } }
+    kept.set(k, t);
+  }
   L.seen = kept;
 };
 const clockMs = () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());

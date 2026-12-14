@@ -416,7 +416,31 @@
  [
   "MOD2C3C-19 (REV-MOD-2C3b 4) a rested store keeps its oldest pairs (the last picture's let go: dead rows back late)",
   "changes.js",
-  "for (const [k, t] of M) { if (skip > 0) { skip--; continue; } kept.set(k, t); }",
-  "for (const [k, t] of M) { if (kept.size >= LEFT_MOST) break; kept.set(k, t); }"
+  "  for (const [k, t] of M) {\n    if (t < from) { if (place(k)) { if (skipP > 0) { skipP--; continue; } } else if (skipE > 0) { skipE--; continue; } }\n    kept.set(k, t);\n  }",
+  "  for (const [k, t] of M) { if (kept.size >= LEFT_MOST) break; kept.set(k, t); }"
+ ],
+ [
+  "MOD2C3D-1 (REV-MOD-2C3c 1) a rested store keeps its newest LEFT_MOST pairs by the order put in (57db670b: the places' pairs, put in again at every hand, crowd the last picture's own touches out: dead rows back late)",
+  "changes.js",
+  "  let win = 0, oe = 0, op = 0;\n  for (const [k, t] of M) { if (t >= from) win++; else if (place(k)) op++; else oe++; }\n  const keepE = Math.min(oe, Math.max(0, LEFT_MOST - win)), keepP = Math.min(op, Math.max(0, LEFT_MOST - win - keepE));\n  let skipE = oe - keepE, skipP = op - keepP;\n  const kept = new Map();\n  for (const [k, t] of M) {\n    if (t < from) { if (place(k)) { if (skipP > 0) { skipP--; continue; } } else if (skipE > 0) { skipE--; continue; } }\n    kept.set(k, t);\n  }",
+  "  const kept = new Map();\n  let skip = M.size - LEFT_MOST;\n  for (const [k, t] of M) { if (skip > 0) { skip--; continue; } kept.set(k, t); }"
+ ],
+ [
+  "MOD2C3D-2 (REV-MOD-2C3c 1) the window's places' pairs let go before the other entries' (places last: a stopped process's place late again in a view back, its end moved to now, its row back)",
+  "changes.js",
+  "  for (const [k, t] of M) { if (t >= from) win++; else if (place(k)) op++; else oe++; }\n  const keepE = Math.min(oe, Math.max(0, LEFT_MOST - win)), keepP = Math.min(op, Math.max(0, LEFT_MOST - win - keepE));\n  let skipE = oe - keepE, skipP = op - keepP;\n  const kept = new Map();\n  for (const [k, t] of M) {\n    if (t < from) {",
+  "  for (const [k, t] of M) { if (t >= from && !place(k)) win++; else if (place(k)) op++; else oe++; }\n  const keepE = Math.min(oe, Math.max(0, LEFT_MOST - win)), keepP = Math.min(op, Math.max(0, LEFT_MOST - win - keepE));\n  let skipE = oe - keepE, skipP = op - keepP;\n  const kept = new Map();\n  for (const [k, t] of M) {\n    if (t < from || place(k)) {"
+ ],
+ [
+  "MOD2C3D-3 (REV-MOD-2C3c 1) the window narrower than LATE_MS (a quarter: a flood's touches in it let go, a stopped process's places outside it)",
+  "changes.js",
+  "  const from = L.newest - LATE_MS, place = k => k.endsWith(\"\\u0000p\");",
+  "  const from = L.newest - LATE_MS / 4, place = k => k.endsWith(\"\\u0000p\");"
+ ],
+ [
+  "MOD2C3D-4 (REV-MOD-2C3c 1) the window as wide as seen keeps (LATE_MS and the slack: a rested store's 12 s kept whole, no trim)",
+  "changes.js",
+  "  const from = L.newest - LATE_MS, place = k => k.endsWith(\"\\u0000p\");",
+  "  const from = L.newest - LATE_MS - SEEN_SLACK_MS, place = k => k.endsWith(\"\\u0000p\");"
  ]
 ]

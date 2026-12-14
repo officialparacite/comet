@@ -1345,43 +1345,78 @@ if (on("u")) {
     assert(L0.came.size >= 200 && kept() === 0, `a closed view's late store keeps each arrival and lets its copies go (${L0.came.size} records, ${kept()} still holding a copy; 7ff34cc: all of them)`);
   }
   {
-    // ((MOD-2C3c, REV-MOD-2C3b finding 4; the review's probe r5) A store no live view holds keeps its newest LEFT_MOST pairs
-    // of seen: a view's Book for sq hands a heavy build (10,000 files written on time in 2 s, the picture the newest 4,000),
-    // then that view makes a Book for another space (a switch away): sq's store keeps at most LEFT_MOST pairs, the last
-    // picture's among them, so a new view of sq 6 s on with comet-core 5 s behind hands none of those late. A store another
-    // live view holds keeps them all until that view closes (4036c57: 10,000 pairs kept either way, ~2 MB a store).
-    const CH = await import(modFile("changes")), was = Date.now, { w, L0, newView } = await sp();
+    // ((MOD-2C3c, REV-MOD-2C3b finding 4; the review's probe r5) A store no live view holds is trimmed (changes.js
+    // lateQuiet), so eight rested stores after heavy builds don't keep 16,384 pairs each. ((MOD-2C3d, REV-MOD-2C3c finding
+    // 1) To its window first, every pair within 2 s of its newest touch (entries' and places' alike: a view of the space
+    // back while comet-core is behind can hand any of those late), then its newest other entries' pairs, then its
+    // places', LEFT_MOST in all unless the window holds more. Kept by the order put in (57db670b), the places' pairs,
+    // put in again at every hand, crowded the last picture's own touches out: dead rows came back late.)
+    const CH = await import(modFile("changes")), was = Date.now, { w, L0 } = await sp();
     let clk = Date.now();
-    const wr = (p, t) => ({ path: p, v: 1, did: "write", last: t, score: 1, who: [["cargo", "write", 1, t]] }), pic = (seq, behind, files) => ({ kind: "picture", seq, run: 1, at: clk, behind_ms: behind, files, outside: [], procs: [], alerts: [] });
+    const wr = (p, t) => ({ path: p, v: 1, did: "write", last: t, score: 1, who: [["cargo", "write", 1, t]] }), pic = (seq, behind, files, procs = []) => ({ kind: "picture", seq, run: 1, at: clk, behind_ms: behind, files, outside: [], procs, alerts: [] });
     const book = (L, space) => new CH.Book(L, () => 3000, space, () => ({ rowlife: 3, floor: -Infinity, steps: [] }));
-    const build = (L, space) => {
+    // (A build in a Book of SPACE on store L: HANDS hands 100 ms apart, PER(k) files written on time at each (the picture
+    // the newest 4,000), PROCS(k, t0) the processes; the Book let go. Its last picture's files and processes.)
+    const build = (L, space, hands, per, procs = () => []) => {
       Date.now = () => clk;
       try {
         const B = book(L, space), all = [], t0 = clk;
-        for (let k = 0; k < 20; k++) { clk = t0 + k * 100; for (let i = 0; i < 500; i++) all.push(wr(`target/f${k}-${i}.o`, clk - 50)); B.whole(pic(k + 1, 0, all.slice(-4000)), "[]"); }
+        let ps = [];
+        for (let k = 0; k < hands; k++) { clk = t0 + k * 100; for (let i = 0; i < per(k); i++) all.push(wr(`target/f${k}-${i}.o`, clk - 50)); ps = procs(k, t0); B.whole(pic(k + 1, 0, all.slice(-4000), ps), "[]"); }
         B.leave();
-        return all.slice(-4000);
+        return { files: all.slice(-4000), procs: ps };
       } finally { Date.now = was; }
     };
-    const v = { book: undefined }, pairs = L => L.seen.size + (L.adds?.length ?? 0) / 2;
-    v.book = { late: main.Monitor.prototype.lateOf.call(v, "sq") };
-    const Lq = v.book.late, last = build(Lq, "sq");
-    assert(pairs(Lq) >= 10_000, `(sq's build handed: ${pairs(Lq)} pairs, the last hand's put in at the next)`);
-    v.book = { late: main.Monitor.prototype.lateOf.call(v, "sr") };
-    const kept = pairs(Lq), lastKept = last.every(e => CH.seenOf(Lq, e.path).includes(e.last));
-    clk += 6000; Date.now = () => clk;
-    let lit;
-    try { const B = book(newView("sq"), "sq"); lit = B.whole(pic(21, 5000, last), "[]").files.filter(e => typeof e.real === "number").length; B.leave(); } finally { Date.now = was; }
-    assert(kept <= CH.LEFT_MOST && lastKept && lit === 0, `a store no live view holds keeps its newest LEFT_MOST pairs, the last picture's among them (${kept} pairs, the last picture's ${lastKept ? "all" : "not all"} kept); a new view 6 s on, 5 s behind, hands ${lit} of them late (4036c57: 10,000 pairs kept)`);
-    // (sp's store, which the live view holds: a Book of another view hands the same build there, then that view leaves.)
-    build(L0, "sp");
+    // (N processes reading 50 files each that have no entry (hidden library files), before the build (the review's c2b);
+    // or N stopped ones that read 20 each in the build's last 2 s.)
+    const readers = n => (k, t0) => Array.from({ length: n }, (_, j) => ({ id: `rustc${j}`, v: k + 1, started: t0 - 5000, running: true, places: Array.from({ length: 50 }, (_, q) => [`/lib/rustlib/d${j}-${q}.rlib`, "read", t0 - 1000 - q]), trail: [] }));
+    const stopped = n => (k, t0) => Array.from({ length: n }, (_, j) => ({ id: `rustc${j}`, v: k + 1, started: t0 - 5000, running: false, ended: t0 + 900 + j, places: Array.from({ length: 20 }, (_, q) => [`/lib/rustlib/w${j}-${q}.rlib`, "read", t0 + 800 + j - q]), trail: [] }));
+    // (A new view of the space ON ms on, comet-core BEHIND ms behind, hands the last picture again: its rows handed late
+    // (drawn on time before, dead by then) and its stopped processes whose end moved (their rows back).)
+    const back = (L, last, on, behind) => {
+      clk += on; Date.now = () => clk;
+      try {
+        const B = book(L, "sq"), h = B.whole(pic(999, behind, last.files.map(e => ({ ...e })), last.procs.map(p => ({ ...p }))), "[]");
+        B.leave();
+        return `${h.files.filter(e => typeof e.real === "number").length} rows late again, ${h.procs.filter(p => p.real_ended !== undefined).length} ends moved`;
+      } finally { Date.now = was; }
+    };
+    const v = { book: undefined }, pairs = L => L.seen.size + (L.adds?.length ?? 0) / 2, places = L => [...L.seen.keys()].filter(k => k.endsWith("\u0000p")).length;
+    const leave = (id, hands, per, procs) => { v.book = { late: main.Monitor.prototype.lateOf.call(v, id) }; const L = v.book.late, last = build(L, id, hands, per, procs), before = pairs(L); v.book = { late: main.Monitor.prototype.lateOf.call(v, "sr") }; return { L, last, before }; };
+    const win = (L, last) => last.files.filter(e => e.last >= L.newest - CH.LATE_MS).every(e => CH.seenOf(L, e.path).includes(e.last));
+    // (1) A burst near 4,096 (his picture 105's shape): 6,300 files in 4.5 s, 3,900 in the last 2 s, 20 processes each
+    // reading 50 files before it; then a switch away (lateOf for another space): LEFT_MOST kept, the window's all among
+    // them; a new view 6 s on, 6 s behind (its window reaches the whole 2 s) hands none of them late (57db670b: 704).
+    {
+      const { L, last, before } = leave("sq1", 45, k => (k < 25 ? 100 : 190), readers(20));
+      const kept = pairs(L), all = win(L, last), r = back(L, last, 6000, 6000);
+      assert(before >= 7300 && kept <= CH.LEFT_MOST && all && r === "0 rows late again, 0 ends moved", `(1) a burst near 4,096 with 20 processes' places: ${before} pairs -> ${kept} (LEFT_MOST ${CH.LEFT_MOST}; the window's ${all ? "all" : "not all"} kept); a view back 6 s on, 6 s behind: ${r} (57db670b: 704 rows)`);
+    }
+    // (2) The review's c2b: 10,000 files in 2 s with those 20 processes: the window holds all 10,000, kept (a store left in
+    // the middle of a flood, SEEN_MOST at most); a new view 6 s on, 5 s behind hands none late (57db670b: 904).
+    {
+      const { L, last, before } = leave("sq2", 20, () => 500, readers(20));
+      const kept = pairs(L), r = back(L, last, 6000, 5000);
+      assert(before >= 11_000 && kept === 10_000 && kept <= CH.SEEN_MOST && places(L) === 0 && r === "0 rows late again, 0 ends moved", `(2) a flood of 10,000 files in 2 s with 20 processes' places read before it: ${before} pairs -> ${kept}, ${places(L)} places' (the window's 10,000 kept, the places outside it let go); a view back 6 s on, 5 s behind: ${r} (57db670b: 904 rows)`);
+    }
+    // (3) 6,000 files in 2 s, 20 stopped processes each reading 20 files with no entry in it: their places' pairs are in
+    // the window too, kept with the entries': a view back finds them handed, so no stopped process's end moves to now
+    // (its row back for KEEP_MS) (57db670b: 304 rows late again; places' pairs let go first: 20 ends moved).
+    {
+      const { L, last, before } = leave("sq3", 20, () => 300, stopped(20));
+      const kept = pairs(L), r = back(L, last, 6000, 6000);
+      assert(before === 6400 && kept === 6400 && places(L) === 400 && r === "0 rows late again, 0 ends moved", `(3) 6,000 files in 2 s, 20 stopped processes' 400 places in it: ${before} pairs -> ${kept}, ${places(L)} places'; a view back 6 s on, 6 s behind: ${r} (57db670b: 304 rows; places last: 20 ends moved)`);
+    }
+    // (4) sp's store, which the live view holds: a Book of another view hands the burst of (1) there, then that view
+    // leaves: every pair kept while the live view holds it, LEFT_MOST once it closes.
+    build(L0, "sp", 45, k => (k < 25 ? 100 : 190), readers(20));
     const u2 = { book: { late: L0 } };
     main.Monitor.prototype.lateOf.call(u2, "ss");
     const held = pairs(L0);
     await S.closeCopy(w.root); await w.frame(5);
-    assert(held >= 10_000 && pairs(L0) <= CH.LEFT_MOST, `a store a live view holds keeps every pair while it does (${held}), and when that view closes its newest LEFT_MOST (${pairs(L0)}; 4036c57: all of them)`);
+    assert(held >= 7300 && pairs(L0) <= CH.LEFT_MOST, `(4) a store a live view holds keeps every pair while it does (${held}), and when that view closes LEFT_MOST (${pairs(L0)}; 4036c57: all of them)`);
   }
-  pass("u: the build's late stores: one a live view's Book holds is never let go (a new view of its space finds it after Books for 8 other spaces), and the one used longest ago goes first (finding 5); a space's clock handed on no later than the computer's (finding 6); a closed view's store lets its copies go (finding 7); a store no live view holds keeps its newest LEFT_MOST pairs of seen, the last picture's among them (REV-MOD-2C3b finding 4)");
+  pass("u: the build's late stores: one a live view's Book holds is never let go (a new view of its space finds it after Books for 8 other spaces), and the one used longest ago goes first (finding 5); a space's clock handed on no later than the computer's (finding 6); a closed view's store lets its copies go (finding 7); a store no live view holds keeps its window and LEFT_MOST pairs of seen (REV-MOD-2C3b finding 4): a view back while comet-core is behind hands none of the last picture's rows late and moves no stopped process's end, with processes' places and a burst near 4,096 or a flood (REV-MOD-2C3c finding 1)");
 }
 
 // ---- v. (MOD-2C3c, REV-MOD-2C3b finding 8) the boxes' Health (view.js Health.take, and treevis.js's on the same Health)
