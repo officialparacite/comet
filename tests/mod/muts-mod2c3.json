@@ -304,5 +304,29 @@
   "changes.js",
   "seen = (p, t) => LS.seen.has(seenKey(p, t)), seenPlace",
   "seen = (p, t) => LS.seen.has(seenKey(p, t)) || LS.seen.has(placeKey(p, t)), seenPlace"
+ ],
+ [
+  "MOD2C3C-1 (REV-MOD-2C3b 8) a box's Health keeps every id that touched it (an id that left who kept: 4036c57's rule)",
+  "view.js",
+  "if (by) { for (const [id, k] of by) { const was = st.by.get(id) ?? 0; n += Math.max(0, k - was); if (was > k) by.set(id, was); } st.by = by; }",
+  "if (by) for (const [id, k] of by) { n += Math.max(0, k - (st.by.get(id) ?? 0)); st.by.set(id, Math.max(k, st.by.get(id) ?? 0)); }"
+ ],
+ [
+  "MOD2C3C-2 (REV-MOD-2C3b 8) the tree's Health keeps every id that touched a box (treevis.js: an id that left who kept)",
+  "treevis.js",
+  "if (by) { for (const [id, k] of by) { const was = st.by.get(id) ?? 0; n += Math.max(0, k - was); if (was > k) by.set(id, was); } st.by = by; }",
+  "if (by) for (const [id, k] of by) { n += Math.max(0, k - (st.by.get(id) ?? 0)); st.by.set(id, Math.max(k, st.by.get(id) ?? 0)); }"
+ ],
+ [
+  "MOD2C3C-3 (REV-MOD-2C3b 8) a box whose who the engine's budget left out lets its ids go (back as it was, its touches fed again)",
+  "view.js",
+  "if (by) { for (const [id, k] of by) { const was",
+  "if (!by) st.by = new Map(); if (by) { for (const [id, k] of by) { const was"
+ ],
+ [
+  "MOD2C3C-4 (REV-MOD-2C3b 8) the tree's Health: a box whose who the budget left out lets its ids go",
+  "treevis.js",
+  "if (by) { for (const [id, k] of by) { const was",
+  "if (!by) st.by = new Map(); if (by) { for (const [id, k] of by) { const was"
  ]
 ]

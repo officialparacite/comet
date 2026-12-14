@@ -32,7 +32,7 @@
  [
   "T5 the counts seen not kept: the same picture feeds again",
   "view.js",
-  " st.by.set(id, Math.max(k, st.by.get(id) ?? 0)); }",
+  " st.by = by; }",
   " }"
  ],
  [

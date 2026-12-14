@@ -146,7 +146,9 @@ export class Health {
         continue;
       }
       let n = 0;
-      if (by) for (const [id, k] of by) { n += Math.max(0, k - (st.by.get(id) ?? 0)); st.by.set(id, Math.max(k, st.by.get(id) ?? 0)); }
+      // ((MOD-2C3c, REV-MOD-2C3b finding 8) view.js Health.take's rule since: the counts kept are its `who`'s now (an id
+      // that left it let go; one still in it at the most it has said), so this copy's Health holds what the mod's does.)
+      if (by) { for (const [id, k] of by) { const was = st.by.get(id) ?? 0; n += Math.max(0, k - was); if (was > k) by.set(id, was); } st.by = by; }
       else if (last !== null && (st.last === null || last > st.last)) n = 1;
       if (n > 0) {
         const t = Math.max(st.at, last ?? now), left = ticksLeft(st.h, st.at, t, T.tick_s);

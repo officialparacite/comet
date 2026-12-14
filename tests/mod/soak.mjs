@@ -347,9 +347,21 @@ if (on(8)) {
 // off; a frame's render and a picture's take (its stages summed, real time) stay within 1.25 times their early medians.
 // The fake engine's and the stub's own records are trimmed as it goes (they'd hold every picture: not the monitor's).)
 if (on(30) && process.env.COMET_MOD && !process.env.SOAK30) console.log("SKIP: 30 (every Show switch on: not in a planted-bug run of the other sections; SOAK30=1 runs it)");
-else if (on(30)) {
+else if (on(30)) await soak30(false);
+// ---- 31. (MOD-2C3c, REV-MOD-2C3b finding 8) section 30 on a real clock for 45 minutes: the heap flat, each box's Health
+// ---- holding its who's ids alone -------------------------------------------------------------------------------------
+// (Every switch on, the pictures' touches on the stub's clock (as in the app, where they're the computer's) and the clock
+// moved 2 s a picture; SOAK31_MIN minutes, 45. Section 30's build runs 38 days ahead of the stub's clock and its window is
+// minutes 6 to 10: neither showed the boxes' Health keeping an id for each process that touched a box while it stayed
+// (a library every rustc reads): on a real clock the heap grew 64 -> 78 MB in 45 minutes, the boxes' ids 26,282 -> 50,282
+// from minute 10 to 20. Skipped in a planted-bug run of the other sections (COMET_MOD set, SOAK31 unset), as 30 is.)
+if (on(31) && process.env.COMET_MOD && !process.env.SOAK31) console.log("SKIP: 31 (section 30 on a real clock: not in a planted-bug run of the other sections; SOAK31=1 runs it)");
+else if (on(31)) await soak30(true);
+async function soak30(real) {
   const { performance } = await import("node:perf_hooks");
-  const minutes = Number(process.env.SOAK30_MIN ?? 10), step = 2, steps = Math.floor(minutes * 60 / step), RUN_FILES = 200, KEEP_RUNS = 10, LIB = 80, CRATES = 40;
+  const minutes = Number((real ? process.env.SOAK31_MIN : process.env.SOAK30_MIN) ?? (real ? 45 : 10)), step = 2, steps = Math.floor(minutes * 60 / step), RUN_FILES = 200, KEEP_RUNS = 10, LIB = 80, CRATES = 40;
+  // ((MOD-2C3c) 31: the first picture 1.5 s before the stub's clock starts (stub.mjs), each next one 2 s on as the clock.)
+  const T0 = real ? 1796731733998 - 1500 : 1_800_000_000_000;
   const SPACE = riftSpace(), ALL = { library: true, repeats: true, backups: true, shells: true, others: true, values: true };
   const OFF = Object.fromEntries(Object.keys(ALL).map(k => [k, false]));
   const zeros = () => ({ read: new Array(30).fill(0), written: new Array(30).fill(0) });
@@ -391,13 +403,15 @@ else if (on(30)) {
     // (Real time: each picture's stages summed (its take), each frame's draw.)
     let work = 0;
     for (const f of ["stageBegin", "stageRun", "stageCommit"]) { const g = m[f].bind(m); m[f] = (...a) => { const t = performance.now(); try { return g(...a); } finally { work += performance.now() - t; } }; }
-    const takes = [], renders = [], heaps = [];
+    const takes = [], renders = [], heaps = [], ids = [];
     const drawTimed = () => { const t = performance.now(); w.draw(); renders.push(performance.now() - t); };
     for (let i = 1; i <= steps; i++) {
       const sec = i * step;
       work = 0;
       w.core.push(showPic(sec, on));
       for (let f = 0; f < 6; f++) { await S.settle(); await S.advance(40); await S.settle(); drawTimed(); }
+      // ((MOD-2C3c) 31: the clock on to the next picture's time.)
+      if (real) { await S.advance(step * 1000 - 240); await S.settle(); }
       takes.push(work);
       // (The fake engine and the stub keep what a real engine and Herdr wouldn't: trimmed.)
       w.core.pictures.splice(0, Math.max(0, w.core.pictures.length - 2));
@@ -407,11 +421,29 @@ else if (on(30)) {
       // (The stub's exec time limits: one a call, cancelled when it answers but kept to their time, each holding its answer.)
       w.h.timers = w.h.timers.filter(t => !t.cancelled);
       if (sec % 120 === 0) heaps.push(heapMb());
+      // ((MOD-2C3c) 31: the ids the boxes' Health holds (all, the most one box holds) and its boxes, beside each heap.)
+      if (real && sec % 120 === 0) { let all = 0, most = 0, boxes = 0; for (const st of m.filters?.health?.boxes?.values() ?? []) { boxes++; all += st.by.size; most = Math.max(most, st.by.size); } ids.push({ boxes, all, most }); }
     }
-    const R = { takes, renders, heaps, changes: m.changesN?.changes ?? 0, misfits: m.changesN?.misfit ?? 0, rows: m.L?.rows?.length ?? 0, libRows: (m.L?.rows ?? []).filter(r => r.lib).length };
+    const R = { takes, renders, heaps, ids, changes: m.changesN?.changes ?? 0, misfits: m.changesN?.misfit ?? 0, rows: m.L?.rows?.length ?? 0, libRows: (m.L?.rows ?? []).filter(r => r.lib).length };
     noErrors(w);
     await S.closeCopy(w.root);
     return R;
+  }
+  // ((MOD-2C3c) 31: one run, every switch on, on a real clock: the boxes' Health holds at most the engine's WHO (5) ids a
+  // box at every sample; the heap after a collection flat from minute 10 (the mean of the last six samples, minutes
+  // 34-44, within 3 MB of minutes 10-20's six: a sample swings ~6 MB from the one before, so an even count takes as many
+  // highs as lows; 4036c57 +7.7 MB); a take and a render flat, as 30's.)
+  if (real) {
+    const R = await run(true), mean = a => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length), t0 = a => med(a.slice(Math.floor(a.length * 0.1), Math.floor(a.length * 0.35))), t1 = a => med(a.slice(Math.floor(a.length * 0.75)));
+    const from = mean(R.heaps.slice(4, 10)), to = mean(R.heaps.slice(-6)), most = Math.max(...R.ids.map(x => x.most)), end = R.ids.at(-1);
+    console.log(`  on a real clock, ${minutes} min, every switch on: heap ${R.heaps.map(h => h.toFixed(1)).join(" ")} MB (every 2 min); the boxes' ids ${R.ids.map(x => x.all).join(" ")} (boxes ${R.ids.map(x => x.boxes).join(" ")}, the most in one ${most}); take ${t0(R.takes).toFixed(2)} -> ${t1(R.takes).toFixed(2)} ms median; a frame's render ${t0(R.renders).toFixed(2)} -> ${t1(R.renders).toFixed(2)} ms median; ${R.changes} changes answers, ${R.misfits} misfits; ${R.rows} rows (${R.libRows} library)`);
+    assert(R.libRows > 0 && R.changes > steps / 2 && R.misfits === 0, `(on a real clock: library rows drawn, pictures taken as changes, none a misfit: ${R.libRows}, ${R.changes}, ${R.misfits})`);
+    assert(most <= 5 && R.ids.every(x => x.all <= 5 * x.boxes), `the boxes' Health holds at most the engine's 5 ids a box (the most in one ${most}; at the end ${end?.all} for ${end?.boxes} boxes; 4036c57: one a process)`);
+    if (minutes >= 30) assert(to - from < 3, `the heap after a collection flat from minute 10 on a real clock (minutes 10-20 ${from.toFixed(1)} -> ${2 * R.heaps.length - 10}-${2 * R.heaps.length} ${to.toFixed(1)} MB)`);
+    assert(t1(R.takes) <= 1.25 * t0(R.takes) + 1, `a picture's take flat on a real clock (${t0(R.takes).toFixed(2)} -> ${t1(R.takes).toFixed(2)} ms)`);
+    assert(t1(R.renders) <= 1.25 * t0(R.renders) + 0.5, `a render flat on a real clock (${t0(R.renders).toFixed(2)} -> ${t1(R.renders).toFixed(2)} ms)`);
+    pass(`(MOD-2C3c) section 30 on a real clock, ${minutes} min, every switch on: the boxes' Health at most 5 ids a box (the most ${most}, ${end?.all} for ${end?.boxes} boxes at the end), the heap after a collection ${minutes >= 30 ? `${from.toFixed(1)} (minutes 10-20) -> ${to.toFixed(1)} MB (the last six samples)` : "not checked (under 30 minutes)"}, a take ${t0(R.takes).toFixed(1)} -> ${t1(R.takes).toFixed(1)} ms, a render ${t0(R.renders).toFixed(1)} -> ${t1(R.renders).toFixed(1)} ms, flat`);
+    return;
   }
   const allOn = await run(true), noBusy = await run(true, false), allOff = await run(false);
   const early = a => med(a.slice(Math.floor(a.length * 0.1), Math.floor(a.length * 0.35))), late = a => med(a.slice(Math.floor(a.length * 0.75)));

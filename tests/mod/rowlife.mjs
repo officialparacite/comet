@@ -1266,4 +1266,44 @@ if (on("u")) {
   pass("u: the build's late stores: one a live view's Book holds is never let go (a new view of its space finds it after Books for 8 other spaces), and the one used longest ago goes first (finding 5); a space's clock handed on no later than the computer's (finding 6); a closed view's store lets its copies go (finding 7)");
 }
 
+// ---- v. (MOD-2C3c, REV-MOD-2C3b finding 8) the boxes' Health (view.js Health.take, and treevis.js's on the same Health)
+// ---- keeps the counts of a box's `who` alone: a library a new process reads each picture holds one id and a file the
+// ---- newest five touched five, not one a process for as long as it stays; a toucher back in `who` (the engine started
+// ---- its count again) feeds the box; a box whose touch the engine's budget left out keeps its ids
+if (on("v")) {
+  const V = mod.view, TV = await import(modFile("treevis")), LIB = "/usr/lib/rustlib/lib0.rlib";
+  const hp = (seq, at, files, outside = []) => ({ comet: 1, kind: "picture", seq, run: 7, at, space: { ...SPACE, always: false, open: true }, procs: [], files, outside, alerts: [], unseen: 0, missed: 0, hidden_reads: 0 });
+  const fe = (path, who, more = {}) => ({ path, did: "read", last: Math.max(...who.map(w => w[3])), score: 1, who, ...more });
+  const OPTS = { find: "", kinds: null, count: null, rank: "busiest", pick: null, whole: false, ticks: undefined, places: "fixed", own: false, track: null, point: null };
+  const ways = [["visibleSet", (pic, H) => V.visibleSet(pic, { ...OPTS, now: pic.at, health: H })], ["treeVisible", (pic, H) => TV.treeVisible(pic, { ...OPTS, now: pic.at, health: H })]];
+  for (const [way, take] of ways) {
+    // (300 pictures 2 s apart: rustc K reads lib0 (its `who` the newest reader alone, as the engine sends a library) and
+    // a.rs (its `who` the newest five: the engine's WHO).)
+    const H = new V.Health();
+    let most = 0;
+    for (let k = 0; k < 300; k++) {
+      const at = s(2 * k), five = [];
+      for (let j = k; j >= Math.max(0, k - 4); j--) five.push([`rustc${j}`, "read", 1, s(2 * j)]);
+      take(hp(k + 1, at, [fe("a.rs", five)], [fe(LIB, [[`rustc${k}`, "read", 1, at]], { library: true })]), H);
+      for (const st of H.boxes.values()) most = Math.max(most, st.by.size);
+    }
+    const ids = p => [...(H.boxes.get(p)?.by.keys() ?? [])];
+    assert(most <= 5 && ids(LIB).join() === "rustc299" && ids("a.rs").length === 5 && ids("a.rs").every(id => Number(id.slice(5)) >= 295),
+      `${way}: each box holds its who's ids alone (lib0 ${ids(LIB).length}, a.rs ${ids("a.rs").length}, the most a box held ${most}; 4036c57: one a process, 300)`);
+    // (A toucher back: A read b.rs 3 times at 0 s; five others took its place in `who` at 1 s; A reads it again at 400 s,
+    // the box dead by then (a tick a second), its count 1 (the engine started it again).)
+    const H2 = new V.Health(), five2 = ["B", "C", "D", "E", "F"].map((id, i) => [id, "read", 1, s(1) - i]), back = [["A", "read", 1, s(400)], ...five2.slice(0, 4)];
+    take(hp(1, s(0), [fe("b.rs", [["A", "read", 3, s(0)]])]), H2);
+    take(hp(2, s(1), [fe("b.rs", five2)]), H2);
+    take(hp(3, s(400), [fe("b.rs", back)]), H2);
+    assert.equal(H2.level("b.rs", s(400), 1), 60, `${way}: a toucher back in who feeds the box (its one new touch: 60 ticks; 4036c57: its old count 3 hid it, the box dead)`);
+    // (Its touch left out by the engine's budget (listed as an untouched file: no did, last or who), then back as it was:
+    // nothing new fed, its ids kept meanwhile.)
+    take(hp(4, s(401), [{ path: "b.rs" }]), H2);
+    take(hp(5, s(402), [fe("b.rs", back)]), H2);
+    assert.equal(H2.level("b.rs", s(402), 1), 58, `${way}: a box whose who the engine's budget left out keeps its ids: back as it was, nothing fed`);
+  }
+  pass("v: the boxes' Health (visibleSet's and the tree's) keeps a box's who's ids alone: 300 processes reading a library, one id; the newest five of a file, five; a toucher back in who feeds the box; one whose who the budget left out keeps them");
+}
+
 console.log(`${passed} passed`);
